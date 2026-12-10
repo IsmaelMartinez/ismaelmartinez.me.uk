@@ -38,9 +38,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Build the commit CI actually tested, not whatever main points at
-          # by the time this job starts.
-          ref: ${{ github.event.workflow_run.head_sha }}
+          # Builds current main rather than the run's head_sha: an older CI
+          # run that finishes after a newer one must not roll the site back.
           persist-credentials: false
 
       - name: Setup Node.js

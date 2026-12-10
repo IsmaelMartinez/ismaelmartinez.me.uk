@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { get, put } from '@vercel/blob';
 import {
   GAMES,
@@ -450,6 +450,17 @@ describe('POST writes', () => {
     expect(JSON.stringify(stored('snake'))).not.toContain(ADDRESS);
   });
 
+  it('keys the hash with SCORES_HASH_SALT through HMAC when it is set', async () => {
+    vi.stubEnv('SCORES_HASH_SALT', 'a-dedicated-random-salt');
+    await POST(postRequest(submission()));
+    const expected = createHmac('sha256', 'a-dedicated-random-salt')
+      .update(ADDRESS)
+      .digest('hex')
+      .slice(0, 16);
+    expect(stored('snake').recent[0].h).toBe(expected);
+    expect(stored('snake').recent[0].h).not.toBe(ADDRESS_HASH);
+  });
+
   it('falls back to x-real-ip when there is no forwarded chain', async () => {
     const request = new Request('https://ismaelmartinez.me.uk/api/scores', {
       method: 'POST',
@@ -530,33 +541,55 @@ describe('POST conditional writes', () => {
   });
 
   /*
-   * Regression: this used to give up with a 503 and drop the player's score
-   * entirely once every conditional attempt lost the ETag race. But Vercel
-   * Blob documents up to sixty seconds for an overwrite to reach every
-   * reader — far longer than this function's own retry budget — so a read
-   * that keeps looking stale is at least as likely to be that propagation lag
-   * as a genuine rival. The final attempt now writes unconditionally instead
-   * of surrendering, on the same reasoning already applied to a board's first
-   * write: the player's own score must land, even if the read it merged
-   * against was not the very latest.
+   * The final attempt used to drop the ETag and write regardless, so the
+   * player's score always landed. That made every cap in the handler
+   * bypassable: the limits are counted from the board as read, so a burst of
+   * parallel requests all passed them and all wrote, the last replacing the
+   * rest (2026-12 security review). Losing every conditional attempt now
+   * answers 503 with Retry-After and leaves the board exactly as the rivals
+   * wrote it.
    */
-  it('falls back to an unconditional write on the final attempt instead of giving up', async () => {
+  it('answers 503 with Retry-After when every conditional attempt loses, and writes nothing', async () => {
     let rival = 0;
     const interlope = () => {
       blob.state.onRead = interlope;
-      seed('snake', {}, `etag-rival-${rival++}`);
+      seedBoard('snake', [entry('AAA', 900, NOW_SECONDS - 10, 'rival-0')], `etag-rival-${rival++}`);
     };
     seed('snake', {}, 'etag-first');
     blob.state.onRead = interlope;
 
-    const response = await POST(postRequest(submission({ nonce: 'survives' })));
+    const response = await POST(postRequest(submission({ nonce: 'loses' })));
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('5');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+    expect(await response.json()).toEqual({ error: 'board busy, try again' });
     expect(vi.mocked(put)).toHaveBeenCalledTimes(3);
-    // The final call is the one that actually lands, and it must not carry an
-    // ETag: nothing here would ever match a store whose ETag changes on every read.
-    expect(vi.mocked(put).mock.calls[2][2]).not.toHaveProperty('ifMatch');
-    expect(stored('snake').top.map(e => e.n)).toEqual(['survives']);
+    // Every attempt was conditional, the last one included.
+    for (const call of vi.mocked(put).mock.calls) expect(call[2]).toHaveProperty('ifMatch');
+    // The rival's board is untouched: nothing of the losing submission landed.
+    expect(stored('snake').top.map(e => e.n)).toEqual(['rival-0']);
+    expect(stored('snake').recent.map(e => e.n)).toEqual(['rival-0']);
+  });
+
+  /*
+   * The burst the review described: many submissions built on the same read
+   * of a board one short of its daily cap. Only the first to write can match
+   * the ETag, so the cap admits exactly one of them.
+   */
+  it('lets only one of a burst of writes built on the same read through the daily cap', async () => {
+    seedTraffic('snake', GAME_LIMIT - 1, manyAddresses, () => NOW_SECONDS - 60);
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, (_, index) =>
+        POST(postRequest(submission({ nonce: `burst-${index}` }), { 'x-forwarded-for': `198.51.100.${index}` }))
+      )
+    );
+
+    const statuses = responses.map(r => r.status).sort();
+    expect(statuses.filter(status => status === 200)).toHaveLength(1);
+    expect(statuses.filter(status => status === 429)).toHaveLength(4);
+    expect(stored('snake').recent).toHaveLength(GAME_LIMIT);
   });
 
   /*

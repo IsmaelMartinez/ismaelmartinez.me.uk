@@ -23,11 +23,23 @@ jobs:
   # write token and runs no repository or dependency code at all.
   build:
     runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    # The `branches: [main]` filter above matches the *head branch name* of the
+    # CI run, so a fork pull request opened from a branch that happens to be
+    # called `main` satisfies it once its CI is green. Only a CI run that
+    # belongs to this repository and was not started by a pull request may
+    # deploy (push, the dashboard-refresh schedule, or a manual dispatch).
+    if: >-
+      ${{
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event != 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Builds current main rather than the run's head_sha: an older CI
+          # run that finishes after a newer one must not roll the site back.
           persist-credentials: false
 
       - name: Setup Node.js

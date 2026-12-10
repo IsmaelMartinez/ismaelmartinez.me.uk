@@ -34,7 +34,7 @@
  * root `api/` directory as a function regardless of framework.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
 
 /**
@@ -168,6 +168,9 @@ const WRITE_ATTEMPTS = 3;
  */
 const RETRY_BACKOFF_MS = 150;
 
+/** Seconds a caller is asked to wait after losing every conditional attempt. */
+const BUSY_RETRY_AFTER = 5;
+
 const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
@@ -265,17 +268,34 @@ function corsHeaders(request: Request): Record<string, string> {
   return headers;
 }
 
-function fail(status: number, message: string, cors: Record<string, string>): Response {
-  return Response.json({ error: message }, { status, headers: cors });
+function fail(
+  status: number,
+  message: string,
+  cors: Record<string, string>,
+  extra: Record<string, string> = {}
+): Response {
+  return Response.json({ error: message }, { status, headers: { ...cors, ...extra } });
 }
 
 /**
  * Blob URLs are public, so `recent` is world-readable and must never carry a
- * raw address. The read-write token is a server-only secret that is always
- * present, so it doubles as the salt rather than adding a second environment
- * variable that could go unset.
+ * raw address.
+ *
+ * The salt is `SCORES_HASH_SALT` when that is set: a dedicated random value,
+ * keyed through HMAC, so the store's write credential is not also the key
+ * material behind values published in a public blob (2026-12 security
+ * review). Until the variable exists the original derivation still applies,
+ * salted with the read-write token, which is a server-only secret that is
+ * always present, so deploying this ahead of the variable changes nothing.
+ *
+ * Setting or rotating the salt changes every hash, so the per-address counts
+ * already in `recent` stop matching and each address gets a fresh hourly
+ * allowance once. The per-game daily cap counts entries, not hashes, and is
+ * unaffected.
  */
 function hashAddress(address: string): string {
+  const salt = process.env.SCORES_HASH_SALT;
+  if (salt) return createHmac('sha256', salt).update(address).digest('hex').slice(0, 16);
   return createHash('sha256')
     .update(`${process.env.BLOB_READ_WRITE_TOKEN}${address}`)
     .digest('hex')
@@ -467,32 +487,38 @@ async function record(
         allowOverwrite: true,
         cacheControlMaxAge: BLOB_CACHE_SECONDS,
         /*
-         * Every write that read an existing board carries its ETag, so a read
-         * that went stale mid-merge is rejected here and retried — except on
-         * the final attempt, which writes unconditionally instead. Vercel
-         * Blob documents up to sixty seconds for an overwrite to reach every
-         * reader, far longer than this function's retry budget can span, so a
-         * `loaded` read here can keep looking stale for reasons that have
-         * nothing to do with a rival submission. Refusing to ever write past
-         * that point does not protect a real rival's entry, which this same
-         * merge already carries forward from whatever was last read — it only
-         * guarantees the current player's own score is silently dropped. That
-         * is the same bounded risk already accepted above for a board's first
-         * write, generalised to every write a stale-but-plausible read can
-         * produce.
+         * Every write that read an existing board carries its ETag, on every
+         * attempt, so a read that went stale mid-merge is rejected here and
+         * retried, and a caller that loses every attempt is told the board is
+         * busy rather than being written anyway.
+         *
+         * The final attempt used to drop the ETag so the player's score was
+         * sure to land. But every limit in this file is counted from `recent`
+         * as read before the write, so an unconditional write let a burst of
+         * parallel requests all pass the caps and all write, with the last one
+         * replacing the others' entries in `recent` as well: the daily cap
+         * bounded nothing, and the same burst could overwrite a score that had
+         * only just charted (2026-12 security review). With the ETag always
+         * required, successful writes to a board are strictly serialised, each
+         * one sees the entries before it, and the caps hold.
+         *
+         * The only write without an ETag is the first one a game ever takes,
+         * where there is no blob to match and `put` has no conditional create.
          */
-        ...(loaded && !finalAttempt ? { ifMatch: loaded.etag } : {})
+        ...(loaded ? { ifMatch: loaded.etag } : {})
       });
     } catch (error) {
-      if (error instanceof BlobPreconditionFailedError && !finalAttempt) continue;
-      throw error;
+      if (!(error instanceof BlobPreconditionFailedError)) throw error;
+      if (!finalAttempt) continue;
+      // Not an outage: the board is taking writes faster than this one could
+      // get in. The run is not charted and the caller may offer it again.
+      return fail(503, 'board busy, try again', cors, { 'Retry-After': String(BUSY_RETRY_AFTER) });
     }
 
     return Response.json({ rank: rankOf(next.top, nonce), table: publish(next.top) }, { headers: cors });
   }
 
-  // Unreachable: the final iteration always writes unconditionally and either
-  // returns above or throws out to POST's own catch. Kept only because the
-  // loop's exit is not something the type checker can prove on its own.
-  return fail(503, 'board busy, try again', cors);
+  // Unreachable: the final iteration returns or throws on every path. Kept
+  // only because the loop's exit is not something the type checker can prove.
+  return fail(503, 'board busy, try again', cors, { 'Retry-After': String(BUSY_RETRY_AFTER) });
 }

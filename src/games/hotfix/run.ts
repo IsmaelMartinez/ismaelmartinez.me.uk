@@ -10,7 +10,7 @@
  *
  * Rules worth knowing before changing anything:
  *   - cash is the score and nothing is ever subtracted from it. A mistake
- *     costs seconds off the shift clock and the multiplier, never money;
+ *     costs seconds off the shift clock and half the multiplier, never money;
  *   - no person is ever hurt. People dive clear of a car and of gunfire,
  *     drivers get out and shake a fist, and what a car or a gun can destroy
  *     is bugs, rogue drones and cars. The one body that can be hurt is the
@@ -60,7 +60,7 @@ export const BASH_CASH = 30;
 export const BASH_BONUS = 400;
 export const BASH_SECONDS = 30;
 const BASH_BUGS = 12;
-const DRONE_HP = 30;
+const DRONE_HP = 28;
 const COFFEE_HP = 50;
 /** Seconds before a taken crate is restocked. */
 const RESTOCK_SECONDS = 40;
@@ -69,16 +69,25 @@ const CAR_R = 11;
 const FOOT_R = 5;
 const ENTER_RANGE = 30;
 const ARRIVE_RANGE = 48;
-/** Fastest a car may be going and still count as having arrived. */
+/** Fastest a car may be going and still count as having arrived. A phone is answered at any speed: a ring driven past was read as the game not noticing. */
 const ARRIVE_SPEED = 130;
 const WET_GRIP = 0.7;
-const TRAFFIC = 11;
-const PEOPLE = 26;
+/** Cars and people kept alive round the player; the city beyond `ALIVE_RANGE` is empty, and nobody is there to see it. */
+const TRAFFIC = 26;
+const PEOPLE = 60;
+const ALIVE_RANGE = 740;
+/** Nearest a car or person may appear, just past the corner of the widest view. */
+const SPAWN_RANGE = 480;
+/** What a car the player has destroyed pays, and a police car. */
+export const WRECK_CASH = 100;
+export const COP_WRECK_CASH = 150;
+/** Half the cone, in radians, a shot will bend into to find a target: a little over the gap between two of the keyboard's eight directions. */
+const AIM_CONE = 0.45;
 const AMBIENT_BUGS = 12;
 const LANE = TILE / 2;
 /** Cop within this many pixels of a slow or walking player fills the bust meter. */
 const BUST_RANGE = 38;
-export const BUST_FILL = 1.1;
+export const BUST_FILL = 1.6;
 
 export type CarKind = 'mini' | 'saloon' | 'taxi' | 'van' | 'coupe' | 'panda';
 
@@ -129,6 +138,8 @@ export interface Car {
   reversing: number;
   /** Sideways speed last tick, for skid marks and tyre noise. */
   slide: number;
+  /** The player did this one damage, so its end is theirs to be paid and chased for. */
+  blame?: boolean;
 }
 
 export interface Person {
@@ -221,6 +232,8 @@ export interface Player {
   ammo: Partial<Record<WeaponId, number>>;
   /** Seconds until the gun may fire again. */
   cool: number;
+  /** Asked to get out while still moving: the car brakes, and they step out when it has. */
+  leaving: boolean;
 }
 
 export interface RunState {
@@ -258,6 +271,10 @@ export interface RunState {
   prevAction: boolean;
   copWait: number;
   warned: boolean;
+  /** The heat level the last `heat` event announced. */
+  shownHeat: number;
+  /** What the gun in hand is bending towards, for the reticle; null with nothing in the cone. */
+  lock: Point | null;
 }
 
 export interface RunInput {
@@ -301,7 +318,9 @@ export type RunEvent =
   | { type: 'bump' }
   | { type: 'district'; id: District }
   | { type: 'horn' }
-  | { type: 'shot'; weapon: WeaponId }
+  | { type: 'shot'; weapon: WeaponId; x: number; y: number; angle: number }
+  | { type: 'hit'; x: number; y: number }
+  | { type: 'wreck'; cop: boolean }
   | { type: 'pickup'; x: number; y: number; kind: PickupKind }
   | { type: 'zap'; x: number; y: number }
   | { type: 'hurt' }
@@ -317,6 +336,9 @@ const wrap = (a: number): number => {
 };
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const dist = (ax: number, ay: number, bx: number, by: number): number => Math.hypot(ax - bx, ay - by);
+
+/** What a bust, a wreck or a knockout leaves of the multiplier. */
+const halved = (mult: number): number => Math.max(1, Math.floor(mult / 2));
 
 export const heatLevel = (run: RunState): number => Math.min(4, Math.floor(run.heat));
 export const carSpeed = (car: Car): number => Math.hypot(car.vx, car.vy);
@@ -373,12 +395,13 @@ function spawnTraffic(run: RunState, minDist: number): boolean {
   const p = playerPos(run);
   const node = CITY.nodes[Math.floor(run.rng() * CITY.nodes.length)];
   const to = node.links[Math.floor(run.rng() * node.links.length)];
-  const at = lanePoint(node.id, to, 40);
-  if (dist(at.x, at.y, p.x, p.y) < minDist) return false;
+  const far = CITY.nodes[to];
+  const at = lanePoint(node.id, to, 40 + run.rng() * Math.max(0, dist(node.x, node.y, far.x, far.y) - 80));
+  const away = dist(at.x, at.y, p.x, p.y);
+  if (away < minDist || away > ALIVE_RANGE) return false;
   if (run.cars.some(c => dist(c.x, c.y, at.x, at.y) < 70)) return false;
-  const b = CITY.nodes[to];
   const kind = TRAFFIC_KINDS[Math.floor(run.rng() * TRAFFIC_KINDS.length)];
-  const car = makeCar(run, kind, at.x, at.y, Math.atan2(b.y - node.y, b.x - node.x), 'ai');
+  const car = makeCar(run, kind, at.x, at.y, Math.atan2(far.y - node.y, far.x - node.x), 'ai');
   car.from = node.id;
   car.to = to;
   return true;
@@ -405,6 +428,17 @@ function makePerson(run: RunState, x: number, y: number, penguin: boolean): Pers
   };
   run.people.push(person);
   return person;
+}
+
+/** A stretch of pavement between `min` and `max` pixels from the player, or null when a few tries find none. */
+function pavementNear(run: RunState, min: number, max: number, tries: number): number | null {
+  const p = playerPos(run);
+  for (let i = 0; i < tries; i++) {
+    const tile = CITY.pavements[Math.floor(run.rng() * CITY.pavements.length)];
+    const d = dist((tile % COLS) * TILE + TILE / 2, Math.floor(tile / COLS) * TILE + TILE / 2, p.x, p.y);
+    if (d >= min && d <= max) return tile;
+  }
+  return null;
 }
 
 /** A free spot within `radius` of a point, or the point itself when none turns up. */
@@ -445,7 +479,7 @@ export function createRun(seed = 1): RunState {
     heat: 0,
     calm: 0,
     bust: 0,
-    player: { x: home.x, y: home.y, angle: 0, car: null, stun: 0, stride: 0, hp: PLAYER_HP, weapon: null, ammo: {}, cool: 0 },
+    player: { x: home.x, y: home.y, angle: 0, car: null, stun: 0, stride: 0, hp: PLAYER_HP, weapon: null, ammo: {}, cool: 0, leaving: false },
     cars: [],
     people: [],
     bugs: [],
@@ -467,7 +501,9 @@ export function createRun(seed = 1): RunState {
     district: districtAt(home.x),
     prevAction: false,
     copWait: 0,
-    warned: false
+    warned: false,
+    shownHeat: 0,
+    lock: null
   };
   run.deck = shuffle(Object.keys(JOBS) as JobId[], rng);
   CITY.parked.forEach((spot, i) => {
@@ -475,9 +511,9 @@ export function createRun(seed = 1): RunState {
     if (i === 0) makeCar(run, 'mini', spot.x, spot.y, spot.angle, 'none', '#14b8a6');
     else makeCar(run, TRAFFIC_KINDS[Math.floor(rng() * TRAFFIC_KINDS.length)], spot.x, spot.y, spot.angle, 'none');
   });
-  for (let tries = 0, made = 0; made < TRAFFIC && tries < 400; tries++) if (spawnTraffic(run, 420)) made++;
+  for (let tries = 0, made = 0; made < TRAFFIC && tries < 600; tries++) if (spawnTraffic(run, 130)) made++;
   for (let i = 0; i < PEOPLE; i++) {
-    const tile = CITY.pavements[Math.floor(rng() * CITY.pavements.length)];
+    const tile = pavementNear(run, 50, ALIVE_RANGE, 20) ?? CITY.pavements[0];
     makePerson(run, (tile % COLS) * TILE + TILE / 2, Math.floor(tile / COLS) * TILE + TILE / 2, false);
   }
   for (let i = 0; i < AMBIENT_BUGS; i++) spawnAmbientBug(run, 200);
@@ -581,10 +617,8 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
   const player = run.player;
 
   const offence = (amount: number) => {
-    const before = heatLevel(run);
     run.heat = Math.min(4.99, run.heat + amount);
     run.calm = 0;
-    if (heatLevel(run) !== before) events.push({ type: 'heat', level: heatLevel(run) });
   };
   const award = (amount: number, x: number, y: number) => {
     if (amount <= 0) return;
@@ -630,13 +664,14 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     events.push({ type: 'dive', x: person.x, y: person.y });
   };
   /** An explosion: wrecks cars and drones, flattens bugs, scatters people, and hurts a player caught on foot. */
-  const blast = (x: number, y: number, radius: number, power: number, source: Car | null) => {
+  const blast = (x: number, y: number, radius: number, power: number, source: Car | null, mine: boolean) => {
     events.push({ type: 'explode', x, y });
     for (const other of run.cars) {
       if (other === source || other.dead) continue;
       const d = dist(other.x, other.y, x, y);
       if (d > radius) continue;
       other.hp -= power;
+      if (mine) other.blame = true;
       other.vx += ((other.x - x) / (d || 1)) * 120;
       other.vy += ((other.y - y) / (d || 1)) * 120;
     }
@@ -654,33 +689,9 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
   run.prevAction = input.action;
   if (pressed && player.stun <= 0) {
     if (player.car) {
-      const car = player.car;
-      if (carSpeed(car) < 60) {
-        // Step out on the offside, or the nearside when a wall is in the way.
-        for (const side of [1, -1]) {
-          const x = car.x - Math.sin(car.angle) * 17 * side;
-          const y = car.y + Math.cos(car.angle) * 17 * side;
-          if (solidAt(x, y)) continue;
-          player.x = x;
-          player.y = y;
-          player.angle = car.angle;
-          player.car = null;
-          car.driver = 'none';
-          events.push({ type: 'exit' });
-          break;
-        }
-      }
+      player.leaving = true;
     } else {
-      let best: Car | null = null;
-      let bestD = ENTER_RANGE;
-      for (const car of run.cars) {
-        if (car.dead || car.burning || car.driver === 'cop') continue;
-        const d = dist(car.x, car.y, player.x, player.y);
-        if (d < bestD) {
-          bestD = d;
-          best = car;
-        }
-      }
+      const best = carToEnter(run);
       if (best) {
         if (best.driver === 'ai') {
           // The driver gets out, unhurt and unimpressed.
@@ -696,6 +707,24 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
       }
     }
   }
+  if (player.car && player.leaving && carSpeed(player.car) < 60) {
+    // Step out on the offside, or the nearside when a wall is in the way.
+    const car = player.car;
+    player.leaving = false;
+    for (const side of [1, -1]) {
+      const x = car.x - Math.sin(car.angle) * 17 * side;
+      const y = car.y + Math.cos(car.angle) * 17 * side;
+      if (solidAt(x, y)) continue;
+      player.x = x;
+      player.y = y;
+      player.angle = car.angle;
+      player.car = null;
+      car.driver = 'none';
+      events.push({ type: 'exit' });
+      break;
+    }
+  }
+  if (!player.car) player.leaving = false;
   if (input.horn && player.car) events.push({ type: 'horn' });
 
   // --- The player ------------------------------------------------------------------
@@ -730,7 +759,8 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     } else if (car.driver === 'player') {
       const ctl =
         input.mode === 'stick' ? stickToCar(car, input.moveX, input.moveY) : { throttle: -input.moveY, steer: input.moveX };
-      driveCar(car, ctl.throttle, ctl.steer, input.handbrake, dt, run.raining);
+      if (player.leaving) driveCar(car, -1, ctl.steer, false, dt, run.raining);
+      else driveCar(car, ctl.throttle, ctl.steer, input.handbrake, dt, run.raining);
     } else if (car.driver === 'ai') {
       driveTraffic(run, car, dt);
     } else if (car.driver === 'cop') {
@@ -745,7 +775,10 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
       car.hp -= (impact - 60) * 0.28;
       const mine = car.driver === 'player';
       events.push({ type: 'crash', x: car.x, y: car.y, speed: impact, player: mine });
-      if (mine) bumpButler(run, events);
+      if (mine) {
+        car.blame = true;
+        bumpButler(run, events);
+      }
     }
   }
 
@@ -769,6 +802,9 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
       b.y += ny * overlap * (ma / (ma + mb));
       const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
       if (rel >= 0) continue;
+      // How much of the closing speed was each car's own: who hit whom.
+      const byA = a.vx * nx + a.vy * ny;
+      const byB = -(b.vx * nx + b.vy * ny);
       const jImp = (-1.4 * rel) / (1 / ma + 1 / mb);
       a.vx -= (jImp / ma) * nx;
       a.vy -= (jImp / ma) * ny;
@@ -777,13 +813,18 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
       const hit = -rel;
       if (hit > 50) {
         const mine = a.driver === 'player' || b.driver === 'player';
-        if (!a.dead) a.hp -= (hit - 50) * 0.2;
-        if (!b.dead) b.hp -= (hit - 50) * 0.2;
+        // Two strangers' bumps barely dent either, or the traffic would wreck itself with nobody watching.
+        const dent = (hit - 50) * (mine ? 0.2 : 0.04);
+        if (!a.dead) a.hp -= dent;
+        if (!b.dead) b.hp -= dent;
         events.push({ type: 'crash', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, speed: hit, player: mine });
         if (mine) {
           const other = a.driver === 'player' ? b : a;
           // A nudge in traffic is nobody's business; a proper shunt is, and a police car always is.
-          if (!other.dead && (hit > 85 || other.driver === 'cop')) offence(other.driver === 'cop' ? 0.8 : 0.3 + Math.min(0.4, (hit - 85) / 200));
+          // Being rammed is not an offence, whoever does it.
+          const mineToAnswer = (a.driver === 'player' ? byA : byB) >= (a.driver === 'player' ? byB : byA);
+          if (mineToAnswer) other.blame = true;
+          if (mineToAnswer && !other.dead && (hit > 85 || other.driver === 'cop')) offence(other.driver === 'cop' ? 0.8 : 0.3 + Math.min(0.4, (hit - 85) / 200));
           bumpButler(run, events);
         }
       }
@@ -805,7 +846,7 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
         car.dead = 0.001;
         const wasMine = player.car === car;
         if (wasMine) player.car = null;
-        blast(car.x, car.y, 74, 55, car);
+        blast(car.x, car.y, 74, 55, car, !!car.blame);
         if (wasMine) {
           // Thrown clear, singed, and late.
           player.x = car.x;
@@ -815,16 +856,24 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
           player.y = clear.y;
           player.stun = 1.4;
           run.clock = Math.max(0, run.clock - WRECK_SECONDS);
-          run.mult = 1;
+          run.mult = halved(run.mult);
           events.push({ type: 'wrecked' });
         }
         car.driver = 'none';
-        if (dist(pp.x, pp.y, car.x, car.y) < 240) offence(1);
+        // Only the player's own work is paid for, and only it is chased for.
+        if (car.blame) {
+          const cop = car.kind === 'panda';
+          if (!wasMine) {
+            award((cop ? COP_WRECK_CASH : WRECK_CASH) * run.mult, car.x, car.y);
+            events.push({ type: 'wreck', cop });
+          }
+          offence(1);
+        }
       }
     }
   }
-  run.cars = run.cars.filter(c => c.dead < 25 && !(c.driver === 'ai' && dist(c.x, c.y, pp.x, pp.y) > 1150));
-  if (run.cars.filter(c => c.driver === 'ai').length < TRAFFIC) spawnTraffic(run, 560);
+  run.cars = run.cars.filter(c => c.dead < 25 && !(c.driver === 'ai' && dist(c.x, c.y, pp.x, pp.y) > ALIVE_RANGE + 60));
+  if (run.cars.filter(c => c.driver === 'ai').length < TRAFFIC) for (let k = 0; k < 4 && !spawnTraffic(run, SPAWN_RANGE); k++);
 
   // A moving car shoves a walking player aside.
   if (!player.car) {
@@ -842,7 +891,14 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
   }
 
   // --- People and penguins ---------------------------------------------------------
-  for (const person of [...run.people]) stepPerson(run, person, dt, events, offence);
+  for (const person of [...run.people]) {
+    stepPerson(run, person, dt, events, offence);
+    if (person.penguin || dist(person.x, person.y, pp.x, pp.y) < ALIVE_RANGE + 60) continue;
+    // Left behind: somebody else, round the next corner.
+    const tile = run.people.length > PEOPLE ? null : pavementNear(run, SPAWN_RANGE, ALIVE_RANGE, 6);
+    run.people.splice(run.people.indexOf(person), 1);
+    if (tile !== null) makePerson(run, (tile % COLS) * TILE + TILE / 2, Math.floor(tile / COLS) * TILE + TILE / 2, false);
+  }
 
   // --- Bugs ------------------------------------------------------------------------
   for (let i = run.bugs.length - 1; i >= 0; i--) {
@@ -881,13 +937,15 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
   if (player.weapon && !held.includes(player.weapon)) player.weapon = held[0] ?? null;
   if (swapped && held.length > 1 && player.weapon) player.weapon = held[(held.indexOf(player.weapon) + 1) % held.length];
   player.cool = Math.max(0, player.cool - dt);
+  run.lock = aimTarget(run);
   if (input.fire && !player.car && player.weapon && player.stun <= 0 && player.cool <= 0) {
     const id = player.weapon;
     const spec = WEAPONS[id];
-    const aim = player.angle + (run.rng() * 2 - 1) * spec.spread;
+    const facing = run.lock ? Math.atan2(run.lock.y - player.y, run.lock.x - player.x) : player.angle;
+    const aim = facing + (run.rng() * 2 - 1) * spec.spread;
     run.shots.push({
-      x: player.x + Math.cos(player.angle) * 9,
-      y: player.y + Math.sin(player.angle) * 9,
+      x: player.x + Math.cos(facing) * 9,
+      y: player.y + Math.sin(facing) * 9,
       vx: Math.cos(aim) * spec.speed,
       vy: Math.sin(aim) * spec.speed,
       left: spec.range,
@@ -897,7 +955,7 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     });
     player.cool = spec.rate;
     player.ammo[id] = (player.ammo[id] ?? 1) - 1;
-    events.push({ type: 'shot', weapon: id });
+    events.push({ type: 'shot', weapon: id, x: player.x + Math.cos(facing) * 12, y: player.y + Math.sin(facing) * 12, angle: facing });
     // Gunfire in a street with people in it is the police's business.
     if (run.people.some(p => !p.penguin && dist(p.x, p.y, player.x, player.y) < 150)) offence(id === 'smg' ? 0.03 : 0.1);
   }
@@ -912,7 +970,7 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     if (!spent && shot.hostile) {
       const car = player.car;
       if (car && dist(car.x, car.y, shot.x, shot.y) < 12) {
-        car.hp -= shot.damage * 0.6;
+        car.hp -= shot.damage * 0.35;
         spent = true;
       } else if (!car && dist(player.x, player.y, shot.x, shot.y) < 7) {
         hurt(shot.damage);
@@ -925,6 +983,7 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
       const person = run.people.find(p => !p.penguin && dist(p.x, p.y, shot.x, shot.y) < 9);
       if (drone) {
         drone.hp -= shot.damage;
+        events.push({ type: 'hit', x: shot.x, y: shot.y });
         if (drone.hp <= 0) zap(drone);
         spent = true;
       } else if (bug) {
@@ -932,6 +991,8 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
         spent = true;
       } else if (car) {
         car.hp -= shot.damage;
+        car.blame = true;
+        events.push({ type: 'hit', x: shot.x, y: shot.y });
         if (car.driver === 'cop') offence(0.4);
         else if (car.driver === 'ai') offence(0.12);
         spent = true;
@@ -944,7 +1005,7 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     if (!spent) continue;
     run.shots.splice(i, 1);
     if (shot.blast) {
-      blast(shot.x, shot.y, shot.blast, shot.damage, null);
+      blast(shot.x, shot.y, shot.blast, shot.damage, null, true);
       offence(0.6);
     }
   }
@@ -961,20 +1022,30 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     drone.cool -= dt;
     const sees = d < 280 && clearLine(drone.x, drone.y, pp.x, pp.y);
     // It hangs back at its own range, and goes home when it has lost its mark.
-    const tx = sees ? pp.x : drone.homeX;
-    const ty = sees ? pp.y : drone.homeY;
+    // Within earshot but round a corner, it comes looking.
+    const hunting = !sees && d < 340;
+    const next = hunting ? wayTo(drone.x, drone.y, pp.x, pp.y, 6) : null;
+    const tx = sees ? pp.x : next ? next.x : drone.homeX;
+    const ty = sees ? pp.y : next ? next.y : drone.homeY;
     const td = dist(drone.x, drone.y, tx, ty) || 1;
-    const want = sees ? (d > 150 ? 1 : d < 95 ? -1 : 0) : td > 12 ? 0.6 : 0;
-    const nx = drone.x + ((tx - drone.x) / td) * want * 58 * dt;
-    const ny = drone.y + ((ty - drone.y) / td) * want * 58 * dt;
+    const want = sees ? (d > 150 ? 1 : d < 95 ? -1 : 0) : hunting ? 1 : td > 12 ? 0.6 : 0;
+    let nx = drone.x + ((tx - drone.x) / td) * want * 58 * dt;
+    let ny = drone.y + ((ty - drone.y) / td) * want * 58 * dt;
+    // They spread out rather than hover in one stack.
+    for (const other of run.drones) {
+      const od = dist(drone.x, drone.y, other.x, other.y);
+      if (other === drone || od >= 34) continue;
+      nx += ((drone.x - other.x) / (od || 1)) * 40 * dt;
+      ny += ((drone.y - other.y) / (od || 1)) * 40 * dt;
+    }
     if (!solidAt(nx, ny)) {
       drone.x = nx;
       drone.y = ny;
     }
     if (sees && d < 260 && drone.cool <= 0) {
-      drone.cool = 1.3 + run.rng() * 0.7;
+      drone.cool = 1.8 + run.rng() * 1.2;
       const a = Math.atan2(pp.y - drone.y, pp.x - drone.x) + (run.rng() - 0.5) * 0.16;
-      run.shots.push({ x: drone.x, y: drone.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, left: 300, damage: 12, blast: 0, hostile: true });
+      run.shots.push({ x: drone.x, y: drone.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, left: 300, damage: 10, blast: 0, hostile: true });
     }
   }
 
@@ -1028,11 +1099,12 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     player.weapon = null;
     player.stun = 1;
     run.heat = 0;
-    run.mult = 1;
+    run.mult = halved(run.mult);
     run.clock = Math.max(0, run.clock - WASTED_SECONDS);
     run.cars = run.cars.filter(c => c.driver !== 'cop');
     run.shots = [];
-    events.push({ type: 'wasted' }, { type: 'heat', level: 0 });
+    events.push({ type: 'wasted' });
+    ensureRide(run, clinic);
     failJob();
   }
 
@@ -1042,7 +1114,6 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
   const seen = cops.some(c => dist(c.x, c.y, pp.x, pp.y) < 280);
   if (run.heat > 0 && (level === 0 || (!seen && run.calm > 4))) {
     run.heat = Math.max(0, run.heat - (level === 0 ? 0.06 : 0.24) * dt);
-    if (heatLevel(run) !== level) events.push({ type: 'heat', level: heatLevel(run) });
   }
   if (heatLevel(run) === 0 && cops.length) standDown(run);
   run.copWait -= dt;
@@ -1067,7 +1138,7 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
   if (run.bust >= BUST_FILL) {
     run.bust = 0;
     run.heat = 0;
-    run.mult = 1;
+    run.mult = halved(run.mult);
     run.clock = Math.max(0, run.clock - BUST_SECONDS);
     if (player.car) {
       player.car.driver = 'none';
@@ -1078,7 +1149,8 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     player.y = nick.y;
     player.stun = 1;
     run.cars = run.cars.filter(c => c.driver !== 'cop');
-    events.push({ type: 'busted' }, { type: 'heat', level: 0 });
+    events.push({ type: 'busted' });
+    ensureRide(run, nick);
     failJob();
   }
 
@@ -1090,7 +1162,7 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
       car.hp = CAR_SPECS[car.kind].hp;
       car.color = CAR_COLORS[(CAR_COLORS.indexOf(car.color) + 1 + Math.floor(run.rng() * 4)) % CAR_COLORS.length];
       standDown(run);
-      events.push({ type: 'wash' }, { type: 'heat', level: 0 });
+      events.push({ type: 'wash' });
     }
   }
 
@@ -1099,7 +1171,7 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
   const speed = player.car ? carSpeed(player.car) : 0;
   if (!run.job) {
     run.phoneWait = Math.max(0, run.phoneWait - dt);
-    if (run.phoneWait <= 0 && speed < ARRIVE_SPEED && CITY.phones.some(ph => dist(ph.x, ph.y, here.x, here.y) < ARRIVE_RANGE)) {
+    if (run.phoneWait <= 0 && CITY.phones.some(ph => dist(ph.x, ph.y, here.x, here.y) < ARRIVE_RANGE)) {
       const def = JOBS[run.deck[run.deckAt % run.deck.length]];
       run.deckAt++;
       run.job = { def, stage: -1, timeLeft: def.time, remaining: [], count: 0, care: 1, hidden: null };
@@ -1144,6 +1216,11 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     }
   }
 
+  if (heatLevel(run) !== run.shownHeat) {
+    run.shownHeat = heatLevel(run);
+    events.push({ type: 'heat', level: run.shownHeat });
+  }
+
   // --- Weather, districts, the clock ---------------------------------------------------
   run.weatherTimer -= dt;
   if (run.weatherTimer <= 0) {
@@ -1169,6 +1246,34 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     events.push({ type: 'over' });
   }
   return events;
+}
+
+/** The car the player would get into from where they stand, or null with none in reach. */
+export function carToEnter(run: RunState): Car | null {
+  if (run.player.car) return null;
+  let best: Car | null = null;
+  let bestD = ENTER_RANGE;
+  for (const car of run.cars) {
+    if (car.dead || car.burning || car.driver === 'cop') continue;
+    const d = dist(car.x, car.y, run.player.x, run.player.y);
+    if (d < bestD) {
+      bestD = d;
+      best = car;
+    }
+  }
+  return best;
+}
+
+/** Leaves something to drive by a point, so nobody is put back on the street with only their feet and the clock. */
+function ensureRide(run: RunState, at: Point): void {
+  if (run.cars.some(c => c.driver === 'none' && !c.dead && !c.burning && dist(c.x, c.y, at.x, at.y) < 110)) return;
+  for (const [ox, oy] of [[0, 56], [0, -56], [56, 0], [-56, 0]]) {
+    const x = at.x + ox;
+    const y = at.y + oy;
+    if (solidAt(x, y) || !clearLine(at.x, at.y, x, y, CAR_R) || run.cars.some(c => dist(c.x, c.y, x, y) < CAR_R * 2 + 2)) continue;
+    makeCar(run, 'mini', x, y, Math.atan2(oy, ox), 'none');
+    return;
+  }
 }
 
 /** Every chasing police car goes back to being traffic. */
@@ -1342,7 +1447,7 @@ function stepPerson(
     person.state = 'dive';
     person.timer = 0.16;
     events.push({ type: 'dive', x: person.x, y: person.y });
-    if (car.driver === 'player' && !person.penguin) offence(0.2);
+    if (car.driver === 'player' && !person.penguin) offence(0.07);
     return;
   }
 
@@ -1420,6 +1525,35 @@ function stepPerson(
   person.facing = Math.atan2(person.ty - person.y, person.tx - person.x);
   person.x += ((person.tx - person.x) / d) * Math.min(d, pace * dt);
   person.y += ((person.ty - person.y) / d) * Math.min(d, pace * dt);
+}
+
+/**
+ * What a shot fired now would bend towards: the best target in a cone round
+ * the way the player faces, in range and in plain sight, or null to fire
+ * straight. A keyboard only has eight directions and nothing worth shooting
+ * stands still on one of them. Drones come before bugs and bugs before cars,
+ * then whatever is nearest the line of fire. People are never a target.
+ */
+export function aimTarget(run: RunState): Point | null {
+  const player = run.player;
+  if (player.car || !player.weapon) return null;
+  const range = WEAPONS[player.weapon].range;
+  let best: Point | null = null;
+  let bestScore = Infinity;
+  const consider = (at: Point, rank: number) => {
+    const d = dist(at.x, at.y, player.x, player.y);
+    if (d > range || d < 1) return;
+    const off = Math.abs(wrap(Math.atan2(at.y - player.y, at.x - player.x) - player.angle));
+    if (off > AIM_CONE) return;
+    const score = rank * 10 + off * 2 + d / range;
+    if (score >= bestScore || !clearLine(player.x, player.y, at.x, at.y)) return;
+    bestScore = score;
+    best = at;
+  };
+  for (const drone of run.drones) consider(drone, 0);
+  for (const bug of run.bugs) consider(bug, bug.gold || bug.bash ? 1 : 2);
+  for (const car of run.cars) if (!car.dead && !car.burning) consider(car, car.driver === 'cop' ? 1 : 3);
+  return best;
 }
 
 /** What the player is being sent to: the points to mark, and whether the arrow may show them. */

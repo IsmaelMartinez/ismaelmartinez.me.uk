@@ -984,14 +984,10 @@ export function drawRain(ctx: CanvasRenderingContext2D, clock: number, amount: n
 
 // --- Head-up ------------------------------------------------------------------------
 
-/** The arrow round the player that points at whatever they are being sent to. */
-export function drawArrow(ctx: CanvasRenderingContext2D, from: Point, to: Point, cam: Camera, color: string, clock: number): void {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const d = Math.hypot(dx, dy);
+/** The arrow round the player: `a` is the way to go next, round the buildings, on the way to `to`. */
+export function drawArrow(ctx: CanvasRenderingContext2D, from: Point, to: Point, a: number, cam: Camera, color: string, clock: number): void {
   // On screen already: the marker itself says where.
-  if (d * cam.zoom < 120) return;
-  const a = Math.atan2(dy, dx);
+  if (Math.hypot(to.x - from.x, to.y - from.y) * cam.zoom < 120) return;
   const r = 58 + Math.sin(clock * 6) * 3;
   ctx.save();
   ctx.translate(VIEW_W / 2 + (from.x - cam.x) * cam.zoom + Math.cos(a) * r, VIEW_H / 2 + (from.y - cam.y) * cam.zoom + Math.sin(a) * r);
@@ -1084,9 +1080,9 @@ export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, 
   ctx.textBaseline = 'alphabetic';
   if (run.bash) {
     ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
-    roundRect(ctx, VIEW_W - 178, 8, 170, 22, 6);
+    roundRect(ctx, VIEW_W - 178, 90, 170, 22, 6);
     ctx.fill();
-    label(ctx, `${hud.bash} ${run.bash.left} · ${Math.ceil(run.bash.timeLeft)}s`, VIEW_W - 93, 19, 11, '#fdba74');
+    label(ctx, `${hud.bash} ${run.bash.left} · ${Math.ceil(run.bash.timeLeft)}s`, VIEW_W - 93, 101, 11, '#fdba74');
   }
   if (run.bust > 0.05) {
     const frac = Math.min(1, run.bust / BUST_FILL);
@@ -1101,6 +1097,108 @@ export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, 
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     label(ctx, hud.paused, VIEW_W / 2, VIEW_H / 2, 30, '#f8fafc');
   }
+}
+
+/** What a key does here, on a small plate over the thing it does it to. */
+export function drawPrompt(ctx: CanvasRenderingContext2D, text: string, x: number, y: number): void {
+  ctx.font = "700 9px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 10;
+  ctx.fillStyle = 'rgba(8, 10, 20, 0.8)';
+  roundRect(ctx, x - w / 2, y - 7, w, 14, 4);
+  ctx.fill();
+  ctx.fillStyle = '#fde68a';
+  ctx.fillText(text, x, y + 0.5);
+  ctx.textBaseline = 'alphabetic';
+}
+
+/** The corners of a box round what a shot would go to. */
+export function drawReticle(ctx: CanvasRenderingContext2D, at: Point, clock: number): void {
+  const r = 14 + Math.sin(clock * 9) * 1.5;
+  ctx.strokeStyle = '#f87171';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    ctx.moveTo(at.x + sx * r, at.y + sy * (r - 6));
+    ctx.lineTo(at.x + sx * r, at.y + sy * r);
+    ctx.lineTo(at.x + sx * (r - 6), at.y + sy * r);
+  }
+  ctx.stroke();
+}
+
+/** An explosion's fireball and the ring running out from it; `t` is its age, 0 to 1. */
+export function drawBlast(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
+  ctx.globalAlpha = Math.max(0, 1 - t * 1.6);
+  ctx.fillStyle = t < 0.18 ? '#fffbeb' : '#fb923c';
+  ctx.beginPath();
+  ctx.arc(x, y, 18 + t * 46, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1 - t;
+  ctx.strokeStyle = '#fef3c7';
+  ctx.lineWidth = 5 * (1 - t) + 1;
+  ctx.beginPath();
+  ctx.arc(x, y, 20 + t * 84, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+// --- The map ------------------------------------------------------------------------
+
+const MAP_PX = 1.7;
+const MAP_W = COLS * MAP_PX;
+const MAP_H = ROWS * MAP_PX;
+const MAP_COLORS: Record<number, string> = {
+  [T.Water]: '#1c5673',
+  [T.Road]: '#cbd5e1',
+  [T.Lane]: '#cbd5e1',
+  [T.Pave]: '#475569',
+  [T.Plaza]: '#64748b',
+  [T.Quay]: '#64748b',
+  [T.Grass]: '#3f7a3a',
+  [T.Tree]: '#2f6b2e',
+  [T.Yard]: '#334155',
+  [T.Rock]: '#1e293b',
+  [T.Building]: '#1e293b'
+};
+let mapBake: HTMLCanvasElement | null = null;
+
+/** The whole town in the corner: where you are, who is after you, and where you are wanted. */
+export function drawMinimap(ctx: CanvasRenderingContext2D, run: RunState, here: Point, goals: readonly Point[], phone: boolean, clock: number): void {
+  if (!mapBake) {
+    mapBake = document.createElement('canvas');
+    mapBake.width = COLS * 6;
+    mapBake.height = ROWS * 6;
+    const m = mapBake.getContext('2d');
+    if (m) {
+      CITY.tiles.forEach((t, i) => {
+        m.fillStyle = MAP_COLORS[t];
+        m.fillRect((i % COLS) * 6, Math.floor(i / COLS) * 6, 6, 6);
+      });
+    }
+  }
+  const x0 = VIEW_W - MAP_W - 8;
+  const y0 = 8;
+  const at = (p: Point): [number, number] => [x0 + (p.x / TILE) * MAP_PX, y0 + (p.y / TILE) * MAP_PX];
+  const dot = (p: Point, r: number, color: string) => {
+    const [x, y] = at(p);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  ctx.globalAlpha = 0.85;
+  ctx.drawImage(mapBake, x0, y0, MAP_W, MAP_H);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = '#0b0d14';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x0, y0, MAP_W, MAP_H);
+  if (run.heat >= 1) for (const wash of CITY.washes) dot(wash, 2.6, '#38bdf8');
+  const pulse = 2.6 + Math.sin(clock * 6) * 0.8;
+  for (const goal of goals) dot(goal, pulse, phone ? '#ef4444' : '#facc15');
+  for (const car of run.cars) if (car.driver === 'cop') dot(car, 2.4, Math.floor(clock * 6) % 2 ? '#ef4444' : '#3b82f6');
+  dot(here, 3.4, '#0b0d14');
+  dot(here, 2.4, '#5eead4');
 }
 
 /** The touch stick, drawn where the thumb went down. */

@@ -8,6 +8,8 @@ import {
   DRONE_CASH,
   PLAYER_HP,
   WASTED_SECONDS,
+  WRECK_CASH,
+  aimTarget,
   CAR_SPECS,
   JOB_BONUS_SECONDS,
   NO_INPUT,
@@ -229,13 +231,12 @@ describe('getting in and out', () => {
   it('turns the driver of a borrowed car out unhurt, and the police take an interest', () => {
     const run = createRun(3);
     const taken = run.cars.find(c => c.driver === 'ai') as Car;
-    const people = run.people.length;
     run.player.x = taken.x;
     run.player.y = taken.y + 14;
     const events = tickRun(run, { ...NO_INPUT, action: true }, TICK);
     expect(events.some(e => e.type === 'jack')).toBe(true);
     expect(run.player.car).toBe(taken);
-    expect(run.people.length).toBe(people + 1);
+    expect(run.people.filter(p => p.state === 'fist').length).toBe(1);
     expect(run.heat).toBeGreaterThan(0);
   });
 });
@@ -299,10 +300,12 @@ describe('the police', () => {
     run.cash = 500;
     run.mult = 4;
     const clock = run.clock;
-    const events = advance(run, 3);
+    const events = advance(run, 2.2);
     expect(events.some(e => e.type === 'busted')).toBe(true);
     expect(run.cash).toBe(500);
-    expect(run.mult).toBe(1);
+    expect(run.mult).toBe(2);
+    // Something to drive away in, too.
+    expect(run.cars.some(c => c.driver === 'none' && Math.hypot(c.x - run.player.x, c.y - run.player.y) < 110)).toBe(true);
     expect(heatLevel(run)).toBe(0);
     expect(clock - run.clock).toBeGreaterThanOrEqual(BUST_SECONDS);
     expect(run.player.car).toBeNull();
@@ -617,6 +620,111 @@ describe('guns', () => {
   });
 });
 
+describe('aim, blame and pay', () => {
+  function gunman(): RunState {
+    const run = quietRun();
+    run.pickups = [];
+    run.player.x = 20 * TILE;
+    run.player.y = 15 * TILE + 8;
+    run.player.angle = 0;
+    run.player.weapon = 'pistol';
+    run.player.ammo = { pistol: 40 };
+    return run;
+  }
+  const droneAt = (run: RunState, angle: number, d = 110) => {
+    const x = run.player.x + Math.cos(angle) * d;
+    const y = run.player.y + Math.sin(angle) * d;
+    const drone = { x, y, hp: 30, cool: 99, homeX: x, homeY: y };
+    run.drones.push(drone);
+    return drone;
+  };
+
+  it('bends a shot to a target that sits between two of the keyboard\'s eight directions', () => {
+    const run = gunman();
+    // Halfway between east and south-east: no key points here.
+    droneAt(run, Math.PI / 8);
+    const events = advance(run, 2, { ...NO_INPUT, fire: true });
+    expect(events.some(e => e.type === 'zap')).toBe(true);
+  });
+
+  it('leaves a target behind the player alone, and never picks a person', () => {
+    const run = gunman();
+    droneAt(run, Math.PI);
+    expect(aimTarget(run)).toBeNull();
+    const other = createRun(1).people[0];
+    run.people.push({ ...other, x: run.player.x + 80, y: run.player.y + 10 });
+    expect(aimTarget(run)).toBeNull();
+    const ahead = droneAt(run, 0.2);
+    expect(aimTarget(run)).toBe(ahead);
+  });
+
+  it('pays for a car the player shot to bits, and brings the police; one that went up on its own does neither', () => {
+    const wreck = (shot: boolean): RunState => {
+      const run = gunman();
+      const car = atTheWheel(run, 'mini', { x: run.player.x + 160, y: run.player.y });
+      run.player.car = null;
+      car.driver = 'none';
+      if (shot) advance(run, 3, { ...NO_INPUT, fire: true });
+      else car.hp = 0;
+      // Away from the blast, and holding fire.
+      run.player.ammo = {};
+      const events = advance(run, 4);
+      expect(events.some(e => e.type === 'explode')).toBe(true);
+      return run;
+    };
+    const mine = wreck(true);
+    expect(mine.cash).toBe(WRECK_CASH);
+    expect(mine.heat).toBeGreaterThan(0.5);
+    const accident = wreck(false);
+    expect(accident.cash).toBe(0);
+    expect(accident.heat).toBe(0);
+  });
+
+  it('holds a ram against whoever did the ramming', () => {
+    const shunt = (playerMoves: boolean): number => {
+      const run = quietRun();
+      const car = atTheWheel(run);
+      const other: Car = { ...car, id: 1001, x: car.x + 60, angle: Math.PI, driver: 'none' };
+      run.cars.push(other);
+      if (playerMoves) car.vx = 190;
+      else other.vx = -190;
+      const events = advance(run, 0.4);
+      expect(events.some(e => e.type === 'crash' && e.player)).toBe(true);
+      return run.heat;
+    };
+    expect(shunt(true)).toBeGreaterThan(0.2);
+    expect(shunt(false)).toBe(0);
+  });
+
+  it('brakes and lets the player out when they ask at speed, rather than ignoring them', () => {
+    const run = quietRun();
+    const car = atTheWheel(run);
+    advance(run, 1.5, GAS);
+    expect(carSpeed(car)).toBeGreaterThan(120);
+    // One press, and the foot still on the accelerator.
+    tickRun(run, { ...GAS, action: true }, TICK);
+    expect(run.player.car).toBe(car);
+    const events = advance(run, 1, GAS);
+    expect(events.some(e => e.type === 'exit')).toBe(true);
+    expect(run.player.car).toBeNull();
+  });
+
+  it('keeps the streets round the player busy, wherever the player goes', () => {
+    const run = createRun(5);
+    const around = () => {
+      const near = (o: Point) => Math.hypot(o.x - run.player.x, o.y - run.player.y) < 800;
+      return { cars: run.cars.filter(c => c.driver === 'ai' && near(c)).length, people: run.people.filter(near).length };
+    };
+    for (const place of ['home', 'docks', 'castle'] as const) {
+      run.player.x = CITY.places[place].x;
+      run.player.y = CITY.places[place].y;
+      advance(run, 6);
+      expect(around().cars, place).toBeGreaterThan(15);
+      expect(around().people, place).toBeGreaterThan(35);
+    }
+  });
+});
+
 describe('drones, health and the bug bash', () => {
   it('lets a drone hurt a player on foot, and a coffee mend them', () => {
     const run = quietRun();
@@ -657,7 +765,7 @@ describe('drones, health and the bug bash', () => {
     const events = advance(run, TICK);
     expect(events.some(e => e.type === 'wasted')).toBe(true);
     expect(run.cash).toBe(700);
-    expect(run.mult).toBe(1);
+    expect(run.mult).toBe(2);
     expect(run.player.hp).toBe(PLAYER_HP);
     expect(run.player.weapon).toBeNull();
     expect(clock - run.clock).toBeGreaterThanOrEqual(WASTED_SECONDS);

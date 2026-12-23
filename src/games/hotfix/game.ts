@@ -25,7 +25,7 @@ import {
 } from '../engine';
 import { createControls } from './input';
 import type { JobId } from './jobs';
-import { CITY, DISTRICT_NAMES, WORLD_H, WORLD_W, type PlaceId, type Point } from './map';
+import { CITY, DISTRICT_NAMES, WORLD_H, WORLD_W, wayTo, type PlaceId, type Point } from './map';
 import { ENDING, HOTFIX_MUSIC, STINGERS } from './music';
 import {
   VIEW_H,
@@ -33,6 +33,7 @@ import {
   createCityLayer,
   drawArrow,
   drawBeam,
+  drawBlast,
   drawBug,
   drawCar,
   drawDrone,
@@ -40,11 +41,14 @@ import {
   drawHeadlights,
   drawHud,
   drawMarker,
+  drawMinimap,
   drawPerson,
   drawPhone,
   drawPickup,
   drawPlayer,
+  drawPrompt,
   drawRain,
+  drawReticle,
   drawShots,
   drawStick,
   drawWash,
@@ -54,6 +58,7 @@ import {
   CAR_SPECS,
   NO_INPUT,
   carSpeed,
+  carToEnter,
   createRun,
   heatLevel,
   nearestObjective,
@@ -98,6 +103,7 @@ export function initHotfixGame(): void {
   const finalScoreEl = el('final-score');
   const finalJobsEl = el('final-jobs');
   const finalBugsEl = el('final-bugs');
+  const hintEl = document.getElementById('hotfix-hint');
 
   const parse = <V>(key: string): V => JSON.parse(root.dataset[key] ?? '{}') as V;
   const strings: Strings = { jobs: parse('tJobs'), places: parse('tPlaces'), ui: parse('tUi') };
@@ -125,6 +131,9 @@ export function initHotfixGame(): void {
   let tickIn = 0;
   let smokeIn = 0;
   let hurtFlash = 0;
+  let blasts: { x: number; y: number; t: number }[] = [];
+  /** The arrow's heading, eased so it swings round a corner rather than jumping. */
+  let arrowAt: number | null = null;
   let droneShots = 0;
   let onFoot: boolean | null = null;
   let skids: { x: number; y: number; a: number; life: number }[] = [];
@@ -150,6 +159,8 @@ export function initHotfixGame(): void {
   wireSoundToggles(audio);
   const sound = createCitySound(audio);
 
+  // The door's key, or its button where there is no keyboard to press.
+  const doorKey = typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches ? '🚪' : 'Enter:';
   const brakeBtn = document.getElementById('btn-brake');
   const hornBtn = document.getElementById('btn-horn');
   const controls = createControls(canvas, hidpi.toLogical, listenUntilSwap, () => phase === 'play', {
@@ -219,6 +230,8 @@ export function initHotfixGame(): void {
     fx.clear();
     skids = [];
     stains = [];
+    blasts = [];
+    arrowAt = null;
     banner.left = 0;
     shake = 0;
     droneShots = 0;
@@ -286,7 +299,10 @@ export function initHotfixGame(): void {
           break;
         case 'job': {
           const job = strings.jobs[ev.id];
-          showBrief(`📟 ${job.title}: ${job.brief}`);
+          // On a phone the whole brief would sit over the road: the title goes there and the rest under the buttons.
+          if (canvas.clientWidth < 520) showToast(`📟 ${job.title}`);
+          else showBrief(`📟 ${job.title}: ${job.brief}`);
+          if (hintEl) hintEl.textContent = `📟 ${job.title}: ${job.brief}`;
           if (!audio.playStinger(STINGERS.job)) audio.playSfx('blip');
           break;
         }
@@ -320,6 +336,7 @@ export function initHotfixGame(): void {
         case 'explode': {
           const level = near(ev.x, ev.y, 700);
           sound.play('explode', level);
+          blasts.push({ x: ev.x, y: ev.y, t: 0 });
           shake = Math.max(shake, 14 * level);
           fx.burst(ev.x, ev.y, 34, '#fb923c', { speed: 220, life: 0.7, size: 3.5, glow: true });
           fx.burst(ev.x, ev.y, 16, '#fef3c7', { speed: 110, life: 0.4, size: 2.5 });
@@ -357,6 +374,14 @@ export function initHotfixGame(): void {
           break;
         case 'shot':
           sound.play(ev.weapon);
+          fx.emit({ x: ev.x, y: ev.y, vx: Math.cos(ev.angle) * 30, vy: Math.sin(ev.angle) * 30, life: 0.07, maxLife: 0.07, color: '#fef9c3', size: ev.weapon === 'rocket' ? 7 : 4.5, shape: 'circle' });
+          break;
+        case 'hit':
+          sound.play('bump', 0.5 * near(ev.x, ev.y));
+          fx.burst(ev.x, ev.y, 5, '#fde68a', { speed: 110, life: 0.22, size: 1.6 });
+          break;
+        case 'wreck':
+          if (ev.cop) say(ui('copWreck'), '#93c5fd', 1.8);
           break;
         case 'pickup':
           sound.play('pickup');
@@ -523,6 +548,8 @@ export function initHotfixGame(): void {
     banner.left = Math.max(0, banner.left - dt);
     shake = Math.max(0, shake - 34 * dt);
     hurtFlash = Math.max(0, hurtFlash - dt);
+    for (const b of blasts) b.t += dt * 2.2;
+    blasts = blasts.filter(b => b.t < 1);
     fx.update(dt);
     if (phase !== 'play') return;
     handleEvents(tickRun(run, devInput ?? controls.read(), dt));
@@ -535,8 +562,14 @@ export function initHotfixGame(): void {
     const foot = !run.player.car;
     if (foot !== onFoot) {
       onFoot = foot;
-      if (brakeBtn) brakeBtn.textContent = foot ? '🔫' : '🛑';
-      if (hornBtn) hornBtn.textContent = foot ? '🔁' : '📣';
+      if (brakeBtn) {
+        brakeBtn.textContent = foot ? '🔫' : '🛑';
+        brakeBtn.setAttribute('aria-label', ui(foot ? 'fire' : 'brake'));
+      }
+      if (hornBtn) {
+        hornBtn.textContent = foot ? '🔁' : '📣';
+        hornBtn.setAttribute('aria-label', ui(foot ? 'swap' : 'horn'));
+      }
     }
     followCamera(dt);
     ambience(dt);
@@ -588,6 +621,14 @@ export function initHotfixGame(): void {
     drawPlayer(ctx, run, clock);
     for (const drone of run.drones) drawDrone(ctx, drone, clock);
     drawShots(ctx, run.shots);
+    for (const b of blasts) drawBlast(ctx, b.x, b.y, b.t);
+    if (phase === 'play' && run.lock) drawReticle(ctx, run.lock, clock);
+    if (phase === 'play') {
+      const door = carToEnter(run);
+      const mine = run.player.car;
+      if (door) drawPrompt(ctx, `${doorKey} ${ui('getIn')}`, door.x, door.y - 22);
+      else if (mine?.burning) drawPrompt(ctx, `${doorKey} ${ui('getOut')}`, mine.x, mine.y - 24);
+    }
     ctx.textAlign = 'center';
     fx.draw(ctx);
     ctx.restore();
@@ -606,7 +647,15 @@ export function initHotfixGame(): void {
 
     if (phase === 'play' || phase === 'paused') {
       const target = goal.hidden ? null : nearestObjective(run);
-      if (target) drawArrow(ctx, playerPos(run), target, cam, goal.phone ? '#f87171' : '#fde047', clock);
+      if (target) {
+        const here = playerPos(run);
+        const next = wayTo(here.x, here.y, target.x, target.y, 8);
+        const want = Math.atan2(next.y - here.y, next.x - here.x);
+        const turn = arrowAt === null ? 0 : Math.atan2(Math.sin(want - arrowAt), Math.cos(want - arrowAt));
+        arrowAt = arrowAt === null ? want : arrowAt + turn * 0.18;
+        drawArrow(ctx, here, target, arrowAt, cam, goal.phone ? '#f87171' : '#fde047', clock);
+      } else arrowAt = null;
+      drawMinimap(ctx, run, playerPos(run), goal.hidden ? [] : goal.points, goal.phone, clock);
       drawHud(
         ctx,
         run,

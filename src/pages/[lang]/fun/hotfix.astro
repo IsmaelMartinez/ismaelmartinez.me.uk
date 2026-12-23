@@ -58,9 +58,19 @@ const UI = [
   'bashOver',
   'gun_pistol',
   'gun_smg',
-  'gun_rocket'
+  'gun_rocket',
+  'getIn',
+  'getOut',
+  'copWreck'
 ];
-const ui = Object.fromEntries(UI.map(name => [name, key(`ui.${name}`)]));
+const ui = {
+  ...Object.fromEntries(UI.map(name => [name, key(`ui.${name}`)])),
+  // The touch buttons change what they do with the player on foot, and their labels with it.
+  fire: key('controls.fire'),
+  swap: key('controls.swap'),
+  brake: key('btnBrake'),
+  horn: key('btnHorn')
+};
 
 type Row = { label: string; keys?: string[]; alt?: string[]; text?: string };
 const CONTROLS: { title: string; rows: Row[] }[] = [
@@ -174,7 +184,7 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
           <button type="button" id="btn-horn" class="touch-btn" aria-label={key('btnHorn')}>📣</button>
         </div>
 
-        <p class="hint">{key('hint')}</p>
+        <p id="hotfix-hint" class="hint">{key('hint')}</p>
 
         <section class="controls-guide" aria-labelledby="controls-title">
           <h2 id="controls-title">{key('controls.title')}</h2>

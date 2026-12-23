@@ -47,7 +47,10 @@ export function competent(): Policy {
       pressed = !pressed;
       return pressed;
     };
-    const base: RunInput = { ...NO_INPUT, mode: 'stick' };
+    // On foot with a gun and something in the sights, it shoots: a drone or a job's bug, never a car.
+    const mark = run.lock;
+    const shoot = !!mark && !run.cars.some(c => c.x === mark.x && c.y === mark.y);
+    const base: RunInput = { ...NO_INPUT, mode: 'stick', fire: shoot };
     const target = nearestObjective(run);
     if (!target) return base;
     const stage = run.job?.def.stages[run.job.stage];

@@ -23,7 +23,7 @@ import {
   setupHiDpiCanvas,
   wireSoundToggles
 } from '../engine';
-import { createControls } from './input';
+import { createControls, releasePointerFocus } from './input';
 import type { JobId } from './jobs';
 import { CITY, DISTRICT_NAMES, WORLD_H, WORLD_W, wayTo, type PlaceId, type Point } from './map';
 import { ENDING, HOTFIX_MUSIC, STINGERS } from './music';
@@ -168,6 +168,8 @@ export function initHotfixGame(): void {
     handbrake: brakeBtn,
     horn: hornBtn
   });
+
+  releasePointerFocus(root);
 
   // --- Helpers --------------------------------------------------------------------
   const say = (text: string, color = '#f8fafc', seconds = 1.8) => {

@@ -630,22 +630,23 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     events.push({ type: 'jobFailed', id: run.job.def.id });
     endJob(run);
   };
-  const squash = (bug: Bug) => {
+  // `paid` is false for a stranger's explosion: it still counts for the job or the bash, and earns nothing.
+  const squash = (bug: Bug, paid = true) => {
     const i = run.bugs.indexOf(bug);
     if (i < 0) return;
     run.bugs.splice(i, 1);
-    run.squashed++;
+    if (paid) run.squashed++;
     events.push({ type: 'squash', x: bug.x, y: bug.y, gold: bug.gold || !!bug.bash });
-    award((bug.bash ? BASH_CASH : BUG_CASH) * run.mult, bug.x, bug.y);
+    if (paid) award((bug.bash ? BASH_CASH : BUG_CASH) * run.mult, bug.x, bug.y);
     if (bug.gold && run.job) run.job.count--;
     if (bug.bash && run.bash) run.bash.left--;
   };
-  const zap = (drone: Drone) => {
+  const zap = (drone: Drone, paid = true) => {
     const i = run.drones.indexOf(drone);
     if (i < 0) return;
     run.drones.splice(i, 1);
     events.push({ type: 'zap', x: drone.x, y: drone.y });
-    award(DRONE_CASH * run.mult, drone.x, drone.y);
+    if (paid) award(DRONE_CASH * run.mult, drone.x, drone.y);
     if (run.job) run.job.count--;
   };
   const hurt = (amount: number) => {
@@ -675,8 +676,8 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
       other.vx += ((other.x - x) / (d || 1)) * 120;
       other.vy += ((other.y - y) / (d || 1)) * 120;
     }
-    for (const drone of [...run.drones]) if (dist(drone.x, drone.y, x, y) < radius) zap(drone);
-    for (const bug of [...run.bugs]) if (dist(bug.x, bug.y, x, y) < radius) squash(bug);
+    for (const drone of [...run.drones]) if (dist(drone.x, drone.y, x, y) < radius) zap(drone, mine);
+    for (const bug of [...run.bugs]) if (dist(bug.x, bug.y, x, y) < radius) squash(bug, mine);
     for (const person of run.people) if (!person.penguin && dist(person.x, person.y, x, y) < radius + 40) scatter(person, x, y);
     if (!player.car && dist(player.x, player.y, x, y) < radius * 0.8) {
       player.stun = Math.max(player.stun, 0.8);
@@ -847,10 +848,11 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
         car.burning = 0;
         car.dead = 0.001;
         const wasMine = player.car === car;
-        if (wasMine) player.car = null;
+        // Still aboard for the blast, so it is the wreck that is charged for and not wherever they last stood on foot.
         blast(car.x, car.y, 74, 55, car, !!car.blame);
         if (wasMine) {
           // Thrown clear, singed, and late.
+          player.car = null;
           player.x = car.x;
           player.y = car.y;
           const clear = spotNear(run, car.x, car.y, 46, 4);

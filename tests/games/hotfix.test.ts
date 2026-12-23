@@ -718,6 +718,35 @@ describe('aim, blame and pay', () => {
     expect(advance(run, 0.6, { ...NO_INPUT, moveY: 1 }).some(e => e.type === 'exit')).toBe(true);
   });
 
+  it('pays nothing for what a stranger\'s explosion happens to flatten, though it still counts for the job', () => {
+    const run = gunman();
+    const car = atTheWheel(run, 'mini', { x: run.player.x + 200, y: run.player.y });
+    run.player.car = null;
+    car.driver = 'none';
+    car.hp = 0;
+    run.bugs.push({ x: car.x + 20, y: car.y, angle: 0, timer: 99, gold: false });
+    droneAt(run, 0, 225);
+    const events = advance(run, 4);
+    expect(events.some(e => e.type === 'explode')).toBe(true);
+    expect(run.drones.length).toBe(0);
+    expect(run.cash).toBe(0);
+    expect(run.squashed).toBe(0);
+  });
+
+  it('charges a player blown out of a car the same wherever they first got into it', () => {
+    const hpAfter = (enteredHere: boolean): number => {
+      const run = quietRun();
+      run.pickups = [];
+      const car = atTheWheel(run);
+      run.player.x = enteredHere ? car.x : CITY.places.docks.x;
+      run.player.y = enteredHere ? car.y : CITY.places.docks.y;
+      car.hp = 0;
+      expect(advance(run, 4).some(e => e.type === 'wrecked')).toBe(true);
+      return run.player.hp;
+    };
+    expect(hpAfter(true)).toBe(hpAfter(false));
+  });
+
   it('puts a fire out at the car wash, so a mended car does not go up a moment later', () => {
     const run = quietRun();
     const car = atTheWheel(run, 'saloon', CITY.washes[0]);

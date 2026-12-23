@@ -100,6 +100,10 @@ export function createControls(
     if (!playing()) return;
     const key = keyName(e);
     if (!GAME_KEYS.has(key)) return;
+    // The page's own controls keep their keys: a focused button its Enter and Space, a text field all of them.
+    const on = e.target instanceof Element ? e.target : null;
+    if (on?.closest('input, textarea, select, [contenteditable]')) return;
+    if ((key === 'Enter' || key === ' ') && on?.closest('button, a, summary')) return;
     e.preventDefault();
     keys.add(key);
   });
@@ -165,4 +169,16 @@ export function createControls(
     stickOrigin: () => origin,
     stickAt: () => at
   };
+}
+
+/**
+ * Drops the focus a mouse or a finger leaves on a button, so the next Space
+ * is the trigger again and not another press of that button. A keyboard press
+ * (a click with no pointer behind it, `detail` 0) keeps its focus.
+ */
+export function releasePointerFocus(root: HTMLElement): void {
+  root.addEventListener('click', e => {
+    const button = e.target instanceof Element ? e.target.closest('button') : null;
+    if (e.detail > 0 && button) button.blur();
+  });
 }

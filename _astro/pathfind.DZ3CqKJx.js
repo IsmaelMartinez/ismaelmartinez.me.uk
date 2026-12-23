@@ -1,0 +1,1 @@
+import{r as e}from"./grid2d.CzjTXIjY.js";function t(t,n,r,i){let a=t*n,o=new Int32Array(a).fill(-1),s=new Int32Array(a).fill(-1);if(i<0||i>=a||!r(i))return{dist:o,parent:s};o[i]=0;let c=[i];for(let i=0;i<c.length;i++){let a=c[i];for(let i of e(a,t,n))o[i]===-1&&r(i)&&(o[i]=o[a]+1,s[i]=a,c.push(i))}return{dist:o,parent:s}}export{t};

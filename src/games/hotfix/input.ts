@@ -91,6 +91,8 @@ export function createControls(
 ): Controls {
   const keys = new Set<string>();
   const touchButtons: Buttons = { action: false, handbrake: false, horn: false };
+  /** Presses that came as a bare click, from a keyboard or a screen reader: each is held for one read. */
+  const clicked: Buttons = { action: false, handbrake: false, horn: false };
   let pointer: number | null = null;
   let origin: Stick | null = null;
   let at: Stick | null = null;
@@ -145,6 +147,10 @@ export function createControls(
     el.addEventListener('pointerleave', set(false));
     el.addEventListener('pointercancel', set(false));
     el.addEventListener('contextmenu', e => e.preventDefault());
+    // `detail` 0 is a click with no pointer behind it; a tap's own click has already been handled above.
+    el.addEventListener('click', e => {
+      if (e.detail === 0 && playing()) clicked[name] = true;
+    });
   }
 
   return {
@@ -153,10 +159,11 @@ export function createControls(
       const touch = origin && at ? { x: (at.x - origin.x) / STICK_RANGE, y: (at.y - origin.y) / STICK_RANGE } : null;
       const stick = touch ?? pad?.stick ?? null;
       const buttons: Buttons = {
-        action: touchButtons.action || !!pad?.buttons.action,
-        handbrake: touchButtons.handbrake || !!pad?.buttons.handbrake,
-        horn: touchButtons.horn || !!pad?.buttons.horn
+        action: touchButtons.action || clicked.action || !!pad?.buttons.action,
+        handbrake: touchButtons.handbrake || clicked.handbrake || !!pad?.buttons.handbrake,
+        horn: touchButtons.horn || clicked.horn || !!pad?.buttons.horn
       };
+      clicked.action = clicked.handbrake = clicked.horn = false;
       return composeInput(keys, stick, buttons);
     },
     release() {
@@ -165,6 +172,7 @@ export function createControls(
       origin = null;
       at = null;
       touchButtons.action = touchButtons.handbrake = touchButtons.horn = false;
+      clicked.action = clicked.handbrake = clicked.horn = false;
     },
     stickOrigin: () => origin,
     stickAt: () => at

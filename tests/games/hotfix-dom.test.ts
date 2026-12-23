@@ -11,7 +11,7 @@ describe('HOTFIX keyboard, beside the page it lives on', () => {
   });
 
   function page() {
-    document.body.innerHTML = '<button id="pause">p</button><input id="initials"><canvas id="c"></canvas>';
+    document.body.innerHTML = '<button id="pause">p</button><button id="door">d</button><button id="fire">f</button><input id="initials"><canvas id="c"></canvas>';
     const canvas = document.getElementById('c') as HTMLCanvasElement;
     const controls = createControls(
       canvas,
@@ -21,7 +21,7 @@ describe('HOTFIX keyboard, beside the page it lives on', () => {
         cleanup.push(() => target.removeEventListener(type, handler as EventListener));
       },
       () => true,
-      {}
+      { action: document.getElementById('door'), handbrake: document.getElementById('fire') }
     );
     const press = (el: Element, key: string) => {
       const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
@@ -44,6 +44,21 @@ describe('HOTFIX keyboard, beside the page it lives on', () => {
     expect(controls.read()).toMatchObject({ action: false, fire: false });
     expect(press(pause, 'ArrowUp')).toBe(true);
     expect(controls.read().moveY).toBe(-1);
+  });
+
+  it('answers a touch button pressed from the keyboard or by a screen reader, once per press', () => {
+    const { controls } = page();
+    const click = (id: string, detail: number) =>
+      document.getElementById(id)!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    click('door', 0);
+    expect(controls.read().action).toBe(true);
+    expect(controls.read().action).toBe(false);
+    click('fire', 0);
+    expect(controls.read().fire).toBe(true);
+    expect(controls.read().fire).toBe(false);
+    // The click that trails a tap is not a second press: the pointer events have already had it.
+    click('door', 1);
+    expect(controls.read().action).toBe(false);
   });
 
   it('leaves every key to a text field', () => {

@@ -1,0 +1,117 @@
+/**
+ * The sky, and the light it casts. Each photographed sky is a dome, the source
+ * of the ambient light and reflections, and the direction and colour of the
+ * sun, so nothing on the circuit is lit by a light the player cannot see.
+ */
+import * as THREE from 'three';
+import skies from '../assets/skies.json';
+import type { CircuitDef, Sky } from '../circuits';
+
+interface Mood {
+  /** Sun elevation in degrees (the photograph's own, kept off the horizon). */
+  el: number;
+  sun: [number, number, number];
+  power: number;
+  ambient: number;
+  /** Fog density per metre. */
+  haze: number;
+  exposure: number;
+  /** Saturation and warmth of the grade. */
+  grade: [number, number];
+}
+
+const MOODS: Record<Sky, Mood> = {
+  day: { el: 44, sun: [1, 0.95, 0.86], power: 4.4, ambient: 1.0, haze: 0.00032, exposure: 0.92, grade: [1.1, 0.02] },
+  gold: { el: 13, sun: [1, 0.72, 0.42], power: 4.8, ambient: 0.85, haze: 0.00055, exposure: 0.98, grade: [1.1, 0.07] },
+  soft: { el: 38, sun: [1, 0.93, 0.8], power: 3.4, ambient: 1.0, haze: 0.00045, exposure: 0.95, grade: [1.06, 0.03] },
+  rain: { el: 32, sun: [0.8, 0.88, 1], power: 0.55, ambient: 1.05, haze: 0.0019, exposure: 0.95, grade: [0.88, -0.04] },
+  dusk: { el: 9, sun: [1, 0.55, 0.34], power: 3.8, ambient: 0.9, haze: 0.0006, exposure: 1.0, grade: [1.12, 0.05] }
+};
+
+export interface SkyRig {
+  dome: THREE.Mesh;
+  light: THREE.DirectionalLight;
+  env: THREE.Texture;
+  /** Unit vector towards the sun. */
+  sun: THREE.Vector3;
+  sunColor: THREE.Color;
+  horizon: THREE.Color;
+  mood: Mood;
+  dispose(): void;
+}
+
+const VERT = /* glsl */ `
+varying vec3 vDir;
+void main() {
+  vDir = position;
+  vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0);
+  gl_Position = p.xyww;
+}`;
+
+const frag = (env: boolean): string => /* glsl */ `
+uniform sampler2D map;
+uniform vec3 sun;
+uniform vec3 sunColor;
+uniform vec3 horizon;
+uniform vec3 ground;
+uniform float turn;
+uniform float disc;
+varying vec3 vDir;
+vec3 look(vec3 d) {
+  float u = atan(d.z, d.x) / 6.2831853 + turn;
+  float v = asin(clamp(d.y, 0.0, 1.0)) / 1.5707963;
+  vec3 c = textureGrad(map, vec2(u, 0.004 + v * 0.992), vec2(0.0), vec2(0.0)).rgb;
+  return pow(c, vec3(2.2)) * 1.8;
+}
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 c = look(vec3(d.x, max(d.y, 0.0), d.z));
+  ${env ? 'c = mix(c, ground, smoothstep(0.02, -0.06, d.y));' : `
+  c = mix(c, horizon, smoothstep(0.09, -0.02, d.y) * 0.85);
+  float s = max(dot(d, sun), 0.0);
+  c += sunColor * disc * (smoothstep(0.99985, 0.99995, s) * 30.0 + pow(s, 900.0) * 1.6 + pow(s, 60.0) * 0.16);
+  `}
+  gl_FragColor = vec4(c, 1.0);
+}`;
+
+export function createSky(renderer: THREE.WebGLRenderer, def: CircuitDef, map: THREE.Texture): SkyRig {
+  const mood = MOODS[def.sky];
+  const info = skies[def.sky];
+  const el = (mood.el * Math.PI) / 180;
+  const sun = new THREE.Vector3(Math.cos(el) * Math.cos(def.sun), Math.sin(el), Math.cos(el) * Math.sin(def.sun));
+  const sunColor = new THREE.Color(...mood.sun);
+  const horizon = new THREE.Color(...(info.horizon as [number, number, number]));
+  const uniforms = {
+    map: { value: map },
+    sun: { value: sun },
+    sunColor: { value: sunColor },
+    horizon: { value: horizon },
+    ground: { value: new THREE.Color(...def.grass).multiply(new THREE.Color(0.1, 0.11, 0.06)).multiplyScalar(def.wet ? 1.2 : 2.2) },
+    turn: { value: info.u - def.sun / (Math.PI * 2) },
+    disc: { value: def.wet ? 0 : 1 }
+  };
+  const geometry = new THREE.SphereGeometry(1, 48, 24);
+  const material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag(false), uniforms, side: THREE.BackSide, depthWrite: false, fog: false });
+  const dome = new THREE.Mesh(geometry, material);
+  dome.frustumCulled = false;
+  dome.renderOrder = -10;
+
+  const envScene = new THREE.Scene();
+  const envMaterial = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag(true), uniforms, side: THREE.BackSide, depthWrite: false });
+  envScene.add(new THREE.Mesh(geometry, envMaterial));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const target = pmrem.fromScene(envScene, 0, 0.1, 10);
+  pmrem.dispose();
+  envMaterial.dispose();
+
+  const light = new THREE.DirectionalLight(sunColor, mood.power);
+  return {
+    dome, light, env: target.texture, sun, sunColor, horizon, mood,
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+      target.dispose();
+      light.dispose();
+    }
+  };
+}

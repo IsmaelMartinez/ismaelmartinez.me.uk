@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { get, put } from '@vercel/blob';
 import {
   GAMES,
@@ -23,7 +23,10 @@ import { MAX_SCORE as CLIENT_MAX_SCORE } from '../../src/games/engine/globalScor
  * `@vercel/blob`, which happens before this file's own bindings exist.
  *
  * `onRead` is the hook the ETag tests use: it fires once, immediately after a
- * read returns, to simulate a rival write landing mid-merge.
+ * read returns, to simulate a rival write landing mid-merge. Only a read that
+ * bypasses the cache arms it, because that is the read a merge is built on;
+ * the cached rate-limit pre-check ahead of it must not spend the hook, or the
+ * rival would land before the merge began and the race would go untested.
  */
 const blob = vi.hoisted(() => {
   class MockPreconditionFailedError extends Error {}
@@ -35,7 +38,7 @@ const blob = vi.hoisted(() => {
 });
 
 vi.mock('@vercel/blob', () => ({
-  get: vi.fn(async (pathname: string) => {
+  get: vi.fn(async (pathname: string, options?: { useCache?: boolean }) => {
     const found = blob.store.get(pathname);
     const result = found
       ? {
@@ -46,7 +49,7 @@ vi.mock('@vercel/blob', () => ({
         }
       : null;
     const hook = blob.state.onRead;
-    if (hook) {
+    if (hook && options?.useCache === false) {
       blob.state.onRead = null;
       hook();
     }
@@ -69,7 +72,7 @@ const AN_HOUR = 60 * 60;
 const A_DAY = 24 * 60 * 60;
 const TOKEN = 'vercel_blob_rw_test_token';
 const ADDRESS_LIMIT = 20;
-const GAME_LIMIT = 300;
+const GAME_LIMIT = 100;
 const ADDRESS = '203.0.113.5';
 
 /** What the handler derives for the test address, so the salt stays its own business. */
@@ -421,7 +424,9 @@ describe('POST writes', () => {
 
   it('bypasses the blob cache when reading to merge, so no rival score is lost', async () => {
     await POST(postRequest(submission()));
-    expect(vi.mocked(get).mock.calls[0][1]).toMatchObject({ useCache: false });
+    // The first read is the cached rate-limit pre-check; the merge is the second.
+    expect(vi.mocked(get).mock.calls[0][1]).toMatchObject({ useCache: true });
+    expect(vi.mocked(get).mock.calls[1][1]).toMatchObject({ useCache: false });
   });
 
   it('keeps the stored blob cacheable for only a minute', async () => {
@@ -443,6 +448,17 @@ describe('POST writes', () => {
     const [recent] = stored('snake').recent;
     expect(recent).toEqual({ h: ADDRESS_HASH, t: NOW_SECONDS, n: 'nonce-1' });
     expect(JSON.stringify(stored('snake'))).not.toContain(ADDRESS);
+  });
+
+  it('keys the hash with SCORES_HASH_SALT through HMAC when it is set', async () => {
+    vi.stubEnv('SCORES_HASH_SALT', 'a-dedicated-random-salt');
+    await POST(postRequest(submission()));
+    const expected = createHmac('sha256', 'a-dedicated-random-salt')
+      .update(ADDRESS)
+      .digest('hex')
+      .slice(0, 16);
+    expect(stored('snake').recent[0].h).toBe(expected);
+    expect(stored('snake').recent[0].h).not.toBe(ADDRESS_HASH);
   });
 
   it('falls back to x-real-ip when there is no forwarded chain', async () => {
@@ -516,7 +532,8 @@ describe('POST conditional writes', () => {
     const response = await POST(postRequest(submission({ score: 4210, nonce: 'mine' })));
 
     expect(response.status).toBe(200);
-    expect(vi.mocked(get)).toHaveBeenCalledTimes(2);
+    // One cached pre-check, then the read that lost the race and its retry.
+    expect(vi.mocked(get)).toHaveBeenCalledTimes(3);
     expect(vi.mocked(put)).toHaveBeenCalledTimes(2);
     // The rival's entry survived, which only holds if the retry re-read.
     expect(stored('snake').top.map(e => e.n).sort()).toEqual(['mine', 'rival-0', 'rival-1']);
@@ -524,33 +541,55 @@ describe('POST conditional writes', () => {
   });
 
   /*
-   * Regression: this used to give up with a 503 and drop the player's score
-   * entirely once every conditional attempt lost the ETag race. But Vercel
-   * Blob documents up to sixty seconds for an overwrite to reach every
-   * reader — far longer than this function's own retry budget — so a read
-   * that keeps looking stale is at least as likely to be that propagation lag
-   * as a genuine rival. The final attempt now writes unconditionally instead
-   * of surrendering, on the same reasoning already applied to a board's first
-   * write: the player's own score must land, even if the read it merged
-   * against was not the very latest.
+   * The final attempt used to drop the ETag and write regardless, so the
+   * player's score always landed. That made every cap in the handler
+   * bypassable: the limits are counted from the board as read, so a burst of
+   * parallel requests all passed them and all wrote, the last replacing the
+   * rest (2026-12 security review). Losing every conditional attempt now
+   * answers 503 with Retry-After and leaves the board exactly as the rivals
+   * wrote it.
    */
-  it('falls back to an unconditional write on the final attempt instead of giving up', async () => {
+  it('answers 503 with Retry-After when every conditional attempt loses, and writes nothing', async () => {
     let rival = 0;
     const interlope = () => {
       blob.state.onRead = interlope;
-      seed('snake', {}, `etag-rival-${rival++}`);
+      seedBoard('snake', [entry('AAA', 900, NOW_SECONDS - 10, 'rival-0')], `etag-rival-${rival++}`);
     };
     seed('snake', {}, 'etag-first');
     blob.state.onRead = interlope;
 
-    const response = await POST(postRequest(submission({ nonce: 'survives' })));
+    const response = await POST(postRequest(submission({ nonce: 'loses' })));
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Retry-After')).toBe('5');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+    expect(await response.json()).toEqual({ error: 'board busy, try again' });
     expect(vi.mocked(put)).toHaveBeenCalledTimes(3);
-    // The final call is the one that actually lands, and it must not carry an
-    // ETag: nothing here would ever match a store whose ETag changes on every read.
-    expect(vi.mocked(put).mock.calls[2][2]).not.toHaveProperty('ifMatch');
-    expect(stored('snake').top.map(e => e.n)).toEqual(['survives']);
+    // Every attempt was conditional, the last one included.
+    for (const call of vi.mocked(put).mock.calls) expect(call[2]).toHaveProperty('ifMatch');
+    // The rival's board is untouched: nothing of the losing submission landed.
+    expect(stored('snake').top.map(e => e.n)).toEqual(['rival-0']);
+    expect(stored('snake').recent.map(e => e.n)).toEqual(['rival-0']);
+  });
+
+  /*
+   * The burst the review described: many submissions built on the same read
+   * of a board one short of its daily cap. Only the first to write can match
+   * the ETag, so the cap admits exactly one of them.
+   */
+  it('lets only one of a burst of writes built on the same read through the daily cap', async () => {
+    seedTraffic('snake', GAME_LIMIT - 1, manyAddresses, () => NOW_SECONDS - 60);
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, (_, index) =>
+        POST(postRequest(submission({ nonce: `burst-${index}` }), { 'x-forwarded-for': `198.51.100.${index}` }))
+      )
+    );
+
+    const statuses = responses.map(r => r.status).sort();
+    expect(statuses.filter(status => status === 200)).toHaveLength(1);
+    expect(statuses.filter(status => status === 429)).toHaveLength(4);
+    expect(stored('snake').recent).toHaveLength(GAME_LIMIT);
   });
 
   /*
@@ -583,7 +622,8 @@ describe('POST conditional writes', () => {
     expect(response.status).toBe(200);
     expect(stored('snake').top.map(e => e.n)).toEqual(['first']);
     // Absence is only accepted once the retries have given storage time to settle.
-    expect(vi.mocked(get)).toHaveBeenCalledTimes(3);
+    // Three fresh reads, after the one cached pre-check.
+    expect(vi.mocked(get)).toHaveBeenCalledTimes(4);
     expect(vi.mocked(put)).toHaveBeenCalledTimes(1);
   });
 });
@@ -619,6 +659,58 @@ describe('POST rate limits', () => {
     seedTraffic('snake', GAME_LIMIT, manyAddresses, index => NOW_SECONDS - 60 * index);
     const response = await POST(postRequest(submission({ game: 'cascade', nonce: 'elsewhere' })));
     expect(response.status).toBe(200);
+  });
+
+  /*
+   * The limits used to be checked only inside the write loop, after a read
+   * past the CDN, so a caller already over the cap still cost an origin read
+   * on every request and nothing bounded that. A limited caller must now be
+   * turned away on the cached read alone.
+   */
+  const freshReads = () =>
+    vi.mocked(get).mock.calls.filter(call => (call[1] as { useCache?: boolean }).useCache === false);
+
+  it('turns a limited address away without reading past the cache', async () => {
+    seedTraffic('snake', ADDRESS_LIMIT, sameAddress, index => NOW_SECONDS - 60 * index);
+    const response = await POST(postRequest(submission({ nonce: 'past-the-cap' })));
+    expect(response.status).toBe(429);
+    expect(freshReads()).toHaveLength(0);
+  });
+
+  it('turns everyone away from a full board without reading past the cache', async () => {
+    seedTraffic('snake', GAME_LIMIT, manyAddresses, index => NOW_SECONDS - 60 * index);
+    const response = await POST(postRequest(submission({ nonce: 'past-the-cap' })));
+    expect(response.status).toBe(429);
+    expect(freshReads()).toHaveLength(0);
+  });
+
+  it('still answers a resent submission on a full board with its own result', async () => {
+    seedTraffic('snake', GAME_LIMIT, manyAddresses, index => NOW_SECONDS - 60 * index);
+    const response = await POST(postRequest(submission({ nonce: 'seeded-0' })));
+    expect(response.status).toBe(200);
+    expect(vi.mocked(put)).not.toHaveBeenCalled();
+  });
+
+  // Nonces are world-readable, so a replay must not be a way round the caps:
+  // it is answered from the cache, however often and at whatever traffic.
+  it('never reads past the cache for a replayed nonce, at the cap or under it', async () => {
+    seedTraffic('snake', GAME_LIMIT, manyAddresses, index => NOW_SECONDS - 60 * index);
+    seedBoard('cascade', [entry('AAA', 900, NOW_SECONDS - 10, 'known')]);
+    for (let i = 0; i < 5; i++) {
+      await POST(postRequest(submission({ nonce: 'seeded-0' })));
+      const quiet = await POST(postRequest(submission({ game: 'cascade', nonce: 'known' })));
+      expect(await quiet.json()).toMatchObject({ rank: 1, table: [{ i: 'AAA', s: 900 }] });
+    }
+    expect(freshReads()).toHaveLength(0);
+    expect(vi.mocked(put)).not.toHaveBeenCalled();
+  });
+
+  it('still enforces the limit when the cached read fails', async () => {
+    seedTraffic('snake', ADDRESS_LIMIT, sameAddress, index => NOW_SECONDS - 60 * index);
+    vi.mocked(get).mockRejectedValueOnce(new Error('cdn down'));
+    const response = await POST(postRequest(submission({ nonce: 'past-the-cap' })));
+    expect(response.status).toBe(429);
+    expect(vi.mocked(put)).not.toHaveBeenCalled();
   });
 
   it('lets a board thaw once its writes age past a day', async () => {

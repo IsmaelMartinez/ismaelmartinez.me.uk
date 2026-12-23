@@ -12,7 +12,7 @@
 
 **Depends on:** Stream 1 being deployed (enriched snapshot with computed tiers). Can be developed against a sample fixture.
 
-**Working directory:** `/Users/ismael.martinez/projects/github/ismaelmartinez.me.uk`
+**Working directory:** `~/projects/ismaelmartinez.me.uk`
 
 ---
 

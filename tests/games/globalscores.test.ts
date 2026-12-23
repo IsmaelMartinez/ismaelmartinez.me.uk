@@ -177,6 +177,18 @@ describe('submitGlobal request shape', () => {
     expect(await submitGlobal('snake', 'ISM', 300)).toEqual({ status: 'failed' });
   });
 
+  /*
+   * The API answers 503 with Retry-After when a write loses every conditional
+   * attempt to rival submissions. That is "not saved, try again later", which
+   * is what `failed` already tells the player, and it must not be mistaken
+   * for the 429 caps.
+   */
+  it('reports a busy board (503) as failed, not as rate limited', async () => {
+    stubLocation('ismaelmartinez.me.uk');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 503 }));
+    expect(await submitGlobal('snake', 'ISM', 300)).toEqual({ status: 'failed' });
+  });
+
   it('reports a network rejection as failed rather than throwing', async () => {
     stubLocation('ismaelmartinez.me.uk');
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));

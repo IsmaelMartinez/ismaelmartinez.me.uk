@@ -4,6 +4,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Auto-merge has no human in the loop, so a release must have been public
+    # for a week before Dependabot proposes it: long enough for a compromised
+    # version to be noticed and pulled. Security updates are not delayed.
+    cooldown:
+      default-days: 7
     groups:
       minor-and-patch:
         update-types:
@@ -13,6 +18,11 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # Auto-merge has no human in the loop, so a release must have been public
+    # for a week before Dependabot proposes it: long enough for a compromised
+    # version to be noticed and pulled. Security updates are not delayed.
+    cooldown:
+      default-days: 7
     groups:
       # github/codeql-action's init and analyze steps must run the same
       # version; bumping them in separate PRs fails analyze with a config

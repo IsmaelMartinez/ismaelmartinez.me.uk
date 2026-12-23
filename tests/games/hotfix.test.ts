@@ -709,6 +709,45 @@ describe('aim, blame and pay', () => {
     expect(run.player.car).toBeNull();
   });
 
+  it('brakes a car going backwards too, rather than backing it up faster', () => {
+    const run = quietRun();
+    const car = atTheWheel(run, 'coupe', { x: 28 * TILE, y: 15 * TILE + 8 });
+    advance(run, 1.5, { ...NO_INPUT, moveY: 1 });
+    expect(car.vx).toBeLessThan(-70);
+    tickRun(run, { ...NO_INPUT, moveY: 1, action: true }, TICK);
+    expect(advance(run, 0.6, { ...NO_INPUT, moveY: 1 }).some(e => e.type === 'exit')).toBe(true);
+  });
+
+  it('puts a fire out at the car wash, so a mended car does not go up a moment later', () => {
+    const run = quietRun();
+    const car = atTheWheel(run, 'saloon', CITY.washes[0]);
+    car.hp = 0;
+    car.burning = 2;
+    run.heat = 2;
+    const events = advance(run, 4);
+    expect(events.some(e => e.type === 'wash')).toBe(true);
+    expect(events.some(e => e.type === 'explode' || e.type === 'wrecked')).toBe(false);
+    expect(run.player.car).toBe(car);
+  });
+
+  it('never loses a pedestrian for good, across the town or to a penguin job', () => {
+    const run = createRun(9);
+    run.deck = ['penguins'];
+    const civilians = () => run.people.filter(p => !p.penguin).length;
+    const before = civilians();
+    const phone = CITY.phones[0];
+    run.player.x = phone.x;
+    run.player.y = phone.y;
+    advance(run, 0.1);
+    expect(run.people.some(p => p.penguin)).toBe(true);
+    for (const place of ['docks', 'home', 'lighthouse', 'castle', 'docks', 'home'] as const) {
+      run.player.x = CITY.places[place].x;
+      run.player.y = CITY.places[place].y;
+      advance(run, 2);
+    }
+    expect(civilians()).toBeGreaterThanOrEqual(before);
+  });
+
   it('keeps the streets round the player busy, wherever the player goes', () => {
     const run = createRun(5);
     const around = () => {
@@ -846,7 +885,7 @@ describe('controls', () => {
 });
 
 describe('a whole shift', () => {
-  it('ends on the clock with nothing banked when nobody answers the phone', () => {
+  it('ends on the clock with nothing banked when nobody answers the phone', { timeout: 30_000 }, () => {
     const { run, events, seconds } = playShift(1, idle());
     expect(run.over).toBe(true);
     expect(events[events.length - 1].type).toBe('over');

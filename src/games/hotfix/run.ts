@@ -759,7 +759,9 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     } else if (car.driver === 'player') {
       const ctl =
         input.mode === 'stick' ? stickToCar(car, input.moveX, input.moveY) : { throttle: -input.moveY, steer: input.moveX };
-      if (player.leaving) driveCar(car, -1, ctl.steer, false, dt, run.raining);
+      // Getting out is a brake whichever way the car is rolling: reverse gear would only push a car already backing up.
+      const forward = car.vx * Math.cos(car.angle) + car.vy * Math.sin(car.angle) >= 0;
+      if (player.leaving) driveCar(car, forward ? -1 : 1, ctl.steer, false, dt, run.raining);
       else driveCar(car, ctl.throttle, ctl.steer, input.handbrake, dt, run.raining);
     } else if (car.driver === 'ai') {
       driveTraffic(run, car, dt);
@@ -895,7 +897,10 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     stepPerson(run, person, dt, events, offence);
     if (person.penguin || dist(person.x, person.y, pp.x, pp.y) < ALIVE_RANGE + 60) continue;
     // Left behind: somebody else, round the next corner.
-    const tile = run.people.length > PEOPLE ? null : pavementNear(run, SPAWN_RANGE, ALIVE_RANGE, 6);
+    // Penguins are a job's, not the town's, so they do not count; and with no spot found, this one waits for the next tick.
+    const surplus = run.people.filter(p => !p.penguin).length > PEOPLE;
+    const tile = surplus ? null : pavementNear(run, SPAWN_RANGE, ALIVE_RANGE, 6);
+    if (!surplus && tile === null) continue;
     run.people.splice(run.people.indexOf(person), 1);
     if (tile !== null) makePerson(run, (tile % COLS) * TILE + TILE / 2, Math.floor(tile / COLS) * TILE + TILE / 2, false);
   }
@@ -1159,6 +1164,7 @@ export function tickRun(run: RunState, input: RunInput, dt: number): RunEvent[] 
     const car = player.car;
     if (CITY.washes.some(w => dist(w.x, w.y, car.x, car.y) < 24)) {
       run.heat = 0;
+      car.burning = 0;
       car.hp = CAR_SPECS[car.kind].hp;
       car.color = CAR_COLORS[(CAR_COLORS.indexOf(car.color) + 1 + Math.floor(run.rng() * 4)) % CAR_COLORS.length];
       standDown(run);

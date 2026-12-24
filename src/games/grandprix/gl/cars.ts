@@ -62,7 +62,8 @@ export interface CarView {
 export interface Fleet {
   group: THREE.Group;
   views: CarView[];
-  update(cars: Racer[], dt: number, eye: THREE.Vector3): void;
+  /** `zoom` is the lens against a normal one: through a long lens a far car is a close one. */
+  update(cars: Racer[], dt: number, eye: THREE.Vector3, zoom?: number): void;
   /** The best lap's car, or null to hide it. */
   ghost(at: { x: number; y: number; z: number; a: number } | null): void;
   dispose(): void;
@@ -181,7 +182,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const tilt = new THREE.Euler();
   return {
     group, views,
-    update(cars, dt, eye) {
+    update(cars, dt, eye, zoom = 1) {
       cars.forEach((c, k) => {
         const v = views[k];
         const i = c.place.i;
@@ -205,7 +206,8 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.pitch += (clamp(c.ax * 0.0008, -0.022, 0.012) - v.pitch) * Math.min(1, dt * 9);
         v.spin -= (c.vx * dt) / FRONT.y;
         const dist = eye.distanceTo(v.root.position);
-        const close = dist < 38 || k === player;
+        // Some slack either way, or a car at the limit would swap models back and forth.
+        const close = dist * zoom < (v.near.visible ? 44 : 38) || k === player;
         v.near.visible = close;
         v.far.visible = !close;
         const body = close ? v.near : v.far;

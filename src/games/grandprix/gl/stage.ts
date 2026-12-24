@@ -29,7 +29,8 @@ export interface Stage {
   /** A new field on the circuit already built. */
   recast(entries: Entry[], player: number): void;
   resize(w: number, h: number): void;
-  frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number }): void;
+  frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number }): void;
+  /** The camera has jumped: nothing on screen carries over from the last frame. */
   cut(): void;
   dispose(): void;
 }
@@ -51,8 +52,15 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   let height = 1;
   // Resolution gives way before the frame rate does.
   let scale = 1;
-  let slow = 0;
+  let slow = 1 / 60;
+  let calm = 0;
+  // Setting a canvas's size wipes it, so it only ever happens right before a draw.
+  let stale = false;
+  const across = new THREE.Vector3();
+  const upward = new THREE.Vector3();
+  const spot = new THREE.Vector3();
   const apply = (): void => {
+    stale = false;
     const p = Math.min(globalThis.devicePixelRatio || 1, q.pixels) * scale;
     renderer.setPixelRatio(p);
     renderer.setSize(width, height, false);
@@ -92,7 +100,12 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       scene.add(sky.dome, stage.world.scene, stage.fleet.group, stage.fx.group, light, light.target);
       post.sky(sky, Boolean(t.def.wet));
       post.cut();
-      rig.snap();
+      rig.forget();
+      across.set(0, 1, 0).cross(sky.sun).normalize();
+      upward.copy(sky.sun).cross(across);
+      scale = 1;
+      calm = 0;
+      stale = true;
     },
     recast(entries, player) {
       if (!track || !stage.world) return;
@@ -104,36 +117,43 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       scene.add(stage.fleet.group);
       stage.fx?.clear();
       post.cut();
-      rig.snap();
+      rig.forget();
     },
     resize(w, h) {
       width = Math.max(2, w);
       height = Math.max(2, h);
-      apply();
+      rig.camera.aspect = width / height;
+      rig.camera.updateProjectionMatrix();
+      stale = true;
     },
     frame(cars, player, dt, o) {
       if (!stage.world || !stage.fleet || !stage.fx || !sky) return;
+      if (stale) apply();
       time += dt;
       const eye = rig.camera.position;
       stage.world.update(time);
-      stage.fleet.update(cars, dt, eye);
+      stage.fleet.update(cars, dt, eye, Math.tan((rig.camera.fov * Math.PI) / 360) / 0.62);
       const me = cars[player];
       stage.fleet.views[player].driver.visible = rig.view !== 'cockpit';
       stage.fx.update(cars, player, dt, rig.camera, o.aid);
-      // The shadow box leads the car, and moves in whole texels so edges hold still.
+      // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
       const step = 92 / q.shadow;
-      const cx = Math.round((me.x + Math.cos(me.a) * 24) / step) * step;
-      const cz = Math.round((me.z + Math.sin(me.a) * 24) / step) * step;
-      sky.light.target.position.set(cx, me.y, cz);
-      sky.light.position.copy(sky.sun).multiplyScalar(130).add(sky.light.target.position);
+      spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
+      const u = spot.dot(across);
+      const v = spot.dot(upward);
+      spot.addScaledVector(across, Math.round(u / step) * step - u).addScaledVector(upward, Math.round(v / step) * step - v);
+      sky.light.target.position.copy(spot);
+      sky.light.position.copy(sky.sun).multiplyScalar(130).add(spot);
       renderer.info.reset();
-      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade });
-      if (dt > 0) {
+      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1 });
+      calm += dt;
+      // The first moments after a load are never typical, and one long frame is a hitch, not a slow machine.
+      if (dt > 0 && dt < 0.09 && calm > 2) {
         slow += (dt - slow) * 0.03;
         if (slow > 1 / 46 && scale > 0.6) {
           scale -= 0.1;
           slow = 1 / 60;
-          apply();
+          stale = true;
         }
       }
     },

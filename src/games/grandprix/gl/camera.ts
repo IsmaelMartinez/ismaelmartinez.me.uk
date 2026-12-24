@@ -1,7 +1,7 @@
 /** Where the player watches from. */
 import * as THREE from 'three';
 import type { Racer } from '../race';
-import { gapTo, groundY, type Track } from '../track';
+import { DS, gapTo, groundY, type Track } from '../track';
 import { clamp } from '../../engine/math';
 
 export type View = 'chase' | 'low' | 'pod' | 'cockpit';
@@ -24,16 +24,25 @@ const MOUNTS: Record<View, Mount> = {
   cockpit: { back: 0.02, up: 0.88, look: 20, lookUp: 0.6, fov: [66, 82], lag: 0 }
 };
 
+/** Where in the opening shot the camera leaves the front row for the player. */
+const SPLIT = 0.42;
+
 export interface Rig {
   camera: THREE.PerspectiveCamera;
   view: View;
   kick(force: number): void;
   /** Follow the car; `behind` looks over the shoulder. */
   follow(t: Track, c: Racer, dt: number, behind: boolean): void;
-  /** Trackside cameras for replays and the title: cuts between them as the car passes. Returns true on a cut. */
+  /**
+   * The director, for replays and the title: trackside cameras, a scaffold and
+   * a helicopter, cutting between them as the car goes by. True on a cut.
+   */
   tv(t: Track, c: Racer, dt: number): boolean;
-  orbit(c: Racer, angle: number, dist: number, up: number, fov: number): void;
+  /** Before the start: down the middle of the grid, then round the player's car into the driving view. `u` runs 0 to 1; true on the cut. */
+  intro(t: Track, c: Racer, u: number): boolean;
   snap(): void;
+  /** Another circuit or another field: the director starts afresh. */
+  forget(): void;
 }
 
 export function createRig(): Rig {
@@ -48,7 +57,19 @@ export function createRig(): Rig {
   let clock = 0;
   const up = new THREE.Vector3(0, 1, 0);
   const at = new THREE.Vector3();
-  const spot = { s: -1, d: 0, h: 0, mode: 0 };
+  const spot = { s: -1, d: 0, h: 0, shot: -1, age: 0 };
+  const last = { u: 1 };
+  const from = new THREE.Vector3();
+  const goal = new THREE.Vector3();
+  const aim = new THREE.Quaternion();
+  /** A close near plane costs depth precision at the horizon, where lines and kerbs then fight; only the cockpit needs one. */
+  const lens = (fov: number, near: number): void => {
+    camera.fov = fov;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  };
+
+  let cutNow = false;
 
   const rig: Rig = {
     camera,
@@ -57,8 +78,13 @@ export function createRig(): Rig {
       shake = Math.min(1, shake + force);
     },
     snap() {
+      // Not the director's spot: a cut calls this, and forgetting the spot there made every frame a cut.
+      fresh = true;
+    },
+    forget() {
       fresh = true;
       spot.s = -1;
+      last.u = 1;
     },
     follow(t, c, dt, behind) {
       const m = MOUNTS[rig.view];
@@ -98,40 +124,91 @@ export function createRig(): Rig {
       up.set(fz * sway, 1, -fx * sway);
       camera.up.copy(up);
       camera.lookAt(at);
-      camera.fov = zoom;
-      camera.updateProjectionMatrix();
+      lens(zoom, m.lag ? 0.5 : 0.1);
     },
     tv(t, c, dt) {
       clock += dt;
-      let cut = false;
-      const gone = spot.s < 0 ? 999 : gapTo(spot.s, c.place.s, t.length);
-      if (Math.abs(gone) > 170 || gone > 45) {
-        // The next pitch: ahead of the car, by the wall, low or up a scaffold.
-        spot.s = (c.place.s + 100) % t.length;
-        const i = Math.floor(spot.s / 2) % t.n;
-        spot.mode = (spot.mode + 1) % 3;
+      spot.age += dt;
+      const L = t.length;
+      const gone = spot.s < 0 ? 999 : gapTo(spot.s, c.place.s, L);
+      // Low by the wall while the car arrives; high on a scaffold while it goes by; then from the air.
+      const over = spot.s < 0 || Math.abs(gone) > 260 || (spot.shot === 0 ? gone > -9 : spot.shot === 1 ? gone > 75 : spot.age > 4.5);
+      if (over || (c.vx < 8 && spot.age > 5)) {
+        spot.shot = (spot.shot + 1) % 3;
+        spot.age = 0;
+        spot.s = (c.place.s + (spot.shot === 0 ? clamp(c.vx * 2.4, 40, 170) : spot.shot === 1 ? clamp(c.vx * 1.3, 25, 90) : 0)) % L;
+        const i = Math.floor(spot.s / DS) % t.n;
         const side = t.k[i] > 0 ? -1 : 1;
         const wall = side < 0 ? t.wallL[i] : t.wallR[i];
-        spot.d = side * Math.min(wall - 0.9, t.half + 5);
-        spot.h = [0.7, 3.2, 1.5][spot.mode];
-        cut = true;
+        spot.d = side * (spot.shot === 0 ? Math.min(wall - 0.7, t.half + 3.5) : wall + 1.6);
+        spot.h = spot.shot === 0 ? 1.1 : 6.5;
+        if (spot.shot === 2) spot.d = side;
+        cutNow = true;
       }
-      const i = Math.floor(spot.s / 2) % t.n;
-      camera.position.set(t.x[i] - t.tz[i] * spot.d, groundY(t, spot.s, spot.d) + spot.h, t.z[i] + t.tx[i] * spot.d);
-      const dist = Math.hypot(camera.position.x - c.x, camera.position.z - c.z);
-      at.set(c.x, c.y + 0.5, c.z);
+      const cut = cutNow;
+      cutNow = false;
       camera.up.set(0, 1, 0);
-      camera.lookAt(at);
-      camera.fov = clamp((Math.atan(4.2 / Math.max(4, dist)) * 2 * 180) / Math.PI, 9, 62);
-      camera.updateProjectionMatrix();
+      if (spot.shot === 2) {
+        // Turns slowly round the car and never leaves it.
+        const a = Math.atan2(t.tz[c.place.i], t.tx[c.place.i]);
+        if (cut) heading = a;
+        heading += Math.atan2(Math.sin(a - heading), Math.cos(a - heading)) * (1 - Math.exp(-dt * 1.8));
+        const q = heading + Math.PI - spot.d * (0.75 - spot.age * 0.16);
+        camera.position.set(c.x + Math.cos(q) * 15, c.y + 7.5, c.z + Math.sin(q) * 15);
+        camera.lookAt(at.set(c.x + Math.cos(heading) * 2, c.y + 0.4, c.z + Math.sin(heading) * 2));
+        lens(38, 1);
+        return cut;
+      }
+      const i = Math.floor(spot.s / DS) % t.n;
+      camera.position.set(t.x[i] - t.tz[i] * spot.d, groundY(t, spot.s, clamp(spot.d, -t.wallL[i], t.wallR[i])) + spot.h, t.z[i] + t.tx[i] * spot.d);
+      camera.lookAt(at.set(c.x, c.y + 0.5, c.z));
+      const want = clamp((Math.atan(4.4 / Math.max(4, camera.position.distanceTo(at))) * 2 * 180) / Math.PI, 12, 50);
+      zoom = cut ? want : zoom + (want - zoom) * (1 - Math.exp(-dt * 5));
+      lens(zoom, 1);
       return cut;
     },
-    orbit(c, angle, dist, high, fov) {
+    intro(t, c, u) {
+      const cut = u < last.u || (last.u < SPLIT && u >= SPLIT);
+      last.u = u;
+      const along = Math.atan2(t.tz[c.place.i], t.tx[c.place.i]);
       camera.up.set(0, 1, 0);
-      camera.position.set(c.x + Math.cos(c.a + angle) * dist, c.y + high, c.z + Math.sin(c.a + angle) * dist);
-      camera.lookAt(at.set(c.x, c.y + 0.45, c.z));
-      camera.fov = fov;
-      camera.updateProjectionMatrix();
+      if (u < SPLIT) {
+        // Between the two files of cars, backing slowly away from the front row.
+        const s = (t.length + 12 - (u / SPLIT) * 14) % t.length;
+        const i = Math.floor(s / DS) % t.n;
+        const f = s / DS - i;
+        const j = (i + 1) % t.n;
+        const y = t.y[i] + (t.y[j] - t.y[i]) * f;
+        camera.position.set(t.x[i] + (t.x[j] - t.x[i]) * f, y + 1.9 - 0.6 * (u / SPLIT), t.z[i] + (t.z[j] - t.z[i]) * f);
+        const k = (i - 14 + t.n) % t.n;
+        const m = (k + 1) % t.n;
+        camera.lookAt(at.set(t.x[k] + (t.x[m] - t.x[k]) * f, t.y[k] + (t.y[m] - t.y[k]) * f + 0.4, t.z[k] + (t.z[m] - t.z[k]) * f));
+        lens(44, 0.4);
+        return cut;
+      }
+      // Round the outside of the player's car, where nobody is parked, and home to the driving seat.
+      fresh = true;
+      rig.follow(t, c, 0, false);
+      const home = camera.fov;
+      goal.copy(camera.position);
+      aim.copy(camera.quaternion);
+      const q = (u - SPLIT) / (1 - SPLIT);
+      const ease = q * q * (3 - 2 * q);
+      const side = c.place.d < 0 ? -1 : 1;
+      const wall = (side < 0 ? t.wallL : t.wallR)[c.place.i] - 0.8;
+      const turn = 0.55 + ease * (Math.PI - 0.55);
+      const wide = Math.min(Math.sin(turn) * 5.4, wall - Math.abs(c.place.d)) * side;
+      const ahead = Math.cos(turn) * 6.1;
+      from.set(c.x + Math.cos(along) * ahead - Math.sin(along) * wide, c.y + 0.8 + ease * 1.2, c.z + Math.sin(along) * ahead + Math.cos(along) * wide);
+      camera.up.set(0, 1, 0);
+      camera.position.copy(from);
+      camera.lookAt(at.set(c.x, c.y + 0.5, c.z));
+      const land = clamp((q - 0.62) / 0.38, 0, 1);
+      const settle = land * land * (3 - 2 * land);
+      camera.position.lerp(goal, settle);
+      camera.quaternion.slerp(aim, settle);
+      lens(42 + (home - 42) * settle, rig.view === 'chase' || rig.view === 'low' ? 0.4 : 0.1);
+      return cut;
     }
   };
   return rig;

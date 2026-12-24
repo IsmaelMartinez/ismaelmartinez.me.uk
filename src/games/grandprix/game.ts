@@ -47,6 +47,8 @@ interface Run {
 }
 
 const STEP = 1 / 120;
+/** Seconds of the opening shot. */
+const INTRO = 5.5;
 const DEMO: readonly CircuitId[] = ['monza', 'interlagos', 'suzuka', 'spa', 'montmelo'];
 
 /** `pilot` drives in place of the keyboard, for tests that play through the real screens. */
@@ -303,7 +305,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const foe = entriesOf(career!).find(e => e.driver.id === career!.rival);
       if (foe) goal = rivalLap(track, foe, career!.difficulty, seededRng(career!.round * 97 + foe.driver.number));
     }
-    run = { kind, mode, id, s, rival: o.rival ?? null, goal, ghost: kind === 'trial' ? loadGhost(id) : null, medals: trial, intro: mode === 'race' && kind !== 'demo' ? 4.2 : 0, after: 0, shown: false, again: o.again };
+    run = { kind, mode, id, s, rival: o.rival ?? null, goal, ghost: kind === 'trial' ? loadGhost(id) : null, medals: trial, intro: mode === 'race' && kind !== 'demo' ? INTRO : 0, after: 0, shown: false, again: o.again };
     paused = false;
     flash = 0;
     fade = 0;
@@ -608,8 +610,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const demoing = run.kind === 'demo';
     const input = demoing ? { steer: 0, throttle: 0, brake: 0, boost: false } : (pilot?.(s) ?? composeInput(keys, pad, touch));
     if (run.intro > 0) {
+      // Ends on the driving view itself, so there is nothing to cut to.
       run.intro -= dt;
-      if (run.intro <= 0) stage.cut();
     } else {
       // As many equal steps as the frame needs, so nothing is left over to judder.
       const n = Math.max(1, Math.ceil(dt / STEP));
@@ -622,16 +624,21 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (!run) return;
 
     const rig = stage.rig;
+    let blur = 1;
     if (demoing) {
       if (rig.tv(s.track, me, dt)) stage.cut();
+      blur = 0.3;
       if (stage.fleet) stage.fleet.ghost(null);
     } else if (run.intro > 0) {
-      const u = 1 - run.intro / 4.2;
-      rig.orbit(me, 0.5 + u * 2.2, 7.4 - u * 2.2, 0.7 + u * 0.9, 38 + 8 * u);
+      if (rig.intro(s.track, me, 1 - run.intro / INTRO)) stage.cut();
+      blur = 0.3;
     } else if (s.phase === 'done') {
       run.after += dt;
       if (run.after < 1.1 || s.mode === 'quali') rig.follow(s.track, me, dt, false);
-      else if (rig.tv(s.track, me, dt)) stage.cut();
+      else {
+        if (rig.tv(s.track, me, dt)) stage.cut();
+        blur = 0.3;
+      }
       if (!run.shown && run.after > (s.mode === 'quali' ? 1.8 : 6)) finish();
     } else rig.follow(s.track, me, dt, KEYS.behind.some(k => keys.has(k)));
     if (!run) return;
@@ -640,7 +647,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     stage.world.lights(s.phase === 'grid' ? s.lights : 0);
     flash = Math.max(0, flash - dt * 1.6);
     fade = Math.min(1, fade + dt * 2.5);
-    stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done', rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade });
+    stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done', rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade, blur });
     if (demoing) return;
     hud.el.hidden = run.intro > 0 || run.shown;
     if (!hud.el.hidden) hud.update(s, clock);

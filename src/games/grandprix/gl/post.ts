@@ -67,7 +67,7 @@ void main() {
   vec4 p = back * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
   vec2 v = (uv - (p.xy / p.w * 0.5 + 0.5)) * blur * smoothstep(0.02, 0.6, here.a);
   float l = length(v);
-  v *= min(1.0, 0.045 / max(l, 1e-5));
+  v *= min(1.0, 0.028 / max(l, 1e-5));
   vec3 col = here.rgb; float w = 1.0;
   if (l > 0.0004) {
     float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + time) * 43758.5453) - 0.5;
@@ -97,7 +97,7 @@ void main() {
 
 export interface Post {
   size(w: number, h: number): void;
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number }): void;
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number }): void;
   sky(sky: SkyRig, wet: boolean): void;
   /** Forget the last frame, after a cut. */
   cut(): void;
@@ -173,7 +173,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       last.uniforms.back.value.copy(now).invert().premultiply(was);
       was.copy(now);
       // The shutter is open for the same time whatever the frame rate.
-      last.uniforms.blur.value = o.dt > 0 ? Math.min(1.6, (1 / 60 / Math.max(o.dt, 1 / 240)) * 0.85) : 0;
+      last.uniforms.blur.value = o.dt > 0 ? Math.min(1.6, (1 / 60 / Math.max(o.dt, 1 / 240)) * 0.5) * o.blur : 0;
 
       chain.forEach((c, k) => {
         const from = k ? chain[k - 1] : target;

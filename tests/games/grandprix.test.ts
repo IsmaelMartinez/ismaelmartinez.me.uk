@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'vitest';
+import { CIRCUITS, SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
+import { buildTrack, CAR_HALF, type Track } from '../../src/games/grandprix/track';
+import { classification, createSession, tickSession, POINTS, type Entry, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { circuitOf, entriesOf, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, seasonOver, standings, RIVAL_TARGET } from '../../src/games/grandprix/season';
+import { DRIVERS, PLAYER, TEAMS } from '../../src/games/grandprix/teams';
+import { composeInput, shape, type Touch } from '../../src/games/grandprix/input';
+import { engineLoop } from '../../src/games/grandprix/sound';
+import { medalFor, medalTimes, TRIAL_TEAM } from '../../src/games/grandprix/medals';
+import { STRINGS } from '../../src/games/grandprix/strings';
+import { lineDriver } from './grandprix-policies';
+
+const DT = 1 / 120;
+const built = new Map<CircuitId, Track>();
+const track = (id: CircuitId): Track => {
+  if (!built.has(id)) built.set(id, buildTrack(id));
+  return built.get(id)!;
+};
+const alone: Entry[] = [{ driver: PLAYER, team: TRIAL_TEAM, player: true }];
+
+/** Plays to the flag with a scripted driver. The guard is ten minutes of driving, whatever is under test. */
+function play(s: Session, drive = lineDriver(0.95, true)): { events: RaceEvent[]; ticks: number } {
+  const events: RaceEvent[] = [];
+  let ticks = 0;
+  while (s.phase !== 'done' && ticks < 72000) {
+    events.push(...tickSession(s, drive(s), DT));
+    ticks++;
+  }
+  return { events, ticks };
+}
+
+describe('the circuits', () => {
+  it('makes a season of sixteen different ones', () => {
+    expect(SEASON).toHaveLength(16);
+    expect(new Set(SEASON).size).toBe(16);
+  });
+
+  it.each(SEASON.map(id => [id]))('%s is a closed road with room for a car, and a keyboard can lap it', id => {
+    const t = track(id);
+    expect(t.length).toBeGreaterThan(2500);
+    expect(t.length).toBeLessThan(8000);
+    for (let i = 0; i < t.n; i++) {
+      const j = (i + 1) % t.n;
+      expect(Math.hypot(t.x[j] - t.x[i], t.z[j] - t.z[i])).toBeLessThan(3);
+      expect(Math.min(t.wallL[i], t.wallR[i])).toBeGreaterThan(t.half);
+      expect(Math.abs(t.line[i])).toBeLessThanOrEqual(t.half - CAR_HALF + 0.3);
+    }
+    const s = createSession(t, { mode: 'quali', laps: 1, entries: alone, difficulty: 'rookie', seed: 1 });
+    const { events } = play(s);
+    expect(s.phase).toBe('done');
+    const lap = events.find(e => e.type === 'lap');
+    expect(lap).toMatchObject({ best: true });
+    // The medals are in reach: a careful driver on arrow keys takes at least bronze.
+    expect(medalFor(medalTimes(t), s.cars[0].bestLap)).not.toBeNull();
+    expect(events.filter(e => e.type === 'reset')).toEqual([]);
+  });
+
+  it('gives a wet race only where the calendar says so', () => {
+    expect(SEASON.filter(id => CIRCUITS[id].wet)).toEqual(['spa']);
+  });
+});
+
+describe('a race', () => {
+  const run = (seed: number, pace: number): { s: Session; events: RaceEvent[]; place: number } => {
+    const field = entriesOf(newCareer());
+    const s = createSession(track('interlagos'), { mode: 'race', laps: 2, entries: field, difficulty: 'rookie', seed });
+    const { events } = play(s, lineDriver(pace, false));
+    return { s, events, place: s.cars[s.player].position };
+  };
+
+  it('runs from five lights to the flag, and driving well moves the player up from the back', () => {
+    const { s, events, place } = run(3, 0.97);
+    expect(events.filter(e => e.type === 'light')).toHaveLength(5);
+    expect(events.filter(e => e.type === 'go')).toHaveLength(1);
+    expect(s.phase).toBe('done');
+    expect(place).toBeLessThanOrEqual(6);
+    expect(events.filter(e => e.type === 'pass' && e.gained).length).toBeGreaterThanOrEqual(10);
+    const order = classification(s);
+    expect(new Set(order).size).toBe(16);
+    expect(order[place - 1]).toBe(s.player);
+  });
+
+  it('is lost by driving slowly, so the place is earned', () => {
+    expect(run(3, 0.7).place).toBeGreaterThan(run(3, 0.97).place + 5);
+  });
+
+  it('plays out the same for the same seed', () => {
+    const a = run(11, 0.95);
+    const b = run(11, 0.95);
+    expect(a.s.time).toBe(b.s.time);
+    expect(classification(a.s)).toEqual(classification(b.s));
+  });
+
+  it('goes nowhere for a player who does not touch the controls', () => {
+    const s = createSession(track('monza'), { mode: 'race', laps: 1, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 2 });
+    for (let k = 0; k < 60 * 120; k++) tickSession(s, { steer: 0, throttle: 0, brake: 0, boost: false }, DT);
+    expect(s.cars[s.player].position).toBe(16);
+    expect(s.cars[s.player].lap).toBeLessThan(1);
+  });
+
+  it('drives itself as a demo', () => {
+    const s = createSession(track('monza'), { mode: 'race', laps: 9, entries: entriesOf(newCareer()), difficulty: 'pro', seed: 2, demo: true });
+    s.phase = 'live';
+    for (let k = 0; k < 40 * 120; k++) tickSession(s, { steer: 0, throttle: 0, brake: 0, boost: false }, DT);
+    expect(s.cars[s.player].dist).toBeGreaterThan(1200);
+  });
+});
+
+describe('the season', () => {
+  const finish = (first: string[], c = newCareer()): string[] => [...first, ...Object.keys(c.seats).filter(id => !first.includes(id))];
+
+  it('seats sixteen drivers two to a team, the player in the slowest car', () => {
+    const c = newCareer();
+    const seats = Object.values(c.seats);
+    expect(seats).toHaveLength(16);
+    for (const team of Object.keys(TEAMS)) expect(seats.filter(s => s === team)).toHaveLength(2);
+    expect(TEAMS[c.seats.you].rank).toBe(8);
+  });
+
+  it('pays the first six', () => {
+    const c = newCareer();
+    const order = finish(['you']);
+    recordRound(c, order);
+    expect(order.slice(0, 7).map(id => c.points[id] ?? 0)).toEqual([...POINTS, 0]);
+    expect(standings(c)[0]).toMatchObject({ id: 'you', points: 10, wins: 1 });
+  });
+
+  it("hands over the rival's car after the duel is won, and only then", () => {
+    const c = newCareer();
+    c.rival = rivalChoices(c)[0];
+    const [rival, theirs, mine] = [c.rival, c.seats[c.rival], c.seats.you];
+    for (let k = 1; k < RIVAL_TARGET; k++) expect(recordRound(c, finish(['you', rival], c)).seat).toBeNull();
+    expect(recordRound(c, finish(['you', rival], c))).toMatchObject({ duel: 'won', seat: { up: true, to: theirs } });
+    expect([c.seats.you, c.seats[rival], c.rival, c.duel]).toEqual([theirs, mine, null, 0]);
+  });
+
+  it('moves a beaten player down a team', () => {
+    const c = newCareer();
+    const out = Object.keys(c.seats).find(id => c.seats[id] === 'verdant')!;
+    [c.seats.you, c.seats[out]] = ['verdant', c.seats.you];
+    c.rival = rivalChoices(c)[0];
+    const rival = c.rival;
+    for (let k = 0; k < RIVAL_TARGET; k++) recordRound(c, finish([rival, 'you'], c));
+    expect(c.seats.you).toBe('tyrone');
+  });
+
+  it('can be played from the back row to the title, and starts again with the seat kept', () => {
+    let c = newCareer();
+    while (!seasonOver(c)) {
+      expect(CIRCUITS[circuitOf(c)]).toBeDefined();
+      c.rival ??= rivalChoices(c)[0];
+      recordRound(c, finish(['you'], c));
+      c = parseCareer(JSON.stringify(c))!;
+      expect(new Set(Object.keys(c.seats)).size).toBe(16);
+    }
+    expect(c.round).toBe(16);
+    expect(TEAMS[c.seats.you].rank).toBe(1);
+    const next = nextSeason(c);
+    expect(next).toMatchObject({ round: 0, titles: 1, points: {} });
+    expect(next.seats.you).toBe(c.seats.you);
+  });
+
+  it('refuses a save it cannot trust', () => {
+    const good = newCareer();
+    expect(parseCareer(JSON.stringify(good))).toEqual(good);
+    expect(parseCareer(null)).toBeNull();
+    expect(parseCareer('{"version":1')).toBeNull();
+    expect(parseCareer(JSON.stringify({ ...good, round: 17 }))).toBeNull();
+    expect(parseCareer(JSON.stringify({ ...good, seats: { you: 'albion' } }))).toBeNull();
+    expect(parseCareer(JSON.stringify({ ...good, rival: 'nobody' }))).toBeNull();
+  });
+
+  it('gives every driver their own name, number and code', () => {
+    const all = [PLAYER, ...DRIVERS];
+    for (const key of ['id', 'name', 'short', 'number'] as const) expect(new Set(all.map(d => d[key])).size, key).toBe(all.length);
+  });
+});
+
+describe('the hands', () => {
+  const idle: Touch = { steer: 0, brake: false, boost: false, active: false };
+  it('reads arrows and letters alike, and lets the brake win', () => {
+    expect(composeInput(new Set(['ArrowLeft', 'KeyW']), null, idle)).toEqual({ steer: -1, throttle: 1, brake: 0, boost: false });
+    const both = composeInput(new Set(['KeyD', 'ArrowUp', 'ArrowDown', 'Space']), null, idle);
+    expect(both).toMatchObject({ steer: 1, brake: 1, boost: true });
+    expect(both.throttle).toBeLessThan(0.2);
+  });
+  it('ignores a loose stick and reaches full lock at the stop', () => {
+    expect(shape(0.06)).toBe(0);
+    expect(shape(1)).toBeCloseTo(1);
+    expect(shape(-0.5)).toBeCloseTo(-shape(0.5));
+    expect(composeInput(new Set(), { axes: [0.5], buttons: [0, 0, 0, 0, 0, 0, 0, 0.7] }, idle).throttle).toBe(0.7);
+  });
+  it('holds the throttle for a thumb until it brakes', () => {
+    expect(composeInput(new Set(), null, { ...idle, active: true, steer: 1 })).toMatchObject({ steer: 1, throttle: 1, brake: 0 });
+    expect(composeInput(new Set(), null, { ...idle, active: true, brake: true })).toMatchObject({ brake: 1 });
+  });
+});
+
+describe('the engine note', () => {
+  it.each([8, 10, 12])('%i cylinders: a full-level loop with no click at the seam', n => {
+    const a = engineLoop(n, 44100, 3);
+    let peak = 0;
+    let step = 0;
+    for (let i = 0; i < a.length; i++) {
+      peak = Math.max(peak, Math.abs(a[i]));
+      if (i) step = Math.max(step, Math.abs(a[i] - a[i - 1]));
+    }
+    expect(peak).toBeCloseTo(1, 5);
+    expect(Math.abs(a[0] - a[a.length - 1])).toBeLessThanOrEqual(step);
+  });
+});
+
+describe('the words', () => {
+  it('fills the same blanks in every language', () => {
+    const blanks = (s: string): string[] => (s.match(/\{\w+\}/g) ?? []).sort();
+    for (const lang of ['es', 'cat'] as const) {
+      for (const [key, en] of Object.entries(STRINGS.en)) expect(blanks(STRINGS[lang][key as keyof typeof STRINGS.en]), `${lang}.${key}`).toEqual(blanks(en));
+    }
+  });
+});

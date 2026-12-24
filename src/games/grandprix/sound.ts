@@ -7,7 +7,7 @@ import type { EffectsBus, GameAudio } from '../engine/audio';
 import { clamp, seededRng } from '../engine/math';
 import { IDLE, REDLINE } from './car';
 import { gapTo } from './track';
-import type { Racer, Session } from './race';
+import type { Session } from './race';
 import { TEAMS } from './teams';
 
 /** Revs the loops are built at; playback rate does the rest. */

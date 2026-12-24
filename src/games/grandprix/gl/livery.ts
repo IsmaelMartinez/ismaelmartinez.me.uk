@@ -18,7 +18,7 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
   canvas.width = canvas.height = size;
   const c = canvas.getContext('2d')!;
   const q = size / 4;
-  const { base, second, accent } = team;
+  const { base, accent } = team;
   c.fillStyle = base;
   c.fillRect(0, 0, size, size);
 

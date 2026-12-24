@@ -1,6 +1,7 @@
 # Build output (dist-preview is CI's VERCEL_ENV=preview build, see ci.yml)
 dist/
 dist-preview/
+dist-grandprix/
 
 # Dependencies
 node_modules/

@@ -13,7 +13,7 @@ import { REDLINE, type DriveInput } from './car';
 import { buildTrack, DS, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { classification, createSession, putOnTrack, resetPlayer, rivalLap, tickSession, TRACE_STEP, type Entry, type Mode, type RaceEvent, type Session } from './race';
-import { circuitOf, driverById, entriesOf, newCareer, nextSeason, recordRound, seasonOver, type Career } from './season';
+import { circuitOf, driverById, entriesOf, newCareer, nextSeason, recordRound, seasonOver } from './season';
 import { composeInput, KEYS, type Pad, type Touch } from './input';
 import { loadAssets, type Assets } from './gl/assets';
 import { createStage, type Stage } from './gl/stage';

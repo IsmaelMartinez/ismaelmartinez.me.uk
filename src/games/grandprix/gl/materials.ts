@@ -28,6 +28,7 @@ export interface Surfaces {
   facade: THREE.Material;
   fence: THREE.Material;
   trees: THREE.Material;
+  tufts: THREE.Material;
   water: THREE.Material;
   far: THREE.Material;
   /** Car materials: lit through the same baked shade as the road, and masked out of the motion blur when they are the player's. */
@@ -124,7 +125,23 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float tone = 0.62 + 0.42 * fine + 0.34 * (mid - 0.5) + 0.5 * (wide - 0.5);
         float lane = floor(d / 3.7 + 10.0);
         tone *= 1.0 + 0.09 * (hash(vec2(lane, floor(vRoad.x / 96.0))) - 0.5);
-        vec3 tar = vec3(0.138, 0.131, 0.122) * tone;
+        // The stones themselves, seen only from the driver's distance.
+        float close = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.006);
+        float grain = texture2D(detail, vW.xz * 2.3).b;
+        tone *= 1.0 + close * 0.95 * (grain - 0.42);
+        vec3 tar = vec3(0.118, 0.115, 0.112) * tone;
+        // Repairs: squares of newer, darker tarmac, with sealed edges.
+        vec2 patchAt = vec2(vRoad.x / 23.0, d / 3.7 + 10.0);
+        vec2 patchId = floor(patchAt);
+        float roll_ = hash(patchId + 3.1);
+        vec2 pf = fract(patchAt);
+        vec2 pin = vec2(0.12 + 0.3 * hash(patchId), 0.06);
+        float inside = step(roll_, 0.13) * step(pin.x, pf.x) * step(pf.x, 0.92) * step(pin.y, pf.y) * step(pf.y, 0.95);
+        float rim = inside * (1.0 - step(pin.x + 0.007, pf.x) * step(pf.x, 0.913) * step(pin.y + 0.025, pf.y) * step(pf.y, 0.925));
+        tar *= 1.0 - 0.24 * inside - 0.35 * rim;
+        // Cracks, thin and rare.
+        float crack = abs(texture2D(detail, vW.xz * 0.031 + 0.4).g - 0.5);
+        tar *= 1.0 - 0.3 * smoothstep(0.006, 0.0, crack) * smoothstep(0.56, 0.7, wide) * (1.0 - smoothstep(20.0, 60.0, vViewPosition.z));
         // Longitudinal joints between the paver's passes.
         float joint = abs(fract(d / 3.7 + 0.5) - 0.5) * 3.7;
         tar *= 1.0 - 0.28 * smoothstep(0.045, 0.012, joint) * smoothstep(0.35, 0.6, mid + 0.1);
@@ -135,7 +152,18 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float rubber = clamp(stain * 0.42 + tracks * 0.5, 0.0, 1.0) * (0.42 + 0.58 * vMore.x) * (0.8 + 0.4 * mid);
         float streak = texture2D(detail, vec2(vRoad.x * 0.006, d * 0.55)).r;
         rubber *= 0.72 + 0.56 * streak;
-        tar *= 1.0 - 0.72 * rubber;
+        tar *= 1.0 - 0.74 * rubber;
+        // Black lines where somebody locked a wheel: more of them where cars brake.
+        float skid = 0.0;
+        for (int q = 0; q < 2; q++) {
+          float cellS = floor(vRoad.x / 58.0 + float(q) * 0.5);
+          float r0 = hash(vec2(cellS, 7.0 + float(q)));
+          float along = fract(vRoad.x / 58.0 + float(q) * 0.5);
+          float where = vRoad.z + (r0 - 0.5) * 5.0 + (along - 0.5) * (hash(vec2(cellS, 2.0)) - 0.5) * 3.0;
+          float pair = min(abs(d - where), abs(d - where - 1.62));
+          skid = max(skid, smoothstep(0.11, 0.05, pair) * step(hash(vec2(cellS, 5.0)), 0.18 + 0.75 * vMore.x) * smoothstep(0.08, 0.2, along) * smoothstep(0.85 - 0.4 * r0, 0.45, along));
+        }
+        tar *= 1.0 - 0.5 * skid * (0.15 + 1.1 * streak);
         // Dust drifts to the edges.
         float edge = smoothstep(half_ - 2.2, half_, abs(d));
         tar = mix(tar, vec3(0.20, 0.18, 0.14) * tone, edge * 0.22 * (0.5 + mid));
@@ -217,11 +245,19 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float field = texture2D(detail, vW.xz * 0.0091).g;
         float stones = texture2D(detail, vW.xz * 0.5).b;
         float far = smoothstep(30.0, 260.0, vViewPosition.z);
-        float l = 0.36 + mix(0.95 * blade, 0.5, far) + 0.5 * (tuft - 0.5) + 0.7 * (field - 0.5);
+        float near2 = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.004);
+        float fineBlade = texture2D(detail, vW.zx * 1.7).g;
+        blade = mix(blade, blade * 0.5 + fineBlade * 0.62, near2);
+        stones = mix(stones, stones * 0.45 + texture2D(detail, vW.zx * 1.9).b * 0.75, near2);
+        float l = 0.30 + mix(1.12 * blade, 0.56, far) + 0.5 * (tuft - 0.5) + 0.7 * (field - 0.5);
         vec3 turf = mix(vec3(0.058, 0.088, 0.022), vec3(0.128, 0.150, 0.048), clamp(field * 0.9 + tuft * 0.4 - 0.15, 0.0, 1.0)) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
         turf = mix(turf, vec3(0.165, 0.135, 0.075), smoothstep(0.60, 0.85, tuft * 0.55 + field * 0.6) * 0.5);
         vec3 col = turf * l;
-        vec3 grit = vec3(0.40, 0.345, 0.26) * (0.42 + 0.9 * stones) * (0.86 + 0.28 * field);
+        vec3 grit = vec3(0.40, 0.345, 0.26) * (0.30 + 1.1 * stones) * (0.80 + 0.4 * field);
+        // Raked, and rutted where someone went through it.
+        float rake = sin(dot(vW.xz, vec2(0.8, 0.6)) * 11.0 + tuft * 5.0);
+        grit *= 1.0 + 0.10 * rake * (1.0 - smoothstep(12.0, 55.0, vViewPosition.z));
+        grit *= 1.0 - 0.3 * smoothstep(0.62, 0.72, tuft);
         float gv = smoothstep(0.34, 0.60, sh.r + (tuft - 0.5) * 0.35 + (blade - 0.5) * 0.2);
         col = mix(col, grit, gv);
         float tv = smoothstep(0.40, 0.58, sh.g + (blade - 0.5) * 0.12);
@@ -343,6 +379,32 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         reflectedLight.indirectSpecular *= 0.15;`);
   });
 
+  // One card of blades, stood facing the camera; aTuft is where and how tall.
+  const blades = tuftTexture();
+  const tufts = dress(new THREE.MeshStandardMaterial({ name: 'tufts', map: blades, alphaTest: 0.4, roughness: 0.95, side: THREE.DoubleSide }), s => {
+    Object.assign(s.uniforms, shared);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aTuft; varying float vTone; varying vec3 vAt; uniform float time;')
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+      .replace('#include <begin_vertex>', /* glsl */ `
+        vec3 cam = cameraPosition - aTuft.xyz;
+        float away = length(cam);
+        // They shrink into the turf before they are too small to draw cleanly.
+        float tall = aTuft.w * smoothstep(75.0, 40.0, away);
+        vec3 right = normalize(vec3(-cam.z, 0.0, cam.x) + 1e-5);
+        float sway = sin(time * 2.3 + aTuft.x * 0.7 + aTuft.z * 0.9) * 0.12 * position.y;
+        vec3 transformed = aTuft.xyz + right * (position.x * 2.1 + sway) * tall + vec3(0.0, position.y * tall, 0.0);
+        vTone = fract(aTuft.x * 3.7 + aTuft.z * 5.3); vAt = aTuft.xyz;`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTone; varying vec3 vAt; uniform sampler2D gmap; uniform vec4 gbox;')
+      .replace('#include <map_fragment>', /* glsl */ `
+        vec4 leaf = texture2D(map, vMapUv);
+        float gDark = 1.0; float gShade = texture2D(gmap, (vAt.xz - gbox.xy) * gbox.zw).b;
+        diffuseColor = vec4(mix(vec3(0.050, 0.078, 0.018), vec3(0.150, 0.152, 0.052), vTone * 0.75) * vec3(${g.map(v => v.toFixed(3)).join(', ')}) * (0.45 + 0.8 * vMapUv.y) * (0.8 + 0.4 * leaf.r), leaf.a);`)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+    shaded(s);
+  });
+
   const water = dress(new THREE.MeshStandardMaterial({ name: 'water', color: 0x07283a, roughness: 0.16, metalness: 0 }), s => {
     worldPos(s);
     s.fragmentShader = s.fragmentShader.replace(
@@ -376,12 +438,37 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }));
 
   return {
-    road, kerb, ground, wall, props, boards: boardsMat, crowd, facade, fence: fenceMat, trees, water, far, car, time, dress,
+    road, kerb, ground, wall, props, boards: boardsMat, crowd, facade, fence: fenceMat, trees, tufts, water, far, car, time, dress,
     dispose() {
       for (const m of made) m.dispose();
       map.texture.dispose();
       boards.dispose();
+      blades.dispose();
       fence.dispose();
     }
   };
+}
+
+/** A clump of blades on a transparent card. */
+function tuftTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  for (let k = 0; k < 64; k++) {
+    const u = (k * 0.618) % 1;
+    const x = 10 + u * 108;
+    const tall = (22 + ((k * 0.37) % 1) * 40) * (0.55 + 0.45 * Math.sin(u * Math.PI));
+    const lean = (((k * 0.77) % 1) - 0.5) * 30;
+    const v = 120 + Math.floor(((k * 0.53) % 1) * 135);
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.beginPath();
+    g.moveTo(x - 1.3, 64);
+    g.quadraticCurveTo(x + lean * 0.2, 64 - tall * 0.6, x + lean, 64 - tall);
+    g.quadraticCurveTo(x + lean * 0.4 + 1.2, 64 - tall * 0.5, x + 1.3, 64);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
 }

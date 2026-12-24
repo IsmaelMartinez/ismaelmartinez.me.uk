@@ -4,7 +4,7 @@ import { buildTrack, CAR_HALF, type Track } from '../../src/games/grandprix/trac
 import { classification, createSession, tickSession, POINTS, type Entry, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { circuitOf, entriesOf, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, seasonOver, standings, RIVAL_TARGET } from '../../src/games/grandprix/season';
 import { DRIVERS, PLAYER, TEAMS } from '../../src/games/grandprix/teams';
-import { composeInput, shape, type Touch } from '../../src/games/grandprix/input';
+import { composeInput, padSteer, shape, type Touch } from '../../src/games/grandprix/input';
 import { engineLoop } from '../../src/games/grandprix/sound';
 import { medalFor, medalTimes, TRIAL_TEAM } from '../../src/games/grandprix/medals';
 import { STRINGS } from '../../src/games/grandprix/strings';
@@ -177,7 +177,7 @@ describe('the season', () => {
 });
 
 describe('the hands', () => {
-  const idle: Touch = { steer: 0, brake: false, boost: false, active: false };
+  const idle: Touch = { steer: 0, gas: false, brake: false, boost: false, active: false, auto: false };
   it('reads arrows and letters alike, and lets the brake win', () => {
     expect(composeInput(new Set(['ArrowLeft', 'KeyW']), null, idle)).toEqual({ steer: -1, throttle: 1, brake: 0, boost: false });
     const both = composeInput(new Set(['KeyD', 'ArrowUp', 'ArrowDown', 'Space']), null, idle);
@@ -190,9 +190,28 @@ describe('the hands', () => {
     expect(shape(-0.5)).toBeCloseTo(-shape(0.5));
     expect(composeInput(new Set(), { axes: [0.5], buttons: [0, 0, 0, 0, 0, 0, 0, 0.7] }, idle).throttle).toBe(0.7);
   });
-  it('holds the throttle for a thumb until it brakes', () => {
-    expect(composeInput(new Set(), null, { ...idle, active: true, steer: 1 })).toMatchObject({ steer: 1, throttle: 1, brake: 0 });
-    expect(composeInput(new Set(), null, { ...idle, active: true, brake: true })).toMatchObject({ brake: 1 });
+  it('gives a thumb its own throttle, and none until it asks', () => {
+    const on = { ...idle, active: true };
+    expect(composeInput(new Set(), null, { ...on, steer: 1 })).toMatchObject({ steer: 1, throttle: 0, brake: 0 });
+    expect(composeInput(new Set(), null, { ...on, gas: true })).toMatchObject({ throttle: 1, brake: 0 });
+    const both = composeInput(new Set(), null, { ...on, gas: true, brake: true });
+    expect(both.brake).toBe(1);
+    expect(both.throttle).toBeLessThan(0.2);
+  });
+  it('holds the throttle for a thumb until it brakes, if asked to in the options', () => {
+    const auto = { ...idle, active: true, auto: true };
+    expect(composeInput(new Set(), null, auto)).toMatchObject({ throttle: 1, brake: 0 });
+    expect(composeInput(new Set(), null, { ...auto, brake: true })).toMatchObject({ throttle: 0, brake: 1 });
+    // The option is a touch one: hands on a keyboard are left alone.
+    expect(composeInput(new Set(), null, { ...auto, active: false }).throttle).toBe(0);
+  });
+  it('reads a thumb on the steering pad: nothing in the middle, full lock well before the end', () => {
+    expect(padSteer(0.05)).toBe(0);
+    expect(padSteer(0.6)).toBe(1);
+    expect(padSteer(-1)).toBe(-1);
+    expect(padSteer(-0.3)).toBeCloseTo(-padSteer(0.3));
+    expect(padSteer(0.3)).toBeGreaterThan(0.2);
+    expect(padSteer(0.3)).toBeLessThan(0.7);
   });
 });
 

@@ -6,7 +6,8 @@ import type { Surfaces } from './materials';
 import { paintLivery } from './livery';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
-import { groundY, sampleAt, type Track } from '../track';
+import { groundY, locate, sampleAt, type Place, type Track } from '../track';
+import { WHEELS, type Part } from '../damage';
 import { clamp } from '../../engine/math';
 
 const FRONT = { x: 1.42, z: 0.86, y: 0.325 };
@@ -15,6 +16,7 @@ const REAR = { x: -1.5, z: 0.8, y: 0.335 };
 /** Colour, roughness, metalness of everything that is not team paint. */
 const LOOK: Record<string, [number, number, number, number, number]> = {
   carbon: [0.016, 0.016, 0.018, 0.38, 0], dark: [0.004, 0.004, 0.004, 0.9, 0], metal: [0.42, 0.42, 0.44, 0.33, 0.9],
+  nut: [0.62, 0.33, 0.03, 0.3, 0.75], stripe: [0.72, 0.52, 0.02, 0.7, 0], pad: [0.02, 0.02, 0.023, 0.95, 0],
   lamp: [0.4, 0.004, 0.004, 0.3, 0], glass: [0.02, 0.026, 0.03, 0.06, 0.2], mirror: [0.8, 0.85, 0.9, 0.05, 1],
   tyre: [0.021, 0.021, 0.022, 0.8, 0], rim: [0.6, 0.6, 0.62, 0.3, 0.85], suit: [0.5, 0.03, 0.03, 0.85, 0],
   visor: [0.02, 0.015, 0.03, 0.06, 0.7]
@@ -57,6 +59,11 @@ export interface CarView {
   roll: number;
   pitch: number;
   jolt: number;
+  /** Which wings are on: 1 the front, 2 the rear. */
+  whole: number;
+  skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim'; far: boolean }[];
+  /** The tyre maker's name, on show until the wheels turn too fast to read it. */
+  letters: THREE.Mesh[];
 }
 
 export interface Fleet {
@@ -64,6 +71,8 @@ export interface Fleet {
   views: CarView[];
   /** `zoom` is the lens against a normal one: through a long lens a far car is a close one. */
   update(cars: Racer[], dt: number, eye: THREE.Vector3, zoom?: number): void;
+  /** A part comes off and goes its own way. */
+  shed(k: number, part: Part, from: Racer): void;
   /** The best lap's car, or null to hide it. */
   ghost(at: { x: number; y: number; z: number; a: number } | null): void;
   dispose(): void;
@@ -79,7 +88,20 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const part = (name: string): CarPart[] => assets.car.get(name) ?? [];
   const paintOf = (name: string): THREE.BufferGeometry | undefined => part(name).find(p => p.material === 'paint')?.geometry;
 
-  const trim = { near: keep(merge(part('body'), ['paint'])!), far: keep(merge(part('body_far'), ['paint'])!) };
+  // The body with either wing, both or neither: one mesh each, made when first needed, so a whole car costs no extra draw.
+  const bodies = new Map<string, THREE.BufferGeometry>();
+  const bodyOf = (kind: 'paint' | 'trim', whole: number, far: boolean): THREE.BufferGeometry => {
+    const key = `${kind}${whole}${far}`;
+    let geo = bodies.get(key);
+    if (!geo) {
+      const names = ['body', ...(whole & 1 ? ['nose'] : []), ...(whole & 2 ? ['tail'] : [])].map(q => (far ? `${q}_far` : q));
+      const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), ['paint']))).filter(q => q !== undefined && q !== null);
+      bodies.set(key, (geo = keep(mergeGeometries(list)!)));
+    }
+    return geo;
+  };
+  const letters = keep(tyreLetters());
+  const letterGeo = { front: keep(sidewall(0.325, 0.16)), rear: keep(sidewall(0.335, 0.225)) };
   const wheels = {
     front: keep(merge(part('wheel_front'), [])!), rear: keep(merge(part('wheel_rear'), [])!),
     frontFar: keep(merge(part('wheel_front_far'), [])!), rearFar: keep(merge(part('wheel_rear_far'), [])!)
@@ -113,8 +135,15 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     root.rotation.order = 'YZX';
     const near = new THREE.Group();
     const far = new THREE.Group();
-    near.add(mesh(paintOf('body')!, paint), mesh(trim.near, trims));
-    far.add(mesh(paintOf('body_far')!, paint, false), mesh(trim.far, trims, false));
+    const skins: CarView['skins'] = [];
+    for (const lod of [false, true]) for (const kind of ['paint', 'trim'] as const) {
+      const m = mesh(bodyOf(kind, 3, lod), kind === 'paint' ? paint : trims, !lod);
+      skins.push({ mesh: m, kind, far: lod });
+      (lod ? far : near).add(m);
+    }
+    // Cut out rather than blended: the player's car writes the blur mask into alpha.
+    const ink = keep(mats.car(new THREE.MeshStandardMaterial({ name: 'letters', map: letters, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 }), false, mine));
+    const written: CarView['letters'] = [];
 
     // Helmet and overalls wear the driver's own colours.
     const suit = new THREE.Color(team.livery === 'chevron' ? team.second : team.base);
@@ -144,6 +173,13 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
           // Modelled with its face to the left of the car.
           w.rotation.y = s > 0 ? Math.PI : 0;
           hub.add(w);
+          hub.userData.part = WHEELS[(spec === FRONT ? 0 : 2) + (s > 0 ? 1 : 0)];
+          if (!lod) {
+            const g2 = spec === FRONT ? letterGeo.front : letterGeo.rear;
+            const ring = mesh(g2, ink, false);
+            w.add(ring);
+            written.push(ring);
+          }
           g.add(hub);
         }
       }
@@ -153,7 +189,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     blot.renderOrder = 1;
     root.add(near, far, blot);
     group.add(root);
-    return { root, near, far, driver, spin: 0, roll: 0, pitch: 0, jolt: 0 };
+    return { root, near, far, driver, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, skins, letters: written };
   });
 
   const ghostMat = keep(new THREE.ShaderMaterial({
@@ -174,6 +210,92 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   spirit.visible = false;
   group.add(spirit);
 
+  // Loose parts: thrown, bounced, and left where they stop for a while.
+  interface Loose { o: THREE.Mesh[]; g: THREE.Group; v: THREE.Vector3; w: THREE.Vector3; left: number; high: number; at: Place }
+  const loose: Loose[] = [];
+  const shed: Fleet['shed'] = (k, name, from) => {
+    const v = views[k];
+    const wheel = (WHEELS as readonly string[]).includes(name);
+    if (!wheel && name === 'engine') return;
+    const g = new THREE.Group();
+    const paint = v.skins[0].mesh.material as THREE.Material;
+    const look = v.skins[1].mesh.material as THREE.Material;
+    const o: THREE.Mesh[] = [];
+    let mid: [number, number, number];
+    if (wheel) {
+      const front = name[0] === 'f';
+      o.push(mesh(front ? wheels.front : wheels.rear, look));
+      const spec = front ? FRONT : REAR;
+      mid = [spec.x, spec.y, spec.z * (name[1] === 'r' ? 1 : -1)];
+    } else {
+      const which = name === 'frontWing' ? 'nose' : 'tail';
+      mid = name === 'frontWing' ? [2.05, 0.2, 0] : [-2.1, 0.8, 0];
+      const p = paintOf(which);
+      const q = trimOf(which);
+      if (p) o.push(mesh(p, paint));
+      if (q) o.push(mesh(q, look));
+      for (const m of o) m.position.set(-mid[0], -mid[1], -mid[2]);
+    }
+    g.add(...o);
+    const cos = Math.cos(from.a);
+    const sin = Math.sin(from.a);
+    g.position.set(from.x + cos * mid[0] - sin * mid[2], from.y + mid[1] + 0.1, from.z + sin * mid[0] + cos * mid[2]);
+    g.rotation.y = -from.a;
+    group.add(g);
+    const r = (s: number): number => (Math.random() - 0.5) * s;
+    loose.push({
+      o, g, left: 14, high: wheel ? 0.32 : 0.12, at: { ...from.place },
+      v: new THREE.Vector3(cos * from.vx * 0.75 + r(6), 3 + Math.random() * 3.5, sin * from.vx * 0.75 + r(6)), w: new THREE.Vector3(r(9), r(12), r(9))
+    });
+    if (loose.length > 14) group.remove(loose.shift()!.g);
+  };
+  const trims = new Map<string, THREE.BufferGeometry | null>();
+  const trimOf = (name: string): THREE.BufferGeometry | null => {
+    if (!trims.has(name)) {
+      const m = merge(part(name), ['paint']);
+      trims.set(name, m && keep(m));
+    }
+    return trims.get(name)!;
+  };
+  const tumble = (dt: number): void => {
+    for (let k = loose.length - 1; k >= 0; k--) {
+      const p = loose[k];
+      p.left -= dt;
+      if (p.left <= 0) {
+        group.remove(p.g);
+        loose.splice(k, 1);
+        continue;
+      }
+      const at = p.g.position;
+      p.v.y -= 9.8 * dt;
+      at.addScaledVector(p.v, dt);
+      locate(t, at.x, at.z, p.at.i, p.at);
+      const wall = p.at.d < 0 ? t.wallL[p.at.i] : t.wallR[p.at.i];
+      if (Math.abs(p.at.d) > wall - 0.3 && at.y < groundY(t, p.at.s, p.at.d) + 1.1) {
+        // Off the barrier.
+        const nx = t.tz[p.at.i] * Math.sign(p.at.d);
+        const nz = -t.tx[p.at.i] * Math.sign(p.at.d);
+        const into = p.v.x * nx + p.v.z * nz;
+        if (into < 0) {
+          p.v.x -= 1.5 * into * nx;
+          p.v.z -= 1.5 * into * nz;
+        }
+      }
+      const floor = groundY(t, p.at.s, p.at.d) + p.high;
+      if (at.y < floor) {
+        at.y = floor;
+        p.v.y = p.v.y < -1.2 ? -p.v.y * 0.42 : 0;
+        const drag = Math.exp(-dt * (p.high > 0.2 ? 0.7 : 2.4));
+        p.v.x *= drag;
+        p.v.z *= drag;
+        p.w.multiplyScalar(Math.exp(-dt * 3));
+      }
+      p.g.rotation.x += p.w.x * dt;
+      p.g.rotation.y += p.w.y * dt;
+      p.g.rotation.z += p.w.z * dt;
+    }
+  };
+
   const f = new THREE.Vector3();
   const r = new THREE.Vector3();
   const u = new THREE.Vector3();
@@ -181,10 +303,18 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const lean = new THREE.Quaternion();
   const tilt = new THREE.Euler();
   return {
-    group, views,
+    group, views, shed,
     update(cars, dt, eye, zoom = 1) {
+      tumble(dt);
       cars.forEach((c, k) => {
         const v = views[k];
+        const has = c.health.parts;
+        const whole = (has.frontWing ? 1 : 0) + (has.rearWing ? 2 : 0);
+        if (whole !== v.whole) {
+          v.whole = whole;
+          for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, whole, q.far);
+        }
+        for (const q of v.letters) q.visible = c.vx < 9;
         const i = c.place.i;
         // The road under the car: slopes read across its own length and width.
         const along = Math.atan2(t.tz[i], t.tx[i]);
@@ -204,6 +334,10 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.root.position.set(c.x, c.y + v.jolt, c.z);
         v.roll += (clamp(c.ay * 0.0011, -0.035, 0.035) - v.roll) * Math.min(1, dt * 9);
         v.pitch += (clamp(c.ax * 0.0008, -0.022, 0.012) - v.pitch) * Math.min(1, dt * 9);
+        // Down on whichever corner has no wheel under it.
+        const sag = (p: Part): number => (has[p] ? 0 : 1);
+        const lop = (sag('fr') + sag('rr') - sag('fl') - sag('rl')) * 0.07;
+        const dip = (sag('rl') + sag('rr') - sag('fl') - sag('fr')) * 0.035;
         v.spin -= (c.vx * dt) / FRONT.y;
         const dist = eye.distanceTo(v.root.position);
         // Some slack either way, or a car at the limit would swap models back and forth.
@@ -211,9 +345,10 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.near.visible = close;
         v.far.visible = !close;
         const body = close ? v.near : v.far;
-        lean.setFromEuler(tilt.set(v.roll, 0, v.pitch));
+        lean.setFromEuler(tilt.set(v.roll + lop, 0, v.pitch + dip));
         for (const o of body.children) {
           if (o.name === 'front' || o.name === 'rear') {
+            o.visible = has[o.userData.part as Part] > 0;
             if (o.name === 'front') o.rotation.y = -c.steer * 0.2 * (k === player ? 1 : 0.8);
             const w = o.children[0];
             w.rotation.z = w.rotation.y ? -v.spin : v.spin;
@@ -232,6 +367,55 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       for (const o of made) o.dispose();
     }
   };
+}
+
+/** The outer face of a tyre as a flat ring, wound round by a strip of lettering. */
+function sidewall(R: number, half: number): THREE.BufferGeometry {
+  const N = 48;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const nor: number[] = [];
+  const index: number[] = [];
+  for (let k = 0; k <= N; k++) {
+    const a = (k / N) * Math.PI * 2;
+    for (const [r, v] of [[0.214, 0], [R - 0.068, 1]]) {
+      // The face is towards -Z in the game's axes, as the model was exported.
+      pos.push(Math.cos(a) * r, Math.sin(a) * r, -half * 1.006);
+      uv.push((k / N) * 2, v);
+      nor.push(0, 0, -1);
+    }
+    if (k < N) index.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 2, k * 2 + 1, k * 2 + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+
+/** The maker's name, invented like the rest. */
+function tyreLetters(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#e2b11c';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = 'italic 900 46px "Arial Black", Impact, sans-serif';
+  g.save();
+  g.translate(150, 34);
+  g.scale(1.25, 1);
+  g.fillText('CORDA', 0, 0);
+  g.restore();
+  g.font = '700 24px Arial, sans-serif';
+  g.fillText('COMPETITION', 385, 34);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
 }
 
 /** Longitude and latitude round the helmet's own middle. */

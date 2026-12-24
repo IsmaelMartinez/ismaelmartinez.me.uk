@@ -78,10 +78,90 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
   const wing = ink(wingColour(team));
   const [one] = SPONSOR[team.code];
   // The rear wing reads from behind, the front wing from ahead.
-  text(one, X(-2.0), Y(0), size * 0.028, size * 0.17, wing, Math.PI / 2);
-  text(one.slice(0, 5), X(2.2), Y(0.44), size * 0.022, size * 0.08, wing, -Math.PI / 2);
-  text(one.slice(0, 5), X(2.2), Y(-0.44), size * 0.022, size * 0.08, wing, -Math.PI / 2);
+  text(one, X(-2.02), Y(0), size * 0.03, size * 0.15, wing, Math.PI / 2);
+  text(one, X(2.2), Y(0.44), size * 0.022, size * 0.08, wing, -Math.PI / 2);
+  text(one, X(2.2), Y(-0.44), size * 0.022, size * 0.08, wing, -Math.PI / 2);
   text(String(number), X(1.55), Y(0), size * 0.034, size * 0.05, ink(noseColour(team)), -Math.PI / 2);
+
+  // Panel joints, fasteners, vents and small print: what makes a surface look built.
+  const S = (m: number): number => (m / 4.9) * size;
+  for (const left of [false, true]) {
+    const sx = (m: number): number => (left ? size - ((m + 2.45) / 4.9) * size : ((m + 2.45) / 4.9) * size);
+    const sy = (m: number): number => (left ? q * 2 : q) - (m / 1.12) * q;
+    const seam = (p: number[]): void => {
+      for (const [ink_, w, o] of [['rgba(0,0,0,.5)', 1, 0], ['rgba(255,255,255,.16)', 0.8, 1]] as const) {
+        c.strokeStyle = ink_;
+        c.lineWidth = Math.max(1, (size / 1024) * 1.15 * w);
+        c.beginPath();
+        for (let k = 0; k < p.length; k += 2) (k ? c.lineTo : c.moveTo).call(c, sx(p[k]) + o * c.lineWidth, sy(p[k + 1]) + o * c.lineWidth);
+        c.stroke();
+      }
+    };
+    const dots = (a: number[], b: number[], count: number): void => {
+      for (let k = 0; k <= count; k++) {
+        const x = sx(a[0] + ((b[0] - a[0]) * k) / count);
+        const y = sy(a[1] + ((b[1] - a[1]) * k) / count);
+        const r = Math.max(1, S(0.007));
+        c.fillStyle = 'rgba(0,0,0,.45)';
+        c.beginPath();
+        c.arc(x, y, r, 0, 7);
+        c.fill();
+        c.fillStyle = 'rgba(255,255,255,.4)';
+        c.fillRect(x - r * 0.5, y - r * 0.6, r * 0.8, r * 0.5);
+      }
+    };
+    seam([1.62, 0.1, 1.62, 0.5]);
+    seam([0.72, 0.1, 0.72, 0.6]);
+    seam([0.72, 0.36, 1.62, 0.32]);
+    seam([-0.44, 0.44, -0.44, 1.0]);
+    seam([-0.44, 0.47, -1.05, 0.44, -1.7, 0.36]);
+    seam([-1.05, 0.44, -1.05, 0.88]);
+    seam([-0.72, 0.06, -0.72, 0.46]);
+    seam([0.3, 0.06, 0.3, 0.46]);
+    dots([0.76, 0.33], [1.58, 0.29], 8);
+    dots([-0.48, 0.5], [-1.0, 0.475], 5);
+    dots([-0.69, 0.09], [-0.69, 0.42], 4);
+    // Gills behind the front wheels.
+    c.fillStyle = 'rgba(0,0,0,.72)';
+    for (let k = 0; k < 4; k++) {
+      c.save();
+      c.translate(sx(0.9 - k * 0.05), sy(0.26));
+      c.transform(1, 0, left ? 0.35 : -0.35, 1, 0, 0);
+      c.fillRect(0, 0, S(0.018), q * 0.09);
+      c.restore();
+    }
+    const two = SPONSOR[team.code][1];
+    text(two, sx(0.5), sy(0.505), q * 0.045, size * 0.06, ink(base));
+    text('CORDA', sx(-1.5), sy(0.22), q * 0.05, size * 0.05, ink(podColour(team)));
+    // Endplates: a stripe, a frame, and the number again.
+    c.strokeStyle = accent;
+    c.lineWidth = q * 0.014;
+    c.beginPath();
+    c.moveTo(sx(-1.83), sy(0.56));
+    c.lineTo(sx(-2.38), sy(0.6));
+    c.moveTo(sx(-1.83), sy(0.53));
+    c.lineTo(sx(-2.38), sy(0.57));
+    c.stroke();
+    poly(c, base, [sx(-1.7), sy(0.4), sx(-2.5), sy(0.44), sx(-2.5), sy(0.2), sx(-1.7), sy(0.2)]);
+    text(String(number), sx(-2.12), sy(0.35), q * 0.1, size * 0.05, ink(base));
+    // Years of stone chips and dust along the bottom.
+    const f = c.createLinearGradient(0, sy(0.22), 0, sy(0.02));
+    f.addColorStop(0, 'rgba(30,26,20,0)');
+    f.addColorStop(1, 'rgba(30,26,20,.34)');
+    c.fillStyle = f;
+    c.fillRect(0, sy(0.22), size, sy(0.02) - sy(0.22));
+  }
+  c.strokeStyle = 'rgba(0,0,0,.42)';
+  c.lineWidth = Math.max(1, size / 1024);
+  for (const m of [1, -1]) {
+    for (const p of [[0.72, 0, 0.72, 0.26 * m], [1.62, 0, 1.62, 0.16 * m], [0.3, 0.27 * m, 0.3, 0.72 * m], [-0.72, 0.2 * m, -0.72, 0.64 * m], [-0.44, 0, -0.44, 0.18 * m]]) {
+      c.beginPath();
+      c.moveTo(X(p[0]), Y(p[1]));
+      c.lineTo(X(p[2]), Y(p[3]));
+      c.stroke();
+    }
+    text(SPONSOR[team.code][1], X(-0.12), Y(0.52 * m), size * 0.02, size * 0.12, ink(podColour(team)), m > 0 ? 0 : Math.PI);
+  }
 
   const t = new THREE.CanvasTexture(canvas);
   t.flipY = false;

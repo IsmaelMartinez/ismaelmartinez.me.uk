@@ -39,7 +39,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     uniforms: { light: { value: light } },
     // aPos: place and size. aVel: velocity and spark flag. A spark is stretched along its flight.
     vertexShader: /* glsl */ `
-      attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aVel; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR;
+      attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aVel; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR; varying float vUp;
       void main() {
         vec4 c = viewMatrix * vec4(aPos.xyz, 1.0);
         vec2 q = position.xy; vQ = q * 2.0; vC = aCol; vS = aVel.w; vR = fract(aPos.w * 13.7 + aCol.r * 7.0);
@@ -48,17 +48,19 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           dir = l > 0.01 ? dir / l : vec2(1.0, 0.0);
           c.xy += dir * q.x * (aPos.w + l * 0.022) + vec2(-dir.y, dir.x) * q.y * aPos.w;
         } else c.xy += q * aPos.w;
+        // Smoke carries the height of its ground, and thins out before it would be cut by it.
+        vUp = aPos.y + (vec4(c.xyz - (viewMatrix * vec4(aPos.xyz, 1.0)).xyz, 0.0) * viewMatrix).y - (aVel.w + 5000.0);
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 light; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR;
+      uniform vec3 light; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR; varying float vUp;
       float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       void main() {
         float r = length(vQ);
         if (vS > 0.5) { float a = smoothstep(1.0, 0.2, r); gl_FragColor = vec4(vC.rgb * a, 0.0); return; }
         float puff = n(vQ * 1.7 + vR * 50.0) * 0.6 + n(vQ * 4.1 + vR * 90.0) * 0.4;
-        float a = smoothstep(1.0, 0.15, r + (puff - 0.5) * 0.7) * vC.a;
+        float a = smoothstep(1.0, 0.15, r + (puff - 0.5) * 0.7) * vC.a * smoothstep(-0.02, 0.55, vUp);
         gl_FragColor = vec4(vC.rgb * light * (0.85 + 0.35 * vQ.y) * a, a);
       }`
   });
@@ -77,7 +79,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     head = (head + 1) % MAX;
     pos.array.set([x, y, z, size], k * 4);
     col.array.set(c, k * 4);
-    vel.array.set([v[0], v[1], v[2], spark ? 1 : 0], k * 4);
+    vel.array.set([v[0], v[1], v[2], spark ? 1 : y - 0.16 - 5000], k * 4);
     life[k] = last;
     age[k] = 0;
     kinds[k] = kind;
@@ -183,7 +185,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         const sin = Math.sin(c.a);
         const wx = cos * c.vx;
         const wz = sin * c.vx;
-        const rear = (s: number): number[] => [c.x - cos * 1.5 - sin * 0.8 * s, c.z - sin * 1.5 + cos * 0.8 * s];
+        const rear = (s: number): number[] => [c.x - cos * 1.95 - sin * 0.8 * s, c.z - sin * 1.95 + cos * 0.8 * s];
         const chance = (perSecond: number): boolean => Math.random() < perSecond * dt * density;
         const loose = k === player ? Math.max(c.slide, c.lock) : c.vx < 9 && c.throttle > 0.5 ? 0.5 : 0;
         for (const s of [-1, 1]) {
@@ -193,10 +195,16 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           } else if (loose > 0.25 && c.surface !== 'grass' && c.surface !== 'gravel' && chance(46 * loose)) fx.puff(x, c.y + 0.16, z, 'smoke', wx * 0.2, wz * 0.2, 0.5 + loose * 0.5);
           if ((c.surface === 'grass' || c.surface === 'gravel') && c.vx > 7 && chance(38)) fx.puff(x, c.y + 0.12, z, c.surface === 'gravel' ? 'dust' : 'grass', wx * 0.3, wz * 0.3, 0.65);
         }
+        // A sick engine smokes, and a hub without its wheel draws a line of sparks.
+        const sick = 1 - c.health.parts.engine;
+        if (sick > 0.45 && dist < 90 && chance(16 * sick)) fx.puff(c.x - cos * 1.7, c.y + 0.5, c.z - sin * 1.7, sick > 0.7 ? 'dust' : 'smoke', wx * 0.5, wz * 0.5, 0.4 + sick * 0.4);
+        if (c.vx > 6 && dist < 90) for (const [p, at, s] of [['fl', 1.42, -0.86], ['fr', 1.42, 0.86], ['rl', -1.5, -0.8], ['rr', -1.5, 0.8]] as const) {
+          if (!c.health.parts[p] && Math.random() < 30 * dt) fx.spark(c.x + cos * at - sin * s, c.y + 0.06, c.z + sin * at + cos * s, wx, wz, 3);
+        }
         if (k === player) {
           for (const s of [0, 1]) {
             const soft = c.surface === 'grass' || c.surface === 'gravel';
-            const strength = soft ? 0.7 : wet ? 0 : clamp((loose - 0.3) * 1.5, 0, 1);
+            const strength = c.pit ? 0 : soft ? 0.7 : wet ? 0 : clamp((loose - 0.3) * 1.5, 0, 1);
             if (strength > 0.03 && c.vx > 3) {
               const [x, z] = rear(s ? 1 : -1);
               lay(s, x, groundY(t, c.place.s, c.place.d) + 0.004, z, c.a, strength, soft ? [0.05, 0.04, 0.025] : [0.012, 0.012, 0.013]);
@@ -217,7 +225,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         const f = age[k] / life[k];
         const p = pos.array;
         const v = vel.array;
-        if (v[o + 3]) {
+        if (v[o + 3] > 0.5) {
           v[o + 1] -= 9.8 * dt;
           if (p[o + 1] < groundAt(p[o + 1])) v[o + 1] = Math.abs(v[o + 1]) * 0.4;
           col.array[o] *= 1 - dt * 2.2;

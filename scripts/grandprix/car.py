@@ -32,6 +32,7 @@ LOOK = {  # base colour, metallic, roughness: for the preview render only
     'paint': ((0.8, 0.02, 0.015), 0, 0.22), 'carbon': ((0.018, 0.018, 0.02), 0, 0.42), 'tyre': ((0.02, 0.02, 0.021), 0, 0.82),
     'rim': ((0.62, 0.62, 0.64), 0.9, 0.3), 'metal': ((0.45, 0.45, 0.47), 0.95, 0.35), 'glass': ((0.05, 0.06, 0.07), 0, 0.05),
     'helmet': ((0.95, 0.72, 0.02), 0, 0.15), 'visor': ((0.03, 0.02, 0.04), 0.6, 0.08), 'suit': ((0.65, 0.03, 0.03), 0, 0.85),
+    'nut': ((0.9, 0.55, 0.05), 0.8, 0.3), 'stripe': ((0.9, 0.75, 0.05), 0, 0.7), 'pad': ((0.03, 0.03, 0.035), 0, 0.95),
     'lamp': ((0.5, 0.0, 0.0), 0, 0.3), 'dark': ((0.004, 0.004, 0.004), 0, 0.9), 'mirror': ((0.8, 0.85, 0.9), 1, 0.05)
 }
 for name, (c, m, r) in LOOK.items():
@@ -219,10 +220,10 @@ for k in range(5):
         [(0, 1, 2, 3), (3, 2, 1, 0)], 'dark', mirror=True)
 
 # Floor, skid block and diffuser.
-def slab(name, outline, z0, z1, mat, bevel=0.004):
+def slab(name, outline, z0, z1, mat, bevel=0.004, group='body'):
     n = len(outline)
     verts = [(x, y, z0) for x, y in outline] + [(x, y, z1) for x, y in outline]
-    add(name, verts, [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(k, (k + 1) % n, (k + 1) % n + n, k + n) for k in range(n)], mat, bevel=bevel, sharp=30)
+    add(name, verts, [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(k, (k + 1) % n, (k + 1) % n + n, k + n) for k in range(n)], mat, bevel=bevel, sharp=30, group=group)
 slab('floor', [(0.95, 0.20), (0.50, 0.46), (0.40, 0.70), (-0.95, 0.70), (-1.08, 0.50), (-1.75, 0.46), (-1.75, -0.46), (-1.08, -0.50), (-0.95, -0.70), (0.40, -0.70), (0.50, -0.46), (0.95, -0.20)], 0.045, 0.062, 'carbon')
 slab('skid', [(1.2, 0.05), (1.0, 0.13), (-1.4, 0.13), (-1.4, -0.13), (1.0, -0.13), (1.2, -0.05)], 0.028, 0.046, 'metal', 0.002)
 add('diffuser', [(-1.45, -0.46, 0.055), (-1.45, 0.46, 0.055), (-1.95, 0.47, 0.215), (-1.95, -0.47, 0.215), (-1.45, -0.46, 0.07), (-1.45, 0.46, 0.07), (-1.95, 0.47, 0.23), (-1.95, -0.47, 0.23)],
@@ -234,25 +235,53 @@ strut('bargestay', (0.8, 0.24, 0.24), (0.8, 0.43, 0.24), 0.02, 0.006)
 
 # --- wings -------------------------------------------------------------------
 sag = lambda u: (1.0, 0.018 * u ** 2, -0.05 * u ** 2)
-wing('fw_main', 2.36, 0.105, 0.40, 0.745, 4, 'paint', 0.075, 0.05, 13, sag)
-wing('fw_flap', 2.05, 0.155, 0.19, 0.745, 22, 'paint', 0.08, 0.07, 5, sag, y0=0.13, mirror=True)
-wing('fw_flap2', 1.90, 0.235, 0.12, 0.745, 36, 'paint', 0.08, 0.07, 5, sag, y0=0.17, mirror=True)
-plate('fw_end', [(2.40, 0.055), (1.70, 0.045), (1.68, 0.20), (1.72, 0.355), (1.92, 0.345), (2.26, 0.235), (2.40, 0.15)], 0.752, 0.014, 'paint', bevel=0.005)
-slab('fw_skid', [(2.34, 0.80), (1.72, 0.80), (1.72, 0.735), (2.34, 0.735)], 0.040, 0.050, 'carbon', 0.002)
-slab('fw_skid2', [(2.34, -0.735), (1.72, -0.735), (1.72, -0.80), (2.34, -0.80)], 0.040, 0.050, 'carbon', 0.002)
+wing('fw_main', 2.36, 0.105, 0.40, 0.745, 4, 'paint', 0.075, 0.05, 13, sag, group='nose')
+wing('fw_flap', 2.05, 0.155, 0.19, 0.745, 22, 'paint', 0.08, 0.07, 5, sag, y0=0.13, mirror=True, group='nose')
+wing('fw_flap2', 1.90, 0.235, 0.12, 0.745, 36, 'paint', 0.08, 0.07, 5, sag, y0=0.17, mirror=True, group='nose')
+plate('fw_end', [(2.40, 0.055), (1.70, 0.045), (1.68, 0.20), (1.72, 0.355), (1.92, 0.345), (2.26, 0.235), (2.40, 0.15)], 0.752, 0.014, 'paint', bevel=0.005, group='nose')
+slab('fw_skid', [(2.34, 0.80), (1.72, 0.80), (1.72, 0.735), (2.34, 0.735)], 0.040, 0.050, 'carbon', 0.002, group='nose')
+slab('fw_skid2', [(2.34, -0.735), (1.72, -0.735), (1.72, -0.80), (2.34, -0.80)], 0.040, 0.050, 'carbon', 0.002, group='nose')
 plate('fw_pylon', [(2.22, 0.12), (1.98, 0.125), (1.96, 0.22), (2.16, 0.22)], 0.055, 0.012, 'paint', bevel=0.003)
 
-wing('rw_main', -1.88, 0.800, 0.30, 0.49, 12, 'paint', 0.10, 0.09, 7)
-wing('rw_flap', -2.14, 0.880, 0.17, 0.49, 38, 'paint', 0.09, 0.08, 5)
-wing('rw_flap2', -2.255, 0.990, 0.10, 0.49, 56, 'paint', 0.09, 0.07, 5)
+wing('rw_main', -1.88, 0.800, 0.30, 0.49, 12, 'paint', 0.10, 0.09, 7, group='tail')
+wing('rw_flap', -2.14, 0.880, 0.17, 0.49, 38, 'paint', 0.09, 0.08, 5, group='tail')
+wing('rw_flap2', -2.255, 0.990, 0.10, 0.49, 56, 'paint', 0.09, 0.07, 5, group='tail')
 wing('rw_beam', -1.98, 0.390, 0.24, 0.49, 14, 'paint', 0.10, 0.08, 5)
 wing('rw_beam2', -2.17, 0.455, 0.12, 0.49, 36, 'carbon', 0.09, 0.08, 5)
-plate('rw_end', [(-1.80, 0.30), (-1.80, 0.93), (-1.90, 1.045), (-2.38, 1.075), (-2.40, 0.62), (-2.30, 0.30)], 0.497, 0.014, 'paint', bevel=0.005)
+plate('rw_end', [(-1.80, 0.30), (-1.80, 0.93), (-1.90, 1.045), (-2.38, 1.075), (-2.40, 0.62), (-2.30, 0.30)], 0.497, 0.014, 'paint', bevel=0.005, group='tail')
 plate('rw_post', [(-1.88, 0.30), (-2.06, 0.30), (-2.10, 0.84), (-1.96, 0.82)], 0.075, 0.012, 'carbon', bevel=0.003)
+
+# Lips on the trailing edges and slot supports, so an edge catches the light.
+slab('rw_lip', [(-2.318, 0.49), (-2.326, 0.49), (-2.326, -0.49), (-2.318, -0.49)], 1.060, 1.092, 'carbon', 0, group='tail')
+for y in (0.17, 0.33):
+    plate(f'rw_rib{y}', [(-1.96, 0.79), (-2.28, 0.90), (-2.30, 1.03), (-2.12, 0.93)], y, 0.006, 'carbon', bevel=0, group='tail')
+for y in (0.32, 0.55):
+    plate(f'fw_rib{y}', [(2.12, 0.075), (1.84, 0.13), (1.82, 0.26), (1.98, 0.21)], y, 0.006, 'carbon', bevel=0, group='nose')
+# Winglets ahead of the rear wheels, and the plates that turn the air round the tyres.
+plate('coke', [(-0.96, 0.06), (-1.22, 0.06), (-1.20, 0.22), (-0.98, 0.30)], 0.60, 0.008, 'carbon', bevel=0)
+strut('winglet', (-0.92, 0.44, 0.45), (-1.02, 0.69, 0.47), 0.075, 0.007, 'paint')
+plate('winglet_end', [(-0.85, 0.42), (-1.10, 0.44), (-1.10, 0.55), (-0.93, 0.52)], 0.69, 0.008, 'paint', bevel=0.002)
 
 # --- gearbox, exhausts, lamp -------------------------------------------------
 loft('gearbox', [(-1.30, 0, 0.26, 0.15, 0.12, 0.13, 3), (-1.70, 0, 0.27, 0.10, 0.09, 0.10, 3), (-2.02, 0, 0.29, 0.075, 0.07, 0.075, 3), (-2.10, 0, 0.29, 0.06, 0.055, 0.06, 3)], 'metal', n=20, steps=3)
-plate('lampbox', [(-2.09, 0.245), (-2.13, 0.245), (-2.13, 0.335), (-2.09, 0.335)], 0.0, 0.11, 'lamp', mirror=False, bevel=0.004)
+loft('crash', [(-2.06, 0, 0.30, 0.075, 0.075, 0.070, 3.4), (-2.24, 0, 0.31, 0.062, 0.060, 0.058, 3.4), (-2.36, 0, 0.315, 0.056, 0.052, 0.050, 3.4)], 'carbon', n=20, steps=2)
+for j in range(4):  # the rain light: four bars in a frame
+    plate(f'lamp{j}', [(-2.355, 0.276 + j * 0.021), (-2.372, 0.276 + j * 0.021), (-2.372, 0.291 + j * 0.021), (-2.355, 0.291 + j * 0.021)], 0.0, 0.078, 'lamp', mirror=False, bevel=0.002)
+# What shows between the wheels: dampers, coolers, and the starter's socket.
+for y in (0.055,):
+    strut('damper', (-1.36, y, 0.435), (-1.74, y * 1.2, 0.40), 0.028, 0.028, 'nut', n=12)
+    strut('rod', (-1.74, y * 1.2, 0.40), (-1.86, y * 1.3, 0.385), 0.012, 0.012, 'metal', n=10)
+loft('cooler', [(-1.52, 0, 0.44, 0.03, 0.02, 0.02, 4), (-1.60, 0, 0.45, 0.032, 0.024, 0.024, 4)], 'metal', n=16, steps=2)
+strut('tow', (-2.30, 0.045, 0.375), (-2.36, 0.0, 0.40), 0.010, 0.006, 'nut')
+plate('rduct', [(REAR_X + 0.20, 0.28), (REAR_X + 0.03, 0.21), (REAR_X - 0.09, 0.27), (REAR_X - 0.06, 0.45), (REAR_X + 0.17, 0.46)], REAR_Y - 0.25, 0.05, 'carbon', bevel=0.012)
+# On top: the camera, the aerials, the roll hoop's lifting eye.
+loft('camera', [(-0.60, 0, 0.995, 0.020, 0.014, 0.02, 2.4), (-0.66, 0, 1.005, 0.046, 0.024, 0.03, 3), (-0.80, 0, 0.998, 0.040, 0.020, 0.03, 3), (-0.86, 0, 0.985, 0.020, 0.010, 0.02, 2.4)], 'dark', n=18, steps=3)
+strut('aerial', (0.86, 0.0, 0.54), (0.80, 0.0, 0.68), 0.006, 0.003, 'dark', mirror=False)
+strut('aerial2', (1.22, 0.05, 0.475), (1.19, 0.05, 0.56), 0.004, 0.003, 'dark', mirror=False)
+# Fins of the radiators, inside the mouths.
+for k in range(9):
+    z = 0.165 + k * 0.034
+    add(f'fin{k}', [(0.20, 0.345, z), (0.20, 0.595, z), (0.10, 0.595, z + 0.010), (0.10, 0.345, z + 0.010)], [(0, 1, 2, 3), (3, 2, 1, 0)], 'metal', mirror=True)
 for k, (y, z) in enumerate([(0.235, 0.335), (0.300, 0.315)]):
     verts, faces, n = [], [], 14
     path = [(-1.15, y * 0.75, z - 0.02), (-1.40, y * 0.9, z), (-1.62, y, z + 0.015), (-1.78, y + 0.01, z + 0.03)]
@@ -295,6 +324,9 @@ add('screen', verts, faces, 'glass')
 strut('mirrorstay', (0.46, 0.235, 0.545), (0.44, 0.40, 0.605), 0.022, 0.005)
 loft('mirrorpod', [(0.50, 0.43, 0.625, 0.03, 0.02, 0.02, 2.4), (0.46, 0.43, 0.625, 0.075, 0.036, 0.036, 3), (0.415, 0.43, 0.625, 0.082, 0.040, 0.040, 3.4)], 'paint', n=20, steps=3, mirror=True)
 add('mirrorglass', [(0.4140, 0.43 + 0.07 * a, 0.625 + 0.030 * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], 'mirror', mirror=True)
+
+# Padding round the driver's shoulders.
+loft('padding', [(0.10, 0.205, 0.600, 0.020, 0.020, 0.05, 3), (-0.02, 0.200, 0.612, 0.030, 0.034, 0.06, 3), (-0.24, 0.178, 0.628, 0.040, 0.052, 0.07, 3), (-0.33, 0.13, 0.640, 0.040, 0.060, 0.07, 3)], 'pad', n=16, steps=3, mirror=True)
 
 # --- suspension --------------------------------------------------------------
 for tag, x, y, body_y, r in (('f', FRONT_X, FRONT_Y - FRONT_W / 2 + 0.03, 0.14, FRONT_R), ('r', REAR_X, REAR_Y - REAR_W / 2 + 0.04, 0.12, REAR_R)):
@@ -391,7 +423,8 @@ for sy in (1, -1):
 def tyre(tag, R, W, group):
     h, rim_r = W / 2, 0.178
     lathe(tag + 'tyre', [(rim_r, -h * 0.86), (rim_r + 0.05, -h * 0.98), (R - 0.050, -h), (R - 0.018, -h * 0.955), (R - 0.004, -h * 0.86), (R, -h * 0.60), (R + 0.001, 0),
-                         (R, h * 0.60), (R - 0.004, h * 0.86), (R - 0.018, h * 0.955), (R - 0.050, h), (rim_r + 0.05, h * 0.98), (rim_r, h * 0.86), (rim_r - 0.012, 0)], 'tyre', 56, group, sharp=40)
+                         (R, h * 0.60), (R - 0.004, h * 0.86), (R - 0.018, h * 0.955), (R - 0.050, h), (R - 0.056, h * 1.004), (R - 0.0565, h * 0.999), (rim_r + 0.028, h * 0.955), (rim_r + 0.024, h * 0.985), (rim_r + 0.014, h * 0.985), (rim_r, h * 0.86), (rim_r - 0.012, 0)], 'tyre', 64, group, sharp=32)
+    lathe(tag + 'stripe', [(R - 0.066, h * 1.003), (R - 0.058, h * 1.009), (R - 0.058, h * 1.0), (R - 0.066, h * 0.994)], 'stripe', 64, group, sharp=60)
     # outer face towards +Y
     lathe(tag + 'barrel', [(rim_r + 0.002, -h * 0.86), (rim_r + 0.004, h * 0.87), (rim_r - 0.012, h * 0.88), (rim_r - 0.020, h * 0.70), (rim_r - 0.026, -h * 0.80)], 'rim', 48, group, sharp=40)
     face = h * 0.50
@@ -408,8 +441,12 @@ def tyre(tag, R, W, group):
             o = base + i * 4
             fs += [(o, o + 4, o + 6, o + 2), (o + 1, o + 3, o + 7, o + 5), (o, o + 1, o + 5, o + 4), (o + 2, o + 6, o + 7, o + 3)]
     add(tag + 'spokes', vs, fs, 'rim', group=group, bevel=0.003)
-    lathe(tag + 'nut', [(0.001, face + 0.055), (0.024, face + 0.052), (0.030, face + 0.03), (0.050, face + 0.025), (0.056, face - 0.005), (0.001, face - 0.01)], 'metal', 20, group, closed=False)
-    lathe(tag + 'disc', [(0.05, -0.02), (0.150, -0.02), (0.150, 0.008), (0.05, 0.008)], 'dark', 32, group)
+    lathe(tag + 'nut', [(0.001, face + 0.055), (0.024, face + 0.052), (0.030, face + 0.03), (0.050, face + 0.025), (0.056, face - 0.005), (0.001, face - 0.01)], 'nut', 20, group, closed=False)
+    lathe(tag + 'disc', [(0.05, -0.02), (0.142, -0.02), (0.142, 0.008), (0.05, 0.008)], 'metal', 36, group)
+    for k in range(24):  # drillings in the disc
+        a = 2 * math.pi * k / 24
+        lathe(tag + 'hole', [(0.0055, 0.0088), (0.0, 0.0088)], 'dark', 6, group, centre=((0.085 + 0.04 * (k % 2)) * math.cos(a), 0, (0.085 + 0.04 * (k % 2)) * math.sin(a)), closed=False)
+    lathe(tag + 'lip', [(rim_r + 0.004, h * 0.87), (rim_r - 0.004, h * 0.90), (rim_r - 0.016, h * 0.87), (rim_r - 0.012, h * 0.84)], 'metal', 48, group, sharp=50)
 tyre('f', FRONT_R, FRONT_W, 'wheel_front')
 tyre('r', REAR_R, REAR_W, 'wheel_rear')
 
@@ -423,7 +460,9 @@ def project(ob):
         for li in p.loop_indices:
             v = me.vertices[me.loops[li].vertex_index].co
             along = (v.x + 2.45) / 4.9
-            if abs(n.z) > 0.70:
+            if n.z < -0.70:  # undersides take the colour of that station and none of the lettering
+                uv.data[li].uv = (along, (1.03 + 1.1) / 2.2 * 0.5)
+            elif n.z > 0.70:
                 uv.data[li].uv = (along, (v.y + 1.1) / 2.2 * 0.5)
             elif n.y < 0:
                 uv.data[li].uv = (along, 0.75 + v.z / 1.12 * 0.25)
@@ -498,11 +537,11 @@ if len(sys.argv) > 1 and sys.argv[1].endswith('.png'):
 # A light copy for the cars further away.
 for o in stand: bpy.data.objects.remove(o)
 bpy.data.objects.remove(ground)
-for name in ('body', 'driver', 'wheel_front', 'wheel_rear'):
+for name in ('body', 'nose', 'tail', 'driver', 'wheel_front', 'wheel_rear'):
     src = parts[name]
     lo = src.copy(); lo.data = src.data.copy(); scene.collection.objects.link(lo)
     lo.name = name + '_far'; lo.data.name = lo.name
-    m = lo.modifiers.new('d', 'DECIMATE'); m.ratio = 0.16 if name == 'body' else 0.12
+    m = lo.modifiers.new('d', 'DECIMATE'); m.ratio = {'body': 0.15, 'nose': 0.3, 'tail': 0.4}.get(name, 0.12)
     apply(lo); parts[lo.name] = lo
 for o in scene.objects:
     o.hide_render = False

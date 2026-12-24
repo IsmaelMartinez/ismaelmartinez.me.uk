@@ -13,17 +13,20 @@ export interface Pad {
 
 export interface Touch {
   steer: number;
+  gas: boolean;
   brake: boolean;
   boost: boolean;
-  /** True once a finger has been used: the throttle then looks after itself. */
+  /** True once a finger has been used. */
   active: boolean;
+  /** The option that keeps the throttle down unless the brake is on. */
+  auto: boolean;
 }
 
 /** Codes, not characters, so the layout under the fingers is the same on every keyboard. */
 export const KEYS = {
   left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], gas: ['ArrowUp', 'KeyW'], brake: ['ArrowDown', 'KeyS'],
   boost: ['Space', 'ShiftLeft', 'ShiftRight'], up: ['KeyE', 'KeyX'], down: ['KeyQ', 'KeyZ'], behind: ['KeyB', 'KeyF'],
-  view: ['KeyC', 'KeyV'], restart: ['KeyR'], pause: ['Escape', 'KeyP']
+  view: ['KeyC', 'KeyV'], restart: ['KeyR'], pit: ['KeyT'], pause: ['Escape', 'KeyP']
 } as const;
 export type Action = keyof typeof KEYS;
 
@@ -35,6 +38,15 @@ export function shape(v: number): number {
   if (m < DEADZONE) return 0;
   const u = clamp((m - DEADZONE) / (1 - DEADZONE), 0, 1);
   return Math.sign(v) * (0.55 * u + 0.45 * u * u);
+}
+
+/**
+ * Where a thumb is on the steering pad, -1 to 1 across it, as lock. Either end
+ * works as a button; sliding between them holds anything in the middle.
+ */
+export function padSteer(at: number): number {
+  const m = Math.abs(at);
+  return m < 0.08 ? 0 : Math.sign(at) * clamp((m - 0.08) / 0.5, 0, 1);
 }
 
 export function composeInput(keys: ReadonlySet<string>, pad: Pad | null, touch: Touch): DriveInput {
@@ -53,7 +65,7 @@ export function composeInput(keys: ReadonlySet<string>, pad: Pad | null, touch: 
   if (touch.active) {
     if (!steer) steer = clamp(touch.steer, -1, 1);
     if (touch.brake) brake = 1;
-    else if (!brake) throttle = 1;
+    if (touch.gas || (touch.auto && !brake)) throttle = 1;
     boost ||= touch.boost;
   }
   // The brake wins: nobody means both.

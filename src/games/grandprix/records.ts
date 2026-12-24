@@ -75,9 +75,15 @@ export interface Settings {
   autoBrake: boolean;
   manual: boolean;
   laps: number;
+  /** Touch only: the throttle looks after itself. */
+  autoGas: boolean;
+  /** Cars break, tyres wear, and the pits are open. */
+  damage: boolean;
+  /** Set once the player has found the boost, which ends the hints about it. */
+  knowsBoost: boolean;
 }
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3 };
+export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, damage: false, knowsBoost: false };
 
 export function loadSettings(): Settings {
   const s = json<Partial<Settings>>(read(SETTINGS), {});
@@ -88,7 +94,8 @@ export function loadSettings(): Settings {
     quality: oneOf(s.quality, ['low', 'medium', 'high'], DEFAULTS.quality),
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
     line: flag(s.line, DEFAULTS.line), autoBrake: flag(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
-    laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps)
+    laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
+    autoGas: flag(s.autoGas, DEFAULTS.autoGas), damage: flag(s.damage, DEFAULTS.damage), knowsBoost: flag(s.knowsBoost, false)
   };
 }
 export const saveSettings = (s: Settings): void => write(SETTINGS, JSON.stringify(s));

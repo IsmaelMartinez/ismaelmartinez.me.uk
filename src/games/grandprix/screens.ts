@@ -170,6 +170,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go): 
       row(T.difficulty, 'difficulty', [['rookie', T.rookie], ['pro', T.pro], ['ace', T.ace]]),
       row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])),
       row(T.line, 'line', flag), row(T.autoBrake, 'autoBrake', flag),
+      row(T.damage, 'damage', flag), row(T.autoGas, 'autoGas', flag),
       row(T.gears, 'manual', [[false, T.auto], [true, T.manual]]),
       row(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]),
       row(T.quality, 'quality', [['low', T.low], ['medium', T.medium], ['high', T.high]]),
@@ -178,10 +179,10 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go): 
 
 export function howTo(T: Strings, back: Go): HTMLElement {
   const keys: [string, string][] = [
-    [`← → ${T.orWord} A D`, T.kSteer], [`↑ ${T.orWord} W`, T.kGas], [`↓ ${T.orWord} S`, T.kBrake], [`${T.space} ${T.orWord} Shift`, T.kBoost], ['Q E', T.kGears], ['C', T.kView], ['B', T.kBehind], ['R', T.kReset], ['Esc', T.kPause]
+    [`← → ${T.orWord} A D`, T.kSteer], [`↑ ${T.orWord} W`, T.kGas], [`↓ ${T.orWord} S`, T.kBrake], [`${T.space} ${T.orWord} Shift`, T.kBoost], ['T', T.kPit], ['Q E', T.kGears], ['C', T.kView], ['B', T.kBehind], ['R', T.kReset], ['Esc', T.kPause]
   ];
   return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:640px' }, head(T.how), h('dl', { class: 'gp-keys' }, keys.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
-    h('p', { class: 'gp-news calm' }, T.boostNote), h('p', { style: 'margin:0' }, T.padNote), button(T.back, back, 'main')));
+    h('p', { class: 'gp-news calm' }, T.boostNote), h('p', { class: 'gp-news calm' }, T.damageNote), h('p', { style: 'margin:0' }, T.touchNote), h('p', { style: 'margin:0' }, T.padNote), button(T.back, back, 'main')));
 }
 
 export function pause(T: Strings, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go): HTMLElement {

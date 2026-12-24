@@ -12,9 +12,10 @@ import { CIRCUITS, type CircuitId } from './circuits';
 import { REDLINE, type DriveInput } from './car';
 import { buildTrack, DS, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
-import { classification, createSession, putOnTrack, resetPlayer, rivalLap, tickSession, TRACE_STEP, type Entry, type Mode, type RaceEvent, type Session } from './race';
+import { wantsPit, WHEELS } from './damage';
+import { callPit, classification, createSession, putOnTrack, resetPlayer, rivalLap, tickSession, TRACE_STEP, type Entry, type Mode, type RaceEvent, type Session } from './race';
 import { circuitOf, driverById, entriesOf, newCareer, nextSeason, recordRound, seasonOver } from './season';
-import { composeInput, KEYS, type Pad, type Touch } from './input';
+import { composeInput, KEYS, padSteer, type Pad, type Touch } from './input';
 import { loadAssets, type Assets } from './gl/assets';
 import { createStage, type Stage } from './gl/stage';
 import { VIEWS } from './gl/camera';
@@ -78,11 +79,16 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let fade = 0;
   let clock = 0;
   let heard = false;
+  /** The boost is explained until it has been used a few times, and the pits when they are needed. */
+  let boosts = 0;
+  let boosting = false;
+  let nag = 0;
+  let hands: 'keys' | 'pad' | 'touch' = 'keys';
 
   // ---- hands ----
   const keys = new Set<string>();
   const tapped = new Set<string>();
-  const touch: Touch = { steer: 0, brake: false, boost: false, active: false };
+  const touch: Touch = { steer: 0, gas: false, brake: false, boost: false, active: false, auto: settings.autoGas };
   let padWas: number[] = [];
   const driving = (): boolean => Boolean(run && run.kind !== 'demo' && !paused && holder.childElementCount === 0);
   const pressed = (a: keyof typeof KEYS, code: string): boolean => (KEYS[a] as readonly string[]).includes(code);
@@ -93,6 +99,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         e.preventDefault();
         if (!e.repeat) act(e.code);
         keys.add(e.code);
+        holding('keys');
       }
       return;
     }
@@ -112,6 +119,17 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => {
     if (document.hidden && driving() && run!.s.phase !== 'done') pause();
   });
+
+  /** The hints name what the player is actually holding. */
+  function holding(what: typeof hands): void {
+    hands = what;
+    hud.keys({ keys: T.space, pad: 'B', touch: '' }[what], { keys: 'T', pad: '\u2191', touch: '' }[what]);
+  }
+  const keyFor = (a: 'boost' | 'pit'): string => (hands === 'keys' ? (a === 'boost' ? T.space : 'T') : hands === 'pad' ? (a === 'boost' ? 'B' : '\u2191') : a === 'boost' ? T.btnBoost : T.btnPit);
+  function box(): void {
+    if (!run?.s.damage || run.s.phase !== 'live') return;
+    hud.say(callPit(run.s) ? T.boxing : T.off, 'good', 1.4);
+  }
 
   /** What one press does, once, whichever device it came from. */
   function act(code: string): void {
@@ -135,7 +153,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       resetPlayer(run.s);
       stage?.cut();
       hud.say(T.resetCar);
-    } else if (pressed('up', code)) tapped.add('up');
+    } else if (pressed('pit', code)) box();
+    else if (pressed('up', code)) tapped.add('up');
     else if (pressed('down', code)) tapped.add('down');
   }
 
@@ -186,6 +205,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       if (down(15)) moveFocus('ArrowRight');
       if (down(0)) (document.activeElement as HTMLElement | null)?.click();
     } else {
+      if (now.some(v => v > 0.5) || Math.abs(g.axes[0] ?? 0) > 0.4) holding('pad');
+      if (down(12)) box();
       if (down(0) && (run!.intro > 0 || run!.s.phase === 'done')) act('Enter');
       if (down(3)) act('KeyC');
       if (down(8)) act('KeyR');
@@ -204,24 +225,41 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
 
   // ---- thumbs ----
-  const hold = (label: string, on: (down: boolean) => void): HTMLElement => {
-    const b = h('button', { type: 'button' }, label);
+  const hold = (cls: string, label: string, on: (down: boolean) => void): HTMLElement => {
+    const b = h('button', { type: 'button', class: cls }, label);
     const set = (down: boolean) => (e: Event): void => {
       e.preventDefault();
       b.classList.toggle('on', down);
       on(down);
     };
     b.addEventListener('pointerdown', set(true));
-    for (const n of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) b.addEventListener(n, set(false));
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, set(false));
     return b;
   };
-  let sideL = false;
-  let sideR = false;
-  const steerBy = (): void => void (touch.steer = (sideR ? 1 : 0) - (sideL ? 1 : 0));
-  const thumbs = h('div', { class: 'gp-touch', hidden: true },
-    h('div', {}, hold('◀', d => ((sideL = d), steerBy())), hold('▶', d => ((sideR = d), steerBy()))),
-    h('div', {}, hold(T.btnBrake, d => (touch.brake = d)), hold(T.btnBoost, d => (touch.boost = d))));
-  thumbs.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-label', [T.btnLeft, T.btnRight, T.btnBrake, T.btnBoost][k]));
+  const knob = h('i');
+  const wheel = h('div', { class: 'gp-wheel', role: 'slider', 'aria-label': T.kSteer, 'aria-valuemin': '-1', 'aria-valuemax': '1', 'aria-valuenow': '0' }, h('b', {}, '\u25C0'), h('b', {}, '\u25B6'), knob);
+  const turn = (e: PointerEvent): void => {
+    e.preventDefault();
+    const q = wheel.getBoundingClientRect();
+    const at = clamp(((e.clientX - q.left) / q.width) * 2 - 1, -0.72, 0.72);
+    touch.steer = padSteer(at / 0.72);
+    knob.style.left = `${50 + at * 50}%`;
+  };
+  wheel.addEventListener('pointerdown', e => {
+    wheel.setPointerCapture(e.pointerId);
+    wheel.classList.add('on');
+    turn(e);
+  });
+  wheel.addEventListener('pointermove', e => {
+    if (wheel.classList.contains('on')) turn(e);
+  });
+  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) wheel.addEventListener(n, () => {
+    wheel.classList.remove('on');
+    touch.steer = 0;
+  });
+  const gasBtn = hold('gp-gas', T.btnGas, d => (touch.gas = d));
+  const pitBtn = h('button', { type: 'button', class: 'gp-pitb', onclick: () => box() }, T.btnPit);
+  const thumbs = h('div', { class: 'gp-touch', hidden: true }, wheel, gasBtn, hold('gp-brake', T.btnBrake, d => (touch.brake = d)), hold('gp-boostb', T.btnBoost, d => (touch.boost = d)), pitBtn);
 
   // ---- furniture ----
   const icon = (d: string): SVGElement => svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d }));
@@ -232,6 +270,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     h('button', { type: 'button', class: 'gp-hold', 'aria-label': T.kPause, onclick: () => (driving() ? pause() : undefined) }, icon('M8 5v14M16 5v14')));
   root.replaceChildren(canvas, hud.el, thumbs, holder, tools);
   wireSoundToggles(audio);
+  holding('keys');
   async function full(): Promise<void> {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -244,6 +283,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     wake();
     if (e.pointerType === 'touch') {
       touch.active = true;
+      holding('touch');
       thumbs.hidden = !driving();
       root.classList.add('gp-touching');
     }
@@ -263,6 +303,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     keys.clear();
     tapped.clear();
     thumbs.hidden = Boolean(el) || !touch.active;
+    touch.steer = 0;
+    touch.gas = touch.brake = touch.boost = false;
+    touch.auto = settings.autoGas;
+    gasBtn.hidden = settings.autoGas;
+    pitBtn.hidden = !run?.s.damage;
     tools.querySelector<HTMLElement>('.gp-hold')!.hidden = Boolean(el);
     if (!el) {
       (document.activeElement as HTMLElement | null)?.blur?.();
@@ -292,7 +337,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (gone) return;
     const s = createSession(track, {
       mode, laps: o.laps ?? settings.laps, entries, difficulty: kind === 'season' ? career!.difficulty : settings.difficulty, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
-      manual: settings.manual, autoBrake: settings.autoBrake, demo: kind === 'demo'
+      manual: settings.manual, autoBrake: settings.autoBrake, damage: settings.damage && kind !== 'demo', demo: kind === 'demo'
     });
     const trial = kind === 'trial' ? medalTimes(track) : null;
     const best = bestLaps()[id] ?? null;
@@ -309,6 +354,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     paused = false;
     flash = 0;
     fade = 0;
+    nag = clock + INTRO;
     stage!.rig.view = settings.view;
     stage!.cut();
     if (kind === 'demo') {
@@ -415,10 +461,49 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         stage!.fx!.spark(s.cars[e.car].x, s.cars[e.car].y + 0.05, s.cars[e.car].z, Math.cos(me.a) * me.vx, Math.sin(me.a) * me.vx, Math.round(20 * e.force));
         rumble(0.25, 60);
         break;
+      case 'broke': {
+        stage!.fleet!.shed(e.car, e.part, s.cars[e.car]);
+        if (e.car !== s.player) break;
+        hud.say(fill(T.broke, { what: (WHEELS as readonly string[]).includes(e.part) ? T.wheel : T[e.part as 'engine'] }), 'bad', 2.2);
+        sound.hit(1, true);
+        stage!.rig.kick(1);
+        nag = clock + 2.6;
+        break;
+      }
+      case 'pit':
+        if (e.phase === 'stop' && Math.abs(s.cars[e.car].x - me.x) + Math.abs(s.cars[e.car].z - me.z) < 60) sound.gun();
+        if (e.car !== s.player) break;
+        if (e.phase === 'in') hud.say(T.inPits, '', 1.4);
+        if (e.phase === 'go') {
+          hud.say(T.pitGo, 'good', 1.4);
+          sound.gun();
+        }
+        break;
+      case 'missedPit':
+        hud.say(T.missedPit, 'bad', 1.8);
+        break;
       case 'reset':
         hud.say(T.resetCar);
         stage!.cut();
         break;
+    }
+  }
+
+  /** Says what to press when it would help, and no more often than that. */
+  function advise(s: Session): void {
+    const me = s.cars[s.player];
+    if (me.boosting && !boosting && ++boosts === 3) {
+      settings.knowsBoost = true;
+      saveSettings(settings);
+    }
+    boosting = me.boosting;
+    if (s.phase !== 'live' || clock < nag || me.pit) return;
+    if (s.damage && !me.boxing && s.laps - me.lap > 1 && (wantsPit(me.health) || me.health.tyres < 0.28)) {
+      hud.say(fill(wantsPit(me.health) ? T.carHurt : T.tyresWorn, { key: keyFor('pit') }), 'bad', 3);
+      nag = clock + 22;
+    } else if (!settings.knowsBoost && me.boost > 0.3 && me.vx > 45 && Math.abs(me.steer) < 0.15 && !me.boosting) {
+      hud.say(fill(T.boostReady, { key: keyFor('boost') }), 'good', 3);
+      nag = clock + 14;
     }
   }
 
@@ -650,7 +735,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done', rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade, blur });
     if (demoing) return;
     hud.el.hidden = run.intro > 0 || run.shown;
-    if (!hud.el.hidden) hud.update(s, clock);
+    if (!hud.el.hidden) {
+      hud.update(s, clock);
+      advise(s);
+    }
     if (heard && !run.shown) sound.update(s, dt, rig.view === 'cockpit' || rig.view === 'pod');
     else sound.stop();
     if (me.rpm > REDLINE * 0.985 && s.phase === 'live') rumble(0.12, 40);

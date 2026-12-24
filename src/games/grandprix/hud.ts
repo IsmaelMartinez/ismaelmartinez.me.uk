@@ -4,6 +4,7 @@ import { IDLE, REDLINE } from './car';
 import { gapTo } from './track';
 import { timeGap, type Session } from './race';
 import { TEAMS } from './teams';
+import { WHEELS, type Part } from './damage';
 
 export interface Hud {
   el: HTMLElement;
@@ -11,6 +12,8 @@ export interface Hud {
   update(s: Session, now: number): void;
   say(text: string, kind?: '' | 'big' | 'good' | 'bad', last?: number): void;
   hush(): void;
+  /** What to press for the boost and the pits on the device in hand. */
+  keys(boost: string, pit: string): void;
   sector(time: number, d: number | null): void;
 }
 
@@ -36,13 +39,28 @@ export function createHud(T: Record<string, string>): Hud {
   const gear = h('span', { class: 'gear' });
   const revs = h('div', { class: 'revs' }, Array.from({ length: 16 }, () => h('i')));
   const boostBar = h('i');
+  const boostKey = h('kbd');
   const boost = h('div', { class: 'boost' }, boostBar);
-  const dash = h('div', { class: 'gp-dash' }, h('div', { class: 'speed' }, speed, h('span', {}, 'km/h'), gear), revs, boost);
+  const boostRow = h('div', { class: 'gp-boost' }, h('span', {}, T.kBoost), boostKey, boost);
+  const dash = h('div', { class: 'gp-dash' }, h('div', { class: 'speed' }, speed, h('span', {}, 'km/h'), gear), revs, boostRow);
+  // The car from above, each part in the colour of its health.
+  const bit = (tag: string, at: Record<string, string | number>): SVGElement => svg(tag, at);
+  const parts: Record<Part, SVGElement> = {
+    frontWing: bit('path', { d: 'M4 8 Q22 0 40 8 L40 13 Q22 8 4 13Z' }), rearWing: bit('rect', { x: 9, y: 82, width: 26, height: 8 }),
+    fl: bit('rect', { x: 2, y: 20, width: 9, height: 18, rx: 2 }), fr: bit('rect', { x: 33, y: 20, width: 9, height: 18, rx: 2 }),
+    rl: bit('rect', { x: 0, y: 59, width: 11, height: 19, rx: 2 }), rr: bit('rect', { x: 33, y: 59, width: 11, height: 19, rx: 2 }),
+    engine: bit('path', { d: 'M17 54 H27 L25 78 H19Z' })
+  };
+  const wear = h('i');
+  const pitKey = h('kbd');
+  const crew = h('p');
+  const fit = h('div', { class: 'gp-fit' }, svg('svg', { viewBox: '-1 0 46 92' }, svg('path', { d: 'M20 10 H24 L28 40 L33 46 V56 H27 L25 82 H19 L17 56 H11 V46 L16 40Z', fill: 'rgb(245 242 233 / .35)' }), ...Object.values(parts)),
+    h('div', {}, h('span', {}, T.tyres), h('div', { class: 'wear' }, wear), h('span', {}, T.btnPit, ' ', pitKey), crew));
   const mini = h('div', { class: 'gp-mini' });
   const says = h('div', { class: 'gp-say', role: 'status' });
   const arrows = [h('i'), h('i'), h('i')];
   const close = h('div', { class: 'gp-close' }, arrows);
-  const el = h('div', { class: 'gp-hud' }, pos, tower, times, mini, dash, says, close);
+  const el = h('div', { class: 'gp-hud' }, pos, tower, times, mini, dash, fit, says, close);
 
   let dots: SVGElement[] = [];
   let rows: { p: HTMLElement; n: HTMLElement; name: HTMLElement; gap: HTMLElement }[] = [];
@@ -62,6 +80,7 @@ export function createHud(T: Record<string, string>): Hud {
       slow = 0;
       const race = s.mode === 'race';
       pos.hidden = tower.hidden = !race;
+      fit.hidden = !s.damage;
       const { d, box } = outline(s.track.id);
       const size = Math.max(...box.split(' ').slice(2).map(Number));
       const map = svg('svg', { viewBox: box },
@@ -94,7 +113,8 @@ export function createHud(T: Record<string, string>): Hud {
         [...revs.children].forEach((c, k) => c.classList.toggle('on', k < on));
       }
       boostBar.style.transform = `scaleX(${me.boost.toFixed(3)})`;
-      boost.classList.toggle('go', me.boosting);
+      boostRow.classList.toggle('go', me.boosting);
+      boostRow.classList.toggle('full', me.boost > 0.3 && !me.boosting);
       dots.forEach((d, k) => d.setAttribute('transform', `translate(${s.cars[k].x.toFixed(1)} ${s.cars[k].z.toFixed(1)})`));
 
       // Someone alongside or tucked in behind: where, and how near.
@@ -115,6 +135,22 @@ export function createHud(T: Record<string, string>): Hud {
       if (split.textContent) split.textContent = '';
       if (now < slow) return;
       slow = now + 0.2;
+      if (s.damage) {
+        for (const p of Object.keys(parts) as Part[]) {
+          const v = me.health.parts[p];
+          parts[p].setAttribute('class', !v ? 'gone' : v < 0.4 ? 'bad' : v < 0.8 ? 'worn' : '');
+        }
+        const t = me.health.tyres;
+        wear.style.transform = `scaleX(${t.toFixed(2)})`;
+        wear.className = t < 0.2 ? 'bad' : t < 0.45 ? 'worn' : '';
+        const what = (p: string): string => ((WHEELS as readonly string[]).includes(p) ? T.wheel : T[p]);
+        if (me.pit?.phase === 'stop') {
+          let spent = me.pit.total - me.pit.left;
+          const job = me.pit.jobs.find(j => (spent -= j.seconds) < 0) ?? me.pit.jobs[me.pit.jobs.length - 1];
+          put(crew, `${what(job.part)} ${Math.max(0, me.pit.left).toFixed(1)}`);
+        } else put(crew, me.pit ? T.inPits : me.boxing ? T.boxing : '');
+        fit.classList.toggle('call', me.boxing || Boolean(me.pit));
+      }
       const goal = target ?? (me.bestLap || null);
       put(best, goal ? `${target ? T.target : T.best} ${lapTime(goal)}` : '');
       if (s.mode !== 'race') return;
@@ -143,6 +179,10 @@ export function createHud(T: Record<string, string>): Hud {
       while (says.children.length > 2) says.firstElementChild!.remove();
       says.append(p);
       setTimeout(() => p.remove(), last * 1000);
+    },
+    keys(b, p) {
+      put(boostKey, b);
+      put(pitKey, p);
     },
     hush() {
       says.replaceChildren();

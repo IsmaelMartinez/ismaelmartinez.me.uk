@@ -131,6 +131,10 @@ export interface Footing {
   /** 0 to 1, how much of the air a car ahead has already moved. */
   tow: number;
   boost: number;
+  /** How well the front answers, 1 when whole. */
+  front?: number;
+  /** How far the rear has lost its wing, 0 when whole. */
+  tail?: number;
 }
 
 /** Peak slip angle, radians: past it the tyre gives a little back. */
@@ -191,7 +195,7 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   // Past the peak the rear tyres pull the car back into line, so a slide is
   // something to hold and gather up rather than the start of a spin.
   const loosened = Math.sign(slip) * Math.max(0, Math.abs(slip) - SLIP * 0.75);
-  const yaw = b.steer * kMax * v * (1 + loose + trail) + loosened * 6.5;
+  const yaw = b.steer * kMax * v * (f.front ?? 1) * (1 + loose + trail + 0.3 * (f.tail ?? 0) * clamp(v / 45, 0, 1)) + loosened * 6.5;
   b.r += (yaw - b.r) * Math.min(1, dt * (v > 8 ? 13 : 18));
 
   const s = Math.abs(slip) / SLIP;

@@ -65,6 +65,8 @@ export interface RaceSound {
   chime(good: boolean): void;
   cheer(level: number): void;
   tick(): void;
+  /** The rattle of a wheel gun. */
+  gun(): void;
   stop(): void;
 }
 
@@ -271,6 +273,9 @@ export function createRaceSound(audio: GameAudio): RaceSound {
     },
     tick() {
       tone(880, 0.045, (bus?.level ?? 0.2) * 0.2, 'triangle');
+    },
+    gun() {
+      for (let k = 0; k < 9; k++) setTimeout(() => tone(190 + (k % 2) * 60, 0.035, (bus?.level ?? 0.2) * 0.35, 'sawtooth'), k * 42);
     },
     stop() {
       if (mine) drop(mine);

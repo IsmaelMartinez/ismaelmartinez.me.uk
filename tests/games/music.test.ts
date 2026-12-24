@@ -99,6 +99,8 @@ const WAS_BEATS: Record<string, number> = {
   primetime: 16,
   // HOTFIX is new (2026-11) and had no earlier loop either.
   hotfix: 16,
+  // The Grand Prix is new (2026-12) and had no earlier loop either.
+  grandprix: 16,
   // Football is the one cabinet whose "before" was not a single loop length.
   // It predated the round with its score inline in `game.ts` and its voices
   // running 11, 8 and 8 beats — lines that never realigned, which is the bug

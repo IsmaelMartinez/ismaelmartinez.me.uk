@@ -83,6 +83,8 @@ export interface Session {
   hold: number;
   manual: boolean;
   autoBrake: boolean;
+  /** Nobody at the wheel: the player's car drives itself, for the title screen. */
+  demo: boolean;
   sector: number;
   /** The player's best split times this session, for the green and purple deltas. */
   bestSectors: (number | null)[];
@@ -114,6 +116,7 @@ export interface SessionOptions {
   seed: number;
   manual?: boolean;
   autoBrake?: boolean;
+  demo?: boolean;
 }
 
 export function createSession(track: Track, o: SessionOptions): Session {
@@ -126,7 +129,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
     const car: Racer = {
       ...newBody(), entry, spec, place, y: 0, lap: -1, dist: 0, lapStart: 0, lastLap: 0, bestLap: 0, finished: 0,
       position: k + 1, surface: 'road', tow: 0, boost: entry.player ? 0.35 : 0, boosting: false,
-      profile: speedProfile(track, spec, entry.player ? 1 : skill), offset: 0, mood: rng() * 9, throttle: 0, brake: 0
+      profile: speedProfile(track, spec, entry.player && !o.demo ? 1 : skill), offset: 0, mood: rng() * 9, throttle: 0, brake: 0
     };
     // The grid staggers back from the line; a flying lap starts from the last straight.
     const back = o.mode === 'race' ? 9 + k * 8.5 : 230;
@@ -143,7 +146,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
   return {
     track, mode: o.mode, laps: o.laps, cars, player: Math.max(0, o.entries.findIndex(e => e.player)),
     phase: o.mode === 'race' ? 'grid' : 'live', time: 0, wait: 0, lights: 0, hold: 0.5 + rng() * 1.3,
-    manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), sector: 0, bestSectors: Array(SECTORS).fill(null),
+    manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), demo: Boolean(o.demo), sector: 0, bestSectors: Array(SECTORS).fill(null),
     corner: -1, cleanLap: true, stuck: 0, dip: 0, trace: [], bestTrace: null, rng
   };
 }
@@ -209,7 +212,7 @@ function progress(t: Track, car: Racer, was: number): void {
 function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEvent[]): void {
   const t = s.track;
   const c = s.cars[s.player];
-  if (c.finished) {
+  if (c.finished || s.demo) {
     // The flag has fallen: the car drives itself round on the slowing-down lap.
     driveRival(s, s.player, dt);
     return;

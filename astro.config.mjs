@@ -28,10 +28,28 @@ const devOnlyRoutes = {
   }
 };
 
+/**
+ * The Grand Prix game, for its owner alone: injected under `astro dev` and in
+ * a Vercel preview build, never in the public one. An unlisted page would not
+ * do, since the public build would still ship it and its megabytes of assets;
+ * a route the build never sees ships nothing. `tests/build/output.test.ts`
+ * holds both sides.
+ */
+const ownerOnlyRoutes = {
+  name: 'owner-only-routes',
+  hooks: {
+    'astro:config:setup': ({ command, injectRoute }) => {
+      if (command !== 'dev' && process.env.VERCEL_ENV !== 'preview') return;
+      injectRoute({ pattern: '/[lang]/fun/grandprix', entrypoint: './src/dev/grandprix.astro' });
+    }
+  }
+};
+
 export default defineConfig({
   site: 'https://ismaelmartinez.me.uk',
   integrations: [
     devOnlyRoutes,
+    ownerOnlyRoutes,
     mdx(),
     sitemap({
       i18n: {

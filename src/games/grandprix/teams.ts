@@ -57,7 +57,7 @@ export const DRIVERS: readonly Driver[] = [
   { id: 'keller', name: 'Mats Keller', short: 'KEL', nation: 'GER', number: 19, skill: 0.93, helmet: ['#e8e6df', '#1755c0'] },
   { id: 'picard', name: 'Nando Picanha', short: 'PIC', nation: 'BRA', number: 20, skill: 0.87, helmet: ['#c61b1e', '#f1efe9'] },
   { id: 'naka', name: 'Sora Nakano', short: 'NAK', nation: 'JPN', number: 3, skill: 0.74, helmet: ['#f0eee8', '#d31f26'] },
-  { id: 'moden', name: 'Stef Modena', short: 'MOD', nation: 'ITA', number: 4, skill: 0.78, helmet: ['#15161a', '#f0c419'] },
+  { id: 'moden', name: 'Stelio Modani', short: 'MOD', nation: 'ITA', number: 4, skill: 0.78, helmet: ['#15161a', '#f0c419'] },
   { id: 'boutet', name: 'Thierry Boutet', short: 'BOU', nation: 'BEL', number: 25, skill: 0.8, helmet: ['#e64a19', '#15161a'] },
   { id: 'comte', name: 'Érik Comte', short: 'COM', nation: 'FRA', number: 26, skill: 0.72, helmet: ['#2a6ad1', '#f1efe9'] },
   { id: 'cesari', name: 'Andrea Cesari', short: 'CES', nation: 'ITA', number: 33, skill: 0.76, helmet: ['#f1efe9', '#0b8a4b'] },

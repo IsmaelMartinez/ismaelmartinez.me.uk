@@ -30,6 +30,8 @@ export interface Surfaces {
   trees: THREE.Material;
   water: THREE.Material;
   far: THREE.Material;
+  /** Car materials: lit through the same baked shade as the road, and masked out of the motion blur when they are the player's. */
+  car<T extends THREE.Material>(m: T, fin: boolean, still: boolean): T;
   /** Shared by every material that moves: seconds. */
   time: { value: number };
   dress<T extends THREE.Material>(m: T, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void): T;
@@ -111,7 +113,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         /* glsl */ `
         // vRoad: distance round the lap, offset, racing line, half width. vMore: rubber, darkness.
         float d = vRoad.y, half_ = vRoad.w;
-        float gDark = vMore.y;
+        float indoors = max(-vMore.y, 0.0);
+        float gDark = mix(max(vMore.y, 0.0), 0.16, step(0.001, indoors) * indoors);
+        if (vMore.y < 0.0) gDark = 1.0 - 0.84 * indoors;
         vec3 sh = sheet(vW.xz);
         float gShade = sh.b;
         float fine = texture2D(detail, vW.xz * 0.42).r;
@@ -120,7 +124,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float tone = 0.62 + 0.42 * fine + 0.34 * (mid - 0.5) + 0.5 * (wide - 0.5);
         float lane = floor(d / 3.7 + 10.0);
         tone *= 1.0 + 0.09 * (hash(vec2(lane, floor(vRoad.x / 96.0))) - 0.5);
-        vec3 tar = vec3(0.118, 0.118, 0.124) * tone;
+        vec3 tar = vec3(0.138, 0.131, 0.122) * tone;
         // Longitudinal joints between the paver's passes.
         float joint = abs(fract(d / 3.7 + 0.5) - 0.5) * 3.7;
         tar *= 1.0 - 0.28 * smoothstep(0.045, 0.012, joint) * smoothstep(0.35, 0.6, mid + 0.1);
@@ -131,7 +135,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float rubber = clamp(stain * 0.42 + tracks * 0.5, 0.0, 1.0) * (0.42 + 0.58 * vMore.x) * (0.8 + 0.4 * mid);
         float streak = texture2D(detail, vec2(vRoad.x * 0.006, d * 0.55)).r;
         rubber *= 0.72 + 0.56 * streak;
-        tar *= 1.0 - 0.62 * rubber;
+        tar *= 1.0 - 0.72 * rubber;
         // Dust drifts to the edges.
         float edge = smoothstep(half_ - 2.2, half_, abs(d));
         tar = mix(tar, vec3(0.20, 0.18, 0.14) * tone, edge * 0.22 * (0.5 + mid));
@@ -161,6 +165,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         tar *= 1.0 - ${wet}.0 * 0.45;
         diffuseColor.rgb = tar;`
       )
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = tar * vec3(1.9, 1.3, 0.72) * indoors * (0.62 + 0.38 * cos(vRoad.x * 0.62832)) * (0.55 + 0.45 * abs(d) / half_);')
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.20 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool), ${wet}.0);`)
       .replace(
         '#include <normal_fragment_maps>',
@@ -230,18 +235,19 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
-        float hgt = mix(blade, stones, gv) * (1.0 - tv);
-        vec2 dh = vec2(dFdx(hgt), dFdy(hgt));
-        float near = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.0016);
-        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
-        vec3 gr = (cross(sy, normal) * dh.x + cross(normal, sx) * dh.y) / max(abs(dot(sx, cross(sy, normal))), 1e-5);
-        normal = normalize(normal - gr * 0.085 * near);`
+        float near = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.0016) * (1.0 - tv);
+        vec2 e = vec2(0.004, 0.0);
+        vec2 guv = vW.xz * mix(0.36, 0.5, step(0.5, gv));
+        vec3 pick = mix(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), step(0.5, gv));
+        float h0 = dot(texture2D(detail, guv).rgb, pick);
+        vec2 dh = vec2(dot(texture2D(detail, guv + e.xy).rgb, pick), dot(texture2D(detail, guv + e.yx).rgb, pick)) - h0;
+        normal = normalize(normal - (viewMatrix * vec4(dh.x, 0.0, dh.y, 0.0)).xyz * 1.6 * near);`
       );
     shaded(s);
   });
 
   /** Vertex-coloured concrete, steel and paint: aFin is roughness and metalness. */
-  const props = dress(new THREE.MeshStandardMaterial({ name: 'props', vertexColors: true }), s => {
+  const props = dress(new THREE.MeshStandardMaterial({ name: 'props', vertexColors: true, side: THREE.DoubleSide }), s => {
     worldPos(s, 'attribute vec2 aFin; varying vec2 vFin;', 'vFin = aFin;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFin;')
@@ -252,17 +258,23 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec2 puv = gn.y > 0.6 ? vW.xz : vec2(vW.x + vW.z, vW.y);
         float grime = texture2D(detailN, puv * 0.24).b;
         float stain = texture2D(detailN, vec2(puv.x * 0.11, puv.y * 0.02)).b;
-        diffuseColor.rgb *= mix(1.0, 0.62 + 0.5 * grime + 0.26 * stain, 1.0 - vFin.y);
-        float gShade = 1.0; float gDark = 1.0;`
+        diffuseColor.rgb *= mix(1.0, 0.62 + 0.5 * grime + 0.26 * stain, clamp(1.0 - vFin.y, 0.0, 1.0));
+        vec3 sh = sheet(vW.xz); float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gShade = 1.0; float gDark = 1.0 - 0.8 * indoors;`
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.x;')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y;');
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y > 1.5 ? 0.0 : vFin.y;')
+      // A metalness of two is the mark of a lamp.
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * vec3(0.5, 0.34, 0.18) * indoors; if (vFin.y > 1.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }');
+    shaded(s);
   });
   const wall = props;
 
   boards.colorSpace = THREE.SRGBColorSpace;
   boards.anisotropy = 8;
-  const boardsMat = dress(new THREE.MeshStandardMaterial({ name: 'boards', map: boards, roughness: def.wet ? 0.3 : 0.55, side: THREE.DoubleSide, color: 0xdddddd }));
+  const boardsMat = dress(new THREE.MeshStandardMaterial({ name: 'boards', map: boards, roughness: def.wet ? 0.3 : 0.55, side: THREE.DoubleSide, color: 0xdddddd }), s => {
+    // Seen from behind, a board is bare steel, not its own mirror image.
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.2, 0.21, 0.22);');
+  });
 
   const crowd = dress(new THREE.MeshStandardMaterial({ name: 'crowd', map: assets.crowd, roughness: 0.95 }), s => {
     Object.assign(s.uniforms, { time });
@@ -279,7 +291,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     );
   });
 
-  const facade = dress(new THREE.MeshStandardMaterial({ name: 'facade', map: assets.facades, vertexColors: true, roughness: 0.85 }), s => {
+  const facade = dress(new THREE.MeshStandardMaterial({ name: 'facade', map: assets.facades, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), s => {
     s.fragmentShader = s.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\nfloat glass = smoothstep(0.16, 0.06, sampledDiffuseColor.r) * step(sampledDiffuseColor.r, sampledDiffuseColor.b * 1.05);\ndiffuseColor.rgb *= 0.66;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.86, 0.12, glass);')
@@ -311,7 +323,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec4 leaf = texture2D(map, vTile);
         // Mipmaps thin the foliage out with distance; this puts the cover back.
         leaf.a *= 1.0 + 0.55 * clamp(log2(max(length(dFdx(vTile)), length(dFdy(vTile))) * 1024.0), 0.0, 4.0);
-        diffuseColor = vec4(leaf.rgb * vTone * 0.82, leaf.a);`)
+        float lg = dot(leaf.rgb, vec3(0.3, 0.6, 0.1));
+        diffuseColor = vec4(mix(vec3(lg), leaf.rgb, 0.8) * vTone * 0.82, leaf.a);`)
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
@@ -330,7 +343,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         reflectedLight.indirectSpecular *= 0.15;`);
   });
 
-  const water = dress(new THREE.MeshStandardMaterial({ name: 'water', color: 0x0c3344, roughness: 0.09, metalness: 0.1 }), s => {
+  const water = dress(new THREE.MeshStandardMaterial({ name: 'water', color: 0x07283a, roughness: 0.16, metalness: 0 }), s => {
     worldPos(s);
     s.fragmentShader = s.fragmentShader.replace(
       '#include <normal_fragment_maps>',
@@ -339,13 +352,31 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       vec2 w2 = vec2(texture2D(detail, vW.xz * 0.11 + time * 0.021).g, texture2D(detail, vW.zx * 0.13 - time * 0.017).g) - 0.5;
       vec2 wv = (w1 * 0.7 + w2 * 0.5) / (1.0 + vViewPosition.z * 0.004);
       normal = normalize((viewMatrix * vec4(wv.x * 0.5, 1.0, wv.y * 0.5, 0.0)).xyz);`
-    );
+    ).replace('#include <opaque_fragment>', 'outgoingLight *= vec3(0.3, 0.5, 0.62);\n#include <opaque_fragment>');
   });
+
+  const car: Surfaces['car'] = (m, fin, still) => {
+    m.name += `${fin ? '-fin' : ''}${still ? '-still' : ''}`;
+    return dress(m, s => {
+      worldPos(s, fin ? 'attribute vec2 aFin; varying vec2 vFin;' : '', fin ? 'vFin = aFin;' : '');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = sheet(vW.xz); float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.29, 0.16) * indoors;')
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${still ? 'gl_FragColor.a = 0.0;' : ''}`);
+      if (fin) {
+        s.fragmentShader = s.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vFin;')
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.x;')
+          .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y;');
+      }
+      shaded(s);
+    });
+  };
 
   const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }));
 
   return {
-    road, kerb, ground, wall, props, boards: boardsMat, crowd, facade, fence: fenceMat, trees, water, far, time, dress,
+    road, kerb, ground, wall, props, boards: boardsMat, crowd, facade, fence: fenceMat, trees, water, far, car, time, dress,
     dispose() {
       for (const m of made) m.dispose();
       map.texture.dispose();

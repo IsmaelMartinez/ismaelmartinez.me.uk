@@ -21,11 +21,11 @@ interface Mood {
 }
 
 const MOODS: Record<Sky, Mood> = {
-  day: { el: 44, sun: [1, 0.95, 0.86], power: 4.4, ambient: 1.0, haze: 0.00032, exposure: 0.92, grade: [1.1, 0.02] },
-  gold: { el: 13, sun: [1, 0.72, 0.42], power: 4.8, ambient: 0.85, haze: 0.00055, exposure: 0.98, grade: [1.1, 0.07] },
-  soft: { el: 38, sun: [1, 0.93, 0.8], power: 3.4, ambient: 1.0, haze: 0.00045, exposure: 0.95, grade: [1.06, 0.03] },
-  rain: { el: 32, sun: [0.8, 0.88, 1], power: 0.55, ambient: 1.05, haze: 0.0019, exposure: 0.95, grade: [0.88, -0.04] },
-  dusk: { el: 9, sun: [1, 0.55, 0.34], power: 3.8, ambient: 0.9, haze: 0.0006, exposure: 1.0, grade: [1.12, 0.05] }
+  day: { el: 44, sun: [1, 0.95, 0.86], power: 4.4, ambient: 1.0, haze: 0.00032, exposure: 1.05, grade: [1.1, 0.02] },
+  gold: { el: 13, sun: [1, 0.72, 0.42], power: 4.8, ambient: 0.85, haze: 0.00055, exposure: 1.18, grade: [1.1, 0.07] },
+  soft: { el: 38, sun: [1, 0.93, 0.8], power: 3.4, ambient: 1.0, haze: 0.00045, exposure: 1.1, grade: [1.06, 0.03] },
+  rain: { el: 32, sun: [0.8, 0.88, 1], power: 0.55, ambient: 1.05, haze: 0.0019, exposure: 1.1, grade: [0.88, -0.04] },
+  dusk: { el: 9, sun: [1, 0.55, 0.34], power: 3.8, ambient: 0.9, haze: 0.0006, exposure: 1.2, grade: [1.12, 0.05] }
 };
 
 export interface SkyRig {
@@ -66,7 +66,7 @@ vec3 look(vec3 d) {
 void main() {
   vec3 d = normalize(vDir);
   vec3 c = look(vec3(d.x, max(d.y, 0.0), d.z));
-  ${env ? 'c = mix(c, ground, smoothstep(0.02, -0.06, d.y));' : `
+  ${env ? 'c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.62); c = mix(c, ground, smoothstep(0.02, -0.06, d.y));' : `
   c = mix(c, horizon, smoothstep(0.09, -0.02, d.y) * 0.85);
   float s = max(dot(d, sun), 0.0);
   c += sunColor * disc * (smoothstep(0.99985, 0.99995, s) * 30.0 + pow(s, 900.0) * 1.6 + pow(s, 60.0) * 0.16);
@@ -86,7 +86,7 @@ export function createSky(renderer: THREE.WebGLRenderer, def: CircuitDef, map: T
     sun: { value: sun },
     sunColor: { value: sunColor },
     horizon: { value: horizon },
-    ground: { value: new THREE.Color(...def.grass).multiply(new THREE.Color(0.1, 0.11, 0.06)).multiplyScalar(def.wet ? 1.2 : 2.2) },
+    ground: { value: new THREE.Color(0.17, 0.165, 0.15).multiplyScalar(def.wet ? 0.8 : 1.35) },
     turn: { value: info.u - def.sun / (Math.PI * 2) },
     disc: { value: def.wet ? 0 : 1 }
   };

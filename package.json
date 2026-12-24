@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@types/three": "^0.188.0",
     "eslint": "^10.14.0",
     "eslint-plugin-astro": "^3.2.3",

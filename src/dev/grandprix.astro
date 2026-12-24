@@ -1,0 +1,61 @@
+---
+/**
+ * The Grand Prix game's page, for its owner and nobody else.
+ *
+ * It sits outside `src/pages` and its route is injected by `astro.config.mjs`
+ * only under `astro dev` and in a Vercel preview build, like the jukebox's:
+ * the public build never compiles it, so neither the page nor its assets can
+ * reach ./dist. `tests/build/output.test.ts` holds that.
+ */
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-800.css';
+import '@fontsource/barlow-condensed/latin-800-italic.css';
+import '@fontsource/barlow-condensed/latin-900-italic.css';
+import { useTranslations, localeMeta, type Locale } from '../i18n/translations';
+import { STRINGS } from '../games/grandprix/strings';
+
+export function getStaticPaths() {
+  return (['en', 'es', 'cat'] as const).map(lang => ({ params: { lang } }));
+}
+
+const lang = Astro.params.lang as Locale;
+const t = useTranslations(lang);
+---
+
+<html lang={localeMeta[lang].htmlLang}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Super Paddock</title>
+  </head>
+  <body>
+    <main
+      id="grandprix"
+      data-t={JSON.stringify(STRINGS[lang])}
+      data-music-on={t('fun.arcade.musicOn')}
+      data-music-off={t('fun.arcade.musicOff')}
+      data-sfx-on={t('fun.arcade.sfxOn')}
+      data-sfx-off={t('fun.arcade.sfxOff')}
+    >
+    </main>
+    <script>
+      import { initGrandPrix } from '../games/grandprix/game';
+      const root = document.getElementById('grandprix');
+      if (root) initGrandPrix(root, JSON.parse(root.dataset.t!));
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    background: #0b0c0f;
+  }
+  #grandprix {
+    width: 100vw;
+    height: 100dvh;
+  }
+</style>

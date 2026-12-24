@@ -121,7 +121,7 @@ const raceC: Note[][] = [
 
 export const GRANDPRIX_MUSIC: GameAudioOptions = {
   tempo: MENU_TEMPO,
-  volume: 0.13,
+  volume: 0.19,
   tonic: p('D4'),
   echo: { time: 0.19, feedback: 0.22, mix: 0.16 },
   tracks: [

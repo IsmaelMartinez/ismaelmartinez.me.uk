@@ -12,6 +12,9 @@ import { TEAMS } from './teams';
 
 /** Revs the loops are built at; playback rate does the rest. */
 const LOOP_RPM = 9000;
+/** Engines and beds against the one-shots, set by measurement: flat out, the car sits about 5 dB over the tune. */
+const ENGINE = 0.29;
+const BED = 0.4;
 
 /**
  * One loop of an engine: every cylinder's exhaust pulse, a ringing decay, laid
@@ -203,7 +206,7 @@ export function createRaceSound(audio: GameAudio): RaceSound {
       const load = me.shift > 0 ? 0.15 : me.throttle;
       to(mine.source.playbackRate, (me.rpm / LOOP_RPM) * (1 + (me.boosting ? 0.02 : 0)), 0.012);
       to(mine.filter.frequency, 1300 + 2600 * revs + load * (inside ? 7200 : 4800), 0.03);
-      to(mine.gain.gain, L * (0.32 + 0.36 * load + 0.2 * revs) * limiter, 0.02);
+      to(mine.gain.gain, L * ENGINE * (0.32 + 0.36 * load + 0.2 * revs) * limiter, 0.02);
       // Unburnt fuel in the pipes: the crackle when the driver lifts.
       if (load < 0.1 && lift > 0.6 && revs > 0.45) for (let k = 0; k < 3; k++) setTimeout(() => burst('bandpass', 300 + Math.random() * 500, 0.07, L * 0.5, 0.5), 40 + Math.random() * 260);
       lift += (load - lift) * Math.min(1, dt * 16);
@@ -226,23 +229,23 @@ export function createRaceSound(audio: GameAudio): RaceSound {
         const closing = (me.vx - o.c.vx) * Math.sign(ahead);
         to(v.source.playbackRate, (o.c.rpm / LOOP_RPM) * (1 + clamp(closing / 330, -0.16, 0.16)), 0.03);
         to(v.filter.frequency, 900 + 5200 * clamp(1 - o.d / 110, 0, 1), 0.05);
-        to(v.gain.gain, (L * 0.62 * (0.5 + 0.5 * o.c.throttle)) / (1 + (o.d / 9) ** 1.25), 0.05);
+        to(v.gain.gain, (L * ENGINE * 0.62 * (0.5 + 0.5 * o.c.throttle)) / (1 + (o.d / 9) ** 1.25), 0.05);
         to(v.pan.pan, clamp(side * Math.min(1, o.d / 5), -0.9, 0.9), 0.05);
       });
 
       const pace = clamp(me.vx / 90, 0, 1.1);
       const wet = s.track.def.wet;
       const off = me.surface === 'grass' || me.surface === 'gravel';
-      to(beds.wind.gain.gain, L * 0.3 * pace ** 2.2, 0.1);
+      to(beds.wind.gain.gain, L * BED * 0.3 * pace ** 2.2, 0.1);
       to(beds.wind.filter.frequency, 380 + 900 * pace, 0.1);
-      to(beds.squeal.gain.gain, wet || off ? 0 : L * 0.95 * clamp((Math.max(me.slide, me.lock * 0.9) - 0.25) * 1.3, 0, 1) * clamp(me.vx / 14, 0, 1), 0.05);
+      to(beds.squeal.gain.gain, wet || off ? 0 : L * BED * 0.95 * clamp((Math.max(me.slide, me.lock * 0.9) - 0.25) * 1.3, 0, 1) * clamp(me.vx / 14, 0, 1), 0.05);
       to(beds.squeal.filter.frequency, 1050 + 260 * me.slide + 60 * Math.sin(clock * 37), 0.03);
       const buzz = me.surface === 'kerb' ? 0.55 + 0.45 * Math.sign(Math.sin((me.place.s / 0.9) * Math.PI)) : 0;
-      to(beds.rumble.gain.gain, L * (buzz * 2.6 + (off ? 1.4 : 0.22 * pace)) * clamp(me.vx / 20, 0, 1), 0.012);
-      to(beds.gravel.gain.gain, off ? L * 0.7 * clamp(me.vx / 30, 0, 1) : wet ? L * 0.34 * pace : 0, 0.05);
-      to(beds.rain.gain.gain, wet ? L * 0.1 : 0, 0.3);
+      to(beds.rumble.gain.gain, L * BED * (buzz * 2.6 + (off ? 1.4 : 0.22 * pace)) * clamp(me.vx / 20, 0, 1), 0.012);
+      to(beds.gravel.gain.gain, off ? L * BED * 0.7 * clamp(me.vx / 30, 0, 1) : wet ? L * BED * 0.34 * pace : 0, 0.05);
+      to(beds.rain.gain.gain, wet ? L * BED * 0.1 : 0, 0.3);
       const stands = clamp(1 - Math.abs(gapTo(me.place.s, 0, s.track.length)) / 260, 0, 1);
-      to(beds.crowd.gain.gain, L * (0.05 + 0.2 * stands) * (s.phase === 'grid' ? 1.3 : 1), 0.4);
+      to(beds.crowd.gain.gain, L * BED * (0.05 + 0.2 * stands) * (s.phase === 'grid' ? 1.3 : 1), 0.4);
     },
     hush(on) {
       hushed = on;

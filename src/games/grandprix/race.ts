@@ -8,9 +8,9 @@ import {
   BASE, GEARS, IDLE, REDLINE, WET_GRIP, newBody, scaleSpec, speedProfile, stepBody,
   brakeForce, driveForce, profileTime, type Body, type CarSpec, type DriveInput, type Footing
 } from './car';
-import { CAR_HALF, DS, gapTo, groundY, locate, sampleAt, surfaceAt, wrap, type Place, type Surface, type Track } from './track';
+import { CAR_HALF, DS, gapTo, groundY, locate, sampleAt, surfaceAt, wrap, type Place, type Surface, type Track, waterAt } from './track';
 import { effectsOf, hurtSpec, jobs, mend, newCondition, strike, wantsPit, type Condition, type Effects, type Job, type Part } from './damage';
-import { boxAt, fromLine, LANE, laneOffset, PIT_LIMIT, PIT_SIDE } from './pits';
+import { boxAt, fromLine, LANE, laneOffset, PIT_LIMIT, pitSide } from './pits';
 import { TEAMS, type Driver, type TeamId } from './teams';
 
 export type Mode = 'race' | 'quali' | 'trial';
@@ -88,6 +88,7 @@ export type RaceEvent =
   | { type: 'broke'; car: number; part: Part }
   | { type: 'pit'; car: number; phase: 'in' | 'stop' | 'go' }
   | { type: 'missedPit' }
+  | { type: 'splash'; force: number }
   | { type: 'reset' };
 
 export interface Session {
@@ -105,8 +106,10 @@ export interface Session {
   hold: number;
   manual: boolean;
   autoBrake: boolean;
-  /** Parts break, tyres wear and the pits are open. */
+  /** Parts break and tyres wear. */
   damage: boolean;
+  /** The pits are open, as they are in every race. */
+  pits: boolean;
   /** Nobody at the wheel: the player's car drives itself, for the title screen. */
   demo: boolean;
   sector: number;
@@ -116,6 +119,8 @@ export interface Session {
   cleanLap: boolean;
   stuck: number;
   dip: number;
+  /** The player's car is clear of standing water. */
+  dry: boolean;
   /** The path of the lap in progress and of the best one: x, y, z, heading at 10 Hz. */
   trace: number[];
   bestTrace: number[] | null;
@@ -125,6 +130,9 @@ export interface Session {
 export const TRACE_STEP = 0.1;
 export const SECTORS = 3;
 export const POINTS = [10, 6, 4, 3, 2, 1];
+
+/** Everybody gives something away in the rain. */
+const rivalPace = (d: Difficulty, wet: boolean): number => RIVAL_PACE[d] * (wet ? 0.97 : 1);
 
 export function specFor(team: TeamId, wet: boolean): CarSpec {
   const t = TEAMS[team];
@@ -149,7 +157,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
   const wet = Boolean(track.def.wet);
   const cars = o.entries.map((entry, k): Racer => {
     const spec = specFor(entry.team, wet);
-    const skill = RIVAL_PACE[o.difficulty] * skillPace(entry.driver) * (0.994 + 0.012 * rng());
+    const skill = rivalPace(o.difficulty, wet) * skillPace(entry.driver) * (0.994 + 0.012 * rng());
     const place: Place = { i: 0, s: 0, d: 0 };
     const car: Racer = {
       ...newBody(), entry, spec, place, y: 0, lap: -1, dist: 0, lapStart: 0, lastLap: 0, bestLap: 0, finished: 0,
@@ -173,8 +181,8 @@ export function createSession(track: Track, o: SessionOptions): Session {
   return {
     track, mode: o.mode, laps: o.laps, cars, player: Math.max(0, o.entries.findIndex(e => e.player)),
     phase: o.mode === 'race' ? 'grid' : 'live', time: 0, wait: 0, lights: 0, hold: 0.5 + rng() * 1.3,
-    manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), damage: Boolean(o.damage) && o.mode === 'race', demo: Boolean(o.demo), sector: 0, bestSectors: Array(SECTORS).fill(null),
-    corner: -1, cleanLap: true, stuck: 0, dip: 0, trace: [], bestTrace: null, rng
+    manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), damage: Boolean(o.damage) && o.mode === 'race', pits: o.mode === 'race', demo: Boolean(o.demo), sector: 0, bestSectors: Array(SECTORS).fill(null),
+    corner: -1, cleanLap: true, stuck: 0, dip: 0, dry: true, trace: [], bestTrace: null, rng
   };
 }
 
@@ -192,7 +200,7 @@ export function putOnTrack(t: Track, car: Racer, s: number, d: number): void {
   car.y = groundY(t, at, d);
 }
 
-const footing: Footing = { grip: 1, mud: 0, grade: 0, dip: 0, tow: 0, boost: 0, front: 1, tail: 0 };
+const footing: Footing = { grip: 1, mud: 0, grade: 0, dip: 0, tow: 0, boost: 0, front: 1, tail: 0, wet: 0, float: 0 };
 
 export const LIGHT_STEP = 0.9;
 
@@ -217,7 +225,10 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
     return events;
   }
   s.time += dt;
-  if (s.damage) for (let k = 0; k < s.cars.length; k++) wear(s, k, dt, events);
+  if (s.pits) for (let k = 0; k < s.cars.length; k++) {
+    if (s.damage) wear(s, k, dt);
+    turnIn(s, k, events);
+  }
   if (me.pit) drivePit(s, s.player, dt, events);
   else drivePlayer(s, input, dt, events);
   for (let k = 0; k < s.cars.length; k++) {
@@ -241,21 +252,28 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
 /** Metres before the pit lane where a car at this speed must start to slow. */
 const slowing = (v: number, hard: number): number => Math.max(6, (v * v - PIT_LIMIT * PIT_LIMIT) / (2 * hard));
 
-/** Rubber goes with distance and with sliding; and somebody decides whether to come in. */
-function wear(s: Session, k: number, dt: number, events: RaceEvent[]): void {
+/** Rubber goes with distance and with sliding, and more slowly on a wet road; and a rival decides whether to come in. */
+function wear(s: Session, k: number, dt: number): void {
   const c = s.cars[k];
   const t = s.track;
   if (c.finished || c.pit) return;
   // A set lasts about three quarters of the race, whatever its length.
   const life = s.laps * t.length * 0.78;
-  c.health.tyres = Math.max(0, c.health.tyres - ((c.vx * dt) / life) * (1 + c.slide * 2.5 + c.lock * 1.5));
+  c.health.tyres = Math.max(0, c.health.tyres - ((c.vx * dt) / life) * (1 + c.slide * 2.5 + c.lock * 1.5) * (t.def.wet ? 0.75 : 1));
   c.hurt = effectsOf(c.health);
   const u = fromLine(t, c.place.s);
   if (k !== s.player && !c.boxing && u < -380 && u > -900 && c.lap >= 0) {
     const togo = s.laps - c.lap - 1;
     c.boxing = togo > 0 && (wantsPit(c.health) || (togo > 1 && c.health.tyres < c.patience));
   }
-  if (!c.boxing || u < -700 || u > LANE.in) return;
+}
+
+/** A car that has been called in leaves the road for the pit lane when it gets there. */
+function turnIn(s: Session, k: number, events: RaceEvent[]): void {
+  const c = s.cars[k];
+  if (!c.boxing || c.pit || c.finished) return;
+  const u = fromLine(s.track, c.place.s);
+  if (u < -700 || u > LANE.in) return;
   const room = LANE.off - u;
   if (room < slowing(c.vx, 40)) {
     // Too late to make the turn-in: round again.
@@ -275,7 +293,7 @@ function wear(s: Session, k: number, dt: number, events: RaceEvent[]): void {
 /** Calls the player in, or changes their mind. */
 export function callPit(s: Session): boolean {
   const c = s.cars[s.player];
-  if (s.damage && !c.pit && !c.finished) c.boxing = !c.boxing;
+  if (s.pits && !c.pit && !c.finished) c.boxing = !c.boxing;
   return c.boxing;
 }
 
@@ -297,6 +315,8 @@ function drivePit(s: Session, k: number, dt: number, events: RaceEvent[]): void 
     c.rpm += (IDLE + 900 - c.rpm) * Math.min(1, dt * 6);
     if (p.left <= 0) {
       mend(c.health);
+      // A full bar of boost goes in with the fuel, so that a stop is never only a loss.
+      if (k === s.player) c.boost = 1;
       c.hurt = effectsOf(c.health);
       p.phase = 'out';
       events.push({ type: 'pit', car: k, phase: 'go' });
@@ -326,7 +346,7 @@ function drivePit(s: Session, k: number, dt: number, events: RaceEvent[]): void 
   const v = fromLine(t, at);
   const lane = laneOffset(t, v, box);
   // Before the mouth the car crosses the road to it; after that it is on rails.
-  const d = v < LANE.off ? c.place.d + clamp(lane - c.place.d, -9 * dt, 9 * dt) : c.place.d + (lane - c.place.d) * Math.min(1, dt * 14);
+  const d = v < LANE.off ? c.place.d + clamp(lane - c.place.d, -9 * dt, 9 * dt) : c.place.d + clamp((lane - c.place.d) * Math.min(1, dt * 14), -30 * dt, 30 * dt);
   const drift = (d - c.place.d) / Math.max(1e-6, dt);
   const i = wrap(Math.floor(at / DS), t.n);
   c.place.s = at;
@@ -381,9 +401,15 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   c.surface = surfaceAt(t, c.place.i, c.place.d);
   // Two wheels on the road still find most of its grip.
   const off = clamp((Math.abs(c.place.d) - t.half - 0.2) / 1.6, 0, 1);
-  const soft = c.surface === 'gravel' ? 0.5 : c.surface === 'grass' ? 0.58 : c.surface === 'kerb' ? 0.96 : 1;
+  const wet = t.def.wet ? 1 : 0;
+  // Rain turns grass to soap and paint to ice.
+  const soft = c.surface === 'gravel' ? 0.5 : c.surface === 'grass' ? 0.58 - 0.12 * wet : c.surface === 'kerb' ? 0.96 - 0.16 * wet : 1;
   footing.grip = c.surface === 'kerb' ? soft : 1 + (soft - 1) * off;
   footing.mud = (c.surface === 'gravel' ? 11 : c.surface === 'grass' ? 4.5 : 0) * off;
+  footing.wet = wet;
+  footing.float = waterAt(t, c.place.i, c.place.d);
+  if (footing.float > 0.35 && s.dry && c.vx > 38) events.push({ type: 'splash', force: clamp(c.vx / 80, 0, 1) * footing.float });
+  s.dry = footing.float < (s.dry ? 0.35 : 0.1);
   footing.grade = sampleAt(t, t.grade, c.place.s) * Math.cos(c.a - Math.atan2(t.tz[c.place.i], t.tx[c.place.i]));
   footing.dip = sampleAt(t, t.dip, c.place.s);
   c.tow = towFor(s, s.player);
@@ -583,7 +609,7 @@ function driveRival(s: Session, k: number, dt: number): void {
   // Moving over for the pits in good time.
   if (c.boxing) {
     const u = fromLine(t, c.place.s);
-    if (u > LANE.off - 320 && u < LANE.off) d = c.place.d + clamp(PIT_SIDE * (t.half - 2) - c.place.d, -3 * dt, 3 * dt);
+    if (u > LANE.off - 320 && u < LANE.off) d = c.place.d + clamp(pitSide(t) * (t.half - 2) - c.place.d, -3 * dt, 3 * dt);
   }
   const target = Math.min(limit, follow);
   c.tow = towFor(s, k);
@@ -770,6 +796,6 @@ export function timeGap(s: Session, ahead: number, behind: number): number {
  */
 export function rivalLap(track: Track, entry: Entry, difficulty: Difficulty, rng: () => number): number {
   const wet = Boolean(track.def.wet);
-  const v = speedProfile(track, specFor(entry.team, wet), RIVAL_PACE[difficulty] * skillPace(entry.driver));
+  const v = speedProfile(track, specFor(entry.team, wet), rivalPace(difficulty, wet) * skillPace(entry.driver));
   return profileTime(track, v) * (0.998 + 0.008 * rng());
 }

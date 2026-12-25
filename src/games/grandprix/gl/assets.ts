@@ -16,6 +16,7 @@ import goldUrl from '../assets/sky-gold.webp?url';
 import softUrl from '../assets/sky-soft.webp?url';
 import rainUrl from '../assets/sky-rain.webp?url';
 import duskUrl from '../assets/sky-dusk.webp?url';
+import { loadFigure, type Figure } from './figure';
 import type { Sky } from '../circuits';
 
 export interface CarPart {
@@ -32,6 +33,8 @@ export interface Assets {
   crowd: THREE.Texture;
   /** Parts of the car by group name: body, driver, steer, wheel_front, wheel_rear and their _far copies. */
   car: Map<string, CarPart[]>;
+  /** The people of the pit lane. */
+  figure: Figure;
   sky(kind: Sky): Promise<THREE.Texture>;
 }
 
@@ -40,7 +43,7 @@ const SKY_URL: Record<Sky, string> = { day: dayUrl, gold: goldUrl, soft: softUrl
 export async function loadAssets(onStep: (done: number, total: number) => void): Promise<Assets> {
   const loader = new THREE.TextureLoader();
   let done = 0;
-  const total = 7;
+  const total = 8;
   const step = <T>(p: Promise<T>): Promise<T> =>
     p.then(v => {
       onStep(++done, total);
@@ -53,14 +56,15 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
     t.anisotropy = 8;
     return t;
   };
-  const [ground, groundN, trees, treesN, facades, crowd, gltf] = await Promise.all([
+  const [ground, groundN, trees, treesN, facades, crowd, gltf, figure] = await Promise.all([
     step(tex(groundUrl, true, false)),
     step(tex(groundNUrl, true, false)),
     step(tex(treesUrl, false, true)),
     step(tex(treesNUrl, false, false)),
     step(tex(facadesUrl, false, true)),
     step(tex(crowdUrl, true, true)),
-    step(new GLTFLoader().loadAsync(carUrl))
+    step(new GLTFLoader().loadAsync(carUrl)),
+    step(loadFigure())
   ]);
   facades.wrapT = THREE.RepeatWrapping;
   const car = new Map<string, CarPart[]>();
@@ -75,7 +79,7 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
   });
   const skies = new Map<Sky, Promise<THREE.Texture>>();
   return {
-    ground, groundN, trees, treesN, facades, crowd, car,
+    ground, groundN, trees, treesN, facades, crowd, car, figure,
     sky(kind) {
       let p = skies.get(kind);
       if (!p) {

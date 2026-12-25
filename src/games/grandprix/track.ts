@@ -64,10 +64,13 @@ export interface Track {
   line: Float32Array;
   lineK: Float32Array;
   corners: Corner[];
+  /** Standing water: how deep at each sample, 0 to 1, and where across the road it lies. All zero in the dry. */
+  water: Float32Array;
+  waterD: Float32Array;
   /** Where the lap passes over itself, as sample indices (Suzuka). */
   bridge: { under: number; over: number } | null;
   /** Ground height anywhere, for the scenery. */
-  heightAt(x: number, z: number): number;
+  heightAt(x: number, z: number, land?: number): number;
   /** Nearest sample to a point, by spatial hash; -1 beyond about 200 m. */
   nearest(x: number, z: number): { i: number; dist: number };
 }
@@ -135,8 +138,9 @@ export function noise2(x: number, z: number): number {
 
 const CELL = 32;
 
-export function buildTrack(id: CircuitId): Track {
-  const def = CIRCUITS[id];
+/** `wet` builds the same road on a day of rain. */
+export function buildTrack(id: CircuitId, wet = false): Track {
+  const def: CircuitDef = wet ? { ...CIRCUITS[id], wet: true, sky: 'rain' } : CIRCUITS[id];
   const data = CIRCUIT_DATA[id];
   const nodes = data.nodes.split(' ').map(t => t.split(',').map(v => Number(v) / 10));
   const m = nodes.length;
@@ -307,7 +311,8 @@ export function buildTrack(id: CircuitId): Track {
     meanY +
     hills * 2.2 * (noise2(px / 620 + 7.3, pz / 620 + 2.1) - 0.5) +
     hills * 0.7 * (noise2(px / 190 + 1.7, pz / 190 + 9.2) - 0.5);
-  const heightAt = (px: number, pz: number): number => {
+  const rim = def.street ? half + 5 : 46;
+  const heightAt = (px: number, pz: number, ground?: number): number => {
     let sum = 0;
     let weight = 0;
     let near = Infinity;
@@ -320,9 +325,9 @@ export function buildTrack(id: CircuitId): Track {
       weight += w;
       near = Math.min(near, dist);
     });
-    const land = landscape(px, pz);
+    const land = ground ?? landscape(px, pz);
     if (!weight) return land;
-    const t = clamp((near - half - 14) / 92, 0, 1);
+    const t = clamp((near - rim) / (def.street ? 34 : 62), 0, 1);
     return sum / weight - 0.06 + (land - sum / weight) * t * t * (3 - 2 * t);
   };
   const wallYL = new Float32Array(n);
@@ -334,10 +339,31 @@ export function buildTrack(id: CircuitId): Track {
     wallYR[i] = Number.isNaN(r) ? y[i] - half * bank[i] : r;
   }
 
+  // Water lies where the road dips and where chance put a hollow, on its lower side, and never at a bend's apex.
+  const water = new Float32Array(n);
+  const waterD = new Float32Array(n);
+  if (def.wet) {
+    for (let i = 0; i < n; i++) {
+      const hollow = noise2(i / 21 + 3.7, n * 0.013) * 1.15 + clamp(dip[i] * 90, -0.25, 0.3);
+      if (def.tunnel && i * DS > def.tunnel[0] - 20 && i * DS < def.tunnel[1] + 20) continue;
+      water[i] = clamp((hollow - 0.84) * 5.5, 0, 1) * clamp(1.5 - Math.abs(lineK[i]) * 170, 0, 1);
+      waterD[i] = (noise2(i / 60 + 41, 5.5) - 0.5 + clamp(bank[i] * 9, -0.45, 0.45)) * 1.5 * (half - 1);
+    }
+    water.set(smoothRing(water, 3));
+  }
+
   return {
     id, def, n, length, half, x, y, z, tx, tz, k, grade, dip, bank, wallL, wallR, wallYL, wallYR,
-    trapL, trapR, kerbL, kerbR, line, lineK, corners, bridge: spans, heightAt, nearest
+    trapL, trapR, kerbL, kerbR, line, lineK, corners, water, waterD, bridge: spans, heightAt, nearest
   };
+}
+
+/** How wide a patch of standing water is to either side of its middle, metres. */
+export const POOL = 3.1;
+/** Depth of the water under a car, 0 to 1. */
+export function waterAt(t: Track, i: number, d: number): number {
+  const deep = t.water[i];
+  return deep ? deep * clamp(1.6 - Math.abs(d - t.waterD[i]) / (POOL * 0.62), 0, 1) : 0;
 }
 
 /** The smoothest path that fits the road: least bending, solved coarse to fine. */

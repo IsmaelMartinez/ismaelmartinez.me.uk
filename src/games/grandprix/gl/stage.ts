@@ -4,7 +4,10 @@ import type { Assets } from './assets';
 import { createSky, type SkyRig } from './sky';
 import { createWorld, type World } from './world';
 import { createFleet, type Fleet } from './cars';
+import { loadLand } from './land';
+import { createCrews, type Crews } from './crew';
 import { createFx, type Fx } from './fx';
+import { createRear, REAR_ASPECT } from './mirror';
 import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
 import type { Entry, Racer } from '../race';
@@ -12,10 +15,10 @@ import type { Track } from '../track';
 
 export type Quality = 'low' | 'medium' | 'high';
 
-const LEVELS: Record<Quality, { sheet: number; trees: number; shadow: number; samples: number; livery: number; pixels: number; fx: number; fancy: boolean }> = {
-  low: { sheet: 2048, trees: 0.55, shadow: 1024, samples: 0, livery: 512, pixels: 1, fx: 0.5, fancy: false },
-  medium: { sheet: 4096, trees: 0.85, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, fx: 1, fancy: true },
-  high: { sheet: 4096, trees: 1, shadow: 4096, samples: 4, livery: 1024, pixels: 2, fx: 1.3, fancy: true }
+const LEVELS: Record<Quality, { sheet: number; trees: number; shadow: number; samples: number; livery: number; pixels: number; fx: number; fancy: boolean; rear: number }> = {
+  low: { sheet: 2048, trees: 0.55, shadow: 1024, samples: 0, livery: 512, pixels: 1, fx: 0.5, fancy: false, rear: 336 },
+  medium: { sheet: 4096, trees: 0.85, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, fx: 1, fancy: true, rear: 512 },
+  high: { sheet: 4096, trees: 1, shadow: 4096, samples: 4, livery: 1024, pixels: 2, fx: 1.3, fancy: true, rear: 768 }
 };
 
 export interface Stage {
@@ -29,7 +32,7 @@ export interface Stage {
   /** A new field on the circuit already built. */
   recast(entries: Entry[], player: number): void;
   resize(w: number, h: number): void;
-  frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number }): void;
+  frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number; rear?: boolean }): void;
   /** The camera has jumped: nothing on screen carries over from the last frame. */
   cut(): void;
   dispose(): void;
@@ -42,10 +45,21 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.info.autoReset = false;
-  const post: Post = createPost(renderer, q.samples, q.fancy);
+  const rear = createRear(renderer, q.rear);
+  const post: Post = createPost(renderer, q.samples, q.fancy, rear.texture);
+  const glass = new THREE.Vector4();
   const rig = createRig();
   const scene = new THREE.Scene();
   let sky: SkyRig | null = null;
+  let crews: Crews | null = null;
+  const staff = (t: Track, entries: Entry[], player: number): void => {
+    if (crews) {
+      scene.remove(crews.group);
+      crews.dispose();
+    }
+    crews = createCrews(t, stage.fleet!, assets.figure, entries[player].team);
+    scene.add(crews.group);
+  };
   let track: Track | null = null;
   let time = 0;
   let width = 1;
@@ -72,7 +86,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   const stage: Stage = {
     renderer, rig, world: null, fleet: null, fx: null,
     async load(t, entries, player) {
-      const map = await assets.sky(t.def.sky);
+      const [map, land] = await Promise.all([assets.sky(t.def.sky), loadLand(t.id)]);
       stage.world?.dispose();
       stage.fleet?.dispose();
       stage.fx?.dispose();
@@ -80,8 +94,8 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       scene.clear();
       track = t;
       sky = createSky(renderer, t.def, map);
-      stage.world = createWorld(t, assets, sky, q);
-      stage.fleet = createFleet(t, assets, stage.world.surfaces, entries, player, q.livery);
+      stage.world = createWorld(t, assets, land, sky, q);
+      stage.fleet = createFleet(t, assets, stage.world.surfaces, entries, player, q.livery, rear.texture);
       stage.fx = createFx(t, sky, q.fx);
       scene.environment = sky.env;
       scene.environmentIntensity = sky.mood.ambient;
@@ -94,10 +108,12 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       s.right = s.top = 46;
       s.near = 1;
       s.far = 260;
-      light.shadow.bias = -0.0004;
+      // Three centimetres: with more, light leaks round anything as thin as a windscreen.
+      light.shadow.bias = -0.00012;
       light.shadow.normalBias = 0.03;
       light.shadow.radius = 2;
       scene.add(sky.dome, stage.world.scene, stage.fleet.group, stage.fx.group, light, light.target);
+      staff(t, entries, player);
       post.sky(sky, Boolean(t.def.wet));
       post.cut();
       rig.forget();
@@ -113,8 +129,9 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
         scene.remove(stage.fleet.group);
         stage.fleet.dispose();
       }
-      stage.fleet = createFleet(track, assets, stage.world.surfaces, entries, player, q.livery);
+      stage.fleet = createFleet(track, assets, stage.world.surfaces, entries, player, q.livery, rear.texture);
       scene.add(stage.fleet.group);
+      staff(track, entries, player);
       stage.fx?.clear();
       post.cut();
       rig.forget();
@@ -131,10 +148,11 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       if (stale) apply();
       time += dt;
       const eye = rig.camera.position;
-      stage.world.update(time);
+      stage.world.update(time, eye);
+      crews?.update(cars, dt, eye);
       stage.fleet.update(cars, dt, eye, Math.tan((rig.camera.fov * Math.PI) / 360) / 0.62);
       const me = cars[player];
-      stage.fleet.views[player].driver.visible = rig.view !== 'cockpit';
+      stage.fleet.views[player].head.visible = rig.view !== 'cockpit';
       stage.fx.update(cars, player, dt, rig.camera, o.aid);
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
       const step = 92 / q.shadow;
@@ -145,7 +163,13 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       sky.light.target.position.copy(spot);
       sky.light.position.copy(sky.sun).multiplyScalar(130).add(spot);
       renderer.info.reset();
-      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1 });
+      // The car's own mirrors are in sight from the seat, unless the screen is too narrow to hold them.
+      const seat = rig.view === 'cockpit' && width > height * 1.25;
+      const hung = Boolean(o.rear) && !seat;
+      rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, seat || hung ? 2 : 8);
+      const half = width > height ? 0.15 : 0.29;
+      const tall = (half * width) / REAR_ASPECT / height;
+      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
       calm += dt;
       // The first moments after a load are never typical, and one long frame is a hitch, not a slow machine.
       if (dt > 0 && dt < 0.09 && calm > 2) {
@@ -167,6 +191,8 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       stage.fx?.dispose();
       sky?.dispose();
       post.dispose();
+      rear.dispose();
+      crews?.dispose();
       renderer.dispose();
     }
   };

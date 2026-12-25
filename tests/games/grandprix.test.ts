@@ -54,10 +54,6 @@ describe('the circuits', () => {
     expect(medalFor(medalTimes(t), s.cars[0].bestLap)).not.toBeNull();
     expect(events.filter(e => e.type === 'reset')).toEqual([]);
   });
-
-  it('gives a wet race only where the calendar says so', () => {
-    expect(SEASON.filter(id => CIRCUITS[id].wet)).toEqual(['spa']);
-  });
 });
 
 describe('a race', () => {

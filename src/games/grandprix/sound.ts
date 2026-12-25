@@ -67,6 +67,8 @@ export interface RaceSound {
   tick(): void;
   /** The rattle of a wheel gun. */
   gun(): void;
+  /** Through standing water. */
+  splash(force: number): void;
   stop(): void;
 }
 
@@ -273,6 +275,11 @@ export function createRaceSound(audio: GameAudio): RaceSound {
     },
     tick() {
       tone(880, 0.045, (bus?.level ?? 0.2) * 0.2, 'triangle');
+    },
+    splash(force) {
+      const L = bus?.level ?? 0.2;
+      burst('highpass', 1500, 0.55, L * force * 1.1, 0.5);
+      burst('lowpass', 520, 0.35, L * force * 1.6, 0.4);
     },
     gun() {
       for (let k = 0; k < 9; k++) setTimeout(() => tone(190 + (k % 2) * 60, 0.035, (bus?.level ?? 0.2) * 0.35, 'sawtooth'), k * 42);

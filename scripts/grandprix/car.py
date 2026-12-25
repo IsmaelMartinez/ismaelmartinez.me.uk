@@ -33,7 +33,8 @@ LOOK = {  # base colour, metallic, roughness: for the preview render only
     'rim': ((0.62, 0.62, 0.64), 0.9, 0.3), 'metal': ((0.45, 0.45, 0.47), 0.95, 0.35), 'glass': ((0.05, 0.06, 0.07), 0, 0.05),
     'helmet': ((0.95, 0.72, 0.02), 0, 0.15), 'visor': ((0.03, 0.02, 0.04), 0.6, 0.08), 'suit': ((0.65, 0.03, 0.03), 0, 0.85),
     'nut': ((0.9, 0.55, 0.05), 0.8, 0.3), 'stripe': ((0.9, 0.75, 0.05), 0, 0.7), 'pad': ((0.03, 0.03, 0.035), 0, 0.95),
-    'lamp': ((0.5, 0.0, 0.0), 0, 0.3), 'dark': ((0.004, 0.004, 0.004), 0, 0.9), 'mirror': ((0.8, 0.85, 0.9), 1, 0.05)
+    'lamp': ((0.5, 0.0, 0.0), 0, 0.3), 'dark': ((0.004, 0.004, 0.004), 0, 0.9), 'mirror': ((0.8, 0.85, 0.9), 1, 0.05),
+    'glove': ((0.05, 0.05, 0.055), 0, 0.8)
 }
 for name, (c, m, r) in LOOK.items():
     mat = bpy.data.materials.new(name)
@@ -322,8 +323,9 @@ for j in range(4):
         faces.append((a, a + 1, a + n + 2, a + n + 1))
 add('screen', verts, faces, 'glass')
 strut('mirrorstay', (0.46, 0.235, 0.545), (0.44, 0.40, 0.605), 0.022, 0.005)
-loft('mirrorpod', [(0.50, 0.43, 0.625, 0.03, 0.02, 0.02, 2.4), (0.46, 0.43, 0.625, 0.075, 0.036, 0.036, 3), (0.415, 0.43, 0.625, 0.082, 0.040, 0.040, 3.4)], 'paint', n=20, steps=3, mirror=True)
-add('mirrorglass', [(0.4140, 0.43 + 0.07 * a, 0.625 + 0.030 * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], 'mirror', mirror=True)
+# Bigger than the real thing: they are there to be read at speed.
+loft('mirrorpod', [(0.50, 0.45, 0.632, 0.04, 0.026, 0.024, 2.4), (0.46, 0.45, 0.632, 0.094, 0.047, 0.045, 3), (0.415, 0.45, 0.632, 0.102, 0.052, 0.050, 3.4)], 'paint', n=20, steps=3, mirror=True)
+add('mirrorglass', [(0.4140, 0.45 + 0.090 * a, 0.633 + 0.042 * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], 'mirror', mirror=True)
 
 # Padding round the driver's shoulders.
 loft('padding', [(0.10, 0.205, 0.600, 0.020, 0.020, 0.05, 3), (-0.02, 0.200, 0.612, 0.030, 0.034, 0.06, 3), (-0.24, 0.178, 0.628, 0.040, 0.052, 0.07, 3), (-0.33, 0.13, 0.640, 0.040, 0.060, 0.07, 3)], 'pad', n=16, steps=3, mirror=True)
@@ -366,7 +368,8 @@ head('visor', 'visor', 0.012, lambda a, b: abs(a) < 87 and -15 < b < 29)
 loft('torso', [(0.10, 0, 0.44, 0.13, 0.10, 0.16, 2.4), (0.00, 0, 0.47, 0.185, 0.13, 0.2, 2.6), (-0.14, 0, 0.49, 0.205, 0.155, 0.22, 2.6), (-0.28, 0, 0.50, 0.19, 0.14, 0.2, 2.6)], 'suit', n=24, steps=4, group='driver')
 for y in (0.09,):
     strut('belt', (-0.16, y, 0.655), (0.08, y * 0.6, 0.545), 0.026, 0.006, 'carbon', group='driver')
-def limb(name, pts, radii, mat, n=12):
+# The arms are apart from the rest: the player's are moved by the game to follow the wheel.
+def limb(name, pts, radii, mat, n=12, group='driver', mirror=True):
     verts, faces = [], []
     for i, p in enumerate(pts):
         p = Vector(p); d = (Vector(pts[min(i + 1, len(pts) - 1)]) - Vector(pts[max(i - 1, 0)])).normalized()
@@ -378,8 +381,8 @@ def limb(name, pts, radii, mat, n=12):
         for k in range(n):
             faces.append((i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k))
     faces += [tuple(range(n)), tuple((len(pts) - 1) * n + k for k in range(n))]
-    return add(name, verts, faces, mat, group='driver', mirror=True)
-limb('arm', [(-0.10, 0.185, 0.555), (0.02, 0.205, 0.50), (0.14, 0.185, 0.475), (0.25, 0.150, 0.505), (0.30, 0.130, 0.525)], [0.055, 0.052, 0.047, 0.040, 0.036], 'suit')
+    return add(name, verts, faces, mat, group=group, mirror=mirror)
+limb('arm', [(-0.10, 0.185, 0.555), (0.02, 0.205, 0.50), (0.14, 0.185, 0.475), (0.25, 0.150, 0.505), (0.30, 0.130, 0.525)], [0.055, 0.052, 0.047, 0.040, 0.036], 'suit', group='arms')
 
 # The wheel and the gloves turn together, so they are an object of their own.
 WX, WZ = 0.335, 0.535
@@ -407,17 +410,29 @@ for a0 in (0, 180, 270):
     add('spoke', v, [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], 'metal', group='steer')
 v = [wheelspace(0.042 * math.cos(q), 0.036 * math.sin(q), x) for x in (-0.018, 0.012) for q in np.linspace(0, 2 * math.pi, 16, endpoint=False)]
 add('hub', v, [tuple(range(16)), tuple(range(31, 15, -1))] + [(k, (k + 1) % 16, (k + 1) % 16 + 16, k + 16) for k in range(16)], 'dark', group='steer', bevel=0.004)
-for sy in (1, -1):
+for y, z, mat in ((0.048, 0.030, 'lamp'), (-0.048, 0.030, 'nut'), (0.052, -0.012, 'stripe'), (-0.052, -0.012, 'metal')):
+    v = [wheelspace(y + 0.008 * math.cos(q), z + 0.008 * math.sin(q), x) for x in (-0.012, 0.0) for q in np.linspace(0, 2 * math.pi, 10, endpoint=False)]
+    add('button', v, [tuple(range(10)), tuple(range(19, 9, -1))] + [(k, (k + 1) % 10, (k + 1) % 10 + 10, k + 10) for k in range(10)], mat, group='steer')
+# Gloves closed round the rim at a quarter to three: a palm, four fingers over the front, a thumb along the top.
+def blob(name, at, r, mat):
     vs, fs, nu, nv = [], [], 14, 9
     for j in range(nv + 1):
         b = math.pi * j / nv - math.pi / 2
         for k in range(nu):
             a = 2 * math.pi * k / nu
-            vs.append(wheelspace(sy * (0.130 + 0.030 * math.cos(b) * math.cos(a)), 0.022 + 0.050 * math.sin(b), -0.006 + 0.032 * math.cos(b) * math.sin(a)))
+            vs.append(wheelspace(at[0] + r[0] * math.cos(b) * math.cos(a), at[1] + r[1] * math.sin(b), at[2] + r[2] * math.cos(b) * math.sin(a)))
     for j in range(nv):
         for k in range(nu):
             fs.append((j * nu + k, j * nu + (k + 1) % nu, (j + 1) * nu + (k + 1) % nu, (j + 1) * nu + k))
-    add('glove', vs, fs, 'suit', group='steer')
+    add(name, vs, fs, mat, group='steer')
+for sy in (1, -1):
+    blob('palm', (sy * 0.148, 0.004, -0.018), (0.024, 0.043, 0.030), 'glove')
+    blob('cuff', (sy * 0.150, -0.022, -0.052), (0.031, 0.031, 0.030), 'suit')
+    for k in range(4):
+        z = 0.034 - 0.0215 * k
+        arc = [(0.150, -0.030), (0.163, -0.008), (0.158, 0.016), (0.140, 0.027), (0.121, 0.020), (0.111, 0.004)]
+        limb('finger', [wheelspace(sy * y, z - 0.004 * abs(k - 1), x) for y, x in arc], [0.0115, 0.0125, 0.0122, 0.0118, 0.0110, 0.0085], 'glove', n=9, group='steer', mirror=False)
+    limb('thumb', [wheelspace(sy * y, z, x) for y, z, x in ((0.148, 0.022, -0.034), (0.134, 0.044, -0.026), (0.118, 0.058, -0.017), (0.103, 0.060, -0.010))], [0.0145, 0.0140, 0.0125, 0.0095], 'glove', n=9, group='steer', mirror=False)
 
 # --- wheels, built at the origin and placed by the game ----------------------
 def tyre(tag, R, W, group):
@@ -537,7 +552,7 @@ if len(sys.argv) > 1 and sys.argv[1].endswith('.png'):
 # A light copy for the cars further away.
 for o in stand: bpy.data.objects.remove(o)
 bpy.data.objects.remove(ground)
-for name in ('body', 'nose', 'tail', 'driver', 'wheel_front', 'wheel_rear'):
+for name in ('body', 'nose', 'tail', 'driver', 'arms', 'wheel_front', 'wheel_rear'):
     src = parts[name]
     lo = src.copy(); lo.data = src.data.copy(); scene.collection.objects.link(lo)
     lo.name = name + '_far'; lo.data.name = lo.name

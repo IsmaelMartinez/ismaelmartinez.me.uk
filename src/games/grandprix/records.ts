@@ -4,6 +4,7 @@ import type { Quality } from './gl/stage';
 import type { Difficulty } from './race';
 import type { View } from './gl/camera';
 import type { Medal } from './medals';
+import type { Forecast } from './weather';
 import { parseCareer, type Career } from './season';
 
 const CAREER = 'arcade-gp-career';
@@ -77,13 +78,16 @@ export interface Settings {
   laps: number;
   /** Touch only: the throttle looks after itself. */
   autoGas: boolean;
-  /** Cars break, tyres wear, and the pits are open. */
+  /** Cars break and tyres wear. */
   damage: boolean;
+  weather: Forecast;
+  /** The rear view across the top of the screen. */
+  rear: boolean;
   /** Set once the player has found the boost, which ends the hints about it. */
   knowsBoost: boolean;
 }
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, damage: false, knowsBoost: false };
+export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, damage: false, weather: 'auto', rear: true, knowsBoost: false };
 
 export function loadSettings(): Settings {
   const s = json<Partial<Settings>>(read(SETTINGS), {});
@@ -95,7 +99,7 @@ export function loadSettings(): Settings {
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
     line: flag(s.line, DEFAULTS.line), autoBrake: flag(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
-    autoGas: flag(s.autoGas, DEFAULTS.autoGas), damage: flag(s.damage, DEFAULTS.damage), knowsBoost: flag(s.knowsBoost, false)
+    autoGas: flag(s.autoGas, DEFAULTS.autoGas), damage: flag(s.damage, DEFAULTS.damage), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), knowsBoost: flag(s.knowsBoost, false)
   };
 }
 export const saveSettings = (s: Settings): void => write(SETTINGS, JSON.stringify(s));

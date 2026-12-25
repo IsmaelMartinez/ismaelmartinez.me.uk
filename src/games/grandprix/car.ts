@@ -25,7 +25,7 @@ export interface CarSpec {
 }
 
 export const BASE: CarSpec = { power: 905, grip: 16.4, downforce: 0.0039, drag: 0.00122 };
-export const WET_GRIP = 0.74;
+export const WET_GRIP = 0.72;
 
 export const scaleSpec = (s: CarSpec, power: number, grip: number): CarSpec => ({
   power: s.power * power, grip: s.grip * grip, downforce: s.downforce * grip, drag: s.drag
@@ -135,14 +135,20 @@ export interface Footing {
   front?: number;
   /** How far the rear has lost its wing, 0 when whole. */
   tail?: number;
+  /** 1 on a wet road: the car answers later, slides further and comes back more slowly. */
+  wet?: number;
+  /** Water under the car deep enough to float it, 0 to 1. */
+  float?: number;
 }
 
 /** Peak slip angle, radians: past it the tyre gives a little back. */
-const SLIP = 0.085;
+const PEAK = 0.085;
 
 export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, manual: boolean, dt: number): void {
   const v = Math.max(0, b.vx);
   const speed = Math.hypot(b.vx, b.vy);
+  const wet = f.wet ?? 0;
+  const float = (f.float ?? 0) * clamp((v - 28) / 34, 0, 1);
 
   // Steering wheel: quick to come back to straight, slower to wind on at speed.
   const back = Math.abs(input.steer) < Math.abs(b.steer) || input.steer * b.steer < 0;
@@ -173,7 +179,8 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const pull = b.shift || ratio > 1.03 ? 0 : manual ? 0.72 + 0.28 * Math.sin(clamp(ratio, 0, 1) * 1.75) : 1;
 
   const load = clamp(1 + (f.dip * v * v) / G, 0.55, 1.5);
-  const g = f.grip * load;
+  // Fast through standing water the tyres ride up on it, and there is little to steer or stop with.
+  const g = f.grip * load * (1 - 0.42 * float);
   const lat = lateralGrip(spec, v) * g;
 
   // Along the car.
@@ -181,7 +188,7 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const drive = driveForce({ ...spec, power: spec.power * (1 + 0.2 * f.boost) }, v) * Math.min(1, f.grip * 1.05) * input.throttle * pull;
   const brakes = brakeForce(spec, v) * g * input.brake;
   const coast = input.throttle < 0.05 && v > 1 ? 1.6 + v * 0.02 : 0;
-  let ax = drive - air - coast - (v > 0.5 ? brakes + f.mud * clamp(v / 24, 0.15, 1.6) : 0) - G * f.grade;
+  let ax = drive - air - coast - (v > 0.5 ? brakes + float * 5 + f.mud * clamp(v / 24, 0.15, 1.6) : 0) - G * f.grade;
   if (v <= 0.5 && input.throttle < 0.05 && Math.abs(ax) < 3) ax = -b.vx / dt / 4;
 
   // Across it: what braking and power leave of the tyre.
@@ -189,14 +196,15 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const room = lat * Math.sqrt(1 - 0.5 * used * used);
   const kMax = Math.min(1 / 7.5, (lat * 1.1) / Math.max(1, v * v));
   // Power on out of a slow corner swings the tail; the brakes tuck the nose in.
-  const loose = clamp((38 - v) / 26, 0, 1) * clamp(input.throttle - 0.55, 0, 0.45) * Math.abs(b.steer) * 0.7;
+  const loose = (clamp((38 - v) / 26, 0, 1) + wet * 0.4 * clamp((62 - v) / 34, 0, 1)) * clamp(input.throttle - 0.55, 0, 0.45) * Math.abs(b.steer) * 0.7;
   const trail = input.brake * clamp(v / 40, 0, 1) * 0.1;
   const slip = Math.atan2(b.vy, Math.max(3, v));
+  const SLIP = PEAK * (1 + 0.2 * wet);
   // Past the peak the rear tyres pull the car back into line, so a slide is
   // something to hold and gather up rather than the start of a spin.
   const loosened = Math.sign(slip) * Math.max(0, Math.abs(slip) - SLIP * 0.75);
-  const yaw = b.steer * kMax * v * (f.front ?? 1) * (1 + loose + trail + 0.3 * (f.tail ?? 0) * clamp(v / 45, 0, 1)) + loosened * 6.5;
-  b.r += (yaw - b.r) * Math.min(1, dt * (v > 8 ? 13 : 18));
+  const yaw = b.steer * kMax * v * (f.front ?? 1) * (1 + loose + trail + 0.3 * (f.tail ?? 0) * clamp(v / 45, 0, 1)) + loosened * (6.5 - 0.9 * wet);
+  b.r += (yaw - b.r) * Math.min(1, dt * (v > 8 ? 13 - 2 * wet - 4 * float : 18));
 
   const s = Math.abs(slip) / SLIP;
   const curve = s < 1 ? s * (1.5 - 0.5 * s * s) : Math.max(0.8, 1.04 - 0.04 * s);

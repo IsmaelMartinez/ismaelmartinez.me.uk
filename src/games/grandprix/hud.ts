@@ -135,7 +135,8 @@ export function createHud(T: Record<string, string>): Hud {
       if (split.textContent) split.textContent = '';
       if (now < slow) return;
       slow = now + 0.2;
-      if (s.damage) {
+      fit.hidden = !s.damage && !me.boxing && !me.pit;
+      if (!fit.hidden) {
         for (const p of Object.keys(parts) as Part[]) {
           const v = me.health.parts[p];
           parts[p].setAttribute('class', !v ? 'gone' : v < 0.4 ? 'bad' : v < 0.8 ? 'worn' : '');

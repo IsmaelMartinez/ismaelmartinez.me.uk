@@ -21,7 +21,7 @@ const MOUNTS: Record<View, Mount> = {
   chase: { back: 6.1, up: 2.0, look: 9, lookUp: 0.75, fov: [52, 74], lag: 0.6 },
   low: { back: 4.5, up: 1.32, look: 12, lookUp: 0.8, fov: [56, 82], lag: 0.45 },
   pod: { back: 0.98, up: 1.22, look: 16, lookUp: 0.35, fov: [64, 84], lag: 0 },
-  cockpit: { back: 0.02, up: 0.88, look: 20, lookUp: 0.6, fov: [66, 82], lag: 0 }
+  cockpit: { back: 0.13, up: 0.815, look: 20, lookUp: -1.6, fov: [66, 78], lag: 0 }
 };
 
 /** Where in the opening shot the camera leaves the front row for the player. */
@@ -40,6 +40,8 @@ export interface Rig {
   tv(t: Track, c: Racer, dt: number): boolean;
   /** Before the start: down the middle of the grid, then round the player's car into the driving view. `u` runs 0 to 1; true on the cut. */
   intro(t: Track, c: Racer, u: number): boolean;
+  /** From the pit wall while the crew works. `u` runs 0 to 1 over the stop; true on the cut. */
+  box(c: Racer, u: number, pits: 1 | -1): boolean;
   snap(): void;
   /** Another circuit or another field: the director starts afresh. */
   forget(): void;
@@ -70,6 +72,7 @@ export function createRig(): Rig {
   };
 
   let cutNow = false;
+  let boxed = false;
 
   const rig: Rig = {
     camera,
@@ -88,6 +91,7 @@ export function createRig(): Rig {
     },
     follow(t, c, dt, behind) {
       const m = MOUNTS[rig.view];
+      boxed = false;
       clock += dt;
       const pace = clamp(c.vx / 90, 0, 1.1);
       const travel = c.a + (c.vx > 6 ? Math.atan2(c.vy, c.vx) : 0) * 0.55;
@@ -165,6 +169,19 @@ export function createRig(): Rig {
       const want = clamp((Math.atan(4.4 / Math.max(4, camera.position.distanceTo(at))) * 2 * 180) / Math.PI, 12, 50);
       zoom = cut ? want : zoom + (want - zoom) * (1 - Math.exp(-dt * 5));
       lens(zoom, 1);
+      return cut;
+    },
+    box(c, u, pits) {
+      const cut = !boxed;
+      boxed = true;
+      // Back to the driving view afterwards without a swing.
+      fresh = true;
+      const ahead = 4.5 - 2.1 * u;
+      const side = -3.75 * pits;
+      camera.up.set(0, 1, 0);
+      camera.position.set(c.x + Math.cos(c.a) * ahead - Math.sin(c.a) * side, c.y + 2.55 + 0.2 * u, c.z + Math.sin(c.a) * ahead + Math.cos(c.a) * side);
+      camera.lookAt(at.set(c.x + Math.cos(c.a) * 0.1, c.y + 0.5, c.z + Math.sin(c.a) * 0.1));
+      lens(64, 0.3);
       return cut;
     },
     intro(t, c, u) {

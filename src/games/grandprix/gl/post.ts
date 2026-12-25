@@ -45,6 +45,7 @@ varying vec2 vUv;
 uniform sampler2D map; uniform sampler2D depth; uniform sampler2D bloom; uniform sampler2D shafts;
 uniform mat4 back; uniform float blur; uniform vec3 sunColor; uniform vec2 grade; uniform float exposure;
 uniform float time; uniform vec2 res; uniform float flash; uniform float rush; uniform float wet; uniform float fade;
+uniform sampler2D rear; uniform vec4 glass; uniform float close;
 vec3 film(vec3 x) {
   // Narkowicz's fit of the ACES curve, with the shoulder eased for skies.
   x *= 0.78;
@@ -80,7 +81,17 @@ void main() {
   }
   vec2 q = uv - 0.5;
   col += texture2D(bloom, uv).rgb * 0.085;
-  col += texture2D(shafts, uv).rgb * sunColor;
+  // Light in the air needs air to be in: none of it falls on what is at arm's length.
+  col += texture2D(shafts, uv).rgb * sunColor * (1.0 - exp(-max(0.0, close / max(1.0 - z, 1e-5) - 2.0) * 0.06));
+  // The mirror hung at the top of the screen: x, y, half width, half height.
+  float edge = 0.0; float behind = 0.0;
+  if (glass.z > 0.0) {
+    vec2 m = (vUv - glass.xy) * res; vec2 b = glass.zw * res; float r = b.y * 0.42;
+    float away = length(max(abs(m) - b + r, 0.0)) - r;
+    behind = smoothstep(0.7, -0.7, away);
+    edge = smoothstep(0.8 + b.y * 0.12, b.y * 0.12 - 0.8, away) * (1.0 - behind);
+    col = mix(col, texture2D(rear, vec2(0.5) + m / b * 0.5).rgb * 1.05, behind) * (1.0 - 0.94 * edge);
+  }
   col *= exposure * (1.0 + flash);
   col = film(col);
   float g = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -89,7 +100,7 @@ void main() {
   // Cool shadows, a touch of contrast.
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
   col += vec3(-0.002, 0.0, 0.003) * (1.0 - g);
-  col *= 1.0 - dot(q, q) * (0.42 + 0.25 * rush);
+  col *= 1.0 - dot(q, q) * (0.42 + 0.25 * rush) * (1.0 - behind);
   col = mix(col * 12.92, 1.055 * pow(max(col, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
   col += (fract(sin(dot(gl_FragCoord.xy + time * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.022;
   gl_FragColor = vec4(col * fade, 1.0);
@@ -97,14 +108,14 @@ void main() {
 
 export interface Post {
   size(w: number, h: number): void;
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number }): void;
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; glass?: THREE.Vector4 | null }): void;
   sky(sky: SkyRig, wet: boolean): void;
   /** Forget the last frame, after a cut. */
   cut(): void;
   dispose(): void;
 }
 
-export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy: boolean): Post {
+export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy: boolean, rear: THREE.Texture): Post {
   const LEVELS = 5;
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
   target.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
@@ -119,7 +130,8 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
   const last = pass(FINAL, {
     map: { value: target.texture }, depth: { value: target.depthTexture }, bloom: { value: chain[0].texture }, shafts: { value: shaftTarget.texture },
     back: { value: new THREE.Matrix4() }, blur: { value: 1 }, sunColor: { value: new THREE.Color() }, grade: { value: new THREE.Vector2(1, 0) },
-    exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, wet: { value: 0 }, fade: { value: 1 }
+    exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, wet: { value: 0 }, fade: { value: 1 },
+    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }
   });
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -198,6 +210,9 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       last.uniforms.rush.value = o.rush;
       last.uniforms.flash.value = o.flash;
       last.uniforms.fade.value = o.fade;
+      last.uniforms.close.value = camera.near;
+      if (o.glass) last.uniforms.glass.value.copy(o.glass);
+      else last.uniforms.glass.value.set(0, 0, 0, 0);
       draw(last, null);
     },
     dispose() {

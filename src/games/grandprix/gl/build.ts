@@ -76,48 +76,6 @@ export class Soup {
     for (let k = 0; k < sides; k += 2) this.quad([x, y, z], p(k + 2), p(k + 1), p(k), color, rough, 0);
   }
 
-  /** A person standing at `y`, facing `a`. `pose` lifts the arms: 0 at the sides, 1 straight out ahead. */
-  person(x: number, y: number, z: number, a: number, top: V3, trousers: V3, cap: V3, pose = 0, size = 1): void {
-    const f = [Math.cos(a), Math.sin(a)];
-    const at = (ahead: number, right: number, up: number): V3 => [x + (f[0] * ahead - f[1] * right) * size, y + up * size, z + (f[1] * ahead + f[0] * right) * size];
-    /** A tapered, rounded limb between two points. */
-    const limb = (p: V3, q: V3, r: number, s: number, c: V3, wide = 1): void => {
-      const d = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]).normalize();
-      const u = new THREE.Vector3(-f[1], 0, f[0]);
-      const v = new THREE.Vector3().crossVectors(d, u).normalize();
-      u.crossVectors(v, d);
-      const n = 7;
-      const ring = (o: V3, k: number, w: number): V3 => {
-        const t = (k / n) * Math.PI * 2;
-        const m = Math.cos(t) * w * wide * size;
-        const h = Math.sin(t) * w * size;
-        return [o[0] + u.x * m + v.x * h, o[1] + u.y * m + v.y * h, o[2] + u.z * m + v.z * h];
-      };
-      const out = (k: number): V3 => {
-        const t = (k / n) * Math.PI * 2;
-        return [u.x * Math.cos(t) + v.x * Math.sin(t), u.y * Math.cos(t) + v.y * Math.sin(t), u.z * Math.cos(t) + v.z * Math.sin(t)];
-      };
-      for (let k = 0; k < n; k++) this.quad(ring(p, k, r), ring(p, k + 1, r), ring(q, k + 1, s), ring(q, k, s), c, 0.9, 0, undefined, [out(k), out(k + 1), out(k + 1), out(k)]);
-    };
-    const skin: V3 = [0.42, 0.26, 0.18];
-    const shoe: V3 = [0.03, 0.03, 0.03];
-    for (const s of [-1, 1]) {
-      limb(at(0.02 * s, 0.1 * s, 0.06), at(0, 0.09 * s, 0.88), 0.062, 0.088, trousers);
-      limb(at(-0.07, 0.1 * s, 0.045), at(0.17, 0.115 * s, 0.04), 0.05, 0.04, shoe);
-      const elbow = at(0.05 + 0.26 * pose, 0.27 * s, 1.14 + 0.12 * pose);
-      limb(at(0, 0.21 * s, 1.41), elbow, 0.06, 0.048, top);
-      limb(elbow, at(0.12 + 0.44 * pose, (0.24 - 0.1 * pose) * s, 0.9 + 0.36 * pose), 0.046, 0.036, pose > 0.5 ? top : skin);
-    }
-    limb(at(0, 0, 0.84), at(0, 0, 1.18), 0.115, 0.125, top, 1.35);
-    limb(at(0, 0, 1.18), at(-0.01, 0, 1.44), 0.125, 0.1, top, 1.75);
-    limb(at(-0.01, 0, 1.44), at(-0.01, 0, 1.5), 0.1, 0.05, top, 1.6);
-    limb(at(0, 0, 1.48), at(0.01, 0, 1.58), 0.05, 0.05, skin);
-    limb(at(0.015, 0, 1.54), at(0.015, 0, 1.66), 0.07, 0.098, skin);
-    limb(at(0.01, 0, 1.655), at(0, 0, 1.73), 0.104, 0.1, cap);
-    limb(at(0, 0, 1.73), at(-0.005, 0, 1.785), 0.1, 0.03, cap);
-    limb(at(0.08, 0, 1.665), at(0.2, 0, 1.65), 0.05, 0.03, cap, 1.5);
-  }
-
   get empty(): boolean {
     return !this.pos.length;
   }

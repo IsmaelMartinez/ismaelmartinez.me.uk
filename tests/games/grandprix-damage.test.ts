@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { effectsOf, jobs, newCondition, strike, SAFE_KNOCK, tyreGrip } from '../../src/games/grandprix/damage';
-import { fromLine, LANE, laneOffset, boxAt, gateAt } from '../../src/games/grandprix/pits';
+import { fromLine, LANE, laneOffset, pitSide, boxAt, gateAt } from '../../src/games/grandprix/pits';
 import { buildTrack, DS } from '../../src/games/grandprix/track';
 import { callPit, createSession, tickSession, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
@@ -57,11 +57,12 @@ describe('a car that can break', () => {
     expect(tyreGrip(0)).toBeLessThan(0.85);
   });
 
-  it('is left alone when the option is off', () => {
+  it('is left alone when the option is off, though the pits stay open to anyone who wants them', () => {
     const s = start('monza', { damage: false });
     drive(s, () => s.time > 60);
     for (const c of s.cars) expect(c.health).toEqual(newCondition());
-    expect(callPit(s)).toBe(false);
+    expect(s.cars.some(c => c.pit)).toBe(false);
+    expect(callPit(s)).toBe(true);
   });
 
   it('laps slower with a wing gone, and crawls on three wheels', () => {
@@ -91,9 +92,10 @@ describe('the pit lane', () => {
     for (let u = LANE.in; u <= LANE.out; u += 6) {
       const s = (u + t.length) % t.length;
       const i = Math.floor(s / DS);
-      const d = laneOffset(t, u, boxAt(1));
-      expect(d - 1).toBeGreaterThan(t.wallR[i]);
-      const hit = t.nearest(t.x[i] - t.tz[i] * (d + 3), t.z[i] + t.tx[i] * (d + 3));
+      const side = pitSide(t);
+      const d = laneOffset(t, u, boxAt(1)) * side;
+      expect(d - 1).toBeGreaterThan(side > 0 ? t.wallR[i] : t.wallL[i]);
+      const hit = t.nearest(t.x[i] - t.tz[i] * (d + 3) * side, t.z[i] + t.tx[i] * (d + 3) * side);
       const far = Math.abs(fromLine(t, hit.i * DS) - u);
       expect(hit.i < 0 || far < 30).toBe(true);
     }

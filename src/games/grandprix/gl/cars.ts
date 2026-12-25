@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Assets, CarPart } from './assets';
 import type { Surfaces } from './materials';
 import { paintLivery } from './livery';
+import { mirrorGlass, mirrorUv } from './mirror';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
 import { groundY, locate, sampleAt, type Place, type Track } from '../track';
@@ -19,11 +20,11 @@ const LOOK: Record<string, [number, number, number, number, number]> = {
   nut: [0.62, 0.33, 0.03, 0.3, 0.75], stripe: [0.72, 0.52, 0.02, 0.7, 0], pad: [0.02, 0.02, 0.023, 0.95, 0],
   lamp: [0.4, 0.004, 0.004, 0.3, 0], glass: [0.02, 0.026, 0.03, 0.06, 0.2], mirror: [0.8, 0.85, 0.9, 0.05, 1],
   tyre: [0.021, 0.021, 0.022, 0.8, 0], rim: [0.6, 0.6, 0.62, 0.3, 0.85], suit: [0.5, 0.03, 0.03, 0.85, 0],
-  visor: [0.02, 0.015, 0.03, 0.06, 0.7]
+  visor: [0.02, 0.015, 0.03, 0.06, 0.7], glove: [0.045, 0.045, 0.05, 0.85, 0]
 };
 
-/** Merges the parts that are not `skip`, with their colours and finishes in the vertices. */
-function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Color> = {}): THREE.BufferGeometry | null {
+/** Merges the parts that are not `skip`, with their colours and finishes in the vertices. `soften` lets light back into the baked shade. */
+function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Color> = {}, soften = 0): THREE.BufferGeometry | null {
   const list: THREE.BufferGeometry[] = [];
   for (const { geometry, material } of parts) {
     if (skip.includes(material)) continue;
@@ -36,7 +37,7 @@ function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Colo
     const fin = new Float32Array(n * 2);
     const c = tint[material];
     for (let i = 0; i < n; i++) {
-      const o = ao && material !== 'mirror' ? ao.getX(i) : 1;
+      const o = ao && material !== 'mirror' ? ao.getX(i) + (1 - ao.getX(i)) * soften : 1;
       col[i * 3] = (c ? c.r : look[0]) * o;
       col[i * 3 + 1] = (c ? c.g : look[1]) * o;
       col[i * 3 + 2] = (c ? c.b : look[2]) * o;
@@ -54,14 +55,19 @@ export interface CarView {
   root: THREE.Group;
   near: THREE.Group;
   far: THREE.Group;
-  driver: THREE.Object3D;
+  /** The helmet, which is where the camera sits in the cockpit view. */
+  head: THREE.Object3D;
   spin: number;
   roll: number;
   pitch: number;
   jolt: number;
   /** Which wings are on: 1 the front, 2 the rear. */
   whole: number;
-  skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim'; far: boolean }[];
+  /** What the pit crew has done to it: raised it, taken wheels off, or a wing. */
+  work: { lift: number; off: boolean[]; nose: boolean; tail: boolean } | null;
+  /** The player's own hands follow the wheel; nobody else's can be seen to. */
+  hands: ((steer: number) => void) | null;
+  skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim' | 'mine'; far: boolean }[];
   /** The tyre maker's name, on show until the wheels turn too fast to read it. */
   letters: THREE.Mesh[];
 }
@@ -69,6 +75,10 @@ export interface CarView {
 export interface Fleet {
   group: THREE.Group;
   views: CarView[];
+  /** Wheels for the crew to carry. */
+  spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material };
+  /** A new nose or tail in car k's paint, placed as it is on the car. */
+  piece(name: 'nose' | 'tail', k: number): THREE.Group;
   /** `zoom` is the lens against a normal one: through a long lens a far car is a close one. */
   update(cars: Racer[], dt: number, eye: THREE.Vector3, zoom?: number): void;
   /** A part comes off and goes its own way. */
@@ -78,7 +88,7 @@ export interface Fleet {
   dispose(): void;
 }
 
-export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: Entry[], player: number, detail: number): Fleet {
+export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: Entry[], player: number, detail: number, rear: THREE.Texture): Fleet {
   const group = new THREE.Group();
   const made: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(o: T): T => {
@@ -90,12 +100,12 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
 
   // The body with either wing, both or neither: one mesh each, made when first needed, so a whole car costs no extra draw.
   const bodies = new Map<string, THREE.BufferGeometry>();
-  const bodyOf = (kind: 'paint' | 'trim', whole: number, far: boolean): THREE.BufferGeometry => {
+  const bodyOf = (kind: 'paint' | 'trim' | 'mine', whole: number, far: boolean): THREE.BufferGeometry => {
     const key = `${kind}${whole}${far}`;
     let geo = bodies.get(key);
     if (!geo) {
       const names = ['body', ...(whole & 1 ? ['nose'] : []), ...(whole & 2 ? ['tail'] : [])].map(q => (far ? `${q}_far` : q));
-      const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), ['paint']))).filter(q => q !== undefined && q !== null);
+      const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), kind === 'mine' ? ['paint', 'mirror'] : ['paint']))).filter(q => q !== undefined && q !== null);
       bodies.set(key, (geo = keep(mergeGeometries(list)!)));
     }
     return geo;
@@ -136,7 +146,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const near = new THREE.Group();
     const far = new THREE.Group();
     const skins: CarView['skins'] = [];
-    for (const lod of [false, true]) for (const kind of ['paint', 'trim'] as const) {
+    for (const lod of [false, true]) for (const kind of ['paint', mine ? 'mine' : 'trim'] as const) {
       const m = mesh(bodyOf(kind, 3, lod), kind === 'paint' ? paint : trims, !lod);
       skins.push({ mesh: m, kind, far: lod });
       (lod ? far : near).add(m);
@@ -149,17 +159,30 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const suit = new THREE.Color(team.livery === 'chevron' ? team.second : team.base);
     const lid = keep(helmet(e.driver.helmet));
     const shell = keep(mats.car(new THREE.MeshPhysicalMaterial({ name: 'lid', map: lid, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04 }), false, mine));
-    const crew = (name: string): THREE.Group => {
+    const crew = (name: string, arms: string): THREE.Group => {
       const g = new THREE.Group();
-      const rest = merge(part(name), ['helmet'], { suit });
+      const rest = merge([...part(name), ...part(arms)], ['helmet', 'visor'], { suit });
       if (rest) g.add(mesh(keep(rest), trims, false));
+      const head = new THREE.Group();
+      head.name = 'head';
+      const visor = merge(part(name).filter(p => p.material === 'visor'), []);
+      if (visor) head.add(mesh(keep(visor), trims, false));
       const own = part(name).find(p => p.material === 'helmet');
-      if (own) g.add(mesh(keep(wrapHelmet(own.geometry)), shell, false));
+      if (own) head.add(mesh(keep(wrapHelmet(own.geometry)), shell, false));
+      g.add(head);
       return g;
     };
-    const driver = crew('driver');
-    near.add(driver, mesh(wheel, trims, false));
-    far.add(crew('driver_far'));
+    const driver = crew('driver', mine ? '' : 'arms');
+    near.add(driver);
+    let hands: CarView['hands'] = null;
+    if (mine) {
+      const own = createHands(keep(merge(part('steer'), [], { suit, glove: gloves(e.driver.helmet) }, 0.45)!), trims, suit, keep);
+      near.add(own.group);
+      hands = own.turn;
+      const glass = part('body').find(p => p.material === 'mirror');
+      if (glass) near.add(mesh(keep(mirrorUv(glass.geometry.clone())), keep(mirrorGlass(rear)), false));
+    } else near.add(mesh(wheel, trims, false));
+    far.add(crew('driver_far', 'arms_far'));
 
     for (const [g, lod] of [[near, false], [far, true]] as const) {
       for (const [spec, geo] of [[FRONT, lod ? wheels.frontFar : wheels.front], [REAR, lod ? wheels.rearFar : wheels.rear]] as const) {
@@ -189,7 +212,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     blot.renderOrder = 1;
     root.add(near, far, blot);
     group.add(root);
-    return { root, near, far, driver, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, skins, letters: written };
+    return { root, near, far, head: driver.getObjectByName('head')!, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, letters: written };
   });
 
   const ghostMat = keep(new THREE.ShaderMaterial({
@@ -303,13 +326,21 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const lean = new THREE.Quaternion();
   const tilt = new THREE.Euler();
   return {
-    group, views, shed,
+    group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat },
+    piece(name, k) {
+      const g = new THREE.Group();
+      const p = paintOf(name);
+      const q = trimOf(name);
+      if (p) g.add(mesh(p, views[k].skins[0].mesh.material as THREE.Material));
+      if (q) g.add(mesh(q, trimMat));
+      return g;
+    },
     update(cars, dt, eye, zoom = 1) {
       tumble(dt);
       cars.forEach((c, k) => {
         const v = views[k];
         const has = c.health.parts;
-        const whole = (has.frontWing ? 1 : 0) + (has.rearWing ? 2 : 0);
+        const whole = (has.frontWing && !v.work?.nose ? 1 : 0) + (has.rearWing && !v.work?.tail ? 2 : 0);
         if (whole !== v.whole) {
           v.whole = whole;
           for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, whole, q.far);
@@ -331,7 +362,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.root.quaternion.setFromRotationMatrix(basis);
         const rough = c.surface === 'road' ? 0.0015 : c.surface === 'kerb' ? 0.014 : 0.03;
         v.jolt += ((Math.random() - 0.5) * 2 * rough * clamp(c.vx / 40, 0, 1.4) - v.jolt) * Math.min(1, dt * 40);
-        v.root.position.set(c.x, c.y + v.jolt, c.z);
+        v.root.position.set(c.x, c.y + v.jolt + (v.work?.lift ?? 0), c.z);
         v.roll += (clamp(c.ay * 0.0011, -0.035, 0.035) - v.roll) * Math.min(1, dt * 9);
         v.pitch += (clamp(c.ax * 0.0008, -0.022, 0.012) - v.pitch) * Math.min(1, dt * 9);
         // Down on whichever corner has no wheel under it.
@@ -345,10 +376,11 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.near.visible = close;
         v.far.visible = !close;
         const body = close ? v.near : v.far;
+        v.hands?.(c.steer);
         lean.setFromEuler(tilt.set(v.roll + lop, 0, v.pitch + dip));
         for (const o of body.children) {
           if (o.name === 'front' || o.name === 'rear') {
-            o.visible = has[o.userData.part as Part] > 0;
+            o.visible = has[o.userData.part as Part] > 0 && !v.work?.off[WHEELS.indexOf(o.userData.part)];
             if (o.name === 'front') o.rotation.y = -c.steer * 0.2 * (k === player ? 1 : 0.8);
             const w = o.children[0];
             w.rotation.z = w.rotation.y ? -v.spin : v.spin;
@@ -365,6 +397,79 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     },
     dispose() {
       for (const o of made) o.dispose();
+    }
+  };
+}
+
+/** Gloves in the brighter of the helmet's two colours, so that the hands show against the cockpit. */
+const gloves = (lid: [string, string]): THREE.Color => {
+  const [a, b] = lid.map(c => new THREE.Color(c));
+  const best = a.r + a.g + a.b > b.r + b.g + b.b ? a : b;
+  return best.multiplyScalar(0.8).lerp(new THREE.Color(0.3, 0.3, 0.3), 0.12);
+};
+
+/** The steering wheel with a glove on each side of it, and the arms that reach for them. */
+function createHands(wheel: THREE.BufferGeometry, material: THREE.Material, suit: THREE.Color, keep: <T extends { dispose(): void }>(o: T) => T): { group: THREE.Group; turn(steer: number): void } {
+  const HUB = new THREE.Vector3(0.335, 0.535, 0);
+  /** Along the column, away from the driver. */
+  const COLUMN = new THREE.Vector3(Math.cos(0.419), -Math.sin(0.419), 0);
+  const group = new THREE.Group();
+  const pivot = new THREE.Group();
+  pivot.position.copy(HUB);
+  const rim = new THREE.Mesh(wheel, material);
+  rim.position.copy(HUB).negate();
+  rim.receiveShadow = true;
+  pivot.add(rim);
+  group.add(pivot);
+  /** A sleeve one metre long up the y axis, stretched to fit between two joints. */
+  const sleeve = (thick: number, thin: number): THREE.BufferGeometry => {
+    const g = new THREE.CylinderGeometry(thin, thick, 1, 14, 4).toNonIndexed();
+    const p = g.getAttribute('position');
+    const col = new Float32Array(p.count * 3);
+    const fin = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      // Darker towards the elbow and beneath, where the cockpit closes in.
+      const lit = 0.72 + 0.28 * clamp(p.getY(i) + 0.5, 0, 1);
+      col.set([suit.r * lit, suit.g * lit, suit.b * lit], i * 3);
+      fin.set([0.85, 0], i * 2);
+    }
+    g.deleteAttribute('uv');
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('aFin', new THREE.BufferAttribute(fin, 2));
+    return keep(g);
+  };
+  const upper = sleeve(0.058, 0.05);
+  const fore = sleeve(0.05, 0.036);
+  const arms = [-1, 1].map(side => {
+    const a = new THREE.Mesh(upper, material);
+    const b = new THREE.Mesh(fore, material);
+    a.receiveShadow = b.receiveShadow = true;
+    group.add(a, b);
+    return { side, a, b, shoulder: new THREE.Vector3(-0.12, 0.56, 0.185 * side), hand: new THREE.Vector3(0.265, 0.545, 0.15 * side) };
+  });
+  const wrist = new THREE.Vector3();
+  const elbow = new THREE.Vector3();
+  const way = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0);
+  const span = (m: THREE.Mesh, p: THREE.Vector3, q: THREE.Vector3): void => {
+    way.subVectors(q, p);
+    m.scale.set(1, way.length() + 0.03, 1);
+    m.position.addVectors(p, q).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(UP, way.normalize());
+  };
+  return {
+    group,
+    turn(steer) {
+      pivot.quaternion.setFromAxisAngle(COLUMN, steer * 0.8);
+      for (const arm of arms) {
+        wrist.copy(arm.hand).sub(HUB).applyQuaternion(pivot.quaternion).add(HUB);
+        // The elbow hangs out and down, and lifts a little with the hand.
+        elbow.addVectors(arm.shoulder, wrist).multiplyScalar(0.5);
+        elbow.y += -0.06 + (wrist.y - arm.hand.y) * 0.15;
+        elbow.z += 0.045 * arm.side;
+        span(arm.a, arm.shoulder, elbow);
+        span(arm.b, elbow, wrist);
+      }
     }
   };
 }

@@ -64,11 +64,13 @@ const facts = (list: [string, string][]): HTMLElement => h('dl', { class: 'gp-fa
 
 export interface HubActions {
   rival(id: string | null): void;
+  /** A setting on the page was changed. */
+  change: Go;
   qualify: Go;
   skip: Go;
   back: Go;
 }
-export function hub(T: Strings, c: Career, best: number | undefined, laps: number, a: HubActions): HTMLElement {
+export function hub(T: Strings, c: Career, best: number | undefined, set: Settings, wet: () => boolean, a: HubActions): HTMLElement {
   const id = circuitOf(c);
   const def = CIRCUITS[id];
   const mine = c.seats[PLAYER.id];
@@ -94,11 +96,17 @@ export function hub(T: Strings, c: Career, best: number | undefined, laps: numbe
     : h('div', { class: 'gp-col' }, h('h3', {}, T.rivalPick), h('p', { style: 'margin:0' }, T.rivalWhy), h('div', { class: 'gp-rivals' }, cards));
   const rows = table(T, table_, c.rival);
   rows.querySelectorAll('tr').forEach((r, k) => (r.hidden = k < from || k >= from + 8));
+  const news = h('div');
+  const tell = (): void => news.replaceChildren(facts([[T.length, `${(trackLength(id) / 1000).toFixed(2)} km`], [T.laps, String(set.laps)], [T.weather, wet() ? T.wet : T.dry], [T.yourBest, best ? lapTime(best) : '–']]));
+  tell();
   return screen('gp-solid', h('div', { class: 'gp-panel' },
     head(def.name, fill(T.round, { n: c.round + 1, of: SEASON.length }), h('p', {}, chip(mine), TEAMS[mine].name)),
     h('div', { class: 'gp-cols' },
       h('div', { class: 'gp-col' }, circuitMap(id, 'gp-map'),
-        facts([[T.length, `${(trackLength(id) / 1000).toFixed(2)} km`], [T.laps, String(laps)], [T.weather, def.wet ? T.wet : T.dry], [T.yourBest, best ? lapTime(best) : '–']])),
+        news, raceOptions(T, set, () => {
+          a.change();
+          tell();
+        })),
       h('div', { class: 'gp-col' }, duel, h('h3', {}, T.standings), rows)),
     h('div', { class: 'gp-row' }, button(T.qualify, a.qualify, 'main'), button(T.skip, a.skip), button(T.back, a.back))));
 }
@@ -134,7 +142,7 @@ export function seasonEnd(T: Strings, c: Career, next: Go, back: Go): HTMLElemen
     h('div', { class: 'gp-cols' }, parts), h('div', { class: 'gp-row' }, button(T.nextYear, next, 'main'), button(T.toMenu, back))));
 }
 
-export function circuits(T: Strings, best: Partial<Record<CircuitId, number>>, won: Partial<Record<CircuitId, Medal>>, cars: { chosen: TeamId; pick(t: TeamId): void } | null, go: (id: CircuitId) => void, back: Go): HTMLElement {
+export function circuits(T: Strings, best: Partial<Record<CircuitId, number>>, won: Partial<Record<CircuitId, Medal>>, cars: { chosen: TeamId; pick(t: TeamId): void } | null, go: (id: CircuitId) => void, back: Go, extras: HTMLElement | null = null): HTMLElement {
   const names: Record<Medal, string> = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
   const teams: HTMLElement[] = cars ? TEAM_IDS.map(id => {
     const b = h('button', { type: 'button', class: `gp-card ${id === cars.chosen ? 'on' : ''}`, 'aria-pressed': String(id === cars.chosen) }, h('strong', {}, chip(id), TEAMS[id].name));
@@ -146,31 +154,42 @@ export function circuits(T: Strings, best: Partial<Record<CircuitId, number>>, w
   }) : [];
   return screen('gp-solid', h('div', { class: 'gp-panel' },
     head(cars ? T.single : T.trial, T.pickCircuit, button(T.back, back)),
-    cars ? h('div', { class: 'gp-rivals' }, teams) : null,
+    cars ? h('div', { class: 'gp-rivals' }, teams) : null, extras,
     h('div', { class: 'gp-circuits' }, SEASON.map(id => h('button', { type: 'button', class: 'gp-card', onclick: () => go(id) },
       circuitMap(id, ''), h('strong', {}, CIRCUITS[id].name),
       h('span', {}, best[id] ? lapTime(best[id]) : CIRCUITS[id].country, won[id] ? h('span', { class: `gp-medal ${won[id]}`, style: 'float:right' }, names[won[id]]) : null))))));
 }
 
-export function options(T: Strings, s: Settings, change: () => void, back: Go): HTMLElement {
-  const row = <K extends keyof Settings>(label: string, key: K, of: [Settings[K], string][]): HTMLElement => {
-    const value = h('small', { style: 'opacity:1' });
-    const show = (): void => void (value.textContent = of.find(o => o[0] === s[key])?.[1] ?? '');
+type Stepper = <K extends keyof Settings>(label: string, key: K, of: [Settings[K], string][]) => HTMLElement;
+/** Buttons that step a setting through its values. */
+const rowOf = (s: Settings, change: () => void): Stepper => (label, key, of) => {
+  const value = h('small', { style: 'opacity:1' });
+  const show = (): void => void (value.textContent = of.find(o => o[0] === s[key])?.[1] ?? '');
+  show();
+  return h('button', { type: 'button', class: 'gp-btn', onclick: () => {
+    s[key] = of[(of.findIndex(o => o[0] === s[key]) + 1) % of.length][0];
     show();
-    const b = h('button', { type: 'button', class: 'gp-btn', onclick: () => {
-      s[key] = of[(of.findIndex(o => o[0] === s[key]) + 1) % of.length][0];
-      show();
-      change();
-    } }, label, value);
-    return b;
-  };
+    change();
+  } }, label, value);
+};
+const skies = (T: Strings): [Settings['weather'], string][] => [['auto', T.weatherAuto], ['dry', T.weatherDry], ['wet', T.weatherWet]];
+
+/** The two choices that change a race the most, offered where the race is chosen. */
+export function raceOptions(T: Strings, s: Settings, change: () => void): HTMLElement {
+  const row = rowOf(s, change);
+  return h('div', { class: 'gp-extras' }, row(T.weather, 'weather', skies(T)), row(T.damage, 'damage', [[true, T.on], [false, T.off]]), row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])));
+}
+
+export function options(T: Strings, s: Settings, change: () => void, back: Go): HTMLElement {
+  const row = rowOf(s, change);
   const flag: [boolean, string][] = [[true, T.on], [false, T.off]];
   return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:640px' }, head(T.options, T.difficultyNote),
     h('div', { class: 'gp-col', style: 'gap:6px' },
       row(T.difficulty, 'difficulty', [['rookie', T.rookie], ['pro', T.pro], ['ace', T.ace]]),
       row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])),
       row(T.line, 'line', flag), row(T.autoBrake, 'autoBrake', flag),
-      row(T.damage, 'damage', flag), row(T.autoGas, 'autoGas', flag),
+      row(T.weather, 'weather', skies(T)), row(T.damage, 'damage', flag),
+      row(T.rear, 'rear', flag), row(T.autoGas, 'autoGas', flag),
       row(T.gears, 'manual', [[false, T.auto], [true, T.manual]]),
       row(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]),
       row(T.quality, 'quality', [['low', T.low], ['medium', T.medium], ['high', T.high]]),
@@ -182,7 +201,7 @@ export function howTo(T: Strings, back: Go): HTMLElement {
     [`← → ${T.orWord} A D`, T.kSteer], [`↑ ${T.orWord} W`, T.kGas], [`↓ ${T.orWord} S`, T.kBrake], [`${T.space} ${T.orWord} Shift`, T.kBoost], ['T', T.kPit], ['Q E', T.kGears], ['C', T.kView], ['B', T.kBehind], ['R', T.kReset], ['Esc', T.kPause]
   ];
   return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:640px' }, head(T.how), h('dl', { class: 'gp-keys' }, keys.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
-    h('p', { class: 'gp-news calm' }, T.boostNote), h('p', { class: 'gp-news calm' }, T.damageNote), h('p', { style: 'margin:0' }, T.touchNote), h('p', { style: 'margin:0' }, T.padNote), button(T.back, back, 'main')));
+    h('p', { class: 'gp-news calm' }, T.boostNote), h('p', { class: 'gp-news calm' }, T.wetNote), h('p', { class: 'gp-news calm' }, fill(T.pitsNote, { key: 'T' })), h('p', { class: 'gp-news calm' }, T.damageNote), h('p', { style: 'margin:0' }, T.touchNote), h('p', { style: 'margin:0' }, T.padNote), button(T.back, back, 'main')));
 }
 
 export function pause(T: Strings, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go): HTMLElement {

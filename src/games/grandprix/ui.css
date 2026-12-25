@@ -32,6 +32,9 @@
 .gp-cols { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(16px, 3vmin, 40px); align-items: start; }
 .gp-col { display: grid; gap: 14px; }
 .gp-col h3 { font-size: 24px; }
+/* The options that go with a race, small enough not to be mistaken for the way on. */
+.gp-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 4px 0; }
+.gp-extras .gp-btn { font-size: 19px; padding-block: 8px; min-height: 48px; }
 .gp-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .gp-row .gp-btn { flex: 1 1 200px; }
 .gp-map { width: 100%; max-height: 34vh; overflow: visible; }
@@ -137,6 +140,8 @@
 .gp-touching .gp-boost kbd, .gp-touching .gp-fit kbd { display: none; }
 .gp-touching .gp-fit { left: 50%; translate: -50% 0; bottom: 10px; font-size: .8em; }
 .gp-tools { position: absolute; z-index: 4; right: 50%; translate: 50% 0; top: 10px; display: flex; gap: 6px; opacity: .55; }
+/* The mirror hangs where the buttons were. */
+.gp-rear .gp-tools { right: clamp(10px, 2vmin, 24px); translate: none; top: calc(clamp(10px, 2vmin, 24px) + 8.4em); }
 .gp-tools:hover, .gp-tools:focus-within { opacity: 1; }
 .gp-tools button { width: 44px; height: 44px; border: 0; background: rgb(14 15 19 / .5); font-size: 18px; padding: 0; }
 .gp-tools button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; vertical-align: middle; }
@@ -148,9 +153,15 @@
   .gp-map { max-height: 24vh; }
   .gp-tower { display: none; }
 }
+/* A phone on its side has room for the pause button and nothing else beside the mirror. */
+@media (orientation: landscape) {
+  .gp-rear.gp-touching .gp-tools { right: calc(65% + 8px); top: 10px; translate: none; }
+  .gp-rear.gp-touching .gp-tools:has(.gp-hold:not([hidden])) button:not(.gp-hold) { display: none; }
+}
 /* A phone held upright: the pedals stack on the right and the whole width beside them steers. */
 @media (max-width: 520px) and (orientation: portrait) {
   .gp-touch { --b: 78px; }
+  .gp-rear .gp-tools { right: 50%; translate: 50% 0; top: 10px; }
   .gp-wheel { width: calc(100% - var(--edge) - var(--b) - 14px); height: 34%; }
   .gp-brake { right: var(--edge); bottom: calc(22px + var(--b) * 1.45 + 26px); }
   .gp-boostb { bottom: calc(22px + var(--b) * 2.45 + 52px); }

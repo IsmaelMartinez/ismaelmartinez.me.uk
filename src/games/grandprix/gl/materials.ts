@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Assets } from './assets';
 import type { CircuitDef } from '../circuits';
+import { POOL } from '../track';
 import type { SkyRig } from './sky';
 
 /** The world-space sheet the ground reads: red gravel, green tarmac, blue sunlight. */
@@ -13,6 +14,9 @@ export interface GroundMap {
   texture: THREE.Texture;
   /** x0, z0, 1/width, 1/depth. */
   box: THREE.Vector4;
+  /** What grows or is built there: root of the colour, and how much of it shows. */
+  cover: THREE.Texture;
+  coverBox: THREE.Vector4;
 }
 
 let build = 0;
@@ -106,9 +110,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   };
 
   const road = dress(new THREE.MeshStandardMaterial({ name: 'road', roughness: 0.85, metalness: 0 }), s => {
-    worldPos(s, 'attribute vec4 aRoad; attribute vec2 aMore; varying vec4 vRoad; varying vec2 vMore;', 'vRoad = aRoad; vMore = aMore;');
+    worldPos(s, 'attribute vec4 aRoad; attribute vec2 aMore; attribute vec2 aPool; varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;', 'vRoad = aRoad; vMore = aMore; vPool = aPool;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vRoad; varying vec2 vMore;')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;')
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
@@ -190,11 +194,14 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float isPaint = max(line, max(start, slot));
         // Standing water, deepest where the road dips to its edges.
         float pool = ${wet}.0 * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.06);
-        tar *= 1.0 - ${wet}.0 * 0.45;
+        // And the puddles the car can feel, in the same places (waterAt).
+        float puddle = ${wet}.0 * vPool.x * smoothstep(${(POOL * 1.02).toFixed(2)}, ${(POOL * 0.6).toFixed(2)}, abs(d - vPool.y) + (mid - 0.5) * 2.6);
+        pool = max(pool, smoothstep(0.12, 0.4, puddle));
+        tar *= 1.0 - ${wet}.0 * (0.45 + 0.25 * smoothstep(0.12, 0.4, puddle));
         diffuseColor.rgb = tar;`
       )
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = tar * vec3(1.9, 1.3, 0.72) * indoors * (0.62 + 0.38 * cos(vRoad.x * 0.62832)) * (0.55 + 0.45 * abs(d) / half_);')
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.20 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool), ${wet}.0);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.20 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool) - 0.03 * smoothstep(0.12, 0.4, puddle), ${wet}.0);`)
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
@@ -233,6 +240,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const g = def.grass;
   const ground = dress(new THREE.MeshStandardMaterial({ name: 'ground', roughness: 0.96 }), s => {
     worldPos(s);
+    Object.assign(s.uniforms, { cover: { value: map.cover }, cbox: { value: map.coverBox } });
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cover; uniform vec4 cbox;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <map_fragment>',
@@ -253,6 +262,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec3 turf = mix(vec3(0.058, 0.088, 0.022), vec3(0.128, 0.150, 0.048), clamp(field * 0.9 + tuft * 0.4 - 0.15, 0.0, 1.0)) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
         turf = mix(turf, vec3(0.165, 0.135, 0.075), smoothstep(0.60, 0.85, tuft * 0.55 + field * 0.6) * 0.5);
         vec3 col = turf * l;
+        // Woods, fields, yards: the edge between them frayed so that it never looks like a map.
+        vec4 cv = texture2D(cover, (vW.xz + (vec2(tuft, field) - 0.5) * 9.0 - cbox.xy) * cbox.zw);
+        col = mix(col, cv.rgb * cv.rgb * (0.62 + 0.75 * blade * (1.0 - far) + 0.36 * far + 0.5 * (tuft - 0.5)), cv.a);
         vec3 grit = vec3(0.40, 0.345, 0.26) * (0.30 + 1.1 * stones) * (0.80 + 0.4 * field);
         // Raked, and rutted where someone went through it.
         float rake = sin(dot(vW.xz, vec2(0.8, 0.6)) * 11.0 + tuft * 5.0);
@@ -295,7 +307,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float grime = texture2D(detailN, puv * 0.24).b;
         float stain = texture2D(detailN, vec2(puv.x * 0.11, puv.y * 0.02)).b;
         diffuseColor.rgb *= mix(1.0, 0.62 + 0.5 * grime + 0.26 * stain, clamp(1.0 - vFin.y, 0.0, 1.0));
-        vec3 sh = sheet(vW.xz); float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gShade = 1.0; float gDark = 1.0 - 0.8 * indoors;`
+        vec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gShade = 1.0; float gDark = 1.0 - 0.8 * indoors;`
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y > 1.5 ? 0.0 : vFin.y;')
@@ -422,7 +434,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     return dress(m, s => {
       worldPos(s, fin ? 'attribute vec2 aFin; varying vec2 vFin;' : '', fin ? 'vFin = aFin;' : '');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = sheet(vW.xz); float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.29, 0.16) * indoors;')
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${still ? 'gl_FragColor.a = 0.0;' : ''}`);
       if (fin) {
@@ -442,6 +454,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     dispose() {
       for (const m of made) m.dispose();
       map.texture.dispose();
+      map.cover.dispose();
       boards.dispose();
       blades.dispose();
       fence.dispose();

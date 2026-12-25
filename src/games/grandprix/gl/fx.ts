@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { SkyRig } from './sky';
 import type { Racer } from '../race';
-import { DS, groundY, sampleAt, wrap, type Track } from '../track';
+import { DS, groundY, sampleAt, waterAt, wrap, type Track } from '../track';
 import { clamp } from '../../engine/math';
 
 const MAX = 900;
@@ -12,7 +12,7 @@ const AID = 90;
 export interface Fx {
   group: THREE.Group;
   spark(x: number, y: number, z: number, vx: number, vz: number, count: number): void;
-  puff(x: number, y: number, z: number, kind: 'smoke' | 'dust' | 'spray' | 'grass', vx: number, vz: number, size: number): void;
+  puff(x: number, y: number, z: number, kind: 'smoke' | 'dust' | 'spray' | 'splash' | 'grass', vx: number, vz: number, size: number): void;
   /** Per frame: emits for the cars, then moves everything. */
   update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean): void;
   clear(): void;
@@ -162,7 +162,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     group.add(rain);
   }
 
-  const COLOUR = { smoke: [0.78, 0.78, 0.8, 0.34], dust: [0.72, 0.58, 0.4, 0.5], grass: [0.42, 0.36, 0.2, 0.42], spray: [0.86, 0.9, 0.95, 0.17] };
+  const COLOUR = { smoke: [0.78, 0.78, 0.8, 0.34], dust: [0.72, 0.58, 0.4, 0.5], grass: [0.42, 0.36, 0.2, 0.42], spray: [0.86, 0.9, 0.95, 0.17], splash: [0.95, 1, 1.05, 0.4] };
   const fx: Fx = {
     group,
     spark(x, y, z, vx, vz, count) {
@@ -174,7 +174,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     },
     puff(x, y, z, kind, vx, vz, size) {
       emit(x, y, z, size, COLOUR[kind], [vx + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.4, vz + (Math.random() - 0.5) * 2.4], false,
-        kind === 'spray' ? 0.75 + Math.random() * 0.5 : 0.7 + Math.random() * 0.9, kind === 'spray' ? 2 : 1);
+        kind === 'spray' || kind === 'splash' ? 0.75 + Math.random() * 0.5 : 0.7 + Math.random() * 0.9, kind === 'spray' || kind === 'splash' ? 2 : 1);
     },
     update(cars, player, dt, camera, aid) {
       const eye = camera.position;
@@ -192,6 +192,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           const [x, z] = rear(s);
           if (wet && c.vx > 12) {
             if (chance(42 * clamp(c.vx / 60, 0.2, 1.2) * (dist < 70 ? 1 : 0.5))) fx.puff(x - wx * Math.random() * 0.02, c.y + 0.35, z - wz * Math.random() * 0.02, 'spray', wx * 0.42, wz * 0.42, 0.7);
+            // Through a puddle it goes up in a sheet to either side.
+            if (waterAt(t, c.place.i, c.place.d) > 0.3 && c.vx > 25 && chance(130)) fx.puff(x - sin * s * 0.5, c.y + 0.3, z + cos * s * 0.5, 'splash', wx * 0.55 - sin * s * 6, wz * 0.55 + cos * s * 6, 0.55);
           } else if (loose > 0.25 && c.surface !== 'grass' && c.surface !== 'gravel' && chance(46 * loose)) fx.puff(x, c.y + 0.16, z, 'smoke', wx * 0.2, wz * 0.2, 0.5 + loose * 0.5);
           if ((c.surface === 'grass' || c.surface === 'gravel') && c.vx > 7 && chance(38)) fx.puff(x, c.y + 0.12, z, c.surface === 'gravel' ? 'dust' : 'grass', wx * 0.3, wz * 0.3, 0.65);
         }
@@ -272,6 +274,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         aidPos.needsUpdate = aidCol.needsUpdate = true;
       }
       if (rain) {
+        const at = cars[player].place.s;
+        rain.visible = !t.def.tunnel || at < t.def.tunnel[0] || at > t.def.tunnel[1];
         rainU.time.value += dt;
         rainU.eye.value.copy(eye);
         const c = cars[player];

@@ -125,7 +125,8 @@ export interface Troupe {
   dispose(): void;
 }
 
-export function createTroupe(f: Figure, count: number, shadows = true): Troupe {
+/** `mirrored` is for a troupe hung in a group turned inside out, so that what they wear still reads forwards. */
+export function createTroupe(f: Figure, count: number, shadows = true, mirrored = false): Troupe {
   const store = new Float32Array(BONES * 3 * 4 * count);
   const bones = new THREE.DataTexture(store, BONES * 3, count, THREE.RGBAFormat, THREE.FloatType);
   bones.needsUpdate = true;
@@ -150,11 +151,12 @@ export function createTroupe(f: Figure, count: number, shadows = true): Troupe {
       .replace('#include <begin_vertex>', 'vec3 transformed = (bent * vec4(position, 1.0)).xyz;');
   };
   const cloth = new THREE.MeshStandardMaterial({ name: 'figure', map: f.mask, normalMap: f.normal, normalScale: new THREE.Vector2(1.25, 1.25) });
+  cloth.customProgramCacheKey = () => `figure${mirrored}`;
   cloth.onBeforeCompile = s => {
     bend(s);
     // Half way up each patch, as the pattern cuts them.
     const top = f.rest['upper.L'].from.y;
-    s.defines = { ...s.defines, MID: `vec2(${(top - 0.158).toFixed(4)}, ${(top - 0.183).toFixed(4)})` };
+    s.defines = { ...s.defines, FLIP: mirrored ? '-1.0' : '1.0', MID: `vec2(${(top - 0.158).toFixed(4)}, ${(top - 0.183).toFixed(4)})` };
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vCode; varying float vRow; varying vec3 vRest; varying vec3 vFace; uniform sampler2D dress; uniform sampler2D names;')
       .replace('#include <map_fragment>', /* glsl */ `
@@ -175,7 +177,7 @@ export function createTroupe(f: Figure, count: number, shadows = true): Troupe {
           // The backer's name, on the chest and larger across the back.
           float team = texelFetch(dress, ivec2(0, row), 0).a;
           float behind = step(vFace.z, 0.0);
-          vec2 at = vec2(mix(vRest.x, 0.012 - vRest.x, behind) / mix(0.215, 0.255, behind) + 0.5, (vRest.y - mix(MID.x, MID.y, behind)) / 0.075 + 0.5);
+          vec2 at = vec2(FLIP * mix(vRest.x, 0.012 - vRest.x, behind) / mix(0.215, 0.255, behind) + 0.5, (vRest.y - mix(MID.x, MID.y, behind)) / 0.075 + 0.5);
           float ink = team > 0.5 && abs(at.x - 0.5) < 0.5 && abs(at.y - 0.5) < 0.5 ? texture2D(names, vec2(at.x, (team - at.y) / 8.0)).r : 0.0;
           worn = mix(worn, mix(vec3(0.66), vec3(0.02, 0.022, 0.03), ink), third);
         }

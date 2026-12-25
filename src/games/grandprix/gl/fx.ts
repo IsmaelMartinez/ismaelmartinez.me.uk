@@ -48,7 +48,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     uniforms: { light: { value: light } },
-    // aPos: place and size. aVel: velocity, and 1 for a spark or 2 for a stone or a clod. Those are stretched along their flight.
+    // aPos: place and size. aVel: velocity, and 1 for a spark, 2 for a stone or a clod, 3 for a flame. The first two are stretched along their flight.
     vertexShader: /* glsl */ `
       attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aVel; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR; varying float vUp;
       void main() {
@@ -57,7 +57,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         if (aVel.w > 0.5) {
           vec2 dir = (viewMatrix * vec4(aVel.xyz, 0.0)).xy; float l = length(dir);
           dir = l > 0.01 ? dir / l : vec2(1.0, 0.0);
-          c.xy += dir * q.x * (aPos.w + l * (aVel.w > 1.5 ? 0.005 : 0.022)) + vec2(-dir.y, dir.x) * q.y * aPos.w;
+          c.xy += dir * q.x * (aPos.w + l * (aVel.w > 2.5 ? 0.0 : aVel.w > 1.5 ? 0.003 : 0.022)) + vec2(-dir.y, dir.x) * q.y * aPos.w;
         } else c.xy += q * aPos.w;
         // Smoke carries the height of its ground, and thins out before it would be cut by it.
         vUp = aPos.y + (vec4(c.xyz - (viewMatrix * vec4(aPos.xyz, 1.0)).xyz, 0.0) * viewMatrix).y - (aVel.w + 5000.0);
@@ -69,7 +69,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       void main() {
         float r = length(vQ);
-        if (vS > 1.5) { if (abs(vQ.x) * (0.8 + vR) + abs(vQ.y) * (1.6 - vR) > 1.0) discard; gl_FragColor = vec4(vC.rgb * light, 1.0) * vC.a; return; }
+        if (vS > 1.5 && vS < 2.5) { if (abs(vQ.x) * (0.8 + vR) + abs(vQ.y) * (1.6 - vR) > 1.0) discard; gl_FragColor = vec4(vC.rgb * light, 1.0) * vC.a; return; }
         if (vS > 0.5) { float a = smoothstep(1.0, 0.2, r); gl_FragColor = vec4(vC.rgb * a, 0.0); return; }
         float puff = n(vQ * 1.7 + vR * 50.0) * 0.6 + n(vQ * 4.1 + vR * 90.0) * 0.4;
         float a = smoothstep(1.0, 0.15, r + (puff - 0.5) * 0.7) * vC.a * smoothstep(-0.02, 0.55, vUp);
@@ -86,7 +86,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   const kinds = new Uint8Array(MAX);
   const base = new Float32Array(MAX);
   let head = 0;
-  const emit = (x: number, y: number, z: number, size: number, c: number[], v: number[], spark: 0 | 1 | 2, last: number, kind: number): void => {
+  const emit = (x: number, y: number, z: number, size: number, c: number[], v: number[], spark: 0 | 1 | 2 | 3, last: number, kind: number): void => {
     const k = head;
     head = (head + 1) % MAX;
     pos.array.set([x, y, z, size], k * 4);
@@ -175,21 +175,21 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   }
 
   const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.7, 0.62, 0.5, 0.09], spray: [0.86, 0.9, 0.95, 0.17], splash: [0.95, 1, 1.05, 0.4] };
-  const CHIP = { stone: [0.74, 0.65, 0.5], blade: [0.13, 0.2, 0.05], soil: [0.12, 0.085, 0.05] };
+  const CHIP = { stone: [0.52, 0.45, 0.34], blade: [0.13, 0.2, 0.05], soil: [0.12, 0.085, 0.05] };
   const seen: { throttle: number; gear: number; soil: number; flat: number; bend: number }[] = [];
   const fx: Fx = {
     group,
     chip(x, y, z, kind, vx, vz) {
       const k = 0.6 + Math.random() * 0.7;
       const [r, g, b] = CHIP[kind];
-      emit(x, y, z, kind === 'blade' ? 0.012 + Math.random() * 0.016 : 0.012 + Math.random() ** 4 * 0.05, [r * k, g * k, b * k, 1], [vx + (Math.random() - 0.5) * 4, 1 + Math.random() * 4.4, vz + (Math.random() - 0.5) * 4], 2, 0.45 + Math.random() * 0.75, 0);
+      emit(x, y, z, kind === 'blade' ? 0.012 + Math.random() * 0.016 : 0.009 + Math.random() ** 4 * 0.022, [r * k, g * k, b * k, 1], [vx + (Math.random() - 0.5) * 4, 1 + Math.random() * 4.4, vz + (Math.random() - 0.5) * 4], 2, 0.45 + Math.random() * 0.75, 0);
     },
     flame(x, y, z, vx, vz) {
       const n = Math.hypot(vx, vz) || 1;
       for (let k = 0; k < 7; k++) {
         const f = k / 7;
         const hot = 9 * (1 - f) + 1.5;
-        emit(x - (vx / n) * f * 0.42, y + f * 0.03, z - (vz / n) * f * 0.42, 0.13 * (1 - f * 0.5) + Math.random() * 0.05, [hot, hot * (0.42 - 0.2 * f), hot * (0.16 - 0.12 * f), 1], [vx * 0.93, 0.2, vz * 0.93], 1, 0.045 + Math.random() * 0.06, 0);
+        emit(x - (vx / n) * f * 0.42, y + f * 0.03, z - (vz / n) * f * 0.42, 0.13 * (1 - f * 0.5) + Math.random() * 0.05, [hot, hot * (0.42 - 0.2 * f), hot * (0.16 - 0.12 * f), 1], [vx * 0.93, 0.2, vz * 0.93], 3, 0.045 + Math.random() * 0.06, 0);
       }
     },
     spark(x, y, z, vx, vz, count) {
@@ -296,7 +296,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         if (v[o + 3] > 0.5) {
           v[o + 1] -= 9.8 * dt;
           if (p[o + 1] < groundAt(p[o + 1])) v[o + 1] = Math.abs(v[o + 1]) * 0.4;
-          if (v[o + 3] < 1.5) {
+          if (v[o + 3] !== 2) {
             col.array[o] *= 1 - dt * 2.2;
             col.array[o + 1] *= 1 - dt * 3.4;
           }

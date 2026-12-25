@@ -8,9 +8,9 @@ import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 import { lineDriver } from './grandprix-policies';
 
 const DT = 1 / 120;
-const start = (id: CircuitId, o: { laps?: number; alone?: boolean; damage?: boolean; seed?: number } = {}): Session => {
+const start = (id: CircuitId, o: { laps?: number; alone?: boolean; damage?: boolean; seed?: number; wet?: boolean } = {}): Session => {
   const all = entriesOf(newCareer());
-  const s = createSession(buildTrack(id), { mode: 'race', laps: o.laps ?? 3, entries: o.alone ? all.filter(e => e.player) : all, difficulty: 'rookie', seed: o.seed ?? 4, damage: o.damage ?? true });
+  const s = createSession(buildTrack(id, Boolean(o.wet)), { mode: 'race', laps: o.laps ?? 3, entries: o.alone ? all.filter(e => e.player) : all, difficulty: 'rookie', seed: o.seed ?? 4, damage: o.damage ?? true });
   s.phase = 'live';
   return s;
 };
@@ -182,6 +182,15 @@ describe('the pit lane', () => {
     expect(jump).toBeLessThan(1.2);
     drive(s, () => s.phase === 'done');
     expect(me.bestLap).toBeGreaterThan(30);
+  });
+
+  it.each(SEASON)('can be reached by steering in the rain at %s', id => {
+    const s = start(id, { alone: true, wet: true });
+    const me = s.cars[0];
+    drive(s, () => me.lap === 0 && me.dist > 300);
+    callPit(s);
+    const seen = drive(s, e => e.some(q => q.type === 'pit' && q.phase === 'go') || s.phase === 'done');
+    expect(seen.filter(e => e.type === 'pit').map(e => (e.type === 'pit' ? e.phase : ''))).toEqual(['in', 'stop', 'go']);
   });
 
   it('costs less than twenty-five seconds for tyres alone', () => {

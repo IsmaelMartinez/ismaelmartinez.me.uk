@@ -136,7 +136,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
 
   const build = (first: TeamId): { root: THREE.Group; team: TeamId; busy: number; wear(id: TeamId): void; step(cars: Racer[], dt: number, eye: THREE.Vector3): void } => {
     const root = new THREE.Group();
-    const people = keep(createTroupe(figure, CREW));
+    const people = keep(createTroupe(figure, CREW, true, pitSide(t) < 0));
     root.add(people.mesh);
     const solid = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
       const o = new THREE.Mesh(g, m);

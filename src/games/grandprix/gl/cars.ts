@@ -134,10 +134,14 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     m.userData.dirt = { value: 0 };
     return m;
   };
-  const finish = (still: boolean): THREE.MeshStandardMaterial =>
-    keep(mats.car(soiled(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, side: THREE.DoubleSide })), true, still));
+  const finish = (still: boolean, inside = false): THREE.MeshStandardMaterial => {
+    const m = new THREE.MeshStandardMaterial({ name: inside ? 'inside' : 'trim', vertexColors: true, side: THREE.DoubleSide });
+    return keep(mats.car(inside ? m : soiled(m), true, still));
+  };
   const trimMat = finish(false);
   const trimMine = finish(true);
+  /** The driver and what the driver holds stay clean. */
+  const cleanMine = finish(true, true);
 
   const shadow = keep(contactShadow());
   const shadowMat = keep(new THREE.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -158,6 +162,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       mats.car(soiled(new THREE.MeshPhysicalMaterial({ name: 'paint', map, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.035, side: THREE.DoubleSide })), false, mine)
     );
     const trims = mine ? trimMine : trimMat;
+    const clean = mine ? cleanMine : trimMat;
     const root = new THREE.Group();
     root.rotation.order = 'YZX';
     const near = new THREE.Group();
@@ -179,13 +184,13 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const crew = (name: string, arms: string): THREE.Group => {
       const g = new THREE.Group();
       const rest = merge([...part(name), ...part(arms)], ['helmet', 'visor'], { suit });
-      if (rest) g.add(mesh(keep(rest), trims, false));
+      if (rest) g.add(mesh(keep(rest), clean, false));
       const head = new THREE.Group();
       head.name = 'head';
       const visor = merge(part(name).filter(p => p.material === 'visor'), []);
-      if (visor) head.add(mesh(keep(visor), trims, false));
+      if (visor) head.add(mesh(keep(visor), clean, false));
       const fittings = merge(part(name.replace('driver', 'lid')), []);
-      if (fittings) head.add(mesh(keep(fittings), trims, false));
+      if (fittings) head.add(mesh(keep(fittings), clean, false));
       const own = part(name).find(p => p.material === 'helmet');
       if (own) head.add(mesh(keep(wrapHelmet(own.geometry)), shell, false));
       g.add(head);
@@ -195,14 +200,14 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     near.add(driver);
     let hands: CarView['hands'] = null;
     if (mine) {
-      const own = createHands(keep(merge(part('steer'), [], { suit, glove: gloves(e.driver.helmet) }, 0.45)!), trims, suit, keep);
+      const own = createHands(keep(merge(part('steer'), [], { suit, glove: gloves(e.driver.helmet) }, 0.45)!), clean, suit, keep);
       near.add(own.group);
       hands = own.turn;
       const glass = part('body').find(p => p.material === 'mirror');
       if (glass) near.add(mesh(keep(mirrorUv(glass.geometry.clone())), keep(mirrorGlass(rear)), false));
       const face = part('body').find(p => p.material === 'dash');
       if (face) near.add(mesh(keep(dashUv(face.geometry.clone())), keep(mirrorGlass(dash.texture)), false));
-    } else near.add(mesh(wheel, trims, false));
+    } else near.add(mesh(wheel, clean, false));
     far.add(crew('driver_far', 'arms_far'));
 
     const glow = keep(mats.car(new THREE.MeshStandardMaterial({ name: 'disc', vertexColors: true, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0 }), true, mine));

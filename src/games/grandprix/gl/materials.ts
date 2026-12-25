@@ -501,7 +501,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           .replace('#include <common>', '#include <common>\nvarying vec3 vO; uniform float dirt;')
           .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
             float mud1 = texture2D(detail, vec2(vO.x * 0.55, vO.y * 2.1 + vO.z * 1.7)).g, mud2 = texture2D(detail, vO.xz * 2.3 + vO.y * 1.9).b;
-            float mud = clamp(dirt * 1.25 * (0.35 + 0.65 * smoothstep(0.85, 0.05, vO.y)) - 0.62 * mud1 - 0.35 * mud2 + 0.36 * dirt, 0.0, 0.88);
+            float mud = clamp(dirt * 1.25 * (0.35 + 0.65 * smoothstep(0.85, 0.05, vO.y)) - 0.62 * mud1 - 0.35 * mud2 + 0.36 * dirt, 0.0, 0.74);
+            // Not down in the cockpit. The wheels, drawn about their own axles, never reach that high.
+            mud *= 1.0 - smoothstep(0.34, 0.27, abs(vO.z)) * smoothstep(0.35, 0.4, vO.y) * smoothstep(-0.5, -0.35, vO.x) * smoothstep(0.95, 0.75, vO.x);
             diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(new THREE.Color(def.wet ? 0x4b3b28 : 0x8b7350))} * (0.6 + 0.7 * mud2), mud);`);
       }
       if (fin) {

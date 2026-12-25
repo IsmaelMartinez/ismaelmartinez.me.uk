@@ -235,12 +235,15 @@ const tools = [
     50% { filter: brightness(1.35); }
   }
 
+  /* Mixed with the theme's own text colour, so the same hue darkens on the
+     light page and lifts on the dark one. */
   .score-value {
-    color: #38bdf8;
+    color: color-mix(in srgb, #0ea5e9 62%, var(--color-text));
   }
 
-  .score-value.money {
-    color: #4ade80;
+  .score-value.money,
+  .tool-cost {
+    color: color-mix(in srgb, #16a34a 66%, var(--color-text));
   }
 
   .objective-bar {
@@ -291,6 +294,33 @@ const tools = [
 
   .overlay-content {
     max-width: 520px;
+  }
+
+  /* The sea carries on under the board where a phone's play area is taller
+     than the canvas. */
+  .game-area {
+    background: #259fdc;
+  }
+
+  /* The instructions run to eight lines, so the start card is wide, tight and
+     set small: the town behind it is the better advert, so the card sits low
+     and leaves the skyline clear, and the button has to be on screen without
+     scrolling in all three languages. */
+  #start-overlay .overlay-content {
+    max-width: 600px;
+    margin: auto auto var(--space-xs);
+    padding: var(--space-md) var(--space-lg);
+  }
+
+  #start-overlay .play-icon {
+    font-size: 2rem;
+    margin-bottom: var(--space-xs);
+  }
+
+  #start-overlay p {
+    margin-bottom: var(--space-md);
+    font-size: 0.875rem;
+    line-height: 1.5;
   }
 
   .overlay-content h2 {
@@ -370,7 +400,6 @@ const tools = [
   .tool-cost {
     font-size: 0.7rem;
     font-weight: 700;
-    color: #4ade80;
   }
 
   .side-controls {
@@ -479,7 +508,52 @@ const tools = [
     cursor: default;
   }
 
+  /* The result carries the score table and the button to go again, so the
+     words above them are kept short. */
+  #over-overlay .overlay-content {
+    padding: var(--space-sm) var(--space-lg) var(--space-md);
+  }
+
+  #over-overlay .play-icon {
+    display: inline-block;
+    font-size: 1.5rem;
+    margin: 0 var(--space-xs) 0 0;
+  }
+
+  #over-overlay h2 {
+    display: inline-block;
+    font-size: 1.4rem;
+    margin-bottom: var(--space-xs);
+  }
+
+  #over-overlay p {
+    margin-bottom: var(--space-xs);
+    font-size: 0.9rem;
+  }
+
   @media (max-width: 600px) {
+    #start-overlay {
+      padding: var(--space-md);
+    }
+
+    #start-overlay .overlay-content {
+      padding: 0.75rem;
+    }
+
+    #start-overlay .play-icon {
+      display: none;
+    }
+
+    #start-overlay p {
+      margin-bottom: 0.6rem;
+      font-size: 0.75rem;
+      line-height: 1.4;
+    }
+
+    #start-overlay .btn-large {
+      padding: 0.7rem var(--space-xl);
+    }
+
     .game-header h1 {
       width: 100%;
       justify-content: center;
@@ -492,15 +566,30 @@ const tools = [
 
     .controls {
       flex-direction: column;
+      /* A wrapping column sizes itself to its widest line, which pushed the
+         tools and the demand bars off both edges of the phone. */
+      flex-wrap: nowrap;
       align-items: stretch;
     }
 
     .toolbar {
-      justify-content: center;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .tool-btn {
+      min-width: 0;
+      padding: var(--space-xs) 2px;
     }
 
     .side-controls {
       justify-content: center;
+      flex-wrap: wrap;
+      gap: var(--space-md);
+    }
+
+    .run-controls {
+      margin-left: 0;
     }
   }
 </style>

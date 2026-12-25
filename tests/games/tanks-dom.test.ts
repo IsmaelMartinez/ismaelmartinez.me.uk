@@ -403,3 +403,24 @@ describe('Tank Duel music answers the match (#379, #415)', () => {
     expect(TANKS_MUSIC.stingers?.roundStart).toBeDefined();
   });
 });
+
+describe('the start card after a finished match', () => {
+  it('leaves none of the last match\'s tanks to fall onto a newly picked arena', () => {
+    click('two-player-btn');
+    loseRound(1);
+    nextRound();
+    loseRound(1);
+    nextRound();
+    loseRound(1);
+    const tick = vi.spyOn(matchModule, 'tickMatch');
+    frames.step(1);
+    const match = tick.mock.calls[0][0];
+    expect(match.tanks).toHaveLength(2);
+
+    click('play-again-btn');
+    pickArena('canyon');
+    expect(match.tanks).toHaveLength(0);
+    click('two-player-btn');
+    expect(match.tanks).toHaveLength(2);
+  });
+});

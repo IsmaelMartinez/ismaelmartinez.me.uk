@@ -2,7 +2,8 @@
  * Snake — classic grid snake with smooth, interpolated movement.
  *
  * Pure rules live in logic.ts; this module owns DOM wiring, the fixed-step
- * loop, and canvas rendering. It expects the markup defined in
+ * loop, and what is drawn when; scene.ts paints the garden and creature.ts the
+ * snake and its fruit. It expects the markup defined in
  * src/pages/[lang]/fun/snake.astro.
  */
 import {
@@ -14,17 +15,16 @@ import {
   wireSoundToggles,
   createEffects,
   hash01,
-  shadeColor,
   mountCabinet,
   listenUntilSwap
 } from '../engine';
 import { BASE_TEMPO, BUZZER, SNAKE_MUSIC, stingerSeconds, tempoForStep } from './music';
 import {
   COLS,
-  ROWS,
   ARENA_WALLS,
   BONUS_TICKS,
   BONUS_POINTS,
+  WALL_GRACE_STEPS,
   FOOD_POINTS,
   createSnakeState,
   queueDirection,
@@ -33,13 +33,38 @@ import {
   type SnakeState,
   type Vec
 } from './logic';
+import {
+  BOARD,
+  CELL,
+  CLOUD_H,
+  CLOUD_W,
+  MARGIN,
+  SIZE,
+  drawOverhead,
+  drawWall,
+  drawWarning,
+  paintCloud,
+  paintGround
+} from './scene';
+import { drawApple, drawBonus, drawSnake } from './creature';
 
-const CELL = 20;
-const WIDTH = COLS * CELL;
-const HEIGHT = ROWS * CELL;
 const DEATH_DELAY = 0.9; // seconds between dying and the game-over overlay
-/** Mossy stone for the arena walls, so they belong in the garden. */
-const WALL_BASE = '#2f4f3f';
+/** Seconds for a new part of the garden to spread out from the apple that brought it. */
+const REVEAL = 0.6;
+/** How fast a swallowed apple travels down the body, in cells a second. */
+const SWALLOW_SPEED = 9;
+/** The lap the title-screen snake runs round the start card, and its length in cells. */
+const LAP: readonly Vec[] = (() => {
+  const cells: Vec[] = [];
+  const near = 1;
+  const far = COLS - 2;
+  for (let x = near; x < far; x++) cells.push({ x, y: near });
+  for (let y = near; y < far; y++) cells.push({ x: far, y });
+  for (let x = far; x > near; x--) cells.push({ x, y: far });
+  for (let y = far; y > near; y--) cells.push({ x: near, y });
+  return cells;
+})();
+const LAP_LENGTH = 11;
 
 const DIRECTIONS: Record<string, Vec> = {
   up: { x: 0, y: -1 },
@@ -87,12 +112,37 @@ export function initSnakeGame(): void {
   let state: SnakeState = createSnakeState();
   let prevSnake: Vec[] = state.snake.map(s => ({ ...s }));
 
-  // The board (base fill, checkerboard, vignette, standing walls) only changes
-  // when the arena ladder claims a cell, so it's baked and rebuilt on those
-  // steps instead of re-filling the checker pattern and a full-canvas radial
-  // gradient every frame.
-  const boardLayer = createStaticLayer(WIDTH, HEIGHT, paintBoard);
-  setupHiDpiCanvas(canvas, ctx, WIDTH, HEIGHT, { onApply: boardLayer.rebuild });
+  // One bake of scenery per rung. A garden is thousands of small marks, far too
+  // many to lay down between two steps of a run, so the later ones are baked a
+  // frame at a time behind the start card (see `bakeAhead`). `boardLayer` is the
+  // current garden plus the standing walls, so a wall setting costs one blit.
+  const grounds = ARENA_WALLS.map((_, arena) => createStaticLayer(SIZE, SIZE, c => paintGround(c, arena)));
+  const baked = new Set<number>();
+  let bakeDpr = 1;
+  let lastArena = 0;
+  const bake = (arena: number) => {
+    if (baked.has(arena)) return;
+    baked.add(arena);
+    grounds[arena].rebuild(bakeDpr);
+  };
+  const boardLayer = createStaticLayer(SIZE, SIZE, c => {
+    bake(state.arena);
+    grounds[state.arena].draw(c);
+    c.save();
+    c.translate(MARGIN, MARGIN);
+    for (const i of state.walls) drawWall(c, i);
+    c.restore();
+  });
+  const cloud = createStaticLayer(CLOUD_W, CLOUD_H, paintCloud);
+  setupHiDpiCanvas(canvas, ctx, SIZE, SIZE, {
+    onApply: dpr => {
+      bakeDpr = dpr;
+      baked.clear();
+      boardLayer.rebuild(dpr);
+      cloud.rebuild(dpr);
+    }
+  });
+  const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   let phase: Phase = 'idle';
   let paused = false;
@@ -100,8 +150,12 @@ export function initSnakeGame(): void {
   let deathTimer = 0;
   let clock = 0;
   let shake = 0;
+  // Drawing state only: nothing below is read by the rules.
+  let reveal = 0;
+  let revealFrom = { x: BOARD / 2, y: BOARD / 2 };
+  let bulges: number[] = [];
   const fx = createEffects({
-    floaterSize: 13,
+    floaterSize: 17,
     floaterRise: 28,
     floaterLife: 0.9
   });
@@ -145,7 +199,7 @@ export function initSnakeGame(): void {
     then?.();
   }
 
-  function burst(x: number, y: number, color: string, count: number) {
+  function burst(x: number, y: number, colors: readonly string[], count: number) {
     // Snake's pops predate the shared radial burst: uniform 40–150 px/s
     // speeds, jittered lifetimes, drag instead of gravity, round dots —
     // the spawn math stays local and hands finished particles to emit().
@@ -159,9 +213,28 @@ export function initSnakeGame(): void {
         vy: Math.sin(angle) * speed,
         life: 0.45 + Math.random() * 0.3,
         maxLife: 0.75,
-        color,
+        color: colors[i % colors.length],
         size: 2.5,
         drag: 2.5,
+        shape: 'circle'
+      });
+    }
+  }
+
+  /** Dust kicked up as a wall drops into place. Hashed, so it draws nothing from the run's random stream. */
+  function dust(i: number) {
+    for (let k = 0; k < 5; k++) {
+      const a = hash01(i, k) * Math.PI * 2;
+      fx.emit({
+        x: px(i % COLS) + Math.cos(a) * 9,
+        y: px(Math.floor(i / COLS)) + Math.sin(a) * 9,
+        vx: Math.cos(a) * 45,
+        vy: Math.sin(a) * 45,
+        life: 0.4 + hash01(i, k + 9) * 0.2,
+        maxLife: 0.7,
+        color: k % 2 ? '#fff6e0' : '#d8c4a0',
+        size: 2.2 + hash01(i, k + 20) * 1.4,
+        drag: 3,
         shape: 'circle'
       });
     }
@@ -184,6 +257,9 @@ export function initSnakeGame(): void {
     syncArena();
     // A new run opens on the empty board, so the bake has to drop the walls
     // the last run finished behind.
+    reveal = 0;
+    bulges = [];
+    grounds.forEach((_, arena) => bake(arena));
     boardLayer.rebuild();
     overlay.style.display = 'none';
     gameOverOverlay.style.display = 'none';
@@ -205,7 +281,7 @@ export function initSnakeGame(): void {
     deathTimer = 0;
     shake = 0.4;
     const head = state.snake[0];
-    burst(px(head.x), px(head.y), '#f87171', 26);
+    burst(px(head.x), px(head.y), ['#ffffff', '#ffd166', '#8f9dff'], 26);
     // The buzzer's own crash ends the run's music: playEnding stops the tune
     // under it and closes the music once it has sounded, so no solo is needed.
     // A walls ring still sounding goes with it, and must not hand the buzzer
@@ -219,11 +295,20 @@ export function initSnakeGame(): void {
     }
   }
 
+  /** Swaps the scenery for the new rung's and starts it spreading from the apple that brought it. */
+  function openGarden(from: Vec) {
+    lastArena = state.arena - 1;
+    boardLayer.rebuild();
+    revealFrom = { x: px(from.x), y: px(from.y) };
+    reveal = still ? 0 : REVEAL;
+  }
+
   function advance() {
     prevSnake = state.snake.map(s => ({ ...s }));
     const foodBefore = state.food;
     const arenaBefore = state.arena;
     const wallsBefore = state.walls.size;
+    const claimed = [...state.pendingWalls.keys()];
     const eatenBefore = state.foodsEaten;
     const event = step(state);
     // The music follows the snake: every apple tightens the step, and the
@@ -232,27 +317,33 @@ export function initSnakeGame(): void {
     const head = state.snake[0];
     // Walls grow both when a rung arrives and, later, as claimed cells are
     // vacated — either way the bake is stale and has to be redrawn.
-    if (state.walls.size !== wallsBefore) boardLayer.rebuild();
+    if (state.walls.size !== wallsBefore) {
+      boardLayer.rebuild();
+      for (const i of claimed) if (state.walls.has(i)) dust(i);
+    }
     if (state.arena !== arenaBefore) {
       syncArena();
+      openGarden(foodBefore);
       // A rung only arrives on an apple, so the eat effect below already marks
       // it for a player with the music off; the stinger is the music's answer.
       solo('walls', () => audio.setLayer(BUZZER, true, 0));
-      addFloater(WIDTH / 2, HEIGHT / 2, arenaAdvanceText, '#7dd3fc');
-      burst(WIDTH / 2, HEIGHT / 2, '#7dd3fc', 22);
+      addFloater(BOARD / 2, BOARD / 2, arenaAdvanceText, '#ffe08a', { life: 1.2, rise: 14 });
+      burst(BOARD / 2, BOARD / 2, ['#ffb0dc', '#ffffff', '#c79bff'], 22);
     }
     if (event === 'died') {
       die();
     } else if (event === 'ate') {
       scoreEl.textContent = state.score.toString();
       audio.playSfx('score');
-      burst(px(foodBefore.x), px(foodBefore.y), '#f87171', 10);
-      addFloater(px(foodBefore.x), px(foodBefore.y) - 6, `+${FOOD_POINTS}`, '#4ade80');
+      bulges.push(0);
+      burst(px(foodBefore.x), px(foodBefore.y), ['#ff5a4f', '#fff1d6', '#8ee06a'], 10);
+      addFloater(px(foodBefore.x), px(foodBefore.y) - 16, `+${FOOD_POINTS}`, '#ffffff');
     } else if (event === 'ate-bonus') {
       scoreEl.textContent = state.score.toString();
       audio.playSfx('score');
-      burst(px(head.x), px(head.y), '#facc15', 18);
-      addFloater(px(head.x), px(head.y) - 6, `+${BONUS_POINTS}`, '#facc15');
+      bulges.push(0);
+      burst(px(head.x), px(head.y), ['#ffdf8a', '#ffffff', '#ffa62b'], 18);
+      addFloater(px(head.x), px(head.y) - 16, `+${BONUS_POINTS}`, '#ffe08a', { size: 22 });
     }
   }
 
@@ -260,11 +351,14 @@ export function initSnakeGame(): void {
     clock += dt;
     shake = Math.max(0, shake - dt);
 
+    if (!paused) reveal = Math.max(0, reveal - dt);
+
     fx.update(dt);
     if (soloEnds && (soloLeft -= dt) <= 0) settleSolo();
 
     if (phase === 'play' && !paused) {
       moveTimer += dt;
+      bulges = bulges.map(d => d + dt * SWALLOW_SPEED).filter(d => d < state.snake.length);
       const interval = stepInterval(state.foodsEaten);
       while (moveTimer >= interval && phase === 'play') {
         moveTimer -= interval;
@@ -289,233 +383,91 @@ export function initSnakeGame(): void {
 
   // --- Rendering ---
 
-  function paintBoard(target: CanvasRenderingContext2D) {
-    target.fillStyle = '#101613';
-    target.fillRect(0, 0, WIDTH, HEIGHT);
-    target.fillStyle = 'rgba(255, 255, 255, 0.025)';
-    for (let y = 0; y < ROWS; y++) {
-      for (let x = (y % 2); x < COLS; x += 2) {
-        target.fillRect(x * CELL, y * CELL, CELL, CELL);
-      }
+  /** The snake as the rules have it, part way through its current step. */
+  function drawPlayer(t: number) {
+    const { snake, food, bonus } = state;
+    // The cell the tail is leaving is still part of the trail until the step
+    // completes; an apple keeps the tail where it is instead.
+    const leaving = prevSnake.length === snake.length ? prevSnake[prevSnake.length - 1] : null;
+    const last = snake.length - 1;
+    const tail = leaving ? last + 1 - t : last;
+    const goal = bonus?.pos ?? (food.x >= 0 ? food : null);
+    drawSnake(ctx, {
+      trail: leaving ? [...snake, leaving] : snake,
+      head: 1 - t,
+      tail,
+      bulges,
+      gaze: goal && { x: px(goal.x), y: px(goal.y) },
+      clock,
+      still,
+      dead: phase === 'dying' || phase === 'over' ? (phase === 'over' ? DEATH_DELAY : deathTimer) : null
+    });
+  }
+
+  /** Before a run the snake has the garden to itself, and laps the start card. */
+  function drawLap() {
+    const s = still ? 14 : clock * 5;
+    const front = Math.floor(s) + 1;
+    const trail: Vec[] = [];
+    for (let k = 0; k <= LAP_LENGTH + 1; k++) trail.push(LAP[(front - k + LAP.length * 2) % LAP.length]);
+    const head = front - s;
+    drawSnake(ctx, { trail, head, tail: head + LAP_LENGTH, bulges: [], gaze: null, clock, still, dead: null });
+  }
+
+  function drawGarden() {
+    if (reveal <= 0) {
+      boardLayer.draw(ctx);
+      return;
     }
-    // Mossy vignette pulls the eye to the centre of the garden.
-    const vignette = target.createRadialGradient(
-      WIDTH / 2, HEIGHT / 2, HEIGHT * 0.42,
-      WIDTH / 2, HEIGHT / 2, HEIGHT * 0.85
-    );
-    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vignette.addColorStop(1, 'rgba(2, 12, 6, 0.5)');
-    target.fillStyle = vignette;
-    target.fillRect(0, 0, WIDTH, HEIGHT);
-
-    for (const i of state.walls) drawWall(target, i);
-  }
-
-  /**
-   * One block of arena wall: a hashed stone shade so a run of them never reads
-   * as one flat bar, a lit top rim, and a dark grounding edge — the arcade's
-   * outline recipe at Snake's cell size.
-   */
-  function drawWall(target: CanvasRenderingContext2D, i: number) {
-    const x = (i % COLS) * CELL;
-    const y = Math.floor(i / COLS) * CELL;
-    const shade = 0.88 + hash01(i, 31) * 0.24;
-    target.fillStyle = shadeColor(WALL_BASE, shade);
-    target.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
-    target.fillStyle = shadeColor(WALL_BASE, shade * 1.5);
-    target.fillRect(x + 1, y + 1, CELL - 2, 2);
-    target.fillStyle = 'rgba(4, 12, 7, 0.75)';
-    target.fillRect(x + 1, y + CELL - 3, CELL - 2, 2);
-    // A mortar seam, offset per cell, so the coursing looks laid rather than
-    // stamped.
-    target.fillStyle = 'rgba(4, 12, 7, 0.35)';
-    target.fillRect(x + 4 + Math.floor(hash01(i, 7) * 10), y + 4, 1, CELL - 8);
-  }
-
-
-  /** Soft contact shadow under round pieces (apple, bonus, snake head). */
-  function drawShadow(cx: number, cy: number, r: number) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    // The old garden, with the new one opening across it in a widening circle.
+    // Walls are drawn live here, since they may set before the circle closes.
+    const t = 1 - reveal / REVEAL;
+    const x = revealFrom.x + MARGIN;
+    const y = revealFrom.y + MARGIN;
+    const r = t * t * SIZE * 1.45;
+    grounds[lastArena].draw(ctx);
+    ctx.save();
     ctx.beginPath();
-    ctx.ellipse(cx, cy + r * 0.75, r * 0.85, r * 0.32, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // A short red palette so consecutive apples aren't stamped copies; the pick
-  // is hashed off the fruit's board cell, so it's stable while the apple sits.
-  const APPLE_REDS = ['#ef4444', '#e23a3a', '#f75555'];
-
-  // Precomputed scale-dot shades (0.40–0.72 alpha) so the hashed per-segment
-  // pick is an array index, not a per-frame string build.
-  const SCALE_SHADES = [
-    'rgba(6, 78, 59, 0.40)',
-    'rgba(6, 78, 59, 0.48)',
-    'rgba(6, 78, 59, 0.56)',
-    'rgba(6, 78, 59, 0.64)',
-    'rgba(6, 78, 59, 0.72)'
-  ];
-
-  function drawApple(cx: number, cy: number, seed: number) {
-    const pulse = 1 + 0.07 * Math.sin(clock * 5);
-    const r = (CELL / 2 - 3) * pulse;
-    drawShadow(cx, cy, r + 2);
-    const body = APPLE_REDS[Math.floor(hash01(seed, 1) * APPLE_REDS.length)];
-    ctx.fillStyle = body;
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip();
+    grounds[state.arena].draw(ctx);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(cx, cy + 1, r, 0, Math.PI * 2);
-    ctx.fill();
-    // Dark grounding rim across the lower belly, for outline discipline.
-    ctx.strokeStyle = shadeColor(body, 0.55);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy + 1, r - 0.75, 0.16 * Math.PI, 0.84 * Math.PI);
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.stroke();
-    // Leaf — hashed side and angle.
-    const side = hash01(seed, 2) < 0.5 ? 1 : -1;
-    const leafAngle = -0.6 * side + (hash01(seed, 4) - 0.5) * 0.5;
-    ctx.fillStyle = '#4ade80';
-    ctx.beginPath();
-    ctx.ellipse(cx + 2.5 * side, cy - r, 3.5, 1.8, leafAngle, 0, Math.PI * 2);
-    ctx.fill();
-    // Shine — a main highlight plus a hashed second speck on some apples.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.35, cy - r * 0.3, r * 0.22, 0, Math.PI * 2);
-    ctx.fill();
-    if (hash01(seed, 3) < 0.5) {
-      ctx.beginPath();
-      ctx.arc(cx + r * 0.22, cy - r * 0.42, r * 0.12, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.save();
+    ctx.translate(MARGIN, MARGIN);
+    for (const i of state.walls) drawWall(ctx, i);
+    ctx.restore();
   }
 
-  function drawBonus(cx: number, cy: number, ticksLeft: number, seed: number) {
-    const pulse = 1 + 0.12 * Math.sin(clock * 7);
-    const r = (CELL / 2 - 2) * pulse;
-    drawShadow(cx, cy, r + 1);
-    // Timer ring counts down the bonus lifetime
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, CELL / 2 + 2, -Math.PI / 2, -Math.PI / 2 + (ticksLeft / BONUS_TICKS) * Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#facc15';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    // Dark grounding rim on the lower belly.
-    ctx.strokeStyle = shadeColor('#facc15', 0.6);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r - 0.75, 0.16 * Math.PI, 0.84 * Math.PI);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.beginPath();
-    ctx.arc(cx - r * 0.3, cy - r * 0.3, r * 0.25, 0, Math.PI * 2);
-    ctx.fill();
-    // Hashed sparkle specks so each bonus twinkles differently.
-    const sparkles = 2 + Math.floor(hash01(seed, 5) * 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-    for (let k = 0; k < sparkles; k++) {
-      const a = hash01(seed, k + 6) * Math.PI * 2;
-      const rr = r * (0.35 + hash01(seed, k + 9) * 0.4);
-      ctx.fillRect(cx + Math.cos(a) * rr - 0.5, cy + Math.sin(a) * rr - 0.5, 1, 1);
+  /** The engine's floaters in outlined letters, since bare ones wash out on a sunlit lawn. */
+  function drawFloaters() {
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#1d2a3a';
+    ctx.lineWidth = 4;
+    for (const f of fx.floaters) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.life / 0.4));
+      ctx.font = `bold ${f.size}px monospace`;
+      const y = Math.max(4, f.y); // one that rises off the top row stays on the canvas
+      ctx.strokeText(f.text, f.x, y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, y);
     }
+    ctx.globalAlpha = 1;
   }
 
-  /** Interpolated pixel centre of segment i between the last two steps. */
-  function segmentPos(i: number, t: number): { x: number; y: number } {
-    const cur = state.snake[i];
-    const prev = prevSnake[Math.min(i, prevSnake.length - 1)] ?? cur;
-    return {
-      x: px(prev.x) + (px(cur.x) - px(prev.x)) * t,
-      y: px(prev.y) + (px(cur.y) - px(prev.y)) * t
-    };
-  }
-
-  function drawSnake(t: number) {
-    const points = state.snake.map((_, i) => segmentPos(i, t));
-    const flash = phase === 'dying' && Math.floor(deathTimer * 12) % 2 === 0;
-
-    if (points.length > 1) {
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      // Build the tube centreline once, then re-stroke it at each width — the
-      // path persists across stroke() calls, so a long snake doesn't pay to
-      // rebuild the polyline per layer.
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
-      if (flash) {
-        ctx.strokeStyle = '#fca5a5';
-        ctx.lineWidth = CELL - 3;
-        ctx.stroke();
-        ctx.strokeStyle = '#fee2e2';
-        ctx.lineWidth = CELL - 9;
-        ctx.stroke();
-      } else {
-        // A dark→mid→lit width ramp: a grounding outline edge, the body, and a
-        // lit core, so the tube reads with value contrast instead of two flats.
-        ctx.strokeStyle = '#052e16';
-        ctx.lineWidth = CELL - 1;
-        ctx.stroke();
-        ctx.strokeStyle = '#166534';
-        ctx.lineWidth = CELL - 3;
-        ctx.stroke();
-        ctx.strokeStyle = '#22c55e';
-        ctx.lineWidth = CELL - 8;
-        ctx.stroke();
-        // Scale banding: a chevron dot on every other segment, its shade hashed
-        // off the head-distance index so the scales vary yet stay stable per
-        // body position (anchored to the head, not crawling).
-        for (let i = 2; i < points.length; i += 2) {
-          ctx.fillStyle = SCALE_SHADES[Math.floor(hash01(i, 3) * SCALE_SHADES.length)];
-          ctx.beginPath();
-          ctx.arc(points[i].x, points[i].y, CELL / 2 - 7, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    }
-
-    // Head with direction-facing eyes
-    const head = points[0];
-    const heading = state.direction;
-    ctx.fillStyle = flash ? '#fff' : '#4ade80';
-    ctx.beginPath();
-    ctx.arc(head.x, head.y, CELL / 2 - 1, 0, Math.PI * 2);
-    ctx.fill();
-    if (!flash) {
-      // Dark grounding ring + a crown highlight so the head sits proud of the
-      // body instead of merging into the tube.
-      ctx.strokeStyle = '#052e16';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(head.x, head.y, CELL / 2 - 1.5, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-      ctx.beginPath();
-      ctx.arc(head.x - heading.x * 2, head.y - heading.y * 2 - 2, CELL / 2 - 5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const side = { x: -heading.y, y: heading.x };
-    const eyeForward = 3.5;
-    const eyeSide = 4.5;
-    ctx.fillStyle = '#052e16';
-    for (const dir of [1, -1]) {
-      ctx.beginPath();
-      ctx.arc(
-        head.x + heading.x * eyeForward + side.x * eyeSide * dir,
-        head.y + heading.y * eyeForward + side.y * eyeSide * dir,
-        2.4,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
-    }
+  /** Bakes the next unbaked garden, one to a frame, while nothing is being played. */
+  function bakeAhead() {
+    const next = grounds.findIndex((_, arena) => !baked.has(arena));
+    if (next >= 0) bake(next);
   }
 
   function render() {
+    if (phase === 'idle') bakeAhead();
     ctx.save();
     if (shake > 0) {
       // Whole-pixel jitter keeps the board blit on the device-pixel grid —
@@ -526,35 +478,51 @@ export function initSnakeGame(): void {
       );
     }
 
-    boardLayer.draw(ctx);
-    // Claimed-but-not-yet-solid cells pulse as ghosts, so the player can see
-    // where the walls are about to land and steer clear.
-    if (state.pendingWalls.size > 0) {
-      ctx.globalAlpha = 0.32 + 0.16 * Math.sin(clock * 6);
-      for (const i of state.pendingWalls.keys()) drawWall(ctx, i);
-      ctx.globalAlpha = 1;
+    drawGarden();
+    ctx.translate(MARGIN, MARGIN);
+
+    // Claimed-but-not-yet-solid cells wear hazard stripes, so the player can
+    // see where the walls are about to land and steer clear.
+    for (const [i, left] of state.pendingWalls) {
+      drawWarning(ctx, i, 1 - left / WALL_GRACE_STEPS, clock, still);
     }
-    if (state.food.x >= 0) {
-      drawApple(px(state.food.x), px(state.food.y), state.food.x * COLS + state.food.y);
+    if (state.food.x >= 0 && phase !== 'idle') {
+      drawApple(ctx, px(state.food.x), px(state.food.y), state.food.x * COLS + state.food.y, clock, still);
     }
     if (state.bonus) {
       const { pos, ticksLeft } = state.bonus;
-      drawBonus(px(pos.x), px(pos.y), ticksLeft, pos.x * COLS + pos.y);
+      drawBonus(ctx, px(pos.x), px(pos.y), ticksLeft / BONUS_TICKS, pos.x * COLS + pos.y, clock, still);
     }
 
     const interval = stepInterval(state.foodsEaten);
-    const t = phase === 'play' && !paused ? Math.min(1, moveTimer / interval) : 1;
-    drawSnake(t);
+    if (phase === 'idle') drawLap();
+    else drawPlayer(phase === 'play' ? Math.min(1, moveTimer / interval) : 1);
 
-    ctx.textAlign = 'center';
-    fx.draw(ctx);
+    const airTime = still ? 0 : clock;
+    drawOverhead(ctx, state.arena, airTime);
+    // One cloud's shadow crosses every half minute or so, moved by whole pixels
+    // because a blit between pixels has to be resampled.
+    ctx.save();
+    ctx.translate(
+      Math.round((airTime * 22 + 180) % (SIZE * 1.8)) - CLOUD_W,
+      Math.round(90 + 60 * Math.sin(airTime * 0.05))
+    );
+    cloud.draw(ctx);
+    ctx.restore();
+
+    fx.drawParticles(ctx);
+    drawFloaters();
 
     if (paused && phase === 'play') {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-      ctx.fillRect(0, 0, WIDTH, HEIGHT);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.fillRect(WIDTH / 2 - 14, HEIGHT / 2 - 18, 9, 36);
-      ctx.fillRect(WIDTH / 2 + 5, HEIGHT / 2 - 18, 9, 36);
+      ctx.fillStyle = 'rgba(10, 24, 40, 0.45)';
+      ctx.fillRect(-MARGIN, -MARGIN, SIZE, SIZE);
+      ctx.fillStyle = 'rgba(13, 17, 28, 0.9)';
+      ctx.beginPath();
+      ctx.arc(BOARD / 2, BOARD / 2, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(BOARD / 2 - 14, BOARD / 2 - 18, 9, 36);
+      ctx.fillRect(BOARD / 2 + 5, BOARD / 2 - 18, 9, 36);
     }
 
     ctx.restore();

@@ -13,7 +13,6 @@
  */
 import {
   createGameLoop,
-  createStaticLayer,
   initScoreboard,
   setupHiDpiCanvas,
   createGameAudio,
@@ -22,7 +21,10 @@ import {
   type GameAudio
 } from '../engine';
 import { ACT_MUSIC } from './music';
-import { TerrainBitmap, AIR, BRIDGE, STEEL } from './bitmap';
+import { TerrainBitmap } from './bitmap';
+import { createTerrainArt } from './terrainArt';
+import { createScene, WORLDS } from './scene';
+import { airborne, createArrow, createCrowd, drawBadge, drawCritter, drawFuse, type Pose } from './critterArt';
 import {
   createCritter,
   assignSkill,
@@ -41,11 +43,8 @@ import {
   LEVELS,
   LEVEL_W,
   LEVEL_H,
-  HATCH_W,
   EXIT_H,
-  EXIT_HALF_W,
-  actOf,
-  type Hatch
+  actOf
 } from './levels';
 import { createStallWatch, levelEnding } from './stall';
 import { levelSelectItems, loadClearedLevels, saveClearedLevels } from './progress';
@@ -60,8 +59,8 @@ const NUKE_INTERVAL = 4; // ticks between successive detonations during a nuke
 const CLOCK_URGENT_TICKS = 600;
 
 // Deliberately NOT engine/effects: these debris motes fade on a life*2 ramp
-// and step from 2px to 1px as they die, which the shared module's
-// life/maxLife alpha and fixed sizes can't express at this tiny scale.
+// and shrink as they die, which the shared module's life/maxLife alpha and
+// fixed sizes can't express at this tiny scale.
 interface Particle {
   x: number;
   y: number;
@@ -73,8 +72,7 @@ interface Particle {
 
 /**
  * A floating score readout ("+125 ×3") that drifts up from a rescue.
- * Also deliberately local: drawn twice with a shadow offset for contrast on
- * bright terrain, decays at 0.8× time, and clamps to the level edges at
+ * Also deliberately local: outlined for contrast on a bright sky, decays at 0.8× time, and clamps to the level edges at
  * spawn — none of which the shared floater model carries.
  */
 interface TextPop {
@@ -85,32 +83,22 @@ interface TextPop {
   life: number;
 }
 
-/** Deterministic 2D value hash in [0, 1) — used for star fields and terrain grain. */
-function hash2(x: number, y: number): number {
-  let n = (Math.imul(x | 0, 73856093) ^ Math.imul(y | 0, 19349663)) >>> 0;
-  n = Math.imul(n ^ (n >>> 13), 1274126177) >>> 0;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+/**
+ * A picture left behind by something that happened: a blast, a critter gone
+ * home, a critter lost. Purely for show, and stepped with the particles.
+ */
+interface Moment {
+  kind: 'blast' | 'home' | 'lost';
+  x: number;
+  y: number;
+  dir: 1 | -1;
+  id: number;
+  t: number;
 }
+const MOMENT_TICKS = { blast: 26, home: 22, lost: 60 };
 
-/** Nudges a `#rrggbb` colour lighter (+) or darker (−) and returns an `rgb()` string. */
-function shade(hex: string, amt: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const clamp = (v: number) => Math.max(0, Math.min(255, v + amt));
-  return `rgb(${clamp((n >> 16) & 255)},${clamp((n >> 8) & 255)},${clamp(n & 255)})`;
-}
-
-/** Fills a rolling-hills silhouette across the width at the given ctx fill style. */
-function drawHills(c: CanvasRenderingContext2D, w: number, h: number, baseY: number, amp: number, seed: number): void {
-  c.beginPath();
-  c.moveTo(0, h);
-  for (let x = 0; x <= w; x += 3) {
-    const y = baseY - Math.sin(x * 0.021 + seed) * amp * 0.5 - Math.sin(x * 0.006 + seed * 2) * amp * 0.5;
-    c.lineTo(x, y);
-  }
-  c.lineTo(w, h);
-  c.closePath();
-  c.fill();
-}
+/** A critter that is in no level, for the pictures that only need a pose. */
+const IDLE: Pose = { id: 0, x: 0, y: 0, dir: 1, state: 'walker', floater: false, fallDist: 0, bricks: 0, fuse: -1 };
 
 export function initLemmingsGame(): void {
   const mounted = mountCabinet('lemmings-root');
@@ -168,100 +156,21 @@ export function initLemmingsGame(): void {
   // (e.g. `data-t-hint6` → `dataset.tHint6`); blank for levels without one.
   const hintFor = (index: number): string => root.dataset[`tHint${index}`] ?? '';
 
-  // The terrain and background layers are 1x pixel-art bitmaps that need
-  // nearest-neighbour upscaling; default smoothing would smear them. The
-  // vignette is baked once per DPR change — a full-canvas radial-gradient
-  // fill every frame is the expensive part, and the 1:1 blit keeps the
-  // gradient exactly as smooth as drawing it live.
-  const vignetteLayer = createStaticLayer(LEVEL_W, LEVEL_H, target => {
-    target.fillStyle = makeVignette(target);
-    target.fillRect(0, 0, LEVEL_W, LEVEL_H);
-  });
-  const hiDpi = setupHiDpiCanvas(canvas, ctx, LEVEL_W, LEVEL_H, {
-    smoothing: false,
-    onApply: vignetteLayer.rebuild
-  });
-
-  // Offscreen terrain layer, rebuilt only when the bitmap changes version.
-  const terrainCanvas = document.createElement('canvas');
-  terrainCanvas.width = LEVEL_W;
-  terrainCanvas.height = LEVEL_H;
-  const terrainCtx = terrainCanvas.getContext('2d');
-  const terrainImage = terrainCtx ? terrainCtx.createImageData(LEVEL_W, LEVEL_H) : null;
+  // The world behind and the ground itself are baked layers (see scene.ts and
+  // terrainArt.ts); the terrain repaints only round what changed.
+  const scene = createScene();
+  const terrain = createTerrainArt();
+  const crowd = createCrowd();
+  const arrow = createArrow();
+  const hiDpi = setupHiDpiCanvas(canvas, ctx, LEVEL_W, LEVEL_H, { onApply: scene.rebuild });
   let terrainVersion = -1;
 
-  // A starfield + moon + distant hills, painted once (level dimensions are fixed).
-  const bgCanvas = buildBackground();
-  let frame = 0;
-
-  /** Radial darkening for the screen edges. */
-  function makeVignette(target: CanvasRenderingContext2D): CanvasGradient {
-    const vignette = target.createRadialGradient(
-      LEVEL_W / 2,
-      LEVEL_H / 2,
-      LEVEL_H * 0.34,
-      LEVEL_W / 2,
-      LEVEL_H / 2,
-      LEVEL_H * 0.78
-    );
-    vignette.addColorStop(0, 'rgba(0,0,0,0)');
-    vignette.addColorStop(1, 'rgba(4,6,16,0.42)');
-    return vignette;
-  }
-
-  function buildBackground(): HTMLCanvasElement {
-    const bg = document.createElement('canvas');
-    bg.width = LEVEL_W;
-    bg.height = LEVEL_H;
-    const b = bg.getContext('2d');
-    if (!b) return bg;
-    // Night-sky gradient.
-    const sky = b.createLinearGradient(0, 0, 0, LEVEL_H);
-    sky.addColorStop(0, '#0a0a1c');
-    sky.addColorStop(0.55, '#161638');
-    sky.addColorStop(1, '#2b2350');
-    b.fillStyle = sky;
-    b.fillRect(0, 0, LEVEL_W, LEVEL_H);
-    // Stars, thicker toward the top.
-    for (let s = 0; s < 90; s++) {
-      const x = Math.floor(hash2(s, 11) * LEVEL_W);
-      const y = Math.floor(hash2(s, 23) * LEVEL_H * 0.72);
-      const a = 0.25 + hash2(s, 31) * 0.7;
-      b.fillStyle = `rgba(255,255,255,${a})`;
-      b.fillRect(x, y, 1, 1);
-      if (hash2(s, 47) > 0.9) {
-        b.fillStyle = `rgba(190,205,255,${a * 0.45})`;
-        b.fillRect(x - 1, y, 1, 1);
-        b.fillRect(x + 1, y, 1, 1);
-        b.fillRect(x, y - 1, 1, 1);
-        b.fillRect(x, y + 1, 1, 1);
-      }
-    }
-    // Moon with a soft halo.
-    const mx = 272;
-    const my = 38;
-    const halo = b.createRadialGradient(mx, my, 2, mx, my, 42);
-    halo.addColorStop(0, 'rgba(226,232,255,0.45)');
-    halo.addColorStop(1, 'rgba(226,232,255,0)');
-    b.fillStyle = halo;
-    b.fillRect(mx - 42, my - 42, 84, 84);
-    b.fillStyle = '#eef1ff';
-    b.beginPath();
-    b.arc(mx, my, 13, 0, Math.PI * 2);
-    b.fill();
-    b.fillStyle = 'rgba(178,188,220,0.5)';
-    b.beginPath();
-    b.arc(mx + 4, my - 3, 3, 0, Math.PI * 2);
-    b.arc(mx - 4, my + 4, 2, 0, Math.PI * 2);
-    b.arc(mx + 2, my + 5, 1.5, 0, Math.PI * 2);
-    b.fill();
-    // Two layers of distant hills near the horizon.
-    b.fillStyle = '#241f43';
-    drawHills(b, LEVEL_W, LEVEL_H, 150, 24, 3);
-    b.fillStyle = '#1a1730';
-    drawHills(b, LEVEL_W, LEVEL_H, 170, 30, 8);
-    return bg;
-  }
+  // Two clocks, both stepped by the fixed-timestep loop: one for what the
+  // critters are doing, and one for scenery, which stands still for a visitor
+  // who has asked for reduced motion.
+  let clock = 0;
+  let sceneClock = 0;
+  const calm = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   const board = initScoreboard(document.getElementById('highscores'));
 
@@ -290,6 +199,8 @@ export function initLemmingsGame(): void {
   let critters: Critter[] = [];
   let particles: Particle[] = [];
   let textPops: TextPop[] = [];
+  let moments: Moment[] = [];
+  let debris = WORLDS[0].debris;
   let stock: Record<Skill, number> = blankStock();
   let selected: Skill | null = null;
   let spawned = 0;
@@ -340,8 +251,8 @@ export function initLemmingsGame(): void {
   }
 
   // The world the FSM sees: terrain edits plus where blockers stand. The
-  // edit calls double as juice hooks — every dig/bash kicks up earth-brown
-  // debris and every tread laid puffs golden sawdust, so the terrain visibly
+  // edit calls double as juice hooks — every dig/bash kicks up the
+  // act's own debris and every tread laid puffs golden sawdust, so the terrain visibly
   // reacts without the FSM knowing particles exist.
   const world: CritterWorld = {
     width: LEVEL_W,
@@ -350,7 +261,7 @@ export function initLemmingsGame(): void {
     erodible: (x, y) => bmp.erodible(x, y),
     eraseRect: (x, y, w, h) => {
       bmp.eraseRect(x, y, w, h);
-      spawnParticles(x + w / 2, y + h / 2, '#a16207', 3);
+      spawnParticles(x + w / 2, y + h / 2, debris[bmp.version % 2], 3);
     },
     buildRow: (x, y, w) => {
       bmp.buildRow(x, y, w);
@@ -366,10 +277,15 @@ export function initLemmingsGame(): void {
     levelIndex = index;
     def = LEVELS[index];
     bmp = buildLevel(def);
-    terrainVersion = -1;
+    const act = actOf(index);
+    debris = WORLDS[act].debris;
+    scene.load(index, bmp.data);
+    terrain.load(act, bmp.data, scene.plants);
+    terrainVersion = bmp.version;
     critters = [];
     particles = [];
     textPops = [];
+    moments = [];
     saved = 0;
     lost = 0;
     deliberate.clear();
@@ -479,6 +395,10 @@ export function initLemmingsGame(): void {
     }
   }
 
+  function leaveMoment(kind: Moment['kind'], c: Critter) {
+    moments.push({ kind, x: c.x, y: c.y, dir: c.dir, id: c.id, t: 0 });
+  }
+
   function applySkillAt(px: number, py: number) {
     if (phase !== 'playing' || !selected || (stock[selected] ?? 0) <= 0) return;
     let best: Critter | null = null;
@@ -531,6 +451,7 @@ export function initLemmingsGame(): void {
     c.alive = false;
     c.state = 'splatted';
     bmp.eraseCircle(c.x, Math.round(c.y - CRITTER_H / 2), 8);
+    leaveMoment('blast', c);
     spawnParticles(c.x, c.y - CRITTER_H / 2, '#f97316', 14);
     spawnParticles(c.x, c.y - CRITTER_H / 2, '#fde047', 8);
     audio.playSfx('hit');
@@ -684,7 +605,7 @@ export function initLemmingsGame(): void {
       stepCritter(c, world);
       // A survivable landing after a real drop kicks up a puff of dust.
       if (wasFalling && c.state === 'walker' && fell > 12) {
-        spawnParticles(c.x, c.y, '#94a3b8', Math.min(8, 3 + fell / 20));
+        spawnParticles(c.x, c.y, debris[0], Math.min(8, 3 + fell / 20));
       }
       // A lit fuse is a commitment: a critter counting down can't be rescued
       // at the door, so lighting a bomber never quietly banks a rescue instead
@@ -700,13 +621,15 @@ export function initLemmingsGame(): void {
           c.x,
           c.y - CRITTER_H - 6,
           combo.streak > 1 ? `+${gained} ×${combo.streak}` : `+${gained}`,
-          combo.streak > 1 ? '#fde047' : '#bbf7d0'
+          combo.streak > 1 ? '#ffe45c' : '#ffffff'
         );
-        spawnParticles(c.x, c.y - CRITTER_H / 2, '#4ade80', combo.streak > 1 ? 14 : 8);
+        leaveMoment('home', c);
+        spawnParticles(c.x, c.y - CRITTER_H / 2, '#ffe45c', combo.streak > 1 ? 14 : 8);
         audio.playSfx('rescue');
       } else if (wasAlive && c.state === 'splatted') {
         if (!deliberate.has(c.id)) lost++;
-        spawnParticles(c.x, c.y - CRITTER_H / 2, '#f43f5e', 6);
+        leaveMoment('lost', c);
+        spawnParticles(c.x, c.y - CRITTER_H / 2, '#f07bd6', 6);
       }
     }
 
@@ -745,255 +668,6 @@ export function initLemmingsGame(): void {
 
   // --- Rendering ---
 
-  function rebuildTerrain() {
-    if (!terrainCtx || !terrainImage) return;
-    const data = terrainImage.data; // Uint8ClampedArray — assignments auto-clamp.
-    const cells = bmp.data;
-    const W = LEVEL_W;
-    for (let i = 0; i < cells.length; i++) {
-      const o = i * 4;
-      const m = cells[i];
-      if (m === AIR) {
-        data[o + 3] = 0;
-        continue;
-      }
-      const x = i % W;
-      const y = (i / W) | 0;
-      const openAbove = y === 0 || cells[i - W] === AIR;
-      const grain = hash2(x, y);
-      if (m === STEEL) {
-        // Riveted steel plate: cool grey with seams every 8px, a rivet at each
-        // plate centre, and a lighter top lip — visibly not diggable earth.
-        const seam = x % 8 === 0 || y % 8 === 0 ? -20 : 0;
-        const rivet = x % 8 === 4 && y % 8 === 4 ? 30 : 0;
-        const lip = openAbove ? 26 : 0;
-        data[o] = 118 + seam + rivet + lip;
-        data[o + 1] = 128 + seam + rivet + lip;
-        data[o + 2] = 146 + seam + rivet + lip;
-        data[o + 3] = 255;
-        continue;
-      }
-      if (m === BRIDGE) {
-        // Timber planks: vertical seams every 6px, a grain line every 3rd row.
-        const seam = x % 6 === 0 ? -34 : 0;
-        const row = y % 3 === 0 ? -14 : 0;
-        const lip = openAbove ? 30 : 0;
-        data[o] = 216 + lip + seam * 0.5;
-        data[o + 1] = 162 + lip * 0.7 + seam + row;
-        data[o + 2] = 78 + seam + row;
-        data[o + 3] = 255;
-        continue;
-      }
-      // EARTH.
-      if (openAbove) {
-        // Grassy crown: bright, with a few taller blades from the grain.
-        const blade = grain > 0.55 ? 26 : 0;
-        data[o] = 118 + blade * 0.4;
-        data[o + 1] = 192 + blade;
-        data[o + 2] = 74 + blade * 0.3;
-        data[o + 3] = 255;
-        continue;
-      }
-      // Soil: darkens with depth below the crown, speckled with grit and pebbles.
-      let depth = 1;
-      while (depth < 20 && y - depth >= 0 && cells[i - depth * W] !== AIR) depth++;
-      const t = Math.min(1, depth / 15);
-      const speck = grain < 0.07 ? 30 : grain > 0.95 ? -24 : (grain - 0.5) * 14;
-      const rim = depth === 1 ? -14 : 0; // shadow line just under the grass
-      data[o] = 124 - t * 56 + speck + rim;
-      data[o + 1] = 94 - t * 44 + speck + rim;
-      data[o + 2] = 60 - t * 26 + speck + rim;
-      data[o + 3] = 255;
-    }
-    terrainCtx.putImageData(terrainImage, 0, 0);
-    terrainVersion = bmp.version;
-  }
-
-  function drawHatch(hatch: Hatch) {
-    const { x, y } = hatch;
-    const halfW = HATCH_W / 2;
-    // Metal frame with a top lip.
-    ctx.fillStyle = '#374151';
-    ctx.fillRect(x - halfW - 1, y - 9, HATCH_W + 2, 7);
-    ctx.fillStyle = '#6b7280';
-    ctx.fillRect(x - halfW - 1, y - 9, HATCH_W + 2, 1);
-    // Dark opening the critters drop from.
-    ctx.fillStyle = '#0b1120';
-    ctx.fillRect(x - halfW + 1, y - 3, HATCH_W - 2, 3);
-    // Hazard stripes along the lintel.
-    for (let s = 0; s < HATCH_W - 2; s += 3) {
-      ctx.fillStyle = (s / 3) % 2 ? '#fbbf24' : '#1f2937';
-      ctx.fillRect(x - halfW + 1 + s, y - 7, 2, 2);
-    }
-    // Rivets.
-    ctx.fillStyle = '#9ca3af';
-    ctx.fillRect(x - halfW, y - 8, 1, 1);
-    ctx.fillRect(x + halfW - 1, y - 8, 1, 1);
-  }
-
-  function drawExit() {
-    const { x, y } = def.exit;
-    const cx = x;
-    const cy = y - EXIT_H / 2;
-    const pulse = 0.5 + 0.5 * Math.sin(frame * 0.09);
-    // Portal glow.
-    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 24 + pulse * 8);
-    glow.addColorStop(0, `rgba(74,222,128,${0.35 + pulse * 0.28})`);
-    glow.addColorStop(1, 'rgba(74,222,128,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(cx - 30, y - EXIT_H - 16, 60, EXIT_H + 30);
-    // Door frame.
-    ctx.fillStyle = '#14532d';
-    ctx.fillRect(x - EXIT_HALF_W - 1, y - EXIT_H - 2, EXIT_HALF_W * 2 + 2, EXIT_H + 2);
-    // Lit interior.
-    const inner = ctx.createLinearGradient(0, y - EXIT_H, 0, y);
-    inner.addColorStop(0, '#dcfce7');
-    inner.addColorStop(1, '#22c55e');
-    ctx.fillStyle = inner;
-    ctx.fillRect(x - EXIT_HALF_W + 1, y - EXIT_H + 1, EXIT_HALF_W * 2 - 2, EXIT_H - 1);
-    // Rising light motes.
-    for (let k = 0; k < 3; k++) {
-      const my = y - ((frame * 0.7 + k * 8) % EXIT_H);
-      ctx.fillStyle = 'rgba(224,255,224,0.75)';
-      ctx.fillRect(x - 3 + k * 3, my, 1, 2);
-    }
-    // Beckoning arrow.
-    ctx.fillStyle = '#052e16';
-    ctx.font = 'bold 9px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('▲', x, y - 6);
-  }
-
-  const SKILL_COLOR: Record<string, string> = {
-    walker: '#a3e635',
-    faller: '#a3e635',
-    blocker: '#fb923c',
-    digger: '#f59e0b',
-    basher: '#f472b6',
-    builder: '#fbbf24'
-  };
-
-  /** Canopy shifted by `sway` whole pixels; the shaft stays anchored. */
-  function drawUmbrella(c: Critter, top: number, sway: number) {
-    const uy = top - 4;
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(c.x - 4 + sway, uy, 8, 1);
-    ctx.fillStyle = '#0ea5e9';
-    ctx.fillRect(c.x - 3 + sway, uy + 1, 6, 1);
-    ctx.fillStyle = '#0284c7';
-    ctx.fillRect(c.x - 1 + sway, uy + 2, 2, 1);
-    // Bright panel tips.
-    ctx.fillStyle = '#e0f2fe';
-    ctx.fillRect(c.x - 4 + sway, uy, 1, 1);
-    ctx.fillRect(c.x + 3 + sway, uy, 1, 1);
-    // Shaft down to the body.
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(c.x, uy + 3, 1, top - (uy + 3) + 1);
-  }
-
-  function drawCritter(c: Critter) {
-    const top = c.y - CRITTER_H;
-    const body = SKILL_COLOR[c.state] || '#a3e635';
-    // Shared animation phases, offset per critter so crowds don't lockstep.
-    // Everything stays on whole pixels — this is the 1x bitmap cabinet.
-    const tick = (Math.floor(frame / 4) + c.id) % 2;
-    const slow = (Math.floor(frame / 8) + c.id) % 4;
-    // Contact shadow (skip while airborne).
-    if (c.state !== 'faller') {
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.fillRect(c.x - 2, c.y, 4, 1);
-    }
-    if (c.floater) drawUmbrella(c, top, slow === 1 ? 1 : slow === 3 ? -1 : 0);
-    // Legs — a two-frame walk cycle.
-    if (c.state === 'walker') {
-      ctx.fillStyle = '#3f6212';
-      if (tick === 0) {
-        ctx.fillRect(c.x - 2, c.y - 1, 1, 1);
-        ctx.fillRect(c.x + 1, c.y - 1, 1, 1);
-      } else {
-        ctx.fillRect(c.x - 1, c.y - 1, 1, 1);
-        ctx.fillRect(c.x, c.y - 1, 1, 1);
-      }
-    } else if (c.state === 'faller') {
-      // Legs splay in the air.
-      ctx.fillStyle = '#3f6212';
-      ctx.fillRect(c.x - 3, c.y - 1, 1, 1);
-      ctx.fillRect(c.x + 2, c.y - 1, 1, 1);
-    }
-    // Body with top highlight and belly shadow for a bit of roundness.
-    ctx.fillStyle = body;
-    ctx.fillRect(c.x - 2, top + 2, 4, CRITTER_H - 3);
-    ctx.fillStyle = shade(body, 34);
-    ctx.fillRect(c.x - 2, top + 2, 4, 1);
-    ctx.fillStyle = shade(body, -36);
-    ctx.fillRect(c.x - 2, c.y - 2, 4, 1);
-    // Arms — walkers counter-swing the legs; fallers throw them up.
-    if (c.state === 'walker') {
-      ctx.fillStyle = shade(body, -20);
-      ctx.fillRect(c.x - 3, top + (tick === 0 ? 3 : 4), 1, 2);
-      ctx.fillRect(c.x + 2, top + (tick === 0 ? 4 : 3), 1, 2);
-    } else if (c.state === 'faller') {
-      ctx.fillStyle = shade(body, -20);
-      ctx.fillRect(c.x - 3, top + 2, 1, 2);
-      ctx.fillRect(c.x + 2, top + 2, 1, 2);
-    }
-    // Head + hair tuft.
-    ctx.fillStyle = '#e2f7c0';
-    ctx.fillRect(c.x - 1, top, 2, 2);
-    ctx.fillStyle = '#65a30d';
-    ctx.fillRect(c.x - 1, top - 1, 2, 1);
-    // Eye, on the leading side.
-    ctx.fillStyle = '#0b1120';
-    ctx.fillRect(c.dir > 0 ? c.x : c.x - 1, top + 1, 1, 1);
-    // Per-skill flourishes, animated on the shared ticks.
-    if (c.state === 'blocker') {
-      // Arms wave slowly: level, or one up one down.
-      ctx.fillStyle = '#fed7aa';
-      if (slow < 2) {
-        ctx.fillRect(c.x - 3, top + 3, 6, 1);
-      } else {
-        ctx.fillRect(c.x - 3, top + 2, 3, 1);
-        ctx.fillRect(c.x, top + 4, 3, 1);
-      }
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(c.x - 1, top - 1, 2, 1); // red hard hat
-    } else if (c.state === 'digger') {
-      // The spade glint swings side to side, kicking a dirt fleck.
-      ctx.fillStyle = '#fde68a';
-      ctx.fillRect(tick === 0 ? c.x - 2 : c.x, c.y - 1, 2, 1);
-      ctx.fillStyle = '#a16207';
-      ctx.fillRect(tick === 0 ? c.x + 2 : c.x - 3, c.y - 2, 1, 1);
-    } else if (c.state === 'basher') {
-      // The fist jabs out and back; the rear arm braces.
-      const reach = tick === 0 ? 3 : 2;
-      ctx.fillStyle = '#fbcfe8';
-      ctx.fillRect(c.dir > 0 ? c.x + reach : c.x - reach - 1, top + 3, 1, 2);
-      ctx.fillStyle = shade(body, -20);
-      ctx.fillRect(c.dir > 0 ? c.x - 3 : c.x + 2, top + 4, 1, 1);
-    } else if (c.state === 'builder') {
-      // The brick hand bobs as each row goes down.
-      ctx.fillStyle = '#fca5a5';
-      ctx.fillRect(c.dir > 0 ? c.x + 2 : c.x - 3, top + (tick === 0 ? 4 : 3), 1, 1);
-      ctx.fillStyle = shade(body, -20);
-      ctx.fillRect(c.dir > 0 ? c.x - 3 : c.x + 2, top + 4, 1, 1);
-    }
-    // A lit bomber fuse: a red countdown (5…1) over the head, with a spark on
-    // the crown that blinks on the shared two-frame tick.
-    if (c.fuse >= 0) {
-      const count = Math.max(1, Math.ceil(c.fuse / 30));
-      if (tick === 0) {
-        ctx.fillStyle = '#fca5a5';
-        ctx.fillRect(c.x - 1, top - 2, 2, 1);
-      }
-      ctx.font = 'bold 8px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#0b1120';
-      ctx.fillText(count.toString(), c.x + 1, top - 3);
-      ctx.fillStyle = '#f87171';
-      ctx.fillText(count.toString(), c.x, top - 4);
-    }
-  }
-
   /**
    * A small destination arrow floating above a critter, pointing toward the
    * exit door so players can read where each one is headed. The heading comes
@@ -1005,65 +679,138 @@ export function initLemmingsGame(): void {
       { x: c.x, y: c.y - CRITTER_H / 2 },
       { x: def.exit.x, y: def.exit.y - EXIT_H / 2 }
     );
-    ctx.save();
-    ctx.translate(c.x, c.y - CRITTER_H - 6);
-    ctx.rotate(angle);
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = '#bef264';
-    // Arrowhead pointing along +x before rotation.
-    ctx.beginPath();
-    ctx.moveTo(4, 0);
-    ctx.lineTo(-1, -2.5);
-    ctx.lineTo(-1, 2.5);
-    ctx.closePath();
-    ctx.fill();
-    // Short shaft behind the head.
-    ctx.fillRect(-4, -0.5, 3, 1);
-    // restore() also rolls back globalAlpha to its pre-save value.
-    ctx.restore();
+    arrow(ctx, c.x + 0.5, c.y - (c.floater && airborne(c) ? 28 : 15.5), angle);
+  }
+
+  function drawMoment(m: Moment) {
+    const k = m.t / MOMENT_TICKS[m.kind];
+    const cy = m.y - CRITTER_H / 2;
+    if (m.kind === 'blast') {
+      // Fire that opens fast and goes out from the middle, in a ring of smoke.
+      const r = 15 * (1 - (1 - k) ** 3);
+      for (let i = 0; i < 9; i++) {
+        const a = i * 0.698 + m.id;
+        ctx.globalAlpha = 1 - k;
+        ctx.fillStyle = i % 2 ? '#fff4e0' : '#d9c4c0';
+        ctx.beginPath();
+        ctx.arc(m.x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.85 - k * 5, 2.4 + k * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (k < 0.6) {
+        const f = 1 - k / 0.6;
+        ctx.globalAlpha = 1;
+        for (const [size, col] of [[13, '#ff5a1f'], [9.5, '#ffb52b'], [5.5, '#fff7c4']] as const) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          for (let i = 0; i < 18; i++) {
+            const a = (i / 18) * Math.PI * 2 + m.id;
+            const rr = size * (i % 2 ? 0.62 : 1) * Math.sqrt(f);
+            ctx.lineTo(m.x + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+          }
+          ctx.fill();
+        }
+      }
+    } else if (m.kind === 'home') {
+      // One last hop, into the light.
+      ctx.save();
+      ctx.globalAlpha = 1 - k * k;
+      const s = 1 - k * 0.6;
+      ctx.translate(m.x + (def.exit.x - m.x) * k, m.y + 1 - Math.sin(k * Math.PI) * 6);
+      ctx.scale(s, s);
+      drawCritter(ctx, { ...IDLE, id: m.id, dir: m.dir, state: 'faller', y: -1 }, clock, debris);
+      ctx.restore();
+    } else {
+      // A little winged ghost, drifting up and away.
+      ctx.save();
+      ctx.globalAlpha = 0.85 * (1 - k);
+      ctx.translate(m.x + Math.sin(m.t * 0.12) * 2, Math.min(LEVEL_H - 6, m.y) - k * 26);
+      ctx.fillStyle = '#ffffff';
+      const flap = Math.sin(m.t * 0.5) * 1.4;
+      ctx.beginPath();
+      ctx.ellipse(-4.6, -5 - flap, 3, 1.5, 0.5, 0, Math.PI * 2);
+      ctx.ellipse(4.6, -5 - flap, 3, 1.5, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -5, 3.6, Math.PI, 0);
+      for (let i = 0; i <= 6; i++) ctx.lineTo(3.6 - i * 1.2, (i % 2 ? -1.4 : 0) + 0.4);
+      ctx.fill();
+      ctx.fillStyle = '#5b3566';
+      ctx.fillRect(-1.7, -5.6, 1, 1.5);
+      ctx.fillRect(0.7, -5.6, 1, 1.5);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** White-hot text with a dark rim, legible on sky and soil alike. */
+  function inked(text: string, x: number, y: number, fill: string) {
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = '#2b1030';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(text, x, y);
+  }
+
+  /** Behind the start card: one of each trade, so the title shows the cast. */
+  function drawCast() {
+    const ground = 159;
+    for (const [i, dir] of [1, 1, -1, 1].entries()) {
+      const x = Math.round((sceneClock * 0.5 + i * 86) % (LEVEL_W + 20)) - 10;
+      crowd(ctx, { ...IDLE, id: i, x: dir > 0 ? x : LEVEL_W - x, y: ground, dir: dir as 1 | -1 }, clock, debris, false);
+    }
+    crowd(ctx, { ...IDLE, id: 2, x: 282, y: 96 + Math.sin(sceneClock * 0.02) * 14, state: 'faller', fallDist: 9, floater: true }, sceneClock, debris, false);
   }
 
   function render() {
-    frame++;
-    // Prebuilt night sky, stars, moon, and hills.
-    ctx.drawImage(bgCanvas, 0, 0);
+    scene.drawBack(ctx, sceneClock);
 
-    if (bmp.version !== terrainVersion) rebuildTerrain();
-    ctx.drawImage(terrainCanvas, 0, 0);
-
-    drawExit();
-    for (const h of levelHatches(def)) drawHatch(h);
-    for (const c of critters) drawCritter(c);
-    // Destination arrows sit on top of the critters, only while a level is live.
-    if (phase === 'playing') {
-      for (const c of critters) if (isActive(c)) drawExitArrow(c);
+    if (bmp.version !== terrainVersion) {
+      const uprooted = scene.replant(bmp.data);
+      terrain.update(bmp.data);
+      for (const box of uprooted) terrain.repaint(...box);
+      terrainVersion = bmp.version;
     }
+    scene.drawExit(ctx, sceneClock);
+    terrain.draw(ctx);
 
-    // Additive sparks glow against the dark.
-    ctx.globalCompositeOperation = 'lighter';
+    // Debris flies behind the crowd, so a spade never hides the face behind it.
     for (const p of particles) {
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 2));
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 3));
       ctx.fillStyle = p.color;
-      const s = p.life > 0.3 ? 2 : 1;
+      const s = 0.8 + Math.min(0.6, p.life) * 2;
       ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
     }
-    ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
 
+    for (const c of critters) {
+      const low = bmp.solid(c.x, c.y - CRITTER_H - 1) || bmp.solid(c.x, c.y - CRITTER_H + 1);
+      crowd(ctx, c, clock, debris, low);
+    }
+    if (phase === 'title') drawCast();
+    // The crates go over the crowd, so a critter is seen to drop out of one.
+    scene.drawHatches(ctx, sceneClock);
+    for (const m of moments) drawMoment(m);
+    // Destination arrows sit on top of the critters, only while a level is
+    // live. A lit fuse shows its countdown there instead, and a blocker is
+    // going nowhere.
+    if (phase === 'playing') {
+      for (const c of critters) {
+        if (c.fuse >= 0) drawFuse(ctx, c, clock);
+        else if (c.state !== 'blocker') drawExitArrow(c);
+      }
+    }
+
+    scene.drawFront(ctx, sceneClock);
+
     // Floating score readouts, over everything else.
-    ctx.font = 'bold 8px monospace';
+    ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
     for (const tp of textPops) {
       ctx.globalAlpha = Math.max(0, Math.min(1, tp.life * 2));
-      ctx.fillStyle = '#0b1120';
-      ctx.fillText(tp.text, tp.x + 1, tp.y + 1);
-      ctx.fillStyle = tp.color;
-      ctx.fillText(tp.text, tp.x, tp.y);
+      inked(tp.text, tp.x, tp.y, tp.color);
     }
     ctx.globalAlpha = 1;
-
-    // Darken the edges for depth.
-    vignetteLayer.draw(ctx);
 
     // Timed levels wear their clock top-centre, flashing red for the last 10s.
     // Every countdown a level runs under is on screen: an untimed level has no
@@ -1074,18 +821,23 @@ export function initLemmingsGame(): void {
       const secs = Math.ceil(remaining / 60);
       // Urgent from the moment the label first reads 10s down.
       const urgent = remaining <= CLOCK_URGENT_TICKS;
+      ctx.fillStyle = urgent && clock % 30 < 15 ? '#c4122a' : 'rgba(28,20,48,0.86)';
+      ctx.beginPath();
+      ctx.arc(LEVEL_W / 2 - 17, 11, 8, Math.PI / 2, -Math.PI / 2);
+      ctx.arc(LEVEL_W / 2 + 17, 11, 8, -Math.PI / 2, Math.PI / 2);
+      ctx.fill();
       ctx.font = 'bold 10px monospace';
       ctx.textAlign = 'center';
-      const label = `⏱ ${secs}s`;
-      ctx.fillStyle = 'rgba(4,6,16,0.75)';
-      ctx.fillText(label, LEVEL_W / 2 + 1, 13);
-      ctx.fillStyle = urgent && frame % 30 < 15 ? '#f87171' : '#fde68a';
-      ctx.fillText(label, LEVEL_W / 2, 12);
+      ctx.fillStyle = '#ffe9a8';
+      ctx.fillText(`⏱ ${secs}s`, LEVEL_W / 2, 14.5);
     }
   }
 
   function stepParticles() {
     const dt = 1 / 60;
+    clock++;
+    if (!calm?.matches) sceneClock++;
+    moments = moments.filter(m => ++m.t < MOMENT_TICKS[m.kind]);
     particles = particles.filter(p => {
       p.life -= dt;
       p.vy += 260 * dt;
@@ -1108,7 +860,11 @@ export function initLemmingsGame(): void {
     e.preventDefault();
   });
 
+  const titleArt = root.querySelector<HTMLCanvasElement>('.title-art');
+  if (titleArt) drawBadge(titleArt, 'walker', WORLDS[0].debris);
   skillButtons.forEach(btn => {
+    const art = btn.querySelector<HTMLCanvasElement>('.skill-art');
+    if (art) drawBadge(art, btn.dataset.skill as Skill, WORLDS[0].debris);
     btn.addEventListener('click', () => selectSkill(btn.dataset.skill as Skill));
   });
 

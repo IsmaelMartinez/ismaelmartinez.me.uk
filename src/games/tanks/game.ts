@@ -581,7 +581,7 @@ export function initTanksGame(): void {
 
   function render() {
     ctx.save();
-    if (shake > 0) {
+    if (shake > 0 && !scene.still) {
       // Whole-pixel jitter keeps the backdrop blit on the device-pixel grid
       // (a fractional offset would bilinear-blur the baked layer), and only
       // the exposed margin strips need a fill — the blit repaints the

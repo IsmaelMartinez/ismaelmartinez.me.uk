@@ -1,0 +1,80 @@
+/** @vitest-environment jsdom */
+/**
+ * Tank Duel's scenery shares a page with a match that rolls its terrain, wind
+ * and CPU aim from `Math.random`. A single decorative draw from that stream
+ * would change the battlefield a seed produces, so the scenery is not allowed
+ * one, in any arena, at any point of a round. Nor may it touch the ground.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createScene } from '../../src/games/tanks/scene';
+import { drawBlast, drawEmbers, drawPlume, drawShell, drawTank, drawTrail } from '../../src/games/tanks/art';
+import { createMatch, fire, startRound, tickMatch } from '../../src/games/tanks/match';
+import type { ArenaType } from '../../src/games/tanks/terrain';
+import { seededRng } from '../../src/games/engine';
+import { installCanvasContext, installJsdomShims, stubContext } from './dom-helpers';
+
+let restore: () => void;
+beforeEach(() => {
+  installJsdomShims();
+  restore = installCanvasContext();
+});
+afterEach(() => {
+  restore();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('Tank Duel scenery', () => {
+  it.each<ArenaType>(['hills', 'canyon', 'mesa', 'ridges', 'bunker'])(
+    'paints %s through a shot without a random draw or a mark on the ground',
+    arena => {
+      const match = createMatch({ mode: '2p', arena, random: seededRng(7) });
+      startRound(match);
+      const motes = Array.from({ length: 60 }, (_, i) => ({ x: i * 13, y: i * 4, r: 1 }));
+      const random = vi.spyOn(Math, 'random');
+      const scene = createScene(match, motes);
+      const ctx = stubContext();
+      const paint = () => {
+        const before = match.ground.slice();
+        scene.tick(1 / 60);
+        scene.drawEdges(ctx, 20);
+        scene.drawBehind(ctx);
+        scene.drawGround(ctx);
+        scene.drawWeather(ctx);
+        match.tanks.forEach((tank, index) =>
+          drawTank(ctx, tank, { index, clock: 1, tilt: 0.1, recoil: 0.5, flashing: false, wind: match.wind })
+        );
+        for (const shot of match.shots) {
+          drawTrail(ctx, shot);
+          drawShell(ctx, shot);
+        }
+        for (const b of match.blasts) {
+          drawBlast(ctx, b.x, b.y, b.radius, b.t);
+          drawPlume(ctx, b.x, b.y, b.radius, b.t, match.wind);
+          drawEmbers(ctx, match.ground, b.x, b.radius, b.t);
+        }
+        expect(match.ground).toEqual(before);
+      };
+
+      scene.newGround();
+      paint();
+      let blasts = 0;
+      match.on = event => {
+        if (event.type !== 'impact') return;
+        blasts++;
+        scene.scar(event.x, event.y, event.radius);
+      };
+      match.tanks[match.current].angle = 80;
+      fire(match);
+      for (let i = 0; i < 600; i++) {
+        tickMatch(match, 1 / 60);
+        paint();
+      }
+      match.tanks[0].hp = 0;
+      paint();
+
+      expect(blasts).toBeGreaterThan(0);
+      expect(random).not.toHaveBeenCalled();
+    }
+  );
+});

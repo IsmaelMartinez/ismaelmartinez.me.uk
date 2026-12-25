@@ -580,19 +580,23 @@ export function initTowerDefenseGame(): void {
     const events = stepTowers(towers, enemies, map.route, dt);
     let firedThisStep = false;
     for (const event of events) {
+      // The rules shoot at the middle of the road; the picture is of a marcher in
+      // its file, so that is where the shot lands and the body falls.
+      const struck = enemies.find(e => e.id === (event.type === 'shot' ? event.target : event.id));
+      const at = struck ? marcherTile(struck) : event.type === 'shot' ? { x: event.tx, y: event.ty } : event;
       if (event.type === 'shot') {
         const from = towerTop(towerAt(event.from)!);
         shots.push({
           fx: from.x,
           fy: from.y,
-          tx: event.tx,
-          ty: event.ty,
+          tx: at.x,
+          ty: at.y,
           kind: event.kind,
           life: SHOT_LIFE,
           seed: Math.random() * 1000,
           from: event.from
         });
-        const impact = project(event.tx, event.ty);
+        const impact = project(at.x, at.y);
         impacts.push({ x: impact.x, y: impact.y, kind: event.kind, age: 0 });
         // The bombard's tub traverses to face its last target (render-side
         // aim memory; bounded by the number of standing towers).
@@ -609,10 +613,10 @@ export function initTowerDefenseGame(): void {
         firedThisStep = true;
       } else {
         awardKill(eco, event.bounty);
-        addFloater(event.x, event.y, `+${event.bounty}`, '#fbbf24');
-        const kp = project(event.x, event.y);
-        const heading = headingAt(map.route.indexOf(Math.floor(event.y) * GRID_W + Math.floor(event.x)));
-        fallen.push({ kind: event.kind, x: kp.x, y: kp.y, diag: Math.floor(event.x) + Math.floor(event.y), age: 0, ...heading });
+        addFloater(at.x, at.y, `+${event.bounty}`, '#fbbf24');
+        const kp = project(at.x, at.y);
+        const heading = headingAt(struck ? Math.floor(struck.progress) : map.route.indexOf(Math.floor(event.y) * GRID_W + Math.floor(event.x)));
+        fallen.push({ kind: event.kind, x: kp.x, y: kp.y, diag: Math.max(0, Math.floor(at.x + at.y - 1)), age: 0, ...heading });
         spawnBurst(kp.x, kp.y - 8, 10, ENEMY_COLORS[event.kind], { speed: 85, life: 0.5, size: 2, gravity: 1 });
       }
     }
@@ -652,7 +656,7 @@ export function initTowerDefenseGame(): void {
     for (const shot of shots) {
       if (shot.from === tile) recoil = Math.max(recoil, shot.life / SHOT_LIFE);
     }
-    const age = (clock - (raisedAt.get(tile) ?? -1)) / POP_TIME;
+    const age = calm?.matches ? 1 : (clock - (raisedAt.get(tile) ?? -1)) / POP_TIME;
     let pop: DrawOptions | undefined;
     if (age < 1) {
       // Springs up past its height and settles.
@@ -682,7 +686,7 @@ export function initTowerDefenseGame(): void {
   function drawKeep(x: number, y: number, t: number) {
     const c = project(x + 0.5, y + 0.5);
     const stage = phase === 'idle' ? 0 : keepStage(eco.lives, START_LIVES);
-    const kx = c.x + 5 + Math.sin(clock * 70) * keepFlash * 5;
+    const kx = c.x + 5 + (calm?.matches ? 0 : Math.sin(clock * 70) * keepFlash * 5);
     const ky = c.y + 1;
     const paint = (g: CanvasRenderingContext2D) => paintKeep(g, stage);
     drawFlag(ctx, kx, ky, Math.max(0, eco.lives) / START_LIVES, t);
@@ -750,7 +754,7 @@ export function initTowerDefenseGame(): void {
     }
 
     if (big) {
-      ctx.globalAlpha = 0.2 + 0.08 * Math.sin(clock * 5);
+      ctx.globalAlpha = 0.2 + (calm?.matches ? 0 : 0.08 * Math.sin(clock * 5));
       oval(ctx, p.x, p.y, 21, 10, '#ff3b2f');
       ctx.globalAlpha = 1;
     }

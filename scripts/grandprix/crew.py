@@ -155,12 +155,18 @@ def zone(o, trim, white):
 # Cut on the pattern, before it is worn, or every fold would tear the edge of a panel.
 nrm = G(normals(suit)); ax = np.abs(g[:, 0]); edge = lambda d, w=0.03: np.clip(0.5 + d / w, 0, 1)
 top = ends['upper.L'][0][1]
-yoke = np.minimum.reduce([edge(g[:, 1] - top + 0.045), edge(0.27 - ax), edge(ax - 0.035)])
+yoke = np.minimum.reduce([edge(g[:, 1] - top + 0.082), edge(0.27 - ax), edge(ax - 0.035)])
 sleeve = np.minimum.reduce([edge(ax - 0.235), edge(g[:, 1] - 0.9), edge(nrm[:, 1] - 0.3, 0.5)])
 leg = np.minimum.reduce([edge(hip[1] + 0.02 - g[:, 1]), edge(g[:, 1] - 0.1), edge(np.sign(g[:, 0]) * nrm[:, 0] - 0.8, 0.35)])
-chest = np.minimum.reduce([edge(0.115 - ax), edge(top - 0.09 - g[:, 1]), edge(g[:, 1] - top + 0.16), edge(nrm[:, 2], 0.2)])
-back = np.minimum.reduce([edge(0.135 - ax), edge(top - 0.075 - g[:, 1]), edge(g[:, 1] - top + 0.17), edge(-nrm[:, 2], 0.2)])
-zone(suit, np.maximum.reduce([yoke, sleeve, leg]), np.maximum(chest, back))
+chest = np.minimum.reduce([edge(0.115 - ax), edge(top - 0.11 - g[:, 1]), edge(g[:, 1] - top + 0.185), edge(nrm[:, 2], 0.2)])
+back = np.minimum.reduce([edge(0.135 - ax), edge(top - 0.105 - g[:, 1]), edge(g[:, 1] - top + 0.2), edge(-nrm[:, 2], 0.2)])
+pair = np.empty(len(suit.data.edges) * 2, int); suit.data.edges.foreach_get('vertices', pair); pair = pair.reshape(-1, 2)
+def even(v, rounds):
+    """Averages a value with its neighbours', so that a seam runs clean where the cloth lies nearly along it."""
+    n = np.bincount(pair.ravel(), minlength=len(v))
+    for _ in range(rounds): v = 0.5 * v + 0.5 * (np.bincount(pair[:, 0], v[pair[:, 1]], len(v)) + np.bincount(pair[:, 1], v[pair[:, 0]], len(v))) / n
+    return np.clip(0.5 + (v - 0.5) * 1.8, 0, 1)
+zone(suit, even(np.maximum.reduce([yoke, sleeve, leg]), 14), even(np.maximum(chest, back), 5))
 
 af = np.max([along(f'fore.{s}', g) * (np.abs(g[:, 0]) > 0.28) for s in 'LR'], 0); lg = g[:, 1]
 ankle = ends['shin.L'][1][1]
@@ -231,7 +237,7 @@ def shell(nu, nv):
 hv, hf, ht, hx = shell(220, 150); hv = hv.mean(0) + (hv - hv.mean(0)) * 0.95; lid = obj('lid', hv, hf); zone(lid, ht, hx)
 bm = bmesh.new(); bm.from_mesh(lid.data); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(lid.data); bm.free()
 # The cloth hood between the collar and the helmet.
-hood, _ = sub('hood', (V[:, 1] > neck[1] - 0.12) & (V[:, 1] < neck[1] + 0.13) & (np.abs(V[:, 0]) < 0.13))
+hood, _ = sub('hood', (V[:, 1] > neck[1] - 0.012 - 0.03 * (V[:, 2] > neck[2] + 0.03)) & (V[:, 1] < neck[1] + 0.13) & (np.abs(V[:, 0]) < 0.13))
 mod(hood, 'SUBSURF', levels=1, render_levels=1); bake_mods(hood); relax(hood, 8); put(hood, co(hood) + normals(hood) * 0.011); zone(hood, 0, 0)
 
 # ---- the light one, and the bake -----------------------------------------------------------

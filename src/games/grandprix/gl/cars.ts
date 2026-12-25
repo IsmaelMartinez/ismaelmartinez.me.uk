@@ -10,6 +10,7 @@ import type { Entry, Racer } from '../race';
 import { groundY, locate, sampleAt, type Place, type Track } from '../track';
 import { WHEELS, type Part } from '../damage';
 import { clamp } from '../../engine/math';
+import { IDLE, REDLINE } from '../car';
 
 const FRONT = { x: 1.42, z: 0.86, y: 0.325 };
 const REAR = { x: -1.5, z: 0.8, y: 0.335 };
@@ -20,7 +21,8 @@ const LOOK: Record<string, [number, number, number, number, number]> = {
   nut: [0.62, 0.33, 0.03, 0.3, 0.75], stripe: [0.72, 0.52, 0.02, 0.7, 0], pad: [0.02, 0.02, 0.023, 0.95, 0],
   lamp: [0.4, 0.004, 0.004, 0.3, 0], glass: [0.02, 0.026, 0.03, 0.06, 0.2], mirror: [0.8, 0.85, 0.9, 0.05, 1],
   tyre: [0.021, 0.021, 0.022, 0.8, 0], rim: [0.6, 0.6, 0.62, 0.3, 0.85], suit: [0.5, 0.03, 0.03, 0.85, 0],
-  visor: [0.02, 0.015, 0.03, 0.06, 0.7], glove: [0.045, 0.045, 0.05, 0.85, 0]
+  visor: [0.02, 0.015, 0.03, 0.06, 0.7], glove: [0.045, 0.045, 0.05, 0.85, 0],
+  disc: [0.05, 0.05, 0.055, 0.42, 0.35], white: [0.62, 0.62, 0.6, 0.8, 0], dash: [0.008, 0.008, 0.009, 0.2, 0]
 };
 
 /** Merges the parts that are not `skip`, with their colours and finishes in the vertices. `soften` lets light back into the baked shade. */
@@ -70,6 +72,12 @@ export interface CarView {
   skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim' | 'mine'; far: boolean }[];
   /** The tyre maker's name, on show until the wheels turn too fast to read it. */
   letters: THREE.Mesh[];
+  /** 0 to 1: how hot the brakes are, which is how they glow, and how much of the countryside the car is wearing. */
+  heat: number;
+  glow: THREE.MeshStandardMaterial;
+  dirt: { value: number }[];
+  /** The body on its springs: how fast it is moving in roll and pitch. */
+  sway: [number, number];
 }
 
 export interface Fleet {
@@ -105,20 +113,29 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     let geo = bodies.get(key);
     if (!geo) {
       const names = ['body', ...(whole & 1 ? ['nose'] : []), ...(whole & 2 ? ['tail'] : [])].map(q => (far ? `${q}_far` : q));
-      const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), kind === 'mine' ? ['paint', 'mirror'] : ['paint']))).filter(q => q !== undefined && q !== null);
+      const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), kind === 'mine' ? ['paint', 'mirror', 'dash'] : ['paint']))).filter(q => q !== undefined && q !== null);
       bodies.set(key, (geo = keep(mergeGeometries(list)!)));
     }
     return geo;
   };
+  const dash = createDash();
+  keep(dash.texture);
   const letters = keep(tyreLetters());
   const letterGeo = { front: keep(sidewall(0.325, 0.16)), rear: keep(sidewall(0.335, 0.225)) };
   const wheels = {
     front: keep(merge(part('wheel_front'), [])!), rear: keep(merge(part('wheel_rear'), [])!),
     frontFar: keep(merge(part('wheel_front_far'), [])!), rearFar: keep(merge(part('wheel_rear_far'), [])!)
   };
+  const hubs = { front: keep(merge(part('brake_front'), [])!), rear: keep(merge(part('brake_rear'), [])!) };
+  const discs = { front: keep(merge(part('disc_front'), [])!), rear: keep(merge(part('disc_rear'), [])!) };
   const wheel = keep(merge(part('steer'), [])!);
+  /** A material that dirt can settle on. */
+  const soiled = <T extends THREE.Material>(m: T): T => {
+    m.userData.dirt = { value: 0 };
+    return m;
+  };
   const finish = (still: boolean): THREE.MeshStandardMaterial =>
-    keep(mats.car(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, side: THREE.DoubleSide }), true, still));
+    keep(mats.car(soiled(new THREE.MeshStandardMaterial({ name: 'trim', vertexColors: true, side: THREE.DoubleSide })), true, still));
   const trimMat = finish(false);
   const trimMine = finish(true);
 
@@ -138,7 +155,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const team = TEAMS[e.team];
     const map = keep(paintLivery(team, e.driver.number, mine ? detail * 2 : detail));
     const paint = keep(
-      mats.car(new THREE.MeshPhysicalMaterial({ name: 'paint', map, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.035, side: THREE.DoubleSide }), false, mine)
+      mats.car(soiled(new THREE.MeshPhysicalMaterial({ name: 'paint', map, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.035, side: THREE.DoubleSide })), false, mine)
     );
     const trims = mine ? trimMine : trimMat;
     const root = new THREE.Group();
@@ -167,6 +184,8 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       head.name = 'head';
       const visor = merge(part(name).filter(p => p.material === 'visor'), []);
       if (visor) head.add(mesh(keep(visor), trims, false));
+      const fittings = merge(part(name.replace('driver', 'lid')), []);
+      if (fittings) head.add(mesh(keep(fittings), trims, false));
       const own = part(name).find(p => p.material === 'helmet');
       if (own) head.add(mesh(keep(wrapHelmet(own.geometry)), shell, false));
       g.add(head);
@@ -181,9 +200,12 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       hands = own.turn;
       const glass = part('body').find(p => p.material === 'mirror');
       if (glass) near.add(mesh(keep(mirrorUv(glass.geometry.clone())), keep(mirrorGlass(rear)), false));
+      const face = part('body').find(p => p.material === 'dash');
+      if (face) near.add(mesh(keep(dashUv(face.geometry.clone())), keep(new THREE.MeshBasicMaterial({ name: 'dash', map: dash.texture, side: THREE.DoubleSide, color: 0xcccccc })), false));
     } else near.add(mesh(wheel, trims, false));
     far.add(crew('driver_far', 'arms_far'));
 
+    const glow = keep(mats.car(new THREE.MeshStandardMaterial({ name: 'disc', vertexColors: true, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0 }), true, mine));
     for (const [g, lod] of [[near, false], [far, true]] as const) {
       for (const [spec, geo] of [[FRONT, lod ? wheels.frontFar : wheels.front], [REAR, lod ? wheels.rearFar : wheels.rear]] as const) {
         for (const s of [1, -1]) {
@@ -196,6 +218,14 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
           // Modelled with its face to the left of the car.
           w.rotation.y = s > 0 ? Math.PI : 0;
           hub.add(w);
+          if (!lod) {
+            const inner = mesh(spec === FRONT ? hubs.front : hubs.rear, trims, false);
+            const disc = mesh(spec === FRONT ? discs.front : discs.rear, glow, false);
+            // Unlike the wheel these stay as they are when the crew has it off. The caliper is behind the axle on both sides.
+            inner.rotation.y = disc.rotation.y = w.rotation.y;
+            if (s > 0) inner.scale.x = -1;
+            hub.add(inner, disc);
+          }
           hub.userData.part = WHEELS[(spec === FRONT ? 0 : 2) + (s > 0 ? 1 : 0)];
           if (!lod) {
             const g2 = spec === FRONT ? letterGeo.front : letterGeo.rear;
@@ -212,7 +242,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     blot.renderOrder = 1;
     root.add(near, far, blot);
     group.add(root);
-    return { root, near, far, head: driver.getObjectByName('head')!, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, letters: written };
+    return { root, near, far, head: driver.getObjectByName('head')!, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, letters: written, heat: 0, glow, dirt: [paint, ...(mine ? [trims] : [])].map(m => m.userData.dirt), sway: [0, 0] };
   });
 
   const ghostMat = keep(new THREE.ShaderMaterial({
@@ -325,6 +355,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const basis = new THREE.Matrix4();
   const lean = new THREE.Quaternion();
   const tilt = new THREE.Euler();
+  const NECK = new THREE.Vector3(-0.11, 0.62, 0);
   return {
     group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat },
     piece(name, k) {
@@ -363,8 +394,27 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         const rough = c.surface === 'road' ? 0.0015 : c.surface === 'kerb' ? 0.014 : 0.03;
         v.jolt += ((Math.random() - 0.5) * 2 * rough * clamp(c.vx / 40, 0, 1.4) - v.jolt) * Math.min(1, dt * 40);
         v.root.position.set(c.x, c.y + v.jolt + (v.work?.lift ?? 0), c.z);
-        v.roll += (clamp(c.ay * 0.0011, -0.035, 0.035) - v.roll) * Math.min(1, dt * 9);
-        v.pitch += (clamp(c.ax * 0.0008, -0.022, 0.012) - v.pitch) * Math.min(1, dt * 9);
+        // On springs: it overshoots a little and settles, which is what a car with weight does.
+        const spring = (at: number, to: number, k: 0 | 1): number => {
+          for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 120) {
+            const d = Math.min(left, 1 / 120);
+            v.sway[k] += ((to - at) * 190 - v.sway[k] * 13) * d;
+            at += v.sway[k] * d;
+          }
+          return at;
+        };
+        v.roll = clamp(spring(v.roll, clamp(c.ay * 0.0012, -0.036, 0.036), 0), -0.045, 0.045);
+        v.pitch = clamp(spring(v.pitch, clamp(c.ax * 0.0009, -0.02, 0.016), 1), -0.025, 0.022);
+        // The air presses it down at speed.
+        const squash = -0.012 * clamp(c.vx / 80, 0, 1) ** 2;
+        // A stop from high speed brings the discs to red heat, and the wind takes it away again.
+        v.heat += (clamp(-c.ax / 34, 0, 1) * (c.brake > 0.2 ? 1 : 0) * clamp(c.vx / 50, 0, 1.3) * (1 - v.heat) * 1.5 - v.heat * (0.2 + 0.004 * c.vx)) * dt;
+        const red = clamp((v.heat - 0.22) / 0.6, 0, 1);
+        v.glow.emissive.setRGB(1, 0.11 + 0.3 * red * red, 0.012 + 0.05 * red ** 3);
+        v.glow.emissiveIntensity = red * 3.6;
+        const soft = c.surface === 'gravel' ? 0.55 : c.surface === 'grass' ? 0.3 : t.def.wet ? 0.012 : 0.0025;
+        const dirty = v.dirt[0].value + (1 - v.dirt[0].value) * soft * dt * clamp(c.vx / 25, 0, 1);
+        for (const q of v.dirt) q.value = c.pit?.phase === 'stop' ? dirty * Math.exp(-dt * 0.4) : dirty;
         // Down on whichever corner has no wheel under it.
         const sag = (p: Part): number => (has[p] ? 0 : 1);
         const lop = (sag('fr') + sag('rr') - sag('fl') - sag('rl')) * 0.07;
@@ -377,14 +427,29 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.far.visible = !close;
         const body = close ? v.near : v.far;
         v.hands?.(c.steer);
+        if (k === player && v.hands) dash.show(c, dt);
+        if (close) {
+          // The driver looks into the bend, and the helmet goes where the forces take it.
+          const nod = clamp(c.ax * 0.0035, -0.13, 0.06);
+          const side = clamp(c.ay * 0.0028, -0.12, 0.12);
+          tilt.set(side, -c.steer * 0.3, nod);
+          v.head.quaternion.slerp(lean.setFromEuler(tilt), Math.min(1, dt * 7));
+          v.head.position.copy(NECK).sub(f.copy(NECK).applyQuaternion(v.head.quaternion));
+        }
         lean.setFromEuler(tilt.set(v.roll + lop, 0, v.pitch + dip));
         for (const o of body.children) {
           if (o.name === 'front' || o.name === 'rear') {
-            o.visible = has[o.userData.part as Part] > 0 && !v.work?.off[WHEELS.indexOf(o.userData.part)];
-            if (o.name === 'front') o.rotation.y = -c.steer * 0.2 * (k === player ? 1 : 0.8);
             const w = o.children[0];
+            w.visible = has[o.userData.part as Part] > 0 && !v.work?.off[WHEELS.indexOf(o.userData.part)];
+            if (o.name === 'front') o.rotation.y = -c.steer * 0.2 * (k === player ? 1 : 0.8);
             w.rotation.z = w.rotation.y ? -v.spin : v.spin;
-          } else o.quaternion.copy(lean);
+            // Each wheel finds its own bumps, and hangs a little when the crew lifts the car.
+            const rest = o.name === 'front' ? FRONT.y : REAR.y;
+            o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) - (v.work?.lift ?? 0) * 0.25 : 0) - o.position.y) * Math.min(1, dt * 30);
+          } else {
+            o.quaternion.copy(lean);
+            o.position.y = squash;
+          }
         }
       });
     },
@@ -470,6 +535,62 @@ function createHands(wheel: THREE.BufferGeometry, material: THREE.Material, suit
         span(arm.a, arm.shoulder, elbow);
         span(arm.b, elbow, wrist);
       }
+    }
+  };
+}
+
+/** The instruments as a picture, laid across their glass as the driver sees them. */
+function dashUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const p = g.getAttribute('position');
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!;
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) uv.set([(p.getZ(i) - min.z) / (max.z - min.z), (p.getY(i) - min.y) / (max.y - min.y)], i * 2);
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+/** Shift lights, revs, gear and speed: liquid crystal and lamps, redrawn a dozen times a second. */
+function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number): void } {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const g = canvas.getContext('2d')!;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  let age = 1;
+  return {
+    texture,
+    show(c, dt) {
+      if ((age += dt) < 0.08) return;
+      age = 0;
+      const revs = clamp((c.rpm - IDLE) / (REDLINE - IDLE), 0, 1);
+      g.fillStyle = '#0a0b0d';
+      g.fillRect(0, 0, 512, 192);
+      for (let k = 0; k < 10; k++) {
+        const on = revs > 0.62 + k * 0.036;
+        g.fillStyle = on ? (k < 4 ? '#35f06a' : k < 8 ? '#ffc021' : '#ff3524') : '#1d2024';
+        g.beginPath();
+        g.arc(40 + k * 48, 24, 13, 0, 7);
+        g.fill();
+      }
+      g.fillStyle = '#93a487';
+      g.fillRect(14, 50, 484, 130);
+      g.fillStyle = 'rgba(20,28,18,.14)';
+      g.fillRect(24, 58, 464, 26);
+      g.fillStyle = '#141a12';
+      for (let k = 0; k < Math.round(revs * 38); k++) g.fillRect(26 + k * 12.1, 60, 9, 22);
+      g.textBaseline = 'alphabetic';
+      g.textAlign = 'center';
+      g.font = '900 100px "Arial Narrow", Impact, sans-serif';
+      g.fillText(c.vx < 0.5 && c.pit ? 'N' : String(c.gear), 256, 172);
+      g.font = '700 58px "Arial Narrow", Arial, sans-serif';
+      g.fillText(String(Math.round(c.vx * 3.6)), 118, 158);
+      g.fillText(String(Math.round(c.boost * 100)), 396, 158);
+      g.font = '700 18px Arial, sans-serif';
+      g.fillText('KM/H', 118, 176);
+      g.fillText('BOOST', 396, 176);
+      texture.needsUpdate = true;
     }
   };
 }

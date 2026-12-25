@@ -29,6 +29,8 @@ export interface Surfaces {
   wall: THREE.Material;
   props: THREE.Material;
   boards: THREE.MeshStandardMaterial;
+  /** Boards with the pit lane's signs on them. */
+  signs: THREE.Material;
   crowd: THREE.Material;
   facade: THREE.Material;
   fence: THREE.Material;
@@ -46,7 +48,7 @@ export interface Surfaces {
   dispose(): void;
 }
 
-export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, boards: THREE.Texture, fence: THREE.Texture): Surfaces {
+export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, boards: THREE.Texture, signs: THREE.Texture, fence: THREE.Texture): Surfaces {
   const id = ++build;
   const time = { value: 0 };
   const shine: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
@@ -366,12 +368,16 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   });
   const wall = props;
 
-  boards.colorSpace = THREE.SRGBColorSpace;
-  boards.anisotropy = 8;
-  const boardsMat = dress(new THREE.MeshStandardMaterial({ name: 'boards', map: boards, roughness: def.wet ? 0.3 : 0.55, side: THREE.DoubleSide, color: 0xdddddd }), s => {
-    // Seen from behind, a board is bare steel, not its own mirror image.
-    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.2, 0.21, 0.22);');
-  });
+  const painted = (map: THREE.Texture): THREE.MeshStandardMaterial => {
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    return dress(new THREE.MeshStandardMaterial({ name: 'boards', map, roughness: def.wet ? 0.3 : 0.55, side: THREE.DoubleSide, color: 0xdddddd }), s => {
+      // Seen from behind, a board is bare steel, not its own mirror image.
+      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.2, 0.21, 0.22);');
+    });
+  };
+  const boardsMat = painted(boards);
+  const signsMat = painted(signs);
 
   const crowd = dress(new THREE.MeshStandardMaterial({ name: 'crowd', map: assets.crowd, roughness: 0.95 }), s => {
     Object.assign(s.uniforms, { time });
@@ -481,11 +487,23 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const car: Surfaces['car'] = (m, fin, still) => {
     m.name += `${fin ? '-fin' : ''}${still ? '-still' : ''}`;
     return dress(m, s => {
-      worldPos(s, fin ? 'attribute vec2 aFin; varying vec2 vFin;' : '', fin ? 'vFin = aFin;' : '');
+      const dirt = m.userData.dirt as { value: number } | undefined;
+      const [declare, set] = dirt ? ['varying vec3 vO;', 'vO = position;'] : ['', ''];
+      worldPos(s, `${declare}${fin ? 'attribute vec2 aFin; varying vec2 vFin;' : ''}`, `${set}${fin ? 'vFin = aFin;' : ''}`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.29, 0.16) * indoors;')
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${still ? 'gl_FragColor.a = 0.0;' : ''}`);
+      if (dirt) {
+        // Dust and mud: thickest low down and behind the wheels, in streaks blown back along the car.
+        Object.assign(s.uniforms, { dirt });
+        s.fragmentShader = s.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vO; uniform float dirt;')
+          .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+            float mud1 = texture2D(detail, vec2(vO.x * 0.55, vO.y * 2.1 + vO.z * 1.7)).g, mud2 = texture2D(detail, vO.xz * 2.3 + vO.y * 1.9).b;
+            float mud = clamp(dirt * 1.25 * (0.35 + 0.65 * smoothstep(0.85, 0.05, vO.y)) - 0.62 * mud1 - 0.35 * mud2 + 0.36 * dirt, 0.0, 0.88);
+            diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(new THREE.Color(def.wet ? 0x4b3b28 : 0x8b7350))} * (0.6 + 0.7 * mud2), mud);`);
+      }
       if (fin) {
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', '#include <common>\nvarying vec2 vFin;')
@@ -499,12 +517,13 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }));
 
   return {
-    road, kerb, ground, wall, props, boards: boardsMat, crowd, facade, fence: fenceMat, trees, tufts, water, far, car, shine, time, dress,
+    road, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, trees, tufts, water, far, car, shine, time, dress,
     dispose() {
       for (const m of made) m.dispose();
       map.texture.dispose();
       map.cover.dispose();
       boards.dispose();
+      signs.dispose();
       blades.dispose();
       fence.dispose();
     }

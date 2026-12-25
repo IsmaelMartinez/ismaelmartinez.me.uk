@@ -90,6 +90,7 @@ export function createRaceSound(audio: GameAudio): RaceSound {
   const beds: Record<string, { gain: GainNode; filter: BiquadFilterNode }> = {};
   let hushed = false;
   let lift = 0;
+  let gear = 1;
   let clock = 0;
 
   const ready = (): EffectsBus | null => {
@@ -131,6 +132,7 @@ export function createRaceSound(audio: GameAudio): RaceSound {
     bed('squeal', 'bandpass', 1150, 9);
     bed('rumble', 'lowpass', 120, 1);
     bed('gravel', 'bandpass', 2300, 0.7);
+    bed('brakes', 'bandpass', 480, 1.4);
     bed('rain', 'highpass', 3200, 0.5);
     bed('crowd', 'bandpass', 900, 0.8);
     return bus;
@@ -213,6 +215,11 @@ export function createRaceSound(audio: GameAudio): RaceSound {
       to(mine.gain.gain, L * ENGINE * (0.32 + 0.36 * load + 0.2 * revs) * limiter, 0.02);
       // Unburnt fuel in the pipes: the crackle when the driver lifts.
       if (load < 0.1 && lift > 0.6 && revs > 0.45) for (let k = 0; k < 3; k++) setTimeout(() => burst('bandpass', 300 + Math.random() * 500, 0.07, L * 0.5, 0.5), 40 + Math.random() * 260);
+      // And one for each change down.
+      if (me.gear < gear && load < 0.3 && me.vx > 12) burst('bandpass', 240 + Math.random() * 160, 0.11, L * 0.85, 0.5);
+      gear = me.gear;
+      // Stones against the floor.
+      if (me.surface === 'gravel' && Math.random() < dt * 26 * clamp(me.vx / 25, 0, 1)) burst('bandpass', 1600 + Math.random() * 3200, 0.03, L * (0.15 + Math.random() * 0.5), 0.8);
       lift += (load - lift) * Math.min(1, dt * 16);
 
       const near = s.cars
@@ -244,6 +251,9 @@ export function createRaceSound(audio: GameAudio): RaceSound {
       to(beds.wind.filter.frequency, 380 + 900 * pace, 0.1);
       to(beds.squeal.gain.gain, wet || off ? 0 : L * BED * 0.95 * clamp((Math.max(me.slide, me.lock * 0.9) - 0.25) * 1.3, 0, 1) * clamp(me.vx / 14, 0, 1), 0.05);
       to(beds.squeal.filter.frequency, 1050 + 260 * me.slide + 60 * Math.sin(clock * 37), 0.03);
+      // Pads on hot discs: a growl that falls with the speed.
+      to(beds.brakes.gain.gain, L * BED * 0.75 * me.brake * clamp((me.vx - 4) / 30, 0, 1), 0.05);
+      to(beds.brakes.filter.frequency, 240 + 9 * me.vx, 0.05);
       const buzz = me.surface === 'kerb' ? 0.55 + 0.45 * Math.sign(Math.sin((me.place.s / 0.9) * Math.PI)) : 0;
       to(beds.rumble.gain.gain, L * BED * (buzz * 2.6 + (off ? 1.4 : 0.22 * pace)) * clamp(me.vx / 20, 0, 1), 0.012);
       to(beds.gravel.gain.gain, off ? L * BED * 0.7 * clamp(me.vx / 30, 0, 1) : wet ? L * BED * 0.34 * pace : 0, 0.05);
@@ -282,7 +292,14 @@ export function createRaceSound(audio: GameAudio): RaceSound {
       burst('lowpass', 520, 0.35, L * force * 1.6, 0.4);
     },
     gun() {
-      for (let k = 0; k < 9; k++) setTimeout(() => tone(190 + (k % 2) * 60, 0.035, (bus?.level ?? 0.2) * 0.35, 'sawtooth'), k * 42);
+      // Air through a turbine, and the hammer behind it.
+      const L = bus?.level ?? 0.2;
+      burst('bandpass', 3400, 0.46, L * 0.9, 1.5);
+      tone(520, 0.42, L * 0.12, 'sawtooth', 0, 2.1);
+      for (let k = 0; k < 11; k++) setTimeout(() => {
+        burst('bandpass', 1500 + Math.random() * 500, 0.03, L * 1.1, 0.6);
+        tone(150, 0.022, L * 0.3, 'square', 0, 0.6);
+      }, k * 34);
     },
     stop() {
       if (mine) drop(mine);

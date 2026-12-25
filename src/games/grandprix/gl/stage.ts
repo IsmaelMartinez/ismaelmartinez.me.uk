@@ -61,7 +61,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       scene.remove(crews.group);
       crews.dispose();
     }
-    crews = createCrews(t, stage.fleet!, assets.figure, entries[player].team);
+    crews = createCrews(t, stage.fleet!, assets.figure, entries[player].team, player);
     scene.add(crews.group);
   };
   let track: Track | null = null;

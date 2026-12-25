@@ -14,7 +14,7 @@ import { buildTrack, DS, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
 import { callPit, classification, createSession, putOnTrack, resetPlayer, rivalLap, tickSession, TRACE_STEP, type Entry, type Mode, type RaceEvent, type Session } from './race';
-import { pitSide } from './pits';
+import { fromLine, laneOf, pitSide } from './pits';
 import { circuitOf, driverById, entriesOf, newCareer, nextSeason, recordRound, seasonOver } from './season';
 import { composeInput, KEYS, padSteer, type Pad, type Touch } from './input';
 import { loadAssets, type Assets } from './gl/assets';
@@ -128,6 +128,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     hands = what;
     hud.keys({ keys: T.space, pad: 'B', touch: '' }[what], { keys: 'T', pad: '\u2191', touch: '' }[what]);
   }
+  const gasKey = (): string => (hands === 'keys' ? '\u2191' : hands === 'pad' ? 'RT' : T.btnGas);
   const keyFor = (a: 'boost' | 'pit'): string => (hands === 'keys' ? (a === 'boost' ? T.space : 'T') : hands === 'pad' ? (a === 'boost' ? 'B' : '\u2191') : a === 'boost' ? T.btnBoost : T.btnPit);
   function box(): void {
     if (!run?.s.pits || run.s.phase !== 'live') return;
@@ -484,9 +485,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       case 'pit':
         if (e.phase === 'stop' && Math.abs(s.cars[e.car].x - me.x) + Math.abs(s.cars[e.car].z - me.z) < 60) for (const after of [340, 1740]) setTimeout(() => run && sound.gun(), after);
         if (e.car !== s.player) break;
-        if (e.phase === 'in') hud.say(T.inPits, '', 1.4);
+        if (e.phase === 'in') hud.say(me.boxing ? T.pitMark : T.inPits, '', 1.8);
         if (e.phase === 'go') {
-          hud.say(T.pitGo, 'good', 1.4);
+          hud.say(touch.active && touch.auto ? T.pitGo : fill(T.pitGas, { key: gasKey() }), 'good', 1.6);
         }
         break;
       case 'splash':
@@ -504,6 +505,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
   }
 
+  let shown = false;
   /** Says what to press when it would help, and no more often than that. */
   function advise(s: Session): void {
     const me = s.cars[s.player];
@@ -512,7 +514,13 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       saveSettings(settings);
     }
     boosting = me.boosting;
-    if (s.phase !== 'live' || clock < nag || me.pit) return;
+    if (s.phase !== 'live' || me.pit) return;
+    // Which side to be on, in time to get there.
+    const togo = laneOf(s.track).off - fromLine(s.track, me.place.s);
+    const near = me.boxing && togo > 0 && togo < Math.max(170, me.vx * 4);
+    if (near && !shown) hud.say(pitSide(s.track) < 0 ? T.pitLeft : T.pitRight, 'good', 3);
+    shown = near;
+    if (clock < nag) return;
     if (s.damage && !me.boxing && s.laps - me.lap > 1 && (wantsPit(me.health) || me.health.tyres < 0.28)) {
       hud.say(fill(wantsPit(me.health) ? T.carHurt : T.tyresWorn, { key: keyFor('pit') }), 'bad', 3);
       nag = clock + 22;

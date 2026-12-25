@@ -34,7 +34,7 @@ LOOK = {  # base colour, metallic, roughness: for the preview render only
     'helmet': ((0.95, 0.72, 0.02), 0, 0.15), 'visor': ((0.03, 0.02, 0.04), 0.6, 0.08), 'suit': ((0.65, 0.03, 0.03), 0, 0.85),
     'nut': ((0.9, 0.55, 0.05), 0.8, 0.3), 'stripe': ((0.9, 0.75, 0.05), 0, 0.7), 'pad': ((0.03, 0.03, 0.035), 0, 0.95),
     'lamp': ((0.5, 0.0, 0.0), 0, 0.3), 'dark': ((0.004, 0.004, 0.004), 0, 0.9), 'mirror': ((0.8, 0.85, 0.9), 1, 0.05),
-    'glove': ((0.05, 0.05, 0.055), 0, 0.8)
+    'glove': ((0.05, 0.05, 0.055), 0, 0.8), 'disc': ((0.06, 0.06, 0.065), 0.4, 0.45), 'dash': ((0.01, 0.01, 0.01), 0, 0.3), 'white': ((0.8, 0.8, 0.8), 0, 0.5)
 }
 for name, (c, m, r) in LOOK.items():
     mat = bpy.data.materials.new(name)
@@ -295,6 +295,7 @@ for k, (y, z) in enumerate([(0.235, 0.335), (0.300, 0.315)]):
         for q in range(n):
             faces.append((i * n + q, i * n + (q + 1) % n, (i + 1) * n + (q + 1) % n, (i + 1) * n + q))
     add(f'pipe{k}', verts, faces, 'metal', mirror=True)
+    add(f'soot{k}', [(-1.70, y + 0.01 + 0.0315 * math.cos(2 * math.pi * q / 14), z + 0.022 + 0.0315 * math.sin(2 * math.pi * q / 14)) for q in range(14)], [tuple(range(14)), tuple(range(13, -1, -1))], 'dark', mirror=True)
 
 # --- cockpit -----------------------------------------------------------------
 # A lipped rim round the opening and a low screen ahead of the wheel.
@@ -322,10 +323,24 @@ for j in range(4):
         a = j * (n + 1) + k
         faces.append((a, a + 1, a + n + 2, a + n + 1))
 add('screen', verts, faces, 'glass')
+# Behind the wheel: a hood over the instruments, which the game draws, a row of switches either side and the cut-out handle.
+loft('binnacle', [(0.600, 0, 0.585, 0.085, 0.030, 0.050, 3), (0.545, 0, 0.592, 0.108, 0.040, 0.055, 3.6), (0.470, 0, 0.596, 0.112, 0.044, 0.055, 4)], 'dark', n=32, steps=2)
+add('dash', [(0.4685, 0.098 * a, 0.592 + 0.036 * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], 'dash')
+for k in range(4):
+    strut(f'switch{k}', (0.40 - 0.03 * k, 0.205, 0.585), (0.40 - 0.03 * k, 0.190, 0.592), 0.004, 0.004, 'metal' if k % 2 else 'nut', n=8)
+strut('cutout', (0.47, 0.13, 0.632), (0.44, 0.13, 0.632), 0.012, 0.004, 'lamp', mirror=False)
 strut('mirrorstay', (0.46, 0.235, 0.545), (0.44, 0.40, 0.605), 0.022, 0.005)
 # Bigger than the real thing: they are there to be read at speed.
-loft('mirrorpod', [(0.50, 0.45, 0.632, 0.04, 0.026, 0.024, 2.4), (0.46, 0.45, 0.632, 0.094, 0.047, 0.045, 3), (0.415, 0.45, 0.632, 0.102, 0.052, 0.050, 3.4)], 'paint', n=20, steps=3, mirror=True)
-add('mirrorglass', [(0.4140, 0.45 + 0.090 * a, 0.633 + 0.042 * b) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], 'mirror', mirror=True)
+# A hollow shell with a rolled lip, and the glass sunk inside it: never wider than what holds it.
+MY, MZ, MIRROR = 0.45, 0.632, (0.106, 0.056, 0.053, 3.4)
+loft('mirrorpod', [(0.515, MY, MZ, 0.030, 0.020, 0.018, 2.2), (0.500, MY, MZ, 0.066, 0.038, 0.036, 2.5), (0.465, MY, MZ, 0.097, 0.051, 0.048, 3), (0.415, MY, MZ, *MIRROR)], 'paint', n=48, steps=4, cap=(False, True), mirror=True)
+verts, faces, n = [], [], 48
+steps = [(0.4150, 1.0), (0.4105, 0.992), (0.4090, 0.968), (0.4105, 0.944), (0.4200, 0.935)]
+for x, k in steps: verts += ring(x, MY, MZ, *[q - (1 - k) * 0.106 for q in MIRROR[:3]], MIRROR[3], n)
+for i in range(len(steps) - 1):
+    for k in range(n): faces.append((i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k))
+add('mirrorlip', verts, faces, 'dark', mirror=True)
+add('mirrorglass', ring(0.4185, MY, MZ, *[q - 0.0066 for q in MIRROR[:3]], MIRROR[3], n), [tuple(range(n))], 'mirror', mirror=True)
 
 # Padding round the driver's shoulders.
 loft('padding', [(0.10, 0.205, 0.600, 0.020, 0.020, 0.05, 3), (-0.02, 0.200, 0.612, 0.030, 0.034, 0.06, 3), (-0.24, 0.178, 0.628, 0.040, 0.052, 0.07, 3), (-0.33, 0.13, 0.640, 0.040, 0.060, 0.07, 3)], 'pad', n=16, steps=3, mirror=True)
@@ -366,8 +381,43 @@ visor = lambda a, b: abs(a) < 82 and -13 < b < 27
 head('shell', 'helmet', 0, lambda a, b: not visor(a, b))
 head('visor', 'visor', 0.012, lambda a, b: abs(a) < 87 and -15 < b < 29)
 loft('torso', [(0.10, 0, 0.44, 0.13, 0.10, 0.16, 2.4), (0.00, 0, 0.47, 0.185, 0.13, 0.2, 2.6), (-0.14, 0, 0.49, 0.205, 0.155, 0.22, 2.6), (-0.28, 0, 0.50, 0.19, 0.14, 0.2, 2.6)], 'suit', n=24, steps=4, group='driver')
-for y in (0.09,):
-    strut('belt', (-0.16, y, 0.655), (0.08, y * 0.6, 0.545), 0.026, 0.006, 'carbon', group='driver')
+# Harness: two wide straps over the shoulders to one buckle, with their adjusters.
+for k in range(1):
+    path = [(-0.235, 0.088, 0.648), (-0.17, 0.090, 0.662), (-0.10, 0.086, 0.648), (-0.02, 0.070, 0.612), (0.06, 0.048, 0.562), (0.11, 0.026, 0.522)]
+    verts, faces = [], []
+    for x, y, z in path:
+        for dy, dz in ((-0.024, 0.0), (0.024, 0.0), (0.024, 0.005), (-0.024, 0.005)): verts.append((x, y + dy, z + dz + 0.004))
+    for i in range(len(path) - 1):
+        for j in range(4): faces.append((i * 4 + j, i * 4 + (j + 1) % 4, (i + 1) * 4 + (j + 1) % 4, (i + 1) * 4 + j))
+    add('belt', verts, faces, 'lamp', group='driver', mirror=True)
+    strut('adjuster', (-0.055, 0.100, 0.638), (-0.055, 0.056, 0.638), 0.014, 0.004, 'metal', group='driver')
+strut('buckle', (0.105, -0.022, 0.525), (0.105, 0.022, 0.525), 0.026, 0.010, 'metal', group='driver', mirror=False, n=12)
+# The balaclava's collar, the helmet's rolled edge, the seal round its window, the vents and the visor's pivots.
+def hoop(name, rx, ry, z, thick, mat, x0=HX, tilt=0.0, group='driver'):
+    verts, faces, n, seg = [], [], 36, 8
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        for j in range(seg):
+            b = 2 * math.pi * j / seg
+            q = 1 + thick * math.cos(b) / rx
+            verts.append((x0 + rx * q * math.cos(a), ry * q * math.sin(a), z + thick * math.sin(b) + tilt * math.cos(a)))
+    for k in range(n):
+        for j in range(seg): faces.append((k * seg + j, k * seg + (j + 1) % seg, ((k + 1) % n) * seg + (j + 1) % seg, ((k + 1) % n) * seg + j))
+    add(name, verts, faces, mat, group=group)
+hoop('edge', 0.098, 0.084, HZ - 0.108, 0.008, 'dark', group='lid')
+hoop('collar', 0.082, 0.074, HZ - 0.124, 0.022, 'white', group='lid')
+def onhead(a, b, grow=0.0):
+    a, b = math.radians(a), math.radians(b)
+    r = 0.133 * (1 + grow)
+    jaw = 1 + 0.13 * max(0, math.cos(a)) ** 2 * max(0, -math.sin(b)) ** 0.6 * math.cos(b)
+    return (HX + r * 1.09 * jaw * math.cos(b) * math.cos(a), r * 0.97 * math.cos(b) * math.sin(a), HZ + r * 1.02 * math.sin(b))
+seal = [onhead(a, 29, 0.006) for a in range(-86, 87, 8)] + [onhead(87, b, 0.006) for b in (22, 7, -8)] + [onhead(a, -15, 0.006) for a in range(86, -87, -8)] + [onhead(-87, b, 0.006) for b in (-8, 7, 22)]
+for i in range(len(seal)):
+    strut(f'seal{i}', seal[i], seal[(i + 1) % len(seal)], 0.0042, 0.0042, 'dark', group='lid', mirror=False, n=6)
+for i, (a, b) in enumerate([(74, 8), (0, -40), (22, -38)]):
+    p, q = onhead(a, b, 0.010), onhead(a, b, 0.045 if i == 0 else 0.028)
+    strut(f'fitting{i}', p, q, 0.016 if i == 0 else 0.011, 0.016 if i == 0 else 0.006, 'dark', group='lid', mirror=i != 1, n=10)
+strut('tearoff', onhead(60, 4, 0.02), onhead(70, 3, 0.05), 0.007, 0.002, 'nut', group='lid', mirror=False)
 # The arms are apart from the rest: the player's are moved by the game to follow the wheel.
 def limb(name, pts, radii, mat, n=12, group='driver', mirror=True):
     verts, faces = [], []
@@ -457,13 +507,41 @@ def tyre(tag, R, W, group):
             fs += [(o, o + 4, o + 6, o + 2), (o + 1, o + 3, o + 7, o + 5), (o, o + 1, o + 5, o + 4), (o + 2, o + 6, o + 7, o + 3)]
     add(tag + 'spokes', vs, fs, 'rim', group=group, bevel=0.003)
     lathe(tag + 'nut', [(0.001, face + 0.055), (0.024, face + 0.052), (0.030, face + 0.03), (0.050, face + 0.025), (0.056, face - 0.005), (0.001, face - 0.01)], 'nut', 20, group, closed=False)
-    lathe(tag + 'disc', [(0.05, -0.02), (0.142, -0.02), (0.142, 0.008), (0.05, 0.008)], 'metal', 36, group)
-    for k in range(24):  # drillings in the disc
-        a = 2 * math.pi * k / 24
-        lathe(tag + 'hole', [(0.0055, 0.0088), (0.0, 0.0088)], 'dark', 6, group, centre=((0.085 + 0.04 * (k % 2)) * math.cos(a), 0, (0.085 + 0.04 * (k % 2)) * math.sin(a)), closed=False)
     lathe(tag + 'lip', [(rim_r + 0.004, h * 0.87), (rim_r - 0.004, h * 0.90), (rim_r - 0.016, h * 0.87), (rim_r - 0.012, h * 0.84)], 'metal', 48, group, sharp=50)
 tyre('f', FRONT_R, FRONT_W, 'wheel_front')
 tyre('r', REAR_R, REAR_W, 'wheel_rear')
+
+# What the wheel hides, and the crew uncovers: a carbon disc on its bell, the caliper round it, the upright, and the
+# threaded end of the axle with its drive pegs. The disc is apart, because it glows. The outer face is towards +Y.
+def brake(tag, R, W):
+    g, d = 'brake_' + tag, 'disc_' + tag
+    lathe(tag + 'disc', [(0.088, -0.018), (0.143, -0.018), (0.143, -0.008), (0.136, -0.006), (0.136, 0.000), (0.143, 0.002), (0.143, 0.012), (0.088, 0.012)], 'disc', 48, d, sharp=25)
+    for k in range(24):
+        a = 2 * math.pi * k / 24
+        lathe(tag + 'hole', [(0.0055, 0.0128), (0.0, 0.0128)], 'dark', 6, d, centre=((0.103 + 0.024 * (k % 2)) * math.cos(a), 0, (0.103 + 0.024 * (k % 2)) * math.sin(a)), closed=False)
+    lathe(tag + 'bell', [(0.090, -0.012), (0.090, 0.006), (0.078, 0.010), (0.066, 0.036), (0.040, 0.040), (0.040, -0.012)], 'metal', 32, g)
+    for k in range(6):
+        a = 2 * math.pi * (k + 0.5) / 6
+        lathe(tag + 'peg', [(0.0, 0.062), (0.007, 0.060), (0.008, 0.036), (0.0, 0.034)], 'nut', 10, g, centre=(0.053 * math.cos(a), 0, 0.053 * math.sin(a)), closed=False)
+    thread = [(0.022 - 0.0025 * (k % 2), 0.045 + k * 0.004) for k in range(9)]
+    lathe(tag + 'stub', [(0.034, 0.038), (0.026, 0.044)] + thread + [(0.014, 0.084), (0.0, 0.084)], 'metal', 20, g, closed=False, sharp=20)
+    lathe(tag + 'upright', [(0.0, -W / 2 + 0.01), (0.050, -W / 2 + 0.01), (0.060, -0.060), (0.046, -0.030), (0.046, -0.014), (0.0, -0.014)], 'metal', 24, g, closed=False)
+    # Caliper: a block bent round the back edge of the disc, bolted through, with its hose.
+    verts, faces, n = [], [], 10
+    prof = [(0.092, -0.044), (0.150, -0.050), (0.158, -0.036), (0.158, 0.030), (0.150, 0.044), (0.092, 0.038), (0.092, 0.016), (0.146, 0.016), (0.146, -0.022), (0.092, -0.022)]
+    for k in range(n + 1):
+        a = math.radians(148 + 64 * k / n)
+        for q, y in prof: verts.append((q * math.cos(a), y, q * math.sin(a)))
+    m = len(prof)
+    for k in range(n):
+        for j in range(m): faces.append((k * m + j, k * m + (j + 1) % m, (k + 1) * m + (j + 1) % m, (k + 1) * m + j))
+    faces += [tuple(range(m)), tuple(n * m + j for j in range(m))]
+    add(tag + 'caliper', verts, faces, 'lamp', group=g, bevel=0.003)
+    for k in range(4):
+        a = math.radians(158 + 44 * k / 3)
+        lathe(tag + 'bolt', [(0.0, 0.050), (0.007, 0.049), (0.007, 0.040)], 'metal', 6, g, centre=(0.122 * math.cos(a), 0, 0.122 * math.sin(a)), closed=False)
+brake('front', FRONT_R, FRONT_W)
+brake('rear', REAR_R, REAR_W)
 
 # --- UVs, occlusion, join, export --------------------------------------------
 def project(ob):
@@ -504,7 +582,7 @@ scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
 scene.cycles.samples = 48
 stand = []
-for g, xs, y0, r in (('wheel_front', FRONT_X, FRONT_Y, FRONT_R), ('wheel_rear', REAR_X, REAR_Y, REAR_R)):
+for g, xs, y0, r in (('wheel_front', FRONT_X, FRONT_Y, FRONT_R), ('wheel_rear', REAR_X, REAR_Y, REAR_R), ('brake_front', FRONT_X, FRONT_Y, FRONT_R), ('brake_rear', REAR_X, REAR_Y, REAR_R), ('disc_front', FRONT_X, FRONT_Y, FRONT_R), ('disc_rear', REAR_X, REAR_Y, REAR_R)):
     for s in (1, -1):
         c = parts[g].copy(); c.data = parts[g].data.copy(); scene.collection.objects.link(c)
         c.location = (xs, s * y0, r); c.rotation_euler = (0, 0, 0 if s > 0 else math.pi)
@@ -516,13 +594,13 @@ world.light_settings.distance = 1.2
 for ob in parts.values():
     ob.data.color_attributes.new('AO', 'FLOAT_COLOR', 'POINT')
     ob.data.color_attributes.active_color_index = 0
-    if ob.name.startswith('wheel'): ob.hide_render = False
+    if ob.name.startswith(('wheel', 'brake', 'disc')): ob.hide_render = False
     for o in scene.objects: o.select_set(False)
     ob.select_set(True); bpy.context.view_layer.objects.active = ob
-    if ob.name.startswith('wheel'): ground.hide_render = True
+    if ob.name.startswith(('wheel', 'brake', 'disc')): ground.hide_render = True
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
     ground.hide_render = False
-    if ob.name.startswith('wheel'): ob.hide_render = True
+    if ob.name.startswith(('wheel', 'brake', 'disc')): ob.hide_render = True
 
 def tris(ob): return sum(len(p.vertices) - 2 for p in ob.data.polygons)
 print('TRIS', {k: tris(v) for k, v in parts.items()})
@@ -552,7 +630,7 @@ if len(sys.argv) > 1 and sys.argv[1].endswith('.png'):
 # A light copy for the cars further away.
 for o in stand: bpy.data.objects.remove(o)
 bpy.data.objects.remove(ground)
-for name in ('body', 'nose', 'tail', 'driver', 'arms', 'wheel_front', 'wheel_rear'):
+for name in ('body', 'nose', 'tail', 'driver', 'lid', 'arms', 'wheel_front', 'wheel_rear'):
     src = parts[name]
     lo = src.copy(); lo.data = src.data.copy(); scene.collection.objects.link(lo)
     lo.name = name + '_far'; lo.data.name = lo.name

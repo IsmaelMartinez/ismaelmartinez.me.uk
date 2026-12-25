@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { effectsOf, jobs, newCondition, strike, SAFE_KNOCK, tyreGrip } from '../../src/games/grandprix/damage';
-import { fromLine, LANE, laneOffset, pitSide, boxAt, gateAt } from '../../src/games/grandprix/pits';
+import { fromLine, laneOf, laneOffset, lanePace, onLane, openAt, outerAt, pitSide, pitWall, boxAt, gateAt, PIT_LIMIT } from '../../src/games/grandprix/pits';
 import { buildTrack, DS } from '../../src/games/grandprix/track';
 import { callPit, createSession, tickSession, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
@@ -89,7 +89,8 @@ describe('a car that can break', () => {
 describe('the pit lane', () => {
   it.each(SEASON)('has its own ground at %s, clear of the road and of every other stretch', id => {
     const t = buildTrack(id);
-    for (let u = LANE.in; u <= LANE.out; u += 6) {
+    const L = laneOf(t);
+    for (let u = L.lane; u <= L.out; u += 6) {
       const s = (u + t.length) % t.length;
       const i = Math.floor(s / DS);
       const side = pitSide(t);
@@ -99,18 +100,73 @@ describe('the pit lane', () => {
       const far = Math.abs(fromLine(t, hit.i * DS) - u);
       expect(hit.i < 0 || far < 30).toBe(true);
     }
-    for (const u of [LANE.off, LANE.on]) expect(Math.abs(laneOffset(t, u, 0))).toBeLessThan(t.half);
+    for (const u of [L.off, L.on]) expect(Math.abs(laneOffset(t, u, 0))).toBeLessThan(t.half);
     expect(gateAt(t, 0)).toBe(false);
-    expect(gateAt(t, Math.round((t.length + (LANE.off + LANE.in) / 2) / DS))).toBe(true);
+    expect(gateAt(t, Math.round((t.length + L.off + (L.lane - L.off) * 0.6) / DS))).toBe(true);
+    // One way in and one way out, each wide enough, and slow enough by the line.
+    let gates = 0;
+    for (let u = L.off; u < L.on; u++) {
+      if (openAt(t, u) && !openAt(t, u - 1)) gates++;
+      expect(outerAt(t, u)).toBeGreaterThanOrEqual(pitWall(t, u));
+      if (u > L.in && u < L.out) expect(onLane(t, u, laneOffset(t, u, boxAt(3)) * pitSide(t))).toBe(true);
+    }
+    expect(gates).toBe(2);
+    expect(lanePace(t, L.in + 1)).toBeLessThanOrEqual(PIT_LIMIT);
+    expect(lanePace(t, L.off + 1)).toBeGreaterThan(19);
   });
 
-  it.each(['monza', 'monaco', 'adelaide', 'mexico'] as const)('mends the car at %s and gives it back moving, on the road', id => {
+  it('takes nobody in who does not steer there', () => {
+    const s = start('montmelo', { alone: true });
+    const me = s.cars[0];
+    drive(s, () => me.lap === 0 && me.dist > 300);
+    callPit(s);
+    const blind = lineDriver(0.93);
+    let missed = false;
+    for (let k = 0; k < 200 / DT && !missed; k++) {
+      // The same driver, told nothing about the call.
+      me.boxing = false;
+      const input = blind(s);
+      me.boxing = true;
+      missed = tickSession(s, input, DT).some(e => e.type === 'missedPit');
+      expect(me.pit).toBeNull();
+    }
+    expect(missed).toBe(true);
+    expect(Math.abs(me.place.d)).toBeLessThan(s.track.half + 1);
+  });
+
+  it('holds the car to the limit between the lines, keeps it behind the wall, and lets it through without a stop', () => {
+    const s = start('estoril', { alone: true });
+    const me = s.cars[0];
+    drive(s, () => me.lap === 0 && me.dist > 300);
+    callPit(s);
+    drive(s, () => Boolean(me.pit));
+    expect(callPit(s)).toBe(false);
+    const L = laneOf(s.track);
+    const bot = lineDriver(0.93);
+    let through = 0;
+    for (let k = 0; k < 60 / DT && me.pit; k++) {
+      // Foot down the whole way.
+      tickSession(s, { ...bot(s), throttle: 1, brake: 0 }, DT);
+      const u = fromLine(s.track, me.place.s);
+      if (me.pit && u > L.in + 60 && u < L.out) {
+        through++;
+        expect(me.vx).toBeLessThan(PIT_LIMIT + 1.5);
+        expect(me.place.d * pitSide(s.track)).toBeGreaterThan(pitWall(s.track, u) + 0.9);
+      }
+    }
+    expect(through).toBeGreaterThan(300);
+    expect(me.pit).toBeNull();
+  });
+
+  it.each(SEASON)('mends the car at %s and gives it back moving, on the road', id => {
     const s = start(id, { alone: true });
     const me = s.cars[0];
-    me.health.parts.frontWing = 0;
-    me.health.tyres = 0.3;
     drive(s, () => me.lap === 0 && me.dist > 300);
     expect(callPit(s)).toBe(true);
+    // Broken on the way in: a bent car all the way round is the damage tests' business.
+    const way = drive(s, () => fromLine(s.track, me.place.s) < 0 && fromLine(s.track, me.place.s) > laneOf(s.track).lane + 4);
+    me.health.parts.frontWing = 0;
+    me.health.tyres = 0.3;
     let jump = 0;
     let was = { x: me.x, z: me.z };
     const seen = drive(s, e => {
@@ -118,7 +174,7 @@ describe('the pit lane', () => {
       was = { x: me.x, z: me.z };
       return e.some(q => q.type === 'pit' && q.phase === 'go') || s.phase === 'done';
     });
-    expect(seen.filter(e => e.type === 'pit').map(e => (e.type === 'pit' ? e.phase : ''))).toEqual(['in', 'stop', 'go']);
+    expect([...way, ...seen].filter(e => e.type === 'pit').map(e => (e.type === 'pit' ? e.phase : ''))).toEqual(['in', 'stop', 'go']);
     expect(me.health).toEqual(newCondition());
     drive(s, () => !me.pit);
     expect(me.vx).toBeGreaterThan(25);

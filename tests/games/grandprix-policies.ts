@@ -6,6 +6,7 @@
 import { DS, gapTo, wrap } from '../../src/games/grandprix/track';
 import { lateralGrip, speedProfile, type DriveInput } from '../../src/games/grandprix/car';
 import type { Session } from '../../src/games/grandprix/race';
+import { fromLine, laneOf, lanePace, lanePath, pitSide } from '../../src/games/grandprix/pits';
 import { clamp } from '../../src/games/engine/math';
 
 /**
@@ -53,13 +54,19 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     let bending = 0;
     for (let q = 0; q < 14; q += 2) bending = Math.max(bending, Math.abs(t.lineK[wrap(c.place.i + q, t.n)]));
     if (nearest > 0 && bending > 1 / 140) shift = 0;
-    const d = clamp(t.line[at] + shift, -t.half + 1, t.half - 1);
+    let d = clamp(t.line[at] + shift, -t.half + 1, t.half - 1);
+    // Called in, it goes over to that side of the road and steers itself off it, as a person has to.
+    const L = laneOf(t);
+    const u = fromLine(t, c.place.s);
+    const calling = (c.boxing && u > L.off - 260 && u < 0) || c.pit;
+    if (calling && (c.pit || u > L.off - 40)) d = pitSide(t) * lanePath(t, clamp(u + look, L.off, L.on));
     const px = t.x[at] - t.tz[at] * d;
     const pz = t.z[at] + t.tx[at] * d;
     const a = Math.atan2(pz - c.z, px - c.x) - Math.atan2(Math.sin(c.a) * c.vx + Math.cos(c.a) * c.vy, Math.cos(c.a) * c.vx - Math.sin(c.a) * c.vy);
     const bend = (2 * Math.sin(a)) / Math.hypot(px - c.x, pz - c.z);
     const kMax = Math.min(1 / 7.5, (lateralGrip(c.spec, c.vx) * 1.1) / Math.max(1, c.vx * c.vx));
-    const want = clamp(bend / kMax, -1, 1);
+    // A bent nose answers less, so it turns the wheel further and asks less of the car.
+    const want = clamp(bend / kMax / c.hurt.front, -1, 1);
     if (!digital) steer = want;
     else if (--hold <= 0) {
       steer = Math.abs(want - c.steer) < 0.12 ? (Math.abs(want) > 0.5 ? Math.sign(want) : 0) : Math.sign(want - c.steer) * (want * c.steer < 0 || Math.abs(want) > Math.abs(c.steer) ? 1 : 0);
@@ -70,15 +77,15 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     const off = clamp(Math.max(Math.abs(d - t.line[at]), Math.abs(c.place.d - t.line[c.place.i])) / 2.5 - 0.3, 0, 1);
     // The margin is for the corners; on the straights the throttle stays down.
     const dare = (i: number): number => {
-      const v = c.profile[i] + Math.min(0, lanes![i] - c.profile[i]) * off;
+      const v = (c.profile[i] + Math.min(0, lanes![i] - c.profile[i]) * off) * Math.sqrt(c.hurt.grip * c.hurt.front);
       return v * (1 - (1 - pace) * clamp((84 - v) / 14, 0, 1));
     };
     let brake = 0;
     for (let q = 2; q < 90; q += 2) {
-      const target = dare(wrap(c.place.i + q, t.n));
+      const target = Math.min(c.pit ? 90 : dare(wrap(c.place.i + q, t.n)), calling ? lanePace(t, u + q * DS) : 90);
       if (c.vx > target) brake = Math.max(brake, (c.vx * c.vx - target * target) / (2 * q * DS) / (lateralGrip(c.spec, c.vx) * 0.92));
     }
-    const over = c.vx > dare(c.place.i) * 1.02 || c.vx > follow;
+    const over = c.vx > (c.pit ? lanePace(t, u) : dare(c.place.i)) * 1.02 || c.vx > follow;
     if (c.vx > follow + 2.5) brake = Math.max(brake, 0.7);
     return {
       steer, throttle: brake > 0.62 || over ? 0 : 1, brake: brake > 0.62 ? clamp(brake * 1.05, 0, 1) : 0, boost: c.boost > 0.5 && Math.abs(c.steer) < 0.2

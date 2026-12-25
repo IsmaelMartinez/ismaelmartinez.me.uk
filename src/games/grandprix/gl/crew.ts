@@ -1,9 +1,14 @@
 /**
- * The pit crew at work: seventeen jointed people a team, who come out for their
+ * The pit crew at work: eighteen jointed people a team, who come out for their
  * car, jack it up, take its wheels off, put new ones on and let it go. They keep
  * to the clock the rules run (`Racer.pit`), so what is seen is what is waited
  * for. The player's team is always there; a second crew serves whichever other
  * car is stopping nearest the camera.
+ *
+ * Nobody is ever in the car's way. It comes in and leaves straight along z = 0,
+ * a metre either side: until it has stopped, and from `CLEAR` before it goes,
+ * everybody stands at `AWAY` or more, and they cross to the garage only once it
+ * has gone.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -12,7 +17,8 @@ import { createTroupe, type Figure } from './figure';
 import type { Racer } from '../race';
 import { WHEELS } from '../damage';
 import { boxAt, laneOffset, pitSide } from '../pits';
-import { TEAMS, type TeamId } from '../teams';
+import { GANTRY } from './pitlane';
+import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
 import { groundY, sampleAt, type Track } from '../track';
 import { clamp } from '../../engine/math';
 
@@ -21,8 +27,12 @@ type P3 = [number, number, number];
 /** Where the wheels are, in the car's own metres: ahead, up, right. In the order of WHEELS. */
 const HUBS: P3[] = [[1.42, 0.325, -0.86], [1.42, 0.325, 0.86], [-1.5, 0.335, -0.8], [-1.5, 0.335, 0.8]];
 /** How far the jacks raise the car. */
-const RAISE = 0.085;
-const RUN = 4.6;
+const RAISE = 0.1;
+const RUN = 4.8;
+/** How far from the car's own line they wait for it. */
+const AWAY = 2.05;
+/** Seconds before it leaves by which they are all back there. */
+const CLEAR = 0.42;
 
 const smooth = (a: number, b: number, v: number): number => {
   const q = clamp((v - a) / (b - a), 0, 1);
@@ -56,7 +66,7 @@ interface Ask {
   hold?: [P3, P3];
 }
 
-const CREW = 17;
+const CREW = 18;
 
 export interface Crews {
   group: THREE.Group;
@@ -65,7 +75,7 @@ export interface Crews {
   dispose(): void;
 }
 
-export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId): Crews {
+export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId, player: number): Crews {
   const group = new THREE.Group();
   const made: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(o: T): T => {
@@ -83,17 +93,41 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     return g;
   };
   const DARK: P3 = [0.05, 0.05, 0.055];
-  const boxes = (list: [number, number, number, number, number, number, P3][]): THREE.BufferGeometry =>
-    keep(mergeGeometries(list.map(([w, h, d, x, y, z, c]) => tone(new THREE.BoxGeometry(w, h, d).translate(x, y, z), () => c)))!);
-  // The gun points along -z, at the hub on the right of the car.
-  const gunShape = keep(mergeGeometries([
-    tone(new THREE.CylinderGeometry(0.055, 0.065, 0.24, 12).rotateX(Math.PI / 2), () => [0.55, 0.5, 0.08]),
-    tone(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 10).rotateX(Math.PI / 2).translate(0, 0, -0.19), () => [0.3, 0.3, 0.32]),
-    tone(new THREE.BoxGeometry(0.045, 0.2, 0.06).translate(0, -0.13, 0.04), () => DARK)
-  ])!);
-  // The jack's foot is at its origin and its handle runs out along +x.
-  const jackShape = boxes([
-    [0.42, 0.06, 0.32, 0.05, 0.05, 0, [0.6, 0.05, 0.04]], [0.1, 0.1, 0.42, -0.1, 0.06, 0, DARK], [1.35, 0.045, 0.045, 0.72, 0.08, 0, [0.62, 0.62, 0.64]], [0.05, 0.05, 0.5, 1.4, 0.08, 0, DARK]
+  const tube = (r0: number, r1: number, long: number, c: P3, sides = 14): THREE.BufferGeometry => tone(new THREE.CylinderGeometry(r0, r1, long, sides).rotateX(Math.PI / 2), () => c);
+  const join = (list: THREE.BufferGeometry[]): THREE.BufferGeometry => keep(mergeGeometries(list)!);
+  const STEEL: P3 = [0.5, 0.5, 0.52];
+  // The gun points along -z, at the hub on the right of the car: socket, neck, hammer case, motor, grip, trigger and air fitting.
+  const gunShape = join([
+    tube(0.046, 0.046, 0.075, STEEL, 6).translate(0, 0, -0.255),
+    tube(0.026, 0.026, 0.07, DARK).translate(0, 0, -0.19),
+    tube(0.062, 0.04, 0.07, STEEL).translate(0, 0, -0.13),
+    tube(0.066, 0.062, 0.13, [0.62, 0.4, 0.02]).translate(0, 0, -0.03),
+    tube(0.068, 0.068, 0.018, DARK).translate(0, 0, 0.04),
+    tube(0.05, 0.064, 0.1, [0.62, 0.4, 0.02]).translate(0, 0, 0.095),
+    tube(0.03, 0.05, 0.02, DARK).translate(0, 0, 0.155),
+    tone(new THREE.BoxGeometry(0.044, 0.17, 0.062).rotateX(-0.18).translate(0, -0.13, 0.075), () => DARK),
+    tone(new THREE.BoxGeometry(0.016, 0.045, 0.02).translate(0, -0.08, 0.025), () => [0.6, 0.04, 0.03]),
+    tone(new THREE.CylinderGeometry(0.017, 0.017, 0.06, 8).translate(0, -0.235, 0.095), () => [0.55, 0.42, 0.12])
+  ]);
+  // The jack's foot is at its origin and its handle runs out along +x: two cheeks on four wheels, and the long lever.
+  const wheelAt = (x: number, z: number, q: number): THREE.BufferGeometry => tube(q, q, 0.035, DARK, 14).translate(x, q, z);
+  const jackBase = join([
+    ...[-0.13, 0.13].map(z => tone(new THREE.BoxGeometry(0.62, 0.05, 0.02).translate(0.1, 0.075, z), () => [0.6, 0.05, 0.04])),
+    tone(new THREE.BoxGeometry(0.1, 0.03, 0.26).translate(0.36, 0.08, 0), () => [0.6, 0.05, 0.04]),
+    ...[-0.16, 0.16].flatMap(z => [wheelAt(-0.16, z, 0.04), wheelAt(0.36, z, 0.062)])
+  ]);
+  const jackLever = join([
+    tone(new THREE.BoxGeometry(0.34, 0.036, 0.05).translate(-0.17, 0, 0), () => STEEL),
+    tone(new THREE.BoxGeometry(0.09, 0.05, 0.46).translate(-0.33, 0.02, 0), () => DARK),
+    ...[-0.05, 0.05].map(z => tone(new THREE.CylinderGeometry(0.014, 0.014, 1.12, 8).rotateZ(Math.PI / 2).translate(0.5, 0, z), () => STEEL)),
+    tone(new THREE.BoxGeometry(0.03, 0.02, 0.12).translate(0.55, 0, 0), () => STEEL),
+    tube(0.02, 0.02, 0.5, DARK, 10).translate(1.06, 0, 0)
+  ]);
+  const bottle = join([
+    tone(new THREE.CylinderGeometry(0.085, 0.085, 0.46, 14).translate(0, 0.23, 0), () => [0.62, 0.03, 0.025]),
+    tone(new THREE.SphereGeometry(0.085, 14, 6, 0, 7, 0, Math.PI / 2).translate(0, 0.46, 0), () => [0.62, 0.03, 0.025]),
+    tone(new THREE.BoxGeometry(0.03, 0.05, 0.16).translate(0, 0.57, 0.02), () => DARK),
+    tone(new THREE.CylinderGeometry(0.014, 0.022, 0.3, 8).rotateX(-0.9).translate(0, 0.45, -0.15), () => DARK)
   ]);
   const poleShape = keep(tone(new THREE.CylinderGeometry(0.016, 0.016, 1, 8).translate(0, 0.5, 0), () => [0.7, 0.7, 0.72]));
   const discShape = keep(tone(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 28).rotateZ(Math.PI / 2), (_x, y, z) => (Math.hypot(y, z) > 0.2 ? [1.6, 1.6, 1.6] : [1, 1, 1])));
@@ -118,7 +152,18 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     const fresh = HUBS.map((_, k) => tyre(k));
     const old = HUBS.map((_, k) => tyre(k));
     const guns = HUBS.map(() => solid(gunShape, kit));
-    const jacks = [solid(jackShape, kit), solid(jackShape, kit)];
+    const jacks = [0, 1].map(() => {
+      const base = solid(jackBase, kit);
+      const lever = new THREE.Mesh(jackLever, kit);
+      lever.castShadow = true;
+      lever.position.set(0.2, 0.1, 0);
+      base.add(lever);
+      return { base, lever };
+    });
+    const flask = solid(bottle, kit);
+    const hoses = keep(createHoses());
+    const air = solid(hoses.shape, kit);
+    air.frustumCulled = false;
     const pole = solid(poleShape, kit);
     const sign = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
     const disc = solid(discShape, sign);
@@ -140,7 +185,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         if (sum < 0.16) suit.addScalar(0.055);
         const hat = new THREE.Color(paint.second);
         const sleeve = hat.r + hat.g + hat.b > 2.2 ? new THREE.Color(0.6, 0.6, 0.58) : hat;
-        for (let i = 0; i < CREW; i++) people.wear(i, suit, sleeve, hat);
+        for (let i = 0; i < CREW; i++) people.wear(i, suit, sleeve, hat, TEAM_IDS.indexOf(id));
         const s = boxAt(paint.rank);
         const at = (s + t.length) % t.length;
         const d = laneOffset(t, s, s);
@@ -154,100 +199,125 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         for (const m of men) m.z = Math.max(m.z, 2.6);
       },
       step(cars: Racer[], dt: number, eye: THREE.Vector3) {
-        // The car being served, or the one on its way in.
+        // The car being served, the one on its way in, or the one that has not yet pulled away.
         let who = -1;
+        const gap = (c: Racer): number => Math.hypot(c.x - root.position.x, c.z - root.position.z);
         cars.forEach((c, k) => {
-          if (c.entry.team !== crew.team || !c.pit || c.pit.phase === 'out') return;
-          if (who < 0 || c.pit.phase === 'stop') who = k;
+          if (c.entry.team !== crew.team || !c.pit) return;
+          // Driving through without stopping.
+          if (k === player && c.pit.phase === 'in' && !c.boxing) return;
+          if (c.pit.phase === 'out' && (gap(c) > 9 || !c.pit.total)) return;
+          if (who < 0 || c.pit.phase !== 'in') who = k;
         });
         const c = who < 0 ? null : cars[who];
-        const near = c ? Math.hypot(c.x - root.position.x, c.z - root.position.z) : 999;
-        const called = c?.pit?.phase === 'stop' || near < 72;
+        const near = c ? gap(c) : 999;
+        const stopped = Boolean(c?.pit && c.pit.phase !== 'in');
+        const called = stopped || near < 80;
         crew.busy = called ? 3.5 : Math.max(0, crew.busy - dt);
-        const T = c?.pit?.phase === 'stop' ? c.pit.total : 0;
-        const e = T ? T - c!.pit!.left : 0;
-        const has = (p: string): boolean => Boolean(c?.pit?.jobs.some(j => j.part === p));
-        const up = T ? smooth(0.28, 0.5, e) - smooth(T - 0.75, T - 0.58, e) : 0;
+        const T = stopped ? c!.pit!.total : 0;
+        const e = !T ? 0 : c!.pit!.phase === 'out' ? T + 1 : T - c!.pit!.left;
+        const has = (p: string): boolean => T > 0 && Boolean(c?.pit?.jobs.some(j => j.part === p));
+        const up = T ? smooth(0.48, 0.74, e) - smooth(T - 0.86, T - 0.72, e) : 0;
+        // It drops the last of the way, and rocks on its springs.
+        const rock = T && e > T - 0.74 && e < T ? Math.sin((e - T + 0.74) * 21) * 0.012 * Math.exp((T - 0.74 - e) * 5) : 0;
+        /** 1 while they may be at the car, 0 when they must be off its line. */
+        const close = T ? smooth(0.05, 0.4, e) * (1 - smooth(T - 0.95, T - CLEAR - 0.05, e)) : 0;
         const view = who < 0 ? null : fleet.views[who];
-        if (view && T) view.work = { lift: up * RAISE, off: WHEELS.map((_, k) => e > 0.9 + (pitSide(t) > 0 ? k : k ^ 1) * 0.035), nose: has('frontWing') && e > 2.5, tail: has('rearWing') && e > 2.5 };
+        if (view && T && e < T) view.work = { lift: up * RAISE - rock, off: WHEELS.map((_, k) => { const at = e - (pitSide(t) > 0 ? k : k ^ 1) * 0.04; return at > 1.14 && at < 2.12; }), nose: has('frontWing') && e > 1 && e < T - 1.3, tail: has('rearWing') && e > 1 && e < T - 1.3 };
         const asks: Ask[] = [];
         const home = (n: number): Ask => ({ x: 3.4 - (n % 9) * 0.85, z: n < 9 ? 2.55 : 3.3, a: -Math.PI / 2, hip: n < 9 ? 0.74 : 0.92, lean: n < 9 ? 0.45 : 0.05 });
 
         HUBS.forEach((hub, w) => {
           const s = Math.sign(hub[2]);
-          const lag = w * 0.035;
+          const lag = w * 0.04;
           const y = hub[1] + up * RAISE;
           const face = (-s * Math.PI) / 2;
           const rim = hub[2] + s * (w < 2 ? 0.16 : 0.225);
           const [gun, puller, fitter] = [w * 3, w * 3 + 1, w * 3 + 2];
-          const n1 = smooth(0.32 + lag, 0.45 + lag, e) - smooth(0.82 + lag, 0.94 + lag, e);
-          const n2 = smooth(1.72 + lag, 1.84 + lag, e) - smooth(2.2 + lag, 2.32 + lag, e);
+          /** Towards the ends of the car, which is where there is room beside a wheel. */
+          const out = w < 2 ? 1 : -1;
+          const n1 = smooth(0.5 + lag, 0.64 + lag, e) - smooth(1.02 + lag, 1.14 + lag, e);
+          const n2 = smooth(2.12 + lag, 2.26 + lag, e) - smooth(2.82 + lag, 2.95 + lag, e);
           const on = Math.max(n1, n2);
           // The gun: on the nut, or drawn back out of the way.
-          const buzz = on > 0.95 ? Math.sin(e * 190) * 0.006 : 0;
-          const g: P3 = mix([hub[0] + 0.62, 0.62, rim + s * 0.55], [hub[0], y + buzz, rim + s * 0.2], on);
-          guns[w].visible = called || crew.busy > 0;
+          const buzz = on > 0.95 ? Math.sin(e * 190) * 0.007 : 0;
+          const m0 = men[gun];
+          const lap: P3 = [m0.x + Math.cos(m0.a) * 0.42, m0.hip + 0.12, m0.z + Math.sin(m0.a) * 0.42];
+          const g: P3 = mix(lap, [hub[0], y + buzz, rim + s * 0.27], on);
           if (called) {
-            const tight = T ? 1 : 0.35;
-            const done = T > 0 && e > 2.35 + lag;
+            const done = T > 0 && e > 2.98 + lag;
             asks[gun] = {
-              x: hub[0] + 0.52, z: s * (2.35 - 0.72 * tight), a: face - s * 0.75 * tight * (on > 0.3 ? 1 : 0.6), hip: done ? 0.9 : 0.5, lean: done ? 0.05 : 0.3 + on * 0.25,
-              hold: done ? [[men[gun].x, 1.9, men[gun].z], [g[0], g[1], g[2]]] : [[g[0] + 0.05, g[1] + 0.02, g[2]], [g[0], g[1] - 0.14, g[2] + s * 0.05]]
+              x: hub[0] + out * 0.5, z: s * (AWAY - 0.52 * close), a: face - s * out * 0.62 * (0.4 + 0.6 * close), hip: done ? 0.9 : 0.5, lean: done ? 0.02 : 0.22 + on * 0.25,
+              // The left hand steadies the case, the right is on the trigger; afterwards it goes up to say so.
+              hold: done ? [[m0.x + 0.1 * s, 1.95, m0.z], [g[0], g[1] - 0.12, g[2] + s * 0.07]] : [[g[0] + 0.02, g[1] + 0.02, g[2] - s * 0.06], [g[0], g[1] - 0.12, g[2] + s * 0.07]]
             };
-            const off = smooth(0.92 + lag, 1.28 + lag, e);
+            const off = smooth(1.14 + lag, 1.5 + lag, e);
+            const down = smooth(1.62 + lag, 2.05 + lag, e);
             const m = men[puller];
-            const grip = (p: P3): [P3, P3] => [[p[0] - 0.27 * s, p[1] + 0.02, p[2] + s * 0.12], [p[0] + 0.27 * s, p[1] + 0.02, p[2] + s * 0.12]];
-            const hold: P3 = [m.x + Math.cos(m.a) * 0.5, 0.66, m.z + Math.sin(m.a) * 0.5];
-            const lies = T ? mix([hub[0], y, hub[2]], hold, off) : hold;
+            const grip = (p: P3): [P3, P3] => [[p[0] - 0.29 * s, p[1] + 0.02, p[2] + s * 0.1], [p[0] + 0.29 * s, p[1] + 0.02, p[2] + s * 0.1]];
+            const hold: P3 = [m.x + Math.cos(m.a) * 0.42, 0.7, m.z + Math.sin(m.a) * 0.42];
+            const flat: P3 = [hub[0] - out * 0.62, w < 2 ? 0.17 : 0.235, s * 2.72];
             const gone = T > 0 && off > 0;
+            const lies = !gone ? hold : mix(mix([hub[0], y, hub[2]], hold, off), flat, down);
             old[w].visible = gone;
             old[w].position.set(...lies);
-            asks[puller] = { x: hub[0] - 0.12, z: s * (T ? 1.62 + 0.62 * off : 2.35), a: face, hip: gone && off > 0.9 ? 0.86 : 0.66, lean: gone && off > 0.9 ? 0.15 : 0.55, hold: T ? grip(gone ? lies : [hub[0], y, rim]) : undefined };
-            const fit = smooth(1.2 + lag, 1.66 + lag, e);
+            // Laid on its face on the ground, out of everybody's way.
+            old[w].rotation.set(down * (Math.PI / 2) * s, s > 0 ? Math.PI : 0, 0, 'XYZ');
+            const free = T > 0 && e > 2.1 + lag;
+            asks[puller] = {
+              x: hub[0] - out * (0.1 + 0.34 * down), z: s * (!T ? AWAY + 0.05 : gone ? 1.72 + 0.42 * off : AWAY + 0.05 - 0.45 * close), a: down > 0.05 && !free ? face + Math.PI - s * out * 0.6 : face, hip: free ? 0.92 : gone && off > 0.9 && down < 0.1 ? 0.88 : down > 0.1 ? 0.62 : 0.64, lean: free ? 0.04 : down > 0.1 ? 0.8 : gone && off > 0.9 ? 0.12 : 0.5,
+              hold: free ? undefined : gone ? (down > 0.5 ? [[lies[0] - 0.26, lies[1] + 0.12, lies[2]], [lies[0] + 0.26, lies[1] + 0.12, lies[2]]] : grip(lies)) : T ? grip([hub[0], y, rim]) : [[hub[0] - 0.2 * s, 0.75, s * (AWAY - 0.45)], [hub[0] + 0.2 * s, 0.75, s * (AWAY - 0.45)]]
+            };
+            const fit = smooth(1.5 + lag, 2.1 + lag, e);
             const q = men[fitter];
-            const arms: P3 = [q.x + Math.cos(q.a) * 0.45, 0.6, q.z + Math.sin(q.a) * 0.45];
-            const out: P3 = [hub[0], y + 0.03, hub[2] + s * 0.62];
-            const comes = !T ? arms : fit < 0.55 ? mix(arms, out, fit / 0.55) : mix(out, [hub[0], y, hub[2]], (fit - 0.55) / 0.45);
-            fresh[w].visible = true;
+            const arms: P3 = [q.x + Math.cos(q.a) * 0.43, 0.68, q.z + Math.sin(q.a) * 0.43];
+            const by: P3 = [hub[0], y + 0.02, hub[2] + s * 0.55];
+            const comes = !T ? arms : fit < 0.55 ? mix(arms, by, fit / 0.55) : mix(by, [hub[0], y, hub[2]], (fit - 0.55) / 0.45);
+            // Once it is on, the car's own wheel is that wheel.
+            fresh[w].visible = !T || e < 2.12 + lag;
             fresh[w].position.set(...comes);
-            const letGo = T > 0 && e > 1.95 + lag;
-            asks[fitter] = { x: hub[0] - 0.72 + (letGo ? -0.1 : fit * 0.22), z: s * (T ? (letGo ? 2.0 : 1.68) : 2.3), a: face + s * 0.45 * (T ? 1 : 0), hip: letGo ? 0.92 : 0.7, lean: letGo ? 0.05 : 0.45, hold: letGo ? undefined : grip(comes) };
+            fresh[w].rotation.set(0, (s > 0 ? Math.PI : 0) + (T ? (1 - Math.min(1, fit / 0.55)) * -s * out * 0.35 : -s * out * 0.35), 0, 'XYZ');
+            const letGo = T > 0 && e > 2.5 + lag;
+            asks[fitter] = {
+              x: hub[0] - out * (letGo ? 0.62 : 0.72 - fit * 0.4), z: s * (T ? (letGo ? AWAY + 0.05 : AWAY - 0.35 * close - 0.12 * fit) : AWAY + 0.05), a: face + s * out * 0.35, hip: letGo ? 0.92 : fit > 0.1 ? 0.66 : 0.9, lean: letGo ? 0.04 : fit > 0.1 ? 0.45 : 0.1,
+              hold: letGo ? (e > 2.98 + lag ? [[q.x, 1.9, q.z], [q.x + 0.2, 0.95, q.z - s * 0.2]] : undefined) : grip(comes)
+            };
           } else {
             old[w].visible = false;
             fresh[w].visible = false;
             for (const n of [gun, puller, fitter]) asks[n] = home(n);
-            guns[w].visible = true;
-            const m = men[gun];
-            g[0] = m.x + Math.cos(m.a) * 0.36;
-            g[1] = 0.85;
-            g[2] = m.z + Math.sin(m.a) * 0.36;
-            asks[gun].hold = [[g[0] - 0.05, g[1], g[2]], [g[0] + 0.05, g[1] - 0.1, g[2]]];
+            asks[gun].hold = [[g[0], g[1] + 0.02, g[2]], [g[0], g[1] - 0.12, g[2] + 0.07]];
           }
           guns[w].position.set(...g);
-          guns[w].rotation.y = s > 0 || !called ? 0 : Math.PI;
+          guns[w].rotation.y = called ? (s > 0 ? 0 : Math.PI) + (1 - on) * -s * out * 0.5 : Math.PI;
+          // The air line: from the boom to the butt of the gun.
+          const turn = guns[w].rotation.y;
+          hoses.hang(w, [out * GANTRY.x, GANTRY.y, s * GANTRY.z], [g[0] + Math.sin(turn) * 0.09, g[1] - 0.26, g[2] + Math.cos(turn) * 0.09]);
         });
+        hoses.done();
 
-        // The jacks: the front one walks in once the car has stopped, and is out of its way before it goes.
+        // The jacks: brought in from the garage side once the car has stopped, and out of its way before it goes.
         [12, 13].forEach((n, k) => {
           const dir = k ? -1 : 1;
-          const under = T ? smooth(0.02, 0.24, e) * (1 - smooth(T - 0.56, T - 0.3, e)) : 0;
-          const away = T ? smooth(T - 0.56, T - 0.3, e) : 0;
-          const foot: P3 = called ? [dir * (2.35 + (k ? 0.12 : 0) + (1 - under) * 0.5), 0, (1 - under) * (k ? 0 : 1.9) * (T && !away ? 1 : 1)] : [men[n].x + 0.2, 0, men[n].z - 0.5];
-          const tip = 0.62 - up * 0.42;
-          jacks[k].position.set(...foot);
-          jacks[k].rotation.set(0, dir > 0 ? 0 : Math.PI, tip, 'YXZ');
-          const end: P3 = [foot[0] + dir * Math.cos(tip) * 1.4, foot[1] + Math.sin(tip) * 1.4 + 0.06, foot[2]];
+          const under = T ? smooth(0.04, 0.4, e) * (1 - smooth(T - 0.7, T - CLEAR + 0.1, e)) : 0;
+          const foot: P3 = called ? [dir * (2.42 + (k ? 0.12 : 0) + (1 - under) * 0.75), 0, (1 - under) * (AWAY + 0.1)] : [men[n].x + 0.55, 0, men[n].z];
+          const tip = called ? 0.72 - up * 0.5 : 0.72;
+          jacks[k].base.position.set(...foot);
+          jacks[k].base.rotation.y = dir > 0 ? 0 : Math.PI;
+          jacks[k].lever.rotation.z = tip;
+          const end: P3 = [foot[0] + dir * (0.2 + Math.cos(tip) * 1.06), 0.1 + Math.sin(tip) * 1.06, foot[2]];
+          const flip = dir > 0 ? 1 : -1;
           asks[n] = called
-            ? { x: end[0] + dir * 0.34, z: end[2], a: dir > 0 ? Math.PI : 0, hip: 0.84 - up * 0.12, lean: 0.35 + up * 0.35, hold: dir > 0 ? [[end[0], end[1], end[2] + 0.2], [end[0], end[1], end[2] - 0.2]] : [[end[0], end[1], end[2] - 0.2], [end[0], end[1], end[2] + 0.2]] }
+            ? { x: end[0] + dir * (0.36 + up * 0.06), z: end[2], a: dir > 0 ? Math.PI : 0, hip: 0.88 - up * 0.16, lean: 0.25 + up * 0.5, hold: [[end[0], end[1], end[2] + 0.19 * flip], [end[0], end[1], end[2] - 0.19 * flip]] }
             : home(n);
         });
 
-        // The lollipop: down in front of the driver until everybody is clear.
+        // The lollipop: down in front of the driver until everybody is clear. He stands on the lane side, where he can see what is coming.
         {
           const m = men[14];
-          const go = T ? smooth(T - 0.16, T, e) : called ? 0 : 1;
+          const go = T ? smooth(T - 0.2, T - 0.02, e) : called ? 0 : 1;
           const grip: P3 = [m.x + Math.cos(m.a) * 0.34, 1.12, m.z + Math.sin(m.a) * 0.34];
-          const tip: P3 = called ? mix([3.25, 1.05, 0.15], [3.1, 2.5, 1.1], go) : [grip[0], 2.7, grip[2]];
+          const tip: P3 = called ? mix([3.3, 1.05, -0.12], [3.3, 2.7, -1.5], go) : [grip[0], 2.7, grip[2]];
           const { a, b } = scratch;
           a.set(tip[0] - grip[0], tip[1] - grip[1], tip[2] - grip[2]);
           const long = a.length();
@@ -256,7 +326,15 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           pole.quaternion.setFromUnitVectors(b.set(0, 1, 0), a.divideScalar(long));
           disc.position.set(...tip);
           sign.color.setRGB(...((go > 0.5 && called ? [0.03, 0.42, 0.06] : [0.55, 0.03, 0.025]) as P3));
-          asks[14] = called ? { x: 3.45, z: 1.95, a: -Math.PI * 0.55, hold: [mix(grip, tip, 0.25), grip] } : { ...home(14), hip: 0.92, lean: 0, hold: [mix(grip, tip, 0.2), grip] };
+          asks[14] = called ? { x: 3.55, z: -AWAY + 0.1, a: Math.PI * 0.55, hold: [grip, mix(grip, tip, 0.25)] } : { ...home(14), hip: 0.92, lean: 0, hold: [mix(grip, tip, 0.2), grip] };
+        }
+
+        // And one with the fire bottle, who does nothing at all, watchfully.
+        {
+          const m = men[17];
+          flask.position.set(m.x + Math.cos(m.a) * 0.3, 0.52, m.z + Math.sin(m.a) * 0.3);
+          flask.rotation.y = -m.a - Math.PI / 2;
+          asks[17] = { ...(called ? { x: -0.35, z: 3, a: -Math.PI / 2 } : home(17)), hip: 0.93, lean: 0.04, hold: [[flask.position.x - 0.02, 1.08, flask.position.z], [flask.position.x + 0.06, 0.82, flask.position.z + 0.04]] };
         }
 
         // Two more for whatever else is broken: a nose, a rear wing, a look at the engine.
@@ -272,15 +350,19 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           for (const key in pieces) if (key.startsWith(name)) pieces[key].visible = false;
           if (job) {
             // Held where the hands are, then slid home.
-            const inn = smooth(2.6, 3.3, e);
+            const inn = smooth(T - 2.3, T - 1.35, e);
             const held: P3 = [m.x + Math.cos(m.a) * 0.55 - (k ? -2.1 : 2.05), 0.45, m.z + Math.sin(m.a) * 0.55];
             const via: P3 = k ? [-0.5, 0.5, 0] : [0.75, 0.05, 0];
             const at = inn < 0.6 ? mix(held, via, inn / 0.6) : mix(via, [0, up * RAISE, 0], (inn - 0.6) / 0.4);
             g.visible = true;
             g.position.set(...at);
             const mid: P3 = [at[0] + (k ? -2.1 : 2.05), at[1] + (k ? 0.75 : 0.3), at[2]];
-            asks[n] = { x: k ? -2.75 : 2.75, z: T ? 1.35 - inn * 0.35 : 1.9, a: -Math.PI / 2 + (k ? 0.6 : -0.6), hip: k ? 0.92 : 0.7, lean: 0.35, hold: e > 3.4 ? undefined : [[mid[0] - 0.3, mid[1], mid[2] + 0.2], [mid[0] + 0.3, mid[1], mid[2] + 0.2]] };
-          } else if (called && !k && has('engine')) asks[n] = { x: -0.85, z: T ? 1.12 : 1.9, a: -Math.PI / 2, hip: 0.92, lean: 0.75, hold: [[-1.05, 0.86, 0.2], [-0.65, 0.84, 0.25]] };
+            g.visible = e < T - 1.3;
+            asks[n] = { x: k ? -2.05 : 2.05, z: AWAY - close * (0.75 + inn * 0.25), a: -Math.PI / 2 + (k ? 0.25 : -0.25), hip: k ? 0.92 : 0.7, lean: 0.35, hold: e > T - 1.25 ? undefined : [[mid[0] - 0.3, mid[1], mid[2] + 0.2], [mid[0] + 0.3, mid[1], mid[2] + 0.2]] };
+          } else if (called && !k && has('engine')) asks[n] = { x: -0.55, z: AWAY - close * 0.95, a: -Math.PI / 2, hip: 0.92, lean: 0.75 * close, hold: close > 0.5 ? [[-0.75, 0.86, 0.2], [-0.35, 0.84, 0.25]] : undefined };
+          // With nothing broken, one wipes the driver's visor and the other keeps the car steady on its jacks.
+          else if (called && !k) asks[n] = { x: 0.42, z: AWAY - close * 0.98, a: -Math.PI / 2 - 0.35, hip: 0.9, lean: 0.5 * close, hold: close > 0.5 ? [[0.12, 0.93 + Math.sin(e * 9) * 0.03, 0.12], [0.3, 0.66, 0.5]] : undefined };
+          else if (called) asks[n] = { x: -0.3, z: -AWAY + close * 0.72, a: Math.PI / 2, hip: 0.88, lean: 0.35 * close, hold: close > 0.5 ? [[-0.1, 0.62, -0.68], [-0.5, 0.62, -0.68]] : undefined };
           else asks[n] = home(n);
         });
 
@@ -308,7 +390,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           m.left = a.hold ? a.hold[0] : null;
           m.right = a.hold ? a.hold[1] : null;
           // Waiting, they watch the road the car comes from.
-          m.look = a.hold && T ? a.hold[0] : called && c ? [near * -0.9, 1, 0] : null;
+          m.look = a.hold && T && close > 0.2 ? (a.hold[0][1] > 1.6 ? [3.4, 1.4, -1] : a.hold[0]) : called && c ? [e > T && T ? 9 : near * -0.9, 1, 0] : null;
           draw(i, m);
         });
         people.flush(root.worldToLocal(scratch.a.copy(eye)));
@@ -349,5 +431,66 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     dispose() {
       for (const o of made) o.dispose();
     }
+  };
+}
+
+/** Four air lines in one shape, each a slack curve from a pulley overhead to whatever is on the end of it. */
+function createHoses(): { shape: THREE.BufferGeometry; hang(k: number, a: P3, b: P3): void; done(): void; dispose(): void } {
+  const [LINES, ALONG, ROUND, THICK] = [4, 18, 6, 0.0135];
+  const each = (ALONG + 1) * ROUND;
+  const pos = new Float32Array(LINES * each * 3);
+  const nor = new Float32Array(LINES * each * 3);
+  const col = new Float32Array(LINES * each * 3);
+  const index: number[] = [];
+  for (let k = 0; k < LINES; k++) for (let i = 0; i <= ALONG; i++) for (let j = 0; j < ROUND; j++) {
+    const v = k * each + i * ROUND + j;
+    col.set(k % 2 ? [0.5, 0.04, 0.03] : [0.05, 0.16, 0.5], v * 3);
+    if (i < ALONG) {
+      const w = k * each + i * ROUND + ((j + 1) % ROUND);
+      index.push(v, v + ROUND, w, w, v + ROUND, w + ROUND);
+    }
+  }
+  const shape = new THREE.BufferGeometry();
+  const attribute = (a: Float32Array): THREE.BufferAttribute => new THREE.BufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage);
+  shape.setAttribute('position', attribute(pos));
+  shape.setAttribute('normal', attribute(nor));
+  shape.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  shape.setIndex(index);
+  const [p, q, dir, x, y] = Array.from({ length: 5 }, () => new THREE.Vector3());
+  return {
+    shape,
+    hang(k, a, b) {
+      // Straight down out of the pulley, and up into the butt of the gun from below: a loop that is longer than it needs to be.
+      const long = Math.hypot(a[0] - b[0], a[2] - b[2]);
+      const at = (f: number, out: THREE.Vector3): THREE.Vector3 => {
+        const g = 1 - f;
+        const w = [g * g * g, 3 * g * g * f, 3 * g * f * f, f * f * f];
+        const low = Math.max(0.05, b[1] - 0.5);
+        return out.set(
+          (w[0] + w[1]) * a[0] + (w[2] + w[3]) * b[0],
+          w[0] * a[1] + w[1] * (a[1] - 1.1 - long * 0.2) + w[2] * low + w[3] * b[1],
+          (w[0] + w[1]) * a[2] + (w[2] + w[3]) * b[2]
+        );
+      };
+      for (let i = 0; i <= ALONG; i++) {
+        const f = i / ALONG;
+        at(f, p);
+        dir.subVectors(at(Math.min(1, f + 0.02), q), at(Math.max(0, f - 0.02), y)).normalize();
+        x.set(1, 0, 0).addScaledVector(dir, -dir.x).normalize();
+        y.crossVectors(dir, x);
+        for (let j = 0; j < ROUND; j++) {
+          const v = (k * each + i * ROUND + j) * 3;
+          const w = (j / ROUND) * Math.PI * 2;
+          const [c, d] = [Math.cos(w), Math.sin(w)];
+          const n = [x.x * c + y.x * d, x.y * c + y.y * d, x.z * c + y.z * d];
+          nor.set(n, v);
+          pos.set([p.x + n[0] * THICK, p.y + n[1] * THICK, p.z + n[2] * THICK], v);
+        }
+      }
+    },
+    done() {
+      shape.attributes.position.needsUpdate = shape.attributes.normal.needsUpdate = true;
+    },
+    dispose: () => shape.dispose()
   };
 }

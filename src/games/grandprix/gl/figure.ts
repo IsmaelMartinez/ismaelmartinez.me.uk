@@ -5,7 +5,9 @@
  * hands are, and the limbs work themselves out.
  */
 import * as THREE from 'three';
+import { SPONSOR } from './livery';
 import { loadPack } from './pack';
+import { TEAM_IDS, TEAMS } from '../teams';
 import { clamp } from '../../engine/math';
 import figureUrl from '../assets/crew.bin?url';
 import maskUrl from '../assets/crew.webp?url';
@@ -65,6 +67,32 @@ function frame(m: THREE.Matrix4, a: THREE.Vector3, b: THREE.Vector3, front: THRE
   return m.makeBasis(fx, fy, fz).setPosition(a);
 }
 
+/** The eight teams' backers, one under another. */
+function backers(): THREE.Texture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = '#000';
+  c.fillRect(0, 0, 256, 512);
+  c.fillStyle = '#fff';
+  c.font = 'italic 900 40px "Arial Black", "Helvetica Neue", Impact, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  TEAM_IDS.forEach((id, k) => {
+    const name = SPONSOR[TEAMS[id].code][0];
+    c.save();
+    c.translate(128, k * 64 + 34);
+    c.scale(Math.min(1.1, 212 / c.measureText(name).width), 1.05);
+    c.fillText(name, 0, 0);
+    c.restore();
+  });
+  const t = new THREE.CanvasTexture(canvas);
+  t.flipY = false;
+  t.anisotropy = 4;
+  return t;
+}
+
 export type P3 = [number, number, number];
 
 export interface Pose {
@@ -90,7 +118,8 @@ export interface Pose {
 export interface Troupe {
   mesh: THREE.Group;
   pose(i: number, p: Pose): void;
-  wear(i: number, suit: THREE.Color, trim: THREE.Color, hat: THREE.Color): void;
+  /** `team` puts that team's backer on the chest and back; -1 leaves the patches plain. */
+  wear(i: number, suit: THREE.Color, trim: THREE.Color, hat: THREE.Color, team?: number): void;
   /** Sends the poses to the card. With an eye, only those within sight of it are drawn, and the far ones lightly. */
   flush(eye?: THREE.Vector3, sight?: number): void;
   dispose(): void;
@@ -103,27 +132,31 @@ export function createTroupe(f: Figure, count: number, shadows = true): Troupe {
   const colours = new Float32Array(3 * 4 * count);
   const dress = new THREE.DataTexture(colours, 3, count, THREE.RGBAFormat, THREE.FloatType);
   const at = new Float32Array(count * 3);
-  const shared = { bones: { value: bones }, dress: { value: dress } };
+  const names = backers();
+  const shared = { bones: { value: bones }, dress: { value: dress }, names: { value: names } };
   const bend = (s: THREE.WebGLProgramParametersWithUniforms): void => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', /* glsl */ `#include <common>
         attribute vec4 aBone; attribute vec4 aWeight; attribute float aCode; attribute float aRow;
-        uniform sampler2D bones; varying float vCode; varying float vRow;
+        uniform sampler2D bones; varying float vCode; varying float vRow; varying vec3 vRest; varying vec3 vFace;
         mat4 boneAt(float b) {
           int x = int(b) * 3, y = int(aRow);
           vec4 p = texelFetch(bones, ivec2(x, y), 0), q = texelFetch(bones, ivec2(x + 1, y), 0), r = texelFetch(bones, ivec2(x + 2, y), 0);
           return mat4(p.x, q.x, r.x, 0.0, p.y, q.y, r.y, 0.0, p.z, q.z, r.z, 0.0, p.w, q.w, r.w, 1.0);
         }`)
-      .replace('void main() {', 'void main() {\nmat4 bent = boneAt(aBone.x) * aWeight.x + boneAt(aBone.y) * aWeight.y + boneAt(aBone.z) * aWeight.z + boneAt(aBone.w) * aWeight.w;\nvCode = aCode; vRow = aRow;')
+      .replace('void main() {', 'void main() {\nmat4 bent = boneAt(aBone.x) * aWeight.x + boneAt(aBone.y) * aWeight.y + boneAt(aBone.z) * aWeight.z + boneAt(aBone.w) * aWeight.w;\nvCode = aCode; vRow = aRow; vRest = position; vFace = normal;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mat3(bent) * normal);')
       .replace('#include <begin_vertex>', 'vec3 transformed = (bent * vec4(position, 1.0)).xyz;');
   };
   const cloth = new THREE.MeshStandardMaterial({ name: 'figure', map: f.mask, normalMap: f.normal, normalScale: new THREE.Vector2(1.25, 1.25) });
   cloth.onBeforeCompile = s => {
     bend(s);
+    // Half way up each patch, as the pattern cuts them.
+    const top = f.rest['upper.L'].from.y;
+    s.defines = { ...s.defines, MID: `vec2(${(top - 0.158).toFixed(4)}, ${(top - 0.183).toFixed(4)})` };
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vCode; varying float vRow; uniform sampler2D dress;')
+      .replace('#include <common>', '#include <common>\nvarying float vCode; varying float vRow; varying vec3 vRest; varying vec3 vFace; uniform sampler2D dress; uniform sampler2D names;')
       .replace('#include <map_fragment>', /* glsl */ `
         // The mask: r shade in the folds, g the second colour, b white patches and the visor.
         vec3 mask = texture2D(map, vMapUv).rgb;
@@ -132,10 +165,23 @@ export function createTroupe(f: Figure, count: number, shadows = true): Troupe {
         float second = smoothstep(0.35, 0.65, mask.g), third = smoothstep(0.35, 0.65, mask.b);
         float rough = 0.86;
         vec3 worn;
-        if (vCode < 0.5) worn = mix(mix(suit, trim, second), vec3(0.62), third);
+        if (vCode < 0.5) {
+          worn = mix(suit, trim, second);
+          // Piping along the joins, and pads on the knees that have seen some tarmac.
+          worn = mix(worn, vec3(0.55), smoothstep(0.24, 0.1, abs(mask.g - 0.46)) * 0.8);
+          float pad = smoothstep(0.075, 0.062, abs(vRest.y - 0.5)) * smoothstep(0.35, 0.6, vFace.z);
+          worn = mix(worn, vec3(0.03) + 0.02 * step(0.5, fract(vRest.y * 60.0)), pad);
+          rough = mix(rough, 0.62, pad);
+          // The backer's name, on the chest and larger across the back.
+          float team = texelFetch(dress, ivec2(0, row), 0).a;
+          float behind = step(vFace.z, 0.0);
+          vec2 at = vec2(mix(vRest.x, 0.012 - vRest.x, behind) / mix(0.215, 0.255, behind) + 0.5, (vRest.y - mix(MID.x, MID.y, behind)) / 0.075 + 0.5);
+          float ink = team > 0.5 && abs(at.x - 0.5) < 0.5 && abs(at.y - 0.5) < 0.5 ? texture2D(names, vec2(at.x, (team - at.y) / 8.0)).r : 0.0;
+          worn = mix(worn, mix(vec3(0.66), vec3(0.02, 0.022, 0.03), ink), third);
+        }
         else if (vCode < 1.5) { worn = vec3(0.035); rough = 0.7; }
         else if (vCode < 2.5) { worn = mix(vec3(0.022), vec3(0.2), smoothstep(0.1, 0.35, mask.b)); rough = 0.55; }
-        else { worn = mix(mix(hat, trim, second), vec3(0.008, 0.008, 0.012), third); rough = mix(0.26, 0.05, third); }
+        else { worn = mix(mix(hat, distance(hat, trim) < 0.2 ? suit : trim, second), vec3(0.008, 0.008, 0.012), third); rough = mix(0.26, 0.05, third); }
         diffuseColor.rgb = worn * (0.25 + 0.75 * mask.r);`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;');
   };
@@ -271,8 +317,8 @@ export function createTroupe(f: Figure, count: number, shadows = true): Troupe {
         set(i, `hand.${s}`, v.b, v.e, v.h);
       }
     },
-    wear(i, suit, trim, hat) {
-      [suit, trim, hat].forEach((c, k) => colours.set([c.r, c.g, c.b, 1], (i * 3 + k) * 4));
+    wear(i, suit, trim, hat, team = -1) {
+      [suit, trim, hat].forEach((c, k) => colours.set([c.r, c.g, c.b, k ? 1 : team + 1], (i * 3 + k) * 4));
       dress.needsUpdate = true;
     },
     flush(eye, sight = 1e9) {
@@ -291,7 +337,7 @@ export function createTroupe(f: Figure, count: number, shadows = true): Troupe {
     },
     dispose() {
       for (const l of layers) l.g.dispose();
-      for (const o of [bones, dress, cloth, depth]) o.dispose();
+      for (const o of [bones, dress, names, cloth, depth]) o.dispose();
     }
   };
 }

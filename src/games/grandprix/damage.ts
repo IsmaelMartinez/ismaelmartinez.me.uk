@@ -99,7 +99,7 @@ export interface Job {
 }
 /** What the crew would do now, in order. Fresh tyres go on whatever else is wrong. */
 export function jobs(c: Condition): Job[] {
-  const list: Job[] = [{ part: 'tyres', seconds: 3.2 }];
+  const list: Job[] = [{ part: 'tyres', seconds: 4.4 }];
   for (const p of PARTS) {
     if (c.parts[p] > 0.92) continue;
     if (isWheel(p)) {

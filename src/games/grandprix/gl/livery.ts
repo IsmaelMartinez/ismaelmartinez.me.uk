@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import type { Team } from '../teams';
 
 const FONT = 'italic 900 100px "Arial Black", "Helvetica Neue", Impact, sans-serif';
-const SPONSOR: Record<string, [string, string]> = {
+/** Each team's two backers; the first is on the crew's backs. */
+export const SPONSOR: Record<string, [string, string]> = {
   ALB: ['TORRANO', 'HALCYON'], DID: ['KESTREL', 'NOVA'], ROS: ['OLIO SOL', 'PICO'], VER: ['SOLVANA', 'BRAVA'],
   TYR: ['MERIDIAN', 'ARGENT'], AZU: ['ELEKTRON', 'LLUNA'], EME: ['PICO', 'SOLVANA'], FAE: ['ARGENT', 'KESTREL']
 };

@@ -806,11 +806,13 @@ function paintFlatTile(ctx: Ctx, lot: Roofed, tx: number, ty: number): void {
 }
 
 /** What each tile of street front is: which windows it has, and whether it is a shop. Shared with the night bake. */
-function frontOf(tx: number, ty: number): { shop: boolean; windows: number[] } {
+function frontOf(tx: number, ty: number): { shop: boolean; door: boolean; windows: number[] } {
   const below = tileAt(tx, ty + 1);
   const style = CITY.lots[lotOf(tx, ty)]?.style;
   const shop = (below === T.Pave || below === T.Lane) && (style === 'slate' || style === 'terracotta') && hashAt(tx, ty, 24) < 0.55;
-  return { shop, windows: style === 'shed' || style === 'container' ? [] : [3, 13, 23] };
+  // Half of them give the middle window up to a front door.
+  const door = hashAt(tx, ty, 28) < 0.5;
+  return { shop, door, windows: style === 'shed' || style === 'container' ? [] : door ? [3, 23] : [3, 13, 23] };
 }
 
 function paintFront(ctx: Ctx, tx: number, ty: number, lot: Lot): void {
@@ -826,7 +828,7 @@ function paintFront(ctx: Ctx, tx: number, ty: number, lot: Lot): void {
   box(ctx, shadeColor(wall, 0.93), x, y, TILE, WALL);
   box(ctx, shadeColor(wall, 1.15), x, y, TILE, 1.6);
   box(ctx, 'rgba(60, 30, 40, 0.3)', x, y + 1.6, TILE, 0.8);
-  const { shop, windows } = frontOf(tx, ty);
+  const { shop, door, windows } = frontOf(tx, ty);
   if (lot.style === 'shed') {
     // Roller doors.
     if (h(25) < 0.6) {
@@ -860,12 +862,11 @@ function paintFront(ctx: Ctx, tx: number, ty: number, lot: Lot): void {
     }
     return;
   }
+  if (door) {
+    box(ctx, pick(SHOPS, h(29)), x + 13, y + 4, 6, WALL - 4);
+    box(ctx, '#fde68a', x + 17, y + 7.5, 1, 1);
+  }
   for (const wx of windows) {
-    if (wx === 13 && h(28) < 0.5) {
-      box(ctx, pick(SHOPS, h(29)), x + 13, y + 4, 6, WALL - 4);
-      box(ctx, '#fde68a', x + 17, y + 7.5, 1, 1);
-      continue;
-    }
     box(ctx, '#fffaf0', x + wx - 0.8, y + 3, 7.6, 7);
     box(ctx, '#3d6d96', x + wx, y + 3.8, 6, 5.4);
     box(ctx, '#a9dcf5', x + wx, y + 3.8, 3, 2);
@@ -1071,6 +1072,17 @@ function paintTree(ctx: Ctx, tx: number, ty: number, kind: TreeKind): void {
 }
 
 /** A flat roof with a parapet and a street front, for the landmarks that are ordinary buildings with something on top. */
+/** Where a flat-roofed hall's windows start along its front, for the day and the night to agree on. */
+function hallWindows(x: number, w: number): number[] {
+  const out: number[] = [];
+  for (let px = x + 6; px < x + w - 8; px += 11) out.push(px);
+  return out;
+}
+
+/** The same for the basilica's coloured panes. */
+const paneAt = (x: number, k: number): number => x + 37 + k * 8;
+const PANES = 7;
+
 function paintHall(ctx: Ctx, x: number, y: number, w: number, h: number, roof: string, wall: string): void {
   box(ctx, wall, x, y, w, h);
   box(ctx, roof, x + 3, y + 3, w - 6, h - WALL - 5);
@@ -1081,7 +1093,7 @@ function paintHall(ctx: Ctx, x: number, y: number, w: number, h: number, roof: s
   box(ctx, 'rgba(50, 26, 50, 0.45)', x + w - 1.5, y, 1.5, h);
   box(ctx, shadeColor(wall, 0.86), x, y + h - WALL, w - 1.5, WALL);
   box(ctx, shadeColor(wall, 1.12), x, y + h - WALL, w - 1.5, 1.5);
-  for (let px = x + 6; px < x + w - 8; px += 11) {
+  for (const px of hallWindows(x, w)) {
     box(ctx, '#fffaf0', px - 0.8, y + h - 8, 7.6, 6);
     box(ctx, '#3d6d96', px, y + h - 7.2, 6, 4.4);
     box(ctx, '#a9dcf5', px, y + h - 7.2, 3, 1.8);
@@ -1194,8 +1206,8 @@ function paintLandmark(ctx: Ctx, lot: Lot): void {
       box(ctx, 'rgba(255, 240, 210, 0.4)', x + 8, y + 42, w - 16, 16);
       ctx.fillStyle = 'rgba(120, 50, 20, 0.2)';
       for (let k = 0; k < 13; k++) ctx.fillRect(x + 40, y + 10 + k * 8, 48, 1);
-      for (let k = 0; k < 7; k++) {
-        box(ctx, pick(['#38bdf8', '#f43f5e', '#facc15', '#22c55e'], hash01(k, 3)), x + 37 + k * 8, y + h - 8, 5, 6);
+      for (let k = 0; k < PANES; k++) {
+        box(ctx, pick(['#38bdf8', '#f43f5e', '#facc15', '#22c55e'], hash01(k, 3)), paneAt(x, k), y + h - 8, 5, 6);
       }
       const tips = ['#ef4444', '#facc15', '#22c55e', '#3b82f6'];
       const tower = (px: number, py: number, r: number, tip: string) => {
@@ -1594,6 +1606,32 @@ function bakeDay(cx: number, cy: number, scale: number, stamp: (ctx: Ctx, s: Sur
   });
 }
 
+/** What a landmark shows after dark, on the front its own painter gave it. */
+function lightLandmark(ctx: Ctx, lot: Lot): void {
+  const x = lot.x0 * TILE;
+  const w = (lot.x1 - lot.x0 + 1) * TILE;
+  const foot = (lot.y1 + 1) * TILE;
+  switch (lot.style) {
+    case 'datacentre':
+    case 'nick':
+    case 'clinic':
+    case 'pub':
+    case 'hall':
+      for (const px of hallWindows(x, w)) if (hash01(px, 130 + lot.y1) < 0.75) box(ctx, 'rgba(255, 216, 122, 0.95)', px, foot - 7.2, 6, 4.4);
+      break;
+    case 'basilica':
+      for (let k = 0; k < PANES; k++) box(ctx, pick(['#7dd3fc', '#fda4af', '#fde68a', '#86efac'], hash01(k, 3)), paneAt(x, k), foot - 8, 5, 6);
+      break;
+    case 'market':
+      // A string of bulbs over the stalls.
+      for (let px = x + 8; px < x + w; px += 16) {
+        disc(ctx, px, foot - 9.4, 3.4, 'rgba(255, 210, 120, 0.4)');
+        disc(ctx, px, foot - 9.4, 1.3, 'rgba(255, 236, 180, 0.95)');
+      }
+      break;
+  }
+}
+
 /** A lamp on the wall, beside one stretch of pavement in five. */
 const hasLamp = (tx: number, ty: number): boolean => {
   const t = tileAt(tx, ty);
@@ -1602,7 +1640,7 @@ const hasLamp = (tx: number, ty: number): boolean => {
 
 /** The town after dark: only what glows, on nothing, to be laid over the dusk. */
 function bakeNight(cx: number, cy: number, scale: number): HTMLCanvasElement {
-  return bake(cx, cy, scale, (ctx, each) => {
+  return bake(cx, cy, scale, (ctx, each, x0, y0) => {
     each((tx, ty) => {
       if (!hasLamp(tx, ty)) return;
       const x = tx * TILE + TILE / 2;
@@ -1619,8 +1657,8 @@ function bakeNight(cx: number, cy: number, scale: number): HTMLCanvasElement {
       if (id < 0) return;
       const x = tx * TILE;
       const y = (ty + 1) * TILE - WALL;
-      const lot = CITY.lots[id];
-      if (lotOf(tx, ty + 1) === -1 && lot.style !== 'castle' && lot.style !== 'lighthouse') {
+      if (LANDMARKS.has(CITY.lots[id].style)) return;
+      if (lotOf(tx, ty + 1) === -1) {
         const { shop, windows } = frontOf(tx, ty);
         if (shop) {
           box(ctx, 'rgba(255, 224, 140, 0.95)', x + 4, y + 5.5, 9, 5);
@@ -1630,6 +1668,7 @@ function bakeNight(cx: number, cy: number, scale: number): HTMLCanvasElement {
       }
       if (hashAt(tx, ty, 141) < 0.16) disc(ctx, x + 10 + hashAt(tx, ty, 142) * 12, y - 8, 2, 'rgba(255, 226, 150, 0.8)');
     });
+    for (const lot of CITY.lots) if (LANDMARKS.has(lot.style) && lot.x1 >= lot.x0 && touches(lot, x0, y0)) lightLandmark(ctx, lot);
   });
 }
 

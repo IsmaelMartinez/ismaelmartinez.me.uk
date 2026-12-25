@@ -622,27 +622,27 @@ export function initHotfixGame(): void {
     city.drawNight(ctx, cam, night);
 
     const level = heatLevel(run);
-    for (const wash of CITY.washes) drawWash(ctx, wash, clock, level > 0);
+    for (const wash of CITY.washes) drawWash(ctx, wash, idle, level > 0);
     const goal = objective(run);
     const ringing = phase !== 'idle' && goal.phone && goal.points.length > 0;
-    for (const phone of CITY.phones) drawPhone(ctx, phone, ringing, clock);
+    for (const phone of CITY.phones) drawPhone(ctx, phone, ringing, idle);
     if (!goal.phone && !goal.hidden) {
       const stage = run.job?.def.stages[run.job.stage];
       const small = stage?.type === 'squash' || stage?.type === 'collect' || stage?.type === 'purge';
-      for (const point of goal.points as Point[]) drawMarker(ctx, point, small ? 13 : 44, small ? '#facc15' : '#fde047', clock);
+      for (const point of goal.points as Point[]) drawMarker(ctx, point, small ? 13 : 44, small ? '#facc15' : '#fde047', idle);
     }
 
     for (const pickup of run.pickups) if (seen(pickup)) drawPickup(ctx, pickup, idle);
-    for (const bug of run.bugs) if (seen(bug)) drawBug(ctx, bug, clock);
+    for (const bug of run.bugs) if (seen(bug)) drawBug(ctx, bug, idle);
     for (const person of run.people) if (seen(person)) drawPerson(ctx, person, rain > 0.5, run.time);
     for (const car of run.cars) if (seen(car)) drawCar(ctx, car, clock);
-    drawPlayer(ctx, run, clock);
+    drawPlayer(ctx, run, idle);
     for (const drone of run.drones) drawDrone(ctx, drone, clock);
     drawShots(ctx, run.shots);
     for (const b of blasts) drawBlast(ctx, b.x, b.y, b.t);
     drawSky(ctx, cam, idle, sun * (1 - rain));
     drawDusk(ctx, view, dusk, 0.2);
-    if (phase === 'play' && run.lock) drawReticle(ctx, run.lock, clock);
+    if (phase === 'play' && run.lock) drawReticle(ctx, run.lock, idle);
     if (phase === 'play') {
       const door = carToEnter(run);
       const mine = run.player.car;
@@ -671,9 +671,9 @@ export function initHotfixGame(): void {
         const want = Math.atan2(next.y - here.y, next.x - here.x);
         const turn = arrowAt === null ? 0 : Math.atan2(Math.sin(want - arrowAt), Math.cos(want - arrowAt));
         arrowAt = arrowAt === null ? want : arrowAt + turn * 0.18;
-        drawArrow(ctx, here, target, arrowAt, cam, goal.phone ? '#f87171' : '#fde047', clock);
+        drawArrow(ctx, here, target, arrowAt, cam, goal.phone ? '#f87171' : '#fde047', idle);
       } else arrowAt = null;
-      drawMinimap(ctx, run, playerPos(run), goal.hidden ? [] : goal.points, goal.phone, clock);
+      drawMinimap(ctx, run, playerPos(run), goal.hidden ? [] : goal.points, goal.phone, idle);
       drawHud(
         ctx,
         run,

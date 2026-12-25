@@ -6,29 +6,44 @@
  * rendering. It expects the markup defined in
  * src/pages/[lang]/fun/cascade.astro.
  *
- * Rendering splits two ways: the cosmos backdrop, the well slab (lit edges,
- * inner pit shadow, column guides) and the side panel are baked once into a
- * static layer; every tile, ghost, flash, particle, and popup draws per
- * frame on top.
+ * The gorge behind the well (scene.ts) and the block faces (tiles.ts) are
+ * baked; this module blits them and draws what the run is doing on top: the
+ * stack, the ghost, the sweep over a clearing row, the splash of a chain.
  */
 import {
   createGameLoop,
   createStaticLayer,
   initScoreboard,
   setupHiDpiCanvas,
-  shadeColor,
   createGameAudio,
   wireSoundToggles,
   createToaster,
   createEffects,
   formatClock,
-  hash01 as hash,
+  hash01,
   mountCabinet,
   listenUntilSwap
 } from '../engine';
 import { CASCADE_MUSIC, BASE_TEMPO, MAX_TEMPO, DANGER_TEMPO_LIFT, FOLK_TOP, tuneFor } from './music';
-import { WELL_W, WELL_H } from './well';
-import { cellsOf, ROTATIONS, type PieceId } from './piece';
+import { WELL_W, WELL_H, stackTop } from './well';
+import { TILE, PREVIEW_TILE, CELL_COLORS, createTileSheet } from './tiles';
+import {
+  CANVAS_W,
+  CANVAS_H,
+  WELL_X,
+  WELL_Y,
+  PIT_W,
+  PIT_H,
+  NEXT,
+  GAUGE,
+  POOLS,
+  THEMES,
+  themeIndex,
+  paintScene,
+  drawWater,
+  drawAir
+} from './scene';
+import { cellsOf, ROTATIONS, type ActivePiece, type PieceId } from './piece';
 import {
   createRun,
   tickRun,
@@ -37,38 +52,35 @@ import {
   setSoftDrop,
   hardDrop,
   ghostPiece,
+  CLEAR_TIME,
+  LINES_PER_LEVEL,
   type CascadeRun,
   type RunEvent
 } from './run';
 
-const TILE = 24;
-const WELL_X = 20;
-const WELL_Y = 40;
-const PIT_W = WELL_W * TILE;
-const PIT_H = WELL_H * TILE;
-/** Slab thickness around the pit. */
-const RIM = 12;
-const PANEL_X = 288;
-const PANEL_W = 128;
-const CANVAS_W = 432;
-const CANVAS_H = WELL_Y + PIT_H + RIM + 16;
-
-/** Face colour per stored cell value (piece id + 1). */
-const CELL_COLORS = [
-  '',
-  '#22d3ee', // I
-  '#facc15', // O
-  '#a855f7', // T
-  '#4ade80', // S
-  '#f43f5e', // Z
-  '#3b82f6', // J
-  '#fb923c' // L
+/**
+ * The stack the well holds behind the start card, so the first screen shows
+ * the blocks. Cell values as in the well; the last string is the bottom row.
+ */
+const SHOWCASE = [
+  '0000000033',
+  '5000000330',
+  '5500001000',
+  '0522001007',
+  '6022041777',
+  '6664441335',
+  '7774221355',
+  '7116221354'
 ];
-// Bevel shades precomputed per palette entry: shadeColor's hex-parse +
-// string build is too much to repeat for every tile at 60fps.
-const CELL_LIT = CELL_COLORS.map(c => (c ? shadeColor(c, 1.45) : ''));
-const CELL_DARK = CELL_COLORS.map(c => (c ? shadeColor(c, 0.55) : ''));
-const CELL_GHOST = CELL_COLORS.map(c => (c ? shadeColor(c, 0.4) : ''));
+
+/** Jet and frame colour by chain link; the last one serves every deeper link. */
+const CHAIN_COLORS = ['#bdf3ff', '#bdf3ff', '#ff9ce6', '#ffd23f', '#8dff8a', '#ff8a5c'];
+const chainColor = (chain: number) => CHAIN_COLORS[Math.min(chain, CHAIN_COLORS.length - 1)];
+
+/** Seconds a new gorge takes to pour in over the old one. */
+const WIPE_TIME = 1.1;
+const TRAIL_TIME = 0.24;
+const GLINT_TIME = 0.2;
 
 /** Spawn-state bounding box per piece, for centring the next preview. */
 const PREVIEW_BOUNDS = ROTATIONS.map(states => {
@@ -123,155 +135,42 @@ export function initCascadeGame(): void {
     newRecord: s('tNewRecord', 'New record!')
   };
 
-  // --- Static backdrop bake -----------------------------------------------
-  const ground = createStaticLayer(CANVAS_W, CANVAS_H, target => {
-    // Deep-space gradient with a scatter of stars and two faint nebulae.
-    const sky = target.createLinearGradient(0, 0, 0, CANVAS_H);
-    sky.addColorStop(0, '#0b1020');
-    sky.addColorStop(0.6, '#131a30');
-    sky.addColorStop(1, '#1a1330');
-    target.fillStyle = sky;
-    target.fillRect(0, 0, CANVAS_W, CANVAS_H);
-    for (const [nx, ny, nr, colour] of [
-      [CANVAS_W * 0.82, CANVAS_H * 0.2, 90, 'rgba(168, 85, 247, 0.08)'],
-      [CANVAS_W * 0.15, CANVAS_H * 0.85, 110, 'rgba(34, 211, 238, 0.07)']
-    ] as const) {
-      const glow = target.createRadialGradient(nx, ny, 0, nx, ny, nr);
-      glow.addColorStop(0, colour);
-      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      target.fillStyle = glow;
-      target.fillRect(nx - nr, ny - nr, nr * 2, nr * 2);
+  // --- Baked art -----------------------------------------------------------
+  // One layer per gorge, baked the first time a run reaches it.
+  const layers = THEMES.map(theme =>
+    createStaticLayer(CANVAS_W, CANVAS_H, target => paintScene(target, theme, strings))
+  );
+  const bakedAt = THEMES.map(() => 0);
+  const tiles = createTileSheet();
+  let ratio = 1;
+  let gorge = 0;
+  function sceneLayer(index: number) {
+    if (bakedAt[index] !== ratio) {
+      layers[index].rebuild(ratio);
+      bakedAt[index] = ratio;
     }
-    for (let star = 0; star < 90; star++) {
-      target.globalAlpha = 0.2 + hash(star, 1) * 0.6;
-      target.fillStyle = hash(star, 2) < 0.15 ? '#c4b5fd' : '#dbeafe';
-      target.fillRect(
-        hash(star, 3) * CANVAS_W,
-        hash(star, 4) * CANVAS_H,
-        hash(star, 5) < 0.2 ? 2 : 1,
-        1
-      );
-    }
-    target.globalAlpha = 1;
-
-    // The well: a metal slab with lit top/left edges, holding a dark pit.
-    const fx = WELL_X - RIM;
-    const fy = WELL_Y - RIM;
-    const fw = PIT_W + RIM * 2;
-    const fh = PIT_H + RIM * 2;
-    const slab = target.createLinearGradient(fx, fy, fx + fw, fy + fh);
-    slab.addColorStop(0, '#3d4762');
-    slab.addColorStop(0.5, '#2b3247');
-    slab.addColorStop(1, '#1f2436');
-    target.fillStyle = slab;
-    target.fillRect(fx, fy, fw, fh);
-    // Bevel: light where the light hits, dark where it doesn't.
-    target.fillStyle = 'rgba(190, 210, 255, 0.35)';
-    target.fillRect(fx, fy, fw, 2);
-    target.fillRect(fx, fy, 2, fh);
-    target.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    target.fillRect(fx, fy + fh - 2, fw, 2);
-    target.fillRect(fx + fw - 2, fy, 2, fh);
-    // Corner rivets.
-    target.fillStyle = '#8fa3c8';
-    for (const [rx, ry] of [
-      [fx + 5, fy + 5],
-      [fx + fw - 5, fy + 5],
-      [fx + 5, fy + fh - 5],
-      [fx + fw - 5, fy + fh - 5]
-    ]) {
-      target.beginPath();
-      target.arc(rx, ry, 2.2, 0, Math.PI * 2);
-      target.fill();
-    }
-
-    // Pit interior: darker toward the floor, like a real shaft.
-    const pit = target.createLinearGradient(0, WELL_Y, 0, WELL_Y + PIT_H);
-    pit.addColorStop(0, '#0d1120');
-    pit.addColorStop(1, '#05070e');
-    target.fillStyle = pit;
-    target.fillRect(WELL_X, WELL_Y, PIT_W, PIT_H);
-    // Column guides so a piece can be lined up at a glance.
-    target.strokeStyle = 'rgba(148, 163, 184, 0.07)';
-    target.lineWidth = 1;
-    for (let x = 1; x < WELL_W; x++) {
-      target.beginPath();
-      target.moveTo(WELL_X + x * TILE + 0.5, WELL_Y);
-      target.lineTo(WELL_X + x * TILE + 0.5, WELL_Y + PIT_H);
-      target.stroke();
-    }
-    for (let y = 1; y < WELL_H; y++) {
-      target.beginPath();
-      target.moveTo(WELL_X, WELL_Y + y * TILE + 0.5);
-      target.lineTo(WELL_X + PIT_W, WELL_Y + y * TILE + 0.5);
-      target.stroke();
-    }
-    // Inner rim shadows: the pit walls have depth.
-    const lshadow = target.createLinearGradient(WELL_X, 0, WELL_X + 10, 0);
-    lshadow.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
-    lshadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    target.fillStyle = lshadow;
-    target.fillRect(WELL_X, WELL_Y, 10, PIT_H);
-    const rshadow = target.createLinearGradient(WELL_X + PIT_W, 0, WELL_X + PIT_W - 10, 0);
-    rshadow.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
-    rshadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    target.fillStyle = rshadow;
-    target.fillRect(WELL_X + PIT_W - 10, WELL_Y, 10, PIT_H);
-    const tshadow = target.createLinearGradient(0, WELL_Y, 0, WELL_Y + 12);
-    tshadow.addColorStop(0, 'rgba(0, 0, 0, 0.6)');
-    tshadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    target.fillStyle = tshadow;
-    target.fillRect(WELL_X, WELL_Y, PIT_W, 12);
-
-    // Side panel: the NEXT window and the cascade lamps, same slab finish.
-    const panel = (py: number, ph: number) => {
-      const face = target.createLinearGradient(PANEL_X, py, PANEL_X + PANEL_W, py + ph);
-      face.addColorStop(0, '#343d56');
-      face.addColorStop(1, '#222941');
-      target.fillStyle = face;
-      target.fillRect(PANEL_X, py, PANEL_W, ph);
-      target.fillStyle = 'rgba(190, 210, 255, 0.3)';
-      target.fillRect(PANEL_X, py, PANEL_W, 2);
-      target.fillRect(PANEL_X, py, 2, ph);
-      target.fillStyle = 'rgba(0, 0, 0, 0.4)';
-      target.fillRect(PANEL_X, py + ph - 2, PANEL_W, 2);
-      target.fillRect(PANEL_X + PANEL_W - 2, py, 2, ph);
-    };
-    panel(WELL_Y - RIM, 128);
-    target.fillStyle = '#93c5fd';
-    target.font = 'bold 12px monospace';
-    target.textAlign = 'center';
-    target.textBaseline = 'middle';
-    target.fillText(strings.next.toUpperCase(), PANEL_X + PANEL_W / 2, WELL_Y + 4);
-    target.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    target.fillRect(PANEL_X + 10, WELL_Y + 16, PANEL_W - 20, 88);
-
-    panel(WELL_Y + 140, 78);
-    target.fillStyle = '#93c5fd';
-    target.fillText(strings.title.toUpperCase(), PANEL_X + PANEL_W / 2, WELL_Y + 156);
-    // Lamp sockets; render lights them while a chain is running.
-    for (let lamp = 0; lamp < 4; lamp++) {
-      const lx = PANEL_X + 24 + lamp * 27;
-      const ly = WELL_Y + 186;
-      target.fillStyle = '#10131f';
-      target.beginPath();
-      target.arc(lx, ly, 8, 0, Math.PI * 2);
-      target.fill();
-      target.strokeStyle = 'rgba(148, 163, 184, 0.35)';
-      target.stroke();
-      target.fillStyle = '#475569';
-      target.font = 'bold 8px monospace';
-      target.fillText(`×${lamp + 2}`, lx, ly + 16);
-      target.font = 'bold 12px monospace';
+    return layers[index];
+  }
+  // No pointer math needed (a board tap just rotates), so the handle is unused.
+  // Smoothing is off because every bake lands on the board pixel for pixel;
+  // the tile sheet turns it on for the one case that scales.
+  setupHiDpiCanvas(canvas, ctx, CANVAS_W, CANVAS_H, {
+    smoothing: false,
+    onApply: dpr => {
+      ratio = dpr;
+      tiles.rebuild(dpr);
+      sceneLayer(gorge);
     }
   });
-  // No pointer math needed (a board tap just rotates), so the handle is unused.
-  setupHiDpiCanvas(canvas, ctx, CANVAS_W, CANVAS_H, { onApply: ground.rebuild });
+  const calm =
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
 
   // The danger glow's gradient never changes shape — only its strength does.
   const dangerGradient = ctx.createLinearGradient(0, WELL_Y, 0, WELL_Y + 70);
-  dangerGradient.addColorStop(0, 'rgba(248, 113, 113, 1)');
-  dangerGradient.addColorStop(1, 'rgba(248, 113, 113, 0)');
+  dangerGradient.addColorStop(0, 'rgba(255, 30, 60, 1)');
+  dangerGradient.addColorStop(1, 'rgba(255, 30, 60, 0)');
 
   // --- Game state ----------------------------------------------------------
   let phase: Phase = 'idle';
@@ -303,6 +202,23 @@ export function initCascadeGame(): void {
   /** Highest chain link hit during the current cascade, for the lamps. */
   let chainGlow = 0;
   let chainGlowTimer = 0;
+  // Decoration only: none of it is read by the rules, and its scatter comes
+  // from hash01, because the piece bag shares Math.random with the bursts.
+  /** Distance the river has run; a chain's surge makes it run faster. */
+  let flow = 0;
+  let surge = 0;
+  let sprayed = 0;
+  /** Seconds left of the pour that brings a new gorge in, and what it covers. */
+  let wipe = 0;
+  let wipeFrom = 0;
+  /** Where a hard drop fell, and the cells that last locked. */
+  let trail: { x: number; y0: number; y1: number }[] = [];
+  let trailTimer = 0;
+  let trailColor = '#ffffff';
+  let glint: { x: number; y: number }[] = [];
+  let glintTimer = 0;
+  /** The gauge beside the well, easing towards its real reading. */
+  let gauge = 0;
   /** Last values written to the HUD, so render skips redundant DOM writes. */
   const hud = { score: -1, lines: -1, level: -1 };
 
@@ -324,6 +240,32 @@ export function initCascadeGame(): void {
   });
 
   const spawnBurst = fx.burst;
+
+  /** Throws `count` drops of water up from a stretch of row. */
+  function spray(x: number, y: number, w: number, count: number, power: number, color: string) {
+    if (calm?.matches) return;
+    for (let n = 0; n < count; n++) {
+      const id = sprayed++ % 997;
+      const life = 0.45 + hash01(id, 3) * 0.55;
+      fx.emit({
+        x: x + hash01(id, 1) * w,
+        y: y + (hash01(id, 2) - 0.5) * 8,
+        vx: (hash01(id, 4) - 0.5) * power * 1.3,
+        vy: -power * (0.35 + hash01(id, 5) * 0.85),
+        life,
+        color: n % 3 ? color : '#ffffff',
+        size: 1.4 + hash01(id, 6) * 2.6,
+        gravity: 1.3,
+        shape: 'circle'
+      });
+    }
+  }
+
+  /** Lights the cells a piece has just locked into. */
+  function markLock(piece: ActivePiece) {
+    glint = cellsOf(piece).filter(c => c.y >= 0);
+    glintTimer = GLINT_TIME;
+  }
 
   function addFloater(x: number, y: number, text: string, color: string, size = 13) {
     // Big popups (chains, level-ups) linger longer, drift slower, and glow.
@@ -379,6 +321,7 @@ export function initCascadeGame(): void {
     bannerTimer = 0;
     chainGlow = 0;
     chainGlowTimer = 0;
+    surge = trailTimer = glintTimer = 0;
     clockItem.hidden = mode !== 'countdown';
     clockEl.textContent = formatClock(run.timeLeft);
     recordEl.textContent = `${board().best()}`;
@@ -423,10 +366,22 @@ export function initCascadeGame(): void {
           for (let x = 0; x < WELL_W; x++) {
             const colour = CELL_COLORS[run.well[row * WELL_W + x]] || '#e2e8f0';
             const p = cellPx(x + 0.5, row + 0.5);
-            spawnBurst(p.x, p.y, 2, colour, { speed: 90, life: 0.55, gravity: 1, glow: true });
+            spawnBurst(p.x, p.y, 2, colour, { speed: 90, life: 0.55, gravity: 1 });
           }
         }
+        // A new popup lands about where the last one still hangs, so that one goes.
+        for (const f of fx.floaters) f.life = Math.min(f.life, 0.12);
+        // The splash grows with the rows cleared and again with every link.
+        const force = Math.min(6, event.rows.length + (event.chain - 1) * 2);
+        surge = Math.min(1, Math.max(surge, 0.12 + force * 0.16));
+        const colour = chainColor(event.chain);
+        for (const row of event.rows) {
+          spray(WELL_X, WELL_Y + row * TILE + 6, PIT_W, 8 + force * 3, 130 + force * 46, colour);
+        }
         if (event.chain > 1) {
+          for (let i = 0; i < Math.min(4, event.chain - 1); i++) {
+            spray(POOLS[i].cx - 26, POOLS[i].cy - 2, 52, 20, 130 + event.chain * 16, colour);
+          }
           // The cascade pays: big popup, lamp, and the bright bell run.
           chainGlow = Math.max(chainGlow, event.chain);
           chainGlowTimer = 1.6;
@@ -434,14 +389,14 @@ export function initCascadeGame(): void {
             WELL_X + PIT_W / 2,
             cy - 26,
             strings.chain.replace('{n}', String(event.chain)),
-            '#f0abfc',
-            22
+            colour,
+            24
           );
           audio.playSfx('rescue');
         } else {
           audio.playSfx('score');
         }
-        addFloater(WELL_X + PIT_W / 2, cy, `+${event.points}`, '#fbbf24', event.chain > 1 ? 18 : 14);
+        addFloater(WELL_X + PIT_W / 2, cy, `+${event.points}`, '#ffe14a', event.chain > 1 ? 20 : 17);
         // Bank the run as it grows so a closed tab keeps the record.
         bankScore();
       } else if (event.type === 'levelUp') {
@@ -459,7 +414,7 @@ export function initCascadeGame(): void {
             side ? (Math.random() < 0.5 ? WELL_Y : WELL_Y + PIT_H) : WELL_Y + along * PIT_H,
             1,
             '#facc15',
-            { speed: 55, life: 0.8, glow: true }
+            { speed: 55, life: 0.8 }
           );
         }
       } else if (event.type === 'danger') {
@@ -523,6 +478,16 @@ export function initCascadeGame(): void {
   function doHardDrop() {
     if (phase !== 'play' || !run.piece) return;
     const landing = ghostPiece(run);
+    if (landing) {
+      const drop = landing.y - run.piece.y;
+      trail = cellsOf(landing)
+        // One shaft a column, above the piece's topmost cell there.
+        .filter((c, _, all) => c.y >= 0 && !all.some(o => o.x === c.x && o.y < c.y))
+        .map(c => ({ x: c.x, y0: Math.max(0, c.y - drop), y1: c.y }));
+      trailTimer = drop > 0 ? TRAIL_TIME : 0;
+      trailColor = CELL_COLORS[landing.id + 1];
+      markLock(landing);
+    }
     const events = hardDrop(run);
     handleEvents(events);
     // A drop that tops out already played its defeat jingle in endRun —
@@ -533,7 +498,7 @@ export function initCascadeGame(): void {
       for (const c of cellsOf(landing)) {
         if (c.y < 0) continue;
         const p = cellPx(c.x + 0.5, c.y + 1);
-        spawnBurst(p.x, p.y, 2, '#94a3b8', { speed: 35, life: 0.3, size: 1.4 });
+        spawnBurst(p.x, p.y, 2, '#e8f6ff', { speed: 42, life: 0.34, size: 1.5 });
       }
     }
   }
@@ -645,6 +610,15 @@ export function initCascadeGame(): void {
     // settling between links — dropping them only once play resumes.
     if (chainGlowTimer === 0 && run.phase === 'falling') chainGlow = 0;
     fx.update(dt);
+    trailTimer = Math.max(0, trailTimer - dt);
+    glintTimer = Math.max(0, glintTimer - dt);
+    wipe = Math.max(0, wipe - dt);
+    surge = Math.max(0, surge - dt * 0.55);
+    if (!calm?.matches) flow += dt * (85 + surge * 150);
+    const full = phase === 'idle' ? 0.35 : run.timeLimit > 0
+      ? run.timeLeft / run.timeLimit
+      : (run.lines % LINES_PER_LEVEL) / LINES_PER_LEVEL;
+    gauge += (full - gauge) * Math.min(1, dt * 5);
     if (phase !== 'play') return;
 
     // Delayed auto-shift while a direction is held.
@@ -662,46 +636,20 @@ export function initCascadeGame(): void {
       }
     }
 
-    handleEvents(tickRun(run, dt));
+    const before = run.piece;
+    const events = tickRun(run, dt);
+    if (before && events.some(e => e.type === 'lock')) markLock(before);
+    handleEvents(events);
     if (run.timeLimit > 0) clockEl.textContent = formatClock(run.timeLeft);
   }
 
   // --- Rendering ---------------------------------------------------------------
 
-  /** A bevelled tile face: lit from the top-left, glossed, outlined.
-   * Takes the palette index (cell value) so the shades come precomputed. */
-  function drawTile(px: number, py: number, v: number, size = TILE) {
-    const bevel = Math.max(2, size * 0.14);
-    ctx.fillStyle = CELL_COLORS[v];
-    ctx.fillRect(px, py, size, size);
-    // Lit top and left edges.
-    ctx.fillStyle = CELL_LIT[v];
-    ctx.beginPath();
-    ctx.moveTo(px, py);
-    ctx.lineTo(px + size, py);
-    ctx.lineTo(px + size - bevel, py + bevel);
-    ctx.lineTo(px + bevel, py + bevel);
-    ctx.lineTo(px + bevel, py + size - bevel);
-    ctx.lineTo(px, py + size);
-    ctx.closePath();
-    ctx.fill();
-    // Shaded bottom and right edges.
-    ctx.fillStyle = CELL_DARK[v];
-    ctx.beginPath();
-    ctx.moveTo(px + size, py + size);
-    ctx.lineTo(px, py + size);
-    ctx.lineTo(px + bevel, py + size - bevel);
-    ctx.lineTo(px + size - bevel, py + size - bevel);
-    ctx.lineTo(px + size - bevel, py + bevel);
-    ctx.lineTo(px + size, py);
-    ctx.closePath();
-    ctx.fill();
-    // Gloss speck in the lit corner.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.fillRect(px + bevel + 1, py + bevel + 1, Math.max(2, size * 0.12), Math.max(2, size * 0.12));
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(px + 0.5, py + 0.5, size - 1, size - 1);
+  /** A cell of the well, or of the showcase stack before the first run. */
+  function cellAt(x: number, y: number): number {
+    if (phase !== 'idle') return run.well[y * WELL_W + x];
+    const row = SHOWCASE[y - (WELL_H - SHOWCASE.length)];
+    return row ? Number(row[x]) : 0;
   }
 
   // The ghost only moves when the piece does, and the well can't change
@@ -719,115 +667,310 @@ export function initCascadeGame(): void {
   }
 
   function drawGhost() {
-    if (run.phase !== 'falling') return;
+    if (run.phase !== 'falling' || phase === 'idle') return;
     const ghost = currentGhost();
     const piece = run.piece;
     if (!ghost || !piece || ghost.y === piece.y) return;
     for (const c of cellsOf(ghost)) {
       if (c.y < 0) continue;
       const p = cellPx(c.x, c.y);
-      ctx.fillStyle = CELL_GHOST[piece.id + 1];
-      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = CELL_COLORS[piece.id + 1];
+      ctx.globalAlpha = 0.3;
       ctx.fillRect(p.x + 2, p.y + 2, TILE - 4, TILE - 4);
-      ctx.globalAlpha = 0.75;
+      ctx.globalAlpha = 0.95;
+      // Its own colour, with a white line inside to lift it off the glass:
+      // the lightened shade would turn timber's ghost into gold's.
       ctx.strokeStyle = CELL_COLORS[piece.id + 1];
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(p.x + 2.5, p.y + 2.5, TILE - 5, TILE - 5);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x + 2, p.y + 2, TILE - 4, TILE - 4);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(p.x + 3.5, p.y + 3.5, TILE - 7, TILE - 7);
       ctx.globalAlpha = 1;
     }
   }
 
   function drawNextPreview() {
     const id: PieceId = run.nextId;
-    const size = 18;
+    const size = PREVIEW_TILE;
     const b = PREVIEW_BOUNDS[id];
-    const ox = PANEL_X + PANEL_W / 2 - ((b.maxX - b.minX + 1) * size) / 2 - b.minX * size;
-    const oy = WELL_Y + 60 - ((b.maxY - b.minY + 1) * size) / 2 - b.minY * size;
+    const ox = NEXT.cx - ((b.maxX - b.minX + 1) * size) / 2 - b.minX * size;
+    const oy = NEXT.cy - ((b.maxY - b.minY + 1) * size) / 2 - b.minY * size;
     for (const [cx, cy] of ROTATIONS[id][0]) {
-      drawTile(ox + cx * size, oy + cy * size, id + 1, size);
+      tiles.draw(ctx, ox + cx * size, oy + cy * size, id + 1, size);
     }
   }
 
-  function drawChainLamps() {
-    for (let lamp = 0; lamp < 4; lamp++) {
-      if (chainGlow < lamp + 2) continue;
-      const lx = PANEL_X + 24 + lamp * 27;
-      const ly = WELL_Y + 186;
-      const pulse = 0.6 + 0.4 * Math.sin(clock * 8 + lamp);
-      ctx.save();
-      ctx.shadowColor = '#f0abfc';
-      ctx.shadowBlur = 8 * pulse;
-      ctx.fillStyle = `rgba(240, 171, 252, ${0.55 + 0.45 * pulse})`;
-      ctx.beginPath();
-      ctx.arc(lx, ly, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+  /** The gorge, and the pour that carries one level band into the next. */
+  function drawScene() {
+    const want = themeIndex(run.level);
+    if (want !== gorge) {
+      wipeFrom = gorge;
+      gorge = want;
+      wipe = calm?.matches ? 0 : WIPE_TIME;
     }
+    const moving = calm?.matches ? 0 : clock;
+    const layer = sceneLayer(gorge);
+    if (wipe <= 0) {
+      layer.draw(ctx);
+      drawAir(ctx, THEMES[gorge], moving);
+      drawWater(ctx, THEMES[gorge], flow, surge, chainGlow);
+      return;
+    }
+    sceneLayer(wipeFrom).draw(ctx);
+    drawWater(ctx, THEMES[wipeFrom], flow, surge, chainGlow);
+    const t = 1 - wipe / WIPE_TIME;
+    const edge = t * t * (CANVAS_H + 30);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, CANVAS_W, edge);
+    ctx.clip();
+    layer.draw(ctx);
+    drawAir(ctx, THEMES[gorge], moving);
+    drawWater(ctx, THEMES[gorge], flow, surge, chainGlow);
+    ctx.restore();
+    // The front of the pour: a band of foam, thin enough to read through.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.fillRect(0, edge - 26, CANVAS_W, 26);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.beginPath();
+    for (let x = 0; x <= CANVAS_W; x += 9) {
+      const r = 3 + hash01(x, 7) * 5;
+      const y = edge + Math.sin(x * 0.09 + clock * 9) * 3;
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
   }
 
-  function render() {
-    ground.draw(ctx);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    // Locked stack; rows mid-flash burn white before the landslide.
-    const clearing = new Set(run.phase === 'clearing' ? run.clearingRows : []);
+  /** The locked blocks and their shadow; rows being swept are drawn elsewhere. */
+  function drawStack(target: CanvasRenderingContext2D, clearing: number[]) {
+    // Only a cell with open glass to its right or below shows any shadow.
+    target.fillStyle = 'rgba(0, 0, 16, 0.34)';
     for (let y = 0; y < WELL_H; y++) {
+      for (let x = 0; x < WELL_W; x++) {
+        if (cellAt(x, y) === 0) continue;
+        const p = cellPx(x, y);
+        const openRight = x < WELL_W - 1 && cellAt(x + 1, y) === 0;
+        const openBelow = y < WELL_H - 1 && cellAt(x, y + 1) === 0;
+        if (openRight) target.fillRect(p.x + TILE, p.y + 4, 4, openBelow ? TILE : TILE - 4);
+        if (openBelow) target.fillRect(p.x + 4, p.y + TILE, TILE - 4, 4);
+      }
+    }
+    for (let y = 0; y < WELL_H; y++) {
+      if (clearing.includes(y)) continue;
+      for (let x = 0; x < WELL_W; x++) {
+        const v = cellAt(x, y);
+        if (v !== 0) tiles.draw(target, WELL_X + x * TILE, WELL_Y + y * TILE, v);
+      }
+    }
+  }
+
+  // The pit as it stands, glass and blocks together. It only changes when a
+  // piece locks or a row falls, so every other frame is a single blit.
+  const pit = (() => {
+    const own = document.createElement('canvas');
+    return { canvas: own, ctx: own.getContext('2d', { alpha: false }), key: '' };
+  })();
+  function pitChanged(clearing: number[]): boolean {
+    if (pit.canvas.width !== PIT_W * ratio) {
+      pit.canvas.width = PIT_W * ratio;
+      pit.canvas.height = PIT_H * ratio;
+      pit.key = '';
+    }
+    const key = `${gorge}|${phase === 'idle'}|${clearing.join()}|${run.well.join('')}`;
+    if (key === pit.key) return false;
+    pit.key = key;
+    return true;
+  }
+
+  function drawGauge() {
+    const h = GAUGE.h * Math.max(0, Math.min(1, gauge));
+    if (h < 1) return;
+    ctx.fillStyle = run.finalStretch ? '#ff5a4a' : '#ffd23f';
+    ctx.fillRect(GAUGE.x, GAUGE.y + GAUGE.h - h, GAUGE.w, h);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.fillRect(GAUGE.x, GAUGE.y + GAUGE.h - h, 1.4, h);
+    ctx.fillRect(GAUGE.x, GAUGE.y + GAUGE.h - h, GAUGE.w, 2);
+  }
+
+  /** The shaft a hard drop leaves behind it, brightest at the landing. */
+  function drawTrail() {
+    if (trailTimer <= 0) return;
+    const fade = trailTimer / TRAIL_TIME;
+    ctx.fillStyle = trailColor;
+    for (const c of trail) {
+      const p = cellPx(c.x, c.y0);
+      const h = (c.y1 - c.y0) * TILE;
+      ctx.globalAlpha = 0.16 * fade;
+      ctx.fillRect(p.x, p.y, TILE, h);
+      ctx.fillRect(p.x + 4, p.y + h * 0.35, TILE - 8, h * 0.65);
+      ctx.fillRect(p.x + 8, p.y + h * 0.65, TILE - 16, h * 0.35);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /**
+   * A clearing row is swept from the middle out: a jet of water runs along it
+   * and each block shrinks away as the jet passes.
+   */
+  function drawClearing() {
+    const t = Math.max(0, Math.min(1, 1 - run.clearTimer / CLEAR_TIME));
+    const colour = chainColor(run.chain);
+    const reach = Math.min(1, t / 0.6) * (PIT_W / 2);
+    const mid = WELL_X + PIT_W / 2;
+    for (const y of run.clearingRows) {
+      const py = WELL_Y + y * TILE;
       for (let x = 0; x < WELL_W; x++) {
         const v = run.well[y * WELL_W + x];
         if (v === 0) continue;
-        const p = cellPx(x, y);
-        drawTile(p.x, p.y, v);
-        if (clearing.has(y)) {
-          const flash = 0.5 + 0.45 * Math.sin(clock * 26);
-          ctx.fillStyle = `rgba(255, 255, 255, ${flash})`;
-          ctx.fillRect(p.x, p.y, TILE, TILE);
+        const wait = (Math.abs(x - 4.5) / 4.5) * 0.5;
+        const gone = Math.max(0, Math.min(1, (t - wait) / 0.4));
+        if (gone >= 1) continue;
+        tiles.draw(ctx, WELL_X + x * TILE, py, v, TILE, 1 - gone * 0.75);
+        const inset = (TILE * gone * 0.75) / 2;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.3 + 0.7 * gone})`;
+        ctx.fillRect(WELL_X + x * TILE + inset, py + inset, TILE - inset * 2, TILE - inset * 2);
+      }
+      const thin = 1 - Math.max(0, (t - 0.55) / 0.45);
+      ctx.globalAlpha = 0.6 * thin * thin;
+      ctx.fillStyle = colour;
+      ctx.fillRect(mid - reach, py + 12 - 11 * thin, reach * 2, 22 * thin);
+      ctx.globalAlpha = thin * thin;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(mid - reach, py + 12 - 5.5 * thin, reach * 2, 11 * thin);
+      // Foam rolling at both heads of the jet.
+      ctx.beginPath();
+      for (const side of [-1, 1]) {
+        for (let n = -2; n <= 2; n++) {
+          const r = (4.6 - Math.abs(n) * 0.7 + hash01(n + y * 5, 8) * 1.6) * thin;
+          const lead = reach - Math.abs(n) * 2.5 + hash01(n + y * 5, 9) * 3;
+          const hx = Math.max(WELL_X + r, Math.min(WELL_X + PIT_W - r, mid + side * lead));
+          const hy = py + 12 + n * 3.6;
+          ctx.moveTo(hx + r, hy);
+          ctx.arc(hx, hy, r, 0, Math.PI * 2);
         }
       }
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
+  }
 
-    drawGhost();
+  /** Lights the frame: red while the stack is in danger, else the chain's colour. */
+  function drawFrameLight() {
+    const steady = calm?.matches;
+    const danger = run.danger && phase === 'play';
+    if (danger) {
+      ctx.globalAlpha = steady ? 0.85 : 0.75 + 0.25 * Math.sin(clock * 7);
+      ctx.strokeStyle = '#ff3b3b';
+    } else if (chainGlow > 1) {
+      ctx.globalAlpha = Math.min(1, chainGlowTimer / 0.5);
+      ctx.strokeStyle = chainColor(chainGlow);
+    } else {
+      return;
+    }
+    ctx.lineWidth = 4;
+    ctx.strokeRect(WELL_X - 4, WELL_Y - 4, PIT_W + 8, PIT_H + 8);
+    ctx.globalAlpha = 1;
+  }
 
-    if (run.piece) {
-      for (const c of cellsOf(run.piece)) {
-        if (c.y < 0) continue;
-        const p = cellPx(c.x, c.y);
-        drawTile(p.x, p.y, run.piece.id + 1);
+  /** Popups and banner text wear a dark outline: they land on any colour of block. */
+  function drawOutlined(text: string, x: number, y: number, size: number, color: string) {
+    ctx.font = `bold ${size}px monospace`;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(4, size * 0.28);
+    ctx.strokeStyle = '#1b0f36';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+  }
+
+  /** The level-up ribbon, in the sky over the well so it never covers play. */
+  function drawBanner() {
+    if (bannerTimer <= 0) return;
+    const age = 1.6 - bannerTimer;
+    const slide = calm?.matches ? 0 : Math.max(0, 1 - age / 0.18) * -34;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, bannerTimer / 0.35);
+    ctx.translate(WELL_X + PIT_W / 2, 18 + slide);
+    ctx.fillStyle = '#b3203f';
+    ctx.beginPath();
+    for (const side of [-1, 1]) {
+      ctx.moveTo(side * 70, -9);
+      ctx.lineTo(side * 112, -9);
+      ctx.lineTo(side * 101, 4);
+      ctx.lineTo(side * 112, 17);
+      ctx.lineTo(side * 70, 17);
+    }
+    ctx.fill();
+    ctx.fillStyle = '#ff4d6a';
+    ctx.fillRect(-86, -15, 172, 29);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.fillRect(-86, -13, 172, 1.5);
+    ctx.fillRect(-86, 10.5, 172, 1.5);
+    drawOutlined(bannerText.toUpperCase(), 0, 0, 20, '#fff3b0');
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    drawScene();
+    drawGauge();
+
+    const clearing = run.phase === 'clearing' ? run.clearingRows : [];
+    if (wipe > 0 || !pit.ctx) drawStack(ctx, clearing);
+    else {
+      if (pitChanged(clearing)) {
+        pit.ctx.setTransform(ratio, 0, 0, ratio, -WELL_X * ratio, -WELL_Y * ratio);
+        layers[gorge].draw(pit.ctx);
+        drawStack(pit.ctx, clearing);
+      }
+      ctx.drawImage(pit.canvas, WELL_X, WELL_Y, PIT_W, PIT_H);
+    }
+    drawTrail();
+    if (glintTimer > 0) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.65 * (glintTimer / GLINT_TIME)})`;
+      for (const c of glint) {
+        if (clearing.includes(c.y)) continue;
+        ctx.fillRect(WELL_X + c.x * TILE, WELL_Y + c.y * TILE, TILE, TILE);
       }
     }
+    if (clearing.length > 0) drawClearing();
 
-    // Danger glow when the stack crowds the spawn rows.
-    let stackTop = WELL_H;
-    for (let i = 0; i < run.well.length; i++) {
-      if (run.well[i] !== 0) {
-        stackTop = Math.floor(i / WELL_W);
-        break;
-      }
-    }
-    if (stackTop <= 4 && phase === 'play') {
+    // Danger glow when the stack crowds the spawn rows, under the piece in hand.
+    const top = stackTop(run.well);
+    if (top <= 4 && phase === 'play') {
       // Hoisted gradient, alpha-modulated per frame (the sims' sky trick).
-      ctx.globalAlpha = (0.22 + 0.12 * Math.sin(clock * 6)) * (1 - stackTop / 5);
+      const beat = calm?.matches ? 0 : 0.14 * Math.sin(clock * 7);
+      ctx.globalAlpha = (0.72 + beat) * (1 - top / 10);
       ctx.fillStyle = dangerGradient;
       ctx.fillRect(WELL_X, WELL_Y, PIT_W, 70);
       ctx.globalAlpha = 1;
     }
+    drawFrameLight();
+
+    // Popups go under the piece in hand and its ghost: a chain's still hang
+    // there when the next piece has to be placed.
+    fx.drawParticles(ctx);
+    for (const f of fx.floaters) {
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.life / 0.4));
+      drawOutlined(f.text, f.x, f.y, f.size, f.color);
+    }
+    ctx.globalAlpha = 1;
+
+    drawGhost();
+    if (run.piece) {
+      for (const c of cellsOf(run.piece)) {
+        if (c.y < 0) continue;
+        const p = cellPx(c.x, c.y);
+        tiles.draw(ctx, p.x, p.y, run.piece.id + 1);
+      }
+    }
 
     drawNextPreview();
-    drawChainLamps();
 
-    fx.draw(ctx);
-
-    if (bannerTimer > 0) {
-      const a = Math.min(1, bannerTimer / 0.4) * Math.min(1, (1.6 - bannerTimer) / 0.25 + 0.2);
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, a));
-      ctx.shadowColor = '#facc15';
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 26px monospace';
-      ctx.fillText(bannerText.toUpperCase(), WELL_X + PIT_W / 2, WELL_Y + PIT_H * 0.3);
-      ctx.restore();
-    }
+    drawBanner();
 
     // These only change on clear events; skip the DOM writes otherwise.
     if (hud.score !== run.score) {

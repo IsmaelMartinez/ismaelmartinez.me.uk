@@ -168,20 +168,45 @@ const t = useTranslations(lang);
     50% { transform: translateY(-4px); }
   }
 
+  /* The readouts sit on the page, not on the board, so each colour has a deep
+     shade for the light theme and a bright one for the dark. */
+  .game-container {
+    --cascade-score: #7e22ce;
+    --cascade-lines: #0e7490;
+    --cascade-level: #a16207;
+    --cascade-clock: #c2410c;
+  }
+
+  :global(:root[data-theme="dark"]) .game-container {
+    --cascade-score: #c792ff;
+    --cascade-lines: #22d3ee;
+    --cascade-level: #facc15;
+    --cascade-clock: #fb923c;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .game-container {
+      --cascade-score: #c792ff;
+      --cascade-lines: #22d3ee;
+      --cascade-level: #facc15;
+      --cascade-clock: #fb923c;
+    }
+  }
+
   .score-value {
-    color: #a855f7;
+    color: var(--cascade-score);
   }
 
   .score-value.lines {
-    color: #22d3ee;
+    color: var(--cascade-lines);
   }
 
   .score-value.level {
-    color: #facc15;
+    color: var(--cascade-level);
   }
 
   .score-value.clock {
-    color: #f59e0b;
+    color: var(--cascade-clock);
     font-variant-numeric: tabular-nums;
   }
 
@@ -194,6 +219,7 @@ const t = useTranslations(lang);
 
   .mode-btn {
     padding: var(--space-xs) var(--space-md);
+    font-family: inherit;
     font-size: 0.9rem;
     font-weight: 600;
     background: transparent;
@@ -234,17 +260,28 @@ const t = useTranslations(lang);
     touch-action: manipulation;
   }
 
+  /* Under a phone's taller overlay the board ends early; the river's blue
+     carries on below it instead of a black strip. */
+  .game-area {
+    background: #1a74ad;
+  }
+
+  /* The card stands over the well, which leaves the falls and the NEXT board
+     in view beside it. */
   .game-overlay {
     z-index: 2;
+    justify-content: flex-start;
   }
 
   .overlay-content {
-    max-width: 460px;
+    width: 62%;
+    margin-left: 0;
+    padding: var(--space-lg) var(--space-md);
   }
 
   .overlay-content h2 {
     margin: 0 0 var(--space-sm);
-    color: #a855f7;
+    color: #c792ff;
   }
 
   .overlay-content p {
@@ -262,7 +299,7 @@ const t = useTranslations(lang);
   }
 
   .final-stats strong {
-    color: #a855f7;
+    color: #ffd23f;
   }
 
   .pad {
@@ -302,6 +339,17 @@ const t = useTranslations(lang);
   }
 
   @media (max-width: 600px) {
+    .overlay-content {
+      width: auto;
+      max-width: 19rem;
+      margin: auto;
+    }
+
+    /* The emoji's height goes to the scene and the buttons on a phone. */
+    .game-area .game-overlay .play-icon {
+      display: none;
+    }
+
     .scores {
       justify-content: center;
       gap: var(--space-md);

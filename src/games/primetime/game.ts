@@ -145,8 +145,8 @@ export function initPrimeTimeGame(): void {
       crowd.rebuild(dpr);
     }
   });
-  // A visitor who asked for less motion gets the set held still; the figures,
-  // the open doors' arrows and everything else the game says still move.
+  // A visitor who asked for less motion gets the set, the doors and the prizes
+  // held still; the figures and everything else the game says still move.
   const calm = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   let splats = 0;
   function setTheme(next: StudioTheme) {
@@ -315,7 +315,10 @@ export function initPrimeTimeGame(): void {
           const free = (y: number) =>
             y >= 16 &&
             !fx.floaters.some(f => f.life > 0.35 && Math.abs(f.x - ev.x) < (big ? 54 : 40) && Math.abs(f.y - y) < line - 1);
-          const y = [0, -1, -2, -3, -4, 1, 2, 3, 4].map(n => home + n * line).find(free) ?? home;
+          let y = home;
+          for (let n = 1; !free(y) && n * line < CANVAS_H; n++) {
+            y = [home - n * line, home + n * line].find(at => at < CANVAS_H - 8 && free(at)) ?? y;
+          }
           fx.floater(ev.x, y, `+${dollars(ev.amount)}`, '#ffe95c', big ? { size: 20, life: 1.4 } : {});
           bankScore();
           break;
@@ -562,14 +565,14 @@ export function initPrimeTimeGame(): void {
       drawMap(ctx, run, { studio: strings.studio, dome: strings.dome }, theme, !still);
     } else {
       drawRunwayLights(ctx, setClock, run.phase === 'room' && run.schedule.length > 0);
-      drawDoors(ctx, run, clock, theme);
+      drawDoors(ctx, run, setClock, theme);
       drawDoorContents(ctx, run);
       // Confetti that is down lies under everyone's feet.
       if (confettiT >= 0) drawConfetti(ctx, still ? 60 : confettiT, confettiCount);
       // The host's sign hangs behind the fight: a panel over the middle of the
       // floor would hide the crowd it is shouting about.
       drawBanner(ctx, banner.text, banner.life, banner.colour, undefined, still ? undefined : banner.age);
-      drawItems(ctx, run.items, clock);
+      drawItems(ctx, run.items, clock, setClock);
       drawShock(ctx, shock);
       pops.draw(ctx, 'under');
       drawCorpses(ctx, corpses);

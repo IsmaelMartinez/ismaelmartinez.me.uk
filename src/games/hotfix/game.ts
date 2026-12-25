@@ -28,7 +28,7 @@ import type { JobId } from './jobs';
 import { CITY, DISTRICT_NAMES, WORLD_H, WORLD_W, wayTo, type PlaceId, type Point } from './map';
 import { ENDING, HOTFIX_MUSIC, STINGERS } from './music';
 import { VIEW_H, VIEW_W, createCityLayer, type Camera } from './city';
-import { drawLife, drawSky, inView, viewOf } from './life';
+import { drawLife, drawPigeons, drawSky, inView, viewOf } from './life';
 import {
   drawArrow,
   drawBeam,
@@ -635,6 +635,8 @@ export function initHotfixGame(): void {
 
     for (const pickup of run.pickups) if (seen(pickup)) drawPickup(ctx, pickup, idle);
     for (const bug of run.bugs) if (seen(bug)) drawBug(ctx, bug, idle);
+    // Whoever is on the move puts the pigeons up; with the clock stopped they are left to their crumbs.
+    drawPigeons(ctx, cam, idle, still ? [] : [run.player, ...run.cars.filter(c => Math.hypot(c.vx, c.vy) > 20)]);
     for (const person of run.people) if (seen(person)) drawPerson(ctx, person, rain > 0.5, still ? 0 : run.time);
     for (const car of run.cars) if (seen(car)) drawCar(ctx, car, idle);
     drawPlayer(ctx, run, idle);

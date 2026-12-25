@@ -128,6 +128,8 @@ export function createCityScene() {
   let dims = { w: CITY_W, h: CITY_H };
   let season: Season = 0;
   let signature = 0;
+  /** The levels the walkers were last placed for. */
+  let peopled = 0;
   let foam: [Pt, Pt][] = [];
   let ripples: Pt[] = [];
   let swell: Pt[] = [];
@@ -1269,14 +1271,18 @@ export function createCityScene() {
       sprites.clear();
     }
     let sig = next.rotation * 4 + season + 1;
+    let crowd = 0;
     for (const tile of next.tiles) {
       sig = (Math.imul(sig, 31) + tile.type.charCodeAt(0) * 7 + tile.type.charCodeAt(2) + (tile.level > 0 ? 3 : 0)) | 0;
+      crowd = (Math.imul(crowd, 31) + tile.level) | 0;
     }
     if (sig !== signature) {
-      signature = sig;
       ground.rebuild();
-      placeWalkers();
     }
+    // A district that grows a storey keeps its ground but gains people.
+    if (sig !== signature || crowd !== peopled) placeWalkers();
+    signature = sig;
+    peopled = crowd;
     const fresh = seen !== next.tiles;
     seen = next.tiles;
     const ease = reduced?.matches ? 1 : Math.min(1, Math.max(0, t - lastDraw) * 7);

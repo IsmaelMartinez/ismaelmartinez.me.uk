@@ -394,8 +394,8 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     font-size: 1.1rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    /* This one sits on the page, not on a steel card: a blue that holds on both themes. */
-    color: #2a7fd4;
+    /* This one sits on the page, not on a steel card, so it takes the theme's own accent. */
+    color: var(--color-accent);
     font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   }
 

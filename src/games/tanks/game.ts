@@ -7,18 +7,20 @@
  * presentation and canvas rendering: it drives the match, draws whatever it
  * says, and turns its events into floaters, sound, shake and overlays. It
  * expects the markup defined in src/pages/[lang]/fun/tanks.astro.
+ *
+ * What the battlefield looks like is scene.ts (with backdrops.ts and soil.ts
+ * behind it); the tanks, shells and blasts are art.ts.
  */
 import {
   createGameLoop,
-  createStaticLayer,
   initScoreboard,
   setupHiDpiCanvas,
   createGameAudio,
   wireSoundToggles,
   createEffects,
   createToaster,
-  shadeColor,
   clamp,
+  hash01,
   mountCabinet,
   listenUntilSwap
 } from '../engine';
@@ -28,6 +30,23 @@ import type { ArenaType } from './terrain';
 import { submitsToBoard, type TankMode } from './scoring';
 import type { Difficulty } from './ai';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from './weapons';
+import { SOILS } from './soil';
+import { createScene } from './scene';
+import {
+  PLUME_TIME,
+  drawAim,
+  drawAloft,
+  drawBlast,
+  drawEmbers,
+  drawMuzzle,
+  drawPlate,
+  drawPlume,
+  drawShell,
+  drawTank,
+  drawTrail,
+  drawWind,
+  label
+} from './art';
 import {
   createMatch,
   resetMatch,
@@ -38,22 +57,18 @@ import {
   isHumanTurn,
   WIDTH,
   HEIGHT,
-  TANK_W,
   TANK_H,
-  BARREL_LEN,
-  EXPLOSION_TIME,
   WINS_PER_MATCH,
   type Award,
-  type MatchEvent,
-  type Shot,
-  type Tank
+  type MatchEvent
 } from './match';
 
 const SKY_MARGIN = 20; // backdrop overdraw so screen shake never shows an edge
 /** Colour of the "+NN" award floaters, kept clear of the red damage popups. */
-const AWARD_COLOR = '#fbbf24';
-/** Team colours by tank index. Presentation, so the match knows nothing of them. */
-const TANK_COLORS = ['#38bdf8', '#f87171'];
+const AWARD_COLOR = '#ffd23f';
+const LOSS_COLOR = '#ff6d63';
+/** Seconds a barrel takes to run back out after firing. */
+const RECOIL_TIME = 0.35;
 
 export function initTanksGame(): void {
   const mounted = mountCabinet('tanks-root');
@@ -106,145 +121,23 @@ export function initTanksGame(): void {
     newRecord: root.dataset.tNewRecord || 'New record!'
   };
 
-  const stars = Array.from({ length: 60 }, () => ({
+  // The weather's specks. These draws stand at the head of the page's random
+  // sequence, so the first battlefield a seed rolls depends on their number.
+  const motes = Array.from({ length: 60 }, () => ({
     x: Math.random() * WIDTH,
     y: Math.random() * HEIGHT * 0.55,
     r: 0.5 + Math.random() * 1.2
   }));
 
-  // The whole backdrop (sky, stars, moon, mountains) plus the terrain bakes
-  // into one static layer, rebuilt only when it actually changes — a DPR change
-  // or a crater reshaping the ground — instead of re-filling gradients and
-  // re-tessellating the terrain (~1,600 lineTo calls) every frame. The terrain
-  // is painted *onto* the opaque backdrop inside the layer, so blitting the
-  // finished opaque layer reproduces the old "backdrop blit + terrain draw"
-  // pixel-for-pixel (a transparent terrain-only layer would fringe the
-  // anti-aliased ground edge by a LSB and break the byte-identical bake). The
-  // SKY_MARGIN overdraw that keeps screen shake from exposing a bare edge is
-  // filled live on the rare shaking frames, so the layer stays board-aligned
-  // (see createStaticLayer). The match — which owns the heightmap and the
-  // uncarveable mask beside it — is created before setupHiDpiCanvas so
-  // scene.rebuild can read its terrain in onApply; paintTerrain guards the
-  // empty pre-round ground. Creating it draws no randomness, so it costs the
-  // seeded sequence nothing to stand this early.
+  // The match, which owns the heightmap and the uncarveable mask beside it, is
+  // created before setupHiDpiCanvas so the scene can read its terrain when
+  // onApply bakes. Creating it draws no randomness, so it costs the seeded
+  // sequence nothing to stand this early.
   const match = createMatch({ onEvent: handleEvent });
-  const scene = createStaticLayer(WIDTH, HEIGHT, paintScene);
+  const scene = createScene(match, motes);
   const hiDpi = setupHiDpiCanvas(canvas, ctx, WIDTH, HEIGHT, {
-    onApply: scene.rebuild
+    onApply: dpr => scene.rebuild(dpr)
   });
-
-  function makeSky(target: CanvasRenderingContext2D): CanvasGradient {
-    const sky = target.createLinearGradient(0, 0, 0, HEIGHT);
-    sky.addColorStop(0, '#0a0a20');
-    sky.addColorStop(1, '#2b1a4e');
-    return sky;
-  }
-  // Used only to flood the shake margin, so it never shows a bare edge.
-  const skyFill = makeSky(ctx);
-
-  function paintBackdrop(target: CanvasRenderingContext2D) {
-    target.fillStyle = makeSky(target);
-    target.fillRect(0, 0, WIDTH, HEIGHT);
-
-    target.fillStyle = 'rgba(255, 255, 255, 0.6)';
-    for (const star of stars) {
-      target.beginPath();
-      target.arc(star.x, star.y, star.r, 0, Math.PI * 2);
-      target.fill();
-    }
-
-    // Moon with a soft halo, tucked toward the top-right of the battlefield.
-    const moonGlow = target.createRadialGradient(WIDTH - 110, 64, 4, WIDTH - 110, 64, 52);
-    moonGlow.addColorStop(0, 'rgba(226, 232, 255, 0.4)');
-    moonGlow.addColorStop(1, 'rgba(226, 232, 255, 0)');
-    target.fillStyle = moonGlow;
-    target.fillRect(WIDTH - 162, 12, 104, 104);
-    target.fillStyle = '#e8ecff';
-    target.beginPath();
-    target.arc(WIDTH - 110, 64, 16, 0, Math.PI * 2);
-    target.fill();
-    target.fillStyle = 'rgba(170, 180, 215, 0.5)';
-    target.beginPath();
-    target.arc(WIDTH - 105, 60, 3.5, 0, Math.PI * 2);
-    target.arc(WIDTH - 115, 69, 2.5, 0, Math.PI * 2);
-    target.fill();
-
-    // Two distant mountain silhouettes for parallax depth behind the terrain.
-    for (const [amp, base, tone, seed] of [
-      [46, 0.62, 'rgba(30, 24, 66, 0.9)', 1.7],
-      [30, 0.72, 'rgba(22, 18, 48, 0.95)', 4.3]
-    ] as const) {
-      target.fillStyle = tone;
-      target.beginPath();
-      target.moveTo(0, HEIGHT);
-      for (let x = 0; x <= WIDTH; x += 6) {
-        const y =
-          HEIGHT * base -
-          Math.sin(x * 0.006 + seed) * amp * 0.6 -
-          Math.sin(x * 0.017 + seed * 2.1) * amp * 0.4;
-        target.lineTo(x, y);
-      }
-      target.lineTo(WIDTH, HEIGHT);
-      target.closePath();
-      target.fill();
-    }
-  }
-
-  // Baked terrain: the dirt polygon + green surface line, identical to the old
-  // per-frame render. Repainted only when `ground` changes (crater / new round).
-  function paintTerrain(target: CanvasRenderingContext2D) {
-    const { ground, solid } = match;
-    if (!ground.length) return;
-    const dirt = target.createLinearGradient(0, HEIGHT * 0.3, 0, HEIGHT);
-    dirt.addColorStop(0, '#1e3a2f');
-    dirt.addColorStop(1, '#14241d');
-    target.fillStyle = dirt;
-    target.beginPath();
-    target.moveTo(0, HEIGHT);
-    for (let x = 0; x < WIDTH; x++) target.lineTo(x, ground[x]);
-    target.lineTo(WIDTH, HEIGHT);
-    target.closePath();
-    target.fill();
-
-    target.strokeStyle = '#34d399';
-    target.lineWidth = 2;
-    target.beginPath();
-    target.moveTo(0, ground[0]);
-    for (let x = 1; x < WIDTH; x++) target.lineTo(x, ground[x]);
-    target.stroke();
-
-    // Indestructible cover: overlay each contiguous run of solid columns in
-    // stone, so the bunker pillar reads as rock the crater can't touch rather
-    // than the carveable dirt around it.
-    if (solid.some(Boolean)) {
-      let x = 0;
-      while (x < WIDTH) {
-        if (!solid[x]) { x++; continue; }
-        let end = x;
-        let topY = ground[x];
-        while (end < WIDTH && solid[end]) { topY = Math.min(topY, ground[end]); end++; }
-        const stone = target.createLinearGradient(0, topY, 0, HEIGHT);
-        stone.addColorStop(0, '#6b7280');
-        stone.addColorStop(1, '#3b414b');
-        target.fillStyle = stone;
-        target.fillRect(x, topY, end - x, HEIGHT - topY);
-        target.strokeStyle = '#9aa3af';
-        target.lineWidth = 2;
-        target.beginPath();
-        target.moveTo(x, topY);
-        target.lineTo(end, topY);
-        target.stroke();
-        x = end;
-      }
-    }
-  }
-
-  // The baked scene: backdrop first, then the terrain painted over it, so the
-  // layer is fully opaque and blits to an exact copy of the old draw order.
-  function paintScene(target: CanvasRenderingContext2D) {
-    paintBackdrop(target);
-    paintTerrain(target);
-  }
 
   const fx = createEffects({
     gravityScale: 420,
@@ -254,7 +147,15 @@ export function initTanksGame(): void {
     floaterLife: 1
   });
   let smoke: { x: number; y: number; r: number; vx: number; life: number; maxLife: number }[] = [];
-  let muzzleFlash: { x: number; y: number; t: number } | null = null;
+  let muzzleFlash: { x: number; y: number; angle: number; t: number } | null = null;
+  /** Blasts of this round whose smoke has not cleared yet. */
+  let plumes: { x: number; y: number; r: number; age: number }[] = [];
+  /** Hull slope and barrel kick per tank: pose, which the rules never read. */
+  const tilt = [0, 0];
+  const recoil = [0, 0];
+  let clock = 0;
+  /** Enlarges the words on the canvas where the board is shown small. */
+  let textScale = 1;
   let shake = 0;
   /** Damage-flash timer per tank index; a render cue, so it stays out here. */
   const flash = [0, 0];
@@ -326,6 +227,17 @@ export function initTanksGame(): void {
     audio.setDanger(match.wins.some(w => w === WINS_PER_MATCH - 1));
   }
 
+  /** The slope under a tank's tracks, eased off so a cliff cannot stand it up. */
+  function slopeUnder(x: number): number {
+    const at = (dx: number) => match.ground[clamp(Math.round(x + dx), 0, WIDTH - 1)];
+    return clamp(Math.atan2(at(14) - at(-14), 28) * 0.8, -0.42, 0.42);
+  }
+
+  function fitText() {
+    const shown = canvas.clientWidth || WIDTH;
+    textScale = clamp((WIDTH / shown) * 0.82, 1, 1.75);
+  }
+
   const playerName = (i: number) =>
     i === 1 && match.mode === 'cpu' ? strings.cpu : i === 1 ? strings.player2 : strings.player1;
 
@@ -383,11 +295,14 @@ export function initTanksGame(): void {
    * being paid. `rise` lifts it clear of the one already in flight when a
    * single shell pays twice (a direct hit and then its blast damage).
    */
-  function award(player: number | null, points: number, rise = 30) {
+  function award(player: number | null, points: number, rise = 52) {
     if (player === null || points <= 0) return;
     if (scoreShown(player)) {
       const tank = match.tanks[player];
-      fx.floater(tank.x, tank.y - TANK_H - rise, `+${points}`, AWARD_COLOR, { glow: true });
+      // A tank on a high hill has no sky to spare for a phone's larger type, so
+      // the award stops short of the top edge, the higher of a pair above the other.
+      const top = 34 + (rise > 52 ? 0 : 20 * textScale);
+      fx.floater(tank.x, Math.max(top, tank.y - TANK_H - rise * textScale), `+${points}`, AWARD_COLOR, { size: 17 });
     }
     syncScores(player);
   }
@@ -437,6 +352,7 @@ export function initTanksGame(): void {
     // spawn math stays local and hands finished particles to emit().
     // emit() draws squares 2× its size, so halve the old side length.
     const count = Math.round(radius / 3);
+    const dirt = SOILS[match.arena].dirt;
     for (let i = 0; i < count; i++) {
       const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.8;
       const speed = 60 + Math.random() * radius * 3.2;
@@ -447,9 +363,29 @@ export function initTanksGame(): void {
         vy: Math.sin(angle) * speed,
         life: 0.5 + Math.random() * 0.5,
         maxLife: 1,
-        color: Math.random() < 0.5 ? '#34d399' : '#1e3a2f',
-        size: (1.5 + Math.random() * 2) / 2,
+        color: Math.random() < 0.5 ? dirt[0] : dirt[1],
+        size: 0.8 + Math.random() * 1.7,
         gravity: 1
+      });
+    }
+    // The heavier spray: more clods and a fan of sparks. Rolled from hash01,
+    // because every Math.random draw here would move the next wind.
+    const salt = Math.floor(x * 13 + y);
+    for (let i = 0; i < radius * 0.9; i++) {
+      const spark = i % 3 === 0;
+      const angle = -Math.PI / 2 + (hash01(i, salt) - 0.5) * (spark ? 2.8 : 2.2);
+      const speed = (spark ? 150 : 70) + hash01(i, salt + 1) * radius * 4.4;
+      const life = 0.45 + hash01(i, salt + 2) * (spark ? 0.45 : 0.75);
+      fx.emit({
+        x: x + (hash01(i, salt + 3) - 0.5) * radius,
+        y: y - 2,
+        vx: Math.cos(angle) * speed + match.wind * 0.3,
+        vy: Math.sin(angle) * speed,
+        life,
+        color: spark ? (i % 2 ? '#fff3b0' : '#ff9226') : i % 2 ? dirt[0] : dirt[1],
+        size: spark ? 1.1 : 1.2 + hash01(i, salt + 4) * 2,
+        gravity: spark ? 0.6 : 1,
+        shape: spark ? 'square' : 'circle'
       });
     }
   }
@@ -470,18 +406,26 @@ export function initTanksGame(): void {
         // The intro is the first round's opening; every later round has the bugle call.
         if (introOpens) introOpens = false;
         else audio.playStinger('roundStart');
-        scene.rebuild();
+        scene.newGround();
+        fitText();
         fx.clear();
         smoke = [];
+        plumes = [];
+        for (let i = 0; i < 2; i++) {
+          recoil[i] = 0;
+          tilt[i] = slopeUnder(match.tanks[i].x);
+        }
         muzzleFlash = null;
         flash[0] = 0;
         flash[1] = 0;
         return;
       case 'turn':
+        fitText();
         syncControls();
         return;
       case 'fire':
-        muzzleFlash = { x: event.x, y: event.y, t: 0.12 };
+        muzzleFlash = { x: event.x, y: event.y, angle: match.tanks[match.current].angle, t: 0.12 };
+        recoil[match.current] = 1;
         audio.playSfx('blip');
         syncControls();
         return;
@@ -490,18 +434,19 @@ export function initTanksGame(): void {
         return;
       case 'impact':
         audio.playSfx('explosion');
-        scene.rebuild(); // re-bake the reshaped terrain
+        scene.scar(event.x, event.y, event.radius);
+        plumes.push({ x: event.x, y: event.y, r: event.radius, age: 0 });
         spawnDirt(event.x, event.y, event.radius);
         shake = Math.min(0.6, shake + event.radius / 160);
         return;
       case 'damage': {
         const tank = match.tanks[event.target];
         flash[event.target] = 0.35;
-        fx.floater(tank.x, tank.y - TANK_H - 30, `-${event.amount}`, '#f87171');
+        fx.floater(tank.x, tank.y - TANK_H - 52 * textScale, `-${event.amount}`, LOSS_COLOR, { size: 17 });
         // The red loss floats over the tank that took it; the gold gain floats
         // over the tank that earned it, a little higher than the direct-hit
         // bonus that may have preceded it on the same shell.
-        award(event.shooter, event.points, 46);
+        award(event.shooter, event.points, 72);
         return;
       }
       case 'directHit':
@@ -585,6 +530,15 @@ export function initTanksGame(): void {
     }
     for (let i = 0; i < flash.length; i++) flash[i] = Math.max(0, flash[i] - dt);
 
+    if (!scene.still) clock += dt;
+    scene.tick(dt);
+    for (const plume of plumes) plume.age += dt;
+    plumes = plumes.filter(plume => plume.age < PLUME_TIME);
+    match.tanks.forEach((tank, i) => {
+      recoil[i] = Math.max(0, recoil[i] - dt / RECOIL_TIME);
+      tilt[i] += (slopeUnder(tank.x) - tilt[i]) * Math.min(1, dt * 9);
+    });
+
     fx.update(dt);
     // Battle damage: a badly mauled tank trails smoke until the round ends.
     for (const tank of match.tanks) {
@@ -614,298 +568,82 @@ export function initTanksGame(): void {
     tickMatch(match, dt);
   }
 
-  function drawTank(tank: Tank, index: number) {
-    const destroyed = tank.hp <= 0;
-    const flashing = flash[index] > 0 && Math.floor(flash[index] * 16) % 2 === 0;
-    ctx.save();
-    ctx.translate(tank.x, tank.y);
-
-    // Value ramp off the team colour: a dark grounding edge and a lit top rim
-    // over the base fill (the drawBlock recipe), so the hull reads as armour.
-    const body = destroyed ? '#44403c' : flashing ? '#fff' : TANK_COLORS[index];
-    const dark = destroyed ? '#292524' : shadeColor(body, 0.45);
-    const lit = flashing ? '#fff' : shadeColor(body, 1.4);
-
-    // --- Tread band: a dark rounded track with road wheels showing through
-    // and a heftier drive sprocket at each end. ---
-    ctx.fillStyle = destroyed ? '#1c1917' : '#1f2937';
-    ctx.beginPath();
-    ctx.roundRect(-TANK_W / 2, -6, TANK_W, 6, 3);
-    ctx.fill();
-    ctx.fillStyle = destroyed ? '#0c0a09' : shadeColor(body, 0.5);
-    const wheels = 5;
-    for (let i = 0; i < wheels; i++) {
-      const wx = -TANK_W / 2 + 5 + (i * (TANK_W - 10)) / (wheels - 1);
-      const r = i === 0 || i === wheels - 1 ? 2.6 : 1.7;
-      ctx.beginPath();
-      ctx.arc(wx, -3, r, 0, Math.PI * 2);
-      ctx.fill();
+  /** Floaters are drawn here from the engine's own list, because over a bright
+   *  sky the shared fill needs a dark edge to be read. */
+  function drawFloaters() {
+    for (const f of fx.floaters) {
+      ctx.globalAlpha = clamp(f.life / 0.4, 0, 1);
+      const pop = 1 + Math.max(0, f.life - 0.85) * 3;
+      label(ctx, f.text, f.x, f.y, f.size * pop * textScale, f.color);
     }
-
-    // --- Barrel (drawn before the turret so its root is capped) ---
-    if (!destroyed) {
-      const rad = (tank.angle * Math.PI) / 180;
-      const tipX = Math.cos(rad) * BARREL_LEN;
-      const tipY = -TANK_H - Math.sin(rad) * BARREL_LEN;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = flashing ? '#fff' : dark;
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(0, -TANK_H);
-      ctx.lineTo(tipX, tipY);
-      ctx.stroke();
-      ctx.strokeStyle = body;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(0, -TANK_H);
-      ctx.lineTo(tipX, tipY);
-      ctx.stroke();
-      ctx.lineCap = 'butt';
-      // Muzzle lip
-      ctx.fillStyle = flashing ? '#fff' : dark;
-      ctx.beginPath();
-      ctx.arc(tipX, tipY, 2.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // --- Hull: body + lit top rim + dark grounding outline ---
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.roundRect(-TANK_W / 2 + 1, -TANK_H, TANK_W - 2, TANK_H - 4, 4);
-    ctx.fill();
-    ctx.fillStyle = lit;
-    ctx.beginPath();
-    ctx.roundRect(-TANK_W / 2 + 3, -TANK_H + 1, TANK_W - 6, 2.5, 1.5);
-    ctx.fill();
-    ctx.strokeStyle = dark;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(-TANK_W / 2 + 1, -TANK_H, TANK_W - 2, TANK_H - 4, 4);
-    ctx.stroke();
-
-    // --- Turret: a rounded mound the barrel springs from, seated on the hull
-    // top with its own rim + edge. ---
-    if (!destroyed) {
-      ctx.fillStyle = body;
-      ctx.beginPath();
-      ctx.roundRect(-7, -TANK_H - 4, 14, 7, 3.5);
-      ctx.fill();
-      ctx.fillStyle = lit;
-      ctx.beginPath();
-      ctx.roundRect(-5, -TANK_H - 3, 10, 1.8, 0.9);
-      ctx.fill();
-      ctx.strokeStyle = dark;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(-7, -TANK_H - 4, 14, 7, 3.5);
-      ctx.stroke();
-    }
-
-    // HP bar + name
-    const barW = 44;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.fillRect(-barW / 2, -TANK_H - 18, barW, 5);
-    ctx.fillStyle = tank.hp > 50 ? '#4ade80' : tank.hp > 25 ? '#facc15' : '#ef4444';
-    ctx.fillRect(-barW / 2, -TANK_H - 18, (barW * tank.hp) / 100, 5);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.font = '11px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(playerName(index), 0, -TANK_H - 24);
-
-    // Active-player marker
-    if (index === match.current && (match.phase === 'aim' || match.phase === 'cpu-think')) {
-      ctx.fillStyle = TANK_COLORS[index];
-      ctx.font = '14px monospace';
-      ctx.fillText('▼', 0, -TANK_H - 38);
-    }
-    ctx.restore();
-  }
-
-  /** A drawn shell per weapon, oriented to its velocity (replaces the emoji /
-   * plain-circle projectile): the missile a finned nose-cone, the heavy a dark
-   * finned bomb, the MIRV a segmented cluster shell. */
-  function drawShell(shot: Shot) {
-    const p = shot.p;
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(Math.atan2(p.vy, p.vx));
-    if (shot.weapon === 'heavy') {
-      ctx.fillStyle = '#3f3f46';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 6.5, 4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#52525b'; // tail fins
-      ctx.beginPath();
-      ctx.moveTo(-5, -1);
-      ctx.lineTo(-8.5, -4);
-      ctx.lineTo(-6, 0);
-      ctx.lineTo(-8.5, 4);
-      ctx.lineTo(-5, 1);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fbbf24'; // hot nose cap
-      ctx.beginPath();
-      ctx.arc(4.6, 0, 2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (shot.weapon === 'mirv') {
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 5.5, 3.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(120, 53, 15, 0.6)'; // cluster banding bumps
-      for (const sx of [-2.2, 0, 2.2]) {
-        ctx.beginPath();
-        ctx.arc(sx, 0, 1.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#fef08a'; // pointed nose
-      ctx.beginPath();
-      ctx.moveTo(4.5, -2.2);
-      ctx.lineTo(8, 0);
-      ctx.lineTo(4.5, 2.2);
-      ctx.closePath();
-      ctx.fill();
-    } else if (shot.weapon === 'bounce') {
-      // Skipper: a round rubberised ball that skips off the ground.
-      ctx.fillStyle = '#65a30d';
-      ctx.beginPath();
-      ctx.arc(0, 0, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#bef264'; // highlight
-      ctx.beginPath();
-      ctx.arc(-1.5, -1.5, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#365314'; // seam
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.arc(2.5, 0, 4.5, 2.3, 4, false);
-      ctx.stroke();
-    } else {
-      // Missile: a finned nose-cone shell.
-      ctx.fillStyle = '#eab308'; // tail fins
-      ctx.beginPath();
-      ctx.moveTo(-4, -2.5);
-      ctx.lineTo(-6.5, -4);
-      ctx.lineTo(-4, -1);
-      ctx.moveTo(-4, 2.5);
-      ctx.lineTo(-6.5, 4);
-      ctx.lineTo(-4, 1);
-      ctx.fill();
-      ctx.fillStyle = '#fde047'; // body
-      ctx.beginPath();
-      ctx.moveTo(5.5, 0);
-      ctx.lineTo(1, -3);
-      ctx.lineTo(-4, -2.5);
-      ctx.lineTo(-4, 2.5);
-      ctx.lineTo(1, 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#f87171'; // nose tip
-      ctx.beginPath();
-      ctx.moveTo(5.5, 0);
-      ctx.lineTo(2, -1.6);
-      ctx.lineTo(2, 1.6);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   function render() {
     ctx.save();
     if (shake > 0) {
+      // Reduced motion shakes by nothing
+      // but still draws: this stream also feeds the game, which must not change.
+      const amp = scene.still ? 0 : shake * 18;
       // Whole-pixel jitter keeps the backdrop blit on the device-pixel grid
       // (a fractional offset would bilinear-blur the baked layer), and only
-      // the exposed margin strips need the sky fill — the blit repaints the
+      // the exposed margin strips need a fill — the blit repaints the
       // whole interior anyway.
       ctx.translate(
-        Math.round((Math.random() - 0.5) * shake * 18),
-        Math.round((Math.random() - 0.5) * shake * 18)
+        Math.round((Math.random() - 0.5) * amp),
+        Math.round((Math.random() - 0.5) * amp)
       );
-      ctx.fillStyle = skyFill;
-      ctx.fillRect(-SKY_MARGIN, -SKY_MARGIN, WIDTH + SKY_MARGIN * 2, SKY_MARGIN);
-      ctx.fillRect(-SKY_MARGIN, HEIGHT, WIDTH + SKY_MARGIN * 2, SKY_MARGIN);
-      ctx.fillRect(-SKY_MARGIN, 0, SKY_MARGIN, HEIGHT);
-      ctx.fillRect(WIDTH, 0, SKY_MARGIN, HEIGHT);
+      scene.drawEdges(ctx, SKY_MARGIN);
     }
 
-    scene.draw(ctx);
+    scene.drawBehind(ctx);
+    scene.drawGround(ctx);
+    scene.drawWeather(ctx);
 
-    // Wind indicator
-    const wind = match.wind;
-    if (match.phase !== 'idle') {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-      ctx.font = '13px monospace';
-      ctx.textAlign = 'center';
-      const arrows = wind === 0 ? '·' : (wind > 0 ? '►' : '◄').repeat(Math.min(3, Math.ceil(Math.abs(wind) / 17)));
-      ctx.fillText(`${strings.wind} ${arrows} ${Math.abs(wind)}`, WIDTH / 2, 24);
-    }
+    for (const plume of plumes) drawEmbers(ctx, match.ground, plume.x, plume.r, plume.age);
 
-    match.tanks.forEach((tank, index) => drawTank(tank, index));
+    const turnOpen = match.phase === 'aim' || match.phase === 'cpu-think';
+    match.tanks.forEach((tank, index) =>
+      drawTank(ctx, tank, {
+        index,
+        clock,
+        tilt: tilt[index],
+        recoil: recoil[index],
+        flashing: flash[index] > 0 && Math.floor(flash[index] * 16) % 2 === 0,
+        wind: match.wind
+      })
+    );
 
-    // Aim guide while a human is lining up a shot
-    if (isHumanTurn(match)) {
-      const tank = match.tanks[match.current];
-      const rad = (tank.angle * Math.PI) / 180;
-      const fromX = tank.x + Math.cos(rad) * BARREL_LEN;
-      const fromY = tank.y - TANK_H - Math.sin(rad) * BARREL_LEN;
-      const len = 14 + tank.power * 1.1;
-      ctx.strokeStyle = `${TANK_COLORS[match.current]}88`;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 5]);
-      ctx.beginPath();
-      ctx.moveTo(fromX, fromY);
-      ctx.lineTo(fromX + Math.cos(rad) * len, fromY - Math.sin(rad) * len);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    if (muzzleFlash) {
-      ctx.fillStyle = `rgba(253, 224, 71, ${muzzleFlash.t / 0.12})`;
-      ctx.beginPath();
-      ctx.arc(muzzleFlash.x, muzzleFlash.y, 7, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (const shot of match.shots) {
-      for (let i = 0; i < shot.trail.length; i++) {
-        ctx.fillStyle = `rgba(253, 224, 71, ${(i / shot.trail.length) * 0.6})`;
-        ctx.beginPath();
-        ctx.arc(shot.trail[i].x, shot.trail[i].y, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      drawShell(shot);
-    }
+    if (muzzleFlash) drawMuzzle(ctx, muzzleFlash.x, muzzleFlash.y, muzzleFlash.angle, muzzleFlash.t / 0.12);
 
     for (const s of smoke) {
-      ctx.globalAlpha = Math.max(0, (s.life / s.maxLife) * 0.4);
-      ctx.fillStyle = '#94a3b8';
+      ctx.globalAlpha = Math.max(0, (s.life / s.maxLife) * 0.5);
+      ctx.fillStyle = '#6d6678';
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
 
+    for (const plume of plumes) drawPlume(ctx, plume.x, plume.y, plume.r, plume.age, match.wind);
+    for (const blast of match.blasts) drawBlast(ctx, blast.x, blast.y, blast.radius, blast.t);
     fx.drawParticles(ctx);
 
-    for (const explosion of match.blasts) {
-      const progress = explosion.t / EXPLOSION_TIME;
-      const radius = explosion.radius * Math.min(1, progress * 1.6);
-      const glow = ctx.createRadialGradient(
-        explosion.x, explosion.y, 0,
-        explosion.x, explosion.y, radius
-      );
-      glow.addColorStop(0, `rgba(255, 237, 160, ${1 - progress})`);
-      glow.addColorStop(0.4, `rgba(251, 146, 60, ${0.9 * (1 - progress)})`);
-      glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(explosion.x, explosion.y, radius, 0, Math.PI * 2);
-      ctx.fill();
+    // Under the shells: a lob over the middle must not vanish behind the plate.
+    if (match.phase !== 'idle') drawWind(ctx, strings.wind, match.wind, WIDTH / 2, textScale, clock);
+
+    for (const shot of match.shots) {
+      drawTrail(ctx, shot);
+      drawShell(ctx, shot);
+      drawAloft(ctx, shot);
     }
 
-    ctx.textAlign = 'center';
-    fx.drawFloaters(ctx);
+    // Everything a player reads goes on last, over the smoke and the fire.
+    match.tanks.forEach((tank, index) =>
+      drawPlate(ctx, tank, index, playerName(index), textScale, turnOpen && index === match.current, clock)
+    );
+    if (isHumanTurn(match)) drawAim(ctx, match.tanks[match.current], match.current, clock);
+    drawFloaters();
 
     ctx.restore();
   }
@@ -1014,6 +752,8 @@ export function initTanksGame(): void {
     syncControls();
   };
   listenUntilSwap(document, 'keydown', onKeydown);
+  // A phone turned on its side mid-turn is a different size of canvas at once.
+  listenUntilSwap(window, 'resize', fitText);
 
   const isDifficulty = (v: string | undefined): v is Difficulty =>
     v === 'rookie' || v === 'gunner' || v === 'veteran';
@@ -1040,7 +780,7 @@ export function initTanksGame(): void {
       }
       // Repaint the idle backdrop so the picked arena previews immediately.
       rollTerrain(match);
-      scene.rebuild();
+      scene.newGround();
     });
   });
 
@@ -1057,12 +797,15 @@ export function initTanksGame(): void {
     idleScores();
     startOverlay.style.display = 'flex';
     match.phase = 'idle';
+    // Picking an arena rolls new ground under the start card, and last match's
+    // tanks would drop onto it and take fall damage in full view.
+    match.tanks = [];
   });
 
   // Idle backdrop so the canvas isn't empty behind the start overlay
   idleScores();
   rollTerrain(match);
-  scene.rebuild();
+  scene.newGround();
   syncControls();
   createGameLoop(update, render).start();
 }

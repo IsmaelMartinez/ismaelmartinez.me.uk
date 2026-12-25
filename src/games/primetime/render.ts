@@ -2,8 +2,8 @@
  * PRIME TIME's picture, the part that plays: every figure on the floor is a
  * bitmap from `sprites.ts`, drawn over the lit studio of `scene.ts`. Shadows
  * are checker-dithered black, as the arcade's were. The gore the clubbers
- * leave accumulates in a layer of its own (`createStainLayer`) that the game
- * clears at every door; everything that moves is drawn per frame by the
+ * leave is painted into the room's floor (`createFloor`), which the game lays
+ * clean at every door; everything that moves is drawn per frame by the
  * functions below, each reading the run and nothing else, so `game.ts` only
  * decides the order.
  *
@@ -99,53 +99,78 @@ function shadow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number):
   ctx.fill();
 }
 
-export interface StainLayer {
+export interface Floor {
+  /** Lays a clean floor: at every door, and whenever the studio's bake changes. */
+  clear(): void;
+  /** The same floor at a new device-pixel ratio, gore included. */
+  rebuild(dpr: number): void;
   /** A clubber's blood where he fell: red pixels thrown round the spot, seeded so the frame is deterministic. */
   splat(x: number, y: number, seed: number): void;
-  clear(): void;
   draw(ctx: CanvasRenderingContext2D): void;
 }
 
+/** Splats before a room's gore starts to thin, and how many more it takes to thin all the way. */
+const GORE_FULL = 20;
+const GORE_FADE = 50;
+
 /**
- * The gore that stays on the floor, as Smash TV's did: an offscreen canvas
- * the size of the frame that the game splats into at every clubber's death
- * and clears at every door, drawn over the static floor once per frame.
+ * The floor of the room being played: the baked studio with the gore painted
+ * into it, as Smash TV's stayed. One opaque canvas at device resolution, so
+ * a frame costs one unscaled blit; the gore used to be a translucent sheet of
+ * its own scaled up over the studio, which was most of the frame's raster.
+ * Later splats are fainter and smaller, so a floor late in a fight still
+ * shows the living apart from the dead.
  */
-export function createStainLayer(): StainLayer {
-  const canvas = document.createElement('canvas');
-  canvas.width = CANVAS_W;
-  canvas.height = CANVAS_H;
-  const g = canvas.getContext('2d');
-  let count = 0;
+export function createFloor(paintGround: (ctx: CanvasRenderingContext2D) => void): Floor {
+  let canvas: HTMLCanvasElement | null = null;
+  let g: CanvasRenderingContext2D | null = null;
+  let splats: { x: number; y: number; seed: number }[] = [];
+  function paintSplat({ x, y, seed }: { x: number; y: number; seed: number }, nth: number): void {
+    if (!g) return;
+    const wear = Math.min(1, Math.max(0, nth - GORE_FULL) / GORE_FADE);
+    const drops = 30 - Math.round(wear * 14);
+    g.globalAlpha = 0.6 - wear * 0.3;
+    for (let i = 0; i < drops; i++) {
+      const a = hash01(seed + i, 21) * Math.PI * 2;
+      const d = hash01(seed + i, 22) ** 1.6 * 24;
+      const sx = Math.round(x + Math.cos(a) * d);
+      const sy = Math.round(y + Math.sin(a) * d * 0.75);
+      if (sx < ARENA.x || sy < ARENA.y || sx >= ARENA.x + ARENA.w || sy >= ARENA.y + ARENA.h) continue;
+      const size = hash01(seed + i, 23) < 0.3 ? 3 : 2;
+      g.fillStyle = hash01(seed + i, 24) < 0.55 ? '#e0142e' : '#a80c28';
+      g.fillRect(sx, sy, size, size);
+    }
+    g.fillStyle = '#c01030';
+    g.fillRect(Math.round(x) - 4, Math.round(y) - 2, 8, 5);
+    g.fillStyle = '#ff3048';
+    g.fillRect(Math.round(x) - 2, Math.round(y) - 1, 4, 2);
+    g.globalAlpha = 1;
+  }
+  const lay = () => {
+    if (!g) return;
+    paintGround(g);
+    splats.forEach(paintSplat);
+  };
   return {
-    splat(x, y, seed) {
-      if (!g) return;
-      count++;
-      for (let i = 0; i < 30; i++) {
-        const a = hash01(seed + i, 21) * Math.PI * 2;
-        const d = hash01(seed + i, 22) ** 1.6 * 24;
-        const sx = Math.round(x + Math.cos(a) * d);
-        const sy = Math.round(y + Math.sin(a) * d * 0.75);
-        if (sx < ARENA.x || sy < ARENA.y || sx >= ARENA.x + ARENA.w || sy >= ARENA.y + ARENA.h) continue;
-        const size = hash01(seed + i, 23) < 0.3 ? 3 : 2;
-        g.fillStyle = hash01(seed + i, 24) < 0.55 ? '#e0142e' : '#a80c28';
-        g.fillRect(sx, sy, size, size);
-      }
-      g.fillStyle = '#c01030';
-      g.fillRect(Math.round(x) - 4, Math.round(y) - 2, 8, 5);
-      g.fillStyle = '#ff3048';
-      g.fillRect(Math.round(x) - 2, Math.round(y) - 1, 4, 2);
-    },
     clear() {
-      g?.clearRect(0, 0, CANVAS_W, CANVAS_H);
-      count = 0;
+      splats = [];
+      lay();
+    },
+    rebuild(dpr) {
+      canvas = document.createElement('canvas');
+      canvas.width = CANVAS_W * dpr;
+      canvas.height = CANVAS_H * dpr;
+      g = canvas.getContext('2d', { alpha: false });
+      g?.scale(dpr, dpr);
+      lay();
+    },
+    splat(x, y, seed) {
+      const s = { x, y, seed };
+      paintSplat(s, splats.push(s));
     },
     draw(ctx) {
-      if (count === 0) return;
-      // Thinned, so a floor late in a fight still shows the living apart from the dead.
-      ctx.globalAlpha = 0.6;
-      ctx.drawImage(canvas, 0, 0);
-      ctx.globalAlpha = 1;
+      if (g && canvas) ctx.drawImage(canvas, 0, 0, CANVAS_W, CANVAS_H);
+      else paintGround(ctx);
     }
   };
 }

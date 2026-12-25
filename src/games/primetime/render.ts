@@ -181,9 +181,9 @@ export function createFloor(paintGround: (ctx: CanvasRenderingContext2D) => void
  * cleared, a steel shutter comes down on every door that leads nowhere, and
  * the ones that lead on pour out light with arrows marching through them.
  */
-export function drawDoors(ctx: CanvasRenderingContext2D, run: RunState, clock: number, theme: StudioTheme): void {
+export function drawDoors(ctx: CanvasRenderingContext2D, run: RunState, clock: number, theme: StudioTheme, moving = true): void {
   const live = run.phase === 'room' && run.schedule.length > 0;
-  const closing = run.phase === 'cleared' ? Math.min(1, run.phaseT / 0.35) : 0;
+  const closing = run.phase === 'cleared' ? (moving ? Math.min(1, run.phaseT / 0.35) : 1) : 0;
   for (const side of SIDES) {
     const r = doorRect(side);
     const inward = inwardOf(side);
@@ -863,6 +863,15 @@ export function drawBanner(ctx: CanvasRenderingContext2D, text: string, life: nu
   ctx.globalAlpha = 1;
 }
 
+/** How wide the ink round a floater's letters is, for its type size. */
+const floaterEdge = (size: number): number => (size > 14 ? 5 : 3.5);
+
+/** The room a floater's words take on the canvas, ink included. */
+export function floaterBox(text: string, size: number): { w: number; h: number } {
+  const edge = floaterEdge(size);
+  return { w: text.length * size * 0.61 + edge, h: size * 0.75 + edge };
+}
+
 /** The cash floaters with an ink edge under the engine's own fill. */
 export function drawFloaters(ctx: CanvasRenderingContext2D, fx: Effects): void {
   ctx.textAlign = 'center';
@@ -872,7 +881,7 @@ export function drawFloaters(ctx: CanvasRenderingContext2D, fx: Effects): void {
   for (const f of fx.floaters) {
     ctx.globalAlpha = Math.max(0, Math.min(1, f.life / 0.4));
     ctx.font = `bold ${f.size}px monospace`;
-    ctx.lineWidth = f.size > 14 ? 5 : 3.5;
+    ctx.lineWidth = floaterEdge(f.size);
     ctx.strokeText(f.text, f.x, f.y);
   }
   ctx.globalAlpha = 1;
@@ -1026,7 +1035,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, strings: M
   const a = centreOf(from);
   const inward = run.exitSide ? inwardOf(run.exitSide) : { x: 0, y: 0 };
   const b = { x: a.x - inward.x * cw, y: a.y - inward.y * ch };
-  const t = Math.min(1, run.phaseT / MAP_SECONDS);
+  const t = chasing ? Math.min(1, run.phaseT / MAP_SECONDS) : 1;
   const ease = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
   const tx = a.x + (b.x - a.x) * ease;
   const ty = a.y + (b.y - a.y) * ease;

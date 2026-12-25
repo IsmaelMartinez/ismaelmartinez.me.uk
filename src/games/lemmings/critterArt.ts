@@ -457,8 +457,12 @@ export function createCrowd() {
     const above = c.floater ? 29 : 17;
     const key = `${state}${c.dir}${phase}${c.floater ? 'f' : ''}${walking && low ? 'l' : ''}${scared ? 's' : ''}b${boards}${dirt[0]}`;
     let sprite = baked.get(key);
-    if (!sprite) {
-      if (baked.size >= MAX_BAKED) baked.clear();
+    if (sprite) {
+      baked.delete(key);
+      baked.set(key, sprite);
+    } else {
+      // The pose drawn longest ago goes; the rest are still in the crowd.
+      if (baked.size >= MAX_BAKED) baked.delete(baked.keys().next().value!);
       sprite = document.createElement('canvas');
       sprite.width = BOX * RES;
       sprite.height = (above + BELOW) * RES;

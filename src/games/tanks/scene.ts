@@ -339,13 +339,24 @@ export function createScene(match: MatchState, motes: readonly Mote[]): Scene {
       groundDirty = true;
     },
     tick(dt) {
-      if (still) return;
+      if (still) {
+        // No motion, but the bunker's flag still has to tell the truth about the wind.
+        breeze = match.wind;
+        return;
+      }
       clock += dt;
       breeze += (match.wind - breeze) * Math.min(1, dt * 1.4);
       drift += (breeze * 1.6 + (breeze < 0 ? -3 : 3)) * dt;
       sails += (0.25 + Math.abs(breeze) * 0.045) * (breeze < 0 ? -1 : 1) * dt;
     },
     drawBehind(ctx) {
+      // Before the backdrop: a blast's new lowest point widens the band it fills.
+      // Five warheads can land inside one frame; the ground is baked once.
+      if (groundDirty) {
+        ground.rebuild();
+        groundDirty = false;
+        measure();
+      }
       drawBand(ctx, 0, trough, backdrop.draw);
       for (const c of clouds) {
         // Whole device pixels, so the sprite is copied and never resampled.
@@ -355,12 +366,6 @@ export function createScene(match: MatchState, motes: readonly Mote[]): Scene {
       drawDistantLife(ctx);
     },
     drawGround(ctx) {
-      // Five warheads can land inside one frame; the ground is baked once.
-      if (groundDirty) {
-        ground.rebuild();
-        groundDirty = false;
-        measure();
-      }
       if (match.arena === 'bunker' && match.ground.length) drawFlag(ctx);
       drawBand(ctx, crest, HEIGHT, ground.draw);
     },

@@ -730,13 +730,13 @@ function itemSprite(item: ItemId, scale: number) {
 }
 
 /** Prizes stand on a gold podium, gear on a blue one, each under its own lamp with a twinkle on it. */
-export function drawItems(ctx: CanvasRenderingContext2D, items: readonly Item[], clock: number): void {
+export function drawItems(ctx: CanvasRenderingContext2D, items: readonly Item[], clock: number, setClock = clock): void {
   for (const it of items) {
     // About to be taken back: blink.
     if (it.ttl < 3 && Math.floor(clock * 6) % 2 === 0) continue;
     const prize = ITEMS[it.item].worth > 0;
-    const bob = Math.sin(clock * 4 + it.id) * 2;
-    drawLight(ctx, prize ? '#fff27a' : '#8ff4ff', it.x, it.y + 5, 34, 28, 0.8 + 0.2 * Math.sin(clock * 5 + it.id));
+    const bob = Math.sin(setClock * 4 + it.id) * 2;
+    drawLight(ctx, prize ? '#fff27a' : '#8ff4ff', it.x, it.y + 5, 34, 28, 0.8 + 0.2 * Math.sin(setClock * 5 + it.id));
     ctx.fillStyle = INK;
     ctx.beginPath();
     ctx.ellipse(it.x, it.y + 12, 18, 8, 0, 0, Math.PI * 2);
@@ -751,7 +751,7 @@ export function drawItems(ctx: CanvasRenderingContext2D, items: readonly Item[],
     ctx.fill();
     drawSprite(ctx, itemSprite(it.item, 2), it.x, it.y + bob - 3);
     ctx.fillStyle = '#ffffff';
-    const tw = (clock * 0.9 + it.id * 0.37) % 1;
+    const tw = (setClock * 0.9 + it.id * 0.37) % 1;
     drawTwinkle(ctx, it.x + (it.id % 2 ? 11 : -11), it.y - 11, 8 * Math.sin(Math.min(1, tw * 2.5) * Math.PI));
   }
 }

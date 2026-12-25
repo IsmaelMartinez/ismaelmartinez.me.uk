@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 SRC, REN = sys.argv[1:3]
-ONLY = sys.argv[3].split(',') if len(sys.argv) > 3 else ['sky', 'ground', 'trees', 'facades', 'crowd']
+ONLY = sys.argv[3].split(',') if len(sys.argv) > 3 else ['sky', 'ground', 'trees', 'facades']
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src/games/grandprix/assets')
 os.makedirs(OUT, exist_ok=True)
 
@@ -91,29 +91,6 @@ def trees():
 def facades():
     t = [cv2.resize(cv2.imread(f'{REN}/facade{k}.png'), (512, 512), interpolation=cv2.INTER_AREA) for k in range(8)]
     save('facades', np.hstack(t), 82)
-
-def crowd():
-    """Rows of spectators on their benches: 1024 x 256 covers 16 m by 4 rows."""
-    random.seed(11); S = 4
-    im = Image.new('RGB', (1024 * S // 2, 256 * S // 2), (74, 76, 80)); d = ImageDraw.Draw(im); W, H = im.size
-    shirts = [(200, 36, 34), (236, 232, 224), (236, 196, 40), (30, 72, 160), (24, 120, 70), (30, 32, 38), (226, 120, 40), (150, 190, 220), (120, 30, 60), (90, 90, 96), (240, 240, 236), (196, 30, 34)]
-    skin = [(224, 178, 146), (198, 146, 112), (150, 100, 72), (106, 70, 52), (236, 196, 170)]; hair = [(40, 28, 20), (80, 54, 30), (20, 18, 18), (150, 118, 70), (110, 106, 102)]
-    for row in range(4):
-        y0 = row * H // 4
-        d.rectangle([0, y0, W, y0 + H // 4], fill=(66 + row * 3, 68 + row * 3, 72 + row * 3)); d.rectangle([0, y0 + H // 4 - 14, W, y0 + H // 4], fill=(128, 128, 126))
-        n = 32
-        for k in range(n):
-            if random.random() < 0.08: continue
-            x = (k + 0.5 + random.uniform(-0.18, 0.18)) * W / n; u = W / n / 40; b = y0 + H // 4 - 6; up = random.choice([0, 0, 0, 10, 16]) * u
-            sh = random.choice(shirts); sh2 = tuple(int(c * 0.72) for c in sh)
-            d.rounded_rectangle([x - 14 * u, b - 46 * u - up, x + 14 * u, b], 7 * u, fill=sh); d.rectangle([x + 5 * u, b - 40 * u - up, x + 14 * u, b], fill=sh2)
-            if random.random() < 0.3:  # an arm in the air
-                s = random.choice([-1, 1]); d.line([x + s * 12 * u, b - 40 * u - up, x + s * 19 * u, b - 74 * u - up], fill=random.choice(skin), width=int(6 * u))
-                if random.random() < 0.5: d.rectangle([min(x + s * 19 * u, x + s * 40 * u), b - 92 * u - up, max(x + s * 19 * u, x + s * 40 * u), b - 76 * u - up], fill=random.choice(shirts))
-            sk = random.choice(skin); d.ellipse([x - 9 * u, b - 68 * u - up, x + 9 * u, b - 46 * u - up], fill=sk)
-            top = random.choice(hair) if random.random() < 0.55 else random.choice(shirts)
-            d.pieslice([x - 10 * u, b - 71 * u - up, x + 10 * u, b - 48 * u - up], 180, 360, fill=top)
-    save('crowd', cv2.cvtColor(np.array(im.resize((1024, 256), Image.LANCZOS)), cv2.COLOR_RGB2BGR), 84)
 
 for job in ONLY:
     globals()[job]()

@@ -1,24 +1,20 @@
 /**
- * PRIME TIME's picture: Smash TV's television studio as the arcade drew it,
- * a charcoal floor inside thick riveted steel walls, a channel of grating
- * running in from each door, an octagon emblem with red chevrons in the
- * middle, and every figure on it a bitmap from `sprites.ts`. Shadows are
- * checker-dithered black, as the arcade's were. The floor and the walls are
- * baked once per studio into a static layer (`paintStudio`); the gore the
- * clubbers leave accumulates in a second layer (`createStainLayer`) that the
- * game clears at every door;
- * everything that moves is drawn per frame by the functions below, each
- * reading the run and nothing else, so `game.ts` only decides the order.
+ * PRIME TIME's picture, the part that plays: every figure on the floor is a
+ * bitmap from `sprites.ts`, drawn over the lit studio of `scene.ts`. Shadows
+ * are checker-dithered black, as the arcade's were. The gore the clubbers
+ * leave accumulates in a layer of its own (`createStainLayer`) that the game
+ * clears at every door; everything that moves is drawn per frame by the
+ * functions below, each reading the run and nothing else, so `game.ts` only
+ * decides the order.
  *
- * Three studios wear three liveries after the arcade's three circuits: grey
- * steel over charcoal, then red caution walls with chasing bulbs over deep
- * blue, then lavender steel over slate with a red-washed centre; the prize
- * room is gold. The HUD stays in the page's DOM (the cabinet convention),
- * styled there as the arcade's blue LED counters.
+ * The floors are light, so whatever is pale or yellow (the rounds, the cash
+ * floaters, the banners) is drawn over a dark edge in `INK`. The HUD stays in
+ * the page's DOM (the cabinet convention), styled there as the arcade's blue
+ * LED counters.
  */
 import type { Effects } from '../engine';
 import { hash01 } from '../engine';
-import { ARENA, CANVAS_H, CANVAS_W, DOOR_W, SIDES, WALL, dirIndex, doorCentre, doorRect, inwardOf, type Pt } from './arena';
+import { ARENA, CANVAS_H, CANVAS_W, DOOR_W, SIDES, dirIndex, doorRect, inwardOf, type Pt } from './arena';
 import { SCARFACE_PHASE, bossStage } from './bosses';
 import { ORB_CHARGE, type Enemy } from './enemies';
 import {
@@ -45,109 +41,24 @@ import {
   type SpriteDef
 } from './sprites';
 import { DEATH_SECONDS } from './run';
-import type { Item, ItemId } from './items';
+import { ITEMS, type Item, type ItemId } from './items';
 import { CIRCUITS, DOME_SECONDS, neighbour, type RoomDef } from './rooms';
 import { MAP_SECONDS, RESPAWN_INVULN, type RunState } from './run';
 import type { EnemyKind } from './enemies';
 import type { Stick } from './input';
 import { STICK_RANGE } from './input';
+import { INK, drawLight, drawTwinkle, type StudioTheme } from './scene';
 
 /** The contestant's skin, for the hands on the gun. */
 const SKIN_TONE = '#f1b98a';
 
-export interface StudioTheme {
-  /** The floor, its faint panel seams, and the octagon emblem's plate. */
-  floor: string;
-  floorLine: string;
-  emblem: string;
-  /** The door channels' grating and its rails. */
-  grate: string;
-  grateRail: string;
-  /** The wall band, its bright outer rim and its dark inner lip. */
-  wall: string;
-  wallLight: string;
-  wallDark: string;
-  /** The lamps on the wall and how they behave. */
-  lamp: string;
-  lampStyle: 'leds' | 'bulbs' | 'strip';
-  /** The red of the emblem's chevrons and the wall's tick marks. */
-  accent: string;
-  /** Text accents: the banners and the map title, and a second for the host. */
-  trim: string;
-  trim2: string;
-}
-
-/** One livery per studio, and a golden one for the prize room. */
-export const THEMES: readonly StudioTheme[] = [
-  {
-    floor: '#2c2c30',
-    floorLine: 'rgba(255, 255, 255, 0.05)',
-    emblem: '#3a3a40',
-    grate: '#222226',
-    grateRail: '#5c5c66',
-    wall: '#8e8e98',
-    wallLight: '#c6c6ce',
-    wallDark: '#4a4a54',
-    lamp: '#ef4444',
-    lampStyle: 'leds',
-    accent: '#c0281c',
-    trim: '#3fa9ff',
-    trim2: '#ff4fd8'
-  },
-  {
-    floor: '#1c1a4e',
-    floorLine: 'rgba(255, 255, 255, 0.07)',
-    emblem: '#2a2860',
-    grate: '#15133a',
-    grateRail: '#4a4890',
-    wall: '#b4261a',
-    wallLight: '#e65a40',
-    wallDark: '#5a1008',
-    lamp: '#ffd34a',
-    lampStyle: 'bulbs',
-    accent: '#e03030',
-    trim: '#ffd34a',
-    trim2: '#3fa9ff'
-  },
-  {
-    floor: '#262a30',
-    floorLine: 'rgba(120, 200, 200, 0.09)',
-    emblem: '#5a2a30',
-    grate: '#1a2a2a',
-    grateRail: '#3a6a6a',
-    wall: '#8a8ad8',
-    wallLight: '#c0c0ff',
-    wallDark: '#3a3a90',
-    lamp: '#4ade80',
-    lampStyle: 'strip',
-    accent: '#c0281c',
-    trim: '#c0c0ff',
-    trim2: '#4ade80'
-  }
-];
-export const DOME_THEME: StudioTheme = {
-  floor: '#2a2410',
-  floorLine: 'rgba(255, 220, 100, 0.09)',
-  emblem: '#4a3c10',
-  grate: '#1e1a0a',
-  grateRail: '#8a7020',
-  wall: '#b8860b',
-  wallLight: '#f0c040',
-  wallDark: '#5a4208',
-  lamp: '#ffffff',
-  lampStyle: 'bulbs',
-  accent: '#e03030',
-  trim: '#f0c040',
-  trim2: '#ffffff'
-};
-
 /** The colour each kind's particles burst in: a clubber bleeds, steel sparks grey. */
 export const ENEMY_COLOR: Record<Enemy['kind'], string> = {
   grunt: '#d9342b',
-  orb: '#8c80b0',
-  mine: '#9a9aa4',
-  shrapnel: '#9a9aa4',
-  tank: '#9a9aa4',
+  orb: '#6a4ad0',
+  mine: '#5a5a70',
+  shrapnel: '#5a5a70',
+  tank: '#5a5a70',
   snake: '#38bdf8',
   mutoid: '#2fa84a',
   scarface: '#b8b830',
@@ -160,277 +71,6 @@ export const BOSS_NAME: Record<'mutoid' | 'scarface' | 'cobra', string> = {
   scarface: 'SCARFACE',
   cobra: 'COBRA DEATH'
 };
-
-/** Floor panels are large and faint; the arcade's floor is nearly flat. */
-const PANEL = 96;
-/** How far each door's channel of grating runs onto the floor. */
-const CHANNEL_LEN: Record<(typeof SIDES)[number], number> = { n: 66, s: 66, e: 150, w: 150 };
-const CHANNEL_W = DOOR_W - 14;
-
-/** A channel of slatted grating from a door onto the floor, as the arcade's doors ran into the arena. */
-function paintChannel(ctx: CanvasRenderingContext2D, theme: StudioTheme, side: (typeof SIDES)[number], fromWall: number, len: number): void {
-  const c = doorCentre(side);
-  const inward = inwardOf(side);
-  const vertical = inward.x === 0;
-  // Start `fromWall` in from the wall's outer edge (negative reaches into the gap).
-  const sx = c.x + inward.x * (fromWall - WALL);
-  const sy = c.y + inward.y * (fromWall - WALL);
-  const x0 = vertical ? sx - CHANNEL_W / 2 : Math.min(sx, sx + inward.x * len);
-  const y0 = vertical ? Math.min(sy, sy + inward.y * len) : sy - CHANNEL_W / 2;
-  const w = vertical ? CHANNEL_W : len;
-  const h = vertical ? len : CHANNEL_W;
-  ctx.fillStyle = theme.grate;
-  ctx.fillRect(x0, y0, w, h);
-  // Slats across the direction of travel.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-  if (vertical) for (let y = y0 + 3; y < y0 + h; y += 6) ctx.fillRect(x0 + 4, y, w - 8, 2);
-  else for (let x = x0 + 3; x < x0 + w; x += 6) ctx.fillRect(x, y0 + 4, 2, h - 8);
-  // Rails along both long edges, with a lit inner lip.
-  ctx.fillStyle = theme.grateRail;
-  if (vertical) {
-    ctx.fillRect(x0, y0, 3, h);
-    ctx.fillRect(x0 + w - 3, y0, 3, h);
-  } else {
-    ctx.fillRect(x0, y0, w, 3);
-    ctx.fillRect(x0, y0 + h - 3, w, 3);
-  }
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-  if (vertical) ctx.fillRect(x0, inward.y > 0 ? y0 + h - 2 : y0, w, 2);
-  else ctx.fillRect(inward.x > 0 ? x0 + w - 2 : x0, y0, 2, h);
-}
-
-/** The octagon emblem in the middle of the floor, with the red chevrons pointing in from its four sides. */
-function paintEmblem(ctx: CanvasRenderingContext2D, theme: StudioTheme): void {
-  const cx = CANVAS_W / 2;
-  const cy = CANVAS_H / 2;
-  const octagon = (r: number) => {
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = Math.PI / 8 + (i * Math.PI) / 4;
-      const x = cx + Math.cos(a) * r;
-      const y = cy + Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-  };
-  octagon(62);
-  ctx.fillStyle = theme.emblem;
-  ctx.fill();
-  ctx.strokeStyle = theme.grateRail;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  octagon(54);
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = theme.accent;
-  for (const [dx, dy] of [
-    [0, -1],
-    [0, 1],
-    [-1, 0],
-    [1, 0]
-  ]) {
-    const bx = cx + dx * 46;
-    const by = cy + dy * 46;
-    const ax = cx + dx * 22;
-    const ay = cy + dy * 22;
-    ctx.beginPath();
-    ctx.moveTo(bx - dy * 13, by - dx * 13);
-    ctx.lineTo(bx + dy * 13, by + dx * 13);
-    ctx.lineTo(ax, ay);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-  ctx.beginPath();
-  ctx.arc(cx, cy, 9, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-/**
- * The steel walls, as thick as the arcade's frame: a bright outer rim, the
- * band itself with a darker machinery channel down its middle, panel seams
- * with a rivet at each, red tick marks and small vents, and a dark inner lip
- * where the floor begins.
- */
-function paintWalls(ctx: CanvasRenderingContext2D, theme: StudioTheme): void {
-  ctx.fillStyle = theme.wall;
-  ctx.fillRect(0, 0, CANVAS_W, WALL);
-  ctx.fillRect(0, CANVAS_H - WALL, CANVAS_W, WALL);
-  ctx.fillRect(0, 0, WALL, CANVAS_H);
-  ctx.fillRect(CANVAS_W - WALL, 0, WALL, CANVAS_H);
-  // Outer rim: two steps of light.
-  ctx.fillStyle = theme.wallLight;
-  ctx.fillRect(0, 0, CANVAS_W, 4);
-  ctx.fillRect(0, CANVAS_H - 4, CANVAS_W, 4);
-  ctx.fillRect(0, 0, 4, CANVAS_H);
-  ctx.fillRect(CANVAS_W - 4, 0, 4, CANVAS_H);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-  ctx.fillRect(4, 4, CANVAS_W - 8, 2);
-  ctx.fillRect(4, 4, 2, CANVAS_H - 8);
-  // The machinery channel down the middle of the band.
-  const mid = Math.floor(WALL / 2);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
-  ctx.fillRect(8, mid - 4, CANVAS_W - 16, 8);
-  ctx.fillRect(8, CANVAS_H - mid - 4, CANVAS_W - 16, 8);
-  ctx.fillRect(mid - 4, 8, 8, CANVAS_H - 16);
-  ctx.fillRect(CANVAS_W - mid - 4, 8, 8, CANVAS_H - 16);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-  ctx.fillRect(8, mid + 4, CANVAS_W - 16, 1);
-  ctx.fillRect(8, CANVAS_H - mid + 4, CANVAS_W - 16, 1);
-  ctx.fillRect(mid + 4, 8, 1, CANVAS_H - 16);
-  ctx.fillRect(CANVAS_W - mid + 4, 8, 1, CANVAS_H - 16);
-  // Panel seams every 48 px with a rivet at each end, a red tick between.
-  for (let x = 48; x < CANVAS_W; x += 48) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    ctx.fillRect(x, 6, 1, WALL - 10);
-    ctx.fillRect(x, CANVAS_H - WALL + 4, 1, WALL - 10);
-    ctx.fillStyle = theme.wallDark;
-    ctx.fillRect(x - 2, 8, 3, 3);
-    ctx.fillRect(x - 2, CANVAS_H - 11, 3, 3);
-    ctx.fillStyle = theme.accent;
-    ctx.fillRect(x + 20, mid - 1, 8, 2);
-    ctx.fillRect(x + 20, CANVAS_H - mid - 1, 8, 2);
-  }
-  for (let y = 48; y < CANVAS_H; y += 48) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    ctx.fillRect(6, y, WALL - 10, 1);
-    ctx.fillRect(CANVAS_W - WALL + 4, y, WALL - 10, 1);
-    ctx.fillStyle = theme.wallDark;
-    ctx.fillRect(8, y - 2, 3, 3);
-    ctx.fillRect(CANVAS_W - 11, y - 2, 3, 3);
-    ctx.fillStyle = theme.accent;
-    ctx.fillRect(mid - 1, y + 20, 2, 8);
-    ctx.fillRect(CANVAS_W - mid - 1, y + 20, 2, 8);
-  }
-  // Vents: three slots in every other panel.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-  for (let x = 72; x < CANVAS_W - 40; x += 96) {
-    for (let k = 0; k < 3; k++) {
-      ctx.fillRect(x + k * 4, mid - 2, 2, 4);
-      ctx.fillRect(x + k * 4, CANVAS_H - mid - 2, 2, 4);
-    }
-  }
-  for (let y = 72; y < CANVAS_H - 40; y += 96) {
-    for (let k = 0; k < 3; k++) {
-      ctx.fillRect(mid - 2, y + k * 4, 4, 2);
-      ctx.fillRect(CANVAS_W - mid - 2, y + k * 4, 4, 2);
-    }
-  }
-  // Inner lip: a dark step down to the floor, with a thin light edge above it.
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.fillRect(ARENA.x - 5, ARENA.y - 5, ARENA.w + 10, 1);
-  ctx.fillRect(ARENA.x - 5, ARENA.y - 5, 1, ARENA.h + 10);
-  ctx.fillStyle = theme.wallDark;
-  ctx.fillRect(ARENA.x - 4, ARENA.y - 4, ARENA.w + 8, 4);
-  ctx.fillRect(ARENA.x - 4, ARENA.y + ARENA.h, ARENA.w + 8, 4);
-  ctx.fillRect(ARENA.x - 4, ARENA.y - 4, 4, ARENA.h + 8);
-  ctx.fillRect(ARENA.x + ARENA.w, ARENA.y - 4, 4, ARENA.h + 8);
-}
-
-/** The baked studio: floor, grating channels, emblem, walls and the door gaps. */
-export function paintStudio(ctx: CanvasRenderingContext2D, theme: StudioTheme): void {
-  ctx.fillStyle = theme.floor;
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  // Grain, then faint large panels, then the scuffs of a thousand clubbers.
-  for (let i = 0; i < 2200; i++) {
-    const sx = Math.floor(ARENA.x + hash01(i, 11) * ARENA.w);
-    const sy = Math.floor(ARENA.y + hash01(i, 12) * ARENA.h);
-    const k = hash01(i, 13);
-    ctx.fillStyle = k < 0.45 ? 'rgba(255, 255, 255, 0.05)' : k < 0.55 ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.14)';
-    ctx.fillRect(sx, sy, k < 0.55 && k > 0.45 ? 1 : 2, k < 0.55 && k > 0.45 ? 1 : 2);
-  }
-  ctx.fillStyle = theme.floorLine;
-  for (let x = ARENA.x + PANEL; x < ARENA.x + ARENA.w; x += PANEL) ctx.fillRect(x, ARENA.y, 1, ARENA.h);
-  for (let y = ARENA.y + PANEL; y < ARENA.y + ARENA.h; y += PANEL) ctx.fillRect(ARENA.x, y, ARENA.w, 1);
-  for (let i = 0; i < 28; i++) {
-    const sx = ARENA.x + 30 + hash01(i, 1) * (ARENA.w - 60);
-    const sy = ARENA.y + 30 + hash01(i, 2) * (ARENA.h - 60);
-    ctx.fillStyle = `rgba(0, 0, 0, ${0.1 + hash01(i, 3) * 0.14})`;
-    ctx.beginPath();
-    ctx.ellipse(sx, sy, 8 + hash01(i, 4) * 22, 3 + hash01(i, 5) * 6, hash01(i, 6) * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // Six vent grilles on the floor between the channels.
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-  for (const [fx, fy] of [
-    [0.3, 0.28],
-    [0.7, 0.28],
-    [0.3, 0.72],
-    [0.7, 0.72],
-    [0.12, 0.5],
-    [0.88, 0.5]
-  ]) {
-    const vx = Math.round(ARENA.x + fx * ARENA.w);
-    const vy = Math.round(ARENA.y + fy * ARENA.h);
-    for (let k = -1; k <= 1; k++) ctx.fillRect(vx + k * 4 - 1, vy - 6, 2, 12);
-  }
-  for (const side of SIDES) paintChannel(ctx, theme, side, 0, CHANNEL_LEN[side] + WALL);
-  paintEmblem(ctx, theme);
-  paintWalls(ctx, theme);
-  // The door gaps: the channel runs out through the wall, under a dark lintel.
-  for (const side of SIDES) {
-    const r = doorRect(side);
-    ctx.fillStyle = '#0e0e12';
-    ctx.fillRect(r.x, r.y, r.w, r.h);
-    paintChannel(ctx, theme, side, 2, WALL - 1);
-  }
-}
-
-/** Where the lamps sit along each wall, skipping the door gaps. */
-function lampSpots(): { x: number; y: number; i: number }[] {
-  const spots: { x: number; y: number; i: number }[] = [];
-  let i = 0;
-  const gapN = doorRect('n');
-  const gapW = doorRect('w');
-  for (let x = 45; x < CANVAS_W - 20; x += 30) {
-    if (x > gapN.x - 6 && x < gapN.x + gapN.w + 6) continue;
-    spots.push({ x, y: WALL / 2 + 2, i: i++ });
-    spots.push({ x, y: CANVAS_H - WALL / 2 - 2, i: i++ });
-  }
-  for (let y = 45; y < CANVAS_H - 20; y += 30) {
-    if (y > gapW.y - 6 && y < gapW.y + gapW.h + 6) continue;
-    spots.push({ x: WALL / 2 - 2, y, i: i++ });
-    spots.push({ x: CANVAS_W - WALL / 2 + 2, y, i: i++ });
-  }
-  return spots;
-}
-const LAMPS = lampSpots();
-
-/**
- * The lamps on the walls: the one thing on the studio that moves when
- * nothing else does. Studio 1's steel carries small status LEDs that blink
- * on their own clocks; studio 2's red caution walls chase yellow bulbs
- * round the room like the arcade's; studio 3's strip pulses.
- */
-export function drawWallLamps(ctx: CanvasRenderingContext2D, clock: number, theme: StudioTheme): void {
-  if (theme.lampStyle === 'leds') {
-    for (const s of LAMPS) {
-      if (s.i % 3 !== 0) continue;
-      const on = Math.floor(clock * (1 + (s.i % 4) * 0.5) + s.i) % 2 === 0;
-      ctx.fillStyle = on ? (s.i % 2 ? theme.lamp : '#4ade80') : 'rgba(0, 0, 0, 0.5)';
-      ctx.fillRect(s.x - 1, s.y - 1, 2, 2);
-    }
-    return;
-  }
-  if (theme.lampStyle === 'bulbs') {
-    const step = Math.floor(clock * 6) % 3;
-    for (const s of LAMPS) {
-      const lit = s.i % 3 === step;
-      ctx.fillStyle = lit ? theme.lamp : 'rgba(0, 0, 0, 0.45)';
-      ctx.fillRect(s.x - 2, s.y - 2, 4, 4);
-      if (lit) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-        ctx.fillRect(s.x - 1, s.y - 1, 1, 1);
-      }
-    }
-    return;
-  }
-  const pulse = 0.35 + 0.35 * Math.sin(clock * 2.5);
-  ctx.fillStyle = `rgba(74, 222, 128, ${pulse})`;
-  for (const s of LAMPS) if (s.i % 2 === 0) ctx.fillRect(s.x - 6, s.y, 12, 1);
-}
 
 let ditherPattern: CanvasPattern | null | undefined;
 
@@ -488,12 +128,12 @@ export function createStainLayer(): StainLayer {
         const sy = Math.round(y + Math.sin(a) * d * 0.75);
         if (sx < ARENA.x || sy < ARENA.y || sx >= ARENA.x + ARENA.w || sy >= ARENA.y + ARENA.h) continue;
         const size = hash01(seed + i, 23) < 0.3 ? 3 : 2;
-        g.fillStyle = hash01(seed + i, 24) < 0.55 ? '#b81a1a' : '#7a0c0c';
+        g.fillStyle = hash01(seed + i, 24) < 0.55 ? '#e0142e' : '#a80c28';
         g.fillRect(sx, sy, size, size);
       }
-      g.fillStyle = '#9c1414';
+      g.fillStyle = '#c01030';
       g.fillRect(Math.round(x) - 4, Math.round(y) - 2, 8, 5);
-      g.fillStyle = '#d02828';
+      g.fillStyle = '#ff3048';
       g.fillRect(Math.round(x) - 2, Math.round(y) - 1, 4, 2);
     },
     clear() {
@@ -501,56 +141,86 @@ export function createStainLayer(): StainLayer {
       count = 0;
     },
     draw(ctx) {
-      if (count > 0) ctx.drawImage(canvas, 0, 0);
+      if (count === 0) return;
+      // Thinned, so a floor late in a fight still shows the living apart from the dead.
+      ctx.globalAlpha = 0.6;
+      ctx.drawImage(canvas, 0, 0);
+      ctx.globalAlpha = 1;
     }
   };
 }
 
 /**
- * The doors: a red bar across the gap while the room is still sending
- * enemies through it, and yellow arrows chasing out through an exit once
- * the room is cleared, as the arcade's exits lit.
+ * The doors, over the set's portals. While the room is still sending the
+ * crowd through, each glows red under a pair of alarm lamps; once it is
+ * cleared, a steel shutter comes down on every door that leads nowhere, and
+ * the ones that lead on pour out light with arrows marching through them.
  */
 export function drawDoors(ctx: CanvasRenderingContext2D, run: RunState, clock: number, theme: StudioTheme): void {
+  const live = run.phase === 'room' && run.schedule.length > 0;
+  const closing = run.phase === 'cleared' ? Math.min(1, run.phaseT / 0.35) : 0;
   for (const side of SIDES) {
     const r = doorRect(side);
-    const open = run.openDoors.includes(side);
     const inward = inwardOf(side);
+    const flat = inward.x === 0;
     const cx = r.x + r.w / 2;
     const cy = r.y + r.h / 2;
-    if (open) {
-      const lit = Math.floor(clock * 4) % 2 === 0;
-      ctx.fillStyle = lit ? '#ffd34a' : '#ffffff';
-      // Three chevrons marching outward along the channel and through the gap.
-      for (let i = 0; i < 3; i++) {
-        const t = ((clock * 1.4 + i / 3) % 1) * 54;
-        const px = cx + inward.x * (36 - t);
-        const py = cy + inward.y * (36 - t);
-        ctx.beginPath();
-        if (inward.x === 0) {
-          ctx.moveTo(px - 12, py + inward.y * 7);
-          ctx.lineTo(px, py - inward.y * 2);
-          ctx.lineTo(px + 12, py + inward.y * 7);
-          ctx.lineTo(px, py + inward.y * 3);
-        } else {
-          ctx.moveTo(px + inward.x * 7, py - 12);
-          ctx.lineTo(px - inward.x * 2, py);
-          ctx.lineTo(px + inward.x * 7, py + 12);
-          ctx.lineTo(px + inward.x * 3, py);
+    if (run.openDoors.includes(side)) {
+      const pulse = 0.75 + 0.25 * Math.sin(clock * 6);
+      drawLight(ctx, '#fff27a', cx + inward.x * 22, cy + inward.y * 22, flat ? 62 : 78, flat ? 78 : 62, pulse);
+      // Four chevrons marching outward along the runway and through the gap.
+      for (const grow of [3, 0]) {
+        ctx.fillStyle = grow ? INK : Math.floor(clock * 6) % 2 === 0 ? '#ffe23a' : '#ffffff';
+        for (let i = 0; i < 4; i++) {
+          const t = ((clock * 1.2 + i / 4) % 1) * 84;
+          const along = 66 - t;
+          const px = cx + inward.x * along;
+          const py = cy + inward.y * along;
+          const u = (a: number, b: number) => ctx.lineTo(px + inward.x * a - inward.y * b, py + inward.y * a + inward.x * b);
+          ctx.beginPath();
+          u(-9 - grow, 0);
+          u(4, -17 - grow);
+          u(12 + grow, -17 - grow);
+          u(0 + grow, 0);
+          u(12 + grow, 17 + grow);
+          u(4, 17 + grow);
+          ctx.closePath();
+          ctx.fill();
         }
-        ctx.closePath();
-        ctx.fill();
       }
-    } else {
-      const live = run.phase === 'room' && run.schedule.length > 0;
-      if (!live) continue;
-      const glow = 0.45 + 0.4 * Math.sin(clock * 8 + (side === 'n' ? 0 : side === 'e' ? 1 : side === 's' ? 2 : 3));
-      ctx.fillStyle = `rgba(224, 48, 48, ${glow})`;
-      if (inward.x === 0) ctx.fillRect(r.x + 4, cy + inward.y * 6 - 1, r.w - 8, 3);
-      else ctx.fillRect(cx + inward.x * 6 - 1, r.y + 4, 3, r.h - 8);
+      continue;
+    }
+    if (closing > 0) {
+      const w = flat ? r.w - 10 : (r.w - 4) * closing;
+      const h = flat ? (r.h - 4) * closing : r.h - 10;
+      const x = flat ? r.x + 5 : inward.x > 0 ? 2 : CANVAS_W - 2 - w;
+      const y = flat ? (inward.y > 0 ? 2 : CANVAS_H - 2 - h) : r.y + 5;
+      ctx.fillStyle = '#5c668a';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#aeb8d6';
+      if (flat) for (let k = 0; k < h - 2; k += 6) ctx.fillRect(x, y + k, w, 4);
+      else for (let k = 0; k < w - 2; k += 6) ctx.fillRect(x + k, y, 4, h);
+      if (closing === 1) {
+        ctx.fillStyle = theme.wallDark;
+        ctx.fillRect(cx - 9, cy - 9, 18, 18);
+        ctx.fillStyle = '#ff3b4e';
+        ctx.fillRect(cx - 6, cy - 2, 12, 4);
+      }
+      continue;
+    }
+    if (live) {
+      const glow = 0.5 + 0.4 * Math.sin(clock * 8 + SIDES.indexOf(side));
+      drawLight(ctx, '#ff2438', cx + inward.x * 10, cy + inward.y * 10, flat ? 46 : 26, flat ? 26 : 46, glow);
+      for (const end of [-1, 1]) {
+        const x = cx + (flat ? end * 37 : inward.x * 10);
+        const y = cy + (flat ? inward.y * 10 : end * 37);
+        ctx.fillStyle = INK;
+        ctx.fillRect(x - 4, y - 4, 8, 8);
+        ctx.fillStyle = glow > 0.5 ? '#ff5a5a' : '#8a1020';
+        ctx.fillRect(x - 3, y - 3, 6, 6);
+      }
     }
   }
-  void theme;
 }
 
 /**
@@ -590,14 +260,26 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, run: RunState, clock: 
     ctx.fillRect(3, -4, 4, 8);
     ctx.fillRect(12, -3, 4, 6);
     if (flashT > 0) {
-      ctx.fillStyle = '#ffffff';
-      ctx.shadowColor = '#bfefff';
-      ctx.shadowBlur = 12;
-      const r = 4 + flashT * 40;
-      ctx.fillRect(31, -r / 2, r, r);
-      ctx.fillStyle = '#bfefff';
-      ctx.fillRect(32, -r / 4, r / 2, r / 2);
-      ctx.shadowBlur = 0;
+      const r = 15 + flashT * 120;
+      drawLight(ctx, '#fff2a0', 36, 0, 26, 26, 0.9);
+      ctx.fillStyle = '#ff8a1f';
+      ctx.beginPath();
+      for (const [x, y] of [
+        [0, -3],
+        [7, -r * 0.62],
+        [9, -4],
+        [r * 1.15, 0],
+        [9, 4],
+        [7, r * 0.62],
+        [0, 3]
+      ])
+        ctx.lineTo(31 + x, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fffbe0';
+      ctx.beginPath();
+      ctx.ellipse(37, 0, r * 0.42, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
   };
@@ -607,9 +289,9 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, run: RunState, clock: 
   ctx.globalAlpha = 1;
   if (p.shield > 0) {
     const fade = p.shield < 2 ? 0.3 + 0.7 * Math.abs(Math.sin(clock * 10)) : 1;
-    ctx.strokeStyle = `rgba(74, 222, 128, ${0.85 * fade})`;
-    ctx.fillStyle = `rgba(74, 222, 128, ${0.12 * fade})`;
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(10, 160, 90, ${0.95 * fade})`;
+    ctx.fillStyle = `rgba(120, 255, 180, ${0.3 * fade})`;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(p.x, p.y, 24 + Math.sin(clock * 5) * 1.5, 0, Math.PI * 2);
     ctx.fill();
@@ -619,8 +301,8 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, run: RunState, clock: 
     ctx.stroke();
   }
   if (p.boots > 0 && p.moving) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(26, 16, 56, 0.55)';
+    ctx.lineWidth = 2;
     for (let i = 0; i < 3; i++) {
       const o = (i - 1) * 6;
       ctx.beginPath();
@@ -637,6 +319,7 @@ export function drawPlayerDeath(ctx: CanvasRenderingContext2D, run: RunState, cl
   const p = run.player;
   const t = run.phaseT / DEATH_SECONDS;
   if (t < 0.5) {
+    drawLight(ctx, '#ff2438', p.x, p.y, 30 + t * 190, 30 + t * 190, 0.8 * (1 - t * 2));
     ctx.strokeStyle = `rgba(255, 255, 255, ${1 - t * 2})`;
     ctx.lineWidth = 8 * (1 - t * 2) + 1;
     ctx.beginPath();
@@ -708,7 +391,8 @@ export function drawCorpses(ctx: CanvasRenderingContext2D, corpses: readonly Cor
 function drawFlash(ctx: CanvasRenderingContext2D, e: Enemy, clock: number, kit: number): void {
   const { name, def } = kindSprite(e.kind as Corpse['kind'], e.armed, kit, e.boss ? bossStage(e) : 0, e.kind === 'scarface' ? scarfaceFrame(e) : 'calm');
   const at = spriteAnchor(e, clock);
-  ctx.globalAlpha = 0.85;
+  // A boss is hit many times a second: a full flash would hide his face for the whole fight.
+  ctx.globalAlpha = e.boss ? 0.45 : 0.85;
   drawSprite(ctx, sprite(`${name}-flash`, flashDef(def)), e.x + at.dx, e.y + at.dy, at.flip, at.angle);
   ctx.globalAlpha = 1;
 }
@@ -746,11 +430,8 @@ function drawOrb(ctx: CanvasRenderingContext2D, e: Enemy, clock: number): void {
   const hover = Math.sin(clock * 4 + e.jitter) * 2;
   shadow(ctx, e.x, e.y + 10, e.r * 0.8);
   if (charging) {
-    const g = ctx.createRadialGradient(e.x, e.y + hover, 2, e.x, e.y + hover, e.r + 12);
-    g.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
-    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(e.x - e.r - 12, e.y + hover - e.r - 12, e.r * 2 + 24, e.r * 2 + 24);
+    drawLight(ctx, '#ff3b4e', e.x, e.y + hover, e.r + 18, e.r + 18, 0.95);
+    drawLight(ctx, '#ffffff', e.x, e.y + hover, e.r + 9, e.r + 9, 0.95);
   }
   const state = charging ? 'charging' : e.armed ? 'armed' : 'quiet';
   const frame = Math.floor(clock * 6 + e.jitter) % ORB_FRAMES;
@@ -758,12 +439,24 @@ function drawOrb(ctx: CanvasRenderingContext2D, e: Enemy, clock: number): void {
 }
 
 function drawMine(ctx: CanvasRenderingContext2D, e: Enemy, clock: number): void {
-  shadow(ctx, e.x, e.y + 4, e.r - 2);
+  // A warning ring on the floor: grey steel on a bright floor needs one.
+  const alarm = Math.floor(clock * (e.hp < e.maxHp ? 10 : 3) + e.jitter) % 2 === 0;
+  ctx.fillStyle = INK;
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = alarm ? '#ff3b4e' : '#ffb21f';
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = alarm ? '#ffd0d0' : '#fff0c0';
+  ctx.beginPath();
+  ctx.arc(e.x, e.y, 10, 0, Math.PI * 2);
+  ctx.fill();
   drawSprite(ctx, sprite('mine', MINE), e.x, e.y);
-  // The tip lamps blink, faster once the mine has been hit.
-  const rate = e.hp < e.maxHp ? 10 : 3;
-  if (Math.floor(clock * rate + e.jitter) % 2 === 0) {
-    ctx.fillStyle = '#ffffff';
+  // The tip lamps blink with it, faster once the mine has been hit.
+  if (alarm) {
+    ctx.fillStyle = '#ff2438';
     for (const [sx, sy] of [
       [-8, -8],
       [8, -8],
@@ -810,6 +503,7 @@ function drawTank(ctx: CanvasRenderingContext2D, e: Enemy, player: Pt, clock: nu
 function drawSnake(ctx: CanvasRenderingContext2D, e: Enemy): void {
   const tail = e.tail ?? [];
   const seg = sprite('snake-seg', SNAKE_SEGMENT);
+  for (const s of tail) shadow(ctx, s.x, s.y + 5, 7);
   for (let i = tail.length - 1; i >= 0; i--) {
     const s = tail[i];
     const prev = i === 0 ? e : tail[i - 1];
@@ -846,8 +540,8 @@ function drawScarface(ctx: CanvasRenderingContext2D, e: Enemy, clock: number): v
   if (e.phase === SCARFACE_PHASE.charge) {
     // Speed lines behind the charge.
     const speed = Math.hypot(e.vx, e.vy) || 1;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(26, 16, 56, 0.6)';
+    ctx.lineWidth = 3;
     for (let i = -1; i <= 1; i++) {
       ctx.beginPath();
       ctx.moveTo(e.x - (e.vx / speed) * 50 - (e.vy / speed) * i * 18, e.y - (e.vy / speed) * 50 + (e.vx / speed) * i * 18);
@@ -908,22 +602,35 @@ export function drawEnemies(ctx: CanvasRenderingContext2D, run: RunState, clock:
   }
 }
 
-/** A four-point sparkle, the arcade's white round. */
+/** A four-point sparkle, the arcade's white round, inked so it reads on a bright floor. */
 function sparkle(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, colour: string, core: string): void {
   const cx = Math.round(x);
   const cy = Math.round(y);
+  ctx.fillStyle = INK;
+  ctx.fillRect(cx - size - 2, cy - 3, size * 2 + 5, 6);
+  ctx.fillRect(cx - 3, cy - size - 2, 6, size * 2 + 5);
   ctx.fillStyle = colour;
   ctx.fillRect(cx - size, cy - 1, size * 2 + 1, 2);
   ctx.fillRect(cx - 1, cy - size, 2, size * 2 + 1);
   ctx.fillStyle = core;
-  ctx.fillRect(cx - 1, cy - 1, 3, 3);
+  ctx.fillRect(cx - 2, cy - 2, 4, 4);
+}
+
+/** The tapering streak behind something fast. */
+function streak(ctx: CanvasRenderingContext2D, x: number, y: number, ux: number, uy: number, len: number, half: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x - uy * half, y + ux * half);
+  ctx.lineTo(x + uy * half, y - ux * half);
+  ctx.lineTo(x - ux * len, y - uy * len);
+  ctx.closePath();
+  ctx.fill();
 }
 
 /**
- * The contestant's rounds are white sparkles with a fading trail, a spread
- * shot's a warmer white, a grenade a grey ball on a lob, a rocket a white
- * streak with a flame. Hostile shots are yellow balls with an orange rim,
- * the most lethal thing on the floor and the one thing drawn hot.
+ * The contestant's rounds are white sparkles on a blue streak, a spread
+ * shot's a pink one, a grenade a dark ball on a lob, a rocket a finned dart
+ * on a flame. Hostile shots are yellow balls in a black ring over a red
+ * glow, the most lethal thing on the floor and the one thing drawn hot.
  */
 export function drawShots(ctx: CanvasRenderingContext2D, run: RunState, clock: number): void {
   for (const s of run.shots) {
@@ -931,46 +638,61 @@ export function drawShots(ctx: CanvasRenderingContext2D, run: RunState, clock: n
     const ux = s.vx / speed;
     const uy = s.vy / speed;
     if (s.weapon === 'grenade') {
-      ctx.fillStyle = '#0b0b12';
+      shadow(ctx, s.x, s.y + 9, s.r);
+      ctx.fillStyle = INK;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r + 1, 0, Math.PI * 2);
+      ctx.arc(s.x, s.y, s.r + 2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#9a9aa4';
+      ctx.fillStyle = '#28a85a';
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(s.x - 2, s.y - 2, 2, 2);
+      ctx.fillStyle = Math.floor(clock * 20) % 2 ? '#ff3b4e' : '#ffe95c';
+      ctx.fillRect(s.x - 1, s.y - s.r - 4, 3, 3);
       continue;
     }
     if (s.weapon === 'rocket') {
-      ctx.fillStyle = Math.floor(clock * 30) % 2 ? '#ff7a1a' : '#ffd34a';
-      ctx.fillRect(s.x - ux * 12 - 3, s.y - uy * 12 - 3, 6, 6);
+      ctx.fillStyle = 'rgba(90, 80, 120, 0.35)';
+      streak(ctx, s.x - ux * 8, s.y - uy * 8, ux, uy, 46, 6);
+      ctx.fillStyle = Math.floor(clock * 30) % 2 ? '#ff5a1a' : '#ff8a1f';
+      streak(ctx, s.x - ux * 7, s.y - uy * 7, ux, uy, 24, 5);
+      ctx.fillStyle = '#ffe95c';
+      streak(ctx, s.x - ux * 7, s.y - uy * 7, ux, uy, 13, 3);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(Math.atan2(uy, ux));
+      ctx.fillStyle = INK;
+      ctx.fillRect(-10, -4, 19, 8);
+      ctx.fillRect(-11, -7, 7, 14);
+      ctx.fillStyle = '#e23a2a';
+      ctx.fillRect(-10, -6, 5, 12);
+      ctx.fillRect(4, -3, 4, 6);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(s.x - ux * 6 - 2, s.y - uy * 6 - 2, 4, 4);
-      sparkle(ctx, s.x, s.y, 5, '#ffffff', '#bfefff');
+      ctx.fillRect(-8, -3, 12, 5);
+      ctx.restore();
       continue;
     }
-    sparkle(ctx, s.x - ux * 9, s.y - uy * 9, 2, 'rgba(255, 255, 255, 0.45)', 'rgba(255, 255, 255, 0.45)');
+    ctx.fillStyle = s.weapon === 'spread' ? 'rgba(226, 30, 130, 0.65)' : 'rgba(30, 70, 220, 0.6)';
+    streak(ctx, s.x, s.y, ux, uy, 24, 3.4);
     sparkle(ctx, s.x, s.y, 4, '#ffffff', s.weapon === 'spread' ? '#fff1a8' : '#bfefff');
   }
+  const throb = 0.7 + 0.25 * Math.sin(clock * 18);
   for (const f of run.flak) {
     const speed = Math.hypot(f.vx, f.vy) || 1;
-    ctx.strokeStyle = 'rgba(255, 211, 74, 0.4)';
-    ctx.lineWidth = f.r;
+    drawLight(ctx, '#ff1a2e', f.x, f.y, f.r + 12, f.r + 12, throb);
+    ctx.fillStyle = 'rgba(230, 30, 40, 0.65)';
+    streak(ctx, f.x, f.y, f.vx / speed, f.vy / speed, 20, f.r);
+    ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.moveTo(f.x - (f.vx / speed) * 12, f.y - (f.vy / speed) * 12);
-    ctx.lineTo(f.x, f.y);
-    ctx.stroke();
-    ctx.fillStyle = '#7a3000';
-    ctx.beginPath();
-    ctx.arc(f.x, f.y, f.r + 1.5, 0, Math.PI * 2);
+    ctx.arc(f.x, f.y, f.r + 2.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffd34a';
+    ctx.fillStyle = '#ffd21f';
     ctx.beginPath();
     ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#fff7d0';
+    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(f.x - f.r * 0.25, f.y - f.r * 0.25, f.r * 0.4, 0, Math.PI * 2);
     ctx.fill();
@@ -982,16 +704,30 @@ function itemSprite(item: ItemId, scale: number) {
   return sprite(`item-${item}-${scale}`, { ...ITEM_SPRITES[item], scale });
 }
 
+/** Prizes stand on a gold podium, gear on a blue one, each under its own lamp with a twinkle on it. */
 export function drawItems(ctx: CanvasRenderingContext2D, items: readonly Item[], clock: number): void {
   for (const it of items) {
     // About to be taken back: blink.
     if (it.ttl < 3 && Math.floor(clock * 6) % 2 === 0) continue;
-    const bob = Math.sin(clock * 4 + it.id) * 1.5;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    const prize = ITEMS[it.item].worth > 0;
+    const bob = Math.sin(clock * 4 + it.id) * 2;
+    drawLight(ctx, prize ? '#fff27a' : '#8ff4ff', it.x, it.y + 5, 34, 28, 0.8 + 0.2 * Math.sin(clock * 5 + it.id));
+    ctx.fillStyle = INK;
     ctx.beginPath();
-    ctx.ellipse(it.x, it.y + 10, 10, 3.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(it.x, it.y + 12, 18, 8, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawSprite(ctx, itemSprite(it.item, 2), it.x, it.y + bob - 1);
+    ctx.fillStyle = prize ? '#e08a00' : '#1668d8';
+    ctx.beginPath();
+    ctx.ellipse(it.x, it.y + 11, 16.5, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = prize ? '#ffe66a' : '#a8f0ff';
+    ctx.beginPath();
+    ctx.ellipse(it.x, it.y + 9.5, 15, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawSprite(ctx, itemSprite(it.item, 2), it.x, it.y + bob - 3);
+    ctx.fillStyle = '#ffffff';
+    const tw = (clock * 0.9 + it.id * 0.37) % 1;
+    drawTwinkle(ctx, it.x + (it.id % 2 ? 11 : -11), it.y - 11, 8 * Math.sin(Math.min(1, tw * 2.5) * Math.PI));
   }
 }
 
@@ -1002,23 +738,29 @@ export function drawBossBar(ctx: CanvasRenderingContext2D, run: RunState): void 
   const w = 300;
   const x = CANVAS_W / 2 - w / 2;
   const y = 3;
-  ctx.fillStyle = '#4a4a54';
-  ctx.fillRect(x - 3, y - 1, w + 6, 14);
-  ctx.fillStyle = '#0a0a10';
-  ctx.fillRect(x - 1, y, w + 2, 12);
+  ctx.fillStyle = '#e8ecf6';
+  ctx.fillRect(x - 5, y - 2, w + 10, 26);
+  ctx.fillStyle = '#7f8ab0';
+  ctx.fillRect(x - 5, y + 22, w + 10, 2);
+  ctx.fillStyle = '#0c0a1e';
+  ctx.fillRect(x - 3, y, w + 6, 22);
   const frac = Math.max(0, boss.hp / boss.maxHp);
   const segments = 24;
   const lit = Math.ceil(frac * segments);
   const segW = (w - 2) / segments;
+  const hot = frac > 0.5 ? '#ff2f4a' : '#ff8a1f';
   for (let i = 0; i < segments; i++) {
-    ctx.fillStyle = i < lit ? (frac > 0.5 ? '#e03030' : '#ff7a1a') : '#2a1010';
-    ctx.fillRect(x + 1 + i * segW, y + 8, segW - 1, 3);
+    ctx.fillStyle = i < lit ? hot : '#3a1428';
+    ctx.fillRect(x + 1 + i * segW, y + 13, segW - 1.5, 7);
+    if (i >= lit) continue;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.fillRect(x + 1 + i * segW, y + 13, segW - 1.5, 2);
   }
-  ctx.fillStyle = '#3fa9ff';
-  ctx.font = 'bold 8px monospace';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 11px monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(BOSS_NAME[boss.kind as keyof typeof BOSS_NAME], CANVAS_W / 2, y + 4);
+  ctx.fillText(BOSS_NAME[boss.kind as keyof typeof BOSS_NAME], CANVAS_W / 2, y + 7);
 }
 
 /** The touch sticks, where the thumbs are. */
@@ -1044,23 +786,72 @@ export function drawSticks(ctx: CanvasRenderingContext2D, move: Stick | null, fi
   }
 }
 
-/** A banner across the middle: the host's lines and the studio titles. */
-export function drawBanner(ctx: CanvasRenderingContext2D, text: string, life: number, colour: string, y = CANVAS_H / 2 - 40): void {
+/** Text in a colour over an ink edge, legible on any floor. */
+function inked(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, colour: string, edge: number): void {
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = edge;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = colour;
+  ctx.fillText(text, x, y);
+}
+
+/** Seconds a banner takes to spring open. */
+const BANNER_IN = 0.18;
+
+/** A banner across the middle: the host's lines and the studio titles, on a sign that springs open. */
+export function drawBanner(ctx: CanvasRenderingContext2D, text: string, life: number, colour: string, y = CANVAS_H / 2 - 74, age = 1): void {
   if (life <= 0 || !text) return;
   const alpha = Math.min(1, life / 0.4);
+  const k = Math.min(1, age / BANNER_IN);
+  const open = k * (1.7 - 0.7 * k);
+  ctx.save();
   ctx.globalAlpha = alpha;
+  ctx.translate(CANVAS_W / 2, y);
+  ctx.scale(open, open);
   ctx.font = 'bold 30px monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = colour;
-  ctx.shadowBlur = 18;
-  ctx.fillStyle = colour;
-  ctx.fillText(text, CANVAS_W / 2, y);
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = '#fff';
-  ctx.globalAlpha = alpha * 0.9;
-  ctx.fillText(text, CANVAS_W / 2, y);
+  const w = ctx.measureText(text).width / 2 + 22;
+  const plate = (grow: number, fill: string) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(-w - 14 - grow, 0);
+    ctx.lineTo(-w - grow * 0.5, -23 - grow);
+    ctx.lineTo(w + grow * 0.5, -23 - grow);
+    ctx.lineTo(w + 14 + grow, 0);
+    ctx.lineTo(w + grow * 0.5, 23 + grow);
+    ctx.lineTo(-w - grow * 0.5, 23 + grow);
+    ctx.closePath();
+    ctx.fill();
+  };
+  plate(6, INK);
+  plate(4, colour);
+  plate(0, '#2c1a6a');
+  ctx.fillStyle = '#ffffff';
+  for (let x = -w + 6; x < w - 2; x += 14) {
+    ctx.fillRect(x, -20, 3, 3);
+    ctx.fillRect(x, 17, 3, 3);
+  }
+  inked(ctx, text, 0, 1, '#ffffff', 5);
+  ctx.restore();
   ctx.globalAlpha = 1;
+}
+
+/** The cash floaters with an ink edge under the engine's own fill. */
+export function drawFloaters(ctx: CanvasRenderingContext2D, fx: Effects): void {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = INK;
+  for (const f of fx.floaters) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, f.life / 0.4));
+    ctx.font = `bold ${f.size}px monospace`;
+    ctx.lineWidth = f.size > 14 ? 5 : 3.5;
+    ctx.strokeText(f.text, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+  fx.drawFloaters(ctx);
 }
 
 /** A row of a room's first three prizes as small icons, or the skull for a boss room, centred on (x, y). */
@@ -1087,15 +878,16 @@ export function drawDoorContents(ctx: CanvasRenderingContext2D, run: RunState): 
     if (!next) continue;
     const r = doorRect(side);
     const inward = inwardOf(side);
-    const x = r.x + r.w / 2 + inward.x * 60;
-    const y = r.y + r.h / 2 + inward.y * 58;
+    const x = r.x + r.w / 2 + inward.x * 112;
+    const y = r.y + r.h / 2 + inward.y * 92;
     const n = next.boss ? 1 : Math.min(3, next.script.items.length);
     if (n === 0) continue;
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.fillRect(x - 6 * n - 5, y - 9, 12 * n + 10, 18);
-    ctx.fillStyle = '#4a4a54';
-    ctx.fillRect(x - 6 * n - 5, y - 9, 12 * n + 10, 1);
-    ctx.fillRect(x - 6 * n - 5, y + 8, 12 * n + 10, 1);
+    ctx.fillStyle = INK;
+    ctx.fillRect(x - 6 * n - 8, y - 12, 12 * n + 16, 24);
+    ctx.fillStyle = '#ffd21f';
+    ctx.fillRect(x - 6 * n - 6, y - 10, 12 * n + 12, 20);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x - 6 * n - 4, y - 8, 12 * n + 8, 16);
     drawRoomIcons(ctx, next, x, y);
   }
 }
@@ -1111,8 +903,6 @@ export interface MapStrings {
  * the next, eased over `MAP_SECONDS`.
  */
 export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, strings: MapStrings, theme: StudioTheme): void {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   const circuit = CIRCUITS[run.circuit];
   const rooms = Object.values(circuit.rooms);
   const cw = 64;
@@ -1120,12 +910,41 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, strings: M
   const ox = CANVAS_W / 2 - (circuit.cols * cw) / 2;
   const oy = CANVAS_H / 2 - (circuit.rows * ch) / 2 + 14;
   const centreOf = (r: RoomDef): Pt => ({ x: ox + r.col * cw + cw / 2, y: oy + r.row * ch + ch / 2 });
-  ctx.font = 'bold 22px monospace';
+  // The show's running board: a panel in the studio's colours hung over the set.
+  const px = ox - 34;
+  const pw = circuit.cols * cw + 68;
+  const py = oy - 76;
+  const ph = circuit.rows * ch + 104;
+  ctx.fillStyle = 'rgba(26, 16, 56, 0.45)';
+  ctx.fillRect(ARENA.x, ARENA.y, ARENA.w, ARENA.h);
+  ctx.fillStyle = INK;
+  ctx.fillRect(px - 9, py - 9, pw + 18, ph + 18);
+  ctx.fillStyle = theme.wall;
+  ctx.fillRect(px - 7, py - 7, pw + 14, ph + 14);
+  ctx.fillStyle = theme.wallLight;
+  ctx.fillRect(px - 7, py - 7, pw + 14, 2);
+  ctx.fillStyle = '#2c1a6a';
+  ctx.fillRect(px + 3, py + 3, pw - 6, ph - 6);
+  ctx.fillStyle = '#3a2688';
+  for (let x = px + 3; x < px + pw - 10; x += 24) ctx.fillRect(x, py + 3, 12, ph - 6);
+  const step = Math.floor(run.phaseT * 8);
+  const bulb = (x: number, y: number, i: number) => {
+    ctx.fillStyle = theme.bulbs[(i + step) % 3 === 0 ? 0 : 1];
+    ctx.fillRect(x - 2, y - 2, 4, 4);
+  };
+  const nx = Math.floor(pw / 14);
+  const ny = Math.floor(ph / 14);
+  for (let i = 0; i <= nx; i++) {
+    bulb(px + (i * pw) / nx, py - 2, i);
+    bulb(px + (i * pw) / nx, py + ph + 2, i);
+  }
+  for (let i = 1; i < ny; i++) {
+    bulb(px - 2, py + (i * ph) / ny, i);
+    bulb(px + pw + 2, py + (i * ph) / ny, i);
+  }
+  ctx.font = 'bold 26px monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.shadowColor = theme.trim;
-  ctx.shadowBlur = 14;
-  ctx.fillStyle = theme.trim;
   const last = run.circuit === CIRCUITS.length - 1;
   const title =
     run.mapTarget === 'next-studio'
@@ -1133,11 +952,10 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, strings: M
         ? strings.dome
         : strings.studio.replace('{n}', String(circuit.studio + 1))
       : strings.studio.replace('{n}', String(circuit.studio));
-  ctx.fillText(title, CANVAS_W / 2, oy - 40);
-  ctx.shadowBlur = 0;
+  inked(ctx, title, CANVAS_W / 2, oy - 40, theme.trim, 6);
   // Corridors between neighbours an exit joins.
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#8f7fe0';
+  ctx.lineWidth = 8;
   for (const r of rooms) {
     for (const side of r.exits) {
       const inward = inwardOf(side);
@@ -1152,16 +970,20 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, strings: M
     const c = centreOf(r);
     const visited = run.visited.includes(`${run.circuit}:${r.key}`);
     const current = r.key === run.roomKey;
-    // Steel plaques, the current one lit in the studio's accent.
-    ctx.fillStyle = current ? theme.trim : visited ? '#3a3a42' : r.boss ? '#5a1010' : '#1e1e26';
+    // Lit panels: the current one in the studio's colour, a cleared one switched off.
+    ctx.fillStyle = INK;
+    ctx.fillRect(c.x - 27, c.y - 20, 54, 42);
+    ctx.fillStyle = current ? theme.trim : visited ? '#6a5cb0' : r.boss ? '#ff3b4e' : '#f4efff';
     ctx.fillRect(c.x - 24, c.y - 18, 48, 36);
-    ctx.strokeStyle = current ? '#ffffff' : '#8e8e98';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.fillRect(c.x - 24, c.y - 18, 48, 8);
+    ctx.strokeStyle = current ? '#ffffff' : '#c9c0ff';
     ctx.lineWidth = current ? 2 : 1;
     ctx.strokeRect(c.x - 23.5, c.y - 17.5, 47, 35);
     if (r.boss) {
       drawSprite(ctx, sprite('skull-2', SKULL), c.x, c.y);
     } else if (visited && !current) {
-      ctx.strokeStyle = '#4ade80';
+      ctx.strokeStyle = '#7dffb0';
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(c.x - 8, c.y);
@@ -1183,13 +1005,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, strings: M
   const ease = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
   const tx = a.x + (b.x - a.x) * ease;
   const ty = a.y + (b.y - a.y) * ease;
-  ctx.fillStyle = '#ffd34a';
-  ctx.shadowColor = '#ffd34a';
-  ctx.shadowBlur = 12;
-  ctx.beginPath();
-  ctx.arc(tx, ty, 8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
+  drawLight(ctx, '#fff27a', tx, ty, 30, 30, 0.9);
+  drawSprite(ctx, sprite('player-front-0', PLAYER.front[0]), tx, ty - 4);
 }
 
 /** The prize room's clock and title. */
@@ -1198,18 +1015,24 @@ export function drawDomeHud(ctx: CanvasRenderingContext2D, run: RunState, string
   ctx.font = 'bold 22px monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#f0c040';
-  ctx.shadowColor = '#f0c040';
-  ctx.shadowBlur = 14;
-  ctx.fillText(`${strings.dome}  ${left.toFixed(1)}`, CANVAS_W / 2, ARENA.y + 22);
-  ctx.shadowBlur = 0;
+  const text = `${strings.dome}  ${left.toFixed(1)}`;
+  const w = ctx.measureText(text).width / 2 + 16;
+  ctx.fillStyle = INK;
+  ctx.fillRect(CANVAS_W / 2 - w - 3, ARENA.y + 5, w * 2 + 6, 34);
+  ctx.fillStyle = '#ffd21f';
+  ctx.fillRect(CANVAS_W / 2 - w - 1, ARENA.y + 7, w * 2 + 2, 30);
+  ctx.fillStyle = '#c81e3c';
+  ctx.fillRect(CANVAS_W / 2 - w + 1, ARENA.y + 9, w * 2 - 2, 26);
+  // The last three seconds count down in white on yellow's beat.
+  inked(ctx, text, CANVAS_W / 2, ARENA.y + 23, left < 3 && Math.floor(left * 4) % 2 ? '#ffe95c' : '#ffffff', 4);
 }
 
 /** The expanding ring of a respawn's shockwave. */
 export function drawShock(ctx: CanvasRenderingContext2D, shock: { x: number; y: number; t: number; radius: number } | null): void {
   if (!shock || shock.t >= 0.5) return;
   const k = shock.t / 0.5;
-  ctx.strokeStyle = `rgba(255, 255, 255, ${1 - k})`;
+  drawLight(ctx, '#ffffff', shock.x, shock.y, shock.radius * k, shock.radius * k, 0.8 * (1 - k), 'hard');
+  ctx.strokeStyle = `rgba(47, 111, 255, ${1 - k})`;
   ctx.lineWidth = 6 * (1 - k) + 1;
   ctx.beginPath();
   ctx.arc(shock.x, shock.y, shock.radius * k, 0, Math.PI * 2);
@@ -1218,9 +1041,9 @@ export function drawShock(ctx: CanvasRenderingContext2D, shock: { x: number; y: 
 
 /** A pause card over the floor. */
 export function drawPaused(ctx: CanvasRenderingContext2D, text: string): void {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+  ctx.fillStyle = 'rgba(26, 16, 56, 0.5)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  drawBanner(ctx, text, 1, '#fff', CANVAS_H / 2);
+  drawBanner(ctx, text, 1, '#ffd21f', CANVAS_H / 2);
 }
 
 export { dirIndex, DOOR_W };

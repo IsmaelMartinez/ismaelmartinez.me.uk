@@ -174,7 +174,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     group.add(rain);
   }
 
-  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.7, 0.62, 0.5, 0.13], spray: [0.86, 0.9, 0.95, 0.17], splash: [0.95, 1, 1.05, 0.4] };
+  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.7, 0.62, 0.5, 0.09], spray: [0.86, 0.9, 0.95, 0.17], splash: [0.95, 1, 1.05, 0.4] };
   const CHIP = { stone: [0.74, 0.65, 0.5], blade: [0.13, 0.2, 0.05], soil: [0.12, 0.085, 0.05] };
   const seen: { throttle: number; gear: number; soil: number; flat: number; bend: number }[] = [];
   const fx: Fx = {
@@ -256,7 +256,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
             if (!wet && loose > 0.22) many(70 * loose * clamp(c.vx / 18, 0.6, 1.3), q => fx.puff(x - cos * 0.2 - wx * q, c.y + 0.1, z - sin * 0.2 - wz * q, 'tyre', wx * 0.24 - sin * s * 0.8, wz * 0.24 + cos * s * 0.8, 0.34 + loose * 0.4));
             // Dirt brought back on to the road, and the dust that lies off the line.
             if (!wet && memo.soil > 0.2 && c.vx > 8) many(20 * memo.soil, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'grass', wx * 0.3, wz * 0.3, 0.45));
-            else if (!wet && w > 1 && c.vx > 30 && dist < 90 && Math.abs(c.place.d) + 0.9 > t.half - 1.1) many(16, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'haze', wx * 0.3, wz * 0.3, 0.6));
+            else if (!wet && w > 1 && c.vx > 30 && dist < 90 && Math.abs(c.place.d) + 0.9 > t.half - 0.7) many(9, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'haze', wx * 0.3, wz * 0.3, 0.6));
           }
           if (!mine && !(memo.flat && w < 2)) return;
           const strength = c.pit ? 0 : soft ? 0.72 + Math.random() * 0.2 : memo.soil > 0.08 ? memo.soil * 0.7 : wet ? 0 : clamp((loose - 0.25) * 1.6, 0, 1);

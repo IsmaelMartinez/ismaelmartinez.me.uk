@@ -58,7 +58,7 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
     const pod = team.livery === 'plain' ? '#f3f1ea' : ink(podColour(team));
     text(one, X(-0.28), Y(0.24), q * 0.17, size * 0.25, pod);
     text(two, X(-0.98), Y(0.66), q * 0.11, size * 0.14, ink(coverColour(team)));
-    text(String(number), X(1.28), Y(0.4), q * 0.17, size * 0.07, ink(noseColour(team)));
+    text(String(number), X(1.16), Y(0.3), q * 0.1, size * 0.05, ink(noseColour(team)));
     // Endplates of both wings.
     c.fillStyle = accent;
     text(one, X(-2.1), Y(0.72), q * 0.07, size * 0.095, ink(wingColour(team)));

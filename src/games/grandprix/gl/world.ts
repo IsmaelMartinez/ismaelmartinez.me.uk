@@ -145,7 +145,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         // Under the road and its verges the land steps down out of sight.
         if (near[k] < wall + GRID * 0.75) drop[k] = near[k] < wall ? 2.2 : 0.7;
         const at = fromLine(t, i * DS);
-        if (side * pits > 0 && at > L.off - 8 && at < L.on + 8 && near[k] < Math.max(outerAt(t, at), at > -132 && at < 112 ? wall + 25 : 0) + GRID * 0.7) drop[k] = Math.max(drop[k], 0.8);
+        if (side * pits > 0 && at > L.off - 8 && at < L.on + 8 && near[k] < Math.max(outerAt(t, at), at > -180 && at < 118 ? wall + 25 : 0) + GRID * 0.7) drop[k] = Math.max(drop[k], 0.8);
       }
     }
   }
@@ -714,9 +714,33 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       }
       const lamp = beside(t, q + 3, pits, G + 10.5, 3.1);
       P(q).box(lamp[0], lamp[1], lamp[2], heading(q + 3), 7, 0.08, 0.35, [3.2, 3.3, 3.5], 0.5, GLOW, false);
-      const c = beside(t, q + 3, pits, G + 11, 0);
       const team: V3[] = [[0.5, 0.05, 0.04], [0.04, 0.12, 0.42], [0.55, 0.42, 0.03], [0.05, 0.3, 0.15], [0.6, 0.6, 0.58]];
-      P(q).box(c[0] + roll(-1, 1), c[1], c[2] + roll(-1, 1), heading(q) + pits * 1.45, 4.1, 0.6, 1.1, team[Math.floor(rng() * 5)], 0.35);
+      // Somebody works here: panels in the tenant's colour, a bench under them, drawers, tyres and a trolley of fuel cans.
+      const mine = team[Math.floor(rng() * 5)];
+      const h = heading(q + 3);
+      const put = (e: number, o: number, up: number, along: number, tall: number, deep: number, colour: V3, rough = 0.5, metal = 0): void => {
+        const at = beside(t, q + 3, pits, G + o, up);
+        P(q).box(at[0] + Math.cos(h) * e, at[1], at[2] + Math.sin(h) * e, h, along, tall, deep, colour, rough, metal, false);
+      };
+      put(0, 13.9, 0, 11, 1.05, 0.08, mine);
+      put(0, 13.9, 1.05, 11, 0.09, 0.1, WHITE.color);
+      put(0, 13.9, 2.35, 11, 0.5, 0.08, mine);
+      put(-2.2, 13.4, 0.82, 5, 0.06, 0.8, [0.32, 0.33, 0.35], 0.3, 0.6);
+      for (const e of [-4.4, -2.2, 0]) put(e, 13.45, 0, 0.7, 0.8, 0.62, mine, 0.35);
+      for (const e of [-4.4, -2.2, 0]) for (const up of [0.2, 0.4, 0.6]) put(e, 13.12, up, 0.62, 0.015, 0.03, STEEL.color, 0.3, 0.8);
+      put(-3.4, 13.6, 0.88, 0.5, 0.36, 0.05, [0.03, 0.03, 0.035]);
+      put(-1.2, 13.4, 0.88, 0.9, 0.22, 0.4, [0.5, 0.06, 0.05], 0.4);
+      for (let e = 0; e < 3; e++) for (let up = 0; up < 4 - e; up++) {
+        const at = beside(t, q + 3, pits, G + 13.2, up * 0.37);
+        const x = 2.3 + e * 0.78;
+        P(q).pole(at[0] + Math.cos(h) * x, at[1], at[2] + Math.sin(h) * x, 0.34, 0.35, [0.022, 0.022, 0.024], 0.85, 0, 14);
+        P(q).lid(at[0] + Math.cos(h) * x, at[1] + 0.35, at[2] + Math.sin(h) * x, 0.34, [0.025, 0.025, 0.027], 0.85, 14);
+        P(q).lid(at[0] + Math.cos(h) * x, at[1] + 0.352, at[2] + Math.sin(h) * x, 0.17, [0.4, 0.4, 0.42], 0.4, 10);
+      }
+      // A swept floor with the car's place marked on it.
+      for (const e of [-1.15, 1.15]) put(0, 10.4 + e, 0.02, 4.6, 0.015, 0.09, WHITE.color, 0.7);
+      put(-3.9, 10.2, 0, 1.1, 0.75, 0.6, mine, 0.35);
+      put(-3.9, 10.2, 0.75, 1.16, 0.05, 0.66, [0.05, 0.05, 0.055], 0.6);
       for (let m = 0; m < 2; m++) {
         const w = beside(t, q + 1 + m * 3, pits, G + roll(8.2, 10), 0.02);
         person(w, heading(q) - pits * roll(1, 2.2), team[Math.floor(rng() * 5)], [0.06, 0.06, 0.08], team[Math.floor(rng() * 5)]);
@@ -771,6 +795,9 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     poly(yard);
     buildPitLane({ t, mats, P, signs, fence, add, strip, person, heading, from, to });
     for (let q = Math.floor(L.off / DS); q < L.on / DS; q += 4) claim([flat(q, pits, pitWall(t, q * DS)), flat(q + 4, pits, pitWall(t, q * DS + 8)), flat(q + 4, pits, outerAt(t, q * DS + 8) + 1), flat(q, pits, outerAt(t, q * DS) + 1)]);
+    // Nothing stands in front of the board that points the way in.
+    const board = Math.floor(L.off / DS);
+    claim([flat(board - 45, pits, half), flat(board + 4, pits, half), flat(board + 4, pits, outerAt(t, L.off) + 9), flat(board - 45, pits, half + 14)]);
     garages.forEach(claim);
     terraces(site);
     landmarks(site);
@@ -908,7 +935,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         const f = (p: number): number => (s < 0 ? u0 + (u1 - u0) * (p / 8) : u1 - (u1 - u0) * (p / 8));
         // Face up on either side of the road.
         const [near, far, lo, hi] = s < 0 ? [2, 4.4, v1, v0] : [4.4, 2, v0, v1];
-        boards.at(q).quad(at(e, near), at(e + 2, near), at(e + 2, far), at(e, far), [1, 1, 1], 0.95, 0, [f(e), lo, f(e + 2), lo, f(e + 2), hi, f(e), hi], [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+        boards.at(q).quad(at(e, near), at(e + 2, near), at(e + 2, far), at(e, far), [0.46, 0.5, 0.42], 1, 0, [f(e), lo, f(e + 2), lo, f(e + 2), hi, f(e), hi], [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
       }
     }
     if (Math.abs(t.k[i]) < 0.002) banner(i, 6, side as 1 | -1, 0.35, street ? 1.0 : 0.98, Math.floor(noise2(i, 1.5) * STRIPS), 0.9);

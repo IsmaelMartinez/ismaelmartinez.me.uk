@@ -421,6 +421,15 @@ strut('tearoff', onhead(60, 4, 0.02), onhead(70, 3, 0.05), 0.007, 0.002, 'nut', 
 # The arms are apart from the rest: the player's are moved by the game to follow the wheel.
 def limb(name, pts, radii, mat, n=12, group='driver', mirror=True):
     verts, faces = [], []
+    # Through the points in a curve, not from one to the next: a finger has no corners.
+    P, R = [Vector(p) for p in pts], list(radii); pts, radii = [], []
+    for i in range(len(P) - 1):
+        a, b, c, d = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, len(P) - 1)]
+        for q in range(3):
+            u = q / 3
+            pts.append(0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3)); radii.append(R[i] + (R[i + 1] - R[i]) * u)
+    pts.append(P[-1]); radii.append(R[-1])
+    if group == 'steer': pts.append(P[-1] + (P[-1] - P[-2]).normalized() * radii[-1] * 0.6); radii.append(radii[-1] * 0.45)
     for i, p in enumerate(pts):
         p = Vector(p); d = (Vector(pts[min(i + 1, len(pts) - 1)]) - Vector(pts[max(i - 1, 0)])).normalized()
         s = d.cross(Vector((0, 0, 1))).normalized(); u = s.cross(d)
@@ -465,7 +474,7 @@ for y, z, mat in ((0.048, 0.030, 'lamp'), (-0.048, 0.030, 'nut'), (0.052, -0.012
     add('button', v, [tuple(range(10)), tuple(range(19, 9, -1))] + [(k, (k + 1) % 10, (k + 1) % 10 + 10, k + 10) for k in range(10)], mat, group='steer')
 # Gloves closed round the rim at a quarter to three: a palm, four fingers over the front, a thumb along the top.
 def blob(name, at, r, mat):
-    vs, fs, nu, nv = [], [], 14, 9
+    vs, fs, nu, nv = [], [], 18, 12
     for j in range(nv + 1):
         b = math.pi * j / nv - math.pi / 2
         for k in range(nu):
@@ -476,7 +485,8 @@ def blob(name, at, r, mat):
             fs.append((j * nu + k, j * nu + (k + 1) % nu, (j + 1) * nu + (k + 1) % nu, (j + 1) * nu + k))
     add(name, vs, fs, mat, group='steer')
 for sy in (1, -1):
-    blob('palm', (sy * 0.148, 0.004, -0.018), (0.024, 0.043, 0.030), 'glove')
+    blob('palm', (sy * 0.150, 0.002, -0.022), (0.021, 0.044, 0.026), 'glove')
+    for k in range(4): blob('knuckle', (sy * 0.160, 0.034 - 0.0215 * k, -0.018), (0.0135, 0.0125, 0.0135), 'glove')
     blob('cuff', (sy * 0.150, -0.022, -0.052), (0.031, 0.031, 0.030), 'suit')
     for k in range(4):
         z = 0.034 - 0.0215 * k
@@ -548,16 +558,34 @@ def project(ob):
     """Right side, left side and top strips of the livery sheet."""
     me = ob.data
     uv = me.uv_layers.new(name='UVMap')
+    # A face goes with most of its neighbours, so that the seam between two strips runs clean instead of in teeth.
+    kind = [0 if p.normal.z < -0.70 else 1 if p.normal.z > 0.70 else 2 if p.normal.y < 0 else 3 for p in me.polygons]
+    if ob.name.startswith('pod'): kind = [1 if p.normal.z > 0.3 else k for p, k in zip(me.polygons, kind)]
+    at = [[] for _ in me.vertices]
     for p in me.polygons:
-        n = p.normal
+        for v in p.vertices: at[v].append(p.index)
+    for _ in range(6):
+        new = list(kind)
+        for p in me.polygons:
+            votes = [0] * 4
+            for v in p.vertices:
+                for q in at[v]: votes[kind[q]] += 1 if q != p.index else 0
+            best = max(range(4), key=lambda k: votes[k])
+            if {best, kind[p.index]} != {2, 3} and votes[best] > votes[kind[p.index]] + 1: new[p.index] = best
+        if new == kind: break
+        kind = new
+    plain = ob.name.startswith('mirrorpod')
+    for p in me.polygons:
         for li in p.loop_indices:
             v = me.vertices[me.loops[li].vertex_index].co
             along = (v.x + 2.45) / 4.9
-            if n.z < -0.70:  # undersides take the colour of that station and none of the lettering
+            if plain:  # too small for a pattern: one colour all round
+                uv.data[li].uv = ((0.2 + 2.45) / 4.9, (0.6 + 1.1) / 2.2 * 0.5)
+            elif kind[p.index] == 0:  # undersides take the colour of that station and none of the lettering
                 uv.data[li].uv = (along, (1.03 + 1.1) / 2.2 * 0.5)
-            elif n.z > 0.70:
+            elif kind[p.index] == 1:
                 uv.data[li].uv = (along, (v.y + 1.1) / 2.2 * 0.5)
-            elif n.y < 0:
+            elif kind[p.index] == 2:
                 uv.data[li].uv = (along, 0.75 + v.z / 1.12 * 0.25)
             else:
                 uv.data[li].uv = (1 - along, 0.5 + v.z / 1.12 * 0.25)

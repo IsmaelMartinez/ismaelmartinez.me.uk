@@ -201,7 +201,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       const glass = part('body').find(p => p.material === 'mirror');
       if (glass) near.add(mesh(keep(mirrorUv(glass.geometry.clone())), keep(mirrorGlass(rear)), false));
       const face = part('body').find(p => p.material === 'dash');
-      if (face) near.add(mesh(keep(dashUv(face.geometry.clone())), keep(new THREE.MeshBasicMaterial({ name: 'dash', map: dash.texture, side: THREE.DoubleSide, color: 0xcccccc })), false));
+      if (face) near.add(mesh(keep(dashUv(face.geometry.clone())), keep(mirrorGlass(dash.texture)), false));
     } else near.add(mesh(wheel, trims, false));
     far.add(crew('driver_far', 'arms_far'));
 

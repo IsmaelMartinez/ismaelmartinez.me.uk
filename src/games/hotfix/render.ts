@@ -176,7 +176,7 @@ export function drawCar(ctx: Ctx, car: Car, clock: number): void {
   const hurt = 1 - Math.max(0, car.hp) / CAR_SPECS[car.kind].hp;
   const wear = car.dead > 0 ? 3 : hurt > 0.6 ? 2 : hurt > 0.25 ? 1 : 0;
   // The run's taxi black is nearly the shadows' own; a cab in the sun is a shade up from it.
-  ctx.drawImage(carSprite(car.kind, car.kind === 'taxi' ? '#33333f' : car.color, wear), -20, -12, 40, 24);
+  ctx.drawImage(carSprite(car.kind, car.color === '#111827' ? '#33333f' : car.color, wear), -20, -12, 40, 24);
   if (car.kind === 'panda' && !car.dead) {
     const flash = Math.floor(clock * 6) % 2 === 0;
     const on = car.driver === 'cop';

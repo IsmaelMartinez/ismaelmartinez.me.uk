@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import type { Assets } from './assets';
 import type { SkyRig } from './sky';
-import { Chunks, CHUNK, Soup, beside, sweep, type Finish, type V3 } from './build';
+import { Chunks, CHUNK, FRONT, Soup, beside, sweep, wall as front, type Finish, type V3 } from './build';
 import { createTroupe, type Pose } from './figure';
-import { buildings, countryside, landmarks, terraces, waters, type Site } from './around';
+import { buildings, countryside, landmarks, stairs, terraces, waters, type Site } from './around';
 import { COVER, coverTint, type Land } from './land';
 import { createBoards, createFence, hoardingUv, signUv, stripUv, HOARDINGS, STRIPS, STRIP_START } from './boards';
 import { createSurfaces, type GroundMap, type Surfaces } from './materials';
@@ -585,7 +585,12 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     });
     const steel: Finish = { color: [0.3, 0.32, 0.36], rough: 0.7, metal: 0.2 };
     sweep(t, P, { from, span, step: 2, side, shape: [[4.2, -3], [4.2, 2.3], [4.4, 2.3], [4.4, 2.0]], finish: [CONCRETE] });
-    sweep(t, P, { from, span, step: 2, side, shape: [[4.4 + deep, 1.9 + rise], [4.6 + deep, 1.9 + rise + (roof ? 4.6 : 1.1)], [4.8 + deep, 1.9 + rise + (roof ? 4.6 : 1.1)], [4.8 + deep, -4]], finish: [steel] });
+    sweep(t, P, { from, span, step: 2, side, shape: [[4.4 + deep, 1.9 + rise], [4.6 + deep, 1.9 + rise + (roof ? 4.6 : 1.1)], [4.8 + deep, 1.9 + rise + (roof ? 4.6 : 1.1)]], finish: [steel] });
+    for (let q = 0; q < span; q += 6) {
+      const [a, b] = [q, Math.min(span, q + 6)].map(e => beside(t, from + e, side, 4.8 + deep, 0));
+      const over = 1.9 + rise + (roof ? 4.6 : 1.1);
+      front(facade.at(from + q), [a[0], a[2]], [b[0], b[2]], [a[1] - 4, b[1] - 4], [a[1] + over, b[1] + over], FRONT.steel, [0.62, 0.66, 0.72]);
+    }
     if (roof) {
       const y = 2 + rise + 4.6;
       const colour: Finish = { color: rng() < 0.5 ? [0.66, 0.67, 0.68] : [0.1, 0.2, 0.42], rough: 0.5, metal: 0.2 };
@@ -608,7 +613,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const b = beside(t, from + q, side, 4.8 + deep, -4);
       const c = beside(t, from + q, side, 4.8 + deep, 2 + rise);
       const d = beside(t, from + q, side, 4.2, 2.1);
-      P(from + q).quad(a, b, c, d, CONCRETE.color);
+      stairs(facade.at(from + q), P(from + q), [a[0], a[2]], [b[0], b[2]], [a[1], b[1]], d[1], c[1] - d[1]);
     }
     for (let q = 0; q < span; q += 4) {
       const e = Math.min(span, q + 4);
@@ -699,6 +704,39 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const foot = [0, 6].map(e => beside(t, q + e, pits, 7, 0)).concat([6, 0].map(e => beside(t, q + e, pits, 21, 0)));
       garages.push(foot.map(p => [p[0], p[2]]));
       shade(foot.map(p => [p[0], p[2]]), 7.4);
+    }
+    // The building's two ends: sheeted, with a way in and a window upstairs. The back gets doors and windows of its own.
+    const built = (q: number): boolean => q >= from && q < to && (q - from) % 6 === 0 && fits(q);
+    for (let q = from; q < to; q += 6) {
+      if (!built(q)) continue;
+      const sheet: V3 = [0.86, 0.86, 0.84];
+      for (const [e, out] of [[0, -1], [6, 1]]) {
+        if (built(q + (out < 0 ? -6 : 6))) continue;
+        const i = q + e;
+        const a = heading(i);
+        const at = (o: number, up: number, by = 0): V3 => {
+          const p = beside(t, i, pits, o, up);
+          return [p[0] + Math.cos(a) * out * (0.4 + by), p[1], p[2] + Math.sin(a) * out * (0.4 + by)];
+        };
+        const [c, d] = [at(7.7, 0), at(21.05, 0)];
+        front(facade.at(i), [c[0], c[2]], [d[0], d[2]], [c[1] - 1, d[1] - 3], [c[1] + 7.1, d[1] + 7.6], FRONT.steel, sheet);
+        const slab = (o: number, up: number, w: number, h: number, thick: number, colour: V3, rough = 0.6): void => {
+          const p = at(o, up, thick / 2);
+          P(i).box(p[0], p[1], p[2], a, thick, h, w, colour, rough, 0, false);
+        };
+        slab(14.4, 3.45, 13.5, 0.5, 0.16, [0.55, 0.06, 0.05]);
+        slab(14.4, -0.5, 13.5, 1.1, 0.14, [0.42, 0.41, 0.39], 0.9);
+        slab(11, 4.5, 4.4, 1.7, 0.12, WHITE.color);
+        slab(11, 4.6, 4.2, 1.5, 0.15, GLASS.color, 0.12);
+        slab(18.6, 0, 1.3, 2.4, 0.18, [0.1, 0.14, 0.24]);
+        slab(11.6, 0, 4, 3, 0.18, [0.34, 0.35, 0.37], 0.5);
+        for (let r = 0.5; r < 3; r += 0.5) slab(11.6, r, 4, 0.05, 0.21, [0.12, 0.12, 0.13]);
+      }
+      const [c, d] = [beside(t, q, pits, 21.06, 0), beside(t, q + 6, pits, 21.06, 0)];
+      front(facade.at(q), [c[0], c[2]], [d[0], d[2]], [c[1] - 3, d[1] - 3], [c[1] + 7.65, d[1] + 7.65], FRONT.steel, sheet);
+      const w = beside(t, q + 3, pits, 21.1, 0);
+      P(q).box(w[0], w[1] + 4.6, w[2], heading(q + 3), 8, 1.4, 0.12, GLASS.color, 0.12, 0, false);
+      if (q % 12) P(q).box(w[0], w[1] - 0.5, w[2], heading(q + 3), 3.6, 3.5, 0.14, [0.34, 0.35, 0.37], 0.5, 0, false);
     }
     // The pit lane and paddock are paved.
     g.globalCompositeOperation = 'lighter';
@@ -952,20 +990,11 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const ground = Math.min(...foot.map(p => landAt(p[0], p[1]))) - 1.5;
       const tall = floors * 3 + 1.5;
       const tint = PAINT[Math.floor(rng() * PAINT.length)];
-      const tile = riviera ? (rng() < 0.86 ? Math.floor(rng() * 3) : 3) : rng() < 0.6 ? 3 : Math.floor(rng() * 3);
+      const tile = riviera ? (rng() < 0.9 ? Math.floor(rng() * 3) : FRONT.flats) : rng() < 0.6 ? 3 : Math.floor(rng() * 3);
       for (let k = 0; k < 4; k++) {
         const p = foot[k];
         const q = foot[(k + 1) % 4];
-        const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        const parts = Math.max(1, Math.round(len / 12));
-        for (let m = 0; m < parts; m++) {
-          const f = (r: number): number[] => [p[0] + (q[0] - p[0]) * r, p[1] + (q[1] - p[1]) * r];
-          const A = f(m / parts);
-          const B = f((m + 1) / parts);
-          const u0 = tile / 4 + 0.001;
-          const u1 = (tile + 1) / 4 - 0.001;
-          soup.quad([B[0], ground, B[1]], [A[0], ground, A[1]], [A[0], ground + tall, A[1]], [B[0], ground + tall, B[1]], tint, 0.8, 0, [u1, 0, u0, 0, u0, tall / 12, u1, tall / 12]);
-        }
+        front(soup, p, q, [ground, ground], [ground + tall, ground + tall], tile, tint);
       }
       const y = ground + tall;
       if (riviera && tile < 3 && rng() < 0.75) {

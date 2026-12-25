@@ -189,7 +189,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go): 
       row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])),
       row(T.line, 'line', flag), row(T.autoBrake, 'autoBrake', flag),
       row(T.weather, 'weather', skies(T)), row(T.damage, 'damage', flag),
-      row(T.rear, 'rear', flag), row(T.autoGas, 'autoGas', flag),
+      row(T.rear, 'rear', flag), row(T.shine, 'shine', flag), row(T.autoGas, 'autoGas', flag),
       row(T.gears, 'manual', [[false, T.auto], [true, T.manual]]),
       row(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]),
       row(T.quality, 'quality', [['low', T.low], ['medium', T.medium], ['high', T.high]]),

@@ -4,6 +4,7 @@
  * only the pattern of each surface is ours.
  */
 import * as THREE from 'three';
+import type { ShineUniforms } from './shine';
 import type { Assets } from './assets';
 import type { CircuitDef } from '../circuits';
 import { POOL } from '../track';
@@ -37,6 +38,8 @@ export interface Surfaces {
   far: THREE.Material;
   /** Car materials: lit through the same baked shade as the road, and masked out of the motion blur when they are the player's. */
   car<T extends THREE.Material>(m: T, fin: boolean, still: boolean): T;
+  /** What the wet road reflects, filled in by `shine.ts`. */
+  shine: ShineUniforms;
   /** Shared by every material that moves: seconds. */
   time: { value: number };
   dress<T extends THREE.Material>(m: T, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void): T;
@@ -46,6 +49,7 @@ export interface Surfaces {
 export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, boards: THREE.Texture, fence: THREE.Texture): Surfaces {
   const id = ++build;
   const time = { value: 0 };
+  const shine: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
   const vec3 = (c: { r: number; g: number; b: number }): string => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
   const sunDir = `vec3(${sky.sun.x.toFixed(5)}, ${sky.sun.y.toFixed(5)}, ${sky.sun.z.toFixed(5)})`;
   const made: THREE.Material[] = [];
@@ -111,8 +115,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
 
   const road = dress(new THREE.MeshStandardMaterial({ name: 'road', roughness: 0.85, metalness: 0 }), s => {
     worldPos(s, 'attribute vec4 aRoad; attribute vec2 aMore; attribute vec2 aPool; varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;', 'vRoad = aRoad; vMore = aMore; vPool = aPool;');
+    Object.assign(s.uniforms, shine);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;')
+      .replace('#include <common>', '#include <common>\nvarying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;\nuniform sampler2D shineMap; uniform mat4 shineMat; uniform vec4 shinePlane; uniform float shineOn;')
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
@@ -197,7 +202,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // And the puddles the car can feel, in the same places (waterAt).
         float puddle = ${wet}.0 * vPool.x * smoothstep(${(POOL * 1.02).toFixed(2)}, ${(POOL * 0.6).toFixed(2)}, abs(d - vPool.y) + (mid - 0.5) * 2.6);
         pool = max(pool, smoothstep(0.12, 0.4, puddle));
-        tar *= 1.0 - ${wet}.0 * (0.45 + 0.25 * smoothstep(0.12, 0.4, puddle));
+        tar *= 1.0 - ${wet}.0 * (0.45 + 0.25 * smoothstep(0.12, 0.4, puddle)) * (1.0 - 0.75 * isPaint);
         diffuseColor.rgb = tar;`
       )
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = tar * vec3(1.9, 1.3, 0.72) * indoors * (0.62 + 0.38 * cos(vRoad.x * 0.62832)) * (0.55 + 0.45 * abs(d) / half_);')
@@ -215,6 +220,30 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         #endif`
       );
     shaded(s);
+    if (wet) s.fragmentShader = s.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      /* glsl */ `
+      // The world upside down in the water. A film of it on rough tarmac only smears what it shows,
+      // and always up and down; standing water is a mirror with rings on it.
+      float level = abs(dot(shinePlane.xyz, vW) + shinePlane.w);
+      // Rough tarmac throws a little of the whole sky back whatever stands in front of it, and paint more of its own white.
+      float seen = shineOn * mix(0.86, 1.0, pool) * (1.0 - 0.45 * isPaint) * (1.0 - smoothstep(0.5, 2.6, level)) * (1.0 - indoors);
+      if (seen > 0.0) {
+        vec4 sp = shineMat * vec4(vW, 1.0);
+        vec2 at = sp.xy / sp.w;
+        vec3 bent = (vec4(normal - nonPerturbedNormal, 0.0) * viewMatrix).xyz;
+        at += vec2(bent.x + bent.z, bent.y - bent.x + bent.z) * mix(0.05, 0.16, pool);
+        float smear = mix(0.055, 0.006, pool);
+        float lod = mix(3.2, 0.4, pool);
+        float j = hash(gl_FragCoord.xy * 0.37) - 0.5;
+        vec3 up = vec3(0.0);
+        for (int k = -2; k <= 2; k++) up += min(textureLod(shineMap, clamp(at + vec2(0.0, (float(k) + j) * smear * 0.5), 0.002, 0.998), lod).rgb, vec3(12.0)) * (k == 0 ? 0.28 : abs(k) == 1 ? 0.22 : 0.14);
+        float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), nonPerturbedNormal), 0.0, 1.0), 5.0);
+        float gloss = (0.02 + 0.98 * graze) * mix(0.62, 0.95, pool);
+        outgoingLight += (up * gloss - reflectedLight.indirectSpecular) * seen;
+      }
+      #include <opaque_fragment>`
+    );
   });
 
   const kerb = dress(new THREE.MeshStandardMaterial({ name: 'kerb', roughness: def.wet ? 0.25 : 0.6 }), s => {
@@ -274,6 +303,26 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         col = mix(col, grit, gv);
         float tv = smoothstep(0.40, 0.58, sh.g + (blade - 0.5) * 0.12);
         col = mix(col, vec3(0.135, 0.135, 0.138) * (0.6 + 0.7 * texture2D(detail, vW.xz * 0.3).r), tv);
+        // Ground too steep to pave or to mow: a wall of cut stone in a town, bare rock and earth in the country.
+        vec3 slope = normalize(cross(dFdx(vW), dFdy(vW)));
+        float steep = smoothstep(0.80, 0.62, abs(slope.y));
+        if (steep > 0.0) {
+          vec2 su = vec2(abs(slope.x) > abs(slope.z) ? vW.z : vW.x, vW.y);
+          float rough1 = texture2D(detail, su * vec2(0.11, 0.16)).b;
+          float rough2 = texture2D(detail, su * vec2(0.021, 0.034) + 0.37).b;
+          ${def.street ? /* glsl */ `
+          vec2 course = su / vec2(1.15, 0.55);
+          course.x += 0.5 * mod(floor(course.y), 2.0) + 0.3 * hash(vec2(floor(course.y), 3.0));
+          vec2 f = abs(fract(course) - 0.5);
+          float fade = 1.0 - smoothstep(30.0, 120.0, vViewPosition.z);
+          float mortar = max(smoothstep(0.45, 0.49, f.x), smoothstep(0.42, 0.48, f.y)) * fade;
+          vec3 stone = vec3(0.34, 0.30, 0.235) * (0.62 + 0.62 * rough1 + 0.7 * (rough2 - 0.5)) * (1.0 + 0.34 * (hash(floor(course)) - 0.5) * fade);
+          stone *= 1.0 - 0.5 * mortar;
+          stone = mix(stone, vec3(0.075, 0.095, 0.035) * (0.5 + rough1), smoothstep(0.60, 0.74, rough2) * 0.8);` : /* glsl */ `
+          vec3 stone = mix(vec3(0.20, 0.165, 0.115), turf * 1.1, smoothstep(0.42, 0.6, rough2)) * (0.55 + 0.9 * rough1);`}
+          col = mix(col, stone, steep);
+          tv *= 1.0 - steep;
+        }
         #if ${wet}
           col *= 0.62;
         #endif
@@ -450,7 +499,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }));
 
   return {
-    road, kerb, ground, wall, props, boards: boardsMat, crowd, facade, fence: fenceMat, trees, tufts, water, far, car, time, dress,
+    road, kerb, ground, wall, props, boards: boardsMat, crowd, facade, fence: fenceMat, trees, tufts, water, far, car, shine, time, dress,
     dispose() {
       for (const m of made) m.dispose();
       map.texture.dispose();

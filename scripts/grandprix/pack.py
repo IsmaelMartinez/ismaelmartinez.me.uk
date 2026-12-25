@@ -89,7 +89,7 @@ def trees():
     save('trees', col, 84); save('trees-n', nor, 78)
 
 def facades():
-    t = [cv2.resize(cv2.imread(f'{REN}/facade{k}.png'), (512, 512), interpolation=cv2.INTER_AREA) for k in range(4)]
+    t = [cv2.resize(cv2.imread(f'{REN}/facade{k}.png'), (512, 512), interpolation=cv2.INTER_AREA) for k in range(8)]
     save('facades', np.hstack(t), 82)
 
 def crowd():

@@ -4,7 +4,7 @@
  * few things a circuit is recognised by.
  */
 import * as THREE from 'three';
-import { Soup, type V3 } from './build';
+import { FRONT, Soup, wall, type V3 } from './build';
 import { COVER, coverTint, type Land } from './land';
 import type { Surfaces } from './materials';
 import { clamp } from '../../engine/math';
@@ -28,6 +28,18 @@ export interface Site {
 
 const inside = (b: Site['box'], x: number, z: number, by = 0): boolean => x > b.x0 + by && x < b.x1 - by && z > b.z0 + by && z < b.z1 - by;
 const WARM = new Set(['mexico', 'interlagos', 'montmelo', 'imola', 'monaco', 'monza', 'estoril', 'hungaroring']);
+
+/** What people live in, country by country: the fronts of the houses and of the taller blocks, as often as they are listed. */
+const { shutters, balconies, plaster, glass, brick, flats, render } = FRONT;
+const RIVIERA = { homes: [shutters, balconies, plaster], blocks: [shutters, balconies, plaster, balconies, flats, glass] };
+const LATIN = { homes: [shutters, plaster, plaster, render], blocks: [flats, flats, balconies, glass] };
+const CENTRAL = { homes: [render, render, render, brick], blocks: [flats, render, glass] };
+const NEW_WORLD = { homes: [render, flats, render], blocks: [flats, flats, glass, flats] };
+const FRONTS: Partial<Record<string, { homes: number[]; blocks: number[] }>> = {
+  monaco: RIVIERA, montmelo: LATIN, imola: LATIN, monza: LATIN, estoril: LATIN, mexico: NEW_WORLD, interlagos: NEW_WORLD, kyalami: { homes: [render, brick, render], blocks: [flats, glass, brick] },
+  silverstone: { homes: [brick, brick, render], blocks: [brick, glass] }, montreal: { homes: [brick, render], blocks: [flats, glass, brick, glass] },
+  adelaide: { homes: [brick, render, render], blocks: [glass, flats, brick] }, suzuka: { homes: [render, flats, render], blocks: [flats, flats, glass] }
+};
 
 /** A sheet of ground over a lattice, leaving out the cells that `skip` names. */
 function sheet(x0: number, z0: number, step: number, nx: number, nz: number, at: (x: number, z: number) => { y: number; c: V3 }, skip: (x: number, z: number) => boolean): THREE.BufferGeometry {
@@ -97,6 +109,8 @@ export function countryside(s: Site): void {
   // A city does not stop at the edge of the map.
   if (town > 0.45) {
     const soup = new Soup();
+    const roofs = new Soup();
+    const fronts = (FRONTS[t.id] ?? CENTRAL).blocks;
     const cx = (land.x0 + land.x1) / 2;
     const cz = (land.z0 + land.z1) / 2;
     const r0 = Math.min(land.x1 - land.x0, land.z1 - land.z0) / 2;
@@ -110,9 +124,19 @@ export function countryside(s: Site): void {
       if (land.sea !== null && y < land.sea + 4) continue;
       const high = noise2(x / 600, z / 600) > 0.66 && s.rng() < 0.3;
       const v = 0.42 + 0.3 * s.rng();
-      soup.box(x, y - 6, z, s.rng() * 1.5, 14 + s.rng() * 22, (high ? 24 + s.rng() * 34 : 5 + s.rng() * 8) + 6, 12 + s.rng() * 14, [v, v * 0.95, v * 0.88], 0.9, 0, false);
+      const turn = s.rng() * 1.5;
+      const [l, w] = [7 + s.rng() * 11, 6 + s.rng() * 7];
+      const top = y + (high ? 24 + s.rng() * 34 : 5 + s.rng() * 8);
+      const [c, n] = [Math.cos(turn), Math.sin(turn)];
+      const foot = [[-l, -w], [l, -w], [l, w], [-l, w]].map(([p, q]) => [x + c * p - n * q, z + n * p + c * q]);
+      const tile = fronts[Math.floor(s.rng() * fronts.length)];
+      const tint: V3 = [v + 0.3, v * 0.95 + 0.3, v * 0.88 + 0.3];
+      for (let e = 0; e < 4; e++) wall(soup, foot[e], foot[(e + 1) % 4], [y - 6, y - 6], [top, top], tile, tint, 2);
+      const lid = foot.map(p => [p[0], top, p[1]] as V3);
+      roofs.quad(lid[0], lid[1], lid[2], lid[3], [v * 0.8, v * 0.76, v * 0.7], 0.9, 0, undefined, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
     }
-    s.add(soup.geometry(), s.mats.props, false, false);
+    s.add(roofs.geometry(), s.mats.props, false, false);
+    s.add(soup.geometry(), s.mats.facade, false, false);
   }
 }
 
@@ -192,6 +216,64 @@ const within = (foot: number[][], x: number, z: number): boolean => {
   return odd;
 };
 
+/** Paint for steel sheds, and the colour of their trim and doors. */
+const SHED: [V3, V3][] = [
+  [[0.84, 0.85, 0.86], [0.08, 0.16, 0.34]], [[0.8, 0.76, 0.66], [0.28, 0.12, 0.07]], [[0.5, 0.58, 0.66], [0.6, 0.6, 0.58]], [[0.62, 0.66, 0.6], [0.09, 0.2, 0.13]], [[0.88, 0.87, 0.82], [0.42, 0.07, 0.05]]
+];
+const DARK_GLASS: V3 = [0.03, 0.04, 0.05];
+
+/** A shed: a concrete foot, painted steel sheet, a band at the eaves, doors to drive through, and a strip of windows. */
+function shed(walls: Soup, trim: Soup, foot: number[][], ground: number, y: number, roll: number, close: boolean): void {
+  const [paint, dark] = SHED[Math.floor(roll * SHED.length)];
+  const m = foot.length;
+  const turn = foot.reduce((q, p, k) => q + p[0] * foot[(k + 1) % m][1] - foot[(k + 1) % m][0] * p[1], 0) > 0 ? 1 : -1;
+  const floor = ground + 1.2;
+  const tall = y - floor;
+  for (let k = 0; k < m; k++) {
+    const p = foot[k];
+    const q = foot[(k + 1) % m];
+    const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (long < 0.3) continue;
+    const d = [(q[0] - p[0]) / long, (q[1] - p[1]) / long];
+    const n = [d[1] * turn, -d[0] * turn];
+    wall(walls, p, q, [ground, ground], [y, y], FRONT.steel, paint, close ? 24 : 4);
+    if (!close) continue;
+    const a = Math.atan2(d[1], d[0]);
+    const mid = (f: number, out: number): [number, number] => [p[0] + d[0] * f + n[0] * out, p[1] + d[1] * f + n[1] * out];
+    const slab = (f: number, up: number, l: number, h: number, thick: number, c: V3, rough = 0.6, metal = 0): void => {
+      const [x, z] = mid(f, thick / 2);
+      trim.box(x, up, z, a, l, h, thick, c, rough, metal, false);
+    };
+    slab(long / 2, ground, long + 0.1, 2.1, 0.12, [0.42, 0.41, 0.39], 0.9);
+    slab(long / 2, y - 0.55, long + 0.3, 0.75, 0.2, dark);
+    if (long < 7 || tall < 3) continue;
+    const bays = Math.max(1, Math.floor(long / 13));
+    const door = Math.min(4.2, tall - 1);
+    const doors = Math.floor(roll * 7 + k) % 2 === 0;
+    for (let e = 0; e < bays; e++) {
+      const f = ((e + 0.5) * long) / bays;
+      if (doors && (e + k) % 3 < 2) {
+        slab(f, floor, 4.7, door + 0.3, 0.16, [0.5, 0.5, 0.49]);
+        slab(f, floor, 4.2, door, 0.2, [dark[0] * 0.6 + 0.12, dark[1] * 0.6 + 0.12, dark[2] * 0.6 + 0.12], 0.5, 0.2);
+        for (let r = 0.5; r < door; r += 0.5) slab(f, floor + r, 4.2, 0.05, 0.23, [0.1, 0.1, 0.11]);
+        if (long / bays > 10) {
+          slab(f + 4, floor, 1.15, 2.2, 0.18, dark, 0.5);
+          slab(f + 4, floor + 2.7, 0.5, 0.25, 0.4, [0.7, 0.7, 0.68], 0.5);
+        }
+      } else if (tall > 4.2) {
+        const w = (long / bays) * 0.72;
+        const up = floor + Math.min(tall * 0.58, tall - 2);
+        slab(f, up - 0.1, w + 0.2, 1.4, 0.13, [0.6, 0.6, 0.59]);
+        slab(f, up, w, 1.2, 0.16, DARK_GLASS, 0.12, 0.3);
+        for (let r = 1.5; r < w - 0.5; r += 1.5) slab(f - w / 2 + r, up, 0.07, 1.2, 0.19, [0.6, 0.6, 0.59]);
+      }
+    }
+    // Downpipes at the corners.
+    const [x, z] = mid(0.5, 0.2);
+    trim.pole(x, ground, z, 0.08, y - ground - 0.4, [0.5, 0.5, 0.5], 0.5, 0.3, 5);
+  }
+}
+
 export function buildings(s: Site): number {
   const { land, t } = s;
   const walls = regions(s, s.mats.facade);
@@ -200,9 +282,10 @@ export function buildings(s: Site): number {
   const PAINT: V3[] = warm
     ? [[1, 0.86, 0.66], [1, 0.76, 0.58], [0.98, 0.94, 0.84], [0.95, 0.7, 0.54], [1, 0.9, 0.72], [0.93, 0.9, 0.86]]
     : [[0.9, 0.86, 0.78], [0.78, 0.55, 0.44], [0.94, 0.93, 0.9], [0.8, 0.76, 0.7], [0.7, 0.5, 0.42]];
+  const fronts = FRONTS[t.id] ?? CENTRAL;
   const margin = t.def.street ? 0.5 : 3;
   let stood = 0;
-  for (const { foot, tall, style } of land.blocks) {
+  for (const { foot, tall, style: known } of land.blocks) {
     const m = foot.length;
     const x = foot.reduce((q, p) => q + p[0], 0) / m;
     const z = foot.reduce((q, p) => q + p[1], 0) / m;
@@ -218,33 +301,23 @@ export function buildings(s: Site): number {
       if (!free) continue;
     }
     stood++;
+    // Beside a circuit out of town, anything big and low is a garage, a store or a workshop, whatever the map calls it.
+    const area = Math.abs(THREE.ShapeUtils.area(foot.map(p => new THREE.Vector2(p[0], p[1]))));
+    const style = close && !t.def.street && known !== 1 && area > 420 && tall < 13 ? 1 : known;
     let ground = Infinity;
     for (const p of foot) ground = Math.min(ground, s.groundAt(p[0], p[1]));
     ground -= 1.2;
     const y = ground + 1.2 + tall;
-    const up = y - ground;
     const roll = s.rng();
     const tint = PAINT[Math.floor(roll * PAINT.length)];
-    const tile = style === 2 && (t.id !== 'monaco' || roll < 0.3) ? 3 : Math.floor(((roll * 97) % 1) * 3);
+    const kinds = style === 2 || tall > 15 ? fronts.blocks : fronts.homes;
+    const tile = kinds[Math.floor(((roll * 97) % 1) * kinds.length)];
     const soup = walls.at(x, z);
     const top = tops.at(x, z);
-    const hall: V3 = [[0.55, 0.56, 0.57], [0.62, 0.6, 0.55], [0.4, 0.45, 0.5], [0.58, 0.5, 0.42]][Math.floor(roll * 4)] as V3;
-    for (let k = 0; k < m; k++) {
-      const p = foot[k];
-      const q = foot[(k + 1) % m];
-      if (style === 1) {
-        top.quad([q[0], ground, q[1]], [p[0], ground, p[1]], [p[0], y, p[1]], [q[0], y, q[1]], hall, 0.75);
-        continue;
-      }
-      const parts = clamp(Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 12), 1, close ? 12 : 3);
-      const u0 = tile / 4 + 0.001;
-      const u1 = (tile + 1) / 4 - 0.001;
-      for (let e = 0; e < parts; e++) {
-        const A = [p[0] + ((q[0] - p[0]) * e) / parts, p[1] + ((q[1] - p[1]) * e) / parts];
-        const B = [p[0] + ((q[0] - p[0]) * (e + 1)) / parts, p[1] + ((q[1] - p[1]) * (e + 1)) / parts];
-        soup.quad([B[0], ground, B[1]], [A[0], ground, A[1]], [A[0], y, A[1]], [B[0], y, B[1]], tint, 0.8, 0, [u1, 0, u0, 0, u0, up / 12, u1, up / 12]);
-      }
-    }
+    // Brick and glass bring their own colour; what is plastered can be painted.
+    const coat: V3 = tile === brick || tile === glass ? [0.92 + 0.1 * roll, 0.94, 0.95] : tile === flats ? [tint[0] * 0.4 + 0.58, tint[1] * 0.4 + 0.58, tint[2] * 0.4 + 0.58] : tint;
+    if (style === 1) shed(soup, top, foot, ground, y, roll, close);
+    else for (let k = 0; k < m; k++) wall(soup, foot[k], foot[(k + 1) % m], [ground, ground], [y, y], tile, coat, close ? 12 : 3);
     const tiled: V3 = warm ? [0.4 + roll * 0.08, 0.17, 0.09] : [[0.13, 0.13, 0.14], [0.26, 0.13, 0.09], [0.17, 0.14, 0.12]][Math.floor(roll * 3)] as V3;
     const span = Math.min(Math.hypot(foot[1][0] - foot[0][0], foot[1][1] - foot[0][1]), Math.hypot(foot[2][0] - foot[1][0], foot[2][1] - foot[1][1]));
     if (m === 4 && style === 0 && tall < 16 && span < 17) {
@@ -264,12 +337,21 @@ export function buildings(s: Site): number {
       top.quad(at(c[2]), at(c[1]), r1, r1, tiled, 0.85);
       top.quad(at(c[0]), at(c[3]), r0, r0, tiled, 0.85);
     } else {
-      const flat: V3 = style === 1 ? [hall[0] * 0.8, hall[1] * 0.8, hall[2] * 0.82] : [0.4, 0.385, 0.36];
+      const flat: V3 = style === 1 ? [0.44, 0.45, 0.46] : [0.4, 0.385, 0.36];
       for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(foot.map(p => new THREE.Vector2(p[0], p[1])), [])) {
         const v = [a, b, c].map(k => [foot[k][0], y, foot[k][1]] as V3);
         top.quad(v[0], v[1], v[2], v[2], flat, 0.9, 0, undefined, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
       }
       if (close && style !== 1 && span > 9) top.box(x, y - 0.1, z, roll * 3, 3.5, 2.6, 2.8, [0.46, 0.45, 0.43], 0.9, 0, false);
+    }
+    if (close && style === 1 && area > 200) {
+      // Vents along the roof, which is what breaks its line against the sky.
+      const long = Math.hypot(foot[1][0] - foot[0][0], foot[1][1] - foot[0][1]);
+      const a = Math.atan2(foot[1][1] - foot[0][1], foot[1][0] - foot[0][0]);
+      for (let e = -1; e <= 1; e++) {
+        const p = [x + Math.cos(a) * e * long * 0.27, z + Math.sin(a) * e * long * 0.27];
+        if (within(foot, p[0], p[1])) top.box(p[0], y - 0.1, p[1], a, 2.4, 1.1, 1.6, [0.55, 0.56, 0.57], 0.5, 0.3, false);
+      }
     }
     if (close) {
       s.shade(foot, tall);
@@ -286,11 +368,31 @@ export function buildings(s: Site): number {
 const CONCRETE: V3 = [0.46, 0.45, 0.43];
 const FRAME: V3 = [0.3, 0.32, 0.36];
 
+/** The end of a stand: sheeted in, a rail up the slope, a door under the seats and the frame showing. `a` is its front, `b` its back. */
+export function stairs(clad: Soup, steel: Soup, a: number[], b: number[], ground: [number, number], y: number, rise: number): void {
+  const deep = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const at = (f: number, up: number): V3 => [a[0] + (b[0] - a[0]) * f, up, a[1] + (b[1] - a[1]) * f];
+  wall(clad, a, b, ground, [y, y + rise], FRONT.steel, [0.7, 0.7, 0.69]);
+  const turn = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  bar(steel, at(0, y + 0.1), at(1, y + rise + 0.1), 0.16, CONCRETE, 0);
+  bar(steel, at(0, y + 1.1), at(1, y + rise + 1.1), 0.04, [0.6, 0.6, 0.6]);
+  const low = (f: number): number => ground[0] + (ground[1] - ground[0]) * f;
+  for (let f = 0; f <= 1.001; f += 1 / Math.max(2, Math.round(deep / 4))) bar(steel, at(f, low(f)), at(f, y + rise * f + 1.1), f > 0 && f < 0.99 ? 0.09 : 0.14, FRAME);
+  const f = Math.min(0.86, 1 - 2.2 / deep);
+  const head = y + rise * f - low(f) - 1.2;
+  if (deep > 8 && head > 2.4) {
+    const d = at(f, low(f) + 1);
+    steel.box(d[0], d[1], d[2], turn, 2.6, 2.6, 0.3, [0.55, 0.55, 0.53], 0.7);
+    steel.box(d[0], d[1], d[2], turn, 2.1, 2.3, 0.36, [0.03, 0.03, 0.035], 0.9);
+  }
+}
+
 /** The grandstands, full, on their own ground and turned the way they are turned. Returns how many there was room for. */
 export function terraces(s: Site): number {
   const { land } = s;
   const seats = regions(s, s.mats.crowd);
   const frame = regions(s, s.mats.props);
+  const sheets = regions(s, s.mats.facade);
   let stood = 0;
   land.terraces.forEach((stand, index) => {
     // Where the road here is wider than the map's, the front rows give way.
@@ -333,6 +435,7 @@ export function terraces(s: Site): number {
       const flip = turn < 0;
       const seat = seats.at(r[0].a[0], r[0].a[1]);
       const steel = frame.at(r[0].a[0], r[0].a[1]);
+      const clad = sheets.at(r[0].a[0], r[0].a[1]);
       const face = (soup: Soup, p: V3, q: V3, qu: V3, pu: V3, c: V3, rough: number, uv?: number[]): void => {
         if (flip) soup.quad(q, p, pu, qu, c, rough, 0, uv && [uv[2], uv[3], uv[0], uv[1], uv[6], uv[7], uv[4], uv[5]]);
         else soup.quad(p, q, qu, pu, c, rough, 0, uv);
@@ -351,12 +454,35 @@ export function terraces(s: Site): number {
         face(seat, at(p.a, y0), at(q.a, y1), at(q.b, y1 + rise), at(p.b, y0 + rise), [1, 1, 1], 0.95, [u0, 0, u1, 0, u1, v, u0, v]);
         face(steel, at(p.a, ground(p.a)), at(q.a, ground(q.a)), at(q.a, y1 + 0.5), at(p.a, y0 + 0.5), CONCRETE, 0.9);
         const over = rise + (roofed ? 4.8 : 1.1);
-        face(steel, at(q.b, ground(q.b)), at(p.b, ground(p.b)), at(p.b, y0 + over), at(q.b, y1 + over), tint, 0.7);
+        const under: V3 = [tint[0] * 0.7 + 0.24, tint[1] * 0.7 + 0.24, tint[2] * 0.7 + 0.24];
+        wall(clad, p.b, q.b, [ground(p.b), ground(q.b)], [y0 + over, y1 + over], FRONT.steel, under);
+        // Behind: the frame it all stands on.
+        const back = [(p.b[0] - p.a[0]) / deep, (p.b[1] - p.a[1]) / deep];
+        bar(steel, [p.b[0] + back[0] * 0.25, ground(p.b), p.b[1] + back[1] * 0.25], [p.b[0] + back[0] * 0.25, y0 + over, p.b[1] + back[1] * 0.25], 0.16, FRAME);
+        // A painted band under the roof, and a concourse of openings at the foot.
+        const turned = Math.atan2(q.b[1] - p.b[1], q.b[0] - p.b[0]);
+        const wide = Math.hypot(q.b[0] - p.b[0], q.b[1] - p.b[1]);
+        const c = [(p.b[0] + q.b[0]) / 2, (p.b[1] + q.b[1]) / 2];
+        const low = Math.max(ground(p.b), ground(q.b)) + 1;
+        const head = (y0 + y1) / 2 + over;
+        const slab = (up: number, l: number, h: number, thick: number, colour: V3): void => steel.box(c[0] + back[0] * 0.06, up, c[1] + back[1] * 0.06, turned, l, h, thick, colour, 0.75, 0, false);
+        slab(head - 1.5, wide, 1.5, 0.2, roofed ? tint : [0.12, 0.2, 0.36]);
+        if (head - low > 6) {
+          slab(low - 1.5, wide, 4.9, 0.12, CONCRETE);
+          slab(low, Math.max(1, wide - 1.6), 2.7, 0.18, [0.035, 0.036, 0.04]);
+          slab(low + 3.4, wide, 0.3, 0.5, FRAME);
+          if (head - low > 9) slab(low + 5.6, wide * 0.7, 1, 0.2, [0.04, 0.05, 0.06]);
+        }
         if (roofed) {
           const lip = (o: { a: number[]; b: number[] }): number[] => [o.a[0] + (o.b[0] - o.a[0]) * 0.06, o.a[1] + (o.b[1] - o.a[1]) * 0.06];
           const [l0, l1] = [lip(p), lip(q)];
           face(steel, at(l0, y0 + over + 0.7), at(l1, y1 + over + 0.7), at(q.b, y1 + over), at(p.b, y0 + over), [0.62, 0.63, 0.64], 0.6);
           face(steel, at(l0, y0 + over + 0.1), at(l1, y1 + over + 0.1), at(l1, y1 + over + 0.95), at(l0, y0 + over + 0.95), tint, 0.5);
+          bar(steel, at(p.b, y0 + over - 0.25), at(l0, y0 + over + 0.4), 0.14, FRAME);
+          for (const f of [0.35, 0.7]) {
+            const m = (o: number[], e: number[], y: number): V3 => [o[0] + (e[0] - o[0]) * f, y + over + 0.7 * (1 - f) - 0.2, o[1] + (e[1] - o[1]) * f];
+            bar(steel, m(l0, p.b, y0), m(l1, q.b, y1), 0.08, FRAME);
+          }
           const c = [p.a[0] + (p.b[0] - p.a[0]) * 0.7, p.a[1] + (p.b[1] - p.a[1]) * 0.7];
           steel.pole(c[0], y0 + rise * 0.7, c[1], 0.13, rise * 0.3 + 4.9, [0.7, 0.7, 0.68], 0.5, 0.2, 5);
         }
@@ -375,7 +501,7 @@ export function terraces(s: Site): number {
         }
       }
       for (const p of [r[0], r[ends]]) {
-        steel.quad([p.a[0], ground(p.a), p.a[1]], [p.b[0], ground(p.b), p.b[1]], [p.b[0], foot(p) + rise, p.b[1]], [p.a[0], foot(p), p.a[1]], CONCRETE, 0.9);
+        stairs(clad, steel, p.a, p.b, [ground(p.a), ground(p.b)], foot(p), rise);
         const pole = [p.b[0], p.b[1]];
         steel.pole(pole[0], foot(p) + rise, pole[1], 0.05, 7.5, [0.7, 0.7, 0.7], 0.5, 0.3, 4);
         const c = [[0.62, 0.05, 0.05], [0.65, 0.5, 0.04], [0.05, 0.16, 0.5], [0.6, 0.6, 0.58]][(index + ends) % 4] as V3;
@@ -386,6 +512,7 @@ export function terraces(s: Site): number {
   });
   seats.done();
   frame.done();
+  sheets.done();
   return stood;
 }
 

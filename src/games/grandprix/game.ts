@@ -761,7 +761,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     stage.world.lights(s.phase === 'grid' ? s.lights : 0);
     flash = Math.max(0, flash - dt * 1.6);
     fade = Math.min(1, fade + dt * 2.5);
-    stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done', rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade, blur, rear: settings.rear && !inBox && run.intro <= 0 && s.phase !== 'done' && !demoing });
+    stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done', rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade, blur, rear: settings.rear && !inBox && run.intro <= 0 && s.phase !== 'done' && !demoing, shine: settings.shine });
     root.classList.toggle('gp-rear', settings.rear && !hud.el.hidden);
     if (demoing) return;
     hud.el.hidden = run.intro > 0 || run.shown;

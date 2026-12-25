@@ -190,3 +190,28 @@ export function sweep(t: Track, into: (i: number) => Soup, o: Sweep): void {
     }
   }
 }
+
+/** Tiles on the sheet of building fronts, in the order `scripts/grandprix/facades.py` draws them. Each is 12 m square. */
+export const FRONT = { shutters: 0, balconies: 1, plaster: 2, glass: 3, brick: 4, flats: 5, render: 6, steel: 7 } as const;
+const FRONTS = 8;
+
+/**
+ * A length of wall between two points of the plan, papered with one of the
+ * fronts at its true size. `lo` and `hi` are the heights at each end.
+ */
+export function wall(soup: Soup, a: number[], b: number[], lo: [number, number], hi: [number, number], tile: number, tint: V3, most = 12, normal?: V3): void {
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const parts = Math.max(1, Math.min(most, tile === FRONT.steel ? Math.ceil(long / 12) : Math.round(long / 12)));
+  // Steel sheet is cut to length; a front with windows is stretched a little instead.
+  const wide = tile === FRONT.steel ? Math.min(1, long / parts / 12) : 1;
+  const u0 = tile / FRONTS + 0.0006;
+  const u1 = u0 + (1 / FRONTS - 0.0012) * wide;
+  const foot = Math.min(...lo);
+  const at = (f: number): { x: number; z: number; lo: number; hi: number } => ({ x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, lo: lo[0] + (lo[1] - lo[0]) * f, hi: hi[0] + (hi[1] - hi[0]) * f });
+  for (let e = 0; e < parts; e++) {
+    const p = at(e / parts);
+    const q = at((e + 1) / parts);
+    const v = (y: number): number => (y - foot) / 12;
+    soup.quad([q.x, q.lo, q.z], [p.x, p.lo, p.z], [p.x, p.hi, p.z], [q.x, q.hi, q.z], tint, 0.8, 0, [u1, v(q.lo), u0, v(p.lo), u0, v(p.hi), u1, v(q.hi)], normal && [normal, normal, normal, normal]);
+  }
+}

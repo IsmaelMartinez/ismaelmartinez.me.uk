@@ -1,6 +1,7 @@
-"""Models building fronts in Blender and renders them flat, for the street circuits.
+"""Models building fronts in Blender and renders them flat, for the towns and
+the sheds round the circuits.
 
-Not in CI. `python3 scripts/grandprix/facades.py <out dir>`; `pack.py` tiles the
+Not in CI. `python3 scripts/grandprix/facades.py <out dir> [sheets]`; `pack.py` tiles the
 result. Each sheet is 12 m square, lit by an open sky so the recesses, shutters
 and balconies carry their own shade.
 """
@@ -68,14 +69,80 @@ def modern(wall, seed):
         box(6, z, 0.12, 12, 1.05, 0.5, W)
         for b in range(8):
             x = 0.75 + b * 1.5
-            tone = mat(f'g{f}{b}', tuple(c * random.uniform(0.6, 1.7) for c in (0.055, 0.08, 0.10)), 0.06)
+            k = random.uniform(0.7, 1.35); tone = mat(f'g{f}{b}', tuple(c * k for c in (0.055, 0.075, 0.09)), 0.06)
             box(x, z + 1.05, -0.1, 1.42, 2.95, 0.05, tone); box(x - 0.75, z + 1.05, 0.0, 0.08, 2.95, 0.2, F)
-            if random.random() < 0.4: box(x, z + 1.05 + 2.95 * random.uniform(0.35, 0.8), -0.05, 1.4, 1.2, 0.02, mat(f'bl{f}{b}', (0.62, 0.60, 0.55)))
+            if random.random() < 0.3:
+                h = 2.95 * random.uniform(0.15, 0.45); box(x, z + 4 - h, -0.05, 1.4, h, 0.02, mat(f'bl{f}{b}', (0.30, 0.30, 0.29)))
         box(6, z + 3.88, 0.05, 12, 0.12, 0.3, F)
 
+def bricks(name, a, b, mortar):
+    m = mat(name, a); t = m.node_tree; n = t.nodes.new('ShaderNodeTexBrick'); c = t.nodes.new('ShaderNodeTexCoord'); g = t.nodes.new('ShaderNodeMapping')
+    g.inputs['Rotation'].default_value = (math.pi / 2, 0, 0)
+    for k, v in (('Color1', (*a, 1)), ('Color2', (*b, 1)), ('Mortar', (*mortar, 1)), ('Scale', 1.0), ('Brick Width', 0.24), ('Row Height', 0.08), ('Mortar Size', 0.008)): n.inputs[k].default_value = v
+    t.links.new(c.outputs['Object'], g.inputs[0]); t.links.new(g.outputs[0], n.inputs[0]); t.links.new(n.outputs[0], t.nodes['Principled BSDF'].inputs['Base Color'])
+    return m
+
+def wall(W, bays, floors, ow, oh, sill, each):
+    """A wall with an opening in every bay, and whatever `each` puts there."""
+    bw, fh = 12 / bays, 12 / floors
+    for f in range(floors):
+        z = f * fh
+        box(6, z, 0, 12, sill, 0.4, W); box(6, z + sill + oh, 0, 12, fh - sill - oh, 0.4, W)
+        for b in range(bays + 1):
+            w = bw - ow if 0 < b < bays else (bw - ow) / 2
+            box(b * bw if 0 < b < bays else ((bw - ow) / 4 if b == 0 else 12 - (bw - ow) / 4), z + sill, 0, w, oh, 0.4, W)
+        for b in range(bays): each((b + 0.5) * bw, z + sill, f, b)
+
+def sash(W, trim, seed, lintel):
+    """Northern houses: a plain wall, white sashes, a stone lintel and sill."""
+    random.seed(seed)
+    T, G, C = mat('t', trim), mat('g', (0.045, 0.06, 0.075), 0.1), mat('c', (0.42, 0.40, 0.37))
+    def each(x, z, f, b):
+        box(x, z, -0.2, 1.2, 1.5, 0.05, G)
+        for dx, w in ((-0.56, 0.09), (0.56, 0.09), (0, 0.05)): box(x + dx, z, -0.14, w, 1.5, 0.08, T)
+        for dz in (0, 0.72, 1.42): box(x, z + dz, -0.13, 1.2, 0.08, 0.08, T)
+        if random.random() < 0.5:
+            for sg in (-1, 1): box(x + sg * 0.42, z, -0.17, 0.3, 1.5, 0.02, C)
+        box(x, z - 0.12, 0.1, 1.45, 0.12, 0.14, lintel); box(x, z + 1.5, 0.03, 1.5, 0.2, 0.1, lintel)
+    wall(W, 4, 4, 1.2, 1.5, 0.85, each)
+    box(11.9, 0, 0.08, 0.1, 12, 0.08, mat('p', (0.10, 0.10, 0.11)))
+
+def slab(seed):
+    """A block of flats: concrete bands, long balconies, the odd bit of washing."""
+    random.seed(seed)
+    W, P, T, G = mat('w', (0.56, 0.54, 0.50)), mat('p', (0.44, 0.43, 0.41)), mat('t', (0.66, 0.66, 0.64)), mat('g', (0.045, 0.06, 0.075), 0.1)
+    I = mat('i', (0.12, 0.12, 0.13)); cloth = [mat(f'k{k}', c) for k, c in enumerate([(0.5, 0.12, 0.1), (0.12, 0.2, 0.4), (0.7, 0.7, 0.68), (0.6, 0.5, 0.2)])]
+    def each(x, z, f, b):
+        w = 2.3 if b % 2 == 0 else 1.5; box(x, z, -0.25, 2.3, 2.0, 0.05, G)
+        if w < 2.3:
+            for sg in (-1, 1): box(x + sg * 0.95, z, 0, 0.4, 2.0, 0.3, W)
+        for dx in (-w / 2 + 0.04, 0, w / 2 - 0.04): box(x + dx, z, -0.19, 0.07, 2.0, 0.06, T)
+        if random.random() < 0.35: box(x, z + 2.0 - 0.9, -0.2, w, 0.9, 0.03, T)
+        if b % 2 == 0:
+            box(x, z - 0.35, 0.95, 3.0, 0.14, 0.95, T); box(x, z - 0.21, 0.95, 3.0, 0.75, 0.06, P); box(x, z + 0.6, 0.95, 3.0, 0.05, 0.06, I)
+            if random.random() < 0.45: box(x + random.uniform(-0.8, 0.8), z + 0.05, 0.99, 0.6, 0.56, 0.03, random.choice(cloth))
+        elif random.random() < 0.6: box(x + 0.6, z - 0.55, 0.3, 0.75, 0.5, 0.3, T); box(x + 0.6, z - 0.48, 0.32, 0.36, 0.36, 0.05, I)
+    wall(W, 4, 4, 2.3, 2.0, 0.55, each)
+    for f in range(4): box(6, f * 3 + 2.86, 0.05, 12, 0.14, 0.1, P)
+
+def cladding():
+    """Profiled steel sheet, near white so that it takes any paint."""
+    S, D, F = mat('s', (0.62, 0.62, 0.62), 0.5), mat('d', (0.36, 0.36, 0.36), 0.5), mat('f', (0.30, 0.30, 0.30), 0.5)
+    box(6, 0, 0, 12, 12, 0.2, S)
+    for k in range(40):
+        x = (k + 0.5) * 0.3; v = [(x + a, -d, z) for z in (0, 12) for a, d in ((-0.09, 0), (-0.05, 0.05), (0.05, 0.05), (0.09, 0))]
+        me = bpy.data.meshes.new('r'); me.from_pydata(v, [], [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6)]); me.materials.append(S); me.materials.append(D); me.polygons[2].material_index = 1
+        bpy.context.scene.collection.objects.link(bpy.data.objects.new('r', me))
+    for z in (0.0, 4.0, 8.0): box(6, z, 0.052, 12, 0.05, 0.05, F)
+    for x in (0.03, 6.0): box(x, 0, 0.056, 0.05, 12, 0.05, F)
+
 SHEETS = [lambda: riviera((0.72, 0.52, 0.34), (0.80, 0.76, 0.68), (0.16, 0.28, 0.24), 1, 2), lambda: riviera((0.78, 0.70, 0.56), (0.82, 0.80, 0.74), (0.24, 0.32, 0.40), 5, 1),
-          lambda: riviera((0.70, 0.40, 0.30), (0.78, 0.73, 0.64), (0.62, 0.60, 0.54), 9, 0), lambda: modern((0.56, 0.54, 0.50), 3)]
+          lambda: riviera((0.70, 0.40, 0.30), (0.78, 0.73, 0.64), (0.62, 0.60, 0.54), 9, 0), lambda: modern((0.56, 0.54, 0.50), 3),
+          lambda: sash(bricks('b', (0.30, 0.115, 0.07), (0.38, 0.17, 0.11), (0.42, 0.38, 0.33)), (0.78, 0.77, 0.74), 4, mat('l', (0.58, 0.54, 0.47))), lambda: slab(6),
+          lambda: sash(mat('w', (0.74, 0.70, 0.62)), (0.72, 0.71, 0.68), 8, mat('l', (0.60, 0.56, 0.50))), cladding]
+ONLY = [int(k) for k in sys.argv[2].split(',')] if len(sys.argv) > 2 else range(len(SHEETS))
 for k, make in enumerate(SHEETS):
+    if k not in ONLY: continue
     s = scene_new(); make()
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam
     cam.data.type = 'ORTHO'; cam.data.ortho_scale = 12; cam.location = (6, -30, 6); cam.rotation_euler = (math.pi / 2, 0, 0)

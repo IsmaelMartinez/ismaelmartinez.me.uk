@@ -160,6 +160,8 @@ export function initCityGame(): void {
 
   const scene = createCityScene();
   const showcase = createShowcase();
+  /** The town behind the start card is decoration: its traffic stops for reduced motion. */
+  const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const hiDpi = setupHiDpiCanvas(canvas, ctx, CANVAS_W, CANVAS_H, { onApply: scene.resize });
 
   // On narrow screens the board keeps a minimum size inside a pannable
@@ -420,7 +422,7 @@ export function initCityGame(): void {
 
     fx.update(dt);
     scene.update(dt);
-    if (phase === 'idle') showcase.update(dt);
+    if (phase === 'idle' && !calm?.matches) showcase.update(dt);
     if (shake > 0) shake = Math.max(0, shake - dt);
     if (crack && (crack.fade -= dt / 7) <= 0) crack = null;
     smoke = smoke.filter(s => {
@@ -674,6 +676,8 @@ export function initCityGame(): void {
   function render() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    // The shake below slides the whole picture, so the strip it uncovers is wiped first.
+    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     // Earthquake screen shake: jitter the whole scene while `shake` runs down.
     ctx.save();
     if (shake > 0) {

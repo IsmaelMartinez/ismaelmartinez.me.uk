@@ -27,10 +27,9 @@ import { createControls, releasePointerFocus } from './input';
 import type { JobId } from './jobs';
 import { CITY, DISTRICT_NAMES, WORLD_H, WORLD_W, wayTo, type PlaceId, type Point } from './map';
 import { ENDING, HOTFIX_MUSIC, STINGERS } from './music';
+import { VIEW_H, VIEW_W, createCityLayer, type Camera } from './city';
+import { drawLife, drawSky, inView, viewOf } from './life';
 import {
-  VIEW_H,
-  VIEW_W,
-  createCityLayer,
   drawArrow,
   drawBeam,
   drawBlast,
@@ -38,6 +37,7 @@ import {
   drawCar,
   drawDrone,
   drawDusk,
+  drawEffects,
   drawHeadlights,
   drawHud,
   drawMarker,
@@ -50,9 +50,12 @@ import {
   drawRain,
   drawReticle,
   drawShots,
+  drawStain,
   drawStick,
   drawWash,
-  type Camera
+  drawYou,
+  lightAt,
+  type Stain
 } from './render';
 import {
   CAR_SPECS,
@@ -122,7 +125,7 @@ export function initHotfixGame(): void {
   let phase: Phase = 'idle';
   let run: RunState = createRun();
   let clock = 0;
-  const cam: Camera = { x: CITY.places.home.x, y: CITY.places.home.y, zoom: 1.45 };
+  const cam: Camera = { x: 380, y: 660, zoom: 1.15 };
   let banner = { text: '', left: 0, color: '#fff' };
   let shake = 0;
   let rain = 0;
@@ -137,7 +140,7 @@ export function initHotfixGame(): void {
   let droneShots = 0;
   let onFoot: boolean | null = null;
   let skids: { x: number; y: number; a: number; life: number }[] = [];
-  let stains: { x: number; y: number; life: number }[] = [];
+  let stains: Stain[] = [];
   /** The DOM test's hand on the wheel; null means the real controls. */
   let devInput: RunInput | null = null;
   const hud = { cash: -1, mult: -1, clock: -1, heat: -1, objective: '' };
@@ -161,6 +164,7 @@ export function initHotfixGame(): void {
 
   // The door's key, or its button where there is no keyboard to press.
   const doorKey = typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches ? '🚪' : 'Enter:';
+  const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const brakeBtn = document.getElementById('btn-brake');
   const hornBtn = document.getElementById('btn-horn');
   const controls = createControls(canvas, hidpi.toLogical, listenUntilSwap, () => phase === 'play', {
@@ -343,7 +347,7 @@ export function initHotfixGame(): void {
           fx.burst(ev.x, ev.y, 34, '#fb923c', { speed: 220, life: 0.7, size: 3.5, glow: true });
           fx.burst(ev.x, ev.y, 16, '#fef3c7', { speed: 110, life: 0.4, size: 2.5 });
           fx.burst(ev.x, ev.y, 18, '#44403c', { speed: 70, life: 1.3, size: 4 });
-          stains.push({ x: ev.x, y: ev.y, life: 60 });
+          stains.push({ x: ev.x, y: ev.y, life: 60, burnt: true });
           break;
         }
         case 'wrecked':
@@ -553,6 +557,13 @@ export function initHotfixGame(): void {
     for (const b of blasts) b.t += dt * 2.2;
     blasts = blasts.filter(b => b.t < 1);
     fx.update(dt);
+    if (phase === 'idle') {
+      // Behind the start card the camera strolls between the castle, the park and the basilica.
+      const t = still ? 0 : clock * 0.06;
+      cam.zoom = 1.15;
+      cam.x = 640 - Math.cos(t) * 260;
+      cam.y = 660 + Math.sin(t * 1.4) * 90;
+    }
     if (phase !== 'play') return;
     handleEvents(tickRun(run, devInput ?? controls.read(), dt));
     if (phase !== 'play') return;
@@ -579,7 +590,7 @@ export function initHotfixGame(): void {
   }
 
   function render() {
-    ctx.fillStyle = '#0b0d14';
+    ctx.fillStyle = '#2fa5dc';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     const world = () => {
       ctx.save();
@@ -590,20 +601,25 @@ export function initHotfixGame(): void {
     };
     world();
     city.draw(ctx, cam);
+    // The town's own movement keeps its own clock, stopped for anyone who has asked for less motion.
+    const idle = still ? 0 : clock;
+    const dusk = Math.min(1, run.time / DUSK_SECONDS);
+    const { sun, night } = lightAt(dusk);
+    drawLife(ctx, cam, idle);
+    const view = viewOf(cam);
+    const seen = (p: Point) => inView(view, p.x, p.y);
 
-    for (const s of stains) {
-      ctx.fillStyle = `rgba(63, 98, 18, ${Math.min(0.5, s.life / 12)})`;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(12, 10, 9, 0.3)';
+    for (const s of stains) if (seen(s)) drawStain(ctx, s);
+    ctx.fillStyle = 'rgba(40, 26, 44, 0.3)';
     for (const s of skids) {
       const ox = -Math.sin(s.a) * 5;
       const oy = Math.cos(s.a) * 5;
       ctx.fillRect(s.x + ox - 1.5, s.y + oy - 1.5, 3, 3);
       ctx.fillRect(s.x - ox - 1.5, s.y - oy - 1.5, 3, 3);
     }
+
+    drawDusk(ctx, view, dusk, 0.8);
+    city.drawNight(ctx, cam, night);
 
     const level = heatLevel(run);
     for (const wash of CITY.washes) drawWash(ctx, wash, clock, level > 0);
@@ -616,32 +632,32 @@ export function initHotfixGame(): void {
       for (const point of goal.points as Point[]) drawMarker(ctx, point, small ? 13 : 44, small ? '#facc15' : '#fde047', clock);
     }
 
-    for (const pickup of run.pickups) drawPickup(ctx, pickup, clock);
-    for (const bug of run.bugs) drawBug(ctx, bug, clock);
-    for (const person of run.people) drawPerson(ctx, person, rain > 0.5);
-    for (const car of run.cars) drawCar(ctx, car, clock);
+    for (const pickup of run.pickups) if (seen(pickup)) drawPickup(ctx, pickup, clock);
+    for (const bug of run.bugs) if (seen(bug)) drawBug(ctx, bug, clock);
+    for (const person of run.people) if (seen(person)) drawPerson(ctx, person, rain > 0.5, run.time);
+    for (const car of run.cars) if (seen(car)) drawCar(ctx, car, clock);
     drawPlayer(ctx, run, clock);
     for (const drone of run.drones) drawDrone(ctx, drone, clock);
     drawShots(ctx, run.shots);
     for (const b of blasts) drawBlast(ctx, b.x, b.y, b.t);
+    drawSky(ctx, cam, idle, sun * (1 - rain));
+    drawDusk(ctx, view, dusk, 0.2);
     if (phase === 'play' && run.lock) drawReticle(ctx, run.lock, clock);
     if (phase === 'play') {
       const door = carToEnter(run);
       const mine = run.player.car;
       if (door) drawPrompt(ctx, `${doorKey} ${ui('getIn')}`, door.x, door.y - 22);
       else if (mine?.burning) drawPrompt(ctx, `${doorKey} ${ui('getOut')}`, mine.x, mine.y - 24);
+      if (!mine?.burning && !door) drawYou(ctx, playerPos(run).x, playerPos(run).y, clock);
     }
-    ctx.textAlign = 'center';
-    fx.draw(ctx);
+    drawEffects(ctx, fx);
     ctx.restore();
 
-    const dusk = Math.min(1, run.time / DUSK_SECONDS);
-    drawDusk(ctx, dusk);
     world();
-    drawHeadlights(ctx, run, dusk);
-    drawBeam(ctx, clock);
+    drawHeadlights(ctx, run, night);
+    drawBeam(ctx, idle, night);
     ctx.restore();
-    drawRain(ctx, clock, rain);
+    drawRain(ctx, idle, rain, night);
     if (hurtFlash > 0) {
       ctx.fillStyle = `rgba(239, 68, 68, ${hurtFlash * 1.2})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);

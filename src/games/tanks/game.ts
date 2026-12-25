@@ -299,7 +299,10 @@ export function initTanksGame(): void {
     if (player === null || points <= 0) return;
     if (scoreShown(player)) {
       const tank = match.tanks[player];
-      fx.floater(tank.x, tank.y - TANK_H - rise * textScale, `+${points}`, AWARD_COLOR, { size: 17 });
+      // A tank on a high hill has no sky to spare for a phone's larger type, so
+      // the award stops short of the top edge, the higher of a pair above the other.
+      const top = 34 + (rise > 52 ? 0 : 20 * textScale);
+      fx.floater(tank.x, Math.max(top, tank.y - TANK_H - rise * textScale), `+${points}`, AWARD_COLOR, { size: 17 });
     }
     syncScores(player);
   }

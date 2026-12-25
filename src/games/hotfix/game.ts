@@ -632,7 +632,7 @@ export function initHotfixGame(): void {
       for (const point of goal.points as Point[]) drawMarker(ctx, point, small ? 13 : 44, small ? '#facc15' : '#fde047', clock);
     }
 
-    for (const pickup of run.pickups) if (seen(pickup)) drawPickup(ctx, pickup, clock);
+    for (const pickup of run.pickups) if (seen(pickup)) drawPickup(ctx, pickup, idle);
     for (const bug of run.bugs) if (seen(bug)) drawBug(ctx, bug, clock);
     for (const person of run.people) if (seen(person)) drawPerson(ctx, person, rain > 0.5, run.time);
     for (const car of run.cars) if (seen(car)) drawCar(ctx, car, clock);
@@ -648,7 +648,7 @@ export function initHotfixGame(): void {
       const mine = run.player.car;
       if (door) drawPrompt(ctx, `${doorKey} ${ui('getIn')}`, door.x, door.y - 22);
       else if (mine?.burning) drawPrompt(ctx, `${doorKey} ${ui('getOut')}`, mine.x, mine.y - 24);
-      if (!mine?.burning && !door) drawYou(ctx, playerPos(run).x, playerPos(run).y, clock);
+      if (!mine?.burning && !door) drawYou(ctx, playerPos(run).x, playerPos(run).y, idle);
     }
     drawEffects(ctx, fx);
     ctx.restore();

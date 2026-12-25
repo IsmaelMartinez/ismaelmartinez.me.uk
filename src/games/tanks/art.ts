@@ -6,8 +6,11 @@
  * ground it stands on), so a shell that looks like a hit is one.
  */
 import { hash01, shadeColor } from '../engine';
-import { BARREL_LEN, EXPLOSION_TIME, TANK_H, type Shot, type Tank } from './match';
+import { BARREL_LEN, EXPLOSION_TIME, TANK_H, TANK_W, type Shot, type Tank } from './match';
 import { TAU, disc, poly } from './backdrops';
+
+/** The hull is authored 42 units wide. */
+const HULL_FIT = TANK_W / 42;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -74,7 +77,9 @@ export function drawTank(ctx: Ctx, tank: Tank, look: TankLook): void {
   ctx.beginPath();
   ctx.ellipse(0, 0.6, 23, 3, 0, 0, TAU);
   ctx.fill();
-  ctx.scale(facing, 1);
+  // Drawn a little wide, then held to TANK_W: armour past the width the rules
+  // were tuned on would be metal a shell flies through.
+  ctx.scale(facing * HULL_FIT, 1);
 
   // Track: an outlined belt with its links, road wheels showing inside.
   ctx.fillStyle = steel;

@@ -662,10 +662,12 @@ export function initTowerDefenseGame(): void {
     oval(ctx, c.x + 8, c.y + 3, 17, 7, 'rgba(24, 62, 34, 0.32)');
     sheet.draw(ctx, `tower-${kind}-${level}`, TOWER_BOX, g => paintTower(g, kind, level), c.x, c.y, { outline: 1 }, pop);
     if (pop) return;
+    // An idle tower's own life stops for reduced motion; its recoil is a real shot's.
+    const t = calm?.matches ? 4 : clock;
     const charge = tower.cooldown <= 0.08 ? 1 : 0.3;
-    if (kind === 'bolt') drawCoilGlow(ctx, c.x, c.y, level, tile, clock, charge, recoil);
+    if (kind === 'bolt') drawCoilGlow(ctx, c.x, c.y, level, tile, t, charge, recoil);
     else if (kind === 'blast') drawCannon(ctx, c.x, c.y, level, towerAim.get(tile) ?? -0.4, recoil);
-    else drawIceLife(ctx, c.x, c.y, level, tile, clock, recoil);
+    else drawIceLife(ctx, c.x, c.y, level, tile, t, recoil);
   }
 
   function drawPortal(x: number, y: number, t: number) {
@@ -695,12 +697,25 @@ export function initTowerDefenseGame(): void {
    * Where a marcher stands: on the road, in one of three files across it, so
    * a late wave is a column with faces in it rather than one heap.
    */
-  function marcherPoint(enemy: Enemy): { x: number; y: number } {
+  function marcherTile(enemy: Enemy): { x: number; y: number } {
     const pos = routePosition(map.route, enemy.progress);
     const file = (enemy.id % 3) - 1;
     const lane = enemy.kind === 'warlord' ? file * 0.16 : file * 0.3 + (hash(enemy.id, 5) - 0.5) * 0.08;
-    const { flip, back } = headingAt(Math.floor(enemy.progress));
-    return flip && !back ? project(pos.x + lane, pos.y) : project(pos.x, pos.y + lane);
+    // The files run across the road, so they turn with it: over the half tile
+    // either side of a bend the offset swings from one axis to the other.
+    const node = Math.round(enemy.progress);
+    const across = (step: number) => {
+      const { flip, back } = headingAt(step);
+      return flip && !back ? 1 : 0;
+    };
+    const turn = enemy.progress - node + 0.5;
+    const w = across(node - 1) * (1 - turn) + across(node) * turn;
+    return { x: pos.x + lane * w, y: pos.y + lane * (1 - w) };
+  }
+
+  function marcherPoint(enemy: Enemy): { x: number; y: number } {
+    const at = marcherTile(enemy);
+    return project(at.x, at.y);
   }
 
   function drawMarcher(kind: EnemyKind, frame: number, back: boolean, x: number, y: number, look: 'plain' | 'hit' | 'chill', options: DrawOptions) {
@@ -1010,8 +1025,9 @@ export function initTowerDefenseGame(): void {
     const enemiesByDiag: Enemy[][] = Array.from({ length: diagonals }, () => []);
     for (const enemy of enemies) {
       if (!enemy.alive) continue;
-      const pos = routePosition(map.route, enemy.progress);
-      const d = Math.min(diagonals - 1, Math.max(0, Math.floor(pos.x) + Math.floor(pos.y)));
+      // By depth on screen, in step with the tiles: a tile's centre is at its diagonal + 1.
+      const pos = marcherTile(enemy);
+      const d = Math.min(diagonals - 1, Math.max(0, Math.floor(pos.x + pos.y - 1)));
       enemiesByDiag[d].push(enemy);
     }
     const drawMarch = (diag: number) => {

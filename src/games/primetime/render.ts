@@ -927,7 +927,7 @@ export interface MapStrings {
  * room marked, and the contestant's token sliding from the room just left to
  * the next, eased over `MAP_SECONDS`.
  */
-export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, strings: MapStrings, theme: StudioTheme): void {
+export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, strings: MapStrings, theme: StudioTheme, chasing = true): void {
   const circuit = CIRCUITS[run.circuit];
   const rooms = Object.values(circuit.rooms);
   const cw = 64;
@@ -952,7 +952,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, run: RunState, strings: M
   ctx.fillRect(px + 3, py + 3, pw - 6, ph - 6);
   ctx.fillStyle = '#3a2688';
   for (let x = px + 3; x < px + pw - 10; x += 24) ctx.fillRect(x, py + 3, 12, ph - 6);
-  const step = Math.floor(run.phaseT * 8);
+  const step = chasing ? Math.floor(run.phaseT * 8) : 0;
   const bulb = (x: number, y: number, i: number) => {
     ctx.fillStyle = theme.bulbs[(i + step) % 3 === 0 ? 0 : 1];
     ctx.fillRect(x - 2, y - 2, 4, 4);

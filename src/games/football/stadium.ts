@@ -544,7 +544,9 @@ const POST = 3;
 export function drawGoal(ctx: Ctx, camera: Camera, atTop: boolean, bulge: Bulge | null): void {
   const line = (atTop ? 0 : PITCH_L) - camera.y;
   const out = atTop ? -1 : 1;
-  if (line + out * 26 < -4 || line > VIEW_H + 30) return;
+  // Net and shadow reach 26 behind the line, the bar's edge 4 in front of it.
+  const near = Math.min(line - out * 4, line + out * 26);
+  if (near > VIEW_H || near + 30 < 0) return;
   const x0 = GOAL_LEFT - camera.x;
   const w = GOAL_HALF * 2;
   const give = (x: number) =>

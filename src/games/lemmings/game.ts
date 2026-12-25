@@ -684,21 +684,24 @@ export function initLemmingsGame(): void {
 
   function drawMoment(m: Moment) {
     const k = m.t / MOMENT_TICKS[m.kind];
+    // With reduced motion each of these holds one pose where it happened and fades.
+    const still = calm?.matches ?? false;
+    const go = still ? 0 : k;
     const cy = m.y - CRITTER_H / 2;
     if (m.kind === 'blast') {
       // Fire that opens fast and goes out from the middle, in a ring of smoke.
-      const r = 15 * (1 - (1 - k) ** 3);
+      const r = still ? 13 : 15 * (1 - (1 - k) ** 3);
       for (let i = 0; i < 9; i++) {
         const a = i * 0.698 + m.id;
         ctx.globalAlpha = 1 - k;
         ctx.fillStyle = i % 2 ? '#fff4e0' : '#d9c4c0';
         ctx.beginPath();
-        ctx.arc(m.x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.85 - k * 5, 2.4 + k * 3, 0, Math.PI * 2);
+        ctx.arc(m.x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.85 - go * 5, 2.4 + go * 3, 0, Math.PI * 2);
         ctx.fill();
       }
       if (k < 0.6) {
-        const f = 1 - k / 0.6;
-        ctx.globalAlpha = 1;
+        const f = still ? 1 : 1 - k / 0.6;
+        ctx.globalAlpha = still ? 1 - k / 0.6 : 1;
         for (const [size, col] of [[13, '#ff5a1f'], [9.5, '#ffb52b'], [5.5, '#fff7c4']] as const) {
           ctx.fillStyle = col;
           ctx.beginPath();
@@ -714,18 +717,18 @@ export function initLemmingsGame(): void {
       // One last hop, into the light.
       ctx.save();
       ctx.globalAlpha = 1 - k * k;
-      const s = 1 - k * 0.6;
-      ctx.translate(m.x + (def.exit.x - m.x) * k, m.y + 1 - Math.sin(k * Math.PI) * 6);
+      const s = 1 - go * 0.6;
+      ctx.translate(m.x + (def.exit.x - m.x) * go, m.y + 1 - Math.sin(go * Math.PI) * 6);
       ctx.scale(s, s);
-      drawCritter(ctx, { ...IDLE, id: m.id, dir: m.dir, state: 'faller', y: -1 }, clock, debris);
+      drawCritter(ctx, { ...IDLE, id: m.id, dir: m.dir, state: 'faller', y: -1 }, still ? 0 : clock, debris);
       ctx.restore();
     } else {
       // A little winged ghost, drifting up and away.
       ctx.save();
       ctx.globalAlpha = 0.85 * (1 - k);
-      ctx.translate(m.x + Math.sin(m.t * 0.12) * 2, Math.min(LEVEL_H - 6, m.y) - k * 26);
+      ctx.translate(m.x + (still ? 0 : Math.sin(m.t * 0.12) * 2), Math.min(LEVEL_H - 6, m.y) - go * 26);
       ctx.fillStyle = '#ffffff';
-      const flap = Math.sin(m.t * 0.5) * 1.4;
+      const flap = still ? 0 : Math.sin(m.t * 0.5) * 1.4;
       ctx.beginPath();
       ctx.ellipse(-4.6, -5 - flap, 3, 1.5, 0.5, 0, Math.PI * 2);
       ctx.ellipse(4.6, -5 - flap, 3, 1.5, -0.5, 0, Math.PI * 2);

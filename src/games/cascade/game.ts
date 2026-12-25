@@ -715,15 +715,16 @@ export function initCascadeGame(): void {
       wipe = calm?.matches ? 0 : WIPE_TIME;
     }
     const moving = calm?.matches ? 0 : clock;
+    const rush = calm?.matches ? 0 : surge;
     const layer = sceneLayer(gorge);
     if (wipe <= 0) {
       layer.draw(ctx);
       drawAir(ctx, THEMES[gorge], moving);
-      drawWater(ctx, THEMES[gorge], flow, surge, chainGlow);
+      drawWater(ctx, THEMES[gorge], flow, rush, chainGlow);
       return;
     }
     sceneLayer(wipeFrom).draw(ctx);
-    drawWater(ctx, THEMES[wipeFrom], flow, surge, chainGlow);
+    drawWater(ctx, THEMES[wipeFrom], flow, rush, chainGlow);
     const t = 1 - wipe / WIPE_TIME;
     const edge = t * t * (CANVAS_H + 30);
     ctx.save();
@@ -732,7 +733,7 @@ export function initCascadeGame(): void {
     ctx.clip();
     layer.draw(ctx);
     drawAir(ctx, THEMES[gorge], moving);
-    drawWater(ctx, THEMES[gorge], flow, surge, chainGlow);
+    drawWater(ctx, THEMES[gorge], flow, rush, chainGlow);
     ctx.restore();
     // The front of the pour: a band of foam, thin enough to read through.
     ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';

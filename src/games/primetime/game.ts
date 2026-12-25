@@ -308,14 +308,14 @@ export function initPrimeTimeGame(): void {
       switch (ev.type) {
         case 'cash': {
           const big = ev.amount >= 5000;
-          // Kills land together: a sum that would print over a fresh one goes above it.
-          let y = ev.y - 14;
-          for (let tries = 0; tries < 5; tries++) {
-            const under = fx.floaters.find(f => f.life > 0.35 && Math.abs(f.x - ev.x) < (big ? 54 : 40) && Math.abs(f.y - y) < (big ? 17 : 12));
-            if (!under) break;
-            y = under.y - (big ? 18 : 13);
-          }
-          y = Math.max(16, y);
+          // Kills land together: a sum that would print over a fresh one takes
+          // the nearest free line above it, or below where the ceiling is close.
+          const line = big ? 18 : 13;
+          const home = Math.max(16, ev.y - 14);
+          const free = (y: number) =>
+            y >= 16 &&
+            !fx.floaters.some(f => f.life > 0.35 && Math.abs(f.x - ev.x) < (big ? 54 : 40) && Math.abs(f.y - y) < line - 1);
+          const y = [0, -1, -2, -3, -4, 1, 2, 3, 4].map(n => home + n * line).find(free) ?? home;
           fx.floater(ev.x, y, `+${dollars(ev.amount)}`, '#ffe95c', big ? { size: 20, life: 1.4 } : {});
           bankScore();
           break;
@@ -559,7 +559,7 @@ export function initPrimeTimeGame(): void {
     }
     drawBulbs(ctx, setClock, theme, cheering);
     if (run.phase === 'map') {
-      drawMap(ctx, run, { studio: strings.studio, dome: strings.dome }, theme);
+      drawMap(ctx, run, { studio: strings.studio, dome: strings.dome }, theme, !still);
     } else {
       drawRunwayLights(ctx, setClock, run.phase === 'room' && run.schedule.length > 0);
       drawDoors(ctx, run, clock, theme);
@@ -568,7 +568,7 @@ export function initPrimeTimeGame(): void {
       if (confettiT >= 0) drawConfetti(ctx, still ? 60 : confettiT, confettiCount);
       // The host's sign hangs behind the fight: a panel over the middle of the
       // floor would hide the crowd it is shouting about.
-      drawBanner(ctx, banner.text, banner.life, banner.colour, undefined, banner.age);
+      drawBanner(ctx, banner.text, banner.life, banner.colour, undefined, still ? undefined : banner.age);
       drawItems(ctx, run.items, clock);
       drawShock(ctx, shock);
       pops.draw(ctx, 'under');

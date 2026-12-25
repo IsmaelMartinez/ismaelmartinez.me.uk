@@ -333,7 +333,7 @@ export function initSnakeGame(): void {
     // vacated — either way the bake is stale and has to be redrawn.
     if (state.walls.size !== wallsBefore) {
       boardLayer.rebuild();
-      for (const i of claimed) if (state.walls.has(i)) dust(i);
+      for (const i of claimed) if (!still && state.walls.has(i)) dust(i);
     }
     if (state.arena !== arenaBefore) {
       syncArena();
@@ -349,13 +349,13 @@ export function initSnakeGame(): void {
     } else if (event === 'ate') {
       scoreEl.textContent = state.score.toString();
       audio.playSfx('score');
-      bulges.push(0);
+      if (!still) bulges.push(0);
       burst(px(foodBefore.x), px(foodBefore.y), ['#ff5a4f', '#fff1d6', '#8ee06a'], 10);
       announce(foodBefore, `+${FOOD_POINTS}`, '#ffffff');
     } else if (event === 'ate-bonus') {
       scoreEl.textContent = state.score.toString();
       audio.playSfx('score');
-      bulges.push(0);
+      if (!still) bulges.push(0);
       burst(px(head.x), px(head.y), ['#ffdf8a', '#ffffff', '#ffa62b'], 18);
       announce(head, `+${BONUS_POINTS}`, '#ffe08a', 22);
     }
@@ -400,15 +400,17 @@ export function initSnakeGame(): void {
   /** The snake as the rules have it, part way through its current step. */
   function drawPlayer(t: number) {
     const { snake, food, bonus } = state;
+    // Until the first step there is nothing to be part way through.
+    const moved = prevSnake[0].x !== snake[0].x || prevSnake[0].y !== snake[0].y;
     // The cell the tail is leaving is still part of the trail until the step
     // completes; an apple keeps the tail where it is instead.
-    const leaving = prevSnake.length === snake.length ? prevSnake[prevSnake.length - 1] : null;
+    const leaving = moved && prevSnake.length === snake.length ? prevSnake[prevSnake.length - 1] : null;
     const last = snake.length - 1;
     const tail = leaving ? last + 1 - t : last;
     const goal = bonus?.pos ?? (food.x >= 0 ? food : null);
     drawSnake(ctx, {
       trail: leaving ? [...snake, leaving] : snake,
-      head: 1 - t,
+      head: moved ? 1 - t : 0,
       tail,
       bulges,
       gaze: goal && { x: px(goal.x), y: px(goal.y) },

@@ -119,6 +119,18 @@ interface Sprite {
   season: Season;
 }
 
+/** Something upright on a road or a vacant plot. */
+interface Prop {
+  diag: number;
+  at: Pt;
+  kind: 'lamp' | 'tree' | ZoneType;
+  salt: number;
+}
+const PROP_W = 28;
+const PROP_H = 24;
+const PROP_OX = 13;
+const PROP_OY = 19;
+
 export function createCityScene() {
   let dpr = 1;
   /** Ambient seconds: runs in menus and while the game is paused. */
@@ -135,6 +147,8 @@ export function createCityScene() {
   let swell: Pt[] = [];
   let walkers: Walker[] = [];
   let ducks: Pt[] = [];
+  let props: Prop[] = [];
+  const propArt = new Map<string, HTMLCanvasElement | null>();
   const sprites = new Map<string, Sprite>();
   const lanes = new WeakMap<Car, Pt>();
 
@@ -184,6 +198,7 @@ export function createCityScene() {
     foam = [];
     ripples = [];
     ducks = [];
+    props = [];
     paintSea(g);
     paintIslet(g, 14, -6, true);
     paintIslet(g, 9, 20, false);
@@ -481,32 +496,7 @@ export function createCityScene() {
       g.fillRect(p.x - 0.5, p.y - 3.4, 1, 3.4);
       quad(g, [{ x: p.x + 0.4, y: p.y - 3.6 }, { x: p.x + 3.2, y: p.y - 2.7 }, { x: p.x + 0.4, y: p.y - 1.8 }], edge);
     }
-    const s = P(vx + 0.5, vy + 0.5);
-    g.fillStyle = 'rgba(28, 52, 92, 0.2)';
-    g.beginPath();
-    g.ellipse(s.x + 2, s.y + 1, 6, 2, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#7d5a40';
-    g.fillRect(s.x - 4, s.y - 5, 1, 6);
-    g.fillRect(s.x + 3, s.y - 5, 1, 6);
-    g.fillStyle = '#ffffff';
-    g.fillRect(s.x - 6, s.y - 11, 12, 8);
-    g.fillStyle = edge;
-    g.fillRect(s.x - 5.2, s.y - 10.2, 10.4, 6.4);
-    g.fillStyle = '#ffffff';
-    if (zone === 'res') {
-      quad(g, [{ x: s.x - 3, y: s.y - 6.8 }, { x: s.x, y: s.y - 9.6 }, { x: s.x + 3, y: s.y - 6.8 }], '#ffffff');
-      g.fillRect(s.x - 2, s.y - 7, 4, 2.6);
-    } else if (zone === 'com') {
-      g.fillRect(s.x - 2.4, s.y - 8, 4.8, 3.6);
-      g.fillRect(s.x - 1.2, s.y - 9.4, 0.7, 1.6);
-      g.fillRect(s.x + 0.5, s.y - 9.4, 0.7, 1.6);
-      g.fillRect(s.x - 1.2, s.y - 9.4, 2.4, 0.6);
-    } else {
-      g.fillRect(s.x - 3, s.y - 6.8, 6, 2.4);
-      g.fillRect(s.x - 2.6, s.y - 9.6, 1.4, 3);
-      g.fillRect(s.x - 0.4, s.y - 8.6, 1.4, 2);
-    }
+    props.push({ diag: vx + vy, at: P(vx + 0.5, vy + 0.5), kind: zone, salt: 0 });
     if (hash01(i, 140) > 0.5) {
       // A pile of earth and a barrow's worth of bricks.
       const d = P(vx + 0.76, vy + 0.7);
@@ -614,20 +604,8 @@ export function createCityScene() {
     // Street furniture keeps to the far kerbs, so nothing drives behind it.
     const back = !roadCell(vx, vy - 1) ? P(vx + 0.5, vy + 0.07) : !roadCell(vx - 1, vy) ? P(vx + 0.07, vy + 0.5) : null;
     if (!back) return;
-    if ((vx + vy) % 2 === 0) {
-      g.strokeStyle = '#4a5a6e';
-      g.lineWidth = 0.9;
-      g.beginPath();
-      g.moveTo(back.x, back.y);
-      g.lineTo(back.x, back.y - 9);
-      g.quadraticCurveTo(back.x, back.y - 11, back.x + 2.6, back.y - 10.4);
-      g.stroke();
-      g.fillStyle = '#fff3b0';
-      g.fillRect(back.x + 1.6, back.y - 10.4, 2.4, 1.4);
-    } else if (hash01(i, 151) > 0.45) {
-      const k = createKit(g, { ...frame!.view, originX: back.x, originY: back.y }, false, season);
-      k.tree(0, 0, 7.5, i);
-    }
+    if ((vx + vy) % 2 === 0) props.push({ diag: vx + vy, at: back, kind: 'lamp', salt: 0 });
+    else if (hash01(i, 151) > 0.45) props.push({ diag: vx + vy, at: back, kind: 'tree', salt: i % 16 });
   }
 
   function paintBridge(g: CanvasRenderingContext2D, vx: number, vy: number) {
@@ -675,6 +653,80 @@ export function createCityScene() {
     if (!roadCell(vx - 1, vy)) rail(P(vx + 0.05, vy), P(vx + 0.05, vy + 1));
     if (!roadCell(vx, vy + 1)) rail(P(vx, vy + 0.95), P(vx + 1, vy + 0.95));
     if (!roadCell(vx + 1, vy)) rail(P(vx + 0.95, vy), P(vx + 0.95, vy + 1));
+  }
+
+  // --- Street furniture ---
+
+  /**
+   * Lamps, kerb trees and site boards stand taller than their own tile, so
+   * they are drawn with their diagonal rather than baked into the ground,
+   * where the building behind would be painted over them.
+   */
+  function paintProp(g: CanvasRenderingContext2D, s: Pt, kind: Prop['kind'], salt: number) {
+    if (kind === 'lamp') {
+      g.strokeStyle = '#4a5a6e';
+      g.lineWidth = 0.9;
+      g.beginPath();
+      g.moveTo(s.x, s.y);
+      g.lineTo(s.x, s.y - 9);
+      g.quadraticCurveTo(s.x, s.y - 11, s.x + 2.6, s.y - 10.4);
+      g.stroke();
+      g.fillStyle = '#fff3b0';
+      g.fillRect(s.x + 1.6, s.y - 10.4, 2.4, 1.4);
+      return;
+    }
+    if (kind === 'tree') {
+      createKit(g, { ...frame!.view, originX: s.x, originY: s.y }, false, season).tree(0, 0, 7.5, salt);
+      return;
+    }
+    const { edge } = PLOT[kind];
+    g.fillStyle = 'rgba(28, 52, 92, 0.2)';
+    g.beginPath();
+    g.ellipse(s.x + 2, s.y + 1, 6, 2, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#7d5a40';
+    g.fillRect(s.x - 4, s.y - 5, 1, 6);
+    g.fillRect(s.x + 3, s.y - 5, 1, 6);
+    g.fillStyle = '#ffffff';
+    g.fillRect(s.x - 6, s.y - 11, 12, 8);
+    g.fillStyle = edge;
+    g.fillRect(s.x - 5.2, s.y - 10.2, 10.4, 6.4);
+    g.fillStyle = '#ffffff';
+    if (kind === 'res') {
+      quad(g, [{ x: s.x - 3, y: s.y - 6.8 }, { x: s.x, y: s.y - 9.6 }, { x: s.x + 3, y: s.y - 6.8 }], '#ffffff');
+      g.fillRect(s.x - 2, s.y - 7, 4, 2.6);
+    } else if (kind === 'com') {
+      g.fillRect(s.x - 2.4, s.y - 8, 4.8, 3.6);
+      g.fillRect(s.x - 1.2, s.y - 9.4, 0.7, 1.6);
+      g.fillRect(s.x + 0.5, s.y - 9.4, 0.7, 1.6);
+      g.fillRect(s.x - 1.2, s.y - 9.4, 2.4, 0.6);
+    } else {
+      g.fillRect(s.x - 3, s.y - 6.8, 6, 2.4);
+      g.fillRect(s.x - 2.6, s.y - 9.6, 1.4, 3);
+      g.fillRect(s.x - 0.4, s.y - 8.6, 1.4, 2);
+    }
+  }
+
+  function drawProp(ctx: CanvasRenderingContext2D, { at, kind, salt }: Prop) {
+    const key = `${kind}${salt}.${season}`;
+    let baked = propArt.get(key);
+    if (baked === undefined) {
+      const c = document.createElement('canvas');
+      c.width = PROP_W * dpr;
+      c.height = PROP_H * dpr;
+      const g = c.getContext('2d');
+      if (g) {
+        g.scale(dpr, dpr);
+        g.lineCap = 'round';
+        g.lineJoin = 'round';
+        paintProp(g, { x: PROP_OX, y: PROP_OY }, kind, salt);
+      }
+      baked = g ? c : null;
+      propArt.set(key, baked);
+    }
+    // Whole device pixels, so the art stays as sharp as it was baked.
+    if (baked) ctx.drawImage(baked, Math.round(at.x * dpr) / dpr - PROP_OX, Math.round(at.y * dpr) / dpr - PROP_OY, PROP_W, PROP_H);
+    else paintProp(ctx, at, kind, salt);
   }
 
   /** People on the pavements, wherever a street has something on it. */
@@ -1297,8 +1349,9 @@ export function createCityScene() {
     const boats = [0, 1, 2, 3].map(boatAt);
     boats.forEach((b, n) => b.behind && drawBoat(ctx, n, b.p, b.dir));
 
-    // Cars and people go in with their own diagonal, so buildings hide them.
+    // Lamps, signs, cars and people go in with their own diagonal, so only what is nearer hides them.
     const street: (() => void)[][] = Array.from({ length: CITY_W + CITY_H - 1 }, () => []);
+    for (const prop of props) street[prop.diag].push(() => drawProp(ctx, prop));
     for (const car of next.cars) {
       const pose = carPose(car);
       const d = Math.min(CITY_W + CITY_H - 2, Math.max(0, Math.floor(pose.x) + Math.floor(pose.y)));
@@ -1360,6 +1413,7 @@ export function createCityScene() {
     resize(ratio: number) {
       dpr = ratio;
       sprites.clear();
+      propArt.clear();
       signature = 0;
       ground.rebuild(ratio);
     },

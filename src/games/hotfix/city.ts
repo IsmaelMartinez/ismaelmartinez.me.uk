@@ -1287,11 +1287,12 @@ function paintLandmark(ctx: Ctx, lot: Lot): void {
       for (let px = x + 12; px < x + w - 8; px += 12) ctx.fillRect(px, y + 5, 1, h - WALL - 10);
       for (const fan of FANS) {
         if (fan.x < x || fan.x > x + w || fan.y < y || fan.y > y + h) continue;
-        box(ctx, SHADOW, fan.x - 7, fan.y - 5, 24, 24);
+        box(ctx, SHADOW, fan.x - 7, fan.y - 5, Math.min(24, x + w - fan.x + 7), 24);
         box(ctx, '#aebfd0', fan.x - 12, fan.y - 12, 24, 24);
         box(ctx, '#f1f6fa', fan.x - 12, fan.y - 12, 24, 1.8);
         disc(ctx, fan.x, fan.y, 9.5, '#3e5268');
-        // The pipes run back to the next unit.
+        // The pipes run on to the next unit, and the last one before the parapet has none.
+        if (fan.x + 26 > x + w) continue;
         box(ctx, '#2f9ed8', fan.x + 12, fan.y - 4, 14, 2.4);
         box(ctx, '#e25a4a', fan.x + 12, fan.y + 2, 14, 2.4);
       }

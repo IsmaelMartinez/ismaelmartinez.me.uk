@@ -595,13 +595,14 @@ export function initHotfixGame(): void {
     const world = () => {
       ctx.save();
       ctx.translate(VIEW_W / 2, VIEW_H / 2);
-      if (shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * 2 * shake));
+      if (shake > 0 && !still) ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * 2 * shake));
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
     };
     world();
     city.draw(ctx, cam);
-    // The town's own movement keeps its own clock, stopped for anyone who has asked for less motion.
+    // Everything that wobbles, flickers or flashes in place reads this clock, stopped for anyone who
+    // has asked for less motion; what the run moves still moves.
     const idle = still ? 0 : clock;
     const dusk = Math.min(1, run.time / DUSK_SECONDS);
     const { sun, night } = lightAt(dusk);
@@ -634,10 +635,10 @@ export function initHotfixGame(): void {
 
     for (const pickup of run.pickups) if (seen(pickup)) drawPickup(ctx, pickup, idle);
     for (const bug of run.bugs) if (seen(bug)) drawBug(ctx, bug, idle);
-    for (const person of run.people) if (seen(person)) drawPerson(ctx, person, rain > 0.5, run.time);
-    for (const car of run.cars) if (seen(car)) drawCar(ctx, car, clock);
+    for (const person of run.people) if (seen(person)) drawPerson(ctx, person, rain > 0.5, still ? 0 : run.time);
+    for (const car of run.cars) if (seen(car)) drawCar(ctx, car, idle);
     drawPlayer(ctx, run, idle);
-    for (const drone of run.drones) drawDrone(ctx, drone, clock);
+    for (const drone of run.drones) drawDrone(ctx, drone, idle);
     drawShots(ctx, run.shots);
     for (const b of blasts) drawBlast(ctx, b.x, b.y, b.t);
     drawSky(ctx, cam, idle, sun * (1 - rain));
@@ -687,7 +688,7 @@ export function initHotfixGame(): void {
           bash: ui('bash')
         },
         sonarSignal(run),
-        clock
+        idle
       );
       drawStick(ctx, controls.stickOrigin(), controls.stickAt());
     }

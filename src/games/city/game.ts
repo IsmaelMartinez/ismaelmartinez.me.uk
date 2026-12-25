@@ -160,7 +160,7 @@ export function initCityGame(): void {
 
   const scene = createCityScene();
   const showcase = createShowcase();
-  /** The town behind the start card is decoration: its traffic stops for reduced motion. */
+  /** Reduced motion: no traffic behind the start card, and an earthquake that does not shake the picture. */
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const hiDpi = setupHiDpiCanvas(canvas, ctx, CANVAS_W, CANVAS_H, { onApply: scene.resize });
 
@@ -680,7 +680,7 @@ export function initCityGame(): void {
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     // Earthquake screen shake: jitter the whole scene while `shake` runs down.
     ctx.save();
-    if (shake > 0) {
+    if (shake > 0 && !calm?.matches) {
       const amp = 5 * shake;
       ctx.translate((Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp);
     }

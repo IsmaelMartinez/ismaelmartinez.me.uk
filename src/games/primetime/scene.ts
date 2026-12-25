@@ -593,43 +593,39 @@ function paintPerson(g: CanvasRenderingContext2D, x0: number, y0: number, side: 
   const shirt = SHIRTS[Math.floor(hash01(i, 62) * SHIRTS.length)];
   const skin = SKINS[Math.floor(hash01(i, 63) * SKINS.length)];
   const hair = HAIR[Math.floor(hash01(i, 64) * HAIR.length)];
-  g.fillStyle = shirt;
-  g.beginPath();
-  g.ellipse(x, y + 5, 5, 3.8, 0, 0, Math.PI * 2);
-  g.fill();
+  const block = (colour: string, dx: number, dy: number, w: number, h: number) => {
+    g.fillStyle = colour;
+    g.fillRect(left + dx, top + dy, w, h);
+  };
+  // Blocks on whole pixels, like everybody else in the show.
+  const left = Math.round(x);
+  const top = Math.round(y);
+  block(shirt, -4, 3, 8, 2);
+  block(shirt, -5, 5, 10, 4);
+  block('rgba(10, 4, 30, 0.28)', 2, 4, 3, 5);
   if (cheering && hash01(i, 65) < 0.75) {
-    g.strokeStyle = shirt;
-    g.lineWidth = 1.8;
-    g.beginPath();
-    g.moveTo(x - 3.6, y + 4);
-    g.lineTo(x - 5, y - 3);
-    g.moveTo(x + 3.6, y + 4);
-    g.lineTo(x + 5, y - 3);
-    g.stroke();
-    g.fillStyle = skin;
-    g.fillRect(x - 6.2, y - 5, 2.4, 2.4);
-    g.fillRect(x + 3.8, y - 5, 2.4, 2.4);
+    for (const dx of [-6, 4]) {
+      block(shirt, dx, -1, 2, 7);
+      block(skin, dx, -4, 2, 3);
+    }
   }
   // A dark edge parts each head from the row behind it.
-  g.fillStyle = INK;
-  g.beginPath();
-  g.arc(x, y - 0.4, 4.2, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = side === 's' ? hair : skin;
-  g.beginPath();
-  g.arc(x, y - 0.4, 3.4, 0, Math.PI * 2);
-  g.fill();
-  if (side !== 's') {
-    g.fillStyle = hair;
-    g.beginPath();
-    if (side === 'n') g.arc(x, y - 1, 3.5, Math.PI, Math.PI * 2);
-    else g.arc(x - inward.x * 0.7, y - 0.8, 3.4, inward.x > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, inward.x > 0 ? Math.PI * 1.6 : Math.PI * 0.6);
-    g.fill();
-    g.fillStyle = INK;
-    if (side === 'n') {
-      g.fillRect(x - 1.8, y - 0.2, 1.1, 1.3);
-      g.fillRect(x + 0.7, y - 0.2, 1.1, 1.3);
-    } else g.fillRect(x + inward.x * 1.6 - 0.5, y - 0.2, 1, 1);
+  block(INK, -3, -5, 6, 9);
+  block(INK, -4, -4, 8, 7);
+  block(side === 's' ? hair : skin, -3, -4, 6, 7);
+  if (side === 's') {
+    block('rgba(10, 4, 30, 0.25)', 1, -3, 2, 6);
+    return;
+  }
+  block(hair, -3, -4, 6, 2);
+  if (side === 'n') {
+    block(hair, hash01(i, 66) < 0.5 ? -3 : 2, -2, 1, 2);
+    block(INK, -2, -1, 1, 1);
+    block(INK, 1, -1, 1, 1);
+    block(cheering ? '#ffffff' : '#a8443a', -1, 1, 2, 1);
+  } else {
+    block(hair, inward.x > 0 ? -3 : 1, -4, 2, 5);
+    block(INK, inward.x > 0 ? 1 : -2, -1, 1, 1);
   }
 }
 

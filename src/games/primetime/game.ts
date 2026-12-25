@@ -45,7 +45,8 @@ import {
   drawShock,
   drawShots,
   drawSticks,
-  drawFloaters
+  drawFloaters,
+  floaterBox
 } from './render';
 import { CIRCUITS } from './rooms';
 import {
@@ -73,6 +74,9 @@ type Phase = 'idle' | 'play' | 'paused' | 'over';
 const BANNER_SECONDS = 1.8;
 /** Seconds the muzzle flash lasts after a shot. */
 const FLASH_SECONDS = 0.05;
+
+/** Type size of an ordinary payout; a big one is 20. */
+const FLOATER_SIZE = 13;
 
 export function initPrimeTimeGame(): void {
   const mounted = mountCabinet('primetime-root');
@@ -189,7 +193,7 @@ export function initPrimeTimeGame(): void {
     burstSize: 2,
     burstLife: 0.45,
     glowBlur: 6,
-    floaterSize: 13,
+    floaterSize: FLOATER_SIZE,
     floaterRise: 26,
     floaterLife: 1
   });
@@ -310,16 +314,21 @@ export function initPrimeTimeGame(): void {
           const big = ev.amount >= 5000;
           // Kills land together: a sum that would print over a fresh one takes
           // the nearest free line above it, or below where the ceiling is close.
-          const line = big ? 18 : 13;
+          const text = `+${dollars(ev.amount)}`;
+          const mine = floaterBox(text, big ? 20 : FLOATER_SIZE);
+          const line = Math.ceil(mine.h);
           const home = Math.max(16, ev.y - 14);
           const free = (y: number) =>
             y >= 16 &&
-            !fx.floaters.some(f => f.life > 0.35 && Math.abs(f.x - ev.x) < (big ? 54 : 40) && Math.abs(f.y - y) < line - 1);
+            !fx.floaters.some(f => {
+              const box = floaterBox(f.text, f.size);
+              return f.life > 0.35 && Math.abs(f.x - ev.x) < (box.w + mine.w) / 2 && Math.abs(f.y - y) < (box.h + mine.h) / 2;
+            });
           let y = home;
           for (let n = 1; !free(y) && n * line < CANVAS_H; n++) {
             y = [home - n * line, home + n * line].find(at => at < CANVAS_H - 8 && free(at)) ?? y;
           }
-          fx.floater(ev.x, y, `+${dollars(ev.amount)}`, '#ffe95c', big ? { size: 20, life: 1.4 } : {});
+          fx.floater(ev.x, y, text, '#ffe95c', big ? { size: 20, life: 1.4 } : {});
           bankScore();
           break;
         }
@@ -543,14 +552,14 @@ export function initPrimeTimeGame(): void {
 
   function render() {
     // The shake moves the whole frame; the gap it opens at the edge is black.
-    const shaking = shake > 0 && run.phase !== 'map';
+    const still = calm?.matches ?? false;
+    const shaking = shake > 0 && !still && run.phase !== 'map';
     if (shaking) {
       ctx.fillStyle = theme.wallDark;
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
       ctx.save();
       ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * 2 * shake));
     }
-    const still = calm?.matches ?? false;
     const setClock = still ? 0 : clock;
     const cheering = cheer > 0 || run.phase === 'dome';
     if (run.phase === 'map') ground.draw(ctx);
@@ -565,7 +574,7 @@ export function initPrimeTimeGame(): void {
       drawMap(ctx, run, { studio: strings.studio, dome: strings.dome }, theme, !still);
     } else {
       drawRunwayLights(ctx, setClock, run.phase === 'room' && run.schedule.length > 0);
-      drawDoors(ctx, run, setClock, theme);
+      drawDoors(ctx, run, setClock, theme, !still);
       drawDoorContents(ctx, run);
       // Confetti that is down lies under everyone's feet.
       if (confettiT >= 0) drawConfetti(ctx, still ? 60 : confettiT, confettiCount);

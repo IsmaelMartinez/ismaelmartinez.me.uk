@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { FRONT, Soup, wall, type V3 } from './build';
+import { seating } from './seats';
 import { COVER, coverTint, type Land } from './land';
 import type { Surfaces } from './materials';
 import { clamp } from '../../engine/math';
@@ -387,6 +388,9 @@ export function stairs(clad: Soup, steel: Soup, a: number[], b: number[], ground
   }
 }
 
+/** What the seats are made in: blue, red, green, grey, as they are bought by the thousand. */
+export const SEATS: V3[] = [[0.05, 0.13, 0.38], [0.45, 0.04, 0.035], [0.32, 0.33, 0.35], [0.04, 0.2, 0.11]];
+
 /** The grandstands, full, on their own ground and turned the way they are turned. Returns how many there was room for. */
 export function terraces(s: Site): number {
   const { land } = s;
@@ -441,17 +445,16 @@ export function terraces(s: Site): number {
         else soup.quad(p, q, qu, pu, c, rough, 0, uv);
       };
       const tint: V3 = roofed ? ([[0.66, 0.67, 0.68], [0.1, 0.2, 0.42], [0.5, 0.08, 0.06]][index % 3] as V3) : FRAME;
-      let along = 0;
+      const colour = SEATS[index % SEATS.length];
+      seating({
+        points: r.map(p => ({ a: [p.a[0], foot(p), p.a[1]], b: [p.b[0], foot(p) + rise, p.b[1]] })),
+        flip, rows: Math.max(3, Math.round(deep / 0.82)), colour, hung: true, full: s.t.def.wet ? 0.78 : 0.92, seed: index * 7 + stood, people: seat, steel
+      });
       for (let k = 0; k < ends; k++) {
         const p = r[k];
         const q = r[k + 1];
-        const len = Math.hypot(q.a[0] - p.a[0], q.a[1] - p.a[1]);
         const [y0, y1] = [foot(p), foot(q)];
         const at = (o: number[], y: number): V3 => [o[0], y, o[1]];
-        const u0 = along / 32;
-        const u1 = (along + len) / 32;
-        const v = deep / 0.82 / 4;
-        face(seat, at(p.a, y0), at(q.a, y1), at(q.b, y1 + rise), at(p.b, y0 + rise), [1, 1, 1], 0.95, [u0, 0, u1, 0, u1, v, u0, v]);
         face(steel, at(p.a, ground(p.a)), at(q.a, ground(q.a)), at(q.a, y1 + 0.5), at(p.a, y0 + 0.5), CONCRETE, 0.9);
         const over = rise + (roofed ? 4.8 : 1.1);
         const under: V3 = [tint[0] * 0.7 + 0.24, tint[1] * 0.7 + 0.24, tint[2] * 0.7 + 0.24];
@@ -486,13 +489,6 @@ export function terraces(s: Site): number {
           const c = [p.a[0] + (p.b[0] - p.a[0]) * 0.7, p.a[1] + (p.b[1] - p.a[1]) * 0.7];
           steel.pole(c[0], y0 + rise * 0.7, c[1], 0.13, rise * 0.3 + 4.9, [0.7, 0.7, 0.68], 0.5, 0.2, 5);
         }
-        // Gangways up through the seats.
-        if (k % 2) {
-          const d = [(q.a[0] - p.a[0]) / len, (q.a[1] - p.a[1]) / len];
-          const e = (o: number[], y: number, f: number): V3 => [o[0] + d[0] * f, y + 0.12, o[1] + d[1] * f];
-          face(steel, e(p.a, y0, -0.55), e(p.a, y0, 0.55), e(p.b, y0 + rise, 0.55), e(p.b, y0 + rise, -0.55), CONCRETE, 0.9);
-        }
-        along += len;
         s.shade([p.a, q.a, q.b, p.b], rise + (roofed ? 6 : 1.5));
         for (let e = 0; e <= 1; e += 0.3) for (let f = 0; f <= 1; f += 3 / Math.max(3, deep)) {
           const m0 = [p.a[0] + (q.a[0] - p.a[0]) * e, p.a[1] + (q.a[1] - p.a[1]) * e];

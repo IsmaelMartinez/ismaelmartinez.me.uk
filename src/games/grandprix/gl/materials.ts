@@ -4,6 +4,7 @@
  * only the pattern of each surface is ours.
  */
 import * as THREE from 'three';
+import { AISLE, GAP, PITCH, TALL } from './seats';
 import type { ShineUniforms } from './shine';
 import type { Assets } from './assets';
 import type { CircuitDef } from '../circuits';
@@ -381,17 +382,58 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
 
   const crowd = dress(new THREE.MeshStandardMaterial({ name: 'crowd', map: assets.crowd, roughness: 0.95 }), s => {
     Object.assign(s.uniforms, { time });
-    // A stand is never still: each block of seats bobs on its own beat.
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vSeat;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvSeat = uv;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSeat;\nuniform float time;').replace(
-      '#include <map_fragment>',
-      /* glsl */ `
-      vec2 seat = floor(vSeat * vec2(16.0, 4.0));
-      float beat = fract(sin(dot(seat, vec2(41.3, 17.7))) * 981.3);
-      vec2 cuv = vSeat + vec2(0.0, max(0.0, sin(time * (3.0 + 4.0 * beat) + beat * 40.0) - 0.4) * 0.022 * step(0.35, beat));
-      vec4 people = texture2D(map, cuv);
-      diffuseColor.rgb *= people.rgb * 0.82;`
-    );
+    // `seating` hands over seats along and height up in the uv, the colour of the seats, and in aFin the row and how full the stand is.
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 color; attribute vec2 aFin;\nvarying vec2 vSeat; varying vec3 vPaint; varying vec2 vRow;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvSeat = uv; vPaint = color; vRow = aFin;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        varying vec2 vSeat; varying vec3 vPaint; varying vec2 vRow; uniform float time;
+        vec4 draw(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xxyz + q.yzzx) * q.zyxy); }
+        vec3 shirt(float k) {
+          int n = int(k * 24.0);
+          return n < 3 ? vec3(0.42, 0.04, 0.035) : n < 8 ? vec3(0.72, 0.71, 0.68) : n < 9 ? vec3(0.62, 0.4, 0.06) : n < 11 ? vec3(0.03, 0.06, 0.2) : n < 12 ? vec3(0.05, 0.17, 0.1)
+            : n < 16 ? vec3(0.035, 0.036, 0.045) : n < 17 ? vec3(0.5, 0.17, 0.06) : n < 19 ? vec3(0.27, 0.4, 0.55) : n < 21 ? vec3(0.2, 0.2, 0.22) : n < 22 ? vec3(0.45, 0.38, 0.28) : n < 23 ? vec3(0.2, 0.04, 0.09) : vec3(0.5, 0.3, 0.33);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        vec2 id = vec2(floor(vSeat.x), floor(vRow.x + 0.5));
+        if (mod(id.x, ${AISLE.toFixed(1)}) < ${GAP.toFixed(1)}) discard;
+        vec4 lot = draw(id + 7.0);
+        vec4 more = draw(id.yx * 1.7 + 91.0);
+        vec2 w = max(fwidth(vSeat), vec2(1e-4));
+        // Too far off to tell one from the next, they run together rather than sparkle.
+        float far = smoothstep(0.3, 0.85, w.x);
+        // Never still: a few at a time are half way out of their seats.
+        float up = vSeat.y - max(0.0, sin(time * (2.0 + 4.0 * lot.w) + lot.x * 40.0) - 0.55) * 0.07 * step(0.55, more.x);
+        float x = fract(vSeat.x);
+        float who = floor(lot.x * 32.0);
+        float lx = 0.5 + (more.y > 0.5 ? x - 0.5 : 0.5 - x) * ${(PITCH / 0.66).toFixed(4)};
+        vec2 cell = vec2((mod(who, 16.0) + lx) / 16.0, 0.75 - 0.25 * floor(who / 16.0) + clamp(up, 0.004, 0.99) * 0.25);
+        vec2 scale = vec2(${(PITCH / 0.66 / 16).toFixed(5)}, 0.25);
+        vec2 gx = clamp(dFdx(vSeat) * scale, -0.008, 0.008);
+        vec2 gy = clamp(dFdy(vSeat) * scale, -0.008, 0.008);
+        vec4 body = textureGrad(map, cell, gx, gy);
+        float dye = textureGrad(map, cell - vec2(0.0, 0.5), gx, gy).r;
+        // The sheet's shirts are a middle grey, which leaves their folds as light and dark to put on the cloth.
+        vec3 cloth = shirt(lot.y) * min(1.5, body.g * 2.2);
+        body.rgb = mix(body.rgb, cloth, dye);
+        float here = step(lot.z, vRow.y);
+        float h = vSeat.y * ${TALL.toFixed(1)};
+        float seat = step(0.36, h) * step(h, 0.84) * step(abs(x - 0.5), 0.41 - 0.1 * smoothstep(0.74, 0.84, h));
+        float shown = step(0.42, body.a) * here;
+        float mass = step(h, 1.12) * mix(0.75, 1.0, here);
+        if (mix(max(shown, seat), mass, far) < 0.5) discard;
+        vec3 chair = vPaint * (0.55 + 0.45 * smoothstep(0.4, 0.8, h));
+        vec3 people = mix(chair, body.rgb, shown);
+        vec3 blur = mix(vPaint * 0.6, mix(vec3(0.3, 0.2, 0.17), mix(vec3(0.3, 0.27, 0.27), shirt(lot.y), 0.35), step(h, 0.98)), here);
+        // Down between two rows it is dark.
+        diffuseColor.rgb *= mix(people, blur, far) * mix(0.4, 1.0, smoothstep(0.1, 0.8, h));`
+      );
   });
 
   const facade = dress(new THREE.MeshStandardMaterial({ name: 'facade', map: assets.facades, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), s => {

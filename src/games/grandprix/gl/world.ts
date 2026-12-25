@@ -8,7 +8,8 @@ import type { Assets } from './assets';
 import type { SkyRig } from './sky';
 import { Chunks, CHUNK, FRONT, Soup, beside, sweep, wall as front, type Finish, type V3 } from './build';
 import { createTroupe, type Pose } from './figure';
-import { buildings, countryside, landmarks, stairs, terraces, waters, type Site } from './around';
+import { seating } from './seats';
+import { SEATS, buildings, countryside, landmarks, stairs, terraces, waters, type Site } from './around';
 import { COVER, coverTint, type Land } from './land';
 import { createBoards, createFence, hoardingUv, signUv, stripUv, HOARDINGS, STRIPS, STRIP_START } from './boards';
 import { createSurfaces, type GroundMap, type Surfaces } from './materials';
@@ -592,14 +593,17 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     const deep = rows * 0.82;
     const rise = rows * 0.46;
     if (!roomFor(from, span, side, 4, 6 + deep)) return false;
-    const seatU = 1 / 16;
-    sweep(t, i => crowd.at(i), {
-      from, span, side, finish: [{ color: [1, 1, 1] }],
-      // Wound to face the road from either side, or the people on the right would only be there from behind.
-      ...(side < 0
-        ? { shape: [[4.4, 2.1], [4.4 + deep, 2.1 + rise]], uv: { along: seatU, v: [0, rows / 4] } }
-        : { shape: [[4.4 + deep, 2.1 + rise], [4.4, 2.1]], uv: { along: seatU, v: [rows / 4, 0] } })
-    });
+    // In stretches, so that each is drawn with the road beside it; a whole number of gangways would be better still.
+    for (let q = 0; q < span; q += 12) {
+      const points: { a: V3; b: V3 }[] = [];
+      for (let e = 0; e <= 12 && q + e <= span; e += 4) {
+        const a = beside(t, from + q + e, side, 4.4, 2.1);
+        const b = beside(t, from + q + e, side, 4.4 + deep, 2.1 + rise);
+        points.push({ a, b });
+      }
+      if (points.length > 1) seating({ points, flip: side < 0, rows, colour: SEATS[(rows + (from & 1)) % SEATS.length], hung: false, full: t.def.wet ? 0.8 : 0.94, seed: from + q, people: crowd.at(from + q), steel: P(from + q) });
+    }
+    banner(from, Math.floor(span / 4), side, 4.12, 0.7, Math.floor(rng() * 12), 1.25);
     const steel: Finish = { color: [0.3, 0.32, 0.36], rough: 0.7, metal: 0.2 };
     sweep(t, P, { from, span, step: 2, side, shape: [[4.2, -3], [4.2, 2.3], [4.4, 2.3], [4.4, 2.0]], finish: [CONCRETE] });
     sweep(t, P, { from, span, step: 2, side, shape: [[4.4 + deep, 1.9 + rise], [4.6 + deep, 1.9 + rise + (roof ? 4.6 : 1.1)], [4.8 + deep, 1.9 + rise + (roof ? 4.6 : 1.1)]], finish: [steel] });

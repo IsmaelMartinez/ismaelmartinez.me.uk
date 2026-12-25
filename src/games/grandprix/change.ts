@@ -30,7 +30,7 @@ export const GUN = { nose: 0.29, tail: 0.165, r: 0.07 };
 const NUT = { front: 0.135, rear: 0.17 };
 
 /** As far as a hand gets from its owner's middle, leaning over. */
-export const REACH = 0.84;
+export const REACH = 0.82;
 
 export interface Post {
   x: number;
@@ -74,8 +74,8 @@ export function wheelwork(e: number, corner: number, rear: boolean, y: number, r
   const away = 1.02 + half;
   const lies: P3 = [0.1 * down, (y + 0.05 * out) * (1 - down) + (half + 0.01) * down + Math.sin(down * Math.PI) * 0.07, away * out + 0.42 * down];
   const free = q > 2.15;
-  // A step ahead of the wheel, or it would be through their shins.
-  const backs = Math.max(lies[2], away * smooth(OFF - 0.05, 1.45, q)) + half + 0.4;
+  // A step ahead of the wheel, or it would be through their shins, but never further than their arms.
+  const backs = clamp(away * smooth(OFF - 0.05, 1.45, q), lies[2], lies[2] + 0.1) + half + 0.4;
 
   // On: in from the side while the old one is going down, square to the axle, and home along it.
   const across = smooth(1.42, 1.8, q);
@@ -99,7 +99,7 @@ export function wheelwork(e: number, corner: number, rear: boolean, y: number, r
       hands: free ? null : down > 0.5 ? [[lies[0] + r + 0.02, lies[1] + 0.04, lies[2] + 0.06], [lies[0] - r - 0.02, lies[1] + 0.04, lies[2] + 0.06]] : grip(q < OFF ? [0, y, half * 0.5] : lies)
     },
     fitter: {
-      x: letGo ? -0.8 : brings[0] - 0.18 - 0.09 * home, z: Math.max(brings[2] + half + 0.3, 0.7) + (letGo ? 0.3 : 0) + 0.5 * (1 - close) * (letGo ? 1 : 0.3), turn: letGo ? 0 : -0.4,
+      x: letGo ? -0.8 : brings[0] - 0.18, z: Math.max(brings[2] + half + 0.3, 0.62) + (letGo ? 0.3 : 0) + 0.5 * (1 - close) * (letGo ? 1 : 0.3), turn: letGo ? 0 : -0.4,
       hip: letGo ? 0.92 : 0.68, lean: letGo ? 0.04 : 0.42, hands: letGo ? null : grip(brings)
     }
   };

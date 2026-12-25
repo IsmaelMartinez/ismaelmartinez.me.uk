@@ -995,7 +995,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const push = goalClock - NET_TIME;
     const bulge: Bulge | null =
       net && push > 0
-        ? { x: m.ball.x, depth: 5 + Math.round(4 * Math.exp(-push * 5) * Math.cos(push * 26)) }
+        ? { x: m.ball.x, depth: 5 + (calm ? 0 : Math.round(4 * Math.exp(-push * 5) * Math.cos(push * 26))) }
         : null;
     if (net === 'top') drawBall(m);
     drawGoal(ctx, camera, true, net === 'top' ? bulge : null);
@@ -1669,7 +1669,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     fill(ctx, 0, 48, FB_W, 1, PALETTE.black);
     fill(ctx, 0, 61, FB_W, 2, PALETTE.grassShade);
-    if (last && last.result === 'scored' && since > 0.2) drawBigNet(ctx, { zone: last.zone, t: since - 0.2 });
+    if (last && last.result === 'scored' && since > 0.2) drawBigNet(ctx, { zone: last.zone, t: calm ? 9 : since - 0.2 }); // 9 s on, the net has settled round the ball
     else ctx.drawImage(picture('net', () => bake(FB_W, 130, c => drawBigNet(c, null))), 0, 0);
 
     // Five zone markers across the mouth, each on a dark plate: a mint

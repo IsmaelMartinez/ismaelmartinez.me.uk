@@ -432,7 +432,7 @@ const POSE_STEP = 2;
 /** Loop length in ticks of each time-driven pose, floating included. */
 const POSE_LOOP: Record<string, number> = { faller: 12, floater: 90, blocker: 140, digger: 14, basher: 16, builder: 14 };
 const BOX = 30; // level units wide, with the feet in the middle
-const BELOW = 2;
+const BELOW = 8; // a digger's spade goes well under its feet
 const RES = 3;
 const MAX_BAKED = 220;
 

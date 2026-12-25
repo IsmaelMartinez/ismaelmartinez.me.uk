@@ -749,6 +749,8 @@ export function initTanksGame(): void {
     syncControls();
   };
   listenUntilSwap(document, 'keydown', onKeydown);
+  // A phone turned on its side mid-turn is a different size of canvas at once.
+  listenUntilSwap(window, 'resize', fitText);
 
   const isDifficulty = (v: string | undefined): v is Difficulty =>
     v === 'rookie' || v === 'gunner' || v === 'veteran';

@@ -188,7 +188,7 @@ const tools = TOWER_KINDS.map(kind => {
                   data-kind={tool.kind}
                   disabled
                 >
-                  <span class:list={['tool-swatch', `swatch-${tool.kind}`]} />
+                  <canvas class="tool-art" data-kind={tool.kind} width="88" height="88" aria-hidden="true" />
                   <span class="tool-name">{tool.name}</span>
                   <span class="tool-cost">{tool.cost}</span>
                   <span class="tool-stats">
@@ -275,16 +275,18 @@ const tools = TOWER_KINDS.map(kind => {
     50% { transform: rotate(-6deg); }
   }
 
+  /* Mixed towards the page's own text colour, so each hue is dark enough on
+     the light theme and bright enough on the dark one without naming either. */
   .score-value {
-    color: #f59e0b;
+    color: color-mix(in srgb, #ea8a00 62%, var(--color-text));
   }
 
   .score-value.money {
-    color: #4ade80;
+    color: color-mix(in srgb, #16a34a 68%, var(--color-text));
   }
 
   .score-value.lives {
-    color: #f87171;
+    color: color-mix(in srgb, #ef4444 74%, var(--color-text));
   }
 
   /* The run seed is reference information, not a score: it sits at the end of
@@ -293,8 +295,14 @@ const tools = TOWER_KINDS.map(kind => {
   .score-value.seed {
     font-size: 1rem;
     font-weight: 600;
-    color: #94a3b8;
+    color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Meadow green: on a phone the frame grows past the canvas while a card is
+     up, and the valley carries on below it rather than stopping at a black band. */
+  .game-area {
+    background: #7cc552;
   }
 
   #game-canvas {
@@ -399,27 +407,15 @@ const tools = TOWER_KINDS.map(kind => {
   }
 
   .tower-tool:disabled {
-    opacity: 0.45;
+    opacity: 0.6;
     cursor: not-allowed;
   }
 
-  .tool-swatch {
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-    transform: rotate(45deg) scale(0.85);
-  }
-
-  .swatch-bolt {
-    background: #f59e0b;
-  }
-
-  .swatch-blast {
-    background: #f43f5e;
-  }
-
-  .swatch-frost {
-    background: #38bdf8;
+  /* The tower's own picture, painted by the game from the sprite the board
+     uses, so what the button sells is what lands on the grass. */
+  .tool-art {
+    width: 44px;
+    height: 44px;
   }
 
   .tool-name {
@@ -436,7 +432,7 @@ const tools = TOWER_KINDS.map(kind => {
     flex-wrap: wrap;
     justify-content: center;
     font-size: 0.65rem;
-    color: #94a3b8;
+    color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
   }
 
@@ -445,8 +441,9 @@ const tools = TOWER_KINDS.map(kind => {
   }
 
   .tool-cost {
-    color: #4ade80;
-    font-size: 0.72rem;
+    color: color-mix(in srgb, #16a34a 68%, var(--color-text));
+    font-weight: 700;
+    font-size: 0.78rem;
   }
 
   .action-bar {
@@ -461,7 +458,13 @@ const tools = TOWER_KINDS.map(kind => {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #7dd3fc;
+    color: color-mix(in srgb, #0284c7 66%, var(--color-text));
+  }
+
+  /* A class that sets a display outranks the browser's own [hidden] rule, which
+     left an empty box beside the wave button whenever no tower was selected. */
+  .upgrade-btn[hidden] {
+    display: none;
   }
 
   .upgrade-btn,

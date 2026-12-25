@@ -309,11 +309,11 @@ export function drawPerson(ctx: Ctx, person: Person, raining: boolean, time: num
   }
   ctx.restore();
   if (person.state === 'fist') {
-    disc(ctx, person.x, person.y - 13 - Math.abs(Math.sin(person.timer * 14)) * 3, 6, '#ffffff');
+    disc(ctx, person.x, person.y - 13 - Math.abs(Math.sin(time * 14)) * 3, 6, '#ffffff');
     ctx.fillStyle = '#dc2626';
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('!', person.x, person.y - 9 - Math.abs(Math.sin(person.timer * 14)) * 3);
+    ctx.fillText('!', person.x, person.y - 9 - Math.abs(Math.sin(time * 14)) * 3);
   } else if (raining && !lying && person.look > 0.35) {
     // It rains here. Most people came prepared.
     const color = COATS[Math.floor(person.look * 53) % COATS.length];

@@ -680,8 +680,10 @@ export function initCityGame(): void {
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     // Earthquake screen shake: jitter the whole scene while `shake` runs down.
     ctx.save();
-    if (shake > 0 && !calm?.matches) {
-      const amp = 5 * shake;
+    if (shake > 0) {
+      // Reduced motion shakes by nothing
+      // but still draws: this stream also feeds the game, which must not change.
+      const amp = calm?.matches ? 0 : 5 * shake;
       ctx.translate((Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp);
     }
     if (phase === 'idle') scene.draw(ctx, { ...showcase, rotation, view: VIEW });

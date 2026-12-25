@@ -275,6 +275,9 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
   }
 
   .score-value.keys {
+    /* Over the keycap row's `.keys` below, which would sit the digit off the line. */
+    display: block;
+    vertical-align: baseline;
     color: #ffd34a;
     text-shadow: 0 0 6px rgba(255, 211, 74, 0.7);
   }
@@ -510,8 +513,22 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
 
     /* The frame grows taller than the canvas while a card is up (arcade.css);
        the card sits at its foot so the studio shows above it. */
-    #start-overlay .play-icon {
+    #start-overlay .play-icon,
+    .game-area #over-overlay .play-icon {
       display: none;
+    }
+
+    .game-area #over-overlay .overlay-content {
+      padding: var(--space-sm);
+    }
+
+    #over-overlay .overlay-content h2 {
+      font-size: 1.1rem;
+    }
+
+    #over-overlay .overlay-content > p {
+      font-size: 0.85rem;
+      margin-bottom: var(--space-xs);
     }
 
     #start-overlay .overlay-content {
@@ -533,7 +550,8 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
       line-height: 1.4;
     }
 
-    #start-overlay .btn-large {
+    #start-overlay .btn-large,
+    #over-overlay .btn-large {
       padding: 0.5rem 1.1rem;
       font-size: 1rem;
     }

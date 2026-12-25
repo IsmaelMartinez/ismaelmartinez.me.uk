@@ -32,7 +32,7 @@ import {
   drawBossBar,
   drawCorpses,
   drawPlayerDeath,
-  createStainLayer,
+  createFloor,
   type Corpse,
   drawDomeHud,
   drawDoorContents,
@@ -135,23 +135,25 @@ export function initPrimeTimeGame(): void {
   // --- Canvas ------------------------------------------------------------------
   let theme: StudioTheme = THEMES[0];
   const ground = createStaticLayer(CANVAS_W, CANVAS_H, target => paintStudio(target, theme));
+  // What a room is played on: the bake above with its gore painted in.
+  const floor = createFloor(target => ground.draw(target));
   const crowd = createCrowd();
   const hidpi = setupHiDpiCanvas(canvas, ctx, CANVAS_W, CANVAS_H, {
     onApply: dpr => {
       ground.rebuild(dpr);
+      floor.rebuild(dpr);
       crowd.rebuild(dpr);
     }
   });
   // A visitor who asked for less motion gets the set held still; the figures,
   // the open doors' arrows and everything else the game says still move.
   const calm = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  // The gore the clubbers leave, cleared at every door.
-  const stains = createStainLayer();
   let splats = 0;
   function setTheme(next: StudioTheme) {
     if (next === theme) return;
     theme = next;
     ground.rebuild();
+    floor.clear();
   }
 
   // --- State --------------------------------------------------------------------
@@ -267,7 +269,7 @@ export function initPrimeTimeGame(): void {
     shake = 0;
     hitUntil.clear();
     corpses = [];
-    stains.clear();
+    floor.clear();
     pops.clear();
     confettiT = -1;
     cheer = 2.5;
@@ -310,7 +312,7 @@ export function initPrimeTimeGame(): void {
           break;
         case 'kill': {
           const big = ev.kind === 'tank' || ev.kind === 'shrapnel' || ev.kind === 'snake';
-          if (ev.kind === 'grunt') stains.splat(ev.x, ev.y, ++splats * 97);
+          if (ev.kind === 'grunt') floor.splat(ev.x, ev.y, ++splats * 97);
           pops.add('kill', ev.x, ev.y - 4, big ? 1.5 : 1);
           fx.burst(ev.x, ev.y, big ? 14 : 6, ENEMY_COLOR[ev.kind], big ? { speed: 160, life: 0.6, size: 2.5 } : {});
           if (ev.kind in ENEMIES) sound.play(big ? 'bigKill' : 'kill');
@@ -392,7 +394,7 @@ export function initPrimeTimeGame(): void {
           host.call(ev.line);
           break;
         case 'enterRoom':
-          stains.clear();
+          floor.clear();
           confettiT = -1;
           setTheme(themeFor(run));
           audio.setScene(ev.boss ? SCENES.boss : null);
@@ -538,12 +540,12 @@ export function initPrimeTimeGame(): void {
     const still = calm?.matches ?? false;
     const setClock = still ? 0 : clock;
     const cheering = cheer > 0 || run.phase === 'dome';
-    ground.draw(ctx);
-    crowd.draw(ctx, setClock, cheering);
+    if (run.phase === 'map') ground.draw(ctx);
+    else floor.draw(ctx);
+    crowd.draw(ctx, setClock, cheering, !still);
     if (run.phase !== 'map') {
       drawFloorLights(ctx, setClock, theme);
       drawSpots(ctx, setClock, theme, run.alive ? run.player : null);
-      stains.draw(ctx);
     }
     drawBulbs(ctx, setClock, theme, cheering);
     if (run.phase === 'map') {

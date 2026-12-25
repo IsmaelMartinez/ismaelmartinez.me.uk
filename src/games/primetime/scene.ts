@@ -660,8 +660,8 @@ const STRIP = STAND;
 
 export interface Crowd {
   rebuild(dpr?: number): void;
-  /** `cheer` puts their hands up; `clock` picks the beat of the pose. */
-  draw(ctx: CanvasRenderingContext2D, clock: number, cheer: boolean): void;
+  /** `cheer` puts their hands up; `clock` picks the beat of the pose; `flashes` lets them take pictures. */
+  draw(ctx: CanvasRenderingContext2D, clock: number, cheer: boolean, flashes: boolean): void;
 }
 
 /**
@@ -706,7 +706,7 @@ export function createCrowd(): Crowd {
         }
       }
     },
-    draw(ctx, clock, cheer) {
+    draw(ctx, clock, cheer, flashes) {
       if (!rows || !cols) return;
       const pose = (cheer ? 2 : 0) + (Math.floor(clock * (cheer ? 7 : 1.6)) % 2);
       const s = scale;
@@ -716,7 +716,7 @@ export function createCrowd(): Crowd {
         else ctx.drawImage(cols, slot * s, 0, STRIP * s, CANVAS_H * s, side === 'w' ? 0 : CANVAS_W - STRIP, 0, STRIP, CANVAS_H);
       }
       // Flashbulbs in the stand: a few on an ordinary night, a storm of them for a winner.
-      const n = cheer ? 7 : 2;
+      const n = !flashes ? 0 : cheer ? 7 : 2;
       for (let i = 0; i < n; i++) {
         const t = clock * (cheer ? 3.1 : 0.9) + i * 0.37;
         if (t % 1 > (cheer ? 0.3 : 0.12)) continue;

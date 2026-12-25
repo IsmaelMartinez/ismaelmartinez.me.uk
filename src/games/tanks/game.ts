@@ -581,14 +581,17 @@ export function initTanksGame(): void {
 
   function render() {
     ctx.save();
-    if (shake > 0 && !scene.still) {
+    if (shake > 0) {
+      // Reduced motion shakes by nothing
+      // but still draws: this stream also feeds the game, which must not change.
+      const amp = scene.still ? 0 : shake * 18;
       // Whole-pixel jitter keeps the backdrop blit on the device-pixel grid
       // (a fractional offset would bilinear-blur the baked layer), and only
       // the exposed margin strips need a fill — the blit repaints the
       // whole interior anyway.
       ctx.translate(
-        Math.round((Math.random() - 0.5) * shake * 18),
-        Math.round((Math.random() - 0.5) * shake * 18)
+        Math.round((Math.random() - 0.5) * amp),
+        Math.round((Math.random() - 0.5) * amp)
       );
       scene.drawEdges(ctx, SKY_MARGIN);
     }

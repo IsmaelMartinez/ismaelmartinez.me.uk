@@ -62,6 +62,10 @@ export interface Racer extends Body {
   pit: PitStop | null;
   /** Coming in at the end of this lap. */
   boxing: boolean;
+  /** A rival's speed across the road, m/s, positive to the right. */
+  drift: number;
+  /** The angle that turns its nose to. */
+  slant: number;
   /** Rivals: how worn the tyres are when they stop. */
   patience: number;
 }
@@ -163,7 +167,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
       ...newBody(), entry, spec, place, y: 0, lap: -1, dist: 0, lapStart: 0, lastLap: 0, bestLap: 0, finished: 0,
       position: k + 1, surface: 'road', tow: 0, boost: entry.player ? 0.35 : 0, boosting: false,
       profile: speedProfile(track, spec, entry.player && !o.demo ? 1 : skill), offset: 0, mood: rng() * 9, throttle: 0, brake: 0,
-      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, patience: 0
+      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, patience: 0, drift: 0, slant: 0
     };
     car.patience = 0.3 + 0.2 * Math.abs(Math.sin(car.mood * 37));
     // The grid staggers back from the line; a flying lap starts from the last straight.
@@ -237,7 +241,7 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
     if (s.cars[k].pit) drivePit(s, k, dt, events);
     else driveRival(s, k, dt);
   }
-  contacts(s, events);
+  contacts(s, dt, events);
   const before = me.position;
   for (let k = 0; k < s.cars.length; k++) score(s, k, events);
   rank(s);
@@ -410,7 +414,8 @@ function drivePit(s: Session, k: number, dt: number, events: RaceEvent[], gas = 
   while (c.gear > 1 && c.vx < GEARS[c.gear - 2] * 0.8) c.gear--;
   c.rpm = IDLE + (REDLINE - IDLE) * clamp(c.vx / GEARS[c.gear - 1], 0, 1);
   progress(t, c, was);
-  if (p.phase === 'in' && box - v < 0.5) {
+  // On the mark, because that is where the crew are waiting to work.
+  if (p.phase === 'in' && box - v < 0.03) {
     p.phase = 'stop';
     p.jobs = jobs(c.health);
     p.total = p.left = p.jobs.reduce((sum, j) => sum + j.seconds, 0);
@@ -418,6 +423,7 @@ function drivePit(s: Session, k: number, dt: number, events: RaceEvent[], gas = 
   } else if (p.phase === 'out' && v > L.on) {
     c.pit = null;
     if (k !== s.player) c.offset = d - sampleAt(t, t.line, at);
+    c.drift = c.slant = 0;
   }
 }
 
@@ -635,6 +641,9 @@ function towFor(s: Session, k: number): number {
   return best;
 }
 
+/** Seconds ahead a rival looks for its line. */
+const AHEAD = 0.2;
+
 function driveRival(s: Session, k: number, dt: number): void {
   const t = s.track;
   const c = s.cars[k];
@@ -650,7 +659,7 @@ function driveRival(s: Session, k: number, dt: number): void {
     limit *= 1 - clamp((gap - 140) / 900, 0, 1) * 0.045 + clamp((-gap - 160) / 900, 0, 1) * 0.02;
   }
 
-  const line = sampleAt(t, t.line, c.place.s + c.vx * 0.12);
+  const line = sampleAt(t, t.line, c.place.s + c.vx * AHEAD);
   const room = t.half - CAR_HALF - 0.15;
   let want = 0;
   let follow = Infinity;
@@ -683,16 +692,19 @@ function driveRival(s: Session, k: number, dt: number): void {
   if (s.time < 3 && s.mode === 'race') want = c.offset * 0.999;
   const pull = clamp(want - c.offset, -1, 1) * (want === 0 ? 1.5 : 3.4) * clamp(c.vx / 25, 0.05, 1);
   c.offset += pull * dt;
-  let d = clamp(line + c.offset, -room, room);
-  d = c.place.d + clamp(d - c.place.d, -5.5 * dt, 5.5 * dt);
+  // It has weight sideways too: it steers for where it wants to be in a moment, and changes its mind no faster than a car can.
+  let to = clamp(line + c.offset, -room, room);
   // Off the line there is less grip, as there is for the player.
-  limit *= 1 - clamp(Math.abs(d - line) / 5, 0, 1) * Math.min(1, Math.abs(t.lineK[c.place.i]) * 110) * 0.13;
+  limit *= 1 - clamp(Math.abs(c.place.d - line) / 5, 0, 1) * Math.min(1, Math.abs(t.lineK[c.place.i]) * 110) * 0.13;
   // Moving over for the pits in good time, but only once the last bend before them is done with.
   if (c.boxing) {
     const L = laneOf(t);
     const u = fromLine(t, c.place.s);
-    if (u > L.off - 90 && u < L.off) d = c.place.d + clamp(pitSide(t) * (t.half - 1.8) - c.place.d, -4 * dt, 4 * dt);
+    if (u > L.off - 90 && u < L.off) to = pitSide(t) * (t.half - 1.8);
   }
+  const go = clamp((to - c.place.d) / AHEAD, -5.5, 5.5);
+  c.drift += clamp((go - c.drift) * Math.min(1, dt * 9), -28 * dt, 28 * dt);
+  const d = clamp(c.place.d + c.drift * dt, -room - 0.1, room + 0.1);
   const target = Math.min(limit, follow);
   c.tow = towFor(s, k);
   const air = c.spec.drag * c.vx * c.vx * (1 - 0.3 * c.tow);
@@ -716,7 +728,6 @@ function driveRival(s: Session, k: number, dt: number): void {
   c.rpm = IDLE + (REDLINE - IDLE) * clamp(c.vx / GEARS[c.gear - 1], 0, 1);
 
   // Offsets run on circles of their own radius, so the inside is shorter.
-  const before = c.place.d;
   const kHere = sampleAt(t, t.k, c.place.s);
   const ds = (c.vx * dt) / Math.max(0.4, 1 - d * kHere);
   const at = (c.place.s + ds) % t.length;
@@ -728,7 +739,9 @@ function driveRival(s: Session, k: number, dt: number): void {
   const tz = sampleAt(t, t.tz, at);
   c.x = sampleAt(t, t.x, at) - tz * d;
   c.z = sampleAt(t, t.z, at) + tx * d;
-  const heading = Math.atan2(tz, tx) + clamp(((d - before) / dt) / Math.max(8, c.vx), -0.3, 0.3);
+  // The nose follows the way it is going, but not every nudge from the car alongside.
+  c.slant += (clamp(c.drift / Math.max(8, c.vx), -0.3, 0.3) - c.slant) * Math.min(1, dt * 7);
+  const heading = Math.atan2(tz, tx) + c.slant;
   c.a = heading;
   c.steer = clamp(t.lineK[i] * 14, -1, 1);
   c.ay += (t.lineK[i] * c.vx * c.vx - c.ay) * Math.min(1, dt * 10);
@@ -738,7 +751,7 @@ function driveRival(s: Session, k: number, dt: number): void {
 }
 
 /** Car against car, as boxes along the road; the one behind pays for a shunt. */
-function contacts(s: Session, events: RaceEvent[]): void {
+function contacts(s: Session, dt: number, events: RaceEvent[]): void {
   const t = s.track;
   for (let a = 0; a < s.cars.length; a++) {
     for (let b = a + 1; b < s.cars.length; b++) {
@@ -753,9 +766,14 @@ function contacts(s: Session, events: RaceEvent[]): void {
       const deepD = CAR_WIDTH - Math.abs(dd);
       const mine = a === s.player || b === s.player;
       if (deepD < deepS * 0.6) {
-        const push = (deepD / 2 + 0.01) * (dd >= 0 ? 1 : -1);
+        // Eased apart, not teleported, and both let go of whatever was carrying them together.
+        const away = dd >= 0 ? 1 : -1;
+        const push = Math.min(deepD / 2 + 0.01, (mine ? 9 : 2.5) * dt) * away;
         shove(t, p, 0, -push);
         shove(t, q, 0, push);
+        // More than their own steering can bring back, so it does not end in a tug of war.
+        p.drift += clamp(-1.2 * away - p.drift, -45 * dt, 45 * dt);
+        q.drift += clamp(1.2 * away - q.drift, -45 * dt, 45 * dt);
         if (mine) {
           const me = s.cars[s.player];
           const sign = (a === s.player ? -1 : 1) * (dd >= 0 ? 1 : -1);
@@ -769,8 +787,9 @@ function contacts(s: Session, events: RaceEvent[]): void {
         }
       } else {
         const [back, front] = ds >= 0 ? [p, q] : [q, p];
-        shove(t, back, -deepS / 2, 0);
-        shove(t, front, deepS / 2, 0);
+        const part = Math.min(deepS / 2, (mine ? 30 : 6) * dt);
+        shove(t, back, -part, 0);
+        shove(t, front, part, 0);
         const closing = back.vx - front.vx;
         if (closing > 0) {
           back.vx -= closing * 0.72 + 0.4;

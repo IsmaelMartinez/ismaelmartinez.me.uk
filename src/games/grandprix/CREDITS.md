@@ -10,4 +10,5 @@
 - Renderer: [three.js](https://threejs.org), MIT.
 - Lettering: [Barlow Condensed](https://github.com/jpt/barlow), SIL Open Font License.
 - The car, the façades and the crowd are made by the scripts in `scripts/grandprix/` with [Blender](https://www.blender.org).
-- Teams, drivers, sponsors, sounds and music are original.
+- Music: “Eighties Action”, “Exhilarate”, “Blown Away”, “Ready Aim Fire”, “Furious Freak”, “Shiny Tech” and “Pump” by Kevin MacLeod ([incompetech.com](https://incompetech.com)), licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Shortened, faded and levelled by `scripts/grandprix/music.sh`.
+- Teams, drivers, sponsors and sounds are original.

@@ -53,6 +53,9 @@ function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Colo
   return list.length ? mergeGeometries(list) : null;
 }
 
+/** How much of the way up the wheels hang back when the car is lifted off them. */
+export const DROOP = 0.25;
+
 export interface CarView {
   root: THREE.Group;
   near: THREE.Group;
@@ -84,7 +87,7 @@ export interface Fleet {
   group: THREE.Group;
   views: CarView[];
   /** Wheels for the crew to carry. */
-  spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material };
+  spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; letters: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material } };
   /** A new nose or tail in car k's paint, placed as it is on the car. */
   piece(name: 'nose' | 'tail', k: number): THREE.Group;
   /** `zoom` is the lens against a normal one: through a long lens a far car is a close one. */
@@ -362,7 +365,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const tilt = new THREE.Euler();
   const NECK = new THREE.Vector3(-0.11, 0.62, 0);
   return {
-    group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat },
+    group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, look: keep(mats.car(new THREE.MeshStandardMaterial({ name: 'letters', map: letters, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 }), false, false)) } },
     piece(name, k) {
       const g = new THREE.Group();
       const p = paintOf(name);
@@ -450,7 +453,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
             w.rotation.z = w.rotation.y ? -v.spin : v.spin;
             // Each wheel finds its own bumps, and hangs a little when the crew lifts the car.
             const rest = o.name === 'front' ? FRONT.y : REAR.y;
-            o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) - (v.work?.lift ?? 0) * 0.25 : 0) - o.position.y) * Math.min(1, dt * 30);
+            o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) : 0) - (v.work?.lift ?? 0) * DROOP - o.position.y) * Math.min(1, dt * 30);
           } else {
             o.quaternion.copy(lean);
             o.position.y = squash;

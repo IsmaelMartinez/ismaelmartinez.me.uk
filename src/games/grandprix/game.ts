@@ -22,7 +22,7 @@ import { createStage, type Stage } from './gl/stage';
 import { VIEWS } from './gl/camera';
 import { createHud } from './hud';
 import { createRaceSound } from './sound';
-import { GRANDPRIX_MUSIC, SCENES, STINGERS } from './music';
+import { createSoundtrack } from './soundtrack';
 import { fill, h, lapTime, svg } from './dom';
 import * as screens from './screens';
 import { medalFor, medalTimes, TRIAL_TEAM, type Medal } from './medals';
@@ -61,7 +61,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   root.classList.add('gp');
 
   const settings = loadSettings();
-  const audio = createGameAudio(GRANDPRIX_MUSIC);
+  // Only the context, the two mute switches and the small sounds: the music is on record.
+  const audio = createGameAudio({ tracks: [] });
+  const music = createSoundtrack(audio);
   const sound = createRaceSound(audio);
   const hud = createHud(T);
   hud.el.hidden = true;
@@ -299,7 +301,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (heard) return;
     heard = true;
     audio.start();
-    if (run && run.kind !== 'demo') audio.setScene(SCENES.race);
+    music.play(run && run.kind !== 'demo' ? 'race' : 'menu');
   }
 
   function show(el: HTMLElement | null): void {
@@ -375,12 +377,12 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         c.offset = 0;
         while (c.gear < 6 && c.vx > c.gear * 15) c.gear++;
       });
-      audio.setScene(null);
+      if (heard) music.play('menu');
       return;
     }
     show(null);
     hud.bind(s, run.rival, goal);
-    audio.setScene(SCENES.race);
+    if (heard) music.play('race');
     if (mode !== 'race') hud.say(CIRCUITS[id].name, 'big', 2.2);
     else if (wet) hud.say(T.wetStart, '', INTRO + 4);
   }
@@ -388,7 +390,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   function pause(): void {
     if (!run || paused) return;
     paused = true;
-    audio.setPaused(true);
+    music.pause(true);
     sound.hush(true);
     show(screens.pause(T, true, resume, () => (unpause(), run!.again()), () => options(() => reopen()), () => (unpause(), leave())));
   }
@@ -398,7 +400,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
   function unpause(): void {
     paused = false;
-    audio.setPaused(false);
+    music.pause(false);
     sound.hush(false);
   }
   function resume(): void {
@@ -448,7 +450,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         hud.say(e.position === 1 ? T.won : fill(T.finished, { n: e.position }), 'big', 4.5);
         sound.cheer(e.position <= 3 ? 1.6 : 0.7);
         flash = e.position <= 3 ? 0.5 : 0.2;
-        audio.playStinger(e.position <= 3 ? STINGERS.podium : STINGERS.flag);
+        if (e.position <= 3 && heard) music.play('podium');
         break;
       case 'hit':
         sound.hit(e.force, e.wall);
@@ -541,7 +543,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (offerLap(r.id, time, mine)) {
       r.ghost = mine;
       hud.say(`${T.record} ${lapTime(time)}`, 'good', 2.6);
-      audio.playStinger(STINGERS.podium);
+      audio.playSfx('score');
     } else hud.say(lapTime(time), '', 2);
     if (medal && awardMedal(r.id, medal)) {
       hud.say({ gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze }[medal], 'good', 3);
@@ -585,11 +587,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const rival = c.rival;
       const result = recordRound(c, rows.map(q => q.id));
       saveCareer(c);
-      if (result.seat?.up) audio.playStinger(STINGERS.podium);
+      if (result.seat?.up) audio.playSfx('score');
       const scored = rows.map((q, k) => ({ ...q, value: result.points[k].gained ? `${q.value}   +${result.points[k].gained}` : q.value }));
       show(screens.results(T, r.id, scored, rival, result, [screens.button(T.next, season, 'main'), screens.button(T.toMenu, () => void home())]));
     } else show(screens.results(T, r.id, rows, null, null, [screens.button(T.again, r.again, place === 1 ? '' : 'main'), screens.button(T.pickCircuit, pickSingle, place === 1 ? 'main' : ''), screens.button(T.toMenu, () => void home())]));
-    audio.setScene(null);
+    if (heard) music.play('menu');
   }
 
   // ---- screens ----
@@ -712,6 +714,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
 
   function frame(now: number): void {
+    // Before anything that may give up on this frame: the pause menu muffles it and the button silences it.
+    music.update();
     if (gone) return;
     requestAnimationFrame(frame);
     const dt = clamp((now - last) / 1000, 0, 0.1);
@@ -793,6 +797,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     gone = true;
     seen.disconnect();
     sound.stop();
+    music.stop();
     audio.dispose();
     stage?.dispose();
   }, { once: true });

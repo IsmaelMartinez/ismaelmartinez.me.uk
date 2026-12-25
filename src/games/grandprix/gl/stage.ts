@@ -158,7 +158,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       crews?.update(cars, dt, eye);
       stage.fleet.update(cars, dt, eye, Math.tan((rig.camera.fov * Math.PI) / 360) / 0.62);
       const me = cars[player];
-      stage.fleet.views[player].head.visible = rig.view !== 'cockpit';
+      stage.fleet.views[player].head.visible = !rig.seated(me);
       stage.fx.update(cars, player, dt, rig.camera, o.aid);
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
       const step = 92 / q.shadow;
@@ -170,7 +170,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       sky.light.position.copy(sky.sun).multiplyScalar(130).add(spot);
       renderer.info.reset();
       // The car's own mirrors are in sight from the seat, unless the screen is too narrow to hold them.
-      const seat = rig.view === 'cockpit' && width > height * 1.25;
+      const seat = rig.seated(me) && width > height * 1.25;
       const hung = Boolean(o.rear) && !seat;
       // The reflections belong to the main camera: the mirrors make do with the sky.
       stage.world.surfaces.shine.shineOn.value = 0;

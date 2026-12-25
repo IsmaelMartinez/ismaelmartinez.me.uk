@@ -43,6 +43,8 @@ export interface Rig {
   /** From the pit wall while the crew works. `u` runs 0 to 1 over the stop; true on the cut. */
   box(c: Racer, u: number, pits: 1 | -1): boolean;
   snap(): void;
+  /** Whether the camera is inside the driver's helmet, wherever the player last chose to sit: the pictures from outside have a driver in them. */
+  seated(c: Racer): boolean;
   /** Another circuit or another field: the director starts afresh. */
   forget(): void;
 }
@@ -84,6 +86,7 @@ export function createRig(): Rig {
       // Not the director's spot: a cut calls this, and forgetting the spot there made every frame a cut.
       fresh = true;
     },
+    seated: c => Math.hypot(camera.position.x - c.x, camera.position.y - c.y - MOUNTS.cockpit.up, camera.position.z - c.z) < 0.6,
     forget() {
       fresh = true;
       spot.s = -1;

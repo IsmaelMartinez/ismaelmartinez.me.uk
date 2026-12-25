@@ -5,7 +5,7 @@
  */
 const en = {
   loading: 'Warming the tyres', building: 'Laying the track', failed: 'This browser could not start the 3D graphics. The game needs WebGL 2.',
-  tagline: 'Sixteen circuits. One seat worth having.', newSeason: 'New season', carryOn: 'Continue season', single: 'Single race', trial: 'Time attack', options: 'Options', how: 'How to drive', mapCredit: 'Map data © OpenStreetMap contributors (ODbL)', back: 'Back',
+  tagline: 'Sixteen circuits. One seat worth having.', newSeason: 'New season', carryOn: 'Continue season', single: 'Single race', trial: 'Time attack', options: 'Options', how: 'How to drive', musicCredit: 'Music', musicCut: 'Shortened and levelled.', mapCredit: 'Map data © OpenStreetMap contributors (ODbL)', back: 'Back',
   replaceSave: 'Start again? Your season at round {n} will be lost.', yesNew: 'Start a new season', keep: 'Keep it',
   round: 'Round {n} of {of}', length: 'Length', corners: 'Corners', laps: 'Laps', weather: 'Weather', wet: 'Wet', dry: 'Dry', yourBest: 'Your best',
   qualify: 'Qualify', skip: 'Start from the back', toGrid: 'To the grid', race: 'Race', drive: 'Drive', standings: 'Championship', team: 'Team', points: 'Points', titles: 'Titles',
@@ -26,7 +26,7 @@ export type Strings = Record<keyof typeof en, string>;
 
 const es: Strings = {
   loading: 'Calentando neumáticos', building: 'Asfaltando la pista', failed: 'Este navegador no ha podido iniciar los gráficos 3D. El juego necesita WebGL 2.',
-  tagline: 'Dieciséis circuitos. Un solo asiento que merece la pena.', newSeason: 'Nueva temporada', carryOn: 'Seguir la temporada', single: 'Carrera suelta', trial: 'Contrarreloj', options: 'Opciones', how: 'Cómo se conduce', mapCredit: 'Datos del mapa © colaboradores de OpenStreetMap (ODbL)', back: 'Volver',
+  tagline: 'Dieciséis circuitos. Un solo asiento que merece la pena.', newSeason: 'Nueva temporada', carryOn: 'Seguir la temporada', single: 'Carrera suelta', trial: 'Contrarreloj', options: 'Opciones', how: 'Cómo se conduce', musicCredit: 'Música', musicCut: 'Recortada y nivelada.', mapCredit: 'Datos del mapa © colaboradores de OpenStreetMap (ODbL)', back: 'Volver',
   replaceSave: '¿Empezar de nuevo? Perderás tu temporada en la ronda {n}.', yesNew: 'Empezar otra temporada', keep: 'Conservarla',
   round: 'Ronda {n} de {of}', length: 'Longitud', corners: 'Curvas', laps: 'Vueltas', weather: 'Tiempo', wet: 'Mojado', dry: 'Seco', yourBest: 'Tu mejor',
   qualify: 'Clasificación', skip: 'Salir el último', toGrid: 'A la parrilla', race: 'Carrera', drive: 'Conducir', standings: 'Campeonato', team: 'Equipo', points: 'Puntos', titles: 'Títulos',
@@ -46,7 +46,7 @@ const es: Strings = {
 
 const cat: Strings = {
   loading: 'Escalfant els pneumàtics', building: 'Asfaltant la pista', failed: 'Aquest navegador no ha pogut iniciar els gràfics 3D. El joc necessita WebGL 2.',
-  tagline: 'Setze circuits. Un sol seient que val la pena.', newSeason: 'Temporada nova', carryOn: 'Continua la temporada', single: 'Cursa solta', trial: 'Contrarellotge', options: 'Opcions', how: 'Com es condueix', mapCredit: 'Dades del mapa © col·laboradors d’OpenStreetMap (ODbL)', back: 'Torna',
+  tagline: 'Setze circuits. Un sol seient que val la pena.', newSeason: 'Temporada nova', carryOn: 'Continua la temporada', single: 'Cursa solta', trial: 'Contrarellotge', options: 'Opcions', how: 'Com es condueix', musicCredit: 'Música', musicCut: 'Retallada i anivellada.', mapCredit: 'Dades del mapa © col·laboradors d’OpenStreetMap (ODbL)', back: 'Torna',
   replaceSave: 'Vols tornar a començar? Perdràs la temporada a la ronda {n}.', yesNew: 'Comença una altra temporada', keep: 'Conserva-la',
   round: 'Ronda {n} de {of}', length: 'Longitud', corners: 'Revolts', laps: 'Voltes', weather: 'Temps', wet: 'Mullat', dry: 'Sec', yourBest: 'La teva millor',
   qualify: 'Classificació', skip: 'Surt l’últim', toGrid: 'A la graella', race: 'Cursa', drive: 'Condueix', standings: 'Campionat', team: 'Equip', points: 'Punts', titles: 'Títols',

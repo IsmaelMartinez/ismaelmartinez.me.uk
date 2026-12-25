@@ -6,6 +6,7 @@ import { circuitOf, driverById, rivalChoices, standings, type Career, type Round
 import { CIRCUIT_DATA } from './circuits.data';
 import type { Medal } from './medals';
 import type { Settings } from './records';
+import { MUSIC_CREDIT } from './soundtrack';
 import type { Strings } from './strings';
 
 type Go = () => void;
@@ -202,6 +203,7 @@ export function howTo(T: Strings, back: Go): HTMLElement {
   ];
   return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:640px' }, head(T.how), h('dl', { class: 'gp-keys' }, keys.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('p', { style: 'font-size:13px;opacity:.6' }, T.mapCredit),
+    h('p', { style: 'font-size:13px;opacity:.6' }, `${T.musicCredit}: ${MUSIC_CREDIT.text}, `, h('a', { href: MUSIC_CREDIT.licence, target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'CC BY 4.0'), `. ${T.musicCut}`),
     h('p', { class: 'gp-news calm' }, T.boostNote), h('p', { class: 'gp-news calm' }, T.wetNote), h('p', { class: 'gp-news calm' }, fill(T.pitsNote, { key: 'T' })), h('p', { class: 'gp-news calm' }, T.damageNote), h('p', { style: 'margin:0' }, T.touchNote), h('p', { style: 'margin:0' }, T.padNote), button(T.back, back, 'main')));
 }
 

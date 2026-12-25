@@ -247,7 +247,8 @@ export function initCityGame(): void {
 
   function addFloater(i: number, text: string, color: string) {
     const p = projectWorld((i % CITY_W) + 0.5, Math.floor(i / CITY_W) + 0.5);
-    fx.floater(p.x, p.y - spriteTop(tiles[i].type, tiles[i].level) - 8, text, color);
+    // Over the towers in the back corner it starts low enough to rise its full second inside the picture.
+    fx.floater(p.x, Math.max(26, p.y - spriteTop(tiles[i].type, tiles[i].level) - 8), text, color);
   }
 
   /** A little celebratory (or calamitous) burst of sparks over a tile. */

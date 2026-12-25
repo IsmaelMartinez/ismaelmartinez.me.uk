@@ -1145,7 +1145,8 @@ export function createCityScene() {
 
   /** Why a building has gone dark: a bolt for no power, a road for no street. */
   function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, powered: boolean, i: number) {
-    const by = y - 8 + Math.sin(t * 3.2 + i) * 1.2;
+    // Never so high that the top of the picture cuts it.
+    const by = Math.max(9, y - 8) + Math.sin(t * 3.2 + i) * 1.2;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(x, by, 7, 0, Math.PI * 2);

@@ -1000,8 +1000,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (net === 'top') drawBall(m);
     drawGoal(ctx, camera, true, net === 'top' ? bulge : null);
 
-    drawLinesman(0, m, view.dt);
-    drawLinesman(1, m, view.dt);
+    drawLinesman(0, m, calm ? 0 : view.dt);
+    drawLinesman(1, m, calm ? 0 : view.dt);
 
     // Painter's algorithm down the pitch, so a nearer player overlaps.
     const sheets = SIDES.map(side => outfield(m.teams[side], m.kits[side]));

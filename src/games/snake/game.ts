@@ -485,7 +485,7 @@ export function initSnakeGame(): void {
   function render() {
     if (phase === 'idle') bakeAhead();
     ctx.save();
-    if (shake > 0) {
+    if (shake > 0 && !still) {
       // Whole-pixel jitter keeps the board blit on the device-pixel grid —
       // a fractional offset would bilinear-blur the baked layer.
       ctx.translate(

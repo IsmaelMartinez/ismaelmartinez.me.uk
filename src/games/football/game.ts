@@ -1086,7 +1086,6 @@ export function initFootballGame(): void {
   /* update                                                            */
 
   function update(dt: number): void {
-    clock += dt;
     const input = readInput();
 
     const pauseDown = keys.has('p') || keys.has('Escape');
@@ -1101,6 +1100,8 @@ export function initFootballGame(): void {
     tapped.confirm = false;
 
     if (paused) return;
+    // After the pause, so a held picture is held: every screen's idling runs on this.
+    clock += dt;
     fx.update(dt);
 
     if (screen === 'select') {

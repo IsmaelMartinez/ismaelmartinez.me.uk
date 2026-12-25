@@ -1852,8 +1852,11 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       }
     }
     fill(ctx, 160, 68, 1, 17, PALETTE.panelAlt);
-    drawTextCentred(ctx, `${m.score[0]}-${m.score[1]}`, FB_W / 2, 40, {
-      scale: 3,
+    // Ten letters of country either side leave 66 px between them.
+    const result = `${m.score[0]}-${m.score[1]}`;
+    const big = textWidth(result, 3) <= 62;
+    drawTextCentred(ctx, result, FB_W / 2, big ? 40 : 43, {
+      scale: big ? 3 : 2,
       color: PALETTE.white,
       outline: PALETTE.boardNavy
     });

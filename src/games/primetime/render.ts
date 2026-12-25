@@ -149,7 +149,7 @@ export function createFloor(paintGround: (ctx: CanvasRenderingContext2D) => void
   const lay = () => {
     if (!g) return;
     paintGround(g);
-    splats.forEach(paintSplat);
+    splats.forEach((s, i) => paintSplat(s, i + 1));
   };
   return {
     clear() {

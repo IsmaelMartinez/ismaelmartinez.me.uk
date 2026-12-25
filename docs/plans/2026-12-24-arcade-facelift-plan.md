@@ -103,3 +103,16 @@ A dark field in a void, with small towers and tiny marchers.
 - A sunlit valley with a river, fields, a mill and distant hills.
 - Towers that visibly grow with each level, marchers with a walk and gear, a
   keep that shows its damage, a portal that wakes up as a wave comes.
+
+## Second round, 2026-12-25: every cabinet played again
+
+Each cabinet was played afresh on the merged build, with seeds the first round had not used, at desktop and phone width. Tank Duel, Microcity and Critter Rescue needed nothing. The other six each had one thing that only shows in play:
+
+- **Snake:** the points for an apple were printed over the snake's own face, at the moment the next turn is chosen. They now land beside the head, across the way it is going.
+- **Cascade:** the pools stayed lit from the last chain through a plain clear that followed it, so they claimed a multiplier that was not there. A plain clear puts them out.
+- **CALCIO '90:** full time listed three goals a side whatever the score. The row now counts the rest (`+1`).
+- **PRIME TIME:** kills land together and their sums printed on top of each other. A new one goes above a fresh one.
+- **HOTFIX:** a good shift spends more than half its length after dark, under a flat purple wash that greyed the town. The evening is lighter and multiplied over the street, so the colours stay.
+- **Line Hold:** late waves walked as one heap. Marchers keep to three files and are drawn nearest last. The road is one tile wide, so a wave of twenty is still a crowd.
+
+Scores, seeds and outcomes were compared before and after with the same scripted play and did not move.

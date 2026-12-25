@@ -657,7 +657,7 @@ export function initHotfixGame(): void {
     drawHeadlights(ctx, run, night);
     drawBeam(ctx, idle, night);
     ctx.restore();
-    drawRain(ctx, idle, rain);
+    drawRain(ctx, idle, rain, night);
     if (hurtFlash > 0) {
       ctx.fillStyle = `rgba(239, 68, 68, ${hurtFlash * 1.2})`;
       ctx.fillRect(0, 0, VIEW_W, VIEW_H);

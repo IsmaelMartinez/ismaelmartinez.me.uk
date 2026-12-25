@@ -1831,6 +1831,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       drawFlag(ctx, team.code, fx, 38, 36, 24);
       drawTextCentred(ctx, team.name, side === 0 ? 97 : 223, 47, { color: PALETTE.white });
       const list = scorerList(m, side);
+      const left = side === 0 ? 24 : 170;
+      // The row holds three; any more are counted, so the minutes never fall short of the score.
+      const more = m.score[side] - list.length;
+      if (more > 0) drawText(ctx, `+${more}`, left + list.length * 36, 73, { color: PALETTE.panelInk });
       for (let i = 0; i < list.length; i++) {
         const g = list[i];
         // A goal is a minute under its country's heading, nothing more. The
@@ -1841,7 +1845,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         // repeated per row either: the column is already headed by its name,
         // so `ITA` under `ITALY` would be the one token on the screen carrying
         // no information.
-        const x = (side === 0 ? 24 : 170) + i * 42;
+        const x = left + i * 36;
         const y = 73;
         ctx.drawImage(sprites.ball(0, i % BALL_SPINS), x, y - 1);
         drawText(ctx, `${Math.round(g.minute)}'`, x + 10, y, { color: PALETTE.panelInk });

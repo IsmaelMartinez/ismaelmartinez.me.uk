@@ -831,8 +831,14 @@ export function drawDusk(ctx: Ctx, view: View, dusk: number, share: number): voi
     ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
   }
   if (night > 0.01) {
-    ctx.fillStyle = `rgba(30, 24, 96, ${0.62 * night * share})`;
+    // Multiplied rather than laid on flat: a flat wash greys the town, and a
+    // good shift spends more than half its length here, so it keeps its colours.
+    const k = night * share;
+    const dim = (floor: number) => Math.round(255 - (255 - floor) * k);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = `rgb(${dim(168)}, ${dim(176)}, ${dim(242)})`;
     ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
+    ctx.globalCompositeOperation = 'source-over';
   }
 }
 
@@ -861,9 +867,10 @@ export function drawHeadlights(ctx: Ctx, run: RunState, night: number): void {
 }
 
 /** Rain, in screen space: slanting streaks, rings where they land, and a cold wash over everything. */
-export function drawRain(ctx: Ctx, clock: number, amount: number): void {
+export function drawRain(ctx: Ctx, clock: number, amount: number, night = 0): void {
   if (amount <= 0.01) return;
-  ctx.fillStyle = `rgba(66, 92, 140, ${0.24 * amount})`;
+  // The evening has already cooled the street, so the wash eases off as it falls.
+  ctx.fillStyle = `rgba(66, 92, 140, ${(0.24 - 0.14 * night) * amount})`;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   const frame = Math.floor(clock * 30);
   ctx.strokeStyle = `rgba(232, 244, 255, ${0.6 * amount})`;

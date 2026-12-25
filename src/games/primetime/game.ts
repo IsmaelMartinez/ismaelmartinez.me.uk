@@ -306,10 +306,20 @@ export function initPrimeTimeGame(): void {
   function handleEvents(events: RunEvent[]) {
     for (const ev of events) {
       switch (ev.type) {
-        case 'cash':
-          fx.floater(ev.x, ev.y - 14, `+${dollars(ev.amount)}`, '#ffe95c', ev.amount >= 5000 ? { size: 20, life: 1.4 } : {});
+        case 'cash': {
+          const big = ev.amount >= 5000;
+          // Kills land together: a sum that would print over a fresh one goes above it.
+          let y = ev.y - 14;
+          for (let tries = 0; tries < 5; tries++) {
+            const under = fx.floaters.find(f => f.life > 0.35 && Math.abs(f.x - ev.x) < (big ? 54 : 40) && Math.abs(f.y - y) < (big ? 17 : 12));
+            if (!under) break;
+            y = under.y - (big ? 18 : 13);
+          }
+          y = Math.max(16, y);
+          fx.floater(ev.x, y, `+${dollars(ev.amount)}`, '#ffe95c', big ? { size: 20, life: 1.4 } : {});
           bankScore();
           break;
+        }
         case 'kill': {
           const big = ev.kind === 'tank' || ev.kind === 'shrapnel' || ev.kind === 'snake';
           if (ev.kind === 'grunt') floor.splat(ev.x, ev.y, ++splats * 97);

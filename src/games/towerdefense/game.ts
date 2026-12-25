@@ -691,10 +691,14 @@ export function initTowerDefenseGame(): void {
     }
   }
 
-  /** Where a marcher stands: on the road, a little to its own side of it. */
+  /**
+   * Where a marcher stands: on the road, in one of three files across it, so
+   * a late wave is a column with faces in it rather than one heap.
+   */
   function marcherPoint(enemy: Enemy): { x: number; y: number } {
     const pos = routePosition(map.route, enemy.progress);
-    const lane = enemy.kind === 'warlord' ? 0 : (hash(enemy.id, 5) - 0.5) * 0.34;
+    const file = (enemy.id % 3) - 1;
+    const lane = enemy.kind === 'warlord' ? file * 0.16 : file * 0.3 + (hash(enemy.id, 5) - 0.5) * 0.08;
     const { flip, back } = headingAt(Math.floor(enemy.progress));
     return flip && !back ? project(pos.x + lane, pos.y) : project(pos.x, pos.y + lane);
   }
@@ -1012,7 +1016,8 @@ export function initTowerDefenseGame(): void {
     }
     const drawMarch = (diag: number) => {
       for (const body of fallen) if (body.diag === diag) drawFallen(body);
-      enemiesByDiag[diag].forEach(drawEnemy);
+      // Nearest last, now that they walk abreast.
+      enemiesByDiag[diag].sort((a, b) => marcherPoint(a).y - marcherPoint(b).y).forEach(drawEnemy);
     };
     let lastDiag = -1;
     forEachTileBackToFront(GRID_W, GRID_H, (x, y, i, diag) => {

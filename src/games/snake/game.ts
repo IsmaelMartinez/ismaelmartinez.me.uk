@@ -303,6 +303,20 @@ export function initSnakeGame(): void {
     reveal = still ? 0 : REVEAL;
   }
 
+  /**
+   * Announces points beside the head rather than over it: across the way the
+   * snake is going, and on the side with more garden, so the number never
+   * covers the head or the cells it is about to take.
+   */
+  function announce(at: Vec, text: string, color: string, size?: number) {
+    const neck = state.snake[1] ?? at;
+    const x = px(at.x);
+    const y = px(at.y);
+    const opts = size ? { size } : {};
+    if (neck.x === at.x) addFloater(x + (x < BOARD / 2 ? 34 : -34), y, text, color, opts);
+    else addFloater(x, y + (y < BOARD / 2 ? 34 : -22), text, color, opts);
+  }
+
   function advance() {
     prevSnake = state.snake.map(s => ({ ...s }));
     const foodBefore = state.food;
@@ -337,13 +351,13 @@ export function initSnakeGame(): void {
       audio.playSfx('score');
       bulges.push(0);
       burst(px(foodBefore.x), px(foodBefore.y), ['#ff5a4f', '#fff1d6', '#8ee06a'], 10);
-      addFloater(px(foodBefore.x), px(foodBefore.y) - 16, `+${FOOD_POINTS}`, '#ffffff');
+      announce(foodBefore, `+${FOOD_POINTS}`, '#ffffff');
     } else if (event === 'ate-bonus') {
       scoreEl.textContent = state.score.toString();
       audio.playSfx('score');
       bulges.push(0);
       burst(px(head.x), px(head.y), ['#ffdf8a', '#ffffff', '#ffa62b'], 18);
-      addFloater(px(head.x), px(head.y) - 16, `+${BONUS_POINTS}`, '#ffe08a', { size: 22 });
+      announce(head, `+${BONUS_POINTS}`, '#ffe08a', 22);
     }
   }
 

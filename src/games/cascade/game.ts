@@ -396,6 +396,9 @@ export function initCascadeGame(): void {
           );
           audio.playSfx('rescue');
         } else {
+          // A plain clear is not a chain: the last one's pools go out with it.
+          chainGlow = 0;
+          chainGlowTimer = 0;
           audio.playSfx('score');
         }
         addFloater(WELL_X + PIT_W / 2, cy, `+${event.points}`, '#ffe14a', event.chain > 1 ? 20 : 17);

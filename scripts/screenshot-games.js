@@ -283,9 +283,11 @@ if (run('snake')) {
       const c = document.getElementById('game-canvas');
       const img = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       const w = c.width;
-      const dpr = w / (COLS * CELL);
+      // The board sits inside an 18-unit garden border on every side.
+      const EDGE = 18;
+      const dpr = w / (COLS * CELL + EDGE * 2);
       const px = (cx, cy) => {
-        const i = (Math.round(cy * dpr) * w + Math.round(cx * dpr)) * 4;
+        const i = (Math.round((cy + EDGE) * dpr) * w + Math.round((cx + EDGE) * dpr)) * 4;
         return [img[i], img[i + 1], img[i + 2]];
       };
       let apple = null, aBest = 3, bonus = null, bBest = 3;

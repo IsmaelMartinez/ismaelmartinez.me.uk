@@ -369,6 +369,20 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     margin-bottom: var(--space-md);
   }
 
+  /* The end card carries the board as well, so its own words give way. */
+  #over-overlay .overlay-content {
+    padding-block: var(--space-sm) var(--space-md);
+  }
+
+  #over-overlay .play-icon {
+    margin: 0;
+    font-size: 1.6rem;
+  }
+
+  #over-overlay .overlay-content p {
+    margin-bottom: var(--space-xs);
+  }
+
   .final-stats strong {
     color: #fbbf24;
   }
@@ -506,17 +520,70 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
   }
 
   @media (max-width: 600px) {
+    /* All five readouts on one row, so the play area starts higher up a phone. */
     .scores {
-      justify-content: center;
-      gap: var(--space-sm) var(--space-md);
+      gap: 0.3rem;
     }
 
     .score-item {
-      min-width: 4.2rem;
+      min-width: 0;
+      padding: 0.15rem 0.2rem 0.25rem;
+      text-align: center;
+    }
+
+    .score-label {
+      font-size: 0.55rem;
+      letter-spacing: 0;
     }
 
     .score-value {
-      font-size: 1rem;
+      font-size: 0.8rem;
+      letter-spacing: 0;
+    }
+
+    .score-value.heat {
+      font-size: 0.7rem;
+      letter-spacing: -0.15em;
+    }
+
+    /* The area grows taller than the canvas behind a card; the town fills it rather than leaving a black half. */
+    .game-area:has(.game-overlay:not([style*='none'])) #game-canvas {
+      height: 30rem;
+      object-fit: cover;
+    }
+
+    .game-area .game-overlay .overlay-content {
+      margin-block: auto;
+      padding: var(--space-sm) var(--space-md) var(--space-md);
+    }
+
+    .game-area .game-overlay .play-icon {
+      margin: 0;
+      font-size: 1.8rem;
+    }
+
+    .overlay-content h2 {
+      margin: 0;
+    }
+
+    #over-overlay .overlay-content p {
+      font-size: 0.8rem;
+      line-height: 1.4;
+    }
+
+    #over-overlay .play-icon {
+      display: none;
+    }
+
+    .overlay-content .tagline {
+      margin-bottom: var(--space-xs);
+      font-size: 0.9rem;
+    }
+
+    .overlay-content .instructions {
+      margin-bottom: var(--space-sm);
+      font-size: 0.78rem;
+      line-height: 1.45;
     }
   }
 </style>

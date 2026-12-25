@@ -40,3 +40,6 @@ npm-debug.log*
 
 # Voices scripts/primetime-host-voice.mts downloads on first run (Piper and Matxa models)
 /scripts/.voices/
+
+# Python
+__pycache__/

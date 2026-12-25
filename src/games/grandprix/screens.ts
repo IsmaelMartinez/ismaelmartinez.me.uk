@@ -201,6 +201,7 @@ export function howTo(T: Strings, back: Go): HTMLElement {
     [`← → ${T.orWord} A D`, T.kSteer], [`↑ ${T.orWord} W`, T.kGas], [`↓ ${T.orWord} S`, T.kBrake], [`${T.space} ${T.orWord} Shift`, T.kBoost], ['T', T.kPit], ['Q E', T.kGears], ['C', T.kView], ['B', T.kBehind], ['R', T.kReset], ['Esc', T.kPause]
   ];
   return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:640px' }, head(T.how), h('dl', { class: 'gp-keys' }, keys.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+    h('p', { style: 'font-size:13px;opacity:.6' }, T.mapCredit),
     h('p', { class: 'gp-news calm' }, T.boostNote), h('p', { class: 'gp-news calm' }, T.wetNote), h('p', { class: 'gp-news calm' }, fill(T.pitsNote, { key: 'T' })), h('p', { class: 'gp-news calm' }, T.damageNote), h('p', { style: 'margin:0' }, T.touchNote), h('p', { style: 'margin:0' }, T.padNote), button(T.back, back, 'main')));
 }
 

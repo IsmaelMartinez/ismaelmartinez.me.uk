@@ -1273,7 +1273,9 @@ export function createCityScene() {
     let sig = next.rotation * 4 + season + 1;
     let crowd = 0;
     for (const tile of next.tiles) {
-      sig = (Math.imul(sig, 31) + tile.type.charCodeAt(0) * 7 + tile.type.charCodeAt(2) + (tile.level > 0 ? 3 : 0)) | 0;
+      // The whole name: a shorter code gave a wood and an empty housing plot one number.
+      for (let c = 0; c < tile.type.length; c++) sig = (Math.imul(sig, 31) + tile.type.charCodeAt(c)) | 0;
+      sig = (Math.imul(sig, 31) + (tile.level > 0 ? 1 : 0)) | 0;
       crowd = (Math.imul(crowd, 31) + tile.level) | 0;
     }
     if (sig !== signature) {

@@ -62,21 +62,30 @@ function crossing(trail: readonly Vec[], i: number): [Point, Point, Point] {
   ];
 }
 
-/** The point `s` cells along the trail. */
-function along(trail: readonly Vec[], s: number): Point {
+/**
+ * The point `s` cells along the trail. A corner's curve misses its cell's centre,
+ * but a step begins and ends with the head and the tail tip exactly on one, before
+ * the turn is known or after it is forgotten. So a corner is square while either is
+ * on it and rounds off over the half cell they take to leave or reach it; without
+ * that both would jump at every turn.
+ */
+export function along(trail: readonly Vec[], s: number, head: number, tail: number): Point {
   const i = Math.max(0, Math.min(trail.length - 1, Math.round(s)));
   const u = Math.max(0, Math.min(1, s - i + 0.5));
   const [a, h, b] = crossing(trail, i);
   const v = 1 - u;
-  return {
-    x: a.x * v * v + 2 * h.x * u * v + b.x * u * u,
-    y: a.y * v * v + 2 * h.y * u * v + b.y * u * u
-  };
+  const round = Math.max(0, Math.min(1, 2 * (i - head), 2 * (tail - i)));
+  const from = u < 0.5 ? a : b;
+  const out = Math.abs(2 * u - 1);
+  const mix = (p: number, mid: number, q: number, edge: number) =>
+    (p * v * v + 2 * mid * u * v + q * u * u) * round + (mid + (edge - mid) * out) * (1 - round);
+  return { x: mix(a.x, h.x, b.x, from.x), y: mix(a.y, h.y, b.y, from.y) };
 }
 
 export function drawSnake(c: Ctx, pose: SnakePose): void {
   const { trail, head, tail, bulges, dead } = pose;
   const length = Math.max(0.5, tail - head);
+  const at = (s: number) => along(trail, s, head, tail);
   const taper = Math.min(TAPER, length * 0.75);
   const width = (d: number) => {
     const back = (length - d) / taper;
@@ -98,13 +107,13 @@ export function drawSnake(c: Ctx, pose: SnakePose): void {
     return !p || !q || p.x === q.x || p.y === q.y;
   };
   const even: number[][] = [];
-  const start = along(trail, head);
+  const start = at(head);
   for (let i = Math.round(head); i + 0.5 <= evenEnd; i++) {
     const [, h, b] = crossing(trail, i);
     // The head's own cell is part crossed, so its remainder goes in as short lines.
     if (i - 0.5 < head) {
       for (const f of [1, 2, 3]) {
-        const q = along(trail, head + ((i + 0.499 - head) * f) / 3);
+        const q = at(head + ((i + 0.499 - head) * f) / 3);
         even.push([q.x, q.y]);
       }
     } else if (straight(i)) {
@@ -123,9 +132,9 @@ export function drawSnake(c: Ctx, pose: SnakePose): void {
     const n = Math.max(1, Math.ceil((to - from) / STEP));
     for (let k = 0; to > from && k <= n; k++) {
       const d = from + ((to - from) * k) / n;
-      const p = along(trail, head + d);
-      const f = along(trail, head + d - 0.05);
-      const b = along(trail, head + d + 0.05);
+      const p = at(head + d);
+      const f = at(head + d - 0.05);
+      const b = at(head + d + 0.05);
       const l = Math.hypot(b.x - f.x, b.y - f.y);
       const last = ribs[ribs.length - 1];
       ribs.push({ ...p, nx: l ? (f.y - b.y) / l : last?.nx ?? 0, ny: l ? (b.x - f.x) / l : last?.ny ?? 1, w: width(d) });
@@ -180,8 +189,8 @@ export function drawSnake(c: Ctx, pose: SnakePose): void {
     for (let d = 1; d < length - 0.5; d += 0.5) {
       const w = Math.min(1.25, width(d));
       if (w < 0.45) break;
-      const p = along(trail, head + d);
-      const q = along(trail, head + d + 0.06);
+      const p = at(head + d);
+      const q = at(head + d + 0.06);
       marks.push({ ...p, a: Math.atan2(q.y - p.y, q.x - p.x), w, pip: Math.round(d * 2) % 2 === 1 });
     }
     for (const [color, l, h] of [[INK, 5.4, 6.8], [SADDLE, 4.1, 5.3], ['#ff9d5c', 1.9, 2.4]] as const) {
@@ -211,9 +220,9 @@ export function drawSnake(c: Ctx, pose: SnakePose): void {
   drawHead(c, pose, flash);
 }
 
-function drawHead(c: Ctx, { trail, head, gaze, clock, still, dead }: SnakePose, flash: boolean): void {
-  const p = along(trail, head);
-  const q = along(trail, head + 0.12);
+function drawHead(c: Ctx, { trail, head, tail, gaze, clock, still, dead }: SnakePose, flash: boolean): void {
+  const p = along(trail, head, head, tail);
+  const q = along(trail, head + 0.12, head, tail);
   const a = Math.atan2(p.y - q.y, p.x - q.x);
   // The jaw opens as a meal comes within reach.
   const reach = gaze ? Math.hypot(gaze.x - p.x, gaze.y - p.y) : Infinity;

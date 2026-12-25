@@ -1390,7 +1390,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         // be legible in every frame, and only the attract-beat is decoration.
         frame(ctx, cx - 3, cy - 3, cellW + 6, cellH + 6, 1, PALETTE.black);
         frame(ctx, cx - 2, cy - 2, cellW + 4, cellH + 4, 2, PALETTE.gold);
-        if (Math.floor(view.clock * 2) % 2 === 0) {
+        if (calm || Math.floor(view.clock * 2) % 2 === 0) {
           triangleRows(ctx, cx - 11, cy + cellH / 2 - 6, 9, 12, 'right', PALETTE.black);
           triangleRows(ctx, cx - 10, cy + cellH / 2 - 5, 8, 10, 'right', PALETTE.gold);
         }

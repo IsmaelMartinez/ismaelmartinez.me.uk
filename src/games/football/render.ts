@@ -732,7 +732,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       // Turf thrown up behind the heels.
       for (let i = 0; i < 7; i++) {
         const back = (right ? -1 : 1) * (9 + hash01(i, 83) * 12);
-        const up = Math.floor(hash01(i + Math.floor(animClock * 20), 89) * 7);
+        const up = Math.floor(hash01(i + Math.floor(drift(animClock) * 20), 89) * 7);
         fill(ctx, sx + back, sy + 5 - up, 2, 1, i % 2 === 0 ? PALETTE.grassMud : PALETTE.speckleLight);
       }
       ctx.drawImage(sheet.figure(look, 'slide', right ? 2 : 6), sx - 11, sy - 7);
@@ -1431,7 +1431,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const y = 80;
     plate(x, y, w, h, PALETTE.gold);
     frame(ctx, x + 2, y + 2, w - 4, h - 4, 1, PALETTE.boardRed);
-    if (blink(remaining)) {
+    if (calm || blink(remaining)) {
       drawTextCentred(ctx, label, FB_W / 2, y + 9, { scale: labelScale, color: PALETTE.gold });
     }
     const nameW = textWidth(SECRET_TEAM.name, 3) + 34;

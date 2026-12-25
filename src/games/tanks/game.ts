@@ -789,6 +789,9 @@ export function initTanksGame(): void {
     idleScores();
     startOverlay.style.display = 'flex';
     match.phase = 'idle';
+    // Picking an arena rolls new ground under the start card, and last match's
+    // tanks would drop onto it and take fall damage in full view.
+    match.tanks = [];
   });
 
   // Idle backdrop so the canvas isn't empty behind the start overlay

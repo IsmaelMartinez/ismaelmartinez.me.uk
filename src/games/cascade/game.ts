@@ -136,7 +136,7 @@ export function initCascadeGame(): void {
   };
 
   // --- Baked art -----------------------------------------------------------
-  // One layer per gorge, baked the first time a run reaches it.
+  // One layer per gorge: the first is baked for the start screen, the rest as a run starts.
   const layers = THEMES.map(theme =>
     createStaticLayer(CANVAS_W, CANVAS_H, target => paintScene(target, theme, strings))
   );
@@ -316,6 +316,8 @@ export function initCascadeGame(): void {
   }
 
   function startRun() {
+    // Bake every gorge now: a first bake at a level-up would stall a falling piece.
+    THEMES.forEach((_, index) => sceneLayer(index));
     run = createRun(Math.random, mode === 'countdown' ? COUNTDOWN_SECONDS : 0);
     fx.clear();
     bannerTimer = 0;

@@ -1,8 +1,8 @@
 """Renders the scenery trees to flat sheets: colour under an open sky, and normals.
 
 Not in CI. Needs `pip install bpy` and the CC0 tree scans from polyhaven.com
-(island_tree_01, island_tree_02, tree_small_02, jacaranda_tree, fir_tree_01,
-pine_tree_01, searsia_lucida) unpacked as <models>/<name>/<name>.gltf:
+(island_tree_02, fir_tree_01, pine_tree_01, searsia_lucida) unpacked as
+<models>/<name>/<name>.gltf; every other species is grown by `species.py`:
 
     python3 scripts/grandprix/trees.py <models> <out dir> <kind>
 
@@ -15,8 +15,7 @@ import bpy
 from mathutils import Vector, Matrix
 
 MODELS, OUT, KIND = sys.argv[1:4]
-SOURCE = {'broad': 'island_tree_01', 'dry': 'island_tree_02', 'round': 'tree_small_02', 'jacaranda': 'jacaranda_tree',
-          'fir': 'fir_tree_01', 'pine': 'pine_tree_01', 'shrub': 'searsia_lucida', 'palm': None}
+SOURCE = {'olive': 'island_tree_02', 'fir': 'fir_tree_01', 'pine': 'pine_tree_01', 'shrub': 'searsia_lucida'}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
@@ -57,7 +56,31 @@ def palm():
         me = bpy.data.meshes.new('f'); me.from_pydata(verts, [], faces); o = bpy.data.objects.new('f', me)
         me.materials.append(old if up < -0.45 else leaf); scene.collection.objects.link(o)
 
-if SOURCE[KIND]:
+def grown():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from species import grow
+    v, f, c, wood = grow(KIND)
+    me = bpy.data.meshes.new('t'); me.vertices.add(len(v)); me.vertices.foreach_set('co', v.astype('f4').ravel())
+    me.loops.add(f.size); me.loops.foreach_set('vertex_index', f.astype('i4').ravel())
+    me.polygons.add(len(f)); me.polygons.foreach_set('loop_start', range(0, f.size, 4))
+    me.polygons.foreach_set('material_index', [0] * wood + [1] * (len(f) - wood))
+    me.update(calc_edges=True)
+    paint = me.color_attributes.new('col', 'FLOAT_COLOR', 'POINT'); rgba = [1.0] * (len(v) * 4)
+    for k in range(3): rgba[k::4] = c[:, k].tolist()
+    paint.data.foreach_set('color', rgba)
+    for name, through in (('wood', 0), ('leaf', 0.35)):
+        m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']
+        a = t.nodes.new('ShaderNodeVertexColor'); a.layer_name = 'col'; t.links.new(a.outputs[0], b.inputs['Base Color'])
+        b.inputs['Roughness'].default_value = 0.75 if not through else 0.5
+        if through:  # light comes through a leaf
+            glow = t.nodes.new('ShaderNodeBsdfTranslucent'); mix = t.nodes.new('ShaderNodeMixShader'); mix.inputs[0].default_value = through
+            t.links.new(a.outputs[0], glow.inputs[0]); t.links.new(b.outputs[0], mix.inputs[1]); t.links.new(glow.outputs[0], mix.inputs[2])
+            t.links.new(mix.outputs[0], t.nodes['Material Output'].inputs[0])
+        me.materials.append(m)
+    scene.collection.objects.link(bpy.data.objects.new('t', me))
+    print(len(v), 'vertices')
+
+if KIND in SOURCE:
     bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, SOURCE[KIND], SOURCE[KIND] + '.gltf'))
     meshes = [o for o in scene.objects if o.type == 'MESH']
     if KIND in ('fir', 'pine', 'shrub'):  # sheets of several variants: keep the biggest
@@ -68,8 +91,8 @@ if SOURCE[KIND]:
         for o in meshes:
             if o != keep: bpy.data.objects.remove(o)
         keep.location = (0, 0, 0)
-else:
-    palm()
+elif KIND == 'palm': palm()
+else: grown()
 bpy.context.view_layer.update()
 pts = [o.matrix_world @ Vector(c) for o in scene.objects if o.type == 'MESH' for c in o.bound_box]
 lo = Vector([min(p[i] for p in pts) for i in range(3)]); hi = Vector([max(p[i] for p in pts) for i in range(3)])
@@ -78,7 +101,7 @@ cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); scene.collection.obj
 cam.data.type = 'ORTHO'; cam.data.ortho_scale = span; cam.data.clip_end = 500
 cam.location = ((lo.x + hi.x) / 2, lo.y - 60, span / 2); cam.rotation_euler = (math.pi / 2, 0, 0)
 r = scene.render
-r.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = 40; scene.cycles.use_denoising = False
+r.engine = 'CYCLES'; scene.cycles.device = 'CPU'; scene.cycles.samples = int(os.environ.get('SAMPLES', 40)); scene.cycles.use_denoising = False
 scene.cycles.max_bounces = 5; scene.cycles.transparent_max_bounces = 24
 r.resolution_x = r.resolution_y = 768; r.film_transparent = True
 r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGBA'

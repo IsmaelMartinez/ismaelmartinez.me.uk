@@ -362,7 +362,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float sway = sin(time * 1.1 + aTree.x * 0.21 + aTree.z * 0.17) * 0.012 * q.y * q.y;
         vec3 transformed = aTree.xyz + right * (q.x + sway) * aTree.w + vec3(0.0, q.y * aTree.w - aTree.w * 0.012, 0.0);
         vRight = right * aKind.z;
-        vTile = vec2((mod(aKind.x, 4.0) + clamp(0.5 + q.x * aKind.z, 0.004, 0.996)) * 0.25, 0.5 - floor(aKind.x / 4.0) * 0.5 + clamp(q.y, 0.004, 0.996) * 0.5);
+        vTile = vec2((mod(aKind.x + 0.5, 5.0) - 0.5 + clamp(0.5 + q.x * aKind.z, 0.004, 0.996)) * 0.2, 0.75 - floor((aKind.x + 0.5) / 5.0) * 0.25 + clamp(q.y, 0.004, 0.996) * 0.25);
         vTone = vec3(0.80 + 0.42 * aKind.y, 0.86 + 0.24 * aKind.y, 0.78 + 0.2 * fract(aKind.y * 7.0));`
       );
     s.fragmentShader = s.fragmentShader
@@ -370,7 +370,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace('#include <map_fragment>', /* glsl */ `
         vec4 leaf = texture2D(map, vTile);
         // Mipmaps thin the foliage out with distance; this puts the cover back.
-        leaf.a *= 1.0 + 0.55 * clamp(log2(max(length(dFdx(vTile)), length(dFdy(vTile))) * 1024.0), 0.0, 4.0);
+        leaf.a *= 1.0 + 0.55 * clamp(log2(max(length(dFdx(vTile)), length(dFdy(vTile))) * 1280.0), 0.0, 4.0);
         float lg = dot(leaf.rgb, vec3(0.3, 0.6, 0.1));
         diffuseColor = vec4(mix(vec3(lg), leaf.rgb, 0.8) * vTone * 0.82, leaf.a);`)
       .replace(
@@ -381,7 +381,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         fwd *= sign(dot((viewMatrix * vec4(fwd, 0.0)).xyz, vViewPosition));
         vec3 wn = vRight * bn.x + vec3(0.0, 1.0, 0.0) * (bn.z + 0.25) - fwd * bn.y;
         // A crown is round even where its leaves point everywhere.
-        wn = normalize(wn + vRight * (fract(vTile.x * 4.0) - 0.5) * 1.6 + fwd * 0.4);
+        wn = normalize(wn + vRight * (fract(vTile.x * 5.0) - 0.5) * 1.6 + fwd * 0.4);
         normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);`
       )
       .replace('#include <lights_fragment_end>', /* glsl */ `

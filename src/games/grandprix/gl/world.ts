@@ -15,7 +15,7 @@ import { createSurfaces, type GroundMap, type Surfaces } from './materials';
 import { clamp, seededRng } from '../../engine/math';
 import { DS, KERB_WIDTH, gapTo, groundY, noise2, wrap, type Track } from '../track';
 import { BASE, speedProfile } from '../car';
-import type { TreeKind } from '../circuits';
+import type { Planting, TreeKind } from '../circuits';
 import { boxAt, fromLine, gateAt, LANE, PAVED, pitSide } from '../pits';
 import { TEAMS } from '../teams';
 
@@ -29,15 +29,28 @@ export interface World {
   dispose(): void;
 }
 
+/** Where each tree is on the sheet (five to a row), how large its square of the sheet stands in metres, and its crown's radius as a share of that. */
 const TILE: Record<TreeKind | 'shrub', { tile: number; h: [number, number]; r: number }> = {
-  broad: { tile: 0, h: [13, 21], r: 0.4 },
-  round: { tile: 1, h: [9, 15], r: 0.42 },
-  fir: { tile: 2, h: [16, 27], r: 0.2 },
-  pine: { tile: 3, h: [13, 20], r: 0.3 },
-  dry: { tile: 4, h: [6, 10], r: 0.42 },
-  jacaranda: { tile: 5, h: [8, 13], r: 0.44 },
-  palm: { tile: 6, h: [8, 13], r: 0.24 },
-  shrub: { tile: 7, h: [1.3, 2.8], r: 0.45 }
+  oak: { tile: 0, h: [14, 20], r: 0.45 },
+  maple: { tile: 1, h: [11, 17], r: 0.38 },
+  beech: { tile: 2, h: [18, 26], r: 0.27 },
+  birch: { tile: 3, h: [12, 18], r: 0.21 },
+  poplar: { tile: 4, h: [17, 27], r: 0.11 },
+  willow: { tile: 5, h: [10, 15], r: 0.46 },
+  umbrella: { tile: 6, h: [11, 18], r: 0.4 },
+  cypress: { tile: 7, h: [9, 17], r: 0.1 },
+  holm: { tile: 8, h: [7, 12], r: 0.44 },
+  olive: { tile: 9, h: [5, 8], r: 0.42 },
+  gum: { tile: 10, h: [16, 28], r: 0.28 },
+  thorn: { tile: 11, h: [8, 13], r: 0.46 },
+  canopy: { tile: 12, h: [14, 21], r: 0.46 },
+  parana: { tile: 13, h: [16, 24], r: 0.31 },
+  bloom: { tile: 14, h: [8, 13], r: 0.44 },
+  sugi: { tile: 15, h: [19, 30], r: 0.16 },
+  fir: { tile: 16, h: [16, 27], r: 0.2 },
+  pine: { tile: 17, h: [14, 23], r: 0.25 },
+  palm: { tile: 18, h: [8, 13], r: 0.24 },
+  shrub: { tile: 19, h: [1.3, 2.8], r: 0.45 }
 };
 
 const CONCRETE: Finish = { color: [0.46, 0.45, 0.43], rough: 0.9 };
@@ -1068,7 +1081,16 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       g.globalAlpha = 1;
     }
   };
-  const pick = (): TreeKind => def.trees[Math.floor(rng() ** 1.3 * def.trees.length) % def.trees.length];
+  const from = (mix: Planting, at: number): TreeKind => {
+    const kinds = Object.entries(mix) as [TreeKind, number][];
+    let left = at * kinds.reduce((sum, k) => sum + k[1], 0);
+    return (kinds.find(k => (left -= k[1]) < 0) ?? kinds[0])[0];
+  };
+  const pick = (): TreeKind => from(def.planted, rng());
+  // A wood is made of stands: mostly one kind for some way, then mostly another.
+  const wild = (x: number, z: number): TreeKind =>
+    from(def.woods, rng() < 0.35 ? rng() : noise2(Math.floor((x + 14 * Math.sin(z / 23)) / 55), Math.floor((z + 14 * Math.sin(x / 31)) / 55)));
+  const native = (x: number, z: number, kind: number): TreeKind => (kind === COVER.wood || kind === COVER.scrub ? wild(x, z) : pick());
   const PITCH = 8.5;
   for (let z = z0 + 10; z < z0 + (nz - 1) * GRID - 10; z += PITCH) {
     for (let x = x0 + 10; x < x0 + (nx - 1) * GRID - 10; x += PITCH) {
@@ -1088,13 +1110,13 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         continue;
       }
       if (out < 60 ? !clear(qx, qz, kind === COVER.wood ? 4 : 7) : taken.has(cell(qx, qz))) continue;
-      plant(qx, qz, pick(), out > 160 ? 1.15 : 1);
+      plant(qx, qz, native(qx, qz, kind), out > 160 ? 1.15 : 1);
     }
   }
   // Every tree somebody mapped.
   for (let k = 0; k < land.trees.length; k += 2) {
     const [x, z] = [land.trees[k] / 10, land.trees[k + 1] / 10];
-    if (cellOf(x, z) >= 0 && clear(x, z, 1.5) && !wet(x, z)) plant(x, z, pick(), 0.85);
+    if (cellOf(x, z) >= 0 && clear(x, z, 1.5) && !wet(x, z)) plant(x, z, native(x, z, land.coverAt(x, z)), 0.85);
   }
   // And the woods that go on past the edge of the fine ground.
   for (let z = land.z0 + 8; z < land.z1; z += 17) {
@@ -1103,7 +1125,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const qz = z + roll(-8, 8);
       if (cellOf(qx, qz) >= 0) continue;
       const kind = land.coverAt(qx, qz);
-      if (rng() < (kind === COVER.wood ? 0.6 : kind === COVER.town ? 0.12 : kind === COVER.water || kind === COVER.paved ? 0 : 0.02) * quality.trees) plant(qx, qz, pick(), kind === COVER.wood ? 1.45 : 1.1);
+      if (rng() < (kind === COVER.wood ? 0.6 : kind === COVER.town ? 0.12 : kind === COVER.water || kind === COVER.paved ? 0 : 0.02) * quality.trees) plant(qx, qz, native(qx, qz, kind), kind === COVER.wood ? 1.45 : 1.1);
     }
   }
   // A street circuit is planted by a gardener, in rows.
@@ -1112,7 +1134,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       for (const side of [-1, 1] as const) {
         const p = beside(t, i, side, 1.9, 0);
         if (inTunnel(i) || rng() < 0.45 || !clear(p[0], p[2], 1.4)) continue;
-        plant(p[0], p[2], def.trees[0], 0.85);
+        plant(p[0], p[2], pick(), 0.8);
       }
     }
   }

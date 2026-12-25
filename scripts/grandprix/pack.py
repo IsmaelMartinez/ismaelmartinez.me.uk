@@ -59,10 +59,11 @@ def ground():
     n = cv2.resize(cv2.imread(f'{SRC}/tex/asphalt_track_nor_gl.jpg'), (512, 512), interpolation=cv2.INTER_AREA)
     save('ground-n', cv2.merge([lum('concrete_wall_008', 512), n[:, :, 1].astype(np.float32), n[:, :, 2].astype(np.float32)]).astype(np.uint8), 84)
 
-TREES = ['broad', 'round', 'fir', 'pine', 'dry', 'jacaranda', 'palm', 'shrub']
+TREES = ['oak', 'maple', 'beech', 'birch', 'poplar', 'willow', 'umbrella', 'cypress', 'holm', 'olive',
+         'gum', 'thorn', 'canopy', 'parana', 'bloom', 'sugi', 'fir', 'pine', 'palm', 'shrub']  # five to a row
 
 def trees():
-    col, nor = np.zeros((1024, 2048, 4), np.uint8), np.zeros((1024, 2048, 3), np.uint8)
+    col, nor = np.zeros((2048, 2560, 4), np.uint8), np.zeros((2048, 2560, 3), np.uint8)
     for k, t in enumerate(TREES):
         p = f'{REN}/trees/{t}_c.png'
         if not os.path.exists(p):
@@ -81,7 +82,8 @@ def trees():
                 out[take] = fill[take]; have = have | take
             return out, a
         crgb, a = down(c); nrgb, _ = down(n)
-        y, x = (k // 4) * 512, (k % 4) * 512
+        if t == 'pine': crgb[:370] *= np.array([0.92, 1.2, 0.93])  # the scan's needles are nearly brown; blue, green, red
+        y, x = (k // 5) * 512, (k % 5) * 512
         col[y:y + 512, x:x + 512, :3] = np.clip(crgb * 255, 0, 255); col[y:y + 512, x:x + 512, 3] = np.clip(a * 1.15 * 255, 0, 255)
         nor[y:y + 512, x:x + 512] = np.clip(nrgb * 255, 0, 255)
     save('trees', col, 84); save('trees-n', nor, 78)

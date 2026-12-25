@@ -336,8 +336,45 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
   }
 
   .play-icon {
-    margin-bottom: var(--space-md);
+    display: block;
+    margin-bottom: var(--space-xs);
+    font-size: 2.5rem;
+    line-height: 1.1;
   }
+
+  /* A game-show card: the studio's marquee, a pink frame with bulbs in it. */
+  #start-overlay .overlay-content,
+  #over-overlay .overlay-content {
+    border: 6px solid #f4508f;
+    outline: 2px dotted #ffe066;
+    outline-offset: -4px;
+    border-radius: 0.6rem;
+    background: rgba(24, 14, 58, 0.95);
+  }
+
+  #start-overlay .overlay-content {
+    max-width: 500px;
+    padding: var(--space-md) var(--space-lg);
+  }
+
+  /* The initials form makes this the taller card; it still has to show its button. */
+  #over-overlay .overlay-content {
+    padding: var(--space-sm) var(--space-lg);
+  }
+
+  #over-overlay .play-icon {
+    margin-bottom: 0;
+    font-size: 1.75rem;
+  }
+
+  #over-overlay .overlay-content p {
+    margin-bottom: var(--space-sm);
+  }
+
+  #start-overlay .overlay-content p {
+    margin-bottom: var(--space-sm);
+  }
+
 
   .final-stats strong {
     color: #3fa9ff;
@@ -354,7 +391,8 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     font-size: 1.1rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #3fa9ff;
+    /* This one sits on the page, not on a steel card: a blue that holds on both themes. */
+    color: #2a7fd4;
     font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   }
 
@@ -452,6 +490,54 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
   }
 
   @media (max-width: 600px) {
+    /* Tight above the frame, so the start button is on the first screen. */
+    .primetime-section {
+      padding-top: var(--space-md);
+    }
+
+    .primetime-section .back-link {
+      margin-bottom: var(--space-sm);
+    }
+
+    .game-header {
+      gap: var(--space-sm);
+      margin-bottom: var(--space-sm);
+    }
+
+    .game-header h1 {
+      font-size: 1.3rem;
+    }
+
+    /* The frame grows taller than the canvas while a card is up (arcade.css);
+       the card sits at its foot so the studio shows above it. */
+    #start-overlay .play-icon {
+      display: none;
+    }
+
+    #start-overlay .overlay-content {
+      margin-bottom: 0;
+      padding: var(--space-sm);
+    }
+
+    #start-overlay .overlay-content h2 {
+      font-size: 1.1rem;
+    }
+
+    #start-overlay .overlay-content .tagline {
+      font-size: 0.85rem;
+      line-height: 1.35;
+    }
+
+    #start-overlay .overlay-content .instructions {
+      font-size: 0.75rem;
+      line-height: 1.4;
+    }
+
+    #start-overlay .btn-large {
+      padding: 0.5rem 1.1rem;
+      font-size: 1rem;
+    }
+
     .controls-grid {
       grid-template-columns: 1fr;
     }

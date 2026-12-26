@@ -17,6 +17,7 @@ import {
   forEachTileBackToFront,
   hash01,
   isoProject,
+  noise2,
   rotatedDims,
   rotatePoint,
   rotateTile,
@@ -43,6 +44,7 @@ import {
 import { CITY_H, CITY_W, cityIdx, isRoad, isZone, type CityTile, type CityTileType, type ZoneType } from './tiles';
 import type { Car } from './traffic';
 import type { Tornado } from './disasters';
+import { cloudShade, gritGrain, sea, turf } from './ground';
 
 const ORIGIN_Y = 60;
 // Quarter-turn rotations swap the grid's width and height, but W+H, and so the
@@ -143,8 +145,11 @@ export function createCityScene() {
   /** The levels the walkers were last placed for. */
   let peopled = 0;
   let foam: [Pt, Pt][] = [];
-  let ripples: Pt[] = [];
-  let swell: Pt[] = [];
+  let swell: { x: number; y: number; w: number; beat: number; dim: number }[] = [];
+  let islets: Pt[] = [];
+  /** The country and the sea as last painted, and what they were painted for. */
+  let turfArt: { key: string; image: HTMLCanvasElement } | null = null;
+  let seaArt: { key: string; image: HTMLCanvasElement } | null = null;
   let walkers: Walker[] = [];
   let ducks: Pt[] = [];
   let props: Prop[] = [];
@@ -196,48 +201,88 @@ export function createCityScene() {
     g.lineCap = 'round';
     g.lineJoin = 'round';
     foam = [];
-    ripples = [];
     ducks = [];
     props = [];
+    const key = `${season}.${dpr}`;
+    if (turfArt?.key !== key) turfArt = { key, image: turf(CANVAS_W, CANVAS_H, dpr, season) };
     paintSea(g);
     paintIslet(g, 14, -6, true);
     paintIslet(g, 9, 20, false);
+    paintCountry(g);
     forEachTileBackToFront(dims.w, dims.h, (vx, vy) => {
       const w = unrotateTile(vx, vy, CITY_W, CITY_H, frame!.rotation);
       const i = cityIdx(w.x, w.y);
       const type = frame!.tiles[i].type;
-      if (wet(type)) paintWater(g, vx, vy, i, type);
-      if (type !== 'water') paintLand(g, vx, vy, i, frame!.tiles[i]);
+      if (type === 'water') paintWater(g, vx, vy, i);
+      else paintLand(g, vx, vy, i, frame!.tiles[i]);
+    });
+    paintGrit(g);
+  }
+
+  /** Every dry tile as one path, or only the ones `pick` wants. */
+  function landPath(g: CanvasRenderingContext2D, pick: (type: CityTileType) => boolean, inset = 0) {
+    g.beginPath();
+    forEachTileBackToFront(dims.w, dims.h, (vx, vy) => {
+      const w = unrotateTile(vx, vy, CITY_W, CITY_H, frame!.rotation);
+      const type = frame!.tiles[cityIdx(w.x, w.y)].type;
+      if (!pick(type)) return;
+      const c = [P(vx + inset, vy + inset), P(vx + 1 - inset, vy + inset), P(vx + 1 - inset, vy + 1 - inset), P(vx + inset, vy + 1 - inset)];
+      c.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+      g.closePath();
     });
   }
 
+  /** Open country under everything, in one piece: turf does not stop at a plot line. */
+  function paintCountry(g: CanvasRenderingContext2D) {
+    if (!turfArt) return;
+    g.save();
+    landPath(g, type => !wet(type));
+    g.clip();
+    g.drawImage(turfArt.image, 0, 0, CANVAS_W, CANVAS_H);
+    g.restore();
+  }
+
+  /** Wear and grit over whatever is paved. */
+  function paintGrit(g: CanvasRenderingContext2D) {
+    g.save();
+    landPath(g, type => isRoad(type) || !(type === 'empty' || type === 'tree' || type === 'park' || type === 'water' || type === 'res'));
+    g.clip();
+    g.globalCompositeOperation = 'overlay';
+    g.globalAlpha = 0.55;
+    g.drawImage(gritGrain(CANVAS_W, CANVAS_H), 0, 0, CANVAS_W, CANVAS_H);
+    g.restore();
+  }
+
   function paintSea(g: CanvasRenderingContext2D) {
-    const winter = season === 3;
-    const sea = g.createLinearGradient(0, 0, 0, CANVAS_H);
-    sea.addColorStop(0, winter ? '#7cc0da' : '#5cc4ea');
-    sea.addColorStop(1, winter ? '#4a9dc2' : '#259fdc');
-    g.fillStyle = sea;
-    g.fillRect(0, 0, CANVAS_W, CANVAS_H);
-    // Shallows: the island's own outline, stroked wide and thin over each other.
-    const rim = [P(0, 0, -DROP), P(dims.w, 0, -DROP), P(dims.w, dims.h, -DROP), P(0, dims.h, -DROP)];
-    for (let width = 128; width > 6; width -= 6) {
-      g.strokeStyle = `rgba(150, 240, 236, ${0.028 + (128 - width) * 0.0007})`;
-      g.lineWidth = width;
-      g.beginPath();
-      rim.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
-      g.closePath();
-      g.stroke();
-    }
-    swell = [];
-    for (let k = 0; k < 150; k++) {
-      const x = hash01(k, 301) * CANVAS_W;
-      const y = hash01(k, 302) * CANVAS_H;
+    islets = [[14, -6], [9, 20]].map(([wx, wy]) => {
+      const at = rotatePoint(wx, wy, CITY_W, CITY_H, frame!.rotation);
+      return P(at.tx, at.ty, -DROP);
+    });
+    /** The view tile under a point of the picture at sea level, unrounded. */
+    const over = (x: number, y: number) => {
       const a = (x - frame!.view.originX) / HALF_W;
       const b = (y - DROP - ORIGIN_Y) / HALF_H;
-      const tx = (a + b) / 2;
-      const ty = (b - a) / 2;
-      if (tx > -0.7 && ty > -0.7 && tx < dims.w + 0.7 && ty < dims.h + 0.7) continue;
-      swell.push({ x, y });
+      return { x: (a + b) / 2, y: (b - a) / 2 };
+    };
+    const dry = (x: number, y: number) => {
+      const at = over(x, y);
+      if (!wet(cell(Math.floor(at.x), Math.floor(at.y)))) return true;
+      return islets.some(c => Math.hypot((x - c.x) / 33, (y - c.y) / 15) < 1);
+    };
+    // Bridges are wet, so laying a road never moves the shore: this repaints
+    // only for a turn of the map, winter, or a new screen.
+    const key = `${frame!.rotation}.${season === 3}.${dpr}.${frame!.tiles.filter(tile => wet(tile.type)).length}`;
+    if (seaArt?.key !== key) seaArt = { key, image: sea(CANVAS_W, CANVAS_H, dpr, season === 3, dry) };
+    g.drawImage(seaArt.image, 0, 0, CANVAS_W, CANVAS_H);
+    swell = [];
+    for (let k = 0; k < 520; k++) {
+      const x = hash01(k, 301) * CANVAS_W;
+      const y = hash01(k, 302) * CANVAS_H;
+      const at = over(x, y);
+      const inland = at.x > -0.3 && at.y > -0.3 && at.x < dims.w + 0.3 && at.y < dims.h + 0.3;
+      if (inland && [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].some(([dx, dy]) => !wet(cell(Math.floor(at.x + dx), Math.floor(at.y + dy))))) continue;
+      if (islets.some(c => Math.hypot((x - c.x) / 44, (y - c.y) / 22) < 1)) continue;
+      swell.push({ x, y, w: (inland ? 1.6 : 2.6) + hash01(k, 303) * (inland ? 2 : 5), beat: hash01(k, 304) * 6.28, dim: 0.4 + hash01(k, 305) * 0.6 });
     }
   }
 
@@ -256,12 +301,29 @@ export function createCityScene() {
       g.closePath();
       g.fill();
     };
-    ring(52, 25, 1, 'rgba(150, 240, 236, 0.35)');
-    ring(41, 19, 1, 'rgba(190, 248, 240, 0.55)');
-    ring(34, 15, 0, '#ffffff');
-    ring(32, 14, -0.6, '#c9a06a');
-    ring(32, 14, -3, season === 3 ? '#f6fafc' : SAND);
-    ring(25, 10.5, -4.5, GRASS[season][0]);
+    ring(36, 16.4, 0.4, 'rgba(255, 255, 255, 0.55)');
+    ring(33, 14.6, 0, '#8d6d4c');
+    ring(32.4, 14.2, -1.4, '#c39a66');
+    ring(32, 14, -3, season === 3 ? '#e4e9ea' : SAND);
+    ring(26.6, 11.3, -3.8, shadeColor(GRASS[season][1], 0.86));
+    ring(26, 11, -4.5, GRASS[season][0]);
+    if (turfArt) {
+      g.save();
+      g.beginPath();
+      g.ellipse(c.x, c.y - 4.5, 23.4, 9.8, 0, 0, Math.PI * 2);
+      g.clip();
+      g.drawImage(turfArt.image, 400 * dpr, 300 * dpr, 60 * dpr, 30 * dpr, c.x - 30, c.y - 19, 60, 30);
+      g.restore();
+    }
+    // Boulders where the sea breaks on it.
+    for (let k = 0; k < 9; k++) {
+      const a = 0.2 + (k / 9) * Math.PI * 0.95;
+      const x = c.x + Math.cos(a) * (31 + hash01(k, 313) * 4);
+      const y = c.y + Math.sin(a) * (14 + hash01(k, 314) * 2);
+      const r = 1.2 + hash01(k, 315) * 1.8;
+      quad(g, [{ x: x - r, y }, { x: x - r * 0.6, y: y - r }, { x: x + r * 0.4, y: y - r * 1.1 }, { x: x + r, y: y - r * 0.2 }, { x: x + r * 0.7, y: y + r * 0.4 }], '#7d8590');
+      quad(g, [{ x: x - r * 0.6, y: y - r }, { x: x + r * 0.4, y: y - r * 1.1 }, { x: x + r * 0.2, y: y - r * 0.5 }, { x: x - r * 0.7, y: y - r * 0.3 }], season === 3 ? '#ffffff' : '#c3cad1');
+    }
     const view: IsoView = { halfW: HALF_W, halfH: HALF_H, originX: c.x, originY: c.y - 14.5 };
     const k = createKit(g, view, false, season);
     if (light) {
@@ -291,21 +353,9 @@ export function createCityScene() {
     }
   }
 
-  function paintWater(g: CanvasRenderingContext2D, vx: number, vy: number, i: number, type: CityTileType) {
+  /** What floats or stands in a stretch of river; the water itself is the sea's. */
+  function paintWater(g: CanvasRenderingContext2D, vx: number, vy: number, i: number) {
     const around = [cell(vx - 1, vy), cell(vx + 1, vy), cell(vx, vy - 1), cell(vx, vy + 1)];
-    // Water on the map's rim lets the open sea through, so a coastline has no seam.
-    const rim = vx === 0 || vy === 0 || vx === dims.w - 1 || vy === dims.h - 1;
-    g.globalAlpha = rim ? 0.4 : 0.8;
-    rect(g, vx, vy, vx + 1, vy + 1, season === 3 ? '#8fd3e6' : '#5fd3ea', -DROP);
-    g.globalAlpha = 1;
-    if (!rim && around.every(wet)) rect(g, vx, vy, vx + 1, vy + 1, 'rgba(38, 158, 220, 0.16)', -DROP);
-    // Sand showing through along a bank behind the water.
-    if (!wet(around[0])) rect(g, vx, vy, vx + 0.2, vy + 1, 'rgba(250, 240, 190, 0.55)', -DROP);
-    if (!wet(around[2])) rect(g, vx, vy, vx + 1, vy + 0.2, 'rgba(250, 240, 190, 0.55)', -DROP);
-    if (type !== 'water') return;
-    for (let n = 0; n < 2; n++) {
-      ripples.push(P(vx + 0.15 + hash01(i, 90 + n) * 0.5, vy + 0.15 + hash01(i, 92 + n) * 0.5, -DROP));
-    }
     const roll = hash01(i, 94);
     const spot = P(vx + 0.3, vy + 0.34, -DROP);
     if (season === 3 && roll > 0.55) {
@@ -344,23 +394,42 @@ export function createCityScene() {
     const paved = tile.type === 'road' || (tile.type !== 'empty' && tile.type !== 'tree' && tile.type !== 'park' && tile.type !== 'rubble');
     paintBank(g, vx, vy, sides, paved);
 
-    // Broad drifts of two greens rather than a chequer, with a little grain.
-    const drift = Math.sin((i % CITY_W) * 0.55 + 1) + Math.sin(Math.floor(i / CITY_W) * 0.8 + (i % CITY_W) * 0.3);
-    rect(g, vx, vy, vx + 1, vy + 1, shadeColor(GRASS[season][drift > 0 ? 0 : 1], 0.985 + hash01(i, 101) * 0.03));
     if (isRoad(tile.type)) {
       paintRoad(g, vx, vy, i, 0);
       return;
     }
     if (!paved) {
-      if (sides[0]) rect(g, vx, vy, vx + 0.15, vy + 1, season === 3 ? '#e9e6d6' : SAND);
-      if (sides[1]) rect(g, vx + 0.85, vy, vx + 1, vy + 1, season === 3 ? '#e9e6d6' : SAND);
-      if (sides[2]) rect(g, vx, vy, vx + 1, vy + 0.15, season === 3 ? '#e9e6d6' : SAND);
-      if (sides[3]) rect(g, vx, vy + 0.85, vx + 1, vy + 1, season === 3 ? '#e9e6d6' : SAND);
+      const beach = (from: Pt, to: Pt, inX: number, inY: number) => {
+        // Sand up to a wandering line, damp where it meets the water.
+        for (const [tone, wide] of [[season === 3 ? '#d9dcd2' : shadeColor(SAND, 0.93), 0.2], [season === 3 ? '#eceae0' : SAND, 0.15]] as const) {
+          const a = P(from.x, from.y);
+          const b = P(to.x, to.y);
+          g.fillStyle = tone;
+          g.beginPath();
+          g.moveTo(a.x, a.y);
+          g.lineTo(b.x, b.y);
+          for (let k = 6; k >= 0; k--) {
+            const q = k / 6;
+            const x = from.x + (to.x - from.x) * q;
+            const y = from.y + (to.y - from.y) * q;
+            // Rolled from where it lies, so the line meets itself at a plot's end.
+            const deep = wide * (0.62 + noise2(x * 2.6 + inX * 3, y * 2.6 + inY * 5, 81) * 0.95);
+            const p = P(x + inX * deep, y + inY * deep);
+            g.lineTo(p.x, p.y);
+          }
+          g.closePath();
+          g.fill();
+        }
+      };
+      if (sides[0]) beach({ x: vx, y: vy }, { x: vx, y: vy + 1 }, 1, 0);
+      if (sides[1]) beach({ x: vx + 1, y: vy }, { x: vx + 1, y: vy + 1 }, -1, 0);
+      if (sides[2]) beach({ x: vx, y: vy }, { x: vx + 1, y: vy }, 0, 1);
+      if (sides[3]) beach({ x: vx, y: vy + 1 }, { x: vx + 1, y: vy + 1 }, 0, -1);
       paintMeadow(g, vx, vy, i, tile.type === 'empty');
     }
     if (tile.type === 'rubble') rect(g, vx + 0.02, vy + 0.02, vx + 0.98, vy + 0.98, season === 3 ? '#cfcdd0' : '#b5a48f');
     if (tile.type === 'park') {
-      rect(g, vx + 0.03, vy + 0.03, vx + 0.97, vy + 0.97, ['#a9e57c', '#93dc66', '#e6d970', '#f3f9fd'][season]);
+      rect(g, vx + 0.03, vy + 0.03, vx + 0.97, vy + 0.97, ['rgba(190, 240, 130, 0.5)', 'rgba(160, 232, 110, 0.5)', 'rgba(240, 214, 110, 0.5)', 'rgba(255, 255, 255, 0.5)'][season]);
       g.strokeStyle = season === 3 ? '#dfe3e0' : '#f2e2b8';
       g.lineWidth = 3;
       g.beginPath();
@@ -374,17 +443,13 @@ export function createCityScene() {
       if (tile.level === 0) paintPlot(g, vx, vy, i, tile.type);
       else paintLot(g, vx, vy, tile.type);
     } else if (paved) paintLot(g, vx, vy, 'com');
-    // The faint grid a builder places by.
-    g.strokeStyle = season === 3 ? 'rgba(70, 110, 150, 0.14)' : 'rgba(30, 90, 40, 0.13)';
-    g.lineWidth = 0.6;
+    if (tile.type !== 'empty') return;
+    // What a builder places by: a peg where four plots meet, not a drawn grid.
+    const n = P(vx, vy);
+    g.fillStyle = season === 3 ? 'rgba(60, 96, 140, 0.34)' : 'rgba(24, 66, 30, 0.34)';
     g.beginPath();
-    const [n, e, s, w] = [P(vx, vy), P(vx + 1, vy), P(vx + 1, vy + 1), P(vx, vy + 1)];
-    g.moveTo(n.x, n.y);
-    g.lineTo(e.x, e.y);
-    g.lineTo(s.x, s.y);
-    g.lineTo(w.x, w.y);
-    g.closePath();
-    g.stroke();
+    g.ellipse(n.x, n.y, 1.1, 0.6, 0, 0, Math.PI * 2);
+    g.fill();
   }
 
   /** The cut edge of the land where it meets water on a near side. */
@@ -411,27 +476,46 @@ export function createCityScene() {
         }
         g.stroke();
       } else {
-        strip(0, DROP + 1, '#c08a55');
-        strip(DROP - 1.6, DROP + 1, '#99693f');
-        strip(0, 1.3, season === 3 ? '#ffffff' : TUFT[season]);
+        strip(0, DROP + 1, '#b27f50');
+        strip(1.6, 2.6, '#c9975f');
+        strip(DROP - 1.9, DROP + 1, '#83593a');
+        // Stones and hollows in the cut, and the turf hanging over it unevenly.
+        for (let k = 0; k < 9; k++) {
+          const salt = Math.round(a.x * 3 + a.y * 7);
+          const q = (k + hash01(k, salt)) / 9;
+          const x = a.x + (b.x - a.x) * q;
+          const y = a.y + (b.y - a.y) * q;
+          if (k % 3 === 0) {
+            const r = 0.9 + hash01(k, salt + 1) * 1.3;
+            quad(g, [{ x: x - r, y: y + DROP + 0.9 }, { x: x - r * 0.5, y: y + DROP - r }, { x: x + r * 0.6, y: y + DROP - r * 0.9 }, { x: x + r, y: y + DROP + 0.9 }], shadeColor('#a59a8c', light));
+          }
+          g.fillStyle = shadeColor(season === 3 ? '#ffffff' : TUFT[season], light);
+          g.beginPath();
+          g.ellipse(x, y + 0.2, 2.2, 0.9 + hash01(k, salt + 2) * 1.5, 0, 0, Math.PI * 2);
+          g.fill();
+        }
       }
       foam.push([{ x: a.x, y: a.y + DROP + 1 }, { x: b.x, y: b.y + DROP + 1 }]);
     }
   }
 
   function paintMeadow(g: CanvasRenderingContext2D, vx: number, vy: number, i: number, open: boolean) {
-    g.strokeStyle = TUFT[season];
-    g.lineWidth = 0.7;
-    g.beginPath();
-    for (let k = 0; k < 5; k++) {
-      const c = P(vx + 0.2 + hash01(i, 110 + k) * 0.6, vy + 0.2 + hash01(i, 120 + k) * 0.6);
-      g.moveTo(c.x - 1.1, c.y - 1.5);
-      g.lineTo(c.x, c.y);
-      g.lineTo(c.x + 0.2, c.y - 2);
-      g.moveTo(c.x, c.y);
-      g.lineTo(c.x + 1.3, c.y - 1.4);
+    // Taller grass comes in stands, thick here and absent there.
+    const stand = Math.max(0, Math.round((noise2((i % CITY_W) / 2.3, Math.floor(i / CITY_W) / 2.3, 111) - 0.42) * (season === 3 ? 4 : 15)));
+    for (const [tone, dx] of [[shadeColor(TUFT[season], 0.84), 0.5], [season === 3 ? '#c4bfa9' : shadeColor(TUFT[season], 1.16), 0]] as const) {
+      g.strokeStyle = tone;
+      g.lineWidth = 0.6;
+      g.beginPath();
+      for (let k = 0; k < stand; k++) {
+        const c = P(vx + 0.08 + hash01(i, 110 + k) * 0.84, vy + 0.08 + hash01(i, 120 + k) * 0.84);
+        const tall = 1.4 + hash01(i, 126 + k) * 1.3;
+        for (const lean of [-1.1, -0.2, 0.9]) {
+          g.moveTo(c.x + dx, c.y);
+          g.quadraticCurveTo(c.x + dx, c.y - tall * 0.6, c.x + dx + lean, c.y - tall);
+        }
+      }
+      g.stroke();
     }
-    g.stroke();
     if (!open) return;
     const roll = hash01(i, 130);
     if (season !== 3 && roll < 0.42) {
@@ -440,9 +524,16 @@ export function createCityScene() {
       for (let k = 0; k < 5; k++) {
         const c = P(vx + 0.2 + hash01(i, 132 + k) * 0.6, vy + 0.2 + hash01(i, 138 + k) * 0.6);
         g.fillStyle = tint;
-        g.fillRect(c.x - 0.7, c.y - 0.9, 1.4, 1.2);
-        g.fillStyle = 'rgba(255, 240, 150, 0.9)';
-        g.fillRect(c.x - 0.2, c.y - 0.6, 0.5, 0.5);
+        g.beginPath();
+        for (let n = 0; n < 4; n++) {
+          const px = c.x + (n % 2 ? 0 : n - 1) * 0.72;
+          const py = c.y - 0.5 + (n % 2 ? n - 2 : 0) * 0.42;
+          g.moveTo(px + 0.52, py);
+          g.arc(px, py, 0.52, 0, Math.PI * 2);
+        }
+        g.fill();
+        g.fillStyle = season === 2 ? '#7d4a1f' : '#ffe98a';
+        g.fillRect(c.x - 0.25, c.y - 0.72, 0.5, 0.5);
       }
     } else if (roll > 0.94) {
       const c = P(vx + 0.5, vy + 0.5);
@@ -455,53 +546,65 @@ export function createCityScene() {
       g.ellipse(c.x - 0.7, c.y - 1.8, 1.9, 1.1, 0, 0, Math.PI * 2);
       g.fill();
     } else if (roll > 0.88) {
-      const c = P(vx + 0.45, vy + 0.5);
-      g.fillStyle = 'rgba(28, 52, 92, 0.16)';
-      g.beginPath();
-      g.ellipse(c.x + 1, c.y, 3.6, 1.4, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = season === 3 ? '#e2eef6' : season === 2 ? '#d98a35' : '#4fae45';
-      g.beginPath();
-      g.arc(c.x, c.y - 1.8, 2.6, 0, Math.PI * 2);
-      g.fill();
+      const kit = createKit(g, { ...frame!.view, originX: P(vx, vy).x, originY: P(vx, vy).y }, false, season);
+      kit.bush(0.4, 0.52, 2.4, i % 40);
+      kit.bush(0.56, 0.5, 1.9, i % 31);
     }
   }
 
   /** Vacant plot: the demand meter's own colour, pegged out, with a site board. */
   function paintPlot(g: CanvasRenderingContext2D, vx: number, vy: number, i: number, zone: ZoneType) {
     const { base, edge } = PLOT[zone];
-    rect(g, vx + 0.04, vy + 0.04, vx + 0.96, vy + 0.96, base);
-    g.strokeStyle = edge;
-    g.globalAlpha = 0.28;
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let q = 0.2; q < 1; q += 0.2) {
-      const a = P(vx + q, vy + 0.08);
-      const b = P(vx + q, vy + 0.92);
-      g.moveTo(a.x, a.y);
-      g.lineTo(b.x, b.y);
+    // Staked and scraped, not carpeted: the ground still shows through.
+    g.globalAlpha = 0.55;
+    rect(g, vx + 0.05, vy + 0.05, vx + 0.95, vy + 0.95, base);
+    g.globalAlpha = 0.16;
+    rect(g, vx + 0.05, vy + 0.05, vx + 0.95, vy + 0.95, edge);
+    g.globalAlpha = 0.5;
+    for (let k = 0; k < 7; k++) {
+      const c = P(vx + 0.16 + hash01(i, 141 + k) * 0.68, vy + 0.16 + hash01(i, 151 + k) * 0.68);
+      g.fillStyle = season === 3 ? '#c9bfae' : '#c2a06a';
+      g.beginPath();
+      g.ellipse(c.x, c.y, 2 + hash01(i, 161 + k) * 3.4, 0.9 + hash01(i, 162 + k) * 1.1, 0.1, 0, Math.PI * 2);
+      g.fill();
     }
-    g.stroke();
     g.globalAlpha = 1;
-    g.lineWidth = 1.3;
-    g.setLineDash([3, 2]);
-    g.beginPath();
+    // A string round it, pegged at the corners.
     const c = [P(vx + 0.07, vy + 0.07), P(vx + 0.93, vy + 0.07), P(vx + 0.93, vy + 0.93), P(vx + 0.07, vy + 0.93)];
-    c.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.strokeStyle = edge;
+    g.lineWidth = 0.7;
+    g.beginPath();
+    c.forEach((p, k) => (k ? g.lineTo(p.x, p.y - 1.9) : g.moveTo(p.x, p.y - 1.9)));
     g.closePath();
     g.stroke();
-    g.setLineDash([]);
     for (const p of c) {
-      g.fillStyle = '#7d5a40';
-      g.fillRect(p.x - 0.5, p.y - 3.4, 1, 3.4);
-      quad(g, [{ x: p.x + 0.4, y: p.y - 3.6 }, { x: p.x + 3.2, y: p.y - 2.7 }, { x: p.x + 0.4, y: p.y - 1.8 }], edge);
+      g.fillStyle = '#6d4d36';
+      g.fillRect(p.x - 0.45, p.y - 2.8, 0.9, 2.9);
+      g.fillStyle = '#ffffff';
+      g.fillRect(p.x - 0.45, p.y - 2.8, 0.9, 0.8);
     }
-    props.push({ diag: vx + vy, at: P(vx + 0.5, vy + 0.5), kind: zone, salt: 0 });
-    if (hash01(i, 140) > 0.5) {
-      // A pile of earth and a barrow's worth of bricks.
-      const d = P(vx + 0.76, vy + 0.7);
-      quad(g, [{ x: d.x - 4, y: d.y + 1 }, { x: d.x, y: d.y - 3.6 }, { x: d.x + 4, y: d.y + 1 }], '#b98254');
-      quad(g, [{ x: d.x, y: d.y - 3.6 }, { x: d.x + 4, y: d.y + 1 }, { x: d.x + 0.6, y: d.y + 1 }], '#99693f');
+    // One board serves a pair of plots; a plot on its own always has one.
+    const x = i % CITY_W;
+    const y = Math.floor(i / CITY_W);
+    const twin = ARMS.some(([dx, dy]) => {
+      if (x + dx < 0 || y + dy < 0 || x + dx >= CITY_W || y + dy >= CITY_H) return false;
+      const next = frame!.tiles[cityIdx(x + dx, y + dy)];
+      return next.type === zone && next.level === 0;
+    });
+    if (!twin || (x + y) % 2 === 0) props.push({ diag: vx + vy, at: P(vx + 0.5, vy + 0.5), kind: zone, salt: 0 });
+    else {
+      // A pile of earth and the hole it came out of.
+      const d = P(vx + 0.6, vy + 0.56);
+      g.fillStyle = 'rgba(60, 36, 24, 0.4)';
+      g.beginPath();
+      g.ellipse(d.x - 5, d.y + 1.4, 4, 1.7, 0, 0, Math.PI * 2);
+      g.fill();
+      for (const [tone, r, dx] of [['#8a5f3c', 4.4, 0.5], ['#b58353', 3.6, -0.2], ['#d2a472', 1.9, -0.9]] as const) {
+        g.fillStyle = tone;
+        g.beginPath();
+        g.ellipse(d.x + dx, d.y - r * 0.18, r, r * 0.62, 0, Math.PI, Math.PI * 2);
+        g.fill();
+      }
     }
   }
 
@@ -509,7 +612,7 @@ export function createCityScene() {
   function paintLot(g: CanvasRenderingContext2D, vx: number, vy: number, zone: ZoneType) {
     const winter = season === 3;
     if (zone === 'res') {
-      rect(g, vx + 0.02, vy + 0.02, vx + 0.98, vy + 0.98, ['#b4ea88', '#9fe072', '#e4da78', '#f6fafd'][season]);
+      rect(g, vx + 0.02, vy + 0.02, vx + 0.98, vy + 0.98, ['rgba(200, 246, 140, 0.42)', 'rgba(170, 238, 116, 0.42)', 'rgba(240, 222, 120, 0.42)', 'rgba(255, 255, 255, 0.42)'][season]);
       rect(g, vx + 0.42, vy + 0.5, vx + 0.58, vy + 1, winter ? '#e3e6e4' : '#ead9b4');
       rect(g, vx + 0.5, vy + 0.42, vx + 1, vy + 0.58, winter ? '#e3e6e4' : '#ead9b4');
       return;
@@ -680,6 +783,9 @@ export function createCityScene() {
       return;
     }
     const { edge } = PLOT[kind];
+    g.translate(s.x, s.y);
+    g.scale(0.78, 0.78);
+    g.translate(-s.x, -s.y);
     g.fillStyle = 'rgba(28, 52, 92, 0.2)';
     g.beginPath();
     g.ellipse(s.x + 2, s.y + 1, 6, 2, 0, 0, Math.PI * 2);
@@ -998,28 +1104,21 @@ export function createCityScene() {
   // --- Sea and sky ---
 
   function drawWaterLife(ctx: CanvasRenderingContext2D) {
-    // Three phases of swell, one path each, so the sea never blinks as one.
-    ctx.lineCap = 'round';
-    for (let g = 0; g < 3; g++) {
-      const s = Math.sin(t * 0.9 + g * 2.1);
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.3 + 0.22 * s})`;
-      ctx.lineWidth = 1;
+    // Light catching the swell: each glint opens, slides and closes in its own time.
+    ctx.fillStyle = '#ffffff';
+    for (const s of swell) {
+      const beat = Math.sin(t * 0.8 + s.beat);
+      if (beat < 0.1) continue;
+      const w = s.w * (0.4 + beat * 0.6);
+      const x = s.x + Math.cos(t * 0.8 + s.beat) * 3;
+      ctx.globalAlpha = beat * s.dim * 0.62;
       ctx.beginPath();
-      for (let k = g; k < swell.length; k += 3) {
-        const x = swell[k].x + s * 4;
-        const y = swell[k].y;
-        ctx.moveTo(x - 4.5, y);
-        ctx.quadraticCurveTo(x - 2.2, y - 2.2, x, y);
-        ctx.quadraticCurveTo(x + 2.2, y - 2.2, x + 4.5, y);
-      }
-      for (let k = g; k < ripples.length; k += 3) {
-        const x = ripples[k].x + s * 1.6;
-        const y = ripples[k].y;
-        ctx.moveTo(x - 2.6, y);
-        ctx.quadraticCurveTo(x, y - 1.5, x + 2.6, y);
-      }
-      ctx.stroke();
+      ctx.moveTo(x - w, s.y);
+      ctx.quadraticCurveTo(x, s.y - 0.9, x + w, s.y);
+      ctx.quadraticCurveTo(x, s.y + 0.35, x - w, s.y);
+      ctx.fill();
     }
+    ctx.globalAlpha = 1;
     // The wash along every bank: a steady line and one that rolls out and fades.
     const roll = (t * 0.4) % 1;
     for (const [shift, alpha, width] of [
@@ -1126,14 +1225,13 @@ export function createCityScene() {
   }
 
   function drawSky(ctx: CanvasRenderingContext2D) {
-    const shade = blot('24, 56, 104');
-    if (shade) {
-      ctx.globalAlpha = 0.09;
+    const shade = cloudShade();
+    {
+      ctx.globalAlpha = 0.17;
       for (let k = 0; k < 3; k++) {
-        const x = ((t * 9 + k * 340) % (CANVAS_W + 360)) - 260;
+        const x = ((t * 9 + k * 610) % (CANVAS_W + 680)) - 340;
         const y = 40 + k * 130;
-        ctx.drawImage(shade, x, y, 190, 74);
-        ctx.drawImage(shade, x + 70, y - 22, 170, 78);
+        ctx.drawImage(shade, x, y, 330, 172);
       }
       ctx.globalAlpha = 1;
     }
@@ -1163,7 +1261,16 @@ export function createCityScene() {
       const y = (hash01(k, 182) * CANVAS_H + t * v) % CANVAS_H;
       const x = (hash01(k, 183) * CANVAS_W + t * 9 + Math.sin(t * 1.4 + k) * 7) % CANVAS_W;
       const s = season === 3 ? 0.8 + hash01(k, 184) * 0.8 : 1;
-      ctx.rect(x, y, s * 1.6, s * (season === 3 ? 1.6 : 1));
+      if (season === 3) {
+        ctx.moveTo(x + s, y);
+        ctx.arc(x, y, s, 0, Math.PI * 2);
+      } else {
+        // A petal or a leaf turns over as it comes down.
+        const turn = t * (1.2 + hash01(k, 185)) + k;
+        const wide = 1.5 * Math.abs(Math.cos(turn)) + 0.35;
+        ctx.moveTo(x + wide, y);
+        ctx.ellipse(x, y, wide, 0.8, Math.sin(turn) * 0.7, 0, Math.PI * 2);
+      }
     }
     ctx.fill();
   }
@@ -1223,6 +1330,10 @@ export function createCityScene() {
 
   function drawCrack(ctx: CanvasRenderingContext2D, idx: number, fade: number) {
     const v = rotateTile(idx % CITY_W, Math.floor(idx / CITY_W), CITY_W, CITY_H, frame!.rotation);
+    ctx.save();
+    // The ground opens; the sea does not.
+    landPath(ctx, type => !wet(type));
+    ctx.clip();
     ctx.globalAlpha = Math.min(1, fade * 2.5);
     for (const [color, width, dy] of [
       ['#ffffff', 2.4, 0.9],
@@ -1244,7 +1355,7 @@ export function createCityScene() {
       }
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   function drawTornado(ctx: CanvasRenderingContext2D, tornado: Tornado) {

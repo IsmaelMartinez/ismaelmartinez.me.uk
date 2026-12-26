@@ -17,6 +17,8 @@ interface Body {
   /** A tapering limb between two joints. */
   limb(a: P3, b: P3, ra: number, rb: number, color: string): void;
   ball(p: P3, r: number, color: string): void;
+  /** Joints run together under one outline: a spine, a bent arm, a leg. */
+  chain(joints: (readonly [P3, number])[], color: string): void;
   /** A flat plate through three or more points: blades, ears, cloth. */
   plate(points: P3[], color: string): void;
   /** A small mark on the surface, only when that side is showing. */
@@ -51,23 +53,31 @@ function assemble(c: Ctx, heading: number, tint: number, build: (b: Body) => voi
     oval(c, x1, y1, r1, r1);
   };
   build({
-    limb(p, q, rp, rq, color) {
-      const [x0, y0] = flat(p);
-      const [x1, y1] = flat(q);
+    chain(joints, color) {
       const base = cold(color);
+      const at = joints.map(([p, r]) => [...flat(p), r] as const);
+      const pass = (tone: string, grow: number, scale: number, shift: number) => {
+        for (let i = 0; i < Math.max(1, at.length - 1); i++) {
+          const [x0, y0, r0] = at[i];
+          const [x1, y1, r1] = at[Math.min(i + 1, at.length - 1)];
+          hull(x0 + r0 * shift, y0 - r0 * shift, r0 * scale + grow, x1 + r1 * shift, y1 - r1 * shift, r1 * scale + grow, tone);
+        }
+      };
       parts.push({
-        z: (depth(p) + depth(q)) / 2,
+        z: joints.reduce((sum, [p]) => sum + depth(p), 0) / joints.length,
         paint() {
-          hull(x0, y0, rp + 0.65, x1, y1, rq + 0.65, INK);
-          hull(x0, y0, rp, x1, y1, rq, mix(base, '#0e1530', 0.42));
-          const k = 0.2;
-          hull(x0 + rp * k, y0 - rp * k, rp * 0.78, x1 + rq * k, y1 - rq * k, rq * 0.78, base);
-          if (rp + rq > 2.6) hull(x0 + rp * 0.42, y0 - rp * 0.4, rp * 0.34, x1 + rq * 0.42, y1 - rq * 0.4, rq * 0.34, mix(base, '#eef4ff', 0.34));
+          pass(INK, 0.65, 1, 0);
+          pass(mix(base, '#0e1530', 0.42), 0, 1, 0);
+          pass(base, 0, 0.78, 0.2);
+          if (at[0][2] > 1.3) pass(mix(base, '#eef4ff', 0.3), 0, 0.32, 0.42);
         }
       });
     },
+    limb(p, q, rp, rq, color) {
+      this.chain([[p, rp], [q, rq]], color);
+    },
     ball(p, r, color) {
-      this.limb(p, p, r, r, color);
+      this.chain([[p, r]], color);
     },
     plate(points, color) {
       const at = points.map(flat);
@@ -107,8 +117,7 @@ function leg(b: Body, phase: number, side: number, hip: number, stride: number, 
   const lift = Math.max(0, Math.sin(phase)) * stride * 0.55;
   const foot: P3 = [swing * stride, side, lift + thick * 0.6];
   const knee: P3 = [swing * stride * 0.45 + stride * 0.28 + lift * 0.3 + lean, side * 1.05, hip * 0.52 + lift * 0.5];
-  b.limb([lean, side, hip], knee, thick, thick * 0.86, color);
-  b.limb(knee, foot, thick * 0.8, thick * 0.66, color);
+  b.chain([[[lean, side, hip], thick], [knee, thick * 0.84], [foot, thick * 0.66]], color);
   b.limb(foot, [foot[0] + thick * 1.7, side, foot[2] - 0.1], thick * 0.78, thick * 0.62, boot);
 }
 
@@ -121,11 +130,9 @@ function goblin(b: Body, phase: number, torch: boolean) {
   b.limb([-0.5, 0, 5.8 + bob], [-0.4, 0, 6.2 + bob], 3, 3, '#4a2f20');
   const swing = Math.cos(phase) * 1.8;
   // Off arm swings; the other carries.
-  b.limb([0.6, 3.2, 9.6 + bob], [0.9 - swing * 0.6, 4.2, 7 + bob], 1.1, 0.95, skin);
-  b.limb([0.9 - swing * 0.6, 4.2, 7 + bob], [2.4 - swing, 3.8, 5.8 + bob], 0.95, 1.05, skin);
+  b.chain([[[0.6, 3.2, 9.6 + bob], 1.1], [[0.9 - swing * 0.6, 4.2, 7 + bob], 0.95], [[2.4 - swing, 3.8, 5.8 + bob], 1.05]], skin);
   const hand: P3 = torch ? [4.2, -4, 10.5 + bob] : [3.2, -4, 7.4 + bob];
-  b.limb([0.6, -3.2, 9.6 + bob], [1.6, -4.4, 7.6 + bob], 1.1, 0.95, skin);
-  b.limb([1.6, -4.4, 7.6 + bob], hand, 0.95, 1.1, skin);
+  b.chain([[[0.6, -3.2, 9.6 + bob], 1.1], [[1.6, -4.4, 7.6 + bob], 0.95], [hand, 1.1]], skin);
   if (torch) {
     b.limb([4, -4, 8.6 + bob], [4.7, -4, 15 + bob], 0.55, 0.9, '#7b5230');
   } else {
@@ -154,23 +161,19 @@ function warg(b: Body, phase: number) {
     const lift = Math.max(0, Math.sin(q)) * 2.6;
     const foot: P3 = [x + swing * 5.2, side, 0.8 + lift];
     const knee: P3 = [x + swing * 1.8 + (x < 0 ? -1.4 : 0.9), side, hip * 0.5 + lift * 0.6];
-    b.limb([x, side * 0.85, hip], knee, 1.75, 1.05, fur);
-    b.limb(knee, foot, 0.95, 0.75, deep);
+    b.chain([[[x, side * 0.85, hip], 1.9], [knee, 1.05], [foot, 0.72]], x < 0 ? '#d9742c' : fur);
     b.limb(foot, [foot[0] + 1.3, side, foot[2]], 0.8, 0.6, '#3a2320');
   };
   paw(-5.4, 1.9, phase, 6.6 + flex);
   paw(-5.4, -1.9, phase + 0.7, 6.6 + flex);
   paw(4, 1.9, phase + Math.PI, 6.8 - flex);
   paw(4, -1.9, phase + Math.PI + 0.7, 6.8 - flex);
-  b.limb([-5.4, 0, 7.4 + flex], [0, 0, 8 - flex * 0.2], 2.7, 2.7, fur);
-  b.limb([0, 0, 8 - flex * 0.2], [4.6, 0, 8.4 - flex], 2.7, 3.4, fur);
   b.limb([-6.4, 0, 8.4 + flex], [-10, 0, 10 + flex * 1.4], 1.4, 1.6, deep);
   b.limb([-10, 0, 10 + flex * 1.4], [-13.4, 0, 9.4 + flex * 2], 1.6, 0.5, '#ffd9a0');
   // Mane bristling along the shoulders.
   for (let i = 0; i < 4; i++) b.plate([[4.6 - i * 2.2, 0.9, 10.6 - flex * 0.8], [2.4 - i * 2.4, 0, 14 - i * 0.7 - flex * 0.8], [2.8 - i * 2.2, -0.9, 10.2 - flex * 0.6]], '#7a3216');
   const hz = 11.4 - flex * 0.9;
-  b.limb([5.4, 0, 9.4 - flex], [8.2, 0, hz], 2.5, 2.3, fur);
-  b.ball([9.2, 0, hz + 0.4], 2.6, fur);
+  b.chain([[[-5.4, 0, 7.6 + flex], 2.7], [[-0.6, 0, 8 - flex * 0.2], 2.4], [[4.2, 0, 8.6 - flex], 3.3], [[7.4, 0, hz - 0.6], 2.5], [[9.3, 0, hz + 0.3], 2.55]], fur);
   b.limb([10.8, 0, hz - 0.2], [14, 0, hz - 0.9], 1.45, 0.95, '#f6b06c');
   b.limb([10.6, 0, hz - 1.7], [13, 0, hz - 2.5], 0.8, 0.5, '#7a2230');
   b.mark([14.6, 0, hz - 0.5], 0.7, INK);
@@ -196,8 +199,7 @@ function ogre(b: Body, phase: number) {
     const q = s > 0 ? -swing : swing * 0.4;
     const elbow: P3 = [1.5 + q * 0.6, s * 8.6 + roll, 11 + bob];
     const fist: P3 = [4 + q, s * 8.4 + roll, 6.6 + bob];
-    b.limb([0.8, s * 6.6 + roll, 17 + bob], elbow, 2.7, 2.2, hide);
-    b.limb(elbow, fist, 2.2, 2.6, hide);
+    b.chain([[[0.8, s * 6.6 + roll, 17 + bob], 2.7], [elbow, 2.2], [fist, 2.6]], hide);
     if (s < 0) {
       // A tree trunk of a club, over the shoulder side, studded.
       b.limb([3.2 + q, -8.4 + roll, 6 + bob], [9.6 + q * 0.6, -8.8 + roll, 17 + bob], 1.1, 2.7, '#7c5534');
@@ -240,8 +242,7 @@ function warlord(b: Body, phase: number) {
     const q = s > 0 ? -swing : swing * 0.3;
     const elbow: P3 = [2 + q * 0.6, s * 10.4 + roll, 17 + bob];
     const fist: P3 = [5.6 + q, s * 9.8 + roll, 13 + bob];
-    b.limb([0.6, s * 8 + roll, 24.6 + bob], elbow, 3, 2.5, skin);
-    b.limb(elbow, fist, 2.6, 2.7, skin);
+    b.chain([[[0.6, s * 8 + roll, 24.6 + bob], 3], [elbow, 2.5], [fist, 2.7]], skin);
     b.limb([elbow[0] * 0.5 + fist[0] * 0.5, s * 10.1 + roll, 15 + bob], fist, 3, 2.7, iron);
     if (s < 0) {
       // The great axe: a haft across him and two crescents of steel.

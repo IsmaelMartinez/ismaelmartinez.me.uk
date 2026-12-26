@@ -365,26 +365,30 @@ function drawButterflies(ctx: Ctx, v: View, t: number): void {
   });
 }
 
+/** The patch of town the litter repeats over. Fixed, so no camera move or zoom can shift a leaf. */
+const LITTER_W = 460;
+const LITTER_H = 300;
+
 /** Leaves and the odd receipt, going wherever the wind is going. */
 function drawLitter(ctx: Ctx, v: View, t: number): void {
-  const spanX = v.x1 - v.x0;
-  const spanY = v.y1 - v.y0;
   for (let k = 0; k < 9; k++) {
-    // Pinned to the town rather than to the screen, and wrapped round the view.
-    const wx = hash01(k, 421) * 4000 + t * (16 + hash01(k, 422) * 14);
-    const wy = hash01(k, 423) * 4000 + t * 5 + Math.sin(t * 1.3 + k * 2) * 7;
-    const x = v.x0 + ((((wx - v.x0) % spanX) + spanX) % spanX);
-    const y = v.y0 + ((((wy - v.y0) % spanY) + spanY) % spanY);
-    if (y < SHORE) continue;
+    const wx = hash01(k, 421) * LITTER_W + t * (16 + hash01(k, 422) * 14);
+    const wy = hash01(k, 423) * LITTER_H + t * 5 + Math.sin(t * 1.3 + k * 2) * 7;
     const flip = Math.abs(Math.sin(t * 4 + k));
-    ctx.fillStyle = 'rgba(44, 32, 74, 0.22)';
-    ctx.fillRect(x + 2, y + 3, 3, 1.4);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(t * 1.4 + k);
-    ctx.fillStyle = ['#d9822b', '#c8542f', '#8f9a3a', '#e3b341', '#fffaf0'][k % 5];
-    ctx.fillRect(-1.8, -0.4 - flip, 3.6, 0.8 + flip * 2);
-    ctx.restore();
+    // The view only picks which copies of the patch are worth drawing.
+    for (let x = wx + Math.ceil((v.x0 - 4 - wx) / LITTER_W) * LITTER_W; x < v.x1 + 4; x += LITTER_W) {
+      for (let y = wy + Math.ceil((v.y0 - 4 - wy) / LITTER_H) * LITTER_H; y < v.y1 + 4; y += LITTER_H) {
+        if (y < SHORE) continue;
+        ctx.fillStyle = 'rgba(44, 32, 74, 0.22)';
+        ctx.fillRect(x + 2, y + 3, 3, 1.4);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(t * 1.4 + k);
+        ctx.fillStyle = ['#d9822b', '#c8542f', '#8f9a3a', '#e3b341', '#fffaf0'][k % 5];
+        ctx.fillRect(-1.8, -0.4 - flip, 3.6, 0.8 + flip * 2);
+        ctx.restore();
+      }
+    }
   }
 }
 

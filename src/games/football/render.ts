@@ -870,9 +870,48 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return [Math.round(x - at.x), Math.round(y - at.y)];
   }
 
+  /**
+   * Where a goal takes its scorers, in pixels from where the rules left them,
+   * and how each is running: the man who got it wheels away towards the nearer
+   * corner and the others chase him. The match stands still through all of it
+   * and puts everybody back for the kick-off, so this is the picture's alone.
+   */
+  function party(p: PlayerState, idx: number, side: Side, m: MatchState, scorer: Side | null): { x: number; y: number; f: Frame } | null {
+    if (scorer !== side || calm || idx === 0 || p.slide > 0 || p.down > 0) return null;
+    const hero = m.goals[m.goals.length - 1].scorer;
+    const lead = m.players[side][hero];
+    if (!lead || hero === 0) return null;
+    const out = lead.x < CENTRE_X ? -1 : 1;
+    const end = lead.y < CENTRE_Y ? 1 : -1;
+    /** The scorer's run after `t` seconds: a beat to see it go in, then away. */
+    const run = (t: number) => {
+      const far = Math.max(0, t - 0.12) * 74;
+      const x = clamp(lead.x + out * far * 0.92, 10, PITCH_W - 10);
+      return { x, y: lead.y + end * far * 0.4 };
+    };
+    const beat = (from: number, d: number) => Math.floor(from + (d / 36) * RUN_FRAMES) % RUN_FRAMES;
+    if (idx === hero) {
+      const at = run(goalClock);
+      const d = Math.hypot(at.x - p.x, at.y - p.y);
+      if (d < 1) return null;
+      return { x: at.x - p.x, y: at.y - p.y, f: { do: 'wheel', at: beat(0, Math.max(0, goalClock - 0.12) * 74), facing: 8 - out * 3 } };
+    }
+    // The rest see it a moment later, and pull up short of him rather than through him.
+    const to = run(1.2);
+    const slot = 13 + (idx % 3) * 5;
+    const dx = to.x - out * slot - p.x;
+    const dy = to.y + ((idx % 2) * 2 - 1) * (5 + (idx % 3) * 3) - p.y;
+    const all = Math.hypot(dx, dy);
+    const d = Math.min(all, Math.max(0, goalClock - 0.25 - hash01(idx, 71) * 0.2) * 82);
+    if (all < 6 || d >= all || d <= 0) return d > 0 && all >= 6 ? { x: dx, y: dy, f: { do: 'cheer', at: Math.floor(animClock * 7 + idx) % 3, facing: 8 } } : null;
+    const facing = Math.round((Math.atan2(dx, -dy) / (Math.PI * 2)) * FACINGS + FACINGS) % FACINGS;
+    return { x: (dx / all) * d, y: (dy / all) * d, f: { do: idx % 2 ? 'wheel' : 'run', at: beat(idx * 3, d), facing } };
+  }
+
   function drawPlayer(p: PlayerState, side: Side, idx: number, m: MatchState, sheets: KitSheet[], scorer: Side | null): void {
     const a = actors[side][idx];
-    const [sx, sy] = onScreen(p.x, p.y, a.v > 25);
+    const glee = party(p, idx, side, m, scorer);
+    const [sx, sy] = onScreen(p.x + (glee?.x ?? 0), p.y + (glee?.y ?? 0), a.v > 25);
     if (sx < -30 || sx > VIEW_W + 30 || sy < -16 || sy > VIEW_H + 44) return;
     const sheet = idx === 0 ? sprites.keeper(KEEPER_KITS[side]) : sheets[side];
     const look = lookFor(m.teams[side].code, idx);
@@ -887,7 +926,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       put(sheet, look, 1, { do: east === (facing === 0) ? 'dive' : 'diveLeft', at, facing }, sx, sy);
       return;
     }
-    const f = frameFor(p, idx, side, m, scorer);
+    const f = glee?.f ?? frameFor(p, idx, side, m, scorer);
     if (f.do === 'slide' && layer === 'men') {
       // Turf thrown up behind the heels.
       for (let i = 0; i < 8; i++) {
@@ -1239,7 +1278,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (const side of SIDES) {
       for (let idx = 0; idx < TEAM_SIZE; idx++) {
         const p = m.players[side][idx];
-        order.push({ y: p.y, draw: () => drawPlayer(p, side, idx, m, sheets, scorer) });
+        order.push({ y: p.y + (party(p, idx, side, m, scorer)?.y ?? 0), draw: () => drawPlayer(p, side, idx, m, sheets, scorer) });
       }
     }
     if (net !== 'top') order.push({ y: (placeBall(m)?.y ?? 0) + 0.5, draw: () => drawBall(m) });
@@ -1257,7 +1296,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // Clear of the ball for anything about to be played.
     const live = m.phase === 'kickoff' || m.phase === 'restart';
     const top = !live || view.banner !== undefined ? 92 : camera.y < CENTRE_Y - VIEW_H ? 152 : 34;
-    if (banner) bannerWord(banner, VIEW_W / 2, top);
+    // A goal is the scorer's: the word stands at whichever end of the frame he is not.
+    const lead = scorer === null ? null : m.players[scorer][m.goals[m.goals.length - 1].scorer];
+    const clear = lead ? (lead.y < CENTRE_Y ? 186 : 34) : top;
+    if (banner) bannerWord(banner, VIEW_W / 2, view.banner === undefined ? clear : top);
     if (view.attract) drawAttractPrompt();
     ctx.restore();
 

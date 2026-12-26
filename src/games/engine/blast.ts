@@ -70,9 +70,10 @@ export function drawBlast(
     return {
       x: Math.cos(a) * reach,
       y: Math.sin(a) * reach * squash - r * 0.95 * t * (0.5 + roll(i, 304) * 0.8),
-      s: Math.max(0, r * (0.3 - big * 0.08 + roll(i, 305) * (0.24 - big * 0.02)) * grow),
+      // Smoke goes by coming apart into smaller and smaller puffs: thinning it would show every puff through the next.
+      s: Math.max(0, r * (0.3 - big * 0.08 + roll(i, 305) * (0.24 - big * 0.02)) * grow * Math.min(1, 0.12 + (1 - age) * 1.9)),
       heat: Math.max(0, 1 - age * (2.1 + roll(i, 306) * 0.9)),
-      fade: Math.min(1, Math.max(0, (1 - age) * 1.7))
+      fade: Math.min(1, Math.max(0, (1 - age) * 7))
     };
   }).filter(b => b.s > 0.2 && b.fade > 0);
   bodies.sort((a, b) => a.y - b.y);

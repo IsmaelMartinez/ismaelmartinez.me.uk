@@ -3,7 +3,7 @@
  * markers, weather, the dusk, and the head-up display. The town itself is
  * baked in `city.ts` and its water, boats, birds and smoke are `life.ts`.
  */
-import { hash01, shadeColor, type Effects } from '../engine';
+import { drawBlast, hash01, shadeColor, type Effects } from '../engine';
 import { VIEW_H, VIEW_W, type Camera } from './city';
 import { disc, type Ctx } from './paint';
 import { glow, type View } from './life';
@@ -793,7 +793,27 @@ export function drawShots(ctx: Ctx, shots: Shot[]): void {
 export function drawEffects(ctx: Ctx, fx: Effects): void {
   for (const part of fx.particles) {
     ctx.globalAlpha = part.maxLife > 0 ? Math.max(0, part.life / part.maxLife) : 0;
-    if (part.glow) {
+    if (part.shape !== 'circle' && Math.hypot(part.vx, part.vy) > 24) {
+      // Anything flying is a streak along its own path, hot in front if it glows.
+      const left = part.maxLife > 0 ? Math.max(0, part.life / part.maxLife) : 0;
+      const tail = 0.03 + left * 0.02;
+      if (part.glow) {
+        const r = part.size * 3.2;
+        ctx.drawImage(glow('255, 170, 50'), part.x - r, part.y - r, r * 2, r * 2);
+      }
+      ctx.globalAlpha = Math.min(1, left * 1.8);
+      ctx.lineCap = 'round';
+      for (const [color, w, k] of [[part.color, 1.5, 1], ['#fff8df', 0.7, 0.45]] as const) {
+        if (k < 1 && !part.glow) continue;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = part.size * w * (0.4 + left * 0.6);
+        ctx.beginPath();
+        ctx.moveTo(part.x - part.vx * tail * k, part.y - part.vy * tail * k);
+        ctx.lineTo(part.x, part.y);
+        ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
+    } else if (part.glow) {
       const r = part.size * 3.4;
       ctx.drawImage(glow('255, 170, 50'), part.x - r, part.y - r, r * 2, r * 2);
       disc(ctx, part.x, part.y, part.size, part.color);
@@ -1196,40 +1216,13 @@ export function drawReticle(ctx: CanvasRenderingContext2D, at: Point, clock: num
   ctx.stroke();
 }
 
-/** An explosion: a flash, a boil of fire going to smoke, and the ring running out from it; `t` is its age, 0 to 1. */
-export function drawBlast(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
-  const wide = 95 + t * 60;
-  ctx.globalAlpha = Math.max(0, 1 - t * 1.2);
-  ctx.drawImage(glow('255, 190, 90'), x - wide, y - wide, wide * 2, wide * 2);
-  for (const [color, from, size] of [['#6a5560', 0.12, 1.15], ['#e8381f', 0, 1], ['#ff9a1f', 0, 0.74], ['#fff3b0', 0, 0.42]] as const) {
-    if (t < from) continue;
-    const life = color === '#6a5560' ? 1 - t : 1 - t * (1.9 - size * 0.4);
-    if (life <= 0) continue;
-    ctx.globalAlpha = Math.min(1, life * 1.4) * (color === '#6a5560' ? 0.75 : 1);
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    for (let k = 0; k < 9; k++) {
-      const a = (k / 9) * Math.PI * 2 + size * 3;
-      const d = (12 + t * 34) * size;
-      const r = (11 + hash01(k, 6) * 9 + t * 8) * size * (0.4 + life * 0.6);
-      ctx.moveTo(x + Math.cos(a) * d + r, y + Math.sin(a) * d);
-      ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, r, 0, Math.PI * 2);
-    }
-    ctx.moveTo(x + 14 * size, y);
-    ctx.arc(x, y, (14 + t * 20) * size, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (t < 0.12) {
-    ctx.globalAlpha = 1;
-    disc(ctx, x, y, 30, '#ffffff');
-  }
-  ctx.globalAlpha = 1 - t;
-  ctx.strokeStyle = '#fffdf0';
-  ctx.lineWidth = 6 * (1 - t) + 1;
-  ctx.beginPath();
-  ctx.arc(x, y, 24 + t * 92, 0, Math.PI * 2);
-  ctx.stroke();
+/** An explosion, with the light it throws on the street round it; `t` is its age, 0 to 1. */
+export function drawExplosion(ctx: CanvasRenderingContext2D, x: number, y: number, t: number): void {
+  const wide = 110 + t * 50;
+  ctx.globalAlpha = Math.max(0, 1 - t * 2.2);
+  if (ctx.globalAlpha > 0) ctx.drawImage(glow('255, 190, 90'), x - wide, y - wide, wide * 2, wide * 2);
   ctx.globalAlpha = 1;
+  drawBlast(ctx, x, y, 62, t, x + y);
 }
 
 // --- The map ------------------------------------------------------------------------

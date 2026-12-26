@@ -509,6 +509,12 @@ const POSTURES = {
     { legs: legs({ hip: 24, knee: 74, out: 8, toe: 30 }, { hip: -6, knee: 40, out: 8, toe: 34 }), arms: arms({ swing: 178, elbow: 4, out: 34 }, { swing: 178, elbow: 4, out: 34 }), lean: -8, lift: 4 },
     { legs: legs({ hip: 0, knee: 40, out: 8, toe: 34 }, { hip: 28, knee: 70, out: 8, toe: 30 }), arms: arms({ swing: 184, elbow: 20, out: 22 }, { swing: 184, elbow: 20, out: 22 }), lean: -6, lift: 3 }
   ],
+  /** Away after scoring at a full run, arms out like an aeroplane's wings and banking. */
+  wheel: Array.from({ length: RUN_FRAMES }, (_, beat): Posture => {
+    const run = stride(beat, 1);
+    const bank = Math.sin((beat / RUN_FRAMES) * Math.PI * 2) * 7;
+    return { ...run, arms: arms({ swing: 4, elbow: 6, out: 84 - bank }, { swing: 4, elbow: 6, out: 84 + bank }), twist: 0, lean: 9 };
+  }),
   /** Hands on his head, then hands on his hips and his eyes on the grass. */
   sad: [
     { legs: legs({ hip: 4, knee: 6, out: 6 }, { hip: -2, knee: 4, out: 6 }), arms: arms({ swing: 128, elbow: 118, out: -34 }, { swing: 128, elbow: 118, out: -34 }), lean: 6, nod: 26 },

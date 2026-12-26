@@ -14,7 +14,7 @@
  * ground is flat paint. The same goes the other way: a building's front is
  * drawn inside its own footprint, never below it.
  */
-import { hash01, shadeColor } from '../engine';
+import { fbm, hash01, keep, noise2, shadeColor, surfaceBake } from '../engine';
 import { CITY, COLS, ROAD_X, ROAD_Y, ROWS, T, TILE, districtAt, tileAt, type District, type Lot, type LotStyle } from './map';
 import { box, disc, pick, poly, type Ctx } from './paint';
 import { paintGrassDetail, paintLaneDetail, paintPaveDetail, paintPlazaDetail, paintQuayDetail, paintRoadDetail, paintRoadWear } from './street';
@@ -1595,8 +1595,25 @@ function bakeDay(cx: number, cy: number, scale: number, stamp: (ctx: Ctx, s: Sur
     });
     for (const lot of CITY.lots) if (LANDMARKS.has(lot.style) && lot.x1 >= lot.x0 && touches(lot, x0, y0)) paintLandmark(ctx, lot);
     if (cy === 0) paintMoorings(ctx);
+    // Tooth on every slate, slab and blade of grass, lit from where the sun is.
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(keep('hotfix-tooth', tooth), cx * CHUNK_PX, cy * CHUNK_PX, CHUNK_PX, CHUNK_PX);
+    ctx.restore();
   });
 }
+
+/** One chunk's worth of grit. Nothing in it is wider than a few pixels, so a join never shows. */
+const tooth = () =>
+  surfaceBake(
+    CHUNK_PX, CHUNK_PX, 2,
+    (x, y) => fbm(x / 4.2, y / 4.2, 3, 91) * 3 + noise2(x / 1.1, y / 1.1, 93) * 0.9,
+    (_x, _y, plot, high, across, down) => {
+      const v = 128 + (across * 0.6 + down * 0.8) * 34 + (high - 1.95) * 15;
+      plot([v, v, v], 1);
+    }
+  );
 
 /** What a landmark shows after dark, on the front its own painter gave it. */
 function lightLandmark(ctx: Ctx, lot: Lot): void {
@@ -1676,7 +1693,7 @@ export interface CityLayer {
 export function createCityLayer(): CityLayer {
   const day = new Map<number, HTMLCanvasElement>();
   const night = new Map<number, HTMLCanvasElement>();
-  let scale = 1;
+  let scale = 1.25;
   let stamp = createSwatches(scale);
   const last = { x: 0, y: 0 };
 
@@ -1710,7 +1727,8 @@ export function createCityLayer(): CityLayer {
 
   return {
     reset(dpr) {
-      const next = dpr >= 1.5 ? 2 : 1;
+      // Drawn larger than the screen asks by about the camera's closest zoom.
+      const next = dpr >= 1.5 ? 2.5 : 1.25;
       if (next === scale) return;
       day.clear();
       night.clear();

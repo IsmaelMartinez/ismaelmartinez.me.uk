@@ -32,7 +32,7 @@ import { drawLife, drawPigeons, drawSky, inView, viewOf } from './life';
 import {
   drawArrow,
   drawBeam,
-  drawBlast,
+  drawExplosion,
   drawBug,
   drawCar,
   drawDrone,
@@ -346,7 +346,6 @@ export function initHotfixGame(): void {
           shake = Math.max(shake, 14 * level);
           fx.burst(ev.x, ev.y, 34, '#fb923c', { speed: 220, life: 0.7, size: 3.5, glow: true });
           fx.burst(ev.x, ev.y, 16, '#fef3c7', { speed: 110, life: 0.4, size: 2.5 });
-          fx.burst(ev.x, ev.y, 18, '#44403c', { speed: 70, life: 1.3, size: 4 });
           stains.push({ x: ev.x, y: ev.y, life: 60, burnt: true });
           break;
         }
@@ -554,7 +553,7 @@ export function initHotfixGame(): void {
     banner.left = Math.max(0, banner.left - dt);
     shake = Math.max(0, shake - 34 * dt);
     hurtFlash = Math.max(0, hurtFlash - dt);
-    for (const b of blasts) b.t += dt * 2.2;
+    for (const b of blasts) b.t += dt * 1.15;
     blasts = blasts.filter(b => b.t < 1);
     fx.update(dt);
     if (phase === 'idle') {
@@ -642,7 +641,7 @@ export function initHotfixGame(): void {
     drawPlayer(ctx, run, idle);
     for (const drone of run.drones) drawDrone(ctx, drone, idle);
     drawShots(ctx, run.shots);
-    for (const b of blasts) drawBlast(ctx, b.x, b.y, b.t);
+    for (const b of blasts) drawExplosion(ctx, b.x, b.y, b.t);
     drawSky(ctx, cam, idle, sun * (1 - rain));
     drawDusk(ctx, view, dusk, 0.2);
     if (phase === 'play' && run.lock) drawReticle(ctx, run.lock, idle);

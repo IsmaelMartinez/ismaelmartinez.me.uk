@@ -11,8 +11,8 @@ export const CORNER = 13;
  * Quads as indexed triangles, from `n` corners in fours. Corners alike in everything are one, so a rail swept along the
  * road shares them from piece to piece. Colours are linear light and finishes go past one (a lamp's metalness is two),
  * which is why they are half floats and not eight bits; a half float counts no further than 2048, and the rows of a stand
- * go past it, so those stay whole. Sixteen bits for the normals: eight would show as steps along a bent rail. Everything
- * keeps to four bytes, as some cards ask.
+ * go past it on either side of nought, so those stay whole. Sixteen bits for the normals: eight would show as steps along
+ * a bent rail. Everything keeps to four bytes, as some cards ask.
  */
 export function packed(from: Float32Array, n: number): THREE.BufferGeometry {
   const bits = new Uint32Array(from.buffer, from.byteOffset, n * CORNER);
@@ -46,7 +46,7 @@ export function packed(from: Float32Array, n: number): THREE.BufferGeometry {
   const uv = new Float32Array(count * 2);
   // Finish first, then colour, and one to spare: each begins on four bytes, and the colour stays three wide.
   let most = 0;
-  for (let k = 0; k < count; k++) most = Math.max(most, from[kept[k] * CORNER + 11]);
+  for (let k = 0; k < count; k++) most = Math.max(most, Math.abs(from[kept[k] * CORNER + 11]));
   const look = new (most > 2000 ? Float32Array : Half)(count * 6);
   let papered = false;
   for (let k = 0; k < count; k++) {
@@ -101,8 +101,9 @@ export function settled<T extends THREE.BufferGeometry>(g: T): T {
 /** The same for a sheet painted once: the canvas or the numbers behind it are let go of when the card has it. Not for one that is painted again. */
 export function painted<T extends THREE.Texture>(t: T): T {
   t.onUpdate = () => {
-    // The memory of a canvas goes with its size; one merely forgotten can keep it for a long while.
-    if (t.image instanceof HTMLCanvasElement) t.image.width = t.image.height = 0;
+    // The memory of a canvas goes with its size; one merely forgotten can keep it for a long while. One pixel stays: the
+    // renderer's own shadow material hangs on to the last map it was lent, and sends it again after a new circuit is loaded.
+    if (t.image instanceof HTMLCanvasElement) t.image.width = t.image.height = 1;
     else if (t instanceof THREE.DataTexture) t.image.data = null;
   };
   return t;

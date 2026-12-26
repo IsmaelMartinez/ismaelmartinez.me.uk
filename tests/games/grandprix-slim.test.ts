@@ -35,6 +35,17 @@ describe('shapes packed for the graphics card', () => {
     });
   });
 
+  it('counts the rows of a stand exactly, below nought as well', () => {
+    for (const row of [1999, 3687, -3687]) {
+      const soup = new Soup();
+      soup.quad([0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [1, 1, 1], row, 0.8);
+      const fin = soup.geometry().getAttribute('aFin') as THREE.InterleavedBufferAttribute;
+      expect(fin.getX(0)).toBe(row);
+      // Node may have no half floats, so what was chosen is looked at too.
+      expect(fin.data.array instanceof Float32Array).toBe(Math.abs(row) > 2000 || typeof Float16Array === 'undefined');
+    }
+  });
+
   it('shares the corners of a rail from piece to piece, and never two that differ', () => {
     const soup = new Soup();
     const up: V3 = [0, 1, 0];

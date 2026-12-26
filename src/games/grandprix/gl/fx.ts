@@ -1,0 +1,395 @@
+/** Everything loose in the air or left on the road: smoke, dust, spray, sparks, rain, rubber marks and the driving line. */
+import * as THREE from 'three';
+import type { SkyRig } from './sky';
+import type { Racer } from '../race';
+import { boxAt, fromLine, laneOf, laneOffset, lanePace, lanePath, pitSide } from '../pits';
+import { TEAMS } from '../teams';
+import { DS, groundY, sampleAt, waterAt, wrap, type Track } from '../track';
+import { WHEELS } from '../damage';
+import { clamp } from '../../engine/math';
+
+const MAX = 1700;
+const MARKS = 2200;
+const AID = 90;
+
+type Puff = 'smoke' | 'tyre' | 'dust' | 'spray' | 'splash' | 'grass' | 'haze';
+/** Wheels as the marks and the smoke want them: ahead, to the right, and half the tread. */
+const AT = [[1.42, -0.86, 0.15], [1.42, 0.86, 0.15], [-1.5, -0.8, 0.21], [-1.5, 0.8, 0.21]] as const;
+
+export interface Fx {
+  group: THREE.Group;
+  spark(x: number, y: number, z: number, vx: number, vz: number, count: number): void;
+  puff(x: number, y: number, z: number, kind: Puff, vx: number, vz: number, size: number): void;
+  /** Something solid thrown up by a tyre. */
+  chip(x: number, y: number, z: number, kind: 'stone' | 'blade' | 'soil', vx: number, vz: number): void;
+  /** A lick of fire out of an exhaust. */
+  flame(x: number, y: number, z: number, vx: number, vz: number): void;
+  /** Per frame: emits for the cars, then moves everything. */
+  update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean): void;
+  clear(): void;
+  dispose(): void;
+}
+
+export function createFx(t: Track, sky: SkyRig, density: number): Fx {
+  const group = new THREE.Group();
+  const wet = Boolean(t.def.wet);
+  const quad = new THREE.PlaneGeometry(1, 1);
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.index = quad.index;
+  geo.setAttribute('position', quad.getAttribute('position'));
+  const pos = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const col = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const vel = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('aPos', pos);
+  geo.setAttribute('aCol', col);
+  geo.setAttribute('aVel', vel);
+  const light = sky.horizon.clone().multiplyScalar(0.75).add(sky.sunColor.clone().multiplyScalar(sky.mood.power * 0.075));
+  const air = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    uniforms: { light: { value: light } },
+    // aPos: place and size. aVel: velocity, and 1 for a spark, 2 for a stone or a clod, 3 for a flame. The first two are stretched along their flight.
+    vertexShader: /* glsl */ `
+      attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aVel; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR; varying float vUp;
+      void main() {
+        vec4 c = viewMatrix * vec4(aPos.xyz, 1.0);
+        vec2 q = position.xy; vQ = q * 2.0; vC = aCol; vS = aVel.w; vR = fract(aPos.w * 13.7 + aCol.r * 7.0);
+        if (aVel.w > 0.5) {
+          vec2 dir = (viewMatrix * vec4(aVel.xyz, 0.0)).xy; float l = length(dir);
+          dir = l > 0.01 ? dir / l : vec2(1.0, 0.0);
+          c.xy += dir * q.x * (aPos.w + l * (aVel.w > 2.5 ? 0.0 : aVel.w > 1.5 ? 0.003 : 0.022)) + vec2(-dir.y, dir.x) * q.y * aPos.w;
+        } else c.xy += q * aPos.w;
+        // Smoke carries the height of its ground, and thins out before it would be cut by it.
+        vUp = aPos.y + (vec4(c.xyz - (viewMatrix * vec4(aPos.xyz, 1.0)).xyz, 0.0) * viewMatrix).y - (aVel.w + 5000.0);
+        gl_Position = projectionMatrix * c;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 light; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR; varying float vUp;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+      void main() {
+        float r = length(vQ);
+        if (vS > 1.5 && vS < 2.5) { if (abs(vQ.x) * (0.8 + vR) + abs(vQ.y) * (1.6 - vR) > 1.0) discard; gl_FragColor = vec4(vC.rgb * light, 1.0) * vC.a; return; }
+        if (vS > 0.5) { float a = smoothstep(1.0, 0.2, r); gl_FragColor = vec4(vC.rgb * a, 0.0); return; }
+        float puff = n(vQ * 1.7 + vR * 50.0) * 0.6 + n(vQ * 4.1 + vR * 90.0) * 0.4;
+        float a = smoothstep(1.0, 0.15, r + (puff - 0.5) * 0.7) * vC.a * smoothstep(-0.02, 0.55, vUp);
+        gl_FragColor = vec4(vC.rgb * light * (0.85 + 0.35 * vQ.y) * a, a);
+      }`
+  });
+  const cloud = new THREE.Mesh(geo, air);
+  cloud.frustumCulled = false;
+  cloud.renderOrder = 6;
+  group.add(cloud);
+
+  const life = new Float32Array(MAX);
+  const age = new Float32Array(MAX);
+  const kinds = new Uint8Array(MAX);
+  const base = new Float32Array(MAX);
+  let head = 0;
+  const emit = (x: number, y: number, z: number, size: number, c: number[], v: number[], spark: 0 | 1 | 2 | 3, last: number, kind: number): void => {
+    const k = head;
+    head = (head + 1) % MAX;
+    pos.array.set([x, y, z, size], k * 4);
+    col.array.set(c, k * 4);
+    vel.array.set([v[0], v[1], v[2], spark || y - 0.16 - 5000], k * 4);
+    life[k] = last;
+    age[k] = 0;
+    kinds[k] = kind;
+    base[k] = c[3];
+  };
+
+  // Rubber laid on the road, a ring of quads.
+  const markPos = new THREE.BufferAttribute(new Float32Array(MARKS * 12), 3).setUsage(THREE.DynamicDrawUsage);
+  const markCol = new THREE.BufferAttribute(new Float32Array(MARKS * 16), 4).setUsage(THREE.DynamicDrawUsage);
+  const markGeo = new THREE.BufferGeometry();
+  markGeo.setAttribute('position', markPos);
+  markGeo.setAttribute('color', markCol);
+  markGeo.setIndex(Array.from({ length: MARKS }, (_, k) => [k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3]).flat());
+  const markMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const marks = new THREE.Mesh(markGeo, markMat);
+  marks.frustumCulled = false;
+  group.add(marks);
+  let mark = 0;
+  const trail: (number[] | null)[] = [null, null, null, null];
+  const lay = (wheel: number, x: number, y: number, z: number, a: number, strength: number, colour: number[]): void => {
+    const w = AT[wheel][2];
+    const here = [x - Math.sin(a) * w, y + 0.016, z + Math.cos(a) * w, x + Math.sin(a) * w, y + 0.016, z - Math.cos(a) * w, strength];
+    const was = trail[wheel];
+    if (was && Math.hypot(was[0] - here[0], was[2] - here[2]) < 0.35) return;
+    if (was && Math.hypot(was[0] - here[0], was[2] - here[2]) < 5) {
+      markPos.array.set([...was.slice(0, 6), here[3], here[4], here[5], here[0], here[1], here[2]], mark * 12);
+      for (let q = 0; q < 4; q++) markCol.array.set([...colour, (q < 2 ? was[6] : strength) * 0.62], mark * 16 + q * 4);
+      mark = (mark + 1) % MARKS;
+      markPos.needsUpdate = markCol.needsUpdate = true;
+    }
+    trail[wheel] = here;
+  };
+
+  // The driving line: chevrons that go from green to red as the car arrives too fast.
+  const aidGeo = new THREE.BufferGeometry();
+  const aidPos = new THREE.BufferAttribute(new Float32Array(AID * 12), 3).setUsage(THREE.DynamicDrawUsage);
+  const aidCol = new THREE.BufferAttribute(new Float32Array(AID * 16), 4).setUsage(THREE.DynamicDrawUsage);
+  aidGeo.setAttribute('position', aidPos);
+  aidGeo.setAttribute('color', aidCol);
+  aidGeo.setIndex(Array.from({ length: AID }, (_, k) => [k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3]).flat());
+  const aidMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, blending: THREE.AdditiveBlending });
+  const aidMesh = new THREE.Mesh(aidGeo, aidMat);
+  aidMesh.frustumCulled = false;
+  aidMesh.renderOrder = 2;
+  group.add(aidMesh);
+
+  // Rain: streaks in a box that travels with the camera.
+  let rain: THREE.Mesh | null = null;
+  const rainU = { time: { value: 0 }, eye: { value: new THREE.Vector3() }, wind: { value: new THREE.Vector3() }, light: { value: light } };
+  if (wet) {
+    const count = Math.round(2600 * density);
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = quad.index;
+    g.setAttribute('position', quad.getAttribute('position'));
+    const seed = new Float32Array(count * 3);
+    for (let k = 0; k < seed.length; k++) seed[k] = Math.random();
+    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 3));
+    g.instanceCount = count;
+    rain = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: rainU, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: /* glsl */ `
+        attribute vec3 aSeed; uniform float time; uniform vec3 eye; uniform vec3 wind; varying float vA; varying vec2 vQ;
+        void main() {
+          vec3 box = vec3(34.0, 15.0, 34.0);
+          vec3 p = aSeed * box; p.y -= time * (15.0 + 4.0 * aSeed.x); p.x += time * 2.0;
+          p = mod(p - eye, box) - box * 0.5 + eye; p.y += 4.0;
+          vec3 fall = vec3(2.0, -16.0, 0.0) - wind;
+          vec4 a = viewMatrix * vec4(p, 1.0); vec4 b = viewMatrix * vec4(p + fall * 0.022, 1.0);
+          vec4 c = mix(a, b, position.y + 0.5);
+          vec2 dir = normalize(b.xy - a.xy + 1e-5);
+          c.xy += vec2(-dir.y, dir.x) * position.x * 0.011;
+          vA = smoothstep(17.0, 5.0, length(a.xyz)) * smoothstep(0.6, 2.0, -a.z); vQ = position.xy;
+          gl_Position = projectionMatrix * c;
+        }`,
+      fragmentShader: 'uniform vec3 light; varying float vA; varying vec2 vQ; void main(){ float a = vA * 0.26 * smoothstep(0.5,0.1,abs(vQ.y)); gl_FragColor = vec4(light * 1.25 * a, a * 0.6); }'
+    }));
+    rain.frustumCulled = false;
+    rain.renderOrder = 8;
+    group.add(rain);
+  }
+
+  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.7, 0.62, 0.5, 0.09], spray: [0.86, 0.9, 0.95, 0.17], splash: [0.95, 1, 1.05, 0.4] };
+  const CHIP = { stone: [0.52, 0.45, 0.34], blade: [0.13, 0.2, 0.05], soil: [0.12, 0.085, 0.05] };
+  const seen: { throttle: number; gear: number; soil: number; flat: number; bend: number }[] = [];
+  const fx: Fx = {
+    group,
+    chip(x, y, z, kind, vx, vz) {
+      const k = 0.6 + Math.random() * 0.7;
+      const [r, g, b] = CHIP[kind];
+      emit(x, y, z, kind === 'blade' ? 0.012 + Math.random() * 0.016 : 0.009 + Math.random() ** 4 * 0.022, [r * k, g * k, b * k, 1], [vx + (Math.random() - 0.5) * 4, 1 + Math.random() * 4.4, vz + (Math.random() - 0.5) * 4], 2, 0.45 + Math.random() * 0.75, 0);
+    },
+    flame(x, y, z, vx, vz) {
+      const n = Math.hypot(vx, vz) || 1;
+      for (let k = 0; k < 7; k++) {
+        const f = k / 7;
+        const hot = 9 * (1 - f) + 1.5;
+        emit(x - (vx / n) * f * 0.42, y + f * 0.03, z - (vz / n) * f * 0.42, 0.13 * (1 - f * 0.5) + Math.random() * 0.05, [hot, hot * (0.42 - 0.2 * f), hot * (0.16 - 0.12 * f), 1], [vx * 0.93, 0.2, vz * 0.93], 3, 0.045 + Math.random() * 0.06, 0);
+      }
+    },
+    spark(x, y, z, vx, vz, count) {
+      for (let k = 0; k < count; k++) {
+        const hot = 4 + Math.random() * 14;
+        emit(x + (Math.random() - 0.5) * 0.7, y, z + (Math.random() - 0.5) * 0.7, 0.018 + Math.random() * 0.02, [hot, hot * (0.36 + Math.random() * 0.2), hot * 0.08, 1],
+          [vx * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 7, 0.6 + Math.random() * 4.6, vz * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 7], 1, 0.25 + Math.random() * 0.6, 0);
+      }
+    },
+    puff(x, y, z, kind, vx, vz, size) {
+      const water = kind === 'spray' || kind === 'splash';
+      const [r, g, b, a] = COLOUR[kind];
+      // No two puffs quite the same shade.
+      const k = 0.88 + Math.random() * 0.24;
+      emit(x, y, z, size, [r * k, g * k, b * k, a], [vx + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.4, vz + (Math.random() - 0.5) * 2.4], 0,
+        water ? 0.75 + Math.random() * 0.5 : kind === 'dust' ? 1.3 + Math.random() * 1.6 : kind === 'tyre' ? 0.9 + Math.random() * 1.1 : 0.7 + Math.random() * 0.9, water ? 2 : kind === 'dust' || kind === 'tyre' ? 3 : 1);
+    },
+    update(cars, player, dt, camera, aid) {
+      const eye = camera.position;
+      floor = cars[player].y + 0.01;
+      cars.forEach((c, k) => {
+        const dist = Math.hypot(c.x - eye.x, c.z - eye.z);
+        if (dist > 150) return;
+        const cos = Math.cos(c.a);
+        const sin = Math.sin(c.a);
+        const wx = cos * c.vx;
+        const wz = sin * c.vx;
+        const chance = (perSecond: number): boolean => Math.random() < perSecond * dt * density;
+        /** As many this frame as the rate asks for, spread along the way the car has come since the last. */
+        const many = (perSecond: number, put: (back: number) => void): void => {
+          const n = perSecond * dt * density * (dist < 60 ? 1 : 0.5);
+          for (let q = Math.floor(n + Math.random()); q > 0; q--) put(Math.random() * dt);
+        };
+        const mine = k === player;
+        const memo = (seen[k] ??= { throttle: 0, gear: c.gear, soil: 0, flat: 0, bend: 0 });
+        const soft = c.surface === 'grass' || c.surface === 'gravel';
+        // Only the player's tyres are worked out; everybody else locks one now and then under heavy braking.
+        const hard = c.ax < -18 && c.brake > 0.5;
+        if (!mine && hard && !memo.flat && Math.random() < dt * 0.5) memo.flat = 0.35 + Math.random() * 0.5;
+        memo.flat = hard ? Math.max(0, memo.flat - dt) : 0;
+        const front = mine ? Math.max(c.brake > 0.3 ? c.lock : 0, c.brake > 0.85 && c.ax < -26 ? 0.38 : 0) + c.slide * 0.35 : memo.flat ? 0.5 : 0;
+        const rear2 = mine ? Math.max(c.slide, c.brake > 0.3 ? c.lock * 0.55 : c.lock) : c.vx < 9 && c.throttle > 0.5 ? 0.6 : 0;
+        AT.forEach(([ax, az], w) => {
+          if (!c.health.parts[WHEELS[w]]) return;
+          const x = c.x + cos * ax - sin * az;
+          const z = c.z + sin * ax + cos * az;
+          const s = Math.sign(az);
+          const loose = w < 2 ? (mine || w === (k & 1) ? front : 0) : rear2;
+          if (soft) {
+            if (c.vx < 4 || dist > 110) return;
+            const pace = clamp(c.vx / 30, 0.3, 1.5);
+            const gravel = c.surface === 'gravel';
+            // A plume that hangs behind the car, and what the tyres dig out thrown up through it.
+            if (!wet || gravel) many((gravel ? 62 : 26) * pace, q => fx.puff(x - wx * q, c.y + 0.14, z - wz * q, gravel ? 'dust' : 'grass', wx * 0.22 - sin * s * 1.2, wz * 0.22 + cos * s * 1.2, 0.55 + Math.random() * 0.35));
+            many((gravel ? 75 : 55) * pace, q => fx.chip(x - wx * q, c.y + 0.08, z - wz * q, gravel ? 'stone' : Math.random() < 0.7 ? 'blade' : 'soil', wx * (0.35 + Math.random() * 0.4) - sin * s * 2, wz * (0.35 + Math.random() * 0.4) + cos * s * 2));
+            memo.soil = 1;
+          } else {
+            if (wet && c.vx > 12 && w > 1) {
+              if (chance(42 * clamp(c.vx / 60, 0.2, 1.2) * (dist < 70 ? 1 : 0.5))) fx.puff(x - cos * 0.45 - wx * Math.random() * 0.02, c.y + 0.35, z - sin * 0.45 - wz * Math.random() * 0.02, 'spray', wx * 0.42, wz * 0.42, 0.7);
+              // Through a puddle it goes up in a sheet to either side.
+              if (waterAt(t, c.place.i, c.place.d) > 0.3 && c.vx > 25 && chance(130)) fx.puff(x - sin * s * 0.5, c.y + 0.3, z + cos * s * 0.5, 'splash', wx * 0.55 - sin * s * 6, wz * 0.55 + cos * s * 6, 0.55);
+            }
+            // Rubber smoke starts at the contact patch and rolls up round the back of the tyre.
+            if (!wet && loose > 0.22) many(70 * loose * clamp(c.vx / 18, 0.6, 1.3), q => fx.puff(x - cos * 0.2 - wx * q, c.y + 0.1, z - sin * 0.2 - wz * q, 'tyre', wx * 0.24 - sin * s * 0.8, wz * 0.24 + cos * s * 0.8, 0.34 + loose * 0.4));
+            // Dirt brought back on to the road, and the dust that lies off the line.
+            if (!wet && memo.soil > 0.2 && c.vx > 8) many(20 * memo.soil, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'grass', wx * 0.3, wz * 0.3, 0.45));
+            else if (!wet && w > 1 && c.vx > 30 && dist < 90 && Math.abs(c.place.d) + 0.9 > t.half - 0.7) many(9, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'haze', wx * 0.3, wz * 0.3, 0.6));
+          }
+          if (!mine && !(memo.flat && w < 2)) return;
+          const strength = c.pit ? 0 : soft ? 0.72 + Math.random() * 0.2 : memo.soil > 0.08 ? memo.soil * 0.7 : wet ? 0 : clamp((loose - 0.25) * 1.6, 0, 1);
+          if (mine && strength > 0.03 && c.vx > 3) lay(w, x, groundY(t, c.place.s, c.place.d + az) + 0.004, z, c.a, strength, c.surface === 'gravel' ? [0.17, 0.135, 0.09] : soft || memo.soil > 0.08 ? [0.07, 0.052, 0.03] : [0.012, 0.012, 0.013]);
+          else if (mine) trail[w] = null;
+        });
+        if (!soft) memo.soil *= Math.exp(-dt * clamp(c.vx / 28, 0.05, 1.4));
+        // Unburnt fuel goes off in the pipes when the throttle is shut, and at each change down.
+        const shut = memo.throttle > 0.6 && c.throttle < 0.2 && c.rpm > 9000;
+        const down = c.gear < memo.gear && c.throttle < 0.3 && c.vx > 15;
+        memo.throttle = c.throttle;
+        memo.gear = c.gear;
+        if ((shut || down) && dist < 80 && c.health.parts.engine > 0.2) for (const s of [-1, 1]) if (Math.random() < 0.75) fx.flame(c.x - cos * 1.86 - sin * 0.28 * s, c.y + 0.37, c.z - sin * 1.86 + cos * 0.28 * s, wx, wz);
+        // The floor touches down where the road drives it there.
+        const bend = t.dip?.[c.place.i] ?? 0;
+        if (dist < 100 && !wet && !soft && c.vx > 62 && ((c.surface === 'kerb' && Math.random() < dt * 9) || (bend > 0.0009 && Math.random() < dt * 14 * (c.vx / 80)))) fx.spark(c.x - cos * 1.1, c.y + 0.05, c.z - sin * 1.1, wx, wz, 7);
+        // A sick engine smokes, and a hub without its wheel draws a line of sparks.
+        const sick = 1 - c.health.parts.engine;
+        if (sick > 0.45 && dist < 90 && chance(16 * sick)) fx.puff(c.x - cos * 1.7, c.y + 0.5, c.z - sin * 1.7, sick > 0.7 ? 'dust' : 'smoke', wx * 0.5, wz * 0.5, 0.4 + sick * 0.4);
+        if (c.vx > 6 && dist < 90) for (const [p, at, s] of [['fl', 1.42, -0.86], ['fr', 1.42, 0.86], ['rl', -1.5, -0.8], ['rr', -1.5, 0.8]] as const) {
+          if (!c.health.parts[p] && Math.random() < 30 * dt) fx.spark(c.x + cos * at - sin * s, c.y + 0.06, c.z + sin * at + cos * s, wx, wz, 3);
+        }
+      });
+
+      for (let k = 0; k < MAX; k++) {
+        if (!life[k]) continue;
+        age[k] += dt;
+        const o = k * 4;
+        if (age[k] >= life[k]) {
+          life[k] = 0;
+          pos.array[o + 3] = 0;
+          continue;
+        }
+        const f = age[k] / life[k];
+        const p = pos.array;
+        const v = vel.array;
+        if (v[o + 3] > 0.5) {
+          v[o + 1] -= 9.8 * dt;
+          if (p[o + 1] < groundAt(p[o + 1])) v[o + 1] = Math.abs(v[o + 1]) * 0.4;
+          if (v[o + 3] !== 2) {
+            col.array[o] *= 1 - dt * 2.2;
+            col.array[o + 1] *= 1 - dt * 3.4;
+          }
+        } else {
+          const slow = Math.exp(-dt * (kinds[k] === 2 ? 1.6 : 2.4));
+          v[o] *= slow;
+          v[o + 1] *= slow;
+          v[o + 2] *= slow;
+          p[o + 3] += dt * (kinds[k] === 2 ? 3.4 : kinds[k] === 3 ? 2.9 : 2.3) * (1 - f * 0.5);
+          col.array[o + 3] = base[k] * (1 - f) ** 1.3 * Math.min(1, f * 9);
+        }
+        p[o] += v[o] * dt;
+        p[o + 1] += v[o + 1] * dt;
+        p[o + 2] += v[o + 2] * dt;
+      }
+      pos.needsUpdate = col.needsUpdate = vel.needsUpdate = true;
+
+      // Asked for the pits: the way in is drawn on the road whether or not the driving line is.
+      const guide = cars[player].boxing || cars[player].pit !== null;
+      aidMesh.visible = aid || guide;
+      if (aid || guide) {
+        const c = cars[player];
+        const L = laneOf(t);
+        const box = boxAt(TEAMS[c.entry.team].rank);
+        const first = Math.ceil((c.place.s + 7) / 4) * 2;
+        for (let k = 0; k < AID; k++) {
+          const i = wrap(first + k * 2, t.n);
+          const s = i * DS;
+          const u = fromLine(t, s);
+          // Within reach of the pits the arrows leave the road for them, as far as the crew; and from the crew back out.
+          const into = guide && u > L.off - 170 && u < L.on && (c.pit?.phase === 'out' || u < box);
+          const lane = !into ? null : u < L.off
+            ? sampleAt(t, t.line, s) + (pitSide(t) * lanePath(t, u) - sampleAt(t, t.line, s)) * clamp((u - L.off + 160) / 145, 0, 1) ** 2
+            : c.boxing || c.pit?.phase === 'out' ? laneOffset(t, u, box) : pitSide(t) * lanePath(t, u);
+          const put = (q: number, ds: number, dd: number): void => {
+            const d = lane === null ? sampleAt(t, t.line, s + ds) + dd : lane + dd;
+            aidPos.array.set([sampleAt(t, t.x, s + ds) - t.tz[i] * d, sampleAt(t, t.y, s + ds) - d * t.bank[i] + 0.03, sampleAt(t, t.z, s + ds) + t.tx[i] * d], (k * 4 + q) * 3);
+          };
+          put(0, 0, -0.3);
+          put(1, 0, 0.3);
+          put(2, 2.3, 0.3);
+          put(3, 2.3, -0.3);
+          // What the car would be doing there if it braked from now on, against what the bend allows.
+          const away = 7 + k * 4;
+          const need = c.vx * c.vx - 2 * 21 * Math.max(0, away - 6);
+          const limit = into ? Math.min(c.profile[i], lanePace(t, u), c.pit?.phase === 'out' ? 99 : Math.sqrt(2 * 13 * Math.max(0, box - u)) + 1) : c.profile[i];
+          const over = (Math.sqrt(Math.max(0, need)) - limit) / 9;
+          const hot = clamp(over + 0.5, 0, 1);
+          const near = c.vx > limit + 2 ? 1 : 0;
+          const dim = clamp(k / 4, 0, 1) * clamp((AID - k) / 40, 0, 1) * 0.5;
+          const show = into || aid ? 1 : 0;
+          const rgb = into && !(hot > 0.6 && near) ? [0.1, 0.55, 1.6] : hot > 0.6 && near ? [1.7, 0.1, 0.04] : near ? [1.3, 0.85, 0.05] : [0.06, 0.9, 0.3];
+          for (let q = 0; q < 4; q++) aidCol.array.set([...rgb, dim * show * (into ? 1.5 : 1)], (k * 4 + q) * 4);
+        }
+        aidPos.needsUpdate = aidCol.needsUpdate = true;
+      }
+      if (rain) {
+        const at = cars[player].place.s;
+        rain.visible = !t.def.tunnel || at < t.def.tunnel[0] || at > t.def.tunnel[1];
+        rainU.time.value += dt;
+        rainU.eye.value.copy(eye);
+        const c = cars[player];
+        rainU.wind.value.set(Math.cos(c.a) * c.vx, 0, Math.sin(c.a) * c.vx);
+      }
+    },
+    clear() {
+      life.fill(0);
+      pos.array.fill(0);
+      markPos.array.fill(0);
+      pos.needsUpdate = markPos.needsUpdate = true;
+      trail.fill(null);
+      seen.length = 0;
+    },
+    dispose() {
+      group.traverse(o => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+      quad.dispose();
+    }
+  };
+  let floor = 0;
+  const groundAt = (y: number): number => {
+    // They all fly near the player, so one height a frame is enough.
+    floor = y < floor - 3 || y > floor + 3 ? y - 0.2 : floor;
+    return floor;
+  };
+  const spark = fx.spark.bind(fx);
+  fx.spark = (x, y, z, vx, vz, count) => {
+    floor = y - 0.02;
+    spark(x, y, z, vx, vz, count);
+  };
+  fx.clear();
+  return fx;
+}

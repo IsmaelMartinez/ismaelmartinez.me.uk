@@ -88,7 +88,7 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     const over = c.vx > (c.pit ? lanePace(t, u) : dare(c.place.i)) * 1.02 || c.vx > follow;
     if (c.vx > follow + 2.5) brake = Math.max(brake, 0.7);
     return {
-      steer, throttle: brake > 0.62 || over ? 0 : 1, brake: brake > 0.62 ? clamp(brake * 1.05, 0, 1) : 0, boost: c.boost > 0.5 && Math.abs(c.steer) < 0.2
+      steer, throttle: brake > 0.62 || over ? 0 : 1, brake: brake > 0.62 ? (digital ? 1 : clamp(brake * 1.05, 0, 1)) : 0, boost: c.boost > 0.5 && Math.abs(c.steer) < 0.2
     };
   };
 }

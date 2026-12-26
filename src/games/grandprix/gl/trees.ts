@@ -288,8 +288,8 @@ export const detailFor = (pixels: number): number => clamp(pixels / 1800, 0.6, 1
 /** The light copy takes over by this share of the distance at which the photographs do. */
 const MID = 0.38;
 
-/** A picture less tall than this, in pixels, is a mirror's. */
-const MIRROR = 240;
+/** A picture this many times wider than it is tall is a mirror's: no screen is, however small the picture on it. */
+const MIRROR = 3.8;
 
 /** Metres round the middle of the shadow map in which trees throw real shadows. */
 const CAST = 78;
@@ -507,7 +507,8 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
    * sooner. Returns whether it is one of those.
    */
   const aim = (r: THREE.WebGLRenderer): boolean => {
-    const small = (r.getRenderTarget()?.height ?? 1e4) < MIRROR;
+    const to = r.getRenderTarget();
+    const small = to !== null && to.width > to.height * MIRROR;
     range.value = small ? reach * 0.5 : reach;
     mid.value = small ? 0.01 : reach * MID;
     return small;
@@ -617,6 +618,8 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       for (const [k, v] of Object.entries(m.geometry.attributes)) geo.setAttribute(k, v);
       geo.setDrawRange(from, count);
       geo.instanceCount = 0;
+      // Worked out as the photographs were taken. Left empty, it would be again for each copy as it first came into view.
+      geo.boundingSphere = m.geometry.boundingSphere;
       const shown = roll(geo, 'aTree', 'aKind');
       const mesh = new THREE.Mesh(geo, leafMaterial);
       mesh.frustumCulled = false;

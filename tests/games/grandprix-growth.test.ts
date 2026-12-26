@@ -77,7 +77,7 @@ describe('the trees round the camera', () => {
     const none = new THREE.Texture();
     return { trees: { oak: { h: 12, k: 100, bark: 0 } }, data, sprays: none, spraysN: none, bark: none };
   };
-  const target = { height: 1080 };
+  const target = { width: 1920, height: 1080 };
   const renderer = {
     getRenderTarget: () => target, setRenderTarget: vi.fn(), getClearColor: (c: THREE.Color) => c, getClearAlpha: () => 1,
     setClearColor: vi.fn(), render: vi.fn(), autoClear: true, shadowMap: { enabled: true }
@@ -126,10 +126,13 @@ describe('the trees round the camera', () => {
         l.tree.draw();
         l.cast?.draw();
       }
-      target.height = 1080;
+      // On a small phone the picture itself is hardly taller than a mirror's.
+      target.width = x % 2 < 1 ? 1920 : 400;
+      target.height = x % 2 < 1 ? 1080 : 200;
       const full = given(false, camera);
       const light = given(true, camera);
-      target.height = 180;
+      target.width = 768;
+      target.height = 183;
       expect(given(false, back).size).toBe(0);
       const mirrored = given(true, back);
       const sees = (c: THREE.Camera, p: Planted): boolean => frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)).intersectsSphere(new THREE.Sphere(look.set(p.x, 7, p.z), 7));

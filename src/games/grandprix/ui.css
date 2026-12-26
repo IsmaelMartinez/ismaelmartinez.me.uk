@@ -135,7 +135,8 @@
 .gp-boostb { right: var(--edge); bottom: calc(22px + var(--b) * 1.45 + 30px); width: var(--b); height: calc(var(--b) * .78); border-radius: 50%; border-color: #39b9ff !important; }
 .gp-pitb { right: calc(var(--edge) + var(--b) + 34px); bottom: calc(22px + var(--b) * 1.45 + 30px); width: var(--b); height: calc(var(--b) * .6); border-radius: 12px; border-color: var(--hot) !important; }
 .gp-touching .gp-mini { bottom: auto; top: 5.6em; width: 6.6em; height: 6.6em; } .gp-touching .gp-tower { display: none; }
-.gp-touching .gp-dash { bottom: auto; top: 4.6em; width: 9.6em; font-size: .92em; }
+/* Below the lap, the time to beat and the split, which are three lines at a slightly larger size. */
+.gp-touching .gp-dash { bottom: auto; top: calc(clamp(10px, 2vmin, 24px) + 5.6em); width: 9.6em; font-size: .92em; }
 .gp-touching .gp-boost { grid-template-columns: auto 1fr; } .gp-touching .gp-dash .speed span:not(.gear) { display: none; }
 .gp-touching .gp-boost kbd, .gp-touching .gp-fit kbd { display: none; }
 .gp-touching .gp-fit { left: 50%; translate: -50% 0; bottom: 10px; font-size: .8em; }
@@ -161,6 +162,7 @@
 /* A phone held upright: the pedals stack on the right and the whole width beside them steers. */
 @media (max-width: 520px) and (orientation: portrait) {
   .gp-touch { --b: 78px; }
+  .gp-say { top: 27%; }
   .gp-rear .gp-tools { right: 50%; translate: 50% 0; top: 10px; }
   .gp-wheel { width: calc(100% - var(--edge) - var(--b) - 14px); height: 34%; }
   .gp-brake { right: var(--edge); bottom: calc(22px + var(--b) * 1.45 + 26px); }

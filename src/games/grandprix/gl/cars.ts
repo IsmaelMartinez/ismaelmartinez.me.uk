@@ -15,28 +15,33 @@ import { IDLE, REDLINE } from '../car';
 const FRONT = { x: 1.42, z: 0.86, y: 0.325 };
 const REAR = { x: -1.5, z: 0.8, y: 0.335 };
 
-/** Colour, roughness, metalness of everything that is not team paint. */
-const LOOK: Record<string, [number, number, number, number, number]> = {
-  carbon: [0.016, 0.016, 0.018, 0.38, 0], dark: [0.004, 0.004, 0.004, 0.9, 0], metal: [0.42, 0.42, 0.44, 0.33, 0.9],
-  nut: [0.62, 0.33, 0.03, 0.3, 0.75], stripe: [0.72, 0.52, 0.02, 0.7, 0], pad: [0.02, 0.02, 0.023, 0.95, 0],
-  lamp: [0.4, 0.004, 0.004, 0.3, 0], glass: [0.02, 0.026, 0.03, 0.06, 0.2], mirror: [0.8, 0.85, 0.9, 0.05, 1],
-  tyre: [0.021, 0.021, 0.022, 0.8, 0], rim: [0.6, 0.6, 0.62, 0.3, 0.85], suit: [0.5, 0.03, 0.03, 0.85, 0],
-  visor: [0.02, 0.015, 0.03, 0.06, 0.7], glove: [0.045, 0.045, 0.05, 0.85, 0],
-  disc: [0.05, 0.05, 0.055, 0.42, 0.35], white: [0.62, 0.62, 0.6, 0.8, 0], dash: [0.008, 0.008, 0.009, 0.2, 0]
+/** What a surface is made of, for the patterns in `patterned`: the pattern coordinates come with the model, in metres unless said. */
+const PLAIN = 0, CARBON = 1, TYRE = 2, SUEDE = 3, CLOTH = 4, GLOVE = 5, WEB = 6, PIPE = 7, PRINT = 8, CORE = 9, CAST = 10, SATIN = 11, DISC = 12;
+
+/** Colour, roughness, metalness and make of everything that is not team paint. */
+const LOOK: Record<string, [number, number, number, number, number, number]> = {
+  carbon: [0.020, 0.020, 0.022, 0.34, 0, CARBON], lining: [0.020, 0.018, 0.016, 0.55, 0, CARBON], dark: [0.004, 0.004, 0.004, 0.9, 0, PLAIN], shell: [0.016, 0.016, 0.017, 0.52, 0, SATIN],
+  metal: [0.42, 0.42, 0.44, 0.33, 0.9, PLAIN], alloy: [0.55, 0.55, 0.57, 0.30, 0.8, PLAIN], cast: [0.115, 0.112, 0.105, 0.55, 0.55, CAST], pipe: [0.36, 0.31, 0.27, 0.34, 0.9, PIPE],
+  arm: [0.014, 0.014, 0.015, 0.30, 0, PLAIN], rubber: [0.018, 0.018, 0.018, 0.72, 0, PLAIN], nut: [0.62, 0.33, 0.03, 0.3, 0.75, PLAIN], stripe: [0.72, 0.52, 0.02, 0.45, 0, PLAIN], go: [0.01, 0.24, 0.05, 0.4, 0, PLAIN],
+  pad: [0.02, 0.02, 0.023, 0.95, 0, SATIN], web: [0.012, 0.03, 0.16, 0.72, 0, WEB], lamp: [0.4, 0.004, 0.004, 0.3, 0, PLAIN], clear: [0.05, 0.055, 0.06, 0.04, 0, PLAIN], mirror: [0.8, 0.85, 0.9, 0.05, 1, PLAIN],
+  tyre: [0.040, 0.039, 0.038, 0.66, 0, TYRE], rim: [0.125, 0.122, 0.118, 0.36, 0.45, PLAIN], spoke: [0.115, 0.112, 0.108, 0.40, 0.4, PLAIN], suit: [0.5, 0.03, 0.03, 0.85, 0, CLOTH],
+  visor: [0.02, 0.015, 0.03, 0.06, 0.7, PLAIN], glove: [0.045, 0.045, 0.05, 0.85, 0, GLOVE], suede: [0.020, 0.019, 0.019, 0.95, 0, SUEDE], print: [0.012, 0.012, 0.013, 0.42, 0.2, PRINT], core: [0.09, 0.09, 0.09, 0.5, 0.6, CORE],
+  disc: [0.05, 0.05, 0.055, 0.42, 0.35, DISC], white: [0.62, 0.62, 0.6, 0.8, 0, CLOTH], dash: [0.008, 0.008, 0.009, 0.2, 0, PLAIN]
 };
 
-/** Merges the parts that are not `skip`, with their colours and finishes in the vertices. `soften` lets light back into the baked shade. */
+/** Merges the parts that are not `skip`, with their colours, finishes and makes in the vertices. `soften` lets light back into the baked shade. */
 function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Color> = {}, soften = 0): THREE.BufferGeometry | null {
   const list: THREE.BufferGeometry[] = [];
   for (const { geometry, material } of parts) {
     if (skip.includes(material)) continue;
     const look = LOOK[material] ?? LOOK.carbon;
     const g = geometry.clone();
-    g.deleteAttribute('uv');
     const n = g.getAttribute('position').count;
+    const uv = g.getAttribute('uv');
     const ao = g.getAttribute('color');
     const col = new Float32Array(n * 3);
     const fin = new Float32Array(n * 2);
+    const make = new Float32Array(n * 3);
     const c = tint[material];
     for (let i = 0; i < n; i++) {
       const o = ao && material !== 'mirror' ? ao.getX(i) + (1 - ao.getX(i)) * soften : 1;
@@ -45,12 +50,172 @@ function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Colo
       col[i * 3 + 2] = (c ? c.b : look[2]) * o;
       fin[i * 2] = look[3];
       fin[i * 2 + 1] = look[4];
+      // The exporter turned the sheet over.
+      make.set([uv.getX(i), 1 - uv.getY(i), look[5]], i * 3);
     }
+    g.deleteAttribute('uv');
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aFin', new THREE.BufferAttribute(fin, 2));
+    g.setAttribute('aMake', new THREE.BufferAttribute(make, 3));
     list.push(g);
   }
   return list.length ? mergeGeometries(list) : null;
+}
+
+/**
+ * Weaves, stitches, scuffs and stains, worked out where they are seen instead of painted on a sheet: they stay sharp at
+ * arm's length and fade out before they can shimmer. `spin` is how far the wheel turns while the shutter is open.
+ */
+function patterned<T extends THREE.Material>(m: T, print: THREE.Texture, spin: { value: number } = { value: 0 }): T {
+  const before = m.onBeforeCompile;
+  const key = m.customProgramCacheKey;
+  m.customProgramCacheKey = () => `${key.call(m)}-made`;
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r);
+    Object.assign(s.uniforms, { print: { value: print }, spin });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aMake; varying vec2 vQ; varying float vMake; varying vec3 vAt;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ = aMake.xy; vMake = aMake.z; vAt = position;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', /* glsl */ `#include <common>
+        varying vec2 vQ; varying float vMake; varying vec3 vAt; uniform sampler2D print; uniform float spin;
+        float fall(float a, float b, float x) { return 1.0 - smoothstep(a, b, x); }
+        float band(float x, float at, float w) { return fall(w * 0.35, w, abs(x - at)); }`)
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        float high = 0.0, finish = 1.0, fuzz = 0.0, sooty = 0.0, ember = 1.0;
+        float px = max(length(dFdx(vQ)), length(dFdy(vQ))), far = max(length(dFdx(vAt)), length(dFdy(vAt)));
+        int make = int(vMake + 0.5);
+        if (make == ${CARBON}) {
+          // Two over, two under, each tow catching the light its own way.
+          vec2 c = vQ / 0.0024; vec2 id = floor(c), f = fract(c) - 0.5;
+          float over = step(2.0, mod(id.x + id.y, 4.0)), seen = 1.0 - smoothstep(0.18, 0.55, px / 0.0024);
+          float along = dot(normalize(vViewPosition), normalize(over > 0.5 ? dFdx(vViewPosition) + 1e-6 : dFdy(vViewPosition) + 1e-6));
+          diffuseColor.rgb *= mix(1.0, mix(0.55, 1.75, over) * (0.8 + 0.7 * abs(along)), seen);
+          high = seen * 0.00016 * (over > 0.5 ? 1.0 - 3.0 * f.x * f.x : 1.0 - 3.0 * f.y * f.y);
+          finish = mix(1.0, mix(1.25, 0.85, over), seen);
+        } else if (make == ${TYRE}) {
+          // vQ: how far across, -1 to 1, and how far below the crown.
+          float round = atan(vAt.y, vAt.x), across = vQ.x, still = 1.0 - smoothstep(0.03, 0.35, spin);
+          float tread = 1.0 - smoothstep(0.012, 0.026, vQ.y);
+          float shoulder = smoothstep(0.62, 0.95, abs(across));
+          vec2 at = vec2(round * 0.9, across * 0.55);
+          float even = texture2D(detail, vec2(0.31, across * 0.55)).r * 0.5 + texture2D(detail, vec2(0.77, across * 1.3)).g * 0.5;
+          float scrub = mix(even, texture2D(detail, at * vec2(0.35, 2.4)).r, still);
+          float grain = mix(0.42, texture2D(detail, at * vec2(4.1, 3.7)).b, still);
+          float crumbs = still * smoothstep(0.50, 0.78, texture2D(detail, at * vec2(1.1, 1.3) + 0.37).b) * (0.25 + 0.75 * shoulder);
+          // Warm grey where it runs, paler where the shoulder has scrubbed, black in the sidewall.
+          vec3 run = vec3(0.90, 0.86, 0.815) * (0.68 + 0.62 * scrub) * (0.86 + 0.34 * grain) * (1.0 + 0.45 * band(abs(across), 0.80, 0.20)) * (1.0 - 0.30 * crumbs);
+          diffuseColor.rgb *= mix(vec3(0.80), run, tread);
+          float wave = still * band(abs(across), 0.66, 0.30) * sin(across * 95.0 + scrub * 16.0 + sin(round * 7.0) * 1.5);
+          high = tread * (0.00007 * grain * still + 0.00035 * crumbs + 0.00008 * wave);
+          // Moulded rings, and the fine ribs that hide the scuffs.
+          float d = vQ.y;
+          high += (1.0 - tread) * (0.0011 * band(d, 0.0405, 0.0022) + 0.0009 * band(d, 0.0465, 0.0016) + 0.0014 * band(d, 0.1235, 0.0030) + 0.0008 * band(d, 0.1165, 0.0014)
+            + still * 0.00045 * smoothstep(0.0275, 0.030, d) * fall(0.036, 0.0385, d) * sin(round * 260.0));
+          // Scrubbed matt where it meets the road, polished where the shoulder turns over; and rubber never goes quite black against the light.
+          finish = mix(0.76, mix(1.5, 1.0, shoulder) - 0.15 * scrub + 0.2 * crumbs, tread);
+          fuzz = 1.6;
+        } else if (make == ${SUEDE}) {
+          float nap = texture2D(detail, vQ * vec2(9.0, 0.35)).b * 0.6 + texture2D(detail, vQ * vec2(3.1, 0.12)).r * 0.4;
+          diffuseColor.rgb *= 0.65 + 0.8 * nap;
+          fuzz = 1.5;
+          // The seam, on the quarter that faces in and back, and its waxed thread.
+          float off = vQ.y + 2.35, seen = 1.0 - smoothstep(0.0012, 0.0040, px);
+          float seam = fall(0.03, 0.10, abs(off));
+          high = 0.0010 * nap - 0.0011 * seam;
+          float cell = abs(fract(vQ.x / 0.0072 + off * 1.1) - 0.5);
+          float thread = fall(0.26, 0.34, cell) * fall(0.085, 0.125, abs(off));
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.6 * seam), vec3(0.42, 0.41, 0.38), thread * seen);
+        } else if (make == ${CLOTH}) {
+          float knit = texture2D(detail, vAt.xy * 3.1 + vAt.z * 2.3).b;
+          diffuseColor.rgb *= 0.86 + 0.28 * knit;
+          high = 0.00025 * knit; fuzz = 0.5;
+        } else if (make == ${GLOVE}) {
+          // vQ: 1 on the palm to -1 on the back; metres from the wrist towards the fingers.
+          float seen = 1.0 - smoothstep(0.0010, 0.0032, far);
+          float knit = texture2D(detail, vAt.xy * 5.0 + vAt.z * 4.1).b;
+          float leather = smoothstep(0.16, 0.20, vQ.x), wrist = fall(-0.004, 0.004, vQ.y);
+          vec3 cloth = diffuseColor.rgb * (0.88 + 0.24 * knit);
+          vec3 hide = vec3(0.030, 0.029, 0.029) * (0.7 + 0.6 * knit);
+          float strap = smoothstep(-0.040, -0.0385, vQ.y) * fall(-0.018, -0.0165, vQ.y);
+          diffuseColor.rgb = mix(cloth, hide, max(leather * (1.0 - wrist), strap));
+          // The seam round the palm is sewn outside, so that nothing rubs.
+          float seam = band(vQ.x, 0.18, 0.085) * (1.0 - wrist);
+          diffuseColor.rgb *= 1.0 - 0.35 * band(vQ.x, 0.08, 0.05) * (1.0 - wrist) * seen;
+          high = 0.0013 * seam + 0.00022 * knit;
+          // Quilting over the knuckles, and the elastic at the wrist.
+          float back = fall(-0.55, -0.25, vQ.x) * smoothstep(0.028, 0.036, vQ.y) * fall(0.088, 0.096, vQ.y);
+          float row = abs(fract((vQ.y - 0.030) / 0.0098) - 0.5) * 2.0;
+          high += back * 0.0019 * (1.0 - row * row * row);
+          diffuseColor.rgb *= 1.0 - 0.42 * back * smoothstep(0.80, 1.0, row) * seen;
+          float ruck = smoothstep(-0.016, -0.010, vQ.y) * fall(0.004, 0.012, vQ.y);
+          high += ruck * 0.0007 * sin(vQ.y * 1900.0);
+          high += 0.0009 * strap;
+          fuzz = 0.7;
+        } else if (make == ${WEB}) {
+          float seen = 1.0 - smoothstep(0.0006, 0.0018, px);
+          diffuseColor.rgb *= 1.0 + seen * 0.3 * sin(vQ.x * 3400.0) * sin(vQ.y * 2600.0);
+          diffuseColor.rgb *= 0.8 + 0.5 * band(abs(vQ.y), 0.018, 0.0035);
+        } else if (make == ${PIPE}) {
+          // Straw, plum and blue, in the order the heat leaves them.
+          float n = texture2D(detail, vAt.xz * 1.7).g, h = vQ.x * 2.1 + (n - 0.5) * 0.55;
+          vec3 burnt = mix(vec3(0.62, 0.42, 0.26), vec3(0.40, 0.24, 0.28), smoothstep(0.2, 0.6, h));
+          burnt = mix(burnt, vec3(0.25, 0.27, 0.40), smoothstep(0.55, 0.85, h));
+          burnt = mix(burnt, vec3(0.42, 0.37, 0.32), smoothstep(0.85, 1.15, h));
+          diffuseColor.rgb = burnt * vColor.r / 0.36 * (0.6 + 0.6 * n);
+          finish = 0.8 + 0.8 * n;
+          // Soot, inside.
+          if (vQ.y > 1.0) { diffuseColor.rgb *= 0.10; sooty = 1.0; finish = 2.6; }
+        } else if (make == ${PRINT}) {
+          vec2 q = vQ.x > 0.5 ? vec2(0.75, 0.75) - (vQ - vec2(1.0, 0.004)) / 0.0225 * 0.235 : vec2(0.5, 0.25) - (vQ + vec2(0.0, 0.029)) / 0.2;
+          vec4 ink = texture2D(print, q);
+          float brush = texture2D(detail, vQ * vec2(0.6, 30.0)).r;
+          diffuseColor.rgb = mix(diffuseColor.rgb * (0.8 + 0.5 * brush), ink.rgb * vColor.r / 0.012, ink.a);
+        } else if (make == ${CORE}) {
+          float seen = 1.0 - smoothstep(0.0012, 0.004, px);
+          float fins = abs(fract(vQ.x / 0.0032) - 0.5) * 2.0, tubes = smoothstep(0.62, 0.72, abs(fract(vQ.y / 0.011) - 0.5) * 2.0);
+          diffuseColor.rgb *= mix(0.62, mix(0.25 + 0.75 * fins, 1.5, tubes), seen);
+        } else if (make == ${CAST}) {
+          float grit = texture2D(detail, vQ * 7.0).b, stain = texture2D(detail, vQ * 0.9).r;
+          high = 0.00035 * grit;
+          diffuseColor.rgb *= (0.7 + 0.5 * stain) * (0.85 + 0.3 * grit);
+          finish = 0.8 + 0.5 * stain;
+        } else if (make == ${DISC}) {
+          // Carbon: ground in rings, hottest where the pads run, cooler at the bell and out at the rim.
+          float r = length(vAt.xy), ring = texture2D(detail, vec2(r * 9.0, 0.3)).r;
+          diffuseColor.rgb *= 0.7 + 0.6 * ring;
+          ember = smoothstep(0.070, 0.112, r) * (1.0 - 0.55 * smoothstep(0.128, 0.142, r)) * (0.62 + 0.76 * ring) + 0.05;
+        } else if (make == ${SATIN}) {
+          float grit = texture2D(detail, vQ * 11.0).b;
+          high = 0.00018 * grit; diffuseColor.rgb *= 0.85 + 0.3 * grit;
+        }`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        {
+          vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), a = cross(dy, normal), b = cross(normal, dx);
+          float det = dot(dx, a);
+          high *= fall(0.0008, 0.0030, far);
+          vec3 slope = sign(det) * (clamp(dFdx(high), -0.0012, 0.0012) * a + clamp(dFdy(high), -0.0012, 0.0012) * b);
+          normal = normalize(max(abs(det), 1e-12) * normal - slope);
+          diffuseColor.rgb *= 1.0 + fuzz * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);
+        }`)
+      .replace('#include <lights_physical_fragment>', 'totalEmissiveRadiance *= ember;\nmetalnessFactor *= 1.0 - sooty;\nroughnessFactor = clamp(roughnessFactor * finish, 0.04, 1.0);\n#include <lights_physical_fragment>');
+  };
+  return m;
+}
+
+/** What `mats.car` ends every shader with, to be replaced where the alpha means something else. */
+const OWN_ALPHA = /gl_FragColor\.a = [\d.]+;/;
+
+/** Seen through or read against what is behind it, without touching the alpha the motion blur reads. */
+function glazed<T extends THREE.Material>(m: T): T {
+  m.transparent = true;
+  m.depthWrite = false;
+  m.blending = THREE.CustomBlending;
+  m.blendSrc = THREE.SrcAlphaFactor;
+  m.blendDst = THREE.OneMinusSrcAlphaFactor;
+  m.blendSrcAlpha = THREE.ZeroFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+  return m;
 }
 
 /** How much of the way up the wheels hang back when the car is lifted off them. */
@@ -73,12 +238,14 @@ export interface CarView {
   /** The player's own hands follow the wheel; nobody else's can be seen to. */
   hands: ((steer: number) => void) | null;
   skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim' | 'mine'; far: boolean }[];
-  /** The tyre maker's name, on show until the wheels turn too fast to read it. */
-  letters: THREE.Mesh[];
+  /** How far the wheels turn while the shutter is open: what smears the tyre maker's name into a ring, and the spokes into a veil. */
+  spun: { front: { value: number }; rear: { value: number } };
   /** 0 to 1: how hot the brakes are, which is how they glow, and how much of the countryside the car is wearing. */
   heat: number;
   glow: THREE.MeshStandardMaterial;
-  dirt: { value: number }[];
+  dirt: { body: THREE.Vector4; wheels: THREE.Vector4[] };
+  /** How far the driven wheels have turned; the front ones have their own count, since they can be locked. */
+  spinRear: number;
   /** The body on its springs: how fast it is moving in roll and pitch. */
   sway: [number, number];
 }
@@ -123,28 +290,41 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   };
   const dash = createDash();
   keep(dash.texture);
+  const print = keep(wheelPrint());
   const letters = keep(tyreLetters());
   const letterGeo = { front: keep(sidewall(0.325, 0.16)), rear: keep(sidewall(0.335, 0.225)) };
   const wheels = {
     front: keep(merge(part('wheel_front'), [])!), rear: keep(merge(part('wheel_rear'), [])!),
+    // Without the spokes, for when they are going round too fast to be seen one by one.
+    frontFast: keep(merge(part('wheel_front'), ['spoke'])!), rearFast: keep(merge(part('wheel_rear'), ['spoke'])!),
     frontFar: keep(merge(part('wheel_front_far'), [])!), rearFar: keep(merge(part('wheel_rear_far'), [])!)
   };
   const hubs = { front: keep(merge(part('brake_front'), [])!), rear: keep(merge(part('brake_rear'), [])!) };
   const discs = { front: keep(merge(part('disc_front'), [])!), rear: keep(merge(part('disc_rear'), [])!) };
-  const wheel = keep(merge(part('steer'), [])!);
   /** A material that dirt can settle on. */
-  const soiled = <T extends THREE.Material>(m: T): T => {
-    m.userData.dirt = { value: 0 };
+  const soiled = <T extends THREE.Material>(m: T, soil?: THREE.Vector4): T => {
+    m.userData.dirt = { value: soil ?? new THREE.Vector4() };
     return m;
   };
   const finish = (still: boolean, inside = false): THREE.MeshStandardMaterial => {
     const m = new THREE.MeshStandardMaterial({ name: inside ? 'inside' : 'trim', vertexColors: true, side: THREE.DoubleSide });
-    return keep(mats.car(inside ? m : soiled(m), true, still));
+    return keep(patterned(mats.car(inside ? m : soiled(m), true, still), print));
   };
   const trimMat = finish(false);
   const trimMine = finish(true);
   /** The driver and what the driver holds stay clean. */
   const cleanMine = finish(true, true);
+  const screenMat = keep(glazed(mats.car(new THREE.MeshStandardMaterial({ name: 'screen', color: 0x0b0d10, roughness: 0.05, side: THREE.DoubleSide, forceSinglePass: true }), false, false)));
+  {
+    // Perspex: hardly there from in front, a mirror along its edges.
+    const before = screenMat.onBeforeCompile;
+    screenMat.onBeforeCompile = (q, r) => {
+      before.call(screenMat, q, r);
+      q.fragmentShader = q.fragmentShader.replace(OWN_ALPHA, 'gl_FragColor.a = 0.13 + 0.62 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);');
+    };
+  }
+  const screenGeo = merge(part('clear'), []);
+  if (screenGeo) keep(screenGeo);
 
   const shadow = keep(contactShadow());
   const shadowMat = keep(new THREE.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -161,10 +341,19 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const mine = k === player;
     const team = TEAMS[e.team];
     const map = keep(paintLivery(team, e.driver.number, mine ? detail * 2 : detail));
+    const dirt: CarView['dirt'] = { body: mine ? (trimMine.userData.dirt.value as THREE.Vector4) : new THREE.Vector4(), wheels: Array.from({ length: mine ? 4 : 2 }, () => new THREE.Vector4()) };
+    dirt.body.set(0, 0, 0, 0);
     const paint = keep(
-      mats.car(soiled(new THREE.MeshPhysicalMaterial({ name: 'paint', map, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.035, side: THREE.DoubleSide })), false, mine)
+      mats.car(soiled(new THREE.MeshPhysicalMaterial({ name: 'paint', map, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.035, side: THREE.DoubleSide }), dirt.body), false, mine)
     );
     const trims = mine ? trimMine : trimMat;
+    const spun: CarView['spun'] = { front: { value: 0 }, rear: { value: 0 } };
+    // The player's four pick up their own dirt; everybody else stays on the road and makes do with one to an axle.
+    const roll = dirt.wheels.map((soil, w) => {
+      const m = soiled(new THREE.MeshStandardMaterial({ name: 'wheel', vertexColors: true, side: THREE.DoubleSide }), soil);
+      m.userData.round = true;
+      return keep(patterned(mats.car(m, true, mine), print, w < dirt.wheels.length / 2 ? spun.front : spun.rear));
+    });
     const clean = mine ? cleanMine : trimMat;
     const root = new THREE.Group();
     root.rotation.order = 'YZX';
@@ -176,9 +365,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       skins.push({ mesh: m, kind, far: lod });
       (lod ? far : near).add(m);
     }
-    // Cut out rather than blended: the player's car writes the blur mask into alpha.
-    const ink = keep(mats.car(new THREE.MeshStandardMaterial({ name: 'letters', map: letters, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 }), false, mine));
-    const written: CarView['letters'] = [];
+    const ink = dirt.wheels.map((soil, w) => keep(sidewallInk(mats, letters, w < dirt.wheels.length / 2 ? spun.front : spun.rear, soil)));
 
     // Helmet and overalls wear the driver's own colours.
     const suit = new THREE.Color(team.livery === 'chevron' ? team.second : team.base);
@@ -186,7 +373,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const shell = keep(mats.car(new THREE.MeshPhysicalMaterial({ name: 'lid', map: lid, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04 }), false, mine));
     const crew = (name: string, arms: string): THREE.Group => {
       const g = new THREE.Group();
-      const rest = merge([...part(name), ...part(arms)], ['helmet', 'visor'], { suit });
+      const rest = merge([...part(name), ...part(arms), ...(arms === 'arms' ? part('steer') : [])], ['helmet', 'visor'], { suit, glove: gloves(e.driver.helmet) });
       if (rest) g.add(mesh(keep(rest), clean, false));
       const head = new THREE.Group();
       head.name = 'head';
@@ -203,24 +390,27 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     near.add(driver);
     let hands: CarView['hands'] = null;
     if (mine) {
-      const own = createHands(keep(merge(part('steer'), [], { suit, glove: gloves(e.driver.helmet) }, 0.45)!), clean, suit, keep);
+      const own = createHands(keep, keep(merge(part('steer'), [], {}, 0.35)!), keep(merge(part('reach'), [], { suit, glove: gloves(e.driver.helmet) }, 0.3)!), clean);
       near.add(own.group);
       hands = own.turn;
       const glass = part('body').find(p => p.material === 'mirror');
       if (glass) near.add(mesh(keep(mirrorUv(glass.geometry.clone())), keep(mirrorGlass(rear)), false));
       const face = part('body').find(p => p.material === 'dash');
       if (face) near.add(mesh(keep(dashUv(face.geometry.clone())), keep(mirrorGlass(dash.texture)), false));
-    } else near.add(mesh(wheel, clean, false));
+    }
+    if (screenGeo) near.add(mesh(screenGeo, screenMat, false));
     far.add(crew('driver_far', 'arms_far'));
 
-    const glow = keep(mats.car(new THREE.MeshStandardMaterial({ name: 'disc', vertexColors: true, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0 }), true, mine));
+    const glow = keep(patterned(mats.car(new THREE.MeshStandardMaterial({ name: 'disc', vertexColors: true, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0 }), true, mine), print));
     for (const [g, lod] of [[near, false], [far, true]] as const) {
       for (const [spec, geo] of [[FRONT, lod ? wheels.frontFar : wheels.front], [REAR, lod ? wheels.rearFar : wheels.rear]] as const) {
         for (const s of [1, -1]) {
           const hub = new THREE.Group();
           hub.name = spec === FRONT ? 'front' : 'rear';
           hub.position.set(spec.x, spec.y, spec.z * s);
-          const w = mesh(geo, trims, !lod);
+          const at = spec === FRONT ? 'front' : 'rear';
+          const which = mine ? (spec === FRONT ? 0 : 2) + (s > 0 ? 1 : 0) : spec === FRONT ? 0 : 1;
+          const w = mesh(geo, lod ? trims : roll[which], !lod);
           w.name = 'wheel';
           w.rotation.order = 'YZX';
           // Modelled with its face to the left of the car.
@@ -235,12 +425,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
             hub.add(inner, disc);
           }
           hub.userData.part = WHEELS[(spec === FRONT ? 0 : 2) + (s > 0 ? 1 : 0)];
-          if (!lod) {
-            const g2 = spec === FRONT ? letterGeo.front : letterGeo.rear;
-            const ring = mesh(g2, ink, false);
-            w.add(ring);
-            written.push(ring);
-          }
+          if (!lod) w.add(mesh(letterGeo[at], ink[which], false));
           g.add(hub);
         }
       }
@@ -250,7 +435,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     blot.renderOrder = 1;
     root.add(near, far, blot);
     group.add(root);
-    return { root, near, far, head: driver.getObjectByName('head')!, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, letters: written, heat: 0, glow, dirt: [paint, ...(mine ? [trims] : [])].map(m => m.userData.dirt), sway: [0, 0] };
+    return { root, near, far, head: driver.getObjectByName('head')!, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0] };
   });
 
   const ghostMat = keep(new THREE.ShaderMaterial({
@@ -357,6 +542,34 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     }
   };
 
+  /**
+   * What the car wears. Mud goes on by the side that was in it. The tyres shed theirs in a few hundred metres, treads
+   * first; the paint keeps what hit it until the rain or the wind has it off, or the crew.
+   */
+  const soil = (v: CarView, c: Racer, dt: number): void => {
+    const wet = Boolean(t.def.wet);
+    const pace = clamp(c.vx / 25, 0, 1.2);
+    const { body, wheels: four } = v.dirt;
+    const stopped = c.pit?.phase === 'stop';
+    const hit = (w: number): number => (c.under[w] === 'gravel' ? 0.5 : c.under[w] === 'grass' ? (wet ? 0.6 : 0.24) : 0);
+    const side = (at: number, front: number): number => {
+      const on = (hit(front) + hit(front + 2)) * 0.5 * pace;
+      return (at + (1 - at) * on * dt) * Math.exp(-dt * (stopped ? 0.35 : (wet ? 0.014 : 0.004) * pace));
+    };
+    body.x = side(body.x, 0);
+    body.y = side(body.y, 1);
+    // A film off the road itself, which is never more than a film.
+    body.z += ((wet ? 0.55 : 0.3) - body.z) * dt * pace * (wet ? 0.012 : 0.0025);
+    if (stopped) body.z *= Math.exp(-dt * 0.35);
+    four.forEach((q, w) => {
+      const own = four.length === 4 ? c.soil[w] : 0;
+      const spin = (four.length === 4 ? w < 2 : !w) ? v.spun.front.value : v.spun.rear.value;
+      // Treads scrub clean on the road; the wall only by and by.
+      const wall = Math.max(own * 0.9, q.y * Math.exp((-dt * Math.max(0, c.vx)) / (wet ? 380 : 620)));
+      q.set(own, stopped ? wall * Math.exp(-dt * 2) : wall, body.z, spin);
+    });
+  };
+
   const f = new THREE.Vector3();
   const r = new THREE.Vector3();
   const u = new THREE.Vector3();
@@ -365,7 +578,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const tilt = new THREE.Euler();
   const NECK = new THREE.Vector3(-0.11, 0.62, 0);
   return {
-    group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, look: keep(mats.car(new THREE.MeshStandardMaterial({ name: 'letters', map: letters, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 }), false, false)) } },
+    group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, look: keep(sidewallInk(mats, letters, { value: 0 })) } },
     piece(name, k) {
       const g = new THREE.Group();
       const p = paintOf(name);
@@ -384,7 +597,11 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
           v.whole = whole;
           for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, whole, q.far);
         }
-        for (const q of v.letters) q.visible = c.vx < 9;
+        // A locked wheel stands still over the road and a spinning one runs ahead of it.
+        const turnF = c.vx * (1 - clamp((c.lock - 0.62) * 4, 0, 1));
+        const turnR = c.vx + c.spin * 22;
+        v.spun.front.value = (Math.abs(turnF) / FRONT.y / 60) * 0.8;
+        v.spun.rear.value = (Math.abs(turnR) / REAR.y / 60) * 0.8;
         const i = c.place.i;
         // The road under the car: slopes read across its own length and width.
         const along = Math.atan2(t.tz[i], t.tx[i]);
@@ -399,7 +616,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         r.crossVectors(f, u);
         basis.makeBasis(f, u, r);
         v.root.quaternion.setFromRotationMatrix(basis);
-        const rough = c.surface === 'road' ? 0.0015 : c.surface === 'kerb' ? 0.014 : 0.03;
+        const rough = c.surface === 'road' ? 0.0015 : c.surface === 'paving' ? 0.004 : c.surface === 'kerb' ? 0.014 : 0.03;
         v.jolt += ((Math.random() - 0.5) * 2 * rough * clamp(c.vx / 40, 0, 1.4) - v.jolt) * Math.min(1, dt * 40);
         v.root.position.set(c.x, c.y + v.jolt + (v.work?.lift ?? 0), c.z);
         // On springs: it overshoots a little and settles, which is what a car with weight does.
@@ -420,37 +637,41 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         const red = clamp((v.heat - 0.22) / 0.6, 0, 1);
         v.glow.emissive.setRGB(1, 0.11 + 0.3 * red * red, 0.012 + 0.05 * red ** 3);
         v.glow.emissiveIntensity = red * 3.6;
-        const soft = c.surface === 'gravel' ? 0.55 : c.surface === 'grass' ? 0.3 : t.def.wet ? 0.012 : 0.0025;
-        const dirty = v.dirt[0].value + (1 - v.dirt[0].value) * soft * dt * clamp(c.vx / 25, 0, 1);
-        for (const q of v.dirt) q.value = c.pit?.phase === 'stop' ? dirty * Math.exp(-dt * 0.4) : dirty;
+        soil(v, c, dt);
         // Down on whichever corner has no wheel under it.
         const sag = (p: Part): number => (has[p] ? 0 : 1);
         const lop = (sag('fr') + sag('rr') - sag('fl') - sag('rl')) * 0.07;
         const dip = (sag('rl') + sag('rr') - sag('fl') - sag('fr')) * 0.035;
-        v.spin -= (c.vx * dt) / FRONT.y;
+        v.spin -= (turnF * dt) / FRONT.y;
+        v.spinRear -= (turnR * dt) / REAR.y;
         const dist = eye.distanceTo(v.root.position);
         // Some slack either way, or a car at the limit would swap models back and forth.
         const close = dist * zoom < (v.near.visible ? 44 : 38) || k === player;
         v.near.visible = close;
         v.far.visible = !close;
         const body = close ? v.near : v.far;
-        v.hands?.(c.steer);
+        v.hands?.(clamp(c.steer * 0.75 + c.wheel * 1.3, -1, 1));
         if (k === player && v.hands) dash.show(c, dt);
         if (close) {
           // The driver looks into the bend, and the helmet goes where the forces take it.
           const nod = clamp(c.ax * 0.0035, -0.13, 0.06);
           const side = clamp(c.ay * 0.0028, -0.12, 0.12);
-          tilt.set(side, -c.steer * 0.3, nod);
+          tilt.set(side, -clamp(c.steer * 0.3 + Math.atan2(c.vy, Math.max(8, c.vx)) * 0.7, -0.6, 0.6), nod);
           v.head.quaternion.slerp(lean.setFromEuler(tilt), Math.min(1, dt * 7));
           v.head.position.copy(NECK).sub(f.copy(NECK).applyQuaternion(v.head.quaternion));
         }
         lean.setFromEuler(tilt.set(v.roll + lop, 0, v.pitch + dip));
         for (const o of body.children) {
           if (o.name === 'front' || o.name === 'rear') {
-            const w = o.children[0];
+            const w = o.children[0] as THREE.Mesh;
+            const front = o.name === 'front';
+            const fast = v.spun[front ? 'front' : 'rear'].value > 0.5;
+            if (close) w.geometry = front ? (fast ? wheels.frontFast : wheels.front) : fast ? wheels.rearFast : wheels.rear;
             w.visible = has[o.userData.part as Part] > 0 && !v.work?.off[WHEELS.indexOf(o.userData.part)];
-            if (o.name === 'front') o.rotation.y = -c.steer * 0.2 * (k === player ? 1 : 0.8);
-            w.rotation.z = w.rotation.y ? -v.spin : v.spin;
+            // Into a slide the player's wheels point where the car is going, not where it is facing.
+            if (front) o.rotation.y = k === player ? -clamp(c.wheel + c.steer * 0.13, -0.42, 0.42) : -c.steer * 0.16;
+            const at = front ? v.spin : v.spinRear;
+            w.rotation.z = w.rotation.y ? -at : at;
             // Each wheel finds its own bumps, and hangs a little when the crew lifts the car.
             const rest = o.name === 'front' ? FRONT.y : REAR.y;
             o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) : 0) - (v.work?.lift ?? 0) * DROOP - o.position.y) * Math.min(1, dt * 30);
@@ -481,11 +702,15 @@ const gloves = (lid: [string, string]): THREE.Color => {
   return best.multiplyScalar(0.8).lerp(new THREE.Color(0.3, 0.3, 0.3), 0.12);
 };
 
-/** The steering wheel with a glove on each side of it, and the arms that reach for them. */
-function createHands(wheel: THREE.BufferGeometry, material: THREE.Material, suit: THREE.Color, keep: <T extends { dispose(): void }>(o: T) => T): { group: THREE.Group; turn(steer: number): void } {
+/**
+ * The steering wheel, and the driver's arms on it. The hands are part of the wheel: they never slip on it or leave it. The
+ * wrist goes where the hand takes it, the elbow finds its own place, and what the hand turns is shared out along the
+ * forearm. The joints are those of `scripts/grandprix/arms.py`, for the arm on the car's left.
+ */
+function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material): { group: THREE.Group; turn(steer: number): void } {
   const HUB = new THREE.Vector3(0.335, 0.535, 0);
   /** Along the column, away from the driver. */
-  const COLUMN = new THREE.Vector3(Math.cos(0.419), -Math.sin(0.419), 0);
+  const COLUMN = new THREE.Vector3(Math.cos(0.41888), -Math.sin(0.41888), 0);
   const group = new THREE.Group();
   const pivot = new THREE.Group();
   pivot.position.copy(HUB);
@@ -494,58 +719,95 @@ function createHands(wheel: THREE.BufferGeometry, material: THREE.Material, suit
   rim.receiveShadow = true;
   pivot.add(rim);
   group.add(pivot);
-  /** A sleeve one metre long up the y axis, stretched to fit between two joints. */
-  const sleeve = (thick: number, thin: number): THREE.BufferGeometry => {
-    const g = new THREE.CylinderGeometry(thin, thick, 1, 14, 4).toNonIndexed();
-    const p = g.getAttribute('position');
-    const col = new Float32Array(p.count * 3);
-    const fin = new Float32Array(p.count * 2);
-    for (let i = 0; i < p.count; i++) {
-      // Darker towards the elbow and beneath, where the cockpit closes in.
-      const lit = 0.72 + 0.28 * clamp(p.getY(i) + 0.5, 0, 1);
-      col.set([suit.r * lit, suit.g * lit, suit.b * lit], i * 3);
-      fin.set([0.85, 0], i * 2);
+
+  // Four bones to an arm: upper, near and far forearm, hand. The model gives all but the second, which is what is left.
+  const part = sleeves.getAttribute('_arm');
+  const at = sleeves.getAttribute('position');
+  const which = new Uint8Array(at.count * 4);
+  const much = new Float32Array(at.count * 4);
+  for (let i = 0; i < at.count; i++) {
+    const first = at.getZ(i) < 0 ? 0 : 4;
+    const w = [part.getX(i), 0, part.getY(i), part.getZ(i)];
+    w[1] = Math.max(0, 1 - w[0] - w[2] - w[3]);
+    const sum = w[0] + w[1] + w[2] + w[3];
+    for (let k = 0; k < 4; k++) {
+      which[i * 4 + k] = first + k;
+      much[i * 4 + k] = w[k] / sum;
     }
-    g.deleteAttribute('uv');
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('aFin', new THREE.BufferAttribute(fin, 2));
-    return keep(g);
-  };
-  const upper = sleeve(0.058, 0.05);
-  const fore = sleeve(0.05, 0.036);
-  const arms = [-1, 1].map(side => {
-    const a = new THREE.Mesh(upper, material);
-    const b = new THREE.Mesh(fore, material);
-    a.receiveShadow = b.receiveShadow = true;
-    group.add(a, b);
-    return { side, a, b, shoulder: new THREE.Vector3(-0.12, 0.56, 0.185 * side), hand: new THREE.Vector3(0.265, 0.545, 0.15 * side) };
+  }
+  sleeves.deleteAttribute('_arm');
+  sleeves.setAttribute('skinIndex', new THREE.BufferAttribute(which, 4));
+  sleeves.setAttribute('skinWeight', new THREE.BufferAttribute(much, 4));
+  const bones = Array.from({ length: 8 }, () => new THREE.Bone());
+  for (const b of bones) b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false;
+  const mesh = new THREE.SkinnedMesh(sleeves, material);
+  mesh.bind(keep(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()))), new THREE.Matrix4());
+  // The bones move in the car's own space, where the numbers are small and nothing trembles.
+  mesh.bindMode = 'detached';
+  mesh.frustumCulled = false;
+  // At arm's length one step of the shadow map is as wide as a finger: they are lit without it.
+  mesh.receiveShadow = false;
+  group.add(mesh);
+
+  const arms = [-1, 1].map((side, k) => {
+    const shoulder = new THREE.Vector3(-0.135, 0.545, 0.178 * side);
+    const elbow = new THREE.Vector3(ELBOW[0], ELBOW[1], ELBOW[2] * side);
+    const wrist = new THREE.Vector3(WRIST[0], WRIST[1], WRIST[2] * side);
+    const way = wrist.clone().sub(shoulder).normalize();
+    const pole = elbow.clone().sub(shoulder);
+    pole.addScaledVector(way, -pole.dot(way)).normalize();
+    return { shoulder, elbow, wrist, pole, bones: bones.slice(k * 4, k * 4 + 4), long: [shoulder.distanceTo(elbow), elbow.distanceTo(wrist)] };
   });
   const wrist = new THREE.Vector3();
   const elbow = new THREE.Vector3();
   const way = new THREE.Vector3();
-  const UP = new THREE.Vector3(0, 1, 0);
-  const span = (m: THREE.Mesh, p: THREE.Vector3, q: THREE.Vector3): void => {
-    way.subVectors(q, p);
-    m.scale.set(1, way.length() + 0.03, 1);
-    m.position.addVectors(p, q).multiplyScalar(0.5);
-    m.quaternion.setFromUnitVectors(UP, way.normalize());
+  const pole = new THREE.Vector3();
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  const swing = new THREE.Quaternion();
+  const twist = new THREE.Quaternion();
+  const share = new THREE.Quaternion();
+  const REST = new THREE.Quaternion();
+  const ONE = new THREE.Vector3(1, 1, 1);
+  /** Turned by `q` about a joint that has gone from `a` to `b`. */
+  const set = (bone: THREE.Bone, q: THREE.Quaternion, a: THREE.Vector3, b: THREE.Vector3): void => {
+    from.copy(a).applyQuaternion(q);
+    bone.matrixWorld.compose(to.copy(b).sub(from), q, ONE);
   };
+  let was = NaN;
   return {
     group,
     turn(steer) {
+      if (steer === was) return;
+      was = steer;
       pivot.quaternion.setFromAxisAngle(COLUMN, steer * 0.8);
       for (const arm of arms) {
-        wrist.copy(arm.hand).sub(HUB).applyQuaternion(pivot.quaternion).add(HUB);
-        // The elbow hangs out and down, and lifts a little with the hand.
-        elbow.addVectors(arm.shoulder, wrist).multiplyScalar(0.5);
-        elbow.y += -0.06 + (wrist.y - arm.hand.y) * 0.15;
-        elbow.z += 0.045 * arm.side;
-        span(arm.a, arm.shoulder, elbow);
-        span(arm.b, elbow, wrist);
+        wrist.copy(arm.wrist).sub(HUB).applyQuaternion(pivot.quaternion).add(HUB);
+        const [a, b] = arm.long;
+        way.subVectors(wrist, arm.shoulder);
+        const far = Math.min(way.length(), (a + b) * 0.999);
+        way.normalize();
+        const run = (a * a - b * b + far * far) / (2 * far);
+        pole.copy(arm.pole).addScaledVector(way, -arm.pole.dot(way)).normalize();
+        elbow.copy(arm.shoulder).addScaledVector(way, run).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - run * run)));
+        swing.setFromUnitVectors(from.subVectors(arm.elbow, arm.shoulder).normalize(), to.subVectors(elbow, arm.shoulder).normalize());
+        set(arm.bones[0], swing, arm.shoulder, arm.shoulder);
+        way.subVectors(wrist, elbow).normalize();
+        swing.setFromUnitVectors(from.subVectors(arm.wrist, arm.elbow).normalize(), way);
+        // What is left of the hand's turn once the forearm has swung, about the forearm itself.
+        twist.copy(pivot.quaternion).multiply(share.copy(swing).invert());
+        const about = twist.x * way.x + twist.y * way.y + twist.z * way.z;
+        twist.set(way.x * about, way.y * about, way.z * about, twist.w).normalize();
+        set(arm.bones[1], share.copy(REST).slerp(twist, 0.2).multiply(swing), arm.elbow, elbow);
+        set(arm.bones[2], share.copy(REST).slerp(twist, 0.75).multiply(swing), arm.wrist, wrist);
+        set(arm.bones[3], pivot.quaternion, arm.wrist, wrist);
       }
     }
   };
 }
+/** Where the joints are with the wheel straight, printed by arms.py: forward, up, and out from the middle. */
+const ELBOW = [0.0698, 0.3838, 0.2044];
+const WRIST = [0.2765, 0.5428, 0.1795];
 
 /** The instruments as a picture, laid across their glass as the driver sees them. */
 function dashUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -560,12 +822,94 @@ function dashUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
 
 /** Shift lights, revs, gear and speed: liquid crystal and lamps, redrawn a dozen times a second. */
 function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number): void } {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 192;
-  const g = canvas.getContext('2d')!;
+  const W = 1024;
+  const H = 372;
+  const sheet = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    return [c, c.getContext('2d')!];
+  };
+  const [canvas, g] = sheet();
+  const [still, b] = sheet();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  const DARK = '#10160f';
+  const GHOST = 'rgba(24,34,20,.075)';
+  // Seven bars to a figure, mitred, leaning a little: which are lit for each of the ten.
+  const LIT = [0x77, 0x24, 0x5d, 0x6d, 0x2e, 0x6b, 0x7b, 0x25, 0x7f, 0x6f];
+  const figure = (q: CanvasRenderingContext2D, n: number, x: number, y: number, w: number, h: number, t: number, ink: string): void => {
+    q.save();
+    q.transform(1, 0, -0.09, 1, x + 0.09 * (y + h), y);
+    q.fillStyle = ink;
+    const e = t * 0.09;
+    const bar = (x0: number, y0: number, long: number, up: boolean): void => {
+      q.save();
+      q.translate(x0, y0);
+      if (up) q.rotate(Math.PI / 2);
+      q.beginPath();
+      q.moveTo(e, 0);
+      for (const [px, py] of [[t / 2, -t / 2], [long - t / 2, -t / 2], [long - e, 0], [long - t / 2, t / 2], [t / 2, t / 2]]) q.lineTo(px, py);
+      q.fill();
+      q.restore();
+    };
+    const m = LIT[n];
+    if (m & 1) bar(0, 0, w, false);
+    if (m & 2) bar(0, 0, h / 2, true);
+    if (m & 4) bar(w, 0, h / 2, true);
+    if (m & 8) bar(0, h / 2, w, false);
+    if (m & 16) bar(0, h / 2, h / 2, true);
+    if (m & 32) bar(w, h / 2, h / 2, true);
+    if (m & 64) bar(0, h, w, false);
+    q.restore();
+  };
+  const number = (q: CanvasRenderingContext2D, n: number, places: number, x: number, y: number, w: number, h: number, t: number, ghost: boolean): void => {
+    for (let k = 0; k < places; k++) {
+      const at = x + (places - 1 - k) * (w + t * 1.75);
+      if (ghost) figure(q, 8, at, y, w, h, t, GHOST);
+      else if (k === 0 || n >= 10 ** k) figure(q, Math.floor(n / 10 ** k) % 10, at, y, w, h, t, DARK);
+    }
+  };
+  // What never changes: the glass, its shaded edge, the scale and the small print.
+  b.fillStyle = '#08090a';
+  b.fillRect(0, 0, W, H);
+  const [LX, LY, LW, LH] = [22, 18, W - 44, H - 112];
+  const glass = b.createLinearGradient(0, LY, 0, LY + LH);
+  glass.addColorStop(0, '#7f9072');
+  glass.addColorStop(0.12, '#97a888');
+  glass.addColorStop(1, '#a2b192');
+  b.fillStyle = glass;
+  b.fillRect(LX, LY, LW, LH);
+  b.fillStyle = 'rgba(8,14,6,.32)';
+  b.fillRect(LX, LY, LW, 5);
+  b.fillRect(LX, LY, 4, LH);
+  type Spot = [x: number, y: number, w: number, h: number, thick: number];
+  const SPEED: Spot = [172, LY + 130, 50, 94, 14];
+  const GEAR: Spot = [500, LY + 118, 72, 118, 20];
+  const BOOST: Spot = [708, LY + 138, 44, 84, 13];
+  const REVS = 46;
+  const step = (LW - 44) / REVS;
+  // The bars grow as the engine comes on song.
+  const bar = (k: number): [number, number, number, number] => [LX + 22 + k * step, LY + 62 - 20 - 26 * Math.min(1, (k / REVS) ** 1.5 * 1.25), step - 4, 20 + 26 * Math.min(1, (k / REVS) ** 1.5 * 1.25)];
+  b.fillStyle = GHOST;
+  for (let k = 0; k < REVS; k++) b.fillRect(...bar(k));
+  b.fillStyle = DARK;
+  b.textAlign = 'center';
+  b.textBaseline = 'alphabetic';
+  b.font = '700 21px Arial, sans-serif';
+  for (let k = 0; k <= 7; k++) {
+    const x = LX + 22 + (k / 7) * (LW - 44);
+    b.fillRect(x - 1.5, LY + 65, 3, 7);
+    b.fillText(String(k * 2), clamp(x, LX + 26, LX + LW - 26), LY + 91);
+  }
+  b.font = '700 24px Arial, sans-serif';
+  b.fillText('KM/H', 278, LY + LH - 8);
+  b.fillText('BOOST', 774, LY + LH - 8);
+  // Kept well inside, where neither the rim nor a thumb covers a figure.
+  number(b, 0, 3, ...SPEED, true);
+  number(b, 0, 1, ...GEAR, true);
+  number(b, 0, 2, ...BOOST, true);
   let age = 1;
   return {
     texture,
@@ -573,53 +917,77 @@ function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number
       if ((age += dt) < 0.08) return;
       age = 0;
       const revs = clamp((c.rpm - IDLE) / (REDLINE - IDLE), 0, 1);
-      g.fillStyle = '#0a0b0d';
-      g.fillRect(0, 0, 512, 192);
+      g.drawImage(still, 0, 0);
       for (let k = 0; k < 10; k++) {
         const on = revs > 0.62 + k * 0.036;
-        g.fillStyle = on ? (k < 4 ? '#35f06a' : k < 8 ? '#ffc021' : '#ff3524') : '#1d2024';
+        const x = 80 + k * 96;
+        const colour = k < 4 ? '#35f06a' : k < 8 ? '#ffc021' : '#ff3524';
+        g.fillStyle = '#23262a';
         g.beginPath();
-        g.arc(40 + k * 48, 24, 13, 0, 7);
+        g.arc(x, 328, 27, 0, 7);
+        g.fill();
+        if (on) {
+          const lit = g.createRadialGradient(x, 328, 2, x, 328, 23);
+          lit.addColorStop(0, '#fffef0');
+          lit.addColorStop(0.45, colour);
+          lit.addColorStop(1, colour);
+          g.fillStyle = lit;
+        } else g.fillStyle = k < 4 ? '#0c2413' : k < 8 ? '#2b2109' : '#2c0c09';
+        g.beginPath();
+        g.arc(x, 328, 21, 0, 7);
+        g.fill();
+        g.fillStyle = 'rgba(255,255,255,.22)';
+        g.beginPath();
+        g.ellipse(x - 5, 319, 9, 5, -0.4, 0, 7);
         g.fill();
       }
-      g.fillStyle = '#93a487';
-      g.fillRect(14, 50, 484, 130);
-      g.fillStyle = 'rgba(20,28,18,.14)';
-      g.fillRect(24, 58, 464, 26);
-      g.fillStyle = '#141a12';
-      for (let k = 0; k < Math.round(revs * 38); k++) g.fillRect(26 + k * 12.1, 60, 9, 22);
-      g.textBaseline = 'alphabetic';
-      g.textAlign = 'center';
-      g.font = '900 100px "Arial Narrow", Impact, sans-serif';
-      g.fillText(c.vx < 0.5 && c.pit ? 'N' : String(c.gear), 256, 172);
-      g.font = '700 58px "Arial Narrow", Arial, sans-serif';
-      g.fillText(String(Math.round(c.vx * 3.6)), 118, 158);
-      g.fillText(String(Math.round(c.boost * 100)), 396, 158);
-      g.font = '700 18px Arial, sans-serif';
-      g.fillText('KM/H', 118, 176);
-      g.fillText('BOOST', 396, 176);
+      g.fillStyle = DARK;
+      for (let k = 0; k < Math.round(revs * REVS); k++) g.fillRect(...bar(k));
+      number(g, Math.round(Math.hypot(c.vx, c.vy) * 3.6), 3, ...SPEED, false);
+      if (c.vx < 0.5 && c.pit) {
+        // Neutral: an n on the bars there are.
+        g.fillStyle = DARK;
+        g.font = '900 170px "Arial Narrow", Impact, sans-serif';
+        g.textAlign = 'center';
+        g.fillText('N', 512, LY + LH - 18);
+      } else number(g, c.gear, 1, ...GEAR, false);
+      number(g, Math.min(99, Math.round(c.boost * 100)), 2, ...BOOST, false);
       texture.needsUpdate = true;
     }
   };
 }
 
-/** The outer face of a tyre as a flat ring, wound round by a strip of lettering. */
+/** The outer face of a wheel: a ring on the straight of the sidewall for the lettering to run round, and a dish where the spokes are, for when they blur. */
 function sidewall(R: number, half: number): THREE.BufferGeometry {
-  const N = 48;
+  const N = 72;
   const pos: number[] = [];
   const uv: number[] = [];
   const nor: number[] = [];
   const index: number[] = [];
-  for (let k = 0; k <= N; k++) {
-    const a = (k / N) * Math.PI * 2;
-    for (const [r, v] of [[0.214, 0], [R - 0.068, 1]]) {
-      // The face is towards -Z in the game's axes, as the model was exported.
-      pos.push(Math.cos(a) * r, Math.sin(a) * r, -half * 1.006);
-      uv.push((k / N) * 2, v);
-      nor.push(0, 0, -1);
+  // The face is towards -Z in the game's axes, as the model was exported.
+  const strip = (rows: [number, number, number][]): void => {
+    const base = pos.length / 3;
+    for (let k = 0; k <= N; k++) {
+      const a = (k / N) * Math.PI * 2;
+      rows.forEach(([r, z, v], j) => {
+        const [p, q] = [rows[Math.max(0, j - 1)], rows[Math.min(rows.length - 1, j + 1)]];
+        const lean = (q[1] - p[1]) / Math.max(1e-6, q[0] - p[0]);
+        const n = 1 / Math.hypot(1, lean);
+        pos.push(Math.cos(a) * r, Math.sin(a) * r, -z);
+        uv.push((k / N) * 2, v);
+        nor.push(-lean * n * Math.cos(a), -lean * n * Math.sin(a), -n);
+      });
+      if (k < N) for (let j = 0; j < rows.length - 1; j++) {
+        const o = base + k * rows.length + j;
+        index.push(o, o + 1, o + rows.length, o + rows.length, o + 1, o + rows.length + 1);
+      }
     }
-    if (k < N) index.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 2, k * 2 + 1, k * 2 + 3);
-  }
+  };
+  strip([[0.2125, half + 0.0012, 0], [(0.2125 + R - 0.06) / 2, half * 1.005 + 0.0014, 0.5], [R - 0.0605, half * 1.01 + 0.0012, 1]]);
+  // Negative: how much of the circle the six spokes fill at that radius.
+  const face = Math.min(half * 0.5, 0.095);
+  strip(([[0.053, 0.0095, 0.0200], [0.066, 0.004, 0.0165], [0.085, 0, 0.0145], [0.105, 0.002, 0.0145], [0.125, 0.009, 0.0170], [0.142, 0.018, 0.0230], [0.160, 0.030, 0.0480]] as const)
+    .map(([r, y, w]) => [r, face + y, -Math.min(1, (12 * w) / (2 * Math.PI * r))]));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
@@ -628,25 +996,122 @@ function sidewall(R: number, half: number): THREE.BufferGeometry {
   return g;
 }
 
-/** The maker's name, invented like the rest. */
+/** Paint on rubber: sharp when the wheel is still, drawn out along the turn as it gathers speed. */
+function sidewallInk(mats: Surfaces, map: THREE.Texture, spin: { value: number }, soil?: THREE.Vector4): THREE.MeshStandardMaterial {
+  const bare = new THREE.MeshStandardMaterial({ name: 'letters', roughness: 0.62, side: THREE.DoubleSide, forceSinglePass: true });
+  // Mud covers the lettering as it does the wall.
+  Object.assign(bare.userData, { dirt: { value: soil ?? new THREE.Vector4() }, round: true });
+  const m = glazed(mats.car(bare, false, false));
+  const before = m.onBeforeCompile;
+  m.defines = { ...m.defines, USE_UV: '' };
+  m.onBeforeCompile = (s, r) => {
+    before.call(m, s, r);
+    Object.assign(s.uniforms, { ink: { value: map }, spin });
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D ink; uniform float spin;')
+      .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+        float cover = 0.0;
+        if (vUv.y < 0.0) {
+          cover = -vUv.y * smoothstep(0.15, 0.5, spin);
+          diffuseColor.rgb = vec3(0.100, 0.098, 0.094);
+        } else {
+          float reach = min(spin, 3.14159) / 3.14159;
+          // Each tap covers its share of the smear, and none of the height.
+          vec2 dx = dFdx(vUv), dy = dFdy(vUv);
+          for (int k = 0; k < 16; k++) cover += textureGrad(ink, vUv + vec2(((float(k) + 0.5) / 16.0 - 0.5) * reach, 0.0), vec2(max(length(vec2(dx.x, dy.x)), reach / 16.0), 0.0), vec2(0.0, length(vec2(dx.y, dy.y)))).a;
+          cover *= 0.92 / 16.0;
+          diffuseColor.rgb = vec3(0.80, 0.72, 0.52) * (0.82 + 0.3 * texture2D(detail, vUv * vec2(3.0, 0.6)).b);
+        }`)
+      .replace(OWN_ALPHA, 'gl_FragColor.a = cover;');
+  };
+  return m;
+}
+
+/** The maker's name, invented like the rest: tall letters set round the wall, a thin ring, and the small print. */
 function tyreLetters(): THREE.Texture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 64;
+  c.width = 2048;
+  c.height = 160;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#e2b11c';
+  g.fillStyle = '#fff';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = 'italic 900 46px "Arial Black", Impact, sans-serif';
-  g.save();
-  g.translate(150, 34);
-  g.scale(1.25, 1);
-  g.fillText('CORDA', 0, 0);
-  g.restore();
-  g.font = '700 24px Arial, sans-serif';
-  g.fillText('COMPETITION', 385, 34);
+  // Up on the sheet is out from the axle; half a turn of a wheel is fourteen times as long as the wall is high.
+  const word = (s: string, x: number, h: number, wide: number, gap: number): void => {
+    g.font = `900 ${h * 1.38}px "Arial Black", "Helvetica Neue", Impact, sans-serif`;
+    const all = [...s].map(q => g.measureText(q).width * wide + gap);
+    let at = x - all.reduce((a, b) => a + b, 0) / 2;
+    [...s].forEach((q, k) => {
+      g.save();
+      g.translate(at + all[k] / 2, 84);
+      g.scale(wide, 1);
+      g.fillText(q, 0, 4);
+      g.restore();
+      at += all[k];
+    });
+  };
+  word('CORDA', 560, 92, 1.45, 34);
+  word('STRADALE', 1590, 46, 1.35, 16);
+  g.fillRect(1168, 80, 60, 7);
+  g.fillRect(1952, 80, 60, 7);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** What is engraved on the steering wheel's spider (the upper half of the sheet), and its badge. */
+function wheelPrint(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1024;
+  const g = c.getContext('2d')!;
+  // Two tenths of a metre across the sheet.
+  const X = (m: number): number => (0.5 + m / 0.2) * 1024;
+  const Y = (m: number): number => (0.25 - (m + 0.029) / 0.2) * 1024;
+  g.fillStyle = '#e8e6df';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const say = (s: string, x: number, y: number, h: number): void => {
+    g.font = `700 ${h}px "Arial Narrow", Arial, sans-serif`;
+    g.fillText(s, X(x), Y(y));
+  };
+  say('RADIO', -0.0185, -0.0555, 17);
+  say('N', -0.0440, 0.0265, 22);
+  say('O/T', 0.0440, 0.0265, 20);
+  say('MIX', -0.0335, -0.0278, 0);
+  say('A', -0.0165, -0.0455, 17);
+  say('B', 0.0165, -0.0455, 17);
+  g.strokeStyle = 'rgba(232,230,223,.55)';
+  g.lineWidth = 2;
+  // The badge, in the lower right quarter.
+  g.save();
+  g.translate(768, 768);
+  g.beginPath();
+  g.arc(0, 0, 250, 0, 7);
+  g.fillStyle = '#b5121b';
+  g.fill();
+  g.beginPath();
+  g.arc(0, 0, 232, 0, 7);
+  g.fillStyle = '#efc21a';
+  g.fill();
+  g.beginPath();
+  g.arc(0, 0, 214, 0, 7);
+  g.fillStyle = '#b5121b';
+  g.fill();
+  g.fillStyle = '#efc21a';
+  for (let k = 0; k < 3; k++) {
+    g.beginPath();
+    g.moveTo(-120 + k * 74, 96);
+    g.lineTo(-52 + k * 74, 96);
+    g.lineTo(18 + k * 74, -34);
+    g.lineTo(-50 + k * 74, -34);
+    g.fill();
+  }
+  g.font = 'italic 900 78px "Arial Black", Impact, sans-serif';
+  g.fillText('SETTA', 0, -96, 330);
+  g.restore();
+  const t = new THREE.CanvasTexture(c);
+  t.flipY = false;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
@@ -712,8 +1177,8 @@ function contactShadow(): THREE.Texture {
   };
   const X = (m: number): number => 128 + (m / 5.6) * 256;
   const Y = (m: number): number => 64 + (m / 2.9) * 128;
-  for (const x of [-1.2, -0.4, 0.3, 1]) soft(X(x), 64, 50, 38, 0.62);
+  for (const x of [-1.2, -0.4, 0.3, 1]) soft(X(x), 64, 50, 40, 0.74);
   soft(X(2.1), 64, 22, 40, 0.4);
-  for (const [x, z] of [[1.42, 0.86], [1.42, -0.86], [-1.5, 0.8], [-1.5, -0.8]]) soft(X(x), Y(z), 20, 14, 0.9);
+  for (const [x, z] of [[1.42, 0.86], [1.42, -0.86], [-1.5, 0.8], [-1.5, -0.8]]) soft(X(x), Y(z), 21, 15, 0.98);
   return new THREE.CanvasTexture(c);
 }

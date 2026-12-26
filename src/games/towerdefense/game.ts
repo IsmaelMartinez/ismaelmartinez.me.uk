@@ -591,7 +591,8 @@ export function initTowerDefenseGame(): void {
     shots = shots.filter(shot => (shot.life -= dt) > 0);
     rings = rings.filter(ring => {
       ring.life -= dt;
-      ring.r = ring.maxR * (1 - Math.max(0, ring.life) / 0.3);
+      // Opens fast and then fades in place, so the full reach is seen before it goes.
+      ring.r = ring.maxR * (1 - (Math.max(0, ring.life) / 0.3) ** 4);
       return ring.life > 0;
     });
     if (phase !== 'build' && phase !== 'wave') return;
@@ -647,7 +648,9 @@ export function initTowerDefenseGame(): void {
         // aim memory; bounded by the number of standing towers).
         towerAim.set(event.from, Math.atan2(impact.y - from.y, impact.x - from.x));
         if (event.kind === 'blast') {
-          rings.push({ x: impact.x, y: impact.y - 6, r: 0, maxR: TOWERS.blast.splash * VIEW.halfW, life: 0.3 });
+          // On the ground and at the reach of the damage: a circle of tiles
+          // projects to an ellipse √2 half-tiles wide for each tile of radius.
+          rings.push({ x: impact.x, y: impact.y, r: 0, maxR: TOWERS.blast.splash * Math.SQRT2 * VIEW.halfW, life: 0.3 });
           spawnBurst(impact.x, impact.y - 8, 8, '#fdba74', { speed: 85, life: 0.35, size: 1.8, gravity: 1, glow: true });
           spawnBurst(impact.x, impact.y - 8, 5, '#78716c', { speed: 40, life: 0.6, size: 2.2 });
         } else if (event.kind === 'frost') {

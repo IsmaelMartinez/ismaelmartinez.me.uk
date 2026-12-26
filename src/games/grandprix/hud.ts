@@ -82,7 +82,8 @@ export function createHud(T: Record<string, string>): Hud {
       slow = 0;
       const race = s.mode === 'race';
       pos.hidden = tower.hidden = !race;
-      fit.hidden = !s.damage;
+      fit.hidden = !s.wear;
+      fit.classList.toggle('whole', !s.damage);
       const { d, box } = outline(s.track.id);
       const size = Math.max(...box.split(' ').slice(2).map(Number));
       const map = svg('svg', { viewBox: box },
@@ -110,7 +111,7 @@ export function createHud(T: Record<string, string>): Hud {
     update(s, now) {
       clockNow = now;
       const me = s.cars[s.player];
-      put(speed, String(Math.round(Math.max(0, me.vx) * 3.6)));
+      put(speed, String(Math.round(Math.hypot(me.vx, me.vy) * 3.6)));
       put(gear, me.vx < 1 && s.phase === 'grid' ? 'N' : String(me.gear));
       const on = Math.round(Math.max(0, (me.rpm - IDLE) / (REDLINE - IDLE)) * 16);
       if (on !== lit) {
@@ -139,10 +140,11 @@ export function createHud(T: Record<string, string>): Hud {
       if (now >= splitUntil && split.textContent) split.textContent = '';
       if (now < slow) return;
       slow = now + 0.2;
-      fit.hidden = !s.damage && !me.boxing && !me.pit;
+      fit.hidden = !s.wear && !me.boxing && !me.pit;
       if (!fit.hidden) {
         for (const p of Object.keys(parts) as Part[]) {
-          const v = me.health.parts[p];
+          // A wheel shows whichever is worse off, itself or its rubber.
+          const v = me.health.parts[p] && ((WHEELS as readonly Part[]).includes(p) ? Math.min(me.health.parts[p], 0.02 + me.health.tyres * 1.75) : me.health.parts[p]);
           parts[p].setAttribute('class', !v ? 'gone' : v < 0.4 ? 'bad' : v < 0.8 ? 'worn' : '');
         }
         const t = me.health.tyres;

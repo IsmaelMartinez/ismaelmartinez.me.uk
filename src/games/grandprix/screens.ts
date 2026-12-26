@@ -180,10 +180,12 @@ const rowOf = (s: Settings, change: () => void): Stepper => (label, key, of) => 
 };
 const skies = (T: Strings): [Settings['weather'], string][] => [['auto', T.weatherAuto], ['dry', T.weatherDry], ['wet', T.weatherWet]];
 
-/** The two choices that change a race the most, offered where the race is chosen. */
+const tolls = (T: Strings): [Settings['toll'], string][] => [['none', T.off], ['tyres', T.tollTyres], ['damage', T.tollDamage]];
+
+/** The choices that change a race the most, offered where the race is chosen. */
 export function raceOptions(T: Strings, s: Settings, change: () => void): HTMLElement {
   const row = rowOf(s, change);
-  return h('div', { class: 'gp-extras' }, row(T.weather, 'weather', skies(T)), row(T.damage, 'damage', [[true, T.on], [false, T.off]]), row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])));
+  return h('div', { class: 'gp-extras' }, row(T.weather, 'weather', skies(T)), row(T.toll, 'toll', tolls(T)), row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])));
 }
 
 export function options(T: Strings, s: Settings, change: () => void, back: Go): HTMLElement {
@@ -194,7 +196,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go): 
       row(T.difficulty, 'difficulty', [['rookie', T.rookie], ['pro', T.pro], ['ace', T.ace]]),
       row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])),
       row(T.line, 'line', flag), row(T.autoBrake, 'autoBrake', flag),
-      row(T.weather, 'weather', skies(T)), row(T.damage, 'damage', flag),
+      row(T.weather, 'weather', skies(T)), row(T.toll, 'toll', tolls(T)), row(T.steady, 'steady', flag),
       row(T.rear, 'rear', flag), row(T.shine, 'shine', flag), row(T.autoGas, 'autoGas', flag),
       row(T.gears, 'manual', [[false, T.auto], [true, T.manual]]),
       row(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]),
@@ -209,7 +211,7 @@ export function howTo(T: Strings, back: Go): HTMLElement {
   return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:640px' }, head(T.how), h('dl', { class: 'gp-keys' }, keys.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
     h('p', { style: 'font-size:13px;opacity:.6' }, T.mapCredit),
     h('p', { style: 'font-size:13px;opacity:.6' }, `${T.musicCredit}: ${MUSIC_CREDIT.text}, `, h('a', { href: MUSIC_CREDIT.licence, target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'CC BY 4.0'), `. ${T.musicCut}`),
-    h('p', { class: 'gp-news calm' }, T.boostNote), h('p', { class: 'gp-news calm' }, T.wetNote), h('p', { class: 'gp-news calm' }, fill(T.pitsNote, { key: 'T' })), h('p', { class: 'gp-news calm' }, T.damageNote), h('p', { style: 'margin:0' }, T.touchNote), h('p', { style: 'margin:0' }, T.padNote), button(T.back, back, 'main')));
+    h('p', { class: 'gp-news calm' }, T.boostNote), h('p', { class: 'gp-news calm' }, T.slideNote), h('p', { class: 'gp-news calm' }, T.wetNote), h('p', { class: 'gp-news calm' }, fill(T.pitsNote, { key: 'T' })), h('p', { class: 'gp-news calm' }, T.damageNote), h('p', { style: 'margin:0' }, T.touchNote), h('p', { style: 'margin:0' }, T.padNote), button(T.back, back, 'main')));
 }
 
 export function pause(T: Strings, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go): HTMLElement {

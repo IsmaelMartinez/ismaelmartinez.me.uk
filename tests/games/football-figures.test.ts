@@ -33,9 +33,17 @@ const keeper: Outfit = { ...fit, gloves: '#ffffff' };
 const FIGURES: [string, () => HTMLCanvasElement][] = [
   ['the striker', () => volley(fit)],
   ['the keeper waiting', () => keeperReady(keeper)],
+  ['the keeper pushing off', () => keeperStretch(keeper, 'push')],
   ['the keeper diving', () => keeperStretch(keeper)],
-  ['the taker waiting', () => takerBack(fit, false)],
-  ['the taker striking', () => takerBack(fit, true)],
+  ['the keeper down on his side', () => keeperStretch(keeper, 'down')],
+  ['the taker waiting', () => takerBack(fit, 'wait')],
+  ['the taker on his left foot', () => takerBack(fit, 'left')],
+  ['the taker on his right foot', () => takerBack(fit, 'right')],
+  ['the taker drawing back', () => takerBack(fit, 'swing')],
+  ['the taker striking', () => takerBack(fit, 'struck')],
+  ['the taker watching it', () => takerBack(fit, 'watch')],
+  ['the taker who scored', () => takerBack(fit, 'joy')],
+  ['the taker who did not', () => takerBack(fit, 'sorry')],
   ['the captain', () => winner(fit, true)],
   ...[0, 1, 2, 3].map((pose): [string, () => HTMLCanvasElement] => [`celebration ${pose}`, () => winner(fit, false, pose)])
 ];

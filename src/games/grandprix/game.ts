@@ -366,7 +366,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     } else stage!.recast(entries, Math.max(0, entries.findIndex(e => e.player)));
     const s = createSession(track, {
       mode, laps: o.laps ?? settings.laps, entries, difficulty: kind === 'season' ? career!.difficulty : settings.difficulty, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
-      manual: settings.manual, autoBrake: settings.autoBrake, damage: settings.damage && kind !== 'demo', demo: kind === 'demo'
+      manual: settings.manual, autoBrake: settings.autoBrake, toll: kind === 'demo' ? 'none' : settings.toll, steady: settings.steady, demo: kind === 'demo'
     });
     const trial = kind === 'trial' ? medalTimes(track) : null;
     const best = bestLaps()[id] ?? null;
@@ -546,7 +546,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (near && !shown) hud.say(pitSide(s.track) < 0 ? T.pitLeft : T.pitRight, 'good', 3);
     shown = near;
     if (clock < nag) return;
-    if (s.damage && !me.boxing && s.laps - me.lap > 1 && (wantsPit(me.health) || me.health.tyres < 0.28)) {
+    if (s.wear && !me.boxing && s.laps - me.lap > 1 && (wantsPit(me.health) || me.health.tyres < 0.28)) {
       hud.say(fill(wantsPit(me.health) ? T.carHurt : T.tyresWorn, { key: keyFor('pit') }), 'bad', 3);
       nag = clock + 22;
     } else if (!settings.knowsBoost && me.boost > 0.3 && me.vx > 45 && Math.abs(me.steer) < 0.15 && !me.boosting) {

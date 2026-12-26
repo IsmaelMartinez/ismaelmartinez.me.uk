@@ -4,6 +4,7 @@ import type { Quality } from './gl/stage';
 import type { Difficulty } from './race';
 import type { View } from './gl/camera';
 import type { Medal } from './medals';
+import type { Toll } from './damage';
 import type { Forecast } from './weather';
 import { parseCareer, type Career } from './season';
 
@@ -78,8 +79,10 @@ export interface Settings {
   laps: number;
   /** Touch only: the throttle looks after itself. */
   autoGas: boolean;
-  /** Cars break and tyres wear. */
-  damage: boolean;
+  /** Neither, tyres that wear, or cars that break as well. */
+  toll: Toll;
+  /** Stability help. */
+  steady: boolean;
   weather: Forecast;
   /** The rear view across the top of the screen. */
   rear: boolean;
@@ -89,7 +92,7 @@ export interface Settings {
   knowsBoost: boolean;
 }
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, damage: false, weather: 'auto', rear: true, shine: true, knowsBoost: false };
+export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false };
 
 export function loadSettings(): Settings {
   const s = json<Partial<Settings>>(read(SETTINGS), {});
@@ -101,7 +104,7 @@ export function loadSettings(): Settings {
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
     line: flag(s.line, DEFAULTS.line), autoBrake: flag(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
-    autoGas: flag(s.autoGas, DEFAULTS.autoGas), damage: flag(s.damage, DEFAULTS.damage), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false)
+    autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll: oneOf(s.toll, ['none', 'tyres', 'damage'], (s as { damage?: unknown }).damage === true ? 'damage' : DEFAULTS.toll), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false)
   };
 }
 export const saveSettings = (s: Settings): void => write(SETTINGS, JSON.stringify(s));

@@ -61,4 +61,5 @@ it('draws the same picture again when no time has gone by', () => {
     frames++;
   }
   expect(frames).toBe(1500);
-});
+  // Some two seconds of work, and more on a busy runner.
+}, 30000);

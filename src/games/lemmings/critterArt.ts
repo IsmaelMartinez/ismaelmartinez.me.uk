@@ -38,6 +38,12 @@ function oval(c: Ctx, x: number, y: number, rx: number, ry: number) {
 /** The frame of the basher's swing on which the hammer lands. */
 const HIT = 6;
 
+/**
+ * The furled parasol, cut from the back of a walker that carries one: its
+ * width, and its top and bottom, in sheet pixels of the first `walkf` frame.
+ */
+const FURLED = { w: 12, top: 4, bottom: 37 };
+
 /** Game ticks each frame of a loop is held for. */
 const HOLD: Partial<Record<Loop, number>> = {
   fall: 2,
@@ -112,6 +118,18 @@ export function createCrowd(): Crowd {
     }
   }
 
+  /** The furled parasol on a critter's back, drawn before the figure so that the body covers its foot. */
+  function furled(ctx: Ctx, x: number, y: number, dir: 1 | -1) {
+    if (!sheet) return;
+    const [sx, sy, , , ox, oy] = FRAMES.walkf[0];
+    const { w, top, bottom } = FURLED;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(dir, 1);
+    ctx.drawImage(sheet, sx, sy + top, w, bottom - top, ox / PX, (oy + top) / PX, w / PX, (bottom - top) / PX);
+    ctx.restore();
+  }
+
   return {
     dress(shared) {
       sheet = shared.crowd;
@@ -171,7 +189,10 @@ export function createCrowd(): Crowd {
         oval(ctx, x, y + 0.1, 4.8, 1);
         oval(ctx, x, y + 0.1, 3.2, 0.7);
       }
-      pose(ctx, loop, frame, x, y, c.state === 'blocker' || c.state === 'digger' ? 1 : c.dir);
+      const facing = c.state === 'blocker' || c.state === 'digger' ? 1 : c.dir;
+      // Walkers have frames of their own for it; anyone at work wears it over the same shoulder.
+      if (c.floater && loop !== 'walkf' && loop !== 'lowf' && loop !== 'pop') furled(ctx, x, y, facing);
+      pose(ctx, loop, frame, x, y, facing);
       if (loop === 'bash') {
         // Dust and chips off the face at every blow, whether or not it gave way.
         const length = FRAMES.bash.length * (HOLD.bash ?? 1);

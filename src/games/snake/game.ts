@@ -157,7 +157,8 @@ export function initSnakeGame(): void {
   const fx = createEffects({
     floaterSize: 17,
     floaterRise: 28,
-    floaterLife: 0.9
+    floaterLife: 0.9,
+    sparks: true
   });
 
   const syncHighScore = () => {
@@ -207,14 +208,15 @@ export function initSnakeGame(): void {
       const angle = Math.random() * Math.PI * 2;
       const speed = 40 + Math.random() * 110;
       fx.emit({
-        x,
-        y,
+        // They start round the head rather than on it, so the face stays clear.
+        x: x + Math.cos(angle) * 11,
+        y: y + Math.sin(angle) * 11,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
         life: 0.45 + Math.random() * 0.3,
         maxLife: 0.75,
         color: colors[i % colors.length],
-        size: 2.5,
+        size: 3,
         drag: 2.5,
         shape: 'circle'
       });

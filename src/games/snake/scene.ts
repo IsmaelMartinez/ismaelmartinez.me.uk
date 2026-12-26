@@ -8,7 +8,7 @@
  * from `paintGround`, which covers the whole canvas, every function draws in
  * board coordinates, with (0, 0) at the corner of the first cell.
  */
-import { fbm, hash01, keep, noise2, pixelBake, ridged, shadeColor, smooth, surfaceBake, toRgb } from '../engine';
+import { fbm, hash01, keep, pixelBake, shadeColor, smooth, toRgb } from '../engine';
 import { ARENA_WALLS, COLS, ROWS, cellIndex } from './logic';
 
 export const CELL = 20;
@@ -73,39 +73,43 @@ function clover(c: Ctx, x: number, y: number, color: string): void {
 
 // --- The five grounds -----------------------------------------------------
 
-/** The grain of each kind of ground, in mid greys to lie over its colour. */
-const GRAIN = {
-  grass: () =>
-    surfaceBake(
-      BOARD, BOARD, 2,
-      (x, y) => fbm(x / 7, y / 6, 3, 3) * 4 + noise2(x / 0.8, y / 2, 5) * 1.5 + ridged(x / 30, y / 26, 2, 7) * 3,
-      (x, y, plot, high, across, down) => {
-        const g = 126 + (across * 0.4 - down * 0.55) * 36 + (high - 3.9) * 8 + (noise2(x * 1.7, y * 1.7, 9) - 0.5) * 14;
-        plot([g, g, g], 1);
+/** Shapes that run across cells, laid down between the check and the detail. */
+const LIE = {
+  /** Worn and lush patches, big and soft-cornered, so the lawn is not one flat green. */
+  grass(c: Ctx): void {
+    for (let k = 0; k < 26; k++) {
+      const x = hash01(k, 3) * BOARD;
+      const y = hash01(k, 4) * BOARD;
+      const r = 13 + hash01(k, 5) * 22;
+      c.fillStyle = k % 2 ? 'rgba(255, 255, 190, 0.1)' : 'rgba(10, 100, 50, 0.08)';
+      c.beginPath();
+      for (let n = 0; n < 5; n++) {
+        const a = n * 1.26 + hash01(k, 6);
+        const at = r * (0.5 + hash01(k * 5 + n, 7) * 0.4);
+        c.moveTo(x + Math.cos(a) * at + r * 0.62, y + Math.sin(a) * at * 0.6);
+        c.ellipse(x + Math.cos(a) * at, y + Math.sin(a) * at * 0.6, r * 0.62, r * 0.42, 0, 0, TAU);
       }
-    ),
-  earth: () =>
-    surfaceBake(
-      BOARD, BOARD, 2,
-      (x, y) => {
-        const wob = Math.sin(x * 0.13 + Math.floor(y / CELL) * CELL) * 1.2 + (fbm(x / 13, y / 13, 2, 12) - 0.5) * 5;
-        const crest = Math.sin(((((y - wob) % CELL) + CELL) % CELL / CELL) * Math.PI);
-        return crest * 5 + fbm(x / 4, y / 3.4, 4, 13) * 6 + ridged(x / 2.2, y / 2, 2, 14) * 1.4;
-      },
-      (_x, _y, plot, high, across, down) => {
-        const g = 118 + (-across * 0.4 - down * 0.7) * -44 + (high - 7) * 5;
-        plot([g, g * 0.985, g * 0.96], 1);
-      }
-    ),
-  stone: () =>
-    surfaceBake(
-      BOARD, BOARD, 2,
-      (x, y) => fbm(x / 11, y / 11, 4, 22) * 3 + smooth(0.68, 0.8, noise2(x / 1.6, y / 1.6, 23)) * -0.9,
-      (x, y, plot, high, across, down) => {
-        const g = 130 - (-across * 0.5 - down * 0.7) * 46 + (high - 1.5) * 16 + (noise2(x * 1.9, y * 1.9, 24) - 0.5) * 12;
-        plot([g, g, g], 1);
-      }
-    )
+      c.fill();
+    }
+  },
+  /** Furrows: a lit crest and a shaded trough to each row, drawn by a hand that wanders. */
+  earth(c: Ctx): void {
+    // Turned earth has a lumpy edge: every clod is its own small bulge.
+    const strip = (row: number, top: number, bottom: number, tone: string, salt: number) => {
+      const edge = (x: number, k: number) => Math.sin(x * 0.04 + row * 1.9) * 1.2 + (hash01(Math.round(x / 7) + row * 60, salt + k) - 0.5) * 2.6;
+      c.fillStyle = tone;
+      c.beginPath();
+      c.moveTo(0, row * CELL + top);
+      for (let x = 0; x <= BOARD; x += 7) c.quadraticCurveTo(x + 3.5, row * CELL + top + edge(x, 0) - 1.6, x + 7, row * CELL + top + edge(x + 7, 0));
+      for (let x = BOARD; x >= 0; x -= 7) c.quadraticCurveTo(x - 3.5, row * CELL + bottom + edge(x, 1) + 1.6, x - 7, row * CELL + bottom + edge(x - 7, 1));
+      c.fill();
+    };
+    for (let row = 0; row < ROWS; row++) {
+      strip(row, 4, 9, 'rgba(255, 226, 184, 0.34)', 12);
+      strip(row, 15.6, 19.4, 'rgba(104, 54, 30, 0.3)', 16);
+    }
+  },
+  stone(): void {}
 };
 
 interface Ground {
@@ -160,7 +164,7 @@ const flowerGarden: Ground = {
 };
 
 const kitchenGarden: Ground = {
-  tones: ['#dfb27c', '#d5a56d'],
+  tones: ['#cd9c6e', '#c49263'],
   stuff: 'earth',
   detail(c, x, y, i) {
     for (let k = 0; k < 7; k++) {
@@ -198,9 +202,12 @@ const courtyard: Ground = {
     // Each cell is a flagstone with its own tint, a lit edge and moss in the joint.
     c.fillStyle = `rgba(${hash01(i, 5) < 0.5 ? '150, 172, 190' : '214, 170, 120'}, ${0.05 + hash01(i, 6) * 0.13})`;
     c.fillRect(x, y, CELL, CELL);
-    c.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    c.fillRect(x + 1, y + 1, CELL - 2, 1);
-    c.fillRect(x + 1, y + 1, 1, CELL - 2);
+    c.fillStyle = 'rgba(255, 255, 255, 0.6)';
+    c.fillRect(x + 1, y + 1, CELL - 2, 1.2);
+    c.fillRect(x + 1, y + 1, 1.2, CELL - 2);
+    c.fillStyle = 'rgba(132, 108, 84, 0.22)';
+    c.fillRect(x + 1, y + CELL - 2.4, CELL - 2, 1.4);
+    c.fillRect(x + CELL - 2.4, y + 1, 1.4, CELL - 3.4);
     c.fillStyle = '#a9bd83';
     c.fillRect(x + CELL - 1, y, 1, CELL);
     c.fillRect(x, y + CELL - 1, CELL, 1);
@@ -369,11 +376,7 @@ export function paintGround(c: Ctx, arena: number): void {
     c.fillStyle = ground.tones[(cx + cy) % 2];
     c.fillRect(x, y, CELL, CELL);
   });
-  c.save();
-  c.globalCompositeOperation = 'overlay';
-  c.globalAlpha = 0.72;
-  c.drawImage(keep(`snake-${ground.stuff}`, GRAIN[ground.stuff]), 0, 0, BOARD, BOARD);
-  c.restore();
+  LIE[ground.stuff](c);
   // Detail goes down in a second pass, or the next cell's fill cuts it off.
   eachCell((x, y, i) => ground.detail(c, x, y, i));
   // Sun from the top left: warm there, a touch of shade opposite.

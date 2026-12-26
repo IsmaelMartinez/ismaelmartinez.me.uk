@@ -573,13 +573,13 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
 
   const ROOM = 420;
   /** Which trees one draw has. Only the places in it that changed are sent to the card. */
-  const roll = (geo: THREE.BufferGeometry, last?: (i: number) => number, room = ROOM) => {
-    const tree = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    const kind = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  const roll = (geo: THREE.BufferGeometry, last?: (i: number) => number) => {
+    const tree = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    const kind = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 3), 3).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aTree', tree);
     geo.setAttribute('aKind', kind);
-    const who = new Int32Array(room).fill(-1);
-    let lo = room;
+    const who = new Int32Array(ROOM).fill(-1);
+    let lo = ROOM;
     let hi = 0;
     const r = {
       count: 0,
@@ -588,7 +588,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       /** And those after which there are only ones behind and too far off for a mirror. */
       close: 0,
       add(i: number, size: number) {
-        if (r.count >= room) return;
+        if (r.count >= ROOM) return;
         const k = r.count++;
         if (who[k] === i) return;
         who[k] = i;
@@ -603,7 +603,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         tree.addUpdateRange(lo * 4, (hi - lo) * 4);
         kind.addUpdateRange(lo * 3, (hi - lo) * 3);
         tree.needsUpdate = kind.needsUpdate = true;
-        lo = room;
+        lo = ROOM;
         hi = 0;
       }
     };
@@ -656,7 +656,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
   shade.index = quad.index;
   for (const k of ['position', 'normal', 'uv']) shade.setAttribute(k, quad.getAttribute(k));
   shade.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
-  const casts = roll(shade, i => rowAt[i], Math.min(list.length, ROOM * 6));
+  const casts = roll(shade, i => rowAt[i]);
   // The renderer gives a shadow the sides and the cut-out of the material seen, whatever its own say.
   const shader = new THREE.Mesh(shade, new THREE.MeshBasicMaterial({ name: 'trees-shade', side: THREE.DoubleSide, alphaTest: 0.5 }));
   shader.customDepthMaterial = shadowMaterial;

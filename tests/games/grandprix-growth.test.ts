@@ -90,7 +90,11 @@ describe('the trees round the camera', () => {
   it('are all there at every distance, in the picture and in the mirror, and only what changed is sent', () => {
     const grove = createGrove(renderer, kit(), surfaces, sky, false, list, { near: 115, shot: 8, samples: 4, cast: true });
     const meshes = grove.group.children.filter(o => attribute(o, 'aAlong')) as THREE.Mesh<THREE.InstancedBufferGeometry>[];
-    const lists = meshes.map(m => ({ m, light: m.geometry.drawRange.start > 0, tree: card(attribute(m, 'aTree')), cast: Boolean(m.customDepthMaterial) }));
+    const lists = meshes.map(m => ({ m, light: m.geometry.drawRange.start > 0, tree: card(attribute(m, 'aTree')) }));
+    // The shadows are one draw of pictures, with a list of their own.
+    const casters = grove.group.children.filter(o => o.customDepthMaterial) as THREE.Mesh<THREE.InstancedBufferGeometry>[];
+    expect(casters).toHaveLength(1);
+    const caster = { m: casters[0], tree: card(attribute(casters[0], 'aTree')) };
     expect(lists.map(l => l.light)).toEqual([false, true, false, true]);
     for (const { m } of lists.filter(l => l.light)) {
       const { start, count } = m.geometry.drawRange;
@@ -122,9 +126,7 @@ describe('the trees round the camera', () => {
       back.updateMatrixWorld();
       centre.set(x + 30, 0, 10);
       grove.update(camera.position, 1, centre);
-      for (const l of lists) {
-        l.tree.draw();
-      }
+      for (const l of [...lists, caster]) l.tree.draw();
       // On a small phone the picture itself is hardly taller than a mirror's.
       target.width = x % 2 < 1 ? 1920 : 400;
       target.height = x % 2 < 1 ? 1080 : 200;
@@ -145,16 +147,15 @@ describe('the trees round the camera', () => {
         if (Math.hypot(p.x - x - 6, p.z - 10) < 115 / 2 && sees(back, p)) expect(mirrored.has(key(p))).toBe(true);
       }
       const shaded = new Set<string>();
-      for (const l of lists) {
-        if (!l.cast) continue;
-        l.m.onBeforeShadow(renderer, null as never, null as never, null as never, null as never, null as never, null as never);
-        for (let k = 0; k < l.m.geometry.instanceCount; k++) shaded.add(`${l.tree.data[k * 4]},${l.tree.data[k * 4 + 2]}`);
-      }
+      caster.m.onBeforeShadow(renderer, null as never, null as never, null as never, null as never, null as never, null as never);
+      for (let k = 0; k < caster.m.geometry.instanceCount; k++) shaded.add(`${caster.tree.data[k * 4]},${caster.tree.data[k * 4 + 2]}`);
+      caster.m.onBeforeRender(renderer, null as never, camera, null as never, null as never, null as never);
+      expect(caster.m.geometry.instanceCount).toBe(0);
       for (const p of list) if (Math.hypot(p.x - centre.x, p.z - centre.z) < 70) expect(shaded.has(key(p))).toBe(true);
     }
     expect(checked).toBeGreaterThan(3000);
-    // A frame's share of the four lists of positions, where each used to go whole every few metres.
-    const sent = lists.reduce((n, l) => n + l.tree.sent, 0) / 429;
+    // A frame's share of the five lists of positions, where each used to go whole every few metres.
+    const sent = [...lists, caster].reduce((n, l) => n + l.tree.sent, 0) / 429;
     expect(sent).toBeLessThan(2000);
   });
 

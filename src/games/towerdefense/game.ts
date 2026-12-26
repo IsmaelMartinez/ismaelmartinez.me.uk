@@ -298,7 +298,10 @@ export function initTowerDefenseGame(): void {
 
   function addFloater(tx: number, ty: number, text: string, color: string) {
     const p = isoProject(VIEW, tx, ty);
-    fx.floater(p.x, p.y - 24, text, color);
+    // Bounties earned together climb in a column rather than printing over one another.
+    let y = p.y - 24;
+    for (const f of fx.floaters) if (Math.abs(f.x - p.x) < 22 && Math.abs(f.y - y) < 11) y = f.y - 11;
+    fx.floater(p.x, y, text, color);
   }
 
   const spawnBurst = fx.burst;
@@ -591,9 +594,37 @@ export function initTowerDefenseGame(): void {
     return dx >= 0 ? 1 : -1;
   }
 
+  /**
+   * Where a marcher is drawn. The rules know only how far along the route it
+   * has come; the picture spreads the column over the width of the road, or a
+   * tight wave would be one long caterpillar, and starts it behind the arch.
+   */
+  function enemySpot(enemy: Enemy): { x: number; y: number } {
+    const t = enemy.progress;
+    const at = routePosition(map.route, t);
+    const back = routePosition(map.route, t - 0.4);
+    const on = routePosition(map.route, t + 0.4);
+    // Taken across the bend, the way ahead turns a corner smoothly.
+    const long = Math.hypot(on.x - back.x, on.y - back.y) || 1;
+    const [dx, dy] = [(on.x - back.x) / long, (on.y - back.y) / long];
+    const room = Math.max(0, Math.min(1, t / 1.2, (routeLast - t) / 1.2));
+    const lane = enemy.kind === 'warlord' ? 0 : [-0.2, 0.17, -0.02, 0.24, -0.11][enemy.id % 5] * room;
+    const behind = Math.max(0, 1 - t) * 0.55;
+    return { x: at.x - dy * lane - dx * behind, y: at.y + dx * lane - dy * behind };
+  }
+
   function drawEnemy(enemy: Enemy) {
-    const pos = routePosition(map.route, enemy.progress);
+    const pos = enemySpot(enemy);
     const p = isoProject(VIEW, pos.x, pos.y);
+    // Coming through the arch, only as much of it shows as has crossed over.
+    const crossing = enemy.progress < 1;
+    if (crossing) {
+      const sill = tileMid(VIEW, map.spawn % GRID_W, Math.floor(map.spawn / GRID_W));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sill.x - 1, sill.y - 80, 160, 160);
+      ctx.clip();
+    }
     drawMarcher(
       ctx,
       p.x,
@@ -608,6 +639,7 @@ export function initTowerDefenseGame(): void {
       },
       idleClock()
     );
+    if (crossing) ctx.restore();
   }
 
   /** Soft fill over every tile within `range` of `tile`. */
@@ -714,6 +746,10 @@ export function initTowerDefenseGame(): void {
     // Enemies interleave with everything tall by diagonal so towers, trees,
     // and the keep occlude the march correctly (Syndicate's trick).
     const diagonals = GRID_W + GRID_H - 1;
+    const depth = (e: Enemy) => {
+      const at = enemySpot(e);
+      return at.x + at.y;
+    };
     const enemiesByDiag: Enemy[][] = Array.from({ length: diagonals }, () => []);
     for (const enemy of enemies) {
       if (!enemy.alive) continue;
@@ -721,6 +757,7 @@ export function initTowerDefenseGame(): void {
       const d = Math.min(diagonals - 1, Math.max(0, Math.floor(pos.x) + Math.floor(pos.y)));
       enemiesByDiag[d].push(enemy);
     }
+    for (const row of enemiesByDiag) if (row.length > 1) row.sort((a, b) => depth(a) - depth(b));
     let lastDiag = -1;
     forEachTileBackToFront(GRID_W, GRID_H, (x, y, i, diag) => {
       if (diag !== lastDiag) {

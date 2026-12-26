@@ -22,7 +22,8 @@ const TAU = Math.PI * 2;
 
 export const TOWER_COLORS: Record<TowerKind, string> = { bolt: '#f59e0b', blast: '#f43f5e', frost: '#38bdf8' };
 
-const STONE = '#77716a';
+/** Each order of tower quarries its own: neighbours in one grey stone ran together into a single block. */
+const TOWER_STONE: Record<TowerKind, string> = { bolt: '#85765f', frost: '#687c8c', blast: '#7c6664' };
 const KEEP_STONE = '#76808f';
 const NIGHT = '#0a0f1c';
 const SHADOW = 'rgba(5, 12, 22, 0.36)';
@@ -662,12 +663,13 @@ export function drawTower(c: Ctx, v: IsoView, look: TowerLook, x: number, y: num
   const p = isoProject(v, gx, gy);
   const body = blockHeight(level);
   const half = 0.31;
+  const stone = TOWER_STONE[kind];
   const pulse = 0.5 + 0.5 * Math.sin(clock * 4 + tile);
 
   // Two steps of plinth, the body, and a cornice that stands proud of it.
   cube(c, v, gx, gy, 0.42, 0, 2.4, '#5b564f');
   cube(c, v, gx, gy, 0.37, 2.4, 1.8, '#6a645c');
-  cube(c, v, gx, gy, half, 4.2, body, STONE);
+  cube(c, v, gx, gy, half, 4.2, body, stone);
   for (const side of ['left', 'right'] as const) {
     onWall(c, v, side, gx, gy, half, 4.2, w => {
       bricks(c, w, body, 4, 5.2, tile + (side === 'left' ? 0 : 57));
@@ -705,7 +707,14 @@ export function drawTower(c: Ctx, v: IsoView, look: TowerLook, x: number, y: num
     });
   }
   const deck = 4.2 + body;
-  cube(c, v, gx, gy, half + 0.05, deck, 2.2, shadeColor(STONE, 1.14));
+  cube(c, v, gx, gy, half + 0.05, deck, 2.2, shadeColor(stone, 1.14));
+  // The moon along the near edges of the cornice, which is what parts it from the tower behind.
+  const lip = [[gx - half - 0.05, gy + half + 0.05], [gx + half + 0.05, gy + half + 0.05], [gx + half + 0.05, gy - half - 0.05]].map(([ax, ay]) => isoProject(v, ax, ay));
+  c.strokeStyle = shadeColor(stone, 1.7);
+  c.lineWidth = 0.8;
+  c.beginPath();
+  lip.forEach((q, k) => (k ? c.lineTo(q.x, q.y - deck - 2.2) : c.moveTo(q.x, q.y - deck - 2.2)));
+  c.stroke();
   const z = deck + 2.2;
   const top = p.y - z;
 
@@ -743,7 +752,7 @@ export function drawTower(c: Ctx, v: IsoView, look: TowerLook, x: number, y: num
     }
   } else if (kind === 'blast') {
     // A bombard on an open roof, walled in by merlons.
-    merlons(c, v, gx, gy, half + 0.05, z, 3.2, 3, shadeColor(STONE, 1.1), true);
+    merlons(c, v, gx, gy, half + 0.05, z, 3.2, 3, shadeColor(stone, 1.1), true);
     const ax = Math.cos(look.aim);
     const ay = Math.sin(look.aim) * 0.5;
     const long = Math.hypot(ax, ay) || 1;
@@ -787,7 +796,7 @@ export function drawTower(c: Ctx, v: IsoView, look: TowerLook, x: number, y: num
         oval(c, '#fff1c4', mx + ax * 2, my + ay * 2, 2.6 * recoil, 2.2 * recoil);
       }
     }
-    merlons(c, v, gx, gy, half + 0.05, z, 3.2, 3, shadeColor(STONE, 1.1), false);
+    merlons(c, v, gx, gy, half + 0.05, z, 3.2, 3, shadeColor(stone, 1.1), false);
   } else {
     // An obelisk of ice, cut in facets, with a smaller one for each level after.
     glow(c, '150, 220, 255', p.x, top - 8, 15 + level * 2, 17 + level * 2, 0.42 + pulse * 0.14 + recoil * 0.4);

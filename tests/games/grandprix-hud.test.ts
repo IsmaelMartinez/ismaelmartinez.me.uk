@@ -27,4 +27,18 @@ describe('what is read while driving', () => {
     hud.update(s, 13);
     expect(hud.el.querySelector('.gp-times .down')!.textContent).toBe('');
   });
+
+  it('says news of one kind once, and small things only into a silence', () => {
+    const hud = createHud(STRINGS.en);
+    const said = (): string[] => [...hud.el.querySelectorAll('.gp-say p')].map(p => p.textContent!);
+    hud.murmur('Perfect apex');
+    hud.murmur('Perfect apex');
+    expect(said()).toEqual(['Perfect apex']);
+    hud.say('P9', 'good', 1, 'place');
+    hud.say('P8', 'good', 1, 'place');
+    hud.murmur('Perfect apex again');
+    expect(said()).toEqual(['Perfect apex', 'P8']);
+    hud.say('Final lap', 'good');
+    expect(said()).toContain('P8');
+  });
 });

@@ -77,9 +77,21 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const dress: Surfaces['dress'] = (m, extra) => {
     m.onBeforeCompile = s => {
       extra?.(s);
+      // Lifted off the surface towards the sun, whichever way its normal was drawn: the back of a board or a sheet of leaves was pushed into its own shadow, and crawled with it.
+      s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('vec4 shadowWorldPosition;', `shadowWorldNormal *= dot(shadowWorldNormal, ${sunDir}) < 0.0 ? -1.0 : 1.0;\nvec4 shadowWorldPosition;`));
+      // The shadows go round with the car, so out at the edge of them they come and go by degrees and not along a line.
+      s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 rim = abs(shadowCoord.xy - 0.5) * 2.0;\nreturn mix(1.0, shadow, shadowIntensity * smoothstep(1.0, 0.72, max(rim.x, rim.y)));'));
+      // At the edge of a triangle a sample stands outside it, where a colour, a finish or a normal carried on past its corners comes out negative or many times
+      // too strong, and one such pixel is a spark that bloom makes a blot of. These are read inside, and nothing gives back less than no light.
+      const inside = (code: string): string => code
+        .replace(/#include <((?:color|normal)_pars_(?:vertex|fragment))>/g, (_, chunk: 'color_pars_vertex') => THREE.ShaderChunk[chunk])
+        .replace(/(?<!centroid )varying (?=vec[34] vColor;|vec3 vNormal;|vec2 vFin;|float vMake;)/g, 'centroid varying ');
+      s.vertexShader = inside(s.vertexShader);
+      s.fragmentShader = inside(s.fragmentShader);
       s.fragmentShader = s.fragmentShader.replace(
         '#include <fog_fragment>',
         /* glsl */ `
+          gl_FragColor.rgb = clamp(gl_FragColor.rgb, 0.0, 60.0);
         #ifdef USE_FOG
           vec3 hazeDir = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
           float hazeSun = pow(max(dot(hazeDir, ${sunDir}), 0.0), 6.0);
@@ -226,7 +238,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // Rubber on the racing line: a broad stain with two darker wheel tracks.
         float off = d - vRoad.z;
         float stain = exp(-off * off / 5.2);
-        float tracks = exp(-pow((abs(off) - 0.84) / 0.34, 2.0));
+        float track_ = (abs(off) - 0.84) / 0.34, tracks = exp(-track_ * track_);
         float rubber = clamp(stain * 0.42 + tracks * 0.5, 0.0, 1.0) * (0.42 + 0.58 * vMore.x) * (0.8 + 0.4 * mid);
         float streak = texture2D(detail, vec2(vRoad.x * 0.006, d * 0.55)).r;
         rubber *= 0.72 + 0.56 * streak;
@@ -471,6 +483,12 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       )
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = vFin.x${wet ? ' * 0.6' : ''};`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y > 1.5 ? 0.0 : vFin.y;')
+      // Far enough off for its folds to be thinner than a pixel, a rail is one dull strip: its lit edges on their own break up into dashes that run along it.
+      .replace('#include <normal_fragment_maps>', /* glsl */ `
+        float fine_ = smoothstep(0.02, 0.08, abs(dFdy(vViewPosition.y))) * step(vFin.y, 1.5);
+        vec3 stood = (vec4(normal, 0.0) * viewMatrix).xyz;
+        if (vFin.y > 0.3 && abs(stood.y) < 0.995) normal = normalize((viewMatrix * vec4(stood.x, stood.y * (1.0 - fine_), stood.z, 0.0)).xyz);`)
+      .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 / max(1.0, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) / mix(60.0, 1.1, fine_));\n#include <opaque_fragment>')
       // A metalness of two is the mark of a lamp.
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * vec3(0.40, 0.32, 0.21) * indoors; if (vFin.y > 1.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }');
     shaded(s);
@@ -481,8 +499,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
     return dress(new THREE.MeshStandardMaterial({ name: 'boards', map, roughness: def.wet ? 0.3 : 0.55, side: THREE.DoubleSide, color: 0xdddddd }), s => {
-      // Seen from behind, a board is bare steel, not its own mirror image.
-      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.36, 0.37, 0.38) * (0.86 + 0.14 * step(0.12, fract(vMapUv.y * 24.0)));');
+      // Seen from behind, a board is bare steel on its battens, not its own mirror image; and dull, or it is the whitest thing in the picture.
+      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat rib_ = vMapUv.y * 24.0, ribPx = fwidth(rib_); if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.135, 0.140, 0.145) * (1.0 - 0.42 * smoothstep(0.10 + ribPx, 0.10, abs(fract(rib_) - 0.5)) * smoothstep(0.7, 0.2, ribPx));');
     });
   };
   const boardsMat = painted(boards);

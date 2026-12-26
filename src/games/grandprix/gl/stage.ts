@@ -83,6 +83,8 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     v.root.visible = !who || who.includes(k);
     for (const o of v.driver) o.visible = !(empty && who?.includes(k));
   });
+  /** A car out of the picture throws nothing up either. */
+  const there = (k: number): boolean => stage.fleet?.views[k].root.visible ?? true;
   let time = 0;
   let width = 1;
   let height = 1;
@@ -187,7 +189,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
       stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot);
       stage.fleet.views[player].head.visible = !rig.seated(me);
-      stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me));
+      stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me), there);
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
       const step = 92 / q.shadow;
       const u = spot.dot(across);

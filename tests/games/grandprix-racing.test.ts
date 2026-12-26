@@ -2,15 +2,16 @@
 import { describe, expect, it } from 'vitest';
 import { BOOST, newBody, newFooting, stepBody } from '../../src/games/grandprix/car';
 import { newForm, nextPace, sane } from '../../src/games/grandprix/form';
-import { createSession, putOnTrack, specFor, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { lanePath, pitSide } from '../../src/games/grandprix/pits';
+import { createSession, putOnTrack, revsOf, specFor, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
-import { buildTrack, type Track } from '../../src/games/grandprix/track';
+import { buildTrack, gapTo, type Track } from '../../src/games/grandprix/track';
 import { lineDriver } from './grandprix-policies';
 
 const DT = 1 / 120;
 const NONE = { steer: 0, throttle: 0, brake: 0, boost: false };
 const cache = new Map<string, Track>();
-const track = (id: 'kyalami' | 'monza' | 'interlagos' | 'estoril' | 'spa', wet = false): Track => {
+const track = (id: 'kyalami' | 'monza' | 'interlagos' | 'estoril' | 'spa' | 'imola', wet = false): Track => {
   const key = `${id}${wet}`;
   if (!cache.has(key)) cache.set(key, buildTrack(id, wet));
   return cache.get(key)!;
@@ -116,5 +117,185 @@ describe('pushing and shoving', () => {
     expect(me.vx).toBeLessThan(other.vx);
     expect(me.daze).toBeGreaterThan(0.5);
     expect(me.boost).toBeLessThan(0.7);
+  });
+});
+
+describe('the start', () => {
+  /** The revs held one way until the lights go, then flat out: how far the car has come in three seconds. */
+  const away = (hold: (revs: number) => boolean): { grade: string; far: number; boost: number } => {
+    const s = createSession(track('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 5 });
+    const me = s.cars[s.player];
+    const from = me.dist;
+    let grade = '';
+    while (s.time < 3) for (const e of tickSession(s, { ...NONE, throttle: s.phase === 'live' || hold(revsOf(me)) ? 1 : 0 }, DT)) if (e.type === 'launch') grade = e.grade;
+    return { grade, far: me.dist - from, boost: me.boost };
+  };
+
+  it('is worse with the revs too low or too high, by a car or two and not by the race', () => {
+    const good = away(r => r < 0.67);
+    const slow = away(() => false);
+    const wild = away(() => true);
+    expect([good.grade, slow.grade, wild.grade]).toEqual(['perfect', 'slow', 'wild']);
+    for (const bad of [slow, wild]) {
+      expect(good.far - bad.far).toBeGreaterThan(3);
+      expect(good.far - bad.far).toBeLessThan(12);
+      expect(good.boost).toBeGreaterThan(bad.boost);
+    }
+  });
+
+  it('can be got right by tapping a key a fifth of a second late', () => {
+    let right = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = createSession(track('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed });
+      const seen: number[] = Array(21 + (seed % 7)).fill(0);
+      let on = false;
+      for (let k = 0; k < 120 * 9 && s.phase === 'grid'; k++) {
+        seen.push(revsOf(s.cars[s.player]));
+        const r = seen.shift()!;
+        on = r > 0.72 ? false : r < 0.62 || on;
+        if (tickSession(s, { ...NONE, throttle: on ? 1 : 0 }, DT).some(e => e.type === 'launch' && e.grade === 'perfect')) right++;
+      }
+    }
+    expect(right).toBeGreaterThan(24);
+  });
+});
+
+describe('a car in the way', () => {
+  it.each(['monza', 'imola'] as const)('is seen in time and driven round, wherever it has stopped: %s', id => {
+    const t = track(id);
+    let struck = 0;
+    for (let q = 0; q < 12; q++) {
+      const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'pro', seed: q + 1 });
+      s.phase = 'live';
+      s.time = 20;
+      const me = s.cars[s.player];
+      const at = ((q + 0.5) * t.length) / 12;
+      putOnTrack(t, me, at, t.line[Math.round(at / 2) % t.n] + ((q % 5) - 2));
+      s.cars.forEach((c, k) => {
+        if (k === s.player) return;
+        const back = (at - 260 - (k % 15) * 22 + t.length) % t.length;
+        putOnTrack(t, c, back, t.line[Math.floor(back / 2) % t.n]);
+        c.vx = c.profile[c.place.i] * 0.95;
+        c.offset = 0;
+        c.gear = 5;
+      });
+      const by = new Set<number>();
+      for (let k = 0; k < 120 * 8; k++) {
+        me.vx = me.vy = 0;
+        for (const e of tickSession(s, { ...NONE, brake: 1 }, DT)) if (e.type === 'hit' && e.other !== undefined && e.force > 0.3) by.add(e.other);
+      }
+      struck += by.size;
+    }
+    // Fifteen cars go by twelve times over. One in fifteen used to run into it, and hard.
+    expect(struck).toBeLessThan(5);
+  });
+
+  it('spins one way and does not change its mind', () => {
+    const t = track('monza');
+    for (let q = 0; q < 24; q++) {
+      const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-2), difficulty: 'pro', seed: 1 });
+      s.phase = 'live';
+      s.time = 20;
+      const c = s.cars[1 - s.player];
+      putOnTrack(t, s.cars[s.player], 10, 0);
+      putOnTrack(t, c, 60 + (q * t.length) / 24, 0);
+      c.vx = 30;
+      c.twirl = 1.9;
+      let was = c.a;
+      for (let k = 0; k < 230; k++) {
+        tickSession(s, NONE, DT);
+        expect(Math.abs(Math.atan2(Math.sin(c.a - was), Math.cos(c.a - was)))).toBeLessThan(0.12);
+        was = c.a;
+      }
+    }
+  });
+});
+
+describe('wheel to wheel', () => {
+  const beside = (vy: number, steer = 0.12): { s: Session; hits: number; hard: number } => {
+    const s = createSession(track('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-2), difficulty: 'rookie', seed: 1, toll: 'damage' });
+    s.phase = 'live';
+    s.time = 20;
+    const me = s.cars[s.player];
+    const other = s.cars[1 - s.player];
+    putOnTrack(s.track, me, 300, 0);
+    putOnTrack(s.track, other, 300, -2.1);
+    me.vx = other.vx = 60;
+    me.gear = other.gear = 5;
+    me.vy = -vy;
+    let [hits, hard] = [0, 0];
+    for (let k = 0; k < 120; k++) {
+      // Leant on for a whole second.
+      other.vx = me.vx;
+      other.place.s = me.place.s;
+      for (const e of tickSession(s, { ...NONE, throttle: 1, steer: -steer }, DT)) if (e.type === 'hit') [hits, hard] = [hits + 1, Math.max(hard, e.force)];
+    }
+    return { s, hits, hard };
+  };
+  it('rubbing leaves no mark, and a real swipe does', () => {
+    const soft = beside(0);
+    expect(soft.hits).toBeGreaterThan(0);
+    expect(soft.hard).toBeLessThan(0.45);
+    expect(Math.min(...Object.values(soft.s.cars[soft.s.player].health.parts))).toBeGreaterThan(0.9);
+    // Not even kept up for a second with the wheel hard over, which used to take a wheel half off.
+    const push = beside(0, 0.7);
+    expect(Math.min(...Object.values(push.s.cars[push.s.player].health.parts))).toBeGreaterThan(0.75);
+    const hard = beside(9);
+    expect(hard.hard).toBeGreaterThan(0.6);
+    expect(Math.min(...Object.values(hard.s.cars[hard.s.player].health.parts))).toBeLessThan(0.9);
+  });
+});
+
+describe('the wrong way and the flag', () => {
+  it('turns a lost driver round, moving or not', () => {
+    const s = createSession(track('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-1), difficulty: 'rookie', seed: 1 });
+    s.phase = 'live';
+    const me = s.cars[s.player];
+    putOnTrack(s.track, me, 600, 0);
+    me.a += Math.PI;
+    let back = false;
+    for (let k = 0; k < 120 * 4 && !back; k++) back = tickSession(s, { ...NONE, throttle: 1 }, DT).some(e => e.type === 'reset');
+    expect(back).toBe(true);
+    expect(Math.cos(me.a - Math.atan2(s.track.tz[me.place.i], s.track.tx[me.place.i]))).toBeGreaterThan(0.99);
+  });
+
+  it('gets a car out of the pit lane that has turned round in it, but not one that waits there', () => {
+    const waits = (turned: number): boolean => {
+      const s = createSession(track('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-1), difficulty: 'rookie', seed: 1 });
+      s.phase = 'live';
+      const me = s.cars[s.player];
+      let back = false;
+      for (let k = 0; k < 120 * 3 && !back; k++) {
+        // Held where it is, as by the car in front.
+        putOnTrack(s.track, me, s.track.length - 60, pitSide(s.track) * lanePath(s.track, -60));
+        me.a += turned;
+        me.pit = { phase: 'in', left: 0, total: 0, jobs: [] };
+        me.vx = me.vy = 0;
+        back = tickSession(s, { ...NONE, throttle: 1 }, DT).some(e => e.type === 'reset');
+      }
+      return back;
+    };
+    expect(waits(Math.PI)).toBe(true);
+    expect(waits(0)).toBe(false);
+  });
+
+  it('takes the car over at the line without a jerk', () => {
+    const s = createSession(track('monza'), { mode: 'race', laps: 1, entries: entriesOf(newCareer()).slice(-1), difficulty: 'rookie', seed: 1 });
+    s.phase = 'live';
+    const me = s.cars[s.player];
+    putOnTrack(s.track, me, s.track.length - 5, 2);
+    me.dist = s.track.length - 5;
+    me.lap = 0;
+    me.vx = 60;
+    me.gear = 5;
+    me.a += 0.2;
+    let was = me.a;
+    for (let k = 0; k < 200; k++) {
+      tickSession(s, NONE, DT);
+      expect(Math.abs(me.a - was)).toBeLessThan(0.02);
+      was = me.a;
+    }
+    expect(me.finished).toBeGreaterThan(0);
+    expect(Math.abs(gapTo(me.place.s, 0, s.track.length))).toBeGreaterThan(10);
   });
 });

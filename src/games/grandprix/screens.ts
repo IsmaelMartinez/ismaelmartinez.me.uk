@@ -37,6 +37,25 @@ export function table(T: Strings, rows: Row[], rival: string | null): HTMLElemen
       h('td', {}, String(k + 1)), h('td', {}, chip(r.team), r.id === PLAYER.id ? T.you : driverById(r.id).name), h('td', {}, r.value)))));
 }
 
+/**
+ * A whole field in two columns. On a phone on its side they are the first five and the five round the player,
+ * or the next five when the player is already among the first, so that neither column stands half empty.
+ */
+export function field(T: Strings, rows: Row[], rival: string | null): HTMLElement {
+  const at = rows.findIndex(r => r.id === PLAYER.id);
+  const half = Math.ceil(rows.length / 2);
+  const second = Math.max(5, Math.min(at - 2, rows.length - 5));
+  const part = (from: number, to: number): HTMLElement => {
+    const t = table(T, rows, rival);
+    t.querySelectorAll('tr').forEach((r, k) => {
+      r.classList.remove('far');
+      r.hidden = k < from || k >= to;
+    });
+    return t;
+  };
+  return h('div', {}, h('div', { class: 'gp-cols gp-full' }, part(0, half), part(half, rows.length)), h('div', { class: 'gp-cols gp-brisk' }, part(0, 5), part(second, second + 5)));
+}
+
 export function loading(title: string): { el: HTMLElement; set(f: number): void } {
   const bar = h('i');
   return { el: screen('gp-load', h('h2', {}, title), h('div', { class: 'gp-bar' }, bar)), set: f => (bar.style.width = `${Math.round(f * 100)}%`) };
@@ -65,7 +84,7 @@ export function title(T: Strings, career: Career | null, a: Actions): HTMLElemen
 }
 
 export function ask(text: string, yes: string, no: string, onYes: Go, onNo: Go): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px' }, h('h2', { style: 'font-size:40px' }, text), button(no, onNo, 'main'), button(yes, onYes)));
+  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px' }, h('h2', { style: 'font-size:40px' }, text), button(no, onNo, 'main back'), button(yes, onYes)));
 }
 
 const head = (big: string, small = '', right: Child = null): HTMLElement => h('header', { class: 'gp-head' }, h('div', {}, h('h2', {}, big), small ? h('p', {}, small) : null), right);
@@ -131,20 +150,15 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
         news, raceOptions(T, set, () => {
           a.change();
           tell();
-        })),
-      h('div', { class: 'gp-col' }, duel, h('h3', {}, T.standings), rows, record.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(record)) : null)),
-    foot(button(T.qualify, a.qualify, 'main'), button(T.skip, a.skip), button(T.back, a.back))));
+        }), record.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(record)) : null),
+      h('div', { class: 'gp-col' }, duel, h('h3', {}, T.standings), rows)),
+    foot(button(T.qualify, a.qualify, 'main'), button(T.skip, a.skip), button(T.back, a.back, 'back'))));
 }
 
 /** `clear` is how far ahead of the second car a pole was, in seconds. */
 export function grid(T: Strings, id: CircuitId, rows: Row[], rival: string | null, clear: number, go: Go): HTMLElement {
   const n = rows.findIndex(r => r.id === PLAYER.id) + 1;
-  const half = Math.ceil(rows.length / 2);
-  const right = table(T, rows, rival);
-  const left = table(T, rows, rival);
-  left.querySelectorAll('tr').forEach((r, k) => (r.hidden = k >= half));
-  right.querySelectorAll('tr').forEach((r, k) => (r.hidden = k < half));
-  return screen('gp-side', h('div', { class: 'gp-panel' }, head(n === 1 ? T.pole : fill(T.gridPos, { n }), `${CIRCUITS[id].name} · ${T.grid}`, n === 1 ? h('p', { class: 'gp-big' }, delta(-clear)) : null), h('div', { class: 'gp-cols' }, left, right), foot(button(T.toGrid, go, 'main'))));
+  return screen('gp-side', h('div', { class: 'gp-panel' }, head(n === 1 ? T.pole : fill(T.gridPos, { n }), `${CIRCUITS[id].name} · ${T.grid}`, n === 1 ? h('p', { class: 'gp-big' }, delta(-clear)) : null), field(T, rows, rival), foot(button(T.toGrid, go, 'main'))));
 }
 
 /** `c` is the career after the round. */
@@ -160,36 +174,32 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
     news.push(h('div', { class: `gp-duel ${round.duel}` }, h('strong', {}, fill(round.duel === 'won' ? T.duelWon : T.duelLost, { name })),
       pips(score, RIVAL_TARGET), h('p', {}, [score ? fill(score > 0 ? T.duelUp : T.duelDown, { n: Math.abs(score) }) : '', say].filter(Boolean).join('. '))));
   }
-  const half = Math.ceil(rows.length / 2);
-  const parts = [table(T, rows, rival), table(T, rows, rival)];
-  parts.forEach((p, q) => p.querySelectorAll('tr').forEach((r, k) => (r.hidden = q ? k < half : k >= half)));
   return screen('gp-side', h('div', { class: 'gp-panel' },
-    head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), `${CIRCUITS[id].name} · ${T.result}`), news, h('div', { class: 'gp-cols' }, parts), foot(buttons)));
+    head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), `${CIRCUITS[id].name} · ${T.result}`), news, field(T, rows, rival), foot(buttons)));
 }
 
 /** `level` is what the season was raced at. */
 export function seasonEnd(T: Strings, c: Career, level: Difficulty, next: Go, back: Go): HTMLElement {
   const rows = standings(c).map(s => ({ id: s.id, team: s.team, value: String(s.points) }));
   const n = rows.findIndex(r => r.id === PLAYER.id) + 1;
-  const parts = [table(T, rows, null), table(T, rows, null)];
-  parts.forEach((p, q) => p.querySelectorAll('tr').forEach((r, k) => (r.hidden = q ? k < 8 : k >= 8)));
   const { wins, podiums, poles } = honours(c);
-  return screen('gp-side', h('div', { class: 'gp-panel' }, head(n === 1 ? T.champion : fill(T.seasonDone, { n }), T.standings, h('p', {}, `${T.titles} ${c.titles + (n === 1 ? 1 : 0)}`)),
+  const titles = c.titles + (n === 1 ? 1 : 0);
+  return screen('gp-side', h('div', { class: 'gp-panel' }, head(n === 1 ? T.champion : fill(T.seasonDone, { n }), T.standings, titles ? h('p', {}, `${T.titles} ${titles}`) : null),
     facts([[T.wins, String(wins)], [T.podiums, String(podiums)], [T.poles, String(poles)]]),
     n === 1 ? h('p', { class: 'gp-ahead' }, level === 'ace' ? T.reignAce : fill(T.reign, { level: T[harder(level)] })) : null,
-    h('div', { class: 'gp-cols' }, parts), foot(button(T.nextYear, next, 'main'), button(T.toMenu, back))));
+    field(T, rows, null), foot(button(T.nextYear, next, 'main'), button(T.toMenu, back))));
 }
 
 // ---- the scenes between the race and its table ----
 
 /** The words over a scene. It covers the picture, so a press anywhere goes on. */
-const scene = (T: Strings, touch: boolean, cls: string, ...kids: Child[]): HTMLElement =>
-  h('section', { class: `gp-screen gp-scene ${cls}` }, h('div', { class: 'gp-lower' }, kids), h('button', { type: 'button', class: 'gp-on' }, touch ? T.tap : T.anyKey));
+const scene = (T: Strings, hands: Hands, cls: string, ...kids: Child[]): HTMLElement =>
+  h('section', { class: `gp-screen gp-scene ${cls}` }, h('div', { class: 'gp-lower' }, kids), h('button', { type: 'button', class: 'gp-on' }, { touch: T.tap, pad: T.anyButton, keys: T.anyKey }[hands]));
 
 /** The first three, in the order they stand on the steps. */
-export function podiumCard(T: Strings, id: CircuitId, first: { id: string; team: TeamId }[], touch: boolean): HTMLElement {
+export function podiumCard(T: Strings, id: CircuitId, first: { id: string; team: TeamId }[], hands: Hands): HTMLElement {
   const n = first.findIndex(q => q.id === PLAYER.id) + 1;
-  return scene(T, touch, 'gp-fete',
+  return scene(T, hands, 'gp-fete',
     h('div', { class: 'gp-call' }, h('h2', {}, n === 1 ? T.won : T.podium), h('p', {}, CIRCUITS[id].name)),
     h('ol', {}, [2, 1, 3].filter(k => first[k - 1]).map(k => {
       const q = first[k - 1];
@@ -201,9 +211,9 @@ export function podiumCard(T: Strings, id: CircuitId, first: { id: string; team:
 const share = (v: number): number => Math.round(clamp01((v - 0.955) / 0.075) * 100);
 const clamp01 = (v: number): number => Math.min(1, Math.max(0.08, v));
 
-export function seatCard(T: Strings, from: TeamId, to: TeamId, touch: boolean): HTMLElement {
+export function seatCard(T: Strings, from: TeamId, to: TeamId, hands: Hands): HTMLElement {
   const bar = (label: string, was: number, now: number): HTMLElement => h('div', { class: 'gp-was' }, h('span', {}, label), h('div', {}, h('i', { style: `width:${share(now)}%` }), h('b', { style: `width:${share(was)}%` })));
-  return scene(T, touch, 'gp-seat', h('div', { class: 'gp-call' }, h('h2', {}, T.newSeat), h('p', {}, chip(from), TEAMS[from].name, ' \u2192 ', chip(to), h('strong', {}, TEAMS[to].name))),
+  return scene(T, hands, 'gp-seat', h('div', { class: 'gp-call' }, h('h2', {}, T.newSeat), h('p', {}, chip(from), TEAMS[from].name, ' \u2192 ', chip(to), h('strong', {}, TEAMS[to].name))),
     h('div', { class: 'gp-bars' }, bar(T.speed, TEAMS[from].power, TEAMS[to].power), bar(T.grip, TEAMS[from].grip, TEAMS[to].grip)));
 }
 
@@ -212,9 +222,9 @@ const trophy = (): SVGElement => svg('svg', { viewBox: '0 0 64 72', class: 'gp-c
   svg('path', { d: 'M12 6h40c0 24-6 36-16 39v9h-8v-9C18 42 12 30 12 6z', fill: '#f3c21b' }), svg('path', { d: 'M18 9h7c0 16 2 26 6 33-9-4-13-16-13-33z', fill: '#ffe9a0' }),
   svg('path', { d: 'M20 54h24l4 12H16z', fill: '#c98f1c' }));
 
-export function titleCard(T: Strings, c: Career, touch: boolean): HTMLElement {
+export function titleCard(T: Strings, c: Career, hands: Hands): HTMLElement {
   const { wins, podiums, poles } = honours(c);
-  return scene(T, touch, 'gp-crown', trophy(), h('div', { class: 'gp-call' }, h('h2', {}, T.champion), h('p', {}, `${T.titles} ${c.titles + 1}`)), facts([[T.wins, String(wins)], [T.podiums, String(podiums)], [T.poles, String(poles)]]));
+  return scene(T, hands, 'gp-crown', trophy(), h('div', { class: 'gp-call' }, h('h2', {}, T.champion), h('p', {}, `${T.titles} ${c.titles + 1}`)), facts([[T.wins, String(wins)], [T.podiums, String(podiums)], [T.poles, String(poles)]]));
 }
 
 /** A car from the side in its team's colours: enough to tell one from another. */
@@ -233,7 +243,7 @@ const profile = (id: TeamId): SVGElement => {
 /** The eight cars to choose from: what each is good for, and how hard a day it makes. */
 export function cars(T: Strings, chosen: TeamId, pick: (t: TeamId) => void, back: Go): HTMLElement {
   const bar = (label: string, v: number): HTMLElement => h('div', { class: 'gp-stat' }, h('span', {}, label), h('div', {}, h('i', { style: `width:${share(v)}%` })));
-  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.pickCar, T.single, button(T.back, back)),
+  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.pickCar, T.single, button(T.back, back, 'back')),
     h('div', { class: 'gp-garage' }, TEAM_IDS.map(id => {
       const q = TEAMS[id];
       const level = q.rank <= 3 ? T.easy : q.rank <= 6 ? T.fair : T.hard;
@@ -289,7 +299,7 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
   open(chosen);
   requestAnimationFrame(() => cards[SEASON.indexOf(chosen)].scrollIntoView({ block: 'nearest' }));
   return screen('gp-solid', h('div', { class: 'gp-panel' },
-    head(title_, T.pickCircuit, button(T.back, back)),
+    head(title_, T.pickCircuit, button(T.back, back, 'back')),
     h('div', { class: 'gp-shelf' }, h('div', { class: 'gp-circuits' }, cards),
       h('div', { class: 'gp-brief' }, map, name, info, times ? prizes : null, extras?.(() => open(now)), start))));
 }
@@ -329,7 +339,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go): 
       row(T.gears, 'manual', [[false, T.auto], [true, T.manual]]),
       row(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]),
       row(T.quality, 'quality', [['low', T.low], ['medium', T.medium], ['high', T.high]]),
-      button(T.back, back, 'main'))));
+      button(T.back, back, 'main back'))));
 }
 
 export type Hands = 'keys' | 'pad' | 'touch';
@@ -362,7 +372,7 @@ export function howTo(T: Strings, hands: Hands, back: Go): HTMLElement {
   const more = (name: string, ...kids: Child[]): HTMLElement => h('details', { class: 'gp-more' }, h('summary', {}, name), kids);
   const card = (kind: 'boost' | 'slide' | 'pits', name: string, text: string): HTMLElement => h('div', { class: 'gp-lesson' }, lesson(kind), h('h3', {}, name), h('p', {}, text));
   const pit = hands === 'keys' ? 'T' : hands === 'pad' ? '\u2191' : T.btnPit;
-  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:900px' }, head(T.how, '', button(T.back, back, 'main')),
+  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:900px' }, head(T.how, '', button(T.back, back, 'main back')),
     h('div', { class: 'gp-col' }, hands === 'touch' ? thumbs(T) : hands === 'pad' ? pad : board),
     h('div', { class: 'gp-lessons' }, card('boost', T.kBoost, T.boostNote), card('slide', T.howSlides, T.slideNote), card('pits', T.howPits, fill(T.pitsNote, { key: pit }))),
     h('div', { class: 'gp-col', style: 'gap:6px' },

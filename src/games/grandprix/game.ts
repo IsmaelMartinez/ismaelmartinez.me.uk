@@ -115,8 +115,15 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let boosts = 0;
   let boosting = false;
   let nag = 0;
+  /** Seconds to leave the player alone after calling them in. It doubles, for whoever has decided to stay out. */
+  let calls = 22;
   let spins = 0;
   let toldPits = false;
+  /** The place last told, and when to tell the next: cars that swap back and forth are news once it is settled. */
+  let told = 0;
+  let tell = 0;
+  /** The last knock felt: cars that lean on each other touch at every step. */
+  const knock = { at: -9, force: 0 };
   let hands: 'keys' | 'pad' | 'touch' = 'keys';
 
   // ---- hands ----
@@ -124,6 +131,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   const tapped = new Set<string>();
   const touch: Touch = { steer: 0, gas: false, brake: false, boost: false, active: false, auto: settings.autoGas };
   let padWas: number[] = [];
+  let pushed = '';
   const driving = (): boolean => Boolean(run && run.kind !== 'demo' && !paused && holder.childElementCount === 0);
   const pressed = (a: keyof typeof KEYS, code: string): boolean => (KEYS[a] as readonly string[]).includes(code);
   listenUntilSwap(window, 'keydown', e => {
@@ -148,9 +156,14 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       }
       return;
     }
-    if (pressed('pause', e.code) && paused) {
+    holding('keys');
+    if (pressed('pause', e.code)) {
       e.preventDefault();
-      resume();
+      if (!e.repeat) goBack();
+    } else if (e.code === 'Enter' && !holder.contains(document.activeElement)) {
+      // A press on bare floor took the keyboard away: it is given back before it is used.
+      e.preventDefault();
+      moveFocus(e.code);
     } else if (/^Arrow/.test(e.code)) {
       e.preventDefault();
       moveFocus(e.code);
@@ -168,6 +181,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   /** The hints name what the player is actually holding. */
   function holding(what: typeof hands): void {
     hands = what;
+    root.classList.toggle('gp-pad', what === 'pad');
     // What is left to the thumbs, the automatic throttle above all, is theirs only while they drive.
     touch.active = what === 'touch';
     hud.keys({ keys: T.space, pad: 'B', touch: '' }[what], { keys: 'T', pad: '\u2191', touch: '' }[what]);
@@ -206,11 +220,18 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     else if (pressed('down', code)) tapped.add('down');
   }
 
+  /** The way back out of a screen: its own button if it has one, or into the race from the pause menu. */
+  function goBack(): void {
+    const b = holder.querySelector<HTMLElement>('.gp-btn.back');
+    if (b) b.click();
+    else if (paused) resume();
+  }
+
   /** Arrow keys walk the buttons by where they are on screen. */
   function moveFocus(code: string): void {
     const all = [...holder.querySelectorAll<HTMLElement>('button, summary')].filter(b => b.offsetParent);
     const from = document.activeElement as HTMLElement | null;
-    if (!from || !all.includes(from)) return void all[0]?.focus();
+    if (!from || !all.includes(from)) return void (all.find(b => b.classList.contains('main')) ?? all[0])?.focus();
     const a = from.getBoundingClientRect();
     const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[code] ?? [0, 0];
     let best: HTMLElement | null = null;
@@ -243,15 +264,26 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const now = g.buttons.map(b => b.value);
     const down = (k: number): boolean => (now[k] ?? 0) > 0.5 && (padWas[k] ?? 0) <= 0.5;
     const menu = !driving();
+    if (now.some((_, k) => down(k))) holding('pad');
     if (down(9)) {
-      if (menu && paused) resume();
+      if (scene) onward();
+      else if (menu && paused) goBack();
       else if (!menu) pause();
     } else if (menu) {
-      if (down(12)) moveFocus('ArrowUp');
-      if (down(13)) moveFocus('ArrowDown');
-      if (down(14)) moveFocus('ArrowLeft');
-      if (down(15)) moveFocus('ArrowRight');
-      if (down(0)) (document.activeElement as HTMLElement | null)?.click();
+      // The stick walks the buttons as the cross does, one step to a push.
+      const [x, y] = g.axes;
+      const push = Math.abs(x) > 0.6 || Math.abs(y) > 0.6 ? (Math.abs(x) > Math.abs(y) ? (x < 0 ? 'ArrowLeft' : 'ArrowRight') : y < 0 ? 'ArrowUp' : 'ArrowDown') : '';
+      const way = down(12) ? 'ArrowUp' : down(13) ? 'ArrowDown' : down(14) ? 'ArrowLeft' : down(15) ? 'ArrowRight' : push !== pushed ? push : '';
+      if (push || Math.hypot(x, y) < 0.4) pushed = push;
+      if (way) holding('pad');
+      if (scene) {
+        if (now.some((_, k) => down(k))) onward();
+      } else if (way) moveFocus(way);
+      else if (down(0)) {
+        const at = document.activeElement as HTMLElement | null;
+        if (at && holder.contains(at)) at.click();
+        else moveFocus('');
+      } else if (down(1)) goBack();
     } else {
       if (now.some(v => v > 0.5) || Math.abs(g.axes[0] ?? 0) > 0.4) holding('pad');
       if (down(12)) box();
@@ -426,7 +458,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     flash = 0;
     fade = 0;
     nag = clock + INTRO;
+    calls = 22;
     spins = 0;
+    told = s.cars[s.player].position;
+    tell = 0;
     stage!.rig.view = settings.view;
     stage!.cut();
     if (kind === 'demo') {
@@ -534,7 +569,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       case 'lap': {
         if (e.car !== s.player) break;
         if (!e.clean) hud.say(T.voidLap, 'bad', 2.6);
-        else if (s.mode !== 'race' || e.best) lapDone(e.time);
+        // The first lap of a race is always the fastest so far, and at the flag there is better to say.
+        else if (s.mode !== 'race' || (e.best && me.lap > 1 && !me.finished)) lapDone(e.time);
         if (s.mode === 'race' && me.lap + 1 === s.laps) {
           hud.say(T.lastLap, 'good', 3.2);
           const them = s.cars.findIndex(c => c.entry.driver.id === rival);
@@ -579,6 +615,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         if (e.position <= 3 && heard) music.play('podium');
         break;
       case 'hit':
+        if (clock - knock.at < 0.22 && e.force < knock.force * 1.4 + 0.05) break;
+        knock.at = clock;
+        knock.force = e.force;
         sound.hit(e.force, e.wall);
         stage!.rig.kick(e.force * 0.9);
         rumble(Math.min(1, e.force * 1.3), 90 + 220 * e.force);
@@ -586,14 +625,17 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         break;
       case 'pass': {
         const foe = s.cars[e.car].entry.driver.id === rival;
-        if (foe) hud.say(fill(e.gained ? T.beatRival : T.lostRival, { name: name(e.car) }), e.gained ? 'good' : 'bad', 2);
-        else hud.say(fill(T.gainedPos, { n: me.position }), e.gained ? 'good' : 'bad', 1.1);
-        if (e.gained) sound.chime(foe);
+        if (foe) {
+          hud.say(fill(e.gained ? T.beatRival : T.lostRival, { name: name(e.car) }), e.gained ? 'good' : 'bad', 2, 'place');
+          if (e.gained) sound.chime(true);
+          told = me.position;
+          tell = 0;
+        } else tell = clock + 0.5;
         break;
       }
       case 'apex':
         if (e.grade === 'perfect') {
-          hud.say(T.perfect, '', 0.8);
+          hud.murmur(T.perfect, 0.8);
           sound.chime(true);
         }
         break;
@@ -608,6 +650,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         sound.hit(1, true);
         stage!.rig.kick(1);
         nag = clock + 2.6;
+        calls = 22;
         break;
       }
       case 'pit':
@@ -615,6 +658,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         if (e.car !== s.player) break;
         if (e.phase === 'in') hud.say(me.boxing ? T.pitMark : T.inPits, '', 1.8);
         if (e.phase === 'go') {
+          calls = 22;
           hud.say(touch.active && touch.auto ? T.pitGo : fill(T.pitGas, { key: gasKey() }), 'good', 1.6);
         }
         break;
@@ -649,6 +693,15 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       saveSettings(settings);
     }
     boosting = me.boosting;
+    if (tell && clock > tell) {
+      tell = 0;
+      if (me.position !== told && s.phase === 'live') {
+        const up = me.position < told;
+        hud.say(fill(T.gainedPos, { n: me.position }), up ? 'good' : 'bad', 1.2, 'place');
+        if (up) sound.chime(false);
+      }
+      told = me.position;
+    }
     if (s.phase !== 'live' || me.pit) return;
     // Which side to be on, in time to get there.
     const togo = laneOf(s.track).off - fromLine(s.track, me.place.s);
@@ -658,7 +711,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (clock < nag) return;
     if (s.wear && !me.boxing && s.laps - me.lap > 1 && (wantsPit(me.health) || me.health.tyres < 0.28)) {
       hud.say(fill(wantsPit(me.health) ? T.carHurt : T.tyresWorn, { key: keyFor('pit') }), 'bad', 3);
-      nag = clock + 22;
+      nag = clock + calls;
+      calls *= 2;
     } else if (!settings.knowsBoost && me.boost > 0.3 && me.vx > 45 && Math.abs(me.steer) < 0.15 && !me.boosting) {
       hud.say(fill(T.boostReady, { key: keyFor('boost') }), 'good', 3);
       nag = clock + 14;
@@ -766,7 +820,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   function podium(r: Run, top: number[], next: () => void): void {
     const { cars, player } = r.s;
     const first = top.map(k => ({ id: cars[k].entry.driver.id, team: cars[k].entry.team }));
-    roll(stage!.podium(cars, player, top, CIRCUITS[r.id].name), player, screens.podiumCard(T, r.id, first, hands === 'touch'), next);
+    roll(stage!.podium(cars, player, top, CIRCUITS[r.id].name), player, screens.podiumCard(T, r.id, first, hands), next);
     sound.cheer(1.6);
   }
   /** The field in the cars it has now, which may not be the ones it raced. */
@@ -777,7 +831,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
   function newSeat(r: Run, c: Career, from: TeamId, to: TeamId, next: () => void): void {
     const { player } = r.s;
-    roll(stage!.show(reseated(r.s.cars, player, c), player), player, screens.seatCard(T, from, to, hands === 'touch'), next);
+    roll(stage!.show(reseated(r.s.cars, player, c), player), player, screens.seatCard(T, from, to, hands), next);
     audio.playSfx('score');
   }
   /** The champion on the top step, with the season's second and third. */
@@ -785,7 +839,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const { cars, player } = run!.s;
     const now = reseated(cars, player, c);
     const top = standings(c).slice(0, 3).map(q => now.findIndex(k => k.entry.driver.id === q.id));
-    roll(stage!.podium(now, player, top, T.champion), player, screens.titleCard(T, c, hands === 'touch'), next);
+    roll(stage!.podium(now, player, top, T.champion), player, screens.titleCard(T, c, hands), next);
     audio.playSfx('score');
     sound.cheer(1.6);
   }

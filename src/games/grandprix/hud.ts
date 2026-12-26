@@ -33,7 +33,10 @@ export interface Hud {
   aim(target: number | null, aims?: Aim[]): void;
   /** `live` is how far the lap is up or down on the best one at this very spot. */
   update(s: Session, now: number, live?: number | null): void;
-  say(text: string, kind?: '' | 'big' | 'good' | 'bad', last?: number): void;
+  /** A line with a `slot` takes the place of the one said there before it, so that news of one kind never stacks. */
+  say(text: string, kind?: '' | 'big' | 'good' | 'bad', last?: number, slot?: string): void;
+  /** The same for what can go unsaid: only when nothing else is up. */
+  murmur(text: string, last?: number): void;
   hush(): void;
   /** What to press for the boost and the pits on the device in hand. */
   keys(boost: string, pit: string): void;
@@ -82,7 +85,7 @@ export function createHud(T: Record<string, string>): Hud {
   const revs = h('div', { class: 'revs' }, Array.from({ length: 16 }, () => h('i')));
   const boostBar = h('i');
   const boostKey = h('kbd');
-  const boost = h('div', { class: 'boost' }, boostBar);
+  const boost = h('div', { class: 'boost' }, boostBar, h('em', {}, T.draft));
   const boostRow = h('div', { class: 'gp-boost' }, h('span', {}, T.kBoost), boostKey, boost);
   const dash = h('div', { class: 'gp-dash' }, h('div', { class: 'speed' }, speed, h('span', {}, 'km/h'), gear), revs, boostRow);
   // The car from above, each part in the colour of its health.
@@ -111,6 +114,7 @@ export function createHud(T: Record<string, string>): Hud {
   let slow = 0;
   let lit = -1;
   let splitUntil = 0;
+  let towed = 0;
   let clockNow = 0;
   /** The gap to the rival over the last couple of seconds, which is what says whether it is closing. */
   let gaps: number[] = [];
@@ -211,6 +215,9 @@ export function createHud(T: Record<string, string>): Hud {
       }
       boostBar.style.transform = `scaleX(${me.boost.toFixed(3)})`;
       boostRow.classList.toggle('go', me.boosting);
+      // The tow comes and goes by the metre; the word for it does not.
+      if (me.tow > 0.25) towed = now + 0.6;
+      boostRow.classList.toggle('tow', now < towed && !me.boosting);
       boostRow.classList.toggle('full', me.boost > 0.3 && !me.boosting);
       dots.forEach((d, k) => d.setAttribute('transform', `translate(${s.cars[k].x.toFixed(1)} ${s.cars[k].z.toFixed(1)})`));
 
@@ -290,11 +297,15 @@ export function createHud(T: Record<string, string>): Hud {
         chip.classList.toggle('behind', g < 0);
       }
     },
-    say(text, kind = '', last = 1.6) {
-      const p = h('p', { class: kind }, text);
+    say(text, kind = '', last = 1.6, slot = '') {
+      const p = h('p', { class: kind, 'data-slot': slot }, text);
+      if (slot) says.querySelector(`[data-slot="${slot}"]`)?.remove();
       while (says.children.length > 2) says.firstElementChild!.remove();
       says.append(p);
       setTimeout(() => p.remove(), last * 1000);
+    },
+    murmur(text, last) {
+      if (!says.children.length || says.querySelector(':scope > [data-slot="soft"]:only-child')) this.say(text, '', last, 'soft');
     },
     keys(b, p) {
       put(boostKey, b);

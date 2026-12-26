@@ -59,7 +59,7 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     const L = laneOf(t);
     const u = fromLine(t, c.place.s);
     const calling = (c.boxing && u > L.off - 260 && u < 0) || c.pit;
-    if (calling && (c.pit || u > L.off - 40)) d = pitSide(t) * lanePath(t, clamp(u + look, L.off, L.on));
+    if (calling && (c.pit || u > L.off - Math.min(40, c.vx * 0.8))) d = pitSide(t) * lanePath(t, clamp(u + look, L.off, L.on));
     const px = t.x[at] - t.tz[at] * d;
     const pz = t.z[at] + t.tx[at] * d;
     const a = Math.atan2(pz - c.z, px - c.x) - Math.atan2(Math.sin(c.a) * c.vx + Math.cos(c.a) * c.vy, Math.cos(c.a) * c.vx - Math.sin(c.a) * c.vy);

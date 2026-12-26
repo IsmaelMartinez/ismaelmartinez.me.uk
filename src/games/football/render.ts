@@ -551,7 +551,7 @@ function outfitFor(team: Team, kit: Kit, idx = 1): Outfit {
     { skin: PALETTE.skinPale, hair: PALETTE.hairGinger }
   ];
   const look = team.code === 'CMR' ? looks[2] : looks[idx % looks.length];
-  return { primary: kit.primary, trim: kit.trim, stripe: stripeFor(team, kit), number: 9 + (idx % 3), ...look };
+  return { primary: kit.primary, trim: kit.trim, stripe: stripeFor(team, kit), number: 9 - (idx % 3), ...look }; // one digit is all a back has room for
 }
 
 function keeperOutfit(kit: string): Outfit {

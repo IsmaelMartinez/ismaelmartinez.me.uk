@@ -13,7 +13,7 @@ import { REDLINE, type DriveInput } from './car';
 import { buildTrack, DS, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
-import { callPit, classification, createSession, putOnTrack, resetPlayer, rivalLap, tickSession, TRACE_STEP, type Entry, type Mode, type RaceEvent, type Session } from './race';
+import { behindWinner, callPit, classification, createSession, putOnTrack, resetPlayer, rivalLap, tickSession, TRACE_STEP, type Entry, type Mode, type RaceEvent, type Session } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
 import { circuitOf, driverById, entriesOf, newCareer, nextSeason, recordRound, seasonOver } from './season';
 import { composeInput, KEYS, padSteer, type Pad, type Touch } from './input';
@@ -132,6 +132,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   /** The hints name what the player is actually holding. */
   function holding(what: typeof hands): void {
     hands = what;
+    // What is left to the thumbs, the automatic throttle above all, is theirs only while they drive.
+    touch.active = what === 'touch';
     hud.keys({ keys: T.space, pad: 'B', touch: '' }[what], { keys: 'T', pad: '\u2191', touch: '' }[what]);
   }
   const gasKey = (): string => (hands === 'keys' ? '\u2191' : hands === 'pad' ? 'RT' : T.btnGas);
@@ -296,7 +298,6 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   root.addEventListener('pointerdown', e => {
     wake();
     if (e.pointerType === 'touch') {
-      touch.active = true;
       holding('touch');
       thumbs.hidden = !driving();
       root.classList.add('gp-touching');
@@ -596,11 +597,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       return;
     }
     const order = classification(s);
-    const lead = s.cars[order[0]];
     const rows = order.map((k, at) => {
       const c = s.cars[k];
-      const behind = lead.dist - c.dist;
-      const value = at === 0 ? lapTime(c.finished || s.time) : c.finished ? `+${(c.finished - lead.finished).toFixed(1)}` : `+${(behind / Math.max(40, c.vx) + Math.max(0, s.time - (lead.finished || s.time))).toFixed(1)}`;
+      const gap = behindWinner(s, k);
+      const value = at === 0 ? lapTime(c.finished || s.time) : gap.laps ? `+${gap.laps === 1 ? T.lapOne : fill(T.lapsN, { n: gap.laps })}` : `+${gap.seconds.toFixed(1)}`;
       return { id: c.entry.driver.id, team: c.entry.team, value };
     });
     const place = rows.findIndex(q => q.id === PLAYER.id) + 1;

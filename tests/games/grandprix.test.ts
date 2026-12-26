@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CIRCUITS, SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 import { buildTrack, CAR_HALF, type Track } from '../../src/games/grandprix/track';
-import { classification, createSession, putOnTrack, tickSession, POINTS, type Entry, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { behindWinner, classification, createSession, putOnTrack, tickSession, POINTS, type Entry, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { circuitOf, entriesOf, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, seasonOver, standings, RIVAL_TARGET } from '../../src/games/grandprix/season';
 import { DRIVERS, PLAYER, TEAMS } from '../../src/games/grandprix/teams';
 import { composeInput, padSteer, shape, type Touch } from '../../src/games/grandprix/input';
@@ -136,6 +136,28 @@ describe('a race', () => {
     const events = tickSession(s, { steer: 0, throttle: 1, brake: 0, boost: false }, 1 / 60);
     expect(events.filter(e => e.type === 'lap').map(e => e.car)).toEqual([1, 3, 0]);
     expect(events.filter(e => e.type === 'finish').map(e => e.car)).toEqual([3, 0]);
+  });
+
+  it('gives the gap to the winner in laps to the lapped and in seconds to the rest', () => {
+    const t = track('monza');
+    const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-5), difficulty: 'rookie', seed: 4 });
+    s.time = 310;
+    const put = (k: number, position: number, lap: number, on: number, finished = 0): void => {
+      Object.assign(s.cars[k], { position, lap, dist: lap * t.length + on, finished, vx: 50 });
+    };
+    // The winner has been slowing down for ten seconds and most of a kilometre.
+    put(0, 1, 3, 800, 300);
+    put(1, 2, 3, 300, 304);
+    put(2, 3, 2, t.length - 500);
+    put(3, 4, 2, 100, 301);
+    put(4, 5, 1, 900);
+    expect(behindWinner(s, 0)).toEqual({ laps: 0, seconds: 0 });
+    expect(behindWinner(s, 1)).toEqual({ laps: 0, seconds: 4 });
+    // Five hundred metres to go at fifty a second, ten seconds after the flag.
+    expect(behindWinner(s, 2).laps).toBe(0);
+    expect(behindWinner(s, 2).seconds).toBeCloseTo(20, 6);
+    expect(behindWinner(s, 3)).toEqual({ laps: 1, seconds: 0 });
+    expect(behindWinner(s, 4)).toEqual({ laps: 1, seconds: 0 });
   });
 
   it('goes nowhere for a player who does not touch the controls', () => {

@@ -897,6 +897,23 @@ export function classification(s: Session): number[] {
   return s.cars.map((_, k) => k).sort((a, b) => s.cars[a].position - s.cars[b].position);
 }
 
+/**
+ * How far behind the winner a car is classified: in whole laps if it was lapped,
+ * otherwise in seconds, estimated for one that is still on its way to the flag.
+ */
+export function behindWinner(s: Session, k: number): { laps: number; seconds: number } {
+  const lead = s.cars[classification(s)[0]];
+  const c = s.cars[k];
+  // Everyone stops at their next crossing once the flag is out.
+  const full = (o: Racer): number => (o.finished ? o.lap : o.lap + 1);
+  const laps = Math.max(0, full(lead) - full(c));
+  if (lead === c || laps) return { laps, seconds: 0 };
+  if (c.finished) return { laps, seconds: c.finished - lead.finished };
+  // The winner has gone on round the slowing-down lap, which is no part of the gap.
+  const to = lead.finished ? lead.lap * s.track.length : lead.dist;
+  return { laps, seconds: (to - c.dist) / Math.max(40, c.vx) + (lead.finished ? s.time - lead.finished : 0) };
+}
+
 /** Seconds from one car to another, by when the follower will be where the leader is. */
 export function timeGap(s: Session, ahead: number, behind: number): number {
   return (s.cars[ahead].dist - s.cars[behind].dist) / Math.max(20, s.cars[behind].vx);

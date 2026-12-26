@@ -11,6 +11,7 @@
 import { PX, type SharedArt } from './art';
 import type { Critter, Skill } from './critter';
 import { FRAMES } from './sheet';
+import { hash2 } from './terrainArt';
 
 type Ctx = CanvasRenderingContext2D;
 type Loop = keyof typeof FRAMES;
@@ -33,6 +34,9 @@ function oval(c: Ctx, x: number, y: number, rx: number, ry: number) {
   c.ellipse(x, y, rx, ry, 0, 0, TAU);
   c.fill();
 }
+
+/** The frame of the basher's swing on which the hammer lands. */
+const HIT = 6;
 
 /** Game ticks each frame of a loop is held for. */
 const HOLD: Partial<Record<Loop, number>> = {
@@ -168,6 +172,23 @@ export function createCrowd(): Crowd {
         oval(ctx, x, y + 0.1, 3.2, 0.7);
       }
       pose(ctx, loop, frame, x, y, c.state === 'blocker' || c.state === 'digger' ? 1 : c.dir);
+      if (loop === 'bash') {
+        // Dust and chips off the face at every blow, whether or not it gave way.
+        const length = FRAMES.bash.length * (HOLD.bash ?? 1);
+        const since = (t + c.id * 17 - HIT * (HOLD.bash ?? 1) + length * 100) % length;
+        if (since < 9) {
+          const k = since / 9;
+          for (let n = 0; n < 6; n++) {
+            const a = (hash2(n, c.id) - 0.5) * 2.6;
+            const far = 1.5 + k * (4 + hash2(n, 3) * 4);
+            ctx.globalAlpha = (1 - k) * (n % 2 ? 0.95 : 0.6);
+            ctx.fillStyle = n % 2 ? '#fff0d2' : '#d8bfa4';
+            const r = n % 2 ? 0.55 : 0.9 + k * 1.3;
+            oval(ctx, x + c.dir * (10.5 - Math.cos(a) * far), y - 5.5 + Math.sin(a) * far + k * k * 3, r, r);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
     }
   };
 }
@@ -239,10 +260,14 @@ export function createArrow() {
   if (c) {
     c.setTransform(PX * 0.85, 0, 0, PX * 0.85, (size / 2) * PX, (size / 2) * PX);
     c.beginPath();
-    c.moveTo(3.2, 0);
-    c.lineTo(-1.8, -2.7);
-    c.lineTo(-0.8, 0);
-    c.lineTo(-1.8, 2.7);
+    // A head and a shaft: at any angle there is no doubt which end is the point.
+    c.moveTo(3.4, 0);
+    c.lineTo(0.3, -2.7);
+    c.lineTo(0.3, -1);
+    c.lineTo(-3, -1);
+    c.lineTo(-3, 1);
+    c.lineTo(0.3, 1);
+    c.lineTo(0.3, 2.7);
     c.closePath();
     c.lineJoin = 'round';
     c.lineWidth = 1.5;

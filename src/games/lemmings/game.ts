@@ -96,7 +96,7 @@ interface Moment {
   id: number;
   t: number;
 }
-const MOMENT_TICKS = { blast: 26, home: 22, lost: 60 };
+const MOMENT_TICKS = { blast: 40, home: 22, lost: 60 };
 
 /** A critter that is in no level, for the pictures that only need a pose. */
 const IDLE: Pose = { id: 0, x: 0, y: 0, dir: 1, state: 'walker', floater: false, fallDist: 0, fuse: -1 };
@@ -709,7 +709,18 @@ export function initLemmingsGame(): void {
     const cy = m.y - CRITTER_H / 2;
     if (m.kind === 'blast') {
       ctx.globalAlpha = still ? 1 - k : 1;
-      if (shared) ctx.drawImage(shared.blast, (still ? 4 : Math.floor(k * 16)) * 208, 0, 208, 208, m.x + 0.5 - 26, cy - 26, 52, 52);
+      if (!still && m.t < 9) {
+        // A ring of dust racing out along the ground from the first instant.
+        const go2 = m.t / 9;
+        ctx.globalAlpha = 0.7 * (1 - go2);
+        ctx.strokeStyle = '#fff3d6';
+        ctx.lineWidth = 2.4 * (1 - go2) + 0.3;
+        ctx.beginPath();
+        ctx.ellipse(m.x + 0.5, cy, 6 + go2 * 20, (6 + go2 * 20) * 0.72, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      if (shared) ctx.drawImage(shared.blast, (still ? 4 : Math.floor(k ** 0.8 * 16)) * 208, 0, 208, 208, m.x + 0.5 - 23, cy - 24, 46, 46);
       else {
         ctx.globalAlpha = 1 - k;
         ctx.fillStyle = '#ffb52b';

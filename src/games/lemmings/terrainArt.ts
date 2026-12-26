@@ -89,6 +89,8 @@ const PAD_X = BLUR * 2 + 1;
 const PAD_UP = CRUST_UP + 1;
 const PAD_DOWN = HANG + 1;
 const TILE = 16;
+/** Cells over which turf thins away towards bare rock. */
+const FRAY = 4;
 
 export interface TerrainArt {
   /**
@@ -223,6 +225,30 @@ export function createTerrainArt(): TerrainArt {
     return t + (mass[yb + xa] * (1 - fx) + mass[yb + xb] * fx - t) * fy;
   }
 
+  /** How far the authored ground at a place in cells is from open air, eased between cells. */
+  function depthAt(u: number, v: number): number {
+    const x = Math.floor(u);
+    const y = Math.floor(v);
+    const from = (a: number, b: number) => (a < 0 || a >= W || b >= H ? DEEP : b < 0 ? 0 : depth[b * W + a]);
+    const t = from(x, y) + (from(x + 1, y) - from(x, y)) * (u - x);
+    const s = from(x, y + 1) + (from(x + 1, y + 1) - from(x, y + 1)) * (u - x);
+    return t + (s - t) * (v - y);
+  }
+
+  /** Whether turf stops at a cell: rock with no surface of its own, a wall or a fresh floor. */
+  const bare = (x: number, i: number) => x >= 0 && x < W && i < W * H && seen[i] === EARTH && grown[i] === NONE;
+  /** Whether blades stop at a cell of ground: that, or a drop, or a wall standing on it. */
+  const ends = (x: number, i: number) => x >= 0 && x < W && (seen[i] === AIR || grown[i] !== 0 || seen[i - W] !== AIR);
+
+  /** Cells from `i` to where its turf stops on each side, up to `FRAY`. */
+  function reach(x: number, i: number, stops: (x: number, i: number) => boolean): [number, number] {
+    let l = 1;
+    while (l <= FRAY && !stops(x - l, i - l)) l++;
+    let r = 1;
+    while (r <= FRAY && !stops(x + r, i + r)) r++;
+    return [l > FRAY ? NONE : l - 1, r > FRAY ? NONE : r - 1];
+  }
+
   function paint(x0: number, y0: number, x1: number, y1: number) {
     if (!ctx || !image) return;
     x0 = Math.max(0, x0);
@@ -260,6 +286,10 @@ export function createTerrainArt(): TerrainArt {
           }
         }
         // Only an underside may move up or down; a floor stays where it is.
+        const frays = rough > 0.5;
+        const turf = frays && here && grown[i] !== NONE ? reach(cx, i, bare) : null;
+        const root = i + (above[i] + 1) * W;
+        const blades = !here && above[i] !== NONE && root < W * H ? reach(cx, root, ends) : null;
         const hangs = edge && !made && at(cx, cy + 2) + at(cx, cy + 1) < at(cx, cy - 1) + at(cx, cy - 2);
         if (here && edge) {
           for (let j = -1; j <= 1 && !wasEarth; j++) {
@@ -310,7 +340,8 @@ export function createTerrainArt(): TerrainArt {
             let bl = 0;
             let al = 0;
             if (cover < 1) {
-              if (wasEarth) {
+              // The mouth of a hole is broken away, not ruled along the old surface.
+              if (wasEarth && depthAt(u, v) > 0.72 + noise(x / 9, y / 9 + 500) * 1.5 + noise(x / 3, y / 3 + 540) * 0.5) {
                 // The back of a hole, under the shadow of its own roof and left side.
                 const dark = 1 - 0.62 * massAt(u - 1.6, v - 2.6);
                 const k = 0.3 * dark;
@@ -318,8 +349,11 @@ export function createTerrainArt(): TerrainArt {
                 g = (body ? body[o + 1] : look.body[1]) * k + hollow[1] * dark;
                 bl = (body ? body[o + 2] : look.body[2]) * k + hollow[2] * dark;
                 al = 1;
-              } else if (above[i] !== NONE && crust) {
-                const row = CRUST_UP * PX - 1 - (above[i] * PX + (PX - 1 - fy));
+              } else if (above[i] !== NONE && crust && (wasEarth || !root || root >= W * H || grown[root] === 0)) {
+                // Blades grow shorter towards a drop, a wall or bare ground.
+                const near = blades ? Math.min(blades[0] === NONE ? NONE : blades[0] + (fx + 0.5) / PX, blades[1] === NONE ? NONE : blades[1] + 1 - (fx + 0.5) / PX) : NONE;
+                const bend = near < FRAY ? (1 - near / FRAY) ** 2 : 0;
+                const row = CRUST_UP * PX - 1 - (above[i] * PX + (PX - 1 - fy)) - Math.round(bend * CRUST_UP * PX * 0.8);
                 if (row >= 0) {
                   const q = (row * AW + x) * 4;
                   r = crust[q];
@@ -327,8 +361,8 @@ export function createTerrainArt(): TerrainArt {
                   bl = crust[q + 2];
                   al = crust[q + 3] / 255;
                   // Thickest at the root, so that turf has no line across it.
-                  const root = Math.max(0, 1 - (CRUST_UP * PX - 1 - row) / 9);
-                  al = 1 - (1 - al) ** (1 + 5 * root);
+                  const thick = Math.max(0, 1 - (CRUST_UP * PX - 1 - row) / 9);
+                  al = 1 - (1 - al) ** (1 + 5 * thick);
                 }
               } else if (below[i] !== NONE && under) {
                 const q = ((below[i] * PX + fy) * AW + x) * 4;
@@ -353,18 +387,22 @@ export function createTerrainArt(): TerrainArt {
                   G = body[o + 1];
                   B = body[o + 2];
                 } else [R, G, B] = look.body;
-                const k = 1.1 - (Math.min(DEEP, depth[from]) / DEEP) * 0.3;
+                const k = 1.1 - (Math.min(DEEP, depthAt(u, v)) / DEEP) * 0.3;
                 R *= k;
                 G *= k;
                 B *= k;
-                // Turf ends raggedly where a tunnel or a wall begins; coping is cut square.
-                const stray = rough < 0.5 ? from : from + Math.round((noise(x / 2.2, y / 12 + 300) - 0.5) * 8);
-                const near = grown[from] !== NONE && grown[stray] !== NONE ? grown[from] : grown[from] === NONE ? grown[stray] : NONE;
+                const near = grown[from];
                 if (near !== NONE) {
                   const line = Math.max(0, Math.floor((near + v + 0.5 - fromY) * PX));
                   if (crust && line < CRUST_DOWN * PX) {
                     const q = ((CRUST_UP * PX + line) * AW + x) * 4;
-                    const t = crust[q + 3] / 255;
+                    let t = crust[q + 3] / 255;
+                    // Turf thins to nothing where a wall or a fresh floor begins; coping is cut square.
+                    const gap = turf ? Math.min(turf[0] === NONE ? NONE : turf[0] + (fx + 0.5) / PX, turf[1] === NONE ? NONE : turf[1] + 1 - (fx + 0.5) / PX) : NONE;
+                    if (gap < FRAY) {
+                      const left = CRUST_DOWN * PX * (1 - (1 - gap / FRAY) ** 2.4) * (0.72 + 0.5 * noise(x / 5, 700)) - line;
+                      t *= Math.min(1, Math.max(0, left / 5));
+                    }
                     // The surface throws a little shade on what it overhangs.
                     const s = 1 - 0.42 * Math.max(0, 1 - line / (CRUST_DOWN * PX)) * (1 - t);
                     R = R * s * (1 - t) + crust[q] * t;
@@ -378,7 +416,10 @@ export function createTerrainArt(): TerrainArt {
                   } else if (!crust && line < 9) [R, G, B] = look.crust;
                 } else if (su !== NONE && su >= 0) {
                   // Bare rock underfoot: trodden and in the shade of what is over it.
-                  const s = 1 - 0.34 * Math.max(0, 1 - su / (CRUST_DOWN * PX));
+                  // It comes in gradually from the side, or the last bite would show as a square.
+                  let open = 0;
+                  for (let n = -3; n <= 3; n++) if (above[Math.max(0, from + n)] !== NONE) open += n === -3 ? 1 - (fx + 0.5) / PX : n === 3 ? (fx + 0.5) / PX : 1;
+                  const s = 1 - 0.34 * (open / 6) * Math.max(0, 1 - su / (CRUST_DOWN * PX));
                   R *= s;
                   G *= s;
                   B *= s;

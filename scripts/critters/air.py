@@ -70,7 +70,10 @@ def cumulus(seed, w, h, lumps):
     f = np.array([w, h, h * 1.1]) / h
     puff = fbm3(x.shape, f * 3.4, rng, 5, 0.52, True)
     dens = body + 0.95 * (puff - 0.62)
-    dens = np.minimum(dens, (base - y) / (h * 0.10) + 0.55 * (puff - 0.5))
+    # A flat base, but a soft and uneven one, and never as far as the sides of the picture.
+    dens = np.minimum(dens, (base - y) / (h * 0.17) + 1.0 * (puff - 0.55))
+    dens = np.minimum(dens, (np.minimum(x, w - x) / w - 0.05) / 0.08 + 0.9 * (puff - 0.55))
+    dens = np.minimum(dens, (y / h - 0.05) / 0.10 + 0.6 * (puff - 0.5))
     rho = smooth(0.02, 0.30, dens) * (9.0 / h)
     step = h / ny
     # Light comes down through the cloud from above and a little left and in front.
@@ -190,7 +193,7 @@ def blast():
         core = 1.0 - d + 0.95 * (nb - 0.55) + 0.35 * (nf - 0.55)
         hollow = smooth(0.25, 1.0, t) * 0.85 * np.clip(1 - d * 1.15, 0, 1)
         dens = smooth(0.02, 0.38, core - hollow - 0.55 * max(0, t - 0.45) ** 1.2)
-        rho = dens * 0.75 * (1 - smooth(0.55, 1.0, t) * 0.88)
+        rho = dens * 0.75 * (1 - smooth(0.42, 0.97, t)) ** 1.6
         heat = np.clip((1 - d * 0.55) * 1.35 * np.exp(-t * 4.8) * (0.25 + 1.5 * nb) + 0.35 * np.exp(-t * 14), 0, 1.4)
         fire = np.stack([np.interp(heat, [0, .16, .38, .66, 1.0], v) for v in ([0, .30, 1.35, 2.2, 2.6], [0, .05, .42, 1.45, 2.5], [0, .02, .04, .40, 2.0])], -1)
         acc = np.cumsum(rho, 1) * step

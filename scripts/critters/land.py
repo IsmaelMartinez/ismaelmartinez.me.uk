@@ -32,7 +32,7 @@ FOCAL = (WIDE / 2) / math.tan(FOV / 2)
 rng = np.random.default_rng(40 + ACT)
 c = lambda h: np.array(srgb(h))
 
-HAZE = ['#bfe4f4', '#fbdcae', '#bcd6f3', '#cf84a0'][ACT]
+HAZE = ['#bfe4f4', '#fbdcae', '#bcd6f3', '#c5809f'][ACT]
 AIR = [1000, 1500, 1700, 1500][ACT]    # metres over which the air takes hold
 FAR = [0.24, 0.05, 0.22, 0.06][ACT]     # how much of the very furthest hills still shows through it
 BASE = [0.06, 0.05, 0.06, 0.06][ACT] # and what it already hides at our feet

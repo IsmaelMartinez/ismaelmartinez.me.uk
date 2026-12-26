@@ -73,6 +73,8 @@ export const WORLDS: World[] = [
 const TAU = Math.PI * 2;
 /** How far along its act's panorama each level looks, by its place in the act. */
 const VIEWS = [36, 118, 74, 0, 160, 96, 140];
+/** How far a cave level's wall is slid along, so that its openings miss the mill and the cabins. */
+const WALL_SHIFT: Record<number, number> = { 3: 22, 14: 91, 17: 99 };
 export const viewOf = (level: number): number => VIEWS[level - ACT_STARTS[actOf(level)]];
 
 function dot(c: Ctx, x: number, y: number, rx: number, ry = rx) {
@@ -231,11 +233,43 @@ export function createScene(): Scene {
   /** What stands between the land and the ground: a cave's far wall, a drop's gloom. */
   const near = createStaticLayer(W, H, c => {
     for (const { x, w, lip } of pits) {
-      const gloom = c.createLinearGradient(0, lip, 0, H);
-      gloom.addColorStop(0, 'rgba(38,14,52,0)');
-      gloom.addColorStop(1, 'rgba(38,14,52,0.85)');
+      // The far side of the drop: a broken face of the same rock, sinking out of the light.
+      const brink = (k: number) => lip + 7 + Math.sin(k * 0.21 + level) * 1.6 + hash2(k, 61 + level) * 2.2;
+      c.save();
+      c.beginPath();
+      c.moveTo(x, H);
+      for (let k = 0; k <= w; k += 2) c.lineTo(x + k, brink(x + k));
+      c.lineTo(x + w, H);
+      c.closePath();
+      c.save();
+      c.clip();
+      if (art) c.drawImage(art.body, 300, 0, W * PX, H * PX, 0, 0, W, H);
+      else {
+        c.fillStyle = WORLDS[act].debris[1];
+        c.fillRect(x, lip, w, H - lip);
+      }
+      const gloom = c.createLinearGradient(0, lip + 6, 0, H);
+      gloom.addColorStop(0, 'rgba(38,14,52,0.42)');
+      gloom.addColorStop(0.55, 'rgba(32,10,46,0.82)');
+      gloom.addColorStop(1, 'rgba(24,6,36,0.98)');
       c.fillStyle = gloom;
       c.fillRect(x, lip, w, H - lip);
+      // The near lips throw their shade across it.
+      for (const [from, to] of [[x, x + 7], [x + w, x + w - 7]]) {
+        if (to < x || to > x + w || from <= 0 || from >= W) continue;
+        const side = c.createLinearGradient(from, 0, to, 0);
+        side.addColorStop(0, 'rgba(24,6,36,0.6)');
+        side.addColorStop(1, 'rgba(24,6,36,0)');
+        c.fillStyle = side;
+        c.fillRect(x, lip, w, H - lip);
+      }
+      c.restore();
+      c.strokeStyle = act === 2 ? 'rgba(240,250,255,0.75)' : 'rgba(255,226,190,0.4)';
+      c.lineWidth = act === 2 ? 1.4 : 0.6;
+      c.beginPath();
+      for (let k = 0; k <= w; k += 2) c.lineTo(x + k, brink(x + k));
+      c.stroke();
+      c.restore();
     }
     if (chamber === null || !art) return;
     const h = floor - chamber;
@@ -245,7 +279,7 @@ export function createScene(): Scene {
     c.clip();
     // The wall stands on the chamber's floor and the ceiling crops it.
     const s = Math.max(1, h / 112);
-    c.drawImage(art.wall, view * PX, 0, (W * PX) / s, 112 * PX, 0, floor - 112 * s, W, 112 * s);
+    c.drawImage(art.wall, ((view + (WALL_SHIFT[level] ?? 84)) % (PANORAMA - W + 1)) * PX, 0, (W * PX) / s, 112 * PX, 0, floor - 112 * s, W, 112 * s);
     const roof = c.createLinearGradient(0, chamber, 0, chamber + 26);
     roof.addColorStop(0, 'rgba(24,8,30,0.6)');
     roof.addColorStop(1, 'rgba(24,8,30,0)');
@@ -264,8 +298,8 @@ export function createScene(): Scene {
 
   const glow = sprite(80, 64, c => {
     const g = c.createRadialGradient(40, 32, 2, 40, 32, 32);
-    g.addColorStop(0, 'rgba(255,236,150,0.85)');
-    g.addColorStop(0.35, 'rgba(255,206,96,0.36)');
+    g.addColorStop(0, 'rgba(255,214,120,0.42)');
+    g.addColorStop(0.35, 'rgba(255,196,90,0.30)');
     g.addColorStop(1, 'rgba(255,190,80,0)');
     c.fillStyle = g;
     c.fillRect(0, 0, 80, 64);
@@ -339,15 +373,19 @@ export function createScene(): Scene {
       waterCtx.drawImage(art.land, view * PX + dx, top + y, W * PX, row, 0, y, W * PX, row);
       y += row;
     }
-    waterCtx.fillStyle = act === 3 ? '#ffe9c0' : '#ffffff';
-    for (let i = 0; i < 90; i++) {
+    // Glints: flat lenses, crowded and small far off, long and few near by, thickest under a low sun.
+    waterCtx.fillStyle = act === 3 ? '#ffdf9e' : '#ffffff';
+    for (let i = 0; i < 70; i++) {
       const life = clock * 0.012 + hash2(i, 71) * 9;
       const turn = Math.floor(life);
       const k = Math.sin((life - turn) * Math.PI);
-      const v = hash2(i, turn + 72);
-      waterCtx.globalAlpha = k * k * 0.5;
-      const len = (3 + v * 12) * (0.6 + hash2(turn, i) * 0.8);
-      waterCtx.fillRect(hash2(i + 7, turn + 73) * W * PX, v * tall, len, 1 + v);
+      const v = hash2(i, turn + 72) ** 1.6;
+      const spread = hash2(i + 7, turn + 73);
+      const x = act === 3 && i % 4 ? (96 - view + (spread - 0.5) * (14 + v * 50)) * PX : spread * W * PX;
+      waterCtx.globalAlpha = k * k * (act === 3 ? 0.6 : 0.42);
+      waterCtx.beginPath();
+      waterCtx.ellipse(x, v * tall, (2 + v * 7) * (0.6 + hash2(turn, i) * 0.8), 0.7 + v * 1.1, 0, 0, TAU);
+      waterCtx.fill();
     }
     waterCtx.globalAlpha = 1;
     waterCtx.globalCompositeOperation = 'destination-in';
@@ -358,7 +396,8 @@ export function createScene(): Scene {
   function drawMarks(ctx: Ctx, clock: number) {
     const { sails, smoke, flags } = MARKS[act];
     for (const [x, y, reach] of sails ?? []) {
-      if (!shared) break;
+      // Not when its hub is down behind the ground: a lone blade would stick out of the grass.
+      if (!shared || (chamber !== null && y > chamber - 60)) break;
       const k = reach / 14;
       ctx.save();
       ctx.translate(x - view, y);
@@ -458,13 +497,11 @@ export function createScene(): Scene {
     drawBack(ctx, clock) {
       sky.draw(ctx);
       if (art) {
-        // Five of the ten, a different five from one level to the next.
-        for (let i = 0; i < 5; i++) {
+        // Four of the ten, a different four from one level to the next, a sky's width apart.
+        for (let i = 0; i < 4; i++) {
           const [sx, sy, w, h] = CLOUDS[(i * 3 + level * 7) % CLOUDS.length];
-          const cw = w / PX;
-          const span = W + 130;
-          const x = ((hash2(i, 92 + level) * 90 + i * 90 + clock * (0.012 + i * 0.006)) % span) - 125;
-          ctx.drawImage(art.kit, sx, sy, w, h, x, 2 + hash2(i, 193 + level) * 44, cw, h / PX);
+          const x = ((hash2(i, 92 + level) * 18 + i * 118 + clock * 0.02) % 472) - 130;
+          ctx.drawImage(art.kit, sx, sy, w, h, x, 1 + hash2(i, 193 + level) * 40, w / PX, h / PX);
         }
       }
       drawBirds(ctx, clock);

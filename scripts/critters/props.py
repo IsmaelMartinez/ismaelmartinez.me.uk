@@ -140,7 +140,7 @@ def doorway(y, frame, hw=5.6, h=15.5, wide=1.7):
 def lamp(x, y, z, k=1.0, metal=None):
     metal = metal or material('iron', '#3b3344', 0.4, metal=0.6)
     lathe('top', [(0, 1.9), (0.3, 1.6), (1.15, 1.0), (1.0, 0.85), (0, 0.85)], metal, None, (x, y, z), 6).scale = (k,) * 3
-    lathe('glass', [(0.72, 0.9), (0.85, -0.7), (0, -0.7)], material('lamp', '#ffcf55', 0.3, glow=4.0), None, (x, y, z), 6).scale = (k,) * 3
+    lathe('glass', [(0.72, 0.9), (0.85, -0.7), (0, -0.7)], material('lamp', '#ffb43a', 0.3, glow=1.1), None, (x, y, z), 6).scale = (k,) * 3
     lathe('base', [(1.0, -0.65), (0.8, -1.0), (0, -1.0)], metal, None, (x, y, z), 6).scale = (k,) * 3
 
 

@@ -186,6 +186,12 @@ def act(n):
     far = np.dstack([gaussian_filter(w[..., k], 1.1) for k in range(3)])
     lit = np.linspace(0.34, 0.60, far.shape[0])[:, None, None]
     far = far * lit + deep * (1 - lit) * 0.95
+    # Openings have thickness: daylight catches the rock just inside them, most on the sill.
+    a = w[..., 3] / 255
+    rim = np.clip(1 - gaussian_filter(a, 5), 0, 1) * a
+    sill = np.clip(gaussian_filter(np.roll(a, -7, 0), 3) - gaussian_filter(np.roll(a, 7, 0), 3), 0, 1) * a
+    day = np.array([[226, 240, 190], [255, 224, 170], [226, 242, 255], [255, 190, 150]][n], 'f4')
+    far += (day - far) * np.clip(rim * 0.55 + sill * 0.6, 0, 0.8)[..., None]
     save(Image.fromarray(np.dstack([far, w[..., 3]]).clip(0, 255).astype('u1'), 'RGBA'), f'wall{n}', 76)
     for f in (f'sky{n}', f'body{n}'):
         print(f'{f:12} {os.path.getsize(os.path.join(OUT, f + ".webp")) // 1024} KB')

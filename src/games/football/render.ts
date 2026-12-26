@@ -1262,7 +1262,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const keeper = picture('titleKeeper', () => mirror(keeperStretch(keeperOutfit(KEEPER_KITS[0]))));
     const reach = Math.round(Math.sin(clock * 2.2) * 3);
     ctx.drawImage(shadowOf(52), 240, 176);
-    ctx.drawImage(keeper, 222 - reach, 126 - Math.abs(reach));
+    ctx.drawImage(keeper, 218 - reach, 123 - Math.abs(reach));
 
     // The volley.
     const striker = picture('striker', () =>
@@ -1701,7 +1701,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const kx = FB_W / 2 + (zoneX(last.keeperZone) - FB_W / 2) * t * 0.82;
       const drop = clamp((since - 0.35) / 0.25, 0, 1);
       ctx.drawImage(shadowOf(52), Math.round(kx - 26), floor - 6);
-      ctx.drawImage(sprite, Math.round(kx - sprite.width / 2), Math.round(floor - 62 + drop * 18));
+      ctx.drawImage(sprite, Math.round(kx - sprite.width / 2), Math.round(floor - 65 + drop * 18));
     } else {
       const sprite = picture(`ready${keeperSide}`, () => keeperReady(wear));
       const sway = last ? 0 : Math.round(Math.sin(clock * 5) * 3);
@@ -1729,7 +1729,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const ball = bigBall(size, Math.floor(since * 24) % BALL_SPINS);
     ctx.drawImage(ball, Math.round(bx - ball.width / 2), Math.round(by - ball.height / 2));
     ctx.drawImage(shadowOf(52), 104, 213);
-    ctx.drawImage(taker, last ? 106 : 92, 134);
+    ctx.drawImage(taker, last ? 100 : 86, 134);
 
     // Power bar down the left, and the shrinking dive timer while defending.
     const gauge = (x: number, level: number, colour: string, tip: string) => {
@@ -1871,7 +1871,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         const hop = calm ? 0 : Math.max(0, Math.round(Math.sin(view.clock * 7 + i * 1.6) * 5));
         const y = i < 2 ? 112 : 126;
         ctx.drawImage(shadowOf(52), x + 4, y + 82);
-        ctx.drawImage(mate, x - 2, y + 85 - WINNER_FOOT - hop);
+        ctx.drawImage(mate, x - 10, y + 85 - WINNER_FOOT - hop);
       });
     } else {
       for (const side of SIDES) {
@@ -1926,13 +1926,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     ].forEach(([x, look], i) => {
       const mate = picture(`mate${team.code}${look}`, () => winner(outfitFor(team, team, look), false, look));
       ctx.drawImage(shadowOf(52), x + 4, 135);
-      ctx.drawImage(mate, x - 2, 139 - WINNER_FOOT - beat(i));
+      ctx.drawImage(mate, x - 10, 139 - WINNER_FOOT - beat(i));
     });
     const captain = picture(`captain${team.code}`, () => winner(outfitFor(team, team, 1), true));
     const lift = beat(6);
     ctx.drawImage(shadowOf(52), cx - 26, 141);
     ctx.drawImage(picture(`cup${team.code}`, () => cup(team.primary)), cx - 20, 11 - lift);
-    ctx.drawImage(captain, cx - 32, 144 - WINNER_FOOT - lift);
+    ctx.drawImage(captain, cx - 40, 144 - WINNER_FOOT - lift);
     confetti(clock, 90);
 
     bannerWord(text.champions, cx, 146);

@@ -486,28 +486,28 @@ export function keeperReady(fit: Outfit): HTMLCanvasElement {
 
 /** The keeper at full stretch to the right. */
 export function keeperStretch(fit: Outfit): HTMLCanvasElement {
-  const clay = new Clay(84, 44);
+  const clay = new Clay(94, 50);
   const u = 0.85;
   const cloth = tones(fit.primary);
   const legs: [Limb, Limb] = [
-    { root: [34, 25], mid: [21, 20], end: [8, 25] },
-    { root: [34, 28], mid: [21, 32], end: [7, 37] }
+    { root: [40, 28], mid: [27, 23], end: [14, 28] },
+    { root: [40, 31], mid: [27, 35], end: [13, 40] }
   ];
   const arms: [Limb, Limb] = [
-    { root: [51, 18], mid: [61, 12], end: [72, 9] },
-    { root: [51, 24], mid: [62, 25], end: [73, 20] }
+    { root: [57, 21], mid: [67, 15], end: [78, 12] },
+    { root: [57, 27], mid: [68, 28], end: [79, 23] }
   ];
   sleeveAndArm(clay, arms[0], fit, u, false);
   for (const l of legs) {
     leg(clay, l, fit, u, false);
     boot(clay, l, [-0.7, 0.7], 10);
   }
-  shorts(clay, [37, 26], legs, fit, u, true);
-  clay.slabs([{ a: [54, 20], b: [35, 26.5], cut: sized(u, [[0, 2.8, 2.8], [0.12, 5.8, 5.6], [0.4, 5.8, 5.8], [0.8, 4.7, 4.7], [1, 5.2, 5.2]]), mat: cloth }]);
-  for (const [x, y, w] of [[40, 24, 4], [43, 27, 4], [38, 28, 3]]) clay.rect(x, y, w, 1, cloth[2]);
+  shorts(clay, [43, 29], legs, fit, u, true);
+  clay.slabs([{ a: [60, 23], b: [41, 29.5], cut: sized(u, [[0, 2.8, 2.8], [0.12, 5.8, 5.6], [0.4, 5.8, 5.8], [0.8, 4.7, 4.7], [1, 5.2, 5.2]]), mat: cloth }]);
+  for (const [x, y, w] of [[46, 27, 4], [49, 30, 4], [44, 31, 3]]) clay.rect(x, y, w, 1, cloth[2]);
   sleeveAndArm(clay, arms[1], fit, u, false);
   for (const arm of arms) hand(clay, arm, fit, u, 1, true);
-  clay.stamp(HEAD_KEEPER, 53, 11, headInk(fit));
+  clay.stamp(HEAD_KEEPER, 59, 14, headInk(fit));
   return clay.toCanvas();
 }
 
@@ -533,11 +533,11 @@ const { knee: KNEE, ankle: ANKLE } = BODY;
 
 /** The taker from behind, waiting on the whistle or swinging through the ball. */
 export function takerBack(fit: Outfit, struck: boolean): HTMLCanvasElement {
-  const clay = new Clay(56, 84);
+  const clay = new Clay(68, 84);
   standing(
     clay,
     fit,
-    [28, 81],
+    [34, 81],
     1,
     struck
       ? [[[-15, -52], [-23, -61]], [[15, -50], [23, -41]]]
@@ -570,9 +570,9 @@ export const WINNER_FOOT = 97;
  * taller, holds the cup over his head.
  */
 export function winner(fit: Outfit, captain: boolean, pose = 0): HTMLCanvasElement {
-  const clay = new Clay(64, 104);
+  const clay = new Clay(80, 104);
   const cheer = CHEERS[captain ? 0 : pose % CHEERS.length];
-  standing(clay, fit, [32, WINNER_FOOT], captain ? 1.06 : 1, [cheer[0], cheer[1]], [cheer[2], cheer[3]], { face: HEAD_CHEER, open: !captain && pose % CHEERS.length === 2 });
+  standing(clay, fit, [40, WINNER_FOOT], captain ? 1.06 : 1, [cheer[0], cheer[1]], [cheer[2], cheer[3]], { face: HEAD_CHEER, open: !captain && pose % CHEERS.length === 2 });
   return clay.toCanvas();
 }
 

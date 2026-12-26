@@ -64,15 +64,6 @@ export function turf(w: number, h: number, dpr: number, season: Season): HTMLCan
   return image;
 }
 
-let stoneGrain: HTMLCanvasElement | null = null;
-/** Tarmac and paving: fine grit and the dark of years of tyres and rain. */
-export function gritGrain(w: number, h: number): HTMLCanvasElement {
-  return (stoneGrain ??= pixelBake(w, h, 1.5, (x, y, plot) => {
-    const g = 128 + (noise2(x * 1.5, y * 1.9, 31) - 0.5) * 46 + (fbm(x / 26, y / 13, 3, 34) - 0.5) * 74;
-    plot([g, g, g], 1);
-  }));
-}
-
 const SEA: Record<'warm' | 'cold', Rgb[]> = {
   // From the waterline out: wet sand, shoal, lagoon, and the drop to deep water.
   warm: tones('#d9efc6', '#8fe0cf', '#4fc7d2', '#2fabd3', '#1f8fc9', '#187bbb'),

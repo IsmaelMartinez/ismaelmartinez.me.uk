@@ -44,7 +44,7 @@ import {
 import { CITY_H, CITY_W, cityIdx, isRoad, isZone, type CityTile, type CityTileType, type ZoneType } from './tiles';
 import type { Car } from './traffic';
 import type { Tornado } from './disasters';
-import { cloudShade, gritGrain, sea, turf } from './ground';
+import { cloudShade, sea, turf } from './ground';
 
 const ORIGIN_Y = 60;
 // Quarter-turn rotations swap the grid's width and height, but W+H, and so the
@@ -225,7 +225,6 @@ export function createCityScene() {
       if (type === 'water') paintWater(g, vx, vy, i);
       else paintLand(g, vx, vy, i, frame!.tiles[i]);
     });
-    paintGrit(g);
   }
 
   /** Every dry tile as one path, or only the ones `pick` wants. */
@@ -397,17 +396,6 @@ export function createCityScene() {
     const x = (a.x + b.x) / 2;
     const y = (a.y + b.y) / 2;
     if (open(x, y + 0.6) && open(x, y + 5)) foam.push([a, b]);
-  }
-
-  /** Wear and grit over whatever is paved. */
-  function paintGrit(g: CanvasRenderingContext2D) {
-    g.save();
-    landPath(g, type => isRoad(type) || !(type === 'empty' || type === 'tree' || type === 'park' || type === 'water' || type === 'res'));
-    g.clip();
-    g.globalCompositeOperation = 'overlay';
-    g.globalAlpha = 0.26;
-    g.drawImage(gritGrain(CANVAS_W, CANVAS_H), 0, 0, CANVAS_W, CANVAS_H);
-    g.restore();
   }
 
   function paintSea(g: CanvasRenderingContext2D) {

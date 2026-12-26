@@ -993,10 +993,10 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       // Hoardings on legs, square to an arriving driver.
       const [u0, v0, u1, v1] = hoardingUv((k + 2) % HOARDINGS);
       const p = beside(t, wrap(c.apex + 4, n), outer, 8, 0);
-      clutter.push([p[0], p[2], 15]);
       const a = heading(c.from);
       const y = landAt(p[0], p[2]);
       if (clear(p[0], p[2], 4) && !def.street) {
+        clutter.push([p[0], p[2], 15]);
         const w = 7;
         const l = (s: number, up: number): V3 => [p[0] - Math.sin(a) * s * w, y + up, p[2] + Math.cos(a) * s * w];
         boards.at(c.apex).quad(l(-1, 2.6), l(1, 2.6), l(1, 6.1), l(-1, 6.1), [1, 1, 1], 0.6, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);

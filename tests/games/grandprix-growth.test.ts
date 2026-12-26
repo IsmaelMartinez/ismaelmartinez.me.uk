@@ -90,7 +90,7 @@ describe('the trees round the camera', () => {
   it('are all there at every distance, in the picture and in the mirror, and only what changed is sent', () => {
     const grove = createGrove(renderer, kit(), surfaces, sky, false, list, { near: 115, shot: 8, samples: 4, cast: true });
     const meshes = grove.group.children.filter(o => attribute(o, 'aAlong')) as THREE.Mesh<THREE.InstancedBufferGeometry>[];
-    const lists = meshes.map(m => ({ m, light: m.geometry.drawRange.start > 0, tree: card(attribute(m, 'aTree')), cast: attribute(m, 'aCast') && card(attribute(m, 'aCast')) }));
+    const lists = meshes.map(m => ({ m, light: m.geometry.drawRange.start > 0, tree: card(attribute(m, 'aTree')), cast: Boolean(m.customDepthMaterial) }));
     expect(lists.map(l => l.light)).toEqual([false, true, false, true]);
     for (const { m } of lists.filter(l => l.light)) {
       const { start, count } = m.geometry.drawRange;
@@ -124,7 +124,6 @@ describe('the trees round the camera', () => {
       grove.update(camera.position, 1, centre);
       for (const l of lists) {
         l.tree.draw();
-        l.cast?.draw();
       }
       // On a small phone the picture itself is hardly taller than a mirror's.
       target.width = x % 2 < 1 ? 1920 : 400;
@@ -149,13 +148,13 @@ describe('the trees round the camera', () => {
       for (const l of lists) {
         if (!l.cast) continue;
         l.m.onBeforeShadow(renderer, null as never, null as never, null as never, null as never, null as never, null as never);
-        for (let k = 0; k < l.m.geometry.instanceCount; k++) shaded.add(`${l.cast.data[k * 4]},${l.cast.data[k * 4 + 2]}`);
+        for (let k = 0; k < l.m.geometry.instanceCount; k++) shaded.add(`${l.tree.data[k * 4]},${l.tree.data[k * 4 + 2]}`);
       }
       for (const p of list) if (Math.hypot(p.x - centre.x, p.z - centre.z) < 70) expect(shaded.has(key(p))).toBe(true);
     }
     expect(checked).toBeGreaterThan(3000);
     // A frame's share of the four lists of positions, where each used to go whole every few metres.
-    const sent = lists.reduce((n, l) => n + l.tree.sent + (l.cast?.sent ?? 0), 0) / 429;
+    const sent = lists.reduce((n, l) => n + l.tree.sent, 0) / 429;
     expect(sent).toBeLessThan(2000);
   });
 

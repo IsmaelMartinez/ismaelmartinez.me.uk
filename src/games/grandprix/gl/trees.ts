@@ -403,11 +403,10 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
   const damp = wet ? 0.86 : 1;
 
   // ---- close to ------------------------------------------------------------------
-  const nearVertex = (s: THREE.WebGLProgramParametersWithUniforms, shadow: boolean): void => {
+  const nearVertex = (s: THREE.WebGLProgramParametersWithUniforms): void => {
     Object.assign(s.uniforms, maps, { time: surfaces.time, range, mid });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        ${shadow ? '#define aTree aCast\n#define aKind aCastKind' : ''}
         attribute vec4 aAlong; attribute vec4 aUp; attribute vec4 aMeta; attribute vec4 aTree; attribute vec3 aKind;
         varying vec2 vUvT; varying vec3 vAlong; varying vec3 vUp; varying vec3 vOut; varying vec3 vMeta; varying vec3 vTone; varying vec2 vFade; uniform float time; uniform float range; uniform float mid;
         vec3 turned(vec3 p) { return vec3(p.x * aKind.x - p.z * aKind.y, p.y, p.x * aKind.y + p.z * aKind.x); }`)
@@ -420,13 +419,13 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         // Leaves shiver at the end of their twigs, each spray in its own time.
         if (aMeta.z < 1.0) bend += (0.045 * uv.y) * vec3(sin(time * 3.1 + position.x * 2.0 + position.y), sin(time * 4.3 + position.z * 2.3), cos(time * 2.7 + position.y * 1.9));
         vec3 transformed = aTree.xyz + turned(position + bend) * aTree.w;
-        ${shadow ? '' : `// The dots each copy has: the full one up to where the light one starts, and that one up to the photograph.
+        // The dots each copy has: the full one up to where the light one starts, and that one up to the photograph.
         float away = distance(cameraPosition.xz, aTree.xz), full = 1.0 - smoothstep(mid * 0.8, mid, away);
         vFade = aMeta.w > 0.5 ? vec2(full, 1.0 - smoothstep(range * 0.86, range, away)) : vec2(0.0, full);
-        if (vFade.x >= vFade.y) transformed = vec3(0.0, -9999.0, 0.0);`}`);
+        if (vFade.x >= vFade.y) transformed = vec3(0.0, -9999.0, 0.0);`);
   };
   const leafMaterial = surfaces.dress(new THREE.MeshStandardMaterial({ name: 'trees', alphaTest: 0.42, alphaToCoverage: true, roughness: 0.72, side: THREE.DoubleSide }), s => {
-    nearVertex(s, false);
+    nearVertex(s);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vTone; varying vec2 vFade; ${SAMPLE}`)
       .replace('#include <map_fragment>', /* glsl */ `
@@ -447,10 +446,22 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.80, 0.95, woody);')
       .replace('#include <lights_fragment_end>', light(sunDir, wet));
   });
+  // A tree is thousands of leaves one behind another, and a shadow is only their outline: it is thrown by the photograph taken from the sun's side.
+  const flat = Math.hypot(sky.sun.x, sky.sun.z) || 1;
+  const [sunX, sunZ] = [sky.sun.x / flat, sky.sun.z / flat];
   const shadowMaterial = new THREE.MeshDepthMaterial({ alphaTest: 0.5, side: THREE.DoubleSide });
   shadowMaterial.onBeforeCompile = s => {
-    nearVertex(s, true);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SAMPLE}`).replace('#include <map_fragment>', 'vec3 leafN; diffuseColor.a = leafAt(leafN).a;');
+    Object.assign(s.uniforms, { shots: { value: atlas.textures[0] }, time: surfaces.time });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aTree; attribute vec3 aKind; varying vec2 vQ; varying vec2 vCell; uniform float time;')
+      .replace('#include <begin_vertex>', /* glsl */ `
+        float a = ${Math.atan2(sunZ, sunX).toFixed(5)} - atan(aKind.y, aKind.x);
+        vCell = vec2(mod(floor(fract(a / 6.2831853) * ${VIEWS}.0 + 0.5), ${VIEWS}.0), aKind.z); vQ = vec2(position.x + 0.5, position.y);
+        float lean = sin(time * 0.9 + aTree.x * 0.05 + aTree.z * 0.04) * 0.004 * position.y * position.y;
+        vec3 transformed = aTree.xyz + vec3(${sunZ.toFixed(5)}, 0.0, ${(-sunX).toFixed(5)}) * (position.x + lean) * aTree.w + vec3(0.0, position.y * aTree.w, 0.0);`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vQ; varying vec2 vCell; uniform sampler2D shots;')
+      .replace('#include <map_fragment>', `diffuseColor.a = textureLod(shots, (vCell + clamp(vQ, 0.006, 0.994)) * vec2(${(1 / VIEWS).toFixed(5)}, ${(1 / Math.max(1, rows)).toFixed(6)}), 0.0).a;`);
   };
   gone.push(shadowMaterial);
 
@@ -562,13 +573,13 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
 
   const ROOM = 420;
   /** Which trees one draw has. Only the places in it that changed are sent to the card. */
-  const roll = (geo: THREE.BufferGeometry, treeName: string, kindName: string) => {
-    const tree = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4).setUsage(THREE.DynamicDrawUsage);
-    const kind = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute(treeName, tree);
-    geo.setAttribute(kindName, kind);
-    const who = new Int32Array(ROOM).fill(-1);
-    let lo = ROOM;
+  const roll = (geo: THREE.BufferGeometry, last?: (i: number) => number, room = ROOM) => {
+    const tree = new THREE.InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    const kind = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aTree', tree);
+    geo.setAttribute('aKind', kind);
+    const who = new Int32Array(room).fill(-1);
+    let lo = room;
     let hi = 0;
     const r = {
       count: 0,
@@ -577,13 +588,13 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       /** And those after which there are only ones behind and too far off for a mirror. */
       close: 0,
       add(i: number, size: number) {
-        if (r.count >= ROOM) return;
+        if (r.count >= room) return;
         const k = r.count++;
         if (who[k] === i) return;
         who[k] = i;
         const p = list[i];
         tree.setXYZW(k, p.x, p.y, p.z, size);
-        kind.setXYZ(k, Math.cos(p.yaw), Math.sin(p.yaw), p.tone);
+        kind.setXYZ(k, Math.cos(p.yaw), Math.sin(p.yaw), last ? last(i) : p.tone);
         lo = Math.min(lo, k);
         hi = k + 1;
       },
@@ -592,7 +603,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         tree.addUpdateRange(lo * 4, (hi - lo) * 4);
         kind.addUpdateRange(lo * 3, (hi - lo) * 3);
         tree.needsUpdate = kind.needsUpdate = true;
-        lo = ROOM;
+        lo = room;
         hi = 0;
       }
     };
@@ -621,7 +632,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       geo.instanceCount = 0;
       // Worked out as the photographs were taken. Left empty, it would be again for each copy as it first came into view.
       geo.boundingSphere = m.geometry.boundingSphere;
-      const shown = roll(geo, 'aTree', 'aKind');
+      const shown = roll(geo);
       const mesh = new THREE.Mesh(geo, leafMaterial);
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
@@ -637,14 +648,29 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
     gone.push(m.geometry);
     const full = make(0, m.light);
     const light = make(m.light, m.geometry.index!.count - m.light);
-    // Shadows are always the light copy's, near trees and all, from a list of their own.
-    const casts = roll(light.geo, 'aCast', 'aCastKind');
-    light.mesh.customDepthMaterial = shadowMaterial;
-    light.mesh.onBeforeShadow = () => {
-      light.geo.instanceCount = casts.count;
-    };
-    return { full, light, casts, throws: q.cast && !m.small };
+    return { full, light, throws: q.cast && !m.small };
   });
+  const rowAt = list.map(rowOf);
+  // The shadows, all of them in one draw: nothing of this is seen in the picture itself.
+  const shade = new THREE.InstancedBufferGeometry();
+  shade.index = quad.index;
+  for (const k of ['position', 'normal', 'uv']) shade.setAttribute(k, quad.getAttribute(k));
+  shade.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+  const casts = roll(shade, i => rowAt[i], Math.min(list.length, ROOM * 6));
+  // The renderer gives a shadow the sides and the cut-out of the material seen, whatever its own say.
+  const shader = new THREE.Mesh(shade, new THREE.MeshBasicMaterial({ name: 'trees-shade', side: THREE.DoubleSide, alphaTest: 0.5 }));
+  shader.customDepthMaterial = shadowMaterial;
+  shader.frustumCulled = false;
+  shader.matrixAutoUpdate = false;
+  shader.castShadow = q.cast;
+  shader.onBeforeRender = () => {
+    shade.instanceCount = 0;
+  };
+  shader.onBeforeShadow = () => {
+    shade.instanceCount = casts.count;
+  };
+  group.add(shader);
+  gone.push(shade, shader.material);
 
   /** Where the shadows were last cast round: a camera can stand still while the car goes by. */
   const lit = new THREE.Vector3(1e9, 0, 0);
@@ -662,7 +688,6 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       }
     }
   };
-  const rowAt = list.map(rowOf);
   const sizeOf = (i: number): number => list[i].tall / models[rowAt[i]].h;
   return {
     group,
@@ -677,12 +702,12 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       lastReach = reach;
       // The shadows are looked for ahead of the car, which is forward for every camera that follows it.
       if (centre) forward.set(centre.x - eye.x, 0, centre.z - eye.z).normalize();
-      for (const s of stands) s.full.shown.count = s.light.shown.count = s.casts.count = 0;
+      for (const s of stands) s.full.shown.count = s.light.shown.count = 0;
+      casts.count = 0;
       if (centre) {
         lit.copy(centre);
         seek(centre, CAST, i => {
-          const s = stands[rowAt[i]];
-          if (s.throws) s.casts.add(i, sizeOf(i));
+          if (stands[rowAt[i]].throws) casts.add(i, sizeOf(i) * models[rowAt[i]].span);
         });
       }
       let front = 0;
@@ -715,12 +740,12 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         }
         if (mirrored) for (const s of stands) s.light.shown.close = s.light.shown.count;
       }
+      casts.send();
+      shader.visible = casts.count > 0;
       for (const s of stands) {
-        s.casts.send();
         for (const o of [s.full, s.light]) o.shown.send();
         s.full.mesh.visible = s.full.shown.count > 0;
-        s.light.mesh.castShadow = s.casts.count > 0;
-        s.light.mesh.visible = s.light.shown.count > 0 || s.casts.count > 0;
+        s.light.mesh.visible = s.light.shown.count > 0;
       }
     },
     dispose() {

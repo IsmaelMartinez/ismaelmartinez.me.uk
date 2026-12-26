@@ -80,7 +80,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       // Lifted off the surface towards the sun, whichever way its normal was drawn: the back of a board or a sheet of leaves was pushed into its own shadow, and crawled with it.
       s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('vec4 shadowWorldPosition;', `shadowWorldNormal *= dot(shadowWorldNormal, ${sunDir}) < 0.0 ? -1.0 : 1.0;\nvec4 shadowWorldPosition;`));
       // The shadows go round with the car, so out at the edge of them they come and go by degrees and not along a line.
-      s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 rim = abs(shadowCoord.xy - 0.5) * 2.0;\nreturn mix(1.0, shadow, shadowIntensity * smoothstep(1.0, 0.72, max(rim.x, rim.y)));'));
+      s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 rim = abs(shadowCoord.xy - 0.5) * 2.0;\nreturn mix(1.0, shadow, shadowIntensity * (1.0 - smoothstep(0.72, 1.0, max(rim.x, rim.y))));'));
       // At the edge of a triangle a sample stands outside it, where a colour, a finish or a normal carried on past its corners comes out negative or many times
       // too strong, and one such pixel is a spark that bloom makes a blot of. These are read inside, and nothing gives back less than no light.
       const inside = (code: string): string => code
@@ -217,7 +217,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float laidAt = vRoad.x / 260.0, laidId = floor(laidAt), laidIn = (laidAt - laidId) * 260.0 + ragged;
         float laidTo = 70.0 + 120.0 * hash(vec2(laidId, 1.7)), laid = step(hash(vec2(laidId, ${(3.1 + def.name.length * 7.7 + def.name.charCodeAt(1) * 0.61).toFixed(2)})), 0.36);
         float laidPx = fwidth(vRoad.x) + 0.02;
-        float relaid = laid * smoothstep(20.0 - laidPx, 20.0 + laidPx, laidIn) * smoothstep(laidTo + laidPx, laidTo - laidPx, laidIn);
+        float relaid = laid * smoothstep(20.0 - laidPx, 20.0 + laidPx, laidIn) * (1.0 - smoothstep(laidTo - laidPx, laidTo + laidPx, laidIn));
         tar *= 1.0 - 0.15 * relaid * (0.7 + 0.6 * mid);
         float weld = laid * smoothstep(0.07 + laidPx, 0.03, min(abs(laidIn - 20.0), abs(laidIn - laidTo))) * smoothstep(0.30, 0.52, fine + 0.15 * mid) * min(1.0, 0.09 / laidPx);
         float dugAt = vRoad.x / 118.0 + 0.4, dugId = floor(dugAt), dugIn = (dugAt - dugId) * 118.0;
@@ -231,10 +231,10 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         tar *= 1.0 - 0.45 * weld;
         // Cracks, thin and rare.
         float crack = abs(texture2D(detail, vW.xz * 0.031 + 0.4).g - 0.5);
-        tar *= 1.0 - 0.3 * smoothstep(0.006, 0.0, crack) * smoothstep(0.56, 0.7, wide) * (1.0 - smoothstep(20.0, 60.0, vViewPosition.z));
+        tar *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.006, crack)) * smoothstep(0.56, 0.7, wide) * (1.0 - smoothstep(20.0, 60.0, vViewPosition.z));
         // Longitudinal joints between the paver's passes.
         float joint = abs(fract(d / 3.7 + 0.5) - 0.5) * 3.7;
-        tar *= 1.0 - 0.16 * smoothstep(0.040, 0.010, joint) * smoothstep(0.46, 0.62, texture2D(detail, vec2(vRoad.x * 0.011, lane * 0.37)).r) * (1.0 - smoothstep(12.0, 60.0, vViewPosition.z));
+        tar *= 1.0 - 0.16 * (1.0 - smoothstep(0.010, 0.040, joint)) * smoothstep(0.46, 0.62, texture2D(detail, vec2(vRoad.x * 0.011, lane * 0.37)).r) * (1.0 - smoothstep(12.0, 60.0, vViewPosition.z));
         // Rubber on the racing line: a broad stain with two darker wheel tracks.
         float off = d - vRoad.z;
         float stain = exp(-off * off / 5.2);
@@ -327,17 +327,17 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       // Tyres drag their rubber along the front of it and never reach the back; the paint has gone from the ribs they ride.
       float streaks = texture2D(detail, vec2(vRoad.x * 0.016, vRoad.y * 0.9)).r;
       float chips = texture2D(detail, vW.zx * 0.83).b;
-      c = mix(c, vec3(0.045), smoothstep(0.75, 0.05, vRoad.y) * smoothstep(0.36, 0.62, streaks) * 0.62);
+      c = mix(c, vec3(0.045), (1.0 - smoothstep(0.05, 0.75, vRoad.y)) * smoothstep(0.36, 0.62, streaks) * 0.62);
       c = mix(c, vec3(0.20, 0.19, 0.18), smoothstep(0.60, 0.70, chips * 0.7 + streaks * 0.3) * 0.7);
       // Cast in short ribs across the way of the wheels, and dark where its back edge meets the grass.
-      float ribPx = fwidth(vRoad.x) * 3.0, rib = sin(vRoad.x * 12.566) * smoothstep(0.6, 0.15, ribPx) * smoothstep(0.02, 0.12, vRoad.y) * smoothstep(1.12, 1.0, vRoad.y);
+      float ribPx = fwidth(vRoad.x) * 3.0, rib = sin(vRoad.x * 12.566) * (1.0 - smoothstep(0.15, 0.6, ribPx)) * smoothstep(0.02, 0.12, vRoad.y) * (1.0 - smoothstep(1.0, 1.12, vRoad.y));
       c *= 1.0 + 0.10 * rib;
       c *= 1.0 - 0.55 * smoothstep(1.08, 1.20, vRoad.y);
       float pool = ${wet}.0 * smoothstep(0.5, 0.7, grime) * 0.6, isPaint = 0.55, indoors = 0.0;
       diffuseColor.rgb = c * ${wet ? '0.56' : '0.9'};`
     )
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${wet ? 'mix(0.26, 0.10, pool)' : '0.62 - 0.1 * rib'};`)
-      .replace('#include <normal_fragment_maps>', 'vec3 way = normalize(dFdx(vW) * dFdx(vRoad.x) + dFdy(vW) * dFdy(vRoad.x) + 1e-6);\nnormal = normalize(normal + (viewMatrix * vec4(way, 0.0)).xyz * cos(vRoad.x * 12.566) * 0.20 * smoothstep(0.6, 0.15, ribPx) * smoothstep(0.02, 0.12, vRoad.y));');
+      .replace('#include <normal_fragment_maps>', 'vec3 way = normalize(dFdx(vW) * dFdx(vRoad.x) + dFdy(vW) * dFdy(vRoad.x) + 1e-6);\nnormal = normalize(normal + (viewMatrix * vec4(way, 0.0)).xyz * cos(vRoad.x * 12.566) * 0.20 * (1.0 - smoothstep(0.15, 0.6, ribPx)) * smoothstep(0.02, 0.12, vRoad.y));');
     mirrored(s);
     shaded(s);
   });
@@ -386,7 +386,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float seen = 1.0 - smoothstep(0.10, 0.45, fwidth(across_));
         grit *= 1.0 + 0.08 * sin(across_ * 13.0) * seen;
         float rut = abs(fract(across_ * 0.043 + field * 0.3) - 0.5) * 23.0;
-        grit *= 1.0 - 0.30 * smoothstep(0.34, 0.10, min(rut, abs(rut - 1.7))) * smoothstep(0.42, 0.60, patch_);
+        grit *= 1.0 - 0.30 * (1.0 - smoothstep(0.10, 0.34, min(rut, abs(rut - 1.7)))) * smoothstep(0.42, 0.60, patch_);
         float gv = smoothstep(0.34, 0.60, sh.r + (tuft - 0.5) * 0.35 + (blade - 0.5) * 0.2);
         col = mix(col, grit, gv);
         float tv = smoothstep(0.40, 0.58, sh.g + (blade - 0.5) * 0.12);
@@ -394,7 +394,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // Ground too steep to pave or to mow: a wall of cut stone in a town, bare rock and earth in the country.
         vec3 slope = normalize(cross(dFdx(vW), dFdy(vW)));
         float steep = smoothstep(${def.street === 'riviera' ? '0.74, 0.60' : '0.80, 0.62'}, abs(slope.y));
-        ${def.street ? '// Beside the road a town holds its banks up with masonry.\nsteep = max(steep, smoothstep(0.955, 0.90, abs(slope.y)) * smoothstep(0.02, 0.16, texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 5.0).g));' : ''}
+        ${def.street ? '// Beside the road a town holds its banks up with masonry.\nsteep = max(steep, (1.0 - smoothstep(0.90, 0.955, abs(slope.y))) * smoothstep(0.02, 0.16, texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 5.0).g));' : ''}
         ${def.street === 'riviera' ? /* glsl */ `
         {
           // Flat ground is paved in pale slabs, weathered; whatever tilts is garden: ivy, lavender, dry grass.
@@ -404,7 +404,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           float worn = texture2D(detail, vW.xz * 0.13).r;
           vec3 paving = vec3(0.225, 0.205, 0.170) * (0.66 + 0.55 * worn + 0.5 * (field - 0.5)) * (1.0 + 0.16 * (hash(floor(vW.xz / 1.4)) - 0.5) * near3) * (1.0 - 0.35 * lines);
           col = mix(col, paving, 0.85 * (1.0 - tv));
-          float planted = smoothstep(0.990, 0.955, abs(slope.y) + 0.03 * (tuft - 0.5));
+          float planted = (1.0 - smoothstep(0.955, 0.990, abs(slope.y) + 0.03 * (tuft - 0.5)));
           float leafy = texture2D(detail, vW.xz * 0.19).g;
           vec3 bed = mix(vec3(0.030, 0.050, 0.017), vec3(0.085, 0.092, 0.036), smoothstep(0.35, 0.65, tuft * 0.6 + leafy * 0.4)) * (0.45 + 1.1 * blade);
           bed = mix(bed, vec3(0.150, 0.122, 0.078) * (0.5 + stones), smoothstep(0.55, 0.68, patch_ * 0.6 + leafy * 0.4) * 0.8);
@@ -434,9 +434,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         {
           // Down by the water: a dark wet line, and above it mud and stones where no grass holds.
           float over_ = vW.y - texelFetch(shore, clamp(ivec2(floor((vW.xz - shoreBox.xy) * shoreBox.z + 0.5)), ivec2(0), textureSize(shore, 0) - 1), 0).g + (blade - 0.5) * 0.30 + (tuft - 0.5) * 0.5;
-          float strand = smoothstep(0.75, 0.40, over_) * step(over_, 50.0) * (1.0 - tv);
+          float strand = (1.0 - smoothstep(0.40, 0.75, over_)) * step(over_, 50.0) * (1.0 - tv);
           col = mix(col, vec3(0.150, 0.124, 0.086) * (0.45 + 1.1 * stones) * (0.7 + 0.6 * tuft), strand);
-          lapped = smoothstep(0.32, 0.10, over_);
+          lapped = (1.0 - smoothstep(0.10, 0.32, over_));
           col *= 1.0 - 0.58 * lapped;
         }
         float pool = 0.0, isPaint = 0.0, indoors = 0.0;
@@ -500,7 +500,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     map.anisotropy = 8;
     return dress(new THREE.MeshStandardMaterial({ name: 'boards', map, roughness: def.wet ? 0.3 : 0.55, side: THREE.DoubleSide, color: 0xdddddd }), s => {
       // Seen from behind, a board is bare steel on its battens, not its own mirror image; and dull, or it is the whitest thing in the picture.
-      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat rib_ = vMapUv.y * 24.0, ribPx = fwidth(rib_); if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.135, 0.140, 0.145) * (1.0 - 0.42 * smoothstep(0.10 + ribPx, 0.10, abs(fract(rib_) - 0.5)) * smoothstep(0.7, 0.2, ribPx));');
+      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nfloat rib_ = vMapUv.y * 24.0, ribPx = fwidth(rib_); if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.135, 0.140, 0.145) * (1.0 - 0.42 * (1.0 - smoothstep(0.10, 0.1001 + ribPx, abs(fract(rib_) - 0.5))) * (1.0 - smoothstep(0.2, 0.7, ribPx)));');
     });
   };
   const boardsMat = painted(boards);
@@ -564,7 +564,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
 
   const facade = dress(new THREE.MeshStandardMaterial({ name: 'facade', map: assets.facades, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), s => {
     s.fragmentShader = s.fragmentShader
-      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat glass = smoothstep(0.16, 0.06, sampledDiffuseColor.r) * step(sampledDiffuseColor.r, sampledDiffuseColor.b * 1.05);\ndiffuseColor.rgb *= 0.66;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat glass = (1.0 - smoothstep(0.06, 0.16, sampledDiffuseColor.r)) * step(sampledDiffuseColor.r, sampledDiffuseColor.b * 1.05);\ndiffuseColor.rgb *= 0.66;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.86, 0.12, glass);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = glass * 0.35;');
   });
@@ -584,7 +584,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec3 cam = cameraPosition - aTuft.xyz;
         float away = length(cam);
         // They shrink into the turf before they are too small to draw cleanly.
-        ${close ? 'vec2 out_ = abs(aTuft.xz - focus.xy) / focus.z; float tall = aTuft.w * smoothstep(1.0, 0.62, max(out_.x, out_.y));' : 'float tall = aTuft.w * smoothstep(75.0, 40.0, away / (1.0 + 2.5 * max(0.0, aTuft.w - 0.35)));'}
+        ${close ? 'vec2 out_ = abs(aTuft.xz - focus.xy) / focus.z; float tall = aTuft.w * (1.0 - smoothstep(0.62, 1.0, max(out_.x, out_.y)));' : 'float tall = aTuft.w * (1.0 - smoothstep(40.0, 75.0, away / (1.0 + 2.5 * max(0.0, aTuft.w - 0.35))));'}
         vec3 right = normalize(vec3(-cam.z, 0.0, cam.x) + 1e-5);
         float sway = sin(time * 2.3 + aTuft.x * 0.7 + aTuft.z * 0.9) * 0.12 * position.y;
         vec3 transformed = aTuft.xyz + right * (position.x * ${close ? '3.4' : '2.1'} + sway) * tall + vec3(0.0, position.y * tall, 0.0);
@@ -633,8 +633,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float lace = texture2D(detail, vW.xz * 0.47 + vec2(time * 0.012, 0.0)).b * 0.6 + texture2D(detail, vW.zx * 1.3 - vec2(0.0, time * 0.017)).b * 0.4;
         float reach_ = 0.22 + 0.16 * sin(time * 1.1 + texture2D(detail, vW.xz * 0.013).g * 40.0) + 0.5 * texture2D(detail, vW.zx * 0.041).g;
         float farOff = smoothstep(0.02, 0.35, fwidth(vW.x) + fwidth(vW.z));
-        float froth = smoothstep(reach_ + 0.22, reach_ * 0.35, out_) * mix(smoothstep(0.36, 0.56, lace), 0.45, farOff);
-        froth = max(froth, smoothstep(3.2, 0.4, out_) * smoothstep(0.60, 0.70, lace) * 0.55 * (1.0 - farOff)) * ${salt ? '0.85' : '0.5'};
+        float froth = (1.0 - smoothstep(reach_ * 0.35, reach_ + 0.22, out_)) * mix(smoothstep(0.36, 0.56, lace), 0.45, farOff);
+        froth = max(froth, (1.0 - smoothstep(0.4, 3.2, out_)) * smoothstep(0.60, 0.70, lace) * 0.55 * (1.0 - farOff)) * ${salt ? '0.85' : '0.5'};
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.53, 0.51), froth);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `
         // Waves run before the wind in trains of their own length and pace, crossing one another at a narrow angle; the broken
@@ -716,10 +716,10 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
               mud = mix(mud, clamp(on * (0.12 + 0.75 * rings), 0.0, 0.6), blur);
               film = min(0.15, dirt.z * 0.2 + on * 0.08);` : /* glsl */ `
               float amount = mix(dirt.x, dirt.y, smoothstep(-0.14, 0.14, vO.z)), wide = abs(vO.z);
-              float low = smoothstep(0.75, 0.08, vO.y);
+              float low = (1.0 - smoothstep(0.08, 0.75, vO.y));
               // Behind the front wheels, along the floor, and up the back of the car behind the rear ones.
-              float thrown = 0.95 * smoothstep(1.45, 1.05, vO.x) * smoothstep(-0.75, 0.75, vO.x) * smoothstep(0.26, 0.62, wide) * (0.25 + 0.75 * low)
-                + 0.72 * smoothstep(-1.35, -1.85, vO.x) * smoothstep(0.05, 0.5, wide) + 0.42 * low * smoothstep(0.2, 0.6, wide) + 0.10;
+              float thrown = 0.95 * (1.0 - smoothstep(1.05, 1.45, vO.x)) * smoothstep(-0.75, 0.75, vO.x) * smoothstep(0.26, 0.62, wide) * (0.25 + 0.75 * low)
+                + 0.72 * (1.0 - smoothstep(-1.85, -1.35, vO.x)) * smoothstep(0.05, 0.5, wide) + 0.42 * low * smoothstep(0.2, 0.6, wide) + 0.10;
               // Flung back along the car, so everything is longer than it is high.
               vec3 q = vec3(vO.x * 0.42 + vO.y * 0.12, vO.y, vO.z);
               float gobs = lumps(q * 7.0) * 0.55 + lumps(q * 17.0 + 3.7) * 0.30 + lumps(q * 41.0) * 0.15;
@@ -732,11 +732,11 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
               float herd = lumps(vO * vec3(3.1, 5.3, 5.3) + 1.7);
               float big = lumps(vO * vec3(24.0, 46.0, 46.0) + 9.1), small = lumps(vO * vec3(46.0, 92.0, 92.0) + 4.3);
               float shy = sqrt(on) * (0.35 + 0.9 * herd), bigPx = max(0.02, fwidth(big) * 0.7), smallPx = max(0.03, fwidth(small) * 0.7);
-              float specks = max(smoothstep(-bigPx, bigPx, big - 1.0 + 0.21 * shy), 0.85 * smoothstep(-smallPx, smallPx, small - 1.0 + 0.17 * shy) * smoothstep(0.6, 0.2, smallPx));
+              float specks = max(smoothstep(-bigPx, bigPx, big - 1.0 + 0.21 * shy), 0.85 * smoothstep(-smallPx, smallPx, small - 1.0 + 0.17 * shy) * (1.0 - smoothstep(0.2, 0.6, smallPx)));
               mud = max(mud, specks * smoothstep(0.01, 0.06, on));
               film = max(dirt.z * (0.10 + 0.45 * low) * (0.55 + 0.9 * gobs), 0.55 * on * smoothstep(0.62 - 0.36 * on, 0.86 - 0.36 * on, gobs));
               // Not down in the cockpit.
-              float in_ = smoothstep(0.34, 0.27, wide) * smoothstep(0.35, 0.4, vO.y) * smoothstep(-0.5, -0.35, vO.x) * smoothstep(0.95, 0.75, vO.x);
+              float in_ = (1.0 - smoothstep(0.27, 0.34, wide)) * smoothstep(0.35, 0.4, vO.y) * smoothstep(-0.5, -0.35, vO.x) * (1.0 - smoothstep(0.75, 0.95, vO.x));
               mud *= 1.0 - in_; film *= 1.0 - in_;`;
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
@@ -763,7 +763,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
             if (mud > 0.01) {
               vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), rx = cross(sy, normal), ry = cross(normal, sx);
-              float det = dot(sx, rx), near_ = smoothstep(9.0, 3.0, vViewPosition.z);
+              float det = dot(sx, rx), near_ = (1.0 - smoothstep(3.0, 9.0, vViewPosition.z));
               normal = normalize(abs(det) * normal - sign(det) * near_ * (dFdx(relief) * rx + dFdy(relief) * ry));
             }`)
           // What is under it neither shines nor mirrors.

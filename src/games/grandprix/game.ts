@@ -787,8 +787,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const seat = result.seat;
       if (seat?.up) films.push(next => newSeat(r, c, seat.from, seat.to, next));
       const scored = rows.map((q, k) => ({ ...q, value: result.points[k].gained ? `${q.value}   +${result.points[k].gained}` : q.value }));
-      after = () => show(screens.results(T, r.id, scored, rival, result, c, [screens.button(T.next, season, 'main'), screens.button(T.toMenu, () => void home())]));
-    } else after = () => show(screens.results(T, r.id, rows, null, null, null, [screens.button(T.again, r.again, place === 1 ? '' : 'main'), screens.button(T.toCircuits, pickCircuit, place === 1 ? 'main' : ''), screens.button(T.toMenu, () => void home())]));
+      after = () => show(screens.results(T, r.id, scored, rival, result, c, [screens.button(T.next, season, 'main'), screens.button(T.toMenu, () => void home(), 'back')]));
+    } else after = () => show(screens.results(T, r.id, rows, null, null, null, [screens.button(T.again, r.again, place === 1 ? '' : 'main'), screens.button(T.toCircuits, pickCircuit, place === 1 ? 'main' : ''), screens.button(T.toMenu, () => void home(), 'back')]));
     const roll = (): void => {
       const film = films.shift();
       if (film) return film(roll);

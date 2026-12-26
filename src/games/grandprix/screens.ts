@@ -63,7 +63,7 @@ export function loading(title: string): { el: HTMLElement; set(f: number): void 
 
 /** A circuit that could not be fetched: another go, or the way out. */
 export function lost(T: Strings, retry: Go | null, quit: Go): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.loadFailed), retry ? button(T.tryAgain, retry, 'main') : null, button(T.toMenu, quit, retry ? '' : 'main')));
+  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.loadFailed), retry ? button(T.tryAgain, retry, 'main') : null, button(T.toMenu, quit, retry ? 'back' : 'main back')));
 }
 
 export interface Actions {
@@ -187,7 +187,7 @@ export function seasonEnd(T: Strings, c: Career, level: Difficulty, next: Go, ba
   return screen('gp-side', h('div', { class: 'gp-panel' }, head(n === 1 ? T.champion : fill(T.seasonDone, { n }), T.standings, titles ? h('p', {}, `${T.titles} ${titles}`) : null),
     facts([[T.wins, String(wins)], [T.podiums, String(podiums)], [T.poles, String(poles)]]),
     n === 1 ? h('p', { class: 'gp-ahead' }, level === 'ace' ? T.reignAce : fill(T.reign, { level: T[harder(level)] })) : null,
-    field(T, rows, null), foot(button(T.nextYear, next, 'main'), button(T.toMenu, back))));
+    field(T, rows, null), foot(button(T.nextYear, next, 'main'), button(T.toMenu, back, 'back'))));
 }
 
 // ---- the scenes between the race and its table ----

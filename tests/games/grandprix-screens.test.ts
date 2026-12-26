@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
-import { field, grid, hub, options, cars, howTo, ask, type Row } from '../../src/games/grandprix/screens';
+import { field, grid, hub, options, cars, howTo, ask, lost, seasonEnd, type Row } from '../../src/games/grandprix/screens';
 import { STRINGS } from '../../src/games/grandprix/strings';
 import { newCareer, standings } from '../../src/games/grandprix/season';
 import { loadSettings } from '../../src/games/grandprix/records';
@@ -38,7 +38,8 @@ describe('the screens of the Grand Prix', () => {
     const set = loadSettings();
     const all = [
       hub(T, newCareer(), undefined, set, () => false, { rival: go, change: go, qualify: go, skip: go, back }),
-      options(T, set, go, back), cars(T, 'verdant', go, back), howTo(T, 'keys', back), ask('', 'yes', 'no', go, back)
+      options(T, set, go, back), cars(T, 'verdant', go, back), howTo(T, 'keys', back), ask('', 'yes', 'no', go, back),
+      lost(T, go, back), lost(T, null, back), seasonEnd(T, newCareer(), 'rookie', go, back)
     ];
     for (const el of all) {
       const found = el.querySelectorAll<HTMLElement>('.gp-btn.back');

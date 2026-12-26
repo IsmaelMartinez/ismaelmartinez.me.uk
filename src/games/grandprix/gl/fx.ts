@@ -81,7 +81,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         // One lick of flame runs into the next; a spark covers what is behind it.
         if (vS > 0.5) { float a = smoothstep(1.0, vS > 2.5 ? 0.0 : 0.2, r); gl_FragColor = vS > 2.5 ? vec4(vC.rgb * a * 0.6, a * 0.55) : vec4(vC.rgb * a, min(1.0, a * 8.0)); return; }
         float puff = n(vQ * 1.7 + vR * 50.0) * 0.6 + n(vQ * 4.1 + vR * 90.0) * 0.4;
-        float a = smoothstep(1.0, 0.15, r + (puff - 0.5) * 0.7) * vC.a * smoothstep(-0.02, 0.55, vUp);
+        float a = (1.0 - smoothstep(0.15, 1.0, r + (puff - 0.5) * 0.7)) * vC.a * smoothstep(-0.02, 0.55, vUp);
         gl_FragColor = vec4(vC.rgb * light * (0.85 + 0.35 * vQ.y) * a, a);
       }`
   });
@@ -206,10 +206,10 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           vec4 c = mix(a, b, position.y + 0.5);
           vec2 dir = normalize(b.xy - a.xy + 1e-5);
           c.xy += vec2(-dir.y, dir.x) * position.x * 0.011;
-          vA = smoothstep(17.0, 5.0, length(a.xyz)) * smoothstep(0.6, 2.0, -a.z); vQ = position.xy;
+          vA = (1.0 - smoothstep(5.0, 17.0, length(a.xyz))) * smoothstep(0.6, 2.0, -a.z); vQ = position.xy;
           gl_Position = projectionMatrix * c;
         }`,
-      fragmentShader: 'uniform vec3 light; varying float vA; varying vec2 vQ; void main(){ float a = vA * 0.36 * smoothstep(0.5,0.1,abs(vQ.y)); gl_FragColor = vec4(light * 1.25 * a, a * 0.6); }'
+      fragmentShader: 'uniform vec3 light; varying float vA; varying vec2 vQ; void main(){ float a = vA * 0.36 * (1.0 - smoothstep(0.1, 0.5,abs(vQ.y))); gl_FragColor = vec4(light * 1.25 * a, a * 0.6); }'
     }));
     rain.frustumCulled = false;
     rain.renderOrder = 8;

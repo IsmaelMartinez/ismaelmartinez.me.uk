@@ -66,8 +66,8 @@ vec3 look(vec3 d) {
 void main() {
   vec3 d = normalize(vDir);
   vec3 c = look(vec3(d.x, max(d.y, 0.0), d.z));
-  ${env ? 'c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.62); c = mix(c, ground, smoothstep(0.02, -0.06, d.y));' : `
-  c = mix(c, horizon, smoothstep(0.09, -0.02, d.y) * 0.85);
+  ${env ? 'c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.62); c = mix(c, ground, (1.0 - smoothstep(-0.06, 0.02, d.y)));' : `
+  c = mix(c, horizon, (1.0 - smoothstep(-0.02, 0.09, d.y)) * 0.85);
   float s = max(dot(d, sun), 0.0);
   c += sunColor * disc * (smoothstep(0.99985, 0.99995, s) * 30.0 + pow(s, 900.0) * 1.6 + pow(s, 60.0) * 0.16);
   `}

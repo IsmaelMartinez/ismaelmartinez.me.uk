@@ -941,7 +941,9 @@ export function novice(): Policy {
   return (m: MatchState, dt: number) => {
     if (charging > 0) {
       charging--;
-      return charging === 0 ? { ...held, a: false, c: false } : held;
+      // Let go for good, or the ticks until he next thinks press it again.
+      if (charging === 0) held = { ...held, a: false, c: false };
+      return held;
     }
     think -= dt;
     if (think > 0) return held;

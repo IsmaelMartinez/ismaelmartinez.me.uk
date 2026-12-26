@@ -136,6 +136,15 @@ function drawingOf({ pose, angle, zoom = ZOOM, tilt = TILT }: Close): Drawing {
   return drawFigure(pose, angle, { zoom, tilt, ...GRID, headless: true });
 }
 
+const HANDS = new Map<Close, Drawing['hands']>();
+
+/** Where his hands are. Asked every frame, and the drawing it is read off costs a whole figure, so it is drawn once. */
+function handsOf(shot: Close): Drawing['hands'] {
+  let hands = HANDS.get(shot);
+  if (!hands) HANDS.set(shot, (hands = drawingOf(shot).hands));
+  return hands;
+}
+
 /** Bake a close-up: the man at one pixel to the pixel, then the whole of him at {@link PIX}. */
 function closeUp(fit: Outfit, shot: Close): HTMLCanvasElement {
   const drawing = drawingOf(shot);
@@ -214,7 +223,7 @@ const DIVES: Readonly<Record<DivePose, Close>> = {
 
 /** How far a diving keeper's gloves are from the feet of his picture. */
 export function glovesOf(pose: DivePose): { x: number; y: number } {
-  const { hands } = drawingOf(DIVES[pose]);
+  const hands = handsOf(DIVES[pose]);
   return { x: ((hands[0][0] + hands[1][0]) / 2 - GRID.ax) * PIX, y: ((hands[0][1] + hands[1][1]) / 2 - GRID.ay) * PIX };
 }
 
@@ -305,7 +314,7 @@ export function winner(fit: Outfit, captain: boolean, pose = 0): HTMLCanvasEleme
 
 /** How far above his feet the captain holds the foot of the cup. */
 export function captainReach(): number {
-  return (GRID.ay - drawingOf(LIFT).hands[0][1]) * PIX;
+  return (GRID.ay - handsOf(LIFT)[0][1]) * PIX;
 }
 
 /** A player sitting for his picture, `w` by `h`: head and chest, looking at the camera. */

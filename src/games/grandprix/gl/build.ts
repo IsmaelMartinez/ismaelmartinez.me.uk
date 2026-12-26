@@ -42,6 +42,13 @@ export class Soup {
     }
   }
 
+  /** A quad with a colour of its own at each corner. */
+  shaded(p: [V3, V3, V3, V3] | V3[], c: V3[], rough = 0.9, metal = 0): void {
+    const start = this.col.length;
+    this.quad(p[0], p[1], p[2], p[3], [1, 1, 1], rough, metal);
+    [0, 1, 2, 0, 2, 3].forEach((k, at) => c[k].forEach((v, q) => (this.col[start + at * 3 + q] = v)));
+  }
+
   /** A box standing on `y`, turned to heading `a`: `l` along it, `w` across it. */
   box(x: number, y: number, z: number, a: number, l: number, h: number, w: number, color: V3, rough = 0.9, metal = 0, skipBottom = true): void {
     const c = Math.cos(a);

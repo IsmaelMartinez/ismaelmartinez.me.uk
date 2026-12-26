@@ -3859,7 +3859,7 @@ export const COBRA_BODY: SpriteDef[] = [{
  */
 export const ITEM_SPRITES: Record<ItemId, SpriteDef> = {
   cash: {
-    palette: { c: '#1c1020', g: '#1c7a3a', h: '#38a858', j: '#d0f4c4', l: '#9a6a14', n: '#f0c860', o: '#ffe8a0' },
+    palette: { c: '#1c1020', g: '#64a486', h: '#aadcb8', j: '#ffffff', l: '#9a6a14', n: '#f0c860', o: '#ffe8a0' },
     rows: [
       '..........................',
       '..........................',

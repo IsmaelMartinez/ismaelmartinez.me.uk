@@ -841,7 +841,8 @@ for i, w in enumerate(COBRA_TAIL): add(f'COBRA_T{i}', cobra_seg('ab'[i % 2], w, 
 add('COBRA_HEAD', cobra_head())
 
 # ------------------------------------------------------------ prizes and gear
-MATS['note'] = ['#0c4a24', '#1c7a3a', '#38a858', '#74d084', '#d0f4c4']
+# Paper money, paler than any clubber's green, or on a busy floor the prize reads as one more of them.
+MATS['note'] = ['#2c5a48', '#64a486', '#aadcb8', '#d8f4d4', '#ffffff']
 MATS['blue'] = ['#101c5c', '#1c3498', '#2c54d4', '#5c88f4', '#b4ccff']
 MATS['pink'] = ['#5c0c3c', '#981c60', '#d83c88', '#f880b4', '#ffd0e4']
 MATS['amber'] = ['#6a2c04', '#a84c08', '#e87c18', '#ffa848', '#ffdca0']

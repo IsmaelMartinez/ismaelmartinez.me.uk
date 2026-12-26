@@ -413,12 +413,29 @@ function shieldRings(ctx: Ctx, x: number, y: number, left: number, clock: number
   });
 }
 
+/** A ring lying on the floor, two pixels thick, seen from the arcade's own height. */
+function groundRing(ctx: Ctx, x: number, y: number, rx: number, ry: number): void {
+  const [cx, cy] = [Math.round(x), Math.round(y)];
+  const wide = (dy: number, a: number, b: number) => (Math.abs(dy) > b ? -1 : Math.round(a * Math.sqrt(1 - (dy / b) ** 2)));
+  for (let dy = -ry; dy <= ry; dy++) {
+    const out = wide(dy, rx, ry);
+    const hole = wide(dy, rx - 2, ry - 1.5);
+    if (hole < 0) ctx.fillRect(cx - out, cy + dy, out * 2 + 1, 1);
+    else for (const side of [cx - out, cx + hole + 1]) ctx.fillRect(side, cy + dy, out - hole, 1);
+  }
+}
+
 /** The contestant: his heading is his aim, his legs his walk; he flickers while nothing can touch him. */
 export function drawPlayer(ctx: Ctx, run: RunState, clock: number, flashT: number): void {
   if (!run.alive) return;
   const p = run.player;
   const feet = Math.round(p.y) + PLAYER_FEET;
   shadow(ctx, p.x, feet, p.r);
+  // His mark: a hard ring at his feet, so he is found at a glance in any crowd.
+  ctx.fillStyle = INK;
+  groundRing(ctx, p.x, feet + 1, 16, 7);
+  ctx.fillStyle = '#ffe14a';
+  groundRing(ctx, p.x, feet, 16, 7);
   if (p.shield > 0) shieldRings(ctx, p.x, p.y + 4, p.shield, clock);
   if (p.invuln > 0 && p.invuln < RESPAWN_INVULN && Math.floor(clock * 14) % 2 === 0) return;
   const { heading, flip } = facing(dirIndex(p.aim));
@@ -984,7 +1001,7 @@ export function drawSticks(ctx: Ctx, move: Stick | null, fire: Stick | null): vo
 }
 
 /** The widest a line of banner lettering may be. */
-const BANNER_W = 540;
+const BANNER_W = 590;
 
 /** A line, or two when one would run off the sign, broken at the space nearest its middle. */
 export function bannerLines(text: string): string[] {
@@ -995,7 +1012,7 @@ export function bannerLines(text: string): string[] {
   return [text.slice(0, cut), text.slice(cut + 1)];
 }
 
-let sign: { key: string; canvas: HTMLCanvasElement | null; w: number; h: number } = { key: '', canvas: null, w: 0, h: 0 };
+let sign: { key: string; canvas: HTMLCanvasElement | null; blank: HTMLCanvasElement | null; w: number; h: number } = { key: '', canvas: null, blank: null, w: 0, h: 0 };
 
 /** The host's sign, baked when its words change: a lit board in a gilt frame. */
 function signFor(text: string, colour: string): typeof sign {
@@ -1003,12 +1020,13 @@ function signFor(text: string, colour: string): typeof sign {
   if (sign.key === key) return sign;
   const lines = bannerLines(text);
   const w = Math.max(...lines.map(l => textWidth(l) * 2)) + 52;
-  const h = 24 + lines.length * 28;
+  const h = 14 + lines.length * 26;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  const blank = document.createElement('canvas');
+  canvas.width = blank.width = w;
+  canvas.height = blank.height = h;
   const g = canvas.getContext('2d');
-  sign = { key, canvas: g ? canvas : null, w, h };
+  sign = { key, canvas: g ? canvas : null, blank, w, h };
   if (!g) return sign;
   // Each layer is the last one's plate with its corners cut by more.
   const plate = (inset: number, fill: string) => {
@@ -1022,28 +1040,31 @@ function signFor(text: string, colour: string): typeof sign {
   plate(6, '#34186c');
   g.fillStyle = '#4a2690';
   for (let y = 8; y < h - 8; y += 4) g.fillRect(12, y, w - 24, 1);
+  blank.getContext('2d')?.drawImage(canvas, 0, 0);
   lines.forEach((line, i) =>
-    drawWord(g, line, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 28, { size: 1, face: ['#ffffff', '#ffffff', '#fff0a0', colour], ink: INK, side: '#8c1c5c', depth: 2, edge: 2 })
+    drawWord(g, line, w / 2, h / 2 + (i - (lines.length - 1) / 2) * 26, { size: 1, face: ['#ffffff', '#ffffff', '#fff0a0', colour], ink: INK, side: '#8c1c5c', depth: 2, edge: 2 })
   );
   return sign;
 }
 
-/** Seconds a sign takes to slide open, and to slide shut. */
-const BANNER_IN = 0.16;
+/** Seconds a sign takes to slide open, and to snap shut. */
+const BANNER_IN = 0.12;
+const BANNER_OUT = 0.06;
 
-/** A banner across the floor: the host's lines and the studio titles, on a sign that slides open. */
-export function drawBanner(ctx: Ctx, text: string, life: number, colour: string, y = CANVAS_H / 2 - 100, age = 1, clock = 0): void {
+/** The host's lines and the studio titles, on a sign that slides open. Its words light only while it is fully open: cut by a half-shut sign they read as rubbish. */
+export function drawBanner(ctx: Ctx, text: string, life: number, colour: string, y: number, age = 1, clock = 0): void {
   if (life <= 0 || !text) return;
   const s = signFor(text, colour);
-  if (!s.canvas) return;
-  const open = Math.min(1, age / BANNER_IN, life / BANNER_IN);
+  if (!s.canvas || !s.blank) return;
+  const open = Math.min(1, age / BANNER_IN, life / BANNER_OUT);
+  const board = open < 1 ? s.blank : s.canvas;
   const half = Math.max(12, Math.round((s.w * open) / 2));
   const mid = Math.round(CANVAS_W / 2);
   const x = Math.round(CANVAS_W / 2 - s.w / 2);
   const top = Math.round(y - s.h / 2);
   // Its two ends slide apart at full height: opened from a slot, it was for a moment a long bright bar like a beam.
-  ctx.drawImage(s.canvas, 0, 0, half, s.h, mid - half, top, half, s.h);
-  ctx.drawImage(s.canvas, s.w - half, 0, half, s.h, mid, top, half, s.h);
+  ctx.drawImage(board, 0, 0, half, s.h, mid - half, top, half, s.h);
+  ctx.drawImage(board, s.w - half, 0, half, s.h, mid, top, half, s.h);
   if (open < 1) return;
   const step = Math.floor(clock * 8) % 2;
   const n = Math.floor((s.w - 28) / 12);

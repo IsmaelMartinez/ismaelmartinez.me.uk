@@ -269,7 +269,7 @@ const keyOf = (f: Frame): string => {
 /* ------------------------------------------------------------------ */
 /* who the players are                                                 */
 
-interface Look {
+export interface Look {
   hair: string;
   skin: string;
 }
@@ -366,8 +366,33 @@ const DIGITS: readonly (readonly number[])[] = [
 /** Everything a figure is coloured with, by material. */
 type Wardrobe = Record<number, string>;
 
+/** What a man wears, material by material; `gloves` also puts him in long sleeves. */
+export function dress(strip: Strip, who: Look, gloves = false): Wardrobe {
+  return {
+    [Mat.KIT]: strip.primary,
+    [Mat.STRIPE]: strip.stripe ?? strip.primary,
+    [Mat.TRIM]: strip.trim,
+    [Mat.SKIN]: who.skin,
+    [Mat.HAIR]: who.hair,
+    [Mat.SOCK]: strip.trousers ?? strip.primary,
+    [Mat.LEG]: strip.trousers ?? who.skin,
+    [Mat.BOOT]: PALETTE.black,
+    [Mat.FLASH]: PALETTE.white,
+    [Mat.HAND]: gloves ? PALETTE.glove : who.skin,
+    [Mat.SLEEVE]: gloves ? strip.primary : (strip.sleeve ?? who.skin),
+    [Mat.EYE]: PALETTE.black,
+    [Mat.BALL]: PALETTE.ballWhite
+  };
+}
+
+/** The number takes the shorts' colour if that shows up, or black or white. */
+export function numberInk(strip: Strip): string {
+  const apart = Math.abs(luma(strip.trim) - luma(strip.primary)) > 70 && !strip.stripe;
+  return apart ? strip.trim : luma(strip.primary) > 120 ? PALETTE.black : PALETTE.white;
+}
+
 /** Four tones of one cloth: the line round it, its shadow, itself, its light. */
-function tones(hex: string): readonly [string, string, string, string] {
+export function tones(hex: string): readonly [string, string, string, string] {
   const bright = luma(hex);
   // A dark cloth has no room under it, so its shape is told by the light side.
   const black = bright < 12;
@@ -375,7 +400,7 @@ function tones(hex: string): readonly [string, string, string, string] {
   return [shade(base, bright > 200 ? -2 : -1), base, shade(base, 1), shade(hex, bright > 150 ? -5 : -4)];
 }
 
-function paintFigure(ctx: CanvasRenderingContext2D, drawing: Drawing, wear: Wardrobe, number: number, ink: string): void {
+export function paintFigure(ctx: CanvasRenderingContext2D, drawing: Drawing, wear: Wardrobe, number: number, ink: string): void {
   const ramp: Array<readonly string[] | undefined> = [];
   for (let y = 0; y < drawing.h; y++) {
     for (let x = 0; x < drawing.w; x++) {
@@ -543,30 +568,14 @@ function drawingOf(frame: Frame): Drawing {
 
 function kitSheet(strip: Strip, keeper: boolean): KitSheet {
   const baked = new Map<string, HTMLCanvasElement>();
-  // The number takes the shorts' colour if that shows up, or black or white.
-  const apart = Math.abs(luma(strip.trim) - luma(strip.primary)) > 70 && !strip.stripe;
-  const ink = apart ? strip.trim : luma(strip.primary) > 120 ? PALETTE.black : PALETTE.white;
+  const ink = numberInk(strip);
   return {
     figure(look, number, frame) {
       const drawing = drawingOf(frame);
       const key = `${keyOf(frame)}/${look}${drawing.back ? `/${number}` : ''}`;
       let sprite = baked.get(key);
       if (!sprite) {
-        const who = LOOKS[look];
-        const wear: Wardrobe = {
-          [Mat.KIT]: strip.primary,
-          [Mat.STRIPE]: strip.stripe ?? strip.primary,
-          [Mat.TRIM]: strip.trim,
-          [Mat.SKIN]: who.skin,
-          [Mat.HAIR]: who.hair,
-          [Mat.SOCK]: strip.trousers ?? strip.primary,
-          [Mat.LEG]: strip.trousers ?? who.skin,
-          [Mat.BOOT]: PALETTE.black,
-          [Mat.HAND]: keeper ? PALETTE.glove : who.skin,
-          [Mat.SLEEVE]: keeper ? strip.primary : (strip.sleeve ?? who.skin),
-          [Mat.EYE]: PALETTE.black,
-          [Mat.BALL]: PALETTE.ballWhite
-        };
+        const wear = dress(strip, LOOKS[look], keeper);
         sprite = bake(drawing.w, drawing.h, ctx => paintFigure(ctx, drawing, wear, number, ink));
         baked.set(key, sprite);
       }

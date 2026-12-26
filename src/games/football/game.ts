@@ -41,6 +41,7 @@ import {
   SCORE_GOAL,
   createRun,
   difficultyFor,
+  easeFor,
   isKnockout,
   playerTeam,
   recordPlayerMatch,
@@ -776,6 +777,7 @@ export function initFootballGame(): void {
     const teams: [Team, Team] = [playerTeam(run), teamByCode(run.opponent)];
     match = createMatch({
       difficulty: difficultyFor(run),
+      ease: easeFor(run),
       teams,
       knockout: isKnockout(run)
     });
@@ -1136,7 +1138,7 @@ export function initFootballGame(): void {
       tickCrowd(dt);
       if (match.phase === 'over') {
         if (match.pendingShootout) {
-          shootout = createShootout({ difficulty: difficultyFor(run) });
+          shootout = createShootout({ difficulty: difficultyFor(run) * (1 - easeFor(run)) });
           screen = 'shootout';
           playScene('shootout', stageTempo(run));
           audio.setLayer('drums', true);

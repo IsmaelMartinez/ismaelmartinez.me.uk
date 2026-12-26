@@ -74,7 +74,7 @@ import {
   type Ground,
   type StandPanel
 } from './stadium';
-import { cup, GLOVES, keeperReady, keeperStretch, portrait, takerBack, volley, winner, WINNER_FOOT, type DivePose, type Outfit, type TakerPose } from './figures';
+import { captainReach, cup, CUP_SIZE, enlarge, FOOT, glovesOf, keeperReady, keeperStretch, PIX, portrait, takerBack, volley, winner, type DivePose, type Outfit, type TakerPose, type VolleyPose } from './figures';
 import { drawFlag, flyFlag } from './flags';
 import {
   ALL_TEAMS,
@@ -551,7 +551,7 @@ function outfitFor(team: Team, kit: Kit, idx = 1): Outfit {
     { skin: PALETTE.skinPale, hair: PALETTE.hairGinger }
   ];
   const look = team.code === 'CMR' ? looks[2] : looks[idx % looks.length];
-  return { primary: kit.primary, trim: kit.trim, stripe: stripeFor(team, kit), ...look };
+  return { primary: kit.primary, trim: kit.trim, stripe: stripeFor(team, kit), number: 9 + (idx % 3), ...look };
 }
 
 function keeperOutfit(kit: string): Outfit {
@@ -560,7 +560,7 @@ function keeperOutfit(kit: string): Outfit {
     trim: PALETTE.camera,
     skin: PALETTE.skinTan,
     hair: PALETTE.hairBlack,
-    gloves: PALETTE.glove
+    keeper: true
   };
 }
 
@@ -706,8 +706,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return panel;
   }
 
+  /** The ball beside a close-up, about `d` across and as coarse as the close-ups are. */
   function bigBall(d: number, spin: number): HTMLCanvasElement {
-    return picture(`ball${d}/${spin}`, () => bakeBall(d, spin));
+    const cells = Math.round(d / PIX);
+    return picture(`ball${cells}/${spin}`, () => enlarge(bakeBall(cells, spin)));
+  }
+
+  /** A close-up with its feet at (x, y). */
+  function stand(figure: HTMLCanvasElement, x: number, y: number): void {
+    ctx.drawImage(figure, Math.round(x) - FOOT.x, Math.round(y) - FOOT.y);
   }
 
   function outfield(team: Team, kit: Kit): KitSheet {
@@ -1437,6 +1444,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     );
   }
 
+  /** The title's volley: goes round a second and a half, where the ball is met, and when it lands and the next drops. */
+  const TITLE_PACE = 0.42;
+  const BOOT = { x: 124, y: 156 };
+  const TITLE_ARRIVES = 0.4;
+  const TITLE_DROPS = 0.78;
+
   function drawTitle(view: TitleView): void {
     const clock = drift(view.clock);
     ctx.drawImage(
@@ -1497,39 +1510,57 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       0
     );
 
-    // The goal at the far end, and the keeper on his way across it.
+    // One goal, over and over: the ball drops, he meets it on the volley, and
+    // the keeper goes full length and gets nowhere near it. A visitor who asked
+    // for less motion gets the moment after it is struck.
     drawFarGoal();
-    const keeper = picture('titleKeeper', () => mirror(keeperStretch(keeperOutfit(KEEPER_KITS[0]))));
-    const reach = Math.round(Math.sin(clock * 2.2) * 3);
-    ctx.drawImage(shadowOf(52), 240, 176);
-    ctx.drawImage(keeper, 218 - reach, 123 - Math.abs(reach));
-
-    // The volley.
-    const striker = picture('striker', () =>
-      volley({
-        primary: PALETTE.boardRed,
-        trim: PALETTE.white,
-        skin: PALETTE.skinTan,
-        hair: PALETTE.hairBlack
-      })
+    const beat = calm ? 0.3 : (view.clock * TITLE_PACE + 0.7) % 1;
+    const sent = clamp(beat / TITLE_ARRIVES, 0, 1);
+    const coming = clamp((beat - TITLE_DROPS) / (1 - TITLE_DROPS), 0, 1);
+    const path = (t: number) => ({ x: BOOT.x + t * 152, y: BOOT.y - Math.sin(t * 2.3) * 34 });
+    const ballAt =
+      coming > 0
+        ? { x: BOOT.x + (1 - coming) * 10, y: BOOT.y - (1 - coming ** 2) * 84, d: 20 }
+        : beat < TITLE_DROPS - 0.08
+          ? { x: path(sent).x, y: path(sent).y + clamp((beat - TITLE_ARRIVES) * 6, 0, 1) ** 2 * 34, d: 20 - sent * 8 }
+          : null;
+    const drawBallAt = () => {
+      if (!ballAt) return;
+      const ball = bigBall(ballAt.d, Math.floor(clock * 14) % BALL_SPINS);
+      ctx.drawImage(ball, Math.round(ballAt.x - ball.width / 2), Math.round(ballAt.y - ball.height / 2));
+    };
+    if (sent >= 1 && coming === 0) drawBallAt();
+    const dive: DivePose | null = beat < 0.1 || beat > TITLE_DROPS ? null : beat < 0.2 ? 'push' : beat < 0.5 ? 'fly' : 'down';
+    const wear = keeperOutfit(KEEPER_KITS[0]);
+    const keeper = picture(`titleKeeper${dive}`, () => (dive ? mirror(keeperStretch(wear, dive)) : keeperReady(wear)));
+    const gone = dive ? clamp((beat - 0.1) / 0.36, 0, 1) : 0;
+    ctx.drawImage(shadowOf(64), 243 - gone * 10, 174);
+    stand(keeper, 275 - gone * 10, 178 - Math.sin(clamp((beat - 0.12) / 0.4, 0, 1) * Math.PI) * 18);
+    if (sent < 1 && coming === 0) {
+      for (let i = 1; i < 9; i++) {
+        const u = sent - i * 0.03;
+        if (u <= 0) continue;
+        const size = Math.max(1, 6 - Math.floor(i / 2)) * PIX;
+        const { x, y } = path(u);
+        fill(ctx, x - size / 2, y - size / 2, size, size, i < 3 ? PALETTE.goldLight : i < 6 ? PALETTE.gold : PALETTE.menuBarLight);
+      }
+    }
+    const kicking: VolleyPose = coming > 0.35 ? 'wind' : coming > 0 ? 'set' : beat < 0.34 ? 'strike' : beat < 0.46 ? 'land' : 'set';
+    const striker = picture(`striker${kicking}`, () =>
+      volley(
+        {
+          primary: PALETTE.boardRed,
+          trim: PALETTE.white,
+          skin: PALETTE.skinTan,
+          hair: PALETTE.hairBlack,
+          number: 9
+        },
+        kicking
+      )
     );
-    ctx.drawImage(shadowOf(64), 34, 210);
-    ctx.drawImage(striker, 10, 107);
-    // The ball leaves his boot, crosses the picture and is struck again.
-    const flight = calm ? 0.35 : (view.clock * 0.55) % 1;
-    const t = Math.min(1, flight * 1.5);
-    const bx = 122 + t * 106;
-    const by = 140 - Math.sin(t * 1.9) * 22;
-    for (let i = 1; i < 9 && t < 1; i++) {
-      const u = Math.max(0, t - i * 0.03);
-      const size = Math.max(1, 11 - i);
-      const colour = i < 3 ? PALETTE.goldLight : i < 6 ? PALETTE.gold : PALETTE.menuBarLight;
-      if (u > 0) fill(ctx, 122 + u * 106 - size / 2, 140 - Math.sin(u * 1.9) * 22 - size / 2, size, size, colour);
-    }
-    if (t < 1) {
-      const ball = bigBall(Math.round(19 - t * 7), Math.floor(clock * 14) % BALL_SPINS);
-      ctx.drawImage(ball, Math.round(bx - ball.width / 2), Math.round(by - ball.height / 2));
-    }
+    ctx.drawImage(shadowOf(72), 26, 209);
+    stand(striker, 58, 214);
+    if (sent < 1 || coming > 0) drawBallAt();
 
     const mark = wordmark();
     ctx.drawImage(mark, Math.round((FB_W - mark.width) / 2) + 2, 10);
@@ -1551,9 +1582,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function shadowOf(w: number): HTMLCanvasElement {
     return picture(`shade${w}`, () =>
       bake(w, 8, c => {
-        for (let y = 0; y < 8; y++) {
-          const half = Math.round((w / 2) * Math.sqrt(1 - ((y - 3.5) / 4) ** 2));
-          fill(c, w / 2 - half, y, half * 2, 1, PALETTE.grassShade);
+        for (let y = 0; y < 8; y += PIX) {
+          const half = Math.round(((w / 2) * Math.sqrt(1 - ((y - 3) / 4) ** 2)) / PIX) * PIX;
+          fill(c, w / 2 - half, y, half * 2, PIX, PALETTE.grassShade);
         }
       })
     );
@@ -1694,7 +1725,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     fill(ctx, x + 6, y + 63, 40, 14, PALETTE.grass);
     frame(ctx, x + 6, y + 21, 40, 56, 1, PALETTE.black);
     drawFlag(ctx, team.code, x + 4, y + 2, 18, 12);
-    ctx.drawImage(picture(`sitting${team.code}`, () => portrait(outfitFor(team, team, 6), 38, 54)), x + 7, y + 22);
+    ctx.drawImage(picture(`sitting${team.code}`, () => portrait(outfitFor(team, team, ALL_TEAMS.indexOf(team)), 38, 54)), x + 7, y + 22);
     const values = [team.speed, team.skill, team.defence, team.keeper];
     for (let i = 0; i < 4; i++) {
       const ry = y + 24 + i * 13;
@@ -1774,7 +1805,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     drawText(ctx, run.playerCode, x + 37, y + 9, { color: PALETTE.white });
     drawFlag(ctx, run.opponent, x + w - 31, y + 4);
     drawTextRight(ctx, run.opponent, x + w - 37, y + 9, { color: PALETTE.white });
-    const ball = bigBall(11, 0);
+    const ball = picture('tieBall', () => bakeBall(10, 0));
     ctx.drawImage(ball, x + w / 2 - 6, y + 6);
   }
 
@@ -1928,20 +1959,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (last && last.result === 'scored' && arrived) drawBigNet(ctx, { zone: last.zone, t: calm ? 9 : since - STRIKE_TIME - FLIGHT_TIME }); // 9 s on, the net has settled round the ball
     else ctx.drawImage(picture('net', () => bake(FB_W, 130, c => drawBigNet(c, null))), 0, 0);
 
-    // Five zone markers across the mouth, each on a dark plate: a mint
-    // diamond straight onto a white net is invisible.
     const zoneW = MOUTH.w / SHOOTOUT_ZONES;
     const zoneX = (z: number) => MOUTH.x + z * zoneW + zoneW / 2;
-    if (!last) {
-      for (let z = 0; z < SHOOTOUT_ZONES; z++) {
-        const zx = Math.round(zoneX(z) - MARKER_SIZE / 2);
-        const zy = MOUTH.y + 10;
-        const picked = z === s.selected;
-        fill(ctx, zx - 3, zy - 3, MARKER_SIZE + 6, MARKER_SIZE + 6, PALETTE.black);
-        fill(ctx, zx - 2, zy - 2, MARKER_SIZE + 4, MARKER_SIZE + 4, picked ? PALETTE.menuSelected : PALETTE.scoreOutline);
-        ctx.drawImage(sprites.marker(picked), zx, zy);
-      }
-    }
 
     // The keeper on his line. He goes when the ball does.
     const keeperSide: Side = s.turn === 0 ? 1 : 0;
@@ -1957,22 +1976,36 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         const drawn = keeperStretch(wear, dive);
         return dir > 0 ? drawn : mirror(drawn);
       });
-      const [reachX, reachY] = GLOVES.fly;
+      const reach = glovesOf('fly');
       const t = clamp(flown / FLIGHT_TIME, 0, 1);
-      const far = zoneX(last.keeperZone) - dir * reachX;
+      const far = zoneX(last.keeperZone) - dir * reach.x;
       const kx = FB_W / 2 + (far - FB_W / 2) * t + dir * clamp((flown - FLIGHT_TIME) / 0.3, 0, 1) * 4;
       // Up off the push, flat at the ball, and down on his side.
       const fall = clamp((flown - FLIGHT_TIME) / 0.16, 0, 1) ** 2;
-      const top = Math.round(dive === 'down' ? floor - 56 : floor - 52 - Math.sin(t * Math.PI * 0.5) * 11 + fall * 16);
-      gloves = { x: zoneX(last.keeperZone), y: floor - 63 + reachY };
-      ctx.drawImage(shadowOf(52), Math.round(kx - 22), floor - 6);
-      ctx.drawImage(sprite, Math.round(kx - sprite.width / 2), top);
+      const air = dive === 'down' ? 0 : Math.sin(t * Math.PI * 0.5) * 16 * (1 - fall);
+      gloves = { x: zoneX(last.keeperZone), y: floor - 16 + reach.y };
+      ctx.drawImage(shadowOf(52), Math.round(kx - 26), floor - 6);
+      stand(sprite, kx, floor - air);
     } else {
       const sprite = picture(`ready${keeperSide}`, () => keeperReady(wear));
       // He leans the way he is about to go.
       const sway = last ? Math.sign(last.keeperZone - 2) * 6 : Math.round(Math.sin(clock * 5) * 3);
-      ctx.drawImage(shadowOf(52), FB_W / 2 - 22 + sway, floor - 6);
-      ctx.drawImage(sprite, FB_W / 2 - 30 + sway, floor - 59);
+      ctx.drawImage(shadowOf(52), FB_W / 2 - 26 + sway, floor - 6);
+      stand(sprite, FB_W / 2 + sway, floor);
+    }
+
+    // Five zone markers pinned along the bar, over the keeper so that the one down
+    // the middle can be seen, each on a dark plate: a mint diamond straight
+    // onto a white net is invisible.
+    if (!last) {
+      for (let z = 0; z < SHOOTOUT_ZONES; z++) {
+        const zx = Math.round(zoneX(z) - MARKER_SIZE / 2);
+        const zy = MOUTH.y - 5;
+        const picked = z === s.selected;
+        fill(ctx, zx - 3, zy - 3, MARKER_SIZE + 6, MARKER_SIZE + 6, PALETTE.black);
+        fill(ctx, zx - 2, zy - 2, MARKER_SIZE + 4, MARKER_SIZE + 4, picked ? PALETTE.menuSelected : PALETTE.scoreOutline);
+        ctx.drawImage(sprites.marker(picked), zx, zy);
+      }
     }
 
     // The ball on the spot, then on its way.
@@ -2011,8 +2044,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (!last || since < STRIKE_TIME) ctx.drawImage(shadowOf(26), SPOT.x - 11, SPOT.y + 3);
     const ball = bigBall(size, Math.floor(since * 24) % BALL_SPINS);
     ctx.drawImage(ball, Math.round(bx - ball.width / 2), Math.round(by - ball.height / 2));
-    ctx.drawImage(shadowOf(52), Math.round(takerAt) + 13, 213);
-    ctx.drawImage(taker, Math.round(takerAt), 134 - bob);
+    ctx.drawImage(shadowOf(52), Math.round(takerAt) + 8, 212);
+    stand(taker, takerAt + 34, 217 - bob * PIX);
 
     // Power bar down the left, and the shrinking dive timer while defending.
     const gauge = (x: number, level: number, colour: string, tip: string) => {
@@ -2150,12 +2183,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const side: Side = lead > 0 ? 0 : 1;
       const team = m.teams[side];
       const kit = m.kits[side];
-      [46, 214, 6, 256].forEach((x, i) => {
+      [42, 218, 4, 256].forEach((x, i) => {
         const mate = picture(`won${team.code}${kit.primary}${i}`, () => winner(outfitFor(team, kit, i), false, i));
         const hop = calm ? 0 : Math.max(0, Math.round(Math.sin(view.clock * 7 + i * 1.6) * 5));
         const y = i < 2 ? 112 : 126;
-        ctx.drawImage(shadowOf(52), x + 10, y + 82);
-        ctx.drawImage(mate, x - 10, y + 85 - WINNER_FOOT - hop);
+        ctx.drawImage(shadowOf(52), x + 4, y + 82);
+        stand(mate, x + 30, y + 88 - hop);
       });
     } else {
       for (const side of SIDES) {
@@ -2209,14 +2242,14 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       [198, 0]
     ].forEach(([x, look], i) => {
       const mate = picture(`mate${team.code}${look}`, () => winner(outfitFor(team, team, look), false, look));
-      ctx.drawImage(shadowOf(52), x + 10, 135);
-      ctx.drawImage(mate, x - 10, 139 - WINNER_FOOT - beat(i));
+      ctx.drawImage(shadowOf(52), x + 4, 135);
+      stand(mate, x + 30, 141 - beat(i));
     });
     const captain = picture(`captain${team.code}`, () => winner(outfitFor(team, team, 1), true));
     const lift = beat(6);
-    ctx.drawImage(shadowOf(52), cx - 20, 141);
-    ctx.drawImage(picture(`cup${team.code}`, () => cup(team.primary)), cx - 20, 11 - lift);
-    ctx.drawImage(captain, cx - 40, 144 - WINNER_FOOT - lift);
+    ctx.drawImage(shadowOf(52), cx - 26, 139);
+    stand(captain, cx, 145 - lift);
+    ctx.drawImage(picture(`cup${team.code}`, () => cup(team.primary)), cx - CUP_SIZE.w / 2, 145 - lift - captainReach() - CUP_SIZE.h - 2);
     confetti(clock, 90);
 
     bannerWord(text.champions, cx, 146);

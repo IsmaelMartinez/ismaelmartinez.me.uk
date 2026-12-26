@@ -14,6 +14,17 @@ beforeAll(() => {
       const box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
       const ctx = {
         fillStyle: '',
+        imageSmoothingEnabled: true,
+        // Close-ups are painted small and then enlarged; carry the reach across.
+        drawImage(src: Painted, x: number, y: number, w = src.width, h = src.height) {
+          if (src.box.x1 < src.box.x0) return;
+          const sx = w / src.width;
+          const sy = h / src.height;
+          box.x0 = Math.min(box.x0, x + src.box.x0 * sx);
+          box.y0 = Math.min(box.y0, y + src.box.y0 * sy);
+          box.x1 = Math.max(box.x1, x + src.box.x1 * sx);
+          box.y1 = Math.max(box.y1, y + src.box.y1 * sy);
+        },
         fillRect(x: number, y: number, w: number, h: number) {
           box.x0 = Math.min(box.x0, x);
           box.y0 = Math.min(box.y0, y);
@@ -28,10 +39,12 @@ beforeAll(() => {
 afterAll(() => vi.unstubAllGlobals());
 
 const fit: Outfit = { primary: '#db0024', trim: '#ffffff', skin: '#db9249', hair: '#242424' };
-const keeper: Outfit = { ...fit, gloves: '#ffffff' };
+const keeper: Outfit = { ...fit, keeper: true };
 
 const FIGURES: [string, () => HTMLCanvasElement][] = [
-  ['the striker', () => volley(fit)],
+  ...(['set', 'wind', 'strike', 'land'] as const).map(
+    (pose): [string, () => HTMLCanvasElement] => [`the striker: ${pose}`, () => volley(fit, pose)]
+  ),
   ['the keeper waiting', () => keeperReady(keeper)],
   ['the keeper pushing off', () => keeperStretch(keeper, 'push')],
   ['the keeper diving', () => keeperStretch(keeper)],
@@ -45,7 +58,8 @@ const FIGURES: [string, () => HTMLCanvasElement][] = [
   ['the taker who scored', () => takerBack(fit, 'joy')],
   ['the taker who did not', () => takerBack(fit, 'sorry')],
   ['the captain', () => winner(fit, true)],
-  ...[0, 1, 2, 3].map((pose): [string, () => HTMLCanvasElement] => [`celebration ${pose}`, () => winner(fit, false, pose)])
+  ...[0, 1, 2, 3].map(
+    (pose): [string, () => HTMLCanvasElement] => [`celebration ${pose}`, () => winner(fit, false, pose)])
 ];
 
 describe('the close-up figures', () => {

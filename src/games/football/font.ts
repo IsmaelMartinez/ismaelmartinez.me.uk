@@ -57,7 +57,7 @@ const RAW: Record<string, string> = {
   X: '#...#|#...#|.#.#.|..#..|.#.#.|#...#|#...#',
   Y: '#...#|#...#|.#.#.|..#..|..#..|..#..|..#..',
   Z: '#####|....#|...#.|..#..|.#...|#....|#####',
-  '0': '.###.|#...#|#..##|#.#.#|##..#|#...#|.###.',
+  '0': '.###.|#...#|#...#|#...#|#...#|#...#|.###.',
   '1': '..#..|.##..|..#..|..#..|..#..|..#..|.###.',
   '2': '.###.|#...#|....#|...#.|..#..|.#...|#####',
   '3': '#####|...#.|..##.|....#|....#|#...#|.###.',
@@ -175,6 +175,54 @@ export interface TextOptions {
   outline?: string;
 }
 
+/** Runs of lit pixels: x, y and width, in framebuffer pixels from the glyph's corner. */
+const enlarged = new Map<string, ReadonlyArray<readonly [number, number, number]>>();
+
+/**
+ * A glyph blown up by `scale`, its diagonals cut on the slant: where two lit
+ * squares touch only at a corner, the notch on each side of them is filled in.
+ * Plain squares make a staircase of every K and R.
+ */
+function enlarge(ch: string, scale: number): ReadonlyArray<readonly [number, number, number]> {
+  const key = `${scale}${ch}`;
+  let runs = enlarged.get(key);
+  if (runs) return runs;
+  const glyph = glyphFor(ch);
+  const on = (col: number, row: number) =>
+    row >= 0 && row < GLYPH_H && col >= 0 && col < GLYPH_W && (glyph[row] & (1 << (GLYPH_W - 1 - col))) !== 0;
+  const lit = (x: number, y: number): boolean => {
+    const col = Math.floor(x / scale);
+    const row = Math.floor(y / scale);
+    if (on(col, row)) return true;
+    const px = x - col * scale;
+    const py = y - row * scale;
+    for (const dx of [-1, 1]) {
+      for (const dy of [-1, 1]) {
+        if (!on(col + dx, row) || !on(col, row + dy) || on(col + dx, row + dy)) continue;
+        const across = dx < 0 ? px : scale - 1 - px;
+        const down = dy < 0 ? py : scale - 1 - py;
+        if (across + down < scale - 1) return true;
+      }
+    }
+    return false;
+  };
+  const found: Array<readonly [number, number, number]> = [];
+  for (let y = 0; y < GLYPH_H * scale; y++) {
+    let start = -1;
+    for (let x = 0; x <= GLYPH_W * scale; x++) {
+      const here = x < GLYPH_W * scale && lit(x, y);
+      if (here && start < 0) start = x;
+      else if (!here && start >= 0) {
+        found.push([start, y, x - start]);
+        start = -1;
+      }
+    }
+  }
+  runs = found;
+  enlarged.set(key, runs);
+  return runs;
+}
+
 /** Draw one pass of the glyph runs; the shadow and outline reuse it. */
 function drawPass(
   ctx: CanvasRenderingContext2D,
@@ -188,18 +236,22 @@ function drawPass(
   const advance = (GLYPH_W + TRACKING) * scale;
   let penX = x;
   for (const ch of text) {
+    if (scale > 1) {
+      for (const [dx, dy, w] of enlarge(ch, scale)) ctx.fillRect(penX + dx, y + dy, w, 1);
+      penX += advance;
+      continue;
+    }
     const glyph = glyphFor(ch);
     for (let row = 0; row < GLYPH_H; row++) {
       const bits = glyph[row];
       if (!bits) continue;
-      // Batch consecutive lit pixels into one fillRect: a word at scale 3 is
-      // a handful of rects instead of a hundred.
+      // Batch consecutive lit pixels into one fillRect.
       let runStart = -1;
       for (let col = 0; col <= GLYPH_W; col++) {
         const on = col < GLYPH_W && (bits & (1 << (GLYPH_W - 1 - col))) !== 0;
         if (on && runStart < 0) runStart = col;
         else if (!on && runStart >= 0) {
-          ctx.fillRect(penX + runStart * scale, y + row * scale, (col - runStart) * scale, scale);
+          ctx.fillRect(penX + runStart, y + row, col - runStart, 1);
           runStart = -1;
         }
       }

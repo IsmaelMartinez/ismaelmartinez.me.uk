@@ -74,7 +74,7 @@ import {
   type Ground,
   type StandPanel
 } from './stadium';
-import { cup, keeperReady, keeperStretch, takerBack, volley, winner, WINNER_FOOT, type Outfit, type TakerPose } from './figures';
+import { cup, GLOVES, keeperReady, keeperStretch, portrait, takerBack, volley, winner, WINNER_FOOT, type DivePose, type Outfit, type TakerPose } from './figures';
 import { drawFlag, flyFlag } from './flags';
 import {
   ALL_TEAMS,
@@ -560,7 +560,7 @@ function keeperOutfit(kit: string): Outfit {
     trim: PALETTE.camera,
     skin: PALETTE.skinTan,
     hair: PALETTE.hairBlack,
-    gloves: PALETTE.white
+    gloves: PALETTE.glove
   };
 }
 
@@ -824,8 +824,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (goalClock < 0.65) return { do: 'down', at: 1, facing };
     } else if (p.slide > 0) return { do: 'slide', at: a.slid < 0.1 ? 0 : 1, facing };
     else if (p.down > 0) return { do: 'down', at: p.down > 0.28 ? 0 : 1, facing };
-    // A beaten keeper takes a moment to believe it.
-    if (scorer !== null && (idx > 0 || scorer === side || goalClock > 0.45)) {
+    // Beaten without a dive: he throws an arm at it, looks round, and only then believes it.
+    if (scorer !== null && idx === 0 && scorer !== side && goalClock < 0.8) {
+      const home = p.y < CENTRE_Y;
+      if (goalClock > 0.4) return { do: 'stand', at: 0, facing: home ? 0 : 8 };
+      const off = m.ball.x - p.x;
+      if (Math.abs(off) < 4) return { do: 'header', at: 0, facing: home ? 8 : 0 };
+      return { do: off > 0 === home ? 'diveLeft' : 'dive', at: 0, facing: home ? 8 : 0 };
+    }
+    if (scorer !== null) {
       const beat = calm ? 0 : Math.floor(animClock * 7 + idx * 1.3) % 4;
       if (scorer === side) return { do: 'cheer', at: [0, 1, 0, 2][beat], facing: 8 + ((idx * 3) % 5) - 2 };
       return { do: 'sad', at: idx % 2, facing };
@@ -912,7 +919,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       man.going && step !== 0
         ? { do: 'run', at: man.stride, facing: step > 0 ? 8 : 0 }
         : { do: signals ? 'flag' : 'stand', at: 0, facing: inward };
+    // His shade stops at the foot of the boards rather than climbing them.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, PITCH_W + 9 - camera.x, VIEW_H);
+    ctx.clip();
+    layer = 'shadows';
     put(sheet, i, -1, f, sx, sy);
+    ctx.restore();
+    layer = 'men';
+    put(sheet, i, -1, f, sx, sy);
+    layer = 'both';
     // The flag: held low while he runs, straight up when he has seen it go out.
     const hand = i === 0 ? 3 : -4;
     const fy = signals ? sy - 34 : sy - 12;
@@ -938,8 +955,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       // lets it run on into the netting, which is what a goal looks like, and
       // then drop down the back of it.
       const t = clamp(goalClock / NET_TIME, 0, 1);
-      const rest = net === 'top' ? -NET_DEPTH : PITCH_L + NET_DEPTH;
       const fall = Math.max(0, goalClock - NET_TIME);
+      // The net gives it back a little as it drops, clear of the bar behind.
+      const deep = NET_DEPTH - clamp(fall / 0.3, 0, 1) * 5;
+      const rest = net === 'top' ? -deep : PITCH_L + deep;
       return {
         x: clamp(ball.x, GOAL_LEFT + 6, GOAL_RIGHT - 6),
         y: ball.y + (rest - ball.y) * t,
@@ -996,6 +1015,15 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     ctx.drawImage(ring, sx - Math.floor(ring.width / 2), sy - Math.floor(ring.height / 2));
   }
 
+  /** And the pointer over his head, last of all, for when he is in a crowd. */
+  function drawPointer(m: MatchState, cue: ACue): void {
+    if (m.phase === 'goal' || m.phase === 'over') return;
+    const p = m.players[0][m.controlled];
+    const [sx, sy] = onScreen(p.x, p.y, actors[0][m.controlled].v > 25);
+    const mark = sprites.pointer(cue);
+    ctx.drawImage(mark, sx - 4, sy - (p.slide > 0 || p.down > 0 ? 26 : 35));
+  }
+
   /** The HUD's furniture: everything on it that never changes. */
   function hudPanel(): HTMLCanvasElement {
     return picture('hud', () =>
@@ -1029,11 +1057,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         frame(c, boxX, RADAR.y, boxW, boxH, 1, line);
         frame(c, boxX, RADAR.y + RADAR.h - boxH, boxW, boxH, 1, line);
         const mid = rx + RADAR.w / 2;
-        frame(c, mid - 6, RADAR.y + RADAR.h / 2 - 5, 13, 11, 1, line);
-        for (const px of [mid - 6, mid + 6]) {
-          for (const py of [-5, 5]) {
-            fill(c, px, RADAR.y + RADAR.h / 2 + py, 1, 1, PALETTE.boardGreen);
-          }
+        for (let a = 0; a < 64; a++) {
+          const turn = (a / 64) * Math.PI * 2;
+          fill(c, Math.round(mid + Math.cos(turn) * 6), Math.round(RADAR.y + RADAR.h / 2 + Math.sin(turn) * 6), 1, 1, line);
         }
       })
     );
@@ -1094,15 +1120,16 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     frame(ctx, Math.min(vx, RADAR.x + RADAR.w - vw), Math.min(vy, RADAR.y + RADAR.h - vh), vw, vh, 1, PALETTE.radarView);
 
     for (const side of SIDES) {
-      const colour = side === 0 ? PALETTE.radarA : PALETTE.radarB;
+      const colour = m.kits[side].primary;
       for (let idx = 0; idx < TEAM_SIZE; idx++) {
         const p = m.players[side][idx];
-        fill(ctx, radarX(p.x) - 2, radarY(p.y) - 2, 4, 4, PALETTE.black);
+        // Your own are ringed in white, so two blue sides still read apart.
+        fill(ctx, radarX(p.x) - 2, radarY(p.y) - 2, 4, 4, side === 0 ? PALETTE.white : PALETTE.black);
         fill(ctx, radarX(p.x) - 1, radarY(p.y) - 1, 2, 2, colour);
       }
     }
-    fill(ctx, radarX(m.ball.x) - 2, radarY(m.ball.y) - 2, 4, 4, PALETTE.white);
-    fill(ctx, radarX(m.ball.x) - 1, radarY(m.ball.y) - 1, 2, 2, PALETTE.radarBall);
+    fill(ctx, radarX(m.ball.x) - 2, radarY(m.ball.y) - 2, 5, 5, PALETTE.black);
+    fill(ctx, radarX(m.ball.x) - 1, radarY(m.ball.y) - 1, 3, 3, PALETTE.radarBall);
   }
 
   /** A banner word: white letters with a deep blue block shadow and a rim. */
@@ -1213,10 +1240,16 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     layer = 'both';
 
     drawGoal(ctx, camera, false, net === 'foot' ? bulge : null);
+    // Through the near net is where the ball is hardest to see and matters most.
+    if (!net && m.ball.y > PITCH_L - 30 && m.ball.x > GOAL_LEFT - 4 && m.ball.x < GOAL_RIGHT + 4) drawBall(m);
+    drawPointer(m, cue);
     home.drawFlags(ctx, camera, mood);
 
     const banner = view.banner === undefined ? bannerFor(m) : view.banner;
-    if (banner) bannerWord(banner, VIEW_W / 2, 92);
+    // Clear of the ball for anything about to be played.
+    const live = m.phase === 'kickoff' || m.phase === 'restart';
+    const top = !live || view.banner !== undefined ? 92 : camera.y < CENTRE_Y - VIEW_H ? 152 : 34;
+    if (banner) bannerWord(banner, VIEW_W / 2, top);
     if (view.attract) drawAttractPrompt();
     ctx.restore();
 
@@ -1312,9 +1345,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     );
     const drifted = drift(clock);
     for (const [x, y, w, speed] of [
-      [30, 34, 60, 3],
-      [190, 52, 44, 2],
-      [280, 24, 70, 4]
+      [30, 18, 60, 3],
+      [190, 19, 44, 2],
+      [280, 14, 70, 4]
     ]) {
       const span = FB_W + w * 2;
       cloud(ctx, Math.round(((x + drifted * speed) % span) - w), y, w);
@@ -1477,13 +1510,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // The ball leaves his boot, crosses the picture and is struck again.
     const flight = calm ? 0.35 : (view.clock * 0.55) % 1;
     const t = Math.min(1, flight * 1.5);
-    const bx = 122 + t * 92;
+    const bx = 122 + t * 106;
     const by = 140 - Math.sin(t * 1.9) * 22;
     for (let i = 1; i < 9 && t < 1; i++) {
       const u = Math.max(0, t - i * 0.03);
       const size = Math.max(1, 11 - i);
       const colour = i < 3 ? PALETTE.goldLight : i < 6 ? PALETTE.gold : PALETTE.menuBarLight;
-      if (u > 0) fill(ctx, 122 + u * 92 - size / 2, 140 - Math.sin(u * 1.9) * 22 - size / 2, size, size, colour);
+      if (u > 0) fill(ctx, 122 + u * 106 - size / 2, 140 - Math.sin(u * 1.9) * 22 - size / 2, size, size, colour);
     }
     if (t < 1) {
       const ball = bigBall(Math.round(19 - t * 7), Math.floor(clock * 14) % BALL_SPINS);
@@ -1544,15 +1577,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         const { primary, trim } = team;
         fill(c, 0, 0, CELL_W, CELL_H, PALETTE.black);
         fill(c, 1, 1, CELL_W - 2, CELL_H - 2, primary);
-        const stripe = stripeFor(team, team);
-        if (stripe) for (let i = 1; i < CELL_W - 1; i += 6) fill(c, i, 18, 3, 4, stripe);
         fill(c, 1, 1, CELL_W - 2, 1, shade(primary, 1));
         fill(c, 1, 22, CELL_W - 2, 1, trim);
         // Name on its own plate, so every country reads the same.
         fill(c, 1, 23, CELL_W - 2, CELL_H - 24, PALETTE.night);
-        drawFlag(c, team.code, 5, 4);
+        drawFlag(c, team.code, 3, 4);
         const pale = luma(primary) > 140;
-        drawText(c, team.code, 31, 5, {
+        drawText(c, team.code, 30, 5, {
           scale: 2,
           color: pale ? PALETTE.night : PALETTE.white,
           shadow: pale ? undefined : { color: PALETTE.black, dx: 1, dy: 1 }
@@ -1574,7 +1605,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const cellH = CELL_H;
     const gapX = 8;
     const gapY = 6;
-    const x0 = 13;
+    const x0 = 15;
     const y0 = 36;
     for (let i = 0; i < roster.length; i++) {
       const cx = x0 + (i % cols) * (cellW + gapX);
@@ -1650,13 +1681,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     card(x, y, w, h, 16, PALETTE.boardBlue);
     frame(ctx, x - 1, y - 1, w + 2, h + 2, 1, PALETTE.black);
     drawTextCentred(ctx, team.name, x + w / 2, y + 4, { color: PALETTE.white });
-    // His kit, twice the size, with the flag he plays under.
+    // One of them sitting for his picture, with the flag he plays under.
     fill(ctx, x + 6, y + 21, 40, 56, PALETTE.grassLight);
     fill(ctx, x + 6, y + 63, 40, 14, PALETTE.grass);
     frame(ctx, x + 6, y + 21, 40, 56, 1, PALETTE.black);
     drawFlag(ctx, team.code, x + 4, y + 2, 18, 12);
-    // From the knees up: a whole man at this size leaves the frame.
-    ctx.drawImage(outfield(team, team).figure(lookFor(team.code, 6), 7, { do: 'stand', facing: 8 }), FOOT_X - 10, 5, 19, 27, x + 7, y + 22, 38, 54);
+    ctx.drawImage(picture(`sitting${team.code}`, () => portrait(outfitFor(team, team, 6), 38, 54)), x + 7, y + 22);
     const values = [team.speed, team.skill, team.defence, team.keeper];
     for (let i = 0; i < 4; i++) {
       const ry = y + 24 + i * 13;
@@ -1741,11 +1771,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   /** The player's side on the grass at the foot of a menu screen. */
-  function squadRow(code: string, pose: 'cheer' | 'sad' | 'stand' | null, clock: number): void {
-    const team = teamByCode(code);
-    const sheet = outfield(team, team);
+  /** Three men either side of the foot of the screen; `other` is who the right hand three play for. */
+  function squadRow(own: string, pose: 'cheer' | 'sad' | 'stand' | null, clock: number, other = own): void {
     for (let i = 1; i < 7; i++) {
       const x = i < 4 ? 14 + (i - 1) * 27 : FB_W - 14 - (i - 4) * 27;
+      const code = i < 4 ? own : other;
+      const team = teamByCode(code);
+      const sheet = outfield(team, team);
       const facing = i < 4 ? 7 : 9;
       const beat = calm ? 0 : clock * 7 + i * 1.4;
       const f: Frame =
@@ -1830,11 +1862,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       plate(Math.round(cx - w / 2), y, w, 11, PALETTE.gold);
       drawTextCentred(ctx, label, cx, y + 2, { color: PALETTE.white });
     };
-    tag(text.semiFinal, 160, 38);
-    tag(text.final, 272, 112);
+    // Each round is named over the sides playing it; the cup marks who won.
+    tag(text.semiFinal, 48, 31);
+    tag(text.final, 160, 92);
     const trophy = picture(`cup${run.playerCode}`, () => cup(teamByCode(run.playerCode).primary));
     ctx.drawImage(trophy, 252, 40 + (calm ? 0 : Math.round(Math.sin(view.clock * 3))));
-    squadRow(run.playerCode, null, view.clock);
+    squadRow(run.playerCode, null, view.clock, run.over ? undefined : (run.opponent ?? undefined));
     drawNextTie(run, 184);
   }
 
@@ -1906,22 +1939,31 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const keeperSide: Side = s.turn === 0 ? 1 : 0;
     const wear = keeperOutfit(KEEPER_KITS[keeperSide]);
     const floor = MOUTH.y + MOUTH.h + 4;
-    if (last && last.keeperZone !== 2 && since > STRIKE_TIME + 0.03) {
-      const right = last.keeperZone > 2;
-      const sprite = picture(`stretch${keeperSide}${right}`, () => {
-        const drawn = keeperStretch(wear);
-        return right ? drawn : mirror(drawn);
+    /** Where a ball he gets to meets his gloves. */
+    let gloves = { x: FB_W / 2, y: floor - 38 };
+    if (last && last.keeperZone !== 2 && since > STRIKE_TIME) {
+      const dir = last.keeperZone > 2 ? 1 : -1;
+      const flown = since - STRIKE_TIME;
+      const dive: DivePose = flown < 0.05 ? 'push' : flown < 0.36 ? 'fly' : 'down';
+      const sprite = picture(`stretch${keeperSide}${dir}${dive}`, () => {
+        const drawn = keeperStretch(wear, dive);
+        return dir > 0 ? drawn : mirror(drawn);
       });
-      const t = clamp((since - STRIKE_TIME + 0.03) / 0.25, 0, 1);
-      const kx = FB_W / 2 + (zoneX(last.keeperZone) - FB_W / 2) * t * 0.82;
-      const drop = clamp((since - 0.36) / 0.22, 0, 1) ** 2;
-      ctx.drawImage(shadowOf(52), Math.round(kx - 26), floor - 6);
-      ctx.drawImage(sprite, Math.round(kx - sprite.width / 2), Math.round(floor - 52 - Math.sin(t * Math.PI * 0.5) * 13 + drop * 24));
+      const [reachX, reachY] = GLOVES.fly;
+      const t = clamp(flown / FLIGHT_TIME, 0, 1);
+      const far = zoneX(last.keeperZone) - dir * reachX;
+      const kx = FB_W / 2 + (far - FB_W / 2) * t + dir * clamp((flown - FLIGHT_TIME) / 0.3, 0, 1) * 4;
+      // Up off the push, flat at the ball, and down on his side.
+      const fall = clamp((flown - FLIGHT_TIME) / 0.16, 0, 1) ** 2;
+      const top = Math.round(dive === 'down' ? floor - 56 : floor - 52 - Math.sin(t * Math.PI * 0.5) * 11 + fall * 16);
+      gloves = { x: zoneX(last.keeperZone), y: floor - 63 + reachY };
+      ctx.drawImage(shadowOf(52), Math.round(kx - 22), floor - 6);
+      ctx.drawImage(sprite, Math.round(kx - sprite.width / 2), top);
     } else {
       const sprite = picture(`ready${keeperSide}`, () => keeperReady(wear));
       // He leans the way he is about to go.
       const sway = last ? Math.sign(last.keeperZone - 2) * 6 : Math.round(Math.sin(clock * 5) * 3);
-      ctx.drawImage(shadowOf(52), FB_W / 2 - 26 + sway, floor - 6);
+      ctx.drawImage(shadowOf(52), FB_W / 2 - 22 + sway, floor - 6);
       ctx.drawImage(sprite, FB_W / 2 - 30 + sway, floor - 59);
     }
 
@@ -1932,12 +1974,19 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (last) {
       const t = clamp((since - STRIKE_TIME) / FLIGHT_TIME, 0, 1);
       const landed = since - STRIKE_TIME - FLIGHT_TIME;
-      const toX = last.result === 'missed' ? (last.zone < 2 ? 26 : 294) : last.result === 'saved' ? zoneX(last.keeperZone) : zoneX(last.zone);
-      const toY = last.result === 'missed' ? 34 : MOUTH.y + (last.zone === 2 ? 22 : 30);
-      const fall = last.result === 'scored' ? clamp((landed - 0.08) / 0.3, 0, 1) ** 2 * 26 : last.result === 'saved' ? clamp(landed / 0.3, 0, 1) ** 2 * 32 : 0;
+      const toX = last.result === 'missed' ? (last.zone < 2 ? 26 : 294) : last.result === 'saved' ? gloves.x : zoneX(last.zone);
+      const toY = last.result === 'missed' ? 34 : last.result === 'saved' ? gloves.y : MOUTH.y + (last.zone === 2 ? 22 : 30);
+      const fall = last.result === 'scored' ? clamp((landed - 0.08) / 0.3, 0, 1) ** 2 * 26 : 0;
       bx += (toX - bx) * t;
       by += (toY - by) * t + fall;
       size = Math.round(15 - t * 6);
+      if (last.result === 'saved' && landed > 0) {
+        // Off his gloves, up, down and away; one down the middle he pushes back out.
+        const away = last.keeperZone === 2 ? 0.5 : Math.sign(last.keeperZone - 2);
+        const bounce = Math.min(landed, 0.55);
+        bx += away * bounce * 90;
+        by = Math.min(floor + 8, by - bounce * 60 + bounce * bounce * 420);
+      }
     }
     // The run-up: a person's as he winds up the shot, the machine's as the
     // clock runs down. A kick taken early hurries him the rest of the way.
@@ -1946,7 +1995,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const reach = Math.abs(view.clock - takerClock) * RUN_UP.speed * (last ? 3 : 1);
     takerAt = aimX < takerAt - 8 ? aimX : takerAt + clamp(aimX - takerAt, -reach, reach);
     takerClock = view.clock;
-    const pose: TakerPose = last ? (since < STRIKE_TIME ? 'swing' : 'struck') : wound <= 0 ? 'wait' : Math.floor(clock * 9) % 2 === 0 ? 'left' : 'right';
+    const pose: TakerPose = last ? (since < STRIKE_TIME ? 'swing' : since < 0.3 || !arrived ? 'struck' : since < 0.5 ? 'watch' : last.result === 'scored' ? 'joy' : 'sorry') : wound <= 0 ? 'wait' : Math.floor(clock * 9) % 2 === 0 ? 'left' : 'right';
     const taker = picture(`taker${view.teams[s.turn].code}${view.kits[s.turn].primary}${pose}`, () =>
       takerBack(outfitFor(view.teams[s.turn], view.kits[s.turn], s.turn), pose)
     );
@@ -1954,7 +2003,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     if (!last || since < STRIKE_TIME) ctx.drawImage(shadowOf(26), SPOT.x - 11, SPOT.y + 3);
     const ball = bigBall(size, Math.floor(since * 24) % BALL_SPINS);
     ctx.drawImage(ball, Math.round(bx - ball.width / 2), Math.round(by - ball.height / 2));
-    ctx.drawImage(shadowOf(52), Math.round(takerAt) + 8, 213);
+    ctx.drawImage(shadowOf(52), Math.round(takerAt) + 13, 213);
     ctx.drawImage(taker, Math.round(takerAt), 134 - bob);
 
     // Power bar down the left, and the shrinking dive timer while defending.
@@ -2097,7 +2146,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         const mate = picture(`won${team.code}${kit.primary}${i}`, () => winner(outfitFor(team, kit, i), false, i));
         const hop = calm ? 0 : Math.max(0, Math.round(Math.sin(view.clock * 7 + i * 1.6) * 5));
         const y = i < 2 ? 112 : 126;
-        ctx.drawImage(shadowOf(52), x + 4, y + 82);
+        ctx.drawImage(shadowOf(52), x + 10, y + 82);
         ctx.drawImage(mate, x - 10, y + 85 - WINNER_FOOT - hop);
       });
     } else {
@@ -2152,12 +2201,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       [198, 0]
     ].forEach(([x, look], i) => {
       const mate = picture(`mate${team.code}${look}`, () => winner(outfitFor(team, team, look), false, look));
-      ctx.drawImage(shadowOf(52), x + 4, 135);
+      ctx.drawImage(shadowOf(52), x + 10, 135);
       ctx.drawImage(mate, x - 10, 139 - WINNER_FOOT - beat(i));
     });
     const captain = picture(`captain${team.code}`, () => winner(outfitFor(team, team, 1), true));
     const lift = beat(6);
-    ctx.drawImage(shadowOf(52), cx - 26, 141);
+    ctx.drawImage(shadowOf(52), cx - 20, 141);
     ctx.drawImage(picture(`cup${team.code}`, () => cup(team.primary)), cx - 20, 11 - lift);
     ctx.drawImage(captain, cx - 40, 144 - WINNER_FOOT - lift);
     confetti(clock, 90);

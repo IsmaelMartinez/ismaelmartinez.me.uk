@@ -57,7 +57,7 @@ export interface Drawing {
 }
 
 /** The size of a drawing, and where in it his feet stand. */
-export const CELL_W = 44;
+export const CELL_W = 50;
 export const CELL_H = 46;
 export const FOOT_X = 22;
 export const FOOT_Y = 36;
@@ -395,6 +395,18 @@ export function drawFigure(p: Posture, angle: number): Drawing {
     if (matOf(cells[at]) === Mat.SKIN && near[at] > skull[2] - 1) cells[at] = cellOf(Mat.EYE, 1);
   }
 
+  // The ball's own spots, or in a pair of gloves it is only a pale lump.
+  if (p.ball) {
+    const held = bars.find(bar => bar.mat === Mat.BALL);
+    if (held) {
+      const [bx, by] = project(held.a);
+      for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [2, 1], [-2, 2], [-2, -2]]) {
+        const at = (Math.floor(by) + ay + dy) * w + Math.floor(bx) + ax + dx;
+        if (matOf(cells[at]) === Mat.BALL) cells[at] = cellOf(Mat.BOOT, 1);
+      }
+    }
+  }
+
   // The line round him, in the darkest colour of what it goes round.
   const line: Array<[number, number]> = [];
   for (let y = 1; y < h - 1; y++) {
@@ -438,7 +450,7 @@ export function stride(beat: number, pace: number): Posture {
   const arm = (phase: number): Arm => ({
     swing: Math.sin(phase) * (22 + 26 * pace),
     elbow: 25 + 60 * pace,
-    out: 12
+    out: 12 + 14 * pace
   });
   return {
     legs: [leg(at), leg(at + Math.PI)],

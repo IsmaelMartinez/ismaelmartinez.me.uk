@@ -104,8 +104,6 @@ function arcPixels(
 
 /** Depth of one mown band; twenty of them goal line to goal line. */
 const BAND = 26;
-/** And the cut across it, ten to the width, which is what makes the squares. */
-const CUT = PITCH_W / 10;
 
 /** Smooth noise over the grass, 0..1, in tufts about `size` across. */
 function tuft(x: number, y: number, size: number, salt: number): number {
@@ -132,14 +130,7 @@ const WEAR: ReadonlyArray<readonly [number, number, number, number, number]> = [
   [PITCH_W - 2, 380, 7, 90, 0.35]
 ];
 
-/** The four greens the grass is cut from, darkest first. */
-const GREENS = [PALETTE.grassDeep, PALETTE.grass, PALETTE.grassLight, PALETTE.grassGlow];
-
-/**
- * The turf, a pixel at a time. Mown up and across, so each square is one of
- * three shades, and every shade is a mix of two greens that follows the tufts:
- * the ladder has nothing between them, and a flat fill reads as baize.
- */
+/** The turf: mown bands, worn where play wears it, with tussocks over the top so it is not baize. */
 function paintTurf(ctx: Ctx): void {
   for (let y = -EDGE; y < PITCH_L + EDGE; y++) {
     for (let x = -EDGE; x < PITCH_W + EDGE; x++) {
@@ -156,11 +147,31 @@ function paintTurf(ctx: Ctx): void {
         continue;
       }
       const on = Math.abs(Math.floor(y / BAND)) % 2;
-      const over = Math.abs(Math.floor(x / CUT)) % 2;
-      // The mower's edge is ragged by a pixel or so.
-      const shade = 0.95 + on * 0.75 + over * 0.35 + (tuft(x, y, 5, 17) - 0.5) * 0.36 + (roll - 0.5) * 0.7;
-      ctx.fillStyle = GREENS[Math.max(0, Math.min(3, Math.round(shade)))];
+      ctx.fillStyle = on ? PALETTE.grassLight : PALETTE.grass;
       ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  // The mower's edge, ragged by a blade or two.
+  for (let y = -EDGE - (-EDGE % BAND); y < PITCH_L + EDGE; y += BAND) {
+    const above = Math.abs(Math.floor((y - 1) / BAND)) % 2;
+    for (let x = -EDGE; x < PITCH_W + EDGE; x++) {
+      const h = Math.floor(hash01(x + EDGE + (y + EDGE) * 7, 5) * 3);
+      if (h > 0) fill(ctx, x, y, 1, h, above ? PALETTE.grassLight : PALETTE.grass);
+    }
+  }
+  // Tussocks: three blades leaning apart, in the next green along, thicker in
+  // some places than others. Never a speck, which reads as noise.
+  for (let j = 0; j * 7 < LAYER_H; j++) {
+    for (let i = 0; i * 9 < LAYER_W; i++) {
+      const at = j * 97 + i;
+      const x = -EDGE + i * 9 + Math.floor(hash01(at, 23) * 7);
+      const y = -EDGE + j * 7 + Math.floor(hash01(at, 25) * 5);
+      if (hash01(at, 27) > 0.1 + tuft(x, y, 46, 29) * 0.55) continue;
+      const on = Math.abs(Math.floor(y / BAND)) % 2;
+      ctx.fillStyle = on ? PALETTE.grass : hash01(at, 33) < 0.7 ? PALETTE.grassDeep : PALETTE.grassLight;
+      ctx.fillRect(x, y, 1, 1);
+      ctx.fillRect(x + 1, y + 1, 1, 2);
+      ctx.fillRect(x + 3, y, 1, 2);
     }
   }
 }
@@ -256,8 +267,8 @@ function seating(): Seat[] {
   const files = Math.floor((EDGE - STAND_SIDE) / SEAT_W);
   for (let y = -STAND_END; y < PITCH_L + STAND_END - 2; y += SEAT_H + 1) {
     for (let file = 0; file < files; file++) {
-      add(-STAND_SIDE - 2 - (file + 1) * SEAT_W, y + (file % 2) * 3, 'east', file, y);
-      add(PITCH_W + STAND_SIDE + 2 + file * SEAT_W, y + (file % 2) * 3, 'west', file, y);
+      add(-STAND_SIDE - 2 - (file + 1) * SEAT_W, y + ((file * 4) % 7), 'east', file, y);
+      add(PITCH_W + STAND_SIDE + 2 + file * SEAT_W, y + ((file * 4) % 7), 'west', file, y);
     }
   }
   for (let row = 0; row < rows; row++) {
@@ -291,8 +302,17 @@ function paintFan(ctx: Ctx, x: number, y: number, seat: Pick<Seat, 'side' | 'loo
   const top = y + (up ? 0 : 3);
   const body = FAN_H - (top - y) - 3;
   fill(ctx, x, top + 3, SEAT_W, body, PALETTE.night);
-  fill(ctx, x, top + 3, 5, body, shirt);
-  fill(ctx, x + 4, top + 4, 1, body - 1, dark);
+  const across = look === 'east' || look === 'west';
+  if (across) {
+    // Side on: narrower, his back away from the pitch and an arm on his knee.
+    const west = look === 'west' ? 1 : 0;
+    fill(ctx, x + west, top + 3, 4, body, shirt);
+    fill(ctx, x + (west ? 4 : 0), top + 3, 1, body, dark);
+    if (!up) fill(ctx, x + (west ? 0 : 3), top + 5, 2, 1, skin);
+  } else {
+    fill(ctx, x, top + 3, 5, body, shirt);
+    fill(ctx, x + 4, top + 4, 1, body - 1, dark);
+  }
   fill(ctx, x + 1, top, 3, 3, hair);
   if (look === 'south') fill(ctx, x + 1, top + 1, 3, 2, skin);
   else if (look === 'east') fill(ctx, x + 2, top + 1, 2, 2, skin);
@@ -409,7 +429,8 @@ function paintSideBoards(ctx: Ctx, x: number): void {
     const [panel, ink] = PANELS[i % PANELS.length];
     const h = Math.min(36, PITCH_L + BOARD_END - y);
     fill(ctx, x, y, BOARD_W, h, panel);
-    for (let s = 5; s + 4 < h; s += 9) fill(ctx, x + 1, y + s, 3, 4, ink);
+    // A slanting stripe is the one motif that still reads end on.
+    for (let s = 3; s + 8 < h; s += 9) for (let c = 0; c < BOARD_W; c++) fill(ctx, x + c, y + s + c, 1, 4, ink);
     fill(ctx, x, y + h - 1, BOARD_W, 1, PALETTE.concreteDeep);
   }
   fill(ctx, x + BOARD_W, -BOARD_END, 2, PITCH_L + BOARD_END * 2, PALETTE.grassShade);
@@ -435,19 +456,26 @@ function paintDugout(ctx: Ctx, y: number, team: Team, sheet: SpriteSheet): void 
   fill(ctx, x + 6, y, 6, DUGOUT - 5, PALETTE.goldDark);
   fill(ctx, x + 11, y, 1, DUGOUT - 5, PALETTE.gold);
   const suit = { sleeve: team.trim, trousers: PALETTE.concreteDeep };
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     const on: Strip =
       i === 1
         ? { primary: PALETTE.camera, trim: PALETTE.camera, sleeve: PALETTE.camera, trousers: PALETTE.camera }
         : { primary: team.primary, trim: team.trim, ...suit };
-    man(ctx, sheet, on, (i * 3 + team.speed) % 7, { do: 'sit', facing: 4 }, x + 12, y + 11 + i * 13);
+    const my = y + 14 + i * 18;
+    // On concrete under a roof, so his shade is grey and short.
+    fill(ctx, x + 11, my - 1, 13, 3, PALETTE.concreteDark);
+    fill(ctx, x + 13, my + 2, 9, 1, PALETTE.concreteDark);
+    ctx.drawImage(sheet.outfield(on).figure((i * 3 + team.speed) % 7, -1, { do: 'sit', facing: 4 }), x + 13 - FOOT_X, my - FOOT_Y);
   }
-  // The hood, over the back of it: panes that catch the light, between ribs.
-  for (let r = 0; r <= DUGOUT + 9; r++) {
-    const rib = r % 13 === 0;
-    fill(ctx, x + 1, y - 9 + r, rib ? 8 : 6, 1, rib ? PALETTE.white : (r % 13) - 2 < 5 ? PALETTE.chalk : PALETTE.glass);
+  // The hood, over the back of it: blue perspex on ribs, its lip catching the light.
+  fill(ctx, x + 1, y - 8, 7, DUGOUT + 10, PALETTE.sky);
+  for (let r = 0; r < DUGOUT + 10; r++) {
+    const pane = r % 18;
+    if (pane > 3 && pane < 9) fill(ctx, x + 1 + Math.max(0, 7 - pane), y - 8 + r, 3, 1, PALETTE.skyLow);
+    if (pane === 0) fill(ctx, x + 1, y - 8 + r, 7, 1, PALETTE.steel);
   }
-  fill(ctx, x + 7, y - 9, 1, DUGOUT + 10, PALETTE.steel);
+  fill(ctx, x + 7, y - 8, 1, DUGOUT + 10, PALETTE.white);
+  fill(ctx, x + 8, y - 8, 1, DUGOUT + 10, PALETTE.outline);
 }
 
 /** Where the photographers sit, along the goal line either side of the net. */
@@ -476,7 +504,7 @@ function paintSurrounds(ctx: Ctx, teams: readonly [Team, Team], text: BoardText,
   paintDugout(ctx, CENTRE_Y - 76, teams[0], sheet);
   paintDugout(ctx, CENTRE_Y + 24, teams[1], sheet);
   // Ticker tape blown off the terraces, thickest behind the goals.
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 150; i++) {
     const end = hash01(i, 51) < 0.5 ? 0 : 1;
     const y = hash01(i, 53) ** 2 * 26;
     const x = Math.floor(hash01(i, 57) * PITCH_W);
@@ -540,10 +568,10 @@ export function createGround(teams: readonly [Team, Team], text: BoardText, shee
     paintTerrace(ctx);
     for (const seat of seats) paintFan(ctx, seat.x, seat.y - 3, seat, false, teams);
     paintParapet(ctx);
-    paintSurrounds(ctx, teams, text, sheet);
     paintMarkings(ctx);
     paintGoalShadow(ctx, 0, -1);
     paintGoalShadow(ctx, PITCH_L, 1);
+    paintSurrounds(ctx, teams, text, sheet);
   });
   /** The same people on their feet, each wanted one baked the first time. */
   const standing = new Map<number, HTMLCanvasElement>();
@@ -704,9 +732,10 @@ function paintGoal(ctx: Ctx, atTop: boolean, bulge: Bulge | null): void {
     }
   };
   const net = () => {
-    const across = 21;
+    // The near net hangs between us and the goalmouth, so it is a wide mesh.
+    const across = atTop ? 21 : 11;
     for (let i = 0; i <= across; i++) run(i / across, 0, i / across, 2, 9, PALETTE.netShade);
-    for (let v = 0.5; v < 2; v += v < 1 ? 0.5 : 0.125) run(0, v, 1, v, across, v === 1 ? PALETTE.white : PALETTE.netCord);
+    for (let v = 0.5; v < 2; v += v < 1 ? 0.5 : atTop ? 0.125 : 0.25) run(0, v, 1, v, 21, v === 1 && atTop ? PALETTE.white : PALETTE.netShade);
     // The side panels, from each post back to its peg.
     for (const u of [0, 1]) {
       const px = left + u * wide;
@@ -736,13 +765,8 @@ function paintGoal(ctx: Ctx, atTop: boolean, bulge: Bulge | null): void {
     fill(ctx, left - POST, GOAL_LINE - BAR, wide + POST * 2, POST, PALETTE.white);
     fill(ctx, left - POST + 1, GOAL_LINE - BAR + POST - 1, wide + POST * 2 - 1, 1, PALETTE.netShade);
   };
-  if (atTop) {
-    net();
-    frame();
-  } else {
-    frame();
-    net();
-  }
+  net();
+  frame();
 }
 
 const goalPictures = new Map<boolean, HTMLCanvasElement>();

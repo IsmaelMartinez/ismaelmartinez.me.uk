@@ -47,7 +47,7 @@ export const PALETTE = {
 
   boot: '#242424',
   outline: '#000000',
-  glove: '#FFFFFF',
+  glove: '#FFDB49',
 
   ballWhite: '#FFFFFF',
   ballPatch: '#242424',
@@ -59,9 +59,7 @@ export const PALETTE = {
 
   radarMarking: '#B6FFDB',
   radarView: '#FF0000',
-  radarA: '#49DBFF',
-  radarB: '#FFDB00',
-  radarBall: '#FF0000',
+  radarBall: '#FFFFFF',
 
   triangle: '#FFDB00',
   triangleOutline: '#492400',
@@ -141,8 +139,8 @@ export const PALETTE = {
   skinPale: '#FFDBB6',
   skinLight: '#FFB692',
   skinTan: '#DB9249',
-  skinBrown: '#924924',
-  skinDeep: '#6D4924',
+  skinBrown: '#B66D49',
+  skinDeep: '#924924',
   hairBlack: '#242424',
   hairBrown: '#6D4900',
   hairBlond: '#FFDB49',
@@ -213,6 +211,9 @@ export const MARKER_SIZE = 9;
 type Mask = readonly string[];
 
 /** The ring round the controlled man's feet, wide as he is with his arms out. */
+/** The pointer over the controlled man's head, which nothing is ever drawn on top of. */
+const POINTER_MASK: Mask = ['ooooooooo', 'oyyyyyyyo', '.oyyyyyo.', '..oyyyo..', '...oyo...', '....o....'];
+
 const RING_MASK: Mask = [
   '......yyyyyyy......',
   '...yyyyyyyyyyyyy...',
@@ -495,7 +496,7 @@ export interface KitSheet {
 export interface SpriteSheet {
   /** An outfield strip, memoised per colours. */
   outfield(strip: Strip): KitSheet;
-  /** A keeper's strip: his own colour, dark shorts, white gloves. */
+  /** A keeper's strip: his own colour, dark shorts, yellow gloves. */
   keeper(kit: string): KitSheet;
   /** What any figure in this frame throws on the turf. */
   shadow(frame: Frame): HTMLCanvasElement;
@@ -510,6 +511,8 @@ export interface SpriteSheet {
    * The marker is where all three of those boundaries are told.
    */
   ring(cue: ACue): HTMLCanvasElement;
+  /** The same news, over his head. */
+  pointer(cue: ACue): HTMLCanvasElement;
   /** Corner landing marker; the stick's pick is drawn in gold. */
   marker(picked: boolean): HTMLCanvasElement;
 }
@@ -578,6 +581,8 @@ export function createSpriteSheet(): SpriteSheet {
   const balls = new Map<number, HTMLCanvasElement>();
   const marks = (y: string) => bakeMask(RING_MASK, { o: PALETTE.triangleOutline, y });
   const shadows = new Map<string, HTMLCanvasElement>();
+  const points = (y: string) => bakeMask(POINTER_MASK, { o: PALETTE.triangleOutline, y });
+  const pointers = { idle: points(PALETTE.triangle), shot: points(PALETTE.shotArmed), air: points(PALETTE.airArmed) };
   const ring = marks(PALETTE.triangle);
   const ringShot = marks(PALETTE.shotArmed);
   const ringAir = marks(PALETTE.airArmed);
@@ -625,6 +630,7 @@ export function createSpriteSheet(): SpriteSheet {
       if (cue === 'shot') return ringShot;
       return cue === 'air' ? ringAir : ring;
     },
+    pointer: cue => pointers[cue],
     marker(picked) {
       return picked ? markerPicked : markerIdle;
     }

@@ -307,47 +307,49 @@ function shorts(clay: Clay, waist: Point, legs: readonly [Limb, Limb], fit: Outf
   });
 }
 
-function sleeveAndArm(clay: Clay, limb: Limb, fit: Outfit, u: number, out: boolean): void {
-  const { root, mid, end } = limb;
-  // A keeper is sleeved to the wrist.
-  const skin = tones(fit.gloves ? fit.primary : fit.skin);
-  clay.slabs([
-    { a: root, b: mid, cut: sized(u, UPPER_ARM, out), mat: skin },
-    { a: between(mid, root, 0.06), b: end, cut: sized(u, FOREARM, out), mat: skin }
-  ]);
-  const hem = between(root, mid, 0.68);
-  clay.slabs([{ a: root, b: hem, cut: sized(u, SLEEVE, out), mat: tones(fit.primary) }]);
-  if (!fit.gloves) clay.slabs([{ a: between(root, mid, 0.62), b: between(root, mid, 0.74), cut: sized(u, [[0, 3.1, 2.8], [1, 3.1, 2.8]], out), mat: tones(fit.trim) }]);
-}
-
 /**
- * A hand carrying on from the wrist the way the forearm points, two thirds of
- * a head long when open and half a head when shut. `thumb` is the side of the
- * arm it is on, 1 or -1.
+ * Upper arm, forearm and hand as one shape: a line across the wrist or the
+ * elbow is what makes a man look jointed. `thumb` is the side of the arm it is
+ * on, 1 or -1, and an open hand is two thirds of a head long, a fist half one.
  */
-function hand(clay: Clay, { mid, end }: Limb, fit: Outfit, u: number, thumb: 1 | -1, open = false): void {
+function arm(clay: Clay, { root, mid, end }: Limb, fit: Outfit, u: number, out: boolean, thumb: 1 | -1, open = false): void {
+  // A keeper is sleeved to the wrist, and gloved past it.
+  const skin = tones(fit.gloves ? fit.primary : fit.skin);
   const mat = tones(fit.gloves ?? fit.skin);
   const len = Math.hypot(end[0] - mid[0], end[1] - mid[1]) || 1;
   const [dx, dy] = [(end[0] - mid[0]) / len, (end[1] - mid[1]) / len];
   const at = (along: number, over: number): Point => [end[0] + (dx * along + dy * over * thumb) * u, end[1] + (dy * along - dx * over * thumb) * u];
   const g = fit.gloves ? 1.2 : 1;
-  const long = (open ? 7.6 : 5.6) * g;
-  const palm: Station[] = open ? [[0, 1.6, 1.6], [0.3, 2.6, 2.6], [0.75, 2.7, 2.7], [1, 1.9, 1.9]] : [[0, 1.6, 1.6], [0.25, 2.8, 2.8], [1, 2.7, 2.7]];
-  const pieces: Slab[] = [{ a: at(-0.6, 0), b: at(long, 0), cut: sized(u * g, palm), mat }];
-  if (open) pieces.push({ a: at(1.6, 1.6 * g), b: at(4.4 * g, 4.8 * g), cut: sized(u * g, [[0, 1.3, 1.3], [1, 0.8, 0.8]]), mat });
-  clay.slabs(pieces);
+  const long = (open ? 7 : 4.9) * g;
+  const palm: Station[] = open ? [[0, 1.4, 1.4], [0.3, 2.3, 2.3], [0.75, 2.4, 2.4], [1, 1.7, 1.7]] : [[0, 1.4, 1.4], [0.3, 2.4, 2.4], [1, 2.2, 2.2]];
+  const paw: Slab[] = [{ a: at(-0.6, 0), b: at(long, 0), cut: sized(u * g, palm), mat }];
+  if (open) paw.push({ a: at(1.6, 1.4 * g), b: at(4.2 * g, 4.4 * g), cut: sized(u * g, [[0, 1.2, 1.2], [1, 0.8, 0.8]]), mat });
+  const flesh: Slab[] = [
+    { a: root, b: mid, cut: sized(u, UPPER_ARM, out), mat: skin },
+    { a: between(mid, root, 0.06), b: end, cut: sized(u, FOREARM, out), mat: skin }
+  ];
+  if (fit.gloves) {
+    clay.slabs(flesh);
+    clay.slabs(paw);
+  } else clay.slabs([...flesh, ...paw]);
   const mark = (along: number, over: number) => {
     const [x, y] = at(along, over);
     clay.dot(Math.round(x), Math.round(y), mat[2]);
   };
   if (open) {
     // Between the fingers.
-    for (const over of [-1.1, 0.7]) for (let k = 0.62; k < 1; k += 0.12) mark(long * k, over * g);
+    for (const over of [-1, 0.7]) for (let k = 0.66; k < 1; k += 0.12) mark(long * k, over * g);
   } else {
-    // Knuckles, and the thumb folded over them.
-    for (const over of [-1.6, 0, 1.6]) mark(long - 1.4, over * g);
-    for (let over = -0.4; over < 2.6; over += 0.7) mark(long * 0.42, over * g);
+    // The thumb folded over the fingers.
+    for (let over = -0.4; over < 2.2; over += 0.7) mark(long * 0.5, over * g);
   }
+}
+
+/** A sleeve and its cuff, to be laid in one piece with the shirt it is sewn to. */
+function sleeve({ root, mid }: Limb, fit: Outfit, u: number, out: boolean): Slab[] {
+  const cloth: Slab = { a: root, b: between(root, mid, 0.68), cut: sized(u, SLEEVE, out), mat: tones(fit.primary) };
+  if (fit.gloves) return [cloth];
+  return [cloth, { a: between(root, mid, 0.62), b: between(root, mid, 0.74), cut: sized(u, [[0, 3.1, 2.8], [1, 3.1, 2.8]], out), mat: tones(fit.trim) }];
 }
 
 /**
@@ -394,8 +396,6 @@ interface Front {
   boots?: readonly string[];
   /** Hands open rather than shut. */
   open?: boolean;
-  /** Arms drawn before the shirt, as for hands held behind or a man seen from the front with his arms down. */
-  armsUnder?: boolean;
 }
 
 /** A body square to the picture, from the front or the back. */
@@ -409,11 +409,19 @@ function square(clay: Clay, f: Front): void {
     clay.stamp(boots, l.end[0] - (i === 0 ? inner : boots[0].length - 1 - inner), l.end[1] - 1, bootInk(), i === 1);
   });
   shorts(clay, f.waist, legs, fit, u);
-  if (f.armsUnder) arms.forEach((l, i) => sleeveAndArm(clay, l, fit, u, i === 0));
+  // Arms first, so one bent across him goes behind the shirt. Seen from the
+  // front a raised thumb is on the inside; hanging, it is too.
+  arms.forEach((l, i) => arm(clay, l, fit, u, i === 0, (l.end[1] < l.mid[1]) === (i === 0) ? -1 : 1, f.open));
   // Neck, then the shirt: sloped shoulders, a chest, and a loose hem.
   clay.slabs([{ a: [f.neck[0], f.neck[1] - 6 * u], b: [f.neck[0], f.neck[1] + 2 * u], cut: sized(u, [[0, 2.2, 2.2], [1, 2.8, 2.8]]), mat: [tones(fit.skin)[1], tones(fit.skin)[1], tones(fit.skin)[2]] }]);
   const hem: Point = [f.waist[0], f.waist[1] + 4 * u];
-  clay.slabs([{ a: f.neck, b: hem, cut: sized(u, [[0, 3, 3], [0.08, 5.4, 5.4], [0.18, 7, 7], [0.42, 6.8, 6.8], [0.78, 5.5, 5.5], [1, 6, 6]]), mat: cloth, stripe: fit.stripe }]);
+  clay.slabs([
+    { a: f.neck, b: hem, cut: sized(u, [[0, 3, 3], [0.06, 5, 5], [0.17, 7.4, 7.4], [0.42, 6.9, 6.9], [0.78, 5.5, 5.5], [1, 6, 6]]), mat: cloth, stripe: fit.stripe },
+    ...sleeve(arms[0], fit, u, true),
+    ...sleeve(arms[1], fit, u, false)
+  ]);
+  // The seam a sleeve is set on.
+  arms.forEach((l, i) => clay.rect(l.root[0] + (i === 0 ? 1.4 : -1.4) * u, l.root[1] + u, 1, Math.round(5 * u), cloth[2]));
   // Creases pulled in at the waist, and the crest.
   const y = Math.round(f.waist[1]);
   const fold = fit.stripe ? shade(fit.stripe, -1) : cloth[2];
@@ -423,9 +431,6 @@ function square(clay: Clay, f: Front): void {
     clay.stamp(['cccccc', '.csdc.', '..cc..'], n[0] - 3, n[1], { c: fit.trim, s: tones(fit.skin)[1], d: tones(fit.skin)[2] });
     clay.rect(n[0] + 3 * u, n[1] + 6 * u, 2, 2, fit.gloves ? PALETTE.white : fit.trim);
   } else clay.rect(f.neck[0] - 3, f.neck[1], 7, 1, fit.trim);
-  if (!f.armsUnder) arms.forEach((l, i) => sleeveAndArm(clay, l, fit, u, i === 0));
-  // Seen from the front a raised thumb is on the inside; hanging, it is too.
-  arms.forEach((l, i) => hand(clay, l, fit, u, (l.end[1] < l.mid[1]) === (i === 0) ? -1 : 1, f.open));
   clay.stamp(f.face, f.head[0] - (f.face[0].length >> 1), f.head[1] - (f.face.length >> 1), headInk(fit));
 }
 
@@ -438,8 +443,9 @@ export function volley(fit: Outfit): HTMLCanvasElement {
   const near: Limb = { root: [48, 54], mid: [70, 45], end: [94, 41] };
   const farArm: Limb = { root: [40, 29], mid: [55, 25], end: [67, 15] };
   const nearArm: Limb = { root: [33, 30], mid: [19, 38], end: [10, 50] };
-  sleeveAndArm(clay, farArm, fit, u, true);
-  hand(clay, farArm, fit, u, -1, true);
+  arm(clay, farArm, fit, u, true, -1, true);
+  clay.slabs(sleeve(farArm, fit, u, true));
+  arm(clay, nearArm, fit, u, true, -1, true);
   leg(clay, far, fit, u, true);
   boot(clay, far, [1, 0], 16);
   leg(clay, near, fit, u, false);
@@ -447,15 +453,14 @@ export function volley(fit: Outfit): HTMLCanvasElement {
   boot(clay, near, [0.8, -0.6], 16);
   shorts(clay, [44, 49], [far, near], fit, u, true);
   clay.slabs([{ a: [35, 18], b: [37, 28], cut: sized(u, [[0, 2.4, 2.4], [1, 3, 3]]), mat: tones(fit.skin) }]);
-  clay.slabs([{ a: [36, 24], b: [45, 53], cut: sized(u, [[0, 2.4, 2.8], [0.12, 5, 5.2], [0.35, 5.4, 5.6], [0.75, 4.4, 4.5], [1, 4.9, 4.9]]), mat: cloth, stripe: fit.stripe }]);
+  clay.slabs([{ a: [36, 24], b: [45, 53], cut: sized(u, [[0, 2.4, 2.8], [0.12, 5, 5.2], [0.35, 5.4, 5.6], [0.75, 4.4, 4.5], [1, 4.9, 4.9]]), mat: cloth, stripe: fit.stripe }, ...sleeve(nearArm, fit, u, true)]);
+  clay.rect(34, 28, 1, 7, cloth[2]);
   // The shirt drags across him from the near shoulder to the far hip.
   for (const [x, y, w] of [[37, 38, 6], [39, 41, 6], [40, 45, 5], [39, 49, 4]]) {
     clay.rect(x, y, w, 1, cloth[2]);
     clay.rect(x + w, y + 1, 2, 1, cloth[2]);
   }
   clay.rect(33, 25, 6, 2, fit.trim);
-  sleeveAndArm(clay, nearArm, fit, u, true);
-  hand(clay, nearArm, fit, u, -1, true);
   clay.stamp(HEAD_STRIKER, 27, 4, headInk(fit));
   return clay.toCanvas();
 }
@@ -484,30 +489,82 @@ export function keeperReady(fit: Outfit): HTMLCanvasElement {
   return clay.toCanvas();
 }
 
-/** The keeper at full stretch to the right. */
-export function keeperStretch(fit: Outfit): HTMLCanvasElement {
-  const clay = new Clay(94, 50);
+/** The keeper going to his right: pushing off, at full stretch, and down on his side. */
+export type DivePose = 'push' | 'fly' | 'down';
+
+/** How far past the middle of his picture a diving keeper's gloves are, and how far down it. */
+export const GLOVES: Readonly<Record<DivePose, Point>> = { push: [24, 14], fly: [37, 16], down: [35, 36] };
+
+export function keeperStretch(fit: Outfit, pose: DivePose = 'fly'): HTMLCanvasElement {
+  const clay = new Clay(94, 58);
   const u = 0.85;
   const cloth = tones(fit.primary);
-  const legs: [Limb, Limb] = [
-    { root: [40, 28], mid: [27, 23], end: [14, 28] },
-    { root: [40, 31], mid: [27, 35], end: [13, 40] }
-  ];
-  const arms: [Limb, Limb] = [
-    { root: [57, 21], mid: [67, 15], end: [78, 12] },
-    { root: [57, 27], mid: [68, 28], end: [79, 23] }
-  ];
-  sleeveAndArm(clay, arms[0], fit, u, false);
-  for (const l of legs) {
+  const drop = pose === 'down' ? 12 : 0;
+  const { legs, arms, waist, neck, head, toes }: { legs: [Limb, Limb]; arms: [Limb, Limb]; waist: Point; neck: Point; head: Point; toes: [Point, Point] } =
+    pose === 'push'
+      ? {
+          // All his weight on the near leg, the other already off the ground.
+          legs: [
+            { root: [38, 36], mid: [25, 35], end: [15, 44] },
+            { root: [42, 38], mid: [52, 43], end: [42, 51] }
+          ],
+          arms: [
+            { root: [51, 19], mid: [60, 14], end: [68, 9] },
+            { root: [55, 25], mid: [64, 24], end: [71, 16] }
+          ],
+          waist: [42, 34],
+          neck: [55, 18],
+          head: [60, 11],
+          toes: [[-0.5, 0.9], [1, 0.1]]
+        }
+      : pose === 'fly'
+        ? {
+            legs: [
+              { root: [40, 28], mid: [27, 23], end: [14, 28] },
+              { root: [40, 31], mid: [27, 35], end: [13, 40] }
+            ],
+            arms: [
+              { root: [57, 21], mid: [67, 15], end: [78, 12] },
+              { root: [57, 27], mid: [68, 28], end: [79, 23] }
+            ],
+            waist: [43, 29],
+            neck: [60, 23],
+            head: [64, 19],
+            toes: [[-0.7, 0.7], [-0.7, 0.7]]
+          }
+        : {
+            // Along the ground, knees drawn up behind him.
+            legs: [
+              { root: [38, 32 + drop], mid: [26, 26 + drop], end: [15, 34 + drop] },
+              { root: [38, 36 + drop], mid: [25, 37 + drop], end: [13, 39 + drop] }
+            ],
+            arms: [
+              { root: [56, 29 + drop], mid: [66, 24 + drop], end: [76, 25 + drop] },
+              { root: [56, 35 + drop], mid: [67, 37 + drop], end: [77, 33 + drop] }
+            ],
+            waist: [41, 34 + drop],
+            neck: [59, 31 + drop],
+            head: [62, 25 + drop],
+            toes: [[-0.8, 0.5], [-0.9, 0.3]]
+          };
+  arm(clay, arms[0], fit, u, false, 1, true);
+  legs.forEach((l, i) => {
     leg(clay, l, fit, u, false);
-    boot(clay, l, [-0.7, 0.7], 10);
+    boot(clay, l, toes[i], 10);
+  });
+  shorts(clay, waist, legs, fit, u, true);
+  arm(clay, arms[1], fit, u, false, 1, true);
+  const hem = between(neck, waist, 1.1);
+  clay.slabs([
+    { a: neck, b: hem, cut: sized(u, [[0, 2.8, 2.8], [0.12, 5.8, 5.6], [0.4, 5.8, 5.8], [0.8, 4.7, 4.7], [1, 5.2, 5.2]]), mat: cloth },
+    ...sleeve(arms[0], fit, u, false),
+    ...sleeve(arms[1], fit, u, false)
+  ]);
+  for (const [t, over, w] of [[0.8, -1, 4], [0.65, 2, 4], [0.9, 3, 3]]) {
+    const [x, y] = between(neck, waist, t);
+    clay.rect(x, y + over, w, 1, cloth[2]);
   }
-  shorts(clay, [43, 29], legs, fit, u, true);
-  clay.slabs([{ a: [60, 23], b: [41, 29.5], cut: sized(u, [[0, 2.8, 2.8], [0.12, 5.8, 5.6], [0.4, 5.8, 5.8], [0.8, 4.7, 4.7], [1, 5.2, 5.2]]), mat: cloth }]);
-  for (const [x, y, w] of [[46, 27, 4], [49, 30, 4], [44, 31, 3]]) clay.rect(x, y, w, 1, cloth[2]);
-  sleeveAndArm(clay, arms[1], fit, u, false);
-  for (const arm of arms) hand(clay, arm, fit, u, 1, true);
-  clay.stamp(HEAD_KEEPER, 59, 14, headInk(fit));
+  clay.stamp(HEAD_KEEPER, head[0] - 5, head[1] - 5, headInk(fit));
   return clay.toCanvas();
 }
 
@@ -519,20 +576,22 @@ function standing(
   u: number,
   arms: readonly [readonly [Point, Point], readonly [Point, Point]],
   legs: readonly [readonly [Point, Point], readonly [Point, Point]],
-  rest: Pick<Front, 'face' | 'boots' | 'open' | 'armsUnder'>
+  rest: Pick<Front, 'face' | 'boots' | 'open'>,
+  lean = 0
 ): void {
   const at = (x: number, y: number): Point => [foot[0] + x * u, foot[1] + y * u];
-  const limbs = (root: readonly [number, number], joints: readonly [readonly [Point, Point], readonly [Point, Point]]): [Limb, Limb] => [
-    { root: at(-root[0], root[1]), mid: at(...joints[0][0]), end: at(...joints[0][1]) },
-    { root: at(root[0], root[1]), mid: at(...joints[1][0]), end: at(...joints[1][1]) }
+  // `lean` is how far his shoulders are off his hips, and his head goes further.
+  const limbs = (root: readonly [number, number], joints: readonly [readonly [Point, Point], readonly [Point, Point]], off: number): [Limb, Limb] => [
+    { root: at(off - root[0], root[1]), mid: at(...joints[0][0]), end: at(...joints[0][1]) },
+    { root: at(off + root[0], root[1]), mid: at(...joints[1][0]), end: at(...joints[1][1]) }
   ];
-  square(clay, { fit, u, head: at(0, BODY.head), neck: at(0, BODY.neck), waist: at(0, BODY.waist), arms: limbs(BODY.shoulder, arms), legs: limbs(BODY.hip, legs), ...rest });
+  square(clay, { fit, u, head: at(lean * 1.3, BODY.head), neck: at(lean, BODY.neck), waist: at(0, BODY.waist), arms: limbs(BODY.shoulder, arms, lean), legs: limbs(BODY.hip, legs, 0), ...rest });
 }
 
 const { knee: KNEE, ankle: ANKLE } = BODY;
 
-/** What a taker is doing: waiting, either step of his run-up, drawing his leg back, or through the ball. */
-export type TakerPose = 'wait' | 'left' | 'right' | 'swing' | 'struck';
+/** What a taker is doing: waiting, either step of his run-up, drawing his leg back, through the ball, watching it, and what he makes of it. */
+export type TakerPose = 'wait' | 'left' | 'right' | 'swing' | 'struck' | 'watch' | 'joy' | 'sorry';
 
 type Joints = readonly [readonly [Point, Point], readonly [Point, Point]];
 const TAKER: Readonly<Record<TakerPose, { arms: Joints; legs: Joints }>> = {
@@ -553,9 +612,22 @@ const TAKER: Readonly<Record<TakerPose, { arms: Joints; legs: Joints }>> = {
     arms: [[[-15, -57], [-25, -62]], [[13, -49], [19, -41]]],
     legs: [[[-4, KNEE], [-3, ANKLE]], [[8, KNEE + 1], [13, ANKLE - 11]]]
   },
+  // The leg is up in front of him, so from behind it is a stub and a boot.
   struck: {
-    arms: [[[-15, -52], [-23, -61]], [[15, -50], [23, -41]]],
-    legs: [[[-4, KNEE], [-3, ANKLE]], [[8, KNEE - 1], [4, ANKLE - 7]]]
+    arms: [[[-15, -57], [-25, -64]], [[14, -50], [21, -41]]],
+    legs: [[[-5, KNEE - 1], [-5, ANKLE]], [[8, -33], [11, -26]]]
+  },
+  watch: {
+    arms: [[[-13, -49], [-15, -38]], [[13, -49], [15, -38]]],
+    legs: [[[-5, KNEE], [-7, ANKLE]], [[5, KNEE - 1], [7, ANKLE - 3]]]
+  },
+  joy: {
+    arms: [[[-13, -69], [-14, -74]], [[13, -69], [14, -74]]],
+    legs: [[[-5, KNEE], [-6.5, ANKLE]], [[5, KNEE], [6.5, ANKLE]]]
+  },
+  sorry: {
+    arms: [[[-16, -64], [-6, -70]], [[16, -64], [6, -70]]],
+    legs: [[[-4, KNEE], [-5, ANKLE]], [[4, KNEE], [5, ANKLE]]]
   }
 };
 
@@ -563,21 +635,44 @@ const TAKER: Readonly<Record<TakerPose, { arms: Joints; legs: Joints }>> = {
 export function takerBack(fit: Outfit, pose: TakerPose): HTMLCanvasElement {
   const clay = new Clay(68, 84);
   const { arms, legs } = TAKER[pose];
-  standing(clay, fit, [34, 81], 1, arms, legs, { face: HEAD_BACK, boots: BOOT_BACK, armsUnder: pose === 'wait' });
+  standing(clay, fit, [34, 81], 1, arms, legs, { face: HEAD_BACK, boots: BOOT_BACK }, pose === 'struck' ? -3 : pose === 'swing' ? 1 : 0);
   return clay.toCanvas();
 }
 
-/** How each man celebrates: left arm, right arm, left leg, right leg, in {@link BODY}'s pixels. */
-const CHEERS: ReadonlyArray<readonly [readonly [Point, Point], readonly [Point, Point], readonly [Point, Point], readonly [Point, Point]]> = [
-  // Both fists to the sky.
-  [[[-11.5, -70], [-10, -83]], [[11.5, -70], [10, -83]], [[-4, KNEE], [-5, ANKLE]], [[4, KNEE], [5, ANKLE]]],
-  // One fist punched up, the other pumped at his side.
-  [[[-14, -48], [-12, -60]], [[11, -71], [10, -84]], [[-5, KNEE], [-7, ANKLE]], [[4, KNEE], [5, ANKLE]]],
-  // Arms out like wings.
-  [[[-17, -63], [-27, -69]], [[17, -63], [27, -69]], [[-4, KNEE], [-6, ANKLE]], [[4, KNEE], [6, ANKLE]]],
-  // Flexing, feet planted, roaring.
-  [[[-17, -56], [-17, -68]], [[17, -56], [17, -68]], [[-6, KNEE], [-8.5, ANKLE]], [[6, KNEE], [8.5, ANKLE]]]
+/** His mouth shut and his chin up, for the camera. */
+const HEAD_CALM = [
+  ...HEAD_CHEER.slice(0, 10),
+  '.osSssssddo..',
+  '..osjmmjdo...',
+  '..oossddoo...',
+  '....oooo.....'
 ];
+/** Eyes shut, shouting. */
+const HEAD_ROAR = [
+  ...HEAD_CHEER.slice(0, 6),
+  'osSSSSSssbdo',
+  'osbbSsbbsdo.',
+  '.oSSSSsssdo..',
+  '.osSmmmmsdo..',
+  '.osmttttmdo..',
+  '..osmmmmdo...',
+  '..oossddoo...',
+  '....oooo.....'
+];
+
+/** How each man celebrates, in {@link BODY}'s pixels. */
+const CHEERS: ReadonlyArray<{ arms: Joints; legs: Joints; lean: number; face: readonly string[]; open?: boolean }> = [
+  // Both fists to the sky, off one foot.
+  { arms: [[[-12.5, -71], [-11, -83]], [[10.5, -71], [9, -83]]], legs: [[[-3.5, KNEE], [-4, ANKLE]], [[7, KNEE - 3], [5, ANKLE - 9]]], lean: -1, face: HEAD_CHEER },
+  // One fist punched up, the other pumped at his side.
+  { arms: [[[-17, -49], [-14, -60]], [[14, -70], [15, -83]]], legs: [[[-7, KNEE + 1], [-10, ANKLE]], [[4, KNEE], [6, ANKLE]]], lean: 3, face: HEAD_ROAR },
+  // Arms out like wings, wheeling away.
+  { arms: [[[-20, -56], [-29, -52]], [[13, -65], [23, -74]]], legs: [[[-3, KNEE], [-2, ANKLE]], [[7, KNEE], [12, ANKLE - 3]]], lean: -4, face: HEAD_CHEER, open: true },
+  // Flexing, feet planted, roaring.
+  { arms: [[[-17, -56], [-17, -67]], [[17, -56], [17, -67]]], legs: [[[-7, KNEE], [-10, ANKLE]], [[7, KNEE], [10, ANKLE]]], lean: 0, face: HEAD_ROAR }
+];
+/** Both hands under the cup. */
+const LIFT: Joints = [[[-11.5, -70], [-10, -83]], [[11.5, -70], [10, -83]]];
 
 /** Every winner's sprite: his soles are {@link WINNER_FOOT} down it. */
 export const WINNER_FOOT = 97;
@@ -588,8 +683,19 @@ export const WINNER_FOOT = 97;
  */
 export function winner(fit: Outfit, captain: boolean, pose = 0): HTMLCanvasElement {
   const clay = new Clay(80, 104);
-  const cheer = CHEERS[captain ? 0 : pose % CHEERS.length];
-  standing(clay, fit, [40, WINNER_FOOT], captain ? 1.06 : 1, [cheer[0], cheer[1]], [cheer[2], cheer[3]], { face: HEAD_CHEER, open: !captain && pose % CHEERS.length === 2 });
+  if (captain) {
+    standing(clay, fit, [40, WINNER_FOOT], 1.06, LIFT, [[[-4, KNEE], [-5.5, ANKLE]], [[4, KNEE], [5.5, ANKLE]]], { face: HEAD_CHEER });
+    return clay.toCanvas();
+  }
+  const { arms, legs, lean, face, open } = CHEERS[pose % CHEERS.length];
+  standing(clay, fit, [40, WINNER_FOOT], 1, arms, legs, { face, open }, lean);
+  return clay.toCanvas();
+}
+
+/** A player sitting for his picture: chest out, hands behind him, cut off at the thigh. */
+export function portrait(fit: Outfit, w: number, h: number): HTMLCanvasElement {
+  const clay = new Clay(w, h);
+  standing(clay, fit, [w / 2, 88], 1.08, [[[-12, -47], [-7, -38]], [[12, -47], [7, -38]]], [[[-3.5, KNEE], [-4, ANKLE]], [[3.5, KNEE], [4, ANKLE]]], { face: HEAD_CALM });
   return clay.toCanvas();
 }
 

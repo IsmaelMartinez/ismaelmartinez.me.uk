@@ -18,6 +18,7 @@ import {
   createGameAudio,
   wireSoundToggles,
   createEffects,
+  drawBlast,
   createToaster,
   clamp,
   hash01,
@@ -33,11 +34,12 @@ import { WEAPONS, WEAPON_IDS, type WeaponId } from './weapons';
 import { SOILS } from './soil';
 import { createScene } from './scene';
 import {
+  BLAST_TIME,
   PLUME_TIME,
   drawAim,
   drawAloft,
-  drawBlast,
   drawEmbers,
+  drawGlare,
   drawMuzzle,
   drawPlate,
   drawPlume,
@@ -144,7 +146,8 @@ export function initTanksGame(): void {
     cullBelowY: HEIGHT + 10,
     floaterSize: 13,
     floaterRise: 22,
-    floaterLife: 1
+    floaterLife: 1,
+    sparks: true
   });
   let smoke: { x: number; y: number; r: number; vx: number; life: number; maxLife: number }[] = [];
   let muzzleFlash: { x: number; y: number; angle: number; t: number } | null = null;
@@ -350,7 +353,6 @@ export function initTanksGame(): void {
   function spawnDirt(x: number, y: number, radius: number) {
     // A directional wind-blown cone, not the shared radial burst — the
     // spawn math stays local and hands finished particles to emit().
-    // emit() draws squares 2× its size, so halve the old side length.
     const count = Math.round(radius / 3);
     const dirt = SOILS[match.arena].dirt;
     for (let i = 0; i < count; i++) {
@@ -365,7 +367,8 @@ export function initTanksGame(): void {
         maxLife: 1,
         color: Math.random() < 0.5 ? dirt[0] : dirt[1],
         size: 0.8 + Math.random() * 1.7,
-        gravity: 1
+        gravity: 1,
+        shape: 'circle'
       });
     }
     // The heavier spray: more clods and a fan of sparks. Rolled from hash01,
@@ -625,9 +628,13 @@ export function initTanksGame(): void {
     }
     ctx.globalAlpha = 1;
 
-    for (const plume of plumes) drawPlume(ctx, plume.x, plume.y, plume.r, plume.age, match.wind);
-    for (const blast of match.blasts) drawBlast(ctx, blast.x, blast.y, blast.radius, blast.t);
+    // Thrown earth starts inside the fire and comes out of it.
     fx.drawParticles(ctx);
+    for (const plume of plumes) drawPlume(ctx, plume.x, plume.y, plume.r, plume.age, match.wind);
+    for (const plume of plumes) {
+      drawGlare(ctx, plume.x, plume.y, plume.r, plume.age);
+      drawBlast(ctx, plume.x, plume.y, plume.r, plume.age / BLAST_TIME, Math.floor(plume.x * 7 + plume.y * 3));
+    }
 
     // Under the shells: a lob over the middle must not vanish behind the plate.
     if (match.phase !== 'idle') drawWind(ctx, strings.wind, match.wind, WIDTH / 2, textScale, clock);

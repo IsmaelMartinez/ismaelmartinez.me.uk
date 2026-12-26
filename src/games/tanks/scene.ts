@@ -14,6 +14,7 @@ import { createStaticLayer, hash01 } from '../engine';
 import type { MatchState } from './match';
 import { WIDTH, HEIGHT } from './match';
 import type { ArenaType } from './terrain';
+import { billow, keep, tones } from './vista';
 import { BACKDROPS, CABLE, CHIMNEY, HORIZON, LAMP, TAU, WINDMILL, disc, poly } from './backdrops';
 import { paintGround, paintSection, type Scar } from './soil';
 
@@ -28,11 +29,10 @@ export interface Mote {
 
 const CLOUD_W = 210;
 const CLOUD_H = 74;
-const CLOUD_SHAPES = 3;
 
 interface Sky {
-  /** Lit top, body, shaded foot. */
-  cloud: readonly [string, string, string];
+  /** From the shaded foot to the lit top. */
+  cloud: readonly string[];
   clouds: number;
   scale: number;
   /** Colours for the strips a screen shake uncovers: sky, then ground. */
@@ -40,11 +40,11 @@ interface Sky {
 }
 
 const SKIES: Record<ArenaType, Sky> = {
-  hills: { cloud: ['#ffffff', '#f4fbff', '#c3def2'], clouds: 6, scale: 0.8, edge: ['#5cb5f2', '#8b6048'] },
-  canyon: { cloud: ['#ffffff', '#fff6e6', '#f3d3b4'], clouds: 3, scale: 0.6, edge: ['#3bb0d4', '#8f3430'] },
-  mesa: { cloud: ['#ffd9a0', '#ff9d86', '#b5559b'], clouds: 4, scale: 0.62, edge: ['#a647a6', '#6a2b5a'] },
-  ridges: { cloud: ['#ffffff', '#fafdff', '#cfe4f7'], clouds: 4, scale: 0.66, edge: ['#4ba4ea', '#506d98'] },
-  bunker: { cloud: ['#eef7fa', '#cfe2ea', '#8db2c4'], clouds: 5, scale: 0.8, edge: ['#5f8fa9', '#7f7a68'] }
+  hills: { cloud: ['#7fa9cf', '#aecbe4', '#e2eff8', '#ffffff', '#ffffff'], clouds: 6, scale: 0.8, edge: ['#5cb5f2', '#8b6048'] },
+  canyon: { cloud: ['#c39a94', '#e2c4b4', '#f9ead8', '#ffffff', '#ffffff'], clouds: 3, scale: 0.6, edge: ['#3bb0d4', '#8f3430'] },
+  mesa: { cloud: ['#6b3a86', '#a14b8c', '#ee7c7c', '#ffb880', '#ffe3a4'], clouds: 4, scale: 0.62, edge: ['#a647a6', '#6a2b5a'] },
+  ridges: { cloud: ['#86aad6', '#b4cfeb', '#e6f1fa', '#ffffff', '#ffffff'], clouds: 4, scale: 0.66, edge: ['#4ba4ea', '#506d98'] },
+  bunker: { cloud: ['#4f7088', '#7c9cb0', '#b3c8d1', '#e8ecea', '#fff6dc'], clouds: 5, scale: 0.8, edge: ['#5f8fa9', '#7f7a68'] }
 };
 
 const wrap = (v: number, span: number) => ((v % span) + span) % span;
@@ -100,23 +100,21 @@ export function createScene(match: MatchState, motes: readonly Mote[]): Scene {
   let clouds: { sheet: HTMLCanvasElement; w: number; h: number; x: number; y: number; near: number }[] = [];
   let dprNow = 1;
 
-  function paintCloud(ctx: Ctx, shape: number) {
-    const [lit, body, foot] = SKIES[match.arena].cloud;
-    const puffs = Array.from({ length: 9 }, (_, k) => {
-      const u = k / 8;
-      return {
-        x: 34 + u * (CLOUD_W - 68) + (hash01(k, shape + 301) - 0.5) * 6,
-        r: 9 + Math.sin(u * Math.PI) * (13 + hash01(k, shape + 311) * 10)
-      };
+  /** A fair-weather cloud: heaped up, level underneath, lit from above. */
+  function cloudImage(shape: number): HTMLCanvasElement {
+    return keep(`cloud-${match.arena}-${shape}`, () => {
+      const lobes = Array.from({ length: 13 }, (_, k) => {
+        const u = (k % 7) / 6;
+        const heap = Math.sin((0.1 + u * 0.8) * Math.PI) ** 1.3 * (0.65 + hash01(k, shape + 311) * 0.5);
+        const r = 11 + heap * 12;
+        return { x: 34 + u * (CLOUD_W - 68) + (hash01(k, shape + 301) - 0.5) * 14, y: k < 7 ? 62 - r * 0.5 : 50 - heap * (10 + hash01(k, shape + 321) * 12), r };
+      });
+      const side = match.arena === 'hills' ? 0.5 : match.arena === 'mesa' ? -0.3 : -0.45;
+      return billow(CLOUD_W, CLOUD_H, 1.6, lobes, {
+        colors: tones(...SKIES[match.arena].cloud), sx: side, sy: match.arena === 'mesa' ? 0.75 : -0.8,
+        grain: 24, rough: 11, soft: 10, seed: 70 + shape * 11, foot: 63
+      });
     });
-    for (const [tone, dy, k] of [[foot, 0, 1], [body, -4, 0.95], [lit, -6, 0.8]] as const) {
-      for (const p of puffs) {
-        if (tone === lit && p.r <= 12) continue;
-        disc(ctx, p.x - (tone === lit ? 3 : 0), 46 - p.r * 0.35 + dy, p.r * k, tone);
-      }
-    }
-    // Cut the foot level, as cloud sits.
-    ctx.clearRect(0, 55, CLOUD_W, CLOUD_H - 55);
   }
 
   function bakeClouds() {
@@ -127,13 +125,15 @@ export function createScene(match: MatchState, motes: readonly Mote[]): Scene {
       const k = sky.scale * near;
       const w = Math.ceil(CLOUD_W * k);
       const h = Math.ceil(CLOUD_H * k);
+      // Drawn once at its own size: scaling a shared sheet every frame cost as
+      // much as the whole backdrop.
       const sheet = document.createElement('canvas');
       sheet.width = w * dprNow;
       sheet.height = h * dprNow;
       const c = sheet.getContext('2d');
       if (!c) continue;
-      c.scale(dprNow * k, dprNow * k);
-      paintCloud(c, i % CLOUD_SHAPES);
+      c.imageSmoothingQuality = 'high';
+      c.drawImage(cloudImage(i), 0, 0, sheet.width, sheet.height);
       clouds.push({ sheet, w, h, x: i * (1060 / sky.clouds) + hash01(i, 332) * 70, y: Math.round(14 + hash01(i, 333) * 78), near });
     }
   }

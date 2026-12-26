@@ -58,17 +58,19 @@ export function drawBlast(
   }
 
   // Lumps: each is born flame, chars from the outside in, and rises as smoke.
-  const lumps = 11;
+  // A big blast has more lumps, not bigger ones.
+  const big = Math.max(0, Math.min(1, (r - 22) / 45));
+  const lumps = 11 + Math.round(big * 17);
   const bodies = Array.from({ length: lumps }, (_, i) => {
-    const a = (i / lumps) * TAU + roll(i, 301) * 0.7;
-    const reach = r * (0.3 + roll(i, 302) * 0.75) * out;
+    const a = (big > 0 ? i * 2.4 : (i / lumps) * TAU) + roll(i, 301) * 0.7;
+    const reach = r * (0.3 - big * 0.18 + roll(i, 302) * (0.75 + big * 0.1)) * out;
     const life = 0.72 + roll(i, 303) * 0.28;
     const age = t / life;
     const grow = Math.min(1, age * 5) * (1 - Math.max(0, age - 0.45) ** 1.5 * 1.9);
     return {
       x: Math.cos(a) * reach,
       y: Math.sin(a) * reach * squash - r * 0.95 * t * (0.5 + roll(i, 304) * 0.8),
-      s: Math.max(0, r * (0.3 + roll(i, 305) * 0.24) * grow),
+      s: Math.max(0, r * (0.3 - big * 0.08 + roll(i, 305) * (0.24 - big * 0.02)) * grow),
       heat: Math.max(0, 1 - age * (2.1 + roll(i, 306) * 0.9)),
       fade: Math.min(1, Math.max(0, (1 - age) * 1.7))
     };
@@ -87,9 +89,25 @@ export function drawBlast(
     c.globalAlpha = 1;
   };
   each(palette.ink, Math.min(1.1, r * 0.06), 0, 0, () => 1);
-  each(palette.smoke, 0, 0, 0, () => 1);
-  each(palette.smokeLit, 0, 0.18, -0.24, b => (b.heat < 0.35 ? 0.66 : 0));
-  each(palette.ember, 0, 0, 0.02, b => (b.heat > 0 ? 0.96 * Math.min(1, b.heat * 2.4) : 0));
+  // Smoke a lump at a time, back to front, so each one rounds off over the last.
+  for (const b of bodies) {
+    c.globalAlpha = b.fade;
+    c.fillStyle = palette.smoke;
+    c.beginPath();
+    c.arc(b.x, b.y, b.s, 0, TAU);
+    c.fill();
+    if (b.heat >= 0.35) continue;
+    c.fillStyle = palette.smokeLit;
+    c.globalAlpha = b.fade * 0.62;
+    c.beginPath();
+    c.arc(b.x + b.s * 0.13, b.y - b.s * 0.16, b.s * 0.76, 0, TAU);
+    c.fill();
+    c.beginPath();
+    c.arc(b.x + b.s * 0.26, b.y - b.s * 0.32, b.s * 0.46, 0, TAU);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+  each(palette.ember, 0, 0, 0.02, b => (b.heat > 0 ? 0.94 * Math.min(1, b.heat * 2.4) : 0));
   each(palette.flame, 0, 0.05, 0.05, b => (b.heat > 0.25 ? 0.72 * Math.min(1, (b.heat - 0.25) * 2.6) : 0));
   each(palette.core, 0, 0.06, 0.08, b => (b.heat > 0.5 ? 0.44 * Math.min(1, (b.heat - 0.5) * 3) : 0));
 

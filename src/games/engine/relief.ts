@@ -90,6 +90,18 @@ export function ramp(stops: readonly Rgb[], t: number): Rgb {
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 }
 
+/** Whether this page can hand pixels over at all: a test's canvas cannot, and
+ *  should not be made to work out a million of them first. */
+let paints: boolean | null = null;
+function canPaint(): boolean {
+  if (paints !== null) return paints;
+  const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  if (!c) return (paints = false);
+  c.fillStyle = '#ffffff';
+  c.fillRect(0, 0, 1, 1);
+  return (paints = c.getImageData(0, 0, 1, 1)?.data?.[0] === 255);
+}
+
 /** Writes one pixel: a colour in 0..255 and an alpha in 0..1. */
 export type Plot = (color: Rgb, alpha: number) => void;
 
@@ -107,8 +119,8 @@ export function pixelBake(
   image.width = Math.ceil(w * density);
   image.height = Math.ceil(h * density);
   const c = image.getContext('2d');
-  const out = c?.createImageData(image.width, image.height);
-  if (!c || !out?.data) return image;
+  const out = canPaint() ? c?.createImageData(image.width, image.height) : null;
+  if (!c || !out) return image;
   let at = 0;
   const plot: Plot = (color, alpha) => {
     out.data[at] = color[0];
@@ -139,6 +151,7 @@ export function surfaceBake(
 ): HTMLCanvasElement {
   const cols = Math.ceil(w * density) + 1;
   const rows = Math.ceil(h * density) + 1;
+  if (!canPaint()) return pixelBake(w, h, density, () => {});
   const field = new Float32Array(cols * rows);
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) field[y * cols + x] = height(x / density, y / density);
   return pixelBake(w, h, density, (x, y, plot) => {
@@ -151,8 +164,8 @@ export function surfaceBake(
 export interface RangeOptions {
   /** Height of the land at (x, depth 0 far .. 1 near), in logical units. */
   height: (x: number, z: number) => number;
-  /** Colour of a lit spot: light 0..1, height, depth. Fog goes in here too. */
-  color: (light: number, height: number, z: number) => Rgb;
+  /** Colour of a lit spot: light 0..1, height, depth, and how far across. Fog goes in here too. */
+  color: (light: number, height: number, z: number, x: number) => Rgb;
   /** Screen y of the ground plane, far and near. */
   far: number;
   near: number;
@@ -174,8 +187,8 @@ export function rangeBake(w: number, h: number, density: number, options: RangeO
   image.width = Math.ceil(w * density);
   image.height = Math.ceil(h * density);
   const c = image.getContext('2d');
-  const out = c?.createImageData(image.width, image.height);
-  if (!c || !out?.data) return image;
+  const out = canPaint() ? c?.createImageData(image.width, image.height) : null;
+  if (!c || !out) return image;
   const len = Math.hypot(...sun);
   const step = 1 / density;
   // Heights once each, with a column spare either side and a row beyond.
@@ -193,7 +206,7 @@ export function rangeBake(w: number, h: number, density: number, options: RangeO
       const dz = (field[i + cols] - land) / stride;
       const nl = Math.hypot(dx, 1, dz);
       const lit = Math.max(0, (-dx * sun[0] + sun[1] - dz * sun[2]) / (nl * len));
-      const [red, green, blue] = color(lit, land, z);
+      const [red, green, blue] = color(lit, land, z, px / density);
       const crest = Math.max(0, (far + (near - far) * z - land) * density);
       const top = Math.floor(crest);
       const zn = (r + 1) / (rows - 1);

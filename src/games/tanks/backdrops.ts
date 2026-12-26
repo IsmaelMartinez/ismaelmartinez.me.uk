@@ -5,9 +5,10 @@
  * frame budget. Scatter comes from `hash01`, never `Math.random`, which the
  * match draws its terrain, wind and CPU aim from.
  */
-import { hash01, shadeColor } from '../engine';
+import { fbm, hash01, noise2, pixelBake, ramp, rangeBake, ridged, shadeColor, surfaceBake, toRgb, type RangeOptions, type Rgb } from '../engine';
 import type { ArenaType } from './terrain';
 import { WIDTH, HEIGHT } from './match';
+import { billow, blend, cliffs, keep, smooth, tones, wisps, type Mesa } from './vista';
 
 export const TAU = Math.PI * 2;
 type Ctx = CanvasRenderingContext2D;
@@ -43,26 +44,6 @@ export function noise(x: number, seed: number): number {
   return hash01(i, seed) * (1 - s) + hash01(i + 1, seed) * s;
 }
 
-/** Fills everything below the line `yAt` draws across the field. */
-function land(ctx: Ctx, yAt: (x: number) => number, fill: string | CanvasGradient, step = 4): void {
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.moveTo(0, HEIGHT);
-  for (let x = 0; x <= WIDTH; x += step) ctx.lineTo(x, yAt(x));
-  ctx.lineTo(WIDTH, HEIGHT);
-  ctx.closePath();
-  ctx.fill();
-}
-
-function clipLand(ctx: Ctx, yAt: (x: number) => number): void {
-  ctx.beginPath();
-  ctx.moveTo(0, HEIGHT);
-  for (let x = 0; x <= WIDTH; x += 4) ctx.lineTo(x, yAt(x));
-  ctx.lineTo(WIDTH, HEIGHT);
-  ctx.closePath();
-  ctx.clip();
-}
-
 function sun(ctx: Ctx, x: number, y: number, r: number, core: string, glow: string, reach: number): void {
   const halo = ctx.createRadialGradient(x, y, r * 0.6, x, y, reach);
   halo.addColorStop(0, `rgba(${glow}, 0.85)`);
@@ -73,23 +54,67 @@ function sun(ctx: Ctx, x: number, y: number, r: number, core: string, glow: stri
   disc(ctx, x, y, r, core);
 }
 
-/** A round-headed tree: shadowed foot, body, and a lit crown towards the sun. */
-function tree(ctx: Ctx, x: number, y: number, s: number, leaf: string): void {
-  ctx.fillStyle = '#6b4a2f';
-  ctx.fillRect(x - s * 0.09, y - s * 0.4, s * 0.18, s * 0.42);
-  disc(ctx, x - s * 0.24, y - s * 0.52, s * 0.28, shadeColor(leaf, 0.76));
-  disc(ctx, x + s * 0.24, y - s * 0.55, s * 0.28, shadeColor(leaf, 0.86));
-  disc(ctx, x, y - s * 0.76, s * 0.34, leaf);
-  disc(ctx, x + s * 0.1, y - s * 0.86, s * 0.19, shadeColor(leaf, 1.22));
+/** A round-headed tree: a trunk under a lit, leafy crown. `kind` picks one of
+ *  four crowns, so a wood is not one tree repeated. */
+function tree(ctx: Ctx, x: number, y: number, s: number, kind: number, colors: readonly Rgb[], name: string): void {
+  const k = kind % 4;
+  const crown = keep(`${name}${k}`, () =>
+    billow(44, 40, 3, Array.from({ length: 7 }, (_, i) => ({
+      x: 22 + Math.cos(i * 2.4 + k) * (4 + i * 1.3),
+      y: 21 + Math.sin(i * 2.4 + k) * (3 + i * 0.9),
+      r: 7.5 + hash01(i + k * 9, 611) * 4
+    })), { colors, sx: 0.5, sy: -0.85, grain: 5, rough: 3.4, soft: 1.2, seed: 40 + k }));
+  ctx.fillStyle = '#4f3a2a';
+  ctx.beginPath();
+  ctx.moveTo(x - s * 0.07, y);
+  ctx.lineTo(x - s * 0.03, y - s * 0.5);
+  ctx.lineTo(x + s * 0.03, y - s * 0.5);
+  ctx.lineTo(x + s * 0.08, y);
+  ctx.fill();
+  ctx.drawImage(crown, x - s * 0.55, y - s * 1.12, s * 1.1, s);
 }
 
+/** A fir: boughs in tiers, drooping, each with the snow it holds. */
 function pine(ctx: Ctx, x: number, y: number, s: number, dark: string, snow: string): void {
-  for (let k = 0; k < 3; k++) {
-    const w = s * (0.36 - k * 0.09);
-    const base = y - s * (0.06 + k * 0.27);
-    poly(ctx, [[x - w, base], [x, base - s * 0.42], [x + w, base]], dark);
-    poly(ctx, [[x - w * 0.55, base - s * 0.2], [x, base - s * 0.43], [x + w * 0.6, base - s * 0.16], [x + w * 0.1, base - s * 0.24]], snow);
+  const salt = Math.floor(x * 7);
+  ctx.fillStyle = '#3a2f33';
+  ctx.fillRect(x - s * 0.025, y - s * 0.12, s * 0.05, s * 0.14);
+  const tiers = 7;
+  for (let k = 0; k < tiers; k++) {
+    const u = k / tiers;
+    const base = y - s * (0.07 + u * 0.84);
+    const w = s * 0.29 * (1 - u * 0.86);
+    const h = s * 0.2 * (1 - u * 0.3);
+    const jag = (side: number, n: number) => w * side * (1 - n * 0.3) * (0.86 + hash01(k * 5 + n + salt, 621) * 0.24);
+    ctx.fillStyle = shadeColor(dark, 0.72 + u * 0.34);
+    ctx.beginPath();
+    ctx.moveTo(x, base - h);
+    for (let n = 2; n >= 0; n--) {
+      ctx.lineTo(x + jag(1, n), base - n * h * 0.24 + s * 0.02);
+      ctx.lineTo(x + jag(1, n) * 0.76, base - n * h * 0.24 - s * 0.012);
+    }
+    for (let n = 0; n < 3; n++) {
+      ctx.lineTo(x + jag(-1, n) * 0.76, base - n * h * 0.24 - s * 0.012);
+      ctx.lineTo(x + jag(-1, n), base - n * h * 0.24 + s * 0.02);
+    }
+    ctx.closePath();
+    ctx.fill();
+    // Snow lies on the side the light comes from.
+    ctx.fillStyle = snow;
+    ctx.beginPath();
+    ctx.moveTo(x, base - h);
+    ctx.lineTo(x + w * 0.25, base - h * 0.42);
+    ctx.lineTo(x - w * 0.05, base - h * 0.3);
+    ctx.lineTo(x - w * 0.3, base - h * 0.06);
+    ctx.lineTo(x - w * 0.84, base - h * 0.02);
+    ctx.closePath();
+    ctx.fill();
   }
+}
+
+/** Country in perspective, laid across the frame from `y` down. */
+function country(ctx: Ctx, name: string, y: number, h: number, density: number, options: RangeOptions): void {
+  ctx.drawImage(keep(name, () => rangeBake(WIDTH, h, density, options)), 0, y, WIDTH, h);
 }
 
 // ── Hills: a summer morning over farmland ────────────────────────────────────
@@ -97,234 +122,237 @@ function pine(ctx: Ctx, x: number, y: number, s: number, dark: string, snow: str
 /** The windmill's hub, shared with the live sails in scene.ts. */
 export const WINDMILL = { x: 556, y: 214 };
 
+const LEAVES = tones('#1f4a35', '#2f6b3c', '#4c9444', '#86c152', '#cfe680');
+const CROPS = tones('#8fc552', '#e3cf62', '#5fa94c', '#cdb863', '#7ebd58', '#b4d568', '#a7793f', '#6cb350');
+const HEDGE = toRgb('#2f6b3a');
+const DOWNS = { far: 246, near: 420 };
+
+/** The farmland's rise at a depth: broad downs with a valley between. */
+const downs = (x: number, z: number) => (10 + fbm(x / 210 + z * 0.9 + 2, z * 2.1, 3, 12) * 74) * (1 - z * 0.55);
+const onDowns = (x: number, z: number) => DOWNS.far + (DOWNS.near - DOWNS.far) * z - downs(x, z);
+
+/** Fields as they lie on the land: closing up and flattening into the distance. */
+function field(x: number, z: number): { cell: number; edge: number; plough: number } {
+  const near = 0.3 + z * 1.25;
+  const u = (x - 400) / near / 88 + (noise2(x / 120, z * 5, 14) - 0.5) * 0.7;
+  const v = Math.log(z + 0.09) * 3.4 + u * 0.32 + (noise2(x / 150, z * 3, 15) - 0.5) * 0.6;
+  const row = Math.floor(v);
+  const col = Math.floor(u + row * 0.43);
+  const fu = u + row * 0.43 - col;
+  const fv = v - row;
+  const cell = Math.floor(hash01(col * 13 + row * 57 + 400, 16) * 997);
+  return { cell, edge: Math.min(fu, 1 - fu, (1 - fv) * 0.8, fv * 0.8), plough: cell % 2 ? fu * 15 : fv * 9 };
+}
+
 function paintHills(ctx: Ctx): void {
-  ctx.fillStyle = vertical(ctx, 0, HEIGHT, [[0, '#2f9bea'], [0.35, '#7fcbf8'], [0.62, '#dff5ff'], [1, '#f4fbe9']]);
+  ctx.fillStyle = vertical(ctx, 0, 300, [[0, '#2f86da'], [0.4, '#74bdf0'], [0.75, '#c4e6f7'], [1, '#f3f6e2']]);
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  sun(ctx, 672, 66, 25, '#fff8d2', '255, 246, 190', 190);
+  ctx.drawImage(keep('hills-sky', () => wisps(WIDTH, 230, '#ffffff', 31, 0.6)), 0, 0);
+  sun(ctx, 672, 66, 23, '#fffbe4', '255, 246, 200', 210);
 
-  land(ctx, x => 236 - noise(x / 120, 3) * 44 - noise(x / 37, 4) * 8, '#a9cfe6');
-  land(ctx, x => 254 - noise(x / 95, 8) * 38, '#8fc4bd');
-
-  const downs = (x: number) => 280 - noise(x / 150, 12) * 46;
-  land(ctx, downs, '#86c96a');
-  ctx.save();
-  clipLand(ctx, downs);
-  // Fields laid over the slope, each with its own crop and direction of plough.
-  const crops = ['#a8d95e', '#f1dc62', '#6fbd5c', '#d9c777', '#93d06b', '#c1e27a'];
-  for (let i = 0; i < 17; i++) {
-    const x = i * 50 - 24 + hash01(i, 21) * 14;
-    const y = 238 + hash01(i, 22) * 34;
-    const w = 62 + hash01(i, 23) * 26;
-    const lean = (hash01(i, 24) - 0.5) * 36;
-    const h = 40;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + w, y - 6);
-    ctx.lineTo(x + w + lean, y + h);
-    ctx.lineTo(x + lean, y + h + 6);
-    ctx.closePath();
-    ctx.fillStyle = crops[i % crops.length];
-    ctx.fill();
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(70, 110, 40, 0.22)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let k = -8; k < w; k += 5) {
-      ctx.moveTo(x + k, y - 8);
-      ctx.lineTo(x + k + lean, y + h + 8);
+  // Uplands, two ridges deep and blue with air.
+  const air = toRgb('#a9d2ec');
+  const moor = tones('#35607c', '#4f8391', '#7db0a0', '#b9d6ac');
+  country(ctx, 'hills-far', 130, 170, 1.4, {
+    far: 118, near: 150, rows: 150, stride: 1.3, sun: [0.75, 0.55, 0.2],
+    height: (x, z) => 6 + ridged(x / 240 + z * 0.5, z * 1.7 + 3, 4, 21) * (74 - z * 30),
+    color: (lit, high, z) => blend(ramp(moor, lit * 1.05 - 0.1), air, 0.7 - z * 0.34 + smooth(26, 0, high) * 0.2)
+  });
+  const haze = toRgb('#c3e2dc');
+  country(ctx, 'hills-farm', 160, 290, 1.8, {
+    far: DOWNS.far - 160, near: DOWNS.near - 160, rows: 200, stride: 2.2, sun: [0.7, 0.75, 0.05],
+    height: downs,
+    color: (lit, _high, z, x) => {
+      const f = field(x, z);
+      const wood = fbm(x / 60 / (0.4 + z) + 4, z * 7, 3, 17);
+      let base = CROPS[f.cell % CROPS.length];
+      let shade = 0.5 + lit * 0.62 + (Math.sin(f.plough * Math.PI * 2) * 0.045 + (noise2(x * 1.3, z * 190, 18) - 0.5) * 0.1) * (0.3 + z);
+      if (f.edge < 0.045 || wood > 0.66) {
+        base = HEDGE;
+        shade += (noise2(x / 1.7, z * 130, 19) - 0.5) * 0.5;
+      }
+      // Cloud shadow drifting nowhere: it is a painting.
+      shade *= 1 - smooth(0.52, 0.66, noise2(x / 130 + 3, z * 3.4, 23)) * 0.24;
+      return blend([base[0] * shade, base[1] * shade, base[2] * (shade * 0.9 + 0.06)], haze, 0.62 * (1 - z) ** 1.7);
     }
-    ctx.stroke();
-    ctx.restore();
-    // Hedge down the field's edge
-    for (let k = 0; k < 7; k++) {
-      disc(ctx, x + (lean * k) / 7, y + (h * k) / 7, 2.2 + hash01(i * 9 + k, 25) * 1.4, '#4b9148');
-    }
-  }
-  ctx.restore();
+  });
 
   // Village: a church, three houses, and the mill the wind turns.
-  for (const [hx, hw, roof] of [[250, 18, '#d9573f'], [274, 15, '#c4472f'], [206, 16, '#e0684b']] as const) {
-    const y = downs(hx) + 3;
-    ctx.fillStyle = '#fff4dd';
+  const lane = (x: number) => onDowns(x, 0.07);
+  for (const [hx, hw, roof] of [[250, 17, '#c9543c'], [274, 14, '#b8452f'], [204, 15, '#cf6245']] as const) {
+    const y = lane(hx + 8) + 3;
+    ctx.fillStyle = 'rgba(30, 60, 40, 0.35)';
+    ctx.fillRect(hx - 6, y - 1, hw + 5, 2.6);
+    ctx.fillStyle = '#fff1d8';
     ctx.fillRect(hx, y - 10, hw, 11);
-    ctx.fillStyle = 'rgba(120, 90, 70, 0.25)';
-    ctx.fillRect(hx, y - 10, hw * 0.35, 11);
-    poly(ctx, [[hx - 2, y - 10], [hx + 4, y - 18], [hx + hw - 4, y - 18], [hx + hw + 2, y - 10]], roof);
-    ctx.fillStyle = '#5d7fa3';
-    ctx.fillRect(hx + hw * 0.5, y - 7, 3, 4);
+    ctx.fillStyle = 'rgba(96, 82, 110, 0.42)';
+    ctx.fillRect(hx, y - 10, hw * 0.34, 11);
+    poly(ctx, [[hx - 2, y - 9.5], [hx + 4, y - 18], [hx + hw - 3, y - 18], [hx + hw + 2, y - 9.5]], roof);
+    poly(ctx, [[hx - 2, y - 9.5], [hx + 4, y - 18], [hx + 5.6, y - 18], [hx + hw * 0.36, y - 9.5]], shadeColor(roof, 0.68));
+    ctx.fillStyle = shadeColor(roof, 0.8);
+    ctx.fillRect(hx + hw * 0.7, y - 21, 2.4, 5);
+    ctx.fillStyle = '#4c6a8c';
+    ctx.fillRect(hx + hw * 0.5, y - 7, 2.6, 3.6);
+    ctx.fillRect(hx + hw * 0.76, y - 7, 2.6, 3.6);
   }
-  const cy = downs(232) + 3;
-  ctx.fillStyle = '#efe1c6';
-  ctx.fillRect(228, cy - 24, 9, 25);
-  poly(ctx, [[226, cy - 24], [232.5, cy - 40], [239, cy - 24]], '#5f7f92');
-  disc(ctx, 232.5, cy - 18, 1.8, '#5d7fa3');
-  poly(ctx, [[548, 256], [551, 212], [561, 212], [565, 256]], '#fff3d8');
-  poly(ctx, [[548, 256], [551, 212], [554, 212], [553, 256]], 'rgba(130, 95, 70, 0.3)');
-  poly(ctx, [[549, 213], [556, 203], [563, 213]], '#b5442e');
-  ctx.fillStyle = '#6b4a2f';
-  ctx.fillRect(554.5, 247, 5, 9);
+  const cy = lane(232) + 3;
+  ctx.fillStyle = '#eadbbf';
+  ctx.fillRect(227, cy - 25, 11, 26);
+  ctx.fillStyle = 'rgba(80, 76, 110, 0.42)';
+  ctx.fillRect(227, cy - 25, 4, 26);
+  poly(ctx, [[225.5, cy - 24.5], [232.5, cy - 44], [239.5, cy - 24.5]], '#6d8b9c');
+  poly(ctx, [[225.5, cy - 24.5], [232.5, cy - 44], [231, cy - 24.5]], '#45607a');
+  disc(ctx, 234.4, cy - 19, 1.7, '#4c6a8c');
+  const foot = 258;
+  const tower = ctx.createLinearGradient(547, 0, 566, 0);
+  for (const [at, tone] of [[0, '#9c8f95'], [0.4, '#e8dcc6'], [0.8, '#fffaf0'], [1, '#efe2ca']] as const) tower.addColorStop(at, tone);
+  poly(ctx, [[547.5, foot], [551, 212], [561, 212], [565.5, foot]], tower);
+  poly(ctx, [[549, 213], [551.5, 206], [556, 203], [560.5, 206], [563, 213]], '#a8412d');
+  poly(ctx, [[549, 213], [551.5, 206], [556, 203], [554.4, 213]], '#74302a');
+  ctx.fillStyle = '#5b4030';
+  ctx.fillRect(554.5, foot - 9, 4.6, 9);
+  ctx.fillRect(557, 226, 2.6, 4);
+  ctx.fillRect(555, 239, 2.6, 4);
 
-  const meadow = (x: number) => 330 - noise(x / 130, 17) * 40;
-  land(ctx, meadow, vertical(ctx, 290, HEIGHT, [[0, '#a2dd84'], [1, '#78c088']]));
-  for (let i = 0; i < 46; i++) {
-    const x = hash01(i, 31) * WIDTH;
-    tree(ctx, x, meadow(x) + 3 + hash01(i, 32) * 6, 15 + hash01(i, 33) * 12, i % 4 === 0 ? '#a5d070' : '#6bb468');
-  }
-  for (let i = 0; i < 12; i++) {
-    const x = 60 + hash01(i, 35) * 680;
-    const y = meadow(x) + 24 + hash01(i, 36) * 40;
-    ctx.fillStyle = '#ffffff';
+  // Trees along the hedges, far to near, each with its shadow on the grass.
+  const planted = Array.from({ length: 150 }, (_, i) => ({ i, x: hash01(i, 31) * (WIDTH + 40) - 20, z: 0.05 + hash01(i, 32) ** 1.3 * 0.86 }))
+    .filter(t => (field(t.x, t.z).edge < 0.12 || t.i % 4 === 0) && !(t.z < 0.2 && Math.abs(t.x - 556) < 26) && !(t.z < 0.2 && t.x > 196 && t.x < 296))
+    .sort((a, b) => a.z - b.z);
+  for (const { i, x, z } of planted) {
+    const y = onDowns(x, z);
+    const s = (7 + z * 27) * (0.8 + hash01(i, 33) * 0.45);
+    ctx.fillStyle = `rgba(24, 58, 44, ${0.16 + z * 0.22})`;
     ctx.beginPath();
-    ctx.ellipse(x, y, 4, 2.7, 0, 0, TAU);
+    ctx.ellipse(x - s * 0.26, y, s * 0.5, s * 0.11, 0, 0, TAU);
     ctx.fill();
-    disc(ctx, x + (i % 2 ? 4 : -4), y - 1, 1.4, '#3d3a3a');
+    tree(ctx, x, y, s, i, LEAVES, 'leaf');
+    // Far trees take on the air between.
+    if (z < 0.3) {
+      ctx.globalAlpha = 0.3 - z;
+      ctx.fillStyle = '#c3e2dc';
+      ctx.beginPath();
+      ctx.ellipse(x, y - s * 0.6, s * 0.42, s * 0.42, 0, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = 60 + hash01(i, 35) * 680;
+    const z = 0.52 + hash01(i, 36) * 0.36;
+    const y = onDowns(x, z);
+    const s = 1.5 + z * 2.4;
+    const side = i % 2 ? 1 : -1;
+    ctx.fillStyle = 'rgba(24, 58, 44, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + s * 0.8, s * 1.2, s * 0.3, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#3d3a40';
+    for (const lx of [-0.6, 0.55]) ctx.fillRect(x + lx * s - 0.4, y, 0.8, s * 0.9);
+    disc(ctx, x + side * s * 1.05, y - s * 0.3, s * 0.42, '#3d3a40');
+    for (const [dx, dy, r, tone] of [[0, 0, 0.78, '#cfd6d2'], [-0.5, -0.1, 0.62, '#f4f3ea'], [0.45, -0.14, 0.64, '#ffffff'], [0, -0.32, 0.62, '#ffffff']] as const) disc(ctx, x + dx * s, y + dy * s, r * s, tone);
   }
 }
 
 // ── Canyon: a red desert at high noon ────────────────────────────────────────
 
-/** A flat-topped rock tower on its skirt of fallen stone, banded and side-lit. */
-function butte(ctx: Ctx, x: number, w: number, top: number, foot: number, rock: string, seed: number): void {
-  const h = foot - top;
-  const left: Point[] = [];
-  const right: Point[] = [];
-  const rows = 9;
-  for (let k = 0; k <= rows; k++) {
-    const t = k / rows;
-    // Sheer for the upper part, then spreading into the scree.
-    const spread = t < 0.55 ? 0 : ((t - 0.55) / 0.45) ** 1.6 * w * 0.45;
-    left.push([x - w / 2 - spread - hash01(k, seed) * w * 0.05, top + h * t]);
-    right.push([x + w / 2 + spread + hash01(k, seed + 1) * w * 0.05, top + h * t]);
-  }
-  const outline = [...left, ...right.reverse()];
-  ctx.save();
-  poly(ctx, outline, rock);
-  ctx.beginPath();
-  outline.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-  ctx.closePath();
-  ctx.clip();
-  for (let k = 0; k < 8; k++) {
-    ctx.fillStyle = k % 2 ? shadeColor(rock, 1.07) : shadeColor(rock, 0.92);
-    ctx.fillRect(x - w * 1.2, top + h * (0.08 + k * 0.115), w * 2.4, h * (0.025 + hash01(k, seed + 2) * 0.05));
-  }
-  ctx.fillStyle = 'rgba(140, 50, 80, 0.2)';
-  ctx.fillRect(x - w * 1.2, top, w * (0.92 + hash01(1, seed + 4) * 0.2), h);
-  ctx.strokeStyle = 'rgba(120, 45, 45, 0.2)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  for (let k = 0; k < w / 9; k++) {
-    const cx = x - w / 2 + (k + hash01(k, seed + 5)) * 9;
-    ctx.moveTo(cx, top + 2);
-    ctx.lineTo(cx + (hash01(k, seed + 6) - 0.5) * 4, top + h * (0.2 + hash01(k, seed + 7) * 0.45));
-  }
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(255, 236, 190, 0.6)';
-  ctx.fillRect(x - w, top, w * 2, 2);
-  ctx.restore();
-}
+const BEDS = tones('#d97b4e', '#c4603c', '#eda06c', '#b9502f', '#e08a58', '#cf6d44');
+/** Where the river runs at a depth, and how wide. */
+const river = (z: number) => 388 + Math.sin(z * 9.5 + 0.6) * (18 + z * 66) * (0.35 + z);
+const riverWidth = (z: number) => 3 + z * 42;
 
 function saguaro(ctx: Ctx, x: number, y: number, s: number, color: string): void {
-  ctx.strokeStyle = color;
   ctx.lineCap = 'round';
-  ctx.lineWidth = s * 0.2;
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x, y - s);
-  ctx.moveTo(x, y - s * 0.4);
-  ctx.lineTo(x - s * 0.3, y - s * 0.45);
-  ctx.lineTo(x - s * 0.3, y - s * 0.72);
-  ctx.moveTo(x, y - s * 0.3);
-  ctx.lineTo(x + s * 0.28, y - s * 0.35);
-  ctx.lineTo(x + s * 0.28, y - s * 0.6);
-  ctx.stroke();
+  ctx.lineJoin = 'round';
+  for (const [tone, width, dx] of [[shadeColor(color, 0.62), 0.2, 0], [color, 0.13, 0.025], [shadeColor(color, 1.42), 0.035, 0.06]] as const) {
+    ctx.strokeStyle = tone;
+    ctx.lineWidth = s * width;
+    const at = x + s * dx;
+    ctx.beginPath();
+    ctx.moveTo(at, y);
+    ctx.lineTo(at, y - s);
+    ctx.moveTo(at, y - s * 0.4);
+    ctx.lineTo(at - s * 0.27, y - s * 0.46);
+    ctx.lineTo(at - s * 0.3, y - s * 0.76);
+    ctx.moveTo(at, y - s * 0.28);
+    ctx.lineTo(at + s * 0.25, y - s * 0.35);
+    ctx.lineTo(at + s * 0.28, y - s * 0.6);
+    ctx.stroke();
+  }
   ctx.lineCap = 'butt';
 }
 
 function paintCanyon(ctx: Ctx): void {
-  ctx.fillStyle = vertical(ctx, 0, HEIGHT, [[0, '#0f93c9'], [0.3, '#57c6df'], [0.55, '#c9eddf'], [0.68, '#ffe9c0'], [1, '#f7c88c']]);
+  ctx.fillStyle = vertical(ctx, 0, 300, [[0, '#1b7fbe'], [0.42, '#5cbcd9'], [0.78, '#bfe4dd'], [1, '#fbe5c2']]);
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  sun(ctx, 300, 54, 28, '#ffffff', '255, 250, 215', 210);
+  ctx.drawImage(keep('canyon-sky', () => wisps(WIDTH, 220, '#fff6e4', 47, 0.5)), 0, 0);
+  sun(ctx, 300, 54, 24, '#ffffff', '255, 250, 220', 230);
 
-  land(ctx, x => 238 - (noise(x / 70, 41) > 0.5 ? 22 : 0) - noise(x / 40, 42) * 10, '#eab59a', 3);
-  butte(ctx, 120, 64, 168, 268, '#eebba0', 50);
-  butte(ctx, 470, 90, 176, 270, '#eebb9d', 60);
-  butte(ctx, 640, 40, 152, 268, '#eebba0', 70);
-  butte(ctx, 700, 26, 176, 268, '#ebb497', 75);
-  butte(ctx, 232, 74, 150, 292, '#e6a27f', 80);
-  butte(ctx, 560, 104, 164, 296, '#e8a783', 90);
+  const air = toRgb('#e9c6b4');
+  const wall = (name: string, foot: number, fog: number, bed: number, talus: number, seed: number, mesas: readonly Mesa[], arch?: readonly [number, number, number]) =>
+    ctx.drawImage(
+      keep(name, () => cliffs(WIDTH, 220, 1.8, mesas, { beds: BEDS, bed, scree: toRgb('#d8875a'), haze: air, fog, sun: -1, foot, talus, seed, arch })),
+      0, 110, WIDTH, 220
+    );
+  wall('canyon-3', 160, 0.68, 9, 18, 50, [{ x: 60, w: 150, top: 100 }, { x: 330, w: 90, top: 112 }, { x: 470, w: 80, top: 78 }, { x: 640, w: 34, top: 56 }, { x: 700, w: 22, top: 84 }, { x: 780, w: 90, top: 98 }]);
+  wall('canyon-2', 184, 0.42, 12, 34, 80, [{ x: 232, w: 74, top: 42 }, { x: 150, w: 30, top: 74 }, { x: 560, w: 112, top: 56 }, { x: 668, w: 28, top: 88 }]);
+  wall('canyon-1b', 196, 0.26, 13, 22, 95, [{ x: 390, w: 118, top: 92 }], [392, 34, 124]);
+  wall('canyon-1', 214, 0.12, 15, 46, 100, [{ x: 26, w: 112, top: 42 }, { x: 778, w: 104, top: 28 }, { x: 700, w: 26, top: 96 }]);
 
-  // A natural arch, with the sky showing through it.
-  ctx.fillStyle = '#e29a74';
-  ctx.beginPath();
-  ctx.moveTo(326, 306);
-  ctx.quadraticCurveTo(334, 206, 390, 204);
-  ctx.quadraticCurveTo(446, 206, 452, 306);
-  ctx.lineTo(424, 306);
-  ctx.quadraticCurveTo(422, 232, 388, 230);
-  ctx.quadraticCurveTo(356, 232, 356, 306);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 214, 160, 0.75)';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(346, 236);
-  ctx.quadraticCurveTo(360, 206, 392, 205);
-  ctx.quadraticCurveTo(430, 206, 444, 250);
-  ctx.stroke();
-
-  butte(ctx, 34, 96, 158, 326, '#df9270', 100);
-  butte(ctx, 772, 90, 146, 326, '#df9270', 110);
-
-  const floor = (x: number) => 306 - noise(x / 120, 44) * 18;
-  land(ctx, floor, vertical(ctx, 290, HEIGHT, [[0, '#fbd6a4'], [0.5, '#f3bd8b'], [1, '#e2a07c']]));
-  // The river that cut the place.
-  ctx.fillStyle = '#4cc6cb';
-  ctx.beginPath();
-  ctx.moveTo(384, 304);
-  ctx.quadraticCurveTo(470, 318, 402, 336);
-  ctx.quadraticCurveTo(320, 358, 420, 392);
-  ctx.quadraticCurveTo(470, 420, 440, 450);
-  ctx.lineTo(300, 450);
-  ctx.quadraticCurveTo(360, 410, 316, 384);
-  ctx.quadraticCurveTo(256, 350, 360, 330);
-  ctx.quadraticCurveTo(424, 318, 376, 304);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(235, 255, 250, 0.7)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  for (let k = 0; k < 9; k++) {
-    const y = 326 + k * 13;
-    ctx.moveTo(350 + hash01(k, 45) * 20, y);
-    ctx.lineTo(372 + hash01(k, 46) * 24, y);
-  }
-  ctx.stroke();
-  for (let i = 0; i < 26; i++) {
-    const x = hash01(i, 47) * WIDTH;
-    const y = floor(x) + 6 + hash01(i, 48) * 44;
-    if (i % 3) disc(ctx, x, y, 2 + hash01(i, 49) * 2.5, i % 2 ? '#8fa253' : '#b0713f');
-    else saguaro(ctx, x, y, 15 + hash01(i, 49) * 12, '#5a8a4e');
+  // The floor, and the river that cut the place.
+  const sand = tones('#b0603c', '#d98a58', '#f2b981', '#ffe2ae');
+  const water = tones('#1f7f92', '#38aeb4', '#9fe6dc');
+  country(ctx, 'canyon-floor', 290, 160, 1.7, {
+    far: 14, near: 176, rows: 150, stride: 2, sun: [-0.4, 0.8, -0.1],
+    height: (x, z) => {
+      const bank = Math.abs(x - river(z)) / riverWidth(z);
+      return (5 + fbm(x / 70 / (0.5 + z), z * 6, 3, 44) * 13) * smooth(0.9, 2.4, bank);
+    },
+    color: (lit, high, z, x) => {
+      const bank = Math.abs(x - river(z)) / riverWidth(z);
+      if (bank < 1) return ramp(water, 0.2 + (1 - z) * 0.35 + bank ** 4 * 0.4 + (noise2(x / 9, z * 60, 45) > 0.8 ? 0.4 : 0));
+      const wet = smooth(1.5, 1, bank) * 0.3;
+      const scrub = smooth(0.6, 0.72, fbm(x / 16 / (0.4 + z), z * 30, 3, 46)) * 0.5;
+      const land = blend(ramp(sand, lit * 0.92 - wet + (noise2(x, z * 160, 48) - 0.5) * 0.12 + high * 0.004), [122, 134, 74], Math.max(scrub, smooth(2, 1.1, bank) * 0.7));
+      return blend(land, air, 0.4 * (1 - z) ** 2);
+    }
+  });
+  const plants = Array.from({ length: 44 }, (_, i) => ({ i, x: hash01(i, 47) * WIDTH, z: hash01(i, 48) ** 1.4 * 0.8 }))
+    .filter(p => Math.abs(p.x - river(p.z)) > riverWidth(p.z) * 1.4)
+    .sort((a, b) => a.z - b.z);
+  for (const { i, x, z } of plants) {
+    const y = 306 + z * 150;
+    const s = 8 + z * 26;
+    ctx.fillStyle = 'rgba(96, 40, 50, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(x + s * 0.2, y, s * 0.42, s * 0.08, 0, 0, TAU);
+    ctx.fill();
+    if (i % 3 === 0) saguaro(ctx, x, y, s, '#578a4c');
+    else tree(ctx, x, y + s * 0.2, s * 0.6, i, tones('#4b5a33', '#6d7f3f', '#9aa656', '#cfcf83'), 'sage');
   }
 }
 
 // ── Mesa: sunset over the savannah ───────────────────────────────────────────
 
-function acacia(ctx: Ctx, x: number, y: number, s: number, color: string): void {
+function acacia(ctx: Ctx, x: number, y: number, s: number, color: string, kind: number): void {
   ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(1, s * 0.07);
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.quadraticCurveTo(x + s * 0.05, y - s * 0.4, x - s * 0.24, y - s * 0.74);
-  ctx.moveTo(x, y - s * 0.3);
-  ctx.quadraticCurveTo(x + s * 0.12, y - s * 0.5, x + s * 0.3, y - s * 0.74);
-  ctx.stroke();
-  ctx.fillStyle = color;
-  for (const [dx, dy, w, h] of [[-0.24, -0.78, 0.44, 0.1], [0.28, -0.76, 0.4, 0.09], [0.02, -0.88, 0.42, 0.09]] as const) {
+  ctx.lineCap = 'round';
+  for (const [w, x0, y0, cx, cy, x1, y1] of [
+    [0.075, 0, 0, 0.05, -0.36, -0.06, -0.5], [0.045, -0.04, -0.42, -0.12, -0.6, -0.3, -0.74],
+    [0.045, 0, -0.34, 0.12, -0.54, 0.32, -0.7], [0.035, -0.05, -0.48, 0, -0.66, 0.06, -0.8]
+  ] as const) {
+    ctx.lineWidth = s * w;
     ctx.beginPath();
-    ctx.ellipse(x + dx * s, y + dy * s, w * s, h * s, 0, 0, TAU);
-    ctx.fill();
+    ctx.moveTo(x + x0 * s, y + y0 * s);
+    ctx.quadraticCurveTo(x + cx * s, y + cy * s, x + x1 * s, y + y1 * s);
+    ctx.stroke();
   }
+  ctx.lineCap = 'butt';
+  const k = kind % 3;
+  const crown = keep(`acacia${k}`, () =>
+    billow(80, 30, 3, Array.from({ length: 13 }, (_, i) => ({
+      x: 10 + i * 5, y: 15 + (hash01(i + k * 20, 631) - 0.5) * 9, r: 4.4 + hash01(i + k * 20, 632) * 3.4
+    })), { colors: tones('#4b1e4c', '#632551', '#8a3558', '#d96a4f', '#ffc06a'), sx: k === 1 ? 0.7 : -0.5, sy: -0.9, grain: 6, rough: 3, soft: 1, seed: 60 + k }));
+  ctx.drawImage(crown, x - s * 0.62, y - s * 1.0, s * 1.24, s * 0.46);
 }
 
 function giraffe(ctx: Ctx, x: number, y: number, s: number, dir: number, color: string): void {
@@ -366,62 +394,77 @@ function elephant(ctx: Ctx, x: number, y: number, s: number, dir: number, color:
 }
 
 function paintMesa(ctx: Ctx): void {
-  ctx.fillStyle = vertical(ctx, 0, HEIGHT, [
-    [0, '#5a3aa8'], [0.18, '#a647a6'], [0.34, '#f0637c'], [0.48, '#ff9a55'], [0.6, '#ffd674'], [1, '#ffe9a8']
-  ]);
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  sun(ctx, 214, 214, 46, '#fff3b8', '255, 226, 130', 250);
-  // Bars of cloud lit from underneath.
-  for (let i = 0; i < 22; i++) {
-    const x = hash01(i, 121) * 860 - 30;
-    const y = 40 + hash01(i, 122) * 165;
-    const w = 50 + hash01(i, 123) * 110;
-    ctx.fillStyle = y < 95 ? 'rgba(255, 140, 150, 0.4)' : 'rgba(255, 224, 150, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(x, y, w, 2.4 + hash01(i, 124) * 3.4, 0, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(122, 52, 140, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(x + 8, y - 3, w * 0.8, 2.4, 0, 0, TAU);
-    ctx.fill();
-  }
+  // The whole sky is one painting: cloud thickest at the top, its edges catching
+  // fire from a sun that is already under it.
+  const high = tones('#3f2f86', '#7a3f9c', '#d0578f', '#ff8a6a', '#ffc46a', '#ffe7a0');
+  const core = tones('#43285f', '#6b3278', '#a8447c');
+  ctx.drawImage(keep('mesa-sky', () => pixelBake(WIDTH, 290, 1.5, (x, y, plot) => {
+    const sky = ramp(high, (y / 262) ** 1.1);
+    const flat = 10 + y * 0.03;
+    const bend = fbm(x / 160, y / 60, 3, 121) * 60;
+    const mass = fbm((x + bend) / 130, y / flat / 2.4 + bend * 0.02, 5, 122) + smooth(190, 0, y) * 0.1 - smooth(150, 250, y) * 0.12;
+    const thick = smooth(0.5, 0.7, mass);
+    // Lit from below: compare with the cloud a little lower down.
+    const under = fbm((x + bend) / 130, (y + 5) / flat / 2.4 + bend * 0.02, 5, 122) + smooth(190, 0, y) * 0.1 - smooth(150, 250, y) * 0.12;
+    const rim = Math.max(0, Math.min(1, (mass - under) * 9 + 0.2));
+    const near = Math.exp(-(((x - 214) / 330) ** 2));
+    const fire = blend([255, 122, 110], [255, 226, 150], near * smooth(20, 190, y));
+    plot(blend(sky, blend(ramp(core, y / 220 + near * 0.3), fire, Math.min(1, rim * (0.7 + near * 0.6) + (1 - thick) * 0.5)), thick * 0.9), 1);
+  })), 0, 0, WIDTH, 290);
+  sun(ctx, 214, 218, 40, '#fff6c8', '255, 220, 130', 270);
 
-  land(ctx, x => 246 - noise(x / 110, 131) * 40, '#e2707a');
-  // One old volcano, snow on its shoulders.
-  poly(ctx, [[470, 262], [590, 172], [634, 172], [770, 262]], '#c65a83');
-  poly(ctx, [[566, 190], [590, 172], [634, 172], [664, 192], [640, 187], [622, 196], [604, 186], [586, 194]], '#ffd9cf');
-  poly(ctx, [[590, 172], [612, 176], [634, 172], [628, 178], [600, 178]], '#8f3c74');
-  land(ctx, x => 270 - noise(x / 80, 133) * 20, '#b34a78');
+  // One old volcano, snow on its shoulders, over a purple range.
+  const dusk = tones('#5c2766', '#8a3a74', '#c8607a', '#ffab7c');
+  const glow = toRgb('#f58a70');
+  country(ctx, 'mesa-far', 150, 130, 1.8, {
+    far: 96, near: 122, rows: 170, stride: 1.3, sun: [-0.85, 0.4, -0.05],
+    height: (x, z) => {
+      const d = Math.hypot((x - 612) / 158, (z - 0.4) * 0.9);
+      const cone = Math.max(0, 1 - d) ** 1.7 * 150;
+      const cut = Math.min(cone, 82 + (noise2(x / 8, 2, 125) - 0.5) * 4) - ridged((x - 612) / 17 / (0.4 + d), z * 3, 3, 126) * 8 * smooth(0.12, 0.4, d) * smooth(1, 0.7, d);
+      return Math.max(cut, 4 + ridged(x / 130 + 1.4, z * 2 + 6, 4, 127) * 34);
+    },
+    color: (lit, high0, z, x) => {
+      const onCone = Math.abs(x - 612) < 110;
+      const snow = onCone ? smooth(58, 72, high0 + (noise2(x / 4, z * 30, 128) - 0.5) * 16) : 0;
+      return blend(blend(ramp(dusk, lit * 0.95), blend([176, 110, 160], [255, 226, 206], lit), snow), glow, 0.34 - z * 0.14 + smooth(24, 0, high0) * 0.3);
+    }
+  });
 
-  const plain = (x: number) => 288 - noise(x / 160, 135) * 14;
-  land(ctx, plain, vertical(ctx, 274, HEIGHT, [[0, '#ffd685'], [0.4, '#ffbb85'], [1, '#ef8f8c']]));
+  const plain = (x: number) => 284 - noise(x / 160, 135) * 10;
+  const grass = tones('#7c3650', '#b0563f', '#dd8a45', '#ffc868', '#fff0ae');
+  country(ctx, 'mesa-plain', 260, 190, 1.7, {
+    far: 14, near: 190, rows: 170, stride: 2, sun: [-0.5, 0.7, -0.35],
+    height: (x, z) => fbm(x / 90 / (0.5 + z), z * 8, 3, 136) * 12,
+    color: (lit, _h, z, x) => {
+      const tuft = noise2(x / (1 + z * 2), z * 210, 137) * 0.24;
+      const herd = smooth(0.55, 0.72, fbm(x / 40 / (0.4 + z), z * 22, 3, 138)) * 0.2;
+      const near = Math.exp(-(((x - 214) / 260) ** 2)) * (1 - z) * 0.35;
+      return blend(ramp(grass, lit * 0.62 + tuft + near - herd), glow, 0.45 * (1 - z) ** 3);
+    }
+  });
   // Waterhole, holding the sun.
-  ctx.fillStyle = '#ffd98a';
+  ctx.save();
   ctx.beginPath();
   ctx.ellipse(196, 312, 84, 9, 0, 0, TAU);
+  ctx.fillStyle = '#8c3f58';
   ctx.fill();
-  ctx.fillStyle = '#fff6d0';
-  for (let k = 0; k < 5; k++) ctx.fillRect(200 - 16 + k * 3, 305.5 + k * 3, 30 - k * 5, 1.4);
-
-  const ink = '#6d2a5e';
-  for (let i = 0; i < 13; i++) {
-    const x = 20 + i * 63 + hash01(i, 137) * 34;
-    acacia(ctx, x, plain(x) + 4 + hash01(i, 138) * 16, 32 + hash01(i, 139) * 30, i % 3 ? ink : '#8a3668');
-  }
-  giraffe(ctx, 322, 304, 50, -1, ink);
-  giraffe(ctx, 350, 306, 40, -1, '#7a3062');
-  elephant(ctx, 92, 312, 27, 1, ink);
-  elephant(ctx, 124, 313, 16, 1, '#7a3062');
-  ctx.strokeStyle = 'rgba(214, 110, 90, 0.5)';
-  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  for (let i = 0; i < 170; i++) {
-    const x = hash01(i, 141) * WIDTH;
-    const y = 318 + hash01(i, 142) * 110;
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (hash01(i, 143) - 0.4) * 5, y - 5 - hash01(i, 144) * 5);
-  }
-  ctx.stroke();
+  ctx.ellipse(197, 313, 82, 7.8, 0, 0, TAU);
+  ctx.clip();
+  ctx.fillStyle = vertical(ctx, 303, 322, [[0, '#ffcf7a'], [0.5, '#f98f6c'], [1, '#a84a7d']]);
+  ctx.fillRect(100, 300, 200, 26);
+  ctx.fillStyle = 'rgba(255, 248, 208, 0.9)';
+  for (let k = 0; k < 7; k++) ctx.fillRect(214 - 15 + k * 1.6 + (hash01(k, 140) - 0.5) * 6, 305 + k * 2.3, 30 - k * 3.2, 1.2);
+  ctx.restore();
+
+  const ink = '#4b1e4c';
+  const stand = Array.from({ length: 15 }, (_, i) => ({ i, x: 20 + i * 56 + hash01(i, 137) * 34, d: hash01(i, 138) })).sort((p, q) => p.d - q.d);
+  for (const { i, x, d } of stand) acacia(ctx, x, plain(x) + 3 + d * 22, 26 + d * 40, d < 0.4 ? '#7a3062' : ink, i);
+  giraffe(ctx, 322, 304, 50, -1, ink);
+  giraffe(ctx, 350, 306, 40, -1, '#5f2656');
+  elephant(ctx, 92, 312, 27, 1, ink);
+  elephant(ctx, 124, 313, 16, 1, '#5f2656');
 }
 
 // ── Ridges: a bright morning in the high mountains ───────────────────────────
@@ -431,47 +474,36 @@ export const CHIMNEY = { x: 417, y: 278 };
 /** The cable the gondola rides, from the left station to the right one. */
 export const CABLE = { x0: -20, y0: 176, x1: 820, y1: 108 };
 
-/** A peak whose lit and shaded faces meet on one ridge, capped with snow. */
-function peak(ctx: Ctx, x: number, top: number, foot: number, w: number, rock: string, seed: number): void {
-  const h = foot - top;
-  const spine = x + (hash01(1, seed) - 0.5) * w * 0.12;
-  poly(ctx, [[x - w / 2, foot], [x, top], [x + w / 2, foot]], shadeColor(rock, 1.14));
-  poly(ctx, [[x, top], [x + w / 2, foot], [spine, foot]], shadeColor(rock, 0.84));
-  const teeth: Point[] = [[x, top]];
-  const reach = 0.52;
-  const n = 7;
-  for (let k = 0; k <= n; k++) {
-    const u = k / n;
-    const depth = h * reach * (k % 2 ? 0.62 : 1) * (0.8 + hash01(k, seed + 3) * 0.3);
-    const half = (w / 2) * (depth / h);
-    teeth.push([x + half - u * half * 2, top + depth]);
-  }
-  poly(ctx, teeth, '#ffffff');
-  const shade: Point[] = [[x, top]];
-  for (let k = 0; k <= 3; k++) {
-    const [tx, ty] = teeth[k + 1];
-    shade.push([Math.max(tx, x), ty]);
-  }
-  shade.push([x + 2, top + h * 0.34]);
-  poly(ctx, shade, '#b9d4f0');
-}
-
 function paintRidges(ctx: Ctx): void {
-  ctx.fillStyle = vertical(ctx, 0, HEIGHT, [[0, '#1f7fdc'], [0.3, '#6dbdf5'], [0.55, '#cdeafd'], [0.68, '#fff3e3'], [1, '#e8f4fd']]);
+  ctx.fillStyle = vertical(ctx, 0, 300, [[0, '#1c6cc6'], [0.4, '#5fb0ec'], [0.75, '#bfe0f6'], [1, '#fdf3e6']]);
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  sun(ctx, 118, 74, 22, '#fffdf0', '255, 247, 214', 180);
+  ctx.drawImage(keep('ridges-sky', () => wisps(WIDTH, 200, '#ffffff', 58, 0.55)), 0, 0);
+  sun(ctx, 118, 74, 21, '#fffdf0', '255, 247, 220', 200);
 
-  for (const [x, top, w] of [[70, 176, 230], [250, 158, 240], [420, 178, 210], [560, 150, 260], [742, 168, 250]] as const) {
-    peak(ctx, x, top, 290, w, '#a9c3df', x);
-  }
-  for (const [x, top, w] of [[-6, 172, 240], [168, 186, 220], [352, 140, 250], [664, 156, 250], [822, 178, 210]] as const) {
-    peak(ctx, x, top, 312, w, '#7f9fc4', x + 7);
-  }
+  const snowfield = tones('#4f78b4', '#86aedd', '#c9e0f5', '#ffffff', '#ffffff');
+  const granite = tones('#2c3d5e', '#4b6086', '#7f93b2', '#c0c8d6');
+  const air = toRgb('#cfe5f6');
+  const range = (name: string, y: number, seed: number, tall: number, wide: number, fog: number, lift: number) =>
+    country(ctx, name, y, 210, 2, {
+      far: 136, near: 200, rows: 300, stride: 0.95, sun: [-0.78, 0.6, 0.12],
+      height: (x, z) => {
+        const mass = 0.42 + 0.58 * noise2(x / wide + seed, z * 1.6, seed);
+        return lift + ridged(x / wide + seed * 1.7 + z * 0.4, z * 1.5 + 1.1, 5, seed + 3) ** 1.05 * tall * mass * (1 - z * 0.62);
+      },
+      color: (lit, high, z, x) => {
+        // Snow slides off whatever is steep; the steep shows as rock.
+        const bare = smooth(0.62, 0.3, lit + (noise2(x / 5, z * 40, seed + 9) - 0.5) * 0.3) * smooth(96, 30, high);
+        const face = blend(ramp(snowfield, lit * 1.02), ramp(granite, lit * 1.4), bare * 0.86);
+        return blend(face, air, Math.min(0.94, fog * (1 - z * 0.5) + smooth(34, 0, high) * 0.42));
+      }
+    });
+  range('ridges-2', 88, 151, 190, 205, 0.42, 6);
+  range('ridges-1', 122, 158, 170, 160, 0.14, 4);
   // Mist lying in the valley between the ranges.
-  ctx.fillStyle = vertical(ctx, 238, 304, [[0, 'rgba(255, 255, 255, 0)'], [1, 'rgba(240, 249, 255, 0.95)']]);
-  ctx.fillRect(0, 238, WIDTH, 66);
+  ctx.fillStyle = vertical(ctx, 244, 312, [[0, 'rgba(255, 255, 255, 0)'], [1, 'rgba(236, 246, 253, 0.95)']]);
+  ctx.fillRect(0, 244, WIDTH, 68);
 
-  ctx.strokeStyle = 'rgba(40, 60, 90, 0.55)';
+  ctx.strokeStyle = 'rgba(40, 60, 90, 0.6)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(CABLE.x0, CABLE.y0);
@@ -479,11 +511,23 @@ function paintRidges(ctx: Ctx): void {
   ctx.stroke();
 
   const slope = (x: number) => 312 - noise(x / 120, 151) * 34;
-  land(ctx, slope, vertical(ctx, 278, HEIGHT, [[0, '#e6f2fd'], [0.4, '#bcd8f1'], [1, '#93bbe2']]));
-  for (let i = 0; i < 74; i++) {
-    const x = hash01(i, 152) * WIDTH;
-    if (Math.abs(x - 410) < 34) continue;
-    pine(ctx, x, slope(x) + 6 + hash01(i, 153) * 30, 20 + hash01(i, 154) * 20, i % 3 ? '#2f7468' : '#3c8a72', '#f7fcff');
+  const drifts = tones('#7ea4d8', '#aecbec', '#dcebfa', '#ffffff');
+  country(ctx, 'ridges-slope', 270, 180, 1.6, {
+    far: 42, near: 178, rows: 120, stride: 2.4, sun: [-0.6, 0.6, 0.2],
+    height: (x, z) => (noise(x / 120, 151) * 34) * (1 - z) + fbm(x / 90, z * 4, 3, 161) * 18 * z,
+    color: (lit, _h, z, x) => blend(ramp(drifts, lit * 1.04 - 0.08 + (noise2(x * 1.2, z * 150, 162) - 0.5) * 0.06), air, 0.2 * (1 - z))
+  });
+  const wood = Array.from({ length: 120 }, (_, i) => ({ i, x: hash01(i, 152) * WIDTH, d: hash01(i, 153) ** 1.2 }))
+    .filter(t => !(Math.abs(t.x - 410) < 36 && t.d < 0.8) && noise(t.x / 60, 163) > 0.3)
+    .sort((p, q) => p.d - q.d);
+  for (const { i, x, d } of wood) {
+    const y = slope(x) + 4 + d * 42;
+    const s = 15 + d * 34 + hash01(i, 154) * 8;
+    ctx.fillStyle = 'rgba(62, 104, 168, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(x + s * 0.24, y + s * 0.01, s * 0.34, s * 0.06, 0, 0, TAU);
+    ctx.fill();
+    pine(ctx, x, y, s, d < 0.3 ? '#5b8a94' : d < 0.6 ? '#33706c' : '#22594f', d < 0.3 ? '#eaf4fc' : '#ffffff');
   }
   // The hut.
   const y = CHIMNEY.y + 34;
@@ -512,82 +556,144 @@ export const HORIZON = 246;
 export const LAMP = { x: 658, y: 154 };
 
 function paintBunker(ctx: Ctx): void {
-  ctx.fillStyle = vertical(ctx, 0, HORIZON, [[0, '#3a94c4'], [0.42, '#8fd4e0'], [0.8, '#ffeaae'], [1, '#fff7da']]);
-  ctx.fillRect(0, 0, WIDTH, HORIZON);
-  sun(ctx, 196, 176, 24, '#fffbe0', '255, 240, 180', 230);
+  // Storm cloud above, breaking low in the west where the sun gets under it.
+  const clear = tones('#3f8fb9', '#8fcbd8', '#f3dfae', '#fff3cf');
+  const storm = tones('#2f4a63', '#4d6f88', '#7f9fb2', '#bccfd6', '#fff0cf');
+  ctx.drawImage(keep('bunker-sky', () => {
+    const mass = (x: number, y: number) => {
+      const d = 0.35 + (1 - y / HORIZON) * 0.95;
+      const u = x / (150 * d);
+      const v = 7 / d;
+      const roll = fbm(u, v, 3, 181);
+      return fbm(u + roll * 1.3, v + roll, 5, 184);
+    };
+    return surfaceBake(WIDTH, HORIZON, 1.5, mass, (x, y, plot, here, across, down) => {
+      const near = Math.exp(-(((x - 196) / 250) ** 2) - ((y - 190) / 90) ** 2);
+      const cover = here + smooth(200, 10, y) * 0.34 - 0.06 - near * 0.24;
+      const thick = smooth(0.5, 0.66, cover);
+      const light = 0.34 + down * 6.4 - across * Math.sign(x - 196) * 2.6 + near * 0.45 + smooth(0.8, 0.5, cover) * 0.3 - smooth(150, 0, y) * 0.16;
+      plot(blend(ramp(clear, y / HORIZON), ramp(storm, light), thick), 1);
+    });
+  }), 0, 0, WIDTH, HORIZON);
+  sun(ctx, 196, 176, 17, '#fffdf0', '255, 244, 205', 210);
   // Shafts of light through the gap in the cloud.
   for (let k = 0; k < 6; k++) {
-    const x = 60 + k * 58;
-    poly(ctx, [[196, 60], [204, 60], [x + 40, HORIZON], [x, HORIZON]], 'rgba(255, 246, 200, 0.12)');
-  }
-  // Seven bands, faint at the foot where the sea haze takes them.
-  const bow = ['#ff6b6b', '#ffa34d', '#ffe066', '#7fdc7a', '#58c7ec', '#6f8bf0', '#b07be8'];
-  ctx.globalAlpha = 0.5;
-  ctx.lineWidth = 4.2;
-  bow.forEach((tone, k) => {
-    ctx.strokeStyle = tone;
+    const x = 40 + k * 66 + hash01(k, 165) * 20;
+    const wide = 16 + hash01(k, 166) * 34;
+    ctx.fillStyle = vertical(ctx, 90, HORIZON, [[0, 'rgba(255, 246, 206, 0.2)'], [1, 'rgba(255, 246, 206, 0)']]);
     ctx.beginPath();
-    ctx.arc(590, 262, 176 - k * 4, Math.PI, TAU);
-    ctx.stroke();
-  });
-  ctx.globalAlpha = 1;
-  // The storm itself, still along the top of the sky.
-  for (const [tone, drop, size, seed] of [['#a9c9d8', 48, 28, 1], ['#7faabf', 30, 28, 2], ['#5f8fa9', 10, 28, 3]] as const) {
-    for (let i = 0; i < 26; i++) {
-      disc(ctx, i * 33 + hash01(i, 160 + seed) * 20 - 10, drop - 12 + hash01(i, 164 + seed) * 16, size * (0.6 + hash01(i, 168 + seed) * 0.5), tone);
-    }
+    ctx.moveTo(192, 70);
+    ctx.lineTo(202, 70);
+    ctx.lineTo(x + wide, HORIZON);
+    ctx.lineTo(x, HORIZON);
+    ctx.fill();
   }
-
-  ctx.fillStyle = vertical(ctx, HORIZON, HEIGHT, [[0, '#7fd3cf'], [0.12, '#2fa9b4'], [0.5, '#1b8399'], [1, '#13647f']]);
-  ctx.fillRect(0, HORIZON, WIDTH, HEIGHT - HORIZON);
-  // The sun's road across the water.
-  ctx.fillStyle = 'rgba(255, 250, 205, 0.75)';
-  for (let k = 0; k < 26; k++) {
-    const y = HORIZON + 1 + k * 3.4;
-    const w = 6 + hash01(k, 171) * (10 + k * 2.4);
-    ctx.fillRect(196 - w / 2 + (hash01(k, 172) - 0.5) * k * 2, y, w, 1.3);
-  }
-
-  // Chalk headland and its lighthouse.
-  const cliff: Point[] = [[596, 262], [604, 232], [622, 222], [650, 214], [700, 208], [760, 200], [800, 196], [800, 268], [700, 272]];
-  poly(ctx, cliff, '#f4efdc');
+  // The bow, brightest at its foot, sky lighter inside it than out.
+  const bow = ctx.createRadialGradient(590, 262, 120, 590, 262, 182);
+  for (const [at, tone] of [
+    [0, 'rgba(255, 255, 255, 0.0)'], [0.5, 'rgba(255, 255, 255, 0.14)'], [0.6, 'rgba(150, 110, 230, 0.34)'], [0.68, 'rgba(90, 140, 245, 0.42)'],
+    [0.76, 'rgba(90, 215, 170, 0.46)'], [0.84, 'rgba(250, 230, 100, 0.5)'], [0.9, 'rgba(255, 160, 80, 0.48)'], [0.96, 'rgba(255, 90, 90, 0.4)'], [1, 'rgba(255, 90, 90, 0)']
+  ] as const) bow.addColorStop(at, tone);
   ctx.save();
   ctx.beginPath();
-  cliff.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
+  ctx.rect(400, 70, 400, HORIZON - 70);
   ctx.clip();
-  ctx.fillStyle = 'rgba(94, 128, 140, 0.4)';
-  for (let k = 0; k < 14; k++) ctx.fillRect(600 + k * 15 + hash01(k, 175) * 8, 200, 4 + hash01(k, 176) * 5, 80);
-  ctx.fillStyle = '#7fbf5c';
-  ctx.beginPath();
-  ctx.moveTo(596, 226);
-  for (let x = 596; x <= 804; x += 6) ctx.lineTo(x, 236 - (x - 596) * 0.17 + noise(x / 12, 177) * 5);
-  ctx.lineTo(804, 180);
-  ctx.lineTo(596, 180);
-  ctx.closePath();
-  ctx.fill();
+  ctx.fillStyle = bow;
+  ctx.fillRect(400, 70, 400, HORIZON - 70);
   ctx.restore();
-  poly(ctx, [[650, 218], [653, 166], [663, 166], [666, 218]], '#ffffff');
-  for (const k of [0, 2]) poly(ctx, [[650.6 + k * 0.7, 208 - k * 13], [651.4 + k * 0.7, 195 - k * 13], [664.6 - k * 0.7, 195 - k * 13], [665.4 - k * 0.7, 208 - k * 13]], '#e0503f');
-  poly(ctx, [[650, 218], [653, 166], [656, 166], [655, 218]], 'rgba(60, 80, 100, 0.25)');
-  ctx.fillStyle = '#37474f';
-  ctx.fillRect(650, 163, 16, 3.5);
+
+  // The sea: swell closing up to the horizon, the sun's road down it.
+  const deep = tones('#0f4a66', '#1a6e86', '#2f98a2', '#79c9c2', '#f2f7e4');
+  ctx.drawImage(keep('bunker-sea', () => {
+    const swell = (x: number, y: number) => {
+      const d = 0.05 + y / 120;
+      const v = 6 / d;
+      return fbm(x / (74 * d) + v * 0.2, v * 1.6, 4, 191);
+    };
+    return surfaceBake(WIDTH, HEIGHT - HORIZON, 1.5, swell, (x, y, plot, here, across, down) => {
+      const d = 0.05 + y / 120;
+      const lit = (down * -11 + across * 4) * d;
+      const road = Math.exp(-(((x - 196) / (16 + y * 0.7)) ** 2));
+      const spark = road * smooth(0.02, 0.22, lit + (here - 0.5) * 0.6 + road * 0.06) * (1 - smooth(60, 150, y));
+      const foam = smooth(0.72, 0.8, here) * smooth(8, 60, y) * 0.5;
+      const water = ramp(deep, 0.46 - y / 420 + lit * 0.5 + foam);
+      const far = blend(water, [196, 222, 214], smooth(16, 0, y) * 0.7);
+      plot(blend(far, [255, 248, 212], Math.min(1, spark * 1.1 + road * smooth(24, 0, y) * 0.5)), 1);
+    });
+  }), 0, HORIZON, WIDTH, HEIGHT - HORIZON);
+
+  // Chalk headland and its lighthouse.
+  const top = (x: number) => 232 - smooth(592, 650, x) * 18 - (x - 592) * 0.095 + (noise2(x / 14, 3, 177) - 0.5) * 5;
+  const chalk = tones('#7d95a5', '#b9c5c4', '#efe9d6', '#fffdf2');
+  const turf = tones('#3f7440', '#6fa84c', '#b5d36a');
+  ctx.drawImage(keep('bunker-head', () => {
+    const form = (x: number, y: number) => ridged((x + fbm(x / 20, y / 20, 2, 178) * 9) / 19, y / 70, 4, 179) * 12;
+    return surfaceBake(220, 100, 2, form, (lx, ly, plot, high, across, down) => {
+      const x = lx + 588;
+      const y = ly + 180;
+      const lip = top(x);
+      const shore = 262 + (noise2(x / 9, 6, 174) - 0.5) * 6 + (x - 592) * 0.03;
+      if (y < lip || y > shore || x < 594 + (y - 232) * -0.22 + noise2(y / 6, 2, 173) * 6) return;
+      const sod = lip + 7 + (noise2(x / 5, 8, 172) - 0.4) * 7 + (x - 592) * 0.05;
+      if (y < sod) return plot(ramp(turf, 0.85 - (y - lip) / 16 + (noise2(x, y, 171) - 0.5) * 0.3), Math.min(1, (y - lip) * 1.6));
+      const seam = Math.abs(((y - x * 0.05) / 9) % 1 - 0.5) < 0.07 ? 0.12 : 0;
+      plot(ramp(chalk, 0.72 - across * 0.34 + down * 0.05 + (high - 5) * 0.03 - seam - smooth(shore - 12, shore, y) * 0.35), Math.min(1, (shore - y) * 0.8));
+    });
+  }), 588, 180, 220, 100);
+  // Surf along its foot.
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  for (let k = 0; k < 40; k++) {
+    const x = 590 + k * 5.4;
+    ctx.beginPath();
+    ctx.ellipse(x, 262 + (x - 592) * 0.03 + hash01(k, 176) * 3, 3 + hash01(k, 175) * 4, 0.9 + hash01(k, 170) * 0.9, 0, 0, TAU);
+    ctx.fill();
+  }
+  const round = ctx.createLinearGradient(650, 0, 666, 0);
+  for (const [at, tone] of [[0, '#dfe6e6'], [0.25, '#ffffff'], [0.62, '#cdd6dc'], [1, '#8398a8']] as const) round.addColorStop(at, tone);
+  const red = ctx.createLinearGradient(650, 0, 666, 0);
+  for (const [at, tone] of [[0, '#d9503f'], [0.25, '#f27059'], [0.62, '#b93f36'], [1, '#7a2f35']] as const) red.addColorStop(at, tone);
+  poly(ctx, [[650, 222], [653, 166], [663, 166], [666, 222]], round);
+  for (const k of [0, 2]) poly(ctx, [[650.6 + k * 0.7, 208 - k * 13], [651.4 + k * 0.7, 195 - k * 13], [664.6 - k * 0.7, 195 - k * 13], [665.4 - k * 0.7, 208 - k * 13]], red);
+  ctx.fillStyle = '#2c3a44';
+  ctx.fillRect(649.5, 163, 17, 3.2);
+  ctx.fillRect(650, 159, 16, 0.8);
+  for (let k = 0; k < 6; k++) ctx.fillRect(650 + k * 3.05, 159, 0.7, 4);
+  ctx.fillRect(656.6, 214, 3.6, 7);
+  ctx.fillRect(656.8, 186, 2, 3.4);
   ctx.fillStyle = '#ffe98a';
   ctx.fillRect(653.5, 150, 9, 13);
-  poly(ctx, [[651, 150], [658, 142], [665, 150]], '#c33d30');
+  ctx.fillStyle = '#2c3a44';
+  for (const x of [653.2, 657.6, 662]) ctx.fillRect(x, 150, 0.8, 13);
+  poly(ctx, [[651, 150.5], [653, 145], [658, 142], [663, 145], [665, 150.5]], red);
+  // The keeper's cottage.
+  ctx.fillStyle = '#fbf6e8';
+  ctx.fillRect(676, 207, 20, 10);
+  ctx.fillStyle = 'rgba(70, 90, 112, 0.35)';
+  ctx.fillRect(690, 207, 6, 10);
+  poly(ctx, [[674, 208], [679, 201], [693, 201], [698, 208]], '#55687a');
+  ctx.fillStyle = '#3d5162';
+  ctx.fillRect(680, 210, 2.6, 3.4);
+  ctx.fillRect(686, 210, 2.6, 3.4);
 
   // A line of old sea defences leading out from the beach.
   for (let k = 0; k < 9; k++) {
     const x = 470 - k * 22;
     const s = 9 - k * 0.6;
-    ctx.strokeStyle = '#4d6670';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(x - s, 278 - k * 2.6 + s * 0.7);
-    ctx.lineTo(x + s, 278 - k * 2.6 - s);
-    ctx.moveTo(x + s, 278 - k * 2.6 + s * 0.7);
-    ctx.lineTo(x - s, 278 - k * 2.6 - s);
-    ctx.stroke();
+    const y = 278 - k * 2.6;
+    for (const [tone, w, dy] of [['#2b3f49', 2.8, 0], ['#6f8790', 1, -0.6]] as const) {
+      ctx.strokeStyle = tone;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(x - s, y + s * 0.7 + dy);
+      ctx.lineTo(x + s, y - s + dy);
+      ctx.moveTo(x + s, y + s * 0.7 + dy);
+      ctx.lineTo(x - s, y - s + dy);
+      ctx.moveTo(x, y - s * 1.2 + dy);
+      ctx.lineTo(x + s * 0.1, y + s * 0.8 + dy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(240, 255, 250, 0.6)';
+    ctx.fillRect(x - s, y + s * 0.7, s * 2, 1);
   }
 }
 

@@ -11,6 +11,7 @@ import { clamp, hash01, shadeColor } from '../engine';
 import type { ArenaType } from './terrain';
 import { WIDTH, HEIGHT } from './match';
 import { TAU, disc, noise, poly, vertical } from './backdrops';
+import { earth, keep } from './vista';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -71,6 +72,11 @@ export const SOILS: Record<ArenaType, Soil> = {
     stone: '#e6dcc4',
     dirt: ['#f3d58c', '#b98f55']
   }
+};
+
+/** How coarse each soil is, and how strongly it splits along its beds. */
+const TEXTURE: Record<ArenaType, readonly [number, number]> = {
+  hills: [15, 0.8], canyon: [26, 3.4], mesa: [18, 1.4], ridges: [34, 2.2], bunker: [11, 1.6]
 };
 
 /** Height of a band's top edge at column x, before anything was dug. */
@@ -309,6 +315,14 @@ export function paintSection(ctx: Ctx, arena: ArenaType, origin: number[]): void
     ctx.stroke();
   });
 
+  // The earth's own lumps and scrapes, over whatever colour lies under them.
+  const [lump, seam] = TEXTURE[arena];
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = 0.72;
+  ctx.drawImage(keep(`earth-${arena}`, () => earth(WIDTH, HEIGHT, 1.5, 200 + lump, lump, seam)), 0, 0, WIDTH, HEIGHT);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
   // Grit, light and dark.
   for (const [tone, salt] of [['rgba(255, 244, 220, 0.26)', 61], ['rgba(50, 20, 24, 0.2)', 67]] as const) {
     ctx.fillStyle = tone;
@@ -317,19 +331,28 @@ export function paintSection(ctx: Ctx, arena: ArenaType, origin: number[]): void
       ctx.fillRect(hash01(i, salt) * WIDTH, 135 + hash01(i, salt + 1) * 315, s * 1.5, s);
     }
   }
-  // Stones, with a lit top and a dark seat.
+  // Stones: rough lumps bedded in the earth, lit along the top.
   for (let i = 0; i < 74; i++) {
     const x = hash01(i * 7 + 3, 71) * WIDTH;
     const y = origin[Math.floor(x)] + 20 + hash01(i * 3 + 11, 78) ** 1.4 * 200;
-    const w = 3 + hash01(i, 73) * 6;
-    const h = w * (0.55 + hash01(i, 74) * 0.25);
-    const tilt = (hash01(i, 75) - 0.5) * 0.9;
-    for (const [dy, tone, k] of [[1.1, 'rgba(40, 18, 24, 0.35)', 1.08], [0, shadeColor(soil.stone, 0.8 + hash01(i, 76) * 0.2), 1], [-h * 0.22, 'rgba(255, 255, 255, 0.32)', 0.62]] as const) {
-      ctx.fillStyle = tone;
+    const w = 2.6 + hash01(i, 73) ** 1.6 * 7.4;
+    const h = w * (0.58 + hash01(i, 74) * 0.25);
+    const tone = shadeColor(soil.stone, 0.72 + hash01(i, 76) * 0.24);
+    const lump = (k: number, dx: number, dy: number, color: string) => {
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.ellipse(x, y + dy, w * k, h * k, tilt, 0, TAU);
+      for (let n = 0; n < 9; n++) {
+        const a = (n / 9) * TAU + hash01(i, 75);
+        const r = 0.84 + hash01(i * 9 + n, 77) * 0.28;
+        ctx.lineTo(x + dx + Math.cos(a) * w * k * r, y + dy + Math.sin(a) * h * k * r);
+      }
+      ctx.closePath();
       ctx.fill();
-    }
+    };
+    lump(1.16, 0.4, 1, 'rgba(34, 16, 24, 0.5)');
+    lump(1, 0, 0, shadeColor(tone, 0.66));
+    lump(0.84, -w * 0.05, -h * 0.13, tone);
+    lump(0.5, -w * 0.16, -h * 0.34, shadeColor(tone, 1.24));
   }
   if (arena === 'hills' || arena === 'mesa') {
     // Roots.

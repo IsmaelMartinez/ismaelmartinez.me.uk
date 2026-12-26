@@ -6,8 +6,9 @@
  * ground it stands on), so a shell that looks like a hit is one.
  */
 import { hash01, shadeColor } from '../engine';
-import { BARREL_LEN, EXPLOSION_TIME, TANK_H, TANK_W, type Shot, type Tank } from './match';
+import { BARREL_LEN, EXPLOSION_TIME, HEIGHT, TANK_H, TANK_W, type Shot, type Tank } from './match';
 import { TAU, disc, poly } from './backdrops';
+import { billow, keep, tones } from './vista';
 
 /** The hull is authored 42 units wide. */
 const HULL_FIT = TANK_W / 42;
@@ -299,8 +300,10 @@ export function label(ctx: Ctx, text: string, x: number, y: number, px: number, 
  *  small, so a phone can still read it. */
 export function drawPlate(ctx: Ctx, tank: Tank, index: number, name: string, k: number, active: boolean, clock: number): void {
   ctx.save();
-  // A wreck has no aerial or gun to clear, and an edge must not cut the name.
-  ctx.translate(tank.x, tank.y - 44);
+  // Under the tracks, where no line of fire ever crosses it; over the tank
+  // only where the ground is too near the frame's foot to hold it.
+  const under = tank.y + 12 + 16 * k < HEIGHT;
+  ctx.translate(tank.x, under ? tank.y + 12 + 8 * k : tank.y - 44);
   ctx.scale(k, k);
   const w = 48;
   ctx.fillStyle = 'rgba(22, 18, 40, 0.9)';
@@ -318,9 +321,9 @@ export function drawPlate(ctx: Ctx, tank: Tank, index: number, name: string, k: 
   }
   ctx.fillStyle = 'rgba(22, 18, 40, 0.6)';
   for (let q = 1; q < 4; q++) ctx.fillRect(-w / 2 + (w * q) / 4, -3, 1, 5);
-  label(ctx, name, 0, -9, 11, '#ffffff');
+  label(ctx, name, 0, under ? 16 : -9, 11, '#ffffff');
   if (active) {
-    const y = -25 + Math.sin(clock * 5) * 2.4;
+    const y = (under ? -(12 + 8 * k + 50) / k : -25) + Math.sin(clock * 5) * 2.4;
     ctx.fillStyle = TANK_COLORS[index];
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
@@ -447,10 +450,30 @@ export function drawTrail(ctx: Ctx, shot: Shot): void {
     ctx.globalAlpha = 1;
     return;
   }
-  for (let i = 0; i < n; i++) {
-    const u = i / n;
-    ctx.globalAlpha = 0.12 + u * 0.55;
-    disc(ctx, shot.trail[i].x, shot.trail[i].y, (heavy ? 2.6 : 1.8) + (1 - u) * (heavy ? 6 : 4), heavy ? '#4a4356' : '#f4f1f7');
+  // Smoke as one ribbon in three tones, fat and thin where it is old: puffs
+  // laid side by side read as a string of beads.
+  const lean = (i: number) => (1 - i / n) ** 1.5;
+  for (const [tone, wide, alpha] of heavy
+    ? ([['#3b3544', 1, 0.5], ['#6b6474', 0.62, 0.5], ['#a59eaa', 0.26, 0.45]] as const)
+    : ([['#b9bccb', 1, 0.42], ['#eceef5', 0.66, 0.55], ['#ffffff', 0.3, 0.6]] as const)) {
+    ctx.fillStyle = tone;
+    for (let from = 0; from < n - 1; from += 6) {
+      const to = Math.min(n - 1, from + 6);
+      ctx.globalAlpha = alpha * Math.min(1, (0.1 + ((from + to) / 2 / n) * 1.3)) ;
+      ctx.beginPath();
+      const side = (i: number, s: number) => {
+        const a = shot.trail[Math.max(0, i - 1)];
+        const b = shot.trail[Math.min(n - 1, i + 1)];
+        const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const curl = Math.sin(i * 0.55 + s) * lean(i) * 1.8;
+        const half = ((heavy ? 2.4 : 1.7) + lean(i) * (heavy ? 5 : 3.4)) * wide + curl * wide;
+        ctx.lineTo(shot.trail[i].x - ((b.y - a.y) / d) * half * s, shot.trail[i].y + ((b.x - a.x) / d) * half * s - lean(i) * 3);
+      };
+      for (let i = from; i <= to; i++) side(i, 1);
+      for (let i = to; i >= from; i--) side(i, -1);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   // The burn itself, only on the last stretch.
   for (let i = Math.max(0, n - 9); i < n; i++) {
@@ -553,77 +576,47 @@ export function drawShell(ctx: Ctx, shot: Shot): void {
   ctx.restore();
 }
 
-/** A blast's fire, whole within the match's own EXPLOSION_TIME: flash, then a
- *  ball of flame filling the radius that does the damage, then a ring. */
-export function drawBlast(ctx: Ctx, x: number, y: number, r: number, t: number): void {
-  const p = Math.min(1, t / EXPLOSION_TIME);
-  const seed = Math.floor(x * 7 + y * 3);
-  if (p < 0.2) {
-    ctx.globalAlpha = 1 - p * 3;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * TAU + hash01(seed, 1);
-      const far = r * (i % 2 ? 0.8 : 1.35 + hash01(seed + i, 2) * 0.5);
-      ctx.lineTo(x + Math.cos(a) * far, y + Math.sin(a) * far);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-  const open = 1 - (1 - Math.min(1, p * 2.6)) ** 3;
-  const lobes = Math.min(13, 7 + Math.round(r / 9));
-  for (const [tone, size, life] of [['#5b2233', 1, 0.94], ['#e33d1c', 0.92, 0.88], ['#ff9226', 0.74, 0.78], ['#ffd84a', 0.54, 0.64], ['#fffbe2', 0.32, 0.46]] as const) {
-    const fade = Math.max(0, 1 - (p / life) ** 2.4);
-    const k = size * open * fade;
-    if (k <= 0.02) continue;
-    ctx.fillStyle = tone;
-    ctx.beginPath();
-    ctx.arc(x, y - p * r * 0.2, r * 0.62 * k, 0, TAU);
-    for (let i = 0; i < lobes; i++) {
-      const a = (i / lobes) * TAU + hash01(seed + i, 3) * 0.5;
-      const far = r * (0.5 + hash01(seed + i, 4) * 0.16) * Math.sqrt(size) * open * (0.25 + 0.75 * Math.sqrt(fade));
-      const cx = x + Math.cos(a) * far;
-      const cy = y + Math.sin(a) * far - p * r * 0.3;
-      const cr = r * (0.3 + hash01(seed + i, 5) * 0.14) * k;
-      ctx.moveTo(cx + cr, cy);
-      ctx.arc(cx, cy, cr, 0, TAU);
-    }
-    ctx.fill();
-  }
-  if (p > 0.06 && p < 0.7) {
-    const u = (p - 0.06) / 0.64;
-    ctx.globalAlpha = 1 - u;
-    ctx.strokeStyle = '#fff6d8';
-    ctx.lineWidth = 5 * (1 - u) + 0.8;
-    ctx.beginPath();
-    ctx.arc(x, y, r * (0.7 + u * 0.95), 0, TAU);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  }
+/** A blast's fire. The match holds a turn for EXPLOSION_TIME; the picture of it
+ *  (engine `drawBlast`) runs on past that as a plume, so it cools in the air. */
+export const BLAST_TIME = EXPLOSION_TIME * 2.1;
+
+/** The light a blast throws on the air round it. */
+export function drawGlare(ctx: Ctx, x: number, y: number, r: number, age: number): void {
+  const p = age / (EXPLOSION_TIME * 0.9);
+  if (p >= 1) return;
+  const reach = r * 3.4;
+  const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, reach);
+  const a = (1 - p) ** 1.6;
+  g.addColorStop(0, `rgba(255, 226, 150, ${0.6 * a})`);
+  g.addColorStop(0.4, `rgba(255, 150, 70, ${0.26 * a})`);
+  g.addColorStop(1, 'rgba(255, 120, 60, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - reach, y - reach, reach * 2, reach * 2);
 }
 
 /** Seconds a blast's smoke hangs about after it. */
 export const PLUME_TIME = 2.6;
 
-/** The smoke after the fire, leaning on the wind, over embers in the crater. */
+/** The smoke after the fire: soft banks that climb, swell, lean on the wind and
+ *  thin to nothing over the crater. */
 export function drawPlume(ctx: Ctx, x: number, y: number, r: number, age: number, wind: number): void {
-  const u = age / PLUME_TIME;
+  const u = Math.max(0, age - 0.25) / (PLUME_TIME - 0.25);
+  if (u <= 0) return;
   const seed = Math.floor(x * 5 + y);
-  const n = Math.min(14, 7 + Math.round(r / 7));
-  for (const [tone, lift, k] of [['#6a5f70', 0, 1], ['#978b9b', -0.16, 0.8], ['#cbc2cc', -0.3, 0.5]] as const) {
-    ctx.fillStyle = tone;
-    ctx.globalAlpha = Math.min(1, age * 5) * (1 - u) ** 1.2 * 0.85;
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      const rise = (0.5 + hash01(seed + i, 6)) * (1 - (1 - u) ** 2);
-      const px = x + (hash01(seed + i, 7) - 0.5) * r * (0.7 + u * 0.5) + wind * u * (0.5 + rise * 0.4);
-      const pr = r * (0.24 + hash01(seed + i, 8) * 0.16) * (0.8 + u * 0.7);
-      const py = y - r * 0.1 - rise * (r * 0.75 + 22) + pr * lift;
-      ctx.moveTo(px + pr * k, py);
-      ctx.arc(px - pr * 0.18 * (1 - k), py, pr * k, 0, TAU);
-    }
-    ctx.fill();
+  for (let i = 0; i < 7; i++) {
+    const kind = i % 3;
+    const bank = keep(`plume${kind}`, () =>
+      billow(64, 56, 2, Array.from({ length: 8 }, (_, k) => ({
+        x: 32 + Math.cos(k * 2.4) * (k ? 11 : 0) * (0.7 + hash01(k + kind * 9, 641) * 0.6),
+        y: 28 + Math.sin(k * 2.4) * (k ? 9 : 0),
+        r: 11 + hash01(k + kind * 9, 642) * 6
+      })), { colors: tones('#4c4552', '#6f6773', '#9a929c', '#cfc8cc'), sx: 0.4, sy: -0.8, grain: 11, rough: 7, soft: 13, seed: 30 + kind }));
+    const rise = (0.35 + hash01(seed + i, 6) * 0.8) * (1 - (1 - u) ** 2);
+    const size = r * (0.62 + hash01(seed + i, 8) * 0.4) * (0.75 + u * 1.1);
+    const life = 0.7 + hash01(seed + i, 9) * 0.3;
+    ctx.globalAlpha = Math.min(1, u * 9) * Math.max(0, 1 - u / life) ** 1.2 * 0.7;
+    const px = x + (hash01(seed + i, 7) - 0.5) * r * (1 + u * 0.4) + wind * u * (0.5 + rise * 0.7);
+    ctx.drawImage(bank, px - size, y - r * 0.1 - rise * (r * 0.9 + 30) - size * 0.88, size * 2, size * 1.76);
   }
   ctx.globalAlpha = 1;
 }

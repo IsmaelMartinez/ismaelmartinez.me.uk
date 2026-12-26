@@ -66,7 +66,7 @@ void main() {
   if (l > 0.0004) {
     float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
     // As many looks as the smear is long: a short one needs few.
-    float n = clamp(ceil(length(v * res) / 3.5), 4.0, 14.0);
+    float n = clamp(ceil(length(v * res) / 3.5), 4.0, LOOKS);
     for (int i = 0; i < 14; i++) {
       if (float(i) >= n) break;
       vec4 s = texture2D(map, held(uv + v * ((float(i) + 0.5 + j) / n - 0.5)));
@@ -248,7 +248,7 @@ export interface Post {
   dispose(): void;
 }
 
-export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy: boolean, rear: THREE.Texture): Post {
+export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy: boolean, rear: THREE.Texture, lite = false): Post {
   const LEVELS = 5;
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
   target.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
@@ -265,7 +265,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
   const down = pass(DOWN, { map: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 }, part, rim });
   const up = pass(UP, { map: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
   const shaft = pass(SHAFT, { depth: { value: target.depthTexture }, sun: { value: new THREE.Vector2() }, amount: { value: 0 }, aspect: { value: 1 }, part, rim });
-  const last = pass(FINAL, {
+  const last = pass(`#define LOOKS ${lite ? '6.0' : '14.0'}\n${FINAL}`, {
     map: { value: target.texture }, depth: { value: target.depthTexture }, bloom: { value: chain[0].texture }, shafts: { value: shaftTarget.texture },
     back: { value: new THREE.Matrix4() }, blur: { value: 1 }, sunColor: { value: new THREE.Color() }, grade: { value: new THREE.Vector2(1, 0) },
     exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, wet: { value: 0 }, fade: { value: 1 },

@@ -27,7 +27,8 @@ import { fill, h, lapTime, svg } from './dom';
 import * as screens from './screens';
 import { medalFor, MEDALS, medalTimes, TRIAL_TEAM, type Medal } from './medals';
 import { lapClock } from './pace';
-import { awardMedal, bestFinishes, bestLaps, loadCareer, loadForm, loadGhost, loadSettings, medals, offerFinish, offerLap, saveCareer, saveForm, saveSettings } from './records';
+import { skipped } from './frames';
+import { awardMedal, bestFinishes, bestLaps, forgetLevel, loadCareer, loadForm, loadGhost, loadSettings, lowerLevel, medals, offerFinish, offerLap, saveCareer, saveForm, saveSettings, usualLevel } from './records';
 import { nextPace } from './form';
 import { rains, wetRound } from './weather';
 import type { Strings } from './strings';
@@ -66,6 +67,8 @@ interface Scene {
 }
 
 const STEP = 1 / 120;
+/** Seconds at half the frame rate after which the automatic graphics level comes down for the next circuit. */
+const STRAINED = 20;
 /** Before this a scene cannot be passed over, so that a key still held from the race does not. */
 const SETTLE = 0.8;
 /** How much throttle the automatic one holds on the grid: the middle of the band. */
@@ -104,6 +107,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let laid: Track | null = null;
   let looked: CircuitId = 'monza';
   let paused = false;
+  /** There is no renderer to draw with, and the last try at one failed. */
+  let down = false;
+  /** Over everything while the browser has taken the graphics card away and the circuit is put back on the one it gives. Nothing under it can be worked. */
+  let veil: HTMLElement | null = null;
   let gone = false;
   let carTeam: TeamId = 'verdant';
   let last = 0;
@@ -136,6 +143,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   const pressed = (a: keyof typeof KEYS, code: string): boolean => (KEYS[a] as readonly string[]).includes(code);
   listenUntilSwap(window, 'keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (veil) {
+      if (!/^(F\d+|Tab)$/.test(e.code)) e.preventDefault();
+      return;
+    }
     if (scene) {
       // The browser keeps its own keys, reloading among them.
       if (/^(F\d+|Shift.*|Tab)$/.test(e.code)) return;
@@ -262,6 +273,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
     if (!g) return null;
     const now = g.buttons.map(b => b.value);
+    if (veil) {
+      padWas = now;
+      return null;
+    }
     const down = (k: number): boolean => (now[k] ?? 0) > 0.5 && (padWas[k] ?? 0) <= 0.5;
     const menu = !driving();
     if (now.some((_, k) => down(k))) holding('pad');
@@ -418,7 +433,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     hud.el.hidden = true;
     hud.film(false);
     sound.stop();
-    if (built !== key || !track) {
+    // A level that has kept this machine at half the rate is one too many: the next circuit goes up on the one below.
+    const renew = down || (settings.quality === 'auto' && stage!.strain > STRAINED && lowerLevel(usualLevel()) !== null);
+    if (renew || built !== key || !track) {
       // For the film as well: the buttons of the race it follows must not be left to press.
       const l = screens.loading(kind === 'demo' ? T.building : CIRCUITS[id].name);
       show(l.el);
@@ -429,6 +446,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       track = laid && laid.id === id && !wet ? laid : buildTrack(id, wet);
       laid = null;
       try {
+        if (renew) raise();
         await stage!.load(track, entries, Math.max(0, entries.findIndex(e => e.player)));
       } catch {
         // The film behind the menu can be done without; a session cannot.
@@ -438,7 +456,22 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       }
       if (!held()) return false;
       built = key;
-    } else stage!.recast(entries, Math.max(0, entries.findIndex(e => e.player)));
+    } else {
+      const l = screens.loading(kind === 'demo' ? T.building : CIRCUITS[id].name);
+      show(l.el);
+      l.set(0.6);
+      await nextPaint();
+      if (!held()) return false;
+      try {
+        await stage!.recast(entries, Math.max(0, entries.findIndex(e => e.player)));
+      } catch {
+        if (!held()) return false;
+        built = '';
+        if (kind !== 'demo') show(screens.lost(T, o.again, () => void home()));
+        return true;
+      }
+      if (!held()) return false;
+    }
     const difficulty = kind === 'season' ? career!.difficulty : settings.difficulty;
     const s = createSession(track, {
       mode, laps: o.laps ?? settings.laps, entries, difficulty, pace: loadForm()[difficulty], seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
@@ -826,7 +859,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   /** The field in the cars it has now, which may not be the ones it raced. */
   function reseated(cars: Racer[], who: number, c: Career): Racer[] {
     const now = cars.map(q => ({ ...q, entry: { ...q.entry, team: c.seats[q.entry.driver.id] } }));
-    stage!.recast(now.map(q => q.entry), who);
+    stage!.recast(now.map(q => q.entry), who).catch(() => {});
     return now;
   }
   function newSeat(r: Run, c: Career, from: TeamId, to: TeamId, next: () => void): void {
@@ -864,6 +897,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   function options(back: () => void): void {
     const was = settings.quality;
     show(screens.options(T, settings, () => saveSettings(settings), () => {
+      if (settings.quality === 'auto' && was !== 'auto') forgetLevel();
       if (settings.quality !== was) remake();
       back();
     }));
@@ -873,24 +907,37 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (!stage || !assets || !track) return;
     const mine = ++asked;
     const was = built;
-    // Nothing to race on until it is up again: a session begun before then lays its own circuit.
-    built = '';
-    stage.dispose();
-    const fresh = h('canvas', { tabindex: '-1', 'aria-hidden': 'true' });
-    canvas.replaceWith(fresh);
-    canvas = fresh;
-    stage = createStage(canvas, assets, settings.quality, { hold: T.boardHold, go: T.boardGo });
-    fit();
-    const entries = run ? run.s.cars.map(c => c.entry) : entriesOf(newCareer());
-    void stage.load(track, entries, Math.max(0, entries.findIndex(e => e.player))).then(() => {
-      if (mine === asked) built = was;
-    }, () => {
+    const fail = (): void => {
       if (gone || mine !== asked) return;
       const again = run && run.kind !== 'demo' ? run.again : null;
       if (run) unpause();
       run = null;
+      scene = null;
       show(screens.lost(T, again, () => void home()));
-    });
+    };
+    try {
+      raise();
+    } catch {
+      fail();
+      return;
+    }
+    const entries = run ? run.s.cars.map(c => c.entry) : entriesOf(newCareer());
+    void stage.load(track, entries, Math.max(0, entries.findIndex(e => e.player))).then(() => {
+      if (mine === asked) built = was;
+    }, fail);
+  }
+  /** A fresh renderer on a fresh canvas, with nothing on it yet. */
+  function raise(): void {
+    down = true;
+    // Nothing to race on until it is up again: a session begun before then lays its own circuit.
+    built = '';
+    stage?.dispose();
+    const fresh = h('canvas', { tabindex: '-1', 'aria-hidden': 'true' });
+    canvas.replaceWith(fresh);
+    canvas = fresh;
+    stage = createStage(canvas, assets!, settings.quality === 'auto' ? usualLevel() : settings.quality, { hold: T.boardHold, go: T.boardGo });
+    down = false;
+    fit();
   }
   function fresh(): void {
     const go = (): void => {
@@ -1005,15 +1052,45 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     return { x: mix(0), y: mix(1), z: mix(2), a: trace[k + 3] + turn * u };
   }
 
+  let waited = 0;
+  function mend(dt: number): boolean {
+    const lost = !down && Boolean(stage?.lost);
+    if (lost !== Boolean(veil)) {
+      veil?.remove();
+      veil = null;
+      waited = 0;
+      holder.inert = lost;
+      if (!lost) holder.querySelector<HTMLElement>('.gp-btn.main')?.focus({ preventScroll: true });
+      if (lost) {
+        // Whoever was driving gets the car back from the pause menu, not at three hundred an hour.
+        if (run && run.kind !== 'demo' && !scene && !run.shown) pause();
+        veil = screens.loading(T.building).el;
+        root.append(veil);
+      }
+    }
+    // Some browsers never give it back to the same canvas.
+    if (lost && !stage!.busy && (waited += dt) > 8) {
+      // The films that were still to come belong to the renderer that has gone; what they told is on the results.
+      while (scene) {
+        scene.time = SETTLE;
+        onward();
+      }
+      waited = 0;
+      remake();
+    }
+    return lost || down || Boolean(stage?.busy);
+  }
+
   function frame(now: number): void {
     // Before anything that may give up on this frame: the pause menu muffles it and the button silences it.
     music.update();
     if (gone) return;
     requestAnimationFrame(frame);
+    if (stage && skipped(stage.beat, (now - last) / 1000)) return;
     const dt = clamp((now - last) / 1000, 0, 0.1);
     last = now;
     const pad = readPad();
-    if (!run || !stage?.world || paused) return;
+    if (mend(dt) || !run || !stage?.world || paused) return;
     clock += dt;
     if (scene) {
       scene.time += dt;
@@ -1131,8 +1208,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     try {
       assets = await loadAssets((done, total) => l.set(done / total));
       if (gone) return;
-      stage = createStage(canvas, assets, settings.quality, { hold: T.boardHold, go: T.boardGo });
-      fit();
+      raise();
       await home();
       last = performance.now();
       requestAnimationFrame(frame);

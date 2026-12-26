@@ -1,0 +1,45 @@
+/** @vitest-environment jsdom */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadSettings, lowerLevel, saveSettings, usualLevel } from '../../src/games/grandprix/records';
+
+const KEY = 'arcade-gp-settings';
+const phone = (yes: boolean): void => void vi.stubGlobal('matchMedia', () => ({ matches: yes }));
+
+describe('the level of graphics', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('starts a phone on the lightest and a computer on the best', () => {
+    phone(true);
+    expect(loadSettings().quality).toBe('auto');
+    expect(usualLevel()).toBe('low');
+    phone(false);
+    expect(usualLevel()).toBe('high');
+  });
+
+  it('does not take the old default for a choice', () => {
+    phone(true);
+    for (const old of ['high', 'medium']) {
+      localStorage.setItem(KEY, JSON.stringify({ quality: old, laps: 10 }));
+      expect(loadSettings().quality).toBe('auto');
+      expect(loadSettings().laps).toBe(10);
+    }
+    phone(false);
+    localStorage.setItem(KEY, JSON.stringify({ quality: 'medium' }));
+    expect(loadSettings().quality).toBe('medium');
+  });
+
+  it('keeps a choice made since, on a phone as well', () => {
+    phone(true);
+    saveSettings({ ...loadSettings(), quality: 'high' });
+    expect(loadSettings().quality).toBe('high');
+  });
+
+  it('comes down a level at a time and remembers it', () => {
+    phone(false);
+    expect(lowerLevel(usualLevel())).toBe('medium');
+    expect(usualLevel()).toBe('medium');
+    expect(lowerLevel(usualLevel())).toBe('low');
+    expect(lowerLevel(usualLevel())).toBeNull();
+    expect(usualLevel()).toBe('low');
+  });
+});

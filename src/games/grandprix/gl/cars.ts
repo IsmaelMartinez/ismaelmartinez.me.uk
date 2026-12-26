@@ -12,6 +12,7 @@ import { groundY, locate, sampleAt, type Place, type Track } from '../track';
 import { WHEELS, type Part } from '../damage';
 import { clamp } from '../../engine/math';
 import { IDLE, REDLINE } from '../car';
+import { REFLECTED } from './shine';
 
 const FRONT = { x: 1.42, z: 0.86, y: 0.325 };
 const REAR = { x: -1.5, z: 0.8, y: 0.335 };
@@ -235,10 +236,15 @@ function glazed<T extends THREE.Material>(m: T): T {
 /** How much of the way up the wheels hang back when the car is lifted off them. */
 export const DROOP = 0.25;
 
+/** 0 is the car close to, 1 the light model, 2 that one with its corners run together. */
+type Lod = 0 | 1 | 2;
+
 export interface CarView {
   root: THREE.Group;
   near: THREE.Group;
   far: THREE.Group;
+  /** For when the whole car is a few dozen pixels. */
+  tiny: THREE.Group;
   /** The helmet, which is where the camera sits in the cockpit view. */
   head: THREE.Object3D;
   /** The driver, arms and all, for when the car is left standing empty. */
@@ -255,7 +261,7 @@ export interface CarView {
   work: { lift: number; off: boolean[]; nose: boolean; tail: boolean } | null;
   /** The player's own hands follow the wheel; nobody else's can be seen to. */
   hands: ((steer: number, up?: number) => void) | null;
-  skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim' | 'mine'; far: boolean }[];
+  skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim' | 'mine'; lod: Lod }[];
   /** How far the wheels turn while the shutter is open: what smears the tyre maker's name into a ring, and the spokes into a veil. */
   spun: { front: { value: number }; rear: { value: number } };
   /** 0 to 1: how hot the brakes are, which is how they glow, and how much of the countryside the car is wearing. */
@@ -286,7 +292,7 @@ export interface Fleet {
   dispose(): void;
 }
 
-export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: Entry[], player: number, detail: number, rear: THREE.Texture): Fleet {
+export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: Entry[], player: number, detail: number, rear: THREE.Texture, sight = 1, coarse = false): Fleet {
   const group = new THREE.Group();
   const made: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(o: T): T => {
@@ -296,15 +302,34 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const part = (name: string): CarPart[] => assets.car.get(name) ?? [];
   const paintOf = (name: string): THREE.BufferGeometry | undefined => part(name).find(p => p.material === 'paint')?.geometry;
 
+  /**
+   * In a coarse shadow map a car close to throws the shadow of the tiny one, which nobody could tell from its own. That is
+   * laid in the same shape after the real one, and either is drawn by where the drawing begins.
+   */
+  const proxied = (g: THREE.BufferGeometry, light: THREE.BufferGeometry): THREE.BufferGeometry => {
+    if (!coarse) return g;
+    const small = clustered(light, TINY);
+    const both = keep(mergeGeometries([g, small])!);
+    small.dispose();
+    both.userData.real = g.index!.count;
+    both.setDrawRange(0, g.index!.count);
+    return both;
+  };
+
   // The body with either wing, both or neither: one mesh each, made when first needed, so a whole car costs no extra draw.
   const bodies = new Map<string, THREE.BufferGeometry>();
-  const bodyOf = (kind: 'paint' | 'trim' | 'mine', whole: number, far: boolean): THREE.BufferGeometry => {
-    const key = `${kind}${whole}${far}`;
+  const bodyOf = (kind: 'paint' | 'trim' | 'mine', whole: number, lod: Lod): THREE.BufferGeometry => {
+    const key = `${kind}${whole}${lod}`;
     let geo = bodies.get(key);
-    if (!geo) {
-      const names = ['body', ...(whole & 1 ? ['nose'] : []), ...(whole & 2 ? ['tail'] : [])].map(q => (far ? `${q}_far` : q));
+    if (!geo && lod === 2) {
+      geo = keep(clustered(bodyOf(kind, whole, 1), TINY));
+      bodies.set(key, geo);
+    } else if (!geo) {
+      const names = ['body', ...(whole & 1 ? ['nose'] : []), ...(whole & 2 ? ['tail'] : [])].map(q => (lod ? `${q}_far` : q));
       const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), kind === 'mine' ? ['paint', 'mirror', 'dash'] : ['paint']))).filter(q => q !== undefined && q !== null);
-      bodies.set(key, (geo = keep(mergeGeometries(list)!)));
+      geo = keep(mergeGeometries(list)!);
+      if (!lod) geo = proxied(geo, bodyOf(kind, whole, 1));
+      bodies.set(key, geo);
     }
     return geo;
   };
@@ -314,11 +339,12 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const rain = Boolean(t.def.wet);
   const letters = keep(tyreLetters(rain));
   const letterGeo = { front: keep(sidewall(0.325, 0.16)), rear: keep(sidewall(0.335, 0.225)) };
+  const light = { front: keep(merge(part('wheel_front_far'), [])!), rear: keep(merge(part('wheel_rear_far'), [])!) };
   const wheels = {
-    front: keep(merge(part('wheel_front'), [])!), rear: keep(merge(part('wheel_rear'), [])!),
+    front: proxied(keep(merge(part('wheel_front'), [])!), light.front), rear: proxied(keep(merge(part('wheel_rear'), [])!), light.rear),
     // Without the spokes, for when they are going round too fast to be seen one by one.
-    frontFast: keep(merge(part('wheel_front'), ['spoke'])!), rearFast: keep(merge(part('wheel_rear'), ['spoke'])!),
-    frontFar: keep(merge(part('wheel_front_far'), [])!), rearFar: keep(merge(part('wheel_rear_far'), [])!)
+    frontFast: proxied(keep(merge(part('wheel_front'), ['spoke'])!), light.front), rearFast: proxied(keep(merge(part('wheel_rear'), ['spoke'])!), light.rear),
+    frontFar: light.front, rearFar: light.rear
   };
   const hubs = { front: keep(merge(part('brake_front'), [])!), rear: keep(merge(part('brake_rear'), [])!) };
   const discs = { front: keep(merge(part('disc_front'), [])!), rear: keep(merge(part('disc_rear'), [])!) };
@@ -351,11 +377,22 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const shadowMat = keep(new THREE.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const shadowGeo = keep(new THREE.PlaneGeometry(5.6, 2.9).rotateX(-Math.PI / 2));
 
+  const cheaply = (o: THREE.Mesh): THREE.Mesh => {
+    o.onBeforeShadow = () => {
+      const { real } = o.geometry.userData;
+      if (real) o.geometry.setDrawRange(real, o.geometry.index!.count - real);
+    };
+    o.onAfterShadow = () => {
+      const { real } = o.geometry.userData;
+      if (real) o.geometry.setDrawRange(0, real);
+    };
+    return o;
+  };
   const mesh = (g: THREE.BufferGeometry, m: THREE.Material, cast = true): THREE.Mesh => {
     const o = new THREE.Mesh(g, m);
     o.castShadow = cast;
     o.receiveShadow = true;
-    return o;
+    return cast ? cheaply(o) : o;
   };
 
   const views = entries.map((e, k): CarView => {
@@ -380,11 +417,13 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     root.rotation.order = 'YZX';
     const near = new THREE.Group();
     const far = new THREE.Group();
+    const tiny = new THREE.Group();
     const skins: CarView['skins'] = [];
-    for (const lod of [false, true]) for (const kind of ['paint', mine ? 'mine' : 'trim'] as const) {
+    // The player's own car is only ever seen close to.
+    for (const lod of mine ? ([0] as const) : ([0, 1, 2] as const)) for (const kind of ['paint', mine ? 'mine' : 'trim'] as const) {
       const m = mesh(bodyOf(kind, 3, lod), kind === 'paint' ? paint : trims, !lod);
-      skins.push({ mesh: m, kind, far: lod });
-      (lod ? far : near).add(m);
+      skins.push({ mesh: m, kind, lod });
+      [near, far, tiny][lod].add(m);
     }
     const ink = dirt.wheels.map((soil, w) => keep(sidewallInk(mats, letters, rain, w < dirt.wheels.length / 2 ? spun.front : spun.rear, soil)));
 
@@ -422,18 +461,32 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (face) near.add(mesh(keep(dashUv(face.geometry.clone())), keep(mirrorGlass(dash.texture)), false));
     }
     if (screenGeo) near.add(mesh(screenGeo, screenMat, false));
-    far.add(crew('driver_far', 'arms_far'));
+    if (!mine) {
+      // From a distance the driver is part of the car: everything but the helmet in one piece, and then that too.
+      const all = [...part('driver_far'), ...part('arms_far'), ...part('lid_far')];
+      const look = { suit, glove: gloves(e.driver.helmet), helmet: new THREE.Color(e.driver.helmet[0]) };
+      const [seated, small] = [merge(all, ['helmet'], look), merge(all, [], look)];
+      if (seated) far.add(mesh(keep(seated), clean, false));
+      const dome = part('driver_far').find(p => p.material === 'helmet');
+      if (dome) far.add(mesh(keep(wrapHelmet(dome.geometry)), shell, false));
+      if (small) {
+        tiny.add(mesh(keep(clustered(small, TINY)), clean, false));
+        small.dispose();
+      }
+    }
 
     const glow = keep(patterned(mats.car(new THREE.MeshStandardMaterial({ name: 'disc', vertexColors: true, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0 }), true, mine), print, rain));
-    for (const [g, lod] of [[near, false], [far, true]] as const) {
-      for (const [spec, geo] of [[FRONT, lod ? wheels.frontFar : wheels.front], [REAR, lod ? wheels.rearFar : wheels.rear]] as const) {
+    for (const [g, lod] of [[near, 0], [far, 1], [tiny, 2]] as const) {
+      if (mine && lod) continue;
+      for (const [spec, geo] of [[FRONT, wheels.front], [REAR, wheels.rear]] as const) {
         for (const s of [1, -1]) {
           const hub = new THREE.Group();
           hub.name = spec === FRONT ? 'front' : 'rear';
           hub.position.set(spec.x, spec.y, spec.z * s);
           const at = spec === FRONT ? 'front' : 'rear';
           const which = mine ? (spec === FRONT ? 0 : 2) + (s > 0 ? 1 : 0) : spec === FRONT ? 0 : 1;
-          const w = mesh(geo, lod ? trims : roll[which], !lod);
+          // Those of the distant cars are drawn all together: here is only where each of them is.
+          const w: THREE.Object3D = lod ? new THREE.Object3D() : mesh(geo, roll[which]);
           w.name = 'wheel';
           w.rotation.order = 'YZX';
           // Modelled with its face to the left of the car.
@@ -453,13 +506,63 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         }
       }
     }
-    const blot = new THREE.Mesh(shadowGeo, shadowMat);
-    blot.position.y = 0.025;
-    blot.renderOrder = 1;
-    root.add(near, far, blot);
+    root.add(near, far, tiny);
+    // Where all its pieces are is worked out once a frame, by `gather`, and only for the body that is showing.
+    root.updateMatrixWorld = () => {};
+    for (const body of [near, far, tiny]) body.updateMatrixWorld = force => {
+      if (body.visible) THREE.Object3D.prototype.updateMatrixWorld.call(body, force);
+    };
     group.add(root);
-    return { root, near, far, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0] };
+    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0] };
   });
+
+  /** What every car has alike, in one draw for the field. */
+  const many = (g: THREE.BufferGeometry, m: THREE.Material, count: number): THREE.InstancedMesh => {
+    const o = keep(new THREE.InstancedMesh(g, m, count));
+    o.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    o.frustumCulled = false;
+    o.matrixAutoUpdate = false;
+    o.count = 0;
+    group.add(o);
+    return o;
+  };
+  const blots = many(shadowGeo, shadowMat, entries.length);
+  blots.renderOrder = 1;
+  const rolling = ([wheels.frontFar, wheels.rearFar] as const).map(g => [many(g, trimMat, entries.length * 2), many(keep(clustered(g, TINY)), trimMat, entries.length * 2)]);
+  for (const o of rolling.flat()) o.receiveShadow = true;
+  const LOW = new THREE.Matrix4().makeTranslation(0, 0.025, 0);
+  const at4 = new THREE.Matrix4();
+  /** Gathers them once every car stands where it is going to be drawn. */
+  const place = (v: CarView): void => {
+    THREE.Object3D.prototype.updateMatrixWorld.call(v.root);
+    blots.setMatrixAt(blots.count++, at4.multiplyMatrices(v.root.matrixWorld, LOW));
+    const lod = v.far.visible ? 0 : v.tiny.visible ? 1 : -1;
+    if (lod < 0) return;
+    for (const o of (lod ? v.tiny : v.far).children) {
+      const axle = o.name === 'front' ? 0 : o.name === 'rear' ? 1 : -1;
+      const w = o.children[0];
+      if (axle < 0 || !w.visible) continue;
+      const all = rolling[axle][lod];
+      all.setMatrixAt(all.count++, w.matrixWorld);
+    }
+  };
+  const gather = (eye: THREE.Vector3): void => {
+    const all = [blots, ...rolling.flat()];
+    for (const o of all) o.count = 0;
+    const seen = views.filter(v => v.root.visible);
+    const close = (v: CarView): boolean => v.root.position.distanceToSquared(eye) <= REFLECTED ** 2;
+    // Those the reflections show come first, and they stop there.
+    seen.filter(close).forEach(place);
+    for (const o of all) o.userData.close = o.count;
+    seen.filter(v => !close(v)).forEach(place);
+    for (const o of all) {
+      o.visible = o.count > 0;
+      if (!o.visible) continue;
+      o.instanceMatrix.clearUpdateRanges();
+      o.instanceMatrix.addUpdateRange(0, o.count * 16);
+      o.instanceMatrix.needsUpdate = true;
+    }
+  };
 
   const ghostMat = keep(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -619,11 +722,12 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     later() {
       const own = views[player].skins;
       const rival = views.find((_, k) => k !== player)?.skins ?? [];
-      const skins = [...own, ...rival].filter(q => !q.far);
+      // Every distance at once: a car that loses a wing changes all of its bodies in the same frame.
+      const skins = [...own, ...rival];
       return [
         mesh(wheels.frontFast, trimMat), mesh(wheels.rearFast, trimMat), this.piece('nose', player), this.piece('tail', player),
         // With one wing gone. Without either is rare enough to wait for.
-        ...[1, 2].flatMap(whole => skins.map(q => mesh(bodyOf(q.kind, whole, false), q.mesh.material as THREE.Material)))
+        ...[1, 2].flatMap(whole => skins.map(q => mesh(bodyOf(q.kind, whole, q.lod), q.mesh.material as THREE.Material)))
       ];
     },
     update(cars, dt, eye, zoom = 1) {
@@ -634,7 +738,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         const whole = (has.frontWing && !v.work?.nose ? 1 : 0) + (has.rearWing && !v.work?.tail ? 2 : 0);
         if (whole !== v.whole) {
           v.whole = whole;
-          for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, whole, q.far);
+          for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, whole, q.lod);
         }
         // A locked wheel stands still over the road and a spinning one runs ahead of it.
         const turnF = c.vx * (1 - clamp((c.lock - 0.62) * 4, 0, 1));
@@ -685,10 +789,13 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.spinRear -= (turnR * dt) / REAR.y;
         const dist = eye.distanceTo(v.root.position);
         // Some slack either way, or a car at the limit would swap models back and forth.
-        const close = dist * zoom < (v.near.visible ? 44 : 38) || k === player;
+        const seen = (dist * zoom) / sight;
+        const close = seen < (v.near.visible ? 44 : 38) || k === player;
+        const little = !close && seen > (v.tiny.visible ? 105 : 115);
         v.near.visible = close;
-        v.far.visible = !close;
-        const body = close ? v.near : v.far;
+        v.far.visible = !close && !little;
+        v.tiny.visible = little;
+        const body = close ? v.near : little ? v.tiny : v.far;
         v.hands?.(clamp(c.steer * 0.75 + c.wheel * 1.3, -1, 1), v.cheer);
         // A megabyte and a half each time, and from behind the car there is no reading it.
         if (k === player && v.hands) dash.show(c, dt, dist * zoom < 2.5);
@@ -722,6 +829,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         }
         lamps?.place(k, v.root, lean, squash, k === player);
       });
+      gather(eye);
       lamps?.shine(dt);
     },
     ghost(at) {
@@ -735,6 +843,55 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       retire(made);
     }
   };
+}
+
+/** Metres a corner may move by to make the tiny car. */
+const TINY = 0.06;
+
+/**
+ * A shape with everything closer together than `cell` run into one point, for where that is less than a pixel. Points that
+ * face different ways or wear different paint are kept apart, so that it is lit and coloured as the whole one is.
+ */
+export function clustered(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const { position, normal, uv, color } = g.attributes;
+  const first = new Map<string, number>();
+  const to = new Uint32Array(position.count);
+  const kept: number[] = [];
+  for (let k = 0; k < position.count; k++) {
+    const key = [
+      ...[position.getX(k), position.getY(k), position.getZ(k)].map(v => Math.round(v / cell)),
+      ...[normal.getX(k), normal.getY(k), normal.getZ(k)].map(v => Math.round(v * 1.2)),
+      uv ? `${Math.round(uv.getX(k) * 24)} ${Math.round(uv.getY(k) * 24)}` : '', color ? Math.round(Math.sqrt(color.getX(k)) * 4) : ''
+    ].join();
+    let own = first.get(key);
+    if (own === undefined) {
+      own = kept.length;
+      first.set(key, own);
+      kept.push(k);
+    }
+    to[k] = own;
+  }
+  const spot = new THREE.Vector3();
+  const where = (k: number): string => spot.fromBufferAttribute(position, k).divideScalar(cell).round().toArray().join();
+  const cells = kept.map(where);
+  const index: number[] = [];
+  const count = g.index ? g.index.count : position.count;
+  for (let i = 0; i < count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map(q => to[g.index ? g.index.getX(i + q) : i + q]);
+    if (cells[a] !== cells[b] && cells[b] !== cells[c] && cells[a] !== cells[c]) index.push(a, b, c);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    // As they were kept, whatever that is, so that the two can be joined.
+    const own = a instanceof THREE.InterleavedBufferAttribute ? { array: a.data.array, step: a.data.stride, from: a.offset } : { array: a.array, step: a.itemSize, from: 0 };
+    const list = new (own.array.constructor as Float32ArrayConstructor)(kept.length * a.itemSize);
+    kept.forEach((k, at) => {
+      for (let q = 0; q < a.itemSize; q++) list[at * a.itemSize + q] = own.array[k * own.step + own.from + q];
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(list, a.itemSize, a.normalized));
+  }
+  out.setIndex(index);
+  return out;
 }
 
 /** Lets go of what a field was made of, its materials a little later: the next field wants the same shaders, and a shader nobody holds is thrown away and compiled again. */

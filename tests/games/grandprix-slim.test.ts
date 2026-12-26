@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Soup, type V3 } from '../../src/games/grandprix/gl/build';
+import { enough } from '../../src/games/grandprix/gl/slim';
 import { seededRng } from '../../src/games/engine/math';
 
 /** Every corner of every triangle, as the card would read it. */
@@ -68,5 +69,50 @@ describe('shapes packed for the graphics card', () => {
     expect(p.array).toHaveLength(0);
     // The count is what a draw goes by.
     expect(p.count).toBe(20);
+  });
+});
+
+describe('what is too small to be seen', () => {
+  const soup = new Soup();
+  // Sides of 8 m down to 6 cm, the small ones first.
+  const sides = [0.0625, 0.25, 1, 2, 8];
+  for (const s of sides) soup.quad([0, 0, 0], [s, 0, 0], [s, s, 0], [0, s, 0], [1, 1, 1], 0.5, 0);
+  const g = soup.geometry();
+
+  it('comes last, so that leaving it out is a shorter draw', () => {
+    const wide = Array.from({ length: sides.length }, (_, k) => {
+      const c = corners(g, 'position', 3).slice(k * 6, k * 6 + 6).map(p => p[0]);
+      return Math.max(...c) - Math.min(...c);
+    });
+    expect([...wide].sort((a, b) => b - a)).toEqual(wide);
+    expect(wide).toHaveLength(sides.length);
+  });
+
+  it('is left out by its area and nothing bigger with it', () => {
+    expect(enough(g, 0)).toBe(sides.length * 6);
+    let last = Infinity;
+    for (const least of [0.001, 0.1, 0.9, 3, 60]) {
+      const n = enough(g, least);
+      expect(n % 6).toBe(0);
+      expect(n).toBeLessThanOrEqual(last);
+      expect(n / 6).toBeGreaterThanOrEqual(sides.filter(s => s * s >= least).length);
+      last = n;
+    }
+    // Whatever the distance, the very largest stay.
+    expect(enough(g, 1000)).toBe(6);
+    expect(enough(g, 3)).toBeLessThan(sides.length * 6);
+  });
+
+  it('stays when it is part of something that is not', () => {
+    const wall = new Soup();
+    const tread = (): void => wall.quad([0, 0, 0], [0.25, 0, 0], [0.25, 0.25, 0], [0, 0.25, 0], [1, 1, 1], 0.5, 0);
+    tread();
+    wall.whole = 1;
+    tread();
+    wall.whole = 0;
+    tread();
+    const g = wall.geometry();
+    expect(enough(g, 0.9)).toBe(6);
+    expect(enough(g, 0)).toBe(18);
   });
 });

@@ -10,6 +10,9 @@ import { sampleAt, type Track } from '../track';
 import type { Racer } from '../race';
 import type { Surfaces } from './materials';
 
+/** Metres from the eye beyond which a car is not in the reflections: its wheels are drawn apart from it, so `cars.ts` has to know. */
+export const REFLECTED = 110;
+
 /** The uniforms the road reads. `on` is nought while there is nothing to show. */
 export interface ShineUniforms {
   shineMap: { value: THREE.Texture | null };
@@ -104,9 +107,16 @@ export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine
       };
       skip.forEach(hide);
       // Nor is anything too far off to be made out in it.
-      for (const o of others) if (o.position.distanceToSquared(from) > 110 ** 2) hide(o);
+      for (const o of others) if (o.position.distanceToSquared(from) > REFLECTED ** 2) hide(o);
+      const short: [THREE.InstancedMesh, number][] = [];
       scene.traverse(o => {
         const m = (o as THREE.Mesh).material;
+        // The wheels of every car at once: those of the near ones come first.
+        if (o.userData.close !== undefined) {
+          const all = o as THREE.InstancedMesh;
+          short.push([all, all.count]);
+          all.count = o.userData.close as number;
+        }
         if (mirror(m)) hide(o);
         // One that is never culled is placed by its shader, so its bounds say nothing of where it is.
         else if (m && !o.matrixAutoUpdate && o.frustumCulled) {
@@ -122,6 +132,7 @@ export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine
       renderer.setRenderTarget(null);
       renderer.shadowMap.autoUpdate = shadows;
       for (const o of hidden) o.visible = true;
+      for (const [o, n] of short) o.count = n;
       u.shineMap.value = target.texture;
       u.shineOn.value = 1;
   }

@@ -21,7 +21,7 @@ import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
 import { fromLine, gateAt, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
 import { quay, yacht } from './harbour';
-import { painted, settled } from './slim';
+import { enough, painted, settled } from './slim';
 import { createSward } from './sward';
 import { buildTunnel } from './tunnel';
 import { buildPitLane, createPitSigns } from './pitlane';
@@ -36,7 +36,7 @@ export interface World {
   /** `lens` is how much longer than the usual one the lens is, `centre` where the shadow map looks. */
   /** Whether there are branches within reach of a place. */
   leafy(x: number, z: number): boolean;
-  update(time: number, camera: THREE.Camera, lens: number, centre: THREE.Vector3, detail?: number): void;
+  update(time: number, camera: THREE.Camera, lens: number, centre: THREE.Vector3, detail?: number, pixels?: number): void;
   /** The level of the nearest water in front of the camera, if any is near enough to show what stands on its far bank. */
   pond(eye: THREE.PerspectiveCamera): number | null;
   dispose(): void;
@@ -81,7 +81,7 @@ const GLOW = 2;
 const GRID = 10;
 const MARGIN = 420;
 
-export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, quality: { sheet: number; trees: number; sward: number } & GroveQuality, renderer: THREE.WebGLRenderer): World {
+export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, quality: { sheet: number; trees: number; sward: number; speck: number; sight: number; shadow: number; lite: boolean } & GroveQuality, renderer: THREE.WebGLRenderer): World {
   const { def, n, half } = t;
   const pits = pitSide(t);
   const L = laneOf(t);
@@ -460,7 +460,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const dark = (i: number): number => 1 - 0.55 * underBridge(i);
 
   const strip = (
-    from: number, to: number, cols: number, at: (i: number, c: number) => { p: V3; road?: number[]; more?: number[]; pool?: number[] }, wide_ = false
+    from: number, to: number, cols: number, at: (i: number, c: number) => { p: V3; road?: number[]; more?: number[]; pool?: number[] }, o: { split?: number; by?: number } = {}
   ): THREE.BufferGeometry => {
     const pos: number[] = [];
     const road: number[] = [];
@@ -476,22 +476,31 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         if (v.pool) pool.push(...v.pool);
       }
     }
-    for (let i = 0; i < to - from; i++) {
-      for (let c = 0; c < cols - 1; c++) {
-        const a = i * cols + c;
-        const b = a + cols;
-        // Offsets grow to the right, samples forward: this winding faces up.
-        index.push(a, a + 1, b, b, a + 1, b + 1);
+    const rows = (by: number): number => {
+      const at = index.length;
+      for (let i = 0; i < to - from; i += by) {
+        for (let c = 0; c < cols - 1; c++) {
+          // Two strips in one, with nothing across the gap.
+          if (c + 1 === o.split) continue;
+          const a = i * cols + c;
+          const b = Math.min(i + by, to - from) * cols + c;
+          // Offsets grow to the right, samples forward: this winding faces up.
+          index.push(a, a + 1, b, b, a + 1, b + 1);
+        }
       }
-    }
+      return index.length - at;
+    };
     const geo = new THREE.BufferGeometry();
+    const all = rows(1);
+    // The same by every so many samples, for when it is far away.
+    if (o.by) geo.userData.far = [all, rows(o.by)];
+    geo.setDrawRange(0, all);
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     if (road.length) geo.setAttribute('aRoad', new THREE.Float32BufferAttribute(road, 4));
     if (more.length) geo.setAttribute('aMore', new THREE.Float32BufferAttribute(more, 2));
     if (pool.length) geo.setAttribute('aPool', new THREE.Float32BufferAttribute(pool, 2));
     geo.setIndex(index);
     geo.computeVertexNormals();
-    if (wide_) geo.computeBoundingSphere();
     return geo;
   };
 
@@ -507,7 +516,11 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     return squash(tex);
   };
   const boardsTex = lettered(createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`));
-  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, lettered(createPitSigns()), createFence());
+  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, lettered(createPitSigns()), createFence(), quality.lite);
+  /** Shapes that are drawn by fewer triangles from `out` metres on, and where each lot of them lies. */
+  const thin: { mesh: THREE.Mesh; near: [number, number]; far: [number, number]; out: number }[] = [];
+  /** Grass that has shrunk to nothing by this many metres. */
+  const short: [THREE.Mesh, number][] = [];
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, cast = false, receive = true): THREE.Mesh => {
     const mesh = new THREE.Mesh(settled(geo), m);
     mesh.castShadow = cast;
@@ -534,23 +547,22 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       }),
       mats.road
     );
-    for (const side of [-1, 1] as const) {
-      // Verge: from just under the tarmac to a little behind the wall.
-      const U = [0, 0.12, 0.35, 0.65, 1, 1.0001, 1.0002];
-      add(
-        strip(from, to, U.length, (i, c0) => {
-          const c = side > 0 ? c0 : U.length - 1 - c0;
-          const j = wrap(i, n);
-          const wall = side < 0 ? t.wallL[j] : t.wallR[j];
-          const foot = side < 0 ? t.wallYL[j] : t.wallYR[j];
-          const beyond = c === 5 ? 1.6 : c === 6 ? 2.4 : 0;
-          const d = side * (half - 0.05 + (wall - half + 0.05) * Math.min(1, U[c]) + beyond);
-          const y = c === 0 ? t.y[j] - d * t.bank[j] - 0.02 : c === 6 ? foot - 3 : c >= 4 ? foot : groundY(t, j * DS, d) - 0.015;
-          return { p: [t.x[j] - t.tz[j] * d, y, t.z[j] + t.tx[j] * d] };
-        }),
-        mats.ground
-      );
-    }
+    // Verges: from just under the tarmac to a little behind the wall, both sides in one.
+    const U = [0, 0.12, 0.35, 0.65, 1, 1.0001, 1.0002];
+    add(
+      strip(from, to, U.length * 2, (i, c0) => {
+        const side = c0 < U.length ? -1 : 1;
+        const c = side > 0 ? c0 - U.length : U.length - 1 - c0;
+        const j = wrap(i, n);
+        const wall = side < 0 ? t.wallL[j] : t.wallR[j];
+        const foot = side < 0 ? t.wallYL[j] : t.wallYR[j];
+        const beyond = c === 5 ? 1.6 : c === 6 ? 2.4 : 0;
+        const d = side * (half - 0.05 + (wall - half + 0.05) * Math.min(1, U[c]) + beyond);
+        const y = c === 0 ? t.y[j] - d * t.bank[j] - 0.02 : c === 6 ? foot - 3 : c >= 4 ? foot : groundY(t, j * DS, d) - 0.015;
+        return { p: [t.x[j] - t.tz[j] * d, y, t.z[j] + t.tx[j] * d] };
+      }, { split: U.length }),
+      mats.ground
+    );
   }
 
   // Kerbs: a raised lip with a flat back, tapered in and out, and bent as a curve rather than from sample to sample.
@@ -578,7 +590,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const b = start + e;
       if (b - a > 3) {
         for (let from = a; from < b; from += CHUNK) {
-          add(
+          const lip = add(
             strip(from * FINE, Math.min(b, from + CHUNK) * FINE, K.length, (at, c0) => {
               const c = side > 0 ? c0 : K.length - 1 - c0;
               const i = at / FINE;
@@ -590,9 +602,11 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
               const base = edge + (groundY(t, j * DS, d) - edge) * 0.6;
               const [x, z] = curveAt(j, d);
               return { p: [x, base + K[c][1] * (0.25 + 0.75 * lift), z], road: [i * DS, Math.max(0, K[c][0]), 0, half] };
-            }),
+            }, { by: FINE }),
             mats.kerb
           );
+          const far = lip.geometry.userData.far as [number, number];
+          thin.push({ mesh: lip, near: [0, far[0]], far, out: 160 });
         }
       }
       q = e;
@@ -629,17 +643,25 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         }
       }
       const w = ((a1 - a0) * 2) / step + 1;
-      for (let b = 0; b < ((b1 - b0) * 2) / step; b++) {
-        for (let a = 0; a < w - 1; a++) {
-          const p = b * w + a;
-          index.push(p, p + w, p + 1, p + 1, p + w, p + w + 1);
+      const squares = (by: number): void => {
+        for (let b = 0; b < ((b1 - b0) * 2) / step; b += by) {
+          for (let a = 0; a < w - 1; a += by) {
+            const p = b * w + a;
+            index.push(p, p + w * by, p + by, p + by, p + w * by, p + w * by + by);
+          }
         }
-      }
+      };
+      squares(1);
+      const all = index.length;
+      // The same ground by every other point, for when it is far away.
+      if (step === 1) squares(2);
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
       geo.setIndex(index);
-      add(geo, mats.ground);
+      geo.setDrawRange(0, all);
+      const block = add(geo, mats.ground);
+      if (step === 1) thin.push({ mesh: block, near: [0, all], far: [all, index.length - all], out: 420 });
     }
   }
   // ---- what stands beside the road ------------------------------------------------
@@ -740,6 +762,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         // Shoulder to shoulder on the outside of a bend as well, where the same length of road has more wall to it.
         const [near, next] = [beside(t, i, side, -0.52, 0), beside(t, i + 2, side, -0.52, 0)];
         const stacks = clamp(Math.round(Math.hypot(next[0] - near[0], next[2] - near[2]) / 0.8), 2, 9);
+        P(i).whole = 1;
         for (let q = 0; q < stacks; q++) {
           const at = i + (q * 2) / stacks;
           const lerp = (o: number, up: number): V3 => {
@@ -754,6 +777,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
           P(i).pole(c[0], c[1] + 0.72, c[2], 0.42, 0.34, RUBBER.color, 0.85, 0, 10, 0.38);
           P(i).lid(c[0], c[1] + 1.055, c[2], 0.385, [0.012, 0.012, 0.013], 0.9, 10);
         }
+        P(i).whole = 0;
       }
     }
   }
@@ -1467,8 +1491,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   props.meshes(mats.props, scene, true);
   boards.meshes(mats.boards, scene, true);
   signs.meshes(mats.signs, scene, true);
-  crowd.meshes(mats.crowd, scene, false);
   facade.meshes(mats.facade, scene, true);
+  crowd.meshes(mats.crowd, scene, false);
   for (const m of fence.meshes(mats.fence, scene)) m.renderOrder = 4;
 
   // ---- trees -------------------------------------------------------------------
@@ -1621,7 +1645,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       spots.push(t.x[i] + (t.x[j] - t.x[i]) * f - t.tz[i] * d, groundY(t, s * DS, d) - 0.03, t.z[i] + (t.z[j] - t.z[i]) * f + t.tx[i] * d, (foot ? 0.34 : 0.17) * (0.7 + rng() * 0.8));
     }
     if (!spots.length) continue;
-    add(sprout(quad, spots), mats.tufts, false, true);
+    short.push([add(sprout(quad, spots), mats.tufts, false, true), 120]);
   }
   // Reeds and rough grass where a lake or a river meets its bank.
   if (!street) {
@@ -1643,7 +1667,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         beds.get(key)!.push(qx, y - 0.05, qz, (up < 0.25 ? 1.15 : 0.6) * (0.6 + 0.7 * rng()));
       }
     }
-    for (const bed of beds.values()) add(sprout(quad, bed), mats.tufts, false, true);
+    for (const bed of beds.values()) short.push([add(sprout(quad, bed), mats.tufts, false, true), 310]);
   }
   squash(painted(map.texture), 'apart').needsUpdate = true;
 
@@ -1678,6 +1702,21 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       if (level !== null && land.coverAt(x, z) === COVER.water) pools.push(x, z, level);
     }
   }
+  // Everything built of quads, near the road or far from it: so much of each is drawn as can be made out.
+  const built: THREE.Mesh[] = [];
+  // Nothing much smaller than a grain of the shadow map leaves a mark on it.
+  const grain = ((92 / quality.shadow) * (quality.lite ? 3.5 : 2.5)) ** 2;
+  scene.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry.userData.steps || m.material === mats.crowd) return;
+    built.push(m);
+    let had = 0;
+    m.onBeforeShadow = () => {
+      had = m.geometry.drawRange.count;
+      m.geometry.drawRange.count = enough(m.geometry, grain);
+    };
+    m.onAfterShadow = () => void (m.geometry.drawRange.count = had);
+  });
   let lake: number | null = null;
   const gaze = new THREE.Vector3();
   const looked = new THREE.Vector3(1e9, 0, 0);
@@ -1691,10 +1730,24 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     lights(count) {
       red.forEach((m, k) => m.color.copy(k < count ? lit : off));
     },
-    update(time, camera, lens, centre, detail) {
+    update(time, camera, lens, centre, detail, pixels = 1080) {
       const eye = camera.position;
+      // How many pixels a metre covers from a metre away, and so what nobody could make out from anywhere.
+      const sharp = (pixels / 2) * (lens / 0.62);
+      const away = (m: THREE.Mesh): number => {
+        const ball = m.geometry.boundingSphere!;
+        return Math.max(0, ball.center.distanceTo(eye) - ball.radius);
+      };
+      for (const m of built) {
+        const least = quality.speck * (away(m) / sharp) ** 2;
+        const g = m.geometry;
+        g.setDrawRange(0, enough(g, least));
+        m.visible = g.drawRange.count > 0;
+      }
+      for (const { mesh, near, far, out } of thin) mesh.geometry.setDrawRange(...(away(mesh) > out * lens ? far : near));
+      for (const [m, out] of short) m.visible = away(m) < out;
       grove.update(eye, lens, centre, detail);
-      folk.flush(eye, 240);
+      folk.flush(eye, 240 * quality.sight, 26 * quality.sight, centre);
       mats.time.value = time;
       sward?.update(camera);
     },

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createPace, drawnSize, RUNGS } from '../../src/games/grandprix/frames';
+import { createPace, drawnSize, RUNGS, skipped } from '../../src/games/grandprix/frames';
 
-/** Plays `seconds` on a 60 Hz screen, where a frame that takes `cost(rung)` waits for the next refresh. */
+/** Plays `seconds` on a 60 Hz screen, where a frame that takes `cost(rung)` waits for the next refresh, and for the one after at half the rate. */
 function play(pace: ReturnType<typeof createPace>, seconds: number, cost: (rung: number) => number): number {
   let changes = 0;
   for (let t = 0; t < seconds;) {
-    const dt = Math.max(1, Math.ceil(cost(pace.rung) * 60 - 1e-6)) / 60;
+    const dt = Math.max(pace.beat, Math.ceil(cost(pace.rung) * 60 - 1e-6)) / 60;
     if (pace.frame(dt)) changes++;
     t += dt;
   }
@@ -64,6 +64,41 @@ describe('the picture giving way to the frame rate', () => {
     expect(pace.rung).toBe(0);
     // And hardly ever tries again.
     expect(play(pace, 600, () => 0.033)).toBeLessThan(20);
+  });
+
+  it('holds an even thirty when even the smallest picture is late, and says that the level is too much', () => {
+    const pace = createPace();
+    // Slow in proportion to what is drawn, and never under a sixtieth.
+    const cost = (r: number): number => 0.016 + 0.024 * RUNGS[r].scale ** 2;
+    play(pace, 20, cost);
+    expect(pace.beat).toBe(2);
+    expect(cost(pace.rung)).toBeLessThan(1 / 30);
+    expect(pace.strain).toBeGreaterThan(5);
+    // At a tenth of the load it finds its way back to every refresh.
+    play(pace, 400, r => cost(r) / 10);
+    expect(pace.beat).toBe(1);
+    expect(pace.rung).toBe(0);
+  });
+
+  it('does not blame the level when it is the screen that is slow', () => {
+    const pace = createPace(3);
+    play(pace, 120, () => 0.033);
+    expect(pace.strain).toBe(0);
+    // And an even thirty that is easily kept is no reason to draw less.
+    expect(pace.rung).toBeLessThan(4);
+  });
+
+  it('leaves a 50 Hz screen at fifty', () => {
+    const pace = createPace();
+    for (let k = 0; k < 5000; k++) pace.frame(1 / 50 + (k % 2 ? 1e-4 : -1e-4));
+    expect(pace.beat).toBe(1);
+    expect(pace.rung).toBe(0);
+  });
+
+  it('sits out every other refresh at half the rate and none otherwise', () => {
+    expect(skipped(1, 1 / 60)).toBe(false);
+    expect(skipped(2, 1 / 60)).toBe(true);
+    expect(skipped(2, 1 / 30)).toBe(false);
   });
 
   it('gives way again after a while in which nothing would have helped', () => {

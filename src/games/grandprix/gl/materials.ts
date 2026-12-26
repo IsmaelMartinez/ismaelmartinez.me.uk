@@ -60,7 +60,7 @@ export interface Surfaces {
   dispose(): void;
 }
 
-export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, salt: boolean, boards: THREE.Texture, signs: THREE.Texture, fence: THREE.Texture): Surfaces {
+export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, salt: boolean, boards: THREE.Texture, signs: THREE.Texture, fence: THREE.Texture, lite = false): Surfaces {
   const id = ++build;
   const time = { value: 0 };
   const shine: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
@@ -99,6 +99,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.92 + ${vec3(sky.sunColor)} * hazeSun * ${(sky.mood.power * 0.055).toFixed(3)}, hazeAmt);
         #endif`
       );
+      // What cannot be made out on a small picture at speed is left out of the road and the ground.
+      if (lite) s.fragmentShader = `#define LITE\n${s.fragmentShader}`;
     };
     const tag = extra ? extra.toString().length : 0;
     m.customProgramCacheKey = () => `gp${id}-${tag}-${m.name}`;
@@ -211,6 +213,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float grain = texture2D(detail, vW.xz * 2.3).b;
         tone *= 1.0 + close * 1.25 * (grain - 0.42);
         vec3 tar = mix(vec3(0.081, 0.077, 0.075), vec3(0.090, 0.087, 0.086), mix(hash(vec2(lane, 9.0)), hash(vec2(lane + 1.0, 9.0)), seam)) * tone;
+        #ifndef LITE
         // Repairs. Now and then a length was laid again from edge to edge, in another year's stone, and met the old road at a tarred joint;
         // more often somebody dug a trench along it, and closed it with a bead of tar that has since broken up.
         float ragged = (mid - 0.5) * 0.5 + (fine - 0.5) * 0.16;
@@ -235,6 +238,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // Longitudinal joints between the paver's passes.
         float joint = abs(fract(d / 3.7 + 0.5) - 0.5) * 3.7;
         tar *= 1.0 - 0.16 * (1.0 - smoothstep(0.010, 0.040, joint)) * smoothstep(0.46, 0.62, texture2D(detail, vec2(vRoad.x * 0.011, lane * 0.37)).r) * (1.0 - smoothstep(12.0, 60.0, vViewPosition.z));
+        #endif
         // Rubber on the racing line: a broad stain with two darker wheel tracks.
         float off = d - vRoad.z;
         float stain = exp(-off * off / 5.2);
@@ -243,6 +247,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float streak = texture2D(detail, vec2(vRoad.x * 0.006, d * 0.55)).r;
         rubber *= 0.72 + 0.56 * streak;
         tar *= 1.0 - 0.62 * rubber;
+        #ifndef LITE
         // Black lines where somebody locked a wheel: more of them where cars brake.
         float skid = 0.0;
         for (int q = 0; q < 2; q++) {
@@ -260,6 +265,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           }
         }
         tar *= 1.0 - 0.5 * skid * (0.15 + 1.1 * streak);
+        #endif
         // Dust drifts to the edges.
         float edge = smoothstep(half_ - 2.2, half_, abs(d));
         tar = mix(tar, vec3(0.17, 0.145, 0.108) * tone, edge * 0.30 * (0.35 + 1.3 * mid * wide));
@@ -297,9 +303,11 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
+        #ifndef LITE
         vec3 tn = texture2D(detailN, vW.xz * 0.62).rgb * 2.0 - 1.0;
         float near = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.004);
         normal = normalize(normal + (viewMatrix * vec4(tn.x, 0.0, tn.y, 0.0)).xyz * near * 0.55 * (1.0 - pool));
+        #endif
         #if ${wet}
           float r1 = texture2D(detail, vW.xz * 0.9 + vec2(time * 0.31, -time * 0.47)).r - 0.5;
           float r2 = texture2D(detail, vW.zx * 0.7 + vec2(-time * 0.39, time * 0.23)).r - 0.5;
@@ -360,26 +368,35 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float stones = texture2D(detail, vW.xz * 0.5).b;
         float far = smoothstep(30.0, 260.0, vViewPosition.z);
         float near2 = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.004);
+        #ifndef LITE
         float fineBlade = texture2D(detail, vW.zx * 1.7).g;
         blade = mix(blade, blade * 0.5 + fineBlade * 0.62, near2);
         stones = mix(stones, stones * 0.45 + texture2D(detail, vW.zx * 1.9).b * 0.75, near2);
+        #endif
         float l = 0.30 + mix(1.12 * blade, 0.56, far) + 0.5 * (tuft - 0.5) + 0.7 * (field - 0.5);
         float patch_ = texture2D(detail, vW.zx * 0.0237 + 0.17).g;
         vec3 turf = mix(vec3(0.050, 0.066, 0.020), vec3(0.122, 0.128, 0.046), clamp(field * 0.7 + tuft * 0.35 + patch_ * 0.5 - 0.30, 0.0, 1.0)) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
         // Straw where it dries out first, and earth where it has worn through; single bents catch the light.
         turf = mix(turf, vec3(0.190, 0.158, 0.082), smoothstep(0.50, 0.78, tuft * 0.45 + patch_ * 0.65) * 0.62);
         turf = mix(turf, vec3(0.120, 0.088, 0.055), smoothstep(0.60, 0.72, patch_ * 0.6 + blade * 0.45) * 0.45 * (1.0 - far));
+        #ifndef LITE
         turf *= 1.0 + 0.9 * near2 * smoothstep(0.62, 0.85, fineBlade);
+        #endif
         vec3 col = turf * l;
         // Woods, fields, yards: the edge between them frayed so that it never looks like a map.
         vec4 cv = texture2D(cover, (vW.xz + (vec2(tuft, field) - 0.5) * 9.0 - cbox.xy) * cbox.zw);
         col = mix(col, cv.rgb * cv.rgb * (0.62 + 0.75 * blade * (1.0 - far) + 0.36 * far + 0.5 * (tuft - 0.5)), cv.a);
         // Gravel: every stone close to, then only the tone of the bed. Coarse grain further off, seen along the ground, looks like planks.
         float granular = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.0055);
+        #ifndef LITE
         float pebble = mix(stones, texture2D(detail, vW.xz * 1.1 + 0.37).b, 0.5);
+        #else
+        float pebble = stones;
+        #endif
         vec3 grit = mix(vec3(0.225, 0.186, 0.136), vec3(0.300, 0.258, 0.198), smoothstep(0.35, 0.65, patch_)) * (0.80 + 0.36 * field);
         grit *= 1.0 + (0.05 + 1.80 * granular) * (pebble - 0.42);
         grit = mix(grit, grit * vec3(0.62, 0.58, 0.55), smoothstep(0.56, 0.72, tuft * 0.5 + blade * 0.5) * 0.7 * granular);
+        #ifndef LITE
         // Raked in long shallow furrows, and rutted where a car went through.
         float turn_ = 0.62;
         float across_ = dot(vW.xz, vec2(cos(turn_), sin(turn_))) + (field + patch_) * 0.3;
@@ -387,6 +404,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         grit *= 1.0 + 0.08 * sin(across_ * 13.0) * seen;
         float rut = abs(fract(across_ * 0.043 + field * 0.3) - 0.5) * 23.0;
         grit *= 1.0 - 0.30 * (1.0 - smoothstep(0.10, 0.34, min(rut, abs(rut - 1.7)))) * smoothstep(0.42, 0.60, patch_);
+        #endif
         float gv = smoothstep(0.34, 0.60, sh.r + (tuft - 0.5) * 0.35 + (blade - 0.5) * 0.2);
         col = mix(col, grit, gv);
         float tv = smoothstep(0.40, 0.58, sh.g + (blade - 0.5) * 0.12);
@@ -451,13 +469,15 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
+        #ifndef LITE
         float near = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.0016) * (1.0 - tv);
         vec2 e = vec2(0.004, 0.0);
         vec2 guv = vW.xz * mix(0.36, 0.5, step(0.5, gv));
         vec3 pick = mix(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), step(0.5, gv));
         float h0 = dot(texture2D(detail, guv).rgb, pick);
         vec2 dh = vec2(dot(texture2D(detail, guv + e.xy).rgb, pick), dot(texture2D(detail, guv + e.yx).rgb, pick)) - h0;
-        normal = normalize(normal - (viewMatrix * vec4(dh.x, 0.0, dh.y, 0.0)).xyz * 1.6 * near);`
+        normal = normalize(normal - (viewMatrix * vec4(dh.x, 0.0, dh.y, 0.0)).xyz * 1.6 * near);
+        #endif`
       );
     mirrored(s);
     if (wet) s.fragmentShader = s.fragmentShader.replace('float shows = shineOn *', 'float shows = tv * shineOn *');

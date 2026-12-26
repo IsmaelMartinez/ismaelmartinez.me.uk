@@ -251,6 +251,7 @@
 .gp-pitb { right: calc(var(--edge) + var(--b) + 34px); bottom: calc(22px + var(--b) * 1.45 + 30px); width: var(--b); height: calc(var(--b) * .6); border-radius: 12px; border-color: var(--hot) !important; }
 .gp-touching .gp-tower { display: none; } .gp-touching .gp-times span { font-size: 1em; } .gp-touching .gp-strip { display: block; }
 .gp-touching .gp-left { width: 10em; gap: .35em; } .gp-touching .pos b { font-size: 3.2em; }
+.gp-touching .gp-mini svg { filter: none; }
 .gp-touching .gp-mini { bottom: auto; left: calc(clamp(10px, 2vmin, 24px) + 10.9em); top: clamp(10px, 2vmin, 24px); width: 5.2em; height: 5.2em; }
 /* Below the lap, the time to beat and the split, which are three lines at a slightly larger size. */
 .gp-touching .gp-dash { bottom: auto; top: calc(clamp(10px, 2vmin, 24px) + 5.6em); width: 9.6em; font-size: .92em; }

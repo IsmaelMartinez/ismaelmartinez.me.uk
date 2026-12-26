@@ -42,6 +42,8 @@ export interface Rig {
   intro(t: Track, c: Racer, u: number): boolean;
   /** From the pit wall while the crew works. `u` runs 0 to 1 over the stop; true on the cut. */
   box(c: Racer, u: number, pits: 1 | -1): boolean;
+  /** Whether a tree, a bridge or a hoarding stands in the way of a camera put there; set with each circuit. */
+  leafy: (x: number, z: number) => boolean;
   snap(): void;
   /** Whether the camera is inside the driver's helmet, wherever the player last chose to sit: the pictures from outside have a driver in them. */
   seated(c: Racer): boolean;
@@ -78,6 +80,7 @@ export function createRig(): Rig {
 
   const rig: Rig = {
     camera,
+    leafy: () => false,
     view: 'chase',
     kick(force) {
       shake = Math.min(1, shake + force);
@@ -120,7 +123,7 @@ export function createRig(): Rig {
       const back = m.lag ? m.back + squat : m.back;
       const fx = Math.cos(a);
       const fz = Math.sin(a);
-      const buzz = pace ** 3 * 0.006 + (c.surface === 'kerb' ? 0.018 : c.surface === 'road' ? 0 : 0.04) * clamp(c.vx / 30, 0, 1) + shake * 0.12;
+      const buzz = pace ** 3 * 0.006 + (c.surface === 'kerb' ? 0.018 : c.surface === 'road' ? 0 : c.surface === 'paving' ? 0.008 : 0.04) * clamp(c.vx / 30, 0, 1) + shake * 0.12;
       const jx = Math.sin(clock * 71) * buzz;
       const jy = Math.sin(clock * 93 + 1.7) * buzz;
       const px = c.x - fx * back - fz * jx;
@@ -144,10 +147,24 @@ export function createRig(): Rig {
         spot.shot = (spot.shot + 1) % 3;
         spot.age = 0;
         spot.s = (c.place.s + (spot.shot === 0 ? clamp(c.vx * 2.4, 40, 170) : spot.shot === 1 ? clamp(c.vx * 1.3, 25, 90) : 0)) % L;
-        const i = Math.floor(spot.s / DS) % t.n;
-        const side = t.k[i] > 0 ? -1 : 1;
-        const wall = side < 0 ? t.wallL[i] : t.wallR[i];
-        spot.d = side * (spot.shot === 0 ? Math.min(wall - 0.7, t.half + 3.5) : wall + 1.6);
+        const place = (): 1 | -1 => {
+          const i = Math.floor(spot.s / DS) % t.n;
+          const side = t.k[i] > 0 ? -1 : 1;
+          const wall = side < 0 ? t.wallL[i] : t.wallR[i];
+          spot.d = side * (spot.shot === 0 ? Math.min(wall - 0.7, t.half + 3.5) : wall + 1.6);
+          return side;
+        };
+        let side = place();
+        // Not among the branches or behind a hoarding: further on if there is a gap, and from the air if there is none.
+        const hidden = (): boolean => {
+          const i = Math.floor(spot.s / DS) % t.n;
+          return rig.leafy(t.x[i] - t.tz[i] * spot.d, t.z[i] + t.tx[i] * spot.d);
+        };
+        for (let k = 0; spot.shot < 2 && hidden(); k++) {
+          if (k < 10) spot.s = (spot.s + 7) % L;
+          else spot.shot = 2;
+          side = place();
+        }
         spot.h = spot.shot === 0 ? 1.1 : 6.5;
         if (spot.shot === 2) spot.d = side;
         cutNow = true;

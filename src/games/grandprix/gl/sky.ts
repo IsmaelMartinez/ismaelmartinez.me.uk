@@ -21,11 +21,11 @@ interface Mood {
 }
 
 const MOODS: Record<Sky, Mood> = {
-  day: { el: 44, sun: [1, 0.95, 0.86], power: 4.4, ambient: 1.0, haze: 0.00032, exposure: 1.05, grade: [1.1, 0.02] },
-  gold: { el: 13, sun: [1, 0.72, 0.42], power: 4.8, ambient: 0.85, haze: 0.00055, exposure: 1.18, grade: [1.1, 0.07] },
-  soft: { el: 38, sun: [1, 0.93, 0.8], power: 3.4, ambient: 1.0, haze: 0.00045, exposure: 1.1, grade: [1.06, 0.03] },
+  day: { el: 44, sun: [1, 0.95, 0.86], power: 4.4, ambient: 1.0, haze: 0.00032, exposure: 1.05, grade: [0.97, 0.03] },
+  gold: { el: 13, sun: [1, 0.72, 0.42], power: 4.8, ambient: 0.85, haze: 0.00036, exposure: 1.18, grade: [1.0, 0.07] },
+  soft: { el: 38, sun: [1, 0.93, 0.8], power: 3.4, ambient: 1.0, haze: 0.00045, exposure: 1.1, grade: [0.96, 0.035] },
   rain: { el: 32, sun: [0.8, 0.88, 1], power: 0.55, ambient: 1.05, haze: 0.0019, exposure: 1.1, grade: [0.88, -0.04] },
-  dusk: { el: 9, sun: [1, 0.55, 0.34], power: 3.8, ambient: 0.9, haze: 0.0006, exposure: 1.2, grade: [1.12, 0.05] }
+  dusk: { el: 9, sun: [1, 0.55, 0.34], power: 3.8, ambient: 0.9, haze: 0.0006, exposure: 1.2, grade: [1.03, 0.05] }
 };
 
 export interface SkyRig {

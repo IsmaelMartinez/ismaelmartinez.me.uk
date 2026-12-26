@@ -16,10 +16,10 @@ import type { Track } from '../track';
 
 export type Quality = 'low' | 'medium' | 'high';
 
-const LEVELS: Record<Quality, { sheet: number; trees: number; shadow: number; samples: number; livery: number; pixels: number; fx: number; fancy: boolean; rear: number; shine: number }> = {
-  low: { sheet: 2048, trees: 0.55, shadow: 1024, samples: 0, livery: 512, pixels: 1, fx: 0.5, fancy: false, rear: 336, shine: 0.3 },
-  medium: { sheet: 4096, trees: 0.85, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, fx: 1, fancy: true, rear: 512, shine: 0.4 },
-  high: { sheet: 4096, trees: 1, shadow: 4096, samples: 4, livery: 1024, pixels: 2, fx: 1.3, fancy: true, rear: 768, shine: 0.5 }
+const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; fx: number; fancy: boolean; rear: number; shine: number }> = {
+  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1, fx: 0.5, fancy: false, rear: 336, shine: 0.3 },
+  medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, fx: 1, fancy: true, rear: 512, shine: 0.4 },
+  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, fx: 1.3, fancy: true, rear: 768, shine: 0.5 }
 };
 
 export interface Stage {
@@ -103,7 +103,8 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       scene.clear();
       track = t;
       sky = createSky(renderer, t.def, map);
-      stage.world = createWorld(t, assets, land, sky, q);
+      stage.world = createWorld(t, assets, land, sky, q, renderer);
+      rig.leafy = stage.world.leafy;
       stage.fleet = createFleet(t, assets, stage.world.surfaces, entries, player, q.livery, rear.texture);
       stage.fx = createFx(t, sky, q.fx);
       scene.environment = sky.env;
@@ -158,15 +159,15 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       if (stale) apply();
       time += dt;
       const eye = rig.camera.position;
-      stage.world.update(time, eye);
       crews?.update(cars, dt, eye);
       stage.fleet.update(cars, dt, eye, Math.tan((rig.camera.fov * Math.PI) / 360) / 0.62);
       const me = cars[player];
+      spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
+      stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot);
       stage.fleet.views[player].head.visible = !rig.seated(me);
       stage.fx.update(cars, player, dt, rig.camera, o.aid);
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
       const step = 92 / q.shadow;
-      spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
       const u = spot.dot(across);
       const v = spot.dot(upward);
       spot.addScaledVector(across, Math.round(u / step) * step - u).addScaledVector(upward, Math.round(v / step) * step - v);
@@ -178,8 +179,16 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       const hung = Boolean(o.rear) && !seat;
       // The reflections belong to the main camera: the mirrors make do with the sky.
       stage.world.surfaces.shine.shineOn.value = 0;
+      stage.world.surfaces.pond.shineOn.value = 0;
       rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, seat || hung ? 2 : 8);
-      if (track!.def.wet && o.shine && shines) shine.draw(scene, rig.camera, track!, me, stage.world.surfaces, stage.fleet.views.map(v => v.root), [stage.fx.group]);
+      if (o.shine && shines) {
+        const roots = stage.fleet.views.map(v => v.root);
+        if (track!.def.wet) shine.road(scene, rig.camera, track!, me, stage.world.surfaces, roots, [stage.fx.group]);
+        else {
+          const level = stage.world.pond(rig.camera);
+          if (level !== null) shine.water(scene, rig.camera, level, stage.world.surfaces, roots, [stage.fx.group]);
+        }
+      }
       const half = width > height ? 0.15 : 0.29;
       const tall = (half * width) / REAR_ASPECT / height;
       post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
@@ -187,7 +196,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       // The first moments after a load are never typical, and one long frame is a hitch, not a slow machine: it is held down to where it takes several to count.
       if (dt > 0 && calm > 2) {
         slow += (Math.min(dt, 0.06) - slow) * 0.03;
-        if (slow > 1 / 46 && track!.def.wet && o.shine && shines) {
+        if (slow > 1 / 46 && o.shine && shines) {
           shines = false;
           slow = 1 / 60;
         } else if (slow > 1 / 46 && scale > 0.6) {

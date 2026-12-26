@@ -436,7 +436,16 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
   }
 
-  // Kerbs: a raised lip with a flat back, tapered in and out.
+  // Kerbs: a raised lip with a flat back, tapered in and out, and bent as a curve rather than from sample to sample.
+  const FINE = 4;
+  /** The point `d` metres off the middle of the road, between samples as smoothly as at them. */
+  const curveAt = (at: number, d: number): [number, number] => {
+    const i = Math.floor(at);
+    const f = at - i;
+    const near = [i - 1, i, i + 1, i + 2].map(q => wrap(q, n));
+    const w = [-0.5 * f + f * f - 0.5 * f ** 3, 1 - 2.5 * f * f + 1.5 * f ** 3, 0.5 * f + 2 * f * f - 1.5 * f ** 3, -0.5 * f * f + 0.5 * f ** 3];
+    return [near.reduce((sum, q, k) => sum + w[k] * (t.x[q] - t.tz[q] * d), 0), near.reduce((sum, q, k) => sum + w[k] * (t.z[q] + t.tx[q] * d), 0)];
+  };
   const K: [number, number][] = [[-0.12, 0.004], [0.06, 0.035], [0.45, 0.075], [KERB_WIDTH, 0.05], [KERB_WIDTH + 0.12, -0.06]];
   for (const side of [-1, 1] as const) {
     const kerb = side < 0 ? t.kerbL : t.kerbR;
@@ -453,14 +462,17 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       if (b - a > 3) {
         for (let from = a; from < b; from += CHUNK) {
           add(
-            strip(from, Math.min(b, from + CHUNK), K.length, (i, c0) => {
+            strip(from * FINE, Math.min(b, from + CHUNK) * FINE, K.length, (at, c0) => {
               const c = side > 0 ? c0 : K.length - 1 - c0;
-              const j = wrap(i, n);
+              const i = at / FINE;
+              const j = i % n;
               const lift = clamp(Math.min(i - a, b - i) / 4, 0, 1);
               const w = K[c][0] * (0.35 + 0.65 * lift);
               const d = side * (half + w);
-              const base = t.y[j] - side * half * t.bank[j] + (groundY(t, j * DS, d) - (t.y[j] - side * half * t.bank[j])) * 0.6;
-              return { p: [t.x[j] - t.tz[j] * d, base + K[c][1] * (0.25 + 0.75 * lift), t.z[j] + t.tx[j] * d], road: [i * DS, Math.max(0, K[c][0]), 0, half] };
+              const edge = groundY(t, j * DS, side * half);
+              const base = edge + (groundY(t, j * DS, d) - edge) * 0.6;
+              const [x, z] = curveAt(j, d);
+              return { p: [x, base + K[c][1] * (0.25 + 0.75 * lift), z], road: [i * DS, Math.max(0, K[c][0]), 0, half] };
             }),
             mats.kerb
           );
@@ -484,11 +496,19 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         for (let a = a0; a <= a1; a++) {
           const k = b * nx + a;
           pos.push(x0 + a * GRID, h[k] - drop[k] - 0.04, z0 + b * GRID);
-          const l = h[b * nx + Math.max(0, a - 1)];
-          const r = h[b * nx + Math.min(nx - 1, a + 1)];
-          const u = h[Math.max(0, b - 1) * nx + a];
-          const v = h[Math.min(nz - 1, b + 1) * nx + a];
-          const e = new THREE.Vector3(l - r, GRID * 2, u - v).normalize();
+          // The slope is taken over a wider patch than one square, so that a bank is lit as a bank and not as folded paper.
+          let sx = 0;
+          let sz = 0;
+          for (let q = -2; q <= 2; q++) {
+            for (let r = 1; r <= 2; r++) {
+              const m = (3 - Math.abs(q)) * r / 90;
+              const row = Math.min(nz - 1, Math.max(0, b + q)) * nx;
+              const col = Math.min(nx - 1, Math.max(0, a + q));
+              sx += m * (h[row + Math.max(0, a - r)] - h[row + Math.min(nx - 1, a + r)]);
+              sz += m * (h[Math.max(0, b - r) * nx + col] - h[Math.min(nz - 1, b + r) * nx + col]);
+            }
+          }
+          const e = new THREE.Vector3(sx, GRID, sz).normalize();
           nor.push(e.x, e.y, e.z);
         }
       }
@@ -878,6 +898,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
 
   // The start gantry and its lights.
   const red: THREE.MeshBasicMaterial[] = [];
+  /** What a camera must not be put behind: where, and how much room it wants. */
+  const clutter: [number, number, number][] = [];
   {
     const truss = (i: number, up: number, depth: number, k: number): V3 => {
       const a = beside(t, i, -1, 0.9, 0);
@@ -887,6 +909,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       for (const p of [a, b]) for (const o of [-0.4, 0.4]) s.pole(p[0] + Math.cos(heading(i)) * o, p[1] - 1, p[2] + Math.sin(heading(i)) * o, 0.11, top - p[1] + 1, STEEL.color, 0.4, 0.8, 6);
       const cx = (a[0] + b[0]) / 2;
       const cz = (a[2] + b[2]) / 2;
+      clutter.push([cx, cz, 105]);
       const across = Math.atan2(b[2] - a[2], b[0] - a[0]);
       const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
       s.box(cx, top - 0.1, cz, across, len + 0.6, depth + 0.2, 0.9, [0.1, 0.1, 0.12], 0.5, 0.3, false);
@@ -970,6 +993,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       // Hoardings on legs, square to an arriving driver.
       const [u0, v0, u1, v1] = hoardingUv((k + 2) % HOARDINGS);
       const p = beside(t, wrap(c.apex + 4, n), outer, 8, 0);
+      clutter.push([p[0], p[2], 15]);
       const a = heading(c.from);
       const y = landAt(p[0], p[2]);
       if (clear(p[0], p[2], 4) && !def.street) {
@@ -1013,6 +1037,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     if (Math.abs(t.k[i]) < 0.002) banner(i, 6, side as 1 | -1, 0.35, street ? 1.0 : 0.98, Math.floor(noise2(i + own, 1.5) * STRIPS), 0.9);
     const p = beside(t, i, -side as 1 | -1, 2.6, 0);
     if (!street && clear(p[0], p[2], 1)) {
+      clutter.push([p[0], p[2], 13]);
       P(i).box(p[0], p[1] - 0.3, p[2], heading(i), 1.7, 1.35, 1.4, [0.5, 0.5, 0.48], 0.7);
       P(i).box(p[0], p[1] + 1.05, p[2], heading(i), 1.72, 0.22, 1.42, [0.62, 0.2, 0.03], 0.7);
       for (const [q, r] of [[-0.8, -0.65], [0.8, -0.65], [0.8, 0.65], [-0.8, 0.65]]) P(i).pole(p[0] + Math.cos(heading(i)) * q - Math.sin(heading(i)) * r, p[1] + 1.2, p[2] + Math.sin(heading(i)) * q + Math.cos(heading(i)) * r, 0.04, 1.1, STEEL.color, 0.5, 0.5, 4);
@@ -1343,7 +1368,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const off = new THREE.Color(0.02, 0.003, 0.003);
   return {
     scene, surfaces: mats, map,
-    leafy: (x, z) => grown.some(p => p.tall > 3 && Math.hypot(p.x - x, p.z - z) < 2 + p.tall * 0.5),
+    leafy: (x, z) => grown.some(p => p.tall > 3 && Math.hypot(p.x - x, p.z - z) < 2 + p.tall * 0.5) || clutter.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r),
     lights(count) {
       red.forEach((m, k) => m.color.copy(k < count ? lit : off));
     },

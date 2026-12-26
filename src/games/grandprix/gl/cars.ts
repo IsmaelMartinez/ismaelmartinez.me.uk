@@ -745,7 +745,8 @@ function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: TH
   // The bones move in the car's own space, where the numbers are small and nothing trembles.
   mesh.bindMode = 'detached';
   mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
+  // At arm's length one step of the shadow map is as wide as a finger: they are lit without it.
+  mesh.receiveShadow = false;
   group.add(mesh);
 
   const arms = [-1, 1].map((side, k) => {

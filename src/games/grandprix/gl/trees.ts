@@ -190,12 +190,13 @@ const SAMPLE = /* glsl */ `
   }`;
 
 /** The light on leaves, whichever way they were drawn: `leaf`, `leafN` in the world, `deep`, `woody`. */
-const light = (sunDir: string): string => /* glsl */ `
+/** Under cloud the light comes from the whole sky and goes a good way into a crown; under the sun the inside of one is dark. */
+const light = (sunDir: string, overcast: boolean): string => /* glsl */ `
   #include <lights_fragment_end>
   // The outer leaves keep the sky and the sun from the inner ones.
   float open_ = 1.0 - deep;
   reflectedLight.directDiffuse *= mix(0.30 + 0.70 * open_, 1.0, woody * 0.5);
-  reflectedLight.indirectDiffuse *= 0.20 + 0.80 * open_ * open_;
+  reflectedLight.indirectDiffuse *= ${overcast ? '0.50 + 0.72 * open_' : '0.24 + 0.78 * open_ * open_'};
   float through = pow(max(dot(normalize(-vViewPosition), (viewMatrix * vec4(${sunDir}, 0.0)).xyz), 0.0), 2.0);
   float backlit = clamp(dot(leafN, -${sunDir}) * 0.6 + 0.4, 0.0, 1.0);
   reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.05 + 0.34 * through * backlit) * vec3(1.15, 1.0, 0.30) * open_ * (1.0 - woody);
@@ -350,7 +351,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
   const FADE = /* glsl */ `
     float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));`;
   const TONE = 'vTone = vec3(0.84 + 0.38 * aKind.z, 0.88 + 0.22 * aKind.z, 0.80 + 0.3 * fract(aKind.z * 7.0));';
-  const damp = wet ? 0.72 : 1;
+  const damp = wet ? 0.86 : 1;
 
   // ---- close to ------------------------------------------------------------------
   const nearVertex = (s: THREE.WebGLProgramParametersWithUniforms, shadow: boolean): void => {
@@ -391,7 +392,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       .replace('#include <alphatest_fragment>', cover(q.samples))
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.62, 0.95, woody);')
-      .replace('#include <lights_fragment_end>', light(sunDir));
+      .replace('#include <lights_fragment_end>', light(sunDir, wet));
   });
   const shadowMaterial = new THREE.MeshDepthMaterial({ alphaTest: 0.5, side: THREE.DoubleSide });
   shadowMaterial.onBeforeCompile = s => {
@@ -444,7 +445,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         diffuseColor = vec4(leaf.rgb * mix(vTone, vec3(0.9), woody) * ${damp.toFixed(2)}, leaf.a);`)
       .replace('#include <alphatest_fragment>', cover(q.samples))
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);')
-      .replace('#include <lights_fragment_end>', light(sunDir));
+      .replace('#include <lights_fragment_end>', light(sunDir, wet));
   });
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   gone.push(quad);

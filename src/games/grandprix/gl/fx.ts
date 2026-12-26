@@ -164,7 +164,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   let rain: THREE.Mesh | null = null;
   const rainU = { time: { value: 0 }, eye: { value: new THREE.Vector3() }, wind: { value: new THREE.Vector3() }, light: { value: light } };
   if (wet) {
-    const count = Math.round(2600 * density);
+    const count = Math.round(3800 * density);
     const g = new THREE.InstancedBufferGeometry();
     g.index = quad.index;
     g.setAttribute('position', quad.getAttribute('position'));
@@ -189,7 +189,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           vA = smoothstep(17.0, 5.0, length(a.xyz)) * smoothstep(0.6, 2.0, -a.z); vQ = position.xy;
           gl_Position = projectionMatrix * c;
         }`,
-      fragmentShader: 'uniform vec3 light; varying float vA; varying vec2 vQ; void main(){ float a = vA * 0.26 * smoothstep(0.5,0.1,abs(vQ.y)); gl_FragColor = vec4(light * 1.25 * a, a * 0.6); }'
+      fragmentShader: 'uniform vec3 light; varying float vA; varying vec2 vQ; void main(){ float a = vA * 0.36 * smoothstep(0.5,0.1,abs(vQ.y)); gl_FragColor = vec4(light * 1.25 * a, a * 0.6); }'
     }));
     rain.frustumCulled = false;
     rain.renderOrder = 8;

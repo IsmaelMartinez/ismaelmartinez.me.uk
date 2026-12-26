@@ -42,7 +42,7 @@ export interface Rig {
   intro(t: Track, c: Racer, u: number): boolean;
   /** From the pit wall while the crew works. `u` runs 0 to 1 over the stop; true on the cut. */
   box(c: Racer, u: number, pits: 1 | -1): boolean;
-  /** Whether a tree stands in the way of a camera put there; set with each circuit. */
+  /** Whether a tree, a bridge or a hoarding stands in the way of a camera put there; set with each circuit. */
   leafy: (x: number, z: number) => boolean;
   snap(): void;
   /** Whether the camera is inside the driver's helmet, wherever the player last chose to sit: the pictures from outside have a driver in them. */
@@ -155,13 +155,13 @@ export function createRig(): Rig {
           return side;
         };
         let side = place();
-        // Not among the branches: further on if there is a gap, and from the air if there is none.
+        // Not among the branches or behind a hoarding: further on if there is a gap, and from the air if there is none.
         const hidden = (): boolean => {
           const i = Math.floor(spot.s / DS) % t.n;
           return rig.leafy(t.x[i] - t.tz[i] * spot.d, t.z[i] + t.tx[i] * spot.d);
         };
-        for (let k = 0; spot.shot === 1 && hidden(); k++) {
-          if (k < 8) spot.s = (spot.s + 7) % L;
+        for (let k = 0; spot.shot < 2 && hidden(); k++) {
+          if (k < 10) spot.s = (spot.s + 7) % L;
           else spot.shot = 2;
           side = place();
         }

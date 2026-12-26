@@ -56,14 +56,19 @@ void main() {
   float drop = 0.0;
   // Beads of rain on the lens.
   if (wet > 0.5) {
-    vec2 g = uv * vec2(res.x / res.y, 1.0) * 11.0;
+    vec2 wide = vec2(res.x / res.y, 1.0) * 8.0;
+    vec2 g = uv * wide;
     vec2 id = floor(g);
     float r = fract(sin(dot(id, vec2(41.7, 289.3))) * 9571.7);
-    float life = fract(time * 0.23 + r * 7.0);
+    float life = fract(time * 0.19 + r * 7.0);
     vec2 c = fract(g) - vec2(0.3 + 0.4 * fract(r * 31.0), 0.3 + 0.4 * fract(r * 57.0) + rush * life * 0.25);
-    float bead = smoothstep(0.17, 0.03, length(c)) * step(0.86, r) * smoothstep(1.0, 0.7, life) * smoothstep(0.0, 0.05, life);
-    uv -= c * bead * 0.05;
-    drop = bead * clamp(0.5 - c.y * 7.0, -0.6, 1.0);
+    float size = mix(0.045, 0.15, pow(fract(r * 173.0), 2.0));
+    c.y *= 0.86;
+    float q = length(c) / size;
+    float bead = smoothstep(1.0, 0.86, q) * step(0.88, r) * smoothstep(1.0, 0.8, life) * smoothstep(0.0, 0.03, life);
+    // Each is a little lens: the whole view stands on its head in it, bright below and dark round the rim.
+    uv = clamp(uv - c / wide * bead * 7.0, 0.002, 0.998);
+    drop = bead * (0.55 * smoothstep(0.6, 1.0, q) + 0.3 * c.y / size - 0.12);
   }
   vec4 here = texture2D(map, uv);
   float z = texture2D(depth, uv).r;
@@ -81,7 +86,7 @@ void main() {
     }
     col /= w;
   }
-  col *= 1.0 - 0.32 * drop;
+  col *= 1.0 - drop;
   vec2 q = uv - 0.5;
   col += texture2D(bloom, uv).rgb * 0.085;
   // Light in the air needs air to be in: none of it falls on what is at arm's length.

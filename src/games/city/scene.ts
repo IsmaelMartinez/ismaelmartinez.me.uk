@@ -102,6 +102,13 @@ const PEOPLE = ['#e5483f', '#2f6fd0', '#f0952b', '#7d5bc4', '#2f9e6a', '#e0588f'
 /** Whether a view-grid cell shows water: rivers, bridges over them, and the open sea. */
 const wet = (c: Cell): boolean => c === 'water' || c === 'bridge' || c === 'sea';
 
+/** One step of the coastline in view tiles, land to its right; `quay` where that land is built on. */
+interface Shore {
+  x: number;
+  y: number;
+  quay: boolean;
+}
+
 interface Walker {
   diag: number;
   x: number;
@@ -145,6 +152,8 @@ export function createCityScene() {
   /** The levels the walkers were last placed for. */
   let peopled = 0;
   let foam: [Pt, Pt][] = [];
+  /** The coast, each loop closed. */
+  let coast: Shore[][] = [];
   let swell: { x: number; y: number; w: number; beat: number; dim: number }[] = [];
   let islets: Pt[] = [];
   /** The country and the sea as last painted, and what they were painted for. */
@@ -232,14 +241,162 @@ export function createCityScene() {
     });
   }
 
-  /** Open country under everything, in one piece: turf does not stop at a plot line. */
+  /**
+   * Walks the edge of the land and draws it as a coast would run: corners worn
+   * round and the line wandering, except where somebody has built up to it or
+   * a bridge comes ashore, which stay square.
+   */
+  function traceCoast(): Shore[][] {
+    interface Edge { ax: number; ay: number; bx: number; by: number; quay: boolean; cell: number }
+    const from = new Map<string, Edge[]>();
+    const built = (vx: number, vy: number) => !['empty', 'tree', 'park', 'rubble'].includes(cell(vx, vy));
+    for (let y = 0; y < dims.h; y++) {
+      for (let x = 0; x < dims.w; x++) {
+        if (wet(cell(x, y))) continue;
+        const quay = built(x, y);
+        for (const [ax, ay, bx, by, nx, ny] of [[x, y, x + 1, y, x, y - 1], [x + 1, y, x + 1, y + 1, x + 1, y], [x + 1, y + 1, x, y + 1, x, y + 1], [x, y + 1, x, y, x - 1, y]]) {
+          if (!wet(cell(nx, ny))) continue;
+          const key = `${ax},${ay}`;
+          from.set(key, [...(from.get(key) ?? []), { ax, ay, bx, by, quay, cell: y * dims.w + x }]);
+        }
+      }
+    }
+    const loops: Shore[][] = [];
+    for (;;) {
+      const first = [...from.values()].find(list => list.length)?.[0];
+      if (!first) return loops;
+      const edges: Edge[] = [];
+      let edge: Edge | undefined = first;
+      while (edge) {
+        edges.push(edge);
+        const here: Edge = edge;
+        const list = from.get(`${here.ax},${here.ay}`)!;
+        list.splice(list.indexOf(here), 1);
+        const onward: Edge[] = from.get(`${here.bx},${here.by}`) ?? [];
+        // Two plots that touch only at a corner stay two pieces of land.
+        edge = onward.find(e => e.cell === here.cell) ?? onward[0];
+      }
+      const hard = edges.map((e, k) => {
+        const next = edges[(k + 1) % edges.length];
+        const around = [[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([dx, dy]) => cell(e.bx + dx, e.by + dy));
+        return e.quay || next.quay || around.includes('bridge');
+      });
+      const line: Shore[] = [];
+      const put = (x: number, y: number, quay: boolean, give: number) => {
+        const dx = (noise2(x * 1.9, y * 1.9, 87) - 0.5) * 0.3 * give;
+        const dy = (noise2(x * 1.9, y * 1.9, 88) - 0.5) * 0.3 * give;
+        line.push({ x: x + dx, y: y + dy, quay });
+      };
+      edges.forEach((e, k) => {
+        const [dx, dy] = [e.bx - e.ax, e.by - e.ay];
+        const next = edges[(k + 1) % edges.length];
+        const before = edges[(k + edges.length - 1) % edges.length];
+        const turns = (p: Edge, q: Edge) => p.bx - p.ax !== q.bx - q.ax || p.by - p.ay !== q.by - q.ay;
+        const [hardStart, hardEnd] = [hard[(k + edges.length - 1) % edges.length], hard[k]];
+        const R = 0.4;
+        const start = turns(before, e) && !hardStart ? R : 0;
+        const end = turns(e, next) && !hardEnd ? 1 - R : 1;
+        for (let q = start; q < end - 0.01; q += (end - start) / 6) {
+          const give = e.quay ? 0 : Math.min(1, hardStart ? q / 0.4 : 1, hardEnd ? (1 - q) / 0.4 : 1);
+          put(e.ax + dx * q, e.ay + dy * q, e.quay, give);
+        }
+        if (end === 1) return;
+        const [nx, ny] = [next.bx - next.ax, next.by - next.ay];
+        for (let n = 0; n < 5; n++) {
+          const u = n / 5;
+          const [p, q] = [(1 - u) ** 2 * R, u * u * R];
+          put(e.bx - dx * p + nx * q, e.by - dy * p + ny * q, false, 1);
+        }
+      });
+      loops.push(line);
+    }
+  }
+
+  function coastPath(g: CanvasRenderingContext2D) {
+    g.beginPath();
+    for (const loop of coast) {
+      loop.forEach((s, k) => {
+        const p = P(s.x, s.y);
+        if (k) g.lineTo(p.x, p.y);
+        else g.moveTo(p.x, p.y);
+      });
+      g.closePath();
+    }
+  }
+
+  /** The land in one piece: the step down to the water, turf over it, and sand round its edge. */
   function paintCountry(g: CanvasRenderingContext2D) {
     if (!turfArt) return;
+    coast = traceCoast();
+    const cold = season === 3;
+    const near: [Pt, Pt, boolean, number, number][] = [];
+    coast.forEach((loop, l) => loop.forEach((s, k) => {
+      const e = loop[(k + 1) % loop.length];
+      const a = P(s.x, s.y);
+      const b = P(e.x, e.y);
+      // Land lies to the right, so what runs leftwards faces the eye.
+      if (b.x >= a.x - 0.02) return;
+      const slope = Math.max(-1, Math.min(1, ((b.y - a.y) / (a.x - b.x)) * 2));
+      near.push([a, b, s.quay, 0.89 - slope * 0.11, l * 400 + k]);
+    }));
+    for (const [a, b, quay, light, salt] of near) {
+      const strip = (from: number, to: number, color: string) =>
+        quad(g, [{ x: a.x + 0.25, y: a.y + from }, { x: b.x - 0.25, y: b.y + from }, { x: b.x - 0.25, y: b.y + to }, { x: a.x + 0.25, y: a.y + to }], shadeColor(color, light));
+      if (quay) {
+        strip(-0.3, DROP + 1, '#b9bec4');
+        strip(-0.3, 1.4, '#e9e7df');
+        strip(DROP - 0.8, DROP + 1, '#8f9ba3');
+        g.fillStyle = 'rgba(60, 70, 85, 0.32)';
+        g.fillRect(a.x - 0.25, a.y + 1.4, 0.5, DROP - 0.6);
+      } else {
+        strip(-0.3, DROP + 1, cold ? '#cfc9b8' : '#dcb981');
+        strip(DROP - 2, DROP + 1, cold ? '#9d9788' : '#b48856');
+        if (hash01(salt, 316) < 0.13) {
+          const r = 1.2 + hash01(salt, 317) * 1.4;
+          const [x, y] = [a.x, a.y + DROP + 1.4];
+          quad(g, [{ x: x - r, y }, { x: x - r * 0.6, y: y - r * 1.1 }, { x: x + r * 0.5, y: y - r * 1.2 }, { x: x + r, y }], '#838c96');
+          quad(g, [{ x: x - r * 0.6, y: y - r * 1.1 }, { x: x + r * 0.5, y: y - r * 1.2 }, { x: x + r * 0.2, y: y - r * 0.6 }, { x: x - r * 0.7, y: y - r * 0.4 }], '#c3cad1');
+        }
+      }
+      addFoam({ x: a.x, y: a.y + DROP + 1 }, { x: b.x, y: b.y + DROP + 1 });
+    }
     g.save();
-    landPath(g, type => !wet(type));
+    coastPath(g);
     g.clip();
     g.drawImage(turfArt.image, 0, 0, CANVAS_W, CANVAS_H);
+    // Everywhere but the built plots, whose edge is a quay.
+    landPath(g, type => !wet(type) && !['empty', 'tree', 'park', 'rubble'].includes(type));
+    g.rect(0, 0, CANVAS_W, CANVAS_H);
+    g.clip('evenodd');
+    // Sand up to a wandering line, with the grass thinning into it.
+    for (const [tone, wide] of [[cold ? '#d3ddd9' : '#c9cf7e', 8.4], [cold ? '#eceae0' : SAND, 6.6], [cold ? '#f8f7f0' : '#fcf0c6', 2.2]] as const) {
+      g.fillStyle = tone;
+      g.beginPath();
+      for (const loop of coast) {
+        for (const s of loop) {
+          if (s.quay) continue;
+          const p = P(s.x, s.y);
+          const r = wide * (wide < 3 ? 1 : 0.55 + noise2(s.x * 2.1, s.y * 2.1, 81) * 0.95);
+          g.moveTo(p.x + r, p.y);
+          g.ellipse(p.x, p.y, r, r * 0.66, 0, 0, Math.PI * 2);
+        }
+      }
+      g.fill();
+    }
     g.restore();
+  }
+
+  /** Keeps a stretch of waterline for the wash, unless nearer land or a bridge hides it. */
+  function addFoam(a: Pt, b: Pt) {
+    const open = (x: number, y: number) => {
+      const p = (x - frame!.view.originX) / HALF_W;
+      const q = (y - ORIGIN_Y) / HALF_H;
+      const c = cell(Math.floor((p + q) / 2), Math.floor((q - p) / 2));
+      return c === 'water' || c === 'sea';
+    };
+    const x = (a.x + b.x) / 2;
+    const y = (a.y + b.y) / 2;
+    if (open(x, y + 0.6) && open(x, y + 5)) foam.push([a, b]);
   }
 
   /** Wear and grit over whatever is paved. */
@@ -248,7 +405,7 @@ export function createCityScene() {
     landPath(g, type => isRoad(type) || !(type === 'empty' || type === 'tree' || type === 'park' || type === 'water' || type === 'res'));
     g.clip();
     g.globalCompositeOperation = 'overlay';
-    g.globalAlpha = 0.55;
+    g.globalAlpha = 0.26;
     g.drawImage(gritGrain(CANVAS_W, CANVAS_H), 0, 0, CANVAS_W, CANVAS_H);
     g.restore();
   }
@@ -390,41 +547,13 @@ export function createCityScene() {
       paintBridge(g, vx, vy);
       return;
     }
-    const sides = [cell(vx - 1, vy), cell(vx + 1, vy), cell(vx, vy - 1), cell(vx, vy + 1)].map(wet);
     const paved = tile.type === 'road' || (tile.type !== 'empty' && tile.type !== 'tree' && tile.type !== 'park' && tile.type !== 'rubble');
-    paintBank(g, vx, vy, sides, paved);
 
     if (isRoad(tile.type)) {
       paintRoad(g, vx, vy, i, 0);
       return;
     }
     if (!paved) {
-      const beach = (from: Pt, to: Pt, inX: number, inY: number) => {
-        // Sand up to a wandering line, damp where it meets the water.
-        for (const [tone, wide] of [[season === 3 ? '#d9dcd2' : shadeColor(SAND, 0.93), 0.2], [season === 3 ? '#eceae0' : SAND, 0.15]] as const) {
-          const a = P(from.x, from.y);
-          const b = P(to.x, to.y);
-          g.fillStyle = tone;
-          g.beginPath();
-          g.moveTo(a.x, a.y);
-          g.lineTo(b.x, b.y);
-          for (let k = 6; k >= 0; k--) {
-            const q = k / 6;
-            const x = from.x + (to.x - from.x) * q;
-            const y = from.y + (to.y - from.y) * q;
-            // Rolled from where it lies, so the line meets itself at a plot's end.
-            const deep = wide * (0.62 + noise2(x * 2.6 + inX * 3, y * 2.6 + inY * 5, 81) * 0.95);
-            const p = P(x + inX * deep, y + inY * deep);
-            g.lineTo(p.x, p.y);
-          }
-          g.closePath();
-          g.fill();
-        }
-      };
-      if (sides[0]) beach({ x: vx, y: vy }, { x: vx, y: vy + 1 }, 1, 0);
-      if (sides[1]) beach({ x: vx + 1, y: vy }, { x: vx + 1, y: vy + 1 }, -1, 0);
-      if (sides[2]) beach({ x: vx, y: vy }, { x: vx + 1, y: vy }, 0, 1);
-      if (sides[3]) beach({ x: vx, y: vy + 1 }, { x: vx + 1, y: vy + 1 }, 0, -1);
       paintMeadow(g, vx, vy, i, tile.type === 'empty');
     }
     if (tile.type === 'rubble') rect(g, vx + 0.02, vy + 0.02, vx + 0.98, vy + 0.98, season === 3 ? '#cfcdd0' : '#b5a48f');
@@ -443,71 +572,21 @@ export function createCityScene() {
       if (tile.level === 0) paintPlot(g, vx, vy, i, tile.type);
       else paintLot(g, vx, vy, tile.type);
     } else if (paved) paintLot(g, vx, vy, 'com');
-    if (tile.type !== 'empty') return;
-    // What a builder places by: a peg where four plots meet, not a drawn grid.
-    const n = P(vx, vy);
-    g.fillStyle = season === 3 ? 'rgba(60, 96, 140, 0.34)' : 'rgba(24, 66, 30, 0.34)';
-    g.beginPath();
-    g.ellipse(n.x, n.y, 1.1, 0.6, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-
-  /** The cut edge of the land where it meets water on a near side. */
-  function paintBank(g: CanvasRenderingContext2D, vx: number, vy: number, sides: boolean[], stone: boolean) {
-    const faces: [boolean, Pt, Pt, number][] = [
-      [sides[3], P(vx, vy + 1), P(vx + 1, vy + 1), 1],
-      [sides[1], P(vx + 1, vy + 1), P(vx + 1, vy), 0.78]
-    ];
-    for (const [open, a, b, light] of faces) {
-      if (!open) continue;
-      const strip = (from: number, to: number, color: string) =>
-        quad(g, [{ x: a.x, y: a.y + from }, { x: b.x, y: b.y + from }, { x: b.x, y: b.y + to }, { x: a.x, y: a.y + to }], shadeColor(color, light));
-      if (stone) {
-        strip(0, DROP + 1, '#b9bec4');
-        strip(0, 1.4, '#e4e2da');
-        g.strokeStyle = 'rgba(60, 70, 85, 0.3)';
-        g.lineWidth = 0.5;
-        g.beginPath();
-        for (let k = 1; k < 5; k++) {
-          const x = a.x + ((b.x - a.x) * k) / 5;
-          const y = a.y + ((b.y - a.y) * k) / 5;
-          g.moveTo(x, y + 1.4);
-          g.lineTo(x, y + DROP + 1);
-        }
-        g.stroke();
-      } else {
-        strip(0, DROP + 1, '#b27f50');
-        strip(1.6, 2.6, '#c9975f');
-        strip(DROP - 1.9, DROP + 1, '#83593a');
-        // Stones and hollows in the cut, and the turf hanging over it unevenly.
-        for (let k = 0; k < 9; k++) {
-          const salt = Math.round(a.x * 3 + a.y * 7);
-          const q = (k + hash01(k, salt)) / 9;
-          const x = a.x + (b.x - a.x) * q;
-          const y = a.y + (b.y - a.y) * q;
-          if (k % 3 === 0) {
-            const r = 0.9 + hash01(k, salt + 1) * 1.3;
-            quad(g, [{ x: x - r, y: y + DROP + 0.9 }, { x: x - r * 0.5, y: y + DROP - r }, { x: x + r * 0.6, y: y + DROP - r * 0.9 }, { x: x + r, y: y + DROP + 0.9 }], shadeColor('#a59a8c', light));
-          }
-          g.fillStyle = shadeColor(season === 3 ? '#ffffff' : TUFT[season], light);
-          g.beginPath();
-          g.ellipse(x, y + 0.2, 2.2, 0.9 + hash01(k, salt + 2) * 1.5, 0, 0, Math.PI * 2);
-          g.fill();
-        }
-      }
-      foam.push([{ x: a.x, y: a.y + DROP + 1 }, { x: b.x, y: b.y + DROP + 1 }]);
-    }
   }
 
   function paintMeadow(g: CanvasRenderingContext2D, vx: number, vy: number, i: number, open: boolean) {
     // Taller grass comes in stands, thick here and absent there.
+    const [west, east, north, south] = [cell(vx - 1, vy), cell(vx + 1, vy), cell(vx, vy - 1), cell(vx, vy + 1)].map(wet);
+    const inland = (x: number, y: number) => !((west && x < 0.3) || (east && x > 0.7) || (north && y < 0.3) || (south && y > 0.7));
     const stand = Math.max(0, Math.round((noise2((i % CITY_W) / 2.3, Math.floor(i / CITY_W) / 2.3, 111) - 0.42) * (season === 3 ? 4 : 15)));
     for (const [tone, dx] of [[shadeColor(TUFT[season], 0.84), 0.5], [season === 3 ? '#c4bfa9' : shadeColor(TUFT[season], 1.16), 0]] as const) {
       g.strokeStyle = tone;
       g.lineWidth = 0.6;
       g.beginPath();
       for (let k = 0; k < stand; k++) {
-        const c = P(vx + 0.08 + hash01(i, 110 + k) * 0.84, vy + 0.08 + hash01(i, 120 + k) * 0.84);
+        const [fx, fy] = [0.08 + hash01(i, 110 + k) * 0.84, 0.08 + hash01(i, 120 + k) * 0.84];
+        if (!inland(fx, fy)) continue;
+        const c = P(vx + fx, vy + fy);
         const tall = 1.4 + hash01(i, 126 + k) * 1.3;
         for (const lean of [-1.1, -0.2, 0.9]) {
           g.moveTo(c.x + dx, c.y);
@@ -735,7 +814,8 @@ export function createCityScene() {
       g.quadraticCurveTo(m.x, m.y, r.x, r.y);
       g.closePath();
       g.fill();
-      foam.push([at(0, DROP + 1), at(0.16, DROP + 1)], [at(0.84, DROP + 1), at(1, DROP + 1)]);
+      addFoam(at(0, DROP + 1), at(0.16, DROP + 1));
+      addFoam(at(0.84, DROP + 1), at(1, DROP + 1));
     });
     paintRoad(g, vx, vy, 0, 0.01);
     const rail = (a: Pt, b: Pt) => {
@@ -1140,69 +1220,121 @@ export function createCityScene() {
     });
   }
 
+  interface Boat { tx: number; ty: number; dx: number; dy: number; behind: boolean }
   /** Boats circle the island on a rounded track three tiles out. */
-  function boatAt(n: number): { p: Pt; dir: number; behind: boolean } {
+  function boatAt(n: number): Boat {
     const d = 2.4 + (n % 2) * 1.8;
     const w = CITY_W + d * 2;
     const h = CITY_H + d * 2;
     const loop = 2 * (w + h);
-    const s = (((t * [0.42, 0.3, 0.55, 0.36][n] * (n % 2 ? -1 : 1) + n * loop * 0.27 + 14) % loop) + loop) % loop;
-    const world = (q: number): [number, number] => {
-      if (q < w) return [q - d, -d];
-      if (q < w + h) return [CITY_W + d, q - w - d];
-      if (q < 2 * w + h) return [CITY_W + d - (q - w - h), CITY_H + d];
-      return [-d, CITY_H + d - (q - 2 * w - h)];
+    const way = n % 2 ? -1 : 1;
+    const s = t * [0.42, 0.3, 0.55, 0.36][n] * way + n * loop * 0.27 + 14;
+    const track = (at: number): Pt => {
+      const q = ((at % loop) + loop) % loop;
+      const [x, y] =
+        q < w ? [q - d, -d] : q < w + h ? [CITY_W + d, q - w - d] : q < 2 * w + h ? [CITY_W + d - (q - w - h), CITY_H + d] : [-d, CITY_H + d - (q - 2 * w - h)];
+      const p = rotatePoint(x, y, CITY_W, CITY_H, frame!.rotation);
+      return { x: p.tx, y: p.ty };
     };
-    const v = (q: number) => {
-      const [x, y] = world(((q % loop) + loop) % loop);
-      return rotatePoint(x, y, CITY_W, CITY_H, frame!.rotation);
+    // Averaged along the track, a square corner becomes a turn a boat can make.
+    const eased = (at: number): Pt => {
+      const sum = { x: 0, y: 0 };
+      for (let k = -4; k <= 4; k++) {
+        const p = track(at + k * 0.4);
+        sum.x += p.x / 9;
+        sum.y += p.y / 9;
+      }
+      return sum;
     };
-    const here = v(s);
-    const ahead = v(s + (n % 2 ? -0.2 : 0.2));
-    const p = P(here.tx, here.ty, -DROP);
-    return { p, dir: P(ahead.tx, ahead.ty).x >= p.x ? 1 : -1, behind: here.tx < 0 || here.ty < 0 };
+    const here = eased(s);
+    const ahead = eased(s + way * 0.3);
+    const long = Math.hypot(ahead.x - here.x, ahead.y - here.y) || 1;
+    return { tx: here.x, ty: here.y, dx: (ahead.x - here.x) / long, dy: (ahead.y - here.y) / long, behind: here.x < 0 || here.y < 0 };
   }
 
-  function drawBoat(ctx: CanvasRenderingContext2D, n: number, p: Pt, dir: number) {
-    const bob = Math.sin(t * 1.7 + n) * 0.6;
-    ctx.save();
-    ctx.translate(p.x, p.y + bob);
-    ctx.scale(dir, 1);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-9, 1.6);
-    ctx.quadraticCurveTo(-15, 1.4, -21, 3);
-    ctx.moveTo(-9, 0);
-    ctx.quadraticCurveTo(-16, -1.4, -23, -1);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(16, 80, 130, 0.3)';
-    ctx.beginPath();
-    ctx.ellipse(0, 2.4, 11, 2.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (n < 2) {
-      quad(ctx, [{ x: -8, y: -2.6 }, { x: 10, y: -3 }, { x: 6.4, y: 2.2 }, { x: -6.4, y: 2.2 }], n ? '#2f6fd0' : '#ffffff');
-      quad(ctx, [{ x: -8, y: -2.6 }, { x: 10, y: -3 }, { x: 9, y: -1.6 }, { x: -7.6, y: -1.4 }], n ? '#ffffff' : '#e5483f');
-      ctx.fillStyle = '#8a6347';
-      ctx.fillRect(-0.5, -21, 1, 18.4);
-      quad(ctx, [{ x: -1.2, y: -20 }, { x: -1.2, y: -4 }, { x: -8.4, y: -4 }], n ? '#ffd84d' : '#ff8a5c');
-      quad(ctx, [{ x: 1, y: -18.6 }, { x: 1, y: -4 }, { x: 8.6, y: -4 }], '#ffffff');
-    } else {
-      // Working boat: wheelhouse, funnel and a stack of deck cargo.
-      quad(ctx, [{ x: -12, y: -3.4 }, { x: 13, y: -4.4 }, { x: 9.4, y: 2.4 }, { x: -10.6, y: 2.4 }], n === 2 ? '#e2503c' : '#2f9e8a');
-      quad(ctx, [{ x: -12, y: -3.4 }, { x: 13, y: -4.4 }, { x: 12, y: -2.8 }, { x: -11.8, y: -2 }], '#ffffff');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-9, -10, 8, 7);
-      ctx.fillStyle = '#5fa9cf';
-      ctx.fillRect(-8, -8.8, 6, 2.2);
-      ctx.fillStyle = '#ffcf4a';
-      ctx.fillRect(-7.4, -13.6, 2.8, 3.6);
-      ['#f0952b', '#4f93c9', '#5aa86a'].forEach((c, k) => {
-        ctx.fillStyle = c;
-        ctx.fillRect(1 + k * 3.2, -7.4, 3, 3.6);
-      });
+  /** A hull and what stands on it, in the city's own projection: `u` runs to the bow, `v` to one side. */
+  function drawBoat(ctx: CanvasRenderingContext2D, n: number, boat: Boat) {
+    const bob = Math.sin(t * 1.7 + n) * 0.5;
+    const at = (u: number, v: number, z: number) => P(boat.tx + boat.dx * u - boat.dy * v, boat.ty + boat.dy * u + boat.dx * v, z - DROP + (z > 0 ? bob : 0));
+    const cargo = n > 1;
+    const L = cargo ? 0.5 : 0.34;
+    const B = cargo ? 0.15 : 0.11;
+    // The wake opens from the bow, and the screw leaves a pale road astern.
+    const wash = (pts: [number, number][], alpha: number) => quad(ctx, pts.map(([u, v]) => at(u, v, 0)), `rgba(255, 255, 255, ${alpha})`);
+    for (const side of [-1, 1]) {
+      wash([[L * 0.9, side * B * 0.2], [-L * 1.2, side * B * 1.9], [-L * 1.2, side * B * 1.45]], 0.75);
+      wash([[-L * 1.2, side * B * 1.9], [-L * 3.4, side * B * 3.6], [-L * 1.2, side * B * 1.45]], 0.4);
     }
-    ctx.restore();
+    wash([[-L * 0.9, -B * 0.7], [-L * 0.9, B * 0.7], [-L * 2.6, B * 0.5], [-L * 4, 0], [-L * 2.6, -B * 0.5]], 0.26);
+    quad(ctx, [at(L, 0, 0), at(L * 0.4, B * 1.15, 0), at(-L, B * 1.1, 0), at(-L, -B * 1.1, 0), at(L * 0.4, -B * 1.15, 0)].map(p => ({ x: p.x + 2, y: p.y + 1.6 })), 'rgba(10, 60, 110, 0.3)');
+
+    // Faces wound one way on screen face the eye.
+    const face = (pts: Pt[], color: string) => {
+      let area = 0;
+      pts.forEach((p, k) => {
+        const q = pts[(k + 1) % pts.length];
+        area += p.x * q.y - q.x * p.y;
+      });
+      if (area > 0) quad(ctx, pts, color);
+    };
+    const shine = (p: Pt, q: Pt) => 0.9 + Math.max(-0.16, Math.min(0.1, (p.y - q.y) * 0.03));
+    const solid = (ring: [number, number][], z0: (u: number) => number, z1: (u: number) => number, color: string, top: string, flare = 1) => {
+      ring.forEach(([u, v], k) => {
+        const [u2, v2] = ring[(k + 1) % ring.length];
+        const a = at(u * flare, v * flare, z0(u));
+        const b = at(u2 * flare, v2 * flare, z0(u2));
+        face([at(u, v, z1(u)), at(u2, v2, z1(u2)), b, a], shadeColor(color, shine(a, b)));
+      });
+      quad(ctx, ring.map(([u, v]) => at(u, v, z1(u))), top);
+    };
+    const block = (u0: number, u1: number, v: number, z0: number, z1: number, color: string, top = shadeColor(color, 1.12)) =>
+      solid([[u0, -v], [u1, -v], [u1, v], [u0, v]], () => z0, () => z1, color, top);
+    const ring: [number, number][] = [[-L, -B * 0.8], [-L * 0.4, -B], [L * 0.35, -B], [L * 0.75, -B * 0.6], [L, 0], [L * 0.75, B * 0.6], [L * 0.35, B], [-L * 0.4, B], [-L, B * 0.8]];
+    const sheer = (h: number) => (u: number) => h + Math.max(0, u / L) ** 2 * h * 0.55;
+    const paint = ['#ffffff', '#2f6fd0', '#e2503c', '#2f9e8a'][n];
+    if (!cargo) {
+      solid(ring, () => 0.1, sheer(3.2), paint, '#ffffff', 0.86);
+      quad(ctx, ring.map(([u, v]) => at(u * 0.86, v * 0.72, sheer(3.2)(u))), '#d9a066');
+      block(-L * 0.1, L * 0.34, B * 0.42, 3.2, 5, '#ffffff');
+      const mast = L * 0.2;
+      const foot = at(mast, 0, 3);
+      const peak = at(mast, 0, 25);
+      // Both sails belly to leeward of the mast.
+      const sail = (a: Pt, b: Pt, belly: Pt, color: string) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.quadraticCurveTo(belly.x, belly.y, peak.x, peak.y + 1);
+        ctx.closePath();
+        ctx.fill();
+      };
+      sail(at(mast, 0, 6), at(-L * 0.95, B * 0.5, 6.4), at(-L * 0.6, B * 1.5, 14), n ? '#ffd84d' : '#ff8a5c');
+      sail(at(mast, 0, 6), at(-L * 0.3, B * 0.24, 6.2), at(-L * 0.12, B * 0.5, 14), n ? '#ffe68a' : '#ffab85');
+      sail(at(mast + L * 0.1, 0, 6), at(L * 0.96, 0, 5.4), at(L * 0.75, B * 1.2, 12), '#ffffff');
+      ctx.strokeStyle = '#7a5539';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(foot.x, foot.y);
+      ctx.lineTo(peak.x, peak.y);
+      ctx.stroke();
+      return;
+    }
+    solid(ring, () => 0.1, sheer(4.4), paint, '#ffffff', 0.9);
+    quad(ctx, ring.map(([u, v]) => at(u * 0.92, v * 0.8, sheer(4.4)(u) - 0.2)), '#9db0b8');
+    const parts: [number, () => void][] = [
+      [-L * 0.62, () => {
+        block(-L * 0.86, -L * 0.42, B * 0.62, 4.4, 9.4, '#ffffff');
+        block(-L * 0.8, -L * 0.48, B * 0.56, 9.4, 12.2, '#5fa9cf', '#ffffff');
+        block(-L * 0.78, -L * 0.62, B * 0.22, 12.2, 15.6, '#ffcf4a', '#3f4754');
+      }],
+      ...(['#f0952b', '#4f93c9', '#5aa86a'] as const).map((c, k): [number, () => void] => [
+        -L * 0.24 + k * L * 0.3,
+        () => block(-L * 0.36 + k * L * 0.3, -L * 0.1 + k * L * 0.3, B * 0.68, 4.4, k === 1 ? 10 : 7.4, c)
+      ])
+    ];
+    const toEye = boat.dx + boat.dy;
+    parts.sort((a, b) => (a[0] - b[0]) * toEye).forEach(([, draw]) => draw());
   }
 
   /** Soft round blot, baked once: cloud shadow, firelight. */
@@ -1403,6 +1535,20 @@ export function createCityScene() {
   function drawCursor(ctx: CanvasRenderingContext2D, i: number, valid: boolean, tool: string) {
     if (!frame) return;
     const v = rotateTile(i % CITY_W, Math.floor(i / CITY_W), CITY_W, CITY_H, frame.rotation);
+    // What a builder places by: pegs where open plots meet, and only round the hand that is placing.
+    ctx.fillStyle = season === 3 ? '#4d7ea8' : '#ffffff';
+    for (let y = v.y - 3; y <= v.y + 4; y++) {
+      for (let x = v.x - 3; x <= v.x + 4; x++) {
+        const far = Math.hypot(x - v.x - 0.5, y - v.y - 0.5);
+        if (far > 3.7 || [cell(x, y), cell(x - 1, y), cell(x, y - 1), cell(x - 1, y - 1)].some(c => c !== 'empty')) continue;
+        const n = P(x, y);
+        ctx.globalAlpha = 0.75 * (1 - far / 3.9);
+        ctx.beginPath();
+        ctx.ellipse(n.x, n.y, 1.5, 0.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
     rect(ctx, v.x, v.y, v.x + 1, v.y + 1, valid ? 'rgba(255, 255, 255, 0.5)' : 'rgba(229, 48, 31, 0.42)');
     const civic = tool === 'power' || tool === 'park' || tool === 'school' || tool === 'firehouse' || tool === 'police';
     if (valid && civic) {
@@ -1458,7 +1604,7 @@ export function createCityScene() {
     if (next.crack) drawCrack(ctx, next.crack.idx, next.crack.fade);
     drawWaterLife(ctx);
     const boats = [0, 1, 2, 3].map(boatAt);
-    boats.forEach((b, n) => b.behind && drawBoat(ctx, n, b.p, b.dir));
+    boats.forEach((b, n) => b.behind && drawBoat(ctx, n, b));
 
     // Lamps, signs, cars and people go in with their own diagonal, so only what is nearer hides them.
     const street: (() => void)[][] = Array.from({ length: CITY_W + CITY_H - 1 }, () => []);
@@ -1506,7 +1652,7 @@ export function createCityScene() {
     });
     street[lastDiag].forEach(d => d());
 
-    boats.forEach((b, n) => !b.behind && drawBoat(ctx, n, b.p, b.dir));
+    boats.forEach((b, n) => !b.behind && drawBoat(ctx, n, b));
     drawSky(ctx);
     // Above everything, so no roof or cloud hides what needs fixing.
     for (const a of alerts) drawBadge(ctx, a.x, a.y, a.powered, a.i);

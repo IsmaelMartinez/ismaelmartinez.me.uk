@@ -1363,17 +1363,23 @@ function rubble(k: Painter, v: number) {
   k.g.fill();
   // Two back walls still up, broken off in steps, with the sky in a window.
   const wall = cycle(['#c98670', '#cfc3ab', '#a3adb8'], v);
-  const steps = [9, 9, 6, 7.5, 3, 4.5, 1.5];
+  // What stands is a low shell, one tall corner, or a gable with its chimney.
+  const shape = v % 3;
+  const steps = [[9, 9, 6, 7.5, 3, 4.5, 1.5], [21, 19, 19, 11, 8, 3, 2], [6, 9, 12, 15, 11, 6, 2]][shape];
   const broken = (side: boolean) => {
     const at = (q: number, z: number) => (side ? k.pt(0.14, 0.14 + q * 0.62, z) : k.pt(0.14 + q * 0.62, 0.14, z));
     const pts = [at(0, 0)];
     steps.forEach((h, n) => pts.push(at(n / 7, h + (n + v) % 2), at((n + 1) / 7, h + (n + v) % 2)));
     pts.push(at(1, 0));
     k.poly(pts, shadeColor(wall, side ? 0.72 : 0.98));
-    k.poly([at(0.16, 3), at(0.3, 3), at(0.3, 6), at(0.16, 6)], 'rgb(70, 62, 68)');
+    const holes = shape === 1 ? [[0.12, 3], [0.12, 11], [0.32, 11]] : shape === 2 ? [[0.36, 3], [0.36, 8.4]] : [[0.16, 3]];
+    for (const [q, z] of holes) k.poly([at(q, z), at(q + 0.13, z), at(q + 0.13, z + 3.4), at(q, z + 3.4)], 'rgb(70, 62, 68)');
+    // A course of brick or a floor's edge, torn off with the wall.
+    if (shape === 1) k.line(at(0, 9), at(0.5, 9), shadeColor(wall, side ? 0.5 : 0.7), 1);
   };
   broken(true);
   broken(false);
+  if (shape === 2) k.solid(k.box(0.15, 0.15, 0.29, 0.29, 0, 20), '#a85a44', '#5a3a34');
   for (let n = 0; n < 12; n++) {
     const x = 0.26 + hash01(n, v + 71) * 0.54;
     const y = 0.3 + hash01(n, v + 72) * 0.5;

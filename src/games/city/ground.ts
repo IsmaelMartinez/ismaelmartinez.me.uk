@@ -1,34 +1,27 @@
 /**
  * What Microcity's map lies on, painted as land and water rather than as
- * tiles: turf and paving with a grain of their own that runs straight across
- * plot lines, and a sea that shoals up to every shore.
+ * tiles: turf that runs straight across plot lines, and a sea that shoals up
+ * to every shore. Both are soft colour with clean marks drawn over it; an
+ * embossed grain was tried and made the buildings look pasted on.
  *
- * The slow parts (the grain, the swell) are worked out once a page. What a
- * season or an edit to the map changes is coarse colour, made small and scaled
- * up, so a rebuild stays cheap.
+ * What a season or an edit to the map changes is coarse colour, made small and
+ * scaled up, so a rebuild stays cheap.
  */
-import { fbm, noise2, pixelBake, ramp, ridged, smooth, surfaceBake, tones, type Rgb } from '../engine';
+import { fbm, hash01, noise2, pixelBake, ramp, smooth, tones, type Rgb } from '../engine';
 import type { Season } from './sprites';
-
-let turfGrain: HTMLCanvasElement | null = null;
-/** Grass seen from above and at a slant: clumps, and the blades in them. Mid
- *  grey, to be laid over a colour with `overlay`. */
-function grassGrain(w: number, h: number): HTMLCanvasElement {
-  return (turfGrain ??= surfaceBake(
-    w, h, 1.5,
-    (x, y) => fbm(x / 9, y / 4.6, 3, 11) * 5 + noise2(x / 0.9, y / 2.1, 14) * 1.5 + ridged(x / 38, y / 19, 2, 17) * 5,
-    (x, y, plot, high, across, down) => {
-      const g = Math.max(52, Math.min(214, 124 + (across * 0.4 - down * 0.55) * 40 + (high - 5.2) * 7 + (noise2(x * 1.4, y * 1.4, 19) - 0.5) * 16));
-      plot([g, g, g], 1);
-    }
-  ));
-}
 
 const TURF: Record<Season, Rgb[]> = {
   0: tones('#5da546', '#78bf50', '#93d160', '#b2df76'),
   1: tones('#4f9a3e', '#69b346', '#84c553', '#a9d468'),
   2: tones('#a98a3a', '#c6a645', '#d8bf57', '#b9b24e'),
   3: tones('#c3d8ea', '#dbe8f3', '#ebf3f9', '#ffffff')
+};
+
+const FLECK: Record<Season, [string, string]> = {
+  0: ['#aede74', '#67ab4c'],
+  1: ['#9fd066', '#589e42'],
+  2: ['#e6d27c', '#a98838'],
+  3: ['#ffffff', '#c4d8e8']
 };
 
 /** The country itself, before anything is built on it. */
@@ -49,9 +42,25 @@ export function turf(w: number, h: number, dpr: number, season: Season): HTMLCan
   });
   c.imageSmoothingQuality = 'high';
   c.drawImage(wash, 0, 0, image.width, image.height);
-  c.globalCompositeOperation = 'overlay';
-  c.globalAlpha = season === 3 ? 0.5 : 0.78;
-  c.drawImage(grassGrain(w, h), 0, 0, image.width, image.height);
+  // Blades, in small sprigs of a lighter and a darker green.
+  c.scale(dpr, dpr);
+  c.lineCap = 'round';
+  c.lineWidth = 0.5;
+  const sprigs = season === 3 ? 500 : 1700;
+  for (const [salt, tone] of [[0, FLECK[season][0]], [1, FLECK[season][1]]] as const) {
+    c.strokeStyle = tone;
+    c.beginPath();
+    for (let k = salt; k < sprigs; k += 2) {
+      const x = hash01(k, 21) * w;
+      const y = hash01(k, 22) * h;
+      const tall = 1.2 + hash01(k, 23) * 1.3;
+      for (const lean of [-0.8, 0, 0.8]) {
+        c.moveTo(x + lean * 0.7, y);
+        c.lineTo(x + lean * 1.5, y - tall * (lean ? 0.75 : 1));
+      }
+    }
+    c.stroke();
+  }
   return image;
 }
 
@@ -62,21 +71,6 @@ export function gritGrain(w: number, h: number): HTMLCanvasElement {
     const g = 128 + (noise2(x * 1.5, y * 1.9, 31) - 0.5) * 46 + (fbm(x / 26, y / 13, 3, 34) - 0.5) * 74;
     plot([g, g, g], 1);
   }));
-}
-
-let swellGrain: HTMLCanvasElement | null = null;
-function waves(w: number, h: number): HTMLCanvasElement {
-  return (swellGrain ??= surfaceBake(
-    w, h, 1.25,
-    (x, y) => {
-      const bend = fbm(x / 130, y / 80, 2, 51) * 46;
-      return fbm((x + bend) / 34, (y + bend * 0.5) / 9, 4, 53) * 9 + ridged((x - bend) / 15, (y + bend * 0.4) / 5.4, 2, 57) * 1.6;
-    },
-    (_x, _y, plot, high, across, down) => {
-      const g = Math.max(70, Math.min(236, 122 + (across * 0.25 - down * 1) * 26 + (high - 4.6) * 9));
-      plot([g, g, g], 1);
-    }
-  ));
 }
 
 const SEA: Record<'warm' | 'cold', Rgb[]> = {
@@ -136,9 +130,25 @@ export function sea(w: number, h: number, dpr: number, winter: boolean, land: (x
   });
   c.imageSmoothingQuality = 'high';
   c.drawImage(wash, 0, 0, image.width, image.height);
-  c.globalCompositeOperation = 'overlay';
-  c.globalAlpha = 0.6;
-  c.drawImage(waves(w, h), 0, 0, image.width, image.height);
+  // Swell: long shallow curves, dark in the trough and pale on the back, that
+  // shorten and close up towards the shore.
+  c.scale(dpr, dpr);
+  for (const [salt, tone] of [[0, winter ? 'rgba(20, 74, 112, 0.2)' : 'rgba(10, 84, 150, 0.2)'], [1, 'rgba(190, 244, 250, 0.26)']] as const) {
+    c.fillStyle = tone;
+    c.beginPath();
+    for (let k = salt; k < 1500; k += 2) {
+      const x = hash01(k, 71) * w;
+      const y = hash01(k, 72) * h;
+      const d = far[Math.min(rows - 1, Math.floor(y * density)) * cols + Math.min(cols - 1, Math.floor(x * density))] / density;
+      const long = Math.min(17, d * 0.36) * (0.5 + hash01(k, 73) * 0.7);
+      if (long < 2.4) continue;
+      const thick = 0.7 + long * 0.09;
+      c.moveTo(x - long, y);
+      c.quadraticCurveTo(x - long * 0.2, y - thick * 1.7, x + long, y - thick * 0.4);
+      c.quadraticCurveTo(x, y + thick * 0.4, x - long, y);
+    }
+    c.fill();
+  }
   return image;
 }
 

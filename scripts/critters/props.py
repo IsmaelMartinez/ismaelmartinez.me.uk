@@ -240,7 +240,7 @@ def adobe():
 
 
 def igloo():
-    sn, pal = snowy(), [c('#f5fbff'), c('#dcedfa'), c('#cfe5f7'), c('#ffffff')]
+    sn, pal = snowy(), [c('#e3f1fd'), c('#bcdcf4'), c('#a5cdee'), c('#eef7ff')]
     m = material('block', '#ffffff', 0.7, vertex='col', sheen=0.2)
     V, F, C, at = [], [], [], 0
     R, rows = 14.0, 7
@@ -252,7 +252,7 @@ def igloo():
             a0 = (i + (j % 2) * 0.5) / n * 2 * math.pi
             a1 = a0 + 2 * math.pi / n
             u, v = np.meshgrid(np.linspace(0, 1, q), np.linspace(0, 1, q))
-            g = 0.045
+            g = 0.075
             a, t = a0 + (a1 - a0) * (g + u * (1 - 2 * g)), t0 + (t1 - t0) * (g + v * (1 - 2 * g))
             e = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v))
             r = R - 1.0 + 1.0 * step(0, 0.2, e) + 0.35 * noise(u * 3 + i, v * 3 + j, 4)
@@ -261,7 +261,7 @@ def igloo():
             at += q * q
             C.append(np.tile(np.array(pal[rng.integers(4)]) * rng.uniform(0.93, 1.02), (q * q, 1)))
     mesh('blocks', np.vstack(V), np.vstack(F), [m], colour=np.vstack(C).clip(0, 1), smooth=True)
-    ball('core', (12.9, 11.0, 18.2), (0, 5, 0), material('core', '#7db4dc', 0.6), None, lambda P: P * [1, 1, 1] * np.where(P[:, 2:] < 0, [1, 1, 0.02], 1))
+    ball('core', (12.9, 11.0, 18.2), (0, 5, 0), material('core', '#2f78b8', 0.6), None, lambda P: P * [1, 1, 1] * np.where(P[:, 2:] < 0, [1, 1, 0.02], 1))
     ball('top', (4.6, 4.0, 1.9), (0, 5, 18.6), sn, None, lambda P: P * (1 + 0.15 * (noise(P[:, :1] * 3, P[:, 1:2] * 3, 1) - .5)))
     # The tunnel, in a ring of blocks.
     n = 11
@@ -775,7 +775,6 @@ def plank():
         F.append(grid(n, 40)[:, ::-1] + at)
         at += n * 40
         C.append(col.reshape(-1, 3))
-        ball('nail', (0.34, 0.2, 0.34), (-48 + k * 4 + 2, -1.0, -1.5), material('nail', '#6d5a50', 0.4, metal=0.6), seg=12)
     mesh('boards', np.vstack(V), np.vstack(F), [material('wd', '#ffffff', 0.7, vertex='col')], colour=np.vstack(C).clip(0, 1), smooth=True)
     box('back', (100, 1, 9), (0, 1, -4), material('bk', '#5e3517', 0.9))
     shoot(f'{OUT}/plank.png')

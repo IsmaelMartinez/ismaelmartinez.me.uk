@@ -731,19 +731,7 @@ export function initLemmingsGame(): void {
       ctx.save();
       ctx.globalAlpha = 0.85 * (1 - k);
       ctx.translate(m.x + (still ? 0 : Math.sin(m.t * 0.12) * 2), Math.min(LEVEL_H - 6, m.y) - go * 26);
-      ctx.fillStyle = '#ffffff';
-      const flap = still ? 0 : Math.sin(m.t * 0.5) * 1.4;
-      ctx.beginPath();
-      ctx.ellipse(-4.6, -5 - flap, 3, 1.5, 0.5, 0, Math.PI * 2);
-      ctx.ellipse(4.6, -5 - flap, 3, 1.5, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(0, -5, 3.6, Math.PI, 0);
-      for (let i = 0; i <= 6; i++) ctx.lineTo(3.6 - i * 1.2, (i % 2 ? -1.4 : 0) + 0.4);
-      ctx.fill();
-      ctx.fillStyle = '#5b3566';
-      ctx.fillRect(-1.7, -5.6, 1, 1.5);
-      ctx.fillRect(0.7, -5.6, 1, 1.5);
+      crowd.ghost(ctx, 0, 0, still ? 0 : Math.sin(m.t * 0.42));
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -784,9 +772,18 @@ export function initLemmingsGame(): void {
     // Debris flies behind the crowd, so a spade never hides the face behind it.
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 3));
-      ctx.fillStyle = p.color;
-      const s = 0.8 + Math.min(0.6, p.life) * 2;
-      ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+      // A crumb with a lit side, tumbling as it goes.
+      const s = 0.7 + Math.min(0.6, p.life) * 1.7;
+      const a = p.life * 9 + p.vx;
+      for (const [k, col] of [[1, p.color], [0.55, 'rgba(255,255,255,0.35)']] as const) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const r = s * k * (i % 2 ? 0.95 : 0.7);
+          ctx.lineTo(p.x - s * (1 - k) * 0.4 + Math.cos(a + i * 1.257) * r, p.y - s * (1 - k) * 0.5 + Math.sin(a + i * 1.257) * r);
+        }
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
 
@@ -811,7 +808,7 @@ export function initLemmingsGame(): void {
     scene.drawFront(ctx, sceneClock);
 
     // Floating score readouts, over everything else.
-    ctx.font = 'bold 9px monospace';
+    ctx.font = '800 9px system-ui, sans-serif';
     ctx.textAlign = 'center';
     for (const tp of textPops) {
       ctx.globalAlpha = Math.max(0, Math.min(1, tp.life * 2));
@@ -833,7 +830,7 @@ export function initLemmingsGame(): void {
       ctx.arc(LEVEL_W / 2 - 17, 11, 8, Math.PI / 2, -Math.PI / 2);
       ctx.arc(LEVEL_W / 2 + 17, 11, 8, -Math.PI / 2, Math.PI / 2);
       ctx.fill();
-      ctx.font = 'bold 10px monospace';
+      ctx.font = '700 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffe9a8';
       ctx.fillText(`⏱ ${secs}s`, LEVEL_W / 2, 14.5);

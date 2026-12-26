@@ -85,10 +85,14 @@ export interface Crowd {
   draw(ctx: Ctx, c: Pose, t: number, low: boolean): void;
   /** Draws a frame of a named loop with its feet at a point. */
   pose(ctx: Ctx, loop: Loop, frame: number, x: number, y: number, dir: 1 | -1): void;
+  /** Draws the ghost of one, `flap` from -1 to 1 through a wingbeat. */
+  ghost(ctx: Ctx, x: number, y: number, flap: number): void;
 }
 
 export function createCrowd(): Crowd {
   let sheet: HTMLImageElement | null = null;
+  /** A frame of the figure turned to moonlight, for the ones who are lost. */
+  const pale = document.createElement('canvas');
 
   function pose(ctx: Ctx, loop: Loop, frame: number, x: number, y: number, dir: 1 | -1) {
     if (!sheet) return plain(ctx, x, y, dir);
@@ -107,6 +111,39 @@ export function createCrowd(): Crowd {
   return {
     dress(shared) {
       sheet = shared.crowd;
+      const [sx, sy, w, h] = FRAMES.wave[0];
+      pale.width = w;
+      pale.height = h;
+      const c = pale.getContext('2d');
+      if (!c) return;
+      c.drawImage(sheet, sx, sy, w, h, 0, 0, w, h);
+      c.globalCompositeOperation = 'source-atop';
+      c.fillStyle = 'rgba(226,240,255,0.74)';
+      c.fillRect(0, 0, w, h);
+    },
+    ghost(ctx, x, y, flap) {
+      for (const s of [-1, 1]) {
+        ctx.save();
+        ctx.translate(x + s * 3, y - 7);
+        ctx.scale(s, 1);
+        ctx.rotate(-0.35 - flap * 0.35);
+        // Three feathers to a wing.
+        for (const [k, len] of [6.6, 5.4, 4].entries()) {
+          ctx.fillStyle = k ? '#dfeefd' : '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(len * 0.5, k * 1.5, len * 0.56, 1.15, k * 0.3, 0, TAU);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      const [, , w, h, ox, oy] = FRAMES.wave[0];
+      if (sheet) ctx.drawImage(pale, x + ox / PX, y + oy / PX, w / PX, h / PX);
+      else plain(ctx, x, y, 1);
+      ctx.strokeStyle = '#ffe27a';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(x, y - 14.6, 3.2, 1, 0, 0, TAU);
+      ctx.stroke();
     },
     pose,
     draw(ctx, c, t, low) {

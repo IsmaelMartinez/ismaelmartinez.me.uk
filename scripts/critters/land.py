@@ -34,6 +34,7 @@ c = lambda h: np.array(srgb(h))
 
 HAZE = ['#bfe4f4', '#fbdcae', '#cfe2f6', '#f7a487'][ACT]
 AIR = [1000, 1500, 1100, 1000][ACT]    # metres over which the air takes hold
+FAR = [0.24, 0.05, 0.22, 0.06][ACT]     # how much of the very furthest hills still shows through it
 BASE = [0.06, 0.05, 0.06, 0.06][ACT] # and what it already hides at our feet
 
 s = reset(SAMPLES, True)
@@ -94,7 +95,10 @@ def airy(m, more=0.0):
     e.operation = 'EXPONENT'
     k = t.nodes.new('ShaderNodeMath')
     k.operation = 'MULTIPLY'
-    k.inputs[1].default_value = 1 - BASE - more
+    k.inputs[1].default_value = 1 - BASE - more - FAR
+    p = t.nodes.new('ShaderNodeMath')
+    p.inputs[1].default_value = FAR
+    t.links.new(k.outputs[0], p.inputs[0])
     v = t.nodes.new('ShaderNodeMath')
     v.operation = 'SUBTRACT'
     v.inputs[0].default_value = 1.0
@@ -104,7 +108,7 @@ def airy(m, more=0.0):
     t.links.new(d.outputs['View Distance'], q.inputs[0])
     t.links.new(q.outputs[0], e.inputs[0])
     t.links.new(e.outputs[0], k.inputs[0])
-    t.links.new(k.outputs[0], v.inputs[1])
+    t.links.new(p.outputs[0], v.inputs[1])
     t.links.new(v.outputs[0], x.inputs[0])
     t.links.new(was, x.inputs[1])
     t.links.new(g.outputs[0], x.inputs[2])
@@ -217,8 +221,15 @@ def meadow():
         h += k * (34 * (fbm(x / 330, y / 420, 2, 4) - 0.42) + 9 * (fbm(x / 90, y / 110, 3, 4) - 0.5))
         h += step(600, 1700, y) * 190 * fbm(x / 900, y / 1100, 5, 5) ** 1.25
         far = step(2100, 3900, y)
-        ridge_ = 1 - np.abs(2 * fbm(x / 1500, y / 1700, 8, 6) - 1)
-        h += far * 520 * ridge_ ** 1.6
+        # Folded peaks: each finer ridge rides on the one before, so spurs run down from the crests.
+        r, amp, f, w = 0, 1.0, 1 / 1700, 1.0
+        for o in range(7):
+            q = (1 - np.abs(2 * noise(x * f + 17 * o, y * f + 5 * o, 60 + o) - 1)) ** 2 * w
+            w = np.clip(q * 1.8, 0, 1)
+            r = r + amp * q
+            amp *= 0.5
+            f *= 2.1
+        h += far * 430 * np.maximum(0, r - 0.35)
         h += (1 - step(40, 95, y)) * 6 * step(0.1, 1.2, np.abs(x) / np.maximum(y, 1))
         d = lake(x, y)
         h = lerp(np.full_like(h, -16.0), np.maximum(h, -12.4 + 6 * (d - 1)), step(0.86, 1.25, d))
@@ -244,9 +255,9 @@ def meadow():
             col = lerp(col, c(tint), (drift * near * 0.75)[..., None])
         shore = step(WATER + 1.0, WATER + 0.2, z) if False else 1 - step(0.2, 1.1, z - WATER)
         col = lerp(col, c('#d9cfa0'), (shore * (y < 700))[..., None])
-        rockc = lerp(c('#8fa889'), c('#dfe6df'), step(330, 520, z)[..., None])
-        col = lerp(col, rockc, (step(2100, 3000, y) * step(0.25, 0.6, sl))[..., None])
-        col = lerp(col, c('#4f9650'), (step(1500, 2400, y) * 0.6)[..., None])
+        rockc = lerp(c('#5f7a66'), c('#ffffff'), step(330, 470, z + 120 * (fbm(x / 120, y / 90, 17, 4) - 0.5))[..., None])
+        col = lerp(col, rockc, (step(2100, 2900, y) * step(0.12, 0.45, sl))[..., None])
+        col = lerp(col, c('#4f9650'), (step(1500, 2100, y) * (1 - step(2300, 2900, y)) * 0.6)[..., None])
         return col * (0.86 + 0.28 * fbm(x / 6, y / 8, 15, 4))[..., None]
     country(height, colour)
     sheet = water(WATER, 60, 1500, c('#2f86a8'), 0.10, 4.0)
@@ -632,8 +643,8 @@ def winter():
 
 # --- Act IV: a castle at sundown ---------------------------------------------------------
 
-def turret(x, y, z, r, h, stone, roof, lit, band=True, cone=2.1):
-    lathe('t', [(r * 1.12, -30), (r * 1.06, 0), (r, h * 0.12), (r, h * 0.86), (r * 1.22, h * 0.93), (r * 1.22, h), (r * 1.05, h), (r * 1.05, h * 0.97), (0, h * 0.97)], stone, None, (x, y, z), 36).modifiers.new('e', 'EDGE_SPLIT').split_angle = 0.35
+def turret(x, y, z, r, h, stone, roof, lit, flag=True, cone=2.1):
+    lathe('t', [(r * 1.12, -30), (r * 1.06, 0), (r, h * 0.12), (r, h - r * 0.78), (r * 1.2, h - r * 0.55), (r * 1.2, h), (r * 1.05, h), (r * 1.05, h * 0.97), (0, h * 0.97)], stone, None, (x, y, z), 36).modifiers.new('e', 'EDGE_SPLIT').split_angle = 0.25
     n = 12
     for k in range(n):
         a = k / n * 2 * math.pi
@@ -643,7 +654,8 @@ def turret(x, y, z, r, h, stone, roof, lit, band=True, cone=2.1):
         a = -math.pi / 2 + (k - 1) * 0.42
         w = box('w', (r * 0.24, r * 0.12, r * 0.62), (x + r * 1.0 * math.cos(a), y + r * 1.0 * math.sin(a), z + h * q), lit, None, 0, (0, 0, a + math.pi / 2))
         w.modifiers.new('b', 'BEVEL').width = r * 0.05
-    mark('flags', x, y, z + h + r * cone * 1.12, r)
+    if flag:
+        mark('flags', x, y, z + h + r * cone * 1.12, r)
 
 
 def stonework(name, col, scale=0.55):
@@ -677,7 +689,7 @@ def stonework(name, col, scale=0.55):
 def castle():
     CX, CY = at(330, 330), 330
     WATER = -13.0
-    crag = lambda x, y: np.hypot((x - CX) / 92, (y - CY) / 62)
+    crag = lambda x, y: np.hypot((x - CX) / 110, (y - CY) / 76)
     bay = lambda x, y: np.hypot((x - 10) / 330, (y - 400) / 270)
 
     def height(x, y):
@@ -710,7 +722,7 @@ def castle():
         for k in range(int(L / 4)):
             q = -L / 2 + 2 + k * 4
             box('m', (2.2, 4.4, 2.4), (mx + q * math.cos(ang), my + q * math.sin(ang), top + 15), stone, None, 0, (0, 0, ang))
-        turret(CX + a, CY + b, top - 8, 6.4, 30, pale if i in (1, 2) else stone, roof, lit)
+        turret(CX + a, CY + b, top - 8, 6.4, 30, pale if i in (1, 2) else stone, roof, lit, i < 4)
     box('keep', (44, 26, 48), (CX - 2, CY + 2, top + 16), pale)
     V = [(-24, -15, 40), (20, -15, 40), (20, 0, 56), (-24, 0, 56), (-24, 15, 40), (20, 15, 40)]
     mesh('keeproof', [(CX + a, CY + 2 + b, top + z_) for a, b, z_ in V], [(0, 1, 2, 3), (3, 2, 5, 4), (0, 3, 4, 4), (1, 5, 2, 2)], [roof2])
@@ -726,7 +738,7 @@ def castle():
     box('gate', (9, 2, 14), (CX - 2, CY - 35.4, top - 8), gate)
     for k in range(7):  # the causeway, on arches
         x = CX - 2 - k * 15
-        y = CY - 42 - k * 13
+        y = CY - 52 - k * 13
         box('deck', (24, 8, 3), (x, y, top - 16 - k * 1.2), stone, None, 0, (0, 0, math.atan2(13, 15)))
         box('pier', (5, 7, 30), (x - 7, y - 6, top - 32.5 - k * 1.2), stone, None, 0, (0, 0, math.atan2(13, 15)))
     warm = [tree('oak', 3, (4.6, 1.9, 1.3)), tree('maple', 5, (5.2, 1.5, 1.0)), tree('birch', 2, (4.0, 2.3, 1.2)), tree('cypress', 3, (2.2, 1.8, 2.0))]

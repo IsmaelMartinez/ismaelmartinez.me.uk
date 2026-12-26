@@ -119,7 +119,7 @@ export function createTerrainArt(): TerrainArt {
   const above = new Uint8Array(W * H);
   /** For air, cells down from an authored underside. */
   const below = new Uint8Array(W * H);
-  /** For a solid cell, whether the surface over it is one the level grew. */
+  /** For a solid cell, cells down from a surface the level grew, planks laid on it or not. */
   const grown = new Uint8Array(W * H);
   // How far each authored cell is from open air, which is what darkens it.
   // Taken once, so digging never re-shades the ground round it.
@@ -175,14 +175,15 @@ export function createTerrainArt(): TerrainArt {
         const i = y * W + x;
         mass[i] = t / n;
         above[i] = below[i] = NONE;
-        grown[i] = 0;
+        grown[i] = NONE;
         if (seen[i] !== AIR) {
           let k = 0;
           while (k < CRUST_DOWN && y - k - 1 >= 0 && seen[i - (k + 1) * W] !== AIR) k++;
-          if (k < CRUST_DOWN) {
-            above[i] = k;
-            const top = i - (k + 1) * W;
-            grown[i] = top < 0 || authored[top] === AIR ? 1 : 0;
+          if (k < CRUST_DOWN) above[i] = k;
+          if (authored[i] === EARTH) {
+            k = 0;
+            while (k < CRUST_DOWN && y - k - 1 >= 0 && authored[i - (k + 1) * W] === EARTH && seen[i - (k + 1) * W] !== AIR) k++;
+            if (k < CRUST_DOWN && (y - k < 1 || authored[i - (k + 1) * W] === AIR)) grown[i] = k;
           }
           continue;
         }
@@ -325,6 +326,9 @@ export function createTerrainArt(): TerrainArt {
                   g = crust[q + 1];
                   bl = crust[q + 2];
                   al = crust[q + 3] / 255;
+                  // Thickest at the root, so that turf has no line across it.
+                  const root = Math.max(0, 1 - (CRUST_UP * PX - 1 - row) / 9);
+                  al = 1 - (1 - al) ** (1 + 5 * root);
                 }
               } else if (below[i] !== NONE && under) {
                 const q = ((below[i] * PX + fy) * AW + x) * 4;
@@ -353,8 +357,11 @@ export function createTerrainArt(): TerrainArt {
                 R *= k;
                 G *= k;
                 B *= k;
-                if (grown[from]) {
-                  const line = Math.max(0, Math.floor(su));
+                // Turf ends raggedly where a tunnel or a wall begins; coping is cut square.
+                const stray = rough < 0.5 ? from : from + Math.round((noise(x / 2.2, y / 12 + 300) - 0.5) * 8);
+                const near = grown[from] !== NONE && grown[stray] !== NONE ? grown[from] : grown[from] === NONE ? grown[stray] : NONE;
+                if (near !== NONE) {
+                  const line = Math.max(0, Math.floor((near + v + 0.5 - fromY) * PX));
                   if (crust && line < CRUST_DOWN * PX) {
                     const q = ((CRUST_UP * PX + line) * AW + x) * 4;
                     const t = crust[q + 3] / 255;
@@ -363,8 +370,19 @@ export function createTerrainArt(): TerrainArt {
                     R = R * s * (1 - t) + crust[q] * t;
                     G = G * s * (1 - t) + crust[q + 1] * t;
                     B = B * s * (1 - t) + crust[q + 2] * t;
+                    const lift = 1 + 0.16 * Math.max(0, 1 - line / 12);
+                    R *= lift;
+                    G *= lift;
+                    B *= lift;
                     soft = 1 - t * 0.55;
                   } else if (!crust && line < 9) [R, G, B] = look.crust;
+                } else if (su !== NONE && su >= 0) {
+                  // Bare rock underfoot: trodden and in the shade of what is over it.
+                  const s = 1 - 0.34 * Math.max(0, 1 - su / (CRUST_DOWN * PX));
+                  R *= s;
+                  G *= s;
+                  B *= s;
+                  soft = 0.5;
                 }
               } else if (metal) {
                 let q: number;
@@ -375,7 +393,6 @@ export function createTerrainArt(): TerrainArt {
                 G = metal[q + 1];
                 B = metal[q + 2];
                 soft = 0.7;
-                if (kind === BRIDGE && su < 2) R = G = 255;
               } else [R, G, B] = kind === BRIDGE ? [226, 164, 84] : [142, 160, 184];
               if (edge) {
                 const gx = massAt(u + 0.5, v) - massAt(u - 0.5, v);

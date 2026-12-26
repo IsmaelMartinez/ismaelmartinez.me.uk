@@ -50,13 +50,13 @@ def save(im, name, q=84):
 FRAME, FOOT = (34, 42), 9   # units a frame covers, and how many are under the feet
 
 
-def inked(im, strength=0.55, reach=3):
-    """A soft plum line round the figure, so it stands clear of any background."""
+def inked(im, strength=0.55, reach=3, colour='#300c34'):
+    """A soft dark line round the figure, so it stands clear of any background."""
     a = np.asarray(im).astype('f4') / 255
     line = gaussian_filter(grey_dilation(a[..., 3], (reach, reach)), 0.55) * strength
     top = a[..., 3]
     al = top + line * (1 - top)
-    ink = np.array([0x30, 0x0c, 0x34]) / 255
+    ink = np.array([int(colour[i:i + 2], 16) for i in (1, 3, 5)]) / 255
     rgb = (a[..., :3] * top[..., None] + ink * (line * (1 - top))[..., None]) / np.maximum(al, 1e-4)[..., None]
     return Image.fromarray((np.dstack([rgb, al]).clip(0, 1) * 255 + 0.5).astype('u1'), 'RGBA')
 
@@ -138,8 +138,9 @@ def act(n):
     kit = Image.new('RGBA', (1920, 764))
     kit.paste(load(f'{GROUND}/crust{n}.png', (1920, 64)), (0, 0))
     kit.paste(load(f'{GROUND}/under{n}.png', (1920, 44)), (0, 64))
-    kit.paste(load(f'{PROPS}/plants{n}.png', (576, 72)), (0, 108))
-    kit.paste(load(f'{PROPS}/door{n}.png', (184, 152)), (0, 190))
+    line = ['#1d3a1c', '#5a2616', '#1f5a90', '#3a1a3c'][n]
+    kit.paste(inked(load(f'{PROPS}/plants{n}.png', (576, 72)), 0.3, 3, line), (0, 108))
+    kit.paste(inked(load(f'{PROPS}/door{n}.png', (184, 152)), 0.5, 3, line), (0, 190))
     kit.paste(load(f'{AIR}/clouds{n}.png'), (800, 108))
     save(kit, f'kit{n}', 88)
     w = np.asarray(load(f'{PROPS}/wall{n}.png', (1920, 448))).astype('f4')

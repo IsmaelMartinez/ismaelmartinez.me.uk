@@ -35,6 +35,8 @@ interface World {
   /** Debris a spade throws, light and dark. */
   debris: [string, string];
   bird: string;
+  /** How strongly the doorway's light spreads; snow is white enough already. */
+  glow: number;
 }
 
 export const WORLDS: World[] = [
@@ -42,25 +44,29 @@ export const WORLDS: World[] = [
     sky: [[0, '#3fb2f2'], [0.5, '#9fe0fb'], [0.85, '#e9fbf3']],
     hills: ['#92d98f', '#79cc72'],
     debris: ['#c98a52', '#7a4a2c'],
-    bird: '#3f6f8c'
+    bird: '#3f6f8c',
+    glow: 0.5
   },
   {
     sky: [[0, '#1fa9d6'], [0.45, '#8fdcdc'], [0.8, '#ffe9b4']],
     hills: ['#f6c98e', '#fbe0a6'],
     debris: ['#f4b26c', '#b8522e'],
-    bird: '#8a5a48'
+    bird: '#8a5a48',
+    glow: 0.4
   },
   {
     sky: [[0, '#5aa9ec'], [0.5, '#b4dcfa'], [0.85, '#fbeefa']],
     hills: ['#eef7ff', '#dcecfb'],
     debris: ['#e8f8ff', '#86cdf0'],
-    bird: '#4f7f9c'
+    bird: '#4f7f9c',
+    glow: 0.2
   },
   {
     sky: [[0, '#6a4fb8'], [0.35, '#d86a9c'], [0.62, '#ff9d6a'], [0.85, '#ffd98a']],
     hills: ['#dc93a6', '#cb84a2'],
     debris: ['#dcae9c', '#8b6070'],
-    bird: '#5b3566'
+    bird: '#5b3566',
+    glow: 0.55
   }
 ];
 
@@ -385,8 +391,8 @@ export function createScene(): Scene {
   function drawBirds(ctx: Ctx, clock: number) {
     ctx.fillStyle = WORLDS[act].bird;
     for (let i = 0; i < 5; i++) {
-      const x = ((hash2(i, 95) * 60 + i * 9 + clock * 0.17) % (W + 80)) - 40;
-      const y = 34 + i * 4 + Math.sin(clock * 0.02 + i) * 4;
+      const x = ((hash2(level, 94) * W + hash2(i, 95) * 34 + i * 11 + clock * 0.17) % (W + 80)) - 40;
+      const y = 26 + hash2(level, 93) * 22 + Math.abs(i - 2) * 5 + Math.sin(clock * 0.02 + i) * 4;
       // Beats a few times, then glides.
       const glide = Math.max(0, Math.sin(clock * 0.013 + i * 1.9));
       const flap = Math.sin(clock * 0.2 + i * 1.7) * 1.7 * (1 - glide) - glide * 0.5;
@@ -481,7 +487,7 @@ export function createScene(): Scene {
       }
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.42 + pulse * 0.2;
+      ctx.globalAlpha = WORLDS[act].glow * (0.8 + pulse * 0.4);
       ctx.drawImage(glow, x + 0.5 - 40, y - 40, 80, 64);
       // Motes rising through the light.
       ctx.fillStyle = '#fff3b8';
@@ -513,7 +519,7 @@ export function createScene(): Scene {
           const x = (hash2(i, 101) * W + clock * (0.1 + i * 0.03) + Math.sin(clock * 0.03 + i) * 9) % W;
           const y = 92 + i * 13 + Math.sin(clock * 0.045 + i * 2) * 10;
           const open = 0.25 + Math.abs(Math.sin(clock * 0.24 + i)) * 0.75;
-          for (const [size, col] of [[1, '#5a3420'], [0.76, ['#ffffff', '#ffc82e', '#ff8fbe'][i]]] as const) {
+          for (const [size, col] of [[1, ['#c9a98a', '#b06a12', '#b04a78'][i]], [0.8, ['#ffffff', '#ffc82e', '#ff9ac4'][i]]] as const) {
             ctx.fillStyle = col;
             for (const s of [-1, 1]) {
               ctx.beginPath();

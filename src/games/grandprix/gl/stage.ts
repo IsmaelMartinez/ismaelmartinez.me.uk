@@ -88,10 +88,14 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     rig.camera.updateProjectionMatrix();
   };
 
+  /** Counts the loads, so that one overtaken by a later one, or by the stage's end, never puts its circuit up. */
+  let loads = 0;
   const stage: Stage = {
     renderer, rig, world: null, fleet: null, fx: null,
     async load(t, entries, player) {
+      const mine = ++loads;
       const [map, land] = await Promise.all([assets.sky(t.def.sky), loadLand(t.id)]);
+      if (mine !== loads) return;
       stage.world?.dispose();
       stage.fleet?.dispose();
       stage.fx?.dispose();
@@ -180,9 +184,9 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       const tall = (half * width) / REAR_ASPECT / height;
       post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
       calm += dt;
-      // The first moments after a load are never typical, and one long frame is a hitch, not a slow machine.
-      if (dt > 0 && dt < 0.09 && calm > 2) {
-        slow += (dt - slow) * 0.03;
+      // The first moments after a load are never typical, and one long frame is a hitch, not a slow machine: it is held down to where it takes several to count.
+      if (dt > 0 && calm > 2) {
+        slow += (Math.min(dt, 0.06) - slow) * 0.03;
         if (slow > 1 / 46 && track!.def.wet && o.shine && shines) {
           shines = false;
           slow = 1 / 60;
@@ -198,6 +202,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       rig.snap();
     },
     dispose() {
+      loads++;
       stage.world?.dispose();
       stage.fleet?.dispose();
       stage.fx?.dispose();

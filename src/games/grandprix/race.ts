@@ -246,6 +246,8 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
   const before = me.position;
   for (let k = 0; k < s.cars.length; k++) score(s, k, events);
   rank(s);
+  // Where they are placed, which with lapped cars about is not the order they came past the flag in.
+  for (const e of events) if (e.type === 'finish') e.position = s.cars[e.car].position;
   if (s.mode === 'race' && s.time > 4 && me.position !== before && !me.finished) {
     const at = me.position < before ? me.position + 1 : me.position - 1;
     const other = s.cars.findIndex(c => c.position === at);
@@ -873,18 +875,22 @@ function sectorDone(s: Session, index: number, now: number, events: RaceEvent[])
   s.sector = index + 1;
 }
 
+/**
+ * By distance raced. A finisher's stops counting at the flag, so a car that was
+ * lapped does not beat one still running with more of the race behind it.
+ */
 function rank(s: Session): void {
+  const raced = (c: Racer): number => (c.finished ? c.lap * s.track.length : c.dist);
   const order = s.cars.map((_, k) => k).sort((a, b) => {
     const p = s.cars[a];
     const q = s.cars[b];
     if (p.finished && q.finished) return q.lap - p.lap || p.finished - q.finished;
-    if (p.finished || q.finished) return p.finished ? -1 : 1;
-    return q.dist - p.dist;
+    return raced(q) - raced(p);
   });
   order.forEach((k, at) => (s.cars[k].position = at + 1));
 }
 
-/** The classification: finishers in order, the rest by distance at the flag. */
+/** The classification, by distance raced and then by who was first to it. */
 export function classification(s: Session): number[] {
   return s.cars.map((_, k) => k).sort((a, b) => s.cars[a].position - s.cars[b].position);
 }

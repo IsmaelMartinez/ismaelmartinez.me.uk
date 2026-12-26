@@ -100,8 +100,12 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   listenUntilSwap(window, 'keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (driving()) {
+      const button = (e.target as Element | null)?.closest?.('button');
+      // The buttons over the race are worked from the keyboard too; a driving key gives the wheel back.
+      if (button && (e.code === 'Enter' || e.code === 'Space')) return;
       if (Object.values(KEYS).some(list => (list as readonly string[]).includes(e.code)) || e.code === 'Enter') {
         e.preventDefault();
+        if (!e.repeat) button?.blur();
         if (!e.repeat) act(e.code);
         keys.add(e.code);
         holding('keys');
@@ -285,6 +289,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       // Refused: the page stays as it is.
     }
   }
+  // Pressed with a pointer it does not keep the keyboard, or the boost key would press it again.
+  tools.addEventListener('click', e => {
+    if (e.detail > 0) (document.activeElement as HTMLElement | null)?.blur?.();
+  });
   root.addEventListener('pointerdown', e => {
     wake();
     if (e.pointerType === 'touch') {
@@ -324,32 +332,37 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   const nextPaint = (): Promise<void> => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
 
   // ---- sessions ----
-  async function begin(kind: Run['kind'], mode: Mode, id: CircuitId, entries: Entry[], o: { rival?: string | null; again: () => void; laps?: number; wet?: boolean }): Promise<void> {
+  /** Counts what has been asked for, so that anything overtaken while it loads stands down. */
+  let asked = 0;
+  /** False when something else was asked for meanwhile, and what was to follow should not. */
+  async function begin(kind: Run['kind'], mode: Mode, id: CircuitId, entries: Entry[], o: { rival?: string | null; again: () => void; laps?: number; wet?: boolean }): Promise<boolean> {
+    const mine = ++asked;
+    const held = (): boolean => !gone && mine === asked;
     const wet = Boolean(o.wet);
     const key = `${id}${wet}`;
     run = null;
     hud.el.hidden = true;
     sound.stop();
     if (built !== key || !track) {
-      if (kind !== 'demo') {
-        const l = screens.loading(CIRCUITS[id].name);
-        show(l.el);
-        l.set(0.35);
-      }
+      // For the film as well: the buttons of the race it follows must not be left to press.
+      const l = screens.loading(kind === 'demo' ? T.building : CIRCUITS[id].name);
+      show(l.el);
+      l.set(0.35);
       await nextPaint();
-      if (gone) return;
+      if (!held()) return false;
       built = '';
       track = buildTrack(id, wet);
       try {
         await stage!.load(track, entries, Math.max(0, entries.findIndex(e => e.player)));
       } catch {
         // The film behind the menu can be done without; a session cannot.
-        if (!gone && kind !== 'demo') show(screens.lost(T, o.again, () => void home()));
-        return;
+        if (!held()) return false;
+        if (kind !== 'demo') show(screens.lost(T, o.again, () => void home()));
+        return true;
       }
+      if (!held()) return false;
       built = key;
     } else stage!.recast(entries, Math.max(0, entries.findIndex(e => e.player)));
-    if (gone) return;
     const s = createSession(track, {
       mode, laps: o.laps ?? settings.laps, entries, difficulty: kind === 'season' ? career!.difficulty : settings.difficulty, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
       manual: settings.manual, autoBrake: settings.autoBrake, damage: settings.damage && kind !== 'demo', demo: kind === 'demo'
@@ -385,13 +398,14 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         while (c.gear < 6 && c.vx > c.gear * 15) c.gear++;
       });
       if (heard) music.play('menu');
-      return;
+      return true;
     }
     show(null);
     hud.bind(s, run.rival, goal);
     if (heard) music.play('race');
     if (mode !== 'race') hud.say(CIRCUITS[id].name, 'big', 2.2);
     else if (wet) hud.say(T.wetStart, '', INTRO + 4);
+    return true;
   }
 
   function pause(): void {
@@ -420,7 +434,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     show(null);
   }
   function leave(): void {
-    if (run?.kind === 'season') void demo().then(season);
+    if (run?.kind === 'season') void demo().then(held => held && season());
     else void home();
   }
 
@@ -604,7 +618,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
 
   // ---- screens ----
   let inBox = false;
-  const demo = (): Promise<void> => {
+  const demo = (): Promise<boolean> => {
     const id = DEMO[Math.floor(Math.random() * DEMO.length)];
     return begin('demo', 'race', id, entriesOf(newCareer('pro')), { again: () => {}, laps: 99, wet: rains(id, Math.random(), 'auto') });
   };
@@ -616,8 +630,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   async function home(): Promise<void> {
     sound.stop();
     hud.el.hidden = true;
-    if (run?.kind !== 'demo') await demo();
-    if (!gone) menu();
+    if (run?.kind !== 'demo' && !(await demo())) return;
+    menu();
   }
   function options(back: () => void): void {
     const was = settings.quality;
@@ -629,6 +643,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   /** Graphics level: the renderer is rebuilt on a fresh canvas, and the circuit with it. */
   function remake(): void {
     if (!stage || !assets || !track) return;
+    const mine = ++asked;
+    const was = built;
+    // Nothing to race on until it is up again: a session begun before then lays its own circuit.
+    built = '';
     stage.dispose();
     const fresh = h('canvas', { tabindex: '-1', 'aria-hidden': 'true' });
     canvas.replaceWith(fresh);
@@ -636,9 +654,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     stage = createStage(canvas, assets, settings.quality);
     fit();
     const entries = run ? run.s.cars.map(c => c.entry) : entriesOf(newCareer());
-    void stage.load(track, entries, Math.max(0, entries.findIndex(e => e.player))).catch(() => {
-      if (gone) return;
-      built = '';
+    void stage.load(track, entries, Math.max(0, entries.findIndex(e => e.player))).then(() => {
+      if (mine === asked) built = was;
+    }, () => {
+      if (gone || mine !== asked) return;
       const again = run && run.kind !== 'demo' ? run.again : null;
       if (run) unpause();
       run = null;

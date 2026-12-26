@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CIRCUITS, SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 import { buildTrack, CAR_HALF, type Track } from '../../src/games/grandprix/track';
-import { classification, createSession, tickSession, POINTS, type Entry, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { classification, createSession, putOnTrack, tickSession, POINTS, type Entry, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { circuitOf, entriesOf, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, seasonOver, standings, RIVAL_TARGET } from '../../src/games/grandprix/season';
 import { DRIVERS, PLAYER, TEAMS } from '../../src/games/grandprix/teams';
 import { composeInput, padSteer, shape, type Touch } from '../../src/games/grandprix/input';
@@ -85,6 +85,34 @@ describe('a race', () => {
     const b = run(11, 0.95);
     expect(a.s.time).toBe(b.s.time);
     expect(classification(a.s)).toEqual(classification(b.s));
+  });
+
+  it('places everyone by the distance raced, whoever passes the flag first', () => {
+    const t = track('monza');
+    const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-5), difficulty: 'rookie', seed: 4 });
+    s.phase = 'live';
+    s.time = 400;
+    const [winner, second, lappedA, lappedB, lateRival] = [0, 1, 2, 3, 4].map(k => (k === 0 ? (s.player + 1) % 5 : k === 1 ? s.player : (s.player + k) % 5));
+    const put = (k: number, lap: number, share: number): void => {
+      const c = s.cars[k];
+      putOnTrack(t, c, share * t.length, (k - 2) * 2);
+      c.lap = lap;
+      c.dist = (lap + share) * t.length;
+      c.vx = 60;
+      c.lapStart = 300;
+    };
+    // The winner is home. Two cars a lap down reach the line before the player does; another still has more of the race done than they have.
+    put(winner, 2, 0.9999);
+    put(second, 2, 0.985);
+    put(lappedA, 1, 0.998);
+    put(lappedB, 1, 0.996);
+    put(lateRival, 2, 0.5);
+    const events: RaceEvent[] = [];
+    for (let k = 0; k < 2400 && !s.cars[s.player].finished; k++) events.push(...tickSession(s, { steer: 0, throttle: 1, brake: 0, boost: false }, DT));
+    const flags = events.filter(e => e.type === 'finish');
+    expect(flags.map(e => e.car)).toEqual([winner, lappedA, lappedB, second]);
+    expect(flags.at(-1)).toMatchObject({ car: s.player, position: 2 });
+    expect(classification(s)).toEqual([winner, second, lateRival, lappedA, lappedB]);
   });
 
   it('goes nowhere for a player who does not touch the controls', () => {

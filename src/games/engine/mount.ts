@@ -1,8 +1,10 @@
+import { wireFullscreen } from './fullscreen';
+
 /**
  * The shared opening of every cabinet's `init<Game>()`: find the page's root
  * and canvas, refuse to wire a root twice, and take a 2D context before the
  * root is marked. Nine cabinets carried this block verbatim before it lived
- * here, comments included.
+ * here, comments included. It also wires the header's full-screen button.
  */
 export interface Cabinet {
   root: HTMLElement;
@@ -33,5 +35,6 @@ export function mountCabinet(rootId: string): Cabinet | null {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   root.dataset.gameWired = 'true';
+  wireFullscreen(root, canvas);
   return { root, canvas, ctx, el: id => document.getElementById(id) as HTMLElement };
 }

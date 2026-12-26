@@ -6,6 +6,7 @@
  * `setupHiDpiCanvas`: there the stylesheet owns the box and the picture is
  * stretched to it, and 684 pixels stretched to 716 come out uneven.
  */
+import { isExpanded } from '../engine/fullscreen';
 import { CANVAS_H, CANVAS_W } from './arena';
 
 export interface Fit {
@@ -51,7 +52,11 @@ export function createFramebuffer(canvas: HTMLCanvasElement, screen: CanvasRende
   let scale = 0;
 
   function fit(): void {
-    const next = fitPicture(canvas.parentElement?.clientWidth || CANVAS_W, window.devicePixelRatio || 1);
+    const box = canvas.parentElement;
+    const wide = box?.clientWidth || CANVAS_W;
+    // Opened to the whole screen, the height can be what runs out first.
+    const tall = box && isExpanded(canvas) ? (box.clientHeight * CANVAS_W) / CANVAS_H : wide;
+    const next = fitPicture(Math.min(wide, tall), window.devicePixelRatio || 1);
     canvas.style.width = `${next.css}px`;
     canvas.style.height = `${(next.css * CANVAS_H) / CANVAS_W}px`;
     if (next.scale === scale) return;

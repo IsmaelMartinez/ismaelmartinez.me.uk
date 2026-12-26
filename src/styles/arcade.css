@@ -176,7 +176,12 @@
 @media (max-width: 600px) {
   .game-header {
     justify-content: center;
+    gap: var(--space-sm);
     text-align: center;
+  }
+
+  .game-header h1 {
+    gap: var(--space-xs);
   }
 
   /* On phones the fixed-aspect canvas is short, too short to fit an overlay's
@@ -200,5 +205,338 @@
   .game-area .game-overlay .play-icon {
     font-size: 2.5rem;
     margin-bottom: var(--space-sm);
+  }
+}
+
+/* The full-screen button shows arrows going out, or coming in once it is open. */
+.full-btn .full-in,
+.full-btn[aria-pressed="true"] .full-out {
+  display: none;
+}
+
+.full-btn[aria-pressed="true"] .full-in {
+  display: inline;
+}
+
+/* --- A cabinet opened over the whole screen ---
+
+   `src/games/engine/fullscreen.ts` puts `is-full` on the cabinet's root. The
+   header and the controls take the height they need and the play area gets the
+   rest, with the canvas as large in it as its shape allows. Everything is
+   written against `.game-full .game-container.is-full`, and the canvas with its id
+   doubled, so that it beats the pages' own scoped rules. The two framebuffer
+   cabinets size their canvas in script and win over the rule for it here. */
+html.game-full {
+  overflow: hidden;
+}
+
+.game-full .game-container.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-bg);
+}
+
+.game-full .game-container.is-full > *,
+.game-full .game-container.is-full .cabinet > * {
+  flex: none;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.game-full .game-container.is-full .game-header {
+  justify-content: flex-start;
+  gap: var(--space-sm);
+}
+
+.game-full .game-container.is-full .game-header h1 + * {
+  margin-left: var(--space-md);
+}
+
+.game-full .game-container.is-full .scores {
+  margin-left: auto;
+}
+
+/* A card keeps the width it reads well at, in the middle of whatever is there. */
+.game-full .game-container.is-full .game-overlay:not(#_) {
+  justify-content: center;
+}
+
+.game-full .game-container.is-full .game-overlay:not([id="_"]) .overlay-content {
+  margin-inline: auto;
+}
+
+.game-full .game-container.is-full .game-header h1 {
+  width: auto;
+  margin-right: 0;
+  font-size: 1.25rem;
+}
+
+/* What explains the game stays on the page; what plays it comes along. */
+.game-full .game-container.is-full > .hint,
+.game-full .game-container.is-full > .tagline,
+.game-full .game-container.is-full > .instructions,
+.game-full .game-container.is-full > .keys-hint,
+.game-full .game-container.is-full > .controls-guide {
+  display: none;
+}
+
+.game-full .game-container.is-full > .cabinet {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.game-full .game-container.is-full .game-area:not(#_) {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 12rem;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  border-radius: 0.5rem;
+}
+
+.game-full .game-container.is-full .canvas-scroll {
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.game-full .game-container.is-full #game-canvas#game-canvas {
+  width: min(100cqw, 100cqh * var(--canvas-ratio, 1.6));
+  height: auto;
+}
+
+/* CALCIO '90 keeps its board under the cabinet; here it comes up over the
+   picture, or its initials could not be entered. */
+.game-full .game-container.is-full > .hs-panel:not([hidden]) {
+  position: absolute;
+  right: var(--space-lg);
+  bottom: var(--space-lg);
+  z-index: 3;
+  max-height: calc(100% - 2 * var(--space-lg));
+  overflow-y: auto;
+}
+
+/* With a mouse there are keys too, and the buttons drawn for thumbs only take
+   height from the picture. */
+@media (hover: hover) and (pointer: fine) {
+  .game-full .game-container.is-full > .pad {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .game-full .game-container.is-full {
+    padding: var(--space-xs);
+  }
+
+  .game-full .game-container.is-full .game-header h1 {
+    display: none;
+  }
+
+  .game-full .game-container.is-full .game-header {
+    justify-content: center;
+  }
+
+  .game-full .game-container.is-full .game-header h1 + *,
+  .game-full .game-container.is-full .scores {
+    margin-inline: 0;
+  }
+
+  /* A board that pans sideways on a phone takes the height there is. */
+  .game-full .game-container.is-full .canvas-scroll #game-canvas#game-canvas {
+    width: max(100cqw, 100cqh * var(--canvas-ratio, 1.6));
+  }
+
+  .game-full .game-container.is-full .game-area:has(.game-overlay:not([style*="none"])) #game-canvas#game-canvas {
+    width: 100cqw;
+    height: 100cqh;
+    object-fit: cover;
+  }
+}
+
+/* A phone held sideways has no height to share, so the header and the
+   controls stand in a column beside the picture. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .game-full .game-container.is-full {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 11rem;
+    grid-template-rows: repeat(7, min-content) 1fr;
+    gap: 0 var(--space-sm);
+    padding: var(--space-xs);
+  }
+
+  .game-full .game-container.is-full > * {
+    grid-column: 2;
+    margin-bottom: var(--space-sm);
+  }
+
+  .game-full .game-container.is-full > .game-area:not(#_),
+  .game-full .game-container.is-full > .cabinet {
+    grid-column: 1;
+    grid-row: 1 / span 8;
+    position: sticky;
+    top: 0;
+    height: calc(100dvh - 2 * var(--space-xs));
+    margin: 0;
+  }
+
+  .game-full .game-container.is-full > .cabinet {
+    flex-direction: row;
+  }
+
+  .game-full .game-container.is-full > .cabinet .game-area:not(#_) {
+    align-self: stretch;
+    min-height: 0;
+  }
+
+  .game-full .game-container.is-full .game-header h1 {
+    display: none;
+  }
+
+  .game-full .game-container.is-full > * {
+    min-width: 0;
+  }
+
+  .game-full .game-container.is-full .game-header,
+  .game-full .game-container.is-full .scores,
+  .game-full .game-container.is-full .side-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-xs) var(--space-sm);
+    margin-inline: 0;
+  }
+
+  .game-full .game-container.is-full .game-header h1 + * {
+    margin-left: 0;
+  }
+
+  .game-full .game-container.is-full .score-value {
+    font-size: 1rem;
+  }
+
+  /* Four buttons to a row, and what the game says in small type. */
+  .game-full .game-container.is-full .btn.sound-btn {
+    min-width: 38px;
+    padding: 0;
+  }
+
+  .game-full .game-container.is-full > .objective,
+  .game-full .game-container.is-full > .objective-bar {
+    min-height: 0;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.7rem;
+    line-height: 1.3;
+  }
+
+  .game-full .game-container.is-full > .touch-buttons {
+    gap: var(--space-sm);
+  }
+
+  .game-full .game-container.is-full .scores:has(.score-item:nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .game-full .game-container.is-full #seed {
+    font-size: 0.8rem;
+  }
+
+  /* PRIME TIME's six are framed counters, too wide for three to a row. */
+  #primetime-root.is-full .scores:has(.score-item:nth-child(6)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #primetime-root.is-full .score-item {
+    min-width: 0;
+  }
+
+  #primetime-root.is-full .score-value.weapon {
+    font-size: 0.6rem;
+    letter-spacing: 0;
+  }
+
+  /* Tank Duel's trigger has to stay above the fold in all three languages. */
+  .game-full .game-container.is-full .weapon-emoji {
+    display: none;
+  }
+
+  .game-full .game-container.is-full .weapon-btn:not(#_) {
+    min-height: 34px;
+  }
+
+  .game-full .game-container.is-full .control-group:not(#_) {
+    flex: none;
+    min-width: 0;
+  }
+
+  .game-full .game-container.is-full .control-group label {
+    margin: 0;
+    line-height: 1.2;
+  }
+
+  .game-full .game-container.is-full .fire-btn {
+    padding: 0.6rem;
+  }
+
+  .game-full .game-container.is-full .score-label {
+    font-size: 0.6rem;
+    letter-spacing: 0;
+  }
+
+  .game-full .game-container.is-full .controls:not(#_) {
+    flex-flow: column nowrap;
+    align-items: stretch;
+    gap: var(--space-sm);
+  }
+
+  .game-full .game-container.is-full .controls:not(#_) > * {
+    justify-content: center;
+    margin-inline: 0;
+  }
+
+  .game-full .game-container.is-full :is(.weapon-bar, .skill-bar, .tool-bar, .toolbar):not(#_) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-xs);
+  }
+
+  .game-full .game-container.is-full .speed-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .game-full .game-container.is-full :is(.weapon-bar, .skill-bar, .tool-bar, .toolbar):not(#_) > button {
+    flex-wrap: wrap;
+    justify-content: center;
+    min-width: 0;
+    padding: 2px;
+    font-size: 0.6rem;
+    letter-spacing: 0;
+  }
+
+  /* CALCIO '90 has its stick and buttons either side of the screen already, so
+     its column is only the header's four buttons, one above another. */
+  .game-full .game-container.is-full:has(> .cabinet) {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .game-full .game-container.is-full .header-controls {
+    flex-direction: column;
+    margin: 0;
   }
 }

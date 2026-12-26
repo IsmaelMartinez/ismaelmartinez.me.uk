@@ -107,6 +107,12 @@ export function setupHiDpiCanvas(
      */
     smoothing?: boolean;
     /**
+     * Pins the backing store at this many pixels to a logical unit on every
+     * screen, for a game whose art is rendered at one size and should be
+     * scaled once, by the browser. Without it the ratio follows the screen.
+     */
+    ratio?: number;
+    /**
      * Runs after every backing-store (re)size. Assigning `canvas.width` wipes
      * all context state except what this helper reinstalls, so per-game
      * context setup (cached DPR-sized overlays…) belongs in this callback
@@ -126,7 +132,7 @@ export function setupHiDpiCanvas(
     // alone under-provisions even on 1x screens. clientWidth is layout-based,
     // so a mid-flip rotateY transform can't skew the measurement.
     const cssUpscale = (canvas.clientWidth || logicalW) / logicalW;
-    const next = Math.min(3, Math.max(1, Math.ceil((window.devicePixelRatio || 1) * cssUpscale)));
+    const next = options?.ratio ?? Math.min(3, Math.max(1, Math.ceil((window.devicePixelRatio || 1) * cssUpscale)));
     if (next === dpr) return;
     dpr = next;
     canvas.width = logicalW * dpr;

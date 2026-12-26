@@ -20,11 +20,8 @@ import {
   isoTileFromPoint,
   fillTile,
   strokeTile,
-  blockFaceCorners,
-  blockSeamPath,
   drawBlock,
   forEachTileBackToFront,
-  shadeColor,
   chebyshev,
   createGameAudio,
   wireSoundToggles,
@@ -52,6 +49,21 @@ import {
 } from './towers';
 import { waveDef, waveArc, ARC_WAVES, AUTHORED_WAVES, hpScale, createSpawner, spawnerDone, stepSpawner, type Spawner, type WaveEntry } from './waves';
 import {
+  TOWER_COLORS,
+  drawKeep,
+  drawMarcher,
+  drawScenery,
+  drawSpawnArch,
+  drawTower,
+  drawTowerGround,
+  loadHorde,
+  muzzleLift,
+  paintField,
+  tileMid,
+  type Scenery,
+  type TowerLook
+} from './art';
+import {
   WAVE_BASE,
   createEconomy,
   spend,
@@ -68,11 +80,6 @@ const CANVAS_H = (GRID_W + GRID_H) * VIEW.halfH + VIEW.originY + 16;
 /** Seconds of building time before the next wave rolls in on its own. */
 const BUILD_TIME = 12;
 
-const TOWER_COLORS: Record<TowerKind, string> = {
-  bolt: '#f59e0b',
-  blast: '#f43f5e',
-  frost: '#38bdf8'
-};
 const ENEMY_COLORS: Record<EnemyKind, string> = {
   scout: '#4ade80',
   sprinter: '#fb923c',
@@ -99,12 +106,6 @@ interface Ring {
   r: number;
   maxR: number;
   life: number;
-}
-
-interface Scenery {
-  kind: 'pine' | 'rock' | 'bush';
-  /** Deterministic 0–1 variation roll. */
-  v: number;
 }
 
 const SHOT_LIFE = 0.14;
@@ -147,6 +148,7 @@ export function initTowerDefenseGame(): void {
   const toastArea = el('toast-area');
   const { show: showToast } = createToaster(toastArea);
   const toolButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('.tower-tool'));
+  loadHorde();
 
   const s = (key: string, fallback: string) => root.dataset[key] || fallback;
   const strings = {
@@ -189,122 +191,7 @@ export function initTowerDefenseGame(): void {
 
   // --- Static battlefield bake ------------------------------------------
   // Flat ground only: anything with vertical extent draws in the sweep.
-  const ground = createStaticLayer(CANVAS_W, CANVAS_H, target => {
-    // Dusk sky with a scatter of faint stars above the horizon.
-    const sky = target.createLinearGradient(0, 0, 0, CANVAS_H);
-    sky.addColorStop(0, '#0c1322');
-    sky.addColorStop(0.55, '#16233c');
-    sky.addColorStop(1, '#1d2c49');
-    target.fillStyle = sky;
-    target.fillRect(0, 0, CANVAS_W, CANVAS_H);
-    for (let star = 0; star < 70; star++) {
-      const sx = hash(star, 11) * CANVAS_W;
-      const sy = hash(star, 12) * VIEW.originY * 1.4;
-      target.globalAlpha = 0.25 + hash(star, 13) * 0.5;
-      target.fillStyle = '#dbeafe';
-      target.fillRect(sx, sy, hash(star, 14) < 0.2 ? 2 : 1, 1);
-    }
-    target.globalAlpha = 1;
-
-    // The board is a slab of earth, not a floating sheet: dark soil faces
-    // hang from its two southern edges.
-    const slab = 16;
-    const nEdge = isoProject(VIEW, GRID_W, 0);
-    const sEdge = isoProject(VIEW, GRID_W, GRID_H);
-    const wEdge = isoProject(VIEW, 0, GRID_H);
-    target.fillStyle = '#2b2116';
-    target.beginPath();
-    target.moveTo(wEdge.x, wEdge.y);
-    target.lineTo(sEdge.x, sEdge.y);
-    target.lineTo(sEdge.x, sEdge.y + slab);
-    target.lineTo(wEdge.x, wEdge.y + slab);
-    target.closePath();
-    target.fill();
-    target.fillStyle = '#1f1810';
-    target.beginPath();
-    target.moveTo(sEdge.x, sEdge.y);
-    target.lineTo(nEdge.x, nEdge.y);
-    target.lineTo(nEdge.x, nEdge.y + slab);
-    target.lineTo(sEdge.x, sEdge.y + slab);
-    target.closePath();
-    target.fill();
-    // A few strata lines so the cut earth reads as layers.
-    target.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-    target.lineWidth = 1;
-    for (const dy of [5, 10]) {
-      target.beginPath();
-      target.moveTo(wEdge.x, wEdge.y + dy);
-      target.lineTo(sEdge.x, sEdge.y + dy);
-      target.lineTo(nEdge.x, nEdge.y + dy);
-      target.stroke();
-    }
-
-    // Ground tiles: mottled grass, lighter on the buildable shelf, cobbled
-    // road along the route.
-    forEachTileBackToFront(GRID_W, GRID_H, (x, y, i) => {
-      if (map.path[i]) {
-        const dirt = hash(i, 1) < 0.5 ? '#8a6d4b' : '#93744e';
-        fillTile(target, VIEW, x, y, dirt);
-      } else {
-        const buildable = map.buildable[i];
-        const mottle = 0.92 + hash(i, 2) * 0.16;
-        const base = (x + y) % 2 === 0 ? '#31563a' : '#365d3f';
-        fillTile(target, VIEW, x, y, shadeColor(base, buildable ? mottle : mottle * 0.7));
-      }
-    });
-
-    // Trampled wheel-rut line down the middle of the road.
-    target.strokeStyle = 'rgba(58, 42, 22, 0.5)';
-    target.lineWidth = VIEW.halfH * 0.9;
-    target.lineJoin = 'round';
-    target.lineCap = 'round';
-    target.beginPath();
-    for (let r = 0; r <= routeLast; r++) {
-      const t = map.route[r];
-      const c = isoProject(VIEW, (t % GRID_W) + 0.5, Math.floor(t / GRID_W) + 0.5);
-      if (r === 0) target.moveTo(c.x, c.y);
-      else target.lineTo(c.x, c.y);
-    }
-    target.stroke();
-
-    // Cobbles and kerb stones on every road tile, and grass tufts / tiny
-    // flowers off it. All flat, so they belong in the bake.
-    forEachTileBackToFront(GRID_W, GRID_H, (x, y, i) => {
-      const c = isoProject(VIEW, x + 0.5, y + 0.5);
-      if (map.path[i]) {
-        for (let p = 0; p < 5; p++) {
-          const ox = (hash(i, 20 + p) - 0.5) * VIEW.halfW * 1.1;
-          const oy = (hash(i, 30 + p) - 0.5) * VIEW.halfH * 1.1;
-          target.fillStyle = shadeColor('#8a6d4b', 0.75 + hash(i, 40 + p) * 0.45);
-          target.beginPath();
-          target.ellipse(c.x + ox, c.y + oy, 2.4, 1.4, 0, 0, Math.PI * 2);
-          target.fill();
-        }
-        strokeTile(target, VIEW, x, y, 'rgba(52, 38, 20, 0.35)', 1);
-      } else {
-        if (hash(i, 7) < 0.3) {
-          // Grass tufts: three short blades.
-          const gx = c.x + (hash(i, 8) - 0.5) * VIEW.halfW;
-          const gy = c.y + (hash(i, 9) - 0.5) * VIEW.halfH;
-          target.strokeStyle = 'rgba(134, 190, 120, 0.5)';
-          target.lineWidth = 1;
-          target.beginPath();
-          for (let b = -1; b <= 1; b++) {
-            target.moveTo(gx + b * 1.5, gy + 2);
-            target.lineTo(gx + b * 2.2, gy - 2);
-          }
-          target.stroke();
-        }
-        if (map.buildable[i] && hash(i, 10) < 0.12) {
-          // The odd wildflower on the buildable shelf.
-          const fx = c.x + (hash(i, 15) - 0.5) * VIEW.halfW;
-          const fy = c.y + (hash(i, 16) - 0.5) * VIEW.halfH;
-          target.fillStyle = hash(i, 17) < 0.5 ? '#fde68a' : '#fda4af';
-          target.fillRect(fx - 1, fy - 1, 2, 2);
-        }
-      }
-    });
-  });
+  const ground = createStaticLayer(CANVAS_W, CANVAS_H, target => paintField(target, VIEW, map, GRID_W, GRID_H, CANVAS_W, CANVAS_H, scenery));
   const hiDpi = setupHiDpiCanvas(canvas, ctx, CANVAS_W, CANVAS_H, { onApply: ground.rebuild });
 
   /** A fresh run seed. Six digits: long enough to be worth reading out, short
@@ -413,7 +300,10 @@ export function initTowerDefenseGame(): void {
 
   function addFloater(tx: number, ty: number, text: string, color: string) {
     const p = isoProject(VIEW, tx, ty);
-    fx.floater(p.x, p.y - 24, text, color);
+    // Bounties earned together climb in a column rather than printing over one another.
+    let y = p.y - 24;
+    for (const f of fx.floaters) if (Math.abs(f.x - p.x) < 22 && Math.abs(f.y - y) < 11) y = f.y - 11;
+    fx.floater(p.x, y, text, color);
   }
 
   const spawnBurst = fx.burst;
@@ -644,9 +534,9 @@ export function initTowerDefenseGame(): void {
           from: event.from
         });
         const impact = isoProject(VIEW, event.tx, event.ty);
-        // The bombard's tub traverses to face its last target (render-side
+        // The bombard's tub traverses to lie along its last shot's tracer (render-side
         // aim memory; bounded by the number of standing towers).
-        towerAim.set(event.from, Math.atan2(impact.y - from.y, impact.x - from.x));
+        towerAim.set(event.from, Math.atan2(impact.y - 6 - from.y, impact.x - from.x));
         if (event.kind === 'blast') {
           // On the ground and at the reach of the damage: a circle of tiles
           // projects to an ellipse √2 half-tiles wide for each tile of radius.
@@ -685,728 +575,74 @@ export function initTowerDefenseGame(): void {
 
   // --- Rendering ----------------------------------------------------------
 
-  function blockHeight(tower: Tower): number {
-    return 10 + tower.level * 6;
-  }
-
   /** Screen point of a tower's muzzle — per kind, the spot the art fires from. */
   function towerTop(tower: Tower): { x: number; y: number } {
-    const x = tower.tile % GRID_W;
-    const y = Math.floor(tower.tile / GRID_W);
-    const p = isoProject(VIEW, x + 0.5, y + 0.5);
-    const lift =
-      tower.kind === 'bolt'
-        ? blockHeight(tower) + 16 + tower.level * 2 // the storm orb
-        : tower.kind === 'blast'
-          ? blockHeight(tower) + 8 // the bombard tub
-          : blockHeight(tower) + 10; // the obelisk's heart
-    return { x: p.x, y: p.y - lift };
+    const p = tileMid(VIEW, tower.tile % GRID_W, Math.floor(tower.tile / GRID_W));
+    return { x: p.x, y: p.y - muzzleLift(tower.kind, tower.level) };
+  }
+
+  /** How a tower looks this frame: its aim and its kick are the picture's alone. */
+  function towerLook(tower: Tower): TowerLook {
+    let recoil = 0;
+    for (const shot of shots) if (shot.from === tower.tile) recoil = Math.max(recoil, shot.life / SHOT_LIFE);
+    return { kind: tower.kind, level: tower.level, tile: tower.tile, charging: tower.cooldown <= 0.08, recoil, aim: towerAim.get(tower.tile) ?? 0.1 };
+  }
+
+  /** Which way the enemy's next step takes it on screen: right or left, and towards us or away. */
+  function enemyFacing(enemy: Enemy): { dir: number; away: boolean } {
+    const at = routePosition(map.route, enemy.progress);
+    const next = routePosition(map.route, Math.min(enemy.progress + 0.3, routeLast));
+    const here = isoProject(VIEW, at.x, at.y);
+    const ahead = isoProject(VIEW, next.x, next.y);
+    return { dir: ahead.x >= here.x ? 1 : -1, away: ahead.y < here.y };
   }
 
   /**
-   * Towers as arcane batteries — the Round 6 art pass (owner's direction V2):
-   * coursed stone bodies whose structure grows with level, crowned per kind
-   * by a storm spire, a traversing bombard, or an ice obelisk. Aim and recoil
-   * are render-side only: the bombard's tub faces `towerAim`, and any live
-   * shot from this tile drives a recoil kick.
+   * Where a marcher is drawn. The rules know only how far along the route it
+   * has come; the picture spreads the column over the width of the road, or a
+   * tight wave would be one long caterpillar, and starts it behind the arch.
    */
-  function drawTower(tower: Tower, x: number, y: number) {
-    const accent = TOWER_COLORS[tower.kind];
-    const lvl = tower.level;
-    const height = blockHeight(tower);
-    const c = isoProject(VIEW, x + 0.5, y + 0.5);
-    const charging = tower.cooldown <= 0.08;
-    const pulse = 0.5 + 0.5 * Math.sin(idleClock() * 4 + tower.tile);
-    // Recoil: strongest the instant a shot leaves, decaying with its tracer.
-    let recoil = 0;
-    for (const shot of shots) {
-      if (shot.from === tower.tile) recoil = Math.max(recoil, shot.life / SHOT_LIFE);
-    }
-
-    // Stone plinth, then the coursed stone body.
-    drawBlock(ctx, VIEW, x, y, 4, '#57534e', 0.1);
-    const pc = blockFaceCorners(VIEW, x, y, 0.1);
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    blockSeamPath(ctx, pc, 2);
-    ctx.stroke();
-    drawBlock(ctx, VIEW, x, y, height, '#6d675f', 0.16, 4);
-    const sc = blockFaceCorners(VIEW, x, y, 0.16);
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    for (let course = 6; course < height; course += 6) blockSeamPath(ctx, sc, 4 + course);
-    // Staggered vertical joints between the courses (the keep's recipe).
-    for (let j = 0; j < 2; j++) {
-      const t = 0.33 + j * 0.34;
-      const jx = sc.w.x + (sc.s.x - sc.w.x) * t;
-      const jy = sc.w.y + (sc.s.y - sc.w.y) * t;
-      ctx.moveTo(jx, jy - 4 - (j % 2 === 0 ? 6 : 12));
-      ctx.lineTo(jx, jy - 4 - (j % 2 === 0 ? 0 : 6));
-    }
-    ctx.stroke();
-    // Accent-lit lancet windows on the near faces — one per level, so the
-    // tier reads from the body as well as the pips.
-    ctx.fillStyle = accent;
-    ctx.globalAlpha = 0.7 + pulse * 0.2;
-    for (let w = 0; w < lvl; w++) {
-      const t = 0.5 - (lvl - 1) * 0.14 + w * 0.28;
-      const wx = sc.s.x + (sc.e.x - sc.s.x) * t;
-      const wy = sc.s.y + (sc.e.y - sc.s.y) * t;
-      ctx.fillRect(wx - 0.8, wy - (4 + height) + 3, 1.6, 4);
-    }
-    ctx.globalAlpha = 1;
-    const topY = c.y - height - 4;
-
-    if (tower.kind === 'bolt') {
-      // Storm spire: a tapering stone needle, orb rings per level, and the
-      // caged storm orb that flares as it charges and kicks on fire.
-      ctx.fillStyle = '#59544c';
-      ctx.beginPath();
-      ctx.moveTo(c.x - 3.4, topY);
-      ctx.lineTo(c.x + 3.4, topY);
-      ctx.lineTo(c.x + 0.8, topY - 9 - lvl * 2);
-      ctx.lineTo(c.x - 0.8, topY - 9 - lvl * 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
-      ctx.lineWidth = 0.75;
-      ctx.stroke();
-      const orbY = topY - 12 - lvl * 2;
-      ctx.save();
-      ctx.shadowColor = '#fde68a';
-      ctx.shadowBlur = charging ? 10 : 5 + pulse * 3;
-      ctx.fillStyle = charging || recoil > 0 ? '#fef3c7' : '#fbbf24';
-      ctx.beginPath();
-      ctx.arc(c.x, orbY, 2.2 + lvl * 0.5 + recoil * 1.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-      ctx.strokeStyle = `rgba(253, 230, 138, ${0.5 + recoil * 0.4})`;
-      ctx.lineWidth = 1;
-      for (let ring = 0; ring < lvl; ring++) {
-        ctx.beginPath();
-        ctx.ellipse(
-          c.x,
-          orbY,
-          3.6 + ring * 1.8 + recoil,
-          1.4 + ring * 0.7 + recoil * 0.4,
-          0,
-          0,
-          Math.PI * 2
-        );
-        ctx.stroke();
-      }
-      // Static sparks that flicker around the orb between shots.
-      if (hash(Math.floor(idleClock() * 10), tower.tile) < 0.4) {
-        ctx.strokeStyle = '#fef9c3';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        const a = hash(Math.floor(idleClock() * 10), tower.tile + 1) * Math.PI * 2;
-        ctx.moveTo(c.x + Math.cos(a) * 3.5, orbY + Math.sin(a) * 3.5);
-        ctx.lineTo(c.x + Math.cos(a) * 6.5, orbY + Math.sin(a) * 6.5);
-        ctx.stroke();
-      }
-    } else if (tower.kind === 'blast') {
-      // Bombard tower: crenellated crown; the tub traverses to face its last
-      // target and sinks with recoil. The top tier mounts twin tubs.
-      ctx.fillStyle = shadeColor('#6d675f', 1.15);
-      for (let m = -2; m <= 2; m++) ctx.fillRect(c.x + m * 4 - 1.4, topY - 3.2, 2.8, 3.2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
-      for (let m = -2; m < 2; m++) ctx.fillRect(c.x + m * 4 + 1.6, topY - 1.2, 2.4, 1.2);
-      const aim = towerAim.get(tower.tile) ?? Math.PI / 4;
-      const ax = Math.cos(aim);
-      const ay = Math.sin(aim) * 0.5;
-      const tubs = lvl >= 3 ? 2 : 1;
-      const sink = recoil * 1.6;
-      for (let tb = 0; tb < tubs; tb++) {
-        const off = tubs === 2 ? (tb === 0 ? -3.4 : 3.4) : 0;
-        const ty2 = topY - 4.4 + sink;
-        ctx.fillStyle = shadeColor(accent, 0.5);
-        ctx.beginPath();
-        ctx.ellipse(c.x + off, ty2, 4.6 - tubs * 0.8, 2.8 - tubs * 0.4, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = shadeColor(accent, 1.25);
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        // Dark muzzle offset toward the aim; warm while charged or firing.
-        ctx.fillStyle = charging || recoil > 0 ? '#451a03' : '#1c1917';
-        ctx.beginPath();
-        ctx.ellipse(
-          c.x + off + ax * 1.8,
-          ty2 + ay * 1.8 - 0.4,
-          2.4 - tubs * 0.4,
-          1.4 - tubs * 0.2,
-          0,
-          0,
-          Math.PI * 2
-        );
-        ctx.fill();
-        if (recoil > 0.5) {
-          ctx.fillStyle = `rgba(253, 186, 116, ${(recoil - 0.5) * 1.6})`;
-          ctx.beginPath();
-          ctx.ellipse(c.x + off + ax * 3.2, ty2 + ay * 3.2 - 0.4, 2, 1.2, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      // Shell stack ready on the parapet from tier 2.
-      if (lvl >= 2) {
-        ctx.fillStyle = '#292524';
-        ctx.beginPath();
-        ctx.arc(c.x - 6.4, topY - 0.6, 1.1, 0, Math.PI * 2);
-        ctx.arc(c.x - 4.2, topY - 0.2, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#44403c';
-        ctx.beginPath();
-        ctx.arc(c.x - 5.3, topY - 1.8, 1.1, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
-      // Ice obelisk: a tall crystal whose satellite shards grow with level,
-      // over a frost mist that breathes with the chill.
-      ctx.save();
-      ctx.shadowColor = '#bae6fd';
-      ctx.shadowBlur = 5 + pulse * 3 + recoil * 4;
-      ctx.fillStyle = charging || recoil > 0 ? '#f0f9ff' : '#e0f2fe';
-      ctx.beginPath();
-      ctx.moveTo(c.x, topY - 12 - lvl * 2.5);
-      ctx.lineTo(c.x + 3.4, topY - 4);
-      ctx.lineTo(c.x, topY + 0.5);
-      ctx.lineTo(c.x - 3.4, topY - 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-      // Facet line down the crystal.
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.7)';
-      ctx.lineWidth = 0.75;
-      ctx.beginPath();
-      ctx.moveTo(c.x, topY - 12 - lvl * 2.5);
-      ctx.lineTo(c.x, topY + 0.5);
-      ctx.stroke();
-      ctx.fillStyle = '#7dd3fc';
-      for (let sh = 0; sh < lvl - 1; sh++) {
-        const sx2 = sh === 0 ? -5 : 5;
-        ctx.beginPath();
-        ctx.moveTo(c.x + sx2, topY - 6 - sh * 1.5);
-        ctx.lineTo(c.x + sx2 + 1.8, topY - 0.5);
-        ctx.lineTo(c.x + sx2 - 1.8, topY - 0.5);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.fillStyle = `rgba(186, 230, 253, ${0.25 + pulse * 0.12})`;
-      ctx.beginPath();
-      ctx.ellipse(c.x, topY + 1.8, 6 + lvl, 2 + lvl * 0.3, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Level pips on the near face.
-    ctx.fillStyle = '#fef9c3';
-    for (let pip = 0; pip < tower.level; pip++) {
-      ctx.fillRect(c.x - 6 + pip * 5, c.y - 5, 2.4, 2.4);
-    }
-  }
-
-  function drawScenery(tile: number, deco: Scenery, x: number, y: number) {
-    const c = isoProject(VIEW, x + 0.5, y + 0.5);
-    if (deco.kind === 'pine') {
-      const h = 15 + deco.v * 8;
-      ctx.fillStyle = '#3b2c1a';
-      ctx.fillRect(c.x - 1.2, c.y - 4, 2.4, 4);
-      const green = shadeColor('#1e4d31', 0.85 + deco.v * 0.4);
-      for (let layer = 0; layer < 3; layer++) {
-        const ly = c.y - 3 - (h / 3.2) * layer;
-        const lw = 9 - layer * 2.4;
-        ctx.fillStyle = layer === 2 ? shadeColor(green, 1.25) : green;
-        ctx.beginPath();
-        ctx.moveTo(c.x, ly - h / 2.6);
-        ctx.lineTo(c.x + lw, ly);
-        ctx.lineTo(c.x - lw, ly);
-        ctx.closePath();
-        ctx.fill();
-      }
-    } else if (deco.kind === 'bush') {
-      const green = shadeColor('#2c5e3b', 0.8 + deco.v * 0.5);
-      ctx.fillStyle = green;
-      ctx.beginPath();
-      ctx.ellipse(c.x - 3, c.y - 3, 4.5, 3.4, 0, 0, Math.PI * 2);
-      ctx.ellipse(c.x + 3.5, c.y - 2.5, 3.8, 3, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = shadeColor(green, 1.35);
-      ctx.beginPath();
-      ctx.ellipse(c.x - 2, c.y - 4.5, 2.6, 1.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (deco.v < 0.4) {
-        ctx.fillStyle = '#f87171';
-        ctx.fillRect(c.x - 4, c.y - 4, 1.6, 1.6);
-        ctx.fillRect(c.x + 2, c.y - 3, 1.6, 1.6);
-      }
-    } else {
-      const grey = shadeColor('#64748b', 0.75 + deco.v * 0.4);
-      ctx.fillStyle = grey;
-      ctx.beginPath();
-      ctx.ellipse(c.x, c.y - 2.5, 5.5, 3.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = shadeColor(grey, 1.3);
-      ctx.beginPath();
-      ctx.ellipse(c.x - 1.5, c.y - 4, 2.4, 1.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    void tile;
-  }
-
-  /** The stone arch the horde marches out of, with its swirling portal. */
-  function drawSpawnArch(x: number, y: number) {
-    const c = isoProject(VIEW, x + 0.5, y + 0.5);
-    const h = 24;
-    // Portal shimmer behind the pillars.
-    const pulse = 0.5 + 0.5 * Math.sin(idleClock() * 3);
-    ctx.save();
-    ctx.shadowColor = '#a78bfa';
-    ctx.shadowBlur = 8 + pulse * 6;
-    ctx.fillStyle = `rgba(76, 29, 149, ${0.7 + pulse * 0.3})`;
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y - h / 2 - 2, 7, h / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = `rgba(196, 181, 253, ${0.5 + pulse * 0.4})`;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y - h / 2 - 2, 4.5 + pulse * 1.5, (h / 2) * 0.7, 0.4, 0, Math.PI * 2);
-    ctx.stroke();
-    // Counter-rotating inner swirl deepens the vortex.
-    ctx.strokeStyle = `rgba(233, 213, 255, ${0.35 + pulse * 0.3})`;
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.ellipse(c.x, c.y - h / 2 - 2, 2.6 + (1 - pulse) * 1.4, (h / 2) * 0.45, -0.5, 0, Math.PI * 2);
-    ctx.stroke();
-    // Cracked flagstones where the horde has worn the threshold.
-    ctx.strokeStyle = 'rgba(30, 24, 46, 0.55)';
-    ctx.lineWidth = 0.9;
-    ctx.beginPath();
-    ctx.moveTo(c.x - 6, c.y + 2);
-    ctx.lineTo(c.x - 2.5, c.y + 3.6);
-    ctx.lineTo(c.x - 3.5, c.y + 5.4);
-    ctx.moveTo(c.x + 4, c.y + 1.6);
-    ctx.lineTo(c.x + 6.5, c.y + 3.4);
-    ctx.moveTo(c.x - 0.5, c.y + 4);
-    ctx.lineTo(c.x + 1.8, c.y + 5.2);
-    ctx.stroke();
-    // Weathered pillars and the lintel across them.
-    for (const side of [-1, 1]) {
-      ctx.fillStyle = side < 0 ? '#7b8494' : '#5b6472';
-      ctx.fillRect(c.x + side * 9 - 2.5, c.y - h, 5, h);
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
-      ctx.lineWidth = 1;
-      for (let seg = 1; seg < 4; seg++) {
-        ctx.beginPath();
-        ctx.moveTo(c.x + side * 9 - 2.5, c.y - (h / 4) * seg);
-        ctx.lineTo(c.x + side * 9 + 2.5, c.y - (h / 4) * seg);
-        ctx.stroke();
-      }
-      // Carved rune, glowing faintly with the portal's pulse.
-      ctx.strokeStyle = `rgba(196, 181, 253, ${0.35 + pulse * 0.35})`;
-      ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      const rx = c.x + side * 9;
-      const ry = c.y - h * 0.55;
-      ctx.moveTo(rx - 1.2, ry - 2.4);
-      ctx.lineTo(rx + 1.2, ry - 1.2);
-      ctx.lineTo(rx - 1.2, ry);
-      ctx.lineTo(rx + 1.2, ry + 1.2);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#8b93a3';
-    ctx.fillRect(c.x - 13, c.y - h - 5, 26, 6);
-    ctx.fillStyle = '#6b7280';
-    ctx.fillRect(c.x - 13, c.y - h - 1, 26, 2);
-    // Keystone notch on the lintel.
-    ctx.fillStyle = '#79808f';
-    ctx.fillRect(c.x - 2, c.y - h - 5, 4, 6);
-  }
-
-  /** The keep the line defends: walls, gate, crenellations, waving banner. */
-  function drawKeep(x: number, y: number) {
-    const c = isoProject(VIEW, x + 0.5, y + 0.5);
-    drawBlock(ctx, VIEW, x, y, 20, '#6b7280', 0.1);
-    const topY = c.y - 20;
-    // Stone coursing and an arrow slit on each visible face.
-    const kc = blockFaceCorners(VIEW, x, y, 0.1);
-    const { w: kw, s: ks, e: ke } = kc;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    for (const zz of [6, 11, 16]) blockSeamPath(ctx, kc, zz);
-    // Staggered vertical joints between the courses.
-    for (let j = 0; j < 3; j++) {
-      const t = 0.25 + j * 0.25;
-      const jx = kw.x + (ks.x - kw.x) * t;
-      const jy = kw.y + (ks.y - kw.y) * t;
-      ctx.moveTo(jx, jy - (j % 2 === 0 ? 11 : 16));
-      ctx.lineTo(jx, jy - (j % 2 === 0 ? 6 : 11));
-      const kx = ks.x + (ke.x - ks.x) * t;
-      const ky = ks.y + (ke.y - ks.y) * t;
-      ctx.moveTo(kx, ky - (j % 2 === 0 ? 16 : 11));
-      ctx.lineTo(kx, ky - (j % 2 === 0 ? 11 : 6));
-    }
-    ctx.stroke();
-    // Arrow slits with a pale reveal on the lit side.
-    ctx.fillStyle = '#1c2028';
-    const slitW = kw.x + (ks.x - kw.x) * 0.62;
-    const slitWy = kw.y + (ks.y - kw.y) * 0.62;
-    ctx.fillRect(slitW - 0.6, slitWy - 14.5, 1.2, 4);
-    const slitE = ks.x + (ke.x - ks.x) * 0.38;
-    const slitEy = ks.y + (ke.y - ks.y) * 0.38;
-    ctx.fillRect(slitE - 0.6, slitEy - 14.5, 1.2, 4);
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.35)';
-    ctx.fillRect(slitW - 1.1, slitWy - 14.5, 0.5, 4);
-    ctx.fillRect(slitE - 1.1, slitEy - 14.5, 0.5, 4);
-    // Crenellations along the two visible top rims, over a walkway line.
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.lineWidth = 0.75;
-    ctx.beginPath();
-    ctx.moveTo(c.x - 13, topY + 0.5);
-    ctx.lineTo(c.x + 13, topY + 0.5);
-    ctx.stroke();
-    ctx.fillStyle = shadeColor('#6b7280', 1.1);
-    for (let m = -2; m <= 2; m++) {
-      ctx.fillRect(c.x + m * 6 - 1.6, topY - 4, 3.2, 4);
-    }
-    // Shadowed embrasure notches between the merlons.
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
-    for (let m = -2; m < 2; m++) {
-      ctx.fillRect(c.x + m * 6 + 1.8, topY - 1.4, 2.4, 1.4);
-    }
-    // Gate facing the road (the SW face), with a raised portcullis grid.
-    const gw = isoProject(VIEW, x + 0.24, y + 0.76);
-    ctx.fillStyle = '#2b2118';
-    ctx.beginPath();
-    ctx.ellipse(gw.x, gw.y - 5, 4.2, 6.5, -0.4, Math.PI * 0.9, Math.PI * 2.1);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(gw.x - 2.5, gw.y - 8);
-    ctx.lineTo(gw.x - 2.5, gw.y - 1);
-    ctx.moveTo(gw.x, gw.y - 9.5);
-    ctx.lineTo(gw.x, gw.y - 1);
-    ctx.moveTo(gw.x + 2.5, gw.y - 8);
-    ctx.lineTo(gw.x + 2.5, gw.y - 1);
-    ctx.stroke();
-    // Banner pole and a green pennant that ripples in the wind.
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(c.x, topY - 3);
-    ctx.lineTo(c.x, topY - 17);
-    ctx.stroke();
-    const wave1 = Math.sin(idleClock() * 6) * 1.6;
-    const wave2 = Math.sin(idleClock() * 6 + 1.2) * 2.2;
-    ctx.fillStyle = '#4ade80';
-    ctx.beginPath();
-    ctx.moveTo(c.x + 0.5, topY - 17);
-    ctx.quadraticCurveTo(c.x + 7, topY - 16 + wave1, c.x + 13, topY - 14 + wave2);
-    ctx.lineTo(c.x + 0.5, topY - 11.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#22c55e';
-    ctx.beginPath();
-    ctx.moveTo(c.x + 0.5, topY - 13.5);
-    ctx.quadraticCurveTo(c.x + 5, topY - 13 + wave1 * 0.6, c.x + 9, topY - 12.4 + wave2 * 0.7);
-    ctx.lineTo(c.x + 0.5, topY - 11.5);
-    ctx.closePath();
-    ctx.fill();
-    // Breach flash: the whole keep blinks red as a marcher gets in.
-    if (keepFlash > 0) {
-      ctx.globalAlpha = Math.min(0.55, keepFlash * 1.4);
-      drawBlock(ctx, VIEW, x, y, 20, '#dc2626', 0.1);
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  /** Facing: +1 when the enemy's next step moves right on screen. */
-  function enemyFacing(enemy: Enemy): number {
-    const here = routePosition(map.route, enemy.progress);
-    const ahead = routePosition(map.route, Math.min(enemy.progress + 0.3, routeLast));
-    const dx = isoProject(VIEW, ahead.x, ahead.y).x - isoProject(VIEW, here.x, here.y).x;
-    return dx >= 0 ? 1 : -1;
+  function enemySpot(enemy: Enemy): { x: number; y: number } {
+    const t = enemy.progress;
+    const at = routePosition(map.route, t);
+    const back = routePosition(map.route, t - 0.4);
+    const on = routePosition(map.route, t + 0.4);
+    // Taken across the bend, the way ahead turns a corner smoothly.
+    const long = Math.hypot(on.x - back.x, on.y - back.y) || 1;
+    const [dx, dy] = [(on.x - back.x) / long, (on.y - back.y) / long];
+    const room = Math.max(0, Math.min(1, t / 1.2, (routeLast - t) / 1.2));
+    const lane = enemy.kind === 'warlord' ? 0 : [-0.2, 0.17, -0.02, 0.24, -0.11][enemy.id % 5] * room;
+    const behind = Math.max(0, 1 - t) * 0.55;
+    return { x: at.x - dy * lane - dx * behind, y: at.y + dx * lane - dy * behind };
   }
 
   function drawEnemy(enemy: Enemy) {
-    const pos = routePosition(map.route, enemy.progress);
+    const pos = enemySpot(enemy);
     const p = isoProject(VIEW, pos.x, pos.y);
-    const chilled = enemy.slow > 0;
-    const color = chilled ? '#7dd3fc' : ENEMY_COLORS[enemy.kind];
-    const dir = enemyFacing(enemy);
-    const stride = Math.sin(idleClock() * 10 + enemy.id) * 1.4;
-    const bob = Math.abs(Math.sin(idleClock() * (chilled ? 4 : 9) + enemy.id)) * 1.4;
-    const big = enemy.kind === 'warlord';
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 1, big ? 10 : 5.5, big ? 4.4 : 2.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (enemy.kind === 'scout') {
-      // A round beetle scuttling on stubby legs, antennae waving.
-      ctx.strokeStyle = shadeColor(color, 0.45);
-      ctx.lineWidth = 1.2;
+    // Coming through the arch, only as much of it shows as has crossed over.
+    const crossing = enemy.progress < 1;
+    if (crossing) {
+      const sill = tileMid(VIEW, map.spawn % GRID_W, Math.floor(map.spawn / GRID_W));
+      ctx.save();
       ctx.beginPath();
-      for (const leg of [-1, 1]) {
-        ctx.moveTo(p.x + leg * 2.5, p.y - 2.5);
-        ctx.lineTo(p.x + leg * (3.6 + Math.abs(stride) * 0.5), p.y + 0.5);
-      }
-      ctx.stroke();
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 5 - bob * 0.4, 4.4, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Grounding outline so the shell reads against the road.
-      ctx.strokeStyle = 'rgba(8, 12, 22, 0.8)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      // Lit crescent on the shell's sun side.
-      ctx.strokeStyle = shadeColor(color, 1.55);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 5 - bob * 0.4, 3.5, 4.1, 0, Math.PI * 1.05, Math.PI * 1.45);
-      ctx.stroke();
-      // Segmented carapace lines across the shell.
-      ctx.strokeStyle = shadeColor(color, 0.6);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y - 9 - bob * 0.4);
-      ctx.lineTo(p.x, p.y - 2);
-      ctx.stroke();
-      ctx.strokeStyle = shadeColor(color, 0.7);
-      ctx.lineWidth = 0.75;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 5 - bob * 0.4, 4.4, 5, 0, Math.PI * 1.15, Math.PI * 1.85);
-      ctx.ellipse(p.x, p.y - 3.4 - bob * 0.4, 4.2, 4.4, 0, Math.PI * 1.2, Math.PI * 1.8);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(p.x - 2, p.y - 9 - bob * 0.4);
-      ctx.lineTo(p.x - 3.5 - stride * 0.5, p.y - 12.5 - bob * 0.4);
-      ctx.moveTo(p.x + 2, p.y - 9 - bob * 0.4);
-      ctx.lineTo(p.x + 3.5 + stride * 0.5, p.y - 12.5 - bob * 0.4);
-      ctx.stroke();
-      // Bright antenna tips catch the light.
-      ctx.fillStyle = shadeColor(color, 1.55);
-      ctx.fillRect(p.x - 3.5 - stride * 0.5 - 0.6, p.y - 13.1 - bob * 0.4, 1.2, 1.2);
-      ctx.fillRect(p.x + 3.5 + stride * 0.5 - 0.6, p.y - 13.1 - bob * 0.4, 1.2, 1.2);
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(p.x + dir * 2.4 - 1.8, p.y - 6.6 - bob * 0.4, 1.8, 1.8);
-      ctx.fillRect(p.x + dir * 0.2 - 0.9, p.y - 6.6 - bob * 0.4, 1.8, 1.8);
-    } else if (enemy.kind === 'sprinter') {
-      // A lean dart leaning hard into its run, dust at its heels.
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(p.x + dir * 7, p.y - 5.5 - bob * 0.3);
-      ctx.lineTo(p.x - dir * 4, p.y - 9.5 + stride * 0.4);
-      ctx.lineTo(p.x - dir * 3.2, p.y - 1.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = shadeColor(color, 1.3);
-      ctx.beginPath();
-      ctx.moveTo(p.x + dir * 7, p.y - 5.5 - bob * 0.3);
-      ctx.lineTo(p.x - dir * 4, p.y - 9.5 + stride * 0.4);
-      ctx.lineTo(p.x - dir * 1, p.y - 6.5);
-      ctx.closePath();
-      ctx.fill();
-      // Dorsal fin cutting the air behind the nose.
-      ctx.fillStyle = shadeColor(color, 0.7);
-      ctx.beginPath();
-      ctx.moveTo(p.x - dir * 1.5, p.y - 8.6 + stride * 0.3);
-      ctx.lineTo(p.x - dir * 4.2, p.y - 12.2 + stride * 0.5);
-      ctx.lineTo(p.x - dir * 4.6, p.y - 8.8 + stride * 0.4);
-      ctx.closePath();
-      ctx.fill();
-      // Grounding outline along the belly edge.
-      ctx.strokeStyle = 'rgba(8, 12, 22, 0.8)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(p.x + dir * 7, p.y - 5.5 - bob * 0.3);
-      ctx.lineTo(p.x - dir * 3.2, p.y - 1.5);
-      ctx.stroke();
-      // Edge-light along the spine, brightest at the nose.
-      ctx.strokeStyle = shadeColor(color, 1.6);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(p.x + dir * 6.6, p.y - 5.7 - bob * 0.3);
-      ctx.lineTo(p.x - dir * 3.4, p.y - 9.2 + stride * 0.4);
-      ctx.stroke();
-      // The dust its run kicks up (the heels the comment promises).
-      const kick = 0.16 + Math.abs(stride) * 0.1;
-      ctx.fillStyle = `rgba(148, 163, 184, ${kick.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(p.x - dir * (6.5 + Math.abs(stride) * 0.8), p.y - 0.5, 1.3, 0, Math.PI * 2);
-      ctx.arc(p.x - dir * (8.6 + Math.abs(stride) * 1.2), p.y + 0.3, 0.9, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = shadeColor(color, 0.55);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(p.x - dir * 2, p.y - 2);
-      ctx.lineTo(p.x - dir * (5 + stride), p.y + 1);
-      ctx.moveTo(p.x + dir * 1, p.y - 2);
-      ctx.lineTo(p.x + dir * (1 - stride), p.y + 1);
-      ctx.stroke();
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(p.x + dir * 4.4 - 0.9, p.y - 6.2, 1.8, 1.8);
-    } else if (enemy.kind === 'brute') {
-      // A wide shellback trudging under armour plates.
-      ctx.strokeStyle = shadeColor(color, 0.45);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (const leg of [-1, 1]) {
-        ctx.moveTo(p.x + leg * 3.6, p.y - 3);
-        ctx.lineTo(p.x + leg * 3.6 + leg * stride * 0.6, p.y + 1);
-      }
-      ctx.stroke();
-      ctx.fillStyle = shadeColor(color, 0.7);
-      ctx.fillRect(p.x - 6.5, p.y - 5 - bob * 0.3, 13, 5);
-      // Hem shadow grounds the armoured mass.
-      ctx.fillStyle = shadeColor(color, 0.4);
-      ctx.fillRect(p.x - 6.5, p.y - 1.2 - bob * 0.3, 13, 1.2);
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 8 - bob * 0.3, 7.5, 6.4, 0, Math.PI, 0);
-      ctx.fill();
-      ctx.strokeStyle = shadeColor(color, 0.5);
-      ctx.lineWidth = 1.2;
-      for (let plate = -1; plate <= 1; plate++) {
-        ctx.beginPath();
-        ctx.moveTo(p.x + plate * 4.4, p.y - 13.6 - bob * 0.3);
-        ctx.lineTo(p.x + plate * 5.4, p.y - 6);
-        ctx.stroke();
-      }
-      // Rivets stud the armour plates.
-      ctx.fillStyle = shadeColor(color, 1.5);
-      for (let plate = -1; plate <= 1; plate++) {
-        ctx.beginPath();
-        ctx.arc(p.x + plate * 4.9 - 1.6, p.y - 11 - bob * 0.3, 0.6, 0, Math.PI * 2);
-        ctx.arc(p.x + plate * 4.9 - 1.8, p.y - 8, 0.6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      // Grounding outline over the shell dome.
-      ctx.strokeStyle = 'rgba(8, 12, 22, 0.8)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 8 - bob * 0.3, 7.5, 6.4, 0, Math.PI, 0);
-      ctx.stroke();
-      // Lit rim along the dome's sun side, glints at each plate top.
-      ctx.strokeStyle = shadeColor(color, 1.45);
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 8 - bob * 0.3, 6.6, 5.5, 0, Math.PI * 1.08, Math.PI * 1.42);
-      ctx.stroke();
-      ctx.fillStyle = shadeColor(color, 1.6);
-      for (let plate = -1; plate <= 1; plate++) {
-        ctx.fillRect(p.x + plate * 4.4 - 0.8, p.y - 14.2 - bob * 0.3, 1.6, 1.2);
-      }
-      // Horn stubs and sullen eyes.
-      ctx.fillStyle = shadeColor(color, 1.35);
-      ctx.beginPath();
-      ctx.moveTo(p.x - 6.5, p.y - 12);
-      ctx.lineTo(p.x - 8.5, p.y - 15);
-      ctx.lineTo(p.x - 5, p.y - 13.4);
-      ctx.closePath();
-      ctx.moveTo(p.x + 6.5, p.y - 12);
-      ctx.lineTo(p.x + 8.5, p.y - 15);
-      ctx.lineTo(p.x + 5, p.y - 13.4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(p.x + dir * 3 - 2.6, p.y - 8.5, 2, 2);
-      ctx.fillRect(p.x + dir * 3 + 1, p.y - 8.5, 2, 2);
-    } else {
-      // The warlord: a hulking crowned mass, lit from within. The glow is
-      // layered low-alpha fills, not shadowBlur (the Round 6 frame-cost
-      // lesson: blur measured +50% on the sweep; bands cost ~nothing).
-      ctx.fillStyle = color;
-      ctx.globalAlpha = 0.1;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 9 - bob * 0.3, 14.5, 13.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.14;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 9 - bob * 0.3, 12, 11.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = shadeColor(color, 0.7);
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 9 - bob * 0.3, 10, 9.5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Grounding edge and a molten rim seam on the sun side.
-      ctx.strokeStyle = 'rgba(8, 12, 22, 0.8)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.strokeStyle = shadeColor(color, 1.35);
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 9 - bob * 0.3, 8.6, 8.1, 0, Math.PI * 1.06, Math.PI * 1.44);
-      ctx.stroke();
-      ctx.fillStyle = shadeColor(color, 0.5);
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y - 5, 10, 5, 0, 0, Math.PI);
-      ctx.fill();
-      // Iron crown of spikes, each catching an edge of light.
-      for (let spike = -2; spike <= 2; spike++) {
-        ctx.fillStyle = '#3f3f46';
-        ctx.beginPath();
-        ctx.moveTo(p.x + spike * 4.2 - 1.4, p.y - 16.5);
-        ctx.lineTo(p.x + spike * 4.6, p.y - 22 - Math.abs(stride) * 0.8);
-        ctx.lineTo(p.x + spike * 4.2 + 1.6, p.y - 16);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = '#71717a';
-        ctx.lineWidth = 0.75;
-        ctx.beginPath();
-        ctx.moveTo(p.x + spike * 4.2 - 1.4, p.y - 16.5);
-        ctx.lineTo(p.x + spike * 4.6, p.y - 22 - Math.abs(stride) * 0.8);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = '#52525b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(p.x - 9, p.y - 15.5);
-      ctx.lineTo(p.x + 9, p.y - 15.5);
-      ctx.stroke();
-      // Jewels glint along the crown band.
-      for (let jewel = -1; jewel <= 1; jewel++) {
-        const glint = 0.5 + 0.5 * Math.sin(idleClock() * 5 + jewel * 2 + enemy.id);
-        ctx.fillStyle = jewel === 0 ? `rgba(252, 211, 77, ${0.5 + glint * 0.5})` : `rgba(125, 211, 252, ${0.4 + glint * 0.5})`;
-        ctx.fillRect(p.x + jewel * 5 - 0.9, p.y - 16.4, 1.8, 1.8);
-      }
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(p.x + dir * 3 - 3, p.y - 10.5, 2.6, 2.6);
-      ctx.fillRect(p.x + dir * 3 + 1.4, p.y - 10.5, 2.6, 2.6);
+      ctx.rect(sill.x - 1, sill.y - 80, 160, 160);
+      ctx.clip();
     }
-
-    if (chilled) {
-      // Frost rime: drifting flakes and an icy sheen.
-      ctx.strokeStyle = 'rgba(186, 230, 253, 0.9)';
-      ctx.lineWidth = 1;
-      const r = big ? 11 : 6;
-      for (let flake = 0; flake < 4; flake++) {
-        const a = idleClock() * 2.5 + flake * 1.6 + enemy.id;
-        const fx = p.x + Math.cos(a) * r;
-        const fy = p.y - 7 + Math.sin(a) * 3.5;
-        ctx.beginPath();
-        ctx.moveTo(fx - 1.4, fy);
-        ctx.lineTo(fx + 1.4, fy);
-        ctx.moveTo(fx, fy - 1.4);
-        ctx.lineTo(fx, fy + 1.4);
-        ctx.stroke();
-      }
-    }
-
-    if (enemy.hp < enemy.maxHp) {
-      const frac = Math.max(0, enemy.hp / enemy.maxHp);
-      const w = big ? 20 : 12;
-      const top = big ? 27 : 16;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-      ctx.fillRect(p.x - w / 2, p.y - top, w, 2.4);
-      ctx.fillStyle = frac > 0.5 ? '#4ade80' : frac > 0.25 ? '#fbbf24' : '#f87171';
-      ctx.fillRect(p.x - w / 2, p.y - top, w * frac, 2.4);
-    }
+    drawMarcher(
+      ctx,
+      p.x,
+      p.y,
+      {
+        kind: enemy.kind,
+        id: enemy.id,
+        ...enemyFacing(enemy),
+        walked: calm?.matches ? 0 : enemy.progress,
+        chilled: enemy.slow > 0,
+        health: enemy.hp / enemy.maxHp
+      },
+      idleClock()
+    );
+    if (crossing) ctx.restore();
   }
 
   /** Soft fill over every tile within `range` of `tile`. */
@@ -1508,9 +744,15 @@ export function initTowerDefenseGame(): void {
       drawRangeOverlay(hoverTile, TOWERS[selectedTool].range, 'rgba(253, 230, 138, 0.14)');
     }
 
+    for (const tower of towers) drawTowerGround(ctx, VIEW, towerLook(tower), tower.tile % GRID_W, Math.floor(tower.tile / GRID_W));
+
     // Enemies interleave with everything tall by diagonal so towers, trees,
     // and the keep occlude the march correctly (Syndicate's trick).
     const diagonals = GRID_W + GRID_H - 1;
+    const depth = (e: Enemy) => {
+      const at = enemySpot(e);
+      return at.x + at.y;
+    };
     const enemiesByDiag: Enemy[][] = Array.from({ length: diagonals }, () => []);
     for (const enemy of enemies) {
       if (!enemy.alive) continue;
@@ -1518,18 +760,19 @@ export function initTowerDefenseGame(): void {
       const d = Math.min(diagonals - 1, Math.max(0, Math.floor(pos.x) + Math.floor(pos.y)));
       enemiesByDiag[d].push(enemy);
     }
+    for (const row of enemiesByDiag) if (row.length > 1) row.sort((a, b) => depth(a) - depth(b));
     let lastDiag = -1;
     forEachTileBackToFront(GRID_W, GRID_H, (x, y, i, diag) => {
       if (diag !== lastDiag) {
         if (lastDiag >= 0) enemiesByDiag[lastDiag].forEach(drawEnemy);
         lastDiag = diag;
       }
-      if (i === map.spawn) drawSpawnArch(x, y);
-      if (i === map.goal) drawKeep(x, y);
+      if (i === map.spawn) drawSpawnArch(ctx, VIEW, x, y, idleClock());
+      if (i === map.goal) drawKeep(ctx, VIEW, x, y, idleClock(), keepFlash);
       const deco = scenery.get(i);
-      if (deco) drawScenery(i, deco, x, y);
+      if (deco) drawScenery(ctx, VIEW, deco, x, y);
       const tower = towerAt(i);
-      if (tower) drawTower(tower, x, y);
+      if (tower) drawTower(ctx, VIEW, towerLook(tower), x, y, idleClock());
       if (i === hoverTile && (phase === 'build' || phase === 'wave')) {
         // Red over ground the click would refuse, whether the tile or the purse says no.
         const ok = selectedTool && map.buildable[i] && !tower && eco.money >= TOWERS[selectedTool].cost;
@@ -1707,7 +950,7 @@ export function initTowerDefenseGame(): void {
     const y = Math.floor(selectedTower.tile / GRID_W) + 0.5;
     addFloater(x, y, `-${cost}`, '#fca5a5');
     const c = isoProject(VIEW, x, y);
-    spawnBurst(c.x, c.y - blockHeight(selectedTower), 8, TOWER_COLORS[selectedTower.kind], {
+    spawnBurst(c.x, c.y - muzzleLift(selectedTower.kind, selectedTower.level), 8, TOWER_COLORS[selectedTower.kind], {
       speed: 40,
       life: 0.45,
       size: 1.5,

@@ -45,6 +45,8 @@ export interface EffectsFloater {
   /** Upward drift in px/s. */
   rise: number;
   glow: boolean;
+  /** Seconds since it appeared. */
+  age?: number;
 }
 
 export interface EffectsOptions {
@@ -72,6 +74,17 @@ export interface EffectsOptions {
   floaterLife?: number;
   /** shadowBlur radius for glow floaters. */
   floaterGlowBlur?: number;
+  /**
+   * Draw every particle as a spark: a streak along its own flight that thins
+   * as it dies, hot at the head when it glows. Off, they are plain squares and
+   * discs. A `circle` stays a disc either way.
+   */
+  sparks?: boolean;
+  /**
+   * Set floaters in the interface's own heavy face with this colour round the
+   * letters, popping in as they land. Off, they are bare monospace.
+   */
+  floaterInk?: string;
 }
 
 export interface BurstOptions {
@@ -91,6 +104,8 @@ export interface FloaterOptions {
 
 /** Seconds over which a floater fades out at the end of its life. */
 const FLOATER_FADE = 0.4;
+/** Seconds an inked floater takes to spring to its size. */
+const FLOATER_POP = 0.16;
 
 export interface Effects {
   /** Radial burst of `count` particles at (x, y). */
@@ -125,6 +140,7 @@ export function createEffects(options: EffectsOptions = {}): Effects {
   const floaterRise = options.floaterRise ?? 16;
   const floaterLife = options.floaterLife ?? 1.1;
   const floaterGlowBlur = options.floaterGlowBlur ?? 10;
+  const { sparks, floaterInk } = options;
 
   let particles: EffectsParticle[] = [];
   let floaters: EffectsFloater[] = [];
@@ -199,11 +215,45 @@ export function createEffects(options: EffectsOptions = {}): Effects {
       });
       floaters = floaters.filter(f => {
         f.life -= dt;
+        if (floaterInk) f.age = (f.age ?? 0) + dt;
         f.y -= f.rise * dt;
         return f.life > 0;
       });
     },
     drawParticles(ctx) {
+      if (sparks) {
+        ctx.lineCap = 'round';
+        for (const part of particles) {
+          const left = part.maxLife > 0 ? Math.max(0, part.life / part.maxLife) : 0;
+          ctx.globalAlpha = Math.min(1, left * 2);
+          const size = part.size * (part.shape === 'circle' ? left : 0.35 + left * 0.65);
+          if (part.shape === 'circle') {
+            ctx.fillStyle = part.color;
+            ctx.beginPath();
+            ctx.arc(part.x, part.y, size, 0, Math.PI * 2);
+            ctx.fill();
+            continue;
+          }
+          // About a thirtieth of a second of flight behind it.
+          const tx = part.x - part.vx * 0.034;
+          const ty = part.y - part.vy * 0.034;
+          ctx.strokeStyle = part.color;
+          ctx.lineWidth = size * 1.5;
+          ctx.beginPath();
+          ctx.moveTo(tx, ty);
+          ctx.lineTo(part.x, part.y);
+          ctx.stroke();
+          if (!part.glow) continue;
+          ctx.strokeStyle = '#fffbe8';
+          ctx.lineWidth = size * 0.7;
+          ctx.beginPath();
+          ctx.moveTo((tx + part.x) / 2, (ty + part.y) / 2);
+          ctx.lineTo(part.x, part.y);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        return;
+      }
       for (const part of particles) {
         // maxLife 0 would make the alpha NaN; treat such a particle as spent.
         ctx.globalAlpha = part.maxLife > 0 ? Math.max(0, part.life / part.maxLife) : 0;
@@ -230,6 +280,23 @@ export function createEffects(options: EffectsOptions = {}): Effects {
       ctx.globalAlpha = 1;
     },
     drawFloaters(ctx) {
+      if (floaterInk) {
+        ctx.lineJoin = 'round';
+        for (const f of floaters) {
+          const k = Math.min(1, (f.age ?? 0) / FLOATER_POP);
+          // Springs a little past its size and settles.
+          const size = f.size * (0.5 + 0.5 * k + 0.22 * Math.sin(k * Math.PI));
+          ctx.globalAlpha = Math.max(0, Math.min(1, f.life / FLOATER_FADE));
+          ctx.font = `800 ${size.toFixed(2)}px ui-sans-serif, system-ui, sans-serif`;
+          ctx.strokeStyle = floaterInk;
+          ctx.lineWidth = f.size * 0.26;
+          ctx.strokeText(f.text, f.x, f.y);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, f.x, f.y);
+        }
+        ctx.globalAlpha = 1;
+        return;
+      }
       for (const f of floaters) {
         ctx.globalAlpha = Math.max(0, Math.min(1, f.life / FLOATER_FADE));
         ctx.font = `bold ${f.size}px monospace`;

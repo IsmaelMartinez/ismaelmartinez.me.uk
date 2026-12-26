@@ -140,6 +140,15 @@ export function createKit(g: CanvasRenderingContext2D, view: IsoView, flip: bool
       g.beginPath();
       faceBandPath(g, f.a, f.b, 0, 1, b.z0, b.z1);
       g.fill();
+      if (b.z1 - b.z0 < 3) continue;
+      // Sky light above, the street's own shade below, and blue where the sun is not.
+      const wash = g.createLinearGradient(0, Math.min(f.a.y, f.b.y) - b.z1, 0, Math.max(f.a.y, f.b.y) - b.z0);
+      const lit = f.light === LIGHT_FACE;
+      wash.addColorStop(0, lit ? 'rgba(255, 246, 214, 0.2)' : 'rgba(150, 176, 255, 0.12)');
+      wash.addColorStop(0.45, lit ? 'rgba(255, 246, 214, 0)' : 'rgba(40, 52, 130, 0.08)');
+      wash.addColorStop(1, lit ? 'rgba(48, 40, 96, 0.24)' : 'rgba(26, 30, 92, 0.34)');
+      g.fillStyle = wash;
+      g.fill();
     }
     const cap = [pt(b.x0, b.y0, b.z1), pt(b.x1, b.y0, b.z1), pt(b.x1, b.y1, b.z1), pt(b.x0, b.y1, b.z1)];
     poly(cap, winter && top !== '' ? SNOW : top || shadeColor(color, 1.1));
@@ -221,11 +230,11 @@ export function createKit(g: CanvasRenderingContext2D, view: IsoView, flip: bool
       slope([pt(x0, y0, z), pt(x1, y0, z), pt(x1, r, z + rise), pt(x0, r, z + rise)], 0.8);
       poly([pt(b.x1, b.y1, z), pt(b.x1, b.y0, z), pt(b.x1, r, z + rise)], shadeColor(wall, s));
       slope([pt(x0, y1, z - 0.6), pt(x1, y1, z - 0.6), pt(x1, r, z + rise), pt(x0, r, z + rise)], f * 1.12);
-      for (let k = 1; k < 4 && !winter; k++) {
-        const q = k / 4;
+      for (let k = 1; k < 7 && !winter; k++) {
+        const q = k / 7;
         const yy = y1 + (r - y1) * q;
         const zz = z - 0.6 + (rise + 0.6) * q;
-        line(pt(x0, yy, zz), pt(x1, yy, zz), 'rgba(90, 30, 20, 0.16)', 0.5);
+        line(pt(x0, yy, zz), pt(x1, yy, zz), 'rgba(70, 24, 30, 0.2)', 0.45);
       }
       line(pt(x0, y1, z - 0.6), pt(x1, y1, z - 0.6), shadeColor(color, 0.72 * f), 0.8);
       line(pt(x1, y1, z - 0.6), pt(x1, r, z + rise), shadeColor(color, 0.8), 0.8);
@@ -238,11 +247,11 @@ export function createKit(g: CanvasRenderingContext2D, view: IsoView, flip: bool
       slope([pt(x0, y0, z), pt(x0, y1, z), pt(r, y1, z + rise), pt(r, y0, z + rise)], 0.95);
       poly([pt(b.x0, b.y1, z), pt(b.x1, b.y1, z), pt(r, b.y1, z + rise)], shadeColor(wall, f));
       slope([pt(x1, y0, z - 0.6), pt(x1, y1, z - 0.6), pt(r, y1, z + rise), pt(r, y0, z + rise)], s * 1.12);
-      for (let k = 1; k < 4 && !winter; k++) {
-        const q = k / 4;
+      for (let k = 1; k < 7 && !winter; k++) {
+        const q = k / 7;
         const xx = x1 + (r - x1) * q;
         const zz = z - 0.6 + (rise + 0.6) * q;
-        line(pt(xx, y0, zz), pt(xx, y1, zz), 'rgba(90, 30, 20, 0.16)', 0.5);
+        line(pt(xx, y0, zz), pt(xx, y1, zz), 'rgba(70, 24, 30, 0.2)', 0.45);
       }
       line(pt(x1, y0, z - 0.6), pt(x1, y1, z - 0.6), shadeColor(color, 0.72 * s), 0.8);
       line(pt(x0, y1, z - 0.6), pt(r, y1, z + rise), shadeColor(color, 0.95), 0.8);
@@ -309,7 +318,40 @@ export function createKit(g: CanvasRenderingContext2D, view: IsoView, flip: bool
     solid(box(x - 0.015, y - 0.015, x + 0.105, y + 0.105, z1, z1 + 1), '#e9ddc8', '#6a4a3c');
   }
 
+  /** A clump of leaves: a round of shade, a round of colour, and the leaves
+   *  themselves picked out along the sunny side. */
   function blob(x: number, y: number, r: number, color: string) {
+    if (r > 1.6) {
+      const salt = Math.round(x * 7 + y * 13);
+      const spray = (tone: string, n: number, from: number, wide: number, at: number, size: number) => {
+        g.fillStyle = tone;
+        g.beginPath();
+        for (let k = 0; k < n; k++) {
+          const a = from + (hash01(k, salt) - 0.5) * wide;
+          const d = r * (at + hash01(k, salt + 1) * (1.04 - at));
+          const px = x + Math.cos(a) * d;
+          const py = y + Math.sin(a) * d;
+          const q = size * (0.7 + hash01(k, salt + 2) * 0.6);
+          g.moveTo(px + q, py);
+          g.arc(px, py, q, 0, Math.PI * 2);
+        }
+        g.fill();
+      };
+      const leaf = Math.max(0.45, r * 0.2);
+      spray(shadeColor(color, 0.62), 16, 0.8, Math.PI * 2, 0.86, leaf);
+      g.fillStyle = shadeColor(color, 0.68);
+      g.beginPath();
+      g.arc(x, y, r * 0.96, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = shadeColor(color, 0.86);
+      g.beginPath();
+      g.arc(x - r * 0.14, y - r * 0.16, r * 0.8, 0, Math.PI * 2);
+      g.fill();
+      spray(shadeColor(color, 0.98), 15, -2.4, 3.6, 0.3, leaf);
+      spray(shadeColor(color, 1.16), 10, -2.3, 2.1, 0.45, leaf * 0.85);
+      spray(winter ? '#ffffff' : shadeColor(color, 1.36), 5, -2.3, 1.3, 0.6, leaf * 0.7);
+      return;
+    }
     g.fillStyle = shadeColor(color, 0.74);
     g.beginPath();
     g.arc(x, y, r, 0, Math.PI * 2);
@@ -335,15 +377,18 @@ export function createKit(g: CanvasRenderingContext2D, view: IsoView, flip: bool
     g.fillRect(c.x - 0.7, c.y - size * 0.4, 1.4, size * 0.4);
     if (conifer) {
       const base = winter ? '#3f8a6c' : ['#3f9d5b', '#2f8a53', '#4aa65a'][Math.floor(hash01(salt, 5) * 3)];
-      for (let k = 0; k < 3; k++) {
-        const w = size * (0.34 - k * 0.08);
-        const y0 = c.y - size * (0.2 + k * 0.25);
-        const y1 = y0 - size * 0.42;
-        poly([{ x: c.x - w, y: y0 }, { x: c.x, y: y1 }, { x: c.x, y: y0 + size * 0.05 }], shadeColor(base, 1.12));
-        poly([{ x: c.x, y: y1 }, { x: c.x + w, y: y0 }, { x: c.x, y: y0 + size * 0.05 }], shadeColor(base, 0.78));
-        if (winter) {
-          poly([{ x: c.x - w * 0.62, y: y0 - size * 0.14 }, { x: c.x, y: y1 }, { x: c.x + w * 0.5, y: y0 - size * 0.18 }, { x: c.x, y: y0 - size * 0.2 }], SNOW);
-        }
+      const tiers = 5;
+      for (let k = 0; k < tiers; k++) {
+        const u = k / tiers;
+        const w = size * (0.33 - u * 0.26);
+        const y0 = c.y - size * (0.16 + u * 0.78);
+        const y1 = y0 - size * 0.3;
+        const droop = size * 0.045;
+        const hem = (n: number) => y0 + (n % 2 ? -droop * 0.5 : droop) - Math.abs(n - 3) * droop * 0.3;
+        poly([{ x: c.x, y: y1 }, ...[0, 1, 2, 3].map(n => ({ x: c.x - w + (w * n) / 3, y: hem(n) }))], shadeColor(base, 0.92 + u * 0.24));
+        poly([{ x: c.x, y: y1 }, ...[3, 4, 5, 6].map(n => ({ x: c.x - w + (w * n) / 3, y: hem(n) }))], shadeColor(base, 0.6 + u * 0.14));
+        line({ x: c.x, y: y1 + size * 0.04 }, { x: c.x - w * 0.62, y: y0 - droop * 0.4 }, winter ? SNOW : shadeColor(base, 1.36), winter ? size * 0.09 : 0.5);
+        if (winter) line({ x: c.x, y: y1 + size * 0.05 }, { x: c.x + w * 0.5, y: y0 - droop * 0.6 }, '#c9dcec', size * 0.06);
       }
       return;
     }
@@ -362,9 +407,10 @@ export function createKit(g: CanvasRenderingContext2D, view: IsoView, flip: bool
       blob(c.x, c.y - size * 0.88, size * 0.17, color);
       return;
     }
-    blob(c.x + size * 0.17, c.y - size * 0.52, size * 0.25, shadeColor(color, 0.94));
-    blob(c.x - size * 0.18, c.y - size * 0.54, size * 0.25, color);
-    blob(c.x, c.y - size * 0.72, size * 0.28, color);
+    blob(c.x + size * 0.19, c.y - size * 0.5, size * 0.24, shadeColor(color, 0.92));
+    blob(c.x - size * 0.2, c.y - size * 0.54, size * 0.23, color);
+    blob(c.x + size * 0.02, c.y - size * 0.76, size * 0.27, color);
+    blob(c.x - size * 0.04, c.y - size * 0.5, size * 0.19, color);
   }
 
   function bush(x: number, y: number, r: number, salt: number) {
@@ -1317,17 +1363,23 @@ function rubble(k: Painter, v: number) {
   k.g.fill();
   // Two back walls still up, broken off in steps, with the sky in a window.
   const wall = cycle(['#c98670', '#cfc3ab', '#a3adb8'], v);
-  const steps = [9, 9, 6, 7.5, 3, 4.5, 1.5];
+  // What stands is a low shell, one tall corner, or a gable with its chimney.
+  const shape = v % 3;
+  const steps = [[9, 9, 6, 7.5, 3, 4.5, 1.5], [21, 19, 19, 11, 8, 3, 2], [6, 9, 12, 15, 11, 6, 2]][shape];
   const broken = (side: boolean) => {
     const at = (q: number, z: number) => (side ? k.pt(0.14, 0.14 + q * 0.62, z) : k.pt(0.14 + q * 0.62, 0.14, z));
     const pts = [at(0, 0)];
     steps.forEach((h, n) => pts.push(at(n / 7, h + (n + v) % 2), at((n + 1) / 7, h + (n + v) % 2)));
     pts.push(at(1, 0));
     k.poly(pts, shadeColor(wall, side ? 0.72 : 0.98));
-    k.poly([at(0.16, 3), at(0.3, 3), at(0.3, 6), at(0.16, 6)], 'rgb(70, 62, 68)');
+    const holes = shape === 1 ? [[0.12, 3], [0.12, 11], [0.32, 11]] : shape === 2 ? [[0.36, 3], [0.36, 8.4]] : [[0.16, 3]];
+    for (const [q, z] of holes) k.poly([at(q, z), at(q + 0.13, z), at(q + 0.13, z + 3.4), at(q, z + 3.4)], 'rgb(70, 62, 68)');
+    // A course of brick or a floor's edge, torn off with the wall.
+    if (shape === 1) k.line(at(0, 9), at(0.5, 9), shadeColor(wall, side ? 0.5 : 0.7), 1);
   };
   broken(true);
   broken(false);
+  if (shape === 2) k.solid(k.box(0.15, 0.15, 0.29, 0.29, 0, 20), '#a85a44', '#5a3a34');
   for (let n = 0; n < 12; n++) {
     const x = 0.26 + hash01(n, v + 71) * 0.54;
     const y = 0.3 + hash01(n, v + 72) * 0.5;

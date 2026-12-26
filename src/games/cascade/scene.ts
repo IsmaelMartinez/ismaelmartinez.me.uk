@@ -9,7 +9,7 @@
  * motion from the caller's clock, so nothing here touches the run or its
  * random stream.
  */
-import { hash01, shadeColor } from '../engine';
+import { drawPuff, fbm, hash01, keep, pixelBake, shadeColor, smooth } from '../engine';
 import { TUNE_BAND_LEVELS } from './music';
 import { TILE } from './tiles';
 import { WELL_W, WELL_H } from './well';
@@ -193,20 +193,33 @@ function paintRock(g: G, t: Theme): void {
       g.fill();
     }
   } else {
-    // Weathered blocks, each with its own light side.
-    for (let row = 0; row < 24; row++) {
-      for (let col = 0; col < 8; col++) {
-        const id = row * 8 + col;
-        const w = 22 + hash01(id, 11) * 12;
-        const h = 13 + hash01(id, 12) * 7;
-        const x = 256 + col * 24 + (row % 2) * 12 + hash01(id, 13) * 6;
-        const y = 168 + row * 15 + hash01(id, 14) * 5;
-        const shade = shadeColor(t.rock, 0.82 + hash01(id, 15) * 0.4);
-        const cut = 3 + hash01(id, 16) * 4;
-        poly(g, dark, [[x + cut, y], [x + w, y + 1], [x + w + 1, y + h], [x + 2, y + h + 1], [x, y + cut]]);
-        poly(g, shade, [[x + cut, y], [x + w - 1, y + 1], [x + w - 2, y + h - 3], [x + 2, y + h - 2], [x, y + cut]]);
-        poly(g, 'rgba(255, 255, 255, 0.2)', [[x + cut, y], [x + w - 1, y + 1], [x + w - 5, y + 3.5], [x + 3, y + 3.5 + cut / 2], [x, y + cut]]);
+    // Weathered blocks in uneven courses: a lit top, a clean face, a shaded foot.
+    g.fillStyle = dark;
+    g.fillRect(262, 150, 180, 400);
+    let y = 164;
+    for (let row = 0; y < CANVAS_H; row++) {
+      const h = 13 + hash01(row, 11) * 9;
+      let x = 250 - hash01(row, 12) * 20;
+      for (let col = 0; x < 444; col++) {
+        const id = row * 12 + col;
+        const w = 18 + hash01(id, 13) * 26;
+        const tone = shadeColor(t.rock, 0.9 + hash01(id, 15) * 0.24);
+        const [l, r, u, d] = [x + 0.8, x + w - 0.8, y + 0.8 + hash01(id, 16) * 1.4, y + h - 0.8 - hash01(id, 17) * 1.4];
+        const c = 2 + hash01(id, 18) * 2.4;
+        poly(g, tone, [[l + c, u], [r - c * 0.7, u], [r, u + c], [r, d - c * 0.6], [r - c, d], [l + c * 0.6, d], [l, d - c], [l, u + c * 0.8]]);
+        poly(g, shadeColor(tone, 1.17), [[l + c, u], [r - c * 0.7, u], [r, u + c], [r - 3, u + 3.2], [l + 3, u + 3.2], [l, u + c * 0.8]]);
+        poly(g, shadeColor(tone, 0.82), [[l, d - c], [l + 3, d - 2.6], [r - 2, d - 2.6], [r, d - c * 0.6], [r - c, d], [l + c * 0.6, d]]);
+        // The odd one has moss in its seam, or snow on its ledge.
+        const odd = hash01(id, 19);
+        if (odd > 0.82 && t.kind === 'spring') {
+          g.fillStyle = '#7fa653';
+          g.beginPath();
+          for (let k = 0; k < 4; k++) g.arc(l + 3 + k * 3.4, u + 0.6, 2 + hash01(id + k, 20) * 1.2, 0, Math.PI * 2);
+          g.fill();
+        } else if (odd > 0.72 && t.kind === 'winter') poly(g, '#eef3ff', [[l + 1, u - 0.6], [r - 1, u - 0.6], [r - 4, u + 2.2], [l + w * 0.5, u + 3.4], [l + 4, u + 1.8]]);
+        x += w;
       }
+      y += h;
     }
   }
   // The gorge walls fold inwards, so the falls sit in shade and read white.
@@ -284,13 +297,7 @@ function paintTree(g: G, t: Theme, x: number, y: number, s: number): void {
   g.lineTo(x + 8 * s, y - 18 * s);
   g.stroke();
   const crown = t.kind === 'autumn' ? ['#b8301c', '#ea5a24', '#ffa02e'] : ['#2f9440', '#4fbf4a', '#93e05e'];
-  crown.forEach((colour, k) => {
-    for (let n = 0; n < 9; n++) {
-      const a = hash01(n, 40 + k) * Math.PI * 2;
-      const d = hash01(n, 44 + k) * (11 - k * 2) * s;
-      blob(g, x + Math.cos(a) * d * 1.3 - k * 1.5 * s, y - 25 * s + Math.sin(a) * d * 0.8 - k * 2.4 * s, (5.4 - k * 1.3) * s, colour);
-    }
-  });
+  drawPuff(g, [[-8, -21, 9], [8, -22, 10], [0, -29, 11], [0, -18, 9], [14, -18, 6], [-14, -17, 5]].map(([dx, dy, r]) => ({ x: x + dx * s, y: y + dy * s, r: r * s })), [shadeColor(crown[0], 0.85), crown[0], crown[1], crown[2]], [0.6, -0.8]);
 }
 
 function paintFlowers(g: G, t: Theme, x0: number, x1: number, y: number, salt: number): void {
@@ -364,6 +371,8 @@ function paintPlunge(g: G, t: Theme): void {
     g.quadraticCurveTo(x + r, y - r * 0.9, x + r * 1.05, y + r * 0.7);
     g.closePath();
     g.fill();
+    // Its shaded side, turned from the sun.
+    poly(g, 'rgba(24, 28, 60, 0.2)', [[x - r, y + r * 0.7], [x - r * 0.86, y - r * 0.3], [x - r * 0.4, y - r * 0.82], [x - r * 0.5, y - r * 0.05], [x - r * 0.2, y + r * 0.7]]);
   }
   if (t.kind === 'winter') {
     for (const [x, y, w] of [[352, 532, 26], [392, 540, 18], [300, 538, 15]] as const) {
@@ -439,13 +448,17 @@ function paintGlass(g: G, t: Theme): void {
   g.beginPath();
   g.rect(WELL_X, WELL_Y, PIT_W, PIT_H);
   g.clip();
-  for (let i = 0; i < 34; i++) {
-    const x = WELL_X + hash01(i, 80) * PIT_W;
-    const y = WELL_Y + hash01(i, 81) * PIT_H * 0.8;
-    const h = 60 + hash01(i, 82) * 190;
-    g.fillStyle = vertical(g, y, y + h, ['rgba(190, 235, 255, 0)', 'rgba(190, 235, 255, 0.075)', 'rgba(190, 235, 255, 0)']);
-    g.fillRect(x, y, 2 + hash01(i, 83) * 7, h);
-  }
+  // Light coming down through the water, soft at every edge.
+  const beams = keep('cascade-beams', () =>
+    pixelBake(PIT_W, PIT_H, 0.5, (x, y, plot) => {
+      const lean = x + y * 0.09;
+      const beam = smooth(0.5, 0.86, fbm(lean / 15, y / 420, 3, 52));
+      const mote = smooth(0.45, 0.8, fbm(x / 70, y / 130, 3, 55));
+      plot([190, 235, 255], (beam * 0.17 + mote * 0.06) * smooth(PIT_H, PIT_H * 0.25, y));
+    })
+  );
+  g.imageSmoothingEnabled = true;
+  g.drawImage(beams, WELL_X, WELL_Y, PIT_W, PIT_H);
   // Alternate columns are a breath lighter, which lines a piece up better
   // than a hairline grid does.
   g.fillStyle = 'rgba(255, 255, 255, 0.035)';
@@ -561,7 +574,7 @@ function paintNextBoard(g: G, t: Theme, next: string, title: string): void {
 function paintFall(g: G, t: Theme, f: (typeof FALLS)[number], i: number): void {
   const edge = (y: number, side: number) => {
     const down = (y - f.y0) / (f.y1 - f.y0);
-    return Math.sin(y * 0.19 + side * 2 + i) * 1.6 + down * down * 5 + hash01(y + side * 7, 38) * 1.4;
+    return Math.sin(y * 0.11 + side * 2 + i) * 1.1 + down * down * 6;
   };
   const sheet = (grow: number, colour: string | CanvasGradient) => {
     g.fillStyle = colour;
@@ -575,18 +588,37 @@ function paintFall(g: G, t: Theme, f: (typeof FALLS)[number], i: number): void {
   };
   sheet(4, 'rgba(20, 40, 80, 0.22)');
   sheet(0, t.water[1]);
-  const body = g.createLinearGradient(f.x, 0, f.x + f.w, 0);
-  body.addColorStop(0, t.water[0]);
-  body.addColorStop(0.3, '#f2fdff');
-  body.addColorStop(0.55, t.water[0]);
-  body.addColorStop(0.75, '#ffffff');
-  body.addColorStop(1, t.water[0]);
-  sheet(-1.6, body);
-  // Foam breaking over the lip, and spray hanging at the foot.
-  for (let n = 0; n <= 7; n++) blob(g, f.x + 1 + (n / 7) * (f.w - 2), f.y0 - 2 + hash01(n + i * 8, 39) * 3, 2.4 + hash01(n, 41 + i) * 1.6, '#ffffff');
+  sheet(-1.4, t.water[0]);
+  // The water comes over in ropes: broad flat bands that run the whole drop.
+  for (const [at, wide, tone] of [[0.2, 0.2, '#e9faff'], [0.47, 0.12, shadeColor(t.water[1], 1.12)], [0.62, 0.11, '#ffffff'], [0.83, 0.16, '#e9faff']] as const) {
+    g.fillStyle = tone;
+    g.beginPath();
+    const rope = (y: number, side: number) => {
+      const down = (y - f.y0) / (f.y1 - f.y0);
+      const mid = f.x + f.w * at + (at - 0.5) * down * down * 10 + Math.sin(y * 0.07 + at * 9 + i) * 1.2;
+      return mid + side * f.w * wide * (0.3 + 0.26 * Math.sin(down * 3 + at * 11)) ;
+    };
+    for (let y = f.y0 - 3; y <= f.y1; y += 5) g.lineTo(rope(y, 1), y);
+    for (let y = f.y1; y >= f.y0 - 3; y -= 5) g.lineTo(rope(y, -1), y);
+    g.fill();
+  }
+  // One white curl where it breaks over the lip, hanging in short uneven tongues.
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.moveTo(f.x - 1.5, f.y0 - 1);
+  g.quadraticCurveTo(f.x + f.w / 2, f.y0 - 9, f.x + f.w + 1.5, f.y0 - 1);
+  const tongues = Math.round(f.w / 6);
+  for (let n = tongues; n > 0; n--) {
+    const x1 = f.x + f.w + 1.5 - ((tongues - n + 1) * (f.w + 3)) / tongues;
+    const x0 = x1 + (f.w + 3) / tongues;
+    const long = 2 + hash01(n + i * 8, 39) * 7;
+    g.bezierCurveTo(x0 - 0.4, f.y0 + long + 2, x1 + 1.6, f.y0 + long + 2, x1, f.y0 - 0.5);
+  }
+  g.closePath();
+  g.fill();
   const [mx, r] = [f.x + f.w / 2, f.w * 0.85 + 6];
   const mist = g.createRadialGradient(mx, f.y1, 2, mx, f.y1, r);
-  mist.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+  mist.addColorStop(0, 'rgba(255, 255, 255, 0.6)');
   mist.addColorStop(1, 'rgba(255, 255, 255, 0)');
   g.fillStyle = mist;
   g.fillRect(mx - r, f.y1 - r, r * 2, r + 7);
@@ -671,19 +703,18 @@ export function drawWater(ctx: G, t: Theme, flow: number, surge: number, lit: nu
       const count = Math.round((share + surge * 6) * (f.w / 30));
       for (let n = 0; n < count; n++) {
         const id = i * 40 + n;
-        const len = 16 + hash01(id, salt) * 30;
+        const len = 34 + hash01(id, salt) * 40;
         const span = f.y1 - f.y0 + len;
         const head = ((flow * (0.8 + hash01(id, salt + 1) * 0.5) + hash01(id, salt + 2) * span) % span) + f.y0;
         const top = Math.max(f.y0, head - len);
         const bottom = Math.min(f.y1, head);
-        const half = 0.8 + hash01(id, salt + 3) * 1.1;
+        const half = 0.5 + hash01(id, salt + 3) * 0.7;
         const x = f.x + 2 + hash01(id, 9 + salt) * (f.w - 4);
-        // A thread of water: fine at both ends, thickest near its head.
-        const thick = top + (bottom - top) * 0.7;
+        // A thread of water: long, drawn out fine behind a rounded head.
         ctx.moveTo(x, top);
-        ctx.lineTo(x + half, thick);
-        ctx.lineTo(x, bottom);
-        ctx.lineTo(x - half, thick);
+        ctx.quadraticCurveTo(x + half * 0.7, bottom - half * 8, x + half, bottom - half);
+        ctx.arc(x, bottom - half, half, 0, Math.PI);
+        ctx.quadraticCurveTo(x - half * 0.7, bottom - half * 8, x, top);
       }
     });
     ctx.fill();
@@ -693,14 +724,18 @@ export function drawWater(ctx: G, t: Theme, flow: number, surge: number, lit: nu
   ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
   ctx.beginPath();
   FALLS.forEach((f, i) => {
-    for (let n = 0; n < 9; n++) {
-      const beat = (flow * 0.022 + hash01(n + i * 9, 31)) % 1;
-      const x = f.x + (n / 8) * f.w + Math.sin(n * 2.4) * 2;
-      const r = (2.2 + hash01(n + i * 9, 32) * 2.6) * (1 + surge * 0.7) * (0.6 + 0.4 * Math.sin(beat * Math.PI * 2));
-      const y = f.y1 - Math.abs(Math.sin(beat * Math.PI)) * 3.5;
-      ctx.moveTo(x + r, y);
-      ctx.arc(x, y, r, 0, Math.PI * 2);
+    // One bank of foam, its top heaving in scallops and its foot flat on the pool.
+    const n = Math.round(f.w / 5) + 2;
+    const l = f.x - 7 - surge * 4;
+    const step = (f.w + 14 + surge * 8) / n;
+    ctx.moveTo(l, f.y1 + 1);
+    for (let k = 0; k < n; k++) {
+      const beat = Math.sin(flow * 0.1 + hash01(k + i * 12, 31) * 6.3);
+      const heap = Math.sin(((k + 0.5) / n) * Math.PI);
+      const up = (2 + heap * 4 + hash01(k + i * 12, 32) * 2.4 + beat * 1.3) * (1 + surge * 0.8);
+      ctx.bezierCurveTo(l + k * step - 1, f.y1 - up * 1.35, l + (k + 1) * step + 1, f.y1 - up * 1.35, l + (k + 1) * step, f.y1 - heap * 0.8);
     }
+    ctx.quadraticCurveTo(f.x + f.w / 2, f.y1 + 5.5, l, f.y1 + 1);
   });
   ctx.fill();
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
@@ -741,21 +776,47 @@ export function drawWater(ctx: G, t: Theme, flow: number, surge: number, lit: nu
   }
 }
 
+/** One of three small clouds, lit from the sun's side of each gorge's sky. */
+const cloud = (n: number, t: Theme) =>
+  keep(`cascade-cloud-${n}-${t.kind}`, () => {
+    const sheet = document.createElement('canvas');
+    sheet.width = 320;
+    sheet.height = 128;
+    const c = sheet.getContext('2d');
+    if (c) {
+      c.scale(4, 4);
+      c.beginPath();
+      c.rect(0, 0, 80, 27);
+      c.clip();
+      drawPuff(
+        c,
+        Array.from({ length: 7 }, (_, k) => {
+          const heap = Math.sin(((k + 0.7) / 7.4) * Math.PI);
+          return { x: 11 + k * 9.6, y: 25 - heap * 6 - hash01(k + n * 9, 59) * 2, r: 5 + heap * (3.4 + hash01(k + n * 9, 60) * 4) };
+        }),
+        t.kind === 'autumn' ? ['#f0b99a', '#ffe3c4', '#fff8ea'] : ['#b9d8f2', '#e4f2fd', '#ffffff'],
+        [0.5, -0.8]
+      );
+    }
+    return sheet;
+  });
+
 /** Clouds in the strip over the well, and whatever the season lets drift. */
 export function drawAir(ctx: G, t: Theme, clock: number): void {
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.save();
+  // The strip is only this wide: a puff past the NEXT board would sit on it.
   ctx.beginPath();
+  ctx.rect(0, 0, NEXT.x - 4, WELL_Y - RIM);
+  ctx.clip();
+  const smoothing = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
   for (let n = 0; n < 4; n++) {
-    const x = ((n * 86 + clock * (3 + n * 0.7)) % 330) - 30;
-    const y = 15 + hash01(n, 50) * 5;
-    for (const [dx, dy, r] of [[0, 0, 6], [8, -3, 7], [16, 0, 6], [23, 2, 4], [-7, 2, 4]]) {
-      // The strip is only this wide: a puff past the NEXT board would sit on it.
-      if (x + dx > 280) continue;
-      ctx.moveTo(x + dx + r, y + dy);
-      ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
-    }
+    const wide = 46 + hash01(n, 57) * 26;
+    const x = ((n * 97 + hash01(n, 58) * 30 + clock * (3 + n * 0.5)) % 370) - 78;
+    ctx.drawImage(cloud(n % 3, t), x, 3 + hash01(n, 50) * 7, wide, wide * 0.4);
   }
-  ctx.fill();
+  ctx.imageSmoothingEnabled = smoothing;
+  ctx.restore();
   for (let n = 0; n < 12; n++) {
     const speed = t.kind === 'winter' ? 15 : 11;
     const y = 172 + ((hash01(n, 51) * 372 + clock * speed * (0.7 + hash01(n, 52) * 0.7)) % 372);

@@ -144,13 +144,18 @@ export function paintRoadDetail(ctx: Ctx, tx: number, ty: number, district: Dist
       ctx.setLineDash([]);
       ctx.save();
       ctx.translate(0, -2);
+      if (heading === Math.PI) ctx.rotate(Math.PI);
       word(ctx, 'BUS', 11, '#facc15');
       ctx.restore();
     } else if (clear && district === 'eix' && kerb === T.Pave && h(54) < 0.4) {
       // Paid bays, and now and then one for whoever is delivering.
       for (const at of [-15.5, 14.5]) box(ctx, '#3f8fe0', at, -13, 1.2, 10);
       if (h(55) < 0.25) for (let k = 0; k < 5; k++) trace(ctx, [[-13 + k * 5.6, -4], [-8.4 + k * 5.6, -12]], 'rgba(250, 204, 21, 0.75)', 1.2);
-    } else if (clear && district === 'port' && h(56) < 0.06) word(ctx, '20', 15, PAINT);
+    } else if (clear && district === 'port' && h(56) < 0.06) {
+      if (heading === Math.PI) ctx.rotate(Math.PI);
+      word(ctx, '20', 15, PAINT);
+      if (heading === Math.PI) ctx.rotate(Math.PI);
+    }
     if (h(57) < 0.2) {
       // A drain in the gutter.
       box(ctx, '#5b5666', -5, -15.4, 10, 4.4);

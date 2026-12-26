@@ -17,6 +17,7 @@ import {
   forEachTileBackToFront,
   hash01,
   isoProject,
+  noise2,
   rotatedDims,
   rotatePoint,
   rotateTile,
@@ -43,6 +44,7 @@ import {
 import { CITY_H, CITY_W, cityIdx, isRoad, isZone, type CityTile, type CityTileType, type ZoneType } from './tiles';
 import type { Car } from './traffic';
 import type { Tornado } from './disasters';
+import { cloudShade, sea, turf } from './ground';
 
 const ORIGIN_Y = 60;
 // Quarter-turn rotations swap the grid's width and height, but W+H, and so the
@@ -100,6 +102,13 @@ const PEOPLE = ['#e5483f', '#2f6fd0', '#f0952b', '#7d5bc4', '#2f9e6a', '#e0588f'
 /** Whether a view-grid cell shows water: rivers, bridges over them, and the open sea. */
 const wet = (c: Cell): boolean => c === 'water' || c === 'bridge' || c === 'sea';
 
+/** One step of the coastline in view tiles, land to its right; `quay` where that land is built on. */
+interface Shore {
+  x: number;
+  y: number;
+  quay: boolean;
+}
+
 interface Walker {
   diag: number;
   x: number;
@@ -143,8 +152,13 @@ export function createCityScene() {
   /** The levels the walkers were last placed for. */
   let peopled = 0;
   let foam: [Pt, Pt][] = [];
-  let ripples: Pt[] = [];
-  let swell: Pt[] = [];
+  /** The coast, each loop closed. */
+  let coast: Shore[][] = [];
+  let swell: { x: number; y: number; w: number; beat: number; dim: number }[] = [];
+  let islets: Pt[] = [];
+  /** The country and the sea as last painted, and what they were painted for. */
+  let turfArt: { key: string; image: HTMLCanvasElement } | null = null;
+  let seaArt: { key: string; image: HTMLCanvasElement } | null = null;
   let walkers: Walker[] = [];
   let ducks: Pt[] = [];
   let props: Prop[] = [];
@@ -196,48 +210,224 @@ export function createCityScene() {
     g.lineCap = 'round';
     g.lineJoin = 'round';
     foam = [];
-    ripples = [];
     ducks = [];
     props = [];
+    const key = `${season}.${dpr}`;
+    if (turfArt?.key !== key) turfArt = { key, image: turf(CANVAS_W, CANVAS_H, dpr, season) };
     paintSea(g);
     paintIslet(g, 14, -6, true);
     paintIslet(g, 9, 20, false);
+    paintCountry(g);
     forEachTileBackToFront(dims.w, dims.h, (vx, vy) => {
       const w = unrotateTile(vx, vy, CITY_W, CITY_H, frame!.rotation);
       const i = cityIdx(w.x, w.y);
       const type = frame!.tiles[i].type;
-      if (wet(type)) paintWater(g, vx, vy, i, type);
-      if (type !== 'water') paintLand(g, vx, vy, i, frame!.tiles[i]);
+      if (type === 'water') paintWater(g, vx, vy, i);
+      else paintLand(g, vx, vy, i, frame!.tiles[i]);
     });
   }
 
-  function paintSea(g: CanvasRenderingContext2D) {
-    const winter = season === 3;
-    const sea = g.createLinearGradient(0, 0, 0, CANVAS_H);
-    sea.addColorStop(0, winter ? '#7cc0da' : '#5cc4ea');
-    sea.addColorStop(1, winter ? '#4a9dc2' : '#259fdc');
-    g.fillStyle = sea;
-    g.fillRect(0, 0, CANVAS_W, CANVAS_H);
-    // Shallows: the island's own outline, stroked wide and thin over each other.
-    const rim = [P(0, 0, -DROP), P(dims.w, 0, -DROP), P(dims.w, dims.h, -DROP), P(0, dims.h, -DROP)];
-    for (let width = 128; width > 6; width -= 6) {
-      g.strokeStyle = `rgba(150, 240, 236, ${0.028 + (128 - width) * 0.0007})`;
-      g.lineWidth = width;
-      g.beginPath();
-      rim.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+  /** Every dry tile as one path, or only the ones `pick` wants. */
+  function landPath(g: CanvasRenderingContext2D, pick: (type: CityTileType) => boolean, inset = 0) {
+    g.beginPath();
+    forEachTileBackToFront(dims.w, dims.h, (vx, vy) => {
+      const w = unrotateTile(vx, vy, CITY_W, CITY_H, frame!.rotation);
+      const type = frame!.tiles[cityIdx(w.x, w.y)].type;
+      if (!pick(type)) return;
+      const c = [P(vx + inset, vy + inset), P(vx + 1 - inset, vy + inset), P(vx + 1 - inset, vy + 1 - inset), P(vx + inset, vy + 1 - inset)];
+      c.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
       g.closePath();
-      g.stroke();
+    });
+  }
+
+  /**
+   * Walks the edge of the land and draws it as a coast would run: corners worn
+   * round and the line wandering, except where somebody has built up to it or
+   * a bridge comes ashore, which stay square.
+   */
+  function traceCoast(): Shore[][] {
+    interface Edge { ax: number; ay: number; bx: number; by: number; quay: boolean; cell: number }
+    const from = new Map<string, Edge[]>();
+    const built = (vx: number, vy: number) => !['empty', 'tree', 'park', 'rubble'].includes(cell(vx, vy));
+    for (let y = 0; y < dims.h; y++) {
+      for (let x = 0; x < dims.w; x++) {
+        if (wet(cell(x, y))) continue;
+        const quay = built(x, y);
+        for (const [ax, ay, bx, by, nx, ny] of [[x, y, x + 1, y, x, y - 1], [x + 1, y, x + 1, y + 1, x + 1, y], [x + 1, y + 1, x, y + 1, x, y + 1], [x, y + 1, x, y, x - 1, y]]) {
+          if (!wet(cell(nx, ny))) continue;
+          const key = `${ax},${ay}`;
+          from.set(key, [...(from.get(key) ?? []), { ax, ay, bx, by, quay, cell: y * dims.w + x }]);
+        }
+      }
     }
-    swell = [];
-    for (let k = 0; k < 150; k++) {
-      const x = hash01(k, 301) * CANVAS_W;
-      const y = hash01(k, 302) * CANVAS_H;
+    const loops: Shore[][] = [];
+    for (;;) {
+      const first = [...from.values()].find(list => list.length)?.[0];
+      if (!first) return loops;
+      const edges: Edge[] = [];
+      let edge: Edge | undefined = first;
+      while (edge) {
+        edges.push(edge);
+        const here: Edge = edge;
+        const list = from.get(`${here.ax},${here.ay}`)!;
+        list.splice(list.indexOf(here), 1);
+        const onward: Edge[] = from.get(`${here.bx},${here.by}`) ?? [];
+        // Two plots that touch only at a corner stay two pieces of land.
+        edge = onward.find(e => e.cell === here.cell) ?? onward[0];
+      }
+      const hard = edges.map((e, k) => {
+        const next = edges[(k + 1) % edges.length];
+        const around = [[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([dx, dy]) => cell(e.bx + dx, e.by + dy));
+        return e.quay || next.quay || around.includes('bridge');
+      });
+      const line: Shore[] = [];
+      const put = (x: number, y: number, quay: boolean, give: number) => {
+        const dx = (noise2(x * 1.9, y * 1.9, 87) - 0.5) * 0.3 * give;
+        const dy = (noise2(x * 1.9, y * 1.9, 88) - 0.5) * 0.3 * give;
+        line.push({ x: x + dx, y: y + dy, quay });
+      };
+      edges.forEach((e, k) => {
+        const [dx, dy] = [e.bx - e.ax, e.by - e.ay];
+        const next = edges[(k + 1) % edges.length];
+        const before = edges[(k + edges.length - 1) % edges.length];
+        const turns = (p: Edge, q: Edge) => p.bx - p.ax !== q.bx - q.ax || p.by - p.ay !== q.by - q.ay;
+        const [hardStart, hardEnd] = [hard[(k + edges.length - 1) % edges.length], hard[k]];
+        const R = 0.4;
+        const start = turns(before, e) && !hardStart ? R : 0;
+        const end = turns(e, next) && !hardEnd ? 1 - R : 1;
+        for (let q = start; q < end - 0.01; q += (end - start) / 6) {
+          const give = e.quay ? 0 : Math.min(1, hardStart ? q / 0.4 : 1, hardEnd ? (1 - q) / 0.4 : 1);
+          put(e.ax + dx * q, e.ay + dy * q, e.quay, give);
+        }
+        if (end === 1) return;
+        const [nx, ny] = [next.bx - next.ax, next.by - next.ay];
+        for (let n = 0; n < 5; n++) {
+          const u = n / 5;
+          const [p, q] = [(1 - u) ** 2 * R, u * u * R];
+          put(e.bx - dx * p + nx * q, e.by - dy * p + ny * q, false, 1);
+        }
+      });
+      loops.push(line);
+    }
+  }
+
+  function coastPath(g: CanvasRenderingContext2D) {
+    g.beginPath();
+    for (const loop of coast) {
+      loop.forEach((s, k) => {
+        const p = P(s.x, s.y);
+        if (k) g.lineTo(p.x, p.y);
+        else g.moveTo(p.x, p.y);
+      });
+      g.closePath();
+    }
+  }
+
+  /** The land in one piece: the step down to the water, turf over it, and sand round its edge. */
+  function paintCountry(g: CanvasRenderingContext2D) {
+    if (!turfArt) return;
+    coast = traceCoast();
+    const cold = season === 3;
+    const near: [Pt, Pt, boolean, number, number][] = [];
+    coast.forEach((loop, l) => loop.forEach((s, k) => {
+      const e = loop[(k + 1) % loop.length];
+      const a = P(s.x, s.y);
+      const b = P(e.x, e.y);
+      // Land lies to the right, so what runs leftwards faces the eye.
+      if (b.x >= a.x - 0.02) return;
+      const slope = Math.max(-1, Math.min(1, ((b.y - a.y) / (a.x - b.x)) * 2));
+      near.push([a, b, s.quay, 0.89 - slope * 0.11, l * 400 + k]);
+    }));
+    for (const [a, b, quay, light, salt] of near) {
+      const strip = (from: number, to: number, color: string) =>
+        quad(g, [{ x: a.x + 0.25, y: a.y + from }, { x: b.x - 0.25, y: b.y + from }, { x: b.x - 0.25, y: b.y + to }, { x: a.x + 0.25, y: a.y + to }], shadeColor(color, light));
+      if (quay) {
+        strip(-0.3, DROP + 1, '#b9bec4');
+        strip(-0.3, 1.4, '#e9e7df');
+        strip(DROP - 0.8, DROP + 1, '#8f9ba3');
+        g.fillStyle = 'rgba(60, 70, 85, 0.32)';
+        g.fillRect(a.x - 0.25, a.y + 1.4, 0.5, DROP - 0.6);
+      } else {
+        strip(-0.3, DROP + 1, cold ? '#cfc9b8' : '#dcb981');
+        strip(DROP - 2, DROP + 1, cold ? '#9d9788' : '#b48856');
+        if (hash01(salt, 316) < 0.13) {
+          const r = 1.2 + hash01(salt, 317) * 1.4;
+          const [x, y] = [a.x, a.y + DROP + 1.4];
+          quad(g, [{ x: x - r, y }, { x: x - r * 0.6, y: y - r * 1.1 }, { x: x + r * 0.5, y: y - r * 1.2 }, { x: x + r, y }], '#838c96');
+          quad(g, [{ x: x - r * 0.6, y: y - r * 1.1 }, { x: x + r * 0.5, y: y - r * 1.2 }, { x: x + r * 0.2, y: y - r * 0.6 }, { x: x - r * 0.7, y: y - r * 0.4 }], '#c3cad1');
+        }
+      }
+      addFoam({ x: a.x, y: a.y + DROP + 1 }, { x: b.x, y: b.y + DROP + 1 });
+    }
+    g.save();
+    coastPath(g);
+    g.clip();
+    g.drawImage(turfArt.image, 0, 0, CANVAS_W, CANVAS_H);
+    // Everywhere but the built plots, whose edge is a quay.
+    landPath(g, type => !wet(type) && !['empty', 'tree', 'park', 'rubble'].includes(type));
+    g.rect(0, 0, CANVAS_W, CANVAS_H);
+    g.clip('evenodd');
+    // Sand up to a wandering line, with the grass thinning into it.
+    for (const [tone, wide] of [[cold ? '#d3ddd9' : '#c9cf7e', 8.4], [cold ? '#eceae0' : SAND, 6.6], [cold ? '#f8f7f0' : '#fcf0c6', 2.2]] as const) {
+      g.fillStyle = tone;
+      g.beginPath();
+      for (const loop of coast) {
+        for (const s of loop) {
+          if (s.quay) continue;
+          const p = P(s.x, s.y);
+          const r = wide * (wide < 3 ? 1 : 0.55 + noise2(s.x * 2.1, s.y * 2.1, 81) * 0.95);
+          g.moveTo(p.x + r, p.y);
+          g.ellipse(p.x, p.y, r, r * 0.66, 0, 0, Math.PI * 2);
+        }
+      }
+      g.fill();
+    }
+    g.restore();
+  }
+
+  /** Keeps a stretch of waterline for the wash, unless nearer land or a bridge hides it. */
+  function addFoam(a: Pt, b: Pt) {
+    const open = (x: number, y: number) => {
+      const p = (x - frame!.view.originX) / HALF_W;
+      const q = (y - ORIGIN_Y) / HALF_H;
+      const c = cell(Math.floor((p + q) / 2), Math.floor((q - p) / 2));
+      return c === 'water' || c === 'sea';
+    };
+    const x = (a.x + b.x) / 2;
+    const y = (a.y + b.y) / 2;
+    if (open(x, y + 0.6) && open(x, y + 5)) foam.push([a, b]);
+  }
+
+  function paintSea(g: CanvasRenderingContext2D) {
+    islets = [[14, -6], [9, 20]].map(([wx, wy]) => {
+      const at = rotatePoint(wx, wy, CITY_W, CITY_H, frame!.rotation);
+      return P(at.tx, at.ty, -DROP);
+    });
+    /** The view tile under a point of the picture at sea level, unrounded. */
+    const over = (x: number, y: number) => {
       const a = (x - frame!.view.originX) / HALF_W;
       const b = (y - DROP - ORIGIN_Y) / HALF_H;
-      const tx = (a + b) / 2;
-      const ty = (b - a) / 2;
-      if (tx > -0.7 && ty > -0.7 && tx < dims.w + 0.7 && ty < dims.h + 0.7) continue;
-      swell.push({ x, y });
+      return { x: (a + b) / 2, y: (b - a) / 2 };
+    };
+    const dry = (x: number, y: number) => {
+      const at = over(x, y);
+      if (!wet(cell(Math.floor(at.x), Math.floor(at.y)))) return true;
+      return islets.some(c => Math.hypot((x - c.x) / 33, (y - c.y) / 15) < 1);
+    };
+    // Bridges are wet, so laying a road never moves the shore: this repaints
+    // only for a turn of the map, winter, a new screen or a new city.
+    const key = `${frame!.rotation}.${season === 3}.${dpr}.${frame!.tiles.map(tile => (wet(tile.type) ? 1 : 0)).join('')}`;
+    if (seaArt?.key !== key) seaArt = { key, image: sea(CANVAS_W, CANVAS_H, dpr, season === 3, dry) };
+    g.drawImage(seaArt.image, 0, 0, CANVAS_W, CANVAS_H);
+    swell = [];
+    for (let k = 0; k < 520; k++) {
+      const x = hash01(k, 301) * CANVAS_W;
+      const y = hash01(k, 302) * CANVAS_H;
+      const at = over(x, y);
+      const inland = at.x > -0.3 && at.y > -0.3 && at.x < dims.w + 0.3 && at.y < dims.h + 0.3;
+      if (inland && [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].some(([dx, dy]) => !wet(cell(Math.floor(at.x + dx), Math.floor(at.y + dy))))) continue;
+      if (islets.some(c => Math.hypot((x - c.x) / 44, (y - c.y) / 22) < 1)) continue;
+      swell.push({ x, y, w: (inland ? 1.6 : 2.6) + hash01(k, 303) * (inland ? 2 : 5), beat: hash01(k, 304) * 6.28, dim: 0.4 + hash01(k, 305) * 0.6 });
     }
   }
 
@@ -256,12 +446,29 @@ export function createCityScene() {
       g.closePath();
       g.fill();
     };
-    ring(52, 25, 1, 'rgba(150, 240, 236, 0.35)');
-    ring(41, 19, 1, 'rgba(190, 248, 240, 0.55)');
-    ring(34, 15, 0, '#ffffff');
-    ring(32, 14, -0.6, '#c9a06a');
-    ring(32, 14, -3, season === 3 ? '#f6fafc' : SAND);
-    ring(25, 10.5, -4.5, GRASS[season][0]);
+    ring(36, 16.4, 0.4, 'rgba(255, 255, 255, 0.55)');
+    ring(33, 14.6, 0, '#8d6d4c');
+    ring(32.4, 14.2, -1.4, '#c39a66');
+    ring(32, 14, -3, season === 3 ? '#e4e9ea' : SAND);
+    ring(26.6, 11.3, -3.8, shadeColor(GRASS[season][1], 0.86));
+    ring(26, 11, -4.5, GRASS[season][0]);
+    if (turfArt) {
+      g.save();
+      g.beginPath();
+      g.ellipse(c.x, c.y - 4.5, 23.4, 9.8, 0, 0, Math.PI * 2);
+      g.clip();
+      g.drawImage(turfArt.image, 400 * dpr, 300 * dpr, 60 * dpr, 30 * dpr, c.x - 30, c.y - 19, 60, 30);
+      g.restore();
+    }
+    // Boulders where the sea breaks on it.
+    for (let k = 0; k < 9; k++) {
+      const a = 0.2 + (k / 9) * Math.PI * 0.95;
+      const x = c.x + Math.cos(a) * (31 + hash01(k, 313) * 4);
+      const y = c.y + Math.sin(a) * (14 + hash01(k, 314) * 2);
+      const r = 1.2 + hash01(k, 315) * 1.8;
+      quad(g, [{ x: x - r, y }, { x: x - r * 0.6, y: y - r }, { x: x + r * 0.4, y: y - r * 1.1 }, { x: x + r, y: y - r * 0.2 }, { x: x + r * 0.7, y: y + r * 0.4 }], '#7d8590');
+      quad(g, [{ x: x - r * 0.6, y: y - r }, { x: x + r * 0.4, y: y - r * 1.1 }, { x: x + r * 0.2, y: y - r * 0.5 }, { x: x - r * 0.7, y: y - r * 0.3 }], season === 3 ? '#ffffff' : '#c3cad1');
+    }
     const view: IsoView = { halfW: HALF_W, halfH: HALF_H, originX: c.x, originY: c.y - 14.5 };
     const k = createKit(g, view, false, season);
     if (light) {
@@ -291,21 +498,9 @@ export function createCityScene() {
     }
   }
 
-  function paintWater(g: CanvasRenderingContext2D, vx: number, vy: number, i: number, type: CityTileType) {
+  /** What floats or stands in a stretch of river; the water itself is the sea's. */
+  function paintWater(g: CanvasRenderingContext2D, vx: number, vy: number, i: number) {
     const around = [cell(vx - 1, vy), cell(vx + 1, vy), cell(vx, vy - 1), cell(vx, vy + 1)];
-    // Water on the map's rim lets the open sea through, so a coastline has no seam.
-    const rim = vx === 0 || vy === 0 || vx === dims.w - 1 || vy === dims.h - 1;
-    g.globalAlpha = rim ? 0.4 : 0.8;
-    rect(g, vx, vy, vx + 1, vy + 1, season === 3 ? '#8fd3e6' : '#5fd3ea', -DROP);
-    g.globalAlpha = 1;
-    if (!rim && around.every(wet)) rect(g, vx, vy, vx + 1, vy + 1, 'rgba(38, 158, 220, 0.16)', -DROP);
-    // Sand showing through along a bank behind the water.
-    if (!wet(around[0])) rect(g, vx, vy, vx + 0.2, vy + 1, 'rgba(250, 240, 190, 0.55)', -DROP);
-    if (!wet(around[2])) rect(g, vx, vy, vx + 1, vy + 0.2, 'rgba(250, 240, 190, 0.55)', -DROP);
-    if (type !== 'water') return;
-    for (let n = 0; n < 2; n++) {
-      ripples.push(P(vx + 0.15 + hash01(i, 90 + n) * 0.5, vy + 0.15 + hash01(i, 92 + n) * 0.5, -DROP));
-    }
     const roll = hash01(i, 94);
     const spot = P(vx + 0.3, vy + 0.34, -DROP);
     if (season === 3 && roll > 0.55) {
@@ -340,27 +535,18 @@ export function createCityScene() {
       paintBridge(g, vx, vy);
       return;
     }
-    const sides = [cell(vx - 1, vy), cell(vx + 1, vy), cell(vx, vy - 1), cell(vx, vy + 1)].map(wet);
     const paved = tile.type === 'road' || (tile.type !== 'empty' && tile.type !== 'tree' && tile.type !== 'park' && tile.type !== 'rubble');
-    paintBank(g, vx, vy, sides, paved);
 
-    // Broad drifts of two greens rather than a chequer, with a little grain.
-    const drift = Math.sin((i % CITY_W) * 0.55 + 1) + Math.sin(Math.floor(i / CITY_W) * 0.8 + (i % CITY_W) * 0.3);
-    rect(g, vx, vy, vx + 1, vy + 1, shadeColor(GRASS[season][drift > 0 ? 0 : 1], 0.985 + hash01(i, 101) * 0.03));
     if (isRoad(tile.type)) {
       paintRoad(g, vx, vy, i, 0);
       return;
     }
     if (!paved) {
-      if (sides[0]) rect(g, vx, vy, vx + 0.15, vy + 1, season === 3 ? '#e9e6d6' : SAND);
-      if (sides[1]) rect(g, vx + 0.85, vy, vx + 1, vy + 1, season === 3 ? '#e9e6d6' : SAND);
-      if (sides[2]) rect(g, vx, vy, vx + 1, vy + 0.15, season === 3 ? '#e9e6d6' : SAND);
-      if (sides[3]) rect(g, vx, vy + 0.85, vx + 1, vy + 1, season === 3 ? '#e9e6d6' : SAND);
       paintMeadow(g, vx, vy, i, tile.type === 'empty');
     }
     if (tile.type === 'rubble') rect(g, vx + 0.02, vy + 0.02, vx + 0.98, vy + 0.98, season === 3 ? '#cfcdd0' : '#b5a48f');
     if (tile.type === 'park') {
-      rect(g, vx + 0.03, vy + 0.03, vx + 0.97, vy + 0.97, ['#a9e57c', '#93dc66', '#e6d970', '#f3f9fd'][season]);
+      rect(g, vx + 0.03, vy + 0.03, vx + 0.97, vy + 0.97, ['rgba(190, 240, 130, 0.5)', 'rgba(160, 232, 110, 0.5)', 'rgba(240, 214, 110, 0.5)', 'rgba(255, 255, 255, 0.5)'][season]);
       g.strokeStyle = season === 3 ? '#dfe3e0' : '#f2e2b8';
       g.lineWidth = 3;
       g.beginPath();
@@ -374,64 +560,29 @@ export function createCityScene() {
       if (tile.level === 0) paintPlot(g, vx, vy, i, tile.type);
       else paintLot(g, vx, vy, tile.type);
     } else if (paved) paintLot(g, vx, vy, 'com');
-    // The faint grid a builder places by.
-    g.strokeStyle = season === 3 ? 'rgba(70, 110, 150, 0.14)' : 'rgba(30, 90, 40, 0.13)';
-    g.lineWidth = 0.6;
-    g.beginPath();
-    const [n, e, s, w] = [P(vx, vy), P(vx + 1, vy), P(vx + 1, vy + 1), P(vx, vy + 1)];
-    g.moveTo(n.x, n.y);
-    g.lineTo(e.x, e.y);
-    g.lineTo(s.x, s.y);
-    g.lineTo(w.x, w.y);
-    g.closePath();
-    g.stroke();
-  }
-
-  /** The cut edge of the land where it meets water on a near side. */
-  function paintBank(g: CanvasRenderingContext2D, vx: number, vy: number, sides: boolean[], stone: boolean) {
-    const faces: [boolean, Pt, Pt, number][] = [
-      [sides[3], P(vx, vy + 1), P(vx + 1, vy + 1), 1],
-      [sides[1], P(vx + 1, vy + 1), P(vx + 1, vy), 0.78]
-    ];
-    for (const [open, a, b, light] of faces) {
-      if (!open) continue;
-      const strip = (from: number, to: number, color: string) =>
-        quad(g, [{ x: a.x, y: a.y + from }, { x: b.x, y: b.y + from }, { x: b.x, y: b.y + to }, { x: a.x, y: a.y + to }], shadeColor(color, light));
-      if (stone) {
-        strip(0, DROP + 1, '#b9bec4');
-        strip(0, 1.4, '#e4e2da');
-        g.strokeStyle = 'rgba(60, 70, 85, 0.3)';
-        g.lineWidth = 0.5;
-        g.beginPath();
-        for (let k = 1; k < 5; k++) {
-          const x = a.x + ((b.x - a.x) * k) / 5;
-          const y = a.y + ((b.y - a.y) * k) / 5;
-          g.moveTo(x, y + 1.4);
-          g.lineTo(x, y + DROP + 1);
-        }
-        g.stroke();
-      } else {
-        strip(0, DROP + 1, '#c08a55');
-        strip(DROP - 1.6, DROP + 1, '#99693f');
-        strip(0, 1.3, season === 3 ? '#ffffff' : TUFT[season]);
-      }
-      foam.push([{ x: a.x, y: a.y + DROP + 1 }, { x: b.x, y: b.y + DROP + 1 }]);
-    }
   }
 
   function paintMeadow(g: CanvasRenderingContext2D, vx: number, vy: number, i: number, open: boolean) {
-    g.strokeStyle = TUFT[season];
-    g.lineWidth = 0.7;
-    g.beginPath();
-    for (let k = 0; k < 5; k++) {
-      const c = P(vx + 0.2 + hash01(i, 110 + k) * 0.6, vy + 0.2 + hash01(i, 120 + k) * 0.6);
-      g.moveTo(c.x - 1.1, c.y - 1.5);
-      g.lineTo(c.x, c.y);
-      g.lineTo(c.x + 0.2, c.y - 2);
-      g.moveTo(c.x, c.y);
-      g.lineTo(c.x + 1.3, c.y - 1.4);
+    // Taller grass comes in stands, thick here and absent there.
+    const [west, east, north, south] = [cell(vx - 1, vy), cell(vx + 1, vy), cell(vx, vy - 1), cell(vx, vy + 1)].map(wet);
+    const inland = (x: number, y: number) => !((west && x < 0.3) || (east && x > 0.7) || (north && y < 0.3) || (south && y > 0.7));
+    const stand = Math.max(0, Math.round((noise2((i % CITY_W) / 2.3, Math.floor(i / CITY_W) / 2.3, 111) - 0.42) * (season === 3 ? 4 : 15)));
+    for (const [tone, dx] of [[shadeColor(TUFT[season], 0.84), 0.5], [season === 3 ? '#c4bfa9' : shadeColor(TUFT[season], 1.16), 0]] as const) {
+      g.strokeStyle = tone;
+      g.lineWidth = 0.6;
+      g.beginPath();
+      for (let k = 0; k < stand; k++) {
+        const [fx, fy] = [0.08 + hash01(i, 110 + k) * 0.84, 0.08 + hash01(i, 120 + k) * 0.84];
+        if (!inland(fx, fy)) continue;
+        const c = P(vx + fx, vy + fy);
+        const tall = 1.4 + hash01(i, 126 + k) * 1.3;
+        for (const lean of [-1.1, -0.2, 0.9]) {
+          g.moveTo(c.x + dx, c.y);
+          g.quadraticCurveTo(c.x + dx, c.y - tall * 0.6, c.x + dx + lean, c.y - tall);
+        }
+      }
+      g.stroke();
     }
-    g.stroke();
     if (!open) return;
     const roll = hash01(i, 130);
     if (season !== 3 && roll < 0.42) {
@@ -440,9 +591,16 @@ export function createCityScene() {
       for (let k = 0; k < 5; k++) {
         const c = P(vx + 0.2 + hash01(i, 132 + k) * 0.6, vy + 0.2 + hash01(i, 138 + k) * 0.6);
         g.fillStyle = tint;
-        g.fillRect(c.x - 0.7, c.y - 0.9, 1.4, 1.2);
-        g.fillStyle = 'rgba(255, 240, 150, 0.9)';
-        g.fillRect(c.x - 0.2, c.y - 0.6, 0.5, 0.5);
+        g.beginPath();
+        for (let n = 0; n < 4; n++) {
+          const px = c.x + (n % 2 ? 0 : n - 1) * 0.72;
+          const py = c.y - 0.5 + (n % 2 ? n - 2 : 0) * 0.42;
+          g.moveTo(px + 0.52, py);
+          g.arc(px, py, 0.52, 0, Math.PI * 2);
+        }
+        g.fill();
+        g.fillStyle = season === 2 ? '#7d4a1f' : '#ffe98a';
+        g.fillRect(c.x - 0.25, c.y - 0.72, 0.5, 0.5);
       }
     } else if (roll > 0.94) {
       const c = P(vx + 0.5, vy + 0.5);
@@ -455,53 +613,65 @@ export function createCityScene() {
       g.ellipse(c.x - 0.7, c.y - 1.8, 1.9, 1.1, 0, 0, Math.PI * 2);
       g.fill();
     } else if (roll > 0.88) {
-      const c = P(vx + 0.45, vy + 0.5);
-      g.fillStyle = 'rgba(28, 52, 92, 0.16)';
-      g.beginPath();
-      g.ellipse(c.x + 1, c.y, 3.6, 1.4, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = season === 3 ? '#e2eef6' : season === 2 ? '#d98a35' : '#4fae45';
-      g.beginPath();
-      g.arc(c.x, c.y - 1.8, 2.6, 0, Math.PI * 2);
-      g.fill();
+      const kit = createKit(g, { ...frame!.view, originX: P(vx, vy).x, originY: P(vx, vy).y }, false, season);
+      kit.bush(0.4, 0.52, 2.4, i % 40);
+      kit.bush(0.56, 0.5, 1.9, i % 31);
     }
   }
 
   /** Vacant plot: the demand meter's own colour, pegged out, with a site board. */
   function paintPlot(g: CanvasRenderingContext2D, vx: number, vy: number, i: number, zone: ZoneType) {
     const { base, edge } = PLOT[zone];
-    rect(g, vx + 0.04, vy + 0.04, vx + 0.96, vy + 0.96, base);
-    g.strokeStyle = edge;
-    g.globalAlpha = 0.28;
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let q = 0.2; q < 1; q += 0.2) {
-      const a = P(vx + q, vy + 0.08);
-      const b = P(vx + q, vy + 0.92);
-      g.moveTo(a.x, a.y);
-      g.lineTo(b.x, b.y);
+    // Staked and scraped, not carpeted: the ground still shows through.
+    g.globalAlpha = 0.55;
+    rect(g, vx + 0.05, vy + 0.05, vx + 0.95, vy + 0.95, base);
+    g.globalAlpha = 0.16;
+    rect(g, vx + 0.05, vy + 0.05, vx + 0.95, vy + 0.95, edge);
+    g.globalAlpha = 0.5;
+    for (let k = 0; k < 7; k++) {
+      const c = P(vx + 0.16 + hash01(i, 141 + k) * 0.68, vy + 0.16 + hash01(i, 151 + k) * 0.68);
+      g.fillStyle = season === 3 ? '#c9bfae' : '#c2a06a';
+      g.beginPath();
+      g.ellipse(c.x, c.y, 2 + hash01(i, 161 + k) * 3.4, 0.9 + hash01(i, 162 + k) * 1.1, 0.1, 0, Math.PI * 2);
+      g.fill();
     }
-    g.stroke();
     g.globalAlpha = 1;
-    g.lineWidth = 1.3;
-    g.setLineDash([3, 2]);
-    g.beginPath();
+    // A string round it, pegged at the corners.
     const c = [P(vx + 0.07, vy + 0.07), P(vx + 0.93, vy + 0.07), P(vx + 0.93, vy + 0.93), P(vx + 0.07, vy + 0.93)];
-    c.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
+    g.strokeStyle = edge;
+    g.lineWidth = 0.7;
+    g.beginPath();
+    c.forEach((p, k) => (k ? g.lineTo(p.x, p.y - 1.9) : g.moveTo(p.x, p.y - 1.9)));
     g.closePath();
     g.stroke();
-    g.setLineDash([]);
     for (const p of c) {
-      g.fillStyle = '#7d5a40';
-      g.fillRect(p.x - 0.5, p.y - 3.4, 1, 3.4);
-      quad(g, [{ x: p.x + 0.4, y: p.y - 3.6 }, { x: p.x + 3.2, y: p.y - 2.7 }, { x: p.x + 0.4, y: p.y - 1.8 }], edge);
+      g.fillStyle = '#6d4d36';
+      g.fillRect(p.x - 0.45, p.y - 2.8, 0.9, 2.9);
+      g.fillStyle = '#ffffff';
+      g.fillRect(p.x - 0.45, p.y - 2.8, 0.9, 0.8);
     }
-    props.push({ diag: vx + vy, at: P(vx + 0.5, vy + 0.5), kind: zone, salt: 0 });
-    if (hash01(i, 140) > 0.5) {
-      // A pile of earth and a barrow's worth of bricks.
-      const d = P(vx + 0.76, vy + 0.7);
-      quad(g, [{ x: d.x - 4, y: d.y + 1 }, { x: d.x, y: d.y - 3.6 }, { x: d.x + 4, y: d.y + 1 }], '#b98254');
-      quad(g, [{ x: d.x, y: d.y - 3.6 }, { x: d.x + 4, y: d.y + 1 }, { x: d.x + 0.6, y: d.y + 1 }], '#99693f');
+    // One board serves a pair of plots; a plot on its own always has one.
+    const x = i % CITY_W;
+    const y = Math.floor(i / CITY_W);
+    const twin = ARMS.some(([dx, dy]) => {
+      if (x + dx < 0 || y + dy < 0 || x + dx >= CITY_W || y + dy >= CITY_H) return false;
+      const next = frame!.tiles[cityIdx(x + dx, y + dy)];
+      return next.type === zone && next.level === 0;
+    });
+    if (!twin || (x + y) % 2 === 0) props.push({ diag: vx + vy, at: P(vx + 0.5, vy + 0.5), kind: zone, salt: 0 });
+    else {
+      // A pile of earth and the hole it came out of.
+      const d = P(vx + 0.6, vy + 0.56);
+      g.fillStyle = 'rgba(60, 36, 24, 0.4)';
+      g.beginPath();
+      g.ellipse(d.x - 5, d.y + 1.4, 4, 1.7, 0, 0, Math.PI * 2);
+      g.fill();
+      for (const [tone, r, dx] of [['#8a5f3c', 4.4, 0.5], ['#b58353', 3.6, -0.2], ['#d2a472', 1.9, -0.9]] as const) {
+        g.fillStyle = tone;
+        g.beginPath();
+        g.ellipse(d.x + dx, d.y - r * 0.18, r, r * 0.62, 0, Math.PI, Math.PI * 2);
+        g.fill();
+      }
     }
   }
 
@@ -509,7 +679,7 @@ export function createCityScene() {
   function paintLot(g: CanvasRenderingContext2D, vx: number, vy: number, zone: ZoneType) {
     const winter = season === 3;
     if (zone === 'res') {
-      rect(g, vx + 0.02, vy + 0.02, vx + 0.98, vy + 0.98, ['#b4ea88', '#9fe072', '#e4da78', '#f6fafd'][season]);
+      rect(g, vx + 0.02, vy + 0.02, vx + 0.98, vy + 0.98, ['rgba(200, 246, 140, 0.42)', 'rgba(170, 238, 116, 0.42)', 'rgba(240, 222, 120, 0.42)', 'rgba(255, 255, 255, 0.42)'][season]);
       rect(g, vx + 0.42, vy + 0.5, vx + 0.58, vy + 1, winter ? '#e3e6e4' : '#ead9b4');
       rect(g, vx + 0.5, vy + 0.42, vx + 1, vy + 0.58, winter ? '#e3e6e4' : '#ead9b4');
       return;
@@ -632,7 +802,8 @@ export function createCityScene() {
       g.quadraticCurveTo(m.x, m.y, r.x, r.y);
       g.closePath();
       g.fill();
-      foam.push([at(0, DROP + 1), at(0.16, DROP + 1)], [at(0.84, DROP + 1), at(1, DROP + 1)]);
+      addFoam(at(0, DROP + 1), at(0.16, DROP + 1));
+      addFoam(at(0.84, DROP + 1), at(1, DROP + 1));
     });
     paintRoad(g, vx, vy, 0, 0.01);
     const rail = (a: Pt, b: Pt) => {
@@ -680,6 +851,9 @@ export function createCityScene() {
       return;
     }
     const { edge } = PLOT[kind];
+    g.translate(s.x, s.y);
+    g.scale(0.78, 0.78);
+    g.translate(-s.x, -s.y);
     g.fillStyle = 'rgba(28, 52, 92, 0.2)';
     g.beginPath();
     g.ellipse(s.x + 2, s.y + 1, 6, 2, 0, 0, Math.PI * 2);
@@ -998,28 +1172,21 @@ export function createCityScene() {
   // --- Sea and sky ---
 
   function drawWaterLife(ctx: CanvasRenderingContext2D) {
-    // Three phases of swell, one path each, so the sea never blinks as one.
-    ctx.lineCap = 'round';
-    for (let g = 0; g < 3; g++) {
-      const s = Math.sin(t * 0.9 + g * 2.1);
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.3 + 0.22 * s})`;
-      ctx.lineWidth = 1;
+    // Light catching the swell: each glint opens, slides and closes in its own time.
+    ctx.fillStyle = '#ffffff';
+    for (const s of swell) {
+      const beat = Math.sin(t * 0.8 + s.beat);
+      if (beat < 0.1) continue;
+      const w = s.w * (0.4 + beat * 0.6);
+      const x = s.x + Math.cos(t * 0.8 + s.beat) * 3;
+      ctx.globalAlpha = beat * s.dim * 0.62;
       ctx.beginPath();
-      for (let k = g; k < swell.length; k += 3) {
-        const x = swell[k].x + s * 4;
-        const y = swell[k].y;
-        ctx.moveTo(x - 4.5, y);
-        ctx.quadraticCurveTo(x - 2.2, y - 2.2, x, y);
-        ctx.quadraticCurveTo(x + 2.2, y - 2.2, x + 4.5, y);
-      }
-      for (let k = g; k < ripples.length; k += 3) {
-        const x = ripples[k].x + s * 1.6;
-        const y = ripples[k].y;
-        ctx.moveTo(x - 2.6, y);
-        ctx.quadraticCurveTo(x, y - 1.5, x + 2.6, y);
-      }
-      ctx.stroke();
+      ctx.moveTo(x - w, s.y);
+      ctx.quadraticCurveTo(x, s.y - 0.9, x + w, s.y);
+      ctx.quadraticCurveTo(x, s.y + 0.35, x - w, s.y);
+      ctx.fill();
     }
+    ctx.globalAlpha = 1;
     // The wash along every bank: a steady line and one that rolls out and fades.
     const roll = (t * 0.4) % 1;
     for (const [shift, alpha, width] of [
@@ -1041,69 +1208,121 @@ export function createCityScene() {
     });
   }
 
+  interface Boat { tx: number; ty: number; dx: number; dy: number; behind: boolean }
   /** Boats circle the island on a rounded track three tiles out. */
-  function boatAt(n: number): { p: Pt; dir: number; behind: boolean } {
+  function boatAt(n: number): Boat {
     const d = 2.4 + (n % 2) * 1.8;
     const w = CITY_W + d * 2;
     const h = CITY_H + d * 2;
     const loop = 2 * (w + h);
-    const s = (((t * [0.42, 0.3, 0.55, 0.36][n] * (n % 2 ? -1 : 1) + n * loop * 0.27 + 14) % loop) + loop) % loop;
-    const world = (q: number): [number, number] => {
-      if (q < w) return [q - d, -d];
-      if (q < w + h) return [CITY_W + d, q - w - d];
-      if (q < 2 * w + h) return [CITY_W + d - (q - w - h), CITY_H + d];
-      return [-d, CITY_H + d - (q - 2 * w - h)];
+    const way = n % 2 ? -1 : 1;
+    const s = t * [0.42, 0.3, 0.55, 0.36][n] * way + n * loop * 0.27 + 14;
+    const track = (at: number): Pt => {
+      const q = ((at % loop) + loop) % loop;
+      const [x, y] =
+        q < w ? [q - d, -d] : q < w + h ? [CITY_W + d, q - w - d] : q < 2 * w + h ? [CITY_W + d - (q - w - h), CITY_H + d] : [-d, CITY_H + d - (q - 2 * w - h)];
+      const p = rotatePoint(x, y, CITY_W, CITY_H, frame!.rotation);
+      return { x: p.tx, y: p.ty };
     };
-    const v = (q: number) => {
-      const [x, y] = world(((q % loop) + loop) % loop);
-      return rotatePoint(x, y, CITY_W, CITY_H, frame!.rotation);
+    // Averaged along the track, a square corner becomes a turn a boat can make.
+    const eased = (at: number): Pt => {
+      const sum = { x: 0, y: 0 };
+      for (let k = -4; k <= 4; k++) {
+        const p = track(at + k * 0.4);
+        sum.x += p.x / 9;
+        sum.y += p.y / 9;
+      }
+      return sum;
     };
-    const here = v(s);
-    const ahead = v(s + (n % 2 ? -0.2 : 0.2));
-    const p = P(here.tx, here.ty, -DROP);
-    return { p, dir: P(ahead.tx, ahead.ty).x >= p.x ? 1 : -1, behind: here.tx < 0 || here.ty < 0 };
+    const here = eased(s);
+    const ahead = eased(s + way * 0.3);
+    const long = Math.hypot(ahead.x - here.x, ahead.y - here.y) || 1;
+    return { tx: here.x, ty: here.y, dx: (ahead.x - here.x) / long, dy: (ahead.y - here.y) / long, behind: here.x < 0 || here.y < 0 };
   }
 
-  function drawBoat(ctx: CanvasRenderingContext2D, n: number, p: Pt, dir: number) {
-    const bob = Math.sin(t * 1.7 + n) * 0.6;
-    ctx.save();
-    ctx.translate(p.x, p.y + bob);
-    ctx.scale(dir, 1);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-9, 1.6);
-    ctx.quadraticCurveTo(-15, 1.4, -21, 3);
-    ctx.moveTo(-9, 0);
-    ctx.quadraticCurveTo(-16, -1.4, -23, -1);
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(16, 80, 130, 0.3)';
-    ctx.beginPath();
-    ctx.ellipse(0, 2.4, 11, 2.4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (n < 2) {
-      quad(ctx, [{ x: -8, y: -2.6 }, { x: 10, y: -3 }, { x: 6.4, y: 2.2 }, { x: -6.4, y: 2.2 }], n ? '#2f6fd0' : '#ffffff');
-      quad(ctx, [{ x: -8, y: -2.6 }, { x: 10, y: -3 }, { x: 9, y: -1.6 }, { x: -7.6, y: -1.4 }], n ? '#ffffff' : '#e5483f');
-      ctx.fillStyle = '#8a6347';
-      ctx.fillRect(-0.5, -21, 1, 18.4);
-      quad(ctx, [{ x: -1.2, y: -20 }, { x: -1.2, y: -4 }, { x: -8.4, y: -4 }], n ? '#ffd84d' : '#ff8a5c');
-      quad(ctx, [{ x: 1, y: -18.6 }, { x: 1, y: -4 }, { x: 8.6, y: -4 }], '#ffffff');
-    } else {
-      // Working boat: wheelhouse, funnel and a stack of deck cargo.
-      quad(ctx, [{ x: -12, y: -3.4 }, { x: 13, y: -4.4 }, { x: 9.4, y: 2.4 }, { x: -10.6, y: 2.4 }], n === 2 ? '#e2503c' : '#2f9e8a');
-      quad(ctx, [{ x: -12, y: -3.4 }, { x: 13, y: -4.4 }, { x: 12, y: -2.8 }, { x: -11.8, y: -2 }], '#ffffff');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-9, -10, 8, 7);
-      ctx.fillStyle = '#5fa9cf';
-      ctx.fillRect(-8, -8.8, 6, 2.2);
-      ctx.fillStyle = '#ffcf4a';
-      ctx.fillRect(-7.4, -13.6, 2.8, 3.6);
-      ['#f0952b', '#4f93c9', '#5aa86a'].forEach((c, k) => {
-        ctx.fillStyle = c;
-        ctx.fillRect(1 + k * 3.2, -7.4, 3, 3.6);
-      });
+  /** A hull and what stands on it, in the city's own projection: `u` runs to the bow, `v` to one side. */
+  function drawBoat(ctx: CanvasRenderingContext2D, n: number, boat: Boat) {
+    const bob = Math.sin(t * 1.7 + n) * 0.5;
+    const at = (u: number, v: number, z: number) => P(boat.tx + boat.dx * u - boat.dy * v, boat.ty + boat.dy * u + boat.dx * v, z - DROP + (z > 0 ? bob : 0));
+    const cargo = n > 1;
+    const L = cargo ? 0.5 : 0.34;
+    const B = cargo ? 0.15 : 0.11;
+    // The wake opens from the bow, and the screw leaves a pale road astern.
+    const wash = (pts: [number, number][], alpha: number) => quad(ctx, pts.map(([u, v]) => at(u, v, 0)), `rgba(255, 255, 255, ${alpha})`);
+    for (const side of [-1, 1]) {
+      wash([[L * 0.9, side * B * 0.2], [-L * 1.2, side * B * 1.9], [-L * 1.2, side * B * 1.45]], 0.75);
+      wash([[-L * 1.2, side * B * 1.9], [-L * 3.4, side * B * 3.6], [-L * 1.2, side * B * 1.45]], 0.4);
     }
-    ctx.restore();
+    wash([[-L * 0.9, -B * 0.7], [-L * 0.9, B * 0.7], [-L * 2.6, B * 0.5], [-L * 4, 0], [-L * 2.6, -B * 0.5]], 0.26);
+    quad(ctx, [at(L, 0, 0), at(L * 0.4, B * 1.15, 0), at(-L, B * 1.1, 0), at(-L, -B * 1.1, 0), at(L * 0.4, -B * 1.15, 0)].map(p => ({ x: p.x + 2, y: p.y + 1.6 })), 'rgba(10, 60, 110, 0.3)');
+
+    // Faces wound one way on screen face the eye.
+    const face = (pts: Pt[], color: string) => {
+      let area = 0;
+      pts.forEach((p, k) => {
+        const q = pts[(k + 1) % pts.length];
+        area += p.x * q.y - q.x * p.y;
+      });
+      if (area < 0) quad(ctx, pts, color);
+    };
+    const shine = (p: Pt, q: Pt) => 0.9 + Math.max(-0.16, Math.min(0.1, (p.y - q.y) * 0.03));
+    const solid = (ring: [number, number][], z0: (u: number) => number, z1: (u: number) => number, color: string, top: string, flare = 1) => {
+      ring.forEach(([u, v], k) => {
+        const [u2, v2] = ring[(k + 1) % ring.length];
+        const a = at(u * flare, v * flare, z0(u));
+        const b = at(u2 * flare, v2 * flare, z0(u2));
+        face([at(u, v, z1(u)), at(u2, v2, z1(u2)), b, a], shadeColor(color, shine(a, b)));
+      });
+      quad(ctx, ring.map(([u, v]) => at(u, v, z1(u))), top);
+    };
+    const block = (u0: number, u1: number, v: number, z0: number, z1: number, color: string, top = shadeColor(color, 1.12)) =>
+      solid([[u0, -v], [u1, -v], [u1, v], [u0, v]], () => z0, () => z1, color, top);
+    const ring: [number, number][] = [[-L, -B * 0.8], [-L * 0.4, -B], [L * 0.35, -B], [L * 0.75, -B * 0.6], [L, 0], [L * 0.75, B * 0.6], [L * 0.35, B], [-L * 0.4, B], [-L, B * 0.8]];
+    const sheer = (h: number) => (u: number) => h + Math.max(0, u / L) ** 2 * h * 0.55;
+    const paint = ['#ffffff', '#2f6fd0', '#e2503c', '#2f9e8a'][n];
+    if (!cargo) {
+      solid(ring, () => 0.1, sheer(3.2), paint, '#ffffff', 0.86);
+      quad(ctx, ring.map(([u, v]) => at(u * 0.86, v * 0.72, sheer(3.2)(u))), '#d9a066');
+      block(-L * 0.1, L * 0.34, B * 0.42, 3.2, 5, '#ffffff');
+      const mast = L * 0.2;
+      const foot = at(mast, 0, 3);
+      const peak = at(mast, 0, 25);
+      // Both sails belly to leeward of the mast.
+      const sail = (a: Pt, b: Pt, belly: Pt, color: string) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.quadraticCurveTo(belly.x, belly.y, peak.x, peak.y + 1);
+        ctx.closePath();
+        ctx.fill();
+      };
+      sail(at(mast, 0, 6), at(-L * 0.95, B * 0.5, 6.4), at(-L * 0.6, B * 1.5, 14), n ? '#ffd84d' : '#ff8a5c');
+      sail(at(mast, 0, 6), at(-L * 0.3, B * 0.24, 6.2), at(-L * 0.12, B * 0.5, 14), n ? '#ffe68a' : '#ffab85');
+      sail(at(mast + L * 0.1, 0, 6), at(L * 0.96, 0, 5.4), at(L * 0.75, B * 1.2, 12), '#ffffff');
+      ctx.strokeStyle = '#7a5539';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(foot.x, foot.y);
+      ctx.lineTo(peak.x, peak.y);
+      ctx.stroke();
+      return;
+    }
+    solid(ring, () => 0.1, sheer(4.4), paint, '#ffffff', 0.9);
+    quad(ctx, ring.map(([u, v]) => at(u * 0.92, v * 0.8, sheer(4.4)(u) - 0.2)), '#9db0b8');
+    const parts: [number, () => void][] = [
+      [-L * 0.62, () => {
+        block(-L * 0.86, -L * 0.42, B * 0.62, 4.4, 9.4, '#ffffff');
+        block(-L * 0.8, -L * 0.48, B * 0.56, 9.4, 12.2, '#5fa9cf', '#ffffff');
+        block(-L * 0.78, -L * 0.62, B * 0.22, 12.2, 15.6, '#ffcf4a', '#3f4754');
+      }],
+      ...(['#f0952b', '#4f93c9', '#5aa86a'] as const).map((c, k): [number, () => void] => [
+        -L * 0.24 + k * L * 0.3,
+        () => block(-L * 0.36 + k * L * 0.3, -L * 0.1 + k * L * 0.3, B * 0.68, 4.4, k === 1 ? 10 : 7.4, c)
+      ])
+    ];
+    const toEye = boat.dx + boat.dy;
+    parts.sort((a, b) => (a[0] - b[0]) * toEye).forEach(([, draw]) => draw());
   }
 
   /** Soft round blot, baked once: cloud shadow, firelight. */
@@ -1126,14 +1345,13 @@ export function createCityScene() {
   }
 
   function drawSky(ctx: CanvasRenderingContext2D) {
-    const shade = blot('24, 56, 104');
-    if (shade) {
-      ctx.globalAlpha = 0.09;
+    const shade = cloudShade();
+    {
+      ctx.globalAlpha = 0.17;
       for (let k = 0; k < 3; k++) {
-        const x = ((t * 9 + k * 340) % (CANVAS_W + 360)) - 260;
+        const x = ((t * 9 + k * 610) % (CANVAS_W + 680)) - 340;
         const y = 40 + k * 130;
-        ctx.drawImage(shade, x, y, 190, 74);
-        ctx.drawImage(shade, x + 70, y - 22, 170, 78);
+        ctx.drawImage(shade, x, y, 330, 172);
       }
       ctx.globalAlpha = 1;
     }
@@ -1163,7 +1381,16 @@ export function createCityScene() {
       const y = (hash01(k, 182) * CANVAS_H + t * v) % CANVAS_H;
       const x = (hash01(k, 183) * CANVAS_W + t * 9 + Math.sin(t * 1.4 + k) * 7) % CANVAS_W;
       const s = season === 3 ? 0.8 + hash01(k, 184) * 0.8 : 1;
-      ctx.rect(x, y, s * 1.6, s * (season === 3 ? 1.6 : 1));
+      if (season === 3) {
+        ctx.moveTo(x + s, y);
+        ctx.arc(x, y, s, 0, Math.PI * 2);
+      } else {
+        // A petal or a leaf turns over as it comes down.
+        const turn = t * (1.2 + hash01(k, 185)) + k;
+        const wide = 1.5 * Math.abs(Math.cos(turn)) + 0.35;
+        ctx.moveTo(x + wide, y);
+        ctx.ellipse(x, y, wide, 0.8, Math.sin(turn) * 0.7, 0, Math.PI * 2);
+      }
     }
     ctx.fill();
   }
@@ -1223,6 +1450,10 @@ export function createCityScene() {
 
   function drawCrack(ctx: CanvasRenderingContext2D, idx: number, fade: number) {
     const v = rotateTile(idx % CITY_W, Math.floor(idx / CITY_W), CITY_W, CITY_H, frame!.rotation);
+    ctx.save();
+    // The ground opens; the sea does not.
+    landPath(ctx, type => !wet(type));
+    ctx.clip();
     ctx.globalAlpha = Math.min(1, fade * 2.5);
     for (const [color, width, dy] of [
       ['#ffffff', 2.4, 0.9],
@@ -1244,7 +1475,7 @@ export function createCityScene() {
       }
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   function drawTornado(ctx: CanvasRenderingContext2D, tornado: Tornado) {
@@ -1292,6 +1523,20 @@ export function createCityScene() {
   function drawCursor(ctx: CanvasRenderingContext2D, i: number, valid: boolean, tool: string) {
     if (!frame) return;
     const v = rotateTile(i % CITY_W, Math.floor(i / CITY_W), CITY_W, CITY_H, frame.rotation);
+    // What a builder places by: pegs where open plots meet, and only round the hand that is placing.
+    ctx.fillStyle = season === 3 ? '#4d7ea8' : '#ffffff';
+    for (let y = v.y - 3; y <= v.y + 4; y++) {
+      for (let x = v.x - 3; x <= v.x + 4; x++) {
+        const far = Math.hypot(x - v.x - 0.5, y - v.y - 0.5);
+        if (far > 3.7 || [cell(x, y), cell(x - 1, y), cell(x, y - 1), cell(x - 1, y - 1)].some(c => c !== 'empty')) continue;
+        const n = P(x, y);
+        ctx.globalAlpha = 0.75 * (1 - far / 3.9);
+        ctx.beginPath();
+        ctx.ellipse(n.x, n.y, 1.5, 0.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
     rect(ctx, v.x, v.y, v.x + 1, v.y + 1, valid ? 'rgba(255, 255, 255, 0.5)' : 'rgba(229, 48, 31, 0.42)');
     const civic = tool === 'power' || tool === 'park' || tool === 'school' || tool === 'firehouse' || tool === 'police';
     if (valid && civic) {
@@ -1347,7 +1592,7 @@ export function createCityScene() {
     if (next.crack) drawCrack(ctx, next.crack.idx, next.crack.fade);
     drawWaterLife(ctx);
     const boats = [0, 1, 2, 3].map(boatAt);
-    boats.forEach((b, n) => b.behind && drawBoat(ctx, n, b.p, b.dir));
+    boats.forEach((b, n) => b.behind && drawBoat(ctx, n, b));
 
     // Lamps, signs, cars and people go in with their own diagonal, so only what is nearer hides them.
     const street: (() => void)[][] = Array.from({ length: CITY_W + CITY_H - 1 }, () => []);
@@ -1395,7 +1640,7 @@ export function createCityScene() {
     });
     street[lastDiag].forEach(d => d());
 
-    boats.forEach((b, n) => !b.behind && drawBoat(ctx, n, b.p, b.dir));
+    boats.forEach((b, n) => !b.behind && drawBoat(ctx, n, b));
     drawSky(ctx);
     // Above everything, so no roof or cloud hides what needs fixing.
     for (const a of alerts) drawBadge(ctx, a.x, a.y, a.powered, a.i);

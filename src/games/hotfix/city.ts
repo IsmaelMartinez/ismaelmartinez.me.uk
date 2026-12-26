@@ -1676,7 +1676,7 @@ export interface CityLayer {
 export function createCityLayer(): CityLayer {
   const day = new Map<number, HTMLCanvasElement>();
   const night = new Map<number, HTMLCanvasElement>();
-  let scale = 1;
+  let scale = 1.25;
   let stamp = createSwatches(scale);
   const last = { x: 0, y: 0 };
 
@@ -1710,7 +1710,8 @@ export function createCityLayer(): CityLayer {
 
   return {
     reset(dpr) {
-      const next = dpr >= 1.5 ? 2 : 1;
+      // Drawn larger than the screen asks by about the camera's closest zoom.
+      const next = dpr >= 1.5 ? 2.5 : 1.25;
       if (next === scale) return;
       day.clear();
       night.clear();

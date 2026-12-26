@@ -301,22 +301,23 @@ function paintFan(ctx: Ctx, x: number, y: number, seat: Pick<Seat, 'side' | 'loo
   const dark = shade(shirt, -2);
   const top = y + (up ? 0 : 3);
   const body = FAN_H - (top - y) - 3;
-  fill(ctx, x, top + 3, SEAT_W, body, PALETTE.night);
   const across = look === 'east' || look === 'west';
+  // The dark between one spectator and the next; the sides, seen along their rows, show the bench instead.
+  fill(ctx, x, top + 3, SEAT_W, body, across ? shade(PALETTE.seat, row > 1 ? -2 : -1) : PALETTE.night);
   if (across) {
     // Side on: narrower, his back away from the pitch and an arm on his knee.
     const west = look === 'west' ? 1 : 0;
-    fill(ctx, x + west, top + 3, 4, body, shirt);
-    fill(ctx, x + (west ? 4 : 0), top + 3, 1, body, dark);
-    if (!up) fill(ctx, x + (west ? 0 : 3), top + 5, 2, 1, skin);
+    fill(ctx, x + west, top + 3, 5, body, shirt);
+    fill(ctx, x + (west ? 5 : 0), top + 3, 1, body, dark);
+    if (!up) fill(ctx, x + (west ? 0 : 4), top + 5, 2, 1, skin);
   } else {
     fill(ctx, x, top + 3, 5, body, shirt);
     fill(ctx, x + 4, top + 4, 1, body - 1, dark);
   }
-  fill(ctx, x + 1, top, 3, 3, hair);
+  fill(ctx, x + 1, top, across ? 4 : 3, across ? 4 : 3, hair);
   if (look === 'south') fill(ctx, x + 1, top + 1, 3, 2, skin);
-  else if (look === 'east') fill(ctx, x + 2, top + 1, 2, 2, skin);
-  else if (look === 'west') fill(ctx, x + 1, top + 1, 2, 2, skin);
+  else if (look === 'east') fill(ctx, x + 3, top + 1, 2, 3, skin);
+  else if (look === 'west') fill(ctx, x + 1, top + 1, 2, 3, skin);
   else fill(ctx, x + 2, top + 2, 1, 1, skin);
   if (up) {
     fill(ctx, x, y, 1, 3, skin);
@@ -423,6 +424,37 @@ function paintBoards(ctx: Ctx, y: number, words: readonly string[], start: numbe
   fill(ctx, -BOARD_SIDE - BOARD_W, y + BOARD_H, PITCH_W + (BOARD_SIDE + BOARD_W) * 2, 2, PALETTE.grassShade);
 }
 
+/**
+ * The boards at the near end face the pitch, so what the camera gets is their
+ * backs: bare panels on a rail, battened, propped and weighted, with the
+ * colour of each one's face showing only along its top edge.
+ */
+function paintBoardBacks(ctx: Ctx, y: number): void {
+  const x0 = -BOARD_SIDE - BOARD_W;
+  const end = PITCH_W + BOARD_SIDE + BOARD_W;
+  for (let i = 0, x = x0; x < end; i++, x += 44) {
+    const w = Math.min(44, end - x);
+    fill(ctx, x, y, w, BOARD_H, i % 2 ? PALETTE.concreteDark : PALETTE.concrete);
+    fill(ctx, x, y, w, 1, PALETTE.white);
+    fill(ctx, x, y + 1, w, 1, PANELS[i % PANELS.length][0]);
+    // The two rails, each with its own thin shadow.
+    for (const rail of [4, 8]) {
+      fill(ctx, x, y + rail, w, 1, PALETTE.steel);
+      fill(ctx, x, y + rail + 1, w, 1, PALETTE.concreteDeep);
+    }
+    fill(ctx, x + w - 1, y + 1, 1, BOARD_H - 1, PALETTE.concreteDeep);
+    for (const at of [9, 31]) {
+      if (at + 6 > w) continue;
+      // A prop splayed back to a sandbag on the cinders.
+      fill(ctx, x + at, y + 2, 2, BOARD_H - 2, PALETTE.steel);
+      fill(ctx, x + at + 2, y + 5, 1, BOARD_H - 5, PALETTE.concreteDeep);
+      fill(ctx, x + at - 2, y + BOARD_H - 2, 6, 3, PALETTE.black);
+      fill(ctx, x + at - 1, y + BOARD_H - 2, 4, 2, i % 3 ? PALETTE.boardGold : PALETTE.concrete);
+    }
+  }
+  fill(ctx, x0, y + BOARD_H, end - x0, 1, PALETTE.grassShade);
+}
+
 /** The side boards are seen from above, edge on: a run of coloured tops. */
 function paintSideBoards(ctx: Ctx, x: number): void {
   for (let i = 0, y = -BOARD_END; y < PITCH_L + BOARD_END; i++, y += 36) {
@@ -498,7 +530,7 @@ function paintSurrounds(ctx: Ctx, teams: readonly [Team, Team], text: BoardText,
   fill(ctx, -BOARD_SIDE + 1, -BOARD_END, 4, PITCH_L + BOARD_END * 2, PALETTE.grassShade);
   const words = [text.wordmark, teams[0].name, text.goal, teams[1].name];
   paintBoards(ctx, -BOARD_END - BOARD_H, words, 0);
-  paintBoards(ctx, PITCH_L + BOARD_END, words, 6);
+  paintBoardBacks(ctx, PITCH_L + BOARD_END);
   paintSideBoards(ctx, -BOARD_SIDE - BOARD_W);
   paintSideBoards(ctx, PITCH_W + BOARD_SIDE);
   paintDugout(ctx, CENTRE_Y - 76, teams[0], sheet);

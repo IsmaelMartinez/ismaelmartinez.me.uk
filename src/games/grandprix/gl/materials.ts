@@ -464,7 +464,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const blades = tuftTexture();
   const focus = new THREE.Vector4(0, 0, 1, 0);
   /** `close`: the short grass round the camera, which takes its colour from the turf it stands in. */
-  const standing = (close: boolean): THREE.MeshStandardMaterial => dress(new THREE.MeshStandardMaterial({ name: 'tufts', map: blades, alphaTest: close ? 0.3 : 0.4, roughness: 0.95, side: THREE.DoubleSide }), s => {
+  const standing = (close: boolean): THREE.MeshStandardMaterial => dress(new THREE.MeshStandardMaterial({ name: close ? 'sward' : 'tufts', map: blades, alphaTest: close ? 0.3 : 0.4, roughness: 0.95, side: THREE.DoubleSide }), s => {
     Object.assign(s.uniforms, shared, { focus: { value: focus } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aTuft; varying float vTone; varying vec3 vAt; varying vec3 vTurf; uniform float time; uniform vec4 focus; uniform sampler2D detail;')
@@ -473,7 +473,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec3 cam = cameraPosition - aTuft.xyz;
         float away = length(cam);
         // They shrink into the turf before they are too small to draw cleanly.
-        ${close ? 'vec2 out_ = abs(aTuft.xz - focus.xy) / focus.z; float tall = aTuft.w * smoothstep(1.0, 0.62, max(out_.x, out_.y));' : 'float tall = aTuft.w * smoothstep(75.0, 40.0, away);'}
+        ${close ? 'vec2 out_ = abs(aTuft.xz - focus.xy) / focus.z; float tall = aTuft.w * smoothstep(1.0, 0.62, max(out_.x, out_.y));' : 'float tall = aTuft.w * smoothstep(75.0, 40.0, away / (1.0 + 2.5 * max(0.0, aTuft.w - 0.35)));'}
         vec3 right = normalize(vec3(-cam.z, 0.0, cam.x) + 1e-5);
         float sway = sin(time * 2.3 + aTuft.x * 0.7 + aTuft.z * 0.9) * 0.12 * position.y;
         vec3 transformed = aTuft.xyz + right * (position.x * ${close ? '3.4' : '2.1'} + sway) * tall + vec3(0.0, position.y * tall, 0.0);
@@ -492,6 +492,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec3 turf = mix(vTurf, ${close ? 'vec3(0.215, 0.185, 0.090), vTone * vTone * vTone * 0.38' : 'vec3(0.205, 0.178, 0.084), vTone * vTone * 0.8'}) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
         diffuseColor = vec4(turf * ${close ? '(0.62 + 0.95 * vMapUv.y)' : '(0.45 + 0.9 * vMapUv.y)'} * (0.7 + 0.6 * leaf.r), leaf.a);`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+    shaded(s);
   });
   const tufts = standing(false);
   const sward = standing(true);

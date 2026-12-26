@@ -1212,16 +1212,29 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       spots.push(t.x[i] + (t.x[j] - t.x[i]) * f - t.tz[i] * d, groundY(t, s * DS, d) - 0.03, t.z[i] + (t.z[j] - t.z[i]) * f + t.tx[i] * d, (foot ? 0.34 : 0.17) * (0.7 + rng() * 0.8));
     }
     if (!spots.length) continue;
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = quad.index;
-    geo.setAttribute('position', quad.getAttribute('position'));
-    geo.setAttribute('normal', quad.getAttribute('normal'));
-    geo.setAttribute('uv', quad.getAttribute('uv'));
-    geo.setAttribute('aTuft', new THREE.InstancedBufferAttribute(new Float32Array(spots), 4));
-    geo.instanceCount = spots.length / 4;
-    const m = Math.floor((from + to) / 2) % n;
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(t.x[m], t.y[m], t.z[m]), CHUNK * DS * 0.5 + 45);
-    add(geo, mats.tufts, false, true);
+    add(sprout(quad, spots), mats.tufts, false, true);
+  }
+  // Reeds and rough grass where a lake or a river meets its bank.
+  if (!street) {
+    const beds = new Map<string, number[]>();
+    const step = quality.trees > 0.7 ? 1.5 : 2.4;
+    for (let x = x0; x < x0 + (nx - 1) * GRID; x += step) {
+      for (let z = z0; z < z0 + (nz - 1) * GRID; z += step) {
+        const c = cellOf(x, z);
+        if (c < 0 || near[c] < 14 || noise2(x / 26, z / 26) < 0.3) continue;
+        const level = levelAt(x, z);
+        if (level === null || ![[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]].some(([a, b]) => wet(x + a, z + b))) continue;
+        const qx = x + rng() * step;
+        const qz = z + rng() * step;
+        const y = landAt(qx, qz);
+        const up = y - level;
+        if (up < -0.45 || up > 0.7 || !clear(qx, qz, 0.8)) continue;
+        const key = `${Math.floor(qx / 160)},${Math.floor(qz / 160)}`;
+        if (!beds.has(key)) beds.set(key, []);
+        beds.get(key)!.push(qx, y - 0.05, qz, (up < 0.25 ? 1.15 : 0.6) * (0.6 + 0.7 * rng()));
+      }
+    }
+    for (const bed of beds.values()) add(sprout(quad, bed), mats.tufts, false, true);
   }
   map.texture.needsUpdate = true;
 
@@ -1326,6 +1339,20 @@ function blob(rng: () => number): HTMLCanvasElement {
     g.fillRect(x - s, y - s, s * 2, s * 2);
   }
   return c;
+}
+
+/** Cards of grass: x, y, z and height for each. */
+function sprout(quad: THREE.BufferGeometry, spots: number[]): THREE.InstancedBufferGeometry {
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.index = quad.index;
+  for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, quad.getAttribute(k));
+  geo.setAttribute('aTuft', new THREE.InstancedBufferAttribute(new Float32Array(spots), 4));
+  geo.instanceCount = spots.length / 4;
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (let i = 0; i < spots.length; i += 4) box.expandByPoint(v.set(spots[i], spots[i + 1], spots[i + 2]));
+  geo.boundingSphere = box.expandByScalar(2).getBoundingSphere(new THREE.Sphere());
+  return geo;
 }
 
 /** What the ground is made of beyond the barriers, as a picture the ground's shader tints itself with. */

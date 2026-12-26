@@ -7,7 +7,7 @@ import { drawBlast, hash01, shadeColor, type Effects } from '../engine';
 import { VIEW_H, VIEW_W, type Camera } from './city';
 import { disc, type Ctx } from './paint';
 import { glow, type View } from './life';
-import { CITY, COLS, ROWS, T, TILE, districtAt, type District, type Point } from './map';
+import { CITY, COLS, ROWS, T, TILE, districtAt, tileAt, type District, type Point } from './map';
 import { BUST_FILL, CAR_SPECS, PLAYER_HP, type Bug, type Car, type Drone, type Person, type Pickup, type RunState, type Shot } from './run';
 
 // --- Things that move ---------------------------------------------------------------
@@ -336,6 +336,34 @@ function drawDog(ctx: Ctx, person: Person, moving: boolean, time: number): void 
   ctx.restore();
 }
 
+/** A penguin from above, facing along x. */
+function paintPenguin(ctx: Ctx): void {
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(1.5, -4, 4, 2.6);
+  ctx.fillRect(1.5, 1.4, 4, 2.6);
+  ctx.fillStyle = '#17202e';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 6, 5.4, 0, 0, Math.PI * 2);
+  ctx.moveTo(-1, -5);
+  ctx.lineTo(-5, -8);
+  ctx.lineTo(1.5, -5);
+  ctx.moveTo(-1, 5);
+  ctx.lineTo(-5, 8);
+  ctx.lineTo(1.5, 5);
+  ctx.stroke();
+  ctx.fill();
+  disc(ctx, 2.2, 0, 3.4, '#ffffff');
+  disc(ctx, 0.6, 0, 3.4, '#17202e');
+  ctx.fillStyle = '#ff9a1f';
+  ctx.beginPath();
+  ctx.moveTo(3.6, -1.6);
+  ctx.lineTo(7.4, 0);
+  ctx.lineTo(3.6, 1.6);
+  ctx.fill();
+}
+
 export function drawPerson(ctx: Ctx, person: Person, raining: boolean, time: number): void {
   const lying = person.state === 'down' || person.state === 'dive';
   ctx.fillStyle = 'rgba(44, 32, 74, 0.34)';
@@ -347,30 +375,7 @@ export function drawPerson(ctx: Ctx, person: Person, raining: boolean, time: num
   const moving = person.state === 'walk' && Math.hypot(person.tx - person.x, person.ty - person.y) > 2;
   if (person.penguin) {
     ctx.rotate(person.facing + (moving ? Math.sin(time * 9 + person.look * 9) * 0.28 : 0));
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(1.5, -4, 4, 2.6);
-    ctx.fillRect(1.5, 1.4, 4, 2.6);
-    ctx.fillStyle = '#17202e';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 6, 5.4, 0, 0, Math.PI * 2);
-    ctx.moveTo(-1, -5);
-    ctx.lineTo(-5, -8);
-    ctx.lineTo(1.5, -5);
-    ctx.moveTo(-1, 5);
-    ctx.lineTo(-5, 8);
-    ctx.lineTo(1.5, 5);
-    ctx.stroke();
-    ctx.fill();
-    disc(ctx, 2.2, 0, 3.4, '#ffffff');
-    disc(ctx, 0.6, 0, 3.4, '#17202e');
-    ctx.fillStyle = '#ff9a1f';
-    ctx.beginPath();
-    ctx.moveTo(3.6, -1.6);
-    ctx.lineTo(7.4, 0);
-    ctx.lineTo(3.6, 1.6);
-    ctx.fill();
+    paintPenguin(ctx);
     ctx.restore();
     return;
   }
@@ -790,6 +795,10 @@ export function drawShots(ctx: Ctx, shots: Shot[]): void {
 }
 
 /** The engine's particles and floaters, painted for daylight: a glow is a stamped sprite, and every word is outlined. */
+/** A floater with this for its words is drawn as the bird itself. */
+export const PENGUIN = 'penguin';
+const placed = new WeakSet<object>();
+
 export function drawEffects(ctx: Ctx, fx: Effects): void {
   for (const part of fx.particles) {
     ctx.globalAlpha = part.maxLife > 0 ? Math.max(0, part.life / part.maxLife) : 0;
@@ -825,15 +834,32 @@ export function drawEffects(ctx: Ctx, fx: Effects): void {
   }
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
-  for (const f of fx.floaters) {
+  fx.floaters.forEach((f, n) => {
+    if (!placed.has(f)) {
+      // Two sums landing together stand one above the other instead of printing over each other.
+      placed.add(f);
+      for (let k = n - 1; k >= 0; k--) {
+        const o = fx.floaters[k];
+        if (Math.abs(o.x - f.x) < 46 && Math.abs(o.y - f.y) < Math.max(o.size, f.size)) f.y = o.y - Math.max(o.size, f.size) * 1.05;
+      }
+    }
     ctx.globalAlpha = Math.max(0, Math.min(1, f.life / 0.4));
+    if (f.text === PENGUIN) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(1.5, 1.5);
+      ctx.rotate(-Math.PI / 2);
+      paintPenguin(ctx);
+      ctx.restore();
+      return;
+    }
     ctx.font = `800 ${f.size}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
     ctx.strokeStyle = '#241436';
     ctx.lineWidth = f.size / 3.4;
     ctx.strokeText(f.text, f.x, f.y);
     ctx.fillStyle = f.color;
     ctx.fillText(f.text, f.x, f.y);
-  }
+  });
   ctx.globalAlpha = 1;
 }
 
@@ -1026,34 +1052,68 @@ export function drawHeadlights(ctx: Ctx, run: RunState, night: number): void {
 }
 
 /** Rain, in screen space: slanting streaks, rings where they land, and a cold wash over everything. */
-export function drawRain(ctx: Ctx, clock: number, amount: number, night = 0): void {
+export function drawRain(ctx: Ctx, clock: number, amount: number, cam: Camera, night = 0): void {
   if (amount <= 0.01) return;
-  // The evening has already cooled the street, so the wash eases off as it falls.
-  ctx.fillStyle = `rgba(66, 92, 140, ${(0.24 - 0.14 * night) * amount})`;
+  // Cloud takes the edge off the sun, so the shadows sink into the street; the evening has already
+  // cooled it, so the wash eases off as that falls.
+  ctx.fillStyle = `rgba(104, 122, 152, ${(0.36 - 0.24 * night) * amount})`;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+  // Drops landing. They belong to the street rather than the screen, and only where rain could pool.
+  const cell = 34;
+  const x0 = cam.x - VIEW_W / 2 / cam.zoom;
+  const y0 = cam.y - VIEW_H / 2 / cam.zoom;
+  for (let cy = Math.floor(y0 / cell); cy * cell < y0 + VIEW_H / cam.zoom; cy++) {
+    for (let cx = Math.floor(x0 / cell); cx * cell < x0 + VIEW_W / cam.zoom; cx++) {
+      const id = cy * 997 + cx;
+      const life = clock * 1.9 + hash01(id, 5) * 3;
+      const beat = Math.floor(life);
+      const roll = hash01(id + beat * 61, 6);
+      if (roll > 0.42) continue;
+      const x = (cx + hash01(id + beat * 61, 3)) * cell;
+      const y = (cy + hash01(id + beat * 61, 4)) * cell;
+      const under = tileAt(Math.floor(x / TILE), Math.floor(y / TILE));
+      if (under === T.Building || under === T.Tree || under === T.Grass) continue;
+      const age = life - beat;
+      const r = (0.6 + age * 3.4) * (0.55 + roll * 2) * cam.zoom;
+      const px = (x - x0) * cam.zoom;
+      const py = (y - y0) * cam.zoom;
+      ctx.strokeStyle = `rgba(236, 246, 255, ${0.6 * amount * (1 - age)})`;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(px, py, r, r * 0.7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      if (age > 0.16) continue;
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.8 * amount})`;
+      ctx.fillRect(px - 0.7, py - 2.4, 1.4, 1.8);
+    }
+  }
+
+  // And falling: near drops long and bright, far ones short and faint.
   const frame = Math.floor(clock * 30);
-  ctx.strokeStyle = `rgba(232, 244, 255, ${0.6 * amount})`;
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  for (let k = 0; k < 90; k++) {
-    const x = hash01(k + frame * 131, 1) * (VIEW_W + 40) - 20;
-    const y = hash01(k + frame * 131, 2) * VIEW_H;
-    ctx.moveTo(x, y);
-    ctx.lineTo(x - 4, y + 14);
+  for (const [salt, count, long, wide, alpha] of [[0, 70, 9, 0.8, 0.34], [1, 34, 20, 1.3, 0.5]] as const) {
+    ctx.strokeStyle = `rgba(232, 244, 255, ${alpha * amount})`;
+    ctx.lineWidth = wide;
+    ctx.beginPath();
+    for (let k = 0; k < count; k++) {
+      const x = hash01(k + frame * 131, 1 + salt * 7) * (VIEW_W + 40) - 20;
+      const y = hash01(k + frame * 131, 2 + salt * 7) * VIEW_H;
+      const tall = long * (0.7 + hash01(k + frame * 131, 9) * 0.6);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - tall * 0.28, y + tall);
+    }
+    ctx.stroke();
   }
-  ctx.stroke();
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  for (let k = 0; k < 46; k++) {
-    const life = clock * 2.6 + hash01(k, 5);
-    const beat = Math.floor(life);
-    const x = hash01(k + beat * 61, 3) * VIEW_W;
-    const y = hash01(k + beat * 61, 4) * VIEW_H;
-    const r = 1 + (life - beat) * 5;
-    ctx.moveTo(x + r, y);
-    ctx.ellipse(x, y, r, r * 0.55, 0, 0, Math.PI * 2);
-  }
-  ctx.stroke();
+}
+
+/** A knock: red at the edges of sight for a moment, with the middle left clear to drive by. */
+export function drawHurt(ctx: Ctx, amount: number): void {
+  if (amount <= 0) return;
+  const g = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.46, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.6);
+  g.addColorStop(0, 'rgba(225, 29, 60, 0)');
+  g.addColorStop(1, `rgba(225, 29, 60, ${Math.min(0.75, amount)})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 }
 
 // --- Head-up ------------------------------------------------------------------------
@@ -1061,8 +1121,8 @@ export function drawRain(ctx: Ctx, clock: number, amount: number, night = 0): vo
 /** The arrow round the player: `a` is the way to go next, round the buildings, on the way to `to`. */
 export function drawArrow(ctx: CanvasRenderingContext2D, from: Point, to: Point, a: number, cam: Camera, color: string, clock: number): void {
   // On screen already: the marker itself says where.
-  if (Math.hypot(to.x - from.x, to.y - from.y) * cam.zoom < 120) return;
-  const r = 58 + Math.sin(clock * 6) * 3;
+  if (Math.hypot(to.x - from.x, to.y - from.y) * cam.zoom < 150) return;
+  const r = 98 + Math.sin(clock * 6) * 3;
   ctx.save();
   ctx.translate(VIEW_W / 2 + (from.x - cam.x) * cam.zoom + Math.cos(a) * r, VIEW_H / 2 + (from.y - cam.y) * cam.zoom + Math.sin(a) * r);
   ctx.rotate(a);
@@ -1117,13 +1177,17 @@ export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, 
     // The job's clock: a bar that drains, red for the last ten seconds.
     const frac = Math.max(0, job.timeLeft / job.def.time);
     const urgent = job.timeLeft < 10;
+    // The plate is as wide as its words, no wider: there is a road to see behind it.
+    const text = `${hud.job}  ${Math.ceil(Math.max(0, job.timeLeft))}s`;
+    ctx.font = "800 12px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    const w = Math.ceil((ctx.measureText(`${hud.job}  000s`).width + 26) / 2) * 2;
     ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
-    roundRect(ctx, VIEW_W / 2 - 132, 8, 264, 30, 8);
+    roundRect(ctx, VIEW_W / 2 - w / 2, 8, w, 27, 7);
     ctx.fill();
     ctx.fillStyle = urgent ? (Math.floor(clock * 5) % 2 ? '#f87171' : '#b91c1c') : '#facc15';
-    roundRect(ctx, VIEW_W / 2 - 126, 28, Math.max(4, 252 * frac), 5, 2.5);
+    roundRect(ctx, VIEW_W / 2 - w / 2 + 8, 27, Math.max(4, (w - 16) * frac), 3.5, 1.75);
     ctx.fill();
-    label(ctx, `${hud.job}  ${Math.ceil(Math.max(0, job.timeLeft))}s`, VIEW_W / 2, 19, 12, '#fff7ed');
+    label(ctx, text, VIEW_W / 2, 18, 12, '#fff7ed');
   }
   if (signal > 0) {
     // The signal meter: what the pings say, for anyone playing with the sound off.
@@ -1140,8 +1204,9 @@ export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, 
   }
   // Health, and the gun in hand with what is left in it: top left, clear of the toasts along the bottom.
   const hp = Math.max(0, run.player.hp) / PLAYER_HP;
+  const gun = run.player.weapon;
   ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
-  roundRect(ctx, 8, 8, 150, 22, 6);
+  roundRect(ctx, 8, 8, gun ? 144 : 84, 22, 6);
   ctx.fill();
   ctx.fillStyle = hp > 0.5 ? '#4ade80' : hp > 0.25 ? '#facc15' : '#f87171';
   ctx.fillRect(30, 16, 54 * hp, 6);
@@ -1153,7 +1218,6 @@ export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, 
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff';
   ctx.fillText('❤', 13, 20);
-  const gun = run.player.weapon;
   if (gun) {
     // On a plate of the crate's own colour, or a dark gun would be lost on the dark panel.
     ctx.fillStyle = PICKUP_COLOR[gun];
@@ -1165,17 +1229,20 @@ export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, 
   }
   ctx.textBaseline = 'alphabetic';
   if (run.bash) {
+    const text = `${hud.bash} ${run.bash.left} · ${Math.ceil(run.bash.timeLeft)}s`;
+    ctx.font = "800 10px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    const w = Math.ceil((ctx.measureText(`${hud.bash} 00 · 00s`).width + 18) / 2) * 2;
     ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
-    roundRect(ctx, VIEW_W - 178, 90, 170, 22, 6);
+    roundRect(ctx, VIEW_W - 8 - w, 90, w, 20, 6);
     ctx.fill();
-    label(ctx, `${hud.bash} ${run.bash.left} · ${Math.ceil(run.bash.timeLeft)}s`, VIEW_W - 93, 101, 11, '#fdba74');
+    label(ctx, text, VIEW_W - 8 - w / 2, 100, 10, '#fdba74');
   }
   if (run.bust > 0.05) {
     const frac = Math.min(1, run.bust / BUST_FILL);
     ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
-    ctx.fillRect(VIEW_W / 2 - 42, VIEW_H / 2 - 40, 84, 8);
+    ctx.fillRect(VIEW_W / 2 - 42, VIEW_H / 2 - 66, 84, 8);
     ctx.fillStyle = Math.floor(clock * 8) % 2 ? '#ef4444' : '#3b82f6';
-    ctx.fillRect(VIEW_W / 2 - 40, VIEW_H / 2 - 38, 80 * frac, 4);
+    ctx.fillRect(VIEW_W / 2 - 40, VIEW_H / 2 - 64, 80 * frac, 4);
   }
   if (hud.bannerLeft > 0) label(ctx, hud.banner, VIEW_W / 2, 78, 26, hud.bannerColor, Math.min(1, hud.bannerLeft * 2.5));
   if (hud.paused) {

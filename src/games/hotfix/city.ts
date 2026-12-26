@@ -1598,7 +1598,7 @@ function bakeDay(cx: number, cy: number, scale: number, stamp: (ctx: Ctx, s: Sur
     // Tooth on every slate, slab and blade of grass, lit from where the sun is.
     ctx.save();
     ctx.globalCompositeOperation = 'overlay';
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = 0.16;
     ctx.drawImage(keep('hotfix-tooth', tooth), cx * CHUNK_PX, cy * CHUNK_PX, CHUNK_PX, CHUNK_PX);
     ctx.restore();
   });

@@ -40,6 +40,7 @@ import {
   drawEffects,
   drawHeadlights,
   drawHud,
+  drawHurt,
   drawMarker,
   drawMinimap,
   drawPerson,
@@ -54,6 +55,7 @@ import {
   drawStick,
   drawWash,
   drawYou,
+  PENGUIN,
   lightAt,
   type Stain
 } from './render';
@@ -362,7 +364,7 @@ export function initHotfixGame(): void {
           break;
         case 'collect':
           sound.play('checkpoint');
-          fx.floater(ev.x, ev.y - 10, '🐧', '#fff', { size: 16 });
+          fx.floater(ev.x, ev.y - 10, PENGUIN, '#fff', { size: 16 });
           break;
         case 'checkpoint':
           sound.play('checkpoint');
@@ -391,7 +393,7 @@ export function initHotfixGame(): void {
         case 'pickup':
           sound.play('pickup');
           fx.burst(ev.x, ev.y, 10, '#fef9c3', { speed: 80, life: 0.4, size: 2 });
-          if (ev.kind !== 'bash') fx.floater(ev.x, ev.y - 14, ev.kind === 'coffee' ? '☕ +50' : ui(`gun_${ev.kind}`), '#fef9c3', { size: 13 });
+          if (ev.kind !== 'bash') fx.floater(ev.x, ev.y - 14, ev.kind === 'coffee' ? '+50' : ui(`gun_${ev.kind}`), '#fef9c3', { size: 13 });
           break;
         case 'zap':
           sound.play('zap', near(ev.x, ev.y));
@@ -591,10 +593,11 @@ export function initHotfixGame(): void {
   function render() {
     ctx.fillStyle = '#2fa5dc';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    const [jx, jy] = shake > 0 && !still ? [Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * 2 * shake)] : [0, 0];
     const world = () => {
       ctx.save();
       ctx.translate(VIEW_W / 2, VIEW_H / 2);
-      if (shake > 0 && !still) ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * 2 * shake));
+      ctx.translate(jx, jy);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.x, -cam.y);
     };
@@ -641,7 +644,6 @@ export function initHotfixGame(): void {
     drawPlayer(ctx, run, idle);
     for (const drone of run.drones) drawDrone(ctx, drone, idle);
     drawShots(ctx, run.shots);
-    for (const b of blasts) drawExplosion(ctx, b.x, b.y, b.t);
     drawSky(ctx, cam, idle, sun * (1 - rain));
     drawDusk(ctx, view, dusk, 0.2);
     if (phase === 'play' && run.lock) drawReticle(ctx, run.lock, idle);
@@ -652,18 +654,19 @@ export function initHotfixGame(): void {
       else if (mine?.burning) drawPrompt(ctx, `${doorKey} ${ui('getOut')}`, mine.x, mine.y - 24);
       if (!mine?.burning && !door) drawYou(ctx, playerPos(run).x, playerPos(run).y, idle);
     }
-    drawEffects(ctx, fx);
     ctx.restore();
 
     world();
     drawHeadlights(ctx, run, night);
     drawBeam(ctx, idle, night);
     ctx.restore();
-    drawRain(ctx, idle, rain, night);
-    if (hurtFlash > 0) {
-      ctx.fillStyle = `rgba(239, 68, 68, ${hurtFlash * 1.2})`;
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    }
+    drawRain(ctx, idle, rain, cam, night);
+    // Fire and the sums of money are bright whatever the weather is doing.
+    world();
+    for (const b of blasts) drawExplosion(ctx, b.x, b.y, b.t);
+    drawEffects(ctx, fx);
+    ctx.restore();
+    drawHurt(ctx, hurtFlash * 2.6);
 
     if (phase === 'play' || phase === 'paused') {
       const target = goal.hidden ? null : nearestObjective(run);

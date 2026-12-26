@@ -10,6 +10,8 @@ export interface BlastPalette {
   core: string;
   flame: string;
   ember: string;
+  /** The dark side of a lump of fire. */
+  scorch: string;
   smoke: string;
   smokeLit: string;
 }
@@ -19,6 +21,7 @@ export const FIRE: BlastPalette = {
   core: '#fffbe6',
   flame: '#ffc64a',
   ember: '#f0622a',
+  scorch: '#b93a1c',
   smoke: '#4a4348',
   smokeLit: '#8d838a'
 };
@@ -71,7 +74,7 @@ export function drawBlast(
       x: Math.cos(a) * reach,
       y: Math.sin(a) * reach * squash - r * 0.95 * t * (0.5 + roll(i, 304) * 0.8),
       // Smoke goes by coming apart into smaller and smaller puffs: thinning it would show every puff through the next.
-      s: Math.max(0, r * (0.3 - big * 0.08 + roll(i, 305) * (0.24 - big * 0.02)) * grow * Math.min(1, 0.12 + (1 - age) * 1.9)),
+      s: Math.max(0, r * (0.3 - big * 0.14 + roll(i, 305) ** (1 + big) * (0.24 + big * 0.06)) * grow * Math.min(1, 0.12 + (1 - age) * 1.9)),
       heat: Math.max(0, 1 - age * (2.1 + roll(i, 306) * 0.9)),
       fade: Math.min(1, Math.max(0, (1 - age) * 7))
     };
@@ -108,9 +111,26 @@ export function drawBlast(
     c.fill();
   }
   c.globalAlpha = 1;
-  each(palette.ember, 0, 0, 0.02, b => (b.heat > 0 ? 0.94 * Math.min(1, b.heat * 2.4) : 0));
-  each(palette.flame, 0, 0.05, 0.05, b => (b.heat > 0.25 ? 0.72 * Math.min(1, (b.heat - 0.25) * 2.6) : 0));
-  each(palette.core, 0, 0.06, 0.08, b => (b.heat > 0.5 ? 0.44 * Math.min(1, (b.heat - 0.5) * 3) : 0));
+  // Then the fire, a lump at a time too, hottest in the middle: one colour laid
+  // over the lot in a single pass would run them together into a flat flower.
+  for (const b of [...bodies].sort((p, q) => Math.hypot(q.x, q.y) - Math.hypot(p.x, p.y))) {
+    if (b.heat <= 0) continue;
+    const near = 1 - Math.min(1, Math.hypot(b.x, b.y + r * 0.6 * t) / (r * 0.8));
+    const hot = Math.min(1, b.heat * (0.75 + near * 0.75));
+    const ball = (color: string, size: number, lift: number) => {
+      if (size <= 0) return;
+      c.fillStyle = color;
+      c.beginPath();
+      c.arc(b.x + b.s * lift * 0.5, b.y - b.s * lift, b.s * size, 0, TAU);
+      c.fill();
+    };
+    c.globalAlpha = b.fade;
+    ball(palette.scorch, 0.98 * Math.min(1, hot * 2.6), 0);
+    ball(palette.ember, 0.88 * Math.min(1, hot * 2.2), 0.08);
+    ball(palette.flame, hot > 0.22 ? 0.68 * Math.min(1, (hot - 0.22) * 2.4) : 0, 0.17);
+    ball(palette.core, hot > 0.42 ? 0.5 * Math.min(1, (hot - 0.42) * 2.6) : 0, 0.24);
+  }
+  c.globalAlpha = 1;
 
   // The first instant is a star: spikes of uneven length round a white heart.
   if (t < 0.2) {

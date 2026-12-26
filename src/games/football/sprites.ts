@@ -367,7 +367,7 @@ const DIGITS: readonly (readonly number[])[] = [
 type Wardrobe = Record<number, string>;
 
 /** What a man wears, material by material; `gloves` also puts him in long sleeves. */
-export function dress(strip: Strip, who: Look, gloves = false): Wardrobe {
+function dress(strip: Strip, who: Look, gloves = false): Wardrobe {
   return {
     [Mat.KIT]: strip.primary,
     [Mat.STRIPE]: strip.stripe ?? strip.primary,
@@ -377,7 +377,6 @@ export function dress(strip: Strip, who: Look, gloves = false): Wardrobe {
     [Mat.SOCK]: strip.trousers ?? strip.primary,
     [Mat.LEG]: strip.trousers ?? who.skin,
     [Mat.BOOT]: PALETTE.black,
-    [Mat.FLASH]: PALETTE.white,
     [Mat.HAND]: gloves ? PALETTE.glove : who.skin,
     [Mat.SLEEVE]: gloves ? strip.primary : (strip.sleeve ?? who.skin),
     [Mat.EYE]: PALETTE.black,
@@ -400,7 +399,7 @@ export function tones(hex: string): readonly [string, string, string, string] {
   return [shade(base, bright > 200 ? -2 : -1), base, shade(base, 1), shade(hex, bright > 150 ? -5 : -4)];
 }
 
-export function paintFigure(ctx: CanvasRenderingContext2D, drawing: Drawing, wear: Wardrobe, number: number, ink: string): void {
+function paintFigure(ctx: CanvasRenderingContext2D, drawing: Drawing, wear: Wardrobe, number: number, ink: string): void {
   const ramp: Array<readonly string[] | undefined> = [];
   for (let y = 0; y < drawing.h; y++) {
     for (let x = 0; x < drawing.w; x++) {

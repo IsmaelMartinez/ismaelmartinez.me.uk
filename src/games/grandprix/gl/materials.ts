@@ -35,7 +35,6 @@ export interface Surfaces {
   crowd: THREE.Material;
   facade: THREE.Material;
   fence: THREE.Material;
-  trees: THREE.Material;
   tufts: THREE.Material;
   water: THREE.Material;
   far: THREE.Material;
@@ -45,14 +44,17 @@ export interface Surfaces {
   shine: ShineUniforms;
   /** Shared by every material that moves: seconds. */
   time: { value: number };
+  /** The same for open water. */
+  pond: ShineUniforms;
   dress<T extends THREE.Material>(m: T, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void): T;
   dispose(): void;
 }
 
-export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, boards: THREE.Texture, signs: THREE.Texture, fence: THREE.Texture): Surfaces {
+export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, salt: boolean, boards: THREE.Texture, signs: THREE.Texture, fence: THREE.Texture): Surfaces {
   const id = ++build;
   const time = { value: 0 };
   const shine: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
+  const pond: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
   const vec3 = (c: { r: number; g: number; b: number }): string => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
   const sunDir = `vec3(${sky.sun.x.toFixed(5)}, ${sky.sun.y.toFixed(5)}, ${sky.sun.z.toFixed(5)})`;
   const made = new Set<THREE.Material>();
@@ -142,8 +144,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // The stones themselves, seen only from the driver's distance.
         float close = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.006);
         float grain = texture2D(detail, vW.xz * 2.3).b;
-        tone *= 1.0 + close * 0.95 * (grain - 0.42);
-        vec3 tar = vec3(0.118, 0.115, 0.112) * tone;
+        tone *= 1.0 + close * 1.25 * (grain - 0.42);
+        vec3 tar = mix(vec3(0.080, 0.075, 0.073), vec3(0.092, 0.089, 0.088), hash(vec2(lane, floor(vRoad.x / 310.0)))) * tone;
         // Repairs: squares of newer, darker tarmac, with sealed edges.
         vec2 patchAt = vec2(vRoad.x / 23.0, d / 3.7 + 10.0);
         vec2 patchId = floor(patchAt);
@@ -158,7 +160,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         tar *= 1.0 - 0.3 * smoothstep(0.006, 0.0, crack) * smoothstep(0.56, 0.7, wide) * (1.0 - smoothstep(20.0, 60.0, vViewPosition.z));
         // Longitudinal joints between the paver's passes.
         float joint = abs(fract(d / 3.7 + 0.5) - 0.5) * 3.7;
-        tar *= 1.0 - 0.28 * smoothstep(0.045, 0.012, joint) * smoothstep(0.35, 0.6, mid + 0.1);
+        tar *= 1.0 - 0.16 * smoothstep(0.040, 0.010, joint) * smoothstep(0.46, 0.62, texture2D(detail, vec2(vRoad.x * 0.011, lane * 0.37)).r) * (1.0 - smoothstep(12.0, 60.0, vViewPosition.z));
         // Rubber on the racing line: a broad stain with two darker wheel tracks.
         float off = d - vRoad.z;
         float stain = exp(-off * off / 5.2);
@@ -166,7 +168,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float rubber = clamp(stain * 0.42 + tracks * 0.5, 0.0, 1.0) * (0.42 + 0.58 * vMore.x) * (0.8 + 0.4 * mid);
         float streak = texture2D(detail, vec2(vRoad.x * 0.006, d * 0.55)).r;
         rubber *= 0.72 + 0.56 * streak;
-        tar *= 1.0 - 0.74 * rubber;
+        tar *= 1.0 - 0.62 * rubber;
         // Black lines where somebody locked a wheel: more of them where cars brake.
         float skid = 0.0;
         for (int q = 0; q < 2; q++) {
@@ -180,7 +182,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         tar *= 1.0 - 0.5 * skid * (0.15 + 1.1 * streak);
         // Dust drifts to the edges.
         float edge = smoothstep(half_ - 2.2, half_, abs(d));
-        tar = mix(tar, vec3(0.20, 0.18, 0.14) * tone, edge * 0.22 * (0.5 + mid));
+        tar = mix(tar, vec3(0.17, 0.145, 0.108) * tone, edge * 0.30 * (0.35 + 1.3 * mid * wide));
         // Painted lines.
         float px = max(fwidth(d), 0.001) * 0.75;
         float line = smoothstep(half_ - 0.30 - px, half_ - 0.30 + px, abs(d)) * (1.0 - smoothstep(half_ - 0.12 - px, half_ - 0.12 + px, abs(d)));
@@ -293,16 +295,21 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         blade = mix(blade, blade * 0.5 + fineBlade * 0.62, near2);
         stones = mix(stones, stones * 0.45 + texture2D(detail, vW.zx * 1.9).b * 0.75, near2);
         float l = 0.30 + mix(1.12 * blade, 0.56, far) + 0.5 * (tuft - 0.5) + 0.7 * (field - 0.5);
-        vec3 turf = mix(vec3(0.058, 0.088, 0.022), vec3(0.128, 0.150, 0.048), clamp(field * 0.9 + tuft * 0.4 - 0.15, 0.0, 1.0)) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
-        turf = mix(turf, vec3(0.165, 0.135, 0.075), smoothstep(0.60, 0.85, tuft * 0.55 + field * 0.6) * 0.5);
+        float patch_ = texture2D(detail, vW.zx * 0.0237 + 0.17).g;
+        vec3 turf = mix(vec3(0.050, 0.066, 0.020), vec3(0.122, 0.128, 0.046), clamp(field * 0.7 + tuft * 0.35 + patch_ * 0.5 - 0.30, 0.0, 1.0)) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
+        // Straw where it dries out first, and earth where it has worn through; single bents catch the light.
+        turf = mix(turf, vec3(0.190, 0.158, 0.082), smoothstep(0.50, 0.78, tuft * 0.45 + patch_ * 0.65) * 0.62);
+        turf = mix(turf, vec3(0.120, 0.088, 0.055), smoothstep(0.60, 0.72, patch_ * 0.6 + blade * 0.45) * 0.45 * (1.0 - far));
+        turf *= 1.0 + 0.9 * near2 * smoothstep(0.62, 0.85, fineBlade);
         vec3 col = turf * l;
         // Woods, fields, yards: the edge between them frayed so that it never looks like a map.
         vec4 cv = texture2D(cover, (vW.xz + (vec2(tuft, field) - 0.5) * 9.0 - cbox.xy) * cbox.zw);
         col = mix(col, cv.rgb * cv.rgb * (0.62 + 0.75 * blade * (1.0 - far) + 0.36 * far + 0.5 * (tuft - 0.5)), cv.a);
-        vec3 grit = vec3(0.40, 0.345, 0.26) * (0.30 + 1.1 * stones) * (0.80 + 0.4 * field);
+        vec3 grit = mix(vec3(0.235, 0.190, 0.135), vec3(0.335, 0.285, 0.215), clamp(patch_ * 1.5 - 0.25, 0.0, 1.0)) * (0.22 + 1.3 * stones) * (0.80 + 0.4 * field);
         // Raked, and rutted where someone went through it.
         float rake = sin(dot(vW.xz, vec2(0.8, 0.6)) * 11.0 + tuft * 5.0);
-        grit *= 1.0 + 0.10 * rake * (1.0 - smoothstep(12.0, 55.0, vViewPosition.z));
+        grit *= 1.0 + 0.24 * rake * (0.4 + blade) * (1.0 - smoothstep(25.0, 90.0, vViewPosition.z));
+        grit = mix(grit, vec3(0.115, 0.085, 0.058) * (0.5 + stones), smoothstep(0.56, 0.70, tuft * 0.55 + blade * 0.5) * 0.4);
         grit *= 1.0 - 0.3 * smoothstep(0.62, 0.72, tuft);
         float gv = smoothstep(0.34, 0.60, sh.r + (tuft - 0.5) * 0.35 + (blade - 0.5) * 0.2);
         col = mix(col, grit, gv);
@@ -447,49 +454,6 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
 
   const fenceMat = dress(new THREE.MeshStandardMaterial({ name: 'fence', map: fence, transparent: true, side: THREE.DoubleSide, depthWrite: false, metalness: 0.6, roughness: 0.5 }));
 
-  const trees = dress(new THREE.MeshStandardMaterial({ name: 'trees', map: assets.trees, alphaTest: 0.42, roughness: 0.95, side: THREE.DoubleSide }), s => {
-    Object.assign(s.uniforms, { normals: { value: assets.treesN }, time });
-    // Each instance is one quad stood facing the camera; aTree is x, y, z, height; aKind is tile, tint, flip.
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aTree; attribute vec3 aKind; varying vec2 vTile; varying vec3 vTone; varying vec3 vRight; uniform float time;')
-      .replace(
-        '#include <begin_vertex>',
-        /* glsl */ `
-        vec2 q = position.xy;
-        vec3 toCam = cameraPosition - aTree.xyz;
-        vec3 right = normalize(vec3(-toCam.z, 0.0, toCam.x) + 1e-5);
-        float sway = sin(time * 1.1 + aTree.x * 0.21 + aTree.z * 0.17) * 0.012 * q.y * q.y;
-        vec3 transformed = aTree.xyz + right * (q.x + sway) * aTree.w + vec3(0.0, q.y * aTree.w - aTree.w * 0.012, 0.0);
-        vRight = right * aKind.z;
-        vTile = vec2((mod(aKind.x + 0.5, 5.0) - 0.5 + clamp(0.5 + q.x * aKind.z, 0.004, 0.996)) * 0.2, 0.75 - floor((aKind.x + 0.5) / 5.0) * 0.25 + clamp(q.y, 0.004, 0.996) * 0.25);
-        vTone = vec3(0.80 + 0.42 * aKind.y, 0.86 + 0.24 * aKind.y, 0.78 + 0.2 * fract(aKind.y * 7.0));`
-      );
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vTile; varying vec3 vTone; varying vec3 vRight; uniform sampler2D normals;')
-      .replace('#include <map_fragment>', /* glsl */ `
-        vec4 leaf = texture2D(map, vTile);
-        // Mipmaps thin the foliage out with distance; this puts the cover back.
-        leaf.a *= 1.0 + 0.55 * clamp(log2(max(length(dFdx(vTile)), length(dFdy(vTile))) * 1280.0), 0.0, 4.0);
-        float lg = dot(leaf.rgb, vec3(0.3, 0.6, 0.1));
-        diffuseColor = vec4(mix(vec3(lg), leaf.rgb, 0.8) * vTone * 0.82, leaf.a);`)
-      .replace(
-        '#include <normal_fragment_maps>',
-        /* glsl */ `
-        vec3 bn = texture2D(normals, vTile).rgb * 2.0 - 1.0;
-        vec3 fwd = normalize(cross(vRight, vec3(0.0, 1.0, 0.0)));
-        fwd *= sign(dot((viewMatrix * vec4(fwd, 0.0)).xyz, vViewPosition));
-        vec3 wn = vRight * bn.x + vec3(0.0, 1.0, 0.0) * (bn.z + 0.25) - fwd * bn.y;
-        // A crown is round even where its leaves point everywhere.
-        wn = normalize(wn + vRight * (fract(vTile.x * 5.0) - 0.5) * 1.6 + fwd * 0.4);
-        normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);`
-      )
-      .replace('#include <lights_fragment_end>', /* glsl */ `
-        #include <lights_fragment_end>
-        float through = pow(max(dot(normalize(-vViewPosition), (viewMatrix * vec4(${sunDir}, 0.0)).xyz), 0.0), 3.0);
-        reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.05 + 0.30 * through) * vec3(1.05, 1.0, 0.45);
-        reflectedLight.indirectSpecular *= 0.15;`);
-  });
-
   // One card of blades, stood facing the camera; aTuft is where and how tall.
   const blades = tuftTexture();
   const tufts = dress(new THREE.MeshStandardMaterial({ name: 'tufts', map: blades, alphaTest: 0.4, roughness: 0.95, side: THREE.DoubleSide }), s => {
@@ -511,21 +475,54 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace('#include <map_fragment>', /* glsl */ `
         vec4 leaf = texture2D(map, vMapUv);
         float gDark = 1.0; float gShade = texture2D(gmap, (vAt.xz - gbox.xy) * gbox.zw).b;
-        diffuseColor = vec4(mix(vec3(0.050, 0.078, 0.018), vec3(0.150, 0.152, 0.052), vTone * 0.75) * vec3(${g.map(v => v.toFixed(3)).join(', ')}) * (0.45 + 0.8 * vMapUv.y) * (0.8 + 0.4 * leaf.r), leaf.a);`)
+        diffuseColor = vec4(mix(vec3(0.055, 0.072, 0.020), vec3(0.205, 0.178, 0.084), vTone * vTone) * vec3(${g.map(v => v.toFixed(3)).join(', ')}) * (0.45 + 0.8 * vMapUv.y) * (0.8 + 0.4 * leaf.r), leaf.a);`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
     shaded(s);
   });
 
-  const water = dress(new THREE.MeshStandardMaterial({ name: 'water', color: 0x07283a, roughness: 0.16, metalness: 0 }), s => {
+  const water = dress(new THREE.MeshStandardMaterial({ name: 'water', roughness: 0.11, metalness: 0 }), s => {
     worldPos(s);
-    s.fragmentShader = s.fragmentShader.replace(
-      '#include <normal_fragment_maps>',
-      /* glsl */ `
-      vec2 w1 = vec2(texture2D(detail, vW.xz * 0.018 + time * 0.006).g, texture2D(detail, vW.zx * 0.021 - time * 0.007).g) - 0.5;
-      vec2 w2 = vec2(texture2D(detail, vW.xz * 0.11 + time * 0.021).g, texture2D(detail, vW.zx * 0.13 - time * 0.017).g) - 0.5;
-      vec2 wv = (w1 * 0.7 + w2 * 0.5) / (1.0 + vViewPosition.z * 0.004);
-      normal = normalize((viewMatrix * vec4(wv.x * 0.5, 1.0, wv.y * 0.5, 0.0)).xyz);`
-    ).replace('#include <opaque_fragment>', 'outgoingLight *= vec3(0.3, 0.5, 0.62);\n#include <opaque_fragment>');
+    Object.assign(s.uniforms, pond);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D shineMap; uniform mat4 shineMat; uniform vec4 shinePlane; uniform float shineOn;')
+      .replace('#include <map_fragment>', /* glsl */ `
+        // What comes back up out of it: blue over sand by the sea, brown green in a lake or a river; paler in the shallows and where wind has roughened it.
+        float swell = texture2D(detail, vW.xz * 0.0031 + time * 0.0009).g;
+        float squall = smoothstep(0.42, 0.62, texture2D(detail, vW.zx * 0.0052 - time * 0.0012).g);
+        diffuseColor.rgb = mix(${salt ? 'vec3(0.006, 0.040, 0.060), vec3(0.010, 0.068, 0.082)' : 'vec3(0.020, 0.030, 0.018), vec3(0.034, 0.046, 0.030)'}, swell);`)
+      .replace('#include <normal_fragment_maps>', /* glsl */ `
+        // Three sizes of wave, each dying out where it is too small to be seen as one.
+        vec2 wv = vec2(0.0); float wide = max(length(dFdx(vW.xz)), length(dFdy(vW.xz)));
+        float drift = time * 0.045;
+        for (int k = 0; k < 4; k++) {
+          float f = k == 0 ? 0.013 : k == 1 ? 0.041 : k == 2 ? 0.137 : 0.43;
+          vec2 at = (k == 1 || k == 3 ? vW.zx : vW.xz) * f + vec2(drift, -drift * 0.7) * (0.35 + float(k) * 0.42);
+          float e = 0.012;
+          float h = texture2D(detail, at).g;
+          vec2 dh = vec2(texture2D(detail, at + vec2(e, 0.0)).g, texture2D(detail, at + vec2(0.0, e)).g) - h;
+          if (k == 1 || k == 3) dh = dh.yx;
+          wv += dh * (k == 0 ? 0.5 : k == 1 ? 0.55 : 0.42) * (0.45 + 0.8 * squall) * (1.0 - smoothstep(0.06, 0.5, wide * f));
+        }
+        normal = normalize((viewMatrix * vec4(wv.x, 1.0, wv.y, 0.0)).xyz);`)
+      .replace('#include <opaque_fragment>', /* glsl */ `
+        vec3 flatN = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+        float cosE = clamp(dot(normalize(vViewPosition), normalize(mix(normal, flatN, 0.4))), 0.0, 1.0);
+        float fres = 0.02 + 0.80 * pow(1.0 - cosE, 4.6);
+        // Without a mirror of its own it has the sky's, darkened low down by whatever stands on the far bank.
+        vec3 back_ = reflectedLight.indirectSpecular * vec3(0.72, 0.78, 0.82);
+        float level = abs(dot(shinePlane.xyz, vW) + shinePlane.w);
+        float seen = shineOn * (1.0 - smoothstep(0.5, 1.2, level));
+        if (seen > 0.0) {
+          vec4 sp = shineMat * vec4(vW, 1.0);
+          vec2 at = sp.xy / sp.w + wv * vec2(0.22, 0.55);
+          float j = hash(gl_FragCoord.xy * 0.37) - 0.5;
+          vec3 up = vec3(0.0);
+          // Ripples draw a reflection out up and down, further the further off it is.
+          for (int k = -2; k <= 2; k++) up += min(textureLod(shineMap, clamp(at + vec2(0.0, (float(k) + j) * (0.010 + 0.012 * squall)), 0.002, 0.998), 1.0 + squall).rgb, vec3(9.0)) * 0.2;
+          back_ = mix(back_, up * fres, seen);
+        }
+        outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + back_;
+        #include <opaque_fragment>`);
   });
 
   const car: Surfaces['car'] = (m, fin, still) => {
@@ -537,7 +534,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.29, 0.16) * indoors;')
-        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${still ? 'gl_FragColor.a = 0.0;' : ''}`);
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${still ? '0.0' : '0.05'};`);
       if (dirt) {
         // Dust and mud: thickest low down and behind the wheels, in streaks blown back along the car.
         Object.assign(s.uniforms, { dirt });
@@ -563,7 +560,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }));
 
   return {
-    road, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, trees, tufts, water, far, car, shine, time, dress,
+    road, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, water, far, car, shine, pond, time, dress,
     dispose() {
       for (const m of made) m.dispose();
       map.texture.dispose();

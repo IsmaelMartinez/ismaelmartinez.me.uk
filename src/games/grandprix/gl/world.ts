@@ -12,6 +12,7 @@ import { seating } from './seats';
 import { SEATS, buildings, countryside, landmarks, stairs, terraces, waters, type Site } from './around';
 import { COVER, coverTint, type Land } from './land';
 import { createBoards, createFence, hoardingUv, signUv, stripUv, HOARDINGS, STRIPS, STRIP_START } from './boards';
+import { createGrove, type GroveQuality, type Planted } from './trees';
 import { createSurfaces, type GroundMap, type Surfaces } from './materials';
 import { clamp, seededRng } from '../../engine/math';
 import { DS, KERB_WIDTH, gapTo, groundY, noise2, wrap, type Track } from '../track';
@@ -26,32 +27,35 @@ export interface World {
   map: GroundMap;
   /** Start lights: how many of the five columns are lit. */
   lights(count: number): void;
-  update(time: number, eye: THREE.Vector3): void;
+  /** `lens` is how much longer than the usual one the lens is, `centre` where the shadow map looks. */
+  update(time: number, eye: THREE.Vector3, lens: number, centre: THREE.Vector3): void;
+  /** The level of the nearest water in front of the camera, if any is near enough to show what stands on its far bank. */
+  pond(eye: THREE.PerspectiveCamera): number | null;
   dispose(): void;
 }
 
-/** Where each tree is on the sheet (five to a row), how large its square of the sheet stands in metres, and its crown's radius as a share of that. */
-const TILE: Record<TreeKind | 'shrub', { tile: number; h: [number, number]; r: number }> = {
-  oak: { tile: 0, h: [14, 20], r: 0.45 },
-  maple: { tile: 1, h: [11, 17], r: 0.38 },
-  beech: { tile: 2, h: [18, 26], r: 0.27 },
-  birch: { tile: 3, h: [12, 18], r: 0.21 },
-  poplar: { tile: 4, h: [17, 27], r: 0.11 },
-  willow: { tile: 5, h: [10, 15], r: 0.46 },
-  umbrella: { tile: 6, h: [11, 18], r: 0.4 },
-  cypress: { tile: 7, h: [9, 17], r: 0.1 },
-  holm: { tile: 8, h: [7, 12], r: 0.44 },
-  olive: { tile: 9, h: [5, 8], r: 0.42 },
-  gum: { tile: 10, h: [16, 28], r: 0.28 },
-  thorn: { tile: 11, h: [8, 13], r: 0.46 },
-  canopy: { tile: 12, h: [14, 21], r: 0.46 },
-  parana: { tile: 13, h: [16, 24], r: 0.31 },
-  bloom: { tile: 14, h: [8, 13], r: 0.44 },
-  sugi: { tile: 15, h: [19, 30], r: 0.16 },
-  fir: { tile: 16, h: [16, 27], r: 0.2 },
-  pine: { tile: 17, h: [14, 23], r: 0.25 },
-  palm: { tile: 18, h: [8, 13], r: 0.24 },
-  shrub: { tile: 19, h: [1.3, 2.8], r: 0.45 }
+/** How tall each tree grows, in metres, and its crown's radius as a share of that. */
+const SIZE: Record<TreeKind | 'shrub', { h: [number, number]; r: number }> = {
+  oak: { h: [14, 20], r: 0.45 },
+  maple: { h: [11, 17], r: 0.38 },
+  beech: { h: [18, 26], r: 0.27 },
+  birch: { h: [12, 18], r: 0.21 },
+  poplar: { h: [17, 27], r: 0.11 },
+  willow: { h: [10, 15], r: 0.46 },
+  umbrella: { h: [11, 18], r: 0.4 },
+  cypress: { h: [9, 17], r: 0.1 },
+  holm: { h: [7, 12], r: 0.44 },
+  olive: { h: [5, 8], r: 0.42 },
+  gum: { h: [16, 28], r: 0.28 },
+  thorn: { h: [8, 13], r: 0.46 },
+  canopy: { h: [14, 21], r: 0.46 },
+  parana: { h: [16, 24], r: 0.31 },
+  bloom: { h: [8, 13], r: 0.44 },
+  sugi: { h: [19, 30], r: 0.16 },
+  fir: { h: [16, 27], r: 0.2 },
+  pine: { h: [14, 23], r: 0.25 },
+  palm: { h: [8, 13], r: 0.24 },
+  shrub: { h: [1.3, 2.8], r: 0.45 }
 };
 
 const CONCRETE: Finish = { color: [0.46, 0.45, 0.43], rough: 0.9 };
@@ -65,7 +69,7 @@ const GLOW = 2;
 const GRID = 10;
 const MARGIN = 420;
 
-export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, quality: { sheet: number; trees: number }): World {
+export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, quality: { sheet: number; trees: number } & GroveQuality, renderer: THREE.WebGLRenderer): World {
   const { def, n, half } = t;
   const pits = pitSide(t);
   const L = laneOf(t);
@@ -318,7 +322,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   map.texture.flipY = false;
   map.texture.anisotropy = 4;
   const boardsTex = createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`);
-  const mats = createSurfaces(assets, def, sky, map, boardsTex, createPitSigns(), createFence());
+  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, createPitSigns(), createFence());
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, cast = false, receive = true): THREE.Mesh => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.castShadow = cast;
@@ -1070,19 +1074,13 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   for (const m of fence.meshes(mats.fence, scene)) m.renderOrder = 4;
 
   // ---- trees -------------------------------------------------------------------
-  const REGION = 260;
-  const regions = new Map<number, number[]>();
+  const grown: Planted[] = [];
   const leafShade = blob(rng);
   const plant = (x: number, z: number, kind: TreeKind | 'shrub', grow = 1): void => {
-    const spec = TILE[kind];
+    const spec = SIZE[kind];
     const tall = roll(spec.h[0], spec.h[1]) * grow;
     const y = site.groundAt(x, z);
-    // Far from the road the groups are larger: they are all in view or none is.
-    const wide = cellOf(x, z) < 0 ? REGION * 3 : REGION;
-    const key = (wide > REGION ? 1e5 : 0) + Math.floor((x - land.x0) / wide) * 256 + Math.floor((z - land.z0) / wide);
-    const list = regions.get(key) ?? [];
-    list.push(x, y, z, tall, spec.tile, rng(), rng() < 0.5 ? -1 : 1);
-    regions.set(key, list);
+    grown.push({ x, y: y - 0.05, z, tall, kind, tone: rng(), yaw: rng() * Math.PI * 2, far: cellOf(x, z) < 0 });
     const r = tall * spec.r;
     g.globalCompositeOperation = 'multiply';
     // Its shadow: from the trunk out along the light, and the dark beneath it.
@@ -1123,8 +1121,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const kind = land.coverAt(qx, qz);
       if (kind === COVER.water || kind === COVER.paved) continue;
       // Woods where the woods are, thick at the edge the driver sees; a garden tree here and there in town.
-      const grown = kind === COVER.wood ? (out < 70 ? 0.95 : out < 140 ? 0.6 : 0.32) : kind === COVER.scrub ? 0.12 : kind === COVER.town ? 0.05 : kind === COVER.yard || kind === COVER.field ? 0.008 : out < 90 ? 0.02 + def.forest * 0.05 : 0.012;
-      const want = grown * (0.35 + 0.65 * quality.trees);
+      const thick = kind === COVER.wood ? (out < 70 ? 0.95 : out < 140 ? 0.6 : 0.32) : kind === COVER.scrub ? 0.12 : kind === COVER.town ? 0.05 : kind === COVER.yard || kind === COVER.field ? 0.008 : out < 90 ? 0.02 + def.forest * 0.05 : 0.012;
+      const want = thick * (0.35 + 0.65 * quality.trees);
       const die = rng();
       if (die > want) {
         if (((out < 50 && !street && die > 0.985) || (kind === COVER.scrub && die > 0.8)) && clear(qx, qz, 3)) plant(qx, qz, 'shrub');
@@ -1160,29 +1158,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
   }
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  for (const list of regions.values()) {
-    const count = list.length / 7;
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = quad.index;
-    geo.setAttribute('position', quad.getAttribute('position'));
-    geo.setAttribute('normal', quad.getAttribute('normal'));
-    geo.setAttribute('uv', quad.getAttribute('uv'));
-    const a = new Float32Array(count * 4);
-    const b = new Float32Array(count * 3);
-    const box = new THREE.Box3();
-    const v = new THREE.Vector3();
-    for (let k = 0; k < count; k++) {
-      a.set(list.slice(k * 7, k * 7 + 4), k * 4);
-      b.set(list.slice(k * 7 + 4, k * 7 + 7), k * 3);
-      box.expandByPoint(v.set(list[k * 7], list[k * 7 + 1], list[k * 7 + 2]));
-      box.expandByPoint(v.set(list[k * 7], list[k * 7 + 1] + list[k * 7 + 3], list[k * 7 + 2]));
-    }
-    geo.setAttribute('aTree', new THREE.InstancedBufferAttribute(a, 4));
-    geo.setAttribute('aKind', new THREE.InstancedBufferAttribute(b, 3));
-    geo.instanceCount = count;
-    geo.boundingSphere = box.expandByScalar(12).getBoundingSphere(new THREE.Sphere());
-    add(geo, mats.trees, false, false);
-  }
+  const grove = createGrove(renderer, assets.trees, mats, sky, Boolean(def.wet), grown, quality);
+  scene.add(grove.group);
   // Grass that stands up: tufts along the verges, thicker at the foot of the barriers.
   for (let from = 0; from < n; from += CHUNK) {
     const spots: number[] = [];
@@ -1224,6 +1201,20 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   });
   scene.add(folk.mesh);
 
+  const pools: number[] = [];
+  for (let b = 0; b < land.nz; b += 2) {
+    for (let a = 0; a < land.nx; a += 2) {
+      const level = land.waterAt(a, b);
+      const x = land.x0 + a * land.step;
+      const z = land.z0 + b * land.step;
+      if (level !== null && land.coverAt(x, z) === COVER.water) pools.push(x, z, level);
+    }
+  }
+  let lake: number | null = null;
+  const gaze = new THREE.Vector3();
+  const looked = new THREE.Vector3(1e9, 0, 0);
+  const lookedAt = new THREE.Vector3();
+
   const lit = new THREE.Color(9, 0.35, 0.12);
   const off = new THREE.Color(0.02, 0.003, 0.003);
   return {
@@ -1231,14 +1222,36 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     lights(count) {
       red.forEach((m, k) => m.color.copy(k < count ? lit : off));
     },
-    update(time, eye) {
+    update(time, eye, lens, centre) {
+      grove.update(eye, lens, centre);
       folk.flush(eye, 240);
       mats.time.value = time;
+    },
+    pond(eye) {
+      eye.getWorldDirection(gaze);
+      const p = eye.position;
+      // It is looked for again only once the camera has moved or turned.
+      if (looked.distanceToSquared(p) < 36 && gaze.dot(lookedAt) > 0.99) return lake;
+      looked.copy(p);
+      lookedAt.copy(gaze);
+      lake = null;
+      let best = 380;
+      for (let k = 0; k < pools.length; k += 3) {
+        const x = pools[k] - p.x;
+        const z = pools[k + 1] - p.z;
+        const far = Math.hypot(x, z);
+        if (far < best && pools[k + 2] < p.y - 0.3 && (far < 30 || x * gaze.x + z * gaze.z > far * 0.55)) {
+          best = far;
+          lake = pools[k + 2];
+        }
+      }
+      return lake;
     },
     dispose() {
       scene.traverse(o => (o as THREE.Mesh).geometry?.dispose());
       for (const m of red) m.dispose();
       folk.dispose();
+      grove.dispose();
       mats.dispose();
     }
   };

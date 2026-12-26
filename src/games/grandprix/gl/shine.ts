@@ -20,7 +20,9 @@ export interface ShineUniforms {
 export interface Shine {
   size(w: number, h: number): void;
   /** `others` are the cars, drawn when they are near. `skip` is left out of the picture: spray and rain would only fog it. */
-  draw(scene: THREE.Scene, eye: THREE.PerspectiveCamera, t: Track, c: Racer, to: Surfaces, others: THREE.Object3D[], skip: THREE.Object3D[]): void;
+  road(scene: THREE.Scene, eye: THREE.PerspectiveCamera, t: Track, c: Racer, to: Surfaces, others: THREE.Object3D[], skip: THREE.Object3D[]): void;
+  /** The same for a lake or the sea at `level`. */
+  water(scene: THREE.Scene, eye: THREE.PerspectiveCamera, level: number, to: Surfaces, others: THREE.Object3D[], skip: THREE.Object3D[]): void;
   dispose(): void;
 }
 
@@ -39,7 +41,7 @@ export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine
     size(w, h) {
       target.setSize(Math.max(2, Math.round(w * share)), Math.max(2, Math.round(h * share)));
     },
-    draw(scene, eye, t, c, to, others, skip) {
+    road(scene, eye, t, c, to, others, skip) {
       const { i, s: at, d } = c.place;
       const bank = sampleAt(t, t.bank, at);
       const grade = sampleAt(t, t.grade, at);
@@ -48,9 +50,20 @@ export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine
       // The road's own plane under the car: it climbs with the grade and leans with the camber.
       n.set(-tx * grade - tz * bank, 1, -tz * grade + tx * bank).normalize();
       spot.set(c.x, sampleAt(t, t.y, at) - d * bank, c.z);
+      // The ground is the mirror, so it is not in the picture; nor can the road read what is being drawn.
+      reflect(scene, eye, to.shine, m => m === to.road || m === to.ground || m === to.tufts || m === to.kerb, others, skip);
+    },
+    water(scene, eye, level, to, others, skip) {
+      n.set(0, 1, 0);
+      spot.set(eye.position.x, level, eye.position.z);
+      reflect(scene, eye, to.pond, m => m === to.water, others, skip);
+    },
+    dispose: () => target.dispose()
+  };
+
+  function reflect(scene: THREE.Scene, eye: THREE.PerspectiveCamera, u: ShineUniforms, mirror: (m: unknown) => boolean, others: THREE.Object3D[], skip: THREE.Object3D[]): void {
       eye.updateMatrixWorld();
       from.setFromMatrixPosition(eye.matrixWorld);
-      const u = to.shine;
       if (look.copy(from).sub(spot).dot(n) < 0.05) {
         u.shineOn.value = 0;
         return;
@@ -81,7 +94,6 @@ export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine
       e[14] = clip.w;
       camera.projectionMatrixInverse.copy(p).invert();
 
-      // The ground is the mirror, so it is not in the picture; nor can the road read what is being drawn.
       hidden.length = 0;
       const hide = (o: THREE.Object3D): void => {
         if (o.visible) {
@@ -94,7 +106,7 @@ export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine
       for (const o of others) if (o.position.distanceToSquared(from) > 110 ** 2) hide(o);
       scene.traverse(o => {
         const m = (o as THREE.Mesh).material;
-        if (m === to.road || m === to.ground || m === to.tufts || m === to.kerb) hide(o);
+        if (mirror(m)) hide(o);
         else if (m && !o.matrixAutoUpdate) {
           const ball = (o as THREE.Mesh).geometry.boundingSphere;
           if (ball && ball.radius < 900 && ball.center.distanceTo(from) > 550 + ball.radius) hide(o);
@@ -110,7 +122,5 @@ export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine
       for (const o of hidden) o.visible = true;
       u.shineMap.value = target.texture;
       u.shineOn.value = 1;
-    },
-    dispose: () => target.dispose()
-  };
+  }
 }

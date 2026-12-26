@@ -1007,7 +1007,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   /** The ring on the turf round the man under the stick. */
   function drawRing(m: MatchState, cue: ACue): void {
-    if (m.switchFlash > 0 && Math.floor(m.switchFlash * 8) % 2 === 1) return;
     const p = m.players[0][m.controlled];
     if (!p) return;
     const [sx, sy] = onScreen(p.x, p.y, actors[0][m.controlled].v > 25);
@@ -1021,7 +1020,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const p = m.players[0][m.controlled];
     const [sx, sy] = onScreen(p.x, p.y, actors[0][m.controlled].v > 25);
     const mark = sprites.pointer(cue);
-    ctx.drawImage(mark, sx - 4, sy - (p.slide > 0 || p.down > 0 ? 26 : 35));
+    // It drops onto a man just switched to and rides a little high until the
+    // auto-switcher may take him away again, when it settles.
+    const drop = (m.switchFlash > 0 ? 3 : 0) + (calm ? 0 : Math.round(clamp(m.switchFlash - 0.75, 0, 0.25) * 48));
+    ctx.drawImage(mark, sx - 4, sy - drop - (p.slide > 0 || p.down > 0 ? 26 : 35));
   }
 
   /** The HUD's furniture: everything on it that never changes. */

@@ -123,7 +123,7 @@ export function createRig(): Rig {
       const back = m.lag ? m.back + squat : m.back;
       const fx = Math.cos(a);
       const fz = Math.sin(a);
-      const buzz = pace ** 3 * 0.006 + (c.surface === 'kerb' ? 0.018 : c.surface === 'road' ? 0 : 0.04) * clamp(c.vx / 30, 0, 1) + shake * 0.12;
+      const buzz = pace ** 3 * 0.006 + (c.surface === 'kerb' ? 0.018 : c.surface === 'road' ? 0 : c.surface === 'paving' ? 0.008 : 0.04) * clamp(c.vx / 30, 0, 1) + shake * 0.12;
       const jx = Math.sin(clock * 71) * buzz;
       const jy = Math.sin(clock * 93 + 1.7) * buzz;
       const px = c.x - fx * back - fz * jx;

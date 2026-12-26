@@ -590,7 +590,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
               // The tread presses it flat and sheds it from the middle out; the groove at the shoulder keeps it longest.
               float on = amount * (0.55 + 0.75 * smoothstep(0.02, 0.13, abs(vO.z)));
               float crumb = mix(lumps(q * 83.0) * 0.6 + lumps(q * 190.0) * 0.4, 0.5, blur);
-              mud = mix(smoothstep(1.06 - on, 1.16 - on, gobs * 0.8 + crumb * 0.2 + 0.18), clamp(on * 0.75, 0.0, 0.7), blur);
+              mud = mix(smoothstep(1.06 - on, 1.16 - on, gobs * 0.8 + crumb * 0.2 + 0.18), clamp(on * 0.62, 0.0, 0.62), blur);
               // What is left between the gobs is a wash of the same.
               film = max(dirt.z * 0.35, on * 0.5 * (0.6 + 0.8 * crumb));` : /* glsl */ `
               float amount = mix(dirt.x, dirt.y, smoothstep(-0.14, 0.14, vO.z)), wide = abs(vO.z);
@@ -629,7 +629,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
             if (dirt.x + dirt.y + dirt.z > 0.004) {${where}
               // Thick in the middle of a splash and dried pale round its edge.
               float thick = clamp(smoothstep(0.3, 1.0, mud) * (1.5 * gobs - 0.1), 0.0, 1.0);
-              vec3 earth = mix(${vec3(new THREE.Color(def.wet ? 0x5b4d3e : 0x9c8b72))}, ${vec3(new THREE.Color(def.wet ? 0x2b231b : 0x574a39))}, thick) * (0.72 + 0.56 * crumb);
+              vec3 earth = mix(${vec3(new THREE.Color(def.wet ? 0x5b4d3e : 0x958875))}, ${vec3(new THREE.Color(def.wet ? 0x2b231b : 0x544a3c))}, thick) * (0.72 + 0.56 * crumb);
               // Here and there a blade of the grass it came out of.
               earth = mix(earth, vec3(0.075, 0.105, 0.028), 0.75 * smoothstep(0.74, 0.80, lumps(q * vec3(26.0, 60.0, 60.0) + 2.2)) * float(${round ? '0.6' : '1.0'}));
               relief = mud * (0.0022 + 0.0030 * gobs + 0.0012 * crumb);

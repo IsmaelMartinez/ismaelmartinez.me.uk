@@ -460,7 +460,9 @@ function progress(t: Track, car: Racer, was: number): void {
 /** Grip and drag of what a wheel can stand on, dry and wet. Wet grass is the worst of them: nothing to hold and nothing to slow the car. */
 const GROUND: Record<Surface, { grip: [number, number]; mud: [number, number] }> = {
   road: { grip: [1, 1], mud: [0, 0] }, kerb: { grip: [0.96, 0.8], mud: [0, 0] },
-  grass: { grip: [0.47, 0.3], mud: [3.4, 1.2] }, gravel: { grip: [0.46, 0.44], mud: [11.5, 11] }
+  grass: { grip: [0.47, 0.3], mud: [3.4, 1.2] }, gravel: { grip: [0.46, 0.44], mud: [11.5, 11] },
+  // Off the edge of a street circuit: dusty pavement and painted lines.
+  paving: { grip: [0.92, 0.76], mud: [0, 0] }
 };
 /** Metres of clean road for a tyre to lose most of what it picked up, dry and wet. */
 export const SCRUB: [number, number] = [170, 95];
@@ -619,7 +621,7 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   const press = footing.dip * c.vx * c.vx;
   if (press > 5 && s.dip <= 5 && c.vx > 50) events.push({ type: 'spark', car: s.player, force: clamp((press - 4) / 9, 0.2, 1) });
   s.dip = press;
-  if (c.surface === 'grass' || c.surface === 'gravel') {
+  if (c.surface !== 'road' && c.surface !== 'kerb') {
     if (Math.abs(c.place.d) > t.half + 1.64) s.cleanLap = false;
   }
 

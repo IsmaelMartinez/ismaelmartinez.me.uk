@@ -616,7 +616,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         r.crossVectors(f, u);
         basis.makeBasis(f, u, r);
         v.root.quaternion.setFromRotationMatrix(basis);
-        const rough = c.surface === 'road' ? 0.0015 : c.surface === 'kerb' ? 0.014 : 0.03;
+        const rough = c.surface === 'road' ? 0.0015 : c.surface === 'paving' ? 0.004 : c.surface === 'kerb' ? 0.014 : 0.03;
         v.jolt += ((Math.random() - 0.5) * 2 * rough * clamp(c.vx / 40, 0, 1.4) - v.jolt) * Math.min(1, dt * 40);
         v.root.position.set(c.x, c.y + v.jolt + (v.work?.lift ?? 0), c.z);
         // On springs: it overshoots a little and settles, which is what a car with weight does.

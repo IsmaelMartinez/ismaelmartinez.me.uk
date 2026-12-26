@@ -30,7 +30,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sa
   // Those that throw shadows first, so that the shadow map is only cleared for them.
   things.sort((a, b) => Number(b.castShadow) - Number(a.castShadow));
   /** One of each material, and of each way it is drawn. */
-  const kinds = [...new Map(things.map(o => [`${[o.material].flat().map(m => m.uuid).join()}${o instanceof THREE.SkinnedMesh}${o.castShadow}`, o])).values()];
+  const kinds = [...new Map(things.map(o => [`${[o.material].flat().map(m => m.uuid).join()}${o instanceof THREE.SkinnedMesh}${o instanceof THREE.InstancedMesh}${o.castShadow}`, o])).values()];
   const camera = new THREE.PerspectiveCamera();
   // The two sorts of picture the scene is drawn into: smoothed, as the screen and the mirrors are, and plain, as the reflections are.
   const films = [...new Set([samples, 0])].map(n => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: n }));

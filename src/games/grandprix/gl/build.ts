@@ -10,6 +10,9 @@ export class Soup {
   /** The corners one after another, four to a quad, as `packed` reads them. */
   private list = new Float32Array(CORNER * 64);
   private n = 0;
+  /** Quads that are to be judged by the size of the thing they are part of: a wall of tyres is seen long after one tread of it is not. */
+  whole = 0;
+  private parts = new Map<number, number>();
 
   /** Corners in order round the quad. Normals follow the winding unless given. */
   quad(a: V3, b: V3, c: V3, d: V3, color: V3 = [1, 1, 1], rough = 0.9, metal = 0, uv?: number[], normals?: [V3, V3, V3, V3]): void {
@@ -31,6 +34,7 @@ export class Soup {
       more.set(this.list);
       this.list = more;
     }
+    if (this.whole) this.parts.set(this.n >> 2, this.whole);
     const { list } = this;
     const corners = [a, b, c, d];
     for (let k = 0; k < 4; k++) {
@@ -100,9 +104,10 @@ export class Soup {
 
   /** What it has gathered, as a shape. It is empty again afterwards. */
   geometry(): THREE.BufferGeometry {
-    const g = settled(packed(this.list, this.n));
+    const g = settled(packed(this.list, this.n, this.parts));
     this.list = new Float32Array(CORNER * 4);
     this.n = 0;
+    this.parts.clear();
     return g;
   }
 }

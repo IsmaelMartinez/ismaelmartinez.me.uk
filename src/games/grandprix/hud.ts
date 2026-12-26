@@ -112,6 +112,7 @@ export function createHud(T: Record<string, string>): Hud {
   let rival: string | null = null;
   let target: number | null = null;
   let slow = 0;
+  let beats = 0;
   let lit = -1;
   let splitUntil = 0;
   let towed = 0;
@@ -219,7 +220,8 @@ export function createHud(T: Record<string, string>): Hud {
       if (me.tow > 0.25) towed = now + 0.6;
       boostRow.classList.toggle('tow', now < towed && !me.boosting);
       boostRow.classList.toggle('full', me.boost > 0.3 && !me.boosting);
-      dots.forEach((d, k) => d.setAttribute('transform', `translate(${s.cars[k].x.toFixed(1)} ${s.cars[k].z.toFixed(1)})`));
+      // The map is a drawing the page itself paints: a few times a second is plenty.
+      if (++beats % 4 === 0) dots.forEach((d, k) => d.setAttribute('transform', `translate(${s.cars[k].x.toFixed(1)} ${s.cars[k].z.toFixed(1)})`));
 
       // Someone alongside or tucked in behind: where, and how near.
       const near = [0, 0, 0];

@@ -338,7 +338,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go): 
       row(T.rear, 'rear', flag), row(T.shine, 'shine', flag), row(T.autoGas, 'autoGas', flag),
       row(T.gears, 'manual', [[false, T.auto], [true, T.manual]]),
       row(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]),
-      row(T.quality, 'quality', [['low', T.low], ['medium', T.medium], ['high', T.high]]),
+      row(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]),
       button(T.back, back, 'main back'))));
 }
 

@@ -6,15 +6,20 @@ const Half = typeof Float16Array === 'undefined' ? Float32Array : (Float16Array 
 
 /** Numbers to a corner in the lists `packed` takes: place, normal, uv, colour, then roughness and metalness. */
 export const CORNER = 13;
+/** Quads are kept by size, each class twice the one before: this many of them, from 2 to this power square metres. */
+const SIZES = 18;
+const SMALLEST = -11;
+
+const classOf = (area: number): number => Math.min(SIZES - 1, Math.max(0, SMALLEST + SIZES - 1 - Math.floor(Math.log2(area || 1e-9))));
 
 /**
  * Quads as indexed triangles, from `n` corners in fours. Corners alike in everything are one, so a rail swept along the
  * road shares them from piece to piece. Colours are linear light and finishes go past one (a lamp's metalness is two),
  * which is why they are half floats and not eight bits; a half float counts no further than 2048, and the rows of a stand
  * go past it on either side of nought, so those stay whole. Sixteen bits for the normals: eight would show as steps along
- * a bent rail. Everything keeps to four bytes, as some cards ask.
+ * a bent rail. Everything keeps to four bytes, as some cards ask. The largest quads come first, which is what `enough` reads.
  */
-export function packed(from: Float32Array, n: number): THREE.BufferGeometry {
+export function packed(from: Float32Array, n: number, parts?: ReadonlyMap<number, number>): THREE.BufferGeometry {
   const bits = new Uint32Array(from.buffer, from.byteOffset, n * CORNER);
   const room = 2 ** Math.ceil(Math.log2(Math.max(4, n * 2)));
   const slots = new Int32Array(room).fill(-1);
@@ -40,7 +45,23 @@ export function packed(from: Float32Array, n: number): THREE.BufferGeometry {
     same[k] = slots[s];
   }
   const index = new (count > 65535 ? Uint32Array : Uint16Array)((n / 4) * 6);
-  for (let k = 0, i = 0; k < n; k += 4) for (const c of [0, 1, 2, 0, 2, 3]) index[i++] = same[k + c];
+  const sizes = new Int8Array(n / 4);
+  const steps = new Uint32Array(SIZES);
+  for (let k = 0; k < n; k += 4) {
+    const [a, b, c, d] = [0, 1, 2, 3].map(q => (k + q) * CORNER);
+    const across = (q: number): [number, number] => [from[c + q] - from[a + q], from[d + q] - from[b + q]];
+    const [[ux, vx], [uy, vy], [uz, vz]] = [across(0), across(1), across(2)];
+    const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+    const size = classOf(Math.max(area, parts?.get(k / 4) ?? 0));
+    sizes[k / 4] = size;
+    steps[size]++;
+  }
+  // From how many of each size to where each size begins, and then on to where it ends.
+  for (let q = 0, sum = 0; q < SIZES; q++) [steps[q], sum] = [sum, sum + steps[q]];
+  for (let k = 0; k < n; k += 4) {
+    let i = steps[sizes[k / 4]]++ * 6;
+    for (const c of [0, 1, 2, 0, 2, 3]) index[i++] = same[k + c];
+  }
   const pos = new Float32Array(count * 3);
   const nor = new Int16Array(count * 4);
   const uv = new Float32Array(count * 2);
@@ -73,7 +94,15 @@ export function packed(from: Float32Array, n: number): THREE.BufferGeometry {
   g.setAttribute('color', new THREE.InterleavedBufferAttribute(lot, 3, 2));
   // Left out, it reads as nought everywhere, which is what it was.
   if (papered) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.userData.steps = steps;
   return g;
+}
+
+/** How much of a packed shape there is to draw when nothing under `area` square metres could be made out: a count for its draw range. */
+export function enough(g: THREE.BufferGeometry, area: number): number {
+  const steps = g.userData.steps as Uint32Array | undefined;
+  if (!steps) return Infinity;
+  return steps[classOf(area)] * 6;
 }
 
 /**

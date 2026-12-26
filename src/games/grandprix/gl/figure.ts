@@ -123,7 +123,7 @@ export interface Troupe {
   /** `team` puts that team's backer on the chest and back; -1 leaves the patches plain. */
   wear(i: number, suit: THREE.Color, trim: THREE.Color, hat: THREE.Color, team?: number): void;
   /** Sends the poses to the card. With an eye, only those within sight of it are drawn, and the far ones lightly. */
-  flush(eye?: THREE.Vector3, sight?: number): void;
+  flush(eye?: THREE.Vector3, sight?: number, close?: number, lit?: THREE.Vector3): void;
   dispose(): void;
 }
 
@@ -431,7 +431,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     blot(x, y, z, wide, deep, dark) {
       if (extra.length < EXTRA) extra.push([x, y, z, 0, wide, deep, dark, 0]);
     },
-    flush(eye, sight = 1e9) {
+    flush(eye, sight = 1e9, close = 26, sunlit) {
       let c = 0;
       const put = (from: ArrayLike<number>, o: number): void => {
         for (let q = 0; q < 4; q++) {
@@ -442,13 +442,21 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       };
       let a = 0;
       let b = 0;
-      for (let i = 0; i < count; i++) {
-        const d = eye ? Math.hypot(at[i * 3] - eye.x, at[i * 3 + 1] - eye.y, at[i * 3 + 2] - eye.z) : 0;
-        if (d > sight) continue;
-        if (d < 70) for (let q = 0; q < 3; q++) put(feet, (i * 3 + q) * 8);
-        if (d < 26) layers[0].rows.array[a++] = i;
-        else layers[1].rows.array[b++] = i;
+      // Those the shadow map can reach come first, and it is given no others when told where it lies.
+      let lit = 0;
+      for (const first of [true, false]) {
+        for (let i = 0; i < count; i++) {
+          const d = eye ? Math.hypot(at[i * 3] - eye.x, at[i * 3 + 1] - eye.y, at[i * 3 + 2] - eye.z) : 0;
+          const near = !sunlit || Math.hypot(at[i * 3] - sunlit.x, at[i * 3 + 1] - sunlit.y, at[i * 3 + 2] - sunlit.z) < 90;
+          if (d > sight || near !== first) continue;
+          if (d < 70) for (let q = 0; q < 3; q++) put(feet, (i * 3 + q) * 8);
+          if (d < close) layers[0].rows.array[a++] = i;
+          else layers[1].rows.array[b++] = i;
+        }
+        if (first) lit = b;
       }
+      layers[1].m.onBeforeShadow = () => void (layers[1].g.instanceCount = lit);
+      layers[1].m.onAfterShadow = () => void (layers[1].g.instanceCount = b);
       [a, b].forEach((n, k) => {
         const l = layers[k];
         l.g.instanceCount = n;

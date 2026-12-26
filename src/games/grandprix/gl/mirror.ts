@@ -17,9 +17,9 @@ export interface Rear {
   dispose(): void;
 }
 
-export function createRear(renderer: THREE.WebGLRenderer, width: number): Rear {
+export function createRear(renderer: THREE.WebGLRenderer, width: number, far = 900): Rear {
   const target = new THREE.WebGLRenderTarget(width, Math.round(width / REAR_ASPECT), { ...LIGHT, samples: width > 500 ? 4 : 0 });
-  const camera = new THREE.PerspectiveCamera(17, REAR_ASPECT, 0.3, 900);
+  const camera = new THREE.PerspectiveCamera(17, REAR_ASPECT, 0.3, far);
   const at = new THREE.Vector3();
   let turn = 0;
   return {

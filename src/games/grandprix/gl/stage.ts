@@ -23,10 +23,10 @@ import type { Track } from '../track';
 
 export type Quality = 'low' | 'medium' | 'high';
 
-const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number }> = {
-  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1, most: 1.1e6, fx: 0.5, fancy: false, rear: 336, shine: 0.3 },
-  medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, most: 2.1e6, fx: 1, fancy: true, rear: 512, shine: 0.4 },
-  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, most: 3.7e6, fx: 1.3, fancy: true, rear: 768, shine: 0.5 }
+const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number; speck: number; sight: number; behind: [number, number]; lite: boolean }> = {
+  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1.35, most: 1.1e6, fx: 0.5, fancy: false, rear: 336, shine: 0.3, speck: 1.2, sight: 0.6, behind: [3, 420], lite: true },
+  medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, most: 2.1e6, fx: 1, fancy: true, rear: 512, shine: 0.4, speck: 0.6, sight: 0.8, behind: [2, 900], lite: false },
+  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, most: 3.7e6, fx: 1.3, fancy: true, rear: 768, shine: 0.5, speck: 0.3, sight: 1, behind: [2, 900], lite: false }
 };
 
 export interface Stage {
@@ -37,8 +37,15 @@ export interface Stage {
   fx: Fx | null;
   /** Builds a circuit and its field. Heavy: about a second. */
   load(t: Track, entries: Entry[], player: number): Promise<void>;
-  /** A new field on the circuit already built. */
-  recast(entries: Entry[], player: number): void;
+  /** A new field on the circuit already built. Settled once it can be drawn without a hitch. */
+  recast(entries: Entry[], player: number): Promise<void>;
+  /** The browser has taken the card away and what was on it is not back yet. */
+  readonly lost: boolean;
+  /** Something is being made ready: nothing is to move meanwhile. */
+  readonly busy: boolean;
+  /** 2 when only thirty frames a second are to be drawn, and for how many seconds it has had to. */
+  readonly beat: 1 | 2;
+  readonly strain: number;
   resize(w: number, h: number): void;
   frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number; rear?: boolean; shine?: boolean }): void;
   /** Puts the first three (places in `field`) on the podium, and gives back the field with the player's car parked in front of it. */
@@ -61,12 +68,14 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.info.autoReset = false;
-  const rear = createRear(renderer, q.rear);
-  const post: Post = createPost(renderer, q.samples, q.fancy, rear.texture);
+  const rear = createRear(renderer, q.rear, q.behind[1]);
+  const post: Post = createPost(renderer, q.samples, q.fancy, rear.texture, q.lite);
   const shine = createShine(renderer, q.shine);
   const glass = new THREE.Vector4();
   const rig = createRig();
   const scene = new THREE.Scene();
+  // Once a frame, by `frame`, and not again for the mirrors and the reflections.
+  scene.matrixWorldAutoUpdate = false;
   let sky: SkyRig | null = null;
   let crews: Crews | null = null;
   const staff = (t: Track, entries: Entry[], player: number): void => {
@@ -91,7 +100,8 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   let width = 1;
   let height = 1;
   // The picture gives way before the frame rate does, and what a machine can keep up with is remembered from one circuit to the next.
-  const pace = createPace();
+  const pace = createPace(quality === 'low' ? 3 : 0);
+  post.share(RUNGS[pace.rung].scale);
   // Setting a canvas's size wipes it, so it only ever happens right before a draw.
   let stale = false;
   /** Pixels from top to bottom of the whole picture. */
@@ -134,76 +144,125 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   const again = (): void => {
     if (!track || !field || fetching) return;
     encore = staged;
-    stage.load(track, ...field).catch(() => {});
+    // Should it fail, `lost` stays up, and whoever is watching it starts over on a fresh canvas.
+    stage.load(track, ...field).catch(() => void (busy = false));
   };
+  let lost = false;
+  let busy = false;
+  const gone = (): void => void (lost = true);
+  canvas.addEventListener('webglcontextlost', gone);
   canvas.addEventListener('webglcontextrestored', again);
+  /** What was asked for is up, unless the card went meanwhile or something newer was asked for. */
+  const settle = (mine: number, fleet: Fleet | null): void => {
+    if (mine !== loads || fleet !== stage.fleet) return;
+    busy = false;
+    if (!renderer.getContext().isContextLost()) lost = false;
+  };
+  /** Whatever goes wrong while it is made ready, nothing is being made ready any more. */
+  const freed = async <T>(work: () => Promise<T>): Promise<T> => {
+    const mine = loads;
+    try {
+      return await work();
+    } catch (error) {
+      if (mine === loads) busy = false;
+      throw error;
+    }
+  };
   const stage: Stage = {
     renderer, rig, world: null, fleet: null, fx: null,
+    get lost() {
+      return lost;
+    },
+    get busy() {
+      return busy;
+    },
+    get beat() {
+      return pace.beat;
+    },
+    get strain() {
+      return pace.strain;
+    },
     async load(t, entries, player) {
       const mine = ++loads;
       const after = encore;
       encore = null;
       fetching = mine;
+      busy = true;
       const [map, land] = await Promise.all([assets.sky(t.def.sky), loadLand(t.id)]).finally(() => {
         if (fetching === mine) fetching = 0;
+        if (mine === loads) busy = false;
       });
       if (mine !== loads) return;
-      stage.strike();
-      stage.world?.dispose();
-      stage.fleet?.dispose();
-      stage.fx?.dispose();
-      sky?.dispose();
-      scene.clear();
-      track = t;
-      field = [entries, player];
-      sky = createSky(renderer, t.def, map);
-      stage.world = createWorld(t, assets, land, sky, q, renderer);
-      rig.leafy = stage.world.leafy;
-      stage.fleet = createFleet(t, assets, stage.world.surfaces, entries, player, q.livery, rear.texture);
-      stage.fx = createFx(t, sky, q.fx);
-      scene.environment = sky.env;
-      scene.environmentIntensity = sky.mood.ambient;
-      scene.fog = new THREE.FogExp2(sky.horizon.clone().multiplyScalar(0.92), sky.mood.haze);
-      const light = sky.light;
-      light.castShadow = true;
-      light.shadow.mapSize.set(q.shadow, q.shadow);
-      const s = light.shadow.camera;
-      s.left = s.bottom = -46;
-      s.right = s.top = 46;
-      s.near = 1;
-      s.far = 260;
-      // Three centimetres: with more, light leaks round anything as thin as a windscreen.
-      light.shadow.bias = -0.00012;
-      light.shadow.normalBias = 0.03;
-      light.shadow.radius = 2;
-      light.shadow.map = shadowTarget(renderer, light);
-      scene.add(sky.dome, stage.world.scene, stage.fleet.group, stage.fx.group, light, light.target);
-      staff(t, entries, player);
-      post.sky(sky, Boolean(t.def.wet));
-      post.cut();
-      rig.forget();
-      across.set(0, 1, 0).cross(sky.sun).normalize();
-      upward.copy(sky.sun).cross(across);
-      // The targets as well are made while nothing is on.
-      apply();
-      after?.();
-      await ready([scene], () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
+      busy = true;
+      await freed(async () => {
+        stage.strike();
+        stage.world?.dispose();
+        stage.fleet?.dispose();
+        stage.fx?.dispose();
+        sky?.dispose();
+        scene.clear();
+        track = t;
+        field = [entries, player];
+        sky = createSky(renderer, t.def, map);
+        stage.world = createWorld(t, assets, land, sky, q, renderer);
+        // Nothing in it ever moves.
+        const still = stage.world.scene;
+        still.updateMatrixWorld(true);
+        still.updateMatrixWorld = () => {};
+        rig.leafy = stage.world.leafy;
+        stage.fleet = createFleet(t, assets, stage.world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
+        stage.fx = createFx(t, sky, q.fx);
+        scene.environment = sky.env;
+        scene.environmentIntensity = sky.mood.ambient;
+        scene.fog = new THREE.FogExp2(sky.horizon.clone().multiplyScalar(0.92), sky.mood.haze);
+        const light = sky.light;
+        light.castShadow = true;
+        light.shadow.mapSize.set(q.shadow, q.shadow);
+        const s = light.shadow.camera;
+        s.left = s.bottom = -46;
+        s.right = s.top = 46;
+        s.near = 1;
+        s.far = 260;
+        // Three centimetres: with more, light leaks round anything as thin as a windscreen.
+        light.shadow.bias = -0.00012;
+        light.shadow.normalBias = 0.03;
+        light.shadow.radius = 2;
+        light.shadow.map = shadowTarget(renderer, light);
+        scene.add(sky.dome, stage.world.scene, stage.fleet.group, stage.fx.group, light, light.target);
+        staff(t, entries, player);
+        post.sky(sky, Boolean(t.def.wet));
+        post.cut();
+        rig.forget();
+        across.set(0, 1, 0).cross(sky.sun).normalize();
+        upward.copy(sky.sun).cross(across);
+        // The targets as well are made while nothing is on.
+        apply();
+        after?.();
+        await ready([scene], () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
+        settle(mine, stage.fleet);
+      });
     },
-    recast(entries, player) {
-      if (!track || !stage.world) return;
-      field = [entries, player];
-      stage.strike();
-      if (stage.fleet) {
-        scene.remove(stage.fleet.group);
-        stage.fleet.dispose();
-      }
-      stage.fleet = createFleet(track, assets, stage.world.surfaces, entries, player, q.livery, rear.texture);
-      scene.add(stage.fleet.group);
-      staff(track, entries, player);
-      stage.fx?.clear();
-      post.cut();
-      rig.forget();
-      void ready([stage.fleet.group, crews!.group]);
+    async recast(entries, player) {
+      const [t, world] = [track, stage.world];
+      if (!t || !world) return;
+      busy = true;
+      await freed(async () => {
+        field = [entries, player];
+        stage.strike();
+        if (stage.fleet) {
+          scene.remove(stage.fleet.group);
+          stage.fleet.dispose();
+        }
+        stage.fleet = createFleet(t, assets, world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
+        scene.add(stage.fleet.group);
+        staff(t, entries, player);
+        stage.fx?.clear();
+        post.cut();
+        rig.forget();
+        const [mine, fleet] = [loads, stage.fleet];
+        await ready([fleet.group, crews!.group]);
+        settle(mine, fleet);
+      });
     },
     resize(w, h) {
       width = Math.max(2, w);
@@ -223,7 +282,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
-      stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot, Math.min(RUNGS[pace.rung].detail, detailFor(drawn * RUNGS[pace.rung].scale * 1.25)));
+      stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot, Math.min(RUNGS[pace.rung].detail, detailFor(drawn * RUNGS[pace.rung].scale * 1.25)), drawn * RUNGS[pace.rung].scale);
       stage.fleet.views[player].head.visible = !rig.seated(me);
       stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me), there);
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
@@ -234,13 +293,14 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       sky.light.target.position.copy(spot);
       sky.light.position.copy(sky.sun).multiplyScalar(130).add(spot);
       renderer.info.reset();
+      scene.updateMatrixWorld();
       // The car's own mirrors are in sight from the seat, unless the screen is too narrow to hold them.
       const seat = rig.seated(me) && width > height * 1.25;
       const hung = Boolean(o.rear) && !seat;
       // The reflections belong to the main camera: the mirrors make do with the sky.
       stage.world.surfaces.shine.shineOn.value = 0;
       stage.world.surfaces.pond.shineOn.value = 0;
-      rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, seat || hung ? 2 : 8);
+      rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, seat || hung ? q.behind[0] : 8);
       if (o.shine && RUNGS[pace.rung].shine) {
         const roots = stage.fleet.views.map(v => v.root);
         if (track!.def.wet) shine.road(scene, rig.camera, track!, me, stage.world.surfaces, roots, [stage.fx.group]);
@@ -300,6 +360,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       rig.snap();
     },
     dispose() {
+      canvas.removeEventListener('webglcontextlost', gone);
       canvas.removeEventListener('webglcontextrestored', again);
       loads++;
       steps?.dispose();

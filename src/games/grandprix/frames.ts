@@ -18,11 +18,12 @@ export const RUNGS: readonly Rung[] = [
   { scale: 0.76, detail: 0.8, shine: true },
   { scale: 0.76, detail: 0.7, shine: false },
   { scale: 0.66, detail: 0.6, shine: false },
-  { scale: 0.55, detail: 0.6, shine: false }
+  { scale: 0.55, detail: 0.6, shine: false },
+  { scale: 0.46, detail: 0.5, shine: false }
 ];
 
-/** A frame that took longer than this was late for a 60 Hz screen. */
-const LATE = 1 / 50;
+/** A frame that took longer than this was late, on a 60 Hz screen and on a 50 Hz one. */
+const LATE = 1 / 45;
 /** Frames judged together: under half a second of them. */
 const WINDOW = 24;
 /** Seconds with hardly a late frame before trying for more, and the longest that wait grows to. */
@@ -30,40 +31,66 @@ const PATIENCE = 10;
 const LONGEST = 160;
 /** A rung that gives way within this long of being climbed to was one too many. */
 const TRIAL = 8;
+/** Where the picture begins once it has twice the time for each frame. */
+const HALVED = 3;
 
 export interface Pace {
   readonly rung: number;
+  /** 2 while only thirty frames a second are to be drawn: an even thirty looks smoother than anything between that and sixty. */
+  readonly beat: 1 | 2;
+  /** Seconds it has spent at half the rate for want of anything better, all told: this level of picture asks too much of the machine. */
+  readonly strain: number;
   /** One frame. True when the rung has changed. */
   frame(dt: number): boolean;
   /** While something is being made ready the frames say nothing about the machine, nor for a moment after it. */
   hold(on: boolean): void;
 }
 
-export function createPace(): Pace {
-  let rung = 0;
+/** `start` is the rung to begin on: a phone works its way up to its sharpest and not down from it. */
+export function createPace(start = 0): Pace {
+  let rung = start;
+  let beat: 1 | 2 = 1;
+  let strain = 0;
   let hush = 2;
   let times: number[] = [];
-  /** Seconds since it last changed, and seconds without a bad stretch. */
+  /** Seconds since the rung last changed, since the beat did, and without a bad stretch. */
   let since = 0;
+  let held = 0;
   let calm = 0;
+  /** It is at half the rate because a smaller picture came no faster, which says nothing against the level. */
+  let capped = false;
   let wait = PATIENCE;
   let climbed = false;
-  /** How long a frame took before the first step down, and whether going down turned out not to help. */
+  /** How long a frame took before the first step down of a run of them. */
   let before = 0;
+  /** Going down did not help: the picture is better kept. */
   let vain = false;
-  /** Seconds that verdict stands: something else may have been slow just then. Longer each time it comes out the same. */
-  let lapse = LONGEST / 8;
-  const move = (to: number): true => {
+  /** Seconds of half the rate before the whole of it is tried again: something else may have been slow just then. Longer each time it comes out the same. */
+  let lapse = 0;
+  let next = LONGEST / 8;
+  const move = (to: number): boolean => {
+    const changed = to !== rung;
     rung = to;
     since = calm = 0;
     times = [];
     // The change itself is not judged either.
     hush = Math.max(hush, 0.15);
-    return true;
+    return changed;
+  };
+  const keep = (to: 1 | 2): void => {
+    beat = to;
+    held = before = 0;
+    vain = climbed = false;
   };
   return {
     get rung() {
       return rung;
+    },
+    get beat() {
+      return beat;
+    },
+    get strain() {
+      return strain;
     },
     hold(on) {
       hush = on ? Infinity : 2;
@@ -76,40 +103,57 @@ export function createPace(): Pace {
         return false;
       }
       since += dt;
+      held += dt;
       calm += dt;
+      if (beat === 2 && !capped) strain += dt;
       times.push(dt);
       if (times.length < WINDOW) return false;
       const sorted = times.sort((a, b) => a - b);
-      const late = sorted.filter(v => v > LATE).length;
+      const late = sorted.filter(v => v > LATE * beat * (beat === 2 ? 0.96 : 1)).length;
       const middle = sorted[WINDOW >> 1];
       times = [];
       // One long frame is a hitch; a third of them is a machine that cannot keep up.
       if (late * 3 >= WINDOW) {
         calm = 0;
-        if (vain && since < lapse) return false;
-        vain = false;
+        if (vain) return false;
         if (climbed && since < TRIAL) wait = Math.min(LONGEST, wait * 2);
         climbed = false;
-        if (!rung) before = middle;
-        if (rung < RUNGS.length - 1) return move(Math.min(RUNGS.length - 1, rung + (middle > 1 / 28 ? 2 : 1)));
-        // As slow at the bottom as it was at the top: the screen or the browser is holding it (a phone saving its battery does), and the picture is better kept.
-        if (before && middle > before * 0.92) {
-          vain = true;
-          lapse = Math.min(LONGEST * 4, lapse * 2);
-          return move(0);
+        before ||= middle;
+        // Having found once that nothing helps, the way back down to that is one step and not all of them; if it does help this time, the way up is quicker.
+        const again = capped && beat === 1 && held < TRIAL;
+        if (again) wait = PATIENCE / 2;
+        if (rung < RUNGS.length - 1) return move(again ? RUNGS.length - 1 : Math.min(RUNGS.length - 1, rung + (middle > beat / 28 ? 2 : 1)));
+        // As slow at the bottom as it was further up: the processor or the browser is holding it (a phone saving its battery does).
+        const useless = middle > before * 0.92;
+        if (beat === 2) {
+          vain = useless;
+          return useless && move(start);
         }
+        keep(2);
+        capped = useless;
+        lapse = next;
+        // A screen that only shows thirty will not change its mind.
+        next = Math.min(LONGEST * 4, next * (useless ? 4 : 2));
+        return move(useless ? start : HALVED);
+      }
+      if (late > 1) calm = 0;
+      if (beat === 2 && held > lapse && calm > 2) {
+        keep(1);
+        since = calm = 0;
         return false;
       }
-      if (vain) vain = since < lapse;
-      if (late > 1) calm = 0;
       if (rung && calm > wait) {
         climbed = true;
+        before = 0;
         return move(rung - 1);
       }
       return false;
     }
   };
 }
+
+/** Whether a refresh of the screen, so long after the last frame drawn, is one to sit out: an even thirty on a screen of 60, 90, 120 or 144 Hz alike. */
+export const skipped = (beat: 1 | 2, since: number): boolean => beat === 2 && since < 0.03;
 
 /** The size to draw a `w` by `h` window at: as sharp as the screen up to `sharp`, and never more than `most` pixels. */
 export function drawnSize(w: number, h: number, ratio: number, sharp: number, most: number): [number, number] {

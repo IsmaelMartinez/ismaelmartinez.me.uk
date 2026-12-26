@@ -89,7 +89,8 @@ export const saveForm = (f: Form): void => write(FORM, JSON.stringify(f));
 
 export interface Settings {
   difficulty: Difficulty;
-  quality: Quality;
+  /** `auto` is whatever the device has turned out to keep up with. */
+  quality: Quality | 'auto';
   view: View;
   line: boolean;
   autoBrake: boolean;
@@ -112,22 +113,47 @@ export interface Settings {
   starts: number;
 }
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0 };
+export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0 };
 
-/** What a device starts on: a phone or a tablet has neither the memory nor the size of screen that the highest is for. */
-const usual = (): Quality => (globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches ? 'medium' : DEFAULTS.quality);
+/** A phone or a tablet: a slower machine, and one that is held in the hand. */
+export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+
+const LEVEL = 'arcade-gp-level';
+const GRADES: readonly Quality[] = ['low', 'medium', 'high'];
+/** What was found this time, for a browser that keeps nothing: a page inside another is often refused. */
+let learned: Quality | null = null;
+/** The level `auto` stands for here: what the device is likely to manage, or what it has since shown that it does. */
+export function usualLevel(): Quality {
+  const found = learned ?? (read(LEVEL) as Quality);
+  return GRADES.includes(found) ? found : handheld() ? 'low' : 'high';
+}
+/** One level down for good, because this one was too much. Null when there is none. */
+export function lowerLevel(from: Quality): Quality | null {
+  const to = GRADES[GRADES.indexOf(from) - 1] ?? null;
+  if (to) {
+    learned = to;
+    write(LEVEL, to);
+  }
+  return to;
+}
+/** Forgets what was found, when the player asks for the automatic level afresh. */
+export const forgetLevel = (): void => {
+  learned = null;
+  write(LEVEL, null);
+};
 
 export function loadSettings(): Settings {
-  const s = json<Partial<Settings>>(read(SETTINGS), {});
+  // The level is kept under another name since it can be `auto`: before that, every device had `high` written down whether it was chosen or not.
+  const s = json<Partial<Omit<Settings, 'quality'>> & { quality?: unknown; graphics?: unknown }>(read(SETTINGS), {});
   const oneOf = <T>(v: unknown, of: readonly T[], or: T): T => (of.includes(v as T) ? (v as T) : or);
   const flag = (v: unknown, or: boolean): boolean => (typeof v === 'boolean' ? v : or);
   return {
     difficulty: oneOf(s.difficulty, ['rookie', 'pro', 'ace'], DEFAULTS.difficulty),
-    quality: oneOf(s.quality, ['low', 'medium', 'high'], usual()),
+    quality: oneOf(s.graphics ?? (s.quality === 'low' || (s.quality === 'medium' && !handheld()) ? s.quality : 'auto'), ['auto', ...GRADES] as const, DEFAULTS.quality),
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
     line: flag(s.line, DEFAULTS.line), autoBrake: flag(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
     autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll: oneOf(s.toll, ['none', 'tyres', 'damage'], (s as { damage?: unknown }).damage === true ? 'damage' : DEFAULTS.toll), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0
   };
 }
-export const saveSettings = (s: Settings): void => write(SETTINGS, JSON.stringify(s));
+export const saveSettings = ({ quality, ...s }: Settings): void => write(SETTINGS, JSON.stringify({ ...s, graphics: quality }));

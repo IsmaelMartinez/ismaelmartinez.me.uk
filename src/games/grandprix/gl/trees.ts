@@ -1,6 +1,8 @@
 /**
  * The trees. Close to, every one is modelled: a trunk, limbs, and leafy sprays
- * hung on them as cards, grown by `scripts/grandprix/grow.py`. The same trees
+ * hung on them as cards, grown by `scripts/grandprix/grow.py`. A little way off a
+ * lighter copy of the same tree takes over, with fewer and larger sprays in the
+ * depth of its crown, which is also what throws every shadow. The same trees
  * are photographed here from eight sides when a circuit loads, and those
  * pictures stand for them in the distance, so that nothing changes shape or
  * colour as one takes over from the other.
@@ -41,9 +43,14 @@ export async function loadTrees(): Promise<TreeKit> {
   return { trees: head.trees, data, sprays, spraysN, bark };
 }
 
+/** The thinnest branch the light copy of a tree has, in metres. */
+const TWIG = 0.028;
+
 /** One tree of the kit as triangles, in its own metres. */
 interface Model {
   geometry: THREE.BufferGeometry;
+  /** Where in the index the light copy starts: fewer sprays, each larger, for a tree some way off and for every shadow. */
+  light: number;
   /** Side of the square its pictures are taken in. */
   span: number;
 }
@@ -78,86 +85,107 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
   const heart = low + (high - low) * 0.4;
   // How far up each ring is along its branch, so that bark runs on from one to the next.
   const run = new Float32Array(rings);
-  for (let r = 1; r < rings; r++) {
-    const q = W[r * 5 + 4];
-    if (q < 0) continue;
-    a.set(W[q * 5], W[q * 5 + 1], W[q * 5 + 2]).divideScalar(spec.k);
-    b.set(W[r * 5], W[r * 5 + 1], W[r * 5 + 2]).divideScalar(spec.k);
-    let rb = W[r * 5 + 3] / 8000;
-    let ra = Math.min(W[q * 5 + 3] / 8000, rb * 1.5 + 0.004);
-    if (q === 0) {
-      a.y -= 0.8;
-      ra = W[3] / 8000;
-    }
-    run[r] = run[q] + a.distanceTo(b);
-    if (ra < 0.014) continue;
-    rb = Math.max(rb, 0.006);
-    const S = ra > 0.12 ? 9 : ra > 0.05 ? 5 : 3;
-    d.copy(b).sub(a).normalize();
-    // Square to the branch, and turned the same way all along it.
-    u.set(1, 0, 0).addScaledVector(d, -d.x);
-    if (u.lengthSq() < 0.1) u.set(0, 0, 1).addScaledVector(d, -d.z);
-    u.normalize();
-    v.crossVectors(d, u);
-    const first = pos.length / 3;
-    const round = Math.max(1, Math.round(ra * 2.6));
-    for (let e = 0; e < 2; e++) {
-      const p = e ? b : a;
-      const r0 = e ? rb : ra;
-      for (let k = 0; k <= S; k++) {
-        const t = (k / S) * Math.PI * 2;
-        const x = u.x * Math.cos(t) + v.x * Math.sin(t);
-        const y = u.y * Math.cos(t) + v.y * Math.sin(t);
-        const z = u.z * Math.cos(t) + v.z * Math.sin(t);
-        // Roots, where the trunk meets the ground.
-        const flare = q === 0 && !e ? 1 + 0.28 * Math.sin(t * 5 + which) : 1;
-        pos.push(p.x + x * r0 * flare, p.y + y * r0, p.z + z * r0 * flare);
-        along.push(d.x * 127, d.y * 127, d.z * 127, 0);
-        up.push(x * 127, y * 127, z * 127, 0);
-        out.push(x * 127, y * 127, z * 127, 0);
-        uv.push((k / S) * round, (e ? run[r] : run[q]) * 0.55);
-        // In the shade of its own leaves, up in the crown.
-        meta.push(spec.bark, clamp((p.y - low) / 2.5 + 0.5, 0, 1) * 120, 255, 0);
+  const wood = (light: boolean): void => {
+    for (let r = 1; r < rings; r++) {
+      const q = W[r * 5 + 4];
+      if (q < 0) continue;
+      a.set(W[q * 5], W[q * 5 + 1], W[q * 5 + 2]).divideScalar(spec.k);
+      b.set(W[r * 5], W[r * 5 + 1], W[r * 5 + 2]).divideScalar(spec.k);
+      let rb = W[r * 5 + 3] / 8000;
+      let ra = Math.min(W[q * 5 + 3] / 8000, rb * 1.5 + 0.004);
+      if (q === 0) {
+        a.y -= 0.8;
+        ra = W[3] / 8000;
       }
+      run[r] = run[q] + a.distanceTo(b);
+      if (ra < (light ? TWIG : 0.014)) continue;
+      rb = Math.max(rb, 0.006);
+      const S = ra > 0.12 ? (light ? 5 : 9) : ra > 0.05 && !light ? 5 : 3;
+      d.copy(b).sub(a).normalize();
+      // Square to the branch, and turned the same way all along it.
+      u.set(1, 0, 0).addScaledVector(d, -d.x);
+      if (u.lengthSq() < 0.1) u.set(0, 0, 1).addScaledVector(d, -d.z);
+      u.normalize();
+      v.crossVectors(d, u);
+      const first = pos.length / 3;
+      const round = Math.max(1, Math.round(ra * 2.6));
+      for (let e = 0; e < 2; e++) {
+        const p = e ? b : a;
+        const r0 = e ? rb : ra;
+        for (let k = 0; k <= S; k++) {
+          const t = (k / S) * Math.PI * 2;
+          const x = u.x * Math.cos(t) + v.x * Math.sin(t);
+          const y = u.y * Math.cos(t) + v.y * Math.sin(t);
+          const z = u.z * Math.cos(t) + v.z * Math.sin(t);
+          // Roots, where the trunk meets the ground.
+          const flare = q === 0 && !e ? 1 + 0.28 * Math.sin(t * 5 + which) : 1;
+          pos.push(p.x + x * r0 * flare, p.y + y * r0, p.z + z * r0 * flare);
+          along.push(d.x * 127, d.y * 127, d.z * 127, 0);
+          up.push(x * 127, y * 127, z * 127, 0);
+          out.push(x * 127, y * 127, z * 127, 0);
+          uv.push((k / S) * round, (e ? run[r] : run[q]) * 0.55);
+          // In the shade of its own leaves, up in the crown.
+          meta.push(spec.bark, clamp((p.y - low) / 2.5 + 0.5, 0, 1) * 120, 255, light ? 1 : 0);
+        }
+      }
+      for (let k = 0; k < S; k++) index.push(first + k, first + S + 1 + k, first + k + 1, first + k + 1, first + S + 1 + k, first + S + 2 + k);
     }
-    for (let k = 0; k < S; k++) index.push(first + k, first + S + 1 + k, first + k + 1, first + k + 1, first + S + 1 + k, first + S + 2 + k);
-  }
-  for (let c = 0; c < cards; c++) {
-    a.set(P[c * 4], P[c * 4 + 1], P[c * 4 + 2]).divideScalar(spec.k);
-    const size = P[c * 4 + 3] / 4000;
-    d.set(D[c * 6], D[c * 6 + 1], D[c * 6 + 2]).normalize();
-    u.set(D[c * 6 + 3], D[c * 6 + 4], D[c * 6 + 5]).normalize();
-    v.crossVectors(d, u);
-    const first = pos.length / 3;
+  };
+  const leaves = (light: boolean): void => {
     const palm = name === 'palm';
-    const rows = palm ? 5 : 1;
-    // Folded a little along the middle, each its own way: a flat card shows as one great leaf.
-    const cup = 0.4 * ((c * 0.381) % 1) - 0.1;
-    for (let k = 0; k <= rows; k++) {
-      const t = k / rows;
-      // A palm's leaf arches over; anything shorter is stiff enough to be flat.
-      const fall = palm ? -0.42 * t * t * size : 0;
-      for (let h = 0; h < 3; h++) {
-        const s = (h - 1) / 2;
-        const vee = Math.abs(s) * (palm ? 0.5 : -cup) * size;
-        b.copy(a).addScaledVector(d, t * size).addScaledVector(v, s * size).addScaledVector(u, vee);
-        b.y += fall;
-        pos.push(b.x, b.y, b.z);
-        along.push(d.x * 127, d.y * 127, d.z * 127, 0);
-        const roll_ = palm ? 0 : cup * Math.sign(s);
-        const e = Math.hypot(1, roll_);
-        up.push(((u.x + v.x * roll_) / e) * 127, ((u.y + v.y * roll_) / e) * 127, ((u.z + v.z * roll_) / e) * 127, 0);
-        const far = Math.hypot(b.x, (b.y - heart) * 0.8, b.z) || 1;
-        out.push((b.x / far) * 127, (((b.y - heart) * 0.8) / far) * 127, (b.z / far) * 127, 0);
-        uv.push(s + 0.5, t);
-        meta.push(T[c * 2], T[c * 2 + 1], 0, 0);
-        wide = Math.max(wide, Math.hypot(b.x, b.z));
-        high = Math.max(high, b.y);
+    let due = 0;
+    for (let c = 0; c < cards; c++) {
+      // The sprays that make its outline nearly all stay as they are, and those deep in the crown make way for fewer, larger ones. A palm has few enough.
+      const keep = light && !palm ? clamp(1.25 - (T[c * 2 + 1] / 255) * 1.15, 0.3, 1) : 1;
+      due += keep;
+      if (due < 0.999) continue;
+      due -= 1;
+      const grow = Math.sqrt(1 / keep);
+      a.set(P[c * 4], P[c * 4 + 1], P[c * 4 + 2]).divideScalar(spec.k);
+      const size = (P[c * 4 + 3] / 4000) * grow;
+      d.set(D[c * 6], D[c * 6 + 1], D[c * 6 + 2]).normalize();
+      u.set(D[c * 6 + 3], D[c * 6 + 4], D[c * 6 + 5]).normalize();
+      v.crossVectors(d, u);
+      // Larger about its middle, so that the crown grows no wider for it.
+      a.addScaledVector(d, size * (1 / grow - 1) * 0.5);
+      const first = pos.length / 3;
+      const rows = palm ? (light ? 3 : 5) : 1;
+      // Folding shows no more at that distance, and half the triangles go with it.
+      const w = light && !palm ? 2 : 3;
+      // Folded a little along the middle, each its own way: a flat card shows as one great leaf.
+      const cup = w < 3 ? 0 : 0.4 * ((c * 0.381) % 1) - 0.1;
+      for (let k = 0; k <= rows; k++) {
+        const t = k / rows;
+        // A palm's leaf arches over; anything shorter is stiff enough to be flat.
+        const fall = palm ? -0.42 * t * t * size : 0;
+        for (let h = 0; h < w; h++) {
+          const s = h / (w - 1) - 0.5;
+          const vee = Math.abs(s) * (palm ? 0.5 : -cup) * size;
+          b.copy(a).addScaledVector(d, t * size).addScaledVector(v, s * size).addScaledVector(u, vee);
+          b.y += fall;
+          pos.push(b.x, b.y, b.z);
+          along.push(d.x * 127, d.y * 127, d.z * 127, 0);
+          const roll_ = palm ? 0 : cup * Math.sign(s);
+          const e = Math.hypot(1, roll_);
+          up.push(((u.x + v.x * roll_) / e) * 127, ((u.y + v.y * roll_) / e) * 127, ((u.z + v.z * roll_) / e) * 127, 0);
+          const far = Math.hypot(b.x, (b.y - heart) * 0.8, b.z) || 1;
+          out.push((b.x / far) * 127, (((b.y - heart) * 0.8) / far) * 127, (b.z / far) * 127, 0);
+          uv.push(s + 0.5, t);
+          meta.push(T[c * 2], T[c * 2 + 1], 0, light ? 1 : 0);
+          wide = Math.max(wide, Math.hypot(b.x, b.z));
+          high = Math.max(high, b.y);
+        }
       }
+      for (let k = 0; k < rows; k++) for (let h = 0; h < w - 1; h++) index.push(first + k * w + h, first + k * w + h + 1, first + (k + 1) * w + h, first + (k + 1) * w + h, first + k * w + h + 1, first + (k + 1) * w + h + 1);
     }
-    const w = 3;
-    for (let k = 0; k < rows; k++) for (let h = 0; h < w - 1; h++) index.push(first + k * w + h, first + k * w + h + 1, first + (k + 1) * w + h, first + (k + 1) * w + h, first + k * w + h + 1, first + (k + 1) * w + h + 1);
-  }
+  };
+  wood(false);
+  leaves(false);
+  const span = Math.max(high, wide * 2) * 1.02;
+  const light = index.length;
+  // In the same buffers, so that it is on the card from the start and nothing has to be sent when the first tree needs it.
+  wood(true);
+  leaves(true);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(out), 4, true));
@@ -166,7 +194,8 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('aMeta', new THREE.BufferAttribute(new Uint8Array(meta), 4, false));
   g.setIndex(index);
-  return { geometry: g, span: Math.max(high, wide * 2) * 1.02 };
+  g.setDrawRange(0, light);
+  return { geometry: g, light, span };
 }
 
 const VIEWS = 8;
@@ -233,8 +262,12 @@ export interface Planted {
 
 export interface Grove {
   group: THREE.Group;
-  /** `centre` is what the shadow map is round, or null when trees throw none. */
-  update(eye: THREE.Vector3, lens: number, centre: THREE.Vector3 | null): void;
+  /**
+   * `centre` is what the shadow map is round, or null when trees throw none.
+   * `detail` (0.6 to 1, see `detailFor`) draws in the distances at which a tree
+   * gets simpler; it is eased, so it may change at any time.
+   */
+  update(eye: THREE.Vector3, lens: number, centre: THREE.Vector3 | null, detail?: number): void;
   dispose(): void;
 }
 
@@ -249,6 +282,15 @@ export interface GroveQuality {
   cast: boolean;
 }
 
+/** How far out trees need modelling on a picture this many pixels tall: where one covers fewer than its photograph has, the photograph shows as much. */
+export const detailFor = (pixels: number): number => clamp(pixels / 1800, 0.6, 1);
+
+/** The light copy takes over by this share of the distance at which the photographs do. */
+const MID = 0.38;
+
+/** A picture less tall than this, in pixels, is a mirror's. */
+const MIRROR = 240;
+
 /** Metres round the middle of the shadow map in which trees throw real shadows. */
 const CAST = 78;
 
@@ -259,6 +301,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
   const rowOf = (p: Planted): number => kinds.indexOf(p.kind) * 2 + (Math.floor(p.tone * 977) % 2);
   const gone: { dispose(): void }[] = [];
   const range = { value: q.near };
+  const mid = { value: q.near * MID };
   const sunDir = `vec3(${sky.sun.x.toFixed(5)}, ${sky.sun.y.toFixed(5)}, ${sky.sun.z.toFixed(5)})`;
   const maps = { sprays: { value: kit.sprays }, spraysN: { value: kit.spraysN }, barks: { value: kit.bark } };
 
@@ -360,11 +403,12 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
 
   // ---- close to ------------------------------------------------------------------
   const nearVertex = (s: THREE.WebGLProgramParametersWithUniforms, shadow: boolean): void => {
-    Object.assign(s.uniforms, maps, { time: surfaces.time, range });
+    Object.assign(s.uniforms, maps, { time: surfaces.time, range, mid });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
+        ${shadow ? '#define aTree aCast\n#define aKind aCastKind' : ''}
         attribute vec4 aAlong; attribute vec4 aUp; attribute vec4 aMeta; attribute vec4 aTree; attribute vec3 aKind;
-        varying vec2 vUvT; varying vec3 vAlong; varying vec3 vUp; varying vec3 vOut; varying vec3 vMeta; varying vec3 vTone; varying float vFade; uniform float time; uniform float range;
+        varying vec2 vUvT; varying vec3 vAlong; varying vec3 vUp; varying vec3 vOut; varying vec3 vMeta; varying vec3 vTone; varying vec2 vFade; uniform float time; uniform float range; uniform float mid;
         vec3 turned(vec3 p) { return vec3(p.x * aKind.x - p.z * aKind.y, p.y, p.x * aKind.y + p.z * aKind.x); }`)
       .replace('#include <begin_vertex>', /* glsl */ `
         vUvT = uv; vMeta = vec3(aMeta.x, aMeta.y / 255.0, aMeta.z / 255.0);
@@ -375,15 +419,18 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         // Leaves shiver at the end of their twigs, each spray in its own time.
         if (aMeta.z < 1.0) bend += (0.045 * uv.y) * vec3(sin(time * 3.1 + position.x * 2.0 + position.y), sin(time * 4.3 + position.z * 2.3), cos(time * 2.7 + position.y * 1.9));
         vec3 transformed = aTree.xyz + turned(position + bend) * aTree.w;
-        vFade = ${shadow ? '1.0' : '1.0 - smoothstep(range * 0.86, range, distance(cameraPosition.xz, aTree.xz))'};`);
+        ${shadow ? '' : `// The dots each copy has: the full one up to where the light one starts, and that one up to the photograph.
+        float away = distance(cameraPosition.xz, aTree.xz), full = 1.0 - smoothstep(mid * 0.8, mid, away);
+        vFade = aMeta.w > 0.5 ? vec2(full, 1.0 - smoothstep(range * 0.86, range, away)) : vec2(0.0, full);
+        if (vFade.x >= vFade.y) transformed = vec3(0.0, -9999.0, 0.0);`}`);
   };
   const leafMaterial = surfaces.dress(new THREE.MeshStandardMaterial({ name: 'trees', alphaTest: 0.42, alphaToCoverage: true, roughness: 0.72, side: THREE.DoubleSide }), s => {
     nearVertex(s, false);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vTone; varying float vFade; ${SAMPLE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTone; varying vec2 vFade; ${SAMPLE}`)
       .replace('#include <map_fragment>', /* glsl */ `
         ${FADE}
-        if (dots >= vFade) discard;
+        if (dots < vFade.x || dots >= vFade.y) discard;
         vec3 leafN; vec4 leaf = leafAt(leafN);
         float woody = step(0.5, vMeta.z), deep = vMeta.y;
         vec3 ray = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
@@ -452,6 +499,19 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);')
       .replace('#include <lights_fragment_end>', light(sunDir, wet));
   });
+  /** The distance at which the photographs have taken over altogether, in the picture itself. */
+  let reach = q.near;
+  /**
+   * The distances for the picture about to be drawn. In one as small as a
+   * mirror's the light copy does from the start and the photographs come in
+   * sooner. Returns whether it is one of those.
+   */
+  const aim = (r: THREE.WebGLRenderer): boolean => {
+    const small = (r.getRenderTarget()?.height ?? 1e4) < MIRROR;
+    range.value = small ? reach * 0.5 : reach;
+    mid.value = small ? 0.01 : reach * MID;
+    return small;
+  };
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   gone.push(quad);
   const REGION = 260;
@@ -492,81 +552,171 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
     geo.instanceCount = some.length;
     geo.boundingSphere = box.expandByScalar(14).getBoundingSphere(new THREE.Sphere());
     const mesh = new THREE.Mesh(geo, farMaterial);
+    mesh.onBeforeRender = aim;
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
     gone.push(geo);
   }
 
   const ROOM = 420;
-  const stands = models.map(m => {
-    const geo = new THREE.InstancedBufferGeometry();
-    geo.index = m.geometry.index;
-    for (const [k, v] of Object.entries(m.geometry.attributes)) geo.setAttribute(k, v);
+  /** Which trees one draw has. Only the places in it that changed are sent to the card. */
+  const roll = (geo: THREE.BufferGeometry, treeName: string, kindName: string) => {
     const tree = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 4), 4).setUsage(THREE.DynamicDrawUsage);
     const kind = new THREE.InstancedBufferAttribute(new Float32Array(ROOM * 3), 3).setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute('aTree', tree);
-    geo.setAttribute('aKind', kind);
-    geo.instanceCount = 0;
-    const mesh = new THREE.Mesh(geo, leafMaterial);
-    mesh.frustumCulled = false;
-    mesh.matrixAutoUpdate = false;
-    mesh.receiveShadow = false;
-    mesh.castShadow = q.cast && !m.small;
-    mesh.customDepthMaterial = shadowMaterial;
-    const stand = { mesh, geo, tree, kind, count: 0, casts: 0 };
-    // Only the first of them, which are the nearest to the car, are drawn into the shadows.
-    mesh.onBeforeShadow = () => {
-      geo.instanceCount = stand.casts;
+    geo.setAttribute(treeName, tree);
+    geo.setAttribute(kindName, kind);
+    const who = new Int32Array(ROOM).fill(-1);
+    let lo = ROOM;
+    let hi = 0;
+    const r = {
+      count: 0,
+      /** The first of them, which are not behind the eye. */
+      ahead: 0,
+      /** And those after which there are only ones behind and too far off for a mirror. */
+      close: 0,
+      add(i: number, size: number) {
+        if (r.count >= ROOM) return;
+        const k = r.count++;
+        if (who[k] === i) return;
+        who[k] = i;
+        const p = list[i];
+        tree.setXYZW(k, p.x, p.y, p.z, size);
+        kind.setXYZ(k, Math.cos(p.yaw), Math.sin(p.yaw), p.tone);
+        lo = Math.min(lo, k);
+        hi = k + 1;
+      },
+      send() {
+        if (hi <= lo) return;
+        tree.addUpdateRange(lo * 4, (hi - lo) * 4);
+        kind.addUpdateRange(lo * 3, (hi - lo) * 3);
+        tree.needsUpdate = kind.needsUpdate = true;
+        lo = ROOM;
+        hi = 0;
+      }
     };
-    mesh.onAfterShadow = () => {
-      geo.instanceCount = stand.count;
+    return r;
+  };
+  /** Where the trees were last sorted from, and which way was forward. */
+  const last = new THREE.Vector3(1e9, 0, 0);
+  const forward = new THREE.Vector3();
+  const seen = new THREE.Vector3();
+  /** Metres behind the eye at which a tree counts as behind: its crown, and how far the eye may move before they are sorted again. */
+  const BACK = 18;
+  /** Whether nothing behind can be in a camera's picture: every corner of it looks forward. */
+  const onward = (c: THREE.Camera): boolean => {
+    const e = c.projectionMatrix.elements;
+    seen.copy(forward).transformDirection(c.matrixWorldInverse);
+    const x = c.matrixWorld.elements[12] - last.x;
+    const z = c.matrixWorld.elements[14] - last.z;
+    return x * forward.x + z * forward.z > -5 && -seen.z > (Math.abs(seen.x) * (1 + Math.abs(e[8]))) / e[0] + (Math.abs(seen.y) * (1 + Math.abs(e[9]))) / e[5];
+  };
+  const stands = models.map(m => {
+    const make = (from: number, count: number) => {
+      const geo = new THREE.InstancedBufferGeometry();
+      geo.index = m.geometry.index;
+      for (const [k, v] of Object.entries(m.geometry.attributes)) geo.setAttribute(k, v);
+      geo.setDrawRange(from, count);
+      geo.instanceCount = 0;
+      const shown = roll(geo, 'aTree', 'aKind');
+      const mesh = new THREE.Mesh(geo, leafMaterial);
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+      mesh.visible = false;
+      mesh.onBeforeRender = (r, _s, camera) => {
+        // In a mirror every tree is a light one.
+        geo.instanceCount = aim(r) ? (from ? shown.close : 0) : onward(camera) ? shown.ahead : shown.count;
+      };
+      group.add(mesh);
+      gone.push(geo);
+      return { mesh, geo, shown };
     };
-    group.add(mesh);
-    gone.push(geo, m.geometry);
-    return stand;
+    gone.push(m.geometry);
+    const full = make(0, m.light);
+    const light = make(m.light, m.geometry.index!.count - m.light);
+    // Shadows are always the light copy's, near trees and all, from a list of their own.
+    const casts = roll(light.geo, 'aCast', 'aCastKind');
+    light.mesh.customDepthMaterial = shadowMaterial;
+    light.mesh.onBeforeShadow = () => {
+      light.geo.instanceCount = casts.count;
+    };
+    return { full, light, casts, throws: q.cast && !m.small };
   });
 
-  const last = new THREE.Vector3(1e9, 0, 0);
   /** Where the shadows were last cast round: a camera can stand still while the car goes by. */
   const lit = new THREE.Vector3(1e9, 0, 0);
   let lastReach = 0;
+  let fine = -1;
+  /** The trees within reach, those behind the eye from the far end back. */
+  const found = new Int32Array(list.length);
+  const seek = (at: THREE.Vector3, reach: number, each: (i: number) => void): void => {
+    for (let a = Math.floor((at.x - reach) / CELL); a <= Math.floor((at.x + reach) / CELL); a++) {
+      for (let b = Math.floor((at.z - reach) / CELL); b <= Math.floor((at.z + reach) / CELL); b++) {
+        const cell = cells.get((a + 5000) * 20000 + b + 5000);
+        if (cell) for (const i of cell) {
+          if (Math.hypot(list[i].x - at.x, list[i].z - at.z) < reach) each(i);
+        }
+      }
+    }
+  };
+  const rowAt = list.map(rowOf);
+  const sizeOf = (i: number): number => list[i].tall / models[rowAt[i]].h;
   return {
     group,
-    update(eye, lens, centre) {
+    update(eye, lens, centre, detail = 1) {
+      // A little each frame: a step in it would show every tree in between changing at once.
+      const want = clamp(detail, 0.6, 1);
+      fine = fine < 0 ? want : fine + clamp(want - fine, -0.004, 0.004);
       // A long lens brings the far trees near.
-      range.value = q.near * clamp(lens, 0.8, 2.4);
-      if (Math.hypot(eye.x - last.x, eye.z - last.z) < 4 && Math.abs(range.value - lastReach) < 5 && (!centre || Math.hypot(centre.x - lit.x, centre.z - lit.z) < 6)) return;
-      if (centre) lit.copy(centre);
+      reach = q.near * clamp(lens, 0.8, 2.4) * fine;
+      if (Math.hypot(eye.x - last.x, eye.z - last.z) < 4 && Math.abs(reach - lastReach) < 5 && (!centre || Math.hypot(centre.x - lit.x, centre.z - lit.z) < 6)) return;
       last.copy(eye);
-      lastReach = range.value;
-      const reach = range.value + 8;
-      const found: [boolean, number][] = [];
-      for (let a = Math.floor((eye.x - reach) / CELL); a <= Math.floor((eye.x + reach) / CELL); a++) {
-        for (let b = Math.floor((eye.z - reach) / CELL); b <= Math.floor((eye.z + reach) / CELL); b++) {
-          for (const i of cells.get((a + 5000) * 20000 + b + 5000) ?? []) {
-            const p = list[i];
-            if (Math.hypot(p.x - eye.x, p.z - eye.z) < reach) found.push([centre !== null && Math.hypot(p.x - centre.x, p.z - centre.z) < CAST, i]);
-          }
-        }
+      lastReach = reach;
+      // The shadows are looked for ahead of the car, which is forward for every camera that follows it.
+      if (centre) forward.set(centre.x - eye.x, 0, centre.z - eye.z).normalize();
+      for (const s of stands) s.full.shown.count = s.light.shown.count = s.casts.count = 0;
+      if (centre) {
+        lit.copy(centre);
+        seek(centre, CAST, i => {
+          const s = stands[rowAt[i]];
+          if (s.throws) s.casts.add(i, sizeOf(i));
+        });
       }
-      for (const s of stands) s.count = s.casts = 0;
-      for (const casting of [true, false]) {
-        for (const [c, i] of found) {
-          if (c !== casting) continue;
-          const p = list[i];
-          const row = rowOf(p);
-          const s = stands[row];
-          if (s.count >= ROOM) continue;
-          s.tree.setXYZW(s.count, p.x, p.y, p.z, p.tall / models[row].h);
-          s.kind.setXYZ(s.count, Math.cos(p.yaw), Math.sin(p.yaw), p.tone);
-          s.count++;
-          if (casting) s.casts++;
+      let front = 0;
+      let back = list.length;
+      seek(eye, reach + 10, i => {
+        const p = list[i];
+        if ((p.x - eye.x) * forward.x + (p.z - eye.z) * forward.z < -BACK) found[--back] = i;
+        else found[front++] = i;
+      });
+      const off = (i: number): number => Math.hypot(list[i].x - eye.x, list[i].z - eye.z);
+      const near = reach * MID + 10;
+      const past = reach * MID * 0.8 - 10;
+      // Everything the picture itself needs first, so that it can leave out the rest.
+      for (let k = 0; k < front; k++) {
+        const i = found[k];
+        const away = off(i);
+        if (away < near) stands[rowAt[i]].full.shown.add(i, sizeOf(i));
+        if (away > past) stands[rowAt[i]].light.shown.add(i, sizeOf(i));
+      }
+      for (const s of stands) for (const { shown } of [s.full, s.light]) shown.ahead = shown.count;
+      for (let k = 0; k < front; k++) if (off(found[k]) <= past) stands[rowAt[found[k]]].light.shown.add(found[k], sizeOf(found[k]));
+      for (const mirrored of [true, false]) {
+        for (let k = back; k < list.length; k++) {
+          const i = found[k];
+          const away = off(i);
+          // A mirror hangs a little way from the eye the trees are sorted round.
+          if (away < reach * 0.5 + 16 !== mirrored) continue;
+          if (away < near) stands[rowAt[i]].full.shown.add(i, sizeOf(i));
+          stands[rowAt[i]].light.shown.add(i, sizeOf(i));
         }
+        if (mirrored) for (const s of stands) s.light.shown.close = s.light.shown.count;
       }
       for (const s of stands) {
-        s.geo.instanceCount = s.count;
-        s.mesh.visible = s.count > 0;
-        s.tree.needsUpdate = s.kind.needsUpdate = true;
+        s.casts.send();
+        for (const o of [s.full, s.light]) o.shown.send();
+        s.full.mesh.visible = s.full.shown.count > 0;
+        s.light.mesh.castShadow = s.casts.count > 0;
+        s.light.mesh.visible = s.light.shown.count > 0 || s.casts.count > 0;
       }
     },
     dispose() {

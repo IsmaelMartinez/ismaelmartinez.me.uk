@@ -14,6 +14,7 @@ const CAREER = 'arcade-gp-career';
 const LAPS = 'arcade-gp-laps-2';
 const HONOURS = 'arcade-gp-medals';
 const GHOST = 'arcade-gp-ghost-2-';
+const FINISHES = 'arcade-gp-finishes';
 const SETTINGS = 'arcade-gp-settings';
 const FORM = 'arcade-gp-form';
 
@@ -67,6 +68,16 @@ export function awardMedal(id: CircuitId, m: Medal): boolean {
   return true;
 }
 
+/** The best place taken in a race at each circuit. */
+export function bestFinishes(): Partial<Record<CircuitId, number>> {
+  const all = json<Record<string, unknown>>(read(FINISHES), {});
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => Number.isInteger(v) && (v as number) > 0));
+}
+export function offerFinish(id: CircuitId, place: number): void {
+  const all = bestFinishes();
+  if ((all[id] ?? Infinity) > place) write(FINISHES, JSON.stringify({ ...all, [id]: place }));
+}
+
 export function loadGhost(id: CircuitId): number[] | null {
   const g = json<unknown>(read(GHOST + id), null);
   return Array.isArray(g) && g.length > 40 && g.every(v => typeof v === 'number') ? (g as number[]) : null;
@@ -97,9 +108,11 @@ export interface Settings {
   shine: boolean;
   /** Set once the player has found the boost, which ends the hints about it. */
   knowsBoost: boolean;
+  /** Starts made, which ends the hint about the revs. */
+  starts: number;
 }
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false };
+export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0 };
 
 export function loadSettings(): Settings {
   const s = json<Partial<Settings>>(read(SETTINGS), {});
@@ -111,7 +124,7 @@ export function loadSettings(): Settings {
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
     line: flag(s.line, DEFAULTS.line), autoBrake: flag(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
-    autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll: oneOf(s.toll, ['none', 'tyres', 'damage'], (s as { damage?: unknown }).damage === true ? 'damage' : DEFAULTS.toll), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false)
+    autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll: oneOf(s.toll, ['none', 'tyres', 'damage'], (s as { damage?: unknown }).damage === true ? 'damage' : DEFAULTS.toll), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0
   };
 }
 export const saveSettings = (s: Settings): void => write(SETTINGS, JSON.stringify(s));

@@ -94,6 +94,8 @@ export type RaceEvent =
   | { type: 'light'; count: number }
   | { type: 'go' }
   | { type: 'jump' }
+  /** How the player got away: with the revs in the band, under it or over it. */
+  | { type: 'launch'; grade: 'perfect' | 'slow' | 'wild' }
   /** `clean` is false for a time attack lap that left the road or was reset: it counts for nothing. */
   | { type: 'lap'; car: number; time: number; best: boolean; clean: boolean }
   | { type: 'sector'; index: number; time: number; delta: number | null }
@@ -232,6 +234,9 @@ export function putOnTrack(t: Track, car: Racer, s: number, d: number): void {
 const footing: Footing = newFooting();
 
 export const LIGHT_STEP = 0.9;
+/** The revs a start wants, as a share of the way from idle to the red line. */
+export const LAUNCH = [0.45, 0.9] as const;
+export const revsOf = (c: Racer): number => (c.rpm - IDLE) / (REDLINE - IDLE);
 
 export function tickSession(s: Session, input: DriveInput, dt: number): RaceEvent[] {
   const events: RaceEvent[] = [];
@@ -243,13 +248,16 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
       s.lights = lit;
       events.push({ type: 'light', count: lit });
     }
-    me.rpm += (IDLE + (REDLINE - IDLE) * input.throttle * 0.8 - me.rpm) * Math.min(1, dt * 9);
+    // Slow enough to be caught with a key, which knows only all and nothing: held down it runs on into the red.
+    const asked = IDLE + (REDLINE - IDLE) * input.throttle;
+    me.rpm += (asked - me.rpm) * Math.min(1, dt * (asked > me.rpm ? 3.4 : 2.6));
     if (s.wait >= 1.2 + LIGHT_STEP * 5 + s.hold) {
       s.phase = 'live';
       // A start is won with the revs in the band, not by flooring it.
-      const revs = (me.rpm - IDLE) / (REDLINE - IDLE);
-      me.boost = clamp(me.boost + (revs > 0.45 && revs < 0.9 ? 0.25 : 0), 0, 1);
-      events.push({ type: 'go' });
+      const revs = revsOf(me);
+      const grade = revs <= LAUNCH[0] ? 'slow' : revs < LAUNCH[1] ? 'perfect' : 'wild';
+      if (grade === 'perfect') me.boost = clamp(me.boost + 0.25, 0, 1);
+      events.push({ type: 'go' }, { type: 'launch', grade });
     }
     return events;
   }
@@ -1086,6 +1094,14 @@ export function wonBy(s: Session): number {
 /** Seconds from one car to another, by when the follower will be where the leader is. */
 export function timeGap(s: Session, ahead: number, behind: number): number {
   return (s.cars[ahead].dist - s.cars[behind].dist) / Math.max(20, s.cars[behind].vx);
+}
+
+/** What part of the lap has gone by at the end of each sector, for a car that drives this profile. */
+export function sectorShares(t: Track, v: Float32Array): number[] {
+  const ends = Array.from({ length: SECTORS }, () => 0);
+  for (let i = 0; i < t.n; i++) ends[Math.min(SECTORS - 1, Math.floor((i / t.n) * SECTORS))] += 1 / v[i];
+  for (let k = 1; k < SECTORS; k++) ends[k] += ends[k - 1];
+  return ends.map(e => e / ends[SECTORS - 1]);
 }
 
 /**

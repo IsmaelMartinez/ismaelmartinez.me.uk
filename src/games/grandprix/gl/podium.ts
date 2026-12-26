@@ -1,0 +1,354 @@
+/**
+ * The ceremony: three steps across the start straight, the first three on them
+ * with their cups, the player's car parked in front and their teams at the foot
+ * of it, under paper in the winner's colours. Everything stands in the podium's
+ * own metres: x to the right of whoever is looking, z towards them.
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createTroupe, type Figure, type P3 } from './figure';
+import { SPONSOR } from './livery';
+import type { Racer } from '../race';
+import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
+import { DS, groundY, sampleAt, type Track } from '../track';
+import { clamp } from '../../engine/math';
+
+/** How far past the line it stands: clear of the gantry, with a straight behind it either way. */
+const AT = 46;
+/** Winner, second, third: where each step is, how high and how wide. */
+const STEPS = [{ x: 0, h: 1.12, w: 1.9 }, { x: -1.95, h: 0.8, w: 2 }, { x: 1.95, h: 0.56, w: 2 }] as const;
+const DEEP = 1.5;
+/** Where the player's car stands, whichever step the player is on: side on, its nose to the left. */
+const CAR = { x: 0.35, z: 3.1 } as const;
+/** Seconds in at which the cup goes up. */
+const LIFT = 1.5;
+const FANS = 14;
+
+const smooth = (a: number, b: number, v: number): number => {
+  const q = clamp((v - a) / (b - a), 0, 1);
+  return q * q * (3 - 2 * q);
+};
+/** The same every time, so that nobody trembles. */
+const hash = (n: number): number => {
+  const v = Math.sin(n * 127.1 + 11.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+export interface Podium {
+  group: THREE.Group;
+  /** The field with the player's car parked here. */
+  cars: Racer[];
+  update(dt: number, eye: THREE.Vector3): void;
+  view(camera: THREE.PerspectiveCamera): void;
+  dispose(): void;
+}
+
+/** `top` is the first three, as places in `field`. `title` goes on the board behind them. */
+export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string): Podium {
+  const group = new THREE.Group();
+  const made: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(o: T): T => {
+    made.push(o);
+    return o;
+  };
+  const i0 = Math.round(AT / DS);
+  // Faces whichever way along the road has the sun on their faces.
+  const way = t.tx[i0] * sun.x + t.tz[i0] * sun.z > 0 ? 1 : -1;
+  const face = Math.atan2(t.tz[i0] * way, t.tx[i0] * way);
+  group.position.set(t.x[i0], groundY(t, AT, 0), t.z[i0]);
+  group.rotation.y = Math.PI / 2 - face;
+  group.updateMatrixWorld();
+  /** The road under a place here, in the podium's own height. */
+  const floor = (x: number, z: number): number => groundY(t, AT + way * z, -way * x) - group.position.y;
+
+  const s = AT + way * CAR.z;
+  const p = group.localToWorld(new THREE.Vector3(CAR.x, 0, CAR.z));
+  const cars = field.map((c, k) => (k === mine ? parked(c, p.x, groundY(t, s, -way * CAR.x), p.z, face + Math.PI / 2, s, -way * CAR.x) : c));
+
+  const team = (k: number): TeamId => field[top[k] ?? top[0]].entry.team;
+  const solid = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
+    const o = new THREE.Mesh(keep(g), m);
+    o.castShadow = o.receiveShadow = true;
+    group.add(o);
+    return o;
+  };
+
+  // ---- the steps ------------------------------------------------------------
+  const white = keep(new THREE.MeshStandardMaterial({ color: 0xcfccc2, roughness: 0.55 }));
+  const red = keep(new THREE.MeshStandardMaterial({ color: 0xa3150f, roughness: 0.92 }));
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const base = 0.7;
+  solid(mergeGeometries(STEPS.map(s => box(s.w - 0.02, s.h + base, DEEP, s.x, (s.h - base) / 2, 0)))!, white);
+  // Carpet on the treads, and out over the road in front.
+  solid(mergeGeometries([...STEPS.map(s => box(s.w - 0.02, 0.03, DEEP + 0.03, s.x, s.h + 0.012, 0))])!, red);
+  const rug = new THREE.PlaneGeometry(6.4, 1.5, 1, 6).rotateX(-Math.PI / 2).translate(0, 0, DEEP / 2 + 0.72);
+  const rp = rug.getAttribute('position');
+  for (let k = 0; k < rp.count; k++) rp.setY(k, floor(rp.getX(k), rp.getZ(k)) + 0.02);
+  solid(rug, red).castShadow = false;
+
+  const print = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    draw(canvas.getContext('2d')!);
+    const tex = keep(new THREE.CanvasTexture(canvas));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  };
+  const FONT = '"Arial Black", "Helvetica Neue", Impact, sans-serif';
+  const fit = (c: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, room: number): void => {
+    c.save();
+    c.font = `italic 900 ${size}px ${FONT}`;
+    c.translate(x, y);
+    c.scale(Math.min(1.05, room / c.measureText(s).width), 1);
+    c.fillText(s, 0, 0);
+    c.restore();
+  };
+  const figures = print(768, 256, c => {
+    c.fillStyle = '#efece2';
+    c.fillRect(0, 0, 768, 256);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    ['#c99a1c', '#8d949c', '#a8683a'].forEach((ink, k) => {
+      c.fillStyle = ink;
+      fit(c, String(k + 1), 128 + k * 256, 136, 230, 220);
+    });
+  });
+  const numbers = STEPS.map((s, k) => {
+    const h = Math.min(0.62, s.h - 0.06);
+    const g = new THREE.PlaneGeometry(h, h).translate(s.x, s.h - 0.03 - h / 2, DEEP / 2 + 0.006);
+    const uv = g.getAttribute('uv');
+    for (let q = 0; q < 4; q++) uv.setX(q, (uv.getX(q) + k) / 3);
+    return g;
+  });
+  solid(mergeGeometries(numbers)!, keep(new THREE.MeshStandardMaterial({ map: figures, roughness: 0.55 }))).castShadow = false;
+
+  // ---- the board behind them --------------------------------------------------
+  const WIDE = 8.4;
+  const TALL = 3.5;
+  const winner = TEAMS[team(0)];
+  const board = print(1536, 640, c => {
+    c.fillStyle = '#1b3263';
+    c.fillRect(0, 0, 1536, 640);
+    c.save();
+    c.transform(1, 0, -0.35, 1, 0, 0);
+    [winner.base, winner.second, '#f1efe8'].forEach((ink, k) => {
+      c.fillStyle = ink;
+      c.fillRect(1390 + k * 86, -10, 62, 660);
+      c.fillRect(-60 + k * 86, -10, 62, 660);
+    });
+    c.restore();
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#f1efe8';
+    fit(c, 'GRAND PRIX', 768, 78, 84, 720);
+    c.fillStyle = '#f3c21b';
+    fit(c, title.toUpperCase(), 768, 176, 96, 860);
+    // The backers, over and over, as behind any podium.
+    const names = Object.values(SPONSOR).map(p => p[0]).filter((n, k, all) => all.indexOf(n) === k);
+    for (let row = 0; row < 5; row++) for (let q = 0; q < 4; q++) {
+      c.fillStyle = (row + q) % 2 ? '#8fa3cc' : '#f1efe8';
+      fit(c, names[(row * 3 + q) % names.length], 408 + q * 240 + (row % 2) * 40 - 20, 292 + row * 74, 34, 190);
+    }
+  });
+  const back = -DEEP / 2 - 0.55;
+  const panel = solid(new THREE.PlaneGeometry(WIDE, TALL).translate(0, 0.62 + TALL / 2, back + 0.07), keep(new THREE.MeshStandardMaterial({ map: board, roughness: 0.7 })));
+  panel.castShadow = false;
+  const dark = keep(new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.5, metalness: 0.5 }));
+  solid(mergeGeometries([
+    box(WIDE + 0.16, TALL + 0.16, 0.1, 0, 0.62 + TALL / 2, back),
+    ...[-WIDE / 2, -WIDE / 6, WIDE / 6, WIDE / 2].flatMap(x => [box(0.1, 4.8, 0.1, x, 1.7, back - 0.1), box(0.08, 0.08, 1.5, x, 0.12, back - 0.8)])
+  ])!, dark);
+
+  // ---- cups and a wreath --------------------------------------------------------
+  const P = (list: number[][]): THREE.Vector2[] => list.map(([x, y]) => new THREE.Vector2(x, y));
+  const cup = (h: number): THREE.BufferGeometry => {
+    const bowl = new THREE.LatheGeometry(P([[0, 0], [0.34, 0], [0.34, 0.07], [0.27, 0.1], [0.1, 0.16], [0.07, 0.26], [0.1, 0.36], [0.24, 0.44], [0.33, 0.6], [0.36, 0.86], [0.41, 1], [0.38, 1], [0.32, 0.84], [0.2, 0.52], [0, 0.5]].map(([x, y]) => [x * h, y * h])), 28);
+    const ears = [-1, 1].map(s => new THREE.TorusGeometry(0.17 * h, 0.026 * h, 8, 18, Math.PI * 1.25).rotateZ(s > 0 ? -Math.PI * 0.6 : Math.PI * 0.35).translate(s * 0.37 * h, 0.7 * h, 0));
+    return mergeGeometries([bowl, ...ears])!;
+  };
+  const metal = (hex: number): THREE.Material => keep(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.2, metalness: 0.86 }));
+  const cups = [solid(cup(0.56), metal(0xffc64a)), solid(cup(0.36), metal(0xe8ecf2)), solid(cup(0.36), metal(0xd98a4e))];
+  const leaves: THREE.BufferGeometry[] = [];
+  for (let k = 0; k < 64; k++) {
+    // Overlapping leaves round a ring that lies on the shoulders and hangs down the chest.
+    const a = (k / 64) * Math.PI * 2;
+    const g = new THREE.SphereGeometry(0.052, 6, 4).scale(1.5, 0.5, 0.8).rotateY(hash(k) * 1.2 - 0.6).rotateX(k * 2.4);
+    const drop = (1 - Math.cos(a)) / 2;
+    g.rotateZ(Math.atan2(Math.cos(a), -Math.sin(a) * 0.7));
+    leaves.push(g.translate(Math.sin(a) * (0.17 + 0.04 * drop), -drop * 0.42, -0.08 + smooth(0, 0.5, drop) * 0.27 + (hash(k + 9) - 0.5) * 0.02));
+  }
+  const wreath = solid(mergeGeometries(leaves)!, keep(new THREE.MeshStandardMaterial({ color: 0x1f5a22, roughness: 0.6 })));
+
+  // ---- the people -----------------------------------------------------------------
+  const folk = keep(createTroupe(figure, 3 + FANS));
+  group.add(folk.mesh);
+  const wear = (n: number, id: TeamId, lid?: [string, string]): void => {
+    const paint = TEAMS[id];
+    const suit = new THREE.Color(paint.base);
+    const sum = suit.r + suit.g + suit.b;
+    if (sum > 2.2) suit.setRGB(0.62, 0.62, 0.6);
+    if (sum < 0.16) suit.addScalar(0.05);
+    const second = new THREE.Color(paint.second === paint.base ? paint.accent : paint.second);
+    if (second.r + second.g + second.b > 2.2) second.setRGB(0.62, 0.62, 0.6);
+    folk.wear(n, suit, second, lid ? new THREE.Color(lid[0]) : second, TEAM_IDS.indexOf(id));
+  };
+  top.slice(0, 3).forEach((k, n) => wear(n, field[k].entry.team, field[k].entry.driver.helmet));
+  const fans = Array.from({ length: FANS }, (_, n) => {
+    const side = n % 2 ? 1 : -1;
+    const row = Math.floor(n / 2);
+    // Mostly the winner's people, and the others on their own man's side.
+    const own = row % 3 === 2 ? 0 : n % 4 < 2 ? 0 : side < 0 ? 1 : 2;
+    wear(3 + n, team(own));
+    const x = side * (3.55 + (row % 4) * 0.72 + hash(n) * 0.2);
+    const z = 0.95 - Math.floor(row / 4) * 0.9 + (row % 4) * 0.22 + hash(n + 40) * 0.25;
+    return { x, z, y: floor(x, z), a: Math.atan2(-0.4 - z, -x * 0.9) + 0, side, beat: hash(n + 7) * 6, eager: hash(n + 23) };
+  });
+
+  // Contact under feet, which the sun cannot give those standing in the board's shade.
+  const blot = print(64, 64, c => {
+    const g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+    g.addColorStop(0, 'rgba(0,0,0,.62)');
+    g.addColorStop(0.45, 'rgba(0,0,0,.3)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+  });
+  const under = [...STEPS.map(s => [s.x, s.h + 0.034, 0]), ...fans.map(f => [f.x, f.y + 0.025, f.z])].map(([x, y, z]) => new THREE.PlaneGeometry(0.95, 0.8).rotateX(-Math.PI / 2).translate(x, y, z));
+  solid(mergeGeometries(under)!, keep(new THREE.MeshBasicMaterial({ map: blot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).castShadow = false;
+
+  // ---- paper ------------------------------------------------------------------------
+  const PAPER = 340;
+  const flakes = new THREE.InstancedBufferGeometry();
+  const card = keep(new THREE.PlaneGeometry(0.055, 0.085));
+  flakes.index = card.index;
+  flakes.setAttribute('position', card.getAttribute('position'));
+  const seeds = new Float32Array(PAPER * 4);
+  const inks = new Float32Array(PAPER * 3);
+  const palette = [winner.base, winner.second, '#f3c21b', '#f1efe8'].map(q => new THREE.Color(q));
+  for (let k = 0; k < PAPER; k++) {
+    seeds.set([hash(k), hash(k + 300), hash(k + 600), hash(k + 900)], k * 4);
+    const ink = palette[k % 4];
+    inks.set([ink.r + 0.03, ink.g + 0.03, ink.b + 0.03], k * 3);
+  }
+  flakes.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
+  flakes.setAttribute('aInk', new THREE.InstancedBufferAttribute(inks, 3));
+  flakes.instanceCount = PAPER;
+  const clock = { value: 0 };
+  const paper = new THREE.Mesh(keep(flakes), keep(new THREE.ShaderMaterial({
+    name: 'confetti', side: THREE.DoubleSide, uniforms: { clock },
+    vertexShader: /* glsl */ `
+      attribute vec4 aSeed; attribute vec3 aInk; uniform float clock; varying vec3 vInk;
+      void main() {
+        float speed = 0.8 + aSeed.w * 0.55;
+        // Each falls, and is thrown again from above; none is there before the cup goes up.
+        float run = clock - aSeed.y * 1.8;
+        float y = 5.6 + aSeed.z * 2.6 - mod(run, 7.0 + aSeed.y * 4.0) * speed;
+        vec3 turn = vec3(run * (1.6 + aSeed.x * 2.0), run * (0.7 + aSeed.z), aSeed.w * 6.0);
+        vec3 c = cos(turn), s = sin(turn);
+        vec3 p = position;
+        p.yz = mat2(c.x, s.x, -s.x, c.x) * p.yz;
+        p.xz = mat2(c.y, s.y, -s.y, c.y) * p.xz;
+        vec3 at = vec3((aSeed.x - 0.5) * 13.0 + sin(run * 1.3 + aSeed.z * 9.0) * 0.35, y, (aSeed.z - 0.35) * 8.0 + cos(run * 1.1) * 0.3);
+        // The two sides catch the light differently.
+        vInk = aInk * (0.55 + 0.75 * abs(c.x * c.y));
+        float there = step(0.0, run) * step(0.02, y);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(at + p * there, 1.0);
+      }`,
+    fragmentShader: 'varying vec3 vInk; void main() { gl_FragColor = vec4(vInk, 1.0); }'
+  })));
+  paper.frustumCulled = false;
+  group.add(paper);
+
+  let time = 0;
+  const eyeHere = new THREE.Vector3();
+  const spot = new THREE.Vector3();
+  const goal = new THREE.Vector3();
+  return {
+    group, cars,
+    update(dt, eye) {
+      time += dt;
+      clock.value = time - LIFT - 0.25;
+      const breath = (n: number): number => Math.sin(time * 1.5 + n * 2.1) * 0.006;
+      // The winner: from the chest to over the head with both hands, and there it stays, shaken a little.
+      {
+        const { h } = STEPS[0];
+        const up = smooth(LIFT, LIFT + 0.75, time);
+        const shake = up * (Math.sin(time * 3.4) * 0.035 + Math.sin(time * 1.3) * 0.02);
+        const y = h + 1.16 + up * 0.8 + shake;
+        const z = 0.36 - up * 0.2;
+        const grip = 0.17;
+        folk.pose(0, { x: 0, y: h + 0.02, z: 0, a: Math.PI / 2, hip: 0.935 + breath(0), lean: 0.02 - up * 0.07, step: 0, run: 0, left: [grip, y, z], right: [-grip, y, z], look: up > 0.5 ? [Math.sin(time * 0.5) * 2, h + 2.4, 6] : [0, h + 1, 3] });
+        cups[0].position.set(0, y - 0.06, z + 0.03);
+        wreath.position.set(0, h + 1.49, -0.012);
+      }
+      for (const n of [1, 2]) {
+        const s = STEPS[n];
+        const out = n === 1 ? -1 : 1;
+        if (!top[n] && top[n] !== 0) {
+          folk.pose(n, { x: 0, y: -50, z: 0, a: 0, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null });
+          cups[n].visible = false;
+          continue;
+        }
+        const up = smooth(LIFT + 0.9 + n * 0.5, LIFT + 1.5 + n * 0.5, time);
+        const high = s.h + 1.1 + up * 0.78 + up * Math.sin(time * 2.1 + n) * 0.03;
+        // The cup in the outer hand; the other waves once the cup is up.
+        const wave = up * (0.5 + 0.5 * Math.sin(time * 0.45 + n * 2));
+        const cupAt: P3 = [s.x + out * (0.16 + up * 0.2), high, 0.32 - up * 0.12];
+        const free: P3 = [s.x - out * (0.27 + Math.sin(time * 5) * 0.07 * wave), s.h + 1.0 + wave * 0.75, 0.24];
+        folk.pose(n, { x: s.x, y: s.h + 0.02, z: 0, a: Math.PI / 2, hip: 0.93 + breath(n), lean: 0.02, step: 0, run: 0, left: out > 0 ? cupAt : free, right: out > 0 ? free : cupAt, look: time < LIFT + 1.4 ? [0, 2.6, 0.6] : [out * -1, s.h + 1.6, 7] });
+        cups[n].position.set(cupAt[0], cupAt[1] - 0.02, cupAt[2] + 0.02);
+      }
+      fans.forEach((f, n) => {
+        // Hands up when the cup goes up, clapping over their heads or punching the air, each in their own time.
+        const roar = smooth(LIFT - 0.2 + f.eager * 0.5, LIFT + 0.4 + f.eager * 0.6, time);
+        const cycle = time * (5.2 + f.eager) + f.beat;
+        const hop = roar * Math.max(0, Math.sin(cycle * 0.5)) * 0.05 * f.eager;
+        const beat = Math.sin(cycle) * 0.5 + 0.5;
+        const [cos, sin] = [Math.cos(f.a), Math.sin(f.a)];
+        const put = (ahead: number, y: number, left: number): P3 => [f.x + cos * ahead + sin * left, f.y + y + hop, f.z + sin * ahead - cos * left];
+        const claps = n % 3 !== 0;
+        const gap = 0.05 + beat * 0.17;
+        const y = 1.12 + roar * (0.66 + f.eager * 0.12);
+        folk.pose(3 + n, {
+          x: f.x, y: f.y + hop, z: f.z, a: f.a, hip: 0.93 - roar * 0.02 * beat + breath(n), lean: 0.03, step: 0, run: 0,
+          left: put(0.34, claps ? y : 1.05, claps ? gap : 0.2), right: put(0.32, claps ? y : y + 0.16 * beat, claps ? -gap : -0.24), look: [0, 2.7, 0.2]
+        });
+      });
+      folk.flush(group.worldToLocal(eyeHere.copy(eye)));
+    },
+    view(camera) {
+      // One long move in, which comes to rest and then only breathes.
+      const u = 1 - Math.exp(-time / 2.6);
+      const a = -0.5 + u * 0.4 + Math.sin(time * 0.16) * 0.13 * u;
+      const far = 16.5 - u * 4.7;
+      group.localToWorld(spot.set(Math.sin(a) * far, 3.5 - u * 1.15, Math.cos(a) * far));
+      // Aimed low, so that the car stands clear of the names along the foot of the screen.
+      group.localToWorld(goal.set(0, 0.7, 0.4));
+      camera.up.set(0, 1, 0);
+      camera.position.copy(spot);
+      camera.lookAt(goal);
+      // Ten metres across whatever the screen: a phone held upright needs the wider lens.
+      camera.fov = clamp((Math.atan(6 / (far - 0.6) / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 74);
+      camera.near = 0.5;
+      camera.updateProjectionMatrix();
+    },
+    dispose() {
+      for (const o of made) o.dispose();
+    }
+  };
+}
+
+/** Where a car stands at its own crew's feet, for being looked at. */
+export function atBox(t: Track, c: Racer, u: number, d: number): Racer {
+  const s = (u + t.length) % t.length;
+  const tx = sampleAt(t, t.tx, s);
+  const tz = sampleAt(t, t.tz, s);
+  return parked(c, sampleAt(t, t.x, s) - tz * d, groundY(t, s, d), sampleAt(t, t.z, s) + tx * d, Math.atan2(tz, tx), s, d);
+}
+
+const parked = (c: Racer, x: number, y: number, z: number, a: number, s: number, d: number): Racer => ({
+  ...c, x, y, z, a, place: { i: Math.floor(s / DS), s, d },
+  vx: 0, vy: 0, r: 0, ax: 0, ay: 0, steer: 0, wheel: 0, lock: 0, spin: 0, slide: 0, scrub: 0, throttle: 0, brake: 0, boosting: false, surface: 'road', pit: null
+});

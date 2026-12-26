@@ -1,0 +1,128 @@
+/** @vitest-environment jsdom */
+import { describe, expect, it } from 'vitest';
+import { createHud } from '../../src/games/grandprix/hud';
+import { lapClock } from '../../src/games/grandprix/pace';
+import { createSession, LAUNCH, revsOf, sectorShares, specFor, tickSession, TRACE_STEP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { profileTime, speedProfile } from '../../src/games/grandprix/car';
+import { canClimb, canDrop, entriesOf, honours, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, type Career } from '../../src/games/grandprix/season';
+import { podiumCard, results } from '../../src/games/grandprix/screens';
+import { STRINGS } from '../../src/games/grandprix/strings';
+import { buildTrack, DS } from '../../src/games/grandprix/track';
+
+const DT = 1 / 120;
+const monza = buildTrack('monza');
+const finish = (first: string[], c: Career): string[] => [...first, ...Object.keys(c.seats).filter(id => !first.includes(id))];
+
+describe('a duel as the player is told about it', () => {
+  const lose = (c: Career, times: number) => {
+    c.rival = rivalChoices(c)[0];
+    let last;
+    const foe = c.rival;
+    for (let k = 0; k < times; k++) last = recordRound(c, finish([foe, 'you'], c));
+    return last!;
+  };
+  it('says that it is settled even when the last team has nowhere to send anyone', () => {
+    const c = newCareer();
+    expect(canDrop(c)).toBe(false);
+    expect(lose(c, 1)).toMatchObject({ settled: false, score: -1, seat: null });
+    c.duel = 0;
+    const foe = c.rival!;
+    const end = lose(c, 2);
+    expect(end).toMatchObject({ settled: true, score: -2, seat: null });
+    expect(c).toMatchObject({ rival: null, duel: 0, seats: { you: 'faenza' } });
+    const rows = finish([foe, 'you'], c).map(id => ({ id, team: c.seats[id], value: '' }));
+    const said = results(STRINGS.en, 'monza', rows, foe, end, c, []).querySelector('.gp-duel')!;
+    expect(said.textContent).toContain('Faenza keeps you');
+    expect(said.querySelectorAll('.theirs')).toHaveLength(2);
+  });
+  it('names the car that one more win brings', () => {
+    const c = newCareer();
+    const foe = (c.rival = rivalChoices(c)[0]);
+    const round = recordRound(c, finish(['you', foe], c));
+    const rows = finish(['you', foe], c).map(id => ({ id, team: c.seats[id], value: '' }));
+    expect(results(STRINGS.en, 'monza', rows, foe, round, c, []).querySelector('.gp-duel')!.textContent).toMatch(/you 1, .* 0\. Beat .* once more and the Emerald is yours/);
+    expect(canClimb(c)).toBe(true);
+  });
+  it('reads a career saved before poles were counted, and starts each year from none', () => {
+    const old = newCareer();
+    delete old.poles;
+    const c = parseCareer(JSON.stringify(old))!;
+    expect(honours(c)).toEqual({ wins: 0, podiums: 0, poles: 0 });
+    c.poles = 3;
+    recordRound(c, finish(['you'], c));
+    expect(honours(c)).toEqual({ wins: 1, podiums: 1, poles: 3 });
+    expect(honours(nextSeason(c))).toEqual({ wins: 0, podiums: 0, poles: 0 });
+  });
+  it('puts the winner between the other two', () => {
+    const first = [{ id: 'serra', team: 'albion' as const }, { id: 'you', team: 'faenza' as const }, { id: 'keller', team: 'verdant' as const }];
+    const card = podiumCard(STRINGS.en, 'monza', first, false);
+    expect([...card.querySelectorAll('li strong')].map(q => q.textContent)).toEqual(['You', 'Arlindo Serra', 'Mats Keller']);
+  });
+});
+
+describe('the start', () => {
+  const start = (gas: (s: Session) => number): { grade: string; boost: number } => {
+    const s = createSession(monza, { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-4), difficulty: 'rookie', seed: 3 });
+    const events: RaceEvent[] = [];
+    const before = s.cars[s.player].boost;
+    for (let k = 0; k < 3000 && s.phase === 'grid'; k++) events.push(...tickSession(s, { steer: 0, throttle: gas(s), brake: 0, boost: false }, DT));
+    const e = events.find(q => q.type === 'launch') as { grade: string };
+    return { grade: e.grade, boost: s.cars[s.player].boost - before };
+  };
+  it('rewards revs held in the band, with a key as well as a pedal', () => {
+    // A key knows all or nothing, so it is tapped.
+    const key = start(s => (revsOf(s.cars[s.player]) < 0.68 ? 1 : 0));
+    expect(key.grade).toBe('perfect');
+    expect(key.boost).toBeCloseTo(0.25, 2);
+    expect(start(() => (LAUNCH[0] + LAUNCH[1]) / 2).grade).toBe('perfect');
+  });
+  it('gives nothing for sleeping or for flooring it', () => {
+    expect(start(() => 0)).toEqual({ grade: 'slow', boost: 0 });
+    expect(start(() => 1)).toEqual({ grade: 'wild', boost: 0 });
+  });
+});
+
+describe('the lap against the clock', () => {
+  it('knows when the best lap came by any point', () => {
+    // A lap at an even fifty metres a second.
+    const trace: number[] = [];
+    for (let t = 0; t * 50 < monza.length; t += TRACE_STEP) {
+      const i = Math.min(monza.n - 1, Math.round((t * 50) / DS));
+      trace.push(monza.x[i], monza.y[i], monza.z[i], 0);
+    }
+    const at = lapClock(monza, trace);
+    for (const s of [100, 1500, 4000, monza.length - 100]) expect(Math.abs(at(s) - s / 50)).toBeLessThan(0.15);
+  });
+  it('divides a lap into sectors that add up', () => {
+    const v = speedProfile(monza, specFor('albion', false));
+    const shares = sectorShares(monza, v);
+    expect(shares).toHaveLength(3);
+    expect(shares[2]).toBeCloseTo(1, 6);
+    expect(shares[0]).toBeGreaterThan(0.2);
+    expect(shares[1]).toBeGreaterThan(shares[0]);
+    expect(profileTime(monza, v) * shares[0]).toBeGreaterThan(15);
+  });
+});
+
+describe('the rival on the screen', () => {
+  it('is in the chip and the tower wherever they are running', () => {
+    const c = newCareer();
+    const s = createSession(monza, { mode: 'race', laps: 3, entries: entriesOf(c), difficulty: 'rookie', seed: 1 });
+    const hud = createHud(STRINGS.en);
+    const order = [s.player, ...s.cars.map((_, k) => k).filter(k => k !== s.player)];
+    const rival = s.cars[order[15]].entry.driver;
+    hud.bind(s, rival.id, null, { duel: -1 });
+    order.forEach((k, n) => {
+      s.cars[k].position = n + 1;
+      s.cars[k].dist = 2000 - n * 60;
+      s.cars[k].vx = 60;
+    });
+    s.phase = 'live';
+    hud.update(s, 1);
+    const chip = hud.el.querySelector('.gp-foe')!;
+    expect(chip.textContent).toContain(rival.short);
+    expect(chip.textContent).toContain('+15.0');
+    expect(chip.querySelectorAll('.theirs')).toHaveLength(1);
+    expect([...hud.el.querySelectorAll('.gp-tower p')].at(-1)!.textContent).toContain(rival.short);
+  });
+});

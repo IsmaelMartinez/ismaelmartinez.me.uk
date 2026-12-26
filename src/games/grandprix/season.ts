@@ -25,6 +25,8 @@ export interface Career {
   /** Positive when the player leads the duel. */
   duel: number;
   titles: number;
+  /** Fastest in qualifying this season. Missing from careers saved before it was counted. */
+  poles?: number;
 }
 
 export interface SeatChange {
@@ -70,6 +72,9 @@ export function rivalChoices(c: Career): string[] {
 export interface RoundResult {
   points: { id: string; gained: number }[];
   duel: 'won' | 'lost' | null;
+  /** The duel as this round left it, before a settled one is wiped. */
+  score: number;
+  settled: boolean;
   seat: SeatChange | null;
 }
 
@@ -81,11 +86,15 @@ export function recordRound(c: Career, order: string[]): RoundResult {
   c.results.push(order);
   c.round++;
   let duel: RoundResult['duel'] = null;
+  let score = 0;
+  let settled = false;
   let seat: SeatChange | null = null;
   if (c.rival) {
     duel = order.indexOf(PLAYER.id) < order.indexOf(c.rival) ? 'won' : 'lost';
     c.duel += duel === 'won' ? 1 : -1;
-    if (Math.abs(c.duel) >= RIVAL_TARGET) {
+    score = c.duel;
+    settled = Math.abs(c.duel) >= RIVAL_TARGET;
+    if (settled) {
       const up = c.duel > 0;
       const from = c.seats[PLAYER.id];
       // Win and take the rival's car; lose and the team moves you down one.
@@ -100,7 +109,7 @@ export function recordRound(c: Career, order: string[]): RoundResult {
       c.rival = null;
     }
   }
-  return { points, duel, seat };
+  return { points, duel, score, settled, seat };
 }
 
 /** Whoever sits one team below takes the player's car after a lost duel. */
@@ -110,6 +119,11 @@ function downTo(c: Career): string | null {
   hit.sort((a, b) => (c.points[b[0]] ?? 0) - (c.points[a[0]] ?? 0));
   return hit[0]?.[0] ?? null;
 }
+
+/** What a duel can cost: in the last team there is nowhere to be sent. */
+export const canDrop = (c: Career): boolean => downTo(c) !== null;
+/** What it can bring: from the best car there is nothing to climb to. */
+export const canClimb = (c: Career): boolean => TEAMS[c.seats[PLAYER.id]].rank > 1;
 
 export interface Standing {
   id: string;
@@ -124,10 +138,15 @@ export function standings(c: Career): Standing[] {
     .sort((a, b) => b.points - a.points || b.wins - a.wins || TEAMS[a.team].rank - TEAMS[b.team].rank);
 }
 
+/** The player's season in three figures. */
+export const honours = (c: Career): { wins: number; podiums: number; poles: number } => ({
+  wins: c.wins[PLAYER.id] ?? 0, podiums: c.results.filter(r => r.slice(0, 3).includes(PLAYER.id)).length, poles: c.poles ?? 0
+});
+
 /** The next year: seats and titles carry over, the points do not. */
 export function nextSeason(c: Career): Career {
   const champion = standings(c)[0].id === PLAYER.id;
-  return { ...c, round: 0, points: {}, wins: {}, results: [], titles: c.titles + (champion ? 1 : 0) };
+  return { ...c, round: 0, points: {}, wins: {}, results: [], poles: 0, titles: c.titles + (champion ? 1 : 0) };
 }
 
 /** A saved career, or null when it is missing or not one this version can read. */

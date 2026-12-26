@@ -33,6 +33,18 @@ export function lapTime(t: number): string {
 }
 export const delta = (t: number): string => `${t < 0 ? '−' : '+'}${Math.abs(t).toFixed(3)}`;
 
+/** A duel at a glance: how far each side has pulled the rope. Positive is the player's. */
+export function pips(score: number, of: number): HTMLElement {
+  const dots = (n: number, cls: string): HTMLElement[] => Array.from({ length: of }, (_, k) => h('i', { class: k < n ? cls : '' }));
+  return h('span', { class: 'gp-pips', 'aria-hidden': 'true' }, dots(Math.max(0, score), 'mine'), h('b'), dots(Math.max(0, -score), 'theirs'));
+}
+
+/** Whether white reads better on it than black. */
+export const isDark = (hex: string): boolean => {
+  const v = parseInt(hex.slice(1), 16);
+  return 0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255) < 140;
+};
+
 export interface MapShape {
   d: string;
   box: string;

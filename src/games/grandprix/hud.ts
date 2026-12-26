@@ -1,28 +1,48 @@
 /** What the driver reads while driving. The DOM is built once; frames only change text and transforms that moved. */
-import { h, svg, outline, lapTime, delta, fill } from './dom';
+import { h, svg, outline, lapTime, delta, fill, isDark, pips } from './dom';
 import { IDLE, REDLINE } from './car';
 import { gapTo } from './track';
-import { timeGap, type Session } from './race';
+import { LAUNCH, revsOf, timeGap, type Session } from './race';
+import { driverById, RIVAL_TARGET } from './season';
 import { TEAMS } from './teams';
 import { WHEELS, type Part } from './damage';
 
+/** A time on the board of a session against the clock. */
+export interface Aim {
+  label: string;
+  time: number;
+  /** A medal's name, or nothing. */
+  kind?: string;
+  /** The one being driven for. */
+  on?: boolean;
+}
+export interface Billing {
+  /** What kind of session it is, where there is no place to show. */
+  title?: string;
+  aims?: Aim[];
+  /** How the duel stands. */
+  duel?: number;
+  /** Explain the start. */
+  tip?: boolean;
+}
+
 export interface Hud {
   el: HTMLElement;
-  bind(s: Session, rival: string | null, target: number | null): void;
+  bind(s: Session, rival: string | null, target: number | null, more?: Billing): void;
   /** A new time to beat, leaving what is being said alone. */
-  aim(target: number | null): void;
-  update(s: Session, now: number): void;
+  aim(target: number | null, aims?: Aim[]): void;
+  /** `live` is how far the lap is up or down on the best one at this very spot. */
+  update(s: Session, now: number, live?: number | null): void;
   say(text: string, kind?: '' | 'big' | 'good' | 'bad', last?: number): void;
   hush(): void;
   /** What to press for the boost and the pits on the device in hand. */
   keys(boost: string, pit: string): void;
-  sector(time: number, d: number | null): void;
+  sector(time: number, d: number | null, note?: string): void;
+  /** Everything but what is being said out of the picture, for the films. */
+  film(on: boolean): void;
 }
 
-const dark = (hex: string): boolean => {
-  const v = parseInt(hex.slice(1), 16);
-  return 0.3 * (v >> 16) + 0.59 * ((v >> 8) & 255) + 0.11 * (v & 255) < 140;
-};
+const LAMPS = 5;
 
 export function createHud(T: Record<string, string>): Hud {
   const put = (e: Element, v: string): void => {
@@ -33,6 +53,26 @@ export function createHud(T: Record<string, string>): Hud {
   const of = h('span');
   const pos = h('div', { class: 'pos' }, place, h('div', {}, of, lap));
   const tower = h('div', { class: 'gp-tower' });
+  const title = h('div', { class: 'gp-mode' });
+  const board = h('div', { class: 'gp-aims' });
+  // The rival, wherever they are on the road: the reason for the season is never out of sight.
+  const foe = { n: h('i'), name: h('span'), gap: h('b'), way: h('em'), duel: h('span') };
+  const chip = h('div', { class: 'gp-foe', hidden: true }, foe.n, foe.name, foe.gap, foe.way, foe.duel);
+  const line = (): { p: HTMLElement; n: HTMLElement; name: HTMLElement; gap: HTMLElement } => {
+    const n = h('i');
+    const name = h('span');
+    const gap = h('span');
+    return { p: h('p', {}, n, name, gap), n, name, gap };
+  };
+  // Where there is no room for the tower: whoever is next, and whoever is after you.
+  const next = [line(), line()];
+  const strip = h('div', { class: 'gp-strip' }, next.map(q => q.p));
+  const left = h('div', { class: 'gp-left' }, pos, title, chip, strip, board, tower);
+  const lamps = Array.from({ length: LAMPS }, () => h('i'));
+  const needle = h('i');
+  const tip = h('p', {}, T.startTip);
+  const start = h('div', { class: 'gp-start', hidden: true }, h('div', { class: 'lamps' }, lamps),
+    h('div', { class: 'band' }, h('span', { style: `left:${LAUNCH[0] * 100}%;right:${100 - LAUNCH[1] * 100}%` }), needle), tip);
   const clock = h('b');
   const best = h('span');
   const split = h('span');
@@ -62,7 +102,7 @@ export function createHud(T: Record<string, string>): Hud {
   const says = h('div', { class: 'gp-say', role: 'status' });
   const arrows = [h('i'), h('i'), h('i')];
   const close = h('div', { class: 'gp-close' }, arrows);
-  const el = h('div', { class: 'gp-hud' }, pos, tower, times, mini, dash, fit, says, close);
+  const el = h('div', { class: 'gp-hud' }, close, left, start, times, mini, dash, fit, says);
 
   let dots: SVGElement[] = [];
   let rows: { p: HTMLElement; n: HTMLElement; name: HTMLElement; gap: HTMLElement }[] = [];
@@ -72,16 +112,56 @@ export function createHud(T: Record<string, string>): Hud {
   let lit = -1;
   let splitUntil = 0;
   let clockNow = 0;
+  /** The gap to the rival over the last couple of seconds, which is what says whether it is closing. */
+  let gaps: number[] = [];
+  let off = 0;
+  const write = (q: ReturnType<typeof line>, s: Session, k: number): void => {
+    const c = s.cars[k];
+    const colour = TEAMS[c.entry.team].base;
+    put(q.n, String(c.position));
+    q.n.style.setProperty('--c', colour);
+    q.n.style.setProperty('--k', isDark(colour) ? '#fff' : '#111');
+    put(q.name, k === s.player ? T.you : c.entry.driver.short);
+    q.p.className = k === s.player ? 'me' : c.entry.driver.id === rival ? 'foe' : '';
+    put(q.gap, k === s.player ? '' : signed(apart(s, k)));
+  };
+  const signed = (g: number): string => `${g > 0 ? '−' : '+'}${Math.abs(g).toFixed(1)}`;
+  /** Seconds to another car, positive when it is ahead. */
+  const apart = (s: Session, k: number): number => (s.cars[k].dist > s.cars[s.player].dist ? timeGap(s, k, s.player) : -timeGap(s, s.player, k));
+  /** The one being driven for, by its name: a medal, the pole or the rival. With them all taken it is the player's own best. */
+  let chased: Aim | null = null;
+  const list = (aims: Aim[]): void => {
+    chased = aims.find(a => a.on) ?? null;
+    best.className = chased?.kind ?? '';
+    board.replaceChildren(...aims.map(a => h('p', { class: `${a.kind ?? ''} ${a.on ? 'on' : ''}` }, h('span', {}, a.label), h('b', {}, lapTime(a.time)))));
+  };
   return {
     el,
-    bind(s, who, aim) {
+    bind(s, who, aim, more = {}) {
       rival = who;
       target = aim;
       says.replaceChildren();
       split.textContent = '';
       slow = 0;
       const race = s.mode === 'race';
-      pos.hidden = tower.hidden = !race;
+      pos.hidden = tower.hidden = strip.hidden = !race;
+      title.hidden = race;
+      title.textContent = more.title ?? '';
+      list(more.aims ?? []);
+      gaps = [];
+      off = 0;
+      start.hidden = !race;
+      start.classList.remove('off');
+      tip.hidden = !more.tip;
+      const them = race && rival ? s.cars.findIndex(c => c.entry.driver.id === rival) : -1;
+      chip.hidden = them < 0;
+      if (them >= 0) {
+        const colour = TEAMS[s.cars[them].entry.team].base;
+        foe.n.style.setProperty('--c', colour);
+        foe.n.style.setProperty('--k', isDark(colour) ? '#fff' : '#111');
+        foe.name.textContent = driverById(rival!).short;
+        foe.duel.replaceChildren(pips(more.duel ?? 0, RIVAL_TARGET));
+      }
       fit.hidden = !s.wear;
       fit.classList.toggle('whole', !s.damage);
       const { d, box } = outline(s.track.id);
@@ -96,23 +176,35 @@ export function createHud(T: Record<string, string>): Hud {
       });
       map.append(...dots.filter((_, k) => k !== s.player), dots[s.player]);
       mini.replaceChildren(map);
-      rows = Array.from({ length: Math.min(8, s.cars.length) }, () => {
-        const n = h('i');
-        const name = h('span');
-        const gap = h('span');
-        const p = h('p', {}, n, name, gap);
-        return { p, n, name, gap };
-      });
+      rows = Array.from({ length: Math.min(8, s.cars.length) }, line);
       tower.replaceChildren(...rows.map(r => r.p));
     },
-    aim(to) {
+    aim(to, aims) {
       target = to;
+      if (aims) list(aims);
     },
-    update(s, now) {
+    film(on) {
+      el.classList.toggle('film', on);
+    },
+    update(s, now, live = null) {
       clockNow = now;
       const me = s.cars[s.player];
       put(speed, String(Math.round(Math.hypot(me.vx, me.vy) * 3.6)));
       put(gear, me.vx < 1 && s.phase === 'grid' ? 'N' : String(me.gear));
+      if (!start.hidden) {
+        if (s.phase === 'grid') {
+          off = now;
+          lamps.forEach((q, k) => q.classList.toggle('on', k < s.lights));
+          const v = Math.min(1, Math.max(0, revsOf(me)));
+          needle.style.left = `${(v * 100).toFixed(1)}%`;
+          start.classList.toggle('right', v > LAUNCH[0] && v < LAUNCH[1]);
+        } else {
+          // All out at once is the signal, so the dark lamps stay a moment to be seen.
+          for (const q of lamps) q.classList.remove('on');
+          start.classList.add('off');
+          start.hidden = now - off > 0.9;
+        }
+      }
       const on = Math.round(Math.max(0, (me.rpm - IDLE) / (REDLINE - IDLE)) * 16);
       if (on !== lit) {
         lit = on;
@@ -137,7 +229,12 @@ export function createHud(T: Record<string, string>): Hud {
 
       const running = me.lap >= 0 && s.phase === 'live' ? s.time - me.lapStart : me.finished ? me.lastLap : 0;
       put(clock, running > 0 ? lapTime(running) : '');
-      if (now >= splitUntil && split.textContent) split.textContent = '';
+      if (now >= splitUntil) {
+        if (live !== null) {
+          put(split, `${live < 0 ? '−' : '+'}${Math.abs(live).toFixed(2)}`);
+          split.className = live < 0 ? 'down' : 'up';
+        } else if (split.textContent) split.textContent = '';
+      }
       if (now < slow) return;
       slow = now + 0.2;
       fit.hidden = !s.wear && !me.boxing && !me.pit;
@@ -157,9 +254,10 @@ export function createHud(T: Record<string, string>): Hud {
           put(crew, `${what(job.part)} ${Math.max(0, me.pit.left).toFixed(1)}`);
         } else put(crew, me.pit ? T.inPits : me.boxing ? T.boxing : '');
         fit.classList.toggle('call', me.boxing || Boolean(me.pit));
+        fit.classList.toggle('hurt', (s.wear && t < 0.28) || (s.damage && Object.values(me.health.parts).some(v => v < 0.4)));
       }
       const goal = target ?? (me.bestLap || null);
-      put(best, goal ? `${target ? T.target : T.best} ${lapTime(goal)}` : '');
+      put(best, goal ? `${chased?.label ?? T.best} ${lapTime(goal)}` : '');
       if (s.mode !== 'race') return;
       put(place, String(me.position));
       put(of, `/ ${s.cars.length}`);
@@ -168,18 +266,29 @@ export function createHud(T: Record<string, string>): Hud {
       // The leader, then the cars round the player.
       const from = Math.max(1, Math.min(order.length - rows.length + 1, me.position - 4));
       const shown = [order[0], ...order.slice(from, from + rows.length - 1)];
-      rows.forEach((r, q) => {
-        const k = shown[q];
-        const c = s.cars[k];
-        const colour = TEAMS[c.entry.team].base;
-        put(r.n, String(c.position));
-        r.n.style.setProperty('--c', colour);
-        r.n.style.setProperty('--k', dark(colour) ? '#fff' : '#111');
-        put(r.name, k === s.player ? T.you : c.entry.driver.short);
-        r.p.className = k === s.player ? 'me' : c.entry.driver.id === rival ? 'foe' : '';
-        const g = k === s.player ? 0 : c.dist > me.dist ? timeGap(s, k, s.player) : -timeGap(s, s.player, k);
-        put(r.gap, k === s.player ? '' : `${g > 0 ? '−' : '+'}${Math.abs(g).toFixed(1)}`);
+      const them = s.cars.findIndex(c => c.entry.driver.id === rival);
+      // One row is always the rival's, at whichever end of the list they are off.
+      if (them >= 0 && !shown.includes(them)) {
+        if (s.cars[them].position < me.position) shown[1] = them;
+        else shown[shown.length - 1] = them;
+      }
+      rows.forEach((r, q) => write(r, s, shown[q]));
+      next.forEach((q, k) => {
+        const who = order[me.position - 1 + (k ? 1 : -1)];
+        q.p.hidden = who === undefined;
+        if (who !== undefined) write(q, s, who);
       });
+      if (them >= 0) {
+        const g = apart(s, them);
+        put(foe.n, String(s.cars[them].position));
+        put(foe.gap, signed(g));
+        gaps.push(g);
+        if (gaps.length > 12) gaps.shift();
+        // Up is good news whichever of the two is in front.
+        const drift = gaps.length < 8 || s.phase !== 'live' ? 0 : gaps[0] - g;
+        foe.way.className = drift > 0.06 ? 'up' : drift < -0.06 ? 'down' : '';
+        chip.classList.toggle('behind', g < 0);
+      }
     },
     say(text, kind = '', last = 1.6) {
       const p = h('p', { class: kind }, text);
@@ -194,8 +303,8 @@ export function createHud(T: Record<string, string>): Hud {
     hush() {
       says.replaceChildren();
     },
-    sector(time, d) {
-      split.textContent = d === null ? lapTime(time) : delta(d);
+    sector(time, d, note = '') {
+      split.textContent = `${d === null ? lapTime(time) : delta(d)}${note ? ` · ${note}` : ''}`;
       split.className = d === null ? '' : d < 0 ? 'down' : 'up';
       splitUntil = clockNow + 2.6;
     }

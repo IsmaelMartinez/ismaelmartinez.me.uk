@@ -42,6 +42,10 @@ export interface Rig {
   intro(t: Track, c: Racer, u: number): boolean;
   /** From the pit wall while the crew works. `u` runs 0 to 1 over the stop; true on the cut. */
   box(c: Racer, u: number, pits: 1 | -1): boolean;
+  /** The slowing-down lap: just ahead of the car and low, where the driver can be seen. `u` seconds in; true on the cut. */
+  salute(t: Track, c: Racer, u: number, dt: number): boolean;
+  /** Slowly to and fro in front of a car standing at its box. */
+  garage(c: Racer, u: number, pits: 1 | -1): void;
   /** Whether a tree, a bridge or a hoarding stands in the way of a camera put there; set with each circuit. */
   leafy: (x: number, z: number) => boolean;
   snap(): void;
@@ -77,6 +81,8 @@ export function createRig(): Rig {
 
   let cutNow = false;
   let boxed = false;
+  let saluting = false;
+  let side = 1;
 
   const rig: Rig = {
     camera,
@@ -94,10 +100,11 @@ export function createRig(): Rig {
       fresh = true;
       spot.s = -1;
       last.u = 1;
+      saluting = false;
     },
     follow(t, c, dt, behind) {
       const m = MOUNTS[rig.view];
-      boxed = false;
+      boxed = saluting = false;
       clock += dt;
       const pace = clamp(c.vx / 90, 0, 1.1);
       const travel = c.a + (c.vx > 6 ? Math.atan2(c.vy, c.vx) : 0) * 0.55;
@@ -185,7 +192,7 @@ export function createRig(): Rig {
       }
       const i = Math.floor(spot.s / DS) % t.n;
       camera.position.set(t.x[i] - t.tz[i] * spot.d, groundY(t, spot.s, clamp(spot.d, -t.wallL[i], t.wallR[i])) + spot.h, t.z[i] + t.tx[i] * spot.d);
-      camera.lookAt(at.set(c.x, c.y + 0.5, c.z));
+      camera.lookAt(at.set(c.x, c.y + 0.12, c.z));
       const want = clamp((Math.atan(4.4 / Math.max(4, camera.position.distanceTo(at))) * 2 * 180) / Math.PI, 12, 50);
       zoom = cut ? want : zoom + (want - zoom) * (1 - Math.exp(-dt * 5));
       lens(zoom, 1);
@@ -203,6 +210,38 @@ export function createRig(): Rig {
       camera.lookAt(at.set(c.x + Math.cos(c.a) * 0.1, c.y + 0.5, c.z + Math.sin(c.a) * 0.1));
       lens(64, 0.3);
       return cut;
+    },
+    salute(t, c, u, dt) {
+      const cut = fresh || !saluting;
+      saluting = true;
+      const along = Math.atan2(t.tz[c.place.i], t.tx[c.place.i]);
+      // The road's heading and not the car's, which twitches; and the wall's side is never crossed.
+      if (cut) {
+        heading = along;
+        side = c.place.d > 0 ? -1 : 1;
+      }
+      fresh = false;
+      heading += Math.atan2(Math.sin(along - heading), Math.cos(along - heading)) * (1 - Math.exp(-dt * 2.4));
+      const turn = 0.42 + Math.min(1, u / 7) * 0.62;
+      const far = 5.9 - Math.min(1, u / 7) * 0.9;
+      const wall = (side < 0 ? t.wallL : t.wallR)[c.place.i] - 0.9;
+      const wide = Math.min(Math.sin(turn) * far, wall - side * c.place.d) * side;
+      const ahead = Math.cos(turn) * far;
+      const slope = t.grade[c.place.i] * ahead;
+      camera.up.set(0, 1, 0);
+      camera.position.set(c.x + Math.cos(heading) * ahead - Math.sin(heading) * wide, c.y + 1.28 + slope, c.z + Math.sin(heading) * ahead + Math.cos(heading) * wide);
+      camera.lookAt(at.set(c.x + Math.cos(heading) * 0.1, c.y + 0.72, c.z + Math.sin(heading) * 0.1));
+      lens(44, 0.3);
+      return cut;
+    },
+    garage(c, u, pits) {
+      // From the lane's side, with the crew and the garage behind the car.
+      const turn = (0.75 + 0.42 * Math.sin(u * 0.22 - 0.7)) * -pits;
+      const far = 6.2 - 0.9 * (1 - Math.exp(-u / 3));
+      camera.up.set(0, 1, 0);
+      camera.position.set(c.x + Math.cos(c.a + turn) * far, c.y + 1.25, c.z + Math.sin(c.a + turn) * far);
+      camera.lookAt(at.set(c.x, c.y + 0.12, c.z));
+      lens(camera.aspect < 1.2 ? 66 : 50, 0.3);
     },
     intro(t, c, u) {
       const cut = u < last.u || (last.u < SPLIT && u >= SPLIT);
@@ -239,7 +278,7 @@ export function createRig(): Rig {
       from.set(c.x + Math.cos(along) * ahead - Math.sin(along) * wide, c.y + 0.8 + ease * 1.2, c.z + Math.sin(along) * ahead + Math.cos(along) * wide);
       camera.up.set(0, 1, 0);
       camera.position.copy(from);
-      camera.lookAt(at.set(c.x, c.y + 0.5, c.z));
+      camera.lookAt(at.set(c.x, c.y + 0.12, c.z));
       const land = clamp((q - 0.62) / 0.38, 0, 1);
       const settle = land * land * (3 - 2 * land);
       camera.position.lerp(goal, settle);

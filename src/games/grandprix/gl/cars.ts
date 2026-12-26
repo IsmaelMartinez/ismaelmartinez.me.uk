@@ -240,6 +240,10 @@ export interface CarView {
   far: THREE.Group;
   /** The helmet, which is where the camera sits in the cockpit view. */
   head: THREE.Object3D;
+  /** The driver, arms and all, for when the car is left standing empty. */
+  driver: THREE.Object3D[];
+  /** 0 to 1: an arm in the air, once there is something to raise it for. The player's own only. */
+  cheer: number;
   spin: number;
   roll: number;
   pitch: number;
@@ -249,7 +253,7 @@ export interface CarView {
   /** What the pit crew has done to it: raised it, taken wheels off, or a wing. */
   work: { lift: number; off: boolean[]; nose: boolean; tail: boolean } | null;
   /** The player's own hands follow the wheel; nobody else's can be seen to. */
-  hands: ((steer: number) => void) | null;
+  hands: ((steer: number, up?: number) => void) | null;
   skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim' | 'mine'; far: boolean }[];
   /** How far the wheels turn while the shutter is open: what smears the tyre maker's name into a ring, and the spokes into a veil. */
   spun: { front: { value: number }; rear: { value: number } };
@@ -402,10 +406,12 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     };
     const driver = crew('driver', mine ? '' : 'arms');
     near.add(driver);
+    const people: THREE.Object3D[] = [driver];
     let hands: CarView['hands'] = null;
     if (mine) {
       const own = createHands(keep, keep(merge(part('steer'), [], {}, 0.35)!), keep(merge(part('reach'), [], { suit, glove: gloves(e.driver.helmet) }, 0.3)!), clean);
       near.add(own.group);
+      people.push(own.group);
       hands = own.turn;
       const glass = part('body').find(p => p.material === 'mirror');
       if (glass) near.add(mesh(keep(mirrorUv(glass.geometry.clone())), keep(mirrorGlass(rear)), false));
@@ -449,7 +455,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     blot.renderOrder = 1;
     root.add(near, far, blot);
     group.add(root);
-    return { root, near, far, head: driver.getObjectByName('head')!, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0] };
+    return { root, near, far, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0] };
   });
 
   const ghostMat = keep(new THREE.ShaderMaterial({
@@ -667,7 +673,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.near.visible = close;
         v.far.visible = !close;
         const body = close ? v.near : v.far;
-        v.hands?.(clamp(c.steer * 0.75 + c.wheel * 1.3, -1, 1));
+        v.hands?.(clamp(c.steer * 0.75 + c.wheel * 1.3, -1, 1), v.cheer);
         if (k === player && v.hands) dash.show(c, dt);
         if (close) {
           // The driver looks into the bend, and the helmet goes where the forces take it.
@@ -792,7 +798,7 @@ const gloves = (lid: [string, string]): THREE.Color => {
  * wrist goes where the hand takes it, the elbow finds its own place, and what the hand turns is shared out along the
  * forearm. The joints are those of `scripts/grandprix/arms.py`, for the arm on the car's left.
  */
-function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material): { group: THREE.Group; turn(steer: number): void } {
+function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material): { group: THREE.Group; turn(steer: number, up?: number): void } {
   const HUB = new THREE.Vector3(0.335, 0.535, 0);
   /** Along the column, away from the driver. */
   const COLUMN = new THREE.Vector3(Math.cos(0.41888), -Math.sin(0.41888), 0);
@@ -860,14 +866,20 @@ function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: TH
     bone.matrixWorld.compose(to.copy(b).sub(from), q, ONE);
   };
   let was = NaN;
+  let raised = 0;
+  const loose = new THREE.Quaternion();
   return {
     group,
-    turn(steer) {
-      if (steer === was) return;
+    turn(steer, up = 0) {
+      if (steer === was && up === raised) return;
       was = steer;
+      raised = up;
       pivot.quaternion.setFromAxisAngle(COLUMN, steer * 0.8);
       for (const arm of arms) {
         wrist.copy(arm.wrist).sub(HUB).applyQuaternion(pivot.quaternion).add(HUB);
+        // One hand off the wheel and up past the helmet; the other goes on steering.
+        const high = arm.wrist.z > 0 ? up : 0;
+        if (high) wrist.lerp(from.set(0.02 + 0.16 * Math.sin(high * Math.PI), 1.04, 0.33), high);
         const [a, b] = arm.long;
         way.subVectors(wrist, arm.shoulder);
         const far = Math.min(way.length(), (a + b) * 0.999);
@@ -885,7 +897,8 @@ function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: TH
         twist.set(way.x * about, way.y * about, way.z * about, twist.w).normalize();
         set(arm.bones[1], share.copy(REST).slerp(twist, 0.2).multiply(swing), arm.elbow, elbow);
         set(arm.bones[2], share.copy(REST).slerp(twist, 0.75).multiply(swing), arm.wrist, wrist);
-        set(arm.bones[3], pivot.quaternion, arm.wrist, wrist);
+        // The fist goes with the forearm once it is off the rim.
+        set(arm.bones[3], high ? loose.copy(pivot.quaternion).slerp(swing, high) : pivot.quaternion, arm.wrist, wrist);
       }
     }
   };

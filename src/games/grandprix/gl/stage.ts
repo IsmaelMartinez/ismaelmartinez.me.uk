@@ -259,7 +259,12 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     film(cars, who, dt) {
       filmed += dt;
       if (steps) steps.view(rig.camera);
-      else rig.garage(cars[who], filmed, pitSide(track!));
+      else {
+        rig.garage(cars[who], filmed, pitSide(track!));
+        // A hand up to the new crew.
+        const u = Math.min(1, Math.max(0, (filmed - 1.2) / 0.7)) - Math.min(1, Math.max(0, (filmed - 4.2) / 0.7));
+        stage.fleet!.views[who].cheer = u * u * (3 - 2 * u);
+      }
     },
     cut() {
       post.cut();

@@ -10,7 +10,7 @@ import { wireSoundToggles } from '../engine/soundButton';
 import { clamp, seededRng } from '../engine/math';
 import { CIRCUITS, type CircuitId } from './circuits';
 import { REDLINE, speedProfile, type DriveInput } from './car';
-import { buildTrack, DS, type Track } from './track';
+import { buildTrack, DS, gapTo, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
 import { behindWinner, callPit, classification, createSession, putOnTrack, resetPlayer, rivalLap, sectorShares, specFor, tickSession, timeGap, TRACE_STEP, type Entry, type Mode, type Racer, type RaceEvent, type Session, wonBy } from './race';
@@ -96,6 +96,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let career = loadCareer();
   let track: Track | null = null;
   let built: string | null = null;
+  /** Cars kept out of the winner's picture. */
+  let crowded: boolean[] = [];
   let run: Run | null = null;
   let scene: Scene | null = null;
   /** A circuit laid while choosing it, so that it need not be laid again to drive on. */
@@ -127,6 +129,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   listenUntilSwap(window, 'keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (scene) {
+      // The browser keeps its own keys, reloading among them.
+      if (/^(F\d+|Shift.*|Tab)$/.test(e.code)) return;
       e.preventDefault();
       if (!e.repeat) onward();
       return;
@@ -204,7 +208,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
 
   /** Arrow keys walk the buttons by where they are on screen. */
   function moveFocus(code: string): void {
-    const all = [...holder.querySelectorAll<HTMLElement>('button')].filter(b => b.offsetParent);
+    const all = [...holder.querySelectorAll<HTMLElement>('button, summary')].filter(b => b.offsetParent);
     const from = document.activeElement as HTMLElement | null;
     if (!from || !all.includes(from)) return void all[0]?.focus();
     const a = from.getBoundingClientRect();
@@ -461,6 +465,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       entry, time: rivalLap(t, entry, c.difficulty, entry.driver.id === c.rival ? seededRng(c.round * 97 + entry.driver.number) : rng, pace)
     })).sort((a, b) => a.time - b.time);
   }
+  const surname = (e: Entry): string => e.driver.name.split(' ').at(-1)!;
   /** The times on the board: the pole and the rival's, or the three medals. */
   function aims(r: Run): Aim[] {
     if (r.medals) {
@@ -469,7 +474,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
     if (r.mode !== 'quali') return [];
     const foe = r.field.find(q => q.entry.driver.id === r.rival);
-    return [{ label: T.poleTime, time: r.field[0].time, on: !foe }, ...(foe ? [{ label: foe.entry.driver.name, time: foe.time, kind: 'foe', on: true }] : [])];
+    return [{ label: T.poleTime, time: r.field[0].time, on: !foe }, ...(foe ? [{ label: surname(foe.entry), time: foe.time, kind: 'foe', on: true }] : [])];
   }
 
   function pause(): void {
@@ -535,7 +540,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
           const them = s.cars.findIndex(c => c.entry.driver.id === rival);
           if (them >= 0) {
             const ahead = s.cars[them].dist > me.dist;
-            hud.say(fill(ahead ? T.rivalAhead : T.rivalBehind, { name: name(them), gap: (ahead ? timeGap(s, them, s.player) : timeGap(s, s.player, them)).toFixed(1) }), ahead ? 'bad' : '', 3.2);
+            hud.say(fill(ahead ? T.rivalAhead : T.rivalBehind, { name: surname(s.cars[them].entry), gap: (ahead ? timeGap(s, them, s.player) : timeGap(s, s.player, them)).toFixed(1) }), ahead ? 'bad' : '', 3.2);
           }
         }
         // Said once a visit: half way round the race a stop is still worth making.
@@ -692,8 +697,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const c = career!;
       const mine = s.cars[s.player].bestLap;
       const times = [...r.field, { entry: s.cars[s.player].entry, time: mine }].sort((a, b) => a.time - b.time);
-      if (times[0].entry.player) {
+      // Once a round, however often it is qualified for again.
+      if (times[0].entry.player && c.poleAt !== c.round) {
         c.poles = (c.poles ?? 0) + 1;
+        c.poleAt = c.round;
         saveCareer(c);
       }
       sound.stop();
@@ -999,16 +1006,18 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         if (up && !run.shown) {
           if (rig.salute(s.track, me, run.after - 1.1, dt)) {
             stage.cut();
+            // Whoever is running with the player would fill the picture, and come and go in it: they are left out from the start.
+            crowded = s.cars.map((c, k) => k !== s.player && Math.abs(gapTo(me.place.s, c.place.s, s.track.length)) < 26);
             hud.hush();
             hud.say(me.position === 1 ? T.won : T.podium, 'big', 8);
           }
           // Nobody still racing is to be seen from the inside.
           const { x, z } = rig.camera.position;
-          stage.fleet!.views.forEach((v, k) => (v.root.visible = k === s.player || Math.hypot(s.cars[k].x - x, s.cars[k].z - z) > 3.4));
+          stage.fleet!.views.forEach((v, k) => (v.root.visible = k === s.player || !crowded[k] && Math.hypot(s.cars[k].x - x, s.cars[k].z - z) > 3.4));
         } else if (rig.tv(s.track, me, dt)) stage.cut();
         blur = 0.3;
         hud.film(true);
-        holdBtn.hidden = true;
+        holdBtn.hidden = thumbs.hidden = true;
       }
       stage.fleet!.views[s.player].cheer = up ? clamp((run.after - 1.6) / 0.6, 0, 1) : 0;
       if (!run.shown && run.after > (s.mode === 'quali' ? 3 : 6)) finish();

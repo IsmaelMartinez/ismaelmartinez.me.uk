@@ -27,6 +27,8 @@ export interface Career {
   titles: number;
   /** Fastest in qualifying this season. Missing from careers saved before it was counted. */
   poles?: number;
+  /** The round the last of them was taken in. */
+  poleAt?: number;
 }
 
 export interface SeatChange {
@@ -146,7 +148,7 @@ export const honours = (c: Career): { wins: number; podiums: number; poles: numb
 /** The next year: seats and titles carry over, the points do not. */
 export function nextSeason(c: Career): Career {
   const champion = standings(c)[0].id === PLAYER.id;
-  return { ...c, round: 0, points: {}, wins: {}, results: [], poles: 0, titles: c.titles + (champion ? 1 : 0) };
+  return { ...c, round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, titles: c.titles + (champion ? 1 : 0) };
 }
 
 /** A saved career, or null when it is missing or not one this version can read. */

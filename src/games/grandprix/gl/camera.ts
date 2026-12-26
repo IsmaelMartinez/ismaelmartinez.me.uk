@@ -141,7 +141,8 @@ export function createRig(): Rig {
       up.set(fz * sway, 1, -fx * sway);
       camera.up.copy(up);
       camera.lookAt(at);
-      lens(zoom, m.lag ? 0.5 : 0.1);
+      // Held upright a phone sees so little to the sides that the car would run under the pedals.
+      lens(zoom * (m.lag && camera.aspect < 0.75 ? 1.28 : 1), m.lag ? 0.5 : 0.1);
     },
     tv(t, c, dt) {
       clock += dt;

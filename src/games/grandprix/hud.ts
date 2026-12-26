@@ -76,7 +76,7 @@ export function createHud(T: Record<string, string>): Hud {
   const clock = h('b');
   const best = h('span');
   const split = h('span');
-  const times = h('div', { class: 'gp-times' }, clock, best, h('br'), split);
+  const times = h('div', { class: 'gp-times' }, clock, best, split);
   const speed = h('b');
   const gear = h('span', { class: 'gear' });
   const revs = h('div', { class: 'revs' }, Array.from({ length: 16 }, () => h('i')));
@@ -132,7 +132,6 @@ export function createHud(T: Record<string, string>): Hud {
   let chased: Aim | null = null;
   const list = (aims: Aim[]): void => {
     chased = aims.find(a => a.on) ?? null;
-    best.className = chased?.kind ?? '';
     board.replaceChildren(...aims.map(a => h('p', { class: `${a.kind ?? ''} ${a.on ? 'on' : ''}` }, h('span', {}, a.label), h('b', {}, lapTime(a.time)))));
   };
   return {
@@ -257,7 +256,8 @@ export function createHud(T: Record<string, string>): Hud {
         fit.classList.toggle('hurt', (s.wear && t < 0.28) || (s.damage && Object.values(me.health.parts).some(v => v < 0.4)));
       }
       const goal = target ?? (me.bestLap || null);
-      put(best, goal ? `${chased?.label ?? T.best} ${lapTime(goal)}` : '');
+      // The board already names what is being chased.
+      put(best, goal && !chased ? `${T.best} ${lapTime(goal)}` : '');
       if (s.mode !== 'race') return;
       put(place, String(me.position));
       put(of, `/ ${s.cars.length}`);

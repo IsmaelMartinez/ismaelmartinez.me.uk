@@ -35,12 +35,24 @@ describe('a duel as the player is told about it', () => {
     expect(said.textContent).toContain('Faenza keeps you');
     expect(said.querySelectorAll('.theirs')).toHaveLength(2);
   });
+  it('claims no more wins than it knows of once the two have traded one', () => {
+    const c = newCareer();
+    const foe = (c.rival = rivalChoices(c)[0]);
+    recordRound(c, finish(['you', foe], c));
+    const level = recordRound(c, finish([foe, 'you'], c));
+    expect(level).toMatchObject({ settled: false, score: 0 });
+    for (const T of Object.values(STRINGS)) {
+      const said = results(T, 'monza', finish([foe, 'you'], c).map(id => ({ id, team: c.seats[id], value: '' })), foe, level, c, []).querySelector('.gp-duel')!;
+      expect(said.textContent).toContain(T.duelLevel);
+      expect(said.textContent).not.toMatch(/\d/);
+    }
+  });
   it('names the car that one more win brings', () => {
     const c = newCareer();
     const foe = (c.rival = rivalChoices(c)[0]);
     const round = recordRound(c, finish(['you', foe], c));
     const rows = finish(['you', foe], c).map(id => ({ id, team: c.seats[id], value: '' }));
-    expect(results(STRINGS.en, 'monza', rows, foe, round, c, []).querySelector('.gp-duel')!.textContent).toMatch(/you 1, .* 0\. Beat .* once more and the Emerald is yours/);
+    expect(results(STRINGS.en, 'monza', rows, foe, round, c, []).querySelector('.gp-duel')!.textContent).toMatch(/You lead by 1\. Beat .* once more and the Emerald is yours/);
     expect(canClimb(c)).toBe(true);
   });
   it('reads a career saved before poles were counted, and starts each year from none', () => {

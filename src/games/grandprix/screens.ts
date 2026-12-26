@@ -58,7 +58,7 @@ export function title(T: Strings, career: Career | null, a: Actions): HTMLElemen
   return screen('gp-title gp-shade', corner(),
     h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), h('p', { class: 'gp-sub' }, T.tagline)),
     h('nav', { class: 'gp-menu' },
-      career ? button(T.carryOn, a.season, 'main', `${career.round + 1}/${SEASON.length}`) : null,
+      career ? button(T.carryOn, a.season, 'main', `${Math.min(career.round + 1, SEASON.length)}/${SEASON.length}`) : null,
       button(T.newSeason, a.fresh, career ? '' : 'main'),
       button(T.single, a.single), button(T.trial, a.trial), button(T.options, a.options), button(T.how, a.how)));
 }
@@ -154,7 +154,7 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
       : seat ? fill(seat.up ? T.seatUp : T.seatDown, { team: TEAMS[seat.to].name })
         : score > 0 ? T.duelHeld : fill(T.duelKept, { team: TEAMS[c.seats[PLAYER.id]].name });
     news.push(h('div', { class: `gp-duel ${round.duel}` }, h('strong', {}, fill(round.duel === 'won' ? T.duelWon : T.duelLost, { name })),
-      pips(score, RIVAL_TARGET), h('p', {}, `${fill(T.duelScore, { a: Math.max(0, score), name, b: Math.max(0, -score) })}. ${say}`)));
+      pips(score, RIVAL_TARGET), h('p', {}, [score ? fill(score > 0 ? T.duelUp : T.duelDown, { n: Math.abs(score) }) : '', say].filter(Boolean).join('. '))));
   }
   const half = Math.ceil(rows.length / 2);
   const parts = [table(T, rows, rival), table(T, rows, rival)];

@@ -16,7 +16,7 @@ import { clamp } from '../../engine/math';
 /** How far past the line it stands: clear of the gantry, with a straight behind it either way. */
 const AT = 46;
 /** Winner, second, third: where each step is, how high and how wide. */
-const STEPS = [{ x: 0, h: 1.12, w: 1.9 }, { x: -1.95, h: 0.8, w: 2 }, { x: 1.95, h: 0.56, w: 2 }] as const;
+const STEPS = [{ x: 0, h: 1.42, w: 1.9 }, { x: -1.95, h: 1.16, w: 2 }, { x: 1.95, h: 1, w: 2 }] as const;
 const DEEP = 1.5;
 /** Where the player's car stands, whichever step the player is on: side on, its nose to the left. */
 const CAR = { x: 0.35, z: 3.1 } as const;
@@ -100,6 +100,9 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   const fit = (c: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, room: number): void => {
     c.save();
     c.font = `italic 900 ${size}px ${FONT}`;
+    // A long name comes down in size before it is squeezed.
+    const tight = room / c.measureText(s).width / 0.78;
+    if (tight < 1) c.font = `italic 900 ${size * tight}px ${FONT}`;
     c.translate(x, y);
     c.scale(Math.min(1.05, room / c.measureText(s).width), 1);
     c.fillText(s, 0, 0);
@@ -126,30 +129,31 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
 
   // ---- the board behind them --------------------------------------------------
   const WIDE = 8.4;
-  const TALL = 3.5;
+  const TALL = 3.9;
   const winner = TEAMS[team(0)];
-  const board = print(1536, 640, c => {
+  const board = print(1536, 713, c => {
     c.fillStyle = '#1b3263';
-    c.fillRect(0, 0, 1536, 640);
+    c.fillRect(0, 0, 1536, 713);
     c.save();
     c.transform(1, 0, -0.35, 1, 0, 0);
     [winner.base, winner.second, '#f1efe8'].forEach((ink, k) => {
       c.fillStyle = ink;
-      c.fillRect(1390 + k * 86, -10, 62, 660);
-      c.fillRect(-60 + k * 86, -10, 62, 660);
+      c.fillRect(1390 + k * 86, -10, 62, 740);
+      c.fillRect(-60 + k * 86, -10, 62, 740);
     });
     c.restore();
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillStyle = '#f1efe8';
-    fit(c, 'GRAND PRIX', 768, 78, 84, 720);
+    // Either side of the winner, whose cup goes up between the two.
+    fit(c, 'GRAND PRIX', 452, 84, 92, 430);
     c.fillStyle = '#f3c21b';
-    fit(c, title.toUpperCase(), 768, 176, 96, 860);
+    fit(c, title.toUpperCase(), 1080, 84, 92, 430);
     // The backers, over and over, as behind any podium.
     const names = Object.values(SPONSOR).map(p => p[0]).filter((n, k, all) => all.indexOf(n) === k);
     for (let row = 0; row < 5; row++) for (let q = 0; q < 4; q++) {
       c.fillStyle = (row + q) % 2 ? '#8fa3cc' : '#f1efe8';
-      fit(c, names[(row * 3 + q) % names.length], 408 + q * 240 + (row % 2) * 40 - 20, 292 + row * 74, 34, 190);
+      fit(c, names[(row * 3 + q) % names.length], 408 + q * 240 + (row % 2) * 40 - 20, 204 + row * 86, 36, 190);
     }
   });
   const back = -DEEP / 2 - 0.55;
@@ -158,7 +162,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   const dark = keep(new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.5, metalness: 0.5 }));
   solid(mergeGeometries([
     box(WIDE + 0.16, TALL + 0.16, 0.1, 0, 0.62 + TALL / 2, back),
-    ...[-WIDE / 2, -WIDE / 6, WIDE / 6, WIDE / 2].flatMap(x => [box(0.1, 4.8, 0.1, x, 1.7, back - 0.1), box(0.08, 0.08, 1.5, x, 0.12, back - 0.8)])
+    ...[-WIDE / 2, -WIDE / 6, WIDE / 6, WIDE / 2].flatMap(x => [box(0.1, 5.1, 0.1, x, 1.85, back - 0.1), box(0.08, 0.08, 1.5, x, 0.12, back - 0.8)])
   ])!, dark);
 
   // ---- cups and a wreath --------------------------------------------------------
@@ -171,13 +175,13 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   const metal = (hex: number): THREE.Material => keep(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.2, metalness: 0.86 }));
   const cups = [solid(cup(0.56), metal(0xffc64a)), solid(cup(0.36), metal(0xe8ecf2)), solid(cup(0.36), metal(0xd98a4e))];
   const leaves: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < 64; k++) {
+  for (let k = 0; k < 84; k++) {
     // Overlapping leaves round a ring that lies on the shoulders and hangs down the chest.
-    const a = (k / 64) * Math.PI * 2;
+    const a = (k / 84) * Math.PI * 2;
     const g = new THREE.SphereGeometry(0.052, 6, 4).scale(1.5, 0.5, 0.8).rotateY(hash(k) * 1.2 - 0.6).rotateX(k * 2.4);
     const drop = (1 - Math.cos(a)) / 2;
     g.rotateZ(Math.atan2(Math.cos(a), -Math.sin(a) * 0.7));
-    leaves.push(g.translate(Math.sin(a) * (0.17 + 0.04 * drop), -drop * 0.42, -0.08 + smooth(0, 0.5, drop) * 0.27 + (hash(k + 9) - 0.5) * 0.02));
+    leaves.push(g.translate(Math.sin(a) * 0.15, 0.05 - drop * 0.55, -0.08 + smooth(0, 0.24, drop) * 0.3 - smooth(0.6, 1, drop) * 0.03 + (hash(k + 9) - 0.5) * 0.02));
   }
   const wreath = solid(mergeGeometries(leaves)!, keep(new THREE.MeshStandardMaterial({ color: 0x1f5a22, roughness: 0.6 })));
 
@@ -330,7 +334,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
       camera.position.copy(spot);
       camera.lookAt(goal);
       // Ten metres across whatever the screen: a phone held upright needs the wider lens.
-      camera.fov = clamp((Math.atan(6 / (far - 0.6) / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 74);
+      camera.fov = clamp((Math.atan(6.3 / (far - 0.6) / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 74);
       camera.near = 0.5;
       camera.updateProjectionMatrix();
     },

@@ -15,6 +15,7 @@ import softUrl from '../assets/sky-soft.webp?url';
 import rainUrl from '../assets/sky-rain.webp?url';
 import duskUrl from '../assets/sky-dusk.webp?url';
 import { loadFigure, type Figure } from './figure';
+import { squash, warmSquash } from './squash';
 import { loadTrees, type TreeKit } from './trees';
 import type { Sky } from '../circuits';
 
@@ -40,6 +41,7 @@ export interface Assets {
 const SKY_URL: Record<Sky, string> = { day: dayUrl, gold: goldUrl, soft: softUrl, rain: rainUrl, dusk: duskUrl };
 
 export async function loadAssets(onStep: (done: number, total: number) => void): Promise<Assets> {
+  warmSquash();
   const loader = new THREE.TextureLoader();
   let done = 0;
   const total = 7;
@@ -55,12 +57,13 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
     t.anisotropy = 8;
     return t;
   };
+  // The ground's own two hold a separate thing in each channel, which packing blurs together, and a sky is all slopes: those stay whole.
   const [ground, groundN, trees, facades, crowd, gltf, figure] = await Promise.all([
     step(tex(groundUrl, true, false)),
     step(tex(groundNUrl, true, false)),
     step(loadTrees()),
-    step(tex(facadesUrl, false, true)),
-    step(tex(crowdUrl, true, true)),
+    step(tex(facadesUrl, false, true).then(t => squash(t))),
+    step(tex(crowdUrl, true, true).then(t => squash(t, 'cover'))),
     step(new GLTFLoader().loadAsync(carUrl)),
     step(loadFigure())
   ]);

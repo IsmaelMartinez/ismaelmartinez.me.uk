@@ -104,6 +104,8 @@ export function painted<T extends THREE.Texture>(t: T): T {
     // The memory of a canvas goes with its size; one merely forgotten can keep it for a long while. One pixel stays: the
     // renderer's own shadow material hangs on to the last map it was lent, and sends it again after a new circuit is loaded.
     if (t.image instanceof HTMLCanvasElement) t.image.width = t.image.height = 1;
+    // Packed on the card since: one block of it stays, for the same reason.
+    else if ((t as unknown as THREE.CompressedTexture).isCompressedTexture) t.mipmaps = [{ data: new Uint8Array(16), width: 4, height: 4 }];
     else if (t instanceof THREE.DataTexture) t.image.data = null;
   };
   return t;

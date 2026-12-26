@@ -33,26 +33,26 @@ tall = lambda t: max(0.1, 1 - 1.7 * abs(t - 0.45) ** 1.7)
 # ang their angle from it low and high in the crown, rise how they turn up (down when negative), boughs per metre of limb, spray how long
 # the leafy ends are and `gap` metres between them, sag how those hang, flat how level they lie, gaps how much of the crown is missing.
 SPECIES = {
-    'oak': dict(h=17, w=8.6, base=.17, top=.62, line=dome, limbs=17, ang=(78, 28), rise=.10, wild=.24, bough=.95, spray=1.75, gap=.52, tile=(2, 3), bark='rough', girth=.46, gaps=.20),
-    'maple': dict(h=16, w=5.9, base=.17, top=.78, line=egg, limbs=24, ang=(66, 24), rise=.16, wild=.15, bough=1.05, spray=1.65, gap=.50, tile=(0, 1), bark='rough', girth=.30, gaps=.16),
-    'beech': dict(h=24, w=6.6, base=.20, top=.86, line=egg, limbs=34, ang=(72, 26), rise=.10, wild=.14, bough=.95, spray=1.9, gap=.56, tile=(4, 5), bark='smooth', girth=.36, flat=.7, gaps=.18),
-    'birch': dict(h=16, w=3.1, base=.24, top=.95, line=egg, limbs=38, ang=(58, 24), rise=.05, wild=.16, bough=2.0, spray=1.4, gap=.42, tile=(6,), bark='birch', girth=.14, sag=.75, gaps=.24),
+    'oak': dict(h=17, w=8.6, base=.17, top=.62, line=dome, limbs=17, ang=(78, 28), rise=.10, wild=.24, bough=.95, spray=1.45, gap=.42, tile=(2, 3), bark='rough', girth=.46, gaps=.20),
+    'maple': dict(h=16, w=5.9, base=.17, top=.78, line=egg, limbs=24, ang=(66, 24), rise=.16, wild=.15, bough=1.05, spray=1.4, gap=.42, tile=(0, 1), bark='rough', girth=.30, gaps=.16),
+    'beech': dict(h=24, w=6.6, base=.20, top=.86, line=egg, limbs=34, ang=(72, 26), rise=.10, wild=.14, bough=.95, spray=1.6, gap=.47, tile=(4, 5), bark='smooth', girth=.36, flat=.7, gaps=.18),
+    'birch': dict(h=16, w=3.1, base=.24, top=.95, line=egg, limbs=38, ang=(58, 24), rise=.05, wild=.16, bough=2.3, spray=1.1, gap=.31, tile=(6,), bark='birch', girth=.14, sag=.75, gaps=.16),
     'poplar': dict(h=25, w=2.1, base=.06, top=.96, line=column, limbs=62, ang=(34, 16), rise=.35, wild=.08, bough=1.0, spray=1.5, gap=.52, tile=(7,), bark='rough', girth=.32, sag=-.7, gaps=.08),
     'willow': dict(h=12.5, w=5.6, base=.24, top=.5, line=dome, limbs=22, ang=(62, 12), rise=.10, wild=.20, bough=1.3, spray=1.35, gap=.62, tile=(8,), bark='rough', girth=.42, sag=1.1, trail=1.05, gaps=.14),
-    'umbrella': dict(h=15, w=6.4, base=.70, top=.80, line=table, limbs=20, ang=(62, 40), rise=.05, wild=.16, bough=1.15, spray=1.25, gap=.42, tile=(18,), bark='red', girth=.29, sag=-.35, gaps=.10, crown=1.0),
+    'umbrella': dict(h=15, w=6.4, base=.70, top=.80, line=table, limbs=20, ang=(62, 40), rise=.05, wild=.16, bough=1.45, spray=.95, gap=.27, tile=(18,), bark='red', girth=.29, sag=-.35, gaps=.10, crown=1.0),
     'cypress': dict(h=16, w=1.25, base=.03, top=.97, line=column, limbs=170, ang=(30, 14), rise=.4, wild=.06, bough=1.0, spray=.72, gap=.24, thin=.35, tile=(16,), bark='rough', girth=.15, sag=-.7, tuft=0, gaps=.03),
     'holm': dict(h=9.5, w=5.0, base=.18, top=.5, line=dome, limbs=17, ang=(72, 26), rise=.12, wild=.24, bough=1.2, spray=1.15, gap=.36, tile=(9,), bark='rough', girth=.27, gaps=.12),
-    'olive': dict(h=6, w=3.4, base=.26, top=.34, line=dome, limbs=11, ang=(56, 24), rise=.12, wild=.30, bough=2.0, spray=1.0, gap=.30, tile=(10,), bark='rough', girth=.30, gaps=.28),
-    'gum': dict(h=23, w=6.6, base=.38, top=.62, line=tall, limbs=13, ang=(50, 24), rise=.20, wild=.26, bough=.62, spray=1.5, gap=.42, tile=(11,), bark='smooth', girth=.30, sag=.6, tuft=.55, gaps=.32),
-    'thorn': dict(h=8, w=6.0, base=.52, top=.30, line=table, limbs=8, ang=(50, 34), rise=-.10, wild=.18, bough=1.15, spray=1.2, gap=.40, tile=(12,), bark='rough', girth=.22, flat=.95, crown=.7, gaps=.16),
-    'canopy': dict(h=15, w=8.4, base=.34, top=.40, line=dome, limbs=14, ang=(64, 30), rise=.12, wild=.22, bough=.95, spray=1.45, gap=.44, tile=(13,), bark='smooth', girth=.29, gaps=.22),
-    'bloom': dict(h=10, w=5.6, base=.28, top=.42, line=dome, limbs=11, ang=(60, 26), rise=.14, wild=.24, bough=1.5, spray=1.4, gap=.40, tile=(14, 14, 12), bark='rough', girth=.25, gaps=.26),
+    'olive': dict(h=6, w=3.4, base=.26, top=.34, line=dome, limbs=11, ang=(56, 24), rise=.12, wild=.30, bough=2.3, spray=.75, gap=.21, tile=(10,), bark='rough', girth=.30, gaps=.18),
+    'gum': dict(h=23, w=6.6, base=.38, top=.62, line=tall, limbs=13, ang=(50, 24), rise=.20, wild=.26, bough=1.0, spray=1.15, gap=.28, tile=(11,), bark='smooth', girth=.30, sag=.6, tuft=.40, gaps=.22),
+    'thorn': dict(h=8, w=6.0, base=.52, top=.30, line=table, limbs=8, ang=(50, 34), rise=-.10, wild=.18, bough=1.4, spray=.9, gap=.27, tile=(12,), bark='rough', girth=.22, flat=.95, crown=.7, gaps=.12),
+    'canopy': dict(h=15, w=8.4, base=.34, top=.40, line=dome, limbs=14, ang=(64, 30), rise=.12, wild=.22, bough=1.2, spray=1.1, gap=.30, tile=(13,), bark='smooth', girth=.29, gaps=.14),
+    'bloom': dict(h=10, w=5.6, base=.28, top=.42, line=dome, limbs=11, ang=(60, 26), rise=.14, wild=.24, bough=1.8, spray=1.1, gap=.29, tile=(14, 14, 12), bark='rough', girth=.25, gaps=.16),
     'sugi': dict(h=27, w=4.0, base=.12, top=1, line=spire, limbs=120, ang=(80, 48), rise=.14, wild=.08, bough=1.9, spray=1.6, gap=.55, tile=(15,), bark='red', girth=.36, sag=.15, gaps=.10),
     'fir': dict(h=24, w=4.6, base=.06, top=1, line=spire, limbs=132, ang=(98, 52), rise=.07, wild=.06, bough=1.9, spray=1.9, gap=.62, tile=(16,), bark='rough', girth=.30, sag=.22, flat=.9, whorl=6, gaps=.10),
     'pine': dict(h=20, w=3.6, base=.45, top=.96, line=tall, limbs=44, ang=(82, 34), rise=.18, wild=.20, bough=1.9, spray=1.55, gap=.46, tile=(17,), bark='red', girth=.23, sag=-.25, whorl=4, gaps=.22),
-    'parana': dict(h=22, w=6.0, base=.66, top=1, line=table, limbs=26, ang=(80, 52), rise=.22, wild=.06, bough=.9, spray=1.5, gap=.34, tile=(18,), bark='rough', girth=.36, sag=-.8, whorl=7, tuft=.6, gaps=.05),
+    'parana': dict(h=22, w=6.0, base=.66, top=1, line=table, limbs=26, ang=(80, 52), rise=.22, wild=.06, bough=1.15, spray=1.15, gap=.25, tile=(18,), bark='rough', girth=.36, sag=-.8, whorl=7, tuft=.6, gaps=.05),
     'palm': dict(h=10, palm=True, tile=(19,), bark='rough', girth=.24),
-    'shrub': dict(h=2.1, w=1.5, base=.0, top=.3, line=dome, limbs=26, ang=(86, 18), rise=.16, wild=.25, bough=1.9, spray=.62, gap=.24, tuft=0, tile=(9, 5), bark='rough', girth=.05, gaps=.25),
+    'shrub': dict(h=2.1, w=1.5, base=.0, top=.3, line=dome, limbs=26, ang=(86, 18), rise=.16, wild=.25, bough=2.8, spray=.42, gap=.15, tuft=0, tile=(9, 5), bark='rough', girth=.05, gaps=.12),
 }
 
 class Tree:

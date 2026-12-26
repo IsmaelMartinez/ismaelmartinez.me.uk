@@ -131,18 +131,22 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
     const first = pos.length / 3;
     const palm = name === 'palm';
     const rows = palm ? 5 : 1;
+    // Folded a little along the middle, each its own way: a flat card shows as one great leaf.
+    const cup = 0.4 * ((c * 0.381) % 1) - 0.1;
     for (let k = 0; k <= rows; k++) {
       const t = k / rows;
       // A palm's leaf arches over; anything shorter is stiff enough to be flat.
       const fall = palm ? -0.42 * t * t * size : 0;
-      for (let h = 0; h < (palm ? 3 : 2); h++) {
-        const s = palm ? (h - 1) / 2 : h - 0.5;
-        const vee = palm ? Math.abs(s) * 0.5 * size : 0;
+      for (let h = 0; h < 3; h++) {
+        const s = (h - 1) / 2;
+        const vee = Math.abs(s) * (palm ? 0.5 : -cup) * size;
         b.copy(a).addScaledVector(d, t * size).addScaledVector(v, s * size).addScaledVector(u, vee);
         b.y += fall;
         pos.push(b.x, b.y, b.z);
         along.push(d.x * 127, d.y * 127, d.z * 127, 0);
-        up.push(u.x * 127, u.y * 127, u.z * 127, 0);
+        const roll_ = palm ? 0 : cup * Math.sign(s);
+        const e = Math.hypot(1, roll_);
+        up.push(((u.x + v.x * roll_) / e) * 127, ((u.y + v.y * roll_) / e) * 127, ((u.z + v.z * roll_) / e) * 127, 0);
         const far = Math.hypot(b.x, (b.y - heart) * 0.8, b.z) || 1;
         out.push((b.x / far) * 127, (((b.y - heart) * 0.8) / far) * 127, (b.z / far) * 127, 0);
         uv.push(s + 0.5, t);
@@ -151,7 +155,7 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
         high = Math.max(high, b.y);
       }
     }
-    const w = palm ? 3 : 2;
+    const w = 3;
     for (let k = 0; k < rows; k++) for (let h = 0; h < w - 1; h++) index.push(first + k * w + h, first + k * w + h + 1, first + (k + 1) * w + h, first + (k + 1) * w + h, first + k * w + h + 1, first + (k + 1) * w + h + 1);
   }
   const g = new THREE.BufferGeometry();

@@ -21,6 +21,7 @@ import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
 import { fromLine, gateAt, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
 import { quay, yacht } from './harbour';
+import { painted, settled } from './slim';
 import { createSward } from './sward';
 import { buildTunnel } from './tunnel';
 import { buildPitLane, createPitSigns } from './pitlane';
@@ -503,7 +504,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const boardsTex = createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`);
   const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, createPitSigns(), createFence());
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, cast = false, receive = true): THREE.Mesh => {
-    const mesh = new THREE.Mesh(geo, m);
+    const mesh = new THREE.Mesh(settled(geo), m);
     mesh.castShadow = cast;
     mesh.receiveShadow = receive;
     mesh.matrixAutoUpdate = false;
@@ -1383,7 +1384,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         const c = cellOf(x, z);
         return P(c >= 0 && who[c] >= 0 ? who[c] : 0);
       });
-      const tex = new THREE.DataTexture(edge.map, edge.w, edge.d, THREE.RedFormat);
+      const tex = painted(new THREE.DataTexture(edge.map, edge.w, edge.d, THREE.RedFormat));
       tex.minFilter = tex.magFilter = THREE.LinearFilter;
       tex.unpackAlignment = 1;
       tex.needsUpdate = true;
@@ -1639,7 +1640,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
     for (const bed of beds.values()) add(sprout(quad, bed), mats.tufts, false, true);
   }
-  map.texture.needsUpdate = true;
+  painted(map.texture).needsUpdate = true;
 
   const spot: Place = { i: 0, s: 0, d: 0 };
   const sward = quality.sward && !street ? createSward(mats.sward, mats.focus, quality.sward, (x, z) => {
@@ -1767,7 +1768,7 @@ function shoreMap(ground: Float32Array, w: number, d: number, level: (a: number,
     px[k * 2] = ground[k] - 0.04;
     px[k * 2 + 1] = level(a, b) ?? -9999;
   }
-  const map = new THREE.DataTexture(px, w, d, THREE.RGFormat, THREE.FloatType);
+  const map = painted(new THREE.DataTexture(px, w, d, THREE.RGFormat, THREE.FloatType));
   map.needsUpdate = true;
   return map;
 }
@@ -1788,7 +1789,7 @@ function coverMap(land: Land, street: string | undefined, open: (x: number, z: n
       px.set([Math.sqrt(r) * 255, Math.sqrt(gg) * 255, Math.sqrt(bb) * 255, open(x, z) ? much * 255 : 0], k * 4);
     }
   }
-  const map = new THREE.DataTexture(px, land.cw, land.ch, THREE.RGBAFormat);
+  const map = painted(new THREE.DataTexture(px, land.cw, land.ch, THREE.RGBAFormat));
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   return map;

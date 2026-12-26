@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import type { Team } from '../teams';
+import { painted } from './slim';
 
 const FONT = 'italic 900 100px "Arial Black", "Helvetica Neue", Impact, sans-serif';
 /** Each team's two backers; the first is on the crew's backs. */
@@ -157,7 +158,7 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
     text(SPONSOR[team.code][1], X(-0.12), Y(0.52 * m), size * 0.02, size * 0.12, ink(podColour(team)), m > 0 ? Math.PI : 0);
   }
 
-  const t = new THREE.CanvasTexture(canvas);
+  const t = painted(new THREE.CanvasTexture(canvas));
   t.flipY = false;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;

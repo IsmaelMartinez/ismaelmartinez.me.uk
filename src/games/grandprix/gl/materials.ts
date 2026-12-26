@@ -487,7 +487,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace('#include <normal_fragment_maps>', /* glsl */ `
         float fine_ = smoothstep(0.02, 0.08, abs(dFdy(vViewPosition.y))) * step(vFin.y, 1.5);
         vec3 stood = (vec4(normal, 0.0) * viewMatrix).xyz;
-        if (vFin.y > 0.3 && abs(stood.y) < 0.995) normal = normalize((viewMatrix * vec4(stood.x, stood.y * (1.0 - fine_), stood.z, 0.0)).xyz);`)
+        // Bare metal, that is, and not what is painted: that is 0.3, which a half float makes a hair more of.
+        if (vFin.y > 0.35 && abs(stood.y) < 0.995) normal = normalize((viewMatrix * vec4(stood.x, stood.y * (1.0 - fine_), stood.z, 0.0)).xyz);`)
       .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 / max(1.0, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) / mix(60.0, 1.1, fine_));\n#include <opaque_fragment>')
       // A metalness of two is the mark of a lamp.
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * vec3(0.40, 0.32, 0.21) * indoors; if (vFin.y > 1.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }');

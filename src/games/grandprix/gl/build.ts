@@ -1,16 +1,15 @@
 /** Geometry builders: quads, boxes and cross-sections swept along the road, sorted into chunks so that only what is in view is drawn. */
 import * as THREE from 'three';
 import { wrap, type Track } from '../track';
+import { CORNER, packed, settled } from './slim';
 
 export type V3 = [number, number, number];
 
 /** A growing list of quads with whatever attributes their material reads. */
 export class Soup {
-  pos: number[] = [];
-  nor: number[] = [];
-  uv: number[] = [];
-  col: number[] = [];
-  fin: number[] = [];
+  /** The corners one after another, four to a quad, as `packed` reads them. */
+  private list = new Float32Array(CORNER * 64);
+  private n = 0;
 
   /** Corners in order round the quad. Normals follow the winding unless given. */
   quad(a: V3, b: V3, c: V3, d: V3, color: V3 = [1, 1, 1], rough = 0.9, metal = 0, uv?: number[], normals?: [V3, V3, V3, V3]): void {
@@ -27,26 +26,38 @@ export class Soup {
     nx /= l;
     ny /= l;
     nz /= l;
+    if ((this.n + 4) * CORNER > this.list.length) {
+      const more = new Float32Array(this.list.length * 2);
+      more.set(this.list);
+      this.list = more;
+    }
+    const { list } = this;
     const corners = [a, b, c, d];
-    for (const k of [0, 1, 2, 0, 2, 3]) {
-      this.pos.push(...corners[k]);
-      if (normals) {
-        const n = normals[k];
-        const s = n[0] * nx + n[1] * ny + n[2] * nz < 0 ? -1 : 1;
-        this.nor.push(n[0] * s, n[1] * s, n[2] * s);
-      } else this.nor.push(nx, ny, nz);
-      this.col.push(color[0], color[1], color[2]);
-      this.fin.push(rough, metal);
-      if (uv) this.uv.push(uv[k * 2], uv[k * 2 + 1]);
-      else this.uv.push(0, 0);
+    for (let k = 0; k < 4; k++) {
+      const o = this.n++ * CORNER;
+      const p = corners[k];
+      list[o] = p[0];
+      list[o + 1] = p[1];
+      list[o + 2] = p[2];
+      const m = normals?.[k];
+      const s = m && m[0] * nx + m[1] * ny + m[2] * nz < 0 ? -1 : 1;
+      list[o + 3] = m ? m[0] * s : nx;
+      list[o + 4] = m ? m[1] * s : ny;
+      list[o + 5] = m ? m[2] * s : nz;
+      list[o + 6] = uv ? uv[k * 2] : 0;
+      list[o + 7] = uv ? uv[k * 2 + 1] : 0;
+      list[o + 8] = color[0];
+      list[o + 9] = color[1];
+      list[o + 10] = color[2];
+      list[o + 11] = rough;
+      list[o + 12] = metal;
     }
   }
 
   /** A quad with a colour of its own at each corner. */
   shaded(p: [V3, V3, V3, V3] | V3[], c: V3[], rough = 0.9, metal = 0): void {
-    const start = this.col.length;
     this.quad(p[0], p[1], p[2], p[3], [1, 1, 1], rough, metal);
-    [0, 1, 2, 0, 2, 3].forEach((k, at) => c[k].forEach((v, q) => (this.col[start + at * 3 + q] = v)));
+    for (let k = 0; k < 4; k++) this.list.set(c[k], (this.n - 4 + k) * CORNER + 8);
   }
 
   /** A box standing on `y`, turned to heading `a`: `l` along it, `w` across it. */
@@ -84,16 +95,14 @@ export class Soup {
   }
 
   get empty(): boolean {
-    return !this.pos.length;
+    return !this.n;
   }
 
+  /** What it has gathered, as a shape. It is empty again afterwards. */
   geometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aFin', new THREE.Float32BufferAttribute(this.fin, 2));
+    const g = settled(packed(this.list, this.n));
+    this.list = new Float32Array(CORNER * 4);
+    this.n = 0;
     return g;
   }
 }

@@ -19,6 +19,7 @@ import { mix, smooth, wheelOff, wheelwork, type P3, type Post } from '../change'
 import { WHEELS } from '../damage';
 import { boxAt, laneOffset, pitSide } from '../pits';
 import { GANTRY } from './pitlane';
+import { painted } from './slim';
 import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
 import { groundY, sampleAt, type Track } from '../track';
 import { clamp } from '../../engine/math';
@@ -493,7 +494,7 @@ function boardFaces(words: BoardWords): THREE.CanvasTexture {
       g.restore();
     });
   });
-  const t = new THREE.CanvasTexture(c);
+  const t = painted(new THREE.CanvasTexture(c));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;

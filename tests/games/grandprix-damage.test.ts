@@ -228,6 +228,17 @@ describe('the pit lane', () => {
     expect(s.cars[0].health.tyres).toBeLessThan(1);
   });
 
+  it('wears tyres going backwards too', () => {
+    const s = start('monza', { alone: true, toll: 'tyres' });
+    const c = s.cars[0];
+    for (let k = 0; k < 1 / DT; k++) {
+      const was = c.health.tyres;
+      c.vx = -20;
+      tickSession(s, { steer: 0, throttle: 0, brake: 0, boost: false }, DT);
+      expect(c.health.tyres).toBeLessThan(was);
+    }
+  });
+
   it('sees the rivals in for tyres in a longer race, and the race still ends', () => {
     const s = start('monaco', { laps: 5, seed: 9 });
     const seen = drive(s, () => s.phase === 'done', 1200);

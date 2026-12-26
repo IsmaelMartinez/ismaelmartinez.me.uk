@@ -278,7 +278,7 @@ function wear(s: Session, k: number, dt: number): void {
   if (c.finished || c.pit) return;
   // A set lasts about three fifths of the race, whatever its length, so going without a stop is slower than making one.
   const life = s.laps * t.length * SET;
-  c.health.tyres = Math.max(0, c.health.tyres - ((c.vx * dt) / life) * (1 + c.slide * 1.6 + (c.scrub + c.spin + c.lock) * 0.9) * (t.def.wet ? 0.75 : 1));
+  c.health.tyres = Math.max(0, c.health.tyres - ((Math.hypot(c.vx, c.vy) * dt) / life) * (1 + c.slide * 1.6 + (c.scrub + c.spin + c.lock) * 0.9) * (t.def.wet ? 0.75 : 1));
   c.hurt = effectsOf(c.health);
   const u = fromLine(t, c.place.s);
   if (k !== s.player && !c.boxing && u < laneOf(t).off - 160 && u > laneOf(t).off - 700 && c.lap >= 0) {

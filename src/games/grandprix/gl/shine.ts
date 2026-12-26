@@ -107,7 +107,8 @@ export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine
       scene.traverse(o => {
         const m = (o as THREE.Mesh).material;
         if (mirror(m)) hide(o);
-        else if (m && !o.matrixAutoUpdate) {
+        // One that is never culled is placed by its shader, so its bounds say nothing of where it is.
+        else if (m && !o.matrixAutoUpdate && o.frustumCulled) {
           const ball = (o as THREE.Mesh).geometry.boundingSphere;
           if (ball && ball.radius < 900 && ball.center.distanceTo(from) > 550 + ball.radius) hide(o);
         }

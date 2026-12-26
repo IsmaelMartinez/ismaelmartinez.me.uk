@@ -31,6 +31,7 @@ import {
 export type Policy = (m: MatchState, dt: number) => MatchInput;
 export type PolicyName =
   | 'passive'
+  | 'novice'
   | 'dribbler'
   | 'masher'
   | 'competent'
@@ -912,6 +913,7 @@ export const WING_REPS: Array<[-1 | 1, number, number]> = [
 
 export const POLICIES: Record<PolicyName, () => Policy> = {
   passive,
+  novice,
   dribbler,
   masher,
   competent,
@@ -919,3 +921,56 @@ export const POLICIES: Record<PolicyName, () => Policy> = {
   winger: () => winger(WING_REPS[0][0], WING_REPS[0][1], WING_REPS[0][2]),
   nearCamper: () => camper(NEAR_CAMP_SPOT[0], NEAR_CAMP_SPOT[1], 'near')
 };
+
+/**
+ * Somebody playing for the first time, which is who the group stage is for.
+ *
+ * Every other player here is some kind of good: even `competent` sees a thing
+ * and answers it in 170 ms, never dithers, and only shoots when it is on. He
+ * was winning four matches in five in the group while the cabinet's owner found
+ * it impossible. This one takes the better part of half a second to notice
+ * anything, sometimes keeps running the way he was going, chases where the ball
+ * is rather than where it will be, dabs at the shot from anywhere near the box
+ * without looking for a gap, gives the ball away blind when he is crowded, and
+ * lunges.
+ */
+export function novice(): Policy {
+  let think = 0;
+  let held: MatchInput = NEUTRAL_INPUT;
+  let charging = 0;
+  return (m: MatchState, dt: number) => {
+    if (charging > 0) {
+      charging--;
+      // Let go for good, or the ticks until he next thinks press it again.
+      if (charging === 0) held = { ...held, a: false, c: false };
+      return held;
+    }
+    think -= dt;
+    if (think > 0) return held;
+    think = 0.32 + m.rng() * 0.26;
+    const p = m.players[0][m.controlled];
+    const owns = !!m.owner && m.owner.side === 0 && m.owner.idx === m.controlled;
+    const goal = goalPoint(m);
+    const target = owns ? goal : m.ball;
+    const q = quantise8(target.x - p.x, target.y - p.y);
+    const run = { x: q.x, y: q.y, a: false, b: false, c: false };
+    if (owns && dist(p.x, p.y, goal.x, goal.y) < 170) {
+      held = { ...run, x: Math.round(m.rng() * 2 - 1), a: true };
+      charging = 8 + Math.floor(m.rng() * 20);
+      return held;
+    }
+    if (owns && nearestOpponent(m, p.x, p.y) < 30 && m.rng() < 0.35) {
+      held = { ...run, c: true };
+      charging = 4;
+      return held;
+    }
+    if (!owns && m.owner?.side === 1 && dist(p.x, p.y, m.ball.x, m.ball.y) < 30 && m.rng() < 0.4) {
+      held = { ...run, a: true };
+      charging = 4;
+      return held;
+    }
+    if (m.rng() < 0.15) return held;
+    held = run;
+    return held;
+  };
+}

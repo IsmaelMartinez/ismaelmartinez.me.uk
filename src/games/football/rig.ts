@@ -34,7 +34,9 @@ export const Mat = {
   STRIPE: 10,
   BALL: 11,
   /** Bare leg, or the trousers of whoever is not playing. */
-  LEG: 12
+  LEG: 12,
+  /** The flash on a boot, which only a close-up is near enough to show. */
+  FLASH: 13
 } as const;
 export type Material = (typeof Mat)[keyof typeof Mat];
 
@@ -54,6 +56,13 @@ export interface Drawing {
   cells: Uint8Array;
   /** The middle of his back when it is towards us, where the number goes. */
   back: readonly [number, number] | null;
+  /** Where the badge is, on the left of his chest, when that is towards us. */
+  badge: readonly [number, number] | null;
+  /** The middle of his head and of each hand, in the grid's pixels. */
+  head: readonly [number, number];
+  hands: readonly (readonly [number, number])[];
+  /** Whether a cell is nearer to us than the front of his face. */
+  covers(x: number, y: number): boolean;
 }
 
 /** The size of a drawing, and where in it his feet stand. */
@@ -80,6 +89,8 @@ interface Arm {
   swing: number;
   elbow: number;
   out?: number;
+  /** The forearm's own swing out to the side, when it is not the upper arm's. */
+  fore?: number;
 }
 
 export interface Posture {
@@ -103,8 +114,8 @@ export interface Posture {
 
 const RAD = Math.PI / 180;
 /** Sine and cosine of the camera's elevation. */
-const S = 0.56;
-const C = 0.83;
+const PITCH_S = 0.56;
+const PITCH_C = 0.83;
 /** Subpixels to the pixel, each way. */
 const SUB = 4;
 
@@ -125,6 +136,8 @@ interface Bar {
   /** A second material past this share of the way along. */
   mat2?: number;
   at?: number;
+  /** Trimmings too fine for the pitch: from, to and what, along the bar. */
+  bands?: ReadonlyArray<readonly [number, number, number]>;
   /** A slab rather than a tube: lit across, not over, so cloth stays one plane. */
   flat?: boolean;
 }
@@ -152,7 +165,7 @@ function turn([r, f, u]: V3, deg: number): V3 {
 }
 
 /** The bars of a posture, in body axes with the hips at the origin. */
-function skeleton(p: Posture): { bars: Bar[]; head: V3; face: (v: V3) => V3; trunk: (v: V3) => V3 } {
+function skeleton(p: Posture): { bars: Bar[]; head: V3; hands: V3[]; face: (v: V3) => V3; trunk: (v: V3) => V3 } {
   const bars: Bar[] = [];
   const lean = p.lean ?? 0;
   const twist = p.twist ?? 0;
@@ -169,8 +182,8 @@ function skeleton(p: Posture): { bars: Bar[]; head: V3; face: (v: V3) => V3; tru
     // Shorts are a wide bar over the top two thirds of the thigh.
     bars.push({ a: whole(hip), b: whole(knee), ra: 1.8, rb: 1.45, mat: Mat.LEG });
     bars.push({ a: whole(hip), b: whole(add(hip, mul(down(leg.hip), THIGH * 0.5))), ra: 2.3, rb: 2.3, mat: Mat.TRIM, flat: true });
-    bars.push({ a: whole(knee), b: whole(ankle), ra: 1.5, rb: 1.2, mat: Mat.LEG, mat2: Mat.SOCK, at: 0.26 });
-    bars.push({ a: whole(ankle), b: whole(toe), ra: 1.3, rb: 1.05, mat: Mat.BOOT });
+    bars.push({ a: whole(knee), b: whole(ankle), ra: 1.5, rb: 1.2, mat: Mat.LEG, mat2: Mat.SOCK, at: 0.26, bands: [[0.26, 0.42, Mat.TRIM]] });
+    bars.push({ a: whole(ankle), b: whole(toe), ra: 1.3, rb: 1.05, mat: Mat.BOOT, bands: [[0.3, 0.62, Mat.FLASH]] });
   });
 
   // The trunk: bars across him, so it is broad from the front and thin side on.
@@ -188,8 +201,10 @@ function skeleton(p: Posture): { bars: Bar[]; head: V3; face: (v: V3) => V3; tru
     const shoulder: V3 = [side * 3.55, 0, TRUNK - 0.7];
     const down = (deg: number): V3 => roll(tip([0, 0, -1], -deg), (arm.swing > 90 ? side : -side) * (arm.out ?? 8));
     const elbow = add(shoulder, mul(down(arm.swing), UPPER_ARM));
-    const hand = add(elbow, mul(down(arm.swing + arm.elbow), FOREARM));
-    bars.push({ a: trunk(shoulder), b: trunk(elbow), ra: 1.75, rb: 1.35, mat: Mat.KIT, mat2: Mat.SLEEVE, at: 0.62 });
+    const bent = arm.swing + arm.elbow;
+    const along = arm.fore === undefined ? down(bent) : roll(tip([0, 0, -1], -bent), (bent > 90 ? side : -side) * arm.fore);
+    const hand = add(elbow, mul(along, FOREARM));
+    bars.push({ a: trunk(shoulder), b: trunk(elbow), ra: 1.75, rb: 1.35, mat: Mat.KIT, mat2: Mat.SLEEVE, at: 0.62, bands: [[0.48, 0.64, Mat.TRIM]] });
     bars.push({ a: trunk(elbow), b: trunk(hand), ra: 1.15, rb: 0.95, mat: Mat.SLEEVE });
     bars.push({ a: trunk(hand), b: trunk(hand), ra: 1.2, rb: 1.2, mat: Mat.HAND });
     hands.push(hand);
@@ -206,7 +221,7 @@ function skeleton(p: Posture): { bars: Bar[]; head: V3; face: (v: V3) => V3; tru
   const neck: V3 = [0, 0.3, TRUNK + 0.6];
   bars.push({ a: trunk([0, 0, TRUNK]), b: trunk(neck), ra: 1.2, rb: 1.2, mat: Mat.SKIN });
   const head = add(trunk([0, 0.3, TRUNK]), face([0, 0.2, NECK]));
-  return { bars, head, face, trunk };
+  return { bars, head, hands: hands.map(trunk), face, trunk };
 }
 
 /** How far to raise him so that the lowest thing he has touches the ground. */
@@ -214,6 +229,25 @@ function stand(p: Posture, bars: readonly Bar[], head: V3): number {
   let low = head[2] - HEAD_R;
   for (const bar of bars) low = Math.min(low, bar.a[2] - bar.ra, bar.b[2] - bar.rb);
   return (p.lift ?? 0) - low;
+}
+
+/**
+ * How close the camera is. The pitch looks down on its men from thirty-five
+ * degrees at one pixel to the pixel; a close-up is the same skeleton seen
+ * larger and from nearer the ground, on a grid of its own size.
+ */
+export interface Shot {
+  /** Pixels to one pixel of the match sprite. */
+  zoom: number;
+  /** Camera elevation in degrees. */
+  tilt: number;
+  w: number;
+  h: number;
+  /** Where his feet stand in the grid. */
+  ax: number;
+  ay: number;
+  /** Leave his head off, for a face drawn by hand to go there. */
+  headless?: boolean;
 }
 
 /** How far a shadow falls for each pixel of height: east, and towards us. */
@@ -231,7 +265,7 @@ export function drawShadow(p: Posture, angle: number): Uint8Array {
   const cast = (v: V3): V3 => {
     const [e, n, u] = turn(v, angle);
     const up = u + raise;
-    return [e + up * SHADE_X, -n * S + up * SHADE_Y, 0];
+    return [e + up * SHADE_X, -n * PITCH_S + up * SHADE_Y, 0];
   };
   const parts = [...bars.map(({ a, b, ra, rb }) => ({ a, b, ra, rb })), { a: head, b: head, ra: HEAD_R, rb: HEAD_R }];
   for (const part of parts) {
@@ -257,8 +291,11 @@ export function drawShadow(p: Posture, angle: number): Uint8Array {
 /**
  * Draw a posture facing `angle` degrees clockwise from north into a grid.
  */
-export function drawFigure(p: Posture, angle: number): Drawing {
-  const { bars, head, face, trunk } = skeleton(p);
+export function drawFigure(p: Posture, angle: number, shot?: Shot): Drawing {
+  const zoom = shot?.zoom ?? 1;
+  const S = shot ? Math.sin(shot.tilt * RAD) : PITCH_S;
+  const C = shot ? Math.cos(shot.tilt * RAD) : PITCH_C;
+  const { bars, head, hands, face, trunk } = skeleton(p);
 
   const raise = stand(p, bars, head);
 
@@ -266,7 +303,7 @@ export function drawFigure(p: Posture, angle: number): Drawing {
   const project = (v: V3): V3 => {
     const [e, n, u] = turn(v, angle);
     const up = u + raise;
-    return [e, -n * S - up * C, -n * C + up * S];
+    return [e * zoom, (-n * S - up * C) * zoom, (-n * C + up * S) * zoom];
   };
   /** The same for a direction, without the lift. */
   const aim = (v: V3): V3 => {
@@ -274,10 +311,10 @@ export function drawFigure(p: Posture, angle: number): Drawing {
     return [e, -n * S - u * C, -n * C + u * S];
   };
 
-  const w = CELL_W;
-  const h = CELL_H;
-  const ax = FOOT_X;
-  const ay = FOOT_Y;
+  const w = shot?.w ?? CELL_W;
+  const h = shot?.h ?? CELL_H;
+  const ax = shot?.ax ?? FOOT_X;
+  const ay = shot?.ay ?? FOOT_Y;
   const W = w * SUB;
   const H = h * SUB;
   const depth = new Float32Array(W * H).fill(-Infinity);
@@ -312,13 +349,14 @@ export function drawFigure(p: Posture, angle: number): Drawing {
         depth[at] = z;
         mats[at] = mat;
         // The sun is high and to the left.
-        lit[at] = flat ? 0.3 - (x - a[0] - dx * 0.5) * 0.16 : -ox * 0.55 - oy * 0.62 + nz * 0.5;
+        lit[at] = flat ? 0.3 - ((x - a[0] - dx * 0.5) / zoom) * 0.16 : -ox * 0.55 - oy * 0.62 + nz * 0.5;
       }
     }
   };
 
   for (const bar of bars) {
-    blob(project(bar.a), project(bar.b), bar.ra, bar.rb, t => {
+    blob(project(bar.a), project(bar.b), bar.ra * zoom, bar.rb * zoom, t => {
+      if (shot && bar.bands) for (const [from, to, mat] of bar.bands) if (t >= from && t < to) return mat;
       if (bar.mat2 !== undefined) return t > (bar.at ?? 0.5) ? bar.mat2 : bar.mat;
       // Stripes run down the shirt whichever way he turns; plain cloth ignores them.
       if (bar.mat === Mat.KIT && bar.flat) return Math.floor(t * 5) % 2 === 1 ? Mat.STRIPE : Mat.KIT;
@@ -330,7 +368,7 @@ export function drawFigure(p: Posture, angle: number): Drawing {
   const front = aim(face([0, 1, 0]));
   const crown = aim(face([0, 0, 1]));
   const skull = project(head);
-  blob(skull, skull, HEAD_R, HEAD_R, (_t, nx, ny, nz) => {
+  if (!shot?.headless) blob(skull, skull, HEAD_R * zoom, HEAD_R * zoom, (_t, nx, ny, nz) => {
     const f = nx * front[0] + ny * front[1] + nz * front[2];
     const u = nx * crown[0] + ny * crown[1] + nz * crown[2];
     return (f > 0.12 && u < 0.5) || u < -0.6 ? Mat.SKIN : Mat.HAIR;
@@ -376,7 +414,7 @@ export function drawFigure(p: Posture, angle: number): Drawing {
       const mat = matOf(cells[at]);
       if (mat === Mat.NONE || mat === Mat.HAIR) continue;
       for (const next of [at - 1, at + 1, at + w, at - w]) {
-        if (cells[next] !== 0 && near[next] - near[at] > 2.1) {
+        if (cells[next] !== 0 && near[next] - near[at] > 2.1 * zoom) {
           behind.push(at);
           break;
         }
@@ -386,7 +424,7 @@ export function drawFigure(p: Posture, angle: number): Drawing {
   for (const at of behind) cells[at] = cellOf(matOf(cells[at]), 0);
 
   // Eyes, one pixel each, when he is looking anywhere near us.
-  for (const side of [-1, 1]) {
+  for (const side of shot?.headless ? [] : [-1, 1]) {
     const out = aim(face([side * 0.42, 0.9, 0.02]));
     if (out[2] < 0.3) continue;
     const x = Math.floor(skull[0] + out[0] * HEAD_R * 0.86 + ax);
@@ -425,7 +463,22 @@ export function drawFigure(p: Posture, angle: number): Drawing {
   const spine = aim(trunk([0, -1, 0]));
   const mid = project(trunk([0, -2, 4.4]));
   const back = spine[2] > 0.66 ? ([Math.round(mid[0] + ax - 0.5), Math.round(mid[1] + ay)] as const) : null;
-  return { w, h, ax, ay, cells, back };
+  const pixel = (v: V3): readonly [number, number] => {
+    const [x, y] = project(v);
+    return [Math.round(x + ax - 0.5), Math.round(y + ay - 0.5)];
+  };
+  return {
+    w,
+    h,
+    ax,
+    ay,
+    cells,
+    back,
+    badge: spine[2] < -0.5 ? pixel(trunk([-1.7, 2, 5.6])) : null,
+    head: pixel(head),
+    hands: hands.map(pixel),
+    covers: (x, y) => near[y * w + x] > skull[2] + HEAD_R * zoom
+  };
 }
 
 /* ------------------------------------------------------------------ */

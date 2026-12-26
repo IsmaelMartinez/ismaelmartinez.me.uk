@@ -68,6 +68,7 @@ import {
   type RestartKind,
   type RestartSpec
 } from './setpieces';
+import { leadFade, ownKeeperEase, ownTackleEase, paceEase, rushEase, tapPower, theirKeeperEase, theirTackleEase, thinkEase } from './ease';
 import {
   HUMAN_SPEED,
   DRIBBLE_FACTOR,
@@ -594,6 +595,10 @@ export interface MatchState {
   clock: number;
   score: [number, number];
   difficulty: number;
+  /** How far the match leans the player's way at this moment, 0 to 1; see `ease.ts`. */
+  ease: number;
+  /** What it was at kick-off, before the score had its say. */
+  easeAtKickoff: number;
   teams: [Team, Team];
   /**
    * The strips this fixture is played in, decided once at kickoff by
@@ -679,6 +684,8 @@ export interface MatchState {
 export interface MatchOptions {
   rng?: () => number;
   difficulty?: number;
+  /** 0, the default, is the game with nobody's thumb on the scale. */
+  ease?: number;
   teams?: [Team, Team];
   half?: 0 | 1;
   knockout?: boolean;
@@ -720,20 +727,32 @@ function formation(side: Side, swapped: boolean): PlayerState[] {
  */
 const HUMAN_KEEPER_PROFILE = 0.3;
 
-function freshKeeper(team: Team, side: Side, difficulty: number): KeeperRuntime {
+function keeperSkillFor(team: Team, side: Side, difficulty: number, ease: number): number {
+  const skill = keeperSkill(team.keeper, side === 0 ? HUMAN_KEEPER_PROFILE : difficulty);
+  return Math.min(1, skill * (side === 0 ? ownKeeperEase(ease) : theirKeeperEase(ease)));
+}
+
+function freshKeeper(team: Team, side: Side, difficulty: number, ease: number): KeeperRuntime {
   return {
     trackX: CENTRE_X,
     dive: null,
     hold: 0,
     parryLock: 0,
-    skill: keeperSkill(team.keeper, side === 0 ? HUMAN_KEEPER_PROFILE : difficulty),
+    skill: keeperSkillFor(team, side, difficulty, ease),
     contested: false
   };
+}
+
+/** The score has moved, and the lean with it. */
+function settleEase(m: MatchState): void {
+  m.ease = m.easeAtKickoff * leadFade(m.score[0] - m.score[1]);
+  for (const side of [0, 1] as const) m.keepers[side].skill = keeperSkillFor(m.teams[side], side, m.difficulty, m.ease);
 }
 
 export function createMatch(opts: MatchOptions = {}): MatchState {
   const rng = opts.rng ?? Math.random;
   const difficulty = clamp(opts.difficulty ?? 0.25, 0, 1);
+  const ease = clamp(opts.ease ?? 0, 0, 1);
   const teams: [Team, Team] = opts.teams ?? [TEAMS[0], TEAMS[1]];
   const half = opts.half ?? 0;
   const swapped = half === 1;
@@ -751,9 +770,11 @@ export function createMatch(opts: MatchOptions = {}): MatchState {
     clock: half * 45,
     score: [0, 0],
     difficulty,
+    ease,
+    easeAtKickoff: ease,
     teams,
     kits: fixtureKits(teams[0], teams[1]),
-    keepers: [freshKeeper(teams[0], 0, difficulty), freshKeeper(teams[1], 1, difficulty)],
+    keepers: [freshKeeper(teams[0], 0, difficulty, ease), freshKeeper(teams[1], 1, difficulty, ease)],
     controlled: 6,
     switchFlash: 0,
     manualHold: 0,
@@ -1060,7 +1081,7 @@ export function shoot(
     ) + (hoofed ? RUSH_HOOF : 0),
     0,
     RUSH_MAX
-  );
+  ) * (side === 0 ? rushEase(m.ease) : 1);
   const spread =
     (signed(m) * (SPREAD_BASE - SPREAD_CHARGE * clamp(power, 0, 1)) +
       signed(m) * (d / SPREAD_RANGE_DIV) +
@@ -1960,7 +1981,7 @@ function humanAction(m: MatchState, input: MatchInput, dt: number): void {
     if (m.charging && input.a) m.charge = Math.min(CHARGE_TIME, m.charge + dt);
     if (aReleased && m.charging) {
       m.charging = false;
-      const power = clamp(0.35 + (m.charge / CHARGE_TIME) * 0.65, 0.35, 1);
+      const power = clamp(0.35 + (m.charge / CHARGE_TIME) * 0.65, tapPower(m.ease), 1);
       const aim =
         stick > 0.2
           ? input.x
@@ -2054,7 +2075,7 @@ function stepHumanSide(m: MatchState, input: MatchInput, dt: number): void {
 /* CPU                                                                 */
 
 function stepCpuSide(m: MatchState, dt: number): void {
-  const speed = cpuSpeed(m.difficulty);
+  const speed = cpuSpeed(m.difficulty) * paceEase(m.ease);
   for (let idx = 0; idx < TEAM_SIZE; idx++) {
     const p = m.players[1][idx];
     stepTimers(p, dt);
@@ -2225,7 +2246,7 @@ function stepCpuCarrier(m: MatchState, dt: number): void {
   m.cpuThink -= dt;
   if (m.cpuThink <= 0 || !m.cpuPlan) {
     m.cpuPlan = planCarrier(m, 1, owner.idx);
-    m.cpuThink = cpuLatency(m.difficulty);
+    m.cpuThink = cpuLatency(m.difficulty) * thinkEase(m.ease);
   }
   const plan = m.cpuPlan;
   const p = m.players[1][owner.idx];
@@ -2246,7 +2267,7 @@ function stepCpuCarrier(m: MatchState, dt: number): void {
     return;
   }
   const t = dribbleTarget(m, 1, owner.idx);
-  moveToward(p, t.x, t.y, carrySpeed(m, 1, owner.idx, cpuSpeed(m.difficulty)), dt);
+  moveToward(p, t.x, t.y, carrySpeed(m, 1, owner.idx, cpuSpeed(m.difficulty) * paceEase(m.ease)), dt);
   clampToPitch(p);
 }
 
@@ -2261,7 +2282,7 @@ function stepCpuDefence(m: MatchState, dt: number): void {
     if (dist(p.x, p.y, carrier.x, carrier.y) > TACKLE_R + 6) continue;
     // Slide willingness is a decision, so it is a difficulty channel: an
     // easy CPU commits rarely and can be run at, a hard one is always coming.
-    if (m.rng() < (0.02 + 0.66 * m.difficulty) * dt) startSlide(m, 1, idx);
+    if (m.rng() < (0.02 + 0.66 * m.difficulty) * theirTackleEase(m.ease) * dt) startSlide(m, 1, idx);
   }
 }
 
@@ -2355,7 +2376,8 @@ function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
   if (owner.idx === 0) return;
   if (graceProtected(m, owner.side, owner.idx)) return;
 
-  const base = defSide === 0 ? HUMAN_TACKLE_BASE : cpuTackleBase(m.difficulty);
+  const base =
+    defSide === 0 ? HUMAN_TACKLE_BASE * ownTackleEase(m.ease) : cpuTackleBase(m.difficulty) * theirTackleEase(m.ease);
   for (let idx = 1; idx < TEAM_SIZE; idx++) {
     const p = m.players[defSide][idx];
     const d = dist(p.x, p.y, carrier.x, carrier.y);
@@ -2573,6 +2595,7 @@ function scoreGoal(m: MatchState, side: Side, events: MatchEvent[], carried: boo
     fromCross: !carried && m.lastFromCross
   };
   m.score[side]++;
+  settleEase(m);
   m.goals.push(record);
   m.owner = null;
   m.ball.vx = 0;

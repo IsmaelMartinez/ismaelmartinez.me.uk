@@ -16,7 +16,7 @@ function deck() {
     decodeAudioData: async (b: unknown) => b,
     createBufferSource: () => {
       const me = { url: '', end: () => src.onended?.(), stopped: false };
-      const src = node({ buffer: null as unknown, onended: null as null | (() => void), start: () => { me.url = src.buffer as string; played.push(me); }, stop: () => { me.stopped = true; } }) as { buffer: unknown; onended: null | (() => void) };
+      const src = node({ buffer: null as unknown, onended: null as null | (() => void), start: () => { me.url = src.buffer as string; played.push(me); }, stop: () => { me.stopped = true; } }) as unknown as { buffer: unknown; onended: null | (() => void) };
       return src;
     }
   };

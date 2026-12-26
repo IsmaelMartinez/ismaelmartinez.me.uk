@@ -35,6 +35,15 @@ describe('the picture giving way to the frame rate', () => {
     expect(pace.rung).toBe(0);
   });
 
+  it('judges nothing while a circuit is made ready', () => {
+    const pace = createPace();
+    pace.hold(true);
+    expect(play(pace, 20, () => 0.05)).toBe(0);
+    pace.hold(false);
+    play(pace, 5, () => 0.05);
+    expect(pace.rung).toBeGreaterThan(0);
+  });
+
   it('climbs back after a hard stretch', () => {
     const pace = createPace();
     play(pace, 6, () => 0.03);

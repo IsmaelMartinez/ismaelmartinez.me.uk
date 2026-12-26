@@ -35,8 +35,8 @@ export interface Pace {
   readonly rung: number;
   /** One frame. True when the rung has changed. */
   frame(dt: number): boolean;
-  /** Something slow has just happened that says nothing about the machine: what follows is not judged for a moment. */
-  rest(): void;
+  /** While something is being made ready the frames say nothing about the machine, nor for a moment after it. */
+  hold(on: boolean): void;
 }
 
 export function createPace(): Pace {
@@ -63,8 +63,8 @@ export function createPace(): Pace {
     get rung() {
       return rung;
     },
-    rest() {
-      hush = 2;
+    hold(on) {
+      hush = on ? Infinity : 2;
       times = [];
     },
     frame(dt) {

@@ -36,7 +36,7 @@ export interface World {
   /** `lens` is how much longer than the usual one the lens is, `centre` where the shadow map looks. */
   /** Whether there are branches within reach of a place. */
   leafy(x: number, z: number): boolean;
-  update(time: number, camera: THREE.Camera, lens: number, centre: THREE.Vector3): void;
+  update(time: number, camera: THREE.Camera, lens: number, centre: THREE.Vector3, detail?: number): void;
   /** The level of the nearest water in front of the camera, if any is near enough to show what stands on its far bank. */
   pond(eye: THREE.PerspectiveCamera): number | null;
   dispose(): void;
@@ -1691,9 +1691,9 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     lights(count) {
       red.forEach((m, k) => m.color.copy(k < count ? lit : off));
     },
-    update(time, camera, lens, centre) {
+    update(time, camera, lens, centre, detail) {
       const eye = camera.position;
-      grove.update(eye, lens, centre);
+      grove.update(eye, lens, centre, detail);
       folk.flush(eye, 240);
       mats.time.value = time;
       sward?.update(camera);

@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import type { Assets } from './assets';
 import { createSky, type SkyRig } from './sky';
 import { warm } from './warm';
+import { shadowTarget } from './slim';
+import { detailFor } from './trees';
 import { createWorld, type World } from './world';
 import { createFleet, type Fleet } from './cars';
 import { loadLand } from './land';
@@ -92,6 +94,8 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   const pace = createPace();
   // Setting a canvas's size wipes it, so it only ever happens right before a draw.
   let stale = false;
+  /** Pixels from top to bottom of the whole picture. */
+  let drawn = 1;
   const across = new THREE.Vector3();
   const upward = new THREE.Vector3();
   const spot = new THREE.Vector3();
@@ -99,6 +103,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     stale = false;
     // Four samples to a pixel of a big sharp screen come to half a gigabyte, for detail nobody can see at speed.
     const [w, h] = drawnSize(width, height, globalThis.devicePixelRatio || 1, q.pixels, q.most);
+    drawn = h;
     renderer.setSize(w, h, false);
     post.size(w, h);
     shine.size(w, h);
@@ -112,13 +117,17 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   const ready = async (roots: THREE.Object3D[], last?: () => void): Promise<void> => {
     const [mine, fleet] = [loads, stage.fleet!];
     const wanted = (): boolean => mine === loads && fleet === stage.fleet;
-    calm = -Infinity;
+    pace.hold(true);
     try {
       await warm(renderer, scene, q.samples, [...roots, ...fleet.later()], wanted, last);
     } finally {
-      if (wanted()) calm = 0;
+      if (wanted()) pace.hold(false);
     }
   };
+  let field: [Entry[], number] | null = null;
+  // A browser may take the card away, from a phone's page in the background above all. The page keeps no copy of a circuit, so it is built again.
+  const again = (): void => void (track && field && stage.load(track, ...field).catch(() => {}));
+  canvas.addEventListener('webglcontextrestored', again);
   const stage: Stage = {
     renderer, rig, world: null, fleet: null, fx: null,
     async load(t, entries, player) {
@@ -132,6 +141,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       sky?.dispose();
       scene.clear();
       track = t;
+      field = [entries, player];
       sky = createSky(renderer, t.def, map);
       stage.world = createWorld(t, assets, land, sky, q, renderer);
       rig.leafy = stage.world.leafy;
@@ -152,6 +162,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       light.shadow.bias = -0.00012;
       light.shadow.normalBias = 0.03;
       light.shadow.radius = 2;
+      light.shadow.map = shadowTarget(renderer, light);
       scene.add(sky.dome, stage.world.scene, stage.fleet.group, stage.fx.group, light, light.target);
       staff(t, entries, player);
       post.sky(sky, Boolean(t.def.wet));
@@ -159,12 +170,13 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       rig.forget();
       across.set(0, 1, 0).cross(sky.sun).normalize();
       upward.copy(sky.sun).cross(across);
-      pace.rest();
-      stale = true;
+      // The targets as well are made while nothing is on.
+      apply();
       await ready([scene], () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
     },
     recast(entries, player) {
       if (!track || !stage.world) return;
+      field = [entries, player];
       stage.strike();
       if (stage.fleet) {
         scene.remove(stage.fleet.group);
@@ -196,7 +208,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
-      stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot);
+      stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot, Math.min(RUNGS[pace.rung].detail, detailFor(drawn * RUNGS[pace.rung].scale * 1.25)));
       stage.fleet.views[player].head.visible = !rig.seated(me);
       stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me), there);
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
@@ -270,6 +282,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       rig.snap();
     },
     dispose() {
+      canvas.removeEventListener('webglcontextrestored', again);
       loads++;
       steps?.dispose();
       stage.world?.dispose();

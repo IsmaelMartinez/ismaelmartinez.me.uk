@@ -647,7 +647,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   /** The same before it is rounded to the pixel. */
   const exact: Camera = { x: 0, y: 0 };
   /** Where each linesman has got to along his half. */
-  const linesmen = [CENTRE_Y / 2, CENTRE_Y * 1.5].map(y => ({ y, stride: 0, going: false }));
+  const linesmen = [CENTRE_Y / 2, CENTRE_Y * 1.5].map(y => ({ y, stride: 0, going: false, facing: 0 }));
   /** The man with a throw-in over his head, if there is one. */
   let thrower: { side: Side; idx: number } | null = null;
   /** How far the ball has rolled, which is what turns it. */
@@ -770,7 +770,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (const side of SIDES) {
       m.players[side].forEach((p, idx) => {
         const a = actors[side][idx];
-        if (a.seen) {
+        // A redraw between two steps (every other one at 120 Hz) keeps the last
+        // step's movement, or he changes pose with nothing having happened.
+        if (a.seen && dt > 0) {
           a.dx = p.x - a.x;
           a.dy = p.y - a.y;
         }
@@ -905,8 +907,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const man = linesmen[i];
     const gap = want - man.y;
     // He lets play drift a few yards before he sets off, and runs right up to it.
-    if (Math.abs(gap) > 14) man.going = true;
-    if (Math.abs(gap) < 2) man.going = false;
+    // Only a step of the match changes his mind, never a redraw between two.
+    if (dt > 0) {
+      if (Math.abs(gap) > 14) man.going = true;
+      if (Math.abs(gap) < 2) man.going = false;
+      if (man.going) man.facing = gap > 0 ? 8 : 0;
+    }
     const step = man.going ? clamp(gap, -78 * dt, 78 * dt) : 0;
     man.y += step;
     man.stride += (Math.abs(step) / 34) * RUN_FRAMES;
@@ -916,8 +922,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const signals = m.phase === 'restart' && m.restart?.kind === 'throwIn' && Math.abs(m.ball.y - man.y) < 60;
     const inward = i === 0 ? 4 : 12;
     const f: Frame =
-      man.going && step !== 0
-        ? { do: 'run', at: man.stride, facing: step > 0 ? 8 : 0 }
+      man.going
+        ? { do: 'run', at: man.stride, facing: man.facing }
         : { do: signals ? 'flag' : 'stand', at: 0, facing: inward };
     // His shade stops at the foot of the boards rather than climbing them.
     ctx.save();

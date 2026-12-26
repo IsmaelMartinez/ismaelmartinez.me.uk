@@ -16,6 +16,8 @@
  */
 import { hash01, shadeColor } from '../engine';
 import { CITY, COLS, ROAD_X, ROAD_Y, ROWS, T, TILE, districtAt, tileAt, type District, type Lot, type LotStyle } from './map';
+import { box, disc, pick, poly, type Ctx } from './paint';
+import { paintGrassDetail, paintLaneDetail, paintPaveDetail, paintPlazaDetail, paintQuayDetail, paintRoadDetail, paintRoadWear } from './street';
 
 export const VIEW_W = 640;
 export const VIEW_H = 400;
@@ -25,8 +27,6 @@ export interface Camera {
   y: number;
   zoom: number;
 }
-
-type Ctx = CanvasRenderingContext2D;
 
 const CHUNK = 8;
 const CHUNK_PX = CHUNK * TILE;
@@ -44,28 +44,6 @@ const CUT = 9;
 const SHADOW = 'rgba(44, 32, 74, 0.34)';
 
 const hashAt = (tx: number, ty: number, salt: number): number => hash01(tx * 71 + ty * 131, salt);
-const pick = <V>(items: readonly V[], roll: number): V => items[Math.min(items.length - 1, Math.floor(roll * items.length))];
-
-export function disc(ctx: Ctx, x: number, y: number, r: number, fill: string): void {
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function poly(ctx: Ctx, points: readonly (readonly [number, number])[], fill: string): void {
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-  ctx.closePath();
-  ctx.fill();
-}
-
-const box = (ctx: Ctx, fill: string, x: number, y: number, w: number, h: number): void => {
-  ctx.fillStyle = fill;
-  ctx.fillRect(x, y, w, h);
-};
-
 // --- Surfaces -----------------------------------------------------------------------
 //
 // Each surface is a handful of 32-pixel swatches painted once and stamped per
@@ -1548,10 +1526,23 @@ function bakeDay(cx: number, cy: number, scale: number, stamp: (ctx: Ctx, s: Sur
     });
     each((tx, ty) => {
       const t = tileAt(tx, ty);
-      if (t === T.Road) paintRoadMarks(ctx, tx, ty);
-      else if (t === T.Pave) paintPavement(ctx, tx, ty, stamp);
-      else if (t === T.Quay) paintQuay(ctx, tx, ty);
-      else if (t === T.Grass || (t === T.Tree && surfaceOf(tx, ty) === 'grass')) paintGrass(ctx, tx, ty);
+      const ground = groundOf(tx);
+      if (t === T.Road) {
+        paintRoadWear(ctx, tx, ty, ground);
+        paintRoadMarks(ctx, tx, ty);
+        paintRoadDetail(ctx, tx, ty, ground);
+      } else if (t === T.Pave) {
+        paintPaveDetail(ctx, tx, ty, ground);
+        paintPavement(ctx, tx, ty, stamp);
+      } else if (t === T.Lane) paintLaneDetail(ctx, tx, ty);
+      else if (t === T.Plaza) paintPlazaDetail(ctx, tx, ty, ground);
+      else if (t === T.Quay) {
+        paintQuay(ctx, tx, ty);
+        if (ty < 34) paintQuayDetail(ctx, tx, ty, ty < FIRTH_ROWS);
+      } else if (t === T.Grass || (t === T.Tree && surfaceOf(tx, ty) === 'grass')) {
+        paintGrass(ctx, tx, ty);
+        paintGrassDetail(ctx, tx, ty);
+      }
     });
     paintSeat(ctx);
     each((tx, ty) => {

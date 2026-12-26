@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 export default [
   {
-    ignores: ['.astro/**', 'dist/**', 'dist-preview/**', 'node_modules/**'],
+    ignores: ['.astro/**', 'dist/**', 'dist-preview/**', 'dist-grandprix/**', 'node_modules/**'],
   },
   ...eslintPluginAstro.configs.recommended,
   ...tseslint.configs.recommended.map(config => ({

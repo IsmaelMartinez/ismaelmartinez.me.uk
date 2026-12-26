@@ -45,7 +45,7 @@ function isLadderLegal(hex: string): boolean {
   return true;
 }
 
-const SOURCE_FILES = ['font.ts', 'sprites.ts', 'figures.ts', 'flags.ts', 'stadium.ts', 'render.ts'];
+const SOURCE_FILES = ['font.ts', 'rig.ts', 'sprites.ts', 'figures.ts', 'flags.ts', 'stadium.ts', 'render.ts'];
 
 function sourceOf(file: string): string {
   return readFileSync(resolve(process.cwd(), 'src/games/football', file), 'utf8');

@@ -8,13 +8,29 @@
  * render.ts because sprites.ts is the lowest layer that puts pixels down;
  * render.ts re-exports it so callers have one import.
  *
- * Sprites are authored once as character masks and baked per kit into
- * offscreen canvases the first time each is wanted. The masks are shared — only
- * the colour a letter maps to changes per team and per player — so twelve kits
- * cost no more artwork than one. Nothing here touches `document`
+ * The players are posed and rasterised by rig.ts and coloured here, per kit and
+ * per man, into offscreen canvases the first time each picture is wanted. The
+ * drawings are shared, only the colours change, so twelve kits cost no more
+ * artwork than one. Nothing here touches `document`
  * at module load: `createSpriteSheet()` is called from the renderer, which
  * only ever exists in the browser.
  */
+
+import {
+  ACTIONS,
+  CELL_H,
+  CELL_W,
+  Mat,
+  RUN_FRAMES,
+  drawFigure,
+  drawShadow,
+  matOf,
+  stride,
+  toneOf,
+  type Action,
+  type Drawing,
+  type Posture
+} from './rig';
 
 /** The whole cabinet's colour set. Ladder-legal by construction. */
 export const PALETTE = {
@@ -31,7 +47,7 @@ export const PALETTE = {
 
   boot: '#242424',
   outline: '#000000',
-  glove: '#FFFFFF',
+  glove: '#FFDB49',
 
   ballWhite: '#FFFFFF',
   ballPatch: '#242424',
@@ -43,9 +59,7 @@ export const PALETTE = {
 
   radarMarking: '#B6FFDB',
   radarView: '#FF0000',
-  radarA: '#49DBFF',
-  radarB: '#FFDB00',
-  radarBall: '#FF0000',
+  radarBall: '#FFFFFF',
 
   triangle: '#FFDB00',
   triangleOutline: '#492400',
@@ -82,17 +96,21 @@ export const PALETTE = {
   titleRuleGreen: '#00B649',
 
   /* --- the stadium --- */
+  grassDeep: '#006D24',
   grassLight: '#49B624',
+  grassGlow: '#6DDB24',
   grassWorn: '#92B649',
   grassMud: '#B69249',
   grassShade: '#246D24',
   figureShadow: '#004900',
+  castShadow: '#006D00',
   chalk: '#DBFFDB',
   concrete: '#B6B6B6',
   concreteDark: '#929292',
   concreteDeep: '#6D6D6D',
   seat: '#2449B6',
   netShade: '#B6B6DB',
+  netCord: '#DBDBFF',
   boardBlue: '#0049DB',
   boardRed: '#DB0024',
   boardGreen: '#009249',
@@ -121,8 +139,8 @@ export const PALETTE = {
   skinPale: '#FFDBB6',
   skinLight: '#FFB692',
   skinTan: '#DB9249',
-  skinBrown: '#924924',
-  skinDeep: '#6D4924',
+  skinBrown: '#B66D49',
+  skinDeep: '#924924',
   hairBlack: '#242424',
   hairBrown: '#6D4900',
   hairBlond: '#FFDB49',
@@ -185,207 +203,28 @@ export function foldOf(hex: string): string {
 /* ------------------------------------------------------------------ */
 /* sprite masks                                                        */
 
-/** Players are drawn in a 14 x 17 cell, outline included. */
-export const PLAYER_W = 14;
-export const PLAYER_H = 17;
-/** Rows of the cell above the player's own coordinate; the rest is below it. */
-export const PLAYER_RISE = 9;
 export const BALL_MIN = 6;
-const BALL_MAX = 9;
+const BALL_MAX = 8;
 export const BALL_SPINS = 4;
-export const TRIANGLE_W = 9;
 export const MARKER_SIZE = 9;
 
-/**
- * Mask letters: `k` kit, `K` its fold, `t` trim (shorts and collar), `T` its
- * fold, `h` hair, `s` skin, `a` arm (a sleeve
- * on a keeper), `e` eye, `g` socks, `b` boots, `w` gloves or bare
- * hands, `.` transparent. The dark outline is never authored: `bakeFigure`
- * grows it round whatever the mask leaves, so a pose cannot ship with a gap.
- *
- * A figure is three stacked parts (head, torso, legs), each chosen by facing
- * and by the frame of the run, which is how five drawn heads and eleven small
- * bodies make eight facings of a four-beat run.
- */
 type Mask = readonly string[];
 
-const HEAD_S: Mask = [
-  '....hhhh....',
-  '...hhhhhh...',
-  '...hssssh...',
-  '...sesses...',
-  '....ssss....'
-];
-const HEAD_SE: Mask = [
-  '....hhhh....',
-  '...hhhhhh...',
-  '...hhssss...',
-  '...hsesse...',
-  '....ssss....'
-];
-const HEAD_E: Mask = [
-  '....hhhh....',
-  '...hhhhhh...',
-  '...hhhsss...',
-  '...hhsses...',
-  '....ssss....'
-];
-const HEAD_NE: Mask = [
-  '....hhhh....',
-  '...hhhhhh...',
-  '...hhhhhs...',
-  '...hhhhss...',
-  '....hhss....'
-];
-const HEAD_N: Mask = [
-  '....hhhh....',
-  '...hhhhhh...',
-  '...hhhhhh...',
-  '...hhhhhh...',
-  '....hhhh....'
-];
+/** The ring round the controlled man's feet, wide as he is with his arms out. */
+/** The pointer over the controlled man's head, which nothing is ever drawn on top of. */
+const POINTER_MASK: Mask = ['ooooooooo', 'oyyyyyyyo', '.oyyyyyo.', '..oyyyo..', '...oyo...', '....o....'];
 
-/** Front and back share a torso; `t` is the collar and only the front shows it. */
-const TORSO_FRONT: readonly Mask[] = [
-  ['..kkkttkkk..', '.kkkkkkkkkK.', '.wkkkkkkkKa.', '...kkkkkK.a.', '...kkkkkK.w.'],
-  ['..kkkttkkk..', '.kkkkkkkkkK.', '.akkkkkkkKa.', '.wkkkkkkkKw.', '...kkkkkK...'],
-  ['..kkkttkkk..', '.kkkkkkkkkK.', '.akkkkkkkKw.', '.a.kkkkkK...', '.w.kkkkkK...']
-];
-const TORSO_BACK: readonly Mask[] = TORSO_FRONT.map(rows =>
-  rows.map((row, i) => (i === 0 ? row.replace(/t/g, 'k') : row))
-);
-const TORSO_SIDE: readonly Mask[] = [
-  ['....kkkk....', '...kkkkkK...', '.aakkkkkaa..', '.w.kkkkKKaw.', '....kkkK....'],
-  ['....kkkk....', '...kkkkkK...', '...kkaakK...', '...kkKawK...', '....kkkK....'],
-  ['....kkkk....', '...kkkkkK...', '..kkaaakK...', '..aakkkKKw..', '..w.kkkK....']
-];
-
-const LEGS_FRONT: readonly Mask[] = [
-  ['...tttttT...', '...ttt.tT...', '...ss..gg...', '...gg..bb...', '...bb.......'],
-  ['...tttttT...', '...tt..tT...', '...ss..ss...', '...gg..gg...', '...bb..bb...'],
-  ['...tttttT...', '...tt.ttT...', '...gg..ss...', '...bb..gg...', '.......bb...']
-];
-const LEGS_SIDE: readonly Mask[] = [
-  ['...ttttT....', '...tt.ttT...', '..ss....ss..', '.gg......gg.', '.bb......bbb'],
-  ['....tttT....', '....tttT....', '.....sss....', '...ggsgg....', '...bb.bbb...'],
-  ['...ttttT....', '..ttt.tT....', '..gg...ss...', '.bb.....gg..', '.b......bbb.']
-];
-const LEGS_SIDE_STAND: Mask = [
-  '....tttT....',
-  '....tttT....',
-  '....sss.....',
-  '....ggg.....',
-  '....bbbb....'
-];
-/** The follow-through of a strike, side on: one leg planted, one out flat. */
-const LEGS_SIDE_KICK: Mask = [
-  '...ttttttss.',
-  '...tttT..sgg',
-  '....ss....bb',
-  '....gg......',
-  '....bbb.....'
-];
-const LEGS_FRONT_KICK: Mask = [
-  '...tttttT...',
-  '...tt..ttT..',
-  '...ss...ss..',
-  '...gg...gg..',
-  '...bb..bbb..'
-];
-
-/** Arms up in front of the stand he has just silenced. */
-const CHEER: Mask = [
-  '.w..hhhh..w.',
-  '.s.hhhhhh.s.',
-  '.kkhsssshkk.',
-  '..ksessesk..',
-  '..kksssskk..',
-  '..kkkttkkK..',
-  '...kkkkkK...',
-  '...kkkkkK...',
-  '...kkkkkK...',
-  '...tttttT...',
-  '...tt..tT...',
-  '...ss..ss...',
-  '...gg..gg...',
-  '...bb..bb...',
-  '............'
-];
-/** Hands on his head, looking at the grass. */
-const SAD: Mask = [
-  '............',
-  '....hhhh....',
-  '..whhhhhhw..',
-  '..shhhhhhs..',
-  '..kkhsshkK..',
-  '..kkkkkkkK..',
-  '..kkkkkkkK..',
-  '...kkkkkK...',
-  '...kkkkkK...',
-  '...tttttT...',
-  '...tttttT...',
-  '...ss..ss...',
-  '...gg..gg...',
-  '...gg..gg...',
-  '...bb..bb...'
-];
-/** Sat on the turf after a slide that won nothing. */
-const DOWN: Mask = [
-  '............',
-  '............',
-  '............',
-  '....hhhh....',
-  '...hhhhhh...',
-  '...hssssh...',
-  '...sesses...',
-  '....ssss....',
-  '..kkkttkkk..',
-  '.skkkkkkkKs.',
-  '.s.kkkkkK.s.',
-  'ww.tttttT.ww',
-  '..sttt.tts..',
-  '..gg....gg..',
-  '..bb....bb..'
-];
-
-/** The slide tackle, to the right: leading leg out flat, the other tucked. */
-const SLIDE: Mask = [
-  '..hhhh..............',
-  '.hhhhss.............',
-  '.hhhses.............',
-  '..hssskk............',
-  '..skkkkkkk..........',
-  '.sskkkkkkkkt........',
-  'ww.kkkkkkKttttsss...',
-  '....kkkKKtttttssggbb',
-  '......KKKtTT...sggbb',
-  '........ssT.........',
-  '.......sgg..........',
-  '......bbg...........'
-];
-/** The keeper at full stretch to the right, gloves first. */
-const DIVE: Mask = [
-  '.............kaaaww.',
-  '............kkkaaww.',
-  '........hhhhkk......',
-  '....kkkhhhsss.......',
-  '..tkkkkhhsese..aaww.',
-  '.ttkkkkkhssskkkaaww.',
-  'gttTkkkkkkkkkkk.....',
-  'bgttTKKKKKKKK.......',
-  'bb.ttTKKK...........',
-  '..ggtt..............',
-  '.bbg................'
-];
-
-/** Gold control triangle, pointing up at the controlled player's feet. */
-const TRIANGLE_MASK: Mask = [
-  '....o....',
-  '...oyo...',
-  '..oyyyo..',
-  '.oyyyyyo.',
-  'oyyyyyyyo',
-  'ooooooooo'
+const RING_MASK: Mask = [
+  '......yyyyyyy......',
+  '...yyyyyyyyyyyyy...',
+  '.yyyy.........yyyy.',
+  'yyy.............yyy',
+  'yy...............yy',
+  'yyy.............yyy',
+  'oyyyy.........yyyyo',
+  '.ooyyyyyyyyyyyyyoo.',
+  '...oooyyyyyyyooo...',
+  '......ooooooo......'
 ];
 
 /** Corner-cross landing marker: a diamond the stick moves between. */
@@ -401,50 +240,31 @@ const MARKER_MASK: Mask = [
   '....m....'
 ];
 
-/**
- * The poses, in the order the bakes are filed. A run is `runA`, `pass`,
- * `runB`, `pass`: the two strides with the legs crossing between them.
- */
-export const POSES = [
-  'runA',
-  'pass',
-  'runB',
-  'stand',
-  'kick',
-  'cheer',
-  'sad',
-  'down',
-  'slide',
-  'dive'
-] as const;
-export type Pose = (typeof POSES)[number];
-const RUN_CYCLE: readonly Pose[] = ['runA', 'pass', 'runB', 'pass'];
+/** Sixteen facings, clockwise from north. */
+export const FACINGS = 16;
 
-/** The pose for a point in the run, `beat` counting quarter-strides. */
-export function runPose(beat: number): Pose {
-  return RUN_CYCLE[((beat % 4) + 4) % 4];
+/** One picture of a man: what he is doing, how far into it, and where he looks. */
+export interface Frame {
+  do: Action | 'run' | 'walk';
+  /** Which picture of it; runs and walks go round, everything else holds its last. */
+  at?: number;
+  facing: number;
 }
 
-/** Facings run clockwise from north: N, NE, E, SE, S, SW, W, NW. */
-const FACINGS = 8;
-
-function maskFor(pose: Pose, facing: number): Mask {
-  // West is east mirrored, so only the five eastward facings are authored.
-  const f = facing > 4 ? FACINGS - facing : facing;
-  if (pose === 'cheer') return CHEER;
-  if (pose === 'sad') return SAD;
-  if (pose === 'down') return DOWN;
-  if (pose === 'slide') return SLIDE;
-  if (pose === 'dive') return DIVE;
-  const head = [HEAD_N, HEAD_NE, HEAD_E, HEAD_SE, HEAD_S][f];
-  const beat = pose === 'runA' ? 0 : pose === 'runB' ? 2 : 1;
-  if (f === 2) {
-    const legs = pose === 'stand' ? LEGS_SIDE_STAND : pose === 'kick' ? LEGS_SIDE_KICK : LEGS_SIDE[beat];
-    return [...head, ...TORSO_SIDE[pose === 'kick' ? 2 : beat], ...legs];
-  }
-  const torso = (f < 2 ? TORSO_BACK : TORSO_FRONT)[beat];
-  return [...head, ...torso, ...(pose === 'kick' ? LEGS_FRONT_KICK : LEGS_FRONT[beat])];
+/** The posture a frame asks for. */
+function postureOf(frame: Frame): Posture {
+  const at = Math.max(0, Math.floor(frame.at ?? 0));
+  if (frame.do === 'run') return stride(at % RUN_FRAMES, 1);
+  if (frame.do === 'walk') return stride(at % RUN_FRAMES, 0.12);
+  const strip: readonly Posture[] = ACTIONS[frame.do];
+  return strip[Math.min(at, strip.length - 1)];
 }
+
+const keyOf = (f: Frame): string => {
+  const at = Math.max(0, Math.floor(f.at ?? 0));
+  const last = f.do === 'run' || f.do === 'walk' ? at % RUN_FRAMES : Math.min(at, ACTIONS[f.do].length - 1);
+  return `${f.do}${last}/${((f.facing % FACINGS) + FACINGS) % FACINGS}`;
+};
 
 /* ------------------------------------------------------------------ */
 /* who the players are                                                 */
@@ -529,30 +349,53 @@ function paintMask(
   }
 }
 
-/** A mask with a one-pixel dark line grown round it. */
-function bakeFigure(rows: Mask, colours: Record<string, string>, stripe?: string): HTMLCanvasElement {
-  const w = rows[0].length;
-  const h = rows.length;
-  return bake(w + 2, h + 2, ctx => {
-    const solid = (x: number, y: number) => y >= 0 && y < h && x >= 0 && x < w && rows[y][x] !== '.';
-    ctx.fillStyle = PALETTE.outline;
-    for (let y = -1; y <= h; y++) {
-      for (let x = -1; x <= w; x++) {
-        if (solid(x, y)) continue;
-        if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) {
-          ctx.fillRect(x + 1, y + 1, 1, 1);
-        }
-      }
+/** The numbers on the shirts, three pixels by five, a bit to the pixel. */
+const DIGITS: readonly (readonly number[])[] = [
+  [7, 5, 5, 5, 7],
+  [2, 6, 2, 2, 7],
+  [7, 1, 7, 4, 7],
+  [7, 1, 3, 1, 7],
+  [5, 5, 7, 1, 1],
+  [7, 4, 7, 1, 7],
+  [7, 4, 7, 5, 7],
+  [7, 1, 1, 2, 2],
+  [7, 5, 7, 5, 7],
+  [7, 5, 7, 1, 7]
+];
+
+/** Everything a figure is coloured with, by material. */
+type Wardrobe = Record<number, string>;
+
+/** Four tones of one cloth: the line round it, its shadow, itself, its light. */
+function tones(hex: string): readonly [string, string, string, string] {
+  const bright = luma(hex);
+  // A dark cloth has no room under it, so its shape is told by the light side.
+  const black = bright < 12;
+  const base = black ? shade(hex, 1) : hex;
+  return [shade(base, bright > 200 ? -2 : -1), base, shade(base, 1), shade(hex, bright > 150 ? -5 : -4)];
+}
+
+function paintFigure(ctx: CanvasRenderingContext2D, drawing: Drawing, wear: Wardrobe, number: number, ink: string): void {
+  const ramp: Array<readonly string[] | undefined> = [];
+  for (let y = 0; y < drawing.h; y++) {
+    for (let x = 0; x < drawing.w; x++) {
+      const cell = drawing.cells[y * drawing.w + x];
+      if (cell === 0) continue;
+      const mat = matOf(cell);
+      const set = (ramp[mat] ??= tones(wear[mat]));
+      ctx.fillStyle = set[toneOf(cell)];
+      ctx.fillRect(x, y, 1, 1);
     }
-    paintMask(ctx, rows, colours, 1, 1);
-    if (stripe) {
-      // Striped cloth: every third column of the shirt, whatever the pose.
-      ctx.fillStyle = stripe;
-      for (let y = 0; y < h; y++) {
-        for (let x = 1; x < w; x += 3) {
-          if (rows[y][x] === 'k' || rows[y][x] === 'K') ctx.fillRect(x + 1, y + 1, 1, 1);
-        }
-      }
+  }
+  if (!drawing.back || number < 0) return;
+  const [bx, by] = drawing.back;
+  ctx.fillStyle = ink;
+  DIGITS[number % 10].forEach((bits, row) => {
+    for (let col = 0; col < 3; col++) {
+      const x = bx - 1 + col;
+      const y = by - 2 + row;
+      const under = matOf(drawing.cells[y * drawing.w + x]);
+      if (bits & (4 >> col) && (under === Mat.KIT || under === Mat.STRIPE)) ctx.fillRect(x, y, 1, 1);
     }
   });
 }
@@ -611,7 +454,7 @@ export function bakeBall(d: number, spin: number): HTMLCanvasElement {
 /** A flat shadow on the turf: a pixel ellipse, solid, because nothing blends. */
 function bakeShadow(w: number, h: number): HTMLCanvasElement {
   return bake(w, h, ctx => {
-    ctx.fillStyle = PALETTE.figureShadow;
+    ctx.fillStyle = PALETTE.castShadow;
     for (let y = 0; y < h; y++) {
       const t = (y + 0.5 - h / 2) / (h / 2);
       const half = Math.max(1, Math.round((w / 2) * Math.sqrt(1 - t * t)));
@@ -628,6 +471,9 @@ export interface Strip {
   primary: string;
   trim: string;
   stripe?: string;
+  /** Long sleeves and trousers, for whoever is not playing. */
+  sleeve?: string;
+  trousers?: string;
 }
 
 /**
@@ -643,19 +489,20 @@ export type ACue = 'idle' | 'shot' | 'air';
 
 /** One strip's figures, each baked the first time it is asked for. */
 export interface KitSheet {
-  figure(look: number, pose: Pose, facing: number): HTMLCanvasElement;
+  /** `number` goes on his back when that is towards us; a negative one is nobody's. */
+  figure(look: number, number: number, frame: Frame): HTMLCanvasElement;
 }
 
 export interface SpriteSheet {
   /** An outfield strip, memoised per colours. */
   outfield(strip: Strip): KitSheet;
-  /** A keeper's strip: his own colour, dark shorts, white gloves. */
+  /** A keeper's strip: his own colour, dark shorts, yellow gloves. */
   keeper(kit: string): KitSheet;
+  /** What any figure in this frame throws on the turf. */
+  shadow(frame: Frame): HTMLCanvasElement;
   /** The ball at the size its height earns, on one of its four spins. */
   ball(z: number, spin: number): HTMLCanvasElement;
   ballShadow: HTMLCanvasElement;
-  playerShadow: HTMLCanvasElement;
-  lyingShadow: HTMLCanvasElement;
   /**
    * The control marker at the player's feet, in the colour of whatever the A
    * button is about to do. `'shot'` is inside shooting range, `'air'` is a
@@ -663,59 +510,65 @@ export interface SpriteSheet {
    * else — a clearance with the ball at your feet, a slide tackle without it.
    * The marker is where all three of those boundaries are told.
    */
-  triangle(cue: ACue): HTMLCanvasElement;
+  ring(cue: ACue): HTMLCanvasElement;
+  /** The same news, over his head. */
+  pointer(cue: ACue): HTMLCanvasElement;
   /** Corner landing marker; the stick's pick is drawn in gold. */
   marker(picked: boolean): HTMLCanvasElement;
 }
 
-/** Facing index for a facing vector, clockwise from north in eighths. */
+/** Facing index for a facing vector, clockwise from north in sixteenths. */
 export function facingIndex(fx: number, fy: number): number {
   const turn = Math.round((Math.atan2(fx, -fy) / (Math.PI * 2)) * FACINGS);
   return (turn + FACINGS) % FACINGS;
 }
 
-/** Ball diameter for a height, 6 px on the deck up to 9 px at z = 40. */
+/** Ball diameter for a height, 6 px on the deck up to 8 px at z = 40. */
 export function ballSize(z: number): number {
   const t = Math.max(0, Math.min(1, z / 40));
   return BALL_MIN + Math.round((BALL_MAX - BALL_MIN) * t);
 }
 
+/** The drawings are shared: a pose is worked out once, whoever wears it. */
+const drawings = new Map<string, Drawing>();
+function drawingOf(frame: Frame): Drawing {
+  const key = keyOf(frame);
+  let found = drawings.get(key);
+  if (!found) {
+    found = drawFigure(postureOf(frame), (frame.facing * 360) / FACINGS);
+    drawings.set(key, found);
+  }
+  return found;
+}
+
 function kitSheet(strip: Strip, keeper: boolean): KitSheet {
-  const baked: HTMLCanvasElement[] = [];
+  const baked = new Map<string, HTMLCanvasElement>();
+  // The number takes the shorts' colour if that shows up, or black or white.
+  const apart = Math.abs(luma(strip.trim) - luma(strip.primary)) > 70 && !strip.stripe;
+  const ink = apart ? strip.trim : luma(strip.primary) > 120 ? PALETTE.black : PALETTE.white;
   return {
-    figure(look, pose, facing) {
-      // The front-on poses have one drawing; the lying ones have two.
-      const f =
-        pose === 'cheer' || pose === 'sad' || pose === 'down'
-          ? 4
-          : pose === 'slide' || pose === 'dive'
-            ? facing > 4
-              ? 6
-              : 2
-            : facing;
-      const key = (look * POSES.length + POSES.indexOf(pose)) * FACINGS + f;
-      let sprite = baked[key];
+    figure(look, number, frame) {
+      const drawing = drawingOf(frame);
+      const key = `${keyOf(frame)}/${look}${drawing.back ? `/${number}` : ''}`;
+      let sprite = baked.get(key);
       if (!sprite) {
         const who = LOOKS[look];
-        const plain = bakeFigure(
-          maskFor(pose, f),
-          {
-            k: strip.primary,
-            K: foldOf(strip.primary),
-            t: strip.trim,
-            T: foldOf(strip.trim),
-            h: who.hair,
-            s: who.skin,
-            a: keeper ? strip.primary : who.skin,
-            e: PALETTE.black,
-            g: strip.primary,
-            b: PALETTE.boot,
-            w: keeper ? PALETTE.glove : who.skin
-          },
-          strip.stripe
-        );
-        sprite = f > 4 ? mirror(plain) : plain;
-        baked[key] = sprite;
+        const wear: Wardrobe = {
+          [Mat.KIT]: strip.primary,
+          [Mat.STRIPE]: strip.stripe ?? strip.primary,
+          [Mat.TRIM]: strip.trim,
+          [Mat.SKIN]: who.skin,
+          [Mat.HAIR]: who.hair,
+          [Mat.SOCK]: strip.trousers ?? strip.primary,
+          [Mat.LEG]: strip.trousers ?? who.skin,
+          [Mat.BOOT]: PALETTE.black,
+          [Mat.HAND]: keeper ? PALETTE.glove : who.skin,
+          [Mat.SLEEVE]: keeper ? strip.primary : (strip.sleeve ?? who.skin),
+          [Mat.EYE]: PALETTE.black,
+          [Mat.BALL]: PALETTE.ballWhite
+        };
+        sprite = bake(drawing.w, drawing.h, ctx => paintFigure(ctx, drawing, wear, number, ink));
+        baked.set(key, sprite);
       }
       return sprite;
     }
@@ -726,10 +579,13 @@ function kitSheet(strip: Strip, keeper: boolean): KitSheet {
 export function createSpriteSheet(): SpriteSheet {
   const sheets = new Map<string, KitSheet>();
   const balls = new Map<number, HTMLCanvasElement>();
-  const marks = (y: string) => bakeMask(TRIANGLE_MASK, { o: PALETTE.triangleOutline, y });
-  const triangle = marks(PALETTE.triangle);
-  const triangleShot = marks(PALETTE.shotArmed);
-  const triangleAir = marks(PALETTE.airArmed);
+  const marks = (y: string) => bakeMask(RING_MASK, { o: PALETTE.triangleOutline, y });
+  const shadows = new Map<string, HTMLCanvasElement>();
+  const points = (y: string) => bakeMask(POINTER_MASK, { o: PALETTE.triangleOutline, y });
+  const pointers = { idle: points(PALETTE.triangle), shot: points(PALETTE.shotArmed), air: points(PALETTE.airArmed) };
+  const ring = marks(PALETTE.triangle);
+  const ringShot = marks(PALETTE.shotArmed);
+  const ringAir = marks(PALETTE.airArmed);
   const markerIdle = bakeMask(MARKER_MASK, { m: PALETTE.markerIdle });
   const markerPicked = bakeMask(MARKER_MASK, { m: PALETTE.markerPicked });
 
@@ -743,7 +599,7 @@ export function createSpriteSheet(): SpriteSheet {
   }
 
   return {
-    outfield: strip => sheet(`${strip.primary}|${strip.trim}|${strip.stripe ?? ''}`, strip, false),
+    outfield: strip => sheet(`${strip.primary}|${strip.trim}|${strip.stripe ?? ''}|${strip.sleeve ?? ''}|${strip.trousers ?? ''}`, strip, false),
     keeper: kit => sheet(`keeper|${kit}`, { primary: kit, trim: PALETTE.camera }, true),
     ball(z, spin) {
       const key = ballSize(z) * BALL_SPINS + spin;
@@ -754,13 +610,27 @@ export function createSpriteSheet(): SpriteSheet {
       }
       return baked;
     },
-    ballShadow: bakeShadow(8, 4),
-    playerShadow: bakeShadow(12, 5),
-    lyingShadow: bakeShadow(20, 6),
-    triangle(cue) {
-      if (cue === 'shot') return triangleShot;
-      return cue === 'air' ? triangleAir : triangle;
+    shadow(frame) {
+      const key = keyOf(frame);
+      let baked = shadows.get(key);
+      if (!baked) {
+        const cells = drawShadow(postureOf(frame), (frame.facing * 360) / FACINGS);
+        baked = bake(CELL_W, CELL_H, ctx => {
+          ctx.fillStyle = PALETTE.castShadow;
+          cells.forEach((on, i) => {
+            if (on) ctx.fillRect(i % CELL_W, Math.floor(i / CELL_W), 1, 1);
+          });
+        });
+        shadows.set(key, baked);
+      }
+      return baked;
     },
+    ballShadow: bakeShadow(6, 4),
+    ring(cue) {
+      if (cue === 'shot') return ringShot;
+      return cue === 'air' ? ringAir : ring;
+    },
+    pointer: cue => pointers[cue],
     marker(picked) {
       return picked ? markerPicked : markerIdle;
     }

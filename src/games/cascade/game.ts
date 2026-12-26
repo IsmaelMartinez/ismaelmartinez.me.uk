@@ -41,6 +41,7 @@ import {
   NEXT,
   GAUGE,
   POOLS,
+  RIM,
   THEMES,
   themeIndex,
   paintScene,
@@ -387,8 +388,8 @@ export function initCascadeGame(): void {
   function handleEvents(events: RunEvent[]) {
     for (const event of events) {
       if (event.type === 'clear') {
-        const midRow = event.rows[Math.floor(event.rows.length / 2)];
-        const cy = WELL_Y + midRow * TILE + TILE / 2;
+        // The words hang just over the stack, clear of the rows going out.
+        const cy = Math.max(WELL_Y + 74, WELL_Y + Math.min(stackTop(run.well), ...event.rows) * TILE - 16);
         // Burst a spray from every cleared cell in its own colour.
         for (const row of event.rows) {
           for (let x = 0; x < WELL_W; x++) {
@@ -415,7 +416,7 @@ export function initCascadeGame(): void {
           chainGlowTimer = 1.6;
           addFloater(
             WELL_X + PIT_W / 2,
-            cy - 26,
+            cy - 27,
             strings.chain.replace('{n}', String(event.chain)),
             colour,
             24
@@ -915,8 +916,20 @@ export function initCascadeGame(): void {
     } else {
       return;
     }
-    ctx.lineWidth = 4;
-    ctx.strokeRect(WELL_X - 4, WELL_Y - 4, PIT_W + 8, PIT_H + 8);
+    // The stones themselves take the light, so their joints and carving still show.
+    const shine = ctx.globalAlpha;
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath();
+    ctx.rect(WELL_X - RIM, WELL_Y - RIM, PIT_W + RIM * 2, PIT_H + RIM * 2);
+    ctx.rect(WELL_X, WELL_Y, PIT_W, PIT_H);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fill('evenodd');
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = shine * 0.3;
+    ctx.fill('evenodd');
+    ctx.globalAlpha = shine;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(WELL_X - 0.75, WELL_Y - 0.75, PIT_W + 1.5, PIT_H + 1.5);
     ctx.globalAlpha = 1;
   }
 

@@ -338,8 +338,8 @@ export function initTowerDefenseGame(): void {
   let hoverTile = -1;
   let clock = 0;
   /** The clock for decoration alone: it stands still for anyone who has asked for less motion. */
-  const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const idleClock = () => (calm ? 0 : clock);
+  const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const idleClock = () => (calm?.matches ? 0 : clock);
   let shots: Shot[] = [];
   let rings: Ring[] = [];
   const fx = createEffects({
@@ -1528,7 +1528,8 @@ export function initTowerDefenseGame(): void {
       const tower = towerAt(i);
       if (tower) drawTower(tower, x, y);
       if (i === hoverTile && (phase === 'build' || phase === 'wave')) {
-        const ok = selectedTool && map.buildable[i] && !tower;
+        // Red over ground the click would refuse, whether the tile or the purse says no.
+        const ok = selectedTool && map.buildable[i] && !tower && eco.money >= TOWERS[selectedTool].cost;
         if (ok && selectedTool) {
           // Ghost preview of the tower about to be raised (L1 body height).
           ctx.globalAlpha = 0.45;

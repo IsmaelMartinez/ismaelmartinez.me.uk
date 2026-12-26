@@ -125,10 +125,13 @@ export function paintRoadDetail(ctx: Ctx, tx: number, ty: number, district: Dist
     const clear = !ahead(-1);
     const along = across ? tx : ty;
     if (ahead(3) && !ahead(2)) {
-      // Straight on, or straight on and left.
-      box(ctx, PAINT, -11, -1, 16, 2.2);
-      poly(ctx, [[5, -4.2], [13, 0.1], [5, 4.4]], PAINT);
-      if (h(52) < 0.5) {
+      // One head for each way out of the junction from this lane, and none where there is no road.
+      const out = (n: number, side: number) => tileAt(across ? tx + step * n : tx + side, across ? ty + side : ty + step * n) === T.Road;
+      const straight = out(5, 0);
+      const left = out(3, first ? -1 : 1);
+      if (straight || left) box(ctx, PAINT, -11, -1, straight ? 16 : 9.2, 2.2);
+      if (straight) poly(ctx, [[5, -4.2], [13, 0.1], [5, 4.4]], PAINT);
+      if (left) {
         box(ctx, PAINT, -4, -7, 2.2, 7);
         poly(ctx, [[-6.6, -6.4], [-2.9, -12], [0.8, -6.4]], PAINT);
       }

@@ -24,3 +24,11 @@ Line Hold's first repaint gave stone, soil and grass an embossed grain. He calle
 ## Still weak
 
 Microcity's toasts can stack over the south of the map. Two CALCIO players of one side still merge for a moment when they cross. HOTFIX's evening is a heavy blue. Nothing here has been seen on a real phone or a real GPU.
+
+## The round after
+
+The owner played it and named three things. The close-ups of CALCIO '90 were not good enough at either weight tried so far, Line Hold's marchers were stout people and not monsters, and Tank Duel's tanks looked like parts that did not join.
+
+All three were drawn by hand in canvas calls, and that was the trouble: a figure of forty strokes has forty chances to come apart when it turns. They are modelled now, posed and photographed by `scripts/arcade/`. The tanks and the horde ship as picture sheets; the footballers ship as pixels that name their material, because their cabinet has to dress them in twelve kits and keep to the Mega Drive's colours.
+
+Smaller things from the list of what was still weak: Microcity's notices stand in the sea and not across the south of the town, two men of one side who cross are drawn a step apart, and Cascade's score popups are over the ghost piece's outline. The bosses, the later studios, a full city and Line Hold's hover views were looked at and left as they were.

@@ -1009,8 +1009,9 @@ export function initCascadeGame(): void {
     }
     drawFrameLight();
 
-    // Popups go under the piece in hand and its ghost: a chain's still hang
-    // there when the next piece has to be placed.
+    // Popups go over the ghost, whose outline ran through the figures, and under
+    // the piece in hand: a chain's still hang there when it has to be placed.
+    drawGhost();
     fx.drawParticles(ctx);
     for (const f of fx.floaters) {
       ctx.globalAlpha = Math.max(0, Math.min(1, f.life / 0.4));
@@ -1018,7 +1019,6 @@ export function initCascadeGame(): void {
     }
     ctx.globalAlpha = 1;
 
-    drawGhost();
     if (run.piece) {
       for (const c of cellsOf(run.piece)) {
         if (c.y < 0) continue;

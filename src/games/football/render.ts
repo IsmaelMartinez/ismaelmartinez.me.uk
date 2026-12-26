@@ -510,12 +510,18 @@ interface Actor {
   stride: number;
   /** Which way he is turned, in facings. */
   turn: number;
+  /** How far he is drawn from where he stands, to keep clear of a team-mate. */
+  asideX: number;
+  asideY: number;
   /** The last thing he did with the ball, and seconds since. */
   doing: 'kick' | 'header' | 'throwIn' | null;
   act: number;
   slid: number;
   strike: number;
 }
+
+/** How near two of a side are drawn before one steps aside, in pixels. */
+const CLEAR = 11;
 
 const newActor = (): Actor => ({
   seen: false,
@@ -527,6 +533,8 @@ const newActor = (): Actor => ({
   running: false,
   stride: 0,
   turn: 0,
+  asideX: 0,
+  asideY: 0,
   doing: null,
   act: 9,
   slid: 0,
@@ -819,8 +827,43 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         a.strike = p.strike;
       });
     }
+    stepAside(m, dt);
     thrower = m.phase === 'restart' && m.restart?.kind === 'throwIn' ? { side: m.restart.side, idx: m.restart.taker } : null;
     lastOwner = m.owner;
+  }
+
+  /**
+   * Two of a side whose paths cross are one shirt with four legs. The one who
+   * matters less is drawn stepping round the other: a picture only, eased in
+   * and out, and never the man on the ball or the one being played.
+   */
+  function stepAside(m: MatchState, dt: number): void {
+    const ease = Math.min(1, dt * 9);
+    for (const side of SIDES) {
+      const men = m.players[side];
+      const holds = (i: number) => i === 0 || (side === 0 && i === m.controlled) || (m.owner?.side === side && m.owner.idx === i);
+      men.forEach((p, i) => {
+        let x = 0;
+        let y = 0;
+        if (!holds(i)) {
+          men.forEach((q, j) => {
+            if (j === i) return;
+            const dx = p.x - q.x;
+            const dy = p.y - q.y;
+            const gap = Math.hypot(dx, dy * 0.8);
+            if (gap >= CLEAR) return;
+            // Dead level, the lower number goes left.
+            const way = gap > 0.5 ? dx / gap : i < j ? -1 : 1;
+            const share = holds(j) ? 1 : 0.5;
+            x += way * (CLEAR - gap) * share;
+            y += (gap > 0.5 ? dy / gap : 0) * (CLEAR - gap) * share;
+          });
+        }
+        const a = actors[side][i];
+        a.asideX += (clamp(x, -CLEAR, CLEAR) - a.asideX) * ease;
+        a.asideY += (clamp(y, -CLEAR, CLEAR) - a.asideY) * ease;
+      });
+    }
   }
 
   /** The picture for a man this frame. */
@@ -918,7 +961,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function drawPlayer(p: PlayerState, side: Side, idx: number, m: MatchState, sheets: KitSheet[], scorer: Side | null): void {
     const a = actors[side][idx];
     const glee = party(p, idx, side, m, scorer);
-    const [sx, sy] = onScreen(p.x + (glee?.x ?? 0), p.y + (glee?.y ?? 0), a.v > 25);
+    const [sx, sy] = onScreen(p.x + (glee?.x ?? a.asideX), p.y + (glee?.y ?? a.asideY), a.v > 25);
     if (sx < -30 || sx > VIEW_W + 30 || sy < -16 || sy > VIEW_H + 44) return;
     const sheet = idx === 0 ? sprites.keeper(KEEPER_KITS[side]) : sheets[side];
     const look = lookFor(m.teams[side].code, idx);
@@ -1289,7 +1332,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (const side of SIDES) {
       for (let idx = 0; idx < TEAM_SIZE; idx++) {
         const p = m.players[side][idx];
-        order.push({ y: p.y + (party(p, idx, side, m, scorer)?.y ?? 0), draw: () => drawPlayer(p, side, idx, m, sheets, scorer) });
+        order.push({ y: p.y + (party(p, idx, side, m, scorer)?.y ?? actors[side][idx].asideY), draw: () => drawPlayer(p, side, idx, m, sheets, scorer) });
       }
     }
     if (net !== 'top') order.push({ y: (placeBall(m)?.y ?? 0) + 0.5, draw: () => drawBall(m) });

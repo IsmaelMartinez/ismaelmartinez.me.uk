@@ -280,12 +280,12 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   turn += (way * force * b.stop * clamp((g1 + g3 - g0 - g2) / 4, -0.2, 0.2) * TREAD * 0.5) / TURN;
   turn += f.rough * clamp(v / 26, 0, 1.3) * (Math.sin(b.x * 0.9 + b.z * 0.35) + Math.sin(b.z * 1.23 - b.x * 0.5)) * 1.5;
   /** On grass, and most of all wet grass, there is not enough to hold to save the car from its own driver. */
-  const catchable = clamp(gr * 1.5 - 0.35, 0.05, 1);
+  const catchable = clamp(gr * 1.6 - 0.6, 0.04, 1);
   // Past the point of catching, somebody's quick hands; nearly all of it with the help on.
-  const gone = Math.sign(alongR) * Math.max(0, Math.abs(alongR) - peakR * (f.help ? 0.9 : 1.6));
-  turn += gone * (f.help ? 95 : 17 * catchable) * clamp(v / 12, 0, 1);
+  const gone = Math.sign(alongR) * Math.max(0, Math.abs(alongR) - peakR * (f.help ? 0.9 : 1.3));
+  turn += gone * (f.help ? 95 : 42 * catchable) * clamp(v / 12, 0, 1);
   // A slide has weight in it: it comes round and settles rather than wagging.
-  turn -= (b.r - ay / Math.max(8, speed)) * clamp((Math.abs(alongR) - peakR) / 0.12, 0, 1) * (f.help ? 5 : 3.2 * catchable);
+  turn -= (b.r - ay / Math.max(8, speed)) * clamp((Math.abs(alongR) - peakR) / 0.12, 0, 1) * (f.help ? 5 : 4.5 * catchable);
 
   const ease = (at: number, to: number, k: number): number => at + (to - at) * Math.min(1, dt * k);
   const rolling = clamp(speed / 6, 0, 1);

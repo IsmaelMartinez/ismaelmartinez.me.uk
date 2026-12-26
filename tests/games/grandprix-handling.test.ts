@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BASE, newBody, newFooting, scaleSpec, slipFor, stepBody, tyreCurve, WET_GRIP, type Body, type DriveInput, type Footing, type Four } from '../../src/games/grandprix/car';
+import { BASE, newBody, newFooting, profileTime, scaleSpec, slipFor, stepBody, tyreCurve, WET_GRIP, type Body, type DriveInput, type Footing, type Four } from '../../src/games/grandprix/car';
 import { buildTrack, surfaceAt } from '../../src/games/grandprix/track';
 import { createSession, putOnTrack, tickSession, type Session } from '../../src/games/grandprix/race';
 import { PLAYER } from '../../src/games/grandprix/teams';
 import { loadSettings } from '../../src/games/grandprix/records';
+import { lineDriver } from './grandprix-policies';
 
 const DT = 1 / 120;
 const all = (v: number): Four => [v, v, v, v];
@@ -137,5 +138,48 @@ describe('the options', () => {
       if (was) Object.defineProperty(globalThis, 'localStorage', was);
       else delete (globalThis as { localStorage?: unknown }).localStorage;
     }
+  });
+});
+
+/**
+ * Laps driven by somebody ordinary: keys only, a sixth of a second behind what
+ * they see, no idea of a slide until it is a big one. The tidy test driver
+ * hides a car that nobody could hold; this one got lost for minutes in it.
+ */
+describe('in ordinary hands', () => {
+  const LATE = 20;
+  const clumsy = (id: 'monza' | 'imola' | 'spa' | 'suzuka', wet: boolean): { lap: number; spins: number } => {
+    const t = buildTrack(id, wet);
+    const s = createSession(t, { mode: 'quali', laps: 1, entries: [{ driver: PLAYER, team: 'tyrone', player: true }], difficulty: 'rookie', seed: 1 });
+    const c = s.cars[0];
+    const bot = lineDriver(wet ? 0.9 : 0.95, true);
+    const seen: DriveInput[] = Array.from({ length: LATE }, () => ({ steer: 0, throttle: 1, brake: 0, boost: false }));
+    let spins = 0;
+    let round = false;
+    for (let k = 0; k < 40000 && s.phase !== 'done'; k++) {
+      const [slide, spin] = [c.slide, c.spin];
+      c.slide = c.spin = 0;
+      const q = bot(s);
+      [c.slide, c.spin] = [slide, spin];
+      const slip = Math.abs(Math.atan2(c.vy, Math.max(3, c.vx)));
+      seen.push({ ...q, throttle: q.throttle > 0 && slip < 0.16 ? 1 : 0, brake: q.brake > 0.1 ? 1 : 0 });
+      tickSession(s, seen.shift()!, 1 / 120);
+      const gone = slip > 1.2 && Math.hypot(c.vx, c.vy) > 5;
+      if (gone && !round) spins++;
+      round = gone;
+    }
+    return { lap: s.phase === 'done' ? c.bestLap / profileTime(t, c.profile) : Infinity, spins };
+  };
+
+  it.each(['monza', 'imola', 'spa', 'suzuka'] as const)('gets round %s in the dry without a spin', id => {
+    const { lap, spins } = clumsy(id, false);
+    expect(spins).toBe(0);
+    expect(lap).toBeLessThan(1.4);
+  });
+
+  it('is a handful in the rain, but can be brought home', () => {
+    const { lap, spins } = clumsy('imola', true);
+    expect(spins).toBeLessThan(4);
+    expect(lap).toBeLessThan(1.8);
   });
 });

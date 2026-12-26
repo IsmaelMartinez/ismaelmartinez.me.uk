@@ -126,13 +126,27 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   };
   let field: [Entry[], number] | null = null;
   // A browser may take the card away, from a phone's page in the background above all. The page keeps no copy of a circuit, so it is built again.
-  const again = (): void => void (track && field && stage.load(track, ...field).catch(() => {}));
+  /** The load still waiting for its files, which will build on the new card by itself. */
+  let fetching = 0;
+  /** Puts up again the closing scene that is on, and the one the next load has to. */
+  let staged: (() => void) | null = null;
+  let encore: (() => void) | null = null;
+  const again = (): void => {
+    if (!track || !field || fetching) return;
+    encore = staged;
+    stage.load(track, ...field).catch(() => {});
+  };
   canvas.addEventListener('webglcontextrestored', again);
   const stage: Stage = {
     renderer, rig, world: null, fleet: null, fx: null,
     async load(t, entries, player) {
       const mine = ++loads;
-      const [map, land] = await Promise.all([assets.sky(t.def.sky), loadLand(t.id)]);
+      const after = encore;
+      encore = null;
+      fetching = mine;
+      const [map, land] = await Promise.all([assets.sky(t.def.sky), loadLand(t.id)]).finally(() => {
+        if (fetching === mine) fetching = 0;
+      });
       if (mine !== loads) return;
       stage.strike();
       stage.world?.dispose();
@@ -172,6 +186,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       upward.copy(sky.sun).cross(across);
       // The targets as well are made while nothing is on.
       apply();
+      after?.();
       await ready([scene], () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
     },
     recast(entries, player) {
@@ -242,6 +257,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     podium(field, who, top, title) {
       stage.strike();
       if (!track || !sky) return field;
+      staged = () => void stage.podium(field, who, top, title);
       steps = createPodium(track, assets.figure, sky.sun, field, who, top, title);
       scene.add(steps.group);
       stage.fx?.clear();
@@ -252,6 +268,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     show(field, who) {
       stage.strike();
       if (!track) return field;
+      staged = () => void stage.show(field, who);
       stage.fx?.clear();
       alone([who]);
       post.cut();
@@ -260,6 +277,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     },
     strike() {
       filmed = 0;
+      staged = null;
       if (steps) {
         scene.remove(steps.group);
         steps.dispose();

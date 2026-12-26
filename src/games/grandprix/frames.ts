@@ -51,6 +51,8 @@ export function createPace(): Pace {
   /** How long a frame took before the first step down, and whether going down turned out not to help. */
   let before = 0;
   let vain = false;
+  /** Seconds that verdict stands: something else may have been slow just then. Longer each time it comes out the same. */
+  let lapse = LONGEST / 8;
   const move = (to: number): true => {
     rung = to;
     since = calm = 0;
@@ -84,7 +86,8 @@ export function createPace(): Pace {
       // One long frame is a hitch; a third of them is a machine that cannot keep up.
       if (late * 3 >= WINDOW) {
         calm = 0;
-        if (vain) return false;
+        if (vain && since < lapse) return false;
+        vain = false;
         if (climbed && since < TRIAL) wait = Math.min(LONGEST, wait * 2);
         climbed = false;
         if (!rung) before = middle;
@@ -92,11 +95,12 @@ export function createPace(): Pace {
         // As slow at the bottom as it was at the top: the screen or the browser is holding it (a phone saving its battery does), and the picture is better kept.
         if (before && middle > before * 0.92) {
           vain = true;
+          lapse = Math.min(LONGEST * 4, lapse * 2);
           return move(0);
         }
         return false;
       }
-      if (vain) vain = calm < LONGEST;
+      if (vain) vain = since < lapse;
       if (late > 1) calm = 0;
       if (rung && calm > wait) {
         climbed = true;

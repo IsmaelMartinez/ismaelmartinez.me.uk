@@ -62,6 +62,20 @@ describe('the picture giving way to the frame rate', () => {
     const pace = createPace();
     play(pace, 12, () => 0.033);
     expect(pace.rung).toBe(0);
+    // And hardly ever tries again.
+    expect(play(pace, 600, () => 0.033)).toBeLessThan(20);
+  });
+
+  it('gives way again after a while in which nothing would have helped', () => {
+    const pace = createPace();
+    const cost = (r: number): number => 0.009 + 0.012 * RUNGS[r].scale ** 2;
+    play(pace, 20, cost);
+    const held = pace.rung;
+    expect(held).toBeGreaterThan(0);
+    play(pace, 12, () => 0.025);
+    expect(pace.rung).toBe(0);
+    play(pace, 60, cost);
+    expect(pace.rung).toBe(held);
   });
 });
 

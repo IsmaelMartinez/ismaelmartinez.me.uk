@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 const sources = import.meta.glob('../../src/games/grandprix/gl/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
-/** The two edges of every smoothstep in a shader, as written. */
+/** The two edges of every smoothstep in a shader as written, and of every call to `fall`, the helper in cars.ts that hands its own on. */
 function edges(source: string): [string, string][] {
   const found: [string, string][] = [];
-  for (let i = source.indexOf('smoothstep('); i >= 0; i = source.indexOf('smoothstep(', i + 1)) {
+  for (const call of source.matchAll(/\b(?:smoothstep|(?<!float )fall)\(/g)) {
     const parts = [''];
-    for (let j = i + 11, deep = 0; j < source.length; j++) {
+    for (let j = call.index + call[0].length, deep = 0; j < source.length; j++) {
       const c = source[j];
       if (c === ')' && !deep) break;
       if ('([{'.includes(c)) deep++;
@@ -25,14 +25,16 @@ function edges(source: string): [string, string][] {
 
 /** An edge worked out with every name in it standing for the same small length: enough to tell which way a pair runs. */
 const LENGTH = 0.01;
-function value(edge: string): number {
+function values(edge: string): number[] {
+  // Either way a choice goes.
+  const choice = /^[^?]*\?([^:]*):(.*)$/.exec(edge);
+  if (choice) return [...values(choice[1]), ...values(choice[2])];
   const plain = edge
     .replace(/\$\{\(POOL \* ([\d.]+)\)\.toFixed\(2\)\}/g, '$1')
-    .replace(/^[^?]*\?([^:]*):.*$/, '$1')
     .replace(/[a-zA-Z_][\w.]*/g, String(LENGTH))
     .trim();
   expect(plain).toMatch(/^[-+*/().\d\s]+$/);
-  return Number(new Function(`return ${plain}`)());
+  return [Number(new Function(`return ${plain}`)())];
 }
 
 describe('the shaders', () => {
@@ -40,10 +42,10 @@ describe('the shaders', () => {
     let seen = 0;
     const wrong: string[] = [];
     for (const [file, source] of Object.entries(sources)) for (const [a, b] of edges(source)) {
-      // The helper in cars.ts takes its edges from its callers.
+      // Inside `fall` they are its arguments, which are read where it is called.
       if (a.trim() === 'a' && b.trim() === 'b') continue;
       seen++;
-      if (!(value(a) < value(b))) wrong.push(`${file.split('/').pop()}: ${a}, ${b}`);
+      if (!(Math.max(...values(a)) < Math.min(...values(b)))) wrong.push(`${file.split('/').pop()}: ${a}, ${b}`);
     }
     expect(wrong).toEqual([]);
     expect(seen).toBeGreaterThan(200);

@@ -17,13 +17,15 @@ const HOOKS = ['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShad
 
 const rest = (ms = 0): Promise<void> => new Promise(r => setTimeout(r, ms));
 
-/** `later` is what is not in the scene yet but may be; `last` is run at the end, for whatever is drawn outside the scene. Stops as soon as `wanted` says no. */
-export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, samples: number, later: THREE.Object3D[], wanted: () => boolean, last?: () => void): Promise<void> {
+/** `roots` is what to make ready, in the scene already or not; `last` is run at the end, for whatever is drawn outside the scene. Stops as soon as `wanted` says no. */
+export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, samples: number, roots: THREE.Object3D[], wanted: () => boolean, last?: () => void): Promise<void> {
   const things: THREE.Mesh[] = [];
   const lights: THREE.Object3D[] = [];
-  for (const root of [scene, ...later]) root.traverse(o => {
+  scene.traverse(o => {
     if ((o as THREE.Light).isLight) lights.push(o);
-    else if ((o as THREE.Mesh).isMesh) things.push(o as THREE.Mesh);
+  });
+  for (const root of roots) root.traverse(o => {
+    if ((o as THREE.Mesh).isMesh) things.push(o as THREE.Mesh);
   });
   // Those that throw shadows first, so that the shadow map is only cleared for them.
   things.sort((a, b) => Number(b.castShadow) - Number(a.castShadow));
@@ -49,7 +51,9 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sa
     const [target, face, level] = [renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel()];
     lend(renderer, 'autoClear', false);
     lend(renderer, 'sortObjects', false);
-    lend(shadowMap, 'autoUpdate', some.some(o => o.castShadow));
+    const casts = some.some(o => o.castShadow);
+    lend(shadowMap, 'autoUpdate', casts);
+    lend(shadowMap, 'needsUpdate', false);
     lend(scene, 'matrixWorldAutoUpdate', false);
     lend(scene, 'children', [...lights, ...some]);
     const shapes = new Set<THREE.BufferGeometry>();
@@ -71,6 +75,8 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sa
       work();
     } finally {
       for (const f of back.reverse()) f();
+      // The real shadows were wiped, and the mirrors and reflections are drawn before the picture that lays them again.
+      if (casts) shadowMap.needsUpdate = true;
       renderer.setRenderTarget(target, face, level);
     }
   };
@@ -124,6 +130,8 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sa
       if (!asked.size) break;
     }
     await settled();
+    // What has been let go of meanwhile must not be drawn again: the card would keep it for good.
+    if (!wanted()) return;
     began = performance.now();
 
     for (const [list, film] of [[things, films[0]], [films.length > 1 ? kinds : [], films[films.length - 1]]] as const) {

@@ -479,7 +479,10 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   group.add(spirit);
 
   const lamps = rain ? createLamps(entries.length) : null;
-  if (lamps) group.add(keep(lamps).mesh);
+  if (lamps) {
+    group.add(keep(lamps).mesh);
+    keep(lamps.look);
+  }
 
   // Loose parts: thrown, bounced, and left where they stop for a while.
   interface Loose { o: THREE.Mesh[]; g: THREE.Group; v: THREE.Vector3; w: THREE.Vector3; left: number; high: number; at: Place }
@@ -744,7 +747,7 @@ export function retire(made: { dispose(): void }[]): void {
  * The rain light at the back of every car. It has to be seen before the car is: drawn after the spray and hardly dimmed by the
  * weather, the bars themselves and a glow round them, all sixteen in one draw. It beats three times a second, no two cars together.
  */
-function createLamps(count: number): { mesh: THREE.Mesh; place(k: number, root: THREE.Object3D, lean: THREE.Quaternion, down: number, own: boolean): void; shine(dt: number): void; dispose(): void } {
+function createLamps(count: number): { mesh: THREE.Mesh; look: THREE.Material; place(k: number, root: THREE.Object3D, lean: THREE.Quaternion, down: number, own: boolean): void; shine(dt: number): void; dispose(): void } {
   /** The middle of it on the car, from `car.py`. */
   const AT = new THREE.Vector3(-2.372, 0.3055, 0);
   const g = new THREE.InstancedBufferGeometry();
@@ -785,7 +788,7 @@ function createLamps(count: number): { mesh: THREE.Mesh; place(k: number, root: 
   const q = new THREE.Quaternion();
   let time = 0;
   return {
-    mesh,
+    mesh, look,
     place(k, root, lean, down, own) {
       p.copy(AT).applyQuaternion(lean).setY(p.y + down).applyQuaternion(root.quaternion).add(root.position);
       q.copy(root.quaternion).multiply(lean);
@@ -799,10 +802,7 @@ function createLamps(count: number): { mesh: THREE.Mesh; place(k: number, root: 
       time = (time + dt) % 1000;
       spot.needsUpdate = turn.needsUpdate = true;
     },
-    dispose() {
-      g.dispose();
-      look.dispose();
-    }
+    dispose: () => g.dispose()
   };
 }
 

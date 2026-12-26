@@ -7,7 +7,7 @@ function rig() {
   const seen: { mesh: THREE.Mesh; count: number; pieces: number; shadows: boolean; film: unknown }[] = [];
   let target: unknown = null;
   const renderer = {
-    autoClear: true, sortObjects: true, shadowMap: { autoUpdate: true },
+    autoClear: true, sortObjects: true, shadowMap: { autoUpdate: true, needsUpdate: false },
     getRenderTarget: () => target, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
     setRenderTarget: (t: unknown) => (target = t),
     compile: vi.fn((s: THREE.Scene) => new Set(s.children.flatMap(o => (o as THREE.Mesh).material ?? []))),
@@ -51,7 +51,7 @@ describe('warming a circuit up', () => {
     const kids = scene.children;
     const hook = empty.onBeforeShadow;
     const last = vi.fn();
-    await warm(gl, scene, 4, [later], () => true, last);
+    await warm(gl, scene, 4, [scene, later], () => true, last);
     expect(new Set(seen.map(s => s.mesh))).toEqual(new Set([plain, empty, later]));
     // Three corners of one of each is enough.
     expect(seen.every(s => s.count === 3 && s.pieces === 1)).toBe(true);
@@ -66,14 +66,31 @@ describe('warming a circuit up', () => {
     expect(empty.onBeforeShadow).toBe(hook);
     expect(Object.hasOwn(plain, 'onBeforeShadow')).toBe(false);
     expect(plain.children).toHaveLength(1);
+    // The shadow map holds nothing of the scene now, so whoever draws next has to lay it again.
+    expect(renderer.shadowMap.needsUpdate).toBe(true);
     expect([renderer.autoClear, renderer.sortObjects, renderer.shadowMap.autoUpdate, gl.getRenderTarget()]).toEqual([true, true, true, null]);
   });
 
   it('stands down when a later load has overtaken it', async () => {
     const { gl, seen, scene } = rig();
     const last = vi.fn();
-    await warm(gl, scene, 0, [], () => false, last);
+    await warm(gl, scene, 0, [scene], () => false, last);
     expect(seen).toHaveLength(0);
     expect(last).not.toHaveBeenCalled();
+  });
+
+  it('draws nothing more once overtaken while it waits for the card', async () => {
+    const { renderer, gl, seen, scene } = rig();
+    let mine = true;
+    // The later load comes, and lets go of this one's shapes, while the shaders are still being worked on.
+    renderer.getContext = () => ({ fenceSync: () => ({}), flush() {}, clientWaitSync: () => ((mine = false), 2), deleteSync() {}, TIMEOUT_EXPIRED: 2 });
+    await warm(gl, scene, 4, [scene], () => mine);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('makes ready only what it is given, in the light of the whole scene', async () => {
+    const { gl, seen, scene, later } = rig();
+    await warm(gl, scene, 4, [later], () => true);
+    expect(new Set(seen.map(s => s.mesh))).toEqual(new Set([later]));
   });
 });

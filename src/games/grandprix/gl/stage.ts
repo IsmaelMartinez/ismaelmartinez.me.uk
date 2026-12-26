@@ -111,6 +111,17 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
 
   /** Counts the loads, so that one overtaken by a later one, or by the stage's end, never puts its circuit up. */
   let loads = 0;
+  /** Makes these and what the field may yet need ready for the card, for as long as it is still the same field. Frames drawn meanwhile say nothing of how fast the machine is. */
+  const ready = async (roots: THREE.Object3D[], last?: () => void): Promise<void> => {
+    const [mine, fleet] = [loads, stage.fleet!];
+    const wanted = (): boolean => mine === loads && fleet === stage.fleet;
+    calm = -Infinity;
+    try {
+      await warm(renderer, scene, q.samples, [...roots, ...fleet.later()], wanted, last);
+    } finally {
+      if (wanted()) calm = 0;
+    }
+  };
   const stage: Stage = {
     renderer, rig, world: null, fleet: null, fx: null,
     async load(t, entries, player) {
@@ -155,7 +166,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       shines = true;
       calm = 0;
       stale = true;
-      await warm(renderer, scene, q.samples, stage.fleet.later(), () => mine === loads, () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
+      await ready([scene], () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
     },
     recast(entries, player) {
       if (!track || !stage.world) return;
@@ -170,7 +181,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       stage.fx?.clear();
       post.cut();
       rig.forget();
-      void warm(renderer, scene, q.samples, stage.fleet.later(), ((mine, fleet) => () => mine === loads && fleet === stage.fleet)(loads, stage.fleet));
+      void ready([stage.fleet.group, crews!.group]);
     },
     resize(w, h) {
       width = Math.max(2, w);

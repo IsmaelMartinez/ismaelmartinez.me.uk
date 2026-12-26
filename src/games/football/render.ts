@@ -1866,7 +1866,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const side: Side = lead > 0 ? 0 : 1;
       const team = m.teams[side];
       const kit = m.kits[side];
-      [46, 214, 4, 256].forEach((x, i) => {
+      [46, 214, 6, 256].forEach((x, i) => {
         const mate = picture(`won${team.code}${kit.primary}${i}`, () => winner(outfitFor(team, kit, i), false, i));
         const hop = calm ? 0 : Math.max(0, Math.round(Math.sin(view.clock * 7 + i * 1.6) * 5));
         const y = i < 2 ? 112 : 126;

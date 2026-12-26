@@ -5,6 +5,7 @@
  * letting go of it where the ground leaves the plane of the mirror.
  */
 import * as THREE from 'three';
+import { LIGHT } from './post';
 import { sampleAt, type Track } from '../track';
 import type { Racer } from '../race';
 import type { Surfaces } from './materials';
@@ -27,7 +28,7 @@ export interface Shine {
 }
 
 export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine {
-  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const target = new THREE.WebGLRenderTarget(4, 4, { ...LIGHT, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const camera = new THREE.PerspectiveCamera();
   const n = new THREE.Vector3();
   const spot = new THREE.Vector3();

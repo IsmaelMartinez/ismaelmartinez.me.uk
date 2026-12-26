@@ -4,6 +4,7 @@
  * that size nobody can tell, and not at all while no mirror can be seen.
  */
 import * as THREE from 'three';
+import { LIGHT } from './post';
 import type { Racer } from '../race';
 
 /** Width over height of the whole rear view; each mirror on the car shows a little more than half of it. */
@@ -17,7 +18,7 @@ export interface Rear {
 }
 
 export function createRear(renderer: THREE.WebGLRenderer, width: number): Rear {
-  const target = new THREE.WebGLRenderTarget(width, Math.round(width / REAR_ASPECT), { type: THREE.HalfFloatType, samples: width > 500 ? 4 : 0 });
+  const target = new THREE.WebGLRenderTarget(width, Math.round(width / REAR_ASPECT), { ...LIGHT, samples: width > 500 ? 4 : 0 });
   const camera = new THREE.PerspectiveCamera(17, REAR_ASPECT, 0.3, 900);
   const at = new THREE.Vector3();
   let turn = 0;

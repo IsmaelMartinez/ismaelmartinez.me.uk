@@ -11,6 +11,7 @@ import { createRear, REAR_ASPECT } from './mirror';
 import { createShine } from './shine';
 import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
+import { createPace, drawnSize, RUNGS } from '../frames';
 import { atBox, createPodium, type Podium } from './podium';
 import { boxAt, laneOffset, pitSide } from '../pits';
 import { TEAMS } from '../teams';
@@ -19,10 +20,10 @@ import type { Track } from '../track';
 
 export type Quality = 'low' | 'medium' | 'high';
 
-const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; fx: number; fancy: boolean; rear: number; shine: number }> = {
-  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1, fx: 0.5, fancy: false, rear: 336, shine: 0.3 },
-  medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, fx: 1, fancy: true, rear: 512, shine: 0.4 },
-  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, fx: 1.3, fancy: true, rear: 768, shine: 0.5 }
+const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number }> = {
+  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1, most: 1.1e6, fx: 0.5, fancy: false, rear: 336, shine: 0.3 },
+  medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, most: 2.1e6, fx: 1, fancy: true, rear: 512, shine: 0.4 },
+  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, most: 3.7e6, fx: 1.3, fancy: true, rear: 768, shine: 0.5 }
 };
 
 export interface Stage {
@@ -60,8 +61,6 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   const rear = createRear(renderer, q.rear);
   const post: Post = createPost(renderer, q.samples, q.fancy, rear.texture);
   const shine = createShine(renderer, q.shine);
-  // The reflections are the first thing to go on a machine that cannot keep up.
-  let shines = true;
   const glass = new THREE.Vector4();
   const rig = createRig();
   const scene = new THREE.Scene();
@@ -88,10 +87,8 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   let time = 0;
   let width = 1;
   let height = 1;
-  // Resolution gives way before the frame rate does.
-  let scale = 1;
-  let slow = 1 / 60;
-  let calm = 0;
+  // The picture gives way before the frame rate does, and what a machine can keep up with is remembered from one circuit to the next.
+  const pace = createPace();
   // Setting a canvas's size wipes it, so it only ever happens right before a draw.
   let stale = false;
   const across = new THREE.Vector3();
@@ -99,11 +96,11 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   const spot = new THREE.Vector3();
   const apply = (): void => {
     stale = false;
-    const p = Math.min(globalThis.devicePixelRatio || 1, q.pixels) * scale;
-    renderer.setPixelRatio(p);
-    renderer.setSize(width, height, false);
-    post.size(Math.round(width * p), Math.round(height * p));
-    shine.size(width * p, height * p);
+    // Four samples to a pixel of a big sharp screen come to half a gigabyte, for detail nobody can see at speed.
+    const [w, h] = drawnSize(width, height, globalThis.devicePixelRatio || 1, q.pixels, q.most);
+    renderer.setSize(w, h, false);
+    post.size(w, h);
+    shine.size(w, h);
     rig.camera.aspect = width / height;
     rig.camera.updateProjectionMatrix();
   };
@@ -150,9 +147,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       rig.forget();
       across.set(0, 1, 0).cross(sky.sun).normalize();
       upward.copy(sky.sun).cross(across);
-      scale = 1;
-      shines = true;
-      calm = 0;
+      pace.rest();
       stale = true;
     },
     recast(entries, player) {
@@ -205,7 +200,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       stage.world.surfaces.shine.shineOn.value = 0;
       stage.world.surfaces.pond.shineOn.value = 0;
       rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, seat || hung ? 2 : 8);
-      if (o.shine && shines) {
+      if (o.shine && RUNGS[pace.rung].shine) {
         const roots = stage.fleet.views.map(v => v.root);
         if (track!.def.wet) shine.road(scene, rig.camera, track!, me, stage.world.surfaces, roots, [stage.fx.group]);
         else {
@@ -216,19 +211,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       const half = width > height ? 0.15 : 0.29;
       const tall = (half * width) / REAR_ASPECT / height;
       post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, seated: rig.seated(me), glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
-      calm += dt;
-      // The first moments after a load are never typical, and one long frame is a hitch, not a slow machine: it is held down to where it takes several to count.
-      if (dt > 0 && calm > 2) {
-        slow += (Math.min(dt, 0.06) - slow) * 0.03;
-        if (slow > 1 / 46 && o.shine && shines) {
-          shines = false;
-          slow = 1 / 60;
-        } else if (slow > 1 / 46 && scale > 0.6) {
-          scale -= 0.1;
-          slow = 1 / 60;
-          stale = true;
-        }
-      }
+      if (pace.frame(dt)) post.share(RUNGS[pace.rung].scale);
     },
     podium(field, who, top, title) {
       stage.strike();

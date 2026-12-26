@@ -62,7 +62,9 @@ function smokeColumn(ctx: Ctx, x: number, y: number, clock: number, wind: number
  * dome are one picture, and the gun turns about the middle of the dome, which
  * is the point the match fires from. Both are modelled facing right.
  */
-let sheet: Sheet | null = null;
+let sheets: Sheet | null = null;
+/** Called as the page opens, so that the picture is there before the first round is. */
+export const loadTanks = (): Sheet => (sheets ??= createSheet(sheetUrl, SHEET_SCALE));
 const TEAM = [
   { hull: FRAMES.blueHull, barrel: FRAMES.blueBarrel, collar: FRAMES.blueCollar },
   { hull: FRAMES.redHull, barrel: FRAMES.redBarrel, collar: FRAMES.redCollar }
@@ -94,7 +96,7 @@ function plainTank(ctx: Ctx, paint: string, gun: number | null): void {
 
 export function drawTank(ctx: Ctx, tank: Tank, look: TankLook): void {
   const { index, clock, flashing } = look;
-  sheet ??= createSheet(sheetUrl, SHEET_SCALE);
+  const sheet = loadTanks();
   const wreck = tank.hp <= 0;
   const facing = index === 0 ? 1 : -1;
   const art = TEAM[index === 0 ? 0 : 1];

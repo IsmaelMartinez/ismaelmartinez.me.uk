@@ -47,7 +47,8 @@ import {
   drawTank,
   drawTrail,
   drawWind,
-  label
+  label,
+  loadTanks
 } from './art';
 import {
   createMatch,
@@ -75,6 +76,7 @@ const RECOIL_TIME = 0.35;
 export function initTanksGame(): void {
   const mounted = mountCabinet('tanks-root');
   if (!mounted) return;
+  loadTanks();
   const { root, canvas, ctx, el } = mounted;
   const startOverlay = el('start-overlay');
   const roundOverlay = el('round-overlay');

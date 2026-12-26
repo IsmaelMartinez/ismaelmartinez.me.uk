@@ -77,7 +77,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           vec3 hazeDir = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
           float hazeSun = pow(max(dot(hazeDir, ${sunDir}), 0.0), 6.0);
           float hazeAmt = 1.0 - exp(-fogDensity * vFogDepth - pow(fogDensity * vFogDepth * 0.7, 2.0));
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.92 + ${vec3(sky.sunColor)} * hazeSun * ${(sky.mood.power * 0.075).toFixed(3)}, hazeAmt);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.92 + ${vec3(sky.sunColor)} * hazeSun * ${(sky.mood.power * 0.055).toFixed(3)}, hazeAmt);
         #endif`
       );
     };
@@ -308,22 +308,42 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // Woods, fields, yards: the edge between them frayed so that it never looks like a map.
         vec4 cv = texture2D(cover, (vW.xz + (vec2(tuft, field) - 0.5) * 9.0 - cbox.xy) * cbox.zw);
         col = mix(col, cv.rgb * cv.rgb * (0.62 + 0.75 * blade * (1.0 - far) + 0.36 * far + 0.5 * (tuft - 0.5)), cv.a);
-        vec3 grit = mix(vec3(0.235, 0.190, 0.135), vec3(0.335, 0.285, 0.215), clamp(patch_ * 1.5 - 0.25, 0.0, 1.0)) * (0.22 + 1.3 * stones) * (0.80 + 0.4 * field);
-        // Raked, and rutted where someone went through it.
+        // Gravel: every stone close to, then only the tone of the bed. Coarse grain further off, seen along the ground, looks like planks.
+        float granular = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.0055);
+        float pebble = mix(stones, texture2D(detail, vW.xz * 1.1 + 0.37).b, 0.5);
+        vec3 grit = mix(vec3(0.225, 0.186, 0.136), vec3(0.300, 0.258, 0.198), smoothstep(0.35, 0.65, patch_)) * (0.80 + 0.36 * field);
+        grit *= 1.0 + (0.12 + 1.75 * granular) * (pebble - 0.42);
+        grit = mix(grit, grit * vec3(0.62, 0.58, 0.55), smoothstep(0.56, 0.72, tuft * 0.5 + blade * 0.5) * 0.7 * granular);
+        // Raked in long shallow furrows, a different way in each part of it, and rutted where a car went through.
         float turn_ = 6.28 * floor(texture2D(detail, vW.xz * 0.0021).g * 7.0) / 7.0;
-        float rake = sin(dot(vW.xz, vec2(cos(turn_), sin(turn_))) * 9.0 + tuft * 9.0 + patch_ * 14.0);
-        grit *= 1.0 + 0.15 * rake * smoothstep(0.3, 0.7, field + 0.5 * tuft) * (1.0 - smoothstep(12.0, 48.0, vViewPosition.z));
-        // Darker where it was turned over last, seen from any distance.
-        grit *= 0.80 + 0.40 * smoothstep(0.35, 0.65, texture2D(detail, vW.zx * vec2(0.031, 0.012)).g);
-        grit = mix(grit, vec3(0.115, 0.085, 0.058) * (0.5 + stones), smoothstep(0.56, 0.70, tuft * 0.55 + blade * 0.5) * 0.4);
-        grit *= 1.0 - 0.3 * smoothstep(0.62, 0.72, tuft);
+        float across_ = dot(vW.xz, vec2(cos(turn_), sin(turn_))) + (field + patch_) * 1.6;
+        float seen = 1.0 - smoothstep(0.10, 0.45, fwidth(across_));
+        grit *= 1.0 + 0.11 * sin(across_ * 13.0) * seen;
+        float rut = abs(fract(across_ * 0.043 + field) - 0.5) * 23.0;
+        grit *= 1.0 - 0.30 * smoothstep(0.34, 0.10, min(rut, abs(rut - 1.7))) * smoothstep(0.42, 0.60, patch_);
         float gv = smoothstep(0.34, 0.60, sh.r + (tuft - 0.5) * 0.35 + (blade - 0.5) * 0.2);
         col = mix(col, grit, gv);
         float tv = smoothstep(0.40, 0.58, sh.g + (blade - 0.5) * 0.12);
         col = mix(col, vec3(0.135, 0.135, 0.138) * (0.6 + 0.7 * texture2D(detail, vW.xz * 0.3).r), tv);
         // Ground too steep to pave or to mow: a wall of cut stone in a town, bare rock and earth in the country.
         vec3 slope = normalize(cross(dFdx(vW), dFdy(vW)));
-        float steep = smoothstep(0.80, 0.62, abs(slope.y));
+        float steep = smoothstep(${def.street === 'riviera' ? '0.74, 0.60' : '0.80, 0.62'}, abs(slope.y));
+        ${def.street === 'riviera' ? /* glsl */ `
+        {
+          // Flat ground is paved in pale slabs, weathered; whatever tilts is garden: ivy, lavender, dry grass.
+          vec2 slab = abs(fract(vW.xz / 1.4) - 0.5);
+          float near3 = 1.0 - smoothstep(14.0, 70.0, vViewPosition.z);
+          float lines = smoothstep(0.470, 0.492, max(slab.x, slab.y)) * near3;
+          float worn = texture2D(detail, vW.xz * 0.13).r;
+          vec3 paving = vec3(0.225, 0.205, 0.170) * (0.66 + 0.55 * worn + 0.5 * (field - 0.5)) * (1.0 + 0.16 * (hash(floor(vW.xz / 1.4)) - 0.5) * near3) * (1.0 - 0.35 * lines);
+          col = mix(col, paving, 0.85 * (1.0 - tv));
+          float planted = smoothstep(0.990, 0.955, abs(slope.y) + 0.03 * (tuft - 0.5));
+          float leafy = texture2D(detail, vW.xz * 0.19).g;
+          vec3 bed = mix(vec3(0.030, 0.050, 0.017), vec3(0.085, 0.092, 0.036), smoothstep(0.35, 0.65, tuft * 0.6 + leafy * 0.4)) * (0.45 + 1.1 * blade);
+          bed = mix(bed, vec3(0.150, 0.122, 0.078) * (0.5 + stones), smoothstep(0.55, 0.68, patch_ * 0.6 + leafy * 0.4) * 0.8);
+          col = mix(col, bed, planted);
+          tv *= 1.0 - planted;
+        }` : ''}
         if (steep > 0.0) {
           vec2 su = vec2(abs(slope.x) > abs(slope.z) ? vW.z : vW.x, vW.y);
           float rough1 = texture2D(detail, su * vec2(0.11, 0.16)).b;
@@ -574,7 +594,17 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     });
   };
 
-  const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }));
+  const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }), s => {
+    worldPos(s);
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+      float f1 = texture2D(detail, vW.xz * 0.0043).g, f2 = texture2D(detail, vW.zx * 0.021 + 0.4).g, f3 = texture2D(detail, vW.xz * 0.11).b;
+      ${def.street === 'riviera' ? /* glsl */ `
+      // Limestone in ledges, with scrub in every fold of it.
+      float ledge = texture2D(detail, vec2(vW.y * 0.021 + f1 * 0.5, (vW.x + vW.z) * 0.0016)).b;
+      float scrub = smoothstep(0.42, 0.58, f1 * 0.5 + f2 * 0.5 + (0.45 - ledge) * 0.35);
+      diffuseColor.rgb = mix(diffuseColor.rgb * (0.55 + 0.95 * ledge), vec3(0.040, 0.054, 0.026) * (0.6 + 0.8 * f3), scrub * 0.82);` : /* glsl */ `
+      diffuseColor.rgb *= (0.62 + 0.76 * f2) * (0.80 + 0.40 * f1) * (0.86 + 0.28 * f3);`}`);
+  });
 
   return {
     road, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, dress,

@@ -212,6 +212,30 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     return a < 0 || b < 0 || a >= nx || b >= nz ? -1 : b * nx + a;
   };
 
+  // A stand cut into a hillside: the ground is dug out from under its seats before any of it is drawn.
+  {
+    const dug = new Map<number, number>();
+    for (const { front, back } of land.terraces) {
+      for (let q = 0; q < front.length - 1; q++) for (let e = 0; e < 1; e += 0.25) {
+        const lerp = (l: [number, number][] | number[][], c: number): number => l[q][c] + (l[q + 1][c] - l[q][c]) * e;
+        const a = [lerp(front, 0), lerp(front, 1)];
+        const b = [lerp(back, 0), lerp(back, 1)];
+        const deep = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const foot = landAt(a[0], a[1]);
+        for (let m = 0; m <= deep + GRID * 1.2; m += GRID * 0.5) {
+          const [x, z] = [a[0] + ((b[0] - a[0]) * m) / deep, a[1] + ((b[1] - a[1]) * m) / deep];
+          const most = foot + 0.6 + Math.min(m * 0.42, deep * 0.42, 11);
+          for (const [p, r] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            const k = (Math.floor((z - z0) / GRID) + r) * nx + Math.floor((x - x0) / GRID) + p;
+            if (cellOf(x, z) < 0 || k < 0 || k >= h.length || who[k] < 0 || near[k] < Math.max(t.wallL[who[k]], t.wallR[who[k]]) + 1) continue;
+            dug.set(k, Math.min(dug.get(k) ?? Infinity, most));
+          }
+        }
+      }
+    }
+    for (const [k, y] of dug) h[k] = Math.min(h[k], y);
+  }
+
   // ---- the sheet: gravel, tarmac, sunlight ----------------------------------
   const size = quality.sheet;
   const wide = Math.max((nx - 1) * GRID, (nz - 1) * GRID);
@@ -627,6 +651,11 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     const deep = rows * 0.82;
     const rise = rows * 0.46;
     if (!roomFor(from, span, side, 4, 6 + deep)) return false;
+    // Not where the hill comes up through the seats.
+    for (let q = 0; q <= span; q += 4) for (const f of [0.35, 0.7, 1]) {
+      const p = beside(t, from + q, side, 4.4 + deep * f, 2.1 + rise * f);
+      if (landAt(p[0], p[2]) > p[1] - 0.2) return false;
+    }
     // In stretches, so that each is drawn with the road beside it; a whole number of gangways would be better still.
     for (let q = 0; q < span; q += 12) {
       const points: { a: V3; b: V3 }[] = [];
@@ -1148,7 +1177,13 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       if (kind === COVER.water || kind === COVER.paved) continue;
       // Woods where the woods are, thick at the edge the driver sees; a garden tree here and there in town.
       const thick = kind === COVER.wood ? (out < 70 ? 0.95 : out < 140 ? 0.6 : 0.32) : kind === COVER.scrub ? 0.12 : kind === COVER.town ? 0.05 : kind === COVER.yard || kind === COVER.field ? 0.008 : out < 90 ? 0.02 + def.forest * 0.05 : 0.012;
-      const slopes = def.street === 'riviera' && Math.hypot(landAt(qx + 5, qz) - landAt(qx - 5, qz), landAt(qx, qz + 5) - landAt(qx, qz - 5)) > 4.2;
+      const tilt = def.street === 'riviera' ? Math.hypot(landAt(qx + 5, qz) - landAt(qx - 5, qz), landAt(qx, qz + 5) - landAt(qx, qz - 5)) : 0;
+      const slopes = tilt > 4.2;
+      // Undergrowth: along the edge of a wood, and all over a bank in Monte Carlo.
+      if (rng() < quality.trees * (tilt > 1.6 ? 0.8 : kind === COVER.wood && out < 75 ? 0.55 : 0)) {
+        const [ux, uz] = [x + roll(-4.2, 4.2), z + roll(-4.2, 4.2)];
+        if (behind(ux, uz) > 1.6 && clear(ux, uz, 1.4) && !wet(ux, uz)) plant(ux, uz, 'shrub', roll(0.55, 1.1));
+      }
       if (slopes && rng() < 0.62) {
         if (clear(qx, qz, 2.5)) plant(qx, qz, rng() < 0.5 ? 'shrub' : wild(qx, qz), roll(0.55, 0.85));
         continue;

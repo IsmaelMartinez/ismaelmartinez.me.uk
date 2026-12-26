@@ -53,6 +53,7 @@ vec3 film(vec3 x) {
 }
 void main() {
   vec2 uv = vUv;
+  float drop = 0.0;
   // Beads of rain on the lens.
   if (wet > 0.5) {
     vec2 g = uv * vec2(res.x / res.y, 1.0) * 11.0;
@@ -62,27 +63,29 @@ void main() {
     vec2 c = fract(g) - vec2(0.3 + 0.4 * fract(r * 31.0), 0.3 + 0.4 * fract(r * 57.0) + rush * life * 0.25);
     float bead = smoothstep(0.17, 0.03, length(c)) * step(0.86, r) * smoothstep(1.0, 0.7, life) * smoothstep(0.0, 0.05, life);
     uv -= c * bead * 0.05;
+    drop = bead * clamp(0.5 - c.y * 7.0, -0.6, 1.0);
   }
   vec4 here = texture2D(map, uv);
   float z = texture2D(depth, uv).r;
   vec4 p = back * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
   vec2 v = (uv - (p.xy / p.w * 0.5 + 0.5)) * blur * smoothstep(0.02, 0.6, here.a);
   float l = length(v);
-  v *= min(1.0, 0.028 / max(l, 1e-5));
+  v *= min(1.0, 0.024 / max(l, 1e-5));
   vec3 col = here.rgb; float w = 1.0;
   if (l > 0.0004) {
-    float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + time) * 43758.5453) - 0.5;
-    for (int i = 0; i < 10; i++) {
-      vec4 s = texture2D(map, uv + v * ((float(i) + 0.5 + j) / 10.0 - 0.5));
+    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+    for (int i = 0; i < 14; i++) {
+      vec4 s = texture2D(map, uv + v * ((float(i) + 0.5 + j) / 14.0 - 0.5));
       // The player's own car is marked with no alpha, and never smears into the road.
       col += s.rgb * s.a; w += s.a;
     }
     col /= w;
   }
+  col *= 1.0 - 0.32 * drop;
   vec2 q = uv - 0.5;
   col += texture2D(bloom, uv).rgb * 0.085;
   // Light in the air needs air to be in: none of it falls on what is at arm's length.
-  col += texture2D(shafts, uv).rgb * sunColor * (1.0 - exp(-max(0.0, close / max(1.0 - z, 1e-5) - 2.0) * 0.06));
+  col += texture2D(shafts, uv).rgb * sunColor * (1.0 - exp(-max(0.0, close / max(1.0 - z, 1e-5) - 2.0) * 0.022));
   // The mirror hung at the top of the screen: x, y, half width, half height.
   float edge = 0.0; float behind = 0.0;
   if (glass.z > 0.0) {
@@ -167,7 +170,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     },
     sky(s, wet) {
       sun.copy(s.sun);
-      shine = wet ? 0 : 0.5;
+      shine = wet ? 0 : 0.36;
       last.uniforms.sunColor.value.copy(s.sunColor);
       last.uniforms.grade.value.set(...s.mood.grade);
       last.uniforms.exposure.value = s.mood.exposure;

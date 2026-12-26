@@ -40,19 +40,19 @@ SPECIES = {
     'poplar': dict(h=25, w=2.1, base=.06, top=.96, line=column, limbs=62, ang=(34, 16), rise=.35, wild=.08, bough=1.0, spray=1.5, gap=.52, tile=(7,), bark='rough', girth=.32, sag=-.7, gaps=.08),
     'willow': dict(h=12.5, w=5.6, base=.24, top=.5, line=dome, limbs=22, ang=(62, 12), rise=.10, wild=.20, bough=1.3, spray=1.35, gap=.62, tile=(8,), bark='rough', girth=.42, sag=1.1, trail=1.05, gaps=.14),
     'umbrella': dict(h=15, w=6.4, base=.70, top=.80, line=table, limbs=20, ang=(62, 40), rise=.05, wild=.16, bough=1.15, spray=1.25, gap=.42, tile=(18,), bark='red', girth=.29, sag=-.35, gaps=.10, crown=1.0),
-    'cypress': dict(h=16, w=1.25, base=.03, top=.97, line=column, limbs=74, ang=(26, 14), rise=.4, wild=.06, bough=.9, spray=1.15, gap=.42, tile=(15,), bark='rough', girth=.18, sag=-.9, gaps=.03),
+    'cypress': dict(h=16, w=1.25, base=.03, top=.97, line=column, limbs=170, ang=(30, 14), rise=.4, wild=.06, bough=1.0, spray=.72, gap=.24, thin=.35, tile=(16,), bark='rough', girth=.15, sag=-.7, tuft=0, gaps=.03),
     'holm': dict(h=9.5, w=5.0, base=.18, top=.5, line=dome, limbs=17, ang=(72, 26), rise=.12, wild=.24, bough=1.2, spray=1.15, gap=.36, tile=(9,), bark='rough', girth=.27, gaps=.12),
     'olive': dict(h=6, w=3.4, base=.26, top=.34, line=dome, limbs=11, ang=(56, 24), rise=.12, wild=.30, bough=2.0, spray=1.0, gap=.30, tile=(10,), bark='rough', girth=.30, gaps=.28),
-    'gum': dict(h=23, w=6.6, base=.38, top=.62, line=tall, limbs=13, ang=(50, 24), rise=.20, wild=.26, bough=.62, spray=1.5, gap=.42, tile=(11,), bark='smooth', girth=.36, sag=.6, tuft=.55, gaps=.32),
+    'gum': dict(h=23, w=6.6, base=.38, top=.62, line=tall, limbs=13, ang=(50, 24), rise=.20, wild=.26, bough=.62, spray=1.5, gap=.42, tile=(11,), bark='smooth', girth=.30, sag=.6, tuft=.55, gaps=.32),
     'thorn': dict(h=8, w=6.0, base=.52, top=.30, line=table, limbs=8, ang=(50, 34), rise=-.10, wild=.18, bough=1.15, spray=1.2, gap=.40, tile=(12,), bark='rough', girth=.22, flat=.95, crown=.7, gaps=.16),
-    'canopy': dict(h=15, w=8.4, base=.34, top=.40, line=dome, limbs=12, ang=(64, 30), rise=.12, wild=.22, bough=.85, spray=1.75, gap=.54, tile=(13,), bark='smooth', girth=.40, gaps=.22),
+    'canopy': dict(h=15, w=8.4, base=.34, top=.40, line=dome, limbs=14, ang=(64, 30), rise=.12, wild=.22, bough=.95, spray=1.45, gap=.44, tile=(13,), bark='smooth', girth=.29, gaps=.22),
     'bloom': dict(h=10, w=5.6, base=.28, top=.42, line=dome, limbs=11, ang=(60, 26), rise=.14, wild=.24, bough=1.5, spray=1.4, gap=.40, tile=(14, 14, 12), bark='rough', girth=.25, gaps=.26),
     'sugi': dict(h=27, w=4.0, base=.12, top=1, line=spire, limbs=120, ang=(80, 48), rise=.14, wild=.08, bough=1.9, spray=1.6, gap=.55, tile=(15,), bark='red', girth=.36, sag=.15, gaps=.10),
     'fir': dict(h=24, w=4.6, base=.06, top=1, line=spire, limbs=132, ang=(98, 52), rise=.07, wild=.06, bough=1.9, spray=1.9, gap=.62, tile=(16,), bark='rough', girth=.30, sag=.22, flat=.9, whorl=6, gaps=.10),
     'pine': dict(h=20, w=3.6, base=.45, top=.96, line=tall, limbs=44, ang=(82, 34), rise=.18, wild=.20, bough=1.9, spray=1.55, gap=.46, tile=(17,), bark='red', girth=.23, sag=-.25, whorl=4, gaps=.22),
     'parana': dict(h=22, w=6.0, base=.66, top=1, line=table, limbs=26, ang=(80, 52), rise=.22, wild=.06, bough=.9, spray=1.5, gap=.34, tile=(18,), bark='rough', girth=.36, sag=-.8, whorl=7, tuft=.6, gaps=.05),
     'palm': dict(h=10, palm=True, tile=(19,), bark='rough', girth=.24),
-    'shrub': dict(h=2.3, w=1.3, base=.05, top=.2, line=dome, limbs=11, ang=(52, 18), rise=.12, wild=.25, bough=1.6, spray=.95, gap=.42, tile=(9, 5), bark='rough', girth=.05, gaps=.25),
+    'shrub': dict(h=2.1, w=1.5, base=.0, top=.3, line=dome, limbs=26, ang=(86, 18), rise=.16, wild=.25, bough=1.9, spray=.62, gap=.24, tuft=0, tile=(9, 5), bark='rough', girth=.05, gaps=.25),
 }
 
 class Tree:
@@ -125,7 +125,7 @@ def grow(name, seed):
         while far < W * 2.2 and far < H:
             q = q + e * .3; e = norm(e + [0, s['rise'] * .06, 0]); far += .3
             if q[1] > H * .985 or math.hypot(q[0], q[2]) > reach(math.atan2(q[2], q[0]), (q[1] - base) / span): break
-        long = max(s['spray'] * .3, far - s['spray'] * .55) * rng.uniform(.86, 1.06); r = min(r0 * .62, .02 + .021 * long); steps = max(2, int(long / .75)); q = p.copy(); hold = rng.random() * .5; first = t.ring(p + d * min(.1, r0 * .4), r, last); last = first
+        long = max(s['spray'] * .3, far - s['spray'] * .55) * rng.uniform(.86, 1.06); r = min(r0 * .62, .02 + .021 * long) * s.get('thin', 1); steps = max(2, int(long / .75)); q = p.copy(); hold = rng.random() * .5; first = t.ring(p + d * min(.1, r0 * .4), r, last); last = first
         for j in range(steps):
             f = (j + 1) / steps; d = norm(d + rng.normal(0, s['wild'] * .55, 3) + [0, s['rise'] * .75 / steps * 3, 0]); q = q + d * long / steps; last = t.ring(q, max(.01, r * (1 - .82 * f)), last); hold += long / steps * s['bough']
             while hold > 1 and f > (.12 if whorl > 1 or s['top'] > .9 else .22):
@@ -139,6 +139,20 @@ def grow(name, seed):
     q, d = stem[-1][0], norm(np.array([rng.normal(0, .1), 1, rng.normal(0, .1)]))
     leaf(q, d, np.array([0, 1.0, 0])); leaf(q, d + side_of(d, 1) * .5, np.array([0, 1.0, 0]))
     t.cards = [c for c in t.cards if c[1] > .5 or H < 4]
+    return pruned(t, s)
+
+def pruned(t, s):
+    """Without the sprigs that stand out alone past the crown, or the bare twigs that held them."""
+    if s.get('trail'): return t
+    c = np.array(t.cards); mid = c[:, :3] + c[:, 3:6] * c[:, 9:10] * .5
+    near = (np.linalg.norm(mid[None] - mid[:, None], axis=2) < s['spray'] * 1.05).sum(1) - 1
+    t.cards = [q for q, k in zip(t.cards, near) if k >= (5 if s['line'] is not spire else 1)]; ends = np.array(t.cards)[:, :3]
+    rings = t.rings; keep = [False] * len(rings)
+    for k in range(len(rings) - 1, -1, -1):
+        keep[k] = keep[k] or rings[k][3] > .09 or np.linalg.norm(ends - np.array(rings[k][:3]), axis=1).min() < .75
+        if keep[k] and rings[k][4] >= 0: keep[int(rings[k][4])] = True
+    to = np.cumsum(keep) - 1
+    t.rings = [(*r[:4], int(to[int(r[4])]) if r[4] >= 0 else -1) for r, k in zip(rings, keep) if k]
     return t
 
 def depth(cards):

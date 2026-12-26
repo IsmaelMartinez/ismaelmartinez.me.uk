@@ -176,7 +176,7 @@ const SAMPLE = /* glsl */ `
     if (vMeta.z > 0.5) {
       vec2 dx = dFdx(vUvT), dy = dFdy(vUvT);
       float u = clamp(fract(vUvT.x), 0.01, 0.99);
-      vec4 c = textureGrad(barks, vec2((floor(vMeta.x + 0.5) + u) * 0.25, vUvT.y), dx * vec2(0.25, 1.0), dy * vec2(0.25, 1.0));
+      vec4 c = textureGrad(barks, vec2((floor(vMeta.x + 0.5) + u) * 0.25, 1.0 - abs(mod(vUvT.y, 2.0) - 1.0)), dx * vec2(0.25, 1.0), dy * vec2(0.25, 1.0));
       n = normalize(vUp);
       return vec4(c.rgb, 1.0);
     }

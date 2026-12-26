@@ -90,7 +90,7 @@ void main() {
   if (glass.z > 0.0) {
     vec2 m = (vUv - glass.xy) * res; vec2 b = glass.zw * res; float r = b.y * 0.42;
     float away = length(max(abs(m) - b + r, 0.0)) - r;
-    behind = smoothstep(0.7, -0.7, away);
+    behind = (1.0 - smoothstep(-0.7, 0.7, away));
     edge = smoothstep(0.8 + b.y * 0.12, b.y * 0.12 - 0.8, away) * (1.0 - behind);
     col = mix(col, texture2D(rear, vec2(0.5) + m / b * 0.5).rgb * 1.05, behind) * (1.0 - 0.94 * edge);
   }
@@ -142,7 +142,7 @@ function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspe
         float along = clamp(-vQ.x / (1.0 + vForm.y), 0.0, 1.0), wide = 0.86 * pow(1.0 - along, 0.55) * (1.0 + 0.10 * sin(vQ.x * 2.3 + s));
         float tail = vForm.y > 0.05 && vQ.x < 0.0 ? abs(vQ.y) / max(wide, 0.02) : 9.0;
         r = min(r, tail);
-        float cover = smoothstep(1.0, 0.74, r) * vForm.w * (tail < 1.0 ? mix(1.0, 0.45, along) : 1.0);
+        float cover = (1.0 - smoothstep(0.74, 1.0, r)) * vForm.w * (tail < 1.0 ? mix(1.0, 0.45, along) : 1.0);
         if (cover < 0.004) discard;
         vec2 q = vec2(max(vQ.x, -1.0), vQ.y);
         vec2 up = vWay * q.x + vec2(-vWay.y, vWay.x) * q.y;

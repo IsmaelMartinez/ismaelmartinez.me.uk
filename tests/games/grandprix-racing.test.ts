@@ -127,7 +127,8 @@ describe('the start', () => {
     const me = s.cars[s.player];
     const from = me.dist;
     let grade = '';
-    while (s.time < 3) for (const e of tickSession(s, { ...NONE, throttle: s.phase === 'live' || hold(revsOf(me)) ? 1 : 0 }, DT)) if (e.type === 'launch') grade = e.grade;
+    for (let k = 0; k < 4000 && s.time < 3; k++) for (const e of tickSession(s, { ...NONE, throttle: s.phase === 'live' || hold(revsOf(me)) ? 1 : 0 }, DT)) if (e.type === 'launch') grade = e.grade;
+    expect(s.time).toBeGreaterThanOrEqual(3);
     return { grade, far: me.dist - from, boost: me.boost };
   };
 

@@ -753,7 +753,7 @@ function createLamps(count: number): { mesh: THREE.Mesh; place(k: number, root: 
     fragmentShader: /* glsl */ `varying vec3 vQ; varying float vLit;
       void main() {
         float a;
-        if (vQ.z < 0.5) { float bar = abs(fract(vQ.y * 2.0) - 0.5) * 2.0; a = 6.5 * mix(1.0 - smoothstep(0.66, 0.90, bar), 0.8, smoothstep(0.08, 0.30, fwidth(vQ.y))) * smoothstep(1.0, 0.94, abs(vQ.x)); }
+        if (vQ.z < 0.5) { float bar = abs(fract(vQ.y * 2.0) - 0.5) * 2.0; a = 6.5 * mix(1.0 - smoothstep(0.66, 0.90, bar), 0.8, smoothstep(0.08, 0.30, fwidth(vQ.y))) * (1.0 - smoothstep(0.94, 1.0, abs(vQ.x))); }
         else { float r = length(vQ.xy); if (r > 1.0) discard; float q = 1.0 - r; a = 0.75 * q * q * q + 2.4 * pow(q, 12.0); }
         gl_FragColor = vec4(vec3(1.0, 0.006, 0.004) * a * vLit, 0.0);
       }`

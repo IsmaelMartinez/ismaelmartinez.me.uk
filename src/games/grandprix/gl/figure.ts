@@ -135,7 +135,7 @@ const STITCH = /* glsl */ `
     return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
   }
   // A line w wide either side of nought, which thins out rather than sparkles once it is finer than a pixel.
-  float line(float d, float w) { float a = fwidth(d) + 1e-5; return smoothstep(w + a, w - a * 0.5, abs(d)) * min(1.0, 2.0 * w / a); }
+  float line(float d, float w) { float a = fwidth(d) + 1e-5; return (1.0 - smoothstep(w - a * 0.5, w + a, abs(d))) * min(1.0, 2.0 * w / a); }
 `;
 
 /** How far above the ground a shadow lies, so that it is not in it. */
@@ -188,8 +188,8 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         if (vCode < 0.5) {
           worn = mix(suit, trim, second);
           // Piping along the joins, and pads on the knees that have seen some tarmac.
-          worn = mix(worn, vec3(0.55), smoothstep(0.24, 0.1, abs(mask.g - 0.46)) * 0.8);
-          float pad = smoothstep(0.075, 0.062, abs(vRest.y - 0.5)) * smoothstep(0.35, 0.6, vFace.z);
+          worn = mix(worn, vec3(0.55), (1.0 - smoothstep(0.1, 0.24, abs(mask.g - 0.46))) * 0.8);
+          float pad = (1.0 - smoothstep(0.062, 0.075, abs(vRest.y - 0.5))) * smoothstep(0.35, 0.6, vFace.z);
           worn = mix(worn, vec3(0.03) + 0.02 * step(0.5, fract(vRest.y * 60.0)), pad);
           rough = mix(rough, 0.62, pad);
           // How it is made: quilted panels, a zip down the front under its flap, a belt, a pocket on each thigh, tape round the shins.
@@ -200,9 +200,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           worn *= 1.0 - 0.5 * line(abs(vRest.x) - 0.021, 0.0016) * trunk * ahead;
           float zip = line(vRest.x, 0.0045) * trunk * ahead * step(1.08, vRest.y);
           worn = mix(worn, vec3(0.42) * (0.55 + 0.45 * step(0.5, fract(vRest.y * 160.0))), zip * (1.0 - third));
-          float belt = smoothstep(0.024, 0.021, abs(vRest.y - 1.03)) * step(abs(vRest.x), 0.24);
+          float belt = (1.0 - smoothstep(0.021, 0.024, abs(vRest.y - 1.03))) * step(abs(vRest.x), 0.24);
           worn = mix(worn, vec3(0.016), belt);
-          float buckle = belt * ahead * smoothstep(0.03, 0.027, abs(vRest.x));
+          float buckle = belt * ahead * (1.0 - smoothstep(0.027, 0.03, abs(vRest.x)));
           worn = mix(worn, vec3(0.45), buckle);
           rough = mix(rough, 0.35, buckle);
           float outer = smoothstep(0.45, 0.7, abs(vFace.x)) * legs;
@@ -210,15 +210,15 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           worn *= 1.0 - 0.55 * line(max(pk.x, pk.y), 0.002) * outer;
           worn *= 1.0 - 0.45 * line(vRest.y - 0.805, 0.0018) * outer * step(pk.x, 0.0);
           worn *= 1.0 - 0.4 * line(vRest.z, 0.0014) * outer;
-          float tape = smoothstep(0.016, 0.014, abs(vRest.y - 0.24));
+          float tape = (1.0 - smoothstep(0.014, 0.016, abs(vRest.y - 0.24)));
           worn = mix(worn, vec3(0.5, 0.52, 0.52), tape * legs);
           rough = mix(rough, 0.3, tape * legs);
           // Nobody's are clean by Sunday: brake dust from the shins down and where hands get wiped.
           float soil = speck(vRest.xy * 9.0 + one * 7.3) * 0.65 + speck(vRest.zy * 31.0 + one) * 0.35;
-          float grime = smoothstep(0.42, 0.8, soil) * (0.18 + 0.5 * smoothstep(0.62, 0.15, vRest.y));
+          float grime = smoothstep(0.42, 0.8, soil) * (0.18 + 0.5 * (1.0 - smoothstep(0.15, 0.62, vRest.y)));
           worn = mix(worn, vec3(0.045, 0.04, 0.036), grime);
           // The weave, for as long as it can be seen.
-          float near = smoothstep(0.0016, 0.0004, fwidth(vRest.y));
+          float near = (1.0 - smoothstep(0.0004, 0.0016, fwidth(vRest.y)));
           worn *= 1.0 + 0.1 * near * sin(vRest.x * 2600.0) * sin(vRest.y * 2600.0);
           // The backer's name, on the chest and larger across the back.
           float team = texelFetch(dress, ivec2(0, row), 0).a;
@@ -235,16 +235,16 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           // No two alike: a band, a pair of flashes, a crown of the other colour, or as it came.
           float kind = mod(one, 4.0);
           float level = vRest.y - HEAD;
-          float mark = kind < 0.5 ? smoothstep(0.012, 0.010, abs(level + 0.045 + vRest.z * 0.25))
-            : kind < 1.5 ? smoothstep(0.02, 0.018, abs(level - 0.02 + vRest.z * 0.7)) * step(vRest.z, 0.03)
+          float mark = kind < 0.5 ? (1.0 - smoothstep(0.010, 0.012, abs(level + 0.045 + vRest.z * 0.25)))
+            : kind < 1.5 ? (1.0 - smoothstep(0.018, 0.02, abs(level - 0.02 + vRest.z * 0.7))) * step(vRest.z, 0.03)
             : kind < 2.5 ? smoothstep(0.088, 0.09, level) : 0.0;
           worn = mix(worn, other, mark * (1.0 - third));
           // The seal round the visor, its pivots, the vents above it, and scratches.
           float seal = smoothstep(0.05, 0.3, mask.b) * (1.0 - third);
           worn = mix(worn, vec3(0.02), seal);
-          float pivot = smoothstep(0.017, 0.015, length(vec2(vRest.z - 0.035, level - 0.005))) * step(0.5, abs(vFace.x));
+          float pivot = (1.0 - smoothstep(0.015, 0.017, length(vec2(vRest.z - 0.035, level - 0.005)))) * step(0.5, abs(vFace.x));
           worn = mix(worn, vec3(0.05), pivot);
-          float vent = smoothstep(0.022, 0.02, abs(abs(vRest.x) - 0.035)) * smoothstep(0.005, 0.004, abs(level - 0.085)) * step(0.0, vFace.z);
+          float vent = (1.0 - smoothstep(0.02, 0.022, abs(abs(vRest.x) - 0.035))) * (1.0 - smoothstep(0.004, 0.005, abs(level - 0.085))) * step(0.0, vFace.z);
           worn = mix(worn, vec3(0.012), vent);
           float chip = smoothstep(0.8, 0.86, speck(vRest.xy * 70.0 + one * 3.1)) * smoothstep(0.55, 0.75, speck(vRest.zy * 11.0 + one));
           worn = mix(worn, vec3(0.3), chip * 0.5 * (1.0 - third));
@@ -293,7 +293,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       void main() {
         vec2 f = vec2(cos(aSpot.w), sin(aSpot.w)), q = position.xz * aSize.xy; vQ = position.xz;
         vec4 p = modelViewMatrix * vec4(aSpot.x + f.x * q.x - f.y * q.y, aSpot.y, aSpot.z + f.y * q.x + f.x * q.y, 1.0);
-        vA = aSize.z * smoothstep(0.3, 0.02, aSize.w) * smoothstep(70.0, 45.0, -p.z);
+        vA = aSize.z * (1.0 - smoothstep(0.02, 0.3, aSize.w)) * (1.0 - smoothstep(45.0, 70.0, -p.z));
         gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: 'varying vec2 vQ; varying float vA; void main() { float r = dot(vQ, vQ); if (r > 1.0) discard; r = 1.0 - r; gl_FragColor = vec4(0.0, 0.0, 0.0, vA * r * sqrt(r)); }'

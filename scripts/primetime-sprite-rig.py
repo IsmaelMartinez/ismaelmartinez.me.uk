@@ -1065,14 +1065,15 @@ const TURNS = 32;
 /**
  * A sprite turned by an angle, to the nearest of 32: the bitmap itself is
  * turned, pixel by pixel, and kept, because a canvas rotation would resample
- * it onto a grid that is not the picture's.
+ * it onto a grid that is not the picture's. It turns about its middle, so the
+ * upright one is hung there too: hung by its feet it jumped on the first turn.
  */
 export function turned(name: string, def: SpriteDef, angle: number): Sprite | null {
   const n = ((Math.round((angle / (Math.PI * 2)) * TURNS) % TURNS) + TURNS) % TURNS;
-  if (n === 0) return sprite(name, def);
   const key = `${name}@${n}`;
   const hit = cache.get(key);
   if (hit) return hit;
+  if (n === 0) return sprite(key, { rows: def.rows, palette: def.palette });
   const a = (n / TURNS) * Math.PI * 2;
   const cos = Math.cos(a);
   const sin = Math.sin(a);

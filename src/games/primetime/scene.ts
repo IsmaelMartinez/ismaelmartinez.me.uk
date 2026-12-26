@@ -26,6 +26,7 @@
 import { hash01 } from '../engine';
 import { ARENA, CANVAS_H, CANVAS_W, DOOR_W, SIDES, type Pt, type Side } from './arena';
 import { letterBits } from './font';
+import type { RunState } from './run';
 import { Plate, pixelDisc, pixelLine, pixelRing, ramp, type Ramp } from './pixels';
 
 export interface StudioTheme {
@@ -135,6 +136,12 @@ export const DOME_THEME: StudioTheme = {
   dark: '#2c0a10',
   shade: '#7a4210'
 };
+
+/** The set for the stage a run is on. One that has ended keeps the set it ended on, the dome's included. */
+export function themeFor(run: Pick<RunState, 'phase' | 'circuit'>, current: StudioTheme): StudioTheme {
+  if (run.phase === 'won' || run.phase === 'over') return current;
+  return run.phase === 'dome' ? DOME_THEME : THEMES[Math.min(THEMES.length - 1, run.circuit)];
+}
 
 /** The outline under anything pale or yellow drawn over a bright floor. */
 export const INK = '#140a2c';

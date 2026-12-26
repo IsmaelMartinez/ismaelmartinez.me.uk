@@ -58,6 +58,7 @@ import {
   DOME_THEME,
   FEED,
   THEMES,
+  themeFor,
   bakeSet,
   buildSet,
   createCrowd,
@@ -303,10 +304,6 @@ export function initPrimeTimeGame(): void {
     }
   }
 
-  function themeFor(r: RunState): StudioTheme {
-    return r.phase === 'dome' ? DOME_THEME : THEMES[Math.min(THEMES.length - 1, r.circuit)];
-  }
-
   // --- Run lifecycle ------------------------------------------------------------------
   function startRun() {
     run = createRun(Math.floor(Math.random() * 1_000_000));
@@ -323,7 +320,7 @@ export function initPrimeTimeGame(): void {
     pops.clear();
     confettiT = -1;
     cheer = 2.5;
-    setTheme(themeFor(run));
+    setTheme(themeFor(run, theme));
     board.beginRun();
     recordEl.textContent = dollars(board.best());
     sticks.release();
@@ -475,7 +472,7 @@ export function initPrimeTimeGame(): void {
         case 'enterRoom':
           floor.lay(setFor(theme));
           confettiT = -1;
-          setTheme(themeFor(run));
+          setTheme(themeFor(run, theme));
           audio.setScene(ev.boss ? SCENES.boss : null);
           // A scene change takes the score out of the danger variant (see
           // Cascade's tune changes), so the last life is asserted again here.
@@ -611,7 +608,7 @@ export function initPrimeTimeGame(): void {
     // The shake moves the whole frame; the gap it opens at the edge is dark.
     const still = calm?.matches ?? false;
     const onMap = run.phase === 'map';
-    setTheme(themeFor(run));
+    setTheme(themeFor(run, theme));
     const shaking = shake > 0 && !still && !onMap;
     const set = setFor(theme);
     if (phase !== 'play' || onMap) bakeAhead();

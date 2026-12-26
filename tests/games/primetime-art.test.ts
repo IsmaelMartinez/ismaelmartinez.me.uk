@@ -1,11 +1,12 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useTranslations } from '../../src/i18n/translations';
 import { CANVAS_W } from '../../src/games/primetime/arena';
 import { missingGlyphs, textWidth } from '../../src/games/primetime/font';
 import { fitPicture } from '../../src/games/primetime/framebuffer';
 import { BOSS_NAME, GUN_LIFT, PLAYER_FEET, bannerLines } from '../../src/games/primetime/render';
-import { ALL_SPRITES, GRUNT_KITS, GRUNT_LOOKS, MUZZLE, PLAYER, STRIDE, facing, gruntSprite } from '../../src/games/primetime/sprites';
+import { ALL_SPRITES, GRUNT_KITS, GRUNT_LOOKS, MUZZLE, PLAYER, STRIDE, facing, gruntSprite, turned } from '../../src/games/primetime/sprites';
+import { DOME_THEME, THEMES, themeFor } from '../../src/games/primetime/scene';
 
 const DIR = 'src/games/primetime';
 
@@ -110,5 +111,26 @@ describe('one size of pixel', () => {
       expect(code.match(smooth)?.[0], file).toBeUndefined();
       expect(code.includes('Math.random'), file).toBe(false);
     }
+  });
+});
+
+describe('a body thrown across the floor', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('turns about its middle at every angle, the upright one included', () => {
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ fillRect: () => {} }) }) });
+    for (let n = 0; n < 32; n++) {
+      const s = turned('test-body', gruntSprite(0, 'se', 0, 0), (n / 32) * Math.PI * 2)!;
+      expect([s.ax, s.ay], `turn ${n}`).toEqual([s.w >> 1, s.h >> 1]);
+    }
+  });
+});
+
+describe('the set behind a finished run', () => {
+  it('is the one it finished on', () => {
+    expect(themeFor({ phase: 'dome', circuit: 2 }, THEMES[2])).toBe(DOME_THEME);
+    expect(themeFor({ phase: 'won', circuit: 2 }, DOME_THEME)).toBe(DOME_THEME);
+    expect(themeFor({ phase: 'over', circuit: 1 }, THEMES[1])).toBe(THEMES[1]);
+    expect(themeFor({ phase: 'room', circuit: 0 }, DOME_THEME)).toBe(THEMES[0]);
   });
 });

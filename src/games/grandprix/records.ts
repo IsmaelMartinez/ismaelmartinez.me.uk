@@ -6,6 +6,7 @@ import type { View } from './gl/camera';
 import type { Medal } from './medals';
 import type { Toll } from './damage';
 import type { Forecast } from './weather';
+import { sane, type Form } from './form';
 import { parseCareer, type Career } from './season';
 
 const CAREER = 'arcade-gp-career';
@@ -14,6 +15,7 @@ const LAPS = 'arcade-gp-laps-2';
 const HONOURS = 'arcade-gp-medals';
 const GHOST = 'arcade-gp-ghost-2-';
 const SETTINGS = 'arcade-gp-settings';
+const FORM = 'arcade-gp-form';
 
 const read = (key: string): string | null => {
   try {
@@ -69,6 +71,10 @@ export function loadGhost(id: CircuitId): number[] | null {
   const g = json<unknown>(read(GHOST + id), null);
   return Array.isArray(g) && g.length > 40 && g.every(v => typeof v === 'number') ? (g as number[]) : null;
 }
+
+/** The level the rivals have found for this player. */
+export const loadForm = (): Form => sane(json(read(FORM), {}));
+export const saveForm = (f: Form): void => write(FORM, JSON.stringify(f));
 
 export interface Settings {
   difficulty: Difficulty;

@@ -64,7 +64,7 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     const pz = t.z[at] + t.tx[at] * d;
     const a = Math.atan2(pz - c.z, px - c.x) - Math.atan2(Math.sin(c.a) * c.vx + Math.cos(c.a) * c.vy, Math.cos(c.a) * c.vx - Math.sin(c.a) * c.vy);
     const bend = (2 * Math.sin(a)) / Math.hypot(px - c.x, pz - c.z);
-    const kMax = Math.min(1 / 7.5, (lateralGrip(c.spec, c.vx) * 1.1) / Math.max(1, c.vx * c.vx));
+    const kMax = Math.min(1 / 7.5, (lateralGrip(c.spec, c.vx) * 1.03) / Math.max(1, c.vx * c.vx));
     // A bent nose answers less, so it turns the wheel further and asks less of the car.
     const want = clamp(bend / kMax / c.hurt.front, -1, 1);
     if (!digital) steer = want;
@@ -87,8 +87,10 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     }
     const over = c.vx > (c.pit ? lanePace(t, u) : dare(c.place.i)) * 1.02 || c.vx > follow;
     if (c.vx > follow + 2.5) brake = Math.max(brake, 0.7);
+    // Feet off everything while the car is sideways, as anyone would.
+    const caught = Math.max(c.slide, c.spin) < 0.3 || c.vx < 9;
     return {
-      steer, throttle: brake > 0.62 || over ? 0 : 1, brake: brake > 0.62 ? (digital ? 1 : clamp(brake * 1.05, 0, 1)) : 0, boost: c.boost > 0.5 && Math.abs(c.steer) < 0.2
+      steer, throttle: brake > 0.62 || over || !caught ? 0 : 1, brake: brake > 0.62 ? (digital ? 1 : clamp(brake * 1.05, 0, 1)) : 0, boost: c.boost > 0.5 && Math.abs(c.steer) < 0.2
     };
   };
 }

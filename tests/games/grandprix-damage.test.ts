@@ -8,9 +8,9 @@ import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 import { lineDriver } from './grandprix-policies';
 
 const DT = 1 / 120;
-const start = (id: CircuitId, o: { laps?: number; alone?: boolean; damage?: boolean; seed?: number; wet?: boolean } = {}): Session => {
+const start = (id: CircuitId, o: { laps?: number; alone?: boolean; toll?: 'none' | 'tyres' | 'damage'; seed?: number; wet?: boolean } = {}): Session => {
   const all = entriesOf(newCareer());
-  const s = createSession(buildTrack(id, Boolean(o.wet)), { mode: 'race', laps: o.laps ?? 3, entries: o.alone ? all.filter(e => e.player) : all, difficulty: 'rookie', seed: o.seed ?? 4, damage: o.damage ?? true });
+  const s = createSession(buildTrack(id, Boolean(o.wet)), { mode: 'race', laps: o.laps ?? 3, entries: o.alone ? all.filter(e => e.player) : all, difficulty: 'rookie', seed: o.seed ?? 4, toll: o.toll ?? 'damage' });
   s.phase = 'live';
   return s;
 };
@@ -58,7 +58,7 @@ describe('a car that can break', () => {
   });
 
   it('is left alone when the option is off, though the pits stay open to anyone who wants them', () => {
-    const s = start('monza', { damage: false });
+    const s = start('monza', { toll: 'none' });
     drive(s, () => s.time > 60);
     for (const c of s.cars) expect(c.health).toEqual(newCondition());
     expect(s.cars.some(c => c.pit)).toBe(false);
@@ -195,7 +195,7 @@ describe('the pit lane', () => {
 
   it('costs less than twenty-five seconds for tyres alone', () => {
     const run = (stop: boolean): number => {
-      const s = start('monza', { alone: true, laps: 2 });
+      const s = start('monza', { alone: true, laps: 2, toll: 'none' });
       drive(s, () => s.cars[0].dist > 300);
       if (stop) callPit(s);
       drive(s, () => s.phase === 'done');
@@ -204,6 +204,28 @@ describe('the pit lane', () => {
     const cost = run(true) - run(false);
     expect(cost).toBeGreaterThan(3);
     expect(cost).toBeLessThan(25);
+  });
+
+  it.each([3, 5])('is worth it once tyres wear, in a race of %i laps', laps => {
+    const run = (stop: boolean): number => {
+      const s = start('monaco', { alone: true, laps, toll: 'tyres' });
+      if (stop) {
+        drive(s, () => s.cars[0].lap === Math.floor(laps / 2) && s.cars[0].dist % s.track.length > 900);
+        callPit(s);
+      }
+      drive(s, () => s.phase === 'done');
+      return s.cars[0].finished;
+    };
+    expect(run(true)).toBeLessThan(run(false) - 2);
+  });
+
+  it('wears tyres without breaking anything when only stops are asked for', () => {
+    const s = start('monza', { alone: true, toll: 'tyres' });
+    const seen: RaceEvent[] = [];
+    for (let k = 0; k < 12 / DT; k++) seen.push(...tickSession(s, { steer: k * DT > 5 ? 1 : 0, throttle: 1, brake: 0, boost: false }, DT));
+    expect(seen.some(e => e.type === 'hit' && e.force > SAFE_KNOCK * 2)).toBe(true);
+    expect(s.cars[0].health.parts).toEqual(newCondition().parts);
+    expect(s.cars[0].health.tyres).toBeLessThan(1);
   });
 
   it('sees the rivals in for tyres in a longer race, and the race still ends', () => {

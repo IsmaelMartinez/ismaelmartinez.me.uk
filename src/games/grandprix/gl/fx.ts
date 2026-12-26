@@ -12,7 +12,7 @@ const MAX = 1700;
 const MARKS = 2200;
 const AID = 90;
 
-type Puff = 'smoke' | 'tyre' | 'dust' | 'spray' | 'splash' | 'grass' | 'haze';
+type Puff = 'smoke' | 'tyre' | 'dust' | 'spray' | 'splash' | 'grass' | 'haze' | 'mire' | 'slurry';
 /** Wheels as the marks and the smoke want them: ahead, to the right, and half the tread. */
 const AT = [[1.42, -0.86, 0.15], [1.42, 0.86, 0.15], [-1.5, -0.8, 0.21], [-1.5, 0.8, 0.21]] as const;
 
@@ -196,9 +196,9 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     group.add(rain);
   }
 
-  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.7, 0.62, 0.5, 0.09], spray: [0.86, 0.9, 0.95, 0.17], splash: [0.95, 1, 1.05, 0.4] };
+  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.7, 0.62, 0.5, 0.09], spray: [0.86, 0.9, 0.95, 0.17], splash: [0.95, 1, 1.05, 0.4], mire: [0.36, 0.30, 0.22, 0.42], slurry: [0.55, 0.49, 0.4, 0.36] };
   const CHIP = { stone: [0.52, 0.45, 0.34], blade: [0.13, 0.2, 0.05], soil: [0.12, 0.085, 0.05] };
-  const seen: { throttle: number; gear: number; soil: number; flat: number; bend: number }[] = [];
+  const seen: { throttle: number; gear: number; flat: number; bend: number }[] = [];
   const fx: Fx = {
     group,
     chip(x, y, z, kind, vx, vz) {
@@ -222,7 +222,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       }
     },
     puff(x, y, z, kind, vx, vz, size) {
-      const water = kind === 'spray' || kind === 'splash';
+      const water = kind === 'spray' || kind === 'splash' || kind === 'mire' || kind === 'slurry';
       const [r, g, b, a] = COLOUR[kind];
       // No two puffs quite the same shade.
       const k = 0.88 + Math.random() * 0.24;
@@ -237,8 +237,11 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         if (dist > 150) return;
         const cos = Math.cos(c.a);
         const sin = Math.sin(c.a);
-        const wx = cos * c.vx;
-        const wz = sin * c.vx;
+        // Where it is going, which in a slide is not where it is pointing.
+        const wx = cos * c.vx - sin * c.vy;
+        const wz = sin * c.vx + cos * c.vy;
+        const speed = Math.hypot(c.vx, c.vy);
+        const way = speed > 3 ? Math.atan2(wz, wx) : c.a;
         const chance = (perSecond: number): boolean => Math.random() < perSecond * dt * density;
         /** As many this frame as the rate asks for, spread along the way the car has come since the last. */
         const many = (perSecond: number, put: (back: number) => void): void => {
@@ -246,46 +249,55 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           for (let q = Math.floor(n + Math.random()); q > 0; q--) put(Math.random() * dt);
         };
         const mine = k === player;
-        const memo = (seen[k] ??= { throttle: 0, gear: c.gear, soil: 0, flat: 0, bend: 0 });
-        const soft = c.surface === 'grass' || c.surface === 'gravel';
+        const memo = (seen[k] ??= { throttle: 0, gear: c.gear, flat: 0, bend: 0 });
+        const loosened = (w: number): boolean => c.under[w] === 'grass' || c.under[w] === 'gravel';
+        const soft = c.under.some((_, w) => loosened(w));
         // Only the player's tyres are worked out; everybody else locks one now and then under heavy braking.
         const hard = c.ax < -18 && c.brake > 0.5;
         if (!mine && hard && !memo.flat && Math.random() < dt * 0.5) memo.flat = 0.35 + Math.random() * 0.5;
         memo.flat = hard ? Math.max(0, memo.flat - dt) : 0;
-        const front = mine ? Math.max(c.brake > 0.3 ? c.lock : 0, c.brake > 0.85 && c.ax < -26 ? 0.38 : 0) + c.slide * 0.35 : memo.flat ? 0.5 : 0;
-        const rear2 = mine ? Math.max(c.slide, c.brake > 0.3 ? c.lock * 0.55 : c.lock) : c.vx < 9 && c.throttle > 0.5 ? 0.6 : 0;
+        const front = mine ? Math.max(c.brake > 0.3 ? c.lock : 0, c.brake > 0.85 && c.ax < -26 ? 0.38 : 0) + c.scrub * 0.8 : memo.flat ? 0.5 : 0;
+        const rear2 = mine ? Math.max(c.slide, c.spin, c.brake > 0.3 ? c.lock * 0.5 : 0) : c.vx < 9 && c.throttle > 0.5 ? 0.6 : 0;
         AT.forEach(([ax, az], w) => {
           if (!c.health.parts[WHEELS[w]]) return;
           const x = c.x + cos * ax - sin * az;
           const z = c.z + sin * ax + cos * az;
           const s = Math.sign(az);
           const loose = w < 2 ? (mine || w === (k & 1) ? front : 0) : rear2;
-          if (soft) {
-            if (c.vx < 4 || dist > 110) return;
-            const pace = clamp(c.vx / 30, 0.3, 1.5);
-            const gravel = c.surface === 'gravel';
+          const off = loosened(w);
+          const soil = c.soil[w];
+          if (off) {
+            if (speed < 4 || dist > 110) return;
+            const pace = clamp((speed / 30) * (1 + 0.8 * Math.max(c.slide, c.spin)), 0.3, 2);
+            const gravel = c.under[w] === 'gravel';
             // A plume that hangs behind the car, and what the tyres dig out thrown up through it.
-            if (!wet || gravel) many((gravel ? 62 : 26) * pace, q => fx.puff(x - wx * q, c.y + 0.14, z - wz * q, gravel ? 'dust' : 'grass', wx * 0.22 - sin * s * 1.2, wz * 0.22 + cos * s * 1.2, 0.55 + Math.random() * 0.35));
+            if (!wet) many((gravel ? 46 : 26) * pace, q => fx.puff(x - wx * q, c.y + 0.14, z - wz * q, gravel ? 'dust' : 'grass', wx * 0.22 - sin * s * 1.2, wz * 0.22 + cos * s * 1.2, 0.55 + Math.random() * 0.35));
             many((gravel ? 75 : 55) * pace, q => fx.chip(x - wx * q, c.y + 0.08, z - wz * q, gravel ? 'stone' : Math.random() < 0.7 ? 'blade' : 'soil', wx * (0.35 + Math.random() * 0.4) - sin * s * 2, wz * (0.35 + Math.random() * 0.4) + cos * s * 2));
-            memo.soil = 1;
+            // Wet turf comes up as muddy water.
+            if (wet) {
+              many(46 * pace, q => fx.puff(x - wx * q, c.y + 0.14, z - wz * q, gravel ? 'slurry' : 'mire', wx * 0.45 - sin * s * 2.6, wz * 0.45 + cos * s * 2.6, 0.42 + Math.random() * 0.25));
+              many(gravel ? 0 : 60 * pace, q => fx.chip(x - wx * q, c.y + 0.1, z - wz * q, 'soil', wx * (0.4 + Math.random() * 0.4) - sin * s * 2, wz * (0.4 + Math.random() * 0.4) + cos * s * 2));
+            }
           } else {
             if (wet && c.vx > 12 && w > 1) {
               if (chance(42 * clamp(c.vx / 60, 0.2, 1.2) * (dist < 70 ? 1 : 0.5))) fx.puff(x - cos * 0.45 - wx * Math.random() * 0.02, c.y + 0.35, z - sin * 0.45 - wz * Math.random() * 0.02, 'spray', wx * 0.42, wz * 0.42, 0.7);
               // Through a puddle it goes up in a sheet to either side.
               if (waterAt(t, c.place.i, c.place.d) > 0.3 && c.vx > 25 && chance(130)) fx.puff(x - sin * s * 0.5, c.y + 0.3, z + cos * s * 0.5, 'splash', wx * 0.55 - sin * s * 6, wz * 0.55 + cos * s * 6, 0.55);
             }
+            // A tyre sliding over a wet road shoves the water aside.
+            if (wet && loose > 0.25 && speed > 8) many(55 * loose, q => fx.puff(x - wx * q, c.y + 0.12, z - wz * q, 'spray', wx * 0.5 - sin * s * 2.4, wz * 0.5 + cos * s * 2.4, 0.4));
             // Rubber smoke starts at the contact patch and rolls up round the back of the tyre.
-            if (!wet && loose > 0.22) many(70 * loose * clamp(c.vx / 18, 0.6, 1.3), q => fx.puff(x - cos * 0.2 - wx * q, c.y + 0.1, z - sin * 0.2 - wz * q, 'tyre', wx * 0.24 - sin * s * 0.8, wz * 0.24 + cos * s * 0.8, 0.34 + loose * 0.4));
+            if (!wet && loose > 0.22) many(70 * loose * clamp(speed / 18, 0.6, 1.3), q => fx.puff(x - cos * 0.2 - wx * q, c.y + 0.1, z - sin * 0.2 - wz * q, 'tyre', wx * 0.24 - sin * s * 0.8, wz * 0.24 + cos * s * 0.8, 0.34 + loose * 0.4));
             // Dirt brought back on to the road, and the dust that lies off the line.
-            if (!wet && memo.soil > 0.2 && c.vx > 8) many(20 * memo.soil, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'grass', wx * 0.3, wz * 0.3, 0.45));
+            if (soil > 0.15 && c.vx > 8 && dist < 90) many(26 * soil, q => fx.chip(x - wx * q, c.y + 0.1, z - wz * q, 'soil', wx * 0.55, wz * 0.55));
+            if (!wet && soil > 0.2 && c.vx > 8) many(20 * soil, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'grass', wx * 0.3, wz * 0.3, 0.45));
             else if (!wet && w > 1 && c.vx > 30 && dist < 90 && Math.abs(c.place.d) + 0.9 > t.half - 0.7) many(9, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'haze', wx * 0.3, wz * 0.3, 0.6));
           }
           if (!mine && !(memo.flat && w < 2)) return;
-          const strength = c.pit ? 0 : soft ? 0.72 + Math.random() * 0.2 : memo.soil > 0.08 ? memo.soil * 0.7 : wet ? 0 : clamp((loose - 0.25) * 1.6, 0, 1);
-          if (mine && strength > 0.03 && c.vx > 3) lay(w, x, groundY(t, c.place.s, c.place.d + az) + 0.004, z, c.a, strength, c.surface === 'gravel' ? [0.17, 0.135, 0.09] : soft || memo.soil > 0.08 ? [0.07, 0.052, 0.03] : [0.012, 0.012, 0.013]);
+          const strength = c.pit ? 0 : off ? 0.72 + Math.random() * 0.2 : soil > 0.08 ? soil * (0.45 + 0.45 * Math.random()) : wet ? 0 : clamp((loose - 0.25) * 1.6, 0, 1);
+          if (mine && strength > 0.03 && speed > 3) lay(w, x, groundY(t, c.place.s, c.place.d + az) + 0.004, z, way, strength, c.under[w] === 'gravel' ? [0.17, 0.135, 0.09] : off || soil > 0.08 ? [0.07, 0.052, 0.03] : [0.012, 0.012, 0.013]);
           else if (mine) trail[w] = null;
         });
-        if (!soft) memo.soil *= Math.exp(-dt * clamp(c.vx / 28, 0.05, 1.4));
         // Unburnt fuel goes off in the pipes when the throttle is shut, and at each change down.
         const shut = memo.throttle > 0.6 && c.throttle < 0.2 && c.rpm > 9000;
         const down = c.gear < memo.gear && c.throttle < 0.3 && c.vx > 15;
@@ -398,6 +410,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         m.geometry?.dispose();
         (m.material as THREE.Material | undefined)?.dispose();
       });
+      treadMap.dispose();
       quad.dispose();
     }
   };

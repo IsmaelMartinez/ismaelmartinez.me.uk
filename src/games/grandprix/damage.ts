@@ -1,7 +1,7 @@
 /**
  * A car that can break. Every part has its own health and its own way of
  * spoiling the car: a front wing takes the steering with it, a rear wing the
- * corners, a wheel nearly everything. Optional (`Settings.damage`), and the
+ * corners, a wheel nearly everything. Optional (`Settings.toll`), and the
  * same rules hold for the player and the rivals. Pure and DOM-free.
  */
 import { clamp } from '../engine/math';
@@ -18,6 +18,9 @@ export interface Condition {
   /** Rubber left, 1 to 0. */
   tyres: number;
 }
+
+/** What a race takes out of a car: nothing, its tyres, or its tyres and anything it hits. */
+export type Toll = 'none' | 'tyres' | 'damage';
 
 export const newCondition = (): Condition => ({ parts: { frontWing: 1, rearWing: 1, fl: 1, fr: 1, rl: 1, rr: 1, engine: 1 }, tyres: 1 });
 
@@ -72,7 +75,7 @@ export interface Effects {
 }
 
 /** Worn rubber gives little warning and then a lot. */
-export const tyreGrip = (left: number): number => 1 - 0.09 * clamp((0.6 - left) / 0.45, 0, 1) - 0.09 * clamp((0.15 - left) / 0.15, 0, 1);
+export const tyreGrip = (left: number): number => 1 - 0.1 * clamp((0.6 - left) / 0.4, 0, 1) - 0.25 * clamp((0.2 - left) / 0.2, 0, 1);
 
 export function effectsOf(c: Condition): Effects {
   const p = c.parts;

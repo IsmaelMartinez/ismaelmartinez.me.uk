@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { BASE, newBody, newFooting, scaleSpec, slipFor, stepBody, tyreCurve, WET_GRIP, type Body, type DriveInput, type Footing, type Four } from '../../src/games/grandprix/car';
+import { buildTrack, surfaceAt } from '../../src/games/grandprix/track';
+import { createSession, putOnTrack, tickSession, type Session } from '../../src/games/grandprix/race';
+import { PLAYER } from '../../src/games/grandprix/teams';
+import { loadSettings } from '../../src/games/grandprix/records';
+
+const DT = 1 / 120;
+const all = (v: number): Four => [v, v, v, v];
+/** Degrees between where the car points and where it goes. */
+const angle = (b: Body): number => Math.abs(Math.atan2(b.vy, b.vx) * (180 / Math.PI));
+
+/** Drives a car over an endless flat piece of one ground. */
+function drive(from: { v: number; wet?: boolean; ground?: Partial<Footing> }, hands: (t: number) => Partial<DriveInput>, seconds: number): { b: Body; worst: number } {
+  const b = newBody();
+  b.vx = from.v;
+  b.gear = Math.min(6, Math.ceil(from.v / 14));
+  const f = Object.assign(newFooting(), { wet: from.wet ? 1 : 0 }, from.ground);
+  const spec = scaleSpec(BASE, 1, from.wet ? WET_GRIP : 1);
+  let worst = 0;
+  for (let k = 0; k < seconds / DT; k++) {
+    stepBody(b, spec, { steer: 0, throttle: 0, brake: 0, boost: false, ...hands(k * DT) }, f, false, DT);
+    worst = Math.max(worst, angle(b));
+  }
+  return { b, worst };
+}
+const SOAP: Partial<Footing> = { grip: all(0.3), mud: all(1.2), rough: 1 };
+const LAWN: Partial<Footing> = { grip: all(0.47), mud: all(3.4), rough: 1 };
+const floored = (): Partial<DriveInput> => ({ steer: 1, throttle: 1 });
+
+describe('a tyre', () => {
+  it('holds best at its peak and gives way past it, for longer on something loose', () => {
+    for (const soft of [0, 1]) {
+      expect(tyreCurve(1, soft)).toBeCloseTo(1, 6);
+      expect(tyreCurve(0.5, soft)).toBeLessThan(1);
+      expect(tyreCurve(4, soft)).toBeLessThan(0.95);
+      expect(tyreCurve(slipFor(0.6, soft), soft)).toBeCloseTo(0.6, 6);
+    }
+    expect(tyreCurve(4, 1)).toBeLessThan(tyreCurve(4, 0));
+  });
+});
+
+describe('the car on its tyres', () => {
+  it('steps out under power, further in the wet, and comes back when the driver lets go', () => {
+    const dry = drive({ v: 30 }, floored, 1.5);
+    const wet = drive({ v: 30, wet: true }, floored, 1.5);
+    expect(dry.worst).toBeGreaterThan(6);
+    expect(dry.worst).toBeLessThan(18);
+    expect(wet.worst).toBeGreaterThan(dry.worst + 2);
+    for (const rain of [false, true]) {
+      const { b } = drive({ v: 30, wet: rain }, t => (t < 1.5 ? floored() : {}), 3);
+      expect(angle(b)).toBeLessThan(2);
+      expect(Math.abs(b.r)).toBeLessThan(0.1);
+    }
+  });
+
+  it('is thrown about by grass, and spun by wet grass if it is not let be', () => {
+    expect(drive({ v: 40, ground: LAWN }, floored, 3).worst).toBeGreaterThan(30);
+    expect(drive({ v: 30, wet: true, ground: SOAP }, floored, 5).worst).toBeGreaterThan(65);
+    // Straight across it, off the pedals, is how to get away with it.
+    expect(drive({ v: 40, wet: true, ground: SOAP }, () => ({}), 3).worst).toBeLessThan(6);
+  });
+
+  it('can be driven over wet grass with the help on', () => {
+    expect(drive({ v: 40, wet: true, ground: { ...SOAP, help: true } }, floored, 4).worst).toBeLessThan(20);
+  });
+
+  it('hardly slows or turns on wet grass', () => {
+    const left = (ground: Partial<Footing>, wet: boolean): number => drive({ v: 50, wet, ground }, () => ({ brake: 1 }), 1.5).b.vx;
+    expect(left({}, false)).toBeLessThan(22);
+    expect(left(LAWN, false)).toBeGreaterThan(left({}, false) + 8);
+    expect(left(SOAP, true)).toBeGreaterThan(left(LAWN, false) + 4);
+    const turned = (ground: Partial<Footing>): number => {
+      const { b } = drive({ v: 40, wet: true, ground }, () => ({ steer: 1 }), 1);
+      return Math.abs(Math.atan2(Math.sin(b.a) * b.vx + Math.cos(b.a) * b.vy, Math.cos(b.a) * b.vx - Math.sin(b.a) * b.vy));
+    };
+    expect(turned(SOAP)).toBeLessThan(turned({}) * 0.5);
+  });
+
+  it('is pulled towards the side that is in the grass', () => {
+    const half = (right: boolean): number => drive({ v: 45, ground: { grip: right ? [1, 0.47, 1, 0.47] : [0.47, 1, 0.47, 1], mud: right ? [0, 3.4, 0, 3.4] : [3.4, 0, 3.4, 0] } }, () => ({}), 0.8).b.a;
+    expect(half(true)).toBeGreaterThan(0.01);
+    expect(half(false)).toBeCloseTo(-half(true), 6);
+  });
+
+  it('never blows up, whatever the hands do', () => {
+    for (const ground of [{}, LAWN, SOAP]) for (let n = 0; n < 6; n++) {
+      const { b } = drive({ v: 5 + n * 15, wet: n % 2 === 1, ground }, t => ({ steer: Math.sign(Math.sin(t * (3 + n))), throttle: Math.sin(t * 2.1 + n) > 0 ? 1 : 0, brake: Math.sin(t * 1.3 - n) > 0.4 ? 1 : 0 }), 20);
+      for (const v of Object.values(b)) expect(Number.isFinite(v)).toBe(true);
+      expect(Math.hypot(b.vx, b.vy)).toBeLessThan(100);
+      expect(Math.abs(b.r)).toBeLessThan(6);
+    }
+  });
+});
+
+describe('soil on the tyres', () => {
+  const session = (wet: boolean): Session => createSession(buildTrack('estoril', wet), { mode: 'trial', laps: 9, entries: [{ driver: PLAYER, team: 'albion', player: true }], difficulty: 'rookie', seed: 1 });
+  it.each([false, true])('comes with the grass, costs grip, and wears off on the road (wet: %s)', wet => {
+    const s = session(wet);
+    const t = s.track;
+    const me = s.cars[0];
+    const roll = (metres: number, d: number): void => {
+      for (let gone = 0; gone < metres; gone += 40 * DT) {
+        putOnTrack(t, me, 200, d);
+        me.vx = 40;
+        me.vy = me.r = 0;
+        tickSession(s, { steer: 0, throttle: 0.3, brake: 0, boost: false }, DT);
+      }
+    };
+    const side = [-1, 1].find(q => surfaceAt(t, 100, q * (t.half + 0.8)) === 'grass')!;
+    const [inn, out] = side > 0 ? [0, 1] : [1, 0];
+    roll(40, side * (t.half + 0.1));
+    expect(me.under[out]).toBe('grass');
+    expect(me.under[inn]).toBe('road');
+    // Only the wheels that went in are dirty.
+    expect(me.soil[out]).toBeGreaterThan(0.9);
+    expect(me.soil[inn]).toBe(0);
+    roll(60, 0);
+    expect(me.soil[out]).toBeGreaterThan(0.4);
+    roll(600, 0);
+    expect(me.soil[out]).toBeLessThan(0.05);
+  });
+});
+
+describe('the options', () => {
+  it('takes over an old save that only knew damage on or off', () => {
+    const kept: Record<string, string> = {};
+    const store = { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => void (kept[k] = v), removeItem: () => {}, clear: () => {}, key: () => null, length: 0 };
+    const was = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { value: store, configurable: true });
+    try {
+      for (const [old, now] of [[{ damage: true }, 'damage'], [{ damage: false }, 'none'], [{ damage: true, toll: 'tyres' }, 'tyres'], [{ toll: 'nonsense' }, 'none']] as const) {
+        kept['arcade-gp-settings'] = JSON.stringify(old);
+        expect(loadSettings().toll).toBe(now);
+      }
+    } finally {
+      if (was) Object.defineProperty(globalThis, 'localStorage', was);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  });
+});

@@ -567,7 +567,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const car: Surfaces['car'] = (m, fin, still) => {
     m.name += `${fin ? '-fin' : ''}${still ? '-still' : ''}`;
     return dress(m, s => {
-      const dirt = m.userData.dirt as { value: number } | undefined;
+      const dirt = m.userData.dirt as { value: THREE.Vector4 } | undefined;
+      const round = Boolean(m.userData.round);
       const [declare, set] = dirt ? ['varying vec3 vO;', 'vO = position;'] : ['', ''];
       worldPos(s, `${declare}${fin ? 'attribute vec2 aFin; varying vec2 vFin;' : ''}`, `${set}${fin ? 'vFin = aFin;' : ''}`);
       s.fragmentShader = s.fragmentShader
@@ -575,16 +576,79 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.34, 0.22) * indoors;')
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${still ? '0.0' : '0.05'};`);
       if (dirt) {
-        // Dust and mud: thickest low down and behind the wheels, in streaks blown back along the car.
+        // Mud where the wheels threw it: gobs behind each of them on its own side of the car, specks further off, paint in between.
+        // `dirt` is how much has been picked up on the left and on the right, the film of the road over everything, and how
+        // far a wheel turns while the shutter is open. On a wheel it is the tread, the wall, the film and the same.
         Object.assign(s.uniforms, { dirt });
+        const where = round ? /* glsl */ `
+              float out_ = length(vO.xy), tread = smoothstep(0.285, 0.315, out_);
+              float amount = mix(dirt.y * 0.85, dirt.x, tread);
+              // Round and round it goes, too fast to be seen as anything but a tint.
+              float blur = smoothstep(0.05, 0.5, dirt.w);
+              vec3 q = vO * vec3(1.0, 1.0, 0.75);
+              float gobs = mix(lumps(q * 11.0) * 0.62 + lumps(q * 29.0) * 0.38, 0.5, blur);
+              // The tread presses it flat and sheds it from the middle out; the groove at the shoulder keeps it longest.
+              float on = amount * (0.55 + 0.75 * smoothstep(0.02, 0.13, abs(vO.z)));
+              float crumb = mix(lumps(q * 83.0) * 0.6 + lumps(q * 190.0) * 0.4, 0.5, blur);
+              mud = mix(smoothstep(1.06 - on, 1.16 - on, gobs * 0.8 + crumb * 0.2 + 0.18), clamp(on * 0.75, 0.0, 0.7), blur);
+              // What is left between the gobs is a wash of the same.
+              film = max(dirt.z * 0.35, on * 0.5 * (0.6 + 0.8 * crumb));` : /* glsl */ `
+              float amount = mix(dirt.x, dirt.y, smoothstep(-0.14, 0.14, vO.z)), wide = abs(vO.z);
+              float low = smoothstep(0.75, 0.08, vO.y);
+              // Behind the front wheels, along the floor, and up the back of the car behind the rear ones.
+              float thrown = 0.95 * smoothstep(1.45, 1.05, vO.x) * smoothstep(-0.75, 0.75, vO.x) * smoothstep(0.26, 0.62, wide) * (0.25 + 0.75 * low)
+                + 0.72 * smoothstep(-1.35, -1.85, vO.x) * smoothstep(0.05, 0.5, wide) + 0.42 * low * smoothstep(0.2, 0.6, wide) + 0.10;
+              // Flung back along the car, so everything is longer than it is high.
+              vec3 q = vec3(vO.x * 0.42 + vO.y * 0.12, vO.y, vO.z);
+              float gobs = lumps(q * 7.0) * 0.55 + lumps(q * 17.0 + 3.7) * 0.30 + lumps(q * 41.0) * 0.15;
+              float crumb = lumps(vO * vec3(70.0, 105.0, 105.0)) * 0.6 + lumps(vO * vec3(170.0, 230.0, 230.0)) * 0.4;
+              float on = amount * min(thrown, 1.0);
+              // Ragged at the edges, where it broke up as it landed.
+              mud = smoothstep(0.845 - 0.38 * on, 0.90 - 0.38 * on, gobs * 0.86 + crumb * 0.17) * smoothstep(0.02, 0.12, on);
+              // Spatter, in clusters: some big, most of it small.
+              float herd = lumps(vO * vec3(3.1, 5.3, 5.3) + 1.7);
+              float big = lumps(vO * vec3(30.0, 52.0, 52.0) + 9.1), small = lumps(vO * vec3(88.0, 135.0, 135.0) + 4.3);
+              float shy = sqrt(on) * (0.35 + 0.9 * herd);
+              float specks = max(smoothstep(0.985 - 0.21 * shy, 1.02 - 0.21 * shy, big), 0.85 * smoothstep(0.94 - 0.26 * shy, 1.0 - 0.26 * shy, small));
+              mud = max(mud, specks * smoothstep(0.01, 0.06, on));
+              film = max(dirt.z * (0.10 + 0.45 * low) * (0.55 + 0.9 * gobs), 0.55 * on * smoothstep(0.62 - 0.36 * on, 0.86 - 0.36 * on, gobs));
+              // Not down in the cockpit.
+              float in_ = smoothstep(0.34, 0.27, wide) * smoothstep(0.35, 0.4, vO.y) * smoothstep(-0.5, -0.35, vO.x) * smoothstep(0.95, 0.75, vO.x);
+              mud *= 1.0 - in_; film *= 1.0 - in_;`;
         s.fragmentShader = s.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vO; uniform float dirt;')
+          .replace('#include <common>', /* glsl */ `#include <common>
+            varying vec3 vO; uniform vec4 dirt;
+            float grit(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+            float lumps(vec3 p) {
+              vec3 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f);
+              return mix(mix(mix(grit(i), grit(i + vec3(1, 0, 0)), f.x), mix(grit(i + vec3(0, 1, 0)), grit(i + vec3(1, 1, 0)), f.x), f.y),
+                mix(mix(grit(i + vec3(0, 0, 1)), grit(i + vec3(1, 0, 1)), f.x), mix(grit(i + vec3(0, 1, 1)), grit(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+            }`)
           .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-            float mud1 = texture2D(detail, vec2(vO.x * 0.55, vO.y * 2.1 + vO.z * 1.7)).g, mud2 = texture2D(detail, vO.xz * 2.3 + vO.y * 1.9).b;
-            float mud = clamp(dirt * 1.25 * (0.35 + 0.65 * smoothstep(0.85, 0.05, vO.y)) - 0.62 * mud1 - 0.35 * mud2 + 0.36 * dirt, 0.0, 0.74);
-            // Not down in the cockpit. The wheels, drawn about their own axles, never reach that high.
-            mud *= 1.0 - smoothstep(0.34, 0.27, abs(vO.z)) * smoothstep(0.35, 0.4, vO.y) * smoothstep(-0.5, -0.35, vO.x) * smoothstep(0.95, 0.75, vO.x);
-            diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(new THREE.Color(def.wet ? 0x4b3b28 : 0x8b7350))} * (0.6 + 0.7 * mud2), mud);`);
+            float mud = 0.0, film = 0.0, relief = 0.0;
+            if (dirt.x + dirt.y + dirt.z > 0.004) {${where}
+              // Thick in the middle of a splash and dried pale round its edge.
+              float thick = clamp(smoothstep(0.3, 1.0, mud) * (1.5 * gobs - 0.1), 0.0, 1.0);
+              vec3 earth = mix(${vec3(new THREE.Color(def.wet ? 0x5b4d3e : 0x9c8b72))}, ${vec3(new THREE.Color(def.wet ? 0x2b231b : 0x574a39))}, thick) * (0.72 + 0.56 * crumb);
+              // Here and there a blade of the grass it came out of.
+              earth = mix(earth, vec3(0.075, 0.105, 0.028), 0.75 * smoothstep(0.74, 0.80, lumps(q * vec3(26.0, 60.0, 60.0) + 2.2)) * float(${round ? '0.6' : '1.0'}));
+              relief = mud * (0.0022 + 0.0030 * gobs + 0.0012 * crumb);
+              diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(new THREE.Color(def.wet ? 0x3f3a33 : 0x837663))}, clamp(film, 0.0, 0.45));
+              diffuseColor.rgb = mix(diffuseColor.rgb, earth, mud);
+            }`)
+          // It stands proud of what it is stuck to.
+          .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+            if (mud > 0.01) {
+              vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), rx = cross(sy, normal), ry = cross(normal, sx);
+              float det = dot(sx, rx), near_ = smoothstep(9.0, 3.0, vViewPosition.z);
+              normal = normalize(abs(det) * normal - sign(det) * near_ * (dFdx(relief) * rx + dFdy(relief) * ry));
+            }`)
+          // What is under it neither shines nor mirrors.
+          .replace('#include <lights_physical_fragment>', /* glsl */ `#include <lights_physical_fragment>
+            material.roughness = mix(material.roughness, ${def.wet ? '0.55' : '0.95'}, max(mud, film));
+            #ifdef USE_CLEARCOAT
+              material.clearcoat *= 1.0 - max(mud, film * 0.8);
+            #endif`);
       }
       if (fin) {
         s.fragmentShader = s.fragmentShader

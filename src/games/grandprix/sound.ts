@@ -246,10 +246,10 @@ export function createRaceSound(audio: GameAudio): RaceSound {
 
       const pace = clamp(me.vx / 90, 0, 1.1);
       const wet = s.track.def.wet;
-      const off = me.surface === 'grass' || me.surface === 'gravel';
+      const off = me.under.filter(q => q === 'grass' || q === 'gravel').length > 1;
       to(beds.wind.gain.gain, L * BED * 0.3 * pace ** 2.2, 0.1);
       to(beds.wind.filter.frequency, 380 + 900 * pace, 0.1);
-      to(beds.squeal.gain.gain, wet || off ? 0 : L * BED * 0.95 * clamp((Math.max(me.slide, me.lock * 0.9) - 0.25) * 1.3, 0, 1) * clamp(me.vx / 14, 0, 1), 0.05);
+      to(beds.squeal.gain.gain, wet || off ? 0 : L * BED * 0.95 * clamp((Math.max(me.slide, me.scrub * 0.85, me.spin * 0.7, me.lock * 0.9) - 0.25) * 1.3, 0, 1) * clamp(me.vx / 14, 0, 1), 0.05);
       to(beds.squeal.filter.frequency, 1050 + 260 * me.slide + 60 * Math.sin(clock * 37), 0.03);
       // Pads on hot discs: a growl that falls with the speed.
       to(beds.brakes.gain.gain, L * BED * 0.75 * me.brake * clamp((me.vx - 4) / 30, 0, 1), 0.05);

@@ -521,13 +521,16 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
   });
 
   const last = new THREE.Vector3(1e9, 0, 0);
+  /** Where the shadows were last cast round: a camera can stand still while the car goes by. */
+  const lit = new THREE.Vector3(1e9, 0, 0);
   let lastReach = 0;
   return {
     group,
     update(eye, lens, centre) {
       // A long lens brings the far trees near.
       range.value = q.near * clamp(lens, 0.8, 2.4);
-      if (Math.hypot(eye.x - last.x, eye.z - last.z) < 4 && Math.abs(range.value - lastReach) < 5) return;
+      if (Math.hypot(eye.x - last.x, eye.z - last.z) < 4 && Math.abs(range.value - lastReach) < 5 && (!centre || Math.hypot(centre.x - lit.x, centre.z - lit.z) < 6)) return;
+      if (centre) lit.copy(centre);
       last.copy(eye);
       lastReach = range.value;
       const reach = range.value + 8;

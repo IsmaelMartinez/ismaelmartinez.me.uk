@@ -203,6 +203,9 @@ function patterned<T extends THREE.Material>(m: T, print: THREE.Texture, spin: {
   return m;
 }
 
+/** What `mats.car` ends every shader with, to be replaced where the alpha means something else. */
+const OWN_ALPHA = /gl_FragColor\.a = [\d.]+;/;
+
 /** Seen through or read against what is behind it, without touching the alpha the motion blur reads. */
 function glazed<T extends THREE.Material>(m: T): T {
   m.transparent = true;
@@ -240,7 +243,9 @@ export interface CarView {
   /** 0 to 1: how hot the brakes are, which is how they glow, and how much of the countryside the car is wearing. */
   heat: number;
   glow: THREE.MeshStandardMaterial;
-  dirt: { value: number }[];
+  dirt: { body: THREE.Vector4; wheels: THREE.Vector4[] };
+  /** How far the driven wheels have turned; the front ones have their own count, since they can be locked. */
+  spinRear: number;
   /** The body on its springs: how fast it is moving in roll and pitch. */
   sway: [number, number];
 }
@@ -297,8 +302,8 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const hubs = { front: keep(merge(part('brake_front'), [])!), rear: keep(merge(part('brake_rear'), [])!) };
   const discs = { front: keep(merge(part('disc_front'), [])!), rear: keep(merge(part('disc_rear'), [])!) };
   /** A material that dirt can settle on. */
-  const soiled = <T extends THREE.Material>(m: T): T => {
-    m.userData.dirt = { value: 0 };
+  const soiled = <T extends THREE.Material>(m: T, soil?: THREE.Vector4): T => {
+    m.userData.dirt = { value: soil ?? new THREE.Vector4() };
     return m;
   };
   const finish = (still: boolean, inside = false): THREE.MeshStandardMaterial => {
@@ -315,7 +320,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const before = screenMat.onBeforeCompile;
     screenMat.onBeforeCompile = (q, r) => {
       before.call(screenMat, q, r);
-      q.fragmentShader = q.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 0.13 + 0.62 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);');
+      q.fragmentShader = q.fragmentShader.replace(OWN_ALPHA, 'gl_FragColor.a = 0.13 + 0.62 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);');
     };
   }
   const screenGeo = merge(part('clear'), []);
@@ -336,14 +341,19 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const mine = k === player;
     const team = TEAMS[e.team];
     const map = keep(paintLivery(team, e.driver.number, mine ? detail * 2 : detail));
+    const dirt: CarView['dirt'] = { body: mine ? (trimMine.userData.dirt.value as THREE.Vector4) : new THREE.Vector4(), wheels: Array.from({ length: mine ? 4 : 2 }, () => new THREE.Vector4()) };
+    dirt.body.set(0, 0, 0, 0);
     const paint = keep(
-      mats.car(soiled(new THREE.MeshPhysicalMaterial({ name: 'paint', map, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.035, side: THREE.DoubleSide })), false, mine)
+      mats.car(soiled(new THREE.MeshPhysicalMaterial({ name: 'paint', map, vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.035, side: THREE.DoubleSide }), dirt.body), false, mine)
     );
     const trims = mine ? trimMine : trimMat;
     const spun: CarView['spun'] = { front: { value: 0 }, rear: { value: 0 } };
-    const rolling = (spin: { value: number }): THREE.MeshStandardMaterial =>
-      keep(patterned(mats.car(soiled(new THREE.MeshStandardMaterial({ name: 'wheel', vertexColors: true, side: THREE.DoubleSide })), true, mine), print, spin));
-    const roll = { front: rolling(spun.front), rear: rolling(spun.rear) };
+    // The player's four pick up their own dirt; everybody else stays on the road and makes do with one to an axle.
+    const roll = dirt.wheels.map((soil, w) => {
+      const m = soiled(new THREE.MeshStandardMaterial({ name: 'wheel', vertexColors: true, side: THREE.DoubleSide }), soil);
+      m.userData.round = true;
+      return keep(patterned(mats.car(m, true, mine), print, w < dirt.wheels.length / 2 ? spun.front : spun.rear));
+    });
     const clean = mine ? cleanMine : trimMat;
     const root = new THREE.Group();
     root.rotation.order = 'YZX';
@@ -355,7 +365,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       skins.push({ mesh: m, kind, far: lod });
       (lod ? far : near).add(m);
     }
-    const ink = { front: keep(sidewallInk(mats, letters, spun.front)), rear: keep(sidewallInk(mats, letters, spun.rear)) };
+    const ink = dirt.wheels.map((soil, w) => keep(sidewallInk(mats, letters, w < dirt.wheels.length / 2 ? spun.front : spun.rear, soil)));
 
     // Helmet and overalls wear the driver's own colours.
     const suit = new THREE.Color(team.livery === 'chevron' ? team.second : team.base);
@@ -380,7 +390,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     near.add(driver);
     let hands: CarView['hands'] = null;
     if (mine) {
-      const own = createHands(keep(merge(part('steer'), [], {}, 0.35)!), keep(merge(part('reach'), [], { suit, glove: gloves(e.driver.helmet) }, 0.3)!), clean);
+      const own = createHands(keep, keep(merge(part('steer'), [], {}, 0.35)!), keep(merge(part('reach'), [], { suit, glove: gloves(e.driver.helmet) }, 0.3)!), clean);
       near.add(own.group);
       hands = own.turn;
       const glass = part('body').find(p => p.material === 'mirror');
@@ -399,7 +409,8 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
           hub.name = spec === FRONT ? 'front' : 'rear';
           hub.position.set(spec.x, spec.y, spec.z * s);
           const at = spec === FRONT ? 'front' : 'rear';
-          const w = mesh(geo, lod ? trims : roll[at], !lod);
+          const which = mine ? (spec === FRONT ? 0 : 2) + (s > 0 ? 1 : 0) : spec === FRONT ? 0 : 1;
+          const w = mesh(geo, lod ? trims : roll[which], !lod);
           w.name = 'wheel';
           w.rotation.order = 'YZX';
           // Modelled with its face to the left of the car.
@@ -414,7 +425,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
             hub.add(inner, disc);
           }
           hub.userData.part = WHEELS[(spec === FRONT ? 0 : 2) + (s > 0 ? 1 : 0)];
-          if (!lod) w.add(mesh(letterGeo[at], ink[at], false));
+          if (!lod) w.add(mesh(letterGeo[at], ink[which], false));
           g.add(hub);
         }
       }
@@ -424,7 +435,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     blot.renderOrder = 1;
     root.add(near, far, blot);
     group.add(root);
-    return { root, near, far, head: driver.getObjectByName('head')!, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, heat: 0, glow, dirt: [paint, roll.front, roll.rear, ...(mine ? [trims] : [])].map(m => m.userData.dirt), sway: [0, 0] };
+    return { root, near, far, head: driver.getObjectByName('head')!, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0] };
   });
 
   const ghostMat = keep(new THREE.ShaderMaterial({
@@ -531,6 +542,34 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     }
   };
 
+  /**
+   * What the car wears. Mud goes on by the side that was in it. The tyres shed theirs in a few hundred metres, treads
+   * first; the paint keeps what hit it until the rain or the wind has it off, or the crew.
+   */
+  const soil = (v: CarView, c: Racer, dt: number): void => {
+    const wet = Boolean(t.def.wet);
+    const pace = clamp(c.vx / 25, 0, 1.2);
+    const { body, wheels: four } = v.dirt;
+    const stopped = c.pit?.phase === 'stop';
+    const hit = (w: number): number => (c.under[w] === 'gravel' ? 0.5 : c.under[w] === 'grass' ? (wet ? 0.6 : 0.24) : 0);
+    const side = (at: number, front: number): number => {
+      const on = (hit(front) + hit(front + 2)) * 0.5 * pace;
+      return (at + (1 - at) * on * dt) * Math.exp(-dt * (stopped ? 0.35 : (wet ? 0.014 : 0.004) * pace));
+    };
+    body.x = side(body.x, 0);
+    body.y = side(body.y, 1);
+    // A film off the road itself, which is never more than a film.
+    body.z += ((wet ? 0.55 : 0.3) - body.z) * dt * pace * (wet ? 0.012 : 0.0025);
+    if (stopped) body.z *= Math.exp(-dt * 0.35);
+    four.forEach((q, w) => {
+      const own = four.length === 4 ? c.soil[w] : 0;
+      const spin = (four.length === 4 ? w < 2 : !w) ? v.spun.front.value : v.spun.rear.value;
+      // Treads scrub clean on the road; the wall only by and by.
+      const wall = Math.max(own * 0.9, q.y * Math.exp((-dt * Math.max(0, c.vx)) / (wet ? 380 : 620)));
+      q.set(own, stopped ? wall * Math.exp(-dt * 2) : wall, body.z, spin);
+    });
+  };
+
   const f = new THREE.Vector3();
   const r = new THREE.Vector3();
   const u = new THREE.Vector3();
@@ -558,9 +597,11 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
           v.whole = whole;
           for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, whole, q.far);
         }
-        v.spun.front.value = (c.vx / FRONT.y / 60) * 0.8;
-        v.spun.rear.value = (c.vx / REAR.y / 60) * 0.8;
-        const fast = v.spun.front.value > 0.5;
+        // A locked wheel stands still over the road and a spinning one runs ahead of it.
+        const turnF = Math.max(0, c.vx) * (1 - clamp((c.lock - 0.62) * 4, 0, 1));
+        const turnR = Math.max(0, c.vx) + c.spin * 22;
+        v.spun.front.value = (turnF / FRONT.y / 60) * 0.8;
+        v.spun.rear.value = (turnR / REAR.y / 60) * 0.8;
         const i = c.place.i;
         // The road under the car: slopes read across its own length and width.
         const along = Math.atan2(t.tz[i], t.tx[i]);
@@ -596,27 +637,26 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         const red = clamp((v.heat - 0.22) / 0.6, 0, 1);
         v.glow.emissive.setRGB(1, 0.11 + 0.3 * red * red, 0.012 + 0.05 * red ** 3);
         v.glow.emissiveIntensity = red * 3.6;
-        const soft = c.surface === 'gravel' ? 0.55 : c.surface === 'grass' ? 0.3 : t.def.wet ? 0.012 : 0.0025;
-        const dirty = v.dirt[0].value + (1 - v.dirt[0].value) * soft * dt * clamp(c.vx / 25, 0, 1);
-        for (const q of v.dirt) q.value = c.pit?.phase === 'stop' ? dirty * Math.exp(-dt * 0.4) : dirty;
+        soil(v, c, dt);
         // Down on whichever corner has no wheel under it.
         const sag = (p: Part): number => (has[p] ? 0 : 1);
         const lop = (sag('fr') + sag('rr') - sag('fl') - sag('rl')) * 0.07;
         const dip = (sag('rl') + sag('rr') - sag('fl') - sag('fr')) * 0.035;
-        v.spin -= (c.vx * dt) / FRONT.y;
+        v.spin -= (turnF * dt) / FRONT.y;
+        v.spinRear -= (turnR * dt) / REAR.y;
         const dist = eye.distanceTo(v.root.position);
         // Some slack either way, or a car at the limit would swap models back and forth.
         const close = dist * zoom < (v.near.visible ? 44 : 38) || k === player;
         v.near.visible = close;
         v.far.visible = !close;
         const body = close ? v.near : v.far;
-        v.hands?.(c.steer);
+        v.hands?.(clamp(c.steer * 0.75 + c.wheel * 1.3, -1, 1));
         if (k === player && v.hands) dash.show(c, dt);
         if (close) {
           // The driver looks into the bend, and the helmet goes where the forces take it.
           const nod = clamp(c.ax * 0.0035, -0.13, 0.06);
           const side = clamp(c.ay * 0.0028, -0.12, 0.12);
-          tilt.set(side, -c.steer * 0.3, nod);
+          tilt.set(side, -clamp(c.steer * 0.3 + Math.atan2(c.vy, Math.max(8, c.vx)) * 0.7, -0.6, 0.6), nod);
           v.head.quaternion.slerp(lean.setFromEuler(tilt), Math.min(1, dt * 7));
           v.head.position.copy(NECK).sub(f.copy(NECK).applyQuaternion(v.head.quaternion));
         }
@@ -624,10 +664,14 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         for (const o of body.children) {
           if (o.name === 'front' || o.name === 'rear') {
             const w = o.children[0] as THREE.Mesh;
-            if (close) w.geometry = o.name === 'front' ? (fast ? wheels.frontFast : wheels.front) : fast ? wheels.rearFast : wheels.rear;
+            const front = o.name === 'front';
+            const fast = v.spun[front ? 'front' : 'rear'].value > 0.5;
+            if (close) w.geometry = front ? (fast ? wheels.frontFast : wheels.front) : fast ? wheels.rearFast : wheels.rear;
             w.visible = has[o.userData.part as Part] > 0 && !v.work?.off[WHEELS.indexOf(o.userData.part)];
-            if (o.name === 'front') o.rotation.y = -c.steer * 0.2 * (k === player ? 1 : 0.8);
-            w.rotation.z = w.rotation.y ? -v.spin : v.spin;
+            // Into a slide the player's wheels point where the car is going, not where it is facing.
+            if (front) o.rotation.y = k === player ? -clamp(c.wheel + c.steer * 0.13, -0.42, 0.42) : -c.steer * 0.16;
+            const at = front ? v.spin : v.spinRear;
+            w.rotation.z = w.rotation.y ? -at : at;
             // Each wheel finds its own bumps, and hangs a little when the crew lifts the car.
             const rest = o.name === 'front' ? FRONT.y : REAR.y;
             o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) : 0) - (v.work?.lift ?? 0) * DROOP - o.position.y) * Math.min(1, dt * 30);
@@ -663,7 +707,7 @@ const gloves = (lid: [string, string]): THREE.Color => {
  * wrist goes where the hand takes it, the elbow finds its own place, and what the hand turns is shared out along the
  * forearm. The joints are those of `scripts/grandprix/arms.py`, for the arm on the car's left.
  */
-function createHands(wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material): { group: THREE.Group; turn(steer: number): void } {
+function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material): { group: THREE.Group; turn(steer: number): void } {
   const HUB = new THREE.Vector3(0.335, 0.535, 0);
   /** Along the column, away from the driver. */
   const COLUMN = new THREE.Vector3(Math.cos(0.41888), -Math.sin(0.41888), 0);
@@ -697,7 +741,7 @@ function createHands(wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry,
   const bones = Array.from({ length: 8 }, () => new THREE.Bone());
   for (const b of bones) b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false;
   const mesh = new THREE.SkinnedMesh(sleeves, material);
-  mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+  mesh.bind(keep(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()))), new THREE.Matrix4());
   // The bones move in the car's own space, where the numbers are small and nothing trembles.
   mesh.bindMode = 'detached';
   mesh.frustumCulled = false;
@@ -947,8 +991,11 @@ function sidewall(R: number, half: number): THREE.BufferGeometry {
 }
 
 /** Paint on rubber: sharp when the wheel is still, drawn out along the turn as it gathers speed. */
-function sidewallInk(mats: Surfaces, map: THREE.Texture, spin: { value: number }): THREE.MeshStandardMaterial {
-  const m = glazed(mats.car(new THREE.MeshStandardMaterial({ name: 'letters', roughness: 0.62, side: THREE.DoubleSide, forceSinglePass: true }), false, false));
+function sidewallInk(mats: Surfaces, map: THREE.Texture, spin: { value: number }, soil?: THREE.Vector4): THREE.MeshStandardMaterial {
+  const bare = new THREE.MeshStandardMaterial({ name: 'letters', roughness: 0.62, side: THREE.DoubleSide, forceSinglePass: true });
+  // Mud covers the lettering as it does the wall.
+  Object.assign(bare.userData, { dirt: { value: soil ?? new THREE.Vector4() }, round: true });
+  const m = glazed(mats.car(bare, false, false));
   const before = m.onBeforeCompile;
   m.defines = { ...m.defines, USE_UV: '' };
   m.onBeforeCompile = (s, r) => {
@@ -969,7 +1016,7 @@ function sidewallInk(mats: Surfaces, map: THREE.Texture, spin: { value: number }
           cover *= 0.92 / 16.0;
           diffuseColor.rgb = vec3(0.80, 0.72, 0.52) * (0.82 + 0.3 * texture2D(detail, vUv * vec2(3.0, 0.6)).b);
         }`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = cover;');
+      .replace(OWN_ALPHA, 'gl_FragColor.a = cover;');
   };
   return m;
 }

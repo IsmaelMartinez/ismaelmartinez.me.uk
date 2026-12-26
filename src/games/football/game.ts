@@ -1102,6 +1102,7 @@ export function initFootballGame(): void {
     if (paused) return;
     // After the pause, so a held picture is held: every screen's idling runs on this.
     clock += dt;
+    unseen += dt;
     fx.update(dt);
 
     if (screen === 'select') {
@@ -1213,7 +1214,17 @@ export function initFootballGame(): void {
   /* ---------------------------------------------------------------- */
   /* render                                                            */
 
+  /**
+   * Seconds of play since the last picture. The loop steps the game at 60 Hz
+   * and draws at whatever rate the screen runs at, so a drawing that counted
+   * its own frames ran the men's legs and the camera at double speed on a
+   * 120 Hz display.
+   */
+  let unseen = 0;
+
   function render(): void {
+    const dt = unseen;
+    unseen = 0;
     const total = score();
     const best = board.best();
     switch (screen) {
@@ -1224,7 +1235,7 @@ export function initFootballGame(): void {
         if (demo) {
           // The demo's HUD is the real HUD: clock, codes, score and radar all
           // live. Only the run totals are zero, because a demo banks nothing.
-          renderer.drawMatch(demo, { dt: 1 / 60, runScore: 0, best, attract: true });
+          renderer.drawMatch(demo, { dt, runScore: 0, best, attract: true });
           renderer.drawEffects(fx);
         }
         break;
@@ -1235,8 +1246,8 @@ export function initFootballGame(): void {
         if (match) {
           const stick = readInput();
           renderer.drawMatch(match, {
-            // A paused match holds its picture: no legs running on the spot.
-            dt: paused ? 0 : 1 / 60,
+            // A paused match holds its picture: no time passes in it.
+            dt,
             runScore: total,
             best,
             aimX: stick.x

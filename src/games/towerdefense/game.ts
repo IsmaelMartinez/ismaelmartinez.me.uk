@@ -56,6 +56,7 @@ import {
   drawSpawnArch,
   drawTower,
   drawTowerGround,
+  loadHorde,
   muzzleLift,
   paintField,
   tileMid,
@@ -147,6 +148,7 @@ export function initTowerDefenseGame(): void {
   const toastArea = el('toast-area');
   const { show: showToast } = createToaster(toastArea);
   const toolButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('.tower-tool'));
+  loadHorde();
 
   const s = (key: string, fallback: string) => root.dataset[key] || fallback;
   const strings = {
@@ -586,12 +588,13 @@ export function initTowerDefenseGame(): void {
     return { kind: tower.kind, level: tower.level, tile: tower.tile, charging: tower.cooldown <= 0.08, recoil, aim: towerAim.get(tower.tile) ?? Math.PI / 4 };
   }
 
-  /** Facing: +1 when the enemy's next step moves right on screen. */
-  function enemyFacing(enemy: Enemy): number {
-    const here = routePosition(map.route, enemy.progress);
-    const ahead = routePosition(map.route, Math.min(enemy.progress + 0.3, routeLast));
-    const dx = isoProject(VIEW, ahead.x, ahead.y).x - isoProject(VIEW, here.x, here.y).x;
-    return dx >= 0 ? 1 : -1;
+  /** Which way the enemy's next step takes it on screen: right or left, and towards us or away. */
+  function enemyFacing(enemy: Enemy): { dir: number; away: boolean } {
+    const at = routePosition(map.route, enemy.progress);
+    const next = routePosition(map.route, Math.min(enemy.progress + 0.3, routeLast));
+    const here = isoProject(VIEW, at.x, at.y);
+    const ahead = isoProject(VIEW, next.x, next.y);
+    return { dir: ahead.x >= here.x ? 1 : -1, away: ahead.y < here.y };
   }
 
   /**
@@ -632,7 +635,7 @@ export function initTowerDefenseGame(): void {
       {
         kind: enemy.kind,
         id: enemy.id,
-        dir: enemyFacing(enemy),
+        ...enemyFacing(enemy),
         walked: calm?.matches ? 0 : enemy.progress,
         chilled: enemy.slow > 0,
         health: enemy.hp / enemy.maxHp

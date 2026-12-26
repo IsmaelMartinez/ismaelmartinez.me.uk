@@ -10,7 +10,9 @@
  * before anything tall is drawn. Variety comes from `hash01`, and motion from
  * the clock the caller passes in, which stands still for reduced motion.
  */
-import { hash01 as hash, isoProject, shadeColor, type IsoView } from '../engine';
+import { createSheet, hash01 as hash, isoProject, shadeColor, type Cut, type IsoView, type Sheet } from '../engine';
+import hordeUrl from './assets/horde.webp?url';
+import { FRAMES, SHEET_SCALE, STRIDE } from './sheet';
 import { keep } from '../engine/relief';
 import type { TdMap } from './path';
 import type { EnemyKind } from './enemies';
@@ -827,14 +829,42 @@ export function drawTower(c: Ctx, v: IsoView, look: TowerLook, x: number, y: num
 /* ------------------------------------------------------------------ */
 /* the horde                                                           */
 
-const HORDE: Record<EnemyKind, string> = { scout: '#4ccf7a', sprinter: '#f58a3c', brute: '#9a7cf0', warlord: '#e8555a' };
-const CHILLED = '#7cc8ee';
+const HORDE: Record<EnemyKind, string> = { scout: '#66c93a', sprinter: '#e0632c', brute: '#8f6fe0', warlord: '#c81a34' };
+const CHILLED = '#5cb8ff';
+
+/**
+ * The horde is modelled and rendered walking (`scripts/arcade/horde.py`): a
+ * goblin raider, a hellhound, a horned ogre and the warlord, each seen coming
+ * towards us and going away.
+ */
+let horde: Sheet | null = null;
+const LOOPS: Record<EnemyKind, { down: readonly Cut[]; up: readonly Cut[] }> = {
+  scout: { down: FRAMES.scoutDown, up: FRAMES.scoutUp },
+  sprinter: { down: FRAMES.sprinterDown, up: FRAMES.sprinterUp },
+  brute: { down: FRAMES.bruteDown, up: FRAMES.bruteUp },
+  warlord: { down: FRAMES.warlordDown, up: FRAMES.warlordUp }
+};
+/** How much larger than their models they stand, so a phone can tell them apart. */
+const STATURE: Record<EnemyKind, number> = { scout: 1.3, sprinter: 1.1, brute: 1.2, warlord: 1.12 };
+/** Head height and shadow, in the field's own units. */
+const BUILD: Record<EnemyKind, { tall: number; w: number; h: number }> = {
+  scout: { tall: 18, w: 7, h: 3 },
+  sprinter: { tall: 20, w: 11, h: 3.6 },
+  brute: { tall: 27, w: 9.5, h: 4 },
+  warlord: { tall: 41, w: 14, h: 5.6 }
+};
+/** A tile of road, measured along the ground in the units they are modelled in. */
+const TILE_LONG = 28.28;
+
+/** Asks for the horde's pictures, so that they are here before the first of it is. */
+export const loadHorde = (): Sheet => (horde ??= createSheet(hordeUrl, SHEET_SCALE));
 
 export interface MarcherLook {
   kind: EnemyKind;
   id: number;
-  /** Screen way it is headed: x is +1 or -1, y how far it is going up (-1) or down (+1). */
+  /** Screen way it is headed: +1 right or -1 left, and whether it is going away from us. */
   dir: number;
+  away: boolean;
   /** Tiles walked, which is what turns its legs over. */
   walked: number;
   chilled: boolean;
@@ -842,233 +872,42 @@ export interface MarcherLook {
   health: number;
 }
 
-/** One marcher, its feet at (x, y). Drawn facing right and turned about for the other way. */
+/** One marcher, its feet at (x, y). The pictures face right and are turned over for the other way. */
 export function drawMarcher(c: Ctx, x: number, y: number, look: MarcherLook, clock: number): void {
   const { kind, id, chilled, health } = look;
-  const hide = chilled ? CHILLED : HORDE[kind];
-  const dark = shadeColor(hide, 0.55);
-  const lit = shadeColor(hide, 1.32);
-  /** Its edge: its own colour at its darkest, thin, since nothing else on the field is outlined. */
-  const edge = shadeColor(hide, 0.26);
+  const { tall, w, h } = BUILD[kind];
   const big = kind === 'warlord';
-  const step = look.walked * (kind === 'sprinter' ? 9 : big ? 6 : 8) + id;
-  const bob = Math.abs(Math.sin(step)) * (big ? 1.2 : 0.9);
+  const sheet = loadHorde();
 
   c.save();
   c.translate(x, y);
-  oval(c, SHADOW, big ? 5 : 2.6, 0.8, big ? 14 : kind === 'brute' ? 10 : 7, big ? 5 : 2.8);
-  if (big) glow(c, chilled ? '120, 200, 255' : '255, 90, 80', 0, -9, 26, 24, 0.34);
-  c.scale(look.dir * (big ? 1.12 : 1.08), big ? 1.12 : 1.08);
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  /** Something with that edge round it. */
-  const inked = (fill: string, path: () => void) => {
-    c.beginPath();
-    path();
-    c.strokeStyle = edge;
-    c.lineWidth = 1.05;
-    c.stroke();
-    c.fillStyle = fill;
-    c.fill();
-  };
-  /** A leg from the hip, the foot swinging fore and aft and lifting as it comes forward. */
-  const leg = (hx: number, hy: number, phase: number, reach: number, thick: number, colour: string) => {
-    const swing = Math.sin(step + phase);
-    const fx = hx + swing * reach;
-    const fy = -Math.max(0, Math.cos(step + phase)) * reach * 0.55;
-    for (const [w, col] of [[thick + 0.95, edge], [thick, colour]] as const) {
-      c.strokeStyle = col;
-      c.lineWidth = w;
-      c.beginPath();
-      c.moveTo(hx, hy);
-      c.quadraticCurveTo((hx + fx) / 2 + reach * 0.4, (hy + fy) / 2, fx, fy - thick * 0.3);
-      c.stroke();
-    }
-  };
-  /** A burning eye under a hard brow: no white, no pupil, nothing to be fond of. */
-  const eye = (ex: number, ey: number, r: number) => {
-    oval(c, edge, ex, ey, r + 0.55, r + 0.45);
-    oval(c, '#ffe24a', ex + 0.1, ey + 0.1, r, r * 0.8);
-    oval(c, '#fffbd6', ex + r * 0.3, ey + 0.15, r * 0.45, r * 0.4);
-    shape(c, edge, ex - r - 0.9, ey - r - 0.7, ex + r + 0.8, ey - r * 0.1, ex + r + 0.7, ey - r - 0.9);
-  };
-
-  if (kind === 'scout') {
-    // A beetle: shell, head, feelers, and three legs a side.
-    for (let k = 0; k < 3; k++) leg(-2.6 + k * 2.6, -3.2, k * 2.1 + Math.PI, 1.6, 0.9, shadeColor(hide, 0.38));
-    const by = -bob * 0.5;
-    c.strokeStyle = edge;
-    c.lineWidth = 0.9;
-    c.beginPath();
-    for (const s of [0, 1]) {
-      c.moveTo(5.4, by - 5.6);
-      c.quadraticCurveTo(7.4 + s, by - 9.4, 9.4 - s * 2 + Math.sin(clock * 7 + id + s) * 0.6, by - 10 - s * 1.2);
-    }
-    c.stroke();
-    inked(dark, () => c.ellipse(5, by - 4.6, 2.7, 2.6, 0, 0, TAU));
-    inked(hide, () => c.ellipse(-0.6, by - 5.4, 5.5, 4.7, -0.08, 0, TAU));
-    oval(c, dark, 0.2, by - 3.7, 5, 2.7);
-    oval(c, hide, -0.8, by - 5.4, 5, 3.4);
-    // Wing cases, their seam, and two spots.
-    c.strokeStyle = dark;
-    c.lineWidth = 0.8;
-    c.beginPath();
-    c.moveTo(3.6, by - 7.4);
-    c.quadraticCurveTo(-1, by - 6, -5.6, by - 5);
-    c.stroke();
-    oval(c, dark, 0.8, by - 4.2, 1.1, 0.8);
-    oval(c, dark, -2.6, by - 7.4, 1, 0.65);
-    oval(c, lit, 0.4, by - 8.4, 2.4, 0.8, 0.12);
-    eye(5.8, by - 5.2, 0.9);
-    for (let k = 0; k < 3; k++) leg(-3 + k * 2.6, -2.8, k * 2.1, 1.7, 1, shadeColor(hide, 0.62));
-  } else if (kind === 'sprinter') {
-    // A lizard at full tilt, laid out along its own run.
-    leg(-1.8, -4, Math.PI, 4, 1.4, dark);
-    leg(2.6, -4, 0.6 + Math.PI, 3.4, 1.2, dark);
-    const by = -bob;
-    const wag = Math.sin(step) * 1.4;
-    inked(hide, () => {
-      c.moveTo(9.6, by - 6.6);
-      c.quadraticCurveTo(7.6, by - 10, 4, by - 8.8);
-      c.quadraticCurveTo(-1, by - 9.6, -4.6, by - 7.2);
-      c.quadraticCurveTo(-8, by - 6.8, -11.6, by - 8.6 + wag);
-      c.quadraticCurveTo(-8, by - 4, -3.6, by - 3.6);
-      c.quadraticCurveTo(1, by - 2.4, 4.6, by - 4.6);
-      c.quadraticCurveTo(8, by - 4.4, 9.6, by - 6.6);
-    });
-    shape(c, shadeColor(hide, 1.55), 7.6, by - 5, 4.4, by - 4.8, 1, by - 3.2, -2.6, by - 3.8, 0.6, by - 5.2, 5, by - 6);
-    // The frill it is known by, blown flat.
-    for (let k = 0; k < 4; k++) {
-      const sx = 3 - k * 2.5;
-      const sy = by - 8.6 + k * 0.35;
-      shape(c, dark, sx + 1.3, sy + 0.6, sx - 2, sy - 3.1 + k * 0.4, sx - 1.1, sy + 0.9);
-    }
-    c.strokeStyle = lit;
-    c.lineWidth = 0.7;
-    c.beginPath();
-    c.moveTo(8.2, by - 7.9);
-    c.quadraticCurveTo(2, by - 8.6, -5, by - 6.8);
-    c.stroke();
-    eye(6.6, by - 7.3, 0.85);
-    leg(-2.6, -3.8, 0, 4, 1.6, hide);
-    leg(1.8, -3.8, 0.6, 3.4, 1.4, hide);
-    // Dust where the hind foot last pushed off.
-    for (let k = 0; k < 2; k++) {
-      const t = (step / Math.PI + k * 0.5) % 1;
-      c.globalAlpha = 0.34 * (1 - t);
-      oval(c, '#c9b394', -7 - t * 6 - k, -0.8 - t * 1.6, 1 + t * 1.8, 0.8 + t);
-    }
-    c.globalAlpha = 1;
-  } else if (kind === 'brute') {
-    // A shellback under plates of iron-bound horn.
-    leg(-4.4, -4, Math.PI, 1.8, 3, dark);
-    leg(3.8, -4, 0, 1.8, 3, dark);
-    const by = -bob * 0.6;
-    inked(shadeColor(hide, 0.8), () => {
-      c.moveTo(5, by - 9);
-      c.quadraticCurveTo(10.6, by - 10.4, 11.4, by - 6.4);
-      c.quadraticCurveTo(11, by - 3.4, 5, by - 3);
-    });
-    inked('#efe4cf', () => {
-      c.moveTo(9.4, by - 9);
-      c.quadraticCurveTo(11.4, by - 10.6, 11.6, by - 13);
-      c.quadraticCurveTo(8.4, by - 12.2, 7.4, by - 9.4);
-    });
-    shape(c, '#efe4cf', 10.6, by - 4.4, 12.2, by - 7, 9.4, by - 4.6);
-    inked(hide, () => {
-      c.moveTo(-9, by - 3.6);
-      c.quadraticCurveTo(-9, by - 14.6, -0.6, by - 14.8);
-      c.quadraticCurveTo(7, by - 14.4, 7.4, by - 3.6);
-      c.closePath();
-    });
-    shape(c, dark, -9, by - 3.6, -8.7, by - 6, 7.2, by - 6, 7.4, by - 3.6);
-    // Three plates, each lit along its upper edge and studded at the foot.
-    for (let k = 0; k < 3; k++) {
-      const a = -6.6 + k * 4.9;
-      const b = a + 4.3;
-      const roof = k === 1 ? by - 13.4 : by - 11.4;
-      shape(c, shadeColor(hide, k === 0 ? 1.18 : k === 1 ? 1.02 : 0.78), a - (k === 0 ? 1 : 0), by - 6.6, a + (k === 0 ? 1.4 : 0.3), roof, b - (k === 2 ? 1.6 : 0.3), roof, b + (k === 2 ? 0.8 : 0), by - 6.6);
-      c.fillStyle = lit;
-      c.fillRect(a + (k === 0 ? 1.4 : 0.3), roof, b - a - 1.8, 0.8);
-      oval(c, '#f2e9ff', (a + b) / 2, by - 8, 0.75, 0.75);
-    }
-    eye(8.8, by - 7.2, 0.95);
-    leg(-5.6, -3.4, 0, 2, 3.4, hide);
-    leg(3, -3.4, Math.PI, 2, 3.4, hide);
+  oval(c, SHADOW, big ? 4 : 2, 0.4, w, h);
+  if (big) glow(c, chilled ? '120, 200, 255' : '255, 90, 60', 0, -14, 30, 30, 0.4);
+  if (sheet.ready) {
+    const loop = LOOPS[kind][look.away ? 'up' : 'down'];
+    const k = STATURE[kind];
+    const turn = (look.walked * TILE_LONG) / (STRIDE[kind] * k) + id * 0.37;
+    c.save();
+    c.scale(look.dir * k, k);
+    sheet.draw(c, loop[Math.floor((turn - Math.floor(turn)) * loop.length)], chilled ? CHILLED : undefined, 0.45);
+    c.restore();
   } else {
-    // The warlord: crown, mantle, and a hammer he does not need both hands for.
-    leg(-3.6, -5, Math.PI, 2.2, 4, dark);
-    leg(3, -5, 0, 2.2, 4, dark);
-    const by = -bob;
-    const sway = Math.sin(step) * 0.8;
-    inked('#4a1626', () => {
-      c.moveTo(-3, by - 18);
-      c.quadraticCurveTo(-12, by - 14, -11.6 - sway, by - 2);
-      c.lineTo(-7.4 - sway, by - 3.6);
-      c.lineTo(-4.4 - sway, by - 1.6);
-      c.lineTo(3, by - 8);
-    });
-    // Hammer, over the shoulder.
-    c.strokeStyle = edge;
-    c.lineWidth = 2.6;
-    c.beginPath();
-    c.moveTo(8.6, by - 7);
-    c.lineTo(12.4, by - 20);
-    c.stroke();
-    c.strokeStyle = '#8a6238';
-    c.lineWidth = 1.6;
-    c.stroke();
-    inked('#8792a6', () => c.roundRect(8, by - 24.6, 9.4, 5.6, 1));
-    c.fillStyle = '#c4cddd';
-    c.fillRect(8.6, by - 24, 8.2, 1.4);
-    inked(hide, () => {
-      c.moveTo(-8, by - 5);
-      c.quadraticCurveTo(-9.6, by - 16.4, 0.4, by - 17.6);
-      c.quadraticCurveTo(9.4, by - 16.6, 8, by - 5);
-      c.quadraticCurveTo(0, by - 1.6, -8, by - 5);
-    });
-    shape(c, dark, -8, by - 5, 0, by - 3.2, 8, by - 5, 8.4, by - 8.4, 0.4, by - 6.4, -8.4, by - 8.4);
-    c.fillStyle = '#d8a23c';
-    c.fillRect(-1.2, by - 7.8, 3.4, 3.2);
-    c.fillStyle = lit;
-    c.beginPath();
-    c.ellipse(-3.6, by - 13.4, 3.4, 1.5, -0.6, 0, TAU);
-    c.fill();
-    // Head, sunk between the shoulders.
-    inked(shadeColor(hide, 1.08), () => c.ellipse(3, by - 16.6, 5.4, 4.9, 0, 0, TAU));
-    oval(c, '#3a0c18', 4.6, by - 13.9, 3.4, 1.3);
-    shape(c, '#f6ead2', 2, by - 13.6, 2.7, by - 16, 3.6, by - 13.4);
-    shape(c, '#f6ead2', 6, by - 13.8, 6.9, by - 16, 7.4, by - 13.8);
-    eye(3.4, by - 17.6, 1.05);
-    eye(6.6, by - 17.4, 0.95);
-    inked('#e2ab3c', () => {
-      c.moveTo(-2.2, by - 19);
-      c.lineTo(-3.4, by - 25);
-      c.lineTo(-0.4, by - 22.4);
-      c.lineTo(2, by - 27);
-      c.lineTo(4.4, by - 22.6);
-      c.lineTo(7.8, by - 25.4);
-      c.lineTo(7.4, by - 19.2);
-      c.quadraticCurveTo(2.6, by - 20.8, -2.2, by - 19);
-    });
-    c.fillStyle = '#ffe28a';
-    c.fillRect(-1.6, by - 21, 8.4, 0.9);
-    oval(c, '#6fd0ff', 2.4, by - 22.2, 1, 1.1);
-    // The near fist, on the haft.
-    inked(hide, () => c.ellipse(9, by - 9, 2.9, 2.7, 0, 0, TAU));
-    oval(c, lit, 8.4, by - 10, 1.4, 0.8);
+    // A stand-in until the pictures come.
+    oval(c, shadeColor(HORDE[kind], 0.6), 0, -tall * 0.36, w * 0.62, tall * 0.36);
+    oval(c, chilled ? CHILLED : HORDE[kind], -w * 0.08, -tall * 0.4, w * 0.5, tall * 0.32);
   }
 
   if (chilled) {
-    // Rime on its back and flakes turning round it.
-    const r = big ? 13 : 8;
+    // Flakes turning round it.
+    const r = w + 3;
     c.strokeStyle = '#eefaff';
     c.lineWidth = 0.8;
+    c.lineCap = 'round';
     c.beginPath();
     for (let k = 0; k < 4; k++) {
       const a = clock * 2.2 + k * (TAU / 4) + id;
       const fx = Math.cos(a) * r;
-      const fy = -8 + Math.sin(a) * r * 0.45;
+      const fy = -tall * 0.4 + Math.sin(a) * r * 0.45;
       for (let s = 0; s < 3; s++) {
         const q = (s / 3) * Math.PI + a;
         c.moveTo(fx - Math.cos(q) * 1.6, fy - Math.sin(q) * 1.6);
@@ -1080,14 +919,14 @@ export function drawMarcher(c: Ctx, x: number, y: number, look: MarcherLook, clo
   c.restore();
 
   if (health < 1) {
-    const w = big ? 24 : 14;
-    const top = y - (big ? 38 : 21);
+    const wide = big ? 26 : 14;
+    const top = y - tall - 3;
     c.fillStyle = NIGHT;
-    c.fillRect(x - w / 2 - 0.7, top - 0.7, w + 1.4, 3.6);
+    c.fillRect(x - wide / 2 - 0.7, top - 0.7, wide + 1.4, 3.6);
     c.fillStyle = health > 0.5 ? '#4ade80' : health > 0.25 ? '#fbbf24' : '#f87171';
-    c.fillRect(x - w / 2, top, w * Math.max(0, health), 2.2);
+    c.fillRect(x - wide / 2, top, wide * Math.max(0, health), 2.2);
     c.fillStyle = 'rgba(255, 255, 255, 0.35)';
-    c.fillRect(x - w / 2, top, w * Math.max(0, health), 0.8);
+    c.fillRect(x - wide / 2, top, wide * Math.max(0, health), 0.8);
   }
 }
 

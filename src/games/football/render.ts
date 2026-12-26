@@ -74,7 +74,7 @@ import {
   type Ground,
   type StandPanel
 } from './stadium';
-import { captainReach, cup, CUP_SIZE, enlarge, FOOT, glovesOf, keeperReady, keeperStretch, PIX, portrait, takerBack, volley, winner, type DivePose, type Outfit, type TakerPose, type VolleyPose } from './figures';
+import { captainReach, cup, CUP_SIZE, FOOT, glovesOf, keeperReady, keeperStretch, portrait, takerBack, volley, winner, type DivePose, type Outfit, type TakerPose, type VolleyPose } from './figures';
 import { drawFlag, flyFlag } from './flags';
 import {
   ALL_TEAMS,
@@ -706,10 +706,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return panel;
   }
 
-  /** The ball beside a close-up, about `d` across and as coarse as the close-ups are. */
-  function bigBall(d: number, spin: number): HTMLCanvasElement {
-    const cells = Math.round(d / PIX);
-    return picture(`ball${cells}/${spin}`, () => enlarge(bakeBall(cells, spin)));
+  /** The ball beside a close-up, about `across` across. */
+  function bigBall(across: number, spin: number): HTMLCanvasElement {
+    const d = Math.round(across);
+    return picture(`ball${d}/${spin}`, () => bakeBall(d, spin));
   }
 
   /** A close-up with its feet at (x, y). */
@@ -1596,7 +1596,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       for (let i = 1; i < 9; i++) {
         const u = sent - i * 0.03;
         if (u <= 0) continue;
-        const size = Math.max(1, 6 - Math.floor(i / 2)) * PIX;
+        const size = Math.max(2, 12 - i);
         const { x, y } = path(u);
         fill(ctx, x - size / 2, y - size / 2, size, size, i < 3 ? PALETTE.goldLight : i < 6 ? PALETTE.gold : PALETTE.menuBarLight);
       }
@@ -1638,9 +1638,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function shadowOf(w: number): HTMLCanvasElement {
     return picture(`shade${w}`, () =>
       bake(w, 8, c => {
-        for (let y = 0; y < 8; y += PIX) {
-          const half = Math.round(((w / 2) * Math.sqrt(1 - ((y - 3) / 4) ** 2)) / PIX) * PIX;
-          fill(c, w / 2 - half, y, half * 2, PIX, PALETTE.grassShade);
+        for (let y = 0; y < 8; y++) {
+          const half = Math.round((w / 2) * Math.sqrt(1 - ((y - 3.5) / 4) ** 2));
+          fill(c, w / 2 - half, y, half * 2, 1, PALETTE.grassShade);
         }
       })
     );
@@ -1781,7 +1781,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     fill(ctx, x + 6, y + 63, 40, 14, PALETTE.grass);
     frame(ctx, x + 6, y + 21, 40, 56, 1, PALETTE.black);
     drawFlag(ctx, team.code, x + 4, y + 2, 18, 12);
-    ctx.drawImage(picture(`sitting${team.code}`, () => portrait(outfitFor(team, team, ALL_TEAMS.indexOf(team)), 38, 54)), x + 7, y + 22);
+    ctx.drawImage(picture(`sitting${team.code}`, () => portrait(outfitFor(team, team, ALL_TEAMS.indexOf(team)), 38, 54, ALL_TEAMS.indexOf(team))), x + 7, y + 22);
     const values = [team.speed, team.skill, team.defence, team.keeper];
     for (let i = 0; i < 4; i++) {
       const ry = y + 24 + i * 13;
@@ -2101,7 +2101,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const ball = bigBall(size, Math.floor(since * 24) % BALL_SPINS);
     ctx.drawImage(ball, Math.round(bx - ball.width / 2), Math.round(by - ball.height / 2));
     ctx.drawImage(shadowOf(52), Math.round(takerAt) + 8, 212);
-    stand(taker, takerAt + 34, 217 - bob * PIX);
+    stand(taker, takerAt + 34, 217 - bob);
 
     // Power bar down the left, and the shrinking dive timer while defending.
     const gauge = (x: number, level: number, colour: string, tip: string) => {
@@ -2305,7 +2305,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const lift = beat(6);
     ctx.drawImage(shadowOf(52), cx - 26, 139);
     stand(captain, cx, 145 - lift);
-    ctx.drawImage(picture(`cup${team.code}`, () => cup(team.primary)), cx - CUP_SIZE.w / 2, 145 - lift - captainReach() - CUP_SIZE.h - 2);
+    ctx.drawImage(picture(`cup${team.code}`, () => cup(team.primary)), cx - CUP_SIZE.w / 2, 145 - lift - captainReach() - CUP_SIZE.h + 4);
     confetti(clock, 90);
 
     bannerWord(text.champions, cx, 146);

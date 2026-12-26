@@ -5,12 +5,11 @@
  * round the circle that catches a direct hit (14 px about 7 px above the
  * ground it stands on), so a shell that looks like a hit is one.
  */
-import { drawPuff, hash01, keep, shadeColor } from '../engine';
-import { BARREL_LEN, EXPLOSION_TIME, HEIGHT, TANK_H, TANK_W, type Shot, type Tank } from './match';
+import { createSheet, drawPuff, hash01, keep, shadeColor, type Cut, type Sheet } from '../engine';
+import sheetUrl from './assets/tanks.webp?url';
+import { BARREL_LEN, EXPLOSION_TIME, HEIGHT, TANK_H, type Shot, type Tank } from './match';
 import { TAU, disc, poly } from './backdrops';
-
-/** The hull is authored 42 units wide. */
-const HULL_FIT = TANK_W / 42;
+import { FRAMES, GUN_STEP, SHEET_SCALE } from './sheet';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -41,7 +40,8 @@ function flame(ctx: Ctx, x: number, y: number, s: number, clock: number, seed: n
     ctx.moveTo(x - s * 0.42 * k, y);
     ctx.quadraticCurveTo(x - s * 0.5 * k, y - h * 0.5 * k, x + sway * k, y - h * k);
     ctx.quadraticCurveTo(x + s * 0.5 * k, y - h * 0.5 * k, x + s * 0.42 * k, y);
-    ctx.closePath();
+    ctx.quadraticCurveTo(x + s * 0.3 * k, y + s * 0.2 * k, x, y + s * 0.2 * k);
+    ctx.quadraticCurveTo(x - s * 0.3 * k, y + s * 0.2 * k, x - s * 0.42 * k, y);
     ctx.fill();
   }
 }
@@ -57,229 +57,141 @@ function smokeColumn(ctx: Ctx, x: number, y: number, clock: number, wind: number
   ctx.globalAlpha = 1;
 }
 
+/**
+ * The tanks are modelled and rendered (`scripts/arcade/tanks.py`): hull and
+ * dome are one picture, and the gun turns about the middle of the dome, which
+ * is the point the match fires from. Both are modelled facing right.
+ */
+let sheet: Sheet | null = null;
+const TEAM = [
+  { hull: FRAMES.blueHull, barrel: FRAMES.blueBarrel, collar: FRAMES.blueCollar },
+  { hull: FRAMES.redHull, barrel: FRAMES.redBarrel, collar: FRAMES.redCollar }
+] as const;
+/** Where the exhaust and the foot of the aerial are on the hull, measured from the ground. */
+const PIPE = { x: -17.1, y: -13.6 };
+const AERIAL = { x: -10.6, y: -11 };
+
+/** A stand-in for the tank whose picture has not come yet. */
+function plainTank(ctx: Ctx, paint: string, gun: number | null): void {
+  ctx.fillStyle = '#2b2d3a';
+  ctx.beginPath();
+  ctx.roundRect(-16, -8, 32, 8.4, 4);
+  ctx.fill();
+  ctx.strokeStyle = shadeColor(paint, 0.62);
+  if (gun !== null) {
+    ctx.lineWidth = 4.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -TANK_H);
+    ctx.lineTo(Math.cos(gun) * BARREL_LEN, -TANK_H - Math.sin(gun) * BARREL_LEN);
+    ctx.stroke();
+  }
+  poly(ctx, [[-17, -7], [-14.5, -11.2], [10, -11.2], [17, -7]], paint);
+  ctx.beginPath();
+  ctx.arc(0, -TANK_H + 2.4, 7.8, Math.PI, 0);
+  ctx.closePath();
+  ctx.fill();
+}
+
 export function drawTank(ctx: Ctx, tank: Tank, look: TankLook): void {
   const { index, clock, flashing } = look;
+  sheet ??= createSheet(sheetUrl, SHEET_SCALE);
   const wreck = tank.hp <= 0;
-  const paint = wreck ? '#59525a' : flashing ? '#ffffff' : TANK_COLORS[index];
-  const lit = flashing ? '#ffffff' : shadeColor(paint, wreck ? 1.2 : 1.38);
-  const dark = flashing ? '#ffe9e0' : shadeColor(paint, 0.62);
-  const steel = flashing ? '#ffffff' : '#2b2d3a';
   const facing = index === 0 ? 1 : -1;
+  const art = TEAM[index === 0 ? 0 : 1];
+  const flare = flashing ? '#ffffff' : undefined;
+  // The gun's elevation as the tank itself sees it, since the picture is of one facing right.
+  const angle = facing > 0 ? tank.angle : 180 - tank.angle;
 
   ctx.save();
   ctx.translate(tank.x, tank.y);
-  ctx.lineJoin = 'round';
-
-  // ── Hull, sitting on the slope ──
   ctx.save();
   ctx.rotate(look.tilt);
   ctx.fillStyle = 'rgba(20, 12, 30, 0.35)';
   ctx.beginPath();
-  ctx.ellipse(0, 0.6, 23, 3, 0, 0, TAU);
+  ctx.ellipse(0, 0.6, 19, 2.8, 0, 0, TAU);
   ctx.fill();
-  // Drawn a little wide, then held to TANK_W: armour past the width the rules
-  // were tuned on would be metal a shell flies through.
-  ctx.scale(facing * HULL_FIT, 1);
-
-  // Track: an outlined belt with its links, road wheels showing inside.
-  ctx.fillStyle = steel;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(-15, 0.6);
-  ctx.lineTo(14, 0.6);
-  ctx.quadraticCurveTo(21.5, -2.5, 20.5, -6.5);
-  ctx.quadraticCurveTo(19.5, -9.5, 15, -9.5);
-  ctx.lineTo(-16, -9.5);
-  ctx.quadraticCurveTo(-20.5, -9.5, -21, -6);
-  ctx.quadraticCurveTo(-21, -1.5, -15, 0.6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeStyle = flashing ? '#ffd8c8' : '#7d8194';
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([1.6, 1.8]);
-  ctx.beginPath();
-  ctx.moveTo(-15, -0.6);
-  ctx.lineTo(14, -0.6);
-  ctx.quadraticCurveTo(19.6, -3, 19.2, -6);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  for (const [wx, wy, r] of [[-16.4, -5.6, 2.5], [-10, -3.9, 3], [-3.4, -3.9, 3], [3.2, -3.9, 3], [9.8, -3.9, 3], [16, -5.8, 2.5]] as const) {
-    disc(ctx, wx, wy, r, wreck ? '#3c3840' : dark);
-    disc(ctx, wx, wy, r * 0.42, wreck ? '#1f1c24' : '#e9e4d4');
-  }
-
-  // Exhaust, stowage and glacis behind and in front of the turret ring.
-  if (!wreck) {
-    ctx.fillStyle = steel;
-    ctx.fillRect(-20.5, -14.4, 4.5, 2.6);
-    ctx.fillStyle = '#c99a55';
-    ctx.fillRect(-16.5, -17.4, 6, 3.6);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 0.9;
-    ctx.strokeRect(-16.5, -17.4, 6, 3.6);
-  }
-  ctx.fillStyle = paint;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(-19.5, -7.6);
-  ctx.lineTo(-18, -14);
-  ctx.lineTo(11, -14.6);
-  ctx.lineTo(20.8, -9.6);
-  ctx.lineTo(20.2, -7.6);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // Light along the deck, shade under the skirt, and the skirt's bolts.
-  poly(ctx, [[-17.3, -13.2], [10.6, -13.8], [17.6, -10.4], [-17.8, -11.2]], lit);
-  ctx.fillStyle = dark;
-  ctx.fillRect(-18.8, -9.2, 38.4, 1.5);
-  if (!flashing) {
-    ctx.fillStyle = 'rgba(20, 14, 34, 0.4)';
-    for (let k = 0; k < 5; k++) ctx.fillRect(-14 + k * 7, -10.6, 1.2, 1.2);
-    if (!wreck) disc(ctx, 17.6, -10, 1.7, '#fff3a6');
-  }
-  if (tank.hp <= 60 && !flashing) {
-    // Scorch and a dented plate, worse as the armour goes.
-    ctx.fillStyle = 'rgba(24, 14, 26, 0.55)';
-    for (let k = 0; k < (wreck ? 6 : tank.hp <= 30 ? 5 : 3); k++) {
-      ctx.beginPath();
-      ctx.ellipse(-13 + hash01(k, 401) * 27, -11 + hash01(k, 402) * 3, 2 + hash01(k, 403) * 2.6, 1.7, 0.3, 0, TAU);
-      ctx.fill();
-    }
-  }
   ctx.restore();
 
-  if (wreck) {
-    // The turret, thrown off its ring and lying across the deck.
-    ctx.save();
-    ctx.rotate(look.tilt);
-    ctx.translate(5 * facing, -13);
-    ctx.scale(facing, 1);
-    ctx.rotate(0.42);
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(4, -3);
-    ctx.lineTo(19, -1);
-    ctx.stroke();
-    ctx.strokeStyle = '#6d6570';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fillStyle = '#4b454e';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-10, 1);
-    ctx.quadraticCurveTo(-10, -8, -3, -8);
-    ctx.lineTo(4, -8);
-    ctx.quadraticCurveTo(10, -7, 9, 1);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-    smokeColumn(ctx, -4 * facing, -18, clock, look.wind, true);
-    flame(ctx, -9 * facing, -12, 14, clock, 1);
-    flame(ctx, -2 * facing, -13, 19, clock, 4);
-    flame(ctx, 7 * facing, -12, 11, clock, 7);
-    ctx.restore();
-    return;
-  }
-
-  // ── Turret and gun: the pivot and the muzzle are where the match fires from ──
-  const rad = (tank.angle * Math.PI) / 180;
-  const look1 = Math.cos(rad) >= 0 ? 1 : -1;
-  // Whip aerial and its pennant.
-  const mast = -6.5 * look1;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.moveTo(mast, -TANK_H - 5);
-  ctx.quadraticCurveTo(mast, -TANK_H - 14, mast + look.wind * 0.05, -TANK_H - 21);
-  ctx.stroke();
-  const fly = look.wind < 0 ? -1 : 1;
-  const tipX = mast + look.wind * 0.05;
-  ctx.fillStyle = flashing ? '#ffffff' : index === 0 ? '#ffe04a' : '#ffffff';
-  ctx.beginPath();
-  ctx.moveTo(tipX, -TANK_H - 21);
-  ctx.lineTo(tipX + fly * 10, -TANK_H - 18.4 + Math.sin(clock * 8) * 1.4);
-  ctx.lineTo(tipX, -TANK_H - 15.6);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.save();
+  // Everything turns about the gun's pivot, so the dome stays round it whatever the slope.
   ctx.translate(0, -TANK_H);
-  ctx.rotate(-rad);
-  const back = look.recoil * 7;
-  ctx.fillStyle = INK;
-  ctx.fillRect(0, -3.4, BARREL_LEN - back - 4, 6.8);
-  ctx.fillRect(BARREL_LEN - back - 6, -4.4, 6.4, 8.8);
-  ctx.fillStyle = paint;
-  ctx.fillRect(0, -2.1, BARREL_LEN - back - 5.6, 4.2);
-  ctx.fillStyle = flashing ? '#ffffff' : '#e9e4d4';
-  ctx.fillRect(BARREL_LEN - back - 4.7, -3.1, 3.9, 6.2);
-  ctx.fillStyle = INK;
-  ctx.fillRect(BARREL_LEN - back - 3.3, -3.1, 1.1, 6.2);
-  ctx.fillStyle = lit;
-  ctx.fillRect(0, look1 > 0 ? -2.1 : 0.7, BARREL_LEN - back - 5.6, 1.4);
-  ctx.restore();
+  ctx.scale(facing, 1);
+  const lean = look.tilt * facing;
+  const hull = (paint: () => void) => {
+    ctx.save();
+    ctx.rotate(lean);
+    ctx.translate(0, TANK_H);
+    paint();
+    ctx.restore();
+  };
 
-  ctx.scale(look1, 1);
-  ctx.fillStyle = paint;
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(-11, -13);
-  ctx.quadraticCurveTo(-11.5, -21, -4, -21.6);
-  ctx.lineTo(3, -21.6);
-  ctx.quadraticCurveTo(10, -20.4, 10, -13);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = lit;
-  ctx.beginPath();
-  ctx.moveTo(-9, -18);
-  ctx.quadraticCurveTo(-8, -20.6, -3.6, -20.7);
-  ctx.lineTo(2.8, -20.7);
-  ctx.quadraticCurveTo(7, -20, 8.2, -17.6);
-  ctx.closePath();
-  ctx.fill();
-  // Hatch, with its lid's hinge.
-  ctx.fillStyle = steel;
-  ctx.beginPath();
-  ctx.roundRect(-6.4, -23.8, 7.4, 2.8, 1.2);
-  ctx.fill();
-  if (!flashing) {
-    // Marking: a star for the first tank, a chevron for the second.
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    if (index === 0) {
-      for (let k = 0; k < 10; k++) {
-        const a = -Math.PI / 2 + (k / 10) * TAU;
-        const r = k % 2 ? 1.5 : 3.5;
-        ctx.lineTo(-2.4 + Math.cos(a) * r, -16.2 + Math.sin(a) * r);
-      }
-    } else {
-      for (const [px, py] of [[-6, -14.4], [-2.4, -19], [1.2, -14.4], [-0.8, -14.4], [-2.4, -16.6], [-4, -14.4]] as const) ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.scale(look1, 1);
-  if (tank.hp <= 35) {
-    smokeColumn(ctx, -9 * facing, -15, clock, look.wind, false);
-    flame(ctx, -11 * facing, -14, 9, clock, 2);
+  if (!sheet.ready) {
+    hull(() => plainTank(ctx, wreck ? '#59525a' : (flare ?? TANK_COLORS[index]), wreck ? null : (angle * Math.PI) / 180 + lean));
+  } else if (wreck) {
+    hull(() => sheet?.draw(ctx, art.hull[2]));
   } else {
-    // Idling: a few puffs from the exhaust.
-    for (let k = 0; k < 3; k++) {
-      const t = (clock * 0.7 + k / 3) % 1;
-      ctx.globalAlpha = (1 - t) * 0.45;
-      disc(ctx, -21 * facing - facing * t * 7, -14 - t * 9, 1.4 + t * 2.6, '#f1eef4');
-    }
-    ctx.globalAlpha = 1;
+    // Whip aerial and its pennant, streaming down the wind.
+    hull(() => {
+      const wind = look.wind * facing;
+      const tip = { x: AERIAL.x + wind * 0.05, y: AERIAL.y - 19 };
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(AERIAL.x, AERIAL.y);
+      ctx.quadraticCurveTo(AERIAL.x, AERIAL.y - 11, tip.x, tip.y);
+      ctx.stroke();
+      const fly = wind < 0 ? -1 : 1;
+      poly(ctx, [[tip.x, tip.y], [tip.x + fly * 8.5, tip.y + 2.4 + Math.sin(clock * 8) * 1.2], [tip.x, tip.y + 4.8]], flare ?? (index === 0 ? '#ffe04a' : '#ffffff'));
+    });
+    const at = Math.max(0, Math.min(art.barrel.length - 1, Math.round(angle / GUN_STEP)));
+    /** A picture of the gun, turned the last degree or two between one rendering and the next. */
+    const gun = (cut: Cut, back: number) => {
+      ctx.save();
+      const rad = (angle * Math.PI) / 180;
+      ctx.translate(-Math.cos(rad) * back, Math.sin(rad) * back);
+      ctx.rotate(((at * GUN_STEP - angle) * Math.PI) / 180);
+      ctx.translate(0, TANK_H);
+      sheet?.draw(ctx, cut, flare, 0.85);
+      ctx.restore();
+    };
+    gun(art.barrel[at], look.recoil * 7);
+    hull(() => sheet?.draw(ctx, art.hull[tank.hp <= 60 ? 1 : 0], flare, 0.85));
+    gun(art.collar[at], look.recoil * 1.2);
   }
+
+  hull(() => {
+    // Smoke and fire go straight up, whatever the hull is standing on.
+    const upright = (x: number, y: number, paint: () => void) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-lean);
+      ctx.scale(facing, 1);
+      paint();
+      ctx.restore();
+    };
+    if (wreck) {
+      upright(-6, -12, () => {
+        smokeColumn(ctx, 0, -8, clock, look.wind, true);
+        flame(ctx, -4 * facing, 1, 13, clock, 1);
+        flame(ctx, 0, 0.5, 18, clock, 4);
+      });
+      upright(9, -10.5, () => flame(ctx, 0, 0, 9, clock, 7));
+    } else if (tank.hp <= 35) {
+      upright(-11, -11, () => {
+        smokeColumn(ctx, 0, -3, clock, look.wind, false);
+        flame(ctx, 0, 0, 9, clock, 2);
+      });
+    } else {
+      // Idling: a few puffs from the exhaust.
+      upright(PIPE.x, PIPE.y, () => {
+        for (let k = 0; k < 3; k++) {
+          const t = (clock * 0.7 + k / 3) % 1;
+          ctx.globalAlpha = (1 - t) * 0.45;
+          disc(ctx, -facing * t * 7, -1 - t * 9, 1.2 + t * 2.6, '#f1eef4');
+        }
+        ctx.globalAlpha = 1;
+      });
+    }
+  });
   ctx.restore();
 }
 

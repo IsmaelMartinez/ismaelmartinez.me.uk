@@ -188,7 +188,7 @@ const tools = TOWER_KINDS.map(kind => {
                   data-kind={tool.kind}
                   disabled
                 >
-                  <canvas class="tool-art" data-kind={tool.kind} width="88" height="88" aria-hidden="true" />
+                  <span class:list={['tool-swatch', `swatch-${tool.kind}`]} />
                   <span class="tool-name">{tool.name}</span>
                   <span class="tool-cost">{tool.cost}</span>
                   <span class="tool-stats">
@@ -299,12 +299,6 @@ const tools = TOWER_KINDS.map(kind => {
     font-variant-numeric: tabular-nums;
   }
 
-  /* Meadow green: on a phone the frame grows past the canvas while a card is
-     up, and the valley carries on below it rather than stopping at a black band. */
-  .game-area {
-    background: #7cc552;
-  }
-
   #game-canvas {
     display: block;
     width: 100%;
@@ -407,15 +401,27 @@ const tools = TOWER_KINDS.map(kind => {
   }
 
   .tower-tool:disabled {
-    opacity: 0.6;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 
-  /* The tower's own picture, painted by the game from the sprite the board
-     uses, so what the button sells is what lands on the grass. */
-  .tool-art {
-    width: 44px;
-    height: 44px;
+  .tool-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    transform: rotate(45deg) scale(0.85);
+  }
+
+  .swatch-bolt {
+    background: #f59e0b;
+  }
+
+  .swatch-blast {
+    background: #f43f5e;
+  }
+
+  .swatch-frost {
+    background: #38bdf8;
   }
 
   .tool-name {
@@ -442,8 +448,7 @@ const tools = TOWER_KINDS.map(kind => {
 
   .tool-cost {
     color: color-mix(in srgb, #16a34a 68%, var(--color-text));
-    font-weight: 700;
-    font-size: 0.78rem;
+    font-size: 0.72rem;
   }
 
   .action-bar {

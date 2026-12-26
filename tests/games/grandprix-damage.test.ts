@@ -103,6 +103,8 @@ describe('the pit lane', () => {
     for (const u of [L.off, L.on]) expect(Math.abs(laneOffset(t, u, 0))).toBeLessThan(t.half);
     expect(gateAt(t, 0)).toBe(false);
     expect(gateAt(t, Math.round((t.length + L.off + (L.lane - L.off) * 0.6) / DS))).toBe(true);
+    // A slow corner's run-off must not push the wall out and carry the lane off with it.
+    for (let u = L.off; u < L.on; u += DS) expect(pitWall(t, u)).toBeLessThanOrEqual(t.half + t.def.verge + 1.5);
     // One way in and one way out, each wide enough, and slow enough by the line.
     let gates = 0;
     for (let u = L.off; u < L.on; u++) {

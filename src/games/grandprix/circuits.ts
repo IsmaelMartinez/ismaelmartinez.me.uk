@@ -66,7 +66,7 @@ export const CIRCUITS: Record<CircuitId, CircuitDef> = {
     grass: [1.15, 1.0, 0.62], woods: { thorn: 4, gum: 3, canopy: 1 }, planted: { thorn: 4, canopy: 2, gum: 2, poplar: 1, willow: 1 }, forest: 0.25, kerb: RED
   },
   mexico: {
-    name: 'Mexico City', country: 'MEX', pit: [-350, -225, 215], laps: 3, rain: 0.15, sky: 'soft', sun: 2.2, verge: 8, runoff: 18, gravel: true, hills: 10,
+    name: 'Mexico City', country: 'MEX', pit: [-330, -215, 215], laps: 3, rain: 0.15, sky: 'soft', sun: 2.2, verge: 8, runoff: 18, gravel: true, hills: 10,
     camber: 2.4, grass: [1.08, 1.0, 0.68], woods: { gum: 3, cypress: 2, maple: 2, willow: 1 }, planted: { maple: 3, willow: 3, bloom: 2, gum: 2, cypress: 2, palm: 1 }, forest: 0.5, kerb: RED
   },
   interlagos: {
@@ -78,20 +78,20 @@ export const CIRCUITS: Record<CircuitId, CircuitDef> = {
     grass: [1.12, 1.0, 0.64], woods: { umbrella: 5, holm: 5, oak: 1 }, planted: { holm: 3, umbrella: 3, maple: 2, olive: 2, cypress: 2, poplar: 2 }, forest: 0.4, kerb: RED
   },
   imola: {
-    name: 'Imola', country: 'SMR', pit: [-305, -210, 205], laps: 3, rain: 0.25, sky: 'soft', sun: 0.2, verge: 8, runoff: 20, gravel: true, hills: 36,
+    name: 'Imola', country: 'SMR', pit: [-206, -126, 205], laps: 3, rain: 0.25, sky: 'soft', sun: 0.2, verge: 8, runoff: 20, gravel: true, hills: 36,
     grass: [0.92, 1.05, 0.66], woods: { oak: 5, maple: 3, beech: 1 }, planted: { maple: 3, oak: 2, umbrella: 2, cypress: 2, poplar: 2, olive: 1 }, forest: 0.75, kerb: RED
   },
   monaco: {
     name: 'Monaco', country: 'MON', pit: [-226, -160, 165], laps: 3, rain: 0.3, sky: 'day', sun: 2.7, verge: 1.2, runoff: 3, gravel: false, hills: 60,
-    grass: [1, 1, 0.8], woods: { umbrella: 4, holm: 4, olive: 2 }, planted: { palm: 6, olive: 1, umbrella: 1, cypress: 1 }, forest: 0.12, street: 'riviera', water: true, tunnel: [1610, 1880],
+    grass: [1, 1, 0.8], woods: { umbrella: 4, holm: 4, olive: 2 }, planted: { palm: 6, olive: 1, umbrella: 1, cypress: 1 }, forest: 0.12, street: 'riviera', water: true, tunnel: [1660, 2050],
     kerb: RED
   },
   montreal: {
-    name: 'Montréal', country: 'CAN', pitsLeft: true, pit: [-207, -126, 205], laps: 3, rain: 0.35, sky: 'day', sun: 5.0, verge: 5, runoff: 12, gravel: true, hills: 6,
+    name: 'Montréal', country: 'CAN', pitsLeft: true, pit: [-226, -140, 205], laps: 3, rain: 0.35, sky: 'day', sun: 5.0, verge: 5, runoff: 12, gravel: true, hills: 6,
     grass: [0.88, 1.06, 0.7], woods: { maple: 6, oak: 4, birch: 1, fir: 1 }, planted: { maple: 5, oak: 3, willow: 2, birch: 1, fir: 1 }, forest: 0.7, water: true, kerb: RED
   },
   magnycours: {
-    name: 'Magny-Cours', country: 'FRA', pitsLeft: true, pit: [-207, -126, 200], laps: 3, rain: 0.3, sky: 'soft', sun: 4.1, verge: 10, runoff: 24, gravel: true, hills: 14,
+    name: 'Magny-Cours', country: 'FRA', pitsLeft: true, pit: [-206, -126, 212], laps: 3, rain: 0.3, sky: 'soft', sun: 4.1, verge: 10, runoff: 24, gravel: true, hills: 14,
     grass: [0.92, 1.05, 0.68], woods: { oak: 6, beech: 2, maple: 2 }, planted: { oak: 3, poplar: 2, maple: 2, willow: 1 }, forest: 0.3, kerb: BLUE
   },
   silverstone: {
@@ -103,11 +103,11 @@ export const CIRCUITS: Record<CircuitId, CircuitDef> = {
     grass: [0.88, 1.03, 0.7], woods: { pine: 7, beech: 2, oak: 1, birch: 1 }, planted: { maple: 3, oak: 2, birch: 2, pine: 2, poplar: 1 }, forest: 1, kerb: RED
   },
   hungaroring: {
-    name: 'Hungaroring', country: 'HUN', pit: [-335, -240, 215], laps: 3, rain: 0.2, sky: 'gold', sun: 3.4, verge: 9, runoff: 20, gravel: true, hills: 34,
+    name: 'Hungaroring', country: 'HUN', pit: [-226, -140, 215], laps: 3, rain: 0.2, sky: 'gold', sun: 3.4, verge: 9, runoff: 20, gravel: true, hills: 34,
     grass: [1.14, 1.0, 0.62], woods: { oak: 5, maple: 4, beech: 1 }, planted: { maple: 4, poplar: 2, oak: 2, pine: 1 }, forest: 0.35, kerb: RED
   },
   spa: {
-    name: 'Spa', country: 'BEL', pit: [-216, -128, 192], laps: 3, rain: 0.6, sky: 'soft', sun: 0.9, verge: 8, runoff: 22, gravel: true, hills: 110,
+    name: 'Spa', country: 'BEL', pit: [-200, -122, 176], laps: 3, rain: 0.6, sky: 'soft', sun: 0.9, verge: 8, runoff: 22, gravel: true, hills: 110,
     grass: [0.8, 1.0, 0.72], woods: { fir: 7, beech: 3, birch: 1, pine: 1 }, planted: { beech: 2, maple: 2, birch: 2, fir: 2, oak: 1 }, forest: 1, kerb: RED
   },
   monza: {

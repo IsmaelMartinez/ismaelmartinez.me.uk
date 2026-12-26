@@ -2,7 +2,7 @@
 
 Not in CI. Needs `pip install bpy numpy`:
 
-    python3 scripts/critters/props.py <out dir> <door0-3|crate|plants0-3|steel|plank|wall0-3|sails ...>
+    python3 scripts/critters/props.py <out dir> <door0-3|crate|plants0-3|steel|hazard|plank|wall0-3|sails ...>
 """
 import math
 import os

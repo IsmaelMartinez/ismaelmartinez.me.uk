@@ -23,7 +23,7 @@ It is art only. No rule, level, score, input, string or seed moved.
 | `crowd.py <out>` | every frame of every critter pose |
 | `ground.py <out> <act>` | rock, the surface strip and the underside strip, with their light |
 | `land.py <out> <act>` | the panorama, its water mask, and the spots that move |
-| `props.py <out>` | doors, plants, crates, steel, planks, cave walls, mill sails |
+| `props.py <out> crate steel hazard plank sails door{0..3} plants{0..3} wall{0..3}` | doors, plants, crates, steel, planks, cave walls, mill sails |
 | `air.py <out>` | skies, clouds and the blast, in numpy alone |
 | `pack.py <crowd> <ground> <land> <props> <air>` | all of `src/games/lemmings/assets/`, `sheet.ts` and `marks.ts` |
 

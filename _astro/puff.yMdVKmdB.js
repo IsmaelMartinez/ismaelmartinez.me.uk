@@ -1,0 +1,1 @@
+function e(e,t,n,r=[-.5,-.85]){n.forEach((i,a)=>{let o=a===0?0:.1+a/n.length*.42;e.fillStyle=i,e.beginPath();for(let{x:n,y:i,r:a}of t){let t=a*(1-o),s=n+r[0]*a*o,c=i+r[1]*a*o;e.moveTo(s+t,c),e.arc(s,c,t,0,Math.PI*2)}e.fill()})}export{e as t};

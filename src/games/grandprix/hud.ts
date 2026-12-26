@@ -111,7 +111,7 @@ export function createHud(T: Record<string, string>): Hud {
     update(s, now) {
       clockNow = now;
       const me = s.cars[s.player];
-      put(speed, String(Math.round(Math.max(0, me.vx) * 3.6)));
+      put(speed, String(Math.round(Math.hypot(me.vx, me.vy) * 3.6)));
       put(gear, me.vx < 1 && s.phase === 'grid' ? 'N' : String(me.gear));
       const on = Math.round(Math.max(0, (me.rpm - IDLE) / (REDLINE - IDLE)) * 16);
       if (on !== lit) {

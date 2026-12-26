@@ -883,6 +883,10 @@ function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number
   b.fillStyle = 'rgba(8,14,6,.32)';
   b.fillRect(LX, LY, LW, 5);
   b.fillRect(LX, LY, 4, LH);
+  type Spot = [x: number, y: number, w: number, h: number, thick: number];
+  const SPEED: Spot = [172, LY + 130, 50, 94, 14];
+  const GEAR: Spot = [500, LY + 118, 72, 118, 20];
+  const BOOST: Spot = [708, LY + 138, 44, 84, 13];
   const REVS = 46;
   const step = (LW - 44) / REVS;
   // The bars grow as the engine comes on song.
@@ -899,11 +903,12 @@ function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number
     b.fillText(String(k * 2), clamp(x, LX + 26, LX + LW - 26), LY + 91);
   }
   b.font = '700 24px Arial, sans-serif';
-  b.fillText('KM/H', 330, LY + LH - 16);
-  b.fillText('BOOST', 895, LY + LH - 16);
-  number(b, 0, 3, 70, LY + 122, 50, 104, 15, true);
-  number(b, 0, 1, 466, LY + 112, 74, 130, 21, true);
-  number(b, 0, 3, 668, LY + 122, 42, 88, 13, true);
+  b.fillText('KM/H', 278, LY + LH - 8);
+  b.fillText('BOOST', 774, LY + LH - 8);
+  // Kept well inside, where neither the rim nor a thumb covers a figure.
+  number(b, 0, 3, ...SPEED, true);
+  number(b, 0, 1, ...GEAR, true);
+  number(b, 0, 2, ...BOOST, true);
   let age = 1;
   return {
     texture,
@@ -937,15 +942,15 @@ function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number
       }
       g.fillStyle = DARK;
       for (let k = 0; k < Math.round(revs * REVS); k++) g.fillRect(...bar(k));
-      number(g, Math.round(c.vx * 3.6), 3, 70, LY + 122, 50, 104, 15, false);
+      number(g, Math.round(Math.hypot(c.vx, c.vy) * 3.6), 3, ...SPEED, false);
       if (c.vx < 0.5 && c.pit) {
         // Neutral: an n on the bars there are.
         g.fillStyle = DARK;
         g.font = '900 170px "Arial Narrow", Impact, sans-serif';
         g.textAlign = 'center';
         g.fillText('N', 512, LY + LH - 18);
-      } else number(g, c.gear, 1, 466, LY + 112, 74, 130, 21, false);
-      number(g, Math.round(c.boost * 100), 3, 668, LY + 122, 42, 88, 13, false);
+      } else number(g, c.gear, 1, ...GEAR, false);
+      number(g, Math.min(99, Math.round(c.boost * 100)), 2, ...BOOST, false);
       texture.needsUpdate = true;
     }
   };

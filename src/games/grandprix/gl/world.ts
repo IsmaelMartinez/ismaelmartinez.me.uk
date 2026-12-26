@@ -1052,7 +1052,13 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         slab(2, 1.2, 3.4, 1.4, 0.2, WHITE.color);
         slab(2, 1.3, 3.1, 1.2, 0.26, GLASS.color, 0.12);
       }
-      P(q).pole(w[0] + Math.cos(h) * 5.7, w[1] + foot, w[2] + Math.sin(h) * 5.7, 0.09, 7.1 - foot, WHITE.color, 0.5, 0.2, 5);
+      P(q).pole(w[0] + Math.cos(h) * 5.7, w[1] + foot, w[2] + Math.sin(h) * 5.7, 0.09, 7.1 - foot, [0.2, 0.2, 0.205], 0.8, 0, 5);
+      // Where the ground falls away the foot is a storey or more of retaining wall, poured in lifts between piers.
+      if (foot < -2.5) {
+        for (const e of [-6, -2, 2]) slab(e, foot, 0.8, -0.1 - foot, 0.24, [0.3, 0.29, 0.275], 0.9);
+        slab(0, -2.1, 12.1, 2.05, 1.2, [0.42, 0.41, 0.39], 0.9);
+        for (let up = -4.3; up > foot + 0.6; up -= 2.2) slab(0, up, 12.05, 0.1, 0.2, [0.17, 0.165, 0.155], 0.95);
+      }
     }
     // The pit lane and paddock are paved.
     g.globalCompositeOperation = 'lighter';
@@ -1462,6 +1468,17 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   // ---- trees -------------------------------------------------------------------
   const grown: Planted[] = [];
   const leafShade = blob(rng);
+  /** Whether a stand looks out over this place at the road: nobody sells seats behind a tree. */
+  const screens = (x: number, z: number): boolean => {
+    const c = cellOf(x, z);
+    const i = c < 0 ? -1 : who[c];
+    if (i < 0 || near[c] > 60) return false;
+    const away = Math.atan2(z - t.z[i], x - t.x[i]);
+    for (const turn of [0, -0.35, 0.35, -0.7, 0.7]) {
+      for (let out = 4; out <= 40; out += 4) if (stands.has(cell(x + Math.cos(away + turn) * out, z + Math.sin(away + turn) * out))) return true;
+    }
+    return false;
+  };
   const plant = (px: number, pz: number, kind: TreeKind | 'shrub', grow = 1): void => {
     const spec = SIZE[kind];
     const tall = roll(spec.h[0], spec.h[1]) * grow;
@@ -1479,6 +1496,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const out = tall * spec.r * (k % 2 ? 0.5 : 1);
       if (stands.has(cell(x + Math.cos(k * 0.393) * out, z + Math.sin(k * 0.393) * out))) return;
     }
+    if (tall > 3 && screens(x, z)) return;
     const y = site.groundAt(x, z);
     // Trees nobody ever drives close to are photographs all the time: in a wood that is all but the first few rows.
     const c = cellOf(x, z);

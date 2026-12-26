@@ -78,7 +78,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       void main() {
         float r = length(vQ);
         if (vS > 1.5 && vS < 2.5) { if (abs(vQ.x) * (0.8 + vR) + abs(vQ.y) * (1.6 - vR) > 1.0) discard; gl_FragColor = vec4(vC.rgb * light, 1.0) * vC.a; return; }
-        if (vS > 0.5) { float a = smoothstep(1.0, 0.2, r); gl_FragColor = vec4(vC.rgb * a, min(1.0, a * 8.0)); return; }
+        // One lick of flame runs into the next; a spark covers what is behind it.
+        if (vS > 0.5) { float a = smoothstep(1.0, vS > 2.5 ? 0.0 : 0.2, r); gl_FragColor = vS > 2.5 ? vec4(vC.rgb * a * 0.6, a * 0.55) : vec4(vC.rgb * a, min(1.0, a * 8.0)); return; }
         float puff = n(vQ * 1.7 + vR * 50.0) * 0.6 + n(vQ * 4.1 + vR * 90.0) * 0.4;
         float a = smoothstep(1.0, 0.15, r + (puff - 0.5) * 0.7) * vC.a * smoothstep(-0.02, 0.55, vUp);
         gl_FragColor = vec4(vC.rgb * light * (0.85 + 0.35 * vQ.y) * a, a);
@@ -103,6 +104,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   const age = new Float32Array(MAX);
   const kinds = new Uint8Array(MAX);
   const base = new Float32Array(MAX);
+  /** Just lit: the car has already come this far, and a flame moved on with it at once would burn in front of its own exhaust. */
+  const lit = new Uint8Array(MAX);
   let head = 0;
   const emit = (x: number, y: number, z: number, size: number, c: number[], v: number[], spark: 0 | 1 | 2 | 3, last: number, kind: number): void => {
     const k = head;
@@ -114,6 +117,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     age[k] = 0;
     kinds[k] = kind;
     base[k] = c[3];
+    lit[k] = spark === 1 || spark === 3 ? 1 : 0;
   };
 
   // Rubber laid on the road, a ring of quads.
@@ -360,6 +364,10 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           v[o + 2] *= slow;
           p[o + 3] += dt * (kinds[k] === 2 ? 3.4 : kinds[k] === 3 ? 2.9 : 2.3) * (1 - f * 0.5);
           col.array[o + 3] = base[k] * (1 - f) ** 1.3 * Math.min(1, f * 9);
+        }
+        if (lit[k]) {
+          lit[k] = 0;
+          continue;
         }
         p[o] += v[o] * dt;
         p[o + 1] += v[o + 1] * dt;

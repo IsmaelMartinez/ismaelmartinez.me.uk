@@ -99,7 +99,7 @@ describe('a duel as the player is told about it', () => {
   });
   it('puts the winner between the other two', () => {
     const first = [{ id: 'serra', team: 'albion' as const }, { id: 'you', team: 'faenza' as const }, { id: 'keller', team: 'verdant' as const }];
-    const card = podiumCard(STRINGS.en, 'monza', first, false);
+    const card = podiumCard(STRINGS.en, 'monza', first, 'keys');
     expect([...card.querySelectorAll('li strong')].map(q => q.textContent)).toEqual(['You', 'Arlindo Serra', 'Mats Keller']);
   });
 });

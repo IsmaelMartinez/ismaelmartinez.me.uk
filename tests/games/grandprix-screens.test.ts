@@ -1,0 +1,50 @@
+/** @vitest-environment jsdom */
+import { describe, expect, it } from 'vitest';
+import { field, grid, hub, options, cars, howTo, ask, type Row } from '../../src/games/grandprix/screens';
+import { STRINGS } from '../../src/games/grandprix/strings';
+import { newCareer, standings } from '../../src/games/grandprix/season';
+import { loadSettings } from '../../src/games/grandprix/records';
+
+const T = STRINGS.en;
+const go = (): void => {};
+const ids = standings(newCareer()).filter(r => r.id !== 'you');
+/** A field with the player in the given place, counted from nought. */
+const rowsWith = (at: number): Row[] => {
+  const rows = ids.map(r => ({ id: r.id, team: r.team, value: '' }));
+  rows.splice(at, 0, { id: 'you', team: 'faenza', value: '' });
+  return rows;
+};
+const places = (table: Element): number[] => [...table.querySelectorAll('tr')].filter(r => !r.hidden).map(r => Number(r.cells[0].textContent));
+
+describe('the screens of the Grand Prix', () => {
+  it('shows two full columns on a short screen wherever the player finished', () => {
+    for (let at = 0; at < 16; at++) {
+      const [first, second] = [...field(T, rowsWith(at), null).querySelectorAll('.gp-brisk table')].map(places);
+      expect(first).toEqual([1, 2, 3, 4, 5]);
+      expect(second).toHaveLength(5);
+      expect(Math.min(...second)).toBeGreaterThan(5);
+      expect([...first, ...second]).toContain(at + 1);
+    }
+  });
+
+  it('shows everybody once on a tall one', () => {
+    const [first, second] = [...grid(T, 'monza', rowsWith(9), null, 0, go).querySelectorAll('.gp-full table')].map(places);
+    expect([...first, ...second]).toEqual(Array.from({ length: 16 }, (_, k) => k + 1));
+  });
+
+  it('gives Escape and the gamepad one way back out of every screen that has one', () => {
+    let left = 0;
+    const back = (): void => void left++;
+    const set = loadSettings();
+    const all = [
+      hub(T, newCareer(), undefined, set, () => false, { rival: go, change: go, qualify: go, skip: go, back }),
+      options(T, set, go, back), cars(T, 'verdant', go, back), howTo(T, 'keys', back), ask('', 'yes', 'no', go, back)
+    ];
+    for (const el of all) {
+      const found = el.querySelectorAll<HTMLElement>('.gp-btn.back');
+      expect(found).toHaveLength(1);
+      found[0].click();
+    }
+    expect(left).toBe(all.length);
+  });
+});

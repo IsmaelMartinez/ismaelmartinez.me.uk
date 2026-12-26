@@ -131,6 +131,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   const tapped = new Set<string>();
   const touch: Touch = { steer: 0, gas: false, brake: false, boost: false, active: false, auto: settings.autoGas };
   let padWas: number[] = [];
+  let pushed = '';
   const driving = (): boolean => Boolean(run && run.kind !== 'demo' && !paused && holder.childElementCount === 0);
   const pressed = (a: keyof typeof KEYS, code: string): boolean => (KEYS[a] as readonly string[]).includes(code);
   listenUntilSwap(window, 'keydown', e => {
@@ -155,9 +156,14 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       }
       return;
     }
-    if (pressed('pause', e.code) && paused) {
+    holding('keys');
+    if (pressed('pause', e.code)) {
       e.preventDefault();
-      resume();
+      if (!e.repeat) goBack();
+    } else if (e.code === 'Enter' && !holder.contains(document.activeElement)) {
+      // A press on bare floor took the keyboard away: it is given back before it is used.
+      e.preventDefault();
+      moveFocus(e.code);
     } else if (/^Arrow/.test(e.code)) {
       e.preventDefault();
       moveFocus(e.code);
@@ -175,6 +181,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   /** The hints name what the player is actually holding. */
   function holding(what: typeof hands): void {
     hands = what;
+    root.classList.toggle('gp-pad', what === 'pad');
     // What is left to the thumbs, the automatic throttle above all, is theirs only while they drive.
     touch.active = what === 'touch';
     hud.keys({ keys: T.space, pad: 'B', touch: '' }[what], { keys: 'T', pad: '\u2191', touch: '' }[what]);
@@ -213,11 +220,18 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     else if (pressed('down', code)) tapped.add('down');
   }
 
+  /** The way back out of a screen: its own button if it has one, or into the race from the pause menu. */
+  function goBack(): void {
+    const b = holder.querySelector<HTMLElement>('.gp-btn.back');
+    if (b) b.click();
+    else if (paused) resume();
+  }
+
   /** Arrow keys walk the buttons by where they are on screen. */
   function moveFocus(code: string): void {
     const all = [...holder.querySelectorAll<HTMLElement>('button, summary')].filter(b => b.offsetParent);
     const from = document.activeElement as HTMLElement | null;
-    if (!from || !all.includes(from)) return void all[0]?.focus();
+    if (!from || !all.includes(from)) return void (all.find(b => b.classList.contains('main')) ?? all[0])?.focus();
     const a = from.getBoundingClientRect();
     const [dx, dy] = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[code] ?? [0, 0];
     let best: HTMLElement | null = null;
@@ -250,15 +264,26 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const now = g.buttons.map(b => b.value);
     const down = (k: number): boolean => (now[k] ?? 0) > 0.5 && (padWas[k] ?? 0) <= 0.5;
     const menu = !driving();
+    if (now.some((_, k) => down(k))) holding('pad');
     if (down(9)) {
-      if (menu && paused) resume();
+      if (scene) onward();
+      else if (menu && paused) goBack();
       else if (!menu) pause();
     } else if (menu) {
-      if (down(12)) moveFocus('ArrowUp');
-      if (down(13)) moveFocus('ArrowDown');
-      if (down(14)) moveFocus('ArrowLeft');
-      if (down(15)) moveFocus('ArrowRight');
-      if (down(0)) (document.activeElement as HTMLElement | null)?.click();
+      // The stick walks the buttons as the cross does, one step to a push.
+      const [x, y] = g.axes;
+      const push = Math.abs(x) > 0.6 || Math.abs(y) > 0.6 ? (Math.abs(x) > Math.abs(y) ? (x < 0 ? 'ArrowLeft' : 'ArrowRight') : y < 0 ? 'ArrowUp' : 'ArrowDown') : '';
+      const way = down(12) ? 'ArrowUp' : down(13) ? 'ArrowDown' : down(14) ? 'ArrowLeft' : down(15) ? 'ArrowRight' : push !== pushed ? push : '';
+      if (push || Math.hypot(x, y) < 0.4) pushed = push;
+      if (way) holding('pad');
+      if (scene) {
+        if (now.some((_, k) => down(k))) onward();
+      } else if (way) moveFocus(way);
+      else if (down(0)) {
+        const at = document.activeElement as HTMLElement | null;
+        if (at && holder.contains(at)) at.click();
+        else moveFocus('');
+      } else if (down(1)) goBack();
     } else {
       if (now.some(v => v > 0.5) || Math.abs(g.axes[0] ?? 0) > 0.4) holding('pad');
       if (down(12)) box();
@@ -795,7 +820,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   function podium(r: Run, top: number[], next: () => void): void {
     const { cars, player } = r.s;
     const first = top.map(k => ({ id: cars[k].entry.driver.id, team: cars[k].entry.team }));
-    roll(stage!.podium(cars, player, top, CIRCUITS[r.id].name), player, screens.podiumCard(T, r.id, first, hands === 'touch'), next);
+    roll(stage!.podium(cars, player, top, CIRCUITS[r.id].name), player, screens.podiumCard(T, r.id, first, hands), next);
     sound.cheer(1.6);
   }
   /** The field in the cars it has now, which may not be the ones it raced. */
@@ -806,7 +831,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
   function newSeat(r: Run, c: Career, from: TeamId, to: TeamId, next: () => void): void {
     const { player } = r.s;
-    roll(stage!.show(reseated(r.s.cars, player, c), player), player, screens.seatCard(T, from, to, hands === 'touch'), next);
+    roll(stage!.show(reseated(r.s.cars, player, c), player), player, screens.seatCard(T, from, to, hands), next);
     audio.playSfx('score');
   }
   /** The champion on the top step, with the season's second and third. */
@@ -814,7 +839,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const { cars, player } = run!.s;
     const now = reseated(cars, player, c);
     const top = standings(c).slice(0, 3).map(q => now.findIndex(k => k.entry.driver.id === q.id));
-    roll(stage!.podium(now, player, top, T.champion), player, screens.titleCard(T, c, hands === 'touch'), next);
+    roll(stage!.podium(now, player, top, T.champion), player, screens.titleCard(T, c, hands), next);
     audio.playSfx('score');
     sound.cheer(1.6);
   }

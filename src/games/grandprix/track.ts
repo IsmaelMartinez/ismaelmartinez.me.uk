@@ -267,6 +267,13 @@ export function buildTrack(id: CircuitId, wet = false): Track {
     for (let q = 0; q <= span; q++) inner[wrap(c.from + q, n)] = 1;
     for (let q = Math.floor(span * 0.75); q <= span + 16; q++) exit[wrap(c.from + q, n)] = 1;
   }
+  // The pits have that side to themselves: no run-off pushes their wall out, and no gravel lies across the way in.
+  const pits = def.pitsLeft ? [wantL, trapL] : [wantR, trapR];
+  for (let u = def.pit[0] - 12; u <= def.pit[2] + 12; u += DS) {
+    const i = wrap(Math.round(u / DS), n);
+    pits[0][i] = Math.min(pits[0][i], half + def.verge);
+    pits[1][i] = 0;
+  }
   const reach = (i: number, side: number, want: number): number => {
     if (spans && (onBridge(i, 34) || Math.abs(gapTo(i, spans.under, n)) * DS < 20)) return half + 1.4;
     let o = half + 1.2;

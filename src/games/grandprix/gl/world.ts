@@ -295,6 +295,24 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         drawn[at] = y - sunk;
       }
     }
+    // Two roads close together at different heights: the ground belongs to the lower one as far as its own barrier.
+    const F = GRID / 2;
+    for (let i = 0; i < n; i++) {
+      const wide = Math.max(t.wallL[i], t.wallR[i]) + F * 1.45;
+      for (let b = Math.max(0, Math.ceil((t.z[i] - wide - z0) / F)); b <= Math.min(fz - 1, (t.z[i] + wide - z0) / F); b++) {
+        for (let a = Math.max(0, Math.ceil((t.x[i] - wide - x0) / F)); a <= Math.min(fx - 1, (t.x[i] + wide - x0) / F); a++) {
+          const owner = who[(b >> 1) * nx + (a >> 1)];
+          if (owner < 0 || Math.abs(gapTo(owner, i, n)) * DS < 60 || (t.bridge && Math.abs(gapTo(i, t.bridge.over, n)) * DS < 60)) continue;
+          const [dx, dz] = [x0 + a * F - t.x[i], z0 + b * F - t.z[i]];
+          const d = dz * t.tx[i] - dx * t.tz[i];
+          if (Math.abs(dx * t.tx[i] + dz * t.tz[i]) > DS || Math.abs(d) > (d < 0 ? t.wallL[i] : t.wallR[i]) + F * 1.45) continue;
+          const most = t.y[i] - clamp(d, -t.half, t.half) * t.bank[i] - 0.5;
+          const at = b * fx + a;
+          drawn[at] = Math.min(drawn[at], most);
+          out[at] = Math.min(out[at], most + 0.4);
+        }
+      }
+    }
     fine = out;
   }
 
@@ -805,6 +823,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     for (let q = 0; q < count; q++) {
       const i = from + q * long;
       if (side === pits && (gateAt(t, i) || gateAt(t, i + long))) continue;
+      // Nor in front of the board that points the way in.
+      if (side === pits && fromLine(t, wrap(i, n) * DS) > L.off - 70 && fromLine(t, wrap(i, n) * DS) < L.lane) continue;
       for (let e = 0; e < long; e += 2) {
         const a = beside(t, i + e, side, out, up);
         const b = beside(t, i + e + 2, side, out, up);
@@ -821,6 +841,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const netting = (from: number, span: number, side: 1 | -1, out: number, foot: number, tall: number): void => {
     for (let q = 0; q < span; q += 2) {
       const i = from + q;
+      // Never across the mouth of the pits.
+      if (side === pits && (gateAt(t, i) || gateAt(t, i + 2))) continue;
       const a = beside(t, i, side, out, foot);
       const b = beside(t, i + 2, side, out, foot);
       fence.at(i).quad(a, b, [b[0], b[1] + tall, b[2]], [a[0], a[1] + tall, a[2]], [1, 1, 1], 0.5, 0.6, [q, 0, q + 2, 0, q + 2, tall / 2, q, tall / 2]);
@@ -1031,7 +1053,10 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       [150, 100, 50].forEach((m, q) => {
         const i = wrap(c.from - Math.round(m / DS), n);
         if (inTunnel(i)) return;
-        const p = beside(t, i, outer, street ? 0.2 : -1.6, street ? 1 : 0);
+        // A slip road to the pits takes that side for itself.
+        const u = fromLine(t, i * DS);
+        const by = outer === pits && u > L.off - 10 && u < L.on + 10 ? (-outer as 1 | -1) : outer;
+        const p = beside(t, i, by, street ? 0.2 : -1.6, street ? 1 : 0);
         const a = heading(i);
         const [u0, v0, u1, v1] = signUv(q);
         const w = 0.62;
@@ -1351,6 +1376,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   if (street) {
     for (let i = 0; i < n; i += 7) {
       for (const side of [-1, 1] as const) {
+        // The board that points into the pits is not to be hunted for behind a trunk.
+        if (side === pits && fromLine(t, wrap(i, n) * DS) > L.off - 100 && fromLine(t, wrap(i, n) * DS) < L.lane) continue;
         const p = beside(t, i, side, 1.9, 0);
         if (inTunnel(i) || rng() < 0.45 || !clear(p[0], p[2], 1.4)) continue;
         plant(p[0], p[2], pick(), 0.8);

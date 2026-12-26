@@ -29,7 +29,18 @@ function play(s: Session, drive = lineDriver(0.95, true)): { events: RaceEvent[]
   return { events, ticks };
 }
 
+/** Metres a lap was in 1992. */
+const RACED: Record<CircuitId, number> = {
+  kyalami: 4261, mexico: 4421, interlagos: 4325, montmelo: 4747, imola: 5040, monaco: 3328, montreal: 4430, magnycours: 4250,
+  silverstone: 5226, hockenheim: 6815, hungaroring: 3968, spa: 6974, monza: 5800, estoril: 4350, suzuka: 5859, adelaide: 3780
+};
+
 describe('the circuits', () => {
+  it('has the hairpin at Monaco that smoothing once swallowed whole', () => {
+    expect(1 / Math.max(...Array.from(track('monaco').k, Math.abs))).toBeLessThan(11);
+  });
+
+
   it('makes a season of sixteen different ones', () => {
     expect(SEASON).toHaveLength(16);
     expect(new Set(SEASON).size).toBe(16);
@@ -37,8 +48,8 @@ describe('the circuits', () => {
 
   it.each(SEASON.map(id => [id]))('%s is a closed road with room for a car, and a keyboard can lap it', id => {
     const t = track(id);
-    expect(t.length).toBeGreaterThan(2500);
-    expect(t.length).toBeLessThan(8000);
+    // Every corner it had that year, and so the length.
+    expect(Math.abs(t.length / RACED[id] - 1)).toBeLessThan(0.03);
     for (let i = 0; i < t.n; i++) {
       const j = (i + 1) % t.n;
       expect(Math.hypot(t.x[j] - t.x[i], t.z[j] - t.z[i])).toBeLessThan(3);

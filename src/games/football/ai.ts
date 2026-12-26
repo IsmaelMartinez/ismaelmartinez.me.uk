@@ -22,6 +22,7 @@ import {
   type Point,
   type Side
 } from './pitch';
+import { finishEase, thinkEase } from './ease';
 import { ASSIST_WINDOW, airMeetPoint, type MatchState, type PlayerState } from './match';
 
 /** Top speed of the player under the stick. Nothing in the game exceeds it. */
@@ -89,8 +90,8 @@ export const PRESS_TIME = 1.2;
  * fixed: difficulty is the CPU's handicap, not a global dial.
  */
 const HUMAN_PRESS_REACT = 0.16;
-function pressReact(side: Side, difficulty: number): number {
-  return side === 0 ? HUMAN_PRESS_REACT : cpuLatency(difficulty);
+function pressReact(side: Side, difficulty: number, ease: number): number {
+  return side === 0 ? HUMAN_PRESS_REACT : cpuLatency(difficulty) * thinkEase(ease);
 }
 
 /**
@@ -102,7 +103,7 @@ function transferring(m: MatchState, side: Side): boolean {
   if (!m.assist || !m.owner || m.assist.side !== m.owner.side || m.assist.side === side) {
     return false;
   }
-  return m.assist.t > ASSIST_WINDOW - pressReact(side, m.difficulty);
+  return m.assist.t > ASSIST_WINDOW - pressReact(side, m.difficulty, m.ease);
 }
 
 /**
@@ -377,7 +378,7 @@ export function offBallTarget(m: MatchState, side: Side, idx: number): Point {
   // The second man's commitment is graded rather than switched on at a
   // threshold: at d = 0.25 he mostly holds the covering position and at d =
   // 0.85 he is in the carrier's face alongside the first.
-  const backing = side === 0 ? HUMAN_BACKING : clamp(0.45 * (m.difficulty - 0.25), 0, 1);
+  const backing = side === 0 ? HUMAN_BACKING : clamp(0.45 * (m.difficulty - 0.25), 0, 1) * (1 - m.ease);
   // Nobody has transferred onto the new man yet: hold the covering position
   // for the moment it takes to react to the ball having moved.
   const commit =
@@ -516,7 +517,7 @@ export function planCarrier(m: MatchState, side: Side, idx: number): CarrierPlan
       away * (0.32 + 0.22 * d) + (m.rng() * 2 - 1) * (0.12 + 0.38 * (1 - d)),
       -0.78,
       0.78
-    );
+    ) * (side === 1 ? finishEase(m.ease) : 1);
     const power = clamp(0.45 + goalDist / 320 + 0.15 * d, 0.35, 1);
     return { action: 'shoot', aim, power, target: -1 };
   }

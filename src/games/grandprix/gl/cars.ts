@@ -598,10 +598,10 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
           for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, whole, q.far);
         }
         // A locked wheel stands still over the road and a spinning one runs ahead of it.
-        const turnF = Math.max(0, c.vx) * (1 - clamp((c.lock - 0.62) * 4, 0, 1));
-        const turnR = Math.max(0, c.vx) + c.spin * 22;
-        v.spun.front.value = (turnF / FRONT.y / 60) * 0.8;
-        v.spun.rear.value = (turnR / REAR.y / 60) * 0.8;
+        const turnF = c.vx * (1 - clamp((c.lock - 0.62) * 4, 0, 1));
+        const turnR = c.vx + c.spin * 22;
+        v.spun.front.value = (Math.abs(turnF) / FRONT.y / 60) * 0.8;
+        v.spun.rear.value = (Math.abs(turnR) / REAR.y / 60) * 0.8;
         const i = c.place.i;
         // The road under the car: slopes read across its own length and width.
         const along = Math.atan2(t.tz[i], t.tx[i]);

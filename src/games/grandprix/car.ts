@@ -275,8 +275,8 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const ax = drive - air - way * (brakes + coast + boggy) - fyF * Math.sin(b.wheel) * 0.6 - G * f.grade;
   const ay = fyF + fyR;
   let turn = (NOSE * fyF - TAIL * fyR) / TURN;
-  // One side in the grass drags the car that way, and brakes less there.
-  turn += ((mud[1] + mud[3] - mud[0] - mud[2]) * sink * 0.5 * TREAD) / TURN;
+  // One side in the grass drags the car that way, and brakes less there; rolling backwards, the other way round.
+  turn += (way * (mud[1] + mud[3] - mud[0] - mud[2]) * sink * 0.5 * TREAD) / TURN;
   turn += (way * force * b.stop * clamp((g1 + g3 - g0 - g2) / 4, -0.2, 0.2) * TREAD * 0.5) / TURN;
   turn += f.rough * clamp(v / 26, 0, 1.3) * (Math.sin(b.x * 0.9 + b.z * 0.35) + Math.sin(b.z * 1.23 - b.x * 0.5)) * 1.5;
   /** On grass, and most of all wet grass, there is not enough to hold to save the car from its own driver. */

@@ -62,6 +62,12 @@ describe('the car on its tyres', () => {
     expect(drive({ v: 40, wet: true, ground: SOAP }, () => ({}), 3).worst).toBeLessThan(6);
   });
 
+  it('is dragged towards the wheels in the mud, and away from them rolling backwards', () => {
+    const pulled = (v: number): number => drive({ v, ground: { mud: [0, 3, 0, 3] } }, () => ({}), DT).b.r;
+    expect(pulled(45)).toBeGreaterThan(0);
+    expect(pulled(-45)).toBeCloseTo(-pulled(45), 6);
+  });
+
   it('can be driven over wet grass with the help on', () => {
     expect(drive({ v: 40, wet: true, ground: { ...SOAP, help: true } }, floored, 4).worst).toBeLessThan(20);
   });

@@ -74,8 +74,9 @@ const TAU = Math.PI * 2;
 /** How far along its act's panorama each level looks, by its place in the act. */
 const VIEWS = [36, 118, 74, 0, 160, 96, 140];
 /** How far a cave level's wall is slid along, so that its openings miss the mill and the cabins. */
-const WALL_SHIFT: Record<number, number> = { 3: 22, 14: 91, 17: 99 };
-export const viewOf = (level: number): number => VIEWS[level - ACT_STARTS[actOf(level)]];
+const WALL_SHIFT: Record<number, number> = { 3: 22, 14: 3, 17: 99 };
+/** How far along an act's panorama a level looks. Level 15 looks away from the pair of cabins, which no pillar hides. */
+export const viewOf = (level: number): number => level === 14 ? 40 : VIEWS[level - ACT_STARTS[actOf(level)]];
 
 function dot(c: Ctx, x: number, y: number, rx: number, ry = rx) {
   c.beginPath();

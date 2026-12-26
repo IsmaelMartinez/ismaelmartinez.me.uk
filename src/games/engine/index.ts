@@ -64,3 +64,6 @@ export {
 export type { BlockCorners, IsoView, Rotation } from './iso';
 export { createViewRotator } from './rotator';
 export type { ViewRotator } from './rotator';
+export * from './relief';
+export { drawBlast, FIRE } from './blast';
+export type { BlastPalette } from './blast';

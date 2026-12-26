@@ -4,8 +4,8 @@ import { useTranslations } from '../../src/i18n/translations';
 import { CANVAS_W } from '../../src/games/primetime/arena';
 import { missingGlyphs, textWidth } from '../../src/games/primetime/font';
 import { fitPicture } from '../../src/games/primetime/framebuffer';
-import { BOSS_NAME, bannerLines } from '../../src/games/primetime/render';
-import { ALL_SPRITES, GRUNT_KITS, MUZZLE, PLAYER, STRIDE, facing, gruntSprite } from '../../src/games/primetime/sprites';
+import { BOSS_NAME, GUN_LIFT, PLAYER_FEET, bannerLines } from '../../src/games/primetime/render';
+import { ALL_SPRITES, GRUNT_KITS, GRUNT_LOOKS, MUZZLE, PLAYER, STRIDE, facing, gruntSprite } from '../../src/games/primetime/sprites';
 
 const DIR = 'src/games/primetime';
 
@@ -64,6 +64,26 @@ describe('the figures', () => {
       expect(at[0], name).toBeLessThanOrEqual(rows[0].length);
       expect(at[1], name).toBeGreaterThanOrEqual(0);
       expect(at[1], name).toBeLessThanOrEqual(rows.length + 8);
+    }
+  });
+
+  it('hold every gun on the line its rounds fly along', () => {
+    for (let i = 0; i < 8; i++) {
+      const { heading, flip } = facing(i);
+      const [mx, my] = MUZZLE[heading];
+      // The muzzle from the point a round is fired from, the way `drawShots` puts it on screen.
+      const x = flip ? -mx : mx;
+      const y = my + PLAYER_FEET + GUN_LIFT;
+      const [ax, ay] = [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)];
+      expect(Math.abs(x * ay - y * ax), `${i} off the line`).toBeLessThanOrEqual(1);
+      expect(x * ax + y * ay, `${i} in front of him`).toBeGreaterThan(8);
+    }
+  });
+
+  it('give each studio more than one clubber', () => {
+    for (let kit = 0; kit < GRUNT_KITS.length; kit++) {
+      const palettes = Array.from({ length: GRUNT_LOOKS }, (_, look) => JSON.stringify(gruntSprite(kit, 'se', 0, look).palette));
+      expect(new Set(palettes).size).toBe(GRUNT_LOOKS);
     }
   });
 

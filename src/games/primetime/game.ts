@@ -16,7 +16,8 @@ import {
   initScoreboard,
   listenUntilSwap,
   mountCabinet,
-  wireSoundToggles
+  wireSoundToggles,
+  type EffectsFloater
 } from '../engine';
 import { CANVAS_H, CANVAS_W } from './arena';
 import { createFramebuffer } from './framebuffer';
@@ -47,6 +48,8 @@ import {
   drawShots,
   drawSticks,
   drawFloaters,
+  lookAt,
+  shadeFor,
   drawWhiteout,
   floaterBox
 } from './render';
@@ -85,6 +88,11 @@ const WHITEOUT_SECONDS = 0.35;
 
 /** Type size of an ordinary payout; a big one is 20 (`render.ts` sets them in its two faces). */
 const FLOATER_SIZE = 13;
+const FLOATER_LIFE = 0.7;
+/** Payouts closer together than this are shown as one rising total. */
+const TALLY_SECONDS = 0.4;
+/** How long one total goes on climbing before the next payout starts another, where it was earned. */
+const TALLY_LONGEST = 0.9;
 
 export function initPrimeTimeGame(): void {
   const mounted = mountCabinet('primetime-root');
@@ -217,6 +225,8 @@ export function initPrimeTimeGame(): void {
   const hitUntil = new Map<number, number>();
   /** Bodies tumbling off the floor. */
   let corpses: Corpse[] = [];
+  /** The payout on screen that the next one may be added to. */
+  let tally: { floater: EffectsFloater; sum: number; at: number; from: number } | null = null;
   /** The DOM test's hand on the sticks; null means the real ones. */
   let devInput: RunInput | null = null;
   /** Seconds until a won run's overlay goes up; 0 is none pending. */
@@ -231,7 +241,7 @@ export function initPrimeTimeGame(): void {
     glowBlur: 0,
     floaterSize: FLOATER_SIZE,
     floaterRise: 26,
-    floaterLife: 0.7
+    floaterLife: FLOATER_LIFE
   });
 
   const board = initScoreboard(document.getElementById('highscores'));
@@ -348,6 +358,16 @@ export function initPrimeTimeGame(): void {
       switch (ev.type) {
         case 'cash': {
           const big = ev.amount >= 5000;
+          bankScore();
+          // What lands in one breath is one sum that climbs, not a stack of
+          // them over the crowd. Only the words: the run has banked each.
+          if (!big && tally && clock - tally.at < TALLY_SECONDS && clock - tally.from < TALLY_LONGEST && fx.floaters.includes(tally.floater)) {
+            tally.sum += ev.amount;
+            tally.at = clock;
+            tally.floater.text = `+${dollars(tally.sum)}`;
+            tally.floater.life = FLOATER_LIFE;
+            break;
+          }
           // Kills land together: a sum that would print over a fresh one takes
           // the nearest free line above it, or below where the ceiling is close.
           const text = `+${dollars(ev.amount)}`;
@@ -365,7 +385,7 @@ export function initPrimeTimeGame(): void {
             y = [home - n * line, home + n * line].find(at => at < CANVAS_H - 8 && free(at)) ?? y;
           }
           fx.floater(ev.x, y, text, '#ffe95c', big ? { size: 20, life: 1.2 } : {});
-          bankScore();
+          if (!big) tally = { floater: fx.floaters[fx.floaters.length - 1], sum: ev.amount, at: clock, from: clock };
           break;
         }
         case 'kill': {
@@ -385,6 +405,7 @@ export function initPrimeTimeGame(): void {
             t: 0,
             armed: ev.armed,
             kit: run.circuit,
+            look: ev.kind === 'grunt' ? lookAt(ev.x, ev.y) : 0,
             spin: Math.random() < 0.5 ? -1 : 1
           });
           if (ev.kind === 'mutoid' || ev.kind === 'scarface' || ev.kind === 'cobra') shake = Math.max(shake, 10);
@@ -602,6 +623,7 @@ export function initPrimeTimeGame(): void {
       ctx.save();
       ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * 2 * shake));
     }
+    shadeFor(theme);
     const setClock = still ? 0 : clock;
     const cheering = cheer > 0 || run.phase === 'dome';
     floor.draw(ctx);
@@ -648,7 +670,7 @@ export function initPrimeTimeGame(): void {
     drawCameras(ctx, setClock, still ? { x: CANVAS_W / 2, y: CANVAS_H / 2 } : run.player);
     if (onMap) drawMap(ctx, run, { studio: strings.studio, dome: strings.dome }, theme, !still);
     else {
-      drawFloaters(ctx, fx);
+      drawFloaters(ctx, fx, run.player);
       drawBossBar(ctx, run);
       if (run.phase === 'dome') drawDomeHud(ctx, run, { studio: strings.studio, dome: strings.dome });
       drawWhiteout(ctx, whiteout, WHITEOUT_SECONDS);

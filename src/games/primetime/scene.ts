@@ -47,6 +47,8 @@ export interface StudioTheme {
   trim: string;
   /** The dark behind everything, and the gap a shaken frame opens. */
   dark: string;
+  /** The figures' shadows on this floor. */
+  shade: string;
 }
 
 const STEEL = ramp('#1c2033', '#4a5270', '#8d97b4', '#cfd6e6', '#ffffff');
@@ -73,14 +75,15 @@ export const THEMES: readonly StudioTheme[] = [
     bulbs: ['#a8641a', '#fff6c0', '#ffc83c'],
     mark: '1',
     trim: '#ffe066',
-    dark: '#1a0c30'
+    dark: '#1a0c30',
+    shade: '#1a3a78'
   },
   // Studio 2, the variety hall: a glass dance floor between red velvet drapes.
   {
     id: 'variety',
     floor: [
-      ramp('#3a1c78', '#6a3cb4', '#9a6ce0', '#c4a0f8', '#efe0ff'),
-      ramp('#601a74', '#9a38a8', '#cc68d0', '#eca0ea', '#ffe2fa'),
+      ramp('#3c2484', '#6c48bc', '#9c78e0', '#c0a2f6', '#ece0ff'),
+      ramp('#48228a', '#7c46bc', '#ac78e0', '#cea2f6', '#f4e0ff'),
       ramp('#1c3c8c', '#3a68c4', '#6c9cec', '#a4c8ff', '#e4f0ff')
     ],
     runway: ramp('#38061c', '#741230', '#b02440', '#e0525c', '#ffa89c'),
@@ -91,7 +94,8 @@ export const THEMES: readonly StudioTheme[] = [
     bulbs: ['#9a4a10', '#fff8d0', '#ffb42c'],
     mark: '2',
     trim: '#ffd34a',
-    dark: '#1c0418'
+    dark: '#1c0418',
+    shade: '#3c1a6c'
   },
   // Studio 3, the grand final: mint plate and violet screens, the expensive one.
   {
@@ -109,7 +113,8 @@ export const THEMES: readonly StudioTheme[] = [
     bulbs: ['#147860', '#eafff6', '#4cf0b4'],
     mark: '3',
     trim: '#b8ffe2',
-    dark: '#0c0a30'
+    dark: '#0c0a30',
+    shade: '#0c4450'
   }
 ];
 export const DOME_THEME: StudioTheme = {
@@ -127,7 +132,8 @@ export const DOME_THEME: StudioTheme = {
   bulbs: ['#b03040', '#ffffff', '#ff8aa0'],
   mark: '$',
   trim: '#ffe066',
-  dark: '#2c0a10'
+  dark: '#2c0a10',
+  shade: '#7a4210'
 };
 
 /** The outline under anything pale or yellow drawn over a bright floor. */
@@ -186,6 +192,11 @@ function paintOver(p: Plate, inside: (x: number, y: number) => boolean, m: numbe
       }
 }
 
+/** A height cut into strips, for the painters that hand the frame back between them. */
+function* bands(y: number, h: number, step = 48): Generator<[number, number], void> {
+  for (let at = 0; at < h; at += step) yield [y + at, Math.min(step, h - at)];
+}
+
 /** Studio 1: steel-framed deck panels with the show's rings painted across them. */
 function quizFloor(p: Plate): void {
   const W = 52;
@@ -221,30 +232,25 @@ function quizFloor(p: Plate): void {
 const TILE = 48;
 const TILE_COLS = Math.round(ARENA.w / TILE);
 
-/** Studio 2: glass tiles in a brass grid, brightest where the lamp under each one is. */
-function varietyFloor(p: Plate): void {
-  for (let r = 0; r * TILE < ARENA.h; r++)
+/**
+ * Studio 2: glass tiles, violet and a pinker violet, flat but for a bevel, in
+ * a grid of one quiet line. The colour in this floor comes from the few tiles
+ * that light up (`drawFloorLights`), and a gleam is kept to one in seven.
+ */
+function* varietyFloor(p: Plate): Generator<undefined, void> {
+  for (let r = 0; r * TILE < ARENA.h; r++) {
     for (let c = 0; c < TILE_COLS; c++) {
       const x = ARENA.x + c * TILE;
       const y = ARENA.y + r * TILE;
-      const k = (r * 2 + c) % 5;
-      const m = k === 0 ? FC : (r + c) % 2 ? FB : FA;
-      p.rect(x, y, TILE, TILE, DRK, 3.2);
-      p.rect(x, y, TILE - 1, 1, GLD, 2.6);
-      p.rect(x, y, 1, TILE - 1, GLD, 2.6);
-      p.fill(x + 2, y + 2, TILE - 3, TILE - 3, () => true, m, (i, j) => {
-        const dx = Math.abs(i - x - TILE / 2);
-        const dy = Math.abs(j - y - TILE / 2);
-        return 4.7 - Math.max(dx, dy) * 0.055 - (dx + dy) * 0.012;
-      });
-      p.rect(x + 2, y + 2, TILE - 3, 1, m, 5.6);
-      p.rect(x + 2, y + 2, 1, TILE - 3, m, 5.2);
-      p.rect(x + 2, y + TILE - 2, TILE - 3, 1, m, 1.8);
-      p.rect(x + TILE - 2, y + 2, 1, TILE - 3, m, 2);
-      // The gleam on the glass: two short diagonals in the corner.
-      p.poly([[x + 6, y + 15], [x + 15, y + 6], [x + 19, y + 6], [x + 6, y + 19]], m, 5.8);
-      p.poly([[x + 6, y + 23], [x + 23, y + 6], [x + 25, y + 6], [x + 6, y + 25]], m, 5.4);
+      const m = (r + c) % 2 ? FB : FA;
+      p.rect(x, y, TILE, TILE, FA, 2);
+      p.bevel(x + 1, y + 1, TILE - 1, TILE - 1, m, 4, 1, 1);
+      if ((r * 3 + c * 5) % 7) continue;
+      p.poly([[x + 7, y + 17], [x + 17, y + 7], [x + 22, y + 7], [x + 7, y + 22]], m, 5);
+      p.poly([[x + 7, y + 27], [x + 27, y + 7], [x + 29, y + 7], [x + 7, y + 29]], m, 5);
     }
+    if (r % 3 === 2) yield;
+  }
 }
 
 /** Studio 3's hexagon under a pixel: its column and row, the way from its middle, and how near the seam is. */
@@ -289,18 +295,22 @@ const hexAt = (() => {
 })();
 
 /** Studio 3: hexagonal plate, every seam cut and lit. */
-function finalFloor(p: Plate): void {
-  p.fill(ARENA.x, ARENA.y, ARENA.w, ARENA.h, () => true, FA, (x, y) => {
-    const h = hexAt(x, y);
-    const lit = h.x + h.y < 0;
-    return h.seam < 1.6 ? 1.2 : h.seam < 3.8 ? (lit ? 5.4 : 2.8) : 4 + (hash01((h.c + 40) * 31 + h.r + 20, 43) - 0.5) * 0.5;
-  });
-  paintOver(p, (x, y) => (hexAt(x, y).c + 40) % 2 === 0, FB);
-  // A few plates are screens, violet and set in.
-  paintOver(p, (x, y) => {
-    const h = hexAt(x, y);
-    return h.seam >= 6 && Math.abs(h.c) > 3 && (Math.abs(h.c) + Math.abs(h.r) * 2) % 5 === 1;
-  }, FC, 0.2);
+function* finalFloor(p: Plate): Generator<undefined, void> {
+  for (const [y0, rows] of bands(ARENA.y, ARENA.h)) {
+    const box = [ARENA.x, y0, ARENA.w, rows];
+    p.fill(ARENA.x, y0, ARENA.w, rows, () => true, FA, (x, y) => {
+      const h = hexAt(x, y);
+      const lit = h.x + h.y < 0;
+      return h.seam < 1.6 ? 1.2 : h.seam < 3.8 ? (lit ? 5.4 : 2.8) : 4 + (hash01((h.c + 40) * 31 + h.r + 20, 43) - 0.5) * 0.5;
+    });
+    paintOver(p, (x, y) => (hexAt(x, y).c + 40) % 2 === 0, FB, 0, box);
+    // A few plates are screens, violet and set in.
+    paintOver(p, (x, y) => {
+      const h = hexAt(x, y);
+      return h.seam >= 6 && Math.abs(h.c) > 3 && (Math.abs(h.c) + Math.abs(h.r) * 2) % 5 === 1;
+    }, FC, 0.2, box);
+    yield;
+  }
 }
 
 /** Inside a five-pointed star of radius `r`, point up. */
@@ -320,15 +330,18 @@ const inStar = (cx: number, cy: number, r: number) => (x: number, y: number) => 
 };
 
 /** The prize room: a gold and cream chequer of diamonds with stars let into it. */
-function domeFloor(p: Plate): void {
+function* domeFloor(p: Plate): Generator<undefined, void> {
   const S = 52;
-  p.fill(ARENA.x, ARENA.y, ARENA.w, ARENA.h, () => true, FA, (x, y) => {
+  for (const [y0, rows] of bands(ARENA.y, ARENA.h, 128)) {
+    p.fill(ARENA.x, y0, ARENA.w, rows, () => true, FA, (x, y) => {
     const u = (((x - CX + (y - CY) + S * 20) % S) + S) % S;
     const v = (((x - CX - (y - CY) + S * 20) % S) + S) % S;
     return u < 1 || v < 1 ? 1.8 : u < 3 || v < 3 ? 5.4 : u > S - 3 || v > S - 3 ? 3 : 4.2;
-  });
-  paintOver(p, (x, y) => (Math.floor((x - CX + (y - CY) + S * 20) / S) + Math.floor((x - CX - (y - CY) + S * 20) / S)) % 2 === 0, FB);
-  for (let r = -4; r <= 4; r++)
+    });
+    paintOver(p, (x, y) => (Math.floor((x - CX + (y - CY) + S * 20) / S) + Math.floor((x - CX - (y - CY) + S * 20) / S)) % 2 === 0, FB, 0, [ARENA.x, y0, ARENA.w, rows]);
+    yield;
+  }
+  for (let r = -4; r <= 4; r++) {
     for (let c = -7; c <= 7; c++) {
       if ((r + c) % 2 === 0) continue;
       const x = CX + (c * S) / 2;
@@ -336,9 +349,11 @@ function domeFloor(p: Plate): void {
       paintOver(p, inStar(x + 1, y + 1, 13), GLD, -1.9, [x - 14, y - 14, 30, 30]);
       paintOver(p, inStar(x, y, 12), PAP, 1.2, [x - 14, y - 14, 30, 30]);
     }
+    if (r % 3 === 1) yield;
+  }
 }
 
-/** What a working studio leaves on any floor: vents, scuffs, gaffer tape and a cable or two. */
+/** What a working studio leaves on any floor: vents, scuffs and the ghosts of old tape marks. */
 function dressFloor(p: Plate): void {
   for (const sx of [-1, 1])
     for (const sy of [-1, 1]) {
@@ -362,13 +377,10 @@ function dressFloor(p: Plate): void {
       if (hash01(i * 40 + k, 56) < 0.8) p.light(px, py, 1, 1, -0.75);
     }
   }
-  for (let i = 0; i < 10; i++) {
-    const x = Math.round(ARENA.x + 60 + hash01(i, 57) * (ARENA.w - 120));
-    const y = Math.round(FOOT.n + 30 + hash01(i, 58) * (FOOT.s - FOOT.n - 60));
-    const m = i % 3 === 0 ? RDD : i % 3 === 1 ? PAP : GLD;
-    p.rect(x, y, 9, 2, m, 4.2);
-    if (i % 2) p.rect(x + 3, y + 2, 2, 5, m, 3.9);
-    else p.rect(x, y + 2, 2, 5, m, 3.9);
+  // Three actors' marks, rubbed down to a paler patch of the floor itself.
+  for (const [x, y] of [[-196, -52], [148, 88], [214, -78]]) {
+    p.light(CX + x, CY + y, 9, 2, 0.9);
+    p.light(CX + x + 3, CY + y + 2, 3, 5, 0.9);
   }
 }
 
@@ -451,12 +463,12 @@ function emblem(p: Plate, theme: StudioTheme): void {
     for (const [grow, m, l] of [[2, DRK, 0.6], [0, RDD, 3.4]] as const)
       p.poly([at(46 + grow * 1.4, 0), at(26 - grow, 17 + grow * 1.6), at(31 - grow * 0.8, 0), at(26 - grow, -17 - grow * 1.6)], m, l === 3.4 ? (x, y) => 3.4 + (x + y < CX + CY ? 0.7 : -0.5) : l);
   }
-  const s = letterBits(theme.mark, 1);
-  const x0 = Math.round(CX - s.w / 2);
-  const y0 = Math.round(CY - s.mid);
-  for (const [dx, dy, m, l] of [[2, 2, DRK, 0.6], [-1, 0, DRK, 0.6], [0, -1, DRK, 0.6], [1, 0, DRK, 0.6], [0, 1, DRK, 0.6], [0, 0, GLD, 4.4]] as const)
-    for (let y = 0; y < s.h; y++)
-      for (let x = 0; x < s.w; x++) if (s.bits[y * s.w + x]) p.set(x0 + x + dx, y0 + y + dy, m, m === GLD ? 5.4 - (y - 6) * 0.13 : l);
+  // The studio's number, cut into the plate near its rim where nobody stands on it for long: a dark cut with one lit edge.
+  const s = letterBits(theme.mark);
+  const x0 = Math.round(CX + 30 - s.w / 2);
+  const y0 = Math.round(CY + 29 - s.mid);
+  for (const [d, l] of [[1, 6], [0, 2.2]] as const)
+    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (s.bits[y * s.w + x]) p.set(x0 + x + d, y0 + y + d, PAP, l);
 }
 
 // --- Walls ----------------------------------------------------------------------
@@ -699,7 +711,7 @@ function glowGroup(p: Plate, theme: StudioTheme, x: number, y: number): number {
     case 'variety': {
       if (m !== FA && m !== FB && m !== FC) return -1;
       const n = Math.floor((x - ARENA.x) / TILE) + Math.floor((y - ARENA.y) / TILE) * TILE_COLS;
-      const k = Math.floor(hash01(n, 71) * 12);
+      const k = Math.floor(hash01(n, 71) * 34);
       return k < GLOW_GROUPS ? k : -1;
     }
     case 'final':
@@ -726,12 +738,15 @@ export function buildSet(theme: StudioTheme): StudioSet | null {
 export function* bakeSet(theme: StudioTheme): Generator<undefined, StudioSet | null> {
   const p = new Plate(CANVAS_W, CANVAS_H, materials(theme));
   if (theme.id === 'quiz') quizFloor(p);
-  else if (theme.id === 'variety') varietyFloor(p);
-  else if (theme.id === 'final') finalFloor(p);
-  else domeFloor(p);
-  const groups = new Int8Array(CANVAS_W * CANVAS_H).fill(-1);
-  for (let y = FOOT.n; y < FOOT.s; y++) for (let x = FOOT.w; x < FOOT.e; x++) groups[y * p.w + x] = glowGroup(p, theme, x, y);
+  else if (theme.id === 'variety') yield* varietyFloor(p);
+  else if (theme.id === 'final') yield* finalFloor(p);
+  else yield* domeFloor(p);
   yield;
+  const groups = new Int8Array(CANVAS_W * CANVAS_H).fill(-1);
+  for (const [y0, rows] of bands(FOOT.n, FOOT.s - FOOT.n, 48)) {
+    for (let y = y0; y < y0 + rows; y++) for (let x = FOOT.w; x < FOOT.e; x++) groups[y * p.w + x] = glowGroup(p, theme, x, y);
+    yield;
+  }
   dressFloor(p);
   lightFloor(p);
   yield;
@@ -777,7 +792,7 @@ export function* bakeSet(theme: StudioTheme): Generator<undefined, StudioSet | n
     for (let i = 0; i < groups.length; i++)
       if (groups[i] === k && p.mat[i] >= FA && (p.mat[i] <= FC || (theme.id === 'dome' && p.mat[i] === PAP))) {
         g.mat[i] = p.mat[i];
-        g.lvl[i] = p.lvl[i] + 0.9;
+        g.lvl[i] = p.lvl[i] + (theme.id === 'variety' ? 0.65 : 0.9);
       }
     glow.push(g.toCanvas());
     yield;
@@ -813,11 +828,13 @@ const SEATS: readonly Seat[] = (() => {
   for (const [a, b] of STANDS_N)
     for (const row of [0, 1])
       for (let x = a + 6 + row * 5; x < b - 4; x += 10) out.push({ x: x + Math.round(hash01(out.length, 60) * 2 - 1), y: row ? 27 : 20, i: out.length, back: false, row });
-  for (const row of [0, 1])
-    for (let x = 16 + row * 6; x < CANVAS_W - 12; x += 12)
-      if (Math.abs(x - CX) > GATE + 18) out.push({ x: x + Math.round(hash01(out.length, 60) * 2 - 1), y: row ? 435 : 428, i: out.length, back: true, row });
+  for (let x = 18; x < CANVAS_W - 14; x += 15)
+    if (Math.abs(x - CX) > GATE + 20) out.push({ x: x + Math.round(hash01(out.length, 60) * 4 - 2), y: 431, i: out.length, back: true, row: 1 });
   return out;
 })();
+
+/** Seats that face the camera come first. */
+const FACING = SEATS.filter(s => !s.back).length;
 
 /** One of the audience: a head nine pixels high and a pair of shoulders. */
 function paintPerson(g: Ctx, s: Seat, pose: number): void {
@@ -847,13 +864,6 @@ function paintPerson(g: Ctx, s: Seat, pose: number): void {
     }
   box(INK, -4, -4, 8, 8);
   box(INK, -3, -5, 6, 10);
-  if (s.back) {
-    box(hair[lit], -3, -4, 6, 7);
-    box(hair[0], 1, -3, 2, 6);
-    if (hash01(s.i, 69) < 0.4) box(hair[0], -3, 2, 6, 3);
-    else box(skin[0], -2, 3, 4, 1);
-    return;
-  }
   box(skin[lit], -3, -3, 6, 7);
   box(skin[0], 2, -2, 1, 6);
   box(hair[lit], -3, -4, 6, 2);
@@ -861,13 +871,90 @@ function paintPerson(g: Ctx, s: Seat, pose: number): void {
   box(INK, -2, 0, 1, 1);
   box(INK, 1, 0, 1, 1);
   if (cheering) box('#5a1020', -1, 2, 2, 1);
+  // Four things that make one face not the next: glasses, a beard, long hair, a cap.
+  const extra = Math.floor(hash01(s.i, 70) * 8);
+  if (extra === 0) {
+    box(INK, -3, 0, 6, 1);
+    box('#bfe8ff', -2, 0, 1, 1);
+    box('#bfe8ff', 1, 0, 1, 1);
+  } else if (extra === 1) {
+    box(hair[0], -3, 2, 6, 2);
+    box(cheering ? '#5a1020' : skin[0], -1, 2, 2, 1);
+  } else if (extra === 2) {
+    box(hair[lit], -4, -3, 1, 8);
+    box(hair[0], 3, -3, 1, 8);
+  } else if (extra === 3) {
+    const cap = pick(SHIRTS, 72);
+    box(cap[lit], -3, -5, 6, 3);
+    box(cap[0], -4, -2, 6, 1);
+  }
+}
+
+/**
+ * The front row, seen from behind: a head and shoulders each, typed out. `h`
+ * and `H` the hair, `s` and `S` skin, `t` and `T` the shirt, `r` something of
+ * his own (a cap, a hair band, a headset); capitals are the lit side.
+ */
+const BACKS: readonly (readonly string[])[] = [
+  // cropped
+  ['................', '.....oooooo.....', '....oHHhhhho....', '...oHHhhhhhho...', '...oHhhhhhhho...', '..oSHhhhhhhhso..', '..oSohhhhhhoso..', '...ooShhhhsoo...', '....ooSssssoo...', '..ooTToooottoo..', '.oTTTTTttttttto.', 'oTTTTttttttttttо'],
+  // long, over the collar
+  ['................', '.....oooooo.....', '....oHHHhhho....', '...oHHHhhhhho...', '...oHHhhhhhho...', '...oHHhhhhhho...', '...oHHhhhhhho...', '...oHhhhhhhho...', '..ooHhhhhhhhoo..', '.oTTohhhhhhotto.', 'oTTTTohhhhottttо', 'oTTTTtooootttttо'],
+  // a bun
+  ['......oooo......', '.....oHhhho.....', '.....ohhhho.....', '....oorrrroo....', '...oHHhhhhhho...', '...oHhhhhhhho...', '..oSohhhhhhoso..', '...oohhhhhhoo...', '.....oSssso.....', '..oooTooootooo..', '.oTTTTTtttttttо.', 'oTTTTttttttttttо'],
+  // a cap worn backwards
+  ['................', '.....oooooo.....', '....orrrrrro....', '...orrrrrrrro...', '...orrrrrrrro...', '...oorrrrrroo...', '..oSohSssshoso..', '...ooSsssssoo...', '.....oSssso.....', '..ooTToooottoo..', '.oTTTTTtttttttо.', 'oTTTTttttttttttо'],
+  // bald
+  ['................', '.....oooooo.....', '....oSSSssso....', '...oSSSssssso...', '...oSSssssssо...', '..oSSssssssSso..', '..oSohhhhhhoso..', '...oohSssshoo...', '.....oSssso.....', '.oooTToooottooo.', 'oTTTTTttttttttto', 'oTTTTttttttttttо'],
+  // big curls
+  ['....oooooooo....', '...oHhHhhhhho...', '..oHhHhhhhhhho..', '..ohHhhhhhhhho..', '.oHhhHhhhhhhhho.', '.ohHhhhhhhhhhho.', '..oHhhhhhhhhho..', '..oohhhhhhhhoo..', '....ohhhhhho....', '..ooTooooootoo..', '.oTTTTTtttttttо.', 'oTTTTttttttttttо'],
+  // a ponytail
+  ['................', '.....oooooo.....', '....oHHhhhho....', '...oHHhhhhhho...', '...oHhhrrhhho...', '..oSHhohhohhso..', '..oSohoHhohoso..', '...oosoHhosoo...', '.....ooHhoo.....', '..ooToohhootoo..', '.oTTTTohhottttо.', 'oTTTTttoottttttо'],
+  // a studio headset
+  ['.....oooooo.....', '....orrrrrro....', '...orHhhhhrro...', '...orHhhhhhro...', '..orrhhhhhhrro..', '..orrhhhhhhrro..', '..orrhhhhhhrro..', '...oohhhhhhoo...', '.....oSssso.....', '..ooTToooottoo..', '.oTTTTTtttttttо.', 'oTTTTttttttttttо']
+].map(rows => rows.map(r => r.replaceAll('о', 'o')));
+
+function paintBack(g: Ctx, s: Seat, pose: number): void {
+  const pick = <T>(list: readonly T[], salt: number): T => list[Math.floor(hash01(s.i, salt) * list.length)];
+  const cheering = pose >= 2;
+  const beat = (pose + Math.floor(hash01(s.i, 61) * 2)) % 2;
+  // No two sit at the same height, and a few lean over to a neighbour.
+  const x = s.x - 8 + (!cheering && beat && hash01(s.i, 67) < 0.25 ? 1 : 0);
+  const y = s.y - 6 - Math.floor(hash01(s.i, 74) * 4) - (cheering && beat ? 2 : 0);
+  const shirt = pick(SHIRTS, 62);
+  const skin = pick(SKINS, 63);
+  const hair = pick(HAIR, 64);
+  const own = pick(SHIRTS, 72);
+  const ink: Record<string, string> = { o: INK, h: hair[0], H: hair[1], s: skin[0], S: skin[1], t: shirt[0], T: shirt[1], r: own[1] };
+  // An arm or two up: a fist, or an open hand.
+  const up = hash01(s.i, 65) < (cheering ? 0.6 : 0.09);
+  if (up)
+    for (const [dx, k] of [[0, 75], [12, 76]] as const) {
+      if (hash01(s.i, k) < 0.4) continue;
+      const top = -4 + Math.floor(hash01(s.i, k + 2) * 3) + beat;
+      for (const [grow, colour, from, h] of [[1, INK, top, 15 - top], [0, skin[1], top + 1, 6], [0, shirt[1], top + 7, 8 - top]] as const) {
+        g.fillStyle = colour;
+        g.fillRect(x + dx - grow, y + from, 4 + grow * 2 - (grow ? 0 : 1), h);
+      }
+      if (hash01(s.i, k + 4) < 0.5) {
+        g.fillStyle = skin[1];
+        for (const f of [0, 2]) g.fillRect(x + dx + f, y + top - 1, 1, 2);
+      }
+    }
+  BACKS[Math.floor(hash01(s.i, 73) * BACKS.length)].forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] === '.') continue;
+      g.fillStyle = ink[row[i]];
+      g.fillRect(x + i, y + j, 1, 1);
+    }
+  });
 }
 
 const POSES = 4;
 /** The two strips of the picture the audience is in. */
 const STRIPS = [
   { y: 10, h: 24 },
-  { y: 420, h: 19 }
+  { y: 416, h: 23 }
 ] as const;
 
 export interface Crowd {
@@ -891,7 +978,7 @@ export function createCrowd(): Crowd {
       g.rect(0, pose * strip.h, CANVAS_W, strip.h);
       g.clip();
       g.translate(0, pose * strip.h - strip.y);
-      for (const s of SEATS) if (s.back === (k === 1)) paintPerson(g, s, pose);
+      for (const s of SEATS) if (s.back === (k === 1)) (s.back ? paintBack : paintPerson)(g, s, pose);
       g.restore();
     }
     return c;
@@ -912,9 +999,7 @@ export function createCrowd(): Crowd {
       for (let i = 0; i < n; i++) {
         const t = clock * (cheer ? 2.6 : 0.7) + i * 0.37;
         if (t % 1 > (cheer ? 0.25 : 0.1)) continue;
-        const seats = SEATS.length / 2;
-        const s = SEATS[Math.floor(hash01(Math.floor(t) * 13 + i, 66) * seats)];
-        if (s.back) continue;
+        const s = SEATS[Math.floor(hash01(Math.floor(t) * 13 + i, 66) * FACING)];
         ctx.fillRect(s.x - 2, s.y - 2, 5, 5);
         ctx.fillRect(s.x - 6, s.y, 13, 1);
         ctx.fillRect(s.x, s.y - 6, 1, 13);
@@ -1150,6 +1235,38 @@ export function drawTwinkle(ctx: Ctx, x: number, y: number, r: number): void {
   if (m > 0) ctx.fillRect(cx - m, cy - m, m * 2 + 1, m * 2 + 1);
 }
 
+/**
+ * The flash of a hit going home, four drawings long: a hot star, the star
+ * opened, its points let go, and the last of them. Straight-edged all through,
+ * and empty in the middle from the second frame so the body shows.
+ */
+export function drawBurst(ctx: Ctx, x: number, y: number, k: number, size: number, turn: number): void {
+  const frame = Math.min(3, Math.floor(k * 4));
+  const points = 9;
+  const spike = (i: number, from: number, to: number, wide: number, colour: string) => {
+    const a = turn + (i * Math.PI * 2) / points;
+    const reach = 0.72 + hash01(i + Math.floor(turn * 9), 93) * 0.56;
+    ctx.fillStyle = colour;
+    const n = Math.max(1, Math.round((to - from) * size * reach));
+    for (let j = 0; j <= n; j++) {
+      const d = from * size + j;
+      const t = Math.max(1, Math.round(wide * size * (1 - j / n)));
+      ctx.fillRect(Math.round(x + Math.cos(a) * d - t / 2), Math.round(y + Math.sin(a) * d - t / 2), t, t);
+    }
+  };
+  for (let i = 0; i < points; i++) {
+    if (frame === 0) {
+      spike(i, 0, 11, 6, '#ff8a2c');
+      continue;
+    }
+    if (frame === 1) spike(i, 7, 18, 5, '#e0341c');
+    if (frame === 1) spike(i, 8, 15, 3, '#ffd23c');
+    if (frame === 2) spike(i, 14, 21, 3, i % 2 ? '#ff8a2c' : '#e0341c');
+    if (frame === 3 && i % 2) spike(i, 20, 24, 1, '#c02818');
+  }
+  if (frame === 0) for (let i = 0; i < points; i++) spike(i, 0, 7, 4, '#fff6c0');
+}
+
 /** A fireball as the arcade stacked them: hard rings of heat that burn out from the middle, then break up. */
 function fireball(ctx: Ctx, x: number, y: number, r: number, k: number, turn: number): void {
   const heat = ['#5a1420', '#c02818', '#f4641c', '#ffb428', '#fff09a', '#ffffff'];
@@ -1202,21 +1319,7 @@ export function createPops(): Pops {
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(x - 1, y - 1, 3, 3);
         } else if (p.kind === 'kill') {
-          // Rays flung out from the middle, longer then gone.
-          const from = 4 + k * 14 * p.size;
-          const to = from + (1 - k) * 10 * p.size;
-          for (let i = 0; i < 9; i++) {
-            const a = p.turn + (i * Math.PI * 2) / 9;
-            const reach = 0.7 + hash01(i + Math.floor(p.turn * 9), 93) * 0.6;
-            ctx.fillStyle = i % 3 ? '#ff5a1f' : '#ffe27a';
-            pixelLine(ctx, x + Math.cos(a) * from, y + Math.sin(a) * from, x + Math.cos(a) * to * reach, y + Math.sin(a) * to * reach, k < 0.5 ? 2 : 1);
-          }
-          if (k < 0.4) {
-            ctx.fillStyle = '#ff8a2c';
-            pixelDisc(ctx, x, y, 9 * p.size);
-            ctx.fillStyle = '#fff6c0';
-            pixelDisc(ctx, x, y, 6 * p.size);
-          }
+          drawBurst(ctx, x, y, k, p.size, p.turn);
         } else if (p.kind === 'prize') {
           ctx.fillStyle = k < 0.5 ? '#ffffff' : '#ffe066';
           pixelRing(ctx, x, y, 10 + k * 34 * p.size, k < 0.4 ? 3 : 2, 1, k > 0.6 ? 14 : 0);

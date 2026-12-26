@@ -39,6 +39,9 @@ MATS = {
     'white':   ['#808090', '#b0b0c0', '#ffffff', '#ffffff', '#ffffff'],
     'cyan':    ['#083a5a', '#0c6aa8', '#38bdf8', '#7ad8ff', '#c8f0ff'],
     'maw':     ['#5a1030', '#a02050', '#e04070', '#ff80a8', '#ffc0d8'],
+    # The clubbers' own hair: skin until a look says otherwise, and no crest at all.
+    'crown':   ['#8a3a1a', '#c0683a', '#e8955e', '#f6b98a', '#ffd9bd'],
+    'crest':   ['#120a16', '#c02878', '#c02878', '#ff5cb0', '#ff5cb0'],
     'red2':    ['#5a1208', '#a02c10', '#e05a1c', '#ff8a3a', '#ffc890'],
 }
 
@@ -53,6 +56,7 @@ class G:
     def __init__(s, w, h):
         s.w, s.h = w, h
         s.c = [[None] * w for _ in range(h)]
+        s.warp = None   # moves the corners of planes and lines, to turn a drawing a little
     def put(s, x, y, cell):
         x, y = int(x), int(y)
         if 0 <= x < s.w and 0 <= y < s.h: s.c[y][x] = cell
@@ -76,6 +80,7 @@ class G:
                 if (x + dx, y + dy) not in cells: s.put(x + dx, y + dy, INK)
     def poly(s, pts, mat, tone=2, ink=False):
         """One flat plane, with a line round it when it is a part of its own."""
+        if s.warp: pts = [s.warp(*p) for p in pts]
         cells = s.inside(pts)
         if ink: s.edge(cells)
         for (x, y) in cells: s.put(x, y, (mat, tone))
@@ -119,6 +124,7 @@ class G:
     def dots(s, pts, mat, tone):
         for x, y in pts: s.put(x, y, (mat, tone))
     def line(s, x0, y0, x1, y1, mat, tone, w=1):
+        if s.warp: (x0, y0), (x1, y1) = s.warp(x0, y0), s.warp(x1, y1)
         n = int(max(abs(x1 - x0), abs(y1 - y0))) or 1
         for i in range(n + 1):
             x, y = round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n)
@@ -134,7 +140,7 @@ def add(name, g, at=None, order=None):
 
 def inks(skin='skin', hair='hair'):
     return {'o': INK, 'H': (hair, 3), 'h': (hair, 2), 'j': (hair, 1), 'S': (skin, 3), 's': (skin, 2), 'd': (skin, 1), 'D': (skin, 0),
-            'L': (skin, 4), 'w': ('white', 2), 'W': ('white', 2), 'v': ('white', 1), 'e': ('ink', 1), 'b': ('ink', 2), 'm': ('red', 0), 'r': ('red', 3)}
+            'C': ('crown', 3), 'c': ('crown', 2), 'k': ('crown', 1), 'x': ('crest', 0), 'z': ('crest', 1), 'X': ('crest', 3), 'Y': ('crest', 2), 'L': (skin, 4), 'w': ('white', 2), 'W': ('white', 2), 'v': ('white', 1), 'e': ('ink', 1), 'b': ('ink', 2), 'm': ('red', 0), 'r': ('red', 3)}
 def straight(w0, w1=None): return [(0, w0, w0), (1, w0 if w1 is None else w1, w0 if w1 is None else w1)]
 
 # ------------------------------------------------------------ the contestant
@@ -266,18 +272,29 @@ def trunk(p, hip, neck, wide, deep, waist, mat, extra=None):
         if extra: extra(a, b, w)
     p.add(p.depth(((hip[0] + neck[0]) / 2, 0, 0)), draw)
 
-def barrel(p, f, z):
-    """Along the gun. Pointed straight up or down the screen it is drawn longer than the floor plan has it, over one shoulder, or the body would hide it."""
-    flat = abs(math.sin(p.a)) > 0.9
-    return p.px((f * 1.3 if flat else f, (4.4 if p.a < 0 else -3.8) if flat else 1.2, z))
+# The gun is laid straight along the aim *on the screen*, through the one line
+# a round is drawn on, so the tracer always leaves the muzzle; only its length
+# is foreshortened. render.ts draws a round GUN_UP pixels above the feet.
+GUN_UP = 19
+GUN_LONG = {'e': 1.0, 'se': 0.78, 's': 0.43, 'ne': 0.84, 'n': 0.94}
+def barrel(heading, f, up=0):
+    a = math.radians(HEADINGS[heading]); k = f * GUN_LONG[heading]
+    return 40 + math.cos(a) * k, 52 - GUN_UP + math.sin(a) * k - up
+
+def hold(p, pt, z):
+    """The joint at height `z` that is seen at a point of the picture, for a hand to be put there."""
+    x, y = pt[0] - p.at[0], (pt[1] - p.at[1] + z * 0.92) / 0.62
+    return x * math.cos(p.a) + y * math.sin(p.a), -x * math.sin(p.a) + y * math.cos(p.a), z
 
 def player(heading, frame):
     """Three and a half heads tall in a runner's crouch, both hands on the gun."""
     idle = frame < 0
-    g = G(80, 72); p = Pose(g, heading, (40, 52))
+    # Firing up the screen he leans out to the left of the gun, or his own head would hide it.
+    g = G(80, 72); p = Pose(g, heading, (40 - {'n': 6, 'ne': 2}.get(heading, 0), 52))
     dip = 0 if idle else (0.9 if frame % 2 else 0)
     hip, neck = (-0.5, 0, 16.5 - dip), (2.6 if not idle else 1.6, 0, 29.5 - dip)
-    stride(p, max(0, frame), hip, 8.6, 8.4, 6.4, 5, 2.5, 'jeans', 'white', idle=idle)
+    # Head on, the legs are planted wide either side of the gun.
+    stride(p, max(0, frame), hip, 8.6, 8.4, 6.4, 5, {'s': 4.3, 'n': 3.4}.get(heading, 2.9), 'jeans', 'white', idle=idle)
     twist = 0 if idle else math.cos((frame / STRIDE) * 2 * math.pi + 0.4) * 0.8
     def shirt(a, b, w):
         # Belt, and the numbers of a contestant on his back.
@@ -287,9 +304,13 @@ def player(heading, frame):
         if heading == 'n': g.stamp(['W.WWW', 'W.W.W', 'W.W.W', 'W.W.W', 'W.WWW'], round(a[0]) - 3, round(a[1]) + 4, inks())
         if heading == 'ne': g.stamp(['WWW', 'W.W', 'W.W', 'WWW'], round(a[0]) - 4, round(a[1]) + 5, inks())
     trunk(p, hip, neck, 6.9, 4.7, 0.72, 'shirt', shirt)
-    gz, lead = 21 - dip, 11
-    # The arms: a sleeve to the elbow, bare below it.
-    for side, hand in ((-1, (lead + 1, {'n': 3, 's': -4.4}.get(heading, -0.4), gz)), (1, (4.5, {'n': 4.6, 's': -3}.get(heading, 1.6), gz - 0.6))):
+    gz = 21 - dip
+    # The arms: a sleeve to the elbow, bare below it; the left hand under the barrel, the right at the grip.
+    fore, grip = {'e': (12, 4.5), 'se': (11, 3), 's': (13, 1), 'ne': (12, 3), 'n': (13, 2)}[heading]
+    side_of = {'s': 3.4, 'n': 2.4}.get(heading, 0)
+    for side, f in ((-1, fore), (1, grip)):
+        x, y = barrel(heading, f, -1 if heading == 'e' else 0)
+        hand = hold(p, (x + (side_of if heading == 'n' else -side_of) * side, y), gz)
         sh = (neck[0] - 0.6 + twist * side, side * 6.2, neck[2] - 2.4)
         elbow = bend(sh, hand, 7, 7.6, (-0.4, side * 1.0, -0.7))
         half = tuple((sh[i] * 0.42 + elbow[i] * 0.58) for i in range(3))
@@ -300,14 +321,21 @@ def player(heading, frame):
             x, y = p.px(hand); g.rect(x - 2, y - 2, x + 1, y + 1, 'ink'); g.rect(x - 1, y - 1, x + 1, y + 1, 'skin', 3)
         p.add(p.depth(elbow) * 0.6 + p.depth(hand) * 0.4 + 0.5, arm)
     def gun():
-        at = lambda f, z=0: barrel(p, f, gz + z)
+        at = lambda f, up=0: barrel(heading, f, up)
+        fat = 1.2 if heading == 's' else 1
         g.slabs([(at(-3), at(3.5), straight(2.2, 2.6), 'gold')])
-        g.slabs([(at(8, -1), at(9.5, -5), straight(1.6, 1.5), 'dark')])
-        g.slabs([(at(2), at(14), straight(3, 3), 'steel'), (at(14), at(25), straight(2, 2), 'steel')])
+        if heading in ('e', 'se', 'ne'): g.slabs([(at(8, -1), at(9.5, -5), straight(1.6, 1.5), 'dark')])
+        g.slabs([(at(2), at(14), straight(3 * fat), 'steel'), (at(14), at(25), straight(2 * fat, 2.2 * fat), 'steel')])
+        if heading == 's':
+            # Nearly end on: the slots close up and the bore shows.
+            x, y = at(25); x, y = round(x), round(y)
+            g.rect(x - 4, y - 3, x + 3, y + 1, 'ink'); g.rect(x - 3, y - 2, x + 2, y, 'steel', 4); g.rect(x + 2, y - 2, x + 2, y, 'steel', 2)
+            g.rect(x - 1, y - 1, x, y, 'ink'); x, y = at(6); g.rect(x - 1, y - 1, x, y + 2, 'dark', 1)
+            return
         g.slabs([(at(23.6), at(26.5), straight(2.8, 2.8), 'dark')])
         for f in (16, 18.5, 21): x, y = at(f); g.put(x, y, INK)
         x, y = at(6, 2.6); x1, y1 = at(12, 2.6); g.line(x, y, x1, y1, 'dark', 1)
-    p.add(p.depth((9, 1.2, 0)) * 0.6 - 0.2, gun)
+    p.add({'e': 0.6, 'se': 12, 's': 14, 'ne': -8, 'n': -9}[heading], gun)
     head = PLAYER_HEADS[('e', 'se', 's', 'ne', 'n').index(heading)]
     def cap():
         x, y = p.px((neck[0] + 1.3, 0, neck[2] + 5.4)); g.stamp(head, round(x) - 5, round(y) - 6, inks())
@@ -316,7 +344,7 @@ def player(heading, frame):
     return g, (40, 52)
 MUZZLE = {}
 for h in HEADINGS:
-    q = barrel(Pose(None, h, (0, 0)), 26.5, 21); MUZZLE[h] = (round(q[0]), round(q[1]))
+    q = barrel(h, 26.5); MUZZLE[h] = (round(q[0] - 40), round(q[1] - 52))
     for f in range(-1, STRIDE): add(f'PLAYER_{h}_{f + 1}', *player(h, f))
 
 def player_down():
@@ -332,56 +360,69 @@ def player_down():
 add('PLAYER_DOWN', player_down())
 
 # ------------------------------------------------------------ clubbers
+# Two rows of crest stand over the skull, and the crown has letters of its own
+# (C lit, c mid, k dark), so one drawing is a bald head, a cropped one or a
+# mohawk by its palette alone (`GRUNT_LOOKS` in the module this writes).
 THUG_SIDE = [
-    '..oooo..',
-    '.oLSSso.',
-    'oLSSsSSo',
-    'osSsbbbo',
-    'odssbbbo',
-    'ossdSSSo',
-    '.oddwwo.',
-    '..odsso.',
-    '...ooo..']
+    '.xxxxxx..',
+    '.xXXYYxx.',
+    '..zzzzYx.',
+    '.oCCCco..',
+    'oCCCcSSo.',
+    'okcCbbbo.',
+    'odksbbbo.',
+    'ossdSSSo.',
+    '.oddwwo..',
+    '..odsso..',
+    '...ooo...']
 THUG_FRONT34 = [
-    '..oooo..',
-    '.oLSSso.',
-    'oLSSssso',
-    'oSbbsbbo',
-    'osbbSbbo',
-    'odsSSsso',
-    '.odwwwo.',
-    '..odddo.',
-    '...ooo..']
+    '...xxx...',
+    '..xXYx...',
+    '..ozzo...',
+    '.oCCCco..',
+    'oCCCccco.',
+    'okbbsbbo.',
+    'osbbSbbo.',
+    'odsSSsso.',
+    '.odwwwo..',
+    '..odddo..',
+    '...ooo...']
 THUG_FRONT = [
-    '..oooo..',
-    '.oLSSso.',
-    'oLSSssso',
-    'obbbbbbo',
-    'osbbSbbo',
-    'odsSSsdo',
-    '.owwwwo.',
-    '..oddo..',
-    '...oo...']
+    '...xx....',
+    '..xXYx...',
+    '..ozzo...',
+    '.oCCCco..',
+    'oCCCccko.',
+    'obbbbbbo.',
+    'osbbSbbo.',
+    'odsSSsdo.',
+    '.owwwwo..',
+    '..oddo...',
+    '...oo....']
 THUG_BACK34 = [
-    '..oooo..',
-    '.oLSSso.',
-    'oLSSssso',
-    'obbbbsso',
-    'oSssssdo',
-    'osssdsdo',
-    '.oddddo.',
-    '..odDo..',
-    '...oo...']
+    '...xxx...',
+    '..xXYYx..',
+    '..ozzzo..',
+    '.oCCXYco.',
+    'oCCCXYcko',
+    'oCCcXYSso',
+    'oCcckYsbo',
+    'okckksSdo',
+    '.oksSsdo.',
+    '..oSsdo..',
+    '..oSsdo..']
 THUG_BACK = [
-    '..oooo..',
-    '.oLSSso.',
-    'oLSSssso',
-    'obbbbbbo',
-    'osssssdo',
-    'osdssddo',
-    '.odssdo.',
-    '..oDDo..',
-    '...oo...']
+    '...xxx...',
+    '..xXYYx..',
+    '..ozzzo..',
+    '.oCCXYco.',
+    'oCCCXYcko',
+    'oCCcXYcko',
+    'sCccXYkkd',
+    'okcckYkko',
+    '.okSssko.',
+    '..oSsdo..',
+    '..oSsdo..']
 THUGS = [THUG_SIDE, THUG_FRONT34, THUG_FRONT, THUG_BACK34, THUG_BACK]
 def grunt(heading, frame):
     """Shoulders first, head down, one hand clawing ahead and the club coming over."""
@@ -390,12 +431,13 @@ def grunt(heading, frame):
     hip, neck = (-2.2, 0, 13.6 - dip), (4.4, 0, 23 - dip)
     stride(p, frame, hip, 7.4, 7.2, 6.6, 4.6, 2.3, 'dark', 'steel', 0.86)
     swing = math.cos((frame / STRIDE) * 2 * math.pi + 0.4)
+    away = heading in ('n', 'ne')
     def jacket(a, b, w):
         x, y = b; n = w(0.7); g.rect(x - n, y, x + n - 1, y, 'ink')
         if heading in ('n', 'ne'): x, y = a; g.rect(x - 2, y + 4, x + 1, y + 7, 'dark', 1); g.rect(x - 2, y + 4, x + 1, y + 4, 'gold', 3)
     trunk(p, hip, neck, 6.6, 5.2, 0.66, 'green', jacket)
     # the free arm reaches
-    sh = (neck[0] - 1, -5.8, neck[2] - 1.8); hand = (10.5 + swing * 1.6, -4.6, 15.5 + swing)
+    sh = (neck[0] - 1, -5.8, neck[2] - 1.8); hand = (10.5 + swing * 1.6, -9.4 if heading == 'n' else -7 if heading in ('ne', 's') else -4.6, 15.5 + swing)
     el = bend(sh, hand, 6, 6.4, (-0.3, -0.8, -0.8)); half = tuple(sh[i] * 0.4 + el[i] * 0.6 for i in range(3))
     def reach():
         g.slabs([(p.px(half), p.px(el), straight(1.7, 1.6), 'skin'), (p.px(el), p.px(hand), straight(1.6, 1.4), 'skin')])
@@ -404,10 +446,10 @@ def grunt(heading, frame):
     p.add(p.depth(el), reach)
     # the club arm: up over the shoulder and forward with every other step
     lift = 0.5 - swing * 0.5
-    sh2 = (neck[0] - 1.4, 5.8, neck[2] - 1.8); hand2 = (4.6 + lift * 2.6, 8.2, 25 - lift * 6)
-    el2 = bend(sh2, hand2, 5.6, 5.6, (-0.6, 0.9, -0.5)); half2 = tuple(sh2[i] * 0.4 + el2[i] * 0.6 for i in range(3))
+    sh2 = (neck[0] - 1.4, 5.8, neck[2] - 1.8); hand2 = (4.6 + lift * 2.6, {'n': 12.4, 'ne': 11.5, 's': 10.5}.get(heading, 8.2), (23 if away else 25) - lift * 6)
+    el2 = bend(sh2, hand2, *((6.4, 6.4, (-0.5, 1, -0.9)) if away else (5.6, 5.6, (-0.6, 0.9, -0.5)))); half2 = tuple(sh2[i] * 0.4 + el2[i] * 0.6 for i in range(3))
     ang = 1.95 - lift * 1.3
-    tip = (hand2[0] + math.cos(ang) * 14, hand2[1] - 0.6, hand2[2] + math.sin(ang) * 14)
+    tip = (hand2[0] + math.cos(ang) * 14, hand2[1] + ({'n': 5, 'ne': 4, 's': 2 + lift * 8}.get(heading, -0.6)), hand2[2] + math.sin(ang) * 14)
     butt = (hand2[0] - math.cos(ang) * 2.4, hand2[1], hand2[2] - math.sin(ang) * 2.4)
     def club():
         g.slabs([(p.px(butt), p.px(tip), [(0, 1, 1), (0.4, 1.3, 1.3), (0.75, 2.1, 2.1), (1, 2, 2)], 'gold')])
@@ -417,12 +459,12 @@ def grunt(heading, frame):
     p.add(p.depth(hand2) + (2 if heading in ('e', 'se', 's') else 0), club)
     head = THUGS[('e', 'se', 's', 'ne', 'n').index(heading)]
     def face():
-        x, y = p.px((neck[0] + 2.6, 0, neck[2] + 2.8)); g.stamp(head, round(x) - 4, round(y) - 5, inks())
+        x, y = p.px((neck[0] + (1.2 if away else 2.6), 0, neck[2] + (4.4 if away else 2.8))); g.stamp(head, round(x) - 4, round(y) - 7, inks())
     p.add(p.depth((neck[0], 0, 0)) + (1.8 if heading in ('s', 'se', 'e') else 0.4), face)
     p.finish()
     return g, (40, 50)
 for h in HEADINGS:
-    for f in range(STRIDE): add(f'GRUNT_{h}_{f}', *grunt(h, f), order=['green', 'skin', 'dark', 'gold'])
+    for f in range(STRIDE): add(f'GRUNT_{h}_{f}', *grunt(h, f), order=['green', 'skin', 'crown', 'crest', 'dark', 'gold'])
 
 # ------------------------------------------------------------ orbs: faceted drones, not balls
 def orb(state, frame):
@@ -563,33 +605,43 @@ MUTOID_HEAD = [
     '.........oooodddddooo.........',
     '.............ooooo............']
 def mutoid(hurt=False):
+    """Seated to the waist in his tank, seen from above and in front, his trunk turned a little to one side."""
     g = G(108, 138); C = 54
     M = lambda pts: [(108 - x, y) for x, y in pts]
-    # the tank he is bolted to: tracks, skirt, exhausts, headlamps
-    g.poly([(14, 104), (94, 104), (100, 116), (100, 132), (94, 137), (14, 137), (8, 132), (8, 116)], 'dark', 1, True)
-    for x in range(12, 98, 7):
-        g.rect(x, 121, x + 4, 135, 'dark', 3); g.rect(x, 121, x + 4, 122, 'dark', 4); g.rect(x, 134, x + 4, 135, 'dark', 2)
-    g.poly([(10, 108), (98, 108), (101, 119), (7, 119)], 'steel', 2, True); g.poly([(10, 108), (98, 108), (99, 111), (9, 111)], 'steel', 4)
-    g.poly([(8, 116), (100, 116), (101, 119), (7, 119)], 'steel', 1)
-    for x in range(14, 98, 10): g.rect(x, 113, x + 1, 114, 'dark', 1); g.put(x, 113, ('steel', 4))
-    g.poly([(20, 92), (88, 92), (94, 107), (14, 107)], 'steel', 2, True); g.poly([(20, 92), (88, 92), (89, 95), (19, 95)], 'steel', 4)
-    g.poly([(76, 95), (89, 95), (94, 107), (80, 107)], 'steel', 1)
-    g.plate(40, 98, 67, 112, 'dark', 2)
-    for i, x in enumerate(range(42, 66, 6)): g.poly([(x + 3, 100), (x + 6, 100), (x + 3, 111), (x, 111)], 'yellow', 3 if i < 2 else 2)
-    for side in (0, 1):
-        x = 1 if side == 0 else 93
-        g.plate(x, 101, x + 13, 110, 'steel', 2); g.plate(x + (0 if side == 0 else 10), 98, x + (3 if side == 0 else 13), 113, 'dark')
-        g.rect(x + 5, 104, x + 8, 107, 'ink'); g.rect(x + 6, 105, x + 7, 106, 'red', 3)
-        lx = 24 if side == 0 else 78
-        g.rect(lx - 1, 98, lx + 6, 105, 'ink'); g.rect(lx, 99, lx + 5, 104, 'yellow', 3); g.rect(lx, 99, lx + 2, 101, 'white', 2); g.rect(lx, 104, lx + 5, 104, 'yellow', 1)
+    # the treads: a top that runs back and a front that drops to the floor
+    for flip in (False, True):
+        F = M if flip else (lambda p: p)
+        d = 1 if flip else 0
+        g.poly(F([(9, 78), (28, 78), (26, 117), (1, 117)]), 'dark', 3 - d, True); g.poly(F([(1, 117), (26, 117), (26, 136), (4, 136), (1, 131)]), 'dark', 1, True)
+        for i, y in enumerate(range(81, 117, 6)):                                # cleats on the top
+            x = 9 - (y - 78) * 0.2
+            g.poly(F([(x + 1, y), (27, y), (27, y + 3), (x + 0.5, y + 3)]), 'dark', 4 - d); g.poly(F([(x + 1, y + 3), (27, y + 3), (27, y + 4), (x + 1, y + 4)]), 'dark', 0)
+        for y in range(119, 136, 6):
+            g.poly(F([(3, y), (24, y), (24, y + 3), (3, y + 3)]), 'dark', 3 - d); g.poly(F([(3, y), (24, y), (24, y + 1), (3, y + 1)]), 'steel', 1)
+    # the deck, a lid of steel with the hatch he sits in, and exhausts at the back of it
+    for x in (31, 73): g.plate(x, 72, x + 5, 86, 'dark', 1); g.rect(x + 1, 73, x + 4, 74, 'ink')
+    g.poly([(27, 82), (81, 82), (86, 108), (22, 108)], 'steel', 3, True); g.poly([(27, 82), (34, 82), (30, 108), (22, 108)], 'steel', 4)
+    g.poly([(76, 82), (81, 82), (86, 108), (79, 108)], 'steel', 2)
+    for x, y in ((29, 85), (77, 85), (26, 104), (80, 104)): g.rect(x, y, x + 1, y + 1, 'dark', 1)
+    g.poly([(56, 84), (81, 84), (85, 102), (62, 106), (50, 104)], 'steel', 1)    # the shade he throws on it
+    g.poly([(29, 90), (36, 84), (72, 84), (79, 90), (77, 98), (68, 104), (40, 104), (31, 98)], 'dark', 2, True); g.poly([(32, 90), (38, 86), (70, 86), (76, 90), (74, 97), (66, 101), (42, 101), (34, 97)], 'ink', 2)
+    # the bow falling away under it: lamps, the hazard plate, a ram with teeth
+    g.poly([(22, 108), (86, 108), (90, 122), (18, 122)], 'steel', 2, True); g.poly([(22, 108), (86, 108), (87, 110), (21, 110)], 'steel', 4); g.poly([(76, 110), (87, 110), (90, 122), (80, 122)], 'steel', 1)
+    g.plate(42, 111, 65, 120, 'dark', 1)
+    for i, x in enumerate(range(43, 65, 6)): g.poly([(x + 3, 112), (x + 6, 112), (x + 3, 120), (x, 120)], 'yellow', 3 if i < 2 else 2)
+    for x in (28, 73): g.rect(x - 1, 111, x + 7, 119, 'ink'); g.rect(x, 112, x + 6, 118, 'yellow', 3); g.rect(x, 112, x + 3, 114, 'white', 2); g.rect(x, 118, x + 6, 118, 'yellow', 1)
+    g.poly([(18, 122), (90, 122), (88, 130), (20, 130)], 'red', 2, True); g.poly([(18, 122), (90, 122), (90, 124), (18, 124)], 'red', 3); g.poly([(20, 128), (88, 128), (88, 130), (20, 130)], 'red', 1)
+    for x in range(22, 86, 9): g.poly([(x, 129), (x + 7, 129), (x + 3.5, 137)], 'steel', 4 if x < 60 else 3, True)
+    # a quarter turn of the trunk: its middle is carried round, its edges stay
+    g.warp = lambda x, y: (x + 5 * max(0, math.cos((x - C) / 40 * math.pi / 2)) if abs(x - C) < 40 else x, y)
     # torso: lats, then the wall of the belly
     g.poly([(24, 38), (84, 38), (86, 56), (76, 94), (32, 94), (22, 56)], 'green', 2, True)
     g.poly([(24, 38), (36, 38), (34, 60), (38, 94), (32, 94), (22, 56)], 'green', 3)
     g.poly([(72, 60), (84, 38), (86, 56), (76, 94), (66, 94)], 'green', 1); g.poly([(80, 60), (86, 56), (76, 94), (73, 94)], 'green', 0)
     for i, y in enumerate((68, 76, 84)):                                         # the belly in blocks
         w = 13 - i
-        g.poly([(C - w, y), (C - 1, y + 1), (C - 1, y + 7), (C - w + 1, y + 6)], 'green', 3, True); g.rect(C - w + 1, y, C - 3, y + 1, 'green', 4)
-        g.poly([(C + 1, y + 1), (C + w, y), (C + w - 1, y + 6), (C + 1, y + 7)], 'green', 2, True); g.rect(C + 3, y + 6, C + w - 3, y + 6, 'green', 0)
+        g.poly([(C - w, y), (C - 1, y + 1), (C - 1, y + 7), (C - w + 1, y + 6)], 'green', 3, True); g.line(C - w + 1, y, C - 3, y, 'green', 4); g.line(C - w + 1, y + 1, C - 3, y + 1, 'green', 4)
+        g.poly([(C + 1, y + 1), (C + w, y), (C + w - 1, y + 6), (C + 1, y + 7)], 'green', 2, True); g.line(C + 3, y + 6, C + w - 3, y + 6, 'green', 0)
     for i, y in enumerate((66, 72, 78)):                                         # ribs down the flanks
         g.line(30 + i, y, 37 + i, y + 4, 'green', 1); g.line(78 - i, y, 71 - i, y + 4, 'green', 0)
     # pectorals, each a slab with a lit top and a hard shadow under it
@@ -598,7 +650,13 @@ def mutoid(hurt=False):
         t = 1 if flip else 0
         g.poly(F([(27, 46), (52, 46), (53, 62), (44, 68), (32, 66), (26, 57)]), 'green', 3 - t, True)
         g.poly(F([(29, 47), (50, 47), (46, 52), (31, 53)]), 'green', 4 - t); g.poly(F([(27, 58), (33, 63), (44, 64), (53, 58), (53, 62), (44, 68), (32, 66)]), 'green', 1 - t)
-    # arms: deltoid, biceps, forearm in a riveted cuff, fist
+    # the near half of the hatch, over his waist
+    g.poly([(31, 88), (54, 91), (77, 88), (76, 97), (32, 97)], 'green', 0)
+    g.warp = None
+    g.poly([(27, 89), (32, 90), (35, 96), (43, 99), (65, 99), (73, 96), (76, 90), (81, 89), (80, 99), (69, 106), (39, 106), (28, 99)], 'steel', 3, True)
+    g.poly([(27, 89), (32, 90), (35, 96), (43, 99), (65, 99), (64, 101), (42, 101), (33, 98)], 'steel', 4); g.poly([(76, 90), (81, 89), (80, 99), (69, 106), (60, 106), (72, 99)], 'steel', 1)
+    for x, y in ((31, 98), (40, 102), (52, 102), (65, 102), (75, 98)): g.rect(x, y, x + 1, y + 1, 'dark', 1)
+    # arms: deltoid, biceps, forearm in a riveted cuff, fist on a lever
     for flip in (False, True):
         F = (lambda x, y: (108 - x, y)) if flip else (lambda x, y: (x, y))
         cut = lambda c: [(t, r, l) for t, l, r in c] if flip else c
@@ -611,6 +669,10 @@ def mutoid(hurt=False):
         x0, x1 = (2, 19) if not flip else (88, 105)
         g.plate(x0, 78, x1, 86, 'steel', 2)
         for x in range(x0 + 2, x1, 5): g.rect(x, 81, x + 1, 82, 'dark', 1)
+        lx = 9 if not flip else 94                                                # the lever, in its rubber boot
+        g.poly([F(3, 119), F(6, 111), F(16, 111), F(19, 119)], 'steel', 3 - flip, True)
+        for i, y in enumerate((110, 113)): g.plate(lx - 1 - i, y, lx + 5 + i, y + 2, 'dark')
+        g.rect(lx, 100, lx + 4, 110, 'ink'); g.rect(lx + 1, 100, lx + 3, 109, 'steel', 3); g.rect(lx + 1, 100, lx + 1, 109, 'steel', 4)
         # the fist: four knuckles, a thumb across them
         g.poly([F(2, 88), F(20, 88), F(21, 97), F(18, 103), F(5, 103), F(1, 97)], 'skin', 2, True)
         for i in range(4):
@@ -619,6 +681,7 @@ def mutoid(hurt=False):
         x = 9 if not flip else 88
         g.rect(x, 89, x + 10, 92, 'skin', 3 if not flip else 1); g.rect(x, 93, x + 10, 93, 'skin', 0)
     # trapezius, collar, emblem on its chains
+    g.warp = lambda x, y: (x + 4 * max(0, math.cos((x - C) / 40 * math.pi / 2)) if abs(x - C) < 40 else x, y)
     g.both([(34, 38), (44, 26), (54, 26), (54, 44), (32, 44)], 'skin', 2, True)
     g.line(47, 32, 52, 43, 'skin', 0); g.line(60, 32, 55, 43, 'skin', 0)
     g.poly([(18, 38), (32, 37), (46, 42), (62, 42), (76, 37), (90, 38), (87, 46), (66, 50), (42, 50), (21, 46)], 'steel', 2, True)
@@ -627,13 +690,14 @@ def mutoid(hurt=False):
     for x in (24, 32, 74, 82): g.rect(x, 42, x + 2, 44, 'ink'); g.put(x, 42, ('steel', 4))
     g.poly([(44, 47), (64, 47), (64, 56), (54, 66), (44, 56)], 'dark', 2, True)
     g.poly([(46, 49), (62, 49), (54, 63)], 'red', 2); g.poly([(46, 49), (62, 49), (54, 53)], 'red', 4); g.poly([(54, 53), (62, 49), (54, 63)], 'red', 1)
+    g.warp = None
     ink = inks(); ink['r'] = ('red', 2); ink['b'] = ('red', 3)
     ink['r'] = ('red', 2)
     head = [r.replace('rrw', 'bbw').replace('wrr', 'wbb') for r in MUTOID_HEAD]
-    g.stamp(head, 39, 0, ink)
-    for x in range(64, 68):                                                         # stitches over the ear
+    g.stamp(head, 42, 0, ink)
+    for x in range(67, 71):                                                         # stitches over the ear
         if x % 2: g.rect(x - 4, 5, x - 4, 9, 'red', 1)
-    g.line(59, 7, 64, 7, 'red', 0)
+    g.line(62, 7, 67, 7, 'red', 0)
     if hurt:
         # hide torn off the frame underneath: struts, cable, blood at the edges
         for pts, bars in (([(29, 50), (40, 48), (44, 55), (40, 66), (31, 63)], (52, 57, 62)), ([(64, 66), (74, 62), (78, 72), (72, 86), (64, 80)], (67, 72, 77)), ([(10, 50), (18, 46), (20, 60), (13, 66)], (51, 56, 61))):
@@ -644,9 +708,9 @@ def mutoid(hurt=False):
                     if y in (y0, y0 + 1): g.put(x, y, ('steel', 4 if y == y0 else 2))
             for x, y in inner:
                 if x == min(p[0] for p in pts) + 5: g.put(x, y, ('red', 3))
-        for x, y, n in ((33, 64, 6), (38, 67, 9), (68, 86, 7), (74, 80, 10), (15, 66, 6), (47, 20, 7), (62, 18, 5)): g.rect(x, y, x + 1, y + n, 'red', 1); g.put(x, y + n, ('red', 3))
-        g.line(43, 4, 47, 12, 'red', 1, 2); g.line(47, 12, 45, 17, 'red', 1, 2)
-        for x in (52, 58): g.rect(x, 23, x + 2, 24, 'ink')                          # teeth gone
+        for x, y, n in ((33, 64, 6), (38, 67, 9), (68, 86, 7), (74, 80, 10), (15, 66, 6), (50, 20, 7), (65, 18, 5)): g.rect(x, y, x + 1, y + n, 'red', 1); g.put(x, y + n, ('red', 3))
+        g.line(46, 4, 50, 12, 'red', 1, 2); g.line(50, 12, 48, 17, 'red', 1, 2)
+        for x in (55, 61): g.rect(x, 23, x + 2, 24, 'ink')                          # teeth gone
     return g
 add('MUTOID', mutoid()); add('MUTOID_HURT', mutoid(True))
 
@@ -673,6 +737,7 @@ def scarface(mode):
     g.poly([at(math.pi / 8 + i * math.pi / 4, 37) for i in range(8)], 'dark', 0, True)
     # skull: brow, cheekbones, a jaw like a shovel
     g.both([(50, 15), (35, 17), (25, 27), (21, 42), (24, 56), (30, 66), (31, 76), (40, 84), (50, 85)], 'olive', 2, True)
+    g.rect(49, 16, 50, 84, 'olive', 1)                                             # one face, not two halves with a line between
     g.poly([(50, 15), (36, 17), (26, 27), (23, 38), (40, 34), (50, 35)], 'olive', 3); g.poly([(47, 16), (36, 19), (29, 27), (40, 25)], 'olive', 4)
     g.poly([(64, 17), (75, 28), (79, 42), (76, 56), (70, 66), (66, 60), (71, 44)], 'olive', 0)
     for y in (22, 27): g.line(37, y, 47, y + 1, 'olive', 1); g.line(53, y + 1, 63, y, 'olive', 0)     # furrows
@@ -715,50 +780,65 @@ def scarface(mode):
         rim = [(21, 34), (23, 26), (28, 21), (31, 26), (36, 22), (41, 27), (46, 23), (50, 27), (55, 22), (60, 27), (65, 22), (69, 26), (73, 21), (77, 27), (79, 34), (53, 36), (50, 38), (47, 36)]
         g.poly(rim, 'olive', 2, True); g.poly(rim[:7] + [(47, 33), (24, 31)], 'olive', 3)
         for x in (25, 33, 43, 52, 62, 70): g.rect(x, 27, x + 1, 30 + x % 4, 'red', 2)
-        g.rect(14, 24, 19, 27, 'dark', 2); g.rect(82, 22, 86, 26, 'dark', 2)
         for x0, y0, x1, y1 in ((22, 25, 14, 14), (24, 22, 21, 10), (77, 25, 86, 13), (75, 22, 80, 9)): g.line(x0, y0, x1, y1, 'ink', 2, 2); g.rect(x1, y1, x1 + 1, y1 + 1, 'yellow', 3)      # torn cable
         for x, y in ((40, 48), (61, 48)): g.rect(x, y, x + 1, y + 12, 'red', 2)
     return g
 for m in ('calm', 'rage', 'hurt'): add(f'SCARFACE_{m.upper()}', scarface(m))
 
-# ------------------------------------------------------------ Cobra Death: plated, horned, angular
-def cobra_seg():
-    g = G(48, 48); C = 24
-    at = lambda a, r: (C + math.cos(a) * r, C + math.sin(a) * r)
-    for i in range(8):                                                             # thorns
-        a = i * math.pi / 4; t = 3 if math.cos(a + 2.25) > 0 else 1
-        g.poly([at(a - 0.24, 17), at(a, 23.5), at(a + 0.24, 17)], 'purple', t, True)
-    ring = [at(math.pi / 8 + i * math.pi / 4, 19.5) for i in range(8)]; mid = [at(math.pi / 8 + i * math.pi / 4, 12) for i in range(8)]
-    g.edge(g.inside(ring))
-    for i in range(8):
-        a = math.pi / 4 * (i + 1); g.poly([ring[i], ring[(i + 1) % 8], mid[(i + 1) % 8], mid[i]], 'cgreen', tone_of(math.cos(a + 2.25) * 0.95))
-    for p, q in zip(ring, mid): g.line(*p, *q, 'ink', 2)
-    g.poly(mid, 'cgreen', 2, True); g.poly([mid[4], mid[5], mid[6], (C, C), mid[3]], 'cgreen', 3)
-    g.poly([(24, 15), (32, 24), (24, 33), (16, 24)], 'purple', 2, True); g.poly([(24, 15), (24, 24), (16, 24)], 'purple', 4); g.poly([(32, 24), (24, 33), (24, 24)], 'purple', 1)
+# ------------------------------------------------------------ Cobra Death: a plated hooded snake, seen from above
+# Head and body both face right, to be turned along the way they are going, so
+# they are lit alike on either flank: bright along the spine, dark at the edge.
+def cobra_seg(kind, wide=1.0, tip=False):
+    """One scale of the back. The next one forward lies over its front, so what shows is the rear fifteen pixels."""
+    g = G(46, 48); C = 24
+    y = lambda d: C + d * wide
+    def two(pts, mat, tone, ink=False):
+        for k in (-1, 1): g.poly([(x, y(d * k)) for x, d in pts], mat, tone, ink)
+    if wide > 0.6: two([(13, 15), (3, 23.5), (22, 18)], 'purple', 3, True)                     # a spine off each flank
+    back = [(0 if tip else 5, 0), (10, 11), (15, 19), (40, 19), (40, -19), (15, -19), (10, -11)]
+    g.poly([(x, y(d)) for x, d in back], 'cgreen', 2, True)
+    two([(10, 11), (15, 19), (40, 19), (40, 13), (17, 13)], 'cgreen', 1)
+    two([(13, 15.6), (15, 19), (40, 19), (40, 16.5), (18, 16.5)], 'cgreen', 0)
+    g.poly([(5, C), (8, y(-6)), (40, y(-6)), (40, y(6)), (8, y(6))], 'cgreen', 3)              # the spine
+    two([(5, 0), (10, 11), (15, 19), (17, 19), (12.4, 11), (7.6, 0)], 'cgreen', 4 if kind == 'a' else 3)      # its lip
+    if kind == 'a': g.poly([(9, C), (15, y(-7)), (21, C), (15, y(7))], 'yellow', 2, True); g.poly([(9, C), (15, y(-7)), (21, C)], 'yellow', 3)
+    elif wide > 0.4:
+        g.poly([(10, C), (15, y(-3.6)), (40, y(-3.6)), (40, y(3.6)), (15, y(3.6))], 'purple', 2, True); g.poly([(10, C), (15, y(-3.6)), (40, y(-3.6)), (40, C)], 'purple', 3)
     return g
 def cobra_head():
-    g = G(60, 54); m = lambda pts: [(x, 54 - y) for x, y in pts]
-    def two(pts, mat, tone, ink=False): g.poly(m(pts), mat, max(0, tone - 1), ink); g.poly(pts, mat, tone, ink)
-    two([(0, 3), (16, 10), (20, 17), (8, 16)], 'yellow', 3, True)                    # horns swept back
-    two([(12, 2), (28, 8), (30, 14), (20, 13)], 'yellow', 3, True)
-    g.poly([(4, 27), (8, 14), (20, 7), (34, 8), (50, 17), (55, 22), (55, 32), (50, 37), (34, 46), (20, 47), (8, 40)], 'red', 2, True)     # hood
-    two([(4, 27), (8, 14), (20, 7), (26, 16), (14, 22)], 'red', 3); two([(20, 7), (34, 8), (40, 17), (26, 16)], 'red', 2, True)
-    g.poly([(20, 7), (34, 8), (36, 11), (23, 10)], 'red', 4); g.poly([(8, 14), (18, 8), (20, 11), (10, 17)], 'red', 4)
-    g.poly([(20, 47), (34, 46), (50, 37), (46, 36), (32, 42), (20, 43), (8, 37), (8, 40)], 'red', 0)
-    # plates down the middle of the skull
-    for x, w, t in ((6, 9, 2), (15, 10, 3), (25, 11, 3)):
-        g.poly([(x, 27), (x + 3, 21), (x + w, 20), (x + w + 2, 27), (x + w, 34), (x + 3, 33)], 'red2', t, True); g.poly([(x, 27), (x + 3, 21), (x + w, 20), (x + w + 1, 24), (x + 4, 25)], 'red2', 4)
-    # snout and open jaws
-    g.poly([(37, 18), (50, 19), (57, 23), (57, 31), (50, 35), (37, 36)], 'red', 3, True); g.poly([(37, 30), (57, 29), (57, 31), (50, 35), (37, 36)], 'red', 1)
-    g.poly([(47, 23), (58, 24), (58, 30), (47, 31)], 'maw', 1, True); g.poly([(51, 26), (60, 26), (60, 28), (51, 28)], 'maw', 3)
-    for y0, y1 in ((22, 26), (32, 28)):
-        g.poly([(50, y0), (54, y0), (53, y1)], 'white', 2) if y0 < y1 else g.poly([(50, y0), (54, y0), (53, y1)], 'white', 1)
-        g.poly([(55, y0 + (1 if y0 < y1 else -1)), (58, y0 + (1 if y0 < y1 else -1)), (57, y1)], 'white', 2)
-    # eyes: slits under a ridge
-    for y in (15, 35):
-        g.poly([(35, y), (45, y + 1), (46, y + 4), (36, y + 4)], 'ink', 2, True); g.rect(37, y + 1, 44, y + 3, 'yellow', 3); g.rect(41, y + 1, 41, y + 3, 'ink'); g.rect(37, y + 1, 39, y + 1, 'white', 2)
+    """The hood spread like a kite behind a narrow wedge of a skull."""
+    g = G(84, 74); C = 37
+    def two(pts, mat, tone, ink=False):
+        for k in (-1, 1): g.poly([(x, C + d * k) for x, d in pts], mat, tone, ink)
+    hood = [(3, 13), (5, 25), (14, 33.5), (25, 35), (36, 28), (46, 14), (48, 8)]
+    g.poly([(x, C - d) for x, d in hood] + [(x, C + d) for x, d in reversed(hood)], 'cgreen', 2, True)
+    two([(3, 13), (5, 25), (14, 33.5), (25, 35), (22, 29), (13, 26), (9, 12)], 'cgreen', 1)                   # its rim, falling away
+    two([(25, 35), (36, 28), (46, 14), (42, 13), (33, 24), (22, 29)], 'cgreen', 3)
+    two([(29, 34), (36, 28), (46, 14), (44, 14), (34, 26)], 'cgreen', 4)
+    for x0, d0, x1, d1 in ((14, 31, 27, 12), (22, 32, 32, 13), (31, 28, 37, 13), (8, 24, 22, 11)):            # ribs under the skin
+        two([(x0, d0), (x0 + 2, d0), (x1 + 1, d1), (x1, d1)], 'cgreen', 0)
+    # the marking: a glaring pair of eyes joined by a chevron
+    two([(11, 0), (16, 10), (15, 17), (20, 8), (18, 0)], 'yellow', 2, True)
+    two([(12, 20), (20, 13), (30, 17), (22, 26)], 'yellow', 3, True); two([(16, 20), (21, 16), (26, 18), (21, 22)], 'red', 2, True); two([(19, 19), (21, 17), (23, 18.5), (21, 20.5)], 'ink', 2)
+    # plates of the neck running up into the skull
+    for x, w in ((4, 7), (22, 7), (32, 7.5)):
+        g.poly([(x, C), (x + 3, C - w), (x + 14, C - w), (x + 14, C + w), (x + 3, C + w)], 'cgreen', 3, True); g.poly([(x, C), (x + 3, C - w), (x + 5, C - w), (x + 2, C), (x + 5, C + w), (x + 3, C + w)], 'cgreen', 4)
+    # fangs out past the lip, then the skull over them
+    two([(68, 5), (72, 10), (82, 8), (72, 6)], 'white', 2, True)
+    skull = [(38, 7), (45, 14), (54, 14.5), (66, 9), (76, 5), (78, 2)]
+    g.poly([(x, C - d) for x, d in skull] + [(x, C + d) for x, d in reversed(skull)], 'cgreen', 2, True)
+    two([(38, 7), (45, 14), (54, 14.5), (66, 9), (76, 5), (66, 6), (54, 10), (45, 9)], 'cgreen', 1)
+    g.poly([(40, C), (46, C - 6), (62, C - 4), (76, C - 1), (76, C + 1), (62, C + 4), (46, C + 6)], 'cgreen', 3); g.poly([(44, C), (50, C - 3), (74, C), (50, C + 3)], 'cgreen', 4)
+    two([(38, 6), (32, 13), (47, 13), (44, 9)], 'purple', 3, True)                                             # a horn over each brow
+    # slit eyes set along the wedge
+    two([(50, 7), (52, 12), (63, 9), (64, 6.4)], 'ink', 2); two([(52, 8), (53, 11), (62, 8.6), (62, 7)], 'yellow', 3); two([(56, 7.6), (57, 10.6), (59, 10), (58, 7.4)], 'red', 1)
+    two([(71, 2), (71, 3.4), (74, 3), (74, 2)], 'ink', 2)
     return g
-add('COBRA_SEGMENT', cobra_seg()); add('COBRA_HEAD', cobra_head())
+COBRA_TAIL = (0.95, 0.85, 0.72, 0.58, 0.43, 0.28)
+COBRA_KINDS = ['A', 'B'] + [f'T{i}' for i in range(len(COBRA_TAIL))]
+add('COBRA_A', cobra_seg('a')); add('COBRA_B', cobra_seg('b'))
+for i, w in enumerate(COBRA_TAIL): add(f'COBRA_T{i}', cobra_seg('ab'[i % 2], w, i == len(COBRA_TAIL) - 1))
+add('COBRA_HEAD', cobra_head())
 
 # ------------------------------------------------------------ prizes and gear
 MATS['note'] = ['#0c4a24', '#1c7a3a', '#38a858', '#74d084', '#d0f4c4']
@@ -1011,7 +1091,7 @@ export function turned(name: string, def: SpriteDef, angle: number): Sprite | nu
 
 /** The same bitmap in solid white, for the flash on an enemy that has just been hit. */
 export function flashDef(def: SpriteDef): SpriteDef {
-  return { ...def, palette: Object.fromEntries(Object.keys(def.palette).map(k => [k, '#ffffff'])) };
+  return { ...def, palette: Object.fromEntries(Object.keys(def.palette).map(k => [k, def.palette[k] === 'transparent' ? 'transparent' : '#ffffff'])) };
 }
 
 /** Blits a sprite with its own point on (x, y), rounded to a whole pixel, optionally mirrored. */
@@ -1074,17 +1154,25 @@ export const GRUNT_KITS: { suit: Tones; skin: Tones }[] = [
   { suit: ['#0f4a1a', '#1e7a2c', '#2fb044', '#5fd86a', '#a8f0a8'], skin: ['#8a3a1a', '#c0683a', '#e8955e', '#f6b98a', '#ffd9bd'] },
   { suit: ['#6a2a08', '#a8481a', '#e8742a', '#ffa050', '#ffd0a0'], skin: ['#1a2a6a', '#3a5acc', '#8fb0ff', '#b8ccff', '#e0ecff'] },
   { suit: ['#2a1050', '#5a2a99', '#8a4bd6', '#b080f0', '#d8c0ff'], skin: ['#6a5010', '#b89a20', '#f0d040', '#f8e080', '#fff8c0'] }
-];""")
+];
+/** Heads to a studio: bald, cropped (the crown's dark, mid and light) and a mohawk (its two colours), one row a kit. */
+export const GRUNT_LOOKS = 3;
+const CROPS: [string, string, string][] = [['#2a1420', '#4a2434', '#74404c'], ['#5c1430', '#94244c', '#d04470'], ['#14304c', '#20507c', '#3c7cb0']];
+const CRESTS: [string, string][] = [['#c03018', '#ff7a2c'], ['#d8a010', '#fff06c'], ['#0c94a0', '#5cf4ec']];""")
     w("const GRUNT_FRAMES: Record<Heading, SpriteDef[]> = {")
     for v in HEADINGS: w(f"  {v}: [" + ", ".join(ts_def(enc[f'GRUNT_{v}_{f}'], '    ') for f in range(STRIDE)) + "],")
     w("};")
-    w("""/** The clubber's frame in a studio's kit. */
-export function gruntSprite(kit: number, heading: Heading, frame: number): SpriteDef {
-  const k = GRUNT_KITS[kit % GRUNT_KITS.length];
+    w("""/** The clubber's frame in a studio's kit, with one of its heads. */
+export function gruntSprite(kit: number, heading: Heading, frame: number, look = 0): SpriteDef {
+  const n = kit % GRUNT_KITS.length;
+  const k = GRUNT_KITS[n];
   const base = GRUNT_FRAMES[heading][frame];
   const palette = { ...base.palette };
-  'abcde'.split('').forEach((c, i) => (palette[c] = k.suit[i]));
-  'fghij'.split('').forEach((c, i) => (palette[c] = k.skin[i]));
+  const dye = (letters: string, colours: readonly string[]) => letters.split('').forEach((c, i) => c in palette && (palette[c] = colours[i]));
+  dye('abcde', k.suit);
+  dye('fghij', k.skin);
+  dye('lmn', look === 1 ? CROPS[n] : k.skin.slice(1, 4));
+  dye('pqrs', look === 2 ? ['#120a16', CRESTS[n][0], ...CRESTS[n]] : ['transparent', '#120a16', ...k.skin.slice(2, 4)]);
   return { ...base, palette };
 }
 
@@ -1118,7 +1206,8 @@ export const ORB_FRAMES = 4;""")
     w("};")
     w("/** Cobra Death's head, facing right to be turned along its heading, and a body segment. */")
     w("export const COBRA_HEAD: SpriteDef = " + ts_def(enc['COBRA_HEAD']) + ";")
-    w("export const COBRA_SEGMENT: SpriteDef = " + ts_def(enc['COBRA_SEGMENT']) + ";")
+    w("/** Its body from the neck back: two scales by turns, then the six the tail tapers through. */")
+    w("export const COBRA_BODY: SpriteDef[] = [" + ", ".join(ts_def(enc[f'COBRA_{k}'], '  ') for k in COBRA_KINDS) + "];")
     w("""
 /**
  * The prizes and the gear: loot is the thing itself, gear a glyph on a
@@ -1146,7 +1235,7 @@ export const ALL_SPRITES: Record<string, SpriteDef> = {
   ...Object.fromEntries(Object.entries(PLAYER).flatMap(([v, defs]) => defs.map((d, f) => [`PLAYER_${v}_${f}`, d]))),
   PLAYER_DOWN,
   ...Object.fromEntries(
-    GRUNT_KITS.flatMap((_, kit) => (['e', 'se', 's', 'ne', 'n'] as const).flatMap(h => [0, 1, 2, 3].map(f => [`GRUNT_${kit}_${h}_${f}`, gruntSprite(kit, h, f)])))
+    GRUNT_KITS.flatMap((_, kit) => (['e', 'se', 's', 'ne', 'n'] as const).flatMap(h => [0, 1, 2, 3].flatMap(f => [0, 1, 2].map(k => [`GRUNT_${kit}_${h}_${f}_${k}`, gruntSprite(kit, h, f, k)]))))
   ),
   ...Object.fromEntries((['quiet', 'armed', 'charging'] as const).flatMap(s => [0, 1, 2, 3].map(f => [`ORB_${s}_${f}`, orbSprite(s, f)]))),
   MINE,
@@ -1161,7 +1250,7 @@ export const ALL_SPRITES: Record<string, SpriteDef> = {
   SCARFACE_RAGE: SCARFACE.rage,
   SCARFACE_HURT: SCARFACE.hurt,
   COBRA_HEAD,
-  COBRA_SEGMENT,
+  ...Object.fromEntries(COBRA_BODY.map((d, i) => [`COBRA_BODY_${i}`, d])),
   ...Object.fromEntries(Object.entries(ITEM_SPRITES).map(([k, v]) => [`ITEM_${k}`, v])),
   ...Object.fromEntries(Object.entries(ITEM_ICONS).map(([k, v]) => [`ICON_${k}`, v])),
   SKULL,

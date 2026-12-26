@@ -22,8 +22,9 @@ import { SCARFACE_PHASE, bossStage } from './bosses';
 import { ORB_CHARGE, type Enemy } from './enemies';
 import { CAP, drawWord, textWidth, type LetterStyle } from './font';
 import {
+  COBRA_BODY,
   COBRA_HEAD,
-  COBRA_SEGMENT,
+  GRUNT_LOOKS,
   ITEM_ICONS,
   ITEM_SPRITES,
   MINE,
@@ -48,6 +49,7 @@ import {
   orbSprite,
   sprite,
   turned,
+  type Heading,
   type SpriteDef
 } from './sprites';
 import { DEATH_SECONDS, MAP_SECONDS, RESPAWN_INVULN, type RunState } from './run';
@@ -56,7 +58,7 @@ import { CIRCUITS, DOME_SECONDS, neighbour, type RoomDef } from './rooms';
 import type { Stick } from './input';
 import { STICK_RANGE } from './input';
 import { pixelDisc, pixelLine, pixelRing } from './pixels';
-import { INK, drawTwinkle, type StudioSet, type StudioTheme } from './scene';
+import { INK, drawBurst, drawTwinkle, type StudioSet, type StudioTheme } from './scene';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -100,11 +102,18 @@ function checker(ctx: Ctx, colour: string): CanvasPattern | string {
   return p ?? colour;
 }
 
-const SHADE = '#0c0420';
+/** What the set goes dark behind: one flat wash, so a card or the map stands out from it. */
+const SCRIM = 'rgba(14, 6, 38, 0.68)';
+
+/** The shadows' colour, which is the deepest tone of the floor they fall on. */
+let shade = '#0c0420';
+export function shadeFor(theme: StudioTheme): void {
+  shade = theme.shade;
+}
 
 /** The shadow under a body, thrown down and to the right. */
 function shadow(ctx: Ctx, x: number, feet: number, r: number): void {
-  ctx.fillStyle = checker(ctx, SHADE);
+  ctx.fillStyle = checker(ctx, shade);
   pixelDisc(ctx, x + 3, feet, r * 1.25, Math.max(3, r * 0.5));
 }
 
@@ -124,13 +133,30 @@ export interface Floor {
 /** Splats before a room's gore starts to thin, and how many more it takes to thin all the way. */
 const GORE_FULL = 20;
 const GORE_FADE = 50;
+/** The most pools one patch of floor this many pixels square will take; after that only specks land on it. */
+const GORE_PATCH = 44;
+const GORE_POOLS = 2;
+
+/** Blood that has dried: two dull tones, so it lies under whatever is still moving. The bright red is the hit's alone. */
+const DRY = ['#7c2c42', '#5a1c34'];
+/** The shapes it dries in, as they were thrown to the right: `#` the pool, `o` its thin edge. */
+const POOLS: readonly (readonly string[])[] = [
+  ['...ooo.........', '..o####oo......', '.o########o..o.', 'o##########o...', '.o########oo.oo', '..oo####oo.....', '.....oo........'],
+  ['.oo.........', 'o###oo...o..', 'o######oo...', '.o#######o.o', '...oo####o..', '......ooo...'],
+  ['......oo.......o', '..oooo##o..oo...', 'oo########o##o..', '.o###########o..', '..oooo###oooo..o', '......ooo.......'],
+  ['..oo......', '.o##oo....', 'o#####o.o.', 'o######o..', '.o####o...', '..o##o..o.', '...oo.....'],
+  ['..........ooo.', '.ooo...oo###o.', 'o###ooo####o..', 'o########oo..o', '.oo####oo.....', '...oooo.......'],
+  ['....oo........', '.o.o##o..oo...', '..o####oo##o.o', '.o########o...', '..oo###ooo....', '....ooo.......', '.........o....'],
+  ['.ooo.....', 'o###o..o.', 'o####oo..', '.o####o..', '..oooo..o']
+];
 
 /**
  * The floor of the room being played: the baked studio with the gore painted
  * into it, as Smash TV's stayed. The set's lit and glowing copies take the
- * same paint, or a lamp passing over a splat would wash it away. Later splats
- * are smaller, so a floor late in a fight still shows the living apart from
- * the dead.
+ * same paint, or a lamp passing over a splat would wash it away. It dries dull
+ * the moment it lands, no patch of floor takes more than a couple of pools,
+ * and later splats are thinner, so a floor late in a fight still shows the
+ * living apart from the dead.
  */
 export function createFloor(): Floor {
   const sheet = (alpha: boolean) => {
@@ -144,38 +170,44 @@ export function createFloor(): Floor {
   let glow: ReturnType<typeof sheet>[] = [];
   let laid: StudioSet | null = null;
   let count = 0;
-  const paint = (g: Ctx | null, x: number, y: number, seed: number, wear: number) => {
+  const paint = (g: Ctx | null, x: number, y: number, seed: number, wear: number, pool: boolean) => {
     if (!g) return;
-    const drops = 26 - Math.round(wear * 16);
+    const on = (px: number, py: number) => px >= ARENA.x + 5 && py >= ARENA.y + 17 && px < ARENA.x + ARENA.w - 7 && py < ARENA.y + ARENA.h - 4;
+    // What flew off, most of it one way.
+    const way = hash01(seed, 27) * Math.PI * 2;
+    const drops = 6 - Math.round(wear * 3);
     for (let i = 0; i < drops; i++) {
-      const a = hash01(seed + i, 21) * Math.PI * 2;
-      const d = hash01(seed + i, 22) ** 1.6 * 24;
+      const a = way + (hash01(seed + i, 21) - 0.5) * 2.6;
+      const d = 9 + hash01(seed + i, 22) * 17;
       const sx = Math.round(x + Math.cos(a) * d);
       const sy = Math.round(y + Math.sin(a) * d * 0.62);
-      if (sx < ARENA.x + 5 || sy < ARENA.y + 17 || sx >= ARENA.x + ARENA.w - 7 || sy >= ARENA.y + ARENA.h - 4) continue;
-      const size = hash01(seed + i, 23);
-      g.fillStyle = hash01(seed + i, 24) < 0.55 ? '#c8142c' : '#8a0c24';
-      g.fillRect(sx, sy, size < 0.25 ? 3 : size < 0.6 ? 2 : 1, size < 0.25 ? 2 : 1);
+      if (!on(sx, sy)) continue;
+      g.fillStyle = DRY[i % 2];
+      g.fillRect(sx, sy, hash01(seed + i, 23) < 0.4 ? 2 : 1, 1);
     }
-    if (wear > 0.9) return;
-    // The pool itself is a few that ran together, so no two are one shape.
-    const w = 6 - Math.round(wear * 3);
-    const lobes = [0, 1, 2, 3].map(i => {
-      const a = hash01(seed + i, 25) * Math.PI * 2;
-      const r = i ? w * (0.45 + hash01(seed + i, 26) * 0.4) : w;
-      return { x: x + Math.cos(a) * (i ? w : 0), y: y + Math.sin(a) * (i ? w * 0.6 : 0), r };
-    });
-    g.fillStyle = '#8a0c24';
-    for (const l of lobes) pixelDisc(g, l.x, l.y + 1, l.r, l.r * 0.6);
-    g.fillStyle = '#c8142c';
-    for (const l of lobes) pixelDisc(g, l.x, l.y, l.r - 1, l.r * 0.45);
-    g.fillStyle = '#f0485a';
-    g.fillRect(Math.round(x) - 3, Math.round(y) - 2, 3, 1);
+    if (!pool) return;
+    const shape = POOLS[Math.floor(hash01(seed, 25) * POOLS.length)];
+    const across = hash01(seed, 26) < 0.5;
+    const over = hash01(seed, 28) < 0.5;
+    const w = shape[0].length;
+    const h = shape.length;
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const c = shape[over ? h - 1 - j : j][across ? w - 1 - i : i];
+        const px = Math.round(x) - (w >> 1) + i;
+        const py = Math.round(y) - (h >> 1) + j;
+        if (c === '.' || !on(px, py)) continue;
+        g.fillStyle = DRY[c === '#' ? 0 : 1];
+        g.fillRect(px, py, 1, 1);
+      }
   };
+  /** Pools laid so far, by patch of floor. */
+  const patches = new Map<number, number>();
   return {
     lay(set) {
       laid = set;
       count = 0;
+      patches.clear();
       if (!set) return;
       base.g?.drawImage(set.base, 0, 0);
       lit.g?.drawImage(set.lit, 0, 0);
@@ -192,7 +224,11 @@ export function createFloor(): Floor {
     },
     splat(x, y, seed) {
       const wear = Math.min(1, Math.max(0, ++count - GORE_FULL) / GORE_FADE);
-      for (const s of [base, lit, ...glow]) paint(s.g, x, y, seed, wear);
+      const patch = Math.floor(x / GORE_PATCH) + Math.floor(y / GORE_PATCH) * 100;
+      const had = patches.get(patch) ?? 0;
+      const pool = wear < 0.9 && had < GORE_POOLS;
+      if (pool) patches.set(patch, had + 1);
+      for (const s of [base, lit, ...glow]) paint(s.g, x, y, seed, wear, pool);
     },
     draw(ctx) {
       if (laid) ctx.drawImage(base.c, 0, 0);
@@ -336,9 +372,13 @@ export function drawDoors(ctx: Ctx, run: RunState, clock: number, theme: StudioT
 // --- The contestant ---------------------------------------------------------------
 
 /** From the middle of the body the rules know to the soles of the figure's feet. */
-const PLAYER_FEET = 13;
-/** How far above the floor the guns are carried, which is where a round is drawn. */
-const GUN_LIFT = 6;
+export const PLAYER_FEET = 13;
+/**
+ * How far above the middle of the body the guns are carried, which is where a
+ * round is drawn. The rig lays every gun through this point along the aim, so
+ * a tracer leaves the muzzle it came from whichever way he faces.
+ */
+export const GUN_LIFT = 6;
 
 /** The muzzle flash, spitting along the aim. */
 export function muzzleFlash(ctx: Ctx, x: number, y: number, aim: Pt, clock: number): void {
@@ -403,17 +443,18 @@ export function drawPlayer(ctx: Ctx, run: RunState, clock: number, flashT: numbe
   if (heading !== 'n' && heading !== 'ne') flash();
 }
 
-/** The death: a ring bursting out, the contestant down on the floor, flickering out. */
+/** The death: a burst, a broken ring opening out, the contestant down on the floor, flickering out. */
 export function drawPlayerDeath(ctx: Ctx, run: RunState, clock: number): void {
   if (run.phase !== 'dying') return;
   const p = run.player;
   const t = run.phaseT / DEATH_SECONDS;
   if (t < 0.42) {
-    const r = 10 + t * 190;
-    ctx.fillStyle = '#ff2438';
-    pixelRing(ctx, p.x, p.y, r, 5, 1, t > 0.2 ? 18 : 0);
-    ctx.fillStyle = '#ffffff';
-    pixelRing(ctx, p.x, p.y, r - 5, 2, 1, t > 0.2 ? 18 : 0, 0.1);
+    // A ring that is in pieces from the start, thin enough to see him through.
+    const r = 14 + t * 180;
+    ctx.fillStyle = INK;
+    pixelRing(ctx, p.x, p.y + 1, r, 2, 1, 14, t * 2);
+    ctx.fillStyle = t < 0.2 ? '#ff2438' : '#c0182c';
+    pixelRing(ctx, p.x, p.y, r, 2, 1, 14, t * 2);
   }
   if (t > 0.6 && Math.floor(clock * 12) % 2 === 0) return;
   ctx.fillStyle = '#8a0c24';
@@ -423,6 +464,7 @@ export function drawPlayerDeath(ctx: Ctx, run: RunState, clock: number): void {
   // Thrown off his feet before he lands.
   const hop = t < 0.2 ? Math.sin((t / 0.2) * Math.PI) * 14 : 0;
   drawSprite(ctx, sprite('player-down', PLAYER_DOWN), p.x, p.y + 6 - hop, p.facing.x < 0);
+  if (run.phaseT < 0.2) drawBurst(ctx, p.x, p.y, run.phaseT / 0.2, 1.5, 0.3);
 }
 
 // --- The crowd --------------------------------------------------------------------
@@ -437,6 +479,8 @@ export interface Corpse {
   t: number;
   armed: boolean;
   kit: number;
+  /** Which of its studio's heads it had. */
+  look: number;
   spin: number;
 }
 
@@ -465,7 +509,7 @@ export function drawCorpses(ctx: Ctx, corpses: readonly Corpse[]): void {
 
 function remains(c: Corpse): { name: string; def: SpriteDef } {
   switch (c.kind) {
-    case 'grunt': return { name: `grunt-${c.kit}-se-0`, def: gruntSprite(c.kit, 'se', 0) };
+    case 'grunt': return { name: `grunt-${c.kit}-se-0-${c.look}`, def: gruntSprite(c.kit, 'se', 0, c.look) };
     case 'orb': return { name: c.armed ? 'orb-armed-0' : 'orb-quiet-0', def: orbSprite(c.armed ? 'armed' : 'quiet', 0) };
     case 'mine': return { name: 'mine', def: MINE };
     case 'shrapnel': return { name: 'shrapnel-0', def: SHRAPNEL[0] };
@@ -491,6 +535,14 @@ function headingOf(e: Enemy): number {
   return dir;
 }
 
+const grunts = new Map<string, SpriteDef>();
+/** A clubber's frame, coloured once and kept. */
+function gruntDef(name: string, kit: number, heading: Heading, frame: number, head: number): SpriteDef {
+  let d = grunts.get(name);
+  if (!d) grunts.set(name, (d = gruntSprite(kit, heading, frame, head)));
+  return d;
+}
+
 /** What to blit for an enemy, and where its own point goes. */
 interface Look {
   name: string;
@@ -504,12 +556,30 @@ interface Look {
 /** How high a body may stand: at the foot of the north wall, unless it is in the doorway. */
 const footing = (e: Pt): number => (Math.abs(e.x - CANVAS_W / 2) > DOOR_W / 2 ? Math.max(e.y, ARENA.y + 12) : e.y);
 
+/** Which head a clubber has, held for his life. */
+const headOf = (e: Enemy): number => Math.floor(hash01(e.id, 35) * GRUNT_LOOKS);
+
+/** The clubbers as last drawn, so the body of one that has just died keeps his head. */
+let seen: { x: number; y: number; look: number }[] = [];
+export function lookAt(x: number, y: number): number {
+  let best = 24;
+  let look = 0;
+  for (const s of seen) {
+    const d = Math.hypot(s.x - x, s.y - y);
+    if (d < best) [best, look] = [d, s.look];
+  }
+  return look;
+}
+
 function lookOf(e: Enemy, clock: number, kit: number): Look {
   switch (e.kind) {
     case 'grunt': {
       const { heading, flip } = facing(headingOf(e));
-      const frame = Math.floor(clock * (e.speed / 11) + e.jitter * 3) % STRIDE;
-      return { name: `grunt-${kit}-${heading}-${frame}`, def: gruntSprite(kit, heading, frame), x: e.x, y: footing(e) + 11, flip };
+      // Each has his own place in the step, or a line of them marches.
+      const frame = Math.floor(clock * (e.speed / 11) + hash01(e.id, 36) * STRIDE) % STRIDE;
+      const head = headOf(e);
+      const name = `grunt-${kit}-${heading}-${frame}-${head}`;
+      return { name, def: gruntDef(name, kit, heading, frame, head), x: e.x, y: footing(e) + 11, flip };
     }
     case 'orb': {
       const state = e.armed && e.timer <= ORB_CHARGE ? 'charging' : e.armed ? 'armed' : 'quiet';
@@ -540,9 +610,17 @@ function lookOf(e: Enemy, clock: number, kit: number): Look {
 
 const blit = (ctx: Ctx, l: Look): void => drawSprite(ctx, l.angle === undefined ? sprite(l.name, l.def) : turned(l.name, l.def, l.angle), l.x, l.y, l.flip);
 
-/** A boss is hit many times a second, so his flash is only his own colours lit up, and not on every hit. */
+/**
+ * A boss is hit many times a second, so his flash is only his own colours lit
+ * up, and not on every hit. The ink stays ink: lifted with the rest, it left
+ * him with no edges and he looked like a ghost.
+ */
 function bossFlash(def: SpriteDef): SpriteDef {
-  const up = (c: string) => `#${[1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.55 + 115).toString(16).padStart(2, '0')).join('')}`;
+  const up = (c: string) => {
+    const rgb = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+    if (Math.max(...rgb) < 72) return c;
+    return `#${rgb.map(v => Math.min(255, Math.round(v * 1.2 + 44)).toString(16).padStart(2, '0')).join('')}`;
+  };
   return { ...def, palette: Object.fromEntries(Object.entries(def.palette).map(([k, c]) => [k, up(c)])) };
 }
 
@@ -584,19 +662,28 @@ export function drawEnemies(ctx: Ctx, run: RunState, clock: number, flashes: Rea
   // Mines first, so the crowd walks over them; bosses last, over everything.
   const order = (e: Enemy) => (e.kind === 'mine' ? 0 : e.boss ? 2 : 1);
   const sorted = [...run.enemies].sort((a, b) => order(a) - order(b) || a.y - b.y);
+  seen = sorted.filter(e => e.kind === 'grunt').map(e => ({ x: e.x, y: e.y, look: headOf(e) }));
   for (const e of sorted) shadow(ctx, e.x, footing(e) + (e.kind === 'mutoid' ? 58 : e.kind === 'scarface' ? 52 : e.kind === 'orb' ? 15 : e.kind === 'mine' ? 7 : 11), e.kind === 'mutoid' ? 44 : e.r);
   for (const e of sorted) {
     const look = lookOf(e, clock, run.circuit);
     if (e.kind === 'snake' || e.kind === 'cobra') {
       const small = e.kind === 'snake';
       const tail = e.tail ?? [];
-      for (const s of tail) shadow(ctx, s.x, s.y + (small ? 7 : 18), small ? 7 : 15);
+      // Cobra Death's last six scales taper (`COBRA_BODY`), and their shadows with them.
+      const thin = (i: number) => Math.max(0, i - (tail.length - 7)) / 7;
+      tail.forEach((s, i) => shadow(ctx, s.x, s.y + (small ? 7 : 18 - thin(i) * 10), small ? 7 : 15 - thin(i) * 10));
       for (let i = tail.length - 1; i >= 0; i--) {
         const s = tail[i];
         const next = i === 0 ? e : tail[i - 1];
-        if (small) drawSprite(ctx, turned('snake-seg', SNAKE_SEGMENT, Math.atan2(next.y - s.y, next.x - s.x)), s.x, s.y);
-        else drawSprite(ctx, sprite('cobra-seg', COBRA_SEGMENT), s.x, s.y);
+        const a = Math.atan2(next.y - s.y, next.x - s.x);
+        if (small) drawSprite(ctx, turned('snake-seg', SNAKE_SEGMENT, a), s.x, s.y);
+        else {
+          const end = tail.length - 1 - i;
+          const scale = end < 6 ? 7 - end : i % 2;
+          drawSprite(ctx, turned(`cobra-${scale}`, COBRA_BODY[scale], a), s.x, s.y);
+        }
       }
+      if (!small) forkedTongue(ctx, e, clock);
     }
     if (e.kind === 'orb' && e.armed && e.timer <= ORB_CHARGE) {
       // About to shoot: rings close on it, the telegraph.
@@ -632,9 +719,10 @@ export function drawEnemies(ctx: Ctx, run: RunState, clock: number, flashes: Rea
       }
       drawTurret(ctx, e, run.player);
     } else if (e.kind === 'mutoid') {
-      const roll = Math.floor((clock * 10) % 7);
-      ctx.fillStyle = INK;
-      for (let x = -42 + roll; x < 42; x += 7) ctx.fillRect(Math.round(e.x) + x, Math.round(e.y) + 46, 2, 12);
+      // Both treads roll towards the camera, and drop over the front.
+      const roll = Math.floor(clock * 9) % 6;
+      ctx.fillStyle = '#07060f';
+      for (const side of [-1, 1]) for (let k = 0; k < 3; k++) ctx.fillRect(Math.round(e.x + side * 40) - 10, Math.round(e.y) + 42 + ((k * 6 + roll) % 17), 20, 1);
       if (e.t > 1.4 && bossStage(e)) {
         // Sparks off the torn torso.
         for (let i = 0; i < 3; i++) {
@@ -648,6 +736,21 @@ export function drawEnemies(ctx: Ctx, run: RunState, clock: number, flashes: Rea
       const white = e.boss ? { ...look, name: `${look.name}-hit`, def: bossFlash } : { ...look, name: `${look.name}-hit`, def: flashDef };
       blit(ctx, { ...white, def: whiteDef(white.name, look.def, white.def) });
     }
+  }
+}
+
+/** Cobra Death's tongue, flicked out for a moment every so often. */
+function forkedTongue(ctx: Ctx, e: Enemy, clock: number): void {
+  const beat = (clock * 1.3 + e.id * 0.3) % 1;
+  if (beat > 0.3) return;
+  const a = Math.atan2(e.vy, e.vx);
+  const at = (f: number, l: number): [number, number] => [e.x + Math.cos(a) * f - Math.sin(a) * l, e.y + Math.sin(a) * f + Math.cos(a) * l];
+  const out = beat < 0.06 || beat > 0.24 ? 44 : 52;
+  const fork = Math.floor(beat * 30) % 2 ? 4 : 3;
+  for (const [thick, colour] of [[4, INK], [2, '#ff3c5c']] as const) {
+    ctx.fillStyle = colour;
+    pixelLine(ctx, ...at(34, 0), ...at(out - 6, 0), thick);
+    for (const s of [-1, 1]) pixelLine(ctx, ...at(out - 6, 0), ...at(out, s * fork), thick);
   }
 }
 
@@ -669,10 +772,10 @@ function behindWall(s: Pt): boolean {
 }
 
 /**
- * The contestant's rounds are white-hot heads on a blue tracer, a spread
- * shot's on a pink one, a grenade a dark ball on a lob, a rocket a finned
- * dart on a flame. Hostile shots are the arcade's own: a yellow ball in hard
- * red and ink rings, the one thing on the floor drawn hot.
+ * The contestant's rounds are thin streaks, a yellow-white head on an orange
+ * tail that comes apart, a spread shot's on a magenta one, a grenade a dark
+ * ball on a lob, a rocket a finned dart on a flame. Hostile shots are the
+ * arcade's own: a big yellow ball in hard red and ink rings.
  */
 export function drawShots(ctx: Ctx, run: RunState, clock: number): void {
   for (const s of run.shots) {
@@ -718,10 +821,18 @@ export function drawShots(ctx: Ctx, run: RunState, clock: number): void {
       trail(-9, -5, 5, '#d83030');
     } else {
       const spread = s.weapon === 'spread';
-      trail(-3, 13, 5, INK);
-      trail(0, 13, 3, spread ? '#e0287c' : '#2458e0');
-      trail(0, 8, 3, spread ? '#ff8ab8' : '#5cc0ff');
-      trail(-3, 2, 3, '#ffffff');
+      const [tail, body, head] = spread ? ['#a81468', '#f03c9c', '#ffc4e4'] : ['#c43c0c', '#ff8a1c', '#ffec70'];
+      // The tail burns away in crumbs, no two frames alike.
+      const crumb = Math.floor(clock * 30 + s.x * 0.1) % 3;
+      trail(-3, 9, 5, INK);
+      trail(9, 13, 3, INK);
+      trail(9 + crumb, 12 + crumb, 1, tail);
+      trail(15 + crumb, 15 + crumb, 2, tail);
+      trail(18 + crumb * 2, 18 + crumb * 2, 1, body);
+      trail(4, 9, 3, tail);
+      trail(0, 6, 3, body);
+      trail(-3, 2, 3, head);
+      trail(-3, 1, 1, '#ffffff');
     }
   }
   const beat = Math.floor(clock * 12) % 2;
@@ -742,18 +853,46 @@ export function drawShots(ctx: Ctx, run: RunState, clock: number): void {
   }
 }
 
-/** Every other particle and piece: whole squares that shrink as they go. */
+const darks = new Map<string, string>();
+/** The same colour in shade. */
+function inShade(c: string): string {
+  let d = darks.get(c);
+  if (!d) darks.set(c, (d = `#${[1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.55).toString(16).padStart(2, '0')).join('')}`));
+  return d;
+}
+
+/** Seconds a piece flies before it is drawn, so a burst never covers the body it came off. */
+const PIECE_HIDDEN = 0.06;
+
+/** Everything thrown off a hit: chips with a lit and a dark side, and drops drawn out along their way. */
 export function drawParticles(ctx: Ctx, fx: Effects): void {
   for (const p of fx.particles) {
-    const size = Math.max(1, Math.round(Math.min(5, p.size * 2) * Math.min(1, (p.life / p.maxLife) * 1.6)));
-    ctx.fillStyle = p.color;
-    ctx.fillRect(Math.round(p.x - size / 2), Math.round(p.y - size / 2), size, size);
+    if (p.maxLife - p.life < PIECE_HIDDEN) continue;
+    const left = p.life / p.maxLife;
+    const n = left < 0.3 ? 1 : left < 0.65 || p.size < 1.6 ? 2 : 3;
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+    const m = Math.hypot(p.vx, p.vy) || 1;
+    if (Math.floor(Math.abs(p.vx) * 7) % 3 && m > 20) {
+      // A drop, its tail behind it.
+      ctx.fillStyle = inShade(p.color);
+      pixelLine(ctx, x - (p.vx / m) * (n + 2), y - (p.vy / m) * (n + 2), x, y, 1);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(x - (n >> 1), y - (n >> 1), Math.min(2, n), Math.min(2, n));
+    } else {
+      // A chip, turning over.
+      const flat = Math.floor(p.life * 18) % 2;
+      ctx.fillStyle = inShade(p.color);
+      ctx.fillRect(x, y, flat ? n + 1 : n, flat ? n - 1 || 1 : n);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(x, y, flat ? n : n - 1 || 1, n - 1 || 1);
+    }
   }
 }
 
 // --- Prizes -----------------------------------------------------------------------
 
-/** Prizes and gear stand on a lit disc of their own, gold or blue, with a twinkle on them. */
+/** Prizes and gear stand on a steel plinth of their own, banded gold or blue, with a twinkle on them. */
 export function drawItems(ctx: Ctx, items: readonly Item[], clock: number, setClock = clock): void {
   for (const it of items) {
     // About to be taken back: blink.
@@ -763,20 +902,25 @@ export function drawItems(ctx: Ctx, items: readonly Item[], clock: number, setCl
     const y = Math.round(it.y);
     const bob = Math.round(Math.sin(setClock * 4 + it.id) * 1.6);
     const wide = it.item === 'car' ? 29 : 19;
-    const [edge, face, rim] = prize ? ['#8a4a0c', '#f0a81c', '#fff0a0'] : ['#123c94', '#2c7cf0', '#c4f0ff'];
-    ctx.fillStyle = INK;
-    pixelDisc(ctx, x, y + 13, wide + 2, 9);
-    ctx.fillStyle = edge;
-    pixelDisc(ctx, x, y + 12, wide, 7.5);
-    ctx.fillStyle = rim;
-    pixelDisc(ctx, x, y + 10, wide, 7);
-    ctx.fillStyle = face;
-    pixelDisc(ctx, x, y + 10, wide - 2, 5.6);
-    // The rim's lamps go round.
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4 + 0.2;
-      ctx.fillStyle = (i + Math.floor(setClock * 6)) % 4 === 0 ? '#ffffff' : edge;
-      ctx.fillRect(Math.round(x + Math.cos(a) * (wide - 4)) - 1, Math.round(y + 10 + Math.sin(a) * 4.2) - 1, 2, 2);
+    // A turned steel plinth with a band of colour let into the top, and lamps along its front.
+    const step = (colour: string, w: number, dy: number, h: number) => {
+      ctx.fillStyle = colour;
+      pixelDisc(ctx, x, y + dy, w, h);
+    };
+    step(INK, wide + 2, 13, 9);
+    step('#5b6486', wide, 13, 7.5);
+    step('#8d97b4', wide, 11, 7.5);
+    step('#f4f6ff', wide, 9, 7);
+    step('#c4cbe0', wide - 1, 10, 6);
+    step(prize ? '#f0a81c' : '#2c7cf0', wide - 4, 10, 4.6);
+    step('#dfe4f2', wide - 6, 10, 3.4);
+    for (let i = -2; i <= 2; i++) {
+      const bx = Math.round(x + i * wide * 0.36);
+      const by = Math.round(y + 12.5 + Math.sqrt(1 - (i * 0.36) ** 2) * 5.5);
+      ctx.fillStyle = INK;
+      ctx.fillRect(bx - 2, by - 1, 4, 4);
+      ctx.fillStyle = (i + 2 + Math.floor(setClock * 5)) % 5 < 2 ? '#ffffff' : prize ? '#ffc83c' : '#5cc0ff';
+      ctx.fillRect(bx - 1, by, 2, 2);
     }
     drawSprite(ctx, sprite(`item-${it.item}`, ITEM_SPRITES[it.item]), x, y - 5 + bob);
     const tw = (setClock * 0.9 + it.id * 0.37) % 1;
@@ -790,11 +934,11 @@ export function drawItems(ctx: Ctx, items: readonly Item[], clock: number, setCl
 
 const GILT = ['#fffbe0', '#ffe95c', '#ffc02c', '#f08a1c'];
 
-/** The boss's health across the top wall as the arcade's red LED bar, under his name. */
+/** The boss's health across the top wall as the arcade's red LED bar, under his name, between the wall's two monitors. */
 export function drawBossBar(ctx: Ctx, run: RunState): void {
   const boss = run.boss;
   if (!boss) return;
-  const w = 300;
+  const w = 270;
   const x = CANVAS_W / 2 - w / 2;
   const box = (colour: string, bx: number, by: number, bw: number, bh: number) => {
     ctx.fillStyle = colour;
@@ -810,11 +954,11 @@ export function drawBossBar(ctx: Ctx, run: RunState): void {
   const lit = Math.ceil(Math.max(0, boss.hp / boss.maxHp) * segments);
   const hot = lit > segments / 2 ? ['#e02034', '#ff7a6a', '#8a1020'] : ['#f08a1c', '#ffd87a', '#94400c'];
   for (let i = 0; i < segments; i++) {
-    const sx = x + i * 10;
-    box(i < lit ? hot[0] : '#34122c', sx, 17, 9, 8);
+    const sx = x + i * 9;
+    box(i < lit ? hot[0] : '#34122c', sx, 17, 8, 8);
     if (i >= lit) continue;
-    box(hot[1], sx, 17, 9, 2);
-    box(hot[2], sx, 24, 9, 1);
+    box(hot[1], sx, 17, 8, 2);
+    box(hot[2], sx, 24, 8, 1);
   }
   drawWord(ctx, BOSS_NAME[boss.kind as keyof typeof BOSS_NAME], CANVAS_W / 2, 9, { face: ['#dff4ff', '#7fd0ff', '#3f9cf0'], ink: INK });
 }
@@ -884,21 +1028,22 @@ function signFor(text: string, colour: string): typeof sign {
   return sign;
 }
 
-/** Seconds a sign takes to roll open, and to roll shut. */
+/** Seconds a sign takes to slide open, and to slide shut. */
 const BANNER_IN = 0.16;
 
-/** A banner across the floor: the host's lines and the studio titles, on a sign that rolls open. */
+/** A banner across the floor: the host's lines and the studio titles, on a sign that slides open. */
 export function drawBanner(ctx: Ctx, text: string, life: number, colour: string, y = CANVAS_H / 2 - 100, age = 1, clock = 0): void {
   if (life <= 0 || !text) return;
   const s = signFor(text, colour);
   if (!s.canvas) return;
   const open = Math.min(1, age / BANNER_IN, life / BANNER_IN);
-  const rows = Math.max(4, Math.round((s.h * open) / 2) * 2);
+  const half = Math.max(12, Math.round((s.w * open) / 2));
+  const mid = Math.round(CANVAS_W / 2);
   const x = Math.round(CANVAS_W / 2 - s.w / 2);
-  const top = Math.round(y - rows / 2);
-  // The top and the foot of the sign part to show the middle.
-  ctx.drawImage(s.canvas, 0, 0, s.w, rows / 2, x, top, s.w, rows / 2);
-  ctx.drawImage(s.canvas, 0, s.h - rows / 2, s.w, rows / 2, x, top + rows / 2, s.w, rows / 2);
+  const top = Math.round(y - s.h / 2);
+  // Its two ends slide apart at full height: opened from a slot, it was for a moment a long bright bar like a beam.
+  ctx.drawImage(s.canvas, 0, 0, half, s.h, mid - half, top, half, s.h);
+  ctx.drawImage(s.canvas, s.w - half, 0, half, s.h, mid, top, half, s.h);
   if (open < 1) return;
   const step = Math.floor(clock * 8) % 2;
   const n = Math.floor((s.w - 28) / 12);
@@ -922,12 +1067,14 @@ export function floaterBox(text: string, size: number): { w: number; h: number }
   return { w: textWidth(text) * (big ? 2 : 1) + (big ? 5 : 2), h: CAP * (big ? 2 : 1) + (big ? 5 : 2) };
 }
 
-/** The cash as it lands. */
-export function drawFloaters(ctx: Ctx, fx: Effects): void {
+/** The cash as it lands, kept over the contestant's head rather than across him. */
+export function drawFloaters(ctx: Ctx, fx: Effects, player: Pt): void {
   for (const f of fx.floaters) {
     // Going: on for one frame in two.
     if (f.life < 0.25 && Math.floor(f.life * 30) % 2) continue;
-    drawWord(ctx, f.text, f.x, Math.max(8, f.y), floaterStyle(f));
+    const { w, h } = floaterBox(f.text, f.size);
+    const over = Math.abs(f.x - player.x) < w / 2 + 12 && f.y > player.y - 32 - h / 2 && f.y < player.y + 14 + h / 2;
+    drawWord(ctx, f.text, Math.min(CANVAS_W - w / 2 - 8, Math.max(w / 2 + 8, f.x)), Math.max(8, over ? player.y - 32 - h / 2 : f.y), floaterStyle(f));
   }
 }
 
@@ -939,6 +1086,30 @@ function drawRoomIcons(ctx: Ctx, room: RoomDef, x: number, y: number): void {
   }
   const items: ItemId[] = room.script.items.slice(0, 3).map(i => i.item);
   items.forEach((item, i) => drawSprite(ctx, sprite(`icon-${item}`, ITEM_ICONS[item]), x + (i - (items.length - 1) / 2) * 13, y));
+}
+
+/** The same first three prizes on the map, as large as they stand on the floor and each on a tile of its own colour. */
+function drawRoomPrizes(ctx: Ctx, room: RoomDef, x: number, y: number): void {
+  const items: ItemId[] = room.script.items.slice(0, 3).map(i => i.item);
+  const wide = (i: ItemId) => (i === 'car' ? 52 : i === 'vcr' ? 34 : 28);
+  // A car leaves no room for two more beside it, so it has a row to itself.
+  const lines = items.length > 2 && items.includes('car') ? [['car' as ItemId], items.filter(i => i !== 'car')] : [items];
+  lines.forEach((line, n) => {
+    const cy = Math.round(y) + (lines.length > 1 ? n * 28 - 14 : 0);
+    let at = Math.round(x - (line.reduce((sum, i) => sum + wide(i) + 2, -2) >> 1));
+    for (const item of line) {
+      const w = wide(item);
+      if (ITEMS[item].worth > 0 || item === 'key') {
+        const [tile, top] = item === 'key' ? ['#7ca4f0', '#b8d0ff'] : ['#8cd4ac', '#c8f8dc'];
+        ctx.fillStyle = tile;
+        ctx.fillRect(at, cy - 13, w, 26);
+        ctx.fillStyle = top;
+        ctx.fillRect(at, cy - 13, w, 1);
+      }
+      drawSprite(ctx, sprite(`item-${item}`, ITEM_SPRITES[item]), at + (w >> 1), cy);
+      at += w + 2;
+    }
+  });
 }
 
 /**
@@ -981,9 +1152,12 @@ export interface MapStrings {
 export function drawMap(ctx: Ctx, run: RunState, strings: MapStrings, theme: StudioTheme, chasing = true): void {
   const circuit = CIRCUITS[run.circuit];
   const rooms = Object.values(circuit.rooms);
-  const cw = 72;
-  const ch = 58;
-  const ox = CANVAS_W / 2 - (circuit.cols * cw) / 2;
+  const cw = 122;
+  const ch = 84;
+  // A room's panel inside its square of the grid.
+  const rw = 98;
+  const rh = 60;
+  const ox = Math.round(CANVAS_W / 2 - (circuit.cols * cw) / 2);
   const oy = Math.round(CANVAS_H / 2 - (circuit.rows * ch) / 2) + 20;
   const centreOf = (r: RoomDef): Pt => ({ x: ox + r.col * cw + cw / 2, y: oy + r.row * ch + ch / 2 });
   const box = (colour: string | CanvasPattern, x: number, y: number, w: number, h: number) => {
@@ -991,12 +1165,12 @@ export function drawMap(ctx: Ctx, run: RunState, strings: MapStrings, theme: Stu
     ctx.fillRect(x, y, w, h);
   };
   // The studio goes dark behind the show's running board.
-  box(checker(ctx, SHADE), 0, 0, CANVAS_W, CANVAS_H);
-  const px = ox - 34;
-  const pw = circuit.cols * cw + 68;
-  const py = oy - 68;
-  const ph = circuit.rows * ch + 88;
-  box(checker(ctx, '#000000'), px + 2, py + 4, pw + 16, ph + 16);
+  box(SCRIM, 0, 0, CANVAS_W, CANVAS_H);
+  const px = ox - 12;
+  const pw = circuit.cols * cw + 24;
+  const py = oy - 44;
+  const ph = circuit.rows * ch + 52;
+  box('rgba(6, 2, 20, 0.5)', px + 2, py + 4, pw + 16, ph + 16);
   box(INK, px - 11, py - 11, pw + 22, ph + 22);
   box(theme.frame[5], px - 10, py - 10, pw + 20, ph + 20);
   box(theme.frame[3], px - 8, py - 8, pw + 18, ph + 18);
@@ -1027,23 +1201,25 @@ export function drawMap(ctx: Ctx, run: RunState, strings: MapStrings, theme: Stu
   const last = run.circuit === CIRCUITS.length - 1;
   const onward = run.mapTarget === 'next-studio';
   const title = onward && last ? strings.dome : strings.studio.replace('{n}', String(circuit.studio + (onward ? 1 : 0)));
-  drawWord(ctx, title, CANVAS_W / 2, oy - 30, { size: 1, face: GILT, ink: INK, side: '#a8301c', depth: 2, edge: 2 });
+  drawWord(ctx, title, CANVAS_W / 2, oy - 18, { size: 1, face: GILT, ink: INK, side: '#a8301c', depth: 2, edge: 2 });
   // Corridors between neighbours an exit joins.
   for (const r of rooms)
     for (const side of r.exits) {
+      // The boss's way out leads to the next studio, which is not on this map.
+      if (!neighbour(circuit, r, side)) continue;
       const inward = inwardOf(side);
       const a = centreOf(r);
-      const len = (inward.x ? cw : ch) - 40;
-      const x = a.x - inward.x * (inward.x ? 20 : 0);
-      const y = a.y - inward.y * (inward.y ? 20 : 0);
+      const len = inward.x ? cw - rw + 8 : ch - rh + 8;
+      const x = a.x - (inward.x * (rw - 4)) / 2;
+      const y = a.y - (inward.y * (rh - 4)) / 2;
       const run2 = (thick: number, colour: string) => {
         const h = thick >> 1;
         if (inward.x) box(colour, inward.x > 0 ? x - len : x, y - h, len, thick);
         else box(colour, x - h, inward.y > 0 ? y - len : y, thick, len);
       };
-      run2(12, INK);
-      run2(10, '#8472dc');
-      run2(4, '#c4b8ff');
+      run2(16, INK);
+      run2(14, '#6a58c8');
+      run2(8, '#a898f4');
     }
   for (const r of rooms) {
     const c = centreOf(r);
@@ -1051,21 +1227,23 @@ export function drawMap(ctx: Ctx, run: RunState, strings: MapStrings, theme: Stu
     const current = r.key === run.roomKey;
     // Lit panels: the current one in gold, a cleared one switched off.
     const [face, hi, lo] = current ? ['#ffc83c', '#fff6c0', '#b8701c'] : visited ? ['#5a4aa0', '#8478cc', '#38286c'] : r.boss ? ['#d82c3c', '#ff9a88', '#7c1024'] : ['#ece8ff', '#ffffff', '#9c90d4'];
-    box(INK, c.x - 27, c.y - 21, 54, 42);
-    box(lo, c.x - 25, c.y - 19, 50, 38);
-    box(hi, c.x - 25, c.y - 19, 48, 36);
-    box(face, c.x - 23, c.y - 17, 46, 34);
+    const left = c.x - rw / 2;
+    const top = c.y - rh / 2;
+    box(INK, left - 2, top - 2, rw + 4, rh + 4);
+    box(lo, left, top, rw, rh);
+    box(hi, left, top, rw - 2, rh - 2);
+    box(face, left + 2, top + 2, rw - 4, rh - 4);
     if (r.boss) drawSprite(ctx, sprite('skull', SKULL), c.x, c.y);
     else if (visited && !current) {
       for (const [grow, colour] of [[2, INK], [0, '#5cf08c']] as const) {
         ctx.fillStyle = colour;
-        pixelLine(ctx, c.x - 9, c.y, c.x - 2, c.y + 7, 4 + grow);
-        pixelLine(ctx, c.x - 2, c.y + 7, c.x + 10, c.y - 7, 4 + grow);
+        pixelLine(ctx, c.x - 13, c.y, c.x - 4, c.y + 9, 6 + grow);
+        pixelLine(ctx, c.x - 4, c.y + 9, c.x + 13, c.y - 9, 6 + grow);
       }
     } else if (!visited) {
       // What the room holds, so the long way round can be seen to be the
       // rich one: the choice the map exists to offer (`rooms.ts`).
-      drawRoomIcons(ctx, r, c.x, c.y);
+      drawRoomPrizes(ctx, r, c.x, c.y);
     }
   }
   // The token walks from the room just left toward where the exit leads.
@@ -1125,7 +1303,7 @@ export function drawWhiteout(ctx: Ctx, left: number, of: number): void {
 
 /** A pause card over the floor. */
 export function drawPaused(ctx: Ctx, text: string): void {
-  ctx.fillStyle = checker(ctx, SHADE);
+  ctx.fillStyle = SCRIM;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   drawBanner(ctx, text, 1, '#ffd23c', CANVAS_H / 2);
 }

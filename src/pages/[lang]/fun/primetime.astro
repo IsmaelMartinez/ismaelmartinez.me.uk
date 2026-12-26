@@ -334,17 +334,19 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
 
   .overlay-content p {
     margin: 0 0 var(--space-md);
-    color: var(--color-text);
+    color: #ffffff;
   }
 
   .overlay-content .tagline {
-    color: #ff4fd8;
+    color: #ff8ce4;
+    font-size: 1.05rem;
     font-weight: 600;
   }
 
   .overlay-content .instructions {
-    font-size: 0.85rem;
-    color: var(--color-text-muted);
+    font-size: 0.92rem;
+    line-height: 1.45;
+    color: #dcd4ff;
   }
 
   /* Said on the marquee in pixels; kept as a heading for whoever cannot see it. */
@@ -437,6 +439,50 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
 
   #over-overlay .overlay-content p {
     margin-bottom: var(--space-sm);
+  }
+
+  #over-overlay .overlay-content h2 {
+    margin-top: var(--space-md);
+  }
+
+  /* The studio's last toast would sit in the sliver of set round the card. */
+  .game-area:has(#over-overlay:not([style*='none'])) :global(#toast-area) {
+    display: none;
+  }
+
+  /* The shared board in this show's livery: square, on the card's own violet. */
+  #over-overlay :global(.hs-panel) {
+    border: 2px solid #ffc02c;
+    border-radius: 0;
+    background: #140a2c;
+    box-shadow: 0 0 0 2px #0a0418;
+  }
+
+  #over-overlay :global(.hs-panel .hs-new),
+  #over-overlay :global(.hs-panel .hs-record) {
+    color: #ffe95c;
+    letter-spacing: 0.08em;
+    animation: none;
+  }
+
+  #over-overlay :global(.hs-panel .hs-prompt) {
+    color: #ffffff;
+  }
+
+  /* Three letters and the space after each, which is what the shared 5.5ch
+     box left no room for: it cut the first one in half. */
+  #over-overlay :global(.hs-panel .hs-input) {
+    box-sizing: content-box;
+    width: calc(3ch + 0.75em);
+    padding: 0.35rem 0.25rem 0.35rem 0.5rem;
+    letter-spacing: 0.25em;
+    text-align: left;
+    border-radius: 0;
+  }
+
+  #over-overlay :global(.hs-panel .hs-ok),
+  #over-overlay :global(.hs-panel .hs-row.hs-current) {
+    border-radius: 0;
   }
 
   #start-overlay .overlay-content p {
@@ -597,6 +643,14 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     }
 
     #over-overlay .overlay-content h2 {
+      margin-top: var(--space-xs);
+    }
+
+    #over-overlay :global(.hs-panel) {
+      margin-block: var(--space-md);
+    }
+
+    #over-overlay .overlay-content h2 {
       font-size: 1.1rem;
     }
 
@@ -620,7 +674,7 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     }
 
     #start-overlay .overlay-content .instructions {
-      font-size: 0.75rem;
+      font-size: 0.8rem;
       line-height: 1.4;
     }
 
@@ -634,14 +688,15 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
       grid-template-columns: 1fr;
     }
 
-    /* Six readouts: tighter and smaller so they sit in two rows, not three. */
+    /* Six readouts, two rows of three. */
     .scores {
-      justify-content: center;
-      gap: var(--space-sm) var(--space-md);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-xs);
     }
 
     .score-item {
-      min-width: 4.4rem;
+      min-width: 0;
     }
 
     .score-value {

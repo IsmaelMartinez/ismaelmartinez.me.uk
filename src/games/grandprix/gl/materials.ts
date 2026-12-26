@@ -314,14 +314,14 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float granular = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.0055);
         float pebble = mix(stones, texture2D(detail, vW.xz * 1.1 + 0.37).b, 0.5);
         vec3 grit = mix(vec3(0.225, 0.186, 0.136), vec3(0.300, 0.258, 0.198), smoothstep(0.35, 0.65, patch_)) * (0.80 + 0.36 * field);
-        grit *= 1.0 + (0.12 + 1.75 * granular) * (pebble - 0.42);
+        grit *= 1.0 + (0.05 + 1.80 * granular) * (pebble - 0.42);
         grit = mix(grit, grit * vec3(0.62, 0.58, 0.55), smoothstep(0.56, 0.72, tuft * 0.5 + blade * 0.5) * 0.7 * granular);
-        // Raked in long shallow furrows, a different way in each part of it, and rutted where a car went through.
-        float turn_ = 6.28 * floor(texture2D(detail, vW.xz * 0.0021).g * 7.0) / 7.0;
-        float across_ = dot(vW.xz, vec2(cos(turn_), sin(turn_))) + (field + patch_) * 1.6;
+        // Raked in long shallow furrows, and rutted where a car went through.
+        float turn_ = 0.62;
+        float across_ = dot(vW.xz, vec2(cos(turn_), sin(turn_))) + (field + patch_) * 0.3;
         float seen = 1.0 - smoothstep(0.10, 0.45, fwidth(across_));
-        grit *= 1.0 + 0.11 * sin(across_ * 13.0) * seen;
-        float rut = abs(fract(across_ * 0.043 + field) - 0.5) * 23.0;
+        grit *= 1.0 + 0.08 * sin(across_ * 13.0) * seen;
+        float rut = abs(fract(across_ * 0.043 + field * 0.3) - 0.5) * 23.0;
         grit *= 1.0 - 0.30 * smoothstep(0.34, 0.10, min(rut, abs(rut - 1.7))) * smoothstep(0.42, 0.60, patch_);
         float gv = smoothstep(0.34, 0.60, sh.r + (tuft - 0.5) * 0.35 + (blade - 0.5) * 0.2);
         col = mix(col, grit, gv);
@@ -411,7 +411,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     map.anisotropy = 8;
     return dress(new THREE.MeshStandardMaterial({ name: 'boards', map, roughness: def.wet ? 0.3 : 0.55, side: THREE.DoubleSide, color: 0xdddddd }), s => {
       // Seen from behind, a board is bare steel, not its own mirror image.
-      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.2, 0.21, 0.22);');
+      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.36, 0.37, 0.38) * (0.86 + 0.14 * step(0.12, fract(vMapUv.y * 24.0)));');
     });
   };
   const boardsMat = painted(boards);

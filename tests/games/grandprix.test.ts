@@ -115,6 +115,29 @@ describe('a race', () => {
     expect(classification(s)).toEqual([winner, second, lateRival, lappedA, lappedB]);
   });
 
+  it('shows the flag to whoever follows the winner over the line in the same step, and not to whoever led them', () => {
+    const t = track('monza');
+    const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-4), difficulty: 'rookie', seed: 4 });
+    s.phase = 'live';
+    s.time = 400;
+    // Metres short of the line, for a step that covers about one.
+    const put = (k: number, lap: number, short: number): void => {
+      const c = s.cars[k];
+      putOnTrack(t, c, t.length - short, (k - 1.5) * 3);
+      c.lap = lap;
+      c.dist = (lap + 1) * t.length - short;
+      c.vx = 60;
+      c.lapStart = 300;
+    };
+    put(0, 1, 0.3);
+    put(3, 2, 0.2);
+    put(1, 1, 0.1);
+    put(2, 1, 900);
+    const events = tickSession(s, { steer: 0, throttle: 1, brake: 0, boost: false }, 1 / 60);
+    expect(events.filter(e => e.type === 'lap').map(e => e.car)).toEqual([1, 3, 0]);
+    expect(events.filter(e => e.type === 'finish').map(e => e.car)).toEqual([3, 0]);
+  });
+
   it('goes nowhere for a player who does not touch the controls', () => {
     const s = createSession(track('monza'), { mode: 'race', laps: 1, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 2 });
     for (let k = 0; k < 60 * 120; k++) tickSession(s, { steer: 0, throttle: 0, brake: 0, boost: false }, DT);

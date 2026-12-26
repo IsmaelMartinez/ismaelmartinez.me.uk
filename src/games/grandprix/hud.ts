@@ -136,8 +136,7 @@ export function createHud(T: Record<string, string>): Hud {
 
       const running = me.lap >= 0 && s.phase === 'live' ? s.time - me.lapStart : me.finished ? me.lastLap : 0;
       put(clock, running > 0 ? lapTime(running) : '');
-      if (now < splitUntil) return;
-      if (split.textContent) split.textContent = '';
+      if (now >= splitUntil && split.textContent) split.textContent = '';
       if (now < slow) return;
       slow = now + 0.2;
       fit.hidden = !s.damage && !me.boxing && !me.pit;

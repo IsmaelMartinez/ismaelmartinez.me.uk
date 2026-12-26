@@ -761,6 +761,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const me = s.cars[s.player];
     const demoing = run.kind === 'demo';
     const input = demoing ? { steer: 0, throttle: 0, brake: 0, boost: false } : (pilot?.(s) ?? composeInput(keys, pad, touch));
+    // Thumbs have no paddles, so the box changes for itself while they drive.
+    s.manual = settings.manual && hands !== 'touch';
     if (run.intro > 0) {
       // Ends on the driving view itself, so there is nothing to cut to.
       run.intro -= dt;

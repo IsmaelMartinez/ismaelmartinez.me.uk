@@ -244,7 +244,9 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
   }
   contacts(s, dt, events);
   const before = me.position;
-  for (let k = 0; k < s.cars.length; k++) score(s, k, events);
+  // In the order the line was crossed: whoever follows the winner over it in this same step has seen the flag too.
+  const since = s.cars.map(c => (((c.dist % s.track.length) + s.track.length) % s.track.length) / Math.max(1, c.vx));
+  for (const k of s.cars.map((_, q) => q).sort((a, b) => since[b] - since[a])) score(s, k, events);
   rank(s);
   // Where they are placed, which with lapped cars about is not the order they came past the flag in.
   for (const e of events) if (e.type === 'finish') e.position = s.cars[e.car].position;

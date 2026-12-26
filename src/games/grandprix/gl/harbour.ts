@@ -119,9 +119,10 @@ export function yacht(s: Soup, x: number, z: number, level: number, a: number, l
 /**
  * The quay: a wall of stone with a pale coping, following the edge of the
  * water. The edge is found on a grid and cut across its corners, so a harbour
- * drawn in squares still curves.
+ * drawn in squares still curves. What it hands back is how far out over the
+ * water a place is, half way up the scale at the wall, for the water to break on.
  */
-export function quay(box: [number, number, number, number], step: number, wet: (x: number, z: number) => boolean, open: (x: number, z: number) => boolean, level: (x: number, z: number) => number | null, soup: (x: number, z: number) => Soup): void {
+export function quay(box: [number, number, number, number], step: number, wet: (x: number, z: number) => boolean, open: (x: number, z: number) => boolean, level: (x: number, z: number) => number | null, soup: (x: number, z: number) => Soup): { map: Uint8Array; w: number; d: number } {
   const [x0, z0, x1, z1] = box;
   const nx = Math.floor((x1 - x0) / step);
   const nz = Math.floor((z1 - z0) / step);
@@ -140,7 +141,12 @@ export function quay(box: [number, number, number, number], step: number, wet: (
     return sum / w - 0.5;
   };
   const f = new Float32Array(is.length);
-  for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) f[b * (nx + 1) + a] = soft(a, b);
+  const map = new Uint8Array(is.length);
+  for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
+    const k = b * (nx + 1) + a;
+    f[k] = soft(a, b);
+    map[k] = Math.round((f[k] + 0.5) * 255);
+  }
   // Paving from the edge back to where the ground itself begins.
   const by = new Uint8Array(is.length);
   for (let b = 0; b <= nz; b++) for (let a = 0; a <= nx; a++) {
@@ -200,4 +206,5 @@ export function quay(box: [number, number, number, number], step: number, wet: (
       s.quad(e(p, -1.1, top), e(q, -1.1, top), e(q, -1.1, sea - 2), e(p, -1.1, sea - 2), stone, 0.95);
     }
   }
+  return { map, w: nx + 1, d: nz + 1 };
 }

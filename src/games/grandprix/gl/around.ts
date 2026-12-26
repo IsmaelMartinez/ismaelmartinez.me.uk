@@ -4,7 +4,7 @@
  * few things a circuit is recognised by.
  */
 import * as THREE from 'three';
-import { FRONT, Soup, wall, type V3 } from './build';
+import { FRONT, Soup, plinth, wall, type V3 } from './build';
 import { seating } from './seats';
 import { COVER, coverTint, type Land } from './land';
 import type { Surfaces } from './materials';
@@ -330,6 +330,10 @@ export function buildings(s: Site): number {
     const coat: V3 = tile === brick || tile === glass ? [0.92 + 0.1 * roll, 0.94, 0.95] : tile === flats ? [tint[0] * 0.4 + 0.58, tint[1] * 0.4 + 0.58, tint[2] * 0.4 + 0.58] : tint;
     if (style === 1) shed(soup, top, foot, ground, y, roll, close);
     else for (let k = 0; k < m; k++) wall(soup, foot[k], foot[(k + 1) % m], [ground, ground], [y, y], tile, coat, close ? 12 : 3);
+    if (close && style !== 1) {
+      const turn = foot.reduce((q, p, k) => q + p[0] * foot[(k + 1) % m][1] - foot[(k + 1) % m][0] * p[1], 0) > 0 ? 1 : -1;
+      for (let k = 0; k < m; k++) plinth(top, foot[k], foot[(k + 1) % m], s.groundAt, t.def.street ? 0.9 : 0.4, warm ? [0.44, 0.4, 0.33] : [0.34, 0.33, 0.31], turn);
+    }
     const tiled: V3 = warm ? [0.4 + roll * 0.08, 0.17, 0.09] : [[0.13, 0.13, 0.14], [0.26, 0.13, 0.09], [0.17, 0.14, 0.12]][Math.floor(roll * 3)] as V3;
     const span = Math.min(Math.hypot(foot[1][0] - foot[0][0], foot[1][1] - foot[0][1]), Math.hypot(foot[2][0] - foot[1][0], foot[2][1] - foot[1][1]));
     if (m === 4 && style === 0 && tall < 16 && span < 17) {

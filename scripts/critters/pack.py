@@ -126,8 +126,45 @@ def shared():
 DEEP = ['#4a3028', '#8a4a34', '#3f78aa', '#5c4560']   # what a cave's far wall sinks towards
 
 
+def glitter(land, wet, column):
+    """The low sun's path on the water below `column`: broken flecks, closer and finer as they near the horizon."""
+    a = np.asarray(land).astype('f4')
+    m = np.asarray(wet.resize(land.size, Image.LANCZOS).getchannel('A')).astype('f4') / 255
+    H, W = m.shape
+    rows = np.where(m.max(1) > 0.5)[0]
+    top = rows[0]
+    y, x = np.mgrid[0:H, 0:W].astype('f4')
+    v = np.clip((y - top) / (H - top), 0, 1)
+    rng = np.random.default_rng(12)
+    out = np.zeros((H, W), 'f4')
+    # Rows of flecks in perspective: each a flat lens, longer and further apart the nearer it is.
+    far, row = 0.0, 0
+    while far < H - top:
+        size = 1.1 + 4.6 * far / (H - top)
+        spread = 26 + 118 * far / (H - top)
+        for _ in range(int(9 + 5 * far / (H - top))):
+            cx, cy = column * 4 + rng.normal(0, spread * 0.55), top + far + rng.normal(0, size * 0.5)
+            hw, hh = size * rng.uniform(2.2, 6.5), size * rng.uniform(0.28, 0.52)
+            x0, x1, y0, y1 = int(cx - hw - 2), int(cx + hw + 3), int(cy - hh - 2), int(cy + hh + 3)
+            if x0 < 0 or y0 < 0 or y1 >= H:
+                continue
+            d = ((x[y0:y1, x0:x1] - cx) / hw) ** 2 + ((y[y0:y1, x0:x1] - cy) / hh) ** 2
+            fade = np.exp(-((cx - column * 4) / spread) ** 2)
+            out[y0:y1, x0:x1] = np.maximum(out[y0:y1, x0:x1], np.clip(1.25 - d, 0, 1) * fade)
+        far += size * 1.15
+        row += 1
+    haze = np.exp(-((x - column * 4) / (60 + 190 * v)) ** 2) * (0.42 - 0.22 * v)
+    k = (np.clip(out * (0.95 - 0.35 * v) + haze, 0, 0.96) * m)[..., None]
+    gold = np.array([255, 214, 140], 'f4') + np.array([0, 30, 70], 'f4') * np.clip(out[..., None] * 1.4 - 0.5, 0, 1)
+    a[..., :3] += (gold - a[..., :3]) * k
+    return Image.fromarray(a.clip(0, 255).astype('u1'), 'RGBA')
+
+
 def act(n):
-    save(load(f'{LAND}/land{n}.png', (1920, 800)), f'land{n}', 84)
+    land = load(f'{LAND}/land{n}.png', (1920, 800))
+    if n == 3:
+        land = glitter(land, load(f'{LAND}/water{n}.png', (1920, 800)), 96)
+    save(land, f'land{n}', 84)
     Image.open(f'{AIR}/sky{n}.png').convert('RGB').resize((960, 400), Image.LANCZOS).save(os.path.join(OUT, f'sky{n}.webp'), 'WEBP', quality=90, method=6)
     m = load(f'{LAND}/water{n}.png', (960, 400))
     white = Image.new('RGBA', m.size, (255, 255, 255, 0))
@@ -135,7 +172,7 @@ def act(n):
     save(white, f'water{n}', 60)
     body = load(f'{GROUND}/body{n}.png', (1920, 800)).convert('RGB')
     body.save(os.path.join(OUT, f'body{n}.webp'), 'WEBP', quality=84, method=6)
-    kit = Image.new('RGBA', (1920, 764))
+    kit = Image.new('RGBA', (1920, 844))
     kit.paste(load(f'{GROUND}/crust{n}.png', (1920, 64)), (0, 0))
     kit.paste(load(f'{GROUND}/under{n}.png', (1920, 44)), (0, 64))
     line = ['#1d3a1c', '#5a2616', '#1f5a90', '#3a1a3c'][n]

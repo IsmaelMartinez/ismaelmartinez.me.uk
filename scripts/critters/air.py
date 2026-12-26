@@ -56,14 +56,16 @@ def cumulus(seed, w, h, lumps):
     x, y, z = np.meshgrid(np.linspace(0, w, nx), np.linspace(0, h, ny), np.linspace(-h * .55, h * .55, nz), indexing='ij')
     body = np.full(x.shape, -9.0)
     base = h * 0.80
+    peak, second = rng.uniform(0.3, 0.7), rng.uniform(0.15, 0.85)
     for k in range(lumps):
         t = (k + 0.5) / lumps
-        rad = h * (0.20 + 0.24 * np.sin(np.pi * t) ** 1.3 * rng.uniform(0.6, 1.15))
-        cx = w * (0.13 + 0.74 * t) + rng.normal(0, w * 0.02)
-        cy = base - rad * rng.uniform(0.55, 1.1) - h * 0.20 * np.sin(np.pi * t) * rng.random()
+        crown = max(np.exp(-((t - peak) / 0.24) ** 2), 0.62 * np.exp(-((t - second) / 0.16) ** 2))
+        rad = h * (0.19 + 0.19 * crown * rng.uniform(0.75, 1.15))
+        cx = w * (0.17 + 0.66 * t) + rng.normal(0, w * 0.02)
+        cy = base - rad * rng.uniform(0.55, 1.1) - h * 0.26 * crown
         cy = max(cy, rad * 1.12 + h * 0.06)   # room over the crown, or it is cut off flat
         cz = rng.normal(0, h * 0.12)
-        d = np.sqrt(((x - cx) / 1.18) ** 2 + (y - cy) ** 2 + (z - cz) ** 2)
+        d = np.sqrt(((x - cx) / (1.75 - 0.5 * crown)) ** 2 + (y - cy) ** 2 + (z - cz) ** 2)
         body = np.maximum(body, 1 - d / rad)
     f = np.array([w, h, h * 1.1]) / h
     puff = fbm3(x.shape, f * 3.4, rng, 5, 0.52, True)
@@ -91,25 +93,31 @@ def cumulus(seed, w, h, lumps):
     return up(l), up(a)
 
 
-CLOUDS = [(1, 92, 40, 6), (2, 66, 28, 5), (3, 120, 40, 8), (4, 48, 20, 4), (5, 78, 26, 6)]
+# Two columns: seed, width, height, lumps.
+CLOUDS = [
+    [(1, 92, 44, 9), (2, 66, 30, 7), (3, 116, 52, 11), (4, 48, 20, 6), (5, 78, 28, 8)],
+    [(6, 104, 50, 10), (7, 56, 26, 6), (8, 84, 40, 8), (9, 40, 16, 5), (10, 118, 42, 12)]
+]
 # Lit side, body and belly of a cloud in each act's light.
 TINTS = [('#ffffff', '#e3f0fa', '#9fc0da'), ('#fffaf0', '#fbe6cb', '#dcb295'), ('#ffffff', '#e6edfa', '#a9bfe0'), ('#ffe3b8', '#f59a86', '#9a5f98')]
 
 
 def clouds():
     pad = 2
-    wide, tall = max(c[1] for c in CLOUDS), sum(c[2] + pad for c in CLOUDS)
-    made = [cumulus(*c) for c in CLOUDS]
+    col_w = 120
+    wide, tall = col_w * len(CLOUDS), sum(c[2] + pad for c in CLOUDS[0])
+    made = [[cumulus(*c) for c in col] for col in CLOUDS]
     for act, (hi, mid, lo) in enumerate(TINTS):
         sheet = np.zeros((int(tall * SS), int(wide * SS), 4))
-        y = 0
-        for (seed, w, h, n), (l, a) in zip(CLOUDS, made):
-            v = smooth(0.05, 0.95, (l - 0.10) / 0.62)[..., None]
-            col = np.where(v < 0.5, rgb(lo) + (rgb(mid) - rgb(lo)) * v * 2, rgb(mid) + (rgb(hi) - rgb(mid)) * (v - 0.5) * 2)
-            top = int(y * SS)
-            sheet[top:top + l.shape[0], :l.shape[1], :3] = col
-            sheet[top:top + l.shape[0], :l.shape[1], 3] = np.clip(a * 1.04 - 0.02, 0, 1)
-            y += h + pad
+        for k, (column, shapes) in enumerate(zip(CLOUDS, made)):
+            y, x0 = 0, int(k * col_w * SS)
+            for (seed, w, h, n), (l, a) in zip(column, shapes):
+                v = smooth(0.05, 0.95, (l - 0.10) / 0.62)[..., None]
+                col = np.where(v < 0.5, rgb(lo) + (rgb(mid) - rgb(lo)) * v * 2, rgb(mid) + (rgb(hi) - rgb(mid)) * (v - 0.5) * 2)
+                spot = sheet[int(y * SS):int(y * SS) + l.shape[0], x0:x0 + l.shape[1]]
+                spot[..., :3] = col
+                spot[..., 3] = np.clip(a * 1.04 - 0.02, 0, 1)
+                y += h + pad
         Image.fromarray((sheet * 255 + 0.5).astype('u1'), 'RGBA').save(f'{OUT}/clouds{act}.png')
 
 

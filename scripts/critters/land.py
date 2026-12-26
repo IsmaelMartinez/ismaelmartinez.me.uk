@@ -32,8 +32,8 @@ FOCAL = (WIDE / 2) / math.tan(FOV / 2)
 rng = np.random.default_rng(40 + ACT)
 c = lambda h: np.array(srgb(h))
 
-HAZE = ['#bfe4f4', '#fbdcae', '#cfe2f6', '#f7a487'][ACT]
-AIR = [1000, 1500, 1100, 1000][ACT]    # metres over which the air takes hold
+HAZE = ['#bfe4f4', '#fbdcae', '#bcd6f3', '#cf84a0'][ACT]
+AIR = [1000, 1500, 1700, 1500][ACT]    # metres over which the air takes hold
 FAR = [0.24, 0.05, 0.22, 0.06][ACT]     # how much of the very furthest hills still shows through it
 BASE = [0.06, 0.05, 0.06, 0.06][ACT] # and what it already hides at our feet
 
@@ -583,22 +583,24 @@ def winter():
     def height(x, y):
         h = -9 + 5 * (fbm(x / 70, y / 60, 1, 4) - 0.5) + 30 * step(60, 500, y) * (fbm(x / 260, y / 300, 2, 4) - 0.42)
         m = step(750, 2300, y)
-        r = 0
-        amp, f = 1.0, 1 / 1250
+        r, amp, f, w = 0, 1.0, 1 / 1900, 1.0
         for o in range(7):
-            q = 1 - np.abs(2 * noise(x * f + 31 * o, y * f + 7 * o, 40 + o) - 1)
-            r = r + amp * q * q
-            amp *= 0.46
-            f *= 2.07
-        massif = 0.45 + 0.75 * np.exp(-((x / y - 0.33) / 0.2) ** 2) + 0.55 * np.exp(-((x / y + 0.42) / 0.2) ** 2)
-        h += m * 560 * np.maximum(0, r - 0.55) * massif
+            q = (1 - np.abs(2 * noise(x * f + 31 * o, y * f + 7 * o, 40 + o) - 1)) ** 2 * w
+            w = np.clip(q * 1.8, 0, 1)
+            r = r + amp * q
+            amp *= 0.5
+            f *= 2.1
+        massif = 0.5 + 0.6 * np.exp(-((x / y - 0.33) / 0.3) ** 2) + 0.35 * np.exp(-((x / y + 0.42) / 0.3) ** 2)
+        h += m * 430 * np.maximum(0, r - 0.3) * massif
         d = lake(x, y)
         return lerp(np.full_like(h, -16.0), np.maximum(h, WATER + 5 * (d - 1)), step(0.86, 1.25, d))
 
     def colour(x, y, z, sl):
         snow, blue, rockc = c('#fbfdff'), c('#cfe2f7'), c('#7f8fae')
         col = lerp(snow, blue, step(0.5, 0.8, fbm(x / 50, y / 60, 11, 4))[..., None] * 0.6)
-        steep = step(0.72, 1.15, sl + 0.35 * (fbm(x / 40, z / 22, 12, 4) - 0.5)) * step(800, 1300, y)
+        # The near field keeps to the blue, so that the white is left for the ground underfoot.
+        col = lerp(col, c('#a9c8ec'), ((1 - step(70, 330, y)) * 0.75)[..., None])
+        steep = step(0.95, 1.35, sl + 0.6 * (fbm(x / 40, z / 22, 12, 4) - 0.5)) * step(800, 1300, y)
         col = lerp(col, rockc * (0.75 + 0.5 * fbm(x / 30, z / 14, 13, 4))[..., None], steep[..., None])
         return col
     country(height, colour, far=5600, rough=0.75, sheen=0.2)
@@ -698,16 +700,22 @@ def castle():
         d = bay(x, y)
         h = lerp(np.full_like(h, -24.0), np.maximum(h, WATER + 6 * (d - 1)), step(0.88, 1.22, d))
         k = crag(x, y) + 0.22 * (fbm(x / 26, y / 26, 7, 4) - 0.5) * 2
-        rise = 40 * (1 - step(0.62, 1.08, k)) + 5 * (fbm(x / 9, y / 9, 9, 4) - 0.5) * (k < 1.1)
+        # Buttresses and gullies: folds that bite deepest half way down the face.
+        fold = 1 - np.abs(2 * noise(x / 13 + 3 * fbm(x / 30, y / 30, 3, 3), y / 13, 8) - 1)
+        fine = 1 - np.abs(2 * noise(x / 4.6, y / 4.6, 18) - 1)
+        k = k + 0.16 * (0.6 - fold) + 0.05 * (0.6 - fine)
+        rise = 40 * (0.55 * (1 - step(0.60, 0.92, k)) + 0.45 * (1 - step(0.84, 1.10, k)))
+        rise = rise + 3 * (fbm(x / 6, y / 6, 9, 4) - 0.5) * (k < 1.1)
         return np.where(k < 1.12, np.maximum(h, -24 + rise), h)
 
     def colour(x, y, z, sl):
         col = lerp(c('#a8843c'), c('#7d6a35'), step(0.4, 0.7, fbm(x / 30, y / 40, 11, 4))[..., None])
         col = lerp(col, c('#8a5b6b'), (step(700, 1500, y) * 0.7)[..., None])
         rk = step(0.7, 1.2, sl) * (crag(x, y) < 1.3)
-        return lerp(col, c('#a07682') * (0.6 + 0.8 * fbm(x / 8, z / 5, 12, 4))[..., None], rk[..., None])
+        strata = 0.55 + 0.5 * fbm(x / 9, z / 2.4 + x / 40, 12, 5) + 0.35 * fbm(x / 3, y / 3, 13, 3)
+        return lerp(col, c('#8d6a7c') * strata[..., None], rk[..., None])
     country(height, colour)
-    sheet = water(WATER, 60, 1600, c('#4a3a78'), 0.09, 3.5)
+    sheet = water(WATER, 60, 1600, c('#33306e'), 0.24, 3.5, 0.1)
     stone, pale = stonework('stone', '#cdb0a8'), stonework('pale', '#ecd3bd')
     roof, roof2 = mat('slate', '#b8434f', 0.55), mat('slate2', '#8f3a66', 0.55)
     lit = airy(material('lit', '#ffd77a', 0.4, glow=5.0), -0.05)
@@ -736,11 +744,15 @@ def castle():
     turret(CX + 9, CY - 6, top + 34, 4.2, 26, stone, roof2, lit, cone=2.8)
     gate = airy(material('gate', '#4a2436', 0.9))
     box('gate', (9, 2, 14), (CX - 2, CY - 35.4, top - 8), gate)
-    for k in range(7):  # the causeway, on arches
-        x = CX - 2 - k * 15
-        y = CY - 52 - k * 13
-        box('deck', (24, 8, 3), (x, y, top - 16 - k * 1.2), stone, None, 0, (0, 0, math.atan2(13, 15)))
-        box('pier', (5, 7, 30), (x - 7, y - 6, top - 32.5 - k * 1.2), stone, None, 0, (0, 0, math.atan2(13, 15)))
+    # The causeway, from the gate to the near bank, with a parapet down each side.
+    turn = math.atan2(16, 7)
+    for k in range(14):
+        x, y, z = CX - 2 - k * 7, CY - 52 - k * 16, top - 16 - k * 0.72
+        box('deck', (18.4, 8, 2.4), (x, y, z), stone, None, 0, (0, 0, turn))
+        for side in (-1, 1):
+            q = side * 3.7
+            box('rail', (18.4, 0.7, 1.5), (x - q * math.sin(turn), y + q * math.cos(turn), z + 1.9), pale, None, 0, (0, 0, turn))
+        box('pier', (3.6, 8.8, 30), (x, y, z - 16), stone, None, 0, (0, 0, turn))
     warm = [tree('oak', 3, (4.6, 1.9, 1.3)), tree('maple', 5, (5.2, 1.5, 1.0)), tree('birch', 2, (4.0, 2.3, 1.2)), tree('cypress', 3, (2.2, 1.8, 2.0))]
     n = 0
     while n < 430:

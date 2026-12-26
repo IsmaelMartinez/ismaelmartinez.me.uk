@@ -458,7 +458,9 @@ export function createScene(): Scene {
     drawBack(ctx, clock) {
       sky.draw(ctx);
       if (art) {
-        for (const [i, [sx, sy, w, h]] of CLOUDS.entries()) {
+        // Five of the ten, a different five from one level to the next.
+        for (let i = 0; i < 5; i++) {
+          const [sx, sy, w, h] = CLOUDS[(i * 3 + level * 7) % CLOUDS.length];
           const cw = w / PX;
           const span = W + 130;
           const x = ((hash2(i, 92 + level) * 90 + i * 90 + clock * (0.012 + i * 0.006)) % span) - 125;

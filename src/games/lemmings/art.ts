@@ -54,13 +54,18 @@ export const KIT = {
 export const CRUST_UP = 7;
 export const CRUST_DOWN = 9;
 export const HANG = 11;
-/** The five clouds of an act's kit, in pixels. */
+/** The ten clouds of an act's kit, in pixels. */
 export const CLOUDS = [
-  [800, 108, 368, 160],
-  [800, 276, 264, 112],
-  [800, 396, 480, 160],
-  [800, 564, 192, 80],
-  [800, 652, 312, 104]
+  [800, 108, 368, 176],
+  [800, 292, 264, 120],
+  [800, 420, 464, 208],
+  [800, 636, 192, 80],
+  [800, 724, 312, 112],
+  [1280, 108, 416, 200],
+  [1280, 316, 224, 104],
+  [1280, 428, 336, 160],
+  [1280, 596, 160, 64],
+  [1280, 668, 472, 168]
 ] as const;
 
 const pictures = new Map<string, Promise<Picture>>();

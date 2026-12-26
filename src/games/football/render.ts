@@ -1144,6 +1144,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
     drawRadar(m);
 
+    if (view.attract) {
+      drawAttractPrompt(cx);
+      return;
+    }
     drawText(ctx, text.score, HUD_X + 9, 182, { color: PALETTE.hudLabel });
     drawTextRight(ctx, String(view.runScore), FB_W - 7, 191, { color: PALETTE.white });
     drawText(ctx, text.best, HUD_X + 9, 202, { color: PALETTE.hudLabel });
@@ -1300,25 +1304,27 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const lead = scorer === null ? null : m.players[scorer][m.goals[m.goals.length - 1].scorer];
     const clear = lead ? (lead.y < CENTRE_Y ? 186 : 34) : top;
     if (banner) bannerWord(banner, VIEW_W / 2, view.banner === undefined ? clear : top);
-    if (view.attract) drawAttractPrompt();
     ctx.restore();
 
     drawHud(m, view, cue);
   }
 
   /**
-   * The cabinet asking for a player, over its own demo. A strip rather than
-   * bare text: a one-pixel font on mown grass is unreadable, and the panel is
-   * the same opaque `hudPanel` the HUD column uses, so it reads as chrome.
+   * The cabinet asking for a player, over its own demo. It takes the place of
+   * the score in the panel, which a demo has none of, and leaves the football
+   * clear to be watched.
    */
-  function drawAttractPrompt(): void {
-    const w = textWidth(text.attract) + 12;
-    const x = Math.round((VIEW_W - w) / 2);
-    const y = VIEW_H - 26;
-    plate(x, y, w, 15);
+  function drawAttractPrompt(cx: number): void {
+    const lines: string[] = [];
+    for (const word of text.attract.split(' ')) {
+      const joined = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
+      if (lines.length && textWidth(joined) <= 54) lines[lines.length - 1] = joined;
+      else lines.push(word);
+    }
     // 1.5 Hz, the arcade's own beacon cadence, between two colours as on the title.
     const color = calm || blink(animClock) ? PALETTE.hudText : PALETTE.gold;
-    drawTextCentred(ctx, text.attract, VIEW_W / 2, y + 4, { color });
+    const top = 201 - Math.round((lines.length * 10 - 3) / 2);
+    lines.forEach((line, i) => drawTextCentred(ctx, line, cx, top + i * 10, { color }));
   }
 
   /** A dark plate with a light rule, for words that go over a picture. */
@@ -1445,19 +1451,27 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   /** The name of the cabinet, thick, tilted into a block and striped. */
   function wordmark(): HTMLCanvasElement {
     const scale = 5;
-    // A slashed zero is right for a clock and wrong for a name this size.
-    const name = text.wordmark.replace(/0/g, 'O');
-    const w = textWidth(name, scale);
+    // A slashed zero is right for a clock and wrong for a name this size, and a
+    // font of equal cells leaves a hole a letter wide either side of an apostrophe.
+    const parts: [string, number][] = [];
+    let w = 0;
+    for (const [part, back, on] of [['CALCIO', 0, 6], ["'", 1.4, 2.6], ['9O', 0, 2]] as const) {
+      parts.push([part, w - back * scale]);
+      w += on * (part === "'" ? 1 : 6) * scale;
+    }
+    w -= scale;
+    const lay = (c: CanvasRenderingContext2D, x: number, y: number, opts: { scale: number; color: string; outline?: string }) =>
+      parts.forEach(([part, dx]) => drawText(c, part, x + dx, y, opts));
     return picture('wordmark', () =>
       bake(w + 12, 7 * scale + 12, c => {
         for (let i = 6; i > 0; i--) {
-          drawText(c, name, 2 + i, 2 + i, {
+          lay(c, 2 + i, 2 + i, {
             scale,
             color: i > 4 ? PALETTE.black : PALETTE.boardNavy,
             outline: i > 4 ? PALETTE.black : PALETTE.boardNavy
           });
         }
-        drawText(c, name, 2, 2, { scale, color: PALETTE.white, outline: PALETTE.white });
+        lay(c, 2, 2, { scale, color: PALETTE.white, outline: PALETTE.white });
         // One pass per stripe, each clipped to its band, so the green, white
         // and red run through the letterforms rather than behind them.
         const stripes: ReadonlyArray<readonly [number, number, string]> = [
@@ -1472,7 +1486,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
           c.beginPath();
           c.rect(0, 2 + offset, w + 12, height);
           c.clip();
-          drawText(c, name, 2, 2, { scale, color: colour });
+          lay(c, 2, 2, { scale, color: colour });
           c.restore();
         }
       })
@@ -1543,7 +1557,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     drawFarGoal();
     const keeper = picture('titleKeeper', () => mirror(keeperStretch(keeperOutfit(KEEPER_KITS[0]))));
     const reach = Math.round(Math.sin(clock * 2.2) * 3);
-    ctx.drawImage(shadowOf(52), 240, 176);
+    ctx.drawImage(shadowOf(52), 240 - reach, 171);
     ctx.drawImage(keeper, 218 - reach, 123 - Math.abs(reach));
 
     // The volley.

@@ -729,11 +729,12 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   s.round = round;
 
   // Beached or turned round for a while: put back on the road.
-  // Driving off the wrong way counts as much as standing still, or nobody would say so. Waiting for the crew does not.
+  // Driving off the wrong way counts as much as standing still, or nobody would say so. Waiting behind another crew's car does
+  // not, but a car turned round in the lane still has to be got out of it.
   const rel = c.a - Math.atan2(t.tz[c.place.i], t.tx[c.place.i]);
   const facing = Math.cos(rel);
   const onward = c.vx * Math.cos(rel) - c.vy * Math.sin(rel);
-  s.stuck = !c.pit && onward < 4 && (input.throttle > 0.3 || facing < 0) ? s.stuck + dt : 0;
+  s.stuck = onward < 4 && (facing < 0 || (!c.pit && input.throttle > 0.3)) ? s.stuck + dt : 0;
   if (s.stuck > 2.2) {
     resetPlayer(s);
     events.push({ type: 'reset' });

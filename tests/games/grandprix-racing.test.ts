@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOOST, newBody, newFooting, stepBody } from '../../src/games/grandprix/car';
 import { newForm, nextPace, sane } from '../../src/games/grandprix/form';
+import { lanePath, pitSide } from '../../src/games/grandprix/pits';
 import { createSession, putOnTrack, revsOf, specFor, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { buildTrack, gapTo, type Track } from '../../src/games/grandprix/track';
@@ -256,6 +257,26 @@ describe('the wrong way and the flag', () => {
     for (let k = 0; k < 120 * 4 && !back; k++) back = tickSession(s, { ...NONE, throttle: 1 }, DT).some(e => e.type === 'reset');
     expect(back).toBe(true);
     expect(Math.cos(me.a - Math.atan2(s.track.tz[me.place.i], s.track.tx[me.place.i]))).toBeGreaterThan(0.99);
+  });
+
+  it('gets a car out of the pit lane that has turned round in it, but not one that waits there', () => {
+    const waits = (turned: number): boolean => {
+      const s = createSession(track('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-1), difficulty: 'rookie', seed: 1 });
+      s.phase = 'live';
+      const me = s.cars[s.player];
+      let back = false;
+      for (let k = 0; k < 120 * 3 && !back; k++) {
+        // Held where it is, as by the car in front.
+        putOnTrack(s.track, me, s.track.length - 60, pitSide(s.track) * lanePath(s.track, -60));
+        me.a += turned;
+        me.pit = { phase: 'in', left: 0, total: 0, jobs: [] };
+        me.vx = me.vy = 0;
+        back = tickSession(s, { ...NONE, throttle: 1 }, DT).some(e => e.type === 'reset');
+      }
+      return back;
+    };
+    expect(waits(Math.PI)).toBe(true);
+    expect(waits(0)).toBe(false);
   });
 
   it('takes the car over at the line without a jerk', () => {

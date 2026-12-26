@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { Soup, V3 } from './build';
 import { beside, type Chunks } from './build';
 import type { Surfaces } from './materials';
+import { painted } from './slim';
 import { BOX, boxAt, LANE_HALF, laneOf, lanePath, MIDDLE, openAt, outerAt, PAVED, pitSide, pitWall } from '../pits';
 import { TEAM_IDS, TEAMS } from '../teams';
 import { DS, groundY, type Track } from '../track';
@@ -127,7 +128,7 @@ export function createPitSigns(): THREE.Texture {
     const [r, g, b] = [1, 3, 5].map(q => parseInt(team.base.slice(q, q + 2), 16));
     text(team.name.toUpperCase(), x + 256, y + 58, 84, 440, r * 0.3 + g * 0.6 + b * 0.1 > 130 ? '#15161a' : '#f4f3ee', 'italic 900');
   });
-  const tex = new THREE.CanvasTexture(canvas);
+  const tex = painted(new THREE.CanvasTexture(canvas));
   tex.flipY = false;
   return tex;
 }

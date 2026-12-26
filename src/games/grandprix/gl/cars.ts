@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Assets, CarPart } from './assets';
 import type { Surfaces } from './materials';
+import { painted } from './slim';
 import { paintLivery } from './livery';
 import { mirrorGlass, mirrorUv } from './mirror';
 import { TEAMS } from '../teams';
@@ -1153,7 +1154,7 @@ function tyreLetters(rain: boolean): THREE.Texture {
   word(rain ? 'PIOGGIA' : 'STRADALE', 1590, 46, 1.35, 16);
   g.fillRect(1168, 80, 60, 7);
   g.fillRect(1952, 80, 60, 7);
-  const t = new THREE.CanvasTexture(c);
+  const t = painted(new THREE.CanvasTexture(c));
   t.wrapS = THREE.RepeatWrapping;
   t.anisotropy = 8;
   return t;
@@ -1209,7 +1210,7 @@ function wheelPrint(): THREE.Texture {
   g.font = 'italic 900 78px "Arial Black", Impact, sans-serif';
   g.fillText('SETTA', 0, -96, 330);
   g.restore();
-  const t = new THREE.CanvasTexture(c);
+  const t = painted(new THREE.CanvasTexture(c));
   t.flipY = false;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -1251,7 +1252,7 @@ function helmet([shell, stripe]: [string, string]): THREE.Texture {
   g.lineTo(84, 160);
   g.lineTo(54, 160);
   g.fill();
-  const t = new THREE.CanvasTexture(c);
+  const t = painted(new THREE.CanvasTexture(c));
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

@@ -1,0 +1,132 @@
+/** Memory: what is built for a circuit is packed small on its way to the graphics card, and let go of here once it is there. */
+import * as THREE from 'three';
+
+/** Half floats, or whole ones in a browser without them: the picture is the same, only larger. */
+const Half = typeof Float16Array === 'undefined' ? Float32Array : (Float16Array as unknown as typeof Float32Array);
+
+/** Numbers to a corner in the lists `packed` takes: place, normal, uv, colour, then roughness and metalness. */
+export const CORNER = 13;
+
+/**
+ * Quads as indexed triangles, from `n` corners in fours. Corners alike in everything are one, so a rail swept along the
+ * road shares them from piece to piece. Colours are linear light and finishes go past one (a lamp's metalness is two),
+ * which is why they are half floats and not eight bits; a half float counts no further than 2048, and the rows of a stand
+ * go past it, so those stay whole. Sixteen bits for the normals: eight would show as steps along a bent rail. Everything
+ * keeps to four bytes, as some cards ask.
+ */
+export function packed(from: Float32Array, n: number): THREE.BufferGeometry {
+  const bits = new Uint32Array(from.buffer, from.byteOffset, n * CORNER);
+  const room = 2 ** Math.ceil(Math.log2(Math.max(4, n * 2)));
+  const slots = new Int32Array(room).fill(-1);
+  /** Which of the kept corners each one is, and where each kept one came from. */
+  const same = new Uint32Array(n);
+  const kept = new Uint32Array(n);
+  let count = 0;
+  for (let k = 0; k < n; k++) {
+    const o = k * CORNER;
+    let h = 0;
+    for (let q = 0; q < CORNER; q++) h = Math.imul(h ^ bits[o + q], 0x9e3779b1) ^ (h >>> 15);
+    let s = (h ^ (h >>> 13)) & (room - 1);
+    for (; slots[s] >= 0; s = (s + 1) & (room - 1)) {
+      const p = kept[slots[s]] * CORNER;
+      let q = 0;
+      while (q < CORNER && bits[p + q] === bits[o + q]) q++;
+      if (q === CORNER) break;
+    }
+    if (slots[s] < 0) {
+      slots[s] = count;
+      kept[count++] = k;
+    }
+    same[k] = slots[s];
+  }
+  const index = new (count > 65535 ? Uint32Array : Uint16Array)((n / 4) * 6);
+  for (let k = 0, i = 0; k < n; k += 4) for (const c of [0, 1, 2, 0, 2, 3]) index[i++] = same[k + c];
+  const pos = new Float32Array(count * 3);
+  const nor = new Int16Array(count * 4);
+  const uv = new Float32Array(count * 2);
+  // Finish first, then colour, and one to spare: each begins on four bytes, and the colour stays three wide.
+  let most = 0;
+  for (let k = 0; k < count; k++) most = Math.max(most, from[kept[k] * CORNER + 11]);
+  const look = new (most > 2000 ? Float32Array : Half)(count * 6);
+  let papered = false;
+  for (let k = 0; k < count; k++) {
+    const o = kept[k] * CORNER;
+    // Some are handed over a little longer than one, and it is only where they point that counts.
+    const long = 32767 / Math.max(1, Math.abs(from[o + 3]), Math.abs(from[o + 4]), Math.abs(from[o + 5]));
+    for (let q = 0; q < 3; q++) {
+      pos[k * 3 + q] = from[o + q];
+      nor[k * 4 + q] = Math.round(from[o + 3 + q] * long);
+      look[k * 6 + 2 + q] = from[o + 8 + q];
+    }
+    for (let q = 0; q < 2; q++) {
+      uv[k * 2 + q] = from[o + 6 + q];
+      look[k * 6 + q] = from[o + 11 + q];
+      papered ||= from[o + 6 + q] !== 0;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  const lot = new THREE.InterleavedBuffer(look, 6);
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
+  g.setAttribute('aFin', new THREE.InterleavedBufferAttribute(lot, 2, 0));
+  g.setAttribute('color', new THREE.InterleavedBufferAttribute(lot, 3, 2));
+  // Left out, it reads as nought everywhere, which is what it was.
+  if (papered) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+/**
+ * For a shape that is built once and never touched again: smaller normals, its bounds worked out while its numbers are
+ * here, and the numbers let go of as soon as the card has them. Nothing can be read from its attributes after that.
+ */
+export function settled<T extends THREE.BufferGeometry>(g: T): T {
+  const n = g.getAttribute('normal');
+  if (n instanceof THREE.BufferAttribute && n.array instanceof Float32Array && !(g instanceof THREE.InstancedBufferGeometry)) {
+    const small = new Int16Array(n.count * 4);
+    for (let k = 0; k < n.count; k++) for (let q = 0; q < 3; q++) small[k * 4 + q] = Math.round(n.array[k * 3 + q] * 32767);
+    g.setAttribute('normal', new THREE.BufferAttribute(small, 4, true));
+  }
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  for (const a of [g.index, ...Object.values(g.attributes)]) {
+    const held = a instanceof THREE.InterleavedBufferAttribute ? a.data : a;
+    if (!held || held.usage !== THREE.StaticDrawUsage) continue;
+    held.onUpload(() => {
+      held.array = held.array.slice(0, 0);
+    });
+  }
+  return g;
+}
+
+/** The same for a sheet painted once: the canvas or the numbers behind it are let go of when the card has it. Not for one that is painted again. */
+export function painted<T extends THREE.Texture>(t: T): T {
+  t.onUpdate = () => {
+    // The memory of a canvas goes with its size; one merely forgotten can keep it for a long while.
+    if (t.image instanceof HTMLCanvasElement) t.image.width = t.image.height = 0;
+    else if (t instanceof THREE.DataTexture) t.image.data = null;
+  };
+  return t;
+}
+
+/**
+ * What the sun's shadows are drawn into, exactly as three.js would make it but for the picture beside the depths, which
+ * nothing reads and which it makes in four bytes a pixel: 64 MB at 4096. One byte is the least there is.
+ * To be given to `light.shadow.map` once the light's `mapSize` and the bounds of its camera are set.
+ */
+export function shadowTarget(renderer: THREE.WebGLRenderer, light: THREE.DirectionalLight): THREE.WebGLRenderTarget {
+  const { width, height } = light.shadow.mapSize;
+  const depth = new THREE.DepthTexture(width, height, THREE.UnsignedIntType);
+  depth.name = `${light.name}.shadowMap`;
+  depth.format = THREE.DepthFormat;
+  depth.compareFunction = THREE.LessEqualCompare;
+  depth.minFilter = depth.magFilter = THREE.LinearFilter;
+  // It does this itself only when it makes the target itself.
+  light.shadow.camera.updateProjectionMatrix();
+  const target = new THREE.WebGLRenderTarget(width, height, { format: THREE.RedFormat, depthTexture: depth });
+  // The mirrors are drawn before the first shadows are: until then it has to exist, and to have nothing in the sun's way.
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  renderer.clear();
+  renderer.setRenderTarget(was);
+  return target;
+}

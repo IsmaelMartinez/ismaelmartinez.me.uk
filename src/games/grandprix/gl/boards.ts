@@ -1,5 +1,6 @@
 /** The painted boards round the circuit: invented brands only, drawn once to one sheet. */
 import * as THREE from 'three';
+import { painted } from './slim';
 
 /** Sheet layout: 16 strips of 8:1 (two columns), then 8 hoardings of 4:1, the last of them split into four signs. */
 export const STRIPS = 14;
@@ -116,7 +117,7 @@ export function createBoards(title: string): THREE.Texture {
     c.font = `900 ${s.length > 2 ? 118 : 160}px ${FONT}`;
     c.fillText(s, x + 128, y + 138);
   });
-  const t = new THREE.CanvasTexture(canvas);
+  const t = painted(new THREE.CanvasTexture(canvas));
   t.flipY = false;
   return t;
 }
@@ -148,7 +149,7 @@ export function createFence(): THREE.Texture {
   c.moveTo(0, 6);
   c.lineTo(256, 6);
   c.stroke();
-  const t = new THREE.CanvasTexture(canvas);
+  const t = painted(new THREE.CanvasTexture(canvas));
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;

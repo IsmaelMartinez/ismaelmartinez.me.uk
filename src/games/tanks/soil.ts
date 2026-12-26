@@ -371,12 +371,12 @@ export function paintSection(ctx: Ctx, arena: ArenaType, origin: number[]): void
       ctx.stroke();
     }
   }
-  // Buried things, each at its own depth and clear of the frame's foot.
+  // Buried things, each at its own depth and clear of the frame's foot. The first kind is the big find, and there is one of it.
   for (let i = 0; i < 6; i++) {
     const x = 70 + i * 132 + (hash01(i, 91) - 0.5) * 60;
     const y = origin[clamp(Math.round(x), 0, WIDTH - 1)] + 64 + hash01(i, 92) * 40;
     if (y > HEIGHT - 24 || (arena === 'bunker' && Math.abs(x - WIDTH / 2) < 50)) continue;
-    buried(ctx, arena, (i + (i > 2 ? 1 : 0)) % 3, x, y, hash01(i, 93) < 0.5 ? -1 : 1);
+    buried(ctx, arena, i === 0 ? 0 : 1 + (i % 2), x, y, hash01(i, 93) < 0.5 ? -1 : 1);
   }
   ctx.fillStyle = vertical(ctx, 330, HEIGHT, [[0, 'rgba(30, 12, 40, 0)'], [1, 'rgba(30, 12, 40, 0.34)']]);
   ctx.fillRect(0, 330, WIDTH, HEIGHT - 330);

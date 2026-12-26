@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetLevel, loadSettings, lowerLevel, saveSettings, usualLevel } from '../../src/games/grandprix/records';
+import { loadBest } from '../../src/games/engine/highscores';
+import { completedGames } from '../../src/games/engine/progress';
+import { bank, forgetLevel, loadSettings, lowerLevel, saveSettings, usualLevel } from '../../src/games/grandprix/records';
 
 const KEY = 'arcade-gp-settings';
 const phone = (yes: boolean): void => void vi.stubGlobal('matchMedia', () => ({ matches: yes }));
@@ -57,5 +59,22 @@ describe('the level of graphics', () => {
     expect(usualLevel()).toBe('medium');
     forgetLevel();
     expect(usualLevel()).toBe('high');
+  });
+});
+
+describe('what the arcade floor is told', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('keeps the most points, and counts the cabinet as played once there are any', () => {
+    bank(0);
+    expect(loadBest('grandprix')).toBe(0);
+    expect(completedGames(['tanks', 'grandprix']).has('grandprix')).toBe(false);
+    bank(10);
+    bank(4);
+    expect(loadBest('grandprix')).toBe(10);
+    expect(completedGames(['tanks', 'grandprix']).has('grandprix')).toBe(true);
   });
 });

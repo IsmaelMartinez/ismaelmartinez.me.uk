@@ -1,7 +1,7 @@
 /**
  * Every word on screen, in the site's three languages. Kept beside the game
- * and not in `src/i18n/translations.ts` because the page is unlisted and never
- * reaches the public build, and because the game also runs outside the site.
+ * and not in `src/i18n/translations.ts` because the game also runs outside
+ * the site, in the build of `scripts/grandprix/standalone/`.
  */
 const en = {
   loading: 'Warming the tyres', building: 'Laying the track', failed: 'This browser could not start the 3D graphics. The game needs WebGL 2.', loadFailed: 'The circuit could not be loaded.', tryAgain: 'Try again', voidLap: 'Off the track: lap not counted',
@@ -25,7 +25,8 @@ const en = {
   duelMore: 'Beat {name} once more and the {team} is yours', duelLess: 'Lose to {name} once more and you move down', duelLessLast: 'Lose to {name} once more and the duel is over', duelKept: 'Duel lost, but {team} keeps you: name another rival', duelHoldMore: 'Beat {name} once more to defend your seat and take {n} extra points', defended: 'Defences', careerRecord: 'Your career', reign: 'Next year you carry number 1, and the rivals go up a level: {level}.', reignAce: 'Next year you carry number 1, and they all want it.', duelHeld: 'Seat defended: {n} extra points', rivalWhyLast: 'Finish ahead of them twice more than they beat you and their car is yours.', rivalWhyTop: 'You have the best car. Beat them twice more than they beat you for {n} extra points; lose and you move down.',
   speed: 'Speed', grip: 'Grip', easy: 'Easy', fair: 'Medium', hard: 'Hard', toCircuits: 'Choose a circuit', bestFinish: 'Best finish', rainChance: 'Rain', newSeat: 'The seat is yours', wins: 'Wins', podiums: 'Podiums', poles: 'Poles', anyKey: 'Press any key', anyButton: 'Press any button', tap: 'Tap to go on',
   howControls: 'Controls', howStart: 'The start', howStartNote: 'Five red lights come on, one by one. When they all go out, go. Tap the gas to keep the revs in the green until then and you start with extra boost.', howSlides: 'Slides', howPits: 'Pits', howWet: 'In the rain', howDuel: 'Your rival', howDuelNote: 'In a season you name a rival with a better car. Beat them twice more than they beat you and you take their seat.', credits: 'Credits', leftThumb: 'Left thumb', rightThumb: 'Right thumb',
-  btnBrake: 'Brake', btnBoost: 'Boost', btnLeft: 'Left', btnRight: 'Right', fullscreen: 'Full screen'
+  btnBrake: 'Brake', btnBoost: 'Boost', btnLeft: 'Left', btnRight: 'Right', fullscreen: 'Full screen',
+  arcade: 'Back to the arcade', noscript: 'Super Paddock needs JavaScript.', allCredits: 'Everything it is made from'
 };
 export type Strings = Record<keyof typeof en, string>;
 
@@ -51,7 +52,8 @@ const es: Strings = {
   duelMore: 'Gana a {name} una vez más y el {team} es tuyo', duelLess: 'Si {name} te gana otra vez, bajas de equipo', duelLessLast: 'Si {name} te gana otra vez, se acaba el duelo', duelKept: 'Pierdes el duelo, pero {team} te mantiene: elige otro rival', duelHoldMore: 'Gana a {name} una vez más: defiendes tu asiento y sumas {n} puntos extra', defended: 'Defensas', careerRecord: 'Tu carrera', reign: 'El año que viene llevas el número 1 y los rivales suben de nivel: {level}.', reignAce: 'El año que viene llevas el número 1, y todos lo quieren.', duelHeld: 'Asiento defendido: {n} puntos extra', rivalWhyLast: 'Acaba delante dos veces más que él y su coche es tuyo.', rivalWhyTop: 'Ya tienes el mejor coche. Gana dos veces más que él y sumas {n} puntos extra; si pierdes, bajas de equipo.',
   speed: 'Velocidad', grip: 'Agarre', easy: 'Fácil', fair: 'Medio', hard: 'Difícil', toCircuits: 'Elegir circuito', bestFinish: 'Mejor puesto', rainChance: 'Lluvia', newSeat: 'El asiento es tuyo', wins: 'Victorias', podiums: 'Podios', poles: 'Poles', anyKey: 'Pulsa cualquier tecla', anyButton: 'Pulsa cualquier botón', tap: 'Toca para seguir',
   howControls: 'Mandos', howStart: 'La salida', howStartNote: 'Se encienden cinco luces rojas, una a una. Cuando se apagan todas, sal. Hasta entonces, da toques de gas para mantener las revoluciones en el verde y saldrás con turbo de más.', howSlides: 'Derrapes', howPits: 'Boxes', howWet: 'Con lluvia', howDuel: 'Tu rival', howDuelNote: 'En la temporada eliges un rival con mejor coche. Gánale dos veces más que él a ti y te quedas con su asiento.', credits: 'Créditos', leftThumb: 'Pulgar izquierdo', rightThumb: 'Pulgar derecho',
-  btnBrake: 'Freno', btnBoost: 'Turbo', btnLeft: 'Izquierda', btnRight: 'Derecha', fullscreen: 'Pantalla completa'
+  btnBrake: 'Freno', btnBoost: 'Turbo', btnLeft: 'Izquierda', btnRight: 'Derecha', fullscreen: 'Pantalla completa',
+  arcade: 'Volver al arcade', noscript: 'Super Paddock necesita JavaScript.', allCredits: 'Todo aquello de lo que está hecho'
 };
 
 const cat: Strings = {
@@ -76,7 +78,8 @@ const cat: Strings = {
   duelMore: 'Guanya {name} una vegada més i el {team} és teu', duelLess: 'Si {name} et guanya una altra vegada, baixes d’equip', duelLessLast: 'Si {name} et guanya una altra vegada, s’acaba el duel', duelKept: 'Perds el duel, però {team} et manté: tria un altre rival', duelHoldMore: 'Guanya {name} una vegada més: defenses el seient i sumes {n} punts extra', defended: 'Defenses', careerRecord: 'La teva carrera', reign: 'L’any que ve portes el número 1 i els rivals pugen de nivell: {level}.', reignAce: 'L’any que ve portes el número 1, i tothom el vol.', duelHeld: 'Seient defensat: {n} punts extra', rivalWhyLast: 'Acaba al davant dues vegades més que ell i el seu cotxe és teu.', rivalWhyTop: 'Ja tens el millor cotxe. Guanya dues vegades més que ell i sumes {n} punts extra; si perds, baixes d’equip.',
   speed: 'Velocitat', grip: 'Adherència', easy: 'Fàcil', fair: 'Mitjà', hard: 'Difícil', toCircuits: 'Tria circuit', bestFinish: 'Millor posició', rainChance: 'Pluja', newSeat: 'El seient és teu', wins: 'Victòries', podiums: 'Podis', poles: 'Poles', anyKey: 'Prem qualsevol tecla', anyButton: 'Prem qualsevol botó', tap: 'Toca per continuar',
   howControls: 'Controls', howStart: 'La sortida', howStartNote: 'S’encenen cinc llums vermells, un a un. Quan s’apaguen tots, surt. Fins llavors, fes tocs de gas per mantenir les revolucions al verd i sortiràs amb turbo de més.', howSlides: 'Derrapades', howPits: 'Boxs', howWet: 'Amb pluja', howDuel: 'El teu rival', howDuelNote: 'A la temporada tries un rival amb un cotxe millor. Guanya’l dues vegades més que ell a tu i et quedes el seu seient.', credits: 'Crèdits', leftThumb: 'Polze esquerre', rightThumb: 'Polze dret',
-  btnBrake: 'Fre', btnBoost: 'Turbo', btnLeft: 'Esquerra', btnRight: 'Dreta', fullscreen: 'Pantalla completa'
+  btnBrake: 'Fre', btnBoost: 'Turbo', btnLeft: 'Esquerra', btnRight: 'Dreta', fullscreen: 'Pantalla completa',
+  arcade: 'Torna a l’arcade', noscript: 'Super Paddock necessita JavaScript.', allCredits: 'Tot allò de què està fet'
 };
 
 export const STRINGS: Record<'en' | 'es' | 'cat', Strings> = { en, es, cat };

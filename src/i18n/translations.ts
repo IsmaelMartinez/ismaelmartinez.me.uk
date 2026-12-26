@@ -159,7 +159,9 @@ export const translations = {
     'fun.arcade.genre.cascade': 'Falling blocks',
     'fun.arcade.genre.football': 'Sports',
     'fun.arcade.genre.primetime': 'Twin-stick shooter',
+    'fun.arcade.genre.grandprix': 'Racing',
     'fun.arcade.genre.hotfix': 'Open city',
+    'fun.grandprix.description': 'Sixteen circuits, a full season and one seat worth having. A big 3D game: give it a moment to load.',
     'fun.lemmings.title': 'Critter Rescue',
     'fun.lemmings.description': 'Guide the little critters safely home!',
     'fun.lemmings.instructions':
@@ -932,7 +934,9 @@ export const translations = {
     'fun.arcade.genre.cascade': 'Bloques',
     'fun.arcade.genre.football': 'Deportes',
     'fun.arcade.genre.primetime': 'Shooter de doble stick',
+    'fun.arcade.genre.grandprix': 'Carreras',
     'fun.arcade.genre.hotfix': 'Ciudad abierta',
+    'fun.grandprix.description': 'Dieciséis circuitos, una temporada entera y un solo asiento que merece la pena. Es un juego 3D grande: dale un momento para cargar.',
     'fun.lemmings.title': 'Rescate de Bichos',
     'fun.lemmings.description': '¡Guía a los bichitos sanos y salvos a casa!',
     'fun.lemmings.instructions':
@@ -1707,7 +1711,9 @@ export const translations = {
     'fun.arcade.genre.cascade': 'Blocs',
     'fun.arcade.genre.football': 'Esports',
     'fun.arcade.genre.primetime': 'Shooter de doble palanca',
+    'fun.arcade.genre.grandprix': 'Curses',
     'fun.arcade.genre.hotfix': 'Ciutat oberta',
+    'fun.grandprix.description': 'Setze circuits, una temporada sencera i un sol seient que val la pena. És un joc 3D gran: dona-li un moment per carregar.',
     'fun.lemmings.title': 'Rescat de Bestioles',
     'fun.lemmings.description': 'Guia les bestioletes sanes i estalvies a casa!',
     'fun.lemmings.instructions':

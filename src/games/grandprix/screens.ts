@@ -74,9 +74,12 @@ export interface Actions {
   options: Go;
   how: Go;
 }
-export function title(T: Strings, career: Career | null, a: Actions): HTMLElement {
+/** The way back to the site the game stands on, when it stands on one. */
+export const wayOut = (T: Strings, href?: string): HTMLElement | null => (href ? h('a', { class: 'gp-out', href }, `← ${T.arcade}`) : null);
+
+export function title(T: Strings, career: Career | null, a: Actions, arcade?: string): HTMLElement {
   return screen('gp-title gp-shade', corner(),
-    h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), h('p', { class: 'gp-sub' }, T.tagline)),
+    h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), h('p', { class: 'gp-sub' }, T.tagline), wayOut(T, arcade)),
     h('nav', { class: 'gp-menu' },
       career ? button(T.carryOn, a.season, 'main', `${Math.min(career.round + 1, SEASON.length)}/${SEASON.length}`) : null,
       button(T.newSeason, a.fresh, career ? '' : 'main'),
@@ -379,7 +382,8 @@ export function howTo(T: Strings, hands: Hands, back: Go): HTMLElement {
       more(T.howStart, h('p', {}, T.howStartNote)), more(T.howDuel, h('p', {}, T.howDuelNote)), more(T.howWet, h('p', {}, T.wetNote)), more(T.toll, h('p', {}, T.damageNote)),
       more(T.howControls, hands === 'keys' ? h('p', {}, T.touchNote) : board, hands === 'pad' ? h('p', {}, T.touchNote) : pad)),
     h('div', { class: 'gp-credits' }, h('h3', {}, T.credits), h('p', {}, T.mapCredit),
-      h('p', {}, `${T.musicCredit}: ${MUSIC_CREDIT.text}, `, h('a', { href: MUSIC_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `. ${T.musicCut}`))));
+      h('p', {}, `${T.musicCredit}: ${MUSIC_CREDIT.text}, `, h('a', { href: MUSIC_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `. ${T.musicCut}`),
+      h('p', {}, h('a', { href: 'https://github.com/IsmaelMartinez/ismaelmartinez.me.uk/blob/main/src/games/grandprix/CREDITS.md', target: '_blank', rel: 'noopener' }, T.allCredits)))));
 }
 
 export function pause(T: Strings, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go): HTMLElement {

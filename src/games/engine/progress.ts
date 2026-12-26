@@ -28,7 +28,7 @@ import { loadBest } from './highscores';
  * Tank Duel (Atari Tank, 1974), Snake (Blockade, 1976), Cascade (the
  * falling-block era, 1985), Microcity (SimCity, 1989), Calcio '90 (Italia '90
  * and the Kick Off / Sensible Soccer era, 1990), Critter Rescue (Lemmings,
- * 1991), HOTFIX (the top-down open-city games, 1997), Line Hold (the
+ * 1991), Super Paddock (the 16-bit Grand Prix games, 1992), HOTFIX (the top-down open-city games, 1997), Line Hold (the
  * tower-defense era, 2007). Each cabinet is powered by
  * scoring on the one before it.
  */
@@ -40,6 +40,7 @@ export const UNLOCK_CHAIN = [
   'football',
   'primetime',
   'lemmings',
+  'grandprix',
   'hotfix',
   'towerdefense'
 ] as const;

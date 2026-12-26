@@ -13,7 +13,7 @@ import { REDLINE, speedProfile, type DriveInput } from './car';
 import { buildTrack, DS, gapTo, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
-import { behindWinner, callPit, classification, createSession, putOnTrack, resetPlayer, rivalLap, sectorShares, specFor, tickSession, timeGap, TRACE_STEP, type Entry, type Mode, type Racer, type RaceEvent, type Session, wonBy } from './race';
+import { behindWinner, callPit, classification, createSession, POINTS, putOnTrack, resetPlayer, rivalLap, sectorShares, specFor, tickSession, timeGap, TRACE_STEP, type Entry, type Mode, type Racer, type RaceEvent, type Session, wonBy } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
 import { circuitOf, driverById, entriesOf, harder, newCareer, nextSeason, recordRound, seasonOver, standings, type Career } from './season';
 import { composeInput, KEYS, padSteer, type Pad, type Touch } from './input';
@@ -28,7 +28,7 @@ import * as screens from './screens';
 import { medalFor, MEDALS, medalTimes, TRIAL_TEAM, type Medal } from './medals';
 import { lapClock } from './pace';
 import { skipped } from './frames';
-import { awardMedal, bestFinishes, bestLaps, forgetLevel, loadCareer, loadForm, loadGhost, loadSettings, lowerLevel, medals, offerFinish, offerLap, saveCareer, saveForm, saveSettings, usualLevel } from './records';
+import { awardMedal, bank, bestFinishes, bestLaps, forgetLevel, loadCareer, loadForm, loadGhost, loadSettings, lowerLevel, medals, offerFinish, offerLap, saveCareer, saveForm, saveSettings, usualLevel } from './records';
 import { nextPace } from './form';
 import { rains, wetRound } from './weather';
 import type { Strings } from './strings';
@@ -809,6 +809,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     });
     const place = rows.findIndex(q => q.id === PLAYER.id) + 1;
     offerFinish(r.id, place);
+    bank(POINTS[place - 1] ?? 0);
     const films: ((next: () => void) => void)[] = [];
     if (place <= 3) films.push(next => podium(r, order.slice(0, 3), next));
     let after: () => void;
@@ -821,6 +822,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       if (seat?.up) films.push(next => newSeat(r, c, seat.from, seat.to, next));
       const scored = rows.map((q, k) => ({ ...q, value: result.points[k].gained ? `${q.value}   +${result.points[k].gained}` : q.value }));
       after = () => show(screens.results(T, r.id, scored, rival, result, c, [screens.button(T.next, season, 'main'), screens.button(T.toMenu, () => void home(), 'back')]));
+      bank(c.points[PLAYER.id] ?? 0);
     } else after = () => show(screens.results(T, r.id, rows, null, null, null, [screens.button(T.again, r.again, place === 1 ? '' : 'main'), screens.button(T.toCircuits, pickCircuit, place === 1 ? 'main' : ''), screens.button(T.toMenu, () => void home(), 'back')]));
     const roll = (): void => {
       const film = films.shift();
@@ -886,7 +888,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   function menu(): void {
     show(screens.title(T, career, {
       season, fresh, single: pickSingle, trial: pickTrial, options: () => options(menu), how: () => show(screens.howTo(T, hands, menu))
-    }));
+    }, root.dataset.arcade));
   }
   async function home(): Promise<void> {
     sound.stop();
@@ -1213,7 +1215,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       last = performance.now();
       requestAnimationFrame(frame);
     } catch (error) {
-      show(h('section', { class: 'gp-screen gp-load' }, h('h2', { style: 'font-size:32px;max-width:26ch' }, T.failed), h('p', {}, String((error as Error)?.message ?? ''))));
+      show(h('section', { class: 'gp-screen gp-load' }, h('h2', { style: 'font-size:32px;max-width:26ch' }, T.failed), h('p', {}, String((error as Error)?.message ?? '')), screens.wayOut(T, root.dataset.arcade)));
     }
   })();
 }

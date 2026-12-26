@@ -860,8 +860,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
           });
         }
         const a = actors[side][i];
-        a.asideX += (clamp(x, -CLEAR, CLEAR) - a.asideX) * ease;
-        a.asideY += (clamp(y, -CLEAR, CLEAR) - a.asideY) * ease;
+        // Whoever has just taken the ball is back under it within a few frames.
+        const rate = holds(i) ? Math.min(1, dt * 30) : ease;
+        a.asideX += (clamp(x, -CLEAR, CLEAR) - a.asideX) * rate;
+        a.asideY += (clamp(y, -CLEAR, CLEAR) - a.asideY) * rate;
       });
     }
   }
@@ -1103,8 +1105,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   /** The ring on the turf round the man under the stick. */
   function drawRing(m: MatchState, cue: ACue): void {
     const p = m.players[0][m.controlled];
+    const a = actors[0][m.controlled];
     if (!p) return;
-    const [sx, sy] = onScreen(p.x, p.y, actors[0][m.controlled].v > 25);
+    const [sx, sy] = onScreen(p.x + a.asideX, p.y + a.asideY, a.v > 25);
     const ring = sprites.ring(cue);
     ctx.drawImage(ring, sx - Math.floor(ring.width / 2), sy - Math.floor(ring.height / 2));
   }
@@ -1113,7 +1116,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function drawPointer(m: MatchState, cue: ACue): void {
     if (m.phase === 'goal' || m.phase === 'over') return;
     const p = m.players[0][m.controlled];
-    const [sx, sy] = onScreen(p.x, p.y, actors[0][m.controlled].v > 25);
+    const a = actors[0][m.controlled];
+    const [sx, sy] = onScreen(p.x + a.asideX, p.y + a.asideY, a.v > 25);
     const mark = sprites.pointer(cue);
     // It drops onto a man just switched to and rides a little high until the
     // auto-switcher may take him away again, when it settles.

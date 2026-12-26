@@ -1263,7 +1263,7 @@ export function createCityScene() {
         const q = pts[(k + 1) % pts.length];
         area += p.x * q.y - q.x * p.y;
       });
-      if (area > 0) quad(ctx, pts, color);
+      if (area < 0) quad(ctx, pts, color);
     };
     const shine = (p: Pt, q: Pt) => 0.9 + Math.max(-0.16, Math.min(0.1, (p.y - q.y) * 0.03));
     const solid = (ring: [number, number][], z0: (u: number) => number, z1: (u: number) => number, color: string, top: string, flare = 1) => {

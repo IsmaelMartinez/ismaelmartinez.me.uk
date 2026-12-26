@@ -230,4 +230,23 @@ describe.skipIf(!hasDist)('build output', () => {
       }
     });
   });
+
+  // The Grand Prix is its owner's alone: a preview build carries it, the
+  // public one carries neither its page nor any of its assets.
+  describe('the owner-only Grand Prix stays out of the public build', () => {
+    const traces = (dir: string): string[] =>
+      readdirSync(dir, { recursive: true, encoding: 'utf-8' }).filter(path => /grandprix|\.glb$|sky-(day|gold|soft|rain|dusk)|barlow/.test(path));
+
+    it('ships no page, model, sky or font of it, and no sitemap entry', () => {
+      expect(traces('dist')).toEqual([]);
+      for (const file of readdirSync('dist').filter(f => /^sitemap.*\.xml$/.test(f))) {
+        expect(readFileSync(`dist/${file}`, 'utf-8'), file).not.toContain('grandprix');
+      }
+    });
+
+    it.skipIf(!hasPreview)('builds it in every locale for a preview', () => {
+      for (const locale of locales) expect(existsSync(`dist-preview/${locale}/fun/grandprix/index.html`), locale).toBe(true);
+      expect(traces('dist-preview').some(path => path.endsWith('.glb'))).toBe(true);
+    });
+  });
 });

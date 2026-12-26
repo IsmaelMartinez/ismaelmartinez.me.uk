@@ -275,16 +275,18 @@ const tools = TOWER_KINDS.map(kind => {
     50% { transform: rotate(-6deg); }
   }
 
+  /* Mixed towards the page's own text colour, so each hue is dark enough on
+     the light theme and bright enough on the dark one without naming either. */
   .score-value {
-    color: #f59e0b;
+    color: color-mix(in srgb, #ea8a00 62%, var(--color-text));
   }
 
   .score-value.money {
-    color: #4ade80;
+    color: color-mix(in srgb, #16a34a 68%, var(--color-text));
   }
 
   .score-value.lives {
-    color: #f87171;
+    color: color-mix(in srgb, #ef4444 74%, var(--color-text));
   }
 
   /* The run seed is reference information, not a score: it sits at the end of
@@ -293,7 +295,7 @@ const tools = TOWER_KINDS.map(kind => {
   .score-value.seed {
     font-size: 1rem;
     font-weight: 600;
-    color: #94a3b8;
+    color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
   }
 
@@ -436,7 +438,7 @@ const tools = TOWER_KINDS.map(kind => {
     flex-wrap: wrap;
     justify-content: center;
     font-size: 0.65rem;
-    color: #94a3b8;
+    color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
   }
 
@@ -445,7 +447,7 @@ const tools = TOWER_KINDS.map(kind => {
   }
 
   .tool-cost {
-    color: #4ade80;
+    color: color-mix(in srgb, #16a34a 68%, var(--color-text));
     font-size: 0.72rem;
   }
 
@@ -461,7 +463,13 @@ const tools = TOWER_KINDS.map(kind => {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #7dd3fc;
+    color: color-mix(in srgb, #0284c7 66%, var(--color-text));
+  }
+
+  /* A class that sets a display outranks the browser's own [hidden] rule, which
+     left an empty box beside the wave button whenever no tower was selected. */
+  .upgrade-btn[hidden] {
+    display: none;
   }
 
   .upgrade-btn,

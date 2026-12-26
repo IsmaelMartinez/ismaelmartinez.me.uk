@@ -1,6 +1,7 @@
 # Build output (dist-preview is CI's VERCEL_ENV=preview build, see ci.yml)
 dist/
 dist-preview/
+dist-grandprix/
 
 # Dependencies
 node_modules/
@@ -39,3 +40,6 @@ npm-debug.log*
 
 # Voices scripts/primetime-host-voice.mts downloads on first run (Piper and Matxa models)
 /scripts/.voices/
+
+# Python
+__pycache__/

@@ -24,6 +24,7 @@ import {
   attackGoalY,
   ownGoalY,
   cameraFor,
+  stepCamera,
   inGoalMouth,
   inPenaltyBox,
   inSixYardBox,
@@ -136,6 +137,26 @@ describe('formation anchors', () => {
   it('keeps the keeper on his own goal line', () => {
     expect(anchorFor(0, 0, CENTRE_X, CENTRE_Y, false).y).toBeLessThan(PITCH_L / 4);
     expect(anchorFor(0, 0, CENTRE_X, CENTRE_Y, true).y).toBeGreaterThan((PITCH_L * 3) / 4);
+  });
+});
+
+describe('stepCamera', () => {
+  it('keeps creeping where a rounded camera stalls', () => {
+    const ball = { x: CENTRE_X, y: CENTRE_Y + 60, vx: 0, vy: 0 };
+    let exact = { x: CENTRE_X - VIEW_W / 2, y: CENTRE_Y - VIEW_H / 2 };
+    let rounded = { ...exact };
+    let longest = 0;
+    let held = 0;
+    let last = Math.round(exact.y);
+    for (let i = 0; i < 90; i++) {
+      exact = stepCamera(exact, ball, 1 / 240);
+      rounded = cameraFor(rounded, ball, 1 / 240);
+      held = Math.round(exact.y) === last ? held + 1 : 0;
+      last = Math.round(exact.y);
+      if (i < 30) longest = Math.max(longest, held);
+    }
+    expect(exact.y).toBeGreaterThan(rounded.y);
+    expect(longest, 'frames without moving a pixel while there is ground to make up').toBeLessThan(10);
   });
 });
 

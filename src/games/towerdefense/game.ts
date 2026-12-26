@@ -337,6 +337,9 @@ export function initTowerDefenseGame(): void {
   let selectedTower: Tower | null = null;
   let hoverTile = -1;
   let clock = 0;
+  /** The clock for decoration alone: it stands still for anyone who has asked for less motion. */
+  const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const idleClock = () => (calm?.matches ? 0 : clock);
   let shots: Shot[] = [];
   let rings: Ring[] = [];
   const fx = createEffects({
@@ -588,7 +591,8 @@ export function initTowerDefenseGame(): void {
     shots = shots.filter(shot => (shot.life -= dt) > 0);
     rings = rings.filter(ring => {
       ring.life -= dt;
-      ring.r = ring.maxR * (1 - Math.max(0, ring.life) / 0.3);
+      // Opens fast and then fades in place, so the full reach is seen before it goes.
+      ring.r = ring.maxR * (1 - (Math.max(0, ring.life) / 0.3) ** 4);
       return ring.life > 0;
     });
     if (phase !== 'build' && phase !== 'wave') return;
@@ -644,7 +648,9 @@ export function initTowerDefenseGame(): void {
         // aim memory; bounded by the number of standing towers).
         towerAim.set(event.from, Math.atan2(impact.y - from.y, impact.x - from.x));
         if (event.kind === 'blast') {
-          rings.push({ x: impact.x, y: impact.y - 6, r: 0, maxR: TOWERS.blast.splash * VIEW.halfW, life: 0.3 });
+          // On the ground and at the reach of the damage: a circle of tiles
+          // projects to an ellipse √2 half-tiles wide for each tile of radius.
+          rings.push({ x: impact.x, y: impact.y, r: 0, maxR: TOWERS.blast.splash * Math.SQRT2 * VIEW.halfW, life: 0.3 });
           spawnBurst(impact.x, impact.y - 8, 8, '#fdba74', { speed: 85, life: 0.35, size: 1.8, gravity: 1, glow: true });
           spawnBurst(impact.x, impact.y - 8, 5, '#78716c', { speed: 40, life: 0.6, size: 2.2 });
         } else if (event.kind === 'frost') {
@@ -710,7 +716,7 @@ export function initTowerDefenseGame(): void {
     const height = blockHeight(tower);
     const c = isoProject(VIEW, x + 0.5, y + 0.5);
     const charging = tower.cooldown <= 0.08;
-    const pulse = 0.5 + 0.5 * Math.sin(clock * 4 + tower.tile);
+    const pulse = 0.5 + 0.5 * Math.sin(idleClock() * 4 + tower.tile);
     // Recoil: strongest the instant a shot leaves, decaying with its tracer.
     let recoil = 0;
     for (const shot of shots) {
@@ -792,11 +798,11 @@ export function initTowerDefenseGame(): void {
         ctx.stroke();
       }
       // Static sparks that flicker around the orb between shots.
-      if (hash(Math.floor(clock * 10), tower.tile) < 0.4) {
+      if (hash(Math.floor(idleClock() * 10), tower.tile) < 0.4) {
         ctx.strokeStyle = '#fef9c3';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        const a = hash(Math.floor(clock * 10), tower.tile + 1) * Math.PI * 2;
+        const a = hash(Math.floor(idleClock() * 10), tower.tile + 1) * Math.PI * 2;
         ctx.moveTo(c.x + Math.cos(a) * 3.5, orbY + Math.sin(a) * 3.5);
         ctx.lineTo(c.x + Math.cos(a) * 6.5, orbY + Math.sin(a) * 6.5);
         ctx.stroke();
@@ -952,7 +958,7 @@ export function initTowerDefenseGame(): void {
     const c = isoProject(VIEW, x + 0.5, y + 0.5);
     const h = 24;
     // Portal shimmer behind the pillars.
-    const pulse = 0.5 + 0.5 * Math.sin(clock * 3);
+    const pulse = 0.5 + 0.5 * Math.sin(idleClock() * 3);
     ctx.save();
     ctx.shadowColor = '#a78bfa';
     ctx.shadowBlur = 8 + pulse * 6;
@@ -1092,8 +1098,8 @@ export function initTowerDefenseGame(): void {
     ctx.moveTo(c.x, topY - 3);
     ctx.lineTo(c.x, topY - 17);
     ctx.stroke();
-    const wave1 = Math.sin(clock * 6) * 1.6;
-    const wave2 = Math.sin(clock * 6 + 1.2) * 2.2;
+    const wave1 = Math.sin(idleClock() * 6) * 1.6;
+    const wave2 = Math.sin(idleClock() * 6 + 1.2) * 2.2;
     ctx.fillStyle = '#4ade80';
     ctx.beginPath();
     ctx.moveTo(c.x + 0.5, topY - 17);
@@ -1130,8 +1136,8 @@ export function initTowerDefenseGame(): void {
     const chilled = enemy.slow > 0;
     const color = chilled ? '#7dd3fc' : ENEMY_COLORS[enemy.kind];
     const dir = enemyFacing(enemy);
-    const stride = Math.sin(clock * 10 + enemy.id) * 1.4;
-    const bob = Math.abs(Math.sin(clock * (chilled ? 4 : 9) + enemy.id)) * 1.4;
+    const stride = Math.sin(idleClock() * 10 + enemy.id) * 1.4;
+    const bob = Math.abs(Math.sin(idleClock() * (chilled ? 4 : 9) + enemy.id)) * 1.4;
     const big = enemy.kind === 'warlord';
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
@@ -1365,7 +1371,7 @@ export function initTowerDefenseGame(): void {
       ctx.stroke();
       // Jewels glint along the crown band.
       for (let jewel = -1; jewel <= 1; jewel++) {
-        const glint = 0.5 + 0.5 * Math.sin(clock * 5 + jewel * 2 + enemy.id);
+        const glint = 0.5 + 0.5 * Math.sin(idleClock() * 5 + jewel * 2 + enemy.id);
         ctx.fillStyle = jewel === 0 ? `rgba(252, 211, 77, ${0.5 + glint * 0.5})` : `rgba(125, 211, 252, ${0.4 + glint * 0.5})`;
         ctx.fillRect(p.x + jewel * 5 - 0.9, p.y - 16.4, 1.8, 1.8);
       }
@@ -1380,7 +1386,7 @@ export function initTowerDefenseGame(): void {
       ctx.lineWidth = 1;
       const r = big ? 11 : 6;
       for (let flake = 0; flake < 4; flake++) {
-        const a = clock * 2.5 + flake * 1.6 + enemy.id;
+        const a = idleClock() * 2.5 + flake * 1.6 + enemy.id;
         const fx = p.x + Math.cos(a) * r;
         const fy = p.y - 7 + Math.sin(a) * 3.5;
         ctx.beginPath();
@@ -1525,7 +1531,8 @@ export function initTowerDefenseGame(): void {
       const tower = towerAt(i);
       if (tower) drawTower(tower, x, y);
       if (i === hoverTile && (phase === 'build' || phase === 'wave')) {
-        const ok = selectedTool && map.buildable[i] && !tower;
+        // Red over ground the click would refuse, whether the tile or the purse says no.
+        const ok = selectedTool && map.buildable[i] && !tower && eco.money >= TOWERS[selectedTool].cost;
         if (ok && selectedTool) {
           // Ghost preview of the tower about to be raised (L1 body height).
           ctx.globalAlpha = 0.45;

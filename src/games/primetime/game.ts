@@ -12,30 +12,28 @@ import {
   createEffects,
   createGameAudio,
   createGameLoop,
-  createStaticLayer,
   createToaster,
   initScoreboard,
   listenUntilSwap,
   mountCabinet,
-  setupHiDpiCanvas,
-  wireSoundToggles
+  wireSoundToggles,
+  type EffectsFloater
 } from '../engine';
 import { CANVAS_H, CANVAS_W } from './arena';
+import { createFramebuffer } from './framebuffer';
+import { RESULT, TITLE, cardCanvas, drawResult, drawTitle } from './title';
 import { ENEMIES } from './enemies';
 import { ITEMS, type ItemId } from './items';
 import { createTwinStick } from './input';
 import { ENDINGS, PRIMETIME_MUSIC, SCENES, STINGERS } from './music';
 import {
-  DOME_THEME,
   ENEMY_COLOR,
-  THEMES,
   CORPSE_SECONDS,
   drawBanner,
   drawBossBar,
   drawCorpses,
   drawPlayerDeath,
-  drawWallLamps,
-  createStainLayer,
+  createFloor,
   type Corpse,
   drawDomeHud,
   drawDoorContents,
@@ -43,15 +41,38 @@ import {
   drawEnemies,
   drawItems,
   drawMap,
+  drawParticles,
   drawPaused,
   drawPlayer,
   drawShock,
   drawShots,
   drawSticks,
-  paintStudio,
-  type StudioTheme
+  drawFloaters,
+  lookAt,
+  shadeFor,
+  drawWhiteout,
+  floaterBox
 } from './render';
 import { CIRCUITS } from './rooms';
+import {
+  DOME_THEME,
+  FEED,
+  THEMES,
+  themeFor,
+  bakeSet,
+  buildSet,
+  createCrowd,
+  createPops,
+  drawBulbs,
+  drawCameras,
+  drawConfetti,
+  drawFloorLights,
+  drawRunwayLights,
+  drawScreens,
+  drawSpot,
+  type StudioSet,
+  type StudioTheme
+} from './scene';
 import { NO_INPUT, createRun, tickRun, type HostLine, type RunEvent, type RunInput, type RunState } from './run';
 import { createHost } from './host';
 import { createArenaSound } from './sound';
@@ -63,11 +84,21 @@ type Phase = 'idle' | 'play' | 'paused' | 'over';
 const BANNER_SECONDS = 1.8;
 /** Seconds the muzzle flash lasts after a shot. */
 const FLASH_SECONDS = 0.05;
+/** Seconds the smart bomb's white takes to clear. */
+const WHITEOUT_SECONDS = 0.35;
+
+/** Type size of an ordinary payout; a big one is 20 (`render.ts` sets them in its two faces). */
+const FLOATER_SIZE = 13;
+const FLOATER_LIFE = 0.7;
+/** Payouts closer together than this are shown as one rising total. */
+const TALLY_SECONDS = 0.4;
+/** How long one total goes on climbing before the next payout starts another, where it was earned. */
+const TALLY_LONGEST = 0.9;
 
 export function initPrimeTimeGame(): void {
   const mounted = mountCabinet('primetime-root');
   if (!mounted) return;
-  const { root, canvas, ctx, el } = mounted;
+  const { root, canvas, el } = mounted;
   const startOverlay = el('start-overlay');
   const overOverlay = el('over-overlay');
   const startBtn = el('start-btn');
@@ -79,7 +110,8 @@ export function initPrimeTimeGame(): void {
   const weaponEl = el('weapon');
   const studioEl = el('studio');
   const recordEl = el('record');
-  const overIcon = el('over-icon');
+  const titleCtx = cardCanvas(root.querySelector('#title-art'), TITLE);
+  const resultCtx = cardCanvas(root.querySelector('#over-art'), RESULT);
   const overTitle = el('over-title');
   const overDesc = el('over-desc');
 
@@ -123,16 +155,54 @@ export function initPrimeTimeGame(): void {
   const showToast = createToaster(document.getElementById('toast-area')).show;
 
   // --- Canvas ------------------------------------------------------------------
+  // Everything is drawn into the framebuffer, at the sprites' own size.
+  const screen = createFramebuffer(canvas, mounted.ctx);
+  const { ctx } = screen;
   let theme: StudioTheme = THEMES[0];
-  const ground = createStaticLayer(CANVAS_W, CANVAS_H, target => paintStudio(target, theme));
-  const hidpi = setupHiDpiCanvas(canvas, ctx, CANVAS_W, CANVAS_H, { onApply: ground.rebuild });
-  // The gore the clubbers leave, cleared at every door.
-  const stains = createStainLayer();
+  // A studio is baked the first time it is shown, and kept.
+  const sets = new Map<StudioTheme, StudioSet | null>();
+  function setFor(t: StudioTheme): StudioSet | null {
+    let set = sets.get(t);
+    if (set === undefined) sets.set(t, (set = buildSet(t)));
+    return set;
+  }
+  // The other studios are baked behind the start card and the map, a step
+  // every few frames, so walking into one never stalls. Whatever is not
+  // ready in time is baked on the spot by `setFor`.
+  const toBake = [...THEMES.slice(1), DOME_THEME];
+  let bake: ReturnType<typeof bakeSet> | null = null;
+  let bakeWait = 30;
+  function bakeAhead(): void {
+    if (!toBake.length || --bakeWait > 0) return;
+    bakeWait = 4;
+    if (sets.has(toBake[0])) bake = null;
+    else {
+      bake ??= bakeSet(toBake[0]);
+      const step = bake.next();
+      if (!step.done) return;
+      sets.set(toBake[0], step.value);
+      bake = null;
+    }
+    toBake.shift();
+  }
+  const floor = createFloor();
+  floor.lay(setFor(theme));
+  const crowd = createCrowd();
+  // The picture on the wall monitor: the live frame round the contestant, half size.
+  const feed = document.createElement('canvas');
+  feed.width = FEED.w;
+  feed.height = FEED.h;
+  const feedCtx = feed.getContext('2d');
+  if (feedCtx) feedCtx.imageSmoothingEnabled = false;
+  let feedAt = -1;
+  // A visitor who asked for less motion gets the set, the doors and the prizes
+  // held still; the figures and everything else the game says still move.
+  const calm = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   let splats = 0;
   function setTheme(next: StudioTheme) {
     if (next === theme) return;
     theme = next;
-    ground.rebuild();
+    floor.lay(setFor(theme));
   }
 
   // --- State --------------------------------------------------------------------
@@ -140,16 +210,24 @@ export function initPrimeTimeGame(): void {
   let run: RunState = createRun();
   let clock = 0;
   let flashT = 0;
-  let banner = { text: '', life: 0, colour: '#fff' };
+  let banner = { text: '', life: 0, colour: '#fff', age: 0 };
   let shock: { x: number; y: number; t: number; radius: number } | null = null;
   /** A white flash over the floor (the smart bomb). */
   let whiteout = 0;
+  const pops = createPops();
+  /** Seconds since the confetti went up; negative while there is none. */
+  let confettiT = -1;
+  let confettiCount = 0;
+  /** Seconds the audience stays on its feet. */
+  let cheer = 0;
   /** Screen shake left, in px. */
   let shake = 0;
   /** Enemies hit in the last few frames, by id, with the clock they stop flashing at. */
   const hitUntil = new Map<number, number>();
   /** Bodies tumbling off the floor. */
   let corpses: Corpse[] = [];
+  /** The payout on screen that the next one may be added to. */
+  let tally: { floater: EffectsFloater; sum: number; at: number; from: number } | null = null;
   /** The DOM test's hand on the sticks; null means the real ones. */
   let devInput: RunInput | null = null;
   /** Seconds until a won run's overlay goes up; 0 is none pending. */
@@ -161,10 +239,10 @@ export function initPrimeTimeGame(): void {
     burstSpeed: 120,
     burstSize: 2,
     burstLife: 0.45,
-    glowBlur: 6,
-    floaterSize: 13,
+    glowBlur: 0,
+    floaterSize: FLOATER_SIZE,
     floaterRise: 26,
-    floaterLife: 1
+    floaterLife: FLOATER_LIFE
   });
 
   const board = initScoreboard(document.getElementById('highscores'));
@@ -182,11 +260,17 @@ export function initPrimeTimeGame(): void {
   // listening after `wireSoundToggles` reads the state the click just set.
   document.getElementById('sfx-btn')?.addEventListener('click', () => host.refresh());
 
-  const sticks = createTwinStick(canvas, hidpi.toLogical, listenUntilSwap, () => phase === 'play');
+  const sticks = createTwinStick(canvas, screen.toLogical, listenUntilSwap, () => phase === 'play');
 
   // --- Helpers --------------------------------------------------------------------
   function say(text: string, colour = theme.trim) {
-    banner = { text, life: BANNER_SECONDS, colour };
+    banner = { text, life: BANNER_SECONDS, colour, age: 0 };
+  }
+
+  function throwConfetti(count: number) {
+    confettiT = 0;
+    confettiCount = count;
+    cheer = Math.max(cheer, 4);
   }
 
   function bankScore() {
@@ -220,10 +304,6 @@ export function initPrimeTimeGame(): void {
     }
   }
 
-  function themeFor(r: RunState): StudioTheme {
-    return r.phase === 'dome' ? DOME_THEME : THEMES[Math.min(THEMES.length - 1, r.circuit)];
-  }
-
   // --- Run lifecycle ------------------------------------------------------------------
   function startRun() {
     run = createRun(Math.floor(Math.random() * 1_000_000));
@@ -236,8 +316,11 @@ export function initPrimeTimeGame(): void {
     shake = 0;
     hitUntil.clear();
     corpses = [];
-    stains.clear();
-    setTheme(themeFor(run));
+    floor.lay(setFor(theme));
+    pops.clear();
+    confettiT = -1;
+    cheer = 2.5;
+    setTheme(themeFor(run, theme));
     board.beginRun();
     recordEl.textContent = dollars(board.best());
     sticks.release();
@@ -260,7 +343,7 @@ export function initPrimeTimeGame(): void {
     bankScore();
     updateHud();
     finalScoreEl.textContent = dollars(run.cash);
-    overIcon.textContent = kind === 'won' ? '🏆' : '📺';
+    if (resultCtx) drawResult(resultCtx, kind === 'won');
     overTitle.textContent = kind === 'won' ? strings.winner : strings.gameOver;
     overDesc.textContent = kind === 'won' ? strings.winnerDesc : strings.gameOverDesc;
     overOverlay.style.display = 'flex';
@@ -270,13 +353,42 @@ export function initPrimeTimeGame(): void {
   function handleEvents(events: RunEvent[]) {
     for (const ev of events) {
       switch (ev.type) {
-        case 'cash':
-          fx.floater(ev.x, ev.y - 14, `+${dollars(ev.amount)}`, '#fde047', ev.amount >= 5000 ? { size: 18, glow: true, life: 1.4 } : {});
+        case 'cash': {
+          const big = ev.amount >= 5000;
           bankScore();
+          // What lands in one breath is one sum that climbs, not a stack of
+          // them over the crowd. Only the words: the run has banked each.
+          if (!big && tally && clock - tally.at < TALLY_SECONDS && clock - tally.from < TALLY_LONGEST && fx.floaters.includes(tally.floater)) {
+            tally.sum += ev.amount;
+            tally.at = clock;
+            tally.floater.text = `+${dollars(tally.sum)}`;
+            tally.floater.life = FLOATER_LIFE;
+            break;
+          }
+          // Kills land together: a sum that would print over a fresh one takes
+          // the nearest free line above it, or below where the ceiling is close.
+          const text = `+${dollars(ev.amount)}`;
+          const mine = floaterBox(text, big ? 20 : FLOATER_SIZE);
+          const line = Math.ceil(mine.h);
+          const home = Math.max(16, ev.y - 14);
+          const free = (y: number) =>
+            y >= 16 &&
+            !fx.floaters.some(f => {
+              const box = floaterBox(f.text, f.size);
+              return f.life > 0.25 && Math.abs(f.x - ev.x) < (box.w + mine.w) / 2 && Math.abs(f.y - y) < (box.h + mine.h) / 2;
+            });
+          let y = home;
+          for (let n = 1; !free(y) && n * line < CANVAS_H; n++) {
+            y = [home - n * line, home + n * line].find(at => at < CANVAS_H - 8 && free(at)) ?? y;
+          }
+          fx.floater(ev.x, y, text, '#ffe95c', big ? { size: 20, life: 1.2 } : {});
+          if (!big) tally = { floater: fx.floaters[fx.floaters.length - 1], sum: ev.amount, at: clock, from: clock };
           break;
+        }
         case 'kill': {
           const big = ev.kind === 'tank' || ev.kind === 'shrapnel' || ev.kind === 'snake';
-          if (ev.kind === 'grunt') stains.splat(ev.x, ev.y, ++splats * 97);
+          if (ev.kind === 'grunt') floor.splat(ev.x, ev.y, ++splats * 97);
+          pops.add('kill', ev.x, ev.y - 4, big ? 1.5 : 1);
           fx.burst(ev.x, ev.y, big ? 14 : 6, ENEMY_COLOR[ev.kind], big ? { speed: 160, life: 0.6, size: 2.5 } : {});
           if (ev.kind in ENEMIES) sound.play(big ? 'bigKill' : 'kill');
           // The body tumbles along the blow, a little faster for the small fry.
@@ -290,6 +402,7 @@ export function initPrimeTimeGame(): void {
             t: 0,
             armed: ev.armed,
             kit: run.circuit,
+            look: ev.kind === 'grunt' ? lookAt(ev.x, ev.y) : 0,
             spin: Math.random() < 0.5 ? -1 : 1
           });
           if (ev.kind === 'mutoid' || ev.kind === 'scarface' || ev.kind === 'cobra') shake = Math.max(shake, 10);
@@ -300,13 +413,15 @@ export function initPrimeTimeGame(): void {
           sound.play(ev.weapon);
           break;
         case 'hit':
+          pops.add('hit', ev.x, ev.y);
           hitUntil.set(ev.id, clock + 0.07);
-          fx.burst(ev.x, ev.y, 2, '#fff', { speed: 60, life: 0.2, size: 1.2 });
+          fx.burst(ev.x, ev.y, 2, '#ff7a1a', { speed: 60, life: 0.2, size: 1.2 });
           if (run.boss && Math.hypot(ev.x - run.boss.x, ev.y - run.boss.y) <= run.boss.r + 8) sound.play('bossHit');
           break;
         case 'blast':
-          fx.burst(ev.x, ev.y, 26, '#fb923c', { speed: ev.radius * 2.4, life: 0.5, size: 3, glow: true });
-          fx.burst(ev.x, ev.y, 10, '#fef3c7', { speed: ev.radius * 1.2, life: 0.3, size: 2 });
+          pops.add('blast', ev.x, ev.y, ev.radius);
+          fx.burst(ev.x, ev.y, 26, '#f4511e', { speed: ev.radius * 2.4, life: 0.5, size: 3 });
+          fx.burst(ev.x, ev.y, 10, '#ffd21f', { speed: ev.radius * 1.2, life: 0.3, size: 2 });
           sound.play('blast');
           shake = Math.max(shake, 5);
           break;
@@ -321,7 +436,9 @@ export function initPrimeTimeGame(): void {
             const name = def.weapon ? strings.weapons[def.weapon] : strings.gear[ev.item];
             if (name) showToast(name);
           }
-          fx.burst(ev.x, ev.y, 10, '#facc15', { speed: 90, life: 0.5, size: 2, glow: true });
+          pops.add('prize', ev.x, ev.y, ev.item === 'car' ? 1.9 : 1);
+          if (def.worth >= 2500) cheer = Math.max(cheer, 1.6);
+          fx.burst(ev.x, ev.y, 10, '#ffb21f', { speed: 90, life: 0.5, size: 2 });
           break;
         }
         case 'death':
@@ -346,14 +463,16 @@ export function initPrimeTimeGame(): void {
           // read, not the batch).
           if (!CIRCUITS[run.circuit].rooms[run.roomKey].boss) audio.playStinger(STINGERS.roomClear);
           sound.play('doors');
+          throwConfetti(CIRCUITS[run.circuit].rooms[run.roomKey].boss ? 320 : 170);
           break;
         case 'host':
           say(strings.host[ev.line], ev.line === 'carnage' ? '#ef4444' : ev.line === 'newCar' ? '#facc15' : theme.trim);
           host.call(ev.line);
           break;
         case 'enterRoom':
-          stains.clear();
-          setTheme(themeFor(run));
+          floor.lay(setFor(theme));
+          confettiT = -1;
+          setTheme(themeFor(run, theme));
           audio.setScene(ev.boss ? SCENES.boss : null);
           // A scene change takes the score out of the danger variant (see
           // Cascade's tune changes), so the last life is asserted again here.
@@ -361,13 +480,14 @@ export function initPrimeTimeGame(): void {
           if (ev.key === CIRCUITS[ev.circuit].start && run.roomsCleared > 0) say(strings.studio.replace('{n}', String(ev.circuit + 1)));
           break;
         case 'bossStage':
-          if (run.boss) fx.burst(run.boss.x, run.boss.y, 24, '#fff', { speed: 200, life: 0.5, size: 2.5, glow: true });
+          if (run.boss) fx.burst(run.boss.x, run.boss.y, 24, '#ff8a1f', { speed: 200, life: 0.5, size: 2.5 });
           sound.play('bigKill');
           shake = Math.max(shake, 6);
           break;
         case 'bossDown':
+          pops.add('blast', ev.x, ev.y, 110);
           for (let i = 0; i < 5; i++) {
-            fx.burst(ev.x + (Math.random() - 0.5) * 50, ev.y + (Math.random() - 0.5) * 50, 20, ENEMY_COLOR[ev.kind], { speed: 220, life: 0.9, size: 3, glow: true });
+            fx.burst(ev.x + (Math.random() - 0.5) * 50, ev.y + (Math.random() - 0.5) * 50, 20, ENEMY_COLOR[ev.kind], { speed: 220, life: 0.9, size: 3 });
           }
           sound.play('bomb');
           audio.playStinger(STINGERS.bossDown);
@@ -378,12 +498,13 @@ export function initPrimeTimeGame(): void {
           if (run.lives > 1) audio.setDanger(false);
           break;
         case 'bomb':
-          whiteout = 0.5;
+          whiteout = WHITEOUT_SECONDS;
           shake = Math.max(shake, 8);
           sound.play('bomb');
           break;
         case 'dome':
           setTheme(DOME_THEME);
+          throwConfetti(260);
           audio.setScene(SCENES.dome);
           audio.setDanger(false);
           say(strings.dome, '#facc15');
@@ -452,6 +573,10 @@ export function initPrimeTimeGame(): void {
     clock += dt;
     flashT = Math.max(0, flashT - dt);
     banner.life = Math.max(0, banner.life - dt);
+    banner.age += dt;
+    cheer = Math.max(0, cheer - dt);
+    if (confettiT >= 0) confettiT += dt;
+    pops.update(dt);
     whiteout = Math.max(0, whiteout - dt);
     if (shock) shock.t += dt;
     shake = Math.max(0, shake - 30 * dt);
@@ -480,43 +605,78 @@ export function initPrimeTimeGame(): void {
   }
 
   function render() {
-    // The shake moves the whole frame; the gap it opens at the edge is black.
-    const shaking = shake > 0 && run.phase !== 'map';
-    if (shaking) {
-      ctx.fillStyle = '#06060b';
+    // The shake moves the whole frame; the gap it opens at the edge is dark.
+    const still = calm?.matches ?? false;
+    const onMap = run.phase === 'map';
+    setTheme(themeFor(run, theme));
+    const shaking = shake > 0 && !still && !onMap;
+    const set = setFor(theme);
+    if (phase !== 'play' || onMap) bakeAhead();
+    if (shaking || !set) {
+      ctx.fillStyle = theme.dark;
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    }
+    if (shaking) {
       ctx.save();
       ctx.translate(Math.round((Math.random() - 0.5) * 2 * shake), Math.round((Math.random() - 0.5) * 2 * shake));
     }
-    ground.draw(ctx);
-    if (run.phase !== 'map') stains.draw(ctx);
-    if (run.phase === 'map') {
-      drawMap(ctx, run, { studio: strings.studio, dome: strings.dome }, theme);
-    } else {
-      drawWallLamps(ctx, clock, theme);
-      drawDoors(ctx, run, clock, theme);
+    shadeFor(theme);
+    const setClock = still ? 0 : clock;
+    const cheering = cheer > 0 || run.phase === 'dome';
+    floor.draw(ctx);
+    if (!onMap) {
+      drawFloorLights(ctx, setClock, theme, floor.glow);
+      drawSpot(ctx, floor.lit, run.alive ? run.player : null);
+    }
+    crowd.drawBack(ctx, setClock, cheering, !still);
+    drawBulbs(ctx, setClock, theme, cheering, 'floor');
+    drawScreens(ctx, setClock, theme, still ? null : feed);
+    if (!onMap) {
+      drawRunwayLights(ctx, setClock, run.phase === 'room' && run.schedule.length > 0);
+      drawDoors(ctx, run, setClock, theme, !still);
       drawDoorContents(ctx, run);
-      drawItems(ctx, run.items, clock);
+      // Confetti that is down lies under everyone's feet.
+      if (confettiT >= 0) drawConfetti(ctx, still ? 60 : confettiT, confettiCount);
+      // The host's sign hangs behind the fight: a panel over the middle of the
+      // floor would hide the crowd it is shouting about.
+      drawBanner(ctx, banner.text, banner.life, banner.colour, undefined, still ? 1 : banner.age, setClock);
+      drawItems(ctx, run.items, clock, setClock);
+      drawShock(ctx, shock);
+      pops.draw(ctx, 'under');
       drawCorpses(ctx, corpses);
       const flashes = new Set<number>();
       for (const [id, until] of hitUntil) if (until > clock) flashes.add(id);
       drawEnemies(ctx, run, clock, flashes);
+      // Fire over the crowd, but never over what can kill him, or him.
+      pops.draw(ctx, 'over');
       drawShots(ctx, run, clock);
       drawPlayer(ctx, run, clock, flashT);
       drawPlayerDeath(ctx, run, clock);
-      fx.draw(ctx);
-      drawShock(ctx, shock);
+      drawParticles(ctx, fx);
+      if (feedCtx && Math.floor(clock * 10) !== feedAt) {
+        feedAt = Math.floor(clock * 10);
+        const x = Math.max(0, Math.min(CANVAS_W - FEED.w * 2, Math.round(run.player.x) - FEED.w));
+        const y = Math.max(0, Math.min(CANVAS_H - FEED.h * 2, Math.round(run.player.y) - FEED.h - 4));
+        feedCtx.drawImage(ctx.canvas, x, y, FEED.w * 2, FEED.h * 2, 0, 0, FEED.w, FEED.h);
+      }
+    }
+    // The near side of the room stands in front of all of it.
+    if (set) ctx.drawImage(set.front, 0, 0);
+    drawBulbs(ctx, setClock, theme, cheering, 'rail');
+    crowd.drawFront(ctx, setClock, cheering);
+    drawCameras(ctx, setClock, still ? { x: CANVAS_W / 2, y: CANVAS_H / 2 } : run.player);
+    if (onMap) drawMap(ctx, run, { studio: strings.studio, dome: strings.dome }, theme, !still);
+    else {
+      drawFloaters(ctx, fx, run.player);
       drawBossBar(ctx, run);
       if (run.phase === 'dome') drawDomeHud(ctx, run, { studio: strings.studio, dome: strings.dome });
-      if (whiteout > 0) {
-        ctx.fillStyle = `rgba(255, 255, 255, ${whiteout * 1.6})`;
-        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-      }
-      drawBanner(ctx, banner.text, banner.life, banner.colour);
+      drawWhiteout(ctx, whiteout, WHITEOUT_SECONDS);
       drawSticks(ctx, sticks.move, sticks.fire);
     }
     if (shaking) ctx.restore();
     if (phase === 'paused') drawPaused(ctx, strings.paused);
+    if (titleCtx && startOverlay.style.display !== 'none') drawTitle(titleCtx, setClock);
+    screen.present();
   }
 
   const loop = createGameLoop(update, render);

@@ -1086,7 +1086,6 @@ export function initFootballGame(): void {
   /* update                                                            */
 
   function update(dt: number): void {
-    clock += dt;
     const input = readInput();
 
     const pauseDown = keys.has('p') || keys.has('Escape');
@@ -1101,6 +1100,9 @@ export function initFootballGame(): void {
     tapped.confirm = false;
 
     if (paused) return;
+    // After the pause, so a held picture is held: every screen's idling runs on this.
+    clock += dt;
+    unseen += dt;
     fx.update(dt);
 
     if (screen === 'select') {
@@ -1212,7 +1214,17 @@ export function initFootballGame(): void {
   /* ---------------------------------------------------------------- */
   /* render                                                            */
 
+  /**
+   * Seconds of play since the last picture. The loop steps the game at 60 Hz
+   * and draws at whatever rate the screen runs at, so a drawing that counted
+   * its own frames ran the men's legs and the camera at double speed on a
+   * 120 Hz display.
+   */
+  let unseen = 0;
+
   function render(): void {
+    const dt = unseen;
+    unseen = 0;
     const total = score();
     const best = board.best();
     switch (screen) {
@@ -1223,7 +1235,7 @@ export function initFootballGame(): void {
         if (demo) {
           // The demo's HUD is the real HUD: clock, codes, score and radar all
           // live. Only the run totals are zero, because a demo banks nothing.
-          renderer.drawMatch(demo, { dt: 1 / 60, runScore: 0, best, attract: true });
+          renderer.drawMatch(demo, { dt, runScore: 0, best, attract: true });
           renderer.drawEffects(fx);
         }
         break;
@@ -1234,7 +1246,8 @@ export function initFootballGame(): void {
         if (match) {
           const stick = readInput();
           renderer.drawMatch(match, {
-            dt: 1 / 60,
+            // A paused match holds its picture: no time passes in it.
+            dt,
             runScore: total,
             best,
             aimX: stick.x
@@ -1243,11 +1256,12 @@ export function initFootballGame(): void {
         }
         break;
       case 'shootout':
-        if (shootout && match) renderer.drawShootout(shootout, { teams: match.teams, kits: match.kits });
+        if (shootout && match) renderer.drawShootout(shootout, { clock, teams: match.teams, kits: match.kits });
         break;
       case 'fullTime':
         if (match && run) {
           renderer.drawFullTime({
+            clock,
             match,
             outcome: outcomeWord(),
             runScore: total,
@@ -1256,16 +1270,16 @@ export function initFootballGame(): void {
         }
         break;
       case 'tables':
-        if (run) renderer.drawTables({ run });
+        if (run) renderer.drawTables({ run, clock });
         break;
       case 'bracket':
-        if (run) renderer.drawBracket({ run });
+        if (run) renderer.drawBracket({ run, clock });
         break;
       case 'champion':
-        if (run) renderer.drawChampion({ team: playerTeam(run), runScore: total, best });
+        if (run) renderer.drawChampion({ clock, team: playerTeam(run), runScore: total, best });
         break;
       case 'gameOver':
-        if (run) renderer.drawGameOver({ run, runScore: total, best });
+        if (run) renderer.drawGameOver({ clock, run, runScore: total, best });
         break;
       default:
     }

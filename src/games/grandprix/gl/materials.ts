@@ -1,0 +1,601 @@
+/**
+ * The surfaces. All of them are three.js's own physically based materials with
+ * a few lines spliced in, so light, shadow and reflection stay consistent and
+ * only the pattern of each surface is ours.
+ */
+import * as THREE from 'three';
+import { AISLE, GAP, PITCH, TALL } from './seats';
+import type { ShineUniforms } from './shine';
+import type { Assets } from './assets';
+import type { CircuitDef } from '../circuits';
+import { POOL } from '../track';
+import type { SkyRig } from './sky';
+
+/** The world-space sheet the ground reads: red gravel, green tarmac, blue sunlight. */
+export interface GroundMap {
+  texture: THREE.Texture;
+  /** x0, z0, 1/width, 1/depth. */
+  box: THREE.Vector4;
+  /** What grows or is built there: root of the colour, and how much of it shows. */
+  cover: THREE.Texture;
+  coverBox: THREE.Vector4;
+}
+
+let build = 0;
+
+export interface Surfaces {
+  road: THREE.Material;
+  kerb: THREE.Material;
+  ground: THREE.Material;
+  wall: THREE.Material;
+  props: THREE.Material;
+  boards: THREE.MeshStandardMaterial;
+  /** Boards with the pit lane's signs on them. */
+  signs: THREE.Material;
+  crowd: THREE.Material;
+  facade: THREE.Material;
+  fence: THREE.Material;
+  trees: THREE.Material;
+  tufts: THREE.Material;
+  water: THREE.Material;
+  far: THREE.Material;
+  /** Car materials: lit through the same baked shade as the road, and masked out of the motion blur when they are the player's. */
+  car<T extends THREE.Material>(m: T, fin: boolean, still: boolean): T;
+  /** What the wet road reflects, filled in by `shine.ts`. */
+  shine: ShineUniforms;
+  /** Shared by every material that moves: seconds. */
+  time: { value: number };
+  dress<T extends THREE.Material>(m: T, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void): T;
+  dispose(): void;
+}
+
+export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, boards: THREE.Texture, signs: THREE.Texture, fence: THREE.Texture): Surfaces {
+  const id = ++build;
+  const time = { value: 0 };
+  const shine: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
+  const vec3 = (c: { r: number; g: number; b: number }): string => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
+  const sunDir = `vec3(${sky.sun.x.toFixed(5)}, ${sky.sun.y.toFixed(5)}, ${sky.sun.z.toFixed(5)})`;
+  const made = new Set<THREE.Material>();
+
+  /**
+   * Haze that glows towards the sun, on every material. `extra` splices the
+   * pattern in. The cache key carries the build number because the haze is
+   * written into the source, and three.js caches programs by it.
+   */
+  const dress: Surfaces['dress'] = (m, extra) => {
+    m.onBeforeCompile = s => {
+      extra?.(s);
+      s.fragmentShader = s.fragmentShader.replace(
+        '#include <fog_fragment>',
+        /* glsl */ `
+        #ifdef USE_FOG
+          vec3 hazeDir = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
+          float hazeSun = pow(max(dot(hazeDir, ${sunDir}), 0.0), 6.0);
+          float hazeAmt = 1.0 - exp(-fogDensity * vFogDepth - pow(fogDensity * vFogDepth * 0.7, 2.0));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.92 + ${vec3(sky.sunColor)} * hazeSun * ${(sky.mood.power * 0.075).toFixed(3)}, hazeAmt);
+        #endif`
+      );
+    };
+    const tag = extra ? extra.toString().length : 0;
+    m.customProgramCacheKey = () => `gp${id}-${tag}-${m.name}`;
+    made.add(m);
+    // The cars come and go on the same circuit, and would be held on to here with their paint.
+    m.addEventListener('dispose', () => made.delete(m));
+    return m;
+  };
+
+  const shared = {
+    detail: { value: assets.ground },
+    detailN: { value: assets.groundN },
+    gmap: { value: map.texture },
+    gbox: { value: map.box },
+    time
+  };
+  const wet = def.wet ? 1 : 0;
+
+  /** World position for the fragment stage, and the sheet lookups the ground shares. */
+  const worldPos = (s: THREE.WebGLProgramParametersWithUniforms, attrs = '', body = ''): void => {
+    Object.assign(s.uniforms, shared);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vW;\n${attrs}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\nvec4 wp = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwp = instanceMatrix * wp;\n#endif\nvW = (modelMatrix * wp).xyz;\n${body}`);
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <common>',
+      /* glsl */ `#include <common>
+      varying vec3 vW;
+      uniform sampler2D detail; uniform sampler2D detailN; uniform sampler2D gmap; uniform vec4 gbox; uniform float time;
+      vec3 sheet(vec2 p) { return texture2D(gmap, (p - gbox.xy) * gbox.zw).rgb; }
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`
+    );
+  };
+  /** Shade from the baked sheet, on the sun's part of the light only. */
+  const shaded = (s: THREE.WebGLProgramParametersWithUniforms, amount = 'gShade'): void => {
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      `#include <lights_fragment_end>
+       reflectedLight.directDiffuse *= ${amount}; reflectedLight.directSpecular *= ${amount};
+       reflectedLight.indirectDiffuse *= mix(0.62, 1.0, ${amount}) * gDark; reflectedLight.indirectSpecular *= mix(0.6, 1.0, ${amount}) * gDark;`
+    );
+  };
+
+  const road = dress(new THREE.MeshStandardMaterial({ name: 'road', roughness: 0.85, metalness: 0 }), s => {
+    worldPos(s, 'attribute vec4 aRoad; attribute vec2 aMore; attribute vec2 aPool; varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;', 'vRoad = aRoad; vMore = aMore; vPool = aPool;');
+    Object.assign(s.uniforms, shine);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;\nuniform sampler2D shineMap; uniform mat4 shineMat; uniform vec4 shinePlane; uniform float shineOn;')
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        // vRoad: distance round the lap, offset, racing line, half width. vMore: rubber, darkness.
+        float d = vRoad.y, half_ = vRoad.w;
+        float indoors = max(-vMore.y, 0.0);
+        float gDark = mix(max(vMore.y, 0.0), 0.16, step(0.001, indoors) * indoors);
+        if (vMore.y < 0.0) gDark = 1.0 - 0.84 * indoors;
+        vec3 sh = sheet(vW.xz);
+        float gShade = sh.b;
+        float fine = texture2D(detail, vW.xz * 0.42).r;
+        float mid = texture2D(detail, vW.zx * 0.083).r;
+        float wide = texture2D(detail, vW.xz * 0.0113).r;
+        float tone = 0.62 + 0.42 * fine + 0.34 * (mid - 0.5) + 0.5 * (wide - 0.5);
+        float lane = floor(d / 3.7 + 10.0);
+        tone *= 1.0 + 0.09 * (hash(vec2(lane, floor(vRoad.x / 96.0))) - 0.5);
+        // The stones themselves, seen only from the driver's distance.
+        float close = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.006);
+        float grain = texture2D(detail, vW.xz * 2.3).b;
+        tone *= 1.0 + close * 0.95 * (grain - 0.42);
+        vec3 tar = vec3(0.118, 0.115, 0.112) * tone;
+        // Repairs: squares of newer, darker tarmac, with sealed edges.
+        vec2 patchAt = vec2(vRoad.x / 23.0, d / 3.7 + 10.0);
+        vec2 patchId = floor(patchAt);
+        float roll_ = hash(patchId + 3.1);
+        vec2 pf = fract(patchAt);
+        vec2 pin = vec2(0.12 + 0.3 * hash(patchId), 0.06);
+        float inside = step(roll_, 0.13) * step(pin.x, pf.x) * step(pf.x, 0.92) * step(pin.y, pf.y) * step(pf.y, 0.95);
+        float rim = inside * (1.0 - step(pin.x + 0.007, pf.x) * step(pf.x, 0.913) * step(pin.y + 0.025, pf.y) * step(pf.y, 0.925));
+        tar *= 1.0 - 0.24 * inside - 0.35 * rim;
+        // Cracks, thin and rare.
+        float crack = abs(texture2D(detail, vW.xz * 0.031 + 0.4).g - 0.5);
+        tar *= 1.0 - 0.3 * smoothstep(0.006, 0.0, crack) * smoothstep(0.56, 0.7, wide) * (1.0 - smoothstep(20.0, 60.0, vViewPosition.z));
+        // Longitudinal joints between the paver's passes.
+        float joint = abs(fract(d / 3.7 + 0.5) - 0.5) * 3.7;
+        tar *= 1.0 - 0.28 * smoothstep(0.045, 0.012, joint) * smoothstep(0.35, 0.6, mid + 0.1);
+        // Rubber on the racing line: a broad stain with two darker wheel tracks.
+        float off = d - vRoad.z;
+        float stain = exp(-off * off / 5.2);
+        float tracks = exp(-pow((abs(off) - 0.84) / 0.34, 2.0));
+        float rubber = clamp(stain * 0.42 + tracks * 0.5, 0.0, 1.0) * (0.42 + 0.58 * vMore.x) * (0.8 + 0.4 * mid);
+        float streak = texture2D(detail, vec2(vRoad.x * 0.006, d * 0.55)).r;
+        rubber *= 0.72 + 0.56 * streak;
+        tar *= 1.0 - 0.74 * rubber;
+        // Black lines where somebody locked a wheel: more of them where cars brake.
+        float skid = 0.0;
+        for (int q = 0; q < 2; q++) {
+          float cellS = floor(vRoad.x / 58.0 + float(q) * 0.5);
+          float r0 = hash(vec2(cellS, 7.0 + float(q)));
+          float along = fract(vRoad.x / 58.0 + float(q) * 0.5);
+          float where = vRoad.z + (r0 - 0.5) * 5.0 + (along - 0.5) * (hash(vec2(cellS, 2.0)) - 0.5) * 3.0;
+          float pair = min(abs(d - where), abs(d - where - 1.62));
+          skid = max(skid, smoothstep(0.11, 0.05, pair) * step(hash(vec2(cellS, 5.0)), 0.18 + 0.75 * vMore.x) * smoothstep(0.08, 0.2, along) * smoothstep(0.85 - 0.4 * r0, 0.45, along));
+        }
+        tar *= 1.0 - 0.5 * skid * (0.15 + 1.1 * streak);
+        // Dust drifts to the edges.
+        float edge = smoothstep(half_ - 2.2, half_, abs(d));
+        tar = mix(tar, vec3(0.20, 0.18, 0.14) * tone, edge * 0.22 * (0.5 + mid));
+        // Painted lines.
+        float px = max(fwidth(d), 0.001) * 0.75;
+        float line = smoothstep(half_ - 0.30 - px, half_ - 0.30 + px, abs(d)) * (1.0 - smoothstep(half_ - 0.12 - px, half_ - 0.12 + px, abs(d)));
+        float worn = 0.78 + 0.22 * smoothstep(0.3, 0.6, fine);
+        float s0 = vRoad.x;
+        float fs = max(fwidth(s0), 0.001);
+        float start = step(-0.6, s0) * step(s0, 0.6);
+        float check = step(0.5, fract(floor(d / 0.6) * 0.5 + floor((s0 + 0.6) / 0.6) * 0.5));
+        float slot = 0.0;
+        if (s0 < -6.5 && s0 > -150.0) {
+          float k = floor((-s0 - 6.5) / 8.5);
+          float at = -s0 - 6.5 - k * 8.5;
+          float mine = mod(k, 2.0) < 0.5 ? -1.0 : 1.0;
+          float dx = d - mine * half_ * 0.42;
+          slot = step(abs(dx), 1.25) * step(at, 0.16) + step(abs(abs(dx) - 1.17), 0.08) * step(at, 1.6);
+        }
+        vec3 paint = vec3(0.62, 0.62, 0.60) * worn;
+        tar = mix(tar, paint, line * step(fs, 6.0) * 0.92);
+        tar = mix(tar, vec3(0.6) * check + 0.02, start);
+        tar = mix(tar, paint, clamp(slot, 0.0, 1.0) * 0.9);
+        float isPaint = max(line, max(start, slot));
+        // Standing water, deepest where the road dips to its edges.
+        float pool = ${wet}.0 * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.06);
+        // And the puddles the car can feel, in the same places (waterAt).
+        float puddle = ${wet}.0 * vPool.x * smoothstep(${(POOL * 1.02).toFixed(2)}, ${(POOL * 0.6).toFixed(2)}, abs(d - vPool.y) + (mid - 0.5) * 2.6);
+        pool = max(pool, smoothstep(0.12, 0.4, puddle));
+        tar *= 1.0 - ${wet}.0 * (0.45 + 0.25 * smoothstep(0.12, 0.4, puddle)) * (1.0 - 0.75 * isPaint);
+        diffuseColor.rgb = tar;`
+      )
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = tar * vec3(1.9, 1.3, 0.72) * indoors * (0.62 + 0.38 * cos(vRoad.x * 0.62832)) * (0.55 + 0.45 * abs(d) / half_);')
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.20 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool) - 0.03 * smoothstep(0.12, 0.4, puddle), ${wet}.0);`)
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `
+        vec3 tn = texture2D(detailN, vW.xz * 0.62).rgb * 2.0 - 1.0;
+        float near = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.004);
+        normal = normalize(normal + (viewMatrix * vec4(tn.x, 0.0, tn.y, 0.0)).xyz * near * 0.55 * (1.0 - pool));
+        #if ${wet}
+          float r1 = texture2D(detail, vW.xz * 0.9 + vec2(time * 0.31, -time * 0.47)).r - 0.5;
+          float r2 = texture2D(detail, vW.zx * 0.7 + vec2(-time * 0.39, time * 0.23)).r - 0.5;
+          normal = normalize(normal + (viewMatrix * vec4(r1, 0.0, r2, 0.0)).xyz * 0.045 * pool);
+        #endif`
+      );
+    shaded(s);
+    if (wet) s.fragmentShader = s.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      /* glsl */ `
+      // The world upside down in the water. A film of it on rough tarmac only smears what it shows,
+      // and always up and down; standing water is a mirror with rings on it.
+      float level = abs(dot(shinePlane.xyz, vW) + shinePlane.w);
+      // Rough tarmac throws a little of the whole sky back whatever stands in front of it, and paint more of its own white.
+      float seen = shineOn * mix(0.86, 1.0, pool) * (1.0 - 0.45 * isPaint) * (1.0 - smoothstep(0.5, 2.6, level)) * (1.0 - indoors);
+      if (seen > 0.0) {
+        vec4 sp = shineMat * vec4(vW, 1.0);
+        vec2 at = sp.xy / sp.w;
+        vec3 bent = (vec4(normal - nonPerturbedNormal, 0.0) * viewMatrix).xyz;
+        at += vec2(bent.x + bent.z, bent.y - bent.x + bent.z) * mix(0.05, 0.16, pool);
+        float smear = mix(0.055, 0.006, pool);
+        float lod = mix(3.2, 0.4, pool);
+        float j = hash(gl_FragCoord.xy * 0.37) - 0.5;
+        vec3 up = vec3(0.0);
+        for (int k = -2; k <= 2; k++) up += min(textureLod(shineMap, clamp(at + vec2(0.0, (float(k) + j) * smear * 0.5), 0.002, 0.998), lod).rgb, vec3(12.0)) * (k == 0 ? 0.28 : abs(k) == 1 ? 0.22 : 0.14);
+        float graze = pow(1.0 - clamp(dot(normalize(vViewPosition), nonPerturbedNormal), 0.0, 1.0), 5.0);
+        float gloss = (0.02 + 0.98 * graze) * mix(0.62, 0.95, pool);
+        outgoingLight += (up * gloss - reflectedLight.indirectSpecular) * seen;
+      }
+      #include <opaque_fragment>`
+    );
+  });
+
+  const kerb = dress(new THREE.MeshStandardMaterial({ name: 'kerb', roughness: def.wet ? 0.25 : 0.6 }), s => {
+    worldPos(s, 'attribute vec4 aRoad; varying vec4 vRoad;', 'vRoad = aRoad;');
+    const [a, b] = def.kerb.map(c => vec3(new THREE.Color(c)));
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vRoad;').replace(
+      '#include <map_fragment>',
+      /* glsl */ `
+      float gDark = 1.0;
+      float gShade = sheet(vW.xz).b;
+      float w = fract(vRoad.x / 4.0);
+      float f = max(fwidth(vRoad.x / 4.0), 0.0005);
+      float band = clamp((abs(w - 0.5) - 0.25) / f + 0.5, 0.0, 1.0);
+      band = mix(band, 0.5, smoothstep(0.25, 0.7, f));
+      float grime = texture2D(detail, vW.xz * 0.31).r;
+      vec3 c = mix(${a}, ${b}, band) * (0.55 + 0.6 * grime);
+      c = mix(c, vec3(0.05), 0.55 * smoothstep(0.55, 0.0, vRoad.y) * (0.4 + grime));
+      diffuseColor.rgb = c * 0.9;`
+    );
+    shaded(s);
+  });
+
+  const g = def.grass;
+  const ground = dress(new THREE.MeshStandardMaterial({ name: 'ground', roughness: 0.96 }), s => {
+    worldPos(s);
+    Object.assign(s.uniforms, { cover: { value: map.cover }, cbox: { value: map.coverBox } });
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cover; uniform vec4 cbox;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        float gDark = 1.0;
+        vec3 sh = sheet(vW.xz);
+        float gShade = sh.b;
+        float blade = texture2D(detail, vW.xz * 0.36).g;
+        float tuft = texture2D(detail, vW.zx * 0.071 + 0.3).g;
+        float field = texture2D(detail, vW.xz * 0.0091).g;
+        float stones = texture2D(detail, vW.xz * 0.5).b;
+        float far = smoothstep(30.0, 260.0, vViewPosition.z);
+        float near2 = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.004);
+        float fineBlade = texture2D(detail, vW.zx * 1.7).g;
+        blade = mix(blade, blade * 0.5 + fineBlade * 0.62, near2);
+        stones = mix(stones, stones * 0.45 + texture2D(detail, vW.zx * 1.9).b * 0.75, near2);
+        float l = 0.30 + mix(1.12 * blade, 0.56, far) + 0.5 * (tuft - 0.5) + 0.7 * (field - 0.5);
+        vec3 turf = mix(vec3(0.058, 0.088, 0.022), vec3(0.128, 0.150, 0.048), clamp(field * 0.9 + tuft * 0.4 - 0.15, 0.0, 1.0)) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
+        turf = mix(turf, vec3(0.165, 0.135, 0.075), smoothstep(0.60, 0.85, tuft * 0.55 + field * 0.6) * 0.5);
+        vec3 col = turf * l;
+        // Woods, fields, yards: the edge between them frayed so that it never looks like a map.
+        vec4 cv = texture2D(cover, (vW.xz + (vec2(tuft, field) - 0.5) * 9.0 - cbox.xy) * cbox.zw);
+        col = mix(col, cv.rgb * cv.rgb * (0.62 + 0.75 * blade * (1.0 - far) + 0.36 * far + 0.5 * (tuft - 0.5)), cv.a);
+        vec3 grit = vec3(0.40, 0.345, 0.26) * (0.30 + 1.1 * stones) * (0.80 + 0.4 * field);
+        // Raked, and rutted where someone went through it.
+        float rake = sin(dot(vW.xz, vec2(0.8, 0.6)) * 11.0 + tuft * 5.0);
+        grit *= 1.0 + 0.10 * rake * (1.0 - smoothstep(12.0, 55.0, vViewPosition.z));
+        grit *= 1.0 - 0.3 * smoothstep(0.62, 0.72, tuft);
+        float gv = smoothstep(0.34, 0.60, sh.r + (tuft - 0.5) * 0.35 + (blade - 0.5) * 0.2);
+        col = mix(col, grit, gv);
+        float tv = smoothstep(0.40, 0.58, sh.g + (blade - 0.5) * 0.12);
+        col = mix(col, vec3(0.135, 0.135, 0.138) * (0.6 + 0.7 * texture2D(detail, vW.xz * 0.3).r), tv);
+        // Ground too steep to pave or to mow: a wall of cut stone in a town, bare rock and earth in the country.
+        vec3 slope = normalize(cross(dFdx(vW), dFdy(vW)));
+        float steep = smoothstep(0.80, 0.62, abs(slope.y));
+        if (steep > 0.0) {
+          vec2 su = vec2(abs(slope.x) > abs(slope.z) ? vW.z : vW.x, vW.y);
+          float rough1 = texture2D(detail, su * vec2(0.11, 0.16)).b;
+          float rough2 = texture2D(detail, su * vec2(0.021, 0.034) + 0.37).b;
+          ${def.street ? /* glsl */ `
+          vec2 course = su / vec2(1.15, 0.55);
+          course.x += 0.5 * mod(floor(course.y), 2.0) + 0.3 * hash(vec2(floor(course.y), 3.0));
+          vec2 f = abs(fract(course) - 0.5);
+          float fade = 1.0 - smoothstep(30.0, 120.0, vViewPosition.z);
+          float mortar = max(smoothstep(0.45, 0.49, f.x), smoothstep(0.42, 0.48, f.y)) * fade;
+          vec3 stone = vec3(0.34, 0.30, 0.235) * (0.62 + 0.62 * rough1 + 0.7 * (rough2 - 0.5)) * (1.0 + 0.34 * (hash(floor(course)) - 0.5) * fade);
+          stone *= 1.0 - 0.5 * mortar;
+          stone = mix(stone, vec3(0.075, 0.095, 0.035) * (0.5 + rough1), smoothstep(0.60, 0.74, rough2) * 0.8);` : /* glsl */ `
+          vec3 stone = mix(vec3(0.20, 0.165, 0.115), turf * 1.1, smoothstep(0.42, 0.6, rough2)) * (0.55 + 0.9 * rough1);`}
+          col = mix(col, stone, steep);
+          tv *= 1.0 - steep;
+        }
+        #if ${wet}
+          col *= 0.62;
+        #endif
+        diffuseColor.rgb = col;`
+      )
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${def.wet ? 'mix(0.62, 0.2, tv)' : '0.97'};`)
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `
+        float near = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.0016) * (1.0 - tv);
+        vec2 e = vec2(0.004, 0.0);
+        vec2 guv = vW.xz * mix(0.36, 0.5, step(0.5, gv));
+        vec3 pick = mix(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), step(0.5, gv));
+        float h0 = dot(texture2D(detail, guv).rgb, pick);
+        vec2 dh = vec2(dot(texture2D(detail, guv + e.xy).rgb, pick), dot(texture2D(detail, guv + e.yx).rgb, pick)) - h0;
+        normal = normalize(normal - (viewMatrix * vec4(dh.x, 0.0, dh.y, 0.0)).xyz * 1.6 * near);`
+      );
+    shaded(s);
+  });
+
+  /** Vertex-coloured concrete, steel and paint: aFin is roughness and metalness. */
+  const props = dress(new THREE.MeshStandardMaterial({ name: 'props', vertexColors: true, side: THREE.DoubleSide }), s => {
+    worldPos(s, 'attribute vec2 aFin; varying vec2 vFin;', 'vFin = aFin;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFin;')
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        vec3 gn = abs(normalize(cross(dFdx(vW), dFdy(vW))));
+        vec2 puv = gn.y > 0.6 ? vW.xz : vec2(vW.x + vW.z, vW.y);
+        float grime = texture2D(detailN, puv * 0.24).b;
+        float stain = texture2D(detailN, vec2(puv.x * 0.11, puv.y * 0.02)).b;
+        diffuseColor.rgb *= mix(1.0, 0.62 + 0.5 * grime + 0.26 * stain, clamp(1.0 - vFin.y, 0.0, 1.0));
+        vec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gShade = 1.0; float gDark = 1.0 - 0.8 * indoors;`
+      )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y > 1.5 ? 0.0 : vFin.y;')
+      // A metalness of two is the mark of a lamp.
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * vec3(0.5, 0.34, 0.18) * indoors; if (vFin.y > 1.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }');
+    shaded(s);
+  });
+  const wall = props;
+
+  const painted = (map: THREE.Texture): THREE.MeshStandardMaterial => {
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    return dress(new THREE.MeshStandardMaterial({ name: 'boards', map, roughness: def.wet ? 0.3 : 0.55, side: THREE.DoubleSide, color: 0xdddddd }), s => {
+      // Seen from behind, a board is bare steel, not its own mirror image.
+      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\nif (!gl_FrontFacing) diffuseColor.rgb = vec3(0.2, 0.21, 0.22);');
+    });
+  };
+  const boardsMat = painted(boards);
+  const signsMat = painted(signs);
+
+  const crowd = dress(new THREE.MeshStandardMaterial({ name: 'crowd', map: assets.crowd, roughness: 0.95 }), s => {
+    Object.assign(s.uniforms, { time });
+    // `seating` hands over seats along and height up in the uv, the colour of the seats, and in aFin the row and how full the stand is.
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 color; attribute vec2 aFin;\nvarying vec2 vSeat; varying vec3 vPaint; varying vec2 vRow;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvSeat = uv; vPaint = color; vRow = aFin;');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        varying vec2 vSeat; varying vec3 vPaint; varying vec2 vRow; uniform float time;
+        vec4 draw(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xxyz + q.yzzx) * q.zyxy); }
+        vec3 shirt(float k) {
+          int n = int(k * 24.0);
+          return n < 3 ? vec3(0.42, 0.04, 0.035) : n < 8 ? vec3(0.72, 0.71, 0.68) : n < 9 ? vec3(0.62, 0.4, 0.06) : n < 11 ? vec3(0.03, 0.06, 0.2) : n < 12 ? vec3(0.05, 0.17, 0.1)
+            : n < 16 ? vec3(0.035, 0.036, 0.045) : n < 17 ? vec3(0.5, 0.17, 0.06) : n < 19 ? vec3(0.27, 0.4, 0.55) : n < 21 ? vec3(0.2, 0.2, 0.22) : n < 22 ? vec3(0.45, 0.38, 0.28) : n < 23 ? vec3(0.2, 0.04, 0.09) : vec3(0.5, 0.3, 0.33);
+        }`
+      )
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        vec2 id = vec2(floor(vSeat.x), floor(vRow.x + 0.5));
+        if (mod(id.x, ${AISLE.toFixed(1)}) < ${GAP.toFixed(1)}) discard;
+        vec4 lot = draw(id + 7.0);
+        vec4 more = draw(id.yx * 1.7 + 91.0);
+        vec2 w = max(fwidth(vSeat), vec2(1e-4));
+        // Too far off to tell one from the next, they run together rather than sparkle.
+        float far = smoothstep(0.3, 0.85, w.x);
+        // Never still: a few at a time are half way out of their seats.
+        float up = vSeat.y - max(0.0, sin(time * (2.0 + 4.0 * lot.w) + lot.x * 40.0) - 0.55) * 0.07 * step(0.55, more.x);
+        float x = fract(vSeat.x);
+        float who = floor(lot.x * 32.0);
+        float lx = 0.5 + (more.y > 0.5 ? x - 0.5 : 0.5 - x) * ${(PITCH / 0.66).toFixed(4)};
+        vec2 cell = vec2((mod(who, 16.0) + lx) / 16.0, 0.75 - 0.25 * floor(who / 16.0) + clamp(up, 0.004, 0.99) * 0.25);
+        vec2 scale = vec2(${(PITCH / 0.66 / 16).toFixed(5)}, 0.25);
+        vec2 gx = clamp(dFdx(vSeat) * scale, -0.008, 0.008);
+        vec2 gy = clamp(dFdy(vSeat) * scale, -0.008, 0.008);
+        vec4 body = textureGrad(map, cell, gx, gy);
+        float dye = textureGrad(map, cell - vec2(0.0, 0.5), gx, gy).r;
+        // The sheet's shirts are a middle grey, which leaves their folds as light and dark to put on the cloth.
+        vec3 cloth = shirt(lot.y) * min(1.5, body.g * 2.2);
+        body.rgb = mix(body.rgb, cloth, dye);
+        float here = step(lot.z, vRow.y);
+        float h = vSeat.y * ${TALL.toFixed(1)};
+        float seat = step(0.36, h) * step(h, 0.84) * step(abs(x - 0.5), 0.41 - 0.1 * smoothstep(0.74, 0.84, h));
+        float shown = step(0.42, body.a) * here;
+        float mass = step(h, 1.12) * mix(0.75, 1.0, here);
+        if (mix(max(shown, seat), mass, far) < 0.5) discard;
+        vec3 chair = vPaint * (0.55 + 0.45 * smoothstep(0.4, 0.8, h));
+        vec3 people = mix(chair, body.rgb, shown);
+        vec3 blur = mix(vPaint * 0.6, mix(vec3(0.3, 0.2, 0.17), mix(vec3(0.3, 0.27, 0.27), shirt(lot.y), 0.35), step(h, 0.98)), here);
+        // Down between two rows it is dark.
+        diffuseColor.rgb *= mix(people, blur, far) * mix(0.4, 1.0, smoothstep(0.1, 0.8, h));`
+      );
+  });
+
+  const facade = dress(new THREE.MeshStandardMaterial({ name: 'facade', map: assets.facades, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), s => {
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\nfloat glass = smoothstep(0.16, 0.06, sampledDiffuseColor.r) * step(sampledDiffuseColor.r, sampledDiffuseColor.b * 1.05);\ndiffuseColor.rgb *= 0.66;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.86, 0.12, glass);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = glass * 0.35;');
+  });
+
+  const fenceMat = dress(new THREE.MeshStandardMaterial({ name: 'fence', map: fence, transparent: true, side: THREE.DoubleSide, depthWrite: false, metalness: 0.6, roughness: 0.5 }));
+
+  const trees = dress(new THREE.MeshStandardMaterial({ name: 'trees', map: assets.trees, alphaTest: 0.42, roughness: 0.95, side: THREE.DoubleSide }), s => {
+    Object.assign(s.uniforms, { normals: { value: assets.treesN }, time });
+    // Each instance is one quad stood facing the camera; aTree is x, y, z, height; aKind is tile, tint, flip.
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aTree; attribute vec3 aKind; varying vec2 vTile; varying vec3 vTone; varying vec3 vRight; uniform float time;')
+      .replace(
+        '#include <begin_vertex>',
+        /* glsl */ `
+        vec2 q = position.xy;
+        vec3 toCam = cameraPosition - aTree.xyz;
+        vec3 right = normalize(vec3(-toCam.z, 0.0, toCam.x) + 1e-5);
+        float sway = sin(time * 1.1 + aTree.x * 0.21 + aTree.z * 0.17) * 0.012 * q.y * q.y;
+        vec3 transformed = aTree.xyz + right * (q.x + sway) * aTree.w + vec3(0.0, q.y * aTree.w - aTree.w * 0.012, 0.0);
+        vRight = right * aKind.z;
+        vTile = vec2((mod(aKind.x + 0.5, 5.0) - 0.5 + clamp(0.5 + q.x * aKind.z, 0.004, 0.996)) * 0.2, 0.75 - floor((aKind.x + 0.5) / 5.0) * 0.25 + clamp(q.y, 0.004, 0.996) * 0.25);
+        vTone = vec3(0.80 + 0.42 * aKind.y, 0.86 + 0.24 * aKind.y, 0.78 + 0.2 * fract(aKind.y * 7.0));`
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vTile; varying vec3 vTone; varying vec3 vRight; uniform sampler2D normals;')
+      .replace('#include <map_fragment>', /* glsl */ `
+        vec4 leaf = texture2D(map, vTile);
+        // Mipmaps thin the foliage out with distance; this puts the cover back.
+        leaf.a *= 1.0 + 0.55 * clamp(log2(max(length(dFdx(vTile)), length(dFdy(vTile))) * 1280.0), 0.0, 4.0);
+        float lg = dot(leaf.rgb, vec3(0.3, 0.6, 0.1));
+        diffuseColor = vec4(mix(vec3(lg), leaf.rgb, 0.8) * vTone * 0.82, leaf.a);`)
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `
+        vec3 bn = texture2D(normals, vTile).rgb * 2.0 - 1.0;
+        vec3 fwd = normalize(cross(vRight, vec3(0.0, 1.0, 0.0)));
+        fwd *= sign(dot((viewMatrix * vec4(fwd, 0.0)).xyz, vViewPosition));
+        vec3 wn = vRight * bn.x + vec3(0.0, 1.0, 0.0) * (bn.z + 0.25) - fwd * bn.y;
+        // A crown is round even where its leaves point everywhere.
+        wn = normalize(wn + vRight * (fract(vTile.x * 5.0) - 0.5) * 1.6 + fwd * 0.4);
+        normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);`
+      )
+      .replace('#include <lights_fragment_end>', /* glsl */ `
+        #include <lights_fragment_end>
+        float through = pow(max(dot(normalize(-vViewPosition), (viewMatrix * vec4(${sunDir}, 0.0)).xyz), 0.0), 3.0);
+        reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.05 + 0.30 * through) * vec3(1.05, 1.0, 0.45);
+        reflectedLight.indirectSpecular *= 0.15;`);
+  });
+
+  // One card of blades, stood facing the camera; aTuft is where and how tall.
+  const blades = tuftTexture();
+  const tufts = dress(new THREE.MeshStandardMaterial({ name: 'tufts', map: blades, alphaTest: 0.4, roughness: 0.95, side: THREE.DoubleSide }), s => {
+    Object.assign(s.uniforms, shared);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aTuft; varying float vTone; varying vec3 vAt; uniform float time;')
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+      .replace('#include <begin_vertex>', /* glsl */ `
+        vec3 cam = cameraPosition - aTuft.xyz;
+        float away = length(cam);
+        // They shrink into the turf before they are too small to draw cleanly.
+        float tall = aTuft.w * smoothstep(75.0, 40.0, away);
+        vec3 right = normalize(vec3(-cam.z, 0.0, cam.x) + 1e-5);
+        float sway = sin(time * 2.3 + aTuft.x * 0.7 + aTuft.z * 0.9) * 0.12 * position.y;
+        vec3 transformed = aTuft.xyz + right * (position.x * 2.1 + sway) * tall + vec3(0.0, position.y * tall, 0.0);
+        vTone = fract(aTuft.x * 3.7 + aTuft.z * 5.3); vAt = aTuft.xyz;`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTone; varying vec3 vAt; uniform sampler2D gmap; uniform vec4 gbox;')
+      .replace('#include <map_fragment>', /* glsl */ `
+        vec4 leaf = texture2D(map, vMapUv);
+        float gDark = 1.0; float gShade = texture2D(gmap, (vAt.xz - gbox.xy) * gbox.zw).b;
+        diffuseColor = vec4(mix(vec3(0.050, 0.078, 0.018), vec3(0.150, 0.152, 0.052), vTone * 0.75) * vec3(${g.map(v => v.toFixed(3)).join(', ')}) * (0.45 + 0.8 * vMapUv.y) * (0.8 + 0.4 * leaf.r), leaf.a);`)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
+    shaded(s);
+  });
+
+  const water = dress(new THREE.MeshStandardMaterial({ name: 'water', color: 0x07283a, roughness: 0.16, metalness: 0 }), s => {
+    worldPos(s);
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      /* glsl */ `
+      vec2 w1 = vec2(texture2D(detail, vW.xz * 0.018 + time * 0.006).g, texture2D(detail, vW.zx * 0.021 - time * 0.007).g) - 0.5;
+      vec2 w2 = vec2(texture2D(detail, vW.xz * 0.11 + time * 0.021).g, texture2D(detail, vW.zx * 0.13 - time * 0.017).g) - 0.5;
+      vec2 wv = (w1 * 0.7 + w2 * 0.5) / (1.0 + vViewPosition.z * 0.004);
+      normal = normalize((viewMatrix * vec4(wv.x * 0.5, 1.0, wv.y * 0.5, 0.0)).xyz);`
+    ).replace('#include <opaque_fragment>', 'outgoingLight *= vec3(0.3, 0.5, 0.62);\n#include <opaque_fragment>');
+  });
+
+  const car: Surfaces['car'] = (m, fin, still) => {
+    m.name += `${fin ? '-fin' : ''}${still ? '-still' : ''}`;
+    return dress(m, s => {
+      const dirt = m.userData.dirt as { value: number } | undefined;
+      const [declare, set] = dirt ? ['varying vec3 vO;', 'vO = position;'] : ['', ''];
+      worldPos(s, `${declare}${fin ? 'attribute vec2 aFin; varying vec2 vFin;' : ''}`, `${set}${fin ? 'vFin = aFin;' : ''}`);
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.29, 0.16) * indoors;')
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${still ? 'gl_FragColor.a = 0.0;' : ''}`);
+      if (dirt) {
+        // Dust and mud: thickest low down and behind the wheels, in streaks blown back along the car.
+        Object.assign(s.uniforms, { dirt });
+        s.fragmentShader = s.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vO; uniform float dirt;')
+          .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
+            float mud1 = texture2D(detail, vec2(vO.x * 0.55, vO.y * 2.1 + vO.z * 1.7)).g, mud2 = texture2D(detail, vO.xz * 2.3 + vO.y * 1.9).b;
+            float mud = clamp(dirt * 1.25 * (0.35 + 0.65 * smoothstep(0.85, 0.05, vO.y)) - 0.62 * mud1 - 0.35 * mud2 + 0.36 * dirt, 0.0, 0.74);
+            // Not down in the cockpit. The wheels, drawn about their own axles, never reach that high.
+            mud *= 1.0 - smoothstep(0.34, 0.27, abs(vO.z)) * smoothstep(0.35, 0.4, vO.y) * smoothstep(-0.5, -0.35, vO.x) * smoothstep(0.95, 0.75, vO.x);
+            diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(new THREE.Color(def.wet ? 0x4b3b28 : 0x8b7350))} * (0.6 + 0.7 * mud2), mud);`);
+      }
+      if (fin) {
+        s.fragmentShader = s.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vFin;')
+          .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.x;')
+          .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y;');
+      }
+      shaded(s);
+    });
+  };
+
+  const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }));
+
+  return {
+    road, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, trees, tufts, water, far, car, shine, time, dress,
+    dispose() {
+      for (const m of made) m.dispose();
+      map.texture.dispose();
+      map.cover.dispose();
+      boards.dispose();
+      signs.dispose();
+      blades.dispose();
+      fence.dispose();
+    }
+  };
+}
+
+/** A clump of blades on a transparent card. */
+function tuftTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  for (let k = 0; k < 64; k++) {
+    const u = (k * 0.618) % 1;
+    const x = 10 + u * 108;
+    const tall = (22 + ((k * 0.37) % 1) * 40) * (0.55 + 0.45 * Math.sin(u * Math.PI));
+    const lean = (((k * 0.77) % 1) - 0.5) * 30;
+    const v = 120 + Math.floor(((k * 0.53) % 1) * 135);
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.beginPath();
+    g.moveTo(x - 1.3, 64);
+    g.quadraticCurveTo(x + lean * 0.2, 64 - tall * 0.6, x + lean, 64 - tall);
+    g.quadraticCurveTo(x + lean * 0.4 + 1.2, 64 - tall * 0.5, x + 1.3, 64);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
+}

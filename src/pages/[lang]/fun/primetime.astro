@@ -133,8 +133,8 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
 
           <div id="start-overlay" class="game-overlay">
             <div class="overlay-content">
-              <span class="play-icon">📺</span>
-              <h2>{t('fun.primetime.title')}</h2>
+              <canvas id="title-art" class="card-art" aria-hidden="true"></canvas>
+              <h2 class="title-text">{t('fun.primetime.title')}</h2>
               <p class="tagline">{t('fun.primetime.tagline')}</p>
               <p class="instructions">{t('fun.primetime.instructions')}</p>
               <button id="start-btn" class="btn btn-primary btn-large">
@@ -145,7 +145,7 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
 
           <div id="over-overlay" class="game-overlay" style="display: none;">
             <div class="overlay-content">
-              <span id="over-icon" class="play-icon">📺</span>
+              <canvas id="over-art" class="card-art" aria-hidden="true"></canvas>
               <h2 id="over-title">{t('fun.primetime.gameOver')}</h2>
               <p id="over-desc">{t('fun.primetime.gameOverDesc')}</p>
               <p class="final-stats">
@@ -209,8 +209,15 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     padding: var(--space-2xl) 0;
   }
 
+  /* The picture's own width, 684, and its frame: on an ordinary screen that is
+     one pixel to one, and on a retina one two (framebuffer.ts). */
   .game-container {
-    max-width: 760px;
+    max-width: 688px;
+  }
+
+  .game-area {
+    border-radius: 4px;
+    background: #140a2c;
   }
 
   .primetime-emoji {
@@ -227,9 +234,11 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
      boxes sat in its top wall. */
   .scores {
     gap: var(--space-sm);
+    width: 100%;
   }
 
   .score-item {
+    flex: 1 1 auto;
     min-width: 5.5rem;
     padding: 0.2rem 0.5rem 0.35rem;
     background: #0a0a10;
@@ -275,6 +284,9 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
   }
 
   .score-value.keys {
+    /* Over the keycap row's `.keys` below, which would sit the digit off the line. */
+    display: block;
+    vertical-align: baseline;
     color: #ffd34a;
     text-shadow: 0 0 6px rgba(255, 211, 74, 0.7);
   }
@@ -292,10 +304,10 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
   }
 
   #game-canvas {
+    /* No width, height or aspect-ratio here: framebuffer.ts sizes the canvas,
+       to a whole number of device pixels per pixel of the picture. */
     display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 684 / 444;
+    margin: 0 auto;
     /* The canvas is the controller on touch: both sticks live on it, so the
        browser must not scroll or zoom under a thumb. */
     touch-action: none;
@@ -322,22 +334,171 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
 
   .overlay-content p {
     margin: 0 0 var(--space-md);
-    color: var(--color-text);
+    color: #ffffff;
   }
 
   .overlay-content .tagline {
-    color: #ff4fd8;
+    color: #ff8ce4;
+    font-size: 1.05rem;
     font-weight: 600;
   }
 
   .overlay-content .instructions {
-    font-size: 0.85rem;
-    color: var(--color-text-muted);
+    font-size: 0.92rem;
+    line-height: 1.45;
+    color: #dcd4ff;
   }
 
-  .play-icon {
-    margin-bottom: var(--space-md);
+  /* Said on the marquee in pixels; kept as a heading for whoever cannot see it. */
+  .overlay-content .title-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
+
+  .card-art {
+    display: block;
+    max-width: 100%;
+    margin: 0 auto;
+    image-rendering: pixelated;
+  }
+
+  /* A game-show card: the studio's marquee, a square-cornered pink frame with
+     gold and ink edges, hard as the pixels behind it. */
+  #start-overlay .overlay-content,
+  #over-overlay .overlay-content {
+    border: 4px solid #f4508f;
+    border-radius: 0;
+    outline: 2px solid #140a2c;
+    box-shadow: inset 0 0 0 2px #140a2c, inset 0 0 0 4px #ffc02c, 8px 8px 0 2px rgba(20, 10, 44, 0.55);
+    background: #1c1048;
+  }
+
+  #start-overlay .overlay-content {
+    max-width: 476px;
+    padding: 4px 4px var(--space-md);
+  }
+
+  #over-overlay .overlay-content {
+    padding: var(--space-md);
+  }
+
+  /* The result on the left and the board on the right: with the initials form
+     and ten rows in it the board is as tall as the screen, and stacked under
+     the words it pushed the button off the card. */
+  @media (min-width: 601px) {
+    #over-overlay .overlay-content {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 290px;
+      grid-template-rows: 1fr auto auto auto auto auto 1fr;
+      column-gap: var(--space-md);
+      width: 610px;
+      max-width: 610px;
+    }
+
+    #over-overlay .overlay-content > * {
+      grid-column: 1;
+      align-self: center;
+    }
+
+    #over-overlay .card-art {
+      grid-row: 2;
+    }
+
+    #over-overlay #over-title {
+      grid-row: 3;
+    }
+
+    #over-overlay #over-desc {
+      grid-row: 4;
+    }
+
+    #over-overlay .final-stats {
+      grid-row: 5;
+    }
+
+    #over-overlay #again-btn {
+      grid-row: 6;
+    }
+
+    #over-overlay .overlay-content > :global(#highscores) {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      width: 100%;
+      margin: 0;
+      padding: var(--space-md);
+    }
+
+    #over-overlay .btn-large {
+      justify-self: center;
+    }
+  }
+
+  #over-overlay .overlay-content p {
+    margin-bottom: var(--space-sm);
+  }
+
+  #over-overlay .overlay-content h2 {
+    margin-top: var(--space-md);
+  }
+
+  /* The studio's last toast would sit in the sliver of set round the card. */
+  .game-area:has(#over-overlay:not([style*='none'])) :global(#toast-area) {
+    display: none;
+  }
+
+  /* The shared board in this show's livery: square, on the card's own violet. */
+  #over-overlay :global(.hs-panel) {
+    border: 2px solid #ffc02c;
+    border-radius: 0;
+    background: #140a2c;
+    box-shadow: 0 0 0 2px #0a0418;
+  }
+
+  #over-overlay :global(.hs-panel .hs-new),
+  #over-overlay :global(.hs-panel .hs-record) {
+    color: #ffe95c;
+    letter-spacing: 0.08em;
+    animation: none;
+  }
+
+  #over-overlay :global(.hs-panel .hs-prompt) {
+    color: #ffffff;
+  }
+
+  /* Three letters and the space after each, which is what the shared 5.5ch
+     box left no room for: it cut the first one in half. */
+  #over-overlay :global(.hs-panel .hs-input) {
+    box-sizing: content-box;
+    width: calc(3ch + 0.75em);
+    padding: 0.35rem 0.25rem 0.35rem 0.5rem;
+    letter-spacing: 0.25em;
+    text-align: left;
+    border-radius: 0;
+  }
+
+  #over-overlay :global(.hs-panel .hs-ok),
+  #over-overlay :global(.hs-panel .hs-row.hs-current) {
+    border-radius: 0;
+  }
+
+  #start-overlay .overlay-content p {
+    margin: 0 var(--space-lg) var(--space-sm);
+  }
+
+  #start-overlay .card-art {
+    margin-bottom: var(--space-sm);
+  }
+
+  #start-overlay .btn-large,
+  #over-overlay .btn-large {
+    border-radius: 0;
+    box-shadow: 0 0 0 2px #140a2c, inset 0 -5px 0 #c8741c, inset 0 2px 0 #fff0a0;
+  }
+
 
   .final-stats strong {
     color: #3fa9ff;
@@ -354,7 +515,8 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     font-size: 1.1rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #3fa9ff;
+    /* This one sits on the page, not on a steel card, so it takes the theme's own accent. */
+    color: var(--color-accent);
     font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   }
 
@@ -452,18 +614,89 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
   }
 
   @media (max-width: 600px) {
+    /* Tight above the frame, so the start button is on the first screen. */
+    .primetime-section {
+      padding-top: var(--space-md);
+    }
+
+    .primetime-section .back-link {
+      margin-bottom: var(--space-sm);
+    }
+
+    .game-header {
+      gap: var(--space-sm);
+      margin-bottom: var(--space-sm);
+    }
+
+    .game-header h1 {
+      font-size: 1.3rem;
+    }
+
+    /* The frame grows taller than the canvas while a card is up (arcade.css);
+       the card sits at its foot so the studio shows above it. */
+    .game-area #over-overlay .card-art {
+      display: none;
+    }
+
+    .game-area #over-overlay .overlay-content {
+      padding: var(--space-sm);
+    }
+
+    #over-overlay .overlay-content h2 {
+      margin-top: var(--space-xs);
+    }
+
+    #over-overlay :global(.hs-panel) {
+      margin-block: var(--space-md);
+    }
+
+    #over-overlay .overlay-content h2 {
+      font-size: 1.1rem;
+    }
+
+    #over-overlay .overlay-content > p {
+      font-size: 0.85rem;
+      margin-bottom: var(--space-xs);
+    }
+
+    #start-overlay .overlay-content {
+      margin-bottom: 0;
+      padding: 4px 4px var(--space-sm);
+    }
+
+    #start-overlay .overlay-content p {
+      margin-inline: var(--space-sm);
+    }
+
+    #start-overlay .overlay-content .tagline {
+      font-size: 0.85rem;
+      line-height: 1.35;
+    }
+
+    #start-overlay .overlay-content .instructions {
+      font-size: 0.8rem;
+      line-height: 1.4;
+    }
+
+    #start-overlay .btn-large,
+    #over-overlay .btn-large {
+      padding: 0.5rem 1.1rem;
+      font-size: 1rem;
+    }
+
     .controls-grid {
       grid-template-columns: 1fr;
     }
 
-    /* Six readouts: tighter and smaller so they sit in two rows, not three. */
+    /* Six readouts, two rows of three. */
     .scores {
-      justify-content: center;
-      gap: var(--space-sm) var(--space-md);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-xs);
     }
 
     .score-item {
-      min-width: 4.4rem;
+      min-width: 0;
     }
 
     .score-value {

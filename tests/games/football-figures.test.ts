@@ -34,8 +34,11 @@ const FIGURES: [string, () => HTMLCanvasElement][] = [
   ['the striker', () => volley(fit)],
   ['the keeper waiting', () => keeperReady(keeper)],
   ['the keeper diving', () => keeperStretch(keeper)],
-  ['the taker waiting', () => takerBack(fit, false)],
-  ['the taker striking', () => takerBack(fit, true)],
+  ['the taker waiting', () => takerBack(fit, 'wait')],
+  ['the taker on his left foot', () => takerBack(fit, 'left')],
+  ['the taker on his right foot', () => takerBack(fit, 'right')],
+  ['the taker drawing back', () => takerBack(fit, 'swing')],
+  ['the taker striking', () => takerBack(fit, 'struck')],
   ['the captain', () => winner(fit, true)],
   ...[0, 1, 2, 3].map((pose): [string, () => HTMLCanvasElement] => [`celebration ${pose}`, () => winner(fit, false, pose)])
 ];

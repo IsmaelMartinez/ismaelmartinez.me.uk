@@ -15,12 +15,13 @@
  * figures.ts and the flags from flags.ts; this file composes the screens from
  * them, and every backdrop here is itself baked the first time it is shown.
  * The camera itself is presentation state, so it lives here and is stepped
- * from `pitch.ts`'s pure `cameraFor` — `game.ts` only passes `dt`.
+ * from `pitch.ts`'s pure `stepCamera` — `game.ts` only passes `dt`.
  *
  * Import-safe in node: nothing touches `document` until `createRenderer()`.
  */
 import { blink, hash01 } from '../engine/canvas';
 import { clamp } from '../engine/math';
+import { FOOT_X, FOOT_Y, RUN_FRAMES, SHADE_X } from './rig';
 import {
   BOX_DEPTH,
   BOX_HALF,
@@ -30,16 +31,18 @@ import {
   CAMERA_MIN_Y,
   CENTRE_X,
   CENTRE_Y,
+  GOAL_HEIGHT,
   GOAL_LEFT,
   GOAL_RIGHT,
   PITCH_L,
   PITCH_W,
+  RISE,
   TEAM_SIZE,
   VIEW_H,
   VIEW_W,
   attackDir,
   attackGoalY,
-  cameraFor,
+  stepCamera,
   type Camera,
   type Side
 } from './pitch';
@@ -49,22 +52,17 @@ import {
   CROWD_COLOURS,
   MARKER_SIZE,
   PALETTE,
-  PLAYER_H,
-  PLAYER_RISE,
-  PLAYER_W,
-  TRIANGLE_W,
+  FACINGS,
   bake,
   bakeBall,
   createSpriteSheet,
-  facingIndex,
   lookFor,
   luma,
   mirror,
-  runPose,
   shade,
   type ACue,
   type KitSheet,
-  type Pose,
+  type Frame,
   type SpriteSheet
 } from './sprites';
 import {
@@ -76,7 +74,7 @@ import {
   type Ground,
   type StandPanel
 } from './stadium';
-import { cup, keeperReady, keeperStretch, takerBack, volley, winner, WINNER_FOOT, type Outfit } from './figures';
+import { cup, keeperReady, keeperStretch, takerBack, volley, winner, WINNER_FOOT, type Outfit, type TakerPose } from './figures';
 import { drawFlag, flyFlag } from './flags';
 import {
   ALL_TEAMS,
@@ -88,7 +86,7 @@ import {
   type Team
 } from './teams';
 import type { MatchState, PlayerState } from './match';
-import { SHOOT_RANGE, canAirStrike, scorerList } from './match';
+import { SHOOT_RANGE, VOLLEY_Z, canAirStrike, scorerList } from './match';
 import { DIVE_WINDOW, SHOOTOUT_ZONES, type ShootoutState } from './shootout';
 import { standings, type RunState, type TableRow } from './tournament';
 
@@ -131,15 +129,15 @@ const RADAR = { x: 254, y: 70, w: 56, h: 104 };
  * renderer points the picture, so that the stand, the boards and the net are
  * in shot when play reaches them.
  */
-const LEAN_Y = 30;
-const LEAN_X = 16;
+const LEAN_Y = 40;
+const LEAN_X = 22;
 const LEAN_EASE_Y = 70;
 const LEAN_EASE_X = 50;
 
 function lean(at: number, min: number, max: number, reach: number, ease: number): number {
   const low = clamp(1 - (at - min) / ease, 0, 1);
   const high = clamp(1 - (max - at) / ease, 0, 1);
-  return Math.round((high * high - low * low) * reach);
+  return (high * high - low * low) * reach;
 }
 
 const SIDES: readonly Side[] = [0, 1];
@@ -498,6 +496,43 @@ function triangleRows(
 const NET_TIME = 0.16;
 const NET_DEPTH = 9;
 
+/** One man's body between frames; see `stepActors`. */
+interface Actor {
+  seen: boolean;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  /** Smoothed speed over the ground. */
+  v: number;
+  running: boolean;
+  /** How far through his strides he is, in pictures. */
+  stride: number;
+  /** Which way he is turned, in facings. */
+  turn: number;
+  /** The last thing he did with the ball, and seconds since. */
+  doing: 'kick' | 'header' | 'throwIn' | null;
+  act: number;
+  slid: number;
+  strike: number;
+}
+
+const newActor = (): Actor => ({
+  seen: false,
+  x: 0,
+  y: 0,
+  dx: 0,
+  dy: 0,
+  v: 0,
+  running: false,
+  stride: 0,
+  turn: 0,
+  doing: null,
+  act: 9,
+  slid: 0,
+  strike: 0
+});
+
 /** A cell of the team grid: a flag, the code over the shirt, the name under. */
 const CELL_W = 68;
 const CELL_H = 36;
@@ -578,9 +613,16 @@ function turfAway(ctx: CanvasRenderingContext2D, y0: number, y1: number): void {
     fill(ctx, 0, y, FB_W, h, i % 2 === 0 ? PALETTE.grassLight : PALETTE.grass);
     y += h;
   }
-  for (let i = 0; i < 260; i++) {
+  // Tufts, in the band's own other green, bigger the nearer they are.
+  for (let i = 0; i < 170; i++) {
     const at = hash01(i, 5) ** 0.7;
-    fill(ctx, hash01(i, 7) * FB_W, y0 + at * (y1 - y0 - 2), 1, 1 + Math.round(at), hash01(i, 9) < 0.5 ? PALETTE.grassShade : PALETTE.speckleLight);
+    const ty = Math.round(y0 + 6 + at * (y1 - y0 - 10));
+    const tx = Math.round(hash01(i, 7) * FB_W);
+    let band = 0;
+    for (let edge = y0 + 3; edge <= ty; edge += 3 + band * 3) band++;
+    const ink = band % 2 === 0 ? PALETTE.grass : PALETTE.grassLight;
+    const size = at > 0.75 ? 3 : at > 0.4 ? 2 : 1;
+    for (let k = 0; k < size; k++) fill(ctx, tx + k * 2, ty - (k % 2), 1, at > 0.6 ? 2 : 1, ink);
   }
 }
 
@@ -602,11 +644,19 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   /** What `cameraFor` steps; `camera` is this plus the lean over the edges. */
   const follow: Camera = { x: 0, y: 0 };
   const camera: Camera = { x: 0, y: 0 };
+  /** The same before it is rounded to the pixel. */
+  const exact: Camera = { x: 0, y: 0 };
   /** Where each linesman has got to along his half. */
-  const linesmen = [CENTRE_Y / 2, CENTRE_Y * 1.5];
+  const linesmen = [CENTRE_Y / 2, CENTRE_Y * 1.5].map(y => ({ y, stride: 0, going: false }));
+  /** The man with a throw-in over his head, if there is one. */
+  let thrower: { side: Side; idx: number } | null = null;
   /** How far the ball has rolled, which is what turns it. */
   let rolled = 0;
   const lastBall = { x: 0, y: 0 };
+  /** What each man is in the middle of, which the rules have no need to know. */
+  const actors = SIDES.map(() => Array.from({ length: TEAM_SIZE }, newActor));
+  let lastOwner: MatchState['owner'] = null;
+  let castOf: MatchState | null = null;
   /** Seconds since the ball crossed the line; it is running while a goal is. */
   let goalClock = 0;
 
@@ -638,7 +688,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function groundFor(teams: readonly [Team, Team]): Ground {
     const key = teams[0].code + teams[1].code;
     if (!ground || key !== groundKey) {
-      ground = createGround(teams, { wordmark: text.wordmark, goal: text.goal });
+      ground = createGround(teams, { wordmark: text.wordmark, goal: text.goal }, sprites);
       groundKey = key;
     }
     return ground;
@@ -664,10 +714,18 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return sprites.outfield({ primary: kit.primary, trim: kit.trim, stripe: stripeFor(team, kit) });
   }
 
-  /** One small figure with its shadow, feet at (x, y). */
-  function standing(sheet: KitSheet, look: number, pose: Pose, facing: number, x: number, y: number, hop = 0): void {
-    ctx.drawImage(sprites.playerShadow, Math.round(x - 4), Math.round(y - 3));
-    ctx.drawImage(sheet.figure(look, pose, facing), Math.round(x - PLAYER_W / 2), Math.round(y - PLAYER_H + 1 - hop));
+  /**
+   * Every shadow goes down before the first man, or one would fall across the
+   * boots of whoever stands beside him. A menu's row of figures does both.
+   */
+  let layer: 'both' | 'shadows' | 'men' = 'both';
+
+  /** A man and his shadow, feet at (x, y). */
+  function put(sheet: KitSheet, look: number, number: number, f: Frame, x: number, y: number): void {
+    const left = Math.round(x) - FOOT_X;
+    const top = Math.round(y) - FOOT_Y;
+    if (layer !== 'men') ctx.drawImage(sprites.shadow(f), left, top);
+    if (layer !== 'shadows') ctx.drawImage(sheet.figure(look, number, f), left, top);
   }
 
   /* --- match ---------------------------------------------------- */
@@ -698,70 +756,171 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return m.goals[m.goals.length - 1].side;
   }
 
-  /** What a player's body is doing, from what the match says about him. */
-  function poseFor(p: PlayerState, idx: number, side: Side, scorer: Side | null): Pose {
-    if (p.slide > 0) return 'slide';
-    if (p.down > 0) return 'down';
-    if (scorer !== null && idx > 0) return scorer === side ? 'cheer' : 'sad';
-    if (p.strike > 0.12) return 'kick';
-    if (p.speed <= 8) return 'stand';
-    // Faster legs for a faster man; the offset keeps a side out of step.
-    return runPose(Math.floor(animClock * (6 + p.speed / 14) + idx * 1.7));
+  /**
+   * Carry every man's body on by a frame: how far through a stride he is, which
+   * way he is turned, and whether he has just struck the ball. Legs go round by
+   * the ground he covers, so a foot stays where it was put down.
+   */
+  function stepActors(m: MatchState, dt: number): void {
+    if (castOf !== m) {
+      castOf = m;
+      lastOwner = null;
+      for (const side of actors) for (const a of side) Object.assign(a, newActor());
+    }
+    for (const side of SIDES) {
+      m.players[side].forEach((p, idx) => {
+        const a = actors[side][idx];
+        if (a.seen) {
+          a.dx = p.x - a.x;
+          a.dy = p.y - a.y;
+        }
+        const moved = Math.hypot(a.dx, a.dy);
+        // Put back in his place for a restart: that is a cut, not a run.
+        const cut = moved > 14;
+        if (cut) a.dx = a.dy = 0;
+        a.x = p.x;
+        a.y = p.y;
+        if (dt > 0) {
+          const v = cut ? 0 : moved / dt;
+          a.v += (v - a.v) * Math.min(1, dt * 14);
+          a.running = a.v > (a.running ? 44 : 58);
+          if (!cut) a.stride += (moved / (a.running ? 36 : 24)) * RUN_FRAMES;
+          a.act += dt;
+          a.slid = p.slide > 0 ? a.slid + dt : 0;
+        }
+
+        // He turns through the directions between, and a wobble does not turn him.
+        const want = (Math.atan2(p.fx, -p.fy) / (Math.PI * 2)) * FACINGS;
+        if (!a.seen || cut) a.turn = Math.round(want);
+        let off = (want - a.turn) % FACINGS;
+        if (off > FACINGS / 2) off -= FACINGS;
+        if (off < -FACINGS / 2) off += FACINGS;
+        if (Math.abs(off) > 0.7) {
+          const step = Math.min(Math.abs(off), dt * 46);
+          a.turn += Math.sign(off) * step;
+        }
+        a.seen = true;
+
+        const struck = p.strike > a.strike + 0.05;
+        const parted = lastOwner?.side === side && lastOwner.idx === idx && !m.owner;
+        if ((struck || parted) && m.lastKicker[side] === idx && p.slide <= 0) {
+          a.doing = thrower?.side === side && thrower.idx === idx ? 'throwIn' : m.ball.z > VOLLEY_Z ? 'header' : 'kick';
+          a.act = 0;
+        }
+        a.strike = p.strike;
+      });
+    }
+    thrower = m.phase === 'restart' && m.restart?.kind === 'throwIn' ? { side: m.restart.side, idx: m.restart.taker } : null;
+    lastOwner = m.owner;
+  }
+
+  /** The picture for a man this frame. */
+  function frameFor(p: PlayerState, idx: number, side: Side, m: MatchState, scorer: Side | null): Frame {
+    const a = actors[side][idx];
+    const facing = Math.round(a.turn);
+    // A goal goes in while he is still on the floor: he lies there, then gets up.
+    const floored = p.slide > 0 || p.down > 0;
+    if (scorer !== null && floored && goalClock > 0.3) {
+      if (goalClock < 0.65) return { do: 'down', at: 1, facing };
+    } else if (p.slide > 0) return { do: 'slide', at: a.slid < 0.1 ? 0 : 1, facing };
+    else if (p.down > 0) return { do: 'down', at: p.down > 0.28 ? 0 : 1, facing };
+    // A beaten keeper takes a moment to believe it.
+    if (scorer !== null && (idx > 0 || scorer === side || goalClock > 0.45)) {
+      const beat = calm ? 0 : Math.floor(animClock * 7 + idx * 1.3) % 4;
+      if (scorer === side) return { do: 'cheer', at: [0, 1, 0, 2][beat], facing: 8 + ((idx * 3) % 5) - 2 };
+      return { do: 'sad', at: idx % 2, facing };
+    }
+    if (thrower?.side === side && thrower.idx === idx) return { do: 'throwIn', at: 0, facing: p.x < CENTRE_X ? 5 : 11 };
+    if (a.doing === 'kick' && a.act < 0.3) return { do: 'kick', at: a.act < 0.07 ? 0 : a.act < 0.2 ? 1 : 2, facing };
+    if (a.doing === 'header' && a.act < 0.3) return { do: 'header', at: a.act < 0.08 ? 0 : 1, facing };
+    if (a.doing === 'throwIn' && a.act < 0.25) return { do: 'throwIn', at: 1, facing };
+    if (idx === 0) {
+      if (holding(m, side)) return { do: 'hold', facing };
+      const across = Math.abs(a.dx) > Math.abs(a.dy) && Math.abs(Math.sin((facing / FACINGS) * Math.PI * 2)) < 0.6;
+      if (a.v > 8 && a.v < 90 && across) return { do: 'shuffle', at: Math.floor(a.stride / 3) % 2, facing };
+      if (a.v <= 8) return { do: 'ready', at: calm ? 0 : Math.floor(animClock * 2.4) % 2, facing };
+    }
+    if (a.running) return { do: 'run', at: a.stride, facing };
+    if (a.v > 7) return { do: 'walk', at: a.stride, facing };
+    return { do: 'stand', at: calm ? 0 : Math.floor(animClock * 1.1 + idx * 0.37 + side * 0.5) % 2, facing };
+  }
+
+  /** True while a keeper has the ball in his hands. */
+  function holding(m: MatchState, side: Side): boolean {
+    return m.owner !== null && m.owner.side === side && m.owner.idx === 0 && m.keepers[side].hold > 0;
+  }
+
+  /**
+   * Where something on the grass goes on the screen. A man on the move is
+   * placed against the exact camera, so he does not tremble when it is keeping
+   * pace with him; a man standing still is placed against the drawn one, so he
+   * does not slide on the turf.
+   */
+  function onScreen(x: number, y: number, moving: boolean): readonly [number, number] {
+    const at = moving ? exact : camera;
+    return [Math.round(x - at.x), Math.round(y - at.y)];
   }
 
   function drawPlayer(p: PlayerState, side: Side, idx: number, m: MatchState, sheets: KitSheet[], scorer: Side | null): void {
-    const sx = Math.round(p.x - camera.x);
-    const sy = Math.round(p.y - camera.y);
-    if (sx < -24 || sx > VIEW_W + 24 || sy < -20 || sy > VIEW_H + 20) return;
+    const a = actors[side][idx];
+    const [sx, sy] = onScreen(p.x, p.y, a.v > 25);
+    if (sx < -30 || sx > VIEW_W + 30 || sy < -16 || sy > VIEW_H + 44) return;
     const sheet = idx === 0 ? sprites.keeper(KEEPER_KITS[side]) : sheets[side];
     const look = lookFor(m.teams[side].code, idx);
-
     const dive = idx === 0 ? m.keepers[side].dive : null;
-    if (dive && dive.elapsed > 0) {
+    // The rules stop at a goal; he still has to come down.
+    const flown = dive ? dive.elapsed + (scorer !== null ? goalClock : 0) : 0;
+    if (dive && flown > 0 && flown < 1 && Math.abs(dive.targetX - dive.fromX) > 5) {
       // A committed keeper is drawn mid-dive, toward the side he chose.
-      const sprite = sheet.figure(look, 'dive', dive.targetX >= dive.fromX ? 2 : 6);
-      const hang = Math.round(Math.sin(clamp(dive.elapsed / 0.5, 0, 1) * Math.PI) * 4);
-      ctx.drawImage(sprites.lyingShadow, sx - 8, sy + 3);
-      ctx.drawImage(sprite, sx - 11, sy - 6 - hang);
+      const facing = p.y < CENTRE_Y ? 8 : 0;
+      const east = dive.targetX > dive.fromX;
+      const at = flown < 0.07 ? 0 : flown < 0.36 ? 1 : 2;
+      put(sheet, look, 1, { do: east === (facing === 0) ? 'dive' : 'diveLeft', at, facing }, sx, sy);
       return;
     }
-    const pose = poseFor(p, idx, side, scorer);
-    if (pose === 'slide') {
-      const right = p.fx >= 0;
-      ctx.drawImage(sprites.lyingShadow, sx - 9, sy + 2);
+    const f = frameFor(p, idx, side, m, scorer);
+    if (f.do === 'slide' && layer === 'men') {
       // Turf thrown up behind the heels.
-      for (let i = 0; i < 7; i++) {
-        const back = (right ? -1 : 1) * (9 + hash01(i, 83) * 12);
+      for (let i = 0; i < 8; i++) {
+        const back = 4 + hash01(i, 83) * 13;
         const up = Math.floor(hash01(i + Math.floor(drift(animClock) * 20), 89) * 7);
-        fill(ctx, sx + back, sy + 5 - up, 2, 1, i % 2 === 0 ? PALETTE.grassMud : PALETTE.speckleLight);
+        const wide = (hash01(i, 85) - 0.5) * 8;
+        fill(ctx, sx - p.fx * back - p.fy * wide, sy + 1 - p.fy * back * 0.7 + p.fx * wide - up, 2, 1, i % 2 === 0 ? PALETTE.grassMud : PALETTE.grassGlow);
       }
-      ctx.drawImage(sheet.figure(look, 'slide', right ? 2 : 6), sx - 11, sy - 7);
-      return;
     }
-    const hop =
-      pose === 'cheer' && !calm ? Math.max(0, Math.round(Math.sin(animClock * 11 + idx * 1.3) * 5)) : 0;
-    ctx.drawImage(sprites.playerShadow, sx - 4, sy + PLAYER_H - PLAYER_RISE - 5);
-    ctx.drawImage(sheet.figure(look, pose, facingIndex(p.fx, p.fy)), sx - PLAYER_W / 2, sy - PLAYER_RISE - hop);
+    put(sheet, look, idx + 1, f, sx, sy);
   }
 
   /** A linesman keeping up with play, flag in hand, outside the touchline. */
   function drawLinesman(i: 0 | 1, m: MatchState, dt: number): void {
     const half = CENTRE_Y;
     const want = clamp(m.ball.y, i * half + 10, (i + 1) * half - 10);
-    const step = clamp(want - linesmen[i], -70 * dt, 70 * dt);
-    linesmen[i] += step;
-    const sx = Math.round((i === 0 ? -5 : PITCH_W + 5) - camera.x);
-    const sy = Math.round(linesmen[i] - camera.y);
-    if (sx < -12 || sx > VIEW_W + 12 || sy < -14 || sy > VIEW_H + 14) return;
+    const man = linesmen[i];
+    const gap = want - man.y;
+    // He lets play drift a few yards before he sets off, and runs right up to it.
+    if (Math.abs(gap) > 14) man.going = true;
+    if (Math.abs(gap) < 2) man.going = false;
+    const step = man.going ? clamp(gap, -78 * dt, 78 * dt) : 0;
+    man.y += step;
+    man.stride += (Math.abs(step) / 34) * RUN_FRAMES;
+    const [sx, sy] = onScreen(i === 0 ? -5 : PITCH_W + 5, man.y, false);
+    if (sx < -20 || sx > VIEW_W + 20 || sy < -14 || sy > VIEW_H + 40) return;
     const sheet = sprites.outfield({ primary: PALETTE.camera, trim: PALETTE.black });
-    const moving = Math.abs(step) > 0.2;
-    const pose = moving ? runPose(Math.floor(animClock * 9)) : 'stand';
-    const facing = moving ? (step > 0 ? 4 : 0) : i === 0 ? 2 : 6;
-    ctx.drawImage(sheet.figure(i, pose, facing), sx - PLAYER_W / 2, sy - PLAYER_RISE);
-    const fx = i === 0 ? sx + 5 : sx - 6;
-    fill(ctx, fx, sy - 5, 1, 8, PALETTE.white);
-    fill(ctx, i === 0 ? fx + 1 : fx - 5, sy - 5, 5, 2, PALETTE.gold);
-    fill(ctx, i === 0 ? fx + 1 : fx - 5, sy - 3, 5, 2, PALETTE.boardRed);
+    const signals = m.phase === 'restart' && m.restart?.kind === 'throwIn' && Math.abs(m.ball.y - man.y) < 60;
+    const inward = i === 0 ? 4 : 12;
+    const f: Frame =
+      man.going && step !== 0
+        ? { do: 'run', at: man.stride, facing: step > 0 ? 8 : 0 }
+        : { do: signals ? 'flag' : 'stand', at: 0, facing: inward };
+    put(sheet, i, -1, f, sx, sy);
+    // The flag: held low while he runs, straight up when he has seen it go out.
+    const hand = i === 0 ? 3 : -4;
+    const fy = signals ? sy - 34 : sy - 12;
+    const dir = i === 0 ? 1 : -1;
+    fill(ctx, sx + hand, fy, 1, signals ? 9 : 8, PALETTE.white);
+    for (const [row, colour] of [[0, PALETTE.gold], [2, PALETTE.boardRed]] as const) {
+      fill(ctx, dir > 0 ? sx + hand + 1 : sx + hand - 5, fy + row, 5, 2, colour);
+    }
   }
 
   /** Whether the ball is lying in a goal, and which. */
@@ -770,49 +929,71 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return m.ball.y < CENTRE_Y ? 'top' : 'foot';
   }
 
-  function drawBall(m: MatchState): void {
+  /** Where the ball is on the grass and how high, once the picture has had its say. */
+  function placeBall(m: MatchState): { x: number; y: number; z: number } | null {
     const { ball } = m;
-    let x = ball.x;
-    let y = ball.y;
-    let z = ball.z;
     const net = netted(m);
     if (net) {
       // The rules stop the ball the moment it is over the line. The picture
-      // lets it run on into the netting, which is what a goal looks like.
+      // lets it run on into the netting, which is what a goal looks like, and
+      // then drop down the back of it.
       const t = clamp(goalClock / NET_TIME, 0, 1);
       const rest = net === 'top' ? -NET_DEPTH : PITCH_L + NET_DEPTH;
-      y += (rest - y) * t;
-      x = clamp(x, GOAL_LEFT + 6, GOAL_RIGHT - 6);
-      z *= 1 - t;
-    } else if (m.owner) {
-      // At a man's feet, not at his waist, when he is running across the pitch.
+      const fall = Math.max(0, goalClock - NET_TIME);
+      return {
+        x: clamp(ball.x, GOAL_LEFT + 6, GOAL_RIGHT - 6),
+        y: ball.y + (rest - ball.y) * t,
+        z: Math.max(0, Math.min(ball.z, GOAL_HEIGHT - 5) - 260 * fall * fall)
+      };
+    }
+    if (m.owner && (m.owner.idx > 0 || !holding(m, m.owner.side))) {
+      // Pushed ahead and caught up with, stride by stride, and shown past his
+      // hip when he is running away from us with it.
       const p = m.players[m.owner.side][m.owner.idx];
-      y += Math.round(Math.abs(p.fx) * 4);
+      const a = actors[m.owner.side][m.owner.idx];
+      const push = a.v > 25 ? Math.abs(Math.sin((a.stride / RUN_FRAMES) * Math.PI)) * 4 - 1 : 0;
+      const away = Math.max(0, -p.fy);
+      return { x: ball.x + p.fx * push + away * 4, y: ball.y + p.fy * push + 1 + away * 6, z: ball.z };
+    }
+    if (m.owner || (thrower && m.phase === 'restart')) return null;
+    return ball;
+  }
+
+  function drawBall(m: MatchState, shadowOnly = false): void {
+    const at = placeBall(m);
+    if (!at) return;
+    const { ball } = m;
+    const [sx, ground] = onScreen(at.x, at.y, true);
+    const up = Math.round(at.z * RISE);
+    if (shadowOnly) {
+      // Nearly under it: this is how the player reads where it will come down.
+      ctx.drawImage(sprites.ballShadow, sx - 2 + Math.round(up * SHADE_X * 0.3), ground - 1);
+      return;
     }
     const spin = Math.floor(rolled / 5) % BALL_SPINS;
-    const sprite = sprites.ball(z, spin);
-    const sx = Math.round(x - camera.x);
-    const sy = Math.round(y - camera.y);
-    // The higher it is, the further its shadow falls from it.
-    ctx.drawImage(sprites.ballShadow, sx - 3 + Math.round(z * 0.25), sy + 1 + Math.round(z * 0.45));
+    const sprite = sprites.ball(at.z, spin);
+    const sy = ground - 2 - up;
     const speed = Math.hypot(ball.vx, ball.vy);
-    if (speed > 190 && !m.owner && !net) {
-      for (let i = 1; i <= 4; i++) {
+    if (speed > 190 && !m.owner && !netted(m)) {
+      // It leaves where it has just been behind it, thinning out.
+      for (let i = 4; i > 0; i--) {
         const back = (i * 5) / speed;
         const size = Math.max(1, 5 - i);
-        fill(ctx, sx - ball.vx * back - size / 2, sy - ball.vy * back - size / 2, size, size, i < 3 ? PALETTE.white : PALETTE.chalk);
+        const drop = (ball.vz * back) * RISE;
+        fill(ctx, sx - ball.vx * back - size / 2, sy - ball.vy * back + drop - size / 2, size, size, i < 3 ? PALETTE.white : PALETTE.chalk);
       }
     }
     ctx.drawImage(sprite, sx - Math.floor(sprite.width / 2), sy - Math.floor(sprite.height / 2));
   }
 
-  function drawTriangle(m: MatchState, cue: ACue): void {
-    if (m.switchFlash > 0 && Math.floor(m.switchFlash * 4) % 2 === 1) return;
+  /** The ring on the turf round the man under the stick. */
+  function drawRing(m: MatchState, cue: ACue): void {
+    if (m.switchFlash > 0 && Math.floor(m.switchFlash * 8) % 2 === 1) return;
     const p = m.players[0][m.controlled];
     if (!p) return;
-    const sx = Math.round(p.x - camera.x) - Math.floor(TRIANGLE_W / 2);
-    const sy = Math.round(p.y - camera.y) + PLAYER_H - PLAYER_RISE + 1;
-    ctx.drawImage(sprites.triangle(cue), sx, sy);
+    const [sx, sy] = onScreen(p.x, p.y, actors[0][m.controlled].v > 25);
+    const ring = sprites.ring(cue);
+    ctx.drawImage(ring, sx - Math.floor(ring.width / 2), sy - Math.floor(ring.height / 2));
   }
 
   /** The HUD's furniture: everything on it that never changes. */
@@ -942,18 +1123,21 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function placeCamera(): void {
-    camera.x = follow.x + lean(follow.x, CAMERA_MIN_X, CAMERA_MAX_X, LEAN_X, LEAN_EASE_X);
-    camera.y = follow.y + lean(follow.y, CAMERA_MIN_Y, CAMERA_MAX_Y, LEAN_Y, LEAN_EASE_Y);
+    exact.x = follow.x + lean(follow.x, CAMERA_MIN_X, CAMERA_MAX_X, LEAN_X, LEAN_EASE_X);
+    exact.y = follow.y + lean(follow.y, CAMERA_MIN_Y, CAMERA_MAX_Y, LEAN_Y, LEAN_EASE_Y);
+    camera.x = Math.round(exact.x);
+    camera.y = Math.round(exact.y);
   }
 
   function drawMatch(m: MatchState, view: MatchView): void {
     animClock += view.dt;
     // pitch.ts owns the camera maths; the renderer only owns the state it
-    // scrolls, already rounded to whole framebuffer pixels by cameraFor.
-    const cam = cameraFor(follow, m.ball, view.dt);
+    // scrolls, and rounds it to whole framebuffer pixels when it draws.
+    const cam = stepCamera(follow, m.ball, view.dt);
     follow.x = cam.x;
     follow.y = cam.y;
     placeCamera();
+    stepActors(m, view.dt);
 
     const travelled = Math.hypot(m.ball.x - lastBall.x, m.ball.y - lastBall.y);
     if (travelled < 40) rolled += travelled;
@@ -995,30 +1179,41 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const push = goalClock - NET_TIME;
     const bulge: Bulge | null =
       net && push > 0
-        ? { x: m.ball.x, depth: 5 + (calm ? 0 : Math.round(4 * Math.exp(-push * 5) * Math.cos(push * 26))) }
+        ? { x: clamp(m.ball.x, GOAL_LEFT + 6, GOAL_RIGHT - 6), z: placeBall(m)?.z ?? 0, depth: 5 + (calm ? 0 : Math.round(4 * Math.exp(-push * 5) * Math.cos(push * 26))) }
         : null;
+    const cue = aCue(m);
+    // A ball in the net is under the far netting, and behind the near one.
+    const sheets = SIDES.map(side => outfield(m.teams[side], m.kits[side]));
+    layer = 'shadows';
+    for (const side of SIDES) {
+      m.players[side].forEach((p, idx) => drawPlayer(p, side, idx, m, sheets, scorer));
+    }
+    layer = 'both';
+    drawBall(m, true);
+    drawRing(m, cue);
     if (net === 'top') drawBall(m);
     drawGoal(ctx, camera, true, net === 'top' ? bulge : null);
 
     drawLinesman(0, m, calm ? 0 : view.dt);
     drawLinesman(1, m, calm ? 0 : view.dt);
 
-    // Painter's algorithm down the pitch, so a nearer player overlaps.
-    const sheets = SIDES.map(side => outfield(m.teams[side], m.kits[side]));
-    const order: Array<{ p: PlayerState; side: Side; idx: number }> = [];
+    // Painter's algorithm down the pitch, so a nearer player overlaps, and the
+    // ball takes its place among them.
+    layer = 'men';
+    const order: Array<{ y: number; draw: () => void }> = [];
     for (const side of SIDES) {
       for (let idx = 0; idx < TEAM_SIZE; idx++) {
-        order.push({ p: m.players[side][idx], side, idx });
+        const p = m.players[side][idx];
+        order.push({ y: p.y, draw: () => drawPlayer(p, side, idx, m, sheets, scorer) });
       }
     }
-    order.sort((a, b) => a.p.y - b.p.y);
-    for (const entry of order) drawPlayer(entry.p, entry.side, entry.idx, m, sheets, scorer);
+    if (net !== 'top') order.push({ y: (placeBall(m)?.y ?? 0) + 0.5, draw: () => drawBall(m) });
+    order.sort((a, b) => a.y - b.y);
+    for (const entry of order) entry.draw();
+    layer = 'both';
 
-    if (net !== 'top') drawBall(m);
     drawGoal(ctx, camera, false, net === 'foot' ? bulge : null);
     home.drawFlags(ctx, camera, mood);
-    const cue = aCue(m);
-    drawTriangle(m, cue);
 
     const banner = view.banner === undefined ? bannerFor(m) : view.banner;
     if (banner) bannerWord(banner, VIEW_W / 2, 92);
@@ -1098,12 +1293,16 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
             [60, PALETTE.skyMid],
             [44, PALETTE.skyLow]
           ]);
-          // The far stand, a long way off and out of focus.
-          fill(c, 0, 158, FB_W, 16, PALETTE.steel);
-          fill(c, 0, 156, FB_W, 2, PALETTE.white);
-          for (let i = 0; i < 640; i++) {
-            fill(c, (i % 160) * 2, 160 + Math.floor(i / 160) * 3, 2, 2, CROWD_COLOURS[Math.floor(hash01(i, 21) * CROWD_COLOURS.length)]);
-          }
+          // The far stand under its roof, and the boards in front of it.
+          fill(c, 0, 145, FB_W, 1, PALETTE.black);
+          fill(c, 0, 146, FB_W, 3, PALETTE.white);
+          fill(c, 0, 149, FB_W, 2, PALETTE.steel);
+          createStandPanel(FB_W, 18, [TEAMS[1], TEAMS[0]]).draw(c, 0, 151, 0, 0);
+          fill(c, 0, 151, FB_W, 2, PALETTE.night);
+          for (let px = 14; px < FB_W; px += 48) fill(c, px, 149, 2, 18, PALETTE.white);
+          fill(c, 0, 167, FB_W, 1, PALETTE.black);
+          const boards = [PALETTE.boardBlue, PALETTE.white, PALETTE.boardRed, PALETTE.boardGold, PALETTE.boardGreen];
+          for (let i = 0; i < 10; i++) fill(c, i * 32, 168, 32, 5, boards[i % 5]);
           turfAway(c, 173, FB_H);
           fill(c, 0, 178, FB_W, 1, PALETTE.chalk);
         })
@@ -1403,8 +1602,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (let i = 0; i < 7; i++) {
       const look = lookFor(team.code, i);
       const x = 112 + i * 28;
-      const beat = calm ? 1 : Math.floor(view.clock * 7 + i * 1.7);
-      standing(i === 0 ? sprites.keeper(KEEPER_KITS[0]) : sheet, look, runPose(beat), 3, x, 206 - (i % 2) * 8);
+      const beat = calm ? 0 : view.clock * 17 + i * 1.7;
+      put(i === 0 ? sprites.keeper(KEEPER_KITS[0]) : sheet, look, i + 1, { do: 'run', at: beat, facing: 6 }, x, 212 - (i % 2) * 9);
     }
     const juggle = calm ? 0 : Math.abs(Math.sin(view.clock * 4)) * 14;
     const ball = sprites.ball(0, Math.floor(drift(view.clock) * 8) % BALL_SPINS);
@@ -1455,8 +1654,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     fill(ctx, x + 6, y + 21, 40, 56, PALETTE.grassLight);
     fill(ctx, x + 6, y + 63, 40, 14, PALETTE.grass);
     frame(ctx, x + 6, y + 21, 40, 56, 1, PALETTE.black);
-    drawFlag(ctx, team.code, x + 14, y + 25);
-    ctx.drawImage(outfield(team, team).figure(lookFor(team.code, 6), 'stand', 4), x + 12, y + 42, PLAYER_W * 2, PLAYER_H * 2);
+    drawFlag(ctx, team.code, x + 4, y + 2, 18, 12);
+    // From the knees up: a whole man at this size leaves the frame.
+    ctx.drawImage(outfield(team, team).figure(lookFor(team.code, 6), 7, { do: 'stand', facing: 8 }), FOOT_X - 10, 5, 19, 27, x + 7, y + 22, 38, 54);
     const values = [team.speed, team.skill, team.defence, team.keeper];
     for (let i = 0; i < 4; i++) {
       const ry = y + 24 + i * 13;
@@ -1478,8 +1678,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // means it. A filled cursor plate under white letters is the cabinet's own
     // idiom — the corner landing markers do exactly this — and it cannot be
     // read the other way about.
-    confirmOption(text.yes, x + 44, barY, confirmYes);
-    confirmOption(text.no, x + w - 62, barY, !confirmYes);
+    confirmOption(text.yes, Math.round(x + w * 0.27 - textWidth(text.yes) / 2), barY, confirmYes);
+    confirmOption(text.no, Math.round(x + w * 0.73 - textWidth(text.no) / 2), barY, !confirmYes);
   }
 
   /** One word of the YES/NO bar; the picked one sits on a filled plate. */
@@ -1541,14 +1741,20 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   /** The player's side on the grass at the foot of a menu screen. */
-  function squadRow(code: string, pose: Pose | null, clock: number): void {
+  function squadRow(code: string, pose: 'cheer' | 'sad' | 'stand' | null, clock: number): void {
     const team = teamByCode(code);
     const sheet = outfield(team, team);
     for (let i = 1; i < 7; i++) {
       const x = i < 4 ? 14 + (i - 1) * 27 : FB_W - 14 - (i - 4) * 27;
-      const jump = pose === 'cheer' && !calm ? Math.max(0, Math.sin(clock * 9 + i * 1.4) * 5) : 0;
-      const step = pose ?? (calm ? 'stand' : runPose(Math.floor(clock * 6 + i)));
-      standing(sheet, lookFor(code, i), step, i < 4 ? 3 : 5, x, 210 - (i % 2) * 8, Math.round(jump));
+      const facing = i < 4 ? 7 : 9;
+      const beat = calm ? 0 : clock * 7 + i * 1.4;
+      const f: Frame =
+        pose === 'cheer'
+          ? { do: 'cheer', at: [0, 1, 0, 2][Math.floor(beat) % 4], facing }
+          : pose
+            ? { do: pose, at: i % 2, facing }
+            : { do: 'stand', at: Math.floor(beat / 6) % 2, facing };
+      put(sheet, lookFor(code, i), i + 1, f, x, 216 - (i % 2) * 9);
     }
   }
 
@@ -1636,13 +1842,22 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   const SPOT = { x: 160, y: 190 };
   const MOUTH = { x: 44, y: 52, w: 232, h: 66 };
+  /** His leg comes through before the ball goes; then it is this long in the air. */
+  const STRIKE_TIME = 0.06;
+  const FLIGHT_TIME = 0.22;
+  /** Where the taker is along his run-up, and when he was last drawn. */
+  const RUN_UP = { from: 72, to: 100, speed: 170 };
+  let takerAt = RUN_UP.from;
+  let takerClock = 0;
 
   function drawShootout(s: ShootoutState, view: ShootoutView): void {
     const clock = drift(view.clock);
     const last = s.phase === 'result' ? s.kicks[s.kicks.length - 1] : null;
     /** Seconds since the kick being shown was struck. */
     const since = last ? clamp(1 - s.timer, 0, 1) : 0;
-    const roused = last?.result === 'scored' ? 0.8 : 0.12;
+    /** Nobody knows how it ended, the scoreboard included, until it gets there. */
+    const arrived = since > STRIKE_TIME + FLIGHT_TIME;
+    const roused = last?.result === 'scored' && arrived ? 0.8 : 0.12;
 
     ctx.drawImage(
       picture('spot', () =>
@@ -1669,7 +1884,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     fill(ctx, 0, 48, FB_W, 1, PALETTE.black);
     fill(ctx, 0, 61, FB_W, 2, PALETTE.grassShade);
-    if (last && last.result === 'scored' && since > 0.2) drawBigNet(ctx, { zone: last.zone, t: calm ? 9 : since - 0.2 }); // 9 s on, the net has settled round the ball
+    if (last && last.result === 'scored' && arrived) drawBigNet(ctx, { zone: last.zone, t: calm ? 9 : since - STRIKE_TIME - FLIGHT_TIME }); // 9 s on, the net has settled round the ball
     else ctx.drawImage(picture('net', () => bake(FB_W, 130, c => drawBigNet(c, null))), 0, 0);
 
     // Five zone markers across the mouth, each on a dark plate: a mint
@@ -1691,20 +1906,21 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const keeperSide: Side = s.turn === 0 ? 1 : 0;
     const wear = keeperOutfit(KEEPER_KITS[keeperSide]);
     const floor = MOUTH.y + MOUTH.h + 4;
-    if (last && last.keeperZone !== 2) {
+    if (last && last.keeperZone !== 2 && since > STRIKE_TIME + 0.03) {
       const right = last.keeperZone > 2;
       const sprite = picture(`stretch${keeperSide}${right}`, () => {
         const drawn = keeperStretch(wear);
         return right ? drawn : mirror(drawn);
       });
-      const t = clamp(since / 0.25, 0, 1);
+      const t = clamp((since - STRIKE_TIME + 0.03) / 0.25, 0, 1);
       const kx = FB_W / 2 + (zoneX(last.keeperZone) - FB_W / 2) * t * 0.82;
-      const drop = clamp((since - 0.35) / 0.25, 0, 1);
+      const drop = clamp((since - 0.36) / 0.22, 0, 1) ** 2;
       ctx.drawImage(shadowOf(52), Math.round(kx - 26), floor - 6);
-      ctx.drawImage(sprite, Math.round(kx - sprite.width / 2), Math.round(floor - 65 + drop * 18));
+      ctx.drawImage(sprite, Math.round(kx - sprite.width / 2), Math.round(floor - 52 - Math.sin(t * Math.PI * 0.5) * 13 + drop * 24));
     } else {
       const sprite = picture(`ready${keeperSide}`, () => keeperReady(wear));
-      const sway = last ? 0 : Math.round(Math.sin(clock * 5) * 3);
+      // He leans the way he is about to go.
+      const sway = last ? Math.sign(last.keeperZone - 2) * 6 : Math.round(Math.sin(clock * 5) * 3);
       ctx.drawImage(shadowOf(52), FB_W / 2 - 26 + sway, floor - 6);
       ctx.drawImage(sprite, FB_W / 2 - 30 + sway, floor - 59);
     }
@@ -1714,22 +1930,32 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     let by = SPOT.y;
     let size = 15;
     if (last) {
-      const t = clamp(since / 0.22, 0, 1);
+      const t = clamp((since - STRIKE_TIME) / FLIGHT_TIME, 0, 1);
+      const landed = since - STRIKE_TIME - FLIGHT_TIME;
       const toX = last.result === 'missed' ? (last.zone < 2 ? 26 : 294) : last.result === 'saved' ? zoneX(last.keeperZone) : zoneX(last.zone);
       const toY = last.result === 'missed' ? 34 : MOUTH.y + (last.zone === 2 ? 22 : 30);
-      const fall = last.result === 'scored' ? clamp((since - 0.3) / 0.35, 0, 1) * 26 : last.result === 'saved' ? clamp((since - 0.22) / 0.3, 0, 1) * 30 : 0;
+      const fall = last.result === 'scored' ? clamp((landed - 0.08) / 0.3, 0, 1) ** 2 * 26 : last.result === 'saved' ? clamp(landed / 0.3, 0, 1) ** 2 * 32 : 0;
       bx += (toX - bx) * t;
       by += (toY - by) * t + fall;
       size = Math.round(15 - t * 6);
     }
-    const taker = picture(`taker${view.teams[s.turn].code}${view.kits[s.turn].primary}${last ? 1 : 0}`, () =>
-      takerBack(outfitFor(view.teams[s.turn], view.kits[s.turn], s.turn), last !== null)
+    // The run-up: a person's as he winds up the shot, the machine's as the
+    // clock runs down. A kick taken early hurries him the rest of the way.
+    const wound = last ? 1 : s.turn === 0 ? s.charge * 0.8 : clamp(1 - s.timer / 0.6, 0, 1) * 0.8;
+    const aimX = RUN_UP.from + (RUN_UP.to - RUN_UP.from) * wound;
+    const reach = Math.abs(view.clock - takerClock) * RUN_UP.speed * (last ? 3 : 1);
+    takerAt = aimX < takerAt - 8 ? aimX : takerAt + clamp(aimX - takerAt, -reach, reach);
+    takerClock = view.clock;
+    const pose: TakerPose = last ? (since < STRIKE_TIME ? 'swing' : 'struck') : wound <= 0 ? 'wait' : Math.floor(clock * 9) % 2 === 0 ? 'left' : 'right';
+    const taker = picture(`taker${view.teams[s.turn].code}${view.kits[s.turn].primary}${pose}`, () =>
+      takerBack(outfitFor(view.teams[s.turn], view.kits[s.turn], s.turn), pose)
     );
-    if (!last) ctx.drawImage(shadowOf(26), SPOT.x - 11, SPOT.y + 3);
+    const bob = pose === 'left' || pose === 'right' ? Math.floor(clock * 18) % 2 : 0;
+    if (!last || since < STRIKE_TIME) ctx.drawImage(shadowOf(26), SPOT.x - 11, SPOT.y + 3);
     const ball = bigBall(size, Math.floor(since * 24) % BALL_SPINS);
     ctx.drawImage(ball, Math.round(bx - ball.width / 2), Math.round(by - ball.height / 2));
-    ctx.drawImage(shadowOf(52), 104, 213);
-    ctx.drawImage(taker, last ? 100 : 86, 134);
+    ctx.drawImage(shadowOf(52), Math.round(takerAt) + 8, 213);
+    ctx.drawImage(taker, Math.round(takerAt), 134 - bob);
 
     // Power bar down the left, and the shrinking dive timer while defending.
     const gauge = (x: number, level: number, colour: string, tip: string) => {
@@ -1754,11 +1980,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     drawText(ctx, view.teams[0].code, x + 35, 23, { color: PALETTE.white });
     drawFlag(ctx, view.teams[1].code, x + w - 30, 18);
     drawTextRight(ctx, view.teams[1].code, x + w - 35, 23, { color: PALETTE.white });
-    drawTextCentred(ctx, `${s.score[0]}-${s.score[1]}`, FB_W / 2, 20, { scale: 2, color: PALETTE.white });
+    const told = s.score.map((n, side) => n - (last?.result === 'scored' && !arrived && last.side === side ? 1 : 0));
+    drawTextCentred(ctx, `${told[0]}-${told[1]}`, FB_W / 2, 20, { scale: 2, color: PALETTE.white });
 
     // Kick tallies along the bottom: a ball for one scored, a cross for one not.
     for (const side of SIDES) {
-      const kicks = s.kicks.filter(k => k.side === side);
+      const kicks = s.kicks.filter(k => k.side === side && (k !== last || arrived));
       const shown = kicks.slice(-Math.max(5, Math.min(7, kicks.length)));
       const slots = Math.max(5, shown.length);
       const tw = 24 + slots * 11;
@@ -1878,7 +2105,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         const sheet = outfield(m.teams[side], m.kits[side]);
         for (let i = 1; i < 6; i++) {
           const x = side === 0 ? 12 + (i - 1) * 21 : FB_W - 12 - (i - 1) * 21;
-          standing(sheet, lookFor(m.teams[side].code, i), 'stand', 4, x, 212 - (i % 2) * 12);
+          put(sheet, lookFor(m.teams[side].code, i), i + 1, { do: 'stand', at: i % 2, facing: side === 0 ? 7 : 9 }, x, 216 - (i % 2) * 12);
         }
       }
     }

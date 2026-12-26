@@ -3,9 +3,8 @@
  * stands round them.
  *
  * The bowl never changes during a match, so it is painted once into a
- * world-sized layer. A second bake holds the same crowd on its feet with its
- * arms up, and the living stand is a matter of copying one spectator's cell at
- * a time from it: `drawCrowd` decides who is up from the state of play, and a
+ * world-sized layer. Whoever is out of his seat is laid over his seated self a
+ * picture at a time: `draw` decides who is up from the state of play, and a
  * quiet stand costs nothing at all. Nets, flags and the linesmen move, so they
  * are drawn each frame.
  *
@@ -22,11 +21,13 @@ import {
   CORNER_R,
   GOAL_DEPTH,
   GOAL_HALF,
+  GOAL_HEIGHT,
   GOAL_LEFT,
   GOAL_RIGHT,
   PENALTY_SPOT,
   PITCH_L,
   PITCH_W,
+  RISE,
   SIX_DEPTH,
   SIX_HALF,
   VIEW_H,
@@ -36,13 +37,14 @@ import {
 } from './pitch';
 import { drawText, textWidth } from './font';
 import { flyFlag } from './flags';
-import { CROWD_COLOURS, PALETTE, bake, foldOf } from './sprites';
+import { PALETTE, bake, shade, type Frame, type SpriteSheet, type Strip } from './sprites';
+import { FOOT_X, FOOT_Y, SHADE_X } from './rig';
 import type { Team } from './teams';
 
 type Ctx = CanvasRenderingContext2D;
 
 /** How much of the bowl is painted outside the lines. */
-export const EDGE = 64;
+export const EDGE = 78;
 const LAYER_W = PITCH_W + EDGE * 2;
 const LAYER_H = PITCH_L + EDGE * 2;
 
@@ -58,9 +60,11 @@ const STAND_SIDE = BOARD_SIDE + BOARD_W + 1;
 /** Chalk is 2 px: the original's 4-5 px slabs are what looks crude at this zoom. */
 const MARK = 2;
 
-/** One spectator's cell. */
+/** One spectator's place: how far apart they sit, and how far apart the rows are. */
 const SEAT_W = 6;
-const SEAT_H = 7;
+const SEAT_H = 6;
+/** A spectator's picture, which runs up behind the row in front. */
+const FAN_H = 9;
 
 function fill(ctx: Ctx, x: number, y: number, w: number, h: number, colour: string): void {
   ctx.fillStyle = colour;
@@ -100,6 +104,20 @@ function arcPixels(
 
 /** Depth of one mown band; twenty of them goal line to goal line. */
 const BAND = 26;
+/** And the cut across it, ten to the width, which is what makes the squares. */
+const CUT = PITCH_W / 10;
+
+/** Smooth noise over the grass, 0..1, in tufts about `size` across. */
+function tuft(x: number, y: number, size: number, salt: number): number {
+  const gx = Math.floor(x / size);
+  const gy = Math.floor(y / size);
+  const fx = x / size - gx;
+  const fy = y / size - gy;
+  const at = (i: number, j: number) => hash01((gy + j + 90) * 613 + gx + i + 90, salt);
+  const top = at(0, 0) + (at(1, 0) - at(0, 0)) * fx;
+  const low = at(0, 1) + (at(1, 1) - at(0, 1)) * fx;
+  return top + (low - top) * fy;
+}
 
 /** Where a season has worn the grass: centre, half-extents, how bare. */
 const WEAR: ReadonlyArray<readonly [number, number, number, number, number]> = [
@@ -114,35 +132,35 @@ const WEAR: ReadonlyArray<readonly [number, number, number, number, number]> = [
   [PITCH_W - 2, 380, 7, 90, 0.35]
 ];
 
+/** The four greens the grass is cut from, darkest first. */
+const GREENS = [PALETTE.grassDeep, PALETTE.grass, PALETTE.grassLight, PALETTE.grassGlow];
+
+/**
+ * The turf, a pixel at a time. Mown up and across, so each square is one of
+ * three shades, and every shade is a mix of two greens that follows the tufts:
+ * the ladder has nothing between them, and a flat fill reads as baize.
+ */
 function paintTurf(ctx: Ctx): void {
-  for (let y = -EDGE; y < PITCH_L + EDGE; y += BAND) {
-    const light = Math.abs(Math.floor(y / BAND)) % 2 === 0;
-    fill(ctx, -EDGE, y, LAYER_W, BAND, light ? PALETTE.grassLight : PALETTE.grass);
-  }
-  // `y` above starts off the band grid, so lay the pitch itself on it exactly.
-  for (let band = -1; band <= PITCH_L / BAND; band++) {
-    fill(ctx, -EDGE, band * BAND, LAYER_W, BAND, band % 2 === 0 ? PALETTE.grass : PALETTE.grassLight);
-    // The mower's edge: a row of the other green in every second pixel.
-    ctx.fillStyle = band % 2 === 0 ? PALETTE.grassLight : PALETTE.grass;
-    for (let x = -EDGE; x < PITCH_W + EDGE; x += 2) ctx.fillRect(x, band * BAND, 1, 1);
-  }
-  for (let y = -30; y < PITCH_L + 30; y++) {
-    for (let x = -20; x < PITCH_W + 20; x++) {
-      const i = (y + 40) * 400 + x;
+  for (let y = -EDGE; y < PITCH_L + EDGE; y++) {
+    for (let x = -EDGE; x < PITCH_W + EDGE; x++) {
+      const i = (y + EDGE) * LAYER_W + x + EDGE;
+      const roll = hash01(i, 3);
       let bare = 0;
       for (const [cx, cy, rx, ry, depth] of WEAR) {
         const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
         if (d < 1) bare = Math.max(bare, depth * (1 - d));
       }
-      const roll = hash01(i, 3);
-      if (bare > 0 && roll < bare) {
-        fill(ctx, x, y, 1, 1, roll < bare * 0.35 ? PALETTE.grassMud : PALETTE.grassWorn);
+      if (bare > 0 && roll * 0.7 + tuft(x, y, 4, 91) * 0.5 < bare) {
+        ctx.fillStyle = roll < 0.4 ? PALETTE.grassMud : roll < 0.8 ? PALETTE.grassWorn : PALETTE.grass;
+        ctx.fillRect(x, y, 1, 1);
         continue;
       }
-      const light = Math.floor(y / BAND) % 2 !== 0;
-      // Blades, two pixels tall, a shade off whichever band they stand in.
-      if (roll > 0.985) fill(ctx, x, y, 1, 2, light ? PALETTE.grass : PALETTE.grassLight);
-      else if (roll > 0.976) fill(ctx, x, y, 1, 2, light ? PALETTE.grass : PALETTE.grassShade);
+      const on = Math.abs(Math.floor(y / BAND)) % 2;
+      const over = Math.abs(Math.floor(x / CUT)) % 2;
+      // The mower's edge is ragged by a pixel or so.
+      const shade = 0.95 + on * 0.75 + over * 0.35 + (tuft(x, y, 5, 17) - 0.5) * 0.36 + (roll - 0.5) * 0.7;
+      ctx.fillStyle = GREENS[Math.max(0, Math.min(3, Math.round(shade)))];
+      ctx.fillRect(x, y, 1, 1);
     }
   }
 }
@@ -201,65 +219,133 @@ interface Seat {
   h: number;
   /** Whose goals he shouts for: the left of the ground is the player's. */
   side: Side;
+  /** Which way he is looking: down the ground, up it, or across. */
+  look: Look;
+  /** How many rows back, which is how much light reaches him. */
+  row: number;
+  /** One of the crowd's faces and coats. */
+  who: number;
 }
+type Look = 'south' | 'north' | 'east' | 'west';
+const LOOKS_AT: readonly Look[] = ['south', 'north', 'east', 'west'];
 
-/** Every seat in the bowl, in rows behind the goals and files along the sides. */
+/** Gangways run up between the blocks, this far apart. */
+const BLOCK = 74;
+const AISLE = 5;
+const isAisle = (along: number) => (((along + 1000) % BLOCK) + BLOCK) % BLOCK < AISLE;
+
+/** Different people in the crowd, for each side. */
+const PEOPLE = 40;
+
+/** Every seat in the bowl, in rows behind the goals and files along the sides, furthest back first. */
 function seating(): Seat[] {
   const seats: Seat[] = [];
-  const add = (x: number, y: number) => {
+  const add = (x: number, y: number, look: Look, row: number, along: number) => {
+    if (isAisle(along + SEAT_W / 2)) return;
     const i = seats.length;
-    seats.push({ x, y, h: hash01(i, 11), side: x < CENTRE_X ? 0 : 1 });
+    // Supporters sit with their own: the two colours meet raggedly in the middle.
+    const near = (x - CENTRE_X) / 90 + (hash01(i, 13) - 0.5);
+    seats.push({ x, y, h: hash01(i, 11), side: near < 0 ? 0 : 1, look, row, who: Math.floor(hash01(i, 29) * PEOPLE) });
   };
-  const rows = Math.ceil((EDGE - STAND_END) / SEAT_H);
+  const rows = Math.floor((EDGE - STAND_END) / SEAT_H);
   for (let row = rows - 1; row >= 0; row--) {
-    for (let x = -EDGE + (row % 2) * 3; x < PITCH_W + EDGE; x += SEAT_W) {
-      add(x, -STAND_END - (row + 1) * SEAT_H);
-      add(x, PITCH_L + STAND_END + 1 + row * SEAT_H);
+    for (let x = -EDGE + (row % 2) * 3; x < PITCH_W + EDGE - SEAT_W; x += SEAT_W) {
+      add(x, -STAND_END - 3 - (row + 1) * SEAT_H, 'south', row, x);
     }
   }
-  const files = Math.ceil((EDGE - STAND_SIDE) / SEAT_W);
-  for (let y = -STAND_END; y < PITCH_L + STAND_END - 2; y += SEAT_H) {
+  const files = Math.floor((EDGE - STAND_SIDE) / SEAT_W);
+  for (let y = -STAND_END; y < PITCH_L + STAND_END - 2; y += SEAT_H + 1) {
     for (let file = 0; file < files; file++) {
-      add(-STAND_SIDE - (file + 1) * SEAT_W, y);
-      add(PITCH_W + STAND_SIDE + file * SEAT_W, y);
+      add(-STAND_SIDE - 2 - (file + 1) * SEAT_W, y + (file % 2) * 3, 'east', file, y);
+      add(PITCH_W + STAND_SIDE + 2 + file * SEAT_W, y + (file % 2) * 3, 'west', file, y);
+    }
+  }
+  for (let row = 0; row < rows; row++) {
+    for (let x = -EDGE + (row % 2) * 3; x < PITCH_W + EDGE - SEAT_W; x += SEAT_W) {
+      add(x, PITCH_L + STAND_END + 4 + row * SEAT_H, 'north', row, x);
     }
   }
   return seats;
 }
 
-const SKINS = [PALETTE.skinLight, PALETTE.skinTan, PALETTE.skinBrown, PALETTE.skinPale];
-const HAIRS = [PALETTE.hairBlack, PALETTE.hairBrown, PALETTE.hairBlond, PALETTE.hairBlack, PALETTE.hairGrey];
+const SKINS = [PALETTE.skinLight, PALETTE.skinTan, PALETTE.skinBrown, PALETTE.skinPale, PALETTE.skinTan];
+const HAIRS = [PALETTE.hairBlack, PALETTE.hairBrown, PALETTE.hairBlond, PALETTE.hairBlack, PALETTE.hairGrey, PALETTE.hairBrown];
+/** What people wear who did not come in their side's colours. */
+const COATS = [PALETTE.white, PALETTE.steel, PALETTE.camera, PALETTE.panelAlt, PALETTE.seat, PALETTE.concreteDark];
 
-function paintSeat(ctx: Ctx, seat: Seat, index: number, up: boolean, teams: readonly [Team, Team]): void {
-  const { x, y, h, side } = seat;
-  fill(ctx, x, y, SEAT_W, SEAT_H, PALETTE.concrete);
-  fill(ctx, x, y + SEAT_H - 1, SEAT_W, 1, PALETTE.concreteDark);
-  // The dugouts and the gangways are the only breaks in a full house.
-  if (h > 0.96) {
-    fill(ctx, x + 1, y + 3, 4, 3, PALETTE.seat);
-    return;
-  }
-  const roll = hash01(index, 29);
-  const team = teams[side];
-  const shirt =
-    roll < 0.42
-      ? team.primary
-      : roll < 0.6
-        ? team.trim
-        : CROWD_COLOURS[Math.floor(hash01(index, 31) * CROWD_COLOURS.length)];
-  const skin = SKINS[Math.floor(hash01(index, 37) * SKINS.length)];
-  const hair = HAIRS[Math.floor(hash01(index, 41) * HAIRS.length)];
-  const back = y > PITCH_L;
-  const top = y + (up ? 0 : 1);
-  fill(ctx, x, top + 3, 5, 3, shirt);
-  fill(ctx, x + 4, top + 3, 1, 3, foldOf(shirt));
-  fill(ctx, x + 1, top, 3, 1, hair);
-  fill(ctx, x + 1, top + 1, 3, 2, back ? hair : skin);
+/**
+ * One spectator: a head, a pair of shoulders, and the dark between him and the
+ * next. `up` is out of his seat with his arms in the air, a taller picture
+ * that covers the seated one completely, so it can be laid straight over it.
+ */
+function paintFan(ctx: Ctx, x: number, y: number, seat: Pick<Seat, 'side' | 'look' | 'row' | 'who'>, up: boolean, teams: readonly [Team, Team]): void {
+  const { who, look, row } = seat;
+  const team = teams[seat.side];
+  const roll = hash01(who, 43);
+  // The back of the stand is under its roof.
+  const dim = (c: string) => shade(c, row > 3 ? -2 : row > 1 ? -1 : 0);
+  const shirt = dim(roll < 0.5 ? team.primary : roll < 0.68 ? team.trim : COATS[Math.floor(hash01(who, 31) * COATS.length)]);
+  const skin = dim(SKINS[Math.floor(hash01(who, 37) * SKINS.length)]);
+  const hair = dim(HAIRS[Math.floor(hash01(who, 41) * HAIRS.length)]);
+  const dark = shade(shirt, -2);
+  const top = y + (up ? 0 : 3);
+  const body = FAN_H - (top - y) - 3;
+  fill(ctx, x, top + 3, SEAT_W, body, PALETTE.night);
+  fill(ctx, x, top + 3, 5, body, shirt);
+  fill(ctx, x + 4, top + 4, 1, body - 1, dark);
+  fill(ctx, x + 1, top, 3, 3, hair);
+  if (look === 'south') fill(ctx, x + 1, top + 1, 3, 2, skin);
+  else if (look === 'east') fill(ctx, x + 2, top + 1, 2, 2, skin);
+  else if (look === 'west') fill(ctx, x + 1, top + 1, 2, 2, skin);
+  else fill(ctx, x + 2, top + 2, 1, 1, skin);
   if (up) {
     fill(ctx, x, y, 1, 3, skin);
     fill(ctx, x + 4, y, 1, 3, skin);
-    fill(ctx, x, y + 2, 1, 2, shirt);
-    fill(ctx, x + 4, y + 2, 1, 2, shirt);
+    // A scarf held up between two hands, here and there.
+    if (roll < 0.14) fill(ctx, x, y, 5, 1, team.trim);
+  } else if (roll < 0.3) {
+    fill(ctx, x + 1, top + 3, 3, 1, dim(team.trim));
+  }
+}
+
+/** The steps under everybody, the gangways, and the wall at the front. */
+function paintTerrace(ctx: Ctx): void {
+  const deep = PALETTE.night;
+  fill(ctx, -EDGE, -EDGE, LAYER_W, EDGE - STAND_END, deep);
+  fill(ctx, -EDGE, PITCH_L + STAND_END, LAYER_W, EDGE - STAND_END, deep);
+  fill(ctx, -EDGE, -STAND_END, EDGE - STAND_SIDE, PITCH_L + STAND_END * 2, deep);
+  fill(ctx, PITCH_W + STAND_SIDE, -STAND_END, EDGE - STAND_SIDE, PITCH_L + STAND_END * 2, deep);
+  const step = (x: number, y: number, w: number, h: number, i: number) =>
+    fill(ctx, x, y, w, h, i % 2 === 0 ? PALETTE.concreteDark : PALETTE.concreteDeep);
+  for (let x = -EDGE; x < PITCH_W + EDGE; x++) {
+    if (!isAisle(x)) continue;
+    for (let i = 0; i < (EDGE - STAND_END) / 3; i++) {
+      step(x, -STAND_END - 3 - (i + 1) * 3, 1, 3, i);
+      step(x, PITCH_L + STAND_END + 3 + i * 3, 1, 3, i);
+    }
+  }
+  for (let y = -STAND_END; y < PITCH_L + STAND_END; y++) {
+    if (!isAisle(y)) continue;
+    for (let i = 0; i < (EDGE - STAND_SIDE) / 3; i++) {
+      step(-STAND_SIDE - (i + 1) * 3, y, 3, 1, i);
+      step(PITCH_W + STAND_SIDE + i * 3, y, 3, 1, i);
+    }
+  }
+}
+
+/** The parapet, over the feet of the front row. */
+function paintParapet(ctx: Ctx): void {
+  const w = PITCH_W + STAND_SIDE * 2;
+  fill(ctx, -STAND_SIDE, -STAND_END - 4, w, 1, PALETTE.white);
+  fill(ctx, -STAND_SIDE, -STAND_END - 3, w, 3, PALETTE.concrete);
+  fill(ctx, -STAND_SIDE, PITCH_L + STAND_END, w, 1, PALETTE.white);
+  fill(ctx, -STAND_SIDE, PITCH_L + STAND_END + 1, w, 3, PALETTE.concreteDark);
+  for (const [x, lit] of [
+    [-STAND_SIDE - 2, false],
+    [PITCH_W + STAND_SIDE, true]
+  ] as const) {
+    fill(ctx, x, -STAND_END - 4, 2, PITCH_L + STAND_END * 2 + 8, PALETTE.concrete);
+    fill(ctx, lit ? x : x + 1, -STAND_END - 4, 1, PITCH_L + STAND_END * 2 + 8, PALETTE.white);
   }
 }
 
@@ -329,45 +415,57 @@ function paintSideBoards(ctx: Ctx, x: number): void {
   fill(ctx, x + BOARD_W, -BOARD_END, 2, PITCH_L + BOARD_END * 2, PALETTE.grassShade);
 }
 
-/** A dugout: a glass roof on steel ribs with the bench showing underneath. */
-function paintDugout(ctx: Ctx, y: number, team: Team): void {
-  const x = -31;
-  const h = 46;
-  fill(ctx, x - 1, y - 1, 21, h + 2, PALETTE.outline);
-  fill(ctx, x, y, 19, h, PALETTE.steel);
-  fill(ctx, x, y, 10, h, PALETTE.glass);
-  for (let r = 0; r < h; r += 9) {
-    fill(ctx, x, y + r, 19, 1, PALETTE.white);
-    fill(ctx, x + 2, y + r + 2, 1, 5, PALETTE.white);
+/** A man from the sprite sheet, feet at (x, y), with his shadow. */
+function man(ctx: Ctx, sheet: SpriteSheet, strip: Strip, look: number, f: Frame, x: number, y: number): void {
+  ctx.drawImage(sheet.shadow(f), x - FOOT_X, y - FOOT_Y);
+  ctx.drawImage(sheet.outfield(strip).figure(look, -1, f), x - FOOT_X, y - FOOT_Y);
+}
+
+/** How much of the touchline a dugout takes up. */
+const DUGOUT = 56;
+
+/** A dugout: a bench of substitutes under a perspex hood. */
+function paintDugout(ctx: Ctx, y: number, team: Team, sheet: SpriteSheet): void {
+  const x = -38;
+  fill(ctx, x, y - 9, 28, DUGOUT + 12, PALETTE.outline);
+  fill(ctx, x + 1, y - 8, 26, DUGOUT + 10, PALETTE.concrete);
+  fill(ctx, x + 1, y + DUGOUT - 1, 26, 3, PALETTE.concreteDark);
+  fill(ctx, x + 1, y - 8, 9, DUGOUT + 7, PALETTE.concreteDeep);
+  // The bench, along the back.
+  fill(ctx, x + 6, y, 6, DUGOUT - 5, PALETTE.goldDark);
+  fill(ctx, x + 11, y, 1, DUGOUT - 5, PALETTE.gold);
+  const suit = { sleeve: team.trim, trousers: PALETTE.concreteDeep };
+  for (let i = 0; i < 4; i++) {
+    const on: Strip =
+      i === 1
+        ? { primary: PALETTE.camera, trim: PALETTE.camera, sleeve: PALETTE.camera, trousers: PALETTE.camera }
+        : { primary: team.primary, trim: team.trim, ...suit };
+    man(ctx, sheet, on, (i * 3 + team.speed) % 7, { do: 'sit', facing: 4 }, x + 12, y + 11 + i * 13);
   }
-  for (let i = 0; i < 5; i++) {
-    const py = y + 2 + i * 9;
-    fill(ctx, x + 11, py + 1, 5, 5, i === 2 ? PALETTE.camera : team.primary);
-    fill(ctx, x + 12, py, 3, 3, SKINS[i % SKINS.length]);
-    fill(ctx, x + 12, py, 2, 3, HAIRS[(i + team.speed) % HAIRS.length]);
-    fill(ctx, x + 16, py + 2, 2, 3, team.trim);
+  // The hood, over the back of it: panes that catch the light, between ribs.
+  for (let r = 0; r <= DUGOUT + 9; r++) {
+    const rib = r % 13 === 0;
+    fill(ctx, x + 1, y - 9 + r, rib ? 8 : 6, 1, rib ? PALETTE.white : (r % 13) - 2 < 5 ? PALETTE.chalk : PALETTE.glass);
   }
+  fill(ctx, x + 7, y - 9, 1, DUGOUT + 10, PALETTE.steel);
 }
 
 /** Where the photographers sit, along the goal line either side of the net. */
-const SNAPPERS = [14, 34, 47, 70, 92, 108, 232, 247, 262, 286, 305, 324];
+const SNAPPERS = [22, 40, 84, 100, 246, 283, 300];
 
-function paintSnapper(ctx: Ctx, x: number, y: number, i: number, back: boolean): void {
-  const bib = i % 3 === 0 ? PALETTE.boardGold : i % 3 === 1 ? PALETTE.boardRed : PALETTE.sky;
-  fill(ctx, x - 1, y, 9, 11, PALETTE.outline);
-  fill(ctx, x + 1, y - 1, 5, 1, PALETTE.outline);
-  fill(ctx, x + 1, y, 5, 2, HAIRS[i % HAIRS.length]);
-  fill(ctx, x + 1, y + 2, 5, 2, back ? HAIRS[i % HAIRS.length] : SKINS[i % SKINS.length]);
-  fill(ctx, x, y + 4, 7, 4, bib);
-  fill(ctx, x, y + 8, 7, 2, PALETTE.steel);
-  if (!back) {
-    fill(ctx, x + 1, y + 3, 5, 3, PALETTE.camera);
-    fill(ctx, x + 2, y + 4, 3, 3, PALETTE.concreteDeep);
-    fill(ctx, x + 3, y + 5, 1, 1, PALETTE.white);
-  }
+function paintSnapper(ctx: Ctx, sheet: SpriteSheet, x: number, y: number, i: number, back: boolean): void {
+  const bib = i % 3 === 0 ? PALETTE.boardGold : i % 3 === 1 ? PALETTE.menuBar : PALETTE.sky;
+  const turn = x < CENTRE_X ? 1 : -1;
+  const strip = { primary: bib, trim: PALETTE.concreteDeep, sleeve: PALETTE.concreteDeep, trousers: PALETTE.concreteDeep };
+  man(ctx, sheet, strip, (i * 2 + 1) % 7, { do: 'snap', facing: back ? turn : 8 - turn }, x, y);
+  if (back) return;
+  // The long lens, on the mouth of the goal.
+  fill(ctx, x + turn * 2 - 2, y - 12, 5, 5, PALETTE.outline);
+  fill(ctx, x + turn * 3 - 1, y - 11, 3, 3, PALETTE.concreteDark);
+  fill(ctx, x + turn * 3, y - 10, 1, 1, PALETTE.glass);
 }
 
-function paintSurrounds(ctx: Ctx, teams: readonly [Team, Team], text: BoardText): void {
+function paintSurrounds(ctx: Ctx, teams: readonly [Team, Team], text: BoardText, sheet: SpriteSheet): void {
   // Cinder track between the grass and the boards, on all four sides.
   fill(ctx, -BOARD_SIDE + 1, -BOARD_END, 4, PITCH_L + BOARD_END * 2, PALETTE.grassShade);
   const words = [text.wordmark, teams[0].name, text.goal, teams[1].name];
@@ -375,12 +473,8 @@ function paintSurrounds(ctx: Ctx, teams: readonly [Team, Team], text: BoardText)
   paintBoards(ctx, PITCH_L + BOARD_END, words, 6);
   paintSideBoards(ctx, -BOARD_SIDE - BOARD_W);
   paintSideBoards(ctx, PITCH_W + BOARD_SIDE);
-  paintDugout(ctx, CENTRE_Y - 62, teams[0]);
-  paintDugout(ctx, CENTRE_Y + 16, teams[1]);
-  SNAPPERS.forEach((x, i) => {
-    paintSnapper(ctx, x, -16 + (i % 3), i, false);
-    paintSnapper(ctx, x + 4, PITCH_L + 6 + (i % 2), i + 5, true);
-  });
+  paintDugout(ctx, CENTRE_Y - 76, teams[0], sheet);
+  paintDugout(ctx, CENTRE_Y + 24, teams[1], sheet);
   // Ticker tape blown off the terraces, thickest behind the goals.
   for (let i = 0; i < 260; i++) {
     const end = hash01(i, 51) < 0.5 ? 0 : 1;
@@ -389,6 +483,10 @@ function paintSurrounds(ctx: Ctx, teams: readonly [Team, Team], text: BoardText)
     const colour = i % 4 === 0 ? PALETTE.skyLow : PALETTE.white;
     fill(ctx, x, Math.floor(end ? PITCH_L + 18 - y : y - 18), 1 + (i % 2), 1, colour);
   }
+  SNAPPERS.forEach((x, i) => {
+    paintSnapper(ctx, sheet, x, -8 + (i % 3), i, false);
+    paintSnapper(ctx, sheet, x + 4, PITCH_L + 18 - (i % 3), i + 5, true);
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -413,19 +511,19 @@ export interface Ground {
 
 /** Where supporters fly their side's flag, and how tall the pole is. */
 const STANDARDS: ReadonlyArray<readonly [number, number, Side]> = [
-  [40, -58, 0],
-  [96, -56, 0],
-  [218, -57, 1],
-  [286, -59, 1],
-  [52, PITCH_L + 34, 0],
-  [240, PITCH_L + 36, 1],
-  [-36, 90, 0],
-  [-36, 400, 0],
-  [PITCH_W + 18, 120, 1],
-  [PITCH_W + 18, 372, 1]
+  [40, -62, 0],
+  [104, -58, 0],
+  [226, -60, 1],
+  [290, -63, 1],
+  [52, PITCH_L + 38, 0],
+  [240, PITCH_L + 40, 1],
+  [-40, 90, 0],
+  [-40, 400, 0],
+  [PITCH_W + 20, 120, 1],
+  [PITCH_W + 20, 372, 1]
 ];
 
-export function createGround(teams: readonly [Team, Team], text: BoardText): Ground {
+export function createGround(teams: readonly [Team, Team], text: BoardText, sheet: SpriteSheet): Ground {
   const seats = seating();
   const world = (paint: (ctx: Ctx) => void): StaticLayer => {
     const layer = createStaticLayer(LAYER_W, LAYER_H, target => {
@@ -439,22 +537,34 @@ export function createGround(teams: readonly [Team, Team], text: BoardText): Gro
   };
   const still = world(ctx => {
     paintTurf(ctx);
-    seats.forEach((seat, i) => paintSeat(ctx, seat, i, false, teams));
-    paintSurrounds(ctx, teams, text);
+    paintTerrace(ctx);
+    for (const seat of seats) paintFan(ctx, seat.x, seat.y - 3, seat, false, teams);
+    paintParapet(ctx);
+    paintSurrounds(ctx, teams, text, sheet);
     paintMarkings(ctx);
+    paintGoalShadow(ctx, 0, -1);
+    paintGoalShadow(ctx, PITCH_L, 1);
   });
-  const cheering = bake(LAYER_W, LAYER_H, ctx => {
-    ctx.translate(EDGE, EDGE);
-    seats.forEach((seat, i) => paintSeat(ctx, seat, i, true, teams));
-  });
+  /** The same people on their feet, each wanted one baked the first time. */
+  const standing = new Map<number, HTMLCanvasElement>();
+  function onHisFeet(seat: Seat): HTMLCanvasElement {
+    const dim = seat.row > 3 ? 2 : seat.row > 1 ? 1 : 0;
+    const key = ((LOOKS_AT.indexOf(seat.look) * 3 + dim) * 2 + seat.side) * PEOPLE + seat.who;
+    let found = standing.get(key);
+    if (!found) {
+      found = bake(SEAT_W, FAN_H, c => paintFan(c, 0, 0, seat, true, teams));
+      standing.set(key, found);
+    }
+    return found;
+  }
   /** Only the seats a camera can ever show, and none behind a dugout. */
   const inShot = seats.filter(
     ({ x, y }) =>
-      x > -40 &&
-      x < PITCH_W + 36 &&
-      y > -56 &&
-      y < PITCH_L + 50 &&
-      !(x > -40 && x < -10 && Math.abs(y - CENTRE_Y) < 74)
+      x > -46 &&
+      x < PITCH_W + 42 &&
+      y > -68 &&
+      y < PITCH_L + 66 &&
+      !(x > -44 && x < -10 && Math.abs(y - CENTRE_Y + 1) < 90)
   );
 
   return {
@@ -465,18 +575,18 @@ export function createGround(teams: readonly [Team, Team], text: BoardText): Gro
       ctx.restore();
       // A wave runs along the stands every so often when nothing else is on.
       const wave = (clock * 90) % 2600;
-      for (const { x, y, h, side } of inShot) {
+      for (const seat of inShot) {
+        const { x, y, h, side } = seat;
         const sx = x - camera.x;
         const sy = y - camera.y;
         if (sx <= -SEAT_W || sx >= VIEW_W || sy <= -SEAT_H || sy >= VIEW_H) continue;
         const up =
           scorer !== null
             ? scorer === side && Math.floor(clock * 7 + h * 6) % 3 !== 0
-            : h < 0.03 + tension * 0.4
-              ? Math.floor(clock * 3 + h * 90) % 2 === 0
+            : h < 0.02 + tension * 0.3
+              ? Math.floor(clock * 2 + h * 90) % 3 === 0
               : Math.abs(x + y * 0.4 - wave) < 16;
-        if (!up || h > 0.96) continue;
-        ctx.drawImage(cheering, x + EDGE, y + EDGE, SEAT_W, SEAT_H, sx, sy, SEAT_W, SEAT_H);
+        if (up) ctx.drawImage(onHisFeet(seat), sx, sy - 3);
       }
     },
 
@@ -518,7 +628,7 @@ export function drawFlashes(ctx: Ctx, camera: Camera, atTop: boolean, clock: num
   SNAPPERS.forEach((x, i) => {
     if (Math.floor(clock * 12 + hash01(i, 61) * 9) % 5 !== 0) return;
     const sx = Math.round(x + (atTop ? 3 : 7) - camera.x);
-    const sy = Math.round((atTop ? -11 : PITCH_L + 7) - camera.y);
+    const sy = Math.round((atTop ? -20 : PITCH_L + 6) - camera.y);
     fill(ctx, sx - 4, sy, 9, 1, PALETTE.white);
     fill(ctx, sx, sy - 4, 1, 9, PALETTE.white);
     fill(ctx, sx - 1, sy - 1, 3, 3, PALETTE.white);
@@ -528,59 +638,151 @@ export function drawFlashes(ctx: Ctx, camera: Camera, atTop: boolean, clock: num
 /* ------------------------------------------------------------------ */
 /* goals                                                               */
 
-/** A ball in the net: where it hit and how far the netting is pushed out. */
+/** A ball in the net: where it hit, how high, and how far it is pushed out. */
 export interface Bulge {
   x: number;
+  z: number;
   depth: number;
 }
 
 const POST = 3;
+/** The bar's height on screen, and how far back the net hangs from it. */
+const BAR = Math.round(GOAL_HEIGHT * RISE);
+const ROOF = 6;
+/** Room round a goal's picture: beside the posts, over the roof, below the line. */
+const GOAL_PAD = 14;
+const GOAL_W = GOAL_HALF * 2 + GOAL_PAD * 2;
+const GOAL_TALL = BAR + ROOF + GOAL_DEPTH + 26;
+/** The goal line inside that picture. */
+const GOAL_LINE = BAR + ROOF + 10;
+
+/** A one-pixel line, stepped by hand so that it never blends. */
+function cord(ctx: Ctx, x0: number, y0: number, x1: number, y1: number, colour: string): void {
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+  ctx.fillStyle = colour;
+  for (let i = 0; i <= n; i++) {
+    ctx.fillRect(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1);
+  }
+}
 
 /**
- * One goal, `atTop` or at the foot of the pitch. The netting is drawn rather
- * than baked because it moves: its back line bows out round `bulge` and every
- * cord with it.
+ * One goal in a picture of its own. The far one is seen through its mouth,
+ * with the net hanging behind; the near one from behind, through the net. The
+ * netting is a sheet of points, along the goal and down from the bar to the
+ * ground peg, so a ball in it pushes every cord near it.
+ */
+function paintGoal(ctx: Ctx, atTop: boolean, bulge: Bulge | null): void {
+  const out = atTop ? -1 : 1;
+  const left = GOAL_PAD;
+  const wide = GOAL_HALF * 2;
+  /** A point of the net: `u` along it, `v` 0 at the bar, 1 at the roof's edge, 2 on the ground. */
+  const at = (u: number, v: number): readonly [number, number] => {
+    const depth = v < 1 ? ROOF * v : ROOF + (GOAL_DEPTH - ROOF) * (v - 1);
+    const high = v < 1 ? BAR : BAR * (2 - v);
+    // The far net draws in towards its pegs and the near one leans out to us.
+    const lean = (depth / GOAL_DEPTH) * (atTop ? 4 : -2);
+    let x = left + u * wide + lean * (1 - 2 * u);
+    let y = GOAL_LINE + out * depth - high;
+    // Cloth hangs: a little slack between the cords that hold it up.
+    if (v > 1) y += Math.sin(u * Math.PI * 6) ** 2 * (2 - v) * 1.2;
+    if (bulge) {
+      const dx = left + u * wide - bulge.x;
+      const dz = high - bulge.z * RISE - 3;
+      const give = Math.max(0, 1 - Math.hypot(dx / 24, dz / 20)) ** 0.8 * bulge.depth;
+      y += out * give;
+      x += (dx / 24) * give * 0.4;
+    }
+    return [x, y];
+  };
+  const run = (u0: number, v0: number, u1: number, v1: number, steps: number, colour: string) => {
+    let [px, py] = at(u0, v0);
+    for (let i = 1; i <= steps; i++) {
+      const [x, y] = at(u0 + ((u1 - u0) * i) / steps, v0 + ((v1 - v0) * i) / steps);
+      cord(ctx, px, py, x, y, colour);
+      px = x;
+      py = y;
+    }
+  };
+  const net = () => {
+    const across = 21;
+    for (let i = 0; i <= across; i++) run(i / across, 0, i / across, 2, 9, PALETTE.netShade);
+    for (let v = 0.5; v < 2; v += v < 1 ? 0.5 : 0.125) run(0, v, 1, v, across, v === 1 ? PALETTE.white : PALETTE.netCord);
+    // The side panels, from each post back to its peg.
+    for (const u of [0, 1]) {
+      const px = left + u * wide;
+      for (let k = 1; k < 6; k++) {
+        const [bx, by] = at(u, 1 + k / 6);
+        cord(ctx, px, GOAL_LINE - BAR * (1 - k / 6), bx, by, PALETTE.netCord);
+      }
+      const [tx, ty] = at(u, 1);
+      const [gx, gy] = at(u, 2);
+      cord(ctx, px, GOAL_LINE - BAR, tx, ty, PALETTE.white);
+      cord(ctx, tx, ty, gx, gy, PALETTE.white);
+    }
+    // The frame on the ground, and the turf it darkens.
+    const [ax, ay] = at(0, 2);
+    const [bx] = at(1, 2);
+    fill(ctx, ax, ay + 1, bx - ax + 1, 1, PALETTE.castShadow);
+    fill(ctx, ax, ay - 1, bx - ax + 1, 2, PALETTE.goalFrame);
+  };
+  const frame = () => {
+    // Tubes lit from the left and above, inside a dark line.
+    for (const x of [left - POST, left + wide]) {
+      fill(ctx, x - 1, GOAL_LINE - BAR - 1, POST + 2, BAR + 3, PALETTE.outline);
+      fill(ctx, x, GOAL_LINE - BAR, POST, BAR + 1, PALETTE.white);
+      fill(ctx, x + POST - 1, GOAL_LINE - BAR + POST, 1, BAR - POST + 1, PALETTE.netShade);
+    }
+    fill(ctx, left - POST - 1, GOAL_LINE - BAR - 1, wide + POST * 2 + 2, POST + 2, PALETTE.outline);
+    fill(ctx, left - POST, GOAL_LINE - BAR, wide + POST * 2, POST, PALETTE.white);
+    fill(ctx, left - POST + 1, GOAL_LINE - BAR + POST - 1, wide + POST * 2 - 1, 1, PALETTE.netShade);
+  };
+  if (atTop) {
+    net();
+    frame();
+  } else {
+    frame();
+    net();
+  }
+}
+
+const goalPictures = new Map<boolean, HTMLCanvasElement>();
+
+/**
+ * One goal, `atTop` or at the foot of the pitch. A still net is one picture;
+ * one with a ball in it is redrawn for as long as it swings.
  */
 export function drawGoal(ctx: Ctx, camera: Camera, atTop: boolean, bulge: Bulge | null): void {
-  const line = (atTop ? 0 : PITCH_L) - camera.y;
-  const out = atTop ? -1 : 1;
-  // Net and shadow reach 26 behind the line, the bar's edge 4 in front of it.
-  const near = Math.min(line - out * 4, line + out * 26);
-  if (near > VIEW_H || near + 30 < 0) return;
-  const x0 = GOAL_LEFT - camera.x;
-  const w = GOAL_HALF * 2;
-  const give = (x: number) =>
-    bulge ? Math.round(bulge.depth * Math.max(0, 1 - Math.abs(x + camera.x - bulge.x) / 26)) : 0;
-  const px = (depth: number) => line + (out < 0 ? -depth - 1 : depth);
-
-  // The back of the net on the ground, and the cords.
-  for (let x = 0; x <= w; x++) {
-    const depth = GOAL_DEPTH + give(x0 + x);
-    const cord = x % 4 === 0;
-    if (cord) {
-      ctx.fillStyle = PALETTE.netShade;
-      ctx.fillRect(x0 + x, out < 0 ? line - depth : line, 1, depth);
-    }
-    ctx.fillStyle = PALETTE.white;
-    for (let row = 1; row <= 3; row++) {
-      ctx.fillRect(x0 + x, px(Math.round((depth * row) / 4)), 1, 1);
-    }
-    ctx.fillStyle = PALETTE.goalFrame;
-    ctx.fillRect(x0 + x, px(depth), 1, 1);
-    ctx.fillStyle = PALETTE.figureShadow;
-    ctx.fillRect(x0 + x, px(depth + (out < 0 ? -1 : 1)), 1, 1);
+  const x = GOAL_LEFT - GOAL_PAD - camera.x;
+  const y = (atTop ? 0 : PITCH_L) - GOAL_LINE - camera.y;
+  if (y > VIEW_H || y + GOAL_TALL < 0) return;
+  if (bulge) {
+    ctx.save();
+    ctx.translate(x, y);
+    paintGoal(ctx, atTop, { ...bulge, x: bulge.x - GOAL_LEFT + GOAL_PAD });
+    ctx.restore();
+    return;
   }
-
-  // Posts and bar: white tube, grey underside, dark edge.
-  const barY = out < 0 ? line - POST : line;
-  const back = out < 0 ? line - GOAL_DEPTH : line;
-  for (const edge of [GOAL_LEFT - POST - camera.x, GOAL_RIGHT - camera.x]) {
-    fill(ctx, edge, back, POST, GOAL_DEPTH, PALETTE.netShade);
-    fill(ctx, edge + 1, back, 1, GOAL_DEPTH, PALETTE.white);
+  let still = goalPictures.get(atTop);
+  if (!still) {
+    still = bake(GOAL_W, GOAL_TALL, c => paintGoal(c, atTop, null));
+    goalPictures.set(atTop, still);
   }
-  fill(ctx, x0 - POST - 1, barY - 1, w + POST * 2 + 2, POST + 2, PALETTE.outline);
-  fill(ctx, x0 - POST, barY, w + POST * 2, POST, PALETTE.white);
-  fill(ctx, x0 - POST, barY + POST - 1, w + POST * 2, 1, PALETTE.netShade);
+  ctx.drawImage(still, x, y);
+}
+
+/** What a goal throws on the grass, to the right of it like every other shadow. */
+function paintGoalShadow(ctx: Ctx, goalY: number, out: 1 | -1): void {
+  const reach = Math.round(BAR * SHADE_X);
+  const c = PALETTE.castShadow;
+  for (const x of [GOAL_LEFT - POST, GOAL_RIGHT]) {
+    for (let i = 0; i <= reach; i++) fill(ctx, x + i, goalY + Math.round(i * 0.25), POST, 1, c);
+  }
+  fill(ctx, GOAL_LEFT - POST + reach, goalY + Math.round(reach * 0.25), GOAL_HALF * 2 + POST * 2, 2, c);
+  // The net's own: one pixel in four, thinner than a man's.
+  for (let d = 0; d < GOAL_DEPTH + 2; d++) {
+    const y = goalY + out * d + (out < 0 ? -1 : 0);
+    for (let x = GOAL_LEFT + (d % 2) * 2; x < GOAL_RIGHT + reach; x += 4) fill(ctx, x, y, 2, 1, c);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -599,8 +801,17 @@ export function createStandPanel(w: number, h: number, teams: readonly [Team, Te
   const seats: Seat[] = [];
   for (let row = 0; row * SEAT_H < h; row++) {
     for (let x = -(row % 2) * 3; x < w; x += SEAT_W) {
+      if (isAisle(x + 40)) continue;
       const i = seats.length;
-      seats.push({ x, y: row * SEAT_H, h: hash01(i, 71), side: x < w / 2 ? 0 : 1 });
+      seats.push({
+        x,
+        y: row * SEAT_H,
+        h: hash01(i, 71),
+        side: (x - w / 2) / 60 + (hash01(i, 73) - 0.5) < 0 ? 0 : 1,
+        look: 'south',
+        row: Math.max(0, Math.floor(h / SEAT_H) - 1 - row),
+        who: Math.floor(hash01(i, 79) * PEOPLE)
+      });
     }
   }
   /**
@@ -615,12 +826,16 @@ export function createStandPanel(w: number, h: number, teams: readonly [Team, Te
       const key = `${lively}/${beat}`;
       let scene = beats.get(key);
       if (!scene) {
-        scene = bake(w, h, c =>
-          seats.forEach((seat, i) => {
+        scene = bake(w, h, c => {
+          fill(c, 0, 0, w, h, PALETTE.night);
+          for (let gx = 0; gx < w; gx++) {
+            if (isAisle(gx + 40)) for (let i = 0; i < h; i += 3) fill(c, gx, i, 1, 3, (i / 3) % 2 ? PALETTE.concreteDark : PALETTE.concreteDeep);
+          }
+          for (const seat of seats) {
             const own = Math.floor(seat.h * 997) % BEATS;
-            paintSeat(c, seat, i, seat.h < lively && (own + beat) % BEATS < 2, teams);
-          })
-        );
+            paintFan(c, seat.x, seat.y - 3, seat, seat.h < lively && (own + beat) % BEATS < 2, teams);
+          }
+        });
         beats.set(key, scene);
       }
       ctx.drawImage(scene, x, y);

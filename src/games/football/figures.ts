@@ -531,22 +531,39 @@ function standing(
 
 const { knee: KNEE, ankle: ANKLE } = BODY;
 
-/** The taker from behind, waiting on the whistle or swinging through the ball. */
-export function takerBack(fit: Outfit, struck: boolean): HTMLCanvasElement {
+/** What a taker is doing: waiting, either step of his run-up, drawing his leg back, or through the ball. */
+export type TakerPose = 'wait' | 'left' | 'right' | 'swing' | 'struck';
+
+type Joints = readonly [readonly [Point, Point], readonly [Point, Point]];
+const TAKER: Readonly<Record<TakerPose, { arms: Joints; legs: Joints }>> = {
+  wait: {
+    arms: [[[-10.5, -47], [-9.5, -35]], [[10.5, -47], [9.5, -35]]],
+    legs: [[[-4, KNEE], [-4.5, ANKLE]], [[4, KNEE], [4.5, ANKLE]]]
+  },
+  // A heel comes up towards us as that leg trails.
+  left: {
+    arms: [[[-13, -50], [-15, -40]], [[12, -48], [8, -54]]],
+    legs: [[[-3.5, KNEE], [-3, ANKLE]], [[5, KNEE + 1], [5.5, ANKLE - 12]]]
+  },
+  right: {
+    arms: [[[-12, -48], [-8, -54]], [[13, -50], [15, -40]]],
+    legs: [[[-5, KNEE + 1], [-5.5, ANKLE - 12]], [[3.5, KNEE], [3, ANKLE]]]
+  },
+  swing: {
+    arms: [[[-15, -57], [-25, -62]], [[13, -49], [19, -41]]],
+    legs: [[[-4, KNEE], [-3, ANKLE]], [[8, KNEE + 1], [13, ANKLE - 11]]]
+  },
+  struck: {
+    arms: [[[-15, -52], [-23, -61]], [[15, -50], [23, -41]]],
+    legs: [[[-4, KNEE], [-3, ANKLE]], [[8, KNEE - 1], [4, ANKLE - 7]]]
+  }
+};
+
+/** The taker from behind. */
+export function takerBack(fit: Outfit, pose: TakerPose): HTMLCanvasElement {
   const clay = new Clay(68, 84);
-  standing(
-    clay,
-    fit,
-    [34, 81],
-    1,
-    struck
-      ? [[[-15, -52], [-23, -61]], [[15, -50], [23, -41]]]
-      : [[[-10.5, -47], [-9.5, -35]], [[10.5, -47], [9.5, -35]]],
-    struck
-      ? [[[-4, KNEE], [-3, ANKLE]], [[8, KNEE - 1], [4, ANKLE - 7]]]
-      : [[[-4, KNEE], [-4.5, ANKLE]], [[4, KNEE], [4.5, ANKLE]]],
-    { face: HEAD_BACK, boots: BOOT_BACK, armsUnder: !struck }
-  );
+  const { arms, legs } = TAKER[pose];
+  standing(clay, fit, [34, 81], 1, arms, legs, { face: HEAD_BACK, boots: BOOT_BACK, armsUnder: pose === 'wait' });
   return clay.toCanvas();
 }
 

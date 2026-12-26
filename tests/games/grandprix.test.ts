@@ -164,11 +164,45 @@ describe('the season', () => {
     expect(parseCareer(JSON.stringify({ ...good, round: 17 }))).toBeNull();
     expect(parseCareer(JSON.stringify({ ...good, seats: { you: 'albion' } }))).toBeNull();
     expect(parseCareer(JSON.stringify({ ...good, rival: 'nobody' }))).toBeNull();
+    expect(parseCareer(JSON.stringify({ ...good, points: null }))).toBeNull();
+    expect(parseCareer(JSON.stringify({ ...good, wins: null }))).toBeNull();
   });
 
   it('gives every driver their own name, number and code', () => {
     const all = [PLAYER, ...DRIVERS];
     for (const key of ['id', 'name', 'short', 'number'] as const) expect(new Set(all.map(d => d[key])).size, key).toBe(all.length);
+  });
+});
+
+describe('time attack', () => {
+  const twoLaps = (mode: 'trial' | 'quali', cut: boolean): { s: Session; laps: Extract<RaceEvent, { type: 'lap' }>[] } => {
+    const s = createSession(track(SEASON[0]), { mode, laps: 99, entries: alone, difficulty: 'rookie', seed: 1 });
+    const drive = lineDriver(0.95, true);
+    const laps: Extract<RaceEvent, { type: 'lap' }>[] = [];
+    let away = false;
+    for (let k = 0; k < 72000 && laps.length < (mode === 'trial' ? 2 : 1); k++) {
+      const me = s.cars[s.player];
+      if (cut && !away && me.lap === 0 && me.dist > 600) {
+        // Off beyond the kerb with the wheel held over, then the ordinary driver brings it back.
+        const hard = { steer: 1, throttle: 1, brake: 0, boost: false };
+        for (let n = 0; n < 1200 && s.cleanLap; n++) tickSession(s, hard, DT);
+        away = !s.cleanLap;
+      }
+      for (const e of tickSession(s, drive(s), DT)) if (e.type === 'lap') laps.push(e);
+    }
+    return { s, laps };
+  };
+
+  it('gives nothing for a lap that left the road, and starts afresh on the next', () => {
+    const { s, laps } = twoLaps('trial', true);
+    expect(laps.map(l => [l.clean, l.best])).toEqual([[false, false], [true, true]]);
+    expect(s.cars[0].bestLap).toBe(laps[1].time);
+    expect(s.bestTrace).not.toBeNull();
+  });
+
+  it('still gives a qualifier the only time they have', () => {
+    const { s, laps } = twoLaps('quali', true);
+    expect(s.cars[0].bestLap).toBe(laps[0].time);
   });
 });
 

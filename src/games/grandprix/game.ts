@@ -338,8 +338,15 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       }
       await nextPaint();
       if (gone) return;
+      built = '';
       track = buildTrack(id, wet);
-      await stage!.load(track, entries, Math.max(0, entries.findIndex(e => e.player)));
+      try {
+        await stage!.load(track, entries, Math.max(0, entries.findIndex(e => e.player)));
+      } catch {
+        // The film behind the menu can be done without; a session cannot.
+        if (!gone && kind !== 'demo') show(screens.lost(T, o.again, () => void home()));
+        return;
+      }
       built = key;
     } else stage!.recast(entries, Math.max(0, entries.findIndex(e => e.player)));
     if (gone) return;
@@ -433,7 +440,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         break;
       case 'lap': {
         if (e.car !== s.player) break;
-        if (run!.kind !== 'season' || s.mode === 'quali' || e.best) lapDone(e.time);
+        if (!e.clean) hud.say(T.voidLap, 'bad', 2.6);
+        else if (s.mode !== 'race' || e.best) lapDone(e.time);
         if (s.mode === 'race' && me.lap + 1 === s.laps) hud.say(T.lastLap, 'good', 2);
         // Said once a visit: half way round the race a stop is still worth making.
         else if (s.pits && !toldPits && me.lap >= 1) {
@@ -552,7 +560,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const best = bestLaps()[r.id]!;
     const left = Object.values(r.medals!).filter(v => v < best);
     r.goal = left.length ? Math.max(...left) : best;
-    hud.bind(r.s, null, r.goal);
+    hud.aim(r.goal);
   }
 
   /** The chequered flag, once the player has had a look round. */
@@ -628,7 +636,14 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     stage = createStage(canvas, assets, settings.quality);
     fit();
     const entries = run ? run.s.cars.map(c => c.entry) : entriesOf(newCareer());
-    void stage.load(track, entries, Math.max(0, entries.findIndex(e => e.player)));
+    void stage.load(track, entries, Math.max(0, entries.findIndex(e => e.player))).catch(() => {
+      if (gone) return;
+      built = '';
+      const again = run && run.kind !== 'demo' ? run.again : null;
+      if (run) unpause();
+      run = null;
+      show(screens.lost(T, again, () => void home()));
+    });
   }
   function fresh(): void {
     const go = (): void => {

@@ -9,6 +9,8 @@ import { WHEELS, type Part } from './damage';
 export interface Hud {
   el: HTMLElement;
   bind(s: Session, rival: string | null, target: number | null): void;
+  /** A new time to beat, leaving what is being said alone. */
+  aim(target: number | null): void;
   update(s: Session, now: number): void;
   say(text: string, kind?: '' | 'big' | 'good' | 'bad', last?: number): void;
   hush(): void;
@@ -101,6 +103,9 @@ export function createHud(T: Record<string, string>): Hud {
         return { p, n, name, gap };
       });
       tower.replaceChildren(...rows.map(r => r.p));
+    },
+    aim(to) {
+      target = to;
     },
     update(s, now) {
       clockNow = now;

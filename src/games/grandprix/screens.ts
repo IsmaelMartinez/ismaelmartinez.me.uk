@@ -33,6 +33,11 @@ export function loading(title: string): { el: HTMLElement; set(f: number): void 
   return { el: screen('gp-load', h('h2', {}, title), h('div', { class: 'gp-bar' }, bar)), set: f => (bar.style.width = `${Math.round(f * 100)}%`) };
 }
 
+/** A circuit that could not be fetched: another go, or the way out. */
+export function lost(T: Strings, retry: Go | null, quit: Go): HTMLElement {
+  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.loadFailed), retry ? button(T.tryAgain, retry, 'main') : null, button(T.toMenu, quit, retry ? '' : 'main')));
+}
+
 export interface Actions {
   season: Go;
   fresh: Go;

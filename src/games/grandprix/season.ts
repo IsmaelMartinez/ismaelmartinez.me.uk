@@ -139,8 +139,8 @@ export function parseCareer(raw: string | null): Career | null {
     const seats = Object.entries(c.seats ?? {});
     const sane =
       c.version === 1 && Number.isInteger(c.round) && c.round >= 0 && c.round <= SEASON.length && seats.length === 16 &&
-      seats.every(([id, team]) => ids.has(id) && team in TEAMS) && PLAYER.id in c.seats && typeof c.points === 'object' &&
-      typeof c.wins === 'object' && Array.isArray(c.results) && (c.rival === null || (c.rival in c.seats && c.rival !== PLAYER.id)) &&
+      seats.every(([id, team]) => ids.has(id) && team in TEAMS) && PLAYER.id in c.seats && c.points !== null && typeof c.points === 'object' &&
+      c.wins !== null && typeof c.wins === 'object' && Array.isArray(c.results) && (c.rival === null || (c.rival in c.seats && c.rival !== PLAYER.id)) &&
       ['rookie', 'pro', 'ace'].includes(c.difficulty) && Number.isFinite(c.duel) && Number.isFinite(c.titles);
     return sane ? c : null;
   } catch {

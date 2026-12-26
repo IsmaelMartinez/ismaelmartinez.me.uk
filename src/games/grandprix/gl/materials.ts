@@ -55,7 +55,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const shine: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
   const vec3 = (c: { r: number; g: number; b: number }): string => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
   const sunDir = `vec3(${sky.sun.x.toFixed(5)}, ${sky.sun.y.toFixed(5)}, ${sky.sun.z.toFixed(5)})`;
-  const made: THREE.Material[] = [];
+  const made = new Set<THREE.Material>();
 
   /**
    * Haze that glows towards the sun, on every material. `extra` splices the
@@ -78,7 +78,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     };
     const tag = extra ? extra.toString().length : 0;
     m.customProgramCacheKey = () => `gp${id}-${tag}-${m.name}`;
-    made.push(m);
+    made.add(m);
+    // The cars come and go on the same circuit, and would be held on to here with their paint.
+    m.addEventListener('dispose', () => made.delete(m));
     return m;
   };
 

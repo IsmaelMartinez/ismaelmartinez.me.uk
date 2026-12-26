@@ -88,6 +88,10 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
           t.generateMipmaps = false;
           t.minFilter = THREE.LinearFilter;
           return t;
+        }).catch((error: unknown) => {
+          // Not kept, so that trying again asks for it again.
+          skies.delete(kind);
+          throw error;
         });
         skies.set(kind, p);
       }

@@ -82,7 +82,8 @@ export type RaceEvent =
   | { type: 'light'; count: number }
   | { type: 'go' }
   | { type: 'jump' }
-  | { type: 'lap'; car: number; time: number; best: boolean }
+  /** `clean` is false for a time attack lap that left the road or was reset: it counts for nothing. */
+  | { type: 'lap'; car: number; time: number; best: boolean; clean: boolean }
   | { type: 'sector'; index: number; time: number; delta: number | null }
   | { type: 'finish'; car: number; position: number }
   | { type: 'hit'; force: number; wall: boolean; other?: number }
@@ -836,13 +837,15 @@ function score(s: Session, k: number, events: RaceEvent[]): void {
     if (c.lap >= 0) {
       const time = now - c.lapStart;
       c.lastLap = time;
-      const best = !c.bestLap || time < c.bestLap;
+      // Only where records and medals are at stake: a void qualifying lap would leave no time at all.
+      const clean = !player || s.mode !== 'trial' || s.cleanLap;
+      const best = clean && (!c.bestLap || time < c.bestLap);
       if (best) c.bestLap = time;
       if (player) {
         sectorDone(s, SECTORS - 1, now, events);
         if (best && s.mode !== 'race') s.bestTrace = s.trace.slice();
       }
-      events.push({ type: 'lap', car: k, time, best });
+      events.push({ type: 'lap', car: k, time, best, clean });
     }
     c.lap = lap;
     c.lapStart = now;
@@ -866,7 +869,7 @@ function sectorDone(s: Session, index: number, now: number, events: RaceEvent[])
   const time = now - s.cars[s.player].lapStart;
   const best = s.bestSectors[index];
   events.push({ type: 'sector', index, time, delta: best === null ? null : time - best });
-  if (best === null || time < best) s.bestSectors[index] = time;
+  if ((s.mode !== 'trial' || s.cleanLap) && (best === null || time < best)) s.bestSectors[index] = time;
   s.sector = index + 1;
 }
 

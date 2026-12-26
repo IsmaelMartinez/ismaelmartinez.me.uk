@@ -636,7 +636,7 @@ export function initHotfixGame(): void {
     for (const pickup of run.pickups) if (seen(pickup)) drawPickup(ctx, pickup, idle);
     for (const bug of run.bugs) if (seen(bug)) drawBug(ctx, bug, idle);
     // Whoever is on the move puts the pigeons up; with the clock stopped they are left to their crumbs.
-    drawPigeons(ctx, cam, idle, still ? [] : [run.player, ...run.cars.filter(c => Math.hypot(c.vx, c.vy) > 20)]);
+    drawPigeons(ctx, cam, idle, still ? [] : [playerPos(run), ...run.cars.filter(c => Math.hypot(c.vx, c.vy) > 20)]);
     for (const person of run.people) if (seen(person)) drawPerson(ctx, person, rain > 0.5, still ? 0 : run.time);
     for (const car of run.cars) if (seen(car)) drawCar(ctx, car, idle);
     drawPlayer(ctx, run, idle);

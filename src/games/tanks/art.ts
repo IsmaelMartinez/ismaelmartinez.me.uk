@@ -5,10 +5,9 @@
  * round the circle that catches a direct hit (14 px about 7 px above the
  * ground it stands on), so a shell that looks like a hit is one.
  */
-import { hash01, shadeColor } from '../engine';
+import { drawPuff, hash01, keep, shadeColor } from '../engine';
 import { BARREL_LEN, EXPLOSION_TIME, HEIGHT, TANK_H, TANK_W, type Shot, type Tank } from './match';
 import { TAU, disc, poly } from './backdrops';
-import { billow, keep, tones } from './vista';
 
 /** The hull is authored 42 units wide. */
 const HULL_FIT = TANK_W / 42;
@@ -597,28 +596,38 @@ export function drawGlare(ctx: Ctx, x: number, y: number, r: number, age: number
 /** Seconds a blast's smoke hangs about after it. */
 export const PLUME_TIME = 2.6;
 
-/** The smoke after the fire: soft banks that climb, swell, lean on the wind and
- *  thin to nothing over the crater. */
+/** The smoke after the fire: banks that climb, swell, lean on the wind and
+ *  wear away to nothing over the crater. */
 export function drawPlume(ctx: Ctx, x: number, y: number, r: number, age: number, wind: number): void {
   const u = Math.max(0, age - 0.25) / (PLUME_TIME - 0.25);
   if (u <= 0) return;
   const seed = Math.floor(x * 5 + y);
   for (let i = 0; i < 7; i++) {
     const kind = i % 3;
-    const bank = keep(`plume${kind}`, () =>
-      billow(64, 56, 2, Array.from({ length: 8 }, (_, k) => ({
-        x: 32 + Math.cos(k * 2.4) * (k ? 11 : 0) * (0.7 + hash01(k + kind * 9, 641) * 0.6),
-        y: 28 + Math.sin(k * 2.4) * (k ? 9 : 0),
-        r: 11 + hash01(k + kind * 9, 642) * 6
-      })), { colors: tones('#4c4552', '#6f6773', '#9a929c', '#cfc8cc'), sx: 0.4, sy: -0.8, grain: 11, rough: 7, soft: 13, seed: 30 + kind }));
+    const bank = keep(`plume${kind}`, () => {
+      const sheet = document.createElement('canvas');
+      sheet.width = 192;
+      sheet.height = 168;
+      const c = sheet.getContext('2d');
+      if (c) {
+        c.scale(3, 3);
+        drawPuff(c, Array.from({ length: 8 }, (_, k) => ({
+          x: 32 + Math.cos(k * 2.4) * (k ? 14 : 0) * (0.7 + hash01(k + kind * 9, 641) * 0.6),
+          y: 28 + Math.sin(k * 2.4) * (k ? 11 : 0),
+          r: 10 + hash01(k + kind * 9, 642) * 5
+        })), ['#5f5866', '#857d89', '#aba3ad'], [0.4, -0.8]);
+      }
+      return sheet;
+    });
     const rise = (0.35 + hash01(seed + i, 6) * 0.8) * (1 - (1 - u) ** 2);
-    const size = r * (0.62 + hash01(seed + i, 8) * 0.4) * (0.75 + u * 1.1);
-    const life = 0.7 + hash01(seed + i, 9) * 0.3;
-    ctx.globalAlpha = Math.min(1, u * 9) * Math.max(0, 1 - u / life) ** 1.2 * 0.7;
+    const life = 0.62 + hash01(seed + i, 9) * 0.38;
+    // It thins by wearing away, never by going see-through: banks of glass are not smoke.
+    const worn = Math.min(1, u * 9) * Math.max(0, 1 - (u / life) ** 1.7);
+    const size = r * (0.4 + hash01(seed + i, 8) * 0.28) * (0.75 + u * 0.9) * worn;
+    if (size < 0.6) continue;
     const px = x + (hash01(seed + i, 7) - 0.5) * r * (1 + u * 0.4) + wind * u * (0.5 + rise * 0.7);
     ctx.drawImage(bank, px - size, y - r * 0.1 - rise * (r * 0.9 + 30) - size * 0.88, size * 2, size * 1.76);
   }
-  ctx.globalAlpha = 1;
 }
 
 /** Embers cooling along a fresh crater's skin. */

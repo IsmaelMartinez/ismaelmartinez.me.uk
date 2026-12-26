@@ -67,3 +67,4 @@ export type { ViewRotator } from './rotator';
 export * from './relief';
 export { drawBlast, FIRE } from './blast';
 export type { BlastPalette } from './blast';
+export { drawPuff, type PuffLobe } from './puff';

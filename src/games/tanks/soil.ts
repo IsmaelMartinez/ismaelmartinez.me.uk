@@ -10,8 +10,8 @@
 import { clamp, hash01, shadeColor } from '../engine';
 import type { ArenaType } from './terrain';
 import { WIDTH, HEIGHT } from './match';
-import { TAU, disc, noise, poly, vertical } from './backdrops';
-import { earth, keep } from './vista';
+import { TAU, disc, poly, vertical } from './backdrops';
+import { noise } from './vista';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -72,11 +72,6 @@ export const SOILS: Record<ArenaType, Soil> = {
     stone: '#e6dcc4',
     dirt: ['#f3d58c', '#b98f55']
   }
-};
-
-/** How coarse each soil is, and how strongly it splits along its beds. */
-const TEXTURE: Record<ArenaType, readonly [number, number]> = {
-  hills: [15, 0.8], canyon: [26, 3.4], mesa: [18, 1.4], ridges: [34, 2.2], bunker: [11, 1.6]
 };
 
 /** Height of a band's top edge at column x, before anything was dug. */
@@ -315,13 +310,18 @@ export function paintSection(ctx: Ctx, arena: ArenaType, origin: number[]): void
     ctx.stroke();
   });
 
-  // The earth's own lumps and scrapes, over whatever colour lies under them.
-  const [lump, seam] = TEXTURE[arena];
-  ctx.globalCompositeOperation = 'overlay';
-  ctx.globalAlpha = 0.72;
-  ctx.drawImage(keep(`earth-${arena}`, () => earth(WIDTH, HEIGHT, 1.5, 200 + lump, lump, seam)), 0, 0, WIDTH, HEIGHT);
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
+  // Lenses of paler and darker earth, lying the way the beds lie.
+  for (let i = 0; i < 130; i++) {
+    const x = hash01(i, 63) * (WIDTH + 80) - 40;
+    const depth = 14 + hash01(i, 64) ** 1.2 * 210;
+    const half = 16 + hash01(i, 65) * 46;
+    const thick = 1 + hash01(i, 66) * 2.4;
+    ctx.fillStyle = i % 2 ? 'rgba(255, 236, 200, 0.13)' : 'rgba(46, 14, 26, 0.13)';
+    ctx.beginPath();
+    for (let k = 0; k <= 8; k++) ctx.lineTo(x - half + (half * k) / 4, bandLine(origin, mean, soil, depth, x - half + (half * k) / 4) - thick * Math.sin((k / 8) * Math.PI));
+    for (let k = 8; k >= 0; k--) ctx.lineTo(x - half + (half * k) / 4, bandLine(origin, mean, soil, depth, x - half + (half * k) / 4) + thick * 0.8 * Math.sin((k / 8) * Math.PI));
+    ctx.fill();
+  }
 
   // Grit, light and dark.
   for (const [tone, salt] of [['rgba(255, 244, 220, 0.26)', 61], ['rgba(50, 20, 24, 0.2)', 67]] as const) {
@@ -374,7 +374,7 @@ export function paintSection(ctx: Ctx, arena: ArenaType, origin: number[]): void
   // Buried things, each at its own depth and clear of the frame's foot.
   for (let i = 0; i < 6; i++) {
     const x = 70 + i * 132 + (hash01(i, 91) - 0.5) * 60;
-    const y = origin[clamp(Math.round(x), 0, WIDTH - 1)] + 46 + hash01(i, 92) * 44;
+    const y = origin[clamp(Math.round(x), 0, WIDTH - 1)] + 64 + hash01(i, 92) * 40;
     if (y > HEIGHT - 24 || (arena === 'bunker' && Math.abs(x - WIDTH / 2) < 50)) continue;
     buried(ctx, arena, (i + (i > 2 ? 1 : 0)) % 3, x, y, hash01(i, 93) < 0.5 ? -1 : 1);
   }

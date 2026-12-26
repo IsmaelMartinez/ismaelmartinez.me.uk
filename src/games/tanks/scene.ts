@@ -10,11 +10,11 @@
  * Presentation only: it reads the match and never writes to it, and it draws
  * nothing from `Math.random`.
  */
-import { createStaticLayer, hash01 } from '../engine';
+import { createStaticLayer, drawPuff, hash01 } from '../engine';
 import type { MatchState } from './match';
 import { WIDTH, HEIGHT } from './match';
 import type { ArenaType } from './terrain';
-import { billow, keep, tones } from './vista';
+import { heap } from './vista';
 import { BACKDROPS, CABLE, CHIMNEY, HORIZON, LAMP, TAU, WINDMILL, disc, poly } from './backdrops';
 import { paintGround, paintSection, type Scar } from './soil';
 
@@ -31,7 +31,7 @@ const CLOUD_W = 210;
 const CLOUD_H = 74;
 
 interface Sky {
-  /** From the shaded foot to the lit top. */
+  /** From the shaded side to the lit one. */
   cloud: readonly string[];
   clouds: number;
   scale: number;
@@ -40,11 +40,11 @@ interface Sky {
 }
 
 const SKIES: Record<ArenaType, Sky> = {
-  hills: { cloud: ['#7fa9cf', '#aecbe4', '#e2eff8', '#ffffff', '#ffffff'], clouds: 6, scale: 0.8, edge: ['#5cb5f2', '#8b6048'] },
-  canyon: { cloud: ['#c39a94', '#e2c4b4', '#f9ead8', '#ffffff', '#ffffff'], clouds: 3, scale: 0.6, edge: ['#3bb0d4', '#8f3430'] },
-  mesa: { cloud: ['#6b3a86', '#a14b8c', '#ee7c7c', '#ffb880', '#ffe3a4'], clouds: 4, scale: 0.62, edge: ['#a647a6', '#6a2b5a'] },
-  ridges: { cloud: ['#86aad6', '#b4cfeb', '#e6f1fa', '#ffffff', '#ffffff'], clouds: 4, scale: 0.66, edge: ['#4ba4ea', '#506d98'] },
-  bunker: { cloud: ['#4f7088', '#7c9cb0', '#b3c8d1', '#e8ecea', '#fff6dc'], clouds: 5, scale: 0.8, edge: ['#5f8fa9', '#7f7a68'] }
+  hills: { cloud: ['#b4d3ec', '#dcebf7', '#ffffff'], clouds: 6, scale: 0.8, edge: ['#5cb5f2', '#8b6048'] },
+  canyon: { cloud: ['#e6cdbd', '#f8ebdc', '#ffffff'], clouds: 3, scale: 0.6, edge: ['#3bb0d4', '#8f3430'] },
+  mesa: { cloud: ['#9c4690', '#e8738a', '#ffb488'], clouds: 4, scale: 0.62, edge: ['#a647a6', '#6a2b5a'] },
+  ridges: { cloud: ['#b3cfec', '#deebf8', '#ffffff'], clouds: 4, scale: 0.66, edge: ['#4ba4ea', '#506d98'] },
+  bunker: { cloud: ['#93b1c1', '#c3d5dc', '#f1f5f2'], clouds: 5, scale: 0.8, edge: ['#5f8fa9', '#7f7a68'] }
 };
 
 const wrap = (v: number, span: number) => ((v % span) + span) % span;
@@ -100,23 +100,6 @@ export function createScene(match: MatchState, motes: readonly Mote[]): Scene {
   let clouds: { sheet: HTMLCanvasElement; w: number; h: number; x: number; y: number; near: number }[] = [];
   let dprNow = 1;
 
-  /** A fair-weather cloud: heaped up, level underneath, lit from above. */
-  function cloudImage(shape: number): HTMLCanvasElement {
-    return keep(`cloud-${match.arena}-${shape}`, () => {
-      const lobes = Array.from({ length: 13 }, (_, k) => {
-        const u = (k % 7) / 6;
-        const heap = Math.sin((0.1 + u * 0.8) * Math.PI) ** 1.3 * (0.65 + hash01(k, shape + 311) * 0.5);
-        const r = 11 + heap * 12;
-        return { x: 34 + u * (CLOUD_W - 68) + (hash01(k, shape + 301) - 0.5) * 14, y: k < 7 ? 62 - r * 0.5 : 50 - heap * (10 + hash01(k, shape + 321) * 12), r };
-      });
-      const side = match.arena === 'hills' ? 0.5 : match.arena === 'mesa' ? -0.3 : -0.45;
-      return billow(CLOUD_W, CLOUD_H, 1.6, lobes, {
-        colors: tones(...SKIES[match.arena].cloud), sx: side, sy: match.arena === 'mesa' ? 0.75 : -0.8,
-        grain: 24, rough: 11, soft: 10, seed: 70 + shape * 11, foot: 63
-      });
-    });
-  }
-
   function bakeClouds() {
     const sky = SKIES[match.arena];
     clouds = [];
@@ -132,8 +115,9 @@ export function createScene(match: MatchState, motes: readonly Mote[]): Scene {
       sheet.height = h * dprNow;
       const c = sheet.getContext('2d');
       if (!c) continue;
-      c.imageSmoothingQuality = 'high';
-      c.drawImage(cloudImage(i), 0, 0, sheet.width, sheet.height);
+      c.scale(dprNow, dprNow);
+      const side = match.arena === 'hills' ? 0.45 : match.arena === 'mesa' ? -0.25 : -0.45;
+      drawPuff(c, heap(w / 2, h * 0.92, w * 0.92, 311 + i * 13), sky.cloud, [side, match.arena === 'mesa' ? 0.8 : -0.85]);
       clouds.push({ sheet, w, h, x: i * (1060 / sky.clouds) + hash01(i, 332) * 70, y: Math.round(14 + hash01(i, 333) * 78), near });
     }
   }
@@ -279,7 +263,11 @@ export function createScene(match: MatchState, motes: readonly Mote[]): Scene {
         const sweep = Math.cos(clock * 0.7);
         const reach = 230 * Math.abs(sweep);
         const dir = Math.sign(sweep) || 1;
-        ctx.fillStyle = `rgba(255, 244, 178, ${0.16 + 0.24 * Math.abs(sweep)})`;
+        // It has to be gone by its far end, or the end is an edge in the sky.
+        const beam = ctx.createLinearGradient(LAMP.x, 0, LAMP.x + dir * Math.max(1, reach), 0);
+        beam.addColorStop(0, `rgba(255, 244, 178, ${0.24 + 0.36 * Math.abs(sweep)})`);
+        beam.addColorStop(1, 'rgba(255, 244, 178, 0)');
+        ctx.fillStyle = beam;
         ctx.beginPath();
         ctx.moveTo(LAMP.x, LAMP.y);
         ctx.lineTo(LAMP.x + dir * reach, LAMP.y - 24);

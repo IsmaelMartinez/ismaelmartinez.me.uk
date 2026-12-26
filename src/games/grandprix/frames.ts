@@ -36,7 +36,7 @@ const HALVED = 3;
 
 export interface Pace {
   readonly rung: number;
-  /** 2 while only every other refresh of the screen is to be drawn: an even thirty looks smoother than anything between that and sixty. */
+  /** 2 while only thirty frames a second are to be drawn: an even thirty looks smoother than anything between that and sixty. */
   readonly beat: 1 | 2;
   /** Seconds it has spent at half the rate for want of anything better, all told: this level of picture asks too much of the machine. */
   readonly strain: number;
@@ -152,8 +152,8 @@ export function createPace(start = 0): Pace {
   };
 }
 
-/** Whether a refresh of the screen, so long after the last frame, is one to sit out. */
-export const skipped = (beat: 1 | 2, since: number): boolean => beat === 2 && since < 0.024;
+/** Whether a refresh of the screen, so long after the last frame drawn, is one to sit out: an even thirty on a screen of 60, 90, 120 or 144 Hz alike. */
+export const skipped = (beat: 1 | 2, since: number): boolean => beat === 2 && since < 0.03;
 
 /** The size to draw a `w` by `h` window at: as sharp as the screen up to `sharp`, and never more than `most` pixels. */
 export function drawnSize(w: number, h: number, ratio: number, sharp: number, most: number): [number, number] {

@@ -43,7 +43,7 @@ export interface Stage {
   readonly lost: boolean;
   /** Something is being made ready: nothing is to move meanwhile. */
   readonly busy: boolean;
-  /** Draw only every other refresh of the screen, and for how many seconds it has had to. */
+  /** 2 when only thirty frames a second are to be drawn, and for how many seconds it has had to. */
   readonly beat: 1 | 2;
   readonly strain: number;
   resize(w: number, h: number): void;

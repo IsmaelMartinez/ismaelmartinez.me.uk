@@ -95,10 +95,24 @@ describe('the picture giving way to the frame rate', () => {
     expect(pace.rung).toBe(0);
   });
 
-  it('sits out every other refresh at half the rate and none otherwise', () => {
-    expect(skipped(1, 1 / 60)).toBe(false);
-    expect(skipped(2, 1 / 60)).toBe(true);
-    expect(skipped(2, 1 / 30)).toBe(false);
+  it('draws an even thirty at half the rate, whatever the screen, and every refresh otherwise', () => {
+    for (const hz of [60, 90, 120, 144]) {
+      for (const beat of [1, 2] as const) {
+        const drawn: number[] = [];
+        let last = 0;
+        // Four seconds of refreshes, none quite on time.
+        for (let k = 1; k <= hz * 4; k++) {
+          const now = k / hz + (k % 2 ? 4e-4 : -4e-4);
+          if (skipped(beat, now - last)) continue;
+          drawn.push(now - last);
+          last = now;
+        }
+        const rate = beat === 1 ? hz : 30;
+        expect(drawn.length / 4, `${hz} Hz`).toBeGreaterThan(rate * 0.95);
+        expect(drawn.length / 4, `${hz} Hz`).toBeLessThan(rate * 1.02);
+        expect(Math.max(...drawn) - Math.min(...drawn)).toBeLessThan(0.002);
+      }
+    }
   });
 
   it('gives way again after a while in which nothing would have helped', () => {

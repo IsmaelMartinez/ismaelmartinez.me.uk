@@ -104,6 +104,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       track = t;
       sky = createSky(renderer, t.def, map);
       stage.world = createWorld(t, assets, land, sky, q, renderer);
+      rig.leafy = stage.world.leafy;
       stage.fleet = createFleet(t, assets, stage.world.surfaces, entries, player, q.livery, rear.texture);
       stage.fx = createFx(t, sky, q.fx);
       scene.environment = sky.env;

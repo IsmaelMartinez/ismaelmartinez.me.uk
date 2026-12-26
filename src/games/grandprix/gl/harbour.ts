@@ -39,6 +39,7 @@ export function yacht(s: Soup, x: number, z: number, level: number, a: number, l
   const n = Math.sin(a);
   const at: At = (l, b, y) => [x + c * (l - 0.5) * len - n * b * wide, level + y, z + n * (l - 0.5) * len + c * b * wide];
   const paint: V3 = rng() < 0.78 ? WHITE : rng() < 0.6 ? [0.012, 0.022, 0.06] : [0.10, 0.105, 0.11];
+  const boot: V3 = ([[0.02, 0.03, 0.09], [0.22, 0.02, 0.02], [0.02, 0.02, 0.024]] as V3[])[Math.floor(rng() * 3)];
   const N = 9;
   for (const side of [-1, 1]) {
     const p = (k: number, t: number): V3 => {
@@ -54,8 +55,9 @@ export function yacht(s: Soup, x: number, z: number, level: number, a: number, l
       return [(c * nx - n * side) / l, -0.25, (n * nx + c * side) / l];
     };
     for (let k = 0; k < N; k++) {
-      for (const [t0, t1] of [[0, 0.45], [0.45, 0.8], [0.8, 1]]) {
-        const tone: V3 = t0 === 0.8 ? [paint[0] * 0.92, paint[1] * 0.92, paint[2] * 0.92] : paint;
+      for (const [t0, t1] of [[0, 0.13], [0.13, 0.45], [0.45, 0.8], [0.8, 1]]) {
+        // Antifouling at the water, with a line painted over it.
+        const tone: V3 = t0 === 0 ? boot : t0 === 0.8 ? [paint[0] * 0.92, paint[1] * 0.92, paint[2] * 0.92] : paint;
         s.quad(p(k, t0), p(k + 1, t0), p(k + 1, t1), p(k, t1), tone, 0.16, 0, undefined, [face(k), face(k + 1), face(k + 1), face(k)]);
       }
       const deck = (q: number, b: number): V3 => { const e = p(q, 1); const m = at(q / N, 0, sheer(q / N) * tall); return [m[0] + (e[0] - m[0]) * b, m[1] - 0.05, m[2] + (e[2] - m[2]) * b]; };

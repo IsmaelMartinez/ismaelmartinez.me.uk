@@ -62,6 +62,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         // Smoke carries the height of its ground, and thins out before it would be cut by it.
         vUp = aPos.y + (vec4(c.xyz - (viewMatrix * vec4(aPos.xyz, 1.0)).xyz, 0.0) * viewMatrix).y - (aVel.w + 5000.0);
         gl_Position = projectionMatrix * c;
+        // A puff has depth: judged a little nearer than its card, it wraps a tyre instead of being sliced by it.
+        if (aVel.w < 0.5 || aVel.w > 3.5) { vec4 front = projectionMatrix * vec4(c.xy, min(c.z + aPos.w * 0.4, -0.2), 1.0); gl_Position.z = front.z / front.w * gl_Position.w; }
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 light; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR; varying float vUp;
@@ -105,7 +107,25 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   markGeo.setAttribute('position', markPos);
   markGeo.setAttribute('color', markCol);
   markGeo.setIndex(Array.from({ length: MARKS }, (_, k) => [k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3]).flat());
-  const markMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  // Rubber goes down in threads: dense in the middle of the tread, broken and feathered at its edges.
+  const tread = document.createElement('canvas');
+  tread.width = 64;
+  tread.height = 256;
+  const pen = tread.getContext('2d')!;
+  const dots = pen.createImageData(64, 256);
+  const thread = Array.from({ length: 64 }, () => 0.55 + 0.45 * Math.random());
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 64; x++) {
+    const e = Math.min(x, 63 - x) / 32;
+    const a = Math.min(1, e * 3.4) * thread[x] * (0.72 + 0.28 * Math.random()) * (0.85 + 0.15 * Math.sin(y * 0.0491 + x));
+    dots.data.set([255, 255, 255, a * 255], (y * 64 + x) * 4);
+  }
+  pen.putImageData(dots, 0, 0);
+  const treadMap = new THREE.CanvasTexture(tread);
+  treadMap.wrapT = THREE.RepeatWrapping;
+  treadMap.anisotropy = 8;
+  const markUv = new THREE.BufferAttribute(new Float32Array(MARKS * 8), 2).setUsage(THREE.DynamicDrawUsage);
+  markGeo.setAttribute('uv', markUv);
+  const markMat = new THREE.MeshBasicMaterial({ map: treadMap, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const marks = new THREE.Mesh(markGeo, markMat);
   marks.frustumCulled = false;
   group.add(marks);
@@ -118,9 +138,11 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     if (was && Math.hypot(was[0] - here[0], was[2] - here[2]) < 0.35) return;
     if (was && Math.hypot(was[0] - here[0], was[2] - here[2]) < 5) {
       markPos.array.set([...was.slice(0, 6), here[3], here[4], here[5], here[0], here[1], here[2]], mark * 12);
+      const [v0, v1] = [0, Math.hypot(was[0] - here[0], was[2] - here[2]) / 1.6];
+      markUv.array.set([0, v0, 1, v0, 1, v1, 0, v1], mark * 8);
       for (let q = 0; q < 4; q++) markCol.array.set([...colour, (q < 2 ? was[6] : strength) * 0.62], mark * 16 + q * 4);
       mark = (mark + 1) % MARKS;
-      markPos.needsUpdate = markCol.needsUpdate = true;
+      markPos.needsUpdate = markCol.needsUpdate = markUv.needsUpdate = true;
     }
     trail[wheel] = here;
   };

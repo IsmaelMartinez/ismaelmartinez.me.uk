@@ -31,6 +31,8 @@ export interface World {
   /** Start lights: how many of the five columns are lit. */
   lights(count: number): void;
   /** `lens` is how much longer than the usual one the lens is, `centre` where the shadow map looks. */
+  /** Whether there are branches within reach of a place. */
+  leafy(x: number, z: number): boolean;
   update(time: number, camera: THREE.Camera, lens: number, centre: THREE.Vector3): void;
   /** The level of the nearest water in front of the camera, if any is near enough to show what stands on its far bank. */
   pond(eye: THREE.PerspectiveCamera): number | null;
@@ -664,7 +666,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         const b = beside(t, from + q + e, side, 4.4 + deep, 2.1 + rise);
         points.push({ a, b });
       }
-      if (points.length > 1) seating({ points, flip: side < 0, rows, colour: SEATS[(rows + (from & 1)) % SEATS.length], hung: false, full: t.def.wet ? 0.8 : 0.94, seed: from + q, people: crowd.at(from + q), steel: P(from + q) });
+      if (points.length > 1) seating({ points, flip: side > 0, rows, colour: SEATS[(rows + (from & 1)) % SEATS.length], hung: false, full: t.def.wet ? 0.8 : 0.94, seed: from + q, people: crowd.at(from + q), steel: P(from + q) });
     }
     banner(from, Math.floor(span / 4), side, 4.12, 0.7, Math.floor(rng() * 12), 1.25);
     const steel: Finish = { color: [0.3, 0.32, 0.36], rough: 0.7, metal: 0.2 };
@@ -1095,7 +1097,35 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   {
     const harbour = riviera(def.street);
     const moored: V3[] = [];
-    for (let k = 0, afloat = 0; k < 1600 && afloat < (harbour ? 110 : 10); k++) {
+    if (harbour) {
+      // Pontoons, with the smaller boats stern to them down both sides.
+      const run = 0.7 + Math.PI / 2;
+      const [ux, uz] = [Math.cos(run), Math.sin(run)];
+      for (let k = 0, laid = 0; k < 1500 && laid < 9; k++) {
+        const i = Math.floor(rng() * n);
+        const p = beside(t, i, rng() < 0.5 ? -1 : 1, 20 + rng() * 150, 0);
+        const long = roll(36, 64);
+        const lv = land.waterAt(clamp(Math.round((p[0] - land.x0) / land.step), 0, land.nx - 1), clamp(Math.round((p[2] - land.z0) / land.step), 0, land.nz - 1));
+        let open = lv !== null;
+        for (let e = -long / 2 - 4; open && e <= long / 2 + 4; e += 6) for (const w of [-15, 0, 15]) {
+          const [x, z] = [p[0] + ux * e - uz * w, p[2] + uz * e + ux * w];
+          const c = cellOf(x, z);
+          if (c < 0 || near[c] < 16 || !wet(x, z) || moored.some(m => Math.hypot(m[0] - x, m[2] - z) < m[1] * 0.5 + 6)) { open = false; break; }
+        }
+        if (!open || lv === null) continue;
+        laid++;
+        P(i).box(p[0], lv + 0.1, p[2], run, long, 0.45, 2.2, [0.42, 0.38, 0.32], 0.85);
+        for (let e = -long / 2; e <= long / 2; e += 9) for (const w of [-1.2, 1.2]) P(i).pole(p[0] + ux * e - uz * w, lv - 0.5, p[2] + uz * e + ux * w, 0.13, 2.2, [0.5, 0.5, 0.48], 0.7, 0, 6);
+        for (let e = -long / 2 + 2.4; e < long / 2 - 1; e += 4.3) for (const w of [-1, 1]) {
+          if (rng() < 0.14) continue;
+          const len = roll(9, 14.5);
+          const reach = w * (1.9 + len / 2);
+          yacht(P(i), p[0] + ux * e - uz * reach, p[2] + uz * e + ux * reach, lv, run + (w * Math.PI) / 2 + roll(-0.03, 0.03), len, rng);
+        }
+        for (let e = -long / 2; e <= long / 2; e += 8) moored.push([p[0] + ux * e, 34, p[2] + uz * e]);
+      }
+    }
+    for (let k = 0, afloat = 0; k < 1600 && afloat < (harbour ? 60 : 10); k++) {
       const i = Math.floor(rng() * n);
       const p = beside(t, i, rng() < 0.5 ? -1 : 1, 12 + rng() ** 1.4 * 260, 0);
       const c = cellOf(p[0], p[2]);
@@ -1313,6 +1343,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const off = new THREE.Color(0.02, 0.003, 0.003);
   return {
     scene, surfaces: mats, map,
+    leafy: (x, z) => grown.some(p => p.tall > 3 && Math.hypot(p.x - x, p.z - z) < 2 + p.tall * 0.5),
     lights(count) {
       red.forEach((m, k) => m.color.copy(k < count ? lit : off));
     },

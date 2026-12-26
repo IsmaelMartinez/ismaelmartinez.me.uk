@@ -143,12 +143,14 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float wide = texture2D(detail, vW.xz * 0.0113).r;
         float tone = 0.62 + 0.42 * fine + 0.34 * (mid - 0.5) + 0.5 * (wide - 0.5);
         float lane = floor(d / 3.7 + 10.0);
-        tone *= 1.0 + 0.09 * (hash(vec2(lane, floor(vRoad.x / 96.0))) - 0.5);
+        // The passes of the paver differ a little, and run into one another over a hand's breadth.
+        float seam = smoothstep(0.86, 1.0, fract(d / 3.7 + 10.0));
+        tone *= 1.0 + 0.05 * (mix(hash(vec2(lane, 3.0)), hash(vec2(lane + 1.0, 3.0)), seam) - 0.5);
         // The stones themselves, seen only from the driver's distance.
         float close = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.006);
         float grain = texture2D(detail, vW.xz * 2.3).b;
         tone *= 1.0 + close * 1.25 * (grain - 0.42);
-        vec3 tar = mix(vec3(0.080, 0.075, 0.073), vec3(0.092, 0.089, 0.088), hash(vec2(lane, floor(vRoad.x / 310.0)))) * tone;
+        vec3 tar = mix(vec3(0.081, 0.077, 0.075), vec3(0.090, 0.087, 0.086), mix(hash(vec2(lane, 9.0)), hash(vec2(lane + 1.0, 9.0)), seam)) * tone;
         // Repairs: squares of newer, darker tarmac, with sealed edges.
         vec2 patchAt = vec2(vRoad.x / 23.0, d / 3.7 + 10.0);
         vec2 patchId = floor(patchAt);
@@ -180,7 +182,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           float along = fract(vRoad.x / 58.0 + float(q) * 0.5);
           float where = vRoad.z + (r0 - 0.5) * 5.0 + (along - 0.5) * (hash(vec2(cellS, 2.0)) - 0.5) * 3.0;
           float pair = min(abs(d - where), abs(d - where - 1.62));
-          skid = max(skid, smoothstep(0.11, 0.05, pair) * step(hash(vec2(cellS, 5.0)), 0.18 + 0.75 * vMore.x) * smoothstep(0.08, 0.2, along) * smoothstep(0.85 - 0.4 * r0, 0.45, along));
+          skid = max(skid, smoothstep(0.14, 0.03, pair) * step(hash(vec2(cellS, 5.0)), 0.18 + 0.75 * vMore.x) * smoothstep(0.08, 0.2, along) * smoothstep(0.85 - 0.4 * r0, 0.45, along));
         }
         tar *= 1.0 - 0.5 * skid * (0.15 + 1.1 * streak);
         // Dust drifts to the edges.
@@ -484,7 +486,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const blades = tuftTexture();
   const focus = new THREE.Vector4(0, 0, 1, 0);
   /** `close`: the short grass round the camera, which takes its colour from the turf it stands in. */
-  const standing = (close: boolean): THREE.MeshStandardMaterial => dress(new THREE.MeshStandardMaterial({ name: close ? 'sward' : 'tufts', map: blades, alphaTest: close ? 0.3 : 0.4, roughness: 0.95, side: THREE.DoubleSide }), s => {
+  const standing = (close: boolean): THREE.MeshStandardMaterial => dress(new THREE.MeshStandardMaterial({ name: close ? 'sward' : 'tufts', map: blades, alphaToCoverage: true, alphaTest: close ? 0.36 : 0.4, roughness: 0.95, side: THREE.DoubleSide }), s => {
     Object.assign(s.uniforms, shared, { focus: { value: focus } });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aTuft; varying float vTone; varying vec3 vAt; varying vec3 vTurf; uniform float time; uniform vec4 focus; uniform sampler2D detail;')
@@ -509,8 +511,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace('#include <map_fragment>', /* glsl */ `
         vec4 leaf = texture2D(map, vMapUv);
         float gDark = 1.0; float gShade = texture2D(gmap, (vAt.xz - gbox.xy) * gbox.zw).b;
-        vec3 turf = mix(vTurf, ${close ? 'vec3(0.215, 0.185, 0.090), vTone * vTone * vTone * 0.38' : 'vec3(0.205, 0.178, 0.084), vTone * vTone * 0.8'}) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
-        diffuseColor = vec4(turf * ${close ? '(0.62 + 0.95 * vMapUv.y)' : '(0.45 + 0.9 * vMapUv.y)'} * (0.7 + 0.6 * leaf.r), leaf.a);`)
+        vec3 turf = mix(vTurf, ${close ? 'vec3(0.215, 0.185, 0.090), vTone * vTone * vTone * 0.2' : 'vec3(0.205, 0.178, 0.084), vTone * vTone * 0.8'}) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
+        diffuseColor = vec4(turf * ${close ? '(0.76 + 0.42 * vMapUv.y)' : '(0.45 + 0.9 * vMapUv.y)'} * (0.7 + 0.6 * leaf.r), leaf.a);`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
     shaded(s);
   });

@@ -1124,8 +1124,8 @@ function contactShadow(): THREE.Texture {
   };
   const X = (m: number): number => 128 + (m / 5.6) * 256;
   const Y = (m: number): number => 64 + (m / 2.9) * 128;
-  for (const x of [-1.2, -0.4, 0.3, 1]) soft(X(x), 64, 50, 38, 0.62);
+  for (const x of [-1.2, -0.4, 0.3, 1]) soft(X(x), 64, 50, 40, 0.74);
   soft(X(2.1), 64, 22, 40, 0.4);
-  for (const [x, z] of [[1.42, 0.86], [1.42, -0.86], [-1.5, 0.8], [-1.5, -0.8]]) soft(X(x), Y(z), 20, 14, 0.9);
+  for (const [x, z] of [[1.42, 0.86], [1.42, -0.86], [-1.5, 0.8], [-1.5, -0.8]]) soft(X(x), Y(z), 21, 15, 0.98);
   return new THREE.CanvasTexture(c);
 }

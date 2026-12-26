@@ -10,9 +10,10 @@
  * compiled to row bitmasks once at module load. The font is uppercase only:
  * `drawText` upper-cases its input, which is also how the accented vowels the
  * Spanish and Catalan strings carry (`É`, `À`, `Ï`, …) find a glyph. Those are
- * composed from a six-row "short" vowel with the accent occupying the top row,
- * so every glyph still fits the same 5x7 cell and no line ever bleeds into the
- * one above it.
+ * composed from a six-row "short" vowel with a two-row accent standing above
+ * the cell, and the empty top row between them: squeezed inside the cell the
+ * accent ran into its letter and could not be read. So a line needs two clear
+ * pixels (times the scale) over it.
  *
  * DOM-free: the module exports pure data plus draw helpers that take a
  * context, so `tests/games/football-render.test.ts` can assert glyph coverage
@@ -57,7 +58,7 @@ const RAW: Record<string, string> = {
   X: '#...#|#...#|.#.#.|..#..|.#.#.|#...#|#...#',
   Y: '#...#|#...#|.#.#.|..#..|..#..|..#..|..#..',
   Z: '#####|....#|...#.|..#..|.#...|#....|#####',
-  '0': '.###.|#...#|#..##|#.#.#|##..#|#...#|.###.',
+  '0': '.###.|#...#|#...#|#...#|#...#|#...#|.###.',
   '1': '..#..|.##..|..#..|..#..|..#..|..#..|.###.',
   '2': '.###.|#...#|....#|...#.|..#..|.#...|#####',
   '3': '#####|...#.|..##.|....#|....#|#...#|.###.',
@@ -97,26 +98,33 @@ const SHORT: Record<string, string> = {
   N: '#...#|##..#|#.#.#|#..##|#...#|#...#'
 };
 
-const ACUTE = '...#.';
-const GRAVE = '.#...';
-const DIAERESIS = '.#.#.';
-const TILDE = '.###.';
+const ACUTE = '...#.|..#..';
+const GRAVE = '.#...|..#..';
+const DIAERESIS = '.....|.#.#.';
+const TILDE = '.##.#|#.##.';
 
-/** Accented capitals: accent row on top, short body below. */
+/** How far an accent stands above the cell. */
+export const MARK_H = 2;
+
+const ACCENTS: Record<string, readonly [body: string, mark: string]> = {
+  À: [SHORT.A, GRAVE],
+  Á: [SHORT.A, ACUTE],
+  È: [SHORT.E, GRAVE],
+  É: [SHORT.E, ACUTE],
+  Ì: [SHORT.I, GRAVE],
+  Í: [SHORT.I, ACUTE],
+  Ï: [SHORT.I, DIAERESIS],
+  Ò: [SHORT.O, GRAVE],
+  Ó: [SHORT.O, ACUTE],
+  Ù: [SHORT.U, GRAVE],
+  Ú: [SHORT.U, ACUTE],
+  Ü: [SHORT.U, DIAERESIS],
+  Ñ: [SHORT.N, TILDE]
+};
+
+/** Accented capitals: a clear row on top, short body below. */
 const ACCENTED: Record<string, string> = {
-  À: `${GRAVE}|${SHORT.A}`,
-  Á: `${ACUTE}|${SHORT.A}`,
-  È: `${GRAVE}|${SHORT.E}`,
-  É: `${ACUTE}|${SHORT.E}`,
-  Ì: `${GRAVE}|${SHORT.I}`,
-  Í: `${ACUTE}|${SHORT.I}`,
-  Ï: `${DIAERESIS}|${SHORT.I}`,
-  Ò: `${GRAVE}|${SHORT.O}`,
-  Ó: `${ACUTE}|${SHORT.O}`,
-  Ù: `${GRAVE}|${SHORT.U}`,
-  Ú: `${ACUTE}|${SHORT.U}`,
-  Ü: `${DIAERESIS}|${SHORT.U}`,
-  Ñ: `${TILDE}|${SHORT.N}`,
+  ...Object.fromEntries(Object.entries(ACCENTS).map(([ch, [body]]) => [ch, `${EMPTY_ROW}|${body}`])),
   // Ç hangs its cedilla off the bottom row instead of taking an accent row.
   Ç: '.###.|#...#|#....|#....|#...#|.###.|..#..'
 };
@@ -154,6 +162,15 @@ export function hasGlyph(ch: string): boolean {
   return normaliseText(ch) in GLYPHS;
 }
 
+const MARKS: Readonly<Record<string, readonly number[]>> = Object.fromEntries(
+  Object.entries(ACCENTS).map(([ch, [, mark]]) => [ch, compile(mark)])
+);
+
+/** One row of a character, counting from its accent at `-MARK_H`. */
+function rowOf(ch: string, row: number): number {
+  return (row < 0 ? MARKS[ch]?.[row + MARK_H] : glyphFor(ch)[row]) ?? 0;
+}
+
 function glyphFor(ch: string): readonly number[] {
   return GLYPHS[ch] ?? GLYPHS[FALLBACK];
 }
@@ -175,6 +192,53 @@ export interface TextOptions {
   outline?: string;
 }
 
+/** Runs of lit pixels: x, y and width, in framebuffer pixels from the glyph's corner. */
+const enlarged = new Map<string, ReadonlyArray<readonly [number, number, number]>>();
+
+/**
+ * A glyph blown up by `scale`, its diagonals cut on the slant: where two lit
+ * squares touch only at a corner, the notch on each side of them is filled in.
+ * Plain squares make a staircase of every K and R.
+ */
+function enlarge(ch: string, scale: number): ReadonlyArray<readonly [number, number, number]> {
+  const key = `${scale}${ch}`;
+  let runs = enlarged.get(key);
+  if (runs) return runs;
+  const on = (col: number, row: number) =>
+    col >= 0 && col < GLYPH_W && (rowOf(ch, row) & (1 << (GLYPH_W - 1 - col))) !== 0;
+  const lit = (x: number, y: number): boolean => {
+    const col = Math.floor(x / scale);
+    const row = Math.floor(y / scale);
+    if (on(col, row)) return true;
+    const px = x - col * scale;
+    const py = y - row * scale;
+    for (const dx of [-1, 1]) {
+      for (const dy of [-1, 1]) {
+        if (!on(col + dx, row) || !on(col, row + dy) || on(col + dx, row + dy)) continue;
+        const across = dx < 0 ? px : scale - 1 - px;
+        const down = dy < 0 ? py : scale - 1 - py;
+        if (across + down < scale - 1) return true;
+      }
+    }
+    return false;
+  };
+  const found: Array<readonly [number, number, number]> = [];
+  for (let y = -MARK_H * scale; y < GLYPH_H * scale; y++) {
+    let start = -1;
+    for (let x = 0; x <= GLYPH_W * scale; x++) {
+      const here = x < GLYPH_W * scale && lit(x, y);
+      if (here && start < 0) start = x;
+      else if (!here && start >= 0) {
+        found.push([start, y, x - start]);
+        start = -1;
+      }
+    }
+  }
+  runs = found;
+  enlarged.set(key, runs);
+  return runs;
+}
+
 /** Draw one pass of the glyph runs; the shadow and outline reuse it. */
 function drawPass(
   ctx: CanvasRenderingContext2D,
@@ -188,18 +252,21 @@ function drawPass(
   const advance = (GLYPH_W + TRACKING) * scale;
   let penX = x;
   for (const ch of text) {
-    const glyph = glyphFor(ch);
-    for (let row = 0; row < GLYPH_H; row++) {
-      const bits = glyph[row];
+    if (scale > 1) {
+      for (const [dx, dy, w] of enlarge(ch, scale)) ctx.fillRect(penX + dx, y + dy, w, 1);
+      penX += advance;
+      continue;
+    }
+    for (let row = -MARK_H; row < GLYPH_H; row++) {
+      const bits = rowOf(ch, row);
       if (!bits) continue;
-      // Batch consecutive lit pixels into one fillRect: a word at scale 3 is
-      // a handful of rects instead of a hundred.
+      // Batch consecutive lit pixels into one fillRect.
       let runStart = -1;
       for (let col = 0; col <= GLYPH_W; col++) {
         const on = col < GLYPH_W && (bits & (1 << (GLYPH_W - 1 - col))) !== 0;
         if (on && runStart < 0) runStart = col;
         else if (!on && runStart >= 0) {
-          ctx.fillRect(penX + runStart * scale, y + row * scale, (col - runStart) * scale, scale);
+          ctx.fillRect(penX + runStart, y + row, col - runStart, 1);
           runStart = -1;
         }
       }

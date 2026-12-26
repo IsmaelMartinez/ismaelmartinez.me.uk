@@ -1842,7 +1842,7 @@ function updateControlled(m: MatchState, dt: number): void {
 
 /**
  * How long a C press keeps the man it picked, in seconds. It is the length of
- * `switchFlash`, so the marker stops flashing at the moment the auto-switcher
+ * `switchFlash`, so the pointer settles at the moment the auto-switcher
  * is allowed to have its say again — the player is told when his pick expires
  * rather than having to time it.
  */

@@ -19,6 +19,7 @@ import { DS, KERB_WIDTH, gapTo, groundY, noise2, wrap, type Track } from '../tra
 import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
 import { fromLine, gateAt, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
+import { quay, yacht } from './harbour';
 import { buildPitLane, createPitSigns } from './pitlane';
 
 export interface World {
@@ -137,7 +138,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const z = z0 + b * GRID;
       let y = t.heightAt(x, z, land.heightAt(x, z));
       const past = who[k] < 0 ? 99 : near[k] - Math.max(t.wallL[who[k]], t.wallR[who[k]]);
-      if (land.sea !== null) y = Math.max(y, land.sea + 0.9);
+      if (land.sea !== null) y = Math.max(y, land.sea + 1.2);
       if (past > 6 && wet(x, z)) {
         const level = land.waterAt(clamp(Math.round((x - land.x0) / land.step), 0, land.nx - 1), clamp(Math.round((z - land.z0) / land.step), 0, land.nz - 1));
         y = Math.min(y, level ?? y) - 2.2;
@@ -152,6 +153,45 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         const at = fromLine(t, i * DS);
         if (side * pits > 0 && at > L.off - 8 && at < L.on + 8 && near[k] < Math.max(outerAt(t, at), at > -180 && at < 118 ? wall + 25 : 0) + GRID * 0.7) drop[k] = Math.max(drop[k], 0.8);
       }
+    }
+  }
+  /** How far a place is behind the barriers of the nearest piece of road. */
+  const behind = (x: number, z: number): number => {
+    const u = clamp((x - x0) / GRID, 0, nx - 1.001);
+    const v = clamp((z - z0) / GRID, 0, nz - 1.001);
+    const k = Math.floor(v) * nx + Math.floor(u);
+    const [p, q] = [u % 1, v % 1];
+    const i = who[Math.round(v) * nx + Math.round(u)];
+    return i < 0 ? 99 : (near[k] * (1 - p) + near[k + 1] * p) * (1 - q) + (near[k + nx] * (1 - p) + near[k + nx + 1] * p) * q - Math.max(t.wallL[i], t.wallR[i]);
+  };
+  const levelAt = (x: number, z: number): number | null => land.waterAt(clamp(Math.round((x - land.x0) / land.step), 0, land.nx - 1), clamp(Math.round((z - land.z0) / land.step), 0, land.nz - 1)) ?? land.sea;
+  // Where two pieces of road at different heights share the ground between them it would fold like a tent: let it settle into a slope.
+  {
+    const still = new Uint8Array(nx * nz);
+    for (let k = 0; k < still.length; k++) {
+      const [x, z] = [x0 + (k % nx) * GRID, z0 + Math.floor(k / nx) * GRID];
+      still[k] = who[k] < 0 || near[k] - Math.max(t.wallL[who[k]], t.wallR[who[k]]) < GRID * 1.1 || wet(x, z) ? 1 : 0;
+    }
+    for (let round = 0; round < 6; round++) {
+      const was = h.slice();
+      for (let b = 1; b < nz - 1; b++) for (let a = 1; a < nx - 1; a++) {
+        const k = b * nx + a;
+        if (still[k]) continue;
+        const mean = (was[k - 1] + was[k + 1] + was[k - nx] + was[k + nx]) / 4;
+        h[k] += (mean - was[k]) * 0.6 * clamp(1.6 - near[k] / 110, 0, 1);
+      }
+    }
+  }
+  // A town meets its water at a quay (`harbour.ts`), so the ground itself stops short of the edge.
+  if (def.street) {
+    const was = h.slice();
+    for (let b = 1; b < nz - 1; b++) for (let a = 1; a < nx - 1; a++) {
+      const k = b * nx + a;
+      const [x, z] = [x0 + a * GRID, z0 + b * GRID];
+      if (wet(x, z) || behind(x, z) < 6) continue;
+      const by = [k - 1, k + 1, k - nx, k + nx, k - nx - 1, k - nx + 1, k + nx - 1, k + nx + 1].some(q => wet(x0 + (q % nx) * GRID, z0 + Math.floor(q / nx) * GRID) && behind(x0 + (q % nx) * GRID, z0 + Math.floor(q / nx) * GRID) > 6);
+      const sea = levelAt(x, z);
+      if (by && sea !== null && was[k] < sea + 5) h[k] = sea - 2;
     }
   }
   const landAt = (x: number, z: number): number => {
@@ -1031,7 +1071,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   // Boats: a harbour full of them at Monaco, a few wherever else there is water enough.
   {
     const harbour = riviera(def.street);
-    for (let k = 0, afloat = 0; k < 900 && afloat < (harbour ? 110 : 10); k++) {
+    const moored: V3[] = [];
+    for (let k = 0, afloat = 0; k < 1600 && afloat < (harbour ? 110 : 10); k++) {
       const i = Math.floor(rng() * n);
       const p = beside(t, i, rng() < 0.5 ? -1 : 1, 12 + rng() ** 1.4 * 260, 0);
       const c = cellOf(p[0], p[2]);
@@ -1039,30 +1080,19 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const lv = land.waterAt(clamp(Math.round((p[0] - land.x0) / land.step), 0, land.nx - 1), clamp(Math.round((p[2] - land.z0) / land.step), 0, land.nz - 1));
       if (lv === null) continue;
       const level = lv;
+      const len = harbour ? 8 + 20 * rng() ** 1.6 : roll(5, 9);
+      if (!clear(p[0], p[2], len * 0.7) || moored.some(m => Math.hypot(m[0] - p[0], m[2] - p[2]) < (m[1] + len) * 0.5)) continue;
       afloat++;
-      const len = harbour ? roll(9, 26) : roll(5, 9);
-      if (!clear(p[0], p[2], len * 0.7)) continue;
-      const a = heading(i) + (rng() < 0.7 ? Math.PI / 2 : roll(0, 6));
-      const soup = P(i);
-      const w = len * 0.24;
-      const deck = level + len * 0.075;
-      const at = (l: number, b: number, y: number): V3 => [p[0] + Math.cos(a) * l * len - Math.sin(a) * b * w, y, p[2] + Math.sin(a) * l * len + Math.cos(a) * b * w];
-      const hull: [number, number][] = [[-0.5, 0.42], [-0.1, 0.5], [0.22, 0.42], [0.42, 0.18], [0.54, 0]];
-      const paint: V3 = rng() < 0.8 ? [0.82, 0.82, 0.8] : [0.03, 0.06, 0.16];
-      for (let q = 0; q < 4; q++) {
-        for (const b of [-1, 1]) {
-          const [l0, w0] = hull[q];
-          const [l1, w1] = hull[q + 1];
-          soup.quad(at(l0, b * w0 * 0.8, level - 0.4), at(l1 * 0.94, b * w1 * 0.7, level - 0.4), at(l1, b * w1, deck + l1 * 0.6), at(l0, b * w0, deck), paint, 0.25);
-          soup.quad(at(l0, 0, deck), at(l1, 0, deck + l1 * 0.6), at(l1, b * w1, deck + l1 * 0.6), at(l0, b * w0, deck), [0.5, 0.36, 0.22], 0.6);
-        }
-      }
-      soup.quad(at(-0.5, -0.4, level - 0.4), at(-0.5, 0.4, level - 0.4), at(-0.5, 0.42, deck), at(-0.5, -0.42, deck), paint, 0.25);
-      const cab = at(-0.12, 0, deck);
-      soup.box(cab[0], deck, cab[2], a, len * 0.46, len * 0.055, w * 0.66, [0.85, 0.85, 0.83], 0.3);
-      soup.box(cab[0], deck + len * 0.055, cab[2], a, len * 0.4, len * 0.03, w * 0.62, GLASS.color, 0.08, 0.4);
-      soup.box(cab[0], deck + len * 0.085, cab[2], a, len * 0.36, len * 0.02, w * 0.7, [0.85, 0.85, 0.83], 0.3);
-      if (rng() < 0.35) soup.pole(cab[0], deck, cab[2], 0.07, len * 1.15, WHITE.color, 0.4, 0.3, 5);
+      moored.push([p[0], len, p[2]]);
+      // Boats at anchor all lie to the same wind.
+      const a = harbour ? 0.7 + (rng() < 0.12 ? Math.PI : 0) + roll(-0.22, 0.22) : heading(i) + (rng() < 0.7 ? Math.PI / 2 : roll(0, 6));
+      yacht(P(i), p[0], p[2], level, a, len, rng);
+    }
+    if (street) {
+      quay([x0, z0, x0 + (nx - 1) * GRID, z0 + (nz - 1) * GRID], 5, (x, z) => behind(x, z) > 1.5 && wet(x, z), (x, z) => behind(x, z) > 0.5, levelAt, (x, z) => {
+        const c = cellOf(x, z);
+        return P(c >= 0 && who[c] >= 0 ? who[c] : 0);
+      });
     }
   }
 
@@ -1122,6 +1152,11 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       if (kind === COVER.water || kind === COVER.paved) continue;
       // Woods where the woods are, thick at the edge the driver sees; a garden tree here and there in town.
       const thick = kind === COVER.wood ? (out < 70 ? 0.95 : out < 140 ? 0.6 : 0.32) : kind === COVER.scrub ? 0.12 : kind === COVER.town ? 0.05 : kind === COVER.yard || kind === COVER.field ? 0.008 : out < 90 ? 0.02 + def.forest * 0.05 : 0.012;
+      const slopes = def.street === 'riviera' && Math.hypot(landAt(qx + 5, qz) - landAt(qx - 5, qz), landAt(qx, qz + 5) - landAt(qx, qz - 5)) > 4.2;
+      if (slopes && rng() < 0.62) {
+        if (clear(qx, qz, 2.5)) plant(qx, qz, rng() < 0.5 ? 'shrub' : wild(qx, qz), roll(0.55, 0.85));
+        continue;
+      }
       const want = thick * (0.35 + 0.65 * quality.trees);
       const die = rng();
       if (die > want) {

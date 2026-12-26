@@ -307,8 +307,11 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         col = mix(col, cv.rgb * cv.rgb * (0.62 + 0.75 * blade * (1.0 - far) + 0.36 * far + 0.5 * (tuft - 0.5)), cv.a);
         vec3 grit = mix(vec3(0.235, 0.190, 0.135), vec3(0.335, 0.285, 0.215), clamp(patch_ * 1.5 - 0.25, 0.0, 1.0)) * (0.22 + 1.3 * stones) * (0.80 + 0.4 * field);
         // Raked, and rutted where someone went through it.
-        float rake = sin(dot(vW.xz, vec2(0.8, 0.6)) * 11.0 + tuft * 5.0);
-        grit *= 1.0 + 0.24 * rake * (0.4 + blade) * (1.0 - smoothstep(25.0, 90.0, vViewPosition.z));
+        float turn_ = 6.28 * floor(texture2D(detail, vW.xz * 0.0021).g * 7.0) / 7.0;
+        float rake = sin(dot(vW.xz, vec2(cos(turn_), sin(turn_))) * 9.0 + tuft * 9.0 + patch_ * 14.0);
+        grit *= 1.0 + 0.15 * rake * smoothstep(0.3, 0.7, field + 0.5 * tuft) * (1.0 - smoothstep(12.0, 48.0, vViewPosition.z));
+        // Darker where it was turned over last, seen from any distance.
+        grit *= 0.80 + 0.40 * smoothstep(0.35, 0.65, texture2D(detail, vW.zx * vec2(0.031, 0.012)).g);
         grit = mix(grit, vec3(0.115, 0.085, 0.058) * (0.5 + stones), smoothstep(0.56, 0.70, tuft * 0.55 + blade * 0.5) * 0.4);
         grit *= 1.0 - 0.3 * smoothstep(0.62, 0.72, tuft);
         float gv = smoothstep(0.34, 0.60, sh.r + (tuft - 0.5) * 0.35 + (blade - 0.5) * 0.2);
@@ -330,7 +333,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           float mortar = max(smoothstep(0.45, 0.49, f.x), smoothstep(0.42, 0.48, f.y)) * fade;
           vec3 stone = vec3(0.34, 0.30, 0.235) * (0.62 + 0.62 * rough1 + 0.7 * (rough2 - 0.5)) * (1.0 + 0.34 * (hash(floor(course)) - 0.5) * fade);
           stone *= 1.0 - 0.5 * mortar;
-          stone = mix(stone, vec3(0.075, 0.095, 0.035) * (0.5 + rough1), smoothstep(0.60, 0.74, rough2) * 0.8);` : /* glsl */ `
+          stone = mix(stone, vec3(0.10, 0.105, 0.05) * (0.5 + rough1), smoothstep(${def.street === 'riviera' ? '0.36, 0.78' : '0.60, 0.74'}, rough2) * 0.85);` : /* glsl */ `
           vec3 stone = mix(vec3(0.20, 0.165, 0.115), turf * 1.1, smoothstep(0.42, 0.6, rough2)) * (0.55 + 0.9 * rough1);`}
           col = mix(col, stone, steep);
           tv *= 1.0 - steep;

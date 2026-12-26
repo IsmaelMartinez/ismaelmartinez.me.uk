@@ -103,7 +103,15 @@ export function countryside(s: Site): void {
     if (inside(lat, x, z, -40)) y = Math.min(y, land.heightAt(x, z)) - 9;
     const n = noise2(x / 520 + 5, z / 520);
     const m = clamp(n * 1.7 - 0.95 + wood * 1.2, 0, 1);
-    const u = clamp(noise2(x / 900 + 11, z / 900) * 1.5 - 0.95 + town, 0, 1);
+    let u = clamp(noise2(x / 900 + 11, z / 900) * 1.5 - 0.95 + town, 0, 1);
+    if (t.def.street === 'riviera') {
+      // Over the town the mountain is limestone, with pine and scrub wherever it can hold.
+      const up = clamp((y - (land.sea ?? 0) - 90) / 160, 0, 1);
+      const bare = clamp(noise2(x / 150, z / 150 + y / 60) * 2.4 - 0.95, 0, 1);
+      u *= 1 - up;
+      const hill = mix([0.05, 0.062, 0.03], [0.27, 0.25, 0.215], bare * (0.35 + 0.65 * up));
+      return { y, c: mix(hill, [0.15, 0.142, 0.13], u * 0.6) };
+    }
     return { y, c: mix(mix(turf(x, z), [0.026, 0.04, 0.018], m), [0.15, 0.142, 0.13], u * 0.75) };
   }, (x, z) => inside(lat, x, z, 100)), s.mats.far, false, false);
 
@@ -122,7 +130,7 @@ export function countryside(s: Site): void {
       const z = cz + Math.sin(a) * r;
       if (inside(lat, x, z, -20)) continue;
       const y = land.farAt(x, z);
-      if (land.sea !== null && y < land.sea + 4) continue;
+      if (land.sea !== null && (y < land.sea + 4 || (t.def.street === 'riviera' && y > land.sea + 110 + 120 * s.rng()))) continue;
       const high = noise2(x / 600, z / 600) > 0.66 && s.rng() < 0.3;
       const v = 0.42 + 0.3 * s.rng();
       const turn = s.rng() * 1.5;

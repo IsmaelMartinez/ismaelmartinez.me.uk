@@ -38,7 +38,7 @@ SPECIES = {
     'beech': dict(h=24, w=6.6, base=.20, top=.86, line=egg, limbs=34, ang=(72, 26), rise=.10, wild=.14, bough=.95, spray=1.9, gap=.56, tile=(4, 5), bark='smooth', girth=.36, flat=.7, gaps=.18),
     'birch': dict(h=16, w=3.1, base=.24, top=.95, line=egg, limbs=38, ang=(58, 24), rise=.05, wild=.16, bough=2.0, spray=1.4, gap=.42, tile=(6,), bark='birch', girth=.14, sag=.75, gaps=.24),
     'poplar': dict(h=25, w=2.1, base=.06, top=.96, line=column, limbs=62, ang=(34, 16), rise=.35, wild=.08, bough=1.0, spray=1.5, gap=.52, tile=(7,), bark='rough', girth=.32, sag=-.7, gaps=.08),
-    'willow': dict(h=12.5, w=6.4, base=.26, top=.5, line=dome, limbs=20, ang=(56, 14), rise=.10, wild=.20, bough=1.1, spray=2.3, gap=.42, tile=(8,), bark='rough', girth=.42, sag=1.5, trail=2.6, gaps=.12),
+    'willow': dict(h=12.5, w=5.6, base=.24, top=.5, line=dome, limbs=22, ang=(62, 12), rise=.10, wild=.20, bough=1.3, spray=1.35, gap=.62, tile=(8,), bark='rough', girth=.42, sag=1.1, trail=1.05, gaps=.14),
     'umbrella': dict(h=15, w=6.4, base=.70, top=.80, line=table, limbs=20, ang=(62, 40), rise=.05, wild=.16, bough=1.15, spray=1.25, gap=.42, tile=(18,), bark='red', girth=.29, sag=-.35, gaps=.10, crown=1.0),
     'cypress': dict(h=16, w=1.25, base=.03, top=.97, line=column, limbs=74, ang=(26, 14), rise=.4, wild=.06, bough=.9, spray=1.15, gap=.42, tile=(15,), bark='rough', girth=.18, sag=-.9, gaps=.03),
     'holm': dict(h=9.5, w=5.0, base=.18, top=.5, line=dome, limbs=17, ang=(72, 26), rise=.12, wild=.24, bough=1.2, spray=1.15, gap=.36, tile=(9,), bark='rough', girth=.27, gaps=.12),
@@ -133,7 +133,9 @@ def grow(name, seed):
                 b = norm(d * .72 + norm(lat) * .85); size = (long * (1.02 - f) * .62 + s['spray'] * .42) * rng.uniform(.75, 1.15); bough(q, b, min(size, W * .55), r * (1 - .7 * f) * .5, last, az, size < 1.3)
         leaf(q, d, norm(q - centre), 1.1)
         if s.get('trail'):  # curtains
-            for _ in range(7): a = q + rng.normal(0, .5, 3); leaf(a, np.array([0, -1.0, 0]), out); leaf(a - [0, s['trail'] * .7, 0], np.array([0, -1.0, 0]), out)
+            for _ in range(9):
+                a = q + rng.normal(0, .8, 3) * [1, .5, 1]
+                for j in range(int(rng.integers(3, 1 + max(4, min(8, int((a[1] - 1.2) / s['trail'])))))): leaf(a - [0, s['trail'] * j, 0], np.array([0, -1.0, 0]) + out * .12, out, .9)
     q, d = stem[-1][0], norm(np.array([rng.normal(0, .1), 1, rng.normal(0, .1)]))
     leaf(q, d, np.array([0, 1.0, 0])); leaf(q, d + side_of(d, 1) * .5, np.array([0, 1.0, 0]))
     t.cards = [c for c in t.cards if c[1] > .5 or H < 4]

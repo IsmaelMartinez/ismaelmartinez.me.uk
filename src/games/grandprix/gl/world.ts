@@ -16,7 +16,7 @@ import { createBoards, createFence, hoardingUv, signUv, stripUv, HOARDINGS, STRI
 import { createGrove, type GroveQuality, type Planted } from './trees';
 import { createSurfaces, type GroundMap, type Surfaces } from './materials';
 import { clamp, seededRng } from '../../engine/math';
-import { DS, KERB_WIDTH, gapTo, groundY, locate, noise2, surfaceAt, wrap, type Place, type Track } from '../track';
+import { BELT, DS, KERB_WIDTH, gapTo, groundY, locate, noise2, surfaceAt, wrap, type Place, type Track } from '../track';
 import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
 import { fromLine, gateAt, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
@@ -713,8 +713,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     railShape.push([0.1, y - 0.15], [-0.02, y - 0.13], [-0.02, y - 0.05], [0.06, y], [-0.02, y + 0.05], [-0.02, y + 0.13], [0.1, y + 0.15]);
   }
   for (const side of [-1, 1] as const) {
-    const trap = side < 0 ? t.trapL : t.trapR;
-    const wall = side < 0 ? t.wallL : t.wallR;
+    const stood = side < 0 ? t.beltL : t.beltR;
     for (let i = 0; i < n; i += 2) {
       // The pit wall is `pitlane.ts`'s.
       if (side === pits && (gateAt(t, i) || (fromLine(t, i * DS) > Math.max(L.lane, L.in) + 2 && fromLine(t, i * DS) < L.out - 8))) continue;
@@ -730,7 +729,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         P(i).box(p[0], p[1], p[2], Math.atan2(t.tz[i], t.tx[i]), 0.12, 1.42, 0.12, STEEL_DARK.color, 0.5, 0.6);
       }
       // Stacked tyres where a car would arrive fastest.
-      if (trap[i] && wall[i] - half > 8) {
+      if (Math.min(stood[i], stood[wrap(i + 1, n)]) > BELT - 0.01) {
         const belt = Math.floor(i / 4) % 2 ? [0.62, 0.05, 0.04] : [0.68, 0.68, 0.65];
         for (let q = 0; q < 5; q++) {
           const at = i + (q * 2) / 5;

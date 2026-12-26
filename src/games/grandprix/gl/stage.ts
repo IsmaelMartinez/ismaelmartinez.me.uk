@@ -5,7 +5,7 @@ import { createSky, type SkyRig } from './sky';
 import { createWorld, type World } from './world';
 import { createFleet, type Fleet } from './cars';
 import { loadLand } from './land';
-import { createCrews, type Crews } from './crew';
+import { createCrews, type BoardWords, type Crews } from './crew';
 import { createFx, type Fx } from './fx';
 import { createRear, REAR_ASPECT } from './mirror';
 import { createShine } from './shine';
@@ -39,7 +39,7 @@ export interface Stage {
   dispose(): void;
 }
 
-export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: Quality): Stage {
+export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: Quality, words?: BoardWords): Stage {
   const q = LEVELS[quality];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.toneMapping = THREE.NoToneMapping;
@@ -61,7 +61,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       scene.remove(crews.group);
       crews.dispose();
     }
-    crews = createCrews(t, stage.fleet!, assets.figure, entries[player].team, player);
+    crews = createCrews(t, stage.fleet!, assets.figure, entries[player].team, player, words);
     scene.add(crews.group);
   };
   let track: Track | null = null;
@@ -165,7 +165,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
       stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot);
       stage.fleet.views[player].head.visible = !rig.seated(me);
-      stage.fx.update(cars, player, dt, rig.camera, o.aid);
+      stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me));
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
       const step = 92 / q.shadow;
       const u = spot.dot(across);
@@ -191,7 +191,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       }
       const half = width > height ? 0.15 : 0.29;
       const tall = (half * width) / REAR_ASPECT / height;
-      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
+      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, seated: rig.seated(me), glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
       calm += dt;
       // The first moments after a load are never typical, and one long frame is a hitch, not a slow machine: it is held down to where it takes several to count.
       if (dt > 0 && calm > 2) {

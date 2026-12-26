@@ -663,7 +663,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const fresh = h('canvas', { tabindex: '-1', 'aria-hidden': 'true' });
     canvas.replaceWith(fresh);
     canvas = fresh;
-    stage = createStage(canvas, assets, settings.quality);
+    stage = createStage(canvas, assets, settings.quality, { hold: T.boardHold, go: T.boardGo });
     fit();
     const entries = run ? run.s.cars.map(c => c.entry) : entriesOf(newCareer());
     void stage.load(track, entries, Math.max(0, entries.findIndex(e => e.player))).then(() => {
@@ -856,7 +856,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     try {
       assets = await loadAssets((done, total) => l.set(done / total));
       if (gone) return;
-      stage = createStage(canvas, assets, settings.quality);
+      stage = createStage(canvas, assets, settings.quality, { hold: T.boardHold, go: T.boardGo });
       fit();
       await home();
       last = performance.now();

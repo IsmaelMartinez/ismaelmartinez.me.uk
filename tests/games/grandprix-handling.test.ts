@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASE, newBody, newFooting, profileTime, scaleSpec, slipFor, stepBody, tyreCurve, WET_GRIP, type Body, type DriveInput, type Footing, type Four } from '../../src/games/grandprix/car';
-import { buildTrack, surfaceAt } from '../../src/games/grandprix/track';
+import { BELT, buildTrack, surfaceAt } from '../../src/games/grandprix/track';
 import { createSession, putOnTrack, tickSession, type Session } from '../../src/games/grandprix/race';
 import { PLAYER } from '../../src/games/grandprix/teams';
 import { loadSettings } from '../../src/games/grandprix/records';
@@ -135,6 +135,31 @@ describe('soil on the tyres', () => {
     expect(me.soil[out]).toBeGreaterThan(0.4);
     roll(600, 0);
     expect(me.soil[out]).toBeLessThan(0.05);
+  });
+});
+
+describe('the tyre walls', () => {
+  // The four corners of the car as it is drawn: length ahead of the middle, and half as wide.
+  const CORNERS = [[2.4, 0.8], [1.74, 1], [-1.84, 1], [-2.41, 0.51]].flatMap(([a, w]) => [[a, w], [a, -w]]);
+  it.each([0, 0.3, 0.9, 1.5])('stop the car at the tyres and not at the rail behind them, turned %s into them', turn => {
+    const t = buildTrack('monza');
+    // Where they stand in a straight row for a while.
+    const at = Array.from({ length: t.n }, (_, i) => i).find(i => [0, 5, 10, 15, 20].every(q => t.beltL[(i + q) % t.n] > BELT - 0.01 && Math.abs(t.wallL[(i + q) % t.n] - t.wallL[i]) < 0.1))!;
+    const s = createSession(t, { mode: 'trial', laps: 9, entries: [{ driver: PLAYER, team: 'albion', player: true }], difficulty: 'rookie', seed: 1 });
+    const c = s.cars[0];
+    putOnTrack(t, c, at * 2 + 2, 3.6 - t.wallL[at]);
+    c.a -= turn;
+    c.vx = 24;
+    c.vy = turn < 0.5 ? -8 : 0;
+    let hit = false;
+    for (let k = 0; k < 90; k++) {
+      if (tickSession(s, { steer: 0, throttle: 0, brake: 0, boost: false }, DT).some(e => e.type === 'hit' && e.wall)) hit = true;
+      const i = c.place.i;
+      if (t.beltL[i] < BELT - 0.01) break;
+      const lean = Math.atan2(t.tz[i], t.tx[i]) - c.a;
+      for (const [a, w] of CORNERS) expect(a * Math.sin(lean) + w * Math.cos(lean) - c.place.d).toBeLessThan(t.wallL[i] - BELT + 0.15);
+    }
+    expect(hit).toBe(true);
   });
 });
 

@@ -509,6 +509,16 @@ function stand(s: Session, c: Racer, laid: boolean, dt: number): void {
   footing.help = s.steady;
 }
 
+/** The car seen from above: front wing, front wheels, rear wheels, rear wing. Ahead of its middle, and half as wide. */
+const PLAN = [[2.4, 0.8], [1.74, 1], [-1.84, 1], [-2.41, 0.51]] as const;
+/** How far the car reaches towards a wall it is turned `a` into. */
+export function reachOf(a: number): number {
+  const [sin, cos] = [Math.sin(a), Math.abs(Math.cos(a))];
+  let far = 0;
+  for (const [ahead, half] of PLAN) far = Math.max(far, ahead * sin + half * cos);
+  return far;
+}
+
 function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEvent[]): void {
   const t = s.track;
   const c = s.cars[s.player];
@@ -571,7 +581,9 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
 
   // Walls: slide along them, losing what was driven into them.
   const left = c.place.d < 0;
-  let wall = sampleAt(t, left ? t.wallL : t.wallR, c.place.s) - CAR_HALF - 0.1;
+  const belt = sampleAt(t, left ? t.beltL : t.beltR, c.place.s);
+  const turned = (c.a - Math.atan2(t.tz[c.place.i], t.tx[c.place.i])) * (left ? -1 : 1);
+  let wall = sampleAt(t, left ? t.wallL : t.wallR, c.place.s) - belt - reachOf(turned) - 0.05;
   /** The pit wall seen from the lane: on the other side of the car. */
   let back = false;
   const v = fromLine(t, c.place.s);
@@ -610,9 +622,12 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
     /** How squarely the car faces the wall: which end takes the blow. */
     const nose = cos * nx + sin * nz;
     if (into > 0) {
-      const keep = clamp(1 - into * 0.028, 0.35, 1);
-      wx = (wx - nx * into * 1.22) * keep;
-      wz = (wz - nz * into * 1.22) * keep;
+      // Tyres give: they take more of the speed than steel does, and hurt the car less for it.
+      const soft = !back && belt > 0.5;
+      const keep = clamp(1 - into * (soft ? 0.036 : 0.028), 0.35, 1);
+      const spring = soft ? 1.12 : 1.22;
+      wx = (wx - nx * into * spring) * keep;
+      wz = (wz - nz * into * spring) * keep;
       // Turn the nose along the wall, or the car would push itself back in.
       const along = Math.atan2(t.tz[i], t.tx[i]);
       const turn = Math.atan2(Math.sin(along - c.a), Math.cos(along - c.a));
@@ -621,9 +636,10 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
       const s2 = Math.sin(c.a);
       c.vx = c2 * wx + s2 * wz;
       c.vy = -s2 * wx + c2 * wz;
-      c.r *= 0.3;
+      // Rubber holds on to the car and takes the turn out of it.
+      c.r *= !back && belt > 0.5 ? 0.1 : 0.3;
       if (into > 1.2) {
-        const force = clamp(into / 18, 0.05, 1);
+        const force = clamp((into / 18) * (soft ? 0.7 : 1), 0.05, 1);
         events.push({ type: 'hit', force, wall: true });
         wound(s, s.player, nose > 0.1 ? 0.9 : nose < -0.1 ? -0.9 : 0, side, force, events);
       }

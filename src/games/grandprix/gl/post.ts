@@ -45,7 +45,7 @@ varying vec2 vUv;
 uniform sampler2D map; uniform sampler2D depth; uniform sampler2D bloom; uniform sampler2D shafts;
 uniform mat4 back; uniform float blur; uniform vec3 sunColor; uniform vec2 grade; uniform float exposure;
 uniform float time; uniform vec2 res; uniform float flash; uniform float rush; uniform float wet; uniform float fade;
-uniform sampler2D rear; uniform vec4 glass; uniform float close;
+uniform sampler2D rear; uniform vec4 glass; uniform float close; uniform sampler2D lens;
 vec3 film(vec3 x) {
   // Narkowicz's fit of the ACES curve, with the shoulder eased for skies.
   x *= 0.78;
@@ -53,27 +53,22 @@ vec3 film(vec3 x) {
 }
 void main() {
   vec2 uv = vUv;
-  float drop = 0.0;
-  // Beads of rain on the lens.
+  float drop = 0.0, inside = 0.0;
   if (wet > 0.5) {
-    vec2 wide = vec2(res.x / res.y, 1.0) * 8.0;
-    vec2 g = uv * wide;
-    vec2 id = floor(g);
-    float r = fract(sin(dot(id, vec2(41.7, 289.3))) * 9571.7);
-    float life = fract(time * 0.19 + r * 7.0);
-    vec2 c = fract(g) - vec2(0.3 + 0.4 * fract(r * 31.0), 0.3 + 0.4 * fract(r * 57.0) + rush * life * 0.25);
-    float size = mix(0.045, 0.15, pow(fract(r * 173.0), 2.0));
-    c.y *= 0.86;
-    float q = length(c) / size;
-    float bead = smoothstep(1.0, 0.86, q) * step(0.88, r) * smoothstep(1.0, 0.8, life) * smoothstep(0.0, 0.03, life);
-    // Each is a little lens: the whole view stands on its head in it, bright below and dark round the rim.
-    uv = clamp(uv - c / wide * bead * 7.0, 0.002, 0.998);
-    drop = bead * (0.55 * smoothstep(0.6, 1.0, q) + 0.3 * c.y / size - 0.12);
+    vec4 bead = texture2D(lens, vUv);
+    uv = clamp(uv + bead.xy * vec2(res.y / res.x, 1.0), 0.002, 0.998);
+    drop = bead.z; inside = smoothstep(0.02, 0.3, bead.w);
   }
   vec4 here = texture2D(map, uv);
+  if (inside > 0.0) {
+    // A whole view in a few pixels: read across all that each of them covers, or it sparkles.
+    vec2 a = clamp(dFdx(uv), -0.02, 0.02), b = clamp(dFdy(uv), -0.02, 0.02); vec3 sum = vec3(0.0);
+    for (int i = 0; i < 16; i++) sum += min(texture2D(map, clamp(uv + a * (float(i % 4) - 1.5) * 0.3 + b * (float(i / 4) - 1.5) * 0.3, 0.002, 0.998)).rgb, vec3(4.0));
+    here.rgb = mix(here.rgb, sum / 16.0, inside);
+  }
   float z = texture2D(depth, uv).r;
   vec4 p = back * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
-  vec2 v = (uv - (p.xy / p.w * 0.5 + 0.5)) * blur * smoothstep(0.02, 0.6, here.a);
+  vec2 v = (uv - (p.xy / p.w * 0.5 + 0.5)) * blur * (1.0 - inside) * smoothstep(0.02, 0.6, here.a);
   float l = length(v);
   v *= min(1.0, 0.024 / max(l, 1e-5));
   vec3 col = here.rgb; float w = 1.0;
@@ -114,9 +109,124 @@ void main() {
   gl_FragColor = vec4(col * fade, 1.0);
 }`;
 
+/** How many can be on the lens at once. */
+const BEADS = 110;
+
+/**
+ * Rain on the lens. Every drop is its own: it lands somewhere new, sits while the car is slow, and as the wind rises runs
+ * out from the middle with a tail behind it until it has spent itself. Drawn small, as how far each part of the picture is
+ * bent (xy, in screen heights) and darkened (z), which the last pass reads once.
+ */
+function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspect: number, seated: boolean): void; clear(): void; dispose(): void } {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 2, 1, 3]);
+  const lot = (): THREE.InstancedBufferAttribute => new THREE.InstancedBufferAttribute(new Float32Array(BEADS * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const [spot, form] = [lot(), lot()];
+  g.setAttribute('aSpot', spot);
+  g.setAttribute('aForm', form);
+  g.instanceCount = 0;
+  const look = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, uniforms: { aspect: { value: 1 } },
+    // aSpot: where, and which way it runs. aForm: radius, how many radii of tail, which drop, how much of it is left.
+    vertexShader: /* glsl */ `attribute vec4 aSpot; attribute vec4 aForm; uniform float aspect; varying vec2 vQ; varying vec4 vForm; varying vec2 vWay;
+      void main() {
+        vQ = vec2(position.x > 0.0 ? 1.2 : -1.2 - aForm.y, position.y * 1.2); vForm = aForm; vWay = aSpot.zw;
+        vec2 p = (vWay * vQ.x + vec2(-vWay.y, vWay.x) * vQ.y) * aForm.x;
+        gl_Position = vec4((aSpot.xy + p / vec2(aspect, 1.0)) * 2.0 - 1.0, 0.0, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `varying vec2 vQ; varying vec4 vForm; varying vec2 vWay;
+      void main() {
+        // No drop is round: surface tension pulls each its own way.
+        float turn = atan(vQ.y, vQ.x), s = vForm.z;
+        float r = length(vQ) / (1.0 + 0.07 * sin(turn * 2.0 + s) + 0.05 * sin(turn * 3.0 + s * 2.3));
+        float along = clamp(-vQ.x / (1.0 + vForm.y), 0.0, 1.0), wide = 0.86 * pow(1.0 - along, 0.55) * (1.0 + 0.10 * sin(vQ.x * 2.3 + s));
+        float tail = vForm.y > 0.05 && vQ.x < 0.0 ? abs(vQ.y) / max(wide, 0.02) : 9.0;
+        r = min(r, tail);
+        float cover = smoothstep(1.0, 0.74, r) * vForm.w * (tail < 1.0 ? mix(1.0, 0.45, along) : 1.0);
+        if (cover < 0.004) discard;
+        vec2 q = vec2(max(vQ.x, -1.0), vQ.y);
+        vec2 up = vWay * q.x + vec2(-vWay.y, vWay.x) * q.y;
+        // A little lens: the whole view stands on its head in it, bright below and dark round the rim.
+        float shade = 0.42 * smoothstep(0.45, 1.0, r) + 0.24 * up.y - 0.10;
+        gl_FragColor = vec4(-up * vForm.x * 5.0, shade, cover);
+      }`
+  });
+  const mesh = new THREE.Mesh(g, look);
+  mesh.frustumCulled = false;
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  interface Drop { x: number; y: number; r: number; age: number; last: number; seed: number; hold: number; speed: number; way: [number, number] }
+  let drops: Drop[] = [];
+  let due = 0;
+  let sat = false;
+  let fresh = true;
+  const land = (seat: boolean): Drop => {
+    // Mostly fine spatter, and now and then a fat one. From the seat they are on the visor, and only over the road and sky.
+    const fat = Math.random() < 0.3;
+    return {
+      x: Math.random(), y: seat ? 0.62 + Math.random() * 0.4 : Math.random(), r: fat ? 0.009 + Math.random() ** 2 * 0.013 : 0.0022 + Math.random() * 0.0042,
+      age: 0, last: fat ? 2 + Math.random() * 3 : 1 + Math.random() * 2.4, seed: Math.random() * 40, hold: Math.random() * 0.7, speed: 0, way: [0, -1]
+    };
+  };
+  return {
+    mesh: scene,
+    step(dt, rush, aspect, seated) {
+      if (seated !== sat) fresh = true;
+      sat = seated;
+      const rate = 13 + 14 * rush;
+      if (fresh) {
+        // A lens that has been out in it for a while, not one just wiped.
+        drops = Array.from({ length: 30 }, () => {
+          const d = land(seated);
+          d.age = Math.random() * d.last * 0.7;
+          return d;
+        });
+        due = 0;
+        fresh = false;
+      }
+      for (due += dt * rate; due > 1; due--) if (drops.length < BEADS) drops.push(land(seated));
+      const [mx, my] = [0.5, seated ? 0.3 : 0.44];
+      let n = 0;
+      drops = drops.filter(d => {
+        d.age += dt;
+        const [ox, oy] = [(d.x - mx) * aspect, d.y - my];
+        const off = Math.hypot(ox, oy) || 1e-3;
+        // The wind has to get hold of it first, and a fat one goes sooner. Standing still, the fat ones creep down.
+        const blow = clamp01((d.age - d.hold) * 3) * Math.max(0, rush - 0.12) ** 1.5 * (0.35 + off) * (0.4 + d.r * 70);
+        const sag = d.r > 0.014 ? 0.03 * (1 - Math.min(1, rush * 4)) * clamp01(d.age - 1) : 0;
+        d.speed += (blow + sag - d.speed) * Math.min(1, dt * 6);
+        const [wx, wy] = [(ox / off) * blow, (oy / off) * blow - sag];
+        const w = Math.hypot(wx, wy);
+        if (w > 1e-4) d.way = [wx / w, wy / w];
+        d.x += (d.way[0] * d.speed * dt) / aspect;
+        d.y += d.way[1] * d.speed * dt;
+        d.r *= Math.exp(-dt * d.speed * 1.3);
+        const k = clamp01(d.age * 14) * clamp01((d.last - d.age) * 2.5);
+        if (d.age > d.last || d.r < 0.0012 || d.x < -0.1 || d.x > 1.1 || d.y > 1.1 || d.y < (seated ? 0.6 : -0.1)) return false;
+        spot.array.set([d.x, d.y, ...d.way], n * 4);
+        form.array.set([d.r, Math.min(7, d.speed * 9), d.seed, k], n * 4);
+        n++;
+        return true;
+      });
+      g.instanceCount = n;
+      look.uniforms.aspect.value = aspect;
+      spot.needsUpdate = form.needsUpdate = true;
+    },
+    clear() {
+      fresh = true;
+    },
+    dispose() {
+      g.dispose();
+      look.dispose();
+    }
+  };
+}
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+
 export interface Post {
   size(w: number, h: number): void;
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; glass?: THREE.Vector4 | null }): void;
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; seated?: boolean; glass?: THREE.Vector4 | null }): void;
   sky(sky: SkyRig, wet: boolean): void;
   /** Forget the last frame, after a cut. */
   cut(): void;
@@ -139,7 +249,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     map: { value: target.texture }, depth: { value: target.depthTexture }, bloom: { value: chain[0].texture }, shafts: { value: shaftTarget.texture },
     back: { value: new THREE.Matrix4() }, blur: { value: 1 }, sunColor: { value: new THREE.Color() }, grade: { value: new THREE.Vector2(1, 0) },
     exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, wet: { value: 0 }, fade: { value: 1 },
-    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }
+    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }
   });
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -157,6 +267,13 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     renderer.autoClear = true;
   };
 
+  const drops = createDrops();
+  const lens = half();
+  last.uniforms.lens.value = lens.texture;
+  const none = new THREE.Color(0, 0, 0);
+  const held = new THREE.Color();
+  const from = new THREE.Vector3();
+  let wind = 0;
   const was = new THREE.Matrix4();
   const now = new THREE.Matrix4();
   let fresh = true;
@@ -169,6 +286,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       target.setSize(w, h);
       chain.forEach((c, k) => c.setSize(Math.max(2, w >> (k + 1)), Math.max(2, h >> (k + 1))));
       shaftTarget.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
+      lens.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
       last.uniforms.res.value.set(w, h);
       shaft.uniforms.aspect.value = w / h;
       fresh = true;
@@ -183,11 +301,16 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     },
     cut() {
       fresh = true;
+      drops.clear();
     },
     render(scene, camera, o) {
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
       now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      // How fast the camera itself is going: beside the road the rain does not run.
+      if (fresh) wind = 0;
+      else if (o.dt > 0) wind += (Math.min(1, from.distanceTo(camera.position) / o.dt / 90) - wind) * (wind ? 0.2 : 1);
+      from.copy(camera.position);
       if (fresh) was.copy(now);
       fresh = false;
       last.uniforms.back.value.copy(now).invert().premultiply(was);
@@ -214,6 +337,15 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       shaft.uniforms.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
       if (fancy) draw(shaft, shaftTarget);
 
+      if (last.uniforms.wet.value > 0.5) {
+        drops.step(Math.min(o.dt, 0.1), wind, last.uniforms.res.value.x / last.uniforms.res.value.y, Boolean(o.seated));
+        const alpha = renderer.getClearAlpha();
+        renderer.getClearColor(held);
+        renderer.setClearColor(none, 0);
+        renderer.setRenderTarget(lens);
+        renderer.render(drops.mesh, flat);
+        renderer.setClearColor(held, alpha);
+      }
       last.uniforms.time.value = o.time % 100;
       last.uniforms.rush.value = o.rush;
       last.uniforms.flash.value = o.flash;
@@ -225,9 +357,10 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     },
     dispose() {
       target.depthTexture?.dispose();
-      for (const t of [target, shaftTarget, ...chain]) t.dispose();
+      for (const t of [target, shaftTarget, lens, ...chain]) t.dispose();
       for (const m of [down, up, shaft, last]) m.dispose();
       tri.dispose();
+      drops.dispose();
     }
   };
 }

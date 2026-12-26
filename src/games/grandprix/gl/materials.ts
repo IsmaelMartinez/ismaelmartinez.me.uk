@@ -212,9 +212,10 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float dugLot = hash(vec2(dugId, ${(3.1 + def.name.length * 7.7 + def.name.charCodeAt(1) * 0.61).toFixed(2)} + 5.0)), dugTo = 24.0 + 60.0 * hash(vec2(dugId, 4.1));
         float dugOff = abs(d - (hash(vec2(dugId, 8.3)) - 0.5) * half_ * 1.5 - ragged * 0.12) - (0.20 + 0.16 * hash(vec2(dugId, 2.9)));
         float dugPx = fwidth(d) + 0.006;
-        float dug = step(dugLot, 0.30) * smoothstep(9.8, 10.2, dugIn) * smoothstep(dugTo + 0.2, dugTo - 0.2, dugIn);
-        tar *= 1.0 - 0.17 * dug * smoothstep(dugPx, -dugPx, dugOff);
-        weld = max(weld, dug * smoothstep(0.03 + dugPx, 0.01, abs(dugOff)) * smoothstep(0.34, 0.56, mid * 0.5 + fine * 0.5) * min(1.0, 0.04 / dugPx));
+        // It wears away at both ends: cut off square, its two seams look like the marks of a car that vanished.
+        float dug = step(dugLot, 0.30) * smoothstep(10.0, 19.0, dugIn + 5.0 * mid) * (1.0 - smoothstep(dugTo - 9.0, dugTo, dugIn + 5.0 * mid));
+        tar *= 1.0 - 0.22 * dug * (1.0 - smoothstep(-dugPx, dugPx, dugOff));
+        weld = max(weld, 0.5 * dug * smoothstep(0.03 + dugPx, 0.01, abs(dugOff)) * smoothstep(0.34, 0.56, mid * 0.5 + fine * 0.5) * min(1.0, 0.04 / dugPx));
         tar *= 1.0 - 0.45 * weld;
         // Cracks, thin and rare.
         float crack = abs(texture2D(detail, vW.xz * 0.031 + 0.4).g - 0.5);
@@ -237,8 +238,14 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           float r0 = hash(vec2(cellS, 7.0 + float(q)));
           float along = fract(vRoad.x / 58.0 + float(q) * 0.5);
           float where = vRoad.z + (r0 - 0.5) * 5.0 + (along - 0.5) * (hash(vec2(cellS, 2.0)) - 0.5) * 3.0;
-          float pair = min(abs(d - where), abs(d - where - 1.62));
-          skid = max(skid, smoothstep(0.14, 0.03, pair) * step(hash(vec2(cellS, 5.0)), 0.18 + 0.75 * vMore.x) * smoothstep(0.08, 0.2, along) * smoothstep(0.85 - 0.4 * r0, 0.45, along));
+          // The two wheels never bite or let go together, and as each lets go its mark thins out to nothing.
+          for (int e = 0; e < 2; e++) {
+            float lag = along + float(e) * (0.03 + 0.05 * hash(vec2(cellS, 11.0)));
+            float end_ = 0.6 + 0.3 * r0;
+            float bite = smoothstep(0.05, 0.22, lag) * (1.0 - smoothstep(end_ - 0.32, end_, lag));
+            float mark = 1.0 - smoothstep(0.02, 0.05 + 0.09 * bite, abs(d - where - 1.62 * float(e)));
+            skid = max(skid, mark * bite * step(hash(vec2(cellS, 5.0)), 0.18 + 0.75 * vMore.x));
+          }
         }
         tar *= 1.0 - 0.5 * skid * (0.15 + 1.1 * streak);
         // Dust drifts to the edges.

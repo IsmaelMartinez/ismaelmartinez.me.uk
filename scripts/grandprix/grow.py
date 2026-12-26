@@ -38,7 +38,7 @@ SPECIES = {
     'beech': dict(h=24, w=6.6, base=.20, top=.86, line=egg, limbs=34, ang=(72, 26), rise=.10, wild=.14, bough=.95, spray=1.6, gap=.47, tile=(4, 5), bark='smooth', girth=.36, flat=.7, gaps=.18),
     'birch': dict(h=16, w=3.1, base=.24, top=.95, line=egg, limbs=38, ang=(58, 24), rise=.05, wild=.16, bough=2.3, spray=1.1, gap=.31, tile=(6,), bark='birch', girth=.14, sag=.75, gaps=.16),
     'poplar': dict(h=25, w=2.1, base=.06, top=.96, line=column, limbs=62, ang=(34, 16), rise=.35, wild=.08, bough=1.0, spray=1.5, gap=.52, tile=(7,), bark='rough', girth=.32, sag=-.7, gaps=.08),
-    'willow': dict(h=12.5, w=5.6, base=.24, top=.5, line=dome, limbs=22, ang=(62, 12), rise=.10, wild=.20, bough=1.3, spray=1.35, gap=.62, tile=(8,), bark='rough', girth=.42, sag=1.1, trail=1.05, gaps=.14),
+    'willow': dict(h=12.5, w=5.6, base=.24, top=.5, line=dome, limbs=22, ang=(62, 12), rise=.10, wild=.20, bough=1.3, spray=1.35, gap=.58, tile=(8,), bark='rough', girth=.42, sag=1.5, trail=.80, gaps=.05),
     'umbrella': dict(h=15, w=6.4, base=.70, top=.80, line=table, limbs=20, ang=(62, 40), rise=.05, wild=.16, bough=1.45, spray=.95, gap=.27, tile=(18,), bark='red', girth=.29, sag=-.35, gaps=.10, crown=1.0),
     'cypress': dict(h=16, w=1.25, base=.03, top=.97, line=column, limbs=170, ang=(30, 14), rise=.4, wild=.06, bough=1.0, spray=.72, gap=.24, thin=.35, tile=(16,), bark='rough', girth=.15, sag=-.7, tuft=0, gaps=.03),
     'holm': dict(h=9.5, w=5.0, base=.18, top=.5, line=dome, limbs=17, ang=(72, 26), rise=.12, wild=.24, bough=1.2, spray=1.15, gap=.36, tile=(9,), bark='rough', girth=.27, gaps=.12),
@@ -132,12 +132,16 @@ def grow(name, seed):
                 hold -= 1; sg = rng.choice([-1, 1]); lat = norm(np.cross(d, [0, 1.0, 0])) * sg + [0, rng.normal(.08, .35 * (1.1 - s.get('flat', .3))), 0]
                 b = norm(d * .72 + norm(lat) * .85); size = (long * (1.02 - f) * .62 + s['spray'] * .42) * rng.uniform(.75, 1.15); bough(q, b, min(size, W * .55), r * (1 - .7 * f) * .5, last, az, size < 1.3)
         leaf(q, d, norm(q - centre), 1.1)
-        if s.get('trail'):  # curtains
-            for _ in range(9):
-                a = q + rng.normal(0, .8, 3) * [1, .5, 1]
-                for j in range(int(rng.integers(3, 1 + max(4, min(8, int((a[1] - 1.2) / s['trail'])))))): leaf(a - [0, s['trail'] * j, 0], np.array([0, -1.0, 0]) + out * .12, out, .9)
+        if s.get('trail'):  # curtains: lengths of the same hanging shoots, each begun well above the end of the last
+            for _ in range(10):
+                a = q + rng.normal(0, .85, 3) * [1, .35, 1] - out * rng.uniform(0, 1.6) - [0, .2, 0]; az = rng.uniform(0, 6.28); way = norm(out + rng.normal(0, .55, 3) * [1, .2, 1]); face = np.array([math.cos(az), 0, math.sin(az)])
+                size = s['spray'] * rng.uniform(.8, 1.15); n = int(min(rng.integers(3, 13), max(3, (a[1] - rng.uniform(.8, 3.2)) / s['trail'])))
+                # Over the shoulder first, then straight down: a curtain that began in mid air would hang there like washing.
+                for j in range(n):
+                    fall = min(1, .30 + .42 * j); lean = norm(way * (1 - fall) + [0, .25 - 1.25 * fall, 0] + rng.normal(0, .05, 3) * [1, 0, 1]); good = way * .4 + face + [0, .9 * (1 - fall), 0]
+                    t.card(a, lean, good - lean * np.dot(good, lean), size * (1 if j < n - 1 else .75), s['tile'][0]); a = a + lean * s['trail']; face = norm(face + rng.normal(0, .12, 3) * [1, 0, 1])
     q, d = stem[-1][0], norm(np.array([rng.normal(0, .1), 1, rng.normal(0, .1)]))
-    leaf(q, d, np.array([0, 1.0, 0])); leaf(q, d + side_of(d, 1) * .5, np.array([0, 1.0, 0]))
+    if not s.get('trail'): leaf(q, d, np.array([0, 1.0, 0])); leaf(q, d + side_of(d, 1) * .5, np.array([0, 1.0, 0]))
     t.cards = [c for c in t.cards if c[1] > .5 or H < 4]
     return pruned(t, s)
 

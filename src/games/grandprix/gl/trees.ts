@@ -205,7 +205,8 @@ const light = (sunDir: string, overcast: boolean): string => /* glsl */ `
   float backlit = clamp(dot(leafN, -${sunDir}) * 0.6 + 0.4, 0.0, 1.0);
   reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.05 + 0.34 * through * backlit) * vec3(1.15, 1.0, 0.30) * open_ * (1.0 - woody);
   reflectedLight.indirectSpecular *= 0.07 * open_;
-  reflectedLight.directSpecular *= 0.45 * open_;`;
+  // What shine there is belongs to the leaf: left white, a spray seen against the light looks frosted.
+  reflectedLight.directSpecular *= mix(0.10 * mix(vec3(1.0), min(diffuseColor.rgb * 4.0, 1.0), 0.7), vec3(0.45), woody) * open_;`;
 
 /**
  * How much of a pixel leaves fill. Near to, the edge of each is cut clean; where
@@ -395,7 +396,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         diffuseColor = vec4(leaf.rgb * mix(vTone, vec3(0.9), woody) * ${damp.toFixed(2)}, leaf.a);`)
       .replace('#include <alphatest_fragment>', cover(q.samples))
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.62, 0.95, woody);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.80, 0.95, woody);')
       .replace('#include <lights_fragment_end>', light(sunDir, wet));
   });
   const shadowMaterial = new THREE.MeshDepthMaterial({ alphaTest: 0.5, side: THREE.DoubleSide });

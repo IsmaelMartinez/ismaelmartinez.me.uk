@@ -133,7 +133,17 @@ def make(kind, b, rng):
     elif kind.startswith('beech'): broad(b, rng, 'LeafSet024', GREEN['beech'], grey, 0.125, 0.036, twigs=14, spread=52, reach=0.48, angle=52, hang=0.12, lift=0.12)
     elif kind == 'birch': broad(b, rng, 'LeafSet004', (1.6, 1.42, 0.9), brown, 0.088, 0.024, twigs=16, spread=36, reach=0.42, angle=62, hang=0.3, wide=1.0, bend=0.2, stems=0.004)
     elif kind == 'poplar': broad(b, rng, 'LeafSet004', (1.35, 1.25, 0.85), grey, 0.12, 0.034, twigs=14, spread=40, reach=0.44, angle=64, hang=0.4)
-    elif kind == 'willow': broad(b, rng, 'LeafSet013', (0.95, 1.0, 0.75), (0.2, 0.17, 0.06), 0.150, 0.020, twigs=12, spread=20, reach=0.62, angle=34, hang=0.1, wide=0.9, bend=0.12, stems=0.004)
+    elif kind == 'willow':
+        # A length of curtain: slender shoots side by side, in leaf from one end to the other, so that one hung below another runs on.
+        bx = boxes('LeafSet013'); m = b.mat('leaf', 'LeafSet013'); w = b.mat('wood', None, 0)
+        for k, x in enumerate((-0.17, -0.10, -0.015, 0.05, 0.145)):
+            u = np.linspace(0, 1, 16); long = (0.70, 0.93, 1.0, 0.80, 0.62)[k]
+            tw = np.stack([x + 0.018 * np.sin(u * 6 + k * 2.1) * u + rng.normal(0, 0.05) * u ** 2, u * long, 0.05 * np.sin(k * 2.4) + 0.02 * np.sin(u * 5 + k)], 1)
+            stick(b, tw, 0.0042, 0.0018, (0.24, 0.21, 0.08), w)
+            p, d, f = seats(rng, tw, 0.0115, 0.0); n = len(p); side = norm(np.cross(d, [0, 0, 1.0])) * np.where(np.arange(n) % 2, 1.0, -1.0)[:, None]
+            a = np.radians(rng.uniform(14, 40, n)) * (1 - 0.7 * (f > 0.97)); al = d * np.cos(a)[:, None] + side * np.sin(a)[:, None] + rng.normal(0, 0.12, (n, 3))
+            up = norm(np.array([0, 0, 1.0]) + rng.normal(0, 0.5, (n, 3)))
+            leaves(b, rng, p, al, up, 0.092 * rng.uniform(0.72, 1.2, n) * (1 - 0.35 * f ** 3), bx, m, shades(rng, (0.95, 1.0, 0.75), n), droop=0.5, wide=0.8)
     elif kind == 'holm': broad(b, rng, 'LeafSet022', (0.42, 0.50, 0.42), brown, 0.098, 0.020, twigs=16, spread=60, reach=0.46, angle=55, hang=0.05, lift=0.4)
     elif kind == 'olive': broad(b, rng, 'LeafSet022', (0.95, 1.02, 1.15), grey, 0.115, 0.022, twigs=15, spread=48, reach=0.46, angle=42, hang=0.0, wide=0.42, lift=0.35)
     elif kind == 'gum': broad(b, rng, 'LeafSet013', (0.62, 0.82, 0.95), (0.26, 0.15, 0.09), 0.225, 0.034, twigs=13, spread=50, reach=0.46, angle=50, hang=0.9, wide=1.0, bend=0.25, stems=0.005)

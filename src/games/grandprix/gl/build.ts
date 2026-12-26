@@ -98,6 +98,20 @@ export class Soup {
   }
 }
 
+/**
+ * Keeps the boards along the barriers from being hung over one another: whoever asks first for a stretch has it, and the
+ * boards that would lie across it are left out. Two in one place cut each other's letters in half.
+ */
+export function frontage(n: number): (i: number, long: number, side: 1 | -1, out: number, up: number, tall: number) => boolean {
+  const hung = new Map<number, [number, number, number][]>();
+  return (i, long, side, out, up, tall) => {
+    const at = Array.from({ length: long }, (_, e) => side * (wrap(i + e, n) + 1));
+    if (at.some(k => hung.get(k)?.some(b => Math.abs(b[0] - out) < 0.3 && up < b[1] + b[2] - 0.03 && b[1] < up + tall - 0.03))) return false;
+    for (const k of at) hung.set(k, [...(hung.get(k) ?? []), [out, up, tall]]);
+    return true;
+  };
+}
+
 /** Samples to a chunk. */
 export const CHUNK = 64;
 

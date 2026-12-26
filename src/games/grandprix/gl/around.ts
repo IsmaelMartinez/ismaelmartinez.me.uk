@@ -403,8 +403,108 @@ export function stairs(clad: Soup, steel: Soup, a: number[], b: number[], ground
   }
 }
 
+/** The back of a stand between two points of it, `out` pointing away from the seats: the frame it stands on, a painted band under the roof, and a concourse of openings at the foot. */
+export function rear(clad: Soup, steel: Soup, p: number[], q: number[], out: number[], lo: [number, number], hi: [number, number], tint: V3, band: V3): void {
+  wall(clad, p, q, lo, hi, FRONT.steel, [tint[0] * 0.7 + 0.24, tint[1] * 0.7 + 0.24, tint[2] * 0.7 + 0.24]);
+  bar(steel, [p[0] + out[0] * 0.25, lo[0], p[1] + out[1] * 0.25], [p[0] + out[0] * 0.25, hi[0], p[1] + out[1] * 0.25], 0.16, FRAME);
+  const turned = Math.atan2(q[1] - p[1], q[0] - p[0]);
+  const wide = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const low = Math.max(...lo) + 1;
+  const head = (hi[0] + hi[1]) / 2;
+  const slab = (up: number, l: number, h: number, thick: number, colour: V3): void => steel.box((p[0] + q[0]) / 2 + out[0] * 0.06, up, (p[1] + q[1]) / 2 + out[1] * 0.06, turned, l, h, thick, colour, 0.75, 0, false);
+  slab(head - 1.5, wide, 1.5, 0.2, band);
+  if (head - low <= 6) return;
+  slab(low - 1.5, wide, 4.9, 0.12, CONCRETE);
+  slab(low, Math.max(1, wide - 1.6), 2.7, 0.18, [0.035, 0.036, 0.04]);
+  slab(low + 3.4, wide, 0.3, 0.5, FRAME);
+  if (head - low > 9) slab(low + 5.6, wide * 0.7, 1, 0.2, [0.04, 0.05, 0.06]);
+}
+
+const TUBE: V3 = [0.52, 0.54, 0.56];
+/**
+ * The back of a stand that goes up for the race and comes down after it, which is what a street circuit has: open
+ * scaffolding under the seats, from the ground (`lo`) to the top row (`top`). `front` is where the first row starts.
+ */
+export function scaffold(steel: Soup, p: number[], q: number[], front: [number[], number[]], lo: (x: number, z: number) => number, top: number, first: number): void {
+  const wide = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const bays = Math.max(1, Math.round(wide / 2.6));
+  const at = (e: number, f: number): number[] => {
+    const along = (m: number[], n: number[]): number[] => [m[0] + ((n[0] - m[0]) * e) / bays, m[1] + ((n[1] - m[1]) * e) / bays];
+    const [b, a] = [along(p, q), along(front[0], front[1])];
+    return [b[0] + (a[0] - b[0]) * f, b[1] + (a[1] - b[1]) * f];
+  };
+  const spot = (e: number, f: number, y: number): V3 => {
+    const v = at(e, f);
+    return [v[0], y, v[1]];
+  };
+  const under = (f: number): number => top - 0.5 - (top - first) * f;
+  const RANKS = [0, 0.3, 0.6];
+  for (let e = 0; e < bays; e++) {
+    for (const f of RANKS) {
+      const v = at(e, f);
+      const foot = lo(v[0], v[1]);
+      if (under(f) - foot < 1) continue;
+      bar(steel, spot(e, f, foot - 0.5), spot(e, f, under(f)), 0.055, TUBE, 0.6);
+      const next = at(e + 1, f);
+      const base = Math.max(foot, lo(next[0], next[1])) + 0.5;
+      for (let y = base; y < under(f); y += 2) bar(steel, spot(e, f, y), spot(e + 1, f, y), 0.035, TUBE, 0.6);
+      // Braced corner to corner, every other bay leaning the other way.
+      if (f === 0) for (let y = base, k = e; y + 2 < under(f); y += 2, k++) bar(steel, spot(e + (k % 2), f, y), spot(e + 1 - (k % 2), f, y + 2), 0.028, TUBE, 0.6);
+    }
+    // The raker the steps are bolted to, and ties back through the frame.
+    bar(steel, spot(e, 0, under(0)), spot(e, 1, under(1)), 0.08, FRAME);
+    const v = at(e, 0);
+    for (let y = lo(v[0], v[1]) + 2.5; y < under(0) - 0.6; y += 2) bar(steel, spot(e, 0, y), spot(e, Math.min(0.95, (top - 0.5 - y) / (top - first)), y), 0.03, TUBE, 0.6);
+  }
+}
+
 /** What the seats are made in: blue, red, green, grey, as they are bought by the thousand. */
 export const SEATS: V3[] = [[0.05, 0.13, 0.38], [0.45, 0.04, 0.035], [0.32, 0.33, 0.35], [0.04, 0.2, 0.11]];
+
+export interface Rib { a: number[]; b: number[]; y: number }
+/**
+ * A stand on a bend, drawn out from the few points the map has of it into an even curve of one depth: joined straight
+ * across, the edge of its roof is a saw. A straight one is only evened out.
+ */
+export function eased(run: Rib[], free: (p: number[]) => boolean): Rib[] {
+  const mid = run.map(p => [(p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2]);
+  const at = [0];
+  let bend = 0;
+  for (let k = 1; k < run.length; k++) {
+    at.push(at[k - 1] + Math.hypot(mid[k][0] - mid[k - 1][0], mid[k][1] - mid[k - 1][1]));
+    if (k < 2) continue;
+    const [u, v] = [k - 1, k].map(q => Math.atan2(mid[q][1] - mid[q - 1][1], mid[q][0] - mid[q - 1][0]));
+    bend += Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u)));
+  }
+  const long = at[at.length - 1];
+  const count = Math.max(1, Math.round(long / (bend > 0.12 ? 5 : 9)));
+  // Each rib as its foot, the way it points, how deep it is and the ground under it, so that every one of them can be smoothed.
+  let line = Array.from({ length: count + 1 }, (_, e) => {
+    const u = (long * e) / count;
+    const k = Math.min(run.length - 2, Math.max(0, at.findIndex(q => q > u) - 1 + (u >= long ? run.length : 0)));
+    const f = (u - at[k]) / Math.max(1e-6, at[k + 1] - at[k]);
+    const mix = (p: number, q: number): number => p + (q - p) * f;
+    const [p, q] = [run[k], run[k + 1]];
+    const [a, b] = [[mix(p.a[0], q.a[0]), mix(p.a[1], q.a[1])], [mix(p.b[0], q.b[0]), mix(p.b[1], q.b[1])]];
+    const deep = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    return [a[0], a[1], (b[0] - a[0]) / deep, (b[1] - a[1]) / deep, deep, mix(p.y, q.y)];
+  });
+  for (let pass = 0; pass < 3; pass++) {
+    line = line.map((p, k) => p.map((v, c) => {
+      const [before, after] = [line[k - 1], line[k + 1]];
+      if (before && after) return (before[c] + 2 * v + after[c]) / 4;
+      // The ends stay where they are, but point and reach as their neighbours do.
+      return c > 1 && c < 5 ? (v + (before ?? after)[c]) / 2 : v;
+    }));
+  }
+  return line.map(([x, z, dx, dz, deep, y]) => {
+    const l = Math.hypot(dx, dz);
+    const [ux, uz] = [dx / l, dz / l];
+    let give = 0;
+    while (give < deep - 3.5 && !free([x + ux * give, z + uz * give])) give += 0.5;
+    return { a: [x + ux * give, z + uz * give], b: [x + ux * deep, z + uz * deep], y };
+  });
+}
 
 /** The grandstands, full, on their own ground and turned the way they are turned. Returns how many there was room for. */
 export function terraces(s: Site): number {
@@ -434,7 +534,8 @@ export function terraces(s: Site): number {
       }
     });
     if (run.length > 1) runs.push(run);
-    for (const r of runs) {
+    for (const mapped of runs) {
+      const r = eased(mapped, p => (inside(s.box, p[0], p[1]) ? s.clear(p[0], p[1], 2.4) : true));
       stood++;
       const ends = r.length - 1;
       const deep = r.reduce((q, p) => q + Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]), 0) / r.length;
@@ -472,25 +573,7 @@ export function terraces(s: Site): number {
         const at = (o: number[], y: number): V3 => [o[0], y, o[1]];
         face(steel, at(p.a, ground(p.a)), at(q.a, ground(q.a)), at(q.a, y1 + 0.5), at(p.a, y0 + 0.5), CONCRETE, 0.9);
         const over = rise + (roofed ? 4.8 : 1.1);
-        const under: V3 = [tint[0] * 0.7 + 0.24, tint[1] * 0.7 + 0.24, tint[2] * 0.7 + 0.24];
-        wall(clad, p.b, q.b, [ground(p.b), ground(q.b)], [y0 + over, y1 + over], FRONT.steel, under);
-        // Behind: the frame it all stands on.
-        const back = [(p.b[0] - p.a[0]) / deep, (p.b[1] - p.a[1]) / deep];
-        bar(steel, [p.b[0] + back[0] * 0.25, ground(p.b), p.b[1] + back[1] * 0.25], [p.b[0] + back[0] * 0.25, y0 + over, p.b[1] + back[1] * 0.25], 0.16, FRAME);
-        // A painted band under the roof, and a concourse of openings at the foot.
-        const turned = Math.atan2(q.b[1] - p.b[1], q.b[0] - p.b[0]);
-        const wide = Math.hypot(q.b[0] - p.b[0], q.b[1] - p.b[1]);
-        const c = [(p.b[0] + q.b[0]) / 2, (p.b[1] + q.b[1]) / 2];
-        const low = Math.max(ground(p.b), ground(q.b)) + 1;
-        const head = (y0 + y1) / 2 + over;
-        const slab = (up: number, l: number, h: number, thick: number, colour: V3): void => steel.box(c[0] + back[0] * 0.06, up, c[1] + back[1] * 0.06, turned, l, h, thick, colour, 0.75, 0, false);
-        slab(head - 1.5, wide, 1.5, 0.2, roofed ? tint : [0.12, 0.2, 0.36]);
-        if (head - low > 6) {
-          slab(low - 1.5, wide, 4.9, 0.12, CONCRETE);
-          slab(low, Math.max(1, wide - 1.6), 2.7, 0.18, [0.035, 0.036, 0.04]);
-          slab(low + 3.4, wide, 0.3, 0.5, FRAME);
-          if (head - low > 9) slab(low + 5.6, wide * 0.7, 1, 0.2, [0.04, 0.05, 0.06]);
-        }
+        rear(clad, steel, p.b, q.b, [(p.b[0] - p.a[0]) / deep, (p.b[1] - p.a[1]) / deep], [ground(p.b), ground(q.b)], [y0 + over, y1 + over], tint, roofed ? tint : [0.12, 0.2, 0.36]);
         if (roofed) {
           const lip = (o: { a: number[]; b: number[] }): number[] => [o.a[0] + (o.b[0] - o.a[0]) * 0.06, o.a[1] + (o.b[1] - o.a[1]) * 0.06];
           const [l0, l1] = [lip(p), lip(q)];

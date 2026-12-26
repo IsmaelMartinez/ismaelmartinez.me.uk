@@ -131,16 +131,20 @@ async function read(id: CircuitId): Promise<Land> {
   };
 }
 
-/** What the ground is made of away from the circuit, as a tint and how much of it shows. */
-export function coverTint(kind: number, patch: number): [number, number, number, number] {
+/**
+ * What the ground is made of away from the circuit, as a tint and how much of it shows. Nobody levels a bank to park on it:
+ * whatever the map says, a yard gives way to grass as the ground tilts (`steep`), and `worn` breaks up a flat one.
+ */
+export function coverTint(kind: number, patch: number, steep = 0, worn = 0.5): [number, number, number, number] {
+  const level = clamp((0.11 - steep) / 0.05, 0, 1);
   switch (kind) {
     case COVER.wood: return [0.045, 0.047, 0.022, 0.8];
     case COVER.town: return [0.13, 0.128, 0.112, 0.45];
-    case COVER.yard: return [0.17, 0.168, 0.16, 0.8];
+    case COVER.yard: return [0.185, 0.17, 0.142, (0.26 + 0.5 * worn) * level];
     case COVER.field: return patch < 0.35 ? [0.21, 0.165, 0.075, 0.9] : patch < 0.6 ? [0.12, 0.085, 0.052, 0.85] : [0.1, 0.135, 0.032, 0.8];
     case COVER.sand: return [0.42, 0.35, 0.24, 0.9];
     case COVER.scrub: return [0.105, 0.1, 0.045, 0.7];
-    case COVER.paved: return [0.12, 0.12, 0.124, 1];
+    case COVER.paved: return [0.128, 0.126, 0.122, Math.min(1, 0.72 + 0.4 * worn) * level];
     case COVER.water: return [0.09, 0.085, 0.06, 0.9];
     default: return [0.09, 0.12, 0.035, 0];
   }

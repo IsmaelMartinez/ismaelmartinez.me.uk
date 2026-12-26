@@ -19,7 +19,7 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
   canvas.width = canvas.height = size;
   const c = canvas.getContext('2d')!;
   const q = size / 4;
-  const { base, accent } = team;
+  const { base } = team;
   c.fillStyle = base;
   c.fillRect(0, 0, size, size);
 
@@ -56,12 +56,14 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
     const Y = (m: number): number => (left ? q * 2 : q) - (m / 1.12) * q;
     const [one, two] = SPONSOR[team.code];
     const pod = team.livery === 'plain' ? '#f3f1ea' : ink(podColour(team));
-    text(one, X(-0.28), Y(0.24), q * 0.17, size * 0.25, pod);
-    text(two, X(-1.06), Y(0.66), q * 0.11, size * 0.14, ink(coverColour(team)));
-    // Endplates of both wings.
-    c.fillStyle = accent;
-    text(one, X(-2.1), Y(0.72), q * 0.07, size * 0.095, ink(wingColour(team)));
-    text(two, X(2.0), Y(0.17), q * 0.055, size * 0.1, ink(wingColour(team)));
+    text(one, X(-0.245), Y(0.262), q * 0.165, size * 0.172, pod);
+    text(two, X(-1.09), Y(0.66), q * 0.11, size * 0.14, ink(coverColour(team)));
+    // Endplates of both wings: the rear one is all wing colour, with the backer over the number.
+    const plate = ink(wingColour(team));
+    text(one, X(-2.10), Y(0.90), q * 0.072, size * 0.098, plate);
+    text(String(number), X(-2.09), Y(0.60), q * 0.26, size * 0.088, plate);
+    // The front ones are kept above the nose, out of its way.
+    text(two, X(2.0), Y(0.17 + 0.68), q * 0.055, size * 0.1, plate);
   }
 
   // Plan view: x forward, y to the left (up the sheet).
@@ -76,9 +78,13 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
   const X = (m: number): number => ((m + 2.45) / 4.9) * size;
   const Y = (m: number): number => size * 0.75 - (m / 2.2) * (size / 2);
   const wing = ink(wingColour(team));
-  const [one] = SPONSOR[team.code];
-  // The rear wing reads from behind, the front wing from ahead.
-  text(one, X(-2.02), Y(0), size * 0.03, size * 0.15, wing, Math.PI / 2);
+  const [one, other] = SPONSOR[team.code];
+  // The rear flap has a board to itself on either side, down the margin of the plan: its back is what a pursuer reads.
+  for (const [from, name] of [[-2.4, one], [-1.1, other]] as const) {
+    c.fillStyle = wingColour(team);
+    c.fillRect(X(from), Y(-0.785), size * (1.25 / 4.9), size * (0.315 / 4.4));
+    text(name, X(from + 0.625), Y(-0.948), size * 0.0375, size * 0.205, wing);
+  }
   text(one, X(2.2), Y(0.44), size * 0.022, size * 0.08, wing, -Math.PI / 2);
   text(one, X(2.2), Y(-0.44), size * 0.022, size * 0.08, wing, -Math.PI / 2);
   text(String(number), X(1.55), Y(0), size * 0.034, size * 0.05, ink(noseColour(team)), -Math.PI / 2);
@@ -115,12 +121,11 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
     seam([0.72, 0.36, 1.62, 0.32]);
     seam([-0.44, 0.44, -0.44, 1.0]);
     seam([-0.44, 0.47, -1.05, 0.44, -1.7, 0.36]);
-    seam([-1.05, 0.44, -1.05, 0.88]);
-    seam([-0.72, 0.06, -0.72, 0.46]);
+    seam([-0.76, 0.06, -0.76, 0.46]);
     seam([0.3, 0.06, 0.3, 0.46]);
     dots([0.76, 0.33], [1.58, 0.29], 8);
     dots([-0.48, 0.5], [-1.0, 0.475], 5);
-    dots([-0.69, 0.09], [-0.69, 0.42], 4);
+    dots([-0.735, 0.09], [-0.735, 0.42], 4);
     // Gills behind the front wheels.
     c.fillStyle = 'rgba(0,0,0,.72)';
     for (let k = 0; k < 4; k++) {
@@ -133,17 +138,6 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
     const two = SPONSOR[team.code][1];
     text(two, sx(0.5), sy(0.505), q * 0.045, size * 0.06, ink(base));
     text('CORDA', sx(-1.5), sy(0.22), q * 0.05, size * 0.05, ink(podColour(team)));
-    // Endplates: a stripe, a frame, and the number again.
-    c.strokeStyle = accent;
-    c.lineWidth = q * 0.014;
-    c.beginPath();
-    c.moveTo(sx(-1.83), sy(0.56));
-    c.lineTo(sx(-2.38), sy(0.6));
-    c.moveTo(sx(-1.83), sy(0.53));
-    c.lineTo(sx(-2.38), sy(0.57));
-    c.stroke();
-    poly(c, base, [sx(-1.7), sy(0.4), sx(-2.5), sy(0.44), sx(-2.5), sy(0.2), sx(-1.7), sy(0.2)]);
-    text(String(number), sx(-2.12), sy(0.35), q * 0.1, size * 0.05, ink(base));
     // Years of stone chips and dust along the bottom.
     const f = c.createLinearGradient(0, sy(0.22), 0, sy(0.02));
     f.addColorStop(0, 'rgba(30,26,20,0)');
@@ -199,7 +193,8 @@ function side(c: C, t: Team): void {
     poly(c, base, [0.1, 0.1, -0.7, 0.1, -1.0, 0.42, 0.1, 0.42]);
   } else if (t.livery === 'split') {
     poly(c, second, [-2.5, 0, 0.7, 0, 0.7, 0.33, -0.6, 0.4, -2.5, 0.5]);
-    poly(c, accent, [-2.5, 0.5, -0.6, 0.4, 0.7, 0.33, 2.5, 0.2, 2.5, 0.235, 0.7, 0.375, -0.6, 0.45, -2.5, 0.56]);
+    poly(c, second, [2.5, 0, 2.5, 0.6, 1.885, 0.6, 1.885, 0.31, 2.02, 0]);
+    poly(c, accent, [-2.5, 0.5, -0.6, 0.4, 0.7, 0.33, 1.93, 0.215, 1.92, 0.25, 0.7, 0.375, -0.6, 0.45, -2.5, 0.56]);
   } else if (t.livery === 'plain') {
     poly(c, accent, [-2.5, 0, 2.5, 0, 2.5, 0.07, -2.5, 0.09]);
     poly(c, '#f3f1ea', [-1.62, 0.56, -0.5, 0.86, -0.5, 0.885, -1.62, 0.585]);
@@ -214,8 +209,8 @@ function side(c: C, t: Team): void {
     poly(c, second, [-2.5, 0.52, -0.2, 0.52, 2.5, 0.2, 2.5, 0.27, 0.1, 0.72, -0.4, 1.2, -2.5, 1.2]);
     poly(c, accent, [-2.5, 0.47, -0.2, 0.47, 2.5, 0.16, 2.5, 0.2, -0.2, 0.52, -2.5, 0.52]);
   }
-  poly(c, wing, [-2.5, 0.26, -1.79, 0.26, -1.79, 1.2, -2.5, 1.2]);
-  poly(c, wing, [2.5, 0, 1.66, 0, 1.66, 0.22, 2.5, 0.22]);
+  poly(c, wing, [-2.5, 0.29, -1.796, 0.29, -1.796, 1.2, -2.5, 1.2]);
+  poly(c, wing, [2.5, 0.68, 1.6, 0.68, 1.6, 1.2, 2.5, 1.2]);
 }
 
 function plan(c: C, t: Team): void {
@@ -228,7 +223,7 @@ function plan(c: C, t: Team): void {
     } else if (t.livery === 'split') {
       poly(c, second, [-1.8, 0.42 * m, 0.8, 0.36 * m, 0.8, 1.1 * m, -1.8, 1.1 * m]);
       poly(c, accent, [-1.8, 0.37 * m, 0.8, 0.31 * m, 0.8, 0.36 * m, -1.8, 0.42 * m]);
-      poly(c, second, [2.5, 0, 1.75, 0, 2.05, 0.2 * m, 2.5, 0.2 * m]);
+      poly(c, second, [2.5, 0, 1.75, 0, 1.885, 0.1 * m, 1.92, 0.125 * m, 2.5, 0.125 * m]);
     } else if (t.livery === 'plain') {
       poly(c, '#f3f1ea', [0.62, 0.0, 1.9, 0, 1.9, 0.02 * m, 0.62, 0.035 * m]);
     } else if (t.livery === 'flash') {
@@ -241,7 +236,7 @@ function plan(c: C, t: Team): void {
       poly(c, second, [-1.8, 0, 2.5, 0, 2.5, 0.05 * m, 0.4, 0.2 * m, -1.8, 0.3 * m]);
       poly(c, accent, [2.5, 0.05 * m, 0.4, 0.2 * m, -1.8, 0.3 * m, -1.8, 0.36 * m, 0.4, 0.26 * m, 2.5, 0.08 * m]);
     }
-    poly(c, wing, [-1.72, 0, -2.5, 0, -2.5, 1.1 * m, -1.72, 1.1 * m]);
-    poly(c, wing, [2.5, 0.13 * m, 1.74, 0.2 * m, 1.74, 1.1 * m, 2.5, 1.1 * m]);
+    poly(c, wing, [-1.8, 0, -2.5, 0, -2.5, 0.78 * m, -1.8, 0.78 * m]);
+    poly(c, wing, [2.5, 0.125 * m, 1.7, 0.125 * m, 1.7, 1.1 * m, 2.5, 1.1 * m]);
   }
 }

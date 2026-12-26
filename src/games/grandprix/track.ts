@@ -489,7 +489,7 @@ export function groundY(t: Track, s: number, d: number): number {
   return edge + (sampleAt(t, left ? t.wallYL : t.wallYR, s) - edge) * u;
 }
 
-export type Surface = 'road' | 'kerb' | 'grass' | 'gravel';
+export type Surface = 'road' | 'kerb' | 'grass' | 'gravel' | 'paving';
 
 export const KERB_WIDTH = 1.1;
 
@@ -499,6 +499,6 @@ export function surfaceAt(t: Track, i: number, d: number): Surface {
   const kerb = d < 0 ? t.kerbL[i] : t.kerbR[i];
   if (kerb && side <= t.half + KERB_WIDTH) return 'kerb';
   const trap = d < 0 ? t.trapL[i] : t.trapR[i];
-  // The trap starts a car's width past the grass verge.
-  return trap && side > t.half + 3.2 ? 'gravel' : 'grass';
+  // The trap starts a car's width past the verge, which in a town is paved.
+  return trap && side > t.half + 3.2 ? 'gravel' : t.def.street ? 'paving' : 'grass';
 }

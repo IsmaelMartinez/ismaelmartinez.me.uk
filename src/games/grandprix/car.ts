@@ -3,10 +3,12 @@
  * player's physics, the rivals' speed profiles and the medal times, so tuning
  * the grip moves all three together. DOM-free.
  *
- * The player's car is a single-track model with the steering expressed as
- * "how much of the available grip to ask for": full lock always asks for a
- * little more than the tyres have, at any speed, which is what lets a
- * keyboard's all-or-nothing arrow keys drive a 300 km/h corner.
+ * The player's car stands on four tyres, each on its own piece of ground. They
+ * hold up to a slip angle and give way past it, front and rear apart, so the car
+ * can push on, step out, be caught and be spun. The steering asks the front
+ * tyres for a share of what they have, whatever the speed, which is what lets a
+ * keyboard's all-or-nothing arrow keys drive a 300 km/h corner; the front wheels
+ * trail into a slide of their own accord, as they do in a real car if let.
  */
 import { clamp } from '../engine/math';
 import { DS, wrap, type Track } from './track';
@@ -108,52 +110,91 @@ export interface Body {
   /** Seconds left of the current gear change. */
   shift: number;
   rpm: number;
-  /** How far past the grip the tyres are, 0 to 1: smoke, squeal, marks. */
+  /** How far past their grip the rear tyres are, 0 to 1: smoke, squeal, marks. */
   slide: number;
-  /** Locked or spinning wheels, 0 to 1. */
+  /** The same for the front ones: the car pushing on. */
+  scrub: number;
+  /** Locked front wheels, 0 to 1. */
   lock: number;
+  /** Driven wheels turning faster than the road, 0 to 1. */
+  spin: number;
+  /** Where the pedals have got to: feet take a moment. */
+  gas: number;
+  stop: number;
+  /** Angle of the front wheels to the car, radians, for whoever draws them. */
+  wheel: number;
   /** Last step's accelerations along and across, for the camera and the suspension. */
   ax: number;
   ay: number;
 }
 
 export const newBody = (): Body => ({
-  x: 0, z: 0, a: 0, vx: 0, vy: 0, r: 0, steer: 0, gear: 1, shift: 0, rpm: IDLE, slide: 0, lock: 0, ax: 0, ay: 0
+  x: 0, z: 0, a: 0, vx: 0, vy: 0, r: 0, steer: 0, gear: 1, shift: 0, rpm: IDLE, slide: 0, scrub: 0, lock: 0, spin: 0, gas: 0, stop: 0, wheel: 0, ax: 0, ay: 0
 });
 
+/** Something for each wheel: front left, front right, rear left, rear right. */
+export type Four = [number, number, number, number];
+
 export interface Footing {
-  /** Multiplier on the tyres' grip: surface, rain. */
-  grip: number;
-  /** Rolling drag from soft ground, m/s² at speed. */
-  mud: number;
+  /** Multiplier on each tyre's grip: what it stands on and what is stuck to it. */
+  grip: Four;
+  /** Rolling drag of soft ground on each wheel, m/s² of the whole car's if all four were in it. */
+  mud: Four;
+  /** Water under each wheel deep enough to float it, 0 to 1. */
+  float: Four;
   grade: number;
   dip: number;
   /** 0 to 1, how much of the air a car ahead has already moved. */
   tow: number;
   boost: number;
   /** How well the front answers, 1 when whole. */
-  front?: number;
+  front: number;
   /** How far the rear has lost its wing, 0 when whole. */
-  tail?: number;
-  /** 1 on a wet road: the car answers later, slides further and comes back more slowly. */
-  wet?: number;
-  /** Water under the car deep enough to float it, 0 to 1. */
-  float?: number;
+  tail: number;
+  /** 1 on a wet road: the tyres let go later, further and for longer. */
+  wet: number;
+  /** Ruts and tussocks, 0 to 1, that pull the car about. */
+  rough: number;
+  /** Stability help: the car is kept from swapping ends. */
+  help: boolean;
 }
 
-/** Peak slip angle, radians: past it the tyre gives a little back. */
+export const newFooting = (): Footing => ({ grip: [1, 1, 1, 1], mud: [0, 0, 0, 0], float: [0, 0, 0, 0], grade: 0, dip: 0, tow: 0, boost: 0, front: 1, tail: 0, wet: 0, rough: 0, help: false });
+
+/** Axles ahead of and behind the middle of the car, and half the distance between the wheels of one. */
+export const NOSE = 1.42;
+export const TAIL = 1.5;
+export const TREAD = 0.83;
+const BASE_LENGTH = NOSE + TAIL;
+/** How hard it is to turn, m²: the square of the radius the weight stands at. */
+const TURN = 1.9;
+/** The slip angle a tyre holds best at, radians. */
 const PEAK = 0.085;
+/** Furthest the front wheels turn. */
+const LOCK = 0.42;
+
+/** Force of a tyre against slip, both as shares of its peak. `soft` 0 lets go gently, 1 lets go and stays gone. */
+export function tyreCurve(s: number, soft: number): number {
+  const c = 1.3 + 0.2 * soft;
+  return Math.sin(c * Math.atan(Math.tan(Math.PI / 2 / c) * s));
+}
+/** The slip that gives a share of the peak force, below the peak. */
+export function slipFor(share: number, soft: number): number {
+  const c = 1.3 + 0.2 * soft;
+  return Math.tan(Math.asin(clamp(share, -1, 1)) / c) / Math.tan(Math.PI / 2 / c);
+}
 
 export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, manual: boolean, dt: number): void {
   const v = Math.max(0, b.vx);
   const speed = Math.hypot(b.vx, b.vy);
-  const wet = f.wet ?? 0;
-  const float = (f.float ?? 0) * clamp((v - 28) / 34, 0, 1);
+  const { wet, grip, mud } = f;
 
   // Steering wheel: quick to come back to straight, slower to wind on at speed.
   const back = Math.abs(input.steer) < Math.abs(b.steer) || input.steer * b.steer < 0;
   const rate = back ? 8.5 : 6.4 - 2.9 * clamp(v / 85, 0, 1);
   b.steer += clamp(input.steer - b.steer, -rate * dt, rate * dt);
+  b.gas += clamp(input.throttle - b.gas, -16 * dt, 7 * dt);
+  b.stop += clamp(input.brake - b.stop, -16 * dt, 14 * dt);
 
   // Gears.
   b.shift = Math.max(0, b.shift - dt);
@@ -172,58 +213,103 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
     else if (b.gear > 1 && v < GEARS[b.gear - 2] * 0.8) want(false);
   }
   const ratio = v / GEARS[b.gear - 1];
-  const wheelspin = v < 14 ? input.throttle * (1 - v / 14) * 0.35 : 0;
-  const goal = clamp(IDLE + (REDLINE - IDLE) * Math.max(ratio * 1.02 - 0.02, wheelspin), IDLE, REDLINE * 1.03);
+  const launch = v < 14 ? b.gas * (1 - v / 14) * 0.35 : 0;
+  // Spinning wheels take the revs up with them.
+  const goal = clamp(IDLE + (REDLINE - IDLE) * Math.max(ratio * 1.02 - 0.02 + b.spin * 0.35 * b.gas, launch), IDLE, REDLINE * 1.03);
   b.rpm += (goal - b.rpm) * Math.min(1, dt * 22);
   // The engine pulls hardest near the top of a gear, so short-shifting costs.
   const pull = b.shift || ratio > 1.03 ? 0 : manual ? 0.72 + 0.28 * Math.sin(clamp(ratio, 0, 1) * 1.75) : 1;
 
   const load = clamp(1 + (f.dip * v * v) / G, 0.55, 1.5);
-  // Fast through standing water the tyres ride up on it, and there is little to steer or stop with.
-  const g = f.grip * load * (1 - 0.42 * float);
-  const lat = lateralGrip(spec, v) * g;
+  // Fast through standing water a tyre rides up on it, and there is little to steer or stop with.
+  const lift = clamp((v - 28) / 34, 0, 1);
+  const g = (w: 0 | 1 | 2 | 3): number => grip[w] * (1 - 0.5 * f.float[w] * lift);
+  const [g0, g1, g2, g3] = [g(0), g(1), g(2), g(3)];
+  const gf = (g0 + g1) / 2;
+  const gr = (g2 + g3) / 2;
+  /** How little there is to hold on to: a tyre on something loose gives way slowly and never quite grips. */
+  const soft = clamp(0.3 * wet + (1 - Math.min(gf, gr)) * 0.9, 0, 1);
+  // Braking leans the car on its nose and power on its tail, and each end holds with what is on it.
+  const shift = clamp(-b.ax * 0.0038, -0.07, 0.13);
+  const lat = lateralGrip(spec, v) * load;
+  const holdF = lat * ((1.03 * TAIL) / BASE_LENGTH) * gf * (1 + shift);
+  const holdR = lat * ((1.12 * NOSE) / BASE_LENGTH) * gr * (1 - shift) * (1 - 0.16 * f.tail * clamp(v / 45, 0, 1));
 
   // Along the car.
-  const air = spec.drag * v * v * (1 - 0.42 * f.tow);
-  const drive = driveForce({ ...spec, power: spec.power * (1 + 0.2 * f.boost) }, v) * Math.min(1, f.grip * 1.05) * input.throttle * pull;
-  const brakes = brakeForce(spec, v) * g * input.brake;
-  const coast = input.throttle < 0.05 && v > 1 ? 1.6 + v * 0.02 : 0;
-  let ax = drive - air - coast - (v > 0.5 ? brakes + float * 5 + f.mud * clamp(v / 24, 0.15, 1.6) : 0) - G * f.grade;
-  if (v <= 0.5 && input.throttle < 0.05 && Math.abs(ax) < 3) ax = -b.vx / dt / 4;
+  const way = clamp(b.vx / 0.6, -1, 1);
+  const air = spec.drag * speed * b.vx * (1 - 0.42 * f.tow);
+  const bite = (spec.grip * 0.8 + spec.downforce * v * v * 0.6) * load;
+  const power = spec.power * (1 + 0.2 * f.boost);
+  // What the engine asks of the rear tyres against what they have to give. On the wet it has more than they can use.
+  const asked = Math.min(bite * (1 + 0.1 * wet), power / Math.max(v, 6)) * b.gas * pull;
+  const push = asked / Math.max(0.5, bite * gr * 1.14);
+  const spin = clamp((push - 0.97) / 0.7, 0, 1);
+  const drive = bite * gr * 1.14 * Math.min(push, 1) * (1 - 0.22 * spin);
+  const force = brakeForce(spec, v) * load;
+  /** The pads are made for a dry road: on anything else the same foot locks the wheels. */
+  const stopF = b.stop / Math.max(0.1, gf);
+  const stopR = (b.stop * 0.9) / Math.max(0.1, gr);
+  const lockF = clamp((stopF - 1.02) / 0.8, 0, 1);
+  const lockR = clamp((stopR - 1.02) / 0.8, 0, 1);
+  const brakes = force * (0.58 * gf * Math.min(1, stopF) * (1 - 0.14 * lockF) + 0.42 * gr * Math.min(1, stopR / 0.9) * (1 - 0.14 * lockR));
+  const coast = b.gas < 0.05 && speed > 1 ? 1.6 + v * 0.02 : 0;
+  const sink = clamp(speed / 24, 0.15, 1.6) / 4;
+  const boggy = (mud[0] + mud[1] + mud[2] + mud[3]) * sink;
 
-  // Across it: what braking and power leave of the tyre.
-  const used = clamp((input.brake > 0 ? brakes : drive * 0.72) / Math.max(1, brakeForce(spec, v) * g), 0, 1);
-  const room = lat * Math.sqrt(1 - 0.5 * used * used);
-  const kMax = Math.min(1 / 7.5, (lat * 1.1) / Math.max(1, v * v));
-  // Power on out of a slow corner swings the tail; the brakes tuck the nose in.
-  const loose = (clamp((38 - v) / 26, 0, 1) + wet * 0.4 * clamp((62 - v) / 34, 0, 1)) * clamp(input.throttle - 0.55, 0, 0.45) * Math.abs(b.steer) * 0.7;
-  const trail = input.brake * clamp(v / 40, 0, 1) * 0.1;
-  const slip = Math.atan2(b.vy, Math.max(3, v));
-  const SLIP = PEAK * (1 + 0.2 * wet);
-  // Past the peak the rear tyres pull the car back into line, so a slide is
-  // something to hold and gather up rather than the start of a spin.
-  const loosened = Math.sign(slip) * Math.max(0, Math.abs(slip) - SLIP * 0.75);
-  const yaw = b.steer * kMax * v * (f.front ?? 1) * (1 + loose + trail + 0.3 * (f.tail ?? 0) * clamp(v / 45, 0, 1)) + loosened * (6.5 - 0.9 * wet);
-  b.r += (yaw - b.r) * Math.min(1, dt * (v > 8 ? 13 - 2 * wet - 4 * float : 18));
+  // Across it. What a tyre spends on going or stopping it has not got for turning.
+  const share = 0.56 + 0.12 * soft;
+  const usedF = Math.sqrt(1 - share * Math.min(1, stopF) ** 2) * (1 - 0.55 * lockF);
+  const usedR = Math.sqrt(1 - share * Math.min(1, b.stop > 0.05 ? stopR * 0.92 : push * 0.92) ** 2) * (1 - 0.42 * Math.max(spin, lockR));
+  const peak = PEAK * (1 + 0.25 * wet + 0.7 * (1 - Math.min(1, gf)));
+  const peakR = PEAK * (1 + 0.25 * wet + 0.7 * (1 - Math.min(1, gr)));
+  const over = Math.max(4, Math.abs(b.vx));
+  const alongF = Math.atan2(b.vy + NOSE * b.r, over);
+  const alongR = Math.atan2(b.vy - TAIL * b.r, over);
+  const held = Math.sign(b.steer) * (slipFor(Math.min(1, Math.abs(b.steer)) * f.front, soft) + Math.max(0, Math.abs(b.steer) - 0.92) * 2.5) * peak;
+  b.wheel = clamp((f.help ? 0.98 : 0.94) * alongF + held, -LOCK, LOCK);
+  const sF = (alongF - b.wheel) / peak;
+  const sR = alongR / peakR;
+  const fyF = -tyreCurve(sF, soft) * holdF * usedF;
+  const fyR = -tyreCurve(sR, soft) * holdR * usedR;
 
-  const s = Math.abs(slip) / SLIP;
-  const curve = s < 1 ? s * (1.5 - 0.5 * s * s) : Math.max(0.8, 1.04 - 0.04 * s);
-  const ay = -Math.sign(slip) * room * curve;
+  const ax = drive - air - way * (brakes + coast + boggy) - fyF * Math.sin(b.wheel) * 0.6 - G * f.grade;
+  const ay = fyF + fyR;
+  let turn = (NOSE * fyF - TAIL * fyR) / TURN;
+  // One side in the grass drags the car that way, and brakes less there; rolling backwards, the other way round.
+  turn += (way * (mud[1] + mud[3] - mud[0] - mud[2]) * sink * 0.5 * TREAD) / TURN;
+  turn += (way * force * b.stop * clamp((g1 + g3 - g0 - g2) / 4, -0.2, 0.2) * TREAD * 0.5) / TURN;
+  turn += f.rough * clamp(v / 26, 0, 1.3) * (Math.sin(b.x * 0.9 + b.z * 0.35) + Math.sin(b.z * 1.23 - b.x * 0.5)) * 1.5;
+  /** On grass, and most of all wet grass, there is not enough to hold to save the car from its own driver. */
+  const catchable = clamp(gr * 1.6 - 0.6, 0.04, 1);
+  // Past the point of catching, somebody's quick hands; nearly all of it with the help on.
+  const gone = Math.sign(alongR) * Math.max(0, Math.abs(alongR) - peakR * (f.help ? 0.9 : 1.3));
+  turn += gone * (f.help ? 95 : 42 * catchable) * clamp(v / 12, 0, 1);
+  // A slide has weight in it: it comes round and settles rather than wagging.
+  turn -= (b.r - ay / Math.max(8, speed)) * clamp((Math.abs(alongR) - peakR) / 0.12, 0, 1) * (f.help ? 5 : 4.5 * catchable);
 
-  b.slide += (clamp((s - 0.86) * 1.6, 0, 1) - b.slide) * Math.min(1, dt * 12);
-  const locked = input.brake > 0.9 && v > 12 && v < 58 ? 0.55 : 0;
-  b.lock += (Math.max(locked, wheelspin * 2.4 * (speed > 0.6 ? 1 : 0.3)) - b.lock) * Math.min(1, dt * 10);
+  const ease = (at: number, to: number, k: number): number => at + (to - at) * Math.min(1, dt * k);
+  const rolling = clamp(speed / 6, 0, 1);
+  b.slide = ease(b.slide, clamp((Math.abs(sR) - 1.05) * 0.85, 0, 1) * rolling, 12);
+  b.scrub = ease(b.scrub, clamp((Math.abs(sF) - 1.3) * 0.9, 0, 1) * rolling, 12);
+  b.lock = ease(b.lock, Math.max(b.stop > 0.9 && v > 12 && v < 58 ? 0.55 : 0, lockF * rolling), 10);
+  b.spin = ease(b.spin, Math.max(spin, launch * 2.4 * (speed > 0.6 ? 1 : 0.3)), 10);
 
   const vx = b.vx;
-  b.vx += (ax + b.r * b.vy) * dt;
+  if (Math.abs(vx) <= 0.5 && b.gas < 0.05 && speed < 1) b.vx *= 1 - Math.min(1, dt * 8);
+  else b.vx += (ax + b.r * b.vy) * dt;
   b.vy += (ay - b.r * vx) * dt;
-  if (Math.abs(b.vx) < 3) b.vy *= 1 - Math.min(1, dt * 10);
-  if (b.vx < 0) b.vx = Math.max(b.vx, -1);
+  b.r += turn * dt;
+  // At a walking pace the wheels simply roll where they point.
+  const slow = clamp((5 - speed) / 3, 0, 1);
+  if (slow) {
+    b.r += (b.steer * f.front * (vx / 7.5) - b.r) * slow * Math.min(1, dt * 18);
+    b.vy *= 1 - slow * Math.min(1, dt * 10);
+  }
   b.a += b.r * dt;
   const c = Math.cos(b.a);
   const n = Math.sin(b.a);
   b.x += (c * b.vx - n * b.vy) * dt;
   b.z += (n * b.vx + c * b.vy) * dt;
   b.ax += (ax - b.ax) * Math.min(1, dt * 14);
-  b.ay += (b.r * vx - b.ay) * Math.min(1, dt * 14);
+  b.ay += (ay - b.ay) * Math.min(1, dt * 14);
 }

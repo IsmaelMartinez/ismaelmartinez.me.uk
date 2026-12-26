@@ -7,8 +7,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import carUrl from '../assets/car.glb?url';
 import groundUrl from '../assets/ground.webp?url';
 import groundNUrl from '../assets/ground-n.webp?url';
-import treesUrl from '../assets/trees.webp?url';
-import treesNUrl from '../assets/trees-n.webp?url';
 import facadesUrl from '../assets/facades.webp?url';
 import crowdUrl from '../assets/crowd.webp?url';
 import dayUrl from '../assets/sky-day.webp?url';
@@ -17,6 +15,7 @@ import softUrl from '../assets/sky-soft.webp?url';
 import rainUrl from '../assets/sky-rain.webp?url';
 import duskUrl from '../assets/sky-dusk.webp?url';
 import { loadFigure, type Figure } from './figure';
+import { loadTrees, type TreeKit } from './trees';
 import type { Sky } from '../circuits';
 
 export interface CarPart {
@@ -27,8 +26,8 @@ export interface CarPart {
 export interface Assets {
   ground: THREE.Texture;
   groundN: THREE.Texture;
-  trees: THREE.Texture;
-  treesN: THREE.Texture;
+  /** Everything that grows. */
+  trees: TreeKit;
   facades: THREE.Texture;
   crowd: THREE.Texture;
   /** Parts of the car by group name: body, driver, steer, wheel_front, wheel_rear and their _far copies. */
@@ -43,7 +42,7 @@ const SKY_URL: Record<Sky, string> = { day: dayUrl, gold: goldUrl, soft: softUrl
 export async function loadAssets(onStep: (done: number, total: number) => void): Promise<Assets> {
   const loader = new THREE.TextureLoader();
   let done = 0;
-  const total = 8;
+  const total = 7;
   const step = <T>(p: Promise<T>): Promise<T> =>
     p.then(v => {
       onStep(++done, total);
@@ -56,11 +55,10 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
     t.anisotropy = 8;
     return t;
   };
-  const [ground, groundN, trees, treesN, facades, crowd, gltf, figure] = await Promise.all([
+  const [ground, groundN, trees, facades, crowd, gltf, figure] = await Promise.all([
     step(tex(groundUrl, true, false)),
     step(tex(groundNUrl, true, false)),
-    step(tex(treesUrl, false, true)),
-    step(tex(treesNUrl, false, false)),
+    step(loadTrees()),
     step(tex(facadesUrl, false, true)),
     step(tex(crowdUrl, true, true)),
     step(new GLTFLoader().loadAsync(carUrl)),
@@ -79,7 +77,7 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
   });
   const skies = new Map<Sky, Promise<THREE.Texture>>();
   return {
-    ground, groundN, trees, treesN, facades, crowd, car, figure,
+    ground, groundN, trees, facades, crowd, car, figure,
     sky(kind) {
       let p = skies.get(kind);
       if (!p) {

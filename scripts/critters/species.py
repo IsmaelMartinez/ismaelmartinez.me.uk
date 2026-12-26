@@ -2,7 +2,8 @@
 
 A crown is a set of clumps filling an outline; branches grow towards the light in
 them (space colonisation), thicken down to the trunk, and carry leaves on their
-twigs. `trees.py` renders the result exactly as it renders a scan.
+twigs. `grow` returns the mesh that `land.py` plants. The Grand Prix grew its
+trees with this too until it moved to `scripts/grandprix/grow.py`.
 """
 import math
 import numpy as np

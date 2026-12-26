@@ -42,6 +42,13 @@ export class Soup {
     }
   }
 
+  /** A quad with a colour of its own at each corner. */
+  shaded(p: [V3, V3, V3, V3] | V3[], c: V3[], rough = 0.9, metal = 0): void {
+    const start = this.col.length;
+    this.quad(p[0], p[1], p[2], p[3], [1, 1, 1], rough, metal);
+    [0, 1, 2, 0, 2, 3].forEach((k, at) => c[k].forEach((v, q) => (this.col[start + at * 3 + q] = v)));
+  }
+
   /** A box standing on `y`, turned to heading `a`: `l` along it, `w` across it. */
   box(x: number, y: number, z: number, a: number, l: number, h: number, w: number, color: V3, rough = 0.9, metal = 0, skipBottom = true): void {
     const c = Math.cos(a);
@@ -213,5 +220,28 @@ export function wall(soup: Soup, a: number[], b: number[], lo: [number, number],
     const q = at((e + 1) / parts);
     const v = (y: number): number => (y - foot) / 12;
     soup.quad([q.x, q.lo, q.z], [p.x, p.lo, p.z], [p.x, p.hi, p.z], [q.x, q.hi, q.z], tint, 0.8, 0, [u1, v(q.lo), u0, v(p.lo), u0, v(p.hi), u1, v(q.hi)], normal && [normal, normal, normal, normal]);
+  }
+}
+
+/** The stone foot of a building: a course that follows the ground along the wall from `p` to `q`, `up` high, so that no window is ever cut off by a slope. */
+export function plinth(soup: Soup, p: number[], q: number[], groundAt: (x: number, z: number) => number, up: number, color: V3, turn = 1): void {
+  const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  if (long < 0.3) return;
+  const [dx, dz] = [(q[0] - p[0]) / long, (q[1] - p[1]) / long];
+  const [nx, nz] = [dz * turn, -dx * turn];
+  const thick = 0.14;
+  const parts = Math.max(1, Math.ceil(long / 4));
+  const at = (e: number, out: number): [number, number, number] => {
+    const f = Math.min(long + 0.12, Math.max(-0.12, (long * e) / parts + (e === 0 ? -0.12 : e === parts ? 0.12 : 0)));
+    const [x, z] = [p[0] + dx * f, p[1] + dz * f];
+    return [x + nx * out, groundAt(x + nx * 0.5, z + nz * 0.5), z + nz * out];
+  };
+  for (let e = 0; e < parts; e++) {
+    const a = at(e, thick);
+    const b = at(e + 1, thick);
+    const c = at(e + 1, 0);
+    const d = at(e, 0);
+    soup.quad([a[0], a[1] - 2.5, a[2]], [b[0], b[1] - 2.5, b[2]], [b[0], b[1] + up, b[2]], [a[0], a[1] + up, a[2]], color, 0.9, 0, undefined, [[nx, 0, nz], [nx, 0, nz], [nx, 0, nz], [nx, 0, nz]]);
+    soup.quad([a[0], a[1] + up, a[2]], [b[0], b[1] + up, b[2]], [c[0], b[1] + up, c[2]], [d[0], a[1] + up, d[2]], color, 0.9, 0, undefined, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
   }
 }

@@ -1133,8 +1133,8 @@ export function initTowerDefenseGame(): void {
     const chilled = enemy.slow > 0;
     const color = chilled ? '#7dd3fc' : ENEMY_COLORS[enemy.kind];
     const dir = enemyFacing(enemy);
-    const stride = Math.sin(clock * 10 + enemy.id) * 1.4;
-    const bob = Math.abs(Math.sin(clock * (chilled ? 4 : 9) + enemy.id)) * 1.4;
+    const stride = Math.sin(idleClock() * 10 + enemy.id) * 1.4;
+    const bob = Math.abs(Math.sin(idleClock() * (chilled ? 4 : 9) + enemy.id)) * 1.4;
     const big = enemy.kind === 'warlord';
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';

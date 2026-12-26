@@ -411,7 +411,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     if (mine) {
       const own = createHands(keep, keep(merge(part('steer'), [], {}, 0.35)!), keep(merge(part('reach'), [], { suit, glove: gloves(e.driver.helmet) }, 0.3)!), clean);
       near.add(own.group);
-      people.push(own.group);
+      people.push(own.arms);
       hands = own.turn;
       const glass = part('body').find(p => p.material === 'mirror');
       if (glass) near.add(mesh(keep(mirrorUv(glass.geometry.clone())), keep(mirrorGlass(rear)), false));
@@ -770,7 +770,7 @@ function createLamps(count: number): { mesh: THREE.Mesh; place(k: number, root: 
       p.copy(AT).applyQuaternion(lean).setY(p.y + down).applyQuaternion(root.quaternion).add(root.position);
       q.copy(root.quaternion).multiply(lean);
       const beat = (time * 3 + k * 0.381) % 1;
-      const lit = 0.14 + 0.86 * clamp(Math.min(beat, 0.58 - beat) * 9, 0, 1);
+      const lit = !root.visible ? 0 : 0.14 + 0.86 * clamp(Math.min(beat, 0.58 - beat) * 9, 0, 1);
       // Negative: the player's own, which is always in view and glows less widely.
       spot.setXYZW(k, p.x, p.y, p.z, own ? -lit * 0.8 : lit);
       turn.setXYZW(k, q.x, q.y, q.z, q.w);
@@ -798,7 +798,7 @@ const gloves = (lid: [string, string]): THREE.Color => {
  * wrist goes where the hand takes it, the elbow finds its own place, and what the hand turns is shared out along the
  * forearm. The joints are those of `scripts/grandprix/arms.py`, for the arm on the car's left.
  */
-function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material): { group: THREE.Group; turn(steer: number, up?: number): void } {
+function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material): { group: THREE.Group; arms: THREE.Object3D; turn(steer: number, up?: number): void } {
   const HUB = new THREE.Vector3(0.335, 0.535, 0);
   /** Along the column, away from the driver. */
   const COLUMN = new THREE.Vector3(Math.cos(0.41888), -Math.sin(0.41888), 0);
@@ -870,6 +870,7 @@ function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: TH
   const loose = new THREE.Quaternion();
   return {
     group,
+    arms: mesh,
     turn(steer, up = 0) {
       if (steer === was && up === raised) return;
       was = steer;

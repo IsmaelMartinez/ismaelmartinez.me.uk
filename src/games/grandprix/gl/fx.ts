@@ -25,7 +25,7 @@ export interface Fx {
   /** A lick of fire out of an exhaust. */
   flame(x: number, y: number, z: number, vx: number, vz: number): void;
   /** Per frame: emits for the cars, then moves everything. `seated` is the view from the cockpit, which nothing outside gets into. */
-  update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean, seated?: boolean): void;
+  update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean, seated?: boolean, there?: (k: number) => boolean): void;
   clear(): void;
   dispose(): void;
 }
@@ -245,13 +245,13 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       emit(x, y, z, size, [r * k, g * k, b * k, a], [vx + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.4, vz + (Math.random() - 0.5) * 2.4], 0,
         water ? 0.75 + Math.random() * 0.5 : kind === 'dust' ? 1.3 + Math.random() * 1.6 : kind === 'tyre' ? 0.9 + Math.random() * 1.1 : 0.7 + Math.random() * 0.9, water ? 2 : kind === 'dust' || kind === 'tyre' ? 3 : 1);
     },
-    update(cars, player, dt, camera, aid, seated = false) {
+    update(cars, player, dt, camera, aid, seated = false, there = () => true) {
       air.uniforms.wrap.value = seated ? 0 : 0.4;
       const eye = camera.position;
       floor = cars[player].y + 0.01;
       cars.forEach((c, k) => {
         const dist = Math.hypot(c.x - eye.x, c.z - eye.z);
-        if (dist > 150) return;
+        if (dist > 150 || !there(k)) return;
         const cos = Math.cos(c.a);
         const sin = Math.sin(c.a);
         // Where it is going, which in a slide is not where it is pointing.

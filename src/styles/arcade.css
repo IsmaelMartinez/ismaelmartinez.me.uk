@@ -108,21 +108,31 @@
   align-items: flex-start;
   justify-content: center;
   overflow-y: auto;
-  padding: var(--space-md);
-  background: rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(4px);
+  padding: var(--space-sm);
+  /* A light veil, not a blackout: the cabinet's own art is the best thing a
+     start or result screen has to show, so the legibility lives in the card
+     below and the scene stays visible round it. */
+  background: rgba(8, 12, 24, 0.3);
 }
 
+/* The card every overlay's words sit on. Opaque enough that the muted text
+   keeps its contrast over the brightest scene (a white sky behind it still
+   leaves the ground under 12% grey). */
 .overlay-content {
   margin: auto;
-  padding: var(--space-xl);
+  padding: var(--space-lg) var(--space-xl);
   text-align: center;
+  background: rgba(13, 17, 28, 0.93);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 1rem;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .play-icon {
   display: block;
-  font-size: 4rem;
-  margin-bottom: var(--space-lg);
+  font-size: 2.75rem;
+  line-height: 1.2;
+  margin-bottom: var(--space-sm);
 }
 
 /* Doubled up with .btn so it outranks global.css's .btn padding and font-size

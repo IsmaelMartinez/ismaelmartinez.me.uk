@@ -1,6 +1,6 @@
 # Credits
 
-- Circuit centrelines: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), MIT. Resampled, and changed where the 1992 layout differed.
+- Circuit centrelines: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits), MIT. Resampled, and changed to the 1992 layouts (`scripts/grandprix/circuits-1992.json`): the old Hockenheim, Spa and Monza from [OpenHistoricalMap](https://www.openhistoricalmap.org), CC0, and the other old corners drawn by hand after the period maps at [RacingCircuits.info](https://www.racingcircuits.info).
 - Heights along the circuits: EU-DEM and SRTM through [Open Topo Data](https://www.opentopodata.org).
 - What stands round the circuits (grandstands, buildings, woods, water, streets): © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the Open Database Licence. The files in `assets/land/` are derived from it and carry the same licence.
 - The country round them: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS (SRTM, EU-DEM and others, credited there).

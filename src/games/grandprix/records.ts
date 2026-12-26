@@ -9,9 +9,10 @@ import type { Forecast } from './weather';
 import { parseCareer, type Career } from './season';
 
 const CAREER = 'arcade-gp-career';
-const LAPS = 'arcade-gp-laps';
+// The second set: the first was driven on circuits whose corners have since been put right.
+const LAPS = 'arcade-gp-laps-2';
 const HONOURS = 'arcade-gp-medals';
-const GHOST = 'arcade-gp-ghost-';
+const GHOST = 'arcade-gp-ghost-2-';
 const SETTINGS = 'arcade-gp-settings';
 
 const read = (key: string): string | null => {

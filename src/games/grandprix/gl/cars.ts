@@ -861,7 +861,7 @@ export function clustered(g: THREE.BufferGeometry, cell: number): THREE.BufferGe
     const key = [
       ...[position.getX(k), position.getY(k), position.getZ(k)].map(v => Math.round(v / cell)),
       ...[normal.getX(k), normal.getY(k), normal.getZ(k)].map(v => Math.round(v * 1.2)),
-      uv ? `${Math.round(uv.getX(k) * 24)} ${Math.round(uv.getY(k) * 24)}` : '', color ? Math.round(Math.sqrt(color.getX(k)) * 4) : ''
+      uv ? `${Math.round(uv.getX(k) * 24)} ${Math.round(uv.getY(k) * 24)}` : '', ...(color ? [color.getX(k), color.getY(k), color.getZ(k)].map(v => Math.round(Math.sqrt(v) * 4)) : [])
     ].join();
     let own = first.get(key);
     if (own === undefined) {

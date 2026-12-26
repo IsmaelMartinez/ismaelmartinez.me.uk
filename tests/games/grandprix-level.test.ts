@@ -1,12 +1,16 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadSettings, lowerLevel, saveSettings, usualLevel } from '../../src/games/grandprix/records';
+import { forgetLevel, loadSettings, lowerLevel, saveSettings, usualLevel } from '../../src/games/grandprix/records';
 
 const KEY = 'arcade-gp-settings';
 const phone = (yes: boolean): void => void vi.stubGlobal('matchMedia', () => ({ matches: yes }));
 
 describe('the level of graphics', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    forgetLevel();
+  });
 
   it('starts a phone on the lightest and a computer on the best', () => {
     phone(true);
@@ -41,5 +45,17 @@ describe('the level of graphics', () => {
     expect(lowerLevel(usualLevel())).toBe('low');
     expect(lowerLevel(usualLevel())).toBeNull();
     expect(usualLevel()).toBe('low');
+  });
+
+  it('comes down in a browser that keeps nothing as well, until it is asked afresh', () => {
+    phone(false);
+    const refuse = (): never => {
+      throw new Error('refused');
+    };
+    for (const how of ['getItem', 'setItem', 'removeItem'] as const) vi.spyOn(Storage.prototype, how).mockImplementation(refuse);
+    lowerLevel(usualLevel());
+    expect(usualLevel()).toBe('medium');
+    forgetLevel();
+    expect(usualLevel()).toBe('high');
   });
 });

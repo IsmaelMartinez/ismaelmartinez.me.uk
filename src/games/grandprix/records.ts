@@ -120,19 +120,27 @@ export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse
 
 const LEVEL = 'arcade-gp-level';
 const GRADES: readonly Quality[] = ['low', 'medium', 'high'];
+/** What was found this time, for a browser that keeps nothing: a page inside another is often refused. */
+let learned: Quality | null = null;
 /** The level `auto` stands for here: what the device is likely to manage, or what it has since shown that it does. */
 export function usualLevel(): Quality {
-  const found = read(LEVEL) as Quality;
+  const found = learned ?? (read(LEVEL) as Quality);
   return GRADES.includes(found) ? found : handheld() ? 'low' : 'high';
 }
 /** One level down for good, because this one was too much. Null when there is none. */
 export function lowerLevel(from: Quality): Quality | null {
   const to = GRADES[GRADES.indexOf(from) - 1] ?? null;
-  if (to) write(LEVEL, to);
+  if (to) {
+    learned = to;
+    write(LEVEL, to);
+  }
   return to;
 }
 /** Forgets what was found, when the player asks for the automatic level afresh. */
-export const forgetLevel = (): void => write(LEVEL, null);
+export const forgetLevel = (): void => {
+  learned = null;
+  write(LEVEL, null);
+};
 
 export function loadSettings(): Settings {
   // The level is kept under another name since it can be `auto`: before that, every device had `high` written down whether it was chosen or not.

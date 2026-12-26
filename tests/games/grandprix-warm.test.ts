@@ -1,0 +1,79 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { warm } from '../../src/games/grandprix/gl/warm';
+
+/** A renderer that draws nothing and remembers what it was shown. */
+function rig() {
+  const seen: { mesh: THREE.Mesh; count: number; pieces: number; shadows: boolean; film: unknown }[] = [];
+  let target: unknown = null;
+  const renderer = {
+    autoClear: true, sortObjects: true, shadowMap: { autoUpdate: true },
+    getRenderTarget: () => target, getActiveCubeFace: () => 0, getActiveMipmapLevel: () => 0,
+    setRenderTarget: (t: unknown) => (target = t),
+    compile: vi.fn((s: THREE.Scene) => new Set(s.children.flatMap(o => (o as THREE.Mesh).material ?? []))),
+    properties: { get: () => ({ currentProgram: { isReady: () => true } }) },
+    render(s: THREE.Scene) {
+      for (const o of s.children as THREE.Mesh[]) {
+        if (!o.isMesh) continue;
+        // As a stand of trees does, which would otherwise be drawn with nothing in it.
+        o.onBeforeShadow(...([] as unknown as Parameters<THREE.Mesh['onBeforeShadow']>));
+        const g = o.geometry as THREE.InstancedBufferGeometry;
+        if (o.visible && !o.frustumCulled) seen.push({ mesh: o, count: g.drawRange.count, pieces: g.instanceCount ?? 1, shadows: renderer.shadowMap.autoUpdate, film: target });
+      }
+    },
+    getContext: () => ({ fenceSync: () => ({}), flush() {}, clientWaitSync: () => 1, deleteSync() {}, TIMEOUT_EXPIRED: 2 })
+  };
+  const scene = new THREE.Scene();
+  const look = new THREE.MeshBasicMaterial();
+  const plain = new THREE.Mesh(new THREE.PlaneGeometry(), look);
+  plain.castShadow = true;
+  // Out of sight, inside something out of sight, with nothing in it yet.
+  const cards = new THREE.InstancedBufferGeometry();
+  cards.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
+  cards.instanceCount = 0;
+  const empty = new THREE.Mesh(cards, new THREE.MeshBasicMaterial());
+  empty.visible = false;
+  empty.onBeforeShadow = () => {
+    cards.instanceCount = 0;
+  };
+  const hidden = new THREE.Group();
+  hidden.visible = false;
+  hidden.add(empty);
+  plain.add(hidden);
+  scene.add(new THREE.DirectionalLight(), plain);
+  const later = new THREE.Mesh(new THREE.PlaneGeometry(), look);
+  return { renderer, gl: renderer as unknown as THREE.WebGLRenderer, seen, scene, plain, empty, cards, later };
+}
+
+describe('warming a circuit up', () => {
+  it('draws everything there is and will be, shown or not, and leaves it as it was', async () => {
+    const { renderer, gl, seen, scene, plain, empty, cards, later } = rig();
+    const kids = scene.children;
+    const hook = empty.onBeforeShadow;
+    const last = vi.fn();
+    await warm(gl, scene, 4, [later], () => true, last);
+    expect(new Set(seen.map(s => s.mesh))).toEqual(new Set([plain, empty, later]));
+    // Three corners of one of each is enough.
+    expect(seen.every(s => s.count === 3 && s.pieces === 1)).toBe(true);
+    // Into both sorts of picture, and the shadow map only for what throws a shadow.
+    expect(new Set(seen.map(s => (s.film as THREE.WebGLRenderTarget).samples))).toEqual(new Set([4, 0]));
+    for (const s of seen) expect(s.shadows).toBe(s.mesh.castShadow);
+    expect(last).toHaveBeenCalledOnce();
+
+    expect(scene.children).toBe(kids);
+    expect(scene.matrixWorldAutoUpdate).toBe(true);
+    expect([empty.visible, empty.frustumCulled, cards.instanceCount, cards.drawRange.count]).toEqual([false, true, 0, Infinity]);
+    expect(empty.onBeforeShadow).toBe(hook);
+    expect(Object.hasOwn(plain, 'onBeforeShadow')).toBe(false);
+    expect(plain.children).toHaveLength(1);
+    expect([renderer.autoClear, renderer.sortObjects, renderer.shadowMap.autoUpdate, gl.getRenderTarget()]).toEqual([true, true, true, null]);
+  });
+
+  it('stands down when a later load has overtaken it', async () => {
+    const { gl, seen, scene } = rig();
+    const last = vi.fn();
+    await warm(gl, scene, 0, [], () => false, last);
+    expect(seen).toHaveLength(0);
+    expect(last).not.toHaveBeenCalled();
+  });
+});

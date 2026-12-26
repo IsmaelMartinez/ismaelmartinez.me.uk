@@ -12,7 +12,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DROOP, type Fleet } from './cars';
+import { DROOP, retire, type Fleet } from './cars';
 import { createTroupe, type Figure } from './figure';
 import type { Racer } from '../race';
 import { mix, smooth, wheelOff, wheelwork, type P3, type Post } from '../change';
@@ -426,14 +426,16 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
   };
 
   const own = build(team);
-  let guest: ReturnType<typeof build> | null = null;
+  // Built with the rest, and not when the first rival comes in.
+  const guest = fleet.views.length > 1 ? build(team) : null;
+  if (guest) guest.root.visible = false;
   return {
     group,
     update(cars, dt, eye) {
       for (const v of fleet.views) v.work = null;
       own.root.visible = own.root.position.distanceTo(eye) < 260;
       own.step(cars, own.root.visible ? dt : 0.2, eye);
-      if (!guest || guest.busy <= 0) {
+      if (guest && guest.busy <= 0) {
         let best = 220;
         let id: TeamId | null = null;
         for (const c of cars) {
@@ -444,17 +446,12 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             id = c.entry.team;
           }
         }
-        if (id) {
-          guest ??= build(id);
-          guest.wear(id);
-        }
-        if (guest) guest.root.visible = Boolean(id);
+        if (id) guest.wear(id);
+        guest.root.visible = Boolean(id);
       }
       if (guest?.root.visible) guest.step(cars, dt, eye);
     },
-    dispose() {
-      for (const o of made) o.dispose();
-    }
+    dispose: () => retire(made)
   };
 }
 

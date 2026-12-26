@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Assets } from './assets';
 import { createSky, type SkyRig } from './sky';
+import { warm } from './warm';
 import { createWorld, type World } from './world';
 import { createFleet, type Fleet } from './cars';
 import { loadLand } from './land';
@@ -154,6 +155,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       shines = true;
       calm = 0;
       stale = true;
+      await warm(renderer, scene, q.samples, stage.fleet.later(), () => mine === loads, () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
     },
     recast(entries, player) {
       if (!track || !stage.world) return;
@@ -168,6 +170,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       stage.fx?.clear();
       post.cut();
       rig.forget();
+      void warm(renderer, scene, q.samples, stage.fleet.later(), ((mine, fleet) => () => mine === loads && fleet === stage.fleet)(loads, stage.fleet));
     },
     resize(w, h) {
       width = Math.max(2, w);

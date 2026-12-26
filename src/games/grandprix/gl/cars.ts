@@ -741,7 +741,7 @@ function createLamps(count: number): { mesh: THREE.Mesh; place(k: number, root: 
         float seen = smoothstep(0.05, 0.45, dot(spun(vec3(-1.0, 0.0, 0.0)), cameraPosition - aSpot.xyz) / d);
         vQ = position; vLit = abs(aSpot.w) * seen / (1.0 + d * d * 0.00004);
         if (position.z < 0.5) c = viewMatrix * vec4(aSpot.xyz + spun(vec3(-0.004, position.y * 0.037, position.x * 0.039)), 1.0);
-        else { float far = aSpot.w < 0.0 ? 0.13 : 0.26 + min(d * 0.013, 1.1); c.xy += position.xy * far; c.z += 0.22; }
+        else { float far = aSpot.w < 0.0 ? 0.13 : 0.26 + min(d * 0.013, 1.1); c.xyz *= 1.0 - 0.22 / max(d, 0.5); c.xy += position.xy * far; }
         gl_Position = projectionMatrix * c;
       }`,
     fragmentShader: /* glsl */ `varying vec3 vQ; varying float vLit;

@@ -53,22 +53,10 @@ vec3 film(vec3 x) {
 }
 void main() {
   vec2 uv = vUv;
-  float drop = 0.0, inside = 0.0;
-  if (wet > 0.5) {
-    vec4 bead = texture2D(lens, vUv);
-    uv = clamp(uv + bead.xy * vec2(res.y / res.x, 1.0), 0.002, 0.998);
-    drop = bead.z; inside = smoothstep(0.02, 0.3, bead.w);
-  }
   vec4 here = texture2D(map, uv);
-  if (inside > 0.0) {
-    // A whole view in a few pixels: read across all that each of them covers, or it sparkles.
-    vec2 a = clamp(dFdx(uv), -0.02, 0.02), b = clamp(dFdy(uv), -0.02, 0.02); vec3 sum = vec3(0.0);
-    for (int i = 0; i < 16; i++) sum += min(texture2D(map, clamp(uv + a * (float(i % 4) - 1.5) * 0.3 + b * (float(i / 4) - 1.5) * 0.3, 0.002, 0.998)).rgb, vec3(4.0));
-    here.rgb = mix(here.rgb, sum / 16.0, inside);
-  }
   float z = texture2D(depth, uv).r;
   vec4 p = back * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
-  vec2 v = (uv - (p.xy / p.w * 0.5 + 0.5)) * blur * (1.0 - inside) * smoothstep(0.02, 0.6, here.a);
+  vec2 v = (uv - (p.xy / p.w * 0.5 + 0.5)) * blur * smoothstep(0.02, 0.6, here.a);
   float l = length(v);
   v *= min(1.0, 0.024 / max(l, 1e-5));
   vec3 col = here.rgb; float w = 1.0;
@@ -81,7 +69,18 @@ void main() {
     }
     col /= w;
   }
-  col *= 1.0 - drop;
+  if (wet > 0.5) {
+    // Laid over the picture and not bent out of it, or the edge of a drop drags half the view through a pixel and lights up like a soap bubble.
+    vec4 bead = texture2D(lens, uv);
+    vec2 into = uv + bead.xy / max(bead.w, 0.004) * vec2(res.y / res.x, 1.0);
+    vec2 a = clamp(dFdx(into), -0.02, 0.02), b = clamp(dFdy(into), -0.02, 0.02);
+    if (bead.w > 0.004) {
+      // A whole view in a few pixels: read across all that each of them covers, or it sparkles.
+      vec3 sum = vec3(0.0);
+      for (int i = 0; i < 16; i++) sum += min(texture2D(map, clamp(into + a * (float(i % 4) - 1.5) * 0.3 + b * (float(i / 4) - 1.5) * 0.3, 0.002, 0.998)).rgb, vec3(4.0));
+      col = mix(col, sum / 16.0 * (1.0 - bead.z / bead.w), min(bead.w, 1.0));
+    }
+  }
   vec2 q = uv - 0.5;
   col += texture2D(bloom, uv).rgb * 0.085;
   // Light in the air needs air to be in: none of it falls on what is at arm's length.

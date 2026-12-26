@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASE, newBody, newFooting, profileTime, scaleSpec, slipFor, stepBody, tyreCurve, WET_GRIP, type Body, type DriveInput, type Footing, type Four } from '../../src/games/grandprix/car';
-import { BELT, buildTrack, surfaceAt } from '../../src/games/grandprix/track';
+import { BELT, buildTrack, locate, sampleAt, surfaceAt } from '../../src/games/grandprix/track';
 import { createSession, putOnTrack, tickSession, type Session } from '../../src/games/grandprix/race';
 import { PLAYER } from '../../src/games/grandprix/teams';
 import { loadSettings } from '../../src/games/grandprix/records';
@@ -160,6 +160,36 @@ describe('the tyre walls', () => {
       for (const [a, w] of CORNERS) expect(a * Math.sin(lean) + w * Math.cos(lean) - c.place.d).toBeLessThan(t.wallL[i] - BELT + 0.15);
     }
     expect(hit).toBe(true);
+  });
+
+  it.each(['hungaroring', 'suzuka', 'montmelo'] as const)('and the nose stays out of a wall that turns in ahead of it: %s', id => {
+    const t = buildTrack(id);
+    const s = createSession(t, { mode: 'trial', laps: 9, entries: [{ driver: PLAYER, team: 'albion', player: true }], difficulty: 'rookie', seed: 1 });
+    const c = s.cars[0];
+    const face = (d: number, at: number): number => (d < 0 ? sampleAt(t, t.wallL, at) - sampleAt(t, t.beltL, at) : sampleAt(t, t.wallR, at) - sampleAt(t, t.beltR, at));
+    const q = { ...c.place };
+    let [runs, deep] = [0, 0];
+    for (let i = 0; i < t.n; i += 13) for (const side of [-1, 1]) {
+      // Clear of the pits, which have walls of their own.
+      const u = i * 2 > t.length / 2 ? i * 2 - t.length : i * 2;
+      if (Math.abs(u) < 600) continue;
+      putOnTrack(t, c, i * 2, side * (face(side, i * 2) - 3));
+      c.a += 0.12 * side;
+      c.vx = 34;
+      c.vy = 0;
+      runs++;
+      let most = 0;
+      for (let k = 0; k < 80; k++) {
+        tickSession(s, { steer: 0, throttle: 0, brake: 0, boost: false }, DT);
+        for (const [a, w] of CORNERS) {
+          locate(t, c.x + Math.cos(c.a) * a - Math.sin(c.a) * w, c.z + Math.sin(c.a) * a + Math.cos(c.a) * w, c.place.i, q);
+          most = Math.max(most, Math.abs(q.d) - face(q.d, q.s));
+        }
+      }
+      if (most > 0.4) deep++;
+    }
+    expect(runs).toBeGreaterThan(100);
+    expect(deep / runs).toBeLessThan(0.02);
   });
 });
 

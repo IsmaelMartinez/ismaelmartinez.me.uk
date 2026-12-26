@@ -729,10 +729,13 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         P(i).box(p[0], p[1], p[2], Math.atan2(t.tz[i], t.tx[i]), 0.12, 1.42, 0.12, STEEL_DARK.color, 0.5, 0.6);
       }
       // Stacked tyres where a car would arrive fastest.
-      if (Math.min(stood[i], stood[wrap(i + 1, n)]) > BELT - 0.01) {
+      if (Math.min(stood[i], stood[wrap(i + 2, n)]) > BELT - 0.01) {
         const belt = Math.floor(i / 4) % 2 ? [0.62, 0.05, 0.04] : [0.68, 0.68, 0.65];
-        for (let q = 0; q < 5; q++) {
-          const at = i + (q * 2) / 5;
+        // Shoulder to shoulder on the outside of a bend as well, where the same length of road has more wall to it.
+        const [near, next] = [beside(t, i, side, -0.52, 0), beside(t, i + 2, side, -0.52, 0)];
+        const stacks = clamp(Math.round(Math.hypot(next[0] - near[0], next[2] - near[2]) / 0.8), 2, 9);
+        for (let q = 0; q < stacks; q++) {
+          const at = i + (q * 2) / stacks;
           const lerp = (o: number, up: number): V3 => {
             const a = beside(t, Math.floor(at), side, o, up);
             const b = beside(t, Math.floor(at) + 1, side, o, up);
@@ -740,10 +743,10 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
             return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
           };
           const c = lerp(-0.52, -0.05);
-          P(i).pole(c[0], c[1], c[2], 0.4, 0.42, RUBBER.color, 0.85, 0, 7, 0.42);
-          P(i).pole(c[0], c[1] + 0.42, c[2], 0.42, 0.3, belt as V3, 0.7, 0, 7, 0.42);
-          P(i).pole(c[0], c[1] + 0.72, c[2], 0.42, 0.34, RUBBER.color, 0.85, 0, 7, 0.38);
-          P(i).lid(c[0], c[1] + 1.04, c[2], 0.4, [0.012, 0.012, 0.013], 0.9, 6);
+          P(i).pole(c[0], c[1], c[2], 0.4, 0.42, RUBBER.color, 0.85, 0, 10, 0.42);
+          P(i).pole(c[0], c[1] + 0.42, c[2], 0.42, 0.3, belt as V3, 0.7, 0, 10, 0.42);
+          P(i).pole(c[0], c[1] + 0.72, c[2], 0.42, 0.34, RUBBER.color, 0.85, 0, 10, 0.38);
+          P(i).lid(c[0], c[1] + 1.055, c[2], 0.385, [0.012, 0.012, 0.013], 0.9, 10);
         }
       }
     }

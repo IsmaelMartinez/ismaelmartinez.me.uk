@@ -4,14 +4,14 @@
  * baked in `city.ts` and its water, boats, birds and smoke are `life.ts`.
  */
 import { hash01, shadeColor, type Effects } from '../engine';
-import { VIEW_H, VIEW_W, disc, type Camera } from './city';
+import { VIEW_H, VIEW_W, type Camera } from './city';
+import { disc, type Ctx } from './paint';
 import { glow, type View } from './life';
 import { CITY, COLS, ROWS, T, TILE, districtAt, type District, type Point } from './map';
 import { BUST_FILL, CAR_SPECS, PLAYER_HP, type Bug, type Car, type Drone, type Person, type Pickup, type RunState, type Shot } from './run';
 
 // --- Things that move ---------------------------------------------------------------
 
-type Ctx = CanvasRenderingContext2D;
 
 const CAR_SIZE: Record<Car['kind'], [number, number]> = {
   mini: [24, 13],
@@ -33,7 +33,66 @@ function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
 }
 
 /** One car facing east, centred on the origin. `wear` runs from 0, clean, to 3, burnt out. */
-function paintCar(ctx: Ctx, kind: Car['kind'], color: string, wear: number): void {
+/** How many ways a car of one kind can be loaded up. */
+const EXTRAS = 4;
+
+/** What its owner has added: seams, wipers and handles on them all, then a roof rack, a sunroof or a sticker. */
+function paintTrim(ctx: Ctx, kind: Car['kind'], color: string, extra: number, l: number, w: number): void {
+  const rect = (fill: string, x: number, y: number, rw: number, rh: number) => {
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, rw, rh);
+  };
+  // Bonnet seams, door shuts and handles, plates, bumpers.
+  rect('rgba(20, 12, 30, 0.35)', l * 0.4, -w + 2.2, 0.5, w * 2 - 4.4);
+  rect('rgba(255, 255, 255, 0.35)', l * 0.52, -w + 3, l * 0.3, 0.6);
+  for (const side of [-1, 1]) {
+    rect('rgba(20, 12, 30, 0.5)', l * 0.02, side * (w - 1.1) - 0.8, 0.5, 1.6);
+    rect('#f1f5f9', -l * 0.12, side * (w - 0.9) - 0.3, 1.8, 0.6);
+    rect('#ffb224', l - 3.6, side * (w - 1.2) - 0.6, 1.4, 1.2);
+  }
+  rect('#ffe48a', -l + 0.2, -2.2, 0.9, 4.4);
+  rect('#d8dee8', l - 0.7, -w + 2.6, 0.7, w * 2 - 5.2);
+  if (kind === 'van') {
+    if (extra % 2) {
+      // Ladders on the roof.
+      for (const y of [-3.4, 0.6, 1.8, 5.2]) rect('#8a93a5', -l + 2, y - 0.8, l * 1.05, 0.9);
+      for (let k = 0; k < 6; k++) rect('#8a93a5', -l + 3 + k * 2.7, -3.4, 0.8, k % 2 ? 4 : 8.4);
+    } else {
+      disc(ctx, -l * 0.42, 0, 3.4, color);
+      rect('#fbf7ee', -l * 0.42 - 1.8, -0.7, 3.6, 1.4);
+    }
+    return;
+  }
+  if (kind === 'taxi' || kind === 'panda') return;
+  const mid = -l * 0.16;
+  if (extra === 1) {
+    // Off on holiday: bars, two cases and a bag.
+    rect('#3a3542', mid - 5, -w + 2.6, 1, w * 2 - 5.2);
+    rect('#3a3542', mid + 3.4, -w + 2.6, 1, w * 2 - 5.2);
+    rect('#8a4f2a', mid - 4.4, -4, 5, 4.2);
+    rect('#c07a44', mid - 4.4, -4, 5, 1);
+    rect('#2f7f9f', mid - 3.6, 0.8, 6.4, 3.2);
+    rect('#e8c04a', mid + 1.2, -3.6, 2.6, 3.6);
+  } else if (extra === 2) {
+    // A surfboard, for the other coast.
+    ctx.fillStyle = '#fff6dc';
+    ctx.beginPath();
+    ctx.ellipse(mid, 0, 9, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(20, 12, 30, 0.6)';
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+    rect('#ff6b4a', mid - 6, -0.5, 13, 1);
+    rect('#3a3542', mid - 3.6, -2.6, 0.9, 5.2);
+    rect('#3a3542', mid + 3, -2.6, 0.9, 5.2);
+  } else if (extra === 3) {
+    rect('#1f3a50', mid - 2.6, -2.8, 5, 5.6);
+    rect('rgba(168, 222, 245, 0.8)', mid - 2, -2.2, 1.4, 4.4);
+    rect('#f8fafc', -l + 2.4, -w + 3.2, 1.6, 1.6);
+  }
+}
+
+function paintCar(ctx: Ctx, kind: Car['kind'], color: string, wear: number, extra: number): void {
   const [len, wid] = CAR_SIZE[kind];
   const l = len / 2;
   const w = wid / 2;
@@ -125,6 +184,7 @@ function paintCar(ctx: Ctx, kind: Car['kind'], color: string, wear: number): voi
   pair('#fff9d6', l - 2.2, w - 4.2, 2.2, 3);
   pair('#ff3b30', -l, w - 4, 1.6, 2.8);
   rect('rgba(20, 12, 30, 0.6)', l - 1.1, -2.4, 1.1, 4.8);
+  paintTrim(ctx, kind, body, extra, l, w);
   if (wear >= 1) {
     for (let k = 0; k < wear * 4; k++) rect('rgba(50, 36, 40, 0.6)', -l + 2 + hash01(k, 7) * (len - 6), -w + 1 + hash01(k, 8) * (wid - 4), 3.4, 1);
   }
@@ -143,8 +203,8 @@ function paintCar(ctx: Ctx, kind: Car['kind'], color: string, wear: number): voi
 
 const CAR_SCALE = 5;
 const carSprites = new Map<string, HTMLCanvasElement>();
-function carSprite(kind: Car['kind'], color: string, wear: number): HTMLCanvasElement {
-  const key = `${kind}${color}${wear}`;
+function carSprite(kind: Car['kind'], color: string, wear: number, extra: number): HTMLCanvasElement {
+  const key = `${kind}${color}${wear}${extra}`;
   let sprite = carSprites.get(key);
   if (!sprite) {
     sprite = document.createElement('canvas');
@@ -154,7 +214,7 @@ function carSprite(kind: Car['kind'], color: string, wear: number): HTMLCanvasEl
     if (s) {
       s.scale(CAR_SCALE, CAR_SCALE);
       s.translate(20, 12);
-      paintCar(s, kind, color, wear);
+      paintCar(s, kind, color, wear, extra);
     }
     carSprites.set(key, sprite);
   }
@@ -176,7 +236,7 @@ export function drawCar(ctx: Ctx, car: Car, clock: number): void {
   const hurt = 1 - Math.max(0, car.hp) / CAR_SPECS[car.kind].hp;
   const wear = car.dead > 0 ? 3 : hurt > 0.6 ? 2 : hurt > 0.25 ? 1 : 0;
   // The run's taxi black is nearly the shadows' own; a cab in the sun is a shade up from it.
-  ctx.drawImage(carSprite(car.kind, car.color === '#111827' ? '#33333f' : car.color, wear), -20, -12, 40, 24);
+  ctx.drawImage(carSprite(car.kind, car.color === '#111827' ? '#33333f' : car.color, wear, wear > 2 ? 0 : car.id % EXTRAS), -20, -12, 40, 24);
   if (car.kind === 'panda' && !car.dead) {
     const flash = Math.floor(clock * 6) % 2 === 0;
     const on = car.driver === 'cop';
@@ -191,6 +251,16 @@ export function drawCar(ctx: Ctx, car: Car, clock: number): void {
     ctx.fillRect(-1.8, -wid / 2 + 2.8, 2.6, wid / 2 - 3);
     ctx.fillStyle = !on ? '#8a93a5' : flash ? '#1e3a8a' : '#3aa0ff';
     ctx.fillRect(-1.8, 0.2, 2.6, wid / 2 - 3);
+  }
+  if (!car.dead && car.driver !== 'none') {
+    // A breath of exhaust, and more of it the worse it is running.
+    const puffs = hurt > 0.6 ? 3 : 1;
+    for (let k = 0; k < puffs; k++) {
+      const age = (clock * 1.6 + car.id * 0.37 + k / puffs) % 1;
+      ctx.globalAlpha = (hurt > 0.6 ? 0.5 : 0.26) * (1 - age);
+      disc(ctx, -len / 2 - 2 - age * 9, 3 + Math.sin(age * 5 + car.id) * 1.6, 1.4 + age * 3, hurt > 0.6 ? '#4a444e' : '#f1f0f4');
+    }
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
   if (car.burning > 0) drawFlames(ctx, car.x, car.y, 1, clock);
@@ -224,6 +294,47 @@ const COATS = ['#ff7a2f', '#3b82f6', '#a855f7', '#ef4444', '#fbbf24', '#64748b',
 const HAIR = ['#2a2024', '#7a4420', '#c48a3a', '#f1f1f1', '#4a2a1a', '#c2512a'];
 const SKIN = ['#f3c9a5', '#d99e73', '#a86b45', '#7a4a30', '#ffdcc0'];
 const HATS = ['#ef4444', '#fde68a', '#2563eb', '#16a34a'];
+
+const DOGS = ['#c98a4a', '#3a3038', '#f4efe6', '#8a5a3a'];
+
+/** A dog on a lead, trotting at heel. It goes where its person goes, so it is as safe as they are. */
+function drawDog(ctx: Ctx, person: Person, moving: boolean, time: number): void {
+  const a = person.facing;
+  const side = person.look * 97 % 1 < 0.5 ? 1 : -1;
+  const x = person.x + Math.cos(a) * 5 - Math.sin(a) * 9 * side;
+  const y = person.y + Math.sin(a) * 5 + Math.cos(a) * 9 * side;
+  const coat = DOGS[Math.floor((person.look * 61) % 1 * DOGS.length)];
+  ctx.strokeStyle = '#d23b3b';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(person.x - Math.sin(a) * 5 * side, person.y + Math.cos(a) * 5 * side);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(44, 32, 74, 0.3)';
+  ctx.fillRect(-3, 0.6, 8, 3.6);
+  ctx.rotate(a);
+  const trot = moving ? Math.sin(time * 16 + person.look * 30) * 1.4 : 0;
+  ctx.fillStyle = shadeColor(coat, 0.7);
+  for (const [lx, ly] of [[-3 + trot, -2.5], [-3 - trot, 1.3], [2 - trot, -2.5], [2 + trot, 1.3]]) ctx.fillRect(lx, ly, 1.6, 1.3);
+  ctx.fillStyle = coat;
+  ctx.fillRect(-4.2, -1.8, 8, 3.6);
+  ctx.strokeStyle = coat;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-4, 0);
+  ctx.lineTo(-7, Math.sin(time * 14 + person.look * 9) * 2);
+  ctx.stroke();
+  disc(ctx, 5, 0, 2, coat);
+  ctx.fillStyle = shadeColor(coat, 0.6);
+  ctx.fillRect(3.6, -2.6, 1.8, 1.4);
+  ctx.fillRect(3.6, 1.2, 1.8, 1.4);
+  ctx.fillRect(6.6, -0.6, 1.2, 1.2);
+  ctx.fillStyle = '#d23b3b';
+  ctx.fillRect(2.6, -1.8, 0.9, 3.6);
+  ctx.restore();
+}
 
 export function drawPerson(ctx: Ctx, person: Person, raining: boolean, time: number): void {
   const lying = person.state === 'down' || person.state === 'dive';
@@ -263,6 +374,13 @@ export function drawPerson(ctx: Ctx, person: Person, raining: boolean, time: num
     ctx.restore();
     return;
   }
+  const belongings = (person.look * 211) % 1;
+  if (belongings < 0.16 && person.state === 'walk') {
+    ctx.restore();
+    drawDog(ctx, person, moving, time);
+    ctx.save();
+    ctx.translate(person.x, person.y);
+  }
   ctx.rotate(person.facing);
   const roll = (n: number) => (person.look * n) % 1;
   const coat = COATS[Math.floor(person.look * COATS.length)];
@@ -295,6 +413,27 @@ export function drawPerson(ctx: Ctx, person: Person, raining: boolean, time: num
     ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
     ctx.fillRect(-2.6, -3.6, 5, 1.1);
     ctx.fillRect(-2.6, 2.5, 5, 1.1);
+  }
+  if (!lying && belongings > 0.62) {
+    if (belongings < 0.76) {
+      // The shopping, one bag a side.
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = side < 0 ? '#fffaf0' : '#f2a33a';
+        ctx.fillRect(-1.6 + step * side * 0.9, side * 7 - 1.4, 4, 2.8);
+        ctx.fillStyle = 'rgba(30, 16, 40, 0.35)';
+        ctx.fillRect(-1.6 + step * side * 0.9, side * 7 + 0.6, 4, 0.8);
+      }
+    } else if (belongings < 0.88) {
+      // Reading their phone.
+      ctx.fillStyle = '#1f2433';
+      ctx.fillRect(4.4, -1.6, 2.2, 3.4);
+      ctx.fillStyle = '#9fe4ff';
+      ctx.fillRect(4.8, -1.1, 1.4, 2.4);
+    } else {
+      // A coffee, held out in front.
+      disc(ctx, 4.6, 3.2, 1.7, '#ffffff');
+      disc(ctx, 4.6, 3.2, 1, '#7a4a28');
+    }
   }
   const head = lying ? 6 : 0.8;
   disc(ctx, head + 0.9, 0, 2.7, skin);

@@ -209,6 +209,8 @@
 .gp-boost.full kbd { background: #39b9ff; }
 .gp-boost .boost { height: .75em; background: rgb(245 242 233 / .2); transform: skewX(-20deg); }
 .gp-boost .boost i { display: block; height: 100%; width: 100%; background: #39b9ff; transform-origin: 100% 0; }
+.gp-boost .boost em { display: none; position: absolute; inset: 0; font-size: .92em; font-style: normal; line-height: 1.12; text-align: center; text-transform: uppercase; letter-spacing: .06em; }
+.gp-boost.tow .boost { position: relative; height: 1.05em; margin-block: -.15em; box-shadow: 0 0 0 2px #39b9ff; } .gp-boost.tow .boost em { display: block; }
 .gp-boost.go .boost i { background: #fff; box-shadow: 0 0 14px #39b9ff; }
 .gp-fit { left: calc(clamp(10px, 2vmin, 24px) + 10.6em); bottom: clamp(10px, 2vmin, 24px); display: flex; gap: .6em; align-items: end; padding: .5em .7em; background: var(--glass); }
 .gp-fit.call { box-shadow: inset 0 0 0 2px var(--hot); }

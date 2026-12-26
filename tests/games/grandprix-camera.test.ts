@@ -76,4 +76,20 @@ describe('the director', () => {
     rig.follow(s.track, me, DT, false);
     expect(rig.camera.position.distanceTo(was)).toBeLessThan(0.05);
   });
+
+  it('rides in front of a winner in one shot, though every cut comes back to it', () => {
+    const s = field('monza', true);
+    s.phase = 'live';
+    const rig = createRig();
+    const me = s.cars[s.player];
+    let cuts = 0;
+    for (let f = 0; f < 240; f++) {
+      for (let k = 0; k < 2; k++) tickSession(s, NO, DT / 2);
+      if (rig.salute(s.track, me, f * DT, DT)) {
+        cuts++;
+        rig.snap();
+      }
+    }
+    expect(cuts).toBe(1);
+  });
 });

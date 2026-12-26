@@ -4,9 +4,10 @@ import { createHud } from '../../src/games/grandprix/hud';
 import { lapClock } from '../../src/games/grandprix/pace';
 import { createSession, LAUNCH, revsOf, sectorShares, specFor, tickSession, TRACE_STEP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { profileTime, speedProfile } from '../../src/games/grandprix/car';
-import { canClimb, canDrop, entriesOf, honours, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, type Career } from '../../src/games/grandprix/season';
+import { canClimb, canDrop, DEFENCE, entriesOf, honours, lifetime, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, type Career } from '../../src/games/grandprix/season';
 import { podiumCard, results } from '../../src/games/grandprix/screens';
 import { STRINGS } from '../../src/games/grandprix/strings';
+import { TEAMS } from '../../src/games/grandprix/teams';
 import { buildTrack, DS } from '../../src/games/grandprix/track';
 
 const DT = 1 / 120;
@@ -54,6 +55,37 @@ describe('a duel as the player is told about it', () => {
     const rows = finish(['you', foe], c).map(id => ({ id, team: c.seats[id], value: '' }));
     expect(results(STRINGS.en, 'monza', rows, foe, round, c, []).querySelector('.gp-duel')!.textContent).toMatch(/You lead by 1\. Beat .* once more and the Emerald is yours/);
     expect(canClimb(c)).toBe(true);
+  });
+  it('pays for a seat defended at the top, where there is no better car to win', () => {
+    const c = newCareer();
+    const best = Object.entries(c.seats).find(([, team]) => TEAMS[team].rank === 1)!;
+    c.seats[best[0]] = c.seats.you;
+    c.seats.you = best[1];
+    expect(canClimb(c)).toBe(false);
+    const foe = (c.rival = rivalChoices(c)[0]);
+    expect(recordRound(c, finish([], c).filter(id => id !== foe).concat(foe)).bonus).toBe(0);
+    const before = c.points.you ?? 0;
+    const end = recordRound(c, [...Object.keys(c.seats).filter(id => id !== foe && id !== 'you'), 'you', foe]);
+    expect(end).toMatchObject({ settled: true, seat: null, bonus: DEFENCE });
+    expect(c.points.you - before).toBe(DEFENCE);
+    expect(c.defended).toBe(1);
+    expect(c.seats.you).toBe(best[1]);
+  });
+  it('gives a champion number 1 for a year, and keeps the record of every season', () => {
+    let c = newCareer();
+    const numbers = (): number[] => entriesOf(c).map(e => e.driver.number);
+    const mine = (): number => entriesOf(c).find(e => e.player)!.driver.number;
+    expect(mine()).toBe(12);
+    recordRound(c, finish(['you'], c));
+    c = parseCareer(JSON.stringify(nextSeason(c)))!;
+    expect(c.titles).toBe(1);
+    expect(mine()).toBe(1);
+    expect(new Set(numbers()).size).toBe(16);
+    recordRound(c, [...Object.keys(c.seats).filter(id => id !== 'you'), 'you']);
+    expect(lifetime(c)).toEqual({ wins: 1, podiums: 1, poles: 0 });
+    c = nextSeason(c);
+    expect(mine()).toBe(12);
+    expect(lifetime(c).wins).toBe(1);
   });
   it('reads a career saved before poles were counted, and starts each year from none', () => {
     const old = newCareer();

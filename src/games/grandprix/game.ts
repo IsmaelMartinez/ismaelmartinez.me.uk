@@ -15,7 +15,7 @@ import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
 import { behindWinner, callPit, classification, createSession, putOnTrack, resetPlayer, rivalLap, sectorShares, specFor, tickSession, timeGap, TRACE_STEP, type Entry, type Mode, type Racer, type RaceEvent, type Session, wonBy } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
-import { circuitOf, driverById, entriesOf, newCareer, nextSeason, recordRound, seasonOver, standings, type Career } from './season';
+import { circuitOf, driverById, entriesOf, harder, newCareer, nextSeason, recordRound, seasonOver, standings, type Career } from './season';
 import { composeInput, KEYS, padSteer, type Pad, type Touch } from './input';
 import { loadAssets, type Assets } from './gl/assets';
 import { createStage, type Stage } from './gl/stage';
@@ -854,8 +854,12 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (seasonOver(c)) {
       const end = (): void => {
         if (heard) music.play('menu');
-        show(screens.seasonEnd(T, c, () => {
+        show(screens.seasonEnd(T, c, settings.difficulty, () => {
           career = nextSeason(c);
+          if (career.crowned) {
+            settings.difficulty = harder(settings.difficulty);
+            saveSettings(settings);
+          }
           saveCareer(career);
           season();
         }, () => void home()));

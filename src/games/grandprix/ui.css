@@ -53,6 +53,7 @@
 .gp-facts div { display: grid; }
 .gp-facts dt { font-size: 16px; opacity: .7; }
 .gp-facts dd { margin: 0; font-size: 26px; font-weight: 800; }
+.gp-record { margin-top: 10px; } .gp-record .gp-facts dd { font-size: 22px; } .gp-ahead { margin: 0; font-size: 20px; font-weight: 700; }
 .gp-table { width: 100%; border-collapse: collapse; font-size: 18px; }
 .gp-table td { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gp-table td:first-child { width: 2.2em; text-align: right; opacity: .75; }

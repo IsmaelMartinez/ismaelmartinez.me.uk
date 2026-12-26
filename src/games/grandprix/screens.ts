@@ -2,11 +2,12 @@
 import { h, svg, circuitMap, delta, fill, isDark, lapTime, pips, type Child } from './dom';
 import { CIRCUITS, SEASON, type CircuitId } from './circuits';
 import { TEAMS, TEAM_IDS, PLAYER, type TeamId } from './teams';
-import { canClimb, canDrop, circuitOf, driverById, honours, rivalChoices, RIVAL_TARGET, standings, type Career, type RoundResult } from './season';
+import { canClimb, canDrop, circuitOf, DEFENCE, driverById, harder, honours, lifetime, rivalChoices, RIVAL_TARGET, standings, type Career, type RoundResult } from './season';
 import { CIRCUIT_DATA } from './circuits.data';
 import { MEDALS, type Medal } from './medals';
 import type { Settings } from './records';
 import { MUSIC_CREDIT } from './soundtrack';
+import type { Difficulty } from './race';
 import type { Strings } from './strings';
 
 type Go = () => void;
@@ -80,6 +81,7 @@ const facts = (list: [string, string][]): HTMLElement => h('dl', { class: 'gp-fa
 function stake(T: Strings, c: Career, rival: string, score: number): string {
   const name = driverById(rival).name;
   if (score === RIVAL_TARGET - 1 && canClimb(c)) return fill(T.duelMore, { name, team: TEAMS[c.seats[rival]].name });
+  if (score === RIVAL_TARGET - 1) return fill(T.duelHoldMore, { name, n: DEFENCE });
   if (score === 1 - RIVAL_TARGET) return fill(canDrop(c) ? T.duelLess : T.duelLessLast, { name });
   return score ? '' : T.duelLevel;
 }
@@ -114,8 +116,10 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   }
   const duel = c.rival
     ? h('div', { class: 'gp-duel' }, h('strong', {}, chip(c.seats[c.rival]), fill(T.rivalNow, { name: driverById(c.rival).name, team: TEAMS[c.seats[c.rival]].name })), pips(c.duel, RIVAL_TARGET), h('p', {}, stake(T, c, c.rival, c.duel)))
-    : h('div', { class: 'gp-col' }, h('h3', {}, T.rivalPick), h('p', { style: 'margin:0' }, canClimb(c) ? (canDrop(c) ? T.rivalWhy : T.rivalWhyLast) : T.rivalWhyTop), h('div', { class: 'gp-rivals' }, cards));
+    : h('div', { class: 'gp-col' }, h('h3', {}, T.rivalPick), h('p', { style: 'margin:0' }, canClimb(c) ? (canDrop(c) ? T.rivalWhy : T.rivalWhyLast) : fill(T.rivalWhyTop, { n: DEFENCE })), h('div', { class: 'gp-rivals' }, cards));
   const rows = table(T, table_, c.rival);
+  const all = lifetime(c);
+  const record: [string, string][] = ([[T.titles, c.titles], [T.wins, all.wins], [T.podiums, all.podiums], [T.poles, all.poles], [T.defended, c.defended ?? 0]] as [string, number][]).filter(([, v]) => v).map(([k, v]) => [k, String(v)]);
   rows.querySelectorAll('tr').forEach((r, k) => (r.hidden = k < from || k >= from + 8));
   const news = h('div');
   const tell = (): void => news.replaceChildren(facts([[T.length, `${(trackLength(id) / 1000).toFixed(2)} km`], [T.laps, String(set.laps)], [T.weather, wet() ? T.wet : T.dry], [T.yourBest, best ? lapTime(best) : '–']]));
@@ -128,7 +132,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
           a.change();
           tell();
         })),
-      h('div', { class: 'gp-col' }, duel, h('h3', {}, T.standings), rows)),
+      h('div', { class: 'gp-col' }, duel, h('h3', {}, T.standings), rows, record.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(record)) : null)),
     foot(button(T.qualify, a.qualify, 'main'), button(T.skip, a.skip), button(T.back, a.back))));
 }
 
@@ -152,7 +156,7 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
     const { score, seat, settled } = round;
     const say = !settled ? stake(T, c, rival, score)
       : seat ? fill(seat.up ? T.seatUp : T.seatDown, { team: TEAMS[seat.to].name })
-        : score > 0 ? T.duelHeld : fill(T.duelKept, { team: TEAMS[c.seats[PLAYER.id]].name });
+        : round.bonus ? fill(T.duelHeld, { n: round.bonus }) : fill(T.duelKept, { team: TEAMS[c.seats[PLAYER.id]].name });
     news.push(h('div', { class: `gp-duel ${round.duel}` }, h('strong', {}, fill(round.duel === 'won' ? T.duelWon : T.duelLost, { name })),
       pips(score, RIVAL_TARGET), h('p', {}, [score ? fill(score > 0 ? T.duelUp : T.duelDown, { n: Math.abs(score) }) : '', say].filter(Boolean).join('. '))));
   }
@@ -163,7 +167,8 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
     head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), `${CIRCUITS[id].name} · ${T.result}`), news, h('div', { class: 'gp-cols' }, parts), foot(buttons)));
 }
 
-export function seasonEnd(T: Strings, c: Career, next: Go, back: Go): HTMLElement {
+/** `level` is what the season was raced at. */
+export function seasonEnd(T: Strings, c: Career, level: Difficulty, next: Go, back: Go): HTMLElement {
   const rows = standings(c).map(s => ({ id: s.id, team: s.team, value: String(s.points) }));
   const n = rows.findIndex(r => r.id === PLAYER.id) + 1;
   const parts = [table(T, rows, null), table(T, rows, null)];
@@ -171,6 +176,7 @@ export function seasonEnd(T: Strings, c: Career, next: Go, back: Go): HTMLElemen
   const { wins, podiums, poles } = honours(c);
   return screen('gp-side', h('div', { class: 'gp-panel' }, head(n === 1 ? T.champion : fill(T.seasonDone, { n }), T.standings, h('p', {}, `${T.titles} ${c.titles + (n === 1 ? 1 : 0)}`)),
     facts([[T.wins, String(wins)], [T.podiums, String(podiums)], [T.poles, String(poles)]]),
+    n === 1 ? h('p', { class: 'gp-ahead' }, level === 'ace' ? T.reignAce : fill(T.reign, { level: T[harder(level)] })) : null,
     h('div', { class: 'gp-cols' }, parts), foot(button(T.nextYear, next, 'main'), button(T.toMenu, back))));
 }
 

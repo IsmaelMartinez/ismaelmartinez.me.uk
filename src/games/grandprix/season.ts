@@ -5,11 +5,13 @@
  * is yours. Lose it and you swap downwards. Pure; the page only stores it.
  */
 import { SEASON, type CircuitId } from './circuits';
-import { DRIVERS, PLAYER, TEAMS, TEAM_IDS, type TeamId } from './teams';
+import { DRIVERS, PLAYER, TEAMS, TEAM_IDS, type Driver, type TeamId } from './teams';
 import { POINTS, type Difficulty, type Entry } from './race';
 
 /** Beating the rival this many more times than they beat you settles it. */
 export const RIVAL_TARGET = 2;
+/** Championship points for seeing off a challenger from the best seat, where there is no better car to win. */
+export const DEFENCE = 3;
 
 export interface Career {
   version: 1;
@@ -29,6 +31,16 @@ export interface Career {
   poles?: number;
   /** The round the last of them was taken in. */
   poleAt?: number;
+  /** The seasons before this one, added up, and the duels won from the top seat. These too came later than the first careers. */
+  past?: Honours;
+  defended?: number;
+  /** Champion of the year before, and so number 1 on the car. */
+  crowned?: boolean;
+}
+export interface Honours {
+  wins: number;
+  podiums: number;
+  poles: number;
 }
 
 export interface SeatChange {
@@ -54,9 +66,15 @@ export const circuitOf = (c: Career): CircuitId => SEASON[Math.min(c.round, SEAS
 
 export const seasonOver = (c: Career): boolean => c.round >= SEASON.length;
 
+/** The reigning champion carries number 1, and whoever had it takes the champion's old one. */
+function numbered(d: Driver, c: Career): Driver {
+  if (!c.crowned || (d.id !== PLAYER.id && d.number !== 1)) return d;
+  return { ...d, number: d.id === PLAYER.id ? 1 : PLAYER.number };
+}
+
 export function entriesOf(c: Career): Entry[] {
   return Object.entries(c.seats)
-    .map(([id, team]) => ({ driver: driverById(id), team, ...(id === PLAYER.id ? { player: true } : {}) }))
+    .map(([id, team]) => ({ driver: numbered(driverById(id), c), team, ...(id === PLAYER.id ? { player: true } : {}) }))
     .sort((a, b) => TEAMS[a.team].rank - TEAMS[b.team].rank);
 }
 
@@ -78,6 +96,8 @@ export interface RoundResult {
   score: number;
   settled: boolean;
   seat: SeatChange | null;
+  /** Points for a duel won from the best seat. */
+  bonus: number;
 }
 
 /** Scores a round (finishing order, ids) and settles the duel. Mutates the career. */
@@ -91,6 +111,7 @@ export function recordRound(c: Career, order: string[]): RoundResult {
   let score = 0;
   let settled = false;
   let seat: SeatChange | null = null;
+  let bonus = 0;
   if (c.rival) {
     duel = order.indexOf(PLAYER.id) < order.indexOf(c.rival) ? 'won' : 'lost';
     c.duel += duel === 'won' ? 1 : -1;
@@ -107,11 +128,16 @@ export function recordRound(c: Career, order: string[]): RoundResult {
         c.seats[other] = from;
         seat = { from, to, up, driver: other };
       }
+      if (up && !canClimb(c) && !seat) {
+        bonus = DEFENCE;
+        c.points[PLAYER.id] = (c.points[PLAYER.id] ?? 0) + bonus;
+        c.defended = (c.defended ?? 0) + 1;
+      }
       c.duel = 0;
       c.rival = null;
     }
   }
-  return { points, duel, score, settled, seat };
+  return { points, duel, score, settled, seat, bonus };
 }
 
 /** Whoever sits one team below takes the player's car after a lost duel. */
@@ -141,14 +167,23 @@ export function standings(c: Career): Standing[] {
 }
 
 /** The player's season in three figures. */
-export const honours = (c: Career): { wins: number; podiums: number; poles: number } => ({
+export const honours = (c: Career): Honours => ({
   wins: c.wins[PLAYER.id] ?? 0, podiums: c.results.filter(r => r.slice(0, 3).includes(PLAYER.id)).length, poles: c.poles ?? 0
 });
+
+/** Every season's together. */
+export function lifetime(c: Career): Honours {
+  const now = honours(c), was = c.past;
+  return { wins: now.wins + (was?.wins ?? 0), podiums: now.podiums + (was?.podiums ?? 0), poles: now.poles + (was?.poles ?? 0) };
+}
+
+/** The setting a champion is raised to for the year after. */
+export const harder = (d: Difficulty): Difficulty => (d === 'rookie' ? 'pro' : 'ace');
 
 /** The next year: seats and titles carry over, the points do not. */
 export function nextSeason(c: Career): Career {
   const champion = standings(c)[0].id === PLAYER.id;
-  return { ...c, round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, titles: c.titles + (champion ? 1 : 0) };
+  return { ...c, round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, past: lifetime(c), crowned: champion, titles: c.titles + (champion ? 1 : 0) };
 }
 
 /** A saved career, or null when it is missing or not one this version can read. */

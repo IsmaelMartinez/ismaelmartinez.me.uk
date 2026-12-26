@@ -212,7 +212,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         tar *= 1.0 - ${wet}.0 * (0.45 + 0.25 * smoothstep(0.12, 0.4, puddle)) * (1.0 - 0.75 * isPaint);
         diffuseColor.rgb = tar;`
       )
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = tar * vec3(1.9, 1.3, 0.72) * indoors * (0.62 + 0.38 * cos(vRoad.x * 0.62832)) * (0.55 + 0.45 * abs(d) / half_);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = tar * vec3(1.55, 1.24, 0.82) * indoors * (0.66 + 0.34 * cos((vRoad.x - 4.0) * 0.62832)) * (0.55 + 0.45 * abs(d) / half_);')
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.20 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool) - 0.03 * smoothstep(0.12, 0.4, puddle), ${wet}.0);`)
       .replace(
         '#include <normal_fragment_maps>',
@@ -376,7 +376,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vFin.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFin.y > 1.5 ? 0.0 : vFin.y;')
       // A metalness of two is the mark of a lamp.
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * vec3(0.5, 0.34, 0.18) * indoors; if (vFin.y > 1.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * vec3(0.40, 0.32, 0.21) * indoors; if (vFin.y > 1.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }');
     shaded(s);
   });
   const wall = props;
@@ -536,7 +536,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       worldPos(s, `${declare}${fin ? 'attribute vec2 aFin; varying vec2 vFin;' : ''}`, `${set}${fin ? 'vFin = aFin;' : ''}`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.29, 0.16) * indoors;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.34, 0.22) * indoors;')
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${still ? '0.0' : '0.05'};`);
       if (dirt) {
         // Dust and mud: thickest low down and behind the wheels, in streaks blown back along the car.

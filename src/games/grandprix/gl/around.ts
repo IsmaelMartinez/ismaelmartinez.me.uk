@@ -294,7 +294,7 @@ export function buildings(s: Site): number {
   const fronts = FRONTS[t.id] ?? CENTRAL;
   const margin = t.def.street ? 0.5 : 3;
   let stood = 0;
-  for (const { foot, tall, style: known } of land.blocks) {
+  for (const { foot, tall: mapped, style: known } of land.blocks) {
     const m = foot.length;
     const x = foot.reduce((q, p) => q + p[0], 0) / m;
     const z = foot.reduce((q, p) => q + p[1], 0) / m;
@@ -310,6 +310,9 @@ export function buildings(s: Site): number {
       if (!free) continue;
     }
     stood++;
+    // The map seldom knows how tall a building is. Out in the fields it is a farm or a cottage, not a block of flats.
+    const country = !t.def.street && land.blocks.length < 2500;
+    const tall = country ? Math.min(mapped, known === 1 ? 9 : land.coverAt(x, z) === COVER.town ? 8.5 : 5.8) : mapped;
     // Beside a circuit out of town, anything big and low is a garage, a store or a workshop, whatever the map calls it.
     const area = Math.abs(THREE.ShapeUtils.area(foot.map(p => new THREE.Vector2(p[0], p[1]))));
     const style = close && !t.def.street && known !== 1 && area > 420 && tall < 13 ? 1 : known;

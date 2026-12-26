@@ -20,6 +20,7 @@ import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
 import { fromLine, gateAt, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
 import { quay, yacht } from './harbour';
+import { buildTunnel } from './tunnel';
 import { buildPitLane, createPitSigns } from './pitlane';
 
 export interface World {
@@ -587,23 +588,11 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
   }
 
-  // Tunnel: walls, a roof, and an arcade on the seaward side.
+  // The tunnel (`tunnel.ts` builds it, once there are fronts to build it with).
   if (def.tunnel) {
     const from = Math.floor(def.tunnel[0] / DS);
     const span = Math.floor((def.tunnel[1] - def.tunnel[0]) / DS);
-    const inner: Finish = { color: [0.5, 0.42, 0.32], rough: 0.7 };
-    for (const side of [-1, 1] as const) {
-      sweep(t, P, { from, span, step: 2, side, shape: [[0.3, -1], [0.3, 5.4], [-9, 6.4], [-14, 6.5]], finish: [inner, { color: [0.4, 0.33, 0.25], rough: 0.9 }] });
-      sweep(t, P, { from, span, step: 2, side, shape: [[1.2, -4], [1.2, 7.6], [-14, 7.8]], finish: [CONCRETE] });
-      for (let i = from + 2; i < from + span; i += 5) {
-        const a = beside(t, i, side, -0.1, 4.7);
-        P(i).box(a[0], a[1], a[2], Math.atan2(t.tz[i], t.tx[i]), 3.6, 0.18, 0.3, [5, 3.5, 1.7], 0.5, GLOW, false);
-      }
-      for (const i of [from, from + span]) {
-        const a = beside(t, i, side, -6, 5.6);
-        P(i).box(a[0], a[1], a[2], Math.atan2(t.tz[i], t.tx[i]), 1.4, 2.6, 16, [0.55, 0.5, 0.42], 0.9, 0, false);
-      }
-    }
+    for (let i = from; i < from + span; i += 4) for (const side of [-1, 1] as const) for (const o of [1, 3, 5]) { const q = beside(t, i, side, o, 0); taken.add(cell(q[0], q[2])); }
     g.globalCompositeOperation = 'multiply';
     g.fillStyle = 'rgb(255,255,0)';
     const p: number[][] = [];
@@ -1006,6 +995,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
 
   // Town: blocks along the road, then up the hill behind.
   buildings(site);
+  if (def.tunnel) buildTunnel(t, P, i => facade.at(i), wet);
   if (def.street === 'riviera') {
     const riviera = true;
     const PAINT: V3[] = riviera

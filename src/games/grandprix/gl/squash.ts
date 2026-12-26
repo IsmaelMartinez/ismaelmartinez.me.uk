@@ -250,8 +250,8 @@ function proved(p: Press): boolean {
     gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, back);
     gl.deleteTexture(from);
     // Phones' blocks have no room for cover unless they are asked for it.
-    const off = back.reduce((n, v, k) => n + (k % 4 === 3 && kind.astc && !clear ? 0 : Math.abs(v - px.data[k])), 0) / back.length;
-    return gl.getError() === gl.NO_ERROR && off < 4;
+    // Every pixel and not the average: a browser that hides who you are by stirring what is read back spoils only a block here and there.
+    return gl.getError() === gl.NO_ERROR && back.every((v, k) => (k % 4 === 3 && kind.astc && !clear) || Math.abs(v - px.data[k]) < 40);
   });
   gl.deleteFramebuffer(frame);
   gl.deleteTexture(to);

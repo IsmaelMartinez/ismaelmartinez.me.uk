@@ -91,7 +91,7 @@ void main() {
     vec2 m = (vUv - glass.xy) * res; vec2 b = glass.zw * res; float r = b.y * 0.42;
     float away = length(max(abs(m) - b + r, 0.0)) - r;
     behind = (1.0 - smoothstep(-0.7, 0.7, away));
-    edge = smoothstep(0.8 + b.y * 0.12, b.y * 0.12 - 0.8, away) * (1.0 - behind);
+    edge = (1.0 - smoothstep(b.y * 0.12 - 0.8, b.y * 0.12 + 0.8, away)) * (1.0 - behind);
     col = mix(col, texture2D(rear, vec2(0.5) + m / b * 0.5).rgb * 1.05, behind) * (1.0 - 0.94 * edge);
   }
   col *= exposure * (1.0 + flash);

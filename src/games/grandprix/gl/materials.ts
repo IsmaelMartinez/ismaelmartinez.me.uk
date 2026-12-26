@@ -219,7 +219,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float laidPx = fwidth(vRoad.x) + 0.02;
         float relaid = laid * smoothstep(20.0 - laidPx, 20.0 + laidPx, laidIn) * (1.0 - smoothstep(laidTo - laidPx, laidTo + laidPx, laidIn));
         tar *= 1.0 - 0.15 * relaid * (0.7 + 0.6 * mid);
-        float weld = laid * smoothstep(0.07 + laidPx, 0.03, min(abs(laidIn - 20.0), abs(laidIn - laidTo))) * smoothstep(0.30, 0.52, fine + 0.15 * mid) * min(1.0, 0.09 / laidPx);
+        float weld = laid * (1.0 - smoothstep(0.03, 0.07 + laidPx, min(abs(laidIn - 20.0), abs(laidIn - laidTo)))) * smoothstep(0.30, 0.52, fine + 0.15 * mid) * min(1.0, 0.09 / laidPx);
         float dugAt = vRoad.x / 118.0 + 0.4, dugId = floor(dugAt), dugIn = (dugAt - dugId) * 118.0;
         float dugLot = hash(vec2(dugId, ${(3.1 + def.name.length * 7.7 + def.name.charCodeAt(1) * 0.61).toFixed(2)} + 5.0)), dugTo = 24.0 + 60.0 * hash(vec2(dugId, 4.1));
         float dugOff = abs(d - (hash(vec2(dugId, 8.3)) - 0.5) * half_ * 1.5 - ragged * 0.12) - (0.20 + 0.16 * hash(vec2(dugId, 2.9)));
@@ -227,7 +227,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // It wears away at both ends: cut off square, its two seams look like the marks of a car that vanished.
         float dug = step(dugLot, 0.30) * smoothstep(10.0, 19.0, dugIn + 5.0 * mid) * (1.0 - smoothstep(dugTo - 9.0, dugTo, dugIn + 5.0 * mid));
         tar *= 1.0 - 0.22 * dug * (1.0 - smoothstep(-dugPx, dugPx, dugOff));
-        weld = max(weld, 0.5 * dug * smoothstep(0.03 + dugPx, 0.01, abs(dugOff)) * smoothstep(0.34, 0.56, mid * 0.5 + fine * 0.5) * min(1.0, 0.04 / dugPx));
+        weld = max(weld, 0.5 * dug * (1.0 - smoothstep(0.01, 0.03 + dugPx, abs(dugOff))) * smoothstep(0.34, 0.56, mid * 0.5 + fine * 0.5) * min(1.0, 0.04 / dugPx));
         tar *= 1.0 - 0.45 * weld;
         // Cracks, thin and rare.
         float crack = abs(texture2D(detail, vW.xz * 0.031 + 0.4).g - 0.5);
@@ -287,7 +287,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // Standing water, deepest where the road dips to its edges.
         float pool = ${wet}.0 * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.06);
         // And the puddles the car can feel, in the same places (waterAt).
-        float puddle = ${wet}.0 * vPool.x * smoothstep(${(POOL * 1.02).toFixed(2)}, ${(POOL * 0.6).toFixed(2)}, abs(d - vPool.y) + (mid - 0.5) * 2.6);
+        float puddle = ${wet}.0 * vPool.x * (1.0 - smoothstep(${(POOL * 0.6).toFixed(2)}, ${(POOL * 1.02).toFixed(2)}, abs(d - vPool.y) + (mid - 0.5) * 2.6));
         pool = max(pool, smoothstep(0.12, 0.4, puddle));
         tar *= 1.0 - ${wet}.0 * (0.45 + 0.25 * smoothstep(0.12, 0.4, puddle)) * (1.0 - 0.75 * isPaint);
         diffuseColor.rgb = tar;`
@@ -393,7 +393,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         col = mix(col, vec3(0.135, 0.135, 0.138) * (0.6 + 0.7 * texture2D(detail, vW.xz * 0.3).r), tv);
         // Ground too steep to pave or to mow: a wall of cut stone in a town, bare rock and earth in the country.
         vec3 slope = normalize(cross(dFdx(vW), dFdy(vW)));
-        float steep = smoothstep(${def.street === 'riviera' ? '0.74, 0.60' : '0.80, 0.62'}, abs(slope.y));
+        float steep = (1.0 - smoothstep(${def.street === 'riviera' ? '0.60, 0.74' : '0.62, 0.80'}, abs(slope.y)));
         ${def.street ? '// Beside the road a town holds its banks up with masonry.\nsteep = max(steep, (1.0 - smoothstep(0.90, 0.955, abs(slope.y))) * smoothstep(0.02, 0.16, texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 5.0).g));' : ''}
         ${def.street === 'riviera' ? /* glsl */ `
         {

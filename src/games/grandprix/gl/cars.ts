@@ -117,9 +117,9 @@ function patterned<T extends THREE.Material>(m: T, print: THREE.Texture, rain: b
           fuzz = 1.6;
           ${rain ? /* glsl */ `
           // Cut for standing water: two channels round and one down the middle, and cuts that drive it out to either side.
-          float side = abs(across), blocks = round * 4.4563384, a = far * 14.0;
-          float ribs = min(min(side, abs(side - 0.34)), abs(side - 0.70)), wide = far * 5.0;
-          float gutter = smoothstep(0.050 + wide, 0.050 - wide * 0.5, ribs) * min(1.0, 0.100 / max(wide, 1e-5));
+          float side = abs(across), blocks = round * 4.4563384, a = max(far * 14.0, 1e-4);
+          float ribs = min(min(side, abs(side - 0.34)), abs(side - 0.70)), wide = max(far * 5.0, 1e-4);
+          float gutter = (1.0 - smoothstep(0.050 - wide * 0.5, 0.050 + wide, ribs)) * min(1.0, 0.100 / max(wide, 1e-5));
           float row = side < 0.34 ? 0.0 : side < 0.70 ? 0.5 : 0.22;
           float cell = abs(fract(blocks + side * 2.1 + row) - 0.5);
           float slot = mix(0.17, smoothstep(0.415 - a, 0.415 + a, cell), still * (1.0 - smoothstep(0.15, 0.45, a)));

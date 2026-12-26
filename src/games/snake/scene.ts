@@ -8,7 +8,7 @@
  * from `paintGround`, which covers the whole canvas, every function draws in
  * board coordinates, with (0, 0) at the corner of the first cell.
  */
-import { hash01, shadeColor } from '../engine';
+import { fbm, hash01, keep, noise2, pixelBake, ridged, shadeColor, smooth, surfaceBake, toRgb } from '../engine';
 import { ARENA_WALLS, COLS, ROWS, cellIndex } from './logic';
 
 export const CELL = 20;
@@ -73,10 +73,47 @@ function clover(c: Ctx, x: number, y: number, color: string): void {
 
 // --- The five grounds -----------------------------------------------------
 
+/** The grain of each kind of ground, in mid greys to lie over its colour. */
+const GRAIN = {
+  grass: () =>
+    surfaceBake(
+      BOARD, BOARD, 2,
+      (x, y) => fbm(x / 7, y / 6, 3, 3) * 4 + noise2(x / 0.8, y / 2, 5) * 1.5 + ridged(x / 30, y / 26, 2, 7) * 3,
+      (x, y, plot, high, across, down) => {
+        const g = 126 + (across * 0.4 - down * 0.55) * 36 + (high - 3.9) * 8 + (noise2(x * 1.7, y * 1.7, 9) - 0.5) * 14;
+        plot([g, g, g], 1);
+      }
+    ),
+  earth: () =>
+    surfaceBake(
+      BOARD, BOARD, 2,
+      (x, y) => {
+        const wob = Math.sin(x * 0.13 + Math.floor(y / CELL) * CELL) * 1.2 + (fbm(x / 13, y / 13, 2, 12) - 0.5) * 5;
+        const crest = Math.sin(((((y - wob) % CELL) + CELL) % CELL / CELL) * Math.PI);
+        return crest * 5 + fbm(x / 4, y / 3.4, 4, 13) * 6 + ridged(x / 2.2, y / 2, 2, 14) * 1.4;
+      },
+      (_x, _y, plot, high, across, down) => {
+        const g = 118 + (-across * 0.4 - down * 0.7) * -44 + (high - 7) * 5;
+        plot([g, g * 0.985, g * 0.96], 1);
+      }
+    ),
+  stone: () =>
+    surfaceBake(
+      BOARD, BOARD, 2,
+      (x, y) => fbm(x / 11, y / 11, 4, 22) * 3 + smooth(0.68, 0.8, noise2(x / 1.6, y / 1.6, 23)) * -0.9,
+      (x, y, plot, high, across, down) => {
+        const g = 130 - (-across * 0.5 - down * 0.7) * 46 + (high - 1.5) * 16 + (noise2(x * 1.9, y * 1.9, 24) - 0.5) * 12;
+        plot([g, g, g], 1);
+      }
+    )
+};
+
 interface Ground {
   /** The two tones of the check, close enough to read as mowing and far enough to count cells by. */
   tones: [string, string];
   detail(c: Ctx, x: number, y: number, i: number): void;
+  /** What the ground is made of, laid over the tones. */
+  stuff: 'grass' | 'earth' | 'stone';
   border(c: Ctx, side: number): void;
 }
 
@@ -89,6 +126,7 @@ const at = (i: number, salt: number, span: number) => 2 + hash01(i, salt) * (spa
 
 const lawn: Ground = {
   tones: ['#9adb57', '#8ad04a'],
+  stuff: 'grass',
   detail(c, x, y, i) {
     const n = 1 + Math.floor(hash01(i, 11) * 3);
     for (let k = 0; k < n; k++) {
@@ -107,6 +145,7 @@ const lawn: Ground = {
 const FLOWER_BEDS = ['#ff9ad5', '#c9a2ff', '#ffffff', '#8fc6ff'];
 const flowerGarden: Ground = {
   tones: ['#74cf74', '#64c266'],
+  stuff: 'grass',
   detail(c, x, y, i) {
     const cx = i % COLS;
     const cy = Math.floor(i / COLS);
@@ -122,15 +161,8 @@ const flowerGarden: Ground = {
 
 const kitchenGarden: Ground = {
   tones: ['#dfb27c', '#d5a56d'],
+  stuff: 'earth',
   detail(c, x, y, i) {
-    // One earthed-up ridge to a row of cells: crumbly crest in the light, furrow in shade.
-    for (let k = 0; k < 5; k++) {
-      const wob = Math.sin((x + k * 4) * 0.13 + y) * 1.2;
-      c.fillStyle = 'rgba(104, 58, 28, 0.2)';
-      oval(c, x + k * 4 + 2, y + 18.5 + wob, 3.4, 2.1);
-      c.fillStyle = 'rgba(255, 232, 186, 0.42)';
-      oval(c, x + k * 4 + 2, y + 5 + wob + hash01(i, 5 + k), 2.8, 1.5);
-    }
     for (let k = 0; k < 7; k++) {
       c.fillStyle = hash01(i, 20 + k) < 0.5 ? 'rgba(112, 64, 32, 0.42)' : 'rgba(255, 238, 205, 0.6)';
       dot(c, x + hash01(i, 30 + k) * CELL, y + hash01(i, 40 + k) * CELL, 0.6 + hash01(i, 50 + k) * 0.7);
@@ -161,6 +193,7 @@ const kitchenGarden: Ground = {
 
 const courtyard: Ground = {
   tones: ['#eee6d3', '#e0d6bf'],
+  stuff: 'stone',
   detail(c, x, y, i) {
     // Each cell is a flagstone with its own tint, a lit edge and moss in the joint.
     c.fillStyle = `rgba(${hash01(i, 5) < 0.5 ? '150, 172, 190' : '214, 170, 120'}, ${0.05 + hash01(i, 6) * 0.13})`;
@@ -192,6 +225,7 @@ const courtyard: Ground = {
 
 const orchard: Ground = {
   tones: ['#a5dfae', '#95d4a1'],
+  stuff: 'grass',
   detail(c, x, y, i) {
     blades(c, x + at(i, 12, CELL), y + 6 + at(i, 22, 14), hash01(i, 5) < 0.5 ? '#c4f0c6' : '#64b47a', 4);
     // Fallen blossom, lying thickest in drifts.
@@ -335,6 +369,11 @@ export function paintGround(c: Ctx, arena: number): void {
     c.fillStyle = ground.tones[(cx + cy) % 2];
     c.fillRect(x, y, CELL, CELL);
   });
+  c.save();
+  c.globalCompositeOperation = 'overlay';
+  c.globalAlpha = 0.72;
+  c.drawImage(keep(`snake-${ground.stuff}`, GRAIN[ground.stuff]), 0, 0, BOARD, BOARD);
+  c.restore();
   // Detail goes down in a second pass, or the next cell's fill cuts it off.
   eachCell((x, y, i) => ground.detail(c, x, y, i));
   // Sun from the top left: warm there, a touch of shade opposite.
@@ -530,13 +569,14 @@ export const CLOUD_H = 130;
 
 /** The shadow a passing cloud lays on the garden; baked once, because soft edges are dear. */
 export function paintCloud(c: Ctx): void {
-  for (const [x, y, r] of [[60, 75, 52], [110, 58, 56], [165, 72, 55], [115, 85, 44]]) {
-    const g = c.createRadialGradient(x, y, r * 0.35, x, y, r);
-    g.addColorStop(0, 'rgba(16, 60, 70, 0.075)');
-    g.addColorStop(1, 'rgba(16, 52, 74, 0)');
-    c.fillStyle = g;
-    c.fillRect(x - r, y - r, r * 2, r * 2);
-  }
+  const shade = keep('snake-cloud', () =>
+    pixelBake(CLOUD_W, CLOUD_H, 1, (x, y, plot) => {
+      const d = Math.hypot((x - CLOUD_W / 2) / (CLOUD_W / 2), (y - CLOUD_H / 2) / (CLOUD_H / 2));
+      const n = fbm(x / 46, y / 34, 4, 31);
+      plot(toRgb('#103c4a'), smooth(0.3, 0.6, n * 0.8 + (1 - d) * 0.45 - 0.12) * smooth(1, 0.6, d) * 0.14);
+    })
+  );
+  c.drawImage(shade, 0, 0, CLOUD_W, CLOUD_H);
 }
 
 const WINGS = ['#ffffff', '#6fb7ff', '#c79bff', '#ffb0dc', '#fff0a8'];

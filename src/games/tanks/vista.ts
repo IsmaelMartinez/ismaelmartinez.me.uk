@@ -3,61 +3,9 @@
  * open sky, each worked out from a height field and one light (engine
  * `relief.ts`). Pictures only, baked and kept; backdrops.ts composes them.
  */
-import { fbm, hash01, noise2, pixelBake, ramp, ridged, surfaceBake, toRgb, type Rgb } from '../engine';
+import { blend, fbm, hash01, noise2, pixelBake, ridged, smooth, surfaceBake, toRgb, type Rgb } from '../engine';
 
-export const smooth = (a: number, b: number, v: number) => {
-  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-export const blend = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-
-export const tones = (...hex: string[]): Rgb[] => hex.map(toRgb);
-
-/** A picture made once and kept, by name. */
-const kept = new Map<string, HTMLCanvasElement>();
-export function keep(name: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
-  let image = kept.get(name);
-  if (!image) kept.set(name, (image = make()));
-  return image;
-}
-
-export interface Lobe {
-  x: number;
-  y: number;
-  r: number;
-}
-
-/**
- * Billows: lobes run together and broken up by noise, lit from (sx, sy). Cloud
- * and foliage are the same shape at different scales and in different colours.
- */
-export function billow(
-  w: number,
-  h: number,
-  density: number,
-  lobes: readonly Lobe[],
-  look: { colors: readonly Rgb[]; sx: number; sy: number; grain: number; rough: number; soft: number; seed: number; foot?: number }
-): HTMLCanvasElement {
-  const { colors, sx, sy, grain, rough, soft, seed, foot = h } = look;
-  const form = (x: number, y: number) => {
-    const wx = x + (fbm(x / grain, y / grain, 3, seed) - 0.5) * rough * 2;
-    const wy = y + (fbm(x / grain + 9, y / grain + 4, 3, seed + 5) - 0.5) * rough * 2;
-    let top = 0;
-    for (const l of lobes) {
-      const d = 1 - ((wx - l.x) ** 2 + (wy - l.y) ** 2) / (l.r * l.r);
-      if (d > 0) top = Math.max(top, Math.sqrt(d) * l.r);
-    }
-    return top;
-  };
-  return surfaceBake(w, h, density, form, (x, y, plot, high, across, down) => {
-    if (high <= 0) return;
-    const n = Math.hypot(across, down, 1.1);
-    const light = 0.56 - (across * sx + down * sy) / n * 0.36 + (fbm(x / grain * 2.2, y / grain * 2.2, 2, seed + 9) - 0.5) * 0.2 + (0.5 - y / h) * 0.24;
-    const base = 1 - smooth(foot - soft * 2.2, foot, y);
-    plot(ramp(colors, light), smooth(0, soft, high) * base);
-  });
-}
+export { billow, blend, keep, smooth, tones, type Lobe } from '../engine';
 
 /** Open sky streaked with thin, high cloud, clear at its lower edge. */
 export function wisps(w: number, h: number, color: string, seed: number, strength: number): HTMLCanvasElement {

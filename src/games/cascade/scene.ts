@@ -9,7 +9,7 @@
  * motion from the caller's clock, so nothing here touches the run or its
  * random stream.
  */
-import { hash01, shadeColor } from '../engine';
+import { billow, fbm, hash01, keep, noise2, pixelBake, ridged, shadeColor, smooth, surfaceBake, tones } from '../engine';
 import { TUNE_BAND_LEVELS } from './music';
 import { TILE } from './tiles';
 import { WELL_W, WELL_H } from './well';
@@ -122,6 +122,26 @@ function vertical(g: G, y0: number, y1: number, stops: readonly string[]): Canva
   return grad;
 }
 
+/** Broken stone, in mid greys, laid over whatever is clipped to it. */
+function roughen(g: G, strength: number): void {
+  const [w, h] = [176, 400];
+  const stone = keep('cascade-stone', () =>
+    surfaceBake(
+      w, h, 2,
+      (x, y) => fbm(x / 11, y / 8, 4, 41) * 7 + ridged(x / 19, y / 13, 3, 43) * 4 + noise2(x / 1.3, y / 1.3, 44) * 0.6,
+      (x, y, plot, high, across, down) => {
+        const v = Math.max(30, Math.min(226, 126 + (across * 0.35 + down * 0.8) * 42 + (high - 6) * 7));
+        plot([v, v, v + (128 - v) * 0.12], 1);
+      }
+    )
+  );
+  g.save();
+  g.globalCompositeOperation = 'overlay';
+  g.globalAlpha = strength;
+  g.drawImage(stone, 262, 150, w, h);
+  g.restore();
+}
+
 // --- Backdrop ---------------------------------------------------------------
 
 function paintSky(g: G, t: Theme): void {
@@ -209,6 +229,7 @@ function paintRock(g: G, t: Theme): void {
       }
     }
   }
+  roughen(g, 0.72);
   // The gorge walls fold inwards, so the falls sit in shade and read white.
   const fold = g.createLinearGradient(270, 0, 432, 0);
   fold.addColorStop(0, 'rgba(20, 20, 50, 0.05)');
@@ -284,13 +305,15 @@ function paintTree(g: G, t: Theme, x: number, y: number, s: number): void {
   g.lineTo(x + 8 * s, y - 18 * s);
   g.stroke();
   const crown = t.kind === 'autumn' ? ['#b8301c', '#ea5a24', '#ffa02e'] : ['#2f9440', '#4fbf4a', '#93e05e'];
-  crown.forEach((colour, k) => {
-    for (let n = 0; n < 9; n++) {
-      const a = hash01(n, 40 + k) * Math.PI * 2;
-      const d = hash01(n, 44 + k) * (11 - k * 2) * s;
-      blob(g, x + Math.cos(a) * d * 1.3 - k * 1.5 * s, y - 25 * s + Math.sin(a) * d * 0.8 - k * 2.4 * s, (5.4 - k * 1.3) * s, colour);
-    }
-  });
+  const [w, h] = [44, 36];
+  const leaves = keep(`cascade-crown-${t.kind}`, () =>
+    billow(w, h, 5, [[14, 21, 9], [30, 20, 10], [22, 13, 11], [22, 24, 9], [36, 24, 6], [8, 25, 5]].map(([lx, ly, r]) => ({ x: lx, y: ly, r })), {
+      colors: tones(shadeColor(crown[0], 0.62), crown[0], crown[1], crown[2], shadeColor(crown[2], 1.2)),
+      sx: 0.7, sy: 0.8, grain: 3.2, rough: 3.4, soft: 0.8, seed: 47
+    })
+  );
+  g.imageSmoothingEnabled = true;
+  g.drawImage(leaves, x - (w / 2) * s, y - 42 * s, w * s, h * s);
 }
 
 function paintFlowers(g: G, t: Theme, x0: number, x1: number, y: number, salt: number): void {
@@ -318,6 +341,10 @@ function paintBasin(g: G, t: Theme, i: number): void {
   g.quadraticCurveTo(r, p.cy + 22, r + 4, p.cy - 2);
   g.closePath();
   g.fill();
+  g.save();
+  g.clip();
+  roughen(g, 0.6);
+  g.restore();
   g.strokeStyle = shadeColor(stone, 0.5);
   g.lineWidth = 1;
   g.beginPath();
@@ -364,6 +391,10 @@ function paintPlunge(g: G, t: Theme): void {
     g.quadraticCurveTo(x + r, y - r * 0.9, x + r * 1.05, y + r * 0.7);
     g.closePath();
     g.fill();
+    g.save();
+    g.clip();
+    roughen(g, 0.6);
+    g.restore();
   }
   if (t.kind === 'winter') {
     for (const [x, y, w] of [[352, 532, 26], [392, 540, 18], [300, 538, 15]] as const) {
@@ -439,13 +470,17 @@ function paintGlass(g: G, t: Theme): void {
   g.beginPath();
   g.rect(WELL_X, WELL_Y, PIT_W, PIT_H);
   g.clip();
-  for (let i = 0; i < 34; i++) {
-    const x = WELL_X + hash01(i, 80) * PIT_W;
-    const y = WELL_Y + hash01(i, 81) * PIT_H * 0.8;
-    const h = 60 + hash01(i, 82) * 190;
-    g.fillStyle = vertical(g, y, y + h, ['rgba(190, 235, 255, 0)', 'rgba(190, 235, 255, 0.075)', 'rgba(190, 235, 255, 0)']);
-    g.fillRect(x, y, 2 + hash01(i, 83) * 7, h);
-  }
+  // Light coming down through the water, soft at every edge.
+  const beams = keep('cascade-beams', () =>
+    pixelBake(PIT_W, PIT_H, 0.5, (x, y, plot) => {
+      const lean = x + y * 0.09;
+      const beam = smooth(0.5, 0.86, fbm(lean / 15, y / 420, 3, 52));
+      const mote = smooth(0.45, 0.8, fbm(x / 70, y / 130, 3, 55));
+      plot([190, 235, 255], (beam * 0.17 + mote * 0.06) * smooth(PIT_H, PIT_H * 0.25, y));
+    })
+  );
+  g.imageSmoothingEnabled = true;
+  g.drawImage(beams, WELL_X, WELL_Y, PIT_W, PIT_H);
   // Alternate columns are a breath lighter, which lines a piece up better
   // than a hairline grid does.
   g.fillStyle = 'rgba(255, 255, 255, 0.035)';
@@ -741,21 +776,31 @@ export function drawWater(ctx: G, t: Theme, flow: number, surge: number, lit: nu
   }
 }
 
+/** One of three small clouds, lit from the sun's side of each gorge's sky. */
+const cloud = (n: number, t: Theme) =>
+  keep(`cascade-cloud-${n}-${t.kind}`, () =>
+    billow(80, 32, 4, Array.from({ length: 7 }, (_, k) => ({ x: 13 + k * 9, y: 21 - hash01(k + n * 9, 59) * 6 * Math.sin((k / 6) * Math.PI), r: 6 + hash01(k + n * 9, 60) * 7 * Math.sin(((k + 0.6) / 7.2) * Math.PI) })), {
+      colors: t.kind === 'autumn' ? tones('#e8a487', '#ffd9b0', '#fff3dc', '#ffffff') : tones('#a9c8ea', '#dcecfa', '#ffffff', '#ffffff'),
+      sx: -0.5, sy: 0.9, grain: 7, rough: 4, soft: 3, seed: 61 + n, foot: 28
+    })
+  );
+
 /** Clouds in the strip over the well, and whatever the season lets drift. */
 export function drawAir(ctx: G, t: Theme, clock: number): void {
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.save();
+  // The strip is only this wide: a puff past the NEXT board would sit on it.
   ctx.beginPath();
+  ctx.rect(0, 0, NEXT.x - 4, WELL_Y - RIM);
+  ctx.clip();
+  const smoothing = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
   for (let n = 0; n < 4; n++) {
-    const x = ((n * 86 + clock * (3 + n * 0.7)) % 330) - 30;
-    const y = 15 + hash01(n, 50) * 5;
-    for (const [dx, dy, r] of [[0, 0, 6], [8, -3, 7], [16, 0, 6], [23, 2, 4], [-7, 2, 4]]) {
-      // The strip is only this wide: a puff past the NEXT board would sit on it.
-      if (x + dx > 280) continue;
-      ctx.moveTo(x + dx + r, y + dy);
-      ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
-    }
+    const wide = 46 + hash01(n, 57) * 26;
+    const x = ((n * 97 + hash01(n, 58) * 30 + clock * (3 + n * 0.5)) % 370) - 78;
+    ctx.drawImage(cloud(n % 3, t), x, 3 + hash01(n, 50) * 7, wide, wide * 0.4);
   }
-  ctx.fill();
+  ctx.imageSmoothingEnabled = smoothing;
+  ctx.restore();
   for (let n = 0; n < 12; n++) {
     const speed = t.kind === 'winter' ? 15 : 11;
     const y = 172 + ((hash01(n, 51) * 372 + clock * speed * (0.7 + hash01(n, 52) * 0.7)) % 372);

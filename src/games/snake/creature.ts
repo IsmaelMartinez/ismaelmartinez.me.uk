@@ -22,8 +22,11 @@ const SWELL = 0.7;
 
 const INK = '#1c1a5e';
 const BODY = '#4a55e0';
+const BODY_LIT = '#6b78f4';
+const SHADE = '#3338b4';
 const LIGHT = '#8f9dff';
-const SADDLE = '#ffe0b8';
+const SADDLE = '#ffe6c4';
+const SADDLE_SHADE = '#e2a877';
 
 export interface SnakePose {
   /** Cell centres from the head back. The first may lie ahead of the head and the last behind the tail. */
@@ -77,8 +80,14 @@ export function along(trail: readonly Vec[], s: number, head: number, tail: numb
   const round = Math.max(0, Math.min(1, 2 * (i - head), 2 * (tail - i)));
   const from = u < 0.5 ? a : b;
   const out = Math.abs(2 * u - 1);
+  // A quarter turn about the corner's inside: any tighter curve would crease
+  // the body's inner edge, which lies almost a full radius in.
+  const turn = Math.abs(a.x - b.x) > 0.01 && Math.abs(a.y - b.y) > 0.01;
+  const near = turn ? 1 - Math.sin((u * Math.PI) / 2) : v;
+  const far = turn ? 1 - Math.cos((u * Math.PI) / 2) : u;
   const mix = (p: number, mid: number, q: number, edge: number) =>
-    (p * v * v + 2 * mid * u * v + q * u * u) * round + (mid + (edge - mid) * out) * (1 - round);
+    (mid + (p - mid) * (turn ? near : Math.max(0, near - far)) + (q - mid) * (turn ? far : Math.max(0, far - near))) * round +
+    (mid + (edge - mid) * out) * (1 - round);
   return { x: mix(a.x, h.x, b.x, from.x), y: mix(a.y, h.y, b.y, from.y) };
 }
 
@@ -152,7 +161,7 @@ export function drawSnake(c: Ctx, pose: SnakePose): void {
     c.moveTo(start.x + dx, start.y + dy);
     for (const q of even) {
       if (q.length === 2) c.lineTo(q[0] + dx, q[1] + dy);
-      else c.quadraticCurveTo(q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy);
+      else c.arcTo(q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy, CELL / 2);
     }
     c.stroke();
     c.beginPath();
@@ -179,42 +188,68 @@ export function drawSnake(c: Ctx, pose: SnakePose): void {
   const flash = dead !== null && dead < 0.5 && Math.floor(dead * 12) % 2 === 0;
   layer('rgba(16, 40, 40, 0.28)', GIRTH, 2.5, 4);
   layer(INK, GIRTH, 0, 0);
-  layer(flash ? '#ffc9c9' : BODY, GIRTH - 1.7, 0, 0);
-  layer(flash ? '#ffffff' : LIGHT, 2.6, -1.8, -2.2);
+  // Round in the light: a shaded flank, the skin, and a sheen that breaks up.
+  layer(flash ? '#ffc9c9' : SHADE, GIRTH - 1.5, 0, 0);
+  if (!flash) {
+    layer(BODY, GIRTH - 3, -0.9, -1.1);
+    layer(BODY_LIT, GIRTH - 5.4, -1.7, -2.1);
+  }
 
   if (!flash) {
-    // Cream saddles down the back, with a pip between each pair. One path per
-    // colour, so a long snake costs no more fills than a short one.
-    const marks: (Point & { a: number; w: number; pip: boolean })[] = [];
-    for (let d = 1; d < length - 0.5; d += 0.5) {
+    // Saddles down the back, cut along the body's own line so they bend with
+    // it round a corner, and a scale on either flank between each pair.
+    const saddle = (d: number, long: number, wide: number, dx: number, dy: number) => {
       const w = Math.min(1.25, width(d));
-      if (w < 0.45) break;
-      const p = at(head + d);
-      const q = at(head + d + 0.06);
-      marks.push({ ...p, a: Math.atan2(q.y - p.y, q.x - p.x), w, pip: Math.round(d * 2) % 2 === 1 });
+      const STEPS = 6;
+      const edge: Point[] = [];
+      for (let k = 0; k <= STEPS; k++) {
+        const u = (k / STEPS) * 2 - 1;
+        const p = at(head + d + u * long);
+        const f = at(head + d + u * long - 0.05);
+        const b = at(head + d + u * long + 0.05);
+        const l = Math.hypot(b.x - f.x, b.y - f.y) || 1;
+        // A lozenge with its flanks drawn in: pointed fore and aft.
+        const half = wide * w * (1 - Math.abs(u)) ** 0.8;
+        const nx = ((f.y - b.y) / l) * half;
+        const ny = ((b.x - f.x) / l) * half;
+        edge[k] = { x: p.x + nx + dx, y: p.y + ny + dy };
+        edge[STEPS * 2 + 1 - k] = { x: p.x - nx + dx, y: p.y - ny + dy };
+      }
+      edge.forEach((p, k) => (k ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+      c.closePath();
+    };
+    const marks: number[] = [];
+    for (let d = 1; d < length - 0.5; d += 1) {
+      if (width(d) < 0.45) break;
+      marks.push(d);
     }
-    for (const [color, l, h] of [[INK, 5.4, 6.8], [SADDLE, 4.1, 5.3], ['#ff9d5c', 1.9, 2.4]] as const) {
+    for (const [color, l, h, dx, dy] of [
+      [INK, 0.36, 7, 0, 0],
+      [SADDLE_SHADE, 0.29, 5.7, 0, 0],
+      [SADDLE, 0.24, 4.6, -0.6, -0.8],
+      ['#f08a4b', 0.12, 2.4, -0.2, -0.3]
+    ] as const) {
       c.fillStyle = color;
       c.beginPath();
-      for (const m of marks) {
-        if (m.pip) {
-          if (color !== INK) continue;
-          c.moveTo(m.x + 1.3 * m.w, m.y);
-          c.arc(m.x, m.y, 1.3 * m.w, 0, TAU);
-          continue;
-        }
-        const cl = Math.cos(m.a) * l * m.w;
-        const sl = Math.sin(m.a) * l * m.w;
-        const ch = Math.cos(m.a) * h * m.w;
-        const sh = Math.sin(m.a) * h * m.w;
-        c.moveTo(m.x + cl, m.y + sl);
-        c.lineTo(m.x - sh, m.y + ch);
-        c.lineTo(m.x - cl, m.y - sl);
-        c.lineTo(m.x + sh, m.y - ch);
-        c.closePath();
-      }
+      for (const d of marks) saddle(d, l, h, dx, dy);
       c.fill();
     }
+    c.fillStyle = 'rgba(28, 26, 94, 0.55)';
+    c.beginPath();
+    for (const d of marks) {
+      const w = width(d + 0.5);
+      if (w < 0.6) continue;
+      const p = at(head + d + 0.5);
+      const f = at(head + d + 0.45);
+      const l = Math.hypot(p.x - f.x, p.y - f.y) || 1;
+      for (const side of [-1, 1]) {
+        const x = p.x + ((f.y - p.y) / l) * side * 4.6 * w;
+        const y = p.y + ((p.x - f.x) / l) * side * 4.6 * w;
+        c.moveTo(x + 1.3, y);
+        c.arc(x, y, 1.3, 0, TAU);
+      }
+    }
+    c.fill();
   }
 
   drawHead(c, pose, flash);
@@ -262,10 +297,15 @@ function drawHead(c: Ctx, { trail, head, tail, gaze, clock, still, dead }: Snake
   c.fillStyle = flash ? '#ffffff' : BODY;
   skull(-1.2);
   if (!flash) {
-    c.fillStyle = LIGHT;
-    c.beginPath();
-    c.ellipse(2, 0, 7.4, 4.6, 0, 0, TAU);
-    c.fill();
+    // Lit from the board's top left whichever way it faces.
+    const [lx, ly] = [Math.cos(-a - 2.3), Math.sin(-a - 2.3)];
+    const sheen = c.createRadialGradient(lx * 4.5, ly * 4.5, 0.5, 0, 0, 13);
+    sheen.addColorStop(0, '#a3aeff');
+    sheen.addColorStop(0.4, BODY_LIT);
+    sheen.addColorStop(0.7, BODY);
+    sheen.addColorStop(1, SHADE);
+    c.fillStyle = sheen;
+    skull(-1.2);
     c.fillStyle = SADDLE;
     c.beginPath();
     c.ellipse(-5, 0, 2.6, 4.4, 0, 0, TAU);

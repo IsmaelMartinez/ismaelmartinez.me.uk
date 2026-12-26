@@ -7,14 +7,8 @@
  * season or an edit to the map changes is coarse colour, made small and scaled
  * up, so a rebuild stays cheap.
  */
-import { fbm, noise2, pixelBake, ramp, ridged, surfaceBake, toRgb, type Rgb } from '../engine';
+import { fbm, noise2, pixelBake, ramp, ridged, smooth, surfaceBake, tones, type Rgb } from '../engine';
 import type { Season } from './sprites';
-
-const tones = (...hex: string[]): Rgb[] => hex.map(toRgb);
-const smooth = (a: number, b: number, v: number) => {
-  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 let turfGrain: HTMLCanvasElement | null = null;
 /** Grass seen from above and at a slant: clumps, and the blades in them. Mid

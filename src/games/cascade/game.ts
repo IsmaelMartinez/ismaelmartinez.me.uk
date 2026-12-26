@@ -21,7 +21,11 @@ import {
   createEffects,
   formatClock,
   hash01,
+  keep,
   mountCabinet,
+  pixelBake,
+  smooth,
+  toRgb,
   listenUntilSwap
 } from '../engine';
 import { CASCADE_MUSIC, BASE_TEMPO, MAX_TEMPO, DANGER_TEMPO_LIFT, FOLK_TOP, tuneFor } from './music';
@@ -105,6 +109,26 @@ const DAS_REPEAT = 0.05;
 const TEMPO_PER_LEVEL = 3;
 
 type Phase = 'idle' | 'play' | 'over';
+
+/** A soft round light in one colour, stretched into every glow the board has. */
+const glowDot = (color: string) =>
+  keep(`cascade-glow-${color}`, () => {
+    const tone = toRgb(color);
+    return pixelBake(64, 64, 1, (x, y, plot) => {
+      const d = Math.hypot(x - 31.5, y - 31.5) / 31.5;
+      plot(tone, Math.max(0, 1 - d) ** 1.7);
+    });
+  });
+
+/** The light a hard drop leaves: nothing at the top, brightest at the foot, soft at both sides. */
+const shaft = (color: string) =>
+  keep(`cascade-shaft-${color}`, () => {
+    const tone = toRgb(color);
+    return pixelBake(32, 96, 1, (x, y, plot) => {
+      const side = Math.max(0, 1 - Math.abs(x - 15.5) / 15.5);
+      plot(tone, smooth(0, 0.55, side) * (y / 95) ** 1.8);
+    });
+  });
 
 export function initCascadeGame(): void {
   const mounted = mountCabinet('cascade-root');
@@ -192,6 +216,8 @@ export function initCascadeGame(): void {
     burstSpeed: 70,
     burstSize: 2,
     glowBlur: 5,
+    sparks: true,
+    floaterInk: '#1b1233',
     floaterSize: 13,
     floaterRise: 22,
     floaterLife: 1.1
@@ -804,62 +830,76 @@ export function initCascadeGame(): void {
   function drawTrail() {
     if (trailTimer <= 0) return;
     const fade = trailTimer / TRAIL_TIME;
-    ctx.fillStyle = trailColor;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.beginPath();
+    ctx.rect(WELL_X, WELL_Y, PIT_W, PIT_H);
+    ctx.clip();
+    // One shaft to a column, however many of the piece's cells fell down it.
     for (const c of trail) {
-      const p = cellPx(c.x, c.y0);
-      const h = (c.y1 - c.y0) * TILE;
-      ctx.globalAlpha = 0.16 * fade;
-      ctx.fillRect(p.x, p.y, TILE, h);
-      ctx.fillRect(p.x + 4, p.y + h * 0.35, TILE - 8, h * 0.65);
-      ctx.fillRect(p.x + 8, p.y + h * 0.65, TILE - 16, h * 0.35);
+      if (trail.some(o => o.x === c.x && o.y1 > c.y1)) continue;
+      const top = Math.min(...trail.filter(o => o.x === c.x).map(o => o.y0));
+      const p = cellPx(c.x, top);
+      const h = (c.y1 - top) * TILE;
+      ctx.globalAlpha = 0.5 * fade;
+      ctx.drawImage(shaft(trailColor), p.x - TILE * 0.2, p.y, TILE * 1.4, h);
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   /**
-   * A clearing row is swept from the middle out: a jet of water runs along it
-   * and each block shrinks away as the jet passes.
+   * A clearing row is swept from the middle out: a jet of light runs along it
+   * and each block brightens and dissolves as the jet passes.
    */
   function drawClearing() {
     const t = Math.max(0, Math.min(1, 1 - run.clearTimer / CLEAR_TIME));
     const colour = chainColor(run.chain);
     const reach = Math.min(1, t / 0.6) * (PIT_W / 2);
     const mid = WELL_X + PIT_W / 2;
+    const thin = 1 - Math.max(0, (t - 0.5) / 0.5);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(WELL_X, WELL_Y, PIT_W, PIT_H);
+    ctx.clip();
+    ctx.imageSmoothingEnabled = true;
     for (const y of run.clearingRows) {
       const py = WELL_Y + y * TILE;
       for (let x = 0; x < WELL_W; x++) {
         const v = run.well[y * WELL_W + x];
         if (v === 0) continue;
         const wait = (Math.abs(x - 4.5) / 4.5) * 0.5;
-        const gone = Math.max(0, Math.min(1, (t - wait) / 0.4));
+        const gone = Math.max(0, Math.min(1, (t - wait) / 0.36));
         if (gone >= 1) continue;
-        tiles.draw(ctx, WELL_X + x * TILE, py, v, TILE, 1 - gone * 0.75);
-        const inset = (TILE * gone * 0.75) / 2;
-        ctx.fillStyle = `rgba(255, 255, 255, ${0.3 + 0.7 * gone})`;
-        ctx.fillRect(WELL_X + x * TILE + inset, py + inset, TILE - inset * 2, TILE - inset * 2);
+        // Lit through as the jet reaches it, then dissolved into it.
+        ctx.globalAlpha = 1 - gone * gone;
+        tiles.draw(ctx, WELL_X + x * TILE, py, v, TILE, 1 - gone * 0.18);
+        ctx.imageSmoothingEnabled = true;
+        const lit = Math.min(1, Math.max(0, (t - wait + 0.16) / 0.2)) * (1 - gone);
+        ctx.globalAlpha = lit * 0.75;
+        ctx.drawImage(glowDot('#ffffff'), WELL_X + (x - 0.35) * TILE, py - TILE * 0.35, TILE * 1.7, TILE * 1.7);
       }
-      const thin = 1 - Math.max(0, (t - 0.55) / 0.45);
-      ctx.globalAlpha = 0.6 * thin * thin;
-      ctx.fillStyle = colour;
-      ctx.fillRect(mid - reach, py + 12 - 11 * thin, reach * 2, 22 * thin);
-      ctx.globalAlpha = thin * thin;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(mid - reach, py + 12 - 5.5 * thin, reach * 2, 11 * thin);
-      // Foam rolling at both heads of the jet.
-      ctx.beginPath();
+      // The jet: a soft body in the chain's colour round a white core, both
+      // drawn out to nothing at their ends.
+      ctx.globalCompositeOperation = 'lighter';
+      for (const [tone, tall, long, a] of [
+        [colour, 62, 1.18, 0.6],
+        [colour, 26, 1.08, 0.8],
+        ['#ffffff', 13, 1, 1]
+      ] as const) {
+        const h = tall * (0.35 + 0.65 * thin);
+        ctx.globalAlpha = a * thin * thin;
+        ctx.drawImage(glowDot(tone), mid - reach * long, py + TILE / 2 - h / 2, reach * long * 2, h);
+      }
+      // Each head of it throws the light forward.
       for (const side of [-1, 1]) {
-        for (let n = -2; n <= 2; n++) {
-          const r = (4.6 - Math.abs(n) * 0.7 + hash01(n + y * 5, 8) * 1.6) * thin;
-          const lead = reach - Math.abs(n) * 2.5 + hash01(n + y * 5, 9) * 3;
-          const hx = Math.max(WELL_X + r, Math.min(WELL_X + PIT_W - r, mid + side * lead));
-          const hy = py + 12 + n * 3.6;
-          ctx.moveTo(hx + r, hy);
-          ctx.arc(hx, hy, r, 0, Math.PI * 2);
-        }
+        const x = mid + side * reach * 0.92;
+        ctx.globalAlpha = thin * Math.min(1, (1 - t) * 3);
+        ctx.drawImage(glowDot(colour), x - 26, py + TILE / 2 - 26, 52, 52);
+        ctx.drawImage(glowDot('#ffffff'), x - 9, py + TILE / 2 - 16, 18, 32);
       }
-      ctx.fill();
-      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
     }
+    ctx.restore();
   }
 
   /** Lights the frame: red while the stack is in danger, else the chain's colour. */

@@ -16,10 +16,10 @@ import type { Track } from '../track';
 
 export type Quality = 'low' | 'medium' | 'high';
 
-const LEVELS: Record<Quality, { sheet: number; trees: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; fx: number; fancy: boolean; rear: number; shine: number }> = {
-  low: { sheet: 2048, trees: 0.55, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1, fx: 0.5, fancy: false, rear: 336, shine: 0.3 },
-  medium: { sheet: 4096, trees: 0.85, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, fx: 1, fancy: true, rear: 512, shine: 0.4 },
-  high: { sheet: 4096, trees: 1, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, fx: 1.3, fancy: true, rear: 768, shine: 0.5 }
+const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; fx: number; fancy: boolean; rear: number; shine: number }> = {
+  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1, fx: 0.5, fancy: false, rear: 336, shine: 0.3 },
+  medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, fx: 1, fancy: true, rear: 512, shine: 0.4 },
+  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, fx: 1.3, fancy: true, rear: 768, shine: 0.5 }
 };
 
 export interface Stage {
@@ -162,7 +162,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       stage.fleet.update(cars, dt, eye, Math.tan((rig.camera.fov * Math.PI) / 360) / 0.62);
       const me = cars[player];
       spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
-      stage.world.update(time, eye, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot);
+      stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot);
       stage.fleet.views[player].head.visible = !rig.seated(me);
       stage.fx.update(cars, player, dt, rig.camera, o.aid);
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.

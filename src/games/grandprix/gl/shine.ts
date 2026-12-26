@@ -51,7 +51,7 @@ export function createShine(renderer: THREE.WebGLRenderer, share: number): Shine
       n.set(-tx * grade - tz * bank, 1, -tz * grade + tx * bank).normalize();
       spot.set(c.x, sampleAt(t, t.y, at) - d * bank, c.z);
       // The ground is the mirror, so it is not in the picture; nor can the road read what is being drawn.
-      reflect(scene, eye, to.shine, m => m === to.road || m === to.ground || m === to.tufts || m === to.kerb, others, skip);
+      reflect(scene, eye, to.shine, m => m === to.road || m === to.ground || m === to.tufts || m === to.sward || m === to.kerb, others, skip);
     },
     water(scene, eye, level, to, others, skip) {
       n.set(0, 1, 0);

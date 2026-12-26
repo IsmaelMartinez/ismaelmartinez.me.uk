@@ -15,11 +15,12 @@ import { createBoards, createFence, hoardingUv, signUv, stripUv, HOARDINGS, STRI
 import { createGrove, type GroveQuality, type Planted } from './trees';
 import { createSurfaces, type GroundMap, type Surfaces } from './materials';
 import { clamp, seededRng } from '../../engine/math';
-import { DS, KERB_WIDTH, gapTo, groundY, noise2, wrap, type Track } from '../track';
+import { DS, KERB_WIDTH, gapTo, groundY, locate, noise2, surfaceAt, wrap, type Place, type Track } from '../track';
 import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
 import { fromLine, gateAt, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
 import { quay, yacht } from './harbour';
+import { createSward } from './sward';
 import { buildTunnel } from './tunnel';
 import { buildPitLane, createPitSigns } from './pitlane';
 
@@ -30,7 +31,7 @@ export interface World {
   /** Start lights: how many of the five columns are lit. */
   lights(count: number): void;
   /** `lens` is how much longer than the usual one the lens is, `centre` where the shadow map looks. */
-  update(time: number, eye: THREE.Vector3, lens: number, centre: THREE.Vector3): void;
+  update(time: number, camera: THREE.Camera, lens: number, centre: THREE.Vector3): void;
   /** The level of the nearest water in front of the camera, if any is near enough to show what stands on its far bank. */
   pond(eye: THREE.PerspectiveCamera): number | null;
   dispose(): void;
@@ -71,7 +72,7 @@ const GLOW = 2;
 const GRID = 10;
 const MARGIN = 420;
 
-export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, quality: { sheet: number; trees: number } & GroveQuality, renderer: THREE.WebGLRenderer): World {
+export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, quality: { sheet: number; trees: number; sward: number } & GroveQuality, renderer: THREE.WebGLRenderer): World {
   const { def, n, half } = t;
   const pits = pitSide(t);
   const L = laneOf(t);
@@ -953,21 +954,24 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
   });
   // Straights: spaced runs of boards, marshal posts with their fire tender orange.
-  for (let i = 90; i < n - 100; i += 46) {
+  const own = def.name.charCodeAt(1) * 1.7 + def.name.length;
+  const logos: number[][] = [];
+  for (let i = 90 + (def.name.charCodeAt(2) % 23); i < n - 100; i += 46) {
     if (inTunnel(i) || underBridge(i)) continue;
-    const side = noise2(i * 0.37, 4.4) < 0.5 ? 1 : -1;
+    const side = noise2(i * 0.37 + own, 4.4) < 0.5 ? 1 : -1;
     // Sponsors painted on the grass, as they were.
     for (const s of [-1, 1] as const) {
       const wall = s < 0 ? t.wallL : t.wallR;
       const trap = s < 0 ? t.trapL : t.trapR;
       const q = i + 26;
-      if (street || wall[wrap(q, n)] - half < 6 || trap[wrap(q, n)] || trap[wrap(q + 8, n)] || noise2(q, s * 7) < 0.42 || (s === pits && (byPits(q) || byPits(q + 8)))) continue;
-      const [u0, v0, u1, v1] = stripUv(Math.floor(noise2(q * 1.3, s + 5) * STRIPS));
+      if (street || wall[wrap(q, n)] - half < 6 || trap[wrap(q, n)] || trap[wrap(q + 8, n)] || noise2(q + own, s * 7) < 0.52 || (s === pits && (byPits(q) || byPits(q + 8)))) continue;
+      const [u0, v0, u1, v1] = stripUv(Math.floor(noise2(q * 1.3 + own, s + 5) * STRIPS));
       const at = (e: number, o: number): V3 => {
         const j = wrap(q + e, n);
         const d = s * (half + o);
         return [t.x[j] - t.tz[j] * d, groundY(t, j * DS, d) + 0.03, t.z[j] + t.tx[j] * d];
       };
+      logos.push([q, s]);
       for (let e = 0; e < 8; e += 2) {
         const f = (p: number): number => (s < 0 ? u0 + (u1 - u0) * (p / 8) : u1 - (u1 - u0) * (p / 8));
         // Face up on either side of the road.
@@ -975,7 +979,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         boards.at(q).quad(at(e, near), at(e + 2, near), at(e + 2, far), at(e, far), [0.46, 0.5, 0.42], 1, 0, [f(e), lo, f(e + 2), lo, f(e + 2), hi, f(e), hi], [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
       }
     }
-    if (Math.abs(t.k[i]) < 0.002) banner(i, 6, side as 1 | -1, 0.35, street ? 1.0 : 0.98, Math.floor(noise2(i, 1.5) * STRIPS), 0.9);
+    if (Math.abs(t.k[i]) < 0.002) banner(i, 6, side as 1 | -1, 0.35, street ? 1.0 : 0.98, Math.floor(noise2(i + own, 1.5) * STRIPS), 0.9);
     const p = beside(t, i, -side as 1 | -1, 2.6, 0);
     if (!street && clear(p[0], p[2], 1)) {
       P(i).box(p[0], p[1] - 0.3, p[2], heading(i), 1.7, 1.35, 1.4, [0.5, 0.5, 0.48], 0.7);
@@ -1100,7 +1104,9 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     const spec = SIZE[kind];
     const tall = roll(spec.h[0], spec.h[1]) * grow;
     const y = site.groundAt(x, z);
-    grown.push({ x, y: y - 0.05, z, tall, kind, tone: rng(), yaw: rng() * Math.PI * 2, far: cellOf(x, z) < 0 });
+    // Trees nobody ever drives close to are photographs all the time: in a wood that is all but the first few rows.
+    const c = cellOf(x, z);
+    grown.push({ x, y: y - 0.05, z, tall, kind, tone: rng(), yaw: rng() * Math.PI * 2, far: c < 0 || who[c] < 0 || near[c] > Math.max(t.wallL[who[c]], t.wallR[who[c]]) + (land.coverAt(x, z) === COVER.wood ? 26 : 65) });
     const r = tall * spec.r;
     g.globalCompositeOperation = 'multiply';
     // Its shadow: from the trunk out along the light, and the dark beneath it.
@@ -1219,6 +1225,21 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   }
   map.texture.needsUpdate = true;
 
+  const spot: Place = { i: 0, s: 0, d: 0 };
+  const sward = quality.sward && !street ? createSward(mats.sward, mats.focus, quality.sward, (x, z) => {
+    const c = cellOf(x, z);
+    if (c < 0 || who[c] < 0 || near[c] > 60) return null;
+    locate(t, x, z, who[c], spot);
+    const { i, s, d } = spot;
+    const out = Math.abs(d) - half;
+    const kerb = (d < 0 ? t.kerbL : t.kerbR)[i] ? KERB_WIDTH : 0;
+    if (out < 0.12 + kerb || Math.abs(d) > (d < 0 ? t.wallL : t.wallR)[i] + 0.5 || inTunnel(i) || surfaceAt(t, i, Math.abs(d) < half + 3.2 ? d : d + Math.sign(d) * 0.35) !== 'grass') return null;
+    if (d * pits > 0 && byPits(i)) return null;
+    if (out > 1.9 && out < 4.5 && logos.some(l => l[1] * d > 0 && Math.abs(gapTo(i, l[0] + 4, n)) < 5)) return null;
+    return groundY(t, s, d);
+  }) : null;
+  if (sward) scene.add(sward.mesh);
+
   const folk = createTroupe(assets.figure, Math.max(1, people.length));
   people.forEach(([pose, ...worn], i) => {
     folk.pose(i, pose);
@@ -1247,10 +1268,12 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     lights(count) {
       red.forEach((m, k) => m.color.copy(k < count ? lit : off));
     },
-    update(time, eye, lens, centre) {
+    update(time, camera, lens, centre) {
+      const eye = camera.position;
       grove.update(eye, lens, centre);
       folk.flush(eye, 240);
       mats.time.value = time;
+      sward?.update(camera);
     },
     pond(eye) {
       eye.getWorldDirection(gaze);
@@ -1277,6 +1300,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       for (const m of red) m.dispose();
       folk.dispose();
       grove.dispose();
+      sward?.dispose();
       mats.dispose();
     }
   };

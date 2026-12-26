@@ -36,6 +36,9 @@ export interface Surfaces {
   facade: THREE.Material;
   fence: THREE.Material;
   tufts: THREE.Material;
+  sward: THREE.Material;
+  /** Middle and half width of the patch of ground `sward` stands on. */
+  focus: THREE.Vector4;
   water: THREE.Material;
   far: THREE.Material;
   /** Car materials: lit through the same baked shade as the road, and masked out of the motion blur when they are the player's. */
@@ -149,9 +152,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // Repairs: squares of newer, darker tarmac, with sealed edges.
         vec2 patchAt = vec2(vRoad.x / 23.0, d / 3.7 + 10.0);
         vec2 patchId = floor(patchAt);
-        float roll_ = hash(patchId + 3.1);
+        float roll_ = hash(patchId + ${(3.1 + def.name.length * 7.7 + def.name.charCodeAt(1) * 0.61).toFixed(2)});
         vec2 pf = fract(patchAt);
-        vec2 pin = vec2(0.12 + 0.3 * hash(patchId), 0.06);
+        vec2 pin = vec2(0.12 + 0.62 * hash(patchId), 0.06);
         float inside = step(roll_, 0.13) * step(pin.x, pf.x) * step(pf.x, 0.92) * step(pin.y, pf.y) * step(pf.y, 0.95);
         float rim = inside * (1.0 - step(pin.x + 0.007, pf.x) * step(pf.x, 0.913) * step(pin.y + 0.025, pf.y) * step(pf.y, 0.925));
         tar *= 1.0 - 0.24 * inside - 0.35 * rim;
@@ -459,29 +462,39 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
 
   // One card of blades, stood facing the camera; aTuft is where and how tall.
   const blades = tuftTexture();
-  const tufts = dress(new THREE.MeshStandardMaterial({ name: 'tufts', map: blades, alphaTest: 0.4, roughness: 0.95, side: THREE.DoubleSide }), s => {
-    Object.assign(s.uniforms, shared);
+  const focus = new THREE.Vector4(0, 0, 1, 0);
+  /** `close`: the short grass round the camera, which takes its colour from the turf it stands in. */
+  const standing = (close: boolean): THREE.MeshStandardMaterial => dress(new THREE.MeshStandardMaterial({ name: 'tufts', map: blades, alphaTest: close ? 0.3 : 0.4, roughness: 0.95, side: THREE.DoubleSide }), s => {
+    Object.assign(s.uniforms, shared, { focus: { value: focus } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aTuft; varying float vTone; varying vec3 vAt; uniform float time;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 aTuft; varying float vTone; varying vec3 vAt; varying vec3 vTurf; uniform float time; uniform vec4 focus; uniform sampler2D detail;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
       .replace('#include <begin_vertex>', /* glsl */ `
         vec3 cam = cameraPosition - aTuft.xyz;
         float away = length(cam);
         // They shrink into the turf before they are too small to draw cleanly.
-        float tall = aTuft.w * smoothstep(75.0, 40.0, away);
+        ${close ? 'vec2 out_ = abs(aTuft.xz - focus.xy) / focus.z; float tall = aTuft.w * smoothstep(1.0, 0.62, max(out_.x, out_.y));' : 'float tall = aTuft.w * smoothstep(75.0, 40.0, away);'}
         vec3 right = normalize(vec3(-cam.z, 0.0, cam.x) + 1e-5);
         float sway = sin(time * 2.3 + aTuft.x * 0.7 + aTuft.z * 0.9) * 0.12 * position.y;
-        vec3 transformed = aTuft.xyz + right * (position.x * 2.1 + sway) * tall + vec3(0.0, position.y * tall, 0.0);
-        vTone = fract(aTuft.x * 3.7 + aTuft.z * 5.3); vAt = aTuft.xyz;`);
+        vec3 transformed = aTuft.xyz + right * (position.x * ${close ? '3.4' : '2.1'} + sway) * tall + vec3(0.0, position.y * tall, 0.0);
+        vTone = fract(aTuft.x * 3.7 + aTuft.z * 5.3); vAt = aTuft.xyz;
+        float tuft = textureLod(detail, aTuft.zx * 0.071 + 0.3, 2.0).g;
+        float field = textureLod(detail, aTuft.xz * 0.0091, 0.0).g;
+        float patch_ = textureLod(detail, aTuft.zx * 0.0237 + 0.17, 0.0).g;
+        vTurf = mix(vec3(0.050, 0.066, 0.020), vec3(0.122, 0.128, 0.046), clamp(field * 0.7 + tuft * 0.35 + patch_ * 0.5 - 0.30, 0.0, 1.0));
+        vTurf = mix(vTurf, vec3(0.190, 0.158, 0.082), smoothstep(0.50, 0.78, tuft * 0.45 + patch_ * 0.65) * 0.62);
+        vTurf *= 0.86 + 0.5 * (tuft - 0.5) + 0.7 * (field - 0.5);`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTone; varying vec3 vAt; uniform sampler2D gmap; uniform vec4 gbox;')
+      .replace('#include <common>', '#include <common>\nvarying float vTone; varying vec3 vAt; varying vec3 vTurf; uniform sampler2D gmap; uniform vec4 gbox;')
       .replace('#include <map_fragment>', /* glsl */ `
         vec4 leaf = texture2D(map, vMapUv);
         float gDark = 1.0; float gShade = texture2D(gmap, (vAt.xz - gbox.xy) * gbox.zw).b;
-        diffuseColor = vec4(mix(vec3(0.055, 0.072, 0.020), vec3(0.205, 0.178, 0.084), vTone * vTone) * vec3(${g.map(v => v.toFixed(3)).join(', ')}) * (0.45 + 0.8 * vMapUv.y) * (0.8 + 0.4 * leaf.r), leaf.a);`)
+        vec3 turf = mix(vTurf, ${close ? 'vec3(0.215, 0.185, 0.090), vTone * vTone * vTone * 0.38' : 'vec3(0.205, 0.178, 0.084), vTone * vTone * 0.8'}) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
+        diffuseColor = vec4(turf * ${close ? '(0.62 + 0.95 * vMapUv.y)' : '(0.45 + 0.9 * vMapUv.y)'} * (0.7 + 0.6 * leaf.r), leaf.a);`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);');
-    shaded(s);
   });
+  const tufts = standing(false);
+  const sward = standing(true);
 
   const water = dress(new THREE.MeshStandardMaterial({ name: 'water', roughness: 0.11, metalness: 0 }), s => {
     worldPos(s);
@@ -563,7 +576,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }));
 
   return {
-    road, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, water, far, car, shine, pond, time, dress,
+    road, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, dress,
     dispose() {
       for (const m of made) m.dispose();
       map.texture.dispose();
@@ -585,7 +598,7 @@ function tuftTexture(): THREE.Texture {
   for (let k = 0; k < 64; k++) {
     const u = (k * 0.618) % 1;
     const x = 10 + u * 108;
-    const tall = (22 + ((k * 0.37) % 1) * 40) * (0.55 + 0.45 * Math.sin(u * Math.PI));
+    const tall = (22 + ((k * 0.37) % 1) * 40) * (0.78 + 0.22 * Math.sin(u * Math.PI));
     const lean = (((k * 0.77) % 1) - 0.5) * 30;
     const v = 120 + Math.floor(((k * 0.53) % 1) * 135);
     g.fillStyle = `rgb(${v},${v},${v})`;

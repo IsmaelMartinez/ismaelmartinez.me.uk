@@ -315,7 +315,7 @@ export function buildings(s: Site): number {
     const tall = country ? Math.min(mapped, known === 1 ? 9 : land.coverAt(x, z) === COVER.town ? 8.5 : 5.8) : mapped;
     // Beside a circuit out of town, anything big and low is a garage, a store or a workshop, whatever the map calls it.
     const area = Math.abs(THREE.ShapeUtils.area(foot.map(p => new THREE.Vector2(p[0], p[1]))));
-    const style = close && !t.def.street && known !== 1 && area > 420 && tall < 13 ? 1 : known;
+    const style = close && !t.def.street && known !== 1 && area > (country ? 190 : 420) && tall < 13 ? 1 : known;
     let ground = Infinity;
     for (const p of foot) ground = Math.min(ground, s.groundAt(p[0], p[1]));
     ground -= 1.2;

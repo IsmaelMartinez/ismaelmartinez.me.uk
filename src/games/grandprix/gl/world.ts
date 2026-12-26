@@ -369,7 +369,9 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
 
   g.lineJoin = 'round';
   g.lineCap = 'round';
-  for (const { wide: w, line } of land.roads) {
+  for (const { wide, line } of land.roads) {
+    // The map gives every track nine metres, and a kart track or a skid pan so wide is one grey blot on its hill.
+    const w = wide === 9 && line.reduce((q, p, k) => q + (k ? Math.hypot(p[0] - line[k - 1][0], p[1] - line[k - 1][1]) : 0), 0) < 500 ? 5 : wide;
     // A railway is two lines of gravel; everything else is tarmac.
     g.strokeStyle = w < 0 ? 'rgb(255,0,255)' : 'rgb(0,255,255)';
     g.lineWidth = Math.max(Math.abs(w), 1.5 / px);
@@ -379,14 +381,16 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       g.stroke();
       continue;
     }
-    // A lane that goes up a bank is no more than two worn ruts, not a ribbon of tarmac laid over the hill.
+    // A lane that goes up a bank is no more than two worn ruts, not a ribbon of tarmac laid over the hill, and the
+    // aisles of a car park in a meadow are ruts on any slope at all.
+    const bank = w < 5 ? 0.035 : 0.09;
     for (let k = 1; k < line.length; k++) {
       const [[a, b], [c, d]] = [line[k - 1], line[k]];
       const parts = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / 12));
       for (let e = 0; e < parts; e++) {
         const at = (f: number): [number, number] => [a + (c - a) * f, b + (d - b) * f];
         const [p, q, m] = [at(e / parts), at((e + 1) / parts), at((e + 0.5) / parts)];
-        const steep = tiltAt(m[0], m[1]) > 0.09;
+        const steep = tiltAt(m[0], m[1]) > bank;
         g.strokeStyle = steep ? 'rgb(150,0,255)' : 'rgb(0,255,255)';
         g.lineWidth = Math.max(steep ? w * 0.6 : w, 1.5 / px);
         g.beginPath();
@@ -815,7 +819,12 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const [c, d] = [[a[0], a[2]], [b[0], b[2]]];
       if (!street) {
         const l = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1;
-        rear(facade.at(from + q), P(from + q), c, d, [(-(d[1] - c[1]) / l) * side, ((d[0] - c[0]) / l) * side], [landAt(c[0], c[1]) - 1, landAt(d[0], d[1]) - 1], [a[1] + over, b[1] + over], [0.4, 0.42, 0.46], BANDS[(rows + def.name.length) % BANDS.length]);
+        const away = [(-(d[1] - c[1]) / l) * side, ((d[0] - c[0]) / l) * side];
+        // Cut straight across a bend, it would let the back row out through the cladding.
+        const m = beside(t, from + (q + Math.min(span, q + 6)) / 2, side, 4.8 + deep, 0);
+        const bow = Math.max(0, (m[0] - (c[0] + d[0]) / 2) * away[0] + (m[2] - (c[1] + d[1]) / 2) * away[1]) + 0.04;
+        for (const p of [c, d]) for (const k of [0, 1]) p[k] += away[k] * bow;
+        rear(facade.at(from + q), P(from + q), c, d, away, [landAt(c[0], c[1]) - 1, landAt(d[0], d[1]) - 1], [a[1] + over, b[1] + over], [0.4, 0.42, 0.46], BANDS[(rows + def.name.length) % BANDS.length]);
         continue;
       }
       const [e, f] = [q, Math.min(span, q + 6)].map(e => beside(t, from + e, side, 4.6, 0));
@@ -1451,9 +1460,19 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   // ---- trees -------------------------------------------------------------------
   const grown: Planted[] = [];
   const leafShade = blob(rng);
-  const plant = (x: number, z: number, kind: TreeKind | 'shrub', grow = 1): void => {
+  const plant = (px: number, pz: number, kind: TreeKind | 'shrub', grow = 1): void => {
     const spec = SIZE[kind];
     const tall = roll(spec.h[0], spec.h[1]) * grow;
+    let [x, z] = [px, pz];
+    // Any other crown passes over the barrier, but a willow's hangs down to the grass on the far side of it.
+    const want = tall * spec.r + 1;
+    if (kind === 'willow' && behind(x, z) < want) {
+      const { i, dist } = t.nearest(x, z);
+      if (i < 0 || dist < 1) return;
+      const push = (want - behind(x, z)) / dist;
+      [x, z] = [x + (x - t.x[i]) * push, z + (z - t.z[i]) * push];
+      if (!clear(x, z, want - 1.5) || wet(x, z)) return;
+    }
     if (tall > 3) for (let k = 0; k < 16; k++) {
       const out = tall * spec.r * (k % 2 ? 0.5 : 1);
       if (stands.has(cell(x + Math.cos(k * 0.393) * out, z + Math.sin(k * 0.393) * out))) return;

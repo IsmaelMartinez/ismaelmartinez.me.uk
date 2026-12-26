@@ -21,12 +21,13 @@ describe('the boards along the barriers', () => {
     expect(clash).toHaveLength(0);
   });
 
-  it('lets one hang over another, behind another and across the road from another', () => {
+  it('lets one hang over another, low in front of another and across the road from another, but not over its letters', () => {
     const vacant = frontage(100);
     expect(vacant(98, 4, 1, 0.35, 0.98, 0.9)).toBe(true);
     expect(vacant(0, 4, 1, 0.35, 0.98, 0.9)).toBe(false);
     expect(vacant(0, 4, 1, 0.35, 1.9, 0.9)).toBe(true);
-    expect(vacant(0, 4, 1, 4.12, 0.98, 0.9)).toBe(true);
+    expect(vacant(0, 4, 1, 4.12, 0.98, 0.9)).toBe(false);
+    expect(vacant(0, 4, 1, 4.12, 1.7, 0.45)).toBe(true);
     expect(vacant(0, 4, -1, 0.35, 0.98, 0.9)).toBe(true);
   });
 });

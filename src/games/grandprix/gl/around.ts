@@ -665,29 +665,55 @@ export function landmarks(s: Site): void {
       for (const off of [-3.4, 3.4]) for (const d of [-11, 11]) bar(soup, at(0, 0, off * 0.6), [hub[0] + Math.cos(a) * d - Math.sin(a) * off, y - 1, hub[2] + Math.sin(a) * d + Math.cos(a) * off], 0.45, [0.72, 0.72, 0.74]);
     } else if (m.kind === 'banking' && m.line) {
       // Monza's old oval, steep and grey, standing among the trees.
-      const L: [number, number][] = [];
-      for (let k = 0; k < m.line.length; k += 2) L.push([m.line[k], m.line[k + 1]]);
+      const mapped: [number, number][] = [];
+      for (let k = 0; k < m.line.length; k += 2) mapped.push([m.line[k], m.line[k + 1]]);
       let turn = 0;
-      for (let k = 1; k < L.length - 1; k++) turn += (L[k][0] - L[k - 1][0]) * (L[k + 1][1] - L[k][1]) - (L[k][1] - L[k - 1][1]) * (L[k + 1][0] - L[k][0]);
+      for (let k = 1; k < mapped.length - 1; k++) turn += (mapped[k][0] - mapped[k - 1][0]) * (mapped[k + 1][1] - mapped[k][1]) - (mapped[k][1] - mapped[k - 1][1]) * (mapped[k + 1][0] - mapped[k][0]);
       const out = turn > 0 ? 1 : -1;
-      const long = L.reduce((q, p, k) => q + (k ? Math.hypot(p[0] - L[k - 1][0], p[1] - L[k - 1][1]) : 0), 0);
+      const long = mapped.reduce((q, p, k) => q + (k ? Math.hypot(p[0] - mapped[k - 1][0], p[1] - mapped[k - 1][1]) : 0), 0);
       const bends = Math.abs(turn) > 60 && long > 60;
+      const STEP = 8;
+      const L = mapped.slice(0, -1).flatMap((p, k): [number, number][] => {
+        const q = mapped[k + 1];
+        const parts = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / STEP));
+        return Array.from({ length: parts }, (_, e) => [p[0] + ((q[0] - p[0]) * e) / parts, p[1] + ((q[1] - p[1]) * e) / parts]);
+      });
+      L.push(mapped[mapped.length - 1]);
       const SHAPE = bends ? [[-5, 0.1], [-1.5, 0.8], [1.5, 2.3], [4.4, 5.4], [4.9, 5.4], [5.4, -1]] : [[-5, 0.1], [5, 0.1], [5.2, -1]];
-      const cut = (k: number): V3[] => {
+      const spot = (k: number, o: number): [number, number] => {
         const p = L[Math.max(0, k - 1)];
         const q = L[Math.min(L.length - 1, k + 1)];
         const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-        const nx = ((q[1] - p[1]) / d) * out;
-        const nz = (-(q[0] - p[0]) / d) * out;
-        const g = s.groundAt(L[k][0], L[k][1]);
-        return SHAPE.map(([o, h]) => [L[k][0] + nx * o, g + h, L[k][1] + nz * o]);
+        return [L[k][0] + ((q[1] - p[1]) / d) * out * o, L[k][1] - ((q[0] - p[0]) / d) * out * o];
       };
-      for (let k = 0; k < L.length - 1; k++) {
-        const [a, b] = [cut(k), cut(k + 1)];
-        if (![...a, ...b].every(p => !inside(s.box, p[0], p[2]) || s.clear(p[0], p[2], 2))) continue;
-        for (let q = 0; q < SHAPE.length - 1; q++) soup.quad(a[q], a[q + 1], b[q + 1], b[q], [0.36, 0.355, 0.34], 0.95);
-        const w = Math.max(1, Math.hypot(b[0][0] - a[0][0], b[0][2] - a[0][2]) / 3);
-        for (let e = 0; e <= w; e++) for (let q = 0; q < SHAPE.length; q += 2) s.take(a[q][0] + ((b[q][0] - a[q][0]) * e) / w, a[q][2] + ((b[q][2] - a[q][2]) * e) / w);
+      // Asked of the whole length before any of it is built, or each piece would keep the next one out; and a wall
+      // that high is no neighbour for a stand's front row.
+      const room = L.map((_, k) => [...SHAPE.map(v => v[0]), ...(bends ? [-18, -11, 11, 18] : [])].every(o => {
+        const p = spot(k, o);
+        return !inside(s.box, p[0], p[1]) || s.clear(p[0], p[1], 2);
+      }));
+      for (let from = 0; from < L.length; from++) {
+        if (!room[from]) continue;
+        let to = from;
+        while (room[to + 1]) to++;
+        // It comes up out of the ground and goes back into it, rather than ending in a sawn-off block.
+        const up = (k: number): number => {
+          const f = bends ? clamp((Math.min(k - from, to - k) * STEP) / 48, 0, 1) : 1;
+          return f * f * (3 - 2 * f);
+        };
+        const cut = (k: number): V3[] => {
+          const g = s.groundAt(L[k][0], L[k][1]);
+          return SHAPE.map(([o, h]) => {
+            const p = spot(k, o);
+            return [p[0], g + (h > 0 ? 0.1 + (h - 0.1) * up(k) : h), p[1]];
+          });
+        };
+        if (!bends || (to - from) * STEP > 60) for (let k = from; k < to; k++) {
+          const [a, b] = [cut(k), cut(k + 1)];
+          for (let q = 0; q < SHAPE.length - 1; q++) soup.quad(a[q], a[q + 1], b[q + 1], b[q], [0.36, 0.355, 0.34], 0.95);
+          for (let e = 0; e <= 3; e++) for (let q = 0; q < SHAPE.length; q += 2) s.take(a[q][0] + ((b[q][0] - a[q][0]) * e) / 3, a[q][2] + ((b[q][2] - a[q][2]) * e) / 3);
+        }
+        from = to;
       }
     } else if (['tower', 'communications_tower', 'water_tower', 'chimney', 'lighthouse', 'mast'].includes(m.kind)) {
       if (inside(s.box, m.x, m.z) && !s.clear(m.x, m.z, 4)) continue;

@@ -449,6 +449,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       );
     mirrored(s);
     if (wet) s.fragmentShader = s.fragmentShader.replace('float shows = shineOn *', 'float shows = tv * shineOn *');
+    // Its blades point every way at once: shining as one sheet, a wet field under a grey sky looks like snow.
+    if (wet) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= mix(0.22, 1.0, tv); reflectedLight.indirectSpecular *= mix(0.45, 1.0, tv);');
     shaded(s);
   });
 

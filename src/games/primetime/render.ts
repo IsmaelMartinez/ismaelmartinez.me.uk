@@ -272,18 +272,28 @@ export function drawPlayer(ctx: CanvasRenderingContext2D, run: RunState, clock: 
     ctx.save();
     ctx.translate(Math.round(p.x), Math.round(p.y) + (up ? -8 : side ? -5 : -3));
     ctx.rotate(a);
-    // A long thin barrel, the arcade's rifle: two hands on it, a dark muzzle.
-    ctx.fillStyle = '#0b0b12';
-    ctx.fillRect(0, -3, 31, 6);
-    ctx.fillStyle = '#55555e';
-    ctx.fillRect(2, -2, 27, 4);
-    ctx.fillStyle = '#9a9aa4';
-    ctx.fillRect(8, -1, 20, 1);
-    ctx.fillStyle = '#0b0b12';
-    ctx.fillRect(28, -3, 3, 6);
-    ctx.fillStyle = SKIN_TONE;
-    ctx.fillRect(3, -4, 4, 8);
-    ctx.fillRect(12, -3, 4, 6);
+    // The arcade's long rifle: stock, magazine, sight, a slotted barrel and two hands on it.
+    const metal = (colour: string, x: number, y: number, w: number, h: number) => {
+      ctx.fillStyle = colour;
+      ctx.fillRect(x, y, w, h);
+    };
+    metal('#0b0b12', -6, -3, 37, 6);
+    metal('#0b0b12', 7, 2, 6, 5);
+    metal('#0b0b12', 10, -5, 7, 3);
+    metal('#6b3a1c', -5, -2, 6, 4);
+    metal('#a8642e', -5, -2, 6, 1);
+    metal('#55555e', 2, -2, 14, 4);
+    metal('#b8b8c2', 2, -2, 14, 1);
+    metal('#8a8a94', 11, -4, 5, 1);
+    metal('#3a3a48', 8, 2, 4, 4);
+    metal('#8a8a94', 16, -1, 13, 2);
+    metal('#e8e8f0', 16, -1, 13, 1);
+    metal('#2a2a32', 28, -3, 3, 6);
+    for (let k = 18; k < 27; k += 3) metal('#0b0b12', k, 0, 1, 1);
+    metal(SKIN_TONE, 3, -1, 4, 5);
+    metal(SKIN_TONE, 17, -2, 4, 5);
+    metal('#c0683a', 3, 3, 4, 1);
+    metal('#c0683a', 17, 2, 4, 1);
     if (flashT > 0) {
       const r = 15 + flashT * 120;
       drawLight(ctx, '#fff2a0', 36, 0, 26, 26, 0.9);

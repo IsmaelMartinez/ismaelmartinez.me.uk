@@ -22,9 +22,10 @@ import {
 } from '../engine';
 import { ACT_MUSIC } from './music';
 import { TerrainBitmap } from './bitmap';
+import { loadAct, loadShared, PX, type SharedArt } from './art';
 import { createTerrainArt } from './terrainArt';
 import { createScene, WORLDS } from './scene';
-import { airborne, createArrow, createCrowd, drawBadge, drawCritter, drawFuse, type Pose } from './critterArt';
+import { airborne, createArrow, createCrowd, drawBadge, drawFuse, type Pose } from './critterArt';
 import {
   createCritter,
   assignSkill,
@@ -95,10 +96,10 @@ interface Moment {
   id: number;
   t: number;
 }
-const MOMENT_TICKS = { blast: 26, home: 22, lost: 60 };
+const MOMENT_TICKS = { blast: 40, home: 22, lost: 60 };
 
 /** A critter that is in no level, for the pictures that only need a pose. */
-const IDLE: Pose = { id: 0, x: 0, y: 0, dir: 1, state: 'walker', floater: false, fallDist: 0, bricks: 0, fuse: -1 };
+const IDLE: Pose = { id: 0, x: 0, y: 0, dir: 1, state: 'walker', floater: false, fallDist: 0, fuse: -1 };
 
 export function initLemmingsGame(): void {
   const mounted = mountCabinet('lemmings-root');
@@ -162,8 +163,25 @@ export function initLemmingsGame(): void {
   const terrain = createTerrainArt();
   const crowd = createCrowd();
   const arrow = createArrow();
-  const hiDpi = setupHiDpiCanvas(canvas, ctx, LEVEL_W, LEVEL_H, { onApply: scene.rebuild });
+  const hiDpi = setupHiDpiCanvas(canvas, ctx, LEVEL_W, LEVEL_H, { ratio: PX, onApply: scene.rebuild });
   let terrainVersion = -1;
+  let shared: SharedArt | null = null;
+
+  /**
+   * Fetches an act's pictures, and puts them up if play is still in that act.
+   * A picture that never comes leaves the plain colours: nothing waits for it.
+   */
+  function dressAct(act: number, show = true) {
+    loadAct(act).then(
+      art => {
+        if (!show || actOf(levelIndex) !== act) return;
+        scene.dress(null, art);
+        terrain.dress(null, art);
+        terrainVersion = -1;
+      },
+      () => {}
+    );
+  }
 
   // Two clocks, both stepped by the fixed-timestep loop: one for what the
   // critters are doing, and one for scenery, which stands still for a visitor
@@ -280,8 +298,9 @@ export function initLemmingsGame(): void {
     const act = actOf(index);
     debris = WORLDS[act].debris;
     scene.load(index, bmp.data);
-    terrain.load(act, bmp.data, scene.plants);
+    terrain.load(index, act, bmp.data, scene.plants);
     terrainVersion = bmp.version;
+    dressAct(act);
     critters = [];
     particles = [];
     textPops = [];
@@ -689,57 +708,41 @@ export function initLemmingsGame(): void {
     const go = still ? 0 : k;
     const cy = m.y - CRITTER_H / 2;
     if (m.kind === 'blast') {
-      // Fire that opens fast and goes out from the middle, in a ring of smoke.
-      const r = still ? 13 : 15 * (1 - (1 - k) ** 3);
-      for (let i = 0; i < 9; i++) {
-        const a = i * 0.698 + m.id;
-        ctx.globalAlpha = 1 - k;
-        ctx.fillStyle = i % 2 ? '#fff4e0' : '#d9c4c0';
+      ctx.globalAlpha = still ? 1 - k : 1;
+      if (!still && m.t < 9) {
+        // A ring of dust racing out along the ground from the first instant.
+        const go2 = m.t / 9;
+        ctx.globalAlpha = 0.7 * (1 - go2);
+        ctx.strokeStyle = '#fff3d6';
+        ctx.lineWidth = 2.4 * (1 - go2) + 0.3;
         ctx.beginPath();
-        ctx.arc(m.x + Math.cos(a) * r, cy + Math.sin(a) * r * 0.85 - go * 5, 2.4 + go * 3, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.ellipse(m.x + 0.5, cy, 6 + go2 * 20, (6 + go2 * 20) * 0.72, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
-      if (k < 0.6) {
-        const f = still ? 1 : 1 - k / 0.6;
-        ctx.globalAlpha = still ? 1 - k / 0.6 : 1;
-        for (const [size, col] of [[13, '#ff5a1f'], [9.5, '#ffb52b'], [5.5, '#fff7c4']] as const) {
-          ctx.fillStyle = col;
-          ctx.beginPath();
-          for (let i = 0; i < 18; i++) {
-            const a = (i / 18) * Math.PI * 2 + m.id;
-            const rr = size * (i % 2 ? 0.62 : 1) * Math.sqrt(f);
-            ctx.lineTo(m.x + Math.cos(a) * rr, cy + Math.sin(a) * rr);
-          }
-          ctx.fill();
-        }
+      if (shared) ctx.drawImage(shared.blast, (still ? 4 : Math.floor(k ** 0.8 * 16)) * 208, 0, 208, 208, m.x + 0.5 - 23, cy - 24, 46, 46);
+      else {
+        ctx.globalAlpha = 1 - k;
+        ctx.fillStyle = '#ffb52b';
+        ctx.beginPath();
+        ctx.arc(m.x, cy, still ? 13 : 6 + k * 10, 0, Math.PI * 2);
+        ctx.fill();
       }
     } else if (m.kind === 'home') {
       // One last hop, into the light.
       ctx.save();
       ctx.globalAlpha = 1 - k * k;
-      const s = 1 - go * 0.6;
-      ctx.translate(m.x + (def.exit.x - m.x) * go, m.y + 1 - Math.sin(go * Math.PI) * 6);
+      const s = 1 - go * 0.45;
+      ctx.translate(m.x + 0.5 + (def.exit.x - m.x) * go, m.y + 1 - Math.sin(go * Math.PI) * 6);
       ctx.scale(s, s);
-      drawCritter(ctx, { ...IDLE, id: m.id, dir: m.dir, state: 'faller', y: -1 }, still ? 0 : clock, debris);
+      crowd.pose(ctx, 'cheer', still ? 0 : m.t / 3, 0, 0, m.dir);
       ctx.restore();
     } else {
       // A little winged ghost, drifting up and away.
       ctx.save();
       ctx.globalAlpha = 0.85 * (1 - k);
       ctx.translate(m.x + (still ? 0 : Math.sin(m.t * 0.12) * 2), Math.min(LEVEL_H - 6, m.y) - go * 26);
-      ctx.fillStyle = '#ffffff';
-      const flap = still ? 0 : Math.sin(m.t * 0.5) * 1.4;
-      ctx.beginPath();
-      ctx.ellipse(-4.6, -5 - flap, 3, 1.5, 0.5, 0, Math.PI * 2);
-      ctx.ellipse(4.6, -5 - flap, 3, 1.5, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(0, -5, 3.6, Math.PI, 0);
-      for (let i = 0; i <= 6; i++) ctx.lineTo(3.6 - i * 1.2, (i % 2 ? -1.4 : 0) + 0.4);
-      ctx.fill();
-      ctx.fillStyle = '#5b3566';
-      ctx.fillRect(-1.7, -5.6, 1, 1.5);
-      ctx.fillRect(0.7, -5.6, 1, 1.5);
+      crowd.ghost(ctx, 0, 0, still ? 0 : Math.sin(m.t * 0.42));
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -760,9 +763,9 @@ export function initLemmingsGame(): void {
     const ground = 159;
     for (const [i, dir] of [1, 1, -1, 1].entries()) {
       const x = Math.round((sceneClock * 0.5 + i * 86) % (LEVEL_W + 20)) - 10;
-      crowd(ctx, { ...IDLE, id: i, x: dir > 0 ? x : LEVEL_W - x, y: ground, dir: dir as 1 | -1 }, clock, debris, false);
+      crowd.draw(ctx, { ...IDLE, id: i, x: dir > 0 ? x : LEVEL_W - x, y: ground, dir: dir as 1 | -1 }, clock, false);
     }
-    crowd(ctx, { ...IDLE, id: 2, x: 282, y: 96 + Math.sin(sceneClock * 0.02) * 14, state: 'faller', fallDist: 9, floater: true }, sceneClock, debris, false);
+    crowd.draw(ctx, { ...IDLE, id: 2, x: 282, y: 96 + Math.sin(sceneClock * 0.02) * 14, state: 'faller', fallDist: 99, floater: true }, sceneClock, false);
   }
 
   function render() {
@@ -780,15 +783,24 @@ export function initLemmingsGame(): void {
     // Debris flies behind the crowd, so a spade never hides the face behind it.
     for (const p of particles) {
       ctx.globalAlpha = Math.max(0, Math.min(1, p.life * 3));
-      ctx.fillStyle = p.color;
-      const s = 0.8 + Math.min(0.6, p.life) * 2;
-      ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+      // A crumb with a lit side, tumbling as it goes.
+      const s = 0.7 + Math.min(0.6, p.life) * 1.7;
+      const a = p.life * 9 + p.vx;
+      for (const [k, col] of [[1, p.color], [0.55, 'rgba(255,255,255,0.35)']] as const) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const r = s * k * (i % 2 ? 0.95 : 0.7);
+          ctx.lineTo(p.x - s * (1 - k) * 0.4 + Math.cos(a + i * 1.257) * r, p.y - s * (1 - k) * 0.5 + Math.sin(a + i * 1.257) * r);
+        }
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
 
     for (const c of critters) {
       const low = bmp.solid(c.x, c.y - CRITTER_H - 1) || bmp.solid(c.x, c.y - CRITTER_H + 1);
-      crowd(ctx, c, clock, debris, low);
+      crowd.draw(ctx, c, clock, low);
     }
     if (phase === 'title') drawCast();
     // The crates go over the crowd, so a critter is seen to drop out of one.
@@ -807,7 +819,7 @@ export function initLemmingsGame(): void {
     scene.drawFront(ctx, sceneClock);
 
     // Floating score readouts, over everything else.
-    ctx.font = 'bold 9px monospace';
+    ctx.font = '800 9px system-ui, sans-serif';
     ctx.textAlign = 'center';
     for (const tp of textPops) {
       ctx.globalAlpha = Math.max(0, Math.min(1, tp.life * 2));
@@ -829,7 +841,7 @@ export function initLemmingsGame(): void {
       ctx.arc(LEVEL_W / 2 - 17, 11, 8, Math.PI / 2, -Math.PI / 2);
       ctx.arc(LEVEL_W / 2 + 17, 11, 8, -Math.PI / 2, Math.PI / 2);
       ctx.fill();
-      ctx.font = 'bold 10px monospace';
+      ctx.font = '700 10px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffe9a8';
       ctx.fillText(`⏱ ${secs}s`, LEVEL_W / 2, 14.5);
@@ -864,14 +876,26 @@ export function initLemmingsGame(): void {
   });
 
   const titleArt = root.querySelector<HTMLCanvasElement>('.title-art');
-  if (titleArt) drawBadge(titleArt, 'walker', WORLDS[0].debris);
   skillButtons.forEach(btn => {
-    const art = btn.querySelector<HTMLCanvasElement>('.skill-art');
-    if (art) drawBadge(art, btn.dataset.skill as Skill, WORLDS[0].debris);
     btn.addEventListener('click', () => selectSkill(btn.dataset.skill as Skill));
   });
 
   nukeBtn.addEventListener('click', startNuke);
+  loadShared().then(
+    pictures => {
+      shared = pictures;
+      crowd.dress(pictures);
+      scene.dress(pictures, null);
+      terrain.dress(pictures, null);
+      terrainVersion = -1;
+      if (titleArt) drawBadge(titleArt, 'walker', pictures);
+      for (const btn of skillButtons) {
+        const art = btn.querySelector<HTMLCanvasElement>('.skill-art');
+        if (art) drawBadge(art, btn.dataset.skill as Skill, pictures);
+      }
+    },
+    () => {}
+  );
 
   function beginLevel(index: number) {
     loadLevel(index);
@@ -880,6 +904,9 @@ export function initLemmingsGame(): void {
     startOverlay.style.display = 'none';
     levelSelectOverlay.style.display = 'none';
     resultOverlay.style.display = 'none';
+    // The next act's pictures come while this one is played.
+    const next = actOf(Math.min(index + 2, LEVELS.length - 1));
+    if (next !== actOf(index)) dressAct(next, false);
     playActMusic(index);
     syncToolbar();
   }

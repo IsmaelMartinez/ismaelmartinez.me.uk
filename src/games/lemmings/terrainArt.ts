@@ -85,7 +85,7 @@ const BLUR = 2; // cells the light's blur reaches, twice over
 const DEEP = 26; // cells the ground takes to darken fully
 const NONE = 255;
 /** Cells round an edit that its light, its surface and its roots can reach. */
-const PAD_X = BLUR * 2 + 1;
+const PAD_X = BLUR * 2 + 3; // the light falls slantwise, so its blur is read up to three cells to one side
 const PAD_UP = CRUST_UP + 1;
 const PAD_DOWN = HANG + 1;
 const TILE = 16;

@@ -117,7 +117,7 @@ def shared():
     im.paste(load(f'{PROPS}/hazard.png', (192, 20)), (0, 384))
     im.paste(load(f'{PROPS}/plank.png', (384, 32)), (0, 404))
     save(im, 'metal', 88)
-    save(load(f'{AIR}/blast.png'), 'blast', 80)
+    save(load(f'{AIR}/blast.png', (16 * 208, 208)), 'blast', 80)
     save(load(f'{PROPS}/sails.png', (120, 120)), 'sails', 88)
 
 
@@ -178,7 +178,7 @@ def act(n):
     line = ['#1d3a1c', '#5a2616', '#1f5a90', '#3a1a3c'][n]
     kit.paste(inked(load(f'{PROPS}/plants{n}.png', (576, 72)), 0.3, 3, line), (0, 108))
     kit.paste(inked(load(f'{PROPS}/door{n}.png', (184, 152)), 0.5, 3, line), (0, 190))
-    kit.paste(load(f'{AIR}/clouds{n}.png'), (800, 108))
+    kit.paste(load(f'{AIR}/clouds{n}.png', (960, 736)), (800, 108))
     save(kit, f'kit{n}', 88)
     w = np.asarray(load(f'{PROPS}/wall{n}.png', (1920, 448))).astype('f4')
     # The far wall is out of the light and out of focus, or it would pass for ground.

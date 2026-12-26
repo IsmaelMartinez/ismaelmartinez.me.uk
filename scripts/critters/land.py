@@ -1,7 +1,7 @@
 """Renders the country behind each act as one wide panorama, and a mask of its water.
 
 Not in CI. Needs `pip install bpy numpy scipy` (the trees are grown by
-`scripts/grandprix/species.py`):
+`species.py`, beside this):
 
     python3 scripts/critters/land.py <out dir> <act 0-3>
 
@@ -17,7 +17,7 @@ import numpy as np
 import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, '..', 'grandprix')]
+sys.path.insert(0, HERE)
 from stage import *
 from relief import *
 from species import grow, SPECIES

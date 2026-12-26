@@ -16,7 +16,7 @@ It is art only. No rule, level, score, input, string or seed moved.
 ## How it is made
 
 `scripts/critters/` renders everything (not in CI). It needs
-`pip install bpy numpy scipy pillow`, and `species.py` from the Grand Prix for the trees.
+`pip install bpy numpy scipy pillow`, and the trees come from `species.py` beside them.
 
 | Script | Makes |
 | --- | --- |

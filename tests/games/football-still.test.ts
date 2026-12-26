@@ -55,6 +55,7 @@ it('draws the same picture again when no time has gone by', () => {
     const moved = draw(DT);
     const again = draw(0);
     expect(moved.length).toBeGreaterThan(50);
+    expect(again.length, `frame ${i}`).toBe(moved.length);
     const at = again.findIndex((op, k) => String(op) !== String(moved[k]));
     expect(at < 0 ? null : [moved[at], again[at]], `frame ${i}`).toBeNull();
     frames++;

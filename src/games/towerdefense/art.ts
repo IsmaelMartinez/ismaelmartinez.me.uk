@@ -645,7 +645,7 @@ export interface TowerLook {
   charging: boolean;
   /** 1 the instant it fires, gone with the shot. */
   recoil: number;
-  /** The way its last target lay on the grid, in radians. */
+  /** The way its last shot went on the screen, in radians. */
   aim: number;
 }
 
@@ -755,8 +755,11 @@ export function drawTower(c: Ctx, v: IsoView, look: TowerLook, x: number, y: num
   } else if (kind === 'blast') {
     // A bombard on an open roof, walled in by merlons.
     merlons(c, v, gx, gy, half + 0.05, z, 3.2, 3, shadeColor(stone, 1.1), true);
-    const ax = Math.cos(look.aim);
-    const ay = Math.sin(look.aim) * 0.5;
+    // The aim is already an angle on the screen, so the view only shortens the
+    // barrel as it turns towards us or away; it never bends it off its shot.
+    const short = 1 / Math.hypot(Math.cos(look.aim), 2 * Math.sin(look.aim));
+    const ax = Math.cos(look.aim) * short;
+    const ay = Math.sin(look.aim) * short;
     const long = Math.hypot(ax, ay) || 1;
     const nx = -ay / long;
     const ny = ax / long;
@@ -767,7 +770,7 @@ export function drawTower(c: Ctx, v: IsoView, look: TowerLook, x: number, y: num
       const bx = p.x + nx * off - ax * (2 + recoil * 2.4);
       const by = top - 4.4 + ny * off - ay * (2 + recoil * 2.4);
       const mx = bx + ax * 9;
-      const my = by + ay * 9 - 2.6;
+      const my = by + ay * 9;
       const tube = (w: number, colour: string, dx = 0, dy = 0) => {
         c.strokeStyle = colour;
         c.lineWidth = w;

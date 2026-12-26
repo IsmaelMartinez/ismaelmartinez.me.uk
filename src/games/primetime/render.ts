@@ -1061,7 +1061,8 @@ export function drawBanner(ctx: Ctx, text: string, life: number, colour: string,
   const half = Math.max(12, Math.round((s.w * open) / 2));
   const mid = Math.round(CANVAS_W / 2);
   const x = Math.round(CANVAS_W / 2 - s.w / 2);
-  const top = Math.round(y - s.h / 2);
+  // Two lines are taller than the wall they hang on, so they hang from the top of the picture.
+  const top = Math.max(0, Math.round(y - s.h / 2));
   // Its two ends slide apart at full height: opened from a slot, it was for a moment a long bright bar like a beam.
   ctx.drawImage(board, 0, 0, half, s.h, mid - half, top, half, s.h);
   ctx.drawImage(board, s.w - half, 0, half, s.h, mid, top, half, s.h);

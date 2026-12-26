@@ -534,9 +534,9 @@ export function initTowerDefenseGame(): void {
           from: event.from
         });
         const impact = isoProject(VIEW, event.tx, event.ty);
-        // The bombard's tub traverses to face its last target (render-side
+        // The bombard's tub traverses to lie along its last shot's tracer (render-side
         // aim memory; bounded by the number of standing towers).
-        towerAim.set(event.from, Math.atan2(impact.y - from.y, impact.x - from.x));
+        towerAim.set(event.from, Math.atan2(impact.y - 6 - from.y, impact.x - from.x));
         if (event.kind === 'blast') {
           // On the ground and at the reach of the damage: a circle of tiles
           // projects to an ellipse √2 half-tiles wide for each tile of radius.
@@ -585,7 +585,7 @@ export function initTowerDefenseGame(): void {
   function towerLook(tower: Tower): TowerLook {
     let recoil = 0;
     for (const shot of shots) if (shot.from === tower.tile) recoil = Math.max(recoil, shot.life / SHOT_LIFE);
-    return { kind: tower.kind, level: tower.level, tile: tower.tile, charging: tower.cooldown <= 0.08, recoil, aim: towerAim.get(tower.tile) ?? Math.PI / 4 };
+    return { kind: tower.kind, level: tower.level, tile: tower.tile, charging: tower.cooldown <= 0.08, recoil, aim: towerAim.get(tower.tile) ?? 0.1 };
   }
 
   /** Which way the enemy's next step takes it on screen: right or left, and towards us or away. */

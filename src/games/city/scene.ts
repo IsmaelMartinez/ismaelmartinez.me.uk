@@ -415,8 +415,8 @@ export function createCityScene() {
       return islets.some(c => Math.hypot((x - c.x) / 33, (y - c.y) / 15) < 1);
     };
     // Bridges are wet, so laying a road never moves the shore: this repaints
-    // only for a turn of the map, winter, or a new screen.
-    const key = `${frame!.rotation}.${season === 3}.${dpr}.${frame!.tiles.filter(tile => wet(tile.type)).length}`;
+    // only for a turn of the map, winter, a new screen or a new city.
+    const key = `${frame!.rotation}.${season === 3}.${dpr}.${frame!.tiles.map(tile => (wet(tile.type) ? 1 : 0)).join('')}`;
     if (seaArt?.key !== key) seaArt = { key, image: sea(CANVAS_W, CANVAS_H, dpr, season === 3, dry) };
     g.drawImage(seaArt.image, 0, 0, CANVAS_W, CANVAS_H);
     swell = [];

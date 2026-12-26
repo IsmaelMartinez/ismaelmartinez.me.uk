@@ -19,6 +19,13 @@ export interface GroundMap {
   /** What grows or is built there: root of the colour, and how much of it shows. */
   cover: THREE.Texture;
   coverBox: THREE.Vector4;
+  /** Height of the ground as drawn, and of the water by it, one texel to a corner of its mesh. */
+  shore: THREE.DataTexture;
+  /** x0, z0, texels to a metre. */
+  shoreBox: THREE.Vector4;
+  /** How far out from a quay, in towns (`harbour.ts`), and the box it covers. */
+  quay: { value: THREE.Texture | null };
+  quayBox: { value: THREE.Vector4 };
 }
 
 let build = 0;
@@ -97,6 +104,18 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     time
   };
   const wet = def.wet ? 1 : 0;
+  const banks = { shore: { value: map.shore }, shoreBox: { value: map.shoreBox }, quay: map.quay, quayBox: map.quayBox };
+  /** The height of the ground under a place, exactly as its two triangles have it, its slope, and the level of the water there. */
+  const BANK = /* glsl */ `
+    uniform highp sampler2D shore; uniform vec4 shoreBox; uniform sampler2D quay; uniform vec4 quayBox;
+    vec4 bankAt(vec2 p) {
+      vec2 g = (p - shoreBox.xy) * shoreBox.z; ivec2 c = ivec2(floor(g)); vec2 f = g - floor(g);
+      if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c + 1, textureSize(shore, 0)))) return vec4(-99.0, 0.0, 0.0, -9999.0);
+      vec2 a = texelFetch(shore, c, 0).rg; float b = texelFetch(shore, c + ivec2(1, 0), 0).r, d = texelFetch(shore, c + ivec2(0, 1), 0).r, e = texelFetch(shore, c + ivec2(1, 1), 0).r;
+      bool first = f.x + f.y < 1.0;
+      vec2 s = first ? vec2(b - a.r, d - a.r) : vec2(e - d, e - b);
+      return vec4(first ? a.r + dot(s, f) : e - dot(s, 1.0 - f), s * shoreBox.z, a.g);
+    }`;
 
   /** World position for the fragment stage, and the sheet lookups the ground shares. */
   const worldPos = (s: THREE.WebGLProgramParametersWithUniforms, attrs = '', body = ''): void => {
@@ -307,8 +326,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const g = def.grass;
   const ground = dress(new THREE.MeshStandardMaterial({ name: 'ground', roughness: 0.96 }), s => {
     worldPos(s);
-    Object.assign(s.uniforms, { cover: { value: map.cover }, cbox: { value: map.coverBox } });
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cover; uniform vec4 cbox;');
+    Object.assign(s.uniforms, { cover: { value: map.cover }, cbox: { value: map.coverBox } }, banks);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cover; uniform vec4 cbox; uniform highp sampler2D shore; uniform vec4 shoreBox;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <map_fragment>',
@@ -378,6 +397,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           float rough1 = texture2D(detail, su * vec2(0.11, 0.16)).b;
           float rough2 = texture2D(detail, su * vec2(0.021, 0.034) + 0.37).b;
           ${def.street ? /* glsl */ `
+          // Courses are cut for the slope they lie on, by halves, or a gentle bank would be faced with slabs the size of a car.
+          su.y *= exp2(clamp(floor(0.5 - log2(max(0.1, sqrt(1.0 - min(1.0, slope.y * slope.y))))), 0.0, 3.0));
           vec2 course = su / vec2(1.15, 0.55);
           course.x += 0.5 * mod(floor(course.y), 2.0) + 0.3 * hash(vec2(floor(course.y), 3.0));
           vec2 f = abs(fract(course) - 0.5);
@@ -390,6 +411,15 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           col = mix(col, stone, steep);
           tv *= 1.0 - steep;
         }
+        float lapped = 0.0;
+        {
+          // Down by the water: a dark wet line, and above it mud and stones where no grass holds.
+          float over_ = vW.y - texelFetch(shore, clamp(ivec2(floor((vW.xz - shoreBox.xy) * shoreBox.z + 0.5)), ivec2(0), textureSize(shore, 0) - 1), 0).g + (blade - 0.5) * 0.30 + (tuft - 0.5) * 0.5;
+          float strand = smoothstep(0.75, 0.40, over_) * step(over_, 50.0) * (1.0 - tv);
+          col = mix(col, vec3(0.150, 0.124, 0.086) * (0.45 + 1.1 * stones) * (0.7 + 0.6 * tuft), strand);
+          lapped = smoothstep(0.32, 0.10, over_);
+          col *= 1.0 - 0.58 * lapped;
+        }
         float pool = 0.0, isPaint = 0.0, indoors = 0.0;
         #if ${wet}
           // Paving takes the rain as the road does; earth and gravel only go dark with it.
@@ -398,7 +428,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         #endif
         diffuseColor.rgb = col;`
       )
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${def.wet ? 'mix(0.62, mix(0.30, 0.06, pool), tv)' : '0.97'};`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = ${def.wet ? 'mix(0.62, mix(0.30, 0.06, pool), tv)' : 'mix(0.97, 0.34, lapped)'};`)
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `
@@ -553,14 +583,32 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
 
   const water = dress(new THREE.MeshStandardMaterial({ name: 'water', roughness: 0.11, metalness: 0 }), s => {
     worldPos(s);
-    Object.assign(s.uniforms, pond);
+    Object.assign(s.uniforms, pond, banks);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D shineMap; uniform mat4 shineMat; uniform vec4 shinePlane; uniform float shineOn;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D shineMap; uniform mat4 shineMat; uniform vec4 shinePlane; uniform float shineOn;' + BANK)
       .replace('#include <map_fragment>', /* glsl */ `
         // What comes back up out of it: blue over sand by the sea, brown green in a lake or a river; paler in the shallows and where wind has roughened it.
         float swell = texture2D(detail, vW.xz * 0.0031 + time * 0.0009).g;
         float squall = smoothstep(0.42, 0.62, texture2D(detail, vW.zx * 0.0052 - time * 0.0012).g);
-        diffuseColor.rgb = mix(${salt ? 'vec3(0.010, 0.034, 0.046), vec3(0.018, 0.056, 0.064)' : 'vec3(0.020, 0.030, 0.018), vec3(0.034, 0.046, 0.030)'}, swell);`)
+        vec4 bank = bankAt(vW.xz);
+        float deep = max(0.0, vW.y - bank.x), out_ = deep / max(length(bank.yz), 0.02);
+        ${def.street ? `{
+          vec2 q = (vW.xz - quayBox.xy) * quayBox.zw; vec2 e = quayBox.zw * 2.0;
+          float at_ = texture2D(quay, q).r - 0.5;
+          vec2 up_ = vec2(texture2D(quay, q + vec2(e.x, 0.0)).r - texture2D(quay, q - vec2(e.x, 0.0)).r, texture2D(quay, q + vec2(0.0, e.y)).r - texture2D(quay, q - vec2(0.0, e.y)).r) / 4.0;
+          if (all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0))) && quayBox.z > 0.0) out_ = min(out_, max(at_, 0.0) / max(length(up_), 0.004));
+        }` : ''}
+        diffuseColor.rgb = mix(${salt ? 'vec3(0.010, 0.034, 0.046), vec3(0.018, 0.056, 0.064)' : 'vec3(0.020, 0.030, 0.018), vec3(0.034, 0.046, 0.030)'}, swell);
+        // The bottom shows through where it is shallow.
+        float bottom = texture2D(detail, vW.xz * 0.21).b;
+        diffuseColor.rgb = mix(${salt ? 'vec3(0.075, 0.095, 0.078)' : 'vec3(0.070, 0.058, 0.034)'} * (0.5 + bottom), diffuseColor.rgb, 1.0 - exp(-deep * 2.6));
+        // It laps at the edge, in and out, and leaves a broken line of froth there; a little of it drifts off.
+        float lace = texture2D(detail, vW.xz * 0.47 + vec2(time * 0.012, 0.0)).b * 0.6 + texture2D(detail, vW.zx * 1.3 - vec2(0.0, time * 0.017)).b * 0.4;
+        float reach_ = 0.22 + 0.16 * sin(time * 1.1 + texture2D(detail, vW.xz * 0.013).g * 40.0) + 0.5 * texture2D(detail, vW.zx * 0.041).g;
+        float farOff = smoothstep(0.02, 0.35, fwidth(vW.x) + fwidth(vW.z));
+        float froth = smoothstep(reach_ + 0.22, reach_ * 0.35, out_) * mix(smoothstep(0.36, 0.56, lace), 0.45, farOff);
+        froth = max(froth, smoothstep(3.2, 0.4, out_) * smoothstep(0.60, 0.70, lace) * 0.55 * (1.0 - farOff)) * ${salt ? '0.85' : '0.5'};
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.53, 0.51), froth);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `
         // Waves run before the wind in trains of their own length and pace, crossing one another at a narrow angle; the broken
         // light between them is noise. Each dies out where it is too small to be seen, and the wind comes in patches.
@@ -601,7 +649,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           for (int k = -2; k <= 2; k++) up += min(textureLod(shineMap, clamp(at + vec2(0.0, (float(k) + j) * (0.010 + 0.012 * squall)), 0.002, 0.998), 1.0 + squall).rgb, vec3(9.0)) * 0.2;
           back_ = mix(back_, up * fres, seen);
         }
-        outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular + back_;
+        outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + (reflectedLight.directSpecular + back_) * (1.0 - 0.85 * froth);
         #include <opaque_fragment>`);
   });
 
@@ -727,6 +775,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       map.texture.dispose();
       map.cover.dispose();
       boards.dispose();
+      map.shore.dispose();
+      map.quay.value?.dispose();
       signs.dispose();
       blades.dispose();
       fence.dispose();

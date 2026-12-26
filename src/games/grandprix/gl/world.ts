@@ -6,10 +6,11 @@
 import * as THREE from 'three';
 import type { Assets } from './assets';
 import type { SkyRig } from './sky';
-import { Chunks, CHUNK, FRONT, Soup, beside, sweep, wall as front, type Finish, type V3 } from './build';
+import { Chunks, CHUNK, FRONT, Soup, beside, plinth, sweep, wall as front, type Finish, type V3 } from './build';
 import { createTroupe, type Pose } from './figure';
 import { seating } from './seats';
 import { SEATS, buildings, countryside, landmarks, stairs, terraces, waters, type Site } from './around';
+import { fallOf, pavement, shops } from './street';
 import { COVER, coverTint, type Land } from './land';
 import { createBoards, createFence, hoardingUv, signUv, stripUv, HOARDINGS, STRIPS, STRIP_START } from './boards';
 import { createGrove, type GroveQuality, type Planted } from './trees';
@@ -198,12 +199,19 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       if (by && sea !== null && was[k] < sea + 5) h[k] = sea - 2;
     }
   }
+  // Drawn at half the step it is worked out on, and bent rather than folded between one point and the next.
+  const fx = nx * 2 - 1;
+  const fz = nz * 2 - 1;
+  let fine: Float32Array | null = null;
   const landAt = (x: number, z: number): number => {
-    const u = clamp((x - x0) / GRID, 0, nx - 1.001);
-    const v = clamp((z - z0) / GRID, 0, nz - 1.001);
+    const f = fine ? 2 : 1;
+    const w = fine ? fx : nx;
+    const from = fine ?? h;
+    const u = clamp(((x - x0) / GRID) * f, 0, w - 1.001);
+    const v = clamp(((z - z0) / GRID) * f, 0, (fine ? fz : nz) - 1.001);
     const a = Math.floor(u);
     const b = Math.floor(v);
-    const p = (q: number, r: number): number => h[r * nx + q];
+    const p = (q: number, r: number): number => from[r * w + q];
     const y0 = p(a, b) + (p(a + 1, b) - p(a, b)) * (u - a);
     const y1 = p(a, b + 1) + (p(a + 1, b + 1) - p(a, b + 1)) * (u - a);
     return y0 + (y1 - y0) * (v - b);
@@ -236,6 +244,58 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       }
     }
     for (const [k, y] of dug) h[k] = Math.min(h[k], y);
+  }
+
+  const BLOCK = 48;
+  /** Whether a square of the land is near enough to the road to be drawn finely. */
+  const fineBlock = new Uint8Array(Math.ceil((nx - 1) / BLOCK) * Math.ceil((nz - 1) / BLOCK));
+  const blockOf = (a: number, b: number): number => Math.floor(b / BLOCK) * Math.ceil((nx - 1) / BLOCK) + Math.floor(a / BLOCK);
+  for (let b = 0; b < nz - 1; b++) for (let a = 0; a < nx - 1; a++) if (near[b * nx + a] < 90) fineBlock[blockOf(a, b)] = 1;
+  /** The ground as it is drawn: at the fine step, sunk where the road and its verges lie over it. */
+  const drawn = new Float32Array(fx * fz);
+  {
+    const out = new Float32Array(fx * fz);
+    /** How far a point may leave the straight line between its neighbours: not at all beside the road, or it would come up through the verge. */
+    const free = (k: number): number => (who[k] < 0 ? 1 : clamp((near[k] - Math.max(t.wallL[who[k]], t.wallR[who[k]]) - 4) / 14, 0, 1));
+    const along = (k: number, d: number, first: boolean, last: boolean): number => {
+      const mean = (h[k] + h[k + d]) / 2;
+      return first || last ? mean : mean + ((h[k] + h[k + d] - h[k - d] - h[k + 2 * d]) / 16) * Math.min(free(k), free(k + d));
+    };
+    for (let b = 0; b < fz; b++) {
+      for (let a = 0; a < fx; a++) {
+        const [p, q] = [a >> 1, b >> 1];
+        const k = q * nx + p;
+        const at = b * fx + a;
+        if (!(a & 1) && !(b & 1)) {
+          out[at] = h[k];
+          drawn[at] = h[k] - drop[k];
+          continue;
+        }
+        // Where a fine square meets a coarse one its edge is as straight as the other's.
+        const edge = (a & 1 ? q % BLOCK === 0 && q > 0 && q < nz - 1 : false) || (b & 1 ? p % BLOCK === 0 && p > 0 && p < nx - 1 : false);
+        const loose = fineBlock[blockOf(Math.min(p, nx - 2), Math.min(q, nz - 2))] && !((!(a & 1) || !(b & 1)) && edge);
+        let y: number;
+        let sunk: number;
+        if (a & 1 && b & 1) {
+          // The middle of a square lies on the fold its two triangles share, and is bent along both.
+          y = (h[k + 1] + h[k + nx]) / 2;
+          if (loose) {
+            const l = along(k, nx, q === 0, q >= nz - 2) + along(k + 1, nx, q === 0, q >= nz - 2) + along(k, 1, p === 0, p >= nx - 2) + along(k + nx, 1, p === 0, p >= nx - 2);
+            const c = (l - (h[k] + h[k + 1] + h[k + nx] + h[k + nx + 1]) / 2) / 2;
+            y += (c - y) * Math.min(free(k), free(k + 1), free(k + nx), free(k + nx + 1));
+          }
+          sunk = (drop[k + 1] + drop[k + nx]) / 2;
+        } else {
+          const d = a & 1 ? 1 : nx;
+          const [first, last] = a & 1 ? [p === 0, p >= nx - 2] : [q === 0, q >= nz - 2];
+          y = loose ? along(k, d, first, last) : (h[k] + h[k + d]) / 2;
+          sunk = (drop[k] + drop[k + d]) / 2;
+        }
+        out[at] = y;
+        drawn[at] = y - sunk;
+      }
+    }
+    fine = out;
   }
 
   // ---- the sheet: gravel, tarmac, sunlight ----------------------------------
@@ -386,7 +446,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const map: GroundMap = { texture: new THREE.CanvasTexture(sheet), box: new THREE.Vector4(x0, z0, 1 / wide, 1 / wide), cover: coverMap(land, def.street, (x, z) => {
     const k = cellOf(x, z);
     return k < 0 || who[k] < 0 || near[k] > Math.max(t.wallL[who[k]], t.wallR[who[k]]) + 7;
-  }), coverBox: new THREE.Vector4(land.x0, land.z0, 1 / (land.cw * land.cell), 1 / (land.ch * land.cell)) };
+  }), coverBox: new THREE.Vector4(land.x0, land.z0, 1 / (land.cw * land.cell), 1 / (land.ch * land.cell)),
+    shore: shoreMap(drawn, fx, fz, (a, b) => levelAt(x0 + (a * GRID) / 2, z0 + (b * GRID) / 2)), shoreBox: new THREE.Vector4(x0, z0, 2 / GRID, 0), quay: { value: null }, quayBox: { value: new THREE.Vector4() } };
   map.texture.flipY = false;
   map.texture.anisotropy = 4;
   const boardsTex = createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`);
@@ -483,37 +544,37 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   }
 
   // ---- land mesh ---------------------------------------------------------------
-  const BLOCK = 48;
   for (let b0 = 0; b0 < nz - 1; b0 += BLOCK) {
     for (let a0 = 0; a0 < nx - 1; a0 += BLOCK) {
       const a1 = Math.min(nx - 1, a0 + BLOCK);
       const b1 = Math.min(nz - 1, b0 + BLOCK);
+      const step = fineBlock[blockOf(a0, b0)] ? 1 : 2;
       const pos: number[] = [];
       const nor: number[] = [];
       const index: number[] = [];
-      const w = a1 - a0 + 1;
-      for (let b = b0; b <= b1; b++) {
-        for (let a = a0; a <= a1; a++) {
-          const k = b * nx + a;
-          pos.push(x0 + a * GRID, h[k] - drop[k] - 0.04, z0 + b * GRID);
+      const ground = fine!;
+      for (let b = b0 * 2; b <= b1 * 2; b += step) {
+        for (let a = a0 * 2; a <= a1 * 2; a += step) {
+          pos.push(x0 + (a * GRID) / 2, drawn[b * fx + a] - 0.04, z0 + (b * GRID) / 2);
           // The slope is taken over a wider patch than one square, so that a bank is lit as a bank and not as folded paper.
           let sx = 0;
           let sz = 0;
           for (let q = -2; q <= 2; q++) {
-            for (let r = 1; r <= 2; r++) {
-              const m = (3 - Math.abs(q)) * r / 90;
-              const row = Math.min(nz - 1, Math.max(0, b + q)) * nx;
-              const col = Math.min(nx - 1, Math.max(0, a + q));
-              sx += m * (h[row + Math.max(0, a - r)] - h[row + Math.min(nx - 1, a + r)]);
-              sz += m * (h[Math.max(0, b - r) * nx + col] - h[Math.min(nz - 1, b + r) * nx + col]);
+            for (let r = 1; r <= 3; r++) {
+              const m = ((3 - Math.abs(q)) * r) / 252;
+              const row = clamp(b + q, 0, fz - 1) * fx;
+              const col = clamp(a + q, 0, fx - 1);
+              sx += m * (ground[row + Math.max(0, a - r)] - ground[row + Math.min(fx - 1, a + r)]);
+              sz += m * (ground[Math.max(0, b - r) * fx + col] - ground[Math.min(fz - 1, b + r) * fx + col]);
             }
           }
-          const e = new THREE.Vector3(sx, GRID, sz).normalize();
+          const e = new THREE.Vector3(sx, GRID / 2, sz).normalize();
           nor.push(e.x, e.y, e.z);
         }
       }
-      for (let b = 0; b < b1 - b0; b++) {
-        for (let a = 0; a < a1 - a0; a++) {
+      const w = ((a1 - a0) * 2) / step + 1;
+      for (let b = 0; b < ((b1 - b0) * 2) / step; b++) {
+        for (let a = 0; a < w - 1; a++) {
           const p = b * w + a;
           index.push(p, p + w, p + 1, p + 1, p + w, p + w + 1);
         }
@@ -1061,7 +1122,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     const PAINT: V3[] = riviera
       ? [[1, 0.86, 0.62], [1, 0.74, 0.55], [0.98, 0.93, 0.82], [0.96, 0.68, 0.5], [1, 0.9, 0.7], [0.92, 0.88, 0.84]]
       : [[0.8, 0.72, 0.62], [0.86, 0.86, 0.88], [0.72, 0.56, 0.46], [0.9, 0.86, 0.78]];
-    const block = (x: number, z: number, a: number, l: number, w: number, floors: number, soup: Soup, roofs: Soup): boolean => {
+    const block = (x: number, z: number, a: number, l: number, w: number, floors: number, soup: Soup, roofs: Soup, side: 1 | -1, from: number, to: number, gap: number): boolean => {
       const c = Math.cos(a);
       const s = Math.sin(a);
       const at = (p: number, q: number): number[] => [x + c * p * l * 0.5 - s * q * w * 0.5, z + s * p * l * 0.5 + c * q * w * 0.5];
@@ -1072,15 +1133,27 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         if (!clear(v[0], v[1], 2.2) || k < 0 || wet(v[0], v[1])) return false;
       }
       claim(foot);
-      const ground = Math.min(...foot.map(p => landAt(p[0], p[1]))) - 1.5;
-      const tall = floors * 3 + 1.5;
+      // The flats start above a floor of shops, which stands on the pavement at its highest.
+      const pave = fallOf(t, from, to, side, side < 0);
+      const street = Math.max(...[0, 0.25, 0.5, 0.75, 1].map(pave)) + 4.1;
+      const low = Math.min(...foot.map(p => landAt(p[0], p[1])), pave(0), pave(1)) - 1.5;
+      const ground = street - Math.ceil((street - low) / 3) * 3;
+      const top_ = street + (floors - 1) * 3;
+      const tall = top_ - ground;
       const tint = PAINT[Math.floor(rng() * PAINT.length)];
       const tile = riviera ? (rng() < 0.9 ? Math.floor(rng() * 3) : FRONT.flats) : rng() < 0.6 ? 3 : Math.floor(rng() * 3);
       for (let k = 0; k < 4; k++) {
         const p = foot[k];
         const q = foot[(k + 1) % 4];
-        front(soup, p, q, [ground, ground], [ground + tall, ground + tall], tile, tint);
+        if (k === (side > 0 ? 0 : 2)) {
+          front(soup, p, q, [street, street], [top_, top_], tile, tint);
+          shops(roofs, p, q, [s * side, -c * side], pave, low, street, rng);
+        } else {
+          front(soup, p, q, [ground, ground], [top_, top_], tile, tint);
+          plinth(roofs, p, q, landAt, 1, [0.47, 0.42, 0.335]);
+        }
       }
+      pavement(t, roofs, from, to, side, gap + 0.6);
       const y = ground + tall;
       if (riviera && tile < 3 && rng() < 0.75) {
         // Terracotta, hipped.
@@ -1112,7 +1185,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         const w = roll(11, 15);
         const gap = riviera ? roll(3, 6) : roll(9, 16);
         const p = beside(t, mid, side, gap + w / 2, 0);
-        const ok = !inTunnel(mid) && (riviera || rng() < 0.5) && block(p[0], p[2], heading(mid), l - 0.4, w, riviera ? Math.floor(roll(4, 8.9)) : Math.floor(roll(2, 7.9)), facade.at(mid), P(mid));
+        const ok = !inTunnel(mid) && (riviera || rng() < 0.5) && block(p[0], p[2], heading(mid), l - 0.4, w, riviera ? Math.floor(roll(4, 8.9)) : Math.floor(roll(2, 7.9)), facade.at(mid), P(mid), side, i, i + step * 2, gap);
         i += ok ? step * 2 : 4;
       }
     }
@@ -1167,10 +1240,16 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       yacht(P(i), p[0], p[2], level, a, len, rng);
     }
     if (street) {
-      quay([x0, z0, x0 + (nx - 1) * GRID, z0 + (nz - 1) * GRID], 5, (x, z) => behind(x, z) > 1.5 && wet(x, z), (x, z) => behind(x, z) > 0.5, levelAt, (x, z) => {
+      const edge = quay([x0, z0, x0 + (nx - 1) * GRID, z0 + (nz - 1) * GRID], 5, (x, z) => behind(x, z) > 1.5 && wet(x, z), (x, z) => behind(x, z) > 0.5, levelAt, (x, z) => {
         const c = cellOf(x, z);
         return P(c >= 0 && who[c] >= 0 ? who[c] : 0);
       });
+      const tex = new THREE.DataTexture(edge.map, edge.w, edge.d, THREE.RedFormat);
+      tex.minFilter = tex.magFilter = THREE.LinearFilter;
+      tex.unpackAlignment = 1;
+      tex.needsUpdate = true;
+      map.quay.value = tex;
+      map.quayBox.value.set(x0 - 2.5, z0 - 2.5, 1 / (edge.w * 5), 1 / (edge.d * 5));
     }
   }
 
@@ -1444,6 +1523,19 @@ function sprout(quad: THREE.BufferGeometry, spots: number[]): THREE.InstancedBuf
   for (let i = 0; i < spots.length; i += 4) box.expandByPoint(v.set(spots[i], spots[i + 1], spots[i + 2]));
   geo.boundingSphere = box.expandByScalar(2).getBoundingSphere(new THREE.Sphere());
   return geo;
+}
+
+/** The height of the ground as it is drawn, and the level of the water nearest to it: what a shore is worked out from. */
+function shoreMap(ground: Float32Array, w: number, d: number, level: (a: number, b: number) => number | null): THREE.DataTexture {
+  const px = new Float32Array(w * d * 2);
+  for (let b = 0; b < d; b++) for (let a = 0; a < w; a++) {
+    const k = b * w + a;
+    px[k * 2] = ground[k] - 0.04;
+    px[k * 2 + 1] = level(a, b) ?? -9999;
+  }
+  const map = new THREE.DataTexture(px, w, d, THREE.RGFormat, THREE.FloatType);
+  map.needsUpdate = true;
+  return map;
 }
 
 /** What the ground is made of beyond the barriers, as a picture the ground's shader tints itself with. */

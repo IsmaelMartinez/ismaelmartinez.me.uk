@@ -139,13 +139,13 @@ describe('the lap against the clock', () => {
   });
   it('does not count ground twice when a spin rolled the car back over it', () => {
     const trace: number[] = [];
-    for (const s of [0, 30, 60, 90, 70, 80, 90, 110, 140]) {
+    for (const s of [0, 10, 20, 30, 40, 30, 20, 30, 40, 50, 60]) {
       const i = s / DS;
       trace.push(monza.x[i], monza.y[i], monza.z[i], 0);
     }
     const at = lapClock(monza, trace);
-    expect(at(100)).toBeCloseTo(6.5 * TRACE_STEP, 1);
-    expect(at(125)).toBeCloseTo(7.5 * TRACE_STEP, 1);
+    expect(at(45)).toBeCloseTo(8.5 * TRACE_STEP, 2);
+    expect(at(55)).toBeCloseTo(9.5 * TRACE_STEP, 2);
   });
   it('divides a lap into sectors that add up', () => {
     const v = speedProfile(monza, specFor('albion', false));

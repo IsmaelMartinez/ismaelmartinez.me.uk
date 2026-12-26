@@ -4,6 +4,7 @@
 - Heights along the circuits: EU-DEM and SRTM through [Open Topo Data](https://www.opentopodata.org).
 - What stands round the circuits (grandstands, buildings, woods, water, streets): © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the Open Database Licence. The files in `assets/land/` are derived from it and carry the same licence.
 - The country round them: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS (SRTM, EU-DEM and others, credited there).
+- The driver's arms and hands: skin and skeleton from the same base mesh as the mechanics, [MakeHuman](https://github.com/makehumancommunity/makehuman), CC0; posed on the wheel, gloved and sleeved by `scripts/grandprix/arms.py`. The rest of the car is modelled by `scripts/grandprix/car.py`, from nothing but numbers.
 - The mechanics and the spectators: body, proportions and skeleton from [MakeHuman](https://github.com/makehumancommunity/makehuman)'s base mesh, CC0; overalls, gloves, boots and helmet by `scripts/grandprix/crew.py`, the crowd's clothes and poses by `scripts/grandprix/crowd.py`.
 - Which trees grow where: occurrence counts from [GBIF.org](https://www.gbif.org) (December 2026). Most species are grown by `scripts/grandprix/species.py`.
 - Ground, skies and some of the trees: scans and HDRIs from [Poly Haven](https://polyhaven.com), CC0.

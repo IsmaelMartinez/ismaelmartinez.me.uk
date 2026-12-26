@@ -119,7 +119,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       '#include <lights_fragment_end>',
       `#include <lights_fragment_end>
        reflectedLight.directDiffuse *= ${amount}; reflectedLight.directSpecular *= ${amount};
-       reflectedLight.indirectDiffuse *= mix(0.62, 1.0, ${amount}) * gDark; reflectedLight.indirectSpecular *= mix(0.6, 1.0, ${amount}) * gDark;`
+       reflectedLight.indirectDiffuse *= mix(0.76, 1.0, ${amount}) * gDark; reflectedLight.indirectSpecular *= mix(0.6, 1.0, ${amount}) * gDark;`
     );
   };
 

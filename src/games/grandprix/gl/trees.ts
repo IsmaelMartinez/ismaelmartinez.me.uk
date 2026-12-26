@@ -415,7 +415,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         float f = fract(a / 6.2831853) * ${VIEWS}.0;
         vPick = vec3(floor(f), mod(floor(f) + 1.0, ${VIEWS}.0), smoothstep(0.25, 0.75, fract(f)));
         vQ = vec2(position.x + 0.5, position.y); vTurn = aKind.xy;
-        vFade = smoothstep(range * 0.86, range, away);
+        vFade = max(aShot.y, smoothstep(range * 0.86, range, away));
         vec3 right = vec3(dir.y, 0.0, -dir.x);
         float lean = sin(time * 0.9 + aTree.x * 0.05 + aTree.z * 0.04) * 0.004 * position.y * position.y;
         vec3 transformed = aTree.xyz + right * (position.x + lean) * aTree.w + vec3(0.0, position.y * aTree.w, 0.0);
@@ -458,6 +458,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
     const key = `${p.far},${Math.floor(p.x / wide)},${Math.floor(p.z / wide)}`;
     if (!regions.has(key)) regions.set(key, []);
     regions.get(key)!.push(p);
+    if (p.far) return;
     const c = cellKey(p.x, p.z);
     if (!cells.has(c)) cells.set(c, []);
     cells.get(c)!.push(i);
@@ -476,7 +477,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       const size = (p.tall / models[row].h) * models[row].span;
       a.set([p.x, p.y, p.z, size], k * 4);
       b.set([Math.cos(p.yaw), Math.sin(p.yaw), p.tone], k * 3);
-      c.set([row, 0], k * 2);
+      c.set([row, p.far ? 1 : 0], k * 2);
       box.expandByPoint(v.set(p.x, p.y, p.z)).expandByPoint(v.set(p.x, p.y + size, p.z));
     });
     geo.setAttribute('aTree', new THREE.InstancedBufferAttribute(a, 4));

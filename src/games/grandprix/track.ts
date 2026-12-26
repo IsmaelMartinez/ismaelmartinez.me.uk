@@ -17,6 +17,8 @@ import { clamp } from '../engine/math';
 export const DS = 2;
 /** Half a car's width, the margin kept from a wall. */
 export const CAR_HALF = 0.95;
+/** How far the stacked tyres stand out from the rail behind them. */
+export const BELT = 0.95;
 
 export interface Corner {
   from: number;
@@ -57,6 +59,9 @@ export interface Track {
   /** 1 where the run-off on that side is a gravel trap. */
   trapL: Uint8Array;
   trapR: Uint8Array;
+  /** What stands in front of the wall on each side: `BELT` where there are tyres, easing to nothing either end of them. */
+  beltL: Float32Array;
+  beltR: Float32Array;
   /** 1 where there is a kerb on that side. */
   kerbL: Uint8Array;
   kerbR: Uint8Array;
@@ -295,6 +300,20 @@ export function buildTrack(id: CircuitId, wet = false): Track {
   wallL = smoothRing(minRing(wallL, 5), 2.4);
   wallR = smoothRing(minRing(wallR, 5), 2.4);
 
+  // Tyres where a car would arrive fastest: two samples to a stack, as `world.ts` sets them down.
+  const belt = (trap: Uint8Array, wall: Float32Array): Float32Array => {
+    const stood = new Float32Array(n);
+    for (let i = 0; i < n; i += 2) if (trap[i] && wall[i] - half > 8) for (let q = 0; q < 3; q++) stood[wrap(i + q, n)] = BELT;
+    // A car sliding along the rail is led off it before the first stack, not knocked sideways by it.
+    return stood.map((_, i) => {
+      let most = 0;
+      for (let q = -8; q <= 8; q++) most = Math.max(most, stood[wrap(i + q, n)] * Math.min(1, (9 - Math.abs(q)) / 8));
+      return most;
+    });
+  };
+  const beltL = belt(trapL, wallL);
+  const beltR = belt(trapR, wallR);
+
   const nearest = (px: number, pz: number): { i: number; dist: number } => {
     for (const r of [24, 64, 200]) {
       let best = -1;
@@ -361,7 +380,7 @@ export function buildTrack(id: CircuitId, wet = false): Track {
 
   return {
     id, def, n, length, half, x, y, z, tx, tz, k, grade, dip, bank, wallL, wallR, wallYL, wallYR,
-    trapL, trapR, kerbL, kerbR, line, lineK, corners, water, waterD, bridge: spans, heightAt, nearest
+    trapL, trapR, beltL, beltR, kerbL, kerbR, line, lineK, corners, water, waterD, bridge: spans, heightAt, nearest
   };
 }
 

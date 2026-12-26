@@ -107,10 +107,10 @@ def pose(V, bones, W):
                 if solid(seg(p, p + Q @ v)).min() < size[f] * (1 - 0.06 * j) + 0.0012 and deg > -9: break
                 best = Q
             M = best; G[b], at[b] = M, p; p = p + M @ v
-    # The thumb lies up the driver's side of the rim. Its joints are found by asking for where they should be.
+    # The thumb comes over the driver's side of the rim and hooks down inside it. Its joints are found by asking for where they should be.
     b1, b2, b3 = (f'finger1-{j}.L' for j in (1, 2, 3)); p1 = wrist + H @ (head(b1) - w0)
     def ring(a, back, out=0.0): return HUB + (RIM + out) * (math.cos(a) * R + math.sin(a) * U) - A * back
-    want = (ring(0.24, 0.030, 0.004), ring(0.53, 0.0265, -0.001), )
+    want = (ring(0.20, 0.0300, 0.000), ring(0.36, 0.0190, -0.0235), )
     vs = [bones[b][1] - bones[b][0] for b in (b1, b2, b3)]
     def chain(x):
         M, p, out = H, p1, []

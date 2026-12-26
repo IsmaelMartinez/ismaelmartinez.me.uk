@@ -24,8 +24,8 @@ export interface Fx {
   chip(x: number, y: number, z: number, kind: 'stone' | 'blade' | 'soil', vx: number, vz: number): void;
   /** A lick of fire out of an exhaust. */
   flame(x: number, y: number, z: number, vx: number, vz: number): void;
-  /** Per frame: emits for the cars, then moves everything. */
-  update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean): void;
+  /** Per frame: emits for the cars, then moves everything. `seated` is the view from the cockpit, which nothing outside gets into. */
+  update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean, seated?: boolean): void;
   clear(): void;
   dispose(): void;
 }
@@ -47,11 +47,13 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   const air = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-    uniforms: { light: { value: light } },
+    uniforms: { light: { value: light }, wrap: { value: 0.4 } }, defines: { HOT: 'false' },
     // aPos: place and size. aVel: velocity, and 1 for a spark, 2 for a stone or a clod, 3 for a flame. The first two are stretched along their flight.
     vertexShader: /* glsl */ `
-      attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aVel; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR; varying float vUp;
+      attribute vec4 aPos; attribute vec4 aCol; attribute vec4 aVel; uniform float wrap; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR; varying float vUp;
       void main() {
+        bool lit = aVel.w > 0.5 && (aVel.w < 1.5 || aVel.w > 2.5);
+        if (lit != HOT) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         vec4 c = viewMatrix * vec4(aPos.xyz, 1.0);
         vec2 q = position.xy; vQ = q * 2.0; vC = aCol; vS = aVel.w; vR = fract(aPos.w * 13.7 + aCol.r * 7.0);
         if (aVel.w > 0.5) {
@@ -63,7 +65,11 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         vUp = aPos.y + (vec4(c.xyz - (viewMatrix * vec4(aPos.xyz, 1.0)).xyz, 0.0) * viewMatrix).y - (aVel.w + 5000.0);
         gl_Position = projectionMatrix * c;
         // A puff has depth: judged a little nearer than its card, it wraps a tyre instead of being sliced by it.
-        if (aVel.w < 0.5 || aVel.w > 3.5) { vec4 front = projectionMatrix * vec4(c.xy, min(c.z + aPos.w * 0.4, -0.2), 1.0); gl_Position.z = front.z / front.w * gl_Position.w; }
+        if (aVel.w < 0.5 || aVel.w > 3.5) {
+          vec4 front = projectionMatrix * vec4(c.xy, min(c.z + aPos.w * wrap, -0.2), 1.0); gl_Position.z = front.z / front.w * gl_Position.w;
+          // One about to pass through the lens would be a flat fog over everything: it thins out first.
+          vC.a *= smoothstep(0.8, 2.5, -c.z);
+        }
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 light; varying vec2 vQ; varying vec4 vC; varying float vS; varying float vR; varying float vUp;
@@ -72,7 +78,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       void main() {
         float r = length(vQ);
         if (vS > 1.5 && vS < 2.5) { if (abs(vQ.x) * (0.8 + vR) + abs(vQ.y) * (1.6 - vR) > 1.0) discard; gl_FragColor = vec4(vC.rgb * light, 1.0) * vC.a; return; }
-        if (vS > 0.5) { float a = smoothstep(1.0, 0.2, r); gl_FragColor = vec4(vC.rgb * a, 0.0); return; }
+        if (vS > 0.5) { float a = smoothstep(1.0, 0.2, r); gl_FragColor = vec4(vC.rgb * a, min(1.0, a * 8.0)); return; }
         float puff = n(vQ * 1.7 + vR * 50.0) * 0.6 + n(vQ * 4.1 + vR * 90.0) * 0.4;
         float a = smoothstep(1.0, 0.15, r + (puff - 0.5) * 0.7) * vC.a * smoothstep(-0.02, 0.55, vUp);
         gl_FragColor = vec4(vC.rgb * light * (0.85 + 0.35 * vQ.y) * a, a);
@@ -82,6 +88,16 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   cloud.frustumCulled = false;
   cloud.renderOrder = 6;
   group.add(cloud);
+  // Sparks and flames fly with the cars: marked as the player's own car is, or the blur of the road behind drags each one out into a slab.
+  const glow = air.clone();
+  glow.defines = { HOT: 'true' };
+  glow.uniforms = air.uniforms;
+  glow.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  const embers = new THREE.Mesh(geo, glow);
+  embers.frustumCulled = false;
+  embers.renderOrder = 6;
+  embers.visible = false;
+  group.add(embers);
 
   const life = new Float32Array(MAX);
   const age = new Float32Array(MAX);
@@ -229,7 +245,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       emit(x, y, z, size, [r * k, g * k, b * k, a], [vx + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.4, vz + (Math.random() - 0.5) * 2.4], 0,
         water ? 0.75 + Math.random() * 0.5 : kind === 'dust' ? 1.3 + Math.random() * 1.6 : kind === 'tyre' ? 0.9 + Math.random() * 1.1 : 0.7 + Math.random() * 0.9, water ? 2 : kind === 'dust' || kind === 'tyre' ? 3 : 1);
     },
-    update(cars, player, dt, camera, aid) {
+    update(cars, player, dt, camera, aid, seated = false) {
+      air.uniforms.wrap.value = seated ? 0 : 0.4;
       const eye = camera.position;
       floor = cars[player].y + 0.01;
       cars.forEach((c, k) => {
@@ -315,6 +332,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         }
       });
 
+      embers.visible = false;
       for (let k = 0; k < MAX; k++) {
         if (!life[k]) continue;
         age[k] += dt;
@@ -331,6 +349,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           v[o + 1] -= 9.8 * dt;
           if (p[o + 1] < groundAt(p[o + 1])) v[o + 1] = Math.abs(v[o + 1]) * 0.4;
           if (v[o + 3] !== 2) {
+            embers.visible = true;
             col.array[o] *= 1 - dt * 2.2;
             col.array[o + 1] *= 1 - dt * 3.4;
           }

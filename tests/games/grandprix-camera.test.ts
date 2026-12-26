@@ -37,6 +37,20 @@ describe('the director', () => {
     expect(shortest).toBeGreaterThan(1);
   });
 
+  it('salutes a winner in one shot', () => {
+    const s = field('monza', true);
+    s.phase = 'live';
+    const rig = createRig();
+    let cuts = 0;
+    for (let f = 0; f < 120; f++) {
+      tickSession(s, NO, DT);
+      if (!rig.salute(s.track, s.cars[s.player], f * DT, DT)) continue;
+      cuts++;
+      rig.snap();
+    }
+    expect(cuts).toBe(1);
+  });
+
   it.each(['monaco', 'monza'] as const)('opens a race at %s with one cut, clear of every car, and lands on the driving view', id => {
     const s = field(id, false);
     const rig = createRig();

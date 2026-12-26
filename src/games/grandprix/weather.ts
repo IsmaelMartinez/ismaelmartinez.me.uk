@@ -22,6 +22,8 @@ export const rains = (id: CircuitId, luck: number, forecast: Forecast): boolean 
 
 /** Whether the round about to be run is a wet one. */
 export function wetRound(c: Career, id: CircuitId, forecast: Forecast): boolean {
+  // Nobody's first race is run in the rain, unless they ask for it.
+  if (!c.titles && !c.round && forecast === 'auto') return false;
   const before = c.results[c.results.length - 1]?.join() ?? '';
   return rains(id, draw(`${c.titles}/${c.round}/${before}`), forecast);
 }

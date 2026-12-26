@@ -68,7 +68,7 @@ export interface Crews {
   dispose(): void;
 }
 
-export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId, player: number): Crews {
+export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId, player: number, words: BoardWords = { hold: 'BRAKES', go: '1st GEAR' }): Crews {
   const group = new THREE.Group();
   const made: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(o: T): T => {
@@ -123,7 +123,16 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     tone(new THREE.CylinderGeometry(0.014, 0.022, 0.3, 8).rotateX(-0.9).translate(0, 0.45, -0.15), () => DARK)
   ]);
   const poleShape = keep(tone(new THREE.CylinderGeometry(0.016, 0.016, 1, 8).translate(0, 0.5, 0), () => [0.7, 0.7, 0.72]));
-  const discShape = keep(tone(new THREE.CylinderGeometry(0.24, 0.24, 0.02, 28).rotateZ(Math.PI / 2), (_x, y, z) => (Math.hypot(y, z) > 0.2 ? [1.6, 1.6, 1.6] : [1, 1, 1])));
+  // The board: `BRAKES` on one half of the sheet and `GO` on the other, on both faces. The whole crew may be hung inside out, and the words must still read.
+  const boardShape = keep(new THREE.CylinderGeometry(BOARD, BOARD, 0.02, 40).rotateX(Math.PI / 2).rotateY(Math.PI / 2));
+  {
+    const p = boardShape.getAttribute('position');
+    const n = boardShape.getAttribute('normal');
+    const uv = boardShape.getAttribute('uv');
+    // Across as whoever faces it sees it; the rim takes the white of the border.
+    for (let i = 0; i < p.count; i++) uv.setXY(i, Math.abs(n.getX(i)) > 0.5 ? 0.25 + (p.getZ(i) / BOARD) * 0.246 * Math.sign(n.getX(i)) * -pitSide(t) : 0.25, 0.5 + (Math.abs(n.getX(i)) > 0.5 ? p.getY(i) / BOARD : 0.97) * 0.492);
+  }
+  const boards = keep(boardFaces(words));
 
   const scratch = { a: new THREE.Vector3(), b: new THREE.Vector3() };
 
@@ -163,8 +172,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     const air = solid(hoses.shape, kit);
     air.frustumCulled = false;
     const pole = solid(poleShape, kit);
-    const sign = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
-    const disc = solid(discShape, sign);
+    const sign = keep(boards.clone());
+    const disc = solid(boardShape, keep(new THREE.MeshStandardMaterial({ name: 'pitboard', map: sign, roughness: 0.5 })));
     const pieces: Record<string, THREE.Group> = {};
     const men: Man[] = Array.from({ length: CREW }, () => ({ x: 0, z: 3.2, a: -Math.PI / 2, hip: 0.92, lean: 0, stride: Math.random() * 6, pace: 0, left: null, right: null, look: null }));
 
@@ -326,12 +335,14 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           const tip: P3 = called ? mix([3.3, 1.05, -0.12], [3.3, 2.7, -1.5], go) : [grip[0], 2.7, grip[2]];
           const { a, b } = scratch;
           a.set(tip[0] - grip[0], tip[1] - grip[1], tip[2] - grip[2]);
-          const long = a.length();
+          // Down to the edge of the board, not through the middle of it.
+          const long = a.length() - BOARD + 0.02;
+          a.normalize();
           pole.position.set(...grip);
           pole.scale.set(1, long, 1);
-          pole.quaternion.setFromUnitVectors(b.set(0, 1, 0), a.divideScalar(long));
+          pole.quaternion.setFromUnitVectors(b.set(0, 1, 0), a);
           disc.position.set(...tip);
-          sign.color.setRGB(...((go > 0.5 && called ? [0.03, 0.42, 0.06] : [0.55, 0.03, 0.025]) as P3));
+          sign.offset.x = go > 0.5 && called ? 0.5 : 0;
           asks[14] = called ? { x: 3.55, z: -AWAY + 0.1, a: Math.PI * 0.55, hold: [grip, mix(grip, tip, 0.25)] } : { ...home(14), hip: 0.92, lean: 0, hold: [mix(grip, tip, 0.2), grip] };
         }
 
@@ -399,6 +410,13 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           m.look = a.hold && T && close > 0.2 ? (a.hold[0][1] > 1.6 ? [3.4, 1.4, -1] : a.hold[0]) : called && c ? [e > T && T ? 9 : near * -0.9, 1, 0] : null;
           draw(i, m);
         });
+        // Whatever stands on the ground, or is about to.
+        for (const o of [...fresh, ...old]) {
+          const low = Math.abs(o.rotation.x) > 0.8 ? 0.2 : 0.335;
+          if (o.visible) people.blot(o.position.x, 0.018, o.position.z, 0.4, low < 0.3 ? 0.42 : 0.3, 0.95 * clamp(1 - (o.position.y - low) * 4, 0, 1));
+        }
+        for (const { base } of jacks) people.blot(base.position.x + 0.1 * Math.cos(base.rotation.y), 0.018, base.position.z, 0.5, 0.32, 0.85);
+        people.blot(flask.position.x, 0.018, flask.position.z, 0.2, 0.2, 0.5 * clamp(1 - flask.position.y * 2, 0, 1));
         people.flush(root.worldToLocal(scratch.a.copy(eye)));
       }
     };
@@ -438,6 +456,47 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
       for (const o of made) o.dispose();
     }
   };
+}
+
+/** What the board says to the driver, held and let go. */
+export interface BoardWords { hold: string; go: string }
+/** How big it is, from the middle to the edge. */
+const BOARD = 0.25;
+
+function boardFaces(words: BoardWords): THREE.CanvasTexture {
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = S * 2;
+  c.height = S;
+  const g = c.getContext('2d')!;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  [[words.hold, '#c4141a'], [words.go, '#0c8a35']].forEach(([word, colour], k) => {
+    g.fillStyle = '#f1efe8';
+    g.fillRect(k * S, 0, S, S);
+    g.fillStyle = colour;
+    g.beginPath();
+    g.arc((k + 0.5) * S, S / 2, S * 0.435, 0, 7);
+    g.fill();
+    g.fillStyle = '#f6f4ee';
+    // One line to a word, each as wide as the disc has room for there.
+    const lines = word.split(' ');
+    lines.forEach((line, j) => {
+      const y = (j - (lines.length - 1) / 2) * 0.27;
+      const tall = lines.length > 1 ? 118 : 132;
+      g.font = `900 ${tall}px "Arial Black", "Helvetica Neue", Impact, sans-serif`;
+      g.save();
+      g.translate((k + 0.5) * S, S * (0.5 + y));
+      const wide = 2 * Math.sqrt(0.385 ** 2 - (Math.abs(y) + 0.06) ** 2) * S;
+      g.scale(Math.min(1, wide / g.measureText(line).width), 1.12);
+      g.fillText(line, 0, 6);
+      g.restore();
+    });
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
 }
 
 /** Four air lines in one shape, each a slack curve from a pulley overhead to whatever is on the end of it. */

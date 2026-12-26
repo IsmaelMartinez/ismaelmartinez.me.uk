@@ -5,12 +5,15 @@ import { createSky, type SkyRig } from './sky';
 import { createWorld, type World } from './world';
 import { createFleet, type Fleet } from './cars';
 import { loadLand } from './land';
-import { createCrews, type Crews } from './crew';
+import { createCrews, type BoardWords, type Crews } from './crew';
 import { createFx, type Fx } from './fx';
 import { createRear, REAR_ASPECT } from './mirror';
 import { createShine } from './shine';
 import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
+import { atBox, createPodium, type Podium } from './podium';
+import { boxAt, laneOffset, pitSide } from '../pits';
+import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
 import type { Track } from '../track';
 
@@ -34,12 +37,20 @@ export interface Stage {
   recast(entries: Entry[], player: number): void;
   resize(w: number, h: number): void;
   frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number; rear?: boolean; shine?: boolean }): void;
+  /** Puts the first three (places in `field`) on the podium, and gives back the field with the player's car parked in front of it. */
+  podium(field: Racer[], who: number, top: number[], title: string): Racer[];
+  /** A car on show at its own box. */
+  show(field: Racer[], who: number): Racer[];
+  /** The scene is over: everything as it was. */
+  strike(): void;
+  /** The camera of whichever scene is on. */
+  film(cars: Racer[], who: number, dt: number): void;
   /** The camera has jumped: nothing on screen carries over from the last frame. */
   cut(): void;
   dispose(): void;
 }
 
-export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: Quality): Stage {
+export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: Quality, words?: BoardWords): Stage {
   const q = LEVELS[quality];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
   renderer.toneMapping = THREE.NoToneMapping;
@@ -61,10 +72,17 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       scene.remove(crews.group);
       crews.dispose();
     }
-    crews = createCrews(t, stage.fleet!, assets.figure, entries[player].team, player);
+    crews = createCrews(t, stage.fleet!, assets.figure, entries[player].team, player, words);
     scene.add(crews.group);
   };
   let track: Track | null = null;
+  let steps: Podium | null = null;
+  let filmed = 0;
+  /** Only these cars are to be seen. */
+  const alone = (who: number[] | null, empty = false): void => stage.fleet?.views.forEach((v, k) => {
+    v.root.visible = !who || who.includes(k);
+    for (const o of v.driver) o.visible = !(empty && who?.includes(k));
+  });
   let time = 0;
   let width = 1;
   let height = 1;
@@ -96,6 +114,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       const mine = ++loads;
       const [map, land] = await Promise.all([assets.sky(t.def.sky), loadLand(t.id)]);
       if (mine !== loads) return;
+      stage.strike();
       stage.world?.dispose();
       stage.fleet?.dispose();
       stage.fx?.dispose();
@@ -136,6 +155,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     },
     recast(entries, player) {
       if (!track || !stage.world) return;
+      stage.strike();
       if (stage.fleet) {
         scene.remove(stage.fleet.group);
         stage.fleet.dispose();
@@ -160,12 +180,14 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       time += dt;
       const eye = rig.camera.position;
       crews?.update(cars, dt, eye);
+      steps?.update(dt, eye);
       stage.fleet.update(cars, dt, eye, Math.tan((rig.camera.fov * Math.PI) / 360) / 0.62);
       const me = cars[player];
-      spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
+      if (steps) spot.copy(steps.group.position);
+      else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
       stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot);
       stage.fleet.views[player].head.visible = !rig.seated(me);
-      stage.fx.update(cars, player, dt, rig.camera, o.aid);
+      stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me));
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
       const step = 92 / q.shadow;
       const u = spot.dot(across);
@@ -191,7 +213,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       }
       const half = width > height ? 0.15 : 0.29;
       const tall = (half * width) / REAR_ASPECT / height;
-      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
+      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, seated: rig.seated(me), glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
       calm += dt;
       // The first moments after a load are never typical, and one long frame is a hitch, not a slow machine: it is held down to where it takes several to count.
       if (dt > 0 && calm > 2) {
@@ -206,12 +228,51 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
         }
       }
     },
+    podium(field, who, top, title) {
+      stage.strike();
+      if (!track || !sky) return field;
+      steps = createPodium(track, assets.figure, sky.sun, field, who, top, title);
+      scene.add(steps.group);
+      stage.fx?.clear();
+      alone([who], true);
+      post.cut();
+      return steps.cars;
+    },
+    show(field, who) {
+      stage.strike();
+      if (!track) return field;
+      stage.fx?.clear();
+      alone([who]);
+      post.cut();
+      const u = boxAt(TEAMS[field[who].entry.team].rank);
+      return field.map((c, k) => (k === who ? atBox(track!, c, u, laneOffset(track!, u, u)) : c));
+    },
+    strike() {
+      filmed = 0;
+      if (steps) {
+        scene.remove(steps.group);
+        steps.dispose();
+        steps = null;
+      }
+      alone(null);
+    },
+    film(cars, who, dt) {
+      filmed += dt;
+      if (steps) steps.view(rig.camera);
+      else {
+        rig.garage(cars[who], filmed, pitSide(track!));
+        // A hand up to the new crew.
+        const u = Math.min(1, Math.max(0, (filmed - 1.2) / 0.7)) - Math.min(1, Math.max(0, (filmed - 4.2) / 0.7));
+        stage.fleet!.views[who].cheer = u * u * (3 - 2 * u);
+      }
+    },
     cut() {
       post.cut();
       rig.snap();
     },
     dispose() {
       loads++;
+      steps?.dispose();
       stage.world?.dispose();
       stage.fleet?.dispose();
       stage.fx?.dispose();

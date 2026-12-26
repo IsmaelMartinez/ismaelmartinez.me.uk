@@ -159,6 +159,9 @@ export interface Footing {
   help: boolean;
 }
 
+/** A short, hard shove: m/s² of it, which the tyres have no part in so that it never spins the car, what it takes off the air, and how much of the bar goes in a second. */
+export const BOOST = { shove: 7, air: 0.35, burn: 0.36 };
+
 export const newFooting = (): Footing => ({ grip: [1, 1, 1, 1], mud: [0, 0, 0, 0], float: [0, 0, 0, 0], grade: 0, dip: 0, tow: 0, boost: 0, front: 1, tail: 0, wet: 0, rough: 0, help: false });
 
 /** Axles ahead of and behind the middle of the car, and half the distance between the wheels of one. */
@@ -237,11 +240,10 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
 
   // Along the car.
   const way = clamp(b.vx / 0.6, -1, 1);
-  const air = spec.drag * speed * b.vx * (1 - 0.42 * f.tow);
+  const air = spec.drag * speed * b.vx * (1 - 0.42 * f.tow) * (1 - BOOST.air * f.boost);
   const bite = (spec.grip * 0.8 + spec.downforce * v * v * 0.6) * load;
-  const power = spec.power * (1 + 0.2 * f.boost);
   // What the engine asks of the rear tyres against what they have to give. On the wet it has more than they can use.
-  const asked = Math.min(bite * (1 + 0.1 * wet), power / Math.max(v, 6)) * b.gas * pull;
+  const asked = Math.min(bite * (1 + 0.1 * wet), spec.power / Math.max(v, 6)) * b.gas * pull;
   const push = asked / Math.max(0.5, bite * gr * 1.14);
   const spin = clamp((push - 0.97) / 0.7, 0, 1);
   const drive = bite * gr * 1.14 * Math.min(push, 1) * (1 - 0.22 * spin);
@@ -266,13 +268,14 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const alongF = Math.atan2(b.vy + NOSE * b.r, over);
   const alongR = Math.atan2(b.vy - TAIL * b.r, over);
   const held = Math.sign(b.steer) * (slipFor(Math.min(1, Math.abs(b.steer)) * f.front, soft) + Math.max(0, Math.abs(b.steer) - 0.92) * 2.5) * peak;
-  b.wheel = clamp((f.help ? 0.98 : 0.94) * alongF + held, -LOCK, LOCK);
-  const sF = (alongF - b.wheel) / peak;
+  // Rolling backwards, the same lock turns the car the other way.
+  b.wheel = clamp((f.help ? 0.98 : 0.94) * alongF * way + held, -LOCK, LOCK);
+  const sF = (alongF - b.wheel * way) / peak;
   const sR = alongR / peakR;
   const fyF = -tyreCurve(sF, soft) * holdF * usedF;
   const fyR = -tyreCurve(sR, soft) * holdR * usedR;
 
-  const ax = drive - air - way * (brakes + coast + boggy) - fyF * Math.sin(b.wheel) * 0.6 - G * f.grade;
+  const ax = drive + BOOST.shove * f.boost * b.gas * Math.min(1, gr) - air - way * (brakes + coast + boggy) - fyF * Math.sin(b.wheel) * 0.6 - G * f.grade;
   const ay = fyF + fyR;
   let turn = (NOSE * fyF - TAIL * fyR) / TURN;
   // One side in the grass drags the car that way, and brakes less there; rolling backwards, the other way round.
@@ -281,11 +284,13 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   turn += f.rough * clamp(v / 26, 0, 1.3) * (Math.sin(b.x * 0.9 + b.z * 0.35) + Math.sin(b.z * 1.23 - b.x * 0.5)) * 1.5;
   /** On grass, and most of all wet grass, there is not enough to hold to save the car from its own driver. */
   const catchable = clamp(gr * 1.6 - 0.6, 0.04, 1);
+  /** On a wet road a slide is as easy to start but surer to be caught, or nobody of ordinary quickness would get home. */
+  const hands = wet * clamp(catchable * 2 - 1, 0, 1);
   // Past the point of catching, somebody's quick hands; nearly all of it with the help on.
-  const gone = Math.sign(alongR) * Math.max(0, Math.abs(alongR) - peakR * (f.help ? 0.9 : 1.3));
-  turn += gone * (f.help ? 95 : 42 * catchable) * clamp(v / 12, 0, 1);
+  const gone = Math.sign(alongR) * Math.max(0, Math.abs(alongR) - peakR * (f.help ? 0.9 : 1.3 - 0.15 * hands));
+  turn += gone * (f.help ? 95 : (42 + 40 * hands) * catchable) * clamp(v / 12, 0, 1);
   // A slide has weight in it: it comes round and settles rather than wagging.
-  turn -= (b.r - ay / Math.max(8, speed)) * clamp((Math.abs(alongR) - peakR) / 0.12, 0, 1) * (f.help ? 5 : 4.5 * catchable);
+  turn -= (b.r - ay / Math.max(8, speed)) * clamp((Math.abs(alongR) - peakR) / 0.12, 0, 1) * (f.help ? 5 : (4.5 + 0.5 * hands) * catchable);
 
   const ease = (at: number, to: number, k: number): number => at + (to - at) * Math.min(1, dt * k);
   const rolling = clamp(speed / 6, 0, 1);

@@ -118,6 +118,8 @@ export interface Pose {
 export interface Troupe {
   mesh: THREE.Group;
   pose(i: number, p: Pose): void;
+  /** A soft shadow under something the figures have set down, where x and z are in their axes. Asked for anew each frame. */
+  blot(x: number, y: number, z: number, wide: number, deep: number, dark: number): void;
   /** `team` puts that team's backer on the chest and back; -1 leaves the patches plain. */
   wear(i: number, suit: THREE.Color, trim: THREE.Color, hat: THREE.Color, team?: number): void;
   /** Sends the poses to the card. With an eye, only those within sight of it are drawn, and the far ones lightly. */
@@ -135,6 +137,9 @@ const STITCH = /* glsl */ `
   // A line w wide either side of nought, which thins out rather than sparkles once it is finer than a pixel.
   float line(float d, float w) { float a = fwidth(d) + 1e-5; return smoothstep(w + a, w - a * 0.5, abs(d)) * min(1.0, 2.0 * w / a); }
 `;
+
+/** How far above the ground a shadow lies, so that it is not in it. */
+const LAID = 0.018;
 
 /** `mirrored` is for a troupe hung in a group turned inside out, so that what they wear still reads forwards. */
 export function createTroupe(f: Figure, count: number, shadows = true, mirrored = false): Troupe {
@@ -168,7 +173,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     // Half way up each patch, as the pattern cuts them.
     const top = f.rest['upper.L'].from.y;
     const HELMET = f.rest.head.from.y + 0.13;
-    s.defines = { ...s.defines, FLIP: mirrored ? '-1.0' : '1.0', HEAD: HELMET.toFixed(4), MID: `vec2(${(top - 0.158).toFixed(4)}, ${(top - 0.183).toFixed(4)})` };
+    s.defines = { ...s.defines, FLIP: mirrored ? '-1.0' : '1.0', HEAD: HELMET.toFixed(4), MID: `vec2(${(top - 0.183).toFixed(4)}, ${(top - 0.183).toFixed(4)})` };
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vCode; varying float vRow; varying vec3 vRest; varying vec3 vFace; uniform sampler2D dress; uniform sampler2D names;\n' + STITCH)
       .replace('#include <map_fragment>', /* glsl */ `
@@ -271,6 +276,39 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     return { g, rows };
   });
 
+  // What keeps them on the ground where no sun reaches: a soft dark patch under each foot and a wide faint one under the whole.
+  const EXTRA = 12;
+  const under = new THREE.InstancedBufferGeometry();
+  under.setIndex([0, 2, 1, 1, 2, 3]);
+  under.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1], 3));
+  const spot = new THREE.InstancedBufferAttribute(new Float32Array((count * 3 + EXTRA) * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  const size = new THREE.InstancedBufferAttribute(new Float32Array((count * 3 + EXTRA) * 4), 4).setUsage(THREE.DynamicDrawUsage);
+  under.setAttribute('aSpot', spot);
+  under.setAttribute('aSize', size);
+  under.instanceCount = 0;
+  const dim = new THREE.ShaderMaterial({
+    name: 'footing', transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    // aSpot: where, and which way its length runs. aSize: half as long and half as wide, how dark, how high off the ground.
+    vertexShader: /* glsl */ `attribute vec4 aSpot; attribute vec4 aSize; varying vec2 vQ; varying float vA;
+      void main() {
+        vec2 f = vec2(cos(aSpot.w), sin(aSpot.w)), q = position.xz * aSize.xy; vQ = position.xz;
+        vec4 p = modelViewMatrix * vec4(aSpot.x + f.x * q.x - f.y * q.y, aSpot.y, aSpot.z + f.y * q.x + f.x * q.y, 1.0);
+        vA = aSize.z * smoothstep(0.3, 0.02, aSize.w) * smoothstep(70.0, 45.0, -p.z);
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: 'varying vec2 vQ; varying float vA; void main() { float r = dot(vQ, vQ); if (r > 1.0) discard; r = 1.0 - r; gl_FragColor = vec4(0.0, 0.0, 0.0, vA * r * sqrt(r)); }'
+  });
+  const patches = new THREE.Mesh(under, dim);
+  patches.frustumCulled = false;
+  patches.renderOrder = 1;
+  group.add(patches);
+  /** Three to a figure: left foot, right foot, body. */
+  const print = (k: number, x: number, y: number, z: number, a: number, long: number, wide: number, dark: number, high: number): void => {
+    feet.set([x, y, z, a, long, wide, dark, high], k * 8);
+  };
+  const feet = new Float32Array(count * 3 * 8);
+  let extra: number[][] = [];
+
   const V = (): THREE.Vector3 => new THREE.Vector3();
   const v = { f: V(), l: V(), up: V(), H: V(), W: V(), N: V(), T: V(), a: V(), b: V(), c: V(), d: V(), e: V(), h: V(), n: V(), o: V(), side: V() };
   const M = new THREE.Matrix4();
@@ -337,6 +375,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       }
       set(i, 'head', v.N, v.a, v.side);
       const down = p.hip < 0.66;
+      print(i * 3 + 2, v.H.x, p.y + LAID, v.H.z, p.a, 0.66, 0.56, 0.5 + 0.2 * low, 0);
       for (const s of ['L', 'R'] as const) {
         const q = s === 'L' ? 1 : -1;
         // ---- the leg
@@ -357,6 +396,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         const drop = kneels ? 1.25 : run > 0.05 ? clamp(-swing, 0, 1) * 0.9 * run : 0;
         const tip = 0.42 + drop;
         v.e.copy(F).addScaledVector(S, q * 0.16).normalize().multiplyScalar(Math.cos(tip)).setY(-Math.sin(tip)).add(v.b);
+        print(i * 3 + (s === 'L' ? 0 : 1), v.b.x + F.x * 0.07, p.y + LAID, v.b.z + F.z * 0.07, p.a, 0.30, 0.19, 0.95, v.b.y - p.y - ankle);
         set(i, `foot.${s}`, v.b, v.e, v.h.copy(F).multiplyScalar(0.4).setY(1));
         // ---- the arm
         v.a.copy(shoulder[s]).applyMatrix4(chest);
@@ -385,23 +425,40 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       [suit, trim, hat].forEach((c, k) => colours.set([c.r, c.g, c.b, k ? 1 : team + 1], (i * 3 + k) * 4));
       dress.needsUpdate = true;
     },
+    blot(x, y, z, wide, deep, dark) {
+      if (extra.length < EXTRA) extra.push([x, y, z, 0, wide, deep, dark, 0]);
+    },
     flush(eye, sight = 1e9) {
       bones.needsUpdate = true;
+      let c = 0;
+      const put = (from: ArrayLike<number>, o: number): void => {
+        for (let q = 0; q < 4; q++) {
+          spot.array[c * 4 + q] = from[o + q];
+          size.array[c * 4 + q] = from[o + 4 + q];
+        }
+        c++;
+      };
       let a = 0;
       let b = 0;
       for (let i = 0; i < count; i++) {
         const d = eye ? Math.hypot(at[i * 3] - eye.x, at[i * 3 + 1] - eye.y, at[i * 3 + 2] - eye.z) : 0;
         if (d > sight) continue;
+        if (d < 70) for (let q = 0; q < 3; q++) put(feet, (i * 3 + q) * 8);
         if (d < 26) layers[0].rows.array[a++] = i;
         else layers[1].rows.array[b++] = i;
       }
       layers[0].g.instanceCount = a;
       layers[1].g.instanceCount = b;
+      for (const e of extra) put(e, 0);
+      extra = [];
+      under.instanceCount = c;
+      patches.visible = c > 0;
+      spot.needsUpdate = size.needsUpdate = true;
       for (const l of layers) l.rows.needsUpdate = true;
     },
     dispose() {
       for (const l of layers) l.g.dispose();
-      for (const o of [bones, dress, names, cloth, depth]) o.dispose();
+      for (const o of [bones, dress, names, cloth, depth, under, dim]) o.dispose();
     }
   };
 }

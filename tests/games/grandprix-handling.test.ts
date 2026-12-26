@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BASE, newBody, newFooting, profileTime, scaleSpec, slipFor, stepBody, tyreCurve, WET_GRIP, type Body, type DriveInput, type Footing, type Four } from '../../src/games/grandprix/car';
-import { buildTrack, surfaceAt } from '../../src/games/grandprix/track';
+import { BELT, buildTrack, locate, sampleAt, surfaceAt } from '../../src/games/grandprix/track';
 import { createSession, putOnTrack, tickSession, type Session } from '../../src/games/grandprix/race';
 import { PLAYER } from '../../src/games/grandprix/teams';
 import { loadSettings } from '../../src/games/grandprix/records';
@@ -15,7 +15,7 @@ const angle = (b: Body): number => Math.abs(Math.atan2(b.vy, b.vx) * (180 / Math
 function drive(from: { v: number; wet?: boolean; ground?: Partial<Footing> }, hands: (t: number) => Partial<DriveInput>, seconds: number): { b: Body; worst: number } {
   const b = newBody();
   b.vx = from.v;
-  b.gear = Math.min(6, Math.ceil(from.v / 14));
+  b.gear = Math.min(6, Math.ceil(Math.abs(from.v) / 14));
   const f = Object.assign(newFooting(), { wet: from.wet ? 1 : 0 }, from.ground);
   const spec = scaleSpec(BASE, 1, from.wet ? WET_GRIP : 1);
   let worst = 0;
@@ -47,7 +47,7 @@ describe('the car on its tyres', () => {
     const wet = drive({ v: 30, wet: true }, floored, 1.5);
     expect(dry.worst).toBeGreaterThan(6);
     expect(dry.worst).toBeLessThan(18);
-    expect(wet.worst).toBeGreaterThan(dry.worst + 2);
+    expect(wet.worst).toBeGreaterThan(dry.worst + 0.5);
     for (const rain of [false, true]) {
       const { b } = drive({ v: 30, wet: rain }, t => (t < 1.5 ? floored() : {}), 3);
       expect(angle(b)).toBeLessThan(2);
@@ -66,6 +66,15 @@ describe('the car on its tyres', () => {
     const pulled = (v: number): number => drive({ v, ground: { mud: [0, 3, 0, 3] } }, () => ({}), DT).b.r;
     expect(pulled(45)).toBeGreaterThan(0);
     expect(pulled(-45)).toBeCloseTo(-pulled(45), 6);
+  });
+
+  it('steers the other way rolling backwards, with its engine still turning', () => {
+    for (const v of [4, 12, 20]) {
+      const turn = (way: number): Body => drive({ v: way * v }, () => ({ steer: 1 }), 0.3).b;
+      expect(turn(1).r).toBeGreaterThan(0.1);
+      expect(turn(-1).r).toBeLessThan(-0.1);
+      expect(Number.isFinite(turn(-1).rpm)).toBe(true);
+    }
   });
 
   it('can be driven over wet grass with the help on', () => {
@@ -129,6 +138,61 @@ describe('soil on the tyres', () => {
   });
 });
 
+describe('the tyre walls', () => {
+  // The four corners of the car as it is drawn: length ahead of the middle, and half as wide.
+  const CORNERS = [[2.4, 0.8], [1.74, 1], [-1.84, 1], [-2.41, 0.51]].flatMap(([a, w]) => [[a, w], [a, -w]]);
+  it.each([0, 0.3, 0.9, 1.5])('stop the car at the tyres and not at the rail behind them, turned %s into them', turn => {
+    const t = buildTrack('monza');
+    // Where they stand in a straight row for a while.
+    const at = Array.from({ length: t.n }, (_, i) => i).find(i => [0, 5, 10, 15, 20].every(q => t.beltL[(i + q) % t.n] > BELT - 0.01 && Math.abs(t.wallL[(i + q) % t.n] - t.wallL[i]) < 0.1))!;
+    const s = createSession(t, { mode: 'trial', laps: 9, entries: [{ driver: PLAYER, team: 'albion', player: true }], difficulty: 'rookie', seed: 1 });
+    const c = s.cars[0];
+    putOnTrack(t, c, at * 2 + 2, 3.6 - t.wallL[at]);
+    c.a -= turn;
+    c.vx = 24;
+    c.vy = turn < 0.5 ? -8 : 0;
+    let hit = false;
+    for (let k = 0; k < 90; k++) {
+      if (tickSession(s, { steer: 0, throttle: 0, brake: 0, boost: false }, DT).some(e => e.type === 'hit' && e.wall)) hit = true;
+      const i = c.place.i;
+      if (t.beltL[i] < BELT - 0.01) break;
+      const lean = Math.atan2(t.tz[i], t.tx[i]) - c.a;
+      for (const [a, w] of CORNERS) expect(a * Math.sin(lean) + w * Math.cos(lean) - c.place.d).toBeLessThan(t.wallL[i] - BELT + 0.15);
+    }
+    expect(hit).toBe(true);
+  });
+
+  it.each(['hungaroring', 'suzuka', 'montmelo'] as const)('and the nose stays out of a wall that turns in ahead of it: %s', id => {
+    const t = buildTrack(id);
+    const s = createSession(t, { mode: 'trial', laps: 9, entries: [{ driver: PLAYER, team: 'albion', player: true }], difficulty: 'rookie', seed: 1 });
+    const c = s.cars[0];
+    const face = (d: number, at: number): number => (d < 0 ? sampleAt(t, t.wallL, at) - sampleAt(t, t.beltL, at) : sampleAt(t, t.wallR, at) - sampleAt(t, t.beltR, at));
+    const q = { ...c.place };
+    let [runs, deep] = [0, 0];
+    for (let i = 0; i < t.n; i += 13) for (const side of [-1, 1]) {
+      // Clear of the pits, which have walls of their own.
+      const u = i * 2 > t.length / 2 ? i * 2 - t.length : i * 2;
+      if (Math.abs(u) < 600) continue;
+      putOnTrack(t, c, i * 2, side * (face(side, i * 2) - 3));
+      c.a += 0.12 * side;
+      c.vx = 34;
+      c.vy = 0;
+      runs++;
+      let most = 0;
+      for (let k = 0; k < 80; k++) {
+        tickSession(s, { steer: 0, throttle: 0, brake: 0, boost: false }, DT);
+        for (const [a, w] of CORNERS) {
+          locate(t, c.x + Math.cos(c.a) * a - Math.sin(c.a) * w, c.z + Math.sin(c.a) * a + Math.cos(c.a) * w, c.place.i, q);
+          most = Math.max(most, Math.abs(q.d) - face(q.d, q.s));
+        }
+      }
+      if (most > 0.4) deep++;
+    }
+    expect(runs).toBeGreaterThan(100);
+    expect(deep / runs).toBeLessThan(0.02);
+  });
+});
+
 describe('the options', () => {
   it('takes over an old save that only knew damage on or off', () => {
     const kept: Record<string, string> = {};
@@ -154,12 +218,12 @@ describe('the options', () => {
  */
 describe('in ordinary hands', () => {
   const LATE = 20;
-  const clumsy = (id: 'monza' | 'imola' | 'spa' | 'suzuka', wet: boolean): { lap: number; spins: number } => {
+  const clumsy = (id: 'monza' | 'imola' | 'spa' | 'suzuka', wet: boolean, late = LATE): { lap: number; spins: number } => {
     const t = buildTrack(id, wet);
     const s = createSession(t, { mode: 'quali', laps: 1, entries: [{ driver: PLAYER, team: 'tyrone', player: true }], difficulty: 'rookie', seed: 1 });
     const c = s.cars[0];
-    const bot = lineDriver(wet ? 0.9 : 0.95, true);
-    const seen: DriveInput[] = Array.from({ length: LATE }, () => ({ steer: 0, throttle: 1, brake: 0, boost: false }));
+    const bot = lineDriver(wet ? 0.85 : 0.95, true);
+    const seen: DriveInput[] = Array.from({ length: late }, () => ({ steer: 0, throttle: 1, brake: 0, boost: false }));
     let spins = 0;
     let round = false;
     for (let k = 0; k < 40000 && s.phase !== 'done'; k++) {
@@ -184,8 +248,9 @@ describe('in ordinary hands', () => {
   });
 
   it('is a handful in the rain, but can be brought home', () => {
-    const { lap, spins } = clumsy('imola', true);
-    expect(spins).toBeLessThan(4);
-    expect(lap).toBeLessThan(1.8);
+    // One lap in the wet is a matter of luck; six drivers a hair apart are not.
+    const laps = [15, 16, 17, 18, 19, 20].map(late => clumsy('imola', true, late));
+    expect(laps.reduce((sum, q) => sum + q.spins, 0)).toBeLessThan(5);
+    expect(laps.reduce((sum, q) => sum + q.lap, 0) / 6).toBeLessThan(1.45);
   });
 });

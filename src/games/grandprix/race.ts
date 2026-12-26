@@ -5,7 +5,7 @@
  */
 import { clamp, seededRng } from '../engine/math';
 import {
-  BASE, GEARS, IDLE, NOSE, REDLINE, TAIL, TREAD, WET_GRIP, newBody, newFooting, scaleSpec, speedProfile, stepBody,
+  BASE, BOOST, GEARS, IDLE, NOSE, REDLINE, TAIL, TREAD, WET_GRIP, newBody, newFooting, scaleSpec, speedProfile, stepBody,
   brakeForce, driveForce, profileTime, type Body, type CarSpec, type DriveInput, type Footing, type Four
 } from './car';
 import { CAR_HALF, DS, gapTo, groundY, locate, sampleAt, surfaceAt, wrap, type Place, type Surface, type Track, waterAt } from './track';
@@ -17,10 +17,12 @@ export type Mode = 'race' | 'quali' | 'trial';
 export type Difficulty = 'rookie' | 'pro' | 'ace';
 
 /** What a driver's skill is worth: the gap from front to back is what makes a climb through the field possible. */
-const skillPace = (d: Driver): number => 0.8 + 0.215 * d.skill;
+const skillPace = (d: Driver): number => 0.66 + 0.355 * d.skill;
+/** Everybody has circuits they like and circuits they do not. */
+const liking = (d: Driver, t: Track): number => 1 + 0.035 * Math.sin(d.number * 12.9 + t.length);
 
-/** Grip the rivals drive on, as a share of the player's car: the whole difficulty setting. */
-export const RIVAL_PACE: Record<Difficulty, number> = { rookie: 0.65, pro: 0.76, ace: 0.86 };
+/** Grip the rivals drive on, as a share of the player's car: where each setting starts, before `form.ts` finds the player's own level. */
+export const RIVAL_PACE: Record<Difficulty, number> = { rookie: 0.6, pro: 0.76, ace: 0.87 };
 
 export const CAR_LENGTH = 4.4;
 export const CAR_WIDTH = 2.05;
@@ -71,6 +73,13 @@ export interface Racer extends Body {
   soil: Four;
   /** Rivals: how worn the tyres are when they stop. */
   patience: number;
+  /** Seconds left of being knocked about by a shunt: the front does not answer as it should. */
+  daze: number;
+  /** Rivals: the last corner thought about, and what came of it. Seconds left of running wide, of a spin, and of covering the inside. */
+  corner: number;
+  wide: number;
+  twirl: number;
+  guard: number;
 }
 
 export interface PitStop {
@@ -85,6 +94,8 @@ export type RaceEvent =
   | { type: 'light'; count: number }
   | { type: 'go' }
   | { type: 'jump' }
+  /** How the player got away: with the revs in the band, under it or over it. */
+  | { type: 'launch'; grade: 'perfect' | 'slow' | 'wild' }
   /** `clean` is false for a time attack lap that left the road or was reset: it counts for nothing. */
   | { type: 'lap'; car: number; time: number; best: boolean; clean: boolean }
   | { type: 'sector'; index: number; time: number; delta: number | null }
@@ -97,6 +108,7 @@ export type RaceEvent =
   | { type: 'pit'; car: number; phase: 'in' | 'stop' | 'go' }
   | { type: 'missedPit' }
   | { type: 'splash'; force: number }
+  | { type: 'spun' }
   | { type: 'reset' };
 
 export interface Session {
@@ -131,6 +143,8 @@ export interface Session {
   cleanLap: boolean;
   stuck: number;
   dip: number;
+  /** The player's car is going more sideways than forwards. */
+  round: boolean;
   /** The player's car is clear of standing water. */
   dry: boolean;
   /** The path of the lap in progress and of the best one: x, y, z, heading at 10 Hz. */
@@ -143,8 +157,9 @@ export const TRACE_STEP = 0.1;
 export const SECTORS = 3;
 export const POINTS = [10, 6, 4, 3, 2, 1];
 
-/** Everybody gives something away in the rain. */
-const rivalPace = (d: Difficulty, wet: boolean): number => RIVAL_PACE[d] * (wet ? 0.97 : 1);
+/** Everybody gives something away in the rain, and beginners most of all. */
+const IN_RAIN: Record<Difficulty, number> = { rookie: 0.88, pro: 0.93, ace: 0.97 };
+const rivalPace = (d: Difficulty, wet: boolean, pace = RIVAL_PACE[d]): number => pace * (wet ? IN_RAIN[d] : 1);
 
 export function specFor(team: TeamId, wet: boolean): CarSpec {
   const t = TEAMS[team];
@@ -157,6 +172,8 @@ export interface SessionOptions {
   /** In grid order. */
   entries: Entry[];
   difficulty: Difficulty;
+  /** The rivals' share of the player's grip, when it is not the setting's own. */
+  pace?: number;
   seed: number;
   manual?: boolean;
   autoBrake?: boolean;
@@ -171,13 +188,13 @@ export function createSession(track: Track, o: SessionOptions): Session {
   const wet = Boolean(track.def.wet);
   const cars = o.entries.map((entry, k): Racer => {
     const spec = specFor(entry.team, wet);
-    const skill = rivalPace(o.difficulty, wet) * skillPace(entry.driver) * (0.994 + 0.012 * rng());
+    const skill = rivalPace(o.difficulty, wet, o.pace) * skillPace(entry.driver) * liking(entry.driver, track) * (0.96 + 0.08 * rng());
     const place: Place = { i: 0, s: 0, d: 0 };
     const car: Racer = {
       ...newBody(), entry, spec, place, y: 0, lap: -1, dist: 0, lapStart: 0, lastLap: 0, bestLap: 0, finished: 0,
-      position: k + 1, surface: 'road', tow: 0, boost: entry.player ? 0.35 : 0, boosting: false,
+      position: k + 1, surface: 'road', tow: 0, boost: entry.player ? 0.35 : 0.3 * rng(), boosting: false,
       profile: speedProfile(track, spec, entry.player && !o.demo ? 1 : skill), offset: 0, mood: rng() * 9, throttle: 0, brake: 0,
-      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, patience: 0, drift: 0, slant: 0, under: ['road', 'road', 'road', 'road'], soil: [0, 0, 0, 0]
+      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, patience: 0, drift: 0, slant: 0, under: ['road', 'road', 'road', 'road'], soil: [0, 0, 0, 0], daze: 0, corner: -1, wide: 0, twirl: 0, guard: 0
     };
     car.patience = 0.3 + 0.2 * Math.abs(Math.sin(car.mood * 37));
     // The grid staggers back from the line; a flying lap starts from the last straight.
@@ -196,7 +213,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
     track, mode: o.mode, laps: o.laps, cars, player: Math.max(0, o.entries.findIndex(e => e.player)),
     phase: o.mode === 'race' ? 'grid' : 'live', time: 0, wait: 0, lights: 0, hold: 0.5 + rng() * 1.3,
     manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), wear: o.mode === 'race' && (o.toll ?? 'none') !== 'none', damage: o.mode === 'race' && o.toll === 'damage', steady: Boolean(o.steady), pits: o.mode === 'race', demo: Boolean(o.demo), sector: 0, bestSectors: Array(SECTORS).fill(null),
-    corner: -1, cleanLap: true, stuck: 0, dip: 0, dry: true, trace: [], bestTrace: null, rng
+    corner: -1, cleanLap: true, stuck: 0, dip: 0, round: false, dry: true, trace: [], bestTrace: null, rng
   };
 }
 
@@ -217,6 +234,9 @@ export function putOnTrack(t: Track, car: Racer, s: number, d: number): void {
 const footing: Footing = newFooting();
 
 export const LIGHT_STEP = 0.9;
+/** The revs a start wants, as a share of the way from idle to the red line. */
+export const LAUNCH = [0.45, 0.9] as const;
+export const revsOf = (c: Racer): number => (c.rpm - IDLE) / (REDLINE - IDLE);
 
 export function tickSession(s: Session, input: DriveInput, dt: number): RaceEvent[] {
   const events: RaceEvent[] = [];
@@ -228,13 +248,16 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
       s.lights = lit;
       events.push({ type: 'light', count: lit });
     }
-    me.rpm += (IDLE + (REDLINE - IDLE) * input.throttle * 0.8 - me.rpm) * Math.min(1, dt * 9);
+    // Slow enough to be caught with a key, which knows only all and nothing: held down it runs on into the red.
+    const asked = IDLE + (REDLINE - IDLE) * input.throttle;
+    me.rpm += (asked - me.rpm) * Math.min(1, dt * (asked > me.rpm ? 3.4 : 2.6));
     if (s.wait >= 1.2 + LIGHT_STEP * 5 + s.hold) {
       s.phase = 'live';
       // A start is won with the revs in the band, not by flooring it.
-      const revs = (me.rpm - IDLE) / (REDLINE - IDLE);
-      me.boost = clamp(me.boost + (revs > 0.45 && revs < 0.9 ? 0.25 : 0), 0, 1);
-      events.push({ type: 'go' });
+      const revs = revsOf(me);
+      const grade = revs <= LAUNCH[0] ? 'slow' : revs < LAUNCH[1] ? 'perfect' : 'wild';
+      if (grade === 'perfect') me.boost = clamp(me.boost + 0.25, 0, 1);
+      events.push({ type: 'go' }, { type: 'launch', grade });
     }
     return events;
   }
@@ -494,6 +517,37 @@ function stand(s: Session, c: Racer, laid: boolean, dt: number): void {
   footing.help = s.steady;
 }
 
+/** The car seen from above: front wing, front wheels, rear wheels, rear wing. Ahead of its middle, and half as wide. */
+const PLAN = [[2.4, 0.8], [1.74, 1], [-1.84, 1], [-2.41, 0.51]] as const;
+const room = { wall: 0, soft: false, slope: 0 };
+/**
+ * How far from the centreline the car's middle may be on the side it is on. Each corner of it is held against the barrier that
+ * stands beside that corner, because a wall that closes in is reached by the nose long before the middle. `slope` is how fast
+ * it closes there.
+ */
+function roomFor(t: Track, c: Racer): typeof room {
+  const side = c.place.d < 0 ? -1 : 1;
+  const [walls, belts] = side < 0 ? [t.wallL, t.beltL] : [t.wallR, t.beltR];
+  const turned = (c.a - Math.atan2(t.tz[c.place.i], t.tx[c.place.i])) * side;
+  const [sin, cos] = [Math.sin(turned), Math.cos(turned)];
+  // A metre out on the far side of a bend is less than a metre of road.
+  const stretch = 1 / Math.max(0.4, 1 - t.k[c.place.i] * c.place.d);
+  const face = (s: number): number => sampleAt(t, walls, s) - sampleAt(t, belts, s);
+  let at = 0;
+  room.wall = Infinity;
+  for (const [ahead, half] of PLAN) {
+    for (const w of [half, -half]) {
+      const s = wrap(c.place.s + (ahead * cos - w * sin) * stretch, t.length);
+      const far = face(s) - ahead * sin - w * cos;
+      if (far < room.wall) [room.wall, at] = [far, s];
+    }
+  }
+  room.wall -= 0.05;
+  room.soft = sampleAt(t, belts, at) > 0.5;
+  room.slope = clamp(((face(wrap(at + 1, t.length)) - face(wrap(at - 1, t.length))) / 2) * stretch, -3, 3);
+  return room;
+}
+
 function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEvent[]): void {
   const t = s.track;
   const c = s.cars[s.player];
@@ -517,9 +571,10 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   footing.tow = c.tow;
   if (c.tow > 0.25) c.boost = Math.min(1, c.boost + dt * 0.11 * c.tow);
   c.boosting = input.boost && c.boost > 0.01 && input.throttle > 0.4;
-  if (c.boosting) c.boost = Math.max(0, c.boost - dt * 0.2);
+  if (c.boosting) c.boost = Math.max(0, c.boost - dt * BOOST.burn);
   footing.boost = c.boosting ? 1 : 0;
-  footing.front = c.hurt.front;
+  c.daze = Math.max(0, c.daze - dt);
+  footing.front = c.hurt.front * (1 - 0.35 * Math.min(1, c.daze));
   footing.tail = c.hurt.tail;
 
   const spec = s.wear ? hurtSpec(c.spec, c.hurt) : c.spec;
@@ -555,7 +610,8 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
 
   // Walls: slide along them, losing what was driven into them.
   const left = c.place.d < 0;
-  let wall = sampleAt(t, left ? t.wallL : t.wallR, c.place.s) - CAR_HALF - 0.1;
+  const own = roomFor(t, c);
+  let wall = own.wall;
   /** The pit wall seen from the lane: on the other side of the car. */
   let back = false;
   const v = fromLine(t, c.place.s);
@@ -582,10 +638,14 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
     const i = c.place.i;
     const side = (left ? -1 : 1) * (back ? -1 : 1);
     const over = back ? Math.min(0.12, wall - Math.abs(c.place.d)) : Math.abs(c.place.d) - wall;
-    const nx = -t.tz[i] * side;
-    const nz = t.tx[i] * side;
-    c.x -= nx * over;
-    c.z -= nz * over;
+    // The pit wall and the lane's outer one run with the road; the circuit's own turns in and out, and is met square to its face.
+    const bare = !back && wall === own.wall;
+    const slope = bare ? own.slope : 0;
+    const flat = 1 / Math.hypot(1, slope);
+    const nx = (-t.tz[i] * side - t.tx[i] * slope) * flat;
+    const nz = (t.tx[i] * side - t.tz[i] * slope) * flat;
+    c.x -= nx * over * flat;
+    c.z -= nz * over * flat;
     const cos = Math.cos(c.a);
     const sin = Math.sin(c.a);
     let wx = cos * c.vx - sin * c.vy;
@@ -594,20 +654,24 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
     /** How squarely the car faces the wall: which end takes the blow. */
     const nose = cos * nx + sin * nz;
     if (into > 0) {
-      const keep = clamp(1 - into * 0.028, 0.35, 1);
-      wx = (wx - nx * into * 1.22) * keep;
-      wz = (wz - nz * into * 1.22) * keep;
+      // Tyres give: they take more of the speed than steel does, and hurt the car less for it.
+      const soft = bare && own.soft;
+      const keep = clamp(1 - into * (soft ? 0.036 : 0.028), 0.35, 1);
+      const spring = soft ? 1.12 : 1.22;
+      wx = (wx - nx * into * spring) * keep;
+      wz = (wz - nz * into * spring) * keep;
       // Turn the nose along the wall, or the car would push itself back in.
-      const along = Math.atan2(t.tz[i], t.tx[i]);
+      const along = Math.atan2(t.tz[i], t.tx[i]) + Math.atan(slope) * side;
       const turn = Math.atan2(Math.sin(along - c.a), Math.cos(along - c.a));
       if (Math.abs(turn) < 1.6) c.a += turn * clamp(0.1 + into * 0.05, 0, 0.7);
       const c2 = Math.cos(c.a);
       const s2 = Math.sin(c.a);
       c.vx = c2 * wx + s2 * wz;
       c.vy = -s2 * wx + c2 * wz;
-      c.r *= 0.3;
+      // Rubber holds on to the car and takes the turn out of it.
+      c.r *= soft ? 0.1 : 0.3;
       if (into > 1.2) {
-        const force = clamp(into / 18, 0.05, 1);
+        const force = clamp((into / 18) * (soft ? 0.7 : 1), 0.05, 1);
         events.push({ type: 'hit', force, wall: true });
         wound(s, s.player, nose > 0.1 ? 0.9 : nose < -0.1 ? -0.9 : 0, side, force, events);
       }
@@ -642,6 +706,10 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
       }
     }
   }
+
+  const round = Math.hypot(c.vx, c.vy) > 5 && Math.abs(Math.atan2(c.vy, c.vx)) > 1.2;
+  if (round && !s.round) events.push({ type: 'spun' });
+  s.round = round;
 
   // Beached or turned round for a while: put back on the road.
   const facing = Math.cos(c.a - Math.atan2(t.tz[c.place.i], t.tx[c.place.i]));
@@ -704,7 +772,7 @@ function driveRival(s: Session, k: number, dt: number): void {
   else if (k !== s.player && s.mode === 'race' && !me.finished) {
     // Keeps the field in touch without ever deciding the race.
     const gap = c.dist - me.dist;
-    limit *= 1 - clamp((gap - 140) / 900, 0, 1) * 0.045 + clamp((-gap - 160) / 900, 0, 1) * 0.02;
+    limit *= 1 - clamp((gap - 60) / 340, 0, 1) * 0.05 + clamp((-gap - 60) / 340, 0, 1) * 0.03;
   }
 
   const line = sampleAt(t, t.line, c.place.s + c.vx * AHEAD);
@@ -712,11 +780,18 @@ function driveRival(s: Session, k: number, dt: number): void {
   let want = 0;
   let follow = Infinity;
   let squeeze = 0;
+  /** Metres to whoever is close behind, and whether they are coming. */
+  let chased = Infinity;
+  let keen = false;
   for (let j = 0; j < s.cars.length; j++) {
     if (j === k) continue;
     const o = s.cars[j];
     if (o.pit) continue;
     const gap = gapTo(c.place.s, o.place.s, t.length);
+    if (gap < 0 && gap > -20 && -gap < chased) {
+      chased = -gap;
+      keen = o.vx > c.vx + 0.3;
+    }
     if (gap < -9 || gap > 46) continue;
     const side = o.place.d - c.place.d;
     if (Math.abs(gap) < CAR_LENGTH + 1.4 && Math.abs(side) < 3) {
@@ -736,6 +811,17 @@ function driveRival(s: Session, k: number, dt: number): void {
       }
     }
   }
+  limit = nerve(s, c, limit, chased, keen, dt);
+  /** The outside of the bend ahead, for someone who has missed it. */
+  const out = -Math.sign(t.lineK[wrap(c.place.i + 12, t.n)] || 1);
+  if (c.wide) want = out * room - line;
+  else if (c.guard && !want) want = -out * room * 0.55 - line;
+  // A short shove past the car ahead, where there is a straight to use it on.
+  let bends = 0;
+  for (let q = 0; q <= 60; q += 10) bends = Math.max(bends, Math.abs(t.lineK[wrap(c.place.i + q, t.n)]));
+  c.boost = clamp(c.boost + dt * (c.boosting ? -BOOST.burn : 0.025 + 0.06 * c.tow), 0, 1);
+  c.boosting = c.boost > 0 && bends < 0.0025 && c.vx > 40 && !c.finished && (c.boosting || (c.boost > 0.6 && follow < Infinity) || (c.boost > 0.6 && keen));
+  if (c.boosting) limit *= 1.05;
   if (squeeze) want = c.place.d + squeeze - line;
   if (s.time < 3 && s.mode === 'race') want = c.offset * 0.999;
   const pull = clamp(want - c.offset, -1, 1) * (want === 0 ? 1.5 : 3.4) * clamp(c.vx / 25, 0.05, 1);
@@ -755,7 +841,7 @@ function driveRival(s: Session, k: number, dt: number): void {
   const d = clamp(c.place.d + c.drift * dt, -room - 0.1, room + 0.1);
   const target = Math.min(limit, follow);
   c.tow = towFor(s, k);
-  const air = c.spec.drag * c.vx * c.vx * (1 - 0.3 * c.tow);
+  const air = c.spec.drag * c.vx * c.vx * (1 - 0.3 * c.tow) * (c.boosting ? 1 - BOOST.air : 1);
   let ax: number;
   if (target < c.vx - 0.2) {
     const pressed = clamp((c.vx - target) * 5, 2, brakeForce(c.spec, c.vx));
@@ -765,7 +851,7 @@ function driveRival(s: Session, k: number, dt: number): void {
   } else {
     // Launches are not all alike.
     const launch = s.time < 4 ? 0.86 + 0.1 * Math.sin(c.mood * 5) : 1;
-    ax = Math.min(driveForce(c.spec, c.vx) * launch * c.hurt.power - air - 9.81 * t.grade[c.place.i], (target - c.vx) * 6 + 1);
+    ax = Math.min(driveForce(c.spec, c.vx) * launch * c.hurt.power + (c.boosting ? BOOST.shove * 0.6 : 0) - air - 9.81 * t.grade[c.place.i], (target - c.vx) * 6 + 1);
     c.brake = 0;
     c.throttle = clamp(ax / 8 + 0.35, 0, 1);
   }
@@ -789,13 +875,46 @@ function driveRival(s: Session, k: number, dt: number): void {
   c.z = sampleAt(t, t.z, at) + tx * d;
   // The nose follows the way it is going, but not every nudge from the car alongside.
   c.slant += (clamp(c.drift / Math.max(8, c.vx), -0.3, 0.3) - c.slant) * Math.min(1, dt * 7);
-  const heading = Math.atan2(tz, tx) + c.slant;
+  const spun = c.twirl > 0 ? 1 - c.twirl / TWIRL : 0;
+  const heading = Math.atan2(tz, tx) + c.slant + spun * spun * (3 - 2 * spun) * Math.PI * 2 * out;
   c.a = heading;
   c.steer = clamp(t.lineK[i] * 14, -1, 1);
   c.ay += (t.lineK[i] * c.vx * c.vx - c.ay) * Math.min(1, dt * 10);
-  c.slide = c.scrub = c.spin = 0;
+  c.slide = c.twirl ? 1 : 0;
+  c.scrub = c.spin = 0;
   c.y = groundY(t, at, d);
   progress(t, c, was);
+}
+
+/** Seconds a rival's spin takes. */
+const TWIRL = 1.9;
+
+/** The mistakes a rival makes and the ground it defends, thought about once a corner. Returns what is left of its speed. */
+function nerve(s: Session, c: Racer, limit: number, chased: number, keen: boolean, dt: number): number {
+  const t = s.track;
+  c.wide = Math.max(0, c.wide - dt);
+  c.twirl = Math.max(0, c.twirl - dt);
+  c.guard = Math.max(0, c.guard - dt);
+  c.lock = Math.max(0, c.lock - dt * 2);
+  if (s.mode === 'race' && s.time > 12 && !c.finished && !c.boxing) {
+    const near = t.corners.findIndex(q => {
+      const gap = gapTo(c.place.i, q.apex, t.n);
+      return gap > 0 && gap * DS < 25 + c.vx * 1.1;
+    });
+    if (near >= 0 && near !== c.corner) {
+      c.corner = near;
+      // The less gifted, the wet and somebody in the mirrors all make it likelier.
+      const slip = 0.005 * (1.75 - c.entry.driver.skill) * (chased < 13 ? 2.2 : 1) * (t.def.wet ? 1.8 : 1);
+      const luck = s.rng();
+      if (luck < slip) {
+        c.lock = 1;
+        c.wide = 1.5;
+        if (luck < slip * (t.def.wet ? 0.3 : 0.12)) c.twirl = TWIRL;
+      } else if (keen && chased < 16 && t.corners[near].radius < 200) c.guard = 1.7;
+    }
+  }
+  if (c.twirl) return Math.min(limit, 9);
+  return c.wide ? limit * 0.84 : limit;
 }
 
 /** Car against car, as boxes along the road; the one behind pays for a shunt. */
@@ -827,7 +946,7 @@ function contacts(s: Session, dt: number, events: RaceEvent[]): void {
           const sign = (a === s.player ? -1 : 1) * (dd >= 0 ? 1 : -1);
           const force = clamp(Math.abs(me.vy) / 8 + 0.12, 0, 1);
           me.vy = me.vy * 0.4 + sign * 1.1;
-          me.vx *= 0.996;
+          me.vx *= 0.996 ** (dt * 120);
           events.push({ type: 'hit', force: force * 0.6, wall: false, other: a === s.player ? b : a });
           const right = dd >= 0 ? 1 : -1;
           wound(s, a, clamp(ds / 3, -1, 1), right, force * 0.5, events);
@@ -840,12 +959,19 @@ function contacts(s: Session, dt: number, events: RaceEvent[]): void {
         shove(t, front, part, 0);
         const closing = back.vx - front.vx;
         if (closing > 0) {
-          back.vx -= closing * 0.72 + 0.4;
+          back.vx -= closing * 0.85 + 0.8;
           front.vx += closing * 0.42;
           if (mine) {
             const force = clamp(closing / 14, 0.08, 1);
             events.push({ type: 'hit', force, wall: false, other: a === s.player ? b : a });
             const lean = clamp((ds >= 0 ? dd : -dd) / 1.6, -1, 1);
+            // Running into people costs, whether or not anything breaks: the nose is knocked aside and takes a while to answer.
+            if (back.entry.player && closing > 3) {
+              const blow = clamp((closing - 3) / 11, 0.15, 1);
+              back.r += (Math.abs(lean) < 0.15 ? (s.rng() < 0.5 ? -1 : 1) * 0.5 : lean) * blow * 0.9;
+              back.daze = Math.max(back.daze, 0.6 + 2 * blow);
+              back.boost *= 1 - 0.6 * blow;
+            }
             wound(s, ds >= 0 ? a : b, 0.9, lean, force, events);
             wound(s, ds >= 0 ? b : a, -0.9, -lean, force * 0.7, events);
           }
@@ -957,17 +1083,33 @@ export function behindWinner(s: Session, k: number): { laps: number; seconds: nu
   return { laps, seconds: (to - c.dist) / Math.max(40, c.vx) + (lead.finished ? s.time - lead.finished : 0) };
 }
 
+/** By how many seconds the player won, or minus how many they were behind the winner: what `form.ts` learns from. */
+export function wonBy(s: Session): number {
+  const [first, second] = classification(s);
+  if (first === s.player) return second === undefined ? 0 : behindWinner(s, second).seconds + behindWinner(s, second).laps * s.cars[first].bestLap;
+  const back = behindWinner(s, s.player);
+  return -back.seconds - back.laps * s.cars[first].bestLap;
+}
+
 /** Seconds from one car to another, by when the follower will be where the leader is. */
 export function timeGap(s: Session, ahead: number, behind: number): number {
   return (s.cars[ahead].dist - s.cars[behind].dist) / Math.max(20, s.cars[behind].vx);
+}
+
+/** What part of the lap has gone by at the end of each sector, for a car that drives this profile. */
+export function sectorShares(t: Track, v: Float32Array): number[] {
+  const ends = Array.from({ length: SECTORS }, () => 0);
+  for (let i = 0; i < t.n; i++) ends[Math.min(SECTORS - 1, Math.floor((i / t.n) * SECTORS))] += 1 / v[i];
+  for (let k = 1; k < SECTORS; k++) ends[k] += ends[k - 1];
+  return ends.map(e => e / ends[SECTORS - 1]);
 }
 
 /**
  * Qualifying times for the rivals, from the same profiles they race on, so a
  * grid is earned against the pace the race will be run at.
  */
-export function rivalLap(track: Track, entry: Entry, difficulty: Difficulty, rng: () => number): number {
+export function rivalLap(track: Track, entry: Entry, difficulty: Difficulty, rng: () => number, pace?: number): number {
   const wet = Boolean(track.def.wet);
-  const v = speedProfile(track, specFor(entry.team, wet), rivalPace(difficulty, wet) * skillPace(entry.driver));
+  const v = speedProfile(track, specFor(entry.team, wet), rivalPace(difficulty, wet, pace) * skillPace(entry.driver) * liking(entry.driver, track));
   return profileTime(track, v) * (0.998 + 0.008 * rng());
 }

@@ -1,42 +1,46 @@
 ---
 title: "AI-Assisted Open Source: What Changes and What Doesn't"
-description: "How AI tooling fits into maintaining a 7-year open-source project: what it accelerates, what it can't replace, and why the CLAUDE.md file exists."
-publishedDate: 2026-03-03
+description: "How AI tooling fits into maintaining an 8-year open-source project: the day-to-day workflow, what it accelerates, what it can't replace, and why the AGENTS.md file exists."
+publishedDate: 2026-11-07
 tags: ["AI", "Open Source", "Software Development", "Teams for Linux"]
 draft: true
 ---
 
-## Seven Years and Still Growing
+## Eight Years and Still Growing
 
-teams-for-linux started in 2018. Microsoft had no Linux client and the web app didn't even deliver notifications, which made it fairly useless as a chat app, so I revived an Electron wrapper to scratch my own itch. I didn't expect much beyond that, but the community pushed me to keep maintaining it. It's now closing in on 5,000 stars, 365 forks, and more than 100 people who have landed a commit.
+teams-for-linux started in 2018. Microsoft had no Linux client and the web app didn't even deliver notifications, which made it fairly useless as a chat app, so I revived an Electron wrapper to scratch my own itch. I didn't expect much beyond that, but the community pushed me to keep maintaining it. It's now past 5,000 stars and 400 forks, with more than 100 people who have landed a commit.
 
-That contributor number still catches me off guard. People I've never spoken to turn up with a fix, a bug report, or a PR adding new features. Every now and then a donation arrives from someone who didn't know they were using it, always welcome. Seven years in, that's still how open source works, and the little AI has changed is that some of those contributions now come with AI help, and some people use it better than others, but we're all learning.
+That contributor number still catches me off guard. People I've never spoken to turn up with a fix, a bug report, or a PR adding new features. Every now and then a donation arrives from someone who didn't know they were using it, always welcome. Eight years in, that's still how open source works, and the little AI has changed is that some of those contributions now come with AI help, and some people use it better than others, but we're all learning.
 
-What AI changed is whether one person can keep pace with a project this size. Adopting it wasn't the origin story. The code, the architecture, and the decisions predate the tools by years. What AI gives me is the room to improve the support and the quality of this product while demand keeps growing. The rest of this article is what that looks like in practice: what it accelerates, what it can't touch, and other details like why there's a CLAUDE.md file in the repo. It's a series of articles: this one is the why, and [the next](/en/articles/ai-assisted-open-source-workflow) is the day-to-day how.
+What AI changed is whether one person can keep pace with a project this size. Adopting it wasn't the origin story. The code, the architecture, and the decisions predate the tools by years. What AI gives me is the room to improve the support and the quality of this product while demand keeps growing. The rest of this article is what that looks like in practice: the file everyone asks about, the day-to-day workflow, what it accelerates, and what it can't touch.
 
-## What CLAUDE.md Actually Is
+## What AGENTS.md Actually Is
 
-Let's start with the elephant in the room. More than one person has taken me to task for having a CLAUDE.md file in the repository. Some assume it means the project is AI-written, vibe coded and little else. That's a misunderstanding of what the file does.
+Let's start with the elephant in the room. More than one person has taken me to task for having an AGENTS.md file in the repository. Some assume it means the project is AI-written, vibe coded and little else. That's a misunderstanding of what the file does.
 
-CLAUDE.md is a configuration file, much like `.editorconfig` or `tsconfig.json`. It tells the AI tool how to behave in this specific codebase. It documents architectural decisions, how things are structured, how I like to work with the code, requirements, and other things that get broken again and again. Basically, what I'd normally keep in my head, and the bits that are the way they are for one reason or another.
+AGENTS.md (\*) is a configuration file, much like `.editorconfig` or `tsconfig.json`. It tells the AI tool how to behave in this specific codebase. It documents architectural decisions, how things are structured, how I like to work with the code, requirements, and other things that get broken again and again. Basically, what I'd normally keep in my head, and the bits that are the way they are for one reason or another.
 
-The file encodes project-specific knowledge so the AI tool respects existing patterns instead of inventing new ones. Every codebase has unwritten rules. CLAUDE.md makes them explicit. In itself, it's not a sign of AI authorship. It's a sign of AI discipline.
+The file encodes project-specific knowledge so the AI tool respects existing patterns instead of inventing new ones. Every codebase has unwritten rules. AGENTS.md makes them explicit. In itself, it's not a sign of AI authorship. It's a sign of AI discipline.
 
-With that out of the way, let's look at where I use AI to speed up maintaining this project.
+On its own, though, it isn't enough. This project has several layers of documentation, and every interaction starts from them. First, the technical documents, like ADRs for architectural decisions: they help me not forget the why of things, why I picked this library over that one, or why something didn't work and what we tried. Then the documents for contributors, the classic CONTRIBUTING.md, which I can now trim of the technical filler that already lives in the ADRs. Then research documents and implementation plans, for work that needs more than one session; those are ephemeral, and I come back to that below. And finally the documents for users: good, concise documentation is essential when you maintain hundreds of thousands of users, and I don't want people wasting time opening issues when there's a config option that solves their problem.
 
-## What AI Actually Accelerates
+All these documents are alive, or I try to keep them so, and they improve a little with each iteration. It's the part that gets talked about least, and the one AI depends on most. Keep them to the point: concise and about what's current, so you don't confuse yourself or the AI.
 
-The tasks AI handles well are the ones that would otherwise burn me out as a solo maintainer.
+## I Decide, the AI Executes, I Review
 
-Implementation of well-understood features is the obvious one. Once I've decided what to build and how it should work, the actual coding (the mechanical translation of intent into code) goes faster with AI assistance. Boilerplate, test scaffolding, and documentation updates fall into the same category. They're necessary work, but they don't require creative judgement.
+That is the whole workflow, and it hasn't changed in months of iteration. What keeps evolving is the detail.
 
-Dependency upgrades and security patches are where the time savings really add up. The npm ecosystem pushes advisories multiple times a week, and handling each one by hand can eat most of a maintainer's hours.
+The first thing I always do is research. AI is very good at finding and pulling information together, especially when it's well structured (and no, you don't need a RAG for that). I run every issue and request through it to check whether we've already solved or tried it. There's often something on record, and that saves me a ton of time: I analyse in minutes what would take days, and what I'd otherwise put off or solve from memory. It also means the answer depends less on whether it's a Monday morning or a Friday at ten at night, which is better for whoever uses the app, and that's what it's all about in the end.
 
-Exploring unfamiliar APIs is another area where AI shines. Electron's API surface is vast, Wayland has its own quirks, and Linux in general never stops surprising you. Having a tool that can quickly digest relevant documentation, weigh up solutions and patterns, cuts the exploration and planning time significantly.
+If there's a real bug or a feature worth adding, the first iterations go on gathering data and testing hypotheses, and I delegate them to the agent. I describe the problem ("screen sharing breaks on Wayland with the latest Electron update"), it investigates the relevant source, the changelog and the upstream issues, and brings me a report. I correct it where needed and, for anything I'm not sure about, ask for a throwaway prototype. When an approach looks viable, I ask for an action plan, review it, and open another conversation to reduce risk and gain clarity. Only then does implementation begin. For simple things, like a dependency update, that's almost automatic and needs no prototype. For complex things it stretches over several sessions and the plan gets split into phases, and we rarely implement them all: that the AI can churn them out doesn't mean you need them. What doesn't change is that I understand what's going on before committing to an approach.
 
-It also helps me do higher-quality work. Thanks to AI, when a new issue comes in, I don't have to lean on memory and intuition alone. I can set it to analyse old issues, look for earlier solutions, and build up an understanding of the problem. It depends less on whether it's a Monday morning or a Friday at ten at night. Basically, giving whoever uses the app a better and faster answer, which is what it's all about in the end.
+When a feature gets the green light, the flow is always the same: a clear specification that includes what *not* to do, incremental implementation in reviewable chunks, tests written alongside (the AI follows the patterns documented in AGENTS.md), and a full read of every diff. The mechanical part, translating intent into code, boilerplate and test scaffolding included, is where the AI is fastest. It produces good code almost always, but "almost always" isn't good enough for thousands of users. When the work is done, the outcome becomes an ADR and the research that led there gets deleted. Git remembers the dead ends; the working directory doesn't need to, and old research documents confuse the AI more than they help it.
 
-But AI isn't good for everything. It gives a lot, and it often seems to know more than you. Yet there are things where the human is still in charge. Let's look at those.
+Features are not the most frequent session, though. Dependency upgrades and security patches are, and they're where the time savings really add up: the npm ecosystem pushes advisories multiple times a week, and handling each one by hand can eat most of a maintainer's hours. Documentation passes update the READMEs and refresh AGENTS.md with newly discovered invariants. Metrics sessions look at issue trends, contributor activity, build times, or test coverage. Exploring unfamiliar APIs is another: Electron's API surface is vast, Wayland has its own quirks, and Linux never stops surprising you, so a tool that can digest the documentation and weigh up the options cuts the exploration time significantly. Each session follows the same shape: I set the scope, the AI executes, I review.
+
+The hardest of all is keeping pace with the Teams web app, which changes without notice. Coding defensively against those changes is one of the most complicated parts of the project. When something breaks, the agent helps me classify it: is it a regression of ours or an upstream change? Then it investigates the differences in the DOM, the network, or the API responses. Some changes can be worked around; others can't.
+
+Nothing ships without passing the usual gates: CI has to be green with no exceptions (the linter, type checking, and the full test suite), every AI-assisted commit carries its `Co-authored-by` tag, every diff gets read by hand, and the release notes are written to explain the *why* rather than list files.
 
 ## What AI Cannot Replace
 
@@ -46,21 +50,17 @@ Deciding what to build and what not to build requires understanding the project'
 
 Community management is entirely human work. When users started pushing back on update frequency (the "chill with updates" conversation), it took empathy, reading the room, and a judgement call about release cadence.
 
-Architectural decisions sit in the same category. When to refactor versus when to patch. Where to draw module boundaries. How much backwards compatibility to maintain and when to break it. These choices shape the project for years and can't be delegated to a tool that optimises for the immediate task.
-
-Release judgement is more nuanced than it sounds. Is this build ready? Should I batch more fixes first? Is the Wayland fix stable enough to ship, or does it need another week of testing? These decisions require context that no tool has access to. Sometimes it's a gut feeling that's hard to explain.
+Architecture and releases are the same kind of call. When to refactor rather than patch, when to break backwards compatibility, whether the Wayland fix is ready to ship or needs another week: these decisions shape the project for years and need context no tool has. Sometimes it's a gut feeling that's hard to explain. Recognising that an upstream change has no fix is the same kind of call, and the response to users is mine.
 
 And then there's saying no to feature requests. That's perhaps the hardest part of maintaining a project, and it's entirely a human skill. AI will try everything, everything, everything to help the user, but sometimes saying no beats spending weeks digging a tunnel with no way out.
 
 ## Solo Maintainer Reality
 
-teams-for-linux is a single-maintainer project with hundreds of thousands of daily active users. That ratio is the core challenge.
+teams-for-linux is one maintainer and hundreds of thousands of daily active users. That ratio is the whole challenge. Without AI tooling the maths doesn't work: issues wait, releases slow down, security patches sit in the queue, and eventually the project is either abandoned or stuck for years. With it I can keep up, and hold the project at a handful of open bugs, most of them waiting on other frameworks or libraries.
 
-Without AI tooling, the maths doesn't work. Responding to issues takes longer. Releases happen less often. Security patches sit in the queue. Eventually they pile up, and either the project gets abandoned or users end up waiting years for changes.
+For a solo maintainer, AI is a sustainability tool, not a shortcut. Nobody enjoys a project sitting on hundreds of open issues, neither the maintainer nor the users.
 
-With AI tooling, I can keep up. I can hold the project at very few open bugs (many of them ones that depend on other frameworks or libraries).
-
-The reality is that AI is here to stay. For solo open-source maintainers, it's a sustainability tool, not a shortcut. It can help turn around those projects sitting on hundreds of open issues, because nobody enjoys that. Not the maintainers, and not the users.
+Once you've built enough constraints around the AI (AGENTS.md, the research-then-prototype loop, manual review, the CI gates), you stop using a tool and start directing a system. The pattern is the same one you'd apply to any growing software: you build trust with data, add hardness as you go, and simplify or remove what stops earning its place. The difference is that here the cycles run much faster. Treat it like a team.
 
 ## Closing Thought
 
@@ -68,4 +68,8 @@ The interesting question isn't "did AI write this code?"
 
 It's whether the project works, whether it's maintained, and whether users are served well. By those measures, AI tooling is doing exactly what it should: keeping a useful project alive and responsive when the alternative is slow decay.
 
-In [The AI Automation Trap](/en/articles/the-ai-automation-trap), I wrote about how AI removed the building constraint but didn't remove the deciding constraint. This project is a living example. AI handles the building. The deciding, the maintaining, and the caring about users is still entirely human. And I doubt that, for now, it could be replaced by AI without losing a good part of the humanity it carries.
+This workflow isn't a template. It's what works for me on a specific project with a specific maintainer; yours will be different. But the underlying pattern is portable: a human at the start, a human at the end, the tool in between. Skip either of those two ends and you're either not getting the most out of AI or not maintaining the quality your users deserve.
+
+In [The AI Automation Trap](/en/articles/the-ai-automation-trap), I wrote about how AI removed the building constraint but didn't remove the deciding constraint. This project is a living example. AI handles the building. The deciding, the maintaining, and the caring about users is still entirely human, and I doubt that, for now, it could be replaced without losing a good part of the humanity it carries.
+
+(\*) Note: Claude Code's own file is CLAUDE.md, and until September 2026 it read nothing else. It now reads AGENTS.md too, when a repository has no CLAUDE.md, so the project keeps the one name every other tool understands.

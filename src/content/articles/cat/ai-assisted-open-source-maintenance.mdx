@@ -1,42 +1,46 @@
 ---
 title: "Codi obert assistit per IA: què canvia i què no"
-description: "Com les eines d'IA encaixen en el manteniment d'un projecte de codi obert de 7 anys: què accelera, què no pot reemplaçar i per què existeix l'arxiu CLAUDE.md."
-publishedDate: 2026-03-03
+description: "Com les eines d'IA encaixen en el manteniment d'un projecte de codi obert de 8 anys: el flux de treball del dia a dia, què accelera, què no pot reemplaçar i per què existeix l'arxiu AGENTS.md."
+publishedDate: 2026-11-07
 tags: ["IA", "Codi Obert", "Desenvolupament de Software", "Teams for Linux"]
 draft: true
 ---
 
-## Set anys i encara creixent
+## Vuit anys i encara creixent
 
-teams-for-linux va començar el 2018. Microsoft no tenia cap client per a Linux i l'aplicació web ni tan sols enviava notificacions, cosa que la feia força inútil com a aplicació de xat, així que vaig ressuscitar un wrapper Electron per cobrir una necessitat pròpia. No m'esperava gaire més que això, però la comunitat em va empènyer a mantenir-lo. Ara ja frega les 5.000 estrelles, 365 forks i més de 100 persones que han fet un commit.
+teams-for-linux va començar el 2018. Microsoft no tenia cap client per a Linux i l'aplicació web ni tan sols enviava notificacions, cosa que la feia força inútil com a aplicació de xat, així que vaig ressuscitar un wrapper Electron per cobrir una necessitat pròpia. No m'esperava gaire més que això, però la comunitat em va empènyer a mantenir-lo. Ara ja supera les 5.000 estrelles i els 400 forks, amb més de 100 persones que han fet un commit.
 
-Aquest nombre de contribuïdors encara em sorprèn. Persones amb qui mai no he parlat apareixen amb una correcció, un informe d'error o una PR per afegir noves funcionalitats. De tant en tant arriba una donació d'algú que no sabia que el feia servir, que sempre és benvinguda. Set anys després, el codi obert encara funciona així, i el poc que ha canviat la IA és que algunes d'aquestes contribucions venen fetes amb l'ajuda de la IA, i en això hi ha qui la fa servir millor que altres, però tots estem aprenent.
+Aquest nombre de contribuïdors encara em sorprèn. Persones amb qui mai no he parlat apareixen amb una correcció, un informe d'error o una PR per afegir noves funcionalitats. De tant en tant arriba una donació d'algú que no sabia que el feia servir, que sempre és benvinguda. Vuit anys després, el codi obert encara funciona així, i el poc que ha canviat la IA és que algunes d'aquestes contribucions venen fetes amb l'ajuda de la IA, i en això hi ha qui la fa servir millor que altres, però tots estem aprenent.
 
-El que la IA ha canviat és si una sola persona pot seguir el ritme d'un projecte d'aquesta mida. Adoptar-la no va ser la història d'origen. El codi, l'arquitectura i les decisions són anteriors a les eines en anys. Gràcies a la IA puc millorar el suport i la qualitat d'aquest producte mentre la demanda augmenta. La resta d'aquest article mostra com es veu això a la pràctica: què accelera, què no pot tocar i altres detalls com ara per què hi ha un arxiu CLAUDE.md al repositori. Són una sèrie d'articles: aquest tracta el perquè, i [el següent](/cat/articles/ai-assisted-open-source-workflow) és el com del dia a dia.
+El que la IA ha canviat és si una sola persona pot seguir el ritme d'un projecte d'aquesta mida. Adoptar-la no va ser la història d'origen. El codi, l'arquitectura i les decisions són anteriors a les eines en anys. Gràcies a la IA puc millorar el suport i la qualitat d'aquest producte mentre la demanda augmenta. La resta d'aquest article mostra com es veu això a la pràctica: l'arxiu pel qual tothom pregunta, el flux de treball del dia a dia, què accelera i què no pot tocar.
 
-## Què és realment CLAUDE.md
+## Què és realment AGENTS.md
 
-Comencem per l'elefant a l'habitació. Més d'un m'ha retret tenir un arxiu CLAUDE.md al repositori. Alguns assumeixen que significa que el projecte està escrit per IA, vibe coded i poca cosa més. Això és un malentès del que fa l'arxiu.
+Comencem per l'elefant a l'habitació. Més d'un m'ha retret tenir un arxiu AGENTS.md al repositori. Alguns assumeixen que significa que el projecte està escrit per IA, vibe coded i poca cosa més. Això és un malentès del que fa l'arxiu.
 
-CLAUDE.md és un arxiu de configuració, semblant a `.editorconfig` o `tsconfig.json`. Li diu a l'eina d'IA com comportar-se en aquest codi específic. Documenta decisions arquitectòniques, com estan estructurades les coses, com m'agrada treballar amb el codi, requisits i altres coses que es trenquen una vegada i una altra. Bàsicament, el que normalment tinc al cap i aquelles coses que per un motiu o un altre són així.
+AGENTS.md (\*) és un arxiu de configuració, semblant a `.editorconfig` o `tsconfig.json`. Li diu a l'eina d'IA com comportar-se en aquest codi específic. Documenta decisions arquitectòniques, com estan estructurades les coses, com m'agrada treballar amb el codi, requisits i altres coses que es trenquen una vegada i una altra. Bàsicament, el que normalment tinc al cap i aquelles coses que per un motiu o un altre són així.
 
-L'arxiu codifica coneixement específic del projecte perquè l'eina d'IA respecti els patrons existents en lloc d'inventar-ne de nous. Cada codi té regles no escrites. CLAUDE.md les fa explícites. En si, no és un senyal d'autoria per IA. És un senyal de disciplina amb la IA.
+L'arxiu codifica coneixement específic del projecte perquè l'eina d'IA respecti els patrons existents en lloc d'inventar-ne de nous. Cada codi té regles no escrites. AGENTS.md les fa explícites. En si, no és un senyal d'autoria per IA. És un senyal de disciplina amb la IA.
 
-Un cop tocat aquest punt, mirem on faig servir la IA per accelerar el manteniment d'aquest projecte.
+Ell sol, però, no n'hi ha prou. Aquest projecte té diversos nivells de documentació, i cada interacció hi comença. Primer, els documents tècnics, com els ADRs per a les decisions arquitectòniques: m'ajuden a no oblidar el perquè de les coses, per què vaig triar aquesta llibreria en lloc d'aquella, o per què alguna cosa no va funcionar i què vam provar. Després els documents per al contribuïdor, el clàssic CONTRIBUTING.md, al qual ara li puc treure la palla tècnica que ja viu als ADRs. Després, els documents d'investigació i els plans d'implementació, per a la feina que necessita més d'una sessió; són efímers, i hi torno més avall. I finalment els documents per als usuaris: una documentació bona i concisa és essencial quan mantens centenars de milers d'usuaris, i no vull que la gent perdi el temps obrint issues quan hi ha una opció de configuració que resol el seu problema.
 
-## Què accelera realment la IA
+Tots aquests documents estan vius, o ho intento, i milloren una mica amb cada iteració. És la part de la qual menys es parla i de la qual més depèn la IA. Que vagin al gra: concisos i centrats en el que és actual, per no confondre't tu ni confondre la IA.
 
-Les tasques que la IA gestiona bé són les que d'altra manera m'esgotarien com a mantenidor en solitari.
+## Jo decideixo, la IA executa, jo reviso
 
-La implementació de funcionalitats ben enteses és el més obvi. Un cop he decidit què construir i com hauria de funcionar, la programació en si (la traducció mecànica d'intenció a codi) va més ràpid amb assistència d'IA. El codi repetitiu, la bastida dels tests i les actualitzacions de documentació cauen en la mateixa categoria. Són feina necessària, però no requereixen criteri creatiu.
+Aquest és tot el flux de treball, i no ha canviat en mesos d'iteració. El que continua evolucionant és el detall.
 
-Les actualitzacions de dependències i els pegats de seguretat són on l'estalvi de temps realment s'acumula. L'ecosistema npm envia avisos diverses vegades per setmana, i atendre cadascun a mà pot menjar-se la majoria de les hores d'un mantenidor.
+El primer que faig sempre és investigar. La IA és molt bona buscant i agregant informació, sobretot si està ben estructurada (i no, no necessites un RAG per a això). Totes les issues i peticions les hi passo per veure si ja ho hem resolt o provat. Sovint hi ha alguna cosa al respecte, i això m'estalvia molt de temps: analitzo en minuts el que trigaria dies, i el que d'altra manera acabaria deixant per a més tard o resolent de memòria. També fa que la resposta depengui menys de si és un dilluns al matí o un divendres a les deu de la nit, cosa que és millor per a qui fa servir l'aplicació, i al cap i a la fi d'això es tracta.
 
-Explorar APIs poc familiars és una altra àrea on la IA destaca. La superfície d'API d'Electron és enorme, Wayland té les seves pròpies peculiaritats, i Linux en general sempre et sorprèn. Tenir una eina que pot digerir ràpidament documentació rellevant, valorar solucions i patrons, redueix significativament el temps d'exploració i planificació.
+Si hi ha un bug de debò o una funcionalitat que val la pena, les primeres iteracions van a recollir dades i avaluar hipòtesis, i les delego en l'agent. Descric el problema ("compartir pantalla falla a Wayland amb la darrera actualització d'Electron"), investiga el codi rellevant, el registre de canvis i les issues d'upstream, i em porta un informe. El corregeixo si cal i, per al que no tinc clar, li demano un prototip d'usar i llençar. Quan un enfocament sembla viable, li demano un pla d'acció, el reviso i obro una altra conversa per reduir riscos i guanyar claredat. Només llavors comença la implementació. Per al que és senzill, com actualitzar dependències, és gairebé automàtic i no cal prototip. Per al que és complex s'allarga diverses sessions i el pla es divideix en fases, i poques vegades les implementem totes: que la IA pugui generar-les sense esforç no vol dir que les necessitis. El que no canvia és que entenc què està passant abans de comprometre'm amb un enfocament.
 
-També m'ajuda a fer una feina de més qualitat. Gràcies a la IA, quan arriba una issue nova, no només he de dependre de la memòria i la intuïció. Puc posar-la a analitzar issues antigues, buscar solucions anteriors i entendre millor el problema. Depèn menys de si és un dilluns al matí o un divendres a les deu de la nit. Bàsicament, donar una resposta millor i més ràpida a qui fa servir l'aplicació, que al cap i a la fi és del que es tracta.
+Quan una funcionalitat rep llum verda, el flux és sempre el mateix: una especificació clara incloent el que *no* s'ha de fer, implementació incremental en trossos revisables, tests escrits en paral·lel (la IA segueix els patrons documentats a AGENTS.md) i una lectura completa de cada diff. La part mecànica, traduir intenció a codi, inclosos el codi repetitiu i la bastida dels tests, és on la IA va més ràpid. Produeix bon codi gairebé sempre, però "gairebé sempre" no és prou per a milers d'usuaris. Quan la feina acaba, el resultat es converteix en un ADR i la investigació que va portar fins allà s'esborra. Git recorda els carrerons sense sortida; el directori de treball no cal que ho faci, i els documents d'investigació vells confonen la IA més que no l'ajuden.
 
-Tot i així, la IA no serveix per a tot. Dona molt i sovint sembla saber-ne més que tu. Però hi ha coses on l'ésser humà encara controla. Mirem-les.
+Les funcionalitats no són la sessió més freqüent, però. Ho són les actualitzacions de dependències i els pegats de seguretat, i és aquí on l'estalvi de temps realment s'acumula: l'ecosistema npm envia avisos diverses vegades per setmana, i atendre cadascun a mà pot menjar-se la majoria de les hores d'un mantenidor. Les passades de documentació actualitzen els README i refresquen AGENTS.md amb els invariants acabats de descobrir. Les sessions de mètriques miren les tendències d'issues, l'activitat dels contribuïdors, els temps de compilació o la cobertura de tests. Explorar APIs poc familiars n'és una altra: la superfície d'API d'Electron és enorme, Wayland té les seves peculiaritats i Linux sempre et sorprèn, així que una eina que digereix la documentació i sospesa les opcions redueix molt el temps d'exploració. Cada sessió segueix la mateixa forma: jo fixo l'abast, la IA executa, jo reviso.
+
+La més difícil de totes és seguir-li el ritme a l'aplicació web de Teams, que canvia sense avís previ. Programar a la defensiva contra aquests canvis és de les parts més complicades del projecte. Quan alguna cosa es trenca, l'agent m'ajuda a classificar-ho: és una regressió nostra o un canvi d'upstream? Després investiga les diferències al DOM, a la xarxa o a les respostes de l'API. Alguns canvis es poden sortejar; d'altres no.
+
+Res no es publica sense passar els controls de sempre: CI ha d'estar en verd sense excepcions (el linter, la comprovació de tipus i tota la bateria de tests), cada commit assistit per IA porta la seva etiqueta `Co-authored-by`, cada diff es llegeix a mà, i les notes de la versió es redacten per explicar el *perquè* en lloc de llistar arxius.
 
 ## Què no pot reemplaçar la IA
 
@@ -46,21 +50,17 @@ Decidir què construir i què no construir requereix entendre la direcció del p
 
 La gestió de la comunitat és feina completament humana. Quan els usuaris van començar a queixar-se de la freqüència d'actualitzacions (la conversa de "calma amb les actualitzacions"), això requeria empatia, llegir l'ambient i fer un judici sobre la cadència de llançaments.
 
-Les decisions arquitectòniques estan en la mateixa categoria. Quan refactoritzar versus quan aplicar un pegat. On traçar els límits dels mòduls. Quanta compatibilitat cap enrere mantenir i quan trencar-la. Aquestes decisions donen forma al projecte durant anys i no es poden delegar a una eina que optimitza per a la tasca immediata.
-
-El criteri de llançament és més matisat del que sembla. Està llesta aquesta versió? Hauria d'acumular més correccions primer? És la correcció de Wayland prou estable per publicar, o necessita una altra setmana de proves? Aquestes decisions requereixen context al qual cap eina té accés. De vegades és un "feeling" difícil d'explicar.
+L'arquitectura i els llançaments són el mateix tipus de decisió. Quan refactoritzar en lloc d'aplicar un pegat, quan trencar la compatibilitat cap enrere, si la correcció de Wayland està llesta per publicar o necessita una altra setmana: són decisions que donen forma al projecte durant anys i requereixen un context que cap eina té. De vegades és un "feeling" difícil d'explicar. Reconèixer que un canvi d'upstream no té solució és el mateix tipus de decisió, i la resposta als usuaris és cosa meva.
 
 I després hi ha dir no a les peticions de funcionalitats. Això és potser la part més difícil de mantenir un projecte, i és completament una habilitat humana. La IA ho intentarà tot, tot, tot per ajudar l'usuari, però de vegades és millor dir no que passar-te setmanes cavant un túnel sense sortida.
 
 ## La realitat del mantenidor en solitari
 
-teams-for-linux és un projecte d'un sol mantenidor amb centenars de milers d'usuaris actius diaris. Aquesta proporció és el desafiament fonamental.
+teams-for-linux és un sol mantenidor i centenars de milers d'usuaris actius al dia. Aquesta proporció és tot el desafiament. Sense eines d'IA els números no surten: les issues esperen, els llançaments s'espaien, els pegats de seguretat es queden a la cua i al final el projecte o s'abandona o es queda anys aturat. Amb elles puc seguir el ritme i mantenir el projecte amb un grapat de bugs oberts, la majoria a l'espera d'altres frameworks o llibreries.
 
-Sense eines d'IA, els números no surten. Respondre les issues porta més temps. Els llançaments es fan menys sovint. Els pegats de seguretat es queden a la cua. Al final s'acumulen, i o bé el projecte s'abandona o bé els usuaris acaben havent d'esperar anys per veure canvis.
+Per a un mantenidor en solitari, la IA és una eina de sostenibilitat, no una drecera. A ningú no li agrada un projecte amb centenars d'issues obertes, ni al mantenidor ni als usuaris.
 
-Amb eines d'IA, li puc seguir el ritme. Puc mantenir el projecte amb molt pocs bugs oberts (molts d'ells depenen d'altres frameworks o llibreries).
-
-La realitat és que la IA ha vingut per quedar-se. Per a mantenidors de codi obert en solitari, és una eina de sostenibilitat, no una drecera. Pot ajudar a redreçar aquells projectes amb centenars d'issues obertes, perquè això no agrada a ningú. Ni als mantenidors ni als usuaris.
+Un cop has posat prou restriccions al voltant de la IA (AGENTS.md, el cicle d'investigar i després prototipar, la revisió manual, els controls de CI), deixes d'usar una eina i passes a dirigir un sistema. El patró és el mateix que aplicaries a qualsevol software que creix: construeixes confiança amb dades, afegeixes solidesa a mesura que avances i simplifiques o treus el que deixa de guanyar-se el seu lloc. La diferència és que aquí els cicles van molt més ràpid. Tracta'l com un equip.
 
 ## Reflexió final
 
@@ -68,4 +68,8 @@ La pregunta interessant no és "ha escrit la IA aquest codi?"
 
 És si el projecte funciona, si es manté i si els usuaris estan ben atesos. Per aquestes mesures, les eines d'IA estan fent exactament el que haurien: mantenir viu i receptiu un projecte útil quan l'alternativa és la decadència lenta.
 
-A [La trampa de l'automatització amb IA](/cat/articles/the-ai-automation-trap) vaig escriure sobre com la IA va eliminar la restricció de construir però no va eliminar la restricció de decidir. Aquest projecte és un exemple viu. La IA s'encarrega de construir. El decidir, el mantenir i el preocupar-se pels usuaris segueix sent completament humà. I dubto que, de moment, es pugui reemplaçar amb IA sense perdre gran part de la humanitat que comporta.
+Aquest flux de treball no és una plantilla. És el que em funciona a mi en un projecte concret amb un mantenidor concret; el teu serà diferent. Però el patró de fons és portable: un humà al començament, un humà al final, l'eina al mig. Salta't qualsevol d'aquests dos extrems i o no estàs aprofitant bé la IA o no estàs mantenint la qualitat que els teus usuaris mereixen.
+
+A [La trampa de l'automatització amb IA](/cat/articles/the-ai-automation-trap) vaig escriure sobre com la IA va eliminar la restricció de construir però no va eliminar la restricció de decidir. Aquest projecte és un exemple viu. La IA s'encarrega de construir. El decidir, el mantenir i el preocupar-se pels usuaris segueix sent completament humà, i dubto que, de moment, es pugui reemplaçar sense perdre gran part de la humanitat que comporta.
+
+(\*) Nota: el fitxer propi de Claude Code és CLAUDE.md, i fins al setembre de 2026 no en llegia cap altre. Ara també llegeix AGENTS.md quan el repositori no té CLAUDE.md, així que el projecte es queda amb l'únic nom que entenen totes les altres eines.

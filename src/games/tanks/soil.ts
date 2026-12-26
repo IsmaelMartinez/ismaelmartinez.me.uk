@@ -10,7 +10,8 @@
 import { clamp, hash01, shadeColor } from '../engine';
 import type { ArenaType } from './terrain';
 import { WIDTH, HEIGHT } from './match';
-import { TAU, disc, noise, poly, vertical } from './backdrops';
+import { TAU, disc, poly, vertical } from './backdrops';
+import { noise } from './vista';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -309,6 +310,19 @@ export function paintSection(ctx: Ctx, arena: ArenaType, origin: number[]): void
     ctx.stroke();
   });
 
+  // Lenses of paler and darker earth, lying the way the beds lie.
+  for (let i = 0; i < 130; i++) {
+    const x = hash01(i, 63) * (WIDTH + 80) - 40;
+    const depth = 14 + hash01(i, 64) ** 1.2 * 210;
+    const half = 16 + hash01(i, 65) * 46;
+    const thick = 1 + hash01(i, 66) * 2.4;
+    ctx.fillStyle = i % 2 ? 'rgba(255, 236, 200, 0.13)' : 'rgba(46, 14, 26, 0.13)';
+    ctx.beginPath();
+    for (let k = 0; k <= 8; k++) ctx.lineTo(x - half + (half * k) / 4, bandLine(origin, mean, soil, depth, x - half + (half * k) / 4) - thick * Math.sin((k / 8) * Math.PI));
+    for (let k = 8; k >= 0; k--) ctx.lineTo(x - half + (half * k) / 4, bandLine(origin, mean, soil, depth, x - half + (half * k) / 4) + thick * 0.8 * Math.sin((k / 8) * Math.PI));
+    ctx.fill();
+  }
+
   // Grit, light and dark.
   for (const [tone, salt] of [['rgba(255, 244, 220, 0.26)', 61], ['rgba(50, 20, 24, 0.2)', 67]] as const) {
     ctx.fillStyle = tone;
@@ -317,19 +331,28 @@ export function paintSection(ctx: Ctx, arena: ArenaType, origin: number[]): void
       ctx.fillRect(hash01(i, salt) * WIDTH, 135 + hash01(i, salt + 1) * 315, s * 1.5, s);
     }
   }
-  // Stones, with a lit top and a dark seat.
+  // Stones: rough lumps bedded in the earth, lit along the top.
   for (let i = 0; i < 74; i++) {
     const x = hash01(i * 7 + 3, 71) * WIDTH;
     const y = origin[Math.floor(x)] + 20 + hash01(i * 3 + 11, 78) ** 1.4 * 200;
-    const w = 3 + hash01(i, 73) * 6;
-    const h = w * (0.55 + hash01(i, 74) * 0.25);
-    const tilt = (hash01(i, 75) - 0.5) * 0.9;
-    for (const [dy, tone, k] of [[1.1, 'rgba(40, 18, 24, 0.35)', 1.08], [0, shadeColor(soil.stone, 0.8 + hash01(i, 76) * 0.2), 1], [-h * 0.22, 'rgba(255, 255, 255, 0.32)', 0.62]] as const) {
-      ctx.fillStyle = tone;
+    const w = 2.6 + hash01(i, 73) ** 1.6 * 7.4;
+    const h = w * (0.58 + hash01(i, 74) * 0.25);
+    const tone = shadeColor(soil.stone, 0.72 + hash01(i, 76) * 0.24);
+    const lump = (k: number, dx: number, dy: number, color: string) => {
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.ellipse(x, y + dy, w * k, h * k, tilt, 0, TAU);
+      for (let n = 0; n < 9; n++) {
+        const a = (n / 9) * TAU + hash01(i, 75);
+        const r = 0.84 + hash01(i * 9 + n, 77) * 0.28;
+        ctx.lineTo(x + dx + Math.cos(a) * w * k * r, y + dy + Math.sin(a) * h * k * r);
+      }
+      ctx.closePath();
       ctx.fill();
-    }
+    };
+    lump(1.16, 0.4, 1, 'rgba(34, 16, 24, 0.5)');
+    lump(1, 0, 0, shadeColor(tone, 0.66));
+    lump(0.84, -w * 0.05, -h * 0.13, tone);
+    lump(0.5, -w * 0.16, -h * 0.34, shadeColor(tone, 1.24));
   }
   if (arena === 'hills' || arena === 'mesa') {
     // Roots.
@@ -348,12 +371,12 @@ export function paintSection(ctx: Ctx, arena: ArenaType, origin: number[]): void
       ctx.stroke();
     }
   }
-  // Buried things, each at its own depth and clear of the frame's foot.
+  // Buried things, each at its own depth and clear of the frame's foot. The first kind is the big find, and there is one of it.
   for (let i = 0; i < 6; i++) {
     const x = 70 + i * 132 + (hash01(i, 91) - 0.5) * 60;
-    const y = origin[clamp(Math.round(x), 0, WIDTH - 1)] + 46 + hash01(i, 92) * 44;
+    const y = origin[clamp(Math.round(x), 0, WIDTH - 1)] + 64 + hash01(i, 92) * 40;
     if (y > HEIGHT - 24 || (arena === 'bunker' && Math.abs(x - WIDTH / 2) < 50)) continue;
-    buried(ctx, arena, (i + (i > 2 ? 1 : 0)) % 3, x, y, hash01(i, 93) < 0.5 ? -1 : 1);
+    buried(ctx, arena, i === 0 ? 0 : 1 + (i % 2), x, y, hash01(i, 93) < 0.5 ? -1 : 1);
   }
   ctx.fillStyle = vertical(ctx, 330, HEIGHT, [[0, 'rgba(30, 12, 40, 0)'], [1, 'rgba(30, 12, 40, 0.34)']]);
   ctx.fillRect(0, 330, WIDTH, HEIGHT - 330);

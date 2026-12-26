@@ -74,7 +74,7 @@ import {
   type Ground,
   type StandPanel
 } from './stadium';
-import { captainReach, cup, CUP_SIZE, enlarge, FOOT, glovesOf, keeperReady, keeperStretch, PIX, portrait, takerBack, volley, winner, type DivePose, type Outfit, type TakerPose, type VolleyPose } from './figures';
+import { captainReach, cup, CUP_SIZE, FOOT, glovesOf, keeperReady, keeperStretch, portrait, takerBack, volley, winner, type DivePose, type Outfit, type TakerPose, type VolleyPose } from './figures';
 import { drawFlag, flyFlag } from './flags';
 import {
   ALL_TEAMS,
@@ -510,12 +510,18 @@ interface Actor {
   stride: number;
   /** Which way he is turned, in facings. */
   turn: number;
+  /** How far he is drawn from where he stands, to keep clear of a team-mate. */
+  asideX: number;
+  asideY: number;
   /** The last thing he did with the ball, and seconds since. */
   doing: 'kick' | 'header' | 'throwIn' | null;
   act: number;
   slid: number;
   strike: number;
 }
+
+/** How near two of a side are drawn before one steps aside, in pixels. */
+const CLEAR = 11;
 
 const newActor = (): Actor => ({
   seen: false,
@@ -527,6 +533,8 @@ const newActor = (): Actor => ({
   running: false,
   stride: 0,
   turn: 0,
+  asideX: 0,
+  asideY: 0,
   doing: null,
   act: 9,
   slid: 0,
@@ -551,7 +559,7 @@ function outfitFor(team: Team, kit: Kit, idx = 1): Outfit {
     { skin: PALETTE.skinPale, hair: PALETTE.hairGinger }
   ];
   const look = team.code === 'CMR' ? looks[2] : looks[idx % looks.length];
-  return { primary: kit.primary, trim: kit.trim, stripe: stripeFor(team, kit), number: 9 - (idx % 3), ...look }; // one digit is all a back has room for
+  return { primary: kit.primary, trim: kit.trim, stripe: stripeFor(team, kit), number: 9 + (idx % 3), ...look };
 }
 
 function keeperOutfit(kit: string): Outfit {
@@ -706,10 +714,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return panel;
   }
 
-  /** The ball beside a close-up, about `d` across and as coarse as the close-ups are. */
-  function bigBall(d: number, spin: number): HTMLCanvasElement {
-    const cells = Math.round(d / PIX);
-    return picture(`ball${cells}/${spin}`, () => enlarge(bakeBall(cells, spin)));
+  /** The ball beside a close-up, about `across` across. */
+  function bigBall(across: number, spin: number): HTMLCanvasElement {
+    const d = Math.round(across);
+    return picture(`ball${d}/${spin}`, () => bakeBall(d, spin));
   }
 
   /** A close-up with its feet at (x, y). */
@@ -819,8 +827,45 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         a.strike = p.strike;
       });
     }
+    stepAside(m, dt);
     thrower = m.phase === 'restart' && m.restart?.kind === 'throwIn' ? { side: m.restart.side, idx: m.restart.taker } : null;
     lastOwner = m.owner;
+  }
+
+  /**
+   * Two of a side whose paths cross are one shirt with four legs. The one who
+   * matters less is drawn stepping round the other: a picture only, eased in
+   * and out, and never the man on the ball or the one being played.
+   */
+  function stepAside(m: MatchState, dt: number): void {
+    const ease = Math.min(1, dt * 9);
+    for (const side of SIDES) {
+      const men = m.players[side];
+      const holds = (i: number) => i === 0 || (side === 0 && i === m.controlled) || (m.owner?.side === side && m.owner.idx === i);
+      men.forEach((p, i) => {
+        let x = 0;
+        let y = 0;
+        if (!holds(i)) {
+          men.forEach((q, j) => {
+            if (j === i) return;
+            const dx = p.x - q.x;
+            const dy = p.y - q.y;
+            const gap = Math.hypot(dx, dy * 0.8);
+            if (gap >= CLEAR) return;
+            // Dead level, the lower number goes left.
+            const way = gap > 0.5 ? dx / gap : i < j ? -1 : 1;
+            const share = holds(j) ? 1 : 0.5;
+            x += way * (CLEAR - gap) * share;
+            y += (gap > 0.5 ? dy / gap : 0) * (CLEAR - gap) * share;
+          });
+        }
+        const a = actors[side][i];
+        // Whoever has just taken the ball is back under it within a few frames.
+        const rate = holds(i) ? Math.min(1, dt * 30) : ease;
+        a.asideX += (clamp(x, -CLEAR, CLEAR) - a.asideX) * rate;
+        a.asideY += (clamp(y, -CLEAR, CLEAR) - a.asideY) * rate;
+      });
+    }
   }
 
   /** The picture for a man this frame. */
@@ -877,9 +922,48 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return [Math.round(x - at.x), Math.round(y - at.y)];
   }
 
+  /**
+   * Where a goal takes its scorers, in pixels from where the rules left them,
+   * and how each is running: the man who got it wheels away towards the nearer
+   * corner and the others chase him. The match stands still through all of it
+   * and puts everybody back for the kick-off, so this is the picture's alone.
+   */
+  function party(p: PlayerState, idx: number, side: Side, m: MatchState, scorer: Side | null): { x: number; y: number; f: Frame } | null {
+    if (scorer !== side || calm || idx === 0 || p.slide > 0 || p.down > 0) return null;
+    const hero = m.goals[m.goals.length - 1].scorer;
+    const lead = m.players[side][hero];
+    if (!lead || hero === 0) return null;
+    const out = lead.x < CENTRE_X ? -1 : 1;
+    const end = lead.y < CENTRE_Y ? 1 : -1;
+    /** The scorer's run after `t` seconds: a beat to see it go in, then away. */
+    const run = (t: number) => {
+      const far = Math.max(0, t - 0.12) * 74;
+      const x = clamp(lead.x + out * far * 0.92, 10, PITCH_W - 10);
+      return { x, y: lead.y + end * far * 0.4 };
+    };
+    const beat = (from: number, d: number) => Math.floor(from + (d / 36) * RUN_FRAMES) % RUN_FRAMES;
+    if (idx === hero) {
+      const at = run(goalClock);
+      const d = Math.hypot(at.x - p.x, at.y - p.y);
+      if (d < 1) return null;
+      return { x: at.x - p.x, y: at.y - p.y, f: { do: 'wheel', at: beat(0, Math.max(0, goalClock - 0.12) * 74), facing: 8 - out * 3 } };
+    }
+    // The rest see it a moment later, and pull up short of him rather than through him.
+    const to = run(1.2);
+    const slot = 13 + (idx % 3) * 5;
+    const dx = to.x - out * slot - p.x;
+    const dy = to.y + ((idx % 2) * 2 - 1) * (5 + (idx % 3) * 3) - p.y;
+    const all = Math.hypot(dx, dy);
+    const d = Math.min(all, Math.max(0, goalClock - 0.25 - hash01(idx, 71) * 0.2) * 82);
+    if (all < 6 || d >= all || d <= 0) return d > 0 && all >= 6 ? { x: dx, y: dy, f: { do: 'cheer', at: Math.floor(animClock * 7 + idx) % 3, facing: 8 } } : null;
+    const facing = Math.round((Math.atan2(dx, -dy) / (Math.PI * 2)) * FACINGS + FACINGS) % FACINGS;
+    return { x: (dx / all) * d, y: (dy / all) * d, f: { do: idx % 2 ? 'wheel' : 'run', at: beat(idx * 3, d), facing } };
+  }
+
   function drawPlayer(p: PlayerState, side: Side, idx: number, m: MatchState, sheets: KitSheet[], scorer: Side | null): void {
     const a = actors[side][idx];
-    const [sx, sy] = onScreen(p.x, p.y, a.v > 25);
+    const glee = party(p, idx, side, m, scorer);
+    const [sx, sy] = onScreen(p.x + (glee?.x ?? a.asideX), p.y + (glee?.y ?? a.asideY), a.v > 25);
     if (sx < -30 || sx > VIEW_W + 30 || sy < -16 || sy > VIEW_H + 44) return;
     const sheet = idx === 0 ? sprites.keeper(KEEPER_KITS[side]) : sheets[side];
     const look = lookFor(m.teams[side].code, idx);
@@ -894,7 +978,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       put(sheet, look, 1, { do: east === (facing === 0) ? 'dive' : 'diveLeft', at, facing }, sx, sy);
       return;
     }
-    const f = frameFor(p, idx, side, m, scorer);
+    const f = glee?.f ?? frameFor(p, idx, side, m, scorer);
     if (f.do === 'slide' && layer === 'men') {
       // Turf thrown up behind the heels.
       for (let i = 0; i < 8; i++) {
@@ -1021,8 +1105,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   /** The ring on the turf round the man under the stick. */
   function drawRing(m: MatchState, cue: ACue): void {
     const p = m.players[0][m.controlled];
+    const a = actors[0][m.controlled];
     if (!p) return;
-    const [sx, sy] = onScreen(p.x, p.y, actors[0][m.controlled].v > 25);
+    const [sx, sy] = onScreen(p.x + a.asideX, p.y + a.asideY, a.v > 25);
     const ring = sprites.ring(cue);
     ctx.drawImage(ring, sx - Math.floor(ring.width / 2), sy - Math.floor(ring.height / 2));
   }
@@ -1031,7 +1116,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function drawPointer(m: MatchState, cue: ACue): void {
     if (m.phase === 'goal' || m.phase === 'over') return;
     const p = m.players[0][m.controlled];
-    const [sx, sy] = onScreen(p.x, p.y, actors[0][m.controlled].v > 25);
+    const a = actors[0][m.controlled];
+    const [sx, sy] = onScreen(p.x + a.asideX, p.y + a.asideY, a.v > 25);
     const mark = sprites.pointer(cue);
     // It drops onto a man just switched to and rides a little high until the
     // auto-switcher may take him away again, when it settles.
@@ -1112,6 +1198,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
     drawRadar(m);
 
+    if (view.attract) {
+      drawAttractPrompt(cx);
+      return;
+    }
     drawText(ctx, text.score, HUD_X + 9, 182, { color: PALETTE.hudLabel });
     drawTextRight(ctx, String(view.runScore), FB_W - 7, 191, { color: PALETTE.white });
     drawText(ctx, text.best, HUD_X + 9, 202, { color: PALETTE.hudLabel });
@@ -1246,7 +1336,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (const side of SIDES) {
       for (let idx = 0; idx < TEAM_SIZE; idx++) {
         const p = m.players[side][idx];
-        order.push({ y: p.y, draw: () => drawPlayer(p, side, idx, m, sheets, scorer) });
+        order.push({ y: p.y + (party(p, idx, side, m, scorer)?.y ?? actors[side][idx].asideY), draw: () => drawPlayer(p, side, idx, m, sheets, scorer) });
       }
     }
     if (net !== 'top') order.push({ y: (placeBall(m)?.y ?? 0) + 0.5, draw: () => drawBall(m) });
@@ -1264,26 +1354,31 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // Clear of the ball for anything about to be played.
     const live = m.phase === 'kickoff' || m.phase === 'restart';
     const top = !live || view.banner !== undefined ? 92 : camera.y < CENTRE_Y - VIEW_H ? 152 : 34;
-    if (banner) bannerWord(banner, VIEW_W / 2, top);
-    if (view.attract) drawAttractPrompt();
+    // A goal is the scorer's: the word stands at whichever end of the frame he is not.
+    const lead = scorer === null ? null : m.players[scorer][m.goals[m.goals.length - 1].scorer];
+    const clear = lead ? (lead.y < CENTRE_Y ? 186 : 34) : top;
+    if (banner) bannerWord(banner, VIEW_W / 2, view.banner === undefined ? clear : top);
     ctx.restore();
 
     drawHud(m, view, cue);
   }
 
   /**
-   * The cabinet asking for a player, over its own demo. A strip rather than
-   * bare text: a one-pixel font on mown grass is unreadable, and the panel is
-   * the same opaque `hudPanel` the HUD column uses, so it reads as chrome.
+   * The cabinet asking for a player, over its own demo. It takes the place of
+   * the score in the panel, which a demo has none of, and leaves the football
+   * clear to be watched.
    */
-  function drawAttractPrompt(): void {
-    const w = textWidth(text.attract) + 12;
-    const x = Math.round((VIEW_W - w) / 2);
-    const y = VIEW_H - 26;
-    plate(x, y, w, 15);
+  function drawAttractPrompt(cx: number): void {
+    const lines: string[] = [];
+    for (const word of text.attract.split(' ')) {
+      const joined = lines.length ? `${lines[lines.length - 1]} ${word}` : word;
+      if (lines.length && textWidth(joined) <= 54) lines[lines.length - 1] = joined;
+      else lines.push(word);
+    }
     // 1.5 Hz, the arcade's own beacon cadence, between two colours as on the title.
     const color = calm || blink(animClock) ? PALETTE.hudText : PALETTE.gold;
-    drawTextCentred(ctx, text.attract, VIEW_W / 2, y + 4, { color });
+    const top = 201 - Math.round((lines.length * 10 - 3) / 2);
+    lines.forEach((line, i) => drawTextCentred(ctx, line, cx, top + i * 10, { color }));
   }
 
   /** A dark plate with a light rule, for words that go over a picture. */
@@ -1410,19 +1505,27 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   /** The name of the cabinet, thick, tilted into a block and striped. */
   function wordmark(): HTMLCanvasElement {
     const scale = 5;
-    // A slashed zero is right for a clock and wrong for a name this size.
-    const name = text.wordmark.replace(/0/g, 'O');
-    const w = textWidth(name, scale);
+    // A slashed zero is right for a clock and wrong for a name this size, and a
+    // font of equal cells leaves a hole a letter wide either side of an apostrophe.
+    const parts: [string, number][] = [];
+    let w = 0;
+    for (const [part, back, on] of [['CALCIO', 0, 6], ["'", 1.4, 2.6], ['9O', 0, 2]] as const) {
+      parts.push([part, w - back * scale]);
+      w += on * (part === "'" ? 1 : 6) * scale;
+    }
+    w -= scale;
+    const lay = (c: CanvasRenderingContext2D, x: number, y: number, opts: { scale: number; color: string; outline?: string }) =>
+      parts.forEach(([part, dx]) => drawText(c, part, x + dx, y, opts));
     return picture('wordmark', () =>
       bake(w + 12, 7 * scale + 12, c => {
         for (let i = 6; i > 0; i--) {
-          drawText(c, name, 2 + i, 2 + i, {
+          lay(c, 2 + i, 2 + i, {
             scale,
             color: i > 4 ? PALETTE.black : PALETTE.boardNavy,
             outline: i > 4 ? PALETTE.black : PALETTE.boardNavy
           });
         }
-        drawText(c, name, 2, 2, { scale, color: PALETTE.white, outline: PALETTE.white });
+        lay(c, 2, 2, { scale, color: PALETTE.white, outline: PALETTE.white });
         // One pass per stripe, each clipped to its band, so the green, white
         // and red run through the letterforms rather than behind them.
         const stripes: ReadonlyArray<readonly [number, number, string]> = [
@@ -1437,7 +1540,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
           c.beginPath();
           c.rect(0, 2 + offset, w + 12, height);
           c.clip();
-          drawText(c, name, 2, 2, { scale, color: colour });
+          lay(c, 2, 2, { scale, color: colour });
           c.restore();
         }
       })
@@ -1540,7 +1643,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       for (let i = 1; i < 9; i++) {
         const u = sent - i * 0.03;
         if (u <= 0) continue;
-        const size = Math.max(1, 6 - Math.floor(i / 2)) * PIX;
+        const size = Math.max(2, 12 - i);
         const { x, y } = path(u);
         fill(ctx, x - size / 2, y - size / 2, size, size, i < 3 ? PALETTE.goldLight : i < 6 ? PALETTE.gold : PALETTE.menuBarLight);
       }
@@ -1582,9 +1685,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   function shadowOf(w: number): HTMLCanvasElement {
     return picture(`shade${w}`, () =>
       bake(w, 8, c => {
-        for (let y = 0; y < 8; y += PIX) {
-          const half = Math.round(((w / 2) * Math.sqrt(1 - ((y - 3) / 4) ** 2)) / PIX) * PIX;
-          fill(c, w / 2 - half, y, half * 2, PIX, PALETTE.grassShade);
+        for (let y = 0; y < 8; y++) {
+          const half = Math.round((w / 2) * Math.sqrt(1 - ((y - 3.5) / 4) ** 2));
+          fill(c, w / 2 - half, y, half * 2, 1, PALETTE.grassShade);
         }
       })
     );
@@ -1725,7 +1828,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     fill(ctx, x + 6, y + 63, 40, 14, PALETTE.grass);
     frame(ctx, x + 6, y + 21, 40, 56, 1, PALETTE.black);
     drawFlag(ctx, team.code, x + 4, y + 2, 18, 12);
-    ctx.drawImage(picture(`sitting${team.code}`, () => portrait(outfitFor(team, team, ALL_TEAMS.indexOf(team)), 38, 54)), x + 7, y + 22);
+    ctx.drawImage(picture(`sitting${team.code}`, () => portrait(outfitFor(team, team, ALL_TEAMS.indexOf(team)), 38, 54, ALL_TEAMS.indexOf(team))), x + 7, y + 22);
     const values = [team.speed, team.skill, team.defence, team.keeper];
     for (let i = 0; i < 4; i++) {
       const ry = y + 24 + i * 13;
@@ -2045,7 +2148,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const ball = bigBall(size, Math.floor(since * 24) % BALL_SPINS);
     ctx.drawImage(ball, Math.round(bx - ball.width / 2), Math.round(by - ball.height / 2));
     ctx.drawImage(shadowOf(52), Math.round(takerAt) + 8, 212);
-    stand(taker, takerAt + 34, 217 - bob * PIX);
+    stand(taker, takerAt + 34, 217 - bob);
 
     // Power bar down the left, and the shrinking dive timer while defending.
     const gauge = (x: number, level: number, colour: string, tip: string) => {
@@ -2249,7 +2352,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const lift = beat(6);
     ctx.drawImage(shadowOf(52), cx - 26, 139);
     stand(captain, cx, 145 - lift);
-    ctx.drawImage(picture(`cup${team.code}`, () => cup(team.primary)), cx - CUP_SIZE.w / 2, 145 - lift - captainReach() - CUP_SIZE.h - 2);
+    ctx.drawImage(picture(`cup${team.code}`, () => cup(team.primary)), cx - CUP_SIZE.w / 2, 145 - lift - captainReach() - CUP_SIZE.h + 4);
     confetti(clock, 90);
 
     bannerWord(text.champions, cx, 146);

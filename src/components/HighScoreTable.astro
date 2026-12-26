@@ -122,8 +122,9 @@ const t = useTranslations(lang);
   }
 
   .hs-panel .hs-input {
-    width: 5.5ch;
-    padding: 0.35rem 0.5rem;
+    /* Three letters and their spacing at 1.4rem; the extra on the left answers the space after the last. */
+    width: 6.2rem;
+    padding: 0.35rem 0.5rem 0.35rem calc(0.5rem + 0.35em);
     font-family: inherit;
     font-size: 1.4rem;
     font-weight: 700;

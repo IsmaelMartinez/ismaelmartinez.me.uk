@@ -272,6 +272,20 @@ const tools = [
     color: var(--color-accent);
   }
 
+  /* The town comes down to a point in the middle of the picture, so notices
+     stand in the open sea of the corner and not across its south side. */
+  @media (min-width: 700px) {
+    .game-area :global(.toast-area) {
+      right: 60%;
+      align-items: flex-start;
+    }
+
+    .game-area :global(.toast-area .toast) {
+      border-radius: 0.9rem;
+      text-align: left;
+    }
+  }
+
   .canvas-scroll {
     perspective: 1200px;
   }

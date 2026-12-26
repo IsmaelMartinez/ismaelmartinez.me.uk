@@ -7,10 +7,10 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createScene } from '../../src/games/tanks/scene';
-import { drawBlast, drawEmbers, drawPlume, drawShell, drawTank, drawTrail } from '../../src/games/tanks/art';
+import { drawEmbers, drawGlare, drawPlume, drawShell, drawTank, drawTrail } from '../../src/games/tanks/art';
 import { createMatch, fire, startRound, tickMatch } from '../../src/games/tanks/match';
 import type { ArenaType } from '../../src/games/tanks/terrain';
-import { seededRng } from '../../src/games/engine';
+import { drawBlast, seededRng } from '../../src/games/engine';
 import { installCanvasContext, installJsdomShims, stubContext } from './dom-helpers';
 
 let restore: () => void;
@@ -49,7 +49,8 @@ describe('Tank Duel scenery', () => {
           drawShell(ctx, shot);
         }
         for (const b of match.blasts) {
-          drawBlast(ctx, b.x, b.y, b.radius, b.t);
+          drawGlare(ctx, b.x, b.y, b.radius, b.t);
+          drawBlast(ctx, b.x, b.y, b.radius, b.t, 3);
           drawPlume(ctx, b.x, b.y, b.radius, b.t, match.wind);
           drawEmbers(ctx, match.ground, b.x, b.radius, b.t);
         }

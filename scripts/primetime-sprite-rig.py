@@ -841,7 +841,8 @@ for i, w in enumerate(COBRA_TAIL): add(f'COBRA_T{i}', cobra_seg('ab'[i % 2], w, 
 add('COBRA_HEAD', cobra_head())
 
 # ------------------------------------------------------------ prizes and gear
-MATS['note'] = ['#0c4a24', '#1c7a3a', '#38a858', '#74d084', '#d0f4c4']
+# Paper money, paler than any clubber's green, or on a busy floor the prize reads as one more of them.
+MATS['note'] = ['#2c5a48', '#64a486', '#aadcb8', '#d8f4d4', '#ffffff']
 MATS['blue'] = ['#101c5c', '#1c3498', '#2c54d4', '#5c88f4', '#b4ccff']
 MATS['pink'] = ['#5c0c3c', '#981c60', '#d83c88', '#f880b4', '#ffd0e4']
 MATS['amber'] = ['#6a2c04', '#a84c08', '#e87c18', '#ffa848', '#ffdca0']
@@ -1159,6 +1160,8 @@ export const GRUNT_KITS: { suit: Tones; skin: Tones }[] = [
 /** Heads to a studio: bald, cropped (the crown's dark, mid and light) and a mohawk (its two colours), one row a kit. */
 export const GRUNT_LOOKS = 3;
 const CROPS: [string, string, string][] = [['#2a1420', '#4a2434', '#74404c'], ['#5c1430', '#94244c', '#d04470'], ['#14304c', '#20507c', '#3c7cb0']];
+/** The suit of each look: the kit's own, a worn dark one and a sun-bleached one, so a pack of them is men and not a mass. */
+const suitOf = (suit: Tones, look: number): readonly string[] => (look === 1 ? [suit[0], ...suit.slice(0, 4)] : look === 2 ? [...suit.slice(1), suit[4]] : suit);
 const CRESTS: [string, string][] = [['#c03018', '#ff7a2c'], ['#d8a010', '#fff06c'], ['#0c94a0', '#5cf4ec']];""")
     w("const GRUNT_FRAMES: Record<Heading, SpriteDef[]> = {")
     for v in HEADINGS: w(f"  {v}: [" + ", ".join(ts_def(enc[f'GRUNT_{v}_{f}'], '    ') for f in range(STRIDE)) + "],")
@@ -1170,7 +1173,7 @@ export function gruntSprite(kit: number, heading: Heading, frame: number, look =
   const base = GRUNT_FRAMES[heading][frame];
   const palette = { ...base.palette };
   const dye = (letters: string, colours: readonly string[]) => letters.split('').forEach((c, i) => c in palette && (palette[c] = colours[i]));
-  dye('abcde', k.suit);
+  dye('abcde', suitOf(k.suit, look));
   dye('fghij', k.skin);
   dye('lmn', look === 1 ? CROPS[n] : k.skin.slice(1, 4));
   dye('pqrs', look === 2 ? ['#120a16', CRESTS[n][0], ...CRESTS[n]] : ['transparent', '#120a16', ...k.skin.slice(2, 4)]);

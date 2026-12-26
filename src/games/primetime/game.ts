@@ -623,6 +623,7 @@ export function initPrimeTimeGame(): void {
     shadeFor(theme);
     const setClock = still ? 0 : clock;
     const cheering = cheer > 0 || run.phase === 'dome';
+    const wallTaken = run.phase === 'dome' || run.boss !== null;
     floor.draw(ctx);
     if (!onMap) {
       drawFloorLights(ctx, setClock, theme, floor.glow);
@@ -637,9 +638,8 @@ export function initPrimeTimeGame(): void {
       drawDoorContents(ctx, run);
       // Confetti that is down lies under everyone's feet.
       if (confettiT >= 0) drawConfetti(ctx, still ? 60 : confettiT, confettiCount);
-      // The host's sign hangs behind the fight: a panel over the middle of the
-      // floor would hide the crowd it is shouting about.
-      drawBanner(ctx, banner.text, banner.life, banner.colour, undefined, still ? 1 : banner.age, setClock);
+      // With a boss's bar or the dome's own board along the wall, the host's sign hangs behind the fight instead.
+      if (wallTaken) drawBanner(ctx, banner.text, banner.life, banner.colour, CANVAS_H / 2 - 100, still ? 1 : banner.age, setClock);
       drawItems(ctx, run.items, clock, setClock);
       drawShock(ctx, shock);
       pops.draw(ctx, 'under');
@@ -667,6 +667,8 @@ export function initPrimeTimeGame(): void {
     drawCameras(ctx, setClock, still ? { x: CANVAS_W / 2, y: CANVAS_H / 2 } : run.player);
     if (onMap) drawMap(ctx, run, { studio: strings.studio, dome: strings.dome }, theme, !still);
     else {
+      // Otherwise it hangs on the back wall over the marquee, clear of the floor.
+      if (!wallTaken) drawBanner(ctx, banner.text, banner.life, banner.colour, 20, still ? 1 : banner.age, setClock);
       drawFloaters(ctx, fx, run.player);
       drawBossBar(ctx, run);
       if (run.phase === 'dome') drawDomeHud(ctx, run, { studio: strings.studio, dome: strings.dome });

@@ -42,8 +42,6 @@ export interface StudioTheme {
   frame: Ramp;
   /** The bulbs: unlit, lit, and the glow round a lit one. */
   bulbs: readonly [string, string, string];
-  /** What is painted in the middle of the floor. */
-  mark: string;
   /** Text accents: the banners and the map title. */
   trim: string;
   /** The dark behind everything, and the gap a shaken frame opens. */
@@ -74,7 +72,6 @@ export const THEMES: readonly StudioTheme[] = [
     trimWall: ramp('#14205c', '#27409c', '#4a70dc', '#8cb0ff', '#dce8ff'),
     frame: STEEL,
     bulbs: ['#a8641a', '#fff6c0', '#ffc83c'],
-    mark: '1',
     trim: '#ffe066',
     dark: '#1a0c30',
     shade: '#1a3a78'
@@ -93,7 +90,6 @@ export const THEMES: readonly StudioTheme[] = [
     trimWall: GOLD,
     frame: GOLD,
     bulbs: ['#9a4a10', '#fff8d0', '#ffb42c'],
-    mark: '2',
     trim: '#ffd34a',
     dark: '#1c0418',
     shade: '#3c1a6c'
@@ -112,7 +108,6 @@ export const THEMES: readonly StudioTheme[] = [
     trimWall: ramp('#083c4c', '#107c84', '#30c4b8', '#8cf4dc', '#e4fff6'),
     frame: STEEL,
     bulbs: ['#147860', '#eafff6', '#4cf0b4'],
-    mark: '3',
     trim: '#b8ffe2',
     dark: '#0c0a30',
     shade: '#0c4450'
@@ -131,7 +126,6 @@ export const DOME_THEME: StudioTheme = {
   trimWall: RED,
   frame: GOLD,
   bulbs: ['#b03040', '#ffffff', '#ff8aa0'],
-  mark: '$',
   trim: '#ffe066',
   dark: '#2c0a10',
   shade: '#7a4210'
@@ -360,7 +354,7 @@ function* domeFloor(p: Plate): Generator<undefined, void> {
   }
 }
 
-/** What a working studio leaves on any floor: vents, scuffs and the ghosts of old tape marks. */
+/** What a working studio leaves on any floor: vents and scuffs. */
 function dressFloor(p: Plate): void {
   for (const sx of [-1, 1])
     for (const sy of [-1, 1]) {
@@ -383,11 +377,6 @@ function dressFloor(p: Plate): void {
       const py = Math.round(y + Math.sin(a) * k + Math.cos(a) * bow * Math.sin((k / len) * Math.PI));
       if (hash01(i * 40 + k, 56) < 0.8) p.light(px, py, 1, 1, -0.75);
     }
-  }
-  // Three actors' marks, rubbed down to a paler patch of the floor itself.
-  for (const [x, y] of [[-196, -52], [148, 88], [214, -78]]) {
-    p.light(CX + x, CY + y, 9, 2, 0.9);
-    p.light(CX + x + 3, CY + y + 2, 3, 5, 0.9);
   }
 }
 
@@ -441,15 +430,14 @@ function runway(p: Plate, side: Side): void {
         : k === 0 ? 1.4 : k === 1 ? 5 : k < 4 ? 3.8 : 3;
       put(u, v, RUN, l + depth(u));
     }
-  // A lip where it meets the floor, then the arcade's lit bar just past it.
+  // A lip where it meets the floor.
   for (let v = -HALF - 5; v < HALF + 5; v++) {
     for (let k = 0; k < 4; k++) put(end + k, v, STL, [5.6, 4, 2.6, 0.8][side === 's' || side === 'e' ? 3 - k : k]);
   }
-  for (let v = -20; v < 20; v++) for (let k = 0; k < 5; k++) put(end + 8 + k, v, k === 0 || k === 4 || v === -20 || v === 19 ? DRK : RDD, k === 0 || k === 4 ? 1 : k === 1 ? 5 : 3.6);
 }
 
-/** The plate in the middle of the floor: a steel octagon, a red channel of bulbs, four arrows and the studio's number. */
-function emblem(p: Plate, theme: StudioTheme): void {
+/** The plate in the middle of the floor: a steel octagon, a red channel of bulbs and four arrows. */
+function emblem(p: Plate): void {
   const box = [CX - 76, CY - 76, 152, 152] as const;
   const slope = (x: number, y: number) => (x + y - CX - CY < 0 ? 1 : -1);
   p.light(box[0], box[1], box[2], box[3], (x, y) => (octagon(EMBLEM_R + 3)(x - 3, y - 4) ? -1.4 : 0));
@@ -470,12 +458,6 @@ function emblem(p: Plate, theme: StudioTheme): void {
     for (const [grow, m, l] of [[2, DRK, 0.6], [0, RDD, 3.4]] as const)
       p.poly([at(46 + grow * 1.4, 0), at(26 - grow, 17 + grow * 1.6), at(31 - grow * 0.8, 0), at(26 - grow, -17 - grow * 1.6)], m, l === 3.4 ? (x, y) => 3.4 + (x + y < CX + CY ? 0.7 : -0.5) : l);
   }
-  // The studio's number, cut into the plate near its rim where nobody stands on it for long: a dark cut with one lit edge.
-  const s = letterBits(theme.mark);
-  const x0 = Math.round(CX + 30 - s.w / 2);
-  const y0 = Math.round(CY + 29 - s.mid);
-  for (const [d, l] of [[1, 6], [0, 2.2]] as const)
-    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (s.bits[y * s.w + x]) p.set(x0 + x + d, y0 + y + d, PAP, l);
 }
 
 // --- Walls ----------------------------------------------------------------------
@@ -765,7 +747,7 @@ export function* bakeSet(theme: StudioTheme): Generator<undefined, StudioSet | n
     else p.light(side === 'w' ? 0 : x - len + 4, y - HALF - 4, len, RUNWAY_W + 14, -1);
     runway(p, side);
   }
-  emblem(p, theme);
+  emblem(p);
   yield;
   // The walls are painted straight across the doorways, then the stairs are put back.
   const doorway = new Map<number, [number, number]>();

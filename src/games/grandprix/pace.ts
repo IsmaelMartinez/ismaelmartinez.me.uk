@@ -8,10 +8,12 @@ export function lapClock(t: Track, trace: readonly number[]): (s: number) => num
   const at = new Float64Array(n);
   const here: Place = { i: 0, s: 0, d: 0 };
   let was = 0;
+  let gone = 0;
   for (let k = 0; k < n; k++) {
     locate(t, trace[k * 4], trace[k * 4 + 2], here.i, here);
-    // Never backwards: a spin stands still on the clock.
-    at[k] = Math.max(k ? at[k - 1] : 0, (k ? at[k - 1] : 0) + gapTo(was, here.s, t.length));
+    gone += gapTo(was, here.s, t.length);
+    // Never backwards: ground lost in a spin stands still on the clock until it is made up.
+    at[k] = Math.max(k ? at[k - 1] : 0, gone);
     was = here.s;
   }
   return s => {

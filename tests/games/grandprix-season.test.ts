@@ -137,6 +137,16 @@ describe('the lap against the clock', () => {
     const at = lapClock(monza, trace);
     for (const s of [100, 1500, 4000, monza.length - 100]) expect(Math.abs(at(s) - s / 50)).toBeLessThan(0.15);
   });
+  it('does not count ground twice when a spin rolled the car back over it', () => {
+    const trace: number[] = [];
+    for (const s of [0, 30, 60, 90, 70, 80, 90, 110, 140]) {
+      const i = s / DS;
+      trace.push(monza.x[i], monza.y[i], monza.z[i], 0);
+    }
+    const at = lapClock(monza, trace);
+    expect(at(100)).toBeCloseTo(6.5 * TRACE_STEP, 1);
+    expect(at(125)).toBeCloseTo(7.5 * TRACE_STEP, 1);
+  });
   it('divides a lap into sectors that add up', () => {
     const v = speedProfile(monza, specFor('albion', false));
     const shares = sectorShares(monza, v);

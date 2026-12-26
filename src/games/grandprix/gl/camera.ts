@@ -213,7 +213,8 @@ export function createRig(): Rig {
       return cut;
     },
     salute(t, c, u, dt) {
-      const cut = fresh || !saluting;
+      // Not `fresh`, which the cut itself sets again: every frame would be a cut.
+      const cut = !saluting;
       saluting = true;
       const along = Math.atan2(t.tz[c.place.i], t.tx[c.place.i]);
       // The road's heading and not the car's, which twitches; and the wall's side is never crossed.

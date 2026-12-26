@@ -268,8 +268,9 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const alongF = Math.atan2(b.vy + NOSE * b.r, over);
   const alongR = Math.atan2(b.vy - TAIL * b.r, over);
   const held = Math.sign(b.steer) * (slipFor(Math.min(1, Math.abs(b.steer)) * f.front, soft) + Math.max(0, Math.abs(b.steer) - 0.92) * 2.5) * peak;
-  b.wheel = clamp((f.help ? 0.98 : 0.94) * alongF + held, -LOCK, LOCK);
-  const sF = (alongF - b.wheel) / peak;
+  // Rolling backwards, the same lock turns the car the other way.
+  b.wheel = clamp((f.help ? 0.98 : 0.94) * alongF * way + held, -LOCK, LOCK);
+  const sF = (alongF - b.wheel * way) / peak;
   const sR = alongR / peakR;
   const fyF = -tyreCurve(sF, soft) * holdF * usedF;
   const fyR = -tyreCurve(sR, soft) * holdR * usedR;

@@ -15,7 +15,7 @@ const angle = (b: Body): number => Math.abs(Math.atan2(b.vy, b.vx) * (180 / Math
 function drive(from: { v: number; wet?: boolean; ground?: Partial<Footing> }, hands: (t: number) => Partial<DriveInput>, seconds: number): { b: Body; worst: number } {
   const b = newBody();
   b.vx = from.v;
-  b.gear = Math.min(6, Math.ceil(from.v / 14));
+  b.gear = Math.min(6, Math.ceil(Math.abs(from.v) / 14));
   const f = Object.assign(newFooting(), { wet: from.wet ? 1 : 0 }, from.ground);
   const spec = scaleSpec(BASE, 1, from.wet ? WET_GRIP : 1);
   let worst = 0;
@@ -66,6 +66,15 @@ describe('the car on its tyres', () => {
     const pulled = (v: number): number => drive({ v, ground: { mud: [0, 3, 0, 3] } }, () => ({}), DT).b.r;
     expect(pulled(45)).toBeGreaterThan(0);
     expect(pulled(-45)).toBeCloseTo(-pulled(45), 6);
+  });
+
+  it('steers the other way rolling backwards, with its engine still turning', () => {
+    for (const v of [4, 12, 20]) {
+      const turn = (way: number): Body => drive({ v: way * v }, () => ({ steer: 1 }), 0.3).b;
+      expect(turn(1).r).toBeGreaterThan(0.1);
+      expect(turn(-1).r).toBeLessThan(-0.1);
+      expect(Number.isFinite(turn(-1).rpm)).toBe(true);
+    }
   });
 
   it('can be driven over wet grass with the help on', () => {

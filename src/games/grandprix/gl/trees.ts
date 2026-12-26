@@ -11,6 +11,7 @@ import spraysUrl from '../assets/sprays.webp?url';
 import spraysNUrl from '../assets/sprays-n.webp?url';
 import barkUrl from '../assets/bark.webp?url';
 import { loadPack, type Packed } from './pack';
+import { squash } from './squash';
 import type { Surfaces } from './materials';
 import type { SkyRig } from './sky';
 import type { TreeKind } from '../circuits';
@@ -28,14 +29,14 @@ export interface TreeKit {
 
 export async function loadTrees(): Promise<TreeKit> {
   const loader = new THREE.TextureLoader();
-  const tex = async (url: string, srgb: boolean): Promise<THREE.Texture> => {
+  const tex = async (url: string, srgb: boolean, cover = false): Promise<THREE.Texture> => {
     const t = await loader.loadAsync(url);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
-    return t;
+    return squash(t, cover ? 'cover' : 'colour');
   };
   const [{ head, data }, sprays, spraysN, bark] = await Promise.all([
-    loadPack<{ trees: TreeKit['trees'] }>(binUrl), tex(spraysUrl, true), tex(spraysNUrl, false), tex(barkUrl, true)
+    loadPack<{ trees: TreeKit['trees'] }>(binUrl), tex(spraysUrl, true, true), tex(spraysNUrl, false), tex(barkUrl, true)
   ]);
   bark.wrapT = THREE.RepeatWrapping;
   return { trees: head.trees, data, sprays, spraysN, bark };

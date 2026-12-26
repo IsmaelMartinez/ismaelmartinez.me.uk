@@ -5,6 +5,7 @@
  * lower half with the nose to the right.
  */
 import * as THREE from 'three';
+import { squash } from './squash';
 import type { Team } from '../teams';
 
 const FONT = 'italic 900 100px "Arial Black", "Helvetica Neue", Impact, sans-serif';
@@ -161,7 +162,7 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
   t.flipY = false;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
-  return t;
+  return squash(t);
 }
 
 const podColour = (t: Team): string => (t.livery === 'split' || t.livery === 'band' ? t.second : t.base);

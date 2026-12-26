@@ -24,6 +24,7 @@ import { quay, yacht } from './harbour';
 import { createSward } from './sward';
 import { buildTunnel } from './tunnel';
 import { buildPitLane, createPitSigns } from './pitlane';
+import { squash } from './squash';
 
 export interface World {
   scene: THREE.Group;
@@ -500,8 +501,12 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     shore: shoreMap(drawn, fx, fz, (a, b) => levelAt(x0 + (a * GRID) / 2, z0 + (b * GRID) / 2)), shoreBox: new THREE.Vector4(x0, z0, 2 / GRID, 0), quay: { value: null }, quayBox: { value: new THREE.Vector4() } };
   map.texture.flipY = false;
   map.texture.anisotropy = 4;
-  const boardsTex = createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`);
-  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, createPitSigns(), createFence());
+  const lettered = (tex: THREE.Texture): THREE.Texture => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return squash(tex);
+  };
+  const boardsTex = lettered(createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`));
+  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, lettered(createPitSigns()), createFence());
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, cast = false, receive = true): THREE.Mesh => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.castShadow = cast;
@@ -1639,7 +1644,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
     for (const bed of beds.values()) add(sprout(quad, bed), mats.tufts, false, true);
   }
-  map.texture.needsUpdate = true;
+  squash(map.texture, 'apart');
 
   const spot: Place = { i: 0, s: 0, d: 0 };
   const sward = quality.sward && !street ? createSward(mats.sward, mats.focus, quality.sward, (x, z) => {

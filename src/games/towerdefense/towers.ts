@@ -103,8 +103,8 @@ export function acquireTarget(tower: Tower, enemies: Enemy[], route: number[]): 
 }
 
 export type CombatEvent =
-  | { type: 'shot'; kind: TowerKind; from: number; target: number; tx: number; ty: number }
-  | { type: 'kill'; kind: EnemyKind; id: number; bounty: number; x: number; y: number };
+  | { type: 'shot'; kind: TowerKind; from: number; tx: number; ty: number }
+  | { type: 'kill'; kind: EnemyKind; bounty: number; x: number; y: number };
 
 /** Applies one hit, respecting armour; a landed hit always costs at least 1 hp. */
 function applyDamage(enemy: Enemy, damage: number, events: CombatEvent[], route: number[]): void {
@@ -113,7 +113,7 @@ function applyDamage(enemy: Enemy, damage: number, events: CombatEvent[], route:
   if (enemy.hp <= 0) {
     enemy.alive = false;
     const pos = routePosition(route, enemy.progress);
-    events.push({ type: 'kill', kind: enemy.kind, id: enemy.id, bounty: def.bounty, x: pos.x, y: pos.y });
+    events.push({ type: 'kill', kind: enemy.kind, bounty: def.bounty, x: pos.x, y: pos.y });
   }
 }
 
@@ -136,7 +136,7 @@ export function stepTowers(
     tower.cooldown = towerCooldown(tower);
     const def = TOWERS[tower.kind];
     const pos = routePosition(route, target.progress);
-    events.push({ type: 'shot', kind: tower.kind, from: tower.tile, target: target.id, tx: pos.x, ty: pos.y });
+    events.push({ type: 'shot', kind: tower.kind, from: tower.tile, tx: pos.x, ty: pos.y });
     if (def.slow > 0) target.slow = Math.max(target.slow, def.slow);
     applyDamage(target, towerDamage(tower), events, route);
     if (def.splash > 0) {

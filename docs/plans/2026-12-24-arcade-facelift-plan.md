@@ -116,3 +116,10 @@ Each cabinet was played afresh on the merged build, with seeds the first round h
 - **Line Hold:** late waves walked as one heap. Marchers keep to three files and are drawn nearest last. The road is one tile wide, so a wave of twenty is still a crowd.
 
 Scores, seeds and outcomes were compared before and after with the same scripted play and did not move.
+
+## Third round, 2026-12-25: the owner's verdict
+
+- **Line Hold went back.** The owner found the previous style much better, so its art, page and tests are the pre-facelift ones, and the second round's marcher files went with it. The section above is kept as a record, not as something still to do.
+- **CALCIO '90:** the large figures (title, penalties, celebrations, winners) had small heads, wide blocks for bodies and short legs. They are redrawn on one shared skeleton six heads tall. The players on the pitch were good and are untouched.
+- **PRIME TIME:** every figure was built from shaded ellipses and looked inflated. The sprite rig now draws straight-edged planes in flat tones with an ink outline, and the audience is drawn in whole pixels to match.
+- **HOTFIX:** the ground between the buildings was mostly blank. It has wheel tracks, lane arrows, bus stops, paid bays, drains, cracks, tactile paving, chalk, leaves, picnics, mosaics and dock numbers; the cars have trim and luggage; people have dogs, shopping, phones and coffee; and there are pigeons, ducks, butterflies, blown leaves and a cable car.

@@ -1,0 +1,101 @@
+/**
+ * Everything loaded from disk, once. Vite turns each `?url` import into a
+ * hashed file, so the assets only exist in a build whose pages use them.
+ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import carUrl from '../assets/car.glb?url';
+import groundUrl from '../assets/ground.webp?url';
+import groundNUrl from '../assets/ground-n.webp?url';
+import treesUrl from '../assets/trees.webp?url';
+import treesNUrl from '../assets/trees-n.webp?url';
+import facadesUrl from '../assets/facades.webp?url';
+import crowdUrl from '../assets/crowd.webp?url';
+import dayUrl from '../assets/sky-day.webp?url';
+import goldUrl from '../assets/sky-gold.webp?url';
+import softUrl from '../assets/sky-soft.webp?url';
+import rainUrl from '../assets/sky-rain.webp?url';
+import duskUrl from '../assets/sky-dusk.webp?url';
+import { loadFigure, type Figure } from './figure';
+import type { Sky } from '../circuits';
+
+export interface CarPart {
+  geometry: THREE.BufferGeometry;
+  material: string;
+}
+
+export interface Assets {
+  ground: THREE.Texture;
+  groundN: THREE.Texture;
+  trees: THREE.Texture;
+  treesN: THREE.Texture;
+  facades: THREE.Texture;
+  crowd: THREE.Texture;
+  /** Parts of the car by group name: body, driver, steer, wheel_front, wheel_rear and their _far copies. */
+  car: Map<string, CarPart[]>;
+  /** The people of the pit lane. */
+  figure: Figure;
+  sky(kind: Sky): Promise<THREE.Texture>;
+}
+
+const SKY_URL: Record<Sky, string> = { day: dayUrl, gold: goldUrl, soft: softUrl, rain: rainUrl, dusk: duskUrl };
+
+export async function loadAssets(onStep: (done: number, total: number) => void): Promise<Assets> {
+  const loader = new THREE.TextureLoader();
+  let done = 0;
+  const total = 8;
+  const step = <T>(p: Promise<T>): Promise<T> =>
+    p.then(v => {
+      onStep(++done, total);
+      return v;
+    });
+  const tex = async (url: string, repeat: boolean, srgb: boolean): Promise<THREE.Texture> => {
+    const t = await loader.loadAsync(url);
+    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return t;
+  };
+  const [ground, groundN, trees, treesN, facades, crowd, gltf, figure] = await Promise.all([
+    step(tex(groundUrl, true, false)),
+    step(tex(groundNUrl, true, false)),
+    step(tex(treesUrl, false, true)),
+    step(tex(treesNUrl, false, false)),
+    step(tex(facadesUrl, false, true)),
+    step(tex(crowdUrl, true, true)),
+    step(new GLTFLoader().loadAsync(carUrl)),
+    step(loadFigure())
+  ]);
+  facades.wrapT = THREE.RepeatWrapping;
+  const car = new Map<string, CarPart[]>();
+  gltf.scene.traverse(o => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    // A group of several materials arrives as a named node with a mesh for each.
+    const owner = car.has(mesh.name) || !mesh.parent || mesh.parent === gltf.scene ? mesh.name : mesh.parent.name;
+    const list = car.get(owner) ?? [];
+    list.push({ geometry: mesh.geometry, material: (mesh.material as THREE.Material).name });
+    car.set(owner, list);
+  });
+  const skies = new Map<Sky, Promise<THREE.Texture>>();
+  return {
+    ground, groundN, trees, treesN, facades, crowd, car, figure,
+    sky(kind) {
+      let p = skies.get(kind);
+      if (!p) {
+        p = tex(SKY_URL[kind], false, false).then(t => {
+          t.wrapS = THREE.RepeatWrapping;
+          t.generateMipmaps = false;
+          t.minFilter = THREE.LinearFilter;
+          return t;
+        }).catch((error: unknown) => {
+          // Not kept, so that trying again asks for it again.
+          skies.delete(kind);
+          throw error;
+        });
+        skies.set(kind, p);
+      }
+      return p;
+    }
+  };
+}

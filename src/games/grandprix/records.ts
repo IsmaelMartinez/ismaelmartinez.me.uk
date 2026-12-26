@@ -8,6 +8,8 @@ import type { Toll } from './damage';
 import type { Forecast } from './weather';
 import { sane, type Form } from './form';
 import { parseCareer, type Career } from './season';
+import { saveBest } from '../engine/highscores';
+import { markDone } from '../engine/progress';
 
 const CAREER = 'arcade-gp-career';
 // The second set: the first was driven on circuits whose corners have since been put right.
@@ -157,3 +159,9 @@ export function loadSettings(): Settings {
   };
 }
 export const saveSettings = ({ quality, ...s }: Settings): void => write(SETTINGS, JSON.stringify({ ...s, graphics: quality }));
+
+/** What the arcade floor shows for this cabinet: the most championship points of any season so far, or of one race on its own. */
+export function bank(points: number): void {
+  saveBest('grandprix', points);
+  markDone('grandprix', points);
+}

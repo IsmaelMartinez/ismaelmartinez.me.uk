@@ -1,0 +1,93 @@
+---
+/**
+ * Super Paddock. The one cabinet that fills the window, so it does without
+ * `Layout`: no navigation, no `arcade.css`, and above all no `ClientRouter`,
+ * which means that coming here and leaving are whole page loads and the
+ * graphics are let go of by the browser itself. What the layout puts in every
+ * other page's head is therefore written out here.
+ */
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-800.css';
+import '@fontsource/barlow-condensed/latin-800-italic.css';
+import '@fontsource/barlow-condensed/latin-900-italic.css';
+import { useTranslations, getLocalizedPath, locales, localeMeta, type Locale } from '../../../i18n/translations';
+import { arcadePaths } from '../../../data/release';
+import { STRINGS } from '../../../games/grandprix/strings';
+
+export function getStaticPaths() {
+  return arcadePaths('grandprix');
+}
+
+const lang = Astro.params.lang as Locale;
+const t = useTranslations(lang);
+const title = 'Super Paddock | Ismael Martinez Ramos';
+const description = t('fun.grandprix.description');
+const there = (locale: Locale) => new URL(`${getLocalizedPath('/fun/grandprix', locale)}/`, Astro.site).href;
+const image = new URL('/og-image.png', Astro.site).href;
+---
+
+<!doctype html>
+<html lang={localeMeta[lang].tag}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    {/* The layout's own policy; keep the two the same. */}
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://cloud.umami.is https://gateway.umami.is https://raw.githubusercontent.com https://ismaelmartinezmeuk.vercel.app; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={there(lang)} />
+    {locales.map(locale => <link rel="alternate" hreflang={localeMeta[locale].tag} href={there(locale)} />)}
+    <link rel="alternate" hreflang="x-default" href={there('en')} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={there(lang)} />
+    <meta property="og:image" content={image} />
+    <meta property="og:site_name" content="Ismael Martinez Ramos" />
+    <meta property="og:locale" content={localeMeta[lang].og} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline defer src="https://cloud.umami.is/script.js" data-website-id="d3ef0011-73bb-46a5-a248-f5220efa13eb"></script>
+  </head>
+  <body>
+    <main
+      id="grandprix"
+      data-arcade={getLocalizedPath('/fun', lang)}
+      data-t={JSON.stringify(STRINGS[lang])}
+      data-music-on={t('fun.arcade.musicOn')}
+      data-music-off={t('fun.arcade.musicOff')}
+      data-sfx-on={t('fun.arcade.sfxOn')}
+      data-sfx-off={t('fun.arcade.sfxOff')}
+    >
+      <noscript><p>{STRINGS[lang].noscript} <a href={getLocalizedPath('/fun', lang)}>{STRINGS[lang].arcade}</a></p></noscript>
+    </main>
+    <script>
+      import { initGrandPrix } from '../../../games/grandprix/game';
+      const root = document.getElementById('grandprix');
+      if (root) initGrandPrix(root, JSON.parse(root.dataset.t!));
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    background: #0b0c0f;
+  }
+  #grandprix {
+    width: 100vw;
+    height: 100dvh;
+  }
+  noscript {
+    display: block;
+    padding: 24px;
+    color: #f5f2e9;
+    font: 18px/1.5 'Barlow Condensed', sans-serif;
+  }
+  noscript a {
+    color: inherit;
+  }
+</style>

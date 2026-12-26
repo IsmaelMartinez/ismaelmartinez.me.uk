@@ -40,6 +40,7 @@ keep running for cabinets the public build leaves out.
 | ~~Wave 1~~ | ~~Tank Duel, Snake, Cascade~~ | ~~3~~ |
 | ~~Wave 2~~ | ~~Microcity, CALCIO '90, PRIME TIME~~ | ~~6~~ |
 | ~~Wave 3~~ | ~~Critter Rescue, Line Hold~~ | ~~8~~ |
+| ~~Super Paddock~~ | ~~the Grand Prix game, until then its owner's alone~~ | ~~10~~ |
 
 The series has four parts, published weekly by flipping `draft: false` in all
 three locales and setting `publishedDate` to the publish date (the home page and
@@ -72,3 +73,7 @@ either for a later wave is the three edits recorded in CLAUDE.md plus a bump of
 - 2026-10-17: wave 3 shipped, `RELEASED = 8`: the whole chain, which is every
   cabinet the public floor carried before the relaunch plus PRIME TIME, the one
   cabinet that keeps the "New" ribbon.
+- 2026-12-26: Super Paddock slotted into the chain at 1992, between Critter
+  Rescue and HOTFIX, and released to everyone at the owner's request,
+  `RELEASED = 10`. It wears the "New" ribbon; PRIME TIME's and HOTFIX's come
+  off.

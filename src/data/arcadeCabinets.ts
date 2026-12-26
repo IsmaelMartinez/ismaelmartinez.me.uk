@@ -85,8 +85,7 @@ export const CABINETS: Record<ChainGameId, CabinetMeta> = {
     icon: '📺',
     color: '#ec4899',
     path: '/fun/primetime',
-    estYear: 1990,
-    isNew: true
+    estYear: 1990
   },
   lemmings: {
     title: 'CRITTER RESCUE',
@@ -98,6 +97,17 @@ export const CABINETS: Record<ChainGameId, CabinetMeta> = {
     path: '/fun/lemmings',
     estYear: 1991
   },
+  grandprix: {
+    title: 'SUPER PADDOCK',
+    taglineKey: 'fun.grandprix.description',
+    genreKey: 'fun.arcade.genre.grandprix',
+    twoPlayer: false,
+    icon: '🏎️',
+    color: '#ef4444',
+    path: '/fun/grandprix',
+    estYear: 1992,
+    isNew: true
+  },
   hotfix: {
     title: 'HOTFIX',
     taglineKey: 'fun.hotfix.description',
@@ -106,8 +116,7 @@ export const CABINETS: Record<ChainGameId, CabinetMeta> = {
     icon: '📟',
     color: '#f97316',
     path: '/fun/hotfix',
-    estYear: 1997,
-    isNew: true
+    estYear: 1997
   },
   towerdefense: {
     title: 'LINE HOLD',

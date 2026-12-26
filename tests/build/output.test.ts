@@ -231,22 +231,36 @@ describe.skipIf(!hasDist)('build output', () => {
     });
   });
 
-  // The Grand Prix is its owner's alone: a preview build carries it, the
-  // public one carries neither its page nor any of its assets.
-  describe('the owner-only Grand Prix stays out of the public build', () => {
-    const traces = (dir: string): string[] =>
-      readdirSync(dir, { recursive: true, encoding: 'utf-8' }).filter(path => /grandprix|\.glb$|sky-(day|gold|soft|rain|dusk)|barlow/.test(path));
+  // Super Paddock's page does without the layout, so what the layout gives
+  // every other page is checked here for it.
+  describe('the Grand Prix page stands on its own', () => {
+    const page = (locale: string): string => readFileSync(`dist/${locale}/fun/grandprix/index.html`, 'utf-8');
+    const policy = (html: string): string => html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1] ?? '';
 
-    it('ships no page, model, sky or font of it, and no sitemap entry', () => {
-      expect(traces('dist')).toEqual([]);
-      for (const file of readdirSync('dist').filter(f => /^sitemap.*\.xml$/.test(f))) {
-        expect(readFileSync(`dist/${file}`, 'utf-8'), file).not.toContain('grandprix');
-      }
+    it.each(locales)('%s has a head like any other page and a way back to the floor', locale => {
+      const html = page(locale);
+      expect(html.toLowerCase()).toMatch(/^<!doctype html>/);
+      expect(html).toContain(`rel="canonical" href="https://ismaelmartinez.me.uk/${locale}/fun/grandprix/"`);
+      for (const tag of ['en', 'es', 'ca', 'x-default']) expect(html, tag).toContain(`hreflang="${tag}"`);
+      expect(html).toMatch(/<meta name="description" content="[^"]{20,}"/);
+      expect(html).not.toContain('noindex');
+      expect(html).toContain(`data-arcade="/${locale}/fun"`);
     });
 
-    it.skipIf(!hasPreview)('builds it in every locale for a preview', () => {
-      for (const locale of locales) expect(existsSync(`dist-preview/${locale}/fun/grandprix/index.html`), locale).toBe(true);
-      expect(traces('dist-preview').some(path => path.endsWith('.glb'))).toBe(true);
+    it('is held to the same policy as the rest of the site', () => {
+      const site = policy(readFileSync('dist/en/index.html', 'utf-8'));
+      expect(site).not.toBe('');
+      expect(policy(page('en'))).toBe(site);
+    });
+
+    it('credits the music and the map on every copy it ships', () => {
+      for (const locale of locales) expect(page(locale)).toContain('OpenStreetMap');
+      const scripts = readdirSync('dist/_astro').filter(f => f.endsWith('.js'));
+      expect(scripts.some(f => readFileSync(`dist/_astro/${f}`, 'utf-8').includes('Kevin MacLeod'))).toBe(true);
+      const notices = readdirSync('dist/_astro').find(f => /^NOTICES\..*txt$/.test(f));
+      expect(notices).toBeDefined();
+      const text = readFileSync(`dist/_astro/${notices}`, 'utf-8');
+      for (const owed of ['three.js authors', 'Tomislav Bacinger', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE', 'openstreetmap.org/copyright', 'creativecommons.org/licenses/by/4.0']) expect(text, owed).toContain(owed);
     });
   });
 });

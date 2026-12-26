@@ -7,6 +7,7 @@ import { CIRCUIT_DATA } from './circuits.data';
 import { MEDALS, type Medal } from './medals';
 import type { Settings } from './records';
 import { MUSIC_CREDIT } from './soundtrack';
+import noticesUrl from './NOTICES.txt?url';
 import type { Difficulty } from './race';
 import type { Strings } from './strings';
 
@@ -74,9 +75,17 @@ export interface Actions {
   options: Go;
   how: Go;
 }
-export function title(T: Strings, career: Career | null, a: Actions): HTMLElement {
+/** The game itself could not be fetched. */
+export function unfetched(T: Strings, retry: Go, arcade?: string): HTMLElement {
+  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.gameFailed), button(T.tryAgain, retry, 'main'), wayOut(T, arcade)));
+}
+
+/** The way back to the site the game stands on, when it stands on one. */
+export const wayOut = (T: Strings, href?: string): HTMLElement | null => (href ? h('a', { class: 'gp-out', href }, `← ${T.arcade}`) : null);
+
+export function title(T: Strings, career: Career | null, a: Actions, arcade?: string): HTMLElement {
   return screen('gp-title gp-shade', corner(),
-    h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), h('p', { class: 'gp-sub' }, T.tagline)),
+    h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), h('p', { class: 'gp-sub' }, T.tagline), wayOut(T, arcade)),
     h('nav', { class: 'gp-menu' },
       career ? button(T.carryOn, a.season, 'main', `${Math.min(career.round + 1, SEASON.length)}/${SEASON.length}`) : null,
       button(T.newSeason, a.fresh, career ? '' : 'main'),
@@ -378,8 +387,9 @@ export function howTo(T: Strings, hands: Hands, back: Go): HTMLElement {
     h('div', { class: 'gp-col', style: 'gap:6px' },
       more(T.howStart, h('p', {}, T.howStartNote)), more(T.howDuel, h('p', {}, T.howDuelNote)), more(T.howWet, h('p', {}, T.wetNote)), more(T.toll, h('p', {}, T.damageNote)),
       more(T.howControls, hands === 'keys' ? h('p', {}, T.touchNote) : board, hands === 'pad' ? h('p', {}, T.touchNote) : pad)),
-    h('div', { class: 'gp-credits' }, h('h3', {}, T.credits), h('p', {}, T.mapCredit),
-      h('p', {}, `${T.musicCredit}: ${MUSIC_CREDIT.text}, `, h('a', { href: MUSIC_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `. ${T.musicCut}`))));
+    h('div', { class: 'gp-credits' }, h('h3', {}, T.credits), h('p', {}, h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, T.mapCredit)),
+      h('p', {}, `${T.musicCredit}: ${MUSIC_CREDIT.text}, `, h('a', { href: MUSIC_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `. ${T.musicCut}`),
+      h('p', {}, h('a', { href: noticesUrl, target: '_blank', rel: 'noopener' }, T.allCredits)))));
 }
 
 export function pause(T: Strings, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go): HTMLElement {

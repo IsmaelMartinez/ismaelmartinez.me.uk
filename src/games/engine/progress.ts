@@ -6,7 +6,8 @@
  * next one. "Finished a run" is recorded by `markDone`, called from the door
  * every scored run already passes through — `scoreboard.ts`'s commit path —
  * plus one direct call in Tank Duel's match end, for the two-player matches
- * that finish without ever reaching the leaderboard. Only the floor reads this
+ * that finish without ever reaching the leaderboard, and Super Paddock's
+ * `bank` in `grandprix/records.ts`, since it has no leaderboard at all. Only the floor reads this
  * state: the game pages themselves are never gated, so a direct URL to a
  * still-shrouded cabinet keeps working.
  *
@@ -28,7 +29,7 @@ import { loadBest } from './highscores';
  * Tank Duel (Atari Tank, 1974), Snake (Blockade, 1976), Cascade (the
  * falling-block era, 1985), Microcity (SimCity, 1989), Calcio '90 (Italia '90
  * and the Kick Off / Sensible Soccer era, 1990), Critter Rescue (Lemmings,
- * 1991), HOTFIX (the top-down open-city games, 1997), Line Hold (the
+ * 1991), Super Paddock (the 16-bit Grand Prix games, 1992), HOTFIX (the top-down open-city games, 1997), Line Hold (the
  * tower-defense era, 2007). Each cabinet is powered by
  * scoring on the one before it.
  */
@@ -40,6 +41,7 @@ export const UNLOCK_CHAIN = [
   'football',
   'primetime',
   'lemmings',
+  'grandprix',
   'hotfix',
   'towerdefense'
 ] as const;

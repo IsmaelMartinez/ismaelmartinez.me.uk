@@ -257,6 +257,10 @@ describe.skipIf(!hasDist)('build output', () => {
       for (const locale of locales) expect(page(locale)).toContain('OpenStreetMap');
       const scripts = readdirSync('dist/_astro').filter(f => f.endsWith('.js'));
       expect(scripts.some(f => readFileSync(`dist/_astro/${f}`, 'utf-8').includes('Kevin MacLeod'))).toBe(true);
+      const notices = readdirSync('dist/_astro').find(f => /^NOTICES\..*txt$/.test(f));
+      expect(notices).toBeDefined();
+      const text = readFileSync(`dist/_astro/${notices}`, 'utf-8');
+      for (const owed of ['three.js authors', 'Tomislav Bacinger', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE', 'openstreetmap.org/copyright', 'creativecommons.org/licenses/by/4.0']) expect(text, owed).toContain(owed);
     });
   });
 });

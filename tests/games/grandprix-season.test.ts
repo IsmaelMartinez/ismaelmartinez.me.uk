@@ -87,6 +87,13 @@ describe('a duel as the player is told about it', () => {
     expect(mine()).toBe(12);
     expect(lifetime(c).wins).toBe(1);
   });
+  it('reads a career saved while one driver still went by another id', () => {
+    const old = newCareer();
+    recordRound(old, finish(['hauser', 'you'], old));
+    old.rival = 'hauser';
+    const c = parseCareer(JSON.stringify(old).replaceAll('hauser', 'berger'));
+    expect(c).toEqual(old);
+  });
   it('reads a career saved before poles were counted, and starts each year from none', () => {
     const old = newCareer();
     delete old.poles;
@@ -100,7 +107,7 @@ describe('a duel as the player is told about it', () => {
   it('puts the winner between the other two', () => {
     const first = [{ id: 'serra', team: 'albion' as const }, { id: 'you', team: 'faenza' as const }, { id: 'keller', team: 'verdant' as const }];
     const card = podiumCard(STRINGS.en, 'monza', first, 'keys');
-    expect([...card.querySelectorAll('li strong')].map(q => q.textContent)).toEqual(['You', 'Arlindo Serra', 'Mats Keller']);
+    expect([...card.querySelectorAll('li strong')].map(q => q.textContent)).toEqual(['You', 'Caio Valente', 'Mats Keller']);
   });
 });
 

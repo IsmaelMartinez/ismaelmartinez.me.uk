@@ -47,23 +47,24 @@ export interface Driver {
 }
 
 /** In team order, two to a team; the player takes the second seat of one of them. */
+/** The names are nobody's: the game is public, so none may be a real driver's or read as one. An id only ties a saved career together, and stays when a name changes. */
 export const DRIVERS: readonly Driver[] = [
-  { id: 'serra', name: 'Arlindo Serra', short: 'SER', nation: 'BRA', number: 1, skill: 1, helmet: ['#f3cf1d', '#1b7f45'] },
-  { id: 'berger', name: 'Gernot Hauser', short: 'HAU', nation: 'AUT', number: 2, skill: 0.86, helmet: ['#16224e', '#f1efe9'] },
-  { id: 'marsden', name: 'Nick Marsden', short: 'MAR', nation: 'GBR', number: 5, skill: 0.96, helmet: ['#1d3d8f', '#d8262a'] },
-  { id: 'patrone', name: 'Remo Patrone', short: 'PAT', nation: 'ITA', number: 6, skill: 0.85, helmet: ['#e9e7e1', '#1a56b8'] },
-  { id: 'proulx', name: 'Alban Proulx', short: 'PRO', nation: 'FRA', number: 27, skill: 0.95, helmet: ['#eceae4', '#1a4fb5'] },
-  { id: 'alessi', name: 'Gio Alessi', short: 'ALE', nation: 'FRA', number: 28, skill: 0.88, helmet: ['#d7d5cf', '#c51618'] },
+  { id: 'serra', name: 'Caio Valente', short: 'VAL', nation: 'BRA', number: 1, skill: 1, helmet: ['#f3cf1d', '#1b7f45'] },
+  { id: 'hauser', name: 'Gernot Hauser', short: 'HAU', nation: 'AUT', number: 2, skill: 0.86, helmet: ['#16224e', '#f1efe9'] },
+  { id: 'marsden', name: 'Colin Ashworth', short: 'ASH', nation: 'GBR', number: 5, skill: 0.96, helmet: ['#1d3d8f', '#d8262a'] },
+  { id: 'patrone', name: 'Remo Baldini', short: 'BAL', nation: 'ITA', number: 6, skill: 0.85, helmet: ['#e9e7e1', '#1a56b8'] },
+  { id: 'proulx', name: 'Luc Fontenay', short: 'FON', nation: 'FRA', number: 27, skill: 0.95, helmet: ['#eceae4', '#1a4fb5'] },
+  { id: 'alessi', name: 'Théo Garance', short: 'GAR', nation: 'FRA', number: 28, skill: 0.88, helmet: ['#d7d5cf', '#c51618'] },
   { id: 'keller', name: 'Mats Keller', short: 'KEL', nation: 'GER', number: 19, skill: 0.93, helmet: ['#e8e6df', '#1755c0'] },
-  { id: 'picard', name: 'Nando Picanha', short: 'PIC', nation: 'BRA', number: 20, skill: 0.87, helmet: ['#c61b1e', '#f1efe9'] },
-  { id: 'naka', name: 'Sora Nakano', short: 'NAK', nation: 'JPN', number: 3, skill: 0.74, helmet: ['#f0eee8', '#d31f26'] },
-  { id: 'moden', name: 'Stelio Modani', short: 'MOD', nation: 'ITA', number: 4, skill: 0.78, helmet: ['#15161a', '#f0c419'] },
-  { id: 'boutet', name: 'Thierry Boutet', short: 'BOU', nation: 'BEL', number: 25, skill: 0.8, helmet: ['#e64a19', '#15161a'] },
-  { id: 'comte', name: 'Érik Comte', short: 'COM', nation: 'FRA', number: 26, skill: 0.72, helmet: ['#2a6ad1', '#f1efe9'] },
-  { id: 'cesari', name: 'Andrea Cesari', short: 'CES', nation: 'ITA', number: 33, skill: 0.76, helmet: ['#f1efe9', '#0b8a4b'] },
-  { id: 'gachon', name: 'Bernard Gachon', short: 'GAC', nation: 'BEL', number: 32, skill: 0.73, helmet: ['#1c1d22', '#e5261d'] },
-  { id: 'martin', name: 'Pere Martí', short: 'MTI', nation: 'ESP', number: 23, skill: 0.75, helmet: ['#c61b1e', '#f3c21b'] },
-  { id: 'morbi', name: 'Gianni Morbini', short: 'MOR', nation: 'ITA', number: 24, skill: 0.7, helmet: ['#0e7c86', '#f1efe9'] }
+  { id: 'picard', name: 'Duda Paixão', short: 'PAI', nation: 'BRA', number: 20, skill: 0.87, helmet: ['#c61b1e', '#f1efe9'] },
+  { id: 'naka', name: 'Sora Ishida', short: 'ISH', nation: 'JPN', number: 3, skill: 0.74, helmet: ['#f0eee8', '#d31f26'] },
+  { id: 'moden', name: 'Stelio Grandi', short: 'GRA', nation: 'ITA', number: 4, skill: 0.78, helmet: ['#15161a', '#f0c419'] },
+  { id: 'boutet', name: 'Joris Delvaux', short: 'DEL', nation: 'BEL', number: 25, skill: 0.8, helmet: ['#e64a19', '#15161a'] },
+  { id: 'comte', name: 'Rémi Castagne', short: 'CAS', nation: 'FRA', number: 26, skill: 0.72, helmet: ['#2a6ad1', '#f1efe9'] },
+  { id: 'cesari', name: 'Livio Tarantini', short: 'TAR', nation: 'ITA', number: 33, skill: 0.76, helmet: ['#f1efe9', '#0b8a4b'] },
+  { id: 'gachon', name: 'Stijn Maes', short: 'MAE', nation: 'BEL', number: 32, skill: 0.73, helmet: ['#1c1d22', '#e5261d'] },
+  { id: 'martin', name: 'Quim Soldevila', short: 'SOL', nation: 'ESP', number: 23, skill: 0.75, helmet: ['#c61b1e', '#f3c21b'] },
+  { id: 'morbi', name: 'Renzo Lupini', short: 'LUP', nation: 'ITA', number: 24, skill: 0.7, helmet: ['#0e7c86', '#f1efe9'] }
 ];
 
 export const PLAYER: Driver = {

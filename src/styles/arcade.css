@@ -1,6 +1,7 @@
 /* The chrome every arcade cabinet page shares: the back link, the header with
    its score readouts, the framed play area, the start/result overlay and the
-   controls strip. Imported by each page under src/pages/[lang]/fun/ (not by
+   controls strip. Imported by each page under src/pages/[lang]/fun/ except
+   Super Paddock's, which fills the window with a look of its own (and not by
    the layout, so the rest of the site never loads it). Every rule here was
    pasted into six or more cabinet pages before this file existed, and the
    copies had drifted in ways nobody chose (an overlay scrim of 0.8 on five

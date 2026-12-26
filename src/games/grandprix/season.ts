@@ -190,7 +190,8 @@ export function nextSeason(c: Career): Career {
 export function parseCareer(raw: string | null): Career | null {
   if (!raw) return null;
   try {
-    const c = JSON.parse(raw) as Career;
+    // One driver went by another id until the game was public.
+    const c = JSON.parse(raw.replaceAll('"berger"', '"hauser"')) as Career;
     const ids = new Set([PLAYER.id, ...DRIVERS.map(d => d.id)]);
     const seats = Object.entries(c.seats ?? {});
     const sane =

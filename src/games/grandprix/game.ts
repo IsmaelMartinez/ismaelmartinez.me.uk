@@ -1204,18 +1204,30 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     stage?.dispose();
   }, { once: true });
 
-  void (async () => {
+  /** This browser cannot draw the game, now or ever. */
+  const unable = (): void => show(h('section', { class: 'gp-screen gp-load', role: 'alert' }, h('h2', { style: 'font-size:32px;max-width:26ch' }, T.failed), screens.wayOut(T, root.dataset.arcade)));
+  async function start(): Promise<void> {
     const l = screens.loading(T.loading);
     show(l.el);
     try {
       assets = await loadAssets((done, total) => l.set(done / total));
-      if (gone) return;
+    } catch {
+      if (!gone) show(screens.unfetched(T, () => void start(), root.dataset.arcade));
+      return;
+    }
+    if (gone) return;
+    try {
       raise();
       await home();
       last = performance.now();
       requestAnimationFrame(frame);
-    } catch (error) {
-      show(h('section', { class: 'gp-screen gp-load' }, h('h2', { style: 'font-size:32px;max-width:26ch' }, T.failed), h('p', {}, String((error as Error)?.message ?? '')), screens.wayOut(T, root.dataset.arcade)));
+    } catch {
+      unable();
     }
-  })();
+  }
+  // Asked before anything is fetched, or it would be megabytes for nothing.
+  const probe = document.createElement('canvas').getContext('webgl2');
+  probe?.getExtension('WEBGL_lose_context')?.loseContext();
+  if (probe) void start();
+  else unable();
 }

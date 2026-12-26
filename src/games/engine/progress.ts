@@ -6,7 +6,8 @@
  * next one. "Finished a run" is recorded by `markDone`, called from the door
  * every scored run already passes through — `scoreboard.ts`'s commit path —
  * plus one direct call in Tank Duel's match end, for the two-player matches
- * that finish without ever reaching the leaderboard. Only the floor reads this
+ * that finish without ever reaching the leaderboard, and Super Paddock's
+ * `bank` in `grandprix/records.ts`, since it has no leaderboard at all. Only the floor reads this
  * state: the game pages themselves are never gated, so a direct URL to a
  * still-shrouded cabinet keeps working.
  *

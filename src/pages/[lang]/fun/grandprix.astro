@@ -60,7 +60,7 @@ const image = new URL('/og-image.png', Astro.site).href;
       data-sfx-on={t('fun.arcade.sfxOn')}
       data-sfx-off={t('fun.arcade.sfxOff')}
     >
-      <noscript><p><a href={getLocalizedPath('/fun', lang)}>{STRINGS[lang].arcade}</a> {STRINGS[lang].noscript}</p></noscript>
+      <noscript><p>{STRINGS[lang].noscript} <a href={getLocalizedPath('/fun', lang)}>{STRINGS[lang].arcade}</a></p></noscript>
     </main>
     <script>
       import { initGrandPrix } from '../../../games/grandprix/game';

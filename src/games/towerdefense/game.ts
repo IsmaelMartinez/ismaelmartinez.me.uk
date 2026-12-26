@@ -6,10 +6,10 @@
  * expects the markup defined in src/pages/[lang]/fun/towerdefense.astro.
  *
  * Rendering splits three ways: the battlefield (sky, ground slab, mottled
- * grass, cobbled road) is baked once into a static layer (scene.ts); whatever
- * stands on it (landmarks.ts, towerArt.ts, marchers.ts) is baked per pose and
- * drawn inside the painter sweep so towers and enemies occlude correctly;
- * light, shots and mist draw per frame on top.
+ * grass, cobbled road) is baked once into a static layer; tile-anchored
+ * scenery with height (trees, rocks, the spawn arch, the keep) precomputes
+ * at init but draws inside the painter sweep so towers and enemies occlude
+ * correctly; everything that moves draws per frame on top.
  */
 import {
   createGameLoop,
@@ -18,14 +18,15 @@ import {
   setupHiDpiCanvas,
   isoProject,
   isoTileFromPoint,
+  fillTile,
   strokeTile,
+  drawBlock,
   forEachTileBackToFront,
+  chebyshev,
   createGameAudio,
   wireSoundToggles,
   createToaster,
   createEffects,
-  drawBlast,
-  FIRE,
   seededRng,
   type IsoView,
   hash01 as hash,
@@ -33,7 +34,7 @@ import {
   createConfirmPrompt
 } from '../engine';
 import { CUES, ENDINGS, HORDE_LAUNCH, TOWERDEFENSE_MUSIC } from './music';
-import { GRID_W, GRID_H, idx, createTdMap, routePosition, type TdMap } from './path';
+import { GRID_W, GRID_H, createTdMap, routePosition, type TdMap } from './path';
 import { spawnEnemy, stepEnemies, type Enemy, type EnemyKind } from './enemies';
 import {
   TOWERS,
@@ -46,12 +47,21 @@ import {
   type Tower,
   type TowerKind
 } from './towers';
-import { LAMPS, bakeField, createAmbience } from './scene';
-import { castShadow, drawKeep, drawLamp, drawPortal, plantsFor, type Plant } from './landmarks';
-import { drawTowerArt, drawTowerPool, ghostTowers, muzzleLift } from './towerArt';
-import { drawFallen, drawMarcher, drawMarcherGlow, marcherTop, type MarcherLook } from './marchers';
-import { light, oval, poly, rgba, setSpriteScale } from './paint';
 import { waveDef, waveArc, ARC_WAVES, AUTHORED_WAVES, hpScale, createSpawner, spawnerDone, stepSpawner, type Spawner, type WaveEntry } from './waves';
+import {
+  TOWER_COLORS,
+  drawKeep,
+  drawMarcher,
+  drawScenery,
+  drawSpawnArch,
+  drawTower,
+  drawTowerGround,
+  muzzleLift,
+  paintField,
+  tileMid,
+  type Scenery,
+  type TowerLook
+} from './art';
 import {
   WAVE_BASE,
   createEconomy,
@@ -69,11 +79,6 @@ const CANVAS_H = (GRID_W + GRID_H) * VIEW.halfH + VIEW.originY + 16;
 /** Seconds of building time before the next wave rolls in on its own. */
 const BUILD_TIME = 12;
 
-const TOWER_COLORS: Record<TowerKind, string> = {
-  bolt: '#f59e0b',
-  blast: '#f43f5e',
-  frost: '#38bdf8'
-};
 const ENEMY_COLORS: Record<EnemyKind, string> = {
   scout: '#4ade80',
   sprinter: '#fb923c',
@@ -94,28 +99,15 @@ interface Shot {
   from: number;
 }
 
-/** What a shot leaves behind it for the eye alone; `MARK_LIFE` seconds long. */
-interface Mark {
-  kind: TowerKind;
+interface Ring {
   x: number;
   y: number;
+  r: number;
+  maxR: number;
   life: number;
-  seed: number;
 }
 
 const SHOT_LIFE = 0.14;
-const MARK_LIFE: Record<TowerKind, number> = { bolt: 0.8, blast: 2.6, frost: 1.1 };
-/** How long an explosion's flame and smoke stand over a crater. */
-const BOOM_LIFE = 0.75;
-const FALL_LIFE = 0.7;
-
-/** A marcher just killed, for the second it takes to go down. */
-interface Fallen {
-  x: number;
-  y: number;
-  life: number;
-  look: MarcherLook;
-}
 
 /**
  * `confirm` is a live run held still while the stand-down prompt is open. It
@@ -184,32 +176,21 @@ export function initTowerDefenseGame(): void {
   const routeLast = map.route.length - 1;
 
   // --- Scenery placement (once per init; drawn inside the painter sweep) --
-  // The woods only stand beyond tower reach, so the pasture stays clean, and
-  // they keep low where a plot stands behind them.
-  const woods = new Map<number, Plant[]>();
+  // Trees and rocks only stand beyond tower reach, so the buildable shelf
+  // stays clean and the scenery never has to fight a tower for a tile.
+  const scenery = new Map<number, Scenery>();
   for (let i = 0; i < map.path.length; i++) {
     if (map.path[i] || map.buildable[i]) continue;
-    const x = i % GRID_W;
-    const y = Math.floor(i / GRID_W);
-    const hides = [1, 2].some(d => x >= d && y >= d && map.buildable[idx(x - d, y - d)]);
-    const plants = plantsFor(x, y, i, hides);
-    if (plants.length) woods.set(i, plants);
+    const r = hash(i, 3);
+    if (r < 0.11) scenery.set(i, { kind: 'pine', v: hash(i, 4) });
+    else if (r < 0.17) scenery.set(i, { kind: 'bush', v: hash(i, 5) });
+    else if (r < 0.21) scenery.set(i, { kind: 'rock', v: hash(i, 6) });
   }
 
   // --- Static battlefield bake ------------------------------------------
   // Flat ground only: anything with vertical extent draws in the sweep.
-  const ground = createStaticLayer(CANVAS_W, CANVAS_H, target => {
-    bakeField(target, VIEW, map, CANVAS_W, CANVAS_H);
-  });
-  /** Each battery at rest, for the preview under the cursor. */
-  const ghosts = ghostTowers();
-  const ambience = createAmbience(VIEW, CANVAS_W);
-  const hiDpi = setupHiDpiCanvas(canvas, ctx, CANVAS_W, CANVAS_H, {
-    onApply: dpr => {
-      setSpriteScale(dpr);
-      ground.rebuild(dpr);
-    }
-  });
+  const ground = createStaticLayer(CANVAS_W, CANVAS_H, target => paintField(target, VIEW, map, GRID_W, GRID_H, CANVAS_W, CANVAS_H, scenery));
+  const hiDpi = setupHiDpiCanvas(canvas, ctx, CANVAS_W, CANVAS_H, { onApply: ground.rebuild });
 
   /** A fresh run seed. Six digits: long enough to be worth reading out, short
    *  enough to fit the HUD beside five other readouts. */
@@ -245,10 +226,7 @@ export function initTowerDefenseGame(): void {
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const idleClock = () => (calm?.matches ? 0 : clock);
   let shots: Shot[] = [];
-  let marks: Mark[] = [];
-  let fallen: Fallen[] = [];
-  /** How hard the portal is working: up as marchers come through, then easing off. */
-  let surge = 0;
+  let rings: Ring[] = [];
   const fx = createEffects({
     gravityScale: 130,
     // Downward velocities squashed for the isometric battlefield.
@@ -257,11 +235,9 @@ export function initTowerDefenseGame(): void {
     burstSpeed: 60,
     burstSize: 1.6,
     glowBlur: 4,
-    floaterSize: 12,
+    floaterSize: 11,
     floaterRise: 16,
-    floaterLife: 1.1,
-    sparks: true,
-    floaterInk: '#1a1020'
+    floaterLife: 1.1
   });
   /** Last firing direction per tower tile (screen-space angle, radians). */
   const towerAim = new Map<number, number>();
@@ -353,8 +329,7 @@ export function initTowerDefenseGame(): void {
     selectedTower = null;
     selectedTool = 'bolt';
     shots = [];
-    marks = [];
-    fallen = [];
+    rings = [];
     towerAim.clear();
     fx.clear();
     bannerTimer = 0;
@@ -499,9 +474,12 @@ export function initTowerDefenseGame(): void {
     keepFlash = Math.max(0, keepFlash - dt);
     fx.update(dt);
     shots = shots.filter(shot => (shot.life -= dt) > 0);
-    marks = marks.filter(mark => (mark.life -= dt) > 0);
-    fallen = fallen.filter(body => (body.life -= dt) > 0);
-    surge = Math.max(0, surge - dt * 1.6);
+    rings = rings.filter(ring => {
+      ring.life -= dt;
+      // Opens fast and then fades in place, so the full reach is seen before it goes.
+      ring.r = ring.maxR * (1 - (Math.max(0, ring.life) / 0.3) ** 4);
+      return ring.life > 0;
+    });
     if (phase !== 'build' && phase !== 'wave') return;
 
     if (phase === 'build') {
@@ -510,7 +488,6 @@ export function initTowerDefenseGame(): void {
     } else {
       for (const kind of stepSpawner(spawner, currentWave, dt)) {
         enemies.push(spawnEnemy(kind, hpScale(waveIdx)));
-        surge = 1;
         // Marchers materialise out of the arch in a purple shimmer.
         const sp = isoProject(VIEW, (map.spawn % GRID_W) + 0.5, Math.floor(map.spawn / GRID_W) + 0.5);
         spawnBurst(sp.x, sp.y - 8, 6, '#a78bfa', { speed: 30, life: 0.4, size: 1.4, glow: true });
@@ -536,7 +513,6 @@ export function initTowerDefenseGame(): void {
     // One boom per step keeps a cluster of leaks from stacking the mixer.
     if (leakedThisStep) audio.playSfx('explosion');
 
-    const upright = enemies.filter(enemy => enemy.alive);
     const events = stepTowers(towers, enemies, map.route, dt);
     let firedThisStep = false;
     for (const event of events) {
@@ -556,8 +532,10 @@ export function initTowerDefenseGame(): void {
         // The bombard's tub traverses to face its last target (render-side
         // aim memory; bounded by the number of standing towers).
         towerAim.set(event.from, Math.atan2(impact.y - from.y, impact.x - from.x));
-        marks.push({ kind: event.kind, x: impact.x, y: impact.y, life: MARK_LIFE[event.kind], seed: hash(marks.length, Math.floor(clock * 60)) * 997 });
         if (event.kind === 'blast') {
+          // On the ground and at the reach of the damage: a circle of tiles
+          // projects to an ellipse √2 half-tiles wide for each tile of radius.
+          rings.push({ x: impact.x, y: impact.y, r: 0, maxR: TOWERS.blast.splash * Math.SQRT2 * VIEW.halfW, life: 0.3 });
           spawnBurst(impact.x, impact.y - 8, 8, '#fdba74', { speed: 85, life: 0.35, size: 1.8, gravity: 1, glow: true });
           spawnBurst(impact.x, impact.y - 8, 5, '#78716c', { speed: 40, life: 0.6, size: 2.2 });
         } else if (event.kind === 'frost') {
@@ -579,11 +557,6 @@ export function initTowerDefenseGame(): void {
         });
       }
     }
-    for (const enemy of upright) {
-      if (enemy.alive) continue;
-      const look = lookOf(enemy);
-      fallen.push({ ...standing(enemy, look), life: FALL_LIFE, look });
-    }
     // One blip per step keeps a full battery from machine-gunning the mixer.
     if (firedThisStep) audio.playSfx('hit');
 
@@ -597,298 +570,194 @@ export function initTowerDefenseGame(): void {
 
   // --- Rendering ----------------------------------------------------------
 
-  /** Screen point of a tower's muzzle: the spot its art fires from. */
+  /** Screen point of a tower's muzzle — per kind, the spot the art fires from. */
   function towerTop(tower: Tower): { x: number; y: number } {
-    const p = isoProject(VIEW, (tower.tile % GRID_W) + 0.5, Math.floor(tower.tile / GRID_W) + 0.5);
+    const p = tileMid(VIEW, tower.tile % GRID_W, Math.floor(tower.tile / GRID_W));
     return { x: p.x, y: p.y - muzzleLift(tower.kind, tower.level) };
   }
 
-  /** Recoil: strongest the instant a shot leaves, decaying with its tracer. */
-  function recoilOf(tower: Tower): number {
-    let kick = 0;
-    for (const shot of shots) if (shot.from === tower.tile) kick = Math.max(kick, shot.life / SHOT_LIFE);
-    return kick;
+  /** How a tower looks this frame: its aim and its kick are the picture's alone. */
+  function towerLook(tower: Tower): TowerLook {
+    let recoil = 0;
+    for (const shot of shots) if (shot.from === tower.tile) recoil = Math.max(recoil, shot.life / SHOT_LIFE);
+    return { kind: tower.kind, level: tower.level, tile: tower.tile, charging: tower.cooldown <= 0.08, recoil, aim: towerAim.get(tower.tile) ?? Math.PI / 4 };
   }
 
-  /** A marcher's stance: heading eased through corners, legs moved by distance walked. */
-  function lookOf(enemy: Pick<Enemy, 'kind' | 'id' | 'progress' | 'slow'>): MarcherLook {
-    const back = routePosition(map.route, Math.max(0, enemy.progress - 0.22));
-    const ahead = routePosition(map.route, Math.min(routeLast, enemy.progress + 0.22));
-    const angle = Math.atan2(ahead.y - back.y, ahead.x - back.x);
-    return { kind: enemy.kind, id: enemy.id, walked: enemy.progress, angle, chilled: enemy.slow > 0 };
+  /** Facing: +1 when the enemy's next step moves right on screen. */
+  function enemyFacing(enemy: Enemy): number {
+    const here = routePosition(map.route, enemy.progress);
+    const ahead = routePosition(map.route, Math.min(enemy.progress + 0.3, routeLast));
+    const dx = isoProject(VIEW, ahead.x, ahead.y).x - isoProject(VIEW, here.x, here.y).x;
+    return dx >= 0 ? 1 : -1;
   }
 
-  /** Where a marcher is drawn: on the road, each keeping a little to its own side of it. */
-  function standing(enemy: Pick<Enemy, 'kind' | 'id' | 'progress' | 'slow'>, look: MarcherLook) {
+  function drawEnemy(enemy: Enemy) {
     const pos = routePosition(map.route, enemy.progress);
-    const side = enemy.kind === 'warlord' ? 0 : (hash(enemy.id, 811) - 0.5) * 0.36;
-    return isoProject(VIEW, pos.x - Math.sin(look.angle) * side, pos.y + Math.cos(look.angle) * side);
+    const p = isoProject(VIEW, pos.x, pos.y);
+    drawMarcher(
+      ctx,
+      p.x,
+      p.y,
+      {
+        kind: enemy.kind,
+        id: enemy.id,
+        dir: enemyFacing(enemy),
+        walked: calm?.matches ? 0 : enemy.progress,
+        chilled: enemy.slow > 0,
+        health: enemy.hp / enemy.maxHp
+      },
+      idleClock()
+    );
   }
 
-  function drawHealth(enemy: Enemy) {
-    if (enemy.hp >= enemy.maxHp) return;
-    const p = standing(enemy, lookOf(enemy));
-    const frac = Math.max(0, enemy.hp / enemy.maxHp);
-    const w = enemy.kind === 'warlord' ? 26 : enemy.kind === 'brute' ? 18 : 13;
-    const x = p.x - w / 2;
-    const y = p.y - marcherTop(enemy.kind) - 4;
-    ctx.fillStyle = 'rgba(8, 12, 24, 0.85)';
-    ctx.fillRect(x - 0.9, y - 0.9, w + 1.8, 3.8);
-    ctx.fillStyle = frac > 0.5 ? '#4ade80' : frac > 0.25 ? '#fbbf24' : '#f87171';
-    ctx.fillRect(x, y, w * frac, 2);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-    ctx.fillRect(x, y, w * frac, 0.7);
-  }
-
-  /** The ground a battery can reach: one soft field with a clear edge. */
-  function drawReach(tile: number, range: number, color: string) {
-    const x = tile % GRID_W;
-    const y = Math.floor(tile / GRID_W);
-    const x0 = Math.max(0, x - range);
-    const y0 = Math.max(0, y - range);
-    const x1 = Math.min(GRID_W, x + range + 1);
-    const y1 = Math.min(GRID_H, y + range + 1);
-    poly(ctx, ([[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as const).map(([tx, ty]) => {
-      const p = isoProject(VIEW, tx, ty);
-      return [p.x, p.y] as const;
-    }));
-    ctx.fillStyle = rgba(color, 0.13);
-    ctx.fill();
-    ctx.strokeStyle = rgba(color, 0.75);
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([5, 4]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  /** A thread of lightning between two points: `forks` side branches, the same every frame. */
-  function lightning(x0: number, y0: number, x1: number, y1: number, seed: number, forks: number, width: number) {
-    const long = Math.hypot(x1 - x0, y1 - y0);
-    const n = Math.max(4, Math.round(long / 9));
-    const nx = -(y1 - y0) / (long || 1);
-    const ny = (x1 - x0) / (long || 1);
-    const pts = Array.from({ length: n + 1 }, (_, i) => {
-      const f = i / n;
-      const off = i === 0 || i === n ? 0 : (hash(Math.floor(seed) + i * 7, 821) - 0.5) * Math.min(15, long * 0.24);
-      return [x0 + (x1 - x0) * f + nx * off, y0 + (y1 - y0) * f + ny * off] as const;
-    });
-    for (const [w, color] of [[5, 'rgba(255, 158, 40, 0.28)'], [2.2, '#ffc94d'], [0.9, '#fffdf0']] as const) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = w * width;
-      ctx.lineJoin = 'miter';
-      ctx.beginPath();
-      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.stroke();
-    }
-    for (let k = 0; k < forks; k++) {
-      const from = pts[1 + Math.floor(hash(Math.floor(seed) + k, 822) * (n - 1))];
-      const a = Math.atan2(y1 - y0, x1 - x0) + (hash(Math.floor(seed) + k, 823) < 0.5 ? -1 : 1) * (0.5 + hash(k, 824) * 0.6);
-      const l = 8 + hash(Math.floor(seed) + k, 825) * 12;
-      lightning(from[0], from[1], from[0] + Math.cos(a) * l, from[1] + Math.sin(a) * l, seed + k * 91 + 3, 0, width * 0.5);
+  /** Soft fill over every tile within `range` of `tile`. */
+  function drawRangeOverlay(tile: number, range: number, color: string) {
+    for (let i = 0; i < map.path.length; i++) {
+      if (chebyshev(tile, i, GRID_W) > range) continue;
+      fillTile(ctx, VIEW, i % GRID_W, Math.floor(i / GRID_W), color);
     }
   }
 
   function drawShot(shot: Shot) {
     const to = isoProject(VIEW, shot.tx, shot.ty);
     const alpha = Math.max(0, shot.life / SHOT_LIFE);
-    const ty = to.y - 8;
+    ctx.globalAlpha = alpha;
     if (shot.kind === 'bolt') {
-      light(ctx, (shot.fx + to.x) / 2, (shot.fy + ty) / 2, 60, 46, '#ffab2e', alpha * 0.3);
-      ctx.globalAlpha = Math.min(1, alpha * 1.6);
-      lightning(shot.fx, shot.fy, to.x, ty, shot.seed, 3, 0.7 + alpha * 0.5);
-      ctx.globalAlpha = 1;
-      light(ctx, to.x, ty, 20, 20, '#ffd766', alpha);
-      light(ctx, shot.fx, shot.fy, 18, 18, '#ffd766', alpha * 0.8);
-    } else if (shot.kind === 'frost') {
-      // A breath of cold: a cone of light with rime riding down it.
-      const a = Math.atan2(ty - shot.fy, to.x - shot.fx);
-      const nx = -Math.sin(a);
-      const ny = Math.cos(a);
-      for (const [w0, w1, color] of [[1.6, 6.5, 'rgba(96, 190, 245, 0.35)'], [1, 3.6, 'rgba(186, 232, 255, 0.55)'], [0.5, 1.2, '#ffffff']] as const) {
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = color;
-        poly(ctx, [
-          [shot.fx + nx * w0, shot.fy + ny * w0],
-          [to.x + nx * w1, ty + ny * w1],
-          [to.x - nx * w1, ty - ny * w1],
-          [shot.fx - nx * w0, shot.fy - ny * w0]
+      // Jagged lightning: fixed jitter per shot, glowing core over a haze.
+      const segs = 4;
+      const pts: Array<[number, number]> = [[shot.fx, shot.fy]];
+      for (let seg = 1; seg < segs; seg++) {
+        const t = seg / segs;
+        const jitter = (hash(Math.floor(shot.seed), seg) - 0.5) * 9;
+        pts.push([
+          shot.fx + (to.x - shot.fx) * t + jitter,
+          shot.fy + (to.y - 6 - shot.fy) * t + jitter * 0.5
         ]);
-        ctx.fill();
       }
-      for (let i = 0; i < 7; i++) {
-        const f = (hash(Math.floor(shot.seed) + i, 831) + (1 - alpha) * 0.5) % 1;
-        const off = (hash(Math.floor(shot.seed) + i, 832) - 0.5) * 9 * f;
-        const px = shot.fx + (to.x - shot.fx) * f + nx * off;
-        const py = shot.fy + (ty - shot.fy) * f + ny * off;
-        ctx.fillStyle = '#effaff';
-        poly(ctx, [[px, py - 2.4], [px + 1.5, py], [px, py + 2.4], [px - 1.5, py]]);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      light(ctx, to.x, ty, 18, 16, '#8fdcff', alpha * 0.9);
-    } else {
-      // The shell is already home by the time it can be drawn, so what shows is
-      // the arc it took: a hot streak lobbed from the muzzle, and the flash.
-      const steps = 12;
-      const arc = (f: number) => [shot.fx + (to.x - shot.fx) * f, shot.fy + (ty - shot.fy) * f - Math.sin(f * Math.PI) * 20] as const;
-      ctx.lineCap = 'round';
-      for (let i = 0; i < steps; i++) {
-        const f = i / steps;
-        ctx.strokeStyle = rgba(f > 0.6 ? '#ffd9a0' : '#ff8a5c', alpha * f);
-        ctx.lineWidth = 0.8 + f * 3.2;
+      pts.push([to.x, to.y - 6]);
+      ctx.save();
+      ctx.shadowColor = '#fde68a';
+      ctx.shadowBlur = 6;
+      for (const [width, style] of [
+        [3, 'rgba(253, 230, 138, 0.35)'],
+        [1.4, '#fef9c3']
+      ] as const) {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = width;
         ctx.beginPath();
-        ctx.moveTo(...arc(f));
-        ctx.lineTo(...arc(f + 1 / steps));
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let n = 1; n < pts.length; n++) ctx.lineTo(pts[n][0], pts[n][1]);
         ctx.stroke();
       }
-      light(ctx, shot.fx, shot.fy, 26, 22, '#ffb05c', alpha);
-    }
-  }
-
-  /** What a shot leaves on the ground, under everyone's feet. */
-  function drawMark(mark: Mark) {
-    const f = 1 - mark.life / MARK_LIFE[mark.kind];
-    const fade = Math.min(1, (1 - f) * 2);
-    if (mark.kind === 'blast') {
-      // The crater, and the reach of the damage running out over the grass: a
-      // circle of tiles projects to an ellipse root two half-tiles wide per tile.
-      const reach = TOWERS.blast.splash * Math.SQRT2 * VIEW.halfW;
-      ctx.fillStyle = `rgba(16, 10, 12, ${fade * 0.5})`;
-      oval(ctx, mark.x, mark.y, 15, 7.5);
-      ctx.fillStyle = `rgba(6, 4, 8, ${fade * 0.5})`;
-      oval(ctx, mark.x, mark.y, 8, 4);
-      light(ctx, mark.x, mark.y, 16, 8, '#ff6a2a', Math.max(0, 0.8 - f * 3));
-      const run = f * MARK_LIFE.blast / 0.32;
-      if (run < 1) {
-        const r = reach * (1 - (1 - run) ** 3);
-        light(ctx, mark.x, mark.y, reach * 1.3, reach * 0.65, '#ff8a4a', (1 - run) * 0.9);
-        ctx.strokeStyle = `rgba(255, 196, 150, ${(1 - run) * 0.9})`;
-        ctx.lineWidth = 0.6 + (1 - run) * 3;
-        ctx.beginPath();
-        ctx.ellipse(mark.x, mark.y, r, r * 0.5, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    } else if (mark.kind === 'frost') {
-      const grow = Math.min(1, f * 5);
-      ctx.globalAlpha = fade * 0.6;
-      ctx.fillStyle = '#a9dcf5';
-      oval(ctx, mark.x, mark.y, 13 * grow, 6.5 * grow);
-      ctx.strokeStyle = '#f2fbff';
-      ctx.lineWidth = 0.7;
+      ctx.restore();
+    } else if (shot.kind === 'frost') {
+      // A pale beam with ice shards riding it.
+      ctx.save();
+      ctx.shadowColor = '#bae6fd';
+      ctx.shadowBlur = 5;
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.9)';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + mark.seed;
-        const r = (9 + hash(i, Math.floor(mark.seed)) * 6) * grow;
-        ctx.moveTo(mark.x, mark.y);
-        ctx.lineTo(mark.x + Math.cos(a) * r, mark.y + Math.sin(a) * r * 0.5);
-      }
+      ctx.moveTo(shot.fx, shot.fy);
+      ctx.lineTo(to.x, to.y - 6);
       ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#e0f2fe';
+      for (const t of [0.35, 0.65]) {
+        const cx = shot.fx + (to.x - shot.fx) * t;
+        const cy = shot.fy + (to.y - 6 - shot.fy) * t;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 2.4);
+        ctx.lineTo(cx + 1.8, cy);
+        ctx.lineTo(cx, cy + 2.4);
+        ctx.lineTo(cx - 1.8, cy);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     } else {
-      ctx.fillStyle = `rgba(16, 10, 12, ${fade * 0.35})`;
-      oval(ctx, mark.x, mark.y, 5, 2.5);
+      // Mortar shell: a tracer with a bright shell riding down it.
+      ctx.strokeStyle = 'rgba(253, 164, 175, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(shot.fx, shot.fy);
+      ctx.lineTo(to.x, to.y - 6);
+      ctx.stroke();
+      const t = 1 - alpha;
+      const sx = shot.fx + (to.x - shot.fx) * t;
+      const sy = shot.fy + (to.y - 6 - shot.fy) * t - Math.sin(t * Math.PI) * 10;
+      ctx.save();
+      ctx.shadowColor = '#fda4af';
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = '#fecdd3';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
+    ctx.globalAlpha = 1;
   }
 
   function render() {
     ground.draw(ctx);
-    ambience.drawFar(ctx, idleClock());
-    ambience.drawLampPools(ctx, idleClock());
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     // Range preview under everything that moves.
     if (selectedTower) {
-      drawReach(selectedTower.tile, towerRange(selectedTower), '#7dd3fc');
+      drawRangeOverlay(selectedTower.tile, towerRange(selectedTower), 'rgba(125, 211, 252, 0.16)');
     } else if (selectedTool && hoverTile >= 0 && map.buildable[hoverTile] && !towerAt(hoverTile)) {
-      drawReach(hoverTile, TOWERS[selectedTool].range, '#fde68a');
+      drawRangeOverlay(hoverTile, TOWERS[selectedTool].range, 'rgba(253, 230, 138, 0.14)');
     }
 
-    if (selectedTower) {
-      strokeTile(ctx, VIEW, selectedTower.tile % GRID_W, Math.floor(selectedTower.tile / GRID_W), 'rgba(186, 230, 253, 0.95)', 1.8);
-    }
+    for (const tower of towers) drawTowerGround(ctx, VIEW, towerLook(tower), tower.tile % GRID_W, Math.floor(tower.tile / GRID_W));
 
-    // Everything lying on the ground, under every figure's feet.
-    const time = idleClock();
-    for (const mark of marks) drawMark(mark);
-    for (const tower of towers) {
-      const c = isoProject(VIEW, (tower.tile % GRID_W) + 0.5, Math.floor(tower.tile / GRID_W) + 0.5);
-      drawTowerPool(ctx, tower.kind, tower.level, c.x, c.y, recoilOf(tower));
-    }
-
-    // Marchers interleave with everything tall by diagonal so towers, trees,
-    // and the keep occlude the march correctly (Syndicate's trick). The keep
-    // has its back to us, so whoever reaches it goes in behind its walls.
+    // Enemies interleave with everything tall by diagonal so towers, trees,
+    // and the keep occlude the march correctly (Syndicate's trick).
     const diagonals = GRID_W + GRID_H - 1;
-    const last = (map.goal % GRID_W) + Math.floor(map.goal / GRID_W) - 1;
-    const rows: (() => void)[][] = Array.from({ length: diagonals }, () => []);
-    const rowOf = (progress: number) => {
-      const pos = routePosition(map.route, progress);
-      return Math.min(last, Math.max(0, Math.floor(pos.x) + Math.floor(pos.y)));
-    };
-    for (const body of fallen) rows[rowOf(body.look.walked)].push(() => drawFallen(ctx, body.x, body.y, 1 - body.life / FALL_LIFE, body.look));
-    const marching = enemies.filter(enemy => enemy.alive).map(enemy => {
-      const look = lookOf(enemy);
-      return { enemy, look, p: standing(enemy, look) };
-    });
-    marching.sort((a, b) => a.p.y - b.p.y);
-    for (const { enemy, look, p } of marching) {
-      drawMarcherGlow(ctx, p.x, p.y, time, look);
-      rows[rowOf(enemy.progress)].push(() => drawMarcher(ctx, p.x, p.y, time, look));
+    const enemiesByDiag: Enemy[][] = Array.from({ length: diagonals }, () => []);
+    for (const enemy of enemies) {
+      if (!enemy.alive) continue;
+      const pos = routePosition(map.route, enemy.progress);
+      const d = Math.min(diagonals - 1, Math.max(0, Math.floor(pos.x) + Math.floor(pos.y)));
+      enemiesByDiag[d].push(enemy);
     }
     let lastDiag = -1;
     forEachTileBackToFront(GRID_W, GRID_H, (x, y, i, diag) => {
       if (diag !== lastDiag) {
-        if (lastDiag >= 0) rows[lastDiag].forEach(paint => paint());
+        if (lastDiag >= 0) enemiesByDiag[lastDiag].forEach(drawEnemy);
         lastDiag = diag;
       }
-      const c = isoProject(VIEW, x + 0.5, y + 0.5);
-      if (i === map.spawn) drawPortal(ctx, c.x, c.y, time, surge);
-      LAMPS.forEach(([tx, ty], k) => {
-        if (Math.floor(tx) !== x || Math.floor(ty) !== y) return;
-        const p = isoProject(VIEW, tx, ty);
-        drawLamp(ctx, p.x, p.y, time, k);
-      });
-      if (i === map.goal) drawKeep(ctx, c.x, c.y, time, keepFlash);
-      for (const plant of woods.get(i) ?? []) {
-        const p = isoProject(VIEW, plant.tx, plant.ty);
-        castShadow(ctx, p.x, p.y, plant.shadow * 0.5, plant.shadow, 0.36);
-        plant.art.draw(ctx, p.x, p.y, plant.sway * Math.sin(time * 0.9 + plant.beat));
-      }
+      if (i === map.spawn) drawSpawnArch(ctx, VIEW, x, y, idleClock());
+      if (i === map.goal) drawKeep(ctx, VIEW, x, y, idleClock(), keepFlash);
+      const deco = scenery.get(i);
+      if (deco) drawScenery(ctx, VIEW, deco, x, y);
       const tower = towerAt(i);
-      if (tower) {
-        drawTowerArt(ctx, c.x, c.y, time, {
-          kind: tower.kind,
-          level: tower.level,
-          aim: towerAim.get(tower.tile) ?? Math.PI * 0.8,
-          kick: recoilOf(tower),
-          ready: tower.cooldown <= 0.08,
-          seed: tower.tile
-        });
-      }
+      if (tower) drawTower(ctx, VIEW, towerLook(tower), x, y, idleClock());
       if (i === hoverTile && (phase === 'build' || phase === 'wave')) {
         // Red over ground the click would refuse, whether the tile or the purse says no.
         const ok = selectedTool && map.buildable[i] && !tower && eco.money >= TOWERS[selectedTool].cost;
-        strokeTile(ctx, VIEW, x, y, ok ? 'rgba(134, 239, 172, 0.95)' : 'rgba(248, 113, 113, 0.75)', 1.5);
         if (ok && selectedTool) {
-          // Ghost preview of the tower about to be raised.
-          ctx.save();
-          ctx.globalAlpha = 0.6;
-          ghosts[selectedTool].draw(ctx, c.x, c.y);
-          ctx.restore();
+          // Ghost preview of the tower about to be raised (L1 body height).
+          ctx.globalAlpha = 0.45;
+          drawBlock(ctx, VIEW, x, y, 16, TOWER_COLORS[selectedTool], 0.16);
+          ctx.globalAlpha = 1;
         }
+        strokeTile(ctx, VIEW, x, y, ok ? 'rgba(74, 222, 128, 0.9)' : 'rgba(248, 113, 113, 0.7)', 1.5);
+      }
+      if (selectedTower && selectedTower.tile === i) {
+        strokeTile(ctx, VIEW, x, y, 'rgba(125, 211, 252, 0.9)', 2);
       }
     });
-    if (lastDiag >= 0) rows[lastDiag].forEach(paint => paint());
+    if (lastDiag >= 0) enemiesByDiag[lastDiag].forEach(drawEnemy);
 
-    ambience.drawNear(ctx, time);
-    for (const { enemy } of marching) drawHealth(enemy);
     for (const shot of shots) drawShot(shot);
-    for (const mark of marks) {
-      if (mark.kind !== 'blast') continue;
-      const age = (MARK_LIFE.blast - mark.life) / BOOM_LIFE;
-      if (age < 1) light(ctx, mark.x, mark.y - 8, 44, 38, '#ff8a3c', (1 - age) ** 2 * 0.8);
-      drawBlast(ctx, mark.x, mark.y - 6, 14, age, mark.seed, FIRE, 0.7);
+
+    for (const ring of rings) {
+      ctx.strokeStyle = `rgba(253, 164, 175, ${Math.max(0, ring.life / 0.3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(ring.x, ring.y, ring.r, ring.r * 0.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     fx.draw(ctx);
@@ -898,26 +767,11 @@ export function initTowerDefenseGame(): void {
       const a = Math.min(1, bannerTimer / 0.4) * Math.min(1, (1.8 - bannerTimer) / 0.25 + 0.2);
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, a));
-      const y = VIEW.originY - 34;
-      const text = bannerText.toUpperCase();
-      ctx.font = '800 23px ui-sans-serif, system-ui, sans-serif';
-      ctx.letterSpacing = '3px';
-      const half = ctx.measureText(text).width / 2 + 26;
-      const band = ctx.createLinearGradient(CANVAS_W / 2 - half, 0, CANVAS_W / 2 + half, 0);
-      for (const [stop, a] of [[0, 0], [0.18, 0.8], [0.82, 0.8], [1, 0]] as const) band.addColorStop(stop, `rgba(24, 12, 22, ${a})`);
-      ctx.fillStyle = band;
-      ctx.fillRect(CANVAS_W / 2 - half, y - 18, half * 2, 35);
-      const rule = ctx.createLinearGradient(CANVAS_W / 2 - half, 0, CANVAS_W / 2 + half, 0);
-      for (const [stop, a] of [[0, 0], [0.5, 1], [1, 0]] as const) rule.addColorStop(stop, `rgba(245, 158, 11, ${a})`);
-      ctx.fillStyle = rule;
-      ctx.fillRect(CANVAS_W / 2 - half, y - 18, half * 2, 1);
-      ctx.fillRect(CANVAS_W / 2 - half, y + 16, half * 2, 1);
-      ctx.lineWidth = 4;
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = '#2a1108';
-      ctx.strokeText(text, CANVAS_W / 2, y);
-      ctx.fillStyle = '#ffd166';
-      ctx.fillText(text, CANVAS_W / 2, y);
+      ctx.shadowColor = '#f59e0b';
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 24px monospace';
+      ctx.fillText(bannerText.toUpperCase(), CANVAS_W / 2, VIEW.originY - 26);
       ctx.restore();
     }
 

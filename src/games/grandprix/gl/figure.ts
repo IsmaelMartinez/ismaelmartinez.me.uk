@@ -273,7 +273,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     m.receiveShadow = true;
     m.frustumCulled = false;
     group.add(m);
-    return { g, rows };
+    return { m, g, rows };
   });
 
   // What keeps them on the ground where no sun reaches: a soft dark patch under each foot and a wide faint one under the whole.
@@ -308,6 +308,8 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   };
   const feet = new Float32Array(count * 3 * 8);
   let extra: number[][] = [];
+  /** Posed since the bones were last sent. */
+  let moved = true;
 
   const V = (): THREE.Vector3 => new THREE.Vector3();
   const v = { f: V(), l: V(), up: V(), H: V(), W: V(), N: V(), T: V(), a: V(), b: V(), c: V(), d: V(), e: V(), h: V(), n: V(), o: V(), side: V() };
@@ -345,6 +347,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   return {
     mesh: group,
     pose(i, p) {
+      moved = true;
       const F = v.f.set(Math.cos(p.a), 0, Math.sin(p.a));
       // To the figure's own left.
       const S = v.l.set(F.z, 0, -F.x);
@@ -429,7 +432,6 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       if (extra.length < EXTRA) extra.push([x, y, z, 0, wide, deep, dark, 0]);
     },
     flush(eye, sight = 1e9) {
-      bones.needsUpdate = true;
       let c = 0;
       const put = (from: ArrayLike<number>, o: number): void => {
         for (let q = 0; q < 4; q++) {
@@ -447,14 +449,22 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         if (d < 26) layers[0].rows.array[a++] = i;
         else layers[1].rows.array[b++] = i;
       }
-      layers[0].g.instanceCount = a;
-      layers[1].g.instanceCount = b;
+      [a, b].forEach((n, k) => {
+        const l = layers[k];
+        l.g.instanceCount = n;
+        l.m.visible = n > 0;
+        if (n) l.rows.needsUpdate = true;
+      });
+      // Nothing goes to the card for people nobody can see, or who have not stirred.
+      if (moved && a + b) {
+        bones.needsUpdate = true;
+        moved = false;
+      }
       for (const e of extra) put(e, 0);
       extra = [];
       under.instanceCount = c;
       patches.visible = c > 0;
-      spot.needsUpdate = size.needsUpdate = true;
-      for (const l of layers) l.rows.needsUpdate = true;
+      if (c) spot.needsUpdate = size.needsUpdate = true;
     },
     dispose() {
       for (const l of layers) l.g.dispose();

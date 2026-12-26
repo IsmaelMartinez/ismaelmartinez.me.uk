@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import type { Assets } from './assets';
 import { createSky, type SkyRig } from './sky';
+import { warm } from './warm';
+import { shadowTarget } from './slim';
+import { detailFor } from './trees';
 import { createWorld, type World } from './world';
 import { createFleet, type Fleet } from './cars';
 import { loadLand } from './land';
@@ -11,6 +14,7 @@ import { createRear, REAR_ASPECT } from './mirror';
 import { createShine } from './shine';
 import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
+import { createPace, drawnSize, RUNGS } from '../frames';
 import { atBox, createPodium, type Podium } from './podium';
 import { boxAt, laneOffset, pitSide } from '../pits';
 import { TEAMS } from '../teams';
@@ -19,10 +23,10 @@ import type { Track } from '../track';
 
 export type Quality = 'low' | 'medium' | 'high';
 
-const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; fx: number; fancy: boolean; rear: number; shine: number }> = {
-  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1, fx: 0.5, fancy: false, rear: 336, shine: 0.3 },
-  medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, fx: 1, fancy: true, rear: 512, shine: 0.4 },
-  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, fx: 1.3, fancy: true, rear: 768, shine: 0.5 }
+const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number }> = {
+  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1, most: 1.1e6, fx: 0.5, fancy: false, rear: 336, shine: 0.3 },
+  medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, most: 2.1e6, fx: 1, fancy: true, rear: 512, shine: 0.4 },
+  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, most: 3.7e6, fx: 1.3, fancy: true, rear: 768, shine: 0.5 }
 };
 
 export interface Stage {
@@ -60,8 +64,6 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   const rear = createRear(renderer, q.rear);
   const post: Post = createPost(renderer, q.samples, q.fancy, rear.texture);
   const shine = createShine(renderer, q.shine);
-  // The reflections are the first thing to go on a machine that cannot keep up.
-  let shines = true;
   const glass = new THREE.Vector4();
   const rig = createRig();
   const scene = new THREE.Scene();
@@ -88,33 +90,63 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   let time = 0;
   let width = 1;
   let height = 1;
-  // Resolution gives way before the frame rate does.
-  let scale = 1;
-  let slow = 1 / 60;
-  let calm = 0;
+  // The picture gives way before the frame rate does, and what a machine can keep up with is remembered from one circuit to the next.
+  const pace = createPace();
   // Setting a canvas's size wipes it, so it only ever happens right before a draw.
   let stale = false;
+  /** Pixels from top to bottom of the whole picture. */
+  let drawn = 1;
   const across = new THREE.Vector3();
   const upward = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const apply = (): void => {
     stale = false;
-    const p = Math.min(globalThis.devicePixelRatio || 1, q.pixels) * scale;
-    renderer.setPixelRatio(p);
-    renderer.setSize(width, height, false);
-    post.size(Math.round(width * p), Math.round(height * p));
-    shine.size(width * p, height * p);
+    // Four samples to a pixel of a big sharp screen come to half a gigabyte, for detail nobody can see at speed.
+    const [w, h] = drawnSize(width, height, globalThis.devicePixelRatio || 1, q.pixels, q.most);
+    drawn = h;
+    renderer.setSize(w, h, false);
+    post.size(w, h);
+    shine.size(w, h);
     rig.camera.aspect = width / height;
     rig.camera.updateProjectionMatrix();
   };
 
   /** Counts the loads, so that one overtaken by a later one, or by the stage's end, never puts its circuit up. */
   let loads = 0;
+  /** Makes these and what the field may yet need ready for the card, for as long as it is still the same field. Frames drawn meanwhile say nothing of how fast the machine is. */
+  const ready = async (roots: THREE.Object3D[], last?: () => void): Promise<void> => {
+    const [mine, fleet] = [loads, stage.fleet!];
+    const wanted = (): boolean => mine === loads && fleet === stage.fleet;
+    pace.hold(true);
+    try {
+      await warm(renderer, scene, q.samples, [...roots, ...fleet.later()], wanted, last);
+    } finally {
+      if (wanted()) pace.hold(false);
+    }
+  };
+  let field: [Entry[], number] | null = null;
+  // A browser may take the card away, from a phone's page in the background above all. The page keeps no copy of a circuit, so it is built again.
+  /** The load still waiting for its files, which will build on the new card by itself. */
+  let fetching = 0;
+  /** Puts up again the closing scene that is on, and the one the next load has to. */
+  let staged: (() => void) | null = null;
+  let encore: (() => void) | null = null;
+  const again = (): void => {
+    if (!track || !field || fetching) return;
+    encore = staged;
+    stage.load(track, ...field).catch(() => {});
+  };
+  canvas.addEventListener('webglcontextrestored', again);
   const stage: Stage = {
     renderer, rig, world: null, fleet: null, fx: null,
     async load(t, entries, player) {
       const mine = ++loads;
-      const [map, land] = await Promise.all([assets.sky(t.def.sky), loadLand(t.id)]);
+      const after = encore;
+      encore = null;
+      fetching = mine;
+      const [map, land] = await Promise.all([assets.sky(t.def.sky), loadLand(t.id)]).finally(() => {
+        if (fetching === mine) fetching = 0;
+      });
       if (mine !== loads) return;
       stage.strike();
       stage.world?.dispose();
@@ -123,6 +155,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       sky?.dispose();
       scene.clear();
       track = t;
+      field = [entries, player];
       sky = createSky(renderer, t.def, map);
       stage.world = createWorld(t, assets, land, sky, q, renderer);
       rig.leafy = stage.world.leafy;
@@ -143,6 +176,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       light.shadow.bias = -0.00012;
       light.shadow.normalBias = 0.03;
       light.shadow.radius = 2;
+      light.shadow.map = shadowTarget(renderer, light);
       scene.add(sky.dome, stage.world.scene, stage.fleet.group, stage.fx.group, light, light.target);
       staff(t, entries, player);
       post.sky(sky, Boolean(t.def.wet));
@@ -150,13 +184,14 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       rig.forget();
       across.set(0, 1, 0).cross(sky.sun).normalize();
       upward.copy(sky.sun).cross(across);
-      scale = 1;
-      shines = true;
-      calm = 0;
-      stale = true;
+      // The targets as well are made while nothing is on.
+      apply();
+      after?.();
+      await ready([scene], () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
     },
     recast(entries, player) {
       if (!track || !stage.world) return;
+      field = [entries, player];
       stage.strike();
       if (stage.fleet) {
         scene.remove(stage.fleet.group);
@@ -168,6 +203,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       stage.fx?.clear();
       post.cut();
       rig.forget();
+      void ready([stage.fleet.group, crews!.group]);
     },
     resize(w, h) {
       width = Math.max(2, w);
@@ -187,7 +223,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
-      stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot);
+      stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot, Math.min(RUNGS[pace.rung].detail, detailFor(drawn * RUNGS[pace.rung].scale * 1.25)));
       stage.fleet.views[player].head.visible = !rig.seated(me);
       stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me), there);
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
@@ -205,7 +241,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       stage.world.surfaces.shine.shineOn.value = 0;
       stage.world.surfaces.pond.shineOn.value = 0;
       rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, seat || hung ? 2 : 8);
-      if (o.shine && shines) {
+      if (o.shine && RUNGS[pace.rung].shine) {
         const roots = stage.fleet.views.map(v => v.root);
         if (track!.def.wet) shine.road(scene, rig.camera, track!, me, stage.world.surfaces, roots, [stage.fx.group]);
         else {
@@ -216,23 +252,12 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       const half = width > height ? 0.15 : 0.29;
       const tall = (half * width) / REAR_ASPECT / height;
       post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, seated: rig.seated(me), glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
-      calm += dt;
-      // The first moments after a load are never typical, and one long frame is a hitch, not a slow machine: it is held down to where it takes several to count.
-      if (dt > 0 && calm > 2) {
-        slow += (Math.min(dt, 0.06) - slow) * 0.03;
-        if (slow > 1 / 46 && o.shine && shines) {
-          shines = false;
-          slow = 1 / 60;
-        } else if (slow > 1 / 46 && scale > 0.6) {
-          scale -= 0.1;
-          slow = 1 / 60;
-          stale = true;
-        }
-      }
+      if (pace.frame(dt)) post.share(RUNGS[pace.rung].scale);
     },
     podium(field, who, top, title) {
       stage.strike();
       if (!track || !sky) return field;
+      staged = () => void stage.podium(field, who, top, title);
       steps = createPodium(track, assets.figure, sky.sun, field, who, top, title);
       scene.add(steps.group);
       stage.fx?.clear();
@@ -243,6 +268,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     show(field, who) {
       stage.strike();
       if (!track) return field;
+      staged = () => void stage.show(field, who);
       stage.fx?.clear();
       alone([who]);
       post.cut();
@@ -251,6 +277,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
     },
     strike() {
       filmed = 0;
+      staged = null;
       if (steps) {
         scene.remove(steps.group);
         steps.dispose();
@@ -273,6 +300,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       rig.snap();
     },
     dispose() {
+      canvas.removeEventListener('webglcontextrestored', again);
       loads++;
       steps?.dispose();
       stage.world?.dispose();

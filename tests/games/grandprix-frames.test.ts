@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { createPace, drawnSize, RUNGS } from '../../src/games/grandprix/frames';
+
+/** Plays `seconds` on a 60 Hz screen, where a frame that takes `cost(rung)` waits for the next refresh. */
+function play(pace: ReturnType<typeof createPace>, seconds: number, cost: (rung: number) => number): number {
+  let changes = 0;
+  for (let t = 0; t < seconds;) {
+    const dt = Math.max(1, Math.ceil(cost(pace.rung) * 60 - 1e-6)) / 60;
+    if (pace.frame(dt)) changes++;
+    t += dt;
+  }
+  return changes;
+}
+
+describe('the picture giving way to the frame rate', () => {
+  it('leaves a machine that keeps up alone', () => {
+    const pace = createPace();
+    expect(play(pace, 60, () => 0.012)).toBe(0);
+    expect(pace.rung).toBe(0);
+  });
+
+  it('is quick to find a rung that a slower one can hold', () => {
+    const pace = createPace();
+    // Half of it goes by the number of pixels.
+    play(pace, 5, r => 0.009 + 0.012 * RUNGS[r].scale ** 2);
+    expect(pace.rung).toBeGreaterThan(0);
+    expect(pace.rung).toBeLessThan(RUNGS.length - 1);
+    const held = pace.rung;
+    expect(0.009 + 0.012 * RUNGS[held].scale ** 2).toBeLessThan(1 / 60);
+  });
+
+  it('does not mind one long frame now and then', () => {
+    const pace = createPace();
+    for (let k = 0; k < 3000; k++) pace.frame(k % 90 ? 1 / 60 : 0.1);
+    expect(pace.rung).toBe(0);
+  });
+
+  it('judges nothing while a circuit is made ready', () => {
+    const pace = createPace();
+    pace.hold(true);
+    expect(play(pace, 20, () => 0.05)).toBe(0);
+    pace.hold(false);
+    play(pace, 5, () => 0.05);
+    expect(pace.rung).toBeGreaterThan(0);
+  });
+
+  it('climbs back after a hard stretch', () => {
+    const pace = createPace();
+    play(pace, 6, () => 0.03);
+    expect(pace.rung).toBeGreaterThan(0);
+    play(pace, 120, () => 0.012);
+    expect(pace.rung).toBe(0);
+  });
+
+  it('does not go on hunting between a rung that holds and one that does not', () => {
+    const pace = createPace();
+    const changes = play(pace, 600, r => (r < 2 ? 0.02 : 0.014));
+    expect(changes).toBeLessThan(16);
+  });
+
+  it('keeps the picture when the screen itself is what holds it to thirty', () => {
+    const pace = createPace();
+    play(pace, 12, () => 0.033);
+    expect(pace.rung).toBe(0);
+    // And hardly ever tries again.
+    expect(play(pace, 600, () => 0.033)).toBeLessThan(20);
+  });
+
+  it('gives way again after a while in which nothing would have helped', () => {
+    const pace = createPace();
+    const cost = (r: number): number => 0.009 + 0.012 * RUNGS[r].scale ** 2;
+    play(pace, 20, cost);
+    const held = pace.rung;
+    expect(held).toBeGreaterThan(0);
+    play(pace, 12, () => 0.025);
+    expect(pace.rung).toBe(0);
+    play(pace, 60, cost);
+    expect(pace.rung).toBe(held);
+  });
+});
+
+describe('the size it is drawn at', () => {
+  it('follows the screen until that is too much', () => {
+    expect(drawnSize(1280, 720, 1, 2, 3.7e6)).toEqual([1280, 720]);
+    expect(drawnSize(844, 390, 3, 2, 3.7e6)).toEqual([1688, 780]);
+    const [w, h] = drawnSize(1920, 1080, 2, 2, 3.7e6);
+    expect(w * h).toBeLessThan(3.72e6);
+    expect(w / h).toBeCloseTo(16 / 9, 2);
+  });
+});

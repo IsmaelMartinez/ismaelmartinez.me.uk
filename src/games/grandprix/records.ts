@@ -114,13 +114,16 @@ export interface Settings {
 
 export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'high', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0 };
 
+/** What a device starts on: a phone or a tablet has neither the memory nor the size of screen that the highest is for. */
+const usual = (): Quality => (globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches ? 'medium' : DEFAULTS.quality);
+
 export function loadSettings(): Settings {
   const s = json<Partial<Settings>>(read(SETTINGS), {});
   const oneOf = <T>(v: unknown, of: readonly T[], or: T): T => (of.includes(v as T) ? (v as T) : or);
   const flag = (v: unknown, or: boolean): boolean => (typeof v === 'boolean' ? v : or);
   return {
     difficulty: oneOf(s.difficulty, ['rookie', 'pro', 'ace'], DEFAULTS.difficulty),
-    quality: oneOf(s.quality, ['low', 'medium', 'high'], DEFAULTS.quality),
+    quality: oneOf(s.quality, ['low', 'medium', 'high'], usual()),
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
     line: flag(s.line, DEFAULTS.line), autoBrake: flag(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),

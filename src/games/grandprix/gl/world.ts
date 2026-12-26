@@ -21,9 +21,11 @@ import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
 import { fromLine, gateAt, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
 import { quay, yacht } from './harbour';
+import { painted, settled } from './slim';
 import { createSward } from './sward';
 import { buildTunnel } from './tunnel';
 import { buildPitLane, createPitSigns } from './pitlane';
+import { squash } from './squash';
 
 export interface World {
   scene: THREE.Group;
@@ -34,7 +36,7 @@ export interface World {
   /** `lens` is how much longer than the usual one the lens is, `centre` where the shadow map looks. */
   /** Whether there are branches within reach of a place. */
   leafy(x: number, z: number): boolean;
-  update(time: number, camera: THREE.Camera, lens: number, centre: THREE.Vector3): void;
+  update(time: number, camera: THREE.Camera, lens: number, centre: THREE.Vector3, detail?: number): void;
   /** The level of the nearest water in front of the camera, if any is near enough to show what stands on its far bank. */
   pond(eye: THREE.PerspectiveCamera): number | null;
   dispose(): void;
@@ -500,10 +502,14 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     shore: shoreMap(drawn, fx, fz, (a, b) => levelAt(x0 + (a * GRID) / 2, z0 + (b * GRID) / 2)), shoreBox: new THREE.Vector4(x0, z0, 2 / GRID, 0), quay: { value: null }, quayBox: { value: new THREE.Vector4() } };
   map.texture.flipY = false;
   map.texture.anisotropy = 4;
-  const boardsTex = createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`);
-  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, createPitSigns(), createFence());
+  const lettered = (tex: THREE.Texture): THREE.Texture => {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return squash(tex);
+  };
+  const boardsTex = lettered(createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`));
+  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, lettered(createPitSigns()), createFence());
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, cast = false, receive = true): THREE.Mesh => {
-    const mesh = new THREE.Mesh(geo, m);
+    const mesh = new THREE.Mesh(settled(geo), m);
     mesh.castShadow = cast;
     mesh.receiveShadow = receive;
     mesh.matrixAutoUpdate = false;
@@ -1383,7 +1389,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         const c = cellOf(x, z);
         return P(c >= 0 && who[c] >= 0 ? who[c] : 0);
       });
-      const tex = new THREE.DataTexture(edge.map, edge.w, edge.d, THREE.RedFormat);
+      const tex = painted(new THREE.DataTexture(edge.map, edge.w, edge.d, THREE.RedFormat));
       tex.minFilter = tex.magFilter = THREE.LinearFilter;
       tex.unpackAlignment = 1;
       tex.needsUpdate = true;
@@ -1639,7 +1645,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
     for (const bed of beds.values()) add(sprout(quad, bed), mats.tufts, false, true);
   }
-  map.texture.needsUpdate = true;
+  squash(painted(map.texture), 'apart').needsUpdate = true;
 
   const spot: Place = { i: 0, s: 0, d: 0 };
   const sward = quality.sward && !street ? createSward(mats.sward, mats.focus, quality.sward, (x, z) => {
@@ -1685,9 +1691,9 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     lights(count) {
       red.forEach((m, k) => m.color.copy(k < count ? lit : off));
     },
-    update(time, camera, lens, centre) {
+    update(time, camera, lens, centre, detail) {
       const eye = camera.position;
-      grove.update(eye, lens, centre);
+      grove.update(eye, lens, centre, detail);
       folk.flush(eye, 240);
       mats.time.value = time;
       sward?.update(camera);
@@ -1767,7 +1773,7 @@ function shoreMap(ground: Float32Array, w: number, d: number, level: (a: number,
     px[k * 2] = ground[k] - 0.04;
     px[k * 2 + 1] = level(a, b) ?? -9999;
   }
-  const map = new THREE.DataTexture(px, w, d, THREE.RGFormat, THREE.FloatType);
+  const map = painted(new THREE.DataTexture(px, w, d, THREE.RGFormat, THREE.FloatType));
   map.needsUpdate = true;
   return map;
 }
@@ -1788,7 +1794,7 @@ function coverMap(land: Land, street: string | undefined, open: (x: number, z: n
       px.set([Math.sqrt(r) * 255, Math.sqrt(gg) * 255, Math.sqrt(bb) * 255, open(x, z) ? much * 255 : 0], k * 4);
     }
   }
-  const map = new THREE.DataTexture(px, land.cw, land.ch, THREE.RGBAFormat);
+  const map = painted(new THREE.DataTexture(px, land.cw, land.ch, THREE.RGBAFormat));
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   return map;

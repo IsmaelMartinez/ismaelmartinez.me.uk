@@ -4,12 +4,17 @@
  * Tufts stand on a grid fixed to the ground, and only the part of that grid
  * round the camera exists: a tuft's slot is its place on the grid modulo the
  * size of the window, so moving on replaces the rows left behind and touches
- * nothing else.
+ * nothing else. In the buffer the slots lie in square blocks, not in long rows,
+ * so that what a new column touches is a few short stretches as well, and only
+ * those are sent to the card.
  */
 import * as THREE from 'three';
 
 /** Metres between tufts. */
 const CELL = 0.3;
+
+/** Tufts along the side of a block; `across` is a whole number of them. */
+const BLOCK = 8;
 
 export interface Sward {
   mesh: THREE.Mesh;
@@ -24,6 +29,8 @@ export function createSward(material: THREE.Material, focus: THREE.Vector4, acro
   geo.index = quad.index;
   for (const k of ['position', 'normal', 'uv']) geo.setAttribute(k, quad.getAttribute(k));
   const spots = new Float32Array(across * across * 4);
+  const wide = across / BLOCK;
+  const dirty = new Uint8Array(wide * wide);
   const at = new THREE.InstancedBufferAttribute(spots, 4);
   at.setUsage(THREE.DynamicDrawUsage);
   geo.setAttribute('aTuft', at);
@@ -40,10 +47,16 @@ export function createSward(material: THREE.Material, focus: THREE.Vector4, acro
     return v - Math.floor(v);
   };
   const plant = (a: number, b: number): void => {
-    const o = (mod(b) * across + mod(a)) * 4;
+    const ma = mod(a);
+    const mb = mod(b);
+    const block = Math.floor(mb / BLOCK) * wide + Math.floor(ma / BLOCK);
+    const o = (block * BLOCK * BLOCK + (mb % BLOCK) * BLOCK + (ma % BLOCK)) * 4;
     const x = (a + chance(a, b, 1)) * CELL;
     const z = (b + chance(a, b, 2)) * CELL;
     const y = ground(x, z);
+    // One bare spot in place of another makes no difference to anybody.
+    if (y === null && !spots[o + 3]) return;
+    dirty[block] = 1;
     spots[o] = x;
     spots[o + 1] = y === null ? 0 : y - 0.012;
     spots[o + 2] = z;
@@ -71,7 +84,20 @@ export function createSward(material: THREE.Material, focus: THREE.Vector4, acro
       }
       a0 = a1;
       b0 = b1;
-      at.needsUpdate = true;
+      for (let k = 0; k < dirty.length; k++) {
+        if (!dirty[k]) continue;
+        const from = k;
+        let to = k;
+        // A block or two between is less trouble to send again than to send round.
+        for (let q = k; q <= to + 2; q++) {
+          if (!dirty[q]) continue;
+          dirty[q] = 0;
+          to = q;
+        }
+        k = to;
+        at.addUpdateRange(from * BLOCK * BLOCK * 4, (to + 1 - from) * BLOCK * BLOCK * 4);
+        at.needsUpdate = true;
+      }
     },
     dispose() {
       geo.dispose();

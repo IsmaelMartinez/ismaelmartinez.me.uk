@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Assets, CarPart } from './assets';
 import type { Surfaces } from './materials';
+import { painted } from './slim';
 import { paintLivery } from './livery';
 import { mirrorGlass, mirrorUv } from './mirror';
 import { TEAMS } from '../teams';
@@ -274,6 +275,8 @@ export interface Fleet {
   spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; letters: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material } };
   /** A new nose or tail in car k's paint, placed as it is on the car. */
   piece(name: 'nose' | 'tail', k: number): THREE.Group;
+  /** What is not on any car yet and may be before the end: wheels at speed, a wing off, a new one. Only to be made ready. */
+  later(): THREE.Object3D[];
   /** `zoom` is the lens against a normal one: through a long lens a far car is a close one. */
   update(cars: Racer[], dt: number, eye: THREE.Vector3, zoom?: number): void;
   /** A part comes off and goes its own way. */
@@ -477,7 +480,10 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   group.add(spirit);
 
   const lamps = rain ? createLamps(entries.length) : null;
-  if (lamps) group.add(keep(lamps).mesh);
+  if (lamps) {
+    group.add(keep(lamps).mesh);
+    keep(lamps.look);
+  }
 
   // Loose parts: thrown, bounced, and left where they stop for a while.
   interface Loose { o: THREE.Mesh[]; g: THREE.Group; v: THREE.Vector3; w: THREE.Vector3; left: number; high: number; at: Place }
@@ -610,6 +616,16 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (q) g.add(mesh(q, trimMat));
       return g;
     },
+    later() {
+      const own = views[player].skins;
+      const rival = views.find((_, k) => k !== player)?.skins ?? [];
+      const skins = [...own, ...rival].filter(q => !q.far);
+      return [
+        mesh(wheels.frontFast, trimMat), mesh(wheels.rearFast, trimMat), this.piece('nose', player), this.piece('tail', player),
+        // With one wing gone. Without either is rare enough to wait for.
+        ...[1, 2].flatMap(whole => skins.map(q => mesh(bodyOf(q.kind, whole, false), q.mesh.material as THREE.Material)))
+      ];
+    },
     update(cars, dt, eye, zoom = 1) {
       tumble(dt);
       cars.forEach((c, k) => {
@@ -674,7 +690,8 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.far.visible = !close;
         const body = close ? v.near : v.far;
         v.hands?.(clamp(c.steer * 0.75 + c.wheel * 1.3, -1, 1), v.cheer);
-        if (k === player && v.hands) dash.show(c, dt);
+        // A megabyte and a half each time, and from behind the car there is no reading it.
+        if (k === player && v.hands) dash.show(c, dt, dist * zoom < 2.5);
         if (close) {
           // The driver looks into the bend, and the helmet goes where the forces take it.
           const nod = clamp(c.ax * 0.0035, -0.13, 0.06);
@@ -715,16 +732,23 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       }
     },
     dispose() {
-      for (const o of made) o.dispose();
+      retire(made);
     }
   };
+}
+
+/** Lets go of what a field was made of, its materials a little later: the next field wants the same shaders, and a shader nobody holds is thrown away and compiled again. */
+export function retire(made: { dispose(): void }[]): void {
+  const looks = made.filter(o => o instanceof THREE.Material);
+  for (const o of made) if (!(o instanceof THREE.Material)) o.dispose();
+  setTimeout(() => looks.forEach(o => o.dispose()), 3000);
 }
 
 /**
  * The rain light at the back of every car. It has to be seen before the car is: drawn after the spray and hardly dimmed by the
  * weather, the bars themselves and a glow round them, all sixteen in one draw. It beats three times a second, no two cars together.
  */
-function createLamps(count: number): { mesh: THREE.Mesh; place(k: number, root: THREE.Object3D, lean: THREE.Quaternion, down: number, own: boolean): void; shine(dt: number): void; dispose(): void } {
+function createLamps(count: number): { mesh: THREE.Mesh; look: THREE.Material; place(k: number, root: THREE.Object3D, lean: THREE.Quaternion, down: number, own: boolean): void; shine(dt: number): void; dispose(): void } {
   /** The middle of it on the car, from `car.py`. */
   const AT = new THREE.Vector3(-2.372, 0.3055, 0);
   const g = new THREE.InstancedBufferGeometry();
@@ -765,7 +789,7 @@ function createLamps(count: number): { mesh: THREE.Mesh; place(k: number, root: 
   const q = new THREE.Quaternion();
   let time = 0;
   return {
-    mesh,
+    mesh, look,
     place(k, root, lean, down, own) {
       p.copy(AT).applyQuaternion(lean).setY(p.y + down).applyQuaternion(root.quaternion).add(root.position);
       q.copy(root.quaternion).multiply(lean);
@@ -779,10 +803,7 @@ function createLamps(count: number): { mesh: THREE.Mesh; place(k: number, root: 
       time = (time + dt) % 1000;
       spot.needsUpdate = turn.needsUpdate = true;
     },
-    dispose() {
-      g.dispose();
-      look.dispose();
-    }
+    dispose: () => g.dispose()
   };
 }
 
@@ -919,8 +940,8 @@ function dashUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 
-/** Shift lights, revs, gear and speed: liquid crystal and lamps, redrawn a dozen times a second. */
-function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number): void } {
+/** Shift lights, revs, gear and speed: liquid crystal and lamps, redrawn a dozen times a second while somebody can `read` them, and left alone otherwise. */
+function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number, read: boolean): void } {
   const W = 1024;
   const H = 372;
   const sheet = (): [HTMLCanvasElement, CanvasRenderingContext2D] => {
@@ -1009,12 +1030,15 @@ function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number
   number(b, 0, 3, ...SPEED, true);
   number(b, 0, 1, ...GEAR, true);
   number(b, 0, 2, ...BOOST, true);
-  let age = 1;
+  let age = 0;
+  let blank = true;
   return {
     texture,
-    show(c, dt) {
-      if ((age += dt) < 0.08) return;
+    show(c, dt, read) {
+      age += dt;
+      if (!blank && (!read || age < 0.08)) return;
       age = 0;
+      blank = false;
       const revs = clamp((c.rpm - IDLE) / (REDLINE - IDLE), 0, 1);
       g.drawImage(still, 0, 0);
       for (let k = 0; k < 10; k++) {
@@ -1153,7 +1177,7 @@ function tyreLetters(rain: boolean): THREE.Texture {
   word(rain ? 'PIOGGIA' : 'STRADALE', 1590, 46, 1.35, 16);
   g.fillRect(1168, 80, 60, 7);
   g.fillRect(1952, 80, 60, 7);
-  const t = new THREE.CanvasTexture(c);
+  const t = painted(new THREE.CanvasTexture(c));
   t.wrapS = THREE.RepeatWrapping;
   t.anisotropy = 8;
   return t;
@@ -1209,7 +1233,7 @@ function wheelPrint(): THREE.Texture {
   g.font = 'italic 900 78px "Arial Black", Impact, sans-serif';
   g.fillText('SETTA', 0, -96, 330);
   g.restore();
-  const t = new THREE.CanvasTexture(c);
+  const t = painted(new THREE.CanvasTexture(c));
   t.flipY = false;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -1251,7 +1275,7 @@ function helmet([shell, stripe]: [string, string]): THREE.Texture {
   g.lineTo(84, 160);
   g.lineTo(54, 160);
   g.fill();
-  const t = new THREE.CanvasTexture(c);
+  const t = painted(new THREE.CanvasTexture(c));
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

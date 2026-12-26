@@ -150,6 +150,11 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   marks.frustumCulled = false;
   group.add(marks);
   let mark = 0;
+  // A mark is a few bytes in a quarter of a megabyte, so only it is sent, once the whole lot has been.
+  let whole = true;
+  markPos.onUpload(() => {
+    whole = false;
+  });
   const trail: (number[] | null)[] = [null, null, null, null];
   const lay = (wheel: number, x: number, y: number, z: number, a: number, strength: number, colour: number[]): void => {
     const w = AT[wheel][2];
@@ -161,6 +166,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       const [v0, v1] = [0, Math.hypot(was[0] - here[0], was[2] - here[2]) / 1.6];
       markUv.array.set([0, v0, 1, v0, 1, v1, 0, v1], mark * 8);
       for (let q = 0; q < 4; q++) markCol.array.set([...colour, (q < 2 ? was[6] : strength) * 0.62], mark * 16 + q * 4);
+      if (!whole) for (const a of [markPos, markUv, markCol]) a.addUpdateRange(mark * 4 * a.itemSize, 4 * a.itemSize);
       mark = (mark + 1) % MARKS;
       markPos.needsUpdate = markCol.needsUpdate = markUv.needsUpdate = true;
     }
@@ -336,7 +342,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         }
       });
 
-      embers.visible = false;
+      const were = cloud.visible;
+      cloud.visible = embers.visible = false;
       for (let k = 0; k < MAX; k++) {
         if (!life[k]) continue;
         age[k] += dt;
@@ -346,6 +353,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           pos.array[o + 3] = 0;
           continue;
         }
+        cloud.visible = true;
         const f = age[k] / life[k];
         const p = pos.array;
         const v = vel.array;
@@ -373,7 +381,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         p[o + 1] += v[o + 1] * dt;
         p[o + 2] += v[o + 2] * dt;
       }
-      pos.needsUpdate = col.needsUpdate = vel.needsUpdate = true;
+      // Clear air costs nothing.
+      if (were || cloud.visible) pos.needsUpdate = col.needsUpdate = vel.needsUpdate = true;
 
       // Asked for the pits: the way in is drawn on the road whether or not the driving line is.
       const guide = cars[player].boxing || cars[player].pit !== null;
@@ -427,7 +436,9 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       life.fill(0);
       pos.array.fill(0);
       markPos.array.fill(0);
-      pos.needsUpdate = markPos.needsUpdate = true;
+      whole = true;
+      for (const a of [markPos, markUv, markCol]) a.clearUpdateRanges();
+      pos.needsUpdate = markPos.needsUpdate = markUv.needsUpdate = markCol.needsUpdate = true;
       trail.fill(null);
       seen.length = 0;
     },

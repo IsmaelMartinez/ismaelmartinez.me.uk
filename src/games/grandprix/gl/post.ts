@@ -8,9 +8,12 @@ import type { SkyRig } from './sky';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
+/** Only the corner of the scene's target that is drawn holds this frame, and what is beside it is an old one: this finds a place in the picture there. */
+const PART = 'uniform vec2 part; uniform vec2 rim; vec2 held(vec2 u) { return min(u, rim) * part; }';
+
 const DOWN = /* glsl */ `
-varying vec2 vUv; uniform sampler2D map; uniform vec2 px; uniform float first;
-vec3 at(vec2 o) { vec3 c = min(texture2D(map, vUv + o * px).rgb, vec3(40.0)); return c; }
+varying vec2 vUv; uniform sampler2D map; uniform vec2 px; uniform float first; ${PART}
+vec3 at(vec2 o) { vec3 c = min(texture2D(map, held(vUv + o * px)).rgb, vec3(40.0)); return c; }
 void main() {
   vec3 c = at(vec2(0.0)) * 0.25 + (at(vec2(-1.0,-1.0)) + at(vec2(1.0,-1.0)) + at(vec2(-1.0,1.0)) + at(vec2(1.0,1.0))) * 0.125
     + (at(vec2(-2.0,0.0)) + at(vec2(2.0,0.0)) + at(vec2(0.0,-2.0)) + at(vec2(0.0,2.0))) * 0.0625;
@@ -28,14 +31,14 @@ void main() {
 }`;
 
 const SHAFT = /* glsl */ `
-varying vec2 vUv; uniform sampler2D depth; uniform vec2 sun; uniform float amount; uniform float aspect;
+varying vec2 vUv; uniform sampler2D depth; uniform vec2 sun; uniform float amount; uniform float aspect; ${PART}
 void main() {
   vec2 d = sun - vUv; float s = 0.0;
   float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   for (int i = 0; i < 28; i++) {
     vec2 p = vUv + d * (float(i) + j) / 28.0;
     vec2 q = (p - sun) * vec2(aspect, 1.0);
-    s += step(0.99999, texture2D(depth, p).r) * exp(-dot(q, q) * 14.0);
+    s += step(0.99999, texture2D(depth, held(p)).r) * exp(-dot(q, q) * 14.0);
   }
   gl_FragColor = vec4(vec3(s / 28.0 * amount), 1.0);
 }`;
@@ -45,7 +48,7 @@ varying vec2 vUv;
 uniform sampler2D map; uniform sampler2D depth; uniform sampler2D bloom; uniform sampler2D shafts;
 uniform mat4 back; uniform float blur; uniform vec3 sunColor; uniform vec2 grade; uniform float exposure;
 uniform float time; uniform vec2 res; uniform float flash; uniform float rush; uniform float wet; uniform float fade;
-uniform sampler2D rear; uniform vec4 glass; uniform float close; uniform sampler2D lens;
+uniform sampler2D rear; uniform vec4 glass; uniform float close; uniform sampler2D lens; ${PART}
 vec3 film(vec3 x) {
   // Narkowicz's fit of the ACES curve, with the shoulder eased for skies.
   x *= 0.78;
@@ -53,8 +56,8 @@ vec3 film(vec3 x) {
 }
 void main() {
   vec2 uv = vUv;
-  vec4 here = texture2D(map, uv);
-  float z = texture2D(depth, uv).r;
+  vec4 here = texture2D(map, held(uv));
+  float z = texture2D(depth, held(uv)).r;
   vec4 p = back * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
   vec2 v = (uv - (p.xy / p.w * 0.5 + 0.5)) * blur * smoothstep(0.02, 0.6, here.a);
   float l = length(v);
@@ -62,12 +65,20 @@ void main() {
   vec3 col = here.rgb; float w = 1.0;
   if (l > 0.0004) {
     float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+    // As many looks as the smear is long: a short one needs few.
+    float n = clamp(ceil(length(v * res) / 3.5), 4.0, 14.0);
     for (int i = 0; i < 14; i++) {
-      vec4 s = texture2D(map, uv + v * ((float(i) + 0.5 + j) / 14.0 - 0.5));
+      if (float(i) >= n) break;
+      vec4 s = texture2D(map, held(uv + v * ((float(i) + 0.5 + j) / n - 0.5)));
       // The player's own car is marked with no alpha, and never smears into the road.
       col += s.rgb * s.a; w += s.a;
     }
     col /= w;
+  } else if (part.x < 0.99) {
+    // Drawn small and spread over the screen: its edges are drawn tight again, but never past what is beside them.
+    vec2 o = 1.0 / (res * part);
+    vec3 a = texture2D(map, held(uv + vec2(o.x, 0.0))).rgb, b = texture2D(map, held(uv - vec2(o.x, 0.0))).rgb, c = texture2D(map, held(uv + vec2(0.0, o.y))).rgb, d = texture2D(map, held(uv - vec2(0.0, o.y))).rgb;
+    col = clamp(col + (col - (a + b + c + d) * 0.25) * 0.7, min(col, min(min(a, b), min(c, d))), max(col, max(max(a, b), max(c, d))));
   }
   if (wet > 0.5) {
     // Laid over the picture and not bent out of it, or the edge of a drop drags half the view through a pixel and lights up like a soap bubble.
@@ -77,7 +88,7 @@ void main() {
     if (bead.w > 0.004) {
       // A whole view in a few pixels: read across all that each of them covers, or it sparkles.
       vec3 sum = vec3(0.0);
-      for (int i = 0; i < 16; i++) sum += min(texture2D(map, clamp(into + a * (float(i % 4) - 1.5) * 0.3 + b * (float(i / 4) - 1.5) * 0.3, 0.002, 0.998)).rgb, vec3(4.0));
+      for (int i = 0; i < 16; i++) sum += min(texture2D(map, held(clamp(into + a * (float(i % 4) - 1.5) * 0.3 + b * (float(i / 4) - 1.5) * 0.3, 0.002, 0.998))).rgb, vec3(4.0));
       col = mix(col, sum / 16.0 * (1.0 - bead.z / bead.w), min(bead.w, 1.0));
     }
   }
@@ -223,8 +234,13 @@ function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspe
 }
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
+/** Light alone, with no alpha to it: half the memory, and as good for anything blurred. */
+export const LIGHT = { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } as const;
+
 export interface Post {
   size(w: number, h: number): void;
+  /** Draws the scene at this share of the size from the next frame on. Costs nothing: the targets stay as they are. */
+  share(scale: number): void;
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; seated?: boolean; glass?: THREE.Vector4 | null }): void;
   sky(sky: SkyRig, wet: boolean): void;
   /** Forget the last frame, after a cut. */
@@ -236,19 +252,24 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
   const LEVELS = 5;
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
   target.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
-  const half = (): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
-  const chain = Array.from({ length: LEVELS }, half);
+  const half = (light = true): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(4, 4, { ...(light ? LIGHT : { type: THREE.HalfFloatType }), depthBuffer: false });
+  const chain = Array.from({ length: LEVELS }, () => half());
   const shaftTarget = half();
+  const part = { value: new THREE.Vector2(1, 1) };
+  const rim = { value: new THREE.Vector2(1, 1) };
+  const whole = { value: new THREE.Vector2(1, 1) };
+  const open = { value: new THREE.Vector2(2, 2) };
+  let scale = 1;
   const pass = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, extra: Partial<THREE.ShaderMaterialParameters> = {}): THREE.ShaderMaterial =>
     new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, ...extra });
-  const down = pass(DOWN, { map: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } });
+  const down = pass(DOWN, { map: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 }, part, rim });
   const up = pass(UP, { map: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
-  const shaft = pass(SHAFT, { depth: { value: target.depthTexture }, sun: { value: new THREE.Vector2() }, amount: { value: 0 }, aspect: { value: 1 } });
+  const shaft = pass(SHAFT, { depth: { value: target.depthTexture }, sun: { value: new THREE.Vector2() }, amount: { value: 0 }, aspect: { value: 1 }, part, rim });
   const last = pass(FINAL, {
     map: { value: target.texture }, depth: { value: target.depthTexture }, bloom: { value: chain[0].texture }, shafts: { value: shaftTarget.texture },
     back: { value: new THREE.Matrix4() }, blur: { value: 1 }, sunColor: { value: new THREE.Color() }, grade: { value: new THREE.Vector2(1, 0) },
     exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, wet: { value: 0 }, fade: { value: 1 },
-    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }
+    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }, part, rim
   });
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -267,7 +288,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
   };
 
   const drops = createDrops();
-  const lens = half();
+  const lens = half(false);
   last.uniforms.lens.value = lens.texture;
   const none = new THREE.Color(0, 0, 0);
   const held = new THREE.Color();
@@ -280,9 +301,24 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
   const p = new THREE.Vector3();
   const ahead = new THREE.Vector3();
   let shine = 0;
+  /** Lays out the corner that is drawn. */
+  const lay = (): void => {
+    const w = Math.max(2, Math.round(target.width * scale));
+    const h = Math.max(2, Math.round(target.height * scale));
+    target.viewport.set(0, 0, w, h);
+    target.scissor.set(0, 0, w, h);
+    target.scissorTest = true;
+    part.value.set(w / target.width, h / target.height);
+    rim.value.set(1 - 0.5 / w, 1 - 0.5 / h);
+  };
   return {
+    share(s) {
+      scale = s;
+      lay();
+    },
     size(w, h) {
       target.setSize(w, h);
+      lay();
       chain.forEach((c, k) => c.setSize(Math.max(2, w >> (k + 1)), Math.max(2, h >> (k + 1))));
       shaftTarget.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
       lens.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
@@ -320,7 +356,9 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       chain.forEach((c, k) => {
         const from = k ? chain[k - 1] : target;
         down.uniforms.map.value = from.texture;
-        down.uniforms.px.value.set(1 / from.width, 1 / from.height);
+        down.uniforms.part = k ? whole : part;
+        down.uniforms.rim = k ? open : rim;
+        down.uniforms.px.value.set(1 / (from.width * down.uniforms.part.value.x), 1 / (from.height * down.uniforms.part.value.y));
         down.uniforms.first.value = k ? 0 : 1;
         draw(down, c);
       });

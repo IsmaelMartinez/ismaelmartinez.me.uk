@@ -18,8 +18,8 @@ const browserSets = (el: Element | null) => {
   document.dispatchEvent(new Event('fullscreenchange'));
 };
 
-const press = (key: string) =>
-  root.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const press = (key: string, repeat = false) =>
+  root.dispatchEvent(new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }));
 
 const settle = () => new Promise(done => setTimeout(done));
 
@@ -155,6 +155,20 @@ describe('the full-screen button', () => {
     window.removeEventListener('keydown', game, true);
   });
 
+  it('takes a held Escape as one press, which the game does not hear the rest of', () => {
+    Object.defineProperty(root, 'requestFullscreen', { configurable: true, value: undefined });
+    const heard: string[] = [];
+    const game = (e: KeyboardEvent) => heard.push(e.key);
+    document.addEventListener('keydown', game);
+    button.click();
+    press('Escape');
+    press('Escape', true);
+    press('ArrowLeft', true);
+    expect(isExpanded(canvas)).toBe(false);
+    expect(heard).toEqual(['ArrowLeft']);
+    document.removeEventListener('keydown', game);
+  });
+
   it('leaves Escape to an open prompt, and takes the next one', () => {
     Object.defineProperty(root, 'requestFullscreen', { configurable: true, value: undefined });
     let asking = false;
@@ -173,6 +187,7 @@ describe('the full-screen button', () => {
     prompt.open();
     press('Escape');
     expect(asking).toBe(false);
+    press('Escape', true);
     expect(isExpanded(canvas)).toBe(true);
     press('Escape');
     expect(isExpanded(canvas)).toBe(false);

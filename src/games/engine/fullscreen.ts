@@ -135,7 +135,14 @@ export function wireFullscreen(root: HTMLElement, canvas: HTMLCanvasElement): vo
       e.stopImmediatePropagation();
       return;
     }
-    if (!open || native || e.key !== 'Escape' || asking()) return;
+    if (e.key !== 'Escape') return;
+    // Held down, it is still one press: its repeats would pause the game behind
+    // the panel it has just closed, or close the panel behind a prompt.
+    if (e.repeat) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (!open || native || asking()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     shrink();

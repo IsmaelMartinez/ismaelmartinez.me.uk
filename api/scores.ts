@@ -180,6 +180,41 @@ const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(r
  */
 const BLOB_CACHE_SECONDS = 60;
 
+/**
+ * The board as this function instance last wrote it, by game.
+ *
+ * The store is public, and the SDK honours `useCache: false` for private blobs
+ * only, so a read soon after a write is answered by the CDN with the board as
+ * it was. The write built on that copy fails its ETag, as it should, but so do
+ * the retries a moment later, and the second score on a game inside a minute
+ * was lost. `put` returns the ETag of what it wrote, so the next submission
+ * builds on that instead of asking a CDN that has not heard.
+ *
+ * It is only a hint and never the authority: the write still carries the ETag,
+ * so a remembered board that somebody has since replaced is refused, dropped,
+ * and read again. That also makes it safe for this to live in one instance's
+ * memory. A second instance writing within the same minute can still lose its
+ * attempts, which at this arcade's traffic is rare.
+ *
+ * Exported for the tests, which share one module between cases.
+ */
+export const written = new Map<string, LoadedBoard & { until: number; order: number }>();
+
+/**
+ * Numbers each write as it is sent, after its read. That is the order the
+ * boards landed in: a write only lands on a board it has read, so it was sent
+ * after the one it builds on had landed. Answers can come back in any order.
+ */
+let writes = 0;
+
+/** Twice the time the CDN may hold a copy; after that a read is good enough. */
+const REMEMBER_MS = 2 * BLOB_CACHE_SECONDS * 1000;
+
+const recall = (gameId: string): LoadedBoard | null => {
+  const last = written.get(gameId);
+  return last && last.until > Date.now() ? last : null;
+};
+
 const boardPath = (gameId: string): string => `scores/${gameId}.json`;
 
 /**
@@ -308,10 +343,11 @@ function clientAddress(request: Request): string {
 }
 
 /**
- * Reads a board, or null when the game has no blob yet. `fresh` bypasses the
- * blob CDN, which the write path needs: a cached read would merge into a
- * stale board and silently drop everyone else's scores, and the ETag it
- * returns is guaranteed to belong to the bytes just read.
+ * Reads a board, or null when the game has no blob yet. `fresh` asks to bypass
+ * the blob CDN, which the SDK only does for a private store: on this public
+ * one the answer can still trail a write by up to a minute (see `written`).
+ * What is guaranteed is that the ETag belongs to the bytes just read, so a
+ * write built on a stale copy is refused rather than dropping scores.
  */
 async function readBoard(gameId: string, fresh: boolean): Promise<LoadedBoard | null> {
   const result = await get(boardPath(gameId), { access: 'public', useCache: !fresh });
@@ -399,17 +435,54 @@ function refusal(recent: RecentEntry[], hash: string, now: number): string | nul
   return null;
 }
 
+/** The last write in line for each game in this instance. */
+const turns = new Map<string, { begun: Promise<void>; done: Promise<unknown> }>();
+
+/** How long a write waits for the one before it, once that one has begun. */
+const TURN_MS = 2000;
+
+/**
+ * Runs writes to one game one after another, so that scores arriving together
+ * each build on the board the last one left in `written`, however slowly the
+ * store answers, rather than spending their attempts on a copy they know is
+ * old. The wait is bounded because a hung request must not take the board down
+ * with it, and going early is safe: the write is conditional either way.
+ */
+async function inTurn<T>(gameId: string, write: () => Promise<T>): Promise<T> {
+  const before = turns.get(gameId);
+  let begin = (): void => {};
+  const begun = new Promise<void>(resolve => {
+    begin = resolve;
+  });
+  const done = (async () => {
+    if (before) {
+      // Not from arrival: time the one before spent in line is not its write.
+      await before.begun;
+      await Promise.race([before.done.catch(() => {}), pause(TURN_MS)]);
+    }
+    begin();
+    return write();
+  })();
+  const turn = { begun, done };
+  turns.set(gameId, turn);
+  try {
+    return await done;
+  } finally {
+    if (turns.get(gameId) === turn) turns.delete(gameId);
+  }
+}
+
 async function record(
   request: Request,
   cors: Record<string, string>,
   submission: Submission
 ): Promise<Response> {
-  const { game, initials, score, nonce } = submission;
+  const { game, nonce } = submission;
   const hash = hashAddress(clientAddress(request));
 
   /*
    * Refuse a limited caller off the cached board before paying for anything
-   * else. The loop below reads past the CDN on every attempt, and it used to
+   * else. The loop below asks for a fresh read on every attempt, and it used to
    * be the only place the limits were checked, so a caller already over the
    * cap still cost an origin read per request, without bound: the limiter
    * bounded writes and nothing bounded reads. `recent` only ever grows inside
@@ -435,9 +508,18 @@ async function record(
     if (reason) return fail(429, reason, cors);
   }
 
+  return inTurn(game, () => chart(cors, submission, hash));
+}
+
+/** The authoritative read, check and conditional write, retried when it loses. */
+async function chart(
+  cors: Record<string, string>,
+  { game, initials, score, nonce }: Submission,
+  hash: string
+): Promise<Response> {
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
     if (attempt > 0) await pause(RETRY_BACKOFF_MS * attempt);
-    const loaded = await readBoard(game, true);
+    const loaded = recall(game) ?? (await readBoard(game, true));
     const finalAttempt = attempt === WRITE_ATTEMPTS - 1;
 
     /*
@@ -479,8 +561,9 @@ async function record(
       recent: [{ h: hash, t: now, n: nonce }, ...live]
     };
 
+    const order = ++writes;
     try {
-      await put(boardPath(game), JSON.stringify(next), {
+      const { etag } = await put(boardPath(game), JSON.stringify(next), {
         access: 'public',
         contentType: 'application/json',
         allowOverwrite: true,
@@ -506,8 +589,15 @@ async function record(
          */
         ...(loaded ? { ifMatch: loaded.etag } : {})
       });
+      // An answer slower than a turn may find a later write remembered already.
+      if ((written.get(game)?.order ?? 0) < order) {
+        written.set(game, { board: next, etag, until: Date.now() + REMEMBER_MS, order });
+      }
     } catch (error) {
       if (!(error instanceof BlobPreconditionFailedError)) throw error;
+      // Replaced by somebody else, unless a submission that stopped waiting for
+      // this one has already remembered a newer board to build on.
+      if (written.get(game)?.etag === loaded?.etag) written.delete(game);
       if (!finalAttempt) continue;
       // Not an outage: the board is taking writes faster than this one could
       // get in. The run is not charted and the caller may offer it again.

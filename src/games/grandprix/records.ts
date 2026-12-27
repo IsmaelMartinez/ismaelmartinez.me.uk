@@ -1,0 +1,167 @@
+/** What the device remembers: the career, best laps with their ghosts, and the settings. Storage may be missing; the game plays on without it. */
+import type { CircuitId } from './circuits';
+import type { Quality } from './gl/stage';
+import type { Difficulty } from './race';
+import type { View } from './gl/camera';
+import type { Medal } from './medals';
+import type { Toll } from './damage';
+import type { Forecast } from './weather';
+import { sane, type Form } from './form';
+import { parseCareer, type Career } from './season';
+import { saveBest } from '../engine/highscores';
+import { markDone } from '../engine/progress';
+
+const CAREER = 'arcade-gp-career';
+// The second set: the first was driven on circuits whose corners have since been put right.
+const LAPS = 'arcade-gp-laps-2';
+const HONOURS = 'arcade-gp-medals';
+const GHOST = 'arcade-gp-ghost-2-';
+const FINISHES = 'arcade-gp-finishes';
+const SETTINGS = 'arcade-gp-settings';
+const FORM = 'arcade-gp-form';
+
+const read = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const write = (key: string, value: string | null): void => {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // Private mode, or full: the lap still counted today.
+  }
+};
+const json = <T>(raw: string | null, fallback: T): T => {
+  try {
+    return raw ? ((JSON.parse(raw) as T) ?? fallback) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+export const loadCareer = (): Career | null => parseCareer(read(CAREER));
+export const saveCareer = (c: Career | null): void => write(CAREER, c && JSON.stringify(c));
+
+export function bestLaps(): Partial<Record<CircuitId, number>> {
+  const all = json<Record<string, unknown>>(read(LAPS), {});
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => typeof v === 'number' && v > 10));
+}
+
+/** Keeps a lap if it is the best here; says whether it was. */
+export function offerLap(id: CircuitId, time: number, trace: number[] | null): boolean {
+  const all = bestLaps();
+  if ((all[id] ?? Infinity) <= time) return false;
+  write(LAPS, JSON.stringify({ ...all, [id]: Math.round(time * 1000) / 1000 }));
+  if (trace) write(GHOST + id, JSON.stringify(trace.map((v, k) => (k % 4 === 3 ? Math.round(v * 1000) / 1000 : Math.round(v * 100) / 100))));
+  return true;
+}
+
+/** The best medal taken at each circuit; one is never lost to a slower day. */
+export const medals = (): Partial<Record<CircuitId, Medal>> => json(read(HONOURS), {});
+export function awardMedal(id: CircuitId, m: Medal): boolean {
+  const all = medals();
+  const order: Medal[] = ['bronze', 'silver', 'gold'];
+  if (all[id] && order.indexOf(all[id]) >= order.indexOf(m)) return false;
+  write(HONOURS, JSON.stringify({ ...all, [id]: m }));
+  return true;
+}
+
+/** The best place taken in a race at each circuit. */
+export function bestFinishes(): Partial<Record<CircuitId, number>> {
+  const all = json<Record<string, unknown>>(read(FINISHES), {});
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => Number.isInteger(v) && (v as number) > 0));
+}
+export function offerFinish(id: CircuitId, place: number): void {
+  const all = bestFinishes();
+  if ((all[id] ?? Infinity) > place) write(FINISHES, JSON.stringify({ ...all, [id]: place }));
+}
+
+export function loadGhost(id: CircuitId): number[] | null {
+  const g = json<unknown>(read(GHOST + id), null);
+  return Array.isArray(g) && g.length > 40 && g.every(v => typeof v === 'number') ? (g as number[]) : null;
+}
+
+/** The level the rivals have found for this player. */
+export const loadForm = (): Form => sane(json(read(FORM), {}));
+export const saveForm = (f: Form): void => write(FORM, JSON.stringify(f));
+
+export interface Settings {
+  difficulty: Difficulty;
+  /** `auto` is whatever the device has turned out to keep up with. */
+  quality: Quality | 'auto';
+  view: View;
+  line: boolean;
+  autoBrake: boolean;
+  manual: boolean;
+  laps: number;
+  /** Touch only: the throttle looks after itself. */
+  autoGas: boolean;
+  /** Neither, tyres that wear, or cars that break as well. */
+  toll: Toll;
+  /** Stability help. */
+  steady: boolean;
+  weather: Forecast;
+  /** The rear view across the top of the screen. */
+  rear: boolean;
+  /** The world reflected in a wet road. */
+  shine: boolean;
+  /** Set once the player has found the boost, which ends the hints about it. */
+  knowsBoost: boolean;
+  /** Starts made, which ends the hint about the revs. */
+  starts: number;
+}
+
+export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0 };
+
+/** A phone or a tablet: a slower machine, and one that is held in the hand. */
+export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+
+const LEVEL = 'arcade-gp-level';
+const GRADES: readonly Quality[] = ['low', 'medium', 'high'];
+/** What was found this time, for a browser that keeps nothing: a page inside another is often refused. */
+let learned: Quality | null = null;
+/** The level `auto` stands for here: what the device is likely to manage, or what it has since shown that it does. */
+export function usualLevel(): Quality {
+  const found = learned ?? (read(LEVEL) as Quality);
+  return GRADES.includes(found) ? found : handheld() ? 'low' : 'high';
+}
+/** One level down for good, because this one was too much. Null when there is none. */
+export function lowerLevel(from: Quality): Quality | null {
+  const to = GRADES[GRADES.indexOf(from) - 1] ?? null;
+  if (to) {
+    learned = to;
+    write(LEVEL, to);
+  }
+  return to;
+}
+/** Forgets what was found, when the player asks for the automatic level afresh. */
+export const forgetLevel = (): void => {
+  learned = null;
+  write(LEVEL, null);
+};
+
+export function loadSettings(): Settings {
+  // The level is kept under another name since it can be `auto`: before that, every device had `high` written down whether it was chosen or not.
+  const s = json<Partial<Omit<Settings, 'quality'>> & { quality?: unknown; graphics?: unknown }>(read(SETTINGS), {});
+  const oneOf = <T>(v: unknown, of: readonly T[], or: T): T => (of.includes(v as T) ? (v as T) : or);
+  const flag = (v: unknown, or: boolean): boolean => (typeof v === 'boolean' ? v : or);
+  return {
+    difficulty: oneOf(s.difficulty, ['rookie', 'pro', 'ace'], DEFAULTS.difficulty),
+    quality: oneOf(s.graphics ?? (s.quality === 'low' || (s.quality === 'medium' && !handheld()) ? s.quality : 'auto'), ['auto', ...GRADES] as const, DEFAULTS.quality),
+    view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
+    line: flag(s.line, DEFAULTS.line), autoBrake: flag(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
+    laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
+    autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll: oneOf(s.toll, ['none', 'tyres', 'damage'], (s as { damage?: unknown }).damage === true ? 'damage' : DEFAULTS.toll), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0
+  };
+}
+export const saveSettings = ({ quality, ...s }: Settings): void => write(SETTINGS, JSON.stringify({ ...s, graphics: quality }));
+
+/** What the arcade floor shows for this cabinet: the most championship points of any season so far, or of one race on its own. */
+export function bank(points: number): void {
+  saveBest('grandprix', points);
+  markDone('grandprix', points);
+}

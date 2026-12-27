@@ -1,5 +1,7 @@
 ---
-// The music and effects mute toggles shared by every arcade cabinet header.
+// The buttons every arcade cabinet header shares: the music and effects mute
+// toggles, and the one that opens the cabinet over the whole screen, which
+// mountCabinet wires (src/games/engine/fullscreen.ts).
 // The game's init() wires these by id (#music-btn / #sfx-btn) through
 // wireChannelButton, which reads the data-* attributes for glyph and aria text.
 import { useTranslations, type Locale } from '../i18n/translations';
@@ -28,3 +30,18 @@ const t = useTranslations(lang);
   data-sfx-on={t('fun.arcade.sfxOn')}
   data-sfx-off={t('fun.arcade.sfxOff')}
 >🔊</button>
+<button
+  type="button"
+  id="full-btn"
+  class="btn sound-btn full-btn"
+  aria-label={t('fun.arcade.fullOn')}
+  title={t('fun.arcade.fullOn')}
+  aria-pressed="false"
+  data-full-on={t('fun.arcade.fullOn')}
+  data-full-off={t('fun.arcade.fullOff')}
+>
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path class="full-out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+    <path class="full-in" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />
+  </svg>
+</button>

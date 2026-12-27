@@ -97,7 +97,7 @@ const t = useTranslations(lang);
   }
 
   .game-container {
-    max-width: 450px;
+    max-width: 486px;
   }
 
   .snake-emoji {
@@ -111,11 +111,20 @@ const t = useTranslations(lang);
 
   .score-value {
     font-size: 1.5rem;
-    color: #22c55e;
+    /* Leaning on the theme's own text colour darkens the green on a light page
+       and lightens it on a dark one. */
+    color: color-mix(in srgb, #22c55e 62%, var(--color-text));
   }
 
+  /* Hedge green behind the canvas, for the strip a tall result card leaves
+     under it on a phone. */
   .game-area {
     touch-action: none;
+    background:
+      radial-gradient(circle at 5px 4px, #63b84f 2px, transparent 3px) 0 0 / 13px 11px,
+      radial-gradient(circle at 5px 5px, #2f7433 4px, transparent 5px) 6px 5px / 15px 13px,
+      #3f8a3c;
+    border-color: #2c5f30;
   }
 
   #game-canvas {
@@ -125,25 +134,30 @@ const t = useTranslations(lang);
     aspect-ratio: 1;
   }
 
+  /* A thinner veil than the other cabinets wear, so the lawn keeps its sun. */
+  .game-overlay {
+    background: rgba(8, 24, 24, 0.12);
+  }
+
   .play-icon {
     color: #22c55e;
   }
 
   .game-over-emoji {
-    font-size: 4rem;
+    font-size: 2.5rem;
+    line-height: 1.2;
     display: block;
-    margin-bottom: var(--space-md);
   }
 
   .game-over h2 {
-    font-size: 2rem;
-    color: #ef4444;
-    margin-bottom: var(--space-md);
+    font-size: 1.6rem;
+    color: #ff7b72;
+    margin-bottom: var(--space-sm);
   }
 
   .final-score {
     font-size: 1.25rem;
-    margin-bottom: var(--space-xl);
+    margin-bottom: var(--space-md);
   }
 
   .mobile-controls {
@@ -178,6 +192,12 @@ const t = useTranslations(lang);
   }
 
   @media (max-width: 600px) {
+    /* The start card is short enough for the board's own height, so it does
+       without the extra room the shared phone rule makes for tall cards. */
+    .game-area:has(#game-overlay:not([style*='none'])) {
+      min-height: 0;
+    }
+
     .mobile-controls {
       display: flex;
     }

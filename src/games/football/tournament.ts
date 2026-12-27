@@ -102,6 +102,14 @@ const STAGE_DIFFICULTY = [0.25, 0.35, 0.45];
 export const SEMI_DIFFICULTY = 0.65;
 export const FINAL_DIFFICULTY = 0.85;
 
+/**
+ * How far each match leans the player's way (`ease.ts`): all the way in the
+ * opener, so that a first match is there to be won, and less every time after.
+ */
+const STAGE_EASE = [1, 0.85, 0.7];
+const SEMI_EASE = 0.55;
+const FINAL_EASE = 0.45;
+
 function freshRow(code: string, rng: () => number): TableRow {
   return {
     code,
@@ -278,6 +286,12 @@ export function difficultyFor(run: RunState): number {
   // The *gap* between the two is what a handicap should read, and at 0.5 it
   // stays inside the same +-0.08 for the middling pairings the table describes.
   return clamp(base + (opponent - player) * 0.5, 0, 0.95);
+}
+
+/** The lean of the match about to be played, to go with its difficulty. */
+export function easeFor(run: RunState): number {
+  if (run.stage === 'group') return STAGE_EASE[Math.min(run.matchday, STAGE_EASE.length - 1)];
+  return run.stage === 'semi' ? SEMI_EASE : FINAL_EASE;
 }
 
 /** The two sides the player might meet, in bracket order. */

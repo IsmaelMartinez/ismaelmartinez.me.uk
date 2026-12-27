@@ -911,7 +911,7 @@ describe('the sticks', () => {
 
 /**
  * The playthroughs: a cabinet needs a test that plays it to the end and says
- * something a player would see (CLAUDE.md). The guards are literals, not
+ * something a player would see (AGENTS.md). The guards are literals, not
  * derived from anything under test.
  */
 describe('playing PRIME TIME', () => {
@@ -1036,13 +1036,12 @@ describe('sprites', () => {
     expect(Object.keys(ALL_SPRITES).length).toBeGreaterThan(40);
     for (const [name, def] of Object.entries(ALL_SPRITES)) {
       expect(() => validateSprite(name, def)).not.toThrow();
-      expect(def.scale).toBeGreaterThanOrEqual(1);
     }
     expect(GRUNT_KITS.length).toBeGreaterThanOrEqual(3);
   });
 
   it('refuses a sheared row and an unnamed colour', () => {
-    expect(() => validateSprite('bad', { scale: 2, palette: { k: '#000' }, rows: ['kk', 'k'] })).toThrow(/2 wide|1 wide/);
-    expect(() => validateSprite('bad', { scale: 2, palette: { k: '#000' }, rows: ['kz'] })).toThrow(/no colour for "z"/);
+    expect(() => validateSprite('bad', { palette: { k: '#000' }, rows: ['kk', 'k'] })).toThrow(/2 wide|1 wide/);
+    expect(() => validateSprite('bad', { palette: { k: '#000' }, rows: ['kz'] })).toThrow(/no colour for "z"/);
   });
 });

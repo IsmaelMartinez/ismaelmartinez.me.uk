@@ -1,5 +1,6 @@
 export { createGameLoop } from './loop';
 export { mountCabinet } from './mount';
+export { isExpanded } from './fullscreen';
 export type { Cabinet } from './mount';
 export { createConfirmPrompt } from './confirm';
 export type { ConfirmPrompt, ConfirmPromptOptions } from './confirm';
@@ -64,3 +65,8 @@ export {
 export type { BlockCorners, IsoView, Rotation } from './iso';
 export { createViewRotator } from './rotator';
 export type { ViewRotator } from './rotator';
+export * from './relief';
+export { drawBlast, FIRE } from './blast';
+export type { BlastPalette } from './blast';
+export { drawPuff, type PuffLobe } from './puff';
+export * from './picture';

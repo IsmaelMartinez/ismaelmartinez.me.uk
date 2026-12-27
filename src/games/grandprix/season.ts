@@ -1,0 +1,206 @@
+/**
+ * The championship and the career inside it. Sixteen rounds, points for the
+ * first six, and the rivalry that keeps the player coming back: name a driver
+ * in a better car, beat them twice before they beat you twice, and their seat
+ * is yours. Lose it and you swap downwards. Pure; the page only stores it.
+ */
+import { SEASON, type CircuitId } from './circuits';
+import { DRIVERS, PLAYER, TEAMS, TEAM_IDS, type Driver, type TeamId } from './teams';
+import { POINTS, type Difficulty, type Entry } from './race';
+
+/** Beating the rival this many more times than they beat you settles it. */
+export const RIVAL_TARGET = 2;
+/** Championship points for seeing off a challenger from the best seat, where there is no better car to win. */
+export const DEFENCE = 3;
+
+export interface Career {
+  version: 1;
+  round: number;
+  difficulty: Difficulty;
+  /** Which driver sits in which car; the player is under 'you'. */
+  seats: Record<string, TeamId>;
+  points: Record<string, number>;
+  wins: Record<string, number>;
+  /** Finishing order of every round run, driver ids. */
+  results: string[][];
+  rival: string | null;
+  /** Positive when the player leads the duel. */
+  duel: number;
+  titles: number;
+  /** Fastest in qualifying this season. Missing from careers saved before it was counted. */
+  poles?: number;
+  /** The round the last of them was taken in. */
+  poleAt?: number;
+  /** The seasons before this one, added up, and the duels won from the top seat. These too came later than the first careers. */
+  past?: Honours;
+  defended?: number;
+  /** Champion of the year before, and so number 1 on the car. */
+  crowned?: boolean;
+}
+export interface Honours {
+  wins: number;
+  podiums: number;
+  poles: number;
+}
+
+export interface SeatChange {
+  from: TeamId;
+  to: TeamId;
+  up: boolean;
+  driver: string;
+}
+
+/** A new career starts at the back: the player replaces the last team's number two. */
+export function newCareer(difficulty: Difficulty = 'rookie'): Career {
+  const seats: Record<string, TeamId> = {};
+  DRIVERS.forEach((d, i) => (seats[d.id] = TEAM_IDS[i >> 1]));
+  const out = DRIVERS[DRIVERS.length - 1].id;
+  seats[PLAYER.id] = seats[out];
+  delete seats[out];
+  return { version: 1, round: 0, difficulty, seats, points: {}, wins: {}, results: [], rival: null, duel: 0, titles: 0 };
+}
+
+export const driverById = (id: string) => (id === PLAYER.id ? PLAYER : DRIVERS.find(d => d.id === id)!);
+
+export const circuitOf = (c: Career): CircuitId => SEASON[Math.min(c.round, SEASON.length - 1)];
+
+export const seasonOver = (c: Career): boolean => c.round >= SEASON.length;
+
+/** The reigning champion carries number 1, and whoever had it takes the champion's old one. */
+function numbered(d: Driver, c: Career): Driver {
+  if (!c.crowned || (d.id !== PLAYER.id && d.number !== 1)) return d;
+  return { ...d, number: d.id === PLAYER.id ? 1 : PLAYER.number };
+}
+
+export function entriesOf(c: Career): Entry[] {
+  return Object.entries(c.seats)
+    .map(([id, team]) => ({ driver: numbered(driverById(id), c), team, ...(id === PLAYER.id ? { player: true } : {}) }))
+    .sort((a, b) => TEAMS[a.team].rank - TEAMS[b.team].rank);
+}
+
+/** The drivers worth challenging: one or two teams up, or a fellow front-runner. */
+export function rivalChoices(c: Career): string[] {
+  const mine = TEAMS[c.seats[PLAYER.id]].rank;
+  const pool = Object.entries(c.seats).filter(([id, team]) => {
+    if (id === PLAYER.id) return false;
+    const rank = TEAMS[team].rank;
+    return mine === 1 ? rank <= 2 : rank < mine && rank >= mine - 2;
+  });
+  return pool.sort((a, b) => TEAMS[b[1]].rank - TEAMS[a[1]].rank).map(([id]) => id);
+}
+
+export interface RoundResult {
+  points: { id: string; gained: number }[];
+  duel: 'won' | 'lost' | null;
+  /** The duel as this round left it, before a settled one is wiped. */
+  score: number;
+  settled: boolean;
+  seat: SeatChange | null;
+  /** Points for a duel won from the best seat. */
+  bonus: number;
+}
+
+/** Scores a round (finishing order, ids) and settles the duel. Mutates the career. */
+export function recordRound(c: Career, order: string[]): RoundResult {
+  const points = order.map((id, k) => ({ id, gained: POINTS[k] ?? 0 }));
+  for (const p of points) if (p.gained) c.points[p.id] = (c.points[p.id] ?? 0) + p.gained;
+  c.wins[order[0]] = (c.wins[order[0]] ?? 0) + 1;
+  c.results.push(order);
+  c.round++;
+  let duel: RoundResult['duel'] = null;
+  let score = 0;
+  let settled = false;
+  let seat: SeatChange | null = null;
+  let bonus = 0;
+  if (c.rival) {
+    duel = order.indexOf(PLAYER.id) < order.indexOf(c.rival) ? 'won' : 'lost';
+    c.duel += duel === 'won' ? 1 : -1;
+    score = c.duel;
+    settled = Math.abs(c.duel) >= RIVAL_TARGET;
+    if (settled) {
+      const up = c.duel > 0;
+      const from = c.seats[PLAYER.id];
+      // Win and take the rival's car; lose and the team moves you down one.
+      const other = up ? c.rival : downTo(c);
+      const to = other ? c.seats[other] : from;
+      if (other && to !== from && (up ? TEAMS[to].rank < TEAMS[from].rank : true)) {
+        c.seats[PLAYER.id] = to;
+        c.seats[other] = from;
+        seat = { from, to, up, driver: other };
+      }
+      if (up && !canClimb(c) && !seat) {
+        bonus = DEFENCE;
+        c.points[PLAYER.id] = (c.points[PLAYER.id] ?? 0) + bonus;
+        c.defended = (c.defended ?? 0) + 1;
+      }
+      c.duel = 0;
+      c.rival = null;
+    }
+  }
+  return { points, duel, score, settled, seat, bonus };
+}
+
+/** Whoever sits one team below takes the player's car after a lost duel. */
+function downTo(c: Career): string | null {
+  const below = TEAMS[c.seats[PLAYER.id]].rank + 1;
+  const hit = Object.entries(c.seats).filter(([, team]) => TEAMS[team].rank === below);
+  hit.sort((a, b) => (c.points[b[0]] ?? 0) - (c.points[a[0]] ?? 0));
+  return hit[0]?.[0] ?? null;
+}
+
+/** What a duel can cost: in the last team there is nowhere to be sent. */
+export const canDrop = (c: Career): boolean => downTo(c) !== null;
+/** What it can bring: from the best car there is nothing to climb to. */
+export const canClimb = (c: Career): boolean => TEAMS[c.seats[PLAYER.id]].rank > 1;
+
+export interface Standing {
+  id: string;
+  team: TeamId;
+  points: number;
+  wins: number;
+}
+
+export function standings(c: Career): Standing[] {
+  return Object.entries(c.seats)
+    .map(([id, team]) => ({ id, team, points: c.points[id] ?? 0, wins: c.wins[id] ?? 0 }))
+    .sort((a, b) => b.points - a.points || b.wins - a.wins || TEAMS[a.team].rank - TEAMS[b.team].rank);
+}
+
+/** The player's season in three figures. */
+export const honours = (c: Career): Honours => ({
+  wins: c.wins[PLAYER.id] ?? 0, podiums: c.results.filter(r => r.slice(0, 3).includes(PLAYER.id)).length, poles: c.poles ?? 0
+});
+
+/** Every season's together. */
+export function lifetime(c: Career): Honours {
+  const now = honours(c), was = c.past;
+  return { wins: now.wins + (was?.wins ?? 0), podiums: now.podiums + (was?.podiums ?? 0), poles: now.poles + (was?.poles ?? 0) };
+}
+
+/** The setting a champion is raised to for the year after. */
+export const harder = (d: Difficulty): Difficulty => (d === 'rookie' ? 'pro' : 'ace');
+
+/** The next year: seats and titles carry over, the points do not. */
+export function nextSeason(c: Career): Career {
+  const champion = standings(c)[0].id === PLAYER.id;
+  return { ...c, round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, past: lifetime(c), crowned: champion, titles: c.titles + (champion ? 1 : 0) };
+}
+
+/** A saved career, or null when it is missing or not one this version can read. */
+export function parseCareer(raw: string | null): Career | null {
+  if (!raw) return null;
+  try {
+    // One driver went by another id until the game was public.
+    const c = JSON.parse(raw.replaceAll('"berger"', '"hauser"')) as Career;
+    const ids = new Set([PLAYER.id, ...DRIVERS.map(d => d.id)]);
+    const seats = Object.entries(c.seats ?? {});
+    const sane =
+      c.version === 1 && Number.isInteger(c.round) && c.round >= 0 && c.round <= SEASON.length && seats.length === 16 &&
+      seats.every(([id, team]) => ids.has(id) && team in TEAMS) && PLAYER.id in c.seats && c.points !== null && typeof c.points === 'object' &&
+      c.wins !== null && typeof c.wins === 'object' && Array.isArray(c.results) && (c.rival === null || (c.rival in c.seats && c.rival !== PLAYER.id)) &&
+      ['rookie', 'pro', 'ace'].includes(c.difficulty) && Number.isFinite(c.duel) && Number.isFinite(c.titles);
+    return sane ? c : null;
+  } catch {
+    return null;
+  }
+}

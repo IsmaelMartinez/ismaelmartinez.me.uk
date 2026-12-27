@@ -308,6 +308,11 @@ const floorIsland = Buffer.from(
 
   refreshFloor();
   document.addEventListener('astro:after-swap', refreshFloor);
+  // Super Paddock is left by a whole page load, so going back from it may
+  // bring this page out of the browser's cache as it was.
+  window.addEventListener('pageshow', e => {
+    if (e.persisted) refreshFloor();
+  });
 </script>
 
 <style>

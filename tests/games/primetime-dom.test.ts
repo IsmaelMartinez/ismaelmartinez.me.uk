@@ -78,9 +78,9 @@ const PAGE_HTML = `
       <canvas id="game-canvas"></canvas>
       <div id="toast-area"></div>
       <button id="pause-btn"></button>
-      <div id="start-overlay" class="game-overlay"><button id="start-btn"></button></div>
+      <div id="start-overlay" class="game-overlay"><canvas id="title-art"></canvas><button id="start-btn"></button></div>
       <div id="over-overlay" class="game-overlay" style="display: none;">
-        <span id="over-icon"></span><h2 id="over-title"></h2><p id="over-desc"></p>
+        <canvas id="over-art"></canvas><h2 id="over-title"></h2><p id="over-desc"></p>
         <strong id="final-score">$0</strong>
         ${hsPanelHtml('primetime')}
         <button id="again-btn"></button>

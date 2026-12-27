@@ -17,7 +17,7 @@ import {
   normaliseText,
   textWidth
 } from '../../src/games/football/font';
-import { CROWD_COLOURS, PALETTE } from '../../src/games/football/sprites';
+import { CROWD_COLOURS, PALETTE, foldOf, shade } from '../../src/games/football/sprites';
 import { DEFAULT_TEXT, FB_H, FB_W, integerScale } from '../../src/games/football/render';
 import {
   ALL_TEAMS,
@@ -45,7 +45,7 @@ function isLadderLegal(hex: string): boolean {
   return true;
 }
 
-const SOURCE_FILES = ['font.ts', 'sprites.ts', 'render.ts'];
+const SOURCE_FILES = ['font.ts', 'rig.ts', 'sprites.ts', 'figures.ts', 'flags.ts', 'stadium.ts', 'render.ts'];
 
 function sourceOf(file: string): string {
   return readFileSync(resolve(process.cwd(), 'src/games/football', file), 'utf8');
@@ -130,6 +130,18 @@ describe('palette', () => {
     }
     for (const kit of KEEPER_KITS) {
       expect(isLadderLegal(kit), kit).toBe(true);
+    }
+  });
+
+  /** Highlights and folds are worked out, not declared, so they are swept. */
+  it('keeps every worked-out tone on the ladder too', () => {
+    const cloth = ALL_TEAMS.flatMap(t => [t.primary, t.trim, t.alt.primary, t.alt.trim]);
+    for (const hex of [...Object.values(PALETTE), ...CROWD_COLOURS, ...KEEPER_KITS, ...cloth]) {
+      for (let steps = -3; steps <= 3; steps++) {
+        expect(isLadderLegal(shade(hex, steps)), `${hex} moved ${steps}`).toBe(true);
+      }
+      expect(shade(hex, 0)).toBe(hex);
+      expect(foldOf(hex), `${hex} has a fold that shows`).not.toBe(hex);
     }
   });
 

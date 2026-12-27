@@ -40,9 +40,10 @@ export function playMatch(
   difficulty: number,
   seed: number,
   teams: [Team, Team] = [HOME, AWAY],
-  knockout = false
+  knockout = false,
+  ease = 0
 ): Played {
-  const m = createMatch({ rng: seededRandom(seed), difficulty, teams, knockout });
+  const m = createMatch({ rng: seededRandom(seed), difficulty, teams, knockout, ease });
   let ticks = 0;
   while (m.phase !== 'over' && ticks < TICK_CAP) {
     tickMatch(m, DT, policy(m, DT));

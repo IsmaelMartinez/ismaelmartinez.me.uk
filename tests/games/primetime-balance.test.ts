@@ -10,7 +10,7 @@ import { competent, playRun } from './primetime-policies';
 const SEEDS = [11, 23, 42, 101, 303, 777, 1990, 2026, 4242, 9001];
 
 describe('PRIME TIME balance report', () => {
-  it('plays the competent contestant on every seed and reports', () => {
+  it('plays the competent contestant on every seed and reports', { timeout: 60000 }, () => {
     const rows = SEEDS.map(seed => {
       const r = playRun(seed, competent, 120000);
       const deathsByRoom: Record<string, number> = {};

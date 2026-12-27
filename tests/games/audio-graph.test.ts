@@ -9,6 +9,11 @@
  * the same times, and this is the test that says so. If a snapshot changes, the
  * engine changed what an existing cabinet plays: that needs a reason in the
  * PR, not a `-u`.
+ *
+ * Pitches alone are compared to twelve significant digits. They come out of
+ * `Math.pow`, whose last digit the language leaves to the engine, and Node 22
+ * and 24 disagree on it: exact text went red on one of them with no note
+ * changed. Times, gains and the calls themselves are still compared exactly.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createGameAudio, type SfxName } from '../../src/games/engine/audio';
@@ -18,6 +23,10 @@ import { installLocalStorage } from './dom-helpers';
 import { drive } from './audio-graph';
 
 const EVERY_SFX: SfxName[] = ['blip', 'score', 'hit', 'explosion', 'gameover', 'rescue'];
+
+/** The log with every oscillator pitch written to twelve significant digits. */
+const steadyPitches = (log: string): string =>
+  log.replace(/(\.frequency\.\w+\()([\d.e+-]+)/g, (_, call: string, hz: string) => call + Number(Number(hz).toPrecision(12)));
 
 beforeEach(() => {
   installLocalStorage();
@@ -38,7 +47,7 @@ describe('graph calls for scores that use no new engine fields', () => {
       { at: 15, run: a => a.stop() },
       { at: 16, run: a => a.start() }
     ]);
-    await expect(log).toMatchFileSnapshot('./__snapshots__/audio-graph/tanks.txt');
+    await expect(steadyPitches(log)).toMatchFileSnapshot('./__snapshots__/audio-graph/tanks.txt');
   });
 
   it('Cascade (its round 13 score): the per-level tempo ramp from its base tempo to the ceiling', async () => {
@@ -50,7 +59,7 @@ describe('graph calls for scores that use no new engine fields', () => {
         run: (a: ReturnType<typeof createGameAudio>) => a.setTempo(Math.min(126 + (i + 1) * 9, 240))
       }))
     );
-    await expect(log).toMatchFileSnapshot('./__snapshots__/audio-graph/cascade.txt');
+    await expect(steadyPitches(log)).toMatchFileSnapshot('./__snapshots__/audio-graph/cascade.txt');
   });
 
   it('a synthetic score for the fields no cabinet uses today (octave shift, clamped gains, rests)', async () => {
@@ -74,6 +83,6 @@ describe('graph calls for scores that use no new engine fields', () => {
       },
       4
     );
-    await expect(log).toMatchFileSnapshot('./__snapshots__/audio-graph/synthetic.txt');
+    await expect(steadyPitches(log)).toMatchFileSnapshot('./__snapshots__/audio-graph/synthetic.txt');
   });
 });

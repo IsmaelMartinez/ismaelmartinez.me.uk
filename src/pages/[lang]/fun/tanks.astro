@@ -177,12 +177,13 @@ const weapons = [
     font-size: 1.5rem;
   }
 
+  /* The tanks' own paint, which holds 3:1 on the light page and the dark. */
   .score-value.p1 {
-    color: #38bdf8;
+    color: #2487ff;
   }
 
   .score-value.p2 {
-    color: #f87171;
+    color: #f0353f;
   }
 
   #game-canvas {
@@ -200,37 +201,45 @@ const weapons = [
     color: var(--color-text-muted);
   }
 
+  /* The board is a short 16:9 frame, so both cards are set tight enough for
+     their buttons to be on screen with some battlefield left round them. */
   .overlay-content {
-    max-width: 480px;
+    max-width: 500px;
+    padding: var(--space-md) var(--space-lg);
   }
 
   .match-score {
     font-size: 1.05rem;
     font-weight: 700;
     color: #fbbf24;
-    margin-bottom: var(--space-md);
   }
 
   .play-icon,
   .round-emoji {
-    font-size: 4rem;
+    font-size: 2rem;
+    line-height: 1.15;
     display: block;
-    margin-bottom: var(--space-lg);
+    margin-bottom: var(--space-xs);
   }
 
   .overlay-content h2 {
-    font-size: 1.75rem;
-    color: #60a5fa;
-    margin-bottom: var(--space-xl);
+    font-size: 1.6rem;
+    color: #7fb8ff;
+    margin-bottom: var(--space-md);
   }
 
   .overlay-content p {
-    margin-bottom: var(--space-xl);
+    margin-bottom: var(--space-md);
+    line-height: 1.45;
+  }
+
+  .round-emoji {
+    font-size: 3rem;
   }
 
   .difficulty-select,
   .arena-select {
-    margin-bottom: var(--space-lg);
+    margin-bottom: 0.75rem;
   }
 
   .difficulty-label,
@@ -240,7 +249,7 @@ const weapons = [
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: var(--color-text-muted);
-    margin-bottom: var(--space-sm);
+    margin-bottom: var(--space-xs);
   }
 
   .difficulty-buttons,
@@ -285,9 +294,16 @@ const weapons = [
 
   .mode-buttons {
     display: flex;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     justify-content: center;
     flex-wrap: wrap;
+    margin-top: var(--space-md);
+  }
+
+  /* Doubled up so it outranks arcade.css's own doubled .btn.btn-large. */
+  .overlay-content .btn.btn-large {
+    padding: 0.7rem var(--space-lg);
+    font-size: 1.05rem;
   }
 
   .weapon-bar {
@@ -414,25 +430,38 @@ const weapons = [
       width: 100%;
     }
 
-    .round-emoji {
-      font-size: 2.75rem;
-      margin-bottom: var(--space-sm);
+    /* The play area grows on a phone while a card is up (arcade.css), and the
+       battlefield grows with it so the card never sits on a bare panel. */
+    .game-area:has(.game-overlay:not([style*="none"])) #game-canvas {
+      height: 30rem;
+      object-fit: cover;
+    }
+
+    .game-area .game-overlay .play-icon {
+      font-size: 1.75rem;
+      margin-bottom: 0;
     }
 
     .overlay-content p {
-      margin-bottom: var(--space-md);
+      margin-bottom: var(--space-sm);
+      font-size: 0.95rem;
+    }
+
+    .difficulty-btn,
+    .arena-btn {
+      padding: var(--space-xs) 0.6rem;
+      font-size: 0.8rem;
     }
 
     .mode-buttons {
-      flex-direction: column;
+      flex-wrap: nowrap;
     }
 
-    .mode-buttons .btn-large {
-      width: 100%;
-    }
-
-    .btn-large {
-      padding: var(--space-md) var(--space-lg);
+    .overlay-content .mode-buttons .btn.btn-large {
+      flex: 1;
+      padding: var(--space-md) var(--space-sm);
+      font-size: 0.95rem;
+      justify-content: center;
     }
 
     .keys-hint {

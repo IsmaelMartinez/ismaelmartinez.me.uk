@@ -19,6 +19,13 @@ export const GOAL_DEPTH = 14;
 /** A ball above this never counts as a goal — it cleared the bar. */
 export const GOAL_HEIGHT = 26;
 
+/**
+ * How far up the screen a unit of height is drawn. The pitch is seen from the
+ * south and above, so a ball in the air climbs away from its shadow and the
+ * bar stands a head above the keeper. Picture only: no rule reads it.
+ */
+export const RISE = 1.25;
+
 export const BOX_DEPTH = 78;
 export const BOX_HALF = 108;
 /** Six-yard box, which is also the keeper's claim zone. */
@@ -169,11 +176,12 @@ export const CAMERA_MIN_Y = -CAMERA_MARGIN;
 export const CAMERA_MAX_Y = PITCH_L + CAMERA_MARGIN - VIEW_H;
 
 /**
- * Next camera top-left, following the ball with lookahead through a deadzone.
- * The result is rounded to whole framebuffer pixels because a sub-pixel scroll
- * makes the dithered turf shimmer.
+ * Next camera top-left, following the ball with lookahead through a deadzone,
+ * exactly: what a renderer must carry from one frame to the next. Feeding a
+ * rounded camera back into itself loses every step under half a pixel, so a
+ * slow pan stalls and then jumps.
  */
-export function cameraFor(
+export function stepCamera(
   prev: Camera,
   ball: { x: number; y: number; vx: number; vy: number },
   dt: number
@@ -204,9 +212,22 @@ export function cameraFor(
   const cx = curX + (aimX - curX) * k;
   const cy = curY + (aimY - curY) * k;
   return {
-    x: Math.round(clamp(cx - VIEW_W / 2, CAMERA_MIN_X, CAMERA_MAX_X)),
-    y: Math.round(clamp(cy - VIEW_H / 2, CAMERA_MIN_Y, CAMERA_MAX_Y))
+    x: clamp(cx - VIEW_W / 2, CAMERA_MIN_X, CAMERA_MAX_X),
+    y: clamp(cy - VIEW_H / 2, CAMERA_MIN_Y, CAMERA_MAX_Y)
   };
+}
+
+/**
+ * The same step rounded to whole framebuffer pixels, because a sub-pixel
+ * scroll makes the dithered turf shimmer.
+ */
+export function cameraFor(
+  prev: Camera,
+  ball: { x: number; y: number; vx: number; vy: number },
+  dt: number
+): Camera {
+  const { x, y } = stepCamera(prev, ball, dt);
+  return { x: Math.round(x), y: Math.round(y) };
 }
 
 /** Straight-line distance, used everywhere in the simulation. */

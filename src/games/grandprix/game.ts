@@ -465,7 +465,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const mine = ++asked;
     const held = (): boolean => !gone && mine === asked;
     const wet = Boolean(o.wet);
-    const key = `${id}${wet}`;
+    // Whose garage is fitted out in full is built in.
+    const key = `${id}${wet}${entries.find(e => e.player)?.team ?? ''}`;
     run = null;
     scene = null;
     stage?.strike();
@@ -850,7 +851,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     };
     if (p?.phase === 'in' && takenOn(p)) say('taken', fill(T.taken, { key: gasKey() }), '', 3.5);
     else if (p?.phase === 'in' && me.boxing && (p.idle ?? 0) > 2) say('idle', fill(T.idle, { key: gasKey() }), 'bad', 2.4);
-    else if (p?.phase === 'out' && clock > carded && settings.stops < TAUGHT_BOX && me.boost > 0.3 && p.free === undefined && p.push === undefined) say('away', fill(T.awayTip, { key: keyFor('boost') }), '', 2);
+    else if (p?.phase === 'out' && p.total && clock > carded && settings.stops < TAUGHT_BOX && me.boost > 0.3 && p.free === undefined && p.push === undefined) say('away', fill(T.awayTip, { key: keyFor('boost') }), '', 2);
     else if (p && me.vx > 5) hinted = hinted === 'away' ? hinted : '';
     // Down the slip road there is time to think about what waits at the other end.
     if (!p) foretold = false;
@@ -1156,7 +1157,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       return;
     }
     const entries = run ? run.s.cars.map(c => c.entry) : entriesOf(newCareer());
-    const laid = `${track.id}${Boolean(track.def.wet)}`;
+    const laid = `${track.id}${Boolean(track.def.wet)}${entries.find(e => e.player)?.team ?? ''}`;
     void stage!.load(track, entries, Math.max(0, entries.findIndex(e => e.player))).then(() => {
       if (mine !== asked) return;
       asleep = false;

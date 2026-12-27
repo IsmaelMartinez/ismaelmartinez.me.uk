@@ -508,11 +508,13 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         }`
     });
     const scene = new THREE.Scene();
-    for (const g of parts) {
+    // One over the other in the order given, whichever way the pits lie: without a depth it would go by where their middles are.
+    parts.forEach((g, k) => {
       const m = new THREE.Mesh(g, look);
       m.frustumCulled = false;
+      m.renderOrder = k;
       scene.add(m);
-    }
+    });
     const was = { target: renderer.getRenderTarget(), color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), shadow: renderer.shadowMap.enabled };
     renderer.shadowMap.enabled = false;
     renderer.setClearColor(0, 1);

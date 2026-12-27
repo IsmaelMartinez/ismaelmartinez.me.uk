@@ -1,7 +1,7 @@
 /** What a stop is told to be worth, against what it turns out to be, and what there is still to win once the car is let go. */
 import { describe, expect, it } from 'vitest';
 import { afterStops, forecast, rivalsAtExit, visit } from '../../src/games/grandprix/forecast';
-import { AWAY, createSession, putOnTrack, tickSession, TAP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { AWAY, callPit, createSession, putOnTrack, tickSession, TAP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { fromLine, laneOf, lanePath, PIT_LIMIT, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
@@ -63,6 +63,78 @@ describe('the forecast of a stop', () => {
     expect(afterStops(s)).toBe(1);
     for (const c of s.cars) c.stops = 1;
     expect(afterStops(s)).toBe(16);
+  });
+});
+
+/** On the way in from `before` metres short of the slip road, called to the box. */
+const coming = (id: CircuitId, o: { before?: number; wet?: boolean; tyres?: number; help?: boolean } = {}): Session => {
+  const t = lay(id, o.wet);
+  const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()).filter(e => e.player), difficulty: 'pro', pace: 0.76, seed: 3, toll: 'tyres', autoBrake: o.help });
+  s.phase = 'live';
+  s.time = 60;
+  const me = s.cars[s.player];
+  const d = t.length + laneOf(t).off - (o.before ?? 300);
+  putOnTrack(t, me, d, t.line[Math.floor(d / DS)]);
+  Object.assign(me, { vx: me.profile[me.place.i] * 0.8, lap: 1, dist: t.length + d, boxing: true });
+  me.health.tyres = o.tyres ?? 0.6;
+  return s;
+};
+
+describe('a stop that is called off', () => {
+  it.each(['montmelo', 'monza'] as const)('at %s is in no forecast any more, and the car is told who is coming like any other', id => {
+    const s = coming(id);
+    const me = s.cars[s.player];
+    const L = laneOf(s.track);
+    const bot = lineDriver(0.93, true);
+    const told: [number, number][] = [];
+    let off = false;
+    let out = -1;
+    for (let k = 0; k < 60 / DT && !(off && !me.pit); k++) {
+      tickSession(s, bot(s), DT);
+      if (!off && me.pit && u(s) > -150) {
+        callPit(s);
+        off = true;
+        expect(me.boxing).toBe(false);
+      }
+      if (off && me.pit) {
+        told.push([s.time, visit(s, me)]);
+        if (me.pit.phase === 'out' && out < 0) out = u(s);
+      }
+    }
+    expect(told.length).toBeGreaterThan(100);
+    for (const [at, left] of told) expect(Math.abs(at + left - s.time)).toBeLessThan(2);
+    expect(out).toBeGreaterThan(0);
+    expect(out).toBeLessThan(L.out);
+  });
+});
+
+describe('a car that is a lap down', () => {
+  it('is not ahead for being nearer the way out', () => {
+    const at = (laps: number): number => {
+      const s = leaving('montmelo', { back: 200, by: 0 });
+      const c = s.cars.find((_, k) => k !== s.player)!;
+      const v = laneOf(s.track).out - 20;
+      putOnTrack(s.track, c, (v + s.track.length) % s.track.length, pitSide(s.track) * lanePath(s.track, v));
+      Object.assign(c, { vx: PIT_LIMIT, dist: s.cars[s.player].dist + 180 - laps * s.track.length, pit: { phase: 'out', left: 0, total: 4.4, jobs: [], off: 0, late: 0, held: false } });
+      return forecast(s)!.place;
+    };
+    expect([at(0), at(1)]).toEqual([2, 1]);
+  });
+});
+
+describe('the brakes left to the game', () => {
+  it.each([['hungaroring', false], ['hungaroring', true], ['mexico', true]] as const)('find the way in at %s on tyres at the end of their stint, wet %s', (id, wet) => {
+    const s = coming(id, { before: 500, wet, tyres: 0.2, help: true });
+    const bot = lineDriver();
+    let hits = 0;
+    let stopped = false;
+    for (let k = 0; k < 60 / DT && !stopped; k++) {
+      for (const e of tickSession(s, { ...bot(s), throttle: 1, brake: 0 }, DT)) {
+        if (e.type === 'hit') hits++;
+        if (e.type === 'pit' && e.phase === 'stop') stopped = true;
+      }
+    }
+    expect([stopped, hits]).toEqual([true, 0]);
   });
 });
 

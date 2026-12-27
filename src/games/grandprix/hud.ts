@@ -259,7 +259,7 @@ export function createHud(T: Record<string, string>): Hud {
   /** The line under the place. It settles before it changes, and lights up when it does. */
   const foretell = (s: Session): void => {
     const me = s.cars[s.player];
-    const f = s.phase === 'live' && me.pit ? forecast(s) : null;
+    const f = s.mode === 'race' && s.phase === 'live' && me.pit ? forecast(s) : null;
     const some = s.wear && s.phase === 'live' && !me.pit && !me.finished && s.cars.some(c => c.stops);
     const kind = f ? 'out' : some ? 'net' : '';
     const n = f?.place ?? (some ? afterStops(s) : 0);

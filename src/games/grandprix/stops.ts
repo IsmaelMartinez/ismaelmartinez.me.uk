@@ -139,7 +139,8 @@ export function pitRadio(laps: number): (s: Session, rival: string | null) => Wo
       }
       if (!inside[k] && c.pit && c.entry.driver.id === rival) word = { say: covers && answer < laps && stopPays(me.health.tyres - 1 / lifeOf(laps), laps - answer, laps) ? 'foeCover' : 'foePits', car: k, tone: '', call: false };
       inside[k] = Boolean(c.pit);
-      if (c.answers && !answered && !c.pit && c.lap + 1 >= c.plan) {
+      // Not while the player is stopped: there is no time to say it then, and it would be stale afterwards.
+      if (c.answers && !answered && !me.pit && !c.pit && c.lap + 1 >= c.plan) {
         answered = true;
         word = { say: 'foeAnswers', car: k, tone: '', call: false };
       }
@@ -162,7 +163,7 @@ export function pitRadio(laps: number): (s: Session, rival: string | null) => Wo
     // Added up when everybody who was coming in this time round has been.
     if (!word && (won.size || lost.size) && !me.pit && !s.cars.some(c => c.pit)) {
       const gain = won.size - lost.size;
-      if (gain === 1 && won.size === 1) word = { say: 'cameOut', car: [...won][0], tone: 'good', call: false };
+      if (gain === 1) word = { say: 'cameOut', car: [...won][0], tone: 'good', call: false };
       else if (gain) word = { say: gain > 0 ? 'stopsWon' : 'stopsLost', car: s.player, tone: gain > 0 ? 'good' : '', call: false, n: Math.abs(gain) };
       won.clear();
       lost.clear();
@@ -179,7 +180,7 @@ export function pitRadio(laps: number): (s: Session, rival: string | null) => Wo
       offered = true;
       word = say('undercut', 'good', next);
     } else if (!stops && open && n === open[1]) word = say('stopNow', 'good');
-    else if (!stops && open && n === open[0]) word = say(n === 1 ? (me.position > 3 ? 'stopOrNext' : 'stopEarly') : open[1] - n > 1 ? 'goodLap' : 'stopOrNext', '');
+    else if (!stops && open && n === open[0]) word = say(n === 1 ? (me.position > 3 || held ? 'stopOrNext' : 'stopEarly') : open[1] - n > 1 ? 'goodLap' : 'stopOrNext', '');
     else if (nags < 2 && me.health.tyres < 0.4 && stopPays(me.health.tyres, laps - n, laps)) {
       nags++;
       word = say('tyresGoing', 'bad');

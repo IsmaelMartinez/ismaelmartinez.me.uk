@@ -49,6 +49,8 @@ describe('the shaders', () => {
     expect(pits.match(/texture2D\(/g)).toHaveLength(1);
     expect(pits).not.toMatch(/\$\{(IN_PITS|PAINTED|PLACED)\}/);
     expect(between('const road = dress(', 'const paintPits')).not.toMatch(/\$\{(IN_PITS|PAINTED|PLACED)\}/);
+    // Painted without a depth, so the lane is over its apron only if they are drawn in the order given.
+    expect(between('const paintPits', 'const road = dress(') + source.slice(source.indexOf('parts.forEach'))).toMatch(/m\.renderOrder = k;/);
   });
 
   it('give every smoothstep its edges in rising order, without which GLSL leaves it undefined', () => {

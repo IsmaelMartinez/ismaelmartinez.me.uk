@@ -1256,7 +1256,7 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
     // Looks as far ahead as the brakes need and presses them for the player.
     let brake = 0;
     for (let q = 0; q < 70; q += 2) {
-      const target = Math.min(c.profile[wrap(c.place.i + q, t.n)] * 0.97 * Math.sqrt(c.hurt.grip), headed(s) && u < 0 ? lanePace(t, u + q * DS) : 90);
+      const target = Math.min(c.profile[wrap(c.place.i + q, t.n)] * 0.97 * Math.sqrt(c.hurt.grip), headed(s) && u < 0 ? lanePace(t, u + q * DS) * Math.sqrt(c.hurt.grip) : 90);
       const need = (c.vx * c.vx - target * target) / (2 * Math.max(3, q * DS));
       if (c.vx > target) brake = Math.max(brake, need / brakeForce(spec, c.vx));
     }
@@ -1283,11 +1283,13 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
     // Whoever leaves the braking to the limiter is over the line too fast, and the crew have to wait for that.
     const loose = !minds(s) || u > L.in ? 0 : OVER;
     let top = u < L.out ? Math.sqrt((PIT_LIMIT + loose) ** 2 + 2 * 24 * Math.max(0, L.in - u)) : 90;
-    if (helped(s)) top = Math.min(top, lanePace(t, u + 4));
+    if (helped(s)) top = Math.min(top, lanePace(t, u + 4) * Math.sqrt(c.hurt.grip));
     if (p.phase === 'in' && u >= L.in && p.fine === undefined) {
       p.fine = minds(s) && u < L.in + 6 && c.vx > PIT_LIMIT + 3 ? FINE : 0;
       if (p.fine) events.push({ type: 'speeding', cost: FINE });
     }
+    // Past the box with no stop to make it is leaving like anybody else, and is told who is coming.
+    if (p.phase === 'in' && !c.boxing && togo < -MARKS.long && u > L.out - 30) p.phase = 'out';
     let turn = Infinity;
     if (p.phase === 'in' && c.boxing && togo > 0) {
       turn = boxPace(togo, turnsWith(s, c));

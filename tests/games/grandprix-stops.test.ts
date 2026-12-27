@@ -284,6 +284,18 @@ describe('the pit wall', () => {
     // Nobody is stuck three seconds behind; down the field there is still no reason to call it a gamble.
     expect(heard(3, 0, 3, 2)[0]).toBe('stopEarly 1');
     expect(heard(3, 0, 3, 9)[0]).toBe('stopOrNext 1');
+    // Nor is a road clear with somebody just in front, however lately come upon.
+    const s = paper(['you', 'them']);
+    const radio = pitRadio(3);
+    s.cars[0].position = 2;
+    let word: Word | null = null;
+    for (let at = 0; at < 0.7 && !word; at += 0.01) {
+      put(s, 0, at);
+      put(s, 1, at + (at < 0.3 ? 4 : 1) / LAP);
+      s.time = at * LAP;
+      word = radio(s, null);
+    }
+    expect(word?.say).toBe('stopOrNext');
   });
 
   it('has nothing more to say once the stop is made', () => {
@@ -358,6 +370,13 @@ describe('the pit wall', () => {
     at([2.1, 2.2]);
     at([2.3, 2.4]);
     expect(all.map(w => w.say)).toEqual(['foeAnswers']);
+    // Never while the player stands in the box, where it would be kept until it is too old to say.
+    const near = race(['you', 'foe']);
+    Object.assign(near.s.cars[1], { answers: true, plan: 3 });
+    near.at([2.0, 2.05], [0]);
+    expect(near.all).toEqual([]);
+    near.at([2.05, 2.3]);
+    expect(near.all.map(w => w.say)).toEqual(['foeAnswers']);
   });
 
   it('adds up a field that the stop has got past, once the lane is empty, and names the rival whatever else has been said', () => {
@@ -377,5 +396,11 @@ describe('the pit wall', () => {
     late.at([3.0, 2.95, 2.95], [0]);
     late.at([3.05, 3.1, 3.1]);
     expect(late.all.map(w => [w.say, w.n])).toEqual([['stopsLost', 2]]);
+    // Two for one is one, and one is told by name.
+    const even = race(['you', 'a', 'b', 'c']);
+    even.at([2.0, 2.05, 2.06, 1.95]);
+    even.at([2.05, 2.1, 2.1, 2.0], [0, 1, 2, 3]);
+    even.at([2.5, 2.45, 2.44, 2.55]);
+    expect(even.all.map(w => [w.say, w.car])).toEqual([['cameOut', 1]]);
   });
 });

@@ -44,6 +44,8 @@ export function visit(s: Session, c: Racer): number {
     const gain = p.gain ?? 0;
     return p.left / (1 + gain / Math.max(0.1, p.total - gain)) + through(t, u, L.on, 3, NaN);
   }
+  // Called off or missed, there is no stop in it. A rival's call is over as soon as it has turned in.
+  if (c.entry.player && !s.demo && !c.finished && !c.boxing) return before + through(t, from, L.on, Math.max(c.vx, 20), NaN);
   return before + through(t, from, L.on, Math.max(c.vx, 20), box) + stopTime(jobs(c.health)) + (p?.fine ?? 0);
 }
 
@@ -65,13 +67,15 @@ function until(s: Session, c: Racer, dist: number): number {
   if (c.dist >= dist) return 0;
   const L = laneOf(s.track);
   const u = fromLine(s.track, c.place.s);
-  if (c.pit) return visit(s, c);
   // A rival drives its own profile, on the tyres it has; the player as well as they do on their own.
   const pace = (c.entry.player && !s.demo ? 1 : lapOf(c) / s.clock[s.clock.length - 1]) / Math.sqrt(s.wear ? c.hurt.grip : 1);
   const road = (from: number, to: number): number => Math.max(0, clocked(s, to) - clocked(s, from)) * pace;
+  // Whoever is a lap down has that still to drive once out of the pits.
+  const after = c.dist + L.on - u;
+  if (c.pit) return visit(s, c) + road(after, dist);
   if (c.boxing && u < L.off) {
     const off = c.dist + L.off - u;
-    if (off < dist) return road(c.dist, off) + through(s.track, L.off, L.on, 40, boxAt(TEAMS[c.entry.team].rank)) + stopTime(jobs(c.health));
+    if (off < dist) return road(c.dist, off) + through(s.track, L.off, L.on, 40, boxAt(TEAMS[c.entry.team].rank)) + stopTime(jobs(c.health)) + road(after, dist);
   }
   return road(c.dist, dist);
 }

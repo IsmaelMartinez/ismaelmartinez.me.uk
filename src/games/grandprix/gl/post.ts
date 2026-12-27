@@ -242,6 +242,7 @@ export interface Post {
   /** Draws the scene at this share of the size from the next frame on. Costs nothing: the targets stay as they are. */
   share(scale: number): void;
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; seated?: boolean; glass?: THREE.Vector4 | null }): void;
+  /** Before `size`, which makes what only the rain needs. */
   sky(sky: SkyRig, wet: boolean): void;
   /** Forget the last frame, after a cut. */
   cut(): void;
@@ -321,7 +322,8 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       lay();
       chain.forEach((c, k) => c.setSize(Math.max(2, w >> (k + 1)), Math.max(2, h >> (k + 1))));
       shaftTarget.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
-      lens.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1));
+      const rain = last.uniforms.wet.value > 0.5 ? 1 : 0;
+      lens.setSize(rain ? Math.max(2, w >> 1) : 2, rain ? Math.max(2, h >> 1) : 2);
       last.uniforms.res.value.set(w, h);
       shaft.uniforms.aspect.value = w / h;
       fresh = true;

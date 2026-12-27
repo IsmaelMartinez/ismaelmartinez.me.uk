@@ -116,6 +116,11 @@ export function settled<T extends THREE.BufferGeometry>(g: T): T {
     for (let k = 0; k < n.count; k++) for (let q = 0; q < 3; q++) small[k * 4 + q] = Math.round(n.array[k * 3 + q] * 32767);
     g.setAttribute('normal', new THREE.BufferAttribute(small, 4, true));
   }
+  return sent(g);
+}
+
+/** For a shape that is left as it is: only the page's own copy of its numbers goes, once the card has them. */
+export function sent<T extends THREE.BufferGeometry>(g: T): T {
   if (!g.boundingSphere) g.computeBoundingSphere();
   for (const a of [g.index, ...Object.values(g.attributes)]) {
     const held = a instanceof THREE.InterleavedBufferAttribute ? a.data : a;
@@ -127,7 +132,7 @@ export function settled<T extends THREE.BufferGeometry>(g: T): T {
   return g;
 }
 
-/** The same for a sheet painted once: the canvas or the numbers behind it are let go of when the card has it. Not for one that is painted again. */
+/** The same for a sheet painted once or a picture from a file: what is behind it is let go of when the card has it, so another card needs it anew (`stock` in `stage.ts`). Not for one that is painted again. */
 export function painted<T extends THREE.Texture>(t: T): T {
   t.onUpdate = () => {
     // The memory of a canvas goes with its size; one merely forgotten can keep it for a long while. One pixel stays: the
@@ -136,18 +141,20 @@ export function painted<T extends THREE.Texture>(t: T): T {
     // Packed on the card since: one block of it stays, for the same reason.
     else if ((t as unknown as THREE.CompressedTexture).isCompressedTexture) t.mipmaps = [{ data: new Uint8Array(16), width: 4, height: 4 }];
     else if (t instanceof THREE.DataTexture) t.image.data = null;
+    else if (t.image instanceof HTMLImageElement) t.image = { width: t.image.width, height: t.image.height };
   };
   return t;
 }
 
 /**
  * What the sun's shadows are drawn into, exactly as three.js would make it but for the picture beside the depths, which
- * nothing reads and which it makes in four bytes a pixel: 64 MB at 4096. One byte is the least there is.
+ * nothing reads and which it makes in four bytes a pixel: 64 MB at 4096. One byte is the least there is. Two bytes are
+ * enough for the depths: steps of four millimetres, where the bias is three centimetres.
  * To be given to `light.shadow.map` once the light's `mapSize` and the bounds of its camera are set.
  */
 export function shadowTarget(renderer: THREE.WebGLRenderer, light: THREE.DirectionalLight): THREE.WebGLRenderTarget {
   const { width, height } = light.shadow.mapSize;
-  const depth = new THREE.DepthTexture(width, height, THREE.UnsignedIntType);
+  const depth = new THREE.DepthTexture(width, height, THREE.UnsignedShortType);
   depth.name = `${light.name}.shadowMap`;
   depth.format = THREE.DepthFormat;
   depth.compareFunction = THREE.LessEqualCompare;

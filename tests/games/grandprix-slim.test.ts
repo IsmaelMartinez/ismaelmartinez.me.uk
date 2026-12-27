@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { Soup, type V3 } from '../../src/games/grandprix/gl/build';
-import { enough } from '../../src/games/grandprix/gl/slim';
+import { enough, painted, sent } from '../../src/games/grandprix/gl/slim';
 import { seededRng } from '../../src/games/engine/math';
 
 /** Every corner of every triangle, as the card would read it. */
@@ -114,5 +114,41 @@ describe('what is too small to be seen', () => {
     const g = wall.geometry();
     expect(enough(g, 0.9)).toBe(6);
     expect(enough(g, 0)).toBe(18);
+  });
+});
+
+describe('what the page lets go of once the card has it', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  it('is every number of a shape, and nothing a draw goes by', () => {
+    const g = sent(new THREE.BoxGeometry(2, 2, 2));
+    const counts = Object.values(g.attributes).map(a => a.count);
+    for (const a of [g.index!, ...Object.values(g.attributes)] as THREE.BufferAttribute[]) {
+      expect(a.array.length).toBeGreaterThan(0);
+      a.onUploadCallback();
+      expect(a.array).toHaveLength(0);
+    }
+    expect(Object.values(g.attributes).map(a => a.count)).toEqual(counts);
+    expect(g.index!.count).toBe(36);
+    expect(g.boundingSphere!.radius).toBeCloseTo(Math.sqrt(3), 6);
+  });
+
+  it('is not what is written to again', () => {
+    const g = new THREE.PlaneGeometry();
+    const p = g.getAttribute('position') as THREE.BufferAttribute;
+    p.setUsage(THREE.DynamicDrawUsage);
+    sent(g);
+    p.onUploadCallback();
+    expect(p.array).toHaveLength(12);
+  });
+
+  it('is a picture from a file, but for its size', () => {
+    class Picture { width = 64; height = 32; src = 'x'; }
+    vi.stubGlobal('HTMLImageElement', Picture);
+    vi.stubGlobal('HTMLCanvasElement', class {});
+    const t = painted(new THREE.Texture(new Picture() as unknown as HTMLImageElement));
+    t.onUpdate!(t);
+    expect(t.image).toEqual({ width: 64, height: 32 });
+    expect(t.image).not.toBeInstanceOf(Picture);
   });
 });

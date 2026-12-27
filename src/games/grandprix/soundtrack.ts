@@ -1,10 +1,11 @@
 /**
  * The records the Grand Prix plays: real tracks by Kevin MacLeod, CC BY 4.0,
  * cut and levelled by `scripts/grandprix/music.sh`. One is loaded at a time,
- * when it is first wanted. The arcade engine still owns the audio context and
+ * when it is first wanted, and decoded a few seconds ahead of itself (`mp3.ts`). The arcade engine still owns the audio context and
  * the music button; this follows both.
  */
 import type { GameAudio } from '../engine/audio';
+import { pieceOf, reelOf } from './mp3';
 import action from './assets/music/eighties-action.mp3?url';
 import blown from './assets/music/blown-away.mp3?url';
 import exhilarate from './assets/music/exhilarate.mp3?url';
@@ -52,18 +53,28 @@ export function createSoundtrack(audio: GameAudio, load: (url: string) => Promis
   let then: Mood | null = null;
   let turn = 0;
   let token = 0;
-  let live: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  let live: { sources: Set<AudioBufferSourceNode>; gain: GainNode } | null = null;
   let out: { ctx: BaseAudioContext; gain: GainNode; veil: BiquadFilterNode } | null = null;
   let paused = false;
   let level = -1;
 
   const fadeOut = (seconds: number): void => {
     if (!live || !out) return;
-    const { source, gain } = live;
+    const { sources, gain } = live;
     live = null;
-    source.onended = null;
     gain.gain.setTargetAtTime(0, out.ctx.currentTime, seconds / 3);
-    source.stop(out.ctx.currentTime + seconds * 2);
+    for (const source of sources) {
+      source.onended = null;
+      source.stop(out.ctx.currentTime + seconds * 2);
+    }
+  };
+
+  /** No music, then; the race goes on. The next change of screen tries again. */
+  const failed = (mine: number): void => {
+    if (mine !== token) return;
+    token++;
+    mood = null;
+    fadeOut(0.5);
   };
 
   const put = async (next: Mood): Promise<void> => {
@@ -86,28 +97,74 @@ export function createSoundtrack(audio: GameAudio, load: (url: string) => Promis
     fadeOut(0.5);
     const list = TUNES[next];
     const tune = list[next === 'race' ? turn++ % list.length : 0];
-    let buffer: AudioBuffer;
+    let bytes: ArrayBuffer;
     try {
-      buffer = await ctx.decodeAudioData(await load(tune.url));
+      bytes = await load(tune.url);
     } catch {
-      // No music, then; the race goes on. The next change of screen tries again.
-      if (mine === token) mood = null;
-      return;
+      return failed(mine);
     }
     // Something else was asked for while this one was loading.
     if (mine !== token) return;
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
+    const reel = reelOf(new Uint8Array(bytes));
     const gain = ctx.createGain();
-    source.connect(gain).connect(desk.veil);
-    source.onended = () => {
+    gain.connect(desk.veil);
+    /** When the song began, once it has. */
+    let began = 0;
+    const over = (): void => {
       if (mine !== token) return;
       live = null;
       void put(then ?? (next === 'podium' ? 'menu' : next));
     };
-    source.start();
-    live = { source, gain };
-    level = -1;
+    /** Decodes a piece and lines it up behind the one before; the one after is asked for once this is the only one left to play. */
+    const lay = async (k: number): Promise<void> => {
+      const piece = reel && pieceOf(reel, k);
+      let buffer: AudioBuffer;
+      try {
+        buffer = await ctx.decodeAudioData(piece ? bytes.slice(piece.from, piece.to) : bytes);
+      } catch {
+        return failed(mine);
+      }
+      if (mine !== token) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      if (!live) {
+        live = { sources: new Set(), gain };
+        began = ctx.currentTime + 0.05;
+        level = -1;
+      }
+      const { sources } = live;
+      sources.add(source);
+      const more = Boolean(reel && pieceOf(reel, k + 1));
+      source.onended = () => {
+        sources.delete(source);
+        if (!more) over();
+        else if (mine === token && reel && pieceOf(reel, k + 2)) void lay(k + 2);
+      };
+      if (!piece) {
+        source.connect(gain);
+        source.start(began);
+        return;
+      }
+      // A page held up for longer than it had in hand comes back in where the song would have been.
+      const late = Math.max(0, ctx.currentTime - began - piece.at);
+      const from = began + piece.at + late;
+      const until = began + piece.at + piece.long;
+      const edge = ctx.createGain();
+      source.connect(edge).connect(gain);
+      if (piece.rise) {
+        // Shut from the outset: the first sample can come a hair before the time it was asked for, and would click.
+        edge.gain.value = 0;
+        edge.gain.setValueAtTime(0, from);
+        edge.gain.linearRampToValueAtTime(1, from + piece.rise);
+      }
+      if (piece.fall) {
+        edge.gain.setValueAtTime(1, Math.max(from + piece.rise, until - piece.fall));
+        edge.gain.linearRampToValueAtTime(0, Math.max(from + piece.rise, until));
+      }
+      source.start(from, Math.max(0, buffer.duration - piece.back) + late, Math.max(0.01, piece.long - late));
+    };
+    await lay(0);
+    if (mine === token && live && reel && pieceOf(reel, 1)) void lay(1);
   };
 
   return {

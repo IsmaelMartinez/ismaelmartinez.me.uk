@@ -1,0 +1,107 @@
+/**
+ * Who somebody in the pits is: a face, a build, and what is on the head and the back. All of it follows from a team, a
+ * number and a role, so the same people turn up for work every weekend.
+ */
+import { TEAM_IDS, type Driver, type TeamId } from '../teams';
+import type { P3 } from './figure';
+
+export interface Look {
+  /** Which of the twelve heads in `scripts/grandprix/heads.py`. */
+  face: number;
+  /** A closed helmet, with nothing of the head to be seen. */
+  helmet?: boolean;
+  cap?: boolean;
+  /** 1 a radio headset, 2 ear defenders. */
+  ears?: 0 | 1 | 2;
+  band?: boolean;
+  glasses?: boolean;
+  /** 0 none, 0.3 a few days of it, 1 full. */
+  beard?: number;
+  tache?: number;
+  hair: P3;
+  /** The cap and the band, where they are not the helmet's colour, and the cups over the ears. */
+  hat?: P3;
+  cups?: P3;
+  /** Or bare hands. */
+  gloves?: P3;
+  /** A team shirt and trousers in place of overalls. */
+  shirt?: boolean;
+  slacks?: P3;
+  shoes?: P3;
+  /** A pass on a ribbon round the neck. */
+  pass?: boolean;
+  /** Overalls worn as a rain jacket over trousers. */
+  coat?: boolean;
+  /** A clipboard on the left hand. */
+  board?: boolean;
+  /** Beside the figure as modelled, who is a man of 1.77 m. */
+  high: number;
+  wide: number;
+}
+
+export type Role = 'crew' | 'staff' | 'marshal';
+
+const HAIR: P3[] = [[0.045, 0.024, 0.013], [0.021, 0.012, 0.008], [0.09, 0.05, 0.024], [0.03, 0.017, 0.01], [0.24, 0.15, 0.07], [0.014, 0.01, 0.008], [0.15, 0.055, 0.018]];
+const BLACK: P3 = [0.014, 0.011, 0.01];
+const GREY: P3 = [0.25, 0.228, 0.2];
+const CUPS: P3[] = [[0.62, 0.4, 0.02], [0.42, 0.018, 0.015], [0.02, 0.02, 0.022], [0.015, 0.07, 0.3], [0.62, 0.15, 0.015], [0.02, 0.2, 0.09]];
+const GLOVES: P3[] = [[0.035, 0.035, 0.035], [0.32, 0.22, 0.12], [0.45, 0.44, 0.42]];
+const SLACKS: P3[] = [[0.018, 0.022, 0.04], [0.025, 0.025, 0.027], [0.05, 0.052, 0.058], [0.2, 0.15, 0.09]];
+/** Those of the twelve who are women, who have black hair and who are going grey. */
+const WOMEN = [6, 7];
+const DARK = [4, 5, 10, 11];
+const OLD = [3];
+
+// What eighteen mechanics wear on their heads: hardly anybody without something over the ears, a few helmets.
+const CREW = ['ears', 'cap headset', 'ears', 'helmet', 'headset', 'cap ears', 'band', 'ears glasses', 'cap', 'headset', 'ears band', 'cap headset', 'helmet', 'ears', 'headset glasses', 'cap ears', 'band ears', 'ears'];
+const STAFF = ['headset', 'cap headset', 'headset glasses', '', 'ears', 'headset', 'cap', 'glasses', 'headset', 'cap headset'];
+
+/** From 0 to 1, always the same for the same two numbers. */
+export const lot = (a: number, b: number): number => {
+  const s = Math.sin(a * 127.1 + b * 311.7 + 17.3) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+export function lookOf(team: TeamId | null, i: number, role: Role): Look {
+  const t = team ? TEAM_IDS.indexOf(team) : 11;
+  const k = t * 41 + i + (role === 'staff' ? 500 : role === 'marshal' ? 1300 : 0);
+  // Five steps at a time through twelve faces, so that nobody stands beside himself.
+  const face = (i * 5 + t * 3 + (role === 'staff' ? 7 : 0)) % 12;
+  const woman = WOMEN.includes(face);
+  const list = role === 'crew' ? CREW : STAFF;
+  const on = role === 'marshal' ? (lot(k, 1) < 0.6 ? 'cap' : '') : list[(i * 7 + t * 5) % list.length];
+  const dark = DARK.includes(face);
+  const chin = woman ? 0 : lot(k, 2);
+  return {
+    face,
+    helmet: on.includes('helmet'),
+    cap: on.includes('cap'),
+    ears: on.includes('headset') ? 1 : on.includes('ears') ? 2 : 0,
+    band: on.includes('band'),
+    glasses: on.includes('glasses'),
+    beard: chin > 0.88 ? 1 : chin > 0.45 ? 0.3 * lot(k, 3) + 0.08 : 0.05 * Number(!woman),
+    tache: chin > 0.7 && chin < 0.88 ? 1 : 0,
+    hair: OLD.includes(face) ? GREY : dark ? BLACK : HAIR[Math.floor(lot(k, 4) * HAIR.length)],
+    cups: on.includes('headset') ? CUPS[2] : CUPS[(t + (lot(k, 5) < 0.3 ? 2 : 0)) % CUPS.length],
+    gloves: role === 'crew' && lot(k, 6) < 0.6 ? GLOVES[Math.floor(lot(k, 7) * GLOVES.length)] : undefined,
+    shirt: role === 'staff',
+    slacks: SLACKS[t % SLACKS.length],
+    shoes: role !== 'crew' && lot(k, 10) < 0.35 ? [0.36, 0.36, 0.35] : undefined,
+    pass: role === 'staff' && lot(k, 11) < 0.7,
+    high: woman ? 0.925 + 0.06 * lot(k, 12) : 0.955 + 0.105 * lot(k, 12),
+    wide: (woman ? 0.9 : 0.94) + 0.16 * lot(k, 13) ** 1.6 + (face === 1 || face === 9 ? 0.06 : 0)
+  };
+}
+
+/** Under the helmets: a face to each of the grid, none of them anybody's, and hair to go with it. */
+const DRIVERS: Record<string, [face: number, hair: P3]> = {
+  serra: [8, HAIR[1]], hauser: [2, HAIR[2]], marsden: [0, HAIR[4]], patrone: [1, HAIR[1]], proulx: [10, HAIR[0]], alessi: [0, HAIR[0]], keller: [9, HAIR[4]], picard: [11, BLACK],
+  naka: [5, BLACK], moden: [8, HAIR[5]], boutet: [2, HAIR[6]], comte: [10, HAIR[3]], cesari: [1, HAIR[3]], gachon: [9, HAIR[2]], martin: [8, HAIR[3]], morbi: [2, HAIR[1]]
+};
+
+/** A driver with the helmet off and a team cap on. The player is nobody's face, and keeps the helmet. */
+export function driverLook(d: Driver): Look | undefined {
+  const it = DRIVERS[d.id];
+  if (!it) return undefined;
+  return { face: it[0], hair: it[1], cap: true, beard: 0.12 * lot(d.number, 1), tache: 0, high: 0.94 + 0.07 * lot(d.number, 2), wide: 0.94 + 0.06 * lot(d.number, 3) };
+}

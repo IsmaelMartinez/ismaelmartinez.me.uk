@@ -6,6 +6,7 @@ import { canClimb, canDrop, circuitOf, DEFENCE, driverById, harder, honours, lif
 import { CIRCUIT_DATA } from './circuits.data';
 import { MEDALS, type Medal } from './medals';
 import type { Settings } from './records';
+import { pitWindow } from './stops';
 import { ENGINE_CREDIT } from './engines';
 import { MUSIC_CREDIT } from './soundtrack';
 import noticesUrl from './NOTICES.txt?url';
@@ -106,6 +107,12 @@ export const trackLength = (id: CircuitId): number => {
 
 const facts = (list: [string, string][]): HTMLElement => h('dl', { class: 'gp-facts' }, list.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
 
+/** The laps a stop is best made at the end of, or nothing when the race is not to have any. */
+export function planOf(T: Strings, toll: Settings['toll'], laps: number): string {
+  const open = toll === 'none' ? null : pitWindow(laps);
+  return open ? fill(open[1] - open[0] > 1 ? T.lapsTo : T.lapsOr, { a: open[0], b: open[1] }) : '';
+}
+
 /** What the next round is worth to the duel. */
 function stake(T: Strings, c: Career, rival: string, score: number): string {
   const name = driverById(rival).name;
@@ -150,9 +157,21 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   const all = lifetime(c);
   const record: [string, string][] = ([[T.titles, c.titles], [T.wins, all.wins], [T.podiums, all.podiums], [T.poles, all.poles], [T.defended, c.defended ?? 0]] as [string, number][]).filter(([, v]) => v).map(([k, v]) => [k, String(v)]);
   rows.querySelectorAll('tr').forEach((r, k) => (r.hidden = k < from || k >= from + 8));
-  const news = h('div');
-  const tell = (): void => news.replaceChildren(facts([[T.length, `${(trackLength(id) / 1000).toFixed(2)} km`], [T.laps, String(set.laps)], [T.weather, wet() ? T.wet : T.dry], [T.yourBest, best ? lapTime(best) : '–']]));
+  const news = h('div', { class: 'gp-col' });
+  const tell = (): void => {
+    const plan = planOf(T, set.seasonToll, set.laps);
+    news.replaceChildren(facts([[T.length, `${(trackLength(id) / 1000).toFixed(2)} km`], [T.laps, String(set.laps)], ...(plan ? [[T.pitPlan, plan]] as [string, string][] : []), [T.weather, wet() ? T.wet : T.dry], ...(best ? [[T.yourBest, lapTime(best)]] as [string, string][] : [])]),
+      ...(plan && !set.knowsStops ? [h('p', { class: 'gp-ahead' }, T.newStops)] : []));
+  };
   tell();
+  // Nobody can say they were not told once they have gone out to race.
+  const out = (go: Go): Go => () => {
+    if (set.seasonToll !== 'none' && !set.knowsStops) {
+      set.knowsStops = true;
+      a.change();
+    }
+    go();
+  };
   return screen('gp-solid', h('div', { class: 'gp-panel gp-hub' },
     head(def.name, fill(T.round, { n: c.round + 1, of: SEASON.length }), h('p', {}, chip(mine), TEAMS[mine].name)),
     h('div', { class: 'gp-cols' },
@@ -160,15 +179,15 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
         news, raceOptions(T, set, () => {
           a.change();
           tell();
-        }), record.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(record)) : null),
+        }, 'seasonToll'), record.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(record)) : null),
       h('div', { class: 'gp-col' }, duel, h('h3', {}, T.standings), rows)),
-    foot(button(T.qualify, a.qualify, 'main'), button(T.skip, a.skip), button(T.back, a.back, 'back'))));
+    foot(button(T.qualify, out(a.qualify), 'main'), button(T.skip, out(a.skip)), button(T.back, a.back, 'back'))));
 }
 
-/** `clear` is how far ahead of the second car a pole was, in seconds. */
-export function grid(T: Strings, id: CircuitId, rows: Row[], rival: string | null, clear: number, go: Go): HTMLElement {
+/** `clear` is how far ahead of the second car a pole was, in seconds, and `plan` the laps to stop on. */
+export function grid(T: Strings, id: CircuitId, rows: Row[], rival: string | null, clear: number, go: Go, plan = ''): HTMLElement {
   const n = rows.findIndex(r => r.id === PLAYER.id) + 1;
-  return screen('gp-side', h('div', { class: 'gp-panel' }, head(n === 1 ? T.pole : fill(T.gridPos, { n }), `${CIRCUITS[id].name} · ${T.grid}`, n === 1 ? h('p', { class: 'gp-big' }, delta(-clear)) : null), field(T, rows, rival), foot(button(T.toGrid, go, 'main'))));
+  return screen('gp-side', h('div', { class: 'gp-panel' }, head(n === 1 ? T.pole : fill(T.gridPos, { n }), `${CIRCUITS[id].name} · ${T.grid}`, n === 1 ? h('p', { class: 'gp-big' }, delta(-clear)) : null), plan ? h('p', { class: 'gp-ahead' }, `${T.pitPlan}: ${plan.toLowerCase()}`) : null, field(T, rows, rival), foot(button(T.toGrid, go, 'main'))));
 }
 
 /** `c` is the career after the round. */
@@ -328,12 +347,12 @@ const rowOf = (s: Settings, change: () => void): Stepper => (label, key, of) => 
 };
 const skies = (T: Strings): [Settings['weather'], string][] => [['auto', T.weatherAuto], ['dry', T.weatherDry], ['wet', T.weatherWet]];
 
-const tolls = (T: Strings): [Settings['toll'], string][] => [['none', T.off], ['tyres', T.tollTyres], ['damage', T.tollDamage]];
+const tolls = (T: Strings): [Settings['toll'], string][] => [['none', T.off], ['tyres', T.on], ['damage', T.wearDamage]];
 
-/** The choices that change a race the most, offered where the race is chosen. */
-export function raceOptions(T: Strings, s: Settings, change: () => void): HTMLElement {
+/** The choices that change a race the most, offered where the race is chosen. The season keeps its own answer about its tyres. */
+export function raceOptions(T: Strings, s: Settings, change: () => void, toll: 'toll' | 'seasonToll' = 'toll'): HTMLElement {
   const row = rowOf(s, change);
-  return h('div', { class: 'gp-extras' }, row(T.weather, 'weather', skies(T)), row(T.stops, 'toll', tolls(T)), row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])));
+  return h('div', { class: 'gp-extras' }, row(T.weather, 'weather', skies(T)), row(T.tyreWear, toll, tolls(T)), row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])));
 }
 
 export function options(T: Strings, s: Settings, change: () => void, back: Go): HTMLElement {
@@ -344,7 +363,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go): 
       row(T.difficulty, 'difficulty', [['rookie', T.rookie], ['pro', T.pro], ['ace', T.ace]]),
       row(T.raceLaps, 'laps', [3, 5, 10].map(n => [n, fill(T.lapsN, { n })])),
       row(T.line, 'line', flag), row(T.autoBrake, 'autoBrake', flag),
-      row(T.weather, 'weather', skies(T)), row(T.toll, 'toll', tolls(T)), row(T.steady, 'steady', flag),
+      row(T.weather, 'weather', skies(T)), row(T.tollSingle, 'toll', tolls(T)), row(T.steady, 'steady', flag),
       row(T.rear, 'rear', flag), row(T.shine, 'shine', flag), row(T.autoGas, 'autoGas', flag),
       row(T.gears, 'manual', [[false, T.auto], [true, T.manual]]),
       row(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]),
@@ -384,7 +403,7 @@ export function howTo(T: Strings, hands: Hands, back: Go): HTMLElement {
   const pit = hands === 'keys' ? 'T' : hands === 'pad' ? '\u2191' : T.btnPit;
   return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:900px' }, head(T.how, '', button(T.back, back, 'main back')),
     h('div', { class: 'gp-col' }, hands === 'touch' ? thumbs(T) : hands === 'pad' ? pad : board),
-    h('div', { class: 'gp-lessons' }, card('boost', T.kBoost, T.boostNote), card('slide', T.howSlides, T.slideNote), card('pits', T.howPits, fill(T.pitsNote, { key: pit }))),
+    h('div', { class: 'gp-lessons' }, card('boost', T.kBoost, T.boostNote), card('slide', T.howSlides, T.slideNote), card('pits', T.howPits, `${fill(T.pitsNote, { key: pit })} ${T.seasonStops}`)),
     h('div', { class: 'gp-col', style: 'gap:6px' },
       more(T.howStart, h('p', {}, T.howStartNote)), more(T.howDuel, h('p', {}, T.howDuelNote)), more(T.howWet, h('p', {}, T.wetNote)), more(T.toll, h('p', {}, T.damageNote)),
       more(T.howControls, hands === 'keys' ? h('p', {}, T.touchNote) : board, hands === 'pad' ? h('p', {}, T.touchNote) : pad)),

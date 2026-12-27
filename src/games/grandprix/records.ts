@@ -100,8 +100,12 @@ export interface Settings {
   laps: number;
   /** Touch only: the throttle looks after itself. */
   autoGas: boolean;
-  /** Neither, tyres that wear, or cars that break as well. */
+  /** Away from the season: neither, tyres that wear, or cars that break as well. */
   toll: Toll;
+  /** The same for the season's races, which have tyres that wear unless somebody would rather not. */
+  seasonToll: Toll;
+  /** Set once a race of the season has been started with stops in it, which ends the news of them. */
+  knowsStops: boolean;
   /** Stability help. */
   steady: boolean;
   weather: Forecast;
@@ -115,11 +119,12 @@ export interface Settings {
   starts: number;
 }
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0 };
+export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', seasonToll: 'tyres', knowsStops: false, steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0 };
 
 /** A phone or a tablet: a slower machine, and one that is held in the hand. */
 export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
 
+const TOLLS: readonly Toll[] = ['none', 'tyres', 'damage'];
 const LEVEL = 'arcade-gp-level';
 const GRADES: readonly Quality[] = ['low', 'medium', 'high'];
 /** What was found this time, for a browser that keeps nothing: a page inside another is often refused. */
@@ -149,13 +154,16 @@ export function loadSettings(): Settings {
   const s = json<Partial<Omit<Settings, 'quality'>> & { quality?: unknown; graphics?: unknown }>(read(SETTINGS), {});
   const oneOf = <T>(v: unknown, of: readonly T[], or: T): T => (of.includes(v as T) ? (v as T) : or);
   const flag = (v: unknown, or: boolean): boolean => (typeof v === 'boolean' ? v : or);
+  const toll = oneOf(s.toll, TOLLS, (s as { damage?: unknown }).damage === true ? 'damage' : DEFAULTS.toll);
   return {
     difficulty: oneOf(s.difficulty, ['rookie', 'pro', 'ace'], DEFAULTS.difficulty),
     quality: oneOf(s.graphics ?? (s.quality === 'low' || (s.quality === 'medium' && !handheld()) ? s.quality : 'auto'), ['auto', ...GRADES] as const, DEFAULTS.quality),
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
     line: flag(s.line, DEFAULTS.line), autoBrake: flag(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
-    autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll: oneOf(s.toll, ['none', 'tyres', 'damage'], (s as { damage?: unknown }).damage === true ? 'damage' : DEFAULTS.toll), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0
+    autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll,
+    // Before there were two, the one above was the season's as well: damage was somebody's choice and stays, and nothing was only how it came.
+    seasonToll: oneOf(s.seasonToll, TOLLS, toll === 'damage' ? 'damage' : DEFAULTS.seasonToll), knowsStops: flag(s.knowsStops, s.seasonToll === undefined && toll !== 'none'), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0
   };
 }
 export const saveSettings = ({ quality, ...s }: Settings): void => write(SETTINGS, JSON.stringify({ ...s, graphics: quality }));

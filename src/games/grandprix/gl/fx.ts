@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { SkyRig } from './sky';
 import type { Racer } from '../race';
-import { boxAt, fromLine, laneOf, laneOffset, lanePace, lanePath, pitSide } from '../pits';
+import { boxAt, fromLine, laneOf, laneOffset, lanePace, lanePath, pitSide, writtenAt } from '../pits';
 import { TEAMS } from '../teams';
 import { DS, groundY, sampleAt, waterAt, wrap, type Track } from '../track';
 import { WHEELS } from '../damage';
@@ -334,9 +334,12 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         // The floor touches down where the road drives it there.
         const bend = t.dip?.[c.place.i] ?? 0;
         if (dist < 100 && !wet && !soft && c.vx > 62 && ((c.surface === 'kerb' && Math.random() < dt * 9) || (bend > 0.0009 && Math.random() < dt * 14 * (c.vx / 80)))) fx.spark(c.x - cos * 1.1, c.y + 0.05, c.z - sin * 1.1, wx, wz, 7);
-        // A sick engine smokes, and a hub without its wheel draws a line of sparks.
+        // A sick engine smokes, and a hub without its wheel draws a line of sparks. At walking pace the smoke is a grey wisp, and it is
+        // gone a second into the stop, or nothing would be seen of what is done about it.
         const sick = 1 - c.health.parts.engine;
-        if (sick > 0.45 && dist < 90 && chance(16 * sick)) fx.puff(c.x - cos * 1.7, c.y + 0.5, c.z - sin * 1.7, sick > 0.7 ? 'dust' : 'smoke', wx * 0.5, wz * 0.5, 0.4 + sick * 0.4);
+        const slow = 1 - clamp((c.vx - 4) / 18, 0, 1);
+        const left = c.pit?.phase === 'stop' ? 0.3 * clamp(1 - (c.pit.total - c.pit.left) / 1.2, 0, 1) : 1 - 0.7 * slow;
+        if (sick > 0.45 && dist < 90 && chance(16 * sick * left)) fx.puff(c.x - cos * 1.7, c.y + 0.5, c.z - sin * 1.7, sick > 0.7 && slow < 0.5 ? 'dust' : 'smoke', wx * 0.5, wz * 0.5, 0.4 + sick * 0.4 * (1 - 0.6 * slow));
         if (c.vx > 6 && dist < 90) for (const [p, at, s] of [['fl', 1.42, -0.86], ['fr', 1.42, 0.86], ['rl', -1.5, -0.8], ['rr', -1.5, 0.8]] as const) {
           if (!c.health.parts[p] && Math.random() < 30 * dt) fx.spark(c.x + cos * at - sin * s, c.y + 0.06, c.z + sin * at + cos * s, wx, wz, 3);
         }
@@ -417,7 +420,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           const hot = clamp(over + 0.5, 0, 1);
           const near = c.vx > limit + 2 ? 1 : 0;
           const dim = clamp(k / 4, 0, 1) * clamp((AID - k) / 40, 0, 1) * 0.5;
-          const show = into || aid ? 1 : 0;
+          // What is painted on the way in is there to be read.
+          const show = into && writtenAt(t, u) ? 0.12 : into || aid ? 1 : 0;
           const rgb = into && !(hot > 0.6 && near) ? [0.1, 0.55, 1.6] : hot > 0.6 && near ? [1.7, 0.1, 0.04] : near ? [1.3, 0.85, 0.05] : [0.06, 0.9, 0.3];
           for (let q = 0; q < 4; q++) aidCol.array.set([...rgb, dim * show * (into ? 1.5 : 1)], (k * 4 + q) * 4);
         }

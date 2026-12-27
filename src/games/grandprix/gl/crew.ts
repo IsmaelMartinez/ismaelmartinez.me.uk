@@ -1,9 +1,9 @@
 /**
- * The pit crew at work: eighteen jointed people a team, who come out for their
- * car, jack it up, take its wheels off, put new ones on and let it go. They keep
- * to the clock the rules run (`Racer.pit`), so what is seen is what is waited
- * for. The player's team is always there; a second crew serves whichever other
- * car is stopping nearest the camera.
+ * The pit crew at work: twenty-two jointed people a team, who come out for their
+ * car, jack it up, change its wheels and whatever is broken, and let it go. What
+ * every one of them does, and when, is in `change.ts`; here it is only drawn. The
+ * player's team is always there; a second crew serves whichever other car is
+ * stopping nearest the camera.
  *
  * Nobody is ever in the car's way. It comes in and leaves straight along z = 0,
  * a metre either side: until it has stopped, and from `CLEAR` before it goes,
@@ -12,55 +12,19 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DROOP, retire, type Fleet } from './cars';
+import { retire, type Fleet } from './cars';
 import { createTroupe, type Figure } from './figure';
 import type { Racer } from '../race';
-import { mix, smooth, wheelOff, wheelwork, type P3, type Post } from '../change';
-import { WHEELS } from '../damage';
+import { along, braces, CREW, HUBS, JACK, lets, moved, NOSE, NOTHING, resting, RUN, scene, smooth, stand, TAIL, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { planOf, WHEELS } from '../damage';
 import { boxAt, laneOffset, pitSide } from '../pits';
+import { lookOf } from './looks';
 import { GANTRY } from './pitlane';
 import { painted } from './slim';
 import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
 import { groundY, sampleAt, type Track } from '../track';
 import { clamp } from '../../engine/math';
 
-/** Where the wheels are, in the car's own metres: ahead, up, right. In the order of WHEELS. */
-const HUBS: P3[] = [[1.42, 0.325, -0.86], [1.42, 0.325, 0.86], [-1.5, 0.335, -0.8], [-1.5, 0.335, 0.8]];
-/** How far the jacks raise the car. */
-const RAISE = 0.1;
-const RUN = 4.8;
-/** How far from the car's own line they wait for it. */
-const AWAY = 2.05;
-/** Seconds before it leaves by which they are all back there. */
-const CLEAR = 0.42;
-
-interface Man {
-  x: number;
-  z: number;
-  /** Which way they face, 0 with the car. */
-  a: number;
-  hip: number;
-  lean: number;
-  stride: number;
-  pace: number;
-  /** What the hands are on, or null to let them hang and swing. */
-  left: P3 | null;
-  right: P3 | null;
-  /** What they are looking at. */
-  look: P3 | null;
-}
-
-/** What one of them is asked for this frame. */
-interface Ask {
-  x: number;
-  z: number;
-  a: number;
-  hip?: number;
-  lean?: number;
-  hold?: [P3, P3];
-}
-
-const CREW = 18;
 
 export interface Crews {
   group: THREE.Group;
@@ -103,20 +67,30 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     tone(new THREE.BoxGeometry(0.016, 0.045, 0.02).translate(0, -0.08, 0.025), () => [0.6, 0.04, 0.03]),
     tone(new THREE.CylinderGeometry(0.017, 0.017, 0.06, 8).translate(0, -0.235, 0.095), () => [0.55, 0.42, 0.12])
   ]);
-  // The jack's foot is at its origin and its handle runs out along +x: two cheeks on four wheels, and the long lever.
+  // The jack's foot is at its origin and its lever runs out along +x: two cheeks on four wheels, and a long lever with a bend in it, whose short end takes the car.
   const wheelAt = (x: number, z: number, q: number): THREE.BufferGeometry => tube(q, q, 0.035, DARK, 14).translate(x, q, z);
+  const RED: P3 = [0.6, 0.05, 0.04];
   const jackBase = join([
-    ...[-0.13, 0.13].map(z => tone(new THREE.BoxGeometry(0.62, 0.05, 0.02).translate(0.1, 0.075, z), () => [0.6, 0.05, 0.04])),
-    tone(new THREE.BoxGeometry(0.1, 0.03, 0.26).translate(0.36, 0.08, 0), () => [0.6, 0.05, 0.04]),
-    ...[-0.16, 0.16].flatMap(z => [wheelAt(-0.16, z, 0.04), wheelAt(0.36, z, 0.062)])
+    ...[-0.13, 0.13].flatMap(z => [
+      tone(new THREE.BoxGeometry(0.58, 0.035, 0.02).translate(0.1, 0.055, z), () => RED),
+      tone(new THREE.BoxGeometry(0.05, 0.14, 0.018).translate(JACK.pivot[0], 0.12, z), () => RED)
+    ]),
+    tone(new THREE.BoxGeometry(0.1, 0.03, 0.26).translate(0.34, 0.06, 0), () => RED),
+    tube(0.014, 0.014, 0.3, STEEL, 10).translate(JACK.pivot[0], JACK.pivot[1], 0),
+    ...[-0.16, 0.16].flatMap(z => [wheelAt(-0.14, z, 0.036), wheelAt(0.36, z, 0.055)])
   ]);
-  const jackLever = join([
-    tone(new THREE.BoxGeometry(0.34, 0.036, 0.05).translate(-0.17, 0, 0), () => STEEL),
-    tone(new THREE.BoxGeometry(0.09, 0.05, 0.46).translate(-0.33, 0.02, 0), () => DARK),
-    ...[-0.05, 0.05].map(z => tone(new THREE.CylinderGeometry(0.014, 0.014, 1.12, 8).rotateZ(Math.PI / 2).translate(0.5, 0, z), () => STEEL)),
+  const handle = [
+    ...[-0.05, 0.05].map(z => tone(new THREE.CylinderGeometry(0.014, 0.014, JACK.long, 8).rotateZ(Math.PI / 2).translate(JACK.long / 2, 0, z), () => STEEL)),
     tone(new THREE.BoxGeometry(0.03, 0.02, 0.12).translate(0.55, 0, 0), () => STEEL),
-    tube(0.02, 0.02, 0.5, DARK, 10).translate(1.06, 0, 0)
-  ]);
+    tube(0.018, 0.018, 0.5, DARK, 10).translate(JACK.long, 0, 0)
+  ].map(g => g.rotateZ(JACK.bend));
+  const jackLever = [0, 1].map(k => join([
+    tone(new THREE.BoxGeometry(JACK.saddle, 0.036, 0.05).translate(-JACK.saddle / 2, 0, 0), () => STEEL),
+    tone(new THREE.BoxGeometry(0.09, 0.03, k ? 0.2 : 0.42).translate(-JACK.saddle, JACK.top - 0.015, 0), () => DARK),
+    // The tail is higher off the ground than the nose.
+    ...(k ? [tone(new THREE.BoxGeometry(0.05, JACK.horn, 0.07).translate(-JACK.saddle, JACK.top + JACK.horn / 2, 0), () => STEEL), tone(new THREE.BoxGeometry(0.09, 0.025, 0.14).translate(-JACK.saddle, JACK.top + JACK.horn - 0.0125, 0), () => DARK)] : []),
+    ...handle.map(g => g.clone())
+  ]));
   const bottle = join([
     tone(new THREE.CylinderGeometry(0.085, 0.085, 0.46, 14).translate(0, 0.23, 0), () => [0.62, 0.03, 0.025]),
     tone(new THREE.SphereGeometry(0.085, 14, 6, 0, 7, 0, Math.PI / 2).translate(0, 0.46, 0), () => [0.62, 0.03, 0.025]),
@@ -160,11 +134,11 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     const fresh = HUBS.map((_, k) => tyre(k));
     const old = HUBS.map((_, k) => tyre(k));
     const guns = HUBS.map(() => solid(gunShape, kit));
-    const jacks = [0, 1].map(() => {
+    const jacks = jackLever.map(shape => {
       const base = solid(jackBase, kit);
-      const lever = new THREE.Mesh(jackLever, kit);
+      const lever = new THREE.Mesh(shape, kit);
       lever.castShadow = true;
-      lever.position.set(0.2, 0.1, 0);
+      lever.position.set(JACK.pivot[0], JACK.pivot[1], 0);
       base.add(lever);
       return { base, lever };
     });
@@ -175,11 +149,41 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     const pole = solid(poleShape, kit);
     const sign = keep(boards.clone());
     const disc = solid(boardShape, keep(new THREE.MeshStandardMaterial({ name: 'pitboard', map: sign, roughness: 0.5 })));
+    /** Wings in hand, an old one and a new one, in the paint of whoever they are for. */
     const pieces: Record<string, THREE.Group> = {};
-    const men: Man[] = Array.from({ length: CREW }, () => ({ x: 0, z: 3.2, a: -Math.PI / 2, hip: 0.92, lean: 0, stride: Math.random() * 6, pace: 0, left: null, right: null, look: null }));
+    const men = Array.from({ length: CREW }, (_, i) => stand(i));
+    const o: Stop = { e: -9, T: 9, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now: Math.random() * 60 };
+    let doing: 'home' | 'called' | 'stop' | 'gone' = 'home';
+    /** How far the car's wheels had turned when it stopped, which is how the crew's have to go on. */
+    let rolled = 0;
+    let whose = -1;
+    /** Seconds it took them to get to it. */
+    let late = 0;
+    /** Time not yet lived through, by people too far off to be seen moving. */
+    let owed = 0;
+    /** Where whoever has the board was last asked to stand. */
+    let post: Me | null = null;
+    /** Its speed a moment ago, and what it loses of that a second. */
+    let [was, slows] = [0, 0];
+    /** Whether whoever took the old wheels on the lane side still has them. */
+    const kept = HUBS.map(() => false);
+    /** How far each of the old ones has been rolled along the ground. */
+    const rolls = HUBS.map(() => 0);
 
-    const draw = (i: number, m: Man): void =>
-      people.pose(i, { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look });
+    const piece = (name: 'nose' | 'tail', old: boolean): THREE.Group => {
+      const id = `${name}${old ? 0 : 1}${whose}`;
+      if (!pieces[id]) {
+        const mid = name === 'nose' ? NOSE : TAIL;
+        const inner = fleet.piece(name, whose, old);
+        inner.position.set(-mid[0], -mid[1], -mid[2]);
+        const g = (pieces[id] = new THREE.Group().add(inner));
+        // Turned back round, like the tyres, so that what is written on it reads.
+        g.scale.z = pitSide(t);
+        g.rotation.order = 'YXZ';
+        root.add(g);
+      }
+      return pieces[id];
+    };
 
     const crew = {
       root, team: first, busy: 0,
@@ -193,7 +197,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         if (sum < 0.16) suit.addScalar(0.055);
         const hat = new THREE.Color(paint.second);
         const sleeve = hat.r + hat.g + hat.b > 2.2 ? new THREE.Color(0.6, 0.6, 0.58) : hat;
-        for (let i = 0; i < CREW; i++) people.wear(i, suit, sleeve, hat, TEAM_IDS.indexOf(id));
+        for (let i = 0; i < CREW; i++) people.wear(i, suit, sleeve, hat, TEAM_IDS.indexOf(id), lookOf(id, i, 'crew'));
         const s = boxAt(paint.rank);
         const at = (s + t.length) % t.length;
         const d = laneOffset(t, s, s);
@@ -204,9 +208,19 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         // Everything below is written for pits on the right; on the left it is its own mirror image.
         root.scale.z = pitSide(t);
         root.updateMatrixWorld();
-        for (const m of men) m.z = Math.max(m.z, 2.6);
+        men.forEach((m, i) => Object.assign(m, stand(i)));
+        doing = 'home';
+        owed = 1 / 15;
+        kept.fill(false);
+        for (const w of old) w.visible = false;
+        for (const id in pieces) pieces[id].visible = false;
       },
-      step(cars: Racer[], dt: number, eye: THREE.Vector3) {
+      step(cars: Racer[], passed: number, eye: THREE.Vector3) {
+        owed += passed;
+        // Standing about a long way off they move fifteen times a second, which nobody can tell.
+        if (doing === 'home' && owed < 1 / 15 && root.position.distanceTo(eye) > 60) return;
+        const dt = owed;
+        owed = 0;
         // The car being served, the one on its way in, or the one that has not yet pulled away.
         let who = -1;
         const gap = (c: Racer): number => Math.hypot(c.x - root.position.x, c.z - root.position.z);
@@ -219,205 +233,145 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         });
         const c = who < 0 ? null : cars[who];
         const near = c ? gap(c) : 999;
-        const stopped = Boolean(c?.pit && c.pit.phase !== 'in');
-        const called = stopped || near < 80;
-        crew.busy = called ? 3.5 : Math.max(0, crew.busy - dt);
-        const T = stopped ? c!.pit!.total : 0;
-        const e = !T ? 0 : c!.pit!.phase === 'out' ? T + 1 : T - c!.pit!.left;
-        const has = (p: string): boolean => T > 0 && Boolean(c?.pit?.jobs.some(j => j.part === p));
-        const up = T ? smooth(0.48, 0.74, e) - smooth(T - 0.86, T - 0.72, e) : 0;
-        // It drops the last of the way, and rocks on its springs.
-        const rock = T && e > T - 0.74 && e < T ? Math.sin((e - T + 0.74) * 21) * 0.012 * Math.exp((T - 0.74 - e) * 5) : 0;
-        /** 1 while they may be at the car, 0 when they must be off its line. */
-        const close = T ? smooth(0.05, 0.4, e) * (1 - smooth(T - 0.95, T - CLEAR - 0.05, e)) : 0;
-        const view = who < 0 ? null : fleet.views[who];
-        if (view && T && e < T) view.work = { lift: up * RAISE - rock, off: WHEELS.map((_, k) => wheelOff(e, pitSide(t) > 0 ? k : k ^ 1)), nose: has('frontWing') && e > 1 && e < T - 1.3, tail: has('rearWing') && e > 1 && e < T - 1.3 };
-        const asks: Ask[] = [];
-        const home = (n: number): Ask => ({ x: 3.4 - (n % 9) * 0.85, z: n < 9 ? 2.55 : 3.3, a: -Math.PI / 2, hip: n < 9 ? 0.74 : 0.92, lean: n < 9 ? 0.45 : 0.05 });
-
-        // The car as it stopped, not as it should have.
-        const slip = scratch.a.set(0, 0, 0);
-        if (T && c) root.worldToLocal(slip.set(c.x, root.position.y, c.z));
-        const [dx, dz] = [clamp(slip.x, -0.6, 0.6), clamp(slip.z, -0.6, 0.6)];
-        HUBS.forEach((at, w) => {
-          const rear = w > 1;
-          const hub: P3 = [at[0] + dx, at[1], at[2] + dz];
-          const s = Math.sign(at[2]);
-          /** Towards the ends of the car, which is where there is room beside a wheel. */
-          const out = rear ? -1 : 1;
-          const [gun, puller, fitter] = [w * 3, w * 3 + 1, w * 3 + 2];
-          const lay = (p: P3): P3 => [hub[0] + out * p[0], p[1], hub[2] + s * p[2]];
-          const k = wheelwork(e, w, rear, hub[1] + up * RAISE * (1 - DROOP), rear ? 0.335 : 0.325, rear ? 0.225 : 0.16, close);
-          const spin = view ? view.spin : 0;
-          const roll = (o: THREE.Mesh): number => (Math.abs(o.rotation.y) > 1.6 ? -spin : spin);
-          let g: P3;
-          if (called) {
-            const face = (-s * Math.PI) / 2;
-            const place = (p: Post, idle: number): Ask => {
-              const at = lay([p.x, 0, p.z]);
-              const hands = p.hands?.map(lay) as [P3, P3] | undefined;
-              // Whichever hand is on their own left.
-              if (hands && s * out > 0) hands.reverse();
-              return { x: T ? at[0] : hub[0] + out * p.x, z: T ? at[2] : s * idle, a: face + s * out * p.turn, hip: p.hip, lean: p.lean, hold: hands };
-            };
-            g = lay(k.gun.at);
-            asks[gun] = place(k.gunner, AWAY);
-            asks[puller] = place(k.puller, AWAY + 0.05);
-            asks[fitter] = place(k.fitter, AWAY + 0.05);
-            const m = men[gun];
-            const q = men[fitter];
-            if (!T) {
-              // Ready: the gun across the knee, the new wheel held on the ground in front, the third with hands out.
-              g = [m.x + Math.cos(m.a) * 0.42, m.hip + 0.12, m.z + Math.sin(m.a) * 0.42];
-              asks[gun].hold = [[g[0], g[1] + 0.04, g[2] - s * 0.05], [g[0], g[1] - 0.12, g[2] + s * 0.07]];
-              asks[puller].hold = [[hub[0] - 0.2 * s, 0.75, s * (AWAY - 0.45)], [hub[0] + 0.2 * s, 0.75, s * (AWAY - 0.45)]];
-              const tall = rear ? 0.335 : 0.325;
-              const on: P3 = [q.x + Math.cos(q.a) * 0.5, tall, q.z + Math.sin(q.a) * 0.5];
-              fresh[w].position.set(...on);
-              const [cx, cz] = [Math.sin(q.a) * (tall + 0.05), -Math.cos(q.a) * (tall + 0.05)];
-              asks[fitter].hold = [[on[0] + cx, 0.5, on[2] + cz], [on[0] - cx, 0.5, on[2] - cz]];
-              asks[fitter].hip = 0.68;
-              asks[fitter].lean = 0.45;
-            } else if (e > 3 + w * 0.04) {
-              // An arm up to say that it is done.
-              const high = (p: Man): P3 => [p.x + Math.sin(p.a) * 0.3 + Math.cos(p.a) * 0.12, 1.93, p.z - Math.cos(p.a) * 0.3 + Math.sin(p.a) * 0.12];
-              asks[gun].hold = [high(m), [g[0], g[1] - 0.12, g[2] + s * 0.07]];
-              asks[fitter].hold = [high(q), [q.x - Math.sin(q.a) * 0.26 + Math.cos(q.a) * 0.08, 0.95, q.z + Math.cos(q.a) * 0.26 + Math.sin(q.a) * 0.08]];
-            }
-            old[w].visible = T > 0 && Boolean(k.old);
-            if (k.old) {
-              old[w].position.set(...lay(k.old.at));
-              // Over on to its face, away from the car.
-              old[w].rotation.x = k.old.tip * (Math.PI / 2) * s * (old[w].rotation.y ? -1 : 1);
-              old[w].rotation.z = roll(old[w]);
-            }
-            fresh[w].visible = !T || Boolean(k.fresh);
-            const flat = s * pitSide(t) > 0 ? Math.PI : 0;
-            fresh[w].rotation.y = flat - (T ? s * out * (k.fresh?.turn ?? 0) : s * out * 0.3);
-            fresh[w].rotation.z = roll(fresh[w]);
-            if (T && k.fresh) fresh[w].position.set(...lay(k.fresh.at));
-          } else {
-            const m = men[gun];
-            g = [m.x + Math.cos(m.a) * 0.42, m.hip + 0.12, m.z + Math.sin(m.a) * 0.42];
-            old[w].visible = false;
-            fresh[w].visible = false;
-            for (const n of [gun, puller, fitter]) asks[n] = home(n);
-            asks[gun].hold = [[g[0], g[1] + 0.02, g[2]], [g[0], g[1] - 0.12, g[2] + 0.07]];
+        const p = c?.pit;
+        const side = pitSide(t);
+        o.now += dt;
+        const at = c && root.worldToLocal(scratch.a.set(c.x, root.position.y, c.z));
+        if (c && p?.phase === 'stop') {
+          if (doing !== 'stop') rolled = fleet.views[who].spin;
+          doing = 'stop';
+          whose = who;
+          o.T = p.total - p.late;
+          o.e = workClock(p);
+          o.plan = planOf(c.health, side < 0);
+          o.held = p.held;
+          late = p.late;
+          o.had ??= [o.dx, o.dz];
+          o.dx = clamp(at!.x, -3, 2);
+          o.dz = clamp(at!.z, -0.6, 0.6);
+          o.togo = -at!.x;
+          o.go = smooth(o.T - 0.2, o.T - 0.02, o.e);
+        } else if (c && p?.phase === 'in' && near < 80) {
+          if (doing !== 'called') {
+            kept.fill(false);
+            for (const w of old) w.visible = false;
+            for (const id in pieces) pieces[id].visible = false;
+            Object.assign(o, { dx: 0, dz: 0, had: undefined, stands: 0 });
+            [was, slows] = [c.vx, 0];
+            post = null;
           }
-          guns[w].position.set(...g);
-          guns[w].rotation.y = called ? (s > 0 ? 0 : Math.PI) + s * out * k.gun.turn : Math.PI;
+          doing = 'called';
+          whose = who;
+          Object.assign(o, { e: -9, T: 9, plan: planOf(c.health, side < 0), togo: -at!.x, held: false });
+          if (dt > 0) slows += ((was - c.vx) / dt - slows) * Math.min(1, dt * 10);
+          was = c.vx;
+          braces(o, at!.x, at!.z, c.vx, slows, dt);
+          // Up out of everybody's way until he is where he should be with it.
+          o.go += clamp((post && Math.hypot(men[14].x - post.x, men[14].z - post.z) < 0.9 ? 0 : 1) - o.go, -dt * 4, dt * 4);
+        } else if (doing === 'stop') {
+          doing = 'gone';
+          o.e = o.T;
+          HUBS.forEach((_, w) => (kept[w] = !(w % 2) && o.plan.wheels[w] !== 'gone'));
+        } else if (doing === 'called') doing = 'home';
+        if (doing === 'gone') {
+          // Wherever it has got to, and long gone if it is not in the lane any more.
+          const left = cars[whose];
+          o.togo = left?.pit && gap(left) < 80 ? -root.worldToLocal(scratch.a.set(left.x, root.position.y, left.z)).x : -99;
+          lets(o, dt);
+          if (o.e > o.T + WATCH) doing = 'home';
+        }
+        const home = doing === 'home';
+        crew.busy = home ? Math.max(0, crew.busy - dt) : 3.5;
+        const s: Scene = home ? resting(o.now, kept) : scene(o);
+        const [dx, dz] = home ? [0, 0] : [o.dx, o.dz];
+        // To the car where it stopped, not where it should have.
+        const share = s.asks.map((a, i) => (home ? NOWHERE : moved(o, late, i, a.x)));
+        const view = doing === 'stop' ? fleet.views[who] : null;
+        if (view) view.work = { lift: s.lift, off: WHEELS.map((_, k) => s.wheels[side > 0 ? k : k ^ 1].off), nose: s.wings.nose.car, tail: s.wings.tail.car };
+
+        const put = (v: P3 | null, [x, z] = [dx, dz] as readonly number[]): P3 | null => v && [v[0] + x, v[1], v[2] + z];
+        s.asks.forEach((a, i) => Object.assign(a, { x: a.x + share[i][0], z: a.z + share[i][1], left: put(a.left, share[i]), right: put(a.right, share[i]), look: put(a.look) }));
+        post = s.asks[14];
+        walk(men, s.asks, dt);
+        men.forEach((m, i) => {
+          const pose = { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: m.up ? 0.15 : undefined };
+          people.pose(i, pose);
+        });
+        /** What is carried goes where its owner has got to. */
+        const from = (who: number): [Me, Me] | null => (who >= 0 && s.asks[who].holds ? [s.asks[who], men[who]] : null);
+        const set = (mesh: THREE.Object3D, v: P3, who: number): number => {
+          const by = from(who);
+          const q = put(v, share[who])!;
+          mesh.position.set(...(by ? along(...by, q) : q));
+          return by ? by[1].a - by[0].a : 0;
+        };
+        /** Its face, or its nose, along `turn` and tipped over on to that. */
+        const face = (mesh: THREE.Object3D, v: Prop, flip: boolean): void => {
+          const a = v.turn + set(mesh, v.at, v.who) + (flip ? Math.PI : 0);
+          mesh.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
+        };
+        s.wheels.forEach((k, w) => {
+          for (const [mesh, v] of [[old[w], k.old], [fresh[w], k.fresh]] as const) {
+            if (v === undefined) continue;
+            mesh.visible = Boolean(v);
+            if (!v) continue;
+            face(mesh, v, side < 0);
+            mesh.rotation.x = -side * v.tip * (Math.PI / 2);
+            // The new one goes on the way the old one came off, or its lettering would jump as it goes home.
+            const spun = mesh === old[w] ? rolled + (rolls[w] = v.rolled ?? rolls[w]) / 0.33 : rolled * smooth(0.3, 1.7, home || doing === 'called' ? 0 : o.e);
+            mesh.rotation.z = (HUBS[w][2] * side > 0 ? -1 : 1) * spun;
+          }
+          const g = guns[w];
+          face(g, k.gun, false);
+          g.rotation.order = 'YXZ';
+          g.rotation.x = -k.gun.tip;
           // The air line: from the boom to the butt of the gun.
-          const turn = guns[w].rotation.y;
-          hoses.hang(w, [out * GANTRY.x, GANTRY.y, s * GANTRY.z], [g[0] + Math.sin(turn) * 0.09, g[1] - 0.26, g[2] + Math.cos(turn) * 0.09]);
+          const turn = g.rotation.y;
+          hoses.hang(w, [(w > 1 ? -1 : 1) * GANTRY.x, GANTRY.y, Math.sign(HUBS[w][2]) * GANTRY.z], [g.position.x + Math.sin(turn) * 0.09, g.position.y - 0.26, g.position.z + Math.cos(turn) * 0.09]);
         });
         hoses.done();
-
-        // The jacks: brought in from the garage side once the car has stopped, and out of its way before it goes.
-        [12, 13].forEach((n, k) => {
-          const dir = k ? -1 : 1;
-          const under = T ? smooth(0.04, 0.4, e) * (1 - smooth(T - 0.7, T - CLEAR + 0.1, e)) : 0;
-          const foot: P3 = called ? [dir * (2.42 + (k ? 0.12 : 0) + (1 - under) * 0.75), 0, (1 - under) * (AWAY + 0.1)] : [men[n].x + 0.55, 0, men[n].z];
-          const tip = called ? 0.72 - up * 0.5 : 0.72;
-          jacks[k].base.position.set(...foot);
-          jacks[k].base.rotation.y = dir > 0 ? 0 : Math.PI;
-          jacks[k].lever.rotation.z = tip;
-          const end: P3 = [foot[0] + dir * (0.2 + Math.cos(tip) * 1.06), 0.1 + Math.sin(tip) * 1.06, foot[2]];
-          const flip = dir > 0 ? 1 : -1;
-          asks[n] = called
-            ? { x: end[0] + dir * (0.36 + up * 0.06), z: end[2], a: dir > 0 ? Math.PI : 0, hip: 0.88 - up * 0.16, lean: 0.25 + up * 0.5, hold: [[end[0], end[1], end[2] + 0.19 * flip], [end[0], end[1], end[2] - 0.19 * flip]] }
-            : home(n);
+        s.jacks.forEach((v, k) => {
+          const { base, lever } = jacks[k];
+          base.rotation.y = -(v.turn + set(base, v.at, v.who));
+          lever.rotation.z = v.tip;
         });
+        flask.position.set(s.flask.at[0] + dx, 0, s.flask.at[2] + dz);
+        flask.rotation.y = -s.flask.turn;
 
-        // The lollipop: down in front of the driver until everybody is clear. He stands on the lane side, where he can see what is coming.
+        // The board, down in front of the driver or up in the air.
         {
-          const m = men[14];
-          const go = T ? smooth(T - 0.2, T - 0.02, e) : called ? 0 : 1;
-          const grip: P3 = [m.x + Math.cos(m.a) * 0.34, 1.12, m.z + Math.sin(m.a) * 0.34];
-          const tip: P3 = called ? mix([3.3, 1.05, -0.12], [3.3, 2.7, -1.5], go) : [grip[0], 2.7, grip[2]];
+          const { grip, tip, who, go } = s.board;
           const { a, b } = scratch;
-          a.set(tip[0] - grip[0], tip[1] - grip[1], tip[2] - grip[2]);
+          set(pole, grip, who);
+          set(disc, tip, who);
+          a.subVectors(disc.position, pole.position);
           // Down to the edge of the board, not through the middle of it.
-          const long = a.length() - BOARD + 0.02;
-          a.normalize();
-          pole.position.set(...grip);
-          pole.scale.set(1, long, 1);
-          pole.quaternion.setFromUnitVectors(b.set(0, 1, 0), a);
-          disc.position.set(...tip);
-          sign.offset.x = go > 0.5 && called ? 0.5 : 0;
-          asks[14] = called ? { x: 3.55, z: -AWAY + 0.1, a: Math.PI * 0.55, hold: [grip, mix(grip, tip, 0.25)] } : { ...home(14), hip: 0.92, lean: 0, hold: [mix(grip, tip, 0.2), grip] };
+          pole.scale.set(1, a.length() - BOARD + 0.02, 1);
+          pole.quaternion.setFromUnitVectors(b.set(0, 1, 0), a.normalize());
+          sign.offset.x = go > 0.5 && (doing === 'stop' || doing === 'gone') ? 0.5 : 0;
         }
 
-        // And one with the fire bottle, who does nothing at all, watchfully.
-        {
-          const m = men[17];
-          flask.position.set(m.x + Math.cos(m.a) * 0.3, 0.52, m.z + Math.sin(m.a) * 0.3);
-          flask.rotation.y = -m.a - Math.PI / 2;
-          asks[17] = { ...(called ? { x: -0.35, z: 3, a: -Math.PI / 2 } : home(17)), hip: 0.93, lean: 0.04, hold: [[flask.position.x - 0.02, 1.08, flask.position.z], [flask.position.x + 0.06, 0.82, flask.position.z + 0.04]] };
-        }
-
-        // Two more for whatever else is broken: a nose, a rear wing, a look at the engine.
-        [15, 16].forEach((n, k) => {
-          const name = k ? 'tail' : 'nose';
-          const job = called && has(k ? 'rearWing' : 'frontWing');
-          const m = men[n];
-          let g = pieces[`${name}${who}`];
-          if (job && !g) {
-            g = pieces[`${name}${who}`] = fleet.piece(name, who);
-            root.add(g);
-          }
-          for (const key in pieces) if (key.startsWith(name)) pieces[key].visible = false;
-          if (job) {
-            // Held where the hands are, then slid home.
-            const inn = smooth(T - 2.3, T - 1.35, e);
-            const held: P3 = [m.x + Math.cos(m.a) * 0.55 - (k ? -2.1 : 2.05), 0.45, m.z + Math.sin(m.a) * 0.55];
-            const via: P3 = k ? [-0.5, 0.5, 0] : [0.75, 0.05, 0];
-            const at = inn < 0.6 ? mix(held, via, inn / 0.6) : mix(via, [0, up * RAISE, 0], (inn - 0.6) / 0.4);
+        for (const name of ['nose', 'tail'] as const) {
+          const v = s.wings[name];
+          for (const [is, w] of [[v.old, true], [v.fresh, false]] as const) {
+            if (is === undefined) continue;
+            for (const id in pieces) if (id.startsWith(`${name}${w ? 0 : 1}`)) pieces[id].visible = false;
+            if (!is) continue;
+            const g = piece(name, w);
             g.visible = true;
-            g.position.set(...at);
-            const mid: P3 = [at[0] + (k ? -2.1 : 2.05), at[1] + (k ? 0.75 : 0.3), at[2]];
-            g.visible = e < T - 1.3;
-            asks[n] = { x: k ? -2.05 : 2.05, z: AWAY - close * (0.75 + inn * 0.25), a: -Math.PI / 2 + (k ? 0.25 : -0.25), hip: k ? 0.92 : 0.7, lean: 0.35, hold: e > T - 1.25 ? undefined : [[mid[0] - 0.3, mid[1], mid[2] + 0.2], [mid[0] + 0.3, mid[1], mid[2] + 0.2]] };
-          } else if (called && !k && has('engine')) asks[n] = { x: -0.55, z: AWAY - close * 0.95, a: -Math.PI / 2, hip: 0.92, lean: 0.75 * close, hold: close > 0.5 ? [[-0.75, 0.86, 0.2], [-0.35, 0.84, 0.25]] : undefined };
-          // With nothing broken, one wipes the driver's visor and the other keeps the car steady on its jacks.
-          else if (called && !k) asks[n] = { x: 0.42, z: AWAY - close * 0.98, a: -Math.PI / 2 - 0.35, hip: 0.9, lean: 0.5 * close, hold: close > 0.5 ? [[0.12, 0.93 + Math.sin(e * 9) * 0.03, 0.12], [0.3, 0.66, 0.5]] : undefined };
-          else if (called) asks[n] = { x: -0.3, z: -AWAY + close * 0.72, a: Math.PI / 2, hip: 0.88, lean: 0.35 * close, hold: close > 0.5 ? [[-0.1, 0.62, -0.68], [-0.5, 0.62, -0.68]] : undefined };
-          else asks[n] = home(n);
-        });
-
-        const far = !called && crew.busy <= 0;
-        men.forEach((m, i) => {
-          const a = asks[i];
-          const dx = a.x - m.x;
-          const dz = a.z - m.z;
-          const dist = Math.hypot(dx, dz);
-          const want = Math.min(RUN, dist * (T ? 9 : 5));
-          m.pace += (want - m.pace) * Math.min(1, dt * 14);
-          const step = Math.min(dist, m.pace * dt);
-          if (dist > 1e-4) {
-            m.x += (dx / dist) * step;
-            m.z += (dz / dist) * step;
+            const turned = set(g, [is[0], is[1], is[2]], w ? -1 : v.who);
+            g.rotation.set(is[4], is[3] - turned, is[5]);
+            // Leaning or standing by the wall it darkens the ground under it, like anything else.
+            if (is[1] < 0.8) people.blot(g.position.x, 0.018, g.position.z, name === 'nose' ? 0.9 : 0.4, 0.4, 0.8 * clamp(1.4 - is[1] * 1.6, 0, 1));
           }
-          m.stride += m.pace * dt * 3.4;
-          const moving = m.pace > 1.6 && dist > 0.5;
-          const face = moving ? Math.atan2(dz, dx) : a.a;
-          m.a += Math.atan2(Math.sin(face - m.a), Math.cos(face - m.a)) * Math.min(1, dt * 11);
-          const ease = Math.min(1, dt * 12);
-          // They breathe and shift their weight while they wait.
-          m.hip += ((moving ? 0.9 : (a.hip ?? 0.92) - (far ? 0.006 * Math.sin(m.stride + performance.now() / 700 + i) : 0)) - m.hip) * ease;
-          m.lean += ((moving ? 0.1 : a.lean ?? 0) - m.lean) * ease;
-          m.left = a.hold ? a.hold[0] : null;
-          m.right = a.hold ? a.hold[1] : null;
-          // Waiting, they watch the road the car comes from.
-          m.look = a.hold && T && close > 0.2 ? (a.hold[0][1] > 1.6 ? [3.4, 1.4, -1] : a.hold[0]) : called && c ? [e > T && T ? 9 : near * -0.9, 1, 0] : null;
-          draw(i, m);
-        });
+        }
         // Whatever stands on the ground, or is about to.
         for (const o of [...fresh, ...old]) {
           const low = Math.abs(o.rotation.x) > 0.8 ? 0.2 : 0.335;
           if (o.visible) people.blot(o.position.x, 0.018, o.position.z, 0.4, low < 0.3 ? 0.42 : 0.3, 0.95 * clamp(1 - (o.position.y - low) * 4, 0, 1));
         }
         for (const { base } of jacks) people.blot(base.position.x + 0.1 * Math.cos(base.rotation.y), 0.018, base.position.z, 0.5, 0.32, 0.85);
-        people.blot(flask.position.x, 0.018, flask.position.z, 0.2, 0.2, 0.5 * clamp(1 - flask.position.y * 2, 0, 1));
+        people.blot(flask.position.x, 0.018, flask.position.z, 0.2, 0.2, 0.5);
         people.flush(root.worldToLocal(scratch.a.copy(eye)));
       }
     };
@@ -435,7 +389,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     update(cars, dt, eye) {
       for (const v of fleet.views) v.work = null;
       own.root.visible = own.root.position.distanceTo(eye) < 260;
-      own.step(cars, own.root.visible ? dt : 0.2, eye);
+      if (own.root.visible || own.busy > 0) own.step(cars, own.root.visible ? dt : 0.2, eye);
       if (guest && guest.busy <= 0) {
         let best = 220;
         let id: TeamId | null = null;
@@ -447,7 +401,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             id = c.entry.team;
           }
         }
-        if (id) guest.wear(id);
+        if (id && (id !== guest.team || !guest.root.visible)) guest.wear(id);
         guest.root.visible = Boolean(id);
       }
       if (guest?.root.visible) guest.step(cars, dt, eye);
@@ -455,6 +409,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     dispose: () => retire(made)
   };
 }
+
+const NOWHERE = [0, 0] as const;
 
 /** What the board says to the driver, held and let go. */
 export interface BoardWords { hold: string; go: string }

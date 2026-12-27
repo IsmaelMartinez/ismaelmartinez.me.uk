@@ -43,17 +43,13 @@ def load(target, tall):
         V[m] += (turn(V[m], at, axis, a) - V[m]) * np.minimum(w[m], 1)[:, None]
         for b in family(bone):
             start[b] = turn(start[b][None], at, axis, a)[0]; end[b] = turn(end[b][None], at, axis, a)[0]
-    for s, sign in (('L', 1), ('R', -1)):
+    # The palm looks down and in on a hanging arm, and the tips are turned towards it: about opposite ways on the two sides.
+    for s, sign in (('L', -1), ('R', 1)):
         across = start[f'finger2-1.{s}'] - start[f'finger5-1.{s}']
         along = start[f'finger3-1.{s}'] - start[f'wrist.{s}']
-        palm = np.cross(across, along) * sign
-        # The palm looks down and in on a hanging arm; closing means turning the tips towards it.
         for f, much in ((2, 0.62), (3, 0.72), (4, 0.78), (5, 0.8)):
-            for n, share in ((1, 0.8), (2, 1.15), (3, 0.8)):
-                tip = end[f'finger{f}-{n}.{s}'] - start[f'finger{f}-{n}.{s}']
-                axis = across if np.dot(np.cross(across, tip), palm) * sign > 0 else -across
-                curl(f'finger{f}-{n}.{s}', axis, much * share)
-        curl(f'finger1-2.{s}', along, -0.35 * sign)
+            for n, share in ((1, 0.8), (2, 1.15), (3, 0.8)): curl(f'finger{f}-{n}.{s}', across, sign * much * share)
+        curl(f'finger1-2.{s}', along, 0.35 * sign)
 
     BONES = ['hips', 'chest', 'head', *[f'{q}.{s}' for s in 'LR' for q in ('upper', 'fore', 'hand', 'thigh', 'shin', 'foot')]]
     def home(b):

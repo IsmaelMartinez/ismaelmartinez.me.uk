@@ -279,7 +279,7 @@ describe('the wrong way and the flag', () => {
         // Held where it is, as by the car in front.
         putOnTrack(s.track, me, s.track.length - 60, pitSide(s.track) * lanePath(s.track, -60));
         me.a += turned;
-        me.pit = { phase: 'in', left: 0, total: 0, jobs: [] };
+        me.pit = { phase: 'in', left: 0, total: 0, jobs: [], off: 0, late: 0, held: false };
         me.vx = me.vy = 0;
         back = tickSession(s, { ...NONE, throttle: 1 }, DT).some(e => e.type === 'reset');
       }

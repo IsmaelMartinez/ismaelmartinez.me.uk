@@ -38,7 +38,7 @@ const blob = vi.hoisted(() => {
   class MockPreconditionFailedError extends Error {}
   return {
     store: new Map<string, { json: string; etag: string }>(),
-    state: { onRead: null as null | (() => void), writes: 0, lag: [] as (number | 'never')[] },
+    state: { onRead: null as null | (() => void), writes: 0, lag: [] as (number | 'never')[], readLag: 0 },
     edge: null as null | Map<string, { json: string; etag: string; until: number }>,
     MockPreconditionFailedError
   };
@@ -46,6 +46,12 @@ const blob = vi.hoisted(() => {
 
 vi.mock('@vercel/blob', () => ({
   get: vi.fn(async (pathname: string, options?: { useCache?: boolean }) => {
+    // Slow to look, for the first read a merge is built on.
+    const slow = options?.useCache === false ? blob.state.readLag : 0;
+    if (slow) {
+      blob.state.readLag = 0;
+      await new Promise(resolve => setTimeout(resolve, slow));
+    }
     let found = blob.store.get(pathname);
     if (blob.edge) {
       const held = blob.edge.get(pathname);
@@ -183,6 +189,7 @@ beforeEach(() => {
   blob.store.clear();
   blob.state.onRead = null;
   blob.state.lag = [];
+  blob.state.readLag = 0;
   blob.edge = null;
   written.clear();
   vi.mocked(get).mockClear();
@@ -716,6 +723,19 @@ describe('POST while the CDN still holds the old board', () => {
     const next = await POST(postRequest(submission({ score: 1200, nonce: 'next' })));
     expect(next.status).toBe(200);
     expect(stored('snake').top.map(e => e.n)).toEqual(['next', 'old', 'overtakes', 'late']);
+  });
+
+  it('remembers the newer board when a slow read let the next score go first', async () => {
+    blob.state.readLag = 3000;
+    const slow = POST(postRequest(submission({ score: 500, nonce: 'slow' })));
+    const overtakes = POST(postRequest(submission({ score: 700, nonce: 'overtakes' })));
+    // The slow read is answered with the board the second has written.
+    setTimeout(() => blob.edge?.clear(), 2800);
+    expect([(await slow).status, (await overtakes).status]).toEqual([200, 200]);
+
+    const next = await POST(postRequest(submission({ score: 1200, nonce: 'next' })));
+    expect(next.status).toBe(200);
+    expect(stored('snake').top.map(e => e.n)).toEqual(['next', 'old', 'overtakes', 'slow']);
   });
 
   it('does not let a write that hangs hold up the next score for good', async () => {

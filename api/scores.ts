@@ -201,11 +201,11 @@ const BLOB_CACHE_SECONDS = 60;
 export const written = new Map<string, LoadedBoard & { until: number; order: number }>();
 
 /**
- * Numbers each attempt as it starts, which is the order boards were written
- * in: a write only lands on a board it has read, so it started after the one
- * it builds on had landed. Answers can come back in any order.
+ * Numbers each write as it is sent, after its read. That is the order the
+ * boards landed in: a write only lands on a board it has read, so it was sent
+ * after the one it builds on had landed. Answers can come back in any order.
  */
-let attempts = 0;
+let writes = 0;
 
 /** Twice the time the CDN may hold a copy; after that a read is good enough. */
 const REMEMBER_MS = 2 * BLOB_CACHE_SECONDS * 1000;
@@ -519,7 +519,6 @@ async function chart(
 ): Promise<Response> {
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
     if (attempt > 0) await pause(RETRY_BACKOFF_MS * attempt);
-    const order = ++attempts;
     const loaded = recall(game) ?? (await readBoard(game, true));
     const finalAttempt = attempt === WRITE_ATTEMPTS - 1;
 
@@ -562,6 +561,7 @@ async function chart(
       recent: [{ h: hash, t: now, n: nonce }, ...live]
     };
 
+    const order = ++writes;
     try {
       const { etag } = await put(boardPath(game), JSON.stringify(next), {
         access: 'public',

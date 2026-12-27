@@ -7,7 +7,9 @@ import * as THREE from 'three';
 import type { Assets } from './assets';
 import type { SkyRig } from './sky';
 import { Chunks, CHUNK, FRONT, Soup, beside, plinth, frontage, sweep, wall as front, type Finish, type V3 } from './build';
-import { createTroupe, type Pose } from './figure';
+import { createTroupe } from './figure';
+import { lookOf } from './looks';
+import { buildPaddock, type Mate } from './paddock';
 import { seating } from './seats';
 import { SEATS, buildings, countryside, landmarks, rear, scaffold, stairs, terraces, waters, type Site } from './around';
 import { fallOf, pavement, shops } from './street';
@@ -19,12 +21,13 @@ import { clamp, seededRng } from '../../engine/math';
 import { BELT, DS, KERB_WIDTH, gapTo, groundY, locate, noise2, surfaceAt, wrap, type Place, type Track } from '../track';
 import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
-import { fromLine, gateAt, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
+import { TEAM_IDS } from '../teams';
+import { fromLine, laneEdge, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
 import { quay, yacht } from './harbour';
 import { enough, painted, settled } from './slim';
 import { createSward } from './sward';
 import { buildTunnel } from './tunnel';
-import { buildPitLane, createPitSigns } from './pitlane';
+import { buildPitLane, createPitSigns, edgeLine, ownRail, type WayOut } from './pitlane';
 import { squash } from './squash';
 
 export interface World {
@@ -33,6 +36,8 @@ export interface World {
   map: GroundMap;
   /** Start lights: how many of the five columns are lit. */
   lights(count: number): void;
+  /** The lights at the end of the pit lane: green, unless somebody is coming by on the circuit. */
+  pitExit(coming: boolean): void;
   /** `lens` is how much longer than the usual one the lens is, `centre` where the shadow map looks. */
   /** Whether there are branches within reach of a place. */
   leafy(x: number, z: number): boolean;
@@ -76,7 +81,6 @@ const LIVERIES: V3[] = [[0.7, 0.7, 0.68], [0.5, 0.04, 0.03], [0.06, 0.13, 0.36],
 const WHITE: Finish = { color: [0.72, 0.72, 0.7], rough: 0.6 };
 const RUBBER: Finish = { color: [0.03, 0.03, 0.033], rough: 0.85 };
 const GLASS: Finish = { color: [0.03, 0.045, 0.06], rough: 0.08, metal: 0.4 };
-const GLOW = 2;
 
 const GRID = 10;
 const MARGIN = 420;
@@ -88,7 +92,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   /** Beside the pits or one of their slip roads. */
   const byPits = (i: number): boolean => {
     const u = fromLine(t, wrap(i, n) * DS);
-    return u > L.off - 4 && u < L.on + 4;
+    return u > L.open && u < L.shut;
   };
   const scene = new THREE.Group();
   const rng = seededRng(def.name.length * 7919 + n);
@@ -135,12 +139,13 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
 
   const h = new Float32Array(nx * nz);
   const drop = new Float32Array(nx * nz);
-  /** Everybody who is not in the crowd: mechanics, marshals, photographers. */
-  const people: [Pose, V3, V3, V3][] = [];
+  /** Everybody who is not in the crowd: engineers, marshals, photographers. */
+  const people: Mate[] = [];
   /** `holds` is how far the hands are up in front, for a camera or a flag. */
   const person = (p: V3, a: number, suit: V3, trim: V3, hat: V3, holds = 0): void => {
     const hand = (side: number): V3 => [p[0] + Math.cos(a) * 0.3 - Math.sin(a) * side, p[1] + 1.05 + holds * 0.45, p[2] + Math.sin(a) * 0.3 + Math.cos(a) * side];
-    people.push([{ x: p[0], y: p[1], z: p[2], a, hip: 0.925 - 0.04 * holds, lean: 0.04 + holds * 0.12, step: people.length, run: 0, left: holds ? hand(-0.07) : null, right: holds ? hand(0.07) : null }, suit, trim, hat]);
+    const pose = { x: p[0], y: p[1], z: p[2], a, hip: 0.925 - 0.04 * holds, lean: 0.04 + holds * 0.12, step: people.length, run: 0, left: holds ? hand(-0.07) : null, right: holds ? hand(0.07) : null };
+    people.push({ pose, suit, trim, hat, team: null, look: lookOf(null, people.length, 'marshal') });
   };
   for (let b = 0; b < nz; b++) {
     for (let a = 0; a < nx; a++) {
@@ -162,7 +167,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         // Under the road and its verges the land steps down out of sight.
         if (near[k] < wall + GRID * 0.75) drop[k] = near[k] < wall ? 2.2 : 0.7;
         const at = fromLine(t, i * DS);
-        if (side * pits > 0 && at > L.off - 8 && at < L.on + 8 && near[k] < Math.max(outerAt(t, at), at > -180 && at < 118 ? wall + 25 : 0) + GRID * 0.7) drop[k] = Math.max(drop[k], 0.8);
+        if (side * pits > 0 && at > L.open - 8 && at < L.shut + 8 && near[k] < Math.max(outerAt(t, at), at > -180 && at < 118 ? wall + 25 : 0) + GRID * 0.7) drop[k] = Math.max(drop[k], 0.8);
       }
     }
   }
@@ -402,9 +407,10 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       }
     }
   }
-  // Inside the barriers it is the circuit's own ground.
+  // Inside the barriers it is the circuit's own ground, and beside a slip road as far as the barrier there.
+  const circuit = (i: number, side: 1 | -1): number => (side === pits && byPits(i) ? outerAt(t, fromLine(t, wrap(i, n) * DS)) : (side < 0 ? t.wallL : t.wallR)[wrap(i, n)]) + 1.5;
   g.fillStyle = 'rgb(0,0,255)';
-  for (let i = 0; i < n; i += 4) poly([flat(i, -1, t.wallL[i] + 1.5), flat(i + 5, -1, t.wallL[wrap(i + 5, n)] + 1.5), flat(i + 5, 1, t.wallR[wrap(i + 5, n)] + 1.5), flat(i, 1, t.wallR[i] + 1.5)]);
+  for (let i = 0; i < n; i += 4) poly([flat(i, -1, circuit(i, -1)), flat(i + 5, -1, circuit(i + 5, -1)), flat(i + 5, 1, circuit(i + 5, 1)), flat(i, 1, circuit(i, 1))]);
   g.globalCompositeOperation = 'lighter';
   if (def.street) {
     g.strokeStyle = 'rgb(0,255,0)';
@@ -430,12 +436,12 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
   }
 
-  // Hard standing under the slip roads, and no gravel in the way of them. The road itself is laid on top (`pitlane.ts`).
+  // Hard standing under the slip roads, and no gravel in the way of them. The road itself is laid on top (`pitlane.ts`), and hides this ragged edge under its own.
   {
     const p: number[][] = [];
-    const [a, b] = [Math.ceil(L.off / DS), Math.floor(L.on / DS)];
+    const [a, b] = [Math.ceil(L.open / DS), Math.floor(L.shut / DS)];
     for (let q = a; q <= b; q++) p.push(flat(q, pits, Math.max(half - 0.2, lanePath(t, q * DS) - LANE_HALF - 0.2)));
-    for (let q = b; q >= a; q--) p.push(flat(q, pits, lanePath(t, q * DS) + LANE_HALF + 0.4));
+    for (let q = b; q >= a; q--) p.push(flat(q, pits, laneEdge(t, q * DS) - 0.35));
     g.globalCompositeOperation = 'multiply';
     g.fillStyle = 'rgb(0,255,255)';
     poly(p);
@@ -530,19 +536,22 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     return mesh;
   };
 
-  const COLS = [-1, -0.5, 0, 0.5, 1];
+  const lined = edgeLine(t);
   for (let from = 0; from < n; from += CHUNK) {
     const to = Math.min(n, from + CHUNK);
+    // The line along the edge is only broken for the pits, and only in a column of its own: that is told of a wider road, on which the line would lie farther out.
+    const mouth = byPits(from) || byPits(to);
+    // The grid is painted on the last of the lap, so distance counts up to the line from below: over whole pieces, or a lap's worth of paint lies across the row where it changes.
+    const before = from > 0 && to * DS > t.length - 200 ? t.length : 0;
+    const COLS = [-1, ...(mouth && pits < 0 ? [-0.9] : []), -0.5, 0, 0.5, ...(mouth && pits > 0 ? [0.9] : []), 1];
     add(
       strip(from, to, COLS.length, (i, c) => {
         const j = wrap(i, n);
         const d = COLS[c] * half;
         const s = i * DS;
-        // The grid is painted on the last of the lap, so distance counts up to the line from below.
-        const at = s > t.length - 200 && from > 0 ? s - t.length : s;
         return {
           p: [t.x[j] - t.tz[j] * d, t.y[j] - d * t.bank[j], t.z[j] + t.tx[j] * d],
-          road: [at, d, t.line[j], half], more: [rubber[j], inTunnel(j) ? -inTunnel(j) : dark(j)], pool: [inTunnel(j) ? 0 : t.water[j], t.waterD[j]]
+          road: [s - before, d, t.line[j], mouth && COLS[c] === pits && !lined(i) ? half + 3 : half], more: [rubber[j], inTunnel(j) ? -inTunnel(j) : dark(j)], pool: [inTunnel(j) ? 0 : t.water[j], t.waterD[j]]
         };
       }),
       mats.road
@@ -578,8 +587,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const K: [number, number][] = [[-0.12, 0.004], [0.06, 0.035], [0.45, 0.075], [KERB_WIDTH, 0.05], [KERB_WIDTH + 0.12, -0.06]];
   for (const side of [-1, 1] as const) {
     const kerb = side < 0 ? t.kerbL : t.kerbR;
-    // None across the mouths of the pits.
-    const lipped = (i: number): boolean => Boolean(kerb[wrap(i, n)]) && !(side === pits && byPits(i) && lanePath(t, fromLine(t, wrap(i, n) * DS)) - LANE_HALF < half + KERB_WIDTH + 0.2);
+    const lipped = (i: number): boolean => Boolean(kerb[wrap(i, n)]);
     let start = 0;
     while (start < n && lipped(start)) start++;
     for (let q = 0; q < n; q++) {
@@ -723,7 +731,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   };
   // Nothing the map has there may stand on the pits, which are the game's own. Given back afterwards to what is built for them.
   const held: number[] = [];
-  for (let u = L.off - 90; u < L.on + 10; u += 2) for (let o = 0; o < (u > -140 && u < 116 ? 27 : outerAt(t, u) - pitWall(t, u) + 5); o += 2) {
+  for (let u = L.off - 90; u < L.shut + 10; u += 2) for (let o = 0; o < (u > -140 && u < 116 ? 27 : outerAt(t, u) - pitWall(t, u) + 5); o += 2) {
     const p = beside(t, Math.round(u / DS), pits, o, 0);
     const c = cell(p[0], p[2]);
     if (taken.has(c)) continue;
@@ -740,11 +748,12 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   for (const y of [0.18, 0.5, 0.82]) {
     railShape.push([0.1, y - 0.15], [-0.02, y - 0.13], [-0.02, y - 0.05], [0.06, y], [-0.02, y + 0.05], [-0.02, y + 0.13], [0.1, y + 0.15]);
   }
+  const theirs = ownRail(t);
   for (const side of [-1, 1] as const) {
     const stood = side < 0 ? t.beltL : t.beltR;
     for (let i = 0; i < n; i += 2) {
       // The pit wall is `pitlane.ts`'s.
-      if (side === pits && (gateAt(t, i) || (fromLine(t, i * DS) > Math.max(L.lane, L.in) + 2 && fromLine(t, i * DS) < L.out - 8))) continue;
+      if (side === pits && (theirs(i) || (fromLine(t, i * DS) > Math.max(L.lane, L.in) + 2 && fromLine(t, i * DS) < L.out - 8))) continue;
       const over = t.bridge && Math.abs(gapTo(i, t.bridge.over, n)) * DS < 40;
       if (over || (street && noise2(Math.floor(i / 40), side * 3 + 9) < 0.55)) {
         sweep(t, P, {
@@ -931,9 +940,10 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     const [u0, v0, u1, v1] = stripUv(k);
     for (let q = 0; q < count; q++) {
       const i = from + q * long;
-      if (side === pits && (gateAt(t, i) || gateAt(t, i + long))) continue;
-      // Nor in front of the board that points the way in.
-      if (side === pits && fromLine(t, wrap(i, n) * DS) > L.off - 70 && fromLine(t, wrap(i, n) * DS) < L.lane) continue;
+      if (side === pits && (theirs(i) || theirs(i + long))) continue;
+      // Nor in front of the boards that point the way in.
+      if (side === pits && fromLine(t, wrap(i, n) * DS) > L.off - 100 && fromLine(t, wrap(i, n) * DS) < L.lane) continue;
+      if (side === pits && [300, 200, 100].some(m => Math.abs(fromLine(t, wrap(i + long / 2, n) * DS) - L.off + m) < 12)) continue;
       if (!vacant(i, long, side, out, up, tall)) continue;
       for (let e = 0; e < long; e += 2) {
         const a = beside(t, i + e, side, out, up);
@@ -952,7 +962,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     for (let q = 0; q < span; q += 2) {
       const i = from + q;
       // Never across the mouth of the pits.
-      if (side === pits && (gateAt(t, i) || gateAt(t, i + 2))) continue;
+      if (side === pits && (theirs(i) || theirs(i + 2))) continue;
       const a = beside(t, i, side, out, foot);
       const b = beside(t, i + 2, side, out, foot);
       fence.at(i).quad(a, b, [b[0], b[1] + tall, b[2]], [a[0], a[1] + tall, a[2]], [1, 1, 1], 0.5, 0.6, [q, 0, q + 2, 0, q + 2, tall / 2, q, tall / 2]);
@@ -961,6 +971,10 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   };
 
   // Start line: the pits, the main stand opposite.
+  let wayOut: WayOut | null = null;
+  let coming = false;
+  /** Which of the people has the flag there. */
+  let flagman = 0;
   const fans = -pits as 1 | -1;
   {
     let from = -84;
@@ -990,43 +1004,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[7.2, 6.8], [8.6, 6.8]]), finish: [WHITE] });
       // A garage: lit inside, shutters up.
       sweep(t, P, { from: q, span: 6, step: 6, side: pits, shape: back([[14, 0], [14, 3.3], [8, 3.3]]), finish: [{ color: [0.5, 0.5, 0.48] }, { color: [0.7, 0.7, 0.66], rough: 0.5, metal: 0 }] });
-      for (const e of [0, 6]) {
-        const a = beside(t, q + e, pits, G + 11, 0);
-        P(q + e).box(a[0], a[1], a[2], heading(q + e), 0.7, 3.3, 6.2, wallc.color, 0.8);
-      }
-      const lamp = beside(t, q + 3, pits, G + 10.5, 3.1);
-      P(q).box(lamp[0], lamp[1], lamp[2], heading(q + 3), 7, 0.08, 0.35, [3.2, 3.3, 3.5], 0.5, GLOW, false);
-      const team: V3[] = [[0.5, 0.05, 0.04], [0.04, 0.12, 0.42], [0.55, 0.42, 0.03], [0.05, 0.3, 0.15], [0.6, 0.6, 0.58]];
-      // Somebody works here: panels in the tenant's colour, a bench under them, drawers, tyres and a trolley of fuel cans.
-      const mine = team[Math.floor(rng() * 5)];
-      const h = heading(q + 3);
-      const put = (e: number, o: number, up: number, along: number, tall: number, deep: number, colour: V3, rough = 0.5, metal = 0): void => {
-        const at = beside(t, q + 3, pits, G + o, up);
-        P(q).box(at[0] + Math.cos(h) * e, at[1], at[2] + Math.sin(h) * e, h, along, tall, deep, colour, rough, metal, false);
-      };
-      put(0, 13.9, 0, 11, 1.05, 0.08, mine);
-      put(0, 13.9, 1.05, 11, 0.09, 0.1, WHITE.color);
-      put(0, 13.9, 2.35, 11, 0.5, 0.08, mine);
-      put(-2.2, 13.4, 0.82, 5, 0.06, 0.8, [0.32, 0.33, 0.35], 0.3, 0.6);
-      for (const e of [-4.4, -2.2, 0]) put(e, 13.45, 0, 0.7, 0.8, 0.62, mine, 0.35);
-      for (const e of [-4.4, -2.2, 0]) for (const up of [0.2, 0.4, 0.6]) put(e, 13.12, up, 0.62, 0.015, 0.03, STEEL.color, 0.3, 0.8);
-      put(-3.4, 13.6, 0.88, 0.5, 0.36, 0.05, [0.03, 0.03, 0.035]);
-      put(-1.2, 13.4, 0.88, 0.9, 0.22, 0.4, [0.5, 0.06, 0.05], 0.4);
-      for (let e = 0; e < 3; e++) for (let up = 0; up < 4 - e; up++) {
-        const at = beside(t, q + 3, pits, G + 13.2, up * 0.37);
-        const x = 2.3 + e * 0.78;
-        P(q).pole(at[0] + Math.cos(h) * x, at[1], at[2] + Math.sin(h) * x, 0.34, 0.35, [0.022, 0.022, 0.024], 0.85, 0, 14);
-        P(q).lid(at[0] + Math.cos(h) * x, at[1] + 0.35, at[2] + Math.sin(h) * x, 0.34, [0.025, 0.025, 0.027], 0.85, 14);
-        P(q).lid(at[0] + Math.cos(h) * x, at[1] + 0.352, at[2] + Math.sin(h) * x, 0.17, [0.4, 0.4, 0.42], 0.4, 10);
-      }
-      // A swept floor with the car's place marked on it.
-      for (const e of [-1.15, 1.15]) put(0, 10.4 + e, 0.02, 4.6, 0.015, 0.09, WHITE.color, 0.7);
-      put(-3.9, 10.2, 0, 1.1, 0.75, 0.6, mine, 0.35);
-      put(-3.9, 10.2, 0.75, 1.16, 0.05, 0.66, [0.05, 0.05, 0.055], 0.6);
-      for (let m = 0; m < 2; m++) {
-        const w = beside(t, q + 1 + m * 3, pits, G + roll(8.2, 10), 0.02);
-        person(w, heading(q) - pits * roll(1, 2.2), team[Math.floor(rng() * 5)], [0.06, 0.06, 0.08], team[Math.floor(rng() * 5)]);
-      }
+      // What is in them is the teams' (`paddock.ts`). It once took nine numbers from here, and every tree since stands where the ones after them put it.
+      for (let e = 0; e < 9; e++) rng();
       const foot = [0, 6].map(e => beside(t, q + e, pits, G + 7, 0)).concat([6, 0].map(e => beside(t, q + e, pits, G + 21, 0)));
       garages.push(foot.map(p => [p[0], p[2]]));
       shade(foot.map(p => [p[0], p[2]]), 7.4);
@@ -1094,15 +1073,23 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     g.globalCompositeOperation = 'lighter';
     g.fillStyle = 'rgb(0,255,0)';
     const lane: number[][] = [];
-    for (let q = from - 20; q <= to + 20; q += 2) lane.push(flat(q, pits, pitWall(t, q * DS) - 0.2));
-    for (let q = to + 20; q >= from - 20; q -= 2) lane.push(flat(q, pits, pitWall(t, q * DS) + 38));
+    // Past the garages it narrows to the slip roads, and is not cut off square across a field.
+    const depth = (q: number): number => {
+      const f = clamp(Math.max(from - 2 - q, q - to - 2) / 16, 0, 1);
+      return outerAt(t, q * DS) + 0.5 + Math.max(0, pitWall(t, q * DS) + 38 - outerAt(t, q * DS)) * (1 - f * f * (3 - 2 * f));
+    };
+    for (let q = from - 18; q <= to + 18; q++) lane.push(flat(q, pits, pitWall(t, q * DS) - 0.2));
+    for (let q = to + 18; q >= from - 18; q--) lane.push(flat(q, pits, depth(q)));
     if (to - from > 30) poly(lane);
     const yard: number[][] = [];
     for (let q = -68; q <= 58; q++) yard.push(flat(q, pits, pitWall(t, q * DS) - 0.3));
     for (let q = 58; q >= -68; q--) yard.push(flat(q, pits, outerAt(t, q * DS)));
     poly(yard);
-    buildPitLane({ t, mats, P, signs, fence, add, strip, person, heading, from, to });
-    for (let q = Math.floor(L.off / DS); q < L.on / DS; q += 4) claim([flat(q, pits, pitWall(t, q * DS)), flat(q + 4, pits, pitWall(t, q * DS + 8)), flat(q + 4, pits, outerAt(t, q * DS + 8) + 1), flat(q, pits, outerAt(t, q * DS) + 1)]);
+    wayOut = buildPitLane({ t, mats, P, signs, fence, add, strip, heading, from, to, lite: quality.lite });
+    flagman = people.length;
+    people.push({ pose: wayOut.marshal, suit: [0.62, 0.2, 0.02], trim: [0.62, 0.62, 0.6], hat: [0.6, 0.6, 0.58], team: null, look: lookOf(null, people.length, 'marshal') });
+    for (let q = Math.floor(L.open / DS); q < L.shut / DS; q += 4) claim([flat(q, pits, pitWall(t, q * DS)), flat(q + 4, pits, pitWall(t, q * DS + 8)), flat(q + 4, pits, outerAt(t, q * DS + 8) + 1), flat(q, pits, outerAt(t, q * DS) + 1)]);
+    people.push(...buildPaddock({ t, P, heading, built: u => built(from + Math.floor((u / DS - from) / 6) * 6) }));
     // Nothing stands in front of the board that points the way in.
     const board = Math.floor(L.off / DS);
     claim([flat(board - 45, pits, half), flat(board + 4, pits, half), flat(board + 4, pits, outerAt(t, L.off) + 9), flat(board - 45, pits, half + 14)]);
@@ -1122,8 +1109,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const clutter: [number, number, number][] = [];
   {
     const truss = (i: number, up: number, depth: number, k: number): V3 => {
-      const a = beside(t, i, -1, 0.9, 0);
-      const b = beside(t, i, 1, 0.9, 0);
+      // Its feet are behind the barriers, and on the pit wall where that is all there is between two roads.
+      const [a, b] = ([-1, 1] as const).map(side => beside(t, i, side, side === pits && byPits(i) ? 0.2 : 0.9, 0));
       const s = P(i);
       const top = Math.max(a[1], b[1]) + up;
       for (const p of [a, b]) for (const o of [-0.4, 0.4]) s.pole(p[0] + Math.cos(heading(i)) * o, p[1] - 1, p[2] + Math.sin(heading(i)) * o, 0.11, top - p[1] + 1, STEEL.color, 0.4, 0.8, 6);
@@ -1192,7 +1179,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         if (inTunnel(i)) return;
         // A slip road to the pits takes that side for itself.
         const u = fromLine(t, i * DS);
-        const by = outer === pits && u > L.off - 10 && u < L.on + 10 ? (-outer as 1 | -1) : outer;
+        const by = outer === pits && u > L.open - 10 && u < L.shut + 10 ? (-outer as 1 | -1) : outer;
         const p = beside(t, i, by, street ? 0.2 : -1.6, street ? 1 : 0);
         const a = heading(i);
         const [u0, v0, u1, v1] = signUv(q);
@@ -1509,6 +1496,10 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
     return false;
   };
+  /** Whether a tree whose boughs reach that far would hang over a slip road, where a driver has to find a way in between barriers. */
+  const slips: number[][] = [];
+  for (const [a, b] of [[L.open, L.lane], [L.out, L.shut]]) for (let q = Math.floor(a / DS) - 5; q * DS < b; q += 3) slips.push(flat(q, pits, laneEdge(t, q * DS)));
+  const shades = (x: number, z: number, wide: number): boolean => slips.some(p => Math.hypot(p[0] - x, p[1] - z) < wide);
   const plant = (px: number, pz: number, kind: TreeKind | 'shrub', grow = 1): void => {
     const spec = SIZE[kind];
     const tall = roll(spec.h[0], spec.h[1]) * grow;
@@ -1526,7 +1517,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const out = tall * spec.r * (k % 2 ? 0.5 : 1);
       if (stands.has(cell(x + Math.cos(k * 0.393) * out, z + Math.sin(k * 0.393) * out))) return;
     }
-    if (tall > 3 && screens(x, z)) return;
+    // The longest boughs reach half as far again as the crown is drawn on the ground.
+    if (tall > 3 && (screens(x, z) || shades(x, z, tall * spec.r * 1.6 + 1))) return;
     const y = site.groundAt(x, z);
     // Trees nobody ever drives close to are photographs all the time: in a wood that is all but the first few rows.
     const c = cellOf(x, z);
@@ -1686,11 +1678,17 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   }) : null;
   if (sward) scene.add(sward.mesh);
 
+  // A phone draws the nearest few in full, and the rest of any crew as they are seen from afar.
+  assets.figure.most = quality.lite ? 10 : 99;
   const folk = createTroupe(assets.figure, Math.max(1, people.length));
-  people.forEach(([pose, ...worn], i) => {
+  people.forEach(({ pose, suit, trim, hat, team, look }, i) => {
+    folk.wear(i, new THREE.Color(...suit), new THREE.Color(...trim), new THREE.Color(...hat), team ? TEAM_IDS.indexOf(team) : -1, look);
     folk.pose(i, pose);
-    folk.wear(i, ...(worn.map(c => new THREE.Color(...c)) as [THREE.Color, THREE.Color, THREE.Color]));
   });
+  /** How far off anybody is seen to move, and which way the camera looks. */
+  const alive = quality.lite ? 26 : 45;
+  const ahead = new THREE.Vector3();
+  let before = 0;
   scene.add(folk.mesh);
 
   const pools: number[] = [];
@@ -1730,6 +1728,9 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     lights(count) {
       red.forEach((m, k) => m.color.copy(k < count ? lit : off));
     },
+    pitExit(now) {
+      coming = now;
+    },
     update(time, camera, lens, centre, detail, pixels = 1080) {
       const eye = camera.position;
       // How many pixels a metre covers from a metre away, and so what nobody could make out from anywhere.
@@ -1747,8 +1748,21 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       for (const { mesh, near, far, out } of thin) mesh.geometry.setDrawRange(...(away(mesh) > out * lens ? far : near));
       for (const [m, out] of short) m.visible = away(m) < out;
       grove.update(eye, lens, centre, detail);
+      // The teams at work, for as long as there is somebody to see it.
+      const dt = clamp(time - before, 0, 0.1);
+      before = time;
+      camera.getWorldDirection(ahead);
+      people.forEach(({ pose, act }, i) => {
+        if (!act) return;
+        const [x, z] = [pose.x - eye.x, pose.z - eye.z];
+        const far = Math.hypot(x, z);
+        if (far > alive || (far > 4 && x * ahead.x + z * ahead.z < far * 0.2)) return;
+        act(time, dt, centre);
+        folk.pose(i, pose);
+      });
       folk.flush(eye, 240 * quality.sight, 26 * quality.sight, centre);
       mats.time.value = time;
+      if (wayOut?.show(coming, time)) folk.pose(flagman, wayOut.marshal);
       sward?.update(camera);
     },
     pond(eye) {
@@ -1774,6 +1788,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     dispose() {
       scene.traverse(o => (o as THREE.Mesh).geometry?.dispose());
       for (const m of red) m.dispose();
+      wayOut?.dispose();
       folk.dispose();
       grove.dispose();
       sward?.dispose();

@@ -6,6 +6,7 @@
  */
 import { clamp } from '../engine/math';
 import type { CarSpec } from './car';
+import { seconds, type Plan, type State } from './change';
 
 export const PARTS = ['frontWing', 'rearWing', 'fl', 'fr', 'rl', 'rr', 'engine'] as const;
 export type Part = (typeof PARTS)[number];
@@ -74,8 +75,8 @@ export interface Effects {
   top: number;
 }
 
-/** Worn rubber gives little warning and then a lot. */
-export const tyreGrip = (left: number): number => 1 - 0.1 * clamp((0.6 - left) / 0.4, 0, 1) - 0.25 * clamp((0.2 - left) / 0.2, 0, 1);
+/** Good as new for a while, then a little worse all the time, and gone at the very end. */
+export const tyreGrip = (left: number): number => 1 - 0.16 * clamp((0.7 - left) / 0.55, 0, 1) - 0.26 * clamp((0.15 - left) / 0.15, 0, 1);
 
 export function effectsOf(c: Condition): Effects {
   const p = c.parts;
@@ -98,18 +99,31 @@ export const hurtSpec = (s: CarSpec, e: Effects): CarSpec => ({ power: s.power *
 
 export interface Job {
   part: Part | 'tyres';
+  /** How long after the crew start it is done. */
   seconds: number;
 }
-/** What the crew would do now, in order. Fresh tyres go on whatever else is wrong. */
+/** Everything is worked on at once, so a stop is as long as its longest job. */
+export const stopTime = (list: Job[]): number => Math.max(...list.map(j => j.seconds));
+/** Above this nobody would trouble with it. */
+const SOUND = { wheel: 0.75, other: 0.92 };
+const stateOf = (health: number, sound: number): State => (health > sound ? 'fine' : health ? 'bent' : 'gone');
+/** How a wing looks. */
+export const wingState = (health: number): State => stateOf(health, SOUND.other);
+/** What there is to do, as whoever does it sees it: `left` for pits on the left of the road, where the wheels by the garage are the car's left ones. */
+export const planOf = ({ parts }: Condition, left = false): Plan => ({
+  front: wingState(parts.frontWing), rear: wingState(parts.rearWing), engine: parts.engine <= SOUND.other,
+  wheels: WHEELS.map((_, k) => stateOf(parts[WHEELS[left ? k ^ 1 : k]], SOUND.wheel))
+});
+/** What the crew would do now, the first to be done first. Fresh tyres go on whatever else is wrong. */
 export function jobs(c: Condition): Job[] {
-  const list: Job[] = [{ part: 'tyres', seconds: 4.4 }];
-  for (const p of PARTS) {
-    if (c.parts[p] > 0.92) continue;
-    if (isWheel(p)) {
-      if (c.parts[p] < 0.75) list.push({ part: p, seconds: c.parts[p] ? 1.2 : 2.2 });
-    } else list.push({ part: p, seconds: p === 'frontWing' ? 1.6 : p === 'rearWing' ? 2.2 : 2 });
-  }
-  return list;
+  const plan = planOf(c);
+  const s = seconds(plan);
+  const list: Job[] = [{ part: 'tyres', seconds: s.tyres }];
+  if (plan.front !== 'fine') list.push({ part: 'frontWing', seconds: s.front });
+  if (plan.rear !== 'fine') list.push({ part: 'rearWing', seconds: s.rear });
+  plan.wheels.forEach((w, k) => w !== 'fine' && list.push({ part: WHEELS[k], seconds: s.wheels[k] }));
+  if (plan.engine) list.push({ part: 'engine', seconds: s.engine });
+  return list.sort((a, b) => a.seconds - b.seconds);
 }
 
 export function mend(c: Condition): void {

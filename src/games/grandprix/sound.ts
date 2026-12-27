@@ -1,12 +1,13 @@
 /**
  * What a Grand Prix sounds like: recorded engines (`engines.ts`), and tyres,
- * wind, kerbs and the crowd synthesised. All of it goes through the effects
+ * wind, kerbs, the crowd and the crew (`pitsound.ts`) synthesised. All of it goes through the effects
  * channel, so the effects toggle silences it live.
  */
 import type { EffectsBus, GameAudio } from '../engine/audio';
 import { clamp, seededRng } from '../engine/math';
 import { IDLE, REDLINE } from './car';
 import { createBarks, createEngines, turn, type Cylinders, type Engines, type Recording } from './engines';
+import { bakeAll, createPitSound, limited, type PitSound } from './pitsound';
 import { gapTo } from './track';
 import type { Session } from './race';
 import { TEAMS } from './teams';
@@ -60,6 +61,8 @@ export function engineLoop(cylinders: number, rate: number, seed: number): Float
 }
 
 export interface RaceSound {
+  /** Makes beforehand what would otherwise be made in the first frames of a race. To be waited for behind a loading screen; without it they still are. */
+  prepare(): Promise<void>;
   /** Every frame while a session is on screen. */
   update(s: Session, dt: number, inside: boolean): void;
   /** Holds or releases everything that sustains. */
@@ -69,8 +72,6 @@ export interface RaceSound {
   chime(good: boolean): void;
   cheer(level: number): void;
   tick(): void;
-  /** The rattle of a wheel gun. */
-  gun(): void;
   /** Through standing water. */
   splash(force: number): void;
   stop(): void;
@@ -103,7 +104,12 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   let mine: Voice | null = null;
   const others = new Map<number, Voice>();
   let noise: AudioBuffer | null = null;
+  let box: PitSound | null = null;
+  /** What the pit lane's limiter does to the player's engine: a gate, and how deep it cuts. */
+  let stutter: { gate: GainNode; depth: GainNode } | null = null;
   const beds: Record<string, { gain: GainNode; filter: BiquadFilterNode }> = {};
+  /** The voice that goes through it. */
+  let through: Voice | null = null;
   let hushed = false;
   let lift = 0;
   let gear = 1;
@@ -129,6 +135,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     hold.release.value = 0.15;
     motor.connect(hold).connect(out);
     bark = createBarks(ctx, motor);
+    box = createPitSound(ctx, master);
     engines = createEngines(ctx, load);
     for (const file of [8, 10, 12, 'barks'] as const) engines.get(file);
     noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
@@ -201,6 +208,34 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     const tape = engines!.get(cylinders);
     return { ...(tape ? turn(ctx, tape, cylinders, rpm, filter, own) : synth(cylinders, rpm, filter)), recorded: Boolean(tape), filter, body, gain, pan, cylinders };
   };
+  /** Made when the limiter first holds a car. It cuts by the sound's own clock, since the frames are far too coarse for it. */
+  const limiting = (on: boolean): void => {
+    if (!stutter) {
+      if (!on) return;
+      const { ctx } = bus!;
+      const gate = ctx.createGain();
+      gate.connect(motor!);
+      const beat = ctx.createOscillator();
+      beat.type = 'square';
+      beat.frequency.value = 17;
+      // Rounded a little, or every cut is a click.
+      const soft = ctx.createBiquadFilter();
+      soft.type = 'lowpass';
+      soft.frequency.value = 130;
+      const depth = ctx.createGain();
+      depth.gain.value = 0;
+      beat.connect(soft).connect(depth).connect(gate.gain);
+      beat.start();
+      stutter = { gate, depth };
+    }
+    to(stutter.depth.gain, on ? 0.34 : 0, 0.03);
+    to(stutter.gate.gain, on ? 0.66 : 1, 0.03);
+    if (mine && through !== mine) {
+      mine.pan.disconnect();
+      mine.pan.connect(stutter.gate);
+      through = mine;
+    }
+  };
   /** Faded, not cut, which would click. */
   const drop = (v: Voice): void => {
     const now = bus!.ctx.currentTime;
@@ -248,6 +283,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   };
 
   return {
+    prepare: bakeAll,
     update(s, dt, inside) {
       if (!ready()) return;
       const L = bus!.level;
@@ -262,7 +298,11 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       const revs = clamp((me.rpm - IDLE) / (REDLINE - IDLE), 0, 1);
       // On the stop the limiter chops; on the shift the drive goes away for a moment.
       const limiter = revs > 0.985 && Math.sin(clock * 160) > 0.2 ? 0.55 : 1;
-      const load = me.shift > 0 ? Math.min(0.12, me.throttle) : me.throttle;
+      const lane = limited(me);
+      limiting(lane);
+      const idle = me.pit?.phase === 'stop';
+      // Held by the limiter it pulls as hard one moment as the next; at the box there is nothing for it to pull.
+      const load = lane ? 0.5 : me.shift > 0 ? Math.min(0.12, me.throttle) : me.throttle * (idle ? 0.6 : 1);
       mine.set(me.rpm * (me.boosting ? 1.02 : 1), load, 0.012);
       to(mine.filter.frequency, mine.recorded ? (inside ? 9000 : 18000) : 1300 + 2600 * revs + load * (inside ? 7200 : 4800), 0.03);
       to(mine.body.gain, mine.recorded && inside ? 3 : 0, 0.03);
@@ -326,6 +366,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       to(beds.rain.gain.gain, wet ? L * BED * 0.1 : 0, 0.3);
       const stands = clamp(1 - Math.abs(gapTo(me.place.s, 0, s.track.length)) / 260, 0, 1);
       to(beds.crowd.gain.gain, L * BED * (0.05 + 0.2 * stands) * (s.phase === 'grid' ? 1.3 : 1), 0.4);
+      if (!hushed) box!.update(s, dt, inside, L);
     },
     hush(on) {
       hushed = on;
@@ -357,18 +398,9 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       burst('highpass', 1500, 0.55, L * force * 1.1, 0.5);
       burst('lowpass', 520, 0.35, L * force * 1.6, 0.4);
     },
-    gun() {
-      // Air through a turbine, and the hammer behind it.
-      const L = bus?.level ?? 0.2;
-      burst('bandpass', 3400, 0.46, L * 0.9, 1.5);
-      tone(520, 0.42, L * 0.12, 'sawtooth', 0, 2.1);
-      for (let k = 0; k < 11; k++) setTimeout(() => {
-        burst('bandpass', 1500 + Math.random() * 500, 0.03, L * 1.1, 0.6);
-        tone(150, 0.022, L * 0.3, 'square', 0, 0.6);
-      }, k * 34);
-    },
     stop() {
       if (mine) drop(mine);
+      box?.cut();
       others.forEach(drop);
       mine = null;
       others.clear();

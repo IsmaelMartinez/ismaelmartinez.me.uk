@@ -29,3 +29,8 @@ export function nextPace(d: Difficulty, pace: number, gap: number, time: number)
   const step = clamp(1.3 * pace * (off / Math.max(60, time)), -0.05, 0.05);
   return clamp(pace + step, ...REACH[d]);
 }
+
+/** What going without the stop that a race wanted costs, as a share of its time. */
+const SKIPPED = 0.03;
+/** The gap `nextPace` is to learn from. What was lost for want of a stop says nothing about the driving, so the rivals do not slow down for it. */
+export const drivenGap = (gap: number, time: number, skipped: boolean): number => (skipped ? gap + SKIPPED * time : gap);

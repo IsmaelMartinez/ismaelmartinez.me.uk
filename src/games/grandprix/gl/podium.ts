@@ -8,8 +8,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createTroupe, type Figure, type P3 } from './figure';
 import { SPONSOR } from './livery';
+import { driverLook, lookOf } from './looks';
 import type { Racer } from '../race';
-import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
+import { TEAM_IDS, TEAMS, type Driver, type TeamId } from '../teams';
 import { DS, groundY, sampleAt, type Track } from '../track';
 import { clamp } from '../../engine/math';
 
@@ -188,7 +189,8 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   // ---- the people -----------------------------------------------------------------
   const folk = keep(createTroupe(figure, 3 + FANS));
   group.add(folk.mesh);
-  const wear = (n: number, id: TeamId, lid?: [string, string]): void => {
+  /** Drivers in a team cap, but the player in the helmet, and everybody else as they come. */
+  const wear = (n: number, id: TeamId, driver?: Driver): void => {
     const paint = TEAMS[id];
     const suit = new THREE.Color(paint.base);
     const sum = suit.r + suit.g + suit.b;
@@ -196,9 +198,31 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     if (sum < 0.16) suit.addScalar(0.05);
     const second = new THREE.Color(paint.second === paint.base ? paint.accent : paint.second);
     if (second.r + second.g + second.b > 2.2) second.setRGB(0.62, 0.62, 0.6);
-    folk.wear(n, suit, second, lid ? new THREE.Color(lid[0]) : second, TEAM_IDS.indexOf(id));
+    const face = driver && driverLook(driver);
+    folk.wear(n, suit, second, driver && !face ? new THREE.Color(driver.helmet[0]) : second, TEAM_IDS.indexOf(id), driver ? face : { ...lookOf(id, n, n % 3 ? 'crew' : 'staff'), helmet: false });
   };
-  top.slice(0, 3).forEach((k, n) => wear(n, field[k].entry.team, field[k].entry.driver.helmet));
+  // The helmet that came off stands on the step beside its owner's feet.
+  const lids: THREE.BufferGeometry[] = [];
+  const tinted = (g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry => {
+    const n = g.getAttribute('position').count;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => c.toArray()).flat(), 3));
+    return g;
+  };
+  top.slice(0, 3).forEach((k, n) => {
+    const { driver } = field[k].entry;
+    wear(n, field[k].entry.team, driver);
+    if (!driverLook(driver)) return;
+    const [shell, stripe] = driver.helmet.map(c => new THREE.Color(c));
+    const s = STEPS[n];
+    const at: P3 = [s.x + (n === 1 ? 0.52 : -0.52), s.h + 0.02, 0.3];
+    const put = (g: THREE.BufferGeometry, c: THREE.Color): void => void lids.push(tinted(g, c).scale(0.128, 0.128, 0.152).rotateY(0.35 * (n - 1)).translate(at[0], at[1] + 0.125, at[2]));
+    put(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, 2.3), shell);
+    put(new THREE.CylinderGeometry(0.93, 0.76, 0.34, 24, 1, true).translate(0, -0.82, 0), shell);
+    put(new THREE.SphereGeometry(1.012, 24, 3, 0, Math.PI * 2, 0.72, 0.2), stripe);
+    // The visor, in front, which is +z.
+    put(new THREE.SphereGeometry(1.02, 18, 5, 0.22, Math.PI - 0.44, 1.3, 0.52), new THREE.Color(0.012, 0.012, 0.016));
+  });
+  if (lids.length) solid(mergeGeometries(lids)!, keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, side: THREE.DoubleSide })));
   const fans = Array.from({ length: FANS }, (_, n) => {
     const side = n % 2 ? 1 : -1;
     const row = Math.floor(n / 2);

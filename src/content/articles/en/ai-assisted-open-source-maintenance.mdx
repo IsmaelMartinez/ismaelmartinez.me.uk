@@ -1,9 +1,9 @@
 ---
 title: "AI-Assisted Open Source: What Changes and What Doesn't"
 description: "How AI tooling fits into maintaining an 8-year open-source project: the day-to-day workflow, what it accelerates, what it can't replace, and why the AGENTS.md file exists."
-publishedDate: 2026-11-07
+publishedDate: 2026-12-27
 tags: ["AI", "Open Source", "Software Development", "Teams for Linux"]
-draft: true
+draft: false
 ---
 
 ## Eight Years and Still Growing
@@ -34,7 +34,7 @@ The first thing I always do is research. AI is very good at finding and pulling 
 
 If there's a real bug or a feature worth adding, the first iterations go on gathering data and testing hypotheses, and I delegate them to the agent. I describe the problem ("screen sharing breaks on Wayland with the latest Electron update"), it investigates the relevant source, the changelog and the upstream issues, and brings me a report. I correct it where needed and, for anything I'm not sure about, ask for a throwaway prototype. When an approach looks viable, I ask for an action plan, review it, and open another conversation to reduce risk and gain clarity. Only then does implementation begin. For simple things, like a dependency update, that's almost automatic and needs no prototype. For complex things it stretches over several sessions and the plan gets split into phases, and we rarely implement them all: that the AI can churn them out doesn't mean you need them. What doesn't change is that I understand what's going on before committing to an approach.
 
-When a feature gets the green light, the flow is always the same: a clear specification that includes what *not* to do, incremental implementation in reviewable chunks, tests written alongside (the AI follows the patterns documented in AGENTS.md), and a full read of every diff. The mechanical part, translating intent into code, boilerplate and test scaffolding included, is where the AI is fastest. It produces good code almost always, but "almost always" isn't good enough for thousands of users. When the work is done, the outcome becomes an ADR and the research that led there gets deleted. Git remembers the dead ends; the working directory doesn't need to, and old research documents confuse the AI more than they help it.
+When a feature gets the green light, the flow is always the same: a clear specification that includes what *not* to do and how to verify it, incremental implementation in reviewable chunks, tests written alongside (the AI follows the patterns documented in AGENTS.md), and a full read of every diff. The mechanical part, translating intent into code, boilerplate and test scaffolding included, is where the AI is fastest. It produces good code almost always, but "almost always" isn't good enough for thousands of users. When the work is done, the outcome becomes an ADR and the research that led there gets deleted. Git remembers the dead ends; the working directory doesn't need to, and old research documents confuse the AI more than they help it.
 
 Features are not the most frequent session, though. Dependency upgrades and security patches are, and they're where the time savings really add up: the npm ecosystem pushes advisories multiple times a week, and handling each one by hand can eat most of a maintainer's hours. Documentation passes update the READMEs and refresh AGENTS.md with newly discovered invariants. Metrics sessions look at issue trends, contributor activity, build times, or test coverage. Exploring unfamiliar APIs is another: Electron's API surface is vast, Wayland has its own quirks, and Linux never stops surprising you, so a tool that can digest the documentation and weigh up the options cuts the exploration time significantly. Each session follows the same shape: I set the scope, the AI executes, I review.
 

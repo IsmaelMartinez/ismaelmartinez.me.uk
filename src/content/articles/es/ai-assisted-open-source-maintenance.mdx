@@ -1,9 +1,9 @@
 ---
 title: "Código abierto asistido por IA: qué cambia y qué no"
 description: "Cómo las herramientas de IA encajan en el mantenimiento de un proyecto de código abierto de 8 años: el flujo de trabajo del día a día, qué acelera, qué no puede reemplazar y por qué existe el archivo AGENTS.md."
-publishedDate: 2026-11-07
+publishedDate: 2026-12-27
 tags: ["IA", "Código Abierto", "Desarrollo de Software", "Teams for Linux"]
-draft: true
+draft: false
 ---
 
 ## Ocho años y aún creciendo
@@ -34,7 +34,7 @@ Lo primero que hago siempre es investigar. La IA es muy buena buscando y reunien
 
 Si hay un bug de verdad o una funcionalidad que merece la pena, las primeras iteraciones van a recoger datos y evaluar hipótesis, y las delego en el agente. Describo el problema ("compartir pantalla falla en Wayland con la última actualización de Electron"), investiga el código relevante, el registro de cambios y las issues de upstream, y me trae un informe. Lo corrijo si hace falta y, para lo que no tengo claro, le pido un prototipo desechable. Cuando un enfoque parece viable, le pido un plan de acción, lo reviso y abro otra conversación para reducir riesgos y ganar claridad. Solo entonces empieza la implementación. Para lo sencillo, como actualizar dependencias, es casi automático y no hace falta prototipo. Para lo complejo se alarga varias sesiones y el plan se divide en fases, y pocas veces las implementamos todas: que la IA pueda generarlas sin esfuerzo no significa que las necesites. Lo que no cambia es que entiendo qué está pasando antes de comprometerme con un enfoque.
 
-Cuando una funcionalidad recibe luz verde, el flujo es siempre el mismo: una especificación clara que incluye lo que *no* hay que hacer, implementación incremental en trozos revisables, tests escritos en paralelo (la IA sigue los patrones documentados en AGENTS.md) y una lectura completa de cada diff. La parte mecánica, traducir intención a código, incluidos el código repetitivo y el andamiaje de los tests, es donde la IA va más rápido. Produce buen código casi siempre, pero "casi siempre" no basta para miles de usuarios. Cuando el trabajo termina, el resultado se convierte en un ADR y la investigación que llevó hasta él se borra. Git recuerda los callejones sin salida; el directorio de trabajo no tiene por qué, y los documentos de investigación viejos confunden a la IA más de lo que la ayudan.
+Cuando una funcionalidad recibe luz verde, el flujo es siempre el mismo: una especificación clara que incluye lo que *no* hay que hacer y cómo verificarlo, implementación incremental en trozos revisables, tests escritos en paralelo (la IA sigue los patrones documentados en AGENTS.md) y una lectura completa de cada diff. La parte mecánica, traducir intención a código, incluidos el código repetitivo y el andamiaje de los tests, es donde la IA va más rápido. Produce buen código casi siempre, pero "casi siempre" no basta para miles de usuarios. Cuando el trabajo termina, el resultado se convierte en un ADR y la investigación que llevó hasta él se borra. Git recuerda los callejones sin salida; el directorio de trabajo no tiene por qué, y los documentos de investigación viejos confunden a la IA más de lo que la ayudan.
 
 Las funcionalidades no son la sesión más frecuente, sin embargo. Lo son las actualizaciones de dependencias y los parches de seguridad, y ahí es donde el ahorro de tiempo realmente se acumula: el ecosistema npm envía avisos varias veces por semana, y atender cada uno a mano puede comerse la mayoría de las horas de un mantenedor. Las pasadas de documentación actualizan los README y refrescan AGENTS.md con los invariantes recién descubiertos. Las sesiones de métricas miran las tendencias de issues, la actividad de los contribuidores, los tiempos de compilación o la cobertura de tests. Explorar APIs poco familiares es otra: la superficie de API de Electron es enorme, Wayland tiene sus peculiaridades y Linux siempre te sorprende, así que una herramienta que digiere la documentación y sopesa las opciones reduce mucho el tiempo de exploración. Cada sesión sigue la misma forma: yo fijo el alcance, la IA ejecuta, yo reviso.
 

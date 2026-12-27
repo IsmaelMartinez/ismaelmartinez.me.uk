@@ -1,9 +1,9 @@
 ---
 title: "Codi obert assistit per IA: què canvia i què no"
 description: "Com les eines d'IA encaixen en el manteniment d'un projecte de codi obert de 8 anys: el flux de treball del dia a dia, què accelera, què no pot reemplaçar i per què existeix l'arxiu AGENTS.md."
-publishedDate: 2026-11-07
+publishedDate: 2026-12-27
 tags: ["IA", "Codi Obert", "Desenvolupament de Software", "Teams for Linux"]
-draft: true
+draft: false
 ---
 
 ## Vuit anys i encara creixent
@@ -34,7 +34,7 @@ El primer que faig sempre és investigar. La IA és molt bona buscant i agregant
 
 Si hi ha un bug de debò o una funcionalitat que val la pena, les primeres iteracions van a recollir dades i avaluar hipòtesis, i les delego en l'agent. Descric el problema ("compartir pantalla falla a Wayland amb la darrera actualització d'Electron"), investiga el codi rellevant, el registre de canvis i les issues d'upstream, i em porta un informe. El corregeixo si cal i, per al que no tinc clar, li demano un prototip d'usar i llençar. Quan un enfocament sembla viable, li demano un pla d'acció, el reviso i obro una altra conversa per reduir riscos i guanyar claredat. Només llavors comença la implementació. Per al que és senzill, com actualitzar dependències, és gairebé automàtic i no cal prototip. Per al que és complex s'allarga diverses sessions i el pla es divideix en fases, i poques vegades les implementem totes: que la IA pugui generar-les sense esforç no vol dir que les necessitis. El que no canvia és que entenc què està passant abans de comprometre'm amb un enfocament.
 
-Quan una funcionalitat rep llum verda, el flux és sempre el mateix: una especificació clara incloent el que *no* s'ha de fer, implementació incremental en trossos revisables, tests escrits en paral·lel (la IA segueix els patrons documentats a AGENTS.md) i una lectura completa de cada diff. La part mecànica, traduir intenció a codi, inclosos el codi repetitiu i la bastida dels tests, és on la IA va més ràpid. Produeix bon codi gairebé sempre, però "gairebé sempre" no és prou per a milers d'usuaris. Quan la feina acaba, el resultat es converteix en un ADR i la investigació que va portar fins allà s'esborra. Git recorda els carrerons sense sortida; el directori de treball no cal que ho faci, i els documents d'investigació vells confonen la IA més que no l'ajuden.
+Quan una funcionalitat rep llum verda, el flux és sempre el mateix: una especificació clara que inclou el que *no* s'ha de fer i com verificar-ho, implementació incremental en trossos revisables, tests escrits en paral·lel (la IA segueix els patrons documentats a AGENTS.md) i una lectura completa de cada diff. La part mecànica, traduir intenció a codi, inclosos el codi repetitiu i la bastida dels tests, és on la IA va més ràpid. Produeix bon codi gairebé sempre, però "gairebé sempre" no és prou per a milers d'usuaris. Quan la feina acaba, el resultat es converteix en un ADR i la investigació que va portar fins allà s'esborra. Git recorda els carrerons sense sortida; el directori de treball no cal que ho faci, i els documents d'investigació vells confonen la IA més que no l'ajuden.
 
 Les funcionalitats no són la sessió més freqüent, però. Ho són les actualitzacions de dependències i els pegats de seguretat, i és aquí on l'estalvi de temps realment s'acumula: l'ecosistema npm envia avisos diverses vegades per setmana, i atendre cadascun a mà pot menjar-se la majoria de les hores d'un mantenidor. Les passades de documentació actualitzen els README i refresquen AGENTS.md amb els invariants acabats de descobrir. Les sessions de mètriques miren les tendències d'issues, l'activitat dels contribuïdors, els temps de compilació o la cobertura de tests. Explorar APIs poc familiars n'és una altra: la superfície d'API d'Electron és enorme, Wayland té les seves peculiaritats i Linux sempre et sorprèn, així que una eina que digereix la documentació i sospesa les opcions redueix molt el temps d'exploració. Cada sessió segueix la mateixa forma: jo fixo l'abast, la IA executa, jo reviso.
 

@@ -53,8 +53,8 @@ export const NEAT = 0.3;
  * The test holds them against the crew as it is drawn, so whoever moves the work is told what else to move.
  */
 export const BEATS = {
-  /** The jacks take the weight, and the car is back on the ground, counted back from when it may go. */
-  up: 0.52, down: 1.03,
+  /** The jacks take the weight, and the car is back on the ground, counted back from when it may go: its nose, and its tail, which is first. */
+  up: 0.52, down: [1.03, 1.3],
   /** Each corner is a beat behind the one before. The gun at work on the old nut, and on the new one. */
   lag: 0.04, loosen: 0.5, tighten: 2.36,
   /** The old wheel on the ground, stood in the lane or laid by the garage, and the new one home on its hub. */
@@ -66,7 +66,9 @@ export const BEATS = {
   /** Undone, free, whoever has the old one walks off with it, and it is put down: a front wing, a rear one. */
   undo: [0.42, 0.54, 0.67, 0.8], free: 1.03, away: [1.6, 2.9], set: [3.42, 3.66],
   /** The new one home, counted back from when that job is done; and from then on: fetched, done up, and slapped to see that it holds. */
-  home: 1.7, fetch: [-2.9, -1.4], fix: [0.24, 0.33, 0.42, 0.51], slap: [0.74, 0.96]
+  home: [2.02, 1.98], fetch: [[-3.1, -1.2], [-2, -1.1]], fix: [0.07, 0.11, 0.15, 0.19], slap: [[0.25, 0.4], [0.33, 0.48]],
+  /** The engine's cover off it and, counted back from when the car may go, on it again; and slapped. */
+  off: 1.1, on: 2.3, pat: [0.19, 0.34]
 } as const;
 /** How long tyres alone take. */
 const TYRES = 4.4;
@@ -89,11 +91,11 @@ function listOf({ jobs, gone, late, side, perfect }: Stop): Cue[] {
   // Front wheels that have to wait for a wing take the whole set of tyres longer.
   const wait = (find('tyres')?.seconds ?? TYRES) - TYRES;
   const mending = WHEELS.map((p, k) => Math.max(0, (find(p)?.seconds ?? 0) - TYRES - (k < 2 ? wait : 0)));
-  const [up, down] = nose ? BEATS.front[gone.includes('frontWing') ? 'gone' : 'bent'] : [BEATS.up, T - BEATS.down];
+  const [up, down] = nose ? BEATS.front[gone.includes('frontWing') ? 'gone' : 'bent'] : [BEATS.up, T - BEATS.down[0]];
   add('jack', up, -0.1, 1.06);
   add('jack', BEATS.up + 0.04, 0.1, 0.94, 0.8);
   add('drop', down + (nose ? Math.max(mending[0], mending[1]) : 0), -0.1, 1.05);
-  add('drop', T - BEATS.down + 0.03, 0.1, 0.93, 0.85);
+  add('drop', T - BEATS.down[1], 0.1, 0.93, 0.85);
 
   WHEELS.forEach((part, k) => {
     const rear = k > 1;
@@ -120,7 +122,7 @@ function listOf({ jobs, gone, late, side, perfect }: Stop): Cue[] {
     const job = find(part);
     if (!job) return;
     const [rate, level] = k ? [0.88, 0.85] : [1, 1];
-    const home = job.seconds - BEATS.home;
+    const home = job.seconds - BEATS.home[k];
     // One of them at each end of it, a hair apart.
     const pair = (noise: Noise, at: number, wide: number): void => {
       add(noise, at, -wide, rate, level);
@@ -132,17 +134,20 @@ function listOf({ jobs, gone, late, side, perfect }: Stop): Cue[] {
       add('set', BEATS.set[k], 0.55 * side, rate, level);
       walk(BEATS.away[0], BEATS.away[1], 0.45 * side);
     }
-    walk(Math.max(0.5, home + BEATS.fetch[0]), home + BEATS.fetch[1], 0.35 * side);
+    walk(Math.max(0.5, home + BEATS.fetch[k][0]), home + BEATS.fetch[k][1], 0.35 * side);
     add('seat', home, 0, rate, level);
     for (const at of BEATS.fix) pair('click', home + at, 0.3);
-    for (const at of BEATS.slap) pair('slap', home + at, 0.45);
+    for (const at of BEATS.slap[k]) pair('slap', home + at, 0.45);
   });
 
   const engine = find('engine');
   if (engine) {
-    add('latch', 0.6, 0, 1);
-    for (let at = 1.3; at < engine.seconds - 1.9; at += 0.62) add('ratchet', at, 0.15, 1.2, 0.8);
-    add('latch', engine.seconds - 1.5, 0, 0.86);
+    const bare = !nose && !find('rearWing');
+    const [off, on] = bare ? [BEATS.off, T - BEATS.on] : [0.6, engine.seconds - 1.5];
+    add('latch', off, 0, 1);
+    for (let at = off + 0.7; at < on - 0.4; at += 0.62) add('ratchet', at, 0.15, 1.2, 0.8);
+    add('latch', on, 0, 0.86);
+    if (bare) for (const at of BEATS.pat) for (const s of [1, -1]) add('slap', on + at + 0.02 * s, 0.2 * s, 1.12, 0.8);
   }
 
   add('board', T, -0.2 * side);

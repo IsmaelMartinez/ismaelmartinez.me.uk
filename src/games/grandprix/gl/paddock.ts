@@ -6,11 +6,13 @@
  * on either side of the road.
  */
 import * as THREE from 'three';
-import { beside, type Soup, type V3 } from './build';
+import type { CarPart } from './assets';
+import { type Soup, type V3 } from './build';
 import type { P3, Pose } from './figure';
+import { shutter, bayAt, BAY, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FLOOR, kitAt, RUBBER, screen as screenAt, set as setAt, STEEL, stillOf, TENANTS, type Built } from './garage';
 import { lookOf, lot, type Look, type Role } from './looks';
 import { boxAt, PAVED, pitSide } from '../pits';
-import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
+import { TEAM_IDS, type TeamId } from '../teams';
 import { DS, type Track } from '../track';
 import { clamp } from '../../engine/math';
 
@@ -22,6 +24,8 @@ export interface Mate {
   hat: V3;
   team: TeamId | null;
   look: Look;
+  /** Under the lamps of a garage. */
+  lit?: boolean;
   /** What there is to do, for as long as anybody can see it. `centre` is what the shadows are drawn round, `LEAD` in front of the player's car. */
   act?(time: number, dt: number, centre: THREE.Vector3): void;
 }
@@ -30,116 +34,50 @@ export interface PaddockSite {
   t: Track;
   P(i: number): Soup;
   heading(i: number): number;
-  /** Whether the garages were built as far as this many metres from the line. */
-  built(u: number): boolean;
+  /** Which of the garages stand. */
+  garages: Built;
+  /** Where lettering goes. */
+  signs(i: number): Soup;
+  boards(i: number): Soup;
+  /** The car's parts, for the spare one in each garage. */
+  car?: Map<string, CarPart[]>;
+  /** Built for a phone. */
+  lite?: boolean;
 }
 
-const STEEL: V3 = [0.42, 0.43, 0.45];
-const DARK: V3 = [0.05, 0.05, 0.055];
-const WHITE: V3 = [0.7, 0.7, 0.68];
-const CASE: V3 = [0.3, 0.29, 0.26];
-const RUBBER: V3 = [0.022, 0.022, 0.024];
 const LEAD = 24;
+const VEST: V3 = [0.46, 0.46, 0.44];
+/** How near a car is to somebody when it is his own team's and in its box, in metres. */
+const OURS = 13;
 /** One thing somebody does for a while: how likely it is beside the others, how many seconds it takes, and what it is, `since` it was begun. */
 type Does = [odds: number, long: number, what: (m: Pose, since: number, dt: number) => void];
-/** Two bays to a team, one behind its box and one beside it for the stores. */
-const BAY = 12.5;
 /** The stand on the wall: its middle and half its length, how high one stands on it, and where that begins and ends beyond the wall. */
 const PERCH = { x: 1.5, half: 1.65, up: 0.5, from: 0.42, to: 1.16, roof: 2.72 } as const;
 
-export function buildPaddock({ t, P, heading, built }: PaddockSite): Mate[] {
+export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts, lite }: PaddockSite): Mate[] {
   const side = pitSide(t);
+  const still = parts ? stillOf(parts, lite) : null;
   const mates: Mate[] = [];
   const car = new THREE.Vector3();
   TEAM_IDS.forEach((id, k) => {
-    const team = TEAMS[id];
-    const s = boxAt(team.rank);
-    const own = P(Math.floor(s / DS));
-    const h = heading(Math.floor(s / DS));
-    const spot = (x: number, o: number, up = 0): V3 => {
-      const u = (s + x) / DS;
-      const i = Math.floor(u);
-      const [a, b] = [beside(t, i, side, o, up), beside(t, i + 1, side, o, up)];
-      return [a[0] + (b[0] - a[0]) * (u - i), a[1] + (b[1] - a[1]) * (u - i), a[2] + (b[2] - a[2]) * (u - i)];
-    };
-    const base = new THREE.Color(team.base).toArray() as V3;
-    const second = new THREE.Color(team.second).toArray() as V3;
-    const sum = base[0] + base[1] + base[2];
-    const paint: V3 = sum > 2.2 ? [0.62, 0.62, 0.6] : base.map(c => Math.max(0.03, c)) as V3;
-    const trim: V3 = second[0] + second[1] + second[2] > 2.2 ? [0.6, 0.6, 0.58] : second;
+    const s = boxAt(k + 1);
+    const at = Math.floor(s / DS);
+    const own = P(at);
+    const h = heading(at);
+    const kit = kitAt(t, own, side, s, h, lite);
+    const { spot, block, post } = kit;
+    const { paint, trim } = coloursOf(id);
     // What the engineers wear: the car's colour, or the other of the two where that is black.
     const shirt = paint[0] + paint[1] + paint[2] < 0.12 ? [trim, paint] : [paint, trim];
-    /** `long` along the road, `deep` across it. */
-    const block = (x: number, o: number, up: number, long: number, tall: number, deep: number, c: V3, rough = 0.5, metal = 0, whole = true): void => {
-      const p = spot(x, o, up);
-      own.box(p[0], p[1], p[2], h, long, tall, deep, c, rough, metal, !whole);
-    };
-    /** A screen, `glow` the colour of its figures: lines of times, some longer than others. It faces the garages. */
-    const screen = (x: number, o: number, up: number, w: number, tall: number, glow: V3, lines = 6): void => {
-      block(x, o, up, w, tall, 0.004, [0.012, 0.02, 0.03], 0.15, 0, false);
-      const step = tall / (lines + 1);
-      for (let q = 0; q < lines; q++) {
-        const y = up + tall - step * (q + 1.1);
-        block(x - side * w * 0.36, o + 0.003, y, w * 0.12, step * 0.5, 0.003, [0.5, 0.5, 0.46], 0.4, 2, false);
-        block(x - side * w * 0.02, o + 0.003, y, w * (0.34 + 0.12 * Math.sin(q * 2.3 + x * 5)), step * 0.5, 0.003, glow, 0.4, 2, false);
-        if (q % 3 !== 1) block(x + side * w * 0.35, o + 0.003, y, w * 0.14, step * 0.5, 0.003, q ? glow : [0.6, 0.08, 0.05], 0.4, 2, false);
-      }
-    };
-    /** A set of the time: a deep case that narrows to the back, with its face towards the garages. */
-    const set = (x: number, o: number, up: number, w: number, glow: V3): void => {
-      const tall = w * 0.82;
-      block(x, o, up + 0.02, w, tall, 0.1, CASE, 0.55);
-      block(x, o - 0.13, up + 0.05, w * 0.82, tall * 0.8, 0.18, CASE, 0.55);
-      for (let q = 0; q < 4; q++) block(x, o - 0.222, up + 0.1 + q * tall * 0.15, w * 0.55, 0.012, 0.006, DARK, 0.7, 0, false);
-      screen(x, o + 0.052, up + 0.065, w * 0.84, tall * 0.8, glow);
-    };
-    const post = (x: number, o: number, up: number, r: number, tall: number, c = STEEL, sides = 7, top = r): void => own.pole(...spot(x, o, up), r, tall, c, 0.4, c === STEEL ? 0.8 : 0.1, sides, top);
+    const screen = (x: number, o: number, up: number, w: number, tall: number, glow: V3, lines = 6): void => screenAt(kit, x, o, up, w, tall, glow, lines);
+    const set = (x: number, o: number, up: number, w: number, glow: V3): void => setAt(kit, x, o, up, w, glow);
 
     // ---- the garage ------------------------------------------------------------------
-    [0, BAY].forEach((c, n) => {
-      if (!built(s + c - BAY / 2 + 0.4) || !built(s + c + BAY / 2 - 0.4)) return;
-      const back = PAVED + 5.8;
-      block(c, back - 0.1, 0, 11.3, 1.05, 0.08, paint);
-      block(c, back - 0.1, 1.05, 11.3, 0.09, 0.1, trim);
-      block(c, back - 0.1, 2.35, 11.3, 0.5, 0.08, paint);
-      block(c, back - 3.5, 3.1, 7, 0.08, 0.35, [3.2, 3.3, 3.5], 0.5, 2, false);
-      for (const e of [-BAY / 2, BAY / 2]) if (n < 1 || e > 0) block(c + e, back - 3, 0, 0.5, 3.3, 6.2, [0.62, 0.61, 0.58], 0.8, 0, false);
-      if (n < 1 && !built(s - BAY / 2 - 1)) block(c - BAY / 2, back - 3, 0, 0.5, 3.3, 6.2, [0.62, 0.61, 0.58], 0.8, 0, false);
-      // A bench with drawers under it and a screen on it, and tyres.
-      block(c - 2.2, back - 0.6, 0.82, 5, 0.06, 0.8, [0.32, 0.33, 0.35], 0.3, 0.6);
-      for (const e of [-4.4, -2.2, 0]) {
-        block(c + e, back - 0.55, 0, 0.7, 0.8, 0.62, paint, 0.35);
-        for (const up of [0.2, 0.4, 0.6]) block(c + e, back - 0.88, up, 0.62, 0.015, 0.03, STEEL, 0.3, 0.8);
-      }
-      // What hangs on the wall: tools on a board, spare wings on arms, crates on a shelf.
-      block(c - 2.2, back - 0.09, 1.2, 3.2, 1.05, 0.05, [0.16, 0.17, 0.19], 0.7);
-      for (let q = 0; q < 14; q++) {
-        const x = c - 3.6 + q * 0.215;
-        const long = 0.16 + 0.34 * Math.abs(Math.sin(q * 1.9 + n));
-        block(x, back - 0.125, 2.12 - long, 0.035 + 0.03 * (q % 3), long, 0.02, STEEL, 0.3, 0.9);
-        block(x, back - 0.13, 2.12 - long, 0.05, long * 0.4, 0.03, q % 4 ? [0.5, 0.04, 0.03] : DARK, 0.5);
-      }
-      for (let q = 0; q < 3; q++) {
-        block(c + 1.9, back - 0.32, 1.42 + q * 0.5, 1.5, 0.03, 0.42, q === 1 ? trim : paint, 0.3);
-        for (const e of [-0.76, 0.76]) block(c + 1.9 + e, back - 0.32, 1.34 + q * 0.5, 0.02, 0.2, 0.46, q === 1 ? paint : trim, 0.3);
-        block(c + 1.9, back - 0.15, 1.38 + q * 0.5, 0.06, 0.04, 0.3, STEEL, 0.4, 0.8);
-      }
-      block(c + 4.5, back - 0.32, 1.72, 1.9, 0.04, 0.5, STEEL, 0.4, 0.7);
-      for (let q = 0; q < 4; q++) block(c + 3.8 + q * 0.46, back - 0.32, 1.76, 0.4, 0.24 + 0.07 * (q % 2), 0.4, q % 3 ? paint : [0.32, 0.33, 0.35], 0.6);
-      block(c - 1.2, back - 0.6, 0.88, 0.9, 0.22, 0.4, [0.5, 0.06, 0.05], 0.4);
-      for (let e = 0; e < 3; e++) for (let up = 0; up < 4 - e; up++) {
-        const p = spot(c + 2.5 + e * 0.78, back - 0.8, up * 0.37);
-        own.pole(p[0], p[1], p[2], 0.34, 0.35, RUBBER, 0.85, 0, 14);
-        own.lid(p[0], p[1] + 0.35, p[2], 0.34, RUBBER, 0.85, 14);
-        own.lid(p[0], p[1] + 0.352, p[2], 0.17, [0.4, 0.4, 0.42], 0.4, 10);
-      }
-      // The car's place on a swept floor, and a chest of tools.
-      for (const e of [-1.15, 1.15]) block(c, back - 3.6 + e, 0.02, 4.6, 0.015, 0.09, WHITE, 0.7, 0, false);
-      block(c - 4.6, back - 3.4, 0, 1.1, 0.75, 0.6, paint, 0.35);
-      block(c - 4.6, back - 3.4, 0.75, 1.16, 0.05, 0.66, DARK, 0.6);
-    });
-    const inside = built(s - 4) && built(s + 4);
-    if (inside) {
+    const bays = [0, BAY].filter(c => bayAt(garages, s + c));
+    buildGarage(kit, id, bays.map(c => ({ c, end: !bayAt(garages, s + c + BAY) })), signs(at), boards(at), still);
+    const inside = bays.includes(0);
+    if (!inside) buildAwning(kit, id, signs(at), boards(at));
+    if (inside) kit.lit(() => {
       // A flight case on wheels with the car's own computer on it, its lid towards the lane.
       const [x, o] = [-1.55, PAVED + 1.35];
       block(x, o, 0.1, 1.15, 0.8, 0.5, DARK, 0.45);
@@ -187,7 +125,7 @@ export function buildPaddock({ t, P, heading, built }: PaddockSite): Mate[] {
         block(2.9, PAVED + 1.55 + e * 0.685, 0.7, 0.5, 0.17, 0.014, paint, 0.25);
         block(2.98, PAVED + 1.55 + e * 0.07, 0.74, 0.12, 0.09, 0.012, DARK, 0.4);
       }
-    }
+    });
 
     // ---- the stand on the wall ---------------------------------------------------------
     const { x: X, half, up: floor, from, to, roof } = PERCH;
@@ -236,16 +174,21 @@ export function buildPaddock({ t, P, heading, built }: PaddockSite): Mate[] {
       const p = spot(x, o, up);
       // Out on the wall in the rain it is jackets.
       const look = { ...lookOf(id, i + 3, role), ...wears, ...(t.def.wet && o < 1.5 ? { shirt: false, coat: true, pass: false } : {}) };
+      // It is warm under the lamps: some have let their overalls down and tied them.
+      const vest = role === 'crew' && !t.def.wet && inside && o > PAVED && !look.helmet && lot(k * 17 + i, 31) < 0.4;
+      if (vest) Object.assign(look, { shirt: true, tied: true, pass: false, slacks: paint, open: 0 });
       const pose: Pose = { x: p[0], y: p[1], z: p[2], a: facing(deg), hip: 0.94, lean: 0.03, step: 0, run: 0, left: null, right: null, look: null, over: 0.5, ...more };
       const plain = { lean: pose.lean, left: null, right: null, look: null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined };
       const seed = k * 17 + i;
       const home = facing(deg);
       let [turns, since, left, watching] = [0, 0, 0, false];
       let now = does[0][2];
+      /** Their own car is in its box, which nearly everybody looks at. */
+      let ours = false;
       const next = (far: number): void => {
         turns++;
         since = 0;
-        watching = far < 60 && lot(seed, turns) < 0.62 * clamp((60 - far) / 30, 0, 1);
+        watching = far < 60 && lot(seed, turns) < (far < OURS ? 0.9 : 0.62 * clamp((60 - far) / 30, 0, 1));
         // Never the same again.
         const may = does.filter(d => turns === 1 || d[2] !== now);
         let at = lot(seed + 0.5, turns) * may.reduce((sum, d) => sum + d[0], 0);
@@ -256,12 +199,16 @@ export function buildPaddock({ t, P, heading, built }: PaddockSite): Mate[] {
       next(99);
       left *= lot(seed, 0);
       mates.push({
-        pose, suit: look.shirt ? shirt[0] : paint, trim: look.shirt ? shirt[1] : trim, hat: trim, team: id, look,
+        pose, lit: inside && o > PAVED, suit: vest ? VEST : look.shirt ? shirt[0] : paint, trim: vest ? VEST : look.shirt ? shirt[1] : trim, hat: trim, team: id, look,
         act(_, dt, centre) {
           car.set(centre.x - Math.cos(h) * LEAD, centre.y + 0.55, centre.z - Math.sin(h) * LEAD);
           since += dt;
           left -= dt;
-          if (left <= 0) next(Math.hypot(car.x - pose.x, car.z - pose.z));
+          const far = Math.hypot(car.x - pose.x, car.z - pose.z);
+          // It comes in: each of them notices in his own time, but soon.
+          if (far < OURS && !ours) left = Math.min(left, 0.15 + 1.2 * lot(seed, 7));
+          ours = far < OURS;
+          if (left <= 0) next(far);
           Object.assign(pose, plain);
           now(pose, since, dt);
           let want = 0;
@@ -382,7 +329,7 @@ export function buildPaddock({ t, P, heading, built }: PaddockSite): Mate[] {
       const types = (by: V3): void => {
         const [la, ra] = [spot(x - 0.3, o + 0.13, 0.955), spot(x - 0.1, o + 0.13, 0.955)];
         const key = (p: V3, v: number): V3 => [p[0], p[1] + 0.014 * Math.max(0, Math.sin(v)), p[2]];
-        mate('staff', x - 0.2, o + 0.55, 0.02, -90, [
+        mate('staff', x - 0.2, o + 0.55, FLOOR, -90, [
           [5, 3.5, (m, since) => { both(m, key(la, since * 11), key(ra, since * 13 + 2)); m.look = shown; }],
           [2, 2.5, m => { both(m, la, ra); m.look = shown; m.lean = 0.24; }],
           [1.6, 2.6, thinks(shown)],
@@ -397,7 +344,7 @@ export function buildPaddock({ t, P, heading, built }: PaddockSite): Mate[] {
           m.grip = 0;
         };
         const page = (m: Pose): P3 => near(m, 0.36, 0.02, 1.1);
-        mate('staff', at[0], at[1], 0.02, deg, [
+        mate('staff', at[0], at[1], FLOOR, deg, [
           [3, 3, m => { holds(m); m.look = page(m); }],
           [3, 3.2, (m, since) => {
             holds(m);
@@ -408,7 +355,7 @@ export function buildPaddock({ t, P, heading, built }: PaddockSite): Mate[] {
           [1.4, 2.2, (m, since) => { holds(m); m.look = nod(by, since - 0.4); }]
         ], { most: 0.8, more: { lean: 0.05 }, wears: { board: true } });
       };
-      const polishes = (): void => mate('crew', 2.1, PAVED + 2.2, 0.02, -90, [
+      const polishes = (): void => mate('crew', 2.1, PAVED + 2.2, FLOOR, -90, [
         [5, 4.5, (m, since) => {
           both(m, spot(1.72, PAVED + 1.64, 1.035), spot(2.2 + 0.2 * Math.sin(since * 4.1), PAVED + 1.6 + 0.07 * Math.cos(since * 4.1), 1.005));
           m.look = spot(2.2, PAVED + 1.6, 1.05);
@@ -425,7 +372,7 @@ export function buildPaddock({ t, P, heading, built }: PaddockSite): Mate[] {
         const [bench, top] = [PAVED + 5.2, 0.9];
         const piece = spot(at, bench - 0.12, top + 0.06);
         block(at, bench - 0.12, 0.88, 0.3, 0.1, 0.18, STEEL, 0.35, 0.8);
-        mate('crew', at, bench - 0.66, 0.02, 90, [
+        mate('crew', at, bench - 0.66, FLOOR, 90, [
           [5, 4, (m, since) => {
             const [a, b] = [spot(at + 0.13, bench - 0.16, top + 0.1), spot(at - 0.1, bench - 0.2 + 0.03 * Math.sin(since * 6), top + 0.12)];
             [m.left, m.right] = side > 0 ? [b, a] : [a, b];
@@ -482,14 +429,21 @@ export function buildPaddock({ t, P, heading, built }: PaddockSite): Mate[] {
       idles('crew', [-6.7, PAVED - 0.7], -120, spot(-7.6, PAVED - 0.6, 1.55));
     }
   });
-  // Beyond the last of them the bays are let to nobody, with their shutters down.
-  for (let u = boxAt(TEAM_IDS.length) - BAY; built(u - BAY / 2 + 0.4) && built(u + BAY / 2 - 0.4); u -= BAY) {
-    const i = Math.floor(u / DS);
-    const [a, h] = [beside(t, i, side, PAVED + 0.1, 0), heading(i)];
-    P(i).box(a[0], a[1], a[2], h, BAY - 0.5, 3.3, 0.08, [0.5, 0.51, 0.52], 0.45, 0.4);
-    for (let up = 0.3; up < 3.3; up += 0.3) P(i).box(a[0], a[1] + up, a[2], h, BAY - 0.5, 0.03, 0.12, [0.36, 0.37, 0.38], 0.5, 0.4);
-    const e = beside(t, i, side, PAVED + 2.8, 0);
-    P(i).box(e[0] - (Math.cos(h) * BAY) / 2, e[1], e[2] - (Math.sin(h) * BAY) / 2, h, 0.5, 3.3, 6.2, [0.62, 0.61, 0.58], 0.8);
+  // Beyond the last of them the bays are let to others, which is the first anybody sees of the garages on the way in.
+  let k = TEAM_IDS.length * 2;
+  const closed = (from: number, to: number): void => {
+    if (to - from < 1 || to - from > BAY * 2) return;
+    const at = Math.floor((from + to) / 2 / DS);
+    const kit = kitAt(t, P(at), side, (from + to) / 2, heading(at));
+    shutter(kit, 0, 0, to - from - 0.3);
+    kit.block((from - to) / 2, PAVED - 0.03, 0, 0.62, 3.3, 0.34, [0.4, 0.4, 0.39], 0.6, 0, false);
+  };
+  if (bayAt(garages, boxAt(1))) closed(boxAt(1) + BAY * (bayAt(garages, boxAt(1) + BAY) ? 1.5 : 0.5), garages.to * DS);
+  let u = boxAt(TEAM_IDS.length) - BAY;
+  for (; bayAt(garages, u); u -= BAY, k++) {
+    const at = Math.floor(u / DS);
+    buildTenant(kitAt(t, P(at), side, u, heading(at), lite), TENANTS[(k - TEAM_IDS.length * 2) % TENANTS.length], k + 1, false, boards(at));
   }
+  if (bayAt(garages, u + BAY)) closed(garages.from * DS, u + BAY / 2);
   return mates;
 }

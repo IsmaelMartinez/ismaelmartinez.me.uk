@@ -9,6 +9,7 @@ import type { SkyRig } from './sky';
 import { Chunks, CHUNK, FRONT, Soup, beside, plinth, frontage, sweep, wall as front, type Finish, type V3 } from './build';
 import { createTroupe } from './figure';
 import { lookOf } from './looks';
+import { buildShell, garagesAt } from './garage';
 import { buildPaddock, type Mate } from './paddock';
 import { seating } from './seats';
 import { SEATS, buildings, countryside, landmarks, rear, scaffold, stairs, terraces, waters, type Site } from './around';
@@ -27,7 +28,7 @@ import { quay, yacht } from './harbour';
 import { enough, painted, settled } from './slim';
 import { createSward } from './sward';
 import { buildTunnel } from './tunnel';
-import { buildPitLane, createPitSigns, edgeLine, ownRail, type WayOut } from './pitlane';
+import { buildPitLane, createPitSigns, edgeLine, facingBoard, ownRail, type WayOut } from './pitlane';
 import { squash } from './squash';
 
 export interface World {
@@ -970,6 +971,9 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     }
   };
 
+  /** What a camera must not be put behind: where, and how much room it wants. */
+  const clutter: [number, number, number][] = [];
+
   // Start line: the pits, the main stand opposite.
   let wayOut: WayOut | null = null;
   let coming = false;
@@ -977,18 +981,17 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   let flagman = 0;
   const fans = -pits as 1 | -1;
   {
-    let from = -84;
-    let to = 50;
     /** The garages stand this much further back than their own drawing, to leave the lane its room. */
     const G = PAVED - 8.2;
     const back = (shape: [number, number][]): [number, number][] => shape.map(([o, up]) => [o + G, up]);
     const fits = (q: number): boolean => roomFor(q, 6, pits, 6 + G, 22 + G);
-    while (from < -12 && !fits(from)) from += 6;
-    while (to > 12 && !fits(to)) to -= 6;
+    // Asked once, before the lane in front of them is claimed: after that no ground there is free.
+    const stood = garagesAt(fits);
+    const { from, to } = stood;
     // Claimed together at the end, or each length of it would keep the next one out.
     const garages: number[][][] = [];
     for (let q = from; q < to; q += 6) {
-      if (!fits(q)) continue;
+      if (!stood.has(q)) continue;
       const wallc: Finish = { color: [0.62, 0.61, 0.58], rough: 0.8 };
       sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[8, 3.3], [8, 4.2], [8.6, 4.2]]), finish: [{ color: q % 12 ? [0.6, 0.06, 0.05] : [0.66, 0.66, 0.64], rough: 0.5 }, WHITE] });
       sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[8.6, 4.2], [8.6, 6.8]]), finish: [GLASS] });
@@ -1002,8 +1005,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[7.9, 5.16], [7.9, 5.24], [8.0, 5.24]]), finish: [STEEL] });
       sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[7.2, 6.8], [7.2, 7.3], [21, 7.7], [21, -3]]), finish: [WHITE, { color: [0.4, 0.41, 0.43], rough: 0.7 }, wallc] });
       sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[7.2, 6.8], [8.6, 6.8]]), finish: [WHITE] });
-      // A garage: lit inside, shutters up.
-      sweep(t, P, { from: q, span: 6, step: 6, side: pits, shape: back([[14, 0], [14, 3.3], [8, 3.3]]), finish: [{ color: [0.5, 0.5, 0.48] }, { color: [0.7, 0.7, 0.66], rough: 0.5, metal: 0 }] });
+      buildShell(t, P(q), pits, q, heading(q + 3));
       // What is in them is the teams' (`paddock.ts`). It once took nine numbers from here, and every tree since stands where the ones after them put it.
       for (let e = 0; e < 9; e++) rng();
       const foot = [0, 6].map(e => beside(t, q + e, pits, G + 7, 0)).concat([6, 0].map(e => beside(t, q + e, pits, G + 21, 0)));
@@ -1011,7 +1013,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       shade(foot.map(p => [p[0], p[2]]), 7.4);
     }
     // The building's two ends: sheeted, with a way in and a window upstairs. The back gets doors and windows of its own.
-    const built = (q: number): boolean => q >= from && q < to && (q - from) % 6 === 0 && fits(q);
+    const built = stood.has;
     for (let q = from; q < to; q += 6) {
       if (!built(q)) continue;
       const sheet: V3 = [0.86, 0.86, 0.84];
@@ -1089,10 +1091,20 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     flagman = people.length;
     people.push({ pose: wayOut.marshal, suit: [0.62, 0.2, 0.02], trim: [0.62, 0.62, 0.6], hat: [0.6, 0.6, 0.58], team: null, look: lookOf(null, people.length, 'marshal') });
     for (let q = Math.floor(L.open / DS); q < L.shut / DS; q += 4) claim([flat(q, pits, pitWall(t, q * DS)), flat(q + 4, pits, pitWall(t, q * DS + 8)), flat(q + 4, pits, outerAt(t, q * DS + 8) + 1), flat(q, pits, outerAt(t, q * DS) + 1)]);
-    people.push(...buildPaddock({ t, P, heading, built: u => built(from + Math.floor((u / DS - from) / 6) * 6) }));
+    people.push(...buildPaddock({ t, P, heading, garages: stood, signs: i => signs.at(i), boards: i => boards.at(i), car: assets.car, lite: quality.lite }));
     // Nothing stands in front of the board that points the way in.
     const board = Math.floor(L.off / DS);
     claim([flat(board - 45, pits, half), flat(board + 4, pits, half), flat(board + 4, pits, outerAt(t, L.off) + 9), flat(board - 45, pits, half + 14)]);
+    const other = facingBoard(t);
+    if (other !== null) {
+      // Nor of the one across the road, as it is seen from sixty metres before the way in.
+      const [q, eye] = [Math.floor(other / DS), flat(Math.round((L.off - 60) / DS), pits, 0)];
+      const p = flat(q, -pits, (pits > 0 ? t.wallL : t.wallR)[wrap(q, n)] + 1);
+      clutter.push([p[0], p[1], 9]);
+      const a = Math.atan2(p[1] - eye[1], p[0] - eye[0]);
+      const by = (e: number, ahead: number): number[] => [p[0] - Math.sin(a) * e + Math.cos(a) * ahead, p[1] + Math.cos(a) * e + Math.sin(a) * ahead];
+      claim([by(-3, 1), by(3, 1), by(3, -30), by(-3, -30)]);
+    }
     garages.forEach(p => claim(p));
     terraces({ ...site, take: (x, z) => { taken.add(cell(x, z)); stands.add(cell(x, z)); } });
     landmarks(site);
@@ -1105,8 +1117,6 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
 
   // The start gantry and its lights.
   const red: THREE.MeshBasicMaterial[] = [];
-  /** What a camera must not be put behind: where, and how much room it wants. */
-  const clutter: [number, number, number][] = [];
   {
     const truss = (i: number, up: number, depth: number, k: number): V3 => {
       // Its feet are behind the barriers, and on the pit wall where that is all there is between two roads.
@@ -1681,8 +1691,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   // A phone draws the nearest few in full, and the rest of any crew as they are seen from afar.
   assets.figure.most = quality.lite ? 10 : 99;
   const folk = createTroupe(assets.figure, Math.max(1, people.length));
-  people.forEach(({ pose, suit, trim, hat, team, look }, i) => {
-    folk.wear(i, new THREE.Color(...suit), new THREE.Color(...trim), new THREE.Color(...hat), team ? TEAM_IDS.indexOf(team) : -1, look);
+  people.forEach(({ pose, suit, trim, hat, team, look, lit }, i) => {
+    folk.wear(i, new THREE.Color(...suit), new THREE.Color(...trim), new THREE.Color(...hat), team ? TEAM_IDS.indexOf(team) : -1, look, lit);
     folk.pose(i, pose);
   });
   /** How far off anybody is seen to move, and which way the camera looks. */
@@ -1760,7 +1770,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         act(time, dt, centre);
         folk.pose(i, pose);
       });
-      folk.flush(eye, 240 * quality.sight, 26 * quality.sight, centre);
+      folk.flush(eye, 240 * quality.sight, quality.lite ? 10 : 26 * quality.sight, centre);
       mats.time.value = time;
       if (wayOut?.show(coming, time)) folk.pose(flagman, wayOut.marshal);
       sward?.update(camera);

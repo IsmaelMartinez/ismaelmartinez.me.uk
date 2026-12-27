@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { describe, it, expect } from 'vitest';
 import { BASE, speedProfile } from '../../src/games/grandprix/car';
 import { Chunks, type V3 } from '../../src/games/grandprix/gl/build';
-import { broken, buildPitLane, edgeLine, mouths, ownRail } from '../../src/games/grandprix/gl/pitlane';
-import { ARROW, comingBy, fromLine, goresOf, LANE_HALF, laneEdge, laneOf, lanePace, lanePath, LETTERS, onLane, openAt, outerAt, pitSide, pitWall, sideOf, tyresAt, wordsOn, writtenAt } from '../../src/games/grandprix/pits';
+import { broken, buildPitLane, edgeLine, facingBoard, mouths, ownRail, type PitSite } from '../../src/games/grandprix/gl/pitlane';
+import { ARROW, BOX, boxAt, comingBy, fromLine, goresOf, LANE_HALF, laneEdge, laneOf, lanePace, lanePath, LETTERS, MIDDLE, onLane, openAt, outerAt, pitSide, pitWall, sideOf, tyresAt, wordsOn, writtenAt } from '../../src/games/grandprix/pits';
 import { buildTrack, CAR_HALF, DS, groundY, locate, wrap, type Place, type Track } from '../../src/games/grandprix/track';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 
@@ -11,7 +11,7 @@ import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 const [FROM, TO] = [-84, 50];
 
 /** Every quad that the pit lane is built of, by what it is made of, in metres from the line, from the middle of the road towards the pits, and up from the road. */
-function built(t: Track): Record<string, number[][][]> {
+function built(t: Track, strip: PitSite['strip'] = () => new THREE.BufferGeometry()): Record<string, number[][][]> {
   const out: Record<string, number[][][]> = {};
   const side = pitSide(t);
   const spot: Place = { i: 0, s: 0, d: 0 };
@@ -19,7 +19,7 @@ function built(t: Track): Record<string, number[][][]> {
   buildPitLane({
     t, mats: new Proxy({}, { get: () => new THREE.MeshBasicMaterial() }) as never,
     P: i => kinds.P.at(i), signs: kinds.signs, fence: kinds.fence,
-    add: g => new THREE.Mesh(g), strip: () => new THREE.BufferGeometry(), person: () => {},
+    add: g => new THREE.Mesh(g), strip, person: () => {},
     heading: i => Math.atan2(t.tz[wrap(i, t.n)], t.tx[wrap(i, t.n)]), from: FROM, to: TO, lite: false
   } as Parameters<typeof buildPitLane>[0]);
   for (const [kind, chunks] of Object.entries(kinds)) out[kind] = chunks.soups.flatMap((s, k) => {
@@ -101,11 +101,9 @@ describe.each(SEASON)('the slip roads at %s', id => {
   });
 
   it('lets a car out at a pace that suits those it comes out among', () => {
-    // At Silverstone the road is bending into Copse by then, and there is no straight left to lengthen it into.
-    const least = id === 'silverstone' ? 0.55 : 0.72;
     let v = 28;
     for (let u = L.out; u < L.on; u++) v = Math.min(lanePace(t, u), Math.sqrt(v * v + 22));
-    expect(v / speedProfile(t, BASE)[Math.floor(wrap(L.on, t.length) / DS)]).toBeGreaterThan(least);
+    expect(v / speedProfile(t, BASE)[Math.floor(wrap(L.on, t.length) / DS)]).toBeGreaterThan(0.7);
   });
 
   it('paints a line to stay behind only where the way out keeps behind it, and no kerb between the roads', () => {
@@ -164,6 +162,63 @@ describe.each(SEASON)('the slip roads at %s', id => {
     expect(boards).toBeGreaterThan(8);
     expect(rails).toBeGreaterThan(200);
     expect(masts).toBe(1);
+  });
+
+  it('shows a driver who is looking for it a board at the way in, whichever way the last corner turns', () => {
+    const [u0, side] = [L.off - 60, pitSide(t)];
+    const i = wrap(Math.round(u0 / DS), t.n);
+    const signs = built(t).signs.filter(q => q.every(p => p[0] > L.off - 80 && p[0] < L.off + 62) && Math.max(...q.map(p => p[2])) > 2.9);
+    const seen = signs.map(q => {
+      const [u, d] = [0, 1].map(k => q.reduce((sum, p) => sum + p[k], 0) / 4);
+      const j = wrap(Math.round(u / DS), t.n);
+      const [x, z] = [t.x[j] - t.tz[j] * side * d - t.x[i], t.z[j] + t.tx[j] * side * d - t.z[i]];
+      return { turn: Math.abs(Math.atan2(z * t.tx[i] - x * t.tz[i], x * t.tx[i] + z * t.tz[i]) * 57.3), far: Math.hypot(x, z) };
+    });
+    // The seat takes in some 45 degrees either side; half of that again is the corner of an eye.
+    const need = id === 'magnycours' ? 46 : 41;
+    expect(seen.some(b => b.turn < need && b.far > 15 && b.far < 110)).toBe(true);
+    const over = facingBoard(t);
+    if (over !== null) expect(signs.some(q => q.every(p => p[1] < -t.half))).toBe(true);
+  });
+
+  it('leaves a box to the car and its crew, with what lies about kept to the garage side between two of them', () => {
+    let [about, names] = [0, 0];
+    const ranks = [1, 2, 3, 4, 5, 6, 7, 8];
+    for (const [kind, quads] of Object.entries(built(t))) for (const q of quads) {
+      const u = q.reduce((sum, p) => sum + p[0], 0) / 4;
+      if (u < -112 || u > 96) continue;
+      const x = ranks.map(r => u - boxAt(r)).reduce((a, b) => (Math.abs(a) < Math.abs(b) ? a : b));
+      const [foot, top] = [Math.min(...q.map(p => p[2])), Math.max(...q.map(p => p[2]))];
+      const o = q.map(p => p[1] - pitWall(t, u));
+      const [lo, hi] = [Math.min(...o), Math.max(...o)];
+      const say = `${kind} at ${x.toFixed(2)} from a box, ${lo.toFixed(2)} to ${hi.toFixed(2)} beyond the wall, ${foot.toFixed(2)} up`;
+      if (kind === 'signs' && foot > 3 && lo > BOX - 2 && hi < BOX + 2) names++;
+      // Beside the lane's own wall stand the teams' desks.
+      if (top < 0.1 || hi < MIDDLE - LANE_HALF + 0.25) continue;
+      // Whatever hangs over the lane or a box hangs clear of a head.
+      if (foot > 2.35) continue;
+      expect(lo, say).toBeGreaterThan(Math.abs(x) < 6.6 ? BOX + 2 : BOX + 1.3);
+      if (Math.abs(x) > 8 && hi < BOX + 3.65) about++;
+    }
+    expect(names).toBe(8);
+    expect(about).toBeGreaterThan(400);
+  });
+
+  it('tells the painter of the ground where it is: the lane, or beside it, and how far beyond the wall', () => {
+    const kinds = new Set<number>();
+    built(t, (from, to, cols, at, o) => {
+      if (o?.split) for (let i = from; i <= to; i += 3) for (let k = 0; k < cols; k++) {
+        const { p, pool, road } = at(i, k);
+        const j = wrap(i, t.n);
+        const d = ((p[2] - t.z[j]) * t.tx[j] - (p[0] - t.x[j]) * t.tz[j]) * pitSide(t);
+        kinds.add(pool![0]);
+        expect(pool![0]).toBe(k < o.split ? -2 : -1);
+        expect(pool![1]).toBeCloseTo(d - pitWall(t, i * DS), 3);
+        expect(road![0] - 4000).toBe(i * DS);
+      }
+      return new THREE.BufferGeometry();
+    });
+    expect([...kinds].sort()).toEqual([-1, -2]);
   });
 
   it('draws the barrier outside where a car would hit it', () => {

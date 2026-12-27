@@ -66,7 +66,7 @@ describe('what is heard of a stop', () => {
       const s = stopOf(work, 1.3, true);
       for (const step of [0.004, 1 / 60, 0.1, 0.37]) {
         const got: Cue[] = [];
-        for (let n = 0; n < 12 / step; n++) got.push(...due(s, -2 + n * step, -2 + (n + 1) * step));
+        for (let n = 0; n < 13 / step; n++) got.push(...due(s, -2 + n * step, -2 + (n + 1) * step));
         expect(got.map(name)).toEqual(all(s));
       }
       // The moment itself belongs to what comes before it.
@@ -255,6 +255,21 @@ const both: [string, Condition, 1 | -1][] = [];
 for (const [a, frontWing] of Object.entries(STATES)) for (const [b, fl] of Object.entries(STATES)) for (const rr of [1, 0]) both.push([`nose ${a}, front wheel ${b}${rr ? '' : ', rear wheel gone'}`, car({ frontWing, fl, rr }), 1]);
 for (const [a, rearWing] of Object.entries(STATES)) both.push([`tail ${a}, both front wheels and the engine`, car({ rearWing, fl: 0.5, fr: 0, engine: 0.4 }), 1], [`the same with a nose bent, pits on the left`, car({ frontWing: 0.5, rearWing, fr: 0, rl: 0.5 }), -1]);
 describe.runIf(scene && 'planOf' in damage)('what is heard and what is seen', () => {
+  it.each([['tail', { rearWing: 0.5 }, -2.1], ['engine', { engine: 0.4 }, -1.05]] as [string, Partial<Record<Part, number>>, number][])('slap when a hand comes down on it: %s', (_, parts, x) => {
+    const c = car(parts);
+    const T = stopTime(jobs(c));
+    // The highest hand there, which goes up and down over it.
+    const high = (e: number): number => {
+      const { asks } = scene!({ e, T, plan: planOf(c), dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e }) as unknown as { asks: { z: number; left: P | null; right: P | null }[] };
+      return Math.max(...asks.filter(a => a.z < 0).flatMap(a => [a.left, a.right]).filter(h => h !== null).filter(h => Math.abs(h[0] - x) < 0.3 && Math.abs(h[2]) < 0.75 && h[1] < 1.3).map(h => h[1]));
+    };
+    const slaps = cues(stopOf(c)).filter(q => q.noise === 'slap');
+    expect(slaps).toHaveLength(4);
+    const first = (slaps[0].at + slaps[1].at) / 2;
+    expect(high(first)).toBeLessThan(high(first - 0.06));
+    expect(high(first)).toBeLessThan(high(first + 0.06) - 0.03);
+  });
+
   it.each(both)('are the same things at the same moments: %s', (_, c, side) => {
     const seen = watch(c, side).sort((a, b) => a[1] - b[1]);
     const heard = cues(stopOf(c, 0, false, side)).filter(q => spots[q.noise]).map(q => [spots[q.noise]!(q), q.at] as const);

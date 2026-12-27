@@ -32,6 +32,13 @@ export interface Look {
   pass?: boolean;
   /** Overalls worn as a rain jacket over trousers. */
   coat?: boolean;
+  /** What the overalls have been through, 0 to 1; how pale the vest is that shows where they are undone at the neck; pads on the knees, a rag in the back pocket. */
+  worn?: number;
+  open?: number;
+  pads?: boolean;
+  rag?: boolean;
+  /** Overalls let down and tied at the waist, with a vest over them; it goes with `shirt` and slacks of the suit's colour. */
+  tied?: boolean;
   /** A clipboard on the left hand. */
   board?: boolean;
   /** Beside the figure as modelled, who is a man of 1.77 m. */
@@ -87,6 +94,11 @@ export function lookOf(team: TeamId | null, i: number, role: Role): Look {
     shirt: role === 'staff',
     slacks: SLACKS[t % SLACKS.length],
     shoes: role !== 'crew' && lot(k, 10) < 0.35 ? [0.36, 0.36, 0.35] : undefined,
+    worn: role === 'crew' ? 0.1 + 0.9 * lot(k, 14) : 0.2 * lot(k, 14),
+    open: role !== 'staff' && !on.includes('helmet') && lot(k, 15) < 0.5 ? [0.5, 0.03, 0.28][Math.floor(lot(k, 16) * 3)] : 0,
+    // The men on the wheels are the first twelve of a crew.
+    pads: role === 'crew' && i < 12 && lot(k, 17) < 0.8,
+    rag: role === 'crew' && lot(k, 18) < 0.35,
     pass: role === 'staff' && lot(k, 11) < 0.7,
     high: woman ? 0.925 + 0.06 * lot(k, 12) : 0.955 + 0.105 * lot(k, 12),
     wide: (woman ? 0.9 : 0.94) + 0.16 * lot(k, 13) ** 1.6 + (face === 1 || face === 9 ? 0.06 : 0)

@@ -50,4 +50,12 @@ describe('the shaders', () => {
     expect(wrong).toEqual([]);
     expect(seen).toBeGreaterThan(200);
   });
+
+  it('name nothing by a word that GLSL keeps for itself, which fails on the card and nowhere before it', () => {
+    // Of the words set aside in GLSL ES 3.00 and not used in it, those that read like names.
+    const kept = /\b(?:float|int|bool|vec[234]|mat[234])\s+(?:[a-zA-Z_]\w*(?:\s*=[^;,]*)?,\s*)*(active|asm|cast|class|common|coherent|enum|extern|external|filter|fixed|goto|half|inline|input|interface|long|namespace|noinline|output|partition|patch|precise|public|resource|sample|shared|short|sizeof|static|subroutine|superp|template|this|typedef|union|unsigned|using|volatile|flat|smooth|centroid|layout|switch|case|default)\b(?!\s*\()/g;
+    const wrong = Object.entries(sources).flatMap(([file, source]) => [...source.matchAll(kept)].map(m => `${file.split('/').pop()}: ${m[1]}`));
+    expect(wrong).toEqual([]);
+    expect([...'float cast = 1.0; vec2 a, patch;'.matchAll(kept)].map(m => m[1])).toEqual(['cast', 'patch']);
+  });
 });

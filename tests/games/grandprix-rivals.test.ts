@@ -80,7 +80,10 @@ describe('a call for the pits', () => {
     expect(me.boxing).toBe(true);
     // The way in goes by: now it is told.
     expect(put(s, goresOf(s.track).in.nose + 3, 0).map(e => e.type)).toContain('missedPit');
-    expect(me.boxing).toBe(false);
+    // With another lap to go the crew wait for it, and say so once.
+    expect(me.boxing).toBe(true);
+    expect(put(s, goresOf(s.track).in.nose + 6, 0).map(e => e.type)).not.toContain('missedPit');
+    me.boxing = false;
     // And whoever steers into the lane without a word is stopped for all the same.
     put(s, L.lane - 5, lanePath(s.track, L.lane - 5));
     expect(me.pit?.phase).toBe('in');

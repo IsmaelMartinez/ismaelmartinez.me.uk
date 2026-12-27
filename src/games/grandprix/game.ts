@@ -13,7 +13,7 @@ import { REDLINE, speedProfile, type DriveInput } from './car';
 import { buildTrack, DS, gapTo, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
-import { approach, behindWinner, callPit, classification, createSession, MARKS, POINTS, putOnTrack, resetPlayer, revsOf, rivalLap, sectorShares, specFor, takenOn, tickSession, timeGap, TRACE_STEP, type Entry, type Mode, type Racer, type RaceEvent, type Session, wonBy } from './race';
+import { behindWinner, brakeFor, callPit, calls as brakeNow, classification, createSession, MARKS, nextLap, outcome, POINTS, putOnTrack, resetPlayer, revsOf, rivalLap, sectorShares, specFor, takenOn, tickSession, timeGap, TRACE_STEP, type Entry, type Mode, type Racer, type RaceEvent, type Session, wonBy } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
 import { circuitOf, driverById, entriesOf, harder, newCareer, nextSeason, recordRound, seasonOver, standings, type Career } from './season';
 import { composeInput, KEYS, padSteer, type Pad, type Touch } from './input';
@@ -21,7 +21,7 @@ import { pitRadio } from './stops';
 import { loadAssets, type Assets } from './gl/assets';
 import { createStage, type Stage } from './gl/stage';
 import { VIEWS } from './gl/camera';
-import { BRAKE_AT, createHud, type Aim } from './hud';
+import { createHud, WATCH, type Aim } from './hud';
 import { createRaceSound } from './sound';
 import { createSoundtrack } from './soundtrack';
 import { fill, h, lapTime, svg } from './dom';
@@ -29,7 +29,7 @@ import * as screens from './screens';
 import { medalFor, MEDALS, medalTimes, TRIAL_TEAM, type Medal } from './medals';
 import { lapClock } from './pace';
 import { skipped } from './frames';
-import { awardMedal, bank, bestFinishes, bestLaps, forgetLevel, loadCareer, loadForm, loadGhost, loadSettings, lowerLevel, medals, offerFinish, offerLap, saveCareer, saveForm, saveSettings, usualLevel } from './records';
+import { awardMedal, bank, bestFinishes, bestLaps, bestStops, forgetLevel, loadCareer, loadForm, loadGhost, loadSettings, lowerLevel, medals, offerFinish, offerLap, offerStop, saveCareer, saveForm, saveSettings, usualLevel } from './records';
 import { drivenGap, nextPace } from './form';
 import { rains, wetRound } from './weather';
 import type { Strings } from './strings';
@@ -76,6 +76,8 @@ const SETTLE = 0.8;
 const HOLD = 0.68;
 /** Starts for which the revs are explained. */
 const TAUGHT = 4;
+/** And pit stops before the same goes for those. */
+const TAUGHT_BOX = 3;
 /** Milliseconds out of sight before a tab gives its memory back. */
 const NAP = 120000;
 /** Seconds of the opening shot. */
@@ -224,7 +226,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     root.classList.toggle('gp-pad', what === 'pad');
     // What is left to the thumbs, the automatic throttle above all, is theirs only while they drive.
     touch.active = what === 'touch';
-    hud.keys({ keys: T.space, pad: 'B', touch: '' }[what], { keys: 'T', pad: '\u2191', touch: '' }[what]);
+    hud.keys({ keys: T.space, pad: 'B', touch: '' }[what], { keys: 'T', pad: '\u2191', touch: '' }[what], gasKey());
   }
   const gasKey = (): string => (hands === 'keys' ? '\u2191' : hands === 'pad' ? 'RT' : T.btnGas);
   const keyFor = (a: 'boost' | 'pit'): string => (hands === 'keys' ? (a === 'boost' ? T.space : 'T') : hands === 'pad' ? (a === 'boost' ? 'B' : '\u2191') : a === 'boost' ? T.btnBoost : T.btnPit);
@@ -233,8 +235,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const me = run.s.cars[run.s.player];
     const was = me.boxing;
     const now = callPit(run.s);
-    if (now !== was) hud.say(now ? T.boxing : T.off, 'good', 1.4);
+    if (now) hud.say(nextLap(run.s) ? T.boxingNext : T.boxingNow, 'good', 1.6, 'call');
     else if (me.pit) hud.say(T.inPits, '', 1.4);
+    // It was neither on nor taken: there is no lap left to stop on.
+    else hud.say(was ? T.stayOut : T.tooLate, '', 1.6, 'call');
   }
 
   /** What one press does, once, whichever device it came from. */
@@ -528,6 +532,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     calls = 22;
     radio = s.wear && kind !== 'demo' ? pitRadio(s.laps) : null;
     spins = 0;
+    carded = 0;
+    waiting = [];
+    quiet = 0;
+    racing = null;
     told = s.cars[s.player].position;
     tell = 0;
     stage!.rig.view = settings.view;
@@ -549,7 +557,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
     show(null);
     hud.bind(s, run.rival, goal, {
-      title: mode === 'quali' ? T.quali : T.trial, aims: aims(run), tip: settings.starts < TAUGHT, duel: kind === 'season' ? career!.duel : 0
+      title: mode === 'quali' ? T.quali : T.trial, aims: aims(run), tip: settings.starts < TAUGHT, box: settings.stops < TAUGHT_BOX, duel: kind === 'season' ? career!.duel : 0
     });
     if (heard) music.play('race');
     if (mode !== 'race') hud.say(CIRCUITS[id].name, 'big', 2.2);
@@ -640,11 +648,13 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         // The first lap of a race is always the fastest so far, and at the flag there is better to say.
         else if (s.mode !== 'race' || (e.best && me.lap > 1 && !me.finished)) lapDone(e.time);
         if (s.mode === 'race' && me.lap + 1 === s.laps) {
-          hud.say(T.lastLap, 'good', 3.2);
+          later(() => hud.say(T.lastLap, 'good', 3.2));
           const them = s.cars.findIndex(c => c.entry.driver.id === rival);
           if (them >= 0) {
             const ahead = s.cars[them].dist > me.dist;
-            hud.say(fill(ahead ? T.rivalAhead : T.rivalBehind, { name: surname(s.cars[them].entry), gap: (ahead ? timeGap(s, them, s.player) : timeGap(s, s.player, them)).toFixed(1) }), ahead ? 'bad' : '', 3.2);
+            const words = fill(ahead ? T.rivalAhead : T.rivalBehind, { name: surname(s.cars[them].entry), gap: (ahead ? timeGap(s, them, s.player) : timeGap(s, s.player, them)).toFixed(1) });
+            // By the time a stop is over that gap is an old one.
+            if (!busy()) hud.say(words, ahead ? 'bad' : '', 3.2);
           }
         }
         break;
@@ -688,7 +698,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         break;
       case 'pass': {
         const foe = s.cars[e.car].entry.driver.id === rival;
-        if (foe) {
+        if (foe && !busy()) {
           hud.say(fill(e.gained ? T.beatRival : T.lostRival, { name: name(e.car) }), e.gained ? 'good' : 'bad', 2, 'place');
           if (e.gained) sound.chime(true);
           told = me.position;
@@ -718,17 +728,24 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       }
       case 'pit':
         if (e.car !== s.player) break;
-        if (e.phase === 'in') hud.say(me.boxing ? T.pitMark : T.inPits, '', 1.8);
+        hinted = '';
+        if (e.phase === 'in' && settings.stops < TAUGHT_BOX) hud.say(me.boxing ? T.pitMark : T.inPits, '', 1.8);
         if (e.phase === 'go') {
           calls = 22;
-          if (e.grade === 'perfect') sound.chime(true);
-          // With no foot on it at all it is not the revs that want explaining.
-          const asleep = e.grade === 'slow' && revsOf(me) < 0.15;
-          hud.say(asleep ? fill(T.pitGas, { key: gasKey() }) : e.grade === 'slow' ? T.slowStart : e.grade === 'wild' ? T.wildStart : e.grade ? T.perfectStart : T.pitGo, asleep || !e.grade || e.grade === 'perfect' ? 'good' : 'bad', 1.6);
-          rumble(e.grade === 'perfect' ? 0.9 : 0.5, 300);
-        } else if (e.phase === 'stop' && Math.abs(me.pit!.off) <= MARKS.perfect) {
+          release(s, e.grade);
+        } else if (e.phase === 'stop' && me.pit!.gain) {
           sound.chime(true);
+          rumble(0.4, 120);
         }
+        break;
+      case 'speeding':
+        hud.say(fill(T.fined, { s: e.cost.toFixed(1) }), 'bad', 1.8);
+        rumble(0.5, 200);
+        break;
+      case 'away':
+        hud.say(T.away, 'good', 1.2);
+        sound.chime(true);
+        rumble(0.7, 260);
         break;
       case 'merge':
         hud.say(fill(T.comingBy, { name: name(e.car) }), 'bad', 1.8, 'traffic');
@@ -739,7 +756,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         if (e.force > 0.55) hud.say(T.splash, 'bad', 0.9);
         break;
       case 'missedPit':
-        hud.say(T.missedPit, 'bad', 1.8);
+        hud.say(e.again ? T.missedPit : T.tooLate, 'bad', 2, 'call');
         break;
       case 'spun':
         // Twice in a race is enough to be told there is help.
@@ -755,18 +772,102 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   /** Where a lap this far through would stand on the grid. */
   const placed = (r: Run, time: number, share: number): number => 1 + r.field.filter(q => q.time * share < time).length;
 
-  /** Metres short of the marks a car would stop at each beep of the count to the brakes: three, evenly, and the last one means now. */
-  const COUNT = [-22, -16, -10, BRAKE_AT];
+  // ---- the pits ----
+  /** Whether the pits have all of the player's attention, so that nothing else is to be said across them. */
+  const busy = (): boolean => {
+    const p = run?.s.cars[run.s.player].pit;
+    return Boolean(p && (p.phase !== 'out' || clock < carded || racing));
+  };
+  /** Until when the watch is up, and what has to wait for that. */
+  let carded = 0;
+  let waiting: (() => void)[] = [];
+  let quiet = 0;
+  /** Says it now, or as soon as the stop is over. */
+  function later(tellIt: () => void): void {
+    if (busy()) waiting = [...waiting.slice(-1), tellIt];
+    else tellIt();
+  }
+  let hinted = '';
+  let racing: ReturnType<typeof outcome> = null;
+  /** The board goes up: the watch, how the car was stopped, how it left, and what all that is worth. */
+  function release(s: Session, grade: string | undefined): void {
+    const me = s.cars[s.player];
+    const p = me.pit!;
+    const time = Math.round(p.clock! * 100) / 100;
+    const well = !p.given;
+    settings.stops++;
+    saveSettings(settings);
+    // With no foot on it at all it is not the revs that want explaining.
+    if (grade === 'slow' && revsOf(me) < 0.15) hud.say(fill(T.pitGas, { key: gasKey() }), 'good', 1.6);
+    const clean = p.jobs.length === 1;
+    const theirs = s.cars.reduce((a, c, k) => (k !== s.player && c.quickest && (a < 0 || c.quickest < s.cars[a].quickest) ? k : a), -1);
+    const had = bestStops()[run!.id];
+    const best = clean && well ? offerStop(run!.id, time) : null;
+    const field = clean && theirs >= 0 && time < s.cars[theirs].quickest;
+    const off = Math.abs(p.off);
+    hud.told({
+      time, kind: best || p.gain ? 'good' : p.late > 0.05 ? 'bad' : '',
+      stop: p.given ? '' : p.gain ? T.perfectStop : off <= MARKS.good ? T.goodStop : fill(p.off > 0 ? T.stopLong : T.stopShort, { m: off.toFixed(1) }),
+      away: grade === 'perfect' ? T.goodAway : grade === 'slow' ? T.poorAway : grade === 'wild' ? T.wildAway : '',
+      news: best === 'ever' ? T.stopEver : best ? T.stopHere : field ? T.stopField : !clean ? '' : had && had < time ? fill(T.stopYours, { s: had.toFixed(2) }) : theirs >= 0 ? fill(T.stopTheirs, { name: s.cars[theirs].entry.driver.short, s: s.cars[theirs].quickest.toFixed(2) }) : ''
+    });
+    carded = clock + WATCH;
+    if (best || field) {
+      sound.cheer(0.8);
+      sound.chime(true);
+    } else if (grade === 'perfect') sound.chime(true);
+    rumble(grade === 'perfect' ? 0.9 : 0.5, 300);
+  }
+  /** What there is to say on the way in and out, a word at a time. */
+  function guide(s: Session): void {
+    const me = s.cars[s.player];
+    const p = me.pit;
+    const say = (what: string, text: string, kind: 'good' | 'bad' | '', last: number): void => {
+      if (hinted !== what) hud.say(text, kind, last, 'crew');
+      hinted = what;
+    };
+    if (p?.phase === 'in' && takenOn(p)) say('taken', fill(T.taken, { key: gasKey() }), '', 3.5);
+    else if (p?.phase === 'in' && me.boxing && (p.idle ?? 0) > 2) say('idle', fill(T.idle, { key: gasKey() }), 'bad', 2.4);
+    else if (p?.phase === 'out' && clock > carded && settings.stops < TAUGHT_BOX && me.boost > 0.3 && !p.free) say('away', fill(T.awayTip, { key: keyFor('boost') }), '', 2);
+    else if (p && me.vx > 5) hinted = hinted === 'away' ? hinted : '';
+    // How the race for the road at the end of it came out, once both of them are there.
+    const now = s.phase === 'live' ? outcome(s) : null;
+    if (now) racing = now;
+    else if (racing && !p) {
+      const them = s.cars[racing.car];
+      const first = me.dist > them.dist;
+      if (Math.abs(gapTo(me.place.s, them.place.s, s.track.length)) < 120) hud.say(fill(first ? T.outFirst : T.outAfter, { name: surname(them.entry) }), first ? 'good' : 'bad', 2, 'place');
+      quiet = clock + 1.8;
+      told = me.position;
+      racing = null;
+    }
+    // Once the race is over none of it is news.
+    if (me.finished) waiting = [];
+    if (waiting.length && !busy() && clock > quiet) {
+      waiting.shift()!();
+      quiet = clock + 1.8;
+    }
+  }
+
+  /** Seconds before the brake is due of each beep of the count to it: three, evenly, and the last one means now. */
+  const COUNT = [1.2, 0.8, 0.4, 0];
   let counted = 0;
+  let lined = false;
   /** The way into the box by ear, for whoever is looking at the crew. */
   function countIn(s: Session): void {
-    const way = approach(s);
-    if (!way || way.by >= 0 || s.autoBrake || s.thumbs || takenOn(s.cars[s.player].pit)) {
+    const way = brakeFor(s);
+    const me = s.cars[s.player];
+    root.classList.toggle('gp-now', brakeNow(s, way));
+    root.classList.toggle('gp-revs', me.pit?.phase === 'stop' && !s.thumbs && me.pit.left < 2.5 && revsOf(me) < 0.15);
+    if (!way || way.by >= 0 || takenOn(me.pit)) {
       counted = 0;
       return;
     }
-    const n = COUNT.filter(m => way.rest > m).length;
-    if (n > counted && s.cars[s.player].vx > 3 && (n < COUNT.length || s.cars[s.player].brake < 0.1)) sound.beep(n === COUNT.length);
+    if (way.line !== lined) counted = 0;
+    lined = way.line;
+    const n = COUNT.filter(m => way.due <= m).length;
+    // Whoever is braking already has no more use for it.
+    if (n > counted && me.vx > 3 && me.foot < 0.1 && me.pit!.tapped === undefined) sound.beep(n === COUNT.length);
     counted = Math.max(counted, n);
   }
 
@@ -779,7 +880,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       saveSettings(settings);
     }
     boosting = me.boosting;
-    if (tell && clock > tell) {
+    guide(s);
+    if (tell && clock > tell && !busy()) {
       tell = 0;
       if (me.position !== told && s.phase === 'live') {
         const up = me.position < told;
@@ -791,11 +893,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const word = s.phase === 'live' && radio?.(s, run!.rival);
     const mine = word && word.car === s.player;
     // A broken car is called in for that, and not told in the same breath that there is no hurry.
-    if (word && !(mine && wantsPit(me.health))) hud.say(fill(T[word.say], { key: keyFor('pit'), name: surname(s.cars[word.car].entry) }), word.tone, 3.4, mine ? 'crew' : '');
+    if (word && !(mine && wantsPit(me.health))) later(() => hud.say(fill(T[word.say], { key: keyFor('pit'), name: surname(s.cars[word.car].entry) }), word.tone, 3.4, mine ? 'crew' : ''));
     if (s.phase !== 'live' || me.pit) return;
     // Which side to be on, in time to get there.
     const togo = laneOf(s.track).off - fromLine(s.track, me.place.s);
-    const near = me.boxing && togo > 0 && togo < Math.max(170, me.vx * 4);
+    const near = me.boxing && !nextLap(s) && togo > 0 && togo < Math.max(170, me.vx * 4);
     if (near && !shown) hud.say(pitSide(s.track) < 0 ? T.pitLeft : T.pitRight, 'good', 3);
     shown = near;
     if (clock < nag) return;
@@ -813,7 +915,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const r = run!;
     const mine = r.kind !== 'trial' ? null : r.s.bestTrace;
     if (r.kind !== 'trial') {
-      if (r.s.mode === 'race') hud.say(`${T.fastest} ${lapTime(time)}`, '', 1.8);
+      if (r.s.mode === 'race') later(() => hud.say(`${T.fastest} ${lapTime(time)}`, '', 1.8));
       return;
     }
     const medal = medalFor(r.medals!, time);
@@ -867,6 +969,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const place = rows.findIndex(q => q.id === PLAYER.id) + 1;
     offerFinish(r.id, place);
     bank(POINTS[place - 1] ?? 0);
+    // Whose crew was quickest, for tyres and nothing else, and where that leaves the player's.
+    const own = s.cars[s.player].quickest;
+    const crews = s.cars.filter(c => c.quickest).sort((a, b) => a.quickest - b.quickest);
+    const stops: [string, string][] = own ? [[T.bestStop, `${own.toFixed(2)} s${crews.length > 1 ? ` \u00b7 P${crews.findIndex(c => c.entry.player) + 1}` : ''}`], ...(crews[0].entry.player ? [] : [[T.fieldStop, `${crews[0].quickest.toFixed(2)} s \u00b7 ${crews[0].entry.driver.short}`] as [string, string]])] : [];
     const films: ((next: () => void) => void)[] = [];
     if (place <= 3) films.push(next => podium(r, order.slice(0, 3), next));
     let after: () => void;
@@ -878,9 +984,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const seat = result.seat;
       if (seat?.up) films.push(next => newSeat(r, c, seat.from, seat.to, next));
       const scored = rows.map((q, k) => ({ ...q, value: result.points[k].gained ? `${q.value}   +${result.points[k].gained}` : q.value }));
-      after = () => show(screens.results(T, r.id, scored, rival, result, c, [screens.button(T.next, season, 'main'), screens.button(T.toMenu, () => void home(), 'back')]));
+      after = () => show(screens.results(T, r.id, scored, rival, result, c, [screens.button(T.next, season, 'main'), screens.button(T.toMenu, () => void home(), 'back')], stops));
       bank(c.points[PLAYER.id] ?? 0);
-    } else after = () => show(screens.results(T, r.id, rows, null, null, null, [screens.button(T.again, r.again, place === 1 ? '' : 'main'), screens.button(T.toCircuits, pickCircuit, place === 1 ? 'main' : ''), screens.button(T.toMenu, () => void home(), 'back')]));
+    } else after = () => show(screens.results(T, r.id, rows, null, null, null, [screens.button(T.again, r.again, place === 1 ? '' : 'main'), screens.button(T.toCircuits, pickCircuit, place === 1 ? 'main' : ''), screens.button(T.toMenu, () => void home(), 'back')], stops));
     const roll = (): void => {
       const film = films.shift();
       if (film) return film(roll);
@@ -1099,7 +1205,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
   function pickCircuit(): void {
     const rain = (id: CircuitId): number => ({ auto: CIRCUITS[id].rain, wet: 1, dry: 0 })[settings.weather];
-    show(screens.circuits(T, `${T.single} \u00B7 ${TEAMS[carTeam].name}`, { best: bestLaps(), finish: bestFinishes(), won: {}, rain, times: null }, looked, id => (looked = id), id => single(id), pickSingle,
+    show(screens.circuits(T, `${T.single} \u00B7 ${TEAMS[carTeam].name}`, { best: bestLaps(), stops: bestStops(), finish: bestFinishes(), won: {}, rain, times: null }, looked, id => (looked = id), id => single(id), pickSingle,
       again => screens.raceOptions(T, settings, () => (saveSettings(settings), again()))));
   }
   function single(id: CircuitId, luck = Math.random()): void {
@@ -1266,7 +1372,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     flash = Math.max(0, flash - dt * 1.6);
     fade = Math.min(1, fade + dt * 2.5);
     // At the box the gauge hangs where the mirror does.
-    const mirror = settings.rear && me.pit?.phase !== 'stop' && !approach(s);
+    const mirror = settings.rear && me.pit?.phase !== 'stop' && !brakeFor(s) && clock >= carded;
     stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done', rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade, blur, rear: mirror && run.intro <= 0 && s.phase !== 'done' && !demoing, shine: settings.shine });
     root.classList.toggle('gp-rear', mirror && !hud.el.hidden);
     root.classList.toggle('gp-served', me.pit?.phase === 'stop');

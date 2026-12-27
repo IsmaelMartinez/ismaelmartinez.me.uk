@@ -219,14 +219,14 @@ const wild = (seed: number, most = 1.2): Feet => {
     return now;
   };
 };
-/** What the crew lose getting to a car that is so far past its marks, or short of them, s. */
-const owed = (off: number): number => 1.8 * clamp((Math.abs(off) - 0.8) / ((off > 0 ? 1.5 : 2.6) - 0.8), 0, 1);
+/** What the crew lose getting to a car that is so far past its marks, or short of them, s; or gain, right on them. */
+const owed = (off: number): number => 1.8 * clamp((Math.abs(off) - 0.8) / ((off > 0 ? 1.5 : 2.6) - 0.8), 0, 1) - (Math.abs(off) <= 0.35 ? 0.5 - (0.3 * Math.abs(off)) / 0.35 : 0);
 
 describe('stopping at the marks', () => {
   it.each(['monaco', 'silverstone', 'kyalami', 'montreal'] as const)('is served where the car rests at %s, and pays for how far off that is', id => {
     const seen: Stop[] = [];
     // By turns at the last box and at the first, so that one is after the line and the other before it.
-    for (const wet of [false, true]) (wet ? [1, 4, 6, 8, 11, 14] : [1, 4, 6, 7, 9, 10]).forEach((metres, k) => {
+    for (const wet of [false, true]) (wet ? [1, 4, 6, 8, 12, 15] : [1, 5, 7, 8, 14, 17]).forEach((metres, k) => {
       const r = stop(arriving(id, wet, { team: TEAM_IDS[k % 2 ? 7 : 0] }), brakesAt(metres), 40);
       if (r) seen.push(r);
     });
@@ -238,7 +238,7 @@ describe('stopping at the marks', () => {
       expect(r.rest).toBeGreaterThan(-2.65);
       expect(r.held).toBe(0);
       if (Math.abs(r.rest) < 0.78) expect(lost(r)).toBeLessThan(0.03);
-      expect(Math.abs(lost(r) - owed(r.rest))).toBeLessThan(0.2);
+      expect(Math.abs(lost(r) - owed(r.told))).toBeLessThan(0.03);
     }
     // Perfect, merely good, too long and too short all have to have happened for that to mean anything.
     const some = (from: number, to: number): boolean => seen.some(r => r.rest >= from && r.rest <= to);
@@ -258,7 +258,7 @@ describe('stopping at the marks', () => {
   it('waits for a car that stopped far too short, and serves it once it has come on', () => {
     const s = arriving('silverstone');
     const c = s.cars[0];
-    const early = brakesAt(12);
+    const early = brakesAt(26);
     play(s, q => hands(q, early), () => Boolean(c.pit) && togo(s, c) < 30 && c.vx < 0.05, 60);
     expect(togo(s, c)).toBeGreaterThan(2.7);
     expect(play(s, () => ({ steer: 0, throttle: 0, brake: 1, boost: false }), e => says(e, 'stop'), 3).took).toBeNull();
@@ -331,9 +331,11 @@ describe('the work', () => {
 
   it.each<Part[][]>([[[]], [['frontWing']], [['rearWing']], [['rl']], [['engine']], [['frontWing', 'fr']], [['frontWing', 'rearWing', 'fl', 'rr', 'engine']]])('takes as long as the longest job with %j gone, and mends it all at the end', gone => {
     const r = mended(gone);
-    expect(r.stood).toBeCloseTo(r.longest, 1);
+    // And a little less, for a car right on its marks.
+    expect(r.stood).toBeGreaterThan(r.longest - 0.51);
+    expect(r.stood).toBeLessThan(r.longest - 0.19);
     // By a watch, and not by what the game says of itself: nobody is to sit there wondering whether anything is being done.
-    const [least, most] = [[4, 5.5], [4.5, 8]][gone.length] ?? [5, 10];
+    const [least, most] = [[3.8, 5], [4.3, 7.5]][gone.length] ?? [4.8, 9.5];
     expect(r.stood).toBeGreaterThan(least);
     expect(r.stood).toBeLessThan(most);
     if (!gone.length) return;
@@ -630,8 +632,8 @@ describe('a race in which everybody stops', () => {
     expect(went.size).toBe(n);
     expect(busiest).toBeGreaterThan(8);
     expect(worst).toBeLessThan(0.3);
-    // Tyres are all there is to do, and nobody stops worse than the crew can put up with.
-    expect(Math.min(...served)).toBeGreaterThan(4.3);
+    // Tyres are all there is to do, nobody stops worse than the crew can put up with, and a perfect stop saves half a second at the most.
+    expect(Math.min(...served)).toBeGreaterThan(3.88);
     expect(Math.max(...served)).toBeLessThan(6.3);
     // The longest anyone can be made to stand is behind a team-mate: 4.4 s of tyres, 1.8 s for stopping badly, ten cars going
     // by at 0.7 s each before the board goes up, and a second to clear the box.

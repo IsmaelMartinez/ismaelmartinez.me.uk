@@ -5,7 +5,7 @@
  */
 import { DS, gapTo, wrap } from '../../src/games/grandprix/track';
 import { lateralGrip, speedProfile, type DriveInput } from '../../src/games/grandprix/car';
-import { approach, LAUNCH, revsOf, type Session } from '../../src/games/grandprix/race';
+import { approach, LAUNCH, nextLap, revsOf, type Session } from '../../src/games/grandprix/race';
 import { fromLine, laneOf, lanePace, lanePath, pitSide } from '../../src/games/grandprix/pits';
 import { clamp } from '../../src/games/engine/math';
 
@@ -64,7 +64,7 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     // Called in, it goes over to that side of the road and steers itself off it, as a person has to.
     const L = laneOf(t);
     const u = fromLine(t, c.place.s);
-    const calling = (c.boxing && u > L.off - 260 && u < 0) || c.pit;
+    const calling = (c.boxing && !nextLap(s) && u > L.off - 260 && u < 0) || c.pit;
     if (calling && (c.pit || u > L.off - Math.min(40, c.vx * 0.8))) d = pitSide(t) * lanePath(t, clamp(u + look, L.off, L.on));
     const px = t.x[at] - t.tz[at] * d;
     const pz = t.z[at] + t.tx[at] * d;
@@ -96,7 +96,7 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     // To its marks by the same gauge a player has: on the brake when the needle is nearly home, and off it again if that was too soon.
     const mark = approach(s);
     if (mark && mark.togo < 34) {
-      foot = c.vx > 0.05 && mark.rest > (foot ? -0.45 : 0.12);
+      foot = c.vx > 0.05 && (foot ? mark.rest > -0.45 : mark.due <= 0);
       // Behind a team mate who is still in there, there is nothing to do but wait.
       if (mark.by >= 0 && mark.togo < 1.5) return { steer, throttle: 0, brake: 1, boost: false };
       return { steer, throttle: !foot && c.vx < 3 + mark.togo * 0.7 ? 1 : 0, brake: foot ? 1 : 0, boost: false };

@@ -853,7 +853,10 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
           v.head.quaternion.slerp(lean.setFromEuler(tilt), Math.min(1, dt * 7));
           v.head.position.copy(NECK).sub(f.copy(NECK).applyQuaternion(v.head.quaternion));
         }
-        lean.setFromEuler(tilt.set(v.roll + lop, 0, v.pitch + dip));
+        // Let go from its box it squats on its driven wheels and lifts its nose, more than the springs would say, because it is what is looked at.
+        const since = c.pit?.phase === 'out' ? c.pit.gone ?? 9 : 9;
+        const rears = since < 1 ? 0.026 * (clamp(since / 0.12, 0, 1) - clamp((since - 0.4) / 0.6, 0, 1)) : 0;
+        lean.setFromEuler(tilt.set(v.roll + lop, 0, v.pitch + dip + rears));
         for (const o of body.children) {
           if (o.name === 'front' || o.name === 'rear') {
             const w = o.children[0] as THREE.Mesh;

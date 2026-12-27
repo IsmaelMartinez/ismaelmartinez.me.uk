@@ -3,6 +3,7 @@
  * number and a role, so the same people turn up for work every weekend.
  */
 import { TEAM_IDS, type Driver, type TeamId } from '../teams';
+import { VISOR } from '../change';
 import type { P3 } from './figure';
 
 export interface Look {
@@ -90,7 +91,8 @@ export function lookOf(team: TeamId | null, i: number, role: Role): Look {
     tache: chin > 0.7 && chin < 0.88 ? 1 : 0,
     hair: OLD.includes(face) ? GREY : dark ? BLACK : HAIR[Math.floor(lot(k, 4) * HAIR.length)],
     cups: on.includes('headset') ? CUPS[2] : CUPS[(t + (lot(k, 5) < 0.3 ? 2 : 0)) % CUPS.length],
-    gloves: role === 'crew' && lot(k, 6) < 0.6 ? GLOVES[Math.floor(lot(k, 7) * GLOVES.length)] : undefined,
+    // Whoever wipes the visor has them on: from the seat there is nothing else to be seen.
+    gloves: role === 'crew' && (i === VISOR || lot(k, 6) < 0.6) ? GLOVES[Math.floor(lot(k, 7) * GLOVES.length)] : undefined,
     shirt: role === 'staff',
     slacks: SLACKS[t % SLACKS.length],
     shoes: role !== 'crew' && lot(k, 10) < 0.35 ? [0.36, 0.36, 0.35] : undefined,

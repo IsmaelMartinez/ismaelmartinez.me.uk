@@ -284,7 +284,7 @@ class Heads:
                 col = col * (1 - inside) + ir * (1.25 - 0.8 * ring) * inside; col *= (1 - ease(0.0024, 0.0019, off) * 0.96)[:, None]; col *= (0.42 + 0.58 * ease(0, 0.0045, lid[w]))[:, None]
                 spark = ease(0.0011, 0.0006, np.hypot((d[:, 0] - aim[0]) * R - 0.0021, (d[:, 1] - aim[1]) * R - 0.0022))[:, None]; c[w] = col * (1 - spark) + 0.8 * spark
             cheek = ~ball & (hair < -0.015) & (beard < 0.05) & (np.abs(p[:, 0]) < 0.07) & (flat[:, 1] < self.eyes[0][1] - 0.02) & (p[:, 2] > self.middle[2]); self.tone.append(c[cheek].mean(0)); self.cells.append(np.stack([fill(c[:, k]) for k in range(3)], -1))
-        self.lips = float(self.eyes[0][1] - 0.0715)
+        self.lips = float(self.eyes[0][1] - 0.0662)      # where they meet, on the average head: gl/figure.ts opens the mouth along it
 
     # ---- hair, and what is worn on it ------------------------------------------------------
     def grow(self, f, p):
@@ -383,9 +383,17 @@ class Heads:
     def edge_at(row, a):
         n = len(row); k = (a / (2 * math.pi) * n) % n; i = int(k); return np.array(row[i]) * (1 - k + i) + np.array(row[(i + 1) % n]) * (k - i)
 
+    def level(self, p, mean):
+        """One whose shape has sunk him into his collar is stood up again, his eyes level with everybody's."""
+        low = float(mean[self.ball][:, 1].mean() - p[self.ball][:, 1].mean())
+        if abs(low) > 0.01:
+            # And his neck is everybody's as far up as his collar goes, or it comes out over it.
+            p = p + [0, low, 0]; own = ease(self.neck[1] - 0.005, self.neck[1] + 0.06, mean[:, 1])[:, None]; p = mean + (p - mean) * own
+        return p
+
     def build(self):
         """Corners the game can draw. Skin first; what is worn carries a number that says what it is (figure.ts knows them)."""
-        self.paint(); mean = self.at(self.mean); P = [self.at(V) for V in self.V]; N = [normals(p, self.tris) for p in P]; seen, src, uv, index = {}, [], [], []
+        self.paint(); mean = self.at(self.mean); P = [self.level(self.at(V), mean) for V in self.V]; N = [normals(p, self.tris) for p in P]; seen, src, uv, index = {}, [], [], []
         for t, tri in enumerate(self.tris):
             for k in range(3):
                 key = (int(tri[k]), round(float(self.uv[t, k, 0]) * 2048), round(float(self.uv[t, k, 1]) * 2048))

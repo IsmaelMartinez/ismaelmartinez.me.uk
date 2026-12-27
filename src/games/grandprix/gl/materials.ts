@@ -75,17 +75,29 @@ const IN_PITS = /* glsl */ `
     float sunk = 0.0;
     if (slabbed > 0.0) {
       vec2 slab = vec2(floor((x + 4.6) / 5.0 + 5.0 * rank), step(10.77, o));
+      #if FLOOR == 1
+      // Tarmac laid in lengths and laid again: paler than the lane's, a tarred seam where two of them meet.
+      float strip2 = (o - 7.9) + 0.05 * (mid - 0.5), run2 = u / 31.0 + 0.4, lay2 = hash(vec2(floor(run2), step(0.0, strip2) + 11.0));
+      vec3 poured = vec3(0.098, 0.094, 0.088) * slabTint * (0.60 + 0.52 * fine + 0.44 * (mid - 0.5) + 0.5 * (wide - 0.5)) * (0.82 + 0.4 * lay2);
+      float tarred = max(1.0 - smoothstep(0.035, 0.06 + po, abs(strip2)), 1.0 - smoothstep(0.035, 0.06 + pu, abs((fract(run2) - 0.5) * 31.0)));
+      poured *= 1.0 - 0.55 * tarred * min(1.0, 0.06 / max(pu, po)) * smoothstep(0.32, 0.5, mid + 0.2 * fine);
+      #elif FLOOR == 2
+      // Concrete brushed across while it was wet, in long pours.
+      float brush = texture2D(detail, vec2(u * 0.9, o * 0.035)).r;
+      vec3 poured = vec3(0.172, 0.166, 0.156) * slabTint * (0.62 + 0.24 * fine + 0.26 * brush + 0.30 * (mid - 0.5) + 0.34 * (wide - 0.5)) * (1.0 + 0.16 * (hash(vec2(floor((x + 4.6) / 5.0 + 5.0 * rank), 3.0)) - 0.5));
+      #else
       vec3 poured = vec3(0.176, 0.168, 0.153) * slabTint * (0.66 + 0.40 * fine + 0.36 * (mid - 0.5) + 0.44 * (wide - 0.5)) * (1.0 + 0.24 * (hash(slab + 0.5) - 0.5));
+      #endif
       // Clouded by years of whatever has been spilt on it and washed about.
       poured *= 1.0 - 0.26 * smoothstep(0.46, 0.66, mid * 0.55 + wide * 0.45) - 0.14 * smoothstep(0.52, 0.60, texture2D(detail, vW.zx * 0.19).r);
       // Somebody dug here and closed it with tar.
       float dig = u / 19.0 + 0.3, digId = floor(dig), digLot = hash(vec2(digId, 6.0));
       vec2 hole = abs(vec2((dig - digId - 0.5) * 19.0 + (digLot - 0.5) * 6.0, o - ${f1(BOX)} - 2.6 * (hash(vec2(digId, 2.0)) - 0.5))) - vec2(1.0 + 1.5 * hash(vec2(digId, 3.0)), 0.45 + 0.5 * hash(vec2(digId, 8.0)));
       float rim = max(hole.x, hole.y) + 0.05 * (mid - 0.5), rimPx = max(pu, po);
-      poured = mix(poured, tar * 1.12, step(digLot, 0.6) * (1.0 - smoothstep(-rimPx, rimPx, rim)));
-      poured *= 1.0 - 0.5 * step(digLot, 0.6) * (1.0 - smoothstep(0.02, 0.035 + rimPx, abs(rim))) * min(1.0, 0.05 / rimPx);
+      poured = mix(poured, tar * 1.12, step(digLot, DUG) * (1.0 - smoothstep(-rimPx, rimPx, rim)));
+      poured *= 1.0 - 0.5 * step(digLot, DUG) * (1.0 - smoothstep(0.02, 0.035 + rimPx, abs(rim))) * min(1.0, 0.05 / rimPx);
       // A corner has gone here and there, and dirt sits along the joints.
-      poured *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.5, JOINT)) * smoothstep(0.42, 0.62, mid);
+      poured *= 1.0 - 0.18 * JOINTED * (1.0 - smoothstep(0.0, 0.5, JOINT)) * smoothstep(0.42, 0.62, mid);
       // The drain between the boxes and the garages, dished.
       float dish = abs(o - 10.77);
       sunk = 1.0 - smoothstep(0.13, 0.17 + po, dish);
@@ -93,6 +105,10 @@ const IN_PITS = /* glsl */ `
       poured = mix(poured, vec3(0.045, 0.043, 0.042) * 0.85, sunk * bar(mod(x + 5.6, 12.5), 0.0, 0.6, pu));
       // What is swept out of the garages stays along their foot.
       poured *= 1.0 - 0.34 * smoothstep(11.5, 12.4, o) * (0.5 + mid);
+      #if FLOOR == 2
+      // The band along the doors that nobody but the team goes over.
+      poured = mix(poured, band_ * (0.7 + 0.5 * fine), bar(o, 11.28, 11.62, po) * (0.45 + 0.4 * smoothstep(0.34, 0.6, mid)));
+      #endif
       tar = mix(tar, poured, slabbed);
     }
     // In to the box ahead and out from the one behind, by the same bend as the cars take (laneOffset).
@@ -120,7 +136,7 @@ const IN_PITS = /* glsl */ `
       float since = x + 1.72 - 0.5 * float(q) - (left_ + over_ > 0.0 ? 0.35 * lot : 0.35 * lot2) + 1.5 * ragged_;
       spun = max(spun, (q == 0 ? 1.0 : 0.62) * smoothstep(0.0, 0.8, since) * (1.0 - smoothstep(far_ * 0.45, far_, x)) * wheels(left_ + over_, (tw + 0.03) * (0.68 + 0.32 * smoothstep(0.0, 1.6, since))));
     }
-    used = clamp(many * 1.45 + spun * (0.72 + 0.5 * strip_), 0.0, 0.96);
+    used = clamp(many * 1.45 + spun * (0.46 + 0.5 * strip_), 0.0, 0.86);
     tar = mix(tar, vec3(0.020, 0.020, 0.021) * (0.7 + 0.6 * fine), used * 0.94);
     // Under the engine, where it stands and drips, and spots of it about.
     vec2 spill = vec2(x + 0.75 + 0.5 * (lot - 0.5), z + 0.3 * (lot2 - 0.5));
@@ -128,6 +144,14 @@ const IN_PITS = /* glsl */ `
     float film = 0.75 * (1.0 - smoothstep(0.45, 1.05, pan));
     film = max(film, 0.6 * smoothstep(0.60, 0.68, texture2D(detail, vW.xz * 0.55 + rank * 0.37).b) * (1.0 - smoothstep(0.8, 3.4, length(vec2(x + 0.4, z * 1.2)))));
     tar *= 1.0 - 0.62 * film;
+    // What the tubes in a garage throw out of its door, one warm pool to a bay and dark between two of them.
+    float bay = (${f1(boxAt(1) + 12.5)} - u) / 12.5 + 0.5, nth = floor(bay);
+    if (nth >= 0.0 && nth <= 15.0) {
+      float out2 = max(0.0, 12.4 - o), across = abs(fract(bay) - 0.5) * 12.5;
+      float spread = 5.0 + 0.10 * out2;
+      float lamp = lampOut[int(nth)] * exp(-out2 * 0.34) * smoothstep(6.6, 9.4, o) * (1.0 - smoothstep(spread - 0.5 - 0.35 * out2, spread + 0.5, across));
+      tar *= 1.0 + lamp * vec3(1.06, 0.98, 0.80);
+    }
 `;
 /** Metres to the nearest joint between two slabs. */
 const JOINT = '((0.5 - abs(fract((x + 4.6) / 5.0) - 0.5)) * 5.0)';
@@ -158,12 +182,17 @@ const PAINTED = /* glsl */ `
     float isPaint = max(line, ink);
 `;
 
+/** How much brighter the ground is right under an open garage: nothing to be seen of it by day, and far more than the sky's when it is getting dark. */
+export const lampOutOf = (def: Pick<CircuitDef, 'sky' | 'wet'>): number => (def.wet ? 0.9 : { day: 0, gold: 0.3, soft: 0.35, rain: 0.9, dusk: 1.7 }[def.sky]);
+
 export interface Surfaces {
   road: THREE.Material;
   /** The lane and the boxes, between `LAID.from` and `LAID.to`. */
   pits: THREE.Material;
-  /** Paints the sheet that `pits` reads, from the shapes it is laid on: their places tell the pattern where in the world it is. Done with, they are let go of. */
-  paintPits(renderer: THREE.WebGLRenderer, parts: THREE.BufferGeometry[]): void;
+  /** Paints the sheet that `pits` reads, from the shapes it is laid on: their places tell the pattern where in the world it is. `open` says of a garage by its middle whether light comes out of its door. Done with, they are let go of. */
+  paintPits(renderer: THREE.WebGLRenderer, parts: THREE.BufferGeometry[], open?: (u: number) => boolean): void;
+  /** Once that sheet has been fetched back and is ready to be read: nothing is shown before. */
+  laid(): Promise<void>;
   kerb: THREE.Material;
   ground: THREE.Material;
   wall: THREE.Material;
@@ -465,15 +494,22 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     return new THREE.Vector3(...c.toArray().map(v => Math.min(0.62, Math.max(0.012, v * 0.9))));
   });
   const colours = { pitPaint: { value: paints('base') }, pitTrim: { value: paints('second') } };
+  /** What lies before the garages, for the shaders: which of three, how much of a joint its slabs have, and how often it has been dug up. */
+  const floor = { tar: '#define FLOOR 1\n#define JOINTED 0.0\n#define DUG 0.85', brushed: '#define FLOOR 2\n#define JOINTED 0.45\n#define DUG 0.15', slabs: '#define FLOOR 0\n#define JOINTED 1.0\n#define DUG 0.6' }[def.lane.floor ?? 'slabs'];
   const laid: { value: THREE.Texture | null } = { value: null };
+  let laying: Promise<void> = Promise.resolve();
+  let over = false;
   /** What it does with light: how rough it is, or in the rain how deep the water on it. */
   const DRY = '0.90 - 0.20 * rubber - 0.12 * isPaint - 0.28 * used - 0.42 * film';
-  const paintPits: Surfaces['paintPits'] = (renderer, parts) => {
+  const paintPits: Surfaces['paintPits'] = (renderer, parts, open) => {
     const [w, h] = [LAID.wide, lite ? LAID.low : LAID.tall];
     const film = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
+    const band = new THREE.Color(def.lane.board).multiplyScalar(0.8);
+    // Black would not be seen as paint.
+    if (band.r + band.g + band.b < 0.15) band.setRGB(0.3, 0.29, 0.27);
     const look = new THREE.ShaderMaterial({
       name: 'laid', side: THREE.DoubleSide, depthTest: false, depthWrite: false,
-      uniforms: { detail: shared.detail, ...colours, slabTint: { value: new THREE.Vector3(...def.lane.slab) } },
+      uniforms: { detail: shared.detail, ...colours, slabTint: { value: new THREE.Vector3(...def.lane.slab) }, band_: { value: band }, lampOut: { value: Array.from({ length: 16 }, (_, k) => (open?.(boxAt(1) + 12.5 - k * 12.5) ? lampOutOf(def) : 0)) } },
       vertexShader: /* glsl */ `
         attribute vec4 aRoad; attribute vec2 aMore; attribute vec2 aPool; varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool; varying vec3 vW;
         void main() {
@@ -482,12 +518,13 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         }`,
       fragmentShader: /* glsl */ `
         varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool; varying vec3 vW;
-        uniform sampler2D detail; uniform vec3 slabTint; uniform vec3 pitPaint[8]; uniform vec3 pitTrim[8];
+        uniform sampler2D detail; uniform vec3 slabTint; uniform vec3 band_; uniform float lampOut[16]; uniform vec3 pitPaint[8]; uniform vec3 pitTrim[8];
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         ${BAR}
         ${WHEELS}
         #define LANE step(-1.5, vPool.x)
         #define JOINT ${JOINT}
+        ${floor}
         void main() {
           float d = vRoad.y, half_ = vRoad.w;
           // From far enough off that no stone is seen: those are for whoever looks at it to add.
@@ -499,7 +536,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           // Concrete drinks more of it, and what the drain is for stands in the drain.
           pool = max(pool * (1.0 - 0.45 * slabbed), ${wet}.0 * sunk);
           ${lite ? `
-          tar *= 1.0 - slabbed * 0.62 * (1.0 - smoothstep(0.008, 0.016 + pu, JOINT)) * min(1.0, 0.016 / pu);
+          tar *= 1.0 - JOINTED * slabbed * 0.62 * (1.0 - smoothstep(0.008, 0.016 + pu, JOINT)) * min(1.0, 0.016 / pu);
           float gone = used, cloud = 1.0 - smoothstep(0.52, 0.66, mid);
           ${PAINTED}
           tar *= 1.0 - ${wet}.0 * 0.45 * (1.0 - 0.75 * isPaint);
@@ -522,21 +559,24 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     renderer.clear();
     renderer.render(scene, new THREE.Camera());
     // Read back so that it can be packed as the other sheets are, and lies on the card once.
+    // It is asked for and not waited for, or the page would stand still until the card had painted it.
     const px = new Uint8ClampedArray(w * h * 4);
-    renderer.readRenderTargetPixels(film, 0, 0, w, h, px);
+    const read = renderer.readRenderTargetPixelsAsync(film, 0, 0, w, h, px);
     renderer.setRenderTarget(was.target);
     renderer.setClearColor(was.color, was.alpha);
     renderer.shadowMap.enabled = was.shadow;
-    film.dispose();
     look.dispose();
     for (const g of parts) g.dispose();
-    laid.value?.dispose();
-    const sheet = new THREE.Texture(new ImageData(px, w, h) as unknown as HTMLImageElement);
-    sheet.flipY = false;
-    sheet.minFilter = THREE.LinearMipmapLinearFilter;
-    sheet.anisotropy = lite ? 4 : 8;
-    sheet.needsUpdate = true;
-    laid.value = handed(squash(sheet, 'cover'));
+    laying = read.then(() => {
+      if (over) return;
+      const sheet = new THREE.Texture(new ImageData(px, w, h) as unknown as HTMLImageElement);
+      sheet.flipY = false;
+      sheet.minFilter = THREE.LinearMipmapLinearFilter;
+      sheet.anisotropy = lite ? 4 : 8;
+      sheet.needsUpdate = true;
+      laid.value = handed(squash(sheet, 'cover'));
+      // A card that was taken away meanwhile gives nothing back; the circuit is loaded again then.
+    }, () => {}).finally(() => film.dispose());
   };
   /** The lane and the boxes as they are drawn: off that sheet, with what is only seen from close by laid over it, and at `low` nothing at all. */
   const pits = dress(new THREE.MeshStandardMaterial({ name: 'pits', roughness: 0.85, metalness: 0 }), s => {
@@ -546,7 +586,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace('#include <common>', /* glsl */ `#include <common>
       varying vec4 vRoad; varying vec2 vPool; uniform sampler2D laid; uniform vec3 pitPaint[8]; uniform vec3 pitTrim[8];
       ${BAR}
-      #define JOINT ${JOINT}`)
+      #define JOINT ${JOINT}
+      ${floor}`)
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
@@ -565,7 +606,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float grain = texture2D(detail, vW.xz * 2.3).b;
         tar *= 1.0 + close * (grain - 0.42);
         float slabbed = step(${f1(MIDDLE + LANE_HALF)}, o) * step(-119.0, u) * step(u, 107.0);
-        tar *= 1.0 - slabbed * 0.62 * (1.0 - smoothstep(0.008, 0.016 + pu, JOINT)) * min(1.0, 0.016 / pu);
+        tar *= 1.0 - JOINTED * slabbed * 0.62 * (1.0 - smoothstep(0.008, 0.016 + pu, JOINT)) * min(1.0, 0.016 / pu);
         // A grating over the drain every so often, whose bars are only to be told apart from close by.
         tar *= 1.0 + slabbed * bar(abs(o - 10.77), -1.0, 0.13, po) * bar(mod(x + 5.6, 12.5), 0.0, 0.6, pu) * (1.0 - smoothstep(0.01, 0.04, pu)) * (1.6 * smoothstep(0.25, 0.40, abs(fract(u / 0.075) - 0.5)) - 0.65);
         ${PAINTED}
@@ -1092,8 +1133,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   });
 
   return {
-    road, pits, paintPits, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, dress,
+    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, dress,
     dispose() {
+      over = true;
       for (const m of made) m.dispose();
       laid.value?.dispose();
       map.texture.dispose();

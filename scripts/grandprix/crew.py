@@ -3,7 +3,7 @@ The people in the pits: MakeHuman's body (CC0) dressed twice over by a real clot
 gloves, boots and a full-face helmet and once in a team shirt and trousers with bare arms, and the heads of heads.py.
 Everything is baked down to meshes light enough to draw thirty at a time.
 
-    python3 scripts/grandprix/crew.py [preview.png]      needs Blender as a module (pip install bpy) and scipy
+    python3 scripts/grandprix/crew.py [preview.png]      needs Blender as a module (pip install bpy), scipy and meshoptimizer
 
 Writes assets/crew.bin (geometry, bones and weights, read by gl/figure.ts) and, a pair each of what is where and of
 relief, assets/crew.webp and crew-n.webp for the overalls, staff.webp and staff-n.webp for the shirt, head.webp and
@@ -11,6 +11,8 @@ head-n.webp for the heads, with their faces in faces.webp.
 """
 import gzip, hashlib, json, math, os, sys
 import bpy, bmesh
+import ctypes, meshoptimizer
+from meshoptimizer._loader import lib as meshlib
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 from mathutils import Vector, noise
@@ -35,6 +37,15 @@ for s in 'LR':
         for n in (1, 2, 3):
             for i, much in rig[f'finger{f}-{n}.{s}']: w[i] += much
     w = np.minimum(w, W[:, BONES.index(f'hand.{s}')]); W[:, BONES.index(f'hand.{s}')] -= w; W[:, BONES.index(f'grip.{s}')] = w
+# Which finger a corner is on (0 the thumb) and how many of its joints turn it, so that gl/figure.ts can close each of them by itself.
+DIGIT = np.zeros((len(V), 5))
+for s in 'LR':
+    for f in range(5):
+        for n in (1, 2, 3):
+            for i, much in rig[f'finger{f + 1}-{n}.{s}']: DIGIT[i, f] += n * much
+# Each finger of the left hand, joint by joint to its tip, along the hand, out of its palm and towards its thumb.
+al_ = ends['hand.L'][1] - ends['hand.L'][0]; al_ /= np.linalg.norm(al_); th_ = np.array([0, 0, 1.0]) - al_ * al_[2]; th_ /= np.linalg.norm(th_); own_ = np.stack([al_, np.cross(al_, th_), th_])
+FINGERS = [[[round(float(c), 4) for c in own_ @ (q - ends['hand.L'][0])] for q in [*(start[f'finger{f}-{n}.L'] for n in (1, 2, 3)), end[f'finger{f}-3.L']]] for f in (1, 2, 3, 4, 5)]
 # Round the armpit one bone gives way to the next over a hand's breadth, or cloth tears there when an arm goes up.
 pair = np.array(sorted({(min(a, b), max(a, b)) for f in faces for a, b in zip(f, f[1:] + f[:1])})); near = np.maximum(np.bincount(pair.ravel(), minlength=len(V)), 1)[:, None]
 pit = np.max([np.exp(-(np.linalg.norm(V - ends[f'upper.{s}'][0] - [0, -0.055, 0], axis=1) / 0.1) ** 4) for s in 'LR'], 0)[:, None]
@@ -238,7 +249,7 @@ def collar(name, rows, n=40, split=0.0, lies=False):
     g = G(co(o)); nn = G(normals(o))
     if (nn[:, 1].sum() if lies else (nn[:2 * n, [0, 2]] * (g[:2 * n, [0, 2]] - mid[[0, 1]] * [0, 1])).sum()) < 0: o.data.flip_normals()
     zone(o, 1, 0); return o
-stand = collar('stand', ((-0.014, 0.017, 0), (0.0, 0.0165, 0), (0.026, 0.014, 0), (0.031, 0.0115, 0), (0.029, 0.0085, 0), (0.004, 0.0075, 0)), n=26, split=0.24)
+stand = collar('stand', ((-0.021, 0.021, 0), (0.0, 0.0175, 0), (0.026, 0.014, 0), (0.031, 0.0115, 0), (0.029, 0.0085, 0), (0.004, 0.0075, 0)), n=26, split=0.24)
 fold = collar('fold', ((-0.012, 0.033, 0.03), (0.002, 0.026, 0.022), (0.026, 0.017, 0.006), (0.032, 0.0125, 0.002), (0.029, 0.0085, 0.001), (-0.004, 0.0075, 0)), split=0.2)
 # What is under it, so that nobody sees down inside.
 throats = [collar(f'under{k}', ((-0.012, 0.026, 0), (-0.02, 0.008, 0), (-0.034, -0.008, 0)), n=20, lies=True) for k in (0, 1)]
@@ -336,6 +347,13 @@ def light(parts):
             if rim: g.add(rim, 0.3, 'REPLACE')
             mod(l, 'DECIMATE', ratio=most / count, vertex_group='far', vertex_group_factor=0.7, use_collapse_triangulate=True); bake_mods(l)
         # Having lost most of its corners it may cut into what is under it again.
+        if o is stand:
+            # It lies on the cloth as that is now, or the two cut in and out of one another all along its edge.
+            on = BVHTree.FromObject(lows[0], bpy.context.evaluated_depsgraph_get()); p = co(l); n_ = G(p); low_ = np.nonzero(n_[:, 1] < brim(n_) + 0.008)[0]
+            for i in low_:
+                q, nn, _, _ = on.find_nearest(Vector(p[i]))
+                if (Vector(p[i]) - q).dot(nn) < 0.0075: p[i] = q + nn * 0.0075
+            put(l, p)
         if o in (suit, slacks): over(l, boot if o is suit else shoe, 0.01, ankle + 0.12)
         if o in (suit, shirt, slacks): turned(l, o)
         a = l.data.attributes.new('code', 'INT', 'POINT'); a.data.foreach_set('value', np.full(len(l.data.vertices), code)); lows.append(l)
@@ -366,7 +384,8 @@ at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'zone'; em = nt.no
 nt.links.new(at.outputs['Color'], em.inputs['Color']); nt.links.new(em.outputs[0], ou.inputs[0])
 to = lambda a: Image.fromarray(np.clip(np.round(a * 255), 0, 255).astype(np.uint8))
 def printed(parts, low, name, room=SIZE):
-    """Shade, colours and relief of the full clothes, on the sheet of the light ones."""
+    """Shade, colours and relief of the full clothes, on the sheet of the light ones. With GP_KEEP set they stay as they are: it takes five minutes, and only the shapes may have changed."""
+    if os.environ.get('GP_KEEP'): return
     lm = bpy.data.materials.new('low'); lm.use_nodes = True; low.data.materials.clear(); low.data.materials.append(lm); own = {o for o, *_ in parts}
     for o in scene.objects: o.hide_render = o not in own and o is not low
     for o in own: o.data.materials.clear(); o.data.materials.append(mat)
@@ -401,6 +420,10 @@ def pack(o, tag):
         LW[i] = 0
         for _, j, d in tree.find_n(Vector(q), 6): LW[i] += W[j] / (d + 0.004)
     LW /= LW.sum(1, keepdims=True)
+    joints = np.zeros((len(lp), 5))
+    for i, q in enumerate(lp):
+        if code[i] not in (5, 6): continue
+        k = np.array([[j, 1 / (d + 0.002)] for _, j, d in tree.find_n(Vector(q), 4)]); joints[i] = (DIGIT[k[:, 0].astype(int)] * k[:, 1:]).sum(0) / k[:, 1].sum()
     bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
     for _ in range(2):
         LW = np.array([LW[v.index] if code[v.index] in (3, 10, 11, 12) or not v.link_edges else 0.5 * LW[v.index] + 0.5 * np.mean([LW[e.other_vert(v).index] for e in v.link_edges], 0) for v in bm.verts])
@@ -424,9 +447,23 @@ def pack(o, tag):
             index.append(seen[key])
     vi = np.array([q[0] for q in vert]); pos = G(lp[vi]); nor = G(np.array([q[3:6] for q in vert])); tex = np.array([q[1:3] for q in vert])
     order = np.argsort(-LW[vi], axis=1)[:, :4]; ww = np.take_along_axis(LW[vi], order, 1); ww /= ww.sum(1, keepdims=True); wb = np.round(ww * 255).astype(int); wb[:, 0] += 255 - wb.sum(1)
+    # A hand has two bones and four places for them: the spare two say which finger, and how many of its joints by eightieths.
+    order[wb == 0] = 0; much = joints[vi].max(1)
+    for i in np.nonzero((much > 0.04) & (wb[:, 2:].sum(1) < 26))[0]: k = wb[i, 0] / max(1, wb[i, :2].sum()); wb[i] = [round(255 * k), 255 - round(255 * k), 0, 0]; order[i, 2:] = [joints[vi[i]].argmax() + 1, min(240, round(much[i] * 80))]
     for k_, v in {'position': np.round(pos * 10000).astype(np.int16), 'normal': np.round(nor * 127).astype(np.int8), 'uv': np.round(np.clip(tex, 0, 1) * 65535).astype(np.uint16),
                   'bone': order.astype(np.uint8), 'weight': wb.astype(np.uint8), 'code': np.array(code)[vi].astype(np.uint8), 'index': np.array(index, np.uint16)}.items(): data[k_ + tag] = v
-    print('figure', tag or 'near', len(index) // 3, 'tris', len(vert), 'verts')
+    if tag != 'Far': data['mid' + tag] = fewer(index, pos, nor, np.array(code)[vi], 0.4)
+    print('figure', tag or 'near', len(index) // 3, 'tris', len(vert), 'verts', len(data.get('mid' + tag, [])) // 3, 'in the middle', flush=True)
+def fewer(index, pos, nor, code, share):
+    """The same corners with fewer triangles between them, for whoever stands further off than anybody can count them."""
+    out = []; index = np.array(index, np.uint32).reshape(-1, 3)
+    for c in np.unique(code):
+        t = index[code[index[:, 0]] == c].ravel(); to = np.zeros(len(t), np.uint32)
+        # What is as plain as a box is left alone, and so are the thin rings a collar and a belt are.
+        n = meshoptimizer.simplify_with_attributes(to, t.copy(), pos.astype(np.float32), nor.astype(np.float32), np.full(3, 0.02, np.float32), target_index_count=int(len(t) * share) // 3 * 3, target_error=0.05) if len(t) > 600 else len(t)
+        out.append(to[:n] if len(t) > 600 else t)
+    return np.concatenate(out).astype(np.uint16)
+_z, _p, _f = ctypes.c_size_t, ctypes.c_void_p, ctypes.c_float; _s = meshlib.meshopt_simplifyWithAttributes; _s.restype = _z; _s.argtypes = [_p, _p, _z, _p, _z, _z, _p, _z, _p, _z, _p, _z, _f, ctypes.c_uint, _p]
 pack(worn, ''); pack(smart, 'Shirt')
 
 # ---- the heads, and the shape for anybody further off ------------------------------------------
@@ -434,6 +471,7 @@ crown = heads.Heads(neck, TALL / np.ptp(heads.shaped(heads.base()[0], {'macrodet
 enc = lambda c: np.where(c < 0.0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - 0.055)
 to(enc(np.vstack([np.hstack(crown.cells[r * heads.ACROSS:(r + 1) * heads.ACROSS]) for r in range(heads.DOWN)]))).resize((320 * heads.ACROSS, 320 * heads.DOWN), Image.LANCZOS).save(os.path.join(OUT, 'faces.webp'), quality=86, method=6)
 to(crown.mask).save(os.path.join(OUT, 'head.webp'), quality=90, method=6); to(crown.relief).save(os.path.join(OUT, 'head-n.webp'), quality=90, method=6)
+data['midHead'] = fewer(H['index'], np.ascontiguousarray(H['pos'].mean(0)), np.ascontiguousarray(H['nor'].mean(0)), H['code'], 0.4)
 data |= {'positionHead': np.round((H['pos'] - neck) * 50000).astype(np.int16), 'normalHead': np.round(H['nor'] * 127).astype(np.int8), 'tuftHead': np.round(np.clip(H['tuft'], 0, 0.05) * 5000).astype(np.uint8), 'uvHead': np.round(np.clip(H['uv'], 0, 1) * 65535).astype(np.uint16),
          'codeHead': H['code'].astype(np.uint8), 'holdHead': np.round(np.stack([H['under'], H['fluff']], -1) * 255).astype(np.uint8), 'indexHead': H['index'].astype(np.uint16)}
 def lump(code, keep, most):
@@ -446,7 +484,7 @@ bpy.ops.object.select_all(action='DESELECT')
 for o in (far, lump(10, [0], 170), lump(11, [2, 3], 60), lump(12, [4, 5], 72)): o.select_set(True)
 bpy.context.view_layer.objects.active = far; bpy.ops.object.join(); pack(far, 'Far')
 head = {'bones': {b: [[round(float(c), 4) for c in q] for q in ends[b]] for b in BONES}, 'neck': [round(float(c), 5) for c in neck], 'eyes': [round(float(c), 4) for c in crown.eyes[0]], 'lips': round(crown.lips, 4), 'middle': [round(float(c), 4) for c in crown.middle],
-        'hem': round(float(ends['upper.L'][0][0] + HEM * (ends['upper.L'][1][0] - ends['upper.L'][0][0])), 4), 'wrist': round(float(ends['fore.L'][1][0]), 4), 'tuck': round(float(TUCK), 4),
+        'hem': round(float(ends['upper.L'][0][0] + HEM * (ends['upper.L'][1][0] - ends['upper.L'][0][0])), 4), 'wrist': round(float(ends['fore.L'][1][0]), 4), 'tuck': round(float(TUCK), 4), 'fingers': FINGERS,
         'faces': [{'skin': [round(float(c), 4) for c in tone], 'woman': bool(f.get('woman')), 'gone': f.get('recede', 0), 'dark': f['iris'] == 'dark'} for f, tone in zip(heads.FACES, crown.tone)], 'sections': []}; blob = b''
 for k_, v in data.items():
     b = v.tobytes(); b += b'\0' * (-len(b) % 4); head['sections'].append([k_, v.dtype.str[1:], int(v.size), len(blob)]); blob += b

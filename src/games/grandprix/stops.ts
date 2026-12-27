@@ -84,6 +84,10 @@ export interface Word {
 export const STUCK = 1.5;
 const TRAIN = 0.5;
 
+/** Seconds to the named rival beyond which there is nothing to answer, and beyond which it is not even news. */
+const RIVALRY = 8;
+const ELSEWHERE = 25;
+
 /**
  * The pit wall, for one race with stops in it. Asked every frame; answers when there is something new to say.
  *
@@ -137,7 +141,7 @@ export function pitRadio(laps: number): (s: Session, rival: string | null) => Wo
         made[k] = (made[k] ?? 0) + 1;
         served[k] = false;
       }
-      if (!inside[k] && c.pit && c.entry.driver.id === rival) word = { say: covers && answer < laps && stopPays(me.health.tyres - 1 / lifeOf(laps), laps - answer, laps) ? 'foeCover' : 'foePits', car: k, tone: '', call: false };
+      if (!inside[k] && c.pit && c.entry.driver.id === rival && Math.abs(clocked(s.clock, s.track.length, Math.max(0, c.dist)) - mine) < ELSEWHERE) word = { say: covers && Math.abs(clocked(s.clock, s.track.length, Math.max(0, c.dist)) - mine) < RIVALRY && answer < laps && stopPays(me.health.tyres - 1 / lifeOf(laps), laps - answer, laps) ? 'foeCover' : 'foePits', car: k, tone: '', call: false };
       inside[k] = Boolean(c.pit);
       // Not while the player is stopped: there is no time to say it then, and it would be stale afterwards.
       if (c.answers && !answered && !me.pit && !c.pit && c.lap + 1 >= c.plan) {

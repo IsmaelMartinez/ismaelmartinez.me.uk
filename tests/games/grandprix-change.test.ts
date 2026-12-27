@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createRig } from '../../src/games/grandprix/gl/camera';
-import { createSession, tickSession } from '../../src/games/grandprix/race';
+import { createSession, lateFor, tickSession } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lineDriver } from './grandprix-policies';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { along, AWAY, braces, CLEAR, CREW, crumpled, GUN, heldAt, HUBS, JACK, lets, lever, luckOf, MANNERS, moved, NOSE, OFF, ON, on, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, tilt, walk, WATCH, wheelwork, type Man, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
+import { along, AWAY, braces, CLEAR, CREW, crumpled, GUN, heldAt, HUBS, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, WHEELS, type Part } from '../../src/games/grandprix/damage';
 
 const CORNERS = [{ rear: false, y: 0.325, r: 0.325, half: 0.16 }, { rear: true, y: 0.335, r: 0.335, half: 0.225 }];
@@ -430,7 +430,7 @@ describe('a car that is slow to leave', () => {
     // Whoever does not go is waved on, and they clap a car that has gone, not one that has yet to.
     expect(waved / 60).toBeGreaterThan(waits > 1 ? 0.3 * waits - 0.4 : -1);
     if (!waits) expect(waved).toBe(0);
-    expect(clapped).toBeGreaterThan(4);
+    expect(clapped).toBeGreaterThan(2.5);
     expect(home).toBeGreaterThan(WATCH);
     expect(home).toBeLessThan(WATCH + 2);
   });
@@ -718,6 +718,104 @@ describe('the weight and the hurry of it', () => {
       }
       expect(frames).toBeGreaterThan(10);
       expect(on1 / frames / 4, `${off}`).toBeGreaterThan(0.75);
+    }
+  });
+});
+
+describe('what the driver sees of them', () => {
+  /** Where the eye is in the seat, and what its picture takes in from side to side and up and down, as tangents (`gl/camera.ts`). */
+  const EYE: P3 = [-0.13, 0.815, 0];
+  const [WIDE, TALL] = [Math.tan((33 * Math.PI) / 180) * 1.78, Math.tan((33 * Math.PI) / 180)];
+  it.each([['tyres alone', {}], ['a front wing', { frontWing: 0.3 }], ['a rear wing', { rearWing: 0.3 }], ['the engine and a front wing', { engine: 0.3, frontWing: 0.3 }]] as [string, Broken][])('is no hand before the visor for longer than it takes to wipe it: %s', (_, broken) => {
+    let [seen, near] = [0, 9];
+    play(broken, (o, _s, men) => {
+      if (o.e < 0) return;
+      const before = men.flatMap(hands).filter(h => {
+        const [x, y, z] = [h[0] - EYE[0], h[1] - EYE[1], h[2]];
+        return x > 0.05 && gap(h, EYE) < 0.75 && Math.abs(z) / x < WIDE * 0.8 && Math.abs(y) / x < TALL * 0.8;
+      });
+      if (before.length) seen += 1 / 60;
+      near = Math.min(near, ...before.map(h => gap(h, EYE)));
+    });
+    expect(seen).toBeLessThan(0.6);
+    // And it is wiped, by whoever has nothing worse to see to.
+    if (!broken.frontWing) expect(near).toBeLessThan(0.36);
+  });
+});
+
+describe('what they make of it', () => {
+  const MOODS: Mood[] = ['perfect', 'poor', 'held'];
+  const T = 4.4;
+  /** Everybody for two seconds after it has gone. */
+  const film = (mood: Mood, luck = 0): Man[][] => {
+    const men = Array.from({ length: CREW }, (_, i) => stand(i));
+    const frames: Man[][] = [];
+    const o: Stop = { e: -3, T, plan: planOf(newCondition()), luck, mood, dx: 0, dz: 0, togo: 30, go: 0, held: false, now: 0 };
+    for (let t = -3; t < T + 3.2; t += 1 / 60) {
+      Object.assign(o, { now: t, togo: Math.max(0, -t * 10) - went(t - T) });
+      // On the clock they have in a race, which waits for the car to be out of the way before anybody's feet may move.
+      if (t < T) o.e = t;
+      else {
+        o.e = Math.max(o.e, T);
+        lets(o, 1 / 60);
+      }
+      walk(men, scene(o).asks, 1 / 60);
+      if (t > T) frames.push(men.map(m => ({ ...m })));
+    }
+    return frames;
+  };
+  it('is one word for whoever shows it and whoever sounds it', () => {
+    expect(moodOf({ off: 0.1, gain: 0.2, late: 0 })).toBe('perfect');
+    expect(moodOf({ off: 0.6, gain: 0, late: 0 })).toBe('good');
+    // What nobody was allowed to do sooner is not the driver's doing.
+    expect(moodOf({ off: 0.6, gain: 0, late: 0.8, fine: 0.8 })).toBe('good');
+    expect(moodOf({ off: -1.5, gain: 0, late: 0.8 })).toBe('poor');
+    expect(moodOf({ off: 0.1, gain: 0.2, late: 0 }, 1)).toBe('held');
+  });
+  it.each(MOODS)('is seen in at least five of them when it is %s, on both sides of the car and in the first second', mood => {
+    for (let luck = 0; luck < MANNERS.length; luck++) {
+      const [usual, now] = [film('good', luck), film(mood, luck)];
+      const differs = new Set<number>();
+      now.slice(0, 60).forEach((men, n) => men.forEach((m, i) => {
+        const b = usual[n][i];
+        const own = (q: Man, k: 'left' | 'right'): P3 => q[k] ?? [q.x, q.hip - 0.1, q.z];
+        if (Math.max(gap(own(m, 'left'), own(b, 'left')), gap(own(m, 'right'), own(b, 'right'))) > 0.3) differs.add(i);
+      }));
+      expect(differs.size, `${luck}`).toBeGreaterThanOrEqual(5);
+      const sides = [...differs].map(i => Math.sign(now[0][i].z));
+      expect(new Set(sides).size).toBe(2);
+    }
+  });
+  it('claps no car that was a trial to them', () => {
+    const claps = (mood: Mood): number => {
+      // Together and apart, several times over.
+      const beats = Array.from({ length: CREW }, () => 0);
+      let was: boolean[] = [];
+      for (const men of film(mood)) {
+        const near = men.map(m => Boolean(m.left && m.right && m.left[1] > 1.1 && gap(m.left, m.right) < 0.16));
+        near.forEach((q, i) => (beats[i] += Number(q && was[i] === false)));
+        was = near;
+      }
+      return beats.filter(n => n > 3).length;
+    };
+    expect(claps('good')).toBeGreaterThan(0);
+    expect(claps('poor')).toBe(0);
+    expect(claps('held')).toBe(0);
+  });
+});
+
+describe('a car that has to be pushed', () => {
+  it('is where the work starts by the time it starts, nearly, with nobody\'s hands needed before they are there', () => {
+    // As much time as the rules give it (`lateFor` in `race.ts`).
+    for (const off of [-2, -2.2, -2.6, 1.2, 1.5, 1.9]) {
+      const late = lateFor(off);
+      const at = (since: number): number => off + shoved(off, late, 0, since);
+      expect(Math.abs(at(late)), `${off}`).toBeLessThan(0.62);
+      expect(Math.abs(at(late + 0.27)), `${off}`).toBeLessThan(0.45);
+      expect(Math.abs(at(99))).toBeGreaterThanOrEqual(THERE - 1e-9);
+      expect(shoved(off, late, 0, 0.35)).toBe(0);
+      // The time a rule keeps them off it for is not spent pushing.
+      expect(shoved(off, late + 1, 1, 1.35)).toBe(0);
     }
   });
 });

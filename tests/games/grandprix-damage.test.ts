@@ -332,9 +332,9 @@ const slowEye = (aim: number): Foot => {
 describe('stopping at the marks', () => {
   it('costs nothing near them, and more the further off', () => {
     expect([0, 0.3, 0.8, -0.8].map(lateFor)).toEqual([0, 0, 0, 0]);
-    expect(lateFor(1.15)).toBeCloseTo(0.9);
-    expect(lateFor(MARKS.long)).toBeCloseTo(1.8);
-    expect(lateFor(-MARKS.short)).toBeCloseTo(1.8);
+    expect(lateFor(1.15)).toBeCloseTo(1.05);
+    expect(lateFor(MARKS.long)).toBeCloseTo(2.1);
+    expect(lateFor(-MARKS.short)).toBeCloseTo(2.1);
     expect(lateFor(-1.5)).toBeLessThan(lateFor(1.5));
   });
 
@@ -590,9 +590,10 @@ describe('other people in the lane', () => {
     return seen;
   };
 
-  it('keeps the board down for whoever is coming by, until they are past', () => {
+  it('keeps the board down for whoever is too near to stop, until they are past', () => {
     const { s, me, far } = working();
-    inPit(s, far, boxOf(me) - 45, 27);
+    me.pit!.left = 0.2;
+    inPit(s, far, boxOf(me) - 14, 27);
     const seen: RaceEvent[] = [];
     let held = 0;
     let gap = 0;
@@ -602,10 +603,29 @@ describe('other people in the lane', () => {
       gap = gapTo(me.place.s, far.place.s, s.track.length);
     }
     expect(seen.filter(e => e.type === 'held')).toEqual([{ type: 'held', car: s.player, other: s.cars.indexOf(far) }]);
-    expect(held).toBeGreaterThan(0.3);
-    expect(held).toBeLessThan(3);
+    expect(held).toBeGreaterThan(0.1);
+    expect(held).toBeLessThan(0.9);
     expect(gap).toBeGreaterThan(CAR_LENGTH / 2);
     expect(me.pit!.phase).toBe('out');
+  });
+
+  it('has whoever is further back make room, and goes on the moment', () => {
+    for (const back of [24, 30, 38, 45]) {
+      const { s, me, far } = working();
+      me.pit!.left = 1.5;
+      inPit(s, far, boxOf(me) - back, 27);
+      let near = Infinity;
+      let waited = 0;
+      for (let k = 0; k < 5 / DT; k++) {
+        const e = tickSession(s, { ...NONE, throttle: 0.6 }, DT);
+        expect(e.some(q => q.type === 'hit'), `${back} m`).toBe(false);
+        if (me.pit?.held) waited += DT;
+        const gap = gapTo(far.place.s, me.place.s, s.track.length);
+        if (me.pit?.phase === 'out' && Math.abs(far.place.d - me.place.d) < 1.9) near = Math.min(near, Math.abs(gap));
+      }
+      expect(waited, `${back} m`).toBeLessThan(0.7);
+      expect(near, `${back} m`).toBeGreaterThan(CAR_LENGTH);
+    }
   });
 
   it('waits for nobody else than that: not for a team mate who is next in line for the same crew', () => {
@@ -622,14 +642,14 @@ describe('other people in the lane', () => {
     const seen: RaceEvent[] = [];
     for (let t = 0; t < 6 && me.pit!.phase === 'stop'; t += DT) {
       // Stopping and starting again, just behind.
-      inPit(s, far, boxOf(me) - 9, t % 0.2 < 0.1 ? 5 : 1);
+      inPit(s, far, boxOf(me) - 6, t % 0.2 < 0.1 ? 5 : 1);
       seen.push(...tickSession(s, { ...NONE, throttle: 0.6 }, DT));
     }
     expect(seen.filter(e => e.type === 'held').length).toBe(1);
     expect(me.pit!.phase).toBe('out');
   });
 
-  it('gives up waiting for a crawler after three seconds, and for a whole train', () => {
+  it('gives up waiting for a crawler within the second, and for a whole train', () => {
     const { s, me } = working();
     const others = s.cars.filter(c => c !== me && boxOf(c) > boxOf(me) + 20).slice(0, 5);
     const left = me.pit!.left;
@@ -640,8 +660,8 @@ describe('other people in the lane', () => {
       tickSession(s, { ...NONE, throttle: 0.6 }, DT);
       t += DT;
     }
-    expect(t - left).toBeGreaterThan(2.5);
-    expect(t - left).toBeLessThan(3.2);
+    expect(t - left).toBeGreaterThan(0.6);
+    expect(t - left).toBeLessThan(1);
   });
 
   it('waits behind a team mate who is still in the box, and is not told to drive into them', () => {

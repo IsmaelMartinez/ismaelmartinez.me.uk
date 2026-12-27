@@ -9,7 +9,7 @@ import type { SkyRig } from './sky';
 import { Chunks, CHUNK, FRONT, Soup, beside, plinth, frontage, sweep, wall as front, type Finish, type V3 } from './build';
 import { createTroupe } from './figure';
 import { lookOf } from './looks';
-import { BAY, buildShell, garagesAt, glowOf } from './garage';
+import { BAY, bayAt, buildShell, garagesAt, glowOf } from './garage';
 import { buildHouse, HOUSES } from './house';
 import { buildPaddock, type Mate } from './paddock';
 import { seating } from './seats';
@@ -1033,7 +1033,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     for (let q = -68; q <= 58; q++) yard.push(flat(q, pits, pitWall(t, q * DS) - 0.3));
     for (let q = 58; q >= -68; q--) yard.push(flat(q, pits, outerAt(t, q * DS)));
     poly(yard);
-    wayOut = buildPitLane({ t, mats, paint: parts => mats.paintPits(renderer, parts), P, signs, fence, slender, add, strip, heading, from, to, lite: quality.lite });
+    wayOut = buildPitLane({ t, mats, paint: parts => mats.paintPits(renderer, parts, u => bayAt(stood, u)), P, signs, fence, slender, add, strip, heading, from, to, lite: quality.lite });
     flagman = people.length;
     people.push({ pose: wayOut.marshal, suit: [0.62, 0.2, 0.02], trim: [0.62, 0.62, 0.6], hat: [0.6, 0.6, 0.58], team: null, look: lookOf(null, people.length, 'marshal') });
     for (let q = Math.floor(L.open / DS); q < L.shut / DS; q += 4) claim([flat(q, pits, pitWall(t, q * DS)), flat(q + 4, pits, pitWall(t, q * DS + 8)), flat(q + 4, pits, outerAt(t, q * DS + 8) + 1), flat(q, pits, outerAt(t, q * DS) + 1)]);
@@ -1639,6 +1639,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
 
   // A phone draws the nearest few in full, and the rest of any crew as they are seen from afar.
   assets.figure.most = quality.lite ? 10 : 99;
+  assets.figure.wet = Boolean(t.def.wet);
   const folk = createTroupe(assets.figure, Math.max(1, people.length));
   people.forEach(({ pose, suit, trim, hat, team, look, lit }, i) => {
     folk.wear(i, new THREE.Color(...suit), new THREE.Color(...trim), new THREE.Color(...hat), team ? TEAM_IDS.indexOf(team) : -1, look, lit);
@@ -1691,6 +1692,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       coming = now;
     },
     update(time, camera, lens, centre, detail, pixels = 1080) {
+      assets.figure.view = camera as THREE.PerspectiveCamera;
       const eye = camera.position;
       // How many pixels a metre covers from a metre away, and so what nobody could make out from anywhere.
       const sharp = (pixels / 2) * (lens / 0.62);
@@ -1716,7 +1718,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         const [x, z] = [pose.x - eye.x, pose.z - eye.z];
         const far = Math.hypot(x, z);
         if (far > alive || (far > 4 && x * ahead.x + z * ahead.z < far * 0.2)) return;
-        act(time, dt, centre);
+        act(time, dt, centre, assets.figure.went);
         folk.pose(i, pose);
       });
       folk.flush(eye, 240 * quality.sight, quality.lite ? 7.5 : 26 * quality.sight, centre);

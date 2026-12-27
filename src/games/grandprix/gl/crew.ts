@@ -16,7 +16,7 @@ import { retire, type Fleet } from './cars';
 import { under } from './cover';
 import { createTroupe, type Figure } from './figure';
 import type { Racer } from '../race';
-import { along, braces, COVER, CREW, HUBS, JACK, lets, luckOf, moved, NOSE, NOTHING, resting, RUN, scene, shoved, smooth, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, COVER, CREW, HUBS, JACK, lets, luckOf, moodOf, moved, NOSE, NOTHING, resting, RUN, scene, shoved, smooth, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, laneOffset, pitSide } from '../pits';
 import { lookOf } from './looks';
@@ -280,13 +280,16 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             v.spinRear -= by / HUBS[2][1];
             rolled = v.spin;
           }
-          o.push = shoved(p.off, p.late, p.fine ?? 0, p.late) - (p.pushed ?? 0);
+          o.push = shoved(p.off, p.late, p.fine ?? 0, 99) - (p.pushed ?? 0);
           doing = 'stop';
           whose = who;
           o.T = p.total - p.late;
           o.e = workClock(p);
           o.plan = planOf(c.health, side < 0);
           o.held = p.held;
+          o.kept = p.wait?.time ?? 0;
+          o.mood = moodOf(p, o.kept);
+          o.wet = t.def.wet;
           o.comes = p.held ? coming(cars, who) : null;
           o.late = late = p.late;
           o.had ??= [o.dx, o.dz];
@@ -299,7 +302,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             kept.fill(false);
             for (const w of old) w.visible = false;
             for (const id in pieces) pieces[id].visible = false;
-            Object.assign(o, { dx: 0, dz: 0, had: undefined, late: 0, stands: 0, push: 0 });
+            Object.assign(o, { dx: 0, dz: 0, had: undefined, late: 0, stands: 0, away: undefined, push: 0 });
             [was, slows] = [c.vx, 0];
             post = null;
           }
@@ -369,8 +372,10 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           g.rotation.order = 'YXZ';
           g.rotation.x = -k.gun.tip;
           // The air line: from the boom to the butt of the gun.
-          const turn = g.rotation.y;
-          hoses.hang(w, [(w > 1 ? -1 : 1) * GANTRY.x, GANTRY.y, Math.sign(HUBS[w][2]) * GANTRY.z], [g.position.x + Math.sin(turn) * 0.09, g.position.y - 0.26, g.position.z + Math.cos(turn) * 0.09], men[w * 3], dt);
+          g.updateMatrix();
+          const { b } = scratch;
+          b.set(0, -0.26, 0.095).applyMatrix4(g.matrix);
+          hoses.hang(w, [(w > 1 ? -1 : 1) * GANTRY.x, GANTRY.y, Math.sign(HUBS[w][2]) * GANTRY.z], [b.x, b.y, b.z], men[w * 3], dt);
         });
         hoses.done();
         s.jacks.forEach((v, k) => {
@@ -388,8 +393,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           set(pole, grip, who);
           set(disc, tip, who);
           a.subVectors(disc.position, pole.position);
-          // Down to the edge of the board, not through the middle of it.
-          pole.scale.set(1, a.length() - BOARD + 0.02, 1);
+          // Up behind the board, which is turned about its own middle, to where that is still on it: any shorter and it hangs in the air beside its pole.
+          pole.scale.set(1, a.length() - BOARD * 0.35, 1);
           pole.quaternion.setFromUnitVectors(b.set(0, 1, 0), a.normalize());
           // Turned to whoever is over the lane as much as to the driver, until it goes up.
           disc.rotation.set(0, 0.42 * s.board.faces, 0.28 * s.board.faces, 'YXZ');
@@ -556,6 +561,11 @@ function createHoses(): { shape: THREE.BufferGeometry; hang(k: number, a: P3, b:
       v.round[0] += (ox * much - v.round[0]) * ease;
       v.round[1] += (oz * much - v.round[1]) * ease;
       v.on = true;
+      // And past his legs, which are under the gun: out to the side of them the pulley is on.
+      const [gx, gz] = [b[0] - who.x, b[2] - who.z];
+      const reach = Math.max(0.2, Math.hypot(gx, gz));
+      const hand = gx * (a[2] - who.z) - gz * (a[0] - who.x) > 0 ? 0.45 : -0.45;
+      const aside = [(-gz / reach) * hand, (gx / reach) * hand];
       const lag = [0, 1].map(n => Math.max(-0.3, Math.min(0.3, v.at[n] - b[n * 2])));
       // Straight down out of the pulley, and up into the butt of the gun from below: a loop that is longer than it needs to be.
       const long = Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -569,12 +579,15 @@ function createHoses(): { shape: THREE.BufferGeometry; hang(k: number, a: P3, b:
           (w[0] + w[1]) * a[2] + (w[2] + w[3]) * b[2]
         );
         const bend = (w[1] + w[2]) * 1.33;
+        out.x += aside[0] * w[2];
+        out.z += aside[1] * w[2];
         out.x += lag[0] * w[2] * 1.6 + v.round[0] * bend;
         out.z += lag[1] * w[2] * 1.6 + v.round[1] * bend;
         return out;
       };
       for (let i = 0; i <= ALONG; i++) {
-        const f = i / ALONG;
+        // Closest together where it bends most, at the gun.
+        const f = 1 - (1 - i / ALONG) ** 1.6;
         at(f, p);
         dir.subVectors(at(Math.min(1, f + 0.02), q), at(Math.max(0, f - 0.02), y)).normalize();
         x.set(1, 0, 0).addScaledVector(dir, -dir.x).normalize();

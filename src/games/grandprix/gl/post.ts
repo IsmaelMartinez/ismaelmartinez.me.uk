@@ -129,7 +129,7 @@ const BEADS = 110;
  * out from the middle with a tail behind it until it has spent itself. Drawn small, as how far each part of the picture is
  * bent (xy, in screen heights) and darkened (z), which the last pass reads once.
  */
-function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspect: number, seated: boolean): void; clear(): void; dispose(): void } {
+function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspect: number, seated: boolean, wiped: number): void; clear(): void; dispose(): void } {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
   g.setIndex([0, 1, 2, 2, 1, 3]);
@@ -183,7 +183,7 @@ function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspe
   };
   return {
     mesh: scene,
-    step(dt, rush, aspect, seated) {
+    step(dt, rush, aspect, seated, wiped) {
       if (seated !== sat) fresh = true;
       sat = seated;
       const rate = 13 + 14 * rush;
@@ -202,6 +202,8 @@ function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspe
       let n = 0;
       drops = drops.filter(d => {
         d.age += dt;
+        // Under the hand, or where it has been.
+        if (wiped && (wiped > 0 ? 1 - d.x < wiped : d.x < -wiped)) return false;
         const [ox, oy] = [(d.x - mx) * aspect, d.y - my];
         const off = Math.hypot(ox, oy) || 1e-3;
         // The wind has to get hold of it first, and a fat one goes sooner. Standing still, the fat ones creep down.
@@ -243,7 +245,7 @@ export interface Post {
   size(w: number, h: number): void;
   /** Draws the scene at this share of the size from the next frame on. Costs nothing: the targets stay as they are. */
   share(scale: number): void;
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; seated?: boolean; glass?: THREE.Vector4 | null }): void;
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; seated?: boolean; /** How much of the visor the hand has been over, from the right, or less than nought from the left. */ wiped?: number; glass?: THREE.Vector4 | null }): void;
   /** Before `size`, which makes what only the rain needs. */
   sky(sky: SkyRig, wet: boolean): void;
   /** Forget the last frame, after a cut. */
@@ -379,7 +381,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       if (fancy) draw(shaft, shaftTarget);
 
       if (last.uniforms.wet.value > 0.5) {
-        drops.step(Math.min(o.dt, 0.1), wind, last.uniforms.res.value.x / last.uniforms.res.value.y, Boolean(o.seated));
+        drops.step(Math.min(o.dt, 0.1), wind, last.uniforms.res.value.x / last.uniforms.res.value.y, Boolean(o.seated), o.seated ? o.wiped ?? 0 : 0);
         const alpha = renderer.getClearAlpha();
         renderer.getClearColor(held);
         renderer.setClearColor(none, 0);

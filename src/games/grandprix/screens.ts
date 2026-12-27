@@ -5,12 +5,13 @@ import { TEAMS, TEAM_IDS, PLAYER, type TeamId } from './teams';
 import { canClimb, canDrop, circuitOf, DEFENCE, driverById, harder, honours, lifetime, rivalChoices, RIVAL_TARGET, standings, type Career, type RoundResult } from './season';
 import { CIRCUIT_DATA } from './circuits.data';
 import { MEDALS, type Medal } from './medals';
+import { markChips } from './hud';
 import type { Settings } from './records';
 import { pitWindow } from './stops';
 import { ENGINE_CREDIT } from './engines';
 import { MUSIC_CREDIT } from './soundtrack';
 import noticesUrl from './NOTICES.txt?url';
-import type { Difficulty } from './race';
+import type { Difficulty, Visit } from './race';
 import type { Strings } from './strings';
 
 type Go = () => void;
@@ -74,6 +75,7 @@ export interface Actions {
   fresh: Go;
   single: Go;
   trial: Go;
+  drill: Go;
   options: Go;
   how: Go;
 }
@@ -91,7 +93,7 @@ export function title(T: Strings, career: Career | null, a: Actions, arcade?: st
     h('nav', { class: 'gp-menu' },
       career ? button(T.carryOn, a.season, 'main', `${Math.min(career.round + 1, SEASON.length)}/${SEASON.length}`) : null,
       button(T.newSeason, a.fresh, career ? '' : 'main'),
-      button(T.single, a.single), button(T.trial, a.trial), button(T.options, a.options), button(T.how, a.how)));
+      button(T.single, a.single), button(T.trial, a.trial), button(T.drill, a.drill), button(T.options, a.options), button(T.how, a.how)));
 }
 
 export function ask(text: string, yes: string, no: string, onYes: Go, onNo: Go): HTMLElement {
@@ -128,6 +130,8 @@ export interface HubActions {
   change: Go;
   qualify: Go;
   skip: Go;
+  /** A pit stop to practise before the first race that has one. */
+  drill?: Go;
   back: Go;
 }
 export function hub(T: Strings, c: Career, best: number | undefined, set: Settings, wet: () => boolean, a: HubActions): HTMLElement {
@@ -161,7 +165,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   const tell = (): void => {
     const plan = planOf(T, set.seasonToll, set.laps);
     news.replaceChildren(facts([[T.length, `${(trackLength(id) / 1000).toFixed(2)} km`], [T.laps, String(set.laps)], ...(plan ? [[T.pitPlan, plan]] as [string, string][] : []), [T.weather, wet() ? T.wet : T.dry], ...(best ? [[T.yourBest, lapTime(best)]] as [string, string][] : [])]),
-      ...(plan && !set.knowsStops ? [h('p', { class: 'gp-ahead' }, T.newStops)] : []));
+      ...(plan && !set.knowsStops ? [h('p', { class: 'gp-ahead' }, T.newStops), ...(a.drill ? [button(T.drillFirst, a.drill)] : [])] : []));
   };
   tell();
   // Nobody can say they were not told once they have gone out to race.
@@ -205,6 +209,31 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
   }
   return screen('gp-side', h('div', { class: 'gp-panel' },
     head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), `${CIRCUITS[id].name} · ${T.result}`), news, field(T, rows, rival), stops.length ? h('div', { class: 'gp-stops' }, facts(stops)) : null, foot(buttons)));
+}
+
+export interface Drilled {
+  visit: Visit | null;
+  /** What the crew took of it, s. */
+  stop: number;
+  /** The best there was before it. */
+  had: number | null;
+  times: Record<Medal, number>;
+  medal: Medal | null;
+}
+/** What came of one go at the pit stop. The way to another is the first thing on it, so that one key is enough. */
+export function drilled(T: Strings, id: CircuitId, d: Drilled, again: Go, other: Go, back: Go): HTMLElement {
+  const names: Record<Medal, string> = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
+  const { visit: v, had, times, medal } = d;
+  const best = v ? Math.min(v.time, had ?? Infinity) : had;
+  // The next one up from this go, by how much it was missed.
+  const next = v && [...MEDALS].reverse().find(([m]) => times[m] < v.time);
+  const by = v && had !== null ? v.time - had : null;
+  return screen('gp-side gp-drill', h('div', { class: 'gp-panel' },
+    head(v ? `${v.time.toFixed(2)} s` : T.drillLost, `${CIRCUITS[id].name} \u00b7 ${T.drill}`, by === null ? null : h('p', { class: `gp-big ${by < 0 ? 'up' : ''}` }, `${by < 0 ? '\u2212' : '+'}${Math.abs(by).toFixed(2)}`)),
+    v ? h('div', { class: 'gp-tally' }, medal ? h('p', { class: `gp-medal ${medal} won` }, names[medal]) : null, h('div', { class: 'gp-marks' }, markChips(T, v.marks))) : null,
+    next ? h('p', { class: 'gp-ahead' }, fill(T.forMedal, { s: (v!.time - times[next[0]]).toFixed(2), medal: names[next[0]].toLowerCase() })) : null,
+    facts([...(v ? [[T.crewDid, `${d.stop.toFixed(2)} s`]] as [string, string][] : []), ...(best !== null ? [[T.yourBest, `${best.toFixed(2)} s`]] as [string, string][] : []), ...MEDALS.map(([m]) => [names[m], `${times[m].toFixed(2)} s`] as [string, string])]),
+    foot(button(T.again, again, 'main'), button(T.toCircuits, other), button(T.back, back, 'back'))));
 }
 
 /** `level` is what the season was raced at. */
@@ -291,11 +320,14 @@ export interface Shelf {
   rain(id: CircuitId): number;
   /** Medal times, for time attack: worked out when a circuit is first looked at. */
   times: ((id: CircuitId) => Promise<Record<Medal, number>>) | null;
+  /** It is the pit stop that is driven for them and not the lap: what there is to say of it. */
+  drill?: string;
 }
 /** Sixteen circuits, and what there is to know about the one in hand. */
 export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: CircuitId, look: (id: CircuitId) => void, go: (id: CircuitId) => void, back: Go, extras: ((change: Go) => HTMLElement) | null = null): HTMLElement {
   const names: Record<Medal, string> = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
   const { best, finish, won, times } = shelf;
+  const put_ = (v: number): string => (shelf.drill ? `${v.toFixed(2)} s` : lapTime(v));
   let now = chosen;
   const map = h('div', { class: 'gp-plan' });
   const name = h('h3');
@@ -311,10 +343,10 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
     info.replaceChildren(facts([
       [T.length, `${(trackLength(id) / 1000).toFixed(2)} km`],
       ...(times ? [] : [[T.rainChance, `${Math.round(shelf.rain(id) * 100)}%`], [T.bestFinish, at ? fill(T.finished, { n: at }) : '\u2013']] as [string, string][]),
-      [T.yourBest, best[id] ? lapTime(best[id]) : '\u2013'],
+      [T.yourBest, best[id] ? put_(best[id]) : '\u2013'],
       ...(shelf.stops?.[id] ? [[T.bestStop, `${shelf.stops[id].toFixed(2)} s`]] as [string, string][] : [])]));
     if (!times) return;
-    const put = (list: Record<Medal, number> | null): void => prizes.replaceChildren(...MEDALS.map(([m]) => h('p', { class: `gp-medal ${m} ${won[id] === m ? 'won' : ''}` }, names[m], h('b', {}, list ? lapTime(list[m]) : '\u2026'))));
+    const put = (list: Record<Medal, number> | null): void => prizes.replaceChildren(...MEDALS.map(([m]) => h('p', { class: `gp-medal ${m} ${won[id] === m ? 'won' : ''}` }, names[m], h('b', {}, list ? put_(list[m]) : '\u2026'))));
     put(null);
     void times(id).then(list => now === id && put(list));
   };
@@ -333,7 +365,7 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
   return screen('gp-solid', h('div', { class: 'gp-panel' },
     head(title_, T.pickCircuit, button(T.back, back, 'back')),
     h('div', { class: 'gp-shelf' }, h('div', { class: 'gp-circuits' }, cards),
-      h('div', { class: 'gp-brief' }, map, name, info, times ? prizes : null, extras?.(() => open(now)), start))));
+      h('div', { class: 'gp-brief' }, map, name, info, times ? prizes : null, shelf.drill ? h('p', { class: 'gp-note' }, shelf.drill) : null, extras?.(() => open(now)), start))));
 }
 
 type Stepper = <K extends keyof Settings>(label: string, key: K, of: [Settings[K], string][]) => HTMLElement;

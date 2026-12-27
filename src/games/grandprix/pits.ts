@@ -61,14 +61,23 @@ export const pitWall = (t: Track, u: number): number => sampleAt(t, pitSide(t) <
 
 /** The pit wall itself, which along the slip roads is not there yet or no more. */
 const barAt = (t: Track, u: number): number => pitWall(t, clamp(u, t.def.pit[1], PITS_END));
-/** How far along a slip road is, 0 on the circuit to 1 in the lane, if it turns off `early` metres before it has to. */
-const inside = (L: Lane, u: number, early = 0): number =>
-  u < 0 ? glide((u - L.off + early) / (L.lane - L.off + early)) : 1 - glide((u - L.out) / (L.on - L.out + early));
+/** How far along a slip road is, 0 on the circuit to 1 in the lane, if it turns off `early` metres before it has to. The way out may stay in the lane for `late` metres first. */
+const inside = (L: Lane, u: number, early = 0, late = 0): number =>
+  u < 0 ? glide((u - L.off + early) / (L.lane - L.off + early)) : 1 - glide((u - L.out - late) / (L.on - L.out - late + early));
+
+/** How far the way out swings away from the circuit before it turns back to it, where it does (`exit` in `circuits.ts`): from half of what it runs on for, once a car has had its shove at the line, to where it is well on its way across. */
+const bow = (t: Track, L: Lane, u: number): number => {
+  const [late, wide] = t.def.exit ?? [0, 0];
+  const from = L.out + late * 0.5;
+  const q = (u - from) / ((L.on - from) * 0.62);
+  return q <= 0 || q >= 1 ? 0 : wide * 64 * (q * (1 - q)) ** 3;
+};
 
 /** How far from the centreline the middle of the lane is, on the pits' own side. */
 export function lanePath(t: Track, u: number): number {
   const road = t.half - 1.7;
-  return road + (barAt(t, u) + MIDDLE - road) * inside(laneOf(t), u);
+  const L = laneOf(t);
+  return road + (barAt(t, u) + MIDDLE - road) * inside(L, u, 0, t.def.exit?.[0]) + bow(t, L, u);
 }
 
 /**
@@ -77,7 +86,7 @@ export function lanePath(t: Track, u: number): number {
  */
 export function laneEdge(t: Track, u: number): number {
   const L = laneOf(t);
-  return t.half + (barAt(t, u) + MIDDLE + LANE_HALF - t.half) * inside(L, u, u < 0 ? L.off - L.open : L.shut - L.on);
+  return t.half + (barAt(t, u) + MIDDLE + LANE_HALF - t.half) * inside(L, u, u < 0 ? L.off - L.open : L.shut - L.on, t.def.exit?.[0]) + bow(t, L, u);
 }
 
 /** Signed offset from the centreline of a car in the lane, `u` metres from the line; `box` is where it pulls in. */
@@ -199,6 +208,15 @@ export function comingBy(t: Track, s: number, d: number, v: number): boolean {
   return after > -0.8 && after < 2.2;
 }
 
+/** The same for somebody who is past the lights, `mine` metres from the line at `mv` m/s: whether the car at `s` is beside or behind and will be where the roads meet as they are. Those further on have lamps of their own. */
+export function besides(t: Track, mine: number, mv: number, s: number, d: number, v: number): boolean {
+  const L = laneOf(t);
+  const u = fromLine(t, s);
+  if (d * pitSide(t) > t.half + 0.5 || v < 12 || mine < L.out || mine > L.shut || u > mine + 8 || mine - u > 190) return false;
+  const after = (L.on - u) / v - (L.on - mine) / Math.max(20, mv + (L.on - mine) * 0.06);
+  return after > -1.6 && after < 1.8;
+}
+
 /** On the slip road or the lane itself, or on the hatching where a slip road and the circuit part, given an offset towards the pits. A car half over the edge of the circuit with the mouth beside it counts too. */
 export function onLane(t: Track, u: number, d: number): boolean {
   const L = laneOf(t);
@@ -217,12 +235,16 @@ export function lanePace(t: Track, u: number): number {
     const n = Math.ceil(L.on - L.off) + 1;
     v = new Float32Array(n);
     const side = pitSide(t);
+    const [OUT, hold] = [14.4, t.def.wet ? 0.72 : 1];
     for (let k = 0; k < n; k++) {
       const at = L.off + k;
       const [a, b, c] = [-6, 0, 6].map(e => side * lanePath(t, clamp(at + e, L.off, L.on)));
       const road = sampleAt(t, t.k, (at + t.length) % t.length);
       const bend = Math.abs(road / Math.max(0.3, 1 - b * road) + (a - 2 * b + c) / 36);
-      v[k] = Math.min(75, Math.sqrt((at > L.out ? (t.def.wet ? 14 : 20) : t.def.wet ? 10.5 : 17) / Math.max(1e-4, bend)), at >= L.in && at <= L.out ? PIT_LIMIT : 90);
+      // On the way out a car gathers speed all along, and with it what presses it down.
+      v[k] = at > L.out
+        ? Math.min(75, Math.sqrt(OUT * hold / Math.max(1e-4, bend - 0.0033 * hold)))
+        : Math.min(75, Math.sqrt((t.def.wet ? 10.5 : 17) / Math.max(1e-4, bend)), at >= L.in ? PIT_LIMIT : 90);
     }
     for (let k = n - 2; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[k + 1] ** 2 + 2 * (t.def.wet ? 10 : 17)));
     paces.set(t, v);

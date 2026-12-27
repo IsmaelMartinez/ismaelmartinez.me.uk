@@ -8,10 +8,12 @@
 import * as THREE from 'three';
 import type { CarPart } from './assets';
 import { type Soup, type V3 } from './build';
-import type { P3, Pose } from './figure';
+import type { Figure, P3, Pose } from './figure';
 import { bayAt, BAY, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FINE, FLOOR, kitAt, RUBBER, screen, set, shutter, STEEL, stillOf, TENANTS, type Built, type Kit, type Tenant } from './garage';
 import { lookOf, lot, type Look, type Role } from './looks';
+import { moodOf } from '../change';
 import { boxAt, PAVED, pitSide } from '../pits';
+import type { PitStop } from '../race';
 import { TEAM_IDS, type TeamId } from '../teams';
 import { DS, type Track } from '../track';
 import { clamp } from '../../engine/math';
@@ -27,7 +29,49 @@ export interface Mate {
   /** Under the lamps of a garage. */
   lit?: boolean;
   /** What there is to do, for as long as anybody can see it. `centre` is what the shadows are drawn round, `LEAD` in front of the player's car. */
-  act?(time: number, dt: number, centre: THREE.Vector3): void;
+  act?(time: number, dt: number, centre: THREE.Vector3, went?: Went | null): void;
+}
+
+/** How the player's stop went and when the car left: 1 for a perfect one, 0 for one like any other, -1 for one that cost time. */
+export type Went = NonNullable<Figure['went']>;
+const told = new WeakMap<PitStop, Went>();
+export function wentOf(p: PitStop | null, time: number): Went | null {
+  if (p?.phase !== 'out' || !p.total) return null;
+  const had = told.get(p);
+  if (had) return had;
+  // The same word as the crew's.
+  const went = { how: { perfect: 1, good: 0, poor: -1, held: -1 }[moodOf(p, p.wait?.time)], at: time };
+  told.set(p, went);
+  return went;
+}
+/** Seconds after the car has gone that somebody is still full of it. */
+const FULL = 2.6;
+/** Somebody who has watched it go: both arms up or a fist for a perfect stop, a hand to the head for a poor one, a clap for the rest. */
+export function reacts(m: Pose, how: number, since: number, seed: number): void {
+  const near = (ahead: number, left: number, up: number): P3 => [m.x + Math.cos(m.a) * ahead + Math.sin(m.a) * left, m.y + up, m.z + Math.sin(m.a) * ahead - Math.cos(m.a) * left];
+  const kind = Math.floor(lot(seed, 53) * 3);
+  Object.assign(m, { left: null, right: null, fold: false, flat: false, up: undefined, ear: undefined, grip: undefined, lean: 0.03, over: 0.28 });
+  if (how < 0) {
+    // Nobody shouts. A hand on the head, both of them, or on the hips, and a look at the ground.
+    m.mood = { strain: 0.8, open: 0.1 };
+    if (kind < 2) m.right = near(0.05, -0.1, 1.76);
+    if (kind === 1) m.left = near(0.05, 0.1, 1.76);
+    if (kind === 2) [m.left, m.right] = [near(0.05, 0.2, 0.99), near(0.05, -0.2, 0.99)];
+    m.grip = kind === 2 ? 0.5 : 0.3;
+    if (since > 0.9) [m.look, m.lean] = [near(1.2, 0.5 * Math.sin(since * 4.5), 0.35), 0.1];
+    return;
+  }
+  const beat = since * (8 + 2 * lot(seed, 54));
+  if (how > 0 && kind < 2) {
+    m.mood = { smile: 0.9, open: 0.75 };
+    m.grip = 1;
+    m.right = near(0.14, -0.27, 1.8 + 0.09 * Math.sin(beat));
+    if (kind) m.left = near(0.14, 0.27, 1.8 + 0.09 * Math.sin(beat + 0.4));
+  } else {
+    m.mood = { smile: how > 0 ? 0.9 : 0.5, open: how > 0 ? 0.4 : 0 };
+    const apart = 0.012 + 0.075 * (1 + Math.cos(beat * 1.8));
+    [m.left, m.right, m.grip] = [near(0.31, apart, 1.24), near(0.31, -apart, 1.24), 0.12];
+  }
 }
 
 export interface PaddockSite {
@@ -81,7 +125,7 @@ export function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number]
   const near = (ahead: number, left: number, tall: number): P3 => [pose.x + Math.cos(pose.a) * ahead + Math.sin(pose.a) * left, pose.y + tall, pose.z + Math.sin(pose.a) * ahead - Math.cos(pose.a) * left];
   let [gone, speed, stood, since] = [0, 0, 0, 0];
   let was: P3 | null = null;
-  mate.act = (time, dt, centre) => {
+  mate.act = (time, dt, centre, went) => {
     const car: P3 = [centre.x - fx * LEAD, centre.y + 0.55, centre.z - fz * LEAD];
     const [dx, dz] = [car[0] - middle[0], car[2] - middle[2]];
     const [along, over] = [dx * fx + dz * fz, (dz * fx - dx * fz) * kit.side];
@@ -92,7 +136,7 @@ export function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number]
     if (Math.abs(along) < 2 && comes && pace < 0.4) [stood, since] = [stood + dt, 0];
     else if (stood) since += dt;
     if (!comes) stood = 0;
-    if (!comes && gone <= 0) return works!(time, dt, centre);
+    if (!comes && gone <= 0) return works!(time, dt, centre, went);
     const want = comes ? long - gone : -gone;
     // Up to a walk and down from it again, with what is left of the way.
     speed += clamp(Math.sign(want) * Math.min(STROLL, 0.12 + Math.sqrt(2.4 * Math.abs(want))) - speed, -3 * dt, 3 * dt);
@@ -106,19 +150,22 @@ export function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number]
     [pose.x, pose.y, pose.z] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
     const to = walks ? Math.atan2(b[2] - a[2], b[0] - a[0]) + (want < 0 ? Math.PI : 0) : lane + clamp(Math.atan2(Math.sin(Math.atan2(car[2] - pose.z, car[0] - pose.x) - lane), Math.cos(Math.atan2(car[2] - pose.z, car[0] - pose.x) - lane)), -0.8, 0.8);
     pose.a += clamp(Math.atan2(Math.sin(to - pose.a), Math.cos(to - pose.a)) * 6, -4, 4) * dt;
-    Object.assign(pose, { hip: 0.94, lean: 0.03, run: walks ? clamp(0.12 + 0.16 * Math.abs(speed), 0.06, 0.34) : 0, left: null, right: null, look: comes ? car : null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined });
+    Object.assign(pose, { hip: 0.94, lean: 0.03, run: walks ? clamp(0.12 + 0.16 * Math.abs(speed), 0.06, 0.34) : 0, left: null, right: null, look: comes ? car : null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined, mood: undefined });
     const holds = (): void => {
       pose.left = near(0.27, 0.1, 1.09);
       pose.up = 'left';
     };
     if (board) holds();
     if (walks) return;
-    if (stood && since > 0.35) {
+    if (stood && since > 0.3 && went && went.how && since < FULL) {
+      reacts(pose, went.how, since, kit.h * 7);
+      if (board) holds();
+    } else if (stood && since > 0.35) {
       pose.grip = 1;
       if (since < 1.7) pose.right = near(0.2 + 0.05 * Math.sin(since * 9), -0.24, 1.62 + 0.09 * Math.sin(since * 9));
       else if (!board && since < 5) {
-        const apart = 0.045 + 0.075 * (0.5 + 0.5 * Math.cos((since - 1.7) * 17));
-        [pose.left, pose.right, pose.grip] = [near(0.32, apart, 1.2), near(0.32, -apart, 1.2), 0];
+        const apart = 0.012 + 0.09 * (0.5 + 0.5 * Math.cos((since - 1.7) * 17));
+        [pose.left, pose.right, pose.grip] = [near(0.32, apart, 1.2), near(0.32, -apart, 1.2), 0.12];
       }
     } else {
       // Hands on his hips, and in closer the longer it lasts.
@@ -142,12 +189,15 @@ interface Hire {
   shirt: V3[];
   /** Whether the garage there stands. */
   inside: boolean;
+  /** They are the player's own. */
+  cares?: boolean;
   mates: Mate[];
 }
 /** What places people round a box, and the things anybody may do. */
-function staffOf({ t, kit, k, id, paint, trim, shirt, inside, mates }: Hire) {
+function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hire) {
   const { spot, side, h } = kit;
   const car = new THREE.Vector3();
+  const box = spot(0, 0);
   const facing = (deg: number): number => h + side * (deg * Math.PI) / 180;
   let n = 0;
   /**
@@ -165,7 +215,7 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, mates }: Hire) {
     const vest = role === 'crew' && !t.def.wet && inside && o > PAVED && !look.helmet && lot(k * 17 + i, 31) < 0.22;
     if (vest) Object.assign(look, { shirt: true, tied: true, pass: false, slacks: paint, open: 0 });
     const pose: Pose = { x: p[0], y: p[1], z: p[2], a: facing(deg), hip: 0.94, lean: 0.03, step: 0, run: 0, left: null, right: null, look: null, over: 0.5, ...more };
-    const plain = { lean: pose.lean, left: null, right: null, look: null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined };
+    const plain = { lean: pose.lean, left: null, right: null, look: null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined, mood: undefined, over: pose.over };
     const seed = k * 17 + i;
     const home = facing(deg);
     let [turns, since, left, watching] = [0, 0, 0, false];
@@ -187,7 +237,7 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, mates }: Hire) {
     left *= lot(seed, 0);
     mates.push({
       pose, lit: inside && o > PAVED, suit: vest ? VEST : look.shirt ? shirt[0] : paint, trim: vest ? VEST : look.shirt ? shirt[1] : trim, hat: trim, team: id, look,
-      act(_, dt, centre) {
+      act(time, dt, centre, went) {
         car.set(centre.x - Math.cos(h) * LEAD, centre.y + 0.55, centre.z - Math.sin(h) * LEAD);
         since += dt;
         left -= dt;
@@ -206,6 +256,12 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, mates }: Hire) {
         }
         const turned = Math.atan2(Math.sin(pose.a - home), Math.cos(pose.a - home));
         pose.a = home + turned + clamp((want - turned) * 3, -2, 2) * dt;
+        // Then it is gone, and it shows how that went, on each of them in his own time.
+        const after = cares && went ? time - went.at - 0.2 - 0.5 * lot(seed, 8) : -1;
+        if (after > 0 && after < FULL && (went!.how || lot(seed, 9) < 0.5) && Math.hypot(pose.x - box[0], pose.z - box[2]) < 12) {
+          pose.look = car.toArray() as P3;
+          reacts(pose, went!.how, after, seed);
+        }
         // Turned well away from what he leant on, he has let go of it.
         if (pose.flat && Math.abs(turned) > 0.6) Object.assign(pose, { left: null, right: null, flat: false, lean: Math.min(pose.lean, 0.1) });
       }
@@ -351,7 +407,7 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts
     lean(-1.55, 0.672, 0.462, 0.5, 0.54, 0.29, STEEL);
 
     // ---- and the people ------------------------------------------------------------------
-    const { mate, both, near, nod, eyes, folds, thinks, calls } = staffOf({ t, kit, k, id, paint, trim, shirt, inside, mates });
+    const { mate, both, near, nod, eyes, folds, thinks, calls } = staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares: id === mine, mates });
     const road = spot(X - 14, -5, 0.6);
     const ahead = spot(8, -5, 0.5);
     const read = (e: number): V3 => spot(X + e, 0.5, desk + 0.25);

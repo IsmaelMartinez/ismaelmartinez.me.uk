@@ -1,13 +1,14 @@
 /** What a stop is told to be worth, against what it turns out to be, and what there is still to win once the car is let go. */
 import { describe, expect, it } from 'vitest';
-import { afterStops, forecast, rivalsAtExit, visit } from '../../src/games/grandprix/forecast';
+import { afterStops, forecast, rivalsAtExit, stopCosts, visit } from '../../src/games/grandprix/forecast';
 import { AWAY, callPit, createSession, putOnTrack, tickSession, TAP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { fromLine, laneOf, lanePath, PIT_LIMIT, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
-import type { CircuitId } from '../../src/games/grandprix/circuits';
+import { CIRCUITS, type CircuitId } from '../../src/games/grandprix/circuits';
 import { lineDriver } from './grandprix-policies';
 
+const CIRCUIT_IDS = Object.keys(CIRCUITS) as CircuitId[];
 const DT = 1 / 60;
 const FINE = 1 / 120;
 const laid = new Map<string, Track>();
@@ -63,6 +64,16 @@ describe('the forecast of a stop', () => {
     expect(afterStops(s)).toBe(1);
     for (const c of s.cars) c.stops = 1;
     expect(afterStops(s)).toBe(16);
+    // One who was lapped has had the flag and drives on: it is behind, however far it gets.
+    const other = s.cars.find((_, k) => k !== s.player)!;
+    Object.assign(other, { finished: 90, lap: 1 });
+    expect(afterStops(s)).toBe(15);
+  });
+
+  it('reckons what a stop costs by the field that is racing, on a circuit that is used again', () => {
+    const [fast, slow] = [0.76, 0.6].map(pace => createSession(lay('montmelo'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'pro', pace, seed: 3, toll: 'tyres' }));
+    expect(fast.clock[100]).toBeLessThan(slow.clock[100]);
+    expect(stopCosts(fast)).toBeGreaterThan(stopCosts(slow) + 0.1);
   });
 });
 
@@ -167,16 +178,16 @@ const leaving = (id: CircuitId, o: { back?: number; by?: number; wet?: boolean }
 
 describe('the flying exit', () => {
   /** Seconds from there to forty metres down the road, and how often it was cheered. `press` is asked with the seconds past the line. */
-  const exit = (id: CircuitId, press: (at: number, time: number) => boolean): { time: number; cheers: number; told: number } => {
+  const exit = (id: CircuitId, press: (at: number, time: number) => boolean): { time: number; cheers: number; told: number; left: number } => {
     const s = leaving(id);
     const L = laneOf(s.track);
     const bot = lineDriver();
-    const out = { time: 0, cheers: 0, told: 0 };
+    const out = { time: 0, cheers: 0, told: 0, left: 0 };
     for (let k = 0; k < 20 / FINE; k++) {
       const p = s.cars[s.player].pit;
       const at = p?.free ?? (u(s) - L.out) / PIT_LIMIT;
       for (const e of tickSession(s, { ...bot(s), boost: press(at, k * FINE) }, FINE)) if (e.type === 'away') out[e.well ? 'cheers' : 'told']++;
-      if (u(s) > L.on + 40) return { ...out, time: k * FINE };
+      if (u(s) > L.on + 40) return { ...out, time: k * FINE, left: s.cars[s.player].boost };
     }
     throw new Error('never got out');
   };
@@ -188,15 +199,40 @@ describe('the flying exit', () => {
     const never = exit(id, () => false);
     expect([timed.cheers, near.cheers, held.cheers, never.cheers]).toEqual([1, 1, 0, 0]);
     expect(held.told).toBe(1);
-    expect(held.time - timed.time).toBeGreaterThan(0.2);
+    // Some of it is there already, and the rest is in the bar.
+    expect(held.time - timed.time).toBeGreaterThan(0.09);
+    expect(timed.left - held.left).toBeGreaterThan(0.35);
     expect(timed.time).toBeLessThan(near.time);
-    expect(near.time).toBeLessThan(held.time);
+    // Half of what a good one wins is still in the bar, at six tenths of a second for a whole bar of it, as below.
+    expect(near.time - 0.6 * near.left).toBeLessThan(held.time - 0.6 * held.left - 0.05);
     expect(held.time).toBeLessThan(never.time);
     for (const rate of [2, 3, 5, 8]) {
       const mashed = exit(id, (_, t) => (t * rate) % 1 < 0.5);
       expect(mashed.time, `${rate} a second`).toBeGreaterThanOrEqual(held.time - 0.02);
       expect(mashed.cheers).toBe(0);
     }
+  });
+});
+
+describe('a flying exit where the way out leads into a corner', () => {
+  const T = 1 / 120;
+  /** Seconds from the board to well down the road, and the boost there is left by then. */
+  const go = (id: CircuitId, press: boolean): { time: number; boost: number } => {
+    const s = leaving(id);
+    const L = laneOf(s.track);
+    const bot = lineDriver();
+    for (let k = 0; k < 40 / T; k++) {
+      const at = u(s) - L.out;
+      tickSession(s, { ...bot(s), boost: press && at >= -0.3 && at < 25 }, T);
+      if (u(s) > L.on + 450) return { time: k * T, boost: s.cars[s.player].boost };
+    }
+    throw new Error('never got out');
+  };
+  it.each(CIRCUIT_IDS)('at %s costs nothing on the way and is worth having', id => {
+    const [with_, without] = [go(id, true), go(id, false)];
+    expect(without.time - with_.time).toBeGreaterThan(-0.03);
+    // A bar full of boost is a second of it: three tenths of that, or as many hundredths on the clock as make up for it.
+    expect(without.time - with_.time + 0.6 * (with_.boost - without.boost)).toBeGreaterThan(0.12);
   });
 });
 

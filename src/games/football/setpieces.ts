@@ -10,6 +10,7 @@
  */
 import { clamp } from '../engine/math';
 import {
+  hypot,
   PITCH_W,
   PITCH_L,
   CENTRE_X,
@@ -127,7 +128,7 @@ export function cornerMarkers(goalY: number, cornerX: number, swapped: boolean, 
  * the manual. Any held direction wins instead.
  */
 export function goalKickAim(stickX: number, stickY: number, dir: 1 | -1): { x: number; y: number } {
-  const len = Math.hypot(stickX, stickY);
+  const len = hypot(stickX, stickY);
   if (len < 0.2) return { x: 0, y: dir };
   return { x: stickX / len, y: stickY / len };
 }

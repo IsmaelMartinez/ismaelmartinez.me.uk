@@ -188,7 +188,7 @@ export function stepCamera(
 ): Camera {
   let lx = ball.vx * LOOKAHEAD;
   let ly = ball.vy * LOOKAHEAD;
-  const len = Math.hypot(lx, ly);
+  const len = hypot(lx, ly);
   if (len > LOOKAHEAD_MAX) {
     lx = (lx / len) * LOOKAHEAD_MAX;
     ly = (ly / len) * LOOKAHEAD_MAX;
@@ -230,7 +230,24 @@ export function cameraFor(
   return { x: Math.round(x), y: Math.round(y) };
 }
 
+/**
+ * `Math.hypot` for two finite numbers, to the last bit as V8 rounds it, and
+ * about four times as fast: the built-in takes any number of arguments, and
+ * it was a third of the time a headless match took. Do not simplify it to
+ * `sqrt(x * x + y * y)`. That rounds the last bit differently on two pairs in
+ * five, and a match is chaotic enough for one bit to move every seeded result.
+ */
+export function hypot(x: number, y: number): number {
+  const ax = Math.abs(x);
+  const ay = Math.abs(y);
+  const most = ax > ay ? ax : ay;
+  if (most === 0) return 0;
+  const u = ax / most;
+  const v = ay / most;
+  return Math.sqrt(u * u + v * v) * most;
+}
+
 /** Straight-line distance, used everywhere in the simulation. */
 export function dist(ax: number, ay: number, bx: number, by: number): number {
-  return Math.hypot(bx - ax, by - ay);
+  return hypot(bx - ax, by - ay);
 }

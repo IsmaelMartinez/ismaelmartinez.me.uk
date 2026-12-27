@@ -9,6 +9,7 @@
  */
 import { clamp } from '../engine/math';
 import {
+  hypot,
   PITCH_W,
   PITCH_L,
   CENTRE_X,
@@ -395,7 +396,7 @@ export function offBallTarget(m: MatchState, side: Side, idx: number): Point {
     // what let the audited build be dribbled through end to end.
     const gx = CENTRE_X - carrier.x;
     const gy = own - carrier.y;
-    const glen = Math.hypot(gx, gy) || 1;
+    const glen = hypot(gx, gy) || 1;
     const lead = clamp(dist(p.x, p.y, carrier.x, carrier.y) * 0.55, 0, 44);
     const cut = {
       x: clamp(carrier.x + (gx / glen) * lead, 8, PITCH_W - 8),

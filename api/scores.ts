@@ -428,10 +428,10 @@ function refusal(recent: RecentEntry[], hash: string, now: number): string | nul
   return null;
 }
 
-/** The last write under way for each game in this instance. */
-const turns = new Map<string, Promise<unknown>>();
+/** The last write in line for each game in this instance. */
+const turns = new Map<string, { begun: Promise<void>; done: Promise<unknown> }>();
 
-/** How long a write waits for the one before it. The client gives up at 5 s. */
+/** How long a write waits for the one before it, once that one has begun. */
 const TURN_MS = 2000;
 
 /**
@@ -443,13 +443,23 @@ const TURN_MS = 2000;
  */
 async function inTurn<T>(gameId: string, write: () => Promise<T>): Promise<T> {
   const before = turns.get(gameId);
-  const turn = (async () => {
-    if (before) await Promise.race([before.catch(() => {}), pause(TURN_MS)]);
+  let begin = (): void => {};
+  const begun = new Promise<void>(resolve => {
+    begin = resolve;
+  });
+  const done = (async () => {
+    if (before) {
+      // Not from arrival: time the one before spent in line is not its write.
+      await before.begun;
+      await Promise.race([before.done.catch(() => {}), pause(TURN_MS)]);
+    }
+    begin();
     return write();
   })();
+  const turn = { begun, done };
   turns.set(gameId, turn);
   try {
-    return await turn;
+    return await done;
   } finally {
     if (turns.get(gameId) === turn) turns.delete(gameId);
   }
@@ -502,6 +512,7 @@ async function chart(
 ): Promise<Response> {
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
     if (attempt > 0) await pause(RETRY_BACKOFF_MS * attempt);
+    const remembered = written.get(game);
     const loaded = recall(game) ?? (await readBoard(game, true));
     const finalAttempt = attempt === WRITE_ATTEMPTS - 1;
 
@@ -571,7 +582,12 @@ async function chart(
          */
         ...(loaded ? { ifMatch: loaded.etag } : {})
       });
-      written.set(game, { board: next, etag, until: Date.now() + REMEMBER_MS });
+      // An answer slower than a turn can arrive after a later write has been
+      // remembered. That one built on this one, so it is the newer board.
+      const latest = written.get(game);
+      if (!latest || latest === remembered) {
+        written.set(game, { board: next, etag, until: Date.now() + REMEMBER_MS });
+      }
     } catch (error) {
       if (!(error instanceof BlobPreconditionFailedError)) throw error;
       // Replaced by somebody else, unless a submission that stopped waiting for

@@ -191,6 +191,11 @@ beforeEach(() => {
   // Date.now is stubbed rather than the whole timer suite: faking setImmediate
   // would stall the stream reads the blob mock hands back.
   vi.spyOn(Date, 'now').mockReturnValue(NOW_SECONDS * 1000);
+  // Every wait here is one timer against another, so run them all five times
+  // as fast rather than sit through the backoffs.
+  const wait = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((done: () => void, ms = 0) =>
+    wait(done, ms / 5)) as typeof setTimeout);
 });
 
 afterEach(() => {
@@ -687,6 +692,28 @@ describe('POST while the CDN still holds the old board', () => {
     );
     expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
     expect(stored('snake').top.map(e => e.s)).toEqual([1200, 900, 700, 500]);
+  });
+
+  it('gives each score its full turn, however long the ones before it took', async () => {
+    // Each answers inside the two seconds a turn may last, but not both.
+    blob.state.lag = [1800, 1800];
+    const responses = await Promise.all(
+      [500, 1200, 700].map(score => POST(postRequest(submission({ score, nonce: `run-${score}` }))))
+    );
+    expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
+  });
+
+  it('does not let a late answer put an older board back in memory', async () => {
+    blob.state.lag = [3000];
+    const late = POST(postRequest(submission({ score: 500, nonce: 'late' })));
+    const overtakes = POST(postRequest(submission({ score: 700, nonce: 'overtakes' })));
+    // The CDN lets go of its copy while the second is waiting its turn.
+    setTimeout(() => blob.edge?.clear(), 1000);
+    expect([(await late).status, (await overtakes).status]).toEqual([200, 200]);
+
+    const next = await POST(postRequest(submission({ score: 1200, nonce: 'next' })));
+    expect(next.status).toBe(200);
+    expect(stored('snake').top.map(e => e.n)).toEqual(['next', 'old', 'overtakes', 'late']);
   });
 
   it('does not let a write that hangs hold up the next score for good', async () => {

@@ -8,6 +8,7 @@ import {
   mergeTop,
   normalizeBoard,
   publish,
+  written,
   GET,
   POST,
   OPTIONS,
@@ -27,19 +28,36 @@ import { MAX_SCORE as CLIENT_MAX_SCORE } from '../../src/games/engine/globalScor
  * bypasses the cache arms it, because that is the read a merge is built on;
  * the cached rate-limit pre-check ahead of it must not spend the hook, or the
  * rival would land before the merge began and the race would go untested.
+ *
+ * `edge`, when a test switches it on, is the CDN in front of a public store:
+ * a read keeps being answered with the copy the CDN took for a minute,
+ * whatever `useCache` says, because the SDK honours that option for private
+ * blobs only.
  */
 const blob = vi.hoisted(() => {
   class MockPreconditionFailedError extends Error {}
   return {
     store: new Map<string, { json: string; etag: string }>(),
-    state: { onRead: null as null | (() => void) },
+    state: { onRead: null as null | (() => void), writes: 0, lag: [] as (number | 'never')[], readLag: 0 },
+    edge: null as null | Map<string, { json: string; etag: string; until: number }>,
     MockPreconditionFailedError
   };
 });
 
 vi.mock('@vercel/blob', () => ({
   get: vi.fn(async (pathname: string, options?: { useCache?: boolean }) => {
-    const found = blob.store.get(pathname);
+    // Slow to look, for the first read a merge is built on.
+    const slow = options?.useCache === false ? blob.state.readLag : 0;
+    if (slow) {
+      blob.state.readLag = 0;
+      await new Promise(resolve => setTimeout(resolve, slow));
+    }
+    let found = blob.store.get(pathname);
+    if (blob.edge) {
+      const held = blob.edge.get(pathname);
+      if (held && held.until > Date.now()) found = held;
+      else if (found) blob.edge.set(pathname, { ...found, until: Date.now() + 60_000 });
+    }
     const result = found
       ? {
           statusCode: 200 as const,
@@ -60,8 +78,14 @@ vi.mock('@vercel/blob', () => ({
     if (options.ifMatch !== undefined && found?.etag !== options.ifMatch) {
       throw new blob.MockPreconditionFailedError('precondition failed');
     }
-    blob.store.set(pathname, { json: body, etag: `etag-${blob.store.size}-${body.length}` });
-    return { pathname, url: `https://store.public.blob.vercel-storage.com/${pathname}` };
+    const etag = `etag-written-${++blob.state.writes}`;
+    // A slow answer: the write has landed, the caller has yet to hear so. One
+    // that never comes stands for a request that hangs before it lands.
+    const lag = blob.state.lag.shift();
+    if (lag === 'never') return new Promise<never>(() => {});
+    blob.store.set(pathname, { json: body, etag });
+    if (lag) await new Promise(resolve => setTimeout(resolve, lag));
+    return { pathname, etag, url: `https://store.public.blob.vercel-storage.com/${pathname}` };
   }),
   BlobPreconditionFailedError: blob.MockPreconditionFailedError
 }));
@@ -164,12 +188,21 @@ const submission = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   blob.store.clear();
   blob.state.onRead = null;
+  blob.state.lag = [];
+  blob.state.readLag = 0;
+  blob.edge = null;
+  written.clear();
   vi.mocked(get).mockClear();
   vi.mocked(put).mockClear();
   vi.stubEnv('BLOB_READ_WRITE_TOKEN', TOKEN);
   // Date.now is stubbed rather than the whole timer suite: faking setImmediate
   // would stall the stream reads the blob mock hands back.
   vi.spyOn(Date, 'now').mockReturnValue(NOW_SECONDS * 1000);
+  // Every wait here is one timer against another, so run them all five times
+  // as fast rather than sit through the backoffs.
+  const wait = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((done: () => void, ms = 0) =>
+    wait(done, ms / 5)) as typeof setTimeout);
 });
 
 afterEach(() => {
@@ -625,6 +658,122 @@ describe('POST conditional writes', () => {
     // Three fresh reads, after the one cached pre-check.
     expect(vi.mocked(get)).toHaveBeenCalledTimes(4);
     expect(vi.mocked(put)).toHaveBeenCalledTimes(1);
+  });
+});
+
+/*
+ * Regression: with the CDN still holding the board as it was before the last
+ * write, every read in the loop returned the same old ETag, all three attempts
+ * lost, and the second score on a game inside a minute was answered 503 and
+ * thrown away.
+ */
+describe('POST while the CDN still holds the old board', () => {
+  beforeEach(() => {
+    seedBoard('snake', [entry('AAA', 900, NOW_SECONDS - 500, 'old')]);
+    blob.edge = new Map();
+  });
+
+  it('takes a run of scores on one game, one after another', async () => {
+    for (const [index, score] of [500, 1200, 700].entries()) {
+      const response = await POST(postRequest(submission({ score, nonce: `run-${index}` })));
+      expect(response.status).toBe(200);
+    }
+    expect(stored('snake').top.map(e => e.s)).toEqual([1200, 900, 700, 500]);
+    // Building on a remembered board must not cost a write its condition.
+    for (const call of vi.mocked(put).mock.calls) expect(call[2]).toHaveProperty('ifMatch');
+  });
+
+  it('takes several scores that arrive together', async () => {
+    const responses = await Promise.all(
+      [500, 1200, 700].map(score => POST(postRequest(submission({ score, nonce: `run-${score}` }))))
+    );
+    expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
+    expect(stored('snake').top.map(e => e.s)).toEqual([1200, 900, 700, 500]);
+  });
+
+  it('takes scores that arrive together when the store is slow to answer', async () => {
+    // Longer than the retries last, and the first answer the slowest of all.
+    blob.state.lag = [600, 100];
+    const responses = await Promise.all(
+      [500, 1200, 700].map(score => POST(postRequest(submission({ score, nonce: `run-${score}` }))))
+    );
+    expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
+    expect(stored('snake').top.map(e => e.s)).toEqual([1200, 900, 700, 500]);
+  });
+
+  it('gives each score its full turn, however long the ones before it took', async () => {
+    // Each answers inside the two seconds a turn may last, but not both.
+    blob.state.lag = [1800, 1800];
+    const responses = await Promise.all(
+      [500, 1200, 700].map(score => POST(postRequest(submission({ score, nonce: `run-${score}` }))))
+    );
+    expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
+  });
+
+  // The first answer comes after the second write has begun: in one case after
+  // its answer too, in the other before it.
+  it.each([[[3000]], [[3000, 1500]]])('remembers the newer board when answers come late: %j', async lag => {
+    blob.state.lag = [...lag];
+    const late = POST(postRequest(submission({ score: 500, nonce: 'late' })));
+    const overtakes = POST(postRequest(submission({ score: 700, nonce: 'overtakes' })));
+    // The CDN lets go of its copy while the second is waiting its turn.
+    setTimeout(() => blob.edge?.clear(), 1000);
+    expect([(await late).status, (await overtakes).status]).toEqual([200, 200]);
+
+    const next = await POST(postRequest(submission({ score: 1200, nonce: 'next' })));
+    expect(next.status).toBe(200);
+    expect(stored('snake').top.map(e => e.n)).toEqual(['next', 'old', 'overtakes', 'late']);
+  });
+
+  it('remembers the newer board when a slow read let the next score go first', async () => {
+    blob.state.readLag = 3000;
+    const slow = POST(postRequest(submission({ score: 500, nonce: 'slow' })));
+    const overtakes = POST(postRequest(submission({ score: 700, nonce: 'overtakes' })));
+    // The slow read is answered with the board the second has written.
+    setTimeout(() => blob.edge?.clear(), 2800);
+    expect([(await slow).status, (await overtakes).status]).toEqual([200, 200]);
+
+    const next = await POST(postRequest(submission({ score: 1200, nonce: 'next' })));
+    expect(next.status).toBe(200);
+    expect(stored('snake').top.map(e => e.n)).toEqual(['next', 'old', 'overtakes', 'slow']);
+  });
+
+  it('does not let a write that hangs hold up the next score for good', async () => {
+    blob.state.lag = ['never'];
+    void POST(postRequest(submission({ score: 500, nonce: 'hangs' })));
+    const response = await POST(postRequest(submission({ score: 700, nonce: 'waits' })));
+    expect(response.status).toBe(200);
+    expect(stored('snake').top.map(e => e.n)).toEqual(['old', 'waits']);
+  });
+
+  it('still counts the limits against what it has written itself', async () => {
+    const statuses: number[] = [];
+    for (let index = 0; index <= ADDRESS_LIMIT; index++) {
+      statuses.push((await POST(postRequest(submission({ nonce: `run-${index}` })))).status);
+    }
+    expect(statuses.filter(status => status === 200)).toHaveLength(ADDRESS_LIMIT);
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  it('drops a remembered board that somebody else has since replaced', async () => {
+    await POST(postRequest(submission({ score: 500, nonce: 'mine' })));
+    blob.edge = null;
+    seedBoard('snake', [entry('BBB', 800, NOW_SECONDS - 5, 'elsewhere')], 'etag-elsewhere');
+
+    const response = await POST(postRequest(submission({ score: 700, nonce: 'next' })));
+
+    expect(response.status).toBe(200);
+    expect(stored('snake').top.map(e => e.n)).toEqual(['elsewhere', 'next']);
+  });
+
+  it('forgets a board after two minutes, when the CDN has caught up', async () => {
+    await POST(postRequest(submission({ nonce: 'mine' })));
+    vi.mocked(get).mockClear();
+    vi.mocked(Date.now).mockReturnValue((NOW_SECONDS + 121) * 1000);
+
+    expect((await POST(postRequest(submission({ nonce: 'later' })))).status).toBe(200);
+    // The cached pre-check, then a merge read off the store and not from memory.
+    expect(vi.mocked(get)).toHaveBeenCalledTimes(2);
   });
 });
 

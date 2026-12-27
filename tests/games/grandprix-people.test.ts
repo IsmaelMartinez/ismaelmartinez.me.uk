@@ -508,7 +508,7 @@ describe('the garages', () => {
         expect(Math.max(...all.map(c => c.o)), `${id} ${team}`).toBeLessThan(PAVED + 0.35);
         // Nobody walks into its poles: they are over by the barrier, and its roof is above every head.
         const out = all.filter(c => c.up < 2 && c.o < PAVED - 0.65);
-        expect(out.filter(c => Math.abs(c.x) < 2.1 || c.o < BOX + 1.2).map(c => [c.x, c.o, c.up].map(v => v.toFixed(2)).join()).slice(0, 4), `${id} ${team}`).toEqual([]);
+        expect(out.filter(c => Math.abs(c.x) < 6 || c.o < BOX + 1.2).map(c => [c.x, c.o, c.up].map(v => v.toFixed(2)).join()).slice(0, 4), `${id} ${team}`).toEqual([]);
       }
     }
   });

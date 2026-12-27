@@ -169,6 +169,15 @@ describe('what is heard of a stop', () => {
     }
   });
 
+  it('cheers a stop on the marks, and not one that the car was taken to', () => {
+    const cheers = (given: boolean): number => {
+      const { list } = hear(WORK.tyres, { ...pitOf(WORK.tyres), off: 0, given }, () => 1 / 60);
+      return list.filter(c => name(c).startsWith('clap')).length;
+    };
+    expect(cheers(false)).toBeGreaterThan(5);
+    expect(cheers(true)).toBe(0);
+  });
+
   it('gives only the last half second to whoever looks again after a while', () => {
     const p = pitOf(WORK.tyres);
     const follow = createFollower();

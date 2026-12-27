@@ -587,7 +587,7 @@ const inBox = (s: Session, c: Racer): number => s.cars.findIndex(o => {
 });
 
 /** Whether the line of the limit is the driver's own business: nothing helps with it, and the way there is long and straight enough to be too fast. */
-const minds = (s: Session): boolean => !helped(s) && laneOf(s.track).in - laneOf(s.track).lane >= 60;
+const minds = (s: Session): boolean => s.cars[s.player].boxing && !helped(s) && laneOf(s.track).in - laneOf(s.track).lane >= 60;
 
 export interface Approach {
   togo: number;
@@ -748,7 +748,7 @@ function pullUp(s: Session, k: number, off: number, events: RaceEvent[]): void {
   p.off = off;
   p.late = lateFor(off) + (p.fine ?? 0);
   p.jobs = jobs(c.health);
-  p.given ||= k === s.player && !s.demo && (takenOn(p) || (helped(s) && p.tapped === undefined));
+  p.given ||= k === s.player && !s.demo && (c.finished > 0 || takenOn(p) || (helped(s) && p.tapped === undefined));
   p.gain = p.given ? 0 : gainFor(off);
   p.clock = 0;
   p.total = p.left = p.late + stopTime(p.jobs);
@@ -1217,11 +1217,11 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
       return drivePit(s, s.player, dt, events);
     }
     // Whoever leaves the braking to the limiter is over the line too fast, and the crew have to wait for that.
-    const loose = helped(s) || u > L.in ? 0 : OVER;
+    const loose = !minds(s) || u > L.in ? 0 : OVER;
     let top = u < L.out ? Math.sqrt((PIT_LIMIT + loose) ** 2 + 2 * 24 * Math.max(0, L.in - u)) : 90;
     if (helped(s)) top = Math.min(top, lanePace(t, u + 4));
     if (p.phase === 'in' && u >= L.in && p.fine === undefined) {
-      p.fine = !helped(s) && u < L.in + 6 && c.vx > PIT_LIMIT + 3 ? FINE : 0;
+      p.fine = minds(s) && u < L.in + 6 && c.vx > PIT_LIMIT + 3 ? FINE : 0;
       if (p.fine) events.push({ type: 'speeding', cost: FINE });
     }
     if (p.phase === 'out' && p.total && u >= L.out && !p.free) {
@@ -1394,6 +1394,7 @@ export function resetPlayer(s: Session): void {
   s.stuck = 0;
   s.cleanLap = false;
   // Whoever was called in still is, unless it is past the way in now, which `pitRoad` tells them.
+  if (c.pit?.again) c.boxing = true;
   c.pit = null;
 }
 

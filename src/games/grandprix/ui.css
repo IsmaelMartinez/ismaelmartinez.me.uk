@@ -401,7 +401,7 @@
   .gp-ride { padding: 0 0 8px; } .gp-ride strong { display: grid; gap: 0; justify-content: start; justify-items: start; } .gp-car { padding-inline: 10px; } .gp-ride .gp-stat { padding: 0 8px; }
   .gp-shelf { grid-template-columns: minmax(0, 1fr) 330px; } .gp-circuits { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-table { font-size: 16px; } .gp-table td { padding-inline: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .gp-say p, .gp-scene * { animation: none !important; } .gp-btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gp-say p, .gp-scene *, .gp-box .band.ask i, .gp-revs .gp-gas { animation: none !important; } .gp-btn { transition: none; } }
 /* On a phone held upright the table runs on under the buttons, so what the crew managed goes over it. */
 @media (orientation: portrait) and (max-width: 640px) {
   .gp-panel:has(.gp-stops) > :first-child { order: -3; } .gp-panel:has(.gp-stops) > .gp-duel { order: -2; } .gp-panel > .gp-stops { order: -1; }

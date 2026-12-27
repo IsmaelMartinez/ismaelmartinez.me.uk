@@ -47,6 +47,8 @@ export function strike(c: Condition, ahead: number, right: number, force: number
   } else {
     dealt[right > 0 ? 'fr' : 'fl'] = 0.5;
     dealt[right > 0 ? 'rr' : 'rl'] = 0.5;
+    // The radiators are in the flanks.
+    dealt.engine = 0.3;
   }
   const lost: Part[] = [];
   for (const p of PARTS) {

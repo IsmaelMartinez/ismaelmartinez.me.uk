@@ -418,7 +418,8 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           float grime = smoothstep(0.42, 0.8, soil) * (0.1 + 0.3 * kept.g + (0.25 + 0.5 * kept.g) * (1.0 - smoothstep(0.15, 0.62, vRest.y)));
           // Most of all where he kneels, sits and wipes his hands, and at the cuffs.
           vec3 seat = (vRest - vec3(sign(vRest.x) * 0.09, 0.88, -0.12)) / vec3(0.09, 0.1, 0.09), thigh = (vRest - vec3(sign(vRest.x) * 0.13, 0.72, 0.09)) / vec3(0.05, 0.1, 0.07);
-          float rubbed = max(max(exp(-dot(seat, seat)), exp(-dot(thigh, thigh))), max(exp(-pow((vRest.y - 0.5) / 0.09, 2.0)) * smoothstep(0.1, 0.5, vFace.z), smoothstep(1.55, 1.95, arm)));
+          float kneel = (vRest.y - 0.5) / 0.09;
+          float rubbed = max(max(exp(-dot(seat, seat)), exp(-dot(thigh, thigh))), max(exp(-kneel * kneel) * smoothstep(0.1, 0.5, vFace.z), smoothstep(1.55, 1.95, arm)));
           grime = max(grime, rubbed * smoothstep(0.2, 0.62, soil) * (0.15 + 0.6 * kept.g));
           worn = mix(worn, vec3(0.045, 0.04, 0.036), grime * (1.0 - 0.8 * coat));
           worn = mix(worn * (1.0 - 0.6 * coat * line(vRest.y - 0.922, 0.003)), who(row, 8).rgb, below);
@@ -567,7 +568,8 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         vec4 here = texelFetch(forms, from, 0); vec3 facing = texelFetch(forms, from + ivec2(1, 0), 0).xyz;
         // Hair lies flat under a cap and a band, and a beard has some thickness.
         vec3 place = here.xyz + NECK;
-        float tuft = here.w * (1.0 - 0.9 * aHold.x * float(cap)) * (1.0 - 0.93 * float(has(gear, ${f1(BAND)})) * exp(-pow((place.y - MIDDLE.y - 0.05 + 0.006 * (1.0 - normalize(place.xz - MIDDLE.xz + 0.0001).y)) / 0.02, 4.0)));
+        float round_ = (place.y - MIDDLE.y - 0.05 + 0.006 * (1.0 - normalize(place.xz - MIDDLE.xz + 0.0001).y)) / 0.02; round_ *= round_;
+        float tuft = here.w * (1.0 - 0.9 * aHold.x * float(cap)) * (1.0 - 0.93 * float(has(gear, ${f1(BAND)})) * exp(-round_ * round_));
         place += facing * (tuft + aHold.y * 0.007 * max(0.0, about.r - 0.3));
         // What goes down inside the clothes keeps close to the neck at the sides and behind, or it comes out through them when he bends.
         vec2 out_ = place.xz - NECK.xz;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { effectsOf, jobs, newCondition, strike, SAFE_KNOCK, tyreGrip, type Part } from '../../src/games/grandprix/damage';
+import { effectsOf, jobs, newCondition, planOf, strike, SAFE_KNOCK, tyreGrip, type Part } from '../../src/games/grandprix/damage';
 import { fromLine, laneOf, laneOffset, lanePace, lanePath, onLane, openAt, outerAt, pitSide, pitWall, boxAt, gateAt, PIT_LIMIT } from '../../src/games/grandprix/pits';
 import { brakeForce, type DriveInput } from '../../src/games/grandprix/car';
 import { buildTrack, DS, gapTo, type Track } from '../../src/games/grandprix/track';
@@ -34,6 +34,12 @@ const drive = (s: Session, stop: (e: RaceEvent[]) => boolean, limit = 900): Race
 };
 
 describe('a car that can break', () => {
+  it('reaches the engine through the flank, with both wings whole', () => {
+    const c = newCondition();
+    strike(c, 0, 1, 0.6);
+    expect(planOf(c)).toMatchObject({ engine: true, front: 'fine', rear: 'fine' });
+  });
+
   it('loses the part that was hit, and only from a real blow', () => {
     const c = newCondition();
     expect(strike(c, 0.9, 1, SAFE_KNOCK)).toEqual([]);

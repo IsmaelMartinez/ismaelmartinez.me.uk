@@ -513,7 +513,10 @@ export function buildAwning(k: Kit, id: TeamId, signs: Soup, boards: Soup): void
   for (const [a, b] of [[-7.4, -2.5], [-2.5, 2.5], [2.5, 7.4]]) {
     const over = a === -2.5 ? PAVED - 0.62 : front;
     for (const x of [a, b]) post(x, o + 0.05, 0, 0.03, ridge, STEEL, 6);
-    if (a !== -2.5) for (const x of [a + 0.05, b - 0.05]) {
+    // In front it stands on its outer end alone and hangs from a bar: wings are carried by where the other pole would be.
+    if (a !== -2.5) {
+      const x = a < 0 ? a + 0.05 : b - 0.05;
+      block((a + b) / 2, over + 0.05, eaves - 0.05, b - a, 0.05, 0.05, STEEL, 0.3, 0.8);
       post(x, over + 0.05, 0, 0.024, eaves, STEEL, 6);
       // A foot heavy enough to stand in the wind.
       block(x, over + 0.05, 0, 0.34, 0.09, 0.34, DARK, 0.8);

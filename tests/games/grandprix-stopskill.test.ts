@@ -7,6 +7,8 @@ import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
 import type { DriveInput } from '../../src/games/grandprix/car';
 import { seededRng } from '../../src/games/engine/math';
+import { SEASON } from '../../src/games/grandprix/circuits';
+import { TEAM_IDS, TEAMS } from '../../src/games/grandprix/teams';
 import { lineDriver } from './grandprix-policies';
 
 const DT = 1 / 120;
@@ -262,5 +264,39 @@ describe('the lines of the limit', () => {
       return false;
     };
     expect([away(-0.5), away(-0.1), away(0.1), away(0.5)]).toEqual([false, true, true, false]);
+  });
+});
+
+describe('what nobody asked for', () => {
+  it.each(SEASON)('is no fine at %s for a line that was never called', id => {
+    for (const wet of [false, true]) {
+      const s = coming(buildTrack(id, wet));
+      const bot = lineDriver();
+      let asked = false;
+      for (let k = 0; k < 40 / DT && u(s) < laneOf(s.track).in + 15; k++) {
+        asked ||= lineUp(s) !== null;
+        const way = bot(s);
+        const e = tickSession(s, s.cars[0].pit && u(s) > laneOf(s.track).lane - (wet ? 20 : 50) ? { ...way, throttle: 1, brake: 0 } : way, DT);
+        if (e.some(q => q.type === 'speeding')) expect(asked, `wet ${wet}`).toBe(true);
+      }
+      expect(s.cars[0].pit?.fine, `wet ${wet}`).toBeDefined();
+    }
+  });
+
+  it('is no praise for a stop the car makes by itself after the flag', () => {
+    const t = track('montmelo');
+    const mine = entriesOf(newCareer()).filter(e => e.player);
+    mine[0].team = TEAM_IDS.find(q => TEAMS[q].rank === 4)!;
+    const s = createSession(t, { mode: 'race', laps: 2, entries: mine, difficulty: 'rookie', seed: 5, toll: 'tyres' });
+    s.phase = 'live';
+    const bot = lineDriver();
+    let gone: Said | undefined;
+    for (let k = 0; k < 400 / DT && !gone; k++) {
+      s.cars[0].boxing ||= s.cars[0].lap === 1 && !s.cars[0].pit;
+      gone = tickSession(s, bot(s), DT).find((q): q is Said => q.type === 'pit' && q.phase === 'go');
+    }
+    expect(gone).toBeDefined();
+    expect(s.cars[0].finished).toBeGreaterThan(0);
+    expect(s.cars[0].pit).toMatchObject({ given: true, gain: 0 });
   });
 });

@@ -196,7 +196,7 @@ export function createFollower(): (p: PitStop, health: Condition, side: 1 | -1, 
     if (!h) {
       // Come upon half way, it is heard from there.
       const begun = -p.late - 1e-3;
-      seen.set(p, h = { stop: { jobs: p.jobs, gone: goneOf(health), late: p.late, side, perfect: Math.abs(p.off) <= NEAT }, at: e - begun < GAP ? begun : e, held: false });
+      seen.set(p, h = { stop: { jobs: p.jobs, gone: goneOf(health), late: p.late, side, perfect: !p.given && Math.abs(p.off) <= NEAT }, at: e - begun < GAP ? begun : e, held: false });
     }
     const to = p.phase === 'out' ? Math.max(h.at, stopTime(p.jobs)) + dt : e;
     const from = Math.max(h.at, to - GAP);

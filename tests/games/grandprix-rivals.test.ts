@@ -11,11 +11,16 @@ describe('the rivals\' stops, in a whole race', () => {
     s.phase = 'live';
     const bot = lineDriver(0.93);
     const on = [0, 0, 0, 0];
+    const off: number[] = [];
     let most = 0;
     let shared = 0;
     let muddled = 0;
     for (let k = 0; k < 600 * 60 && !s.cars[s.player].finished; k++) {
-      for (const e of tickSession(s, bot(s), 1 / 60)) if (e.type === 'pit' && e.phase === 'in' && e.car !== s.player) on[s.cars[e.car].lap + 1]++;
+      for (const e of tickSession(s, bot(s), 1 / 60)) {
+        if (e.type !== 'pit' || e.car === s.player) continue;
+        if (e.phase === 'in') on[s.cars[e.car].lap + 1]++;
+        if (e.phase === 'stop') off.push(s.cars[e.car].pit!.off);
+      }
       const inside = s.cars.filter(c => c.pit);
       most = Math.max(most, inside.length);
       const stopped = inside.filter(c => c.pit!.phase === 'stop').map(c => c.entry.team);
@@ -34,6 +39,9 @@ describe('the rivals\' stops, in a whole race', () => {
     expect(shared).toBe(0);
     // The board, with half of them standing in the lane: nobody further down it is nearer.
     expect(muddled).toBe(0);
+    // They miss their marks like anybody, some short of them and some long.
+    expect(Math.min(...off)).toBeLessThan(-0.15);
+    expect(Math.max(...off)).toBeGreaterThan(0.15);
     s.cars.forEach((c, k) => k !== s.player && expect(c.stops).toBeLessThan(2));
   }, 30000);
 });

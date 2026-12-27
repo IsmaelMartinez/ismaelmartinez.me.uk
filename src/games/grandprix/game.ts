@@ -732,7 +732,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         if (e.phase === 'in' && settings.stops < TAUGHT_BOX) hud.say(me.boxing ? T.pitMark : T.inPits, '', 1.8);
         if (e.phase === 'go') {
           calls = 22;
-          release(s, e.grade);
+          // After the flag the car sees to itself, and there is nothing to be proud of.
+          if (!me.finished) release(s, e.grade);
         } else if (e.phase === 'stop' && me.pit!.gain) {
           sound.chime(true);
           rumble(0.4, 120);
@@ -803,7 +804,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const theirs = s.cars.reduce((a, c, k) => (k !== s.player && c.quickest && (a < 0 || c.quickest < s.cars[a].quickest) ? k : a), -1);
     const had = bestStops()[run!.id];
     const best = clean && well ? offerStop(run!.id, time) : null;
-    const field = clean && theirs >= 0 && time < s.cars[theirs].quickest;
+    const field = clean && well && theirs >= 0 && time < Math.round(s.cars[theirs].quickest * 100) / 100;
     const off = Math.abs(p.off);
     hud.told({
       time, kind: best || p.gain ? 'good' : p.late > 0.05 ? 'bad' : '',
@@ -835,7 +836,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (now) racing = now;
     else if (racing && !p) {
       const them = s.cars[racing.car];
-      const first = me.dist > them.dist;
+      const first = gapTo(them.place.s, me.place.s, s.track.length) > 0;
       if (Math.abs(gapTo(me.place.s, them.place.s, s.track.length)) < 120) hud.say(fill(first ? T.outFirst : T.outAfter, { name: surname(them.entry) }), first ? 'good' : 'bad', 2, 'place');
       quiet = clock + 1.8;
       told = me.position;

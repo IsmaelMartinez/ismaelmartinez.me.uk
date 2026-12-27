@@ -208,7 +208,7 @@ export function onLane(t: Track, u: number, d: number): boolean {
 }
 
 const paces = new WeakMap<Track, Float32Array>();
-/** The speed to be doing in the lane: what its bends allow, wet or dry, the limit, and in time for both. On the way out, with nothing left to stop for, a car takes them as it does any other bend. */
+/** The speed to be doing in the lane: what its bends allow, wet or dry, the limit, and in time for both. A car takes them nearly as hard as any other bend, a little less so on the way in, where it is braking as well. */
 export function lanePace(t: Track, u: number): number {
   const L = laneOf(t);
   if (u < L.off || u > L.on) return 90;
@@ -222,7 +222,7 @@ export function lanePace(t: Track, u: number): number {
       const [a, b, c] = [-6, 0, 6].map(e => side * lanePath(t, clamp(at + e, L.off, L.on)));
       const road = sampleAt(t, t.k, (at + t.length) % t.length);
       const bend = Math.abs(road / Math.max(0.3, 1 - b * road) + (a - 2 * b + c) / 36);
-      v[k] = Math.min(75, Math.sqrt((at > L.out ? (t.def.wet ? 12 : 20) : t.def.wet ? 7.5 : 12) / Math.max(1e-4, bend)), at >= L.in && at <= L.out ? PIT_LIMIT : 90);
+      v[k] = Math.min(75, Math.sqrt((at > L.out ? (t.def.wet ? 14 : 20) : t.def.wet ? 10.5 : 17) / Math.max(1e-4, bend)), at >= L.in && at <= L.out ? PIT_LIMIT : 90);
     }
     for (let k = n - 2; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[k + 1] ** 2 + 2 * (t.def.wet ? 10 : 17)));
     paces.set(t, v);

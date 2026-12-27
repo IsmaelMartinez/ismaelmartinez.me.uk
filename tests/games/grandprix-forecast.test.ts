@@ -1,0 +1,330 @@
+/** What a stop is told to be worth, against what it turns out to be, and what there is still to win once the car is let go. */
+import { describe, expect, it } from 'vitest';
+import { afterStops, forecast, rivalsAtExit, visit } from '../../src/games/grandprix/forecast';
+import { AWAY, callPit, createSession, putOnTrack, tickSession, TAP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { fromLine, laneOf, lanePath, PIT_LIMIT, pitSide } from '../../src/games/grandprix/pits';
+import { entriesOf, newCareer } from '../../src/games/grandprix/season';
+import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
+import type { CircuitId } from '../../src/games/grandprix/circuits';
+import { lineDriver } from './grandprix-policies';
+
+const DT = 1 / 60;
+const FINE = 1 / 120;
+const laid = new Map<string, Track>();
+const lay = (id: CircuitId, wet = false): Track => laid.get(id + wet) ?? laid.set(id + wet, buildTrack(id, wet)).get(id + wet)!;
+const whole = (id: CircuitId, seed: number, wet = false, foe?: string): Session =>
+  createSession(lay(id, wet), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'pro', pace: 0.76, seed, toll: 'tyres', foe });
+const u = (s: Session): number => fromLine(s.track, s.cars[s.player].place.s);
+
+/** Drives a race and stops at the end of the lap given, until `end` says so. */
+const race = (s: Session, stop: number, see: (e: RaceEvent[]) => boolean): void => {
+  const bot = lineDriver(0.93, true);
+  const me = s.cars[s.player];
+  for (let k = 0; k < 500 / DT; k++) {
+    if (s.phase === 'live' && me.lap === stop - 1 && !me.pit && !me.stops && me.place.s > s.track.length * 0.55) me.boxing = true;
+    if (see(tickSession(s, bot(s), DT))) return;
+  }
+};
+
+describe('the forecast of a stop', () => {
+  it('has the place the car comes out in, to within one or two, from before it is even in the lane', () => {
+    const off: number[] = [];
+    for (const [id, wet] of [['montmelo', false], ['kyalami', false], ['silverstone', true]] as const) {
+      for (const seed of [13, 26, 39]) {
+        const s = whole(id, seed, wet);
+        const me = s.cars[s.player];
+        let said = 0;
+        race(s, 1, e => {
+          if (e.some(q => q.type === 'pit' && q.car === s.player && q.phase === 'in')) said = forecast(s)!.place;
+          if (!said || me.pit || !me.stops) return false;
+          off.push(Math.abs(me.position - said));
+          return true;
+        });
+      }
+    }
+    expect(off).toHaveLength(9);
+    expect(Math.max(...off)).toBeLessThanOrEqual(3);
+    expect(off.filter(n => n <= 1).length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('counts a stop against everybody who still has one to make, and against nobody else', () => {
+    const s = whole('montmelo', 13);
+    s.phase = 'live';
+    const L = s.track.length;
+    // The player has been in and is last; the field is spread over ten seconds in front.
+    s.cars.forEach((c, k) => {
+      const at = L * 0.4 + (k === s.player ? 0 : 40 + k * 20);
+      putOnTrack(s.track, c, at, 0);
+      Object.assign(c, { lap: 1, dist: L + at, stops: k === s.player ? 1 : 0, vx: 50 });
+      c.health.tyres = 0.5;
+    });
+    s.cars.forEach(c => (c.position = 1 + s.cars.filter(o => o.dist > c.dist).length));
+    expect(s.cars[s.player].position).toBe(16);
+    expect(afterStops(s)).toBe(1);
+    for (const c of s.cars) c.stops = 1;
+    expect(afterStops(s)).toBe(16);
+  });
+});
+
+/** On the way in from `before` metres short of the slip road, called to the box. */
+const coming = (id: CircuitId, o: { before?: number; wet?: boolean; tyres?: number; help?: boolean } = {}): Session => {
+  const t = lay(id, o.wet);
+  const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()).filter(e => e.player), difficulty: 'pro', pace: 0.76, seed: 3, toll: 'tyres', autoBrake: o.help });
+  s.phase = 'live';
+  s.time = 60;
+  const me = s.cars[s.player];
+  const d = t.length + laneOf(t).off - (o.before ?? 300);
+  putOnTrack(t, me, d, t.line[Math.floor(d / DS)]);
+  Object.assign(me, { vx: me.profile[me.place.i] * 0.8, lap: 1, dist: t.length + d, boxing: true });
+  me.health.tyres = o.tyres ?? 0.6;
+  return s;
+};
+
+describe('a stop that is called off', () => {
+  it.each(['montmelo', 'monza'] as const)('at %s is in no forecast any more, and the car is told who is coming like any other', id => {
+    const s = coming(id);
+    const me = s.cars[s.player];
+    const L = laneOf(s.track);
+    const bot = lineDriver(0.93, true);
+    const told: [number, number][] = [];
+    let off = false;
+    let out = -1;
+    for (let k = 0; k < 60 / DT && !(off && !me.pit); k++) {
+      tickSession(s, bot(s), DT);
+      if (!off && me.pit && u(s) > -150) {
+        callPit(s);
+        off = true;
+        expect(me.boxing).toBe(false);
+      }
+      if (off && me.pit) {
+        told.push([s.time, visit(s, me)]);
+        if (me.pit.phase === 'out' && out < 0) out = u(s);
+      }
+    }
+    expect(told.length).toBeGreaterThan(100);
+    for (const [at, left] of told) expect(Math.abs(at + left - s.time)).toBeLessThan(2);
+    expect(out).toBeGreaterThan(0);
+    expect(out).toBeLessThan(L.out);
+  });
+});
+
+describe('a car that is a lap down', () => {
+  it('is not ahead for being nearer the way out', () => {
+    const at = (laps: number): number => {
+      const s = leaving('montmelo', { back: 200, by: 0 });
+      const c = s.cars.find((_, k) => k !== s.player)!;
+      const v = laneOf(s.track).out - 20;
+      putOnTrack(s.track, c, (v + s.track.length) % s.track.length, pitSide(s.track) * lanePath(s.track, v));
+      Object.assign(c, { vx: PIT_LIMIT, dist: s.cars[s.player].dist + 180 - laps * s.track.length, pit: { phase: 'out', left: 0, total: 4.4, jobs: [], off: 0, late: 0, held: false } });
+      return forecast(s)!.place;
+    };
+    expect([at(0), at(1)]).toEqual([2, 1]);
+  });
+});
+
+describe('the brakes left to the game', () => {
+  it.each([['hungaroring', false], ['hungaroring', true], ['mexico', true]] as const)('find the way in at %s on tyres at the end of their stint, wet %s', (id, wet) => {
+    const s = coming(id, { before: 500, wet, tyres: 0.2, help: true });
+    const bot = lineDriver();
+    let hits = 0;
+    let stopped = false;
+    for (let k = 0; k < 60 / DT && !stopped; k++) {
+      for (const e of tickSession(s, { ...bot(s), throttle: 1, brake: 0 }, DT)) {
+        if (e.type === 'hit') hits++;
+        if (e.type === 'pit' && e.phase === 'stop') stopped = true;
+      }
+    }
+    expect([stopped, hits]).toEqual([true, 0]);
+  });
+});
+
+/** Let go by the crew: `back` metres short of the end of the limit, alone, or with one rival set `by` seconds from being there with it. */
+const leaving = (id: CircuitId, o: { back?: number; by?: number; wet?: boolean } = {}): Session => {
+  const t = lay(id, o.wet);
+  const L = laneOf(t);
+  const all = entriesOf(newCareer());
+  const entries = o.by === undefined ? all.filter(e => e.player) : [all[0], all.find(e => e.player)!];
+  const s = createSession(t, { mode: 'race', laps: 3, entries, difficulty: 'pro', pace: 0.76, seed: 3, toll: 'tyres' });
+  s.phase = 'live';
+  s.time = 60;
+  const me = s.cars[s.player];
+  const from = L.out - (o.back ?? 40);
+  const at = (from + t.length) % t.length;
+  putOnTrack(t, me, at, pitSide(t) * lanePath(t, from));
+  Object.assign(me, { vx: PIT_LIMIT, lap: 1, dist: t.length + at, stops: 1, boxing: false, boost: 0.6 });
+  me.pit = { phase: 'out', left: 0, total: 4.4, jobs: [], off: 0, late: 0, held: false };
+  if (o.by !== undefined) {
+    const c = s.cars.find(q => q !== me)!;
+    // Back up the road from where the way out ends by as long as the car needs to get there.
+    let d = L.on;
+    for (let left = visit(s, me) + o.by; left > 0; d -= 2) left -= 2 / c.profile[Math.floor((((d % t.length) + t.length) % t.length) / DS) % t.n];
+    const there = ((d % t.length) + t.length) % t.length;
+    putOnTrack(t, c, there, t.line[Math.floor(there / DS)]);
+    Object.assign(c, { vx: c.profile[c.place.i], lap: d < 0 ? 0 : 1, dist: t.length + d, stops: 1 });
+  }
+  return s;
+};
+
+describe('the flying exit', () => {
+  /** Seconds from there to forty metres down the road, and how often it was cheered. `press` is asked with the seconds past the line. */
+  const exit = (id: CircuitId, press: (at: number, time: number) => boolean): { time: number; cheers: number; told: number } => {
+    const s = leaving(id);
+    const L = laneOf(s.track);
+    const bot = lineDriver();
+    const out = { time: 0, cheers: 0, told: 0 };
+    for (let k = 0; k < 20 / FINE; k++) {
+      const p = s.cars[s.player].pit;
+      const at = p?.free ?? (u(s) - L.out) / PIT_LIMIT;
+      for (const e of tickSession(s, { ...bot(s), boost: press(at, k * FINE) }, FINE)) if (e.type === 'away') out[e.well ? 'cheers' : 'told']++;
+      if (u(s) > L.on + 40) return { ...out, time: k * FINE };
+    }
+    throw new Error('never got out');
+  };
+
+  it.each(['montmelo', 'kyalami', 'adelaide'] as const)('at %s goes to the one press at the line, not to a thumb held down or hammering', id => {
+    const timed = exit(id, at => at >= 0);
+    const near = exit(id, at => at >= AWAY * 0.8);
+    const held = exit(id, () => true);
+    const never = exit(id, () => false);
+    expect([timed.cheers, near.cheers, held.cheers, never.cheers]).toEqual([1, 1, 0, 0]);
+    expect(held.told).toBe(1);
+    expect(held.time - timed.time).toBeGreaterThan(0.2);
+    expect(timed.time).toBeLessThan(near.time);
+    expect(near.time).toBeLessThan(held.time);
+    expect(held.time).toBeLessThan(never.time);
+    for (const rate of [2, 3, 5, 8]) {
+      const mashed = exit(id, (_, t) => (t * rate) % 1 < 0.5);
+      expect(mashed.time, `${rate} a second`).toBeGreaterThanOrEqual(held.time - 0.02);
+      expect(mashed.cheers).toBe(0);
+    }
+  });
+});
+
+describe('a thumb getting away', () => {
+  /** Stands with a second to go and taps `at` seconds after the board, or never; hammers at it for NaN. */
+  const go = (at: number | null): { well: number; v: number } => {
+    const s = leaving('montmelo');
+    s.thumbs = true;
+    const me = s.cars[s.player];
+    const from = laneOf(s.track).out - 90;
+    putOnTrack(s.track, me, (from + s.track.length) % s.track.length, pitSide(s.track) * lanePath(s.track, from));
+    me.vx = 0;
+    me.pit = { phase: 'stop', left: 1.2, total: 4.4, jobs: [{ part: 'tyres', seconds: 4 }], off: 0, late: 0, held: false };
+    let well = 0;
+    let gone = -1;
+    for (let k = 0; k < 4 / FINE; k++) {
+      const t = k * FINE - 1.2;
+      const boost = at === null ? false : Number.isNaN(at) ? (t * 6 + 60) % 1 < 0.5 : t >= at && t < at + 0.1;
+      for (const e of tickSession(s, { steer: 0, throttle: 1, brake: 0, boost }, FINE)) {
+        if (e.type === 'getaway') well++;
+        if (e.type === 'pit' && e.phase === 'go') gone = k;
+      }
+      if (gone >= 0 && k === gone + 100) return { well, v: me.vx };
+    }
+    throw new Error('never let go');
+  };
+
+  it('has a tap with the board to be good at, and loses nothing without it', () => {
+    const plain = go(null);
+    expect(plain.well).toBe(0);
+    for (const at of [-TAP * 0.7, 0.02, TAP * 0.7]) {
+      const tap = go(at);
+      expect(tap.well, String(at)).toBe(1);
+      expect(tap.v).toBeGreaterThan(plain.v + 0.5);
+    }
+    for (const at of [-0.6, 0.6, NaN]) expect(go(at), String(at)).toEqual({ well: 0, v: expect.closeTo(plain.v, 1) });
+  });
+});
+
+describe('the race for the road at the exit', () => {
+  it('is with one man until he is clear, and changes hands no oftener than the two of them do', () => {
+    let turns = 0;
+    let met = 0;
+    for (const seed of [13, 26, 39, 52]) {
+      const s = whole('montmelo', seed);
+      const me = s.cars[s.player];
+      let was: Session['duel'] = null;
+      const said: number[] = [];
+      race(s, 1, e => {
+        for (const q of e) if (q.type === 'merge') said.push(q.car);
+        const now = s.duel;
+        if (now && was) {
+          // Let go of only when he is clear of it.
+          if (now.car !== was.car) expect(rivalsAtExit(s).some(q => q.car === was!.car && Math.abs(q.by) < 1)).toBe(false);
+          else if (now.first !== was.first) turns++;
+        }
+        if (was && !now && !me.pit) {
+          met++;
+          // And it came out as it was last told.
+          const L = s.track.length;
+          const ahead = ((((me.dist - s.cars[was.car].dist) % L) + 1.5 * L) % L) - L / 2 > 0;
+          if (Math.abs(was.by) > 0.15) expect(was.first).toBe(ahead);
+        }
+        was = now && { ...now };
+        return Boolean(me.stops && !me.pit);
+      });
+      expect(new Set(said).size).toBe(said.length);
+    }
+    expect(met).toBeGreaterThanOrEqual(3);
+    expect(turns).toBeLessThanOrEqual(1);
+  });
+
+  it.each(['kyalami', 'interlagos', 'adelaide'] as const)('at %s has the other one leave a car room', id => {
+    for (const by of [-0.4, -0.2, 0, 0.2]) {
+      const s = leaving(id, { by, back: 20 });
+      const me = s.cars[s.player];
+      const c = s.cars.find(q => q !== me)!;
+      const L = laneOf(s.track);
+      const bot = lineDriver();
+      let gave = false;
+      for (let k = 0; k < 12 / DT && u(s) < L.on + 6; k++) {
+        tickSession(s, bot(s), DT);
+        if (c.cede) gave = true;
+        if (u(s) > L.out && Math.abs(c.dist - me.dist) < 6) expect(Math.abs(c.place.d - me.place.d), `${by} s`).toBeGreaterThan(2);
+      }
+      expect(gave, `${by} s`).toBe(true);
+    }
+  });
+});
+
+describe('a rival with a name', () => {
+  it('more often than not answers a stop made from beside them, next time round, and nobody else does', () => {
+    let answers = 0;
+    let runs = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      // Seeds as far apart as the game's own: next door to one another they all begin alike.
+      const s = whole('montmelo', seed * 0x9e3779b);
+      s.phase = 'live';
+      s.laps = 5;
+      const me = s.cars[s.player];
+      const L = laneOf(s.track);
+      s.foe = s.player ? 0 : 1;
+      const foe = s.cars[s.foe];
+      const put = (k: number, d: number): void => {
+        const at = ((d % s.track.length) + s.track.length) % s.track.length;
+        putOnTrack(s.track, s.cars[k], at, 0);
+        Object.assign(s.cars[k], { lap: Math.floor(d / s.track.length), dist: d, vx: 25, plan: 4 });
+      };
+      const base = 2 * s.track.length + L.off + 5;
+      s.cars.forEach((_, k) => put(k, base - s.track.length * 0.3 - k * 12));
+      put(s.player, base);
+      put(s.foe, base + (seed > 12 ? 900 : 40));
+      me.boxing = true;
+      putOnTrack(s.track, me, (L.off + 5 + s.track.length) % s.track.length, pitSide(s.track) * lanePath(s.track, L.off + 5));
+      const bot = lineDriver();
+      for (let k = 0; k < 40 / DT && !me.pit?.total; k++) tickSession(s, bot(s), DT);
+      expect(me.pit?.phase).toBe('stop');
+      for (const c of s.cars) if (c !== foe) expect(c.answers).toBe(false);
+      if (seed > 12) expect(foe.answers, 'from nine hundred metres off').toBe(false);
+      else {
+        runs++;
+        if (foe.answers) {
+          answers++;
+          expect(foe.plan).toBe(Math.floor(foe.dist / s.track.length + 0.1) + 1);
+        }
+      }
+    }
+    expect(answers).toBeGreaterThan(runs * 0.4);
+    expect(answers).toBeLessThan(runs);
+  });
+});

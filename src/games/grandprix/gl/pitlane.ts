@@ -9,9 +9,10 @@ import * as THREE from 'three';
 import type { V3 } from './build';
 import { beside, Soup, type Chunks } from './build';
 import type { Pose } from './figure';
-import { FAR_OFF, type Surfaces } from './materials';
+import { FAR_OFF, LAID, type Surfaces } from './materials';
 import { painted } from './slim';
 import { BOX, boxAt, fromLine, gateAt, goresOf, LANE_HALF, laneEdge, laneOf, lanePath, LETTERS, MIDDLE, outerAt, PAVED, pitSide, pitWall, tyresAt, wordsOn } from '../pits';
+import type { CircuitDef } from '../circuits';
 import { TEAM_IDS, TEAMS } from '../teams';
 import { DS, groundY, wrap, type Track } from '../track';
 
@@ -21,8 +22,12 @@ export interface PitSite {
   P(i: number): Soup;
   signs: Chunks;
   fence: Chunks;
+  /** For what is too thin to throw a shadow. */
+  slender: Chunks;
   add(geo: THREE.BufferGeometry, m: THREE.Material, cast?: boolean, receive?: boolean): THREE.Mesh;
-  strip(from: number, to: number, cols: number, at: (i: number, c: number) => { p: V3; road?: number[]; more?: number[]; pool?: number[] }, o?: { split?: number }): THREE.BufferGeometry;
+  strip(from: number, to: number, cols: number, at: (i: number, c: number) => { p: V3; road?: number[]; more?: number[]; pool?: number[] }, o?: { split?: number | number[] }): THREE.BufferGeometry;
+  /** Has the ground of the boxes painted from these shapes, once. */
+  paint(parts: THREE.BufferGeometry[]): void;
   heading(i: number): number;
   /** The garages' first and last samples. */
   from: number;
@@ -39,17 +44,22 @@ const DARK: V3 = [0.09, 0.09, 0.1];
 const CHALK: V3 = [0.6, 0.6, 0.58];
 const RUBBER: V3 = [0.03, 0.03, 0.033];
 const YELLOW: V3 = [0.62, 0.43, 0.02];
-/** Paint on tarmac, which is never as white as a new line. */
+/** Paint on tarmac, which is never as white as a new line; and in the rain, where it has to be told from a road that shines, whiter and dull. */
 const PAINT: V3 = [0.5, 0.5, 0.485];
+const SOAKED: V3 = [0.92, 0.92, 0.9];
 
 /** How high over the ground the board at the pit wall begins: over the chase camera, which follows a car right along the wall. */
 const SIGN_FOOT = 3.1;
+/** And the beam with the lights over the way out. */
+export const BEAM = 4.2;
 
-/** Sheet of signs, 4 by 5 cells: two rows of signs, eight team names two to a cell, and the boards that count down to the way in. */
-const ROWS = 5;
+/** Sheet of signs, 4 by 6 cells: two rows of signs, eight team names two to a cell, the boards that count down to the way in, and the circuit's own name over half a row. */
+const ROWS = 6;
 const COL = { inRight: [0, 0, 2], inLeft: [2, 0, 2], limit: [0, 1, 1], free: [1, 1, 1], pits: [2, 1, 1], stripes: [3, 1, 1], three: [0, 4, 1], two: [1, 4, 1], one: [2, 4, 1], arrows: [3, 4, 1] } as const;
 const quarter = ([x, y, w]: readonly [number, number, number]): number[] => [x / 4 + 0.003, y / ROWS + 0.003, (x + w) / 4 - 0.003, (y + 1) / ROWS - 0.003];
 export const nameUv = (k: number): number[] => [(k % 2) / 2 + 0.003, (2 + (k >> 1) / 2) / ROWS + 0.003, (k % 2) / 2 + 0.497, (2.5 + (k >> 1) / 2) / ROWS - 0.003];
+/** The name of the place, as it is painted on the wall of its lane. */
+const PLACE = [0.002, 5 / ROWS + 0.002, 0.998, 5.5 / ROWS - 0.002];
 /** Metres before the way in at which each of them stands. */
 const COUNTED = [[300, COL.three], [200, COL.two], [100, COL.one]] as const;
 
@@ -66,7 +76,7 @@ export function broken(t: Track, u: number): number {
  */
 export const edgeLine = (t: Track) => (i: number): boolean => broken(t, fromLine(t, wrap(i, t.n) * DS)) < 0.01;
 
-export function createPitSigns(): THREE.Texture {
+export function createPitSigns(def: CircuitDef): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 256 * ROWS;
@@ -85,7 +95,7 @@ export function createPitSigns(): THREE.Texture {
   };
   // PIT LANE, with its arrow, one for each side.
   for (const [x, dir] of [[0, 1], [512, -1]]) {
-    c.fillStyle = '#1146a6';
+    c.fillStyle = def.lane.board;
     c.fillRect(x, 0, 512, 256);
     c.strokeStyle = '#f4f4ef';
     c.lineWidth = 10;
@@ -126,7 +136,7 @@ export function createPitSigns(): THREE.Texture {
       }
     }
   }
-  c.fillStyle = '#1146a6';
+  c.fillStyle = def.lane.board;
   c.fillRect(512, 256, 256, 256);
   text('P', 640, 394, 200, 200, '#f4f4ef');
   // Black and yellow, for the end of a wall.
@@ -156,7 +166,7 @@ export function createPitSigns(): THREE.Texture {
   // So far to the way in, in bars that can be counted long before the figures can be read.
   COUNTED.forEach(([metres], k) => {
     const x = k * 256;
-    c.fillStyle = '#1146a6';
+    c.fillStyle = def.lane.board;
     c.fillRect(x, 1024, 256, 256);
     c.strokeStyle = '#f4f4ef';
     c.lineWidth = 9;
@@ -180,6 +190,12 @@ export function createPitSigns(): THREE.Texture {
     for (const [a, b] of [[14, 1024], [64, 1024], [114, 1152], [64, 1280], [14, 1280], [64, 1152]]) c.lineTo(768 + o + a, b);
     c.fill();
   }
+  // Where this is, between two bands of the colour of its kerbs.
+  c.fillStyle = '#e4e2da';
+  c.fillRect(0, 1280, 1024, 128);
+  c.fillStyle = def.kerb[0];
+  for (const y of [1280, 1396]) c.fillRect(0, y, 1024, 12);
+  text(def.name.toUpperCase(), 512, 1348, 92, 900, '#1a1b1f', 'italic 900');
   const tex = painted(new THREE.CanvasTexture(canvas));
   tex.flipY = false;
   return tex;
@@ -234,6 +250,19 @@ export const ownRail = (t: Track): ((i: number) => boolean) => {
   };
 };
 
+/** A steel barrier in section, the circuit's and the lane's: three beams, each a little into the next. With a gap between them the sun on the other side came through as a row of dots. */
+export const RAIL: [number, number][] = [0.18, 0.5, 0.82].flatMap((y): [number, number][] => [[0.05, y - 0.17], [-0.02, y - 0.13], [-0.02, y - 0.05], [0.06, y], [-0.02, y + 0.05], [-0.02, y + 0.13], [0.05, y + 0.16]]);
+
+/**
+ * How many faces a board `long` metres from `u` on has on the pits' side of the circuit: none in front of the boards that point the way in,
+ * nor where it would cut into the limit's signs; both between the slip road and the circuit, where whoever is in the lane is beside its back; and else one.
+ */
+export function facesAt(t: Track, u: number, long: number): 0 | 1 | 2 {
+  const L = laneOf(t);
+  if (u >= Math.max(L.lane, goresOf(t).in.nose) + 14 && u + long <= L.in - 25) return 2;
+  return u + long > L.off - 100 && u < L.in + 14 ? 0 : 1;
+}
+
 /** The lights at the way out: green, or blue and flashing while somebody is coming by on the circuit, with a marshal's flag beside them. */
 export interface WayOut {
   /** Whoever stands there, for the world to put among its people, and to pose again whenever `show` says so. */
@@ -284,6 +313,40 @@ function tyre(soup: Soup, p: V3, axle: [number, number] | null, half: number, co
   }
 }
 
+/**
+ * A tyre lying in its electric blanket round `p`, its middle: quilted cloth pulled tight over the tread by a strap, and a flap over the
+ * hub where there is nothing on top. The seams are where two panels meet and are turned from one another, and nothing thinner.
+ */
+function blanket(soup: Soup, p: V3, turn: number, cloth: V3, label: V3, open: boolean): void {
+  const N = 12;
+  const STRAP: V3 = [0.018, 0.018, 0.02];
+  const rib = Math.PI / N;
+  const at = (a: number, r: number, up: number): V3 => [p[0] + Math.cos(a) * r, p[1] + up, p[2] + Math.sin(a) * r];
+  const way = (a: number, up: number): V3 => [Math.cos(a) * Math.sqrt(1 - up * up), up, Math.sin(a) * Math.sqrt(1 - up * up)];
+  for (let k = 0; k < N; k++) {
+    const mid = turn + (k * 2 + 1) * rib;
+    const tone = 0.86 + 0.28 * ((k * 5) % 7) / 6;
+    const shade = (k === 2 ? label : cloth).map(c => c * tone) as V3;
+    for (const e of [-1, 1]) {
+      const [a, b] = e < 0 ? [mid - rib, mid] : [mid, mid + rib];
+      const r = (q: number): number => (q === mid ? 0.352 : 0.332);
+      // Round, and leaning into its seam at either edge.
+      const n = (q: number): number => (q === mid ? q : q + e * 0.55);
+      const band = (r0: number, y0: number, l0: number, r1: number, y1: number, l1: number, c: V3): void =>
+        soup.quad(at(b, r(b) - r0, y0), at(a, r(a) - r0, y0), at(a, r(a) - r1, y1), at(b, r(b) - r1, y1), c, 0.95, 0, undefined, [way(n(b), l0), way(n(a), l0), way(n(a), l1), way(n(b), l1)]);
+      band(0.03, -0.205, -0.5, 0, -0.15, -0.1, shade);
+      band(0, -0.15, -0.1, 0.002, -0.028, 0, shade);
+      band(-0.006, -0.028, 0, -0.006, 0.028, 0, STRAP);
+      band(0.002, 0.028, 0, 0, 0.15, 0.1, shade);
+      band(0, 0.15, 0.1, 0.05, 0.205, 0.75, shade);
+      if (open) soup.quad(at(b, r(b) - 0.05, 0.205), at(a, r(a) - 0.05, 0.205), at(a, 0.02, 0.185), at(b, 0.02, 0.185), shade, 0.95, 0, undefined, [way(b, 0.93), way(a, 0.93), way(a + e * 0.4, 0.96), way(b + e * 0.4, 0.96)]);
+    }
+  }
+  // The buckle.
+  const [a, b] = [turn + rib * 4.6, turn + rib * 5.4];
+  soup.quad(at(b, 0.365, -0.034), at(a, 0.365, -0.034), at(a, 0.365, 0.034), at(b, 0.365, 0.034), [0.5, 0.5, 0.48], 0.5, 0.3);
+}
+
 /** A hose or a lead through these points. */
 function line(soup: Soup, points: V3[], thick: number, color: V3, sides = 3): void {
   const ring = points.map((p, k) => {
@@ -300,7 +363,7 @@ function line(soup: Soup, points: V3[], thick: number, color: V3, sides = 3): vo
 }
 
 export function buildPitLane(site: PitSite): WayOut {
-  const { t, mats, P, signs, fence, heading } = site;
+  const { t, mats, P, signs, fence, slender, heading } = site;
   const side = pitSide(t);
   const L = laneOf(t);
   const I = (u: number): number => Math.floor(u / DS);
@@ -334,30 +397,44 @@ export function buildPitLane(site: PitSite): WayOut {
   // It rises out of the circuit's own surface, on which it begins.
   const laid = (d: number): number => 0.034 * Math.min(1, Math.max(0.3, (d - t.half) * 2));
   const beyond = (i: number): number => outerAt(t, i * DS) - pitWall(t, i * DS) + 0.6;
-  for (let q = first; q < last; q += 32) {
-    const end = Math.min(last, q + 32);
-    // Two in one: what is paved beside the lane, as far as the barrier or the doors, and the lane over it, a road like the circuit's with its own
-    // painted edges. Where it leaves the circuit that is only as wide as what is off it. The paint, the slabs and the dirt are `materials.ts`'s.
-    const [BESIDE, LANE] = [3, 5];
-    site.add(site.strip(q, end, BESIDE + LANE, (i, k) => {
-      const u = i * DS;
-      const lane = k >= BESIDE;
-      const wide0 = (lane ? LANE : BESIDE) - 1;
-      const c0 = lane ? k - BESIDE : k;
-      const c = side > 0 ? c0 : wide0 - c0;
-      if (!lane) {
-        const o = [-0.3, beyond(i), beyond(i) + 0.5][c];
-        // The racing line is nowhere near it, nor the edge of any road.
-        return { p: beside(t, i, side, o, c === 2 ? -2 : 0.012), road: [u + FAR_OFF, side * o, side * 900, 90], more: [0, 1], pool: [-2, o] };
-      }
-      const edge = laneEdge(t, u);
-      const mid = (edge + inner(u)) / 2;
-      const wide = (edge - inner(u)) / 2;
-      // Its outer line lies over the circuit's to begin with, and then peels off it.
-      const near = Math.max(Math.min(t.half - 0.04, edge - 0.45), inner(u));
-      const d = near + ((edge - near) * c) / 4;
-      return { p: spotOn(i, d, laid(d)), road: [u + FAR_OFF, side * (d - mid), side * (lanePath(t, u) - mid), wide], more: [0.8, 1], pool: [-1, d - pitWall(t, u)] };
-    }, { split: BESIDE }), mats.road);
+  type Spot = ReturnType<Parameters<PitSite['strip']>[3]>;
+  /** What is paved beside the lane, `o` beyond the wall. The racing line is nowhere near it, nor the edge of any road. */
+  const apron = (i: number, o: number, up = 0.012): Spot => ({ p: beside(t, i, side, o, up), road: [i * DS + FAR_OFF, side * o, side * 900, 90], more: [0, 1], pool: [-2, o] });
+  /** And the lane itself, `f` of the way across: a road like the circuit's with its own painted edges. Where it leaves the circuit that is only as wide as what is off it. */
+  const across = (i: number, f: number): Spot => {
+    const u = i * DS;
+    const edge = laneEdge(t, u);
+    const [mid, wide] = [(edge + inner(u)) / 2, (edge - inner(u)) / 2];
+    // Its outer line lies over the circuit's to begin with, and then peels off it.
+    const near = Math.max(Math.min(t.half - 0.04, edge - 0.45), inner(u));
+    const d = near + (edge - near) * f;
+    return { p: spotOn(i, d, laid(d)), road: [u + FAR_OFF, side * (d - mid), side * (lanePath(t, u) - mid), wide], more: [0.8, 1], pool: [-1, d - pitWall(t, u)] };
+  };
+  const turned = (k: number, cols: number): number => (side > 0 ? k : cols - 1 - k);
+  const [boxes, past] = [LAID.from / DS, LAID.to / DS];
+  // Along the slip roads, in one draw: the paving outside the lane as far as the barrier, the lane, and what there is between it and the wall. None of
+  // it lies under any other, or every pixel would be worked out twice.
+  const SPLIT = side > 0 ? [2, 7] : [3, 8];
+  for (const [from, to] of [[first, boxes], [past, last]]) for (let q = from; q < to; q += 32) {
+    site.add(site.strip(q, Math.min(to, q + 32), 10, (i, k0) => {
+      const k = turned(k0, 10);
+      const wall = pitWall(t, i * DS);
+      if (k < 2) return apron(i, k ? Math.max(-0.3, inner(i * DS) - wall + 0.1) : -0.3);
+      if (k < 7) return across(i, (k - 2) / 4);
+      return apron(i, [Math.max(-0.3, laneEdge(t, i * DS) - wall - 0.1), beyond(i), beyond(i) + 0.5][k - 7], k === 9 ? -2 : undefined);
+    }, { split: SPLIT }), mats.road);
+  }
+  // Between them, before the boxes, one sheet from the wall to the doors, with everything that is to be seen on it painted beforehand (`materials.ts`).
+  site.paint([
+    site.strip(boxes, past, 2, (i, k) => apron(i, k ? LAID.far : LAID.near)),
+    site.strip(boxes, past, 5, (i, k) => across(i, k / 4))
+  ]);
+  const EDGES = [LAID.near, MIDDLE - LANE_HALF, MIDDLE + LANE_HALF];
+  for (let q: number = boxes; q < past; q += 58) {
+    site.add(site.strip(q, Math.min(past, q + 58), 5, (i, k0) => {
+      const k = turned(k0, 5);
+      return apron(i, EDGES[k] ?? beyond(i) + (k === 4 ? 0.5 : 0), k === 4 ? -2 : k === 1 || k === 2 ? 0.034 : undefined);
+    }), mats.pits);
   }
   // And under the garages and behind them.
   site.add(site.strip(site.from - 3, site.to + 9, 3, (i, c0) => {
@@ -379,8 +456,6 @@ export function buildPitLane(site: PitSite): WayOut {
   }
 
   // ---- barriers ---------------------------------------------------------------
-  const SHAPE: [number, number][] = [];
-  for (const y of [0.18, 0.5, 0.82]) SHAPE.push([0.1, y - 0.16], [-0.02, y - 0.13], [-0.02, y - 0.05], [0.06, y], [-0.02, y + 0.05], [-0.02, y + 0.13], [0.1, y + 0.16]);
   const rail = (a: number, b: number, off: (u: number) => number, high = (_: number): number => 1): void => {
     for (let u = a; u < b; u += 4) {
       // In one length where it is as good as straight, and else in two.
@@ -389,8 +464,8 @@ export function buildPitLane(site: PitSite): WayOut {
       const step = bow < 0.03 ? 4 : 2;
       for (let from = u; from < end; from += step) {
         const to = Math.min(b, from + step);
-        for (let k = 0; k < SHAPE.length - 1; k++) {
-          const [p, q] = [SHAPE[k], SHAPE[k + 1]];
+        for (let k = 0; k < RAIL.length - 1; k++) {
+          const [p, q] = [RAIL[k], RAIL[k + 1]];
           if (k % 7 < 6) P(I(u)).quad(at(from, off(from) + p[0], p[1] * high(from)), at(to, off(to) + p[0], p[1] * high(to)), at(to, off(to) + q[0], q[1] * high(to)), at(from, off(from) + q[0], q[1] * high(from)), STEEL, 0.42, 0.75);
         }
       }
@@ -412,18 +487,37 @@ export function buildPitLane(site: PitSite): WayOut {
 
   // The wall between the road and the lane: steel until the limit, then a concrete one with a fence on it.
   const solid = [Math.max(L.lane, L.in) + 4, L.out - 8];
+  const CAP = -1;
+  const RAW: V3 = { bare: [0.62, 0.61, 0.58], white: [0.8, 0.8, 0.77], old: [0.5, 0.485, 0.45] }[t.def.lane.wall] as V3;
+  // In the colours of the circuit's own kerbs, as somebody with the same two pots of paint would do it.
+  const cap = t.def.kerb.map(c => new THREE.Color(c).toArray().map(v => v * 0.72) as V3);
   for (let u = Math.ceil(solid[0] / 2) * 2; u < solid[1]; u += 2) {
-    for (const [p, q, c] of [[[0, -0.3], [0.02, 1.05], [0.62, 0.61, 0.58]], [[0.02, 1.05], [0.36, 1.05], [0.6, 0.06, 0.05]], [[0.36, 1.05], [0.4, -0.3], [0.62, 0.61, 0.58]]] as [number[], number[], V3][]) {
-      const colour = c[0] === 0.6 && Math.floor(u / 4) % 2 ? CHALK : c;
+    for (const [p, q, c] of [[[0, -0.3], [0.02, 1.05], RAW], [[0.02, 1.05], [0.36, 1.05], [CAP, 0, 0]], [[0.36, 1.05], [0.4, -0.3], RAW]] as [number[], number[], V3][]) {
+      // Cast in lengths, no two quite of a colour.
+      const cast = 0.94 + 0.12 * (((Math.floor(u / 4) * 7) % 5) / 4);
+      const colour = c[0] === CAP ? (Math.floor(u / 4) % 2 ? cap[1] : cap[0]) : (c.map(v => v * cast) as V3);
       P(I(u)).quad(at(u, p[0], p[1]), at(u + 2, p[0], p[1]), at(u + 2, q[0], q[1]), at(u, q[0], q[1]), colour, 0.8);
     }
     const q = at(u, 0.2, 1.05);
     const r = at(u + 2, 0.2, 1.05);
-    // Cast in lengths, and black along the foot where wheels have been.
-    if (u % 4 === 0) P(I(u)).quad(at(u, 0.384, 1.04), at(u + 0.05, 0.384, 1.04), at(u + 0.05, 0.402, 0.02), at(u, 0.402, 0.02), [0.10, 0.10, 0.095], 0.95);
+    // A dark joint between two lengths, which a small picture would only break into dashes that jump about; and black along the foot where wheels have been.
+    if (u % 4 === 0 && !site.lite) P(I(u)).quad(at(u, 0.384, 1.04), at(u + 0.05, 0.384, 1.04), at(u + 0.05, 0.402, 0.02), at(u, 0.402, 0.02), [0.10, 0.10, 0.095], 0.95);
     P(I(u)).quad(at(u, 0.396, 0.27), at(u + 2, 0.396, 0.27), at(u + 2, 0.405, 0.01), at(u, 0.405, 0.01), [0.21, 0.205, 0.195], 0.9);
     fence.at(I(u)).quad(q, r, [r[0], r[1] + 1.3, r[2]], [q[0], q[1] + 1.3, q[2]], [1, 1, 1], 0.5, 0.6, [u / 2, 0, u / 2 + 1, 0, u / 2 + 1, 0.65, u / 2, 0.65]);
-    if (u % 4 === 0) P(I(u)).pole(q[0], q[1], q[2], 0.035, 1.35, STEEL, 0.4, 0.8, 5);
+    if (u % 4 === 0) slender.at(I(u)).pole(q[0], q[1], q[2], site.lite ? 0.05 : 0.035, 1.35, STEEL, site.lite ? 0.8 : 0.4, site.lite ? 0 : 0.8, 5);
+  }
+
+  // The name of the place on its first lengths, for whoever drives in: before the first of the teams' stands.
+  {
+    const from = Math.ceil(solid[0] / 2) * 2 + 2;
+    const long = Math.min(8, Math.floor((-109 - from) / 2) * 2);
+    const [u0, v0, u1, v1] = PLACE;
+    for (let q = 0; q < long; q += 2) {
+      const [f, g] = [q, q + 2].map(e => (side > 0 ? e / long : 1 - e / long)).map(e => u0 + (u1 - u0) * e);
+      const [p, r, m, n] = [at(from + q, 0.4, 0.29), at(from + q + 2, 0.4, 0.29), at(from + q + 2, 0.385, 0.97), at(from + q, 0.385, 0.97)];
+      if (side > 0) signs.at(I(from + q)).quad(p, r, m, n, [1, 1, 1], 0.7, 0, [f, v1, g, v1, g, v0, f, v0]);
+      else signs.at(I(from + q)).quad(r, p, n, m, [1, 1, 1], 0.7, 0, [g, v1, f, v1, f, v0, g, v0]);
+    }
   }
 
   // Where the wall begins again after the way in, and ends before the way out: a stack of tyres with a striped face.
@@ -471,7 +565,9 @@ export function buildPitLane(site: PitSite): WayOut {
   /** Behind the circuit's own wall while there is one, and the slip road's after that. */
   const back = (u: number): number => Math.max(0, edge(u)) + 0.7;
   const arrow = quarter(side > 0 ? COL.inRight : COL.inLeft);
-  for (const [u, w] of [[L.off - 70, 1.8], [L.off - 6, 2.2]]) {
+  /** On a phone held upright a sign is a few pixels wide: there they are bigger, on the same feet. */
+  const grown = site.lite ? 1.4 : 1;
+  for (const [u, w] of [[L.off - 70, 1.8 * grown], [L.off - 6, 2.2 * grown]]) {
     // Higher where there is a wall in front of it, as there is in a town.
     const foot = t.def.street ? 2.2 : 1.35;
     upright(u, back(u) + w, w, foot, w, arrow);
@@ -519,8 +615,9 @@ export function buildPitLane(site: PitSite): WayOut {
     post(u, edge(u) + 0.55, 1.3);
   }
   for (const [u, o] of [[L.in, 0.2], [told, edge(told) + 0.75]]) {
-    upright(u, o, 0.5, 1.45, 1, quarter(COL.limit));
-    post(u, o, 2.4);
+    const w = site.lite ? 0.68 : 0.5;
+    upright(u, o, w, 1.45, w * 2, quarter(COL.limit));
+    post(u, o, 1.45 + w * 2);
   }
   // The lights at the way out, on either side of the lane, and a marshal with a blue flag.
   const green = new THREE.MeshBasicMaterial({ color: 0, fog: false });
@@ -548,6 +645,28 @@ export function buildPitLane(site: PitSite): WayOut {
       lamp(P(I(u)), 3.41, [0.035, 0.004, 0.004]);
       lamp(lamps[0], 2.95);
       lamp(lamps[1], 2.49);
+    }
+    // The same again on a beam over the lane, higher than whoever follows a car: it stays in the narrowest picture until the car is under it.
+    {
+      const w = u + 12;
+      const [near, far] = [at(w, 0.2, -0.4), at(w, edge(w) + 0.45, -0.4)];
+      for (const p of [near, far]) P(I(w)).pole(p[0], p[1], p[2], 0.075, BEAM + 0.62, STEEL, 0.45, 0.6, 8);
+      const long = Math.hypot(far[0] - near[0], far[2] - near[2]);
+      const lie = Math.atan2(far[2] - near[2], far[0] - near[0]);
+      const [mx, my, mz] = [(near[0] + far[0]) / 2, (near[1] + far[1]) / 2 + 0.4 + BEAM, (near[2] + far[2]) / 2];
+      for (const up of [0, 0.36]) P(I(w)).box(mx, my + up, mz, lie, long, 0.09, 0.09, STEEL, 0.45, 0.6);
+      const tilt = (far[1] - near[1]) / long;
+      const [ux, uz] = [Math.cos(lie), Math.sin(lie)];
+      const g = seam(w);
+      for (const e of [-1.55, 1.55]) {
+        const [x, y, z] = [mx + ux * e, my + tilt * e, mz + uz * e];
+        P(I(w)).box(x, y - 0.13, z, lie, 1.24, 0.62, 0.2, DARK, 0.6);
+        for (const [k, o] of [[0, -0.3], [1, 0.3]]) {
+          const c: V3 = [x + ux * o - Math.cos(g) * 0.13, y + 0.18, z + uz * o - Math.sin(g) * 0.13];
+          const q = Array.from({ length: 13 }, (_, n): V3 => [c[0] + Math.sin(g) * Math.cos(n * 0.5236) * 0.22, c[1] + Math.sin(n * 0.5236) * 0.22, c[2] - Math.cos(g) * Math.cos(n * 0.5236) * 0.22]);
+          for (let n = 0; n < 12; n += 2) lamps[k].quad(c, q[n + 2], q[n + 1], q[n], [1, 1, 1], 0.3);
+        }
+      }
     }
     lamps.forEach((soup, k) => site.add(soup.geometry(), [green, blue][k], false, false));
     // He stands behind the rail, clear of the post, and looks up the circuit for them. The hand towards the road has the flag.
@@ -594,14 +713,15 @@ export function buildPitLane(site: PitSite): WayOut {
     P(I(s0)).quad(...p, c, 0.7);
   };
   /** A patch of paint on the road between two places along it and two offsets towards the pits, which follow it round a bend. */
-  const lay = (u0: number, u1: number, d0: (u: number) => number, d1: (u: number) => number, c = PAINT): void => {
+  const [white, matt] = t.def.wet ? [SOAKED, 1.35] : [PAINT, 0.7];
+  const lay = (u0: number, u1: number, d0: (u: number) => number, d1: (u: number) => number, c = white): void => {
     for (let u = u0; u < u1 - 0.01; ) {
       const e = Math.min(u1, (I(u + 0.01) + 1) * DS);
       const p: [V3, V3, V3, V3] = [on(u, d0(u), 0.05), on(e, d0(e), 0.05), on(e, d1(e), 0.05), on(u, d1(u), 0.05)];
       // Face up, whichever way round they came.
       const up = (p[1][2] - p[0][2]) * (p[3][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[3][2] - p[0][2]);
       if (up < 0) p.reverse();
-      P(I(u)).quad(...p, c, 0.7);
+      P(I(u)).quad(...p, c, matt);
       u = e;
     }
   };
@@ -644,7 +764,7 @@ export function buildPitLane(site: PitSite): WayOut {
         const p: [V3, V3, V3, V3] = [on(u, m, 0.05), on(u + back, e, 0.05), on(u + back + way * 1.1, e, 0.05), on(u + way * 1.1, m, 0.05)];
         const up = (p[1][2] - p[0][2]) * (p[3][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[3][2] - p[0][2]);
         if (up < 0) p.reverse();
-        P(I(u)).quad(...p, PAINT, 0.7);
+        P(I(u)).quad(...p, white, matt);
       }
     }
   }
@@ -698,18 +818,22 @@ export function buildPitLane(site: PitSite): WayOut {
     // The team's name across the end of the first boom, square to whoever is looking for it.
     {
       const p = spot(-GANTRY.x - 0.06, -0.12, 3.24);
-      const across = (z: number, up: number): V3 => {
-        const e = spot(-GANTRY.x - 0.06, z, 3.24);
+      const across = (z: number, up: number, back = 0): V3 => {
+        const e = spot(-GANTRY.x - 0.06 + back, z, 3.24);
         return [e[0], p[1] + up, e[2]];
       };
       const [u0, v0, u1, v1] = nameUv(k);
       const [l, r] = side > 0 ? [-1.32, 1.08] : [1.08, -1.32];
       signs.at(i).quad(across(l, 0), across(r, 0), across(r, 0.6), across(l, 0.6), [1, 1, 1], 0.4, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
+      // And from the other side, for whoever looks back along the lane and for the pictures of a car leaving; with a frame between the two.
+      signs.at(i).quad(across(r, 0, 0.12), across(l, 0, 0.12), across(l, 0.6, 0.12), across(r, 0.6, 0.12), [1, 1, 1], 0.4, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
+      for (const [a, b, c, d] of [[l, 0.6, r, 0.6], [r, 0, l, 0], [l, 0, l, 0.6], [r, 0.6, r, 0]]) own.quad(across(a, b), across(a, b, 0.12), across(c, d, 0.12), across(c, d), STEEL, 0.45, 0.6);
     }
     boom(spot(-GANTRY.x, 3.3, 3.2), spot(GANTRY.x, 3.3, 3.2), 0.09, DARK);
 
     // Slicks on a rack, side by side as one drives up to them; and a set in its blankets, plugged in. A cabinet of tools; the bottles; a fire extinguisher.
-    const cloth = paint.map(c => c * 0.55 + 0.02) as V3;
+    const cloth = paint.map(c => c * 0.2 + 0.036) as V3;
+    const label = paint.map(c => c * 0.5 + 0.12) as V3;
     {
       const r = spot(5.1, 3.05);
       for (const z of [-0.2, 0.2]) {
@@ -719,15 +843,16 @@ export function buildPitLane(site: PitSite): WayOut {
       own.box(r[0], r[1], r[2], h, 0.05, 0.06, 0.6, DARK, 0.5, 0.5, false);
       for (let q = 0; q < 4; q++) tyre(own, spot(4.4 + q * 0.47, 3.05, 0.4), [Math.cos(h), Math.sin(h)], 0.21, RUBBER, !q ? 1 : q > 2 ? 2 : 0);
       const [stack, high] = [spot(-5.3, 3.0), spot(-6.05, 3.05)];
-      for (let q = 0; q < 2; q++) tyre(own, [stack[0], stack[1] + 0.21 + q * 0.42, stack[2]], null, 0.2, cloth, q);
-      tyre(own, [high[0], high[1] + 0.21, high[2]], null, 0.2, cloth, 1);
+      for (let q = 0; q < 2; q++) blanket(own, [stack[0], stack[1] + 0.21 + q * 0.42, stack[2]], h + q * 0.7, cloth, label, q === 1);
+      blanket(own, [high[0], high[1] + 0.21, high[2]], h + 1.9, cloth, label, true);
       // The heater's box on top, and its lead.
       own.box(high[0], high[1] + 0.43, high[2], h + 0.4, 0.3, 0.2, 0.22, YELLOW, 0.5, 0, true);
       line(own, [spot(-5.9, 2.98, 0.5), spot(-5.55, 2.75, 0.62), spot(-5.42, 2.68, 0.72)], 0.014, DARK);
     }
     const cab = spot(3.4, 3.1);
     own.box(cab[0], cab[1] + 0.08, cab[2], h, 1.0, 0.95, 0.55, paint, 0.35, 0.1, false);
-    for (let q = 0; q < 5; q++) {
+    // The gaps between its drawers, thinner than anything a phone can show.
+    if (!site.lite) for (let q = 0; q < 5; q++) {
       const p = spot(3.4, 2.81, 0.2 + q * 0.16);
       own.box(p[0], p[1], p[2], h, 0.9, 0.012, 0.02, STEEL, 0.3, 0.9, false);
     }
@@ -752,8 +877,13 @@ export function buildPitLane(site: PitSite): WayOut {
       flat(0.86, 2.35 + q[0] * 0.12, 0.2, 0.19);
       // A coil of hose with its end run out, a bucket and a broom against it.
       const coil: V3 = k % 3 ? [0.05, 0.16, 0.5] : [0.5, 0.04, 0.03];
-      const round = (turn: number, r: number): V3 => spot(x + 2.3 + Math.cos(turn) * r, 2.45 + Math.sin(turn) * r, 0.035 + 0.012 * turn / 3);
-      line(own, [...Array.from({ length: 15 }, (_, e) => round(e * 0.85, 0.3 + 0.014 * e)), spot(x + 3.1, 2.1, 0.03), spot(x + 3.6, 2.5, 0.03)], 0.02, coil);
+const round = (turn: number, r: number): V3 => spot(x + 2.3 + Math.cos(turn) * r, 2.45 + Math.sin(turn) * r, 0.03 + 0.006 * turn);
+      // Its end leaves the last turn along it, and curves away over the ground.
+      const [turns, step] = site.lite ? [2, 0.52] : [3, 0.45];
+      const [last, end] = [Math.round((turns * Math.PI * 2 + 0.6) / step), (turns * Math.PI * 2 + 0.6)];
+      const out = 0.29 + 0.014 * end;
+      const tail = [[0.18, 0.02], [0.42, 0.12], [0.62, 0.3], [0.76, 0.42], [0.96, 0.44]].map(([a, b]): V3 => spot(x + 2.3 + Math.cos(end) * out - Math.sin(end) * a + Math.cos(end) * b, 2.45 + Math.sin(end) * out + Math.cos(end) * a + Math.sin(end) * b, 0.028));
+      line(own, [...Array.from({ length: last + 1 }, (_, e) => round((e / last) * end, 0.29 + 0.014 * (e / last) * end)), ...tail], site.lite ? 0.03 : 0.02, coil, 4);
       if (q[1] !== 1) {
         const b = spot(x + 1.55, 3.05);
         own.pole(b[0], b[1], b[2], 0.12, 0.27, q[2] ? [0.5, 0.06, 0.04] : STEEL, 0.5, 0.2, 9, 0.15);

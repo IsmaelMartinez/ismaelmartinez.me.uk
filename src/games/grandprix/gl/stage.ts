@@ -218,7 +218,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         track = t;
         field = [entries, player];
         sky = createSky(renderer, t.def, map);
-        stage.world = createWorld(t, assets!, land, sky, q, renderer);
+        stage.world = createWorld(t, assets!, land, sky, q, renderer, entries[player]?.team);
         // Nothing in it ever moves.
         const still = stage.world.scene;
         still.updateMatrixWorld(true);
@@ -362,7 +362,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
     },
     film(cars, who, dt) {
       filmed += dt;
-      if (steps) steps.view(rig.camera);
+      if (steps) void (steps.view(rig.camera) && post.cut());
       else {
         rig.garage(cars[who], filmed, pitSide(track!));
         // A hand up to the new crew.

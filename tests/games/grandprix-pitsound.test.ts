@@ -20,7 +20,7 @@ const WORK: Record<string, Condition> = {
   engine: car({ engine: 0.4 }),
   everything: car({ frontWing: 0.5, rearWing: 0.5, fl: 0.5, rr: 0, engine: 0.4 })
 };
-const stopOf = (c: Condition, late = 0, perfect = false, side: 1 | -1 = 1): Stop => ({ jobs: jobs(c), gone: goneOf(c), late, side, perfect });
+const stopOf = (c: Condition, late = 0, perfect = false, side: 1 | -1 = 1, luck = 0): Stop => ({ jobs: jobs(c), gone: goneOf(c), late, side, perfect, luck });
 const pitOf = (c: Condition, late = 0, off = 0.6): PitStop => {
   const total = late + stopTime(jobs(c));
   return { phase: 'stop', left: total, total, jobs: jobs(c), off, late, held: false };
@@ -192,8 +192,9 @@ describe('what is heard of a stop', () => {
   it('swaps the crew over for pits on the left, and leaves the car as it is', () => {
     const right = cues(stopOf(WORK.tyres)).filter(c => c.noise === 'loosen');
     const left = cues(stopOf(WORK.tyres, 0, false, -1)).filter(c => c.noise === 'loosen');
-    expect(right[0].pan).toBeLessThan(0);
-    expect(left[0].pan).toBeGreaterThan(0);
+    expect(right).toHaveLength(4);
+    expect(new Set(right.map(c => Math.sign(c.pan))).size).toBe(2);
+    expect(left.map(c => c.pan)).toEqual(right.map(c => -c.pan));
   });
 });
 
@@ -207,11 +208,11 @@ interface Seen {
 const { scene, HUBS } = change as unknown as { scene?: (o: object) => Seen; HUBS: P[] };
 const { planOf } = damage as unknown as { planOf: (c: Condition, left?: boolean) => object };
 /** Everything in a stop that has a moment of its own, by what it is and where: [what, from, until]. */
-function watch(c: Condition, side: 1 | -1): [string, number, number][] {
+function watch(c: Condition, side: 1 | -1, luck: number): [string, number, number][] {
   const T = stopTime(jobs(c));
   const plan = planOf(c, side < 0);
   const step = 0.02;
-  const film = Array.from({ length: Math.ceil(T / step) + 1 }, (_, n) => scene!({ e: n * step, T, plan, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: 0 }));
+  const film = Array.from({ length: Math.ceil(T / step) + 1 }, (_, n) => scene!({ e: n * step, T, plan, luck, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: 0 }));
   const out: [string, number, number][] = [];
   /** Every time that begins to be so, and until when it is. */
   const runs = (what: string, so: (s: Seen) => boolean): void => {
@@ -279,9 +280,9 @@ describe.runIf(scene && 'planOf' in damage)('what is heard and what is seen', ()
     expect(high(first)).toBeLessThan(high(first + 0.06) - 0.03);
   });
 
-  it.each(both)('are the same things at the same moments: %s', (_, c, side) => {
-    const seen = watch(c, side).sort((a, b) => a[1] - b[1]);
-    const heard = cues(stopOf(c, 0, false, side)).filter(q => spots[q.noise]).map(q => [spots[q.noise]!(q), q.at] as const);
+  it.each(both.map((q, k) => [...q, k % 4] as const))('are the same things at the same moments: %s', (_, c, side, luck) => {
+    const seen = watch(c, side, luck).sort((a, b) => a[1] - b[1]);
+    const heard = cues(stopOf(c, 0, false, side, luck)).filter(q => spots[q.noise]).map(q => [spots[q.noise]!(q), q.at] as const);
     // As many of each, so none is missing and none is made up.
     expect(heard.map(q => q[0]).sort()).toEqual(seen.map(q => q[0]).sort());
     expect(heard.length).toBeGreaterThan(15);

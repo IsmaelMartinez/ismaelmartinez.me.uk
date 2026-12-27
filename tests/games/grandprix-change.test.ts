@@ -4,7 +4,7 @@ import { createSession, tickSession } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lineDriver } from './grandprix-policies';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { along, AWAY, braces, CLEAR, CREW, crumpled, GUN, HUBS, JACK, lets, lever, moved, NOSE, OFF, ON, on, REACH, resting, RUN, scene, seconds, shoulder, stand, TAIL, tilt, walk, WATCH, wheelwork, type Man, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
+import { along, AWAY, braces, CLEAR, CREW, crumpled, GUN, heldAt, HUBS, JACK, lets, lever, luckOf, MANNERS, moved, NOSE, OFF, ON, on, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, tilt, walk, WATCH, wheelwork, type Man, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, WHEELS, type Part } from '../../src/games/grandprix/damage';
 
 const CORNERS = [{ rear: false, y: 0.325, r: 0.325, half: 0.16 }, { rear: true, y: 0.335, r: 0.335, half: 0.225 }];
@@ -38,7 +38,7 @@ describe.each(CORNERS)('a wheel change (rear: $rear)', ({ rear, y, r, half }) =>
       for (const w of [c.old, fresh, e > OFF && e < ON ? null : ([0, up(e), 0] as P3)]) {
         if (!w) continue;
         for (let k = -GUN.nose; k <= GUN.tail; k += 0.05) {
-          const p: P3 = [c.gun.at[0] + Math.sin(c.gun.turn) * k, c.gun.at[1], c.gun.at[2] + Math.cos(c.gun.turn) * k];
+          const p: P3 = [c.gun.at[0] + Math.sin(c.gun.turn) * k, c.gun.at[1] + Math.sin(c.gun.tip) * k, c.gun.at[2] + Math.cos(c.gun.turn) * Math.cos(c.gun.tip) * k];
           // The socket belongs in the dish of the wheel, on the nut and nowhere else.
           if (Math.hypot(p[0] - w[0], p[1] - w[1]) < 0.02 && p[2] - w[2] > half * 0.7) continue;
           expect(inside(p, w, r + GUN.r * 0.8, half - 0.05), `gun at ${e.toFixed(2)}`).toBeLessThan(0.001);
@@ -107,14 +107,16 @@ function jackPoints(j: Prop): P3[] {
 const went = (since: number): number => 3.2 * Math.max(0, since) ** 2;
 
 type Broken = Partial<Record<Part, number>>;
-const STOPS: [string, Broken, number][] = [
+const STOPS: [string, Broken, number, number?][] = [
   ['tyres alone', {}, 0], ['a front wing gone', { frontWing: 0 }, 0], ['a front wing bent', { frontWing: 0.2 }, 0], ['a rear wing gone', { rearWing: 0 }, 0], ['a rear wing bent', { rearWing: 0.2 }, 0],
   ['an engine to see to', { engine: 0.3 }, 0], ['an engine to see to and a front wing gone', { engine: 0.3, frontWing: 0 }, 0],
-  ['everything at once', { frontWing: 0.2, rearWing: 0.2, engine: 0.3, fl: 0.3, fr: 0, rl: 0.3, rr: 0 }, 0], ['a front wing bent, short of the marks', { frontWing: 0.2 }, -2.6], ['both wings bent, past the marks', { frontWing: 0.2, rearWing: 0.2 }, 1.5]
+  ['everything at once', { frontWing: 0.2, rearWing: 0.2, engine: 0.3, fl: 0.3, fr: 0, rl: 0.3, rr: 0 }, 0], ['a front wing bent, short of the marks', { frontWing: 0.2 }, -2.6], ['both wings bent, past the marks', { frontWing: 0.2, rearWing: 0.2 }, 1.5],
+  // Every way the corners share the work out between them.
+  ...[1, 2, 3].flatMap(luck => [['tyres alone', {}], ['both wings bent', { frontWing: 0.2, rearWing: 0.2 }], ['an engine to see to and a front wing gone', { engine: 0.3, frontWing: 0 }]].map(([name, broken]) => [`${name}, shared out otherwise (${luck})`, broken, 0, luck] as [string, Broken, number, number]))
 ];
 
 /** Plays one from before the car is there until it is away, and writes down whatever is wrong with it. */
-function watch(broken: Broken, dx: number) {
+function watch(broken: Broken, dx: number, luck = 0) {
   const c = newCondition();
   Object.assign(c.parts, broken);
   const plan = planOf(c);
@@ -128,7 +130,7 @@ function watch(broken: Broken, dx: number) {
   const kept: { e: number; of: number[] }[] = [];
   for (let n = 0, e = -3; e < T + 2.6; n++, e += dt) {
     // Coming down the lane until nought, which is time enough to get to their places.
-    const o: Stop = { e, T, plan, dx, dz: 0, togo: Math.max(0, -e * 10) - dx - went(e - T), go: e > T ? 1 : 0, held: false, now: e };
+    const o: Stop = { e, T, plan, luck, dx, dz: 0, togo: Math.max(0, -e * 10) - dx - went(e - T), go: e > T ? 1 : 0, held: false, now: e };
     const s = scene(o);
     walk(men, s.asks, dt);
     if (e < -0.4) continue;
@@ -218,8 +220,8 @@ function watch(broken: Broken, dx: number) {
   return seen;
 }
 
-describe.each(STOPS)('a stop with %s', (_, broken, dx) => {
-  const seen = watch(broken, dx);
+describe.each(STOPS)('a stop with %s', (_, broken, dx, luck) => {
+  const seen = watch(broken, dx, luck);
   const wings = NAMES.filter(k => broken[k === 'nose' ? 'frontWing' : 'rearWing'] !== undefined);
 
   it('puts nothing through anything, and nobody through anybody', () => {
@@ -256,7 +258,7 @@ describe.each(STOPS)('a stop with %s', (_, broken, dx) => {
 });
 
 describe('coming and going', () => {
-  it.each(STOPS)('is without a jump of a hand and round one another, for %s', (_, broken) => {
+  it.each(STOPS)('is without a jump of a hand and round one another, for %s', (_, broken, __, luck) => {
     const c = newCondition();
     Object.assign(c.parts, broken);
     const plan = planOf(c);
@@ -271,7 +273,7 @@ describe('coming and going', () => {
     // Called four seconds out, and watched until they stand by the garage again.
     for (let e = -4; e < T + 11; e += dt) {
       const back = e > T + WATCH;
-      const s = back ? resting(e, kept) : scene({ e, T, plan, dx: 0, dz: 0, togo: Math.max(0, -e * 20) - went(e - T), go: e > T ? 1 : 0, held: false, now: e });
+      const s = back ? resting(e, kept) : scene({ e, T, plan, luck, dx: 0, dz: 0, togo: Math.max(0, -e * 20) - went(e - T), go: e > T ? 1 : 0, held: false, now: e });
       const was = men.map(m => ({ ...m }));
       walk(men, s.asks, dt);
       men.forEach((m, i) => {
@@ -616,6 +618,106 @@ describe('the driver', () => {
     for (const u of [0, 0.3, 0.5, 0.7]) {
       rig.intro(t, me, u);
       expect(rig.seated(me)).toBe(false);
+    }
+  });
+});
+
+describe('the weight and the hurry of it', () => {
+  const NONE: Broken = {};
+  const T = stopTime(jobs(newCondition()));
+  /** Every tenth from before the car is in to after it has gone: how fast all the middles and all the hands go, added up. */
+  const lively = (luck: number): Map<number, number> => {
+    const men = Array.from({ length: CREW }, (_, i) => stand(i));
+    const sum = new Map<number, number>();
+    const dt = 1 / 120;
+    for (let e = -3; e < T + 1; e += dt) {
+      const o: Stop = { e, T, plan: planOf(newCondition()), luck, dx: 0, dz: 0, togo: Math.max(0, -e * 10) - went(e - T), go: e > T ? 1 : 0, held: false, now: e };
+      const was = men.map(m => [m.x, m.hip, m.z, m.lean]);
+      walk(men, scene(o).asks, dt);
+      const k = Math.floor(e * 10);
+      men.forEach((m, i) => sum.set(k, (sum.get(k) ?? 0) + (Math.hypot(m.x - was[i][0], m.hip - was[i][1], m.z - was[i][2]) + 0.45 * Math.abs(m.lean - was[i][3])) / 12 / dt));
+    }
+    return sum;
+  };
+
+  it('has no dead moment between the car going up and the wheels coming off, nor when it goes', () => {
+    for (let luck = 0; luck < MANNERS.length; luck++) {
+      const v = lively(luck);
+      for (let k = 4; k < 9; k++) expect(v.get(k), `${k / 10} s, ${luck}`).toBeGreaterThan(5);
+      // The rush of a car going past them shows in all of them at once.
+      const go = Math.floor(T * 10);
+      expect(Math.max(...[0, 1, 2, 3, 4].map(k => v.get(go + k) ?? 0)), `the go, ${luck}`).toBeGreaterThan(9);
+    }
+  });
+
+  it('is four corners and not one four times: one is first and one is last, and not always the same', () => {
+    const [firsts, lasts] = [new Set<number>(), new Set<number>()];
+    for (let luck = 0; luck < MANNERS.length; luck++) {
+      const at = [0, 0, 0, 0];
+      play(NONE, (o, s) => s.wheels.forEach((w, k) => { if (w.off) at[k] ||= o.e; }), { luck });
+      const order = [0, 1, 2, 3].sort((a, b) => at[a] - at[b]);
+      expect(at[order[1]] - at[order[0]], `${luck}`).toBeGreaterThan(0.03);
+      expect(at[order[3]] - at[order[2]], `${luck}`).toBeGreaterThan(0.03);
+      firsts.add(order[0]);
+      lasts.add(order[3]);
+    }
+    expect(firsts.size).toBeGreaterThan(1);
+    expect(lasts.size).toBeGreaterThan(1);
+    // Where the car stops says which it is, so all four come up.
+    expect(new Set(Array.from({ length: 200 }, (_, k) => luckOf((k - 100) / 130))).size).toBe(MANNERS.length);
+  });
+
+  it.each([['tyres alone', NONE], ['both wings bent', { frontWing: 0.2, rearWing: 0.2 }]] as [string, Broken][])('closes no hand on nothing: %s', (_, broken) => {
+    const wrong = new Set<string>();
+    let shut = 0;
+    play(broken, (o, s) => {
+      if (o.e < 0) return;
+      s.asks.forEach((a, i) => ([a.left, a.right] as const).forEach((h, n) => {
+        const grip = a.grip?.[n];
+        if (!h || grip === undefined || grip <= 0.6) return;
+        shut++;
+        if (!heldAt(s, h)) wrong.add(`${i} at ${o.e.toFixed(1)}`);
+      }));
+    });
+    expect(shut).toBeGreaterThan(100);
+    expect([...wrong]).toEqual([]);
+  });
+
+  it('is pushed to its marks by four with their hands on the rubber, and none of them in the wing', () => {
+    for (const [off, late] of [[1.45, 1.6], [-1.8, 1.4], [-2.6, 1.8]]) {
+      const men = Array.from({ length: CREW }, (_, i) => stand(i));
+      const T = 4.4;
+      const dt = 1 / 60;
+      const all = shoved(off, late, 0, 99);
+      expect(Math.sign(all)).toBe(-Math.sign(off));
+      let [on1, frames, was] = [0, 0, 0];
+      // Out of the garage and down, before it comes.
+      for (let e = -late - 3; e < -late; e += dt) walk(men, scene({ e: -9, T, plan: planOf(newCondition()), dx: 0, dz: 0, late, togo: Math.max(0, (-late - e) * 8) - off, go: 0, held: false, now: e }).asks, dt);
+      for (let e = -late; e < 0; e += dt) {
+        const done = shoved(off, late, 0, e + late);
+        expect(Math.abs(done - was) / dt, 'no faster than four can push').toBeLessThan(2.5);
+        was = done;
+        const o: Stop = { e, T, plan: planOf(newCondition()), dx: off + done, dz: 0, had: [0, 0], late, push: Math.abs(all - done) < 0.01 ? 0 : all - done, togo: -off - done, go: 0, held: false, now: e };
+        const s = scene(o);
+        const asks = s.asks.map((a, i) => {
+          const [x] = moved(o, late, i, a.x);
+          const [left, right] = [a.left, a.right].map(v => v && ([v[0] + x, v[1], v[2]] as P3));
+          return { ...a, x: a.x + x, left, right };
+        });
+        walk(men, asks, dt);
+        if (Math.abs(done) < 0.35 || !o.push) continue;
+        frames++;
+        for (const [w, i] of [[0, 1], [1, 4], [2, 7], [3, 10]]) {
+          const hub = HUBS[w];
+          const x = hub[0] + o.dx;
+          const r = hub[1];
+          const near = hands(men[i]).filter(h => Math.abs(Math.hypot(h[0] - x, h[1] - r) - r) < 0.14 && Math.abs(h[2] - hub[2]) < 0.3);
+          if (near.length) on1++;
+          expect(Math.abs(men[i].z), `${i} at ${e.toFixed(2)}`).toBeGreaterThan(w < 2 ? 0.97 : 0.8);
+        }
+      }
+      expect(frames).toBeGreaterThan(10);
+      expect(on1 / frames / 4, `${off}`).toBeGreaterThan(0.75);
     }
   });
 });

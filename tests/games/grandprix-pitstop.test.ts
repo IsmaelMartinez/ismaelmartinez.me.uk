@@ -136,6 +136,9 @@ interface Stop {
   longest: number;
   /** Metres it was moved while it was worked on. */
   shifted: number;
+  /** Metres the crew had pushed it by then, towards its marks, and the most it ever went away from them. */
+  pushed: number;
+  strayed: number;
   furthest: number;
   told: number;
 }
@@ -149,11 +152,16 @@ function stop(s: Session, feet: Feet, limit = 60): Stop | null {
   play(s, q => hands(q, feet), () => done, limit, e => {
     if (c.pit?.phase === 'in' && c.boxing) furthest = Math.max(furthest, -togo(s, c));
     if (says(e, 'stop')) {
-      r = { rest: -togo(s, c), stood: 0, held: 0, longest: Math.max(...jobs(c.health).map(j => j.seconds)), shifted: 0, furthest, told: c.pit!.off };
+      r = { rest: -togo(s, c), stood: 0, held: 0, longest: Math.max(...jobs(c.health).map(j => j.seconds)), shifted: 0, pushed: 0, strayed: 0, furthest, told: c.pit!.off };
       [x, z] = [c.x, c.z];
     } else if (r) {
       r.stood += DT;
       if (c.pit?.held) r.held += DT;
+      const by = Math.abs(r.rest) - Math.abs(togo(s, c));
+      r.strayed = Math.max(r.strayed, r.pushed - by);
+      r.pushed = Math.max(r.pushed, by);
+      // Until the time is up that a car off its marks costs, nobody works on it.
+      if (r.stood < c.pit!.late) [x, z] = [c.x, c.z];
       if (says(e, 'go')) done = true;
       else r.shifted = Math.max(r.shifted, Math.hypot(c.x - x, c.z - z));
     }
@@ -234,6 +242,11 @@ describe('stopping at the marks', () => {
     for (const r of seen) {
       expect(r.told).toBeCloseTo(r.rest, 1);
       expect(r.shifted).toBeLessThan(0.02);
+      // One that is well off is pushed, only ever to its marks and never past them.
+      expect(r.strayed).toBeLessThan(0.01);
+      expect(r.pushed).toBeLessThanOrEqual(Math.abs(r.rest) + 0.01);
+      if (owed(r.rest) > 1.1) expect(r.pushed).toBeGreaterThan(0.5);
+      if (Math.abs(r.rest) < 0.8) expect(r.pushed).toBeLessThan(0.01);
       expect(r.furthest).toBeLessThanOrEqual(1.51);
       expect(r.rest).toBeGreaterThan(-2.65);
       expect(r.held).toBe(0);

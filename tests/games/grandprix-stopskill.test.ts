@@ -260,7 +260,7 @@ describe('the lines of the limit', () => {
       c.boxing = false;
       c.pit = { phase: 'out', left: 0, total: 4.4, jobs: [], off: 0, late: 0, held: false };
       const bot = lineDriver();
-      for (let k = 0; k < 5 / DT; k++) if (tickSession(s, { ...bot(s), throttle: 1, brake: 0, boost: u(s) > L.out + late * PIT_LIMIT }, DT).some(e => e.type === 'away')) return true;
+      for (let k = 0; k < 5 / DT; k++) if (tickSession(s, { ...bot(s), throttle: 1, brake: 0, boost: u(s) > L.out + late * PIT_LIMIT }, DT).some(e => e.type === 'away' && e.well)) return true;
       return false;
     };
     expect([away(-0.5), away(-0.1), away(0.1), away(0.5)]).toEqual([false, true, true, false]);

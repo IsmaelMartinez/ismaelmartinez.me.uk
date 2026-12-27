@@ -2,11 +2,12 @@
 import { h, svg, outline, lapTime, delta, fill, isDark, pips } from './dom';
 import { IDLE, REDLINE } from './car';
 import { gapTo } from './track';
-import { BOARD, brakeFor, calls, helped, HOME, LAUNCH, MARKS, nextLap, outcome, revsOf, takenOn, timeGap, type PitStop, type Session } from './race';
+import { BOARD, brakeFor, calls, helped, HOME, LAUNCH, MARKS, nextLap, revsOf, takenOn, timeGap, type PitStop, type Session } from './race';
 import { driverById, RIVAL_TARGET } from './season';
 import { TEAMS } from './teams';
 import { WHEELS, type Part } from './damage';
 import { workClock } from './change';
+import { afterStops, forecast } from './forecast';
 
 /** A time on the board of a session against the clock. */
 export interface Aim {
@@ -55,6 +56,10 @@ export interface Hud {
   keys(boost: string, pit: string, gas: string): void;
   /** The watch stops: how long the crew took, and why. */
   told(t: Told): void;
+  /** How the car left, for whoever is graded for that a moment later. */
+  left(how: string): void;
+  /** The place the crew have just said out loud: the line under the place says the same from then on. */
+  foresee(n: number): void;
   sector(time: number, d: number | null, note?: string): void;
   /** Everything but what is being said out of the picture, for the films. */
   film(on: boolean): void;
@@ -76,6 +81,8 @@ export function createHud(T: Record<string, string>): Hud {
   const lap = h('span');
   const of = h('span');
   const pos = h('div', { class: 'pos' }, place, h('div', {}, of, lap));
+  // What the place is worth: where the car would come out of the pits, and where the stops still to be made would leave it.
+  const fore = h('div', { class: 'gp-fore', hidden: true });
   const tower = h('div', { class: 'gp-tower' });
   const title = h('div', { class: 'gp-mode' });
   const board = h('div', { class: 'gp-aims' });
@@ -91,7 +98,7 @@ export function createHud(T: Record<string, string>): Hud {
   // Where there is no room for the tower: whoever is next, and whoever is after you.
   const next = [line(), line()];
   const strip = h('div', { class: 'gp-strip' }, next.map(q => q.p));
-  const left = h('div', { class: 'gp-left' }, pos, title, chip, strip, board, tower);
+  const left = h('div', { class: 'gp-left' }, pos, fore, title, chip, strip, board, tower);
   const lamps = Array.from({ length: LAMPS }, () => h('i'));
   const needle = h('i');
   const tip = h('p', {}, T.startTip);
@@ -161,6 +168,8 @@ export function createHud(T: Record<string, string>): Hud {
   let cardUntil = 0;
   let gas = '';
   let taught = true;
+  /** The place told under the place, the one that wants to be, for how many looks, and until when the last change of it is lit. */
+  let foreseen = { kind: '', n: 0, next: 0, looks: 0, until: 0 };
   let tasks: { el: HTMLElement; seconds: number }[] = [];
   /** A tyre, a wing or a spanner, for where there is no room for the word. */
   const icon = (name: string): SVGElement => svg('svg', { viewBox: '0 0 24 24' }, svg('path', {
@@ -212,7 +221,7 @@ export function createHud(T: Record<string, string>): Hud {
       const how = p.given ? '' : Math.abs(p.off) <= perfect ? `${T.perfectStop}: \u2212${(p.gain ?? 0).toFixed(1)} s` : Math.abs(p.off) <= good ? T.goodStop : missed;
       const sleeps = revsOf(me) < 0.15;
       const by = p.held ? s.cars[p.wait!.by] : null;
-      put(word, by ? fill(T.held, { name: by.entry.driver.short }) : told ? how : p.left < REVS && !s.thumbs ? (sleeps ? fill(T.revTip, { key: gas }) : T.startTip) : '');
+      put(word, by ? fill(T.held, { name: by.entry.driver.short }) : told ? how : p.left < REVS ? (s.thumbs ? T.tapBoost : sleeps ? fill(T.revTip, { key: gas }) : T.startTip) : '');
       word.className = by || (told && Math.abs(p.off) > good) ? 'bad' : told ? 'good' : '';
       const v = Math.min(1, Math.max(0, revsOf(me)));
       spin.style.left = `${(v * 100).toFixed(1)}%`;
@@ -242,8 +251,32 @@ export function createHud(T: Record<string, string>): Hud {
     q.n.style.setProperty('--c', colour);
     q.n.style.setProperty('--k', isDark(colour) ? '#fff' : '#111');
     put(q.name, k === s.player ? T.you : c.entry.driver.short);
-    q.p.className = k === s.player ? 'me' : c.entry.driver.id === rival ? 'foe' : '';
-    put(q.gap, k === s.player ? '' : signed(apart(s, k)));
+    // A tyre by the name of whoever has made a stop. The one being raced to the exit has their gap there and not here.
+    q.p.className = `${k === s.player ? 'me' : c.entry.driver.id === rival ? 'foe' : ''}${c.stops ? ' done' : ''}`;
+    put(q.gap, k === s.player || s.duel?.car === k ? '' : gapOf(s, k));
+  };
+  const gapOf = (s: Session, k: number): string => (s.cars[k].pit ? T.inPit : signed(apart(s, k)));
+  /** The line under the place. It settles before it changes, and lights up when it does. */
+  const foretell = (s: Session): void => {
+    const me = s.cars[s.player];
+    const f = s.mode === 'race' && s.phase === 'live' && me.pit ? forecast(s) : null;
+    const some = s.wear && s.phase === 'live' && !me.pit && !me.finished && s.cars.some(c => c.stops);
+    const kind = f ? 'out' : some ? 'net' : '';
+    const n = f?.place ?? (some ? afterStops(s) : 0);
+    if (kind !== foreseen.kind) foreseen = { kind, n, next: n, looks: 0, until: 0 };
+    else if (n === foreseen.n) foreseen.looks = 0;
+    else {
+      foreseen.looks = n === foreseen.next ? foreseen.looks + 1 : 1;
+      foreseen.next = n;
+      if (foreseen.looks >= (me.pit?.phase === 'in' ? 5 : f ? 3 : 4)) {
+        fore.className = `gp-fore ${n < foreseen.n ? 'up' : 'down'}`;
+        foreseen = { kind, n, next: n, looks: 0, until: clockNow + 1.1 };
+      }
+    }
+    if (clockNow >= foreseen.until) fore.className = 'gp-fore';
+    // Where nobody owes anything there is nothing to foretell.
+    fore.hidden = !kind || (kind === 'net' && foreseen.n === me.position && clockNow >= foreseen.until);
+    if (kind) put(fore, fill(kind === 'out' ? T.outIn : T.netPlace, { n: foreseen.n }));
   };
   const signed = (g: number): string => `${g > 0 ? '−' : '+'}${Math.abs(g).toFixed(1)}`;
   /** Seconds to another car, positive when it is ahead. */
@@ -268,6 +301,8 @@ export function createHud(T: Record<string, string>): Hud {
       title.textContent = more.title ?? '';
       list(more.aims ?? []);
       gaps = [];
+      foreseen = { kind: '', n: 0, next: 0, looks: 0, until: 0 };
+      fore.hidden = true;
       off = 0;
       start.hidden = !race;
       gauge.hidden = card.hidden = duelling.hidden = true;
@@ -366,12 +401,14 @@ export function createHud(T: Record<string, string>): Hud {
       card.hidden = now >= cardUntil;
       if (now < slow) return;
       slow = now + 0.2;
-      const out = s.phase === 'live' ? outcome(s) : null;
+      const out = s.phase === 'live' ? s.duel : null;
       duelling.hidden = !out || !card.hidden;
       if (out) {
-        put(duel.name, s.cars[out.car].entry.driver.short);
-        put(duel.gap, `${out.by > 0 ? '+' : '\u2212'}${Math.abs(out.by).toFixed(1)}`);
-        duelling.classList.toggle('up', out.by > 0);
+        put(duel.name, fill(out.first ? T.youFirst : T.themFirst, { name: s.cars[out.car].entry.driver.short }));
+        // Further off than that it is no race yet, and a figure would only look like one.
+        put(duel.gap, Math.abs(out.by) < 1 ? `${Math.abs(out.by).toFixed(1)} s` : '');
+        duelling.classList.toggle('up', out.first);
+        duelling.classList.toggle('near', out.car === s.warned);
       }
       fit.hidden = !s.wear && !me.boxing && !me.pit;
       if (!fit.hidden) {
@@ -392,6 +429,7 @@ export function createHud(T: Record<string, string>): Hud {
       put(best, goal && !chased ? `${T.best} ${lapTime(goal)}` : '');
       if (s.mode !== 'race') return;
       put(place, String(me.position));
+      foretell(s);
       put(of, `/ ${s.cars.length}`);
       put(lap, fill(T.lap, { n: Math.min(s.laps, Math.max(1, me.lap + 1)), of: s.laps }));
       const order = s.cars.map((_, k) => k).sort((a, b) => s.cars[a].position - s.cars[b].position);
@@ -413,7 +451,8 @@ export function createHud(T: Record<string, string>): Hud {
       if (them >= 0) {
         const g = apart(s, them);
         put(foe.n, String(s.cars[them].position));
-        put(foe.gap, signed(g));
+        put(foe.gap, gapOf(s, them));
+        chip.classList.toggle('done', s.cars[them].stops > 0);
         gaps.push(g);
         if (gaps.length > 12) gaps.shift();
         // Up is good news whichever of the two is in front.
@@ -440,6 +479,12 @@ export function createHud(T: Record<string, string>): Hud {
       card.className = `gp-start gp-box gp-told ${t.kind}`;
       card.hidden = false;
       gauge.hidden = true;
+    },
+    left(how) {
+      if (!card.hidden) watch.how.append(h('span', {}, how));
+    },
+    foresee(n) {
+      if (foreseen.kind === 'out') Object.assign(foreseen, { n, next: n, looks: 0 });
     },
     keys(b, p, g) {
       gas = g;

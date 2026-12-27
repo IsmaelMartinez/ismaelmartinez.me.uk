@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { CarPart } from './assets';
 import { type Soup, type V3 } from './build';
 import type { P3, Pose } from './figure';
-import { shutter, bayAt, BAY, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FLOOR, kitAt, RUBBER, screen as screenAt, set as setAt, STEEL, stillOf, TENANTS, type Built } from './garage';
+import { bayAt, BAY, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FINE, FLOOR, kitAt, RUBBER, screen, set, shutter, STEEL, stillOf, TENANTS, type Built, type Kit, type Tenant } from './garage';
 import { lookOf, lot, type Look, type Role } from './looks';
 import { boxAt, PAVED, pitSide } from '../pits';
 import { TEAM_IDS, type TeamId } from '../teams';
@@ -43,6 +43,11 @@ export interface PaddockSite {
   car?: Map<string, CarPart[]>;
   /** Built for a phone. */
   lite?: boolean;
+  /** Where what is under the roof goes, `u` metres from the line, and how bright its lamps are. */
+  inside?(u: number): Soup;
+  glow?: number;
+  /** Whose garage the player comes in to. */
+  mine?: TeamId;
 }
 
 const LEAD = 24;
@@ -54,48 +59,231 @@ type Does = [odds: number, long: number, what: (m: Pose, since: number, dt: numb
 /** The stand on the wall: its middle and half its length, how high one stands on it, and where that begins and ends beyond the wall. */
 const PERCH = { x: 1.5, half: 1.65, up: 0.5, from: 0.42, to: 1.16, roof: 2.72 } as const;
 
-export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts, lite }: PaddockSite): Mate[] {
-  const side = pitSide(t);
-  const still = parts ? stillOf(parts, lite) : null;
-  const mates: Mate[] = [];
+/** How fast somebody walks who is in no hurry, how near the car is by then, and how far it has gone before he turns back. */
+const [STROLL, NEAR, GONE] = [1.25, 75, 45];
+/**
+ * One of the player's own people leaves what he is at when the car comes down the lane, stands on the threshold for as long as
+ * it is worked on, sends it off with a fist and a clap, and walks back: from where he works, round by a corner, to the last place.
+ */
+export function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number][], up: number): void {
+  const { pose, act: works } = mate;
+  const board = mate.look.board;
+  // A curve, not a corner: feet that are down cannot turn on the spot.
+  const marks = Array.from({ length: 17 }, (_, k) => k / 16).map(f => {
+    const [x, o] = [0, 1].map(q => (1 - f) ** 2 * from[q] + 2 * f * (1 - f) * by[q] + f * f * to_[q]);
+    return kit.spot(x, o, up);
+  });
+  const [fx, fz] = [Math.cos(kit.h), Math.sin(kit.h)];
+  const middle = kit.spot(0, 0);
+  const legs = marks.slice(1).map((p, k) => Math.hypot(p[0] - marks[k][0], p[2] - marks[k][2]));
+  const long = legs.reduce((a, b) => a + b, 0);
+  const lane = kit.h - (kit.side * Math.PI) / 2;
+  const near = (ahead: number, left: number, tall: number): P3 => [pose.x + Math.cos(pose.a) * ahead + Math.sin(pose.a) * left, pose.y + tall, pose.z + Math.sin(pose.a) * ahead - Math.cos(pose.a) * left];
+  let [gone, speed, stood, since] = [0, 0, 0, 0];
+  let was: P3 | null = null;
+  mate.act = (time, dt, centre) => {
+    const car: P3 = [centre.x - fx * LEAD, centre.y + 0.55, centre.z - fz * LEAD];
+    const [dx, dz] = [car[0] - middle[0], car[2] - middle[2]];
+    const [along, over] = [dx * fx + dz * fz, (dz * fx - dx * fz) * kit.side];
+    const pace = was && dt ? Math.hypot(car[0] - was[0], car[2] - was[2]) / dt : 99;
+    was = car;
+    // Out on the track it is nobody's business in here.
+    const comes = over > 0.8 && over < PAVED && along > -NEAR && along < GONE;
+    if (Math.abs(along) < 2 && comes && pace < 0.4) [stood, since] = [stood + dt, 0];
+    else if (stood) since += dt;
+    if (!comes) stood = 0;
+    if (!comes && gone <= 0) return works!(time, dt, centre);
+    const want = comes ? long - gone : -gone;
+    // Up to a walk and down from it again, with what is left of the way.
+    speed += clamp(Math.sign(want) * Math.min(STROLL, 0.12 + Math.sqrt(2.4 * Math.abs(want))) - speed, -3 * dt, 3 * dt);
+    const next = Math.abs(want) < 0.012 ? gone + want : clamp(gone + speed * dt, 0, long);
+    const walks = Math.abs(want) > 0.012;
+    gone = next;
+    let [k, rest] = [0, gone];
+    while (k < legs.length - 1 && rest > legs[k]) rest -= legs[k++];
+    const [a, b] = [marks[k], marks[k + 1]];
+    const f = legs[k] ? rest / legs[k] : 0;
+    [pose.x, pose.y, pose.z] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+    const to = walks ? Math.atan2(b[2] - a[2], b[0] - a[0]) + (want < 0 ? Math.PI : 0) : lane + clamp(Math.atan2(Math.sin(Math.atan2(car[2] - pose.z, car[0] - pose.x) - lane), Math.cos(Math.atan2(car[2] - pose.z, car[0] - pose.x) - lane)), -0.8, 0.8);
+    pose.a += clamp(Math.atan2(Math.sin(to - pose.a), Math.cos(to - pose.a)) * 6, -4, 4) * dt;
+    Object.assign(pose, { hip: 0.94, lean: 0.03, run: walks ? clamp(0.12 + 0.16 * Math.abs(speed), 0.06, 0.34) : 0, left: null, right: null, look: comes ? car : null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined });
+    const holds = (): void => {
+      pose.left = near(0.27, 0.1, 1.09);
+      pose.up = 'left';
+    };
+    if (board) holds();
+    if (walks) return;
+    if (stood && since > 0.35) {
+      pose.grip = 1;
+      if (since < 1.7) pose.right = near(0.2 + 0.05 * Math.sin(since * 9), -0.24, 1.62 + 0.09 * Math.sin(since * 9));
+      else if (!board && since < 5) {
+        const apart = 0.045 + 0.075 * (0.5 + 0.5 * Math.cos((since - 1.7) * 17));
+        [pose.left, pose.right, pose.grip] = [near(0.32, apart, 1.2), near(0.32, -apart, 1.2), 0];
+      }
+    } else {
+      // Hands on his hips, and in closer the longer it lasts.
+      pose.lean = 0.03 + 0.09 * clamp(stood / 4, 0, 1);
+      pose.grip = 0.5;
+      pose.right = near(0.05, -0.2, 0.99);
+      if (!board) pose.left = near(0.05, 0.2, 0.99);
+    }
+  };
+}
+
+/** Whoever takes people on: the box they are placed round, whose they are, and where they are put down. */
+interface Hire {
+  t: Track;
+  kit: Kit;
+  /** Which box, for everybody's own clock. */
+  k: number;
+  id: TeamId | null;
+  paint: V3;
+  trim: V3;
+  shirt: V3[];
+  /** Whether the garage there stands. */
+  inside: boolean;
+  mates: Mate[];
+}
+/** What places people round a box, and the things anybody may do. */
+function staffOf({ t, kit, k, id, paint, trim, shirt, inside, mates }: Hire) {
+  const { spot, side, h } = kit;
   const car = new THREE.Vector3();
+  const facing = (deg: number): number => h + side * (deg * Math.PI) / 180;
+  let n = 0;
+  /**
+   * `deg` is 0 along the road and 90 towards the garage. What he does is drawn from `does` a few seconds at a time, each to
+   * his own clock. When the car is near he looks at it as often as not, and turns on his feet for it as far as `most`.
+   */
+  const mate = (role: Role, x: number, o: number, up: number, deg: number, does: Does[], { most = 1, more = {}, wears }: { most?: number; more?: Partial<Pose>; wears?: Partial<Look> } = {}): void => {
+    const i = n++;
+    const p = spot(x, o, up);
+    // Out on the wall in the rain it is jackets.
+    const look = { ...lookOf(id, i + 3, role), ...wears, ...(t.def.wet && o < 1.5 ? { shirt: false, coat: true, pass: false } : {}) };
+    // Nor are there dark glasses under a roof.
+    if (inside && o > PAVED) look.glasses = false;
+    // It is warm under the lamps: some have let their overalls down and tied them.
+    const vest = role === 'crew' && !t.def.wet && inside && o > PAVED && !look.helmet && lot(k * 17 + i, 31) < 0.22;
+    if (vest) Object.assign(look, { shirt: true, tied: true, pass: false, slacks: paint, open: 0 });
+    const pose: Pose = { x: p[0], y: p[1], z: p[2], a: facing(deg), hip: 0.94, lean: 0.03, step: 0, run: 0, left: null, right: null, look: null, over: 0.5, ...more };
+    const plain = { lean: pose.lean, left: null, right: null, look: null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined };
+    const seed = k * 17 + i;
+    const home = facing(deg);
+    let [turns, since, left, watching] = [0, 0, 0, false];
+    let now = does[0][2];
+    /** Their own car is in its box, which nearly everybody looks at. */
+    let ours = false;
+    const next = (far: number): void => {
+      turns++;
+      since = 0;
+      watching = far < 60 && lot(seed, turns) < (far < OURS ? 0.9 : 0.62 * clamp((60 - far) / 30, 0, 1));
+      // Never the same again.
+      const may = does.filter(d => turns === 1 || d[2] !== now);
+      let at = lot(seed + 0.5, turns) * may.reduce((sum, d) => sum + d[0], 0);
+      const what = may.find(d => (at -= d[0]) <= 0) ?? may[0];
+      now = what[2];
+      left = (watching ? 2.6 : what[1]) * (0.7 + 0.7 * lot(seed + 0.7, turns));
+    };
+    next(99);
+    left *= lot(seed, 0);
+    mates.push({
+      pose, lit: inside && o > PAVED, suit: vest ? VEST : look.shirt ? shirt[0] : paint, trim: vest ? VEST : look.shirt ? shirt[1] : trim, hat: trim, team: id, look,
+      act(_, dt, centre) {
+        car.set(centre.x - Math.cos(h) * LEAD, centre.y + 0.55, centre.z - Math.sin(h) * LEAD);
+        since += dt;
+        left -= dt;
+        const far = Math.hypot(car.x - pose.x, car.z - pose.z);
+        // It comes in: each of them notices in his own time, but soon.
+        if (far < OURS && !ours) left = Math.min(left, 0.15 + 1.2 * lot(seed, 7));
+        ours = far < OURS;
+        if (left <= 0) next(far);
+        Object.assign(pose, plain);
+        now(pose, since, dt);
+        let want = 0;
+        if (watching) {
+          pose.look = car.toArray() as P3;
+          const rel = Math.atan2(Math.sin(Math.atan2(car.z - pose.z, car.x - pose.x) - home), Math.cos(Math.atan2(car.z - pose.z, car.x - pose.x) - home));
+          if (Math.abs(rel) > 0.7) want = clamp(rel, -most, most);
+        }
+        const turned = Math.atan2(Math.sin(pose.a - home), Math.cos(pose.a - home));
+        pose.a = home + turned + clamp((want - turned) * 3, -2, 2) * dt;
+        // Turned well away from what he leant on, he has let go of it.
+        if (pose.flat && Math.abs(turned) > 0.6) Object.assign(pose, { left: null, right: null, flat: false, lean: Math.min(pose.lean, 0.1) });
+      }
+    });
+  };
+  /** Hands in the box's metres, laid on something: his left is on the other side where the pits are. */
+  const both = (m: Pose, a: V3, b: V3): void => {
+    [m.left, m.right] = side > 0 ? [a, b] : [b, a];
+    m.flat = true;
+  };
+  /** In his own: ahead, to his left, and up from what he stands on. */
+  const near = (m: Pose, ahead: number, left: number, up: number): P3 => [m.x + Math.cos(m.a) * ahead + Math.sin(m.a) * left, m.y + up, m.z + Math.sin(m.a) * ahead - Math.cos(m.a) * left];
+  /** The place given, with a nod to it. */
+  const nod = (p: V3, since: number): V3 => [p[0], p[1] - 0.3 * Math.max(0, Math.sin(since * 7)) * Number(since < 1.8), p[2]];
+  const eyes = (x: number, o: number, up: number): ((m: Pose) => void) => {
+    const p = spot(x, o, up);
+    return m => void (m.look = p);
+  };
+  // What anybody may do who has nothing in his hands.
+  const folds = (p: V3) => (m: Pose): void => {
+    m.fold = true;
+    m.look = p;
+  };
+  const thinks = (p: V3) => (m: Pose): void => {
+    m.right = near(m, 0.155, -0.02, 1.47);
+    m.left = near(m, 0.2, -0.1, 1.12);
+    m.grip = 0.6;
+    m.look = p;
+  };
+  const calls = (p: V3, ear: 'left' | 'right') => (m: Pose, since: number): void => {
+    m.ear = ear;
+    m.look = nod(p, since - 1);
+  };
+  return { mate, both, near, nod, eyes, folds, thinks, calls };
+}
+
+export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts, lite = false, inside: under, glow, mine }: PaddockSite): Mate[] {
+  const side = pitSide(t);
+  const [own, theirs] = parts ? [mine && FINE.mine, FINE.theirs].map(step => (step ? stillOf(parts, step[Number(lite)]) : null)) : [null, null];
+  const mates: Mate[] = [];
   TEAM_IDS.forEach((id, k) => {
     const s = boxAt(k + 1);
     const at = Math.floor(s / DS);
-    const own = P(at);
+    const out = P(at);
     const h = heading(at);
-    const kit = kitAt(t, own, side, s, h, lite);
+    const kit = kitAt(t, out, side, s, h, lite, under?.(s), glow);
     const { spot, block, post } = kit;
+    /** Four ways to share out the garage and the stand, no two alike side by side. */
+    const way = (k * 3 + 1) % 4;
     const { paint, trim } = coloursOf(id);
     // What the engineers wear: the car's colour, or the other of the two where that is black.
     const shirt = paint[0] + paint[1] + paint[2] < 0.12 ? [trim, paint] : [paint, trim];
-    const screen = (x: number, o: number, up: number, w: number, tall: number, glow: V3, lines = 6): void => screenAt(kit, x, o, up, w, tall, glow, lines);
-    const set = (x: number, o: number, up: number, w: number, glow: V3): void => setAt(kit, x, o, up, w, glow);
+    const sheet = boards(at);
 
     // ---- the garage ------------------------------------------------------------------
     const bays = [0, BAY].filter(c => bayAt(garages, s + c));
-    buildGarage(kit, id, bays.map(c => ({ c, end: !bayAt(garages, s + c + BAY) })), signs(at), boards(at), still);
+    buildGarage(kit, id, bays.map(c => ({ c, end: !bayAt(garages, s + c + BAY) })), signs(at), sheet, id === mine ? own : theirs, way, id === mine);
     const inside = bays.includes(0);
-    if (!inside) buildAwning(kit, id, signs(at), boards(at));
+    if (!inside) buildAwning(kit, id, signs(at), sheet);
     if (inside) kit.lit(() => {
       // A flight case on wheels with the car's own computer on it, its lid towards the lane.
       const [x, o] = [-1.55, PAVED + 1.35];
-      block(x, o, 0.1, 1.15, 0.8, 0.5, DARK, 0.45);
-      for (const up of [0.1, 0.48, 0.86]) block(x, o, up, 1.18, 0.035, 0.53, STEEL, 0.3, 0.85);
-      for (const e of [-0.5, 0.5]) for (const q of [-0.18, 0.18]) post(x + e, o + q, 0, 0.05, 0.1, DARK);
+      block(x, o, 0.1, 1.15, 0.8, 0.5, DARK, 0.45, 0, 'fbte');
+      for (const up of [0.1, 0.48, 0.86]) block(x, o, up, 1.18, 0.035, 0.53, STEEL, 0.3, 0.85, 'fbe');
+      for (const e of [-0.5, 0.5]) block(x + e, o, 0, 0.06, 0.1, 0.44, DARK, 0.6, 0, 'fbe');
       block(x - 0.2, o + 0.06, 0.9, 0.36, 0.035, 0.27, [0.1, 0.1, 0.105]);
       block(x - 0.2, o - 0.09, 0.93, 0.36, 0.27, 0.025, [0.1, 0.1, 0.105]);
-      block(x - 0.2, o - 0.104, 1.03, 0.12, 0.05, 0.004, trim, 0.4, 0, false);
-      screen(x - 0.2, o - 0.074, 0.95, 0.31, 0.22, [0.14, 0.5, 0.62]);
-      set(x + 0.34, o + 0.06, 0.9, 0.38, [0.12, 0.55, 0.2]);
+      block(x - 0.2, o - 0.104, 1.03, 0.12, 0.05, 0.004, trim, 0.4, 0, 'f');
+      screen(kit, sheet, x - 0.2, o - 0.074, 0.95, 0.31, 0.22, 'traces');
+      set(kit, sheet, x + 0.34, o + 0.06, 0.9, 0.38, 'times');
       // The spare nose on its trestles.
       for (const e of [1.75, 2.75]) {
-        for (const q of [-0.24, 0.24]) post(e, PAVED + 1.55 + q, 0, 0.018, 0.72);
+        for (const q of [-0.24, 0.24]) post(e, PAVED + 1.55 + q, 0, 0.018, 0.72, STEEL, 4);
         block(e, PAVED + 1.55, 0.7, 0.07, 0.05, 0.6, STEEL, 0.4, 0.8);
       }
       // Ahead, half as wide, its middle's height and half as high.
       const rings = [[1.42, 0.2, 0.9, 0.15], [1.75, 0.185, 0.895, 0.135], [2.15, 0.16, 0.885, 0.112], [2.55, 0.13, 0.87, 0.086], [2.85, 0.1, 0.855, 0.063], [3.05, 0.066, 0.843, 0.04], [3.16, 0.03, 0.838, 0.018]];
-      const around = 12;
+      const around = lite ? 8 : 12;
       const round = (r: number[], q: number): V3 => {
         const a = (q / around) * Math.PI * 2;
         const [c, n] = [Math.cos(a), Math.sin(a)];
@@ -109,15 +297,15 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts
       for (let e = 1; e < rings.length; e++) for (let q = 0; q < around; q++) {
         const [a, b] = [rings[e - 1], rings[e]];
         const [i, j] = side > 0 ? [q + 1, q] : [q, q + 1];
-        own.quad(round(a, i), round(b, i), round(b, j), round(a, j), e === 4 || e === 3 ? trim : paint, 0.22, 0, undefined, [away(a, i), away(b, i), away(b, j), away(a, j)]);
+        kit.soup.quad(round(a, i), round(b, i), round(b, j), round(a, j), e === 4 || e === 3 ? trim : paint, 0.22, 0, undefined, [away(a, i), away(b, i), away(b, j), away(a, j)]);
       }
       // Shut behind by a bulkhead, with the four studs it hangs on the car by.
       for (let q = 0; q < around; q++) {
         const [a, b] = [round(rings[0], q), round(rings[0], q + 1)];
         const c = spot(rings[0][0], PAVED + 1.55, rings[0][2]);
-        own.quad(c, c, ...((side > 0 ? [a, b] : [b, a]) as [V3, V3]), [0.05, 0.05, 0.055], 0.5, 0.2);
+        kit.soup.quad(c, c, ...((side > 0 ? [a, b] : [b, a]) as [V3, V3]), [0.05, 0.05, 0.055], 0.5, 0.2);
       }
-      for (const q of [-0.13, 0.13]) for (const up of [-0.09, 0.09]) block(rings[0][0] - 0.03, PAVED + 1.55 + q, rings[0][2] + up, 0.08, 0.028, 0.028, STEEL, 0.25, 0.9, false);
+      for (const q of [-0.13, 0.13]) for (const up of [-0.09, 0.09]) block(rings[0][0] - 0.03, PAVED + 1.55 + q, rings[0][2] + up, 0.08, 0.028, 0.028, STEEL, 0.25, 0.9);
       // Its wing: the plane, a flap behind it on either side, and the plates at the ends.
       block(2.98, PAVED + 1.55, 0.735, 0.26, 0.02, 1.36, trim, 0.25);
       for (const e of [-1, 1]) {
@@ -132,131 +320,40 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts
     const mid = (from + to) / 2;
     block(X, mid, floor - 0.05, half * 2, 0.05, to - from, [0.2, 0.2, 0.21], 0.8);
     block(X, to - 0.02, 0.06, half * 2, floor - 0.06, 0.04, paint, 0.5);
-    block(X, to, floor - 0.16, half * 2, 0.07, 0.012, trim, 0.5, 0, false);
+    block(X, to, floor - 0.16, half * 2, 0.07, 0.012, trim, 0.5, 0, 'b');
     block(X - half - 0.16, mid + 0.06, 0.2, 0.32, 0.04, 0.5, [0.2, 0.2, 0.21], 0.8);
     const desk = floor + 0.96;
     block(X, 0.46, desk, half * 2 - 0.1, 0.045, 0.5, [0.22, 0.2, 0.17], 0.6);
-    for (const [e, glow] of [[-1.15, [0.1, 0.5, 0.75]], [-0.45, [0.12, 0.55, 0.22]], [0.3, [0.1, 0.5, 0.75]], [1.05, [0.62, 0.4, 0.06]]] as [number, V3][]) {
-      set(X + e, 0.48, desk + 0.045, 0.5, glow);
-    }
+    for (const [e, shows] of [[-1.15, 'times'], [-0.45, 'traces'], [0.3, 'times'], [1.05, 'lap']] as const) set(kit, sheet, X + e, 0.48, desk + 0.045, 0.5, shows, id === mine);
     block(X, mid + 0.02, roof, half * 2 + 0.3, 0.07, 1.16, paint, 0.5);
     for (const o of [mid - 0.56, mid + 0.6]) block(X, o, roof - 0.16, half * 2 + 0.3, 0.2, 0.025, o > mid ? trim : paint, 0.5);
-    for (const e of [-half, half]) post(X + e, from + 0.04, 0, 0.032, roof);
+    for (const e of [-half, half]) post(X + e, from + 0.04, 0, lite ? 0.05 : 0.032, roof);
     for (const e of [-1.25, 0.15]) {
-      post(X + e, 0.98, floor, 0.028, 0.58);
-      own.pole(...spot(X + e, 0.98, floor), 0.19, 0.03, DARK, 0.4, 0.5, 12, 0.15);
-      own.lid(...spot(X + e, 0.98, floor + 0.03), 0.15, RUBBER, 0.9, 12);
-      // A plate for the feet.
-      own.pole(...spot(X + e, 0.98, floor + 0.27), 0.13, 0.018, STEEL, 0.4, 0.8, 12);
-      own.lid(...spot(X + e, 0.98, floor + 0.288), 0.13, RUBBER, 0.9, 12);
-      own.pole(...spot(X + e, 0.98, floor + 0.57), 0.17, 0.06, DARK, 0.7, 0, 12);
-      own.lid(...spot(X + e, 0.98, floor + 0.63), 0.17, RUBBER, 0.9, 12);
+      post(X + e, 0.98, floor, 0.028, 0.58, STEEL, 5);
+      const n = id !== mine || lite ? 6 : 12;
+      const disc = (up: number, r: number, tall: number, c: V3, sides = n): void => {
+        out.pole(...spot(X + e, 0.98, floor + up), r, tall, c, 0.5, 0.2, sides);
+        out.lid(...spot(X + e, 0.98, floor + up + tall), r, RUBBER, 0.9, sides);
+      };
+      disc(0, 0.17, 0.03, DARK);
+      // A plate for the feet, and the seat.
+      disc(0.27, 0.13, 0.018, STEEL);
+      disc(0.57, 0.17, 0.06, DARK, lite ? 8 : 12);
     }
     // The pit board, leant face to the wall, with its handle.
     const lean = (x: number, o0: number, o1: number, u0: number, u1: number, w: number, c: V3): void => {
       const p: [V3, V3, V3, V3] = [spot(x - w, o0, u0), spot(x + w, o0, u0), spot(x + w, o1, u1), spot(x - w, o1, u1)];
       if (side < 0) p.reverse();
-      own.quad(...p, c, 0.6, 0.2);
+      out.quad(...p, c, 0.6, 0.2);
     };
     lean(-1.55, 0.66, 0.46, 0.04, 1.02, 0.31, DARK);
     for (const w of [-0.29, 0.29]) lean(-1.55 + w, 0.68, 0.475, 0.03, 1.04, 0.02, STEEL);
     lean(-1.55, 0.672, 0.462, 0.5, 0.54, 0.29, STEEL);
 
     // ---- and the people ------------------------------------------------------------------
-    const facing = (deg: number): number => h + side * (deg * Math.PI) / 180;
-    let n = 0;
-    /**
-     * `deg` is 0 along the road and 90 towards the garage. What he does is drawn from `does` a few seconds at a time, each to
-     * his own clock. When the car is near he looks at it as often as not, and turns on his feet for it as far as `most`.
-     */
-    const mate = (role: Role, x: number, o: number, up: number, deg: number, does: Does[], { most = 1, more = {}, wears }: { most?: number; more?: Partial<Pose>; wears?: Partial<Look> } = {}): void => {
-      const i = n++;
-      const p = spot(x, o, up);
-      // Out on the wall in the rain it is jackets.
-      const look = { ...lookOf(id, i + 3, role), ...wears, ...(t.def.wet && o < 1.5 ? { shirt: false, coat: true, pass: false } : {}) };
-      // It is warm under the lamps: some have let their overalls down and tied them.
-      const vest = role === 'crew' && !t.def.wet && inside && o > PAVED && !look.helmet && lot(k * 17 + i, 31) < 0.4;
-      if (vest) Object.assign(look, { shirt: true, tied: true, pass: false, slacks: paint, open: 0 });
-      const pose: Pose = { x: p[0], y: p[1], z: p[2], a: facing(deg), hip: 0.94, lean: 0.03, step: 0, run: 0, left: null, right: null, look: null, over: 0.5, ...more };
-      const plain = { lean: pose.lean, left: null, right: null, look: null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined };
-      const seed = k * 17 + i;
-      const home = facing(deg);
-      let [turns, since, left, watching] = [0, 0, 0, false];
-      let now = does[0][2];
-      /** Their own car is in its box, which nearly everybody looks at. */
-      let ours = false;
-      const next = (far: number): void => {
-        turns++;
-        since = 0;
-        watching = far < 60 && lot(seed, turns) < (far < OURS ? 0.9 : 0.62 * clamp((60 - far) / 30, 0, 1));
-        // Never the same again.
-        const may = does.filter(d => turns === 1 || d[2] !== now);
-        let at = lot(seed + 0.5, turns) * may.reduce((sum, d) => sum + d[0], 0);
-        const what = may.find(d => (at -= d[0]) <= 0) ?? may[0];
-        now = what[2];
-        left = (watching ? 2.6 : what[1]) * (0.7 + 0.7 * lot(seed + 0.7, turns));
-      };
-      next(99);
-      left *= lot(seed, 0);
-      mates.push({
-        pose, lit: inside && o > PAVED, suit: vest ? VEST : look.shirt ? shirt[0] : paint, trim: vest ? VEST : look.shirt ? shirt[1] : trim, hat: trim, team: id, look,
-        act(_, dt, centre) {
-          car.set(centre.x - Math.cos(h) * LEAD, centre.y + 0.55, centre.z - Math.sin(h) * LEAD);
-          since += dt;
-          left -= dt;
-          const far = Math.hypot(car.x - pose.x, car.z - pose.z);
-          // It comes in: each of them notices in his own time, but soon.
-          if (far < OURS && !ours) left = Math.min(left, 0.15 + 1.2 * lot(seed, 7));
-          ours = far < OURS;
-          if (left <= 0) next(far);
-          Object.assign(pose, plain);
-          now(pose, since, dt);
-          let want = 0;
-          if (watching) {
-            pose.look = car.toArray() as P3;
-            const rel = Math.atan2(Math.sin(Math.atan2(car.z - pose.z, car.x - pose.x) - home), Math.cos(Math.atan2(car.z - pose.z, car.x - pose.x) - home));
-            if (Math.abs(rel) > 0.7) want = clamp(rel, -most, most);
-          }
-          const turned = Math.atan2(Math.sin(pose.a - home), Math.cos(pose.a - home));
-          pose.a = home + turned + clamp((want - turned) * 3, -2, 2) * dt;
-          // Turned well away from what he leant on, he has let go of it.
-          if (pose.flat && Math.abs(turned) > 0.6) Object.assign(pose, { left: null, right: null, flat: false, lean: Math.min(pose.lean, 0.1) });
-        }
-      });
-    };
-    /** Hands in the box's metres, laid on something: his left is on the other side where the pits are. */
-    const both = (m: Pose, a: V3, b: V3): void => {
-      [m.left, m.right] = side > 0 ? [a, b] : [b, a];
-      m.flat = true;
-    };
-    /** In his own: ahead, to his left, and up from what he stands on. */
-    const near = (m: Pose, ahead: number, left: number, up: number): P3 => [m.x + Math.cos(m.a) * ahead + Math.sin(m.a) * left, m.y + up, m.z + Math.sin(m.a) * ahead - Math.cos(m.a) * left];
-    /** The place given, with a nod to it. */
-    const nod = (p: V3, since: number): V3 => [p[0], p[1] - 0.3 * Math.max(0, Math.sin(since * 7)) * Number(since < 1.8), p[2]];
-    const eyes = (x: number, o: number, up: number): ((m: Pose) => void) => {
-      const p = spot(x, o, up);
-      return m => void (m.look = p);
-    };
-    // What anybody may do who has nothing in his hands.
-    const folds = (p: V3) => (m: Pose): void => {
-      m.fold = true;
-      m.look = p;
-    };
-    const thinks = (p: V3) => (m: Pose): void => {
-      m.right = near(m, 0.155, -0.02, 1.47);
-      m.left = near(m, 0.2, -0.1, 1.12);
-      m.grip = 0.6;
-      m.look = p;
-    };
-    const calls = (p: V3, ear: 'left' | 'right') => (m: Pose, since: number): void => {
-      m.ear = ear;
-      m.look = nod(p, since - 1);
-    };
-
+    const { mate, both, near, nod, eyes, folds, thinks, calls } = staffOf({ t, kit, k, id, paint, trim, shirt, inside, mates });
     const road = spot(X - 14, -5, 0.6);
     const ahead = spot(8, -5, 0.5);
-    /** Four ways to share out the stand and the garage. */
-    const way = (k * 3 + 1) % 4;
     const read = (e: number): V3 => spot(X + e, 0.5, desk + 0.25);
     /** On a stool in front of the screens at `e`, writing on a pad beside them. */
     const seated = (e: number, by: number): void => {
@@ -371,7 +468,7 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts
       const mends = (at: number): void => {
         const [bench, top] = [PAVED + 5.2, 0.9];
         const piece = spot(at, bench - 0.12, top + 0.06);
-        block(at, bench - 0.12, 0.88, 0.3, 0.1, 0.18, STEEL, 0.35, 0.8);
+        kit.lit(() => block(at, bench - 0.12, 0.88, 0.3, 0.1, 0.18, STEEL, 0.35, 0.8));
         mate('crew', at, bench - 0.66, FLOOR, 90, [
           [5, 4, (m, since) => {
             const [a, b] = [spot(at + 0.13, bench - 0.16, top + 0.1), spot(at - 0.1, bench - 0.2 + 0.03 * Math.sin(since * 6), top + 0.12)];
@@ -397,6 +494,13 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts
       } else {
         types(spot(1, PAVED + 2, 1.5));
         polishes();
+      }
+      // The one by the spare nose, or whoever has the board where nobody polishes it.
+      if (id === mine) {
+        const at: [number, number] = way === 2 ? [1.3, PAVED + 2.35] : [2.1, PAVED + 2.2];
+        const p = spot(at[0], at[1]);
+        const he = mates.find(m => m.team === id && Math.hypot(m.pose.x - p[0], m.pose.z - p[2]) < 0.05);
+        if (he) stepsOut(he, kit, [at, [0.45, PAVED + 2.5], [0.5, PAVED - 0.3]], FLOOR);
       }
     }
     // One or two in the doorway, clear of the way in: arms folded, on the radio, or talking to one another.
@@ -434,16 +538,84 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts
   const closed = (from: number, to: number): void => {
     if (to - from < 1 || to - from > BAY * 2) return;
     const at = Math.floor((from + to) / 2 / DS);
-    const kit = kitAt(t, P(at), side, (from + to) / 2, heading(at));
+    const kit = kitAt(t, P(at), side, (from + to) / 2, heading(at), lite, under?.((from + to) / 2), glow);
     shutter(kit, 0, 0, to - from - 0.3);
-    kit.block((from - to) / 2, PAVED - 0.03, 0, 0.62, 3.3, 0.34, [0.4, 0.4, 0.39], 0.6, 0, false);
+    kit.block((from - to) / 2, PAVED - 0.03, 0, 0.62, 3.3, 0.34, [0.4, 0.4, 0.39], 0.6, 0, 'fe');
   };
   if (bayAt(garages, boxAt(1))) closed(boxAt(1) + BAY * (bayAt(garages, boxAt(1) + BAY) ? 1.5 : 0.5), garages.to * DS);
   let u = boxAt(TEAM_IDS.length) - BAY;
   for (; bayAt(garages, u); u -= BAY, k++) {
     const at = Math.floor(u / DS);
-    buildTenant(kitAt(t, P(at), side, u, heading(at), lite), TENANTS[(k - TEAM_IDS.length * 2) % TENANTS.length], k + 1, false, boards(at));
+    const what = TENANTS[(k - TEAM_IDS.length * 2) % TENANTS.length];
+    const kit = kitAt(t, P(at), side, u, heading(at), lite, under?.(u), glow);
+    buildTenant(kit, what, k + 1, false, boards(at));
+    lodgers({ t, kit, k, id: null, paint: WHITES, trim: WHITES, shirt: [WHITES, WHITES], inside: true, mates }, what);
   }
   if (bayAt(garages, u + BAY)) closed(garages.from * DS, u + BAY / 2);
   return mates;
+}
+
+const WHITES: V3 = [0.5, 0.5, 0.48];
+const RED: V3 = [0.42, 0.03, 0.025];
+const NAVY: V3 = [0.02, 0.028, 0.06];
+/** Who is at work in the bays that are let: the first people a car meets on its way in. */
+function lodgers(at: Hire, what: Tenant): void {
+  const { spot } = at.kit;
+  const lane = spot(-20, 4, 0.8);
+  const all = staffOf(at);
+  if (what === 'tyres') {
+    // One down at the changer's foot with a wheel, and one who feeds the machine beside it.
+    const { mate, both, folds } = staffOf({ ...at, paint: RED, trim: [0.6, 0.45, 0.03] });
+    const o = PAVED + 2.9;
+    mate('crew', 0.9, o - 0.72, FLOOR, 90, [
+      [4, 4, (m, since) => {
+        const a = 0.5 * Math.sin(since * 2.3);
+        both(m, spot(0.9 + 0.27 * Math.cos(a), o - 0.27 * Math.sin(a) - 0.06, 1.17), spot(0.9 - 0.27 * Math.cos(a), o + 0.27 * Math.sin(a) - 0.06, 1.17));
+        m.lean = 0.42;
+        m.look = spot(0.9, o, 1);
+      }],
+      [1, 2.4, folds(lane)]
+    ], { most: 1.4, more: { lean: 0.3 }, wears: { helmet: false, tied: false } });
+    if (!at.kit.lite) mate('crew', -1.7, PAVED + 1.1, FLOOR, 180, [
+      [4, 3.4, (m, since) => {
+        both(m, spot(-2.0, PAVED + 1.24, 0.72 + 0.02 * Math.sin(since * 5)), spot(-2.0, PAVED + 0.96, 0.72 + 0.02 * Math.cos(since * 5)));
+        m.look = spot(-2.2, PAVED + 1.1, 0.4);
+      }],
+      [1.4, 2, m => { m.lean = 0.1; m.look = lane; }]
+    ], { most: 0.5, more: { hip: 0.55, lean: 0.34 }, wears: { helmet: false, tied: false } });
+  } else if (what === 'checks') {
+    const { mate, near, nod, both } = all;
+    const gauge = spot(4.2, PAVED + 1.6, 0.95);
+    mate('staff', 3.4, PAVED + 0.9, FLOOR, 60, [
+      [3, 3.4, m => { both(m, spot(3.98, PAVED + 1.33, 0.79), spot(3.84, PAVED + 1.42, 0.79)); m.look = gauge; m.lean = 0.5; }],
+      [1.5, 2.4, (m, since) => { m.look = nod(spot(-0.4, PAVED + 1, 1.6), since); }]
+    ], { most: 1.6, more: { lean: 0.12 }, wears: { helmet: false, ears: 0, pass: true } });
+    if (!at.kit.lite) mate('staff', -0.4, PAVED + 0.85, FLOOR, -50, [
+      [3, 3, (m, since) => {
+        m.left = near(m, 0.27, 0.1, 1.09);
+        m.up = 'left';
+        m.right = near(m, 0.35 + 0.012 * Math.sin(since * 8), -0.01 + 0.03 * Math.sin(since * 1.1), 1.155);
+        m.look = near(m, 0.36, 0.02, 1.1);
+      }],
+      [2, 3, m => { m.left = near(m, 0.27, 0.1, 1.09); m.up = 'left'; m.look = lane; }]
+    ], { most: 1.2, wears: { board: true, helmet: false, ears: 0, pass: true } });
+  } else if (what === 'doctor') {
+    // He has nothing to do, and hopes it stays that way: he watches every car the whole way past.
+    const { mate, folds, calls } = all;
+    mate('staff', -1.6, PAVED + 0.55, FLOOR, -100, [
+      [4, 6, folds(lane)],
+      [1, 2.4, calls(lane, 'left')]
+    ], { most: 2, wears: { helmet: false, cap: false, ears: 0, slacks: WHITES, pass: true } });
+    if (!at.kit.lite) staffOf({ ...at, k: at.k + 20, paint: [0.55, 0.13, 0.015], trim: [0.6, 0.6, 0.56] }).mate('crew', 0.2, PAVED + 1.1, FLOOR, -70, [
+      [3, 5, folds(lane)],
+      [1, 3, m => { m.look = spot(-1.6, PAVED + 0.55, 1.6); }]
+    ], { most: 1.4, wears: { helmet: false, tied: false } });
+  } else if (what === 'ajar') {
+    // Whoever is behind the half-shut door is there from the belt down.
+    const { mate } = staffOf({ ...at, paint: NAVY, trim: NAVY });
+    for (const [x, deg] of at.kit.lite ? [[1.2, -80]] : [[1.2, -30], [2.1, 200]]) mate('crew', x, PAVED + 0.75, FLOOR, deg, [
+      [2, 5, m => { m.fold = true; }],
+      [1, 4, m => { m.look = spot(x, PAVED + 3, 1.5); }]
+    ], { most: 0.3, wears: { helmet: false, tied: false } });
+  }
 }

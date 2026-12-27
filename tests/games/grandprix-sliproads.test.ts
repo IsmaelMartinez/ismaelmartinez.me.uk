@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { describe, it, expect } from 'vitest';
 import { BASE, speedProfile } from '../../src/games/grandprix/car';
 import { Chunks, type V3 } from '../../src/games/grandprix/gl/build';
-import { broken, buildPitLane, edgeLine, facingBoard, mouths, ownRail, type PitSite } from '../../src/games/grandprix/gl/pitlane';
+import { FAR_OFF, LAID } from '../../src/games/grandprix/gl/materials';
+import { BEAM, broken, buildPitLane, edgeLine, facesAt, facingBoard, mouths, ownRail, RAIL, type PitSite } from '../../src/games/grandprix/gl/pitlane';
 import { ARROW, BOX, boxAt, comingBy, fromLine, goresOf, LANE_HALF, laneEdge, laneOf, lanePace, lanePath, LETTERS, MIDDLE, onLane, openAt, outerAt, pitSide, pitWall, sideOf, tyresAt, wordsOn, writtenAt } from '../../src/games/grandprix/pits';
 import { buildTrack, CAR_HALF, DS, groundY, locate, wrap, type Place, type Track } from '../../src/games/grandprix/track';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
@@ -11,16 +12,16 @@ import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 const [FROM, TO] = [-84, 50];
 
 /** Every quad that the pit lane is built of, by what it is made of, in metres from the line, from the middle of the road towards the pits, and up from the road. */
-function built(t: Track, strip: PitSite['strip'] = () => new THREE.BufferGeometry()): Record<string, number[][][]> {
+function built(t: Track, strip: PitSite['strip'] = () => new THREE.BufferGeometry(), paint: PitSite['paint'] = () => {}, lite = false): Record<string, number[][][]> {
   const out: Record<string, number[][][]> = {};
   const side = pitSide(t);
   const spot: Place = { i: 0, s: 0, d: 0 };
-  const kinds = { P: new Chunks(t), signs: new Chunks(t), fence: new Chunks(t) };
+  const kinds = { P: new Chunks(t), signs: new Chunks(t), fence: new Chunks(t), slender: new Chunks(t) };
   buildPitLane({
     t, mats: new Proxy({}, { get: () => new THREE.MeshBasicMaterial() }) as never,
-    P: i => kinds.P.at(i), signs: kinds.signs, fence: kinds.fence,
-    add: g => new THREE.Mesh(g), strip, person: () => {},
-    heading: i => Math.atan2(t.tz[wrap(i, t.n)], t.tx[wrap(i, t.n)]), from: FROM, to: TO, lite: false
+    P: i => kinds.P.at(i), signs: kinds.signs, fence: kinds.fence, slender: kinds.slender,
+    add: g => new THREE.Mesh(g), strip, paint, person: () => {},
+    heading: i => Math.atan2(t.tz[wrap(i, t.n)], t.tx[wrap(i, t.n)]), from: FROM, to: TO, lite
   } as Parameters<typeof buildPitLane>[0]);
   for (const [kind, chunks] of Object.entries(kinds)) out[kind] = chunks.soups.flatMap((s, k) => {
     const g = s.geometry();
@@ -37,6 +38,10 @@ function built(t: Track, strip: PitSite['strip'] = () => new THREE.BufferGeometr
   });
   return out;
 }
+
+it('has no gap between the beams of a barrier', () => {
+  for (const k of [7, 14]) expect(RAIL[k][1]).toBeLessThan(RAIL[k - 1][1] - 0.005);
+});
 
 describe.each(SEASON)('the slip roads at %s', id => {
   const t = buildTrack(id as CircuitId);
@@ -200,25 +205,96 @@ describe.each(SEASON)('the slip roads at %s', id => {
       expect(lo, say).toBeGreaterThan(Math.abs(x) < 6.6 ? BOX + 2 : BOX + 1.3);
       if (Math.abs(x) > 8 && hi < BOX + 3.65) about++;
     }
-    expect(names).toBe(8);
+    expect(names).toBe(16);
     expect(about).toBeGreaterThan(400);
   });
 
-  it('tells the painter of the ground where it is: the lane, or beside it, and how far beyond the wall', () => {
-    const kinds = new Set<number>();
+  it('tells the painter of the ground where it is, and lays none of it over any other', () => {
+    /** What there is at each sample, from the wall outwards, as it is drawn; and what the sheet is painted from. */
+    const drawn = new Map<number, [number, number][]>();
+    const painted: number[][] = [];
+    const made = new Map<THREE.BufferGeometry, { from: number; to: number; cols: number; at: Parameters<PitSite['strip']>[3]; splits: number[] }>();
     built(t, (from, to, cols, at, o) => {
-      if (o?.split) for (let i = from; i <= to; i += 3) for (let k = 0; k < cols; k++) {
-        const { p, pool, road } = at(i, k);
-        const j = wrap(i, t.n);
-        const d = ((p[2] - t.z[j]) * t.tx[j] - (p[0] - t.x[j]) * t.tz[j]) * pitSide(t);
-        kinds.add(pool![0]);
-        expect(pool![0]).toBe(k < o.split ? -2 : -1);
-        expect(pool![1]).toBeCloseTo(d - pitWall(t, i * DS), 3);
-        expect(road![0] - 4000).toBe(i * DS);
+      const g = new THREE.BufferGeometry();
+      made.set(g, { from, to, cols, at, splits: [o?.split ?? []].flat() });
+      return g;
+    }, parts => {
+      for (const g of parts) {
+        const { from, to, cols, at } = made.get(g)!;
+        painted.push([from * DS, to * DS, ...[0, cols - 1].map(k => at(from + 5, k).pool![1])]);
+        made.delete(g);
       }
-      return new THREE.BufferGeometry();
     });
-    expect([...kinds].sort()).toEqual([-1, -2]);
+    for (const { from, to, cols, at, splits } of made.values()) for (let i = from; i <= to; i++) {
+      const row = Array.from({ length: cols }, (_, k) => at(i, k));
+      if ((row[0].pool?.[0] ?? 0) >= 0) continue;
+      const j = wrap(i, t.n);
+      for (const { p, pool, road } of row) {
+        const d = ((p[2] - t.z[j]) * t.tx[j] - (p[0] - t.x[j]) * t.tz[j]) * pitSide(t);
+        expect(pool![1]).toBeCloseTo(d - pitWall(t, i * DS), 3);
+        expect(road![0] - FAR_OFF).toBe(i * DS);
+      }
+      // One row of two strips that meet there is in both.
+      if (i === to) continue;
+      for (const [q, e] of [0, ...splits].map((c, n, all) => [c, (all[n + 1] ?? cols) - 1])) {
+        const [m, n] = [row[q].pool![1], row[e].pool![1]].sort((x, y) => x - y);
+        if (n - m > 0.35) drawn.set(i, [...(drawn.get(i) ?? []), [m, n]]);
+      }
+    }
+    expect(drawn.size).toBe(Math.floor(L.shut / DS) - Math.ceil(L.open / DS));
+    for (const [i, parts] of drawn) {
+      const u = i * DS;
+      parts.sort((x, y) => x[0] - y[0]);
+      parts.slice(1).forEach(([m, n], k) => {
+        // Short of the wall's line there is the circuit's own verge between them.
+        if (parts[k][1] > LAID.near) expect(m - parts[k][1], `${u}`).toBeLessThan(0.02);
+        expect(Math.min(n, parts[k][1]) - m, `${u}`).toBeLessThan(0.32);
+      });
+      expect(parts[parts.length - 1][1]).toBeCloseTo(outerAt(t, u) - pitWall(t, u) + 1.1, 1);
+      if (u > LAID.from && u < LAID.to) expect(parts).toHaveLength(1);
+    }
+    // The sheet is as long and as wide as what reads it.
+    expect(painted).toHaveLength(2);
+    for (const p of painted) expect(p.slice(0, 2)).toEqual([LAID.from, LAID.to]);
+    expect(painted[0].slice(2)).toEqual([LAID.near, LAID.far]);
+    expect(outerAt(t, 0) - pitWall(t, 0) + 0.6).toBeLessThan(LAID.far);
+  });
+
+  it('hangs no board on the circuit\'s rail near a sign of the limit, nor with a bare back beside the lane', () => {
+    const limit = built(t).signs.filter(q => q.every(p => p[2] > 1.2 && p[2] < 3) && Math.abs(q[0][0] - q[1][0]) < 0.3 && q[0][0] < L.in + 2 && q[0][0] > L.in - 6);
+    expect(limit.length).toBeGreaterThan(0);
+    for (const long of [8, 12, 16, 24]) for (let u = L.off - 160; u < L.out; u += 1) {
+      const faces = facesAt(t, u, long);
+      if (faces) for (const q of limit) expect(Math.max(u - q[0][0], q[0][0] - (u + long)), `${u} to ${u + long}`).toBeGreaterThan(12);
+      // Seen from the slip road: behind the wall between them, and before the ground is the lane's own.
+      if (faces === 1) expect(u + long <= gore.in.tip || u > L.in).toBe(true);
+    }
+  });
+
+  it('holds the lights of the way out over the lane, clear of a car', () => {
+    const { P } = built(t);
+    const w = L.out + 10;
+    const over = P.filter(q => q.every(p => p[2] > BEAM - 0.3) && q.every(p => Math.abs(p[0] - w) < 4));
+    expect(over.length).toBeGreaterThan(10);
+    const across = over.flatMap(q => q.map(p => p[1]));
+    expect(Math.min(...across)).toBeLessThan(laneEdge(t, w) - 2 * LANE_HALF);
+    expect(Math.max(...across)).toBeGreaterThan(laneEdge(t, w));
+    // Nothing of it down where a car is.
+    const low = P.filter(q => q.some(p => Math.abs(p[0] - w) < 2.6 && p[1] > laneEdge(t, w) - 2 * LANE_HALF + 0.1 && p[1] < laneEdge(t, w)) && q.some(p => p[2] > 0.2 && p[2] < 3.9));
+    expect(low).toHaveLength(0);
+  });
+
+  it('has nothing on the wall for a phone that is thinner than its picture can hold', () => {
+    const strips = (P: number[][][]): number => P.filter(q => {
+      const u = q.map(p => p[0]);
+      return Math.max(...u) - Math.min(...u) < 0.5 && q.every(p => p[0] > L.in + 8 && p[0] < L.out - 10 && Math.abs(p[1] - pitWall(t, p[0]) - 0.39) < 0.03);
+    }).length;
+    expect(strips(built(t).P)).toBeGreaterThan(20);
+    // Of a post's five sides, those seen edge on are thin whatever its girth.
+    const { P, slender } = built(t, undefined, undefined, true);
+    const girth = slender.map(q => Math.hypot(Math.max(...q.map(p => p[0])) - Math.min(...q.map(p => p[0])), Math.max(...q.map(p => p[1])) - Math.min(...q.map(p => p[1]))));
+    expect(Math.min(...girth)).toBeGreaterThan(0.055);
+    expect(strips(P)).toBe(0);
   });
 
   it('draws the barrier outside where a car would hit it', () => {

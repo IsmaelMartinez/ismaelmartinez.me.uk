@@ -1,6 +1,7 @@
 /** Where the player watches from. */
 import * as THREE from 'three';
-import { smooth, workClock, type P3 } from '../change';
+import { LANDED, lands, smooth, workClock, type P3 } from '../change';
+import { planOf } from '../damage';
 import { boxAt, fromLine } from '../pits';
 import { HOME, type PitStop, type Racer } from '../race';
 import { TEAMS } from '../teams';
@@ -53,8 +54,9 @@ export const SHOTS = {
 } satisfies Record<string, Shot>;
 /** The same for a phone held upright: along the car and steeply down, so that it runs up the picture with whoever is at it on either side. */
 export const TALL: Record<keyof typeof SHOTS, Shot> = {
-  wheels: { from: [4.6, 5.0, -1.2], by: [-0.7, 0.4, 0], to: [0.1, 0.2, 0.1], fov: [56, 54], tall: true },
-  nose: { from: [-0.8, 3.9, -0.1], by: [0, 0, 0], to: [2.35, 0.3, 0.05], fov: [60, 54], tall: true },
+  // Under the booms of the gantry, or one of them is across the car and everybody at it.
+  wheels: { from: [4.4, 2.95, -0.95], by: [-0.45, 0, 0], to: [-0.35, 0.35, 0.02], fov: [70, 67], tall: true },
+  nose: { from: [-0.8, 3.9, -0.1], by: [0, 0, 0], to: [2, 0.3, 0.05], fov: [62, 57], tall: true },
   tail: { from: [0.9, 3.9, -0.1], by: [0, 0, 0], to: [-2.35, 0.55, 0.05], fov: [60, 54], tall: true },
   engine: { from: [0.9, 2.7, 0.75], by: [0, 0, 0], to: [-0.95, 0.75, 0.02], fov: [58, 52], tall: true }
 };
@@ -69,21 +71,24 @@ const WING = { comes: 4, there: 2.9, on: 1.4 };
  * What a stop is told in, and from how many seconds of the crew's work on. A wing that is changed is always seen being changed,
  * whatever else takes longer: after the wheels, or both of them one after the other, and then the wheels are in the picture with them.
  */
-function story(p: PitStop): [Take, number][] {
+function story(p: PitStop, tall: boolean): [Take, number][] {
   // To one that is well off its marks the crew have a way to run, and that is seen from outside as soon as they set off.
   const from = (p.late > 0.6 ? 0.45 : p.late + 0.3) - p.late;
-  const last = p.total - p.late - HOME - READ;
+  const last = p.total - p.late - homeOf(p) - READ;
   const wings = p.jobs.filter(j => j.part === 'frontWing' || j.part === 'rearWing');
   const [a, b] = (wings.length ? wings : p.jobs.filter(j => j.part === 'engine')).map(j => ({ at: j.part === 'frontWing' ? 'nose' : j.part === 'engine' ? 'engine' : 'tail', done: j.seconds }) as const);
   if (!a) return [['wheels', from]];
   if (b) return [[a.at, from], [b.at, Math.min(last, Math.max(b.done - WING.there, a.done - WING.on))]];
   const at = Math.min(WHEELS_DONE, a.done - WING.comes, last);
-  return at - from < READ ? [[a.at, from]] : [['wheels', from], [a.at, at]];
+  // A phone held upright shows either end of the car, and not both: there it is the wing from the first.
+  return tall || at - from < READ ? [[a.at, from]] : [['wheels', from], [a.at, at]];
 }
+/** Seconds before the car goes that the picture is the player's own again: with tyres alone as the nose hits the ground, so that the weight of it is seen and the cut falls on the bang. */
+const homeOf = (p: PitStop): number => (p.jobs.length > 1 ? HOME : LANDED - 0.02);
 /** What to show: the player's own view until the crew are at it, their work, and home in good time for the board. */
-export function takeOf(p: PitStop): Take {
-  if (p.left < HOME) return 'own';
-  return story(p).findLast(([, from]) => workClock(p) >= from)?.[0] ?? 'own';
+export function takeOf(p: PitStop, tall = false): Take {
+  if (p.left < homeOf(p)) return 'own';
+  return story(p, tall).findLast(([, from]) => workClock(p) >= from)?.[0] ?? 'own';
 }
 
 /** Where in the opening shot the camera leaves the front row for the player. */
@@ -148,6 +153,9 @@ export function createRig(): Rig {
   /** How far the view has opened for the box, and how far it means to: the one follows the other, so that it neither starts nor stops with a jerk. */
   let open = 0;
   let opening = 0;
+  /** Seconds since the car was let go from its box, and the crew's clock when the last picture of it was drawn. */
+  let away = 9;
+  let worked = 0;
   let saluting = false;
   let side = 1;
 
@@ -169,6 +177,7 @@ export function createRig(): Rig {
       spot.s = -1;
       last.u = 1;
       open = opening = 0;
+      away = 9;
       take = 'own';
       saluting = false;
     },
@@ -199,9 +208,15 @@ export function createRig(): Rig {
       // Open as the box comes near, and closed again well down the lane from it: the car goes away from whoever is watching, and
       // draws out a metre on them before they come after it.
       const past = p ? fromLine(t, c.place.s) - boxAt(TEAMS[c.entry.team].rank) : 0;
-      const gone = p?.phase === 'out' ? past - p.off : 0;
+      const gone = p?.phase === 'out' ? past - p.off - (p.pushed ?? 0) : 0;
       const near = p?.phase === 'stop' ? 1 : p?.phase === 'in' && c.boxing ? 1 - smooth(12, 60, -past) : p?.phase === 'out' ? 1 - smooth(8, 45, gone) : 0;
-      const slack = smooth(0, 3.5, gone) * (1 - smooth(12, 50, gone));
+      if (p?.phase === 'stop') away = 0;
+      else if (p?.phase === 'out') {
+        // It goes with a jerk, and whoever is watching is left standing for a moment.
+        if (!away) shake = Math.max(shake, 0.25);
+        away += dt;
+      } else away = 9;
+      const slack = (smooth(0, 3.5, gone) + 0.5 * smooth(0.5, 4, gone)) * (1 - smooth(12, 50, gone)) + 0.3 * (smooth(0, 0.32, away) - smooth(1, 2.4, away));
       // From the seat the board goes up out of sight, unless the head goes with it.
       const chin = m.lag || behind ? 0 : p?.phase === 'stop' ? 1 - smooth(0.2, 1.2, p.left) : p?.phase === 'out' ? 1 - smooth(2, 22, gone) : 0;
       opening += (near - opening) * (1 - Math.exp(-dt * 5));
@@ -219,7 +234,7 @@ export function createRig(): Rig {
       const jy = Math.sin(clock * 93 + 1.7) * buzz;
       const px = c.x - fx * back - fz * jx;
       const pz = c.z - fz * back + fx * jx;
-      const py = c.y + to(m.up, OPEN.up) - lie * back + jy + (m.lag ? 0 : rig.lift + (behind ? 0.25 : 0));
+      const py = c.y + to(m.up, OPEN.up - 0.95 * smooth(0.5, 4, gone)) - lie * back + (away < 1 ? 0 : jy) + (m.lag ? 0 : rig.lift + (behind ? 0.25 : 0));
       camera.position.set(px, py, pz);
       const look = to(m.look, OPEN.look);
       at.set(c.x + fx * look, c.y + (m.lag ? 0 : rig.lift) + to(m.lookUp, OPEN.lookUp) + chin * look * 0.1 + lie * look + jy * 0.5, c.z + fz * look);
@@ -286,7 +301,13 @@ export function createRig(): Rig {
     },
     box(c, u, pits, t, dt = 1 / 60) {
       const was = take;
-      const now = c.pit ? takeOf(c.pit) : 'wheels';
+      const now = c.pit ? takeOf(c.pit, camera.aspect < 0.75) : 'wheels';
+      if (c.pit) {
+        // The ground shakes when either end of it comes down, whoever is watching and from wherever.
+        const e = workClock(c.pit);
+        for (const at of lands(planOf(c.health), c.pit.total - c.pit.late)) if (worked < at && e >= at) shake = Math.max(shake, 0.24);
+        worked = e;
+      }
       if (now === 'own') rig.follow(t, c, dt, false);
       take = now;
       if (now === 'own') return was !== 'own';
@@ -296,8 +317,11 @@ export function createRig(): Rig {
       const shot: Shot = (camera.aspect < 0.75 ? TALL : SHOTS)[now];
       const put = (v: THREE.Vector3, [ahead, high, over]: P3): THREE.Vector3 =>
         v.set(c.x + Math.cos(c.a) * ahead - Math.sin(c.a) * over * pits, c.y + high, c.z + Math.sin(c.a) * ahead + Math.cos(c.a) * over * pits);
+      shake *= Math.exp(-dt * 5);
+      clock += dt;
       camera.up.set(0, 1, 0);
-      put(camera.position, [shot.from[0] + shot.by[0] * u, shot.from[1] + shot.by[1] * u, shot.from[2] + shot.by[2] * u]);
+      const jolt = shake * 0.14 * Math.sin(clock * 88);
+      put(camera.position, [shot.from[0] + shot.by[0] * u, shot.from[1] + shot.by[1] * u + jolt, shot.from[2] + shot.by[2] * u]);
       camera.lookAt(put(at, shot.to));
       // Lower in the picture, and the more so on a phone, where the card takes more of the top of it.
       camera.rotateX(shot.tall ? 0.09 : camera.aspect > 1.95 ? 0.1 : 0.05);

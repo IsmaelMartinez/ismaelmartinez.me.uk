@@ -16,7 +16,7 @@ import { retire, type Fleet } from './cars';
 import { under } from './cover';
 import { createTroupe, type Figure } from './figure';
 import type { Racer } from '../race';
-import { along, braces, COVER, CREW, HUBS, JACK, lets, moved, NOSE, NOTHING, resting, RUN, scene, smooth, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, COVER, CREW, HUBS, JACK, lets, luckOf, moved, NOSE, NOTHING, resting, RUN, scene, shoved, smooth, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, laneOffset, pitSide } from '../pits';
 import { lookOf } from './looks';
@@ -171,6 +171,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     let doing: 'home' | 'called' | 'stop' | 'gone' = 'home';
     /** How far the car's wheels had turned when it stopped, which is how the crew's have to go on. */
     let rolled = 0;
+    /** And how far it has been pushed since. */
+    let shoves = 0;
     let whose = -1;
     /** Seconds it took them to get to it. */
     let late = 0;
@@ -264,7 +266,21 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         o.now += dt;
         const at = c && root.worldToLocal(scratch.a.set(c.x, root.position.y, c.z));
         if (c && p?.phase === 'stop') {
-          if (doing !== 'stop') rolled = fleet.views[who].spin;
+          if (doing !== 'stop') {
+            rolled = fleet.views[who].spin;
+            o.luck = luckOf(p.off);
+            shoves = 0;
+          }
+          // Its wheels turn as it is pushed.
+          const by = (p.pushed ?? 0) - shoves;
+          if (by) {
+            shoves += by;
+            const v = fleet.views[who];
+            v.spin -= by / HUBS[0][1];
+            v.spinRear -= by / HUBS[2][1];
+            rolled = v.spin;
+          }
+          o.push = shoved(p.off, p.late, p.fine ?? 0, p.late) - (p.pushed ?? 0);
           doing = 'stop';
           whose = who;
           o.T = p.total - p.late;
@@ -283,7 +299,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             kept.fill(false);
             for (const w of old) w.visible = false;
             for (const id in pieces) pieces[id].visible = false;
-            Object.assign(o, { dx: 0, dz: 0, had: undefined, late: 0, stands: 0 });
+            Object.assign(o, { dx: 0, dz: 0, had: undefined, late: 0, stands: 0, push: 0 });
             [was, slows] = [c.vx, 0];
             post = null;
           }
@@ -321,7 +337,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         post = s.asks[14];
         walk(men, s.asks, dt);
         men.forEach((m, i) => {
-          const pose = { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: m.up ? 0.15 : undefined };
+          const pose = { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: home ? undefined : s.asks[i].grip };
           people.pose(i, pose);
         });
         /** What is carried goes where its owner has got to. */
@@ -354,7 +370,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           g.rotation.x = -k.gun.tip;
           // The air line: from the boom to the butt of the gun.
           const turn = g.rotation.y;
-          hoses.hang(w, [(w > 1 ? -1 : 1) * GANTRY.x, GANTRY.y, Math.sign(HUBS[w][2]) * GANTRY.z], [g.position.x + Math.sin(turn) * 0.09, g.position.y - 0.26, g.position.z + Math.cos(turn) * 0.09]);
+          hoses.hang(w, [(w > 1 ? -1 : 1) * GANTRY.x, GANTRY.y, Math.sign(HUBS[w][2]) * GANTRY.z], [g.position.x + Math.sin(turn) * 0.09, g.position.y - 0.26, g.position.z + Math.cos(turn) * 0.09], men[w * 3], dt);
         });
         hoses.done();
         s.jacks.forEach((v, k) => {
@@ -495,7 +511,7 @@ function boardFaces(words: BoardWords): THREE.CanvasTexture {
 }
 
 /** Four air lines in one shape, each a slack curve from a pulley overhead to whatever is on the end of it. */
-function createHoses(): { shape: THREE.BufferGeometry; hang(k: number, a: P3, b: P3): void; done(): void; dispose(): void } {
+function createHoses(): { shape: THREE.BufferGeometry; hang(k: number, a: P3, b: P3, who: { x: number; z: number }, dt: number): void; done(): void; dispose(): void } {
   const [LINES, ALONG, ROUND, THICK] = [4, 18, 6, 0.0135];
   const each = (ALONG + 1) * ROUND;
   const pos = new Float32Array(LINES * each * 3);
@@ -516,21 +532,46 @@ function createHoses(): { shape: THREE.BufferGeometry; hang(k: number, a: P3, b:
   shape.setAttribute('normal', attribute(nor));
   shape.setAttribute('color', new THREE.BufferAttribute(col, 3));
   shape.setIndex(index);
+  const trails = Array.from({ length: LINES }, () => ({ on: false, at: [0, 0], go: [0, 0], round: [0, 0] }));
   const [p, q, dir, x, y] = Array.from({ length: 5 }, () => new THREE.Vector3());
   return {
     shape,
-    hang(k, a, b) {
+    hang(k, a, b, who, dt) {
+      // The slack of it is always a little behind the gun, and goes on past when that stops.
+      const v = trails[k];
+      const step = Math.min(dt, 0.05);
+      for (const n of [0, 1]) {
+        const to = b[n * 2];
+        if (!v.on || Math.abs(to - v.at[n]) > 1.5) [v.at[n], v.go[n]] = [to, 0];
+        v.go[n] += ((to - v.at[n]) * 90 - v.go[n] * 9) * step;
+        v.at[n] += v.go[n] * step;
+      }
+      // Round whoever has the gun and not through him: the whole loop is bent aside, by as much as it would come too near.
+      const [ex, ez] = [b[0] - a[0], b[2] - a[2]];
+      const t = Math.max(0, Math.min(0.85, ((who.x - a[0]) * ex + (who.z - a[2]) * ez) / Math.max(1e-6, ex * ex + ez * ez)));
+      const [ox, oz] = [a[0] + ex * t - who.x, a[2] + ez * t - who.z];
+      const d = Math.max(1e-3, Math.hypot(ox, oz));
+      const much = Math.max(0, 0.36 - d) / d;
+      const ease = v.on ? 1 - Math.exp(-step * 10) : 1;
+      v.round[0] += (ox * much - v.round[0]) * ease;
+      v.round[1] += (oz * much - v.round[1]) * ease;
+      v.on = true;
+      const lag = [0, 1].map(n => Math.max(-0.3, Math.min(0.3, v.at[n] - b[n * 2])));
       // Straight down out of the pulley, and up into the butt of the gun from below: a loop that is longer than it needs to be.
       const long = Math.hypot(a[0] - b[0], a[2] - b[2]);
       const at = (f: number, out: THREE.Vector3): THREE.Vector3 => {
         const g = 1 - f;
         const w = [g * g * g, 3 * g * g * f, 3 * g * f * f, f * f * f];
         const low = Math.max(0.05, b[1] - 0.5);
-        return out.set(
+        out.set(
           (w[0] + w[1]) * a[0] + (w[2] + w[3]) * b[0],
           w[0] * a[1] + w[1] * (a[1] - 1.1 - long * 0.2) + w[2] * low + w[3] * b[1],
           (w[0] + w[1]) * a[2] + (w[2] + w[3]) * b[2]
         );
+        const bend = (w[1] + w[2]) * 1.33;
+        out.x += lag[0] * w[2] * 1.6 + v.round[0] * bend;
+        out.z += lag[1] * w[2] * 1.6 + v.round[1] * bend;
+        return out;
       };
       for (let i = 0; i <= ALONG; i++) {
         const f = i / ALONG;

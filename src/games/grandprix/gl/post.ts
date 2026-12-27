@@ -61,12 +61,14 @@ void main() {
   vec4 p = back * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
   vec2 v = (uv - (p.xy / p.w * 0.5 + 0.5)) * blur * smoothstep(0.02, 0.6, here.a);
   float l = length(v);
-  v *= min(1.0, 0.024 / max(l, 1e-5));
+  // No longer than the looks there are can fill, or what stands on end by the road comes out as a comb.
+  v *= min(1.0, min(0.024 / max(l, 1e-5), LOOKS * GAP * 1.6 / max(length(v * res), 1e-3)));
   vec3 col = here.rgb; float w = 1.0;
   if (l > 0.0004) {
-    float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+    // Each pixel looks a little to one side of where the next one does, which hides the steps between the looks; by more than a pixel or so it draws steps of its own.
+    float j = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * STIR;
     // As many looks as the smear is long: a short one needs few.
-    float n = clamp(ceil(length(v * res) / 3.5), 4.0, LOOKS);
+    float n = clamp(ceil(length(v * res) / GAP), 4.0, LOOKS);
     for (int i = 0; i < 14; i++) {
       if (float(i) >= n) break;
       vec4 s = texture2D(map, held(uv + v * ((float(i) + 0.5 + j) / n - 0.5)));
@@ -266,7 +268,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
   const down = pass(DOWN, { map: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 }, part, rim });
   const up = pass(UP, { map: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
   const shaft = pass(SHAFT, { depth: { value: target.depthTexture }, sun: { value: new THREE.Vector2() }, amount: { value: 0 }, aspect: { value: 1 }, part, rim });
-  const last = pass(`#define LOOKS ${lite ? '6.0' : '14.0'}\n${FINAL}`, {
+  const last = pass(`${lite ? '#define LOOKS 6.0\n#define GAP 3.0\n#define STIR 0.5' : '#define LOOKS 14.0\n#define GAP 2.0\n#define STIR 0.8'}\n${FINAL}`, {
     map: { value: target.texture }, depth: { value: target.depthTexture }, bloom: { value: chain[0].texture }, shafts: { value: shaftTarget.texture },
     back: { value: new THREE.Matrix4() }, blur: { value: 1 }, sunColor: { value: new THREE.Color() }, grade: { value: new THREE.Vector2(1, 0) },
     exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, wet: { value: 0 }, fade: { value: 1 },

@@ -110,8 +110,6 @@ const facts = (list: [string, string][]): HTMLElement => h('dl', { class: 'gp-fa
 /** The laps a stop is best made at the end of, or nothing when the race is not to have any. */
 export function planOf(T: Strings, toll: Settings['toll'], laps: number): string {
   const open = toll === 'none' ? null : pitWindow(laps);
-  // The first lap is only for a gambler: see `pitRadio`.
-  if (open?.[0] === 1) return fill(T.lapIs, { a: open[1] });
   return open ? fill(open[1] - open[0] > 1 ? T.lapsTo : T.lapsOr, { a: open[0], b: open[1] }) : '';
 }
 

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createTroupe, type Figure, type P3 } from './figure';
+import { createTroupe, type Figure, type P3, type Pose } from './figure';
 import { SPONSOR } from './livery';
 import { driverLook, lookOf } from './looks';
 import type { Racer } from '../race';
@@ -20,10 +20,13 @@ const AT = 46;
 const STEPS = [{ x: 0, h: 1.42, w: 1.9 }, { x: -1.95, h: 1.16, w: 2 }, { x: 1.95, h: 1, w: 2 }] as const;
 const DEEP = 1.5;
 /** Where the player's car stands, whichever step the player is on: side on, its nose to the left. */
-const CAR = { x: 0.35, z: 3.1 } as const;
+const CAR = { x: -1.25, z: 3.1 } as const;
 /** Seconds in at which the cup goes up. */
 const LIFT = 1.5;
 const FANS = 14;
+const WAYS = ['claps', 'fist', 'low', 'arms', 'claps', 'folds', 'low'] as const;
+/** When the picture goes in to the men on the steps, their cups up, and when it comes out again. */
+const [CLOSE, WIDER] = [LIFT + 2.6, LIFT + 5.8];
 
 const smooth = (a: number, b: number, v: number): number => {
   const q = clamp((v - a) / (b - a), 0, 1);
@@ -40,7 +43,8 @@ export interface Podium {
   /** The field with the player's car parked here. */
   cars: Racer[];
   update(dt: number, eye: THREE.Vector3): void;
-  view(camera: THREE.PerspectiveCamera): void;
+  /** Whether the camera is somewhere else altogether since the last picture. */
+  view(camera: THREE.PerspectiveCamera): boolean;
   dispose(): void;
 }
 
@@ -173,16 +177,16 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     const ears = [-1, 1].map(s => new THREE.TorusGeometry(0.17 * h, 0.026 * h, 8, 18, Math.PI * 1.25).rotateZ(s > 0 ? -Math.PI * 0.6 : Math.PI * 0.35).translate(s * 0.37 * h, 0.7 * h, 0));
     return mergeGeometries([bowl, ...ears])!;
   };
-  const metal = (hex: number): THREE.Material => keep(new THREE.MeshStandardMaterial({ color: hex, roughness: 0.2, metalness: 0.86 }));
-  const cups = [solid(cup(0.56), metal(0xffc64a)), solid(cup(0.36), metal(0xe8ecf2)), solid(cup(0.36), metal(0xd98a4e))];
+  const metal = (hex: number, roughness = 0.2): THREE.Material => keep(new THREE.MeshStandardMaterial({ color: hex, roughness, metalness: 0.86 }));
+  const cups = [solid(cup(0.56), metal(0xffc64a)), solid(cup(0.36), metal(0xe8ecf2)), solid(cup(0.36), metal(0xa85a28, 0.14))];
   const leaves: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 84; k++) {
     // Overlapping leaves round a ring that lies on the shoulders and hangs down the chest.
     const a = (k / 84) * Math.PI * 2;
-    const g = new THREE.SphereGeometry(0.052, 6, 4).scale(1.5, 0.5, 0.8).rotateY(hash(k) * 1.2 - 0.6).rotateX(k * 2.4);
+    const g = new THREE.SphereGeometry(0.043, 6, 4).scale(1.5, 0.5, 0.8).rotateY(hash(k) * 1.2 - 0.6).rotateX(k * 2.4);
     const drop = (1 - Math.cos(a)) / 2;
     g.rotateZ(Math.atan2(Math.cos(a), -Math.sin(a) * 0.7));
-    leaves.push(g.translate(Math.sin(a) * 0.15, 0.05 - drop * 0.55, -0.08 + smooth(0, 0.24, drop) * 0.3 - smooth(0.6, 1, drop) * 0.03 + (hash(k + 9) - 0.5) * 0.02));
+    leaves.push(g.translate(Math.sin(a) * 0.135, 0.02 - drop * 0.47, -0.08 + smooth(0, 0.24, drop) * 0.3 - smooth(0.6, 1, drop) * 0.03 + (hash(k + 9) - 0.5) * 0.02));
   }
   const wreath = solid(mergeGeometries(leaves)!, keep(new THREE.MeshStandardMaterial({ color: 0x1f5a22, roughness: 0.6 })));
 
@@ -290,6 +294,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   group.add(paper);
 
   let time = 0;
+  let shot = 0;
   const eyeHere = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const goal = new THREE.Vector3();
@@ -322,9 +327,11 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         const up = smooth(LIFT + 0.9 + n * 0.5, LIFT + 1.5 + n * 0.5, time);
         const high = s.h + 1.1 + up * 0.78 + up * Math.sin(time * 2.1 + n) * 0.03;
         // The cup in the outer hand; the other waves once the cup is up.
-        const wave = up * (0.5 + 0.5 * Math.sin(time * 0.45 + n * 2));
+        const wave = up * smooth(0.35, 0.6, 0.5 + 0.5 * Math.sin(time * 0.75 + n * 2));
         const cupAt: P3 = [s.x + out * (0.16 + up * 0.2), high, 0.32 - up * 0.12];
-        const free: P3 = [s.x - out * (0.27 + Math.sin(time * 5) * 0.07 * wave), s.h + 1.0 + wave * 0.75, 0.24];
+        // Between two waves it is on his hip or hangs.
+        const rests: P3 = n === 1 ? [s.x + 0.21, s.h + 1.02, 0.05] : [s.x - 0.24, s.h + 0.82, 0.06];
+        const free: P3 = [rests[0] + (s.x - out * (0.27 + Math.sin(time * 5) * 0.07) - rests[0]) * wave, rests[1] + (s.h + 1.75 - rests[1]) * wave, rests[2] + 0.2 * wave];
         folk.pose(n, { x: s.x, y: s.h + 0.02, z: 0, a: Math.PI / 2, hip: 0.93 + breath(n), lean: 0.02, step: 0, run: 0, left: out > 0 ? cupAt : free, right: out > 0 ? free : cupAt, look: time < LIFT + 1.4 ? [0, 2.6, 0.6] : [out * -1, s.h + 1.6, 7] });
         cups[n].position.set(cupAt[0], cupAt[1] - 0.02, cupAt[2] + 0.02);
       }
@@ -336,17 +343,40 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         const beat = Math.sin(cycle) * 0.5 + 0.5;
         const [cos, sin] = [Math.cos(f.a), Math.sin(f.a)];
         const put = (ahead: number, y: number, left: number): P3 => [f.x + cos * ahead + sin * left, f.y + y + hop, f.z + sin * ahead - cos * left];
-        const claps = n % 3 !== 0;
+        // Seven ways to be glad of it: most clap over their heads, others punch the air, hold both arms up, or stand by with theirs folded.
+        const does = WAYS[n % WAYS.length];
         const gap = 0.05 + beat * 0.17;
         const y = 1.12 + roar * (0.66 + f.eager * 0.12);
-        folk.pose(3 + n, {
-          x: f.x, y: f.y + hop, z: f.z, a: f.a, hip: 0.93 - roar * 0.02 * beat + breath(n), lean: 0.03, step: 0, run: 0,
-          left: put(0.34, claps ? y : 1.05, claps ? gap : 0.2), right: put(0.32, claps ? y : y + 0.16 * beat, claps ? -gap : -0.24), look: [0, 2.7, 0.2]
-        });
+        const pose: Pose = { x: f.x, y: f.y + (does === 'folds' ? 0 : hop), z: f.z, a: f.a, hip: 0.93 - roar * 0.02 * beat + breath(n), lean: 0.03, step: 0, run: 0, left: null, right: null, look: [0, 2.7, 0.2] };
+        if (does === 'folds') Object.assign(pose, { fold: true, hip: 0.935 });
+        else if (does === 'arms') Object.assign(pose, { left: put(0.12, 1.1 + roar * 0.82, 0.26 + 0.05 * beat), right: put(0.12, 1.1 + roar * 0.8, -0.26 - 0.05 * beat), grip: 1 });
+        else if (does === 'fist') Object.assign(pose, { right: put(0.2, y + 0.16 * beat, -0.24), left: roar > 0.5 ? null : put(0.34, 1.05, 0.2), grip: 1 });
+        // Low, in front of the chest, as one claps who means to go on for a while.
+        else if (does === 'low') Object.assign(pose, { left: put(0.33, 1.2, gap * 0.8), right: put(0.33, 1.2, -gap * 0.8) });
+        else Object.assign(pose, { left: put(0.34, y, gap), right: put(0.32, y, -gap) });
+        folk.pose(3 + n, pose);
       });
       folk.flush(group.worldToLocal(eyeHere.copy(eye)));
     },
     view(camera) {
+      const now = time > CLOSE && time < WIDER ? 1 : time >= WIDER ? 2 : 0;
+      const cut = now !== shot;
+      shot = now;
+      if (now === 1) {
+        // From below and to one side, close enough for faces. Upright there is room for the winner and one beside him.
+        const tall = camera.aspect < 1;
+        const v = (time - CLOSE) / (WIDER - CLOSE);
+        const { h } = STEPS[0];
+        group.localToWorld(spot.set(tall ? -1.9 : -2.2 + v * 0.35, h + 0.55, tall ? 5.6 : 5.6 - v * 0.25));
+        group.localToWorld(goal.set(tall ? -0.95 : -0.02, h + (tall ? 0.95 : 1.22), 0));
+        camera.up.set(0, 1, 0);
+        camera.position.copy(spot);
+        camera.lookAt(goal);
+        camera.fov = clamp((Math.atan((tall ? 1.72 : 2.85) / 5.6 / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 60);
+        camera.near = 0.3;
+        camera.updateProjectionMatrix();
+        return cut;
+      }
       // One long move in, which comes to rest and then only breathes.
       const u = 1 - Math.exp(-time / 2.6);
       const a = -0.5 + u * 0.4 + Math.sin(time * 0.16) * 0.13 * u;
@@ -358,9 +388,10 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
       camera.position.copy(spot);
       camera.lookAt(goal);
       // Ten metres across whatever the screen: a phone held upright needs the wider lens.
-      camera.fov = clamp((Math.atan(6.3 / (far - 0.6) / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 74);
+      camera.fov = clamp((Math.atan((camera.aspect < 1 ? 6.9 : 6.3) / (far - 0.6) / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 74);
       camera.near = 0.5;
       camera.updateProjectionMatrix();
+      return cut;
     },
     dispose() {
       for (const o of made) o.dispose();

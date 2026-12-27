@@ -257,6 +257,7 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
     }
     // Slow enough to be caught with a key, which knows only all and nothing: held down it runs on into the red, and let go it
     // hangs long enough for the next tap to come in time.
+    me.throttle = input.throttle;
     const asked = IDLE + (REDLINE - IDLE) * input.throttle;
     me.rpm += (asked - me.rpm) * Math.min(1, dt * (asked > me.rpm ? 3.4 : 1.8));
     if (s.wait >= 1.2 + LIGHT_STEP * 5 + s.hold) {

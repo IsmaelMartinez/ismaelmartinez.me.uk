@@ -260,7 +260,7 @@ describe.skipIf(!hasDist)('build output', () => {
       const notices = readdirSync('dist/_astro').find(f => /^NOTICES\..*txt$/.test(f));
       expect(notices).toBeDefined();
       const text = readFileSync(`dist/_astro/${notices}`, 'utf-8');
-      for (const owed of ['three.js authors', 'Tomislav Bacinger', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE', 'openstreetmap.org/copyright', 'creativecommons.org/licenses/by/4.0']) expect(text, owed).toContain(owed);
+      for (const owed of ['three.js authors', 'Tomislav Bacinger', 'sounds/101338', 'Permission is hereby granted', 'SIL OPEN FONT LICENSE', 'openstreetmap.org/copyright', 'creativecommons.org/licenses/by/4.0']) expect(text, owed).toContain(owed);
     });
   });
 });

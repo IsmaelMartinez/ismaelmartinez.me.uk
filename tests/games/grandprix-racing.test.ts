@@ -132,6 +132,15 @@ describe('the start', () => {
     return { grade, far: me.dist - from, boost: me.boost };
   };
 
+  it('has the throttle down on the grid while it is held, which is what the engine is heard by', () => {
+    const s = createSession(track('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 5 });
+    for (const throttle of [1, 0]) {
+      for (let k = 0; k < 60; k++) tickSession(s, { ...NONE, throttle }, DT);
+      expect(s.phase).toBe('grid');
+      expect(s.cars[s.player].throttle).toBe(throttle);
+    }
+  });
+
   it('is worse with the revs too low or too high, by a car or two and not by the race', () => {
     const good = away(r => r < 0.67);
     const slow = away(() => false);

@@ -240,7 +240,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
 
   /** Arrow keys walk the buttons by where they are on screen. */
   function moveFocus(code: string): void {
-    const all = [...holder.querySelectorAll<HTMLElement>('button, summary')].filter(b => b.offsetParent);
+    const all = [...holder.querySelectorAll<HTMLElement>('button, summary, .gp-out')].filter(b => b.offsetParent);
     const from = document.activeElement as HTMLElement | null;
     if (!from || !all.includes(from)) return void (all.find(b => b.classList.contains('main')) ?? all[0])?.focus();
     const a = from.getBoundingClientRect();
@@ -253,7 +253,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const y = q.top + q.height / 2 - a.top - a.height / 2;
       const along = x * dx + y * dy;
       const off = Math.abs(x * dy) + Math.abs(y * dx);
-      if (along > 6 && along + off * 2.2 < score) {
+      // More than the few pixels a button in focus stands out by.
+      if (along > 12 && along + off * 2.2 < score) {
         score = along + off * 2.2;
         best = b;
       }
@@ -1204,6 +1205,13 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     stage?.dispose();
   }, { once: true });
 
+  /** Hears a gamepad on the screens there are before the first frame, so that it can try again or leave. */
+  let live = false;
+  function wait(): void {
+    if (gone || live) return;
+    readPad();
+    requestAnimationFrame(wait);
+  }
   /** This browser cannot draw the game, now or ever. */
   const unable = (): void => show(h('section', { class: 'gp-screen gp-load', role: 'alert' }, h('h2', { style: 'font-size:32px;max-width:26ch' }, T.failed), screens.wayOut(T, root.dataset.arcade)));
   async function start(): Promise<void> {
@@ -1220,6 +1228,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       raise();
       await home();
       last = performance.now();
+      live = true;
       requestAnimationFrame(frame);
     } catch {
       unable();
@@ -1230,4 +1239,5 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   probe?.getExtension('WEBGL_lose_context')?.loseContext();
   if (probe) void start();
   else unable();
+  wait();
 }

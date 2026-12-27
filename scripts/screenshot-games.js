@@ -17,9 +17,7 @@
  *   for f in before/*.png; do cmp "$f" "after/$(basename "$f")"; done
  *
  * Usage: node scripts/screenshot-games.js <outDir> [game...]
- * (games: linehold city snake tanks primetime; default all. `park` and `syndicate` are
- * parked — their pages are unrouted, so they are skipped by the default run
- * and only attempted when named explicitly, after un-parking the page.)
+ * (games: linehold city snake tanks primetime; default all)
  * Serves ./dist via a tiny static server on 4173. The Chromium path below
  * matches the Claude Code cloud environment; point CHROMIUM elsewhere
  * (e.g. a local Playwright install) as needed. The scripted click
@@ -88,9 +86,7 @@ await context.addInitScript(() => {
 /** Games' iso view constants (rotation 0), for scripted canvas clicks. */
 const VIEWS = {
   linehold: { halfW: 20, halfH: 10, originX: 14 * 20, originY: 70, logicalW: 760, logicalH: 466 },
-  city: { halfW: 20, halfH: 10, originX: 14 * 20, originY: 60, logicalW: 760, logicalH: 450 },
-  park: { halfW: 20, halfH: 10, originX: 14 * 20, originY: 108, logicalW: 760, logicalH: 498 },
-  syndicate: { halfW: 16, halfH: 8, originX: 26 * 16, originY: 70, logicalW: 832, logicalH: 498 }
+  city: { halfW: 20, halfH: 10, originX: 14 * 20, originY: 60, logicalW: 760, logicalH: 450 }
 };
 
 async function openGame(pagePath) {
@@ -129,15 +125,7 @@ async function snap(page, name) {
   console.log(`captured ${name}`);
 }
 
-// Pixel Park and Syndicate are parked: their pages are unrouted
-// (_park.astro / _syndicate.astro), so /fun/park and /fun/syndicate are not
-// in ./dist and opening them 404s, which would abort the whole run. Their
-// sections stay here for whenever a cabinet is revived, but the default run
-// skips them — naming one explicitly still runs it (rename the page back
-// first, or it will 404).
-const PARKED = ['park', 'syndicate'];
-const run = name =>
-  PARKED.includes(name) ? ONLY.includes(name) : ONLY.length === 0 || ONLY.includes(name);
+const run = name => ONLY.length === 0 || ONLY.includes(name);
 
 // --- Line Hold ------------------------------------------------------------
 if (run('linehold')) {
@@ -177,19 +165,6 @@ if (run('primetime')) {
   await page.close();
 }
 
-// --- Syndicate ------------------------------------------------------------
-if (run('syndicate')) {
-  const page = await openGame('/en/fun/syndicate/');
-  await page.click('#start-btn');
-  await step(page, 20, 16);
-  await snap(page, 'syndicate-early');
-  // March the squad across town past facades; antenna beacons blink on 1.5Hz.
-  await clickTile(page, VIEWS.syndicate, 13, 13);
-  await step(page, 40, 250);
-  await snap(page, 'syndicate-mid');
-  await page.close();
-}
-
 // --- Microcity ------------------------------------------------------------
 if (run('city')) {
   const page = await openGame('/en/fun/city/');
@@ -217,47 +192,6 @@ if (run('city')) {
   await page.click('.speed-btn[data-speed="3"]');
   await step(page, 800, 250);
   await snap(page, 'city-grown');
-  await page.close();
-}
-
-// --- Pixel Park -----------------------------------------------------------
-if (run('park')) {
-  const page = await openGame('/en/fun/park/');
-  await page.click('#start-btn');
-  await step(page, 3, 16);
-  const V = VIEWS.park;
-  const tool = id => page.click(`.tool-btn[data-tool="${id}"]`);
-  // Terrain is seeded, so fixed coords are stable: entrance path ends at
-  // (12,11); extend it to row 10 and hang stalls + a raised sky tower off it.
-  await tool('path');
-  await clickTile(page, V, 12, 10);
-  for (const x of [11, 10, 13]) await clickTile(page, V, x, 10);
-  // Sky tower needs height ≥ 2: raise (10,9) twice while its neighbours
-  // are still empty (a stall next door would block the terraform cascade).
-  // Raised tiles render lifted, so later clicks pass the rendered lift.
-  await tool('raiseLand');
-  await clickTile(page, V, 10, 9);
-  await clickTile(page, V, 10, 9, 12);
-  await tool('skytower');
-  await clickTile(page, V, 10, 9, 24);
-  // Stalls on flat ground clear of the cascade, hung off the path row.
-  await tool('food');
-  await clickTile(page, V, 13, 9);
-  await tool('drink');
-  await clickTile(page, V, 14, 10);
-  await step(page, 4, 16);
-  await snap(page, 'park-built');
-  // A small coaster loop on the flat plain east of the path, then test it.
-  await tool('track');
-  const loop = [[15, 9], [16, 9], [17, 9], [17, 10], [17, 11], [16, 11], [15, 11], [15, 10], [15, 9]];
-  for (const [x, y] of loop) { await clickTile(page, V, x, y); await step(page, 1, 16); }
-  await page.click('#track-test-btn');
-  await step(page, 40, 250);
-  await snap(page, 'park-coaster');
-  // One rotation, to exercise view-dependent geometry.
-  await page.click('#rotate-right');
-  await step(page, 20, 100);
-  await snap(page, 'park-rotated');
   await page.close();
 }
 

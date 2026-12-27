@@ -127,8 +127,8 @@ export function setupHiDpiCanvas(
   let dpr = 0;
   function applyDpr() {
     // Scale the backing store to the device pixels the canvas actually
-    // covers: pages can display a board larger than its logical size (e.g.
-    // Pixel Park's max-width 820px vs 760 logical px), so devicePixelRatio
+    // covers: a board can be displayed larger than its logical size (over
+    // the whole screen, for one), so devicePixelRatio
     // alone under-provisions even on 1x screens. clientWidth is layout-based,
     // so a mid-flip rotateY transform can't skew the measurement.
     const cssUpscale = (canvas.clientWidth || logicalW) / logicalW;

@@ -42,7 +42,7 @@ export type {
   FloaterOptions
 } from './effects';
 export { gridNeighbours, chebyshev } from './grid2d';
-export { bfsFrom, buildPath, findPath } from './pathfind';
+export { bfsFrom } from './pathfind';
 export type { BfsResult } from './pathfind';
 export {
   isoProject,
@@ -52,7 +52,6 @@ export {
   fillTile,
   strokeTile,
   blockFaceCorners,
-  blockSeamPath,
   faceBandPath,
   drawBlock,
   forEachTileBackToFront,

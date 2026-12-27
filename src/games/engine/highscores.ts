@@ -45,9 +45,7 @@ const TABLE_PREFIX = 'arcade-hs-';
 const LEGACY_KEYS: Record<string, string> = {
   snake: 'snake-high-score',
   'poo-poo-land': 'poo-land-high-score',
-  park: 'park-record-guests',
-  city: 'city-record-pop',
-  syndicate: 'syndicate-record-cash'
+  city: 'city-record-pop'
 };
 
 /**

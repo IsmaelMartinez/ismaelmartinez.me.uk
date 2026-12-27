@@ -102,7 +102,7 @@ export function createRunRecord(initialBest: number, stash: (score: number) => v
         best = score;
         stash(score);
       }
-      // A run whose score can fall again (Syndicate banks the takings) has
+      // A run whose score can fall again has
       // still beaten the record it started from, so this latches rather than
       // tracking the current score.
       if (baseline > 0 && score > baseline) beaten = true;

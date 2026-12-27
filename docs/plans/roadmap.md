@@ -21,7 +21,7 @@ Two small candidates the round 3 follow-ups turned up, not yet filed as issues:
   headroom, deepen the sample, or keep it as it is.
 - #325 Line Hold's mid-campaign waves carry no consequence: decide whether that is a flaw before
   spending a balance round on it.
-- #268, #269 Syndicate's and Pixel Park's gameplay rebuilds, only when either cabinet is revived.
+- #268, #269 are moot: Syndicate and Pixel Park were deleted on 2026-12-27. `6465288a` is the last commit that has them.
 
 ## Done
 

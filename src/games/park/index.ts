@@ -1,1 +1,0 @@
-export { initParkGame } from './game';

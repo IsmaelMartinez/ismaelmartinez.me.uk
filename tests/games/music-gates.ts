@@ -375,8 +375,7 @@ export function instrumentDistance(a: GameAudioOptions, b: GameAudioOptions): nu
 /**
  * The fewest coarse traits two live cabinets may differ by. Measured on
  * 2026-10-02 the closest pair on the floor is Microcity against Critter
- * Rescue's second act at 3, then Microcity against the other three acts at 4,
- * and the parked Pixel Park and Syndicate sit 10 or more from everything, so
+ * Rescue's second act at 3, then Microcity against the other three acts at 4, so
  * 2 leaves the shipped scores a trait of headroom while failing a copy with
  * its numbers nudged (0) or one trait or the echo changed (1).
  */

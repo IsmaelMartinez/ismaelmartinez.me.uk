@@ -1,6 +1,5 @@
 /**
  * Helpers for games built on a flat W×H tile grid (index = y * w + x).
- * First piece of the shared grid-sim core used by Pixel Park and Microcity.
  */
 
 /** 4-directional neighbour indices, respecting grid edges. */
@@ -26,7 +25,7 @@ export function chebyshev(a: number, b: number, w: number): number {
  * blob reaches `target` tiles. Growth can stall against edges or ineligible
  * ground, so attempts are bounded rather than looping forever. The caller
  * claims the seed before calling (it's already part of the blob). Used for
- * Pixel Park ponds and Microcity lakes.
+ * Microcity's lakes.
  */
 export function growBlob(
   seed: number,
@@ -54,7 +53,7 @@ export function growBlob(
  * `maxDepth` tiles (edge 0 = top, 1 = right, 2 = bottom, 3 = left; same
  * clockwise convention as direction indices elsewhere in the engine).
  * `paint` decides per tile whether the flood actually lands — generators
- * pass their own eligibility rules there. Used for Pixel Park and Microcity
+ * pass their own eligibility rules there. Used for Microcity's
  * coastlines.
  */
 export function carveEdge(

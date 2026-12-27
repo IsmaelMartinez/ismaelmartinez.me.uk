@@ -5,7 +5,6 @@ import {
   isoTileFromPoint,
   shadeColor,
   blockFaceCorners,
-  blockSeamPath,
   faceBandPath,
   forEachTileBackToFront,
   rotateTile,
@@ -62,7 +61,7 @@ describe('rotateDir', () => {
       { dx: -1, dy: 0 }
     ];
     const w = 24;
-    const h = 14; // non-square, like Pixel Park
+    const h = 14; // non-square
     for (let rot = 0; rot < 4; rot++) {
       for (let dir = 0; dir < 4; dir++) {
         const from = rotateTile(5, 5, w, h, rot);
@@ -91,23 +90,6 @@ describe('blockFaceCorners', () => {
 
   it('defaults to drawBlock’s 0.08 inset', () => {
     expect(blockFaceCorners(view, 2, 2)).toEqual(blockFaceCorners(view, 2, 2, 0.08));
-  });
-});
-
-describe('blockSeamPath', () => {
-  it('appends the W→S→E polyline raised by z', () => {
-    const c = blockFaceCorners(view, 4, 4, 0.1);
-    const ops: unknown[] = [];
-    const ctx = {
-      moveTo: (x: number, y: number) => ops.push(['moveTo', x, y]),
-      lineTo: (x: number, y: number) => ops.push(['lineTo', x, y])
-    } as unknown as CanvasRenderingContext2D;
-    blockSeamPath(ctx, c, 7);
-    expect(ops).toEqual([
-      ['moveTo', c.w.x, c.w.y - 7],
-      ['lineTo', c.s.x, c.s.y - 7],
-      ['lineTo', c.e.x, c.e.y - 7]
-    ]);
   });
 });
 

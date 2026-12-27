@@ -79,13 +79,11 @@ interface Submission {
   nonce: string;
 }
 
-/** The twelve boards: eleven cabinets, with Cascade fielding one per mode. */
+/** The ten boards: nine cabinets, with Cascade fielding one per mode. */
 export const GAMES: readonly string[] = [
   'snake',
   'tanks',
-  'park',
   'city',
-  'syndicate',
   'lemmings',
   'towerdefense',
   'cascade',

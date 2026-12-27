@@ -26,6 +26,8 @@ export function wireFullscreen(root: HTMLElement, canvas: HTMLCanvasElement): vo
   const scroller = root.querySelector<HTMLElement>('.canvas-scroll');
   let open = false;
   let native = false;
+  /** Between asking the browser to close its full screen and hearing that it has. */
+  let leaving = false;
   /** What this put out of reach, to be given back exactly. */
   let covered: HTMLElement[] = [];
 
@@ -74,6 +76,9 @@ export function wireFullscreen(root: HTMLElement, canvas: HTMLCanvasElement): vo
 
   async function expand(): Promise<void> {
     set(true);
+    // Still closing from the last press: asked for now it would be closed with
+    // it, so it is asked for once that is over (onChange).
+    if (leaving) return;
     try {
       await root.requestFullscreen?.({ navigationUI: 'hide' });
     } catch {
@@ -83,7 +88,13 @@ export function wireFullscreen(root: HTMLElement, canvas: HTMLCanvasElement): vo
 
   function shrink(): void {
     set(false);
-    if (document.fullscreenElement === root) void document.exitFullscreen().catch(() => {});
+    if (document.fullscreenElement === root) leave();
+  }
+
+  function leave(): void {
+    if (leaving) return;
+    leaving = true;
+    document.exitFullscreen().catch(() => (leaving = false));
   }
 
   button.addEventListener('click', e => {
@@ -97,20 +108,33 @@ export function wireFullscreen(root: HTMLElement, canvas: HTMLCanvasElement): vo
 
   // The browser closes its own full screen on Escape and tells nobody else.
   const onChange = () => {
-    const now = document.fullscreenElement === root;
-    if (native && !now) set(false);
-    // Closed again before the browser had answered: give the screen straight back.
-    if (now && !open) void document.exitFullscreen().catch(() => {});
+    const was = native;
+    native = document.fullscreenElement === root;
+    if (was === native) return;
+    if (native) {
+      // Closed again before the browser had answered: give the screen straight back.
+      if (!open) leave();
+    } else if (leaving) {
+      leaving = false;
+      if (open) void expand();
+    } else {
+      set(false);
+    }
     // Until this moment the box was still the browser's full screen, whatever
     // the class said, and anything measured before it was measured wrong.
-    if (native !== now) refit();
-    native = now;
+    refit();
   };
   // Without the browser's, Escape is ours, and does what it does there: it
   // closes the panel and the game never hears it, though in half the cabinets
   // it is also pause. So it is caught on the way down, before any of them;
   // mountCabinet wires this first. An open prompt keeps it, as its way out.
   const onKey = (e: KeyboardEvent) => {
+    // Pressing the button is not also a hard drop or a shot. Its own click is
+    // the browser's doing and still comes.
+    if (e.target === button && (e.key === ' ' || e.key === 'Enter')) {
+      e.stopImmediatePropagation();
+      return;
+    }
     if (!open || native || e.key !== 'Escape' || asking()) return;
     e.preventDefault();
     e.stopImmediatePropagation();

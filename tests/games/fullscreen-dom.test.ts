@@ -100,6 +100,37 @@ describe('the full-screen button', () => {
     expect(holder).toBe(null);
   });
 
+  it('opens again when it is pressed before the browser has finished closing', async () => {
+    button.click();
+    await settle();
+    document.exitFullscreen = vi.fn(() => new Promise<void>(() => {}));
+    button.click();
+    button.click();
+    expect(isExpanded(canvas)).toBe(true);
+    browserSets(null);
+    await settle();
+    expect(isExpanded(canvas)).toBe(true);
+    expect(holder).toBe(root);
+    expect(document.exitFullscreen).toHaveBeenCalledOnce();
+    // And the browser's own way out still closes it afterwards.
+    browserSets(null);
+    expect(isExpanded(canvas)).toBe(false);
+  });
+
+  it('keeps the keys that press it from the game, and lets them press it', () => {
+    const heard: string[] = [];
+    const game = (e: KeyboardEvent) => heard.push(e.key);
+    document.addEventListener('keydown', game);
+    for (const key of [' ', 'Enter', 'ArrowLeft']) {
+      const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      button.dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(false);
+    }
+    press(' ');
+    document.removeEventListener('keydown', game);
+    expect(heard).toEqual(['ArrowLeft', ' ']);
+  });
+
   it('fills the window where the browser refuses, and Escape closes that', async () => {
     root.requestFullscreen = vi.fn(async () => Promise.reject(new TypeError('refused')));
     button.click();

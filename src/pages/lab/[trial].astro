@@ -1,0 +1,195 @@
+---
+// TRIAL ONLY (#540): built in dev and on previews, never on the public site.
+import { showsDrafts } from '../../utils/drafts';
+
+export function getStaticPaths() {
+  return showsDrafts() ? [{ params: { trial: 'two-phones' } }] : [];
+}
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Two phones trial</title>
+  </head>
+  <body>
+    <main>
+      <h1>Two phones trial</h1>
+      <section id="intro">
+        <p id="intro-text">This tries two ways of linking two phones. Start it here, send the link to the other phone, and see which one works.</p>
+        <p class="small">The two phones will learn each other's internet address, and scrambled test messages will pass through some public relays.</p>
+        <button id="go" class="big">Start</button>
+      </section>
+      <section id="trial" hidden>
+        <div id="invite" hidden>
+          <button id="share" class="big">Send the link</button>
+          <p class="small">Keep this page open and come back to it after sending.</p>
+        </div>
+        {[['direct', 'A. Straight to the other phone'], ['relays', 'B. Through public relays']].map(([id, title]) => (
+          <article id={id}>
+            <h2>{title}</h2>
+            <p class="state" data-state>Starting…</p>
+            <p class="count"><span>You <b data-mine>0</b></span><span>Them <b data-seen>0</b></span></p>
+            <button class="big" data-fire>Fire</button>
+            <p class="small" data-time>&nbsp;</p>
+          </article>
+        ))}
+        <p class="small">Try it on Wi-Fi, then with one phone on mobile data. Then lock one phone for a minute, fire on the other, and unlock it.</p>
+        <button id="copy">Copy the report</button>
+        <pre id="log"></pre>
+      </section>
+    </main>
+    <script>
+      import { isKey, newKey, openRoom, type Side } from '../../lab/room';
+      import { startDirect, type Channel } from '../../lab/direct';
+      import { RELAYS, startRelays, type RelayState } from '../../lab/relays';
+      import { merge, readTally, type Tally } from '../../lab/tally';
+
+      const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+      const lines: string[] = [];
+      function log(text: string): void {
+        lines.push(`${new Date().toISOString().slice(11, 19)} ${text}`);
+        el('log').textContent = lines.slice(-40).join('\n');
+      }
+
+      // The fragment says who this phone is: #guest= in the link that was sent, #host= on the phone that made it.
+      const [side0, key0] = location.hash.slice(1).split('=');
+      const invited = isKey(key0 ?? '') && (side0 === 'guest' || side0 === 'host');
+      const side: Side = invited ? (side0 as Side) : 'host';
+      const key = invited ? key0 : newKey();
+      if (side === 'guest') {
+        el('intro-text').textContent = 'The other phone is waiting for you.';
+        el('go').textContent = 'Join';
+      }
+
+      function panel(id: string) {
+        const root = el(id);
+        const part = (name: string) => root.querySelector<HTMLElement>(`[data-${name}]`)!;
+        let own: Tally = { mine: 0, seen: 0 };
+        let firedAt = 0;
+        let channel: Channel | null = null;
+        const draw = () => {
+          part('mine').textContent = String(own.mine);
+          part('seen').textContent = String(own.seen);
+        };
+        part('fire').addEventListener('click', () => {
+          own = { ...own, mine: own.mine + 1 };
+          firedAt = Date.now();
+          draw();
+          part('time').textContent = 'Waiting for the other phone to see it…';
+          channel?.send(own);
+        });
+        return {
+          attach(next: Channel) {
+            channel = next;
+          },
+          state(text: string, ok: boolean) {
+            part('state').textContent = text;
+            root.classList.toggle('ok', ok);
+          },
+          /** Says where both counts stand, which is what a line that has just come back needs. */
+          sync: () => channel?.send(own),
+          message(value: unknown, via = '') {
+            const theirs = readTally(value);
+            if (!theirs) return;
+            const result = merge(own, theirs);
+            own = result.own;
+            draw();
+            if (result.news) {
+              log(`${id}: their shot ${own.seen} arrived${via ? ` by ${via}` : ''}`);
+              channel?.send(own);
+            }
+            if (result.landed && firedAt) {
+              const took = `${((Date.now() - firedAt) / 1000).toFixed(2)} s there and back`;
+              part('time').textContent = took;
+              log(`${id}: my shot ${own.mine} seen, ${took}${via ? ` by ${via}` : ''}`);
+              firedAt = 0;
+            }
+          }
+        };
+      }
+
+      el('go').addEventListener('click', async () => {
+        el('intro').hidden = true;
+        el('trial').hidden = false;
+        // Kept in the address, so a reload is the same phone in the same room.
+        history.replaceState(null, '', `#${side}=${key}`);
+        log(`${side}, ${navigator.userAgent}`);
+        const room = await openRoom(key);
+
+        const direct = panel('direct');
+        direct.attach(startDirect(room, side, {
+          log,
+          message: direct.message,
+          state(text, connected) {
+            direct.state(text, connected);
+            if (connected) direct.sync();
+          }
+        }));
+
+        const relays = panel('relays');
+        const states = new Map<string, RelayState>(RELAYS.map(url => [url, 'connecting']));
+        relays.attach(await startRelays(room, side, {
+          log,
+          message: relays.message,
+          relay(url, state) {
+            if (states.get(url) !== state) log(`${new URL(url).host}: ${state}`);
+            states.set(url, state);
+            const live = [...states.values()].filter(s => s !== 'connecting' && s !== 'closed' && s !== 'refused').length;
+            relays.state(`${live} of ${RELAYS.length} relays working`, live > 0);
+          }
+        }));
+        // Leaves a first event on the relays, so the trial learns at once which accept one.
+        relays.sync();
+
+        if (side === 'host') {
+          el('invite').hidden = false;
+          const url = `${location.origin}${location.pathname}#guest=${key}`;
+          el('share').addEventListener('click', async () => {
+            try {
+              if (navigator.share) await navigator.share({ url });
+              else {
+                await navigator.clipboard.writeText(url);
+                el('share').textContent = 'Link copied';
+              }
+            } catch (error) {
+              // Closing the share sheet is not a failure.
+              if ((error as Error).name !== 'AbortError') window.prompt('Copy this link', url);
+            }
+          });
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => log(document.hidden ? 'screen left' : 'screen back'));
+      el('copy').addEventListener('click', async () => {
+        const report = lines.join('\n');
+        try {
+          await navigator.clipboard.writeText(report);
+          el('copy').textContent = 'Copied';
+        } catch {
+          window.prompt('Copy the report', report);
+        }
+      });
+    </script>
+    <style>
+      :root { color-scheme: light dark; font: 1.0625rem/1.45 system-ui, sans-serif; }
+      body { margin: 0; }
+      main { max-width: 30rem; margin: 0 auto; padding: 1rem; }
+      h1 { font-size: 1.4rem; }
+      h2 { font-size: 1.05rem; margin: 0; }
+      [hidden] { display: none; }
+      article { border: 2px solid #8888; border-radius: 0.75rem; padding: 0.9rem; margin: 1rem 0; }
+      article.ok { border-color: #2a9d5c; }
+      .state { margin: 0.3rem 0; }
+      .count { display: flex; gap: 2rem; margin: 0.5rem 0; }
+      .count b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+      .small { font-size: 0.875rem; opacity: 0.8; margin: 0.5rem 0; }
+      button { font: inherit; min-height: 2.75rem; padding: 0.5rem 1rem; border-radius: 0.6rem; }
+      .big { width: 100%; font-weight: 600; background: #1f5fbf; color: #fff; border: 0; }
+      pre { font-size: 0.75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    </style>
+  </body>
+</html>

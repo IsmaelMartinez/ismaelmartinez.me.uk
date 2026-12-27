@@ -38,7 +38,7 @@ const blob = vi.hoisted(() => {
   class MockPreconditionFailedError extends Error {}
   return {
     store: new Map<string, { json: string; etag: string }>(),
-    state: { onRead: null as null | (() => void), writes: 0 },
+    state: { onRead: null as null | (() => void), writes: 0, lag: [] as (number | 'never')[] },
     edge: null as null | Map<string, { json: string; etag: string; until: number }>,
     MockPreconditionFailedError
   };
@@ -73,7 +73,12 @@ vi.mock('@vercel/blob', () => ({
       throw new blob.MockPreconditionFailedError('precondition failed');
     }
     const etag = `etag-written-${++blob.state.writes}`;
+    // A slow answer: the write has landed, the caller has yet to hear so. One
+    // that never comes stands for a request that hangs before it lands.
+    const lag = blob.state.lag.shift();
+    if (lag === 'never') return new Promise<never>(() => {});
     blob.store.set(pathname, { json: body, etag });
+    if (lag) await new Promise(resolve => setTimeout(resolve, lag));
     return { pathname, etag, url: `https://store.public.blob.vercel-storage.com/${pathname}` };
   }),
   BlobPreconditionFailedError: blob.MockPreconditionFailedError
@@ -177,6 +182,7 @@ const submission = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   blob.store.clear();
   blob.state.onRead = null;
+  blob.state.lag = [];
   blob.edge = null;
   written.clear();
   vi.mocked(get).mockClear();
@@ -671,6 +677,24 @@ describe('POST while the CDN still holds the old board', () => {
     );
     expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
     expect(stored('snake').top.map(e => e.s)).toEqual([1200, 900, 700, 500]);
+  });
+
+  it('takes scores that arrive together when the store is slow to answer', async () => {
+    // Longer than the retries last, and the first answer the slowest of all.
+    blob.state.lag = [600, 100];
+    const responses = await Promise.all(
+      [500, 1200, 700].map(score => POST(postRequest(submission({ score, nonce: `run-${score}` }))))
+    );
+    expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
+    expect(stored('snake').top.map(e => e.s)).toEqual([1200, 900, 700, 500]);
+  });
+
+  it('does not let a write that hangs hold up the next score for good', async () => {
+    blob.state.lag = ['never'];
+    void POST(postRequest(submission({ score: 500, nonce: 'hangs' })));
+    const response = await POST(postRequest(submission({ score: 700, nonce: 'waits' })));
+    expect(response.status).toBe(200);
+    expect(stored('snake').top.map(e => e.n)).toEqual(['old', 'waits']);
   });
 
   it('still counts the limits against what it has written itself', async () => {

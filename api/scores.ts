@@ -428,12 +428,39 @@ function refusal(recent: RecentEntry[], hash: string, now: number): string | nul
   return null;
 }
 
+/** The last write under way for each game in this instance. */
+const turns = new Map<string, Promise<unknown>>();
+
+/** How long a write waits for the one before it. The client gives up at 5 s. */
+const TURN_MS = 2000;
+
+/**
+ * Runs writes to one game one after another, so that scores arriving together
+ * each build on the board the last one left in `written`, however slowly the
+ * store answers, rather than spending their attempts on a copy they know is
+ * old. The wait is bounded because a hung request must not take the board down
+ * with it, and going early is safe: the write is conditional either way.
+ */
+async function inTurn<T>(gameId: string, write: () => Promise<T>): Promise<T> {
+  const before = turns.get(gameId);
+  const turn = (async () => {
+    if (before) await Promise.race([before.catch(() => {}), pause(TURN_MS)]);
+    return write();
+  })();
+  turns.set(gameId, turn);
+  try {
+    return await turn;
+  } finally {
+    if (turns.get(gameId) === turn) turns.delete(gameId);
+  }
+}
+
 async function record(
   request: Request,
   cors: Record<string, string>,
   submission: Submission
 ): Promise<Response> {
-  const { game, initials, score, nonce } = submission;
+  const { game, nonce } = submission;
   const hash = hashAddress(clientAddress(request));
 
   /*
@@ -464,6 +491,15 @@ async function record(
     if (reason) return fail(429, reason, cors);
   }
 
+  return inTurn(game, () => chart(cors, submission, hash));
+}
+
+/** The authoritative read, check and conditional write, retried when it loses. */
+async function chart(
+  cors: Record<string, string>,
+  { game, initials, score, nonce }: Submission,
+  hash: string
+): Promise<Response> {
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
     if (attempt > 0) await pause(RETRY_BACKOFF_MS * attempt);
     const loaded = recall(game) ?? (await readBoard(game, true));
@@ -538,8 +574,8 @@ async function record(
       written.set(game, { board: next, etag, until: Date.now() + REMEMBER_MS });
     } catch (error) {
       if (!(error instanceof BlobPreconditionFailedError)) throw error;
-      // Replaced by somebody else, unless a submission beside this one in the
-      // same instance has already remembered a newer board to build on.
+      // Replaced by somebody else, unless a submission that stopped waiting for
+      // this one has already remembered a newer board to build on.
       if (written.get(game)?.etag === loaded?.etag) written.delete(game);
       if (!finalAttempt) continue;
       // Not an outage: the board is taking writes faster than this one could

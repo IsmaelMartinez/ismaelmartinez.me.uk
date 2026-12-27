@@ -169,7 +169,7 @@ export function paintLivery(team: Team, number: number, size: number): THREE.Tex
 const podColour = (t: Team): string => (t.livery === 'split' || t.livery === 'band' ? t.second : t.base);
 const coverColour = (t: Team): string => (t.livery === 'chevron' ? t.second : t.livery === 'spear' ? t.second : t.base);
 const noseColour = (t: Team): string => (t.livery === 'flash' ? t.second : t.base);
-const wingColour = (t: Team): string => (t.livery === 'plain' ? t.accent : t.livery === 'band' || t.livery === 'chevron' ? t.second : t.livery === 'split' ? t.accent : t.second);
+export const wingColour = (t: Team): string => (t.livery === 'plain' ? t.accent : t.livery === 'band' || t.livery === 'chevron' ? t.second : t.livery === 'split' ? t.accent : t.second);
 
 /** Black or white, whichever reads on the colour. */
 function ink(hex: string): string {
@@ -185,6 +185,28 @@ const poly = (c: C, colour: string, p: number[]): void => {
   for (let k = 0; k < p.length; k += 2) (k ? c.lineTo : c.moveTo).call(c, p[k], p[k + 1]);
   c.fill();
 };
+
+/**
+ * What colour a team's car is at a place on it, in metres ahead of its middle, up, and to a side, facing up or not: the same
+ * patches as the sheet has, without the sheet. For a car that is part of the scenery.
+ */
+export function coat(t: Team): (x: number, y: number, z: number, top: boolean) => string {
+  const record = (draw: (c: C, t: Team) => void): [string, number[]][] => {
+    const all: [string, number[]][] = [];
+    let line: number[] = [];
+    const pen = { fillStyle: '', beginPath: () => void (line = []), moveTo: (x: number, y: number) => void line.push(x, y), lineTo: (x: number, y: number) => void line.push(x, y), fill: () => void all.push([pen.fillStyle, line]) };
+    draw(pen as unknown as C, t);
+    // The last laid is on top.
+    return all.reverse();
+  };
+  const [sides, above] = [record(side), record(plan)];
+  const holds = (p: number[], x: number, y: number): boolean => {
+    let within = false;
+    for (let k = 0, j = p.length - 2; k < p.length; j = k, k += 2) if (p[k + 1] > y !== p[j + 1] > y && x < ((p[j] - p[k]) * (y - p[k + 1])) / (p[j + 1] - p[k + 1]) + p[k]) within = !within;
+    return within;
+  };
+  return (x, y, z, top) => (top ? above.find(([, p]) => holds(p, x, z)) : sides.find(([, p]) => holds(p, x, y)))?.[0] ?? t.base;
+}
 
 function side(c: C, t: Team): void {
   const { base, second, accent } = t;

@@ -8,6 +8,7 @@ import { paintLivery } from './livery';
 import { mirrorGlass, mirrorUv } from './mirror';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
+import { coverOff } from './cover';
 import { crumpled, DROOP, NOSE, TAIL, type P3, type State } from '../change';
 import { groundY, locate, sampleAt, type Place, type Track } from '../track';
 import { WHEELS, wingState, type Part } from '../damage';
@@ -23,7 +24,7 @@ const REAR = { x: -1.5, z: 0.8, y: 0.335 };
 const PLAIN = 0, CARBON = 1, TYRE = 2, SUEDE = 3, CLOTH = 4, GLOVE = 5, WEB = 6, PIPE = 7, PRINT = 8, CORE = 9, CAST = 10, SATIN = 11, DISC = 12;
 
 /** Colour, roughness, metalness and make of everything that is not team paint. */
-const LOOK: Record<string, [number, number, number, number, number, number]> = {
+export const LOOK: Record<string, [number, number, number, number, number, number]> = {
   carbon: [0.020, 0.020, 0.022, 0.34, 0, CARBON], lining: [0.020, 0.018, 0.016, 0.55, 0, CARBON], dark: [0.004, 0.004, 0.004, 0.9, 0, PLAIN], shell: [0.016, 0.016, 0.017, 0.52, 0, SATIN],
   metal: [0.42, 0.42, 0.44, 0.33, 0.9, PLAIN], alloy: [0.55, 0.55, 0.57, 0.30, 0.8, PLAIN], cast: [0.115, 0.112, 0.105, 0.55, 0.55, CAST], pipe: [0.36, 0.31, 0.27, 0.34, 0.9, PIPE],
   arm: [0.014, 0.014, 0.015, 0.30, 0, PLAIN], rubber: [0.018, 0.018, 0.018, 0.72, 0, PLAIN], nut: [0.62, 0.33, 0.03, 0.3, 0.75, PLAIN], stripe: [0.72, 0.52, 0.02, 0.45, 0, PLAIN], go: [0.01, 0.24, 0.05, 0.4, 0, PLAIN],
@@ -284,6 +285,8 @@ export interface Fleet {
   spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; letters: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material } };
   /** A nose or tail in car k's paint, placed as it is on the car: a new one, or one that has been hit. */
   piece(name: 'nose' | 'tail', k: number, old?: boolean): THREE.Group;
+  /** The cover of the engine, as it lies on the car, cut out of the body of it; and the paint of car k. */
+  cover: { shape: THREE.BufferGeometry; paint(k: number): THREE.Material };
   /** What is not on any car yet and may be before the end: wheels at speed, a wing off, a new one. Only to be made ready. */
   later(): THREE.Object3D[];
   /** `zoom` is the lens against a normal one: through a long lens a far car is a close one. */
@@ -667,6 +670,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     b.computeVertexNormals();
     return keep(b);
   };
+  const cover = keep(coverOff(paintOf('body')!));
   const hit = { nose: [crushed('nose', paintOf('nose')), crushed('nose', trimOf('nose'))], tail: [crushed('tail', paintOf('tail')), crushed('tail', trimOf('tail'))] };
   const tumble = (dt: number): void => {
     for (let k = loose.length - 1; k >= 0; k--) {
@@ -751,6 +755,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (q) g.add(mesh(q, trimMat));
       return g;
     },
+    cover: { shape: cover, paint: k => views[k].skins[0].mesh.material as THREE.Material },
     later() {
       const own = views[player].skins;
       const rival = views.find((_, k) => k !== player)?.skins ?? [];

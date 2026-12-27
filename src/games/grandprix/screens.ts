@@ -110,6 +110,8 @@ const facts = (list: [string, string][]): HTMLElement => h('dl', { class: 'gp-fa
 /** The laps a stop is best made at the end of, or nothing when the race is not to have any. */
 export function planOf(T: Strings, toll: Settings['toll'], laps: number): string {
   const open = toll === 'none' ? null : pitWindow(laps);
+  // The first lap is only for a gambler: see `pitRadio`.
+  if (open?.[0] === 1) return fill(T.lapIs, { a: open[1] });
   return open ? fill(open[1] - open[0] > 1 ? T.lapsTo : T.lapsOr, { a: open[0], b: open[1] }) : '';
 }
 
@@ -191,7 +193,7 @@ export function grid(T: Strings, id: CircuitId, rows: Row[], rival: string | nul
 }
 
 /** `c` is the career after the round. */
-export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | null, round: RoundResult | null, c: Career | null, buttons: HTMLElement[]): HTMLElement {
+export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | null, round: RoundResult | null, c: Career | null, buttons: HTMLElement[], stops: [string, string][] = []): HTMLElement {
   const n = rows.findIndex(r => r.id === PLAYER.id) + 1;
   const news: HTMLElement[] = [];
   if (round?.duel && rival && c) {
@@ -204,7 +206,7 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
       pips(score, RIVAL_TARGET), h('p', {}, [score ? fill(score > 0 ? T.duelUp : T.duelDown, { n: Math.abs(score) }) : '', say].filter(Boolean).join('. '))));
   }
   return screen('gp-side', h('div', { class: 'gp-panel' },
-    head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), `${CIRCUITS[id].name} · ${T.result}`), news, field(T, rows, rival), foot(buttons)));
+    head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), `${CIRCUITS[id].name} · ${T.result}`), news, field(T, rows, rival), stops.length ? h('div', { class: 'gp-stops' }, facts(stops)) : null, foot(buttons)));
 }
 
 /** `level` is what the season was raced at. */
@@ -283,6 +285,8 @@ export function cars(T: Strings, chosen: TeamId, pick: (t: TeamId) => void, back
 
 export interface Shelf {
   best: Partial<Record<CircuitId, number>>;
+  /** The player's best stop at each, once there is one. */
+  stops?: Record<string, number>;
   finish: Partial<Record<CircuitId, number>>;
   won: Partial<Record<CircuitId, Medal>>;
   /** The chance of rain with the weather that has been asked for. */
@@ -309,7 +313,8 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
     info.replaceChildren(facts([
       [T.length, `${(trackLength(id) / 1000).toFixed(2)} km`],
       ...(times ? [] : [[T.rainChance, `${Math.round(shelf.rain(id) * 100)}%`], [T.bestFinish, at ? fill(T.finished, { n: at }) : '\u2013']] as [string, string][]),
-      [T.yourBest, best[id] ? lapTime(best[id]) : '\u2013']]));
+      [T.yourBest, best[id] ? lapTime(best[id]) : '\u2013'],
+      ...(shelf.stops?.[id] ? [[T.bestStop, `${shelf.stops[id].toFixed(2)} s`]] as [string, string][] : [])]));
     if (!times) return;
     const put = (list: Record<Medal, number> | null): void => prizes.replaceChildren(...MEDALS.map(([m]) => h('p', { class: `gp-medal ${m} ${won[id] === m ? 'won' : ''}` }, names[m], h('b', {}, list ? lapTime(list[m]) : '\u2026'))));
     put(null);

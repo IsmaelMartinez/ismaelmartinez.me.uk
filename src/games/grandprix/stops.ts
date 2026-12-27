@@ -66,14 +66,15 @@ export function pitPlans(teams: TeamId[], laps: number, rng: () => number): numb
 
 /** What the pit wall has to say: the name of the words for it, about whom, and how it looks. */
 export interface Word {
-  say: 'stopOrNext' | 'goodLap' | 'stopNow' | 'tyresGoing' | 'tyresDone' | 'foePits' | 'cameOut';
+  say: 'stopEarly' | 'stopOrNext' | 'goodLap' | 'stopNow' | 'tyresGoing' | 'tyresDone' | 'foePits' | 'cameOut';
   car: number;
   tone: '' | 'good' | 'bad';
 }
 
 /**
  * The pit wall, for one race with stops in it. Asked every frame; answers when there is something new to say: that a stop
- * would be well timed, on the first and the last lap that is so of; that it is overdue, twice and no more, and only while it
+ * would be well timed (but at the end of the first lap it is a gamble, as the field is still in one bunch and going by costs
+ * the better part of what the tyres win), on the first and the last lap that is so of; that it is overdue, twice and no more, and only while it
  * would still pay; on the last lap, that the tyres have had it; that the rival has come in; and whom the stops have got the
  * player past, which is whoever was ahead before the two of them had both been in and is behind now. The rival is always
  * news; of the others, one a lap, or half the field would be read out.
@@ -125,7 +126,7 @@ export function pitRadio(laps: number): (s: Session, rival: string | null) => Wo
       // Half a lap is time enough to make up one's mind and find the button.
     } else if (through < 0.4 || through > 0.85) return null;
     else if (!stops && open && n === open[1]) word = say('stopNow', 'good');
-    else if (!stops && open && n === open[0]) word = say(open[1] - n > 1 ? 'goodLap' : 'stopOrNext', '');
+    else if (!stops && open && n === open[0]) word = say(n === 1 ? 'stopEarly' : open[1] - n > 1 ? 'goodLap' : 'stopOrNext', '');
     else if (nags < 2 && me.health.tyres < 0.4 && stopPays(me.health.tyres, laps - n, laps)) {
       nags++;
       word = say('tyresGoing', 'bad');

@@ -41,28 +41,40 @@ export interface Shot {
   by: P3;
   to: P3;
   fov: [number, number];
+  /** Made for a screen that is taller than it is wide, and not another one opened up: nothing about it is changed on the way. */
+  tall?: true;
 }
 export const SHOTS = {
   wheels: { from: [4.0, 4.2, -4.0], by: [-1.8, 0.7, 0], to: [0.15, 0.4, 0.55], fov: [42, 42] },
   nose: { from: [-0.3, 2.75, -0.7], by: [0, 0, 0], to: [2.4, 0.4, 0.15], fov: [54, 46] },
-  tail: { from: [0.5, 2.75, -0.7], by: [0, 0, 0], to: [-2.3, 0.65, 0.15], fov: [54, 46] }
+  tail: { from: [0.5, 2.75, -0.7], by: [0, 0, 0], to: [-2.3, 0.65, 0.15], fov: [54, 46] },
+  // Over the shoulder of the car at whoever is at the engine: his face, his hands and what is under them.
+  engine: { from: [0.8, 2.35, 1.15], by: [0, 0, 0], to: [-0.98, 0.78, -0.05], fov: [50, 42] }
 } satisfies Record<string, Shot>;
+/** The same for a phone held upright: along the car and steeply down, so that it runs up the picture with whoever is at it on either side. */
+export const TALL: Record<keyof typeof SHOTS, Shot> = {
+  wheels: { from: [4.6, 5.0, -1.2], by: [-0.7, 0.4, 0], to: [0.1, 0.2, 0.1], fov: [56, 54], tall: true },
+  nose: { from: [-0.8, 3.9, -0.1], by: [0, 0, 0], to: [2.35, 0.3, 0.05], fov: [60, 54], tall: true },
+  tail: { from: [0.9, 3.9, -0.1], by: [0, 0, 0], to: [-2.35, 0.55, 0.05], fov: [60, 54], tall: true },
+  engine: { from: [0.9, 2.7, 0.75], by: [0, 0, 0], to: [-0.95, 0.75, 0.02], fov: [58, 52], tall: true }
+};
 type Take = keyof typeof SHOTS | 'own';
 
 /** Seconds of the wheels before a wing gets a picture of its own, and how long any of them has to be there to be read. */
 const WHEELS_DONE = 2.45;
-const READ = 1.32;
+const READ = 1.3;
 /** Seconds before a wing is done that the new one is on its way to the car, that it is there, and that it is on. */
-const WING = { comes: 4, there: 2.9, on: 1.5 };
+const WING = { comes: 4, there: 2.9, on: 1.4 };
 /**
  * What a stop is told in, and from how many seconds of the crew's work on. A wing that is changed is always seen being changed,
  * whatever else takes longer: after the wheels, or both of them one after the other, and then the wheels are in the picture with them.
  */
 function story(p: PitStop): [Take, number][] {
-  const from = Math.min(0.9, p.late + 0.3) - p.late;
+  // To one that is well off its marks the crew have a way to run, and that is seen from outside as soon as they set off.
+  const from = (p.late > 0.6 ? 0.45 : p.late + 0.3) - p.late;
   const last = p.total - p.late - HOME - READ;
   const wings = p.jobs.filter(j => j.part === 'frontWing' || j.part === 'rearWing');
-  const [a, b] = (wings.length ? wings : p.jobs.filter(j => j.part === 'engine')).map(j => ({ at: j.part === 'frontWing' ? 'nose' : 'tail', done: j.seconds }) as const);
+  const [a, b] = (wings.length ? wings : p.jobs.filter(j => j.part === 'engine')).map(j => ({ at: j.part === 'frontWing' ? 'nose' : j.part === 'engine' ? 'engine' : 'tail', done: j.seconds }) as const);
   if (!a) return [['wheels', from]];
   if (b) return [[a.at, from], [b.at, Math.min(last, Math.max(b.done - WING.there, a.done - WING.on))]];
   const at = Math.min(WHEELS_DONE, a.done - WING.comes, last);
@@ -281,16 +293,17 @@ export function createRig(): Rig {
       // Home again without a swing, and still as open as it was left.
       fresh = true;
       open = opening = 1;
-      const shot = SHOTS[now];
+      const shot: Shot = (camera.aspect < 0.75 ? TALL : SHOTS)[now];
       const put = (v: THREE.Vector3, [ahead, high, over]: P3): THREE.Vector3 =>
         v.set(c.x + Math.cos(c.a) * ahead - Math.sin(c.a) * over * pits, c.y + high, c.z + Math.sin(c.a) * ahead + Math.cos(c.a) * over * pits);
       camera.up.set(0, 1, 0);
       put(camera.position, [shot.from[0] + shot.by[0] * u, shot.from[1] + shot.by[1] * u, shot.from[2] + shot.by[2] * u]);
       camera.lookAt(put(at, shot.to));
       // Lower in the picture, and the more so on a phone, where the card takes more of the top of it.
-      camera.rotateX(camera.aspect < 0.75 ? 0.16 : camera.aspect > 1.95 ? 0.1 : 0.05);
+      camera.rotateX(shot.tall ? 0.09 : camera.aspect > 1.95 ? 0.1 : 0.05);
       // As much of the car from side to side on a screen that is taller than it is wide, as far as that goes.
-      lens(clamp((Math.atan(0.5 / camera.aspect) * 360) / Math.PI, shot.fov[0] + (shot.fov[1] - shot.fov[0]) * u, 76), 0.3);
+      const fov = shot.fov[0] + (shot.fov[1] - shot.fov[0]) * u;
+      lens(shot.tall ? fov : clamp((Math.atan(0.5 / camera.aspect) * 360) / Math.PI, fov, 76), 0.3);
       return was !== now;
     },
     salute(t, c, u, dt) {

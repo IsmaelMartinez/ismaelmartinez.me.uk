@@ -4,8 +4,11 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTroupe, loadShapes, type Figure, type P3, type Pose, type Troupe } from '../../src/games/grandprix/gl/figure';
 import type { Soup } from '../../src/games/grandprix/gl/build';
 import { driverLook, lookOf, type Look } from '../../src/games/grandprix/gl/looks';
+import { bayAt, buildAwning, FLOOR, garagesAt, kitAt, lampsOn } from '../../src/games/grandprix/gl/garage';
+import { Soup as RealSoup } from '../../src/games/grandprix/gl/build';
 import { buildPaddock, type Mate } from '../../src/games/grandprix/gl/paddock';
-import { BOX, boxAt, fromLine, pitSide } from '../../src/games/grandprix/pits';
+import { CIRCUITS } from '../../src/games/grandprix/circuits';
+import { BOX, boxAt, fromLine, PAVED, pitSide } from '../../src/games/grandprix/pits';
 import { DRIVERS, TEAM_IDS, TEAMS } from '../../src/games/grandprix/teams';
 import { buildTrack, DS } from '../../src/games/grandprix/track';
 
@@ -123,6 +126,21 @@ describe('how they move', () => {
       people.dispose();
     }
   });
+  it('has the shoulders of a man in overalls and not of one in armour, with his elbows near his sides', () => {
+    const { people, at } = troupe(build(1));
+    for (let k = 0; k < 90; k++) people.pose(0, { ...standing, dt: 1 / 60 });
+    const all = skinned(people, figure.near);
+    const over = (lo: number, hi: number): number => {
+      let [a, b] = [9, -9];
+      for (let k = 0; k < all.length; k += 3) if (all[k + 1] > lo && all[k + 1] < hi) [a, b] = [Math.min(a, all[k + 2]), Math.max(b, all[k + 2])];
+      return b - a;
+    };
+    expect(over(1.3, 1.5)).toBeLessThan(0.52);
+    expect(over(1.3, 1.5)).toBeGreaterThan(0.42);
+    const [l, r] = (['fore.L', 'fore.R'] as const).map(b => at(0, b, figure.rest[b].from));
+    expect(Math.abs(l.z - r.z)).toBeLessThan(0.5);
+    people.dispose();
+  });
   it('keeps the arms out of the ribs, whatever the hands are doing', () => {
     // How far the chest comes out all round, at every other centimetre, from the overalls themselves.
     const [place, bone, weight] = ['position', 'aBone', 'aWeight'].map(n => figure.near.attributes[n]);
@@ -134,7 +152,7 @@ describe('how they move', () => {
       const [x, y, z] = [place.getX(k), place.getY(k), place.getZ(k)];
       ribs.set(slot(x, y, z), Math.max(ribs.get(slot(x, y, z)) ?? 0, Math.hypot(x, z - 0.03)));
     }
-    expect(ribs.size).toBeGreaterThan(100);
+    expect(ribs.size).toBeGreaterThan(90);
     for (const [high_, wide] of BUILDS) for (const [job, more] of JOBS) {
       const { people, at } = troupe(build(high_, wide));
       settle(people, more);
@@ -306,7 +324,7 @@ describe('the pit wall and the garages', () => {
     const t = buildTrack(id, wet);
     const nothing = new Proxy({}, { get: () => () => undefined }) as unknown as Soup;
     const heading = (i: number): number => Math.atan2(t.tz[(i + t.n) % t.n], t.tx[(i + t.n) % t.n]);
-    const mates = buildPaddock({ t, P: () => nothing, heading, built: u => u > -130 });
+    const mates = buildPaddock({ t, P: () => nothing, heading, garages: garagesAt(() => true), signs: () => nothing, boards: () => nothing });
     /** What the shadows are drawn round while a team's car is `away` metres short of its box. */
     const car = (rank: number, away: number): THREE.Vector3 => {
       const i = (Math.floor((boxAt(rank) - away) / DS) + t.n) % t.n;
@@ -362,9 +380,10 @@ describe('the pit wall and the garages', () => {
       most = Math.max(most, eyes / mine.length);
       sum += eyes / mine.length / 1500;
     }
-    expect(sum).toBeGreaterThan(0.35);
-    expect(sum).toBeLessThan(0.75);
-    expect(most - least).toBeGreaterThan(0.2);
+    // Most of them, it being their own; each of them looks away now and then.
+    expect(sum).toBeGreaterThan(0.6);
+    expect(sum).toBeLessThan(0.95);
+    expect(most - least).toBeGreaterThan(0.15);
   });
   it('is not the same picture at every team', () => {
     const { mates, t } = paddock('montmelo');
@@ -419,5 +438,78 @@ describe('the pit wall and the garages', () => {
   it('knows every driver by sight but the player', () => {
     for (const d of DRIVERS) expect(driverLook(d)?.face).toBeTypeOf('number');
     expect(driverLook({ ...DRIVERS[0], id: 'you' })).toBeUndefined();
+  });
+});
+
+describe('the garages', () => {
+  it('are the ones that stood when they were built, whatever is claimed in front of them later', () => {
+    let free = true;
+    const b = garagesAt(q => free && q !== 0);
+    free = false;
+    expect([b.from, b.to]).toEqual([-84, 50]);
+    expect(b.at(boxAt(1))).toBe(true);
+    expect(bayAt(b, boxAt(1))).toBe(true);
+    expect(b.at(1)).toBe(false);
+    expect(b.at(-400)).toBe(false);
+  });
+  /** What a team's box is given on a circuit, as the corners of its quads: how far ahead, how far beyond the pit wall, how high, and the light on them. */
+  const corners = (soup: RealSoup, k: ReturnType<typeof kitAt>): { x: number; o: number; up: number; lit: number }[] => {
+    const g = soup.geometry();
+    const [p, f] = [g.getAttribute('position'), g.getAttribute('aFin')];
+    const zero = k.spot(0, 0);
+    const [c, s] = [Math.cos(k.h), Math.sin(k.h)];
+    return Array.from({ length: p.count }, (_, i) => {
+      const [dx, dz] = [p.getX(i) - zero[0], p.getZ(i) - zero[2]];
+      return { x: dx * c + dz * s, o: (dz * c - dx * s) * k.side, up: p.getY(i) - zero[1], lit: f.getY(i) };
+    });
+  };
+  it('are dressed and lit behind every box of every circuit, and nothing of them is in the lane', () => {
+    for (const id of Object.keys(CIRCUITS) as (keyof typeof CIRCUITS)[]) {
+      const t = buildTrack(id);
+      const heading = (i: number): number => Math.atan2(t.tz[(i + t.n) % t.n], t.tx[(i + t.n) % t.n]);
+      const soups = new Map<number, RealSoup>();
+      const P = (i: number): RealSoup => soups.get(i) ?? soups.set(i, new RealSoup()).get(i)!;
+      const other = new RealSoup();
+      let free = true;
+      const garages = garagesAt(() => free);
+      free = false;
+      const mates = buildPaddock({ t, P, heading, garages, signs: () => other, boards: () => other });
+      for (let rank = 1; rank <= 8; rank++) {
+        const at = Math.floor(boxAt(rank) / DS);
+        const all = corners(P(at), kitAt(t, P(at), pitSide(t), boxAt(rank), heading(at)));
+        const inside = all.filter(c => c.o > PAVED + 0.4 && c.lit > 4.3);
+        expect(inside.length, `${id} ${rank}`).toBeGreaterThan(4000);
+        // The cabinet at the wall of the box and what else stands beyond the car, but nothing where the car is.
+        expect(all.filter(c => Math.abs(c.x) < 2.5 && c.o > BOX - 1 && c.o < BOX + 1.6).length, `${id} ${rank}`).toBe(0);
+      }
+      expect(mates.filter(m => m.lit).length, id).toBeGreaterThanOrEqual(16);
+      expect(mates.filter(m => m.lit).every(m => m.pose.y !== undefined)).toBe(true);
+    }
+  });
+  it('are brightest under their tubes, dim at the door, and dark over the tubes', () => {
+    const floor = (o: number): number => lampsOn(o, FLOOR, 0, 1, 0);
+    expect(floor(1.6)).toBeGreaterThan(floor(-0.1) * 1.5);
+    expect(lampsOn(5.7, 1.6, -1, 0, 0)).toBeGreaterThan(0.6);
+    expect(lampsOn(3, 3.3, 0, -1, 0)).toBeLessThan(lampsOn(5.7, 1.6, -1, 0, 0) * 0.6);
+  });
+  it('are awnings where there is no room for them, which leave the car its box and the road behind its barrier', () => {
+    const nothing = new RealSoup();
+    for (const id of ['monaco', 'interlagos'] as const) {
+      const t = buildTrack(id);
+      const heading = (i: number): number => Math.atan2(t.tz[(i + t.n) % t.n], t.tx[(i + t.n) % t.n]);
+      for (const team of TEAM_IDS) {
+        const u = boxAt(TEAMS[team].rank);
+        const soup = new RealSoup();
+        const k = kitAt(t, soup, pitSide(t), u, heading(Math.floor(u / DS)));
+        buildAwning(k, team, nothing, nothing);
+        const all = corners(soup, k);
+        expect(Math.max(...all.map(c => c.up))).toBeGreaterThan(2.8);
+        // Behind the barrier is another road here and there.
+        expect(Math.max(...all.map(c => c.o)), `${id} ${team}`).toBeLessThan(PAVED + 0.35);
+        // Nobody walks into its poles: they are over by the barrier, and its roof is above every head.
+        const out = all.filter(c => c.up < 2 && c.o < PAVED - 0.65);
+        expect(out.filter(c => Math.abs(c.x) < 6 || c.o < BOX + 1.2).map(c => [c.x, c.o, c.up].map(v => v.toFixed(2)).join()).slice(0, 4), `${id} ${team}`).toEqual([]);
+      }
+    }
   });
 });

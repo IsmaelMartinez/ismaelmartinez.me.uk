@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { V3 } from './build';
 import { beside, Soup, type Chunks } from './build';
 import type { Pose } from './figure';
-import type { Surfaces } from './materials';
+import { FAR_OFF, type Surfaces } from './materials';
 import { painted } from './slim';
 import { BOX, boxAt, fromLine, gateAt, goresOf, LANE_HALF, laneEdge, laneOf, lanePath, LETTERS, MIDDLE, outerAt, PAVED, pitSide, pitWall, tyresAt, wordsOn } from '../pits';
 import { TEAM_IDS, TEAMS } from '../teams';
@@ -22,7 +22,7 @@ export interface PitSite {
   signs: Chunks;
   fence: Chunks;
   add(geo: THREE.BufferGeometry, m: THREE.Material, cast?: boolean, receive?: boolean): THREE.Mesh;
-  strip(from: number, to: number, cols: number, at: (i: number, c: number) => { p: V3; road?: number[]; more?: number[]; pool?: number[] }): THREE.BufferGeometry;
+  strip(from: number, to: number, cols: number, at: (i: number, c: number) => { p: V3; road?: number[]; more?: number[]; pool?: number[] }, o?: { split?: number }): THREE.BufferGeometry;
   heading(i: number): number;
   /** The garages' first and last samples. */
   from: number;
@@ -37,8 +37,8 @@ export const GANTRY = { x: 1.46, y: 3.05, z: 1.1 } as const;
 const STEEL: V3 = [0.42, 0.43, 0.45];
 const DARK: V3 = [0.09, 0.09, 0.1];
 const CHALK: V3 = [0.6, 0.6, 0.58];
-const YELLOW: V3 = [0.72, 0.5, 0.02];
 const RUBBER: V3 = [0.03, 0.03, 0.033];
+const YELLOW: V3 = [0.62, 0.43, 0.02];
 /** Paint on tarmac, which is never as white as a new line. */
 const PAINT: V3 = [0.5, 0.5, 0.485];
 
@@ -49,7 +49,7 @@ const SIGN_FOOT = 3.1;
 const ROWS = 5;
 const COL = { inRight: [0, 0, 2], inLeft: [2, 0, 2], limit: [0, 1, 1], free: [1, 1, 1], pits: [2, 1, 1], stripes: [3, 1, 1], three: [0, 4, 1], two: [1, 4, 1], one: [2, 4, 1], arrows: [3, 4, 1] } as const;
 const quarter = ([x, y, w]: readonly [number, number, number]): number[] => [x / 4 + 0.003, y / ROWS + 0.003, (x + w) / 4 - 0.003, (y + 1) / ROWS - 0.003];
-const nameUv = (k: number): number[] => [(k % 2) / 2 + 0.003, (2 + (k >> 1) / 2) / ROWS + 0.003, (k % 2) / 2 + 0.497, (2.5 + (k >> 1) / 2) / ROWS - 0.003];
+export const nameUv = (k: number): number[] => [(k % 2) / 2 + 0.003, (2 + (k >> 1) / 2) / ROWS + 0.003, (k % 2) / 2 + 0.497, (2.5 + (k >> 1) / 2) / ROWS - 0.003];
 /** Metres before the way in at which each of them stands. */
 const COUNTED = [[300, COL.three], [200, COL.two], [100, COL.one]] as const;
 
@@ -185,6 +185,31 @@ export function createPitSigns(): THREE.Texture {
   return tex;
 }
 
+/**
+ * A last corner that turns towards the pits carries the board at the way in out of the picture just when it is wanted. There another
+ * stands across the road, behind the barrier that the car is pointing at: where, in metres from the line, or null for a circuit that needs none.
+ */
+export function facingBoard(t: Track): number | null {
+  const side = pitSide(t);
+  const { off } = laneOf(t);
+  const from = off - 60;
+  const j = wrap(Math.round(from / DS), t.n);
+  /** Degrees to the pits' side of straight ahead, and how far. */
+  const seen = (p: V3): [number, number] => {
+    const [x, z] = [p[0] - t.x[j], p[2] - t.z[j]];
+    return [(Math.atan2((z * t.tx[j] - x * t.tz[j]) * side, x * t.tx[j] + z * t.tz[j]) * 180) / Math.PI, Math.hypot(x, z)];
+  };
+  const i = Math.round((off - 6) / DS);
+  if (seen(beside(t, i, side, Math.max(0, outerAt(t, off - 6) - pitWall(t, off - 6)) + 2.9, 0))[0] < 40) return null;
+  let best: number | null = null;
+  let least = 12;
+  for (let u = Math.ceil((from + 20) / DS) * DS; u < off + 60; u += DS) {
+    const [turn, far] = seen(beside(t, u / DS, -side as 1 | -1, 0.9, 0));
+    if (far > 28 && far < 110 && Math.abs(turn + 3) < least) [best, least] = [u, Math.abs(turn + 3)];
+  }
+  return best;
+}
+
 const flipped = ([u0, v0, u1, v1]: number[]): number[] => [u1, v0, u0, v1];
 
 /**
@@ -216,6 +241,62 @@ export interface WayOut {
   /** `time` in seconds, for the flashing. */
   show(coming: boolean, time: number): boolean;
   dispose(): void;
+}
+
+/**
+ * A tyre round its middle `p`, `half` as wide as it is: tread between two shoulders that are drawn in, so that a row or a stack of them
+ * is dark between one and the next. `axle` is which way it is turned, level, and without one it lies flat. Of its ends `ends` tells
+ * which are in view: 1 the first (or the upper one), 2 the second.
+ */
+function tyre(soup: Soup, p: V3, axle: [number, number] | null, half: number, color: V3, ends: number): void {
+  const N = axle ? 12 : 10;
+  const at = (k: number, r: number, off: number): V3 => {
+    const [c, s] = [Math.cos((k / N) * Math.PI * 2) * r, Math.sin((k / N) * Math.PI * 2) * r];
+    return axle ? [p[0] + axle[0] * off - axle[1] * c, p[1] + s, p[2] + axle[1] * off + axle[0] * c] : [p[0] + c, p[1] + off, p[2] + s];
+  };
+  // Seen from outside whichever way it is turned.
+  const face = (a: V3, b: V3, c: V3, d: V3, colour: V3, rough: number, metal: number, out: number, n?: [V3, V3, V3, V3]): void =>
+    out > 0 ? soup.quad(a, b, c, d, colour, rough, metal, undefined, n) : soup.quad(d, c, b, a, colour, rough, metal, undefined, n && [n[3], n[2], n[1], n[0]]);
+  /** Which way the round of it faces there, leaning `over` to one end. */
+  const out = (k: number, over: number): V3 => {
+    const [c, s, l] = [Math.cos((k / N) * Math.PI * 2), Math.sin((k / N) * Math.PI * 2), Math.hypot(1, over)];
+    return axle ? [(axle[0] * over - axle[1] * c) / l, s / l, (axle[1] * over + axle[0] * c) / l] : [c / l, over / l, s / l];
+  };
+  const dir = axle ? 1 : -1;
+  const wall = color.map(c => c * 0.8 + 0.008) as V3;
+  const [R, S, IN] = [0.33, half * 0.74, 0.175];
+  for (let k = 0; k < N; k++) {
+    const band = (r0: number, o0: number, r1: number, o1: number, colour: V3, rough: number, metal = 0, n?: [V3, V3, V3, V3]): void => face(at(k, r0, o0), at(k + 1, r0, o0), at(k + 1, r1, o1), at(k, r1, o1), colour, rough, metal, dir, n);
+    const round = (a: number, b: number): [V3, V3, V3, V3] => [out(k, a), out(k + 1, a), out(k + 1, b), out(k, b)];
+    band(R, -S, R, S, color, 0.8, 0, round(-0.25, 0.25));
+    for (const e of [-1, 1]) {
+      const seen = ends & (axle ? (e < 0 ? 1 : 2) : e > 0 ? 1 : 0);
+      if (e < 0) band(R - 0.045, -half, R, -S, wall, 0.75, 0, round(-1.6, -0.25));
+      else band(R, S, R - 0.045, half, wall, 0.75, 0, round(0.25, 1.6));
+      if (!seen) continue;
+      // The side, the rim's lip, and a dish going in behind it with the hub at the bottom.
+      const ring = (r0: number, o0: number, r1: number, o1: number, colour: V3, rough: number, metal = 0): void => (e < 0 ? band(r1, o1 * e, r0, o0 * e, colour, rough, metal) : band(r0, o0, r1, o1, colour, rough, metal));
+      ring(R - 0.045, half, IN, half - 0.012, wall, 0.75);
+      ring(IN, half - 0.012, IN - 0.022, half - 0.02, [0.5, 0.49, 0.45], 0.35, 0.6);
+      if (k % 2 === 0) face(at(k, IN - 0.022, e * (half - 0.05)), at(k + 1, IN - 0.022, e * (half - 0.05)), at(k + 2, IN - 0.022, e * (half - 0.05)), at(k, 0, e * (half - 0.05)), [0.17, 0.165, 0.15], 0.4, 0.6, -dir * e);
+      if (k === 0) face(at(0, 0.05, e * (half - 0.02)), at(3, 0.05, e * (half - 0.02)), at(N / 2, 0.05, e * (half - 0.02)), at(N - 3, 0.05, e * (half - 0.02)), [0.4, 0.4, 0.4], 0.35, 0.8, -dir * e);
+    }
+  }
+}
+
+/** A hose or a lead through these points. */
+function line(soup: Soup, points: V3[], thick: number, color: V3, sides = 3): void {
+  const ring = points.map((p, k) => {
+    const [a, b] = [points[Math.max(0, k - 1)], points[Math.min(points.length - 1, k + 1)]];
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+    const x = new THREE.Vector3(Math.abs(d.y) > 0.8 ? 1 : 0, Math.abs(d.y) > 0.8 ? 0 : 1, 0).cross(d).normalize();
+    const y = new THREE.Vector3().crossVectors(d, x);
+    return Array.from({ length: sides }, (_, e): V3 => {
+      const [c, s] = [Math.cos((e / sides) * Math.PI * 2) * thick, Math.sin((e / sides) * Math.PI * 2) * thick];
+      return [p[0] + x.x * c + y.x * s, p[1] + x.y * c + y.y * s, p[2] + x.z * c + y.z * s];
+    });
+  });
+  for (let k = 0; k + 1 < ring.length; k++) for (let e = 0; e < sides; e++) soup.quad(ring[k][e], ring[k][(e + 1) % sides], ring[k + 1][(e + 1) % sides], ring[k + 1][e], color, 0.55);
 }
 
 export function buildPitLane(site: PitSite): WayOut {
@@ -250,28 +331,39 @@ export function buildPitLane(site: PitSite): WayOut {
   // ---- the ground, and the road laid over it --------------------------------
   const first = Math.ceil(L.open / DS);
   const last = Math.floor(L.shut / DS);
-  const deep = (i: number): number => (i > site.from - 4 && i < site.to + 10 ? 25 : outerAt(t, i * DS) - pitWall(t, i * DS) + 0.6);
   // It rises out of the circuit's own surface, on which it begins.
   const laid = (d: number): number => 0.034 * Math.min(1, Math.max(0.3, (d - t.half) * 2));
+  const beyond = (i: number): number => outerAt(t, i * DS) - pitWall(t, i * DS) + 0.6;
   for (let q = first; q < last; q += 32) {
     const end = Math.min(last, q + 32);
-    site.add(site.strip(q, end, 4, (i, c0) => {
-      const c = side > 0 ? c0 : 3 - c0;
-      return { p: beside(t, i, side, c === 0 ? -0.3 : c === 1 ? deep(i) * 0.5 : deep(i) + (c === 3 ? 0.5 : 0), c === 3 ? -2 : 0.012) };
-    }), mats.ground);
-    // A road like the circuit's, with its own painted edges. Where it leaves the circuit it is only as wide as what is off it.
-    site.add(site.strip(q, end, 5, (i, c0) => {
+    // Two in one: what is paved beside the lane, as far as the barrier or the doors, and the lane over it, a road like the circuit's with its own
+    // painted edges. Where it leaves the circuit that is only as wide as what is off it. The paint, the slabs and the dirt are `materials.ts`'s.
+    const [BESIDE, LANE] = [3, 5];
+    site.add(site.strip(q, end, BESIDE + LANE, (i, k) => {
       const u = i * DS;
+      const lane = k >= BESIDE;
+      const wide0 = (lane ? LANE : BESIDE) - 1;
+      const c0 = lane ? k - BESIDE : k;
+      const c = side > 0 ? c0 : wide0 - c0;
+      if (!lane) {
+        const o = [-0.3, beyond(i), beyond(i) + 0.5][c];
+        // The racing line is nowhere near it, nor the edge of any road.
+        return { p: beside(t, i, side, o, c === 2 ? -2 : 0.012), road: [u + FAR_OFF, side * o, side * 900, 90], more: [0, 1], pool: [-2, o] };
+      }
       const edge = laneEdge(t, u);
       const mid = (edge + inner(u)) / 2;
       const wide = (edge - inner(u)) / 2;
       // Its outer line lies over the circuit's to begin with, and then peels off it.
       const near = Math.max(Math.min(t.half - 0.04, edge - 0.45), inner(u));
-      const d = near + ((edge - near) * (side > 0 ? c0 : 4 - c0)) / 4;
-      // Numbered from far away, so that no grid is painted on it.
-      return { p: spotOn(i, d, laid(d)), road: [u + 4000, side * (d - mid), side * (lanePath(t, u) - mid), wide], more: [0.35, 1], pool: [0, 0] };
-    }), mats.road);
+      const d = near + ((edge - near) * c) / 4;
+      return { p: spotOn(i, d, laid(d)), road: [u + FAR_OFF, side * (d - mid), side * (lanePath(t, u) - mid), wide], more: [0.8, 1], pool: [-1, d - pitWall(t, u)] };
+    }, { split: BESIDE }), mats.road);
   }
+  // And under the garages and behind them.
+  site.add(site.strip(site.from - 3, site.to + 9, 3, (i, c0) => {
+    const c = side > 0 ? c0 : 2 - c0;
+    return { p: beside(t, i, side, [beyond(i) - 0.1, 25, 25.5][c], c === 2 ? -2 : 0.012) };
+  }), mats.ground);
   // Between the two, as far as the wall and running out beside it, tarmac to be painted on: well under the edge of the slip road, never level with it.
   const RUN = 16;
   for (const [tip, nose, way] of [[gore.in.tip, gore.in.nose, 1], [gore.out.tip, gore.out.nose, -1]] as const) {
@@ -282,20 +374,24 @@ export function buildPitLane(site: PitSite): WayOut {
       const to = Math.min(inner(u), pitWall(t, u) + (past ? -0.05 : 9)) + (past ? 0 : 0.3);
       const far = side > 0 ? c0 : 1 - c0;
       const d = t.half - 0.04 + far * Math.max(0, to - t.half) * (1 - Math.min(1, past) ** 2);
-      return { p: spotOn(i, d, far < 0.5 ? 0.001 : laid(d - 0.3) - 0.008), road: [u + 4000, side * d, side * 90, 60], more: [0, 1], pool: [0, 0] };
+      return { p: spotOn(i, d, far < 0.5 ? 0.001 : laid(d - 0.3) - 0.008), road: [u + FAR_OFF, side * d, side * 90, 60], more: [0, 1], pool: [0, 0] };
     }), mats.road);
   }
 
   // ---- barriers ---------------------------------------------------------------
   const SHAPE: [number, number][] = [];
-  for (const y of [0.18, 0.5, 0.82]) SHAPE.push([0.1, y - 0.15], [-0.02, y - 0.13], [-0.02, y - 0.05], [0.06, y], [-0.02, y + 0.05], [-0.02, y + 0.13], [0.1, y + 0.15]);
+  for (const y of [0.18, 0.5, 0.82]) SHAPE.push([0.1, y - 0.16], [-0.02, y - 0.13], [-0.02, y - 0.05], [0.06, y], [-0.02, y + 0.05], [-0.02, y + 0.13], [0.1, y + 0.16]);
   const rail = (a: number, b: number, off: (u: number) => number, high = (_: number): number => 1): void => {
     for (let u = a; u < b; u += 4) {
-      for (let from = u; from < Math.min(b, u + 4); from += 2) {
-        const to = Math.min(b, from + 2);
+      // In one length where it is as good as straight, and else in two.
+      const end = Math.min(b, u + 4);
+      const bow = Math.abs(off(u) + off(end) - 2 * off((u + end) / 2)) / 2 + Math.abs(t.k[wrap(I(u + 2), t.n)]) * 2;
+      const step = bow < 0.03 ? 4 : 2;
+      for (let from = u; from < end; from += step) {
+        const to = Math.min(b, from + step);
         for (let k = 0; k < SHAPE.length - 1; k++) {
           const [p, q] = [SHAPE[k], SHAPE[k + 1]];
-          P(I(u)).quad(at(from, off(from) + p[0], p[1] * high(from)), at(to, off(to) + p[0], p[1] * high(to)), at(to, off(to) + q[0], q[1] * high(to)), at(from, off(from) + q[0], q[1] * high(from)), STEEL, 0.42, 0.75);
+          if (k % 7 < 6) P(I(u)).quad(at(from, off(from) + p[0], p[1] * high(from)), at(to, off(to) + p[0], p[1] * high(to)), at(to, off(to) + q[0], q[1] * high(to)), at(from, off(from) + q[0], q[1] * high(from)), STEEL, 0.42, 0.75);
         }
       }
       const p = at(u, off(u) + 0.17, -0.4);
@@ -323,6 +419,9 @@ export function buildPitLane(site: PitSite): WayOut {
     }
     const q = at(u, 0.2, 1.05);
     const r = at(u + 2, 0.2, 1.05);
+    // Cast in lengths, and black along the foot where wheels have been.
+    if (u % 4 === 0) P(I(u)).quad(at(u, 0.384, 1.04), at(u + 0.05, 0.384, 1.04), at(u + 0.05, 0.402, 0.02), at(u, 0.402, 0.02), [0.10, 0.10, 0.095], 0.95);
+    P(I(u)).quad(at(u, 0.396, 0.27), at(u + 2, 0.396, 0.27), at(u + 2, 0.405, 0.01), at(u, 0.405, 0.01), [0.21, 0.205, 0.195], 0.9);
     fence.at(I(u)).quad(q, r, [r[0], r[1] + 1.3, r[2]], [q[0], q[1] + 1.3, q[2]], [1, 1, 1], 0.5, 0.6, [u / 2, 0, u / 2 + 1, 0, u / 2 + 1, 0.65, u / 2, 0.65]);
     if (u % 4 === 0) P(I(u)).pole(q[0], q[1], q[2], 0.035, 1.35, STEEL, 0.4, 0.8, 5);
   }
@@ -373,8 +472,21 @@ export function buildPitLane(site: PitSite): WayOut {
   const back = (u: number): number => Math.max(0, edge(u)) + 0.7;
   const arrow = quarter(side > 0 ? COL.inRight : COL.inLeft);
   for (const [u, w] of [[L.off - 70, 1.8], [L.off - 6, 2.2]]) {
-    upright(u, back(u) + w, w, 1.35, w, arrow);
-    for (const s of [0.35, 1.65]) post(u, back(u) + w * s, 1.35 + w);
+    // Higher where there is a wall in front of it, as there is in a town.
+    const foot = t.def.street ? 2.2 : 1.35;
+    upright(u, back(u) + w, w, foot, w, arrow);
+    for (const s of [0.35, 1.65]) post(u, back(u) + w * s, foot + w);
+  }
+  const over = facingBoard(t);
+  if (over !== null) {
+    const p = beside(t, I(over), -side as 1 | -1, 0.95, 0);
+    const j = wrap(I(L.off - 60), t.n);
+    const a = Math.atan2(p[2] - t.z[j], p[0] - t.x[j]);
+    const l = (s: number, y: number, back = 0): V3 => [p[0] - Math.sin(a) * s + Math.cos(a) * back, p[1] + y, p[2] + Math.cos(a) * s + Math.sin(a) * back];
+    const [u0, v0, u1, v1] = arrow;
+    // Over whatever is hung on that barrier.
+    signs.at(I(over)).quad(l(-2.6, 2.15), l(2.6, 2.15), l(2.6, 4.75), l(-2.6, 4.75), [1, 1, 1], 0.5, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
+    for (const s of [-1.8, 1.8]) P(I(over)).pole(...l(s, -0.5, 0.1), 0.06, 5.2, STEEL, 0.4, 0.8, 6);
   }
   // Counted down to, in front of the barrier or, where that is far off, no farther from the road than it can be read.
   for (const [ahead, cell] of COUNTED) {
@@ -550,20 +662,10 @@ export function buildPitLane(site: PitSite): WayOut {
     const s = boxAt(team.rank);
     const i = I(s);
     const paint = new THREE.Color(team.base).toArray() as V3;
-    const trim = new THREE.Color(team.second).toArray() as V3;
     const own = P(i);
     const h = seam(s);
     /** In the box's own metres: ahead, and beyond its middle towards the garage. */
     const spot = (x: number, z: number, up = 0): V3 => at(s + x, BOX + z, up);
-
-    // The car's place: a frame, a line for the nose, a tick for each axle, and the team's colour to aim at.
-    for (const z of [-1.55, 1.55]) mark(s - 3.1, s + 2.9, BOX + z - 0.05, BOX + z + 0.05, CHALK);
-    mark(s + 2.78, s + 2.9, BOX - 1.5, BOX + 1.5, CHALK);
-    for (const x of [1.42, -1.5]) for (const z of [-1.32, 1.32]) mark(s + x - 0.05, s + x + 0.05, BOX + z - 0.18, BOX + z + 0.18, YELLOW);
-    mark(s + 3.05, s + 3.6, BOX - 1.5, BOX + 1.5, paint);
-    mark(s + 3.6, s + 3.85, BOX - 1.5, BOX + 1.5, trim);
-    // Chevrons coming out of the lane, so that the box can be found at speed.
-    for (let q = 0; q < 3; q++) mark(s - 8 - q * 3.2, s - 6.6 - q * 3.2, BOX - 1.7 - q * 0.75, BOX - 1.45 - q * 0.75, paint);
 
     // Two booms over the car with the air lines on them, held up by one frame.
     const boom = (p: V3, q: V3, thick: number, c: V3): void => {
@@ -584,20 +686,44 @@ export function buildPitLane(site: PitSite): WayOut {
         const p = spot(x, z, GANTRY.y);
         own.pole(p[0], p[1], p[2], 0.05, 0.12, STEEL, 0.35, 0.8, 8);
       }
+      // What there is of each line that is not let down: gathered in loops along the boom, up from a reel at the foot of the post.
+      const air: V3 = x > 0 ? [0.5, 0.04, 0.03] : [0.05, 0.16, 0.5];
+      for (let q = 0; q < 3; q++) {
+        const from = 3.0 - q * 0.62;
+        const low = 0.26 + 0.09 * Math.sin(q * 2.1 + x + k);
+        line(own, [0, 0.2, 0.5, 0.8, 1].map(f => spot(x + 0.05, from - f * 0.62, 3.09 - 4 * low * f * (1 - f))), 0.017, air);
+      }
+      line(own, [spot(x + 0.07, 3.3, 3.05), spot(x + 0.09, 3.27, 1.6), spot(x + 0.07, 3.24, 0.32)], 0.017, air, 4);
+    }
+    // The team's name across the end of the first boom, square to whoever is looking for it.
+    {
+      const p = spot(-GANTRY.x - 0.06, -0.12, 3.24);
+      const across = (z: number, up: number): V3 => {
+        const e = spot(-GANTRY.x - 0.06, z, 3.24);
+        return [e[0], p[1] + up, e[2]];
+      };
+      const [u0, v0, u1, v1] = nameUv(k);
+      const [l, r] = side > 0 ? [-1.32, 1.08] : [1.08, -1.32];
+      signs.at(i).quad(across(l, 0), across(r, 0), across(r, 0.6), across(l, 0.6), [1, 1, 1], 0.4, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
     }
     boom(spot(-GANTRY.x, 3.3, 3.2), spot(GANTRY.x, 3.3, 3.2), 0.09, DARK);
 
-    // Tyres in their blankets, on a rack; a cabinet of tools; the bottles; and a fire extinguisher.
-    for (const [x, z0, n] of [[5.1, 2.7, 4], [-5.4, 2.7, 4]] as const) {
-      const r = spot(x, z0 + 0.35);
-      own.box(r[0], r[1], r[2], h, 1.9, 0.07, 0.95, DARK, 0.5, 0.5, false);
-      for (let q = 0; q < n; q++) {
-        const p = spot(x + (q % 2 ? 0.46 : -0.46), z0 + 0.35, 0.08 + Math.floor(q / 2) * 0.47);
-        own.pole(p[0], p[1], p[2], 0.34, 0.45, x > 0 ? RUBBER : paint, x > 0 ? 0.85 : 0.75, 0, 18);
-        own.lid(p[0], p[1] + 0.45, p[2], 0.34, x > 0 ? RUBBER : paint, 0.85, 18);
-        own.lid(p[0], p[1] + 0.455, p[2], 0.17, [0.5, 0.5, 0.52], 0.35, 18);
-        if (x < 0) own.pole(p[0], p[1] + 0.19, p[2], 0.345, 0.05, trim, 0.7, 0, 18);
+    // Slicks on a rack, side by side as one drives up to them; and a set in its blankets, plugged in. A cabinet of tools; the bottles; a fire extinguisher.
+    const cloth = paint.map(c => c * 0.55 + 0.02) as V3;
+    {
+      const r = spot(5.1, 3.05);
+      for (const z of [-0.2, 0.2]) {
+        const p = spot(5.1, 3.05 + z);
+        own.box(p[0], p[1] + 0.05, p[2], h, 1.95, 0.05, 0.05, DARK, 0.5, 0.5, false);
       }
+      own.box(r[0], r[1], r[2], h, 0.05, 0.06, 0.6, DARK, 0.5, 0.5, false);
+      for (let q = 0; q < 4; q++) tyre(own, spot(4.4 + q * 0.47, 3.05, 0.4), [Math.cos(h), Math.sin(h)], 0.21, RUBBER, !q ? 1 : q > 2 ? 2 : 0);
+      const [stack, high] = [spot(-5.3, 3.0), spot(-6.05, 3.05)];
+      for (let q = 0; q < 2; q++) tyre(own, [stack[0], stack[1] + 0.21 + q * 0.42, stack[2]], null, 0.2, cloth, q);
+      tyre(own, [high[0], high[1] + 0.21, high[2]], null, 0.2, cloth, 1);
+      // The heater's box on top, and its lead.
+      own.box(high[0], high[1] + 0.43, high[2], h + 0.4, 0.3, 0.2, 0.22, YELLOW, 0.5, 0, true);
+      line(own, [spot(-5.9, 2.98, 0.5), spot(-5.55, 2.75, 0.62), spot(-5.42, 2.68, 0.72)], 0.014, DARK);
     }
     const cab = spot(3.4, 3.1);
     own.box(cab[0], cab[1] + 0.08, cab[2], h, 1.0, 0.95, 0.55, paint, 0.35, 0.1, false);
@@ -615,6 +741,31 @@ export function buildPitLane(site: PitSite): WayOut {
     const ext = spot(2.55, 3.2);
     own.pole(ext[0], ext[1], ext[2], 0.09, 0.5, [0.62, 0.03, 0.025], 0.35, 0, 10);
     own.pole(ext[0], ext[1] + 0.5, ext[2], 0.05, 0.12, DARK, 0.4, 0, 6);
+
+    // Between one box and the next, where nobody drives and nobody works: what the last stop left lying about, never the same twice.
+    {
+      const q = [k * 7 % 5, k * 3 % 4, k % 2];
+      const x = 8.9 + q[1] * 0.35;
+      const flat = (dx: number, z: number, up: number, r: number): void => tyre(own, spot(x + dx, z, up), null, r, RUBBER, 1);
+      flat(0, 2.6 + q[2] * 0.3, 0.2, 0.2);
+      if (q[0] % 2) flat(0.12, 2.68 + q[2] * 0.3, 0.6, 0.2);
+      flat(0.86, 2.35 + q[0] * 0.12, 0.2, 0.19);
+      // A coil of hose with its end run out, a bucket and a broom against it.
+      const coil: V3 = k % 3 ? [0.05, 0.16, 0.5] : [0.5, 0.04, 0.03];
+      const round = (turn: number, r: number): V3 => spot(x + 2.3 + Math.cos(turn) * r, 2.45 + Math.sin(turn) * r, 0.035 + 0.012 * turn / 3);
+      line(own, [...Array.from({ length: 15 }, (_, e) => round(e * 0.85, 0.3 + 0.014 * e)), spot(x + 3.1, 2.1, 0.03), spot(x + 3.6, 2.5, 0.03)], 0.02, coil);
+      if (q[1] !== 1) {
+        const b = spot(x + 1.55, 3.05);
+        own.pole(b[0], b[1], b[2], 0.12, 0.27, q[2] ? [0.5, 0.06, 0.04] : STEEL, 0.5, 0.2, 9, 0.15);
+        own.lid(b[0], b[1] + 0.2, b[2], 0.135, [0.05, 0.055, 0.06], 0.1, 8);
+        line(own, [spot(x + 1.72, 2.95, 0.03), spot(x + 1.62, 3.42, 1.35)], 0.016, [0.42, 0.28, 0.12], 4);
+      }
+      if (q[0] > 2) for (const e of [0, 0.42]) {
+        const c = spot(x + 4 + e, 3.1 - e * 0.4);
+        own.pole(c[0], c[1] + 0.03, c[2], 0.13, 0.46, [0.8, 0.15, 0.02], 0.6, 0, 7, 0.025);
+        own.box(c[0], c[1], c[2], h + e, 0.29, 0.03, 0.29, RUBBER, 0.8);
+      }
+    }
 
     // The name over the door.
     if (i > site.from && i < site.to) {

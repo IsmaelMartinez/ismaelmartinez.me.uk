@@ -4,8 +4,8 @@ import { seededRng } from '../../src/games/engine/math';
 import { tyreGrip } from '../../src/games/grandprix/damage';
 import { callPit, createSession, tickSession, type Session } from '../../src/games/grandprix/race';
 import { drivenGap, newForm, nextPace } from '../../src/games/grandprix/form';
-import { DEFAULTS, loadSettings, saveSettings, type Settings } from '../../src/games/grandprix/records';
-import { hub, options, raceOptions } from '../../src/games/grandprix/screens';
+import { bestStops, DEFAULTS, loadSettings, offerStop, saveSettings, type Settings } from '../../src/games/grandprix/records';
+import { hub, options, raceOptions, results } from '../../src/games/grandprix/screens';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lifeOf, pitPlans, pitRadio, pitWindow, stopPays, type Word } from '../../src/games/grandprix/stops';
 import { STRINGS } from '../../src/games/grandprix/strings';
@@ -75,13 +75,40 @@ describe('stops on the screens', () => {
 
   it('says on which laps to stop, and nothing once stops are off', () => {
     const set: Settings = { ...DEFAULTS, laps: 3 };
-    expect(open(set).el.textContent).toContain('Lap 1 or 2');
+    expect(open(set).el.textContent).toContain('Lap 2');
+    expect(open(set).el.textContent).not.toContain('Lap 1');
+    expect(open({ ...set, laps: 5 }).el.textContent).toContain('Lap 2 or 3');
     expect(open({ ...set, laps: 10 }).el.textContent).toContain('Lap 4 to 6');
-    const off = open({ ...set, seasonToll: 'none' }).el;
+    const none: Settings = { ...set, seasonToll: 'none' };
+    const off = open(none).el;
     expect(off.textContent).not.toContain(T.pitPlan + 'Lap');
     expect(off.textContent).not.toContain(T.newStops);
     press(off, T.skip);
-    expect(set.knowsStops).toBe(false);
+    expect(none.knowsStops).toBe(false);
+  });
+});
+
+describe('the best stops there have been', () => {
+  it('are kept for each circuit, and a new best is told from a first go', () => {
+    localStorage.clear();
+    expect(offerStop('monza', 4.4)).toBeNull();
+    expect(bestStops()).toEqual({ monza: 4.4 });
+    expect(offerStop('monza', 4.5)).toBeNull();
+    expect(offerStop('monza', 4.2)).toBe('ever');
+    // The first at another circuit, slower than that, is nothing to tell; to beat it is.
+    expect(offerStop('suzuka', 4.6)).toBeNull();
+    expect(offerStop('suzuka', 4.3)).toBe('here');
+    expect(offerStop('suzuka', 3.9)).toBe('ever');
+    expect(bestStops()).toEqual({ monza: 4.2, suzuka: 3.9 });
+    localStorage.setItem('arcade-gp-stops', '{"monza":"x","suzuka":-1');
+    expect(bestStops()).toEqual({});
+  });
+  it('stand under the table at the end of a race with stops in it, and only there', () => {
+    const c = newCareer();
+    const rows = [{ id: 'you', team: c.seats.you, value: '' }];
+    const at = (stops: [string, string][]) => results(T, 'monza', rows, null, null, c, [], stops).querySelector('.gp-stops');
+    expect(at([])).toBeNull();
+    expect(at([[T.bestStop, '3.92 s'], [T.fieldStop, 'Ishida 4.10 s']])!.textContent).toMatch(/3\.92 s.*Ishida 4\.10 s/);
   });
 });
 
@@ -233,13 +260,13 @@ describe('the pit wall', () => {
   };
 
   it('says so on the first and the last good lap, then only while a stop would still pay, and at the end what is left', () => {
-    expect(heard(3, 0)).toEqual(['stopOrNext 1', 'stopNow 2', 'tyresDone 3']);
+    expect(heard(3, 0)).toEqual(['stopEarly 1', 'stopNow 2', 'tyresDone 3']);
     expect(heard(5, 0)).toEqual(['stopOrNext 2', 'stopNow 3', 'tyresGoing 4', 'tyresDone 5']);
     expect(heard(10, 0)).toEqual(['goodLap 4', 'stopNow 6', 'tyresGoing 7', 'tyresGoing 8', 'tyresDone 10']);
   });
 
   it('has nothing more to say once the stop is made', () => {
-    expect(heard(3, 1)).toEqual(['stopOrNext 1']);
+    expect(heard(3, 1)).toEqual(['stopEarly 1']);
     expect(heard(5, 3)).toEqual(['stopOrNext 2', 'stopNow 3']);
     expect(heard(10, 5)).toEqual(['goodLap 4']);
   });
@@ -251,7 +278,7 @@ describe('the pit wall', () => {
     put(s, 0, 0.5);
     expect(radio(s, null)).toBeNull();
     s.cars[0].boxing = false;
-    expect(radio(s, null)?.say).toBe('stopOrNext');
+    expect(radio(s, null)?.say).toBe('stopEarly');
   });
 
   it('tells of the rival coming in, and of whom the stops have got the player past', () => {

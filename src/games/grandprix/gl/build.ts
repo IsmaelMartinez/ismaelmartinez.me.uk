@@ -5,6 +5,14 @@ import { CORNER, packed, settled } from './slim';
 
 export type V3 = [number, number, number];
 
+/** The light of the tubes in the garages, as a shader has it. */
+export const LAMPLIGHT = 'vec3(1.00, 0.94, 0.82)';
+/**
+ * The finish of what stands under lamps: a metalness of 4 and more is paint or stone, of 8 and more bare metal, and what is
+ * over that is the light on it, up to 1.9. `materials.ts` takes it apart again.
+ */
+export const underLamps = (metal: number, light: number): number => (metal > 0.35 ? 8 : 4) + 0.1 + Math.min(1.9, Math.max(0, light));
+
 /** A growing list of quads with whatever attributes their material reads. */
 export class Soup {
   /** The corners one after another, four to a quad, as `packed` reads them. */
@@ -13,6 +21,8 @@ export class Soup {
   /** Quads that are to be judged by the size of the thing they are part of: a wall of tyres is seen long after one tread of it is not. */
   whole = 0;
   private parts = new Map<number, number>();
+  /** While it is set, whatever goes in stands under a roof: how much lamplight falls on a place that faces a way. The finish carries it (`underLamps`). */
+  lamp: ((x: number, y: number, z: number, nx: number, ny: number, nz: number) => number) | null = null;
 
   /** Corners in order round the quad. Normals follow the winding unless given. */
   quad(a: V3, b: V3, c: V3, d: V3, color: V3 = [1, 1, 1], rough = 0.9, metal = 0, uv?: number[], normals?: [V3, V3, V3, V3]): void {
@@ -54,7 +64,7 @@ export class Soup {
       list[o + 9] = color[1];
       list[o + 10] = color[2];
       list[o + 11] = rough;
-      list[o + 12] = metal;
+      list[o + 12] = this.lamp && metal < 1.5 ? underLamps(metal, this.lamp(p[0], p[1], p[2], list[o + 3], list[o + 4], list[o + 5])) : metal;
     }
   }
 

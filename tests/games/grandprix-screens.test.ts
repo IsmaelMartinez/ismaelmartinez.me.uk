@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
 import { field, grid, hub, options, cars, howTo, ask, lost, seasonEnd, type Row } from '../../src/games/grandprix/screens';
+import { ENGINE_CREDIT } from '../../src/games/grandprix/engines';
+import { MUSIC_CREDIT } from '../../src/games/grandprix/soundtrack';
 import { STRINGS } from '../../src/games/grandprix/strings';
 import { newCareer, standings } from '../../src/games/grandprix/season';
 import { loadSettings } from '../../src/games/grandprix/records';
@@ -47,5 +49,14 @@ describe('the screens of the Grand Prix', () => {
       found[0].click();
     }
     expect(left).toBe(all.length);
+  });
+
+  it('credits the recordings where they are heard, in every language', () => {
+    for (const words of Object.values(STRINGS)) {
+      const el = howTo(words, 'keys', go).querySelector('.gp-credits')!;
+      const links = [...el.querySelectorAll('a')].map(q => q.getAttribute('href'));
+      expect(links).toEqual(expect.arrayContaining([ENGINE_CREDIT.source, ENGINE_CREDIT.licence]));
+      for (const owed of [MUSIC_CREDIT.text, ENGINE_CREDIT.text, ENGINE_CREDIT.free, words.engineCut]) expect(el.textContent).toContain(owed);
+    }
   });
 });

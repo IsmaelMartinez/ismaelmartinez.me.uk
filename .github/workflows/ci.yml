@@ -53,19 +53,19 @@ jobs:
         run: npm run check-links
 
   # The test suite, sharded across runners. A hosted runner gives Vitest three
-  # worker processes and the CALCIO '90 sweeps are several times that much
-  # work, so on one runner the suite is a quarter of an hour whatever order the
-  # files run in: it is compute-bound rather than waiting on anything. Vitest
-  # shards by file, so this is only worth having alongside the split of those
-  # sweeps into a file each.
+  # worker processes and the CALCIO '90 sweeps are many times that much work, so
+  # the suite is compute-bound rather than waiting on anything. Which shard gets
+  # which file, and in what order, is tests/balance.ts: Vitest's own split goes
+  # by file name and once put the slowest files together. A file cannot be
+  # divided, so past five shards the longest one sets the time.
   test:
     runs-on: ubuntu-latest
     strategy:
-      # A red shard should not cancel the others: which shard went red is a
-      # third of the diagnosis.
+      # A red shard should not cancel the others: which shard went red is
+      # part of the diagnosis.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,7 +97,7 @@ jobs:
       - name: Run tests
         env:
           SHARD: ${{ matrix.shard }}
-        run: npx vitest run --shard="$SHARD/3"
+        run: npx vitest run --shard="$SHARD/5"
 
   # The single required status check, kept under that name so the branch
   # protection rule still points at something. It exists only to go red when a

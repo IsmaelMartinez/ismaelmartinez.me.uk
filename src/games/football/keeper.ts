@@ -51,7 +51,7 @@
  * out at each constant.
  */
 import { clamp } from '../engine/math';
-import { CENTRE_X, GOAL_HALF, GOAL_HEIGHT, PITCH_L, SIX_DEPTH } from './pitch';
+import { hypot, CENTRE_X, GOAL_HALF, GOAL_HEIGHT, PITCH_L, SIX_DEPTH } from './pitch';
 
 /** Walking pace along the line while the ball is live. */
 export const KEEPER_WALK = 120;
@@ -337,7 +337,7 @@ export function narrowAngleX(
   let bd = 0;
   for (const post of [CENTRE_X - GOAL_HALF, CENTRE_X + GOAL_HALF]) {
     const dx = post - ballX;
-    const len = Math.hypot(dx, ballDepth) || 1;
+    const len = hypot(dx, ballDepth) || 1;
     bx += dx / len;
     bd += -ballDepth / len;
   }
@@ -449,7 +449,7 @@ export function trackTarget(trackX: number, meetX: number | null, ballZ: number)
 export function squareness(ballX: number, depth: number): number {
   const wide = Math.max(0, Math.abs(ballX - CENTRE_X) - GOAL_HALF);
   if (wide <= 0) return 1;
-  return depth / Math.hypot(wide, depth);
+  return depth / hypot(wide, depth);
 }
 
 /**
@@ -506,15 +506,15 @@ export function approachGap(opts: {
 }): number {
   const dx = opts.keeperX - opts.ballX;
   const dy = opts.keeperY - opts.ballY;
-  const speed = Math.hypot(opts.vx, opts.vy);
-  const here = Math.hypot(dx, dy);
+  const speed = hypot(opts.vx, opts.vy);
+  const here = hypot(dx, dy);
   if (speed < 1e-6) return here;
   // Backwards along the flight: where the ball has come from.
   const ux = -opts.vx / speed;
   const uy = -opts.vy / speed;
   const t = dx * ux + dy * uy;
   if (t <= 0) return here;
-  if (t >= opts.back) return Math.hypot(dx - opts.back * ux, dy - opts.back * uy);
+  if (t >= opts.back) return hypot(dx - opts.back * ux, dy - opts.back * uy);
   return Math.abs(dx * uy - dy * ux);
 }
 
@@ -821,7 +821,7 @@ export function parryVelocity(
   // away from the goal line behind the keeper.
   const lateral = side * 0.75;
   const forward = Math.max(0.35, 1 - Math.abs(lateral));
-  const len = Math.hypot(lateral, forward);
+  const len = hypot(lateral, forward);
   return {
     vx: (lateral / len) * out,
     vy: ((forward * dir) / len) * out

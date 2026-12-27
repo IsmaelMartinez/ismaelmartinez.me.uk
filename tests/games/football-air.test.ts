@@ -190,7 +190,7 @@ describe('a cross into the CPU box is contested (#308)', () => {
 /**
  * The bound the issue is actually judged on.
  *
- * `football-exploits.test.ts` and `football-wing-sweep.ts` both gate the wing
+ * `football-goal-mix.test.ts` and `football-wing-sweep.ts` both gate the wing
  * routine, and both do it on the aim `winger` ships with (`away`). The near
  * aim — the post the man heading it is stood beside — is the one that cleared
  * the ceiling, and no suite swept the aim axis, which is why it survived a

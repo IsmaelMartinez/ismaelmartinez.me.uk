@@ -28,7 +28,8 @@ import {
   inGoalMouth,
   inPenaltyBox,
   inSixYardBox,
-  outOfPlay
+  outOfPlay,
+  hypot
 } from '../../src/games/football/pitch';
 import { seededRandom } from './seeded-random';
 
@@ -223,5 +224,32 @@ describe('cameraFor', () => {
       moved = cameraFor(moved, { x: centre.x + 80, y: centre.y, vx: 0, vy: 0 }, DT);
     }
     expect(moved.x).toBeGreaterThan(cam.x);
+  });
+});
+
+describe('hypot', () => {
+  // Exact equality throughout: one bit is enough to move every seeded match.
+  const rng = seededRandom(20261227);
+  const signed = (scale: number) => (rng() * 2 - 1) * scale;
+
+  it('is Math.hypot to the last bit, over the pitch and far outside it', () => {
+    const edge = [0, -0, 1, -1, 3, -4, 0.1, -0.3, 1e-300, 1e-12, 1e12, -1e300];
+    const pairs = edge.flatMap((x) => edge.map((y) => [x, y]));
+    for (let i = 0; i < 50_000; i++) {
+      pairs.push([signed(1000), signed(1000)]);
+      pairs.push([signed(10 ** (rng() * 40 - 20)), signed(10 ** (rng() * 40 - 20))]);
+    }
+    const wrong = pairs.filter(([x, y]) => !Object.is(hypot(x, y), Math.hypot(x, y)));
+    expect(wrong).toEqual([]);
+  });
+
+  it('is not what a plain square root gives, so that must not replace it', () => {
+    let differs = 0;
+    for (let i = 0; i < 10_000; i++) {
+      const x = signed(1000);
+      const y = signed(1000);
+      if (Math.sqrt(x * x + y * y) !== hypot(x, y)) differs++;
+    }
+    expect(differs).toBeGreaterThan(1000);
   });
 });

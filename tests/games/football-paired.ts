@@ -75,7 +75,7 @@ export interface Tail {
   /**
    * Goals the contender took out of the air — off a cross, a header or a
    * volley, and never one walked over the line. The definition is
-   * `football-exploits.test.ts`'s `goalMix`, in one place so that a rate
+   * `football-goal-mix.test.ts`'s `goalMix`, in one place so that a rate
    * measured over the scan and a rate measured over the catalogue are the same
    * quantity.
    */

@@ -12,6 +12,13 @@
 import type { Policy, PolicyName } from './football-policies';
 import { POLICIES } from './football-policies';
 import { playMatch } from './football-paired';
+import {
+  createShootout,
+  tickShootout,
+  SHOOTOUT_ZONES,
+  type ShootoutState
+} from '../../src/games/football/shootout';
+import { seededRandom } from './seeded-random';
 import { expect } from 'vitest';
 
 /** Matches per cell. The specification asks for at least 300. */
@@ -162,4 +169,27 @@ export function ladderOnTarget(cells: Cell[]): number {
 export function band(value: number, lo: number, hi: number, what: string): void {
   expect(value, `${what} = ${value.toFixed(3)}`).toBeGreaterThanOrEqual(lo);
   expect(value, `${what} = ${value.toFixed(3)}`).toBeLessThanOrEqual(hi);
+}
+
+const STICK = [-0.8, -0.4, 0, 0.4, 0.8];
+
+/**
+ * A whole shootout under a player who picks a zone per kick and lets the window
+ * close on its own — which on the CPU's kicks is exactly 7.5's "player who
+ * always dives".
+ */
+export function playShootout(seed: number, difficulty: number): ShootoutState {
+  const s = createShootout({ rng: seededRandom(seed), difficulty });
+  const pick = seededRandom(seed * 31 + 17);
+  let seen = -1;
+  let zone = 2;
+  let guard = 0;
+  while (!s.over && guard++ < 40000) {
+    if (s.kicks.length !== seen) {
+      seen = s.kicks.length;
+      zone = Math.floor(pick() * SHOOTOUT_ZONES);
+    }
+    tickShootout(s, 0.25, { x: STICK[zone], y: 0, a: false });
+  }
+  return s;
 }

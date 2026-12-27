@@ -56,10 +56,10 @@ interface FlankSweep {
  * Named for the flank rather than plainly, because this is the third place in
  * the football suites to state the same anti-goal and the three are not
  * interchangeable. The **odds** are deliberately one number everywhere — 7.2
- * makes one claim about the game — and `football-exploits.test.ts` owns it; if
+ * makes one claim about the game — and `football-goal-mix.test.ts` owns it; if
  * this and that ever disagree, that file is right. The **budget** is a property
  * of the sample and differs at each site: 9 over `football-balance.test.ts`'s
- * 4,800 pooled matches, 10 over `football-exploits.test.ts`'s 6,000, and 6 over
+ * 4,800 pooled matches, 10 over `football-goal-mix.test.ts`'s 6,000, and 6 over
  * a flank's 1,920. Reading a plain `DOUBLE_FIGURE_BUDGET` at a call site and
  * assuming it is the one next door is exactly the confusion the prefix removes.
  * The arithmetic behind this one is at `flankTail`.
@@ -178,7 +178,7 @@ export function stationsOutPointingAHuman(wing: -1 | 1): string[] {
  *
  * Issue #273's finding 4: 7.2's double-figure cap is measured in two places and
  * both of them ask a catalogue rather than a grid. `football-balance.test.ts`
- * pools four named policies; `football-exploits.test.ts` pools a five-entry
+ * pools four named policies; `football-goal-mix.test.ts` pools a five-entry
  * `MIXED` whose only wing members are the two hard-coded `WING_REPS`. The audit
  * that filed the issue found four offending stations at 1 in 150 matches apiece
  * and **not one of them was a catalogued policy** — worse, two of the four carry
@@ -214,7 +214,7 @@ export function flankTail(wing: -1 | 1): Tail {
  * difficulty rung.
  *
  * Stated here rather than imported for the reason `FLANK_DOUBLE_FIGURE_ODDS`
- * gives above: `football-exploits.test.ts` owns this row, it is one claim about
+ * gives above: `football-goal-mix.test.ts` owns this row, it is one claim about
  * the game rather than one per suite, and if the two ever disagree that file is
  * right. What it is and why it is 7.2's goals-a-match row with six tenths on
  * top, including the measurement showing that the only lever that moves it is a
@@ -233,7 +233,7 @@ export const FLANK_AIR_CEILING = [4.0, 3.6, 3.4, 3.0];
  * under at every other rung. Deep-scanning thirty stations costs matches, and
  * spending them on three rungs that are a goal and a half clear buys nothing
  * this flank can fail on. The other three rungs are still gated, on the
- * catalogue, by `football-exploits.test.ts`; what they are not is gated on the
+ * catalogue, by `football-goal-mix.test.ts`; what they are not is gated on the
  * grid, and that is a budget decision rather than a claim that they cannot move.
  */
 export const AIR_RUNG = 0;
@@ -281,7 +281,7 @@ export const AIR_FINALISTS = 3;
  * Matches per nominated station in the confirm, and the seed the confirm starts
  * from.
  *
- * 300 is `football-exploits.test.ts`'s own depth for this same claim, and at the
+ * 300 is `football-goal-mix.test.ts`'s own depth for this same claim, and at the
  * block spread above it puts a standard deviation of 0.13 on the rate, so the
  * hottest station either flank has sits six tenths of a goal under the ceiling,
  * which is four and a half of them. That is the split the keeper rig's census
@@ -310,7 +310,7 @@ export interface AirVerdict {
  * 7.4's air-goals ceiling, measured against the station this flank's own scan
  * picked out (issue #273, finding 4, the half PR #313 left open).
  *
- * The cap had one home, `football-exploits.test.ts`, where it is read off the
+ * The cap had one home, `football-goal-mix.test.ts`, where it is read off the
  * two stations in `WING_REPS`. Those two are good stations, and the scan here
  * re-elects the left one, but "a human pinned the strongest station he could
  * find in 2026-08" is a claim with a shelf life: it was false the last time it

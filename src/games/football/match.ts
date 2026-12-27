@@ -11,6 +11,7 @@
  */
 import { clamp } from '../engine/math';
 import {
+  hypot,
   PITCH_W,
   PITCH_L,
   CENTRE_X,
@@ -990,7 +991,7 @@ function strikeRush(
   const pressed = 1 - clamp((nearest - CAPTURE_R) / (STRIKE_PRESSURE_R - CAPTURE_R), 0, 1);
   const dx = targetX - p.x;
   const dy = goalY - p.y;
-  const len = Math.hypot(dx, dy) || 1;
+  const len = hypot(dx, dy) || 1;
   const align = clamp((p.fx * dx + p.fy * dy) / len, 0, 1);
   const pace = clamp(p.speed / HUMAN_SPEED, 0, 1);
   const range = clamp(len / SHOOT_RANGE, 0, 1);
@@ -1096,7 +1097,7 @@ export function shoot(
   p.strike = STRIKE_RECOVER_MIN + (STRIKE_RECOVER_MAX - STRIKE_RECOVER_MIN) * clamp(rush / RUSH_MAX, 0, 1);
   const dx = targetX - p.x;
   const dy = goalY - p.y;
-  const len = Math.hypot(dx, dy) || 1;
+  const len = hypot(dx, dy) || 1;
   const speed = header ? HEADER_SPEED : SHOT_SPEED_BASE + SHOT_SPEED_CHARGE * clamp(power, 0, 1);
   p.fx = dx / len;
   p.fy = dy / len;
@@ -1135,7 +1136,7 @@ function clearUpfield(m: MatchState, side: Side, power: number, aim: number): vo
   // reset that empties your own half every time, which is a large part of what
   // made hammering the button a defensive strategy as well as an attacking one.
   const lateral = clamp(clamp(aim, -1, 1) * 0.6 + signed(m) * CLEAR_SCATTER * (rush / RUSH_MAX), -1, 1);
-  const len = Math.hypot(lateral, 1);
+  const len = hypot(lateral, 1);
   const speed = CLEAR_SPEED_BASE + CLEAR_SPEED_CHARGE * clamp(power, 0, 1);
   p.fx = lateral / len;
   p.fy = (dir as number) / len;
@@ -1173,7 +1174,7 @@ function passAssist(
   aimY: number
 ): number {
   const p = m.players[side][idx];
-  const len = Math.hypot(aimX, aimY);
+  const len = hypot(aimX, aimY);
   if (len < 0.2) return -1;
   const ax = aimX / len;
   const ay = aimY / len;
@@ -1185,7 +1186,7 @@ function passAssist(
     const mate = m.players[side][i];
     const dx = mate.x - p.x;
     const dy = mate.y - p.y;
-    const d = Math.hypot(dx, dy);
+    const d = hypot(dx, dy);
     if (d < 20 || d > 220) continue;
     if ((dx * ax + dy * ay) / d < cone) continue;
     let marker = Infinity;
@@ -1228,7 +1229,7 @@ function groundPass(m: MatchState, side: Side, aimX: number, aimY: number, power
     dx = t.x - p.x + t.fx * t.speed * flight + signed(m) * 5 * scale;
     dy = t.y - p.y + t.fy * t.speed * flight + signed(m) * 5 * scale;
   }
-  const len = Math.hypot(dx, dy) || 1;
+  const len = hypot(dx, dy) || 1;
   p.fx = dx / len;
   p.fy = dy / len;
   kick(m, (dx / len) * speed, (dy / len) * speed, 0, 'pass');
@@ -1271,7 +1272,7 @@ function loftRange(m: MatchState, side: Side, idx: number, ax: number, ay: numbe
     const mate = m.players[side][i];
     const dx = mate.x - p.x;
     const dy = mate.y - p.y;
-    const d = Math.hypot(dx, dy);
+    const d = hypot(dx, dy);
     if (d < 34 || d > 200) continue;
     if ((dx * ax + dy * ay) / d < cone) continue;
     // The nearest man on the line is the man the ball is for; a ball weighted
@@ -1304,11 +1305,11 @@ function loftedPass(m: MatchState, side: Side, aimX: number, aimY: number, power
   const p = playerAt(m, owner);
   let dx = aimX;
   let dy = aimY;
-  if (Math.hypot(dx, dy) < 0.2) {
+  if (hypot(dx, dy) < 0.2) {
     dx = p.fx;
     dy = p.fy;
   }
-  const len = Math.hypot(dx, dy) || 1;
+  const len = hypot(dx, dy) || 1;
   p.fx = dx / len;
   p.fy = dy / len;
   const range = loftRange(m, side, owner.idx, dx / len, dy / len);
@@ -1382,7 +1383,7 @@ function crossTo(m: MatchState, side: Side, target: { x: number; y: number }): v
   // the marker at heading height and a runner meets it.
   const dx = target.x - p.x + signed(m) * 8;
   const dy = target.y - p.y + signed(m) * 8;
-  const len = Math.hypot(dx, dy) || 1;
+  const len = hypot(dx, dy) || 1;
   const w = loftWeight(len);
   p.fx = dx / len;
   p.fy = dy / len;
@@ -1480,7 +1481,7 @@ function armKeeper(m: MatchState, kickingSide: Side, strike: ContactType): void 
   const keeper = m.players[ds][0];
   const dir = attackDir(ds, m.swapped);
   const ball = m.ball;
-  const speed = Math.hypot(ball.vx, ball.vy);
+  const speed = hypot(ball.vx, ball.vy);
   if (speed < 60) return;
   // He does not commit a dive to a ball that is on its way *up*. This is the
   // third place the same idea has had to be written down, and it was the
@@ -1600,7 +1601,7 @@ export function keeperRest(m: MatchState, side: Side): Point {
   // the coverage a keeper clamped to a central band lost against a forward
   // running in off the wing; a keeper who stands on the angle covers that man
   // by construction, because the angle is computed from where the ball is.
-  const slow = Math.hypot(m.ball.vx, m.ball.vy) < 150;
+  const slow = hypot(m.ball.vx, m.ball.vy) < 150;
   if (!m.owner && slow && inPenaltyBox(m.ball.x, m.ball.y, goalY) && m.ball.z < KEEPER_JUMP_Z) {
     return { x: m.ball.x, y: m.ball.y };
   }
@@ -1691,7 +1692,7 @@ function keeperPlane(m: MatchState, side: Side, prevY: number, events: MatchEven
   const lineZ = Math.max(0, m.ball.z + m.ball.vz * lineT - (GRAVITY * lineT * lineT) / 2);
   if (lineZ >= GOAL_HEIGHT) return;
 
-  const speed = Math.hypot(m.ball.vx, m.ball.vy);
+  const speed = hypot(m.ball.vx, m.ball.vy);
   if (speed < 40) return;
   gk.contested = true;
   // How near it passed him, not how far apart two lateral coordinates are:
@@ -1779,7 +1780,7 @@ function keeperPlane(m: MatchState, side: Side, prevY: number, events: MatchEven
 function moveToward(p: PlayerState, tx: number, ty: number, speed: number, dt: number): void {
   const dx = tx - p.x;
   const dy = ty - p.y;
-  const d = Math.hypot(dx, dy);
+  const d = hypot(dx, dy);
   if (d < 1.5) {
     p.speed = 0;
     return;
@@ -1945,7 +1946,7 @@ function humanAction(m: MatchState, input: MatchInput, dt: number): void {
   const cPressed = input.c && !m.prev.c;
   const anyPressed = aPressed || bPressed || cPressed;
 
-  const stick = Math.hypot(input.x, input.y);
+  const stick = hypot(input.x, input.y);
   if (stick > 0.2) {
     m.aimLatchX = input.x / stick;
     m.aimLatchY = input.y / stick;
@@ -2050,7 +2051,7 @@ function stepHumanSide(m: MatchState, input: MatchInput, dt: number): void {
       continue;
     }
     if (idx === m.controlled) {
-      const len = Math.hypot(input.x, input.y);
+      const len = hypot(input.x, input.y);
       if (len > 0.05) {
         const mag = Math.min(1, len);
         const speed = carrySpeed(m, 0, idx, HUMAN_SPEED) * mag;
@@ -2319,7 +2320,7 @@ function knockLoose(m: MatchState, side: Side, idx: number): void {
   const p = m.players[side][idx];
   const dx = p.x - carrier.x;
   const dy = p.y - carrier.y;
-  const len = Math.hypot(dx, dy) || 1;
+  const len = hypot(dx, dy) || 1;
   m.ball.x = carrier.x + (dx / len) * Math.min(len * 0.6, 12);
   m.ball.y = carrier.y + (dy / len) * Math.min(len * 0.6, 12);
   m.ball.z = 0;
@@ -2429,7 +2430,7 @@ function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
 export function slideChance(base: number, carrier: PlayerState, tackler: PlayerState): number {
   const dx = carrier.x - tackler.x;
   const dy = carrier.y - tackler.y;
-  const len = Math.hypot(dx, dy) || 1;
+  const len = hypot(dx, dy) || 1;
   const cos = -(carrier.fx * (dx / len) + carrier.fy * (dy / len));
   const facing = cos > 0.5 ? 1 : cos > -0.17 ? 0.7 : 0.45;
   const speedDiff = clamp((carrier.speed - tackler.speed) / HUMAN_SPEED, 0, 0.4);
@@ -2442,7 +2443,7 @@ export function slideChance(base: number, carrier: PlayerState, tackler: PlayerS
 function tryCapture(m: MatchState): void {
   if (m.owner) return;
   if (m.ball.z >= TRAP_Z) return;
-  const speed = Math.hypot(m.ball.vx, m.ball.vy);
+  const speed = hypot(m.ball.vx, m.ball.vy);
   let best: Owner | null = null;
   let bestD = Infinity;
   const loose = speed > CONTROL_MAX ? BLOCK_R : CAPTURE_R;
@@ -2753,7 +2754,7 @@ function keeperDistribution(m: MatchState): void {
   const dir = attackDir(owner.side, m.swapped);
   const p = playerAt(m, owner);
   const lateral = (m.rng() - 0.5) * 1.1;
-  const len = Math.hypot(lateral, 1);
+  const len = hypot(lateral, 1);
   p.fx = lateral / len;
   p.fy = (dir as number) / len;
   kick(m, (lateral / len) * GOAL_KICK_SPEED, ((dir as number) / len) * GOAL_KICK_SPEED, GOAL_KICK_LIFT, 'clear');

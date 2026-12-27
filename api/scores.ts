@@ -198,7 +198,14 @@ const BLOB_CACHE_SECONDS = 60;
  *
  * Exported for the tests, which share one module between cases.
  */
-export const written = new Map<string, LoadedBoard & { until: number }>();
+export const written = new Map<string, LoadedBoard & { until: number; order: number }>();
+
+/**
+ * Numbers each attempt as it starts, which is the order boards were written
+ * in: a write only lands on a board it has read, so it started after the one
+ * it builds on had landed. Answers can come back in any order.
+ */
+let attempts = 0;
 
 /** Twice the time the CDN may hold a copy; after that a read is good enough. */
 const REMEMBER_MS = 2 * BLOB_CACHE_SECONDS * 1000;
@@ -512,7 +519,7 @@ async function chart(
 ): Promise<Response> {
   for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
     if (attempt > 0) await pause(RETRY_BACKOFF_MS * attempt);
-    const remembered = written.get(game);
+    const order = ++attempts;
     const loaded = recall(game) ?? (await readBoard(game, true));
     const finalAttempt = attempt === WRITE_ATTEMPTS - 1;
 
@@ -582,11 +589,9 @@ async function chart(
          */
         ...(loaded ? { ifMatch: loaded.etag } : {})
       });
-      // An answer slower than a turn can arrive after a later write has been
-      // remembered. That one built on this one, so it is the newer board.
-      const latest = written.get(game);
-      if (!latest || latest === remembered) {
-        written.set(game, { board: next, etag, until: Date.now() + REMEMBER_MS });
+      // An answer slower than a turn may find a later write remembered already.
+      if ((written.get(game)?.order ?? 0) < order) {
+        written.set(game, { board: next, etag, until: Date.now() + REMEMBER_MS, order });
       }
     } catch (error) {
       if (!(error instanceof BlobPreconditionFailedError)) throw error;

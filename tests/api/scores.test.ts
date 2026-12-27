@@ -703,8 +703,10 @@ describe('POST while the CDN still holds the old board', () => {
     expect(responses.map(r => r.status)).toEqual([200, 200, 200]);
   });
 
-  it('does not let a late answer put an older board back in memory', async () => {
-    blob.state.lag = [3000];
+  // The first answer comes after the second write has begun: in one case after
+  // its answer too, in the other before it.
+  it.each([[[3000]], [[3000, 1500]]])('remembers the newer board when answers come late: %j', async lag => {
+    blob.state.lag = [...lag];
     const late = POST(postRequest(submission({ score: 500, nonce: 'late' })));
     const overtakes = POST(postRequest(submission({ score: 700, nonce: 'overtakes' })));
     // The CDN lets go of its copy while the second is waiting its turn.

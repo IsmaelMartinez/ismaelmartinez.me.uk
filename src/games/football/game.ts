@@ -21,6 +21,7 @@ import {
   seededRng,
   wireSoundToggles,
   mountCabinet,
+  isExpanded,
   listenUntilSwap
 } from '../engine';
 import { BASE_TEMPO, FINAL_TEMPO, FOOTBALL_MUSIC, MATCH_THEMES, SEMI_TEMPO, type Scene } from './music';
@@ -258,7 +259,8 @@ export function initFootballGame(): void {
     const availW = box ? box.clientWidth : FB_W;
     // Height is never the binding constraint at 320:224 inside a column
     // layout, but a landscape phone is exactly where it would be.
-    const availH = Math.max(FB_H, window.innerHeight - reserve());
+    // Opened to the whole screen, the box has a height of its own.
+    const availH = box && isExpanded(canvas) ? box.clientHeight : Math.max(FB_H, window.innerHeight - reserve());
     const dpr = window.devicePixelRatio || 1;
     const next = integerScale(availW, availH, dpr);
     // The ratio is part of the answer, not just the scale: the same whole

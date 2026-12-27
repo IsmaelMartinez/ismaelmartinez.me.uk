@@ -275,8 +275,14 @@ const t = useTranslations(lang);
 
   .overlay-content {
     width: 62%;
+    max-width: 26rem;
     margin-left: 0;
     padding: var(--space-lg) var(--space-md);
+  }
+
+  /* Opened to the whole screen there is room to spare, and it stands in the middle. */
+  .game-container:global(.is-full) .overlay-content {
+    width: auto;
   }
 
   .overlay-content h2 {

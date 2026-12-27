@@ -1,5 +1,6 @@
 export { createGameLoop } from './loop';
 export { mountCabinet } from './mount';
+export { isExpanded } from './fullscreen';
 export type { Cabinet } from './mount';
 export { createConfirmPrompt } from './confirm';
 export type { ConfirmPrompt, ConfirmPromptOptions } from './confirm';

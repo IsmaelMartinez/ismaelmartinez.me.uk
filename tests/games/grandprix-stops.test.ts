@@ -77,11 +77,12 @@ describe('stops on the screens', () => {
     const set: Settings = { ...DEFAULTS, laps: 3 };
     expect(open(set).el.textContent).toContain('Lap 1 or 2');
     expect(open({ ...set, laps: 10 }).el.textContent).toContain('Lap 4 to 6');
-    const off = open({ ...set, seasonToll: 'none' }).el;
+    const none: Settings = { ...set, seasonToll: 'none' };
+    const off = open(none).el;
     expect(off.textContent).not.toContain(T.pitPlan + 'Lap');
     expect(off.textContent).not.toContain(T.newStops);
     press(off, T.skip);
-    expect(set.knowsStops).toBe(false);
+    expect(none.knowsStops).toBe(false);
   });
 });
 

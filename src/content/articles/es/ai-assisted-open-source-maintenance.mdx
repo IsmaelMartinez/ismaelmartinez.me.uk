@@ -1,71 +1,76 @@
 ---
 title: "Código abierto asistido por IA: qué cambia y qué no"
-description: "Cómo las herramientas de IA encajan en el mantenimiento de un proyecto de código abierto de 7 años: qué acelera, qué no puede reemplazar y por qué existe el archivo CLAUDE.md."
-publishedDate: 2026-03-03
+description: "Cómo las herramientas de IA encajan en el mantenimiento de un proyecto de código abierto de 8 años: el flujo de trabajo del día a día, qué acelera, qué no puede reemplazar y por qué existe el archivo AGENTS.md."
+publishedDate: 2026-12-27
 tags: ["IA", "Código Abierto", "Desarrollo de Software", "Teams for Linux"]
-draft: true
+draft: false
 ---
 
-## Siete años y aún creciendo
+## Ocho años y aún creciendo
 
-teams-for-linux empezó en 2018. Microsoft no tenía un cliente para Linux y la aplicación web ni siquiera enviaba notificaciones, lo que la hacía bastante inútil como aplicación de chat, así que resucité un wrapper Electron para cubrir una necesidad propia. No esperaba mucho más allá de eso, pero la comunidad me empujó a mantenerlo. Ahora roza las 5.000 estrellas, 365 forks y más de 100 personas que han hecho un commit.
+teams-for-linux empezó en 2018. Microsoft no tenía un cliente para Linux y la aplicación web ni siquiera enviaba notificaciones, lo que la hacía bastante inútil como aplicación de chat, así que resucité un wrapper Electron para cubrir una necesidad propia. No esperaba mucho más allá de eso, pero la comunidad me empujó a mantenerlo. Ahora supera las 5.000 estrellas y los 400 forks, con más de 100 personas que han hecho un commit.
 
-Ese número de contribuidores aún me sorprende. Personas con las que nunca he hablado aparecen con una corrección, un informe de error o un PR para añadir nuevas funcionalidades. De vez en cuando llega una donación de alguien que no sabía que lo usaba, que siempre es bienvenida. Siete años después, el código abierto sigue funcionando así, y lo poco que ha cambiado la IA es que algunas de esas contribuciones vienen hechas con la ayuda de IA, y en eso hay gente que la usa mejor que otros, porque todos estamos aprendiendo.
+Ese número de contribuidores aún me sorprende. Personas con las que nunca he hablado aparecen con una corrección, un informe de error o un PR para añadir nuevas funcionalidades. De vez en cuando llega una donación de alguien que no sabía que lo usaba, que siempre es bienvenida. Ocho años después, el código abierto sigue funcionando así. La diferencia es que algunas de esas contribuciones ahora vienen hechas con ayuda de la IA, y hay quien la usa mejor que otros, pero todos estamos aprendiendo.
 
-Lo que la IA ha cambiado es si una sola persona puede mantener el ritmo de un proyecto de este tamaño. Adoptarla no fue la historia de origen. El código, la arquitectura y las decisiones son anteriores a las herramientas en años. Gracias a la IA puedo mejorar el soporte y la calidad de este producto mientras la demanda aumenta. El resto de este artículo muestra cómo se ve eso en la práctica: qué acelera, qué no puede tocar y otros detalles, como por qué hay un archivo CLAUDE.md en el repositorio. Son una serie de artículos: este trata el porqué, y [el siguiente](/es/articles/ai-assisted-open-source-workflow) es el cómo del día a día.
+Con mi trabajo pasa lo mismo: la mayor parte del código nuevo del proyecto se escribe ahora con IA, y yo lo reviso. La arquitectura y las decisiones son años anteriores a las herramientas, pero lo que la IA ha cambiado es si una sola persona puede seguir el ritmo de un proyecto de este tamaño mientras la demanda no para de crecer.
 
-## Qué es realmente CLAUDE.md
+## Qué es realmente AGENTS.md
 
-Vamos a empezar con el elefante de la sala. Más de uno me ha reprochado tener un archivo CLAUDE.md en el repositorio. Algunos asumen que significa que el proyecto está escrito por IA, vibe coded y poco más. Eso es un malentendido de lo que hace el archivo.
+Vamos a empezar con el elefante en la habitación. Más de uno me ha reprochado tener un archivo AGENTS.md (\*) en el repositorio. Algunos asumen que significa que el proyecto es vibe coding y poco más. La IA sí escribe código aquí, pero el archivo no va de eso.
 
-CLAUDE.md es un archivo de configuración, parecido a `.editorconfig` o `tsconfig.json`. Le dice a la herramienta de IA cómo comportarse en este código específico. Documenta decisiones arquitectónicas, cómo están estructuradas las cosas, cómo me gusta trabajar con el código, requisitos y otras cosas que se rompen una y otra vez. Básicamente, lo que normalmente tengo en mi cabeza y esas cosas que por un motivo u otro son así.  
+AGENTS.md es un archivo de configuración, parecido a `.editorconfig` o `tsconfig.json`. Le dice a la herramienta de IA cómo comportarse en este código específico: decisiones arquitectónicas, cómo están estructuradas las cosas, cómo me gusta trabajar con el código y otras cosas que se rompen una y otra vez. Básicamente, lo que normalmente tengo en mi cabeza y esas cosas que por un motivo u otro son así. Cada código tiene reglas no escritas. AGENTS.md las pone por escrito, para que la IA las siga en lugar de inventarse otras nuevas.
 
-El archivo codifica conocimiento específico del proyecto para que la herramienta de IA respete los patrones existentes en lugar de inventar nuevos. Cada código tiene reglas no escritas. CLAUDE.md las hace explícitas. En sí, no es una señal de autoría por IA. Es una señal de disciplina con la IA. 
+Por sí solo, sin embargo, no basta. El proyecto tiene varios niveles de documentación:
 
-Una vez tocado este punto, vamos a mirar dónde uso la IA para acelerar el mantenimiento de este proyecto. 
+- **Documentos técnicos**, como los ADRs para las decisiones arquitectónicas. Me ayudan a no olvidar por qué elegí esta librería en vez de aquella, o qué probamos que no funcionó.
+- **Documentos para el contribuidor**, el clásico CONTRIBUTING.md, sin la paja técnica que ya vive en los ADRs.
+- **Documentos de investigación y planes de implementación**, para el trabajo que necesita más de una sesión. Estos no duran, como verás más abajo.
+- **Documentos para los usuarios**. No quiero que la gente pierda el tiempo abriendo issues cuando hay una opción de configuración que resuelve su problema.
 
-## Qué acelera realmente la IA
+Es la parte de la que menos se habla y de la que más depende la IA. Que sean concisos y centrados en lo actual, para no liarte tú ni liar a la IA.
 
-Las tareas que la IA maneja bien son las que de otro modo me agotarían como mantenedor en solitario.
+## Yo decido, la IA ejecuta, yo reviso
 
-La implementación de funcionalidades bien entendidas es lo más obvio. Una vez que he decidido qué construir y cómo debería funcionar, la programación en sí (la traducción mecánica de intención a código) va más rápido con asistencia de IA. El código repetitivo, el andamiaje de los tests y las actualizaciones de documentación caen en la misma categoría. Son trabajo necesario, pero no requieren criterio creativo.
+Ese es todo el flujo de trabajo, y no ha cambiado en meses de iteración. Lo que sigue evolucionando es el detalle.
 
-Las actualizaciones de dependencias y los parches de seguridad son donde el ahorro de tiempo realmente se acumula. El ecosistema npm envía avisos varias veces por semana, y atender cada uno a mano puede comerse la mayoría de las horas de un mantenedor.
+Lo primero que hago siempre es investigar. La IA es muy buena buscando y reuniendo información, sobre todo si está bien estructurada (y no, no necesitas un RAG para eso). Todas las issues y peticiones las paso por ella para ver si ya lo hemos resuelto o probado. Analizo en minutos lo que tardaría días, y lo que de otra forma acabaría dejando para luego o resolviendo de memoria. La respuesta también depende menos de si es un lunes por la mañana o un viernes a las diez de la noche.
 
-Explorar APIs poco familiares es otra área donde la IA destaca. La superficie de API de Electron es enorme, Wayland tiene sus propias peculiaridades, y Linux en general siempre te sorprende. Tener una herramienta que puede digerir rápidamente documentación relevante, evaluar soluciones y patrones, reduce significativamente el tiempo de exploración y planificación.
+Si hay un bug de verdad o una funcionalidad que merece la pena, delego las primeras iteraciones en el agente. Describo el problema ("compartir pantalla falla en Wayland con la última actualización de Electron"), investiga el código relevante, el registro de cambios y las issues de upstream, y me trae un informe. Lo corrijo si hace falta y, para lo que no tengo claro, le pido un prototipo desechable.
 
-Me ayuda también a realizar un trabajo de mejor calidad. Gracias a la IA, cuando llega una nueva issue, no solo tengo que depender de mi memoria e intuición. Puedo enviarle a analizar issues antiguos, buscar soluciones anteriores y ganar entendimiento del problema. No depende tanto de si es un lunes por la mañana o un viernes a las 10 de la noche. Básicamente, dar una respuesta mejor y más rápida a quien usa la aplicación, que al fin y al cabo es de lo que se trata.
+Cuando un enfoque parece viable, le pido un plan de acción, lo reviso y abro otra conversación para reducir riesgos y ganar claridad. Solo entonces empieza la implementación. Lo complejo se divide en fases, y pocas veces las implementamos todas: que la IA pueda generarlas sin esfuerzo no significa que las necesites.
 
-Aunque la IA no sirve para todo. Da mucho y muchas veces parece saber más que tú. Pero hay cosas en las que el ser humano todavía controla. Vamos a mirarlas.
+Cuando una funcionalidad recibe luz verde, el flujo es siempre el mismo: una especificación clara que incluye lo que *no* hay que hacer y cómo verificarlo, implementación incremental en trozos revisables y tests escritos en paralelo. Leo cada diff que escribimos la IA o yo. La IA produce buen código casi siempre, pero "casi siempre" no basta cuando tanta gente depende de él. Cuando el trabajo termina, el resultado se convierte en un ADR y la investigación se borra. Git recuerda los callejones sin salida; los documentos de investigación viejos solo confunden a la IA.
+
+Las funcionalidades no son el trabajo más frecuente, sin embargo. Lo son las actualizaciones de dependencias y los parches de seguridad, y ahí es donde el ahorro de tiempo realmente se acumula: el ecosistema npm envía avisos varias veces por semana, y atender cada uno a mano puede comerse la mayoría de las horas de un mantenedor. Las actualizaciones pequeñas se fusionan solas cuando el CI está en verde; las grandes me esperan a mí.
+
+Lo más difícil de todo es seguirle el ritmo a la aplicación web de Teams, que cambia sin previo aviso. Cuando algo se rompe, el agente me ayuda a clasificarlo: ¿es una regresión nuestra o un cambio de upstream? Luego investiga las diferencias en el DOM, en la red o en las respuestas de la API. Algunos cambios se pueden sortear; otros no, y decírselo a los usuarios es cosa mía.
+
+Los controles son sencillos. El CI tiene que estar en verde: el linter, una auditoría de dependencias y los tests unitarios y de extremo a extremo. Y los commits asistidos por IA llevan la etiqueta `Co-authored-by`, para que nadie tenga que adivinarlo.
 
 ## Qué no puede reemplazar la IA
 
 El trabajo difícil de mantener un proyecto de código abierto no es escribir código. Raramente lo fue.
 
-Decidir qué construir y qué no construir requiere entender la dirección del proyecto, las necesidades de la comunidad y las compensaciones de cada adición. La IA no tiene opinión sobre esto. Construirá felizmente lo que le pidas, necesite el proyecto o no.
+Decidir qué construir y qué no construir requiere entender la dirección del proyecto, las necesidades de la comunidad y lo que se gana y se pierde con cada añadido. La IA no tiene opinión sobre esto. Construirá felizmente lo que le pidas, lo necesite el proyecto o no.
 
-La gestión de la comunidad es trabajo completamente humano. Cuando los usuarios empezaron a quejarse de la frecuencia de actualizaciones (la conversación de "calma con las actualizaciones"), eso requería empatía, leer el ambiente y hacer un juicio sobre la cadencia de lanzamientos.
+Luego está la comunidad. Cuando los usuarios empezaron a quejarse de la frecuencia de actualizaciones (la conversación de "calma con las actualizaciones"), hizo falta empatía, leer el ambiente y decidir con criterio la cadencia de lanzamientos.
 
-Las decisiones arquitectónicas están en la misma categoría. Cuándo refactorizar versus cuándo parchear. Dónde trazar los límites de los módulos. Cuánta compatibilidad hacia atrás mantener y cuándo romperla. Estas decisiones dan forma al proyecto durante años y no se pueden delegar a una herramienta que optimiza para la tarea inmediata.
+La arquitectura y los lanzamientos son el mismo tipo de decisión. Cuándo refactorizar en vez de parchear, cuándo romper la compatibilidad hacia atrás, si la corrección de Wayland está lista para publicar o necesita otra semana: son decisiones que dan forma al proyecto durante años y requieren un contexto que ninguna herramienta tiene. A veces es un "feeling" difícil de explicar.
 
-El criterio de lanzamiento es más matizado de lo que parece. ¿Está lista esta versión? ¿Debería acumular más correcciones primero? ¿Es la corrección de Wayland lo suficientemente estable para publicar, o necesita otra semana de pruebas? Estas decisiones requieren contexto al que ninguna herramienta tiene acceso. A veces es un "feeling" difícil de explicar. 
-
-Y luego está decir no a las peticiones de funcionalidades. Eso es quizás la parte más difícil de mantener un proyecto, y es enteramente una habilidad humana. La IA lo intentará todo, todo, todo para ayudar al usuario, pero a veces es mejor decir no que tirarte semanas cavando un túnel sin salida. 
+Y luego está decir no a las peticiones de funcionalidades, quizás la parte más difícil de mantener un proyecto. La IA lo intentará todo, todo, todo para ayudar al usuario, pero a veces es mejor decir no que tirarte semanas cavando un túnel sin salida.
 
 ## La realidad del mantenedor en solitario
 
-teams-for-linux es un proyecto de un solo mantenedor con cientos de miles de usuarios activos diariamente. Esa proporción es el desafío fundamental.
+teams-for-linux es un solo mantenedor y cientos de miles de instalaciones. Esa proporción es todo el desafío. Sin herramientas de IA las cuentas no salen: las issues esperan, los lanzamientos se espacian, los parches de seguridad se quedan en la cola y al final el proyecto o se abandona o se queda años parado. Con ellas puedo seguir el ritmo y mantener el proyecto con un puñado de bugs abiertos, la mayoría a la espera de respuesta de quien los reportó.
 
-Sin herramientas de IA, las matemáticas no cuadran. Responder a los issues lleva más tiempo. Los lanzamientos ocurren con menos frecuencia. Los parches de seguridad se quedan en la cola. Al final, se acumulan y el proyecto o se abandona o los usuarios empiezan a tener que esperar años para ver cambios.
-
-Con herramientas de IA, puedo seguirle el ritmo. Puedo mantener el proyecto con muy pocos bugs abiertos (muchos de ellos dependen de otros frameworks o librerías).
-
-La realidad es que la IA está aquí para quedarse. Para mantenedores de código abierto en solitario, la IA es una herramienta de sostenibilidad, no un atajo. Puede ayudar a redirigir esos proyectos que tienen cientos de issues abiertas, porque a nadie le gusta eso. Ni a los mantenedores ni a los usuarios.
+Para un mantenedor en solitario, la IA es una herramienta de sostenibilidad, no un atajo. Trátala como a cualquier software que crece: construye confianza con datos, hazla más sólida según avanzas y quita lo que deja de ganarse su sitio. Solo que los ciclos van mucho más rápido.
 
 ## Reflexión final
 
-La pregunta interesante no es "¿escribió la IA este código?"
+La pregunta interesante no es "¿escribió la IA este código?". Muchas veces, sí. Es si el proyecto funciona, si se mantiene y si los usuarios están bien atendidos.
 
-Es si el proyecto funciona, si se mantiene y si los usuarios están bien atendidos. Por esas medidas, las herramientas de IA están haciendo exactamente lo que deberían: mantener vivo y receptivo un proyecto útil cuando la alternativa es la decadencia lenta. 
+Este flujo de trabajo no es una plantilla. Es lo que me funciona a mí; el tuyo será distinto. Pero el patrón de fondo es portable: un humano al principio, un humano al final, la herramienta en medio.
 
-En [La trampa de la automatización con IA](/es/articles/the-ai-automation-trap) escribí sobre cómo la IA eliminó la restricción de construir, pero no eliminó la restricción de decidir. Este proyecto es un ejemplo vivo. La IA se encarga de construir. El decidir, el mantener y el preocuparse por los usuarios sigue siendo completamente humano. Y dudo que, de momento, se pueda reemplazar con IA sin perder gran parte de la humanidad que acarrea.
+En [La trampa de la automatización con IA](/es/articles/the-ai-automation-trap) escribí que la IA había abaratado construir, pero no mantener. Me equivoqué a medias. Las tareas rutinarias se abarataron; decidir, no. Preocuparse por los usuarios tampoco, y dudo que, de momento, eso se pueda delegar sin perder gran parte de la humanidad que conlleva.
+
+(\*) Nota: hasta noviembre de 2026 el archivo se llamaba CLAUDE.md, porque era el único que leía Claude Code. Desde septiembre también lee AGENTS.md cuando el repositorio no tiene CLAUDE.md, así que me pasé al nombre que entienden casi todas las demás herramientas.

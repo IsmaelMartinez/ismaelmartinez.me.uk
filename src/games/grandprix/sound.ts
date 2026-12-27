@@ -1,11 +1,12 @@
 /**
- * What a Grand Prix sounds like, synthesised: engines built one firing stroke
- * at a time, tyres, wind, kerbs and the crowd. All of it goes through the
- * effects channel, so the effects toggle silences it live.
+ * What a Grand Prix sounds like: recorded engines (`engines.ts`), and tyres,
+ * wind, kerbs and the crowd synthesised. All of it goes through the effects
+ * channel, so the effects toggle silences it live.
  */
 import type { EffectsBus, GameAudio } from '../engine/audio';
 import { clamp, seededRng } from '../engine/math';
 import { IDLE, REDLINE } from './car';
+import { createBarks, createEngines, turn, type Cylinders, type Engines, type Recording } from './engines';
 import { gapTo } from './track';
 import type { Session } from './race';
 import { TEAMS } from './teams';
@@ -14,10 +15,13 @@ import { TEAMS } from './teams';
 const LOOP_RPM = 9000;
 /** Engines and beds against the one-shots, set by measurement: flat out, the car sits about 5 dB over the tune. */
 const ENGINE = 0.29;
+/** The recorded engines, set to be as loud as the synthesised ones over the same drive. */
+const RECORDED = 1.45;
 const BED = 0.4;
 
 /**
- * One loop of an engine: every cylinder's exhaust pulse, a ringing decay, laid
+ * One loop of a synthesised engine, which stands in until the recordings are
+ * there, or if they never come: every cylinder's exhaust pulse, a ringing decay, laid
  * end to end over whole cycles so the loop closes on itself. The cylinders
  * differ a little from each other and always in the same way, which is what
  * puts the growl under the scream. Pure.
@@ -73,19 +77,31 @@ export interface RaceSound {
 }
 
 interface Voice {
-  source: AudioBufferSourceNode;
+  /** Revs, throttle, and how quickly to get there. */
+  set(rpm: number, load: number, time: number): void;
+  stop(at: number): void;
+  recorded: boolean;
   filter: BiquadFilterNode;
+  body: BiquadFilterNode;
   gain: GainNode;
   pan: StereoPannerNode;
-  cylinders: number;
+  cylinders: Cylinders;
 }
 
-export function createRaceSound(audio: GameAudio): RaceSound {
+export function createRaceSound(audio: GameAudio, load: (url: string) => Promise<ArrayBuffer> = async url => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(String(r.status));
+  return r.arrayBuffer();
+}): RaceSound {
   let bus: EffectsBus | null = null;
   let master: GainNode | null = null;
+  /** The engines have a desk of their own: the limiter that holds the bangs would flatten them. */
+  let motor: GainNode | null = null;
+  let engines: Engines | null = null;
+  let bark: ReturnType<typeof createBarks> | null = null;
   const loops = new Map<number, AudioBuffer>();
   let mine: Voice | null = null;
-  let others: Voice[] = [];
+  const others = new Map<number, Voice>();
   let noise: AudioBuffer | null = null;
   const beds: Record<string, { gain: GainNode; filter: BiquadFilterNode }> = {};
   let hushed = false;
@@ -104,12 +120,17 @@ export function createRaceSound(audio: GameAudio): RaceSound {
     squash.threshold.value = -16;
     squash.ratio.value = 5;
     master.connect(squash).connect(out);
-    for (const c of [8, 10, 12]) {
-      const data = engineLoop(c, ctx.sampleRate, c * 31);
-      const b = ctx.createBuffer(1, data.length, ctx.sampleRate);
-      b.copyToChannel(data, 0);
-      loops.set(c, b);
-    }
+    motor = ctx.createGain();
+    motor.gain.value = 1;
+    const hold = ctx.createDynamicsCompressor();
+    hold.threshold.value = -10;
+    hold.ratio.value = 2.5;
+    hold.attack.value = 0.01;
+    hold.release.value = 0.15;
+    motor.connect(hold).connect(out);
+    bark = createBarks(ctx, motor);
+    engines = createEngines(ctx, load);
+    for (const file of [8, 10, 12, 'barks'] as const) engines.get(file);
     noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const d = noise.getChannelData(0);
     const rng = seededRng(77);
@@ -138,25 +159,57 @@ export function createRaceSound(audio: GameAudio): RaceSound {
     return bus;
   };
 
-  const voice = (cylinders: number): Voice => {
+  const synth = (cylinders: Cylinders, rpm: number, to: AudioNode): Pick<Voice, 'set' | 'stop'> => {
     const { ctx } = bus!;
+    let b = loops.get(cylinders);
+    if (!b) {
+      const data = engineLoop(cylinders, ctx.sampleRate, cylinders * 31);
+      b = ctx.createBuffer(1, data.length, ctx.sampleRate);
+      b.copyToChannel(data, 0);
+      loops.set(cylinders, b);
+    }
     const source = ctx.createBufferSource();
-    source.buffer = loops.get(cylinders)!;
+    source.buffer = b;
     source.loop = true;
+    source.playbackRate.value = rpm / LOOP_RPM;
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    source.connect(level).connect(to);
+    source.start();
+    return {
+      set(revs, gas, time) {
+        source.playbackRate.setTargetAtTime(revs / LOOP_RPM, ctx.currentTime, time);
+        level.gain.setTargetAtTime((ENGINE / RECORDED) * (0.32 + 0.36 * gas + 0.2 * clamp((revs - IDLE) / (REDLINE - IDLE), 0, 1)), ctx.currentTime, 0.02);
+      },
+      stop: at => source.stop(at)
+    };
+  };
+  const voice = (cylinders: Cylinders, rpm: number, own: boolean): Voice => {
+    const { ctx } = bus!;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.Q.value = 0.8;
     const gain = ctx.createGain();
     gain.gain.value = 0;
     const pan = ctx.createStereoPanner();
-    source.connect(filter).connect(gain).connect(pan).connect(master!);
-    source.start();
-    return { source, filter, gain, pan, cylinders };
+    // Sitting in front of it, the engine is heard through the car as well.
+    const body = ctx.createBiquadFilter();
+    body.type = 'lowshelf';
+    body.frequency.value = 320;
+    body.gain.value = 0;
+    filter.connect(body).connect(gain).connect(pan).connect(motor!);
+    const tape = engines!.get(cylinders);
+    return { ...(tape ? turn(ctx, tape, cylinders, rpm, filter, own) : synth(cylinders, rpm, filter)), recorded: Boolean(tape), filter, body, gain, pan, cylinders };
   };
+  /** Faded, not cut, which would click. */
   const drop = (v: Voice): void => {
-    v.source.stop();
-    v.pan.disconnect();
+    const now = bus!.ctx.currentTime;
+    v.gain.gain.cancelScheduledValues(now);
+    v.gain.gain.setTargetAtTime(0, now, 0.02);
+    v.stop(now + 0.15);
   };
+  /** Whether a voice is still the right one: of this engine, and off the tape if there is one by now. */
+  const fits = (v: Voice, cylinders: Cylinders): boolean => v.cylinders === cylinders && (v.recorded || !engines!.get(cylinders));
   const to = (p: AudioParam, v: number, time = 0.03): void => {
     p.setTargetAtTime(v, bus!.ctx.currentTime, time);
   };
@@ -201,22 +254,30 @@ export function createRaceSound(audio: GameAudio): RaceSound {
       const me = s.cars[s.player];
       clock += dt;
       const cyl = TEAMS[me.entry.team].engine;
-      if (mine && mine.cylinders !== cyl) {
+      if (mine && !fits(mine, cyl)) {
         drop(mine);
         mine = null;
       }
-      mine ??= voice(cyl);
+      mine ??= voice(cyl, me.rpm, true);
       const revs = clamp((me.rpm - IDLE) / (REDLINE - IDLE), 0, 1);
       // On the stop the limiter chops; on the shift the drive goes away for a moment.
       const limiter = revs > 0.985 && Math.sin(clock * 160) > 0.2 ? 0.55 : 1;
-      const load = me.shift > 0 ? 0.15 : me.throttle;
-      to(mine.source.playbackRate, (me.rpm / LOOP_RPM) * (1 + (me.boosting ? 0.02 : 0)), 0.012);
-      to(mine.filter.frequency, 1300 + 2600 * revs + load * (inside ? 7200 : 4800), 0.03);
-      to(mine.gain.gain, L * ENGINE * (0.32 + 0.36 * load + 0.2 * revs) * limiter, 0.02);
+      const load = me.shift > 0 ? Math.min(0.12, me.throttle) : me.throttle;
+      mine.set(me.rpm * (me.boosting ? 1.02 : 1), load, 0.012);
+      to(mine.filter.frequency, mine.recorded ? (inside ? 9000 : 18000) : 1300 + 2600 * revs + load * (inside ? 7200 : 4800), 0.03);
+      to(mine.body.gain, mine.recorded && inside ? 3 : 0, 0.03);
+      to(mine.gain.gain, L * RECORDED * limiter, 0.02);
+      const pipes: Recording | null = engines!.get('barks');
       // Unburnt fuel in the pipes: the crackle when the driver lifts.
-      if (load < 0.1 && lift > 0.6 && revs > 0.45) for (let k = 0; k < 3; k++) setTimeout(() => burst('bandpass', 300 + Math.random() * 500, 0.07, L * 0.5, 0.5), 40 + Math.random() * 260);
+      if (load < 0.1 && lift > 0.6 && revs > 0.45 && me.shift <= 0) for (let k = 0; k < 3; k++) {
+        if (pipes) bark!(pipes, L * RECORDED * (0.125 + 0.15 * Math.random()), 1.15 + 0.5 * Math.random(), 0.04 + 0.26 * Math.random());
+        else setTimeout(() => burst('bandpass', 300 + Math.random() * 500, 0.07, L * 0.5, 0.5), 40 + Math.random() * 260);
+      }
       // And one for each change down.
-      if (me.gear < gear && load < 0.3 && me.vx > 12) burst('bandpass', 240 + Math.random() * 160, 0.11, L * 0.85, 0.5);
+      if (me.gear < gear && load < 0.3 && me.vx > 12) {
+        if (pipes) bark!(pipes, L * RECORDED * 0.52, 0.92 + 0.16 * Math.random());
+        else burst('bandpass', 240 + Math.random() * 160, 0.11, L * 0.85, 0.5);
+      }
       gear = me.gear;
       // Stones against the floor.
       if (me.surface === 'gravel' && Math.random() < dt * 26 * clamp(me.vx / 25, 0, 1)) burst('bandpass', 1600 + Math.random() * 3200, 0.03, L * (0.15 + Math.random() * 0.5), 0.8);
@@ -225,24 +286,28 @@ export function createRaceSound(audio: GameAudio): RaceSound {
       const near = s.cars
         .map((c, k) => ({ c, k, d: Math.hypot(c.x - me.x, c.z - me.z) }))
         .filter(o => o.k !== s.player && o.d < 130)
-        .sort((a, b) => a.d - b.d)
+        // One already heard stays a little longer than it would come in, or two at the edge take turns.
+        .sort((a, b) => a.d * (others.has(a.k) ? 0.8 : 1) - b.d * (others.has(b.k) ? 0.8 : 1))
         .slice(0, 4);
-      while (others.length < 4) others.push(voice([10, 8, 12, 10][others.length]));
-      others.forEach((v, k) => {
-        const o = near[k];
-        if (!o) {
-          to(v.gain.gain, 0, 0.08);
-          return;
-        }
+      // A voice keeps to its car while that is near, so that two cars swapping places swap nothing else.
+      for (const [k, v] of others) {
+        const o = near.find(q => q.k === k);
+        if (o && fits(v, TEAMS[o.c.entry.team].engine)) continue;
+        drop(v);
+        others.delete(k);
+      }
+      for (const o of near) {
+        let v = others.get(o.k);
+        if (!v) others.set(o.k, v = voice(TEAMS[o.c.entry.team].engine, o.c.rpm, false));
         const ahead = gapTo(me.place.s, o.c.place.s, s.track.length);
         const side = Math.sin(Math.atan2(o.c.z - me.z, o.c.x - me.x) - me.a);
         // Doppler: a car being caught ahead sounds sharp, one dropping back flat.
         const closing = (me.vx - o.c.vx) * Math.sign(ahead);
-        to(v.source.playbackRate, (o.c.rpm / LOOP_RPM) * (1 + clamp(closing / 330, -0.16, 0.16)), 0.03);
+        v.set(o.c.rpm * (1 + clamp(closing / 330, -0.16, 0.16)), o.c.throttle, 0.03);
         to(v.filter.frequency, 900 + 5200 * clamp(1 - o.d / 110, 0, 1), 0.05);
-        to(v.gain.gain, (L * ENGINE * 0.62 * (0.5 + 0.5 * o.c.throttle)) / (1 + (o.d / 9) ** 1.25), 0.05);
+        to(v.gain.gain, (L * RECORDED * 0.62) / (1 + (o.d / 9) ** 1.25), 0.05);
         to(v.pan.pan, clamp(side * Math.min(1, o.d / 5), -0.9, 0.9), 0.05);
-      });
+      }
 
       const pace = clamp(me.vx / 90, 0, 1.1);
       const wet = s.track.def.wet;
@@ -264,7 +329,7 @@ export function createRaceSound(audio: GameAudio): RaceSound {
     },
     hush(on) {
       hushed = on;
-      if (master && bus) to(master.gain, on ? 0 : 1, 0.06);
+      if (bus) for (const desk of [master!, motor!]) to(desk.gain, on ? 0 : 1, 0.06);
     },
     beep(high) {
       tone(high ? 1320 : 660, high ? 0.7 : 0.2, (bus?.level ?? 0.2) * 0.55);
@@ -306,7 +371,7 @@ export function createRaceSound(audio: GameAudio): RaceSound {
       if (mine) drop(mine);
       others.forEach(drop);
       mine = null;
-      others = [];
+      others.clear();
       if (bus) for (const b of Object.values(beds)) to(b.gain.gain, 0, 0.1);
     }
   };

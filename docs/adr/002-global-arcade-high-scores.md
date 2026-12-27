@@ -84,6 +84,12 @@ Failed conditional writes may still count against the Blob operation allowance, 
 
 The address hash can now be keyed with a dedicated `SCORES_HASH_SALT` through HMAC instead of being salted with the Blob read-write token, so the store's write credential is no longer key material for values in a public blob. The token-salted derivation remains the fallback while the variable is unset. Setting or rotating the salt resets every address's hourly count once.
 
+## A public store has no fresh read (2026-12-27)
+
+The write loop asked for its board with `useCache: false`, on the understanding that this bypassed the CDN. It does not here: `@vercel/blob` (2.9.0, `get` in `dist/index.js`) adds the bypass only when `access` is `private`, and its type declarations say the CDN ignores it for public blobs. So for up to a minute after a write, every read could return the previous board and its previous ETag. While the last attempt wrote unconditionally that was hidden; once every write became conditional, a second score on the same game inside that minute could lose all three attempts and be answered `503`, which is the case the section above said to watch for. It was found by reading the SDK and reproduced against a mock that caches as the CDN does, not measured in production.
+
+The remedy there was a longer backoff, but a minute is longer than the client waits. Instead `record()` remembers, in the function instance's memory, the board it last wrote together with the ETag `put` returned, and builds the next write on that. The write stays conditional, so a remembered board that has been replaced is refused, dropped and read again, and the caps hold as before. What is left is two instances writing to one game within the same minute, where the second can still be refused. Moving the boards to a private store would close that too, at the cost of a new store and a migration.
+
 ## References
 
 The reasoning that led here originated in `docs/plans/2026-07-26-global-highscores-plan.md`, since retired; its content is fully absorbed by this ADR. The frozen data model, HTTP surface, and lane breakdown that implement this decision live in `docs/plans/2026-07-26-global-highscores-implementation.md`.

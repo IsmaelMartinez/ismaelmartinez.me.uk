@@ -15,6 +15,7 @@ import softUrl from '../assets/sky-soft.webp?url';
 import rainUrl from '../assets/sky-rain.webp?url';
 import duskUrl from '../assets/sky-dusk.webp?url';
 import { loadFigure, type Figure } from './figure';
+import { painted } from './slim';
 import { squash, warmSquash } from './squash';
 import { loadTrees, type TreeKit } from './trees';
 import type { Sky } from '../circuits';
@@ -51,7 +52,7 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
       return v;
     });
   const tex = async (url: string, repeat: boolean, srgb: boolean): Promise<THREE.Texture> => {
-    const t = await loader.loadAsync(url);
+    const t = painted(await loader.loadAsync(url));
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
@@ -78,25 +79,27 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
     list.push({ geometry: mesh.geometry, material: (mesh.material as THREE.Material).name });
     car.set(owner, list);
   });
-  const skies = new Map<Sky, Promise<THREE.Texture>>();
+  /** The one sky there is at a time: each is sixteen megabytes. */
+  let held: { kind: Sky; map: Promise<THREE.Texture> } | null = null;
   return {
     ground, groundN, trees, facades, crowd, car, figure,
     sky(kind) {
-      let p = skies.get(kind);
-      if (!p) {
-        p = tex(SKY_URL[kind], false, false).then(t => {
+      if (held?.kind !== kind) {
+        const was = held;
+        const map = tex(SKY_URL[kind], false, false).then(t => {
           t.wrapS = THREE.RepeatWrapping;
           t.generateMipmaps = false;
           t.minFilter = THREE.LinearFilter;
           return t;
         }).catch((error: unknown) => {
           // Not kept, so that trying again asks for it again.
-          skies.delete(kind);
+          if (held?.map === map) held = null;
           throw error;
         });
-        skies.set(kind, p);
+        held = { kind, map };
+        was?.map.then(t => t.dispose(), () => {});
       }
-      return p;
+      return held.map;
     }
   };
 }

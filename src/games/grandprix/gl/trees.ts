@@ -13,6 +13,7 @@ import spraysUrl from '../assets/sprays.webp?url';
 import spraysNUrl from '../assets/sprays-n.webp?url';
 import barkUrl from '../assets/bark.webp?url';
 import { loadPack, type Packed } from './pack';
+import { painted } from './slim';
 import { squash } from './squash';
 import type { Surfaces } from './materials';
 import type { SkyRig } from './sky';
@@ -32,7 +33,7 @@ export interface TreeKit {
 export async function loadTrees(): Promise<TreeKit> {
   const loader = new THREE.TextureLoader();
   const tex = async (url: string, srgb: boolean, cover = false): Promise<THREE.Texture> => {
-    const t = await loader.loadAsync(url);
+    const t = painted(await loader.loadAsync(url));
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     return squash(t, cover ? 'cover' : 'colour');

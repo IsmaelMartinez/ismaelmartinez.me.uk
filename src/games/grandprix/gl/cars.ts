@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Assets, CarPart } from './assets';
 import type { Surfaces } from './materials';
-import { painted } from './slim';
+import { painted, sent } from './slim';
 import { paintLivery } from './livery';
 import { mirrorGlass, mirrorUv } from './mirror';
 import { TEAMS } from '../teams';
@@ -297,6 +297,8 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const made: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(o: T): T => {
     made.push(o);
+    // Whatever is made of another shape of the field is made before either is drawn.
+    if (o instanceof THREE.BufferGeometry) sent(o);
     return o;
   };
   const part = (name: string): CarPart[] => assets.car.get(name) ?? [];

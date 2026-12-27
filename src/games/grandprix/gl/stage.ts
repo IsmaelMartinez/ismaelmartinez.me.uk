@@ -7,7 +7,7 @@ import { shadowTarget } from './slim';
 import { detailFor } from './trees';
 import { createWorld, type World } from './world';
 import { createFleet, type Fleet } from './cars';
-import { loadLand } from './land';
+import { loadLand, type Land } from './land';
 import { createCrews, type BoardWords, type Crews } from './crew';
 import { createFx, type Fx } from './fx';
 import { createRear, REAR_ASPECT } from './mirror';
@@ -61,9 +61,10 @@ export interface Stage {
   dispose(): void;
 }
 
-export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: Quality, words?: BoardWords): Stage {
+/** `stock` fetches the pictures and the models. The page keeps no copy of what the card has, so it is asked again when the card is taken away. */
+export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Assets>, quality: Quality, words?: BoardWords): Stage {
   const q = LEVELS[quality];
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', stencil: false });
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -77,13 +78,15 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   // Once a frame, by `frame`, and not again for the mirrors and the reflections.
   scene.matrixWorldAutoUpdate = false;
   let sky: SkyRig | null = null;
+  let assets: Assets | null = null;
+  let asking: Promise<Assets> | null = null;
   let crews: Crews | null = null;
   const staff = (t: Track, entries: Entry[], player: number): void => {
     if (crews) {
       scene.remove(crews.group);
       crews.dispose();
     }
-    crews = createCrews(t, stage.fleet!, assets.figure, entries[player].team, player, words);
+    crews = createCrews(t, stage.fleet!, assets!.figure, entries[player].team, player, words);
     scene.add(crews.group);
   };
   let track: Track | null = null;
@@ -149,7 +152,10 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
   };
   let lost = false;
   let busy = false;
-  const gone = (): void => void (lost = true);
+  const gone = (): void => {
+    lost = true;
+    assets = null;
+  };
   canvas.addEventListener('webglcontextlost', gone);
   canvas.addEventListener('webglcontextrestored', again);
   /** What was asked for is up, unless the card went meanwhile or something newer was asked for. */
@@ -188,7 +194,15 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       encore = null;
       fetching = mine;
       busy = true;
-      const [map, land] = await Promise.all([assets.sky(t.def.sky), loadLand(t.id)]).finally(() => {
+      const gather = async (): Promise<[THREE.Texture, Land]> => {
+        for (;;) {
+          const kit = (assets ??= await (asking ??= stock().finally(() => void (asking = null))));
+          const both = await Promise.all([kit.sky(t.def.sky), loadLand(t.id)]);
+          // Taken away meanwhile, the card took what was already on it along.
+          if (kit === assets || mine !== loads) return both;
+        }
+      };
+      const [map, land] = await gather().finally(() => {
         if (fetching === mine) fetching = 0;
         if (mine === loads) busy = false;
       });
@@ -204,13 +218,13 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
         track = t;
         field = [entries, player];
         sky = createSky(renderer, t.def, map);
-        stage.world = createWorld(t, assets, land, sky, q, renderer);
+        stage.world = createWorld(t, assets!, land, sky, q, renderer);
         // Nothing in it ever moves.
         const still = stage.world.scene;
         still.updateMatrixWorld(true);
         still.updateMatrixWorld = () => {};
         rig.leafy = stage.world.leafy;
-        stage.fleet = createFleet(t, assets, stage.world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
+        stage.fleet = createFleet(t, assets!, stage.world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
         stage.fx = createFx(t, sky, q.fx);
         scene.environment = sky.env;
         scene.environmentIntensity = sky.mood.ambient;
@@ -253,7 +267,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
           scene.remove(stage.fleet.group);
           stage.fleet.dispose();
         }
-        stage.fleet = createFleet(t, assets, world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
+        stage.fleet = createFleet(t, assets!, world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
         scene.add(stage.fleet.group);
         staff(t, entries, player);
         stage.fx?.clear();
@@ -318,7 +332,7 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       stage.strike();
       if (!track || !sky) return field;
       staged = () => void stage.podium(field, who, top, title);
-      steps = createPodium(track, assets.figure, sky.sun, field, who, top, title);
+      steps = createPodium(track, assets!.figure, sky.sun, field, who, top, title);
       scene.add(steps.group);
       stage.fx?.clear();
       alone([who], true);
@@ -373,6 +387,8 @@ export function createStage(canvas: HTMLCanvasElement, assets: Assets, quality: 
       shine.dispose();
       crews?.dispose();
       renderer.dispose();
+      // Now, and not whenever the browser gets round to it.
+      renderer.forceContextLoss();
     }
   };
   return stage;

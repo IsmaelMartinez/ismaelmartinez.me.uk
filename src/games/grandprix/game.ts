@@ -75,6 +75,8 @@ const SETTLE = 0.8;
 const HOLD = 0.68;
 /** Starts for which the revs are explained. */
 const TAUGHT = 4;
+/** Milliseconds out of sight before a tab gives its memory back. */
+const NAP = 120000;
 /** Seconds of the opening shot. */
 const INTRO = 5.5;
 const DEMO: readonly CircuitId[] = ['monza', 'interlagos', 'suzuka', 'spa', 'montmelo'];
@@ -95,6 +97,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let canvas = h('canvas', { tabindex: '-1', 'aria-hidden': 'true' });
   const holder = h('div', { style: 'display:contents' });
   let stage: Stage | null = null;
+  /** Fetched behind the first loading screen, for the first renderer: every other one fetches its own. */
   let assets: Assets | null = null;
   let career = loadCareer();
   let track: Track | null = null;
@@ -111,6 +114,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let down = false;
   /** Over everything while the browser has taken the graphics card away and the circuit is put back on the one it gives. Nothing under it can be worked. */
   let veil: HTMLElement | null = null;
+  /** The page has been out of sight for so long that the game has given its memory back. */
+  let asleep = false;
+  /** Tries at building it again since it was last up, and what the screen that says it cannot be done was put over. */
+  let tries = 0;
+  let missed: { card: HTMLElement; under: HTMLElement | null } | null = null;
   let gone = false;
   let carTeam: TeamId = 'verdant';
   let last = 0;
@@ -187,7 +195,26 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   });
   listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => {
     if (document.hidden && driving() && run!.s.phase !== 'done') pause();
+    clearTimeout(nap);
+    if (document.hidden) nap = window.setTimeout(sleep, NAP);
+    else if (asleep && !stage) remake();
   });
+  let nap = 0;
+  /** A forgotten tab would hold on to a gigabyte. All but the race itself is let go of, and built again on the way back. */
+  function sleep(): void {
+    // A circuit half laid is waited for.
+    if (!stage || !run || down || stage.busy || stage.lost) {
+      nap = window.setTimeout(sleep, NAP);
+      return;
+    }
+    skim();
+    rest();
+  }
+  function rest(): void {
+    asleep = down = true;
+    stage?.dispose();
+    stage = null;
+  }
 
   /** The hints name what the player is actually holding. */
   function holding(what: typeof hands): void {
@@ -845,6 +872,13 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     stage!.cut();
     next();
   }
+  /** Past the films still to come, which belong to a renderer that is going or gone; what they told is on the results. */
+  function skim(): void {
+    while (scene) {
+      scene.time = SETTLE;
+      onward();
+    }
+  }
   function roll(cars: Racer[], who: number, card: HTMLElement, next: () => void): void {
     scene = { cars, who, time: 0, next };
     sound.stop();
@@ -907,16 +941,34 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
   /** Graphics level: the renderer is rebuilt on a fresh canvas, and the circuit with it. */
   function remake(): void {
-    if (!stage || !assets || !track) return;
+    if (!track || !(stage || asleep)) return;
     const mine = ++asked;
-    const was = built;
     const fail = (): void => {
       if (gone || mine !== asked) return;
-      const again = run && run.kind !== 'demo' ? run.again : null;
-      if (run) unpause();
-      run = null;
-      scene = null;
-      show(screens.lost(T, again, () => void home()));
+      // A page that comes back into view is often without its network for a moment.
+      if ((asleep || veil) && ++tries < 4) {
+        rest();
+        window.setTimeout(() => mine === asked && !gone && remake(), 2000);
+        return;
+      }
+      asleep = false;
+      tries = 0;
+      // The race and the screen it was left on are kept for as long as anybody wants to try.
+      const under = missed ? missed.under : holder.firstElementChild as HTMLElement | null;
+      const card = screens.lost(T, () => {
+        show(under);
+        missed = null;
+        asleep = true;
+        remake();
+      }, () => {
+        missed = null;
+        if (run) unpause();
+        run = null;
+        scene = null;
+        void home();
+      });
+      missed = { card, under };
+      show(card);
     };
     try {
       raise();
@@ -925,10 +977,21 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       return;
     }
     const entries = run ? run.s.cars.map(c => c.entry) : entriesOf(newCareer());
-    void stage.load(track, entries, Math.max(0, entries.findIndex(e => e.player))).then(() => {
-      if (mine === asked) built = was;
+    const laid = `${track.id}${Boolean(track.def.wet)}`;
+    void stage!.load(track, entries, Math.max(0, entries.findIndex(e => e.player))).then(() => {
+      if (mine !== asked) return;
+      asleep = false;
+      tries = 0;
+      built = laid;
+      if (missed && holder.contains(missed.card)) show(missed.under);
+      missed = null;
     }, fail);
   }
+  const stock = async (): Promise<Assets> => {
+    const first = assets;
+    assets = null;
+    return first ?? loadAssets(() => {});
+  };
   /** A fresh renderer on a fresh canvas, with nothing on it yet. */
   function raise(): void {
     down = true;
@@ -938,7 +1001,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const fresh = h('canvas', { tabindex: '-1', 'aria-hidden': 'true' });
     canvas.replaceWith(fresh);
     canvas = fresh;
-    stage = createStage(canvas, assets!, settings.quality === 'auto' ? usualLevel() : settings.quality, { hold: T.boardHold, go: T.boardGo });
+    stage = createStage(canvas, stock, settings.quality === 'auto' ? usualLevel() : settings.quality, { hold: T.boardHold, go: T.boardGo });
     down = false;
     fit();
   }
@@ -1057,7 +1120,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
 
   let waited = 0;
   function mend(dt: number): boolean {
-    const lost = !down && Boolean(stage?.lost);
+    const lost = asleep || (!down && Boolean(stage?.lost));
     if (lost !== Boolean(veil)) {
       veil?.remove();
       veil = null;
@@ -1072,12 +1135,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       }
     }
     // Some browsers never give it back to the same canvas.
-    if (lost && !stage!.busy && (waited += dt) > 8) {
-      // The films that were still to come belong to the renderer that has gone; what they told is on the results.
-      while (scene) {
-        scene.time = SETTLE;
-        onward();
-      }
+    if (lost && stage && !stage.busy && (waited += dt) > 8) {
+      skim();
       waited = 0;
       remake();
     }
@@ -1198,6 +1257,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
 
   document.addEventListener('astro:before-swap', () => {
     gone = true;
+    clearTimeout(nap);
     seen.disconnect();
     sound.stop();
     music.stop();

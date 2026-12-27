@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { SPONSOR } from './livery';
+import { painted } from './slim';
 import { loadPack } from './pack';
 import { TEAM_IDS, TEAMS } from '../teams';
 import { clamp } from '../../engine/math';
@@ -30,6 +31,7 @@ export async function loadFigure(): Promise<Figure> {
   const loader = new THREE.TextureLoader();
   const [{ head, data }, mask, normal] = await Promise.all([loadPack<{ bones: Record<Name, [number[], number[]]> }>(figureUrl), loader.loadAsync(maskUrl), loader.loadAsync(normalUrl)]);
   for (const t of [mask, normal]) {
+    painted(t);
     t.flipY = false;
     t.anisotropy = 4;
   }

@@ -145,6 +145,8 @@ function program(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {
 
 /** Sets the card compiling, so that it is done by the time the pictures have arrived. */
 export function warmSquash(): void {
+  // A browser that takes one graphics card away takes them all.
+  if (press?.gl.isContextLost()) press = undefined;
   if (press !== undefined) return;
   press = null;
   if (!ON || typeof document === 'undefined') return;

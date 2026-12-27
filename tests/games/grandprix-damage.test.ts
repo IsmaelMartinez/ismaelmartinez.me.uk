@@ -740,6 +740,7 @@ describe('other people in the lane', () => {
         putOnTrack(s.track, s.cars[0], (s.track.length + L.out + from) % s.track.length, 0);
         s.cars[0].vx = theirs;
       }
+      for (const c of s.cars) [c.lap, c.dist] = [1, s.track.length + c.place.s];
       const seen: RaceEvent[] = [];
       const bot = lineDriver(0.93);
       for (let k = 0; k < 8 / DT && me.pit; k++) {
@@ -753,8 +754,7 @@ describe('other people in the lane', () => {
     expect(out(null)).toEqual([]);
     expect(out(-120)).toEqual([{ type: 'merge', car: 0 }]);
     expect(out(-700)).toEqual([]);
-    // Nor of one no faster who is seventy metres off, before or behind.
-    expect(out(-90, 28)).toEqual([]);
-    expect(out(50, 28)).toEqual([]);
+    // Nor of one who has already gone by.
+    expect(out(260, 60)).toEqual([]);
   });
 });

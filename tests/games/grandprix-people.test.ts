@@ -478,7 +478,7 @@ describe('the garages', () => {
         const at = Math.floor(boxAt(rank) / DS);
         const all = corners(P(at), kitAt(t, P(at), pitSide(t), boxAt(rank), heading(at)));
         const inside = all.filter(c => c.o > PAVED + 0.4 && c.lit > 4.3);
-        expect(inside.length, `${id} ${rank}`).toBeGreaterThan(4000);
+        expect(inside.length, `${id} ${rank}`).toBeGreaterThan(1800);
         // The cabinet at the wall of the box and what else stands beyond the car, but nothing where the car is.
         expect(all.filter(c => Math.abs(c.x) < 2.5 && c.o > BOX - 1 && c.o < BOX + 1.6).length, `${id} ${rank}`).toBe(0);
       }
@@ -489,7 +489,7 @@ describe('the garages', () => {
   it('are brightest under their tubes, dim at the door, and dark over the tubes', () => {
     const floor = (o: number): number => lampsOn(o, FLOOR, 0, 1, 0);
     expect(floor(1.6)).toBeGreaterThan(floor(-0.1) * 1.5);
-    expect(lampsOn(5.7, 1.6, -1, 0, 0)).toBeGreaterThan(0.6);
+    expect(lampsOn(5.7, 1.6, -1, 0, 0)).toBeGreaterThan(0.45);
     expect(lampsOn(3, 3.3, 0, -1, 0)).toBeLessThan(lampsOn(5.7, 1.6, -1, 0, 0) * 0.6);
   });
   it('are awnings where there is no room for them, which leave the car its box and the road behind its barrier', () => {

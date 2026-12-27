@@ -6,6 +6,7 @@ import { jobs, stopTime } from '../../src/games/grandprix/damage';
 import { boxAt, laneOffset } from '../../src/games/grandprix/pits';
 import { TEAMS } from '../../src/games/grandprix/teams';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
+import { forecast } from '../../src/games/grandprix/forecast';
 import { STRINGS } from '../../src/games/grandprix/strings';
 import { buildTrack } from '../../src/games/grandprix/track';
 
@@ -167,6 +168,53 @@ describe('what is read while driving', () => {
     const helped = drive(() => false);
     expect(flips(helped)).toBe(1);
     expect(helped.every(q => !q.lit || q.due > -0.5)).toBe(true);
+  });
+
+  it('tells who has been in, who is in, and what place there is to come of it', () => {
+    const s = createSession(buildTrack('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 1, toll: 'tyres' });
+    const hud = createHud(STRINGS.en);
+    const me = s.cars[s.player];
+    s.phase = 'live';
+    s.time = 60;
+    s.cars.forEach((c, k) => {
+      const at = s.track.length * 0.4 + (c === me ? 0 : 60 + k * 20);
+      putOnTrack(s.track, c, at, 0);
+      Object.assign(c, { lap: 1, dist: s.track.length + at, vx: 50 });
+      c.health.tyres = 0.5;
+    });
+    s.cars.forEach(c => (c.position = 1 + s.cars.filter(o => o.dist > c.dist).length));
+    const them = s.cars.findIndex(c => c.position === 15);
+    hud.bind(s, s.cars[them].entry.driver.id, null);
+    const fore = hud.el.querySelector<HTMLElement>('.gp-fore')!;
+    const row = (k: number) => [...hud.el.querySelectorAll('.gp-tower p')].find(p => p.textContent!.includes(s.cars[k].entry.driver.short))!;
+    let t = 10;
+    // Nobody has stopped: there is nothing to foretell.
+    hud.update(s, t);
+    expect([fore.hidden, hud.el.querySelectorAll('.done').length]).toEqual([true, 0]);
+    me.stops = 1;
+    for (let k = 0; k < 30; k++) hud.update(s, (t += 0.2));
+    expect(fore.hidden).toBe(false);
+    expect(fore.textContent).toBe('P1 after the stops');
+    expect(hud.el.querySelector('.gp-tower .me')!.className).toContain('done');
+    expect(row(them).className).not.toContain('done');
+    s.cars[them].pit = { phase: 'stop', left: 3, total: 4, jobs: [{ part: 'tyres', seconds: 4 }], off: 0, late: 0, held: false };
+    hud.update(s, (t += 1));
+    expect(row(them).textContent).toContain('PIT');
+    expect(hud.el.querySelector('.gp-foe')!.textContent).toContain('PIT');
+    // Whoever is raced to the exit has their gap there and nowhere else.
+    s.cars[them].pit = null;
+    s.duel = { car: them, by: -0.6, first: false };
+    hud.update(s, (t += 1));
+    expect(row(them).textContent).not.toMatch(/\d\.\d/);
+    expect(hud.el.querySelector('.gp-race')!.textContent).toMatch(/^At the exit: behind .+0\.6 s$/);
+    // In the pits it says where the car will come out, as the forecast has it.
+    s.duel = null;
+    me.pit = { phase: 'stop', left: 3, total: 4, jobs: [{ part: 'tyres', seconds: 4 }], off: 0, late: 0, held: false };
+    const L = s.track.length;
+    putOnTrack(s.track, me, 5, 20);
+    me.dist = L + 5;
+    for (let k = 0; k < 5; k++) hud.update(s, (t += 0.2));
+    expect(fore.textContent).toBe(`Out in P${forecast(s)!.place}`);
   });
 
   it('stops the watch when the car is let go, and says what the stop was worth', () => {

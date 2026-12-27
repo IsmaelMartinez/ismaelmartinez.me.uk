@@ -1,16 +1,19 @@
 /**
- * The garages from inside: walls, a pale floor and tubes along the ceiling, and what teams keep in them. All of it goes
- * into the circuit's own soups, light included, so the lot costs no draw call. Where a building does not fit there is an
- * awning against the barrier instead. Everything is in a box's own metres, `x` ahead of its middle, `o` beyond the pit
- * wall, `up` from the ground, for pits on either side of the road.
+ * The garages from inside: walls, a pale floor and tubes along the ceiling, and what teams keep in them. What is under the
+ * roof is gathered a team at a time (`Kit.lit`), so that it is left out of the picture as a whole, thinned by distance and
+ * never drawn into the sun's shadows; its light goes into the finish. What nobody can see is not there at all: a thing on
+ * the floor against a wall has neither back nor bottom. Where a building does not fit there is an awning against the
+ * barrier instead. Everything is in a box's own metres, `x` ahead of its middle, `o` beyond the pit wall, `up` from the
+ * ground, for pits on either side of the road.
  */
 import * as THREE from 'three';
 import type { CarPart } from './assets';
-import { stripUv } from './boards';
+import { flatUv, stripUv, type Flat } from './boards';
 import { beside, type Soup, type V3 } from './build';
 import { clustered, LOOK } from './cars';
 import { coat, SPONSOR, wingColour } from './livery';
 import { nameUv } from './pitlane';
+import type { CircuitDef } from '../circuits';
 import { PAVED } from '../pits';
 import { DRIVERS, TEAM_IDS, TEAMS, type TeamId } from '../teams';
 import { DS, type Track } from '../track';
@@ -21,7 +24,8 @@ export const DARK: V3 = [0.05, 0.05, 0.055];
 export const WHITE: V3 = [0.7, 0.7, 0.68];
 export const CASE: V3 = [0.3, 0.29, 0.26];
 export const RUBBER: V3 = [0.022, 0.022, 0.024];
-const PLASTER: V3 = [0.43, 0.42, 0.385];
+const RED: V3 = [0.5, 0.05, 0.04];
+const PLASTER: V3 = [0.31, 0.3, 0.272];
 const SLAB: V3 = [0.2, 0.203, 0.202];
 /** Two bays to a team, one behind its box and one beside it for the stores; how deep and how high one is, and where its floor lies. */
 export const BAY = 12.5;
@@ -53,6 +57,9 @@ export function garagesAt(fits: (q: number) => boolean): Built {
 /** Whether a bay has a building round it. */
 export const bayAt = (b: Built, u: number): boolean => b.at(u - BAY / 2 + 0.4) && b.at(u + BAY / 2 - 0.4);
 
+/** How much the tubes do under each sky: next to nothing against a high sun, and everything on a dark afternoon. */
+export const glowOf = (def: Pick<CircuitDef, 'sky' | 'wet'>): number => (def.wet ? 1 : { day: 0.7, gold: 0.64, soft: 0.84, rain: 1, dusk: 1 }[def.sky]);
+
 /** The lamplight in a garage at a place (from the door, above the floor) that faces a way: two long tubes, and what the walls give back. */
 export function lampsOn(o: number, up: number, no: number, nu: number, nx: number): number {
   let sum = 0;
@@ -63,25 +70,37 @@ export function lampsOn(o: number, up: number, no: number, nu: number, nx: numbe
   }
   // Under the tubes nothing is as bright as beside them, and the light goes out of the door by degrees.
   const shut = clamp((o + 0.9) / 1.6, 0, 1);
-  return (0.2 + 0.06 * nu + sum) * shut * shut * (3 - 2 * shut);
+  // The far corners and whatever is over the tubes have least of it.
+  const deep = 1 - 0.24 * clamp((o - 4.4) / 1.4, 0, 1) - 0.3 * clamp((up - 2.3) / 1, 0, 1);
+  return (0.2 + 0.06 * nu + sum) * deep * shut * shut * (3 - 2 * shut);
 }
 
+/** Sides of a box: towards the lane, away from it, the top, the underside, and its ends. */
+type Sides = string;
+/** What can be too small to see before the whole of it is: in square metres, as `Soup.whole` has it. A car goes at a hundred metres, or at thirty-five on a phone; odds and ends sooner. */
+const AS_ONE = { car: 0.013, wheel: 0.03, bits: 0.005 } as const;
+
 export interface Kit {
+  /** Where things go: out in the lane, or, under a roof, the garage's own. */
   soup: Soup;
   side: 1 | -1;
   /** On a phone round things have fewer corners. */
   lite: boolean;
   h: number;
+  /** How bright the tubes are beside the day. */
+  glow: number;
   spot(x: number, o: number, up?: number): V3;
-  /** `long` along the road, `deep` across it. */
-  block(x: number, o: number, up: number, long: number, tall: number, deep: number, c: V3, rough?: number, metal?: number, whole?: boolean): void;
+  /** `long` along the road, `deep` across it. Under a roof a box has no back unless it is asked for. */
+  block(x: number, o: number, up: number, long: number, tall: number, deep: number, c: V3, rough?: number, metal?: number, see?: Sides): void;
   post(x: number, o: number, up: number, r: number, tall: number, c?: V3, sides?: number, top?: number): void;
   /** Puts what `make` builds under the lamps of a garage. */
   lit(make: () => void): void;
+  /** What `make` builds is all there or not there at all, as if it were this large. */
+  one(size: number, make: () => void): void;
 }
 
-/** What to build with round a place `s` metres from the line. */
-export function kitAt(t: Track, soup: Soup, side: 1 | -1, s: number, h: number, lite = false): Kit {
+/** What to build with round a place `s` metres from the line; `room` is where things under the roof go. */
+export function kitAt(t: Track, soup: Soup, side: 1 | -1, s: number, h: number, lite = false, room: Soup = soup, glow = 1): Kit {
   const spot = (x: number, o: number, up = 0): V3 => {
     const u = (s + x) / DS;
     const i = Math.floor(u);
@@ -95,24 +114,43 @@ export function kitAt(t: Track, soup: Soup, side: 1 | -1, s: number, h: number, 
   const climb = (spot(5, PAVED)[1] - spot(-5, PAVED)[1]) / 10;
   const lamp: NonNullable<Soup['lamp']> = (x, y, z, nx, ny, nz) => {
     const [dx, dz] = [x - door[0], z - door[2]];
-    return lampsOn(dx * ox + dz * oz, y - door[1] - climb * (dx * fx + dz * fz), nx * ox + nz * oz, ny, nx * fx + nz * fz);
+    return glow * lampsOn(dx * ox + dz * oz, y - door[1] - climb * (dx * fx + dz * fz), nx * ox + nz * oz, ny, nx * fx + nz * fz);
   };
-  return {
-    soup, side, lite, h, spot,
-    block(x, o, up, long, tall, deep, c, rough = 0.5, metal = 0, whole = true) {
+  let roofed = false;
+  const k: Kit = {
+    soup, side, lite, h, glow, spot,
+    block(x, o, up, long, tall, deep, c, rough = 0.5, metal = 0, see = roofed ? (up > 1.4 ? 'fteu' : 'fte') : up < 0.75 ? 'fbte' : 'fbteu') {
       const p = spot(x, o, up);
-      soup.box(p[0], p[1], p[2], h, long, tall, deep, c, rough, metal, !whole || up < 0.75);
+      // `p` along the road and `r` to its right, which is the garages' side only where the pits are.
+      const at = (e: number, q: number, r: number): V3 => [p[0] + fx * e * long * 0.5 - fz * r * deep * 0.5, p[1] + q * tall, p[2] + fz * e * long * 0.5 + fx * r * deep * 0.5];
+      const face = (...q: [V3, V3, V3, V3]): void => k.soup.quad(...q, c, rough, metal);
+      if (see.includes(side > 0 ? 'b' : 'f')) face(at(-1, 0, 1), at(1, 0, 1), at(1, 1, 1), at(-1, 1, 1));
+      if (see.includes(side > 0 ? 'f' : 'b')) face(at(1, 0, -1), at(-1, 0, -1), at(-1, 1, -1), at(1, 1, -1));
+      if (see.includes('e')) {
+        face(at(1, 0, 1), at(1, 0, -1), at(1, 1, -1), at(1, 1, 1));
+        face(at(-1, 0, -1), at(-1, 0, 1), at(-1, 1, 1), at(-1, 1, -1));
+      }
+      if (see.includes('t')) face(at(-1, 1, 1), at(1, 1, 1), at(1, 1, -1), at(-1, 1, -1));
+      if (see.includes('u')) face(at(-1, 0, -1), at(1, 0, -1), at(1, 0, 1), at(-1, 0, 1));
     },
     post(x, o, up, r, tall, c = STEEL, sides = 7, top = r) {
-      soup.pole(...spot(x, o, up), r, tall, c, 0.4, c === STEEL ? 0.8 : 0.1, sides, top);
+      k.soup.pole(...spot(x, o, up), r, tall, c, 0.4, c === STEEL ? 0.8 : 0.1, sides, top);
     },
     lit(make) {
-      const was = soup.lamp;
-      soup.lamp = lamp;
+      const [was, had, before] = [k.soup, room.lamp, roofed];
+      [k.soup, room.lamp, roofed] = [room, lamp, true];
       make();
-      soup.lamp = was;
+      [k.soup, room.lamp, roofed] = [was, had, before];
+    },
+    one(size, make) {
+      const { soup: into } = k;
+      const was = into.whole;
+      into.whole = size;
+      make();
+      into.whole = was;
     }
   };
+  return k;
 }
 
 /** The colours a team paints its things: never as white or as black as a lamp or a hole. */
@@ -123,6 +161,12 @@ export function coloursOf(id: TeamId): { paint: V3; trim: V3 } {
   const sum = (c: V3): number => c[0] + c[1] + c[2];
   return { paint: sum(base) > 2.2 ? [0.62, 0.62, 0.6] : base.map(c => Math.max(0.03, c)) as V3, trim: sum(second) > 2.2 ? [0.6, 0.6, 0.58] : second.map(c => Math.max(0.02, c)) as V3 };
 }
+
+/** The same for what is behind people: the darker of the two at the height they stand, or a team in white would be lost against its own wall. */
+const wallsOf = (id: TeamId): { low: V3; band: V3 } => {
+  const { paint, trim } = coloursOf(id);
+  return paint[0] + paint[1] + paint[2] > 1.6 ? { low: trim, band: paint } : { low: paint, band: trim };
+};
 
 /** The backers' strips on the sheet of boards (`boards.ts`), by name. */
 const STRIP: Record<string, number> = { TORRANO: 0, 'OLIO SOL': 1, KESTREL: 2, NOVA: 3, MERIDIAN: 4, HALCYON: 5, BRAVA: 6, ELEKTRON: 7, PICO: 8, ARGENT: 9, SOLVANA: 10, LLUNA: 11 };
@@ -136,6 +180,11 @@ function plate(soup: Soup, left: V3, right: V3, tall: number, [u0, v0, u1, v1]: 
 export function facing(k: Kit, soup: Soup, x: number, o: number, up: number, wide: number, tall: number, uv: number[]): void {
   const e = (k.side * wide) / 2;
   plate(soup, k.spot(x + e, o, up), k.spot(x - e, o, up), tall, uv);
+}
+/** The same, to be read from the garages. */
+export function turned(k: Kit, soup: Soup, x: number, o: number, up: number, wide: number, tall: number, uv: number[]): void {
+  const e = (k.side * wide) / 2;
+  plate(soup, k.spot(x - e, o, up), k.spot(x + e, o, up), tall, uv);
 }
 /** Hung on a wall that faces along the road, `way` 1 ahead and -1 back. */
 function across(k: Kit, soup: Soup, x: number, o: number, up: number, wide: number, tall: number, way: number, uv: number[]): void {
@@ -165,11 +214,11 @@ function figures(k: Kit, n: number, x: number, o: number, up: number, tall: numb
 }
 
 /** Walls, floor and ceiling of one length of the building, which is bare until somebody moves in. */
-export function buildShell(t: Track, soup: Soup, side: 1 | -1, q: number, h: number): void {
-  const mid = kitAt(t, soup, side, (q + LENGTH / 2) * DS, h);
+export function buildShell(t: Track, soup: Soup, side: 1 | -1, q: number, h: number, glow = 1): void {
+  const mid = kitAt(t, soup, side, (q + LENGTH / 2) * DS, h, false, soup, glow);
   mid.lit(() => {
-    for (let e = 0; e < LENGTH; e += 2) {
-      const at = (o: number, up: number): [V3, V3] => [beside(t, q + e, side, o, up), beside(t, q + e + 2, side, o, up)];
+    for (let e = 0; e < LENGTH; e += 3) {
+      const at = (o: number, up: number): [V3, V3] => [beside(t, q + e, side, o, up), beside(t, q + e + 3, side, o, up)];
       const strip = (from: [number, number], to: [number, number], c: V3, rough: number, n: V3): void => {
         const [a, b] = at(...from);
         const [d, f] = at(...to);
@@ -179,20 +228,27 @@ export function buildShell(t: Track, soup: Soup, side: 1 | -1, q: number, h: num
         if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) quad.reverse();
         soup.quad(...quad, c, rough);
       };
-      const rows = [-0.18, 0.5, 1.3, 2.3, 3.4, 4.6, DEEP];
+      const rows = [-0.18, 0.5, 1.4, 2.8, 4.2, DEEP];
       const back: V3 = [Math.sin(h) * side, 0, -Math.cos(h) * side];
       for (let k = 1; k < rows.length; k++) {
         strip([PAVED + rows[k - 1], FLOOR], [PAVED + rows[k], FLOOR], SLAB, 0.42, [0, 1, 0]);
         strip([PAVED + rows[k - 1], HIGH], [PAVED + rows[k], HIGH], [0.2, 0.2, 0.195], 0.9, [0, -1, 0]);
       }
-      for (const [lo, hi] of [[0, 0.7], [0.7, 1.5], [1.5, 2.3], [2.3, HIGH]]) strip([PAVED + DEEP - 0.01, lo], [PAVED + DEEP - 0.01, hi], PLASTER, 0.8, back);
+      for (const [lo, hi] of [[1, 2.3], [2.3, HIGH]]) strip([PAVED + DEEP - 0.01, lo], [PAVED + DEEP - 0.01, hi], PLASTER, 0.8, back);
     }
   });
 }
 
-/** Wheels: `axis` is which way it faces, along the road, across it or up, and `faces` which of its two sides anybody can see. */
+/** Wheels: `axis` is which way it faces, along the road, across it or up, `faces` which of its two sides anybody can see, and `arc` which part of the tread, in turns. */
 type Axis = 'x' | 'o' | 'up';
-function wheel(k: Kit, x: number, o: number, up: number, axis: Axis, r: number, w: number, tread: V3 = RUBBER, rim: V3 = [0.3, 0.29, 0.27], faces: readonly number[] = axis === 'up' ? [1] : [1, -1]): void {
+interface Tyre {
+  tread?: V3;
+  rim?: V3;
+  faces?: readonly number[];
+  arc?: readonly [number, number];
+}
+const TO_LANE = { x: [0.12, 0.78], up: [0.44, 1.06], o: [0, 1] } as const;
+function wheel(k: Kit, x: number, o: number, up: number, axis: Axis, r: number, w: number, { tread = RUBBER, rim = [0.3, 0.29, 0.27], faces = axis === 'up' ? [1] : [1, -1], arc = TO_LANE[axis] }: Tyre = {}): void {
   const n = k.lite ? 8 : 12;
   const at = (a: number, far: number, out: number): V3 => {
     const [c, s] = [Math.cos(a) * far, Math.sin(a) * far];
@@ -211,31 +267,46 @@ function wheel(k: Kit, x: number, o: number, up: number, axis: Axis, r: number, 
     }
     k.soup.quad(...p, c, rough, metal, undefined, ns as [V3, V3, V3, V3]);
   };
-  for (let q = 0; q < n; q++) {
-    const [a, b] = [(q / n) * Math.PI * 2, ((q + 1) / n) * Math.PI * 2];
-    quad([at(a, r, -w / 2), at(b, r, -w / 2), at(b, r, w / 2), at(a, r, w / 2)], [out(a), out(b), out(b), out(a)], tread, 0.8);
-    for (const f of faces) {
-      const n1 = face(f);
-      const all = [n1, n1, n1, n1];
-      quad([at(a, r, (f * w) / 2), at(b, r, (f * w) / 2), at(b, r * 0.56, (f * w) / 2), at(a, r * 0.56, (f * w) / 2)], [...all], [tread[0] * 0.8 + 0.006, tread[1] * 0.8 + 0.006, tread[2] * 0.8 + 0.006], 0.7);
-      if (q % 2 === 0) quad([at(a, r * 0.56, f * w * 0.4), at(b, r * 0.56, f * w * 0.4), at(b + (b - a), r * 0.56, f * w * 0.4), at(0, 0, f * w * 0.3)], [...all], q % 4 ? rim : [rim[0] * 0.55, rim[1] * 0.55, rim[2] * 0.55], 0.35, 0.6);
+  k.one(AS_ONE.wheel, () => {
+    for (let q = Math.floor(arc[0] * n); q < Math.ceil(arc[1] * n); q++) {
+      const [a, b] = [(q / n) * Math.PI * 2, ((q + 1) / n) * Math.PI * 2];
+      quad([at(a, r, -w / 2), at(b, r, -w / 2), at(b, r, w / 2), at(a, r, w / 2)], [out(a), out(b), out(b), out(a)], tread, 0.8);
     }
-  }
+    for (const f of faces) for (let q = 0; q < n; q++) {
+      const [a, b] = [(q / n) * Math.PI * 2, ((q + 1) / n) * Math.PI * 2];
+      const all = (): V3[] => [0, 0, 0, 0].map(() => face(f));
+      const grey = tread.map(v => v * 0.8 + 0.006) as V3;
+      quad([at(a, r, (f * w) / 2), at(b, r, (f * w) / 2), at(b, r * 0.56, (f * w) / 2), at(a, r * 0.56, (f * w) / 2)], all(), grey, 0.7);
+      if (q % 2 === 0) quad([at(a, r * 0.56, f * w * 0.4), at(b, r * 0.56, f * w * 0.4), at(b + (b - a), r * 0.56, f * w * 0.4), at(0, 0, f * w * 0.3)], all(), q % 4 ? rim : (rim.map(v => v * 0.55) as V3), 0.35, 0.6);
+    }
+  });
+}
+/** Tyres one on another: a post with dark joints in it, and a lid. */
+function stack(k: Kit, x: number, o: number, count: number, rim: V3 = [0.4, 0.4, 0.42]): void {
+  const [r, w] = [0.335, 0.37];
+  wheel(k, x, o, FLOOR + (count * w) / 2, 'up', r, count * w, { rim: [rim[0] * 0.5, rim[1] * 0.5, rim[2] * 0.5] });
+  for (let q = 1; q < count; q++) wheel(k, x, o, FLOOR + q * w, 'up', r + 0.004, 0.028, { tread: [0.004, 0.004, 0.005], faces: [] });
+}
+/** A row of them stood on the floor, one behind the other along the road: only the two at the ends show their faces, unless they stand apart. */
+function row(k: Kit, x: number, o: number, count: number, step = 0.47): void {
+  const apart = step > 0.6;
+  for (let q = 0; q < count; q++) wheel(k, x - q * step, o, FLOOR + 0.335, 'x', 0.33, q % 2 ? 0.3 : 0.42, { rim: [0.34, 0.33, 0.3], faces: apart ? [1, -1] : q === 0 ? [1] : q === count - 1 ? [-1] : [], arc: apart ? [0, 1] : TO_LANE.x });
 }
 
 /** The soft dark patch under something that stands on the floor. */
 function under(k: Kit, x: number, o: number, rx: number, ro: number, dark: number): void {
-  const n = 16;
-  const ring = (q: number, r: number): V3 => k.spot(x + Math.cos((q / n) * Math.PI * 2) * rx * r, o + Math.sin((q / n) * Math.PI * 2) * ro * r, FLOOR + 0.004);
+  const n = 8;
+  const ring = (q: number, r: number): V3 => k.spot(x + Math.cos((q / n + 1 / 16) * Math.PI * 2) * rx * r * 1.06, o + Math.sin((q / n + 1 / 16) * Math.PI * 2) * ro * r * 1.06, FLOOR + 0.004);
   const dim: V3 = [SLAB[0] * dark, SLAB[1] * dark, SLAB[2] * dark];
   for (let q = 0; q < n; q++) {
-    const quad: [V3, V3, V3, V3] = [ring(q, 0.55), ring(q + 1, 0.55), ring(q + 1, 1), ring(q, 1)];
+    const quad: [V3, V3, V3, V3] = [ring(q, 0.4), ring(q + 1, 0.4), ring(q + 1, 1), ring(q, 1)];
     const c = [dim, dim, SLAB, SLAB];
     if (k.side > 0) [quad, c].forEach(l => l.reverse());
     k.soup.shaded(quad, c, 0.42);
-    if (q % 2) continue;
-    const lid: [V3, V3, V3, V3] = [ring(q, 0.55), ring(q + 1, 0.55), ring(q + 2, 0.55), k.spot(x, o, FLOOR + 0.004)];
-    if (k.side < 0) lid.reverse();
+  }
+  for (const all of [[0, 1, 2, 3], [0, 3, 4, 7], [4, 5, 6, 7]]) {
+    const lid = all.map(q => ring(q, 0.4)) as [V3, V3, V3, V3];
+    if (k.side > 0) lid.reverse();
     k.soup.quad(...lid, dim, 0.42);
   }
 }
@@ -250,14 +321,13 @@ interface Still {
   look: (readonly number[] | null)[];
   shade: Float32Array;
 }
-const stills = new WeakMap<object, Still>();
+/** How finely it is made, in metres: the player's own garage is looked at, the others are passed. */
+export const FINE = { mine: [0.034, 0.1], theirs: [0.08, 0.19] } as const;
 /** The car at arm's length, its wheels and its nose off, run together into as few quads as will still look like one. */
-export function stillOf(car: Map<string, CarPart[]>, lite = false): Still {
-  const had = stills.get(car);
-  if (had) return had;
+export function stillOf(car: Map<string, CarPart[]>, step: number): Still {
   const out = { at: [] as number[], facing: [] as number[], look: [] as Still['look'], shade: [] as number[] };
   for (const part of ['body_far', 'tail_far']) for (const { geometry, material } of car.get(part) ?? []) {
-    const g = clustered(geometry, lite ? 0.06 : 0.034);
+    const g = clustered(geometry, step);
     const [p, n, c] = [g.attributes.position, g.attributes.normal, g.attributes.color];
     const index = g.index!.array;
     // Two triangles with a side in common and much the same face go down as one quad.
@@ -287,12 +357,10 @@ export function stillOf(car: Map<string, CarPart[]>, lite = false): Still {
     }
     g.dispose();
   }
-  const still = { at: new Float32Array(out.at), facing: new Float32Array(out.facing), look: out.look, shade: new Float32Array(out.shade) };
-  stills.set(car, still);
-  return still;
+  return { at: new Float32Array(out.at), facing: new Float32Array(out.facing), look: out.look, shade: new Float32Array(out.shade) };
 }
 
-/** Stands the spare car in a garage, `lift` off the floor, nose ahead. */
+/** Stands the spare car in a garage, `lift` off the floor, nose ahead. Its underside and what faces the back wall are left out. */
 function spare(k: Kit, still: Still, team: TeamId, x: number, o: number, lift: number): void {
   // Its number, on the end of the wing that is towards the lane.
   let end = 0;
@@ -305,49 +373,77 @@ function spare(k: Kit, still: Still, team: TeamId, x: number, o: number, lift: n
   const mixed = new Map<string, V3>();
   const paint = (hex: string): V3 => mixed.get(hex) ?? mixed.set(hex, new THREE.Color(hex).toArray() as V3).get(hex)!;
   const base = k.spot(x, o, FLOOR + lift);
+  const { soup } = k;
   const { at, facing: way, look, shade } = still;
+  k.one(AS_ONE.car, () => {
   for (let q = 0; q < look.length; q++) {
     const p: V3[] = [];
     const n: V3[] = [];
-    let [mx, my, mz, up, dim] = [0, 0, 0, 0, 0];
+    let [mx, my, mz, up, dim, away] = [0, 0, 0, 0, 0, 0];
     for (let e = q * 4; e < q * 4 + 4; e++) {
       const [a, b, d] = [at[e * 3], at[e * 3 + 1], at[e * 3 + 2]];
       p.push([base[0] + c * a - s * d, base[1] + b, base[2] + s * a + c * d]);
       const [na, nb, nd] = [way[e * 3], way[e * 3 + 1], way[e * 3 + 2]];
       n.push([c * na - s * nd, nb, s * na + c * nd]);
-      [mx, my, mz, up, dim] = [mx + a / 4, my + b / 4, mz + d / 4, up + nb / 4, dim + shade[e] / 4];
+      [mx, my, mz, up, dim, away] = [mx + a / 4, my + b / 4, mz + d / 4, up + nb / 4, dim + shade[e] / 4, away + (nd * k.side) / 4];
     }
+    if (up < -0.55 || (away > 0.45 && up < 0.6)) continue;
     const made = look[q];
     const v = made ? (made as unknown as V3) : paint(colour(mx, my, mz, up > 0.6));
-    k.soup.quad(p[0], p[1], p[2], p[3], [v[0] * dim, v[1] * dim, v[2] * dim], made ? made[3] : 0.25, made ? made[4] : 0, undefined, n as [V3, V3, V3, V3]);
+    soup.quad(p[0], p[1], p[2], p[3], [v[0] * dim, v[1] * dim, v[2] * dim], made ? made[3] : 0.25, made ? made[4] : 0, undefined, n as [V3, V3, V3, V3]);
   }
+  });
   for (const e of [-1.15, 1.05]) {
     k.block(x + e, o, FLOOR, 0.5, 0.04, 0.6, STEEL, 0.4, 0.7);
-    for (const f of [-0.2, 0.2]) k.block(x + e, o + f, FLOOR + 0.04, 0.05, lift + 0.02, 0.05, [0.5, 0.05, 0.04], 0.4);
-    k.block(x + e, o, FLOOR + lift + 0.04, 0.12, 0.035, 0.56, [0.5, 0.05, 0.04], 0.4);
+    for (const f of [-0.2, 0.2]) k.block(x + e, o + f, FLOOR + 0.04, 0.05, lift + 0.02, 0.05, RED, 0.4, 0, 'fe');
   }
+}
+
+/** Last week's car with a sheet over it: the shape of one, and nothing to tell. */
+function sheeted(k: Kit, x: number, o: number, c: V3): void {
+  // Along it from the nose: half its width and how high it is there.
+  const ribs = [[2.05, 0.3, 0.42], [1.5, 0.42, 0.58], [0.75, 0.6, 0.78], [0.2, 0.72, 0.86], [-0.45, 0.8, 1.12], [-1.1, 0.78, 1.0], [-1.75, 0.62, 0.86], [-2.15, 0.56, 0.98]];
+  const over = ([a, w, up]: number[], q: number): V3 => k.spot(x + a, o + [-1.16, -0.92, -0.38, 0.38, 0.92][q] * w, [0.03, up * 0.66, up, up, up * 0.66][q] + FLOOR);
+  k.one(AS_ONE.car, () => {
+    for (let e = 1; e < ribs.length; e++) for (let q = 1; q < 5; q++) {
+      const p: [V3, V3, V3, V3] = [over(ribs[e - 1], q - 1), over(ribs[e], q - 1), over(ribs[e], q), over(ribs[e - 1], q)];
+      if (k.side < 0) p.reverse();
+      // Folds that fall from the edge: every other length of it a little darker.
+      k.soup.quad(...p, c.map(v => v * (e % 2 ? 1 : 0.86) * (q === 1 ? 0.8 : 1)) as V3, 0.9);
+    }
+    for (const [e, way] of [[0, 1], [ribs.length - 1, -1]]) {
+      const p: [V3, V3, V3, V3] = [over(ribs[e], 0), over(ribs[e], 1), over(ribs[e], 3), k.spot(x + ribs[e][0], o + ribs[e][1], FLOOR)];
+      if (way * k.side > 0) p.reverse();
+      k.soup.quad(...p, c.map(v => v * 0.8) as V3, 0.9);
+    }
+  });
+}
+
+/** An engine on its stand, ten or twelve trumpets up. */
+function engine(k: Kit, x: number, o: number): void {
+  const { block, post } = k;
+  under(k, x, o, 0.8, 0.6, 0.4);
+  for (const e of [-0.4, 0.4]) for (const f of [-0.28, 0.28]) block(x + e, o + f, FLOOR, 0.04, 0.6, 0.04, RED, 0.5, 0, 'fe');
+  block(x, o, 0.62, 0.95, 0.05, 0.62, RED, 0.4, 0, 'fte');
+  k.one(AS_ONE.car, () => {
+    block(x, o, 0.68, 0.72, 0.26, 0.34, [0.16, 0.16, 0.155], 0.45, 0.6);
+    for (const f of [-0.16, 0.16]) block(x, o + f, 0.9, 0.7, 0.17, 0.17, [0.2, 0.2, 0.2], 0.4, 0.6);
+    for (const f of [-0.09, 0.09]) for (let q = 0; q < 4; q++) post(x - 0.26 + q * 0.17, o + f, 1.05, 0.035, 0.13, STEEL, k.lite ? 4 : 6, 0.05);
+    for (let q = 0; q < 4; q++) block(x - 0.26 + q * 0.17, o - 0.32, 0.74, 0.05, 0.2, 0.05, [0.36, 0.28, 0.2], 0.35, 0.8, 'fe');
+  });
 }
 
 // ---- what is in them -------------------------------------------------------------------
 
-/** A screen, `glow` the colour of its figures: lines of times, some longer than others. It faces the garages. */
-export function screen(k: Kit, x: number, o: number, up: number, w: number, tall: number, glow: V3, lines = 6): void {
-  k.block(x, o, up, w, tall, 0.004, [0.012, 0.02, 0.03], 0.15, 0, false);
-  const step = tall / (lines + 1);
-  for (let q = 0; q < lines; q++) {
-    const y = up + tall - step * (q + 1.1);
-    k.block(x - k.side * w * 0.36, o + 0.003, y, w * 0.12, step * 0.5, 0.003, [0.5, 0.5, 0.46], 0.4, 2, false);
-    k.block(x - k.side * w * 0.02, o + 0.003, y, w * (0.34 + 0.12 * Math.sin(q * 2.3 + x * 5)), step * 0.5, 0.003, glow, 0.4, 2, false);
-    if (q % 3 !== 1) k.block(x + k.side * w * 0.35, o + 0.003, y, w * 0.14, step * 0.5, 0.003, q ? glow : [0.6, 0.08, 0.05], 0.4, 2, false);
-  }
-}
+/** A screen that faces the garages. */
+export const screen = (k: Kit, boards: Soup, x: number, o: number, up: number, w: number, tall: number, shows: 'times' | 'traces' | 'lap'): void => turned(k, boards, x, o, up, w, tall, flatUv(shows));
 /** A set of the time: a deep case that narrows to the back, with its face towards the garages. */
-export function set(k: Kit, x: number, o: number, up: number, w: number, glow: V3): void {
+export function set(k: Kit, boards: Soup, x: number, o: number, up: number, w: number, shows: 'times' | 'traces' | 'lap', vents = false): void {
   const tall = w * 0.82;
-  k.block(x, o, up + 0.02, w, tall, 0.1, CASE, 0.55);
-  k.block(x, o - 0.13, up + 0.05, w * 0.82, tall * 0.8, 0.18, CASE, 0.55);
-  for (let q = 0; q < 4; q++) k.block(x, o - 0.222, up + 0.1 + q * tall * 0.15, w * 0.55, 0.012, 0.006, DARK, 0.7, 0, false);
-  screen(k, x, o + 0.052, up + 0.065, w * 0.84, tall * 0.8, glow);
+  k.block(x, o, up + 0.02, w, tall, 0.1, CASE, 0.55, 0, 'fbte');
+  k.block(x, o - 0.13, up + 0.05, w * 0.82, tall * 0.8, 0.18, CASE, 0.55, 0, 'fte');
+  if (vents) for (let q = 0; q < 4; q++) k.block(x, o - 0.222, up + 0.1 + q * tall * 0.15, w * 0.55, 0.012, 0.006, DARK, 0.7, 0, 'f');
+  screen(k, boards, x, o + 0.053, up + 0.065, w * 0.84, tall * 0.8, shows);
 }
 
 /** The two walls beside a bay, `low` painted to the height of a bench, the pillars in front of them with its number, and its tubes. */
@@ -355,7 +451,7 @@ function room(k: Kit, c: number, n: number, low: V3, trim: V3, end: boolean): vo
   k.lit(() => {
     for (const way of [1, -1]) {
       const x = c - way * (BAY / 2 - 0.25);
-      for (const [a, b] of [[-0.02, 0.9], [0.9, 2.2], [2.2, 3.6], [3.6, DEEP]]) for (const [lo, hi, col] of [[0, 1.05, low], [1.05, 1.14, trim], [1.14, 2.2, PLASTER], [2.2, HIGH, PLASTER]] as [number, number, V3][]) {
+      for (const [a, b] of [[-0.02, 0.9], [0.9, 2.4], [2.4, 4.2], [4.2, DEEP]]) for (const [lo, hi, col] of [[0, 1.05, low], [1.05, 1.14, trim], [1.14, 2.3, PLASTER], [2.3, HIGH, PLASTER]] as [number, number, V3][]) {
         const p: [V3, V3, V3, V3] = [k.spot(x, PAVED + a, lo), k.spot(x, PAVED + b, lo), k.spot(x, PAVED + b, hi), k.spot(x, PAVED + a, hi)];
         // Facing into the bay.
         if (way * k.side > 0) p.reverse();
@@ -364,22 +460,23 @@ function room(k: Kit, c: number, n: number, low: V3, trim: V3, end: boolean): vo
     }
     // Tubes in their trays, a little of each hidden by the next beam.
     for (const o of TUBES) for (let e = -4.8; e < 5; e += 2.4) {
-      k.block(c + e, PAVED + o, HANG + 0.04, 2.1, 0.07, 0.34, [0.5, 0.5, 0.48], 0.5, 0, false);
-      for (const f of [-0.08, 0.08]) k.block(c + e, PAVED + o + f, HANG, 1.95, 0.04, 0.045, [3.3, 3.15, 2.8], 0.5, 2, false);
+      k.block(c + e, PAVED + o, HANG + 0.045, 2.1, 0.07, 0.34, [0.5, 0.5, 0.48], 0.5, 0, 'fu');
+      if (k.lite) k.block(c + e, PAVED + o, HANG + 0.03, 1.95, 0.02, 0.17, [2.2, 2.1, 1.87], 0.5, 2, 'u');
+      else for (const f of [-0.08, 0.08]) k.block(c + e, PAVED + o + f, HANG, 1.95, 0.04, 0.045, [3.3, 3.15, 2.8], 0.5, 2, 'fu');
     }
     // Beams between them, and the pipe the air comes along.
-    for (const e of [-3.6, 0, 3.6]) k.block(c + e, PAVED + DEEP / 2, HIGH - 0.2, 0.14, 0.2, DEEP, [0.3, 0.3, 0.29], 0.7, 0, false);
-    k.block(c, PAVED + 0.55, HIGH - 0.32, BAY - 0.5, 0.05, 0.05, [0.08, 0.18, 0.5], 0.4, 0, false);
+    for (const e of [-3.6, 0, 3.6]) k.block(c + e, PAVED + DEEP / 2, HIGH - 0.2, 0.14, 0.2, DEEP, [0.3, 0.3, 0.29], 0.7, 0, 'fue');
+    k.block(c, PAVED + 0.55, HIGH - 0.32, BAY - 0.5, 0.05, 0.05, [0.08, 0.18, 0.5], 0.4, 0, 'fu');
   });
   for (const e of end ? [-1, 1] : [-1]) {
     const x = c + (e * BAY) / 2;
-    k.block(x, PAVED - 0.03, 0, 0.62, HIGH, 0.34, low, 0.45, 0, false);
-    k.block(x, PAVED - 0.035, 1.05, 0.63, 0.09, 0.35, trim, 0.45, 0, false);
-    k.block(x, PAVED - 0.04, 2.38, 0.5, 0.56, 0.34, WHITE, 0.6, 0, false);
+    k.block(x, PAVED - 0.03, 0, 0.62, HIGH, 0.34, low, 0.45, 0, 'fe');
+    k.block(x, PAVED - 0.035, 1.05, 0.63, 0.09, 0.35, trim, 0.45, 0, 'fe');
+    k.block(x, PAVED - 0.04, 2.38, 0.5, 0.56, 0.34, WHITE, 0.6, 0, 'fe');
     if (e < 0 || n > 1) figures(k, e < 0 ? n : n - 1, x, PAVED - 0.222, 2.46, 0.4, [0.03, 0.03, 0.035]);
   }
   // A wet tread at the door, where the lane ends.
-  k.block(c, PAVED - 0.22, 0, BAY - 0.6, 0.035, 0.09, STEEL, 0.4, 0.8);
+  k.block(c, PAVED - 0.22, 0, BAY - 0.6, 0.035, 0.09, STEEL, 0.4, 0.8, 'ft');
 }
 
 /** Overalls on a hook, seen flat against a wall that faces along the road. */
@@ -399,99 +496,173 @@ function hung(k: Kit, x: number, o: number, way: number, paint: V3, trim: V3): v
 }
 
 /** A rack of wheels against a wall that faces along the road. */
-function racked(k: Kit, x: number, way: number, from: number, trim: V3): void {
-  for (const e of [-0.4, 3.1]) for (const f of [0.08, 0.5]) k.post(x + way * f, PAVED + from + e, FLOOR, 0.022, 1.9, [0.12, 0.12, 0.125], 5);
+function racked(k: Kit, x: number, way: number, from: number, trim: V3, count = 4): void {
+  const long = count * 0.9 - 0.1;
+  for (const e of [-0.4, long - 0.4]) for (const f of [0.08, 0.5]) k.block(x + way * f, PAVED + from + e, FLOOR, 0.04, 1.9, 0.04, [0.12, 0.12, 0.125], 0.5, 0, 'fe');
   for (const up of [0.2, 1.08]) {
-    for (const f of [0.1, 0.44]) k.block(x + way * f, PAVED + from + 1.35, up, 0.04, 0.04, 3.5, trim, 0.4, 0.2, false);
-    for (let q = 0; q < 4; q++) wheel(k, x + way * 0.29, PAVED + from + q * 0.9, up + 0.36, 'x', 0.335, up > 1 ? 0.3 : 0.4, RUBBER, q % 3 ? [0.34, 0.33, 0.3] : [0.42, 0.36, 0.2], [way]);
+    for (const f of [0.1, 0.44]) k.block(x + way * f, PAVED + from + long / 2 - 0.4, up, 0.04, 0.04, long, trim, 0.4, 0.2, 'te');
+    for (let q = 0; q < count; q++) wheel(k, x + way * 0.29, PAVED + from + q * 0.9, up + 0.36, 'x', 0.335, up > 1 ? 0.3 : 0.4, { rim: q % 3 ? [0.34, 0.33, 0.3] : [0.42, 0.36, 0.2], faces: [way] });
   }
 }
 
-/** The team's two bays. `inside` is what stands in the first of them that somebody works at, and is `paddock.ts`'s. */
-export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean }[], signs: Soup, boards: Soup, car: Still | null): void {
+/** Something flat with a little depth to it, against the back wall: its picture in front, the top and ends in one paint. */
+function front(k: Kit, boards: Soup, what: Flat, x: number, o: number, up: number, wide: number, tall: number, deep: number, c: V3): void {
+  k.block(x, o + deep / 2, up, wide, tall, deep, c, 0.5, 0, up + tall > 1.75 ? 'e' : 'te');
+  facing(k, boards, x, o - 0.004, up, wide, tall, flatUv(what));
+}
+/** Front wings and flaps on arms, one over another. */
+function wings(k: Kit, x: number, back: number, count: number, paint: V3, trim: V3): void {
+  for (let q = 0; q < count; q++) {
+    const up = 1.32 + q * 0.42;
+    k.block(x, back - 0.32, up, 1.5, 0.03, 0.42, q === 1 ? trim : paint, 0.3, 0, 'ftu');
+    for (const e of [-0.76, 0.76]) k.block(x + e, back - 0.32, up - 0.08, 0.02, 0.2, 0.46, q === 1 ? paint : trim, 0.3, 0, 'fe');
+    k.block(x, back - 0.12, up - 0.04, 0.06, 0.04, 0.26, STEEL, 0.4, 0.8, 'e');
+  }
+}
+/** The bench along the back wall with everything to hand over it, from `x` on for five metres. */
+function bench(k: Kit, boards: Soup, x: number, back: number, own: boolean): void {
+  const { block } = k;
+  under(k, x, back - 0.6, 2.9, 0.62, 0.35);
+  block(x, back - 0.6, 0.82, 5, 0.06, 0.8, [0.32, 0.33, 0.35], 0.3, 0.6, 'fte');
+  for (const e of [-2.2, 0, 2.2]) front(k, boards, e ? 'drawers' : 'chest', x + e, back - 0.86, FLOOR, 0.8, 0.78, 0.62, [0.26, 0.27, 0.28]);
+  facing(k, boards, x + 0.2, back - 0.06, 1.2, 3.3, 1.08, flatUv('tools'));
+  facing(k, boards, x - 2, back - 0.06, 1.62, 0.46, 0.46, flatUv('clock'));
+  if (own) facing(k, boards, x + 2.25, back - 0.06, 1.4, 0.5, 0.75, flatUv('list'));
+  k.one(AS_ONE.bits, () => {
+    // A vice, and a toolbox with its lid up.
+    block(x + 2.1, back - 0.86, 0.88, 0.14, 0.1, 0.24, [0.05, 0.13, 0.3], 0.4);
+    block(x + 2.1, back - 0.99, 0.95, 0.2, 0.09, 0.05, [0.05, 0.13, 0.3], 0.4);
+    block(x + 2.1, back - 1.1, 0.94, 0.025, 0.025, 0.2, STEEL, 0.3, 0.8);
+    block(x + 1.1, back - 0.62, 0.88, 0.7, 0.2, 0.34, RED, 0.4, 0, 'fe');
+    block(x + 1.1, back - 0.62, 1.06, 0.64, 0.005, 0.28, DARK, 0.8, 0, 't');
+    block(x + 1.1, back - 0.44, 1.08, 0.7, 0.26, 0.03, RED, 0.4, 0, 'fte');
+    for (const e of [-0.2, 0.02, 0.19]) block(x + 1.1 + e, back - 0.64, 1.05, 0.05, 0.09 + 0.1 * Math.abs(e), 0.05, e > 0 ? [0.55, 0.42, 0.04] : STEEL, 0.4);
+    for (let q = 0; q < 3; q++) block(x - 2.2 + q * 0.36, back - 0.46, 0.88, 0.1 + 0.05 * q, 0.14 + 0.07 * (q % 2), 0.12, q % 2 ? [0.55, 0.42, 0.04] : [0.35, 0.36, 0.38], 0.4);
+  });
+}
+/** Shelves to the height of a man, full. */
+function shelves(k: Kit, boards: Soup, x: number, back: number, wide: number, c: V3): void {
+  under(k, x, back - 0.3, wide * 0.62, 0.42, 0.4);
+  front(k, boards, 'stores', x, back - 0.5, FLOOR + 0.12, wide, wide * 0.25, 0.45, c);
+  front(k, boards, 'stores', x, back - 0.5, FLOOR + 0.12 + wide * 0.25, wide, wide * 0.25, 0.45, c);
+}
+
+/**
+ * The team's two bays. `inside` is what stands in the first of them that somebody works at, and is `paddock.ts`'s, which
+ * also says how the people are shared out (`way`): it goes with one of four ways to fit a garage out, so that no two teams
+ * side by side have the same one. The player's has something more on its walls, being the only one there is time to look at.
+ */
+export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean }[], signs: Soup, boards: Soup, car: Still | null, way = 0, mine = false): void {
   const { paint, trim } = coloursOf(id);
+  const { low, band } = wallsOf(id);
   const rank = TEAM_IDS.indexOf(id);
   const uv = nameUv(rank);
   const [one, two] = SPONSOR[TEAMS[id].code].map(b => stripUv(STRIP[b] ?? 0));
   const back = PAVED + DEEP;
-  const { block, post } = k;
+  const { block } = k;
+  const cloth: V3 = band.map(v => 0.12 + v * 0.45) as V3;
   for (const { c, end } of bays) {
     const main = c === 0;
-    room(k, c, 2 * rank + (main ? 2 : 1), paint, trim, end);
+    room(k, c, 2 * rank + (main ? 2 : 1), low, band, end);
     k.lit(() => {
-      block(c, back - 0.05, 0, BAY - 0.5, 1.05, 0.06, paint, 0.4);
-      block(c, back - 0.06, 1.05, BAY - 0.5, 0.09, 0.08, trim);
-      // A chequered edge to the floor, a drain down the middle, and where oil has been.
-      for (let q = 0; q < 30; q++) for (const e of [0, 1]) if ((q + e) % 2) block(c - 5.8 + q * 0.4, PAVED + 0.12 + e * 0.2, FLOOR - 0.01, 0.4, 0.014, 0.2, q % 4 > 1 ? paint : trim, 0.5);
-      block(c, PAVED + 0.62, FLOOR - 0.01, BAY - 0.6, 0.013, 0.1, [0.06, 0.06, 0.065], 0.5, 0.5);
-      for (const [x, o, r] of [[1.6, 2.2, 0.3], [-2.4, 1.9, 0.22], [3.4, 1.1, 0.16], [-0.4, 0.9, 0.12]]) under(k, c + x, PAVED + o, r, r * 0.8, 0.6);
-      // What keeps all this on the ground, there being no sun in here to do it.
-      under(k, c - 2.2, back - 0.6, 2.9, 0.62, 0.35);
-      under(k, c + 3.2, back - 0.75, 1.6, 0.7, 0.35);
-      // A bench with drawers under it, and what hangs over it: tools on a board, wings on arms, crates on a shelf.
-      block(c - 2.2, back - 0.6, 0.82, 5, 0.06, 0.8, [0.32, 0.33, 0.35], 0.3, 0.6);
-      for (const e of [-4.4, -2.2, 0]) {
-        block(c + e, back - 0.55, FLOOR, 0.7, 0.78, 0.62, trim, 0.35);
-        for (const up of [0.2, 0.4, 0.6]) block(c + e, back - 0.88, up, 0.62, 0.015, 0.03, STEEL, 0.3, 0.8);
-      }
-      block(c - 2.2, back - 0.05, 1.2, 3.2, 1.05, 0.05, [0.1, 0.12, 0.17], 0.7);
-      for (let q = 0; q < 14; q++) {
-        const x = c - 3.6 + q * 0.215;
-        const long = 0.16 + 0.34 * Math.abs(Math.sin(q * 1.9 + c));
-        block(x, back - 0.085, 2.12 - long, 0.035 + 0.03 * (q % 3), long, 0.02, STEEL, 0.3, 0.9);
-        block(x, back - 0.09, 2.12 - long, 0.05, long * 0.4, 0.03, q % 4 ? [0.5, 0.04, 0.03] : DARK, 0.5);
-      }
-      for (let q = 0; q < (main ? 2 : 3); q++) {
-        block(c + 1.9, back - 0.32, 1.32 + q * 0.42, 1.5, 0.03, 0.42, q === 1 ? trim : paint, 0.3);
-        for (const e of [-0.76, 0.76]) block(c + 1.9 + e, back - 0.32, 1.24 + q * 0.42, 0.02, 0.2, 0.46, q === 1 ? paint : trim, 0.3);
-        block(c + 1.9, back - 0.12, 1.28 + q * 0.42, 0.06, 0.04, 0.26, STEEL, 0.4, 0.8);
-      }
-      block(c + 4.5, back - 0.32, 1.72, 1.9, 0.04, 0.5, STEEL, 0.4, 0.7);
-      for (let q = 0; q < 4; q++) block(c + 3.8 + q * 0.46, back - 0.32, 1.76, 0.4, 0.24 + 0.07 * (q % 2), 0.4, q % 3 ? paint : [0.32, 0.33, 0.35], 0.6);
-      block(c - 1.2, back - 0.6, 0.88, 0.9, 0.22, 0.4, [0.5, 0.06, 0.05], 0.4);
-      for (let q = 0; q < 5; q++) block(c - 4.4 + q * 0.42, back - 0.42, 0.88, 0.1 + 0.05 * (q % 3), 0.14 + 0.07 * (q % 2), 0.12, q % 2 ? [0.55, 0.42, 0.04] : [0.35, 0.36, 0.38], 0.4);
-      for (let e = 0; e < 3; e++) for (let up = 0; up < 4 - e; up++) wheel(k, c + 2.5 + e * 0.78, back - 0.75, FLOOR + 0.18 + up * 0.37, 'up', 0.335, 0.355, RUBBER, [0.4, 0.4, 0.42], up === 3 - e ? [1] : []);
-      // One wall has the wheels and the other what people wear.
-      const rack = main ? 1 : -1;
-      racked(k, c + rack * (BAY / 2 - 0.25), -rack, 1.7, trim);
-      const wall = c - rack * (BAY / 2 - 0.25);
-      block(wall + rack * 0.03, PAVED + 1.75, 1.78, 0.03, 0.05, 2.1, STEEL, 0.4, 0.8);
-      for (let q = 0; q < 4; q++) hung(k, wall, PAVED + 0.95 + q * 0.54, rack, [trim[0], trim[1], trim[2]].map(v => v * (q % 2 ? 0.7 : 0.85)) as V3, q % 2 ? [paint[0] + 0.04, paint[1] + 0.04, paint[2] + 0.04] : trim);
-      // A cabinet, with a trolley of drawers beside it.
-      block(wall + rack * 0.3, PAVED + 3.9, FLOOR, 0.55, 1.75, 1.1, trim, 0.35);
-      for (const o of [3.64, 4.16]) block(wall + rack * 0.585, PAVED + o, FLOOR + 0.9, 0.02, 0.2, 0.03, STEEL, 0.3, 0.9);
+      block(c, back - 0.05, 0, BAY - 0.5, 1.05, 0.06, low, 0.4, 0, 'f');
+      block(c, back - 0.06, 1.05, BAY - 0.5, 0.09, 0.08, band, 0.5, 0, 'ft');
+      // A chequered edge to the floor, and a drain down the middle.
+      const [much, wide] = k.lite ? [15, 0.8] : [30, 0.4];
+      for (let q = 0; q < much; q++) for (const e of [0, 1]) if ((q + e) % 2) block(c - 6 + wide / 2 + q * wide, PAVED + 0.12 + e * 0.2, FLOOR - 0.01, wide, 0.014, 0.2, q % 4 > 1 ? paint : trim, 0.5, 0, 't');
+      block(c, PAVED + 0.62, FLOOR - 0.01, BAY - 0.6, 0.013, 0.1, [0.06, 0.06, 0.065], 0.5, 0.5, 't');
+      if (!k.lite) for (const [x, o, r] of [[1.6, 2.2, 0.3], [-2.4, 1.9, 0.22]]) under(k, c + x, PAVED + o, r, r * 0.8, 0.6);
+      /** The wall ahead of the bay, or the one behind it. */
+      const wall = (e: number): number => c + e * (BAY / 2 - 0.25);
+      const clothes = (e: number, count: number): void => {
+        const x = wall(e);
+        block(x - e * 0.03, PAVED + 0.95 + (count - 1) * 0.27, 1.78, 0.03, 0.05, count * 0.54, STEEL, 0.4, 0.8, 'fe');
+        for (let q = 0; q < count; q++) hung(k, x, PAVED + 0.95 + q * 0.54, -e, trim.map(v => v * (q % 2 ? 0.7 : 0.85)) as V3, q % 2 ? (paint.map(v => v + 0.04) as V3) : trim);
+      };
+      const lockers = (x: number, wide_: number): void => front(k, boards, 'locker', x, back - 0.5, FLOOR, wide_, 1.86, 0.45, [0.2, 0.21, 0.22]);
       if (main) {
         under(k, 0.1, PAVED + 3.5, 2.35, 1, 0.22);
-        under(k, c - 4.55, PAVED + 2.55, 0.85, 0.6, 0.35);
         under(k, -1.55, PAVED + 1.35, 0.85, 0.5, 0.35);
         if (car) spare(k, car, id, 0.15, PAVED + 3.5, 0.24);
-        // Its engine cover against the bench, and a trolley with the bottles.
-        block(c - 4.55, PAVED + 2.55, FLOOR, 1.1, 0.75, 0.6, paint, 0.35);
-        for (const up of [0.2, 0.36, 0.52]) block(c - 4.55, PAVED + 2.245, FLOOR + up, 1, 0.02, 0.02, STEEL, 0.3, 0.8);
-        block(c - 4.55, PAVED + 2.55, FLOOR + 0.75, 1.16, 0.05, 0.66, DARK, 0.6);
-      } else {
-        // Wheels stood ready by the dozen, and an engine on its stand.
-        for (const o of [1.5, 2.35]) under(k, c - 2.15, PAVED + o, 2.1, 0.42, 0.3);
-        under(k, c + 2.6, PAVED + 2.2, 0.8, 0.6, 0.4);
-        under(k, c + 4.15, PAVED + 1.6, 0.75, 0.6, 0.35);
-        for (let q = 0; q < 6; q++) for (const o of [1.5, 2.35]) wheel(k, c - 0.6 - q * 0.62, PAVED + o, FLOOR + 0.335, 'x', 0.33, q % 2 ? 0.3 : 0.42, RUBBER, [0.34, 0.33, 0.3], k.lite && q % 5 ? [] : [1, -1]);
-        const [x, o] = [c + 2.6, PAVED + 2.2];
-        for (const e of [-0.4, 0.4]) for (const f of [-0.28, 0.28]) post(x + e, o + f, FLOOR, 0.02, 0.62, [0.5, 0.05, 0.04], 5);
-        block(x, o, 0.62, 0.95, 0.05, 0.62, [0.5, 0.05, 0.04], 0.4);
-        block(x, o, 0.68, 0.72, 0.26, 0.34, [0.16, 0.16, 0.155], 0.45, 0.6);
-        for (const f of [-0.16, 0.16]) {
-          block(x, o + f, 0.9, 0.7, 0.17, 0.17, [0.2, 0.2, 0.2], 0.4, 0.6);
-          for (let q = 0; q < 4; q++) post(x - 0.26 + q * 0.17, o + f * 0.55, 1.05, 0.035, 0.13, STEEL, 8, 0.05);
-          for (let q = 0; q < 4; q++) block(x - 0.26 + q * 0.17, o + f * 2, 0.74, 0.05, 0.2, 0.05, [0.36, 0.28, 0.2], 0.35, 0.8);
+        if (way === 0) {
+          // Shelves along the back, wheels on one side.
+          shelves(k, boards, c - 3, back, 3.6, trim);
+          wings(k, c + 1, back, 2, paint, trim);
+          facing(k, boards, c - 0.35, back - 0.06, 1.6, 0.46, 0.46, flatUv('clock'));
+          racked(k, wall(1), -1, 1.7, trim, 4);
+          lockers(c + 4, 3);
+        } else if (way === 1) {
+          bench(k, boards, c - 2.2, back, mine);
+          wings(k, c + 1.7, back, 2, paint, trim);
+          under(k, c + 4.2, back - 0.75, 1.6, 0.7, 0.35);
+          for (const [e, up] of [[3.5, 4], [4.28, 3], [5.06, 2]]) stack(k, c + e, back - 0.6, up);
+          clothes(1, 4);
+        } else if (way === 2) {
+          bench(k, boards, c - 2.2, back, mine);
+          lockers(c + 1.9, 2.4);
+          racked(k, wall(1), -1, 1.7, trim, 3);
+          front(k, boards, 'spares', c + 4.4, back - 0.4, 1.5, 2, 0.5, 0.35, trim);
+        } else {
+          lockers(c - 4.1, 3.4);
+          wings(k, c - 1.1, back, 3, paint, trim);
+          front(k, boards, 'chest', c + 1.4, back - 0.7, FLOOR, 1.5, 1.05, 0.6, [0.3, 0.05, 0.04]);
+          front(k, boards, 'chest', c + 3, back - 0.7, FLOOR, 1.5, 1.05, 0.6, [0.3, 0.05, 0.04]);
+          facing(k, boards, c + 2.2, back - 0.06, 1.6, 0.5, 0.5, flatUv('clock'));
+          for (const e of [4.5, 5.3]) stack(k, c + e, back - 0.55, e < 5 ? 4 : 3);
+          clothes(1, 3);
         }
-        block(x + 1.6, PAVED + 1.6, FLOOR, 0.9, 0.55, 0.7, [0.3, 0.2, 0.1], 0.8);
-        block(x + 1.55, PAVED + 1.6, FLOOR + 0.55, 0.7, 0.4, 0.55, paint, 0.6);
+        // Its engine cover on a trolley by the door.
+        under(k, c - 4.55, PAVED + 2.55, 0.85, 0.6, 0.35);
+        front(k, boards, 'drawers', c - 4.55, PAVED + 2.25, FLOOR, 1.1, 0.75, 0.6, low);
+        block(c - 4.55, PAVED + 2.55, FLOOR + 0.75, 1.16, 0.05, 0.66, DARK, 0.6);
+        // The drivers' numbers, each where the other can see it.
+        if (mine) DRIVERS.slice(rank * 2, rank * 2 + 2).forEach((d, q) => figures(k, d.number, c + [5.7, -5.5][q] * k.side, back - 0.07, 1.32, 0.62, q ? band : low[0] + low[1] + low[2] < 0.12 ? band : low));
+      } else {
+        if (way === 0) {
+          // Last week's car under a sheet, and what wheels are left.
+          under(k, c - 0.6, PAVED + 2.8, 2.5, 1.05, 0.25);
+          sheeted(k, c - 0.6, PAVED + 2.8, cloth);
+          for (const [e, up] of [[4.2, 4], [5, 3]]) stack(k, c + e, back - 0.6, up);
+          lockers(c - 3.6, 2.8);
+          clothes(-1, 4);
+          front(k, boards, 'spares', c + 1.2, back - 0.4, 1.45, 2.8, 0.7, 0.35, trim);
+        } else if (way === 1) {
+          // Wheels stood ready by the dozen, and an engine.
+          for (const o of [1.5, 2.35]) under(k, c - 1.8, PAVED + o, 1.7, 0.42, 0.3);
+          for (const o of [1.5, 2.35]) row(k, c - 0.6, PAVED + o, 6);
+          engine(k, c + 2.8, PAVED + 2.2);
+          racked(k, wall(-1), 1, 1.7, trim, 4);
+          shelves(k, boards, c + 1.4, back, 3.6, trim);
+          clothes(1, 4);
+        } else if (way === 2) {
+          // Engines, and the hoist that puts them in.
+          engine(k, c - 2.6, PAVED + 2);
+          engine(k, c + 0.4, PAVED + 2.4);
+          for (const f of [1.6, 3.2]) {
+            block(c + 0.4, PAVED + f, FLOOR, 1.7, 0.07, 0.08, [0.55, 0.42, 0.04], 0.5);
+            for (const e of [-0.72, 0.72]) block(c + 0.4 + e, PAVED + f, FLOOR, 0.07, 2.3, 0.07, [0.55, 0.42, 0.04], 0.5, 0, 'fe');
+          }
+          for (const f of [1.6, 3.2]) block(c + 0.4, PAVED + f, 2.3, 1.6, 0.09, 0.08, [0.55, 0.42, 0.04], 0.5);
+          block(c + 0.4, PAVED + 2.4, 2.38, 0.1, 0.1, 1.7, [0.55, 0.42, 0.04], 0.5);
+          block(c + 0.4, PAVED + 2.4, 1.25, 0.03, 1.13, 0.03, STEEL, 0.4, 0.8, 'fe');
+          block(c + 0.4, PAVED + 2.4, 1.95, 0.2, 0.26, 0.18, RED, 0.4);
+          bench(k, boards, c - 2.6, back, false);
+          for (const [e, up] of [[3.4, 3], [4.2, 4], [5, 2]]) stack(k, c + e, back - 0.6, up);
+          clothes(1, 4);
+        } else {
+          racked(k, wall(1), -1, 1.4, trim, 4);
+          racked(k, wall(-1), 1, 1.4, trim, 4);
+          shelves(k, boards, c - 2.4, back, 3.8, trim);
+          bench(k, boards, c + 2.9, back, false);
+          under(k, c - 0.2, PAVED + 2.2, 2.6, 0.45, 0.3);
+          row(k, c + 1.6, PAVED + 2.2, 4, 0.9);
+        }
       }
     });
     // The name on the back wall over everybody's heads, and the backers on the walls beside it.
     facing(k, signs, c + (main ? 0.1 : 0), back - 0.1, 2.3, 3.4, 0.85, uv);
     for (const e of [-3.9, 3.9]) facing(k, boards, c + e, back - 0.1, 2.46, 3.9, 0.49, e * k.side > 0 ? one : two);
-    for (const way of [1, -1]) across(k, boards, c - way * (BAY / 2 - 0.25 - 0.02), PAVED + 2.7, 2.36, 4.6, 0.58, way, way > 0 ? one : two);
+    for (const w of [1, -1]) across(k, boards, c - w * (BAY / 2 - 0.25 - 0.02), PAVED + 2.7, 2.36, 4.6, 0.58, w, w > 0 ? one : two);
   }
 }
 
@@ -542,8 +713,8 @@ export function buildAwning(k: Kit, id: TeamId, signs: Soup, boards: Soup): void
     else facing(k, boards, mid, o - 0.03, 1.72, 4.5, 0.56, a * side > 0 ? one : two);
     // Two tubes under each roof: it is what the light on wet ground comes from.
     if (a !== -2.5) for (const x of [mid - 1.1, mid + 1.1]) {
-      block(x, PAVED - 0.7, 2.66, 1.7, 0.05, 0.16, [0.5, 0.5, 0.48], 0.5, 0, false);
-      block(x, PAVED - 0.7, 2.63, 1.6, 0.035, 0.05, [3.3, 3.15, 2.8], 0.5, 2, false);
+      block(x, PAVED - 0.7, 2.66, 1.7, 0.05, 0.16, [0.5, 0.5, 0.48], 0.5, 0, 'fbeu');
+      block(x, PAVED - 0.7, 2.63, 1.6, 0.035, 0.05, [3.3, 3.15, 2.8], 0.5, 2, 'fbeu');
     }
     // What stands along the foot of it.
     if (a === -2.5) continue;
@@ -562,13 +733,13 @@ export const TENANTS: Tenant[] = ['tyres', 'ajar', 'checks', 'shut', 'doctor'];
 
 /** A shutter across a bay, or `wide` across what is left at an end of the building that is not a whole one. */
 export const shutter = (k: Kit, c: number, from: number, wide = BAY - 0.5): void => {
-  k.block(c, PAVED + 0.12, from, wide, HIGH - from, 0.06, [0.46, 0.47, 0.48], 0.45, 0.4, false);
-  for (let up = Math.max(0.2, from); up < HIGH; up += 0.2) k.block(c, PAVED + 0.12, up, wide, 0.025, 0.1, [0.33, 0.34, 0.35], 0.5, 0.4);
+  k.block(c, PAVED + 0.12, from, wide, HIGH - from, 0.06, [0.46, 0.47, 0.48], 0.45, 0.4, 'fbu');
+  for (let up = Math.max(0.2, from); up < HIGH; up += 0.2) k.block(c, PAVED + 0.12, up, wide, 0.025, 0.1, [0.33, 0.34, 0.35], 0.5, 0.4, 'fu');
 };
 
 /** A bay let to somebody who is not a team, `n` its number. */
 export function buildTenant(k: Kit, what: Tenant, n: number, end: boolean, boards: Soup): void {
-  const { block, post, spot } = k;
+  const { block, post } = k;
   const back = PAVED + DEEP;
   const low: V3 = what === 'doctor' ? [0.6, 0.6, 0.58] : what === 'tyres' ? [0.42, 0.3, 0.02] : [0.06, 0.12, 0.26];
   const trim: V3 = what === 'doctor' ? [0.5, 0.03, 0.03] : [0.6, 0.6, 0.57];
@@ -579,45 +750,110 @@ export function buildTenant(k: Kit, what: Tenant, n: number, end: boolean, board
   }
   if (what === 'shut') return;
   k.lit(() => {
-    block(0, back - 0.05, 0, BAY - 0.5, 1.05, 0.06, low, 0.45);
-    block(0, back - 0.06, 1.05, BAY - 0.5, 0.09, 0.08, trim);
+    block(0, back - 0.05, 0, BAY - 0.5, 1.05, 0.06, low, 0.45, 0, 'f');
+    block(0, back - 0.06, 1.05, BAY - 0.5, 0.09, 0.08, trim, 0.5, 0, 'ft');
     if (what === 'tyres' || what === 'ajar') {
-      // Tyres in the maker's paint, in stacks to the ceiling, and the machine they are put on with.
-      for (let e = 0; e < 7; e++) for (let up = 0; up < 5 - (e % 3); up++) wheel(k, -5 + e * 0.8, back - 0.6, FLOOR + 0.19 + up * 0.38, 'up', 0.335, 0.37, RUBBER, [0.4, 0.4, 0.42], up === 4 - (e % 3) ? [1] : []);
+      // Tyres in stacks to the ceiling, and the machine they are put on with.
+      under(k, -2.6, back - 0.6, 3.3, 0.6, 0.35);
+      for (let e = 0; e < 7; e++) stack(k, -5 + e * 0.8, back - 0.6, 5 - (e % 3));
+      if (what === 'ajar') return;
+      shelves(k, boards, 3.1, back, 3.6, [0.42, 0.3, 0.02]);
       racked(k, BAY / 2 - 0.25, -1, 1.7, trim);
       racked(k, -(BAY / 2 - 0.25), 1, 1.7, trim);
       for (const e of [0.9, 3.2]) {
-        block(e, PAVED + 2.9, FLOOR, 0.6, 0.75, 0.6, [0.5, 0.05, 0.04], 0.4);
-        post(e, PAVED + 2.9, 0.78, 0.05, 0.2, STEEL, 8);
-        wheel(k, e, PAVED + 2.9, 0.98, 'up', 0.33, 0.3);
-        block(e + 0.42, PAVED + 2.9, FLOOR, 0.1, 1.7, 0.1, DARK, 0.5);
-        block(e + 0.2, PAVED + 2.9, 1.66, 0.5, 0.08, 0.08, DARK, 0.5);
+        under(k, e + 0.1, PAVED + 2.9, 0.75, 0.6, 0.35);
+        block(e, PAVED + 2.9, FLOOR, 0.6, 0.62, 0.6, RED, 0.4);
+        block(e, PAVED + 2.9, 0.65, 0.2, 0.06, 0.2, STEEL, 0.3, 0.8);
+        wheel(k, e, PAVED + 2.9, 0.86, 'up', 0.33, 0.3, { arc: [0, 1] });
+        block(e + 0.48, PAVED + 2.9, FLOOR, 0.1, 1.7, 0.1, DARK, 0.5);
+        block(e + 0.24, PAVED + 2.9, 1.66, 0.56, 0.08, 0.08, DARK, 0.5);
       }
-      for (let q = 0; q < 5; q++) wheel(k, -4.6 + q * 0.6, PAVED + 1.1, FLOOR + 0.335, 'x', 0.33, 0.36);
+      under(k, -3.4, PAVED + 1.1, 1.7, 0.45, 0.3);
+      row(k, -2.2, PAVED + 1.1, 4, 0.7);
     } else if (what === 'checks') {
       // The plate cars are weighed on, four pads in it, with the gauge they are run under and a desk.
-      block(0, PAVED + 2.6, FLOOR, 5.4, 0.12, 2.4, [0.25, 0.3, 0.36], 0.5, 0.4);
-      for (const e of [-1.5, 1.42]) for (const f of [-0.85, 0.85]) block(e, PAVED + 2.6 + f, FLOOR + 0.12, 0.6, 0.02, 0.5, [0.6, 0.5, 0.05], 0.5);
-      for (const f of [-1.25, 1.25]) block(-2.2, PAVED + 2.6 + f, FLOOR, 0.08, 1.2, 0.08, [0.5, 0.05, 0.04], 0.4);
-      block(-2.2, PAVED + 2.6, FLOOR + 1.12, 0.08, 0.08, 2.5, [0.5, 0.05, 0.04], 0.4);
+      block(0, PAVED + 2.6, FLOOR, 5.4, 0.12, 2.4, [0.25, 0.3, 0.36], 0.5, 0.4, 'fte');
+      facing(k, boards, 0, PAVED + 1.39, FLOOR + 0.01, 5.4, 0.1, [flatUv('hazard')[0], flatUv('hazard')[1], flatUv('hazard')[2], flatUv('hazard')[3]]);
+      for (const e of [-1.5, 1.42]) for (const f of [-0.85, 0.85]) block(e, PAVED + 2.6 + f, FLOOR + 0.12, 0.6, 0.02, 0.5, [0.6, 0.5, 0.05], 0.5, 0, 't');
+      for (const f of [-1.25, 1.25]) block(-2.2, PAVED + 2.6 + f, FLOOR, 0.08, 1.2, 0.08, RED, 0.4);
+      block(-2.2, PAVED + 2.6, FLOOR + 1.12, 0.08, 0.08, 2.5, RED, 0.4);
+      under(k, 4.2, PAVED + 2.2, 0.7, 1.1, 0.35);
       block(4.2, PAVED + 2.2, 0.72, 0.8, 0.05, 1.8, [0.3, 0.2, 0.1], 0.6);
-      for (const f of [1.4, 3]) block(4.2, PAVED + f, FLOOR, 0.7, 0.7, 0.05, [0.3, 0.2, 0.1], 0.6);
+      for (const f of [1.4, 3]) block(4.2, PAVED + f, FLOOR, 0.7, 0.7, 0.05, [0.3, 0.2, 0.1], 0.6, 0, 'fe');
       block(4.2, PAVED + 1.8, 0.77, 0.4, 0.33, 0.44, CASE, 0.55);
-      block(-3.6, back - 0.6, 0, 3, 0.95, 0.7, [0.3, 0.31, 0.33], 0.4);
-    } else {
-      // An ambulance backed in, a stretcher, and the fire crew's bottles.
-      block(1.6, PAVED + 3.3, 0.35, 4.6, 0.75, 1.9, [0.66, 0.66, 0.64], 0.3);
-      block(0.75, PAVED + 3.3, 1.1, 2.9, 0.85, 1.8, [0.66, 0.66, 0.64], 0.3);
-      block(2.55, PAVED + 3.3, 1.1, 0.75, 0.6, 1.6, [0.03, 0.04, 0.05], 0.1);
-      block(1.6, PAVED + 3.3, 0.78, 4.62, 0.14, 1.92, [0.55, 0.03, 0.03], 0.35);
-      block(1.9, PAVED + 3.3, 1.95, 0.2, 0.12, 1.2, [0.05, 0.12, 0.7], 0.2);
-      for (const e of [0.2, 3.1]) for (const f of [-0.85, 0.85]) wheel(k, e, PAVED + 3.3 + f, 0.36, 'o', 0.33, 0.2);
-      block(-3.4, PAVED + 2.2, 0.62, 1.9, 0.09, 0.6, [0.6, 0.6, 0.57], 0.8);
-      for (const e of [-4.1, -2.7]) for (const f of [-0.22, 0.22]) post(e, PAVED + 2.2 + f, FLOOR, 0.018, 0.6);
-      for (let q = 0; q < 6; q++) post(-5.3 + q * 0.3, back - 0.4, FLOOR, 0.1, 0.95, [0.55, 0.03, 0.025], 9, 0.08);
-      for (const [w, tall] of [[1.2, 0.4], [0.4, 1.2]]) k.soup.quad(...(([a, b]) => [spot(-3.5 + a, back - 0.09, 2.2 - b), spot(-3.5 - a, back - 0.09, 2.2 - b), spot(-3.5 - a, back - 0.09, 2.2 + b), spot(-3.5 + a, back - 0.09, 2.2 + b)] as [V3, V3, V3, V3])([w / 2, tall / 2]), [0.6, 0.03, 0.03], 0.6);
+      facing(k, boards, 4.2, PAVED + 1.57, 0.8, 0.34, 0.27, flatUv('times'));
+      // The board everybody's figures go up on, and the big read-out of the scales.
+      facing(k, boards, -4.2, back - 0.08, 1.2, 0.9, 1.05, flatUv('list'));
+      facing(k, boards, 3.1, back - 0.08, 1.25, 1.35, 1, flatUv('times'));
+      front(k, boards, 'locker', -2.6, back - 0.5, FLOOR, 1.9, 0.95, 0.45, [0.2, 0.21, 0.22]);
+    } else ambulance(k, boards);
+    if (what === 'doctor') {
+      // The stretcher, with a blanket and a pillow on it, and the fire crew's bottles against the wall.
+      const [x, o] = [-3.2, PAVED + 2.3];
+      under(k, x, o, 1.1, 0.5, 0.35);
+      k.one(AS_ONE.wheel, () => {
+        for (const e of [-0.7, 0.7]) for (const f of [-0.22, 0.22]) block(x + e, o + f, FLOOR, 0.045, 0.62, 0.045, STEEL, 0.4, 0.8, 'fe');
+        block(x, o - 0.22, 0.24, 1.4, 0.04, 0.04, STEEL, 0.4, 0.8, 'ft');
+      });
+      block(x, o, 0.62, 1.9, 0.09, 0.6, WHITE, 0.8, 0, 'fte');
+      block(x + 0.2, o, 0.7, 1.3, 0.035, 0.63, [0.36, 0.05, 0.04], 0.9, 0, 'fte');
+      block(x - 0.72, o, 0.71, 0.3, 0.08, 0.42, WHITE, 0.9, 0, 'fte');
+      for (let q = 0; q < 4; q++) {
+        const [e, f] = [-5.4 + q * 0.27, back - 0.3];
+        post(e, f, FLOOR, 0.1, 0.72, [0.5, 0.03, 0.025], k.lite ? 5 : 8);
+        post(e, f, FLOOR + 0.72, 0.1, 0.14, [0.5, 0.03, 0.025], k.lite ? 5 : 8, 0.035);
+        block(e, f, FLOOR + 0.86, 0.05, 0.08, 0.05, DARK, 0.4);
+      }
+      block(-5, back - 0.4, 0.55, 1.15, 0.05, 0.02, DARK, 0.8, 0, 'f');
+      facing(k, boards, -3.2, back - 0.08, 1.25, 1.05, 1.05, flatUv('cross'));
     }
   });
   if (what === 'tyres') for (const e of [-3, 3]) facing(k, boards, e, back - 0.1, 2.4, 5, 0.62, stripUv(13));
   if (what === 'checks') facing(k, boards, 0, back - 0.1, 2.4, 5, 0.62, stripUv(3));
+}
+
+/** Backed in, ready to go: its bonnet to the lane end of the bay ahead, and its two back doors open. */
+function ambulance(k: Kit, boards: Soup): void {
+  const { block, spot, soup } = k;
+  const [x, o, WAY] = [1.9, PAVED + 3.1, k.side];
+  const w = 0.95;
+  const [body, glass, red]: V3[] = [[0.56, 0.56, 0.54], [0.03, 0.04, 0.05], [0.5, 0.03, 0.03]];
+  under(k, x, o, 2.9, 1.25, 0.25);
+  /** One side of it from a list of places, ahead and up, on the lane's side, and what joins it to the other. */
+  const flank = (p: [number, number][], c: V3, rough = 0.3, out = 0): void => {
+    const q = p.map(([a, up]) => spot(x + a, o - w - out, up)) as [V3, V3, V3, V3];
+    if (WAY < 0) q.reverse();
+    soup.quad(...q, c, rough);
+  };
+  const over = (a: [number, number], b: [number, number], c: V3, rough = 0.3, in_ = 0, lift = 0): void => {
+    const q: [V3, V3, V3, V3] = [spot(x + a[0], o - w + in_, a[1] + lift), spot(x + b[0], o - w + in_, b[1] + lift), spot(x + b[0], o + w - in_, b[1] + lift), spot(x + a[0], o + w - in_, a[1] + lift)];
+    if (WAY > 0) q.reverse();
+    soup.quad(...q, c, rough);
+  };
+  // Van, cab and bonnet from the side, the arches cut out by painting the wheels' dark over them.
+  flank([[-2.3, 0.42], [0.95, 0.42], [0.95, 2.02], [-2.3, 2.02]], body);
+  flank([[0.95, 0.42], [1.5, 0.42], [1.5, 1.1], [0.95, 2.02]], body);
+  flank([[1.5, 0.42], [2.3, 0.42], [2.28, 0.92], [1.5, 1.1]], body);
+  over([2.3, 0.42], [2.28, 0.92], body);
+  over([2.28, 0.92], [1.5, 1.1], body);
+  over([1.5, 1.1], [0.95, 2.02], glass, 0.08, 0.07, 0.004);
+  over([1.5, 1.1], [0.95, 2.02], body);
+  over([0.95, 2.02], [-2.3, 2.02], body);
+  flank([[0.5, 1.2], [1.36, 1.2], [0.98, 1.84], [0.5, 1.84]], glass, 0.08, 0.004);
+  flank([[-0.55, 1.35], [0.3, 1.35], [0.3, 1.84], [-0.55, 1.84]], glass, 0.08, 0.004);
+  flank([[-2.3, 0.82], [2.29, 0.82], [2.285, 0.95], [-2.3, 0.95]], red, 0.35, 0.004);
+  // Its door, its handle, a lamp, and the cross on its side.
+  for (const a of [0.42, 1.42]) flank([[a, 0.5], [a + 0.015, 0.5], [a + 0.015, a > 1 ? 1.12 : 1.95], [a, a > 1 ? 1.12 : 1.95]], [0.08, 0.08, 0.08], 0.6, 0.005);
+  flank([[0.5, 1.02], [0.66, 1.02], [0.66, 1.06], [0.5, 1.06]], DARK, 0.4, 0.01);
+  flank([[2.12, 0.62], [2.3, 0.62], [2.29, 0.78], [2.12, 0.78]], [0.6, 0.55, 0.42], 0.1, 0.006);
+  for (const [a, b] of [[0.3, 0.1], [0.1, 0.3]]) flank([[-1.45 - a, 1.45 - b], [-1.45 + a, 1.45 - b], [-1.45 + a, 1.45 + b], [-1.45 - a, 1.45 + b]], red, 0.4, 0.006);
+  for (const a of [-1.45, 1.62]) {
+    flank([[a - 0.42, 0.4], [a + 0.42, 0.4], [a + 0.32, 0.78], [a - 0.32, 0.78]], [0.012, 0.012, 0.013], 0.9, 0.005);
+    wheel(k, x + a, o - w + 0.08, 0.36, 'o', 0.33, 0.2, { faces: [-1] });
+  }
+  // The lamps on the roof, and the doors at the back stood open.
+  block(x + 0.6, o, 2.02, 0.2, 0.14, 1.2, [0.05, 0.12, 0.7], 0.2);
+  for (const f of [-1, 1]) block(x - 2.62, o + f * (w - 0.02), 0.5, 0.62, 1.45, 0.05, body, 0.3, 0, 'fbte');
+  over([-2.29, 0.5], [-2.29, 1.95], [0.02, 0.02, 0.022], 0.9);
+  facing(k, boards, x - 2.62, o - w - 0.012, 1.2, 0.4, 0.4, flatUv('cross'));
 }

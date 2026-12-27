@@ -141,7 +141,10 @@ export function painted<T extends THREE.Texture>(t: T): T {
     // Packed on the card since: one block of it stays, for the same reason.
     else if ((t as unknown as THREE.CompressedTexture).isCompressedTexture) t.mipmaps = [{ data: new Uint8Array(16), width: 4, height: 4 }];
     else if (t instanceof THREE.DataTexture) t.image.data = null;
-    else if (t.image instanceof HTMLImageElement) t.image = { width: t.image.width, height: t.image.height };
+    else {
+      const image = t.image as unknown;
+      if (image instanceof HTMLImageElement || (typeof ImageData !== 'undefined' && image instanceof ImageData)) t.image = { width: image.width, height: image.height };
+    }
   };
   return t;
 }

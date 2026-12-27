@@ -9,7 +9,8 @@ import type { SkyRig } from './sky';
 import { Chunks, CHUNK, FRONT, Soup, beside, plinth, frontage, sweep, wall as front, type Finish, type V3 } from './build';
 import { createTroupe } from './figure';
 import { lookOf } from './looks';
-import { buildShell, garagesAt } from './garage';
+import { BAY, buildShell, garagesAt, glowOf } from './garage';
+import { buildHouse, HOUSES } from './house';
 import { buildPaddock, type Mate } from './paddock';
 import { seating } from './seats';
 import { SEATS, buildings, countryside, landmarks, rear, scaffold, stairs, terraces, waters, type Site } from './around';
@@ -22,13 +23,13 @@ import { clamp, seededRng } from '../../engine/math';
 import { BELT, DS, KERB_WIDTH, gapTo, groundY, locate, noise2, surfaceAt, wrap, type Place, type Track } from '../track';
 import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
-import { TEAM_IDS } from '../teams';
-import { fromLine, laneEdge, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
+import { TEAM_IDS, type TeamId } from '../teams';
+import { boxAt, fromLine, laneEdge, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
 import { quay, yacht } from './harbour';
 import { enough, painted, settled } from './slim';
 import { createSward } from './sward';
 import { buildTunnel } from './tunnel';
-import { buildPitLane, createPitSigns, edgeLine, facingBoard, ownRail, type WayOut } from './pitlane';
+import { buildPitLane, createPitSigns, edgeLine, facesAt, facingBoard, ownRail, RAIL, type WayOut } from './pitlane';
 import { squash } from './squash';
 
 export interface World {
@@ -86,7 +87,7 @@ const GLASS: Finish = { color: [0.03, 0.045, 0.06], rough: 0.08, metal: 0.4 };
 const GRID = 10;
 const MARGIN = 420;
 
-export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, quality: { sheet: number; trees: number; sward: number; speck: number; sight: number; shadow: number; lite: boolean } & GroveQuality, renderer: THREE.WebGLRenderer): World {
+export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, quality: { sheet: number; trees: number; sward: number; speck: number; sight: number; shadow: number; lite: boolean } & GroveQuality, renderer: THREE.WebGLRenderer, mine?: TeamId): World {
   const { def, n, half } = t;
   const pits = pitSide(t);
   const L = laneOf(t);
@@ -467,7 +468,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const dark = (i: number): number => 1 - 0.55 * underBridge(i);
 
   const strip = (
-    from: number, to: number, cols: number, at: (i: number, c: number) => { p: V3; road?: number[]; more?: number[]; pool?: number[] }, o: { split?: number; by?: number } = {}
+    from: number, to: number, cols: number, at: (i: number, c: number) => { p: V3; road?: number[]; more?: number[]; pool?: number[] }, o: { split?: number | number[]; by?: number } = {}
   ): THREE.BufferGeometry => {
     const pos: number[] = [];
     const road: number[] = [];
@@ -487,8 +488,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const at = index.length;
       for (let i = 0; i < to - from; i += by) {
         for (let c = 0; c < cols - 1; c++) {
-          // Two strips in one, with nothing across the gap.
-          if (c + 1 === o.split) continue;
+          // Several strips in one, with nothing across the gaps.
+          if ([o.split].flat().includes(c + 1)) continue;
           const a = i * cols + c;
           const b = Math.min(i + by, to - from) * cols + c;
           // Offsets grow to the right, samples forward: this winding faces up.
@@ -522,8 +523,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     tex.colorSpace = THREE.SRGBColorSpace;
     return squash(tex);
   };
-  const boardsTex = lettered(createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`));
-  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, lettered(createPitSigns()), createFence(), quality.lite);
+  const boardsTex = lettered(createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`, def.name.toUpperCase(), HOUSES[t.id].band, HOUSES[t.id].ink));
+  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, lettered(createPitSigns(def)), createFence(), quality.lite);
   /** Shapes that are drawn by fewer triangles from `out` metres on, and where each lot of them lies. */
   const thin: { mesh: THREE.Mesh; near: [number, number]; far: [number, number]; out: number }[] = [];
   /** Grass that has shrunk to nothing by this many metres. */
@@ -681,6 +682,18 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const facade = new Chunks(t);
   const fence = new Chunks(t);
   const P = (i: number): Soup => props.at(i);
+  /**
+   * For posts and wires that throw no shadow. Under a low sun each would lay a line as thin as itself right across the road, which
+   * from a car is less than a row of pixels: a field of dots that crawl. What they stand beside throws one that can be seen.
+   */
+  const slender = new Chunks(t);
+  /** What stands under the roof of the garages, a team to a soup and pairs of let bays: small enough to be out of the picture together, and in no sun's way. */
+  const rooms = new Map<number, Soup>();
+  const inside = (u: number): Soup => {
+    const k = Math.floor((u - boxAt(1) + BAY / 2) / (BAY * 2));
+    return rooms.get(k) ?? rooms.set(k, new Soup()).get(k)!;
+  };
+  const glow = glowOf(def);
 
   /** Ground taken by something solid, on a 4 m lattice. */
   const taken = new Set<number>();
@@ -745,10 +758,6 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
 
   // Barriers.
   const street = Boolean(def.street);
-  const railShape: [number, number][] = [];
-  for (const y of [0.18, 0.5, 0.82]) {
-    railShape.push([0.1, y - 0.15], [-0.02, y - 0.13], [-0.02, y - 0.05], [0.06, y], [-0.02, y + 0.05], [-0.02, y + 0.13], [0.1, y + 0.15]);
-  }
   const theirs = ownRail(t);
   for (const side of [-1, 1] as const) {
     const stood = side < 0 ? t.beltL : t.beltR;
@@ -762,7 +771,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
           finish: [CONCRETE, { color: [0.6, 0.59, 0.56], rough: 0.85 }, CONCRETE]
         });
       } else {
-        sweep(t, P, { from: i, span: 2, step: 2, side, shape: railShape, finish: [STEEL] });
+        sweep(t, P, { from: i, span: 2, step: 2, side, shape: RAIL, finish: [STEEL] });
         const p = beside(t, i, side, 0.17, -0.4);
         P(i).box(p[0], p[1], p[2], Math.atan2(t.tz[i], t.tx[i]), 0.12, 1.42, 0.12, STEEL_DARK.color, 0.5, 0.6);
       }
@@ -894,7 +903,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         P(from + q).pole(p[0], p[1], p[2], 0.13, y - rise * 0.62 - 1.8, WHITE.color, 0.5, 0.2, 6);
         if (q % 12 === 0) {
           const f = beside(t, from + q, side, 4, y);
-          P(from + q).pole(f[0], f[1], f[2], 0.04, 3.4, WHITE.color, 0.5, 0.2, 4);
+          slender.at(from + q).pole(f[0], f[1], f[2], 0.04, 3.4, WHITE.color, 0.5, 0.2, 4);
           const a = heading(from + q);
           const c: V3 = [[0.62, 0.05, 0.05], [0.65, 0.5, 0.04], [0.05, 0.16, 0.5], [0.6, 0.6, 0.58]][Math.floor(rng() * 4)] as V3;
           const w = 1.7;
@@ -942,8 +951,9 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     for (let q = 0; q < count; q++) {
       const i = from + q * long;
       if (side === pits && (theirs(i) || theirs(i + long))) continue;
-      // Nor in front of the boards that point the way in.
-      if (side === pits && fromLine(t, wrap(i, n) * DS) > L.off - 100 && fromLine(t, wrap(i, n) * DS) < L.lane) continue;
+      // Nor in front of the boards that point the way in, nor of the one that says how fast.
+      const faces = side === pits ? facesAt(t, fromLine(t, wrap(i, n) * DS), long * DS) : 1;
+      if (!faces) continue;
       if (side === pits && [300, 200, 100].some(m => Math.abs(fromLine(t, wrap(i + long / 2, n) * DS) - L.off + m) < 12)) continue;
       if (!vacant(i, long, side, out, up, tall)) continue;
       for (let e = 0; e < long; e += 2) {
@@ -956,6 +966,14 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         // The painted face is the one towards the road, whichever side it stands on.
         if (side > 0) boards.at(i).quad(b, a, hi(a), hi(b), [1, 1, 1], 0.6, 0, [f(r), v1, f(s), v1, f(s), v0, f(r), v0]);
         else boards.at(i).quad(a, b, hi(b), hi(a), [1, 1, 1], 0.6, 0, [f(s), v1, f(r), v1, f(r), v0, f(s), v0]);
+        if (faces < 2) continue;
+        // Those in the lane beside it see their backs: there they have another face, on posts that stand on the rail.
+        const [c, d] = [beside(t, i + e, side, out + 0.12, up - 0.12), beside(t, i + e + 2, side, out + 0.12, up - 0.12)];
+        const top = (p: V3): V3 => [p[0], p[1] + tall + 0.12, p[2]];
+        if (side > 0) boards.at(i).quad(c, d, top(d), top(c), [1, 1, 1], 0.6, 0, [f(1 - s), v1, f(1 - r), v1, f(1 - r), v0, f(1 - s), v0]);
+        else boards.at(i).quad(d, c, top(c), top(d), [1, 1, 1], 0.6, 0, [f(1 - r), v1, f(1 - s), v1, f(1 - s), v0, f(1 - r), v0]);
+        const foot = beside(t, i + e, side, out + 0.06, -0.3);
+        P(i).pole(foot[0], foot[1], foot[2], 0.045, up + tall + 0.34, STEEL.color, 0.5, 0.5, 5);
       }
     }
   };
@@ -967,7 +985,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const a = beside(t, i, side, out, foot);
       const b = beside(t, i + 2, side, out, foot);
       fence.at(i).quad(a, b, [b[0], b[1] + tall, b[2]], [a[0], a[1] + tall, a[2]], [1, 1, 1], 0.5, 0.6, [q, 0, q + 2, 0, q + 2, tall / 2, q, tall / 2]);
-      if (q % 4 === 0) P(i).pole(a[0], a[1] - 0.6, a[2], 0.05, tall + 0.7, STEEL.color, 0.45, 0.7, 4);
+      if (q % 4 === 0) slender.at(i).pole(a[0], a[1] - 0.6, a[2], 0.05, tall + 0.7, STEEL.color, 0.45, 0.7, 4);
     }
   };
 
@@ -983,7 +1001,6 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   {
     /** The garages stand this much further back than their own drawing, to leave the lane its room. */
     const G = PAVED - 8.2;
-    const back = (shape: [number, number][]): [number, number][] => shape.map(([o, up]) => [o + G, up]);
     const fits = (q: number): boolean => roomFor(q, 6, pits, 6 + G, 22 + G);
     // Asked once, before the lane in front of them is claimed: after that no ground there is free.
     const stood = garagesAt(fits);
@@ -992,85 +1009,14 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     const garages: number[][][] = [];
     for (let q = from; q < to; q += 6) {
       if (!stood.has(q)) continue;
-      const wallc: Finish = { color: [0.62, 0.61, 0.58], rough: 0.8 };
-      sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[8, 3.3], [8, 4.2], [8.6, 4.2]]), finish: [{ color: q % 12 ? [0.6, 0.06, 0.05] : [0.66, 0.66, 0.64], rough: 0.5 }, WHITE] });
-      sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[8.6, 4.2], [8.6, 6.8]]), finish: [GLASS] });
-      // Mullions, a balcony rail, and the gutter's shadow line.
-      for (let e = 0; e < 6; e++) {
-        const m = beside(t, q + e, pits, G + 8.52, 4.2);
-        P(q).box(m[0], m[1], m[2], heading(q + e), 0.09, 2.6, 0.12, WHITE.color, 0.5, 0.2);
-        const r = beside(t, q + e, pits, G + 7.95, 4.2);
-        P(q).pole(r[0], r[1], r[2], 0.03, 1, STEEL.color, 0.4, 0.8, 4);
-      }
-      sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[7.9, 5.16], [7.9, 5.24], [8.0, 5.24]]), finish: [STEEL] });
-      sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[7.2, 6.8], [7.2, 7.3], [21, 7.7], [21, -3]]), finish: [WHITE, { color: [0.4, 0.41, 0.43], rough: 0.7 }, wallc] });
-      sweep(t, P, { from: q, span: 6, step: 2, side: pits, shape: back([[7.2, 6.8], [8.6, 6.8]]), finish: [WHITE] });
-      buildShell(t, P(q), pits, q, heading(q + 3));
+      buildShell(t, inside((q + 3) * DS), pits, q, heading(q + 3), glow);
       // What is in them is the teams' (`paddock.ts`). It once took nine numbers from here, and every tree since stands where the ones after them put it.
       for (let e = 0; e < 9; e++) rng();
       const foot = [0, 6].map(e => beside(t, q + e, pits, G + 7, 0)).concat([6, 0].map(e => beside(t, q + e, pits, G + 21, 0)));
       garages.push(foot.map(p => [p[0], p[2]]));
       shade(foot.map(p => [p[0], p[2]]), 7.4);
     }
-    // The building's two ends: sheeted, with a way in and a window upstairs. The back gets doors and windows of its own.
-    const built = stood.has;
-    for (let q = from; q < to; q += 6) {
-      if (!built(q)) continue;
-      const sheet: V3 = [0.86, 0.86, 0.84];
-      for (const [e, out] of [[0, -1], [6, 1]]) {
-        if (built(q + (out < 0 ? -6 : 6))) continue;
-        const i = q + e;
-        const a = heading(i);
-        const at = (o: number, up: number, by = 0): V3 => {
-          const p = beside(t, i, pits, G + o, up);
-          return [p[0] + Math.cos(a) * out * (0.4 + by), p[1], p[2] + Math.sin(a) * out * (0.4 + by)];
-        };
-        const [c, d] = [at(7.7, 0), at(21.05, 0)];
-        front(facade.at(i), [c[0], c[2]], [d[0], d[2]], [c[1] - 1, d[1] - 3], [c[1] + 7.1, d[1] + 7.6], FRONT.steel, sheet);
-        const slab = (o: number, up: number, w: number, h: number, thick: number, colour: V3, rough = 0.6): void => {
-          const p = at(o, up, thick / 2);
-          P(i).box(p[0], p[1], p[2], a, thick, h, w, colour, rough, 0, false);
-        };
-        slab(14.4, 3.45, 13.5, 0.5, 0.16, [0.55, 0.06, 0.05]);
-        slab(14.4, -0.5, 13.5, 1.1, 0.14, [0.42, 0.41, 0.39], 0.9);
-        slab(11, 4.5, 4.4, 1.7, 0.12, WHITE.color);
-        slab(11, 4.6, 4.2, 1.5, 0.15, GLASS.color, 0.12);
-        slab(18.6, 0, 1.3, 2.4, 0.18, [0.1, 0.14, 0.24]);
-        slab(11.6, 0, 4, 3, 0.18, [0.34, 0.35, 0.37], 0.5);
-        for (let r = 0.5; r < 3; r += 0.5) slab(11.6, r, 4, 0.05, 0.21, [0.12, 0.12, 0.13]);
-      }
-      const [c, d] = [beside(t, q, pits, G + 21.06, 0), beside(t, q + 6, pits, G + 21.06, 0)];
-      front(facade.at(q), [c[0], c[2]], [d[0], d[2]], [c[1] - 3, d[1] - 3], [c[1] + 7.65, d[1] + 7.65], FRONT.steel, sheet);
-      // And it is a building from behind too: a concrete foot down to the ground, the pits' red band, framed doors and windows, downpipes.
-      const w = beside(t, q + 3, pits, G + 21.1, 0);
-      const h = heading(q + 3);
-      const slab = (e: number, up: number, l: number, tall: number, thick: number, colour: V3, rough = 0.6): void =>
-        P(q).box(w[0] + Math.cos(h) * e, w[1] + up, w[2] + Math.sin(h) * e, h, l, tall, thick, colour, rough, 0, false);
-      const foot = Math.min(landAt(c[0], c[2]), landAt(d[0], d[2]), w[1]) - w[1] - 1;
-      slab(0, foot, 12.05, 0.75 - foot, 0.16, [0.42, 0.41, 0.39], 0.9);
-      slab(0, 3.6, 12.05, 0.5, 0.2, [0.55, 0.06, 0.05]);
-      slab(0, 7.1, 12.1, 0.62, 0.3, WHITE.color);
-      slab(0, 4.6, 8.3, 1.6, 0.14, WHITE.color);
-      slab(0, 4.7, 8, 1.4, 0.2, GLASS.color, 0.12);
-      for (let e = -2.4; e < 3; e += 1.6) slab(e, 4.7, 0.09, 1.4, 0.26, WHITE.color);
-      if (q % 12) {
-        slab(0, 0, 4.1, 3.3, 0.22, WHITE.color);
-        slab(0, 0, 3.6, 3, 0.28, [0.08, 0.15, 0.3], 0.5);
-        for (let r = 0.5; r < 3; r += 0.5) slab(0, r, 3.6, 0.05, 0.31, [0.03, 0.05, 0.1]);
-      } else {
-        slab(-3.4, 0, 1.4, 2.5, 0.22, WHITE.color);
-        slab(-3.4, 0, 1.1, 2.3, 0.28, [0.08, 0.15, 0.3], 0.5);
-        slab(2, 1.2, 3.4, 1.4, 0.2, WHITE.color);
-        slab(2, 1.3, 3.1, 1.2, 0.26, GLASS.color, 0.12);
-      }
-      P(q).pole(w[0] + Math.cos(h) * 5.7, w[1] + foot, w[2] + Math.sin(h) * 5.7, 0.09, 7.1 - foot, [0.2, 0.2, 0.205], 0.8, 0, 5);
-      // Where the ground falls away the foot is a storey or more of retaining wall, poured in lifts between piers.
-      if (foot < -2.5) {
-        for (const e of [-6, -2, 2]) slab(e, foot, 0.8, -0.1 - foot, 0.24, [0.3, 0.29, 0.275], 0.9);
-        slab(0, -2.1, 12.1, 2.05, 1.2, [0.42, 0.41, 0.39], 0.9);
-        for (let up = -4.3; up > foot + 0.6; up -= 2.2) slab(0, up, 12.05, 0.1, 0.2, [0.17, 0.165, 0.155], 0.95);
-      }
-    }
+    buildHouse({ t, side: pits, P, boards: i => boards.at(i), sheet: (i, a, b, lo, hi, tile, tint) => front(facade.at(i), a, b, lo, hi, tile, tint), heading, landAt, built: stood });
     // The pit lane and paddock are paved.
     g.globalCompositeOperation = 'lighter';
     g.fillStyle = 'rgb(0,255,0)';
@@ -1087,11 +1033,11 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     for (let q = -68; q <= 58; q++) yard.push(flat(q, pits, pitWall(t, q * DS) - 0.3));
     for (let q = 58; q >= -68; q--) yard.push(flat(q, pits, outerAt(t, q * DS)));
     poly(yard);
-    wayOut = buildPitLane({ t, mats, P, signs, fence, add, strip, heading, from, to, lite: quality.lite });
+    wayOut = buildPitLane({ t, mats, paint: parts => mats.paintPits(renderer, parts), P, signs, fence, slender, add, strip, heading, from, to, lite: quality.lite });
     flagman = people.length;
     people.push({ pose: wayOut.marshal, suit: [0.62, 0.2, 0.02], trim: [0.62, 0.62, 0.6], hat: [0.6, 0.6, 0.58], team: null, look: lookOf(null, people.length, 'marshal') });
     for (let q = Math.floor(L.open / DS); q < L.shut / DS; q += 4) claim([flat(q, pits, pitWall(t, q * DS)), flat(q + 4, pits, pitWall(t, q * DS + 8)), flat(q + 4, pits, outerAt(t, q * DS + 8) + 1), flat(q, pits, outerAt(t, q * DS) + 1)]);
-    people.push(...buildPaddock({ t, P, heading, garages: stood, signs: i => signs.at(i), boards: i => boards.at(i), car: assets.car, lite: quality.lite }));
+    people.push(...buildPaddock({ t, P, heading, garages: stood, signs: i => signs.at(i), boards: i => boards.at(i), car: assets.car, lite: quality.lite, inside, glow, mine }));
     // Nothing stands in front of the board that points the way in.
     const board = Math.floor(L.off / DS);
     claim([flat(board - 45, pits, half), flat(board + 4, pits, half), flat(board + 4, pits, outerAt(t, L.off) + 9), flat(board - 45, pits, half + 14)]);
@@ -1123,7 +1069,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const [a, b] = ([-1, 1] as const).map(side => beside(t, i, side, side === pits && byPits(i) ? 0.2 : 0.9, 0));
       const s = P(i);
       const top = Math.max(a[1], b[1]) + up;
-      for (const p of [a, b]) for (const o of [-0.4, 0.4]) s.pole(p[0] + Math.cos(heading(i)) * o, p[1] - 1, p[2] + Math.sin(heading(i)) * o, 0.11, top - p[1] + 1, STEEL.color, 0.4, 0.8, 6);
+      // One stout leg on each side: a pair of thin ones laid two lines a hand apart across the road.
+      for (const p of [a, b]) s.box(p[0], p[1] - 1, p[2], heading(i), 0.9, top - p[1] + 1, 0.26, [0.34, 0.35, 0.37], 0.5, 0.5);
       const cx = (a[0] + b[0]) / 2;
       const cz = (a[2] + b[2]) / 2;
       clutter.push([cx, cz, 105]);
@@ -1486,6 +1433,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   }
 
   props.meshes(mats.props, scene, true);
+  slender.meshes(mats.props, scene);
+  for (const soup of rooms.values()) add(soup.geometry(), mats.props);
   boards.meshes(mats.boards, scene, true);
   signs.meshes(mats.signs, scene, true);
   facade.meshes(mats.facade, scene, true);
@@ -1770,7 +1719,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         act(time, dt, centre);
         folk.pose(i, pose);
       });
-      folk.flush(eye, 240 * quality.sight, quality.lite ? 10 : 26 * quality.sight, centre);
+      folk.flush(eye, 240 * quality.sight, quality.lite ? 7.5 : 26 * quality.sight, centre);
       mats.time.value = time;
       if (wayOut?.show(coming, time)) folk.pose(flagman, wayOut.marshal);
       sward?.update(camera);

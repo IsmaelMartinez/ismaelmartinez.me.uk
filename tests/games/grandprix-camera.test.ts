@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createRig, SHOTS, takeOf, TALL } from '../../src/games/grandprix/gl/camera';
-import { scene, shoulder, workClock, type Scene } from '../../src/games/grandprix/change';
+import { HUBS, lands, scene, shoulder, workClock, type Scene } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { GANTRY } from '../../src/games/grandprix/gl/pitlane';
 import { boxAt, fromLine, laneOffset, pitSide } from '../../src/games/grandprix/pits';
@@ -295,6 +295,49 @@ describe('the pictures of a stop', () => {
       const q = Math.min(1, Math.max(0, ((x - from[0]) * dx + (z - from[2]) * dz) / (dx * dx + dz * dz)));
       expect(Math.hypot(from[0] + dx * q - x, from[2] + dz * q - z)).toBeGreaterThan(0.6);
     }
+  });
+
+  it('have no boom of the gantry across what they show on a phone', () => {
+    // From the lens to every hub, either wing and the driver: past both of them, each a line from over the lane to the garage.
+    for (const [name, shot] of Object.entries(TALL)) for (const u of [0, 0.5, 1]) {
+      const from = shot.from.map((v, k) => v + shot.by[k] * u);
+      const all = [...HUBS, [2.3, 0.3, 0], [-2.1, 0.85, 0], [0.1, 0.8, 0]];
+      const looks = name === 'wheels' ? all : name === 'nose' ? [all[4], all[0], all[1]] : name === 'tail' ? [all[5], all[2], all[3]] : [[-1, 0.8, 0]];
+      for (const to of looks) for (const x of [GANTRY.x, -GANTRY.x]) for (let q = 0; q <= 1; q += 0.01) {
+        const p = from.map((v, k) => v + (to[k] - v) * q);
+        if (p[2] > -1.35) expect(Math.hypot(p[0] - x, p[1] - 3.2), `${name} to ${to}`).toBeGreaterThan(0.2);
+      }
+    }
+  });
+
+  it('shake as the car comes down, and cut home on the bang of a stop for tyres', () => {
+    const s = field('montmelo', false);
+    const me = s.cars[s.player];
+    const list = jobs(newCondition());
+    const total = stopTime(list);
+    const rig = createRig();
+    const jolts: number[] = [];
+    let home = 0;
+    let was = 0;
+    let speed = 0;
+    for (let e = 0.6; e < total - 0.9; e += DT) {
+      me.pit = { phase: 'stop', left: total - e, total, jobs: list, off: 0, late: 0, held: false };
+      const cut = rig.box(me, e / total, 1, s.track, DT);
+      if (cut) {
+        if (e > 1) home = e;
+        rig.snap();
+      }
+      const y = rig.camera.position.y;
+      const now = y - was;
+      if (e > 0.7 && !cut && Math.abs(now - speed) > 0.012) jolts.push(e);
+      [was, speed] = [y, now];
+    }
+    const [nose, tail] = lands(planOf(newCondition()), total);
+    expect(home - nose).toBeGreaterThan(0);
+    expect(home - nose).toBeLessThan(0.05);
+    // Still until the tail is down, and then not.
+    expect(Math.min(...jolts) - tail).toBeGreaterThan(-DT);
+    expect(Math.min(...jolts) - tail).toBeLessThan(0.05);
   });
 
   it.each(['chase', 'low'] as const)('let the car go away from whoever is watching, from behind it in the %s view', view => {

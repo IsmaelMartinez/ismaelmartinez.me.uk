@@ -38,6 +38,19 @@ function values(edge: string): number[] {
 }
 
 describe('the shaders', () => {
+  it('read the pits\' ground off its sheet at `low`, and work nothing of it out in the circuit\'s own road', () => {
+    const source = Object.entries(sources).find(([file]) => file.endsWith('/materials.ts'))![1];
+    const between = (from: string, to: string): string => {
+      const i = source.indexOf(from);
+      expect(i).toBeGreaterThan(0);
+      return source.slice(i, source.indexOf(to, i));
+    };
+    const pits = between('const pits = dress(', 'const kerb = dress(').replace(/#ifdef LITE([\s\S]*?)#else[\s\S]*?#endif/g, '$1');
+    expect(pits.match(/texture2D\(/g)).toHaveLength(1);
+    expect(pits).not.toMatch(/\$\{(IN_PITS|PAINTED|PLACED)\}/);
+    expect(between('const road = dress(', 'const paintPits')).not.toMatch(/\$\{(IN_PITS|PAINTED|PLACED)\}/);
+  });
+
   it('give every smoothstep its edges in rising order, without which GLSL leaves it undefined', () => {
     let seen = 0;
     const wrong: string[] = [];

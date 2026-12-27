@@ -75,8 +75,7 @@ describe('stops on the screens', () => {
 
   it('says on which laps to stop, and nothing once stops are off', () => {
     const set: Settings = { ...DEFAULTS, laps: 3 };
-    expect(open(set).el.textContent).toContain('Lap 2');
-    expect(open(set).el.textContent).not.toContain('Lap 1');
+    expect(open(set).el.textContent).toContain('Lap 1 or 2');
     expect(open({ ...set, laps: 5 }).el.textContent).toContain('Lap 2 or 3');
     expect(open({ ...set, laps: 10 }).el.textContent).toContain('Lap 4 to 6');
     const none: Settings = { ...set, seasonToll: 'none' };
@@ -142,17 +141,26 @@ describe('when to stop', () => {
   it.each(LENGTHS)('spreads the rivals over the laps of a race of %i', laps => {
     const [from, to] = pitWindow(laps)!;
     let odd = 0;
+    const front: number[] = [];
+    const rest: number[] = [];
     for (let seed = 0; seed < 300; seed++) {
       const plans = pitPlans(teams, laps, seededRng(seed));
       expect(plans).toEqual(pitPlans(teams, laps, seededRng(seed)));
       const on = (lap: number): number => plans.filter(p => p === lap).length;
       for (let lap = 1; lap < laps; lap++) expect(on(lap)).toBeLessThanOrEqual(8);
-      for (let k = 0; k < plans.length; k += 2) if (plans[k] >= from && plans[k] <= to) expect(plans[k + 1]).not.toBe(plans[k]);
-      odd += plans.filter(p => p < from || p > to).length;
+      // One crew to a team.
+      for (let k = 0; k < plans.length; k += 2) if (plans[k] && plans[k] <= to) expect(plans[k + 1]).not.toBe(plans[k]);
+      odd += plans.filter(p => !p || p > to).length;
+      for (const p of plans) if (p) expect(p).toBeGreaterThanOrEqual(from);
+      // With nobody's team-mate beside him on the grid.
+      const apart = [...teams.filter((_, k) => k % 2), ...teams.filter((_, k) => !(k % 2))];
+      pitPlans(apart, laps, seededRng(seed)).forEach((p, k) => p && (k < 4 ? front : rest).push(p));
     }
-    // One or two a race try something else.
+    // One or two a race try something else, and the front row leaves it later than those stuck behind it.
     expect(odd / 300).toBeGreaterThan(1);
-    expect(odd / 300).toBeLessThan(4);
+    expect(odd / 300).toBeLessThan(3);
+    const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length;
+    expect(mean(front) - mean(rest)).toBeGreaterThan(0.1);
   });
 });
 
@@ -235,21 +243,25 @@ describe('the level of the field, after a race that wanted a stop', () => {
 
 describe('the pit wall', () => {
   const LENGTH = 4000;
-  /** A race on paper: where everybody is, and who is in the lane. */
-  const paper = (cars: { id: string }[]): Session => ({
-    player: 0, track: { length: LENGTH },
-    cars: cars.map((c, k) => ({ entry: { driver: { id: c.id }, player: !k }, lap: 0, dist: 0, pit: null, boxing: false, finished: 0, health: { tyres: 1, parts: {} } }))
+  /** A lap of a hundred seconds, on paper. */
+  const LAP = 100;
+  const paper = (cars: string[]): Session => ({
+    player: 0, time: 0, clock: Float32Array.from({ length: 101 }, (_, k) => (k * LAP) / 100), track: { length: LENGTH },
+    cars: cars.map((id, k) => ({ entry: { driver: { id }, player: !k }, lap: 0, dist: 0, position: k + 1, stops: 0, plan: 0, answers: false, pit: null, boxing: false, finished: 0, health: { tyres: 1, parts: {} } }))
   }) as unknown as Session;
   const put = (s: Session, k: number, laps: number): void => void Object.assign(s.cars[k], { dist: laps * LENGTH, lap: Math.floor(laps) });
 
-  /** A whole race alone, in at the end of the lap given: everything that is said, with the lap it is said on. */
-  const heard = (laps: number, stop: number): string[] => {
-    const s = paper([{ id: 'you' }]);
+  /** A whole race of the player's, in at the end of the lap given: everything that is said, with the lap it is said on. `gap` is seconds to the car ahead. */
+  const heard = (laps: number, stop: number, gap?: number, position = 1): string[] => {
+    const s = paper(gap === undefined ? ['you'] : ['you', 'them']);
     const radio = pitRadio(laps);
     const all: string[] = [];
     let since = 0;
     for (let at = 0; at < laps; at += 0.01) {
       put(s, 0, at);
+      if (gap !== undefined) put(s, 1, at + gap / LAP);
+      s.time = at * LAP;
+      s.cars[0].position = position;
       if (stop && at >= stop && since < stop) since = at;
       s.cars[0].pit = stop && at >= stop && at < stop + 0.05 ? ({ phase: 'stop' } as never) : null;
       s.cars[0].health.tyres = Math.max(0, 1 - (at - since) / lifeOf(laps));
@@ -259,10 +271,19 @@ describe('the pit wall', () => {
     return all;
   };
 
-  it('says so on the first and the last good lap, then only while a stop would still pay, and at the end what is left', () => {
+  it('with a clear road says so on the first and the last good lap, then only while a stop would still pay, and at the end what is left', () => {
     expect(heard(3, 0)).toEqual(['stopEarly 1', 'stopNow 2', 'tyresDone 3']);
     expect(heard(5, 0)).toEqual(['stopOrNext 2', 'stopNow 3', 'tyresGoing 4', 'tyresDone 5']);
     expect(heard(10, 0)).toEqual(['goodLap 4', 'stopNow 6', 'tyresGoing 7', 'tyresGoing 8', 'tyresDone 10']);
+  });
+
+  it('offers whoever is stuck behind somebody the way round them, once, on the first lap that is any good', () => {
+    expect(heard(3, 0, 0.8, 2)).toEqual(['undercut 1', 'stopNow 2', 'tyresDone 3']);
+    expect(heard(5, 0, 0.8, 6).slice(0, 2)).toEqual(['undercut 2', 'stopNow 3']);
+    expect(heard(10, 0, 0.8, 6).slice(0, 2)).toEqual(['undercut 4', 'stopNow 6']);
+    // Nobody is stuck three seconds behind; down the field there is still no reason to call it a gamble.
+    expect(heard(3, 0, 3, 2)[0]).toBe('stopEarly 1');
+    expect(heard(3, 0, 3, 9)[0]).toBe('stopOrNext 1');
   });
 
   it('has nothing more to say once the stop is made', () => {
@@ -272,7 +293,7 @@ describe('the pit wall', () => {
   });
 
   it('is quiet while the car is already coming in', () => {
-    const s = paper([{ id: 'you' }]);
+    const s = paper(['you']);
     const radio = pitRadio(3);
     s.cars[0].boxing = true;
     put(s, 0, 0.5);
@@ -281,50 +302,80 @@ describe('the pit wall', () => {
     expect(radio(s, null)?.say).toBe('stopEarly');
   });
 
-  it('tells of the rival coming in, and of whom the stops have got the player past', () => {
-    const s = paper([{ id: 'you' }, { id: 'foe' }, { id: 'other' }]);
-    const radio = pitRadio(5);
+  /** Puts everybody where they are, those in `lane` at their boxes, and hears what comes of it. */
+  const race = (ids: string[], laps = 5) => {
+    const s = paper(ids);
+    const radio = pitRadio(laps);
     const all: Word[] = [];
-    const at = (me: number, foe: number, other: number, lane: number[] = []): void => {
-      [me, foe, other].forEach((v, k) => put(s, k, v));
+    return { s, all, at: (where: number[], lane: number[] = []): void => {
+      where.forEach((v, k) => put(s, k, v));
       s.cars.forEach((c, k) => (c.pit = lane.includes(k) ? ({ phase: 'stop' } as never) : null));
       for (let n = 0; n < 3; n++) {
         const w = radio(s, 'foe');
-        if (w) all.push(w);
+        // What the player is told to do is the matter of the tests above.
+        if (w && !w.call) all.push(w);
       }
-    };
-    at(1.1, 1.2, 1.3);
+    } };
+  };
+
+  it('tells of the rival coming in, and of whom the stops have got the player past', () => {
+    const { all, at } = race(['you', 'foe', 'other']);
+    at([1.1, 1.2, 1.3]);
     // In first: behind both, and then past them while they are in.
-    at(2.0, 2.1, 2.2, [0]);
-    at(2.1, 2.3, 2.4);
+    at([2.0, 2.1, 2.2], [0]);
+    at([2.1, 2.3, 2.4]);
     expect(all).toEqual([]);
-    at(3.0, 3.01, 3.3, [1]);
-    expect(all).toEqual([{ say: 'foePits', car: 1, tone: '' }]);
-    at(3.1, 3.05, 3.35);
-    expect(all.slice(1)).toEqual([{ say: 'cameOut', car: 1, tone: 'good' }]);
+    at([3.0, 3.01, 3.3], [1]);
+    expect(all).toEqual([{ say: 'foePits', car: 1, tone: '', call: false }]);
+    at([3.1, 3.05, 3.35]);
+    expect(all.slice(1)).toEqual([{ say: 'cameOut', car: 1, tone: 'good', call: false }]);
     // The other one comes out ahead, and is passed on the road later, which is no work of the stops.
-    at(3.2, 3.1, 3.4, [2]);
-    at(3.3, 3.2, 3.41);
-    at(3.95, 3.7, 3.9);
+    at([3.2, 3.1, 3.4], [2]);
+    at([3.3, 3.2, 3.41]);
+    at([3.95, 3.7, 3.9]);
     expect(all).toHaveLength(2);
   });
 
-  it('names one a lap out of a whole field that has been got past, and the rival whatever else has been said', () => {
-    const field = ['you', 'a', 'b', 'c', 'foe'].map(id => ({ id }));
-    const s = paper(field);
-    const radio = pitRadio(5);
-    const all: string[] = [];
-    const step = (me: number, them: number, lane: number[]): void => {
-      field.forEach((_, k) => put(s, k, k ? them : me));
-      s.cars.forEach((c, k) => (c.pit = lane.includes(k) ? ({ phase: 'stop' } as never) : null));
-      const w = radio(s, 'foe');
-      if (w) all.push(`${w.say} ${s.cars[w.car].entry.driver.id}`);
-    };
-    step(1.9, 1.95, []);
-    step(2.0, 2.05, [0]);
-    step(2.05, 2.9, []);
-    step(3.1, 3.05, [1, 2, 3, 4]);
-    for (const left of [[2, 3, 4], [3, 4], [4], []]) step(3.15, 3.1, left);
-    expect(all).toEqual(['foePits foe', 'cameOut a', 'cameOut foe']);
+  it('tells whoever is still out that the rival has gone in, while there is an answer to it', () => {
+    const { s, all, at } = race(['you', 'foe'], 3);
+    at([0.3, 0.31]);
+    s.cars[0].health.tyres = 0.6;
+    at([0.99, 1.0], [1]);
+    expect(all.map(w => w.say)).toEqual(['foeCover']);
+    const late = race(['you', 'foe'], 3);
+    late.at([1.3, 1.31]);
+    late.s.cars[0].health.tyres = 0.1;
+    late.at([2.01, 2.02], [1]);
+    expect(late.all.map(w => w.say)).toEqual(['foePits']);
+  });
+
+  it('says so when the rival is coming in because the player did', () => {
+    const { s, all, at } = race(['you', 'foe']);
+    at([1, 1.02], [0]);
+    Object.assign(s.cars[1], { answers: true, plan: 3 });
+    at([1.5, 1.6]);
+    expect(all).toEqual([]);
+    at([2.1, 2.2]);
+    at([2.3, 2.4]);
+    expect(all.map(w => w.say)).toEqual(['foeAnswers']);
+  });
+
+  it('adds up a field that the stop has got past, once the lane is empty, and names the rival whatever else has been said', () => {
+    const { all, at } = race(['you', 'a', 'b', 'c', 'foe']);
+    const them = (v: number): number[] => [v, v, v, v];
+    at([1.9, ...them(1.95)]);
+    at([2.0, ...them(2.05)], [0]);
+    at([2.05, ...them(2.9)]);
+    at([3.1, ...them(3.05)], [1, 2, 3, 4]);
+    for (const left of [[2, 3, 4], [3, 4], [4], []]) at([3.15, ...them(3.1)], left);
+    expect(all.map(w => [w.say, w.n])).toEqual([['foePits', undefined], ['cameOut', undefined], ['stopsWon', 3]]);
+    // And the other way about: they went first, and the player comes out behind them.
+    const late = race(['you', 'a', 'b']);
+    late.at([2.0, 1.99, 1.98]);
+    late.at([2.05, 2.0, 2.0], [1, 2]);
+    late.at([2.5, 2.4, 2.4]);
+    late.at([3.0, 2.95, 2.95], [0]);
+    late.at([3.05, 3.1, 3.1]);
+    expect(late.all.map(w => [w.say, w.n])).toEqual([['stopsLost', 2]]);
   });
 });

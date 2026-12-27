@@ -164,6 +164,11 @@
 .gp-hud .pos { display: flex; align-items: end; gap: .5em; text-shadow: 0 0 2px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .55); }
 .gp-hud .pos b { font-size: 4.2em; font-weight: 900; font-style: italic; line-height: .78; }
 .gp-hud .pos span { display: block; font-size: 1.15em; line-height: 1.05; }
+/* What the stops will make of that place. */
+.gp-fore { justify-self: start; padding: .08em .55em .14em; background: var(--paper); color: var(--ink); font-size: 1.15em; font-weight: 800; line-height: 1.25; white-space: nowrap; transition: background .5s; }
+.gp-fore.up { background: #62e48a; transition: none; } .gp-fore.down { background: #ff8a7a; transition: none; }
+/* A tyre, for whoever has been in for a set. */
+.gp-hud .done > :nth-child(2)::after { content: ''; display: inline-block; width: .3em; height: .3em; margin-left: .4em; border: .16em solid currentColor; border-radius: 50%; vertical-align: .08em; opacity: .85; }
 .gp-mode { font-size: 1.7em; font-weight: 900; font-style: italic; line-height: 1; text-shadow: 0 0 2px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .55); }
 .gp-tower, .gp-strip { background: var(--glass); }
 .gp-strip { display: none; }
@@ -209,6 +214,7 @@
 .gp-told > p { display: flex; gap: .7em; } .gp-told > p span + span { padding-left: .7em; border-left: 2px solid rgb(245 242 233 / .4); } .gp-told > p.news { font-weight: 700; color: var(--hot); }
 /* Whoever else wants the road at the end of the way out. */
 .gp-race { left: 50%; translate: -50% 0; top: clamp(10px, 2vmin, 24px); display: flex; gap: .6em; padding: .1em .7em .15em; background: rgb(196 28 20 / .9); font-size: 1.5em; font-weight: 800; font-variant-numeric: tabular-nums; } .gp-race.up { background: rgb(30 116 62 / .92); } .gp-race[hidden] { display: none; }
+.gp-race.near { animation: gp-near .3s ease-in-out 4 alternate; } @keyframes gp-near { to { filter: brightness(1.6); } }
 .gp-rear .gp-race { top: calc(14px + 30vw / 4.2 + 10px); } .gp-hud:has(.gp-race:not([hidden])) .gp-say { top: 32%; }
 /* The one moment that matters: the whole card says so. */
 .gp-box.now { background: var(--hot); color: var(--ink); } .gp-box.now .band { box-shadow: 0 0 0 3px var(--ink); }
@@ -216,7 +222,7 @@
 /* The tick has its place from the start, or the row would shift as each is done. */
 .gp-box .jobs span::after { content: '\2713'; margin-left: .25em; opacity: 0; } .gp-box .jobs .done { background: #62e48a; color: var(--ink); } .gp-box .jobs .done::after { opacity: 1; }
 /* Standing at the box a thumb has only the gas to think about, and the picture is the crew's. */
-.gp-touch > * { transition: opacity .3s; } .gp-served .gp-touch > :not(.gp-gas) { opacity: .15; } .gp-served.gp-touching .gp-fit { visibility: hidden; }
+.gp-touch > * { transition: opacity .3s; } .gp-served .gp-touch > :not(.gp-gas) { opacity: .15; } .gp-served.gp-leave .gp-touch > .gp-boostb { opacity: 1; transition: none; } .gp-served.gp-touching .gp-fit { visibility: hidden; }
 .gp-times { right: clamp(10px, 2vmin, 24px); top: clamp(10px, 2vmin, 24px); text-align: right; text-shadow: 0 0 2px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .55); line-height: 1.15; }
 .gp-times b { display: block; font-size: 2em; font-weight: 800; }
 .gp-times span { display: block; width: fit-content; margin: .15em 0 0 auto; padding: .05em .45em .1em; background: var(--glass); font-size: 1.15em; font-weight: 800; text-shadow: none; white-space: nowrap; }
@@ -266,7 +272,7 @@
 .gp-touch > * { position: absolute; pointer-events: auto; touch-action: none; padding: 0; border: 2px solid rgb(245 242 233 / .45); background: rgb(14 15 19 / .34); font-size: 19px !important; font-weight: 800 !important; }
 .gp-touch > .on { background: rgb(245 242 233 / .42); }
 /* What a thumb is to do next, where the thumb is. */
-.gp-now .gp-brake, .gp-revs .gp-gas { background: var(--hot); color: var(--ink); border-color: var(--ink); transition: none; } .gp-revs .gp-gas { animation: gp-tap .45s ease-in-out infinite alternate; } @keyframes gp-tap { from { scale: .94; } to { scale: 1.05; } }
+.gp-now .gp-brake, .gp-leave .gp-boostb, .gp-revs .gp-gas { background: var(--hot); color: var(--ink); border-color: var(--ink); transition: none; } .gp-revs .gp-gas { animation: gp-tap .45s ease-in-out infinite alternate; } @keyframes gp-tap { from { scale: .94; } to { scale: 1.05; } }
 /* The whole lower left steers; the drawn bar only shows where. */
 .gp-wheel { left: 0; bottom: 0; width: 42%; height: 52%; border: 0; background: none; }
 .gp-wheel::before { content: ''; position: absolute; left: max(18px, env(safe-area-inset-left)); right: 6%; bottom: 22px; height: var(--b); border: 2px solid rgb(245 242 233 / .45); border-radius: calc(var(--b) / 2); background: rgb(14 15 19 / .34); }
@@ -316,6 +322,7 @@
 /* A phone on its side: the pause button sits between the lap and the mirror, where no thumb is, and the tyres under the neighbours, clear of what is said in the middle. */
 @media (orientation: landscape) {
   .gp-touching .gp-fit { left: clamp(10px, 2vmin, 24px); top: calc(clamp(10px, 2vmin, 24px) + 9.4em); }
+  .gp-touching .gp-hud:has(.gp-fore:not([hidden])) .gp-fit { top: calc(clamp(10px, 2vmin, 24px) + 11.3em); }
   .gp-touching .gp-hold { top: clamp(10px, 2vmin, 24px); right: calc(clamp(10px, 2vmin, 24px) + 9.8em); }
   .gp-touching .gp-hold { width: 44px; height: 44px; }
 }
@@ -330,6 +337,8 @@
   .gp-touching .gp-hold { top: 190px; }
   /* A split with a place after it takes two lines, clear of the map. */
   .gp-touching .gp-times span { white-space: normal; max-width: 6.6em; line-height: 1.05; }
+  /* There is room for one: a sector's time while it shows, and otherwise the best lap. */
+  .gp-touching .gp-times span:has(+ span:not(:empty)) { display: none; }
   /* Between the rival and the speed there is room for the little car and a word under it. */
   .gp-touching .gp-fit { flex-direction: column; width: 4.3em; padding-inline: .1em; gap: .1em; text-align: center; } .gp-touching .gp-fit .wear, .gp-touching .gp-fit:is(.call, .hurt) span:first-child { display: none; }
   .gp-touching .gp-fit p { font-size: .85em; }
@@ -401,7 +410,7 @@
   .gp-ride { padding: 0 0 8px; } .gp-ride strong { display: grid; gap: 0; justify-content: start; justify-items: start; } .gp-car { padding-inline: 10px; } .gp-ride .gp-stat { padding: 0 8px; }
   .gp-shelf { grid-template-columns: minmax(0, 1fr) 330px; } .gp-circuits { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-table { font-size: 16px; } .gp-table td { padding-inline: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .gp-say p, .gp-scene *, .gp-box .band.ask i, .gp-revs .gp-gas { animation: none !important; } .gp-btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gp-say p, .gp-scene *, .gp-race, .gp-box .band.ask i, .gp-revs .gp-gas { animation: none !important; } .gp-btn { transition: none; } }
 /* On a phone held upright the table runs on under the buttons, so what the crew managed goes over it. */
 @media (orientation: portrait) and (max-width: 640px) {
   .gp-panel:has(.gp-stops) > :first-child { order: -3; } .gp-panel:has(.gp-stops) > .gp-duel { order: -2; } .gp-panel > .gp-stops { order: -1; }

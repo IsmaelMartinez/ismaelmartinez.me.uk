@@ -9,7 +9,7 @@
  * `tests/games/grandprix-pitsound.test.ts`.
  */
 import { clamp, seededRng } from '../engine/math';
-import { workClock } from './change';
+import { luckOf, MANNERS, workClock } from './change';
 import { stopTime, WHEELS, type Condition, type Job, type Part } from './damage';
 import { PIT_LIMIT, pitSide } from './pits';
 import type { PitStop, Session } from './race';
@@ -40,6 +40,8 @@ export interface Stop {
   side: 1 | -1;
   /** On its marks, which the crew think something of. */
   perfect: boolean;
+  /** Which of `MANNERS` the corners have this time. */
+  luck?: number;
 }
 
 export const goneOf = ({ parts }: Condition): Part[] => (Object.keys(parts) as Part[]).filter(p => !parts[p]);
@@ -53,16 +55,16 @@ export const NEAT = 0.3;
  * The test holds them against the crew as it is drawn, so whoever moves the work is told what else to move.
  */
 export const BEATS = {
-  /** The jacks take the weight, and the car is back on the ground, counted back from when it may go: its nose, and its tail, which is first. */
-  up: 0.52, down: [1.03, 1.3],
-  /** Each corner is a beat behind the one before. The gun at work on the old nut, and on the new one. */
-  lag: 0.04, loosen: 0.5, tighten: 2.36,
+  /** The jacks take the weight, and the car is back on the ground, counted back from when it may go: its nose, and its tail, which is first unless there was a wing to see to. */
+  up: [0.58, 0.47], down: [1.32, 1.52, 1.26],
+  /** The gun at work on the old nut, and on the new one. Each corner has its own time (`MANNERS`). */
+  loosen: 0.5, tighten: 2.28,
   /** The old wheel on the ground, stood in the lane or laid by the garage, and the new one home on its hub. */
   thud: [1.96, 2.42], hub: 2.05,
   /** From when until when something behind a wheel is mended, if it is. */
   mend: 1.4,
   /** A front wing that has to come off first keeps the jack out for longer, and its end is down again before the new one comes: later by however long its wheels are mended. */
-  front: { bent: [1.98, 4.12], gone: [0.52, 3.02] },
+  front: { bent: [2, 4.08], gone: [0.58, 3.08] },
   /** Undone, free, whoever has the old one walks off with it, and it is put down: a front wing, a rear one. */
   undo: [0.42, 0.54, 0.67, 0.8], free: 1.03, away: [1.6, 2.9], set: [3.42, 3.66],
   /** The new one home, counted back from when that job is done; and from then on: fetched, done up, and slapped to see that it holds. */
@@ -73,7 +75,7 @@ export const BEATS = {
 /** How long tyres alone take. */
 const TYRES = 4.4;
 
-function listOf({ jobs, gone, late, side, perfect }: Stop): Cue[] {
+function listOf({ jobs, gone, late, side, perfect, luck = 0 }: Stop): Cue[] {
   const list: Cue[] = [];
   const add = (noise: Noise, at: number, pan = 0, rate = 1, level = 1): void => void list.push({ noise, at, pan, rate, level });
   const walk = (from: number, until: number, pan: number): void => {
@@ -91,22 +93,22 @@ function listOf({ jobs, gone, late, side, perfect }: Stop): Cue[] {
   // Front wheels that have to wait for a wing take the whole set of tyres longer.
   const wait = (find('tyres')?.seconds ?? TYRES) - TYRES;
   const mending = WHEELS.map((p, k) => Math.max(0, (find(p)?.seconds ?? 0) - TYRES - (k < 2 ? wait : 0)));
-  const [up, down] = nose ? BEATS.front[gone.includes('frontWing') ? 'gone' : 'bent'] : [BEATS.up, T - BEATS.down[0]];
+  const [up, down] = nose ? BEATS.front[gone.includes('frontWing') ? 'gone' : 'bent'] : [BEATS.up[0], T - BEATS.down[0]];
   add('jack', up, -0.1, 1.06);
-  add('jack', BEATS.up + 0.04, 0.1, 0.94, 0.8);
+  add('jack', BEATS.up[1], 0.1, 0.94, 0.8);
   add('drop', down + (nose ? Math.max(mending[0], mending[1]) : 0), -0.1, 1.05);
-  add('drop', T - BEATS.down[1], 0.1, 0.93, 0.85);
+  add('drop', T - BEATS.down[find('rearWing') ? 2 : 1], 0.1, 0.93, 0.85);
 
   WHEELS.forEach((part, k) => {
     const rear = k > 1;
     // The crew's order runs lane side first, whichever side that is.
     const w = side > 0 ? k : k ^ 1;
-    const lag = w * BEATS.lag;
+    const [lag, longer] = MANNERS[luck][w];
     const pan = (k % 2 ? 1 : -1) * (rear ? 0.9 : 0.65);
     const pitch = [1.06, 0.97, 1.13, 0.91][k];
     const near = rear ? 0.8 : 1;
     const from = lag + (rear ? 0 : wait);
-    const on = from + mending[k];
+    const on = from + mending[k] + longer;
     const lost = gone.includes(part);
     if (!lost) {
       add('loosen', lag + BEATS.loosen, pan, pitch, near);
@@ -196,7 +198,7 @@ export function createFollower(): (p: PitStop, health: Condition, side: 1 | -1, 
     if (!h) {
       // Come upon half way, it is heard from there.
       const begun = -p.late - 1e-3;
-      seen.set(p, h = { stop: { jobs: p.jobs, gone: goneOf(health), late: p.late, side, perfect: !p.given && Math.abs(p.off) <= NEAT }, at: e - begun < GAP ? begun : e, held: false });
+      seen.set(p, h = { stop: { jobs: p.jobs, gone: goneOf(health), late: p.late, side, perfect: !p.given && Math.abs(p.off) <= NEAT, luck: luckOf(p.off) }, at: e - begun < GAP ? begun : e, held: false });
     }
     const to = p.phase === 'out' ? Math.max(h.at, stopTime(p.jobs)) + dt : e;
     const from = Math.max(h.at, to - GAP);

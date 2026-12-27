@@ -28,3 +28,12 @@ export function lapClock(t: Track, trace: readonly number[]): (s: number) => num
     return (a + (step > 1e-6 ? Math.min(1, Math.max(0, (s - at[a]) / step)) : 0)) * TRACE_STEP;
   };
 }
+
+/** Seconds into the race a car driving as the field does would be, `dist` metres from the start: `clock` is seconds into a lap at each sample. */
+export function clocked(clock: Float32Array, length: number, dist: number): number {
+  const n = clock.length - 1;
+  const laps = dist / length;
+  const p = (laps - Math.floor(laps)) * n;
+  const i = Math.min(n - 1, Math.floor(p));
+  return Math.floor(laps) * clock[n] + clock[i] + (clock[i + 1] - clock[i]) * (p - i);
+}

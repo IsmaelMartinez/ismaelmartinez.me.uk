@@ -747,7 +747,7 @@ export function initTowerDefenseGame(): void {
     for (const tower of towers) drawTowerGround(ctx, VIEW, towerLook(tower), tower.tile % GRID_W, Math.floor(tower.tile / GRID_W));
 
     // Enemies interleave with everything tall by diagonal so towers, trees,
-    // and the keep occlude the march correctly (Syndicate's trick).
+    // and the keep occlude the march correctly.
     const diagonals = GRID_W + GRID_H - 1;
     const depth = (e: Enemy) => {
       const at = enemySpot(e);

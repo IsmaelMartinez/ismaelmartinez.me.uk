@@ -22,7 +22,8 @@ import {
   wireSoundToggles,
   mountCabinet,
   isExpanded,
-  listenUntilSwap
+  listenUntilSwap,
+  watchDisplay
 } from '../engine';
 import { BASE_TEMPO, FINAL_TEMPO, FOOTBALL_MUSIC, MATCH_THEMES, SEMI_TEMPO, type Scene } from './music';
 import { CROWD_COLOURS, PALETTE, createRenderer, integerScale, FB_H, FB_W, type Renderer } from './render';
@@ -278,35 +279,7 @@ export function initFootballGame(): void {
     canvas.style.height = `${(FB_H * scale) / dpr}px`;
   }
   fitCanvas();
-
-  // devicePixelRatio changes on zoom (which fires resize) but also when the
-  // window moves to a different-DPR monitor at the same CSS size, which fires
-  // nothing else — the same matchMedia trick the engine helper uses, re-armed
-  // after each change, and unhooked with the DOM it measures.
-  let dprQuery: MediaQueryList | null = null;
-  const onDisplayChange = () => {
-    if (!canvas.isConnected) {
-      unhookDisplay();
-      return;
-    }
-    fitCanvas();
-    watchDpr();
-  };
-  function watchDpr(): void {
-    const query = `(resolution: ${window.devicePixelRatio || 1}dppx)`;
-    if (dprQuery?.matches && dprQuery.media === query) return;
-    dprQuery?.removeEventListener('change', onDisplayChange);
-    dprQuery = window.matchMedia(query);
-    dprQuery.addEventListener('change', onDisplayChange, { once: true });
-  }
-  function unhookDisplay(): void {
-    window.removeEventListener('resize', onDisplayChange);
-    dprQuery?.removeEventListener('change', onDisplayChange);
-    document.removeEventListener('astro:before-swap', unhookDisplay);
-  }
-  watchDpr();
-  window.addEventListener('resize', onDisplayChange);
-  document.addEventListener('astro:before-swap', unhookDisplay);
+  watchDisplay(canvas, fitCanvas);
 
   const toastArea = el('toast-area');
   const { show: showToast } = createToaster(toastArea as HTMLElement);

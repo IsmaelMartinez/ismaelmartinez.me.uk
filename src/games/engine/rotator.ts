@@ -1,6 +1,6 @@
 /**
- * Quarter-turn view-rotation controller shared by the isometric sims
- * (Microcity, Pixel Park). Owns the rotation state, the double-tap guard,
+ * Quarter-turn view-rotation controller for an isometric sim
+ * (Microcity). Owns the rotation state, the double-tap guard,
  * the prefers-reduced-motion fallback, and the two-phase rotateY flip that
  * spins the old view edge-on, swaps the rotation at the midpoint, and spins
  * the new view back in.

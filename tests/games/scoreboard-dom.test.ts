@@ -305,8 +305,7 @@ describe('initScoreboard board rendering', () => {
   /*
    * The toast is one-shot and the panel is not: a record set in the first
    * minute of a long sim has to still be reported at the end of it, including
-   * when the final score has fallen back under it (Syndicate banks takings
-   * that can be spent again).
+   * when the final score has fallen back under it.
    */
   it('reports a record set earlier in the run, whatever the final score', () => {
     localStorage.setItem(bestKey('snake'), '100');

@@ -30,7 +30,7 @@ describe('the arcade release gate', () => {
     expect(arcadeOpen({ DEV: true })).toBe(true);
     expect(isReleased('tanks', production)).toBe(RELEASED > 0);
     expect(isReleased('tanks', { DEV: true })).toBe(true);
-    expect(isReleased('park', { DEV: true })).toBe(false);
+    expect(isReleased('no-such-game', { DEV: true })).toBe(false);
   });
 
   // The pages call these with no env at all, so the no-env path must follow

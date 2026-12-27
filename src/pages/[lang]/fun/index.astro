@@ -36,23 +36,6 @@ const t = useTranslations(lang);
 // names, and the routes are public and sitemapped anyway. The base64 is
 // spoiler-guarding, not security: anyone determined can decode it, and that
 // is accepted; it only keeps casual view-source and asset-grep clean.
-//
-// Pixel Park is parked: its ride graphics need more work before it ships, so
-// we're stabilising the other cabinets first. Its cabinet is off the floor
-// AND its page is unpublished — renamed to the unrouted
-// src/pages/[lang]/fun/_park.astro, so no /fun/park route is built. The game
-// under src/games/park/ stays in the repo. To bring it back for a future
-// release: rename _park.astro back to park.astro and re-add an entry to
-// src/data/arcadeCabinets.ts.
-//
-// Syndicate is parked the same way (2026-08-11): it sat outside the unlock
-// chain while the floor is rebuilt, so its cabinet is off the floor AND its
-// page is unpublished — renamed to the unrouted
-// src/pages/[lang]/fun/_syndicate.astro, so no /fun/syndicate route is built.
-// The game under src/games/syndicate/ stays in the repo. To bring it back:
-// rename _syndicate.astro back to syndicate.astro, re-add an entry to
-// src/data/arcadeCabinets.ts, and slot it into the unlock chain in
-// progress.ts.
 const chain = releasedChain();
 const firstId = chain[0];
 const first = CABINETS[firstId];

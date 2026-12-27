@@ -1,3 +1,5 @@
+import { watchDisplay } from './display';
+
 /**
  * Hi-DPI canvas setup shared by every arcade cabinet.
  *
@@ -127,8 +129,8 @@ export function setupHiDpiCanvas(
   let dpr = 0;
   function applyDpr() {
     // Scale the backing store to the device pixels the canvas actually
-    // covers: pages can display a board larger than its logical size (e.g.
-    // Pixel Park's max-width 820px vs 760 logical px), so devicePixelRatio
+    // covers: a board can be displayed larger than its logical size (over
+    // the whole screen, for one), so devicePixelRatio
     // alone under-provisions even on 1x screens. clientWidth is layout-based,
     // so a mid-flip rotateY transform can't skew the measurement.
     const cssUpscale = (canvas.clientWidth || logicalW) / logicalW;
@@ -144,39 +146,8 @@ export function setupHiDpiCanvas(
   applyDpr();
   canvas.style.aspectRatio = `${logicalW} / ${logicalH}`;
 
-  // devicePixelRatio changes with browser zoom (which fires resize) but also
-  // when the window moves to a different-DPR monitor at the same CSS size,
-  // which fires no resize — a matchMedia query pinned to the current ratio is
-  // the only reliable signal for that, re-armed after every change. A stale
-  // backing store would bring the blur back. A ClientRouter swap replaces the
-  // canvas, so the listeners unhook themselves (on swap, or on the next
-  // change) rather than holding the old game alive.
-  let mq: MediaQueryList | null = null;
-  const onChange = () => {
-    if (!canvas.isConnected) {
-      unhook();
-      return;
-    }
-    applyDpr();
-    watchDpr();
-  };
-  const watchDpr = () => {
-    const query = `(resolution: ${window.devicePixelRatio || 1}dppx)`;
-    // Still armed on a query that matches the current ratio (the common case
-    // for the many resize events of a window drag) — don't rebuild it.
-    if (mq?.matches && mq.media === query) return;
-    mq?.removeEventListener('change', onChange);
-    mq = window.matchMedia(query);
-    mq.addEventListener('change', onChange, { once: true });
-  };
-  const unhook = () => {
-    window.removeEventListener('resize', onChange);
-    mq?.removeEventListener('change', onChange);
-    document.removeEventListener('astro:before-swap', unhook);
-  };
-  watchDpr();
-  window.addEventListener('resize', onChange);
-  document.addEventListener('astro:before-swap', unhook);
+  // A stale backing store would bring the blur back.
+  watchDisplay(canvas, applyDpr);
 
   return {
     toLogical(e) {

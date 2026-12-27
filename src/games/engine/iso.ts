@@ -1,6 +1,6 @@
 /**
- * Isometric projection and drawing helpers for grid games (Pixel Park,
- * Microcity). Tiles are diamonds; buildings are extruded blocks with a lit
+ * Isometric projection and drawing helpers for grid games
+ * (Microcity, Line Hold). Tiles are diamonds; buildings are extruded blocks with a lit
  * top face and shaded left/right faces, drawn back-to-front by diagonal.
  *
  * Tile coordinates are in tile units (fractions allowed); the projection
@@ -157,30 +157,12 @@ export function blockFaceCorners(
 }
 
 /**
- * Appends the W→S→E seam polyline at pixel height `z` to the current path —
- * the horizontal course line across a block's two visible faces (stone
- * coursing, panel seams, floor lines). Path-append rather than stroke, so
- * callers batch several seams plus any bespoke joints into one
- * beginPath/stroke with their own style.
- */
-export function blockSeamPath(
-  ctx: CanvasRenderingContext2D,
-  c: BlockCorners,
-  z: number
-): void {
-  ctx.moveTo(c.w.x, c.w.y - z);
-  ctx.lineTo(c.s.x, c.s.y - z);
-  ctx.lineTo(c.e.x, c.e.y - z);
-}
-
-/**
  * Appends to the current path the quad spanning fraction `t0`–`t1` along a
  * projected edge a→b raised by `lift0` pixels, closed along `aFar→bFar`
  * (defaulting to the same edge) raised by `lift1` — the face-band idiom
  * behind glazed shopfronts, lit office strips, counter bands, and (via the
  * two-edge form) sagging awning canvas. Path-append rather than fill, so
- * batched callers — Syndicate fills every late-shift strip of a building in
- * one path — keep their draw-call budget; single-band callers wrap it in
+ * batched callers keep their draw-call budget; single-band callers wrap it in
  * their own beginPath/fill.
  */
 export function faceBandPath(
@@ -313,17 +295,6 @@ export function unrotateTile(
     default:
       return { x: vx, y: vy };
   }
-}
-
-/**
- * A step direction index (0=N, 1=E, 2=S, 3=W — one quarter turn clockwise
- * per increment) as seen under `rot` quarter turns of the view. Consistent
- * with rotateTile: a step from tile A to tile B in world direction `dir`
- * is a step in view direction `rotateDir(dir, rot)` between their rotated
- * positions — so callers never need to know rotateTile's handedness.
- */
-export function rotateDir(dir: number, rot: number): number {
-  return (((dir + rot) % 4) + 4) % 4;
 }
 
 /**

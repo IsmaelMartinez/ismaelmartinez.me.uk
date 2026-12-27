@@ -24,8 +24,6 @@ import {
   BASE_TEMPO as FOOTBALL_BASE_TEMPO
 } from '../../src/games/football/music';
 import { TOWERDEFENSE_MUSIC } from '../../src/games/towerdefense/music';
-import { SYNDICATE_MUSIC } from '../../src/games/syndicate/music';
-import { PARK_MUSIC, ENDINGS as PARK_ENDINGS } from '../../src/games/park/music';
 
 /**
  * Every cabinet's score, discovered rather than listed.
@@ -93,8 +91,6 @@ const WAS_BEATS: Record<string, number> = {
   city: 16,
   lemmings: 16,
   towerdefense: 16,
-  park: 24,
-  syndicate: 16,
   // PRIME TIME is new (2026-10) and had no earlier loop; 16 is the floor most of its generation carried.
   primetime: 16,
   // HOTFIX is new (2026-11) and had no earlier loop either.
@@ -375,104 +371,6 @@ describe('the arcade scores', () => {
         const counts = perBar(passLine(music, basses));
         if (scene.startsWith('prep')) expect(Math.max(...counts), scene).toBeLessThanOrEqual(2);
         else expect(Math.min(...counts), scene).toBeGreaterThanOrEqual(8);
-      }
-    });
-  });
-
-  describe('Syndicate, after Blade Runner and Russell Shaw', () => {
-    const form = SYNDICATE_MUSIC.form!;
-    const track = (name: string) => SYNDICATE_MUSIC.tracks.findIndex(t => t.name === name);
-    const semitonesFromE = (freq: number) => ((Math.round(12 * Math.log2(freq / p('E4'))) % 12) + 12) % 12;
-    const pitched = (line: Note[]) => line.filter(n => n.freq > 0);
-
-    it('opens the pass on E in the bass and hands back to the top through B', () => {
-      const line = passLine(SYNDICATE_MUSIC, track('bass'));
-      expect(semitonesFromE(pitched(line)[0].freq)).toBe(0);
-      const total = trackBeats(line);
-      let at = 0;
-      const downbeat = line.find(n => {
-        const hit = at >= total - 4 - 1e-6 && n.freq > 0;
-        at += n.beats;
-        return hit;
-      })!;
-      expect(semitonesFromE(downbeat.freq)).toBe(7);
-    });
-
-    it('drives every section on a sixteenth-note arpeggiator', () => {
-      for (const [name, lines] of Object.entries(form.sections)) {
-        expect(new Set(lines[track('arp')].map(n => n.beats)), name).toEqual(new Set([0.25]));
-      }
-    });
-
-    it('lands both campaign endings home on E in the lead, and turns the extraction major', () => {
-      const lastLead = (stinger: string) => pitched(SYNDICATE_MUSIC.stingers![stinger][track('lead')]).at(-1)!.freq;
-      expect(semitonesFromE(lastLead('victory'))).toBe(0);
-      expect(semitonesFromE(lastLead('fallen'))).toBe(0);
-      expect(semitonesFromE(lastLead('extracted'))).toBe(4);
-    });
-
-    it("plays its endings at the loop's level rather than under it", () => {
-      const meanGain = (line: Note[]) => {
-        const notes = pitched(line);
-        return notes.reduce((s, n) => s + (n.gain ?? 1), 0) / notes.length;
-      };
-      const loop = meanGain(passLine(SYNDICATE_MUSIC, track('lead')));
-      for (const name of ['victory', 'fallen']) {
-        expect(meanGain(SYNDICATE_MUSIC.stingers![name][track('lead')]) / loop, name).toBeGreaterThanOrEqual(0.9);
-      }
-    });
-  });
-
-  describe('Pixel Park, a band organ heard from across the park (#402)', () => {
-    const lead = PARK_MUSIC.tracks.findIndex(t => t.name === 'lead');
-    const bass = PARK_MUSIC.tracks.findIndex(t => t.name === 'bass');
-    const form = PARK_MUSIC.form!;
-    /** Every block of lines the score plays: the intro, both strains and the ending. */
-    const everyBlock = [form.intro!, ...Object.values(form.sections), ...Object.values(PARK_MUSIC.stingers!)];
-
-    it('swells its lead in on a round wave rather than plucking a square, an octave under the old tune', () => {
-      const voice = PARK_MUSIC.tracks[lead];
-      expect(voice.adsr, 'an ADSR in place of the default pluck').toBeDefined();
-      expect(voice.adsr!.attack).toBeGreaterThanOrEqual(0.03);
-      expect(['triangle', 'sine']).toContain(voice.wave);
-      // The old tune ran G5 to E6; this one stays at or under E5.
-      const notes = everyBlock.flatMap(lines => lines[lead]).filter(n => n.freq > 0);
-      expect(Math.max(...notes.map(n => n.freq))).toBeLessThanOrEqual(p('E5') + 0.01);
-    });
-
-    it("ducks the lead's weak beats to between half and two thirds of its downbeats", () => {
-      const levels = { down: [] as number[], weak: [] as number[] };
-      let at = 0;
-      for (const note of passLine(PARK_MUSIC, lead)) {
-        if (note.freq > 0) (at % 3 < 1e-6 ? levels.down : levels.weak).push(note.gain ?? 1);
-        at += note.beats;
-      }
-      const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
-      const ratio = mean(levels.weak) / mean(levels.down);
-      expect(ratio).toBeGreaterThanOrEqual(0.5);
-      expect(ratio).toBeLessThanOrEqual(2 / 3);
-    });
-
-    it('waltzes at a strolling tempo with no drums and only a light echo', () => {
-      expect(form.beatsPerBar).toBe(3);
-      expect(PARK_MUSIC.tempo).toBeGreaterThanOrEqual(120);
-      expect(PARK_MUSIC.tempo).toBeLessThanOrEqual(132);
-      expect(everyBlock.flat(2).some(n => n.drum !== undefined)).toBe(false);
-      expect(PARK_MUSIC.echo!.feedback).toBeLessThanOrEqual(0.15);
-      expect(PARK_MUSIC.echo!.mix).toBeLessThanOrEqual(0.12);
-    });
-
-    it('opens on a vamp of whole bars and closes the park on G (#417)', () => {
-      const beats = (line: Note[]) => line.reduce((sum, n) => sum + n.beats, 0);
-      expect(beats(form.intro![lead]) % 3).toBe(0);
-      // The bass vamps from the first beat while the lead only picks up into the tune.
-      expect(form.intro![bass][0].freq).toBeGreaterThan(0);
-      expect(form.intro![lead][0].freq).toBe(0);
-      const semitonesFromG = (freq: number) => ((Math.round(12 * Math.log2(freq / p('G4'))) % 12) + 12) % 12;
-      const ending = PARK_MUSIC.stingers![PARK_ENDINGS.closed];
-      for (const voice of [lead, bass]) {
-        const sounding = ending[voice].filter(n => n.freq > 0);
-        expect(semitonesFromG(sounding[sounding.length - 1].freq)).toBe(0);
       }
     });
   });
@@ -881,13 +779,9 @@ describe('the round 3 difference test', () => {
   });
 
   /**
-   * One cabinet's scores (Critter Rescue's four acts are one cabinet). The
-   * parked cabinets are left out: they are not on the floor, and a revival
-   * (#381) rescores them.
+   * One cabinet's scores (Critter Rescue's four acts are one cabinet).
    */
-  const PARKED = new Set(['park', 'syndicate']);
   const CABINETS = [...new Set(DISCOVERED.map(d => d.cabinet))]
-    .filter(cabinet => !PARKED.has(cabinet))
     .map(cabinet => {
       const scores = DISCOVERED.filter(d => d.cabinet === cabinet);
       return { cabinet, profile: scores[0].profile, scores: scores.map(d => d.music) };
@@ -900,9 +794,8 @@ describe('the round 3 difference test', () => {
     ).map(c => c.cabinet);
   };
 
-  it('finds the live cabinets and leaves the parked ones out', () => {
+  it('finds every cabinet once', () => {
     expect(CABINETS.length).toBeGreaterThanOrEqual(7);
-    expect(CABINETS.some(c => PARKED.has(c.cabinet))).toBe(false);
     expect(CABINETS.filter(c => c.cabinet === 'lemmings')).toHaveLength(1);
   });
 

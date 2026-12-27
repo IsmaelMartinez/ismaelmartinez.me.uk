@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createConfirmPrompt } from '../../src/games/engine/confirm';
 import { isExpanded, wireFullscreen } from '../../src/games/engine/fullscreen';
 import { useTranslations } from '../../src/i18n/translations';
 import { mountHtml } from './dom-helpers';
@@ -17,16 +18,22 @@ const browserSets = (el: Element | null) => {
   document.dispatchEvent(new Event('fullscreenchange'));
 };
 
+const press = (key: string) =>
+  root.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
 const settle = () => new Promise(done => setTimeout(done));
 
 beforeEach(() => {
-  mountHtml(`<div class="game-container" id="root">
+  mountHtml(`<nav><a href="/">Home</a></nav>
+  <main><a id="back" href="/fun">Back</a><p id="already" inert></p><div class="game-container" id="root">
     <button id="full-btn" aria-pressed="false" data-full-on="Open" data-full-off="Close"></button>
-    <div class="game-area"><canvas id="game-canvas" width="640" height="400"></canvas></div>
-  </div>`);
+    <div class="game-area"><canvas id="game-canvas" width="640" height="400"></canvas>
+      <div id="prompt" role="alertdialog" style="display: none;"><button id="no"></button><button id="yes"></button></div>
+    </div>
+  </div></main><footer></footer>`);
   root = document.getElementById('root')!;
   canvas = document.querySelector('canvas')!;
-  button = document.querySelector('button')!;
+  button = root.querySelector<HTMLButtonElement>('#full-btn')!;
   holder = null;
   resizes = 0;
   Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => holder });
@@ -98,12 +105,55 @@ describe('the full-screen button', () => {
     button.click();
     await settle();
     expect(isExpanded(canvas)).toBe(true);
-    const spent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
-    spent.preventDefault();
-    document.dispatchEvent(spent);
-    expect(isExpanded(canvas)).toBe(true);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    press('Escape');
     expect(isExpanded(canvas)).toBe(false);
+  });
+
+  it('closes on Escape without the game hearing it, even one that listens first on the way down', () => {
+    Object.defineProperty(root, 'requestFullscreen', { configurable: true, value: undefined });
+    const heard: string[] = [];
+    const game = (e: KeyboardEvent) => heard.push(e.key);
+    window.addEventListener('keydown', game, true);
+    button.click();
+    press('p');
+    press('Escape');
+    expect(isExpanded(canvas)).toBe(false);
+    expect(heard).toEqual(['p']);
+    press('Escape');
+    expect(heard).toEqual(['p', 'Escape']);
+    window.removeEventListener('keydown', game, true);
+  });
+
+  it('leaves Escape to an open prompt, and takes the next one', () => {
+    Object.defineProperty(root, 'requestFullscreen', { configurable: true, value: undefined });
+    let asking = false;
+    const prompt = createConfirmPrompt({
+      overlay: document.getElementById('prompt')!,
+      opener: document.createElement('button'),
+      confirm: document.getElementById('yes') as HTMLButtonElement,
+      cancel: document.getElementById('no') as HTMLButtonElement,
+      canOpen: () => true,
+      isOpen: () => asking,
+      onOpen: () => (asking = true),
+      onCancel: () => (asking = false),
+      onConfirm: () => {}
+    });
+    button.click();
+    prompt.open();
+    press('Escape');
+    expect(asking).toBe(false);
+    expect(isExpanded(canvas)).toBe(true);
+    press('Escape');
+    expect(isExpanded(canvas)).toBe(false);
+  });
+
+  it('puts the page behind it out of reach, and gives back only what it took', () => {
+    const inert = () => [...document.querySelectorAll('[inert]')].map(el => el.id || el.tagName);
+    expect(inert()).toEqual(['already']);
+    button.click();
+    expect(inert()).toEqual(['NAV', 'back', 'already', 'FOOTER']);
+    button.click();
+    expect(inert()).toEqual(['already']);
   });
 
   it('fills the window where there is no full screen to ask for, as on an iPhone', async () => {

@@ -26,6 +26,27 @@ export function wireFullscreen(root: HTMLElement, canvas: HTMLCanvasElement): vo
   const scroller = root.querySelector<HTMLElement>('.canvas-scroll');
   let open = false;
   let native = false;
+  /** What this put out of reach, to be given back exactly. */
+  let covered: HTMLElement[] = [];
+
+  /**
+   * The page behind an open panel is out of sight and has to be out of reach
+   * too, or Tab walks off the last button into links nobody can see.
+   */
+  function cover(): void {
+    for (let at: HTMLElement | null = root; at && at !== document.body; at = at.parentElement) {
+      for (const other of at.parentElement?.children ?? []) {
+        if (other === at || !(other instanceof HTMLElement) || other.hasAttribute('inert')) continue;
+        other.setAttribute('inert', '');
+        covered.push(other);
+      }
+    }
+  }
+
+  function uncover(): void {
+    for (const other of covered) other.removeAttribute('inert');
+    covered = [];
+  }
 
   // The canvases fit themselves to their box on a window resize, so that is
   // the one signal every cabinet already hears.
@@ -38,6 +59,8 @@ export function wireFullscreen(root: HTMLElement, canvas: HTMLCanvasElement): vo
     if (open && canvas.height) root.style.setProperty('--canvas-ratio', String(canvas.width / canvas.height));
     root.classList.toggle(FULL, open);
     page.classList.toggle(PAGE, open);
+    if (open) cover();
+    else uncover();
     button!.setAttribute('aria-pressed', String(open));
     const label = (open ? button!.dataset.fullOff : button!.dataset.fullOn) ?? '';
     button!.setAttribute('aria-label', label);
@@ -83,17 +106,27 @@ export function wireFullscreen(root: HTMLElement, canvas: HTMLCanvasElement): vo
     if (native !== now) refit();
     native = now;
   };
-  // Without the browser's, Escape is ours, unless a prompt has just used it.
+  // Without the browser's, Escape is ours, and does what it does there: it
+  // closes the panel and the game never hears it, though in half the cabinets
+  // it is also pause. So it is caught on the way down, before any of them;
+  // mountCabinet wires this first. An open prompt keeps it, as its way out.
   const onKey = (e: KeyboardEvent) => {
-    if (open && !native && e.key === 'Escape' && !e.defaultPrevented) shrink();
+    if (!open || native || e.key !== 'Escape' || asking()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    shrink();
   };
+  const asking = () =>
+    [...root.querySelectorAll<HTMLElement>('[role="alertdialog"]')].some(
+      prompt => !prompt.closest('[hidden], [style*="display: none"], [style*="display:none"]')
+    );
   document.addEventListener('fullscreenchange', onChange);
-  document.addEventListener('keydown', onKey);
+  window.addEventListener('keydown', onKey, true);
   document.addEventListener(
     'astro:before-swap',
     () => {
       document.removeEventListener('fullscreenchange', onChange);
-      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       shrink();
     },
     { once: true }

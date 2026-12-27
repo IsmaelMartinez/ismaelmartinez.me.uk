@@ -22,7 +22,7 @@
  * The gate is spread over several files rather than the one it started as, and
  * the reason is Vitest's unit of parallelism: a file gets one worker however
  * many cores are free, so a single 1,600-line file ran the whole gate on one
- * core. The sweeps that dominated it are `football-mash.test.ts`,
+ * core. The sweeps that dominated it are `football-mash-sweep.ts`,
  * `football-verbs.test.ts`, `football-camp-sweep.ts` and
  * `football-shot-grid.test.ts`, whole runs are `football-runs.test.ts`; the cell machinery they share with this file is
  * `football-cells.ts`. Nothing was dropped or loosened in the move — the

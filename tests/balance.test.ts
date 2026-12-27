@@ -13,13 +13,13 @@ describe('the deal of test files across shards', () => {
   });
 
   it('deals the same hands whatever order the files arrive in, since each shard deals for itself', () => {
-    expect(deal([...FILES].reverse(), 6)).toEqual(deal(FILES, 6));
+    expect(deal([...FILES].reverse(), 5)).toEqual(deal(FILES, 5));
   });
 
   it('leaves no shard with more than the heaviest file or a fair share and a bit', () => {
-    const fair = weight(FILES) / 6;
+    const fair = weight(FILES) / 5;
     const heaviest = Math.max(...FILES.map(weigh));
-    for (const hand of deal(FILES, 6)) expect(weight(hand)).toBeLessThanOrEqual(Math.max(heaviest, fair * 1.2));
+    for (const hand of deal(FILES, 5)) expect(weight(hand)).toBeLessThanOrEqual(Math.max(heaviest, fair * 1.2));
   });
 
   it('names only files that exist', () => {

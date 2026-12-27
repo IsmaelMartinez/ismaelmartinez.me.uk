@@ -13,8 +13,39 @@
 import { relative } from 'node:path';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
-/** Seconds each slow file takes, measured in one full run. Only their ratios matter. */
-export const SECONDS: Record<string, number> = {};
+/**
+ * Seconds each slow file takes, start to finish and three at a time, which is
+ * how a runner takes them. Only the ratios matter. Time a file from outside:
+ * several play their matches as they load, which no reporter counts.
+ */
+export const SECONDS: Record<string, number> = {
+  'tests/games/football-goal-mix.test.ts': 201,
+  'tests/games/football-wing-right.test.ts': 200,
+  'tests/games/football-mash.test.ts': 190,
+  'tests/games/football-mash-rest.test.ts': 190,
+  'tests/games/football-wing-left.test.ts': 170,
+  'tests/games/football-shot-grid.test.ts': 170,
+  'tests/games/football-balance.test.ts': 169,
+  'tests/games/football-camp-near.test.ts': 150,
+  'tests/games/football-camp-across.test.ts': 149,
+  'tests/games/football-wing-air.test.ts': 140,
+  'tests/games/football-exploits.test.ts': 137,
+  'tests/games/football-runs.test.ts': 121,
+  'tests/games/football-verbs.test.ts': 118,
+  'tests/games/hotfix.test.ts': 95,
+  'tests/games/football-reflexes.test.ts': 45,
+  'tests/games/football-air.test.ts': 40,
+  'tests/games/football-keeper-rig.test.ts': 38,
+  'tests/games/grandprix-damage.test.ts': 37,
+  'tests/games/grandprix-racing.test.ts': 30,
+  'tests/games/football-ease.test.ts': 26,
+  'tests/games/grandprix-weather.test.ts': 23,
+  'tests/games/lemmings-dom.test.ts': 21,
+  'tests/games/football-keeper.test.ts': 19,
+  'tests/games/grandprix.test.ts': 16,
+  'tests/games/towerdefense-dom.test.ts': 14,
+  'tests/games/grandprix-handling.test.ts': 9
+};
 const LIGHT = 1;
 
 export const weigh = (file: string): number => SECONDS[file] ?? LIGHT;

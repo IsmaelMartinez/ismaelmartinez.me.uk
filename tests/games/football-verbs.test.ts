@@ -35,7 +35,7 @@ const VERB_PAIRS = 200;
  * never passes still scores two a match. It is visible immediately against a
  * control that is *identical except for the verb*, which is what these are.
  * The comparison is on points across the whole ladder, for the same reason and
- * with the same arithmetic as the mash sweep in `football-mash.test.ts`.
+ * with the same arithmetic as the mash sweep in `football-mash-sweep.ts`.
  */
 describe('each revived verb earns its place', () => {
   const VERBS = ['passes', 'crosses', 'slides'] as const;

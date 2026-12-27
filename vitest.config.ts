@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import Balanced from './tests/balance';
+import Balanced from './tests/balance.ts';
 
 export default defineConfig({
   test: {

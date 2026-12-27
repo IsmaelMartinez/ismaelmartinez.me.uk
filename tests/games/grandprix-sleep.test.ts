@@ -13,19 +13,19 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     let end: ((ok: boolean) => void) | null = null;
     const nothing = (): void => {};
     const s = {
-      gone: false, busy: false, lost: false, beat: 1, strain: 0, fleet: null as unknown, world: null as unknown,
-      rig: { view: 'chase', tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
+      gone: false, busy: false, lost: false, beat: 1, strain: 0, fleet: null as unknown, world: null as unknown, fx: { spark: nothing, burst: nothing },
+      rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: () => new Promise<void>((yes, no) => {
         s.busy = true;
         end = ok => {
           s.busy = false;
           s.world = { lights: nothing };
-          s.fleet = { ghost: nothing, views: [] };
+          s.fleet = { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) };
           if (ok || s.gone) yes(); else no(new Error('offline'));
         };
         if (!slow) end(true);
       }),
-      recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, cut: nothing,
+      recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
       dispose: () => { s.gone = true; }, done: (ok = true) => end?.(ok)
     };
     stages.push(s);
@@ -49,6 +49,7 @@ const veiled = (): boolean => Boolean(root().querySelector(':scope > .gp-load'))
 
 describe('a tab out of sight', () => {
   let last: Session | null = null;
+  let won = false;
   beforeEach(async () => {
     vi.useFakeTimers();
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -56,12 +57,16 @@ describe('a tab out of sight', () => {
     Element.prototype.scrollIntoView = () => {};
     document.body.innerHTML = '<div id="gp"></div>';
     stages.length = 0;
-    slow = false;
+    slow = won = false;
     last = null;
     vi.resetModules();
     const { initGrandPrix } = await import('../../src/games/grandprix/game');
     initGrandPrix(root(), T, s => {
       last = s;
+      if (won) {
+        s.phase = 'done';
+        Object.assign(s.cars[s.player], { finished: 1, lap: 3 });
+      }
       return { steer: 0, throttle: 1, brake: 0, boost: false };
     });
     await vi.advanceTimersByTimeAsync(500);
@@ -131,6 +136,29 @@ describe('a tab out of sight', () => {
     press(T.resume);
     await vi.advanceTimersByTimeAsync(300);
     expect(last).toBe(was);
+  });
+
+  it('does not hold on to the graphics for a podium nobody is watching', async () => {
+    window.dispatchEvent(new Event('blur'));
+    press(T.quit);
+    await vi.advanceTimersByTimeAsync(500);
+    press(T.single);
+    root().querySelector<HTMLElement>('.gp-ride')!.click();
+    await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    won = true;
+    await vi.advanceTimersByTimeAsync(16000);
+    expect(root().querySelector('.gp-scene')).not.toBeNull();
+    const up = stages.length;
+    await see(false);
+    await vi.advanceTimersByTimeAsync(121000);
+    expect(stages[up - 1].gone).toBe(true);
+    await see(true);
+    expect(stages).toHaveLength(up + 1);
+    expect(veiled()).toBe(false);
+    // The results are what comes after it.
+    expect(root().querySelector('.gp-scene')).toBeNull();
+    expect(root().textContent).toContain(T.toCircuits);
   });
 
   it('is not put to sleep once it is back in sight', async () => {

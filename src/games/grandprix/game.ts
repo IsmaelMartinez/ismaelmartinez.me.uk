@@ -202,11 +202,12 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let nap = 0;
   /** A forgotten tab would hold on to a gigabyte. All but the race itself is let go of, and built again on the way back. */
   function sleep(): void {
-    // A film is not begun twice, and a circuit half laid is waited for.
-    if (!stage || !run || scene || down || stage.busy || stage.lost) {
+    // A circuit half laid is waited for.
+    if (!stage || !run || down || stage.busy || stage.lost) {
       nap = window.setTimeout(sleep, NAP);
       return;
     }
+    skim();
     rest();
   }
   function rest(): void {
@@ -871,6 +872,13 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     stage!.cut();
     next();
   }
+  /** Past the films still to come, which belong to a renderer that is going or gone; what they told is on the results. */
+  function skim(): void {
+    while (scene) {
+      scene.time = SETTLE;
+      onward();
+    }
+  }
   function roll(cars: Racer[], who: number, card: HTMLElement, next: () => void): void {
     scene = { cars, who, time: 0, next };
     sound.stop();
@@ -1128,11 +1136,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
     // Some browsers never give it back to the same canvas.
     if (lost && stage && !stage.busy && (waited += dt) > 8) {
-      // The films that were still to come belong to the renderer that has gone; what they told is on the results.
-      while (scene) {
-        scene.time = SETTLE;
-        onward();
-      }
+      skim();
       waited = 0;
       remake();
     }

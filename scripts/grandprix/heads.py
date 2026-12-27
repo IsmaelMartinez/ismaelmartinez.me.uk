@@ -355,10 +355,10 @@ class Heads:
         add(6, [[lip + [x, r * math.sin(k * math.pi / 3), r * math.cos(k * math.pi / 3)] for k in range(6)] for x, r in ((0.014, 0.002), (0.011, 0.0075), (0.0, 0.0095), (-0.01, 0.007), (-0.013, 0.001))])
         # ---- a headband, tied behind
         band = []
-        for up, e_ in ((-0.0165, 0.004), (-0.015, 0.0095), (0.0135, 0.0105), (0.016, 0.005)):
+        for up, e_ in ((-0.0115, 0.003), (-0.0105, 0.0062), (0.0095, 0.0068), (0.0115, 0.0035)):
             row = []
-            for i in range(22):
-                a = 2 * math.pi * i / 22; lo, hi_ = -0.4, 1.2; y = E_ + 0.05 - 0.012 * (1 - math.cos(a)) / 2 + up - self.middle[1]
+            for i in range(32):
+                a = 2 * math.pi * i / 32; lo, hi_ = -0.4, 1.2; y = E_ + 0.05 - 0.012 * (1 - math.cos(a)) / 2 + up - self.middle[1]
                 for _ in range(22):
                     m = (lo + hi_) / 2; q = self.skull(a, m, e_); (lo, hi_) = (m, hi_) if q[1] - self.middle[1] < y else (lo, m)
                 row.append(q)

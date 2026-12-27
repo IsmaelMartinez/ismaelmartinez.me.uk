@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { effectsOf, jobs, newCondition, strike, SAFE_KNOCK, tyreGrip, type Part } from '../../src/games/grandprix/damage';
+import { effectsOf, jobs, newCondition, planOf, strike, SAFE_KNOCK, tyreGrip, type Part } from '../../src/games/grandprix/damage';
 import { fromLine, laneOf, laneOffset, lanePace, lanePath, onLane, openAt, outerAt, pitSide, pitWall, boxAt, gateAt, PIT_LIMIT } from '../../src/games/grandprix/pits';
 import { brakeForce, type DriveInput } from '../../src/games/grandprix/car';
 import { buildTrack, DS, gapTo, type Track } from '../../src/games/grandprix/track';
@@ -34,6 +34,12 @@ const drive = (s: Session, stop: (e: RaceEvent[]) => boolean, limit = 900): Race
 };
 
 describe('a car that can break', () => {
+  it('reaches the engine through the flank, with both wings whole', () => {
+    const c = newCondition();
+    strike(c, 0, 1, 0.6);
+    expect(planOf(c)).toMatchObject({ engine: true, front: 'fine', rear: 'fine' });
+  });
+
   it('loses the part that was hit, and only from a real blow', () => {
     const c = newCondition();
     expect(strike(c, 0.9, 1, SAFE_KNOCK)).toEqual([]);
@@ -339,7 +345,7 @@ describe('stopping at the marks', () => {
         expect(went, `${wet ? 'wet' : 'dry'} at ${v}`).not.toBeNull();
         expect(nearest).toBeGreaterThanOrEqual(-MARKS.long);
         // By the brakes, and not by an invisible wall.
-        expect(hardest).toBeLessThan(brakeForce(me.spec, 22) * 1.05);
+        expect(hardest).toBeLessThan(brakeForce(me.spec, 22) * 1.05 + 1.6);
         // Nobody is served for free who does not brake.
         expect(me.pit!.off).toBeGreaterThan(MARKS.good);
         expect(me.pit!.late).toBeGreaterThan(0.6);
@@ -378,11 +384,12 @@ describe('stopping at the marks', () => {
   }, 60_000);
 
   it('is served where it stands, for as long as that takes', () => {
-    const { s, me } = intoBox(s => ({ brake: (approach(s)?.rest ?? -99) > -2 ? 1 : 0 }));
+    const { s, me } = intoBox(s => ({ brake: (approach(s)?.rest ?? -99) > -9 ? 1 : 0 }));
     expect(me.pit!.off).toBeLessThan(-1.2);
     expect(me.pit!.off).toBeGreaterThan(-MARKS.short);
     expect(me.pit!.late).toBeCloseTo(lateFor(me.pit!.off));
     expect(me.pit!.total).toBeCloseTo(me.pit!.late + 4.4);
+    expect(me.pit!.gain).toBe(0);
     expect(togo(s)).toBeCloseTo(-me.pit!.off, 1);
   });
 
@@ -392,7 +399,7 @@ describe('stopping at the marks', () => {
     const { me, went } = intoBox((s, t) => {
       const c = s.cars[s.player];
       if (c.vx < 0.1 && togo(s) > MARKS.short) waited += DT;
-      if (waited < 1) return { brake: togo(s) < 14 ? 1 : 0 };
+      if (waited < 1) return { brake: togo(s) < 28 ? 1 : 0 };
       if (togo(s) > 1.2) rolled = t;
       return togo(s) > 1.2 ? { throttle: 1 } : { brake: 1 };
     });

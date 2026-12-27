@@ -314,7 +314,9 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
             // A tyre sliding over a wet road shoves the water aside.
             if (wet && loose > 0.25 && speed > 8) many(55 * loose, q => fx.puff(x - wx * q, c.y + 0.12, z - wz * q, 'spray', wx * 0.5 - sin * s * 2.4, wz * 0.5 + cos * s * 2.4, 0.4));
             // Rubber smoke starts at the contact patch and rolls up round the back of the tyre.
-            if (!wet && loose > 0.22) many(70 * loose * clamp(speed / 18, 0.6, 1.3), q => fx.puff(x - cos * 0.2 - wx * q, c.y + 0.1, z - sin * 0.2 - wz * q, 'tyre', wx * 0.24 - sin * s * 0.8, wz * 0.24 + cos * s * 0.8, 0.34 + loose * 0.4));
+            // Nobody spins a wheel in their box before they are let go, and a rival's getaway is a puff that leaves its crew to be seen.
+            const spun = c.pit && !mine ? (c.pit.phase === 'out' ? 0.3 : 0) : 1;
+            if (!wet && loose > 0.22 && spun) many(70 * spun * loose * clamp(speed / 18, 0.6, 1.3), q => fx.puff(x - cos * 0.2 - wx * q, c.y + 0.1, z - sin * 0.2 - wz * q, 'tyre', wx * 0.24 - sin * s * 0.8, wz * 0.24 + cos * s * 0.8, 0.34 + loose * 0.4));
             // Dirt brought back on to the road, and the dust that lies off the line.
             if (soil > 0.15 && c.vx > 8 && dist < 90) many(26 * soil, q => fx.chip(x - wx * q, c.y + 0.1, z - wz * q, 'soil', wx * 0.55, wz * 0.55));
             if (!wet && soil > 0.2 && c.vx > 8) many(20 * soil, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'grass', wx * 0.3, wz * 0.3, 0.45));

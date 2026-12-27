@@ -86,7 +86,7 @@ fore = np.max([np.where(W[:, [BONES.index(f'{q}.{s}') for q in ('fore', 'hand', 
 shin = np.max([np.where(W[:, BONES.index(f'shin.{s}')] + W[:, BONES.index(f'foot.{s}')] > 0.5, along(f'shin.{s}', V), -9) for s in 'LR'], 0)
 upper = np.max([np.where(W[:, [BONES.index(f'{q}.{s}') for q in ('upper', 'fore', 'hand', 'grip')]].sum(1) > 0.5, along(f'upper.{s}', V), -9) for s in 'LR'], 0)
 # Where a neck comes out of its clothes: lower in front than behind, and higher at the sides, where it runs into the shoulders.
-brim = lambda q: neck[1] - 0.069 + 0.4 * (neck[2] + 0.061 - q[..., 2]) + 1.1 * np.maximum(0, np.abs(q[..., 0]) - 0.05)
+brim = lambda q: neck[1] - 0.069 - 0.017 * np.exp(-(q[..., 0] / 0.05) ** 2) + 0.4 * (neck[2] + 0.061 - q[..., 2]) + 1.1 * np.maximum(0, np.abs(q[..., 0]) - 0.05)
 ease_ = lambda a, b, v: np.clip((v - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (b - a), 0, 1))
 body, _ = sub('body', np.ones(len(V), bool))
 # Cloth hangs from a chest as if it were flat, and the folds under a muscle look like something else.
@@ -177,7 +177,9 @@ def cuffs(o, bone, at):
         a, b = B(ends[f'{bone}.{s}'][0]), B(ends[f'{bone}.{s}'][1]); hem(o, Vector(a + (b - a) * at), Vector(b - a), lambda c: c.x * q > 0.2 and c.z > 0.8)
 bump = lambda y, at, wide: np.exp(-((y - at) / wide) ** 2)
 suit, hi = garment('suit', (fore < 0.97) & (shin < 0.93) & (V[:, 1] < brim(V)),
-    lambda g: 0.02 + 0.014 * bump(g[:, 1], 0.72, 0.2) + 0.012 * bump(g[:, 1], 0.35, 0.18) - 0.008 * bump(g[:, 1], waist[1], 0.035) + 0.008 * bump(g[:, 1], 1.25, 0.12) - 0.012 * ease_(0.8, 0.92, reach('fore', g)), cut,
+    lambda g: 0.02 + 0.014 * bump(g[:, 1], 0.72, 0.2) + 0.012 * bump(g[:, 1], 0.35, 0.18) - 0.008 * bump(g[:, 1], waist[1], 0.035) + 0.008 * bump(g[:, 1], 1.25, 0.12) - 0.012 * ease_(0.8, 0.92, reach('fore', g))
+    # A sleeve is no wider at the shoulder than it has to be, or it stands there like padding.
+    - 0.011 * ease_(0.2, 0.42, reach('upper', g)) * ease_(1.05, 0.8, reach('upper', g)), cut,
     lambda g: np.maximum.reduce([ease_(0.86, 0.95, reach('fore', g)), ease_(ankle + 0.09, ankle + 0.05, g[:, 1]), ease_(-0.02, 0, g[:, 1] - brim(g)) * (np.abs(g[:, 0]) < 0.12), 0.9 * bump(g[:, 1], waist[1], 0.016) * (np.abs(g[:, 0]) < 0.24)]), tailor=lambda o: (cuffs(o, 'fore', 0.95), hem(o, *up(ankle + 0.045)), over(o, boot, 0.004, ankle + 0.2)))
 
 # ---- a shirt with short sleeves, tucked into trousers ----------------------------------------------
@@ -222,7 +224,7 @@ def throat(a, up):
     for _ in range(12):
         y = float(brim(np.array([x, 0, z]))) + up; h = hide.ray_cast(Vector((0, -mid[1], y)), Vector((math.sin(a), -math.cos(a), 0)), 0.2)[0]; p = h or p
         if h: x += 0.5 * (h.x - x); z += 0.5 * (-h.y - z)
-    return np.array([p.x, y, -p.y])
+    return np.array([p.x, y, -p.y]) if p else np.array([x, y, z])
 def collar(name, rows, n=40, split=0.0, lies=False):
     vs, fs = [], []
     for up, out, drop in rows:
@@ -236,7 +238,7 @@ def collar(name, rows, n=40, split=0.0, lies=False):
     g = G(co(o)); nn = G(normals(o))
     if (nn[:, 1].sum() if lies else (nn[:2 * n, [0, 2]] * (g[:2 * n, [0, 2]] - mid[[0, 1]] * [0, 1])).sum()) < 0: o.data.flip_normals()
     zone(o, 1, 0); return o
-stand = collar('stand', ((-0.014, 0.017, 0), (0.0, 0.0165, 0), (0.026, 0.014, 0), (0.031, 0.0115, 0), (0.029, 0.0085, 0), (0.004, 0.0075, 0)), n=26, split=0.05)
+stand = collar('stand', ((-0.014, 0.017, 0), (0.0, 0.0165, 0), (0.026, 0.014, 0), (0.031, 0.0115, 0), (0.029, 0.0085, 0), (0.004, 0.0075, 0)), n=26, split=0.24)
 fold = collar('fold', ((-0.012, 0.033, 0.03), (0.002, 0.026, 0.022), (0.026, 0.017, 0.006), (0.032, 0.0125, 0.002), (0.029, 0.0085, 0.001), (-0.004, 0.0075, 0)), split=0.2)
 # What is under it, so that nobody sees down inside.
 throats = [collar(f'under{k}', ((-0.012, 0.026, 0), (-0.02, 0.008, 0), (-0.034, -0.008, 0)), n=20, lies=True) for k in (0, 1)]
@@ -406,7 +408,7 @@ def pack(o, tag):
     kind = np.array(code); e = np.array([[v.index for v in q.verts] for q in bm.edges]); e = e[(kind[e[:, 0]] == kind[e[:, 1]]) & np.isin(kind[e[:, 0]], (0, 7))]; bm.free()
     places = [(ends[f'upper.{s}'][0] - [0, 0.08, 0], 0.16) for s in 'LR'] + [((ends['thigh.L'][0] + ends['thigh.R'][0]) / 2 - [0, 0.12, 0], 0.14)]
     gives = (np.max([np.exp(-(np.linalg.norm(G(lp) - c, axis=1) / r) ** 4) for c, r in places], 0) * np.isin(kind, (0, 7)))[:, None]; near = np.maximum(np.bincount(e.ravel(), minlength=len(lp)), 1)[:, None]
-    for _ in range(100):
+    for _ in range(120):
         mean = np.zeros_like(LW); np.add.at(mean, e[:, 0], LW[e[:, 1]]); np.add.at(mean, e[:, 1], LW[e[:, 0]]); LW += gives * 0.6 * (mean / near - LW) * (mean.sum(1, keepdims=True) > 0)
     # An arm goes where its sleeve does, for as far as it is in it, and a collar with what it is sewn to.
     skin = np.nonzero(np.isin(kind, (6, 8)))[0]

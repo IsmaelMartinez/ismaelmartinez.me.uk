@@ -13,9 +13,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retire, type Fleet } from './cars';
+import { under } from './cover';
 import { createTroupe, type Figure } from './figure';
 import type { Racer } from '../race';
-import { along, braces, CREW, HUBS, JACK, lets, moved, NOSE, NOTHING, resting, RUN, scene, smooth, stand, TAIL, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, COVER, CREW, HUBS, JACK, lets, moved, NOSE, NOTHING, resting, RUN, scene, smooth, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, laneOffset, pitSide } from '../pits';
 import { lookOf } from './looks';
@@ -97,6 +98,10 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     tone(new THREE.BoxGeometry(0.03, 0.05, 0.16).translate(0, 0.57, 0.02), () => DARK),
     tone(new THREE.CylinderGeometry(0.014, 0.022, 0.3, 8).rotateX(-0.9).translate(0, 0.45, -0.15), () => DARK)
   ]);
+  const coverShape = fleet.cover.shape;
+  const inside = under(coverShape);
+  keep(inside.lining);
+  keep(inside.engine);
   const poleShape = keep(tone(new THREE.CylinderGeometry(0.016, 0.016, 1, 8).translate(0, 0.5, 0), () => [0.7, 0.7, 0.72]));
   // The board: `BRAKES` on one half of the sheet and `GO` on the other, on both faces. The whole crew may be hung inside out, and the words must still read.
   const boardShape = keep(new THREE.CylinderGeometry(BOARD, BOARD, 0.02, 40).rotateX(Math.PI / 2).rotateY(Math.PI / 2));
@@ -143,6 +148,16 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
       return { base, lever };
     });
     const flask = solid(bottle, kit);
+    // The engine's cover in whoever's paint, turned back round like the wings, and what is under it.
+    const lid = new THREE.Group();
+    const shell = new THREE.Mesh(coverShape, fleet.cover.paint(player));
+    shell.position.set(-COVER[0], -COVER[1], 0);
+    shell.castShadow = true;
+    lid.add(shell, new THREE.Mesh(inside.lining, kit));
+    lid.rotation.order = 'YXZ';
+    const bare = solid(inside.engine, kit);
+    lid.scale.z = bare.scale.z = pitSide(t);
+    root.add(lid);
     const hoses = keep(createHoses());
     const air = solid(hoses.shape, kit);
     air.frustumCulled = false;
@@ -183,6 +198,17 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         root.add(g);
       }
       return pieces[id];
+    };
+
+    /** Whoever comes by in the lane, nearest first. */
+    const coming = (cars: Racer[], who: number): P3 | null => {
+      let best: P3 | null = null;
+      cars.forEach((c, k) => {
+        if (k === who || !c.pit || c.vx < 3) return;
+        const { x, z } = root.worldToLocal(scratch.b.set(c.x, root.position.y, c.z));
+        if (x > SEEN[0] && x < SEEN[1] && z < -1 && z > -12 && (!best || Math.abs(x) < Math.abs(best[0]))) best = [x - o.dx, 0.8, z - o.dz];
+      });
+      return best;
     };
 
     const crew = {
@@ -245,7 +271,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           o.e = workClock(p);
           o.plan = planOf(c.health, side < 0);
           o.held = p.held;
-          late = p.late;
+          o.comes = p.held ? coming(cars, who) : null;
+          o.late = late = p.late;
           o.had ??= [o.dx, o.dz];
           o.dx = clamp(at!.x, -3, 2);
           o.dz = clamp(at!.z, -0.6, 0.6);
@@ -256,7 +283,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             kept.fill(false);
             for (const w of old) w.visible = false;
             for (const id in pieces) pieces[id].visible = false;
-            Object.assign(o, { dx: 0, dz: 0, had: undefined, stands: 0 });
+            Object.assign(o, { dx: 0, dz: 0, had: undefined, late: 0, stands: 0 });
             [was, slows] = [c.vx, 0];
             post = null;
           }
@@ -348,6 +375,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           // Down to the edge of the board, not through the middle of it.
           pole.scale.set(1, a.length() - BOARD + 0.02, 1);
           pole.quaternion.setFromUnitVectors(b.set(0, 1, 0), a.normalize());
+          // Turned to whoever is over the lane as much as to the driver, until it goes up.
+          disc.rotation.set(0, 0.42 * s.board.faces, 0.28 * s.board.faces, 'YXZ');
           sign.offset.x = go > 0.5 && (doing === 'stop' || doing === 'gone') ? 0.5 : 0;
         }
 
@@ -364,6 +393,16 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             // Leaning or standing by the wall it darkens the ground under it, like anything else.
             if (is[1] < 0.8) people.blot(g.position.x, 0.018, g.position.z, name === 'nose' ? 0.9 : 0.4, 0.4, 0.8 * clamp(1.4 - is[1] * 1.6, 0, 1));
           }
+        }
+        lid.visible = bare.visible = Boolean(s.cover);
+        if (s.cover) {
+          const [x, y, z, , roll, up] = s.cover;
+          shell.material = fleet.cover.paint(whose);
+          lid.position.set(x + dx, y, z + dz);
+          lid.rotation.set(roll, 0, up);
+          const lie = tilt(s.lift);
+          bare.position.set(COVER[0] - COVER[1] * lie + dx, COVER[1] + s.lift[1] + ((s.lift[0] - s.lift[1]) * (COVER[0] - HUBS[2][0])) / (HUBS[0][0] - HUBS[2][0]), dz);
+          bare.rotation.z = lie;
         }
         // Whatever stands on the ground, or is about to.
         for (const o of [...fresh, ...old]) {
@@ -411,6 +450,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
 }
 
 const NOWHERE = [0, 0] as const;
+/** How far back and on the car that comes down the lane is worth a look, metres. */
+const SEEN = [-70, 14] as const;
 
 /** What the board says to the driver, held and let go. */
 export interface BoardWords { hold: string; go: string }

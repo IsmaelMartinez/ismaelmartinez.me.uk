@@ -2,7 +2,7 @@
 import { h, svg, outline, lapTime, delta, fill, isDark, pips } from './dom';
 import { IDLE, REDLINE } from './car';
 import { gapTo } from './track';
-import { approach, BOARD, HOME, LAUNCH, MARKS, revsOf, takenOn, timeGap, type PitStop, type Session } from './race';
+import { BOARD, brakeFor, calls, helped, HOME, LAUNCH, MARKS, nextLap, outcome, revsOf, takenOn, timeGap, type PitStop, type Session } from './race';
 import { driverById, RIVAL_TARGET } from './season';
 import { TEAMS } from './teams';
 import { WHEELS, type Part } from './damage';
@@ -25,6 +25,18 @@ export interface Billing {
   duel?: number;
   /** Explain the start. */
   tip?: boolean;
+  /** Explain the box. */
+  box?: boolean;
+}
+/** What came of a pit stop. */
+export interface Told {
+  /** By the watch, s. */
+  time: number;
+  /** How well the car was stopped, how well it left, and what the time is worth; empty where there is nothing to say. */
+  stop: string;
+  away: string;
+  news: string;
+  kind: '' | 'good' | 'bad';
 }
 
 export interface Hud {
@@ -39,8 +51,10 @@ export interface Hud {
   /** The same for what can go unsaid: only when nothing else is up. */
   murmur(text: string, last?: number): void;
   hush(): void;
-  /** What to press for the boost and the pits on the device in hand. */
-  keys(boost: string, pit: string): void;
+  /** What to press for the boost, the pits and the throttle on the device in hand. */
+  keys(boost: string, pit: string, gas: string): void;
+  /** The watch stops: how long the crew took, and why. */
+  told(t: Told): void;
   sector(time: number, d: number | null, note?: string): void;
   /** Everything but what is being said out of the picture, for the films. */
   film(on: boolean): void;
@@ -49,10 +63,9 @@ export interface Hud {
 const LAMPS = 5;
 /** Where on the gauge of the box a car that many metres past its marks is, 0 to 1: the last metre has as much room as the twenty before it. */
 const onBar = (m: number): number => Math.min(1, Math.max(0, (Math.asinh(m / MARKS.good) + 4.2) / 5.9));
-/** Seconds what came of a stop is there to be read, and seconds before the board goes up that the revs are wanted. */
+/** Seconds what came of stopping is there to be read, the same for the time on the watch, and seconds before the board goes up that the revs are wanted. */
 const TOLD = 1.7;
-/** Where a car would stop if it braked now when it is time to, metres past its marks: a third of a second before it would be late, for whoever has to hear it first. */
-export const BRAKE_AT = -4;
+export const WATCH = 2.6;
 const REVS = 2.5;
 
 export function createHud(T: Record<string, string>): Hud {
@@ -94,6 +107,12 @@ export function createHud(T: Record<string, string>): Hud {
   const gate = h('div', { class: 'band' }, green(LAUNCH[0], LAUNCH[1]), spin);
   const work = h('div', { class: 'jobs' });
   const gauge = h('div', { class: 'gp-start gp-box', hidden: true }, far, work, marks, gate, word);
+  // The watch as it was stopped, in the same place.
+  const watch = { time: h('b'), how: h('p'), news: h('p', { class: 'news' }) };
+  const card = h('div', { class: 'gp-start gp-box gp-told', hidden: true }, watch.time, watch.how, watch.news);
+  // On the way out: whoever is coming down the straight, and by how much they are behind or in front.
+  const duel = { name: h('span'), gap: h('b') };
+  const duelling = h('div', { class: 'gp-race', hidden: true }, duel.name, duel.gap);
   const clock = h('b');
   const best = h('span');
   const split = h('span');
@@ -123,7 +142,7 @@ export function createHud(T: Record<string, string>): Hud {
   const says = h('div', { class: 'gp-say', role: 'status' });
   const arrows = [h('i'), h('i'), h('i')];
   const close = h('div', { class: 'gp-close' }, arrows);
-  const el = h('div', { class: 'gp-hud' }, close, left, start, gauge, times, mini, dash, fit, says);
+  const el = h('div', { class: 'gp-hud' }, close, left, start, gauge, card, duelling, times, mini, dash, fit, says);
 
   let dots: SVGElement[] = [];
   let rows: { p: HTMLElement; n: HTMLElement; name: HTMLElement; gap: HTMLElement }[] = [];
@@ -139,40 +158,45 @@ export function createHud(T: Record<string, string>): Hud {
   let gaps: number[] = [];
   let off = 0;
   let stop: PitStop | null = null;
-  /** The brake has been touched on the way to the marks, so there is no more need to shout for it. */
-  let slowed = false;
+  let cardUntil = 0;
+  let gas = '';
+  let taught = true;
   let tasks: { el: HTMLElement; seconds: number }[] = [];
+  /** A tyre, a wing or a spanner, for where there is no room for the word. */
+  const icon = (name: string): SVGElement => svg('svg', { viewBox: '0 0 24 24' }, svg('path', {
+    d: name === T.tyres || name === T.wheel ? 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8z' : name === T.engine ? 'M21 7a6 6 0 0 1-8 6l-7 8-3-3 8-7a6 6 0 0 1 7-8l-4 4 3 3z' : 'M2 6h3v4h14V6h3v12h-3v-4H5v4H2z'
+  }));
   const what = (p: string): string => ((WHEELS as readonly string[]).includes(p) ? T.wheel : T[p]);
   /** The way to the marks and the time spent on them. */
   const boxed = (s: Session): void => {
     const me = s.cars[s.player];
     const p = me.pit?.phase === 'stop' ? me.pit : null;
-    const way = approach(s);
+    const way = brakeFor(s);
     gauge.hidden = !p && !way;
-    if (!way) slowed = false;
     if (gauge.hidden) return;
     const { good, perfect, short } = MARKS;
     let at = 0;
     if (way) {
-      at = way.rest;
+      // The line has more room to either side of it than the marks have.
+      at = way.line ? way.rest / 4 : way.rest;
       const taken = way.by >= 0;
       // Standing behind a team mate there are no metres to count, only the seconds until they go.
       const work = taken && me.vx < 0.4 ? s.cars[way.by].pit : null;
       const metres = work ? (work.phase === 'stop' ? `${work.left.toFixed(1)} s` : '') : `${Math.max(0, way.togo).toFixed(way.togo < 10 ? 1 : 0)} m`;
-      const waits = !taken && me.vx < 0.4 && way.togo > short;
-      // Said early enough for somebody to hear it and do it, and over the whole card, because their eyes are on the crew.
-      const now = way.rest > (slowed ? -good : BRAKE_AT) && me.vx > 3 && me.brake < 0.1 && !s.autoBrake && !s.thumbs && !takenOn(me.pit);
-      if (way.rest > BRAKE_AT && me.brake > 0.1) slowed = true;
+      const waits = !taken && !way.line && me.vx < 0.4 && way.togo > short;
+      // Over the whole card, because their eyes are on the crew.
+      const now = calls(s, way);
       put(far, now ? T.brakeNow : metres);
-      put(word, taken ? fill(T.boxTaken, { name: s.cars[way.by].entry.driver.short }) : waits ? T.rollOn : now ? metres : s.autoBrake || s.thumbs ? '' : T.markTip);
+      put(word, taken ? fill(T.boxTaken, { name: s.cars[way.by].entry.driver.short }) : waits ? T.rollOn : way.line ? T.lineTip : !taught || takenOn(me.pit) ? '' : helped(s) ? T.tapTip : T.markTip);
       word.className = taken || waits ? 'bad' : '';
       gauge.classList.toggle('now', now);
-      gauge.classList.remove('brief');
+      gauge.classList.remove('brief', 'work');
+      gauge.classList.add('way');
     } else if (p) {
       if (p !== stop) {
         const each = new Map<string, number>();
         for (const j of p.jobs) each.set(what(j.part), Math.max(j.seconds, each.get(what(j.part)) ?? 0));
-        tasks = [...each].map(([name, seconds]) => ({ el: h('span', {}, h('em', {}, name)), seconds }));
+        tasks = [...each].map(([name, seconds]) => ({ el: h('span', {}, icon(name), h('em', {}, name)), seconds }));
         work.replaceChildren(...tasks.map(q => q.el));
       }
       const e = workClock(p);
@@ -182,22 +206,27 @@ export function createHud(T: Record<string, string>): Hud {
       }
       at = p.off;
       const told = p.total - p.left < TOLD;
-      put(far, p.left.toFixed(1));
-      const missed = `${fill(p.off > 0 ? T.stopLong : T.stopShort, { m: Math.abs(p.off).toFixed(1) })}${p.late > 0.05 ? `: +${p.late.toFixed(1)} s` : ''}`;
+      // Up from nought, as on television: what is counted down to is the board, and that is there to be seen.
+      put(far, (p.clock ?? 0).toFixed(1));
+      const missed = `${fill(p.off > 0 ? T.stopLong : T.stopShort, { m: Math.abs(p.off).toFixed(1) })}${p.late > 0.05 ? `: +${(p.late - (p.fine ?? 0)).toFixed(1)} s` : ''}`;
+      const how = p.given ? '' : Math.abs(p.off) <= perfect ? `${T.perfectStop}: \u2212${(p.gain ?? 0).toFixed(1)} s` : Math.abs(p.off) <= good ? T.goodStop : missed;
+      const sleeps = revsOf(me) < 0.15;
       const by = p.held ? s.cars[p.wait!.by] : null;
-      put(word, by ? fill(T.held, { name: by.entry.driver.short }) : told ? (Math.abs(p.off) <= perfect ? T.perfectStop : missed) : p.left < REVS && !s.thumbs ? T.startTip : '');
+      put(word, by ? fill(T.held, { name: by.entry.driver.short }) : told ? how : p.left < REVS && !s.thumbs ? (sleeps ? fill(T.revTip, { key: gas }) : T.startTip) : '');
       word.className = by || (told && Math.abs(p.off) > good) ? 'bad' : told ? 'good' : '';
       const v = Math.min(1, Math.max(0, revsOf(me)));
       spin.style.left = `${(v * 100).toFixed(1)}%`;
       gate.classList.toggle('right', v > LAUNCH[0] && v < LAUNCH[1]);
-      gauge.classList.remove('now');
+      gauge.classList.remove('now', 'way');
+      gauge.classList.add('work');
+      gate.classList.toggle('ask', sleeps);
       // On a small screen the words give way to the picture for as long as it is one of the crew.
       gauge.classList.toggle('brief', !told && p.left > HOME);
-      marks.hidden = !told;
+      marks.hidden = !told || Boolean(p.given);
       gate.hidden = told || p.left > REVS || s.thumbs;
     }
     if (way) {
-      marks.hidden = way.by >= 0;
+      marks.hidden = way.by >= 0 || takenOn(me.pit);
       gate.hidden = true;
       if (work.firstChild) work.replaceChildren();
     }
@@ -241,7 +270,9 @@ export function createHud(T: Record<string, string>): Hud {
       gaps = [];
       off = 0;
       start.hidden = !race;
-      gauge.hidden = true;
+      gauge.hidden = card.hidden = duelling.hidden = true;
+      cardUntil = 0;
+      taught = Boolean(more.box);
       stop = null;
       start.classList.remove('off');
       tip.hidden = !more.tip;
@@ -332,8 +363,16 @@ export function createHud(T: Record<string, string>): Hud {
         } else if (split.textContent) split.textContent = '';
       }
       boxed(s);
+      card.hidden = now >= cardUntil;
       if (now < slow) return;
       slow = now + 0.2;
+      const out = s.phase === 'live' ? outcome(s) : null;
+      duelling.hidden = !out || !card.hidden;
+      if (out) {
+        put(duel.name, s.cars[out.car].entry.driver.short);
+        put(duel.gap, `${out.by > 0 ? '+' : '\u2212'}${Math.abs(out.by).toFixed(1)}`);
+        duelling.classList.toggle('up', out.by > 0);
+      }
       fit.hidden = !s.wear && !me.boxing && !me.pit;
       if (!fit.hidden) {
         for (const p of Object.keys(parts) as Part[]) {
@@ -344,7 +383,7 @@ export function createHud(T: Record<string, string>): Hud {
         const t = me.health.tyres;
         wear.style.transform = `scaleX(${t.toFixed(2)})`;
         wear.className = t < 0.2 ? 'bad' : t < 0.45 ? 'worn' : '';
-        put(crew, me.pit ? T.inPits : me.boxing ? T.boxing : '');
+        put(crew, me.pit ? T.inPits : nextLap(s) ? T.boxNext : me.boxing ? T.boxing : '');
         fit.classList.toggle('call', me.boxing || Boolean(me.pit));
         fit.classList.toggle('hurt', (s.wear && t < 0.28) || (s.damage && Object.values(me.health.parts).some(v => v < 0.4)));
       }
@@ -393,7 +432,17 @@ export function createHud(T: Record<string, string>): Hud {
     murmur(text, last) {
       if (!says.children.length || says.querySelector(':scope > [data-slot="soft"]:only-child')) this.say(text, '', last, 'soft');
     },
-    keys(b, p) {
+    told(t) {
+      cardUntil = clockNow + WATCH;
+      put(watch.time, `${t.time.toFixed(2)} s`);
+      watch.how.replaceChildren(...[t.stop, t.away].filter(Boolean).map(q => h('span', {}, q)));
+      put(watch.news, t.news);
+      card.className = `gp-start gp-box gp-told ${t.kind}`;
+      card.hidden = false;
+      gauge.hidden = true;
+    },
+    keys(b, p, g) {
+      gas = g;
       put(boostKey, b);
       put(pitKey, p);
     },

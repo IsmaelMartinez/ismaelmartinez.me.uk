@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createRig, SHOTS, takeOf } from '../../src/games/grandprix/gl/camera';
+import { createRig, SHOTS, takeOf, TALL } from '../../src/games/grandprix/gl/camera';
 import { scene, shoulder, workClock, type Scene } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { GANTRY } from '../../src/games/grandprix/gl/pitlane';
@@ -140,7 +140,8 @@ describe('the pictures of a stop', () => {
       for (const q of seen.slice(1)) expect(q.for, `${q.take} of ${name}`).toBeGreaterThan(1.29);
       expect(seen[0].take).toBe('own');
       expect(seen.at(-1)!.take).toBe('own');
-      expect(seen.some(q => q.take === 'tail'), name).toBe(list.some(q => q.part === 'rearWing' || (q.part === 'engine' && !wings.length)));
+      expect(seen.some(q => q.take === 'tail'), name).toBe(list.some(q => q.part === 'rearWing'));
+      expect(seen.some(q => q.take === 'engine'), name).toBe(!wings.length && list.some(q => q.part === 'engine'));
       expect(seen.some(q => q.take === 'nose'), name).toBe(list.some(q => q.part === 'frontWing'));
     }
     expect(HOME).toBeGreaterThanOrEqual(1);
@@ -183,7 +184,7 @@ describe('the pictures of a stop', () => {
   };
 
   it.each([
-    ['montmelo', 1.78, 'frontWing', 0.5], ['interlagos', 1.78, 'rearWing', 0.5], ['monaco', 0.46, 'frontWing', 0], ['montreal', 2.16, 'rearWing', 0]
+    ['montmelo', 1.78, 'frontWing', 0.5], ['interlagos', 1.78, 'rearWing', 0.5], ['monaco', 0.46, 'frontWing', 0], ['montreal', 2.16, 'rearWing', 0], ['montmelo', 1.78, 'engine', 0.4], ['interlagos', 0.46, 'engine', 0.4]
   ] as const)('stay clear of the crew, the gantry and the wall at %s on a screen %f as wide as high with %s at %f, and never jump unsaid', (id, aspect, part, health) => {
     let shots = 0;
     const cuts = film(id, aspect, part, health, ({ rig, cut, s, moved, at }) => {
@@ -202,7 +203,7 @@ describe('the pictures of a stop', () => {
       // What it is about is in the picture: the car's middle, or the end of it that is being changed.
       rig.camera.updateMatrixWorld();
       rig.camera.updateProjectionMatrix();
-      const end = { nose: 2.2, tail: -2.1, wheels: 0, own: 0 }[takeOf(me.pit)];
+      const end = { nose: 2.2, tail: -2.1, engine: -1.1, wheels: 0, own: 0 }[takeOf(me.pit)];
       const seen = new THREE.Vector3(me.x + Math.cos(me.a) * end, me.y + 0.5, me.z + Math.sin(me.a) * end).project(rig.camera);
       expect(Math.max(Math.abs(seen.x), Math.abs(seen.y))).toBeLessThan(end ? 0.55 : 1);
       shots++;
@@ -263,9 +264,33 @@ describe('the pictures of a stop', () => {
     }
   });
 
+  it('hold the whole of what is being changed on a phone held upright, below the card', () => {
+    const s = field('montmelo', false);
+    const me = s.cars[s.player];
+    for (const [part, ends] of [
+      ['frontWing', [[2.35, 0.3, 0.8], [2.35, 0.3, -0.8]]], ['rearWing', [[-2.1, 0.9, 0.8], [-2.1, 0.9, -0.8]]], ['engine', [[-0.85, 0.75, 0.6], [-1.45, 0.75, 0.3], [-0.85, 0.75, -0.6]]]
+    ] as [Part, [number, number, number][]][]) for (const aspect of [0.46, 0.5, 0.56]) {
+      const list = broken(part);
+      const total = stopTime(list);
+      const rig = createRig();
+      rig.camera.aspect = aspect;
+      for (const left of [HOME + 0.1, HOME + 1.4]) {
+        me.pit = { phase: 'stop', left, total, jobs: list, off: 0, late: 0, held: false };
+        rig.box(me, 1 - left / total, 1, s.track);
+        rig.camera.updateMatrixWorld();
+        for (const [x, y, z] of ends) {
+          const at = new THREE.Vector3(me.x + Math.cos(me.a) * x - Math.sin(me.a) * z, me.y + y, me.z + Math.sin(me.a) * x + Math.cos(me.a) * z).project(rig.camera);
+          expect(Math.abs(at.x), `${part} at ${aspect}`).toBeLessThan(1);
+          expect(at.y).toBeLessThan(0.7);
+          expect(at.y).toBeGreaterThan(-0.95);
+        }
+      }
+    }
+  });
+
   it('have no air hose across the lens', () => {
     // They hang from the gantry's four corners, and the one in the middle of a picture is all anybody would see.
-    for (const { from, to } of [SHOTS.nose, SHOTS.tail]) for (const x of [GANTRY.x, -GANTRY.x]) for (const z of [GANTRY.z, -GANTRY.z]) {
+    for (const { from, to } of [SHOTS.nose, SHOTS.tail, TALL.nose, TALL.tail]) for (const x of [GANTRY.x, -GANTRY.x]) for (const z of [GANTRY.z, -GANTRY.z]) {
       const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
       const q = Math.min(1, Math.max(0, ((x - from[0]) * dx + (z - from[2]) * dz) / (dx * dx + dz * dz)));
       expect(Math.hypot(from[0] + dx * q - x, from[2] + dz * q - z)).toBeGreaterThan(0.6);

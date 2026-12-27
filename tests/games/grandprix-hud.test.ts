@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
 import { createHud } from '../../src/games/grandprix/hud';
-import { approach, createSession, HOME, lateFor, MARKS, putOnTrack, tickSession } from '../../src/games/grandprix/race';
+import { approach, createSession, HOME, lateFor, putOnTrack, tickSession } from '../../src/games/grandprix/race';
 import { jobs, stopTime } from '../../src/games/grandprix/damage';
 import { boxAt, laneOffset } from '../../src/games/grandprix/pits';
 import { TEAMS } from '../../src/games/grandprix/teams';
@@ -87,10 +87,12 @@ describe('what is read while driving', () => {
     expect([...gauge.querySelectorAll('.jobs span')].map(q => q.textContent)).toEqual(['Tyres', 'Front wing']);
     expect(done()).toEqual([]);
     me.pit.left = total - late - 5;
+    me.pit.clock = 5.63;
     hud.update(s, 12);
     expect(done()).toEqual(['Tyres']);
     expect(revs.hidden).toBe(false);
-    expect(gauge.textContent).toContain(me.pit.left.toFixed(1));
+    // By a watch that runs up, as on television.
+    expect(gauge.querySelector('b')!.textContent).toBe('5.6');
     // The words stay out of the picture on a small screen until the player has their own view back; the revs come before that.
     const brief = (left: number): boolean => {
       me.pit!.left = left;
@@ -119,47 +121,70 @@ describe('what is read while driving', () => {
     s.phase = 'live';
     s.autoBrake = s.thumbs = false;
     /** The whole of the way in, frame by frame, braking when `foot` says so; what stood in the big place at each. */
-    const drive = (foot: (rest: number, down: boolean) => boolean): { word: string; lit: boolean; rest: number; braking: boolean }[] => {
+    const drive = (foot: (due: number, lit: boolean, t: number) => boolean): { word: string; lit: boolean; due: number; braking: boolean }[] => {
       const hud = createHud(STRINGS.en);
       hud.bind(s, null, null);
       const gauge = hud.el.querySelector<HTMLElement>('.gp-box')!;
       const seen = [];
       me.health.tyres = 1;
       putOnTrack(s.track, me, (s.track.length + box - 45) % s.track.length, laneOffset(s.track, box - 45, box));
-      Object.assign(me, { boxing: true, vx: 20, vy: 0, gear: 3, lap: 1, brake: 0, pit: { phase: 'in', left: 0, total: 0, jobs: [], off: 0, late: 0, held: false } });
-      let down = false;
+      Object.assign(me, { boxing: true, vx: 20, vy: 0, gear: 3, lap: 1, brake: 0, foot: 0, pit: { phase: 'in', left: 0, total: 0, jobs: [], off: 0, late: 0, held: false } });
+      let lit = false;
       for (let k = 0; k < 1200 && approach(s); k++) {
-        const { rest } = approach(s)!;
-        down = foot(rest, down);
-        tickSession(s, { steer: 0, throttle: 0, brake: down ? 1 : 0, boost: false }, 1 / 120);
+        const down = foot(approach(s)!.due, lit, k / 120);
+        tickSession(s, { steer: 0, throttle: down ? 0 : 1, brake: down ? 1 : 0, boost: false }, 1 / 120);
         const way = approach(s);
         if (!way) break;
         hud.update(s, 10 + k / 120);
-        seen.push({ word: gauge.querySelector('b')!.textContent!, lit: gauge.classList.contains('now'), rest: way.rest, braking: me.brake > 0.1 });
+        lit = gauge.classList.contains('now');
+        seen.push({ word: gauge.querySelector('b')!.textContent!, lit, due: way.due, braking: down });
       }
       return seen;
     };
-    const late = drive((rest, down) => down || rest > -0.5);
-    const lit = late.filter(q => q.lit);
-    // Long enough to be heard and answered: a third of a second or so.
-    expect(lit.length).toBeGreaterThan(18);
-    expect(lit[0].rest).toBeLessThan(-3);
-    expect(late.every(q => (q.word === STRINGS.en.brakeNow) === q.lit)).toBe(true);
+    const flips = (seen: { lit: boolean }[]): number => seen.filter((q, k) => q.lit && !seen[k - 1]?.lit).length;
+    // Somebody who takes a quarter of a second to answer it.
+    const reacts = (): ((due: number, lit: boolean, t: number) => boolean) => {
+      let at = Infinity;
+      return (_, lit, t) => t >= (at = Math.min(at, lit ? t + 0.25 : Infinity));
+    };
+    const usual = drive(reacts());
+    expect(usual.length).toBeGreaterThan(60);
+    expect(flips(usual)).toBe(1);
+    // In time to be seen and answered.
+    expect(usual.find(q => q.lit)!.due).toBeGreaterThan(0.24);
+    expect(usual.every(q => (q.word === STRINGS.en.brakeNow) === q.lit)).toBe(true);
     // Never while the foot is down, and it turns to the metres that are left.
-    expect(lit.some(q => q.braking)).toBe(false);
-    expect(late.at(-1)!.word).toMatch(/ m$/);
+    expect(usual.some(q => q.lit && q.braking)).toBe(false);
+    expect(usual.at(-1)!.word).toMatch(/ m$/);
+    // The car slows down for its turn by itself, and that is no answer: nobody braking, it stays on until the car stands.
+    const never = drive(() => false);
+    expect(flips(never)).toBe(1);
+    expect(never.some(q => q.lit && q.due < -0.6)).toBe(true);
     // Nothing to shout about to somebody who was there first.
-    expect(drive((rest, down) => down || rest > -6).some(q => q.lit)).toBe(false);
-    // One who has touched the brake and let go again knows, until it really is time.
-    let presses = 0;
-    const dab = drive(rest => rest > -3.5 && presses++ < 10);
-    const touched = dab.findIndex((q, k) => q.braking && dab[k - 1]?.lit);
-    expect(touched).toBeGreaterThan(0);
-    const again = dab.slice(touched).filter(q => q.lit);
-    expect(again.length).toBeGreaterThan(0);
-    expect(again.every(q => q.rest > -MARKS.good - 0.05)).toBe(true);
+    expect(flips(drive(due => due < 0.5))).toBe(0);
+    // With help it is one tap that is asked for, once, and not for ever.
     s.autoBrake = true;
-    expect(drive(() => false).some(q => q.lit)).toBe(false);
+    const helped = drive(() => false);
+    expect(flips(helped)).toBe(1);
+    expect(helped.every(q => !q.lit || q.due > -0.5)).toBe(true);
+  });
+
+  it('stops the watch when the car is let go, and says what the stop was worth', () => {
+    const s = createSession(buildTrack('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 1, toll: 'tyres' });
+    const hud = createHud(STRINGS.en);
+    hud.bind(s, null, null);
+    s.phase = 'live';
+    hud.update(s, 10);
+    const card = hud.el.querySelector<HTMLElement>('.gp-told')!;
+    expect(card.hidden).toBe(true);
+    hud.told({ time: 3.9166, stop: 'Perfect stop', away: '', news: 'Your best stop here', kind: 'good' });
+    hud.update(s, 11);
+    expect(card.hidden).toBe(false);
+    expect(card.querySelector('b')!.textContent).toBe('3.92 s');
+    expect([...card.querySelectorAll('span')].map(q => q.textContent)).toEqual(['Perfect stop']);
+    expect(card.textContent).toContain('best stop here');
+    hud.update(s, 14);
+    expect(card.hidden).toBe(true);
   });
 
   it('asks for patience and not for the throttle while a team mate is in the box', () => {

@@ -28,6 +28,8 @@ export type {
   PulseWave,
   Wave
 } from './audio';
+export { thump, burst, tone } from './synth';
+export { watchDisplay } from './display';
 export { pitch, p, REST } from './pitch';
 export { wireChannelButton, wireSoundToggles } from './soundButton';
 export { createToaster } from './toast';
@@ -58,8 +60,7 @@ export {
   rotatedDims,
   rotateTile,
   unrotateTile,
-  rotatePoint,
-  rotateDir
+  rotatePoint
 } from './iso';
 export type { BlockCorners, IsoView, Rotation } from './iso';
 export { createViewRotator } from './rotator';

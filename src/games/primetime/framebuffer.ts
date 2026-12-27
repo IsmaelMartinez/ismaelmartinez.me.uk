@@ -6,6 +6,7 @@
  * `setupHiDpiCanvas`: there the stylesheet owns the box and the picture is
  * stretched to it, and 684 pixels stretched to 716 come out uneven.
  */
+import { watchDisplay } from '../engine/display';
 import { isExpanded } from '../engine/fullscreen';
 import { CANVAS_H, CANVAS_W } from './arena';
 
@@ -71,28 +72,7 @@ export function createFramebuffer(canvas: HTMLCanvasElement, screen: CanvasRende
     if (ctx !== screen) screen.drawImage(buffer, 0, 0, canvas.width, canvas.height);
   }
   fit();
-
-  // The ratio changes with zoom, which fires resize, and with a move to
-  // another monitor, which fires only a media query pinned to the old ratio.
-  let query: MediaQueryList | null = null;
-  const onChange = () => {
-    if (!canvas.isConnected) return unhook();
-    fit();
-    watch();
-  };
-  const watch = () => {
-    query?.removeEventListener('change', onChange);
-    query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
-    query.addEventListener('change', onChange, { once: true });
-  };
-  const unhook = () => {
-    window.removeEventListener('resize', onChange);
-    query?.removeEventListener('change', onChange);
-    document.removeEventListener('astro:before-swap', unhook);
-  };
-  watch();
-  window.addEventListener('resize', onChange);
-  document.addEventListener('astro:before-swap', unhook);
+  watchDisplay(canvas, fit);
 
   return {
     ctx,

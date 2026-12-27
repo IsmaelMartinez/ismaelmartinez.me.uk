@@ -270,7 +270,7 @@ describe('the lines of the limit', () => {
 describe('what nobody asked for', () => {
   it.each(SEASON)('is no fine at %s for a line that was never called', id => {
     for (const wet of [false, true]) {
-      const s = coming(buildTrack(id, wet));
+      const s = coming(buildTrack(id, wet), { before: 250, v: 30 });
       const bot = lineDriver();
       let asked = false;
       for (let k = 0; k < 40 / DT && u(s) < laneOf(s.track).in + 15; k++) {

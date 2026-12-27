@@ -1,0 +1,550 @@
+import { describe, expect, it, vi } from 'vitest';
+import * as change from '../../src/games/grandprix/change';
+import * as damage from '../../src/games/grandprix/damage';
+import { jobs, newCondition, stopTime, WHEELS, type Condition, type Part } from '../../src/games/grandprix/damage';
+import { PIT_LIMIT } from '../../src/games/grandprix/pits';
+import { bake, bakeAll, createFollower, createPitSound, cues, due, goneOf, levelOf, limited, NOISES, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
+import { createRaceSound } from '../../src/games/grandprix/sound';
+import type { GameAudio } from '../../src/games/engine/audio';
+import type { PitStop, Session } from '../../src/games/grandprix/race';
+
+/** A car with that left of these parts, and everything else as new. */
+const car = (parts: Partial<Record<Part, number>> = {}): Condition => ({ ...newCondition(), parts: { ...newCondition().parts, ...parts } });
+const WORK: Record<string, Condition> = {
+  tyres: car(),
+  nose: car({ frontWing: 0.5 }),
+  'no nose': car({ frontWing: 0 }),
+  tail: car({ rearWing: 0.5 }),
+  corners: car({ fl: 0.5, rr: 0 }),
+  crash: car({ frontWing: 0, fr: 0 }),
+  engine: car({ engine: 0.4 }),
+  everything: car({ frontWing: 0.5, rearWing: 0.5, fl: 0.5, rr: 0, engine: 0.4 })
+};
+const stopOf = (c: Condition, late = 0, perfect = false, side: 1 | -1 = 1): Stop => ({ jobs: jobs(c), gone: goneOf(c), late, side, perfect });
+const pitOf = (c: Condition, late = 0, off = 0.6): PitStop => {
+  const total = late + stopTime(jobs(c));
+  return { phase: 'stop', left: total, total, jobs: jobs(c), off, late, held: false };
+};
+const name = (c: Cue): string => `${c.noise} ${c.at.toFixed(3)} ${c.pan.toFixed(2)}`;
+const all = (s: Stop): string[] => cues(s).map(name);
+const count = (list: readonly Cue[], n: Noise): number => list.filter(c => c.noise === n).length;
+
+/** The way the game runs a stop: the crew's clock goes down by the frame, the board waits, the car leaves, and paused frames are never heard. */
+function hear(c: Condition, p: PitStop, frame: (n: number) => number, { hold = 0, pauseAt = Infinity }: { hold?: number; pauseAt?: number } = {}): { list: Cue[]; when: number[] } {
+  const follow = createFollower();
+  const list: Cue[] = [];
+  const when: number[] = [];
+  let held = 0;
+  let waited = 0;
+  const look = (dt: number): void => {
+    for (const q of follow(p, c, 1, dt).cues) {
+      list.push(q);
+      when.push(p.phase === 'out' ? NaN : change.workClock(p));
+    }
+  };
+  look(0);
+  for (let n = 0; n < 4000 && p.phase === 'stop'; n++) {
+    const dt = frame(n);
+    // A paused game neither ticks nor listens, and a second look at the same moment says nothing new.
+    if (change.workClock(p) > pauseAt && waited++ < 200) {
+      if (waited % 9 === 0) look(0);
+      continue;
+    }
+    p.held = p.left <= 0.25 && held < hold;
+    if (p.held) held += dt;
+    else p.left -= dt;
+    if (p.left <= 0) p.phase = 'out';
+    look(dt);
+  }
+  for (let n = 0; n < 4000 && n * 0.004 < 4; n++) look(frame(n));
+  return { list, when };
+}
+
+describe('what is heard of a stop', () => {
+  it('is cut up by any two moments without a sound lost or said twice', () => {
+    for (const work of Object.values(WORK)) {
+      const s = stopOf(work, 1.3, true);
+      for (const step of [0.004, 1 / 60, 0.1, 0.37]) {
+        const got: Cue[] = [];
+        for (let n = 0; n < 12 / step; n++) got.push(...due(s, -2 + n * step, -2 + (n + 1) * step));
+        expect(got.map(name)).toEqual(all(s));
+      }
+      // The moment itself belongs to what comes before it.
+      const c = cues(s)[5];
+      expect(due(s, c.at - 1e-6, c.at)).toContain(c);
+      expect(due(s, c.at, c.at + 1e-6)).not.toContain(c);
+    }
+  });
+
+  it('sounds every one of them once, at any frame rate, late, held and through a pause', () => {
+    const frames = [() => 1 / 144, () => 1 / 60, () => 1 / 30, () => 0.1, (n: number) => 0.004 + 0.09 * Math.abs(Math.sin(n * 12.9898))];
+    for (const work of Object.values(WORK)) for (const frame of frames) for (const late of [0, 0.7, 1.8]) for (const hold of [0, 1.5]) {
+      const { list } = hear(work, pitOf(work, late, late ? 1.2 : 0.1), frame, { hold, pauseAt: 1.9 });
+      expect(list.filter(c => c.noise !== 'horn').map(name)).toEqual(all(stopOf(work, late, !late)));
+      expect(count(list, 'horn')).toBe(hold ? 1 : 0);
+    }
+  });
+
+  it('keeps to the crew and not to the wall clock', () => {
+    const { list, when } = hear(WORK.nose, pitOf(WORK.nose, 1.8, 1.5), () => 1 / 60, { hold: 2, pauseAt: 2 });
+    let looked = 0;
+    list.forEach((c, k) => {
+      if (Number.isNaN(when[k])) return;
+      looked++;
+      expect(when[k] - c.at).toBeGreaterThanOrEqual(0);
+      expect(when[k] - c.at).toBeLessThan(1 / 60 + 1e-6);
+    });
+    expect(looked).toBeGreaterThan(40);
+    // The board goes up when the car may leave, and not while it is held.
+    expect(when[list.findIndex(c => c.noise === 'board')]).toBeNaN();
+  });
+
+  it('comes in on the way when a stop is come upon half way, and not with all of it at once', () => {
+    const p = pitOf(WORK.tyres);
+    p.left -= 2.5;
+    const { list } = hear(WORK.tyres, p, () => 1 / 60);
+    expect(list.map(name)).toEqual(all(stopOf(WORK.tyres)).filter((_, k) => cues(stopOf(WORK.tyres))[k].at > 2.5));
+    const gone = createFollower()({ ...pitOf(WORK.tyres), left: -0.01, phase: 'out' }, WORK.tyres, 1, 0.02);
+    expect(gone.cues).toHaveLength(0);
+  });
+
+  it('has the work in it that there is to do', () => {
+    const plain = cues(stopOf(WORK.tyres));
+    for (const n of ['loosen', 'thud', 'hub', 'tighten'] as const) expect(count(plain, n)).toBe(4);
+    for (const n of ['click', 'seat', 'slap', 'free', 'set', 'ratchet', 'latch', 'clap', 'shout'] as const) expect(count(plain, n)).toBe(0);
+    expect(count(plain, 'jack')).toBe(2);
+    expect(count(plain, 'drop')).toBe(2);
+    // Off and on again at every corner, in that order, left on the left.
+    for (const at of new Set(plain.filter(c => c.noise === 'loosen').map(c => c.pan))) {
+      const here = plain.filter(c => c.pan === at && ['loosen', 'thud', 'hub', 'tighten'].includes(c.noise)).map(c => c.noise);
+      expect(here).toHaveLength(4);
+      expect(here.filter(n => n !== 'thud')).toEqual(['loosen', 'hub', 'tighten']);
+      expect(here.indexOf('thud')).toBeGreaterThan(0);
+    }
+    expect(new Set(plain.filter(c => c.noise === 'tighten').map(c => c.rate)).size).toBe(4);
+    const nose = cues(stopOf(WORK.nose));
+    expect(nose.filter(c => ['free', 'set', 'seat'].includes(c.noise)).map(c => c.noise)).toEqual(['free', 'set', 'seat']);
+    expect(count(nose, 'click')).toBe(16);
+    // With nothing there to take off, nothing is undone and nothing is put down.
+    const stub = cues(stopOf(WORK['no nose']));
+    expect(['free', 'set', 'seat', 'click', 'slap'].map(n => count(stub, n as Noise))).toEqual([0, 0, 1, 8, 4]);
+    // A wheel that is not there is not taken off, and its corner is mended.
+    const corners = cues(stopOf(WORK.corners));
+    expect([count(corners, 'loosen'), count(corners, 'thud'), count(corners, 'tighten')]).toEqual([3, 3, 4]);
+    expect(count(corners, 'ratchet')).toBeGreaterThan(3);
+    expect(count(cues(stopOf(WORK.tyres, 0, true)), 'clap')).toBeGreaterThan(8);
+  });
+
+  it('is over with the guns and the wings before the car comes down and goes', () => {
+    for (const work of Object.values(WORK)) {
+      const s = stopOf(work);
+      const T = stopTime(s.jobs as damage.Job[]);
+      const list = cues(s);
+      const drop = Math.max(...list.filter(c => c.noise === 'drop').map(c => c.at));
+      for (const c of list) if (['loosen', 'hub', 'tighten', 'ratchet', 'seat', 'latch'].includes(c.noise)) expect(c.at).toBeLessThan(drop);
+      expect(Math.max(...list.filter(c => c.noise !== 'board').map(c => c.at))).toBeLessThan(T);
+      expect(list[list.length - 1]).toMatchObject({ noise: 'board', at: T });
+    }
+  });
+
+  it('has numbers that do not come out of the list itself', () => {
+    const before = (late: number): number => cues(stopOf(WORK.tyres, late)).filter(c => c.noise === 'step' && c.at < 0).length;
+    // Feet on their way to a car off its marks, and none to one that is on them.
+    expect(before(1.8)).toBeGreaterThanOrEqual(10);
+    expect(before(0)).toBe(0);
+    const claps = (off: number): Cue[] => hear(WORK.tyres, pitOf(WORK.tyres, 0, off), () => 1 / 60).list.filter(c => c.noise === 'clap');
+    expect(claps(0.31)).toHaveLength(0);
+    expect(claps(-0.31)).toHaveLength(0);
+    expect(claps(0.29).length).toBeGreaterThan(8);
+    expect(claps(-0.29).length).toBeGreaterThan(8);
+    // While the car is still beside them.
+    expect(claps(0)[0].at - pitOf(WORK.tyres).total).toBeLessThan(0.3);
+    for (const [work, wing] of [[WORK.nose, 1], [WORK.tail, 0.88]] as const) {
+      const list = cues(stopOf(work));
+      const [free, seat, slap] = (['free', 'seat', 'slap'] as const).map(n => list.find(c => c.noise === n)!.at);
+      const clicks = list.filter(c => c.noise === 'click').map(c => c.at);
+      expect(clicks.filter(at => at > 0.2 && at < free)).toHaveLength(8);
+      expect(clicks.filter(at => at > seat && at < slap)).toHaveLength(8);
+      expect(list.find(c => c.noise === 'seat')!.rate).toBe(wing);
+    }
+  });
+
+  it('gives only the last half second to whoever looks again after a while', () => {
+    const p = pitOf(WORK.tyres);
+    const follow = createFollower();
+    follow(p, WORK.tyres, 1, 0);
+    p.left -= 3;
+    const { cues: list } = follow(p, WORK.tyres, 1, 0.016);
+    expect(list.length).toBeGreaterThan(0);
+    for (const c of list) expect(c.at).toBeGreaterThan(2.5);
+    expect(cues(stopOf(WORK.tyres)).filter(c => c.at > 0.5 && c.at < 2.5).length).toBeGreaterThan(8);
+  });
+
+  it('swaps the crew over for pits on the left, and leaves the car as it is', () => {
+    const right = cues(stopOf(WORK.tyres)).filter(c => c.noise === 'loosen');
+    const left = cues(stopOf(WORK.tyres, 0, false, -1)).filter(c => c.noise === 'loosen');
+    expect(right[0].pan).toBeLessThan(0);
+    expect(left[0].pan).toBeGreaterThan(0);
+  });
+});
+
+type P = readonly number[];
+interface Seen {
+  lift: [number, number];
+  wheels: { off: boolean; old?: { at: P } | null; gun: { at: P } }[];
+  wings: Record<'nose' | 'tail', { car: string; old?: P | null }>;
+}
+/** The whole crew as it is drawn (`scene` in `change.ts`), once that is there: what is heard has to be what is seen, and the other way round. */
+const { scene, HUBS } = change as unknown as { scene?: (o: object) => Seen; HUBS: P[] };
+const { planOf } = damage as unknown as { planOf: (c: Condition, left?: boolean) => object };
+/** Everything in a stop that has a moment of its own, by what it is and where: [what, from, until]. */
+function watch(c: Condition, side: 1 | -1): [string, number, number][] {
+  const T = stopTime(jobs(c));
+  const plan = planOf(c, side < 0);
+  const step = 0.02;
+  const film = Array.from({ length: Math.ceil(T / step) + 1 }, (_, n) => scene!({ e: n * step, T, plan, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: 0 }));
+  const out: [string, number, number][] = [];
+  /** Every time that begins to be so, and until when it is. */
+  const runs = (what: string, so: (s: Seen) => boolean): void => {
+    for (let n = 1, from = -1; n <= film.length; n++) {
+      const is = n < film.length && so(film[n]);
+      if (is && from < 0 && !so(film[n - 1])) from = n;
+      else if (!is && from >= 0) {
+        out.push([what, from * step, n * step]);
+        from = -1;
+      }
+    }
+  };
+  /** When something comes to rest for good. */
+  const rests = (what: string, y: (s: Seen) => number | undefined): void => {
+    const last = y(film[film.length - 1]);
+    if (last === undefined) return;
+    let n = film.length - 1;
+    while (n && Math.abs((y(film[n - 1]) ?? 9) - last) < 0.02) n--;
+    out.push([what, n * step, n * step]);
+  };
+  WHEELS.forEach((part, k) => {
+    const w = side > 0 ? k : k ^ 1;
+    runs(`gun ${part}`, s => Math.hypot(s.wheels[w].gun.at[0] - HUBS[w][0], Math.abs(s.wheels[w].gun.at[2] - HUBS[w][2]) - (w > 1 ? 0.46 : 0.425)) < 0.03);
+    runs(`hub ${part}`, s => !s.wheels[w].off);
+    rests(`thud ${part}`, s => s.wheels[w].old?.at[1]);
+  });
+  for (const [k, end] of ['front', 'rear'].entries()) {
+    runs(`jack ${end}`, s => s.lift[k] > 0.03);
+    runs(`drop ${end}`, s => s.lift[k] < 0.05);
+  }
+  for (const wing of ['nose', 'tail'] as const) {
+    runs(`free ${wing}`, s => s.wings[wing].car === 'gone');
+    runs(`seat ${wing}`, s => s.wings[wing].car !== 'gone');
+    rests(`set ${wing}`, s => s.wings[wing].old?.[1]);
+  }
+  return out;
+}
+
+const spots: Partial<Record<Noise, (c: Cue) => string>> = (() => {
+  const wheel = (c: Cue): string => WHEELS[(c.pan > 0 ? 1 : 0) + (Math.abs(c.pan) > 0.8 ? 2 : 0)];
+  const end = (c: Cue): string => (c.pan < 0 ? 'front' : 'rear');
+  const wing = (c: Cue): string => (c.rate < 0.95 ? 'tail' : 'nose');
+  return {
+    loosen: c => `gun ${wheel(c)}`, tighten: c => `gun ${wheel(c)}`, hub: c => `hub ${wheel(c)}`, thud: c => `thud ${wheel(c)}`,
+    jack: c => `jack ${end(c)}`, drop: c => `drop ${end(c)}`, free: c => `free ${wing(c)}`, seat: c => `seat ${wing(c)}`, set: c => `set ${wing(c)}`
+  };
+})();
+const STATES = { fine: 1, bent: 0.5, gone: 0 };
+const both: [string, Condition, 1 | -1][] = [];
+for (const [a, frontWing] of Object.entries(STATES)) for (const [b, fl] of Object.entries(STATES)) for (const rr of [1, 0]) both.push([`nose ${a}, front wheel ${b}${rr ? '' : ', rear wheel gone'}`, car({ frontWing, fl, rr }), 1]);
+for (const [a, rearWing] of Object.entries(STATES)) both.push([`tail ${a}, both front wheels and the engine`, car({ rearWing, fl: 0.5, fr: 0, engine: 0.4 }), 1], [`the same with a nose bent, pits on the left`, car({ frontWing: 0.5, rearWing, fr: 0, rl: 0.5 }), -1]);
+describe.runIf(scene && 'planOf' in damage)('what is heard and what is seen', () => {
+  it.each(both)('are the same things at the same moments: %s', (_, c, side) => {
+    const seen = watch(c, side).sort((a, b) => a[1] - b[1]);
+    const heard = cues(stopOf(c, 0, false, side)).filter(q => spots[q.noise]).map(q => [spots[q.noise]!(q), q.at] as const);
+    // As many of each, so none is missing and none is made up.
+    expect(heard.map(q => q[0]).sort()).toEqual(seen.map(q => q[0]).sort());
+    expect(heard.length).toBeGreaterThan(15);
+    for (const what of new Set(heard.map(q => q[0]))) {
+      const [h, s] = [heard.filter(q => q[0] === what), seen.filter(q => q[0] === what)];
+      h.forEach(([, at], k) => {
+        const [, from, until] = s[k];
+        const say = `${what} heard at ${at.toFixed(2)}, seen at ${from.toFixed(2)}`;
+        if (what.startsWith('gun')) {
+          // It works for as long as it is on the nut.
+          expect(at, say).toBeGreaterThan(from - 0.03);
+          expect(at + 0.3, say).toBeLessThan(until);
+        } else expect(Math.abs(at - from), say).toBeLessThan(0.13);
+      });
+    }
+  }, 60000);
+});
+
+describe('the sounds themselves', () => {
+  it('are made without a click at either end, or anything that is no number', () => {
+    for (const rate of [8000, 24000, 48000]) for (const n of NOISES) {
+      const d = bake(n, rate);
+      const peak = d.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
+      expect(peak).toBeGreaterThan(0.9);
+      expect(peak).toBeLessThanOrEqual(1);
+      expect(Math.abs(d[0])).toBeLessThan(0.05);
+      expect(Math.abs(d[d.length - 1])).toBeLessThan(1e-3);
+      // It has died away by itself, and is not cut off by its end.
+      expect(d.slice(-Math.round(rate * 0.02)).reduce((a, v) => Math.max(a, Math.abs(v)), 0), n).toBeLessThan(0.12);
+    }
+    expect(bake('clap', 8000)).toEqual(bake('clap', 8000));
+  });
+
+  it('keeps the limiter to a car the limiter is holding', () => {
+    const pit = { ...pitOf(WORK.tyres), phase: 'out' as const };
+    expect(limited({ pit, vx: PIT_LIMIT, brake: 0 })).toBe(true);
+    expect(limited({ pit: null, vx: PIT_LIMIT, brake: 0 })).toBe(false);
+    expect(limited({ pit, vx: PIT_LIMIT, brake: 0.8 })).toBe(false);
+    expect(limited({ pit, vx: 12, brake: 0 })).toBe(false);
+    expect(limited({ pit: pitOf(WORK.tyres), vx: PIT_LIMIT, brake: 0 })).toBe(false);
+  });
+});
+
+/** Enough of a browser's audio to see what plays, and through what. */
+interface Param { value: number; setTargetAtTime(v: number): void; setValueAtTime(v: number): void; linearRampToValueAtTime(v: number): void; exponentialRampToValueAtTime(v: number): void; cancelScheduledValues(): void }
+interface Node { kind: string; to: Set<unknown>; connect<T>(to: T): T; disconnect(): void; [k: string]: unknown }
+interface Played { at: number; until: number; gain: Param; pan: Param; desk: Node; cut: boolean; length: number }
+function browser() {
+  const param = (value = 0): Param => ({ value, setTargetAtTime(v) { this.value = v; }, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime(v) { this.value = v; }, exponentialRampToValueAtTime(v) { this.value = v; }, cancelScheduledValues() {} });
+  const nodes: Node[] = [];
+  const made: Played[] = [];
+  const count = { buffers: 0 };
+  const node = (kind: string): Node => {
+    const n: Node = {
+      kind, to: new Set(), connect(to) { n.to.add(to); return to; }, disconnect() { n.to.clear(); },
+      ...Object.fromEntries(['frequency', 'Q', 'pan', 'threshold', 'ratio', 'attack', 'release', 'detune'].map(k => [k, param()])), gain: param(1), playbackRate: param(1), start() {}, stop() {}
+    };
+    nodes.push(n);
+    return n;
+  };
+  const next = (n: Node): Node => [...n.to][0] as Node;
+  const ctx = {
+    currentTime: 0, sampleRate: 8000, createBiquadFilter: () => node('filter'), createStereoPanner: () => node('pan'), createGain: () => node('gain'),
+    createOscillator: () => node('tone'), createDynamicsCompressor: () => node('squash'),
+    createBuffer: (_: number, length: number, rate: number) => { count.buffers++; return { length, rate, copyToChannel() {}, getChannelData: () => new Float32Array(length) }; },
+    decodeAudioData: () => Promise.reject(new Error('no recordings here')),
+    createBufferSource: () => {
+      const src = node('source');
+      let me: Played;
+      src.start = (at = 0) => {
+        const b = src.buffer as { length: number; rate: number };
+        const [gain, pan] = [next(src), next(next(src))];
+        // The crew's are the only ones made with so many samples a second.
+        if (b.rate === 24000) made.push(me = { at, until: at + b.length / 24000 / (src.playbackRate as Param).value, gain: gain.gain as Param, pan: pan.pan as Param, desk: next(pan), cut: false, length: b.length });
+      };
+      src.stop = () => { if (me) me.cut = true; };
+      return src;
+    }
+  };
+  return { made, nodes, count, ctx, node };
+}
+function room() {
+  const b = browser();
+  const out = b.node('out');
+  return { ...b, out, sound: createPitSound(b.ctx as unknown as BaseAudioContext, out as unknown as AudioNode) };
+}
+const lane = (...cars: [Condition, PitStop | null, z?: number][]): Session => ({ player: 0, pits: true, track: { def: {} }, cars: cars.map(([health, pit, z = 0], k) => ({ x: z ? 0 : k * 25, z, a: 0, pit, health })) }) as unknown as Session;
+function play(r: ReturnType<typeof room>, s: Session, inside = false, seconds = 13): void {
+  for (let t = 0; t < seconds; t += 1 / 60) {
+    r.sound.update(s, 1 / 60, inside, 1);
+    r.ctx.currentTime += 1 / 60;
+    for (const { pit: p } of s.cars) if (p?.phase === 'stop' && (p.left -= 1 / 60) <= 0) p.phase = 'out';
+  }
+}
+const most = (made: { at: number; until: number }[]): number => Math.max(...made.map(a => made.filter(b => b.at <= a.at && b.until > a.at).length));
+
+describe('playing them', () => {
+  it('leaves none of the player\'s out, with never too many at once, whoever else is in', () => {
+    const r = room();
+    play(r, lane([WORK.everything, pitOf(WORK.everything, 1.8, 0.1)], [WORK.everything, pitOf(WORK.everything)], [WORK.everything, pitOf(WORK.everything)]));
+    expect(most(r.made)).toBeLessThanOrEqual(VOICES);
+    const alone = room();
+    play(alone, lane([WORK.everything, pitOf(WORK.everything, 1.8, 0.1)]));
+    expect(alone.made).toHaveLength(cues(stopOf(WORK.everything, 1.8, true)).length);
+    expect(r.made.length).toBeGreaterThan(alone.made.length);
+  });
+
+  it('is softer in the helmet and at somebody else\'s box, and not there at all far off', () => {
+    const loud = (pits: (PitStop | null)[], inside = false): number => {
+      const r = room();
+      play(r, lane(...pits.map(p => [WORK.tyres, p] as [Condition, PitStop | null])), inside);
+      return r.made.reduce((a, q) => a + q.gain.value, 0);
+    };
+    const open = loud([pitOf(WORK.tyres)]);
+    expect(loud([pitOf(WORK.tyres)], true)).toBeLessThan(open * 0.7);
+    expect(loud([null, pitOf(WORK.tyres)])).toBeLessThan(open * 0.5);
+    expect(loud([null, pitOf(WORK.tyres)])).toBeGreaterThan(0);
+    expect(loud([null, null, null, pitOf(WORK.tyres)])).toBe(0);
+  });
+
+  it('is silent at once when it is cut', () => {
+    const r = room();
+    play(r, lane([WORK.tyres, pitOf(WORK.tyres)]), false, 0.8);
+    r.sound.cut();
+    const sounding = r.made.filter(q => q.until > r.ctx.currentTime);
+    expect(sounding.length).toBeGreaterThan(3);
+    for (const q of sounding) expect(q).toMatchObject({ cut: true, gain: { value: 0 } });
+  });
+
+  const horns = (r: ReturnType<typeof room>): Played[] => r.made.filter(q => q.length === bake('horn').length);
+  it('puts another team on the side it is on, and has no horn or applause there', () => {
+    for (const z of [12, -12]) {
+      const r = room();
+      const p = pitOf(WORK.tyres, 0, 0);
+      p.held = true;
+      play(r, lane([WORK.tyres, null], [WORK.tyres, p, z]));
+      expect(r.made.length).toBeGreaterThan(20);
+      for (const q of r.made) expect(q.pan.value * z).toBeGreaterThan(0);
+      expect(horns(r)).toHaveLength(0);
+      expect(r.made.length).toBeLessThanOrEqual(cues(stopOf(WORK.tyres)).length);
+    }
+  });
+
+  it('gives the player the horn whole, in the helmet as well, and the crew through its padding', () => {
+    const [open, shut] = [false, true].map(inside => {
+      const r = room();
+      const p = pitOf(WORK.tyres);
+      p.held = true;
+      play(r, lane([WORK.tyres, p]), inside, 2);
+      return r;
+    });
+    for (const r of [open, shut]) {
+      expect(horns(r)).toHaveLength(1);
+      expect(horns(r)[0].desk).toBe(r.out);
+    }
+    expect(horns(shut)[0].gain.value).toBe(horns(open)[0].gain.value);
+    const crew = (r: ReturnType<typeof room>): Played => r.made.find(q => q.desk !== r.out)!;
+    expect((crew(shut).desk.frequency as Param).value).toBeLessThan(4000);
+    expect((crew(open).desk.frequency as Param).value).toBeGreaterThan(12000);
+  });
+
+  it('leaves the applause behind with the crew when the car goes', () => {
+    const claps = (pace: number): Played[] => {
+      const r = room();
+      const s = lane([WORK.tyres, { ...pitOf(WORK.tyres, 0, 0), left: 0.02 }]);
+      for (let n = 0; n < 150; n++) {
+        play(r, s, false, 1 / 61);
+        if (s.cars[0].pit!.phase === 'out') s.cars[0].x += pace / 60;
+      }
+      return r.made.filter(q => q.length === bake('clap').length);
+    };
+    const [stays, goes] = [claps(0), claps(15)];
+    expect(goes).toHaveLength(stays.length);
+    const share = goes.map((q, k) => q.gain.value / stays[k].gain.value);
+    expect(share[0]).toBeGreaterThan(0.8);
+    expect(share[share.length - 1]).toBeLessThan(0.45);
+  });
+
+  it('spreads what a slow frame brings, but not far', () => {
+    const r = room();
+    const p = pitOf(WORK.tyres);
+    p.left -= 2.34;
+    const s = lane([WORK.tyres, p]);
+    r.sound.update(s, 0.016, false, 1);
+    p.left -= 0.4;
+    r.sound.update(s, 0.4, false, 1);
+    const starts = r.made.map(q => q.at);
+    expect(starts.length).toBeGreaterThan(3);
+    expect(new Set(starts.map(at => at.toFixed(3))).size).toBeGreaterThan(2);
+    expect(Math.max(...starts)).toBeLessThanOrEqual(0.1);
+  });
+
+  it('makes them one a frame, or none at all where there are no stops or they are made already', async () => {
+    const r = room();
+    const s = lane([WORK.tyres, null]);
+    s.pits = false;
+    r.sound.update(s, 1 / 60, false, 1);
+    expect(r.count.buffers).toBe(0);
+    s.pits = true;
+    for (let n = 1; n <= 30; n++) {
+      r.sound.update(s, 1 / 60, false, 1);
+      expect(r.count.buffers).toBe(Math.min(n, NOISES.length));
+    }
+    let turns = 0;
+    const ticking = setInterval(() => turns++, 0);
+    await bakeAll();
+    clearInterval(ticking);
+    // The page has had its turn between them.
+    expect(turns).toBeGreaterThan(5);
+    // And what is made then is what is played: every sample of one goes through this as it is made.
+    const work = vi.spyOn(Math, 'tanh');
+    const later = room();
+    later.sound.update(s, 1 / 60, false, 1);
+    expect(later.count.buffers).toBe(1);
+    expect(work).not.toHaveBeenCalled();
+    work.mockRestore();
+  });
+
+  it('has a level for every one', () => {
+    for (const n of NOISES) expect(levelOf(n)).toBeGreaterThan(0.1);
+  });
+});
+
+describe('the desk they share with the engine', () => {
+  const race = () => {
+    const b = browser();
+    const out = b.node('out');
+    const audio = { effectsBus: () => ({ ctx: b.ctx, out, level: 0.3 }) } as unknown as GameAudio;
+    const sound = createRaceSound(audio, () => Promise.reject(new Error('none')));
+    const pit = { ...pitOf(WORK.tyres), phase: 'in' as PitStop['phase'] };
+    const me = { x: 0, z: 0, a: 0, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: PIT_LIMIT, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { s: 60 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: pit as PitStop | null, health: WORK.tyres };
+    const s = { cars: [me], player: 0, pits: true, phase: 'live', track: { length: 5000, def: {} } } as unknown as Session;
+    const tick = (): void => {
+      sound.update(s, 1 / 60, false);
+      b.ctx.currentTime += 1 / 60;
+    };
+    /** The panner of every engine there has been, newest last, and the gate, which is what the beat's depth plays on. */
+    const pans = (): Node[] => b.nodes.filter(n => n.kind === 'pan' && ![...b.nodes].some(g => g.kind === 'gain' && g.to.has(n) && b.nodes.some(q => q.kind === 'source' && q.to.has(g) && (q.buffer as { rate?: number } | null)?.rate === 24000)));
+    const depth = (): Node => b.nodes.find(n => n.kind === 'gain' && [...n.to].some(t => b.nodes.some(g => g.gain === t)))!;
+    const gate = (): Node => b.nodes.find(g => depth().to.has(g.gain))!;
+    return { ...b, sound, me, tick, pans, depth, gate };
+  };
+
+  it('holds the engine by the limiter in the lane, and lets it go outside', () => {
+    const r = race();
+    r.me.vx = 60;
+    r.tick();
+    expect(r.depth()).toBeUndefined();
+    r.me.vx = PIT_LIMIT;
+    r.tick();
+    expect([(r.depth().gain as Param).value, (r.gate().gain as Param).value]).toEqual([0.34, 0.66]);
+    expect([...r.pans()[0].to]).toEqual([r.gate()]);
+    r.me.pit = null;
+    r.tick();
+    expect([(r.depth().gain as Param).value, (r.gate().gain as Param).value]).toEqual([0, 1]);
+    expect([...r.pans()[0].to]).toEqual([r.gate()]);
+  });
+
+  it('puts whatever engine comes next through the same gate and nowhere else', () => {
+    const r = race();
+    r.tick();
+    // Another engine, and then the same one again after a silence.
+    r.me.entry.team = 'albion';
+    r.tick();
+    r.sound.stop();
+    r.tick();
+    expect(r.pans()).toHaveLength(3);
+    for (const p of r.pans()) expect([...p.to]).toEqual([r.gate()]);
+  });
+
+  it('starts nothing of the crew while it is hushed, and goes on from there', () => {
+    const r = race();
+    r.tick();
+    r.me.pit!.phase = 'stop';
+    const run = (n: number): number => {
+      const before = r.made.length;
+      for (let k = 0; k < n; k++) {
+        r.me.pit!.left -= 1 / 60;
+        r.tick();
+      }
+      return r.made.length - before;
+    };
+    // The guns come on half a second in, while nothing may be heard.
+    expect(run(20)).toBeGreaterThan(2);
+    r.sound.hush(true);
+    expect(run(30)).toBe(0);
+    r.sound.hush(false);
+    expect(run(60)).toBeGreaterThan(5);
+  });
+});

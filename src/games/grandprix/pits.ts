@@ -4,24 +4,26 @@
  * the renderer paves it, both from here. DOM-free.
  */
 import { clamp } from '../engine/math';
-import { sampleAt, wrap, DS, type Track } from './track';
+import { CAR_HALF, flare, sampleAt, wrap, DS, PITS_END, type Track } from './track';
 
 /**
  * Metres from the start line, negative before it: where a car may leave the
  * road, is beyond the wall, must be down to the limit, may speed up again, and
  * is back. Where the first two are is each circuit's own (`circuits.ts`).
+ * The road begins to widen for them at `open` and is itself again at `shut`.
  */
 export interface Lane {
+  open: number;
   off: number;
   lane: number;
   in: number;
   out: number;
   on: number;
+  shut: number;
 }
-const OUT = 112;
 export const laneOf = (t: Track): Lane => {
   const [off, lane, on] = t.def.pit;
-  return { off, lane, in: Math.max(lane, -150), out: OUT, on };
+  return { open: off - flare(lane - off), off, lane, in: Math.max(lane, -150), out: PITS_END, on, shut: on + flare(on - PITS_END) };
 };
 /** The lane's middle and the boxes', metres beyond the wall, half the lane's width, and how wide the paving is. */
 export const MIDDLE = 4.1;
@@ -42,6 +44,10 @@ export const fromLine = (t: Track, s: number): number => (s > t.length / 2 ? s -
 /** Where a team's crew waits, in metres from the line. `rank` counts from 1. */
 export const boxAt = (rank: number): number => 84 - (rank - 1) * 25;
 
+/** How far the teams' stands reach out over the lane from the pit wall, and what a car keeps clear of there: nothing but the wall itself beyond them. */
+export const STAND = 1.25;
+export const ledge = (u: number): number => 0.4 + (STAND - 0.4) * Math.min(ease((u - (boxAt(8) - 16)) / 10), ease((boxAt(1) + 16 - u) / 10));
+
 const ease = (u: number): number => {
   const q = clamp(u, 0, 1);
   return q * q * (3 - 2 * q);
@@ -53,12 +59,25 @@ const glide = (u: number): number => {
 };
 export const pitWall = (t: Track, u: number): number => sampleAt(t, pitSide(t) < 0 ? t.wallL : t.wallR, (u + t.length) % t.length);
 
+/** The pit wall itself, which along the slip roads is not there yet or no more. */
+const barAt = (t: Track, u: number): number => pitWall(t, clamp(u, t.def.pit[1], PITS_END));
+/** How far along a slip road is, 0 on the circuit to 1 in the lane, if it turns off `early` metres before it has to. */
+const inside = (L: Lane, u: number, early = 0): number =>
+  u < 0 ? glide((u - L.off + early) / (L.lane - L.off + early)) : 1 - glide((u - L.out) / (L.on - L.out + early));
+
 /** How far from the centreline the middle of the lane is, on the pits' own side. */
 export function lanePath(t: Track, u: number): number {
-  const L = laneOf(t);
   const road = t.half - 1.7;
-  const inside = u < 0 ? glide((u - L.off) / (L.lane - L.off)) : 1 - glide((u - L.out) / (L.on - L.out));
-  return road + (pitWall(t, u) + MIDDLE - road) * inside;
+  return road + (barAt(t, u) + MIDDLE - road) * inside(laneOf(t), u);
+}
+
+/**
+ * The far edge of the lane's road. Along a slip road it leaves the circuit's own edge well before the lane does, which
+ * gives the way in a mouth as wide as two cars and the way out room to spare.
+ */
+export function laneEdge(t: Track, u: number): number {
+  const L = laneOf(t);
+  return t.half + (barAt(t, u) + MIDDLE + LANE_HALF - t.half) * inside(L, u, u < 0 ? L.off - L.open : L.shut - L.on);
 }
 
 /** Signed offset from the centreline of a car in the lane, `u` metres from the line; `box` is where it pulls in. */
@@ -71,20 +90,121 @@ export function laneOffset(t: Track, u: number, box: number): number {
 export function outerAt(t: Track, u: number): number {
   const wall = pitWall(t, u);
   const L = laneOf(t);
-  if (u <= L.off || u >= L.on) return wall;
+  if (u <= L.open || u >= L.shut) return wall;
   const wide = ease((u + 132) / 14) * (1 - ease((u - 106) / 14));
-  return Math.max(wall, lanePath(t, u) + 3.7 + (PAVED - MIDDLE - 3.7) * wide);
+  const edge = laneEdge(t, u) + 0.8;
+  // From where the circuit's own barrier stood, so that the one runs into the other.
+  const from = u < 0 ? pitWall(t, L.open) : pitWall(t, L.shut);
+  const by = u < 0 ? ease((u - L.open) / (L.lane - L.open)) : 1 - ease((u - L.out) / (L.shut - L.out));
+  return Math.max(wall, edge, from + (barAt(t, u) + MIDDLE + LANE_HALF + 0.8 - from) * by) + (PAVED - MIDDLE - LANE_HALF - 0.8) * wide;
 }
 
 /** Whether the wall between road and lane stands open there. */
 export const openAt = (t: Track, u: number): boolean => outerAt(t, u) > pitWall(t, u) + 0.6 && lanePath(t, u) - 3.3 < pitWall(t, u);
 export const gateAt = (t: Track, i: number): boolean => openAt(t, fromLine(t, wrap(i, t.n) * DS));
 
-/** On the slip road or the lane itself, given an offset towards the pits. */
+/** Along each slip road, metres from the line: where its inner edge parts from the circuit (`tip`) and where the pit wall begins or ends beyond it (`nose`). */
+export interface Gores {
+  in: { tip: number; nose: number };
+  /** Up to `free` the circuit's line is one to stay behind: from there a car on its way out crosses it. */
+  out: { tip: number; nose: number; free: number };
+}
+const gores = new WeakMap<Track, Gores>();
+export function goresOf(t: Track): Gores {
+  let g = gores.get(t);
+  if (!g) {
+    const L = laneOf(t);
+    const find = (u: number, step: number, there: (u: number) => boolean): number => {
+      while (!there(u) && Math.abs(u) < 900) u += step;
+      return u;
+    };
+    const parted = (u: number): boolean => lanePath(t, u) - LANE_HALF > t.half;
+    const walled = (u: number): boolean => !openAt(t, u);
+    const [a, b] = [find(L.off, 0.5, parted), find(L.on, -0.5, parted)];
+    g = {
+      in: { tip: a, nose: find(a, 0.5, walled) },
+      out: { tip: b, nose: find(b, -0.5, walled), free: find(b, 0.5, u => lanePath(t, u + 0.5) - CAR_HALF - 0.2 < t.half) }
+    };
+    gores.set(t, g);
+  }
+  return g;
+}
+
+/**
+ * Which way a car has gone, `d` metres from the middle of the road towards the pits: it is in the pits once it is right off
+ * the circuit where the slip road is, and out on the road when the pit wall is between. In the mouth and on the hatching it may
+ * still go either way, and on the way out it is on its way: that is null, and it goes on doing what it did.
+ */
+export function sideOf(t: Track, u: number, d: number): 'pits' | 'road' | null {
+  const L = laneOf(t);
+  if (u < L.off || u > L.on || d < t.half - 0.4) return 'road';
+  const { in: a, out: b } = goresOf(t);
+  if (u > a.nose && u < b.nose && d < pitWall(t, u)) return 'road';
+  if (u > L.out) return null;
+  return u > a.nose || d > Math.max(t.half + 2 * CAR_HALF, lanePath(t, u) - LANE_HALF) ? 'pits' : null;
+}
+
+/**
+ * The stack of tyres in front of the pit wall's end, as whoever comes in too late meets it: metres from the line to its face
+ * and to its back, how far its middle is from the road's, and half its width: two tyres, or in Monaco the one that there is room for.
+ * It keeps out of the slip road, which is narrowing beside it.
+ */
+export const tyresAt = (t: Track): { from: number; to: number; d: number; half: number } => {
+  const { nose } = goresOf(t).in;
+  const from = nose - 3.1;
+  const lane = lanePath(t, from) - LANE_HALF;
+  const half = lane - t.half > 1.9 ? 0.7 : 0.35;
+  return { from, to: nose, d: Math.min(pitWall(t, nose) + 0.2, lane - half - 0.25), half };
+};
+
+/** Metres of road that a painted letter and a painted arrow are long: as a car is, so that they stand up straight for somebody sitting half a metre off the ground. */
+export const LETTERS = 7.5;
+export const ARROW = 6.4;
+/** What is painted on the way in, by where each begins. A short one has no room for a second arrow. */
+export const wordsOn = (t: Track): { arrows: number[]; pit: number; limit: number } => {
+  const L = laneOf(t);
+  const { tip } = goresOf(t).in;
+  return { arrows: L.lane - L.off < 95 ? [tip - 13] : [tip - 13, tip + 13], pit: tip - 1, limit: L.in - 11 };
+};
+/** Whether `u` metres from the line there is something of that to be read, which nothing else is to be drawn over, nor in the few metres between one word and the next. */
+export function writtenAt(t: Track, u: number): boolean {
+  const { arrows, pit, limit } = wordsOn(t);
+  const last = arrows.length > 1 ? arrows[1] + ARROW : pit + LETTERS;
+  return (u > arrows[0] - 1 && u < last + 1) || (u > limit - 1 && u < limit + LETTERS + 1);
+}
+
+/** Seconds that a car let go at the lights takes to be back on the circuit. */
+function leaving(t: Track): number {
+  const L = laneOf(t);
+  let v = PIT_LIMIT;
+  let time = 0;
+  for (let u = L.out; u < L.on; u++) {
+    v = Math.min(lanePace(t, u), Math.sqrt(v * v + 22));
+    time += 1 / v;
+  }
+  return time;
+}
+const leaves = new WeakMap<Track, number>();
+/**
+ * Whether a car on the circuit, `d` from its middle at `v` m/s, will be at the end of the way out about when somebody passing
+ * the lights now is: what they warn of. One that is by already, or will be long before or after, is nobody's business.
+ */
+export function comingBy(t: Track, s: number, d: number, v: number): boolean {
+  const L = laneOf(t);
+  const u = fromLine(t, s);
+  if (d * pitSide(t) > t.half + 0.5 || v < 12 || u > L.out) return false;
+  let mine = leaves.get(t);
+  if (mine === undefined) leaves.set(t, (mine = leaving(t)));
+  const after = (L.on - u) / v - mine;
+  return after > -0.8 && after < 2.2;
+}
+
+/** On the slip road or the lane itself, or on the hatching where a slip road and the circuit part, given an offset towards the pits. A car half over the edge of the circuit with the mouth beside it counts too. */
 export function onLane(t: Track, u: number, d: number): boolean {
   const L = laneOf(t);
-  if (u < L.off || u > L.on) return false;
-  return Math.abs(d - lanePath(t, u)) < LANE_HALF + 0.3 || d > pitWall(t, u) + 0.3;
+  if (u < L.open || u > L.shut) return false;
+  const edge = laneEdge(t, u);
+  return d > pitWall(t, u) + 0.3 || (d < edge + 0.3 && d > (openAt(t, u) ? t.half - Math.min(1.1, edge - t.half) : lanePath(t, u) - LANE_HALF - 0.3));
 }
 
 const paces = new WeakMap<Track, Float32Array>();

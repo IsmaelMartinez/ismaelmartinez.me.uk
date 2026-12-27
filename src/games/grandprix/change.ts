@@ -1,50 +1,609 @@
 /**
- * A wheel change, second by second: where the old wheel, the new one, the gun and
- * the three people at that corner are. No drawing in here, so that a test can
- * hold it to the one rule that matters, which is that nothing passes through
- * anything else (`tests/games/grandprix-change.test.ts`).
+ * A stop, second by second: where every wheel, gun, jack and wing is, and where
+ * each of the people is standing, what their hands are on and what they look at.
+ * No drawing in here, so that a test can hold it to the rules that matter: nobody
+ * and nothing passes through anything else, nobody is in the car's way, and a wing
+ * is always in somebody's hands (`tests/games/grandprix-change.test.ts`).
  *
- * Every place is measured from the hub: `x` towards the near end of the car,
- * where the gunner kneels, `y` up from the ground, `z` out from the car.
+ * All of it is written in the metres of the car as it stands at its box: `x` ahead,
+ * `y` up from the ground, `z` towards the garage. A mirror image does for pits on the left.
  */
 import { clamp } from '../engine/math';
 
 export type P3 = [number, number, number];
+type Vec = readonly number[];
 
 export const smooth = (a: number, b: number, v: number): number => {
   const q = clamp((v - a) / (b - a), 0, 1);
   return q * q * (3 - 2 * q);
 };
 export const mix = (a: P3, b: P3, q: number): P3 => [a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, a[2] + (b[2] - a[2]) * q];
+const blend = (a: Vec, b: Vec, q: number): Vec => a.map((v, k) => v + (b[k] - v) * q);
+
+/** Seconds since the crew could start: less than nought while they are still getting to a car that is off its marks. */
+export const workClock = (p: { total: number; late: number; left: number }): number => p.total - p.late - p.left;
+
+/** What is wrong with a wing or a wheel: nothing, it is bent, or there is only a stub where it was. */
+export type State = 'fine' | 'bent' | 'gone';
+export interface Plan {
+  front: State;
+  rear: State;
+  engine: boolean;
+  /** In the order of WHEELS, seen from the crew's side: lane, garage, lane, garage. */
+  wheels: State[];
+}
+export const NOTHING: Plan = { front: 'fine', rear: 'fine', engine: false, wheels: ['fine', 'fine', 'fine', 'fine'] };
+
+/**
+ * With a bent front wing the car stays on the ground at that end until the wing
+ * is off it, because the jack stands where a wing has to go; its wheels wait for that.
+ */
+const WAIT = 1.1;
+/** The same for a rear wing: how much sooner the new one goes on where there is none to take off. */
+const SOONER = 1.9;
+/** How much longer a corner takes with something to mend on it. */
+export const MENDING = { fine: 0, bent: 1, gone: 1.8 } as const;
+/** The front wheels have to be on before a new wing can be, since the jack has to be out of its way. */
+const mendsFront = (p: Plan): number => Math.max(MENDING[p.wheels[0]], MENDING[p.wheels[1]]);
+/** From when they could start to when the car may go, for each kind of work: what is done is shown, so this is how long it takes to show. */
+export function seconds(p: Plan): { tyres: number; wheels: number[]; front: number; rear: number; engine: number } {
+  const wait = p.front === 'bent' ? WAIT : 0;
+  return {
+    tyres: 4.4 + wait, wheels: p.wheels.map((s, w) => 4.4 + MENDING[s] + (w < 2 ? wait : 0)),
+    front: 5.7 + wait + mendsFront(p), rear: p.rear === 'bent' ? 6.8 : 6.8 - SOONER, engine: 6.4
+  };
+}
+
+/** How far the jacks raise either end. */
+export const RAISE = 0.1;
+/** Seconds before it goes that the car comes down off them, and by which everybody is out of its way. */
+const DROP = 1.15;
+export const CLEAR = 0.42;
+/** How far from the car's own line they wait for it. */
+export const AWAY = 2.05;
+/** Where the wheels are. */
+export const HUBS: P3[] = [[1.42, 0.325, -0.86], [1.42, 0.325, 0.86], [-1.5, 0.335, -0.8], [-1.5, 0.335, 0.8]];
+const BASE = HUBS[0][0] - HUBS[2][0];
+
+/** One moment of it. */
+export interface Stop {
+  /** Seconds since they could start, and how many they need. It counts on after the car has gone, and is far below nought before it is there. */
+  e: number;
+  T: number;
+  plan: Plan;
+  /** Metres the car stands past its marks and towards the garage. */
+  dx: number;
+  dz: number;
+  /** As much of that as they had gone along with before it stood still (`braces`); left out while it still moves. */
+  had?: readonly [number, number];
+  /** Metres it still has to come to its marks, and less than nought beyond them. */
+  togo: number;
+  /** 0 with the board down in front of the driver, 1 with it up. */
+  go: number;
+  /** Everything is done, and something is coming down the lane. */
+  held: boolean;
+  /** Seconds the car has stood there since the board went up. */
+  stands?: number;
+  /** Any clock, for the fidgeting. */
+  now: number;
+  /** How high the car is at its front wheels and its rear ones; worked out by `scene`. */
+  lift?: [number, number];
+}
+
+// ---- one thing after another ---------------------------------------------------
+
+/** Through these numbers at these times, smoothly, and at rest wherever two in a row are the same. */
+function glide(keys: readonly Vec[]): (e: number) => Vec {
+  const n = keys[0].length - 1;
+  const step = (i: number, k: number): number => (keys[i + 1][k + 1] - keys[i][k + 1]) / (keys[i + 1][0] - keys[i][0]);
+  const slope = keys.map((_, i) => Array.from({ length: n }, (_, k) => {
+    if (!i || i === keys.length - 1) return 0;
+    const [a, b] = [step(i - 1, k), step(i, k)];
+    const [h, g] = [keys[i][0] - keys[i - 1][0], keys[i + 1][0] - keys[i][0]];
+    return a * b <= 0 ? 0 : Math.sign(a) * Math.min(Math.abs(a) * 2, Math.abs(b) * 2, Math.abs((a * g + b * h) / (h + g)));
+  }));
+  return e => {
+    let i = keys.length - 2;
+    while (i > 0 && e < keys[i][0]) i--;
+    const h = keys[i + 1][0] - keys[i][0];
+    const u = clamp((e - keys[i][0]) / h, 0, 1);
+    const [q, r] = [u * u * (3 - 2 * u), u * (1 - u)];
+    return slope[i].map((m, k) => keys[i][k + 1] * (1 - q) + keys[i + 1][k + 1] * q + h * r * ((1 - u) * m - u * slope[i + 1][k]));
+  };
+}
+
+/** Whoever is asked, so that a hand can be put where its owner is. */
+export interface Me { x: number; z: number; a: number }
+type At<T> = T | ((o: Stop, me: Ask) => T);
+/** From when, over how long, to what: a place, or something that moves by itself. */
+type Go<T> = readonly [number, number, At<T>];
+const START = -99;
+/** A quarter turn. */
+const TAU = Math.PI / 2;
+const NOBODY: Ask = { x: 0, z: 0, a: 0, hip: 0.92, lean: 0, left: null, right: null, look: null };
+
+const now = <T>(v: At<T>, o: Stop, me: Ask): T => (typeof v === 'function' ? (v as (o: Stop, me: Ask) => T)(o, me) : v);
+const past = (o: Stop, keys: readonly Go<unknown>[]): number => {
+  let k = keys.length - 1;
+  while (k > 0 && o.e < keys[k][0] + keys[k][1]) k--;
+  return k;
+};
+/** One after another, in the order they are done in. */
+function go(o: Stop, keys: readonly Go<Vec>[]): Vec {
+  let k = past(o, keys);
+  let v = now(keys[k][2], o, NOBODY);
+  for (k++; k < keys.length; k++) if (o.e > keys[k][0]) v = blend(v, now(keys[k][2], o, NOBODY), smooth(keys[k][0], keys[k][0] + keys[k][1], o.e));
+  return v;
+}
+const round = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+/** The same for which way somebody faces, the short way round. */
+function swing(o: Stop, me: Ask, keys: readonly Go<number>[]): number {
+  let k = past(o, keys);
+  let v = now(keys[k][2], o, me);
+  for (k++; k < keys.length; k++) if (o.e > keys[k][0]) v += round(now(keys[k][2], o, me) - v) * smooth(keys[k][0], keys[k][0] + keys[k][1], o.e);
+  return v;
+}
+/** Where a hand hangs that has nothing to do. */
+const hangs = (m: Ask, side: 1 | -1): P3 => by(m, 0.05, 0.24 * side, m.hip - 0.1);
+/** And for a hand, which may also have nothing to do. */
+function grab(o: Stop, me: Ask, side: 1 | -1, keys: readonly Go<P3 | null>[]): P3 | null {
+  let v: P3 | null = null;
+  for (const [from, takes, to] of keys) {
+    if (o.e <= from) break;
+    const next = now(to, o, me);
+    v = o.e < from + takes && (v || next) ? mix(v ?? hangs(me, side), next ?? hangs(me, side), smooth(from, from + takes, o.e)) : next;
+  }
+  return v;
+}
+
+// ---- a body --------------------------------------------------------------------
+
+/** What one of them is asked for at a moment. */
+export interface Ask extends Me {
+  /** Height of the hips, 0.92 standing, and how far the back bends. */
+  hip: number;
+  lean: number;
+  /** What each hand is on, or null with nothing to do. */
+  left: P3 | null;
+  right: P3 | null;
+  look: P3 | null;
+  /** Whatever is in the hands goes where they go. */
+  holds?: boolean;
+  /** It is something wide, so that they go sideways rather than turn round with it. */
+  wide?: boolean;
+  /** The hands are under it, palms up. */
+  up?: boolean;
+  /** Metres a second, for somebody in no hurry. */
+  pace?: number;
+}
+
+/** As far as a hand gets from its shoulder, and as far as is comfortable. */
+export const REACH = 0.63;
+const EASY = 0.55;
+/** Where a shoulder is, `s` 1 for the left one: the figure's own bones (`gl/figure.ts`), as far as they matter here. */
+export function shoulder(p: Me & { hip: number; lean: number }, s: 1 | -1): P3 {
+  const low = clamp((0.86 - p.hip) / 0.35, 0, 1);
+  const [t, u] = [p.lean * 0.45, p.lean * 1.1];
+  const f = -0.12 * low - 0.1 * Math.sin(p.lean) * (1 - low) + 0.166 * Math.sin(t) + 0.306 * Math.sin(u) + 0.038 * Math.cos(u);
+  return by(p, f, 0.19 * s, p.hip + 0.166 * Math.cos(t) + 0.306 * Math.cos(u) - 0.038 * Math.sin(u));
+}
+const far = (a: P3, b: P3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** Bends the back, and then the knees, just as far as the hands ask for. */
+function stoop(p: Ask, least = 0.05): Ask {
+  const { hip } = p;
+  p.lean = least;
+  if (!p.left && !p.right) return p;
+  const bend = (u: number): number => {
+    p.lean = least + Math.min(u, 0.85);
+    p.hip = Math.min(hip, Math.max(0.42, hip - Math.max(0, u - 0.6) * 0.5));
+    return Math.max(p.left ? far(shoulder(p, 1), p.left) : 0, p.right ? far(shoulder(p, -1), p.right) : 0);
+  };
+  let was = bend(0);
+  let [best, at] = [was, 0];
+  for (let u = 0.08; u < 1.5 && best > EASY; u += 0.08) {
+    const d = bend(u);
+    if (d < best) [best, at] = [d, d < EASY ? u - (0.08 * (EASY - d)) / (was - d) : u];
+    was = d;
+  }
+  bend(at);
+  return p;
+}
+
+/** A place by somebody: ahead of them, to their left, and how high. */
+const by = (m: Me, ahead: number, left: number, y: number): P3 => [m.x + Math.cos(m.a) * ahead + Math.sin(m.a) * left, y, m.z + Math.sin(m.a) * ahead - Math.cos(m.a) * left];
+/** Facing a point. */
+const to = (x: number, z: number) => (_: Stop, m: Me): number => Math.atan2(z - m.z, x - m.x);
+const toward = (p: (o: Stop) => Vec) => (o: Stop, m: Me): number => {
+  const [x, z] = p(o);
+  return Math.atan2(z - m.z, x - m.x);
+};
+
+/** Only if so. */
+const when = <T>(so: boolean, ...keys: Go<T>[]): Go<T>[] => (so ? keys : []);
+
+type Hands = readonly Go<P3 | null>[];
+interface Script {
+  at: readonly Go<Vec>[];
+  a: readonly Go<number>[];
+  hip: readonly Go<Vec>[];
+  left: Hands;
+  right: Hands;
+  look?: At<P3 | null>;
+  holds?: (o: Stop) => boolean;
+  wide?: boolean;
+  up?: (o: Stop) => boolean;
+  /** How far they are only standing there, 0 to 1. */
+  waits?: (o: Stop) => number;
+}
+type Player = (o: Stop) => Ask;
+/** Nobody stands quite still: over on to one foot, a moment there, and on to the other. */
+function shifts(p: Me & { hip: number }, o: Stop, much = 1): void {
+  const u = Math.tanh(1.5 * Math.sin(o.now * 2.3 + p.x * 5 + p.z * 3)) * much;
+  p.x += 0.045 * u;
+  p.z += 0.02 * u;
+  p.hip -= 0.012 * Math.abs(u);
+}
+const play = (s: Script): Player => o => {
+  const [x, z] = go(o, s.at);
+  const p: Ask = { x, z, a: 0, hip: go(o, s.hip)[0], lean: 0, left: null, right: null, look: null };
+  if (s.waits) shifts(p, o, s.waits(o));
+  p.a = swing(o, p, s.a);
+  p.left = grab(o, p, 1, s.left);
+  p.right = grab(o, p, -1, s.right);
+  p.look = now(s.look ?? null, o, p) ?? p.left ?? p.right;
+  p.holds = s.holds?.(o);
+  p.wide = s.wide;
+  p.up = s.up?.(o);
+  return stoop(p);
+};
+
+// Hands with nothing to do but be somebody's.
+const knees = (o: Stop, m: Me, s: 1 | -1): P3 => by(m, 0.3, 0.17 * s, 0.6);
+const KNEES: [Go<P3 | null>, Go<P3 | null>] = [[START, 0, (o, m) => knees(o, m, 1)], [START, 0, (o, m) => knees(o, m, -1)]];
+const HIPS: [Go<P3 | null>, Go<P3 | null>] = [[START, 0, (_, m) => by(m, 0.03, 0.27, 1)], [START, 0, (_, m) => by(m, 0.03, -0.27, 1)]];
+const FOLDED: [Go<P3 | null>, Go<P3 | null>] = [[START, 0, (_, m) => by(m, 0.25, -0.05, 1.17)], [START, 0, (_, m) => by(m, 0.24, 0.07, 1.22)]];
+const clap = (o: Stop, m: Me, s: 1 | -1): P3 => by(m, 0.36, s * (0.03 + 0.1 * Math.abs(Math.sin(o.now * 9 + m.x))), 1.3);
+const raise = (_: Stop, m: Me, s: 1 | -1): P3 => by(m, 0.12, 0.3 * s, 1.93);
+
+// ---- the car on its jacks ------------------------------------------------------
+
+/** When each end goes up and comes down again. */
+const jacked = (o: Stop, k: 0 | 1): [number, number] => {
+  const f = o.plan.front;
+  if (k || f === 'fine') return [0.5, o.T - DROP];
+  const wait = f === 'bent' ? WAIT : 0;
+  return [wait ? 1.98 : 0.5, 2.98 + wait + mendsFront(o.plan)];
+};
+/** Up in a quarter of a second; down with a bump, and a rock on its springs. */
+const raised = (o: Stop, k: 0 | 1): number => {
+  const [up, down] = jacked(o, k);
+  const since = o.e - down - 0.12;
+  return (smooth(up, up + 0.24, o.e) - smooth(down, down + 0.15, o.e)) * RAISE - (since > 0 && since < 0.8 ? Math.sin(since * 21) * 0.01 * Math.exp(-since * 5) : 0);
+};
+const lifted = (o: Stop): [number, number] => (o.lift ??= [raised(o, 0), raised(o, 1)]);
+/** How high the car is anywhere along it. */
+const rise = (o: Stop, x: number): number => {
+  const [f, r] = lifted(o);
+  return f + ((r - f) * (HUBS[0][0] - x)) / BASE;
+};
+/** Nose up, radians. */
+export const tilt = (lift: readonly [number, number]): number => (lift[0] - lift[1]) / BASE;
+
+// ---- wings ---------------------------------------------------------------------
+
+/** Where a wing is and how it is turned: its middle, then nose up last of all, after about the car's length, after about the upright. */
+export type Piece = Vec;
+/** The middle of each, on the car. */
+export const NOSE: P3 = [2.05, 0.2, 0];
+export const TAIL: P3 = [-2.1, 0.72, 0];
+/** A point of a wing, given in the car's metres from its middle. */
+export function on(p: Piece, [x, y, z]: P3): P3 {
+  const [c, s] = [Math.cos(p[5]), Math.sin(p[5])];
+  const [cr, sr] = [Math.cos(p[4]), Math.sin(p[4])];
+  const [cy, sy] = [Math.cos(p[3]), Math.sin(p[3])];
+  const [x1, y1] = [x * c - y * s, x * s + y * c];
+  const [y2, z2] = [y1 * cr - z * sr, y1 * sr + z * cr];
+  return [p[0] + x1 * cy + z2 * sy, p[1] + y2, p[2] - x1 * sy + z2 * cy];
+}
+/**
+ * Where a point of a wing is once it has been hit, in the same metres from its middle: the end on the lane side is bent, the plate
+ * there leans out, its flaps hang. A plate is thin, so it is only ever tilted: folded, one side of it would come through the other.
+ * What they undo and what they carry it by is hardly touched. `gl/cars.ts` makes the shape of it.
+ */
+export function crumpled(name: 'nose' | 'tail', [x, y, z]: P3): P3 {
+  const out = -z;
+  if (name === 'nose') {
+    const u = smooth(0.26, 0.74, out);
+    const plate = 0.5 * smooth(0.7, 0.735, out);
+    // The flaps swing down about the front of the first of them, further out the more, up to where they are fixed to the plate.
+    const flap = 0.42 * clamp((out - 0.15) / 0.59, 0, 1) * Number(out < 0.72 && y > -0.048 && x < 0);
+    const [fx, fy] = [x + 0.01, y + 0.045];
+    return [
+      x + fx * (Math.cos(flap) - 1) - fy * Math.sin(flap) - 0.07 * u,
+      y + fx * Math.sin(flap) + fy * (Math.cos(flap) - 1) + 0.1 * u * u - (y + 0.15) * (1 - Math.cos(plate)),
+      z - (y + 0.15) * Math.sin(plate)
+    ];
+  }
+  const u = smooth(0.02, 0.48, out);
+  const flap = 0.4 * u * Number(out < 0.4935 && y > 0.13 && y < 0.312 && x < 0 && x > -0.2);
+  const [fx, fy] = [x + 0.05, y - 0.14];
+  // The plate is still pinned at the bottom, and what is between the two goes with it.
+  const high = (y + 0.3) / 0.42;
+  return [
+    x + fx * (Math.cos(flap) - 1) - fy * Math.sin(flap) - 0.05 * u * high,
+    y + fx * Math.sin(flap) + fy * (Math.cos(flap) - 1) - 0.07 * u * high,
+    z - high * 0.09 * smooth(0.2, 0.48, out)
+  ];
+}
+/** On the car, or as far off its place there as this. */
+const fitted = (o: Stop, m: P3, d: Vec = [0, 0, 0, 0, 0]): Piece => {
+  const up = tilt(lifted(o));
+  return [m[0] - m[1] * up + d[0], m[1] + rise(o, m[0]) + d[1], m[2] + d[2], 0, d[3], up + d[4]];
+};
+type Wing = (o: Stop) => Piece;
+/** A point of it, for a hand; and where a corner of it is over the ground, for whoever keeps by it. */
+const part = (p: Wing, at: P3) => (o: Stop): P3 => on(p(o), at);
+const beside = (p: Wing, x: number, z: number) => (o: Stop): Vec => {
+  const q = on(p(o), [x, 0, z]);
+  return [q[0], q[2]];
+};
+
+interface Job {
+  old: Wing | null;
+  fresh: Wing;
+  /** Between these the car has no wing there; from the second one on it has the new one. */
+  off: number;
+  home: number;
+  /** One at the end on the lane side, one on the garage side, whoever has the new one, and whoever takes the old one if that is another. */
+  people: Player[];
+}
+
+/** All done: a fist held up in front of the shoulder. */
+const good = (m: Me, s: 1 | -1): P3 => by(m, 0.27, s * 0.2, 1.4);
+/** A quick half turn, and back for another. */
+const twist = (o: Stop, p: P3): P3 => [p[0], p[1] + Math.sin(o.e * 17) * 0.014, p[2] + Math.cos(o.e * 17) * 0.014];
+const pat = (o: Stop, from: number, p: P3): P3 => [p[0], p[1] + Math.abs(Math.sin((o.e - from) * 14)) * 0.07, p[2]];
+const wipe = (o: Stop, p: P3, wide: number, k = 0): P3 => [p[0] + Math.sin(o.e * 8 + k) * wide, p[1] + Math.cos(o.e * 5.3 + k) * wide * 0.4, p[2]];
+
+/**
+ * The front wing hangs under the nose on two pylons. It dips clear of them, comes
+ * off forwards, is lifted over the jack that is waiting for it and goes to the
+ * garage; the wheels are changed; and the new one, which has come round over the
+ * jack man's head in the meantime, goes on the way the old one came off.
+ */
+function noseJob(bent: boolean, mending: number): Job {
+  const w = mending - (bent ? 0 : WAIT);
+  const OFF = 1.02;
+  const HOME = 5.08 + w;
+  // Whoever takes the old one away, and whoever brings the new one: where, and which way they face. A wing is as wide as a man is tall, so each
+  // keeps the end of it clear of whoever has the jack.
+  const taker = glide([[0.55, 3.66, 1.9, 4.71], [1.2, 3.55, 0.92, 3.7], [1.56, 3.38, 0.66, 3.14], [1.95, 3.48, 0.68, 3.14], [2.45, 3.8, 1, 2.65], [2.95, 3.68, 1.56, 1.9], [3.35, 3.42, 2.05, 1.57], [3.5, 3.42, 2.05, 1.57], [4.2, 4.42, 2.4, -1.2]]);
+  const bringer = glide([[1.9 + w, 5.9, 2.35, 4.71], [2.5 + w, 5.5, 1.78, 3.75], [3 + w, 4.85, 1.26, 3.14], [3.42 + w, 4.02, 1.18, 3.14], [3.72 + w, 3.56, 0.98, 3.14], [4.02 + w, 3.45, 0.6, 3.14], [4.2 + w, 3.45, 0.6, 3.14]]);
+  /** It is left against the cabinet, or flat on the ground when the car has stopped too far from there. */
+  const leans = (o: Stop): boolean => o.dx > -0.5 && o.dx < 0.35;
+  const took = (o: Stop, e = o.e): Vec => {
+    const [x, z, a] = taker(e);
+    const q = smooth(2, 3.25, e) * (1 - smooth(3.55, 4.15, e));
+    return [x, z - o.dz * q - (o.dx >= 0.35 ? 0.28 * q : 0), a];
+  };
+  /** Held in front of somebody like a tray, its leading edge against them. */
+  const carried = (m: Vec, y: number, up: number, long = 0.6): Piece => [m[0] + Math.cos(m[2]) * long, y, m[1] + Math.sin(m[2]) * long, Math.PI - m[2], 0, up];
+  /** What they have under it: the fingers of a hand either side of themselves, in under its front edge, wherever along it they are; it slides over them as it is handed on. */
+  const under = (p: Wing, s: 1 | -1) => (o: Stop, m: Me): P3 => {
+    const v = p(o);
+    return on(v, [0.26, -0.14, clamp((m.x - v[0]) * Math.sin(v[3]) + (m.z - v[2]) * Math.cos(v[3]) + 0.27 * s, -0.68, 0.68)]);
+  };
+  const drawn = glide([[OFF, 0, 0, 0, 0, 0], [1.12, 0.01, -0.012, 0, 0, 0], [1.46, 0.4, 0, 0, 0, 0.03], [1.96, 0.76, 0.92, 0.05, 0, 0.08], [2.5, 0.95, 1, 0.5, 0, 0.1]]);
+  // Set down on its leading edge and tipped back against whatever is there, so that what is painted on it is what is seen.
+  const taken = glide([[1.9, 1.14, 0.08, 0.6], [2.3, 1.16, 0.08, 0.6], [2.7, 1.1, 0, 0.6], [2.95, 0.86, -0.42, 0.54], [3.35, 0.39, -1.3, 0.5], [3.5, 0.39, -1.3, 0.5]]);
+  const laid = glide([[1.9, 1.14, 0.08, 0.6], [2.3, 1.16, 0.08, 0.6], [2.65, 1.1, 0, 0.6], [3, 0.8, 0, 0.62], [3.35, 0.17, 0, 0.66], [3.5, 0.17, 0, 0.66]]);
+  const old: Wing = o => {
+    if (o.e < OFF) return fitted(o, NOSE);
+    const first = fitted(o, NOSE, drawn(o.e));
+    if (o.e < 1.85) return first;
+    const [y, up, long] = (leans(o) ? taken : laid)(o.e);
+    return blend(first, carried(took(o, Math.min(o.e, 3.5)), y, up, long), smooth(1.85, 2.5, o.e));
+  };
+  const lowered = glide([[3.4 + w, 0.93, 0.95, 0.98, 0, 0], [3.72 + w, 0.9, 0.95, 0.8, 0, 0], [4.06 + w, 0.8, 0.94, 0, 0, 0], [4.36 + w, 0.8, 0.88, 0, 0, 0], [4.8 + w, 0.56, 0.02, 0, 0, 0.02], [5.02 + w, 0.01, -0.012, 0, 0, 0], [HOME, 0, 0, 0, 0, 0]]);
+  const fresh: Wing = o => {
+    if (o.e >= HOME) return fitted(o, NOSE);
+    const last = o.e > 3.5 + w ? fitted(o, NOSE, lowered(o.e)) : null;
+    if (last && o.e > 4 + w) return last;
+    const c = carried(bringer(o.e), 1.15, 0);
+    return last ? blend(c, last, smooth(3.5 + w, 4 + w, o.e)) : c;
+  };
+
+  // One at each end of it, `s` 1 for the one on the garage side, who is a beat behind the other.
+  const mate = (s: 1 | -1): Player => {
+    const b = s > 0 ? 0.06 : 0;
+    const pin = (o: Stop): P3 => twist(o, [2.2, 0.25 + rise(o, 2.2), s * 0.085]);
+    const stub = (o: Stop): P3 => wipe(o, [2.2, 0.22 + rise(o, 2.1), s * 0.1], 0.04, s);
+    const tip = (o: Stop): P3 => [2.27, 0.27 + rise(o, 2.2), s * 0.07];
+    // The front corner of its end plate, and further back along it.
+    const [corner, plate]: P3[] = [[0.31, -0.03, s * 0.74], [0.12, 0.03, s * 0.77]];
+    /** It is handed on past them: it slides through their hands as far as its back end. Where it is bent, so is what they hold. */
+    const passed = ([x, y, z]: P3) => (o: Stop): P3 => {
+      const v = old(o);
+      return on(v, crumpled('nose', [x - clamp(v[0] - NOSE[0], 0, 0.24), y, z]));
+    };
+    const post = [2.6, s * 0.55];
+    /** At the end of it, and no further ahead than that when it goes. */
+    const ends = (o: Stop): Vec => [Math.min(old(o)[0] + 0.38, 2.55), s * 1.17];
+    /** The one on the garage side keeps out from under it as it goes by. */
+    const back = s > 0 ? 2.62 + (mending > 0 ? 0 : 9) : 2.02;
+    const cleans = bent && back < 9;
+    const [lets, joins, leaves] = [1.8 + b, 3.74 + w + b, 5.88 + w + b / 2];
+    /** At its end of the new one as it comes, but never out where the one with the jack is. */
+    const meets = (o: Stop): Vec => {
+      const q = on(fresh(o), [0.3, 0, s * 1.13]);
+      return [Math.min(q[0], 3.15), s * Math.max(1.13, s * q[2])];
+    };
+    // Beckons the new one in.
+    const waves = (o: Stop, m: Me): P3 => by(m, 0.36, -s * 0.24, 1.42 + Math.sin(o.e * 11) * 0.09);
+    const near: Hands = [
+      KNEES[s > 0 ? 1 : 0], [0.24, 0.32, bent ? pin : tip], ...when<P3 | null>(bent, [0.86, 0.26, passed(corner)], [lets, 0.2, null]), ...when<P3 | null>(cleans, [back + 0.36, 0.25, tip]),
+      [(s > 0 ? 2.94 : 3.22) + w, 0.2, null], [joins, 0.28, part(fresh, corner)], [5.06 + w, 0.26, pin], [5.58 + w, 0.18, o => pat(o, 5.6 + w, on(fresh(o), [0.27, -0.06, s * 0.42]))], [leaves, 0.22, null]
+    ];
+    const other: Hands = [
+      KNEES[s > 0 ? 0 : 1], [0.24, 0.32, bent ? passed(plate) : stub], ...when<P3 | null>(bent, [lets, 0.2, null]), ...when<P3 | null>(cleans, [back + 0.36, 0.25, stub]), ...when<P3 | null>(bent && !cleans, [2.3, 0.35, waves], [2.95, 0.3, null]),
+      [(s > 0 ? 2.94 : 3.22) + w, 0.2, null], [joins, 0.28, part(fresh, plate)], [leaves - 0.1, 0.35, (_, m) => good(m, s)], [leaves + 0.62, 0.25, null]
+    ];
+    return play({
+      at: [[START, 0, [2.78, s * 2.1]], [0.02, 0.5, post], ...when<Vec>(bent, [0.8, 0.36, ends]), ...when<Vec>(cleans, [back, 0.4, post]), ...when<Vec>(s > 0, [2.94 + w, 0.48, [2.66, 1.9]]), [(s > 0 ? 3.56 : 3.3) + w, 0.46, meets], [5 + w, 0.36, post], [leaves, 0.5, [2.78, s * AWAY]]],
+      a: [[START, 0, to(2.5, 0)], [0.02, 0.4, to(2.1, 0)], ...when<number>(bent, [0.8, 0.36, to(2.3, 0)], [1.8, 0.4, toward(beside(old, 0, 0))]), ...when<number>(cleans, [back, 0.4, to(2.1, 0)]), ...when<number>(bent && !cleans, [2.32, 0.4, toward(beside(fresh, 0, 0))]), [3.3 + w + b, 0.4, toward(beside(fresh, 0.12, 0))], [5 + w, 0.36, to(2.1, 0)], [leaves, 0.4, to(0.4, 0)]],
+      hip: [[START, 0, [0.72]], [0.06, 0.4, [0.5]], ...when<Vec>(bent, [0.8, 0.4, [0.62]], [1.84, 0.4, [0.92]]), ...when<Vec>(cleans, [back + 0.08, 0.4, [0.5]]), [(s > 0 ? 2.96 : 3.22) + w, 0.36, [0.92]], [4.4 + w, 0.44, [0.5]], [leaves - 0.05, 0.36, [0.92]]],
+      left: s > 0 ? other : near, right: s > 0 ? near : other, waits: o => smooth(leaves + 0.5, leaves + 0.9, o.e),
+      look: o => (o.e < 0 ? sees(o) : o.e > leaves ? [0, 0.8, 0] : o.e > 3.2 + w ? part(fresh, [0, 0, 0])(o) : null)
+    });
+  };
+
+  // On both hands, until the other two have it; and once the jack is out from in front, a push from there, and out of the light while they do it up.
+  const grip = (s: 1 | -1): Hands => [[START, 0, under(fresh, s)], [4.12 + w, 0.22, null], [4.74 + w, 0.22, part(fresh, [0.34, -0.05, s * 0.22])], [HOME + 0.02, 0.2, null], ...when<P3 | null>(s < 0, [5.62 + w, 0.35, (_, m) => good(m, s)], [6.2 + w, 0.25, null])];
+  const bring = play({
+    at: [[START, 0, o => bringer(o.e)], [4.24 + w, 0.36, [3.5, 0.72]], [4.62 + w, 0.36, [2.86, 0.03]], [HOME + 0.06, 0.5, [3.72, 0.72]], [5.74 + w, 0.6, [3.78, 2.02]]],
+    a: [[START, 0, o => bringer(o.e)[2]], [4.3 + w, 0.4, to(2.2, 0)]],
+    hip: [[START, 0, [0.92]], [4.64 + w, 0.3, [0.5]], [HOME + 0.04, 0.36, [0.92]]],
+    left: grip(1), right: grip(-1), wide: true, up: o => o.e < 4.2 + w, waits: o => Math.max(0, smooth(0, 0.5, o.e) - smooth(1.4 + w, 1.9 + w, o.e)) + smooth(6.2 + w, 6.6 + w, o.e), look: o => (o.e < 0 ? sees(o) : part(fresh, [0, 0, 0])(o))
+  });
+  /** Under it until it is over, and then by its back edge, which is on top by then. */
+  const takes = (s: 1 | -1): Hands => [
+    KNEES[s > 0 ? 0 : 1], [1.2, 0.3, (_, m) => by(m, 0.4, 0.2 * s, 0.95)], [1.5, 0.3, under(old, s)],
+    [2.95, 0.25, o => on(old(o), leans(o) ? [-0.33, 0.13, 0.28 * s] : [0.31, -0.06, 0.28 * s])], [3.46, 0.25, null]
+  ];
+  const take = play({
+    at: [[START, 0, o => took(o)]],
+    a: [[START, 0, o => taker(o.e)[2]]],
+    hip: [[START, 0, [0.7]], [0.55, 0.4, [0.92]], [2.95, 0.38, [0.7]], [3.48, 0.34, [0.92]]],
+    left: takes(1), right: takes(-1), waits: o => smooth(4.1, 4.5, o.e), up: o => o.e > 1.4 && o.e < 3.02,
+    look: o => (o.e < 0 ? sees(o) : o.e > 3.7 ? [2.2, 0.4, 0] : on(old(o), [0, 0, 0]))
+  });
+  return { old: bent ? old : null, fresh, off: bent ? OFF : START, home: HOME, people: [mate(-1), mate(1), bring, ...(bent ? [take] : [])] };
+}
+
+/**
+ * The rear one sits on two necks with its end plates pinned to the beam below. It
+ * goes straight up, back over the jack's lever and across to whoever is on the garage
+ * side, who stands it on its end by the wall; the new one comes the same way round.
+ */
+function tailJob(bent: boolean): Job {
+  const w = bent ? 0 : -SOONER;
+  const OFF = 1.04;
+  const HOME = 5.12 + w;
+  const taker = glide([[1.9, -3, 1.3, -1.4], [2.3, -2.98, 1.54, -1.55], [2.6, -2.97, 1.74, -1.62], [3.15, -2.86, 2.3, -2.7], [3.5, -2.88, 2.48, -3.14], [3.7, -2.88, 2.48, -3.14]]);
+  const bringer = glide([[1.9 + w, -6, 2.35, -1.57], [2.65 + w, -5.4, 1.6, -0.8], [3.4 + w, -4.15, 0.9, 0], [3.95 + w, -3.72, 0.52, 0], [4.2 + w, -3.72, 0.52, 0]]);
+  // A little sooner where the tyres are stacked behind.
+  const took = (o: Stop, e = o.e): Vec => {
+    const [x, z, a] = taker(e);
+    return [x, z - (o.dz + (o.dx < -0.6 ? 0.25 : 0)) * smooth(2.65, 3.4, e), a];
+  };
+  const drawn = glide([[OFF, 0, 0, 0, 0, 0], [1.44, 0, 0.36, 0, 0, 0], [1.9, -0.52, 0.72, 0.05, 0.08, 0], [2.25, -0.8, 0.62, 0.42, 0.6, 0], [2.75, -0.86, 0.42, 1.1, 1.57, 0]]);
+  const stood = glide([[2.2, 1.25, 0.6], [2.6, 1.15, 0.6], [3.1, 0.85, 0.54], [3.4, 0.76, 0.52], [3.7, 0.52, 0.52]]);
+  const old: Wing = o => {
+    if (o.e < OFF) return fitted(o, TAIL);
+    const first = o.e < 2.7 ? fitted(o, TAIL, drawn(o.e)) : null;
+    if (first && o.e < 2.2) return first;
+    // Upright in front of them, one end up.
+    const m = took(o, Math.min(o.e, 3.7));
+    const [y, long] = stood(o.e);
+    const c = [m[0] + Math.cos(m[2]) * long, y, m[1] + Math.sin(m[2]) * long, -TAU - m[2], TAU, 0];
+    return first ? blend(first, c, smooth(2.2, 2.7, o.e)) : c;
+  };
+  const lowered = glide([[3.55 + w, -0.98, 0.6, 0.52, 0, 0], [4 + w, -0.92, 0.6, 0.5, 0, 0], [4.18 + w, -0.92, 0.6, 0.48, 0, 0], [4.54 + w, -0.46, 0.7, 0, 0, 0], [4.8 + w, 0, 0.48, 0, 0, 0], [5.08 + w, 0, 0.005, 0, 0, 0], [HOME, 0, 0, 0, 0, 0]]);
+  const brought = glide([[1.9 + w, 1.15], [2.7 + w, 1.42], [4 + w, 1.42]]);
+  const fresh: Wing = o => {
+    if (o.e >= HOME) return fitted(o, TAIL);
+    const last = o.e > 3.55 + w ? fitted(o, TAIL, lowered(o.e)) : null;
+    if (last && o.e > 4 + w) return last;
+    const [x, z, a] = bringer(o.e);
+    const c = [x + Math.cos(a) * 0.7, brought(o.e)[0], z + Math.sin(a) * 0.7, -a, 0, 0];
+    return last ? blend(c, last, smooth(3.55 + w, 4 + w, o.e)) : c;
+  };
+
+  const mate = (s: 1 | -1): Player => {
+    const garage = s > 0;
+    const b = garage ? 0.06 : 0;
+    // Under the end plate, ahead and behind, and the back edge of it.
+    const [fore, aft, back]: P3[] = [[0.13, -0.41, s * 0.51], [-0.2, -0.41, s * 0.51], [-0.3, 0.02, s * 0.52]];
+    const pin = (o: Stop): P3 => twist(o, [-2.1, 0.42 + rise(o, -2.1), s * 0.53]);
+    const stub = (o: Stop): P3 => wipe(o, [-2.12, 0.5 + rise(o, -2.1), s * 0.44], 0.05, s);
+    const beam = (o: Stop): P3 => [-2.24, 0.52 + rise(o, -2.1), s * 0.36];
+    const post = [-2.56, s * 0.98];
+    const [lets, joins, leaves] = [garage ? 3.68 : 2.12, 3.98 + w + b, 5.86 + w + b / 2];
+    const near: Hands = [
+      KNEES[garage ? 1 : 0], [0.24, 0.32, bent ? pin : stub], ...when<P3 | null>(bent, [0.84, 0.22, part(old, crumpled('tail', fore))], ...when<P3 | null>(garage, [1.46, 0.24, part(old, [0.3, 0, 0.5])], [2.18, 0.26, part(old, [0.24, 0.14, -0.12])]), [lets, 0.22, null], ...when<P3 | null>(!garage, [2.6, 0.25, stub])),
+      [(garage ? (bent ? 3.7 : 3.3) : 3.5) + w, 0.2, null], [joins, 0.24, part(fresh, fore)], [5.1 + w, 0.26, pin], [5.56 + w, 0.18, o => pat(o, 5.6 + w, on(fresh(o), [0, 0.32, s * 0.49]))], [leaves, 0.22, null]
+    ];
+    const other: Hands = [
+      KNEES[garage ? 0 : 1], [0.24, 0.32, bent ? part(old, crumpled('tail', back)) : beam], ...when<P3 | null>(bent, [0.88, 0.2, part(old, crumpled('tail', aft))], ...when<P3 | null>(garage, [1.72, 0.24, part(old, [-0.3, 0, 0.5])], [2.36, 0.26, part(old, [-0.34, 0.15, -0.12])]), [lets, 0.22, null], ...when<P3 | null>(!garage, [2.6, 0.25, beam])),
+      [(garage ? (bent ? 3.7 : 3.3) : 3.5) + w, 0.2, null], [joins + 0.04, 0.24, part(fresh, aft)], [5.12 + w, 0.26, part(fresh, back)], [leaves - 0.1, 0.35, (_, m) => good(m, s)], [leaves + 0.62, 0.25, null]
+    ];
+    return play({
+      at: [
+        [START, 0, [-2.85, s * 2.1]], [0.02, 0.46, post], ...when<Vec>(bent, [1.4, 0.4, beside(old, -0.2, s * 1.02)], ...when<Vec>(garage, [1.95, 0.35, o => took(o)]), ...when<Vec>(!garage, [2.04, 0.36, [-2.93, -1.04]], [2.46, 0.5, post])),
+        ...when<Vec>(garage, [(bent ? 3.68 : 3.4) + w, 0.27, bent ? [-2.76, 2] : [-2.74, 1.62]]), [(garage ? 3.78 : 3.56) + w, 0.4, beside(fresh, -0.28, s * 1.02)], [4.75 + w, 0.36, post], [leaves, 0.5, [-2.85, s * AWAY]]
+      ],
+      a: [
+        [START, 0, to(-2.5, 0)], [0.02, 0.4, to(-2, s * 0.2)], ...when<number>(bent, [1.4, 0.4, toward(beside(old, 0, 0))], ...when<number>(garage, [1.95, 0.35, o => taker(o.e)[2]]), ...when<number>(!garage, [2.2, 0.4, to(-2, s * 0.2)])),
+        [3.68 + w, 0.36, toward(beside(fresh, 0, 0))], [4.75 + w, 0.36, to(-2, s * 0.2)], [leaves, 0.4, to(-0.2, 0)]
+      ],
+      hip: [[START, 0, [0.72]], [0.06, 0.4, [0.56]], ...when<Vec>(bent, [1.04, 0.4, [0.92]], ...when<Vec>(garage, [3.2, 0.4, [0.7]]), ...when<Vec>(!garage, [2.3, 0.4, [0.62]])), [3.62 + w, 0.34, [0.92]], [4.74 + w, 0.38, [0.56]], [leaves - 0.05, 0.36, [0.92]]],
+      left: garage ? other : near, right: garage ? near : other, waits: o => smooth(leaves + 0.5, leaves + 0.9, o.e),
+      look: o => (o.e < 0 ? sees(o) : o.e > leaves ? [0, 0.8, 0] : o.e > (garage && bent ? 3.74 : 3.5) + w ? part(fresh, [0, 0, 0])(o) : null)
+    });
+  };
+  // By both ends, until the others have it.
+  const grip = (s: 1 | -1): Hands => [[START, 0, part(fresh, [-0.29, -0.2, -s * 0.51])], [4.26 + w, 0.22, null], [4.7 + w, 0.3, HIPS[s > 0 ? 0 : 1][2]]];
+  const bring = play({
+    at: [[START, 0, o => bringer(o.e)], [4.3 + w, 0.7, [-5.2, 1.75]]],
+    a: [[START, 0, o => bringer(o.e)[2]], [4.34 + w, 0.4, to(-2.2, 0)]],
+    hip: [[START, 0, [0.92]]], left: grip(1), right: grip(-1), wide: true, waits: o => Math.max(0, smooth(0, 0.5, o.e) - smooth(1.4 + w, 1.9 + w, o.e)) + smooth(5 + w, 5.4 + w, o.e), look: o => (o.e < 0 ? sees(o) : part(fresh, [0, 0, 0])(o))
+  });
+  return { old: bent ? old : null, fresh, off: bent ? OFF : START, home: HOME, people: [mate(-1), mate(1), bring] };
+}
+
+const made = new Map<string, Job>();
+/** Worked out once for each way it can go. */
+function wingOf(p: Plan, k: 'front' | 'rear'): Job | null {
+  if (p[k] === 'fine') return null;
+  const bent = p[k] === 'bent';
+  const mending = k === 'front' ? mendsFront(p) : 0;
+  const id = `${k}${bent}${mending}`;
+  if (!made.has(id)) made.set(id, k === 'front' ? noseJob(bent, mending) : tailJob(bent));
+  return made.get(id)!;
+}
+
+// ---- wheels --------------------------------------------------------------------
 
 /** Each corner is a beat behind the one before. */
-export const LAG = 0.04;
+const LAG = 0.04;
 /** The car's own wheel is off it between these, and it is the crew's wheels that are drawn. */
 export const OFF = 1.14;
 export const ON = 2.12;
-export const wheelOff = (e: number, corner: number): boolean => e - corner * LAG > OFF && e - corner * LAG < ON;
+/** A wheel hangs by this much of what the car is raised. */
+export const DROOP = 0.25;
+
+/**
+ * The time at a corner, twice: for what comes off, and for what goes on. Both run with
+ * the clock but for the wait until the car is up, and until what is broken there is mended.
+ */
+export function clocks(o: Stop, w: number): [number, number] {
+  const e = o.e - w * LAG;
+  const off = Math.max(Math.min(e, 1.12), e - (w < 2 && o.plan.front === 'bent' ? WAIT : 0));
+  return [off, Math.max(Math.min(off, 1.4), off - MENDING[o.plan.wheels[w]])];
+}
+/** When a corner is `p` seconds into its change. */
+const reaches = (o: Stop, w: number, p: number): number => p + w * LAG + (w < 2 && o.plan.front === 'bent' ? WAIT : 0) + MENDING[o.plan.wheels[w]];
 
 /** From the middle of the gun to the end of its socket, and to the butt. */
 export const GUN = { nose: 0.29, tail: 0.165, r: 0.07 };
 /** How far out from the middle of the wheel its nut is, for a front and a rear. */
 const NUT = { front: 0.135, rear: 0.17 };
 
-/** As far as a hand gets from its owner's middle, leaning over. */
-export const REACH = 0.82;
-
-export interface Post {
-  x: number;
-  z: number;
-  /** Turned from facing the car, towards its near end. */
-  turn: number;
-  hip: number;
-  lean: number;
-  /** Their hands, the one nearer the end of the car first, or null when they have nothing to do. */
-  hands: [P3, P3] | null;
-}
-
+/** Somebody at a corner. Places are measured from the hub: `x` towards the near end of the car, where the gunner kneels, `y` up from the ground, `z` out from the car. */
+interface Post { x: number; z: number; turn: number; hip: number; hands: [P3, P3] | null }
 export interface Corner {
-  old: { at: P3; tip: number } | null;
+  old: P3 | null;
   fresh: { at: P3; turn: number } | null;
   gun: { at: P3; turn: number };
   gunner: Post;
@@ -52,55 +611,581 @@ export interface Corner {
   fitter: Post;
 }
 
-/** `e` seconds into a stop, at the `corner`th wheel. `y` is the height of the hub, `r` and `half` the wheel's size, `close` how far in the crew may stand. */
-export function wheelwork(e: number, corner: number, rear: boolean, y: number, r: number, half: number, close: number): Corner {
-  const q = e - corner * LAG;
+/** `q` and `p` seconds into a change (`clocks`). `y` is the height of the hub, `r` and `half` the wheel's size. */
+export function wheelwork(q: number, p: number, state: State, rear: boolean, y: number, r: number, half: number): Corner {
+  const gone = state === 'gone';
   const nut = (rear ? NUT.rear : NUT.front) + GUN.nose;
-  const first = smooth(0.5, 0.66, q) - smooth(0.98, 1.1, q);
-  const again = smooth(2.16, 2.3, q) - smooth(2.82, 2.95, q);
-  const on = Math.max(first, again);
+  // On the nut from the moment they are there, until it is loose; and again as soon as there is a new wheel on.
+  const hit = Math.max(gone ? 0 : 1 - smooth(0.84, 1.14, q), smooth(2.04, 2.36, p) - smooth(2.8, 3.06, p));
   // Between the two it waits beside the wheel, not in front of it: a wheel has to come past.
-  const rest: P3 = [r + 0.3, y + 0.1, nut + 0.15];
+  const rest: P3 = [r + 0.23, y + 0.08, nut + 0.15];
   // Straight back off the nut before it goes to the side, and straight on to it.
-  const back = Math.min(1, on * 2);
-  const gunAt: P3 = [rest[0] * (1 - back), rest[1] + (y - rest[1]) * back, rest[2] - Math.max(0, on - 0.5) * 2 * 0.15];
-  if (on > 0.97) gunAt[1] += Math.sin(q * 190) * 0.004;
-  const done = q > 3;
-  const grip = (at: P3): [P3, P3] => [[at[0] + r + 0.05, at[1] + 0.04, at[2] + 0.03], [at[0] - r - 0.05, at[1] + 0.04, at[2] + 0.03]];
+  const back = Math.min(1, hit * 1.6);
+  const gunAt: P3 = [rest[0] * (1 - back), rest[1] + (y - rest[1]) * back, rest[2] - Math.max(0, hit - 0.625) * 0.4];
+  if ((q > 0.5 && q < 0.9) || (p > 2.36 && p < 2.8)) gunAt[1] += Math.sin(q * 190) * 0.004;
+  const onGun: [P3, P3] = [[gunAt[0] + 0.05, gunAt[1] - 0.12, gunAt[2] + 0.07], [gunAt[0] + 0.02, gunAt[1] + 0.05, gunAt[2] - 0.05]];
+  /** One hand on top of a wheel and one on the far side of it, or a hand on either side: the first goes round the tread from one to the other. */
+  const grip = (at: P3, sides: number): [P3, P3] => {
+    const h = 1.45 - 1.35 * sides;
+    return [[at[0] + (r + 0.05) * Math.cos(h), at[1] + (r + 0.05) * Math.sin(h), at[2] + 0.03], [at[0] - r - 0.05, at[1] + 0.04, at[2] + 0.03]];
+  };
 
-  // Off: straight out along the axle, back a pace with it, then over on to its face.
-  const out = smooth(OFF, 1.52, q);
-  const down = smooth(1.56, 2.0, q);
-  const away = 1.02 + half;
-  const lies: P3 = [0.1 * down, (y + 0.05 * out) * (1 - down) + (half + 0.01) * down + Math.sin(down * Math.PI) * 0.07, away * out + 0.42 * down];
-  const free = q > 2.15;
-  // A step ahead of the wheel, or it would be through their shins, but never further than their arms.
-  const backs = clamp(away * smooth(OFF - 0.05, 1.45, q), lies[2], lies[2] + 0.1) + half + 0.4;
+  // Off: straight out along the axle, back a pace with it, and down on its tread.
+  const out = smooth(OFF, 1.6, q);
+  const down = smooth(1.66, 2.04, q);
+  const away = 1.1 + half;
+  const lies: P3 = [0, (y + 0.05 * out) * (1 - down) + (r + 0.005) * down, away * out];
+  // They kneel beside it, clear of the gun, and get behind it as it comes: a step ahead of it, or it would be through their shins, but never further than their arms.
+  const behind = smooth(1.16, 1.56, q);
+  const backs = away * smooth(OFF - 0.05, 1.58, q) + half + 0.36 + 0.04 * behind;
 
-  // On: in from the side while the old one is going down, square to the axle, and home along it.
-  const across = smooth(1.42, 1.8, q);
-  const home = smooth(1.8, ON, q);
-  const start: P3 = [-(2 * r + 0.2), Math.max(r + 0.03, y - 0.02), half + 0.46];
-  const ready: P3 = [0, y, half + 0.3];
+  // On: in from the side as the old one goes, square to the axle, and home along it.
+  const across = smooth(1.42, 1.8, p);
+  const home = smooth(1.8, ON, p);
+  const start: P3 = [-(2 * r + 0.2), Math.max(r + 0.03, y - 0.02), half + 0.6 - 0.16 * smooth(1.2, 1.42, q)];
+  const ready: P3 = [0, y, half + 0.24];
   const brings = mix(mix(start, ready, across), [0, y, 0], home);
-  const letGo = q > 2.42;
+  const letsGo = smooth(2.42, 2.8, p);
+
+  // What there is to mend is behind where the wheel sits, and whoever has the gun puts it aside and goes in there.
+  const mends = state === 'fine' ? 0 : (gone ? smooth(0.2, 0.5, q) : smooth(1.3, 1.6, q)) * (1 - smooth(1.4, 1.7, p));
+  const hub = (x: number, k: number): P3 => [x + Math.sin(q * 7 + k) * 0.03, y + 0.05 + Math.cos(q * 5.2 + k) * 0.03, half * 0.3];
 
   return {
-    old: q > OFF ? { at: lies, tip: down } : null,
-    fresh: q < ON ? { at: brings, turn: 0.3 * (1 - across) } : null,
+    old: q > OFF && !gone ? lies : null,
+    fresh: p < ON ? { at: brings, turn: 0.3 * (1 - across) } : null,
     gun: { at: gunAt, turn: 0.55 * (1 - back) },
     gunner: {
-      x: r + 0.33, z: 0.62 + 0.55 * (1 - close), turn: -0.62, hip: done ? 0.9 : 0.5, lean: done ? 0.03 : 0.2 + on * 0.24,
-      hands: [[gunAt[0] + 0.05, gunAt[1] - 0.12, gunAt[2] + 0.07], [gunAt[0] - 0.02, gunAt[1] + 0.05, gunAt[2] - 0.05]]
+      x: r + 0.27 - 0.08 * mends, z: 0.6 - 0.06 * mends, turn: -0.95, hip: 0.5,
+      hands: mends ? [mix(onGun[0], hub(0.13, 0), mends), mix(onGun[1], hub(0.02, 2), mends)] : onGun
     },
-    puller: {
-      x: lies[0] - (free ? 0.35 : 0), z: backs + (q < OFF ? 0.7 * (1 - close) : 0), turn: 0,
-      hip: free ? 0.92 : down > 0.1 ? 0.62 : out > 0.8 ? 0.84 : 0.66, lean: free ? 0.04 : down > 0.1 ? 0.75 : out > 0.8 ? 0.2 : 0.42,
-      hands: free ? null : down > 0.5 ? [[lies[0] + r + 0.02, lies[1] + 0.04, lies[2] + 0.06], [lies[0] - r - 0.02, lies[1] + 0.04, lies[2] + 0.06]] : grip(q < OFF ? [0, y, half * 0.5] : lies)
-    },
+    puller: gone
+      ? { x: -0.28, z: 0.56, turn: 0.4, hip: 0.5, hands: [hub(-0.02, 4), hub(-0.15, 1)] }
+      : { x: -0.34 * (1 - behind), z: backs, turn: 0.4 * (1 - behind), hip: 0.55 + 0.2 * smooth(OFF, 1.55, q) - 0.2 * down, hands: grip(q < OFF ? [0, y, half * 0.5] : lies, behind) },
     fitter: {
-      x: letGo ? -0.8 : brings[0] - 0.18, z: Math.max(brings[2] + half + 0.3, 0.62) + (letGo ? 0.3 : 0) + 0.5 * (1 - close) * (letGo ? 1 : 0.3), turn: letGo ? 0 : -0.4,
-      hip: letGo ? 0.92 : 0.68, lean: letGo ? 0.04 : 0.42, hands: letGo ? null : grip(brings)
+      x: (brings[0] - 0.18 - 0.16 * across) * (1 - letsGo) - 0.8 * letsGo, z: Math.max(brings[2] + half + 0.27, 0.6) + 0.55 * letsGo, turn: 0.1 + 0.3 * across * (1 - letsGo),
+      hip: 0.6 + 0.32 * letsGo, hands: grip(brings, 0)
     }
   };
 }
+
+/** Something that is carried, stood or lying about: which way its face or its nose points, and how far it is tipped over on to that. `who` has it, and `rolled` is how far a wheel has gone along the ground, metres. */
+export interface Prop { at: P3; turn: number; tip: number; who: number; rolled?: number }
+/** What the car has not got, or the crew have in hand: null is nowhere to be seen, and left out is wherever it was last. */
+export interface Wheel { off: boolean; old?: Prop | null; fresh: Prop | null; gun: Prop }
+
+/** Which hand is not the one on the trigger: the one that is nearer the car when they kneel at it. */
+const freeHand = (w: number): 1 | -1 => (w === 0 || w === 3 ? 1 : -1);
+/** The gun by the handle, its nose down and across; and where the hands are on it. */
+const carriedGun = (m: Ask, w: number): Prop => ({ at: by(m, 0.34, -0.08 * freeHand(w), m.hip + 0.13), turn: m.a - 0.5 * freeHand(w), tip: 0.35, who: w * 3 });
+const gunHands = (m: Ask, free: 1 | -1): [P3, P3] => [by(m, 0.28, -0.12 * free, m.hip), by(m, 0.41, 0.0, m.hip + 0.1)];
+const LANE = (x = -14): P3 => [x, 1, -4.6];
+/** How far the car has got from where it stood, or has still to come to there. */
+const gone = (o: Stop): number => -o.togo - o.dx;
+/** Where that is, for whoever is watching it come or go. */
+const sees = (o: Stop): P3 => {
+  const x = clamp(gone(o), -90, 60);
+  return [x, 0.8, -4 * smooth(6, 16, Math.abs(x))];
+};
+
+/** The three at a wheel. */
+function corner(o: Stop, w: number): { asks: Ask[]; wheel: Wheel } {
+  const hub = HUBS[w];
+  const rear = w > 1;
+  const s = Math.sign(hub[2]);
+  /** Towards the ends of the car, which is where there is room beside a wheel. */
+  const out = rear ? -1 : 1;
+  const [r, half] = rear ? [0.335, 0.225] : [0.325, 0.16];
+  const state = o.plan.wheels[w];
+  const [q, p] = clocks(o, w);
+  const k = wheelwork(q, p, state, rear, hub[1] + lifted(o)[rear ? 1 : 0] * (1 - DROOP), r, half);
+  // A new wheel that has to wait for something is rolled a hand's breadth back and to again.
+  const lost = o.e - w * LAG - p;
+  const wait = w < 2 && o.plan.front === 'bent' ? WAIT : 0;
+  const rocks = (u: number, long: number): number => (u > 0 && u < long ? 0.05 * (1 - Math.cos((Math.PI * 2 * Math.round(long / 1.2) * u) / long)) : 0);
+  const rock = rocks(lost, wait) + rocks(lost - wait, MENDING[state]);
+  if (k.fresh && rock) for (const v of [k.fresh.at, ...(k.fitter.hands ?? [])]) v[0] -= rock;
+  k.fitter.x -= rock;
+  const lay = (v: P3): P3 => [hub[0] + out * v[0], v[1], hub[2] + s * v[2]];
+  const stands = (v: Post): Vec => [hub[0] + out * v.x, hub[2] + s * v.z];
+  const turned = (v: Post): number => s * (out * v.turn - TAU);
+  /** Which of a pair of hands is on their own left. */
+  const pair = s * out > 0 ? [1, 0] : [0, 1];
+  const mine = (side: 1 | -1): number => pair[side > 0 ? 0 : 1];
+  const base = w * 3;
+  const soon = 0.03 + w * 0.02;
+  const done = reaches(o, w, 3.05);
+  const clear = o.T - 1;
+  const busy = o.T - done > 1.9;
+
+  // The gun: on the nut or by the wheel, and carried by whoever has it before and after.
+  const aside: Vec = [hub[0] + out * (r + 0.36), s * AWAY];
+  const free = freeHand(w);
+  // Done: an arm in the air at one corner, a fist at the others, each in their own time.
+  const says = done + [0.04, 0.34, 0.52, 0.18][w];
+  const shows = w === 1 ? raise : (_: Stop, m: Me, side: 1 | -1): P3 => good(m, side);
+  const armed = (side: 1 | -1): Hands => {
+    const v = k.gunner.hands && lay(k.gunner.hands[side === free ? 1 : 0]);
+    const [grip, nose] = [0, 1].map(h => (_: Stop, m: Ask): P3 => gunHands(m, free)[h]);
+    return side === free ? [[START, 0, nose], [soon, 0.4, v], ...when<P3 | null>(says > done + 0.1, [done, 0.3, nose]), [says, 0.42, (_, m) => shows(o, m, side)], [says + 0.72, 0.4, nose]] : [[START, 0, grip], [soon, 0.4, v], [done - 0.02, 0.36, grip]];
+  };
+  const gunner = play({
+    at: [[START, 0, aside], [soon, 0.36, stands(k.gunner)], ...when<Vec>(busy, [done + 0.7, 0.5, [hub[0] + out * (r + (rear || o.plan.front === 'fine' ? 0.5 : 0.36)), s * (rear ? 1.72 : 1.85)]]), [clear, 0.5, aside]],
+    a: [[START, 0, s * (out * -0.3 - TAU)], [soon, 0.3, turned(k.gunner)], [done + 0.75, 0.5, s < 0 ? to(-9, -4.6) : rear ? to(-2.6, 0) : to(2.2, 0)], [o.T + 0.15 + w * 0.13, 0.9, to(5 + 2 * w, 0)]],
+    hip: [[START, 0, [0.6]], [soon, 0.3, [k.gunner.hip]], [done - 0.05, 0.35, [0.92]], ...when<Vec>(busy && w > 0 && w < 3, [done + 1.1, 0.5, [0.6]], [o.T - 0.4, 0.6, [0.92]])],
+    left: armed(1), right: armed(-1), waits: o => smooth(done + 1.2, done + 1.6, o.e) - smooth(clear - 0.4, clear, o.e),
+    look: o.e < 0 ? sees(o) : o.e > done + 0.8 ? (s < 0 ? LANE() : [rear ? -2.2 : 2.2, 0.5, 0]) : null
+  })(o);
+  const idle = carriedGun(gunner, w);
+  const on = smooth(soon, soon + 0.4, o.e) - smooth(done - 0.02, done + 0.34, o.e);
+  const gun: Prop = { at: mix(idle.at, lay(k.gun.at), on), turn: idle.turn + round(-s * (TAU + out * k.gun.turn) - idle.turn) * on, tip: idle.tip * (1 - on), who: base };
+
+  // Whoever takes the old one: on the lane side it is stood on its tread and held, so that it cannot roll off; on the garage side it goes to the wall.
+  const gone = state === 'gone';
+  const walks = !gone && s > 0;
+  const past = o.e - q;
+  const helps = reaches(o, w, 1.4) - 0.45;
+  const waiting: Vec = [hub[0], s * AWAY];
+  const wall: Vec = [rear ? Math.max(-1.28, -3.75 - o.dx) : Math.min(1.17, 2.45 - o.dx), 2.76];
+  const laid = smooth(2.12, 2.46, q);
+  const [ahead, tall] = [half + 0.4 + 0.1 * laid, mix([0, (k.old?.[1] ?? 0) + 0.3 * smooth(1.6, 1.9, q), 0], [0, half + 0.01, 0], laid)[1]];
+  // Rolled out of the gunner's way, and to and fro under a hand while there is nothing else to do.
+  const idles = !walks && !gone;
+  const roll = idles ? -out * (0.17 * smooth(2.2, 2.9, p) + 0.07 * smooth(2.2, 2.9, q) * Math.sin(o.now * 1.6 + w)) : 0;
+  const rim = (side: 1 | -1) => (_: Stop, m: Me): P3 => by(m, ahead - 0.04 - 0.1 * laid, side * (r + 0.03), tall + 0.05);
+  const keeps = (side: 1 | -1): Hands => [
+    [START, 0, (_, m) => by(m, 0.42, 0.2 * side, 0.78)], [soon, 0.4, k.puller.hands && lay(k.puller.hands[mine(side)])],
+    ...when<P3 | null>(walks, [past + 1.6, 0.14, rim(side)], [past + 2.5, 0.25, null], [past + 3, 0.4, (rear ? FOLDED : HIPS)[side > 0 ? 0 : 1][2]]),
+    ...when<P3 | null>(gone, [helps, 0.25, null]),
+    ...when<P3 | null>(idles, [past + 2.05, 0.35, (_, m) => by(m, half + 0.36, 0.17 * side, 0.7)], ...when<P3 | null>(side === out, [past + 2.9, 0.4, (_, m) => knees(o, m, side)], [o.T + 0.4, 0.35, (_, m) => by(m, half + 0.36, 0.17 * side, 0.7)]))
+  ];
+  const puller = play({
+    at: [[START, 0, waiting], [soon + 0.02, 0.38, [stands(k.puller)[0] + roll, stands(k.puller)[1]]], ...when<Vec>(walks, [past + 1.6, 0.6, wall]), ...when<Vec>(gone, [helps, 0.42, waiting])],
+    a: [[START, 0, -s * TAU], ...when<number>(walks, [past + 1.6, 0.56, rear ? 0 : -Math.PI], [past + 2.7, 0.5, to(rear ? -2 : 2, 0)])],
+    hip: [[START, 0, [0.66]], [soon, 0.34, [walks ? 0.55 + 0.33 * smooth(OFF, 1.7, q) : k.puller.hip]], ...when<Vec>(walks, [past + 2.08, 0.36, [0.5]], [past + 2.5, 0.36, [0.92]]), ...when<Vec>(gone, [helps, 0.4, [0.9]]), ...when<Vec>(idles, [past + 2.7, 0.5, [0.47 + 0.02 * Math.sin(o.now * 1.6 + w)]], [o.T + 0.45 + w * 0.12, 0.6, [0.86]])],
+    left: keeps(1), right: keeps(-1), waits: walks ? o => smooth(past + 2.9, past + 3.3, o.e) : gone ? o => smooth(helps + 0.4, helps + 0.8, o.e) : undefined,
+    look: o.e < 0 ? sees(o) : walks && q > 2.7 ? [rear ? -2 : 2, 0.4, 0] : idles && q > 2.3 ? (Math.sin(o.now * 0.9 + w) > 0 ? LANE() : Math.sin(o.now * 0.9 + w) > -0.8 ? [2.9, 1.3, -0.9] : null) : null
+  })(o);
+  let old: Prop | null = null;
+  if (k.old) {
+    old = { at: lay(k.old), turn: s * TAU, tip: 0, who: base + 1, rolled: roll };
+    old.at[0] += roll;
+    if (walks && q > 1.6) old = q < 2.5
+      ? { at: by(puller, ahead, 0, tall), turn: puller.a + Math.PI, tip: laid, who: base + 1 }
+      : { at: [wall[0] + (rear ? 1 : -1) * ahead, half + 0.01, wall[1]], turn: rear ? Math.PI : 0, tip: 1, who: -1 };
+  }
+
+  // And whoever brings the new one, who has it stood on the ground in front of them until the car is there.
+  const waits = 1 - smooth(soon, soon + 0.36, o.e);
+  const back = s * waits * (AWAY - Math.abs(hub[2]) - k.fitter.z);
+  const down = k.fresh ? waits * (k.fresh.at[1] - r - 0.003) : 0;
+  const empty = reaches(o, w, 2.75);
+  const spare: Vec = [hub[0] - out * 1, s * AWAY];
+  const task = !busy ? 'watch' : w === 2 && o.plan.engine && o.plan.rear !== 'fine' ? 'engine' : (['mirror', 'tyre', 'tyre', 'watch'] as const)[w];
+  const [post, facing, hand]: [Vec, At<number>, (h: 0 | 1) => At<P3 | null>] = {
+    // Wipes the one the driver needs to see who is coming; has a last look at the tyre; stands by.
+    mirror: [[0.72, -1.02], to(0.42, -0.56), (h: 0 | 1) => (h ? wipe(o, [0.42, 0.66, -0.56], 0.035) : null)],
+    tyre: [[hub[0] - out * 0.2, hub[2] + s * 0.74], to(hub[0], hub[2]), (h: 0 | 1) => (_: Stop, m: Me): P3 => by(m, 0.36, 0.12 - 0.24 * h, 0.62 + (h ? 0 : Math.sin(o.now * 5) * 0.03))],
+    engine: [[-0.32, -0.92], to(-0.36, 0), (h: 0 | 1) => (h ? twist(o, [-0.5, 0.8, -0.3]) : wipe(o, [-0.2, 0.79, -0.3], 0.03))],
+    watch: [spare, to(rear ? -1.8 : 1.6, 0), (h: 0 | 1) => (busy ? HIPS[h][2] : null)]
+  }[task] as [Vec, At<number>, (h: 0 | 1) => At<P3 | null>];
+  const brings = (side: 1 | -1): Hands => {
+    const v = k.fitter.hands && lay(k.fitter.hands[mine(side)]);
+    return [[START, 0, v && [v[0], v[1] - down, v[2] + back]], [reaches(o, w, 2.42), 0.3, null], [empty + 0.45, 0.4, hand(side > 0 ? 0 : 1)], [clear - 0.05, 0.25, null]];
+  };
+  const fitter = play({
+    at: [[START, 0, [stands(k.fitter)[0], stands(k.fitter)[1] + back]], [empty + 0.1, 0.5, post], [clear + 0.04, 0.5, spare]],
+    a: [[START, 0, turned(k.fitter)], [empty + 0.1, 0.4, facing]],
+    hip: [[START, 0, [k.fitter.hip]], ...when<Vec>(task === 'tyre', [empty + 0.35, 0.4, [0.56]], [clear - 0.12, 0.3, [0.92]])],
+    left: brings(1), right: brings(-1), wide: true, waits: task === 'watch' ? o => smooth(empty + 0.6, empty + 1, o.e) : undefined,
+    look: o.e < 0 ? sees(o) : p > 2.8 && task === 'watch' ? [rear ? -2.1 : 2.1, 0.5, 0] : null
+  })(o);
+  const at = k.fresh && lay(k.fresh.at);
+  return {
+    asks: [gunner, puller, fitter],
+    wheel: { off: (q > OFF || gone) && p < ON, old, fresh: at && { at: [at[0], at[1] - down, at[2] + back], turn: s * (TAU + out * k.fresh!.turn), tip: 0, who: base + 2 }, gun }
+  };
+}
+
+// ---- everybody else ------------------------------------------------------------
+
+/** How many there are, and who is what: three to a corner, and then these. */
+export const CREW = 22;
+const [FRONT_JACK, REAR_JACK, BOARD, VISOR, STEADY, FIRE] = [12, 13, 14, 15, 16, 17];
+/** Who does the wings: at the lane end of it, at the garage end, with the new one, and with the old one. */
+const NOSE_MEN = [18, VISOR, 20, FIRE];
+const TAIL_MEN = [STEADY, 19, 21];
+
+/** A trolley jack: its foot at `at`, its lever running out along `turn` and up at `tip`. */
+export const JACK = { pivot: [0.2, 0.17], saddle: 0.33, long: 1.06, bend: 0.35, top: 0.045, horn: 0.17 } as const;
+/** Where the end of its lever is. */
+export const lever = (j: Prop, side = 0): P3 => {
+  const h = j.tip + JACK.bend;
+  return by({ x: j.at[0], z: j.at[2], a: j.turn }, JACK.pivot[0] + Math.cos(h) * JACK.long, side, JACK.pivot[1] + Math.sin(h) * JACK.long);
+};
+/** What of the car it takes hold of: how far along, and how high. */
+const HOLD = [[2.2, 0.085, 0.12], [-2.28, 0.25, 0.25]];
+
+function jackman(o: Stop, k: 0 | 1): { ask: Ask; jack: Prop } {
+  const dir = k ? -1 : 1;
+  const [up, down] = jacked(o, k);
+  const front = k ? 'fine' : o.plan.front;
+  const under = HOLD[k][0] + dir * 0.13;
+  const bent = front === 'bent';
+  const aside: Vec = front === 'fine' ? [dir * 2.95, 1.36] : [4.2, -1.5];
+  const [x, z] = go(o, front === 'fine'
+    ? [[START, 0, [dir * 2.8, 1.32]], [0, 0.48, [under, 0]], [down + 0.14, 0.58, aside]]
+    // Out straight ahead from under the new wing, and to the side only then.
+    : [[START, 0, [bent ? 3.9 : 2.95, bent ? -1.45 : -1.36]], ...when<Vec>(bent, [0.6, 0.6, [3.9, -0.95]]), [bent ? 1.38 : 0, bent ? 0.6 : 0.48, [under, 0]], [down + 0.18, 0.66, [4.2, 0]], [down + 1.1, 0.6, aside]]);
+  // The saddle comes up to the car, takes it, and is let down from under it again.
+  const [, low, bare] = HOLD[k];
+  const top = JACK.pivot[1] + JACK.top + (k ? JACK.horn : 0);
+  const reach = (y: number): number => Math.asin(clamp((top - y) / JACK.saddle, -1, 1));
+  const rest = front === 'fine' || o.e < up ? 0.52 : 0.36 + 0.16 * smooth(o.T + 0.5, o.T + 1.2, o.e);
+  const on = smooth(up - 0.14, up, o.e) - smooth(down + 0.15, down + 0.3, o.e);
+  const tip = rest + (reach((front === 'fine' ? low : bare) + rise(o, HOLD[k][0])) - rest) * on;
+  const jack: Prop = { at: [x, 0, z], turn: k ? Math.PI : 0, tip, who: k ? REAR_JACK : FRONT_JACK };
+  const end = lever(jack);
+  // His whole weight on it until the car is up; then on his feet with a hand on the bar, looking past the end of the car to one wheel and the other; and down to it again before it is let go.
+  const pull = smooth(up - 0.2, up + 0.16, o.e) - smooth(up + 0.34, up + 0.7, o.e) + smooth(down - 0.55, down - 0.2, o.e) - smooth(down + 0.1, down + 0.42, o.e);
+  const eased = smooth(up + 0.4, up + 0.75, o.e) - smooth(down - 0.62, down - 0.3, o.e);
+  const past = Math.tanh(1.7 * Math.sin((o.e - up) * 1.6 + k)) * eased;
+  const ask: Ask = {
+    x: end[0] + dir * (0.4 - 0.14 * pull), z: z + 0.15 * past, a: k ? 0 : Math.PI, hip: 0.92 - 0.26 * pull, lean: 0, left: null, right: null, wide: true,
+    look: o.e < 0 || o.e > o.T ? sees(o) : eased > 0.5 ? [HUBS[k * 2][0], 0.5, past > 0 ? 0.95 : -0.95] : [HOLD[k][0], 0.3, 0]
+  };
+  shifts(ask, o, smooth(down + 1.6, down + 2, o.e));
+  [ask.left, ask.right] = [lever(jack, -0.17), lever(jack, 0.17)];
+  // The hand on the garage side is the one that is free, and goes to his knee.
+  const free = k ? 'right' : 'left';
+  if (eased > 0) ask[free] = mix(ask[free]!, by(ask, 0.24, k ? -0.19 : 0.19, ask.hip * 0.72), eased);
+  return { ask: stoop(ask), jack };
+}
+
+/** The lollipop: down in front of the driver until everybody is clear. He stands on the lane side, where he can see what is coming. */
+export interface Board { grip: P3; tip: P3; go: number; who: number }
+function lollipop(o: Stop): { ask: Ask; board: Board } {
+  const aside = o.plan.front !== 'fine';
+  // Never in the way of a car that has gone past its marks.
+  const x = (aside ? 3.8 : 2.9) + (o.e < 0 ? Math.max(0, gone(o)) : 0);
+  const m = { x: x + (aside ? 0.4 : 0.65), z: aside ? -2 : -1.95, a: aside ? 2.1 : 2.3, hip: 0.92 };
+  shifts(m, o);
+  const back = o.held || (o.e > o.T - 0.75 && o.e < o.T) || (o.e > 1 && Math.sin(o.now * 0.8) > 0.75);
+  const grip = by(m, 0.32, 0, 1.12);
+  // Down over the nose, up and leaning out over it, and upright again once it has gone.
+  const up = smooth(o.T + 1.4, o.T + 2.2, o.e);
+  const tip = mix([x, 1.08, aside ? -1.05 : -0.6], mix([x + 0.1, 2.75, -1.75], [grip[0], 2.75, grip[2]], up), o.go);
+  return { ask: stoop({ ...m, lean: 0, wide: true, left: grip, right: mix(grip, tip, 0.22), look: o.e > o.T ? sees(o) : back ? LANE() : o.e < 0 ? sees(o) : [1.5, 0.5, -0.4] }), board: { grip, tip, go: o.go, who: BOARD } };
+}
+
+/** With nothing broken in front one cleans the driver's visor; with nothing broken behind one keeps the car steady on its jacks, or sees to the engine. */
+const LEAVE = (o: Stop): number => o.T - 1.02;
+const others: Record<number, Player> = {
+  [VISOR]: o => play({
+    at: [[START, 0, [-0.03, 2.5]], [0.02, 0.44, [-0.03, 1.25]], [0.3, 0.4, [0.24, 0.9]], [LEAVE(o) - 0.3, 0.4, [-0.03, 1.25]], [LEAVE(o), 0.5, [-0.03, 2.45]]],
+    a: [[START, 0, -TAU], [0.25, 0.4, to(0.16, 0)], [LEAVE(o), 0.4, -TAU]],
+    hip: [[START, 0, [0.9]]],
+    left: [KNEES[0], [0.05, 0.2, null], [0.42, 0.46, wipe(o, [0.11, 0.85, 0.08], 0.035)], [LEAVE(o) - 0.35, 0.25, null]],
+    right: [KNEES[1], [0.05, 0.2, null], [0.42, 0.46, [0.47, 0.72, 0.52]], [LEAVE(o) - 0.35, 0.25, null]],
+    look: o.e < 0 ? sees(o) : null
+  })(o),
+  [STEADY]: o => play({
+    at: [[START, 0, [-0.03, -2.5]], ...when<Vec>(o.plan.engine, [0.08, 0.5, [-0.04, -1.45]]), [o.plan.engine ? 0.5 : 0.08, 0.5, o.plan.engine ? [-0.32, -0.92] : [-0.05, -1.12]], [LEAVE(o), 0.55, [-0.03, -2.5]]],
+    a: [[START, 0, TAU], ...when<number>(o.plan.engine, [0.1, 0.4, to(-0.36, 0)])],
+    hip: [[START, 0, [0.92]], ...when<Vec>(!o.plan.engine, [0.1, 0.4, [0.8]], [LEAVE(o), 0.4, [0.92]])],
+    waits: o => (o.plan.engine ? 0 : smooth(0.7, 1.2, o.e) - smooth(LEAVE(o) - 0.4, LEAVE(o), o.e)),
+    left: [[o.plan.engine ? 0.8 : 0.34, 0.35, o.plan.engine ? wipe(o, [-0.2, 0.79, -0.3], 0.03) : [0.16, 0.5 + rise(o, 0), -0.67]], [LEAVE(o) - 0.1, 0.25, null]],
+    right: [[o.plan.engine ? 0.8 : 0.34, 0.35, o.plan.engine ? twist(o, [-0.5, 0.8, -0.3]) : [-0.24, 0.5 + rise(o, 0), -0.67]], [LEAVE(o) - 0.1, 0.25, null]],
+    look: o.e < 0 ? sees(o) : o.plan.engine ? null : [Math.sin(o.now * 0.6) > 0 ? 1.4 : -1.5, 0.5, -0.8]
+  })(o)
+};
+
+/** Where they stand between stops, and how: by the wall, clear of what is kept there and of the wings that are left there. */
+const HOME: readonly (readonly [number, number, number?])[] = [
+  [2.3, 2.05], [1.8, 2.5], [0.45, 2.2], [2.95, 1.95], [1.17, 2.95], [1.05, 2.05],
+  [-2.2, 2.05], [-1.75, 2.5], [-0.5, 2.2], [-3.45, 2.35], [-1.28, 2.95], [-1.1, 2.05],
+  [4.95, 1.35], [-4.95, 1.35], [3.7, 2.05], [0.05, 2.6], [-2.85, 1.95], [-0.05, 3.2],
+  [5.15, 2.2], [-4.2, 2.4], [5.9, 2.2], [-4.9, 2.25]
+];
+/** What each of them does with their hands when there is nothing in them. */
+const stance = (i: number, o: Stop, p: Ask): (P3 | null)[] => [FOLDED, null, HIPS, null, FOLDED, HIPS][i % 6]?.map(h => now(h[2], o, p)) ?? [null, null];
+/** Whoever has nothing to do stands like somebody, and not like the one beside them. */
+function idles(i: number, x: number, z: number, o: Stop): Ask {
+  const p: Ask = { x, z, a: -TAU + Math.sin(i * 2.4) * 0.35, hip: 0.92, lean: 0, left: null, right: null, look: null };
+  shifts(p, o);
+  [p.left, p.right] = stance(i, o, p);
+  return stoop(p, 0.03);
+}
+
+export interface Scene {
+  asks: Ask[];
+  lift: [number, number];
+  wheels: Wheel[];
+  jacks: Prop[];
+  board: Board;
+  /** The bottle, which stands on the ground when its owner is needed. */
+  flask: Prop;
+  /** What the car has of it, and where the old one and the new one are when they are not on it. */
+  wings: Record<'nose' | 'tail', { car: State; old?: Piece | null; fresh: Piece | null; who: number }>;
+}
+
+/** The whole of it at one moment, in the car's own metres. */
+export function scene(o: Stop): Scene {
+  o.lift = undefined;
+  const lift = lifted(o);
+  const asks: Ask[] = [];
+  const wheels = HUBS.map((_, w) => {
+    const c = corner(o, w);
+    asks.push(...c.asks);
+    return c.wheel;
+  });
+  const [a, b] = [jackman(o, 0), jackman(o, 1)];
+  asks.push(a.ask, b.ask);
+  const { ask, board } = lollipop(o);
+  asks.push(ask);
+  const jobs = { nose: wingOf(o.plan, 'front'), tail: wingOf(o.plan, 'rear') };
+  const busy: Record<number, Player> = {};
+  jobs.nose?.people.forEach((p, k) => (busy[NOSE_MEN[k]] = p));
+  jobs.tail?.people.forEach((p, k) => (busy[TAIL_MEN[k]] = p));
+  for (let i = VISOR; i < CREW; i++) {
+    const p = busy[i] ?? others[i];
+    const [x, z] = HOME[i];
+    // With a car that has stopped short they keep their distance, all but whoever has the bottle.
+    const m = p ? p(o) : idles(i, i === FIRE ? x - o.dx : x, z - o.dz, o);
+    if (!p) m.look = sees(o);
+    asks.push(m);
+  }
+  const [fx, fz] = [HOME[FIRE][0] - o.dx + 0.3, HOME[FIRE][1] - o.dz - 0.12];
+  const wing = (k: 'nose' | 'tail', men: number[]): Scene['wings']['nose'] => {
+    const j = jobs[k];
+    if (!j) return { car: 'fine', old: null, fresh: null, who: -1 };
+    return { car: o.e >= j.home ? 'fine' : o.e < j.off ? 'bent' : 'gone', old: j.old && o.e >= j.off ? j.old(o) : null, fresh: o.e < j.home ? j.fresh(o) : null, who: men[2] };
+  };
+  after(o, asks);
+  return {
+    asks, lift, wheels, jacks: [a.jack, b.jack], board, flask: { at: [fx, 0, fz], turn: -TAU, tip: 0, who: -1 },
+    wings: { nose: wing('nose', NOSE_MEN), tail: wing('tail', TAIL_MEN) }
+  };
+}
+
+/** How long they watch it go before they walk back, seconds. */
+export const WATCH = 3.2;
+/** Before it is there and after it has gone. */
+function after(o: Stop, asks: Ask[]): void {
+  const since = o.e - o.T;
+  // When it has gone well there is a hand on the shoulder of whoever cleaned the visor.
+  const [friend, q] = [asks[5], asks[VISOR]];
+  const near = Math.abs(o.dx) < 0.8 && Math.hypot(q.x - friend.x, q.z - friend.z) < 0.85;
+  const pats = near ? smooth(0.6, 1.15, since) - smooth(2, 2.55, since) : 0;
+  asks.forEach((p, i) => {
+    p.holds = o.e < 0 || since > 0;
+    // Down and ready, never quite still, and lower as it comes.
+    if (o.e < 0) p.hip += 0.014 * Math.sin(o.now * 2.1 + i * 1.7) - 0.05 * smooth(28, 6, o.togo) * smooth(-0.1, -0.4, o.e);
+    if (since < 0) return;
+    // They watch it go, and whoever has nothing to hold turns round for it.
+    p.look = sees(o);
+    if (carries(i)) return;
+    const was = { ...p };
+    if (p !== friend || !near) p.a += round(Math.atan2(p.look[2] - p.z, p.look[0] - p.x) - p.a) * 0.8 * smooth(0.1 + (i % 4) * 0.12, 1.1 + (i % 3) * 0.2, since);
+    // A few of them clap a good stop, and then they stand easy, one like this and another like that.
+    const from = 0.6 + (i % 4) * 0.12;
+    const claps = i % 5 || Math.abs(o.dx) > 0.8 ? 0 : smooth(from, from + 0.35, since) - smooth(from + 1.3, from + 1.7, since);
+    const easy = smooth(1.5 + (i % 4) * 0.2, 2 + (i % 4) * 0.2, since);
+    [p.left, p.right] = ([1, -1] as const).map((s, h) => {
+      const [v, to] = [h ? was.right : was.left, stance(i, o, p)[h]];
+      const held = v && along(was, p, v);
+      const rests = easy >= 1 ? to : easy > 0 && (held || to) ? mix(held ?? hangs(p, s), to ?? hangs(p, s), easy) : held;
+      return claps > 0 ? mix(rests ?? hangs(p, s), clap(o, p, s), claps) : rests;
+    });
+  });
+  // One on either side waves on a driver who does not go.
+  const waves = since < 0 ? 0 : smooth(0.7, 1.1, o.stands ?? 0) * (1 - smooth(0.4, 2, gone(o)));
+  if (waves > 0) for (const p of [asks[2], q]) {
+    const h = p.z > 0 ? 'right' : 'left';
+    const u = o.now * 7;
+    p[h] = mix(p[h] ?? hangs(p, p.z > 0 ? -1 : 1), [p.x + 0.22 + 0.24 * Math.sin(u), 1.36 + 0.1 * Math.cos(u), p.z - Math.sign(p.z) * 0.36], waves);
+  }
+  if (pats <= 0) return;
+  friend.a += round(Math.atan2(q.z - friend.z, q.x - friend.x) - 0.3 - friend.a) * pats;
+  if (pats > 0.4) friend.look = [q.x, 1.5, q.z];
+  friend.left = mix(hangs(friend, 1), mix([q.x, 1.41 + 0.05 * Math.abs(Math.sin(o.now * 7)), q.z], [friend.x, 1.41, friend.z], 0.22), pats);
+  friend.right = null;
+}
+/** Those who have a gun, an old wheel, a jack or the board to mind when the car has gone. */
+const carries = (i: number): boolean => (i < 12 ? !(i % 3) || i === 1 || i === 7 : i <= BOARD);
+
+/** Between stops: everybody by the garage, with what they carry. `kept` where the ones on the lane side still have the old wheels. */
+export function resting(now: number, kept: readonly boolean[]): Scene {
+  const o: Stop = { e: START, T: 0, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now };
+  const asks = HOME.map(([x, z], i) => ({ ...idles(i, x, z, o), holds: true, pace: 1.6 + (i % 4) * 0.12 }));
+  const wheels = HUBS.map((_, w): Wheel => {
+    const [g, p] = [asks[w * 3], asks[w * 3 + 1]];
+    const hands = gunHands(g, freeHand(w));
+    [g.left, g.right] = freeHand(w) > 0 ? [hands[1], hands[0]] : hands;
+    const [r, half] = w > 1 ? [0.335, 0.225] : [0.325, 0.16];
+    if (kept[w]) {
+      Object.assign(p, { hip: 0.86, left: by(p, half + 0.36, 0.17, 0.7), right: by(p, half + 0.36, -0.17, 0.7) });
+      stoop(p);
+    }
+    return { off: false, old: kept[w] ? { at: by(p, half + 0.4, 0, r + 0.003), turn: p.a + Math.PI, tip: 0, who: w * 3 + 1 } : undefined, fresh: null, gun: carriedGun(stoop(g), w) };
+  });
+  const jacks = [FRONT_JACK, REAR_JACK].map((who, k): Prop => {
+    const p = asks[who];
+    const dir = k ? -1 : 1;
+    p.a = k ? 0 : Math.PI;
+    const jack: Prop = { at: [p.x - dir * (0.4 + JACK.pivot[0] + Math.cos(0.52 + JACK.bend) * JACK.long), 0, p.z], turn: k ? Math.PI : 0, tip: 0.52, who };
+    [p.left, p.right] = [lever(jack, -0.17), lever(jack, 0.17)];
+    stoop(p);
+    return jack;
+  });
+  const b = asks[BOARD];
+  const grip = by(b, 0.32, 0, 1.12);
+  [b.left, b.right] = [grip, [grip[0], 1.48, grip[2]]];
+  stoop(b);
+  return {
+    asks, lift: [0, 0], wheels, jacks, board: { grip, tip: [grip[0], 2.75, grip[2]], go: 1, who: BOARD }, flask: { at: [HOME[FIRE][0] + 0.3, 0, HOME[FIRE][1] - 0.12], turn: -TAU, tip: 0, who: -1 },
+    wings: { nose: { car: 'fine', fresh: null, who: -1 }, tail: { car: 'fine', fresh: null, who: -1 } }
+  };
+}
+
+// ---- getting there -------------------------------------------------------------
+
+/** How fast they run, and how fast a hand moves. */
+export const RUN = 4.8;
+const HAND = 3.6;
+/** Somebody as they are drawn, which is as they are asked for, or on their way there. */
+export interface Man extends Ask {
+  stride: number;
+  pace: number;
+  /** What they were asked last, and how fast they are making up what they are short of it. */
+  last: Me | null;
+  chase: number;
+}
+export const stand = (i: number): Man => ({ x: HOME[i][0], z: HOME[i][1], a: -TAU, hip: 0.92, lean: 0, left: null, right: null, look: null, stride: i * 1.7, pace: 0, last: null, chase: 0 });
+/** From where somebody was asked to be to where they are: whatever is in their hands comes along. */
+export function along(a: Me, m: Me, p: P3): P3 {
+  const [c, s] = [Math.cos(m.a - a.a), Math.sin(m.a - a.a)];
+  const [x, z] = [p[0] - a.x, p[2] - a.z];
+  return [m.x + x * c - z * s, p[1], m.z + x * s + z * c];
+}
+
+/** How far they go along with a car that stops off its marks, before it has. */
+const NEARLY = 0.95;
+/**
+ * A car on its last metres: where it will come to rest is seen before it has, and whoever waits beside it steps along.
+ * It is at `x` and `z` from its marks, does `v` metres a second, and loses `slows` of that every second.
+ */
+export function braces(o: Stop, x: number, z: number, v: number, slows: number, dt: number): void {
+  if (x < -6 || v > 5) return;
+  const rest = x + (v * v) / (2 * Math.max(slows, 3));
+  // Well short, and still rolling: that is somebody who will roll on.
+  const goes = rest < -1.3 && v > 1.5 ? 0 : clamp(rest, -NEARLY, NEARLY);
+  const step = (now: number, to: number): number => now + clamp(to - now, -0.6 * RUN * dt, 0.6 * RUN * dt);
+  [o.dx, o.dz] = [step(o.dx, goes), step(o.dz, clamp(z, -0.6, 0.6))];
+}
+
+/**
+ * How far from their places at the marks somebody has been sent, `late` seconds before the work can start: as far as they had
+ * gone along with it already, and the rest as soon as they set off, and then they run, whoever is in front first so that nobody
+ * runs into anybody. Near enough to the marks it is only a matter of kneeling down a little further along.
+ */
+export function moved(o: Stop, late: number, i: number, x: number): readonly [number, number] {
+  // The board is already ahead of a car that has gone past, and the bottle stays where it is.
+  if (!o.had || (i === BOARD && o.dx > 0) || (i === FIRE && o.plan.front !== 'bent')) return [o.dx, o.dz];
+  const [rx, rz] = [o.dx - o.had[0], o.dz - o.had[1]];
+  const run = Math.hypot(rx, rz) / RUN;
+  // The last of them gets there as the work starts, so that it never looks as if they were waiting for something.
+  const spread = Math.max(0.05, late * 0.92 - run - 0.35);
+  const k = late > 0 ? Number(o.e > -late * 0.92 + spread * clamp(0.5 - (Math.sign(rx) * x) / 9, 0, 1)) : smooth(0, Math.max(0.35, run * 1.6), o.e);
+  return [o.had[0] + rx * k, o.had[1] + rz * k];
+}
+
+/** So far out of its place, metres, and it is out of everybody's way. */
+const LEFT = 4.2;
+/** The clock once the board is up. It waits for the car: nobody walks across in front of one that has not gone, however long it stands there. */
+export function lets(o: Stop, dt: number): void {
+  o.go = 1;
+  if (gone(o) > LEFT || o.e > o.T) o.e = Math.max(o.e, o.T) + dt;
+  else [o.e, o.stands] = [o.T, (o.stands ?? 0) + (gone(o) < 0.3 ? dt : 0)];
+}
+
+/** One step of somebody towards what is asked of them: along with it as far as it moves by itself, and at a run for the rest. */
+export function follow(m: Man, ask: Ask, dt: number): void {
+  const was = m.last ?? m;
+  const [mx, mz] = [ask.x - was.x, ask.z - was.z];
+  const moved = Math.hypot(mx, mz);
+  const [x0, z0, a0] = [m.x, m.z, m.a];
+  if (moved <= RUN * 1.3 * dt) {
+    m.x += mx;
+    m.z += mz;
+  }
+  const [dx, dz] = [ask.x - m.x, ask.z - m.z];
+  const short = Math.hypot(dx, dz);
+  m.chase += (Math.min(ask.pace ?? RUN, short * 7) - m.chase) * Math.min(1, dt * 12);
+  if (short > 1e-5) {
+    const step = Math.min(short, Math.max(m.chase, 0.02) * dt);
+    m.x += (dx / short) * step;
+    m.z += (dz / short) * step;
+  }
+  m.last = { x: ask.x, z: ask.z, a: ask.a };
+  // Somebody with a way to go looks where they are going.
+  const runs = short > 0.6;
+  const turns = round(ask.a - was.a);
+  if (!runs && Math.abs(turns) < 9 * dt) m.a += turns;
+  const most = (ask.pace ? 3.5 : 9) * dt;
+  m.a += clamp(round((runs && !ask.wide ? Math.atan2(dz, dx) : ask.a) - m.a) * Math.min(1, dt * 11), -most, most);
+  const ease = Math.min(1, dt * 15);
+  m.hip += ((runs ? Math.max(0.88, ask.hip) : ask.hip) - m.hip) * ease;
+  m.lean += ((runs ? 0.12 : ask.lean) - m.lean) * ease;
+  const [vx, vz] = [(m.x - x0) / dt, (m.z - z0) / dt];
+  m.pace += (Math.hypot(vx, vz) - m.pace) * Math.min(1, dt * 16);
+  // Backwards is backwards.
+  m.stride += m.pace * dt * 3.4 * (vx * Math.cos(m.a) + vz * Math.sin(m.a) < -0.2 ? -1 : 1);
+  for (const [k, s] of [['left', 1], ['right', -1]] as const) {
+    const to = ask[k];
+    const rest = hangs(m, s);
+    const goal = to ? (ask.holds ? along(ask, m, to) : to) : rest;
+    // It comes along with whoever it belongs to, and does the rest itself.
+    const from = m[k] ? along({ x: x0, z: z0, a: a0 }, m, m[k]) : rest;
+    const d = far(from, goal);
+    if (!to && d < 0.06) m[k] = null;
+    // What they hold they have hold of, and only something quite new has to be reached for.
+    else if (to && ask.holds && d < 1.5 * HAND * dt) m[k] = goal;
+    else m[k] = mix(from, goal, d < 1e-6 ? 1 : Math.min(1, (HAND * dt) / d));
+  }
+  m.look = ask.look;
+  m.up = ask.up;
+}
+
+/** Everybody one step on, and whoever has a way to go round those who are in it. */
+export function walk(men: readonly Man[], asks: readonly Ask[], dt: number): void {
+  men.forEach((m, i) => {
+    const [x0, z0] = [m.x, m.z];
+    follow(m, asks[i], dt);
+    const [gx, gz] = [asks[i].x - m.x, asks[i].z - m.z];
+    const short = Math.hypot(gx, gz);
+    const goes = clamp((short - 0.25) * 2.5, 0, 1) * (asks[i].pace ?? RUN) * 2.5 * dt;
+    if (goes <= 0) return;
+    let [ox, oz, near] = [0, 0, ROOM];
+    for (const b of men) {
+      const [x, z] = [m.x - b.x, m.z - b.z];
+      const d = Math.hypot(x, z);
+      if (b === m || d > ROOM || d < 1e-3) continue;
+      // Away from them, and by on the same side as they do.
+      const k = (goes * (1 - d / ROOM)) / d;
+      near = Math.min(near, d);
+      ox += (x - z * 0.8) * k;
+      oz += (z + x * 0.8) * k;
+    }
+    // To one side, and back only from somebody they would walk into, or between two others they would stand there for good.
+    const back = Math.min(0, (ox * gx + oz * gz) / short / short) * smooth(0.34, 0.44, near);
+    const [x, z] = [m.x - x0 + ox - gx * back, m.z - z0 + oz - gz * back];
+    const most = Math.min(1, (RUN * dt) / Math.hypot(x, z));
+    [ox, oz] = [x0 + x * most - m.x, z0 + z * most - m.z];
+    m.x += ox;
+    m.z += oz;
+    for (const h of ['left', 'right'] as const) if (m[h]) m[h] = [m[h][0] + ox, m[h][1], m[h][2] + oz];
+  });
+}
+/** What two people need to get by one another. */
+const ROOM = 0.7;

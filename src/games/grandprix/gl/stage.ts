@@ -16,7 +16,7 @@ import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
 import { createPace, drawnSize, RUNGS } from '../frames';
 import { atBox, createPodium, type Podium } from './podium';
-import { boxAt, laneOffset, pitSide } from '../pits';
+import { boxAt, comingBy, laneOffset, pitSide } from '../pits';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
 import type { Track } from '../track';
@@ -296,6 +296,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
+      stage.world.pitExit(cars.some(c => !c.pit && comingBy(track!, c.place.s, c.place.d, c.vx)));
       stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot, Math.min(RUNGS[pace.rung].detail, detailFor(drawn * RUNGS[pace.rung].scale * 1.25)), drawn * RUNGS[pace.rung].scale);
       stage.fleet.views[player].head.visible = !rig.seated(me);
       stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me), there);

@@ -15,8 +15,14 @@ import { clamp } from '../engine/math';
 
 /** Metres between samples. */
 export const DS = 2;
+/** Metres past the start line at which the pit lane ends and the slip road out of it begins. */
+export const PITS_END = 112;
 /** Half a car's width, the margin kept from a wall. */
 export const CAR_HALF = 0.95;
+/** Grass between the start straight and the pit wall, metres: as little as there was, and a pit lane near enough to drive straight into. */
+export const PIT_VERGE = 3.4;
+/** Metres over which the road widens for a slip road `long` metres long, before it leaves and after it is back. */
+export const flare = (long: number): number => Math.min(45, long * 0.4);
 /** How far the stacked tyres stand out from the rail behind them. */
 export const BELT = 0.95;
 
@@ -273,11 +279,26 @@ export function buildTrack(id: CircuitId, wet = false): Track {
     for (let q = Math.floor(span * 0.75); q <= span + 16; q++) exit[wrap(c.from + q, n)] = 1;
   }
   // The pits have that side to themselves: no run-off pushes their wall out, and no gravel lies across the way in.
+  // Between the slip roads the wall is the pit wall, and stands close (`pits.ts`).
   const pits = def.pitsLeft ? [wantL, trapL] : [wantR, trapR];
-  for (let u = def.pit[0] - 12; u <= def.pit[2] + 12; u += DS) {
+  const [off, lane, on] = def.pit;
+  for (let u = off - flare(lane - off) - 12; u <= on + flare(on - PITS_END) + 12; u += DS) {
     const i = wrap(Math.round(u / DS), n);
-    pits[0][i] = Math.min(pits[0][i], half + def.verge);
+    pits[0][i] = Math.min(pits[0][i], half + (u > off + 25 && u < on - 25 ? Math.min(def.verge, PIT_VERGE) : def.verge));
     pits[1][i] = 0;
+  }
+  // Nor does a kerb, or the hatching between the roads would be drawn over it, and a car turning in would be shaken by it. A scrap of one left over goes too.
+  const lip = def.pitsLeft ? kerbL : kerbR;
+  for (const [a, b] of [[off - flare(lane - off), off + (lane - off) * 0.8], [PITS_END + (on - PITS_END) * 0.2, on + flare(on - PITS_END)]]) {
+    let [i, e] = [Math.floor(a / DS), Math.ceil(b / DS)];
+    const run = (from: number, step: number): number => {
+      let long = 0;
+      while (lip[wrap(from + step * long, n)] && long < 10) long++;
+      return long < 10 ? long : 0;
+    };
+    i -= run(i - 1, -1);
+    e += run(e + 1, 1);
+    for (; i <= e; i++) lip[wrap(i, n)] = 0;
   }
   const reach = (i: number, side: number, want: number): number => {
     if (spans && (onBridge(i, 34) || Math.abs(gapTo(i, spans.under, n)) * DS < 20)) return half + 1.4;

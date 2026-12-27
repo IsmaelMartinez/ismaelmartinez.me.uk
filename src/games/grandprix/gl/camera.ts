@@ -1,6 +1,9 @@
 /** Where the player watches from. */
 import * as THREE from 'three';
-import type { Racer } from '../race';
+import { smooth, workClock, type P3 } from '../change';
+import { boxAt, fromLine } from '../pits';
+import { HOME, type PitStop, type Racer } from '../race';
+import { TEAMS } from '../teams';
 import { DS, gapTo, groundY, type Track } from '../track';
 import { clamp } from '../../engine/math';
 
@@ -24,12 +27,61 @@ const MOUNTS: Record<View, Mount> = {
   cockpit: { back: 0.13, up: 0.815, look: 20, lookUp: -1.6, fov: [66, 78], lag: 0 }
 };
 
+/** What the views from behind the car open up to for its box, so that the crew and the board are in the picture. */
+const OPEN = { back: 7.5, up: 3.05, look: 7, lookUp: 0.55, fov: 50 };
+
+/**
+ * The pictures of a stop from outside the car, measured from the middle of it: ahead, up, and towards the garage. All of them
+ * are clear of the gantry and higher than anybody's head. A wing is seen from over the car itself, between the two air hoses:
+ * from beyond it there is nothing to see but the backs of those who are changing it. `by` is how far they drift over a whole stop,
+ * and `fov` what it narrows from and to.
+ */
+export interface Shot {
+  from: P3;
+  by: P3;
+  to: P3;
+  fov: [number, number];
+}
+export const SHOTS = {
+  wheels: { from: [4.0, 4.2, -4.0], by: [-1.8, 0.7, 0], to: [0.15, 0.4, 0.55], fov: [42, 42] },
+  nose: { from: [-0.3, 2.75, -0.7], by: [0, 0, 0], to: [2.4, 0.4, 0.15], fov: [54, 46] },
+  tail: { from: [0.5, 2.75, -0.7], by: [0, 0, 0], to: [-2.3, 0.65, 0.15], fov: [54, 46] }
+} satisfies Record<string, Shot>;
+type Take = keyof typeof SHOTS | 'own';
+
+/** Seconds of the wheels before a wing gets a picture of its own, and how long any of them has to be there to be read. */
+const WHEELS_DONE = 2.45;
+const READ = 1.32;
+/** Seconds before a wing is done that the new one is on its way to the car, that it is there, and that it is on. */
+const WING = { comes: 4, there: 2.9, on: 1.5 };
+/**
+ * What a stop is told in, and from how many seconds of the crew's work on. A wing that is changed is always seen being changed,
+ * whatever else takes longer: after the wheels, or both of them one after the other, and then the wheels are in the picture with them.
+ */
+function story(p: PitStop): [Take, number][] {
+  const from = Math.min(0.9, p.late + 0.3) - p.late;
+  const last = p.total - p.late - HOME - READ;
+  const wings = p.jobs.filter(j => j.part === 'frontWing' || j.part === 'rearWing');
+  const [a, b] = (wings.length ? wings : p.jobs.filter(j => j.part === 'engine')).map(j => ({ at: j.part === 'frontWing' ? 'nose' : 'tail', done: j.seconds }) as const);
+  if (!a) return [['wheels', from]];
+  if (b) return [[a.at, from], [b.at, Math.min(last, Math.max(b.done - WING.there, a.done - WING.on))]];
+  const at = Math.min(WHEELS_DONE, a.done - WING.comes, last);
+  return at - from < READ ? [[a.at, from]] : [['wheels', from], [a.at, at]];
+}
+/** What to show: the player's own view until the crew are at it, their work, and home in good time for the board. */
+export function takeOf(p: PitStop): Take {
+  if (p.left < HOME) return 'own';
+  return story(p).findLast(([, from]) => workClock(p) >= from)?.[0] ?? 'own';
+}
+
 /** Where in the opening shot the camera leaves the front row for the player. */
 const SPLIT = 0.42;
 
 export interface Rig {
   camera: THREE.PerspectiveCamera;
   view: View;
+  /** How far the jacks have the car off the ground, for whoever is sitting in it. */
+  lift: number;
   kick(force: number): void;
   /** Follow the car; `behind` looks over the shoulder. */
   follow(t: Track, c: Racer, dt: number, behind: boolean): void;
@@ -40,8 +92,8 @@ export interface Rig {
   tv(t: Track, c: Racer, dt: number): boolean;
   /** Before the start: down the middle of the grid, then round the player's car into the driving view. `u` runs 0 to 1; true on the cut. */
   intro(t: Track, c: Racer, u: number): boolean;
-  /** From the pit wall while the crew works. `u` runs 0 to 1 over the stop; true on the cut. */
-  box(c: Racer, u: number, pits: 1 | -1): boolean;
+  /** The stop: the crew's work from over the lane, between the player's own view of it coming and going. `u` runs 0 to 1 over it; true on a cut. */
+  box(c: Racer, u: number, pits: 1 | -1, t: Track, dt?: number): boolean;
   /** The slowing-down lap: just ahead of the car and low, where the driver can be seen. `u` seconds in; true on the cut. */
   salute(t: Track, c: Racer, u: number, dt: number): boolean;
   /** Slowly to and fro in front of a car standing at its box. */
@@ -80,7 +132,10 @@ export function createRig(): Rig {
   };
 
   let cutNow = false;
-  let boxed = false;
+  let take: Take = 'own';
+  /** How far the view has opened for the box, and how far it means to: the one follows the other, so that it neither starts nor stops with a jerk. */
+  let open = 0;
+  let opening = 0;
   let saluting = false;
   let side = 1;
 
@@ -88,6 +143,7 @@ export function createRig(): Rig {
     camera,
     leafy: () => false,
     view: 'chase',
+    lift: 0,
     kick(force) {
       shake = Math.min(1, shake + force);
     },
@@ -100,11 +156,14 @@ export function createRig(): Rig {
       fresh = true;
       spot.s = -1;
       last.u = 1;
+      open = opening = 0;
+      take = 'own';
       saluting = false;
     },
     follow(t, c, dt, behind) {
       const m = MOUNTS[rig.view];
-      boxed = saluting = false;
+      take = 'own';
+      saluting = false;
       clock += dt;
       const pace = clamp(c.vx / 90, 0, 1.1);
       const travel = c.a + (c.vx > 6 ? Math.atan2(c.vy, c.vx) : 0) * 0.55;
@@ -124,10 +183,23 @@ export function createRig(): Rig {
       sway += (clamp(c.ay * 0.0011, -0.05, 0.05) - sway) * (1 - Math.exp(-dt * 6));
       shake *= Math.exp(-dt * 5);
       fresh = false;
+      const p = c.pit;
+      // Open as the box comes near, and closed again well down the lane from it: the car goes away from whoever is watching, and
+      // draws out a metre on them before they come after it.
+      const past = p ? fromLine(t, c.place.s) - boxAt(TEAMS[c.entry.team].rank) : 0;
+      const gone = p?.phase === 'out' ? past - p.off : 0;
+      const near = p?.phase === 'stop' ? 1 : p?.phase === 'in' && c.boxing ? 1 - smooth(12, 60, -past) : p?.phase === 'out' ? 1 - smooth(8, 45, gone) : 0;
+      const slack = smooth(0, 3.5, gone) * (1 - smooth(12, 50, gone));
+      // From the seat the board goes up out of sight, unless the head goes with it.
+      const chin = m.lag || behind ? 0 : p?.phase === 'stop' ? 1 - smooth(0.2, 1.2, p.left) : p?.phase === 'out' ? 1 - smooth(2, 22, gone) : 0;
+      opening += (near - opening) * (1 - Math.exp(-dt * 5));
+      open += (opening - open) * (1 - Math.exp(-dt * 5));
+      const o = m.lag && !behind ? open : 0;
+      const to = (a: number, b: number): number => a + (b - a) * o;
 
       const a = heading + (behind ? Math.PI : 0);
       const lie = behind ? -slope : slope;
-      const back = m.lag ? m.back + squat : m.back;
+      const back = m.lag ? to(m.back + squat, OPEN.back) + slack : m.back;
       const fx = Math.cos(a);
       const fz = Math.sin(a);
       const buzz = pace ** 3 * 0.006 + (c.surface === 'kerb' ? 0.018 : c.surface === 'road' ? 0 : c.surface === 'paving' ? 0.008 : 0.04) * clamp(c.vx / 30, 0, 1) + shake * 0.12;
@@ -135,14 +207,15 @@ export function createRig(): Rig {
       const jy = Math.sin(clock * 93 + 1.7) * buzz;
       const px = c.x - fx * back - fz * jx;
       const pz = c.z - fz * back + fx * jx;
-      const py = c.y + m.up - lie * back + jy + (behind && !m.lag ? 0.25 : 0);
+      const py = c.y + to(m.up, OPEN.up) - lie * back + jy + (m.lag ? 0 : rig.lift + (behind ? 0.25 : 0));
       camera.position.set(px, py, pz);
-      at.set(c.x + fx * m.look, c.y + m.lookUp + lie * m.look + jy * 0.5, c.z + fz * m.look);
+      const look = to(m.look, OPEN.look);
+      at.set(c.x + fx * look, c.y + (m.lag ? 0 : rig.lift) + to(m.lookUp, OPEN.lookUp) + chin * look * 0.1 + lie * look + jy * 0.5, c.z + fz * look);
       up.set(fz * sway, 1, -fx * sway);
       camera.up.copy(up);
       camera.lookAt(at);
       // Held upright a phone sees so little to the sides that the car would run under the pedals.
-      lens(zoom * (m.lag && camera.aspect < 0.75 ? 1.28 : 1), m.lag ? 0.5 : 0.1);
+      lens(to(zoom, OPEN.fov) * (m.lag && camera.aspect < 0.75 ? 1.28 : 1), m.lag ? 0.5 : 0.1);
     },
     tv(t, c, dt) {
       clock += dt;
@@ -199,18 +272,26 @@ export function createRig(): Rig {
       lens(zoom, 1);
       return cut;
     },
-    box(c, u, pits) {
-      const cut = !boxed;
-      boxed = true;
-      // Back to the driving view afterwards without a swing.
+    box(c, u, pits, t, dt = 1 / 60) {
+      const was = take;
+      const now = c.pit ? takeOf(c.pit) : 'wheels';
+      if (now === 'own') rig.follow(t, c, dt, false);
+      take = now;
+      if (now === 'own') return was !== 'own';
+      // Home again without a swing, and still as open as it was left.
       fresh = true;
-      const ahead = 4.5 - 2.1 * u;
-      const side = -3.75 * pits;
+      open = opening = 1;
+      const shot = SHOTS[now];
+      const put = (v: THREE.Vector3, [ahead, high, over]: P3): THREE.Vector3 =>
+        v.set(c.x + Math.cos(c.a) * ahead - Math.sin(c.a) * over * pits, c.y + high, c.z + Math.sin(c.a) * ahead + Math.cos(c.a) * over * pits);
       camera.up.set(0, 1, 0);
-      camera.position.set(c.x + Math.cos(c.a) * ahead - Math.sin(c.a) * side, c.y + 2.55 + 0.2 * u, c.z + Math.sin(c.a) * ahead + Math.cos(c.a) * side);
-      camera.lookAt(at.set(c.x + Math.cos(c.a) * 0.1, c.y + 0.5, c.z + Math.sin(c.a) * 0.1));
-      lens(64, 0.3);
-      return cut;
+      put(camera.position, [shot.from[0] + shot.by[0] * u, shot.from[1] + shot.by[1] * u, shot.from[2] + shot.by[2] * u]);
+      camera.lookAt(put(at, shot.to));
+      // Lower in the picture, and the more so on a phone, where the card takes more of the top of it.
+      camera.rotateX(camera.aspect < 0.75 ? 0.16 : camera.aspect > 1.95 ? 0.1 : 0.05);
+      // As much of the car from side to side on a screen that is taller than it is wide, as far as that goes.
+      lens(clamp((Math.atan(0.5 / camera.aspect) * 360) / Math.PI, shot.fov[0] + (shot.fov[1] - shot.fov[0]) * u, 76), 0.3);
+      return was !== now;
     },
     salute(t, c, u, dt) {
       // Not `fresh`, which the cut itself sets again: every frame would be a cut.

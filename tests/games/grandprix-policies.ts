@@ -5,7 +5,7 @@
  */
 import { DS, gapTo, wrap } from '../../src/games/grandprix/track';
 import { lateralGrip, speedProfile, type DriveInput } from '../../src/games/grandprix/car';
-import type { Session } from '../../src/games/grandprix/race';
+import { approach, LAUNCH, revsOf, type Session } from '../../src/games/grandprix/race';
 import { fromLine, laneOf, lanePace, lanePath, pitSide } from '../../src/games/grandprix/pits';
 import { clamp } from '../../src/games/engine/math';
 
@@ -19,9 +19,15 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
   let steer = 0;
   let lane = 0;
   let lanes: Float32Array | null = null;
+  let foot = false;
   return s => {
     const t = s.track;
     const c = s.cars[s.player];
+    // Standing at the box: on and off the throttle, to have the revs in the band when the board goes up.
+    if (c.pit?.phase === 'stop') {
+      foot = revsOf(c) < LAUNCH[0] + (foot ? 0.28 : 0.12);
+      return { steer: 0, throttle: foot ? 1 : 0, brake: 0, boost: false };
+    }
     const look = clamp(c.vx * 0.5, 8, 44);
     const at = wrap(c.place.i + Math.round(look / DS), t.n);
     // Pull out behind a slower car, hold the lane beside it, and lift rather than hit it.
@@ -87,6 +93,14 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     }
     const over = c.vx > (c.pit ? lanePace(t, u) : dare(c.place.i)) * 1.02 || c.vx > follow;
     if (c.vx > follow + 2.5) brake = Math.max(brake, 0.7);
+    // To its marks by the same gauge a player has: on the brake when the needle is nearly home, and off it again if that was too soon.
+    const mark = approach(s);
+    if (mark && mark.togo < 34) {
+      foot = c.vx > 0.05 && mark.rest > (foot ? -0.45 : 0.12);
+      // Behind a team mate who is still in there, there is nothing to do but wait.
+      if (mark.by >= 0 && mark.togo < 1.5) return { steer, throttle: 0, brake: 1, boost: false };
+      return { steer, throttle: !foot && c.vx < 3 + mark.togo * 0.7 ? 1 : 0, brake: foot ? 1 : 0, boost: false };
+    }
     // Feet off everything while the car is sideways, as anyone would.
     const caught = Math.max(c.slide, c.spin) < 0.3 || c.vx < 9;
     return {

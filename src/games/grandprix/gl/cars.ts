@@ -8,8 +8,10 @@ import { paintLivery } from './livery';
 import { mirrorGlass, mirrorUv } from './mirror';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
+import { crumpled, DROOP, NOSE, TAIL, type P3, type State } from '../change';
 import { groundY, locate, sampleAt, type Place, type Track } from '../track';
-import { WHEELS, type Part } from '../damage';
+import { WHEELS, wingState, type Part } from '../damage';
+import { pitSide } from '../pits';
 import { clamp } from '../../engine/math';
 import { IDLE, REDLINE } from '../car';
 import { REFLECTED } from './shine';
@@ -233,8 +235,7 @@ function glazed<T extends THREE.Material>(m: T): T {
   return m;
 }
 
-/** How much of the way up the wheels hang back when the car is lifted off them. */
-export const DROOP = 0.25;
+const LEVEL: [number, number] = [0, 0];
 
 /** 0 is the car close to, 1 the light model, 2 that one with its corners run together. */
 type Lod = 0 | 1 | 2;
@@ -255,10 +256,12 @@ export interface CarView {
   roll: number;
   pitch: number;
   jolt: number;
-  /** Which wings are on: 1 the front, 2 the rear. */
+  /** Which wings are on: 1 the front, 2 the rear. And which of them are bent, which are drawn apart from the body, close to. */
   whole: number;
-  /** What the pit crew has done to it: raised it, taken wheels off, or a wing. */
-  work: { lift: number; off: boolean[]; nose: boolean; tail: boolean } | null;
+  hurt: number;
+  bent: Partial<Record<'nose' | 'tail', THREE.Group>>;
+  /** What the pit crew has done to it: how far each end is raised, front and rear, which wheels are off, and what it has of its wings. */
+  work: { lift: [number, number]; off: boolean[]; nose: State; tail: State } | null;
   /** The player's own hands follow the wheel; nobody else's can be seen to. */
   hands: ((steer: number, up?: number) => void) | null;
   skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim' | 'mine'; lod: Lod }[];
@@ -279,8 +282,8 @@ export interface Fleet {
   views: CarView[];
   /** Wheels for the crew to carry. */
   spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; letters: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material } };
-  /** A new nose or tail in car k's paint, placed as it is on the car. */
-  piece(name: 'nose' | 'tail', k: number): THREE.Group;
+  /** A nose or tail in car k's paint, placed as it is on the car: a new one, or one that has been hit. */
+  piece(name: 'nose' | 'tail', k: number, old?: boolean): THREE.Group;
   /** What is not on any car yet and may be before the end: wheels at speed, a wing off, a new one. Only to be made ready. */
   later(): THREE.Object3D[];
   /** `zoom` is the lens against a normal one: through a long lens a far car is a close one. */
@@ -515,7 +518,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (body.visible) THREE.Object3D.prototype.updateMatrixWorld.call(body, force);
     };
     group.add(root);
-    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0] };
+    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0] };
   });
 
   /** What every car has alike, in one draw for the field. */
@@ -610,8 +613,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     } else {
       const which = name === 'frontWing' ? 'nose' : 'tail';
       mid = name === 'frontWing' ? [2.05, 0.2, 0] : [-2.1, 0.8, 0];
-      const p = paintOf(which);
-      const q = trimOf(which);
+      const [p, q] = hit[which];
       if (p) o.push(mesh(p, paint));
       if (q) o.push(mesh(q, look));
       for (const m of o) m.position.set(-mid[0], -mid[1], -mid[2]);
@@ -637,6 +639,35 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     }
     return trims.get(name)!;
   };
+  /** The wings as they come out of an accident, paint and all the rest: one shape for the whole field. */
+  const crushed = (name: 'nose' | 'tail', g: THREE.BufferGeometry | null | undefined): THREE.BufferGeometry | null => {
+    if (!g) return null;
+    const b = g.clone();
+    const mid = name === 'nose' ? NOSE : TAIL;
+    const side = pitSide(t);
+    const from = b.getAttribute('position');
+    const at = new Float32Array(from.count * 3);
+    const c = b.getAttribute('color');
+    // As wide as it was: with three where the paint has four it would be another shader, compiled in the middle of a race.
+    const wide = c.itemSize;
+    const shade = new Float32Array(from.count * wide);
+    for (let k = 0; k < from.count; k++) {
+      const p: P3 = [from.getX(k) - mid[0], from.getY(k) - mid[1], (from.getZ(k) - mid[2]) * side];
+      const q = crumpled(name, p);
+      at.set([q[0] + mid[0], q[1] + mid[1], q[2] * side + mid[2]], k * 3);
+      // Scraped and blackened, more so towards the end that took it.
+      const far = clamp((-p[2] - 0.1) / (name === 'nose' ? 0.6 : 0.36), 0, 1);
+      const rub = 1 - far * (0.25 + 0.6 * Math.abs(Math.sin(p[0] * 31 + p[1] * 47 + p[2] * 23)));
+      shade.set([c.getX(k), c.getY(k), c.getZ(k)].map(v => v * rub), k * wide);
+      if (wide > 3) shade[k * wide + 3] = c.getW(k);
+    }
+    b.setAttribute('position', new THREE.BufferAttribute(at, 3));
+    b.setAttribute('color', new THREE.BufferAttribute(shade, wide));
+    b.deleteAttribute('normal');
+    b.computeVertexNormals();
+    return keep(b);
+  };
+  const hit = { nose: [crushed('nose', paintOf('nose')), crushed('nose', trimOf('nose'))], tail: [crushed('tail', paintOf('tail')), crushed('tail', trimOf('tail'))] };
   const tumble = (dt: number): void => {
     for (let k = loose.length - 1; k >= 0; k--) {
       const p = loose[k];
@@ -713,10 +744,9 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const NECK = new THREE.Vector3(-0.11, 0.62, 0);
   return {
     group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, look: keep(sidewallInk(mats, letters, rain, { value: 0 })) } },
-    piece(name, k) {
+    piece(name, k, old = false) {
       const g = new THREE.Group();
-      const p = paintOf(name);
-      const q = trimOf(name);
+      const [p, q] = old ? hit[name] : [paintOf(name), trimOf(name)];
       if (p) g.add(mesh(p, views[k].skins[0].mesh.material as THREE.Material));
       if (q) g.add(mesh(q, trimMat));
       return g;
@@ -727,9 +757,9 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       // Every distance at once: a car that loses a wing changes all of its bodies in the same frame.
       const skins = [...own, ...rival];
       return [
-        mesh(wheels.frontFast, trimMat), mesh(wheels.rearFast, trimMat), this.piece('nose', player), this.piece('tail', player),
-        // With one wing gone. Without either is rare enough to wait for.
-        ...[1, 2].flatMap(whole => skins.map(q => mesh(bodyOf(q.kind, whole, q.lod), q.mesh.material as THREE.Material)))
+        mesh(wheels.frontFast, trimMat), mesh(wheels.rearFast, trimMat), ...[false, true].flatMap(old => [this.piece('nose', player, old), this.piece('tail', player, old)]),
+        // With one wing gone or bent, and with both.
+        ...[0, 1, 2].flatMap(whole => skins.map(q => mesh(bodyOf(q.kind, whole, q.lod), q.mesh.material as THREE.Material)))
       ];
     },
     update(cars, dt, eye, zoom = 1) {
@@ -737,10 +767,16 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       cars.forEach((c, k) => {
         const v = views[k];
         const has = c.health.parts;
-        const whole = (has.frontWing && !v.work?.nose ? 1 : 0) + (has.rearWing && !v.work?.tail ? 2 : 0);
-        if (whole !== v.whole) {
-          v.whole = whole;
-          for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, whole, q.lod);
+        const work = v.work;
+        const wings = [work?.nose ?? wingState(has.frontWing), work?.tail ?? wingState(has.rearWing)];
+        const [whole, hurt] = [Number(wings[0] !== 'gone') + 2 * Number(wings[1] !== 'gone'), Number(wings[0] === 'bent') + 2 * Number(wings[1] === 'bent')];
+        if (whole !== v.whole || hurt !== v.hurt) {
+          [v.whole, v.hurt] = [whole, hurt];
+          for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, q.lod ? whole : whole & ~hurt, q.lod);
+          for (const [name, bit] of [['nose', 1], ['tail', 2]] as const) {
+            if (hurt & bit && !v.bent[name]) v.near.add((v.bent[name] = this.piece(name, k, true)));
+            if (v.bent[name]) v.bent[name].visible = Boolean(hurt & bit);
+          }
         }
         // A locked wheel stands still over the road and a spinning one runs ahead of it.
         const turnF = c.vx * (1 - clamp((c.lock - 0.62) * 4, 0, 1));
@@ -761,9 +797,12 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         r.crossVectors(f, u);
         basis.makeBasis(f, u, r);
         v.root.quaternion.setFromRotationMatrix(basis);
+        // One end may be on a jack and the other on the ground.
+        const [lf, lr] = work?.lift ?? LEVEL;
+        if (lf !== lr) v.root.rotateZ((lf - lr) / (FRONT.x - REAR.x));
         const rough = c.surface === 'road' ? 0.0015 : c.surface === 'paving' ? 0.004 : c.surface === 'kerb' ? 0.014 : 0.03;
         v.jolt += ((Math.random() - 0.5) * 2 * rough * clamp(c.vx / 40, 0, 1.4) - v.jolt) * Math.min(1, dt * 40);
-        v.root.position.set(c.x, c.y + v.jolt + (v.work?.lift ?? 0), c.z);
+        v.root.position.set(c.x, c.y + v.jolt + lf + ((lr - lf) * FRONT.x) / (FRONT.x - REAR.x), c.z);
         // On springs: it overshoots a little and settles, which is what a car with weight does.
         const spring = (at: number, to: number, k: 0 | 1): number => {
           for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 120) {
@@ -816,14 +855,14 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
             const front = o.name === 'front';
             const fast = v.spun[front ? 'front' : 'rear'].value > 0.5;
             if (close) w.geometry = front ? (fast ? wheels.frontFast : wheels.front) : fast ? wheels.rearFast : wheels.rear;
-            w.visible = has[o.userData.part as Part] > 0 && !v.work?.off[WHEELS.indexOf(o.userData.part)];
+            w.visible = work ? !work.off[WHEELS.indexOf(o.userData.part)] : has[o.userData.part as Part] > 0;
             // Into a slide the player's wheels point where the car is going, not where it is facing.
             if (front) o.rotation.y = k === player ? -clamp(c.wheel + c.steer * 0.13, -0.42, 0.42) : -c.steer * 0.16;
             const at = front ? v.spin : v.spinRear;
             w.rotation.z = w.rotation.y ? -at : at;
             // Each wheel finds its own bumps, and hangs a little when the crew lifts the car.
             const rest = o.name === 'front' ? FRONT.y : REAR.y;
-            o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) : 0) - (v.work?.lift ?? 0) * DROOP - o.position.y) * Math.min(1, dt * 30);
+            o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) : 0) - (front ? lf : lr) * DROOP - o.position.y) * Math.min(1, dt * 30);
           } else {
             o.quaternion.copy(lean);
             o.position.y = squash;

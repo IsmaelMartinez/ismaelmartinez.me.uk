@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHud } from '../../src/games/grandprix/hud';
 import { lapClock } from '../../src/games/grandprix/pace';
-import { createSession, LAUNCH, revsOf, sectorShares, specFor, tickSession, TRACE_STEP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { createSession, LAUNCH, revsOf, sectorShares, specFor, tickSession, timeGap, TRACE_STEP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { profileTime, speedProfile } from '../../src/games/grandprix/car';
 import { canClimb, canDrop, DEFENCE, entriesOf, honours, lifetime, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, type Career } from '../../src/games/grandprix/season';
 import { podiumCard, results } from '../../src/games/grandprix/screens';
@@ -182,7 +182,7 @@ describe('the rival on the screen', () => {
     hud.update(s, 1);
     const chip = hud.el.querySelector('.gp-foe')!;
     expect(chip.textContent).toContain(rival.short);
-    expect(chip.textContent).toContain('+15.0');
+    expect(chip.textContent).toContain(`+${timeGap(s, s.player, order[15]).toFixed(1)}`);
     expect(chip.querySelectorAll('.theirs')).toHaveLength(1);
     expect([...hud.el.querySelectorAll('.gp-tower p')].at(-1)!.textContent).toContain(rival.short);
   });

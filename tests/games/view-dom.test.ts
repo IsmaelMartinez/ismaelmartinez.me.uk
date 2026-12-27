@@ -41,7 +41,6 @@ describe('wireView', () => {
     const card = root.querySelector<HTMLElement>('.game-overlay')!;
     area.getBoundingClientRect = () => ({ top: -400, bottom: -200, height: 200 }) as DOMRect;
     card.getClientRects = () => ({ length: card.style.display === 'none' ? 0 : 1 }) as DOMRectList;
-    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => (f(0), 0));
     const scrollBy = vi.fn();
     vi.stubGlobal('scrollBy', scrollBy);
     wireView(root, root.querySelector('canvas')!);

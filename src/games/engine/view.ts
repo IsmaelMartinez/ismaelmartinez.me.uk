@@ -27,17 +27,14 @@ export function wireView(root: HTMLElement, canvas: HTMLCanvasElement): void {
   const area = canvas.closest<HTMLElement>('.game-area');
   if (!area) return;
   area.addEventListener('click', event => {
+    // The button's own listeners have run by now, so the card has gone if it is going.
     const card = (event.target as Element).closest?.('.game-overlay');
-    if (!card) return;
-    // Two frames: the card goes in the click, and the page is laid out after it.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!root.isConnected || isExpanded(canvas) || card.getClientRects().length) return;
-      const at = area.getBoundingClientRect();
-      if (!at.height) return;
-      const bar = document.querySelector('.nav')?.getBoundingClientRect().bottom ?? 0;
-      const readouts = root.querySelector('.game-header')?.getBoundingClientRect().top ?? at.top;
-      const by = scrollToShow(at, readouts, Math.max(0, bar) + GAP, window.innerHeight - GAP);
-      if (by) window.scrollBy({ top: by, behavior: 'instant' });
-    }));
+    if (!card || isExpanded(canvas) || card.getClientRects().length) return;
+    const at = area.getBoundingClientRect();
+    if (!at.height) return;
+    const bar = document.querySelector('.nav')?.getBoundingClientRect().bottom ?? 0;
+    const readouts = root.querySelector('.game-header')?.getBoundingClientRect().top ?? at.top;
+    const by = scrollToShow(at, readouts, Math.max(0, bar) + GAP, window.innerHeight - GAP);
+    if (by) window.scrollBy({ top: by, behavior: 'instant' });
   });
 }

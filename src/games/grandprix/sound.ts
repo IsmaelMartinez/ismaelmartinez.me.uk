@@ -21,6 +21,24 @@ const RECORDED = 1.45;
 const BED = 0.4;
 
 /**
+ * The moment a stop is for: how much louder the player's own engine is than on the road (`gain`), how much deeper (`body`, dB), how far
+ * above its own revs it is heard as the wheels break loose (`flare`), and the tyres' part of it (`tear`, 0 to 1). It opens with the
+ * board and is over two seconds later. Nothing of this is in the car. Pure.
+ */
+export function goOf(p: { phase: string; gone?: number } | null, spin: number): { gain: number; body: number; flare: number; tear: number } {
+  const t = p?.phase === 'out' ? p.gone ?? 9 : 9;
+  if (t > 2) return { gain: 1, body: 0, flare: 1, tear: 0 };
+  const q = 1 - clamp((t - 0.4) / 1.5, 0, 1);
+  const eased = q * q * (3 - 2 * q);
+  return {
+    gain: 1 + (1.15 + 0.75 * Math.exp(-t * 2.6)) * eased, body: 4 * eased,
+    // The first gear bites at two thirds of the revs it was held at; the ear is let down there over a third of a second and not in one frame.
+    flare: 1 + (0.34 * Math.exp(-t * 7) + 0.1 * clamp(spin, 0, 1)) * eased,
+    tear: clamp((spin - 0.2) * 2.4, 0, 1) * eased
+  };
+}
+
+/**
  * One loop of a synthesised engine, which stands in until the recordings are
  * there, or if they never come: every cylinder's exhaust pulse, a ringing decay, laid
  * end to end over whole cycles so the loop closes on itself. The cylinders
@@ -302,11 +320,12 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       limiting(lane);
       const idle = me.pit?.phase === 'stop';
       // Held by the limiter it pulls as hard one moment as the next; at the box there is nothing for it to pull.
-      const load = lane ? 0.5 : me.shift > 0 ? Math.min(0.12, me.throttle) : me.throttle * (idle ? 0.6 : 1);
-      mine.set(me.rpm * (me.boosting ? 1.02 : 1), load, 0.012);
+      const load = lane ? 0.5 : me.shift > 0 ? Math.min(0.12, me.throttle) : me.throttle * (idle ? 0.85 : 1);
+      const go = goOf(me.pit, me.spin);
+      mine.set(Math.min(REDLINE, me.rpm * (me.boosting ? 1.02 : 1) * go.flare), load, 0.012);
       to(mine.filter.frequency, mine.recorded ? (inside ? 9000 : 18000) : 1300 + 2600 * revs + load * (inside ? 7200 : 4800), 0.03);
-      to(mine.body.gain, mine.recorded && inside ? 3 : 0, 0.03);
-      to(mine.gain.gain, L * RECORDED * limiter, 0.02);
+      to(mine.body.gain, (mine.recorded && inside ? 3 : 0) + go.body, 0.03);
+      to(mine.gain.gain, L * RECORDED * limiter * go.gain * (idle ? 1 + 0.5 * me.throttle : 1), 0.012);
       const pipes: Recording | null = engines!.get('barks');
       // Unburnt fuel in the pipes: the crackle when the driver lifts.
       if (load < 0.1 && lift > 0.6 && revs > 0.45 && me.shift <= 0) for (let k = 0; k < 3; k++) {
@@ -345,7 +364,9 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
         const closing = (me.vx - o.c.vx) * Math.sign(ahead);
         v.set(o.c.rpm * (1 + clamp(closing / 330, -0.16, 0.16)), o.c.throttle, 0.03);
         to(v.filter.frequency, 900 + 5200 * clamp(1 - o.d / 110, 0, 1), 0.05);
-        to(v.gain.gain, (L * RECORDED * 0.62) / (1 + (o.d / 9) ** 1.25), 0.05);
+        // Whoever the player is held for goes by right beside them.
+        const near = me.pit?.phase === 'stop' && me.pit.held ? 1.6 : 1;
+        to(v.gain.gain, (near * L * RECORDED * 0.62) / (1 + (o.d / 9) ** 1.25), 0.05);
         to(v.pan.pan, clamp(side * Math.min(1, o.d / 5), -0.9, 0.9), 0.05);
       }
 
@@ -355,8 +376,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       // In somebody's slipstream the air goes quiet.
       to(beds.wind.gain.gain, L * BED * 0.3 * pace ** 2.2 * (1 - 0.6 * me.tow), 0.15);
       to(beds.wind.filter.frequency, 380 + 900 * pace, 0.1);
-      to(beds.squeal.gain.gain, wet || off ? 0 : L * BED * 0.95 * clamp((Math.max(me.slide, me.scrub * 0.85, me.spin * 0.7, me.lock * 0.9) - 0.25) * 1.3, 0, 1) * clamp(me.vx / 14, 0, 1), 0.05);
-      to(beds.squeal.filter.frequency, 1050 + 260 * me.slide + 60 * Math.sin(clock * 37), 0.03);
+      to(beds.squeal.gain.gain, L * BED * go.tear * (wet ? 1.1 : 0.9) + (wet || off ? 0 : L * BED * 0.95 * clamp((Math.max(me.slide, me.scrub * 0.85, me.spin * 0.7, me.lock * 0.9) - 0.25) * 1.3, 0, 1) * clamp(me.vx / 14, 0, 1)), 0.03);
+      to(beds.squeal.filter.frequency, wet && go.tear ? 3200 : 1050 + 260 * me.slide + 60 * Math.sin(clock * 37) - 220 * go.tear, 0.03);
       // Pads on hot discs: a growl that falls with the speed.
       to(beds.brakes.gain.gain, L * BED * 0.75 * me.brake * clamp((me.vx - 4) / 30, 0, 1), 0.05);
       to(beds.brakes.filter.frequency, 240 + 9 * me.vx, 0.05);

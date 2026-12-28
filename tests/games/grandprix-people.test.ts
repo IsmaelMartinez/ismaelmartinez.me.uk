@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTroupe, loadShapes, type Figure, type P3, type Pose, type Troupe } from '../../src/games/grandprix/gl/figure';
+import { createTroupe, handOf, loadShapes, WIDE, type Figure, type P3, type Pose, type Troupe } from '../../src/games/grandprix/gl/figure';
 import type { Soup } from '../../src/games/grandprix/gl/build';
 import { driverLook, lookOf, type Look } from '../../src/games/grandprix/gl/looks';
 import { bayAt, buildAwning, FLOOR, garagesAt, kitAt, lampsOn } from '../../src/games/grandprix/gl/garage';
 import { Soup as RealSoup } from '../../src/games/grandprix/gl/build';
-import { buildPaddock, type Mate } from '../../src/games/grandprix/gl/paddock';
+import { buildPaddock, reacts, wentOf, type Mate } from '../../src/games/grandprix/gl/paddock';
+import { podiumShot } from '../../src/games/grandprix/gl/podium';
+import type { PitStop } from '../../src/games/grandprix/race';
 import { CIRCUITS } from '../../src/games/grandprix/circuits';
 import { BOX, boxAt, fromLine, PAVED, pitSide } from '../../src/games/grandprix/pits';
 import { DRIVERS, TEAM_IDS, TEAMS } from '../../src/games/grandprix/teams';
@@ -38,7 +40,7 @@ const sheet = (people: Troupe): Float32Array => {
 const reads = (people: Troupe): ((i: number, bone: Bone, p: THREE.Vector3) => THREE.Vector3) => {
   const store = sheet(people);
   return (i, bone, p) => {
-    const o = (i * BONES.length + BONES.indexOf(bone)) * 12;
+    const o = i * WIDE * 4 + BONES.indexOf(bone) * 12;
     const row = (r: number): number => store[o + r * 4] * p.x + store[o + r * 4 + 1] * p.y + store[o + r * 4 + 2] * p.z + store[o + r * 4 + 3];
     return new THREE.Vector3(row(0), row(1), row(2));
   };
@@ -56,6 +58,8 @@ const skinned = (people: Troupe, g: THREE.BufferGeometry): Float32Array => {
   const out = new Float32Array(place.count * 3);
   for (let k = 0; k < place.count; k++) for (let q = 0; q < 4; q++) {
     const w = weight.getComponent(k, q);
+    // A place without a weight says something else: which finger it is.
+    if (!w) continue;
     const o = bone.getComponent(k, q) * 12;
     for (let r = 0; r < 3; r++) out[k * 3 + r] += w * (store[o + r * 4] * place.getX(k) + store[o + r * 4 + 1] * place.getY(k) + store[o + r * 4 + 2] * place.getZ(k) + store[o + r * 4 + 3]);
   }
@@ -315,6 +319,183 @@ describe('how they move', () => {
       expect(Math.max(...store.map(Math.abs))).toBeLessThan(6);
     }
     people.dispose();
+  });
+});
+
+/** What the card is told of somebody beside his bones, in the order of `state` in figure.ts. */
+const told = (people: Troupe, i: number): number[] => [...sheet(people).slice((i * WIDE + BONES.length * 3) * 4, (i + 1) * WIDE * 4)];
+/** Who is drawn, by the name of the shape: only those with a picture's worth of triangles. */
+const drawn = (people: Troupe): Record<'suit' | 'shirt' | 'head' | 'far' | 'suitMid' | 'shirtMid' | 'headMid', number[]> => {
+  const [suit, shirt, head, far, suitMid, shirtMid, headMid] = (people.mesh.children as THREE.Mesh[]).slice(0, 7).map(m => {
+    const g = m.geometry as THREE.InstancedBufferGeometry;
+    return [...(g.getAttribute('aRow').array as Float32Array).slice(0, g.instanceCount)];
+  });
+  return { suit, shirt, head, far, suitMid, shirtMid, headMid };
+};
+const grey = new THREE.Color(0.2, 0.2, 0.2);
+/** A camera at x, y, z that looks along -x. */
+const camera = (x: number, z: number, aspect = 1.78): THREE.PerspectiveCamera => {
+  const c = new THREE.PerspectiveCamera(40, aspect, 0.1, 500);
+  c.position.set(x, 1.6, z);
+  c.lookAt(x - 10, 1.2, z);
+  c.updateMatrixWorld();
+  return c;
+};
+
+describe('close to', () => {
+  it('knows every finger, joint by joint, of all four hands', () => {
+    const bent = figure.facts.fingers;
+    expect(bent).toHaveLength(5);
+    for (const g of [figure.near, figure.shirt]) for (const side of [1, -1]) {
+      const [place, bone, weight] = ['position', 'aBone', 'aWeight'].map(n => g.attributes[n]);
+      const { wrist, along, palm, thumb } = handOf(figure);
+      for (let f = 0; f < 5; f++) {
+        let [much, count] = [0, 0];
+        // Its last joint and its tip belong to nobody else, and the tip turns with all three.
+        const tip = new THREE.Vector3(...bent[f][3]);
+        let near = 1;
+        for (let k = 0; k < place.count; k++) {
+          if (weight.getComponent(k, 2) || bone.getComponent(k, 3) === 0 || bone.getComponent(k, 2) !== f + 1 || Math.sign(place.getX(k)) !== side) continue;
+          count++;
+          const p = new THREE.Vector3(Math.abs(place.getX(k)), place.getY(k), place.getZ(k)).sub(wrist);
+          const far = p.set(p.dot(along), p.dot(palm), p.dot(thumb)).distanceTo(tip);
+          if (far < near) [near, much] = [far, bone.getComponent(k, 3) / 80];
+        }
+        expect(count, `finger ${f}`).toBeGreaterThan(12);
+        expect(near).toBeLessThan(0.02);
+        expect(much, `the tip of finger ${f}`).toBeGreaterThan(2.3);
+      }
+    }
+  });
+  it('tells the card how far elbows and knees are bent, which arms are up and how closed the hands are', () => {
+    const people = createTroupe(figure, 1);
+    settle(people, { left: [0.3, 1.95, -0.2], right: [0.25, 1.05, 0.2], grip: [1, 0] });
+    const [left, right] = told(people, 0);
+    const arms = told(people, 0);
+    expect(left).toBeGreaterThan(0.95);
+    expect(right).toBeLessThan(0.05);
+    expect(arms[12], 'the left arm is up').toBeGreaterThan(0.5);
+    expect(arms[13], 'and the right one is not').toBeLessThan(0.1);
+    expect(arms[7], 'a bent elbow').toBeGreaterThan(arms[6] + 0.4);
+    const upright = arms[8];
+    settle(people, { hip: 0.5, lean: 0.4 });
+    expect(told(people, 0)[8]).toBeGreaterThan(upright + 1.2);
+  });
+  it('has a face that goes with the work, and blinks', () => {
+    const people = createTroupe(figure, 1);
+    settle(people, {});
+    expect(told(people, 0)[4]).toBeLessThan(0.05);
+    settle(people, { hip: 0.5, lean: 0.4, left: [0.5, 0.4, -0.1], right: [0.5, 0.4, 0.1] });
+    expect(told(people, 0)[4]).toBeGreaterThan(0.4);
+    settle(people, { right: [0.2, 1.95, 0.22] });
+    expect(told(people, 0)[2], 'glad, with a fist in the air').toBeGreaterThan(0.25);
+    let shut = 0;
+    for (let k = 0; k < 720; k++) {
+      people.pose(0, { ...standing, dt: 1 / 60 });
+      shut += Number(told(people, 0)[5] > 0.5);
+    }
+    // Twelve seconds: two or three times, a few pictures each.
+    expect(shut).toBeGreaterThan(3);
+    expect(shut).toBeLessThan(60);
+  });
+  it('lets no two neighbours go down in the same way', () => {
+    const people = createTroupe(figure, 12);
+    const at = reads(people);
+    for (let i = 0; i < 12; i++) for (let k = 0; k < 40; k++) people.pose(i, { ...standing, hip: 0.5, lean: 0.4, dt: 1 / 60 });
+    const how = Array.from({ length: 12 }, (_, i) => (['L', 'R'] as const).map(s => at(i, `foot.${s}`, figure.rest[`foot.${s}`].from).x));
+    const kind = how.map(([l, r]) => (Math.abs(l - r) < 0.35 ? 'both' : l < r ? 'left' : 'right'));
+    for (let i = 1; i < 12; i++) expect(kind[i], `${i}`).not.toBe(kind[i - 1]);
+    expect(new Set(kind).size).toBe(3);
+  });
+  it('gives the few that are drawn in full to those in the picture, and keeps to them', () => {
+    const few: Figure = { ...figure, most: 3 };
+    const people = createTroupe(few, 8);
+    for (let i = 0; i < 8; i++) {
+      people.wear(i, grey, grey, grey, 0, lookOf('albion', 1, 'crew'));
+      // Four in front of the camera, four nearer to it but behind.
+      people.pose(i, { ...standing, x: i < 4 ? -4 - i * 0.4 : 1.2, z: (i % 4) * 0.5 - 0.75, dt: 1 / 60 });
+    }
+    few.view = camera(0, 0);
+    people.flush(few.view.position);
+    const { suit, suitMid } = drawn(people);
+    expect([...suit, ...suitMid].sort()).toEqual([0, 1, 2]);
+    few.view = undefined;
+    people.flush(new THREE.Vector3(0, 1.6, 0));
+    expect(drawn(people).suit.every(i => i >= 4), 'which is not simply the nearest').toBe(true);
+  });
+  it('draws those a little way off with fewer triangles between the same corners', () => {
+    const own: Figure = { ...figure, view: camera(0, 0) };
+    const people = createTroupe(own, 2);
+    for (const i of [0, 1]) {
+      people.wear(i, grey, grey, grey, 0, { ...lookOf('albion', 1, 'crew'), helmet: false });
+      people.pose(i, { ...standing, x: i ? -14 : -3, dt: 1 / 60 });
+    }
+    people.flush(own.view!.position);
+    expect(drawn(people)).toMatchObject({ suit: [0], head: [0], suitMid: [1], headMid: [1] });
+    const { mid, near, shirt, head } = figure;
+    for (const [few, whole] of [[mid.near, near], [mid.shirt, shirt], [mid.head, head]] as const) {
+      expect(few.count).toBeLessThan(whole.index!.count * 0.62);
+      expect(few.count).toBeGreaterThan(whole.index!.count * 0.25);
+      expect((few.array as Uint16Array).reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(whole.getAttribute('position').count);
+    }
+  });
+  it('has its corners once, however many troupes there are, and one that goes leaves them be', () => {
+    const [a, b] = [createTroupe(figure, 1), createTroupe(figure, 1)];
+    const shape = (t: Troupe): THREE.BufferGeometry => (t.mesh.children[0] as THREE.Mesh).geometry;
+    expect(shape(a).getAttribute('position')).toBe(shape(b).getAttribute('position'));
+    const gone: string[] = [];
+    // What three takes off the card when a geometry goes is whatever is still on it.
+    for (const m of a.mesh.children.slice(0, 7) as THREE.Mesh[]) m.geometry.addEventListener('dispose', e => gone.push(...Object.keys(e.target.attributes), ...(e.target.index ? ['index'] : [])));
+    a.dispose();
+    expect(new Set(gone)).toEqual(new Set(['aRow']));
+    expect(shape(b).getAttribute('position').count).toBeGreaterThan(1000);
+  });
+  it('opens a mouth where the lips of every face meet', () => {
+    const line = figure.facts.lips;
+    const place = figure.head.getAttribute('position');
+    const forms = figure.forms.image as unknown as { data: Uint16Array; width: number; height: number };
+    const [above, below] = [[] as number[], [] as number[]];
+    for (let k = 0; k < place.count; k++) if (Math.abs(place.getX(k)) < 0.013 && place.getZ(k) > figure.facts.middle[2] + 0.06 && Math.abs(place.getY(k) - line) < 0.008) (place.getY(k) - line - 0.04 * Math.abs(place.getX(k)) > 0 ? above : below).push(k);
+    expect(Math.min(above.length, below.length)).toBeGreaterThan(3);
+    const rows = forms.height / figure.facts.faces.length;
+    const high = (k: number, f: number): number => THREE.DataUtils.fromHalfFloat(forms.data[((f * rows + Math.floor(k / (forms.width / 2))) * (forms.width / 2) + (k % (forms.width / 2))) * 8 + 1]);
+    // The lips of one are nowhere near those of another, but on each the one lies over the other.
+    figure.facts.faces.forEach((_, f) => expect(Math.min(...above.map(k => high(k, f))), `face ${f}`).toBeGreaterThan(Math.max(...below.map(k => high(k, f))) - 0.0035));
+  });
+});
+
+describe('after the stop', () => {
+  const stop = (more: Partial<PitStop>): PitStop => ({ phase: 'stop', left: 1, total: 4, jobs: [], off: 0, late: 0, held: false, ...more });
+  it('tells a perfect one from one like any other and from one that cost time', () => {
+    for (const [more, how] of [[{ gain: 0.3 }, 1], [{}, 0], [{ late: 1.4 }, -1]] as const) {
+      const p = stop(more);
+      expect(wentOf(p, 10)).toBeNull();
+      p.phase = 'out';
+      expect(wentOf(p, 11)).toEqual({ how, at: 11 });
+      expect(wentOf(p, 13), 'and does not start again').toEqual({ how, at: 11 });
+    }
+    const held = stop({ gain: 0.3, phase: 'out', wait: { by: -1, time: 0.5, past: [] } });
+    expect(wentOf(held, 12)!.how, 'one that was kept waiting').toBe(-1);
+    expect(wentOf(null, 1)).toBeNull();
+  });
+  it('is shown by arms in the air, or by hands on heads and hips', () => {
+    for (let seed = 0; seed < 12; seed++) {
+      const at = (how: number, since: number): Pose => {
+        const p = { ...standing };
+        reacts(p, how, since, seed);
+        return p;
+      };
+      const [glad, sorry] = [at(1, 0.6), at(-1, 1.4)];
+      expect(glad.mood!.smile).toBeGreaterThan(0.5);
+      expect(sorry.mood!.smile ?? 0).toBe(0);
+      expect(sorry.look![1], 'looks at the ground').toBeLessThan(0.5);
+      for (const p of [glad, sorry, at(0, 0.6)]) for (const h of [p.left, p.right]) if (h) expect(Math.hypot(h[0], h[1] - 1.45, h[2])).toBeLessThan(0.75);
+    }
+  });
+  it('goes round the podium one by one on an upright screen, and shows all three at once on a wide one', () => {
+    const run = (tall: boolean): number[] => Array.from({ length: 200 }, (_, k) => podiumShot(k / 20, tall)).filter((s, k, all) => !k || s !== all[k - 1]);
+    expect(run(true)).toEqual([0, 1, 2, 3, 4]);
+    expect(run(false)).toEqual([0, 1, 4]);
   });
 });
 

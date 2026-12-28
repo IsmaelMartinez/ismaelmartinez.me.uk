@@ -2,12 +2,12 @@
 import { h, svg, outline, lapTime, delta, fill, isDark, pips } from './dom';
 import { IDLE, REDLINE } from './car';
 import { gapTo } from './track';
-import { BOARD, brakeFor, calls, helped, HOME, LAUNCH, MARKS, nextLap, revsOf, takenOn, timeGap, type PitStop, type Session } from './race';
+import { BOARD, brakeFor, calls, crewTime, flagged, helped, HOME, LAUNCH, MARKS, nextLap, revsOf, takenOn, timeGap, type Mark, type PitStop, type Session, type Visit } from './race';
 import { driverById, RIVAL_TARGET } from './season';
 import { TEAMS } from './teams';
 import { WHEELS, type Part } from './damage';
 import { workClock } from './change';
-import { afterStops, forecast } from './forecast';
+import { createOutlook, forecast } from './forecast';
 
 /** A time on the board of a session against the clock. */
 export interface Aim {
@@ -28,6 +28,8 @@ export interface Billing {
   tip?: boolean;
   /** Explain the box. */
   box?: boolean;
+  /** Explain how to leave it. */
+  leave?: boolean;
 }
 /** What came of a pit stop. */
 export interface Told {
@@ -38,6 +40,8 @@ export interface Told {
   away: string;
   news: string;
   kind: '' | 'good' | 'bad';
+  /** How long the board was held for somebody else, and for whom: no part of the time. */
+  wait?: string;
 }
 
 export interface Hud {
@@ -58,6 +62,8 @@ export interface Hud {
   told(t: Told): void;
   /** How the car left, for whoever is graded for that a moment later. */
   left(how: string): void;
+  /** The whole visit, from the slip road to the join, against the best there has been. */
+  visited(v: Visit, best: number | null): void;
   /** The place the crew have just said out loud: the line under the place says the same from then on. */
   foresee(n: number): void;
   sector(time: number, d: number | null, note?: string): void;
@@ -71,7 +77,12 @@ const onBar = (m: number): number => Math.min(1, Math.max(0, (Math.asinh(m / MAR
 /** Seconds what came of stopping is there to be read, the same for the time on the watch, and seconds before the board goes up that the revs are wanted. */
 const TOLD = 1.7;
 export const WATCH = 2.6;
+export const VISITED = 3.4;
 const REVS = 2.5;
+
+/** The parts of a visit as four small marks: green for as good as it gets, red for time thrown away. Shape says it as well as colour. */
+export const markChips = (T: Record<string, string>, marks: Visit['marks']): HTMLElement[] =>
+  ([[T.mLine, marks.line], [T.mBox, marks.box], [T.mAway, marks.away], [T.mExit, marks.exit]] as [string, Mark][]).filter(([, m]) => m).map(([name, m]) => h('span', { class: m }, h('i', { 'aria-hidden': 'true' }, { good: '\u2713', fair: '\u2013', bad: '\u2715', '': '' }[m]), name, h('small', { class: 'gp-said' }, `: ${{ good: T.mGood, fair: T.mFair, bad: T.mBad, '': '' }[m]}`)));
 
 export function createHud(T: Record<string, string>): Hud {
   const put = (e: Element, v: string): void => {
@@ -120,6 +131,9 @@ export function createHud(T: Record<string, string>): Hud {
   // On the way out: whoever is coming down the straight, and by how much they are behind or in front.
   const duel = { name: h('span'), gap: h('b') };
   const duelling = h('div', { class: 'gp-race', hidden: true }, duel.name, duel.gap);
+  // The whole of a visit, once it is over: the time, what it is worth, and which part of it there was something to be had in.
+  const seen = { time: h('b'), by: h('em'), marks: h('p') };
+  const visit = h('div', { class: 'gp-visit', hidden: true }, h('div', {}, h('span', {}, T.visit), seen.time, seen.by), seen.marks);
   const clock = h('b');
   const best = h('span');
   const split = h('span');
@@ -149,7 +163,7 @@ export function createHud(T: Record<string, string>): Hud {
   const says = h('div', { class: 'gp-say', role: 'status' });
   const arrows = [h('i'), h('i'), h('i')];
   const close = h('div', { class: 'gp-close' }, arrows);
-  const el = h('div', { class: 'gp-hud' }, close, left, start, gauge, card, duelling, times, mini, dash, fit, says);
+  const el = h('div', { class: 'gp-hud' }, close, left, start, gauge, card, duelling, visit, times, mini, dash, fit, says);
 
   let dots: SVGElement[] = [];
   let rows: { p: HTMLElement; n: HTMLElement; name: HTMLElement; gap: HTMLElement }[] = [];
@@ -166,6 +180,10 @@ export function createHud(T: Record<string, string>): Hud {
   let off = 0;
   let stop: PitStop | null = null;
   let cardUntil = 0;
+  let visitUntil = 0;
+  let drill = false;
+  let leaves = true;
+  let outlook = createOutlook();
   let gas = '';
   let taught = true;
   /** The place told under the place, the one that wants to be, for how many looks, and until when the last change of it is lit. */
@@ -216,12 +234,12 @@ export function createHud(T: Record<string, string>): Hud {
       at = p.off;
       const told = p.total - p.left < TOLD;
       // Up from nought, as on television: what is counted down to is the board, and that is there to be seen.
-      put(far, (p.clock ?? 0).toFixed(1));
+      put(far, crewTime(p).toFixed(1));
       const missed = `${fill(p.off > 0 ? T.stopLong : T.stopShort, { m: Math.abs(p.off).toFixed(1) })}${p.late > 0.05 ? `: +${(p.late - (p.fine ?? 0)).toFixed(1)} s` : ''}`;
       const how = p.given ? '' : Math.abs(p.off) <= perfect ? `${T.perfectStop}: \u2212${(p.gain ?? 0).toFixed(1)} s` : Math.abs(p.off) <= good ? T.goodStop : missed;
       const sleeps = revsOf(me) < 0.15;
       const by = p.held ? s.cars[p.wait!.by] : null;
-      put(word, by ? fill(T.held, { name: by.entry.driver.short }) : told ? how : p.left < REVS ? (s.thumbs ? T.tapBoost : sleeps ? fill(T.revTip, { key: gas }) : T.startTip) : '');
+      put(word, by ? fill(T.held, { name: by.entry.driver.short }) : told ? how : !leaves ? '' : p.left < REVS ? (s.thumbs ? T.tapBoost : sleeps ? fill(T.revTip, { key: gas }) : T.startTip) : '');
       word.className = by || (told && Math.abs(p.off) > good) ? 'bad' : told ? 'good' : '';
       const v = Math.min(1, Math.max(0, revsOf(me)));
       spin.style.left = `${(v * 100).toFixed(1)}%`;
@@ -259,24 +277,32 @@ export function createHud(T: Record<string, string>): Hud {
   /** The line under the place. It settles before it changes, and lights up when it does. */
   const foretell = (s: Session): void => {
     const me = s.cars[s.player];
-    const f = s.mode === 'race' && s.phase === 'live' && me.pit ? forecast(s) : null;
-    const some = s.wear && s.phase === 'live' && !me.pit && !me.finished && s.cars.some(c => c.stops);
-    const kind = f ? 'out' : some ? 'net' : '';
-    const n = f?.place ?? (some ? afterStops(s) : 0);
+    const f = s.mode === 'race' && s.phase === 'live' && me.pit && !flagged(s) ? forecast(s) : null;
+    const o = outlook(s);
+    if (o) {
+      const words = o.from === o.to ? fill(T.netPlace, { n: o.from }) : fill(T.netRange, { a: o.from, b: o.to });
+      if (foreseen.kind !== 'net') foreseen = { kind: 'net', n: 0, next: 0, looks: 0, until: 0 };
+      if (fore.textContent !== words && o.turn) foreseen.until = clockNow + 1.1;
+      put(fore, words);
+      fore.className = `gp-fore ${clockNow < foreseen.until ? o.turn : ''}`;
+      fore.hidden = o.from === o.to && o.from === me.position;
+      return;
+    }
+    const kind = f ? 'out' : '';
+    const n = f?.place ?? 0;
     if (kind !== foreseen.kind) foreseen = { kind, n, next: n, looks: 0, until: 0 };
     else if (n === foreseen.n) foreseen.looks = 0;
     else {
       foreseen.looks = n === foreseen.next ? foreseen.looks + 1 : 1;
       foreseen.next = n;
-      if (foreseen.looks >= (me.pit?.phase === 'in' ? 5 : f ? 3 : 4)) {
+      if (foreseen.looks >= (me.pit?.phase === 'in' ? 5 : 3)) {
         fore.className = `gp-fore ${n < foreseen.n ? 'up' : 'down'}`;
         foreseen = { kind, n, next: n, looks: 0, until: clockNow + 1.1 };
       }
     }
     if (clockNow >= foreseen.until) fore.className = 'gp-fore';
-    // Where nobody owes anything there is nothing to foretell.
-    fore.hidden = !kind || (kind === 'net' && foreseen.n === me.position && clockNow >= foreseen.until);
-    if (kind) put(fore, fill(kind === 'out' ? T.outIn : T.netPlace, { n: foreseen.n }));
+    fore.hidden = !kind;
+    if (kind) put(fore, fill(T.outIn, { n: foreseen.n }));
   };
   const signed = (g: number): string => `${g > 0 ? '−' : '+'}${Math.abs(g).toFixed(1)}`;
   /** Seconds to another car, positive when it is ahead. */
@@ -295,7 +321,12 @@ export function createHud(T: Record<string, string>): Hud {
       says.replaceChildren();
       split.textContent = '';
       slow = 0;
-      const race = s.mode === 'race';
+      const race = s.mode === 'race' && !s.drill;
+      drill = s.drill;
+      leaves = more.leave ?? true;
+      outlook = createOutlook();
+      visit.hidden = true;
+      visitUntil = 0;
       pos.hidden = tower.hidden = strip.hidden = !race;
       title.hidden = race;
       title.textContent = more.title ?? '';
@@ -389,7 +420,8 @@ export function createHud(T: Record<string, string>): Hud {
       });
       arrows.forEach((a, k) => (a.style.opacity = near[k].toFixed(2)));
 
-      const running = me.lap >= 0 && s.phase === 'live' ? s.time - me.lapStart : me.finished ? me.lastLap : 0;
+      // At practice the only clock is the one of the visit.
+      const running = drill ? (s.visit ? Math.max(0, s.time - s.visit.from) : 0) : me.lap >= 0 && s.phase === 'live' ? s.time - me.lapStart : me.finished ? me.lastLap : 0;
       put(clock, running > 0 ? lapTime(running) : '');
       if (now >= splitUntil) {
         if (live !== null) {
@@ -399,10 +431,11 @@ export function createHud(T: Record<string, string>): Hud {
       }
       boxed(s);
       card.hidden = now >= cardUntil;
+      visit.hidden = now >= visitUntil;
       if (now < slow) return;
       slow = now + 0.2;
       const out = s.phase === 'live' ? s.duel : null;
-      duelling.hidden = !out || !card.hidden;
+      duelling.hidden = !out || !card.hidden || !visit.hidden;
       if (out) {
         put(duel.name, fill(out.first ? T.youFirst : T.themFirst, { name: s.cars[out.car].entry.driver.short }));
         // Further off than that it is no race yet, and a figure would only look like one.
@@ -426,8 +459,8 @@ export function createHud(T: Record<string, string>): Hud {
       }
       const goal = target ?? (me.bestLap || null);
       // The board already names what is being chased.
-      put(best, goal && !chased ? `${T.best} ${lapTime(goal)}` : '');
-      if (s.mode !== 'race') return;
+      put(best, goal && !chased && !drill ? `${T.best} ${lapTime(goal)}` : '');
+      if (s.mode !== 'race' || drill) return;
       put(place, String(me.position));
       foretell(s);
       put(of, `/ ${s.cars.length}`);
@@ -474,7 +507,7 @@ export function createHud(T: Record<string, string>): Hud {
     told(t) {
       cardUntil = clockNow + WATCH;
       put(watch.time, `${t.time.toFixed(2)} s`);
-      watch.how.replaceChildren(...[t.stop, t.away].filter(Boolean).map(q => h('span', {}, q)));
+      watch.how.replaceChildren(...[t.stop, t.away, t.wait ?? ''].filter(Boolean).map(q => h('span', {}, q)));
       put(watch.news, t.news);
       card.className = `gp-start gp-box gp-told ${t.kind}`;
       card.hidden = false;
@@ -482,6 +515,16 @@ export function createHud(T: Record<string, string>): Hud {
     },
     left(how) {
       if (!card.hidden) watch.how.append(h('span', {}, how));
+    },
+    visited(v, had) {
+      visitUntil = clockNow + VISITED;
+      put(seen.time, `${v.time.toFixed(2)} s`);
+      const by = had === null ? 0 : Math.round((v.time - had) * 100) / 100;
+      put(seen.by, !v.plain || had === null ? '' : by < 0 ? `\u2212${(-by).toFixed(2)}` : `${T.best} ${had.toFixed(2)}`);
+      seen.by.className = by < 0 && v.plain ? 'up' : '';
+      seen.marks.replaceChildren(...markChips(T, v.marks));
+      visit.hidden = false;
+      duelling.hidden = true;
     },
     foresee(n) {
       if (foreseen.kind === 'out') Object.assign(foreseen, { n, next: n, looks: 0 });

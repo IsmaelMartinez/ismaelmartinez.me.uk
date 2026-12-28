@@ -20,6 +20,8 @@ const FINISHES = 'arcade-gp-finishes';
 const SETTINGS = 'arcade-gp-settings';
 const FORM = 'arcade-gp-form';
 const STOPS = 'arcade-gp-stops';
+const VISITS = 'arcade-gp-visits';
+const DRILLS = 'arcade-gp-drills';
 
 const read = (key: string): string | null => {
   try {
@@ -61,12 +63,12 @@ export function offerLap(id: CircuitId, time: number, trace: number[] | null): b
   return true;
 }
 
+const ORDER: readonly Medal[] = ['bronze', 'silver', 'gold'];
 /** The best medal taken at each circuit; one is never lost to a slower day. */
 export const medals = (): Partial<Record<CircuitId, Medal>> => json(read(HONOURS), {});
 export function awardMedal(id: CircuitId, m: Medal): boolean {
   const all = medals();
-  const order: Medal[] = ['bronze', 'silver', 'gold'];
-  if (all[id] && order.indexOf(all[id]) >= order.indexOf(m)) return false;
+  if (all[id] && ORDER.indexOf(all[id]) >= ORDER.indexOf(m)) return false;
   write(HONOURS, JSON.stringify({ ...all, [id]: m }));
   return true;
 }
@@ -95,6 +97,33 @@ export function offerStop(id: CircuitId, time: number): 'ever' | 'here' | null {
   if ((here ?? Infinity) <= t) return null;
   write(STOPS, JSON.stringify({ ...all, [id]: t }));
   return ever !== undefined && t < ever ? 'ever' : here !== undefined ? 'here' : null;
+}
+
+/** A circuit as it is raced on: what is quick on a dry one is not to be had on a wet one. */
+const ground = (id: CircuitId, wet: boolean): string => `${id}${wet ? '-wet' : ''}`;
+/** The quickest whole visit to the pits for tyres, from the slip road to the join, in a race or at practice, s. */
+export function bestVisit(id: CircuitId, wet: boolean): number | null {
+  const v = json<Record<string, unknown>>(read(VISITS), {})[ground(id, wet)];
+  return typeof v === 'number' && v > 10 ? v : null;
+}
+/** Keeps a visit if it is the best here, and gives back the one there was before it. */
+export function offerVisit(id: CircuitId, wet: boolean, time: number): number | null {
+  const had = bestVisit(id, wet);
+  const t = Math.round(time * 100) / 100;
+  if ((had ?? Infinity) > t) write(VISITS, JSON.stringify({ ...json<Record<string, unknown>>(read(VISITS), {}), [ground(id, wet)]: t }));
+  return had;
+}
+/** The best medal of the pit stop practice at each circuit, wet and dry apart. */
+export const drilled = (wet: boolean): Partial<Record<CircuitId, Medal>> => {
+  const all = json<Record<string, Medal>>(read(DRILLS), {});
+  return Object.fromEntries(Object.entries(all).filter(([k]) => k.endsWith('-wet') === wet).map(([k, m]) => [k.replace('-wet', ''), m]));
+};
+export function awardDrill(id: CircuitId, wet: boolean, m: Medal): boolean {
+  const all = json<Record<string, Medal>>(read(DRILLS), {});
+  const key = ground(id, wet);
+  if (ORDER.indexOf(all[key]) >= ORDER.indexOf(m)) return false;
+  write(DRILLS, JSON.stringify({ ...all, [key]: m }));
+  return true;
 }
 
 export function loadGhost(id: CircuitId): number[] | null {
@@ -138,9 +167,11 @@ export interface Settings {
   stops: number;
   /** Set once a stop has been timed by hand, which ends the news that it could be. */
   tapped: boolean;
+  /** Good getaways from the box since the last bad one: with a few of them nobody needs telling how. */
+  aways: number;
 }
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', seasonToll: 'tyres', knowsStops: false, steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0, stops: 0, tapped: false };
+export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', seasonToll: 'tyres', knowsStops: false, steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0, stops: 0, tapped: false, aways: 0 };
 
 /** A phone or a tablet: a slower machine, and one that is held in the hand. */
 export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -184,7 +215,7 @@ export function loadSettings(): Settings {
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
     autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll,
     // Before there were two, the one above was the season's as well: damage was somebody's choice and stays, and nothing was only how it came.
-    seasonToll: oneOf(s.seasonToll, TOLLS, toll === 'damage' ? 'damage' : DEFAULTS.seasonToll), knowsStops: flag(s.knowsStops, s.seasonToll === undefined && toll !== 'none'), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0, stops: Number.isInteger(s.stops) ? s.stops! : 0, tapped: flag(s.tapped, false)
+    seasonToll: oneOf(s.seasonToll, TOLLS, toll === 'damage' ? 'damage' : DEFAULTS.seasonToll), knowsStops: flag(s.knowsStops, s.seasonToll === undefined && toll !== 'none'), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0, stops: Number.isInteger(s.stops) ? s.stops! : 0, tapped: flag(s.tapped, false), aways: Number.isInteger(s.aways) ? s.aways! : 0
   };
 }
 export const saveSettings = ({ quality, ...s }: Settings): void => write(SETTINGS, JSON.stringify({ ...s, graphics: quality }));

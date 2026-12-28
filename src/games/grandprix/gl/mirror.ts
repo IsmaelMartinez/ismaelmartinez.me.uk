@@ -10,26 +10,40 @@ import type { Racer } from '../race';
 /** Width over height of the whole rear view; each mirror on the car shows a little more than half of it. */
 export const REAR_ASPECT = 4.2;
 
+/** Metres aside to a metre back that a driver on the way out of the pits turns the mirrors to the circuit. */
+export const GLANCE = 0.23;
+
+/** Points the mirrors' camera back from a car on a road that climbs by `slope`, over a shoulder by `glance`. */
+export function aimed(camera: THREE.PerspectiveCamera, c: { x: number; y: number; z: number; a: number }, slope: number, glance: number): void {
+  const [cos, sin] = [Math.cos(c.a), Math.sin(c.a)];
+  // Neck stretched as well, to see over a barrier, and what is there looked at a little closer.
+  const over = Math.abs(glance);
+  const aside = 30 * GLANCE * glance;
+  const fov = 17 - 3 * over;
+  if (Math.abs(camera.fov - fov) > 0.01) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  camera.position.set(c.x - cos * 0.4, c.y + 1.02 + 0.45 * over, c.z - sin * 0.4);
+  camera.lookAt(c.x - cos * 30 - sin * aside, c.y + 0.75 + 0.3 * over - slope * 30, c.z - sin * 30 + cos * aside);
+}
+
 export interface Rear {
   texture: THREE.Texture;
-  /** Draws it, `every` so many frames. `own` is the player's car, which would fill the glass. */
-  draw(scene: THREE.Scene, c: Racer, slope: number, own: THREE.Object3D, every: number): void;
+  /** Draws it, `every` so many frames. `own` is the player's car, which would fill the glass. `glance`, from -1 to 1, is a look over a shoulder: the left one, or the right. */
+  draw(scene: THREE.Scene, c: Racer, slope: number, own: THREE.Object3D, every: number, glance?: number): void;
   dispose(): void;
 }
 
 export function createRear(renderer: THREE.WebGLRenderer, width: number, far = 900): Rear {
   const target = new THREE.WebGLRenderTarget(width, Math.round(width / REAR_ASPECT), { ...LIGHT, samples: width > 500 ? 4 : 0 });
   const camera = new THREE.PerspectiveCamera(17, REAR_ASPECT, 0.3, far);
-  const at = new THREE.Vector3();
   let turn = 0;
   return {
     texture: target.texture,
-    draw(scene, c, slope, own, every) {
+    draw(scene, c, slope, own, every, glance = 0) {
       if (turn++ % every) return;
-      const cos = Math.cos(c.a);
-      const sin = Math.sin(c.a);
-      camera.position.set(c.x - cos * 0.4, c.y + 1.02, c.z - sin * 0.4);
-      camera.lookAt(at.set(c.x - cos * 30, c.y + 0.75 - slope * 30, c.z - sin * 30));
+      aimed(camera, c, slope, glance);
       const shadows = renderer.shadowMap.autoUpdate;
       const seen = own.visible;
       own.visible = false;

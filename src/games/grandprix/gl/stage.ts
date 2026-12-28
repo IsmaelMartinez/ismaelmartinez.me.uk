@@ -15,11 +15,25 @@ import { createShine } from './shine';
 import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
 import { createPace, drawnSize, RUNGS } from '../frames';
+import { wentOf } from './paddock';
+import { wipedAt, workClock } from '../change';
 import { atBox, createPodium, type Podium } from './podium';
-import { boxAt, comingBy, laneOffset, pitSide } from '../pits';
+import { besides, boxAt, comingBy, fromLine, laneOf, laneOffset, pitSide } from '../pits';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
 import type { Track } from '../track';
+
+/** Lets go of what an earlier card held without asking this one to delete it: it never had it, and says so of every piece. */
+export function forgetting(gl: object, work: () => void): void {
+  const own = gl as Record<string, unknown>;
+  const calls = ['Buffer', 'Framebuffer', 'Program', 'Renderbuffer', 'Shader', 'Texture', 'VertexArray'].map(k => `delete${k}`);
+  for (const k of calls) own[k] = () => {};
+  try {
+    work();
+  } finally {
+    for (const k of calls) delete own[k];
+  }
+}
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -100,6 +114,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
   /** A car out of the picture throws nothing up either. */
   const there = (k: number): boolean => stage.fleet?.views[k].root.visible ?? true;
   let time = 0;
+  let glance = 0;
   let width = 1;
   let height = 1;
   // The picture gives way before the frame rate does, and what a machine can keep up with is remembered from one circuit to the next.
@@ -152,7 +167,10 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
   };
   let lost = false;
   let busy = false;
+  /** What stands in the scene was made on a card that has been taken away since. */
+  let former = false;
   const gone = (): void => {
+    former = Boolean(track);
     lost = true;
     assets = null;
   };
@@ -209,12 +227,19 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       if (mine !== loads) return;
       busy = true;
       await freed(async () => {
-        stage.strike();
-        stage.world?.dispose();
-        stage.fleet?.dispose();
-        stage.fx?.dispose();
-        sky?.dispose();
-        scene.clear();
+        const clear = (): void => {
+          stage.strike();
+          stage.world?.dispose();
+          stage.fleet?.dispose();
+          stage.fx?.dispose();
+          crews?.dispose();
+          crews = null;
+          sky?.dispose();
+          scene.clear();
+        };
+        if (former) forgetting(renderer.getContext(), clear);
+        else clear();
+        former = false;
         track = t;
         field = [entries, player];
         sky = createSky(renderer, t.def, map);
@@ -252,6 +277,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         // The targets as well are made while nothing is on.
         apply();
         after?.();
+        await stage.world.surfaces.laid();
+        if (mine !== loads) return;
         await ready([scene], () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
         settle(mine, stage.fleet);
       });
@@ -296,7 +323,10 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
-      stage.world.pitExit(cars.some(c => !c.pit && comingBy(track!, c.place.s, c.place.d, c.vx)));
+      assets!.figure.went = wentOf(me.pit, time);
+      const mine = fromLine(track!, me.place.s);
+      const leaving = me.pit?.phase === 'out' && mine > laneOf(track!).out;
+      stage.world.pitExit(cars.some(c => c !== me && !c.pit && (leaving ? besides(track!, mine, me.vx, c.place.s, c.place.d, c.vx) : comingBy(track!, c.place.s, c.place.d, c.vx))));
       stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot, Math.min(RUNGS[pace.rung].detail, detailFor(drawn * RUNGS[pace.rung].scale * 1.25)), drawn * RUNGS[pace.rung].scale);
       stage.fleet.views[player].head.visible = !rig.seated(me);
       stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me), there);
@@ -315,7 +345,10 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       // The reflections belong to the main camera: the mirrors make do with the sky.
       stage.world.surfaces.shine.shineOn.value = 0;
       stage.world.surfaces.pond.shineOn.value = 0;
-      rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, seat || hung ? q.behind[0] : 8);
+      // On the way out of the pits they are turned to the circuit, for whoever is coming by there.
+      glance += ((leaving ? -pitSide(track!) : 0) - glance) * (1 - Math.exp(-dt * 3.5));
+      if (Math.abs(glance) < 0.004) glance = 0;
+      rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, seat || hung ? q.behind[0] : 8, glance);
       if (o.shine && RUNGS[pace.rung].shine) {
         const roots = stage.fleet.views.map(v => v.root);
         if (track!.def.wet) shine.road(scene, rig.camera, track!, me, stage.world.surfaces, roots, [stage.fx.group]);
@@ -326,7 +359,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       }
       const half = width > height ? 0.15 : 0.29;
       const tall = (half * width) / REAR_ASPECT / height;
-      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, seated: rig.seated(me), glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
+      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, seated: rig.seated(me), wiped: me.pit?.phase === 'stop' && me.pit.jobs.length === 1 ? wipedAt(workClock(me.pit)) * pitSide(track!) : 0, glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
       if (pace.frame(dt)) post.share(RUNGS[pace.rung].scale);
     },
     podium(field, who, top, title) {

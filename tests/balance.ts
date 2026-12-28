@@ -37,6 +37,7 @@ export const SECONDS: Record<string, number> = {
   'tests/games/football-reflexes.test.ts': 45,
   'tests/games/football-air.test.ts': 40,
   'tests/games/football-keeper-rig.test.ts': 38,
+  'tests/games/grandprix-drill.test.ts': 38,
   'tests/games/grandprix-sliproads.test.ts': 32,
   'tests/games/grandprix-racing.test.ts': 30,
   'tests/games/football-ease.test.ts': 26,
@@ -49,6 +50,7 @@ export const SECONDS: Record<string, number> = {
   'tests/games/towerdefense-dom.test.ts': 14,
   'tests/games/grandprix-change.test.ts': 13,
   'tests/games/grandprix-sliproads-race.test.ts': 11,
+  'tests/games/grandprix-wayout.test.ts': 10,
   'tests/games/grandprix-stops.test.ts': 10,
   'tests/games/grandprix-handling.test.ts': 9
 };

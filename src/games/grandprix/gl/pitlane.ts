@@ -60,6 +60,17 @@ const quarter = ([x, y, w]: readonly [number, number, number]): number[] => [x /
 export const nameUv = (k: number): number[] => [(k % 2) / 2 + 0.003, (2 + (k >> 1) / 2) / ROWS + 0.003, (k % 2) / 2 + 0.497, (2.5 + (k >> 1) / 2) / ROWS - 0.003];
 /** The name of the place, as it is painted on the wall of its lane. */
 const PLACE = [0.002, 5 / ROWS + 0.002, 0.998, 5.5 / ROWS - 0.002];
+/** So many bars before the line where the limit begins, as on a motorway: no figures, or they would be taken for the limit's own. */
+const barUv = (bars: number): number[] => [(3 - bars) / 8 + 0.003, 5.5 / ROWS + 0.003, (4 - bars) / 8 - 0.003, 1 - 0.003];
+/**
+ * Metres before that line at which they stand, and where a car at the end of a long way in has to be on the brakes: only where there is
+ * a way in to be fast on. In a short one the line comes as soon as the road is straight.
+ */
+export const WARNED = [96, 64, 32] as const;
+export const warnedOf = (t: Track): number[] => {
+  const L = laneOf(t);
+  return L.in - L.lane < 60 ? [] : WARNED.map(m => L.in - m).filter(u => u > goresOf(t).in.tip + 42);
+};
 /** Metres before the way in at which each of them stands. */
 const COUNTED = [[300, COL.three], [200, COL.two], [100, COL.one]] as const;
 
@@ -196,6 +207,18 @@ export function createPitSigns(def: CircuitDef): THREE.Texture {
   c.fillStyle = def.kerb[0];
   for (const y of [1280, 1396]) c.fillRect(0, y, 1024, 12);
   text(def.name.toUpperCase(), 512, 1348, 92, 900, '#1a1b1f', 'italic 900');
+  for (const bars of [3, 2, 1]) {
+    const x = (3 - bars) * 128;
+    c.fillStyle = '#e4e2da';
+    c.fillRect(x, 1408, 128, 128);
+    c.fillStyle = '#c4161c';
+    for (let q = 0; q < bars; q++) {
+      const o = x + 64 + (q - (bars - 1) / 2) * 34;
+      c.beginPath();
+      for (const [a, b] of [[-28, 1520], [-8, 1520], [28, 1424], [8, 1424]]) c.lineTo(o + a, b);
+      c.fill();
+    }
+  }
   const tex = painted(new THREE.CanvasTexture(canvas));
   tex.flipY = false;
   return tex;
@@ -239,7 +262,12 @@ function joint(t: Track, u: number): number {
   return (i + ((((i + t.n) % 2) + 2) % 2)) * DS;
 }
 /** Metres from the line to the last joint of the wall between the lane and the circuit from which four more reach no farther than the wall does. */
-const wallEnd = (t: Track): number => Math.floor((goresOf(t).out.nose - 4) / DS / 2) * 2 * DS;
+export const wallEnd = (t: Track): number => Math.floor((goresOf(t).out.nose - 4) / DS / 2) * 2 * DS;
+/** Where the blue lamps are repeated along the way out, metres from the line and beyond the wall's. */
+export const repeats = (t: Track): [number, number][] => {
+  const { free } = goresOf(t).out;
+  return [[wallEnd(t) - 1, 0.2], [free, outerAt(t, free) - pitWall(t, free) + 0.45]];
+};
 /** Whether the barrier on the pits' side of a sample is the slip road's and not the circuit's own, or there is none. */
 export const ownRail = (t: Track): ((i: number) => boolean) => {
   const [a, b] = mouths(t);
@@ -573,6 +601,14 @@ export function buildPitLane(site: PitSite): WayOut {
     upright(u, back(u) + w, w, foot, w, arrow);
     for (const s of [0.35, 1.65]) post(u, back(u) + w * s, foot + w);
   }
+  /** A beam across the lane on two posts, higher than whoever follows a car, `room` metres of it over that; which way it lies. */
+  const beam = (w: number, a: number, b: number, room: number): number => {
+    const [near, far] = [at(w, a, -0.4), at(w, b, -0.4)];
+    for (const p of [near, far]) P(I(w)).pole(p[0], p[1], p[2], 0.075, BEAM + 0.62 + room, STEEL, 0.45, 0.6, 8);
+    const lie = Math.atan2(far[2] - near[2], far[0] - near[0]);
+    for (const up of [0, 0.36]) P(I(w)).box((near[0] + far[0]) / 2, (near[1] + far[1]) / 2 + 0.4 + BEAM + room + up, (near[2] + far[2]) / 2, lie, Math.hypot(far[0] - near[0], far[2] - near[2]), 0.09, 0.09, STEEL, 0.45, 0.6);
+    return lie;
+  };
   const over = facingBoard(t);
   if (over !== null) {
     const p = beside(t, I(over), -side as 1 | -1, 0.95, 0);
@@ -619,6 +655,21 @@ export function buildPitLane(site: PitSite): WayOut {
     upright(u, o, w, 1.45, w * 2, quarter(COL.limit));
     post(u, o, 1.45 + w * 2);
   }
+  // Over the line where the limit begins it hangs once more, on a beam, so that it stands against the sky and over the nose for whoever is still far off.
+  {
+    const w = site.lite ? 1.1 : 0.9;
+    const [from, to] = [0.2, edge(L.in) + 0.45];
+    const lie = beam(L.in + 0.4, from, to, 0);
+    upright(L.in, (from + to) / 2, w, BEAM - 0.05, w * 2, quarter(COL.limit));
+    const [x, y, z] = at(L.in + 0.06, (from + to) / 2, BEAM - 0.1);
+    P(I(L.in)).box(x, y, z, lie, w * 2 + 0.1, w * 2 + 0.1, 0.06, DARK, 0.6);
+  }
+  // And counted down to on the far barrier, which is the one that a car on the way in is pointing at.
+  warnedOf(t).forEach((u, k) => {
+    const w = site.lite ? 0.75 : 0.55;
+    upright(u, edge(u) + 0.6 + w, w, 1.15, w * 2, barUv(3 - k));
+    post(u, edge(u) + 0.6 + w, 1.4);
+  });
   // The lights at the way out, on either side of the lane, and a marshal with a blue flag.
   const green = new THREE.MeshBasicMaterial({ color: 0, fog: false });
   const blue = new THREE.MeshBasicMaterial({ color: 0, fog: false });
@@ -649,12 +700,10 @@ export function buildPitLane(site: PitSite): WayOut {
     // The same again on a beam over the lane, higher than whoever follows a car: it stays in the narrowest picture until the car is under it.
     {
       const w = u + 12;
-      const [near, far] = [at(w, 0.2, -0.4), at(w, edge(w) + 0.45, -0.4)];
-      for (const p of [near, far]) P(I(w)).pole(p[0], p[1], p[2], 0.075, BEAM + 0.62, STEEL, 0.45, 0.6, 8);
+      const [near, far] = [at(w, 0.2, 0), at(w, edge(w) + 0.45, 0)];
+      const lie = beam(w, 0.2, edge(w) + 0.45, 0);
       const long = Math.hypot(far[0] - near[0], far[2] - near[2]);
-      const lie = Math.atan2(far[2] - near[2], far[0] - near[0]);
-      const [mx, my, mz] = [(near[0] + far[0]) / 2, (near[1] + far[1]) / 2 + 0.4 + BEAM, (near[2] + far[2]) / 2];
-      for (const up of [0, 0.36]) P(I(w)).box(mx, my + up, mz, lie, long, 0.09, 0.09, STEEL, 0.45, 0.6);
+      const [mx, my, mz] = [(near[0] + far[0]) / 2, (near[1] + far[1]) / 2 + BEAM, (near[2] + far[2]) / 2];
       const tilt = (far[1] - near[1]) / long;
       const [ux, uz] = [Math.cos(lie), Math.sin(lie)];
       const g = seam(w);
@@ -666,6 +715,19 @@ export function buildPitLane(site: PitSite): WayOut {
           const q = Array.from({ length: 13 }, (_, n): V3 => [c[0] + Math.sin(g) * Math.cos(n * 0.5236) * 0.22, c[1] + Math.sin(n * 0.5236) * 0.22, c[2] - Math.cos(g) * Math.cos(n * 0.5236) * 0.22]);
           for (let n = 0; n < 12; n += 2) lamps[k].quad(c, q[n + 2], q[n + 1], q[n], [1, 1, 1], 0.3);
         }
+      }
+    }
+    // The blue ones twice more on the way, where the driver is looking by then: on the end of the wall between the two roads, and where they are one.
+    for (const [w, o] of repeats(t)) {
+      const big = site.lite ? 1.35 : 1;
+      const p = at(w, o, 0);
+      const g = seam(w);
+      P(I(w)).pole(p[0], p[1] - 0.4, p[2], 0.045, 2.0, STEEL, 0.4, 0.8, 6);
+      P(I(w)).box(p[0], p[1] + 1.42, p[2], g, 0.14, 0.86 * big, 0.42 * big, DARK, 0.6, 0);
+      for (const e of [-0.21, 0.21]) {
+        const c: V3 = [p[0] - Math.cos(g) * 0.1, p[1] + 1.42 + (0.43 + e) * big, p[2] - Math.sin(g) * 0.1];
+        const q = Array.from({ length: 13 }, (_, n): V3 => [c[0] + Math.sin(g) * Math.cos(n * 0.5236) * 0.15 * big, c[1] + Math.sin(n * 0.5236) * 0.15 * big, c[2] - Math.cos(g) * Math.cos(n * 0.5236) * 0.15 * big]);
+        for (let n = 0; n < 12; n += 2) lamps[1].quad(c, q[n + 2], q[n + 1], q[n], [1, 1, 1], 0.3);
       }
     }
     lamps.forEach((soup, k) => site.add(soup.geometry(), [green, blue][k], false, false));
@@ -713,14 +775,16 @@ export function buildPitLane(site: PitSite): WayOut {
     P(I(s0)).quad(...p, c, 0.7);
   };
   /** A patch of paint on the road between two places along it and two offsets towards the pits, which follow it round a bend. */
-  const [white, matt] = t.def.wet ? [SOAKED, 1.35] : [PAINT, 0.7];
-  const lay = (u0: number, u1: number, d0: (u: number) => number, d1: (u: number) => number, c = white): void => {
+  const glare = !t.def.wet && (t.def.sky === 'gold' || t.def.sky === 'dusk');
+  const [white, matt] = t.def.wet ? [SOAKED, 1.35] : [PAINT, glare ? 1.2 : 0.7];
+  const PANEL = LANE_HALF - 0.55;
+  const lay = (u0: number, u1: number, d0: (u: number) => number, d1: (u: number) => number, c = white, up = 0.05): void => {
     for (let u = u0; u < u1 - 0.01; ) {
       const e = Math.min(u1, (I(u + 0.01) + 1) * DS);
-      const p: [V3, V3, V3, V3] = [on(u, d0(u), 0.05), on(e, d0(e), 0.05), on(e, d1(e), 0.05), on(u, d1(u), 0.05)];
+      const p: [V3, V3, V3, V3] = [on(u, d0(u), up), on(e, d0(e), up), on(e, d1(e), up), on(u, d1(u), up)];
       // Face up, whichever way round they came.
-      const up = (p[1][2] - p[0][2]) * (p[3][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[3][2] - p[0][2]);
-      if (up < 0) p.reverse();
+      const sky = (p[1][2] - p[0][2]) * (p[3][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[3][2] - p[0][2]);
+      if (sky < 0) p.reverse();
       P(I(u)).quad(...p, c, matt);
       u = e;
     }
@@ -733,12 +797,14 @@ export function buildPitLane(site: PitSite): WayOut {
   };
   const [WIDE, GAP] = [1.14, 0.42];
   const write = (word: string, u: number, mid: (u: number) => number): void => {
+    // Against a low sun the road is as white as any paint: there it is written on a black ground of its own, dull as soot.
+    if (glare) lay(u - 0.5, u + LETTERS + 0.5, v => mid(v) - PANEL, v => mid(v) + PANEL, [0.022, 0.022, 0.023]);
     let x = -([...word].reduce((sum, q) => sum + TALL[q][0] * WIDE, 0) + GAP * (word.length - 1)) / 2;
     for (const letter of word) {
       const [w, strokes] = TALL[letter];
       const from = x;
       // Left to right as it is driven at, which on the left is outwards.
-      for (const [a, b, c, d] of strokes) lay(u + c * LETTERS, u + d * LETTERS, v => mid(v) + side * (from + a * WIDE), v => mid(v) + side * (from + b * WIDE));
+      for (const [a, b, c, d] of strokes) lay(u + c * LETTERS, u + d * LETTERS, v => mid(v) + side * (from + a * WIDE), v => mid(v) + side * (from + b * WIDE), white, glare ? 0.068 : 0.05);
       x += w * WIDE + GAP;
     }
   };
@@ -752,6 +818,8 @@ export function buildPitLane(site: PitSite): WayOut {
   write('PIT', words.pit, middle);
   // And how fast, just before the line.
   write('100', words.limit, u => lanePath(t, u));
+  // One bold bar across it where a car that has used all of a long way in has to be on the brakes.
+  if (warnedOf(t).length > 1) lay(L.in - WARNED[1], L.in - WARNED[1] + 1.1, u => inner(u) + 0.35, u => inner(u) + 2 * LANE_HALF - 0.35);
   // Hatching where the roads part and where they meet, each arm lying back from the traffic.
   for (const [tip, end, way] of [[gore.in.tip, nose - 4, 1], [gore.out.tip, gore.out.nose, -1]] as const) {
     for (let u = tip + way * 5; (end - u) * way > 0; u += way * 4.5) {
@@ -908,14 +976,15 @@ const round = (turn: number, r: number): V3 => spot(x + 2.3 + Math.cos(turn) * r
   });
 
   const [lit, dull] = [new THREE.Color(0.1, 5, 0.9), new THREE.Color(0.002, 0.016, 0.005)];
-  const [warn, dark] = [new THREE.Color(0.25, 0.9, 9), new THREE.Color(0.002, 0.004, 0.024)];
+  // Between two flashes they still glow: whoever has only a glance for them must not find them out.
+  const [warn, low, dark] = [new THREE.Color(0.25, 0.9, 9), new THREE.Color(0.05, 0.2, 1.7), new THREE.Color(0.002, 0.004, 0.024)];
   let was: boolean | null = null;
   /** When the last of them had gone by: the hand takes a moment to come down. */
   let since = -1;
   const show = (coming: boolean, time: number): boolean => {
     const beat = Math.floor(time * 5) % 2;
     green.color.copy(coming ? dull : lit);
-    blue.color.copy(coming && beat ? warn : dark);
+    blue.color.copy(coming ? (beat ? warn : low) : dark);
     if (was && !coming) since = time;
     const moved = coming || was === null || (since >= 0 && time >= since && time - since < 0.5);
     if (moved) wave(coming, time);

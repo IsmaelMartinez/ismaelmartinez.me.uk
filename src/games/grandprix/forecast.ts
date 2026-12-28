@@ -100,7 +100,8 @@ export function forecast(s: Session): Forecast | null {
   const there = me.dist + L.on - u;
   const f: Forecast = { place: 1, ahead: -1, behind: -1, before: Infinity, after: Infinity };
   s.cars.forEach((c, k) => {
-    if (c === me) return;
+    // Whoever has had the flag goes on driving, but counts for no more than they had then.
+    if (c === me || (c.finished && c.lap * s.track.length < there)) return;
     const by = until(s, c, there) - mine;
     if (by <= 0) f.place++;
     // Somebody who has gone by already is told by the road between.
@@ -129,14 +130,24 @@ export function rivalsAtExit(s: Session): { car: number; by: number }[] {
   });
 }
 
+/** The same when it is the named rival who comes out and the player who is on the road: by how many seconds the player is first. */
+export function foeAtExit(s: Session): { by: number } | null {
+  const [me, foe] = [s.cars[s.player], s.cars[s.foe]];
+  if (!foe || foe.pit?.phase !== 'out' || me.pit || me.finished || me.vx < 15 || !me.stops) return null;
+  const u = fromLine(s.track, foe.place.s);
+  const end = foe.dist + laneOf(s.track).on - u;
+  const by = visit(s, foe) - (me.dist >= end ? -(me.dist - end) / me.vx : until(s, me, end));
+  return Math.abs(by) < 3.5 ? { by } : null;
+}
+
 /** What a stop costs against driving on, s. */
-const costs = new WeakMap<Track, number>();
+const costs = new WeakMap<Float32Array, number>();
 export function stopCosts(s: Session): number {
-  let cost = costs.get(s.track);
+  let cost = costs.get(s.clock);
   if (cost === undefined) {
     const L = laneOf(s.track);
     cost = through(s.track, L.off, L.on, 40, boxAt(4)) + 4.4 - (clocked(s, L.on) - clocked(s, L.off));
-    costs.set(s.track, cost);
+    costs.set(s.clock, cost);
   }
   return cost;
 }
@@ -149,16 +160,61 @@ function owes(s: Session, c: Racer): boolean {
   return stopPays(Math.max(0, c.health.tyres - left / lifeOf(s.laps)), togo, s.laps);
 }
 
-/** The place each stop still to be made would leave the player in. The same as the place they are in once nobody owes one. */
-export function afterStops(s: Session): number {
+/** The place each stop still to be made would leave the player in, give or take `slack` seconds. The same as the place they are in once nobody owes one. */
+export function afterStops(s: Session, slack = 0): number {
   const L = laneOf(s.track);
   const stands = (c: Racer): number => {
+    if (c.finished) return clocked(s, c.lap * s.track.length);
     const u = fromLine(s.track, c.place.s);
     const lost = c.pit && u < L.on ? visit(s, c) - (clocked(s, c.dist + L.on - u) - clocked(s, c.dist)) : owes(s, c) ? stopCosts(s) : 0;
     return clocked(s, c.dist) - lost;
   };
   const me = s.cars[s.player];
   const mine = stands(me);
-  return 1 + s.cars.filter(c => c !== me && stands(c) > mine).length;
+  return 1 + s.cars.filter(c => c !== me && stands(c) > mine + slack).length;
+}
+
+/** Seconds either way that nobody can be sure of, how often a race of so many parts to the lap is looked at again, and for how long what is found has to hold. */
+const UNSURE = 1;
+const PARTS = 3;
+const HOLDS = 2;
+export interface Outlook {
+  from: number;
+  to: number;
+  /** Which way it went, on the look after a stop was really made. */
+  turn: '' | 'up' | 'down';
+}
+/**
+ * The place after the stops as something to be read at a glance: from one place to another while it is close, looked at again
+ * three times a lap and whenever somebody has made a stop, and never changed for what does not last. Cars that swap
+ * back and forth on the road are no news.
+ */
+export function createOutlook(): (s: Session) => Outlook | null {
+  let now: Outlook | null = null;
+  let [part, made, since] = [-1, -1, -1];
+  let fresh = false;
+  let next = { from: 0, to: 0 };
+  return s => {
+    const me = s.cars[s.player];
+    if (!s.wear || s.phase !== 'live' || me.pit || me.finished || !s.cars.some(c => c.stops)) return (now = null);
+    const seen = { from: afterStops(s, UNSURE), to: afterStops(s, -UNSURE) };
+    const at = Math.floor((me.dist / s.track.length) * PARTS);
+    const stops = s.cars.reduce((n, c) => n + c.stops, 0);
+    if (!now) [now, part, made] = [{ ...seen, turn: '' }, at, stops];
+    if (at !== part || stops !== made) {
+      if (stops !== made) fresh = true;
+      [part, made, since, next] = [at, stops, s.time, seen];
+    }
+    if (since < 0) return now;
+    if (seen.from !== next.from || seen.to !== next.to) [since, next] = [s.time, seen];
+    else if (s.time - since >= HOLDS) {
+      const by = seen.from + seen.to - now.from - now.to;
+      // A step by less than a whole place says nothing.
+      if (Math.abs(by) > 2 || (seen.from === seen.to && by)) now = { ...seen, turn: !fresh ? '' : by < 0 ? 'up' : 'down' };
+      since = -1;
+      fresh = false;
+    }
+    return now;
+  };
 }
 

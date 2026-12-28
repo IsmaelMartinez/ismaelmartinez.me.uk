@@ -3,8 +3,8 @@ import * as change from '../../src/games/grandprix/change';
 import * as damage from '../../src/games/grandprix/damage';
 import { jobs, newCondition, stopTime, WHEELS, type Condition, type Part } from '../../src/games/grandprix/damage';
 import { PIT_LIMIT } from '../../src/games/grandprix/pits';
-import { bake, bakeAll, createFollower, createPitSound, cues, due, goneOf, levelOf, limited, NOISES, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
-import { createRaceSound } from '../../src/games/grandprix/sound';
+import { bake, bakeAll, createFollower, createPitSound, cues, spell, due, goneOf, levelOf, limited, NOISES, RECORDINGS, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
+import { createRaceSound, goOf } from '../../src/games/grandprix/sound';
 import type { GameAudio } from '../../src/games/engine/audio';
 import type { PitStop, Session } from '../../src/games/grandprix/race';
 
@@ -20,11 +20,13 @@ const WORK: Record<string, Condition> = {
   engine: car({ engine: 0.4 }),
   everything: car({ frontWing: 0.5, rearWing: 0.5, fl: 0.5, rr: 0, engine: 0.4 })
 };
-const stopOf = (c: Condition, late = 0, perfect = false, side: 1 | -1 = 1, luck = 0): Stop => ({ jobs: jobs(c), gone: goneOf(c), late, side, perfect, luck });
+const stopOf = (c: Condition, late = 0, mood: Stop['mood'] = 'good', side: 1 | -1 = 1, luck = 0): Stop => ({ jobs: jobs(c), gone: goneOf(c), late, side, mood, luck });
 const pitOf = (c: Condition, late = 0, off = 0.6): PitStop => {
   const total = late + stopTime(jobs(c));
-  return { phase: 'stop', left: total, total, jobs: jobs(c), off, late, held: false };
+  return { phase: 'stop', left: total, total, jobs: jobs(c), off, late, held: false, gain: late || Math.abs(off) > 0.35 ? 0 : 0.2 };
 };
+/** From when until when a car 1.2 m past its marks is pushed with 1.8 s to do it in. */
+const SPELL = spell(1.2, 1.8);
 const name = (c: Cue): string => `${c.noise} ${c.at.toFixed(3)} ${c.pan.toFixed(2)}`;
 const all = (s: Stop): string[] => cues(s).map(name);
 const count = (list: readonly Cue[], n: Noise): number => list.filter(c => c.noise === n).length;
@@ -63,7 +65,7 @@ function hear(c: Condition, p: PitStop, frame: (n: number) => number, { hold = 0
 describe('what is heard of a stop', () => {
   it('is cut up by any two moments without a sound lost or said twice', () => {
     for (const work of Object.values(WORK)) {
-      const s = stopOf(work, 1.3, true);
+      const s = stopOf(work, 1.3, 'perfect');
       for (const step of [0.004, 1 / 60, 0.1, 0.37]) {
         const got: Cue[] = [];
         for (let n = 0; n < 13 / step; n++) got.push(...due(s, -2 + n * step, -2 + (n + 1) * step));
@@ -79,9 +81,10 @@ describe('what is heard of a stop', () => {
   it('sounds every one of them once, at any frame rate, late, held and through a pause', () => {
     const frames = [() => 1 / 144, () => 1 / 60, () => 1 / 30, () => 0.1, (n: number) => 0.004 + 0.09 * Math.abs(Math.sin(n * 12.9898))];
     for (const work of Object.values(WORK)) for (const frame of frames) for (const late of [0, 0.7, 1.8]) for (const hold of [0, 1.5]) {
-      const { list } = hear(work, pitOf(work, late, late ? 1.2 : 0.1), frame, { hold, pauseAt: 1.9 });
-      expect(list.filter(c => c.noise !== 'horn').map(name)).toEqual(all(stopOf(work, late, !late)));
-      expect(count(list, 'horn')).toBe(hold ? 1 : 0);
+      const { list } = hear(work, pitOf(work, late, late > 1 ? 1.2 : late ? 0.9 : 0.1), frame, { hold, pauseAt: 1.9 });
+      expect(list.filter(c => c.noise !== 'horn').map(name)).toEqual(all({ ...stopOf(work, late, hold ? 'held' : late ? 'poor' : 'perfect'), push: late > 1 ? SPELL : undefined, luck: change.luckOf(late > 1 ? 1.2 : late ? 0.9 : 0.1) }));
+      // And once more, shorter, for one who is kept for long.
+      expect(count(list, 'horn')).toBe(hold ? 2 : 0);
     }
   });
 
@@ -132,7 +135,7 @@ describe('what is heard of a stop', () => {
     const corners = cues(stopOf(WORK.corners));
     expect([count(corners, 'loosen'), count(corners, 'thud'), count(corners, 'tighten')]).toEqual([3, 3, 4]);
     expect(count(corners, 'ratchet')).toBeGreaterThan(3);
-    expect(count(cues(stopOf(WORK.tyres, 0, true)), 'clap')).toBeGreaterThan(8);
+    expect(count(cues(stopOf(WORK.tyres, 0, 'perfect')), 'clap')).toBeGreaterThan(8);
   });
 
   it('is over with the guns and the wings before the car comes down and goes', () => {
@@ -153,12 +156,14 @@ describe('what is heard of a stop', () => {
     expect(before(1.8)).toBeGreaterThanOrEqual(10);
     expect(before(0)).toBe(0);
     const claps = (off: number): Cue[] => hear(WORK.tyres, pitOf(WORK.tyres, 0, off), () => 1 / 60).list.filter(c => c.noise === 'clap');
-    expect(claps(0.31)).toHaveLength(0);
-    expect(claps(-0.31)).toHaveLength(0);
+    expect(claps(0.36)).toHaveLength(0);
+    expect(claps(-0.36)).toHaveLength(0);
     expect(claps(0.29).length).toBeGreaterThan(8);
     expect(claps(-0.29).length).toBeGreaterThan(8);
-    // While the car is still beside them.
-    expect(claps(0)[0].at - pitOf(WORK.tyres).total).toBeLessThan(0.3);
+    // Not into the noise it goes with, and still while it is in the lane.
+    const first = claps(0)[0].at - pitOf(WORK.tyres).total;
+    expect(first).toBeGreaterThan(0.5);
+    expect(first).toBeLessThan(1);
     for (const [work, wing] of [[WORK.nose, 1], [WORK.tail, 0.88]] as const) {
       const list = cues(stopOf(work));
       const [free, seat, slap] = (['free', 'seat', 'slap'] as const).map(n => list.find(c => c.noise === n)!.at);
@@ -171,7 +176,7 @@ describe('what is heard of a stop', () => {
 
   it('cheers a stop on the marks, and not one that the car was taken to', () => {
     const cheers = (given: boolean): number => {
-      const { list } = hear(WORK.tyres, { ...pitOf(WORK.tyres), off: 0, given }, () => 1 / 60);
+      const { list } = hear(WORK.tyres, { ...pitOf(WORK.tyres), off: 0, given, gain: given ? 0 : 0.2 }, () => 1 / 60);
       return list.filter(c => name(c).startsWith('clap')).length;
     };
     expect(cheers(false)).toBeGreaterThan(5);
@@ -191,7 +196,7 @@ describe('what is heard of a stop', () => {
 
   it('swaps the crew over for pits on the left, and leaves the car as it is', () => {
     const right = cues(stopOf(WORK.tyres)).filter(c => c.noise === 'loosen');
-    const left = cues(stopOf(WORK.tyres, 0, false, -1)).filter(c => c.noise === 'loosen');
+    const left = cues(stopOf(WORK.tyres, 0, 'good', -1)).filter(c => c.noise === 'loosen');
     expect(right).toHaveLength(4);
     expect(new Set(right.map(c => Math.sign(c.pan))).size).toBe(2);
     expect(left.map(c => c.pan)).toEqual(right.map(c => -c.pan));
@@ -282,7 +287,7 @@ describe.runIf(scene && 'planOf' in damage)('what is heard and what is seen', ()
 
   it.each(both.map((q, k) => [...q, k % 4] as const))('are the same things at the same moments: %s', (_, c, side, luck) => {
     const seen = watch(c, side, luck).sort((a, b) => a[1] - b[1]);
-    const heard = cues(stopOf(c, 0, false, side, luck)).filter(q => spots[q.noise]).map(q => [spots[q.noise]!(q), q.at] as const);
+    const heard = cues(stopOf(c, 0, 'good', side, luck)).filter(q => spots[q.noise]).map(q => [spots[q.noise]!(q), q.at] as const);
     // As many of each, so none is missing and none is made up.
     expect(heard.map(q => q[0]).sort()).toEqual(seen.map(q => q[0]).sort());
     expect(heard.length).toBeGreaterThan(15);
@@ -299,6 +304,57 @@ describe.runIf(scene && 'planOf' in damage)('what is heard and what is seen', ()
       });
     }
   }, 60000);
+});
+
+describe('four guns and the go', () => {
+  it('has one gun before the others, another one another time, and no two starting as one', () => {
+    const leads = new Set<number>();
+    for (let luck = 0; luck < 4; luck++) for (const noise of ['loosen', 'tighten'] as const) {
+      const guns = cues(stopOf(WORK.tyres, 0, 'good', 1, luck)).filter(c => c.noise === noise);
+      const loud = [...guns].sort((a, b) => b.level - a.level);
+      expect(loud[1].level / loud[0].level).toBeLessThan(0.75);
+      leads.add(loud[0].pan);
+      const at = guns.map(c => c.at).sort((a, b) => a - b);
+      expect(at[3] - at[0], `${luck}`).toBeGreaterThan(0.22);
+      for (let k = 1; k < 4; k++) expect(at[k] - at[k - 1]).toBeGreaterThan(0.02);
+      expect(new Set(guns.map(c => c.take)).size).toBeGreaterThan(1);
+    }
+    expect(leads.size).toBe(4);
+  });
+  it('is never quiet for long while there are hands at work', () => {
+    for (let luck = 0; luck < 4; luck++) {
+      const list = cues(stopOf(WORK.tyres, 0, 'good', 1, luck));
+      const [first, last] = [list.find(c => c.noise === 'loosen')!.at, list.filter(c => c.noise === 'tighten').at(-1)!.at];
+      const spans = list.filter(c => c.at >= first && c.at <= last).map(c => [c.at, c.at + bake(c.noise).length / 24000 / c.rate * 0.6]).sort((a, b) => a[0] - b[0]);
+      let end = spans[0][1];
+      for (const [a, b] of spans) {
+        expect(a - end, `${luck} at ${end.toFixed(2)}`).toBeLessThan(0.2);
+        end = Math.max(end, b);
+      }
+    }
+  });
+  it('tells three recordings of a gun apart, and slaps the wet', () => {
+    expect(bake('loosen', 8000, 1)).not.toEqual(bake('loosen', 8000, 0));
+    const [dry, wet] = [cues(stopOf(WORK.tyres)), cues({ ...stopOf(WORK.tyres), wet: true })];
+    expect(count(dry, 'splat')).toBe(0);
+    expect(count(wet, 'splat')).toBeGreaterThan(8);
+    expect(wet.filter(c => c.noise !== 'splat').map(c => c.at)).toEqual(dry.map(c => c.at));
+  });
+  it('says what they make of it in one word, and never two', () => {
+    const says = (mood: Stop['mood']): number[] => (['shout', 'clap', 'call'] as const).map(n => Math.min(1, count(cues(stopOf(WORK.tyres, 0, mood)), n)));
+    expect([says('perfect'), says('good'), says('poor'), says('held')]).toEqual([[1, 1, 0], [0, 0, 0], [0, 0, 1], [0, 0, 1]]);
+  });
+  it('gives the go to the engine: twice as loud from the first moment, over in two seconds, and nothing at any other time', () => {
+    const out = (gone: number, spin = 0) => goOf({ phase: 'out', gone }, spin);
+    expect(out(0).gain).toBeGreaterThan(2.2);
+    for (let t = 0; t < 0.6; t += 0.05) expect(out(t).gain).toBeGreaterThan(1.9);
+    for (let t = 0; t < 2.5; t += 1 / 60) expect(Math.abs(out(t + 1 / 60).gain - out(t).gain)).toBeLessThan(0.06);
+    // It does not fall by a third in one frame, as the revs do.
+    expect(out(0).flare).toBeGreaterThan(1.25);
+    expect(out(0.2, 0.6).tear).toBeGreaterThan(0.5);
+    expect(out(0.2, 0).tear).toBe(0);
+    for (const p of [null, { phase: 'stop', gone: 0.2 }, { phase: 'in' }, { phase: 'out' }, { phase: 'out', gone: 2.1 }]) expect(goOf(p, 1)).toEqual({ gain: 1, body: 0, flare: 1, tear: 0 });
+  });
 });
 
 describe('the sounds themselves', () => {
@@ -386,7 +442,7 @@ describe('playing them', () => {
     expect(most(r.made)).toBeLessThanOrEqual(VOICES);
     const alone = room();
     play(alone, lane([WORK.everything, pitOf(WORK.everything, 1.8, 0.1)]));
-    expect(alone.made).toHaveLength(cues(stopOf(WORK.everything, 1.8, true)).length);
+    expect(alone.made).toHaveLength(cues({ ...stopOf(WORK.everything, 1.8, 'poor') }).length);
     expect(r.made.length).toBeGreaterThan(alone.made.length);
   });
 
@@ -435,7 +491,7 @@ describe('playing them', () => {
       return r;
     });
     for (const r of [open, shut]) {
-      expect(horns(r)).toHaveLength(1);
+      expect(horns(r)).toHaveLength(2);
       expect(horns(r)[0].desk).toBe(r.out);
     }
     expect(horns(shut)[0].gain.value).toBe(horns(open)[0].gain.value);
@@ -457,7 +513,8 @@ describe('playing them', () => {
     const [stays, goes] = [claps(0), claps(15)];
     expect(goes).toHaveLength(stays.length);
     const share = goes.map((q, k) => q.gain.value / stays[k].gain.value);
-    expect(share[0]).toBeGreaterThan(0.8);
+    expect(share[0]).toBeGreaterThan(0.45);
+    expect(share[share.length - 1]).toBeLessThan(share[0] * 0.75);
     expect(share[share.length - 1]).toBeLessThan(0.45);
   });
 
@@ -482,9 +539,9 @@ describe('playing them', () => {
     r.sound.update(s, 1 / 60, false, 1);
     expect(r.count.buffers).toBe(0);
     s.pits = true;
-    for (let n = 1; n <= 30; n++) {
+    for (let n = 1; n <= RECORDINGS + 5; n++) {
       r.sound.update(s, 1 / 60, false, 1);
-      expect(r.count.buffers).toBe(Math.min(n, NOISES.length));
+      expect(r.count.buffers).toBe(Math.min(n, RECORDINGS));
     }
     let turns = 0;
     const ticking = setInterval(() => turns++, 0);

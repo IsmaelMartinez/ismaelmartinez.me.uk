@@ -160,8 +160,8 @@ function stop(s: Session, feet: Feet, limit = 60): Stop | null {
       const by = Math.abs(r.rest) - Math.abs(togo(s, c));
       r.strayed = Math.max(r.strayed, r.pushed - by);
       r.pushed = Math.max(r.pushed, by);
-      // Until the time is up that a car off its marks costs, nobody works on it.
-      if (r.stood < c.pit!.late) [x, z] = [c.x, c.z];
+      // Until the time is up that a car off its marks costs, nobody works on it; and for a moment longer, before any gun is on a nut, it may still be rolling the last of the way.
+      if (r.stood < c.pit!.late + 0.27) [x, z] = [c.x, c.z];
       if (says(e, 'go')) done = true;
       else r.shifted = Math.max(r.shifted, Math.hypot(c.x - x, c.z - z));
     }
@@ -228,7 +228,7 @@ const wild = (seed: number, most = 1.2): Feet => {
   };
 };
 /** What the crew lose getting to a car that is so far past its marks, or short of them, s; or gain, right on them. */
-const owed = (off: number): number => 1.8 * clamp((Math.abs(off) - 0.8) / ((off > 0 ? 1.5 : 2.6) - 0.8), 0, 1) - (Math.abs(off) <= 0.35 ? 0.5 - (0.3 * Math.abs(off)) / 0.35 : 0);
+const owed = (off: number): number => 2.1 * clamp((Math.abs(off) - 0.8) / ((off > 0 ? 1.5 : 2.6) - 0.8), 0, 1) - (Math.abs(off) <= 0.35 ? 0.5 - (0.3 * Math.abs(off)) / 0.35 : 0);
 
 describe('stopping at the marks', () => {
   it.each(['monaco', 'silverstone', 'kyalami', 'montreal'] as const)('is served where the car rests at %s, and pays for how far off that is', id => {
@@ -245,7 +245,7 @@ describe('stopping at the marks', () => {
       // One that is well off is pushed, only ever to its marks and never past them.
       expect(r.strayed).toBeLessThan(0.01);
       expect(r.pushed).toBeLessThanOrEqual(Math.abs(r.rest) + 0.01);
-      if (owed(r.rest) > 1.1) expect(r.pushed).toBeGreaterThan(0.5);
+      if (owed(r.rest) > 1.1) expect(Math.abs(r.rest) - r.pushed, `${r.rest}`).toBeLessThan(0.4);
       if (Math.abs(r.rest) < 0.8) expect(r.pushed).toBeLessThan(0.01);
       expect(r.furthest).toBeLessThanOrEqual(1.51);
       expect(r.rest).toBeGreaterThan(-2.65);
@@ -422,14 +422,14 @@ describe('the board', () => {
       const r = letGo(id, wet, [behind]);
       expect(r.took, `${behind} m`).not.toBeNull();
       expect(r.worst).toBeLessThan(0.05);
-      // Whoever has the lane is not made to brake for a car let out in front of them.
-      expect(r.slowest, `${behind} m`).toBeGreaterThan(18);
-      expect(r.held).toBeLessThan(3.5);
+      // Whoever can lift for the player does, and nobody has to stand on the brakes for it.
+      expect(r.slowest, `${behind} m`).toBeGreaterThan(14);
+      expect(r.held).toBeLessThan(0.9);
       if (r.held) waited++;
       else free++;
       if (behind < 0 || behind >= 85) expect(r.held).toBe(0);
     }
-    expect(waited).toBeGreaterThan(1);
+    expect(waited).toBeGreaterThan(0);
     expect(free).toBeGreaterThan(2);
   });
 
@@ -438,8 +438,7 @@ describe('the board', () => {
     for (const [id, wet] of PITS) for (const first of [24, 28]) {
       const r = letGo(id, wet, [0, 22, 44, 66, 88].map(m => first + m));
       expect(r.took).not.toBeNull();
-      expect(r.held).toBeGreaterThan(0.5);
-      expect(r.held).toBeLessThan(6);
+      expect(r.held).toBeLessThan(0.9);
       expect(r.worst, `${id}, ${wet ? 'wet' : 'dry'}, ${first} m`).toBeLessThan(0.05);
     }
   });
@@ -648,7 +647,7 @@ describe('a race in which everybody stops', () => {
     // Tyres are all there is to do, nobody stops worse than the crew can put up with, and a perfect stop saves half a second at the most.
     expect(Math.min(...served)).toBeGreaterThan(3.88);
     expect(Math.max(...served)).toBeLessThan(6.3);
-    // The longest anyone can be made to stand is behind a team-mate: 4.4 s of tyres, 1.8 s for stopping badly, ten cars going
+    // The longest anyone can be made to stand is behind a team-mate: 4.4 s of tyres, 2.1 s for stopping badly, ten cars going
     // by at 0.7 s each before the board goes up, and a second to clear the box.
     expect(Math.max(...waited)).toBeLessThan(14.2);
     // Which can happen once behind their own box and now and then behind somebody else's queue.

@@ -375,7 +375,6 @@ const columns = t('fun.football.duel.columns').split(',');
   }
 
   .pad-a {
-    min-width: 76px;
     min-height: 68px;
     border-color: rgba(34, 197, 94, 0.6);
   }
@@ -621,7 +620,7 @@ const columns = t('fun.football.duel.columns').split(',');
     }
 
     .pad-actions {
-      --verb: 4.75rem;
+      --verb: min(4.75rem, 21.5vw);
       gap: var(--space-xs);
     }
 

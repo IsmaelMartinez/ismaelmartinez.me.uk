@@ -33,6 +33,7 @@ const t = useTranslations(lang);
         <div class="game-header">
           <h1><span class="cascade-emoji">🧱</span> {t('fun.cascade.title')}</h1>
           <SoundToggles lang={lang} />
+          <button type="button" id="pause-btn" class="btn sound-btn" aria-pressed="false" aria-label={t('fun.arcade.pause')} title={t('fun.arcade.pause')}>⏸</button>
           <div class="scores">
             <div class="score-item">
               <span class="score-label">{t('fun.cascade.score')}</span>
@@ -267,6 +268,15 @@ const t = useTranslations(lang);
     background: #1a74ad;
   }
 
+  /* On a short window the board gives way until all of it, the floor of the
+     well included, stands beneath the site's bar. */
+  @media (min-width: 601px) {
+    .game-container:not(.is-full) .game-area {
+      width: min(100%, max(20rem, (100svh - 6rem) * 432 / 548));
+      margin-inline: auto;
+    }
+  }
+
   /* The card stands over the well, which leaves the falls and the NEXT board
      in view beside it. */
   .game-overlay {
@@ -360,6 +370,20 @@ const t = useTranslations(lang);
     .scores {
       justify-content: center;
       gap: var(--space-md);
+    }
+  }
+
+  /* All five under one thumb's reach in a row, rather than three and two. */
+  @media (max-width: 600px) and (orientation: portrait) {
+    .pad {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: var(--space-xs);
+    }
+
+    .pad-btn {
+      min-width: 0;
+      width: 100%;
     }
   }
 </style>

@@ -32,6 +32,7 @@ const t = useTranslations(lang);
         <div class="game-header">
           <h1><span class="snake-emoji">🐍</span> {t('fun.snake.title')}</h1>
           <SoundToggles lang={lang} />
+          <button type="button" id="pause-btn" class="btn sound-btn" aria-pressed="false" aria-label={t('fun.arcade.pause')} title={t('fun.arcade.pause')}>⏸</button>
           <div class="scores">
             <div class="score-item">
               <span class="score-label">{t('fun.snake.score')}</span>
@@ -69,11 +70,11 @@ const t = useTranslations(lang);
         </div>
 
         <div class="mobile-controls">
-          <button class="control-btn" data-dir="up">↑</button>
+          <button class="control-btn" data-dir="up" aria-label={t('fun.arcade.moveUp')}>↑</button>
           <div class="control-row">
-            <button class="control-btn" data-dir="left">←</button>
-            <button class="control-btn" data-dir="down">↓</button>
-            <button class="control-btn" data-dir="right">→</button>
+            <button class="control-btn" data-dir="left" aria-label={t('fun.arcade.moveLeft')}>←</button>
+            <button class="control-btn" data-dir="down" aria-label={t('fun.arcade.moveDown')}>↓</button>
+            <button class="control-btn" data-dir="right" aria-label={t('fun.arcade.moveRight')}>→</button>
           </div>
         </div>
       </div>
@@ -205,6 +206,15 @@ const t = useTranslations(lang);
     .game-header h1 {
       width: 100%;
       justify-content: center;
+      font-size: 1.45rem;
+    }
+  }
+
+  /* Beside the board, in the column a phone on its side leaves. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .is-full .control-btn {
+      width: 48px;
+      height: 48px;
     }
   }
 </style>

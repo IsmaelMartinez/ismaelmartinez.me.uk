@@ -727,8 +727,10 @@ export function initTanksGame(): void {
       (target instanceof HTMLInputElement && target.type !== 'range'));
 
   const onKeydown = (e: KeyboardEvent) => {
-    if (!isHumanTurn(match) || isTextEntry(e.target)) return;
+    if (isTextEntry(e.target) || match.phase === 'idle' || match.phase === 'round-over') return;
+    // All through the match, or an arrow in the CPU's turn moves the page.
     if (gameKeys.has(e.key)) e.preventDefault();
+    if (!isHumanTurn(match)) return;
     const tank = match.tanks[match.current];
     const weaponIdx = ['1', '2', '3', '4'].indexOf(e.key);
     if (weaponIdx >= 0) {

@@ -57,6 +57,7 @@ const PAGE_HTML = `
     <span id="score">0</span><span id="lines">0</span><span id="level">1</span>
     <div id="clock-item" hidden><span id="clock">2:00</span></div>
     <span id="record">0</span>
+    <button id="pause-btn"></button>
     <div class="game-area">
       <canvas id="game-canvas"></canvas>
       <div id="toast-area"></div>
@@ -285,6 +286,35 @@ describe('Cascade score following the game (#375, #412)', () => {
     start();
     frames.step(8);
     expect(mockAudio.playStinger).not.toHaveBeenCalledWith('hurry');
+  });
+});
+
+describe('Cascade held still', () => {
+  it('stops the clock and the pieces, muffles the music, and goes on where it was', () => {
+    start('countdown');
+    const run = liveRun();
+    frames.step(1);
+    document.getElementById('pause-btn')!.click();
+    const held = { left: run.timeLeft, y: run.piece!.y, x: run.piece!.x };
+    expect(mockAudio.setPaused).toHaveBeenLastCalledWith(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    hardDrop();
+    frames.step(3);
+    expect({ left: run.timeLeft, y: run.piece!.y, x: run.piece!.x }).toEqual(held);
+    document.getElementById('pause-btn')!.click();
+    expect(mockAudio.setPaused).toHaveBeenLastCalledWith(false);
+    frames.step(1);
+    expect(run.timeLeft).toBeLessThan(held.left);
+  });
+
+  it('leaves Space to the pause button when it has the focus, and drops nothing', () => {
+    start();
+    const run = liveRun();
+    const y = run.piece!.y;
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    document.getElementById('pause-btn')!.dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(false);
+    expect(run.piece!.y).toBe(y);
   });
 });
 

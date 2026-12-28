@@ -16,7 +16,9 @@ import {
   createEffects,
   hash01,
   mountCabinet,
-  listenUntilSwap
+  listenUntilSwap,
+  createPause,
+  drawPauseMark
 } from '../engine';
 import { BASE_TEMPO, BUZZER, SNAKE_MUSIC, stingerSeconds, tempoForStep } from './music';
 import {
@@ -145,7 +147,7 @@ export function initSnakeGame(): void {
   const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   let phase: Phase = 'idle';
-  let paused = false;
+  const pause = createPause(canvas, () => phase === 'play', on => audio.setPaused(on));
   let moveTimer = 0;
   let deathTimer = 0;
   let clock = 0;
@@ -252,7 +254,7 @@ export function initSnakeGame(): void {
     state = createSnakeState();
     prevSnake = state.snake.map(s => ({ ...s }));
     phase = 'play';
-    paused = false;
+    pause.set(false);
     moveTimer = 0;
     fx.clear();
     scoreEl.textContent = '0';
@@ -367,12 +369,12 @@ export function initSnakeGame(): void {
     clock += dt;
     shake = Math.max(0, shake - dt);
 
-    if (!paused) reveal = Math.max(0, reveal - dt);
+    if (!pause.on) reveal = Math.max(0, reveal - dt);
 
     fx.update(dt);
     if (soloEnds && (soloLeft -= dt) <= 0) settleSolo();
 
-    if (phase === 'play' && !paused) {
+    if (phase === 'play' && !pause.on) {
       moveTimer += dt;
       bulges = bulges.map(d => d + dt * SWALLOW_SPEED).filter(d => d < state.snake.length);
       const interval = stepInterval(state.foodsEaten);
@@ -531,16 +533,10 @@ export function initSnakeGame(): void {
     fx.drawParticles(ctx);
     drawFloaters();
 
-    if (paused && phase === 'play') {
+    if (pause.on && phase === 'play') {
       ctx.fillStyle = 'rgba(10, 24, 40, 0.45)';
       ctx.fillRect(-MARGIN, -MARGIN, SIZE, SIZE);
-      ctx.fillStyle = 'rgba(13, 17, 28, 0.9)';
-      ctx.beginPath();
-      ctx.arc(BOARD / 2, BOARD / 2, 38, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(BOARD / 2 - 14, BOARD / 2 - 18, 9, 36);
-      ctx.fillRect(BOARD / 2 + 5, BOARD / 2 - 18, 9, 36);
+      drawPauseMark(ctx, BOARD / 2, BOARD / 2);
     }
 
     ctx.restore();
@@ -557,12 +553,7 @@ export function initSnakeGame(): void {
     // initials is unaffected either way — the input stops propagation.
     if (phase !== 'play') return;
     if (gameKeys.has(e.key)) e.preventDefault();
-    if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
-      paused = !paused;
-      audio.setPaused(paused);
-      return;
-    }
-    if (paused) return;
+    if (pause.on) return;
     const dir = KEY_DIRECTIONS[e.key];
     if (dir) queueDirection(state, dir);
   };
@@ -570,7 +561,7 @@ export function initSnakeGame(): void {
 
   document.querySelectorAll<HTMLElement>('.control-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      if (phase !== 'play' || paused) return;
+      if (phase !== 'play' || pause.on) return;
       const dir = btn.dataset.dir && DIRECTIONS[btn.dataset.dir];
       if (dir) queueDirection(state, dir);
     });
@@ -604,7 +595,7 @@ export function initSnakeGame(): void {
     );
     gameArea.addEventListener('touchend', ev => {
       const e = ev as TouchEvent;
-      if (onOverlay(e) || phase !== 'play' || paused) return;
+      if (onOverlay(e) || phase !== 'play' || pause.on) return;
       e.preventDefault();
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;

@@ -130,11 +130,11 @@ const weapons = [
         <div class="controls">
           <div class="control-group">
             <label for="angle-slider">{t('fun.tanks.angle')} <span id="angle-value" class="control-value">60°</span></label>
-            <input type="range" id="angle-slider" min="5" max="175" value="60" />
+            <input type="range" class="thumb-range" id="angle-slider" min="5" max="175" value="60" />
           </div>
           <div class="control-group">
             <label for="power-slider">{t('fun.tanks.power')} <span id="power-value" class="control-value">55</span></label>
-            <input type="range" id="power-slider" min="10" max="100" value="55" />
+            <input type="range" class="thumb-range" id="power-slider" min="10" max="100" value="55" />
           </div>
           <button id="fire-btn" class="btn btn-primary fire-btn">{t('fun.tanks.fire')}</button>
         </div>
@@ -428,6 +428,7 @@ const weapons = [
 
     .fire-btn {
       width: 100%;
+      justify-content: center;
     }
 
     /* The play area grows on a phone while a card is up (arcade.css), and the
@@ -466,6 +467,51 @@ const weapons = [
 
     .keys-hint {
       display: none;
+    }
+  }
+
+  /* A phone held upright: the four weapons in one row, so the trigger comes up
+     the page, and sliders a thumb can take hold of. */
+  @media (max-width: 600px) and (orientation: portrait) {
+    .weapon-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin-top: var(--space-md);
+    }
+
+    .weapon-btn {
+      flex-wrap: wrap;
+      align-content: center;
+      justify-content: center;
+      gap: 2px var(--space-xs);
+      padding: var(--space-xs) 2px;
+    }
+
+    .weapon-name {
+      order: 1;
+      width: 100%;
+      font-size: 0.65rem;
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+
+    .controls {
+      gap: var(--space-sm);
+      margin-top: var(--space-md);
+    }
+
+    .control-group label {
+      margin-bottom: 0;
+    }
+
+    /* Over the whole screen of a small phone the trigger still has to fit. */
+    .is-full .controls {
+      gap: var(--space-xs);
+      margin-top: 0;
+    }
+
+    .is-full .fire-btn {
+      padding-block: 0.6rem;
     }
   }
 </style>

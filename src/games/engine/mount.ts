@@ -37,6 +37,11 @@ export function mountCabinet(rootId: string): Cabinet | null {
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   root.dataset.gameWired = 'true';
+  // The picture's name for a screen reader, which is the game's own.
+  if (!canvas.hasAttribute('aria-label')) {
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', root.querySelector('h1')?.textContent?.replace(/^[^\p{L}]+/u, '').trim() || document.title);
+  }
   wireFullscreen(root, canvas);
   wireView(root, canvas);
   return { root, canvas, ctx, el: id => document.getElementById(id) as HTMLElement };

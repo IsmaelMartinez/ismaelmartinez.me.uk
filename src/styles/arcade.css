@@ -202,9 +202,62 @@
     padding: var(--space-md);
   }
 
+  /* The button's words on one line, whatever the language. */
+  .game-area .game-overlay .btn.btn-large {
+    padding-inline: var(--space-md);
+  }
+
   .game-area .game-overlay .play-icon {
     font-size: 2.5rem;
     margin-bottom: var(--space-sm);
+  }
+}
+
+/* A slider on a phone held upright: a row as tall as a fingertip and a knob to
+   take hold of, in `--thumb` where a cabinet has a colour of its own. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .thumb-range {
+    display: block;
+    height: 2.75rem;
+    margin: 0;
+    background: none;
+    appearance: none;
+  }
+
+  .is-full .thumb-range {
+    height: 2.25rem;
+  }
+
+  .thumb-range::-webkit-slider-runnable-track {
+    height: 0.5rem;
+    border-radius: 1rem;
+    background: var(--color-border);
+  }
+
+  .thumb-range::-moz-range-track {
+    height: 0.5rem;
+    border-radius: 1rem;
+    background: var(--color-border);
+  }
+
+  .thumb-range::-webkit-slider-thumb {
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-top: -0.625rem;
+    border: 3px solid var(--color-bg);
+    border-radius: 50%;
+    background: var(--thumb, var(--color-accent));
+    box-shadow: 0 0 0 1px var(--color-border);
+    appearance: none;
+  }
+
+  .thumb-range::-moz-range-thumb {
+    width: 1.4rem;
+    height: 1.4rem;
+    border: 3px solid var(--color-bg);
+    border-radius: 50%;
+    background: var(--thumb, var(--color-accent));
+    box-shadow: 0 0 0 1px var(--color-border);
   }
 }
 
@@ -463,6 +516,12 @@ html.game-full {
 
   #primetime-root.is-full .score-item {
     min-width: 0;
+  }
+
+  /* HOTFIX's five readouts are wider than the column in one row. */
+  #hotfix-root.is-full .scores:not(#_) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   #primetime-root.is-full .score-value.weapon {

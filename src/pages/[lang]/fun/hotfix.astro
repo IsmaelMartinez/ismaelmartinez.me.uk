@@ -428,7 +428,7 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     font-size: 1.1rem;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #fbbf24;
+    color: var(--color-accent);
     font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   }
 
@@ -584,6 +584,15 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
       margin-bottom: var(--space-sm);
       font-size: 0.78rem;
       line-height: 1.45;
+    }
+  }
+
+  /* The title over its four buttons, which otherwise break two and two. */
+  @media (max-width: 600px) and (orientation: portrait) {
+    .game-header h1 {
+      justify-content: center;
+      width: 100%;
+      margin-right: 0;
     }
   }
 </style>

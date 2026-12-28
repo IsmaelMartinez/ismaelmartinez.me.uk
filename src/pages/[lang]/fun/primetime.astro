@@ -705,6 +705,16 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
 
     .score-value.weapon {
       font-size: 0.7rem;
+      letter-spacing: 0;
+    }
+  }
+
+  /* The title over its four buttons, which otherwise break two and two. */
+  @media (max-width: 600px) and (orientation: portrait) {
+    .game-header h1 {
+      justify-content: center;
+      width: 100%;
+      margin-right: 0;
     }
   }
 </style>

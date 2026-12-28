@@ -28,6 +28,7 @@ describe('scrollToShow', () => {
 
 describe('wireView', () => {
   afterEach(() => {
+    document.dispatchEvent(new Event('astro:before-swap'));
     vi.unstubAllGlobals();
     document.body.innerHTML = '';
   });
@@ -52,6 +53,39 @@ describe('wireView', () => {
     start.addEventListener('click', () => (card.style.display = 'none'));
     start.click();
     expect(scrollBy).toHaveBeenCalledWith({ top: -408, behavior: 'instant' });
+  });
+
+  it('shows a card from its top when one opens, and not when it only changes', async () => {
+    const { card, scrollBy } = page();
+    card.getBoundingClientRect = () => ({ top: -300, bottom: 900, height: 1200 }) as DOMRect;
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+    card.style.display = 'none';
+    await settle();
+    expect(scrollBy).not.toHaveBeenCalled();
+    card.style.display = 'flex';
+    await settle();
+    expect(scrollBy.mock.calls).toEqual([[{ top: -308, behavior: 'instant' }]]);
+    card.style.color = 'red';
+    await settle();
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the space bar off the page while the game is played, and only then', () => {
+    const { root, card, scrollBy } = page();
+    const canvas = root.querySelector('canvas')!;
+    const space = (from: Element) => {
+      const e = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+      from.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    canvas.getBoundingClientRect = () => ({ top: 100, bottom: 500, height: 400 }) as DOMRect;
+    expect(space(document.body)).toBe(false);
+    card.style.display = 'none';
+    expect(space(document.body)).toBe(true);
+    expect(space(root.querySelector('.other')!)).toBe(false);
+    canvas.getBoundingClientRect = () => ({ top: -390, bottom: 10, height: 400 }) as DOMRect;
+    expect(space(document.body)).toBe(false);
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 
   it('leaves the page alone while the card stays, off the card, and in full screen', () => {

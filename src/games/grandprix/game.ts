@@ -3,13 +3,14 @@
  * while driving. Rules live in the pure modules, pictures in `gl/`, screens in
  * `screens.ts`; this file only decides what happens next.
  */
+import { createTouch } from './touch';
 import './ui.css';
 import { listenUntilSwap } from '../engine/listen';
 import { createGameAudio } from '../engine/audio';
 import { wireSoundToggles } from '../engine/soundButton';
 import { clamp, seededRng } from '../engine/math';
 import { CIRCUITS, SEASON, type CircuitId } from './circuits';
-import { REDLINE, speedProfile, type DriveInput } from './car';
+import { speedProfile, type DriveInput } from './car';
 import { buildTrack, DS, gapTo, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
@@ -35,7 +36,7 @@ import * as screens from './screens';
 import { drillTimes, perfectVisit, medalFor, MEDALS, medalTimes, raceTimes, wayLost, TRIAL_TEAM, type Medal } from './medals';
 import { lapClock } from './pace';
 import { skipped } from './frames';
-import { awardDrill, awardMedal, bank, bestFinishes, bestLaps, bestParts, bestStops, bestVisit, drilled, forgetLevel, handheld, loadCareer, loadForm, loadGhost, loadRungs, loadSettings, lowerLevel, medals, offerFinish, offerLap, offerParts, offerStop, offerVisit, saveCareer, saveForm, saveRungs, saveSettings, usualLevel } from './records';
+import { awardDrill, awardMedal, bank, bestFinishes, bestLaps, bestParts, bestStops, bestVisit, drilled, forgetLevel, handheld, helps, loadCareer, loadForm, loadGhost, loadRungs, loadSettings, lowerLevel, medals, offerFinish, offerLap, offerParts, offerStop, offerVisit, saveCareer, saveForm, saveRungs, saveSettings, usualLevel } from './records';
 import { drivenGap, nextPace } from './form';
 import { rains, wetRound } from './weather';
 import type { Strings } from './strings';
@@ -181,6 +182,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   /** The laps at whose end a stop is a good one in the race that is on, worked out once. */
   let open: ReturnType<typeof pitWindow> = null;
   let spins = 0;
+  /** Those and the times the car had to be put back on the road. */
+  let falls = 0;
   /** The pit wall, while there is a race with stops in it. */
   let radio: ReturnType<typeof pitRadio> | null = null;
   let wall = createWall();
@@ -431,7 +434,14 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     padWas = now;
     return { axes: g.axes, buttons: settings.manual ? now.map((v, k) => (k === 5 ? 0 : v)) : now };
   }
-  function rumble(force: number, ms: number): void {
+  const motors = createTouch();
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  /** The one motor of a phone, for whoever drives with their thumbs and has the effects on. */
+  function buzz(ms: number): void {
+    if (ms && hands === 'touch' && !audio.isSfxMuted() && !calm.matches) navigator.vibrate?.(ms);
+  }
+  function rumble(force: number, ms: number, small = false): void {
+    if (!small) buzz(motors.event(force, ms));
     try {
       for (const g of navigator.getGamepads?.() ?? []) void g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: force, weakMagnitude: force * 0.6 })?.catch(() => {});
     } catch {
@@ -655,12 +665,12 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     at.fresh = false;
     if (!track) return false;
     const difficulty = kind === 'season' ? career!.difficulty : settings.difficulty;
-    const s = kind === 'drill' ? createDrill(track, { entries, difficulty, seed: 1, manual: settings.manual, autoBrake: settings.autoBrake, steady: settings.steady }) : createSession(track, {
+    const s = kind === 'drill' ? createDrill(track, { entries, difficulty, seed: 1, manual: settings.manual, autoBrake: helps(settings.autoBrake, wet), steady: helps(settings.steady, wet) }) : createSession(track, {
       mode, laps: o.laps ?? settings.laps, entries, difficulty, pace: loadForm()[difficulty], seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
-      manual: settings.manual, autoBrake: settings.autoBrake, toll: kind === 'demo' ? 'none' : settings.toll, steady: settings.steady, demo: kind === 'demo', foe: o.rival, nursed: !settings.stops
+      manual: settings.manual, autoBrake: helps(settings.autoBrake, wet), toll: kind === 'demo' ? 'none' : settings.toll, steady: helps(settings.steady, wet), demo: kind === 'demo', foe: o.rival, nursed: !settings.stops
     });
-    const trial = kind === 'trial' ? medalTimes(track) : kind === 'drill' ? drillTimes(id, wet, helping()) : null;
-    const best = kind === 'drill' ? bestVisit(id, wet, helping()) : bestLaps()[id] ?? null;
+    const trial = kind === 'trial' ? medalTimes(track) : kind === 'drill' ? drillTimes(id, wet, helping(wet)) : null;
+    const best = kind === 'drill' ? bestVisit(id, wet, helping(wet)) : bestLaps()[id] ?? null;
     let goal: number | null = trial ? nextMedal(trial, best) : null;
     let field: Run['field'] = [];
     if (mode === 'quali') {
@@ -677,7 +687,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     open = s.wear ? pitWindow(s.laps) : null;
     radio = s.wear && kind !== 'demo' && kind !== 'drill' ? pitRadio(s.laps) : null;
     wall = createWall();
-    spins = 0;
+    spins = falls = 0;
     racing = null;
     gambling = false;
     shown = foretold = false;
@@ -743,7 +753,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     paused = true;
     music.pause(true);
     sound.hush(true);
-    bench = screens.pause(T, site && !site.up ? T.building : spins > 1 && !settings.steady ? T.steadyHint : '', true, resume, () => (unpause(), run!.again()), () => options(() => reopen(), true), () => (unpause(), leave()));
+    bench = screens.pause(T, site && !site.up ? T.building : spins > 1 && !run.s.steady ? T.steadyHint : '', true, resume, () => (unpause(), run!.again()), () => options(() => reopen(), true), () => (unpause(), leave()));
     show(bench);
   }
   function reopen(): void {
@@ -760,9 +770,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     // Never into a race that cannot be seen yet: the menu waits for the circuit.
     if (site && !site.up) return reopen();
     unpause();
-    run.s.autoBrake = settings.autoBrake;
+    const wet = Boolean(run.s.track.def.wet);
+    run.s.autoBrake = helps(settings.autoBrake, wet);
     run.s.manual = settings.manual;
-    run.s.steady = settings.steady;
+    run.s.steady = helps(settings.steady, wet);
     if (stage) stage.rig.view = settings.view;
     stage?.cut();
     show(null);
@@ -924,9 +935,13 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       case 'spun':
         // Twice in a race is enough to be told there is help, but nobody opens a menu in a spin: it waits in the pause and on the results.
         spins++;
+        falls++;
+        break;
+      case 'reset':
+        falls++;
+        stage!.cut();
         break;
       case 'freed':
-      case 'reset':
         stage!.cut();
         break;
     }
@@ -983,7 +998,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     rumble(grade === 'perfect' ? 0.9 : 0.5, 300);
   }
   /** Whether the car will see to some of the braking for whoever has it in their hands now. */
-  const helping = (): boolean => settings.autoBrake || (touch.active && touch.auto);
+  const helping = (wet: boolean): boolean => helps(settings.autoBrake, wet) || (touch.active && touch.auto);
   /** Back on the circuit: the whole of it against the best there has been here. */
   function visited(s: Session, v: Visit): void {
     const r = run!;
@@ -1012,7 +1027,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const { visit, had, parts } = r.over!;
     const wet = Boolean(r.s.track.def.wet);
     // By what it was in the end: somebody may have put the keyboard down for a thumb on the way.
-    const helped = visit ? visit.helped : helping();
+    const helped = visit ? visit.helped : helping(wet);
     const times = drillTimes(r.id, wet, helped);
     const medal = visit?.plain ? medalFor(times, visit.time) : null;
     if (medal && awardDrill(r.id, wet, medal)) sound.cheer(1);
@@ -1208,8 +1223,20 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     });
     const place = rows.findIndex(q => q.id === PLAYER.id) + 1;
     offerFinish(r.id, place);
+    // Water that has beaten somebody is answered once with help for it, and says nothing of the level they are at.
+    const beaten = Boolean(s.track.def.wet) && falls > 1 && !(s.steady && s.autoBrake);
+    const offers = beaten && !settings.rainAsked;
+    if (offers) {
+      settings.rainAsked = true;
+      saveSettings(settings);
+    }
+    const dries = (go: () => void): (() => void) | null => offers ? () => {
+      for (const key of ['steady', 'autoBrake'] as const) if (settings[key] === 'off') settings[key] = 'wet';
+      saveSettings(settings);
+      go();
+    } : null;
     // Whoever wins easily again and again is asked whether they would like it harder, and whoever keeps coming last the other way about.
-    const rung = climb(loadRungs(level), level, signOf(place, rows.length, gaps[1].laps ? Infinity : gaps[1].seconds));
+    const rung = climb(loadRungs(level), level, beaten ? '' : signOf(place, rows.length, gaps[1].laps ? Infinity : gaps[1].seconds));
     saveRungs(rung.rungs);
     const offer = (go: () => void): { to: Difficulty; go: () => void } | null => rung.offer && rung.offer !== settings.difficulty ? {
       to: rung.offer, go: () => {
@@ -1236,7 +1263,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       settings.knowsWear = true;
       saveSettings(settings);
     }
-    const said = { level, stops, visit: r.visit?.visit ?? null, notes: [spins > 1 && !settings.steady ? T.steadyHint : '', r.tapNews ? T.tapNews : '', worn].filter(Boolean) };
+    const said = { level, stops, visit: r.visit?.visit ?? null, notes: [spins > 1 && !s.steady && !offers ? T.steadyHint : '', r.tapNews ? T.tapNews : '', worn].filter(Boolean) };
     const films: ((next: () => void) => void)[] = [];
     if (place <= 3) films.push(next => podium(r, order.slice(0, 3), next));
     let after: () => void;
@@ -1257,7 +1284,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const next = over || !c.rival ? season : (): void => (enlist(c, c.rival), race(gridOf(c)));
       const main = over ? screens.button(T.next, season, 'main') : !c.rival ? screens.button(T.rivalPick, season, 'main') : screens.button(fill(T.nextAt, { name: CIRCUITS[id].name }), next, 'main', `P${startOf(c)}${wet ? ` \u00b7 ${T.wet}` : ''}`);
       after = () => {
-        land(screens.results(T, r.id, scored, rival, result, c, [screens.button(T.toMenu, home, 'back'), [over || !c.rival ? null : screens.button(T.seasonPage, season)], main], { ...said, was, offer: over ? null : offer(next) }));
+        land(screens.results(T, r.id, scored, rival, result, c, [screens.button(T.toMenu, home, 'back'), [over || !c.rival ? null : screens.button(T.seasonPage, season)], main], { ...said, was, offer: over ? null : offer(next), rain: over ? null : dries(next) }));
         if (!over) scout(SCOUT, id, wet, entriesOf(c).filter(e => e.player));
       };
     } else {
@@ -1267,7 +1294,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const next = place <= 3 ? (): void => single(to, luck) : r.again;
       if (place === 1) said.notes.unshift(fill(T.wonOf, { n: tally().won, of: SEASON.length }));
       after = () => {
-        land(screens.results(T, r.id, rows, null, null, null, [screens.button(T.toMenu, home, 'back'), [screens.button(T.toCircuits, pickSingle)], screens.button(place <= 3 ? fill(T.nextAt, { name: CIRCUITS[to].name }) : T.retry, next, 'main')], { ...said, offer: offer(next) }));
+        land(screens.results(T, r.id, rows, null, null, null, [screens.button(T.toMenu, home, 'back'), [screens.button(T.toCircuits, pickSingle)], screens.button(place <= 3 ? fill(T.nextAt, { name: CIRCUITS[to].name }) : T.retry, next, 'main')], { ...said, offer: offer(next), rain: dries(next) }));
         if (place <= 3) scout(SCOUT, to, rains(to, luck, settings.weather), fieldOf(settings.car));
       };
     }
@@ -1606,10 +1633,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const wet = settings.weather === 'wet';
     const next = (): void => scout(SCOUT, looked, wet, alone());
     const best = Object.fromEntries(Object.keys(CIRCUITS).flatMap(id => {
-      const v = bestVisit(id as CircuitId, wet, helping());
+      const v = bestVisit(id as CircuitId, wet, helping(wet));
       return v ? [[id, v]] : [];
     }));
-    show(screens.circuits(T, T.drill, { best, finish: {}, won: drilled(wet), rain: () => 0, times: id => Promise.resolve(drillTimes(id, wet, helping())), drill: T.drillNote }, looked, id => (looked = id, next()), id => drill(id, wet), () => drillBack()));
+    show(screens.circuits(T, T.drill, { best, finish: {}, won: drilled(wet), rain: () => 0, times: id => Promise.resolve(drillTimes(id, wet, helping(wet))), drill: T.drillNote }, looked, id => (looked = id, next()), id => drill(id, wet), () => drillBack()));
     next();
   }
   function drill(id: CircuitId, wet: boolean): void {
@@ -1765,13 +1792,17 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (run.kind === 'drill') {
       // Past the pits without having been in them, or straight through.
       const u = fromLine(s.track, me.place.s);
-      if (!run.over && !me.pit && !me.stops && u > 5 && u < 900) run.over = { visit: null, had: bestVisit(run.id, Boolean(s.track.def.wet), helping()), parts: null, since: 0 };
+      if (!run.over && !me.pit && !me.stops && u > 5 && u < 900) run.over = { visit: null, had: bestVisit(run.id, Boolean(s.track.def.wet), helping(Boolean(s.track.def.wet))), parts: null, since: 0 };
       if (run.over && (run.over.since += dt) > LOOK_BACK) return review();
     }
     music.duck(run.shown ? 1 : tuneOf(me.pit));
     if (heard && !run.shown) sound.update(s, dt, rig.view === 'cockpit' || rig.view === 'pod');
     else sound.stop();
-    if (me.rpm > REDLINE * 0.985 && s.phase === 'live') rumble(0.12, 40);
+    if (s.phase === 'live' && !run.shown) {
+      const felt = motors.step(me, dt);
+      if (felt.force) rumble(felt.force, felt.ms, true);
+      buzz(felt.buzz);
+    }
   }
 
   function fit(): void {

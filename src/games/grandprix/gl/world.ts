@@ -1127,7 +1127,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
       garages.push(foot.map(p => [p[0], p[2]]));
       shade(foot.map(p => [p[0], p[2]]), 7.4);
     }
-    buildHouse({ t, side: pits, P, boards: i => boards.at(i), sheet: (i, a, b, lo, hi, tile, tint) => front(facade.at(i), a, b, lo, hi, tile, tint), heading, landAt, built: stood });
+    buildHouse({ t, side: pits, P, boards: i => boards.at(i), sheet: (i, a, b, lo, hi, tile, tint) => front(facade.at(i), a, b, lo, hi, tile, tint), heading, landAt, built: stood, lite: quality.lite });
     // The pit lane and paddock are paved.
     g.globalCompositeOperation = 'lighter';
     g.fillStyle = 'rgb(0,255,0)';
@@ -1383,7 +1383,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
         const q = foot[(k + 1) % 4];
         if (k === (side > 0 ? 0 : 2)) {
           front(soup, p, q, [street, street], [top_, top_], tile, tint);
-          shops(roofs, p, q, [s * side, -c * side], pave, low, street, rng);
+          shops(roofs, p, q, [s * side, -c * side], pave, low, street, rng, quality.lite);
         } else {
           front(soup, p, q, [ground, ground], [top_, top_], tile, tint);
           plinth(roofs, p, q, landAt, 1, [0.47, 0.42, 0.335]);

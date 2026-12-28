@@ -11,6 +11,7 @@ import { coverOff, cut } from './cover';
 import { crumpled, hung, NOSE, STUB, TAIL, type P3, type State } from '../change';
 import { groundY, locate, sampleAt, type Place, type Surface, type Track } from '../track';
 import { WHEELS, wingState, type Part } from '../damage';
+import { kerbOf, kerbSeen, pushAt, thump } from '../feel';
 import { pitSide } from '../pits';
 import { clamp } from '../../engine/math';
 import { IDLE, REDLINE } from '../car';
@@ -303,6 +304,8 @@ function glazed<T extends THREE.Material>(m: T): T {
 }
 
 const LEVEL: [number, number] = [0, 0];
+/** How far a kerb has the side of a car up that is on it, m. */
+const CURB = 0.022;
 /** What a car carries where that wing goes: something of one that is gone is always left. */
 const onIt = (health: number): State | 'torn' => (wingState(health) === 'gone' ? 'torn' : wingState(health));
 
@@ -397,6 +400,11 @@ export interface CarView {
   roll: number;
   pitch: number;
   jolt: number;
+  /** Seconds into the boost's push, blocks of kerb gone over, which side is up on one, and whether it is between two gears. */
+  push: number;
+  blocks: number;
+  curbed: number;
+  shifting: boolean;
   /** Which wings are on: 1 the front, 2 the rear. And which of them are bent, which are drawn apart from the body, close to. */
   whole: number;
   hurt: number;
@@ -667,7 +675,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (body.visible) THREE.Object3D.prototype.updateMatrixWorld.call(body, force);
     };
     group.add(root);
-    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, torn: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0], sag: [0, 0, 0, 0], soft: [false, false, false, false], sets: { old: false, fresh: false } };
+    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, push: 0, blocks: 0, curbed: 0, shifting: false, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, torn: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0], sag: [0, 0, 0, 0], soft: [false, false, false, false], sets: { old: false, fresh: false } };
   });
 
   /** What every car has alike, in one draw for the field. */
@@ -953,15 +961,23 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         const lf = lift[0];
         const lr = lift[1];
         if (lf !== lr) v.root.rotateZ((lf - lr) / (FRONT.x - REAR.x));
-        const rough = c.surface === 'road' ? 0.0015 : c.surface === 'paving' ? 0.004 : c.surface === 'kerb' ? 0.014 : 0.03;
+        // A kerb goes by a block at a time, on the side that is on it; everything else shakes a car as it comes.
+        const kerbed = kerbOf(c);
+        const rough = kerbed ? 0.003 : c.surface === 'road' ? 0.0015 : c.surface === 'paving' ? 0.004 : 0.03;
+        v.blocks = kerbed ? v.blocks + kerbSeen(c.vx) * dt : 0;
+        const over = kerbed * (0.45 + 0.55 * thump(v.blocks)) * clamp(c.vx / 15, 0, 1);
+        v.curbed += (over - v.curbed) * Math.min(1, dt * 45);
         v.jolt += ((Math.random() - 0.5) * 2 * rough * clamp(c.vx / 40, 0, 1.4) - v.jolt) * Math.min(1, dt * 40);
         const at = v.root.position;
         at.x = c.x;
-        at.y = c.y + v.jolt + lf + ((lr - lf) * FRONT.x) / (FRONT.x - REAR.x);
+        at.y = c.y + v.jolt + 0.5 * CURB * Math.abs(v.curbed) + lf + ((lr - lf) * FRONT.x) / (FRONT.x - REAR.x);
         at.z = c.z;
         // On springs: it overshoots a little and settles, which is what a car with weight does.
         v.roll = clamp(sprung(v.sway, 0, v.roll, clamp(c.ay * 0.0012, -0.036, 0.036), dt), -0.045, 0.045);
         v.pitch = clamp(sprung(v.sway, 1, v.pitch, clamp(c.ax * 0.0009, -0.02, 0.016), dt), -0.025, 0.022);
+        // With the drive gone for a change up the nose drops, and comes up again with the next gear.
+        if (c.shift > 0 && !v.shifting && c.throttle > 0.4) v.sway[1] -= 0.13;
+        v.shifting = c.shift > 0;
         // The air presses it down at speed.
         const squash = -0.012 * clamp(c.vx / 80, 0, 1) ** 2;
         // A stop from high speed brings the discs to red heat, and the wind takes it away again.
@@ -976,7 +992,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         for (let w = 0; w < 4; w++) v.sag[w] += ((has[WHEELS[w]] || (work && (up || !work.off[w])) ? 0 : 1) - v.sag[w]) * Math.min(1, dt * 14);
         shod(v, c, k === player);
         // In the order of `WHEELS`.
-        const lop = (v.sag[1] + v.sag[3] - v.sag[0] - v.sag[2]) * 0.07;
+        const lop = (v.sag[1] + v.sag[3] - v.sag[0] - v.sag[2]) * 0.07 - (CURB / 1.7) * v.curbed;
         const dip = (v.sag[2] + v.sag[3] - v.sag[0] - v.sag[1]) * 0.035;
         v.spin -= (turnF * dt) / FRONT.y;
         v.spinRear -= (turnR * dt) / REAR.y;
@@ -1002,8 +1018,11 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         }
         // Let go from its box it squats on its driven wheels and lifts its nose, more than the springs would say, because it is what is looked at.
         const since = c.pit?.phase === 'out' ? c.pit.gone ?? 9 : 9;
-        const rears = since < 1 ? 0.026 * (clamp(since / 0.12, 0, 1) - clamp((since - 0.4) / 0.6, 0, 1)) : 0;
-        lean.setFromEuler(tilt.set(v.roll + lop, 0, v.pitch + dip + rears));
+        const rears = since < 1 ? 0.026 * (clamp(since / 0.12, 0, 1) - clamp((since - 0.4) / 0.6, 0, 1))  : 0;
+        // And the same as the boost comes on.
+        v.push = c.boosting || (v.push > 0 && v.push < 0.9) ? v.push + dt : 0;
+        const shove = 0.024 * pushAt(v.push);
+        lean.setFromEuler(tilt.set(v.roll + lop, 0, v.pitch + dip + rears + shove));
         for (let n = 0; n < body.children.length; n++) {
           const o = body.children[n];
           if (o.name === 'front' || o.name === 'rear') {

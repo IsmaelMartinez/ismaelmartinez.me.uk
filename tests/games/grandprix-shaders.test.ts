@@ -53,6 +53,16 @@ describe('the shaders', () => {
     expect(between('const paintPits', 'const road = dress(') + source.slice(source.indexOf('parts.forEach'))).toMatch(/m\.renderOrder = k;/);
   });
 
+  it('show no sun in a floor under a roof, and still show it in everything out of doors', () => {
+    const source = Object.entries(sources).find(([file]) => file.endsWith('/materials.ts'))![1];
+    const from = source.indexOf("name: 'props', vertexColors");
+    const props = source.slice(from, source.indexOf('const wall = props', from));
+    expect(props).toMatch(/directSpecular \*= 1\.0 - roofed;/);
+    expect(props).toMatch(/float roofed = step\(0\.05, vLit\);/);
+    // Said after the part of the shader that works the glint out, and before the shade is laid over it.
+    expect(props.indexOf('1.0 - roofed;')).toBeLessThan(props.indexOf('shaded(s)'));
+  });
+
   it('give every smoothstep its edges in rising order, without which GLSL leaves it undefined', () => {
     let seen = 0;
     const wrong: string[] = [];

@@ -96,6 +96,10 @@ export interface Racer extends Body {
   wide: number;
   twirl: number;
   guard: number;
+  /** Rivals: the last corner the inside of which was covered, or thought not worth it. */
+  covers: number;
+  /** How many corners in a row the player has been right on its tail. */
+  hounded: number;
   /** Which side of the road is the outside of that corner. Settled with the mistake, or a spin would change its mind in a chicane. */
   out: number;
   /** The player: seconds left of paying for a start with too few revs or too many, or of the good of a perfect one out of the pits, and which. */
@@ -290,9 +294,9 @@ export interface Session {
   drill: boolean;
   /** Whoever the player has been warned of there. */
   warned: number;
-  /** The rival with a name, or -1, and whether the player came in from right beside them. */
+  /** The rival with a name, or -1, and whoever the player has come in from right beside. */
   foe: number;
-  hunted: boolean;
+  hunted: number[];
   /** The lap on which the player has been too late for the way in, and is waited for on the next. */
   late: number;
   /** Seconds for which it has been past making it over to the way in, though the call still stands. */
@@ -368,7 +372,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
       ...newBody(), entry, spec, place, y: 0, lap: -1, dist: 0, lapStart: 0, lastLap: 0, bestLap: 0, finished: 0,
       position: k + 1, surface: 'road', tow: 0, boost: entry.player ? 0.35 : 0.3 * rng(), boosting: false,
       profile: speedProfile(track, spec, entry.player && !o.demo ? 1 : skill), offset: 0, mood: rng() * 9, throttle: 0, brake: 0,
-      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, softs: false, plan: 0, answers: false, cede: 0, cedes: -1, stops: 0, quickest: 0, foot: 0, drift: 0, slant: 0, under: ['road', 'road', 'road', 'road'], soil: [0, 0, 0, 0], daze: 0, corner: -1, wide: 0, twirl: 0, guard: 0, out: 1, botched: 0, start: 'perfect', shove: 0, joined: -99
+      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, softs: false, plan: 0, answers: false, cede: 0, cedes: -1, stops: 0, quickest: 0, foot: 0, drift: 0, slant: 0, under: ['road', 'road', 'road', 'road'], soil: [0, 0, 0, 0], daze: 0, corner: -1, wide: 0, twirl: 0, guard: 0, covers: -1, hounded: 0, out: 1, botched: 0, start: 'perfect', shove: 0, joined: -99
     };
     // The grid staggers back from the line; a flying lap starts from the last straight.
     const back = o.mode === 'race' ? 9 + k * 8.5 : 230;
@@ -394,7 +398,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
   return {
     track, mode: o.mode, laps: o.laps, cars, clock, player: Math.max(0, o.entries.findIndex(e => e.player)),
     phase: o.mode === 'race' ? 'grid' : 'live', time: 0, wait: 0, lights: 0, hold: 0.5 + rng() * 1.3,
-    manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), aid: { at: [], on: false, off: 0, lock: 0 }, wear: o.mode === 'race' && (o.toll ?? 'none') !== 'none', nursed: Boolean(o.nursed), damage: o.mode === 'race' && o.toll === 'damage', steady: Boolean(o.steady), pits: o.mode === 'race', demo: Boolean(o.demo), thumbs: false, duel: null, visit: null, offAt: -1, drill: false, warned: -1, foe: o.foe ? o.entries.findIndex(e => e.driver.id === o.foe) : -1, hunted: false, late: -9, past: 0, pushing: false, sector: 0, bestSectors: Array(SECTORS).fill(null),
+    manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), aid: { at: [], on: false, off: 0, lock: 0 }, wear: o.mode === 'race' && (o.toll ?? 'none') !== 'none', nursed: Boolean(o.nursed), damage: o.mode === 'race' && o.toll === 'damage', steady: Boolean(o.steady), pits: o.mode === 'race', demo: Boolean(o.demo), thumbs: false, duel: null, visit: null, offAt: -1, drill: false, warned: -1, foe: o.foe ? o.entries.findIndex(e => e.driver.id === o.foe) : -1, hunted: [], late: -9, past: 0, pushing: false, sector: 0, bestSectors: Array(SECTORS).fill(null),
     corner: -1, cleanLap: true, stuck: 0, snag: { u: 0, time: 0 }, dip: 0, round: false, dry: true, trace: [], bestTrace: null, rng, aim: seededRng((o.seed ^ 0x9e3779b9) >>> 0), wits: seededRng((o.seed ^ 0x2f6b) >>> 0)
   };
 }
@@ -497,7 +501,7 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
   // Written last, so that a press is a foot that was not down a moment ago.
   me.foot = input.brake;
   s.pushing = input.boost;
-  if (s.foe >= 0 && s.wear) for (const e of events) if (e.type === 'pit' && e.car === s.player) answer(s, e.phase);
+  if (s.wear) for (const e of events) if (e.type === 'pit' && e.car === s.player) answer(s, e.phase);
   contest(s, events);
   contacts(s, dt, events);
   bump(s, dt, events);
@@ -521,18 +525,30 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
   return events;
 }
 
-/** Seconds between the two of them within which the named rival has the player's stop to think about. */
+/** Seconds between the two of them within which the named rival has the player's stop to think about, and within which anybody else has. */
 const HUNT = 5;
-/** The player has come in from beside the named rival: more often than not, and the better the driver the more often, they come in next time round. */
+const FOUGHT = 1.5;
+/**
+ * The player has come in from beside the named rival: more often than not, and the better the driver the more often, they come in next
+ * time round. So does whoever else was the nearest, if they were in it together, so that a fight on the road goes on after the stops.
+ */
 function answer(s: Session, phase: 'in' | 'stop' | 'go'): void {
-  const foe = s.cars[s.foe];
-  if (phase === 'in') s.hunted = Math.abs(timeGap(s, s.foe, s.player)) < HUNT;
-  if (phase !== 'stop' || !s.hunted) return;
-  s.hunted = false;
-  const next = Math.floor(foe.dist / s.track.length + 0.1) + 1;
-  if (foe.stops || foe.pit || foe.boxing || foe.finished || next >= s.laps || s.wits() > 0.35 + 0.55 * foe.entry.driver.skill) return;
-  foe.plan = next;
-  foe.answers = true;
+  if (phase === 'in') {
+    const by = (k: number): number => Math.abs(timeGap(s, k, s.player));
+    s.hunted = s.foe >= 0 && by(s.foe) < HUNT ? [s.foe] : [];
+    const near = s.cars.map((_, k) => k).filter(k => k !== s.player && k !== s.foe && !s.cars[k].pit && !s.cars[k].finished && by(k) < FOUGHT).sort((a, b) => by(a) - by(b))[0];
+    if (near !== undefined) s.hunted.push(near);
+  }
+  if (phase !== 'stop') return;
+  for (const k of s.hunted) {
+    const c = s.cars[k];
+    const next = Math.floor(c.dist / s.track.length + 0.1) + 1;
+    if (c.stops || c.pit || c.boxing || c.finished || next >= s.laps || s.wits() > 0.35 + 0.55 * c.entry.driver.skill) continue;
+    c.plan = next;
+    // Only of the one with a name is it told.
+    c.answers = k === s.foe;
+  }
+  s.hunted = [];
 }
 
 /** Seconds of lead at the exit that are none to be sure of, and by which a new man has to be nearer than the one being raced. */
@@ -1996,6 +2012,9 @@ const LIGHTS = 0.15;
 /** Which side the first bend after the way out turns to, 1 for the right. */
 const insideOf = (t: Track): 1 | -1 => (t.lineK[wrap(Math.round((firstBend(t) + t.length) / DS), t.n)] < 0 ? -1 : 1);
 
+/** Metres between the middles of two cars side by side that a rival leaves the player, whatever its line does; and the share of the player's braking, s, that it reads off their lights. */
+const LANE = 2.6;
+const SEEN = 0.1;
 /** Seconds ahead a rival looks for its line. */
 const AHEAD = 0.2;
 
@@ -2032,6 +2051,8 @@ function driveRival(s: Session, k: number, dt: number): void {
   let beside: number | null = null;
   /** Going round somebody in trouble comes before passing anyone. */
   let round: number | null = null;
+  /** How far over to either side it may go for the player who is beside it, whatever its line does there. */
+  let [least, most] = [-Infinity, Infinity];
   for (let j = 0; j < s.cars.length; j++) {
     if (j === k) continue;
     const o = s.cars[j];
@@ -2075,9 +2096,17 @@ function driveRival(s: Session, k: number, dt: number): void {
       // Wheel to wheel: hold a lane, do not turn in on anyone.
       if (Math.abs(side) > 0.9 || gap < 0) squeeze += (side > 0 ? -1 : 1) * clamp((j === s.player ? 3.4 : 3) - Math.abs(side), 0, 1.6);
     }
+    // Whoever has just come out of the pits has rules of their own, above.
+    if (j === s.player && !o.pit && !fresh && Math.abs(gap) < CAR_LENGTH + 1 && Math.abs(side) > 1.2 && Math.abs(side) < 6) {
+      // The line sweeps across the road faster than anybody steers off it, so a car that is already there is given its lane outright.
+      const theirs = o.place.d + clamp(across(s, j) * 0.25, -1, 1);
+      if (side > 0) most = theirs - LANE;
+      else least = theirs + LANE;
+    }
     if (gap <= 0) continue;
     const clear = gap - CAR_LENGTH;
-    if (meets) follow = Math.min(follow, o.vx + Math.max(-4, (clear - 2.4) * 0.8), stricken ? Math.sqrt(o.vx * o.vx + 26 * Math.max(0, clear - 5)) : o.pit ? Math.sqrt(o.vx * o.vx + 26 * Math.max(0, clear - 1)) : Infinity);
+    // A person brakes earlier than a rival would, and it is their brake lights that say so before their speed does.
+    if (meets) follow = Math.min(follow, o.vx + (j === s.player ? Math.min(0, o.ax) * SEEN : 0) + Math.max(-4, (clear - 2.4) * 0.8), stricken ? Math.sqrt(o.vx * o.vx + 26 * Math.max(0, clear - 5)) : o.pit ? Math.sqrt(o.vx * o.vx + 26 * Math.max(0, clear - 1)) : Infinity);
     if (c.vx + 3 > o.vx && clear < (stricken ? 180 : 34) && (stricken || (Math.abs(side) < 3.2 && round === null))) {
       // Pass on the side of the next corner if there is a car's width there.
       const ahead = t.lineK[wrap(c.place.i + 45, t.n)];
@@ -2134,8 +2163,14 @@ function driveRival(s: Session, k: number, dt: number): void {
     to = pits * Math.max(-room, Math.min(pits * to, keeps ? Math.min(0, pits * c.place.d) : t.half - 1.7 - 3.1));
     c.offset = to - line;
   }
-  // Off the line there is less grip, as there is for the player.
-  limit *= 1 - clamp(Math.abs(c.place.d - line) / 5, 0, 1) * Math.min(1, Math.abs(t.lineK[c.place.i]) * 110) * 0.13;
+  if (!c.boxing && (to > most || to < least)) {
+    to = clamp(to > most ? most : least, -room, room);
+    c.offset = to - line;
+    // Leant on with no road left, whoever is not in front lets go of it, as anybody would. One who is in front drives on out of it.
+    if ((most < -room || least > room) && gapTo(c.place.s, me.place.s, t.length) > -2) limit = Math.min(limit, me.vx - 3);
+  }
+  // Off the line there is less grip, as there is for the player. Whoever covers the inside has braked for it: with the whole of that taken off them they were passed more often than those who drove on.
+  limit *= 1 - clamp(Math.abs(c.place.d - line) / 5, 0, 1) * Math.min(1, Math.abs(t.lineK[c.place.i]) * 110) * (c.guard ? HELD : 0.13);
   // Moving over for the pits in good time, but only once the last bend before them is done with.
   if (c.boxing) {
     const L = laneOf(t);
@@ -2252,6 +2287,39 @@ function aheadAtExit(t: Track, c: Racer, o: Racer): number {
 /** Seconds a rival's spin takes. */
 const TWIRL = 1.9;
 
+/** Metres behind a rival within which the player is on its tail, and how many times likelier a mistake gets at most for having them there corner after corner. */
+const HOUNDS = 20;
+const CRACKS = 10;
+/** Seconds before a bend at which a rival makes its one move over to the inside of it, how near and how much faster the player has to be, s and m/s, and the least it has to slow for. */
+const [MOVES, THREAT, CATCHING, SLOWS] = [2.6, 0.8, 0.5, 0.82];
+/** What the tight line costs somebody who has chosen it, of the 0.13 it costs anybody else. */
+const HELD = 0.04;
+/** How many of them do. */
+const DEFENDS = 0.75;
+/**
+ * One move and no more: on the straight before a slow bend, for a player who is coming, over to the inside and there until the bend is
+ * turned into. The outside is left open.
+ */
+function cover(s: Session, c: Racer, pressed: boolean): void {
+  const t = s.track;
+  const me = s.cars[s.player];
+  if (c.guard || c.twirl || c.wide || c.vx < 30 || Math.abs(t.lineK[c.place.i]) > 0.003) return;
+  const back = gapTo(me.place.s, c.place.s, t.length);
+  if (!pressed && (s.demo || me.pit || me.finished || back < CAR_LENGTH || back > THREAT * c.vx || (back > HOUNDS && me.vx < c.vx + CATCHING))) return;
+  let [at, far] = [-1, Infinity];
+  t.corners.forEach((q, k) => {
+    const m = gapTo(c.place.i, q.apex, t.n) * DS;
+    if (m > 0 && m < far) [at, far] = [k, m];
+  });
+  if (at < 0 || at === c.covers || far > MOVES * c.vx + 20 || far < 60) return;
+  const q = t.corners[at];
+  c.covers = at;
+  if (c.profile[q.apex] > SLOWS * c.vx || s.rng() > DEFENDS) return;
+  c.out = -Math.sign(t.lineK[q.apex] || 1);
+  // Slowing down for it makes the way there longer than it looks.
+  c.guard = clamp((far - 15) / (0.75 * c.vx), 1, 3.5);
+}
+
 /** The mistakes a rival makes and the ground it defends, thought about once a corner. Returns what is left of its speed. */
 function nerve(s: Session, c: Racer, limit: number, chased: number, keen: boolean, dt: number): number {
   const t = s.track;
@@ -2268,15 +2336,19 @@ function nerve(s: Session, c: Racer, limit: number, chased: number, keen: boolea
     if (near >= 0 && near !== c.corner) {
       c.corner = near;
       if (!c.twirl) c.out = -Math.sign(t.lineK[t.corners[near].apex] || 1);
-      // The less gifted, the wet and somebody in the mirrors all make it likelier.
-      const slip = 0.005 * (1.75 - c.entry.driver.skill) * (chased < 13 ? 2.2 : 1) * (t.def.wet ? 1.8 : 1);
+      const me = s.cars[s.player];
+      const back = gapTo(me.place.s, c.place.s, t.length);
+      c.hounded = back > 0 && back < HOUNDS && !me.pit && !s.demo ? c.hounded + 1 : 0;
+      // The less gifted, the wet and somebody in the mirrors all make it likelier, and somebody who will not go away most of all.
+      const slip = 0.005 * (1.75 - c.entry.driver.skill) * (chased < 13 ? 2.2 : 1) * (t.def.wet ? 1.8 : 1) * Math.min(CRACKS, 1 + 2.5 * Math.max(0, c.hounded - 1));
       const luck = s.rng();
       if (luck < slip) {
         c.lock = 1;
         c.wide = 1.5;
         if (luck < slip * (t.def.wet ? 0.3 : 0.12)) c.twirl = TWIRL;
-      } else if (keen && chased < 16 && t.corners[near].radius < 200) c.guard = 1.7;
+      }
     }
+    cover(s, c, keen && chased < 16);
   }
   if (c.twirl) return Math.min(limit, 9);
   return c.wide ? limit * 0.84 : limit;

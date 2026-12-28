@@ -189,6 +189,13 @@ const LOCK = 0.42;
  */
 const FIRM = { rear: 0.13, settle: 5, grass: 0.35 };
 
+/**
+ * What the stability help puts in the place of that on a wet road, where there is none of it: as a share of `FIRM.settle`. Without it the
+ * help caught every spin and left the cause of them, the nose swung to and fro by each press of a key, and with it on ordinary hands
+ * still went off eleven times a lap. The road itself stays as loose as it is for whoever drives without help.
+ */
+const STEADY = 1.6;
+
 /** Force of a tyre against slip, both as shares of its peak. `soft` 0 lets go gently, 1 lets go and stays gone. */
 export function tyreCurve(s: number, soft: number): number {
   const c = 1.3 + 0.2 * soft;
@@ -306,7 +313,7 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   turn += gone * (f.help ? 95 : (42 + 40 * hands) * catchable) * clamp(v / 12, 0, 1);
   // A slide has weight in it: it comes round and settles rather than wagging.
   turn -= (b.r - ay / Math.max(8, speed)) * clamp((Math.abs(alongR) - peakR) / 0.12, 0, 1) * (f.help ? 5 : (4.5 + 0.5 * hands) * catchable);
-  turn -= (b.r - ay / Math.max(8, speed)) * firm * FIRM.settle * clamp(v / 12, 0, 1);
+  turn -= (b.r - ay / Math.max(8, speed)) * (f.help ? Math.max(firm, STEADY * wet) : firm) * FIRM.settle * clamp(v / 12, 0, 1);
 
   const ease = (at: number, to: number, k: number): number => at + (to - at) * Math.min(1, dt * k);
   const rolling = clamp(speed / 6, 0, 1);

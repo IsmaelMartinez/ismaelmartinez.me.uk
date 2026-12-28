@@ -587,6 +587,45 @@ describe('the pictures of a stop', () => {
     }
   });
 
+  it.each([0.5, 0])('leave the board to be read while a new nose is carried in past it and whoever brought it gets up again, %f', health => {
+    const s = field('montmelo', false);
+    const me = s.cars[s.player];
+    me.health.parts.frontWing = health;
+    const list = jobs(me.health);
+    const total = stopTime(list);
+    const done = list.find(q => q.part === 'frontWing')!.seconds;
+    const world = ([x, y, z]: readonly number[]): THREE.Vector3 => new THREE.Vector3(me.x + Math.cos(me.a) * x - Math.sin(me.a) * z, me.y + y, me.z + Math.sin(me.a) * x + Math.cos(me.a) * z);
+    const rig = createRig();
+    rig.camera.aspect = 1.78;
+    let [worst, when, seen] = [0, 0, 0];
+    for (let e = Math.max(0.4, done - 7); e < done - 1.4; e += 0.05) {
+      me.pit = { phase: 'stop', left: total - e, total, jobs: list, off: 0, late: 0, held: false };
+      rig.box(me, e / total, 1, s.track);
+      rig.camera.updateMatrixWorld();
+      rig.camera.updateProjectionMatrix();
+      const q = now(me, 1);
+      const { fresh } = q.wings.nose;
+      const eye = rig.camera.position;
+      if (!fresh) continue;
+      const mid = world(q.board.tip).project(rig.camera);
+      if (Math.max(Math.abs(mid.x), Math.abs(mid.y)) > 0.95) continue;
+      seen++;
+      // The wing from end to end, a hand's breadth thick, and everybody's head and shoulders.
+      const ends = Array.from({ length: 15 }, (_, k) => (k - 7) * 0.1).map(z => world([fresh[0] + Math.sin(fresh[3]) * z, fresh[1], fresh[2] + Math.cos(fresh[3]) * z]));
+      const things = [...ends.map(v => [v, 0.1] as const), ...heads(q).filter((_, i) => i !== 14).flatMap(h => [[world(h), 0.13], [world([h[0], h[1] - 0.32, h[2]]), 0.2]] as const)];
+      let hidden = 0;
+      for (let k = 0; k < 60; k++) {
+        const r = 0.25 * Math.sqrt((k + 0.5) / 60);
+        const p = world([q.board.tip[0], q.board.tip[1] + r * Math.sin(k * 2.4), q.board.tip[2] + r * Math.cos(k * 2.4)]);
+        const way = p.clone().sub(eye);
+        if (things.some(([v, wide]) => ((f: number) => f > 0 && f < 0.97 && v.distanceTo(eye.clone().addScaledVector(way, f)) < wide)(v.clone().sub(eye).dot(way) / way.lengthSq()))) hidden++;
+      }
+      if (hidden / 60 > worst) [worst, when] = [hidden / 60, e - done];
+    }
+    expect(seen).toBeGreaterThan(30);
+    expect(worst, `${when.toFixed(2)} s before it is home`).toBeLessThan(0.25);
+  });
+
   it.each([['frontWing', 0.5], ['frontWing', 0], ['rearWing', 0.5], ['rearWing', 0]] as const)('see the %s at %f put on, past nobody\'s head', (part, health) => {
     const s = field('montmelo', false);
     const me = s.cars[s.player];

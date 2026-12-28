@@ -12,7 +12,8 @@ import type { Look } from './looks';
 import { closed, painted, picture } from './slim';
 import { squash } from './squash';
 import { loadPack } from './pack';
-import { TEAM_IDS, TEAMS } from '../teams';
+import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
+import { GRASP } from '../change';
 import { clamp } from '../../engine/math';
 import figureUrl from '../assets/crew.bin?url';
 import maskUrl from '../assets/crew.webp?url';
@@ -143,6 +144,21 @@ function stiffen(g: THREE.BufferGeometry, y: number): void {
   near.forEach((k, i) => place.setZ(k, flat[i]));
 }
 
+/** Hangs the lower edge of the collar on the same bones as the cloth it lies on, or the two part, the more the further he bends and reaches. */
+function settle(g: THREE.BufferGeometry): void {
+  const { position: place, aCode: code, aBone, aWeight } = g.attributes as Record<string, THREE.BufferAttribute>;
+  const of = (c: number): number[] => Array.from({ length: place.count }, (_, k) => k).filter(k => Math.round(code.getX(k)) === c && place.getY(k) > 1.36);
+  const cloth = of(0);
+  for (const k of of(8)) {
+    let [near, on] = [0.02, -1];
+    for (const j of cloth) {
+      const d = Math.hypot(place.getX(j) - place.getX(k), place.getY(j) - place.getY(k), place.getZ(j) - place.getZ(k));
+      if (d < near) [near, on] = [d, j];
+    }
+    if (on >= 0) for (const a of [aBone, aWeight]) for (let q = 0; q < 4; q++) a.array[k * 4 + q] = a.array[on * 4 + q];
+  }
+}
+
 export async function loadShapes(url: string): Promise<Shapes> {
   const { head: facts, data } = await loadPack<Facts>(url);
   const shape = (tag: string): THREE.BufferGeometry => {
@@ -192,7 +208,9 @@ export async function loadShapes(url: string): Promise<Shapes> {
   const fewer = (tag: string): THREE.BufferAttribute => new THREE.BufferAttribute(data[`mid${tag}`] as Uint16Array, 1);
   const near = shape('');
   stiffen(near, facts.bones['upper.L'][0][1] - 0.178);
-  return { near, shirt: shape('Shirt'), head, far: shape('Far'), mid: { near: fewer(''), shirt: fewer('Shirt'), head: fewer('Head') }, forms, rest, facts };
+  const [shirt, far] = [shape('Shirt'), shape('Far')];
+  for (const g of [near, shirt, far]) settle(g);
+  return { near, shirt, head, far, mid: { near: fewer(''), shirt: fewer('Shirt'), head: fewer('Head') }, forms, rest, facts };
 }
 
 const fx = new THREE.Vector3();
@@ -358,6 +376,8 @@ export interface Pose {
   mood?: { smile?: number; open?: number; strain?: number };
   /** How closed the hands are, flat at 0, hanging loose at 0.6 and round a handle at 1, or the left and the right. Left out, they close on what they are given. */
   grip?: number | readonly [number, number];
+  /** A wheel gun he has: which way its nose points and how far that is tipped down, which hand has it by the handle (0 the left), and whether the other is under it. The hands go to where they belong on it, whatever `left` and `right` say. */
+  gun?: { at: P3; turn: number; tip: number; trigger: 0 | 1; both: boolean };
   /** Which of them lies on his own knee instead, wherever that is as he crouches there: 1 for the left, 2 for the right, 3 for both. Somewhere has to be asked for with it, for the shoulders. */
   rests?: number;
 }
@@ -367,8 +387,12 @@ export interface Troupe {
   pose(i: number, p: Pose): void;
   /** A soft shadow under something the figures have set down, where x and z are in their axes. Asked for anew each frame. */
   blot(x: number, y: number, z: number, wide: number, deep: number, dark: number): void;
-  /** `team` puts that team's backer on the chest and back; -1 leaves the patches plain. Without a look, a closed helmet on the figure as modelled. */
-  wear(i: number, suit: THREE.Color, trim: THREE.Color, hat: THREE.Color, team?: number, look?: Look, lit?: boolean): void;
+  /** Where the chest of one of them has got to, for what hangs on it: made at the place it has on the figure as modelled. */
+  chest(i: number, to: THREE.Matrix4): void;
+  /** And of his right hand, for what he never lets go of. */
+  fist(i: number, to: THREE.Matrix4): void;
+  /** `team` puts that team's backer on the chest and back; -1 leaves the patches plain. Without a look, a closed helmet on the figure as modelled. `flash` is how much of the light beside a photographer's camera falls on him. */
+  wear(i: number, suit: THREE.Color, trim: THREE.Color, hat: THREE.Color, team?: number, look?: Look, lit?: boolean, flash?: number): void;
   /** Sends the poses to the card. With an eye, only those within sight of it are drawn, and the far ones lightly; those under a roof throw nothing into the sun's shadows. */
   flush(eye?: THREE.Vector3, sight?: number, close?: number, lit?: THREE.Vector3): void;
   dispose(): void;
@@ -406,7 +430,10 @@ const CREASES = /* glsl */ `
     if (side.x > 0.185 && rest.y > 0.9) {
       vec3 way = normalize(normalize(ARM) + normalize(FORE));
       float s = dot(side - ELBOW, way);
-      h += creased(s, 0.5 - 0.5 * face.z, left ? vBent.x : vBent.y, 1.0, own);
+      float bent = left ? vBent.x : vBent.y;
+      h += creased(s, 0.5 - 0.5 * face.z, bent, 1.0, own);
+      // One goes right across the inside of it.
+      h -= 1.15 * smoothstep(0.6, 1.5, bent) * smoothstep(0.1, 0.7, face.z) * exp(-s * s / 0.00006);
       // It is always a little long in the sleeve.
       float cuff = dot(side - WRIST, way) + 0.045;
       h -= 0.45 * fold(cuff / 0.021 + 0.8 * speck(vec2(face.z * 2.0 + own, 3.0)), 1.6) * exp(-cuff * cuff / 0.0011);
@@ -433,6 +460,24 @@ const CREASES = /* glsl */ `
     return normalize(abs(det) * n - sign(det) * ((h.y - h.x) * a + (h.z - h.x) * b));
   }
 `;
+/**
+ * How a team's overalls are cut: 0 the yoke and sides that are on the sheet; 1 a broad band round the chest and plain sleeves; 2 a sash; 3 two hoops round
+ * each upper arm and a stripe from armpit to ankle. No two teams beside one another in the lane have the same.
+ */
+export const CUTS: Record<TeamId, 0 | 1 | 2 | 3> = { albion: 1, didcot: 0, rossa: 3, verdant: 2, tyrone: 3, azur: 1, emerald: 2, faenza: 0 };
+const CUT = /* glsl */ `
+  const int CUTS[9] = int[9](0, ${TEAM_IDS.map(id => CUTS[id]).join()});
+  /** How far a place is inside what is of the second colour, in metres, and less than nought outside it. */
+  float inside(int cut, vec3 rest, vec3 face, float arm) {
+    vec3 side = vec3(abs(rest.x), rest.yz);
+    float sleeve = side.x - 0.185 - 0.12 * (rest.y - SHOULDER.y), up = step(0.95, rest.y);
+    if (cut == 1) return min(0.062 - abs(rest.y - (face.z > 0.0 ? MID.x : MID.y)), mix(1.0, -sleeve, up));
+    // Over the left shoulder and down to the right hip, in front as behind.
+    if (cut == 2) return min(min(0.062 - abs(dot(vec2(rest.x - 0.02, rest.y - 1.26), vec2(-0.74, 0.67))), rest.y - WAIST), 0.02 - sleeve);
+    float hoops = sleeve > 0.0 && rest.y > 0.95 ? 0.0145 - abs(abs(arm * length(ARM) - 0.125) - 0.026) : -1.0;
+    float leg = side.x - mix(0.1988, 0.1111, (rest.y - 0.073) / 0.872);
+    return max(hoops, min(min(0.022 - abs(rest.z - mix(0.02, 0.0, up)), rest.y < 0.945 ? leg - 0.012 : side.x - 0.07), min(rest.y - 0.13, min(SHOULDER.y - 0.06 - rest.y, -sleeve * up + 1.0 - up))));
+  }`;
 /** Rain on whatever faces the sky and is under no roof: darker, and it shines. */
 const RAIN = /* glsl */ `
   float soaked(vec3 n, vec3 rest, float roofed) {
@@ -461,14 +506,16 @@ export const handOf = (f: Pick<Figure, 'rest' | 'facts'>): Record<'wrist' | 'alo
 const WORN = /* glsl */ `
   uniform sampler2D dress;
   // 0 suit and team, 1 the second colour and whether it is a shirt, 2 hat and whether that is a helmet, 3 skin and face, 4 hair and how far it has gone back,
-  // 5 beard, moustache, what is worn on the head and whether there is a pass, 6 the cups over the ears and whether the overalls are a rain jacket, 7 gloves and whether there is a clipboard, 8 trousers and shoes, 9 how much of a garage's lamplight falls on them, how worn the overalls are, what shows where they are undone at the neck (nought is done up), and pads on the knees (1) a rag in the pocket (2), overalls tied round the waist (4) and sleeves pushed up (8). What 1 says of a shirt has the belly in it too, up to 0.45 for a large one.
+  // 5 beard, moustache, what is worn on the head and whether there is a pass, 6 the cups over the ears and whether the overalls are a rain jacket, 7 gloves and whether there is a clipboard, 8 trousers and shoes, 9 how much of a garage's lamplight falls on them (less than nought is a photographer's flash), how worn the overalls are, what shows where they are undone at the neck (nought is done up), and pads on the knees (1) a rag in the pocket (2), overalls tied round the waist (4) and sleeves pushed up (8). What 1 says of a shirt has the belly in it too, up to 0.45 for a large one.
   vec4 who(int row, int k) { return texelFetch(dress, ivec2(k, row), 0); }
   bool has(float bits, float one) { return mod(floor(bits / one), 2.0) > 0.5; }
 `;
 /** Whoever stands in a garage is lit by its tubes and has less of the day, as the walls round him have (`materials.ts`). */
 const LAMPS = /* glsl */ `
-  float roofed = who(int(vRow + 0.5), 9).r;
+  float lamp_ = who(int(vRow + 0.5), 9).r, roofed = max(0.0, lamp_);
   totalEmissiveRadiance = diffuseColor.rgb * ${LAMPLIGHT} * roofed * (0.4 + 0.34 * (vec4(normal, 0.0) * viewMatrix).y);
+  // Less than nought it is a flash, up to the left of whoever is looking.
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.94, 0.85) * max(0.0, -lamp_) * pow(max(0.0, 0.25 + 0.75 * dot(normal, vec3(-0.48, 0.42, 0.77))), 1.5);
   // Tubes on every side leave an edge of light even on the darkest face.
   totalEmissiveRadiance += roofed * 0.05 * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.5);`;
 /** Light goes on under skin past where it falls, the red of it furthest; hair shines across the way it lies, once white and once in its own colour. */
@@ -582,11 +629,13 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       mat4 F = U;
       if (fore > 0.0) {
         F = boneAt(upper + 1.0);
-        vec3 e = vec3(way * ELBOW.x, ELBOW.yz), f = normalize(vec3(way * FORE.x, FORE.yz)), bends = normalize(transpose(mat3(U)) * (mat3(F) * f)), hinge = cross(f, bends);
-        float h = length(hinge), a = atan(h, dot(f, bends)), part = fore / (fore + arm);
+        vec3 e = vec3(way * ELBOW.x, ELBOW.yz), f = normalize(vec3(way * FORE.x, FORE.yz)), bends = normalize(transpose(mat3(U)) * (mat3(F) * f)), point = normalize(u - bends + 0.0001), hinge = cross(f, bends);
+        float h = length(hinge), a = atan(h, dot(f, bends)), half_ = fore / (fore + arm), part = clamp(0.5 + 1.35 * (half_ - 0.5), 0.0, 1.0);
+        // There is a point to an elbow, and the more of one the more it is bent.
+        yoke += mat3(U) * point * 0.036 * half_ * (1.0 - half_) * smoothstep(0.7, 1.9, acos(clamp(dot(u, bends), -1.0, 1.0))) * smoothstep(0.0, 0.03, dot(p - e, point));
         if (h > 0.001) {
           // Cloth that is folded together there stands out by a little.
-          float out_ = 1.0 + 0.8 * part * (1.0 - part) * smoothstep(0.6, 2.0, a);
+          float out_ = 1.0 + 0.8 * half_ * (1.0 - half_) * smoothstep(0.6, 2.0, a);
           mat4 puff = mat4(vec4(out_, 0.0, 0.0, 0.0), vec4(0.0, out_, 0.0, 0.0), vec4(0.0, 0.0, out_, 0.0), vec4(e * (1.0 - out_), 1.0));
           U = U * spun(hinge / h, a * part, e) * puff;
           F = F * spun(hinge / h, -a * (1.0 - part), e) * puff;
@@ -681,10 +730,15 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           at_ += normal * (0.03 * smoothstep(TUCK - 0.115, TUCK - 0.07, position.y) * (1.0 - 0.8 * smoothstep(TUCK - 0.025, TUCK, position.y)) + 0.026 * exp(-dot(knot_, knot_)) * step(0.0, position.z));
         }
         // A collar lies on the cloth, however that is drawn up round the neck by the arms.
-        if (aCode > 7.5 && aCode < 8.5) at_ += vec3((position.xz - NECK.xz) * 0.045, 0.002).xzy;
+        if (aCode > 7.5 && aCode < 8.5) {
+          vec2 raised_ = state(3).xy;
+          float lifts = (position.x > 0.0 ? raised_.x : raised_.y) * smoothstep(0.03, 0.09, abs(position.x));
+          at_ += vec3((position.xz - NECK.xz) * (0.045 + 0.05 * lifts), 0.002 + 0.006 * lifts).xzy;
+        }
         vec3 transformed = off ? vec3(0.0) : (bent * vec4(at_, 1.0)).xyz;`);
   };
   /** `open` where one can see up a sleeve. */
+  const jointed = [1, 2, 3, 4].flatMap(n => [0, 1].map(k => `vec3(${digits[n][k].map(f1).join()})`)).join();
   const cloth = (map: THREE.Texture, normalMap: THREE.Texture, afar: number, open = false): THREE.MeshStandardMaterial => {
     // Green is up the picture here and three.js takes it for down a sheet that is not turned over.
     const m = new THREE.MeshStandardMaterial({ name: 'figure', map, normalMap, normalScale: new THREE.Vector2(1.25, -1.25), side: open ? THREE.DoubleSide : THREE.FrontSide });
@@ -694,7 +748,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       s.uniforms.afar = { value: afar };
       s.vertexShader = s.vertexShader.replace('= off ?', '= off || fract(aRow) > 0.25 ?');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\nvarying float vCode; varying float vRow; centroid varying vec3 vRest; centroid varying vec3 vFace; uniform sampler2D names; uniform float afar;\n${WORN}${STITCH}${CREASES}${RAIN}${SLEEVE}`)
+        .replace('#include <common>', `#include <common>\nvarying float vCode; varying float vRow; centroid varying vec3 vRest; centroid varying vec3 vFace; uniform sampler2D names; uniform float afar;\n${WORN}${STITCH}${CREASES}${RAIN}${SLEEVE}${CUT}\nconst vec3 JOINTED[8] = vec3[8](${jointed});`)
         .replace('#include <map_fragment>', /* glsl */ `
         // The mask: r shade in the folds, g the second colour, b white patches and the visor.
         vec3 mask = texture2D(map, vMapUv).rgb;
@@ -720,7 +774,13 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         vec3 pit = side - SHOULDER + vec3(0.015, 0.1, 0.0);
         mask.r = mix(mask.r, 1.0, 0.75 * exp(-dot(pit, pit) / 0.007));
         // The outside of a sleeve is all of one colour, wherever a fold may have turned it.
-        if (!smart && code < 0.5) mask.g = max(mask.g, smoothstep(0.008, 0.018, vRest.y - SHOULDER.y - (side.x - SHOULDER.x) * (ELBOW.y - SHOULDER.y) / (ELBOW.x - SHOULDER.x)) * step(0.215, side.x) * step(side.x, ELBOW.x));
+        int cut = CUTS[int(clamp(first.a, 0.0, 8.0) + 0.5)];
+        if (!smart && code < 0.5 && cut == 0) mask.g = max(mask.g, smoothstep(0.008, 0.018, vRest.y - SHOULDER.y - (side.x - SHOULDER.x) * (ELBOW.y - SHOULDER.y) / (ELBOW.x - SHOULDER.x)) * step(0.215, side.x) * step(side.x, ELBOW.x));
+        if (!smart && code < 0.5 && cut > 0) {
+          // Any other than the one on the sheet is worked out here, with the same piping along its joins, as wide as a finger is thick and no finer than a pixel.
+          float in_ = inside(cut, vRest, vFace, arm);
+          mask.g = clamp(0.5 + in_ / max(0.012, 2.0 * fwidth(vRest.y)), 0.0, 1.0);
+        }
         // The edging of a short sleeve is an even band along its hem, and the sheet has it in rags where the cloth lay in folds, as it has the top of the panel down the side.
         float hem_ = dot(side - SHOULDER, ARM) / dot(ARM, ARM) - (HEM - SHOULDER.x) / ARM.x + 0.045;
         hem_ = clamp(0.5 + hem_ / (fwidth(hem_) + 0.008), 0.0, 1.0);
@@ -745,7 +805,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           // Piping along the joins, and pads on the knees that have seen some tarmac.
           worn = mix(worn, vec3(0.55), (1.0 - smoothstep(0.1, 0.24, abs(mask.g - 0.46))) * 0.8);
           // What is under the collar is of its colour, should it look out.
-          worn = mix(worn, suit, max(1.0 - smoothstep(0.082, 0.084, length(vRest.xz - NECK.xz) - 0.014 * smoothstep(0.02, 0.06, side.x)), step(0.0, vRest.z) * (1.0 - smoothstep(0.027, 0.028, side.x))) * smoothstep(TOP - 0.116, TOP - 0.113, vRest.y));
+          worn = mix(worn, cut == 1 || cut == 3 ? trim : suit, max(1.0 - smoothstep(0.082, 0.084, length(vRest.xz - NECK.xz) - 0.014 * smoothstep(0.02, 0.06, side.x)), step(0.0, vRest.z) * (1.0 - smoothstep(0.027, 0.028, side.x))) * smoothstep(TOP - 0.116, TOP - 0.113, vRest.y));
           vec4 kept = who(row, 9);
           float pad = float(has(kept.a, 1.0)) * (1.0 - coat) * (1.0 - smoothstep(0.062, 0.075, abs(vRest.y - 0.5))) * smoothstep(0.35, 0.6, vFace.z);
           worn = mix(worn, vec3(0.03) + 0.02 * step(0.5, fract(vRest.y * 60.0)), pad);
@@ -761,7 +821,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           worn = mix(worn, vec3(0.42) * (0.55 + 0.45 * step(0.5, fract(vRest.y * 160.0))), zip * (1.0 - third));
           // From close to, the belt is a real one.
           float belt = afar * (1.0 - coat) * (1.0 - smoothstep(0.021, 0.024, abs(vRest.y - WAIST))) * step(abs(vRest.x), 0.24);
-          worn = mix(worn, vec3(0.016), belt);
+          worn = mix(worn, cut == 1 ? vec3(0.42) : vec3(0.016), belt);
           float outer = smoothstep(0.45, 0.7, abs(vFace.x)) * smoothstep(0.1, 0.13, side.x) * legs * (1.0 - coat);
           vec2 pk = abs(vec2(vRest.z, vRest.y - 0.76)) - vec2(0.055, 0.075);
           worn *= 1.0 - 0.55 * line(max(pk.x, pk.y), 0.002) * outer;
@@ -827,7 +887,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           worn = mix(worn, trim * 0.6 + 0.02, hung * (1.0 - afar));
           worn *= 0.94 + 0.12 * speck(vRest.xy * 7.0 + one) + 0.08 * weave;
         }
-        else if (code < 1.5) { worn = mix(vec3(0.022), suit * 0.75, who(row, 6).a); rough = mix(0.55, 0.34, who(row, 6).a); }
+        else if (code < 1.5) { worn = mix(cut == 1 && !smart ? vec3(0.42) : vec3(0.022), suit * 0.75, who(row, 6).a); rough = mix(0.55, 0.34, who(row, 6).a); }
         else if (code < 2.5) {
           // A boot or a shoe: a sole, a cap over the toes, and laces up a tongue.
           bool light_ = who(row, 8).a > 0.1;
@@ -866,7 +926,26 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           rough = mix(mix(0.24, 0.6, max(seal, vent)), 0.05, third);
         }
         else if (code < 4.5) { worn = vec3(0.035); rough = 0.8; }
-        else if (code < 5.5) { worn = who(row, 7).rgb; rough = 0.62; }
+        else if (code < 5.5) {
+          worn = who(row, 7).rgb; rough = 0.62;
+          // A glove is sewn: a cuff with a strap, a panel over the back of the hand, creases at the joints and the seam along each finger. All of it goes once it is finer than a pixel.
+          float px = max(length(dFdx(vViewPosition.xy)), length(dFdy(vViewPosition.xy))), near_ = 1.0 - smoothstep(0.0016, 0.0036, px);
+          // And a hand with nothing on it is a hand.
+          near_ *= step(0.02, distance(worn, skin.rgb));
+          if (near_ > 0.0 && afar < 0.5) {
+            vec3 q_ = side - WRIST, h_ = vec3(dot(q_, ALONG), dot(q_, PALM), dot(q_, THUMB));
+            float back_ = smoothstep(0.1, 0.45, -dot(vec3(abs(vFace.x) * sign(vRest.x * vFace.x), vFace.yz), PALM)), dark = 0.0;
+            vec2 plate = abs(h_.xz - vec2(0.056, 0.0)) - vec2(0.018, 0.024);
+            float rim = length(max(plate, 0.0)) + min(max(plate.x, plate.y), 0.0) - 0.006;
+            for (int k = 0; k < 8; k++) {
+              vec3 to_ = h_ - JOINTED[k];
+              if (abs(to_.z) < 0.011) dark = max(dark, (0.22 + 0.2 * back_) * exp(-dot(to_.xy, to_.xy) / 0.0001) * (1.0 - smoothstep(0.007, 0.011, abs(to_.z))));
+            }
+            worn *= 1.0 - dark * near_;
+            worn = mix(worn, worn * 0.5 + 0.015, near_ * back_ * clamp(0.5 - rim / max(px, 0.001), 0.0, 1.0) * 0.75);
+            worn = mix(worn, vec3(0.035), near_ * clamp(0.5 + (0.024 - h_.x) / max(px, 0.001), 0.0, 1.0) * (1.0 - step(0.8, worn.g)));
+          }
+        }
         else if (code < 6.5) {
           worn = skin.rgb * (0.93 + 0.14 * speck(vRest.xy * 26.0 + one));
           rough = 0.5;
@@ -904,7 +983,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           worn *= 1.0 + 0.1 * weave;
           rough = 0.9;
         }
-        else if (code < 8.5) { worn = (smart ? trim : suit) * (1.0 + 0.1 * weave); rough = 0.88; }
+        else if (code < 8.5) { worn = (smart || cut == 1 || cut == 3 ? trim : suit) * (1.0 + 0.1 * weave); rough = 0.88; }
         else if (code < 9.5) { worn = vRest.y > 1.165 ? trim : mix(vec3(0.7), vec3(0.12), step(abs(vRest.x), 0.02) * step(vRest.y, 1.155) * step(1.125, vRest.y)); rough = 0.25; }
         else if (code < 10.5) {
           // A head from thirty metres: skin, and hair behind a line.
@@ -924,7 +1003,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           // A dark face has less to lose.
           float pale_f = 0.35 + 0.65 * smoothstep(0.03, 0.3, dot(skin.rgb, vec3(0.3, 0.6, 0.1)));
           // Fewer than some four pixels to an eye, and there is only the shade of it.
-          float fine_ = 1.0 - smoothstep(0.0022, 0.0055, fwidth(vRest.y)), over_ = 1.0 - 0.35 * who(row, 9).r;
+          float fine_ = 1.0 - smoothstep(0.0022, 0.0055, fwidth(vRest.y)), over_ = 1.0 - 0.35 * max(0.0, who(row, 9).r);
           worn *= 1.0 - front * pale_f * (0.32 * under_ + 0.12 * smoothstep(0.03, 0.065, dx) + 0.3 * (1.0 - smoothstep(-0.06, -0.03, mouth)));
           worn *= mix(vec3(1.0), mix(vec3(0.52, 0.42, 0.38), vec3(0.74, 0.62, 0.58), fine_), front * pale_f * socket * over_);
           vec2 lid_ = (vec2(dx, eye_) - vec2(0.031, 0.0)) * vec2(0.42, 1.0);
@@ -946,10 +1025,10 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         else { worn = vRest.y > MIDDLE.y + 0.035 ? vec3(0.02) : who(row, 6).rgb; rough = 0.4; }
         // Folds show as little on pale cloth as they do in paint, unless they are drawn a little deeper there.
         float pale_ = smoothstep(0.12, 0.45, dot(worn, vec3(0.3, 0.6, 0.1)));
-        float dim_ = mix(0.25 + 0.75 * mask.r, 0.1 + 0.9 * mask.r * mask.r, pale_ * (code < 0.5 || code > 6.5 ? 1.0 : 0.0)) * (1.0 + 0.42 * crease);
+        float dim_ = mix(0.25 + 0.75 * mask.r, 0.1 + 0.9 * mask.r * mask.r, pale_ * (code < 0.5 || code > 6.5 ? 1.0 : 0.0)) * (1.0 + mix(0.42, 0.56, pale_) * crease);
         diffuseColor.rgb = worn * (code > 5.5 && code < 6.5 ? pow(vec3(mask.r), vec3(0.7, 1.0, 1.15)) : code > 9.5 ? vec3(0.9) : vec3(dim_));
         #if WET
-          float wet_ = soaked(normalize(vNormal), vRest, who(row, 9).r);
+          float wet_ = soaked(normalize(vNormal), vRest, max(0.0, who(row, 9).r));
           bool shell_ = code > 2.5 && code < 3.5;
           // It stands in beads on a helmet.
           float bead = speck(vRest.xy * 330.0 + vRest.z * 170.0);
@@ -1015,12 +1094,15 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         vMood = vec4(k0_.zw, k1_.xy); vLip = position.y - LIPS - 0.04 * abs(position.x);
         if (aCode < 0.5 && position.z > MIDDLE.z + 0.03 && position.y > NECK.y + 0.01) {
           float dx = abs(position.x), way_ = sign(position.x), y_ = position.y - LIPS - 0.04 * dx, e_ = position.y - EYES;
-          // A smile draws the corners of the mouth up and out, the cheeks after them, and the lower lids a little.
+          // A smile draws the corners of the mouth up and out, the cheeks after them, and the lower lids a little; the last half of it is joy, which has the whole face.
+          float joy_ = smoothstep(0.5, 1.0, k0_.z);
           float corner = exp(-(dx - 0.026) * (dx - 0.026) / 0.00022 - y_ * y_ / 0.00020), cheek = exp(-(dx - 0.042) * (dx - 0.042) / 0.0004 - (y_ - 0.026) * (y_ - 0.026) / 0.0004);
           place += k0_.z * (corner * vec3(way_ * 0.0055, 0.0062, -0.0025) + cheek * vec3(way_ * 0.0015, 0.0035, 0.0025));
+          place += joy_ * (corner * vec3(way_ * 0.0025, 0.0046, -0.0015) + cheek * vec3(way_ * 0.001, 0.0042, 0.003));
           // And the brows come down flat, where a worried man's go up in the middle.
-          place.y -= k0_.z * 0.003 * exp(-(dx - 0.012) * (dx - 0.012) / 0.0004 - (e_ - 0.022) * (e_ - 0.022) / 0.00018);
-          place.y += k0_.z * 0.0014 * exp(-(dx - 0.0315) * (dx - 0.0315) / 0.0002 - (e_ + 0.007) * (e_ + 0.007) / 0.00004);
+          place.y -= k0_.z * (1.0 - joy_) * 0.003 * exp(-(dx - 0.012) * (dx - 0.012) / 0.0004 - (e_ - 0.022) * (e_ - 0.022) / 0.00018);
+          place.y += joy_ * 0.0036 * exp(-(dx - 0.012) * (dx - 0.012) / 0.0004 - (e_ - 0.024) * (e_ - 0.024) / 0.0002);
+          place.y += (k0_.z * 0.0014 + joy_ * 0.0018) * exp(-(dx - 0.0315) * (dx - 0.0315) / 0.0002 - (e_ + 0.007) * (e_ + 0.007) / 0.00004);
           // The jaw drops from under the upper lip, and swings back as it does.
           float jaw = (1.0 - smoothstep(-0.0003, 0.0003, y_)) * (1.0 - smoothstep(0.004, 0.0265, dx) * smoothstep(-0.03, -0.004, y_)) * (1.0 - smoothstep(0.045, 0.075, dx)) * smoothstep(-0.062, -0.014, y_) * smoothstep(0.05, 0.075, position.z - MIDDLE.z);
           vLip -= k0_.w * jaw * 0.0125;
@@ -1033,7 +1115,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mat3(bent) * facing);')
       .replace('#include <begin_vertex>', 'vec3 transformed = off ? vec3(0.0) : (bent * vec4(place, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vCode; varying float vRow; centroid varying vec3 vRest; centroid varying vec3 vFace; uniform sampler2D shade; uniform sampler2D names; flat varying vec4 vMood; flat varying vec2 vGaze; centroid varying float vLip; centroid varying vec3 vComb;\n${WORN}${STITCH}${RAIN}`)
+      .replace('#include <common>', `#include <common>\nvarying float vCode; varying float vRow; centroid varying vec3 vRest; centroid varying vec3 vFace; uniform sampler2D shade; uniform sampler2D names; flat varying vec4 vMood; flat varying vec2 vGaze; centroid varying float vLip; centroid varying vec3 vComb;\n${WORN}${STITCH}${RAIN}${CUT}`)
       .replace('#include <map_fragment>', /* glsl */ `
         int row = int(vRow + 0.5);
         vec4 hat = who(row, 2), skin = who(row, 3), hair = who(row, 4), about = who(row, 5);
@@ -1088,23 +1170,27 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           worn *= pow(vec3(0.12 + 0.88 * mask.r), mix(vec3(0.75, 1.05, 1.15), vec3(1.0), max(grown, vCode)));
           if (vCode < 0.5) {
             worn *= 0.5 + 0.5 * smoothstep(NECK.y - 0.088, NECK.y - 0.045, vRest.y);
+            // Lower than the collar goes behind there is no skin to be seen, however he bends, but the lining.
+            vec4 suit_ = who(row, 0), trim_ = who(row, 1); int cut_ = CUTS[int(clamp(suit_.a, 0.0, 8.0) + 0.5)];
+            worn = mix(worn, (trim_.a > 0.5 || cut_ == 1 || cut_ == 3 ? trim_.rgb : suit_.rgb) * 0.4, (1.0 - smoothstep(NECK.y - 0.041, NECK.y - 0.035, vRest.y)) * smoothstep(0.0, 0.015, NECK.z - 0.012 - vRest.z));
             // Between the lips of an open mouth it is dark, but for the edge of the upper teeth.
-            float y_ = vRest.y - LIPS - 0.04 * abs(d.x), within = (1.0 - smoothstep(0.017, 0.022, abs(d.x))) * step(0.0, d.z);
+            float laugh_ = smoothstep(0.5, 1.0, vMood.x) * smoothstep(0.1, 0.35, vMood.y);
+            float y_ = vRest.y - LIPS - 0.04 * abs(d.x), within = (1.0 - smoothstep(0.017 + 0.006 * laugh_, 0.022 + 0.006 * laugh_, abs(d.x))) * step(0.0, d.z);
             float gap_ = smoothstep(0.08, 0.3, vMood.y) * within * smoothstep(-0.0009, -0.0004, y_) * (1.0 - smoothstep(0.0, 0.0005, y_));
             // And so is what lies behind the lips, once they are apart.
-            gap_ = max(gap_, smoothstep(0.03, 0.15, vMood.y) * (1.0 - smoothstep(0.014, 0.021, abs(d.x))) * step(0.0, d.z) * (1.0 - smoothstep(0.0008, 0.0022, d.z - 0.1052 + 8.0 * d.x * d.x)) * smoothstep(-0.0042, -0.003, y_) * (1.0 - smoothstep(0.0, 0.0012, y_)));
+            gap_ = max(gap_, smoothstep(0.03, 0.15, vMood.y) * (1.0 - smoothstep(0.014 + 0.006 * laugh_, 0.021 + 0.006 * laugh_, abs(d.x))) * step(0.0, d.z) * (1.0 - smoothstep(0.0008, 0.0022, d.z - 0.1052 + 8.0 * d.x * d.x)) * smoothstep(-0.0042, -0.003, y_) * (1.0 - smoothstep(0.0, 0.0012, y_)));
 // The upper teeth, darker towards the corners and under the lip, then the dark, and the tongue lying below it.
-            float side_ = abs(d.x) / 0.0145, teeth = smoothstep(0.1, 0.3, vMood.y) * smoothstep(-0.0052, -0.0034, vLip) * (1.0 - smoothstep(0.7, 1.0, side_));
+            float side_ = abs(d.x) / (0.0145 + 0.0085 * laugh_), teeth = smoothstep(0.1, 0.3, vMood.y) * smoothstep(-0.0052 - 0.0022 * laugh_, -0.0034 - 0.0022 * laugh_, vLip) * (1.0 - smoothstep(0.7, 1.0, side_));
             vec3 throat = mix(vec3(0.03, 0.009, 0.008), vec3(0.17, 0.05, 0.045), (1.0 - smoothstep(-0.0085, -0.0055, vLip)) * (1.0 - smoothstep(0.45, 0.85, side_)));
             // Too small to be seen into, it is a red mouth and not a black one: a dark line that size runs together with the lips.
             float wee_ = smoothstep(0.0007, 0.0024, fwidth(vRest.y));
             throat = mix(throat, skin.rgb * vec3(0.5, 0.2, 0.18), wee_);
             worn = mix(worn, skin.rgb * vec3(0.8, 0.42, 0.39), (0.25 + 0.5 * wee_) * smoothstep(0.05, 0.25, vMood.y) * (1.0 - smoothstep(0.017, 0.025, abs(d.x))) * (1.0 - smoothstep(0.004, 0.009, abs(y_ + 0.001))) * step(0.0, d.z));
-            worn = mix(worn, mix(throat, vec3(0.36, 0.31, 0.25) * (1.0 - 0.65 * side_ * side_) * (0.6 + 0.4 * (1.0 - smoothstep(-0.0016, -0.0002, vLip))), teeth), gap_);
+            worn = mix(worn, mix(throat, mix(vec3(0.36, 0.31, 0.25), vec3(0.62, 0.58, 0.5), laugh_) * (1.0 - (0.65 - 0.3 * laugh_) * side_ * side_) * (0.6 + 0.4 * (1.0 - smoothstep(-0.0016, -0.0002, vLip))), teeth), gap_);
             rough = mix(rough, 0.75, gap_);
             // Skin gathers beside a smile, and between brows that are drawn together.
             float line_ = line(length(vec2(abs(d.x) - 0.004, y_ + 0.008) * vec2(1.0, 0.85)) - 0.036, 0.0016) * smoothstep(-0.006, 0.01, y_) * (1.0 - smoothstep(0.024, 0.034, y_)) * step(0.0, d.z);
-            worn *= 1.0 - 0.16 * vMood.x * line_ - 0.35 * vMood.z * line(abs(d.x) - 0.005, 0.0007) * smoothstep(0.006, 0.012, vRest.y - EYES) * (1.0 - smoothstep(0.022, 0.03, vRest.y - EYES));
+            worn *= 1.0 - (0.16 + 0.24 * smoothstep(0.5, 1.0, vMood.x)) * vMood.x * line_ - 0.35 * vMood.z * line(abs(d.x) - 0.005, 0.0007) * smoothstep(0.006, 0.012, vRest.y - EYES) * (1.0 - smoothstep(0.022, 0.03, vRest.y - EYES));
             // There is nothing behind the teeth, and what is seen of a head from within is as dark as a throat.
             if (!gl_FrontFacing) worn = mix(vec3(0.02, 0.007, 0.006), skin.rgb * vec3(0.4, 0.15, 0.13), wee_);
           } else if (vMood.w > 0.45) worn = skin.rgb * 0.62;
@@ -1147,7 +1233,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         }
         diffuseColor.rgb = worn;
         #if WET
-          float wet_ = soaked(normalize(vNormal), vRest, who(row, 9).r);
+          float wet_ = soaked(normalize(vNormal), vRest, max(0.0, who(row, 9).r));
           bool cloth_ = vCode > 1.5 && vCode < 3.5 || vCode > 6.5 && vCode < 7.5;
           diffuseColor.rgb *= 1.0 - (cloth_ ? 0.42 : vCode < 1.5 ? 0.1 : 0.0) * wet_;
           rough = mix(rough, cloth_ ? 0.42 : 0.24, wet_);
@@ -1256,7 +1342,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   const hand = new THREE.Matrix4();
   const skull = new THREE.Matrix4();
   const parts = NAMES.map(n => L[n]);
-  const [HIPS, CHEST, SKULL] = [0, 1, 2];
+  const [HIPS, CHEST, SKULL, FIST] = [0, 1, 2, 11];
   /** The bones of each side by number. */
   const SIDES = (['L', 'R'] as const).map((s, n) => {
     const at = (bone: string): number => NAMES.indexOf(`${bone}.${s}` as Name);
@@ -1309,7 +1395,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     return least;
   };
   /** The arm that is being laid, for the two below: which side, what it is about and how far it has got with it, how long its bones are, and what the other hand has. */
-  const limb = { n: 0, q: 1, kind: 0, got: 0, one: 0, two: 0, other: null as P3 | null, ear: false, flat: false, under: false, want: false, leaves: false, size: 0.9 };
+  const limb = { n: 0, q: 1, kind: 0, got: 0, one: 0, two: 0, other: null as P3 | null, ear: false, flat: false, under: false, rest: false, want: false, leaves: false, size: 0.9, held: 0, its: null as Row['arms'][number] | null };
     /** Puts the elbow where it belongs for the wrist: down and back, but out in front of a hand that is held up, and never in the ribs. */
   const bends = (): void => {
     const { kind, q, one, two } = limb;
@@ -1357,6 +1443,40 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       square(v.o, v.c, v.b, v.c2.copy(v.b).add(v.q), v.h);
       v.o.multiplyScalar(0.85).addScaledVector(v.h, 0.15);
     } else v.o.copy(v.f).addScaledVector(v.l, -0.35 * q).addScaledVector(v.h, 0.2);
+  };
+  /** How far a wrist gives, to the side and back. */
+  const GIVES = 0.95;
+  /** The hand as what it has hold of wants it (`its.lies`): round a handle, whatever way the arm comes to that; or under something, with the palm up against it. */
+  const clasps = (): void => {
+    const { q, held, its } = limb;
+    if (!its || held < 0.002) return;
+    const { way, about, cups } = its.lies;
+    // What stays as it is while the hand gives way to the arm, turning about it: the handle, or the way the palm faces.
+    unit(across(v.c.copy(v.p), about));
+    unit(across(v.o2.copy(way), about));
+    const a = Math.atan2(v.c2.crossVectors(v.c, v.o2).dot(about), v.c.dot(v.o2));
+    if (v.c.lengthSq() > 0.01 && Math.abs(a) > GIVES) v.o2.applyAxisAngle(about, clamp(a, -GIVES, GIVES) - a);
+    v.q.lerp(v.o2, held);
+    unit(v.q);
+    if (cups) v.c2.crossVectors(about, v.o2).multiplyScalar(q);
+    else v.c2.copy(about);
+    v.o.lerp(v.c2, held);
+    unit(across(v.o, v.q));
+  };
+  /** Where that has the middle of the hand, and which way it goes on from there: `up` and `back` as `onGun` has them. */
+  const onto = (g: NonNullable<Pose['gun']>, h: 0 | 1, q: number, lies: Row['arms'][number]['lies'], to: THREE.Vector3): void => {
+    const [c, s, k, m] = [Math.cos(g.turn), Math.sin(g.turn), Math.cos(g.tip), Math.sin(g.tip)];
+    const [up, back] = GRASP[h];
+    const nose = lies.nose.set(k * c, -m, k * s);
+    lies.about.set(m * c, k, m * s);
+    to.fromArray(g.at).addScaledVector(lies.about, up).addScaledVector(nose, -back);
+    lies.cups = h === 1;
+    if (h) lies.way.crossVectors(nose, lies.about).multiplyScalar(q);
+    else {
+      // The handle leans back from the motor.
+      lies.about.multiplyScalar(0.984).addScaledVector(nose, 0.179);
+      lies.way.copy(nose);
+    }
   };
   /** Tells the card something else about somebody than where his bones are. */
   const tell = (i: number, place: number, value: number): void => void (store[(i * WIDE + BONES * 3) * 4 + place] = value);
@@ -1418,7 +1538,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
      * What each hand is about (nothing, a hold, the headset) and how far it has got with it, from 0 to 1 in `long` seconds. In the body's own axes: what it
      * was after and where that has the wrist, how far the wrist is still from there and what it makes on that, and where it was drawn and how it went.
      */
-    arms: { kind: number; idle: boolean; lap: THREE.Vector3; t: number; long: number; goal: THREE.Vector3; aim: THREE.Vector3; off: THREE.Vector3; on: THREE.Vector3; was: THREE.Vector3; went: THREE.Vector3; turned: THREE.Vector3 }[];
+    arms: { kind: number; idle: boolean; lap: THREE.Vector3; t: number; long: number; goal: THREE.Vector3; aim: THREE.Vector3; off: THREE.Vector3; on: THREE.Vector3; was: THREE.Vector3; went: THREE.Vector3; turned: THREE.Vector3; /** What it has hold of that has a right way round, and how much it goes by that. */ lies: { nose: THREE.Vector3; way: THREE.Vector3; about: THREE.Vector3; cups: boolean }; held: number }[];
     clock: number;
     tall: number;
     wide: number;
@@ -1436,7 +1556,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   const people: Row[] = Array.from({ length: count }, (_, i) => ({
     fresh: true, x: 0, z: 0, wx: 0, wz: 0, gait: (i * 0.381) % 1, going: 0, walks: false, feet: [0, 1].map(() => ({ x: 0, z: 0, a: 0, up: false, t: 1, gx: 0, gz: 0, high: 0, tip: 0 })), down: null, mood: [0, 0, 0], blink: (i * 1.37) % 4,
     roll: 0, weight: 0, hip: { at: 0.94, v: 0 }, back: { at: 0.1, v: 0 }, turned: { at: 0.1, v: 0 }, nods: { at: 0.1, v: 0 }, face: { at: 0.1, v: 0 }, up: 1, high: { at: 0.94, v: 0 }, over: 0, chest: 0,
-    vx: 0, vz: 0, sx: 0, sz: 0, ox: 0, oz: 0, px: 0, pz: 0, push: 0, list: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, idle: false, lap: V(), t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V() })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false, stands: (i % 4) as Row['stands'], eyes: [0, 0, 0, 0, 0], tail: 0
+    vx: 0, vz: 0, sx: 0, sz: 0, ox: 0, oz: 0, px: 0, pz: 0, push: 0, list: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, idle: false, lap: V(), t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V(), lies: { nose: V(), way: V(), about: V(), cups: false }, held: 0 })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false, stands: (i % 4) as Row['stands'], eyes: [0, 0, 0, 0, 0], tail: 0
   }));
   /**
    * Takes a foot that is in the air on to where it is to come down by `t`, which may have moved since: it covers what is left of the way in what is
@@ -1797,6 +1917,10 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     const q = n ? -1 : 1;
     // ---- the arm
     v.a.copy(parts[s.upper].from).applyMatrix4(chest);
+    const its = r.arms[n];
+    const grasps = p.gun && p.ear !== (n ? 'right' : 'left') ? (p.gun.trigger === n ? 1 : p.gun.both ? 2 : 0) : 0;
+    if (grasps) onto(p.gun!, grasps === 1 ? 0 : 1, q, its.lies, v.g);
+    its.held += ((grasps ? 1 : 0) - its.held) * (fresh ? 1 : soon(11));
     // An arm that hangs draws its shoulder in and down; as modelled it is half raised.
     const lifts = p.fold ? 0 : p.ear === (n ? 'right' : 'left') ? 1 : ease(-0.25, 0.05, ((n ? p.right : p.left)?.[1] ?? -9) - v.a.y);
     r.drawn[n] += (1 - lifts - r.drawn[n]) * soon(12);
@@ -1810,23 +1934,24 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     const two = parts[s.fore].long * tall;
     const ear = p.ear === (n ? 'right' : 'left');
     const kind = ear ? 2 : want ? 1 : p.fold ? 3 : 0;
-    const its = r.arms[n];
     limb.want = Boolean(want);
+    limb.its = its;
+    limb.held = its.held;
     const under = !ear && (p.up === true || p.up === (n ? 'right' : 'left'));
-    const rest = !ear && Boolean(want) && rests(p, n);
+    const rest = !ear && !grasps && Boolean(want) && rests(p, n);
     const flat = !ear && (rest || Boolean(p.flat));
     const size = limb.size = 0.5 + 0.5 * tall * (r.woman ? 0.92 : 1);
     // The fingers turn at the knuckles; as modelled they are round a handle.
     // A hand with nothing in it is half shut whatever it is told, and of those who throw both arms up half make fists.
     const fist = cheers === 2 && (i % 4 < 2 || (i % 4 === 2 && !n));
-    r.grip[n] += ((kind === 3 ? 0.45 : !kind ? (walks ? 0.75 : 0.62 + 0.03 * (i % 4)) : fist ? 0.95 : rest ? 0.3 : (typeof p.grip === 'object' ? p.grip[n] : p.grip) ?? (ear ? 0.45 : flat || under ? 0.12 : 1)) + (kind ? 0 : 0.05 * Math.sin(r.clock * 0.7 + i * 1.9 + n * 2.2)) - r.grip[n]) * soon(12);
+    r.grip[n] += ((kind === 3 ? 0.45 : !kind ? (walks ? 0.75 : 0.62 + 0.03 * (i % 4)) : fist ? 0.95 : rest ? 0.3 : grasps ? (grasps === 1 ? 1 : 0.55) : (typeof p.grip === 'object' ? p.grip[n] : p.grip) ?? (ear ? 0.45 : flat || under ? 0.12 : 1)) + (kind ? 0 : 0.05 * Math.sin(r.clock * 0.7 + i * 1.9 + n * 2.2)) - r.grip[n]) * soon(12);
     tell(i, GRIPS + n, r.grip[n]);
     if (ear) {
       v.g.set(CUP[0] * q, CUP[1], CUP[2]).applyMatrix4(skull);
       v.b.copy(v.g).addScaledVector(S, 0.047 * q).addScaledVector(F, 0.015).setY(v.g.y - 0.085);
     } else if (want) {
       if (rest) v.g.copy(lap);
-      else v.g.fromArray(want);
+      else if (!grasps) v.g.fromArray(want);
       v.c.subVectors(v.g, v.a);
       // The shoulder goes with a long reach, and up with a high one.
       const over = clamp(v.c.length() - 0.42, 0, 0.12);
@@ -1853,11 +1978,13 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     limb.ear = ear;
     limb.flat = flat;
     limb.under = under;
+    limb.rest = rest;
     // The wrist stops short of what the hand holds, by as much as the palm is out in front of it.
     if (want) for (let k = 0; k < 3; k++) {
       bends();
       turns();
       unit(across(v.o, v.q));
+      clasps();
       v.b.copy(v.g).addScaledVector(v.q, -PALM.along * size).addScaledVector(v.c.crossVectors(v.q, v.o), -q * (PALM.open + (PALM.shut - PALM.open) * r.grip[n]) * size);
     }
     if (want && v.b.y < v.a.y - 0.25) now.short = Math.max(now.short, v.b.distanceTo(v.a) - 0.97 * (one + two));
@@ -1878,7 +2005,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       its.off.subVectors(its.was, v.c);
       its.on.copy(its.went).clampLength(0, 3);
       // With a knee at either end of the way there is no hurry.
-      its.long = Math.max(p.over ?? 0.3, its.off.length() / (its.idle || rests(p, limb.n) ? 3 : 4.2));
+      its.long = Math.max(p.over ?? 0.3, its.off.length() / (its.idle || limb.rest || p.gun ? 3 : 4.2));
     } else {
       // The same hold, but the hand turns round it, or shuts: that part of it is not the hold's doing.
       v.h.subVectors(its.aim, v.c);
@@ -1888,7 +2015,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         its.long = Math.max(its.long, 0.25);
       }
     }
-    its.idle = rests(p, limb.n);
+    its.idle = limb.rest;
     its.aim.copy(v.c);
     if (want) its.goal.copy(v.e);
     {
@@ -1907,6 +2034,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     turns();
     // Nor does a wrist turn faster than one does.
     unit(v.o);
+    clasps();
     const spun = fresh ? 0 : between(v.o, its.turned);
     if (spun > 11 * dt) unit(v.o.lerp(its.turned, 1 - (11 * dt) / spun));
   };
@@ -2050,7 +2178,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       r.stoop += clamp(now.short * 2.2, -r.stoop, 0.55 - r.stoop) * soon(11);
       r.fresh = false;
     },
-    wear(i, suit, trim, hat, team = -1, look, lit = false) {
+    wear(i, suit, trim, hat, team = -1, look, lit = false, flash = 0) {
       // Nobody lets his overalls down in the rain.
       if (f.wet && !lit && look?.tied && !look.slacks) look = { ...look, tied: false, shirt: false };
       const let_ = suit;
@@ -2082,11 +2210,21 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         ...(look?.cups ?? plain), Number(coated),
         ...(look ? (look.gloves ?? who.skin) : plain), Number(Boolean(look?.board)),
         ...(look?.slacks ?? (lets ? own(let_) : plain)), look?.shoes ? look.shoes[0] : 0,
-        Number(lit), look?.worn ?? 0.3, look?.open ?? 0, Number(Boolean(look?.pads)) + 2 * Number(Boolean(look?.rag)) + 4 * Number(Boolean(look?.tied)) + 8 * Number(Boolean(look?.sleeves) && !coated && !f.wet)
+        lit ? 1 : -flash, look?.worn ?? 0.3, look?.open ?? 0, Number(Boolean(look?.pads)) + 2 * Number(Boolean(look?.rag)) + 4 * Number(Boolean(look?.tied)) + 8 * Number(Boolean(look?.sleeves) && !coated && !f.wet)
       ], i * PLACES * 4);
       dress.needsUpdate = true;
       Object.assign(people[i], { tall: look?.high ?? 1, wide: look?.wide ?? 1, woman: Boolean(look && who.woman), shirt: Boolean(look?.shirt), helmet, roofed: lit, stands: look?.stands ?? 0 });
       moved = true;
+    },
+    chest(i, to) {
+      const k = (i * WIDE + CHEST * 3) * 4;
+      const e = to.elements;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = store[k + r * 4 + c];
+    },
+    fist(i, to) {
+      const k = (i * WIDE + FIST * 3) * 4;
+      const e = to.elements;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = store[k + r * 4 + c];
     },
     blot(x, y, z, wide, deep, dark) {
       if (set_ >= EXTRA) return;

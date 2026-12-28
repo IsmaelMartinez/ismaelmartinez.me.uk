@@ -5,7 +5,7 @@ import { newForm, nextPace, raised, sane } from '../../src/games/grandprix/form'
 import { lanePath, pitSide } from '../../src/games/grandprix/pits';
 import { createSession, putOnTrack, revsOf, specFor, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
-import { buildTrack, gapTo, type Track } from '../../src/games/grandprix/track';
+import { buildTrack, CAR_HALF, gapTo, type Track } from '../../src/games/grandprix/track';
 import { lineDriver } from './grandprix-policies';
 
 const DT = 1 / 120;
@@ -56,12 +56,13 @@ describe('the level of the field', () => {
 
 describe('the rivals', () => {
   it('make mistakes, more of them in the rain, and use what they have to pass', () => {
-    const run = (id: 'monza', wet: boolean): { wide: number; pushed: number; lead: Set<number> } => {
+    const run = (id: 'monza', wet: boolean): { wide: number; pushed: number; passed: number } => {
       let [wide, pushed] = [0, 0];
-      const lead = new Set<number>();
+      let passed = 0;
       for (const seed of [1, 2, 3]) {
         const s = createSession(track(id, wet), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed, demo: true });
         const was = s.cars.map(() => [0, false] as [number, boolean]);
+        let order = s.cars.map(c => c.position);
         for (let k = 0; k < 120 * 330; k++) {
           tickSession(s, NONE, DT);
           s.cars.forEach((c, q) => {
@@ -69,10 +70,14 @@ describe('the rivals', () => {
             if (c.boosting && !was[q][1]) pushed++;
             was[q] = [c.wide, c.boosting];
           });
+          if (k % 240) continue;
+          // Places that change hands on the road once the start has sorted itself out.
+          const now = s.cars.map(c => c.position);
+          if (s.time > 30) passed += now.filter((p, q) => p < order[q]).length;
+          order = now;
         }
-        lead.add(s.cars.findIndex(c => c.position === 1));
       }
-      return { wide, pushed, lead };
+      return { wide, pushed, passed };
     };
     const dry = run('monza', false);
     const wet = run('monza', true);
@@ -80,7 +85,8 @@ describe('the rivals', () => {
     expect(dry.wide).toBeLessThan(60);
     expect(wet.wide).toBeGreaterThan(dry.wide);
     expect(dry.pushed).toBeGreaterThan(10);
-    expect(new Set([...dry.lead, ...wet.lead]).size).toBeGreaterThan(1);
+    expect(dry.passed).toBeGreaterThan(60);
+    expect(wet.passed).toBeGreaterThan(60);
   }, 60000);
 });
 
@@ -233,8 +239,10 @@ describe('wheel to wheel', () => {
     s.time = 20;
     const me = s.cars[s.player];
     const other = s.cars[1 - s.player];
-    putOnTrack(s.track, me, 300, 0);
-    putOnTrack(s.track, other, 300, -2.1);
+    // Against the edge of the road, where the other one has nowhere left to go: in the middle of it they would simply make room.
+    const edge = -(s.track.half - CAR_HALF);
+    putOnTrack(s.track, me, 300, edge + 2.1);
+    putOnTrack(s.track, other, 300, edge);
     me.vx = other.vx = 60;
     me.gear = other.gear = 5;
     me.vy = -vy;

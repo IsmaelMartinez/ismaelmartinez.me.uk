@@ -15,7 +15,7 @@ import type { SkyRig } from './sky';
 import { RAILS } from './barriers';
 import { LAMPLIGHT } from './build';
 import { painted as handed } from './slim';
-import { squash } from './squash';
+import { squashShot } from './squash';
 
 /** The world-space sheet the ground reads: red gravel, green tarmac, blue sunlight. */
 export interface GroundMap {
@@ -576,21 +576,26 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     renderer.render(scene, new THREE.Camera());
     // Read back so that it can be packed as the other sheets are, and lies on the card once.
     // It is asked for and not waited for, or the page would stand still until the card had painted it.
-    const px = new Uint8ClampedArray(w * h * 4);
-    const read = renderer.readRenderTargetPixelsAsync(film, 0, 0, w, h, px);
+    const read = squashShot(renderer, film, 0, () => over).then(async small => {
+      if (small || over) return small;
+      const px = new Uint8ClampedArray(w * h * 4);
+      await renderer.readRenderTargetPixelsAsync(film, 0, 0, w, h, px);
+      const whole = new THREE.Texture(new ImageData(px, w, h) as unknown as HTMLImageElement);
+      whole.flipY = false;
+      return whole;
+    });
     renderer.setRenderTarget(was.target);
     renderer.setClearColor(was.color, was.alpha);
     renderer.shadowMap.enabled = was.shadow;
     look.dispose();
     for (const g of parts) g.dispose();
-    laying = read.then(() => {
-      if (over) return;
-      const sheet = new THREE.Texture(new ImageData(px, w, h) as unknown as HTMLImageElement);
-      sheet.flipY = false;
+    laying = read.then(sheet => {
+      if (!sheet) return;
+      if (over) return sheet.dispose();
       sheet.minFilter = THREE.LinearMipmapLinearFilter;
       sheet.anisotropy = lite ? 4 : 8;
       sheet.needsUpdate = true;
-      laid.value = handed(squash(sheet, 'cover'));
+      laid.value = handed(sheet);
       // A card that was taken away meanwhile gives nothing back; the circuit is loaded again then.
     }, () => {}).finally(() => film.dispose());
   };
@@ -844,6 +849,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 / max(1.0, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) / mix(60.0, 1.1, fine_));\n#include <opaque_fragment>')
       // A metalness of two is the mark of a lamp.
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = diffuseColor.rgb * vec3(0.40, 0.32, 0.21) * indoors + diffuseColor.rgb * ${LAMPLIGHT} * max(0.0, vLit - 0.1); if (vFin.y > 1.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }`);
+    // The sun is no more seen in a floor under a roof than it is through the roof.
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - roofed;');
     shaded(s);
   }));
   const wall = props;
@@ -999,7 +1006,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float into = dot(ray, face);
         vec3 slip = went - ray * dot(went, face) / (abs(into) < 0.05 ? 0.05 : into);
         float gone = min((length(slip.xz) + abs(slip.y)) * ${CELLS / 2}.0, 40.0);
-        vec2 over = fwidth(pattern) * 1.4 + gone;
+        vec2 over = fwidth(pattern) * 1.4 + gone;${lite ? '\n        // With one dot to a pixel the diamonds run into an even veil while they are still some dots wide.\n        over += 6.0 * smoothstep(0.1, 0.3, over);' : ''}
         float wires = 1.0 - (1.0 - wire(pattern.x, over.x)) * (1.0 - wire(pattern.y, over.y));
         // A cable every two metres up, which the wires are tied to.
         float high = vUv.y + 0.0332, tall = max(fwidth(vUv.y) * 1.4, 1e-4), cable = clamp((min(fract(high) + tall * 0.5, 0.0196) - max(fract(high) - tall * 0.5, 0.0)) / tall, 0.0, 1.0);

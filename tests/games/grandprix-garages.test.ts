@@ -5,7 +5,7 @@ import { CIRCUITS, type CircuitId } from '../../src/games/grandprix/circuits';
 import { flatUv, hoardingUv, signUv, stripUv, type Flat } from '../../src/games/grandprix/gl/boards';
 import { Soup } from '../../src/games/grandprix/gl/build';
 import { createTroupe, loadShapes, type Figure } from '../../src/games/grandprix/gl/figure';
-import { BAY, buildShell, garagesAt, glowOf, kitAt, TENANTS } from '../../src/games/grandprix/gl/garage';
+import { BAY, buildShell, garagesAt, glowOf, KEPT, kitAt, TENANTS } from '../../src/games/grandprix/gl/garage';
 import { HOUSES } from '../../src/games/grandprix/gl/house';
 import { buildPaddock, type Mate } from '../../src/games/grandprix/gl/paddock';
 import { BOX, boxAt, PAVED, pitSide } from '../../src/games/grandprix/pits';
@@ -86,6 +86,28 @@ describe('what the garages cost', () => {
       }));
     });
     for (let k = 1; k < each.length; k++) expect([...each[k]].filter(c => each[k - 1].has(c)).length / each[k].size, TEAM_IDS[k]).toBeLessThan(0.7);
+  });
+  it('is kept in each team’s own way: the one next door never like it, and an untidy one with gaps on its tool board', () => {
+    for (let k = 1; k < TEAM_IDS.length; k++) {
+      const [a, b] = [KEPT[TEAM_IDS[k - 1]], KEPT[TEAM_IDS[k]]];
+      expect(Math.abs(a.neat - b.neat) >= 0.3 || (a.other !== b.other && Math.abs(a.neat - b.neat) >= 0.15), TEAM_IDS[k]).toBe(true);
+    }
+    const { t, rooms, heading } = built('montmelo', false, 'albion');
+    /** Dark plates a hand off the back wall, as high as the board hangs: where something is missing from it. */
+    const gaps = (id: TeamId): number => {
+      const u = boxAt(TEAM_IDS.indexOf(id) + 1);
+      const soup = rooms.get(Math.floor((u - boxAt(1) + BAY / 2) / (BAY * 2)))!;
+      const g = soup.geometry();
+      const [p, c] = [g.getAttribute('position'), g.getAttribute('color')];
+      const [zero, h] = [kitAt(t, soup, pitSide(t), u, 0).spot(0, 0), heading(Math.floor(u / DS))];
+      return Array.from({ length: p.count }, (_, i) => {
+        const [x, z] = [p.getX(i) - zero[0], p.getZ(i) - zero[2]];
+        const up = p.getY(i) - zero[1];
+        return Math.abs(x * Math.cos(h) + z * Math.sin(h)) < BAY * 1.5 && up > 1.15 && up < 2.35 && Math.abs(c.getX(i) - 0.016) < 1e-4 && Math.abs(c.getY(i) - 0.03) < 1e-4;
+      }).filter(Boolean).length;
+    };
+    expect(gaps('albion')).toBe(0);
+    for (const id of ['rossa', 'verdant'] as const) expect(gaps(id), id).toBeGreaterThan(8);
   });
   it('has somebody at work in both of a team’s bays', () => {
     const { t, mates, heading } = built('montmelo', false);

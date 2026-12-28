@@ -170,14 +170,14 @@ const wallsOf = (id: TeamId): { low: V3; band: V3 } => {
 const STRIP: Record<string, number> = { TORRANO: 0, 'OLIO SOL': 1, KESTREL: 2, NOVA: 3, MERIDIAN: 4, HALCYON: 5, BRAVA: 6, ELEKTRON: 7, PICO: 8, ARGENT: 9, SOLVANA: 10, LLUNA: 11 };
 
 /** A sheet of the signs or the boards, hung between two places as whoever reads it has them: left and right. */
-function plate(soup: Soup, left: V3, right: V3, tall: number, [u0, v0, u1, v1]: number[]): void {
+function plate(soup: Soup, left: V3, right: V3, tall: number, [u0, v0, u1, v1]: number[], tint: V3 = [1, 1, 1]): void {
   const hi = (p: V3): V3 => [p[0], p[1] + tall, p[2]];
-  soup.quad(left, right, hi(right), hi(left), [1, 1, 1], 0.6, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
+  soup.quad(left, right, hi(right), hi(left), tint, 0.6, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
 }
 /** Hung facing the lane, `x` its middle. */
-export function facing(k: Kit, soup: Soup, x: number, o: number, up: number, wide: number, tall: number, uv: number[]): void {
+export function facing(k: Kit, soup: Soup, x: number, o: number, up: number, wide: number, tall: number, uv: number[], tint?: V3): void {
   const e = (k.side * wide) / 2;
-  plate(soup, k.spot(x + e, o, up), k.spot(x - e, o, up), tall, uv);
+  plate(soup, k.spot(x + e, o, up), k.spot(x - e, o, up), tall, uv, tint);
 }
 /** The same, to be read from the garages. */
 export function turned(k: Kit, soup: Soup, x: number, o: number, up: number, wide: number, tall: number, uv: number[]): void {
@@ -569,9 +569,9 @@ function racked(k: Kit, x: number, way: number, from: number, trim: V3, count = 
 }
 
 /** Something flat with a little depth to it, against the back wall: its picture in front, the top and ends in one paint. */
-function front(k: Kit, boards: Soup, what: Flat, x: number, o: number, up: number, wide: number, tall: number, deep: number, c: V3): void {
+function front(k: Kit, boards: Soup, what: Flat, x: number, o: number, up: number, wide: number, tall: number, deep: number, c: V3, tint?: V3): void {
   k.block(x, o + deep / 2, up, wide, tall, deep, c, 0.5, 0, up + tall > 1.75 ? 'e' : 'te');
-  facing(k, boards, x, o - 0.004, up, wide, tall, flatUv(what));
+  facing(k, boards, x, o - 0.004, up, wide, tall, flatUv(what), tint);
 }
 /** Front wings and flaps on arms, one over another. */
 function wings(k: Kit, x: number, back: number, count: number, paint: V3, trim: V3): void {
@@ -582,13 +582,73 @@ function wings(k: Kit, x: number, back: number, count: number, paint: V3, trim: 
     k.block(x, back - 0.12, up - 0.04, 0.06, 0.04, 0.26, STEEL, 0.4, 0.8, 'e');
   }
 }
+/**
+ * How each team keeps its garage, from 0, where a thing is left where it was last used, to 1, where it has a place with
+ * its outline painted on the wall. It says what is missing from the tool board, what the chests are painted in and what
+ * lies about; and those with `other` hands hang the board the other way round.
+ */
+export const KEPT: Record<TeamId, { neat: number; other: boolean }> = {
+  albion: { neat: 1, other: false }, didcot: { neat: 0.8, other: true }, rossa: { neat: 0.3, other: false }, verdant: { neat: 0.5, other: true },
+  tyrone: { neat: 0.9, other: false }, azur: { neat: 0.55, other: false }, emerald: { neat: 0.1, other: true }, faenza: { neat: 0.4, other: false }
+};
+/** What is missing from a tool board, as places on its picture: across and down, and how wide and high, as shares of it. */
+const LOANS = [[0.415, 0.06, 0.055, 0.5], [0.535, 0.06, 0.045, 0.46], [0.75, 0.06, 0.13, 0.42], [0.86, 0.06, 0.1, 0.26], [0.17, 0.06, 0.09, 0.5]] as const;
+
+/** The board over the bench: in a frame of the team's own where somebody saw to it, and with gaps where nobody brings things back. */
+function tools(k: Kit, boards: Soup, x: number, back: number, id: TeamId): void {
+  const { neat, other } = KEPT[id];
+  const [wide, tall, up] = [3.3, 1.08, 1.2];
+  const [u0, v0, u1, v1] = flatUv('tools');
+  if (neat > 0.6) k.block(x, back - 0.045, up - 0.05, wide + 0.1, tall + 0.1, 0.01, coloursOf(id).trim, 0.5, 0, 'f');
+  facing(k, boards, x, back - 0.06, up, wide, tall, other ? [u1, v0, u0, v1] : [u0, v0, u1, v1]);
+  for (const [a, b, w, h] of LOANS.slice(0, Math.round((1 - neat) * LOANS.length))) {
+    const across_ = (a + w / 2 - 0.5) * (other ? -1 : 1) * -k.side * wide;
+    k.block(x + across_, back - 0.064, up + (1 - b - h) * tall, w * wide, h * tall, 0.004, [0.016, 0.03, 0.025], 0.8, 0, 'f');
+  }
+}
+/** What tells one garage from the next on the floor and the trolley: slack in one, tape and tins in line in another. */
+function manner(k: Kit, id: TeamId, c: number, back: number): void {
+  const { neat } = KEPT[id];
+  const { block, post } = k;
+  const { trim } = coloursOf(id);
+  const rag: V3 = [0.42, 0.14, 0.1];
+  k.one(AS_ONE.bits, () => {
+    if (neat < 0.35) {
+      // A wheel left lying by the wall with somebody's cup on it, an air line across the floor and a rag that fell off the trolley.
+      wheel(k, c - 5.2, PAVED + 1.25, FLOOR + 0.17, 'up', 0.33, 0.34);
+      post(c - 5.3, PAVED + 1.2, FLOOR + 0.34, 0.035, 0.09, [0.55, 0.53, 0.48], 6);
+      const line = [[4.6, DEEP - 0.9], [3.9, 4.1], [4.3, 3.2], [3.6, 2.3], [4.1, 1.6], [4.7, 1.9], [4.4, 2.4], [3.8, 2.1]];
+      for (let q = 1; q < line.length; q++) {
+        const [[a, o], [b, e]] = [line[q - 1], line[q]];
+        const far = Math.hypot(b - a, e - o);
+        const [nx, no] = [((e - o) / far) * 0.016, (-(b - a) / far) * 0.016];
+        const quad: [V3, V3, V3, V3] = [k.spot(c + a - nx, PAVED + o - no, FLOOR + 0.012), k.spot(c + b - nx, PAVED + e - no, FLOOR + 0.012), k.spot(c + b + nx, PAVED + e + no, FLOOR + 0.012), k.spot(c + a + nx, PAVED + o + no, FLOOR + 0.012)];
+        k.soup.quad(...quad, [0.03, 0.1, 0.32], 0.6, 0, undefined, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+      }
+    }
+    if (neat < 0.6) {
+      block(c - 4.2, PAVED + 1.72, FLOOR, 0.34, 0.03, 0.24, rag, 0.95, 0, 'fte');
+      block(c - 4.95, PAVED + 2.3, FLOOR + 0.42, 0.02, 0.36, 0.2, rag, 0.95, 0, 'fe');
+      for (const [a, o, tall] of [[3.05, 1.05, 0.3], [3.38, 0.92, 0.22]]) block(c + a, PAVED + DEEP - o, FLOOR, 0.3, tall, 0.26, [0.36, 0.27, 0.16], 0.9);
+    } else {
+      // Its corner of the floor taped off, and everything that pours in one row.
+      for (const [x, o, l, d] of [[-4.55, 1.72, 1.7, 0.06], [-5.4, 2.4, 0.06, 1.42], [-3.7, 2.4, 0.06, 1.42]]) block(c + x, PAVED + o, FLOOR, l, 0.006, d, trim, 0.7, 0, 't');
+      for (let q = 0; q < 5; q++) post(c + 2.75 + q * 0.2, back - 0.3, FLOOR, 0.075, 0.26, q % 2 ? trim : [0.5, 0.5, 0.48], 7);
+    }
+  });
+}
+
 /** The bench along the back wall with everything to hand over it, from `x` on for five metres. */
-function bench(k: Kit, boards: Soup, x: number, back: number, own: boolean): void {
+function bench(k: Kit, boards: Soup, x: number, back: number, own: boolean, id: TeamId): void {
   const { block } = k;
   under(k, x, back - 0.6, 2.9, 0.62, 0.35);
   block(x, back - 0.6, 0.82, 5, 0.06, 0.8, [0.32, 0.33, 0.35], 0.3, 0.6, 'fte');
-  for (const e of [-2.2, 0, 2.2]) front(k, boards, e ? 'drawers' : 'chest', x + e, back - 0.86, FLOOR, 0.8, 0.78, 0.62, [0.26, 0.27, 0.28]);
-  facing(k, boards, x + 0.2, back - 0.06, 1.2, 3.3, 1.08, flatUv('tools'));
+  // All of one colour where somebody ordered them together, and as they came where nobody did.
+  const { trim } = coloursOf(id);
+  const { neat } = KEPT[id];
+  const own_ = trim.map(v => v * 1.6 + 0.12) as V3;
+  for (const e of [-2.2, 0, 2.2]) front(k, boards, neat > 0.6 || e ? 'drawers' : 'chest', x + e, back - 0.86, FLOOR, 0.8, 0.78, 0.62, neat > 0.6 ? trim : [0.26, 0.27, 0.28], neat > 0.6 ? own_ : undefined);
+  tools(k, boards, x + 0.2, back, id);
   facing(k, boards, x - 2, back - 0.06, 1.62, 0.46, 0.46, flatUv('clock'));
   if (own) facing(k, boards, x + 2.25, back - 0.06, 1.4, 0.5, 0.75, flatUv('list'));
   k.one(AS_ONE.bits, () => {
@@ -647,6 +707,7 @@ export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean 
         under(k, -1.55, PAVED + 1.35, 0.85, 0.5, 0.35);
         spare(k, id, 0.15, PAVED + 3.5, 0.24);
         if (mine && !k.lite) litter(k, c, back);
+        else if (!k.lite) manner(k, id, c, back);
         if (way === 0) {
           // Shelves along the back, wheels on one side.
           shelves(k, boards, c - 3, back, 3.6, trim);
@@ -655,13 +716,13 @@ export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean 
           racked(k, wall(1), -1, 1.7, trim, 4);
           lockers(c + 4, 3);
         } else if (way === 1) {
-          bench(k, boards, c - 2.2, back, mine);
+          bench(k, boards, c - 2.2, back, mine, id);
           wings(k, c + 1.7, back, 2, paint, trim);
           under(k, c + 4.2, back - 0.75, 1.6, 0.7, 0.35);
           for (const [e, up] of [[3.5, 4], [4.28, 3], [5.06, 2]]) stack(k, c + e, back - 0.6, up);
           clothes(1, 4);
         } else if (way === 2) {
-          bench(k, boards, c - 2.2, back, mine);
+          bench(k, boards, c - 2.2, back, mine, id);
           lockers(c + 1.9, 2.4);
           racked(k, wall(1), -1, 1.7, trim, 3);
           front(k, boards, 'spares', c + 4.4, back - 0.4, 1.5, 2, 0.5, 0.35, trim);
@@ -711,14 +772,14 @@ export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean 
           block(c + 0.4, PAVED + 2.4, 2.38, 0.1, 0.1, 1.7, [0.55, 0.42, 0.04], 0.5);
           block(c + 0.4, PAVED + 2.4, 1.25, 0.03, 1.13, 0.03, STEEL, 0.4, 0.8, 'fe');
           block(c + 0.4, PAVED + 2.4, 1.95, 0.2, 0.26, 0.18, RED, 0.4);
-          bench(k, boards, c - 2.6, back, false);
+          bench(k, boards, c - 2.6, back, false, id);
           for (const [e, up] of [[3.4, 3], [4.2, 4], [5, 2]]) stack(k, c + e, back - 0.6, up);
           clothes(1, 4);
         } else {
           racked(k, wall(1), -1, 1.4, trim, 4);
           racked(k, wall(-1), 1, 1.4, trim, 4);
           shelves(k, boards, c - 2.4, back, 3.8, trim);
-          bench(k, boards, c + 2.9, back, false);
+          bench(k, boards, c + 2.9, back, false, id);
           under(k, c - 0.2, PAVED + 2.2, 2.6, 0.45, 0.3);
           row(k, c + 1.6, PAVED + 2.2, 4, 0.9);
         }

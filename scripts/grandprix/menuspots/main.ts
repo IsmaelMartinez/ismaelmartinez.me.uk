@@ -53,7 +53,20 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   },
   result: T => screens.results(T, 'interlagos', career(true, 2).rows, null, null, null, [screens.button(T.toMenu, go, 'back'), [screens.button(T.toCircuits, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main')],
     { level: 'pro', stops: [[T.yourStop, '3.92 s \u00b7 P2']], notes: [fill(T.wonOf, { n: 12, of: 16 })] }),
+  // After a race in the rain that threw somebody off the road, asked once.
+  rain: T => {
+    const { c, rows, round, was, foe } = career(true, 2);
+    return screens.results(T, 'silverstone', [...rows.slice(1, 14), rows[0], ...rows.slice(14)], foe, { ...round, duel: 'lost', score: -1 } as typeof round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', `P${startOf(c)} \u00b7 ${T.wet}`)],
+      { level: 'pro', stops: [[T.yourStop, '3.92 s']], was, rain: go });
+  },
   end: T => screens.seasonEnd(T, career(true, 2).c, 'rookie', go, go),
+  // A year without a win, with duels and a better car at the end of it.
+  climb: T => {
+    const { c } = career(true, 2);
+    c.wins = {};
+    c.results.forEach(order => order.splice(0, 1, order[5]));
+    return screens.seasonEnd(T, { ...c, settled: [3, 1], began: 'faenza', seats: { ...c.seats, you: 'rossa' } }, 'pro', go, go);
+  },
   how: T => screens.howTo(T, 'touch', go, { label: T.carryOn, go, drill: go }),
   pause: T => screens.pause(T, '', true, go, go, go, go),
   held: T => screens.options(T, { ...DEFAULTS }, go, go, go),

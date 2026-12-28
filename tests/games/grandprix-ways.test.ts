@@ -107,9 +107,13 @@ describe('the offer of other rivals', () => {
     expect(run('rookie', ['won', 'won', 'won'], left).offers).toEqual([null, null, 'pro']);
     expect(run('rookie', ['won', 'won', '', 'won'], left).offers).toEqual([null, null, null, null]);
   });
-  it('is the other way about for whoever comes last three times, except on the easiest', () => {
-    expect(run('pro', ['last', 'last', 'last']).offers).toEqual([null, null, 'rookie']);
-    expect(run('ace', ['last', '', 'last', 'last']).offers).toEqual([null, null, null, null]);
+  it('is the other way about for whoever is at the very back twice in three races, except on the easiest', () => {
+    expect([14, 15, 16].map(n => signOf(n, 16, 40))).toEqual(['', 'last', 'last']);
+    expect(run('pro', ['last', 'last']).offers).toEqual([null, 'rookie']);
+    expect(run('ace', ['last', '', 'last']).offers).toEqual([null, null, 'pro']);
+    expect(run('pro', ['last', '', '', 'last']).offers).toEqual([null, null, null, null]);
+    // Asked once and left alone, it takes three on end.
+    expect(run('pro', ['last', 'last', 'last'], run('pro', ['last', 'last']).rungs).offers).toEqual([null, null, 'rookie']);
     expect(run('rookie', ['last', 'last', 'last', 'last']).offers).toEqual([null, null, null, null]);
   });
   it('counts one level at a time, on the device, and takes nothing it cannot read', () => {
@@ -129,6 +133,17 @@ describe('the offer of other rivals', () => {
     expect(card.textContent).toContain('Medium');
     card.querySelector('button')!.click();
     expect(took).toBe(1);
+  });
+  it('is a card for help in the rain as well, with a word for it in every language', () => {
+    for (const T of Object.values(STRINGS)) {
+      let took = 0;
+      const page = (rain: screens.After['rain']): HTMLElement => screens.results(T, 'monza', [{ id: 'you', team: 'faenza', value: '' }], null, null, null, [null, [], null], { level: 'rookie', rain });
+      expect(page(null).querySelector('.gp-offer')).toBeNull();
+      const card = page(() => took++).querySelector('.gp-offer')!;
+      expect(card.textContent).toContain(T.rainHard);
+      card.querySelector('button')!.click();
+      expect(took).toBe(1);
+    }
   });
 });
 

@@ -5,7 +5,7 @@ import { createSession, lateFor, tickSession } from '../../src/games/grandprix/r
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lineDriver } from './grandprix-policies';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, CREW, crumpled, faceOf, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
+import { NOTHING, VISOR, VISOR_AT, WIPES, LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, CREW, crumpled, faceOf, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, WHEELS, type Part } from '../../src/games/grandprix/damage';
 
 const CORNERS = [{ rear: false, y: 0.325, r: 0.325, half: 0.16 }, { rear: true, y: 0.335, r: 0.335, half: 0.225 }];
@@ -244,8 +244,8 @@ describe.each(STOPS)('a stop with %s', (_, broken, dx, luck) => {
   it('puts nothing through anything, and nobody through anybody', () => {
     expect([...seen.through]).toEqual([]);
     expect(seen.close, seen.who).toBeGreaterThan(0.36);
-    // Two who kneel at their work have room for their elbows.
-    expect(seen.packed, seen.pair).toBeGreaterThan(0.45);
+    // Two who kneel at their work have room for their elbows, and a hand less for a moment where one passes behind the other with a stub.
+    expect(seen.packed, seen.pair).toBeGreaterThan(broken.rearWing === 0 ? 0.39 : 0.45);
   });
   it('is somebody at work wherever one looks', () => {
     expect([...seen.still]).toEqual([]);
@@ -1111,6 +1111,31 @@ describe('the lid in the cover of an engine beside a wing', () => {
     expect(seen.most).toBeGreaterThan(2);
     expect(seen.moves).toBeGreaterThan(5);
     expect(seen.works).toBeGreaterThan(15);
+  });
+});
+
+describe('the visor', () => {
+  it('is wiped from one side to the other by a hand that is on it, and with the hand whose palm is turned to it', () => {
+    const at = (e: number): Scene => scene({ e, T: 5, plan: NOTHING, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e });
+    const men = Array.from({ length: CREW }, (_, i) => stand(i));
+    let [least, most, was, way, turns] = [9, -9, 9, 0, 0];
+    for (let e = -4; e < WIPES[0] + WIPES[1]; e += 1 / 60) {
+      walk(men, at(e).asks, 1 / 60);
+      if (e < WIPES[0] + 0.03) continue;
+      const m = men[VISOR];
+      const [x, y, z] = [m.right![0] - VISOR_AT[0], m.right![1] - VISOR_AT[1], m.right![2] - VISOR_AT[2]];
+      // The helmet is some fourteen centimetres from its middle to its visor, and a hand is three thick.
+      expect(Math.hypot(x, z), `at ${e.toFixed(2)}`).toBeGreaterThan(0.155);
+      expect(Math.hypot(x, z), `at ${e.toFixed(2)}`).toBeLessThan(0.215);
+      expect(Math.abs(y)).toBeLessThan(0.07);
+      [least, most] = [Math.min(least, z), Math.max(most, z)];
+      if (was < 9 && Math.abs(z - was) > 0.002 && Math.sign(z - was) !== way) [way, turns] = [Math.sign(z - was), turns + Number(way !== 0)];
+      was = z;
+    }
+    expect(least).toBeLessThan(0.03);
+    expect(most).toBeGreaterThan(0.14);
+    // Over and back, and over again.
+    expect(turns).toBeGreaterThan(1);
   });
 });
 

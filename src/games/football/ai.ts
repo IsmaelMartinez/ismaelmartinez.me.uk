@@ -23,8 +23,9 @@ import {
   type Point,
   type Side
 } from './pitch';
+import { RESTART_GAP, supportSpot } from './setpieces';
 import { finishEase, thinkEase } from './ease';
-import { ASSIST_WINDOW, airMeetPoint, type MatchState, type PlayerState } from './match';
+import { ASSIST_WINDOW, airMeetPoint, padOf, type MatchState, type PlayerState } from './match';
 
 /** Top speed of the player under the stick. Nothing in the game exceeds it. */
 export const HUMAN_SPEED = 108;
@@ -91,8 +92,8 @@ export const PRESS_TIME = 1.2;
  * fixed: difficulty is the CPU's handicap, not a global dial.
  */
 const HUMAN_PRESS_REACT = 0.16;
-function pressReact(side: Side, difficulty: number, ease: number): number {
-  return side === 0 ? HUMAN_PRESS_REACT : cpuLatency(difficulty) * thinkEase(ease);
+function pressReact(human: boolean, difficulty: number, ease: number): number {
+  return human ? HUMAN_PRESS_REACT : cpuLatency(difficulty) * thinkEase(ease);
 }
 
 /**
@@ -104,7 +105,7 @@ function transferring(m: MatchState, side: Side): boolean {
   if (!m.assist || !m.owner || m.assist.side !== m.owner.side || m.assist.side === side) {
     return false;
   }
-  return m.assist.t > ASSIST_WINDOW - pressReact(side, m.difficulty, m.ease);
+  return m.assist.t > ASSIST_WINDOW - pressReact(!!padOf(m, side), m.difficulty, m.ease);
 }
 
 /**
@@ -274,6 +275,39 @@ function supportFor(m: MatchState, side: Side, carrierIdx: number, advanced: num
   return best;
 }
 
+/** Outfield shirts from the front of the 2-3-1 to the back. */
+const FORWARD_FIRST: readonly number[] = [6, 4, 3, 5, 2, 1];
+
+/**
+ * Where a man goes for a throw-in or a corner. The side taking it spreads out
+ * to be found; the other marks goal-side of each of them, and keeps one man up
+ * the pitch for a corner so that clearing it is worth something.
+ */
+function restartSpot(m: MatchState, side: Side, idx: number, anchor: Point): Point | null {
+  const r = m.restart;
+  if (!r || r.kind === 'goalKick') return null;
+  let slot = 0;
+  for (const shirt of FORWARD_FIRST) {
+    if (shirt === idx) break;
+    if (r.side !== side || shirt !== r.taker) slot++;
+  }
+  if (r.side === side) return supportSpot(r, slot, m.swapped);
+  // The back men take the front ones, so the forward is the one left over.
+  const mark = r.kind === 'corner' ? [-1, 4, 2, 3, 0, 1][slot] : [-1, -1, 2, 1, 0, -1][slot];
+  if (r.kind === 'corner' && slot === 0) return { x: CENTRE_X, y: ownGoalY(side, m.swapped) + attackDir(side, m.swapped) * 190 };
+  const spot = mark >= 0 ? supportSpot(r, mark, m.swapped) : null;
+  if (!spot) return anchor;
+  const own = ownGoalY(side, m.swapped);
+  const gx = CENTRE_X - spot.x;
+  const gy = own - spot.y;
+  const len = hypot(gx, gy) || 1;
+  const off = r.kind === 'corner' ? 12 : 13;
+  const at = { x: spot.x + (gx / len) * off, y: spot.y + (gy / len) * off };
+  const d = dist(at.x, at.y, r.x, r.y);
+  if (d >= RESTART_GAP) return at;
+  return { x: r.x + ((at.x - r.x) / (d || 1)) * RESTART_GAP, y: r.y + ((at.y - r.y) / (d || 1)) * RESTART_GAP };
+}
+
 /**
  * Where an off-ball outfielder wants to be. The drifting formation anchor is
  * the default; chasing a loose ball, making a run into space, offering a short
@@ -284,6 +318,9 @@ export function offBallTarget(m: MatchState, side: Side, idx: number): Point {
   const ball = m.ball;
   const anchor = anchorFor(side, idx, ball.x, ball.y, m.swapped);
   const player = m.players[side][idx];
+
+  const placed = m.restart ? restartSpot(m, side, idx, anchor) : null;
+  if (placed) return placed;
 
   if (player.press > 0 && m.owner && m.owner.side !== side) {
     const carrier = m.players[m.owner.side][m.owner.idx];
@@ -299,7 +336,8 @@ export function offBallTarget(m: MatchState, side: Side, idx: number): Point {
     // second ahead of a ball that was going to travel for another half second,
     // and the cross-and-header move 7.4 wants a share of the goals from could
     // not happen however the ball was weighted.
-    const meet = m.passInFlight === side ? airMeetPoint(ball) : null;
+    // A throw to a man's feet is his alone.
+    const meet = m.passInFlight === side && m.passTarget < 0 ? airMeetPoint(ball) : null;
     if (meet) {
       // Two men attack a ball in the box, not one. A single runner meets a
       // cross often enough to make crossing work and not often enough to make
@@ -379,7 +417,7 @@ export function offBallTarget(m: MatchState, side: Side, idx: number): Point {
   // The second man's commitment is graded rather than switched on at a
   // threshold: at d = 0.25 he mostly holds the covering position and at d =
   // 0.85 he is in the carrier's face alongside the first.
-  const backing = side === 0 ? HUMAN_BACKING : clamp(0.45 * (m.difficulty - 0.25), 0, 1) * (1 - m.ease);
+  const backing = padOf(m, side) ? HUMAN_BACKING : clamp(0.45 * (m.difficulty - 0.25), 0, 1) * (1 - m.ease);
   // Nobody has transferred onto the new man yet: hold the covering position
   // for the moment it takes to react to the ball having moved.
   const commit =

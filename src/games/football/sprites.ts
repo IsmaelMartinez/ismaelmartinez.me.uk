@@ -380,7 +380,9 @@ function dress(strip: Strip, who: Look, gloves = false): Wardrobe {
     [Mat.HAND]: gloves ? PALETTE.glove : who.skin,
     [Mat.SLEEVE]: gloves ? strip.primary : (strip.sleeve ?? who.skin),
     [Mat.EYE]: PALETTE.black,
-    [Mat.BALL]: PALETTE.ballWhite
+    [Mat.BALL]: PALETTE.ballWhite,
+    [Mat.CUFF]: strip.trousers ? strip.primary : strip.trim,
+    [Mat.WRIST]: gloves ? PALETTE.glove : shade(strip.sleeve ?? who.skin, -2)
   };
 }
 

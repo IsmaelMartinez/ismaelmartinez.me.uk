@@ -100,7 +100,8 @@ describe('font table', () => {
     for (const locale of locales) {
       const table = translations[locale] as Record<string, string>;
       for (const [key, value] of Object.entries(table)) {
-        if (key.startsWith('fun.football.')) corpus.push(value);
+        // What two phones say to each other's owners is on the page, never on the canvas.
+        if (key.startsWith('fun.football.') && !key.startsWith('fun.football.duel.')) corpus.push(value);
       }
     }
     // Placeholders such as {team} are substituted before anything is drawn.

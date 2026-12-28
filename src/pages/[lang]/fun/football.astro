@@ -13,6 +13,7 @@ import SoundToggles from '../../../components/SoundToggles.astro';
 import ToastArea from '../../../components/ToastArea.astro';
 import { useTranslations, getLocalizedPath } from '../../../i18n/translations';
 import { arcadePaths } from '../../../data/release';
+import { TEAMS } from '../../../games/football/teams';
 import type { Locale } from '../../../i18n/translations';
 
 export function getStaticPaths() {
@@ -21,6 +22,18 @@ export function getStaticPaths() {
 
 const lang = Astro.params.lang as Locale;
 const t = useTranslations(lang);
+/** What the dialog for two phones says as it goes along; the rest of it is in the markup. */
+const duelKeys = [
+  'setupTitle', 'setupText', 'ask', 'inviteTitle', 'inviteText', 'copy', 'copied', 'joinTitle', 'joinMatch',
+  'joinPens', 'join', 'waitTitle', 'waitText', 'resumeTitle', 'resumeText', 'resume', 'offline', 'won',
+  'lost', 'drawn', 'verdict-wait', 'verdict-counted', 'verdict-enough', 'verdict-failed', 'verdict-practice',
+  'again', 'askedAgain', 'wantsAgain', 'cutTitle', 'cutText', 'leftTitle', 'leftText', 'cheatTitle',
+  'cheatText', 'failedTitle', 'failedText', 'leaveTitle', 'leaveText', 'leave', 'stay', 'back', 'yourKick',
+  'yourSave', 'waiting', 'against', 'leagueTitle', 'leagueLoading', 'leagueText', 'leagueEmpty',
+  'leagueFailed'
+] as const;
+const duelWords = JSON.stringify(Object.fromEntries(duelKeys.map(key => [key, t(`fun.football.duel.${key}`)])));
+const columns = t('fun.football.duel.columns').split(',');
 ---
 
 <Layout title="Calcio '90" lang={lang}>
@@ -60,6 +73,8 @@ const t = useTranslations(lang);
         data-t-attract={t('fun.football.attract')}
         data-t-unlocked={t('fun.football.unlocked')}
         data-t-ratings={t('fun.football.ratings')}
+        data-t-verbs={t('fun.football.verbs')}
+        data-t-duel={duelWords}
         data-t-new-record={t('fun.football.newRecord')}
       >
         <div class="game-header">
@@ -76,6 +91,12 @@ const t = useTranslations(lang);
           </div>
         </div>
         <p class="tagline">{t('fun.football.tagline')}</p>
+
+        {/* Whose penalty it is has to be read by somebody whose thumbs are below the picture. */}
+        <div id="duel-bar" class="duel-bar" hidden>
+          <span><span id="duel-status" role="status"></span> <b id="duel-count" aria-hidden="true"></b></span>
+          <button type="button" id="duel-leave" class="duel-small">{t('fun.football.duel.leave')}</button>
+        </div>
 
         <!--
           The cabinet proper: screen and controls. One wrapper so a landscape
@@ -100,18 +121,82 @@ const t = useTranslations(lang);
               <div id="stick-nub" class="stick-nub"></div>
             </div>
             <div class="pad-actions">
-              <button id="btn-pass" class="pad-btn pad-c" aria-label={t('fun.football.pass')}>
+              <button id="btn-pass" class="pad-btn pad-c">
                 {t('fun.football.pass')}
               </button>
-              <button id="btn-cross" class="pad-btn pad-b" aria-label={t('fun.football.cross')}>
+              <button id="btn-cross" class="pad-btn pad-b">
                 {t('fun.football.cross')}
               </button>
-              <button id="btn-shoot" class="pad-btn pad-a" aria-label={t('fun.football.shoot')}>
+              <button id="btn-shoot" class="pad-btn pad-a">
                 {t('fun.football.shoot')}
               </button>
             </div>
           </div>
         </div>
+
+        {/* A game against somebody on another phone, and the league of those games. */}
+        <div id="duel-idle" class="duel-buttons">
+          <button type="button" id="duel-btn" class="duel-small duel-main">{t('fun.football.duel.button')}</button>
+          <button type="button" id="league-btn" class="duel-small">{t('fun.football.duel.league')}</button>
+        </div>
+
+        <dialog id="duel-dialog" class="duel-dialog" aria-labelledby="duel-title" aria-describedby="duel-text">
+          <h2 id="duel-title"></h2>
+          <p id="duel-result" class="duel-result" hidden></p>
+          <p id="duel-text" role="status"></p>
+          <form id="duel-form" hidden>
+            <label>
+              <span>{t('fun.football.duel.team')}</span>
+              <select id="duel-team">
+                {TEAMS.map(team => <option value={team.code}>{team.name}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>{t('fun.football.duel.name')}</span>
+              <input
+                id="duel-name"
+                type="text"
+                required
+                maxlength="3"
+                pattern="[A-Za-z0-9]{1,3}"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+              />
+            </label>
+            <fieldset id="duel-kinds">
+              <legend>{t('fun.football.duel.kind')}</legend>
+              <label>
+                <input type="radio" name="duel-kind" value="match" checked />
+                <span>{t('fun.football.duel.match')}<small>{t('fun.football.duel.matchNote')}</small></span>
+              </label>
+              <label>
+                <input type="radio" name="duel-kind" value="pens" />
+                <span>{t('fun.football.duel.pens')}<small>{t('fun.football.duel.pensNote')}</small></span>
+              </label>
+            </fieldset>
+          </form>
+          <div id="duel-share" class="duel-share" hidden>
+            <canvas id="duel-code" class="duel-code" width="1" height="1" role="img" aria-label={t('fun.football.duel.code')}></canvas>
+            <input id="duel-link" type="text" readonly aria-label={t('fun.football.duel.link')} />
+            <button type="button" id="duel-copy" class="duel-small">{t('fun.football.duel.copy')}</button>
+            <button type="button" id="duel-send" class="duel-small" hidden>{t('fun.football.duel.send')}</button>
+          </div>
+          <div id="duel-table" class="duel-table" hidden>
+            <table hidden>
+              <caption></caption>
+              <thead>
+                <tr>{columns.map(column => <th scope="col">{column}</th>)}</tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p id="duel-note" class="duel-note" hidden>{t('fun.football.duel.note')}</p>
+          <div class="duel-actions">
+            <button type="button" id="duel-go" class="btn btn-primary" hidden></button>
+            <button type="button" id="duel-back" class="btn btn-outline">{t('fun.football.duel.back')}</button>
+          </div>
+        </dialog>
 
         <p class="hint">{t('fun.football.hint')}</p>
         <p class="instructions">{t('fun.football.instructions')}</p>
@@ -247,8 +332,10 @@ const t = useTranslations(lang);
 
   /* Three buttons in a triangle: pass left, cross above, shoot bottom-right. */
   .pad-actions {
+    --verb: 5.5rem;
     display: grid;
-    grid-template-columns: repeat(2, auto);
+    /* As wide as the longest word any button comes to say, or the picture beside them moves with every tackle. */
+    grid-template-columns: repeat(2, var(--verb));
     grid-template-rows: repeat(2, auto);
     gap: var(--space-sm);
     align-items: center;
@@ -259,7 +346,8 @@ const t = useTranslations(lang);
   .pad-a { grid-area: 2 / 2; }
 
   .pad-btn {
-    min-width: 64px;
+    width: 100%;
+    min-width: 0;
     min-height: 56px;
     padding: 0 var(--space-sm);
     font-size: 0.8rem;
@@ -287,7 +375,6 @@ const t = useTranslations(lang);
   }
 
   .pad-a {
-    min-width: 76px;
     min-height: 68px;
     border-color: rgba(34, 197, 94, 0.6);
   }
@@ -298,6 +385,223 @@ const t = useTranslations(lang);
     font-size: 0.85rem;
     color: var(--color-text-muted);
     text-align: center;
+  }
+
+  /* A game on two phones: the way in, how it is going, and the way out. */
+  .duel-buttons,
+  .duel-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+
+  .duel-buttons {
+    margin-top: var(--space-md);
+  }
+
+  .duel-bar {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    margin-bottom: var(--space-sm);
+    font-weight: 600;
+    scroll-margin-top: calc(var(--nav-height) + var(--space-sm));
+  }
+
+  .tagline:has(+ .duel-bar:not([hidden])) {
+    display: none;
+  }
+
+  .duel-bar b {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .duel-small {
+    min-height: 44px;
+    padding: 0 var(--space-md);
+    background: var(--color-bg-secondary);
+    border: 2px solid var(--color-border);
+    border-radius: 0.6rem;
+    color: var(--color-text);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .duel-small:hover,
+  .duel-main {
+    border-color: #22c55e;
+  }
+
+  .duel-small:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .duel-dialog {
+    width: min(26rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: var(--space-lg);
+    overflow-y: auto;
+    background: var(--color-bg);
+    border: 2px solid var(--color-border);
+    border-radius: 1rem;
+    color: var(--color-text);
+    text-align: center;
+  }
+
+  .duel-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+  }
+
+  .duel-dialog h2 {
+    margin: 0 0 var(--space-xs);
+    font-size: 1.35rem;
+  }
+
+  .duel-dialog p {
+    margin: 0 0 var(--space-md);
+    font-size: 0.95rem;
+  }
+
+  .duel-dialog .duel-result {
+    font-size: 1.35rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .duel-dialog .duel-note {
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+  }
+
+  .duel-dialog form {
+    display: grid;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+    text-align: left;
+  }
+
+  .duel-dialog form > label {
+    display: grid;
+    grid-template-columns: 1fr 11rem;
+    align-items: center;
+    gap: var(--space-sm);
+  }
+
+  .duel-dialog select,
+  .duel-dialog input[type='text'] {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 var(--space-sm);
+    background: var(--color-bg-secondary);
+    border: 2px solid var(--color-border);
+    border-radius: 0.5rem;
+    color: inherit;
+    /* Sixteen pixels, or an iPhone zooms the page in on it. */
+    font-size: 1rem;
+    text-overflow: ellipsis;
+  }
+
+  #duel-name {
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+  }
+
+  .duel-dialog fieldset {
+    display: grid;
+    gap: var(--space-xs);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .duel-dialog fieldset label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-height: 48px;
+    padding: var(--space-xs) var(--space-sm);
+    border: 2px solid var(--color-border);
+    border-radius: 0.5rem;
+    cursor: pointer;
+  }
+
+  .duel-dialog fieldset label:has(:checked) {
+    border-color: #22c55e;
+  }
+
+  .duel-dialog small {
+    display: block;
+    color: var(--color-text-muted);
+  }
+
+  .duel-share {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+  }
+
+  .duel-code {
+    width: 180px;
+    height: 180px;
+    border-radius: 0.4rem;
+    image-rendering: pixelated;
+  }
+
+  .duel-table {
+    margin-bottom: var(--space-md);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .duel-table table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .duel-table caption {
+    padding-bottom: var(--space-xs);
+    color: var(--color-text-muted);
+  }
+
+  /* The rows are made by the script, which has no scoped mark to give them. */
+  .duel-table :global(:is(th, td)) {
+    padding: 0.25rem;
+    border-bottom: 1px solid var(--color-border);
+    text-align: center;
+  }
+
+  .duel-table :global(.own) {
+    background: rgba(34, 197, 94, 0.2);
+  }
+
+  .duel-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+
+  .duel-bar[hidden],
+  .duel-buttons[hidden],
+  .duel-share[hidden],
+  .duel-dialog form[hidden],
+  .duel-dialog fieldset[hidden],
+  .duel-table table[hidden],
+  .duel-small[hidden],
+  .duel-actions [hidden] {
+    display: none;
+  }
+
+  /* Over the whole screen only a game under way needs its line. */
+  .is-full .duel-buttons {
+    display: none;
   }
 
   @media (max-width: 600px) {
@@ -316,6 +620,7 @@ const t = useTranslations(lang);
     }
 
     .pad-actions {
+      --verb: min(4.75rem, 21.5vw);
       gap: var(--space-xs);
     }
 
@@ -401,6 +706,31 @@ const t = useTranslations(lang);
 
     .pad-actions {
       gap: var(--space-xs);
+    }
+
+    /* The nav does not stay up there in this layout, so nothing has to clear it. */
+    .duel-bar {
+      scroll-margin-top: var(--space-sm);
+    }
+
+    /* The column beside the picture is 44 px wide, so the words go over the picture's black. */
+    .is-full .duel-bar > span {
+      position: fixed;
+      top: 0.6rem;
+      left: 44%;
+      z-index: 1;
+      padding: 0.1rem 0.6rem;
+      transform: translateX(-50%);
+      background: #000;
+      border-radius: 0.5rem;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .is-full .duel-small {
+      padding: 0;
+      width: 44px;
+      font-size: 0.6rem;
     }
   }
   /*

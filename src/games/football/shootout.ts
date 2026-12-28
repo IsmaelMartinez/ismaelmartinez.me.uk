@@ -220,6 +220,52 @@ function finish(s: ShootoutState, winner: Side, events: ShootoutEvent[]): void {
   events.push({ type: 'over', winner });
 }
 
+/** What somebody on another phone has settled on for one kick: a corner, and how hard if he is taking it. */
+export interface KickChoice {
+  zone: number;
+  power: number;
+}
+
+/** Seconds two people on two phones each have to make up their minds. */
+export const DUEL_WINDOW = 8;
+
+/**
+ * The aiming half on its own, for a shootout whose other end is on another
+ * phone. The same hands as `tickShootout`; the choice comes back instead of
+ * being played, and the machine waits in `strike` until `landKick`.
+ */
+export function chooseKick(s: ShootoutState, dt: number, input: ShootoutInput): KickChoice | null {
+  const released = !input.a && s.prevA;
+  const pressed = input.a && !s.prevA;
+  s.prevA = input.a;
+  if (s.phase !== 'aim') return null;
+  if (Math.abs(input.x) > 0.15) s.selected = zoneFromStick(input.x);
+  s.timer -= dt;
+  const taking = s.turn === 0;
+  // A press held over from the last kick is not this one's.
+  if (taking && (pressed || (s.charge > 0 && input.a))) s.charge = Math.min(1, s.charge + dt / 0.55);
+  if (!(taking ? released && s.charge > 0 : pressed) && s.timer > 0) return null;
+  s.phase = 'strike';
+  return { zone: s.selected, power: taking ? takenPower(s.charge) : 0 };
+}
+
+/** Puts a kick settled elsewhere into the count and shows it. */
+/** Whether the kicks taken have decided it, though the last of them is still being looked at. */
+export function isDecided(s: ShootoutState): boolean {
+  if (s.phase !== 'result') return s.over;
+  const then: ShootoutState = { ...s, taken: [...s.taken], score: [...s.score], kicks: [...s.kicks] };
+  tickShootout(then, s.timer);
+  return then.over;
+}
+
+export function landKick(s: ShootoutState, zone: number, keeperZone: number, result: KickResult, events: ShootoutEvent[]): void {
+  record(s, { side: s.turn, zone, keeperZone, result }, events);
+  s.phase = 'result';
+  s.timer = RESULT_HOLD;
+}
+
+const takenPower = (charge: number): number => clamp(charge > 0 ? 0.35 + charge * 0.65 : 0.5, 0, 1);
+
 /**
  * Step the machine. When the human is taking, the stick picks a zone and A
  * charges and releases; when the CPU is taking, the same input picks the dive
@@ -251,7 +297,7 @@ export function tickShootout(
     if (input.a) s.charge = Math.min(1, s.charge + dt / 0.55);
     const fire = released || s.timer <= 0;
     if (!fire) return events;
-    const power = clamp(s.charge > 0 ? 0.35 + s.charge * 0.65 : 0.5, 0, 1);
+    const power = takenPower(s.charge);
     const keeperZone = cpuKeeperZone(s);
     const result = kickOutcome(s.selected, keeperZone, power, s.rng);
     s.history.push(s.selected);

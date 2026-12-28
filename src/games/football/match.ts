@@ -605,6 +605,8 @@ export interface Pad {
   aimLatchY: number;
   /** A button pressed just before the ball arrived, and how long it stands. */
   queued: { key: 'a' | 'b' | 'c'; t: number } | null;
+  /** Where the stick stood when the last pass left, and null once it has moved off that. */
+  passStick: Point | null;
   prev: { a: boolean; b: boolean; c: boolean };
 }
 
@@ -617,6 +619,7 @@ const freshPad = (): Pad => ({
   aimLatchX: 0,
   aimLatchY: 0,
   queued: null,
+  passStick: null,
   prev: { a: false, b: false, c: false }
 });
 
@@ -638,6 +641,8 @@ export interface MatchState extends Pad {
   half: 0 | 1;
   /** Ends are swapped for the second half. */
   swapped: boolean;
+  /** Seconds of play since the ball was last dead. */
+  sinceDead: number;
   /** Real seconds of play elapsed this half. */
   halfElapsed: number;
   /** Displayed clock, 0..90 game minutes. */
@@ -834,6 +839,7 @@ export function createMatch(opts: MatchOptions = {}): MatchState {
     lastOwnerSide: null,
     noScore: false,
     setPiece: false,
+    sinceDead: 0,
     kickGrace: null,
     winGrace: null,
     cpuThink: 0,
@@ -881,6 +887,7 @@ function placeKickoff(m: MatchState): void {
   m.passTarget = -1;
   m.lastOwnerSide = null;
   m.lastFromCross = false;
+  m.sinceDead = 0;
   for (const side of [0, 1] as const) {
     const pad = padOf(m, side);
     if (pad) Object.assign(pad, { charge: 0, charging: false, controlled: 6 });
@@ -915,6 +922,16 @@ function endSpell(m: MatchState): void {
     m.spell = 0;
   }
 }
+
+/**
+ * Straight after a dead ball nobody is out of place, so a pass catches no
+ * keeper adjusting to it. Without this the same one-two off the centre spot,
+ * which always finds everybody standing where they always stand, was a goal in
+ * its first three seconds in seven finals out of ten, and a throw-in near the
+ * box was worth a third of a goal.
+ */
+export const DEFENCE_SET = 2.5;
+const defenceSet = (m: MatchState): boolean => m.sinceDead < DEFENCE_SET;
 
 function takePossession(m: MatchState, side: Side, idx: number, won: boolean): void {
   if (m.lastOwnerSide !== null && m.lastOwnerSide !== side) {
@@ -1042,7 +1059,7 @@ function strikeRush(
       RUSH_RANGE * range +
       RUSH_SCUFF * (1 - clamp(power, 0, 1)) +
       (p.strike > 0 ? RUSH_OFF_BALANCE : 0) -
-      (m.assist && m.assist.side === side ? RUSH_ASSIST * assistShare : 0),
+      (m.assist && m.assist.side === side && !defenceSet(m) ? RUSH_ASSIST * assistShare : 0),
     0,
     RUSH_MAX
   );
@@ -1554,7 +1571,7 @@ function goalKick(m: MatchState, side: Side, ax: number, ay: number): void {
 }
 
 /** How near a marker has to be to go up with the man heading a set piece. */
-const JUMP_R = 32;
+const JUMP_R = 42;
 /** And how often he is the one who gets his head to it. */
 const JUMP_WIN_CHANCE = 0.6;
 
@@ -1743,7 +1760,7 @@ function armKeeper(m: MatchState, kickingSide: Side, strike: ContactType): void 
   // Crossing keeps the half-dive penalty, which is the part that is about his
   // *legs* rather than his reading, and keeps everything `AIR_ASSIST_SHARE`
   // hands the striker. What it stops collecting is a keeper with no hands.
-  const assisted = !!m.assist && m.assist.side === kickingSide && strike === 'ground';
+  const assisted = !!m.assist && m.assist.side === kickingSide && strike === 'ground' && !defenceSet(m);
   gk.dive = commitDive({
     restX: keeper.x,
     interceptX: ball.x + ball.vx * nearest,
@@ -2232,6 +2249,16 @@ function humanAction(m: MatchState, side: Side, pad: Pad, input: MatchInput, dt:
     pad.aimLatchY = input.y / stick;
   }
 
+  // The thumb is still where it was when the pass went until it moves off that.
+  // Taking the stick off that way is how a person says he wants the receiver
+  // himself; running on for him after that cost the player who can steer more
+  // than it gave the one who cannot.
+  if (m.owner?.side === side) pad.passStick = { x: input.x, y: input.y };
+  else if (pad.passStick) {
+    const was = hypot(pad.passStick.x, pad.passStick.y);
+    if (stick > 0.2 && (was <= 0.2 || (input.x * pad.passStick.x + input.y * pad.passStick.y) / (stick * was) < 0.7)) pad.passStick = null;
+  }
+
   if (takeRestart(m, side, input, aPressed, bPressed, cPressed)) return;
 
   const owns = !!m.owner && m.owner.side === side && m.owner.idx === pad.controlled;
@@ -2313,9 +2340,9 @@ function standOff(m: MatchState, side: Side, p: PlayerState): void {
 }
 
 /** Whether the man under the stick is running on to a ball that has been played to him. */
-function receiving(m: MatchState, side: Side, idx: number, stick: number): boolean {
+function receiving(m: MatchState, side: Side, idx: number, stick: number, steered: boolean): boolean {
   if (m.owner || m.passInFlight !== side) return false;
-  if (m.passTarget === idx) return true;
+  if (m.passTarget === idx) return !steered;
   // Under a cross he is steered, unless nobody is steering.
   return m.passLofted && stick <= 0.05 && airMeetPoint(m.ball) !== null;
 }
@@ -2345,7 +2372,7 @@ function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, d
     }
     if (idx === pad.controlled) {
       const len = hypot(input.x, input.y);
-      if (receiving(m, side, idx, len)) {
+      if (receiving(m, side, idx, len, len > 0.05 && !pad.passStick)) {
         // He goes to meet it by himself: the thumb is still on the way the pass
         // was played, and steering by that ran him away from his own ball.
         const t = offBallTarget(m, side, idx);
@@ -3153,6 +3180,7 @@ export function tickMatch(
   // Open play. The clock only burns here, so celebrations, half-time and
   // set-piece placement cost the player no football.
   m.halfElapsed += dt;
+  m.sinceDead = m.restart ? 0 : m.sinceDead + dt;
   m.clock = Math.min(m.half * 45 + 45, m.half * 45 + m.halfElapsed * MINUTES_PER_SECOND);
   if (m.lastOwnerSide === 0) m.spell += dt;
   else endSpell(m);

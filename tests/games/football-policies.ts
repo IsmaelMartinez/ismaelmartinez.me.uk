@@ -665,12 +665,17 @@ function makeHuman(opts: HumanOptions): Policy {
       // gate of `GOAL_HALF + 10` and two blockers — the cross overlapped the
       // shot it should have deferred to, and the player who crossed scored
       // 1.90 a match against 2.01 for the same player who never did.
+      //
+      // And from no deeper than a cross is struck from. Out to 240 he chipped
+      // the same ball from 200 px at every kick-off, which scored 0.42 of the
+      // time at d = 0.85 while the defence stood still for it (`DEFENCE_SET`)
+      // and 0.09 since; crosses proper are worth 0.13 to 0.21.
       const blocked = laneBlockers(m) >= 3;
       if (
         opts.crosses !== false &&
         runner >= 0 &&
         goalDist > 60 &&
-        goalDist < 240 &&
+        goalDist < 180 &&
         (lateral > GOAL_HALF + 30 || blocked) &&
         aheadOf(m, runner, p) > 40
       ) {
@@ -860,7 +865,9 @@ const EXPERT: HumanOptions = {
   workRange: 130,
   aim: 0.9,
   aimSpread: 0.18,
-  chargeTicks: 28,
+  // As long as the competent player holds it. At 28 he let go early, and the
+  // weaker shot cost him 0.11 of his win rate at d = 0.85.
+  chargeTicks: 33,
   crosses: true
 };
 

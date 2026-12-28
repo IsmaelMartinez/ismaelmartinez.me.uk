@@ -44,8 +44,9 @@ export const CPU_RESTART_DELAY: Record<RestartKind, number> = { throwIn: 0.7, co
 export const THROW_Z = 20;
 export const THROW_LONG = 150;
 
-export const GOAL_KICK_SPEED = 235;
-export const GOAL_KICK_LIFT = 230;
+/** Long enough to clear the men waiting at the edge of the box, who headed a shorter one straight back in. */
+export const GOAL_KICK_SPEED = 290;
+export const GOAL_KICK_LIFT = 310;
 
 export interface RestartSpec {
   kind: RestartKind;

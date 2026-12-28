@@ -7,7 +7,7 @@
  * gives a file one worker however many cores are free.
  */
 import { describe, it, expect } from 'vitest';
-import { POLICIES, competentWithout } from './football-policies';
+import { POLICIES, competentWithout, type Policy } from './football-policies';
 import {
   DIFFICULTIES,
   ladderDiff,
@@ -16,6 +16,19 @@ import {
   pairedLine,
   playMatch
 } from './football-paired';
+
+/**
+ * `policy`, telling `press` of every tick on which it holds the cross button.
+ * The button and not the match's count of balls lofted, because a corner is
+ * lofted by whoever takes it and the control takes his corners like anybody.
+ */
+function countingB(policy: Policy, press: () => void): Policy {
+  return (m, dt) => {
+    const input = policy(m, dt);
+    if (input.b) press();
+    return input;
+  };
+}
 
 /** Matched pairs per difficulty in the verb comparisons. */
 const VERB_PAIRS = 200;
@@ -169,10 +182,8 @@ describe('each revived verb earns its place', () => {
     let crossed = 0;
     let controlCrossed = 0;
     for (const seed of [12345, 999, 4242]) {
-      const withIt = playMatch(POLICIES.competent(), 0.45, seed).match;
-      const noCross = playMatch(competentWithout('crosses'), 0.45, seed).match;
-      crossed += withIt.stats.passes[0] - withIt.stats.groundPasses[0];
-      controlCrossed += noCross.stats.passes[0] - noCross.stats.groundPasses[0];
+      playMatch(countingB(POLICIES.competent(), () => crossed++), 0.45, seed);
+      playMatch(countingB(competentWithout('crosses'), () => controlCrossed++), 0.45, seed);
     }
     expect(crossed, 'the competent player crosses').toBeGreaterThan(0);
     expect(controlCrossed, 'the control never crosses').toBe(0);

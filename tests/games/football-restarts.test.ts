@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NEUTRAL_INPUT, createMatch, padOf, throwTarget, tickMatch, type MatchInput, type MatchState } from '../../src/games/football/match';
+import { ASSIST_WINDOW, DEFENCE_SET, NEUTRAL_INPUT, createMatch, padOf, shoot, throwTarget, tickMatch, type MatchInput, type MatchState } from '../../src/games/football/match';
 import { CENTRE_X, CENTRE_Y, PITCH_L, PITCH_W, attackGoalY, dist, type Side } from '../../src/games/football/pitch';
 import { RESTART_GAP, cornerMarkers, pickedMarker } from '../../src/games/football/setpieces';
 import { competent } from './football-policies';
@@ -153,5 +153,80 @@ describe('two people at it', () => {
     let t = 0;
     for (; t < 20000 && m.phase !== 'over'; t++) tickMatch(m, DT, press({ y: 1, a: t % 40 < 8 }), press({ y: -1, a: t % 40 < 8 }));
     expect(m.phase).toBe('over');
+  });
+});
+
+describe('a pass to feet', () => {
+  /** Passed square to a man 80 px off with the stick held that way, then `after` on the stick. */
+  function pass(after: Partial<MatchInput>, sinceDead = 10) {
+    const m = createMatch({ rng: seededRandom(3), difficulty: 0.25 });
+    m.phase = 'play';
+    for (const side of m.players) side.forEach((p, i) => Object.assign(p, { x: 20 + i * 4, y: 20 }));
+    const [from, to] = [m.players[0][5], m.players[0][6]];
+    Object.assign(from, { x: 120, y: CENTRE_Y, fx: 1, fy: 0 });
+    Object.assign(to, { x: 200, y: CENTRE_Y + 14 });
+    m.owner = { side: 0, idx: 5 };
+    m.controlled = 5;
+    Object.assign(m.ball, { x: 124, y: CENTRE_Y, z: 0 });
+    m.sinceDead = sinceDead;
+    tickMatch(m, DT, press({ x: 1 }));
+    tickMatch(m, DT, press({ x: 1, c: true }));
+    tickMatch(m, DT, press({ x: 1 }));
+    expect(m.controlled).toBe(6);
+    const start = { x: to.x, y: to.y };
+    for (let i = 0; i < 12; i++) tickMatch(m, DT, press(after));
+    return { moved: { x: to.x - start.x, y: to.y - start.y } };
+  }
+
+  it('is met by its man while the thumb is still where it was when it went', () => {
+    // It was played behind him, and he goes across for it though the stick points along the pitch.
+    for (const stick of [{ x: 1 }, {}]) expect(pass(stick).moved.y).toBeGreaterThan(10);
+  });
+
+  it('is left to the player as soon as he steers another way', () => {
+    const { moved } = pass({ y: -1 });
+    expect(moved.y).toBeLessThan(-10);
+    expect(Math.abs(moved.x)).toBeLessThan(1);
+  });
+});
+
+describe('a defence that is set', () => {
+  /** How often a shot off a pass goes in, `sinceDead` seconds after play began. */
+  const scored = (sinceDead: number) => {
+    let goals = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const m = createMatch({ rng: seededRandom(seed * 97), difficulty: 0.55 });
+      m.phase = 'play';
+      const goalY = attackGoalY(0, m.swapped);
+      const dir = Math.sign(goalY - CENTRE_Y);
+      m.players[0].forEach((p, i) => Object.assign(p, { x: 10 + i, y: CENTRE_Y }));
+      m.players[1].forEach((p, i) => i > 0 && Object.assign(p, { x: 10 + i, y: CENTRE_Y }));
+      Object.assign(m.players[0][6], { x: CENTRE_X, y: goalY - dir * 90, fx: 0, fy: dir });
+      m.owner = { side: 0, idx: 6 };
+      m.controlled = 6;
+      Object.assign(m.ball, { x: CENTRE_X, y: goalY - dir * 86, z: 0 });
+      m.assist = { side: 0, t: ASSIST_WINDOW };
+      m.sinceDead = sinceDead;
+      shoot(m, 0, 0.8, 0.9, 'ground');
+      for (let i = 0; i < 90 && m.phase === 'play' && !m.owner; i++) tickMatch(m, DT);
+      goals += m.score[0];
+    }
+    return goals / 400;
+  };
+
+  it('is not caught out by the first pass after a dead ball', () => {
+    const [set, open] = [scored(0), scored(DEFENCE_SET)];
+    expect(open - set, `${set} set against ${open} in open play`).toBeGreaterThan(0.1);
+  });
+
+  it('has had its moment once play has run on, and not before', () => {
+    const m = createMatch({ rng: seededRandom(5) });
+    while (m.phase !== 'play') tickMatch(m, DT);
+    expect(m.sinceDead).toBeLessThan(0.1);
+    for (let i = 0; i < 60; i++) tickMatch(m, DT);
+    expect(m.sinceDead).toBeCloseTo(1, 1);
+    const dead = restartAt(-3, CENTRE_Y, 1);
+    tickMatch(dead, DT);
+    expect(dead.sinceDead).toBe(0);
   });
 });

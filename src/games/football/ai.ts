@@ -301,7 +301,7 @@ function restartSpot(m: MatchState, side: Side, idx: number, anchor: Point): Poi
   const gx = CENTRE_X - spot.x;
   const gy = own - spot.y;
   const len = hypot(gx, gy) || 1;
-  const off = r.kind === 'corner' ? 12 : 20;
+  const off = r.kind === 'corner' ? 12 : 13;
   const at = { x: spot.x + (gx / len) * off, y: spot.y + (gy / len) * off };
   const d = dist(at.x, at.y, r.x, r.y);
   if (d >= RESTART_GAP) return at;

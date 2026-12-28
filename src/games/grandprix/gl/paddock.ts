@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { type Soup, type V3 } from './build';
 import type { Figure, P3, Pose } from './figure';
-import { bayAt, BAY, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FLOOR, kitAt, RUBBER, screen, set, shutter, STEEL, TENANTS, type Built, type Kit, type Tenant } from './garage';
+import { bayAt, BAY, DEEP, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FLOOR, kitAt, RUBBER, screen, set, shutter, STEEL, TENANTS, type Built, type Kit, type Tenant } from './garage';
 import { lookOf, type Look, type Role } from './looks';
 import { moodOf } from '../change';
 import { claps, CUPPED, lot } from '../claps';
@@ -189,6 +189,23 @@ export function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number]
   };
 }
 
+/** Two who know each other: where each of them stands, and whether he has eyes for the other just now. */
+export interface Pair {
+  of: [Pose | null, Pose | null];
+  free: [boolean, boolean];
+  seed: number;
+}
+const pair = (seed: number): Pair => ({ of: [null, null], free: [false, false], seed });
+/** Whose word it is, 0 or 1, and for how long he has had it; -1 while there is nothing to say. They talk for some seven seconds in thirteen, and take turns. */
+export function wordOf(p: Pair, time: number): readonly [who: number, since: number] {
+  const every = 12 + 3 * lot(p.seed, 71);
+  const v = time + 40 * lot(p.seed, 72);
+  const at = v % every;
+  const long = 1.5 + lot(p.seed, 73);
+  const turn = Math.floor(at / long);
+  return turn > 3 ? [-1, 0] : [(turn + Math.floor(v / every)) % 2, at % long];
+}
+
 /** Whoever takes people on: the box they are placed round, whose they are, and where they are put down. */
 interface Hire {
   t: Track;
@@ -205,6 +222,30 @@ interface Hire {
   cares?: boolean;
   mates: Mate[];
 }
+type Friend = { with: Pair; as: 0 | 1 };
+/** What somebody does who watches his own car being worked on: from one corner of it to the next, and never the same way of standing for two breaths. */
+function follows(m: Pose, stood: number, seed: number, h: number, screens: P3 | null): void {
+  const beat = stood / 1.5 + lot(seed, 11);
+  const turn = Math.floor(beat);
+  const kind = (Math.floor(lot(seed, 12) * 5) + turn) % 5;
+  const corner = 1.7 * ((turn + Math.floor(seed)) % 2 ? 1 : -1);
+  const near = (ahead: number, left: number, up: number): P3 => [m.x + Math.cos(m.a) * ahead + Math.sin(m.a) * left, m.y + up, m.z + Math.sin(m.a) * ahead - Math.cos(m.a) * left];
+  if (m.look) m.look = [m.look[0] + Math.cos(h) * corner, m.look[1], m.look[2] + Math.sin(h) * corner];
+  if (m.flat || m.sit || m.up) {
+    // Hands full: a look at what the screens or the page have to say.
+    if (kind === 1 && screens) m.look = screens;
+    return;
+  }
+  Object.assign(m, { left: null, right: null, fold: false, ear: undefined, grip: 0.5 });
+  if (kind === 0) m.fold = true;
+  else if (kind === 1) [m.left, m.right] = [near(0.05, 0.2, 0.99), near(0.05, -0.2, 0.99)];
+  else if (kind === 2) [m.right, m.left] = [near(0.155, -0.02, 1.47), near(0.2, -0.1, 1.12)];
+  else if (kind === 3) {
+    // How long is that now? One look at the wrist.
+    m.left = near(0.25, 0.02, 1.24);
+    if (beat - turn > 0.15 && beat - turn < 0.7) m.look = near(0.24, 0.05, 1.24);
+  } else m.ear = 'right';
+}
 /** What places people round a box, and the things anybody may do. */
 function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hire) {
   const { spot, side, h } = kit;
@@ -216,7 +257,7 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
    * `deg` is 0 along the road and 90 towards the garage. What he does is drawn from `does` a few seconds at a time, each to
    * his own clock. When the car is near he looks at it as often as not, and turns on his feet for it as far as `most`.
    */
-  const mate = (role: Role, x: number, o: number, up: number, deg: number, does: Does[], { most = 1, more = {}, wears }: { most?: number; more?: Partial<Pose>; wears?: Partial<Look> } = {}): void => {
+  const mate = (role: Role, x: number, o: number, up: number, deg: number, does: Does[], { most = 1, more = {}, wears, with: pal, as = 0 }: { most?: number; more?: Partial<Pose>; wears?: Partial<Look>; with?: Pair; as?: 0 | 1 } = {}): void => {
     const i = n++;
     const p = spot(x, o, up);
     // Out on the wall in the rain it is jackets.
@@ -229,6 +270,9 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
     if (vest) Object.assign(look, { shirt: true, tied: true, pass: false, slacks: paint, open: 0 });
     look.slacks ??= paint;
     const pose: Pose = { x: p[0], y: p[1], z: p[2], a: facing(deg), hip: 0.94, lean: 0.03, step: 0, run: 0, left: null, right: null, look: null, over: 0.5, ...more };
+    if (pal) pal.of[as] = pose;
+    /** Where he looks at the one he talks to. */
+    const face: P3 = [0, 0, 0];
     const plain = { lean: pose.lean, left: null, right: null, look: null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined, mood: undefined, over: pose.over };
     const seed = k * 17 + i;
     const home = facing(deg);
@@ -268,8 +312,34 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
         Object.assign(pose, plain);
         now(pose, since, dt);
         let want = 0;
+        const other = pal?.of[1 - as];
+        if (pal) pal.free[as] = !watching && !(cares && went && time - went.at < FULL);
+        if (pal && other && pal.free[0] && pal.free[1]) {
+          const [who, long] = wordOf(pal, time);
+          if (who >= 0) {
+            const mine_ = who === as;
+            const heard = Math.max(0, Math.sin(long * 6 + seed));
+            face[0] = other.x;
+            face[1] = other.y + other.hip + 0.66 - (mine_ ? 0 : 0.16 * heard * Number(long > 0.5 && long < 1.6));
+            face[2] = other.z;
+            pose.look = face;
+            pose.ear = undefined;
+            pose.mood = mine_ ? { open: 0.12 + 0.34 * Math.abs(Math.sin(long * 8.3) * Math.sin(long * 3.1 + seed)), smile: 0.25 * lot(seed, 74) } : { smile: 0.4 * lot(seed, 75) };
+            // A hand says it too, where it has nothing to hold.
+            if (mine_ && !pose.flat && !pose.up && !pose.sit) {
+              pose.fold = false;
+              pose.left = null;
+              pose.right = near(pose, 0.3, -0.17 + 0.06 * Math.sin(long * 4), 1.15 + 0.06 * Math.sin(long * 5));
+              pose.grip = 0.2;
+            }
+            const to = Math.atan2(other.z - pose.z, other.x - pose.x) - home;
+            want = clamp(Math.atan2(Math.sin(to), Math.cos(to)), -most, most) * 0.7;
+          }
+        }
         if (watching) {
+          const screens = pose.look ?? null;
           pose.look = car.toArray() as P3;
+          if (stood > 0.4) follows(pose, stood, seed, h, screens);
           const rel = Math.atan2(Math.sin(Math.atan2(car.z - pose.z, car.x - pose.x) - home), Math.cos(Math.atan2(car.z - pose.z, car.x - pose.x) - home));
           if (Math.abs(rel) > 0.7) want = clamp(rel, -most, most);
         }
@@ -428,6 +498,21 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
     lean(-1.55, 0.66, 0.46, 0.04, 1.02, 0.31, [0.15, 0.15, 0.16]);
     for (const w of [-0.29, 0.29]) lean(-1.55 + w, 0.68, 0.475, 0.03, 1.04, 0.025, FRAME);
     lean(-1.55, 0.672, 0.462, 0.5, 0.55, 0.29, FRAME);
+    // On the player's own what it has to say: to come in. In strokes as wide as a tape, dull enough not to glitter.
+    if (id === mine) {
+      const on = (left: number, foot: number, wide: number, tall: number, strokes: number[][]): void => {
+        for (const [a, b, e, f] of strokes) {
+          const at = (across_: number, up: number): V3 => spot(-1.55 + side * (left + across_ * wide), 0.672 - ((foot + up * tall - 0.04) / 0.98) * 0.2, foot + up * tall);
+          out.quad(at(a, e), at(b, e), at(b, f), at(a, f), [0.44, 0.35, 0.05], 0.85);
+        }
+      };
+      const bar = [0, 0.26, 0, 1];
+      on(-0.27, 0.62, 0.18, 0.32, [bar, [0.26, 0.72, 0.84, 1], [0.72, 1, 0.42, 1], [0.26, 0.72, 0.42, 0.58]]);
+      on(-0.03, 0.62, 0.18, 0.32, [bar]);
+      on(0.07, 0.62, 0.2, 0.32, [[0, 1, 0.84, 1], [0.38, 0.62, 0, 0.84]]);
+      on(-0.19, 0.12, 0.27, 0.32, [[0, 0.22, 0, 1]]);
+      on(-0.06, 0.12, 0.27, 0.32, [[0, 0.22, 0, 1], [0.78, 1, 0, 1], [0.22, 0.42, 0.55, 0.85], [0.42, 0.6, 0.35, 0.65], [0.6, 0.78, 0.15, 0.45]]);
+    }
 
     // ---- and the people ------------------------------------------------------------------
     const { mate, both, near, nod, eyes, folds, thinks, calls } = staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares: id === mine, mates });
@@ -435,7 +520,7 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
     const ahead = spot(8, -5, 0.5);
     const read = (e: number): V3 => spot(X + e, 0.5, desk + 0.25);
     /** On a stool in front of the screens at `e`, writing on a pad beside them. */
-    const seated = (e: number, by: number): void => {
+    const seated = (e: number, by: number, more: Partial<Friend> = {}): void => {
       const x = X + e;
       const [pen, flat] = [spot(x + 0.1, 0.66, desk + 0.068), spot(x - 0.16, 0.65, desk + 0.05)];
       block(x + 0.08, 0.63, desk + 0.045, 0.21, 0.008, 0.28, [0.5, 0.5, 0.48], 0.9);
@@ -453,10 +538,10 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
         [1.5, 1.8, m => { rests(m); m.look = road; }],
         [1.5, 4, m => { m.fold = true; m.lean = -0.02; m.look = mine; }],
         [1, 2, (m, since) => { rests(m); m.look = nod(him, since - 0.4); }]
-      ], { most: 0.35, more: { hip: 0.72, sit: true, lean: 0.16 }, wears: { ears: 1, helmet: false } });
+      ], { ...more, most: 0.35, more: { hip: 0.72, sit: true, lean: 0.16 }, wears: { ears: 1, helmet: false } });
     };
     /** On his feet behind the desk. */
-    const stands = (e: number, by: number): void => {
+    const stands = (e: number, by: number, more: Partial<Friend> = {}): void => {
       const x = X + e;
       const [a, b] = [spot(x - 0.2, 0.62, desk + 0.05), spot(x + 0.18, 0.62, desk + 0.05)];
       const [mine, him] = [read(e * 0.6), spot(X + by, 0.98, floor + (way === 2 ? 1.6 : 1.25))];
@@ -468,7 +553,7 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
         [1, 1.8, m => { m.right = [mine[0] + (m.x - mine[0]) * 0.35, mine[1] + 0.02, mine[2] + (m.z - mine[2]) * 0.35]; m.grip = 0.75; m.look = mine; }],
         [1.4, 2.6, thinks(mine)],
         [1.4, 2.2, (m, since) => { m.look = nod(him, since - 0.3); }]
-      ], { most: 2.3, wears: { ears: 1, helmet: false } });
+      ], { ...more, most: 2.3, wears: { ears: 1, helmet: false } });
     };
     /** At the wall itself, down on the ground, looking for whoever is coming. */
     const leans = (x: number): void => {
@@ -481,20 +566,22 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
         [1, 2, m => { both(m, a, b); m.lean = 0.75; m.look = spot(x + 2.5, 0.9, floor + 1.4); }]
       ], { most: 0.5, more: { lean: 0.95, hip: 0.9 }, wears: { helmet: false } });
     };
+    const wall = pair(k + 0.1);
+    const [left_, right_] = [{ with: wall, as: 0 }, { with: wall, as: 1 }] as const;
     if (way === 0) {
-      seated(-1.25, 0.75);
-      stands(0.75, -1.25);
+      seated(-1.25, 0.75, left_);
+      stands(0.75, -1.25, right_);
       leans(-0.75);
     } else if (way === 1) {
-      seated(-1.25, 0.15);
-      seated(0.15, -1.25);
+      seated(-1.25, 0.15, left_);
+      seated(0.15, -1.25, right_);
       leans(X + half + 0.7);
     } else if (way === 2) {
-      stands(-0.55, 0.95);
-      stands(0.95, -0.55);
+      stands(-0.55, 0.95, left_);
+      stands(0.95, -0.55, right_);
     } else {
-      seated(0.15, -0.9);
-      stands(-0.9, 0.15);
+      seated(0.15, -0.9, left_);
+      stands(-0.9, 0.15, right_);
       leans(X + half + 0.75);
     }
 
@@ -502,7 +589,7 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
       const [x, o] = [-1.55, PAVED + 1.35];
       const shown = spot(x - 0.2, o - 0.06, 1.05);
       // The engineer whose computer it is.
-      const types = (by: V3): void => {
+      const types = (by: V3, more: Partial<Friend> = {}): void => {
         const [la, ra] = [spot(x - 0.3, o + 0.13, 0.955), spot(x - 0.1, o + 0.13, 0.955)];
         const key = (p: V3, v: number): V3 => [p[0], p[1] + 0.014 * Math.max(0, Math.sin(v)), p[2]];
         mate('staff', x - 0.2, o + 0.55, FLOOR, -90, [
@@ -510,10 +597,10 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
           [2, 2.5, m => { both(m, la, ra); m.look = shown; m.lean = 0.24; }],
           [1.6, 2.6, thinks(shown)],
           [1, 2, (m, since) => { both(m, la, ra); m.look = nod(by, since - 0.4); }]
-        ], { most: 0.4, more: { lean: 0.14 } });
+        ], { ...more, most: 0.4, more: { lean: 0.14 } });
       };
       /** With a board on his arm: he reads it, writes on it, and looks up. */
-      const notes = (at: [number, number], deg: number, up: V3, by: V3): void => {
+      const notes = (at: [number, number], deg: number, up: V3, by: V3, more: Partial<Friend> = {}): void => {
         const holds = (m: Pose): void => {
           m.left = near(m, 0.27, 0.1, 1.09);
           m.up = 'left';
@@ -529,7 +616,7 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
           }],
           [3, 2.6, m => { holds(m); m.look = up; }],
           [1.4, 2.2, (m, since) => { holds(m); m.look = nod(by, since - 0.4); }]
-        ], { most: 0.8, more: { lean: 0.05 }, wears: { board: true } });
+        ], { ...more, most: 0.8, more: { lean: 0.05 }, wears: { board: true } });
       };
       const polishes = (): void => mate('crew', 2.1, PAVED + 2.2, FLOOR, -90, [
         [5, 4.5, (m, since) => {
@@ -575,25 +662,60 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
           [1, 2, m => { m.lean = 0.1; m.look = spot(-3, 1, 1.2); }]
         ], { most: 0.4, more: { lean: 0.52, hip: 0.9 }, wears: { helmet: false } });
       };
+      // And in the bay beside it, which is where everything is that a car is made of.
+      const next = bays.includes(BAY);
+      const lane = spot(BAY - 6, 1, 1);
+      /** At an engine on its stand, from behind it, with a face to the lane. */
+      const wrenches = (at: number, by: number): void => mate('crew', at + 0.1, by + 0.72, FLOOR, -90, [
+        [5, 4.5, (m, since) => {
+          const turn = 0.05 * Math.sin(since * 4.4) * Number(since % 3 < 2.2);
+          const [a, b] = [spot(at + 0.26 + turn, by + 0.2, 1.1), spot(at - 0.14, by + 0.2, 1.1 + turn * 0.5)];
+          [m.left, m.right] = side > 0 ? [a, b] : [b, a];
+          m.grip = 0.8;
+          m.look = a;
+        }],
+        [1.6, 2.2, m => { m.right = near(m, 0.3, -0.12, 1.22); m.left = near(m, 0.28, 0.1, 1.18); m.grip = 0.9; m.lean = 0.08; m.look = m.right; }],
+        [1.4, 2.4, m => { m.lean = 0.04; m.look = lane; }]
+      ], { most: 0.5, more: { lean: 0.3 }, wears: { helmet: false } });
+      /** What each set is for goes on it in chalk. */
+      const chalks = (at: number, by: number): void => mate('crew', at + 0.12, by - 0.82, FLOOR, 90, [
+        [5, 3.6, (m, since) => {
+          m.right = near(m, 0.43 + 0.01 * Math.sin(since * 11), -0.1 + 0.07 * Math.sin(since * 2.4), 1.22 + 0.05 * Math.sin(since * 5.2));
+          m.grip = 0.75;
+          m.look = m.right;
+        }],
+        [2, 2.6, m => { m.left = near(m, 0.3, 0.2, 1.05); m.look = spot(at + 0.8, by, 0.8); }],
+        [1.4, 2.6, m => { m.look = lane; }]
+      ], { most: 1.6, more: { lean: 0.12 }, wears: { helmet: false } });
+      /** Down beside the sets that are ready, to feel what is in them. */
+      const gauges = (at: number, by: number): void => mate('crew', at, by + 0.72, FLOOR, -90, [
+        [5, 4, (m, since) => { both(m, spot(at + 0.17, by + 0.1, 0.7), spot(at - 0.2, by + 0.1, 0.7 + 0.012 * Math.sin(since * 5))); m.look = spot(at, by, 0.4); }],
+        [1.6, 2.4, m => { m.lean = 0.2; m.look = lane; }]
+      ], { most: 0.4, more: { hip: 0.62, lean: 0.42 }, wears: { helmet: false } });
       if (id === mine) {
         inside_(-0.62, true);
         if (!lite) inside_(-1.02, false);
       }
       if (way === 0) {
-        types(spot(x + 0.62, o + 0.62, 1.6));
-        notes([x + 0.62, o + 0.62], -118, shown, spot(x - 0.2, o + 0.55, 1.55));
-        polishes();
+        const desk_ = pair(k + 0.3);
+        types(spot(x + 0.62, o + 0.62, 1.6), { with: desk_, as: 0 });
+        notes([x + 0.62, o + 0.62], -118, shown, spot(x - 0.2, o + 0.55, 1.55), { with: desk_, as: 1 });
+        if (id === mine || !next) polishes();
+        else chalks(BAY + 4.2, PAVED + DEEP - 0.6);
       } else if (way === 1) {
         notes([x - 0.95, o + 0.35], -30, shown, spot(2.1, PAVED + 2.2, 1.55));
         polishes();
-        mends(-2.7);
+        if (next) wrenches(BAY + 2.8, PAVED + 2.2);
+        else mends(-2.7);
       } else if (way === 2) {
         types(spot(-6, PAVED + 1, 1.5));
         notes([1.3, PAVED + 2.35], -62, spot(2.3, PAVED + 1.55, 0.9), spot(2.1, PAVED + 2.2, 1.55));
-        mends(-1);
+        if (next) wrenches(BAY + 0.4, PAVED + 2.4);
+        else mends(-1);
       } else {
         types(spot(1, PAVED + 2, 1.5));
-        polishes();
+        if (id === mine || !next) polishes();
+        else gauges(BAY + 0.7, PAVED + 2.2);
       }
       // The one by the spare nose, or whoever has the board where nobody polishes it.
       if (id === mine) {
@@ -604,15 +726,16 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
       }
     }
     // One or two in the doorway, clear of the way in: arms folded, on the radio, or talking to one another.
+    const door = pair(k + 0.6);
     const down = spot(-12, 4, 1);
     const across = spot(0, 2, 1.4);
-    const idles = (role: Role, at: [number, number], deg: number, by: V3 | null): void => mate(role, at[0], at[1], 0.02, deg, [
+    const idles = (role: Role, at: [number, number], deg: number, by: V3 | null, more: Partial<Friend> = {}): void => mate(role, at[0], at[1], 0.02, deg, [
       [3, 5, folds(down)],
       [2, 4, folds(across)],
       [1.4, 2.6, thinks(across)],
       [2, 2.6, m => { m.look = down; }],
       ...(by ? [[4, 2.6, (m: Pose, since: number): void => { m.look = nod(by, since - 0.6); m.right = since % 2.4 < 1.5 ? near(m, 0.3, -0.16 + 0.05 * Math.sin(since * 4), 1.16 + 0.04 * Math.sin(since * 5)) : null; m.grip = 0.2; }] as Does] : [])
-    ], { most: 1 });
+    ], { ...more, most: 1.3 });
     const talks = (at: [number, number], deg: number): void => mate('staff', at[0], at[1], 0.02, deg, [
       [3, 3.4, calls(down, 'left')],
       [2, 2.6, calls(across, 'left')],
@@ -623,14 +746,14 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
       idles('crew', [6.75, PAVED - 0.62], -102, null);
       talks([-7, PAVED - 0.6], -70);
     } else if (way === 1) {
-      idles('crew', [6.5, PAVED - 0.55], -60, spot(7.35, PAVED - 0.75, 1.55));
-      idles('staff', [7.4, PAVED - 0.75], -128, spot(6.5, PAVED - 0.55, 1.58));
+      idles('crew', [6.5, PAVED - 0.55], -60, spot(7.35, PAVED - 0.75, 1.55), { with: door, as: 0 });
+      idles('staff', [7.4, PAVED - 0.75], -128, spot(6.5, PAVED - 0.55, 1.58), { with: door, as: 1 });
     } else if (way === 2) {
       talks([6.9, PAVED - 0.6], -110);
       idles('crew', [-7.2, PAVED - 0.5], -64, null);
     } else {
-      idles('staff', [-7.6, PAVED - 0.6], -52, spot(-6.75, PAVED - 0.7, 1.55));
-      idles('crew', [-6.7, PAVED - 0.7], -120, spot(-7.6, PAVED - 0.6, 1.55));
+      idles('staff', [-7.6, PAVED - 0.6], -52, spot(-6.75, PAVED - 0.7, 1.55), { with: door, as: 0 });
+      idles('crew', [-6.7, PAVED - 0.7], -120, spot(-7.6, PAVED - 0.6, 1.55), { with: door, as: 1 });
     }
   });
   // Beyond the last of them the bays are let to others, which is the first anybody sees of the garages on the way in.

@@ -1,0 +1,115 @@
+/** The order a circuit is put up and taken down in. What draws is stood in for: what is under test is `gl/stage.ts`. */
+import * as THREE from 'three';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createStage } from '../../src/games/grandprix/gl/stage';
+import type { Track } from '../../src/games/grandprix/track';
+
+const log = vi.hoisted((): string[] => []);
+const up = vi.hoisted(() => ({ now: 0, most: 0, finish: [] as (() => void)[], slow: false }));
+/** Whatever is asked of it, it does nothing. */
+const dull = vi.hoisted(() => (own: object = {}): never => new Proxy(own, {
+  get: (o, k) => (k in o ? (o as Record<string | symbol, unknown>)[k] : k === 'then' ? undefined : () => undefined)
+}) as never);
+
+vi.mock('three', async original => ({
+  ...await original<typeof THREE>(),
+  WebGLRenderer: class {
+    shadowMap = {};
+    info = {};
+    renderLists = { dispose: () => void log.push('lists') };
+    getContext = (): object => dull();
+    constructor() {
+      return dull(this);
+    }
+  }
+}));
+
+vi.mock('../../src/games/grandprix/gl/world', async () => {
+  const { Scene } = await import('three');
+  return {
+    createWorld: async (t: Track) => {
+      log.push(`build ${t.id}`);
+      up.most = Math.max(up.most, ++up.now);
+      if (up.slow) await new Promise<void>(r => void up.finish.push(r));
+      return { scene: new Scene(), leafy: () => false, laid: Promise.resolve(), surfaces: {}, dispose: () => (up.now--, log.push(`down ${t.id}`)) };
+    }
+  };
+});
+vi.mock('../../src/games/grandprix/gl/land', () => ({ loadLand: async (id: string) => void log.push(`fetch ${id}`) }));
+vi.mock('../../src/games/grandprix/gl/sky', async () => {
+  const { Color, DirectionalLight, Group, Vector3 } = await import('three');
+  return { createSky: () => ({ dome: new Group(), light: new DirectionalLight(), sun: new Vector3(1, 1, 0), horizon: new Color(), env: null, mood: { ambient: 1, haze: 0 }, dispose: () => void log.push('sky') }) };
+});
+vi.mock('../../src/games/grandprix/gl/cars', async () => {
+  const { Group } = await import('three');
+  return { createFleet: (_: unknown, kit: { figure: object }) => (void kit.figure, { group: new Group(), views: [], later: () => [], dispose: () => void log.push('fleet') }) };
+});
+vi.mock('../../src/games/grandprix/gl/crew', async () => {
+  const { Group } = await import('three');
+  return { createCrews: (_: unknown, __: unknown, figure: object) => (log.push(figure ? 'crew' : 'nobody'), { group: new Group(), dispose: () => {} }) };
+});
+vi.mock('../../src/games/grandprix/gl/fx', async () => {
+  const { Group } = await import('three');
+  return { createFx: () => ({ group: new Group(), dispose: () => {}, clear: () => {} }) };
+});
+vi.mock('../../src/games/grandprix/gl/slim', () => ({ shadowTarget: () => null }));
+vi.mock('../../src/games/grandprix/gl/warm', () => ({ warm: async () => {} }));
+vi.mock('../../src/games/grandprix/gl/mirror', () => ({ REAR_ASPECT: 4, createRear: () => dull({ texture: null }) }));
+vi.mock('../../src/games/grandprix/gl/shine', () => ({ createShine: () => dull() }));
+vi.mock('../../src/games/grandprix/gl/post', () => ({ createPost: () => dull() }));
+vi.mock('../../src/games/grandprix/gl/camera', async () => {
+  const { PerspectiveCamera } = await import('three');
+  return { createRig: () => dull({ camera: new PerspectiveCamera(), leafy: () => false }) };
+});
+vi.mock('../../src/games/grandprix/gl/podium', () => ({ createPodium: () => dull(), atBox: () => null }));
+
+const at = (id: string): Track => ({ id, def: { sky: id, wet: false } }) as unknown as Track;
+const stock = async (): Promise<never> => ({ sky: async (id: string) => void log.push(`picture ${id}`), figure: {} }) as never;
+const make = (): ReturnType<typeof createStage> => createStage(dull({ width: 1, height: 1, addEventListener: () => {} }), stock, 'low');
+
+describe('the next circuit', () => {
+  beforeEach(() => {
+    log.length = up.now = up.most = up.finish.length = 0;
+    up.slow = false;
+  });
+  it('is not asked for before the last one is gone, all of it', async () => {
+    const stage = make();
+    await stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    expect(log).toContain('build one');
+    log.length = 0;
+    await stage.load(at('two'), [{ team: 'argent' }] as never, 0);
+    const first = Math.min(log.indexOf('fetch two'), log.indexOf('picture two'));
+    for (const gone of ['down one', 'sky', 'fleet', 'lists']) {
+      expect(log, gone).toContain(gone);
+      expect(log.indexOf(gone), gone).toBeLessThan(first);
+    }
+    expect(up.most).toBe(1);
+  });
+  it('waits for one that is still being built, and takes that down as well', async () => {
+    const stage = make();
+    up.slow = true;
+    const one = stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    await vi.waitFor(() => expect(log).toContain('build one'));
+    const two = stage.load(at('two'), [{ team: 'argent' }] as never, 0);
+    await new Promise(r => setTimeout(r, 80));
+    expect(log).not.toContain('fetch two');
+    up.slow = false;
+    up.finish.forEach(f => f());
+    await Promise.all([one, two]);
+    expect(log.indexOf('down one')).toBeGreaterThan(0);
+    expect(log.indexOf('down one')).toBeLessThan(log.indexOf('build two'));
+    expect(up.most).toBe(1);
+    expect(up.now).toBe(1);
+  });
+  it('is built to the end when the card is taken away meanwhile, instead of failing', async () => {
+    const heard: Record<string, () => void> = {};
+    const stage = createStage(dull({ width: 1, height: 1, addEventListener: (k: string, f: () => void) => void (heard[k] = f) }), stock, 'low');
+    up.slow = true;
+    const one = stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    await vi.waitFor(() => expect(log).toContain('build one'));
+    heard.webglcontextlost();
+    up.finish.forEach(f => f());
+    await expect(one).resolves.toBeUndefined();
+    expect(log).toContain('crew');
+  });
+});

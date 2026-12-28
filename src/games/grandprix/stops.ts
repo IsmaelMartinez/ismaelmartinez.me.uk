@@ -190,8 +190,10 @@ export function pitRadio(laps: number): (s: Session, rival: string | null) => Wo
     else if (!stops && open && !offered && held && train > TRAIN * whole && n >= open[0] && n < open[1]) {
       offered = true;
       word = say('undercut', 'good', next);
-    } else if (!stops && open && n === open[1]) word = say(!s.track.def.wet && softPays(laps, n) ? 'softNow' : 'stopNow', 'good');
-    else if (!stops && open && n === open[0]) word = say(n === 1 ? (me.position > 3 || held ? 'stopOrNext' : 'stopEarly') : open[1] - n > 1 ? 'goodLap' : 'stopOrNext', '');
+    } else if (!stops && open && n === open[1]) {
+      // Somebody who has never been in is told of one thing at a time.
+      word = say(!s.nursed && !s.track.def.wet && softPays(laps, n) ? 'softNow' : 'stopNow', 'good');
+    } else if (!stops && open && n === open[0]) word = say(n === 1 ? (me.position > 3 || held ? 'stopOrNext' : 'stopEarly') : open[1] - n > 1 ? 'goodLap' : 'stopOrNext', '');
     else if (nags < 2 && me.health.tyres < 0.4 && stopPays(me.health.tyres, laps - n, laps, me.health.soft)) {
       nags++;
       word = say('tyresGoing', 'bad');

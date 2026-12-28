@@ -90,9 +90,14 @@ export function packed(from: Float32Array, n: number, parts?: ReadonlyMap<number
   const sizes = new Int8Array(n / 4);
   const steps = new Uint32Array(SIZES);
   for (let k = 0; k < n; k += 4) {
-    const [a, b, c, d] = [0, 1, 2, 3].map(q => (k + q) * CORNER);
-    const across = (q: number): [number, number] => [from[c + q] - from[a + q], from[d + q] - from[b + q]];
-    const [[ux, vx], [uy, vy], [uz, vz]] = [across(0), across(1), across(2)];
+    const o = k * CORNER;
+    // Across it one way and the other, from corner to corner.
+    const ux = from[o + 2 * CORNER] - from[o];
+    const uy = from[o + 2 * CORNER + 1] - from[o + 1];
+    const uz = from[o + 2 * CORNER + 2] - from[o + 2];
+    const vx = from[o + 3 * CORNER] - from[o + CORNER];
+    const vy = from[o + 3 * CORNER + 1] - from[o + CORNER + 1];
+    const vz = from[o + 3 * CORNER + 2] - from[o + CORNER + 2];
     const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
     const size = classOf(Math.max(area, parts?.get(k / 4) ?? 0));
     sizes[k / 4] = size;
@@ -101,8 +106,11 @@ export function packed(from: Float32Array, n: number, parts?: ReadonlyMap<number
   // From how many of each size to where each size begins, and then on to where it ends.
   for (let q = 0, sum = 0; q < SIZES; q++) [steps[q], sum] = [sum, sum + steps[q]];
   for (let k = 0; k < n; k += 4) {
-    let i = steps[sizes[k / 4]]++ * 6;
-    for (const c of [0, 1, 2, 0, 2, 3]) index[i++] = same[k + c];
+    const i = steps[sizes[k / 4]]++ * 6;
+    index[i] = index[i + 3] = same[k];
+    index[i + 1] = same[k + 1];
+    index[i + 2] = index[i + 4] = same[k + 2];
+    index[i + 5] = same[k + 3];
   }
   const pos = new Float32Array(count * 3);
   const nor = new Int16Array(count * 4);
@@ -229,6 +237,50 @@ export function shadowTarget(renderer: THREE.WebGLRenderer, light: THREE.Directi
   const was = renderer.getRenderTarget();
   renderer.setRenderTarget(target);
   renderer.clear();
+  // A shadow is all depth. The colour that every target of the renderer's comes with is as many bytes that nobody reads, sixteen megabytes of the largest.
+  const held = renderer.properties as unknown as { get(o: object): { __webglFramebuffer?: WebGLFramebuffer; __webglTexture?: WebGLTexture } };
+  const gl = renderer.getContext();
+  const { __webglTexture: colour } = held.get(target.texture);
+  if (colour && held.get(target).__webglFramebuffer && !gl.isContextLost()) {
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) gl.deleteTexture(colour);
+    else gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, colour, 0);
+  }
   renderer.setRenderTarget(was);
   return target;
+}
+
+/**
+ * Puts a finished shape on the card there and then, by drawing a triangle of it where nobody looks, so that the page keeps
+ * its numbers for no longer than it takes to make them: a circuit's worth of shapes waiting for the end of the load was half
+ * of what a phone had to find room for at once.
+ */
+export function sender(renderer: THREE.WebGLRenderer): { send(g: THREE.BufferGeometry): void; done(): void } {
+  const film = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const plain = new THREE.MeshBasicMaterial({ colorWrite: false, depthTest: false, depthWrite: false, fog: false });
+  const scene = new THREE.Scene();
+  const camera = new THREE.Camera();
+  return {
+    send(g) {
+      // Those with copies of their own are small, and go with everything else.
+      if (g instanceof THREE.InstancedBufferGeometry) return;
+      const { start, count } = g.drawRange;
+      const [target, shadows] = [renderer.getRenderTarget(), renderer.shadowMap.enabled];
+      const one = new THREE.Mesh(g, plain);
+      one.frustumCulled = false;
+      scene.children = [one];
+      g.setDrawRange(0, 3);
+      renderer.shadowMap.enabled = false;
+      renderer.setRenderTarget(film);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(target);
+      renderer.shadowMap.enabled = shadows;
+      g.setDrawRange(start, count);
+      scene.children = [];
+    },
+    done() {
+      film.dispose();
+      plain.dispose();
+    }
+  };
 }

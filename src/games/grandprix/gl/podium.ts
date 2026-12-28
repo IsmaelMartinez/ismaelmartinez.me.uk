@@ -42,6 +42,29 @@ const smooth = (a: number, b: number, v: number): number => {
   const q = clamp((v - a) / (b - a), 0, 1);
   return q * q * (3 - 2 * q);
 };
+/** 1 while something is down for a moment, from `first` on and every so many seconds after that. */
+const lowered = (time: number, first: number, every: number): number => {
+  if (time < first) return 0;
+  const v = (time - first) % every;
+  return smooth(0, 0.7, v) * (1 - smooth(1.7, 2.4, v));
+};
+/** The smaller cups: how high they are, where their ears are from the middle, and how high up. */
+export const CUP = { tall: 0.36, ear: 0.17, up: 0.25 } as const;
+/**
+ * Where the second's and the third's cup is, and the hands on it: by both its ears before the chest, and over the head by the outer one alone,
+ * its foot swung in from the arm. By its ear, since an arm that goes up to the stem goes through the foot.
+ */
+export function cupOf(n: number, time: number): { up: number; at: P3; tilt: number; outer: P3; inner: P3 } {
+  const s = STEPS[n];
+  const out = n === 1 ? -1 : 1;
+  const up = smooth(LIFT + 0.9 + n * 0.5, LIFT + 1.6 + n * 0.5, time) * (1 - lowered(time, LIFT + 5.2 + n * 2.3, 9 + n));
+  const tilt = -out * (0.3 * up + 0.05 * up * Math.sin(time * 2.7 + n));
+  // It leaves the chest forwards, so that it does not brush past the face.
+  const outer: P3 = [s.x + out * (CUP.ear + 0.29 * up), s.h + 1.24 + up * (0.68 + 0.03 * Math.sin(time * 2.1 + n)), 0.36 - up * 0.2 + 0.1 * Math.sin(Math.PI * up)];
+  const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)];
+  const from = (x: number, y: number): P3 => [outer[0] + x * cos - y * sin, outer[1] + x * sin + y * cos, outer[2]];
+  return { up, at: from(-out * CUP.ear, -CUP.up), tilt, outer, inner: from(-out * 2 * CUP.ear, 0) };
+}
 /** The same every time, so that nobody trembles. */
 const hash = (n: number): number => {
   const v = Math.sin(n * 127.1 + 11.7) * 43758.5453;
@@ -208,7 +231,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     };
     return m;
   };
-  const cups = [solid(cup(0.56), metal(0xffc64a)), solid(cup(0.36), metal(0xe8ecf2)), solid(cup(0.36), metal(0xb07a3c, 0.28))];
+  const cups = [solid(cup(0.56), metal(0xffc64a)), solid(cup(CUP.tall), metal(0xe8ecf2)), solid(cup(CUP.tall), metal(0xb07a3c, 0.28))];
   const wreath = solid(laurel([winner.base, winner.second]), keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })));
 
   // ---- the people -----------------------------------------------------------------
@@ -327,18 +350,25 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
       time += dt;
       clock.value = time - LIFT - 0.25;
       const breath = (n: number): number => Math.sin(time * 1.5 + n * 2.1) * 0.006;
-      // The winner: from the chest to over the head with both hands, and there it stays, shaken a little.
+      // The winner: from the chest to over the head with both hands, shaken a little. Then down to be looked at, and up again, for as long as anybody looks.
       {
         const { h } = STEPS[0];
-        const up = smooth(LIFT, LIFT + 0.75, time);
+        const down = lowered(time, LIFT + 3.9, 8.2);
+        const up = smooth(LIFT, LIFT + 0.75, time) * (1 - down);
         const shake = up * (Math.sin(time * 3.4) * 0.035 + Math.sin(time * 1.3) * 0.02);
         // Until it goes up it is held in front of the chest, clear of the face over it.
-        const y = h + 1.03 + up * 0.93 + shake;
+        const y = h + 0.9 + up * 1.06 + shake;
         const z = 0.42 - up * 0.26;
+        // From one side of the crowd to the other, from the hips up.
+        const sway = 0.2 * up * Math.sin((time - LIFT) * 0.8);
+        const [c, q] = [Math.cos(sway), Math.sin(sway)];
+        const turned = (ahead: number, left: number): P3 => [ahead * q + left * c, y, ahead * c - left * q];
         const grip = 0.185;
-        folk.pose(0, { x: 0, y: h + 0.02, z: 0, a: Math.PI / 2, hip: 0.935 + breath(0), lean: 0.02 - up * 0.07, step: 0, run: 0, left: [grip, y, z], right: [-grip, y, z], grip: 0.62, mood: { smile: 0.35 + 0.65 * up, open: 0.5 * up * (0.6 + 0.4 * Math.sin(time * 1.9)) }, look: up > 0.5 ? [Math.sin(time * 0.5) * 2, h + 2.4, 6] : [0, h + 1, 3] });
-        cups[0].position.set(0, y - 0.03, z);
+        folk.pose(0, { x: 0, y: h + 0.02, z: 0, a: Math.PI / 2 - sway, hip: 0.935 + breath(0) - 0.012 * up * (1 + Math.sin(time * 3.4)), lean: 0.02 - up * 0.07 + 0.03 * down, step: 0, run: 0, left: turned(z, grip), right: turned(z, -grip), grip: 0.62, mood: { smile: 0.35 + 0.65 * Math.max(up, down), open: 0.5 * up * (0.6 + 0.4 * Math.sin(time * 1.9)) }, look: up > 0.5 ? [Math.sin((time - LIFT) * 0.8) * 3.2, h + 2.4, 6] : [0, h + 1.2, 0.7] });
+        cups[0].position.set(z * q, y - 0.03, z * c);
+        cups[0].rotation.set(0.16 * down, sway, 0);
         wreath.position.set(0, h + 1.49, -0.012);
+        wreath.rotation.y = sway;
       }
       for (const n of [1, 2]) {
         const s = STEPS[n];
@@ -348,18 +378,24 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
           cups[n].visible = false;
           continue;
         }
-        const up = smooth(LIFT + 0.9 + n * 0.5, LIFT + 1.5 + n * 0.5, time);
-        const high = s.h + 1.1 + up * 0.78 + up * Math.sin(time * 2.1 + n) * 0.03;
-        // The cup in the outer hand; the other waves once the cup is up.
-        const wave = up * smooth(0.35, 0.6, 0.5 + 0.5 * Math.sin(time * 0.75 + n * 2));
-        const cupAt: P3 = [s.x + out * (0.16 + up * 0.2), high, 0.32 - up * 0.12];
+        const c = cupOf(n, time);
+        const { up } = c;
+        // Held by both its ears in front of the chest; up it goes in the outer hand, and the other one waves.
+        const wave = up * smooth(0.35, 0.6, 0.5 + 0.5 * Math.sin(time * 0.95 + n * 2));
         // Between two waves it is on his hip or hangs.
         const rests: P3 = n === 1 ? [s.x + 0.21, s.h + 1.02, 0.05] : [s.x - 0.24, s.h + 0.82, 0.06];
-        const free: P3 = [rests[0] + (s.x - out * (0.42 + Math.sin(time * 5) * 0.07) - rests[0]) * wave, rests[1] + (s.h + 1.75 - rests[1]) * wave, rests[2] + 0.15 * wave];
-        const loose = 0.75 - 0.6 * wave;
-        folk.pose(n, { x: s.x, y: s.h + 0.02, z: 0, a: Math.PI / 2, hip: 0.93 + breath(n), lean: 0.02, step: 0, run: 0, left: out > 0 ? cupAt : free, right: out > 0 ? free : cupAt, grip: out > 0 ? [1, loose] : [loose, 1], mood: { smile: 0.3 + 0.6 * up, open: 0.3 * wave }, look: time < LIFT + 1.4 ? [0, 2.6, 0.6] : [out * -1, s.h + 1.6, 7] });
-        // By its stem, which a hand goes round.
-        cups[n].position.set(cupAt[0], cupAt[1] - 0.094, cupAt[2]);
+        const waves = [s.x - out * (0.42 + Math.sin(time * 6) * 0.09), s.h + 1.75, 0.2];
+        const free = c.inner.map((v, q) => {
+          const idle = rests[q] + (waves[q] - rests[q]) * wave;
+          return v + (idle - v) * smooth(0, 0.35, up);
+        }) as P3;
+        const loose = up < 0.2 ? 0.8 : 0.75 - 0.6 * wave;
+        // Out to the crowd, round to whoever has won, down to what is in his hands.
+        const beat = (time * 0.31 + n * 0.37) % 1;
+        const look: P3 = up < 0.4 && time > LIFT ? [s.x, s.h + 1, 0.6] : time < LIFT + 1.4 || beat > 0.72 ? [0, 2.9, 0.4] : [s.x - out * (beat > 0.4 ? 3 : -2.5), s.h + 1.5, 7];
+        folk.pose(n, { x: s.x, y: s.h + 0.02, z: 0, a: Math.PI / 2 + 0.12 * Math.sin(time * 0.6 + n) * up, hip: 0.93 + breath(n), lean: 0.02, step: 0, run: 0, left: out > 0 ? c.outer : free, right: out > 0 ? free : c.outer, grip: out > 0 ? [0.85, loose] : [loose, 0.85], mood: { smile: 0.3 + 0.6 * up, open: 0.3 * wave }, look });
+        cups[n].position.set(...c.at);
+        cups[n].rotation.z = c.tilt;
       }
       fans.forEach((f, n) => {
         // Hands up when the cup goes up, clapping over their heads or punching the air, each in their own time.

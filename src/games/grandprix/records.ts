@@ -172,10 +172,14 @@ export interface Settings {
   weather: Forecast;
   /** The rear view across the top of the screen. */
   rear: boolean;
+  /** A word and a chime for every apex hit. The boost it earns comes with or without them. */
+  apexes: boolean;
   /** The world reflected in a wet road. */
   shine: boolean;
   /** Set once the player has found the boost, which ends the hints about it. */
   knowsBoost: boolean;
+  /** Set once those have been said, which is only ever done once. */
+  sawBoost: boolean;
   /** Starts made, which ends the hint about the revs. */
   starts: number;
   /** Pit stops made, which ends the hints about those. */
@@ -186,7 +190,7 @@ export interface Settings {
   aways: number;
 }
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'none', seasonToll: 'tyres', knowsStops: false, steady: false, weather: 'auto', rear: true, shine: true, knowsBoost: false, starts: 0, stops: 0, tapped: false, aways: 0 };
+export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'tyres', seasonToll: 'tyres', knowsStops: false, steady: false, weather: 'auto', rear: true, apexes: false, shine: true, knowsBoost: false, sawBoost: false, starts: 0, stops: 0, tapped: false, aways: 0 };
 
 /** A phone or a tablet: a slower machine, and one that is held in the hand. */
 export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -221,7 +225,9 @@ export function loadSettings(): Settings {
   const s = json<Partial<Omit<Settings, 'quality'>> & { quality?: unknown; graphics?: unknown }>(read(SETTINGS), {});
   const oneOf = <T>(v: unknown, of: readonly T[], or: T): T => (of.includes(v as T) ? (v as T) : or);
   const flag = (v: unknown, or: boolean): boolean => (typeof v === 'boolean' ? v : or);
-  const toll = oneOf(s.toll, TOLLS, (s as { damage?: unknown }).damage === true ? 'damage' : DEFAULTS.toll);
+  // With settings of their own from before there was a choice, nobody is given it unasked.
+  const chosen = oneOf(s.toll, TOLLS, (s as { damage?: unknown }).damage === true ? 'damage' : 'none');
+  const toll = Object.keys(s).length ? chosen : DEFAULTS.toll;
   return {
     difficulty: oneOf(s.difficulty, ['rookie', 'pro', 'ace'], DEFAULTS.difficulty),
     quality: oneOf(s.graphics ?? (s.quality === 'low' || (s.quality === 'medium' && !handheld()) ? s.quality : 'auto'), ['auto', ...GRADES] as const, DEFAULTS.quality),
@@ -230,7 +236,7 @@ export function loadSettings(): Settings {
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
     autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll,
     // Before there were two, the one above was the season's as well: damage was somebody's choice and stays, and nothing was only how it came.
-    seasonToll: oneOf(s.seasonToll, TOLLS, toll === 'damage' ? 'damage' : DEFAULTS.seasonToll), knowsStops: flag(s.knowsStops, s.seasonToll === undefined && toll !== 'none'), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0, stops: Number.isInteger(s.stops) ? s.stops! : 0, tapped: flag(s.tapped, false), aways: Number.isInteger(s.aways) ? s.aways! : 0
+    seasonToll: oneOf(s.seasonToll, TOLLS, toll === 'damage' ? 'damage' : DEFAULTS.seasonToll), knowsStops: flag(s.knowsStops, s.seasonToll === undefined && chosen !== 'none'), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), apexes: flag(s.apexes, DEFAULTS.apexes), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), sawBoost: flag(s.sawBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0, stops: Number.isInteger(s.stops) ? s.stops! : 0, tapped: flag(s.tapped, false), aways: Number.isInteger(s.aways) ? s.aways! : 0
   };
 }
 export const saveSettings = ({ quality, ...s }: Settings): void => write(SETTINGS, JSON.stringify({ ...s, graphics: quality }));

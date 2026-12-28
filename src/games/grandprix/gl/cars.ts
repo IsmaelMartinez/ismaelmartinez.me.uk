@@ -1,15 +1,14 @@
 /** The field: one modelled car dressed sixteen ways, leaning, steering and spinning its wheels. */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Assets, CarPart } from './assets';
 import type { Surfaces } from './materials';
 import { drained, painted, sent } from './slim';
-import { paintLivery } from './livery';
+import { liveries } from './livery';
 import { mirrorGlass, mirrorUv } from './mirror';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
-import { coverOff } from './cover';
-import { crumpled, hung, NOSE, TAIL, type P3, type State } from '../change';
+import { coverOff, cut } from './cover';
+import { crumpled, hung, NOSE, STUB, TAIL, type P3, type State } from '../change';
 import { groundY, locate, sampleAt, type Place, type Surface, type Track } from '../track';
 import { WHEELS, wingState, type Part } from '../damage';
 import { pitSide } from '../pits';
@@ -47,7 +46,7 @@ function spent(g: THREE.BufferGeometry | null | undefined): void {
  */
 export function withProxy(g: THREE.BufferGeometry, light: THREE.BufferGeometry): THREE.BufferGeometry {
   const small = clustered(light, TINY);
-  const both = mergeGeometries([g, small])!;
+  const both = joined([g, small]);
   both.userData.real = g.index!.count;
   both.setDrawRange(0, g.index!.count);
   spent(g);
@@ -55,41 +54,82 @@ export function withProxy(g: THREE.BufferGeometry, light: THREE.BufferGeometry):
   return both;
 }
 
+/** An attribute as the numbers it reads from, however it is kept. */
+const laidOut = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): { array: THREE.TypedArray; step: number; from: number } =>
+  a instanceof THREE.InterleavedBufferAttribute ? { array: a.data.array, step: a.data.stride, from: a.offset } : { array: a.array, step: a.itemSize, from: 0 };
+
+type Numbers = { set(from: ArrayLike<number>, at: number): void; [k: number]: number };
+
+/**
+ * Several shapes as one. three.js has its own way of doing this, which makes a list of every corner's number one by one, and
+ * a field has millions of them: here each list is made once and as long as it has to be. All of them have an index, and the
+ * same attributes, kept in the same way.
+ */
+export function joined(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  const count = list.reduce((n, g) => n + g.attributes.position.count, 0);
+  const index = new (count > 65535 ? Uint32Array : Uint16Array)(list.reduce((n, g) => n + g.index!.count, 0));
+  let [at, first] = [0, 0];
+  for (const g of list) {
+    const { array } = g.index!;
+    for (let k = 0; k < array.length; k++) index[at++] = array[k] + first;
+    first += g.attributes.position.count;
+  }
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  const names = Object.keys(list[0].attributes);
+  for (const name of names) {
+    const { itemSize, normalized } = list[0].attributes[name];
+    const kind = laidOut(list[0].attributes[name]).array.constructor as Float32ArrayConstructor;
+    const all = new kind(count * itemSize);
+    let to = 0;
+    for (const g of list) {
+      const a = g.attributes[name];
+      const own = a && laidOut(a);
+      if (!own || a.itemSize !== itemSize || a.normalized !== normalized || own.array.constructor !== kind || Object.keys(g.attributes).length !== names.length) throw new Error(`shapes that cannot be joined: ${name}`);
+      if (own.step === itemSize) (all as Numbers).set(own.array.length === a.count * itemSize ? own.array : own.array.subarray(0, a.count * itemSize), to);
+      else for (let k = 0; k < a.count; k++) for (let q = 0; q < itemSize; q++) all[to + k * itemSize + q] = own.array[k * own.step + own.from + q];
+      to += a.count * itemSize;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(all, itemSize, normalized));
+  }
+  return out;
+}
+
 /** Merges the parts that are not `skip`, with their colours, finishes and makes in the vertices. `soften` lets light back into the baked shade. */
 export function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Color> = {}, soften = 0): THREE.BufferGeometry | null {
-  const list: THREE.BufferGeometry[] = [];
-  for (const { geometry, material } of parts) {
-    if (skip.includes(material)) continue;
+  const list = parts.filter(p => !skip.includes(p.material));
+  if (!list.length) return null;
+  const total = list.reduce((n, p) => n + p.geometry.attributes.position.count, 0);
+  const col = new Float32Array(total * 3);
+  const fin = new Float32Array(total * 2);
+  const make = new Float32Array(total * 3);
+  let at = 0;
+  // What the model has beyond what is worked out here goes across as it is, in a cover of its own and not in a copy.
+  const covers = list.map(({ geometry, material }) => {
     const look = LOOK[material] ?? LOOK.carbon;
-    const g = geometry.clone();
-    const n = g.getAttribute('position').count;
-    const uv = g.getAttribute('uv');
-    const ao = g.getAttribute('color');
-    const col = new Float32Array(n * 3);
-    const fin = new Float32Array(n * 2);
-    const make = new Float32Array(n * 3);
+    const { uv, color: ao, ...rest } = geometry.attributes;
     const c = tint[material];
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < geometry.attributes.position.count; i++, at++) {
       const o = ao && material !== 'mirror' ? ao.getX(i) + (1 - ao.getX(i)) * soften : 1;
-      col[i * 3] = (c ? c.r : look[0]) * o;
-      col[i * 3 + 1] = (c ? c.g : look[1]) * o;
-      col[i * 3 + 2] = (c ? c.b : look[2]) * o;
-      fin[i * 2] = look[3];
-      fin[i * 2 + 1] = look[4];
+      col[at * 3] = (c ? c.r : look[0]) * o;
+      col[at * 3 + 1] = (c ? c.g : look[1]) * o;
+      col[at * 3 + 2] = (c ? c.b : look[2]) * o;
+      fin[at * 2] = look[3];
+      fin[at * 2 + 1] = look[4];
+      make[at * 3] = uv.getX(i);
       // The exporter turned the sheet over.
-      make.set([uv.getX(i), 1 - uv.getY(i), look[5]], i * 3);
+      make[at * 3 + 1] = 1 - uv.getY(i);
+      make[at * 3 + 2] = look[5];
     }
-    // It is a copy of its own.
-    drained(uv.array);
-    if (ao) drained(ao.array);
-    g.deleteAttribute('uv');
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g.setAttribute('aFin', new THREE.BufferAttribute(fin, 2));
-    g.setAttribute('aMake', new THREE.BufferAttribute(make, 3));
-    list.push(g);
-  }
-  const all = list.length ? mergeGeometries(list) : null;
-  list.forEach(spent);
+    const g = new THREE.BufferGeometry();
+    g.setIndex(geometry.index);
+    for (const [name, a] of Object.entries(rest)) g.setAttribute(name, a);
+    return g;
+  });
+  const all = joined(covers);
+  all.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  all.setAttribute('aFin', new THREE.BufferAttribute(fin, 2));
+  all.setAttribute('aMake', new THREE.BufferAttribute(make, 3));
   return all;
 }
 
@@ -263,18 +303,20 @@ function glazed<T extends THREE.Material>(m: T): T {
 }
 
 const LEVEL: [number, number] = [0, 0];
+/** What a car carries where that wing goes: something of one that is gone is always left. */
+const onIt = (health: number): State | 'torn' => (wingState(health) === 'gone' ? 'torn' : wingState(health));
 
 /**
  * Which kind of tyre each wheel is. The car's own condition says so only when it is let go, but the new wheels are on it well
- * before that: whichever the crew has had off comes back as the set that was called for. What a rival has asked for nobody
- * outside the rules knows until it has it; its marking turns as the wheels gather speed, when it is a blur.
+ * before that: whichever the crew has had off comes back as the set that was called for, a rival's as well as the
+ * player's. Its marking turns as the wheels gather speed, when it is a blur.
  */
 export function shod(v: Pick<CarView, 'soft' | 'sets' | 'work' | 'spun'>, c: Pick<Racer, 'health' | 'pit' | 'softs'>, own: boolean): void {
   const is = Boolean(c.health.soft);
   const at = c.pit?.phase;
   if (at === 'in') {
     v.sets.old = is;
-    v.sets.fresh = own && c.softs;
+    v.sets.fresh = own ? c.softs : Boolean(c.pit!.soft);
   }
   for (let w = 0; w < 4; w++) {
     if (at === 'stop') v.soft[w] = v.work?.off[w] ? v.sets.fresh : v.soft[w];
@@ -320,13 +362,15 @@ export interface CarView {
   whole: number;
   hurt: number;
   bent: Partial<Record<'nose' | 'tail', THREE.Group>>;
+  /** The same of what is left of one that was torn off. */
+  torn: Partial<Record<'nose' | 'tail', THREE.Group>>;
   /** Which of its wheels are of the softer kind, and which sets it came in with and goes out with, as they were called for on the way in: what the crew carry. */
   soft: boolean[];
   sets: { old: boolean; fresh: boolean };
   /** How far it is down on each corner that has lost its wheel. */
   sag: number[];
   /** What the pit crew has done to it: how far each end is raised, front and rear, which wheels are off, and what it has of its wings. */
-  work: { lift: [number, number]; off: boolean[]; nose: State; tail: State } | null;
+  work: { lift: [number, number]; off: boolean[]; nose: State | 'torn'; tail: State | 'torn' } | null;
   /** The player's own hands follow the wheel; nobody else's can be seen to. */
   hands: ((steer: number, up?: number) => void) | null;
   skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim' | 'mine'; lod: Lod }[];
@@ -347,8 +391,8 @@ export interface Fleet {
   views: CarView[];
   /** Wheels for the crew to carry. */
   spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; letters: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; of(axle: 'front' | 'rear', soft: boolean): THREE.BufferGeometry } };
-  /** A nose or tail in car k's paint, placed as it is on the car: a new one, or one that has been hit. */
-  piece(name: 'nose' | 'tail', k: number, old?: boolean): THREE.Group;
+  /** A nose or tail in car k's paint, placed as it is on the car: a new one, one that has been hit, or the stub of one. */
+  piece(name: 'nose' | 'tail', k: number, is?: State | 'torn'): THREE.Group;
   /** The cover of the engine, as it lies on the car, cut out of the body of it; and the paint of car k. */
   cover: { shape: THREE.BufferGeometry; paint(k: number): THREE.Material };
   /** What is not on any car yet and may be before the end: wheels at speed, a wing off, a new one. Only to be made ready. */
@@ -387,7 +431,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     } else if (!geo) {
       const names = ['body', ...(whole & 1 ? ['nose'] : []), ...(whole & 2 ? ['tail'] : [])].map(q => (lod ? `${q}_far` : q));
       const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), kind === 'mine' ? ['paint', 'mirror', 'dash'] : ['paint']))).filter(q => q !== undefined && q !== null);
-      geo = mergeGeometries(list)!;
+      geo = joined(list);
       // The paint's are the model's own.
       if (kind !== 'paint') list.forEach(spent);
       geo = lod ? keep(geo) : proxied(geo, bodyOf(kind, whole, 1));
@@ -460,10 +504,12 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     return cast ? cheaply(o) : o;
   };
 
+  // Not this field's own: the next one wears them again.
+  const sheets = liveries(assets, entries.map((e, k) => ({ team: TEAMS[e.team], number: e.driver.number, size: k === player ? detail * 2 : detail })));
   const views = entries.map((e, k): CarView => {
     const mine = k === player;
     const team = TEAMS[e.team];
-    const map = keep(paintLivery(team, e.driver.number, mine ? detail * 2 : detail));
+    const map = sheets[k];
     const dirt: CarView['dirt'] = { body: mine ? (trimMine.userData.dirt.value as THREE.Vector4) : new THREE.Vector4(), wheels: Array.from({ length: mine ? 4 : 2 }, () => new THREE.Vector4()) };
     dirt.body.set(0, 0, 0, 0);
     const paint = keep(
@@ -578,7 +624,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (body.visible) THREE.Object3D.prototype.updateMatrixWorld.call(body, force);
     };
     group.add(root);
-    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0], sag: [0, 0, 0, 0], soft: [false, false, false, false], sets: { old: false, fresh: false } };
+    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, torn: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0], sag: [0, 0, 0, 0], soft: [false, false, false, false], sets: { old: false, fresh: false } };
   });
 
   /** What every car has alike, in one draw for the field. */
@@ -728,6 +774,14 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   };
   const cover = keep(coverOff(paintOf('body')!));
   const hit = { nose: [crushed('nose', paintOf('nose')), crushed('nose', trimOf('nose'))], tail: [crushed('tail', paintOf('tail')), crushed('tail', trimOf('tail'))] };
+  /** What stays on the car of either, cut along the numbers the crew take hold of it by. */
+  const stub = (name: 'nose' | 'tail'): (THREE.BufferGeometry | null)[] => {
+    const mid = name === 'nose' ? NOSE : TAIL;
+    const side = pitSide(t);
+    const planes = STUB[name].cuts.map(([[x, y, z], d]) => [[x, y, z * side], d + x * mid[0] + y * mid[1] + z * side * mid[2]] as const);
+    return hit[name].map(g => g && keep(cut(g, planes.map(([n, d]) => [[...n] as P3, d]))));
+  };
+  const left = { nose: stub('nose'), tail: stub('tail') };
   const tumble = (dt: number): void => {
     for (let k = loose.length - 1; k >= 0; k--) {
       const p = loose[k];
@@ -801,9 +855,9 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const NECK = new THREE.Vector3(-0.11, 0.62, 0);
   return {
     group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, of: markOf, look: keep(sidewallInk(mats, letters, rain, { value: 0 })) } },
-    piece(name, k, old = false) {
+    piece(name, k, is = 'fine') {
       const g = new THREE.Group();
-      const [p, q] = old ? hit[name] : [paintOf(name), trimOf(name)];
+      const [p, q] = is === 'torn' ? left[name] : is === 'bent' ? hit[name] : [paintOf(name), trimOf(name)];
       if (p) g.add(mesh(p, views[k].skins[0].mesh.material as THREE.Material));
       if (q) g.add(mesh(q, trimMat));
       return g;
@@ -815,7 +869,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       // Every distance at once: a car that loses a wing changes all of its bodies in the same frame.
       const skins = [...own, ...rival];
       return [
-        mesh(wheels.frontFast, trimMat), mesh(wheels.rearFast, trimMat), ...Object.values(softGeo).map(g => mesh(g, this.spares.letters.look, false)), ...[false, true].flatMap(old => [this.piece('nose', player, old), this.piece('tail', player, old)]),
+        mesh(wheels.frontFast, trimMat), mesh(wheels.rearFast, trimMat), ...Object.values(softGeo).map(g => mesh(g, this.spares.letters.look, false)), ...(['fine', 'bent', 'torn'] as const).flatMap(is => [this.piece('nose', player, is), this.piece('tail', player, is)]),
         // With one wing gone or bent, and with both.
         ...[0, 1, 2].flatMap(whole => skins.map(q => mesh(bodyOf(q.kind, whole, q.lod), q.mesh.material as THREE.Material)))
       ];
@@ -827,17 +881,19 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         const v = views[k];
         const has = c.health.parts;
         const work = v.work;
-        const nose = work?.nose ?? wingState(has.frontWing);
-        const tail = work?.tail ?? wingState(has.rearWing);
-        const whole = Number(nose !== 'gone') + 2 * Number(tail !== 'gone');
-        const hurt = Number(nose === 'bent') + 2 * Number(tail === 'bent');
+        const nose = work?.nose ?? onIt(has.frontWing);
+        const tail = work?.tail ?? onIt(has.rearWing);
+        const whole = Number(nose === 'fine' || nose === 'bent') + 2 * Number(tail === 'fine' || tail === 'bent');
+        const hurt = Number(nose === 'bent') + 2 * Number(tail === 'bent') + 4 * Number(nose === 'torn') + 8 * Number(tail === 'torn');
         if (whole !== v.whole || hurt !== v.hurt) {
           v.whole = whole;
           v.hurt = hurt;
           for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, q.lod ? whole : whole & ~hurt, q.lod);
           for (const [name, bit] of [['nose', 1], ['tail', 2]] as const) {
-            if (hurt & bit && !v.bent[name]) v.near.add((v.bent[name] = this.piece(name, k, true)));
-            if (v.bent[name]) v.bent[name].visible = Boolean(hurt & bit);
+            for (const [list, is, on] of [[v.bent, 'bent', hurt & bit], [v.torn, 'torn', hurt & (bit * 4)]] as const) {
+              if (on && !list[name]) v.near.add((list[name] = this.piece(name, k, is)));
+              if (list[name]) list[name].visible = Boolean(on);
+            }
           }
         }
         // A locked wheel stands still over the road and a spinning one runs ahead of it.
@@ -962,43 +1018,73 @@ const TINY = 0.06;
  */
 export function clustered(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
   const { position, normal, uv, color } = g.attributes;
-  const first = new Map<string, number>();
-  const to = new Uint32Array(position.count);
-  const kept: number[] = [];
-  for (let k = 0; k < position.count; k++) {
-    const key = [
-      ...[position.getX(k), position.getY(k), position.getZ(k)].map(v => Math.round(v / cell)),
-      ...[normal.getX(k), normal.getY(k), normal.getZ(k)].map(v => Math.round(v * 1.2)),
-      uv ? `${Math.round(uv.getX(k) * 24)} ${Math.round(uv.getY(k) * 24)}` : '', ...(color ? [color.getX(k), color.getY(k), color.getZ(k)].map(v => Math.round(Math.sqrt(v) * 4)) : [])
-    ].join();
-    let own = first.get(key);
-    if (own === undefined) {
-      own = kept.length;
-      first.set(key, own);
-      kept.push(k);
+  const n = position.count;
+  /** What tells one point from another, in whole numbers: its cell, the way it faces, and its paint and shade where it has any. */
+  const TELLS = 11;
+  const tells = new Int32Array(n * TELLS);
+  // A table of its own, for there are half a million of them, and a key and an entry for each was forty megabytes a circuit.
+  const slots = new Int32Array(2 ** Math.ceil(Math.log2(Math.max(4, n * 2)))).fill(-1);
+  const to = new Uint32Array(n);
+  const kept = new Uint32Array(n);
+  let points = 0;
+  for (let k = 0; k < n; k++) {
+    const o = points * TELLS;
+    tells[o] = Math.round(position.getX(k) / cell);
+    tells[o + 1] = Math.round(position.getY(k) / cell);
+    tells[o + 2] = Math.round(position.getZ(k) / cell);
+    tells[o + 3] = Math.round(normal.getX(k) * 1.2);
+    tells[o + 4] = Math.round(normal.getY(k) * 1.2);
+    tells[o + 5] = Math.round(normal.getZ(k) * 1.2);
+    if (uv) {
+      tells[o + 6] = Math.round(uv.getX(k) * 24);
+      tells[o + 7] = Math.round(uv.getY(k) * 24);
     }
-    to[k] = own;
+    if (color) {
+      tells[o + 8] = Math.round(Math.sqrt(color.getX(k)) * 4);
+      tells[o + 9] = Math.round(Math.sqrt(color.getY(k)) * 4);
+      tells[o + 10] = Math.round(Math.sqrt(color.getZ(k)) * 4);
+    }
+    let h = 0;
+    for (let q = 0; q < TELLS; q++) h = Math.imul(h ^ tells[o + q], 0x9e3779b1) ^ (h >>> 15);
+    let s = (h ^ (h >>> 13)) & (slots.length - 1);
+    for (; slots[s] >= 0; s = (s + 1) & (slots.length - 1)) {
+      const p = slots[s] * TELLS;
+      let q = 0;
+      while (q < TELLS && tells[p + q] === tells[o + q]) q++;
+      if (q === TELLS) break;
+    }
+    if (slots[s] < 0) {
+      slots[s] = points;
+      kept[points++] = k;
+    }
+    to[k] = slots[s];
   }
-  const spot = new THREE.Vector3();
-  const where = (k: number): string => spot.fromBufferAttribute(position, k).divideScalar(cell).round().toArray().join();
-  const cells = kept.map(where);
-  const index: number[] = [];
+  /** Whether two of the kept ones are in one cell. */
+  const near = (a: number, b: number): boolean => tells[a * TELLS] === tells[b * TELLS] && tells[a * TELLS + 1] === tells[b * TELLS + 1] && tells[a * TELLS + 2] === tells[b * TELLS + 2];
   const count = g.index ? g.index.count : position.count;
+  const index = new (points > 65535 ? Uint32Array : Uint16Array)(count);
+  let used = 0;
   for (let i = 0; i < count; i += 3) {
-    const [a, b, c] = [0, 1, 2].map(q => to[g.index ? g.index.getX(i + q) : i + q]);
-    if (cells[a] !== cells[b] && cells[b] !== cells[c] && cells[a] !== cells[c]) index.push(a, b, c);
+    const a = to[g.index ? g.index.getX(i) : i];
+    const b = to[g.index ? g.index.getX(i + 1) : i + 1];
+    const c = to[g.index ? g.index.getX(i + 2) : i + 2];
+    if (!near(a, b) && !near(b, c) && !near(a, c)) {
+      index[used++] = a;
+      index[used++] = b;
+      index[used++] = c;
+    }
   }
   const out = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes)) {
     // As they were kept, whatever that is, so that the two can be joined.
-    const own = a instanceof THREE.InterleavedBufferAttribute ? { array: a.data.array, step: a.data.stride, from: a.offset } : { array: a.array, step: a.itemSize, from: 0 };
-    const list = new (own.array.constructor as Float32ArrayConstructor)(kept.length * a.itemSize);
-    kept.forEach((k, at) => {
-      for (let q = 0; q < a.itemSize; q++) list[at * a.itemSize + q] = own.array[k * own.step + own.from + q];
-    });
+    const own = laidOut(a);
+    const list = new (own.array.constructor as Float32ArrayConstructor)(points * a.itemSize);
+    for (let at = 0; at < points; at++) for (let q = 0; q < a.itemSize; q++) list[at * a.itemSize + q] = own.array[kept[at] * own.step + own.from + q];
     out.setAttribute(name, new THREE.BufferAttribute(list, a.itemSize, a.normalized));
   }
-  out.setIndex(index);
+  // Most of them are gone, so this copy is the small one.
+  out.setIndex(new THREE.BufferAttribute(index.slice(0, used), 1));
+  for (const a of [index, tells, slots, to, kept]) drained(a);
   return out;
 }
 

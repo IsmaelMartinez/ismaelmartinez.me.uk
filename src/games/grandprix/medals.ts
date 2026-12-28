@@ -3,6 +3,7 @@ import { speedProfile, profileTime } from './car';
 import { specFor } from './race';
 import type { Track } from './track';
 import type { CircuitId } from './circuits';
+import { TEAMS, type TeamId } from './teams';
 
 export type Medal = 'gold' | 'silver' | 'bronze';
 /** In the rain every bend is caught rather than taken, so the gaps are that much wider. */
@@ -39,6 +40,15 @@ export const PERFECT_HELPED: Times = {
   silverstone: [22.42, 24.69], hockenheim: [20.84, 22.23], hungaroring: [21.94, 24.53], spa: [19.55, 20.76],
   monza: [24.27, 26.45], estoril: [23.71, 25.89], suzuka: [24.11, 26.9], adelaide: [20.69, 21.78]
 };
+/** Seconds of the same go from the slip road to the line where the limit begins: by hand and helped in the dry, and by hand and helped in the rain. */
+const WAY: Record<CircuitId, readonly [number, number, number, number]> = {
+  kyalami: [2.32, 2.33, 2.69, 2.73], mexico: [4.25, 4.44, 6.68, 6.78], interlagos: [3.58, 3.84, 5.49, 5.58], montmelo: [8.29, 8.64, 11.14, 11.33],
+  imola: [2.12, 2.12, 2.50, 2.53], monaco: [2.69, 2.70, 4.83, 4.89], montreal: [2.33, 2.35, 2.75, 2.79], magnycours: [2.13, 2.14, 2.45, 2.48],
+  silverstone: [3.83, 4.03, 5.53, 5.63], hockenheim: [2.23, 2.23, 2.88, 2.93], hungaroring: [2.38, 2.38, 3.98, 4.04], spa: [2.26, 2.27, 2.71, 2.76],
+  monza: [3.61, 3.89, 5.01, 5.11], estoril: [3.60, 3.89, 4.98, 5.08], suzuka: [3.79, 4.06, 5.89, 5.99], adelaide: [2.32, 2.33, 2.66, 2.69]
+};
+/** Seconds a visit lost on its way to that line, for having come too slowly. */
+export const wayLost = (id: CircuitId, wet: boolean, helped: boolean, way: number): number => Math.max(0, way - WAY[id][Number(wet) * 2 + Number(helped)]);
 export const perfectVisit = (id: CircuitId, wet: boolean, helped = false): number => (helped ? PERFECT_HELPED : PERFECT)[id][Number(wet)];
 /**
  * Seconds over that for each medal, by hand and with the help on, where there is less to lose. Whoever presses a quarter of a
@@ -46,3 +56,8 @@ export const perfectVisit = (id: CircuitId, wet: boolean, helped = false): numbe
  */
 const OVER: readonly [Medal, number, number][] = [['gold', 0.2, 0.12], ['silver', 0.5, 0.4], ['bronze', 1.2, 1]];
 export const drillTimes = (id: CircuitId, wet: boolean, helped = false): Record<Medal, number> => Object.fromEntries(OVER.map(([m, o, h]) => [m, perfectVisit(id, wet, helped) + (helped ? h : o)])) as Record<Medal, number>;
+/** The same in a race, in whatever car it is: by hand and in the dry the slowest of them loses three tenths to the one the practice is driven in, down the slip road and out of the box. */
+export function raceTimes(id: CircuitId, wet: boolean, helped: boolean, team: TeamId): Record<Medal, number> {
+  const lent = wet || helped ? 0 : Math.max(0, TEAMS[TRIAL_TEAM].power - TEAMS[team].power) * 5;
+  return Object.fromEntries(Object.entries(drillTimes(id, wet, helped)).map(([m, t]) => [m, t + lent])) as Record<Medal, number>;
+}

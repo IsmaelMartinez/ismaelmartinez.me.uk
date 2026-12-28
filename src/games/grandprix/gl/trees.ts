@@ -56,6 +56,33 @@ interface Model {
   span: number;
 }
 
+/** A list of numbers that grows in memory of its own: an ordinary one leaves as much behind it again every time it does. */
+class List<T extends Float32Array | Int8Array | Uint8Array | Uint32Array> {
+  length = 0;
+  private held: T;
+  constructor(readonly Kind: new (n: number) => T) {
+    this.held = new Kind(4096);
+  }
+  add(a: number, b: number, c?: number, d?: number): void {
+    if (this.length + 4 > this.held.length) {
+      const more = new this.Kind(this.held.length * 2);
+      more.set(this.held);
+      drained(this.held);
+      this.held = more;
+    }
+    this.held[this.length++] = a;
+    this.held[this.length++] = b;
+    if (c !== undefined) this.held[this.length++] = c;
+    if (d !== undefined) this.held[this.length++] = d;
+  }
+  /** All of them, and the list is done with. */
+  all(): T {
+    const out = this.held.slice(0, this.length) as T;
+    drained(this.held);
+    return out;
+  }
+}
+
 function model(kit: TreeKit, name: Growth, which: number): Model {
   const spec = kit.trees[name];
   const W = kit.data[`${name}${which}w`];
@@ -64,13 +91,13 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
   const T = kit.data[`${name}${which}t`];
   const rings = W.length / 5;
   const cards = P.length / 4;
-  const pos: number[] = [];
-  const along: number[] = [];
-  const up: number[] = [];
-  const out: number[] = [];
-  const uv: number[] = [];
-  const meta: number[] = [];
-  const index: number[] = [];
+  const pos = new List(Float32Array);
+  const along = new List(Int8Array);
+  const up = new List(Int8Array);
+  const out = new List(Int8Array);
+  const uv = new List(Float32Array);
+  const meta = new List(Uint8Array);
+  const index = new List(Uint32Array);
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const d = new THREE.Vector3();
@@ -120,16 +147,16 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
           const z = u.z * Math.cos(t) + v.z * Math.sin(t);
           // Roots, where the trunk meets the ground.
           const flare = q === 0 && !e ? 1 + 0.28 * Math.sin(t * 5 + which) : 1;
-          pos.push(p.x + x * r0 * flare, p.y + y * r0, p.z + z * r0 * flare);
-          along.push(d.x * 127, d.y * 127, d.z * 127, 0);
-          up.push(x * 127, y * 127, z * 127, 0);
-          out.push(x * 127, y * 127, z * 127, 0);
-          uv.push((k / S) * round, (e ? run[r] : run[q]) * 0.55);
+          pos.add(p.x + x * r0 * flare, p.y + y * r0, p.z + z * r0 * flare);
+          along.add(d.x * 127, d.y * 127, d.z * 127, 0);
+          up.add(x * 127, y * 127, z * 127, 0);
+          out.add(x * 127, y * 127, z * 127, 0);
+          uv.add((k / S) * round, (e ? run[r] : run[q]) * 0.55);
           // In the shade of its own leaves, up in the crown.
-          meta.push(spec.bark, clamp((p.y - low) / 2.5 + 0.5, 0, 1) * 120, 255, light ? 1 : 0);
+          meta.add(spec.bark, clamp((p.y - low) / 2.5 + 0.5, 0, 1) * 120, 255, light ? 1 : 0);
         }
       }
-      for (let k = 0; k < S; k++) index.push(first + k, first + S + 1 + k, first + k + 1, first + k + 1, first + S + 1 + k, first + S + 2 + k);
+      for (let k = 0; k < S; k++) { index.add(first + k, first + S + 1 + k, first + k + 1); index.add(first + k + 1, first + S + 1 + k, first + S + 2 + k); }
     }
   };
   const leaves = (light: boolean): void => {
@@ -164,20 +191,20 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
           const vee = Math.abs(s) * (palm ? 0.5 : -cup) * size;
           b.copy(a).addScaledVector(d, t * size).addScaledVector(v, s * size).addScaledVector(u, vee);
           b.y += fall;
-          pos.push(b.x, b.y, b.z);
-          along.push(d.x * 127, d.y * 127, d.z * 127, 0);
+          pos.add(b.x, b.y, b.z);
+          along.add(d.x * 127, d.y * 127, d.z * 127, 0);
           const roll_ = palm ? 0 : cup * Math.sign(s);
           const e = Math.hypot(1, roll_);
-          up.push(((u.x + v.x * roll_) / e) * 127, ((u.y + v.y * roll_) / e) * 127, ((u.z + v.z * roll_) / e) * 127, 0);
+          up.add(((u.x + v.x * roll_) / e) * 127, ((u.y + v.y * roll_) / e) * 127, ((u.z + v.z * roll_) / e) * 127, 0);
           const far = Math.hypot(b.x, (b.y - heart) * 0.8, b.z) || 1;
-          out.push((b.x / far) * 127, (((b.y - heart) * 0.8) / far) * 127, (b.z / far) * 127, 0);
-          uv.push(s + 0.5, t);
-          meta.push(T[c * 2], T[c * 2 + 1], 0, light ? 1 : 0);
+          out.add((b.x / far) * 127, (((b.y - heart) * 0.8) / far) * 127, (b.z / far) * 127, 0);
+          uv.add(s + 0.5, t);
+          meta.add(T[c * 2], T[c * 2 + 1], 0, light ? 1 : 0);
           wide = Math.max(wide, Math.hypot(b.x, b.z));
           high = Math.max(high, b.y);
         }
       }
-      for (let k = 0; k < rows; k++) for (let h = 0; h < w - 1; h++) index.push(first + k * w + h, first + k * w + h + 1, first + (k + 1) * w + h, first + (k + 1) * w + h, first + k * w + h + 1, first + (k + 1) * w + h + 1);
+      for (let k = 0; k < rows; k++) for (let h = 0; h < w - 1; h++) { index.add(first + k * w + h, first + k * w + h + 1, first + (k + 1) * w + h); index.add(first + (k + 1) * w + h, first + k * w + h + 1, first + (k + 1) * w + h + 1); }
     }
   };
   wood(false);
@@ -188,13 +215,13 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
   wood(true);
   leaves(true);
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(out), 4, true));
-  g.setAttribute('aAlong', new THREE.BufferAttribute(new Int8Array(along), 4, true));
-  g.setAttribute('aUp', new THREE.BufferAttribute(new Int8Array(up), 4, true));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('aMeta', new THREE.BufferAttribute(new Uint8Array(meta), 4, false));
-  g.setIndex(index);
+  g.setAttribute('position', new THREE.BufferAttribute(pos.all(), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(out.all(), 4, true));
+  g.setAttribute('aAlong', new THREE.BufferAttribute(along.all(), 4, true));
+  g.setAttribute('aUp', new THREE.BufferAttribute(up.all(), 4, true));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv.all(), 2));
+  g.setAttribute('aMeta', new THREE.BufferAttribute(meta.all(), 4, false));
+  g.setIndex(new THREE.BufferAttribute(pos.length / 3 > 65535 ? index.all() : Uint16Array.from(index.all()), 1));
   g.setDrawRange(0, light);
   return { geometry: g, light, span };
 }
@@ -202,7 +229,9 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
 const VIEWS = 8;
 
 /** Reads a spray or a piece of bark: what the photographs and the trees themselves are both made of. */
-const SAMPLE = /* glsl */ `
+/** Without samples to smooth its edges a leaf is there or not, pixel by pixel, and a wood sparkles as it goes by: a softer picture of it holds still. */
+const SOFTER = 1;
+const sample = (samples: number): string => /* glsl */ `
   uniform sampler2D sprays; uniform sampler2D spraysN; uniform sampler2D barks;
   varying vec2 vUvT; varying vec3 vAlong; varying vec3 vUp; varying vec3 vOut; varying vec3 vMeta;
   // The colour, its cover, and the way it faces in the tree's own space.
@@ -216,8 +245,8 @@ const SAMPLE = /* glsl */ `
     }
     float tile = floor(vMeta.x + 0.5);
     vec2 at = vec2((mod(tile, 5.0) + clamp(vUvT.x, 0.004, 0.996)) * 0.2, 0.75 - floor(tile / 5.0) * 0.25 + clamp(vUvT.y, 0.004, 0.996) * 0.25);
-    vec4 c = texture2D(sprays, at);
-    vec3 m = texture2D(spraysN, at).rgb * 2.0 - 1.0;
+    vec4 c = texture2D(sprays, at${samples ? '' : `, ${SOFTER.toFixed(1)}`});
+    vec3 m = texture2D(spraysN, at${samples ? '' : `, ${SOFTER.toFixed(1)}`}).rgb * 2.0 - 1.0;
     vec3 al = normalize(vAlong), up = normalize(vUp);
     n = normalize(cross(al, up) * m.x + al * m.y + up * max(m.z, 0.15));
     return c;
@@ -324,7 +353,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         void main() { vUvT = uv; vAlong = aAlong.xyz; vUp = aUp.xyz; vOut = normal; vMeta = vec3(aMeta.x, aMeta.y / 255.0, aMeta.z / 255.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
         layout(location = 0) out vec4 oColor; layout(location = 1) out vec4 oNormal;
-        ${SAMPLE.replaceAll('varying', 'in').replaceAll('texture2D', 'texture')}
+        ${sample(4).replaceAll('varying', 'in').replaceAll('texture2D', 'texture')}
         void main() {
           vec3 n; vec4 c = leafAt(n);
           if (c.a < 0.45) discard;
@@ -437,6 +466,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
     float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));`;
   const TONE = 'vTone = vec3(0.84 + 0.38 * aKind.z, 0.88 + 0.22 * aKind.z, 0.80 + 0.3 * fract(aKind.z * 7.0));';
   const damp = wet ? 0.86 : 1;
+  const soft = q.samples ? '' : ` * ${(2 ** SOFTER).toFixed(3)}`;
 
   // ---- close to ------------------------------------------------------------------
   const nearVertex = (s: THREE.WebGLProgramParametersWithUniforms): void => {
@@ -463,7 +493,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
   const leafMaterial = surfaces.dress(new THREE.MeshStandardMaterial({ name: 'trees', alphaTest: 0.42, alphaToCoverage: true, roughness: 0.72, side: THREE.DoubleSide }), s => {
     nearVertex(s);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vTone; varying vec2 vFade; ${SAMPLE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vTone; varying vec2 vFade; ${sample(q.samples)}`)
       .replace('#include <map_fragment>', /* glsl */ `
         ${FADE}
         float woody = step(0.5, vMeta.z), deep = vMeta.y;
@@ -530,7 +560,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         ${FADE}
         vec2 cell = vec2(${(1 / VIEWS).toFixed(5)}, ${(1 / Math.max(1, rows)).toFixed(6)});
         vec2 q = clamp(vQ, 0.006, 0.994);
-        vec2 gx = clamp(dFdx(vQ), -0.12, 0.12) * cell, gy = clamp(dFdy(vQ), -0.12, 0.12) * cell;
+        vec2 gx = clamp(dFdx(vQ), -0.12, 0.12) * cell${soft}, gy = clamp(dFdy(vQ), -0.12, 0.12) * cell${soft};
         vec2 s1 = (vec2(vPick.x, vHigh) + q) * cell, s2 = (vec2(vPick.y, vHigh) + q) * cell;
         vec4 c1 = textureGrad(shots, s1, gx, gy), c2 = textureGrad(shots, s2, gx, gy);
         vec4 n1 = textureGrad(shotsN, s1, gx, gy), n2 = textureGrad(shotsN, s2, gx, gy);

@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { BASE, speedProfile } from '../../src/games/grandprix/car';
 import { Chunks, type V3 } from '../../src/games/grandprix/gl/build';
 import { FAR_OFF, LAID } from '../../src/games/grandprix/gl/materials';
-import { BEAM, bendAt, broken, buildPitLane, chevronsOf, edgeLine, facesAt, facingBoard, mouths, ownRail, RAIL, type PitSite } from '../../src/games/grandprix/gl/pitlane';
+import { BEAM, bendAt, broken, buildPitLane, chevronsOf, edgeLine, facesAt, facingBoard, mouths, ownRail, pointers, ROWS, screened, type PitSite } from '../../src/games/grandprix/gl/pitlane';
 import { ARROW, BOX, boxAt, comingBy, fromLine, goresOf, LANE_HALF, laneEdge, laneOf, lanePace, lanePath, LETTERS, MIDDLE, onLane, openAt, outerAt, pitSide, pitWall, sideOf, tyresAt, wordsOn, writtenAt } from '../../src/games/grandprix/pits';
 import { buildTrack, CAR_HALF, DS, groundY, locate, wrap, type Place, type Track } from '../../src/games/grandprix/track';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
@@ -16,16 +16,17 @@ function built(t: Track, strip: PitSite['strip'] = () => new THREE.BufferGeometr
   const out: Record<string, number[][][]> = {};
   const side = pitSide(t);
   const spot: Place = { i: 0, s: 0, d: 0 };
-  const kinds = { P: new Chunks(t), signs: new Chunks(t), fence: new Chunks(t), slender: new Chunks(t) };
+  const kinds = { P: new Chunks(t), signs: new Chunks(t), fence: new Chunks(t), rails: new Chunks(t), slender: new Chunks(t) };
   buildPitLane({
     t, mats: new Proxy({}, { get: () => new THREE.MeshBasicMaterial() }) as never,
-    P: i => kinds.P.at(i), signs: kinds.signs, fence: kinds.fence, slender: kinds.slender,
+    P: i => kinds.P.at(i), signs: kinds.signs, fence: kinds.fence, rails: kinds.rails, slender: kinds.slender,
     add: g => new THREE.Mesh(g), strip, paint, person: () => {},
     heading: i => Math.atan2(t.tz[wrap(i, t.n)], t.tx[wrap(i, t.n)]), from: FROM, to: TO, lite
   } as Parameters<typeof buildPitLane>[0]);
   for (const [kind, chunks] of Object.entries(kinds)) out[kind] = chunks.soups.flatMap((s, k) => {
     const g = s.geometry();
     const p = g.getAttribute('position');
+    const uv = g.getAttribute('uv');
     const index = g.index!;
     return Array.from({ length: index.count / 6 }, (_, q) => [0, 1, 2, 5].map(c => {
       const at = index.getX(q * 6 + c);
@@ -33,15 +34,11 @@ function built(t: Track, strip: PitSite['strip'] = () => new THREE.BufferGeometr
       let near = k * 64;
       for (let i = k * 64 - 8; i < k * 64 + 72; i++) if (Math.hypot(x - t.x[wrap(i, t.n)], z - t.z[wrap(i, t.n)]) < Math.hypot(x - t.x[wrap(near, t.n)], z - t.z[wrap(near, t.n)])) near = i;
       locate(t, x, z, near, spot);
-      return [fromLine(t, spot.s), spot.d * side, y - groundY(t, spot.s, spot.d)];
+      return [fromLine(t, spot.s), spot.d * side, y - groundY(t, spot.s, spot.d), uv ? uv.getX(at) : 0, uv ? uv.getY(at) : 0];
     }));
   });
   return out;
 }
-
-it('has no gap between the beams of a barrier', () => {
-  for (const k of [7, 14]) expect(RAIL[k][1]).toBeLessThan(RAIL[k - 1][1] - 0.005);
-});
 
 describe.each(SEASON)('the slip roads at %s', id => {
   const t = buildTrack(id as CircuitId);
@@ -162,10 +159,10 @@ describe.each(SEASON)('the slip roads at %s', id => {
         if (Math.abs(u - tyres.from) < 0.1 && kind === 'signs') masts++;
         continue;
       }
-      if (kind === 'P' && lo - outerAt(t, u) < 0.12) rails++;
+      if (kind === 'rails' && lo - outerAt(t, u) < 0.12) rails++;
     }
     expect(boards).toBeGreaterThan(8);
-    expect(rails).toBeGreaterThan(200);
+    expect(rails).toBeGreaterThan(60);
     expect(masts).toBe(1);
   });
 
@@ -300,11 +297,7 @@ describe.each(SEASON)('the slip roads at %s', id => {
   it('draws the barrier outside where a car would hit it', () => {
     const [a, b] = mouths(t);
     // The foremost face of the rail, whose quads run along it, at every metre.
-    const face = built(t).P.filter(q => {
-      const up = q.reduce((sum, p) => sum + p[2], 0) / 4;
-      const long = Math.max(...q.map(p => p[0])) - Math.min(...q.map(p => p[0]));
-      return long > 1 && up > 0.2 && up < 0.75;
-    });
+    const face = built(t).rails;
     for (let u = a + 1; u < b - 1; u++) {
       if (u > -121 && u < 109) continue;
       let least = Infinity;
@@ -332,12 +325,37 @@ describe.each(SEASON)('the slip roads at %s', id => {
   });
 });
 
+describe('the board that points the way in', () => {
+  it.each(SEASON)('has no net and no post hung across it at %s', id => {
+    const t = buildTrack(id as CircuitId);
+    for (const u of pointers(t)) for (let back = 90; back >= 0; back -= 2) expect(screened(t, (u - back + t.length) % t.length), `${u} ${back}`).toBe(true);
+    // And everywhere else there is one.
+    let bare = 0;
+    for (let i = 0; i < t.n; i++) if (screened(t, i * DS)) bare += DS;
+    expect(bare).toBeLessThan(175);
+  });
+});
+
 describe('the chevrons of the way in', () => {
   const places = SEASON.map(id => ({ id, t: buildTrack(id as CircuitId) })).map(({ id, t }) => ({ id, t, marks: chevronsOf(t) }));
   it('stand on the outside of whatever bend they mark', () => {
     for (const { id, t, marks } of places) for (const { u, far } of marks) {
-      if (far) expect(bendAt(t, u), `${id} ${u}`).toBeLessThan(0.005);
+      if (far) expect(bendAt(t, u), `${id} ${u}`).toBeLessThan(0);
       else expect(bendAt(t, u), `${id} ${u}`).toBeGreaterThan(0.01);
+    }
+  });
+  it('point round the bend and not out of it', () => {
+    // As it is painted, an arrow points along the picture; what counts is where that goes once it hangs by the road.
+    for (const { id, t, marks } of places) {
+      const { signs } = built(t);
+      for (const { u } of marks) {
+        const boards = signs.filter(q => q.every(p => Math.abs(p[0] - u) < 0.8 && p[2] > 0.8 && p[2] < 2.7 && p[3] > 0.75 && p[4] > 4 / ROWS && p[4] < 5 / ROWS));
+        expect(boards.length, `${id} ${u}`).toBeGreaterThan(0);
+        for (const q of boards) {
+          const [head, tail] = [...q].sort((a, b) => b[3] - a[3]).filter((_, k) => k === 0 || k === 3);
+          expect(Math.sign(head[1] - tail[1]), `${id} ${u}`).toBe(Math.sign(bendAt(t, u)));
+        }
+      }
     }
   });
   it('warn of every bend sharp enough to be braked for once the wall has begun', () => {

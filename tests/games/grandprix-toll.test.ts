@@ -23,9 +23,9 @@ const press = (text: string): void => [...root().querySelectorAll('button')].fin
 describe('the races with stops in them', () => {
   let last: Session | null = null;
   let flag = false;
-  const open = async (settings: object): Promise<void> => {
+  const open = async (settings: object | null): Promise<void> => {
     localStorage.clear();
-    localStorage.setItem('arcade-gp-settings', JSON.stringify(settings));
+    if (settings) localStorage.setItem('arcade-gp-settings', JSON.stringify(settings));
     const { initGrandPrix } = await import('../../src/games/grandprix/game');
     initGrandPrix(root(), T, s => {
       last = s;
@@ -73,14 +73,48 @@ describe('the races with stops in them', () => {
     expect(await season()).toMatchObject({ mode: 'race', wear: false, damage: false });
   }, 20000);
 
-  it('are not single races, unless asked for', async () => {
-    await open({});
+  const brief = async (settings: object | null): Promise<HTMLElement> => {
+    await open(settings);
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
     await vi.advanceTimersByTimeAsync(200);
+    return root().querySelector<HTMLElement>('.gp-brief')!;
+  };
+  const away = async (): Promise<void> => {
     root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
     await vi.advanceTimersByTimeAsync(1500);
+  };
+
+  it('are single races as well for somebody new, who is told so before going out, once, and where to practise', async () => {
+    const el = await brief(null);
+    expect(el.textContent).toContain('Lap 1 or 2');
+    expect(el.textContent).toContain(T.newStops);
+    expect(el.textContent).toContain(T.drillFirst);
+    press(T.drillFirst);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(root().textContent).toContain(T.drill);
+    root().querySelector<HTMLElement>('.gp-btn.back')!.click();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(root().querySelector('.gp-brief')!.textContent).toContain(T.newStops);
+    // Records there are none of yet take no room from it.
+    expect(root().querySelector('.gp-brief')!.textContent).not.toContain(T.bestFinish);
+    await away();
+    expect(last).toMatchObject({ mode: 'race', wear: true, damage: false });
+    expect(JSON.parse(localStorage.getItem('arcade-gp-settings')!)).toMatchObject({ knowsStops: true, toll: 'tyres' });
+  }, 20000);
+
+  it('are not single races where they have been without them, and nothing is said of stops there until they are asked for', async () => {
+    const el = await brief({ toll: 'none', seasonToll: 'tyres', knowsStops: false });
+    expect(el.textContent).not.toContain(T.pitPlan);
+    expect(el.textContent).not.toContain(T.newStops);
+    press(T.tyreWear);
+    expect(el.textContent).toContain('Lap 1 or 2');
+    expect(el.textContent).toContain(T.newStops);
+    press(T.tyreWear);
+    press(T.tyreWear);
+    expect(el.textContent).not.toContain(T.pitPlan);
+    await away();
     expect(last).toMatchObject({ mode: 'race', wear: false });
   }, 20000);
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
-import { merge, shod, sidewall, withProxy, type CarView } from '../../src/games/grandprix/gl/cars';
+import { joined, merge, shod, sidewall, withProxy, type CarView } from '../../src/games/grandprix/gl/cars';
 
 /** A car as the marking of its wheels sees it: new, on the harder tyres, and standing still. */
 const fresh = () => ({
@@ -101,22 +102,37 @@ describe('a shape made out of others', () => {
     expect(arrays(both).every(a => a.byteLength > 0)).toBe(true);
     expect(both.index!.count).toBeGreaterThan(both.userData.real);
   });
-  it('leaves the asset it was made of whole, and drops the copies on the way', () => {
+  it('leaves the asset it was made of whole, and makes no copy of it on the way', () => {
     const parts = [{ geometry: box(), material: 'carbon' }, { geometry: box(), material: 'white' }];
     const before = parts.map(p => arrays(p.geometry).map(a => a.byteLength));
-    const copies: THREE.BufferGeometry[] = [];
     for (const { geometry } of parts) {
-      const clone = geometry.clone.bind(geometry);
       geometry.clone = () => {
-        const c = clone();
-        copies.push(c);
-        return c;
+        throw new Error('a copy');
       };
     }
     const one = merge(parts, [])!;
     expect(parts.map(p => arrays(p.geometry).map(a => a.byteLength))).toEqual(before);
-    expect(copies).toHaveLength(2);
-    for (const c of copies) expect(arrays(c).every(a => a.byteLength === 0)).toBe(true);
+    const mine = arrays(one).map(a => a.buffer);
+    expect(parts.some(p => arrays(p.geometry).some(a => mine.includes(a.buffer)))).toBe(false);
     expect(one.getAttribute('position').count).toBe(parts.reduce((n, p) => n + p.geometry.getAttribute('position').count, 0));
+  });
+  it('is joined as three.js would join it, only without its lists', () => {
+    const small = box();
+    const n = small.getAttribute('position').count;
+    // One of them kept as whole numbers side by side with others, as a file has them.
+    const lot = new THREE.InterleavedBuffer(new Float32Array(n * 5).map((_, k) => k), 5);
+    const [a, b] = [small, new THREE.SphereGeometry(1, 300, 230)];
+    a.deleteAttribute('color');
+    a.setAttribute('uv', new THREE.InterleavedBufferAttribute(lot, 2, 3));
+    for (const list of [[a], [a, b, a]]) {
+      const [mine, theirs] = [joined(list), mergeGeometries(list)!];
+      expect(Object.keys(mine.attributes)).toEqual(Object.keys(theirs.attributes));
+      for (const [q, r] of [[mine.index!, theirs.index!], ...Object.keys(mine.attributes).map(k => [mine.attributes[k], theirs.attributes[k]])]) {
+        expect([q.itemSize, q.normalized, q.count, q.array.constructor]).toEqual([r.itemSize, r.normalized, r.count, r.array.constructor]);
+        expect(q.array.every((v, k) => v === r.array[k])).toBe(true);
+      }
+    }
+    expect(joined([b]).index!.array).toBeInstanceOf(Uint32Array);
+    expect(() => joined([a, box()])).toThrow('cannot be joined');
   });
 });

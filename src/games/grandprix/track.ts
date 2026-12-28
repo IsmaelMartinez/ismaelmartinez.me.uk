@@ -231,12 +231,31 @@ export function buildTrack(id: CircuitId, wet = false): Track {
       for (let b = d0; b <= d1; b++) {
         const list = cells.get(keyOf(a, b));
         if (!list) continue;
-        for (const i of list) {
-          const dist = Math.hypot(x[i] - px, z[i] - pz);
+        for (let k = 0; k < list.length; k++) {
+          const i = list[k];
+          const dx = x[i] - px;
+          const dz = z[i] - pz;
+          if (dx * dx + dz * dz > r * r * 1.0001) continue;
+          const dist = Math.hypot(dx, dz);
           if (dist <= r) visit(i, dist);
         }
       }
     }
+  };
+  /** Whether any of the road's middle is within `r` of a place. */
+  const crowded = (px: number, pz: number, r: number): boolean => {
+    for (let a = Math.floor((px - r) / CELL); a <= Math.floor((px + r) / CELL); a++) {
+      for (let b = Math.floor((pz - r) / CELL); b <= Math.floor((pz + r) / CELL); b++) {
+        const list = cells.get(keyOf(a, b));
+        if (!list) continue;
+        for (let k = 0; k < list.length; k++) {
+          const dx = x[list[k]] - px;
+          const dz = z[list[k]] - pz;
+          if (dx * dx + dz * dz <= r * r * 1.0001 && Math.hypot(dx, dz) <= r) return true;
+        }
+      }
+    }
+    return false;
   };
 
   let bridge: Track['bridge'] = null;
@@ -306,9 +325,7 @@ export function buildTrack(id: CircuitId, wet = false): Track {
     for (; o < want; o += 1) {
       const px = x[i] - tz[i] * side * o;
       const pz = z[i] + tx[i] * side * o;
-      let clear = true;
-      around(px, pz, o - 0.25, () => (clear = false));
-      if (!clear) return Math.max(half + 0.9, o - 1.4);
+      if (crowded(px, pz, o - 0.25)) return Math.max(half + 0.9, o - 1.4);
     }
     return want;
   };
@@ -359,19 +376,21 @@ export function buildTrack(id: CircuitId, wet = false): Track {
     hills * 2.2 * (noise2(px / 620 + 7.3, pz / 620 + 2.1) - 0.5) +
     hills * 0.7 * (noise2(px / 190 + 1.7, pz / 190 + 9.2) - 0.5);
   const rim = def.street ? half + 5 : 46;
+  /** Heights by weight, the weights, and how far the nearest is. Kept here: as numbers of the function's own, every step of the sum would be one more thing for the page to clear away, and a circuit asks for a million. */
+  const tally = new Float64Array(3);
   const heightAt = (px: number, pz: number, ground?: number): number => {
-    let sum = 0;
-    let weight = 0;
-    let near = Infinity;
+    tally.fill(0);
+    tally[2] = Infinity;
     around(px, pz, 110, (i, dist) => {
       if (onBridge(i, 26)) return;
       const off = Math.max(0.6, dist - half);
       const w = 1 / (off * off * off * off);
       const d = clamp(-(px - x[i]) * tz[i] + (pz - z[i]) * tx[i], -half, half);
-      sum += w * (y[i] - d * bank[i]);
-      weight += w;
-      near = Math.min(near, dist);
+      tally[0] += w * (y[i] - d * bank[i]);
+      tally[1] += w;
+      tally[2] = Math.min(tally[2], dist);
     });
+    const [sum, weight, near] = [tally[0], tally[1], tally[2]];
     const land = ground ?? landscape(px, pz);
     if (!weight) return land;
     const t = clamp((near - rim) / (def.street ? 34 : 62), 0, 1);

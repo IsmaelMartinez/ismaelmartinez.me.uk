@@ -106,6 +106,19 @@ describe('the line of flight', () => {
     expect(flightLine(hill, from, 45, 60, 0).at(-1)!.x).toBeLessThan(181);
   });
 
+  it('keeps the landing of a flat shot to itself', () => {
+    for (const angle of [0, 5, 10, 170, 180]) {
+      for (const power of [10, 40, 70, 100]) {
+        const from = { x: angle < 90 ? 80 : 720, y: 365 };
+        const line = flightLine(flat, from, angle, power, 0);
+        const lands = simulateShot(flat, WIDTH, HEIGHT, from.x, from.y, angle, power, 0)!;
+        const shown = Math.abs(line.at(-1)!.x - from.x) / Math.abs(lands.x - from.x);
+        expect(shown, `${angle} at ${power}`).toBeGreaterThan(0.5);
+        expect(shown, `${angle} at ${power}`).toBeLessThan(0.75);
+      }
+    }
+  });
+
   it('is long enough to see on a flat shot', () => {
     expect(flightLine(new Array<number>(WIDTH).fill(1000), from, 5, 40, 0).length).toBeGreaterThan(80);
   });

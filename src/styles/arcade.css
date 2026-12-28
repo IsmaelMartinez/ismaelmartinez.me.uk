@@ -465,6 +465,12 @@ html.game-full {
     min-width: 0;
   }
 
+  /* HOTFIX's five readouts are wider than the column in one row. */
+  #hotfix-root.is-full .scores:not(#_) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   #primetime-root.is-full .score-value.weapon {
     font-size: 0.6rem;
     letter-spacing: 0;

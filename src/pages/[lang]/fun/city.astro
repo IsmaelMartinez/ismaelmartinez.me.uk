@@ -593,7 +593,31 @@ const tools = [
 
     .tool-btn {
       min-width: 0;
-      padding: var(--space-xs) 2px;
+      padding: var(--space-xs) 0;
+    }
+
+    /* Small letters, or the longest words are wider than their buttons. */
+    .tool-label {
+      font-size: 0.68rem;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    /* All five readouts on one row. */
+    .scores {
+      flex-wrap: nowrap;
+      justify-content: center;
+      gap: var(--space-sm);
+    }
+
+    .score-label {
+      font-size: 0.6rem;
+      letter-spacing: 0;
+      white-space: nowrap;
+    }
+
+    .score-value {
+      font-size: 1.1rem;
     }
 
     .side-controls {

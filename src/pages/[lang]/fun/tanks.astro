@@ -428,6 +428,7 @@ const weapons = [
 
     .fire-btn {
       width: 100%;
+      justify-content: center;
     }
 
     /* The play area grows on a phone while a card is up (arcade.css), and the
@@ -466,6 +467,95 @@ const weapons = [
 
     .keys-hint {
       display: none;
+    }
+  }
+
+  /* A phone held upright: the four weapons in one row, so the trigger comes up
+     the page, and sliders a thumb can take hold of. */
+  @media (max-width: 600px) and (orientation: portrait) {
+    .weapon-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      margin-top: var(--space-md);
+    }
+
+    .weapon-btn {
+      flex-wrap: wrap;
+      align-content: center;
+      justify-content: center;
+      gap: 2px var(--space-xs);
+      padding: var(--space-xs) 2px;
+    }
+
+    .weapon-name {
+      order: 1;
+      width: 100%;
+      font-size: 0.65rem;
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+
+    .controls {
+      gap: var(--space-sm);
+      margin-top: var(--space-md);
+    }
+
+    .control-group label {
+      margin-bottom: 0;
+    }
+
+    .control-group input[type='range'] {
+      display: block;
+      height: 2.75rem;
+      margin: 0;
+      background: none;
+      appearance: none;
+    }
+
+    /* Over the whole screen of a small phone the trigger still has to fit. */
+    .is-full .controls {
+      gap: var(--space-xs);
+      margin-top: 0;
+    }
+
+    .is-full .control-group input[type='range'] {
+      height: 2.25rem;
+    }
+
+    .is-full .fire-btn {
+      padding-block: 0.6rem;
+    }
+
+    .control-group input[type='range']::-webkit-slider-runnable-track {
+      height: 0.5rem;
+      border-radius: 1rem;
+      background: var(--color-border);
+    }
+
+    .control-group input[type='range']::-moz-range-track {
+      height: 0.5rem;
+      border-radius: 1rem;
+      background: var(--color-border);
+    }
+
+    .control-group input[type='range']::-webkit-slider-thumb {
+      width: 1.75rem;
+      height: 1.75rem;
+      margin-top: -0.625rem;
+      border: 3px solid var(--color-bg);
+      border-radius: 50%;
+      background: var(--color-accent);
+      box-shadow: 0 0 0 1px var(--color-border);
+      appearance: none;
+    }
+
+    .control-group input[type='range']::-moz-range-thumb {
+      width: 1.4rem;
+      height: 1.4rem;
+      border: 3px solid var(--color-bg);
+      border-radius: 50%;
+      background: var(--color-accent);
+      box-shadow: 0 0 0 1px var(--color-border);
     }
   }
 </style>

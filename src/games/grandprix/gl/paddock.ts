@@ -10,8 +10,9 @@ import type { CarPart } from './assets';
 import { type Soup, type V3 } from './build';
 import type { Figure, P3, Pose } from './figure';
 import { bayAt, BAY, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FINE, FLOOR, kitAt, RUBBER, screen, set, shutter, STEEL, stillOf, TENANTS, type Built, type Kit, type Tenant } from './garage';
-import { lookOf, lot, type Look, type Role } from './looks';
+import { lookOf, type Look, type Role } from './looks';
 import { moodOf } from '../change';
+import { claps, CUPPED, lot } from '../claps';
 import { boxAt, PAVED, pitSide } from '../pits';
 import type { PitStop } from '../race';
 import { TEAM_IDS, type TeamId } from '../teams';
@@ -45,11 +46,11 @@ export function wentOf(p: PitStop | null, time: number): Went | null {
   return went;
 }
 /** Seconds after the car has gone that somebody is still full of it. */
-const FULL = 2.6;
+const FULL = 3.2;
 /** Somebody who has watched it go: both arms up or a fist for a perfect stop, a hand to the head for a poor one, a clap for the rest. */
 export function reacts(m: Pose, how: number, since: number, seed: number): void {
   const near = (ahead: number, left: number, up: number): P3 => [m.x + Math.cos(m.a) * ahead + Math.sin(m.a) * left, m.y + up, m.z + Math.sin(m.a) * ahead - Math.cos(m.a) * left];
-  const kind = Math.floor(lot(seed, 53) * 3);
+  const kind = Math.floor(lot(seed, 53) * (how < 0 ? 3 : 5));
   Object.assign(m, { left: null, right: null, fold: false, flat: false, up: undefined, ear: undefined, grip: undefined, lean: 0.03, over: 0.28 });
   if (how < 0) {
     // Nobody shouts. A hand on the head, both of them, or on the hips, and a look at the ground.
@@ -61,16 +62,24 @@ export function reacts(m: Pose, how: number, since: number, seed: number): void 
     if (since > 0.9) [m.look, m.lean] = [near(1.2, 0.5 * Math.sin(since * 4.5), 0.35), 0.1];
     return;
   }
-  const beat = since * (8 + 2 * lot(seed, 54));
-  if (how > 0 && kind < 2) {
-    m.mood = { smile: 0.9, open: 0.75 };
+  const beat = since * (7 + 4 * lot(seed, 54));
+  // They have been leaning in to see: it brings them up straight, and some on to their toes.
+  if (how > 0) m.hip = Math.min(m.hip + 0.02 + 0.02 * Math.max(0, Math.sin(beat)), 0.97);
+  if (how > 0 && kind < 3) {
+    m.mood = { smile: 0.9, open: 0.55 };
     m.grip = 1;
-    m.right = near(0.14, -0.27, 1.8 + 0.09 * Math.sin(beat));
-    if (kind) m.left = near(0.14, 0.27, 1.8 + 0.09 * Math.sin(beat + 0.4));
+    // One fist, both, or both and then a clap over the head.
+    const up = 1.82 + 0.09 * Math.sin(beat) - 0.12 * THREE.MathUtils.smoothstep(since, 1.6, FULL);
+    m.right = near(0.14, -0.26, up);
+    if (kind) m.left = near(0.14, 0.26, up + 0.03 + 0.05 * Math.sin(beat + 0.7));
+    if (kind === 2 && since > 0.75) {
+      const apart = claps(since, seed, 0.13);
+      [m.left, m.right, m.grip] = [near(0.2, apart, 1.86 + CUPPED), near(0.2, -apart, 1.86), 0.12];
+    }
   } else {
-    m.mood = { smile: how > 0 ? 0.9 : 0.5, open: how > 0 ? 0.4 : 0 };
-    const apart = 0.012 + 0.075 * (1 + Math.cos(beat * 1.8));
-    [m.left, m.right, m.grip] = [near(0.31, apart, 1.24), near(0.31, -apart, 1.24), 0.12];
+    m.mood = { smile: how > 0 ? 0.9 : 0.5, open: how > 0 ? 0.3 : 0 };
+    const apart = claps(since, seed);
+    [m.left, m.right, m.grip] = [near(0.31, apart, 1.26 + CUPPED), near(0.31, -apart, 1.26), 0.12];
   }
 }
 
@@ -125,6 +134,7 @@ export function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number]
   const near = (ahead: number, left: number, tall: number): P3 => [pose.x + Math.cos(pose.a) * ahead + Math.sin(pose.a) * left, pose.y + tall, pose.z + Math.sin(pose.a) * ahead - Math.cos(pose.a) * left];
   let [gone, speed, stood, since] = [0, 0, 0, 0];
   let was: P3 | null = null;
+  const seed = kit.h * 7 + from[0];
   mate.act = (time, dt, centre, went) => {
     const car: P3 = [centre.x - fx * LEAD, centre.y + 0.55, centre.z - fz * LEAD];
     const [dx, dz] = [car[0] - middle[0], car[2] - middle[2]];
@@ -157,15 +167,20 @@ export function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number]
     };
     if (board) holds();
     if (walks) return;
-    if (stood && since > 0.3 && went && went.how && since < FULL) {
-      reacts(pose, went.how, since, kit.h * 7);
-      if (board) holds();
+    const quick = 0.05 + 0.2 * lot(seed, 8);
+    if (stood && since > quick && went && went.how && since < FULL) {
+      reacts(pose, went.how, since - quick, seed);
+      if (board) {
+        // The board stays where it is, and the other hand says it.
+        if (went.how > 0) pose.right = near(0.14, -0.26, 1.82 + 0.09 * Math.sin(since * 9));
+        holds();
+      }
     } else if (stood && since > 0.35) {
       pose.grip = 1;
       if (since < 1.7) pose.right = near(0.2 + 0.05 * Math.sin(since * 9), -0.24, 1.62 + 0.09 * Math.sin(since * 9));
       else if (!board && since < 5) {
-        const apart = 0.012 + 0.09 * (0.5 + 0.5 * Math.cos((since - 1.7) * 17));
-        [pose.left, pose.right, pose.grip] = [near(0.32, apart, 1.2), near(0.32, -apart, 1.2), 0.12];
+        const apart = claps(since - 1.7, seed);
+        [pose.left, pose.right, pose.grip] = [near(0.32, apart, 1.2 + CUPPED), near(0.32, -apart, 1.2), 0.12];
       }
     } else {
       // Hands on his hips, and in closer the longer it lasts.
@@ -222,6 +237,9 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
     let now = does[0][2];
     /** Their own car is in its box, which nearly everybody looks at. */
     let ours = false;
+    /** For how long it has stood there. */
+    let stood = 0;
+    const at = new THREE.Vector3();
     const next = (far: number): void => {
       turns++;
       since = 0;
@@ -245,6 +263,8 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
         // It comes in: each of them notices in his own time, but soon.
         if (far < OURS && !ours) left = Math.min(left, 0.15 + 1.2 * lot(seed, 7));
         ours = far < OURS;
+        stood = cares && ours && car.distanceTo(at) < 0.4 * dt ? stood + dt : Math.max(0, stood - 2 * dt);
+        at.copy(car);
         if (left <= 0) next(far);
         Object.assign(pose, plain);
         now(pose, since, dt);
@@ -257,8 +277,12 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
         const turned = Math.atan2(Math.sin(pose.a - home), Math.cos(pose.a - home));
         pose.a = home + turned + clamp((want - turned) * 3, -2, 2) * dt;
         // Then it is gone, and it shows how that went, on each of them in his own time.
-        const after = cares && went ? time - went.at - 0.2 - 0.5 * lot(seed, 8) : -1;
-        if (after > 0 && after < FULL && (went!.how || lot(seed, 9) < 0.5) && Math.hypot(pose.x - box[0], pose.z - box[2]) < 12) {
+        // Whoever stands nearest sees it first.
+        const off = Math.hypot(pose.x - box[0], pose.z - box[2]);
+        const after = cares && went ? time - went.at - 0.04 - 0.022 * off - 0.22 * lot(seed, 8) : -1;
+        // The longer it stands the closer they look.
+        if (watching && stood > 1 && !pose.flat && !pose.up) pose.lean += 0.1 * THREE.MathUtils.smoothstep(stood, 1, 3);
+        if (after > 0 && after < FULL && (went!.how || lot(seed, 9) < 0.5) && off < 18) {
           pose.look = car.toArray() as P3;
           reacts(pose, went!.how, after, seed);
         }

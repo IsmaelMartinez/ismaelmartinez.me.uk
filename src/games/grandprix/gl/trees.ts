@@ -270,6 +270,8 @@ export interface Grove {
    * gets simpler; it is eased, so it may change at any time.
    */
   update(eye: THREE.Vector3, lens: number, centre: THREE.Vector3 | null, detail?: number): void;
+  /** Settled once the photographs are as small on the card as they get. */
+  laid: Promise<void>;
   dispose(): void;
 }
 
@@ -397,6 +399,35 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
     paper.geometry.dispose();
   }
 
+  // Uncompressed they are the largest thing on a phone's card, so they are packed like every other sheet, one after the other: only one of them is ever on the page.
+  const shots = { value: atlas.textures[0] };
+  const shotsN = { value: atlas.textures[1] };
+  let over = false;
+  const packed = async (): Promise<void> => {
+    const small: THREE.Texture[] = [];
+    for (const from of atlas.textures) {
+      const { width, height } = atlas;
+      const px = new Uint8ClampedArray(width * height * 4);
+      await renderer.readRenderTargetPixelsAsync(atlas, 0, 0, width, height, px, undefined, small.length);
+      if (over) break;
+      const t = new THREE.Texture(new ImageData(px, width, height) as unknown as HTMLImageElement);
+      t.flipY = false;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.anisotropy = from.anisotropy;
+      squash(t, 'cover');
+      if (!(t as unknown as THREE.CompressedTexture).isCompressedTexture) break;
+      small.push(painted(t));
+    }
+    // Both or neither, since the card keeps the two together.
+    if (small.length < 2) return small.forEach(t => t.dispose());
+    [shots.value, shotsN.value] = small;
+    gone.push(...small);
+    gone.splice(gone.indexOf(atlas), 1);
+    atlas.dispose();
+  };
+  // A card that was taken away meanwhile gives nothing back, and the circuit is loaded again then.
+  const laid = packed().catch(() => {});
+
   // One tree fades into the other over a few metres, dot by dot.
   const FADE = /* glsl */ `
     float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));`;
@@ -452,7 +483,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
   const [sunX, sunZ] = [sky.sun.x / flat, sky.sun.z / flat];
   const shadowMaterial = new THREE.MeshDepthMaterial({ alphaTest: 0.5, side: THREE.DoubleSide });
   shadowMaterial.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { shots: { value: atlas.textures[0] }, time: surfaces.time });
+    Object.assign(s.uniforms, { shots, time: surfaces.time });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aTree; attribute vec3 aKind; varying vec2 vQ; varying vec2 vCell; uniform float time;')
       .replace('#include <begin_vertex>', /* glsl */ `
@@ -468,7 +499,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
 
   // ---- far off ----------------------------------------------------------------------
   const farMaterial = surfaces.dress(new THREE.MeshStandardMaterial({ name: 'trees-far', alphaTest: 0.40, alphaToCoverage: true, roughness: 0.8, side: THREE.DoubleSide }), s => {
-    Object.assign(s.uniforms, { shots: { value: atlas.textures[0] }, shotsN: { value: atlas.textures[1] }, range, time: surfaces.time });
+    Object.assign(s.uniforms, { shots, shotsN, range, time: surfaces.time });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aTree; attribute vec3 aKind; attribute vec2 aShot; varying vec2 vQ; varying vec3 vPick; varying vec3 vTone; varying vec2 vTurn; varying float vFade; varying float vHigh; uniform float range; uniform float time;`)
@@ -749,7 +780,9 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         s.light.mesh.visible = s.light.shown.count > 0;
       }
     },
+    laid,
     dispose() {
+      over = true;
       for (const g of gone) g.dispose();
     }
   };

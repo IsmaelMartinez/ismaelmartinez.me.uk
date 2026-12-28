@@ -1,7 +1,7 @@
 /** What the device remembers: the career, best laps with their ghosts, and the settings. Storage may be missing; the game plays on without it. */
 import type { CircuitId } from './circuits';
 import type { Quality } from './gl/stage';
-import type { Difficulty } from './race';
+import type { Difficulty, Visit } from './race';
 import type { View } from './gl/camera';
 import type { Medal } from './medals';
 import type { Toll } from './damage';
@@ -21,6 +21,7 @@ const SETTINGS = 'arcade-gp-settings';
 const FORM = 'arcade-gp-form';
 const STOPS = 'arcade-gp-stops';
 const VISITS = 'arcade-gp-visits';
+const PARTS = 'arcade-gp-visit-parts';
 const DRILLS = 'arcade-gp-drills';
 
 const read = (key: string): string | null => {
@@ -101,16 +102,30 @@ export function offerStop(id: CircuitId, time: number): 'ever' | 'here' | null {
 
 /** A circuit as it is raced on: what is quick on a dry one is not to be had on a wet one. */
 const ground = (id: CircuitId, wet: boolean): string => `${id}${wet ? '-wet' : ''}`;
+/** And braked for by hand, or with the car's help, which is another matter. */
+const way = (id: CircuitId, wet: boolean, helped: boolean): string => ground(id, wet) + (helped ? '-help' : '');
 /** The quickest whole visit to the pits for tyres, from the slip road to the join, in a race or at practice, s. */
-export function bestVisit(id: CircuitId, wet: boolean): number | null {
-  const v = json<Record<string, unknown>>(read(VISITS), {})[ground(id, wet)];
+export function bestVisit(id: CircuitId, wet: boolean, helped = false): number | null {
+  const v = json<Record<string, unknown>>(read(VISITS), {})[way(id, wet, helped)];
   return typeof v === 'number' && v > 10 ? v : null;
 }
 /** Keeps a visit if it is the best here, and gives back the one there was before it. */
-export function offerVisit(id: CircuitId, wet: boolean, time: number): number | null {
-  const had = bestVisit(id, wet);
+export function offerVisit(id: CircuitId, wet: boolean, time: number, helped = false): number | null {
+  const had = bestVisit(id, wet, helped);
   const t = Math.round(time * 100) / 100;
-  if ((had ?? Infinity) > t) write(VISITS, JSON.stringify({ ...json<Record<string, unknown>>(read(VISITS), {}), [ground(id, wet)]: t }));
+  if ((had ?? Infinity) > t) write(VISITS, JSON.stringify({ ...json<Record<string, unknown>>(read(VISITS), {}), [way(id, wet, helped)]: t }));
+  return had;
+}
+/** The best there has been of each part of it: the way in, the box and the way out. They need not have been the same visit. */
+export function bestParts(id: CircuitId, wet: boolean, helped = false): Visit['parts'] | null {
+  const v = json<Record<string, unknown>>(read(PARTS), {})[way(id, wet, helped)];
+  return Array.isArray(v) && v.length === 3 && v.every(q => typeof q === 'number' && q > 1) ? (v as Visit['parts']) : null;
+}
+/** Keeps whichever of these parts are the best here, and gives back what there was before. */
+export function offerParts(id: CircuitId, wet: boolean, parts: Visit['parts'], helped = false): Visit['parts'] | null {
+  const had = bestParts(id, wet, helped);
+  const now = parts.map((q, k) => Math.min(Math.round(q * 100) / 100, had?.[k] ?? Infinity));
+  write(PARTS, JSON.stringify({ ...json<Record<string, unknown>>(read(PARTS), {}), [way(id, wet, helped)]: now }));
   return had;
 }
 /** The best medal of the pit stop practice at each circuit, wet and dry apart. */

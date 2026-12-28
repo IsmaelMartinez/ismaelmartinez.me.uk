@@ -277,7 +277,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         // The targets as well are made while nothing is on.
         apply();
         after?.();
-        await stage.world.surfaces.laid();
+        await stage.world.laid;
         if (mine !== loads) return;
         await ready([scene], () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
         settle(mine, stage.fleet);

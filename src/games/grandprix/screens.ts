@@ -213,27 +213,49 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
 
 export interface Drilled {
   visit: Visit | null;
-  /** What the crew took of it, s. */
-  stop: number;
   /** The best there was before it. */
   had: number | null;
+  /** The best there was of each part of it, whichever go it came from. */
+  parts: Visit['parts'] | null;
   times: Record<Medal, number>;
+  /** What it takes with nothing left to be done better. Only somebody with gold is told of it. */
+  flawless: number;
   medal: Medal | null;
+  /** The best medal there is by now. */
+  won: Medal | null;
+}
+/** The medals in a row, each as wide as the time there is to it, and where on it this go came out. */
+function ladder(names: Record<Medal, string>, last: [string, number] | null, times: Record<Medal, number>, time: number | null): HTMLElement {
+  const steps: [string, string, number][] = [...[...MEDALS].reverse().map(([m]) => [m, names[m], times[m]] as [string, string, number]), ...(last ? [['flawless', ...last] as [string, string, number]] : [])];
+  const n = time === null ? -1 : steps.filter(([, , at]) => time <= at).length - 1;
+  const [from, to] = [steps[Math.max(0, n)][2], steps[n + 1]?.[2] ?? steps[n < 0 ? 0 : n][2] - 0.3];
+  const at = time === null ? 0 : n < 0 ? 0 : n + Math.min(1, (from - time) / (from - to));
+  return h('div', { class: 'gp-ladder' }, steps.map(([cls, name, t], k) => h('p', { class: `gp-medal ${cls} ${k <= n ? 'won' : ''}` }, h('span', {}, name), h('b', {}, t.toFixed(2)))),
+    time === null ? null : h('i', { 'aria-hidden': 'true', style: `left:${((at / steps.length) * 100).toFixed(1)}%` }));
 }
 /** What came of one go at the pit stop. The way to another is the first thing on it, so that one key is enough. */
 export function drilled(T: Strings, id: CircuitId, d: Drilled, again: Go, other: Go, back: Go): HTMLElement {
   const names: Record<Medal, string> = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
-  const { visit: v, had, times, medal } = d;
+  const { visit: v, had, times, medal, parts, flawless } = d;
   // One that is not kept is held against nothing, and is nobody's best.
   const best = v?.plain ? Math.min(v.time, had ?? Infinity) : had;
   // The next one up from this go, by how much it was missed.
   const next = v && [...MEDALS].reverse().find(([m]) => times[m] < v.time);
+  const top = d.won === 'gold';
+  const near = next ? [times[next[0]], names[next[0]]] as const : top && v && v.time > flawless + 0.004 ? [flawless, T.flawless] as const : null;
+  const off = (q: number, k: number): HTMLElement | null => {
+    const by = parts ? Math.round((q - parts[k]) * 100) / 100 : 0;
+    return parts ? h('small', { class: by <= 0 ? 'up' : '' }, by < 0 ? `\u2212${(-by).toFixed(2)}` : by ? `+${by.toFixed(2)}` : '=') : null;
+  };
+  const sum = v?.plain && parts ? v.parts.reduce((a, q, k) => a + Math.min(q, parts[k]), 0) : null;
   const by = v?.plain && had !== null ? v.time - had : null;
   return screen('gp-side gp-drill', h('div', { class: 'gp-panel' },
     head(v ? `${v.time.toFixed(2)} s` : T.drillLost, `${CIRCUITS[id].name} \u00b7 ${T.drill}`, by === null ? null : h('p', { class: `gp-big ${by < 0 ? 'up' : ''}` }, `${by < 0 ? '\u2212' : '+'}${Math.abs(by).toFixed(2)}`)),
-    v ? h('div', { class: 'gp-tally' }, medal ? h('p', { class: `gp-medal ${medal} won` }, names[medal]) : null, h('div', { class: 'gp-marks' }, markChips(T, v.marks))) : null,
-    next ? h('p', { class: 'gp-ahead' }, fill(T.forMedal, { s: (v!.time - times[next[0]]).toFixed(2), medal: names[next[0]].toLowerCase() })) : null,
-    facts([...(v ? [[T.crewDid, `${d.stop.toFixed(2)} s`]] as [string, string][] : []), ...(best !== null ? [[T.yourBest, `${best.toFixed(2)} s`]] as [string, string][] : []), ...MEDALS.map(([m]) => [names[m], `${times[m].toFixed(2)} s`] as [string, string])]),
+    v ? h('div', { class: 'gp-tally' }, v.plain && v.time <= flawless + 0.004 ? h('p', { class: 'gp-medal flawless won' }, T.flawless) : medal ? h('p', { class: `gp-medal ${medal} won` }, names[medal]) : null, h('div', { class: 'gp-marks' }, markChips(T, v.marks))) : null,
+    ladder(names, top ? [T.flawless, flawless] : null, times, v ? v.time : null),
+    near ? h('p', { class: 'gp-ahead' }, fill(T.forMedal, { s: (v!.time - near[0]).toFixed(2), medal: near[1].toLowerCase() })) : null,
+    v ? h('dl', { class: 'gp-parts' }, ([T.wayIn, T.crewDid, T.wayOut]).map((name, k) => h('div', {}, h('dt', {}, name), h('dd', {}, v.parts[k].toFixed(2), off(v.parts[k], k))))) : null,
+    best !== null ? facts([[T.yourBest, `${best.toFixed(2)} s`], ...(sum !== null && sum < best - 0.004 ? [[T.bestParts, `${sum.toFixed(2)} s`]] as [string, string][] : [])]) : null,
     foot(button(T.again, again, 'main'), button(T.toCircuits, other), button(T.back, back, 'back'))));
 }
 

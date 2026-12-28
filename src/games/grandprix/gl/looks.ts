@@ -5,6 +5,7 @@
 import { TEAM_IDS, type Driver, type TeamId } from '../teams';
 import { VISOR } from '../change';
 import type { P3 } from './figure';
+import { lot } from '../claps';
 
 export interface Look {
   /** Which of the twelve heads in `scripts/grandprix/heads.py`. */
@@ -51,6 +52,8 @@ export type Role = 'crew' | 'staff' | 'marshal';
 
 const HAIR: P3[] = [[0.045, 0.024, 0.013], [0.021, 0.012, 0.008], [0.09, 0.05, 0.024], [0.03, 0.017, 0.01], [0.24, 0.15, 0.07], [0.014, 0.01, 0.008], [0.15, 0.055, 0.018]];
 const BLACK: P3 = [0.014, 0.011, 0.01];
+/** Black, blue-black, going grey at the ends, and next to brown. */
+const BLACKS: P3[] = [BLACK, [0.017, 0.018, 0.022], [0.045, 0.043, 0.042], [0.022, 0.014, 0.011]];
 const GREY: P3 = [0.25, 0.228, 0.2];
 const CUPS: P3[] = [[0.62, 0.4, 0.02], [0.42, 0.018, 0.015], [0.02, 0.02, 0.022], [0.015, 0.07, 0.3], [0.62, 0.15, 0.015], [0.02, 0.2, 0.09]];
 const GLOVES: P3[] = [[0.035, 0.035, 0.035], [0.32, 0.22, 0.12], [0.45, 0.44, 0.42]];
@@ -59,16 +62,11 @@ const SLACKS: P3[] = [[0.018, 0.022, 0.04], [0.025, 0.025, 0.027], [0.05, 0.052,
 const WOMEN = [6, 7];
 const DARK = [4, 5, 10, 11];
 const OLD = [3];
+const FAIR = Array.from({ length: 12 }, (_, f) => f).filter(f => !DARK.includes(f) && !OLD.includes(f));
 
 // What eighteen mechanics wear on their heads: hardly anybody without something over the ears, a few helmets.
 const CREW = ['ears', 'cap headset', 'ears', 'helmet', 'headset', 'cap ears', 'band', 'ears glasses', 'cap', 'headset', 'ears band', 'cap headset', 'helmet', 'ears', 'headset glasses', 'cap ears', 'band ears', 'ears'];
 const STAFF = ['headset', 'cap headset', 'headset glasses', '', 'ears', 'headset', 'cap', 'glasses', 'headset', 'cap headset'];
-
-/** From 0 to 1, always the same for the same two numbers. */
-export const lot = (a: number, b: number): number => {
-  const s = Math.sin(a * 127.1 + b * 311.7 + 17.3) * 43758.5453;
-  return s - Math.floor(s);
-};
 
 export function lookOf(team: TeamId | null, i: number, role: Role): Look {
   const t = team ? TEAM_IDS.indexOf(team) : 11;
@@ -89,7 +87,8 @@ export function lookOf(team: TeamId | null, i: number, role: Role): Look {
     glasses: on.includes('glasses'),
     beard: chin > 0.88 ? 1 : chin > 0.45 ? 0.3 * lot(k, 3) + 0.08 : 0.05 * Number(!woman),
     tache: chin > 0.7 && chin < 0.88 ? 1 : 0,
-    hair: OLD.includes(face) ? GREY : dark ? BLACK : HAIR[Math.floor(lot(k, 4) * HAIR.length)],
+    // The other seven faces take a colour each, so nobody in the picture round a car has another man's.
+    hair: OLD.includes(face) ? GREY : dark ? BLACKS[DARK.indexOf(face)] : HAIR[(FAIR.indexOf(face) * 3 + t * 2 + (role === 'staff' ? 1 : 0)) % HAIR.length],
     cups: on.includes('headset') ? CUPS[2] : CUPS[(t + (lot(k, 5) < 0.3 ? 2 : 0)) % CUPS.length],
     // Whoever wipes the visor has them on: from the seat there is nothing else to be seen.
     gloves: role === 'crew' && (i === VISOR || lot(k, 6) < 0.6) ? GLOVES[Math.floor(lot(k, 7) * GLOVES.length)] : undefined,

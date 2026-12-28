@@ -2,14 +2,15 @@
 /** A visit to the pits as a thing to be good at: what it is timed by, what it is marked for, the practice of it, and who makes way. */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CIRCUITS, type CircuitId } from '../../src/games/grandprix/circuits';
-import { approach, brakeFor, calls, createDrill, createSession, crewTime, flagged, MARKS, pointless, putOnTrack, resetPlayer, tickSession, waited, type PitStop, type RaceEvent, type Session, type Visit } from '../../src/games/grandprix/race';
+import { approach, brakeFor, calls, createDrill, createSession, crewTime, flagged, MARKS, pointless, putOnTrack, resetPlayer, runUp, tickSession, waited, type PitStop, type RaceEvent, type Session, type Visit } from '../../src/games/grandprix/race';
 import { createOutlook } from '../../src/games/grandprix/forecast';
 import { fromLine, laneOf } from '../../src/games/grandprix/pits';
-import { drillTimes, medalFor, PERFECT, TRIAL_TEAM } from '../../src/games/grandprix/medals';
-import { awardDrill, bestVisit, drilled, medals, offerVisit } from '../../src/games/grandprix/records';
+import { drillTimes, medalFor, perfectVisit, TRIAL_TEAM } from '../../src/games/grandprix/medals';
+import { awardDrill, bestParts, bestVisit, drilled, medals, offerParts, offerVisit } from '../../src/games/grandprix/records';
 import { drilled as card } from '../../src/games/grandprix/screens';
 import { createHud } from '../../src/games/grandprix/hud';
 import { STRINGS } from '../../src/games/grandprix/strings';
+import { seededRng } from '../../src/games/engine/math';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { buildTrack, type Track } from '../../src/games/grandprix/track';
 import { lineDriver } from './grandprix-policies';
@@ -25,12 +26,19 @@ interface Hands {
   revs?: boolean;
   press?: boolean;
   help?: boolean;
+  /** And presses the brake all the same. */
+  taps?: boolean;
+  /** Driven by a thumb: the car brakes for the line by itself, and a tap with the board is the getaway. */
+  thumb?: boolean;
+  /** With arrow keys, at that share of the pace, and what else the feet are to be told. */
+  pace?: number;
 }
 /** One go at the practice, to its end: the visit, and what else there was. */
 function go(id: CircuitId, h: Hands = {}, wet = false, see: (s: Session) => void = () => {}): { visit: Visit; events: RaceEvent[]; s: Session } {
   const s = createDrill(lay(id, wet), { entries: alone, difficulty: 'pro', seed: 3, autoBrake: h.help });
+  s.thumbs = Boolean(h.thumb);
   const me = s.cars[0];
-  const bot = lineDriver();
+  const bot = lineDriver(h.pace, Boolean(h.pace));
   const L = laneOf(s.track);
   const events: RaceEvent[] = [];
   for (let k = 0; k < 80 / DT; k++) {
@@ -38,11 +46,11 @@ function go(id: CircuitId, h: Hands = {}, wet = false, see: (s: Session) => void
     const u = fromLine(s.track, me.place.s);
     const way = me.pit?.phase === 'in' ? brakeFor(s) : null;
     if (way) {
-      const foot = !h.help && way.due <= -(h.late ?? 0);
+      const foot = (!h.help || h.taps) && way.due <= -(h.late ?? 0);
       [i.throttle, i.brake] = foot ? [0, 1] : [1, 0];
     }
     if (me.pit?.phase === 'stop' && h.revs === false) i.throttle = 0;
-    if (me.pit?.phase === 'out') i.boost = h.press !== false && u >= L.out - 0.5 && u < L.out + 30;
+    if (me.pit?.phase === 'out') i.boost = (h.thumb && h.revs !== false && me.pit.gone! < 0.1) || h.press !== false && u >= L.out - 0.5 && u < L.out + 30;
     see(s);
     for (const e of tickSession(s, i, DT)) {
       events.push(e);
@@ -57,20 +65,87 @@ const stood: PitStop = { phase: 'out', left: 0, total: 4.4, jobs: [], off: 0, la
 beforeEach(() => localStorage.clear());
 
 describe('the practice of a stop', () => {
-  // When this fails because a pit lane was moved, the figures it prints are the new ones for `PERFECT`.
+  // When this fails because a pit lane was moved, the figures it prints are the new ones for `PERFECT` and `PERFECT_HELPED`.
   it.each(Object.keys(CIRCUITS) as CircuitId[])('has at %s the times a perfect one takes, and gold in reach of a good one', id => {
-    for (const wet of [false, true]) {
-      const { visit } = go(id, {}, wet);
-      expect(Math.abs(visit.time - PERFECT[id][Number(wet)]), `${id} ${wet ? 'wet' : 'dry'}: ${visit.time.toFixed(2)}`).toBeLessThan(0.3);
-      expect(medalFor(drillTimes(id, wet), visit.time)).toBe('gold');
-      expect(Object.values(visit.marks).filter(Boolean).every(m => m === 'good')).toBe(true);
+    for (const wet of [false, true]) for (const how of [{}, { thumb: true }, { help: true, taps: true }] as Hands[]) {
+      const { visit } = go(id, how, wet);
+      const helped = Boolean(how.thumb || how.help);
+      const what = `${id} ${wet ? 'wet' : 'dry'} ${JSON.stringify(how)}: ${visit.time.toFixed(2)}`;
+      expect(visit.helped, what).toBe(helped);
+      expect(Math.abs(visit.time - perfectVisit(id, wet, helped)), what).toBeLessThan(0.1);
+      expect(medalFor(drillTimes(id, wet, helped), visit.time), what).toBe('gold');
+      expect(Object.values(visit.marks).filter(Boolean).every(m => m === 'good'), what).toBe(true);
+      expect(visit.parts.reduce((a, q) => a + q, 0)).toBeCloseTo(visit.time, 5);
+      expect(Math.min(...visit.parts)).toBeGreaterThan(3);
     }
+    // Four tenths late on the brake is not gold, whichever way it is done.
+    for (const how of [{}, { thumb: true }] as Hands[]) expect(medalFor(drillTimes(id, false, Boolean(how.thumb)), go(id, { ...how, late: 0.4 }).visit.time), id).not.toBe('gold');
+  });
+
+  it.each(Object.keys(CIRCUITS) as CircuitId[])('begins at %s on a straight, a moment before the slip road, and gets a beginner with arrow keys to the box', id => {
+    for (const wet of [false, true]) {
+      const t = lay(id, wet);
+      const back = runUp(t);
+      const at = Math.round((laneOf(t).off - back) / 2);
+      expect(back).toBeGreaterThanOrEqual(100);
+      // Hockenheim is bends all the way: the gentlest of them it is.
+      for (let k = 0; k < 10; k++) expect(1 / Math.abs(t.lineK[(at + k + t.n) % t.n]), id).toBeGreaterThan(id === 'hockenheim' ? 100 : 139);
+      for (const pace of [0.72, 0.8, 0.86]) {
+        let to = 0;
+        const { visit, events } = go(id, { pace }, wet, s => (to ||= s.visit ? s.time - 60 : 0));
+        expect(visit.served).toBe(true);
+        expect(events.filter(e => e.type === 'hit' && e.force > 0.14)).toEqual([]);
+        expect(to, `${id}: seconds to the slip road`).toBeLessThan(13);
+      }
+    }
+  });
+
+  it('has a medal for quick hands, for usual ones and for slow ones', () => {
+    /** Somebody who sees the card light up and has a foot down so much later, give or take, and is not always right about the rest. */
+    const people = { quick: [0.25, 0.05, 0.07, 0.85], usual: [0.4, 0.09, 0.14, 0.6], slow: [0.6, 0.13, 0.25, 0.35] } as const;
+    const rate = (who: keyof typeof people): { gold: number; silver: number; bronze: number } => {
+      const [react, spread, press, right] = people[who];
+      const got = (['kyalami', 'montmelo', 'spa', 'monza', 'suzuka', 'monaco'] as const).flatMap((id, n) => [1, 2, 3, 4, 5, 6].map(m => {
+        const rng = seededRng(7919 * m + 104729 * (n + 1));
+        const near = (by: number): number => by * Math.sqrt(-2 * Math.log(rng() + 1e-9)) * Math.cos(2 * Math.PI * rng());
+        const [first, second, off, revs] = [react + near(spread), react + near(spread), near(press), rng() < right];
+        const s = createDrill(lay(id), { entries: alone, difficulty: 'pro', seed: 3 });
+        const [me, bot, L] = [s.cars[0], lineDriver(0.9, true), laneOf(s.track)];
+        const lit = [0, 0];
+        for (let k = 0; k < 80 / DT; k++) {
+          const i = { ...bot(s) };
+          const u = fromLine(s.track, me.place.s);
+          const way = me.pit?.phase === 'in' ? brakeFor(s) : null;
+          if (way) {
+            const j = way.line ? 0 : 1;
+            if (calls(s, way)) lit[j] ||= s.time;
+            [i.throttle, i.brake] = lit[j] && s.time - lit[j] >= [first, second][j] ? [0, 1] : [1, 0];
+          }
+          if (me.pit?.phase === 'stop' && !revs) i.throttle = 0;
+          if (me.pit?.phase === 'out') i.boost = u < L.out ? (u - L.out) / Math.max(5, me.vx) >= off : (me.pit.free ?? 0) >= off;
+          const e = tickSession(s, i, DT).find(q => q.type === 'visit');
+          if (e?.type === 'visit') return medalFor(drillTimes(id, false), e.visit.time);
+        }
+        return null;
+      }));
+      const share = (...of: string[]): number => got.filter(q => q && of.includes(q)).length / got.length;
+      return { gold: share('gold'), silver: share('gold', 'silver'), bronze: share('gold', 'silver', 'bronze') };
+    };
+    const [quick, usual, slow] = [rate('quick'), rate('usual'), rate('slow')];
+    const what = JSON.stringify({ quick, usual, slow });
+    expect(quick.gold, what).toBeGreaterThan(0.3);
+    expect(quick.gold, what).toBeLessThan(0.75);
+    expect(usual.gold, what).toBeLessThan(0.25);
+    expect(usual.silver, what).toBeGreaterThan(0.3);
+    expect(usual.silver, what).toBeLessThan(0.7);
+    expect(slow.silver, what).toBeLessThan(0.3);
+    expect(slow.bronze, what).toBeGreaterThan(0.4);
   });
 
   it('gives no gold for letting the car do it, and marks what there was to be had', () => {
     for (const id of ['montmelo', 'suzuka', 'monaco'] as const) {
       const { visit } = go(id, { help: true, press: false });
-      expect(medalFor(drillTimes(id, false), visit.time)).not.toBe('gold');
+      expect(medalFor(drillTimes(id, false, true), visit.time)).not.toBe('gold');
       expect(visit.marks).toMatchObject({ line: '', box: 'fair', exit: 'fair' });
       const poor = go(id, { late: 0.4, revs: false, press: false }).visit;
       expect(poor.marks.box).toBe('bad');
@@ -96,6 +171,10 @@ describe('the practice of a stop', () => {
     expect([bestVisit('spa', false), bestVisit('spa', true)]).toEqual([20.5, 23]);
     expect([awardDrill('spa', false, 'silver'), awardDrill('spa', false, 'bronze'), awardDrill('spa', false, 'gold'), awardDrill('spa', true, 'bronze')]).toEqual([true, false, true, true]);
     expect([drilled(false), drilled(true), medals()]).toEqual([{ spa: 'gold' }, { spa: 'bronze' }, {}]);
+    // What the car helped with is another matter, and has a list of its own.
+    expect(offerVisit('spa', false, 21, true)).toBeNull();
+    expect([bestVisit('spa', false), bestVisit('spa', false, true)]).toEqual([20.5, 21]);
+    expect([offerParts('spa', false, [11.5, 4.2, 4.1]), offerParts('spa', false, [11.9, 3.9, 4.0]), bestParts('spa', false), bestParts('spa', false, true)]).toEqual([null, [11.5, 4.2, 4.1], [11.5, 3.9, 4], null]);
     localStorage.setItem('arcade-gp-visits', '{"spa":-4');
     expect(bestVisit('spa', false)).toBeNull();
   });
@@ -103,16 +182,30 @@ describe('the practice of a stop', () => {
   it('puts another go first on the card, and says in every language how far off the next medal was', () => {
     for (const T of Object.values(STRINGS)) {
       let again = 0;
-      const visit: Visit = { from: 0, time: PERFECT.spa[0] + 0.6, wait: 0, plain: true, served: true, marks: { line: '', box: 'good', away: 'fair', exit: 'bad' } };
-      const el = card(T, 'spa', { visit, stop: 4.1, had: visit.time + 0.3, times: drillTimes('spa', false), medal: 'silver' }, () => again++, () => {}, () => {});
+      const flawless = perfectVisit('spa', false);
+      const visit: Visit = { from: 0, time: flawless + 0.55, wait: 0, plain: true, served: true, marks: { line: '', box: 'good', away: 'fair', exit: 'bad' }, helped: false, parts: [11.5, 4.1, flawless + 0.55 - 15.6] };
+      const told = (over: object): HTMLElement => card(T, 'spa', { visit, had: visit.time + 0.3, parts: [11.3, 4.2, 3.8], times: drillTimes('spa', false), flawless, medal: 'bronze', won: 'bronze', ...over }, () => again++, () => {}, () => {});
+      const el = told({});
       el.querySelector<HTMLElement>('.gp-btn.main')!.click();
       expect(again).toBe(1);
       expect(el.querySelectorAll('.gp-btn.back')).toHaveLength(1);
-      expect(el.textContent).toContain('0.25 s');
-      expect(el.textContent).toContain('\u22120.30');
+      expect(el.querySelector('.gp-ahead')!.textContent).toContain('0.05 s');
+      expect(el.querySelector('.gp-big')!.textContent).toBe('\u22120.30');
       expect([...el.querySelectorAll('.gp-marks span')].map(q => q.className)).toEqual(['good', 'fair', 'bad']);
       // Whoever hears the card instead of seeing it is told the same.
       expect([...el.querySelectorAll('.gp-marks span')].map(q => q.lastChild!.textContent)).toEqual([T.mGood, T.mFair, T.mBad].map(m => `: ${m}`));
+      expect([...el.querySelectorAll('.gp-parts small')].slice(0, 2).map(q => q.textContent)).toEqual(['+0.20', '\u22120.10']);
+      // The mark is on the step it has reached, and near its far end.
+      const at = parseFloat(el.querySelector<HTMLElement>('.gp-ladder i')!.style.left);
+      expect(at).toBeGreaterThan(28);
+      expect(at).toBeLessThan(33.4);
+      expect(el.textContent).not.toContain(T.flawless);
+      // Only whoever has gold is told that there is something beyond it, and then it is what is left to do.
+      const top = told({ won: 'gold', medal: 'gold', visit: { ...visit, time: flawless + 0.08 } });
+      expect(top.querySelectorAll('.gp-ladder p')).toHaveLength(4);
+      expect(top.querySelector('.gp-ahead')!.textContent).toContain(`0.08 s`);
+      expect(told({ won: 'gold', medal: 'gold', visit: { ...visit, time: flawless - 0.02 } }).querySelector('.gp-tally .gp-medal')!.textContent).toBe(T.flawless);
+      expect(told({ visit: null, medal: null }).querySelector('.gp-ladder i')).toBeNull();
     }
   });
 });
@@ -203,15 +296,18 @@ describe('a visit that is not what it should be', () => {
 
   it('shows the best that is kept, and not one that did not count', () => {
     const T = STRINGS.en;
-    const visit: Visit = { from: 0, time: 11.11, wait: 0, plain: false, served: true, marks: { line: '', box: 'good', away: 'fair', exit: 'fair' } };
+    const visit: Visit = { from: 0, time: 11.11, wait: 0, plain: false, served: true, marks: { line: '', box: 'good', away: 'fair', exit: 'fair' }, helped: false, parts: [4, 4, 3.11] };
     const of = (had: number | null, plain: boolean): string => {
-      const text = card(T, 'spa', { visit: { ...visit, plain }, stop: 4.1, had, times: drillTimes('spa', false), medal: null }, () => {}, () => {}, () => {}).querySelector('.gp-facts')!.textContent!;
+      const text = card(T, 'spa', { visit: { ...visit, plain }, had, parts: [3.9, 4, 3], times: drillTimes('spa', false), flawless: perfectVisit('spa', false), medal: null, won: null }, () => {}, () => {}, () => {}).querySelector('.gp-facts')?.textContent ?? '';
       return text.slice(text.indexOf(T.yourBest));
     };
     expect(of(null, true)).toContain('11.11 s');
     expect(of(22.22, true)).toContain('11.11 s');
     expect(of(22.22, false)).toContain('22.22 s');
     expect(of(null, false)).not.toContain(T.yourBest);
+    // Nor is a best of the parts made with one that did not count.
+    expect(of(11.2, true)).toContain(T.bestParts);
+    expect(of(22.22, false)).not.toContain(T.bestParts);
   });
 
   it('is still timed to its end for somebody who stood on the slip road for more than a minute', () => {
@@ -233,7 +329,9 @@ describe('a visit that is not what it should be', () => {
 
   it('leaves out the time stood behind a team-mate who has the box', () => {
     const run = (blocked: number): Visit => {
-      const s = createSession(lay('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'pro', seed: 7919, toll: 'tyres', autoBrake: true });
+      // Just the two of them, so that nobody else is in the lane to crawl behind.
+      const all = entriesOf(newCareer());
+      const s = createSession(lay('monza'), { mode: 'race', laps: 3, entries: all.filter(e => e.team === all.find(q => q.player)!.team), difficulty: 'pro', seed: 7919, toll: 'tyres', autoBrake: true });
       const me = s.cars[s.player];
       const mate = s.cars.find(c => c !== me && c.entry.team === me.entry.team)!;
       const bot = lineDriver(0.93, true);
@@ -258,6 +356,9 @@ describe('a visit that is not what it should be', () => {
     const [clear, kept] = [run(0), run(8)];
     expect(kept.wait).toBeGreaterThan(4);
     expect(kept.time - clear.time).toBeLessThan(4);
+    // And in none of the parts it is made of.
+    expect(kept.parts[0] - clear.parts[0]).toBeLessThan(4);
+    expect(Math.abs(kept.parts[1] - clear.parts[1])).toBeLessThan(0.5);
   });
 
   it('knows whom the player was kept waiting for once they have gone by', () => {
@@ -299,11 +400,18 @@ describe('the place after the stops', () => {
       const bot = lineDriver(0.93, true);
       const see = createOutlook();
       let [mid, way, back, told] = [0, 0, 0, 0];
+      let [seen, since, shown, ends] = [0, 0, 0, 0];
       for (let k = 0; k < 60 * 900 && !me.finished; k++) {
         if (s.phase === 'live' && me.lap === (laps === 3 ? 0 : 2) && !me.pit && !me.stops && me.place.s > s.track.length * 0.55) me.boxing = true;
         tickSession(s, bot(s), 1 / 60);
-        const o = k % 12 ? null : see(s);
-        if (!o) continue;
+        if (k % 12) continue;
+        const o = see(s);
+        const busy = s.cars.filter(c => c.pit).length + 100 * s.cars.reduce((n, c) => n + c.stops, 0);
+        if (busy !== seen) [seen, since] = [busy, s.time];
+        if (o) [shown, ends] = o.turn === 'end' ? [shown, ends || s.time] : [s.time, ends];
+        if (!o || o.turn === 'end') continue;
+        // Nobody behind the player has anything to say in it.
+        expect(ends).toBe(0);
         told++;
         expect(o.from).toBeLessThanOrEqual(o.to);
         const now = o.from + o.to;
@@ -313,6 +421,9 @@ describe('the place after the stops', () => {
         mid = now;
       }
       expect(told).toBeGreaterThan(20);
+      // Over with the last of the stops at the latest, and never still there on the last lap.
+      expect(shown, `${id} ${seed}`).toBeLessThan(since + 3);
+      expect(shown, `${id} ${seed}`).toBeLessThan(me.finished - me.lastLap + 3);
       expect(back, `${id} ${seed}`).toBeLessThanOrEqual(2);
     }
   });

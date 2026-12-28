@@ -7,7 +7,7 @@ import { driverById, RIVAL_TARGET } from './season';
 import { TEAMS } from './teams';
 import { WHEELS, type Part } from './damage';
 import { workClock } from './change';
-import { createOutlook, forecast } from './forecast';
+import { createContest, createOutlook, forecast } from './forecast';
 
 /** A time on the board of a session against the clock. */
 export interface Aim {
@@ -76,6 +76,8 @@ const LAMPS = 5;
 const onBar = (m: number): number => Math.min(1, Math.max(0, (Math.asinh(m / MARKS.good) + 4.2) / 5.9));
 /** Seconds what came of stopping is there to be read, the same for the time on the watch, and seconds before the board goes up that the revs are wanted. */
 const TOLD = 1.7;
+/** Seconds the card says where a brake pressed just now will leave the car. */
+const TAPPED = 0.6;
 export const WATCH = 2.6;
 export const VISITED = 3.4;
 const REVS = 2.5;
@@ -98,8 +100,9 @@ export function createHud(T: Record<string, string>): Hud {
   const title = h('div', { class: 'gp-mode' });
   const board = h('div', { class: 'gp-aims' });
   // The rival, wherever they are on the road: the reason for the season is never out of sight.
-  const foe = { n: h('i'), name: h('span'), gap: h('b'), way: h('em'), duel: h('span') };
-  const chip = h('div', { class: 'gp-foe', hidden: true }, foe.n, foe.name, foe.gap, foe.way, foe.duel);
+  const foe = { n: h('i'), name: h('span'), gap: h('b'), way: h('em'), duel: h('span'), stop: h('span', { class: 'stop', hidden: true }) };
+  let contest = createContest();
+  const chip = h('div', { class: 'gp-foe', hidden: true }, foe.n, foe.name, foe.gap, foe.way, foe.duel, foe.stop);
   const line = (): { p: HTMLElement; n: HTMLElement; name: HTMLElement; gap: HTMLElement } => {
     const n = h('i');
     const name = h('span');
@@ -182,6 +185,9 @@ export function createHud(T: Record<string, string>): Hud {
   let cardUntil = 0;
   let visitUntil = 0;
   let drill = false;
+  let tappedAt = -9;
+  /** A visit to the pits is told in seconds, as on its card. */
+  const clockOf = (t: number): string => (drill ? t.toFixed(2) : lapTime(t));
   let leaves = true;
   let outlook = createOutlook();
   let gas = '';
@@ -213,7 +219,12 @@ export function createHud(T: Record<string, string>): Hud {
       const waits = !taken && !way.line && me.vx < 0.4 && way.togo > short;
       // Over the whole card, because their eyes are on the crew.
       const now = calls(s, way);
-      put(far, now ? T.brakeNow : metres);
+      // The foot is down: for a moment it says where that will leave the car, while the needle stands there.
+      const landed = way.line ? undefined : me.pit?.tapped;
+      if (landed === undefined) tappedAt = -9;
+      else if (tappedAt < 0) tappedAt = clockNow;
+      const lands = landed !== undefined && clockNow - tappedAt < TAPPED;
+      put(far, now ? T.brakeNow : lands ? `${landed < 0 ? '\u2212' : '+'}${Math.abs(landed).toFixed(1)} m` : metres);
       put(word, taken ? fill(T.boxTaken, { name: s.cars[way.by].entry.driver.short }) : waits ? T.rollOn : way.line ? T.lineTip : !taught || takenOn(me.pit) ? '' : helped(s) ? T.tapTip : T.markTip);
       word.className = taken || waits ? 'bad' : '';
       gauge.classList.toggle('now', now);
@@ -280,12 +291,12 @@ export function createHud(T: Record<string, string>): Hud {
     const f = s.mode === 'race' && s.phase === 'live' && me.pit && !flagged(s) ? forecast(s) : null;
     const o = outlook(s);
     if (o) {
-      const words = o.from === o.to ? fill(T.netPlace, { n: o.from }) : fill(T.netRange, { a: o.from, b: o.to });
+      const words = o.turn === 'end' ? fill(T.stopsDone, { n: o.from }) : o.from === o.to ? fill(T.netPlace, { n: o.from }) : fill(T.netRange, { a: o.from, b: o.to });
       if (foreseen.kind !== 'net') foreseen = { kind: 'net', n: 0, next: 0, looks: 0, until: 0 };
       if (fore.textContent !== words && o.turn) foreseen.until = clockNow + 1.1;
       put(fore, words);
-      fore.className = `gp-fore ${clockNow < foreseen.until ? o.turn : ''}`;
-      fore.hidden = o.from === o.to && o.from === me.position;
+      fore.className = `gp-fore ${o.turn === 'end' ? 'up' : clockNow < foreseen.until ? o.turn : ''}`;
+      fore.hidden = o.turn !== 'end' && o.from === o.to && o.from === me.position;
       return;
     }
     const kind = f ? 'out' : '';
@@ -311,7 +322,7 @@ export function createHud(T: Record<string, string>): Hud {
   let chased: Aim | null = null;
   const list = (aims: Aim[]): void => {
     chased = aims.find(a => a.on) ?? null;
-    board.replaceChildren(...aims.map(a => h('p', { class: `${a.kind ?? ''} ${a.on ? 'on' : ''}` }, h('span', {}, a.label), h('b', {}, lapTime(a.time)))));
+    board.replaceChildren(...aims.map(a => h('p', { class: `${a.kind ?? ''} ${a.on ? 'on' : ''}` }, h('span', {}, a.label), h('b', {}, clockOf(a.time)))));
   };
   return {
     el,
@@ -350,6 +361,7 @@ export function createHud(T: Record<string, string>): Hud {
         foe.n.style.setProperty('--k', isDark(colour) ? '#fff' : '#111');
         foe.name.textContent = driverById(rival!).short;
         foe.duel.replaceChildren(pips(more.duel ?? 0, RIVAL_TARGET));
+        contest = createContest();
       }
       fit.hidden = !s.wear;
       fit.classList.toggle('whole', !s.damage);
@@ -422,7 +434,7 @@ export function createHud(T: Record<string, string>): Hud {
 
       // At practice the only clock is the one of the visit.
       const running = drill ? (s.visit ? Math.max(0, s.time - s.visit.from) : 0) : me.lap >= 0 && s.phase === 'live' ? s.time - me.lapStart : me.finished ? me.lastLap : 0;
-      put(clock, running > 0 ? lapTime(running) : '');
+      put(clock, running > 0 ? clockOf(running) : '');
       if (now >= splitUntil) {
         if (live !== null) {
           put(split, `${live < 0 ? '−' : '+'}${Math.abs(live).toFixed(2)}`);
@@ -486,6 +498,15 @@ export function createHud(T: Record<string, string>): Hud {
         put(foe.n, String(s.cars[them].position));
         put(foe.gap, gapOf(s, them));
         chip.classList.toggle('done', s.cars[them].stops > 0);
+        // While there are stops to come it is they that decide the duel, and not the metres between the two of them.
+        const c = contest.look(s);
+        foe.stop.hidden = !c;
+        foe.duel.hidden = Boolean(c);
+        if (c) {
+          put(foe.stop, c.kind === 'box' ? (c.mine ? fill(T.boxClock, { a: c.time.toFixed(1), b: c.mine.toFixed(2) }) : c.time.toFixed(1)) : fill(c.kind === 'out' ? T.foeOut : c.kind === 'theirs' ? T.foeOwes : T.youOwe, { s: signed(-c.lead) }));
+          foe.stop.className = `stop ${(c.kind === 'box' ? c.mine > 0 && c.time > c.mine : c.lead > 0) ? 'good' : ''}`;
+        }
+        dots[them].classList.toggle('near', c?.kind === 'out');
         gaps.push(g);
         if (gaps.length > 12) gaps.shift();
         // Up is good news whichever of the two is in front.

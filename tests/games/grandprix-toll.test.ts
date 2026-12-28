@@ -22,11 +22,19 @@ const press = (text: string): void => [...root().querySelectorAll('button')].fin
 
 describe('the races with stops in them', () => {
   let last: Session | null = null;
+  let flag = false;
   const open = async (settings: object): Promise<void> => {
     localStorage.clear();
     localStorage.setItem('arcade-gp-settings', JSON.stringify(settings));
     const { initGrandPrix } = await import('../../src/games/grandprix/game');
-    initGrandPrix(root(), T, s => ((last = s), { steer: 0, throttle: 1, brake: 0, boost: false }));
+    initGrandPrix(root(), T, s => {
+      last = s;
+      if (flag) {
+        s.phase = 'done';
+        Object.assign(s.cars[s.player], { finished: 1, lap: s.laps });
+      }
+      return { steer: 0, throttle: 1, brake: 0, boost: false };
+    });
     await vi.advanceTimersByTimeAsync(500);
   };
   const season = async (): Promise<Session> => {
@@ -43,6 +51,7 @@ describe('the races with stops in them', () => {
     Element.prototype.scrollIntoView = () => {};
     document.body.innerHTML = '<div id="gp"></div>';
     last = null;
+    flag = false;
     vi.resetModules();
   }, 20000);
   afterEach(() => {
@@ -73,5 +82,35 @@ describe('the races with stops in them', () => {
     root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
     await vi.advanceTimersByTimeAsync(1500);
     expect(last).toMatchObject({ mode: 'race', wear: false });
+  }, 20000);
+
+  it('are not thrown away by a pad still pressing the boost as the flag falls', async () => {
+    await open({});
+    press(T.single);
+    await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
+    await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    await vi.advanceTimersByTimeAsync(1500);
+    const pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })) };
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad], configurable: true });
+    const stab = async (): Promise<void> => {
+      for (const value of [1, 0]) {
+        pad.buttons[1].value = value;
+        await vi.advanceTimersByTimeAsync(100);
+      }
+    };
+    const up = (): boolean => [...root().querySelectorAll('.gp-screen')].some(q => q.textContent!.includes(T.result));
+    flag = true;
+    for (let k = 0; k < 60 && !up(); k++) await stab();
+    expect(up()).toBe(true);
+    for (let k = 0; k < 15; k++) await stab();
+    expect(up()).toBe(true);
+    // With the hands off it for a moment the same button is the way back.
+    await vi.advanceTimersByTimeAsync(1700);
+    await stab();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(up()).toBe(false);
+    Object.defineProperty(navigator, 'getGamepads', { value: undefined, configurable: true });
   }, 20000);
 });

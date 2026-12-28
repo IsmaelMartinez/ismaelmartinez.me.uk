@@ -261,6 +261,8 @@ export interface CarView {
   whole: number;
   hurt: number;
   bent: Partial<Record<'nose' | 'tail', THREE.Group>>;
+  /** How far it is down on each corner that has lost its wheel. */
+  sag: number[];
   /** What the pit crew has done to it: how far each end is raised, front and rear, which wheels are off, and what it has of its wings. */
   work: { lift: [number, number]; off: boolean[]; nose: State; tail: State } | null;
   /** The player's own hands follow the wheel; nobody else's can be seen to. */
@@ -521,7 +523,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (body.visible) THREE.Object3D.prototype.updateMatrixWorld.call(body, force);
     };
     group.add(root);
-    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0] };
+    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0], sag: [0, 0, 0, 0] };
   });
 
   /** What every car has alike, in one draw for the field. */
@@ -828,9 +830,15 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         v.glow.emissiveIntensity = red * 3.6;
         soil(v, c, dt);
         // Down on whichever corner has no wheel under it.
-        const sag = (p: Part): number => (has[p] ? 0 : 1);
-        const lop = (sag('fr') + sag('rr') - sag('fl') - sag('rl')) * 0.07;
-        const dip = (sag('rl') + sag('rr') - sag('fl') - sag('fr')) * 0.035;
+        // unless the crew have it up on their jacks, or have put a new one there.
+        const up = work ? Math.max(...work.lift) > 0.03 : false;
+        const sag = (p: (typeof WHEELS)[number]): number => {
+          const w = WHEELS.indexOf(p);
+          return (v.sag[w] += ((has[p] || (work && (up || !work.off[w])) ? 0 : 1) - v.sag[w]) * Math.min(1, dt * 14));
+        };
+        const [fl, fr, rl, rr] = [sag('fl'), sag('fr'), sag('rl'), sag('rr')];
+        const lop = (fr + rr - fl - rl) * 0.07;
+        const dip = (rl + rr - fl - fr) * 0.035;
         v.spin -= (turnF * dt) / FRONT.y;
         v.spinRear -= (turnR * dt) / REAR.y;
         const dist = eye.distanceTo(v.root.position);

@@ -15,6 +15,8 @@ export interface Site {
   t: Track;
   land: Land;
   mats: Surfaces;
+  /** For a phone, which is better off with fewer and larger pieces. */
+  lite: boolean;
   rng: () => number;
   add(geo: THREE.BufferGeometry, m: THREE.Material, cast?: boolean, receive?: boolean): THREE.Mesh;
   /** The fine ground round the circuit, and the country's own beyond it. */
@@ -194,12 +196,13 @@ export function waters(s: Site): void {
 }
 
 const REGION = 280;
+const WIDER = 1.5;
 /** Soups by place, so that what is behind the camera is not drawn. */
 function regions(s: Site, material: THREE.Material): { at(x: number, z: number): Soup; done(): void } {
   const all = new Map<string, { soup: Soup; x: number; z: number }>();
   return {
     at(x, z) {
-      const size = inside(s.box, x, z, 60) ? REGION : REGION * 3;
+      const size = REGION * (s.lite ? WIDER : 1) * (inside(s.box, x, z, 60) ? 1 : 3);
       const key = `${size},${Math.floor(x / size)},${Math.floor(z / size)}`;
       let r = all.get(key);
       if (!r) all.set(key, (r = { soup: new Soup(), x, z }));

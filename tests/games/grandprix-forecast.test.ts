@@ -1,7 +1,7 @@
 /** What a stop is told to be worth, against what it turns out to be, and what there is still to win once the car is let go. */
 import { describe, expect, it } from 'vitest';
-import { afterStops, forecast, rivalsAtExit, stopCosts, visit } from '../../src/games/grandprix/forecast';
-import { AWAY, callPit, createSession, putOnTrack, tickSession, TAP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { afterStops, createContest, forecast, rivalsAtExit, stopCosts, visit } from '../../src/games/grandprix/forecast';
+import { AWAY, callPit, createSession, putOnTrack, tickSession, TAP, timeGap, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { fromLine, laneOf, lanePath, PIT_LIMIT, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
@@ -362,5 +362,79 @@ describe('a rival with a name', () => {
     }
     expect(answers).toBeGreaterThan(runs * 0.4);
     expect(answers).toBeLessThan(runs);
+  });
+});
+
+describe('the duel with the named rival through the stops', () => {
+  it('is told ahead as it turns out, in its order, and added up once', () => {
+    const off: number[] = [];
+    let [clocks, wins] = [0, 0];
+    for (const id of ['montmelo', 'silverstone', 'estoril'] as const) {
+      for (const seed of [7919, 15838, 23757]) {
+        const order = entriesOf(newCareer());
+        const [mine] = order.splice(order.findIndex(e => e.player), 1);
+        order.splice(5, 0, mine);
+        const s = createSession(lay(id), { mode: 'race', laps: 3, entries: order, difficulty: 'pro', pace: 0.8, seed, toll: 'tyres', foe: order[4].driver.id });
+        const [me, foe] = [s.cars[s.player], s.cars[s.foe]];
+        const contest = createContest();
+        const kinds: string[] = [];
+        let [said, before] = [NaN, NaN];
+        /** How long either of them was in the pits, by the clock on the wall. */
+        const spent = [0, 0];
+        race(s, 1, () => {
+          const c = contest.look(s);
+          [me, foe].forEach((q, k) => (spent[k] += q.pit && !(q.stops && q.pit.phase === 'in') ? DT : 0));
+          if (!me.stops && !foe.stops && !me.pit && !foe.pit) before = timeGap(s, s.player, s.foe);
+          if (c && kinds.at(-1) !== c.kind) kinds.push(c.kind);
+          if (c?.kind === 'theirs' && !foe.pit) said = c.lead;
+          if (c?.kind === 'box') {
+            clocks++;
+            expect(c.mine).toBe(me.quickest);
+            expect(c.time).toBeLessThan(20);
+          }
+          if (c?.kind === 'out' && !foe.pit && said === said) {
+            off.push(Math.abs(timeGap(s, s.player, s.foe) - said));
+            said = NaN;
+          }
+          return me.finished > 0;
+        });
+        expect(['', 'yours', 'yours,out', 'theirs', 'theirs,box,out', 'box,out', 'theirs,out', 'out'], `${id} ${seed}`).toContain(kinds.join());
+        const won = contest.won();
+        expect(won === null, `${id} ${seed}`).toBe(!me.stops || !foe.stops);
+        if (!won) continue;
+        wins++;
+        // The visits and nothing else: not the lap that the one drove who stopped later.
+        expect(Math.abs(won.by - (spent[1] - spent[0])), `${id} ${seed}`).toBeLessThan(0.1);
+        if (won.passed) expect(before).toBeLessThan(0);
+      }
+    }
+    expect(clocks).toBeGreaterThan(60);
+    expect(wins).toBeGreaterThan(4);
+    expect(off.length).toBeGreaterThan(3);
+    // A few seconds either way is a race; more would be a lie.
+    expect(Math.max(...off)).toBeLessThan(3);
+  });
+});
+
+describe('the road after the pits', () => {
+  // Side by side out of the pits there is hardly a lap at Monaco that did not end in a shunt at the first bend.
+  it.each([['monaco', 0], ['kyalami', 1]] as const)('is shared at %s', (id, most) => {
+    let [hits, came] = [0, 0];
+    for (let n = 1; n <= 12; n++) {
+      const order = entriesOf(newCareer());
+      const [mine] = order.splice(order.findIndex(e => e.player), 1);
+      order.splice((n * 3) % 14, 0, mine);
+      const s = createSession(lay(id), { mode: 'race', laps: 3, entries: order, difficulty: 'pro', pace: 0.8, seed: n * 7919, toll: 'tyres' });
+      const me = s.cars[s.player];
+      let at = -1;
+      race(s, 1 + (n % 2), e => {
+        if (me.stops && !me.pit && at < 0) at = s.time;
+        if (at >= 0) hits += e.filter(q => q.type === 'hit' && !q.wall && q.force > 0.14).length;
+        return at >= 0 && s.time - at > 8;
+      });
+      came += Number(at >= 0);
+    }
+    expect(came).toBe(12);
+    expect(hits).toBeLessThanOrEqual(most);
   });
 });

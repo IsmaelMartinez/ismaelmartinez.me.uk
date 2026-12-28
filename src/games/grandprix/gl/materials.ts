@@ -49,6 +49,12 @@ const LOOSE = 'tar = mix(tar, vec3(0.128, 0.118, 0.102) * tone, loose * (0.22 + 
  */
 export const LAID = { from: -120, to: 110, near: -0.3, far: 13.1, wide: 4096, tall: 512, low: 256 } as const;
 
+/** Diamonds of the wire mesh to a repeat of its uv, which is two metres. */
+const CELLS = 16;
+/** How much of a stretch `f` wide round `x` lies under wires one apart: exact, so that however wide it is the wires only ever run together. */
+const MESH = /* glsl */ `
+      float laid(float x) { return floor(x) * 0.19 + min(fract(x), 0.19); }
+      float wire(float x, float f) { return (laid(x + f * 0.5) - laid(x - f * 0.5)) / f; }`;
 const WHEELS = 'float wheels(float off, float wide) { return 1.0 - smoothstep(wide * 0.75, wide * 1.15, abs(abs(off) - 0.86)); }';
 /** How much of a pixel, p to either side of a, is between two edges. */
 const BAR = 'float bar(float a, float lo, float hi, float p) { return clamp((min(a + p, hi) - max(a - p, lo)) / (2.0 * p), 0.0, 1.0); }';
@@ -137,6 +143,8 @@ const IN_PITS = /* glsl */ `
       spun = max(spun, (q == 0 ? 1.0 : 0.62) * smoothstep(0.0, 0.8, since) * (1.0 - smoothstep(far_ * 0.45, far_, x)) * wheels(left_ + over_, (tw + 0.03) * (0.68 + 0.32 * smoothstep(0.0, 1.6, since))));
     }
     used = clamp(many * 1.45 + spun * (0.46 + 0.5 * strip_), 0.0, 0.86);
+    // Worn paler in front of the player's own, or what it lays there itself could not be told from what lies there.
+    used *= 1.0 - 0.55 * (1.0 - step(0.5, abs(rank - own))) * smoothstep(-3.0, -1.0, x) * (1.0 - smoothstep(9.0, 13.0, x));
     tar = mix(tar, vec3(0.020, 0.020, 0.021) * (0.7 + 0.6 * fine), used * 0.94);
     // Under the engine, where it stands and drips, and spots of it about.
     vec2 spill = vec2(x + 0.75 + 0.5 * (lot - 0.5), z + 0.3 * (lot2 - 0.5));
@@ -190,7 +198,7 @@ export interface Surfaces {
   /** The lane and the boxes, between `LAID.from` and `LAID.to`. */
   pits: THREE.Material;
   /** Paints the sheet that `pits` reads, from the shapes it is laid on: their places tell the pattern where in the world it is. `open` says of a garage by its middle whether light comes out of its door. Done with, they are let go of. */
-  paintPits(renderer: THREE.WebGLRenderer, parts: THREE.BufferGeometry[], open?: (u: number) => boolean): void;
+  paintPits(renderer: THREE.WebGLRenderer, parts: THREE.BufferGeometry[], open?: (u: number) => boolean, own?: number): void;
   /** Once that sheet has been fetched back and is ready to be read: nothing is shown before. */
   laid(): Promise<void>;
   kerb: THREE.Material;
@@ -215,15 +223,18 @@ export interface Surfaces {
   shine: ShineUniforms;
   /** Shared by every material that moves: seconds. */
   time: { value: number };
+  /** How far the camera has come since the last frame, in metres: what is too fine to be seen at that speed runs together. */
+  went: { value: THREE.Vector3 };
   /** The same for open water. */
   pond: ShineUniforms;
   dress<T extends THREE.Material>(m: T, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void): T;
   dispose(): void;
 }
 
-export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, salt: boolean, boards: THREE.Texture, signs: THREE.Texture, fence: THREE.Texture, lite = false): Surfaces {
+export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, salt: boolean, boards: THREE.Texture, signs: THREE.Texture, lite = false): Surfaces {
   const id = ++build;
   const time = { value: 0 };
+  const went = { value: new THREE.Vector3() };
   const shine: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
   const pond: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
   const vec3 = (c: { r: number; g: number; b: number }): string => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
@@ -501,7 +512,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   let over = false;
   /** What it does with light: how rough it is, or in the rain how deep the water on it. */
   const DRY = '0.90 - 0.20 * rubber - 0.12 * isPaint - 0.28 * used - 0.42 * film';
-  const paintPits: Surfaces['paintPits'] = (renderer, parts, open) => {
+  const paintPits: Surfaces['paintPits'] = (renderer, parts, open, own = -9) => {
     const [w, h] = [LAID.wide, lite ? LAID.low : LAID.tall];
     const film = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false });
     const band = new THREE.Color(def.lane.board).multiplyScalar(0.8);
@@ -509,7 +520,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     if (band.r + band.g + band.b < 0.15) band.setRGB(0.3, 0.29, 0.27);
     const look = new THREE.ShaderMaterial({
       name: 'laid', side: THREE.DoubleSide, depthTest: false, depthWrite: false,
-      uniforms: { detail: shared.detail, ...colours, slabTint: { value: new THREE.Vector3(...def.lane.slab) }, band_: { value: band }, lampOut: { value: Array.from({ length: 16 }, (_, k) => (open?.(boxAt(1) + 12.5 - k * 12.5) ? lampOutOf(def) : 0)) } },
+      uniforms: { detail: shared.detail, ...colours, slabTint: { value: new THREE.Vector3(...def.lane.slab) }, band_: { value: band }, lampOut: { value: Array.from({ length: 16 }, (_, k) => (open?.(boxAt(1) + 12.5 - k * 12.5) ? lampOutOf(def) : 0)) }, own: { value: own } },
       vertexShader: /* glsl */ `
         attribute vec4 aRoad; attribute vec2 aMore; attribute vec2 aPool; varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool; varying vec3 vW;
         void main() {
@@ -518,7 +529,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         }`,
       fragmentShader: /* glsl */ `
         varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool; varying vec3 vW;
-        uniform sampler2D detail; uniform vec3 slabTint; uniform vec3 band_; uniform float lampOut[16]; uniform vec3 pitPaint[8]; uniform vec3 pitTrim[8];
+        uniform sampler2D detail; uniform vec3 slabTint; uniform vec3 band_; uniform float lampOut[16]; uniform float own; uniform vec3 pitPaint[8]; uniform vec3 pitTrim[8];
         float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         ${BAR}
         ${WHEELS}
@@ -906,7 +917,27 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = glass * 0.35;');
   });
 
-  const fenceMat = dress(new THREE.MeshStandardMaterial({ name: 'fence', map: fence, transparent: true, side: THREE.DoubleSide, depthWrite: false, metalness: 0.6, roughness: 0.5 }));
+  // Wire mesh, worked out and not painted: diamonds this fine jump from one to the next as a car goes by, and shimmer. Each pixel is given what the wires
+  // cover of all that it sees, and all that goes past it in a frame, which comes to an even veil at speed and to clean wires beside a car that stands.
+  const fenceMat = dress(new THREE.MeshStandardMaterial({ name: 'fence', transparent: true, side: THREE.DoubleSide, depthWrite: false, metalness: 0.6, roughness: 0.5 }), s => {
+    worldPos(s);
+    Object.assign(s.uniforms, { went });
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform vec3 went;${MESH}`)
+      .replace('#include <map_fragment>', /* glsl */ `
+        vec2 pattern = vec2(vUv.x + vUv.y, vUv.x - vUv.y) * ${CELLS}.0;
+        // The place on the fence that a pixel looks at goes along it with the camera, and further the more it is looked along.
+        vec3 ray = vW - cameraPosition, face = normalize(cross(dFdx(vW), dFdy(vW)));
+        float into = dot(ray, face);
+        vec3 slip = went - ray * dot(went, face) / (abs(into) < 0.05 ? 0.05 : into);
+        float gone = min((length(slip.xz) + abs(slip.y)) * ${CELLS / 2}.0, 40.0);
+        vec2 over = fwidth(pattern) * 1.4 + gone;
+        float wires = 1.0 - (1.0 - wire(pattern.x, over.x)) * (1.0 - wire(pattern.y, over.y));
+        // A cable every two metres up, which the wires are tied to.
+        float high = vUv.y + 0.0332, tall = max(fwidth(vUv.y) * 1.4, 1e-4), cable = clamp((min(fract(high) + tall * 0.5, 0.0196) - max(fract(high) - tall * 0.5, 0.0)) / tall, 0.0, 1.0);
+        diffuseColor = vec4(mix(vec3(0.445, 0.479, 0.515), vec3(0.58, 0.60, 0.63), cable), mix(wires * 0.85, 1.0, cable));`);
+  });
+  fenceMat.defines = { ...fenceMat.defines, USE_UV: '' };
 
   // One card of blades, stood facing the camera; aTuft is where and how tall.
   const blades = tuftTexture();
@@ -1028,6 +1059,13 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.34, 0.22) * indoors;')
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${still ? '0.0' : '0.05'};`);
+      if (round) {
+        // Rubber swallows a low sun: lit square on by a golden one it is a warm black, never brown. The rims are metal and keep theirs.
+        s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
+          float matt = 1.0 - smoothstep(0.05, 0.3, metalnessFactor);
+          reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, mix(vec3(dot(reflectedLight.directDiffuse, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.directDiffuse, 0.45) * 0.62, matt);
+          reflectedLight.directSpecular = mix(reflectedLight.directSpecular, mix(vec3(dot(reflectedLight.directSpecular, vec3(0.2126, 0.7152, 0.0722))), reflectedLight.directSpecular, 0.45) * 0.62, matt);`);
+      }
       if (dirt) {
         // Mud where the wheels threw it: gobs behind each of them on its own side of the car, specks further off, paint in between.
         // `dirt` is how much has been picked up on the left and on the right, the film of the road over everything, and how
@@ -1133,7 +1171,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   });
 
   return {
-    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, dress,
+    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, went, dress,
     dispose() {
       over = true;
       for (const m of made) m.dispose();
@@ -1145,7 +1183,6 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       map.quay.value?.dispose();
       signs.dispose();
       blades.dispose();
-      fence.dispose();
     }
   };
 }

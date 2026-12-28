@@ -118,6 +118,28 @@ const MIDDLING = 7;
 /** Fewer drawn in full than this is a small machine. */
 const FEW = 40;
 
+/**
+ * Lays the cloth flat where a badge is sewn on it, back and front: a crease a finger deep there made a torn edge of the badge's own on whoever bent
+ * down to a wheel and was seen from above.
+ */
+function stiffen(g: THREE.BufferGeometry, y: number): void {
+  const [place, code] = [g.attributes.position, g.attributes.aCode];
+  const near = Array.from({ length: place.count }, (_, k) => k).filter(k => code.getX(k) === 0 && Math.abs(place.getX(k)) < 0.17 && Math.abs(place.getY(k) - y) < 0.12);
+  const flat = near.map(k => {
+    const [x, h, z] = [place.getX(k), place.getY(k), place.getZ(k)];
+    // As far out as the cloth around it is.
+    let [n, all] = [0, 0];
+    for (const j of near) {
+      if (place.getZ(j) * z < 0) continue;
+      const w = Math.exp(-((place.getX(j) - x) ** 2 + ((place.getY(j) - h) * 1.2) ** 2) / 0.0036);
+      [n, all] = [n + w, all + w * place.getZ(j)];
+    }
+    const [side, up] = [Math.abs(x), Math.abs(h - y)];
+    return z + (all / n - z) * (1 - THREE.MathUtils.smoothstep(side, 0.105, 0.15)) * (1 - THREE.MathUtils.smoothstep(up, 0.05, 0.09));
+  });
+  near.forEach((k, i) => place.setZ(k, flat[i]));
+}
+
 export async function loadShapes(url: string): Promise<Shapes> {
   const { head: facts, data } = await loadPack<Facts>(url);
   const shape = (tag: string): THREE.BufferGeometry => {
@@ -165,7 +187,9 @@ export async function loadShapes(url: string): Promise<Shapes> {
     rest[n] = { from: a, long: a.distanceTo(b), back: m.invert() };
   }
   const fewer = (tag: string): THREE.BufferAttribute => new THREE.BufferAttribute(data[`mid${tag}`] as Uint16Array, 1);
-  return { near: shape(''), shirt: shape('Shirt'), head, far: shape('Far'), mid: { near: fewer(''), shirt: fewer('Shirt'), head: fewer('Head') }, forms, rest, facts };
+  const near = shape('');
+  stiffen(near, facts.bones['upper.L'][0][1] - 0.178);
+  return { near, shirt: shape('Shirt'), head, far: shape('Far'), mid: { near: fewer(''), shirt: fewer('Shirt'), head: fewer('Head') }, forms, rest, facts };
 }
 
 const fx = new THREE.Vector3();
@@ -339,7 +363,7 @@ const RAIN = /* glsl */ `
 /** How far above the ground a shadow lies, so that it is not in it. */
 const LAID = 0.018;
 
-/** Places in `bones` to a person: three to a bone, and then how closed the hands are, smile and mouth; brows, eyelids and elbows; knees and hips; and how far up the arms are. */
+/** Places in `bones` to a person: three to a bone, and then how closed the hands are, smile and mouth; brows, eyelids and elbows; knees and hips; how far up the arms are, and how far each upper arm is turned about itself by its elbow. */
 export const WIDE = BONES * 3 + 4;
 /** Places in `dress` to a person. */
 const PLACES = 10;
@@ -391,7 +415,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   const shoulderAt = L['upper.L'].from;
   const shared = { bones: { value: bones }, dress: { value: dress }, names: { value: names }, forms: { value: f.forms } };
   const DEFINES = {
-    FLIP: mirrored ? '-1.0' : '1.0', HEAD: f1(neck[1] + 0.13), MID: `vec2(${f1(top - 0.183)}, ${f1(top - 0.183)})`, TOP: f1(top), HEM: f1(hem), WAIST: f1(L.chest.from.y), TUCK: f1(tuck), EYES: f1(eyes[1]), LIPS: f1(lips),
+    FLIP: mirrored ? '-1.0' : '1.0', HEAD: f1(neck[1] + 0.13), MID: `vec2(${f1(top - 0.176)}, ${f1(top - 0.183)})`, TOP: f1(top), HEM: f1(hem), WAIST: f1(L.chest.from.y), TUCK: f1(tuck), EYES: f1(eyes[1]), LIPS: f1(lips),
     NECK: `vec3(${neck.map(f1).join()})`, MIDDLE: `vec3(${middle.map(f1).join()})`, ROWS: Math.ceil(f.head.getAttribute('aCode').count / ROW),
     // The top of a foot, and which way it goes.
     INSTEP: `vec4(${[heel[0], heel[2] + 0.03, (toe[0] - heel[0]) / long, (toe[2] - heel[2]) / long].map(f1).join()})`,
@@ -408,6 +432,42 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       int x = int(b) * 3, y = int(aRow);
       vec4 p = texelFetch(bones, ivec2(x, y), 0), q = texelFetch(bones, ivec2(x + 1, y), 0), r = texelFetch(bones, ivec2(x + 2, y), 0);
       return mat4(p.x, q.x, r.x, 0.0, p.y, q.y, r.y, 0.0, p.z, q.z, r.z, 0.0, p.w, q.w, r.w, 1.0);
+    }
+    mat4 spun(vec3 u, float a, vec3 o) {
+      float c = cos(a), s = sin(a), d = 1.0 - c;
+      mat3 q = mat3(c + d * u.x * u.x, d * u.x * u.y + s * u.z, d * u.x * u.z - s * u.y, d * u.x * u.y - s * u.z, c + d * u.y * u.y, d * u.y * u.z + s * u.x, d * u.x * u.z + s * u.y, d * u.y * u.z - s * u.x, c + d * u.z * u.z);
+      return mat4(vec4(q[0], 0.0), vec4(q[1], 0.0), vec4(q[2], 0.0), vec4(o - q * o, 1.0));
+    }
+    // Where a point of the body goes. Round a shoulder it is swung a share of the way with the arm, which keeps the roundness that a mean of the two
+    // bones presses flat, and an upper arm is turned about itself bit by bit down to the elbow, or the sleeve is wrung like a cloth.
+    mat4 bodyAt(vec4 b, vec4 w, vec3 p) {
+      vec4 left = vec4(equal(b, vec4(3.0))) * w, right = vec4(equal(b, vec4(9.0))) * w;
+      vec2 arms = vec2(dot(left, vec4(1.0)), dot(right, vec4(1.0)));
+      float arm = max(arms.x, arms.y), trunk = dot(vec4(equal(b, vec4(1.0))), w);
+      if (arm <= 0.0) {
+        mat4 m = boneAt(b.x) * w.x + boneAt(b.y) * w.y;
+        return w.z > 0.0 ? m + boneAt(b.z) * w.z + boneAt(b.w) * w.w : m;
+      }
+      bool one = arms.x >= arms.y;
+      float way = one ? 1.0 : -1.0, upper = one ? 3.0 : 9.0, k = arm / (arm + trunk);
+      vec3 o = vec3(way * SHOULDER.x, SHOULDER.yz), along = vec3(way * ARM.x, ARM.yz), u = normalize(along);
+      vec4 turn = state(3);
+      mat4 C = boneAt(1.0), U = boneAt(upper);
+      vec3 to = normalize(transpose(mat3(C)) * (mat3(U) * u)), axis = cross(u, to);
+      float l = length(axis), s = clamp(dot(p - o, u) / length(along), 0.0, 1.0), own = smoothstep(0.4, 1.0, k);
+      if (l > 0.001) {
+        // Only what is up at the shoulder: the flank, further down, is drawn after the arm and does not swing out with it.
+        float swung = atan(l, dot(u, to)) * smoothstep(-0.15, -0.03, p.y - o.y);
+        C = C * spun(axis / l, swung * k, o);
+        U = U * spun(axis / l, -swung * (1.0 - k), o);
+      }
+      mat4 T = spun(u, (one ? turn.z : turn.w) * s * own, o), m = mat4(0.0);
+      // Lifted, the muscle over the joint bunches up and fills the top of the sleeve.
+      mat3 full = mat3(1.0) + 0.42 * smoothstep(0.7, 2.0, atan(l, dot(u, to))) * own * (1.0 - smoothstep(0.25, 1.0, s)) * (mat3(1.0) - outerProduct(u, u));
+      T = T * mat4(vec4(full[0], 0.0), vec4(full[1], 0.0), vec4(full[2], 0.0), vec4(o - full * o, 1.0));
+      U = U * T; C = C * T;
+      for (int q = 0; q < 4; q++) if (w[q] > 0.0) m += (b[q] == upper ? U : b[q] == 1.0 ? C : boneAt(b[q])) * w[q];
+      return m;
     }`;
   // How a hand is shaped: every finger turns at each of its joints, and the thumb comes over them. They were modelled round a thick handle.
   const digits = f.facts.fingers;
@@ -455,8 +515,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nattribute vec4 aBone; attribute vec4 aWeight; flat varying vec4 vBent; flat varying vec4 vHeld;\n${JOINTS}${HAND}`)
       .replace('void main() {', /* glsl */ `void main() {
-        mat4 bent = boneAt(aBone.x) * aWeight.x + boneAt(aBone.y) * aWeight.y;
-        if (aWeight.z > 0.0) bent += boneAt(aBone.z) * aWeight.z + boneAt(aBone.w) * aWeight.w;
+        mat4 bent = bodyAt(aBone, aWeight, position);
         vCode = aCode; vRow = aRow; vRest = position; vFace = normal;
         vec4 k1_ = state(1); vBent = vec4(k1_.zw, state(2).xy); vHeld = vec4(state(3).xy, state(2).zw);
         vec3 at_ = position, facing_ = normal;
@@ -471,6 +530,8 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           vec2 knot_ = (position.xy - vec2(-0.012, TUCK - 0.05)) / 0.05;
           at_ += normal * (0.03 * smoothstep(TUCK - 0.115, TUCK - 0.07, position.y) * (1.0 - 0.8 * smoothstep(TUCK - 0.025, TUCK, position.y)) + 0.026 * exp(-dot(knot_, knot_)) * step(0.0, position.z));
         }
+        // A collar lies on the cloth, however that is drawn up round the neck by the arms.
+        if (aCode > 7.5 && aCode < 8.5) at_ += vec3((position.xz - NECK.xz) * 0.045, 0.002).xzy;
         vec3 transformed = off ? vec3(0.0) : (bent * vec4(at_, 1.0)).xyz;`);
   };
   /** `open` where one can see up a sleeve. */
@@ -507,6 +568,11 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         mask.r = mix(mask.r, 1.0, 0.75 * exp(-dot(pit, pit) / 0.007));
         // The outside of a sleeve is all of one colour, wherever a fold may have turned it.
         if (!smart && code < 0.5) mask.g = max(mask.g, smoothstep(0.008, 0.018, vRest.y - SHOULDER.y - (side.x - SHOULDER.x) * (ELBOW.y - SHOULDER.y) / (ELBOW.x - SHOULDER.x)) * step(0.215, side.x) * step(side.x, ELBOW.x));
+        // The patch on the chest is drawn to size here: the one on the sheet is wide enough to go round into the armpits.
+        if (!smart && code < 0.5 && vFace.z > 0.0 && vRest.y > 1.1) {
+          vec2 tag = abs(vec2(vRest.x, vRest.y - MID.x)) - vec2(0.09, 0.028);
+          mask.b = clamp(0.5 - (length(max(tag, 0.0)) + min(max(tag.x, tag.y), 0.0) - 0.006) / (fwidth(vRest.y) + 0.0008), 0.0, 1.0);
+        }
         float second = smoothstep(0.35, 0.65, mask.g), third = smoothstep(0.35, 0.65, mask.b);
         float rough = 0.86;
         float ahead = smoothstep(0.1, 0.4, vFace.z);
@@ -521,13 +587,15 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           worn = mix(suit, trim, second);
           // Piping along the joins, and pads on the knees that have seen some tarmac.
           worn = mix(worn, vec3(0.55), (1.0 - smoothstep(0.1, 0.24, abs(mask.g - 0.46))) * 0.8);
+          // What is under the collar is of its colour, should it look out.
+          worn = mix(worn, suit, max(1.0 - smoothstep(0.082, 0.084, length(vRest.xz - NECK.xz) - 0.014 * smoothstep(0.02, 0.06, side.x)), step(0.0, vRest.z) * (1.0 - smoothstep(0.027, 0.028, side.x))) * smoothstep(TOP - 0.116, TOP - 0.113, vRest.y));
           vec4 kept = who(row, 9);
           float pad = float(has(kept.a, 1.0)) * (1.0 - coat) * (1.0 - smoothstep(0.062, 0.075, abs(vRest.y - 0.5))) * smoothstep(0.35, 0.6, vFace.z);
           worn = mix(worn, vec3(0.03) + 0.02 * step(0.5, fract(vRest.y * 60.0)), pad);
           rough = mix(rough, 0.62, pad);
           // The seam a sleeve is set in with, and the cloth drawn up along it.
           float armhole = side.x - 0.185 - 0.12 * (vRest.y - SHOULDER.y), at_arm = smoothstep(SHOULDER.y - 0.15, SHOULDER.y - 0.13, vRest.y);
-          worn *= (1.0 - 0.5 * line(armhole, 0.0018) * at_arm) * (1.0 - 0.2 * exp(-armhole * armhole / 0.0004) * (0.7 + 0.3 * sin(vRest.y * 240.0 + vRest.z * 90.0)) * at_arm);
+          worn *= (1.0 - 0.38 * line(armhole, 0.0016) * at_arm + 0.14 * line(armhole - 0.0042, 0.0018) * at_arm) * (1.0 - 0.2 * exp(-armhole * armhole / 0.0004) * (0.7 + 0.3 * sin(vRest.y * 240.0 + vRest.z * 90.0)) * at_arm);
           // How it is made: a zip down the front under its flap, a belt, a pocket on each thigh, tape round the shins.
           float trunk = step(1.06, vRest.y) * step(vRest.y, 1.5) * step(abs(vRest.x), 0.2);
           float legs = step(vRest.y, 0.96);
@@ -568,9 +636,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           float rag = float(has(kept.a, 2.0)) * (1.0 - coat) * behind * step(abs(abs(vRest.x) - 0.105), 0.026) * step(hangs, vRest.y) * step(vRest.y, 0.905) * step(0.0, vRest.x * (mod(one, 2.0) - 0.5));
           worn = mix(worn, mix(vec3(0.42, 0.41, 0.38), vec3(0.09, 0.08, 0.07), 0.7 * soil) * (0.75 + 0.25 * sin(vRest.x * 300.0)), rag);
           // The backer's name, on the chest and larger across the back.
-          vec2 at = vec2(FLIP * mix(vRest.x, 0.012 - vRest.x, behind) / mix(0.215, 0.255, behind) + 0.5, (vRest.y - mix(MID.x, MID.y, behind)) / 0.075 + 0.5);
+          vec2 at = vec2(FLIP * mix(vRest.x, 0.012 - vRest.x, behind) / mix(0.185, 0.23, behind) + 0.5, (vRest.y - mix(MID.x, MID.y, behind)) / mix(0.066, 0.075, behind) + 0.5);
           float ink = first.a > 0.5 && abs(at.x - 0.5) < 0.5 && abs(at.y - 0.5) < 0.5 ? texture2D(names, vec2(at.x, (first.a - at.y) / 8.0)).r : 0.0;
-          worn = mix(worn, mix(vec3(0.66), vec3(0.02, 0.022, 0.03), ink), third);
+          worn = mix(worn, mix(vec3(0.6), vec3(0.02, 0.022, 0.03), ink), third);
         }
         else if (code < 0.5) {
           worn = mix(suit, trim, second);
@@ -610,9 +678,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           // No two alike: a band, a pair of flashes, a crown of the other colour, or as it came.
           float kind = mod(one, 4.0);
           float level = vRest.y - HEAD;
-          float mark = kind < 0.5 ? (1.0 - smoothstep(0.010, 0.012, abs(level + 0.045 + vRest.z * 0.25)))
-            : kind < 1.5 ? (1.0 - smoothstep(0.018, 0.02, abs(level - 0.02 + vRest.z * 0.7))) * step(vRest.z, 0.03)
-            : kind < 2.5 ? smoothstep(0.088, 0.09, level) : 0.0;
+          float mark = kind < 0.5 ? line(level + 0.045 + vRest.z * 0.25, 0.011)
+            : kind < 1.5 ? line(level - 0.02 + vRest.z * 0.7, 0.019) * step(vRest.z, 0.03)
+            : kind < 2.5 ? smoothstep(-0.5, 0.5, (level - 0.089) / (fwidth(level) + 0.0008)) : 0.0;
           worn = mix(worn, other, mark * (1.0 - third));
           // The seal round the visor, its pivots, the vents above it, and scratches.
           float seal = smoothstep(0.05, 0.3, mask.b) * (1.0 - third);
@@ -621,7 +689,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           worn = mix(worn, vec3(0.05), pivot);
           float vent = (1.0 - smoothstep(0.02, 0.022, abs(abs(vRest.x) - 0.035))) * (1.0 - smoothstep(0.004, 0.005, abs(level - 0.085))) * step(0.0, vFace.z);
           worn = mix(worn, vec3(0.012), vent);
-          float chip = smoothstep(0.8, 0.86, speck(vRest.xy * 70.0 + one * 3.1)) * smoothstep(0.55, 0.75, speck(vRest.zy * 11.0 + one));
+          vec3 out_ = normalize(vec3(vRest.x, level - 0.01, vRest.z - 0.02));
+          vec2 round_ = vec2(atan(out_.x, out_.z), out_.y);
+          float chip = smoothstep(0.82, 0.86, speck(round_ * vec2(34.0, 44.0) + one * 3.1)) * smoothstep(0.55, 0.75, speck(round_ * 5.0 + one)) * (1.0 - smoothstep(0.35, 1.0, fwidth(round_.y) * 44.0));
           worn = mix(worn, vec3(0.3), chip * 0.5 * (1.0 - third));
           worn = mix(worn, vec3(0.008, 0.008, 0.012), third);
           rough = mix(mix(0.24, 0.6, max(seal, vent)), 0.05, third);
@@ -730,7 +800,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         vec4 here = texelFetch(forms, from, 0); vec3 facing = texelFetch(forms, from + ivec2(1, 0), 0).xyz;
         // Hair lies flat under a cap and a band, and a beard has some thickness.
         vec3 place = here.xyz + NECK;
-        float round_ = (place.y - MIDDLE.y - 0.05 + 0.006 * (1.0 - normalize(place.xz - MIDDLE.xz + 0.0001).y)) / 0.02; round_ *= round_;
+        float round_ = (place.y - MIDDLE.y - 0.05 + 0.006 * (1.0 - normalize(place.xz - MIDDLE.xz + 0.0001).y)) / 0.026; round_ *= round_;
         float tuft = here.w * (1.0 - 0.9 * aHold.x * float(cap)) * (1.0 - 0.93 * float(has(gear, ${f1(BAND)})) * exp(-round_ * round_));
         place += facing * (tuft + aHold.y * 0.007 * max(0.0, about.r - 0.3));
         // What goes down inside the clothes keeps close to the neck at the sides and behind, or it comes out through them when he bends.
@@ -752,7 +822,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           place += k0_.z * (corner * vec3(way_ * 0.0055, 0.0062, -0.0025) + cheek * vec3(way_ * 0.0015, 0.0035, 0.0025));
           place.y += k0_.z * 0.0014 * exp(-(dx - 0.0315) * (dx - 0.0315) / 0.0002 - (e_ + 0.007) * (e_ + 0.007) / 0.00004);
           // The jaw drops from under the upper lip, and swings back as it does.
-          float jaw = (1.0 - smoothstep(-0.0003, 0.0003, y_)) * mix(1.0, 0.15, smoothstep(0.012, 0.028, dx) * smoothstep(-0.02, 0.0, y_)) * (1.0 - smoothstep(0.045, 0.075, dx)) * smoothstep(-0.062, -0.014, y_) * smoothstep(0.05, 0.075, position.z - MIDDLE.z);
+          float jaw = (1.0 - smoothstep(-0.0003, 0.0003, y_)) * (1.0 - smoothstep(0.004, 0.0265, dx) * smoothstep(-0.03, -0.004, y_)) * (1.0 - smoothstep(0.045, 0.075, dx)) * smoothstep(-0.062, -0.014, y_) * smoothstep(0.05, 0.075, position.z - MIDDLE.z);
           vLip -= k0_.w * jaw * 0.0125;
           place += k0_.w * jaw * vec3(0.0, -0.0125, -0.004);
           place.x -= k0_.w * way_ * 0.003 * exp(-(dx - 0.026) * (dx - 0.026) / 0.0002 - y_ * y_ / 0.0002);
@@ -782,12 +852,20 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           float chin = above < -0.012 ? comb : 0.0;
           float part = fract(float(row) * 0.618) * 2.0 - 1.0;
           above -= 0.013 * max(0.0, clamp(d.x / 0.04, -1.0, 1.0) * part) * step(0.0, d.z) * step(-0.012, above);
-          float grown = smoothstep(-0.003, 0.005, above + (comb - 0.5) * 0.016) * (1.0 - hair.a * 0.9 * (1.0 - smoothstep(0.7, 1.35, round_)) * (0.55 + 0.45 * comb));
+          // A hairline is no edge: it comes down on to the brow a hair at a time, for the best part of a centimetre, and thins out at the temples and the nape.
+          vec2 lock = vec2(round_ * 62.0 + d.x * 90.0, d.y * 26.0 + abs(d.x) * 40.0);
+          float fine = 1.0 - smoothstep(0.5, 1.4, max(fwidth(lock.x), fwidth(lock.y)));
+          float strand = mix(0.5, speck(lock) * 0.5 + 0.5 * speck(lock * 2.1 + 7.0), fine);
+          float brow_ = step(0.0, d.z) * (1.0 - smoothstep(0.5, 1.1, round_));
+          above += (0.0085 + 0.007 * (speck(vec2(round_ * 5.0 * sign(d.x) + float(row) * 3.7, 0.5)) - 0.5)) * brow_ * step(-0.03, above) * (1.0 - hair.a);
+          float grown = smoothstep(-0.0075, 0.007, above + (comb - 0.5) * 0.010 + (strand - 0.5) * 0.013) * (1.0 - hair.a * 0.9 * (1.0 - smoothstep(0.7, 1.35, round_)) * (0.55 + 0.45 * comb));
           float lip = smoothstep(LIPS + 0.001, LIPS + 0.006, vRest.y) * (1.0 - smoothstep(0.026, 0.036, abs(d.x)));
           float fuzz = speck(vRest.xy * 900.0) * 0.5 + 0.5 * speck(vRest.zy * 700.0);
           float beard = clamp(chin * max(about.r, about.g * lip) * (0.7 + 0.6 * fuzz), 0.0, 1.0);
           worn = mix(worn, hair.rgb * (0.45 + 0.9 * fuzz), beard * 0.92);
-          worn = mix(worn, hair.rgb * (0.25 + 1.7 * comb), grown);
+          // No head is all of one tone, and light lies along the crown in a band.
+          float sheen = exp(-(d.y - 0.088) * (d.y - 0.088) / 0.0003);
+          worn = mix(worn, (hair.rgb * (0.25 + 1.6 * comb) * (0.72 + 0.56 * speck(vec2(round_ * 7.0 + float(row), d.y * 24.0))) + 0.02 * sheen * comb) * (1.0 + 0.45 * sheen), grown);
           // The brows are painted dark, and take after the hair.
           float brow = smoothstep(EYES + 0.007, EYES + 0.012, vRest.y) * (1.0 - smoothstep(EYES + 0.03, EYES + 0.036, vRest.y)) * (1.0 - smoothstep(0.052, 0.06, abs(d.x))) * step(0.0, d.z);
           brow *= 1.0 - smoothstep(0.3, 0.75, dot(worn, vec3(0.3, 0.6, 0.1)) / dot(skin.rgb, vec3(0.3, 0.6, 0.1)));
@@ -802,10 +880,14 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
             worn *= 0.5 + 0.5 * smoothstep(NECK.y - 0.088, NECK.y - 0.045, vRest.y);
             // Between the lips of an open mouth it is dark, but for the edge of the upper teeth.
             float y_ = vRest.y - LIPS - 0.04 * abs(d.x), within = (1.0 - smoothstep(0.017, 0.022, abs(d.x))) * step(0.0, d.z);
-            float gap_ = smoothstep(0.08, 0.3, vMood.y) * within * smoothstep(-0.0008, -0.0005, y_) * (1.0 - smoothstep(0.0004, 0.0006, y_));
+            float gap_ = smoothstep(0.08, 0.3, vMood.y) * within * smoothstep(-0.0009, -0.0004, y_) * (1.0 - smoothstep(0.0, 0.0005, y_));
             // And so is what lies behind the lips, once they are apart.
-            gap_ = max(gap_, smoothstep(0.03, 0.15, vMood.y) * (1.0 - smoothstep(0.014, 0.021, abs(d.x))) * step(0.0, d.z) * (1.0 - smoothstep(0.0008, 0.0022, d.z - 0.1052 + 8.0 * d.x * d.x)) * step(abs(y_ + 0.0005), 0.0035));
-            worn = mix(worn, mix(vec3(0.045, 0.013, 0.011), vec3(0.3, 0.28, 0.24), smoothstep(0.1, 0.35, vMood.y) * smoothstep(-0.0036, -0.003, vLip) * (1.0 - smoothstep(0.008, 0.013, abs(d.x)))), gap_);
+            gap_ = max(gap_, smoothstep(0.03, 0.15, vMood.y) * (1.0 - smoothstep(0.014, 0.021, abs(d.x))) * step(0.0, d.z) * (1.0 - smoothstep(0.0008, 0.0022, d.z - 0.1052 + 8.0 * d.x * d.x)) * smoothstep(-0.0042, -0.003, y_) * (1.0 - smoothstep(0.0, 0.0012, y_)));
+// The upper teeth, darker towards the corners and under the lip, then the dark, and the tongue lying below it.
+            float side_ = abs(d.x) / 0.0145, teeth = smoothstep(0.1, 0.3, vMood.y) * smoothstep(-0.0052, -0.0034, vLip) * (1.0 - smoothstep(0.7, 1.0, side_));
+            vec3 throat = mix(vec3(0.03, 0.009, 0.008), vec3(0.17, 0.05, 0.045), (1.0 - smoothstep(-0.0085, -0.0055, vLip)) * (1.0 - smoothstep(0.45, 0.85, side_)));
+            worn = mix(worn, mix(throat, vec3(0.36, 0.31, 0.25) * (1.0 - 0.65 * side_ * side_) * (0.6 + 0.4 * (1.0 - smoothstep(-0.0016, -0.0002, vLip))), teeth), gap_);
+            rough = mix(rough, 0.75, gap_);
             // Skin gathers beside a smile, and between brows that are drawn together.
             float line_ = line(length(vec2(abs(d.x) - 0.004, y_ + 0.008) * vec2(1.0, 0.85)) - 0.036, 0.0016) * smoothstep(-0.006, 0.01, y_) * (1.0 - smoothstep(0.024, 0.034, y_)) * step(0.0, d.z);
             worn *= 1.0 - 0.16 * vMood.x * line_ - 0.35 * vMood.z * line(abs(d.x) - 0.005, 0.0007) * smoothstep(0.006, 0.012, vRest.y - EYES) * (1.0 - smoothstep(0.022, 0.03, vRest.y - EYES));
@@ -911,7 +993,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   let moved = true;
 
   const V = (): THREE.Vector3 => new THREE.Vector3();
-  const v = { f: V(), l: V(), up: V(), H: V(), W: V(), N: V(), T: V(), a: V(), b: V(), c: V(), d: V(), e: V(), h: V(), n: V(), o: V(), side: V(), p: V(), q: V(), g: V(), c2: V() };
+  const v = { f: V(), l: V(), up: V(), H: V(), W: V(), N: V(), T: V(), a: V(), b: V(), c: V(), d: V(), e: V(), h: V(), n: V(), o: V(), side: V(), p: V(), q: V(), g: V(), c2: V(), o2: V() };
   const M = new THREE.Matrix4();
   const S3 = V();
   const chest = new THREE.Matrix4();
@@ -972,7 +1054,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   };
   /** Tells the card something else about somebody than where his bones are. */
   const tell = (i: number, place: number, value: number): void => void (store[(i * WIDE + BONES * 3) * 4 + place] = value);
-  const [GRIPS, SMILE, OPEN, STRAIN, BLINK, ELBOWS, KNEES, HIP, RAISED] = [0, 2, 3, 4, 5, 6, 8, 10, 12];
+  const [GRIPS, SMILE, OPEN, STRAIN, BLINK, ELBOWS, KNEES, HIP, RAISED, TURN] = [0, 2, 3, 4, 5, 6, 8, 10, 12, 14];
   const turnTo = (from: number, to: number, by: number): number => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * by;
 
   /** What each of them carries from one picture to the next. */
@@ -985,7 +1067,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     wz: number;
     gait: number;
     going: number;
-    feet: { x: number; z: number; a: number; t: number; fx: number; fz: number; fa: number; /** Down, in the middle of a walk. */ down: boolean }[];
+    walks: boolean;
+    /** Where each foot is, whether it is off the ground and how far through its step (0 to 1), where that was to end when last asked, and how high it is and how far up on its toes. */
+    feet: { x: number; z: number; a: number; up: boolean; t: number; gx: number; gz: number; high: number; tip: number }[];
     /** How he is down, from when he went down: which knee is on the ground, or neither. */
     down: 0 | 1 | 2 | null;
     /** What his face does: smile, mouth, brows. And when he blinks next. */
@@ -1000,8 +1084,14 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     grip: [number, number];
     /** How far each shoulder is drawn in and down, from 0 for an arm in the air to 1. */
     drawn: [number, number];
-    /** What each hand is about (nothing, a hold, the headset), where it was before that in the body's own axes, and how far it has got. */
-    arms: { kind: number; t: number; from: THREE.Vector3; was: THREE.Vector3; turn: THREE.Vector3; turned: THREE.Vector3; goal: THREE.Vector3 }[];
+    /** How far it is lifted for a hand over the head, 0 to 1, and how far the arm is turned about itself. */
+    hoist: [number, number];
+    turn: [number, number];
+    /**
+     * What each hand is about (nothing, a hold, the headset) and how far it has got with it, from 0 to 1 in `long` seconds. In the body's own axes: what it
+     * was after and where that has the wrist, how far the wrist is still from there and what it makes on that, and where it was drawn and how it went.
+     */
+    arms: { kind: number; t: number; long: number; goal: THREE.Vector3; aim: THREE.Vector3; off: THREE.Vector3; on: THREE.Vector3; was: THREE.Vector3; went: THREE.Vector3; turned: THREE.Vector3 }[];
     clock: number;
     tall: number;
     wide: number;
@@ -1011,9 +1101,25 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     roofed: boolean;
   }
   const people: Row[] = Array.from({ length: count }, (_, i) => ({
-    fresh: true, x: 0, z: 0, wx: 0, wz: 0, gait: (i * 0.381) % 1, going: 0, feet: [0, 1].map(() => ({ x: 0, z: 0, a: 0, t: 1, fx: 0, fz: 0, fa: 0, down: false })), down: null, mood: [0, 0, 0], blink: (i * 1.37) % 4,
-    yaw: 0, nod: 0, roll: 0, weight: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], arms: [0, 1].map(() => ({ kind: 0, t: 1, from: V(), was: V(), turn: V(), turned: V(), goal: V() })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false
+    fresh: true, x: 0, z: 0, wx: 0, wz: 0, gait: (i * 0.381) % 1, going: 0, walks: false, feet: [0, 1].map(() => ({ x: 0, z: 0, a: 0, up: false, t: 1, gx: 0, gz: 0, high: 0, tip: 0 })), down: null, mood: [0, 0, 0], blink: (i * 1.37) % 4,
+    yaw: 0, nod: 0, roll: 0, weight: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V() })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false
   }));
+  /**
+   * Takes a foot that is in the air on to where it is to come down by `t`, which may have moved since: it covers what is left of the way in what is
+   * left of the time, no faster than a leg can throw it, and is down when it is there and not before.
+   */
+  const carry = (foot: Row['feet'][number], x: number, z: number, a: number, t: number, most: number): void => {
+    const [k0, k1] = [ease(0, 1, foot.t), ease(0, 1, t)];
+    const share = t >= 1 ? 1 : (k1 - k0) / (1 - k0);
+    const [dx, dz] = [x - foot.x, z - foot.z];
+    const far = Math.hypot(dx, dz);
+    const by = far * share > most ? most / far : share;
+    foot.x += dx * by;
+    foot.z += dz * by;
+    foot.a = turnTo(foot.a, a, Math.min(share, 0.3));
+    foot.t = t;
+    if (t >= 1 && far * (1 - by) < 0.004) foot.up = false;
+  };
   /** Seconds between the last two pictures. */
   let beat = 1 / 60;
   let last = 0;
@@ -1049,17 +1155,26 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       const gone = Math.hypot(mx, mz);
       if (gone > 1.2) r.fresh = true;
       const pace = (0.5 + 0.58 * run) * tall;
-      if (r.fresh) [r.wx, r.wz, r.going] = [F.x, F.z, run > 0.05 ? 1 : 0];
+      const on = 0.62 - 0.22 * run;
+      const sets = !r.walks && !r.fresh;
+      r.walks = run > (r.walks ? 0.03 : 0.05);
+      const walks = r.walks;
+      if (r.fresh) [r.wx, r.wz, r.going] = [F.x, F.z, walks ? 1 : 0];
       else if (gone > 1e-5) {
         const k = Math.min(1, gone * 9);
         r.wx += (mx / gone - r.wx) * k;
         r.wz += (mz / gone - r.wz) * k;
-        r.gait = (r.gait + gone / (2 * pace)) % 1;
-      } else if (run > 0.05) r.gait = (((p.step / (2 * Math.PI)) % 1) + 1) % 1;
+      }
+      if (walks && sets) {
+        // He sets off with the foot that is in the air already, or with the one that has been left behind.
+        const [l, d] = r.feet;
+        const n = l.up || d.up ? Number(d.up) : Number((d.x - l.x) * (gone > 1e-5 ? mx : F.x) + (d.z - l.z) * (gone > 1e-5 ? mz : F.z) < 0);
+        r.gait = (on + (1 - on) * (r.feet[n].up ? Math.min(0.9, r.feet[n].t) : 0) + n * 0.5) % 1;
+      }
+      // On the spot he goes on treading, but it is the ground he covers that says how fast.
+      if (walks) r.gait = (r.gait + Math.max(gone, run * run * dt * 1.2) / (2 * pace)) % 1;
       [r.x, r.z] = [p.x, p.z];
-      r.going = clamp(r.going + (run > 0.05 ? dt / 0.16 : -dt / 0.1), 0, 1);
-      const walks = run > 0.05;
-      const on = 0.62 - 0.22 * run;
+      r.going = clamp(r.going + (walks ? dt / 0.16 : -dt / 0.1), 0, 1);
       const swing = Math.cos(2 * Math.PI * (r.gait - on / 2 + 0.25)) * run;
       // ---- the feet: carried by the ground while they are on it, and moved one at a time when it is only a matter of standing elsewhere
       const kneels = p.hip < 0.66 && !p.sit && !walks;
@@ -1067,31 +1182,38 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       if (!kneels) r.down = null;
       else r.down ??= DOWN[i % DOWN.length];
       const [near_, off_] = [0.03 * Math.sin(i * 2.4), 0.02 * Math.sin(i * 4.1)];
+      const throws = Math.max(4.9 * dt, 2.7 * gone);
       for (const s of SIDES) {
         const n = s.n;
         const q = n ? -1 : 1;
         const foot = r.feet[n];
+        if (walks && !r.fresh) {
+          const k = (r.gait + (n ? 0.5 : 0)) % 1;
+          const reach = on * pace;
+          const wide_ = half * 0.62 * q * tall;
+          const to = k < on ? reach * (1 - (2 * k) / on) : reach + (1 - (k - on) / (1 - on)) * (1 - on) * 2 * pace;
+          const [x, z] = [p.x + r.wx * to + S.x * wide_, p.z + r.wz * to + S.z * wide_];
+          if (k >= on && !foot.up) [foot.up, foot.t] = [true, 0];
+          // In the air it goes to where it will be wanted, and turns on the way; down, it stays where it came down, whichever way he turns over it.
+          if (foot.up) carry(foot, x, z, p.a - q * 0.08, k < on ? 1 : Math.max(foot.t, (k - on) / (1 - on)), throws);
+          continue;
+        }
         const stance = p.sit ? [0.3, half + 0.05] : kneels ? (r.down === 2 ? [n ? 0.1 + near_ : -0.08 - near_, 0.2 + off_] : n === r.down ? [-0.42 + near_, 0.13] : [0.26 + near_, 0.175 + off_]) : [low * 0.1 * q + 0.03 * q * (i % 2 ? 1 : -1), half + 0.035 + low * 0.1 + (i % 3) * 0.012];
         const [ahead, out] = [stance[0] * tall, stance[1] * tall * q];
         const [ix, iz, ia] = [p.x + F.x * ahead + S.x * out, p.z + F.z * ahead + S.z * out, p.a - q * (kneels ? (r.down === 2 ? 0.4 : n === r.down ? 0.05 : 0.14 + 0.05 * (i % 3)) : 0.17 + 0.05 * (i % 4))];
-        if (r.fresh) Object.assign(foot, { x: ix, z: iz, a: ia, t: 1 });
-        if (walks) {
-          foot.t = 1;
-          continue;
-        }
+        if (r.fresh) Object.assign(foot, { x: ix, z: iz, a: ia, up: false, t: 1, high: 0, tip: 0 });
         const other = r.feet[1 - n];
-        if (foot.t >= 1 && other.t >= 1) {
+        if (!foot.up && !other.up) {
           const off = Math.hypot(ix - foot.x, iz - foot.z);
           const far = Math.hypot(ix - other.x, iz - other.z);
           // The one that is further out goes first.
-          if ((off > 0.085 || Math.abs(Math.atan2(Math.sin(ia - foot.a), Math.cos(ia - foot.a))) > 0.42) && (n === 1 || off >= far * 0.5)) Object.assign(foot, { t: 0, fx: foot.x, fz: foot.z, fa: foot.a });
+          if ((off > 0.085 || Math.abs(Math.atan2(Math.sin(ia - foot.a), Math.cos(ia - foot.a))) > 0.42) && (n === 1 || off >= far * 0.5)) [foot.up, foot.t, foot.gx, foot.gz] = [true, 0, ix, iz];
         }
-        if (foot.t < 1) {
-          foot.t = Math.min(1, foot.t + dt / 0.27);
-          const k = ease(0, 1, foot.t);
-          foot.x = foot.fx + (ix - foot.fx) * k;
-          foot.z = foot.fz + (iz - foot.fz) * k;
-          foot.a = turnTo(foot.fa, ia, k);
+        if (foot.up) {
+          // Wanted somewhere else by now, it has most of its step before it again.
+          if (Math.hypot(ix - foot.gx, iz - foot.gz) > 0.04 + 6 * dt) foot.t = Math.min(foot.t, 0.4);
+          [foot.gx, foot.gz] = [ix, iz];
+          carry(foot, ix, iz, ia, Math.min(1, foot.t + dt / 0.27), throws);
         }
       }
       // ---- hips: carried on one leg and then the other by somebody with nothing to do
@@ -1164,47 +1286,23 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         const slim = wide ** 0.7 * (r.woman ? 0.94 : 1);
         const sleeve = slim * (r.shirt ? 1 : 0.93);
         // ---- the leg
-        let rise = Math.sin(Math.PI * foot.t) * (foot.t < 1 ? 0.055 : 0);
-        let tip = 0;
-        if (walks || r.going > 0) {
-          const k = (r.gait + (n ? 0.5 : 0)) % 1;
-          const reach = on * pace;
-          const air = (k - on) / (1 - on);
-          const ahead = k < on ? reach * (1 - (2 * k) / on) : reach * (2 * ease(0, 1, air) - 1);
-          const wide_ = half * 0.62 * q * tall;
-          const [x, z] = [p.x + r.wx * ahead + S.x * wide_, p.z + r.wz * ahead + S.z * wide_];
-          if (walks) {
-            const c = r.going;
-            if (c < 1) {
-              foot.x += (x - foot.x) * c;
-              foot.z += (z - foot.z) * c;
-              foot.a = turnTo(foot.a, p.a - q * 0.08, c);
-              Object.assign(foot, { fx: foot.x, fz: foot.z, fa: foot.a, down: k < on });
-            } else if (k < on) {
-              // Down, it stays where it came down, whichever way he turns over it; he only drags it when it would be left behind.
-              if (!foot.down) Object.assign(foot, { x, z, down: true });
-              const left = Math.hypot(x - foot.x, z - foot.z);
-              if (left > 0.16) [foot.x, foot.z] = [foot.x + (x - foot.x) * (1 - 0.16 / left), foot.z + (z - foot.z) * (1 - 0.16 / left)];
-              Object.assign(foot, { fx: foot.x, fz: foot.z, fa: foot.a });
-            } else {
-              // In the air it goes from there to where it will be wanted, and turns on the way.
-              foot.down = false;
-              const go = ease(0, 1, air);
-              const next = reach + (1 - air) * (1 - on) * 2 * pace;
-              foot.x = foot.fx + (p.x + r.wx * next + S.x * wide_ - foot.fx) * go;
-              foot.z = foot.fz + (p.z + r.wz * next + S.z * wide_ - foot.fz) * go;
-              foot.a = turnTo(foot.fa, p.a - q * 0.08, go);
-            }
-          }
+        let [rise, tip] = [foot.up ? Math.max(0.016, Math.sin(Math.PI * foot.t) * 0.055) : 0, 0];
+        if (walks) {
           // Down on the heel, off from the toe, and folded up behind on the way through.
-          tip = (k < on ? 0.75 * ease(0.62 * on, on, k) - 0.24 * ease(0.16 * on, 0, k) : air < 0.55 ? 0.75 + 0.35 * run * Math.sin((Math.PI * air) / 0.55) - 0.75 * ease(0.1, 0.55, air) : -0.24 * ease(0.55, 1, air)) * r.going;
-          rise = Math.max(rise, ((k < on ? 0 : (0.06 + 0.24 * run) * Math.sin(Math.PI * air ** 0.75)) + Math.max(0, Math.sin(tip)) * 0.13) * r.going);
+          const k = (r.gait + (n ? 0.5 : 0)) % 1;
+          const air = foot.t;
+          tip = !foot.up ? 0.75 * ease(0.62 * on, on, k) - 0.24 * ease(0.16 * on, 0, k) : air < 0.55 ? 0.75 + 0.35 * run * Math.sin((Math.PI * air) / 0.55) - 0.75 * ease(0.1, 0.55, air) : -0.24 * ease(0.55, 1, air);
+          rise = Math.max(rise, (foot.up ? (0.06 + 0.24 * run) * Math.sin(Math.PI * air ** 0.75) : 0) + Math.max(0, Math.sin(tip)) * 0.13);
         }
         v.a.copy(v.H).addScaledVector(S, half * q * tall * wide).setY(v.H.y + drop * q);
         const knee = kneels && n === r.down;
         // On both feet he is up on his toes.
         if (kneels && r.down === 2) [tip, rise] = [Math.max(tip, 0.5), Math.max(rise, 0.055)];
-        if (knee) rise = 0.05;
+        if (knee) [rise, tip] = [0.05, 1.15];
+        // None of it at once: a foot is as heavy as what it does.
+        const most = r.fresh ? 9 : dt * (2.4 + 2 * run);
+        rise = foot.high += clamp(rise - foot.high, -most, most);
+        tip = foot.tip += clamp(tip - foot.tip, -most * 6, most * 6);
         v.b.set(foot.x, p.y + ankle * tall + rise, foot.z);
         v.p.set(Math.cos(foot.a), 0, Math.sin(foot.a));
         v.c.copy(v.p).multiplyScalar(0.7).addScaledVector(F, 0.5).addScaledVector(S, q * (knee ? 0.04 : 0.05 + low * (kneels && r.down === 2 ? 0.42 : 0.24))).setY(knee ? -0.6 : 0.12);
@@ -1216,7 +1314,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         v.e.subVectors(v.d, v.a);
         // The shin turns with the foot as much as with the knee.
         set(i, s.shin, v.d, v.b, square(v.h, v.e.normalize().addScaledVector(v.p, 0.8), v.d, v.b, F), slim, tall);
-        const down = 0.42 + (knee ? 1.15 : tip);
+        const down = 0.42 + tip;
         v.e.copy(v.p).multiplyScalar(Math.cos(down)).setY(-Math.sin(down)).add(v.b);
         print(i * 3 + n, v.b.x + v.p.x * 0.07, p.y + LAID, v.b.z + v.p.z * 0.07, foot.a, 0.30, 0.19, 0.95, Math.max(0, rise - 0.02));
         set(i, s.foot, v.b, v.e, v.h.copy(v.p).multiplyScalar(Math.sin(down)).setY(Math.cos(down)), tall * (r.woman ? 0.94 : 1), tall);
@@ -1227,6 +1325,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         r.drawn[n] += (1 - lifts - r.drawn[n]) * soon(12);
         v.a.addScaledVector(S, -0.02 * q * tall * r.drawn[n]).y += (0.003 * breath - 0.008 * r.drawn[n]) * tall;
         const want = p.fold ? null : n ? p.right : p.left;
+        // Half of a hand over the head is the shoulder's doing: up, and in towards the neck.
+        r.hoist[n] += (ease(-0.12, 0.42, (want?.[1] ?? -9) - v.a.y) - r.hoist[n]) * soon(11);
+        v.a.addScaledVector(aloft, 0.085 * tall * r.hoist[n]).addScaledVector(S, -0.03 * q * tall * r.hoist[n]);
         const other = p.fold ? null : n ? p.left : p.right;
         const [one, two] = [parts[s.upper].long * tall, parts[s.fore].long * tall];
         const ear = p.ear === (n ? 'right' : 'left');
@@ -1247,7 +1348,6 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           // The shoulder goes with a long reach, and up with a high one.
           const over = clamp(v.c.length() - 0.42, 0, 0.12);
           v.a.addScaledVector(v.c.normalize(), over * 0.4);
-          v.a.y += clamp((v.g.y - v.a.y + 0.12) * 0.22, 0, 0.05);
           v.b.copy(v.g).addScaledVector(v.c, -0.075);
         } else if (kind) v.b.set(...FOLD[n][0]).applyMatrix4(chest);
         else {
@@ -1255,16 +1355,11 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           v.b.copy(v.a).addScaledVector(F, 0.095 + 0.02 * breath + 0.16 * run - back * 0.34 * run + 0.1 * low).addScaledVector(S, q * (0.052 + 0.035 * (wide - 1) * 4 - 0.07 * run * Math.max(0, -back) - 0.02 * r.weight * q)).setY(v.a.y - (0.51 - run * 0.2 - 0.1 * low - run * 0.09 * Math.max(0, -back)) * tall);
           if (p.sit) v.b.copy(v.H).addScaledVector(F, 0.33).addScaledVector(S, 0.13 * q).setY(v.H.y + 0.12);
         }
-        // From one thing to the next the hand takes its time, and so it does to the same thing somewhere else.
-        if (want) v.c.copy(v.g).sub(v.e.set(p.x, p.y, p.z)).set(v.c.dot(F), v.c.y, v.c.dot(S));
-        if (kind !== arm.kind || (want && v.c.distanceTo(arm.goal) > 0.1 + 5 * dt)) {
-          arm.t = r.fresh ? 1 : 0;
-          arm.from.copy(arm.was);
-          arm.turn.copy(arm.turned);
-        }
+        // From one thing to the next the hand takes its time, and so it does to the same thing somewhere else: longer where it has further to go.
+        const leaves = kind !== arm.kind || Boolean(want && v.c.copy(v.g).sub(v.e.set(p.x, p.y, p.z)).set(v.c.dot(F), v.c.y, v.c.dot(S)).distanceTo(arm.goal) > 0.1 + 5 * dt);
+        if (leaves) arm.t = r.fresh ? 1 : 0;
         arm.kind = kind;
-        if (want) arm.goal.copy(v.c);
-        arm.t = Math.min(1, arm.t + dt / (p.over ?? 0.3));
+        arm.t = Math.min(1, arm.t + dt / arm.long);
         const got = ease(0, 1, arm.t);
         /** Puts the elbow where it belongs for the wrist: down and back, but out in front of a hand that is held up, and never in the ribs. */
         const bends = (): void => {
@@ -1320,16 +1415,65 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           v.b.copy(v.g).addScaledVector(v.q, -PALM.along * size).addScaledVector(v.c.crossVectors(v.q, v.o), -q * (PALM.open + (PALM.shut - PALM.open) * r.grip[n]) * size);
         }
         if (want && v.b.y < v.a.y - 0.25) short = Math.max(short, v.b.distanceTo(v.a) - 0.97 * (one + two));
-        if (got < 1) v.b.lerp(v.c.set(p.x, p.y + arm.from.y, p.z).addScaledVector(F, arm.from.x).addScaledVector(S, arm.from.z), 1 - got);
+        // Where that has the wrist in the body's axes. Whatever it would jump by goes into `off`, which is then made up for as a hand does it: without a
+        // jolt, from the way it was going, and no faster than an arm can.
+        v.c.set((v.b.x - p.x) * F.x + (v.b.z - p.z) * F.z, v.b.y - p.y, (v.b.x - p.x) * S.x + (v.b.z - p.z) * S.z);
+        if (want) v.e.set((v.g.x - p.x) * F.x + (v.g.z - p.z) * F.z, v.g.y - p.y, (v.g.x - p.x) * S.x + (v.g.z - p.z) * S.z);
+        if (r.fresh) [arm.off, arm.on].forEach(q => q.set(0, 0, 0));
+        else if (leaves) {
+          arm.off.subVectors(arm.was, v.c);
+          arm.on.copy(arm.went).clampLength(0, 3);
+          arm.long = Math.max(p.over ?? 0.3, arm.off.length() / 4.2);
+        } else {
+          // The same hold, but the hand turns round it, or shuts: that part of it is not the hold's doing.
+          v.h.subVectors(arm.aim, v.c);
+          if (want) v.h.add(v.e).sub(arm.goal);
+          if (v.h.length() > 0.012) {
+            arm.off.add(v.h);
+            arm.long = Math.max(arm.long, 0.25);
+          }
+        }
+        arm.aim.copy(v.c);
+        if (want) arm.goal.copy(v.e);
+        {
+          const rate = 4.6 / arm.long;
+          const less = Math.exp(-rate * dt);
+          for (const q of ['x', 'y', 'z'] as const) {
+            const k = arm.on[q] + rate * arm.off[q];
+            arm.off[q] = (arm.off[q] + k * dt) * less;
+            arm.on[q] = (arm.on[q] - rate * k * dt) * less;
+          }
+        }
+        v.c.add(arm.off);
+        v.b.set(p.x, p.y + v.c.y, p.z).addScaledVector(F, v.c.x).addScaledVector(S, v.c.z);
         bends();
         turns();
-        if (got < 1) v.o.normalize().lerp(arm.turn, 1 - got);
+        // Nor does a wrist turn faster than one does.
+        v.o.normalize();
+        const spun = r.fresh ? 0 : v.o.angleTo(arm.turned);
+        if (spun > 11 * dt) v.o.lerp(arm.turned, 1 - (11 * dt) / spun).normalize();
         const bends_ = v.e.subVectors(v.d, v.a).angleTo(v.c2.subVectors(v.b, v.d));
         const raised = clamp(v.e.normalize().y + 0.35, 0, 1.2);
         v.e.subVectors(v.b, v.d);
-        set(i, s.upper, v.a, v.d, square(v.c2, v.e, v.a, v.d, F), sleeve * (r.shirt ? 1 : 0.94), tall);
+        {
+          // The bone goes the short way round from how the arm grows out of the chest; how far the elbow turns it beyond that is told apart.
+          const [had, has] = [v.p.subVectors(L[n ? 'fore.R' : 'fore.L'].from, parts[s.upper].from).transformDirection(chest), v.T.subVectors(v.d, v.a).normalize()];
+          const front = square(v.side, forth, v.a, v.o2.copy(v.a).add(had), aloft);
+          v.n.crossVectors(had, has);
+          v.o2.crossVectors(v.n, front);
+          front.add(v.o2).addScaledVector(v.o2.crossVectors(v.n, v.o2), 1 / Math.max(0.05, 1 + had.dot(has)));
+          square(v.c2, v.e, v.a, v.d, F);
+          const turned = Math.atan2(v.o2.crossVectors(front, v.c2).dot(has), front.dot(v.c2));
+          const by = r.turn[n] + Math.atan2(Math.sin(turned - r.turn[n]), Math.cos(turned - r.turn[n]));
+          r.turn[n] = Math.abs(by) > 3.7 ? turned : by;
+          tell(i, TURN + n, r.turn[n]);
+          set(i, s.upper, v.a, v.d, front, sleeve * (r.shirt ? 1 : 0.94), tall);
+        }
         const [wx, wz] = [v.b.x - p.x, v.b.z - p.z];
+        v.g.copy(arm.was);
         arm.was.set(wx * F.x + wz * F.z, v.b.y - p.y, wx * S.x + wz * S.z);
+        if (dt > 0 && !r.fresh) arm.went.subVectors(arm.was, v.g).divideScalar(dt);
+        else arm.went.set(0, 0, 0);
         arm.turned.copy(v.o);
         v.c.copy(v.h).addScaledVector(v.o, 0.8);
         set(i, s.fore, v.d, v.b, square(v.a, v.c, v.d, v.b, v.h), sleeve, tall);
@@ -1347,7 +1491,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       // ---- the face: what he is told to do with it, or what goes with the work
       const heavy = busy ? 0.6 * low * clamp(busy / 2, 0, 1) : 0;
       const cheers = Math.max(p.left && p.left[1] - p.y > 1.62 * tall && !p.ear ? 1 : 0, p.right && p.right[1] - p.y > 1.62 * tall && !p.ear ? 1 : 0);
-      const goal = [p.mood?.smile ?? 0.35 * cheers + 0.12 * ((i * 0.37) % 1), p.mood?.open ?? cheers * (0.45 + 0.35 * Math.sin(r.clock * 7 + i)) + 0.12 * heavy, p.mood?.strain ?? heavy];
+      const goal = [p.mood?.smile ?? 0.35 * cheers + 0.12 * ((i * 0.37) % 1), Math.min(0.62, p.mood?.open ?? cheers * (0.4 + 0.2 * Math.sin(r.clock * 7 + i)) + 0.12 * heavy), p.mood?.strain ?? heavy];
       goal.forEach((to, k) => (r.mood[k] += (to - r.mood[k]) * soon(9)));
       r.blink -= dt;
       if (r.blink < -0.14) r.blink = 2.6 + 3.4 * Math.abs(Math.sin(r.clock * 1.7 + i));

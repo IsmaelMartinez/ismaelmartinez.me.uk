@@ -45,11 +45,11 @@ export const topSpeed = (s: CarSpec): number => Math.cbrt(s.power / s.drag);
 /**
  * The fastest a car can be at every sample of the racing line: the cornering
  * limit, then what the engine can reach and what the brakes can lose. A dip
- * presses the car into the road and a crest lifts it off.
+ * presses the car into the road and a crest lifts it off. `into` is written over, for whoever asks again and again.
  */
-export function speedProfile(t: Track, spec: CarSpec, grip = 1): Float32Array<ArrayBuffer> {
+export function speedProfile(t: Track, spec: CarSpec, grip = 1, into?: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
   const { n } = t;
-  const v = new Float32Array(n);
+  const v = into?.length === n ? into : new Float32Array(n);
   const top = topSpeed(spec);
   for (let i = 0; i < n; i++) {
     const k = Math.abs(t.lineK[i]);

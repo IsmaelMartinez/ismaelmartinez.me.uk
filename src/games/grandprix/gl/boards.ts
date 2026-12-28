@@ -439,32 +439,3 @@ export const flatUv = (what: Flat): number[] => {
   const [x, y, w, h] = FLAT[what];
   return [(x + 1.5) / WIDE, (y + 1.5) / TALL, (x + w - 1.5) / WIDE, (y + h - 1.5) / TALL];
 };
-
-/** Catch fencing: a wire mesh with a tension cable, 2 m to the tile. */
-export function createFence(): THREE.Texture {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const c = canvas.getContext('2d')!;
-  c.clearRect(0, 0, 256, 256);
-  c.strokeStyle = 'rgba(178,184,190,0.85)';
-  c.lineWidth = 2.2;
-  for (let k = -16; k <= 32; k++) {
-    c.beginPath();
-    c.moveTo(k * 16, 0);
-    c.lineTo(k * 16 + 256, 256);
-    c.moveTo(k * 16, 0);
-    c.lineTo(k * 16 - 256, 256);
-    c.stroke();
-  }
-  c.lineWidth = 5;
-  c.strokeStyle = 'rgba(200,204,208,1)';
-  c.beginPath();
-  c.moveTo(0, 6);
-  c.lineTo(256, 6);
-  c.stroke();
-  const t = painted(new THREE.CanvasTexture(canvas));
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  return t;
-}

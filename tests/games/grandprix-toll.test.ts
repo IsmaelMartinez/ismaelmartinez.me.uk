@@ -61,16 +61,22 @@ describe('the races with stops in them', () => {
     vi.restoreAllMocks();
   }, 20000);
 
-  it('are those of a season, for somebody who had turned them off before the season had its own say', async () => {
-    await open({ toll: 'none', laps: 3 });
-    expect(await season()).toMatchObject({ mode: 'race', wear: true, damage: false });
-    // Told, and not to be told again.
-    expect(JSON.parse(localStorage.getItem('arcade-gp-settings')!)).toMatchObject({ knowsStops: true, toll: 'none', seasonToll: 'tyres' });
-  }, 20000);
+  it('are off in a season as well for whoever turned them off, at every level, and stay off from race to race', async () => {
+    for (const difficulty of ['rookie', 'pro', 'ace']) {
+      localStorage.clear();
+      await open({ toll: 'none', seasonToll: 'tyres', laps: 3, difficulty });
+      expect(await season(), difficulty).toMatchObject({ mode: 'race', wear: false, damage: false });
+      document.dispatchEvent(new Event('astro:before-swap'));
+      document.body.innerHTML = '<div id="gp"></div>';
+      vi.resetModules();
+    }
+  }, 30000);
 
-  it('are not those of a season that has them off, whatever is asked of single races', async () => {
-    await open({ toll: 'damage', seasonToll: 'none' });
-    expect(await season()).toMatchObject({ mode: 'race', wear: false, damage: false });
+  it('are those of a season for whoever has them on', async () => {
+    await open({ toll: 'damage', laps: 3, knowsStops: false });
+    expect(await season()).toMatchObject({ mode: 'race', wear: true, damage: true });
+    // Told, and not to be told again.
+    expect(JSON.parse(localStorage.getItem('arcade-gp-settings')!)).toMatchObject({ knowsStops: true });
   }, 20000);
 
   const brief = async (settings: object | null): Promise<HTMLElement> => {

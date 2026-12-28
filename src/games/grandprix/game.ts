@@ -657,7 +657,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const difficulty = kind === 'season' ? career!.difficulty : settings.difficulty;
     const s = kind === 'drill' ? createDrill(track, { entries, difficulty, seed: 1, manual: settings.manual, autoBrake: settings.autoBrake, steady: settings.steady }) : createSession(track, {
       mode, laps: o.laps ?? settings.laps, entries, difficulty, pace: loadForm()[difficulty], seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
-      manual: settings.manual, autoBrake: settings.autoBrake, toll: kind === 'demo' ? 'none' : kind === 'season' ? settings.seasonToll : settings.toll, steady: settings.steady, demo: kind === 'demo', foe: o.rival, nursed: !settings.stops
+      manual: settings.manual, autoBrake: settings.autoBrake, toll: kind === 'demo' ? 'none' : settings.toll, steady: settings.steady, demo: kind === 'demo', foe: o.rival, nursed: !settings.stops
     });
     const trial = kind === 'trial' ? medalTimes(track) : kind === 'drill' ? drillTimes(id, wet, helping()) : null;
     const best = kind === 'drill' ? bestVisit(id, wet, helping()) : bestLaps()[id] ?? null;
@@ -1193,7 +1193,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       }
       sound.stop();
       earned = { c, round: c.round, grid: times.map(q => q.entry) };
-      land(screens.grid(T, r.id, times.map(q => ({ id: q.entry.driver.id, team: q.entry.team, value: lapTime(q.time) })), c.rival, times[1].time - mine, () => race(times.map(q => q.entry)), leave, screens.planOf(T, settings.seasonToll, settings.laps)));
+      land(screens.grid(T, r.id, times.map(q => ({ id: q.entry.driver.id, team: q.entry.team, value: lapTime(q.time) })), c.rival, times[1].time - mine, () => race(times.map(q => q.entry)), leave, screens.planOf(T, settings.toll, settings.laps)));
       return;
     }
     const level = r.level;

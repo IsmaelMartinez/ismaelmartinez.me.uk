@@ -1,7 +1,7 @@
 /** What makes a race worth running: rivals who err, push and find the player's level, and a boost and a shunt that count for something. */
 import { describe, expect, it } from 'vitest';
 import { BOOST, newBody, newFooting, stepBody } from '../../src/games/grandprix/car';
-import { newForm, nextPace, sane } from '../../src/games/grandprix/form';
+import { newForm, nextPace, raised, sane } from '../../src/games/grandprix/form';
 import { lanePath, pitSide } from '../../src/games/grandprix/pits';
 import { createSession, putOnTrack, revsOf, specFor, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
@@ -30,10 +30,15 @@ describe('the level of the field', () => {
     expect(nextPace('rookie', 0.6, -25, 280)).toBeLessThan(0.57);
     expect(Math.abs(nextPace('rookie', 0.6, -3, 280) - 0.6)).toBeLessThan(0.005);
     expect(Math.abs(nextPace('rookie', 0.6, 0.5, 280) - 0.6)).toBeLessThan(0.005);
+    // They are quicker to catch up with a winner than to wait for somebody left behind.
+    expect(nextPace('pro', 0.8, 5, 280) - 0.8).toBeGreaterThan((0.8 - nextPace('pro', 0.8, -9, 280)) * 1.3);
     let p = 0.6;
     for (let k = 0; k < 60; k++) p = nextPace('rookie', p, -90, 280);
-    expect(p).toBeGreaterThanOrEqual(0.44);
-    expect(sane({ rookie: 'x', pro: 9, ace: NaN })).toEqual({ ...newForm(), pro: 0.9 });
+    expect(p).toBeGreaterThanOrEqual(0.48);
+    expect(sane({ rookie: 'x', pro: 9, ace: NaN })).toEqual({ ...newForm(), pro: 0.95 });
+    // A level found before all of them were raised goes up with them.
+    expect(raised({ rookie: 0.6, pro: 0.8 })).toEqual({ rookie: 0.65, pro: expect.closeTo(0.85), ace: newForm().ace });
+    expect(raised({})).toEqual(newForm());
   });
 
   it('settles so that a tidy driver, who begins by winning as they please, is made to work for it', () => {

@@ -343,10 +343,12 @@ describe('back in the race', () => {
       for (let k = 0; k < 5 / DT; k++) {
         const want = Array.from({ length: 45 }, (_, q) => Math.sqrt((c.profile[(c.place.i + q) % t.n] * 0.8) ** 2 + 2 * 30 * q * DS));
         foot = c.vx > Math.min(...want) + (foot ? -2 : 0) && c.vx > 22;
+        // Whoever is slower than the one in front has not run into them: that is the one in front moving over onto a car beside them.
+        const faster = o.vx > c.vx;
         const e = tickSession(s, foot ? { ...bot(s), throttle: 0, brake: 1 } : bot(s), DT);
         const gap = gapTo(c.place.s, o.place.s, t.length);
         if (gap < 0 && gap > -12 && foot) near++;
-        if (e.some(q => q.type === 'hit' && !q.wall && q.force > 0.3) && gap < -4) hit.push(`${id} from ${back} m, ${dares ? 'daring' : 'not daring'}`);
+        if (e.some(q => q.type === 'hit' && !q.wall && q.force > 0.3) && gap < -4 && faster) hit.push(`${id} from ${back} m, ${dares ? 'daring' : 'not daring'}`);
       }
     }
     expect(near).toBeGreaterThan(200);

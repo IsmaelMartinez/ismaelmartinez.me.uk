@@ -501,13 +501,14 @@ const duelWords = JSON.stringify({
   }
 
   /* The way on stays in sight however long the board above it is, on a card as
-     solid as itself, and covers what would show under it at the card's foot. */
+     solid as itself, and covers what would show under it at the card's foot.
+     Not while the initials are asked for, whose box it would cover. */
   #round-overlay .overlay-content,
   #round-overlay .duel-actions {
     background: #0d111c;
   }
 
-  #round-overlay .duel-actions {
+  #round-overlay .overlay-content:not(:has(:global(.hs-entry:not([hidden])))) .duel-actions {
     position: sticky;
     bottom: 0;
     padding-top: var(--space-xs);

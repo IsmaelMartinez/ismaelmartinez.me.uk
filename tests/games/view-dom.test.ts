@@ -36,7 +36,7 @@ describe('wireView', () => {
   /** A game that stands 400 px above the window, with a card over it. */
   function page() {
     document.body.innerHTML = `<div id="g"><div class="game-area"><canvas></canvas>
-      <div class="game-overlay"><button class="btn-primary btn-large"></button></div><button class="other"></button></div><div class="under"></div></div>`;
+      <div class="game-overlay"><h2 tabindex="-1"></h2><button class="btn-primary btn-large"></button></div><button class="other"></button></div><div class="under"></div></div>`;
     const root = document.getElementById('g')!;
     const area = root.querySelector<HTMLElement>('.game-area')!;
     const card = root.querySelector<HTMLElement>('.game-overlay')!;
@@ -107,6 +107,7 @@ describe('wireView', () => {
     enter({ repeat: true });
     enter({ ctrlKey: true });
     enter({}, root.querySelector('.other')!);
+    enter({}, start);
     expect(clicked).not.toHaveBeenCalled();
     enter();
     expect(clicked).toHaveBeenCalledTimes(1);
@@ -121,13 +122,16 @@ describe('wireView', () => {
     now += 300;
     enter();
     expect(clicked).toHaveBeenCalledTimes(2);
+    enter({}, card.querySelector('h2')!);
+    expect(clicked, 'from the heading of the card').toHaveBeenCalledTimes(3);
+    clicked.mockClear();
     start.classList.remove('btn-primary');
     enter();
-    expect(clicked, 'a way back').toHaveBeenCalledTimes(2);
+    expect(clicked, 'a way back').not.toHaveBeenCalled();
     start.classList.add('btn-primary');
     card.setAttribute('role', 'alertdialog');
     enter();
-    expect(clicked).toHaveBeenCalledTimes(2);
+    expect(clicked).not.toHaveBeenCalled();
     vi.mocked(performance.now).mockRestore();
   });
 

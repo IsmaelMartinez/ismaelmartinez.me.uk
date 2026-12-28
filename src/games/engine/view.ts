@@ -88,8 +88,12 @@ export function wireView(root: HTMLElement, canvas: HTMLCanvasElement): void {
   // sight. Only while it is being played and looked at: with a card up, further
   // down the page or on a control, the key does what it does anywhere else.
   listenUntilSwap(window, 'keydown', e => {
-    if (e.target !== document.body && e.target !== document.documentElement) return;
-    if (e.key === 'Enter') return press(e);
+    const on = e.target;
+    const page = on === document.body || on === document.documentElement;
+    // A result card may put the focus on its heading, for a screen reader.
+    const words = on instanceof Element && cards.some(o => o.contains(on)) && !on.closest('a, button, input, select, textarea, summary');
+    if (e.key === 'Enter' && (page || words)) return press(e);
+    if (!page) return;
     if (e.key !== ' ') return;
     const at = canvas.getBoundingClientRect();
     const seen = Math.min(at.bottom, window.innerHeight) - Math.max(at.top, 0) > at.height / 2;

@@ -731,8 +731,11 @@ export function initCascadeGame(): void {
       const { turn, step: aside } = next;
       next = { turn: 0, step: 0 };
       if (turn) doRotate(turn);
-      // A key held long enough to repeat has moved the piece by itself already.
-      if (aside && !(dasDir === aside && dasTimer >= DAS_DELAY)) shift(run, aside);
+      if (aside) {
+        shift(run, aside);
+        // A key still held goes on repeating from this step, not on top of it.
+        if (dasDir === aside) arrTimer = 0;
+      }
     }
     if (run.timeLimit > 0) {
       clockEl.textContent = formatClock(run.timeLeft);

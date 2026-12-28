@@ -317,6 +317,21 @@ describe('Cascade between two pieces', () => {
     expect(run.piece!.x).toBe(spawnPiece(run.piece!.id).x);
   });
 
+  it('gives it the step of an arrow held all through, and once', () => {
+    start();
+    const run = liveRun();
+    primeLine(run);
+    hardDrop();
+    key('keydown', 'ArrowLeft');
+    while (run.phase !== 'falling') frames.step(1, 10);
+    // Let go before the key could repeat.
+    key('keyup', 'ArrowLeft');
+    const x = spawnPiece(run.piece!.id).x;
+    expect(run.piece!.x).toBe(x - 1);
+    frames.step(10, 10);
+    expect(run.piece!.x).toBe(x - 1);
+  });
+
   it('forgets them on a pause', () => {
     start();
     const run = liveRun();

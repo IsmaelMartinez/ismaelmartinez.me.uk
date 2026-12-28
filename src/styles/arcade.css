@@ -213,6 +213,54 @@
   }
 }
 
+/* A slider on a phone held upright: a row as tall as a fingertip and a knob to
+   take hold of, in `--thumb` where a cabinet has a colour of its own. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .thumb-range {
+    display: block;
+    height: 2.75rem;
+    margin: 0;
+    background: none;
+    appearance: none;
+  }
+
+  .is-full .thumb-range {
+    height: 2.25rem;
+  }
+
+  .thumb-range::-webkit-slider-runnable-track {
+    height: 0.5rem;
+    border-radius: 1rem;
+    background: var(--color-border);
+  }
+
+  .thumb-range::-moz-range-track {
+    height: 0.5rem;
+    border-radius: 1rem;
+    background: var(--color-border);
+  }
+
+  .thumb-range::-webkit-slider-thumb {
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-top: -0.625rem;
+    border: 3px solid var(--color-bg);
+    border-radius: 50%;
+    background: var(--thumb, var(--color-accent));
+    box-shadow: 0 0 0 1px var(--color-border);
+    appearance: none;
+  }
+
+  .thumb-range::-moz-range-thumb {
+    width: 1.4rem;
+    height: 1.4rem;
+    border: 3px solid var(--color-bg);
+    border-radius: 50%;
+    background: var(--thumb, var(--color-accent));
+    box-shadow: 0 0 0 1px var(--color-border);
+  }
+}
+
 /* The full-screen button shows arrows going out, or coming in once it is open. */
 .full-btn .full-in,
 .full-btn[aria-pressed="true"] .full-out {

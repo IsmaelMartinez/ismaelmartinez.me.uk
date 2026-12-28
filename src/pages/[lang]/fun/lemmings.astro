@@ -203,7 +203,7 @@ const hintAttrs = Object.fromEntries(
         <div class="controls">
           <div class="control-group">
             <label for="spawn-slider">{t('fun.lemmings.spawnRate')}</label>
-            <input type="range" id="spawn-slider" min="1" max="10" value="1" />
+            <input type="range" class="thumb-range" id="spawn-slider" min="1" max="10" value="1" />
           </div>
           <button
             id="nuke-btn"
@@ -600,17 +600,20 @@ const hintAttrs = Object.fromEntries(
     .game-header h1 {
       width: 100%;
       justify-content: center;
+      font-size: 1.45rem;
     }
 
     /* All six readouts on one line, in the longest of the three languages. */
     .scores {
-      gap: var(--space-sm);
+      flex-wrap: nowrap;
+      gap: 0.4rem;
       justify-content: center;
     }
 
     .score-label {
-      font-size: 0.58rem;
-      letter-spacing: 0.02em;
+      font-size: 0.56rem;
+      letter-spacing: 0;
+      white-space: nowrap;
     }
 
     .score-value {
@@ -649,6 +652,66 @@ const hintAttrs = Object.fromEntries(
       justify-content: center;
       padding: 0.7rem 0.4rem;
       font-size: 0.85rem;
+    }
+  }
+
+  /* Two rows of three skills rather than three of two, so that the slider and
+     the way out of a stuck level come up the page. */
+  @media (max-width: 600px) and (orientation: portrait) {
+    .skill-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-xs);
+    }
+
+    .skill-btn {
+      min-width: 0;
+      padding-inline: 0;
+    }
+
+    .skill-name {
+      letter-spacing: 0;
+    }
+
+    .control-group {
+      --thumb: #84cc16;
+    }
+
+    .control-group label {
+      margin-bottom: 0;
+    }
+
+    .controls {
+      gap: var(--space-sm);
+    }
+  }
+
+  /* Over the whole screen of a phone everything has to stand beside the field
+     or under it: the bar repeats what the readouts say, and on its side a phone
+     has no room for the portraits either. */
+  @media (max-width: 600px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
+    .is-full .rescue-progress {
+      display: none;
+    }
+
+    .is-full .skill-bar .skill-art {
+      width: 34px;
+      height: 26px;
+    }
+
+    .is-full .nuke-btn {
+      padding-block: 0.5rem;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    .is-full .skill-bar .skill-art {
+      display: none;
+    }
+
+    .is-full .skill-name {
+      font-size: 0.58rem;
+      letter-spacing: 0;
     }
   }
 </style>

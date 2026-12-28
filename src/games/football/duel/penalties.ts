@@ -12,7 +12,7 @@ import { hex, sha256, type Side } from '../../tanks/duel/room';
 export interface Pick extends KickChoice {
   salt: string;
 }
-/** More kicks than any shootout has, and a bound on what a stranger's note can hold. */
+/** As long as a shootout can get, which bounds what a stranger's note can hold. Even, so that the last kick ends a pair. */
 export const MOST_KICKS = 80;
 
 export const salted = (choice: KickChoice): Pick => ({ ...choice, salt: hex(crypto.getRandomValues(new Uint8Array(8))) });
@@ -32,6 +32,13 @@ export const isPick = (v: unknown): v is Pick => {
 
 /** Whose kick the `kick`th of a room's `game`th shootout is: in turns, and so is going first. */
 export const takerOf = (kick: number, game: number): Side => ((kick + game) % 2 === 0 ? 'host' : 'guest');
+
+/**
+ * How the last kick of all goes if the two are still level: not as the one
+ * before it, so that somebody has won. Without it two phones that nobody is
+ * holding, whose keepers save nearly everything, would run out of kicks.
+ */
+export const lastKick = (before: KickResult): KickResult => (before === 'scored' ? 'saved' : 'scored');
 
 export async function resolveKick(taker: Pick, keeper: Pick): Promise<KickResult> {
   const dice = await sha256(`${taker.salt}|${keeper.salt}`);

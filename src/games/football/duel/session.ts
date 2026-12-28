@@ -15,7 +15,7 @@ import { teamByCode, type Team } from '../teams';
 import { canConnect, openDirect, type Direct } from './direct';
 import { ownPub, sign, signedBy, submitResult } from './league';
 import { newNote, nextNote, readNote, type Kind, type Note } from './note';
-import { pickHash, resolveKick, salted, takerOf, type Pick } from './penalties';
+import { MOST_KICKS, lastKick, pickHash, resolveKick, salted, takerOf, type Pick } from './penalties';
 import type { Result, Table, Verdict } from './result';
 import { createLiveMatch, type LiveMatch } from './stream';
 
@@ -324,7 +324,8 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
         if ((await pickHash(his, host ? 'guest' : 'host', mine.game, landed)) !== them.commits[landed]) return stop('cheat');
         const taking = shootout.turn === 0;
         const [taker, keeper] = taking ? [own, his] : [his, own];
-        const result = await resolveKick(taker, keeper);
+        const before = shootout.kicks.at(-1);
+        const result = before && landed === MOST_KICKS - 1 ? lastKick(before.result) : await resolveKick(taker, keeper);
         landed++;
         landKick(shootout, taker.zone, keeper.zone, result, kicks);
         changed();

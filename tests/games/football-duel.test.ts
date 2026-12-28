@@ -12,6 +12,7 @@ import { teamByCode, type Team } from '../../src/games/football/teams';
 import { createLiveMatch, mirrored, mirroredEvent } from '../../src/games/football/duel/stream';
 import { newNote, nextNote, readNote, type Note } from '../../src/games/football/duel/note';
 import { pickHash, resolveKick, salted, takerOf } from '../../src/games/football/duel/penalties';
+import * as penalties from '../../src/games/football/duel/penalties';
 import * as league from '../../src/games/football/duel/league';
 import { ownPub, sign, signedBy } from '../../src/games/football/duel/league';
 import { keepSeat, newSeat, openSession, savedSeat, type Seat, type Session } from '../../src/games/football/duel/session';
@@ -399,6 +400,17 @@ describe('a room for two', () => {
     expect(host.shootout!.score).toEqual([0, 0]);
     expect(host.shootout!.turn, 'the other one goes first').toBe(1);
   });
+
+  it.each(['saved', 'scored'] as const)('has a winner even when every kick is %s', async all => {
+    vi.spyOn(penalties, 'resolveKick').mockResolvedValue(all);
+    const { host, guest } = await room('pens');
+    const kicks = () => host.shootout!.kicks.length;
+    await shootItOut(host, guest);
+    expect(kicks()).toBe(80);
+    expect(Math.abs(host.score![0] - host.score![1])).toBe(1);
+    expect(guest.score).toEqual([host.score![1], host.score![0]]);
+    await until(() => host.league.verdict && guest.league.verdict, 'signed by both');
+  }, 20_000);
 
   it('sends the result in though both want another at once', async () => {
     const { host, guest, seats } = await room('pens');

@@ -12,11 +12,11 @@ teams-for-linux empezó en 2018. Microsoft no tenía un cliente para Linux y la 
 
 Ese número de contribuidores aún me sorprende. Personas con las que nunca he hablado aparecen con una corrección, un informe de error o un PR para añadir nuevas funcionalidades. De vez en cuando llega una donación de alguien que no sabía que lo usaba, que siempre es bienvenida. Ocho años después, el código abierto sigue funcionando así. La diferencia es que algunas de esas contribuciones ahora vienen hechas con ayuda de la IA, y hay quien la usa mejor que otros, pero todos estamos aprendiendo.
 
-Con mi trabajo pasa lo mismo: la mayor parte del código nuevo del proyecto se escribe ahora con IA, y yo lo reviso. La arquitectura y las decisiones son años anteriores a las herramientas, pero lo que la IA ha cambiado es si una sola persona puede seguir el ritmo de un proyecto de este tamaño mientras la demanda no para de crecer.
+Con mi trabajo pasa lo mismo: la mayor parte del código nuevo del proyecto se escribe ahora con IA. Yo decido qué se construye y qué se publica. La arquitectura y las decisiones son años anteriores a las herramientas, pero lo que la IA ha cambiado es si una sola persona puede seguir el ritmo de un proyecto de este tamaño mientras la demanda no para de crecer.
 
 ## Qué es realmente AGENTS.md
 
-Vamos a empezar con el elefante en la habitación. Más de uno me ha reprochado tener un archivo AGENTS.md (\*) en el repositorio. Algunos asumen que significa que el proyecto es vibe coding y poco más. La IA sí escribe código aquí, pero el archivo no va de eso.
+Vamos a coger el toro por los cuernos. Más de uno me ha reprochado tener un archivo AGENTS.md (\*) en el repositorio. Algunos asumen que significa que el proyecto es vibe coding y poco más. La IA sí escribe código aquí, pero el archivo no va de eso.
 
 AGENTS.md es un archivo de configuración, parecido a `.editorconfig` o `tsconfig.json`. Le dice a la herramienta de IA cómo comportarse en este código específico: decisiones arquitectónicas, cómo están estructuradas las cosas, cómo me gusta trabajar con el código y otras cosas que se rompen una y otra vez. Básicamente, lo que normalmente tengo en mi cabeza y esas cosas que por un motivo u otro son así. Cada código tiene reglas no escritas. AGENTS.md las pone por escrito, para que la IA las siga en lugar de inventarse otras nuevas.
 
@@ -31,7 +31,7 @@ Es la parte de la que menos se habla y de la que más depende la IA. Que sean co
 
 ## Yo decido, la IA ejecuta, yo reviso
 
-Ese es todo el flujo de trabajo, y no ha cambiado en meses de iteración. Lo que sigue evolucionando es el detalle.
+Ese es todo el flujo de trabajo, y no ha cambiado en meses de iteración. Lo que sigue evolucionando es el detalle, y sobre todo cómo reviso.
 
 Lo primero que hago siempre es investigar. La IA es muy buena buscando y reuniendo información, sobre todo si está bien estructurada (y no, no necesitas un RAG para eso). Todas las issues y peticiones las paso por ella para ver si ya lo hemos resuelto o probado. Analizo en minutos lo que tardaría días, y lo que de otra forma acabaría dejando para luego o resolviendo de memoria. La respuesta también depende menos de si es un lunes por la mañana o un viernes a las diez de la noche.
 
@@ -39,7 +39,11 @@ Si hay un bug de verdad o una funcionalidad que merece la pena, delego las prime
 
 Cuando un enfoque parece viable, le pido un plan de acción, lo reviso y abro otra conversación para reducir riesgos y ganar claridad. Solo entonces empieza la implementación. Lo complejo se divide en fases, y pocas veces las implementamos todas: que la IA pueda generarlas sin esfuerzo no significa que las necesites.
 
-Cuando una funcionalidad recibe luz verde, el flujo es siempre el mismo: una especificación clara que incluye lo que *no* hay que hacer y cómo verificarlo, implementación incremental en trozos revisables y tests escritos en paralelo. Leo cada diff que escribimos la IA o yo. La IA produce buen código casi siempre, pero "casi siempre" no basta cuando tanta gente depende de él. Cuando el trabajo termina, el resultado se convierte en un ADR y la investigación se borra. Git recuerda los callejones sin salida; los documentos de investigación viejos solo confunden a la IA.
+Cuando una funcionalidad recibe luz verde, el flujo es siempre el mismo: una especificación clara que incluye lo que *no* hay que hacer y cómo verificarlo, implementación incremental en trozos revisables y tests escritos en paralelo. La IA produce buen código casi siempre, pero "casi siempre" no basta cuando tanta gente depende de él.
+
+Antes lo resolvía leyendo cada diff. Para la mayoría de los cambios, ya no lo hago. El andamiaje que he puesto alrededor de la IA, con sus controles y sus skills, me da la confianza suficiente para no hacerlo. Ese andamiaje merece sus propios artículos, y están en camino.
+
+Cuando el trabajo termina, el resultado se convierte en un ADR y la investigación se borra. Git recuerda los callejones sin salida; los documentos de investigación viejos solo confunden a la IA.
 
 Las funcionalidades no son el trabajo más frecuente, sin embargo. Lo son las actualizaciones de dependencias y los parches de seguridad, y ahí es donde el ahorro de tiempo realmente se acumula: el ecosistema npm envía avisos varias veces por semana, y atender cada uno a mano puede comerse la mayoría de las horas de un mantenedor. Las actualizaciones pequeñas se fusionan solas cuando el CI está en verde; las grandes me esperan a mí.
 

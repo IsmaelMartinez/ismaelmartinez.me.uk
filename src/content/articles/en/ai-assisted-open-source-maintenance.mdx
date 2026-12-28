@@ -12,7 +12,7 @@ teams-for-linux started in 2018. Microsoft had no Linux client and the web app d
 
 That contributor number still catches me off guard. People I've never spoken to turn up with a fix, a bug report, or a PR adding new features. Every now and then a donation arrives from someone who didn't know they were using it, always welcome. Eight years in, that's still how open source works. The difference is that some of those contributions now come with AI help, and some people use it better than others, but we're all learning.
 
-My own work is no different: most of the new code in the project is now written with AI, and I review it. The architecture and the decisions predate the tools by years, but what AI has changed is whether one person can keep pace with a project this size while demand keeps growing.
+My own work is no different: most of the new code in the project is now written with AI. I decide what gets built and what goes out. The architecture and the decisions predate the tools by years, but what AI has changed is whether one person can keep pace with a project this size while demand keeps growing.
 
 ## What AGENTS.md Actually Is
 
@@ -31,7 +31,7 @@ It's the part that gets talked about least, and the one AI depends on most. Keep
 
 ## I Decide, the AI Executes, I Review
 
-That is the whole workflow, and it hasn't changed in months of iteration. What keeps evolving is the detail.
+That is the whole workflow, and it hasn't changed in months of iteration. What keeps evolving is the detail, and above all how I review.
 
 The first thing I always do is research. AI is very good at finding and pulling information together, especially when it's well structured (and no, you don't need a RAG for that). I run every issue and request through it to check whether we've already solved or tried it. I analyse in minutes what would take days, and what I'd otherwise put off or solve from memory. The answer also depends less on whether it's a Monday morning or a Friday at ten at night.
 
@@ -39,7 +39,11 @@ If there's a real bug or a feature worth adding, I delegate the first iterations
 
 When an approach looks viable, I ask for an action plan, review it, and open another conversation to reduce risk and gain clarity. Only then does implementation begin. Complex work gets split into phases, and we rarely implement them all: that the AI can churn them out doesn't mean you need them.
 
-When a feature gets the green light, the flow is always the same: a clear specification that includes what *not* to do and how to verify it, incremental implementation in reviewable chunks, and tests written alongside. I read every diff that I or the AI write. The AI produces good code almost always, but "almost always" isn't good enough when this many people depend on it. When the work is done, the outcome becomes an ADR and the research gets deleted. Git remembers the dead ends; old research documents only confuse the AI.
+When a feature gets the green light, the flow is always the same: a clear specification that includes what *not* to do and how to verify it, incremental implementation in reviewable chunks, and tests written alongside. The AI produces good code almost always, but "almost always" isn't good enough when this many people depend on it.
+
+I used to deal with that by reading every diff. For most changes, I don't any more. The harness I've put around the AI, with its checks and its skills, gives me enough confidence not to. That harness deserves its own articles, and they're coming.
+
+When the work is done, the outcome becomes an ADR and the research gets deleted. Git remembers the dead ends; old research documents only confuse the AI.
 
 Features are not the most frequent work, though. Dependency upgrades and security patches are, and they're where the time savings really add up: the npm ecosystem pushes advisories multiple times a week, and handling each one by hand can eat most of a maintainer's hours. Small updates merge themselves once CI is green; the major ones wait for me.
 

@@ -12,11 +12,11 @@ teams-for-linux va començar el 2018. Microsoft no tenia cap client per a Linux 
 
 Aquest nombre de contribuïdors encara em sorprèn. Persones amb qui mai no he parlat apareixen amb una correcció, un informe d'error o un PR per afegir noves funcionalitats. De tant en tant arriba una donació d'algú que no sabia que el feia servir, que sempre és benvinguda. Vuit anys després, el codi obert encara funciona així. La diferència és que algunes d'aquestes contribucions ara venen fetes amb l'ajuda de la IA, i hi ha qui la fa servir millor que altres, però tots estem aprenent.
 
-Amb la meva feina passa el mateix: la major part del codi nou del projecte s'escriu ara amb IA, i jo el reviso. L'arquitectura i les decisions són anys anteriors a les eines, però el que la IA ha canviat és si una sola persona pot seguir el ritme d'un projecte d'aquesta mida mentre la demanda no para de créixer.
+Amb la meva feina passa el mateix: la major part del codi nou del projecte s'escriu ara amb IA. Jo decideixo què es construeix i què es publica. L'arquitectura i les decisions són anys anteriors a les eines, però el que la IA ha canviat és si una sola persona pot seguir el ritme d'un projecte d'aquesta mida mentre la demanda no para de créixer.
 
 ## Què és realment AGENTS.md
 
-Comencem per l'elefant a l'habitació. Més d'un m'ha retret tenir un fitxer AGENTS.md (\*) al repositori. Alguns assumeixen que significa que el projecte és vibe coding i poca cosa més. La IA sí que escriu codi aquí, però el fitxer no va d'això.
+Agafem el bou per les banyes. Més d'un m'ha retret tenir un fitxer AGENTS.md (\*) al repositori. Alguns assumeixen que significa que el projecte és vibe coding i poca cosa més. La IA sí que escriu codi aquí, però el fitxer no va d'això.
 
 AGENTS.md és un fitxer de configuració, semblant a `.editorconfig` o `tsconfig.json`. Li diu a l'eina d'IA com comportar-se en aquest codi específic: decisions arquitectòniques, com estan estructurades les coses, com m'agrada treballar amb el codi i altres coses que es trenquen una vegada i una altra. Bàsicament, el que normalment tinc al cap i aquelles coses que per un motiu o un altre són així. Cada codi té regles no escrites. AGENTS.md les posa per escrit, perquè la IA les segueixi en lloc d'inventar-se'n de noves.
 
@@ -31,7 +31,7 @@ Amb ell sol, però, no n'hi ha prou. El projecte té diversos nivells de documen
 
 ## Jo decideixo, la IA executa, jo reviso
 
-Aquest és tot el flux de treball, i no ha canviat en mesos d'iteració. El que continua evolucionant és el detall.
+Aquest és tot el flux de treball, i no ha canviat en mesos d'iteració. El que continua evolucionant és el detall, i sobretot com reviso.
 
 El primer que faig sempre és investigar. La IA és molt bona buscant i aplegant informació, sobretot si està ben estructurada (i no, no necessites un RAG per a això). Totes les issues i peticions les hi passo per veure si ja ho hem resolt o provat. Analitzo en minuts el que trigaria dies, i el que d'altra manera acabaria deixant per a més tard o resolent de memòria. La resposta també depèn menys de si és un dilluns al matí o un divendres a les deu de la nit.
 
@@ -39,7 +39,11 @@ Si hi ha un bug de debò o una funcionalitat que val la pena, delego les primere
 
 Quan un enfocament sembla viable, li demano un pla d'acció, el reviso i obro una altra conversa per reduir riscos i guanyar claredat. Només llavors comença la implementació. El que és complex es divideix en fases, i poques vegades les implementem totes: que la IA pugui generar-les sense esforç no vol dir que les necessitis.
 
-Quan una funcionalitat rep llum verda, el flux és sempre el mateix: una especificació clara que inclou el que *no* s'ha de fer i com verificar-ho, implementació incremental en trossos revisables i tests escrits en paral·lel. Llegeixo cada diff que escrivim la IA o jo. La IA produeix bon codi gairebé sempre, però "gairebé sempre" no és prou quan tanta gent en depèn. Quan la feina acaba, el resultat es converteix en un ADR i la investigació s'esborra. Git recorda els carrerons sense sortida; els documents d'investigació vells només confonen la IA.
+Quan una funcionalitat rep llum verda, el flux és sempre el mateix: una especificació clara que inclou el que *no* s'ha de fer i com verificar-ho, implementació incremental en trossos revisables i tests escrits en paral·lel. La IA produeix bon codi gairebé sempre, però "gairebé sempre" no és prou quan tanta gent en depèn.
+
+Abans ho resolia llegint cada diff. Per a la majoria dels canvis, ja no ho faig. La bastida que he posat al voltant de la IA, amb els seus controls i els seus skills, em dona prou confiança per no fer-ho. Aquesta bastida mereix els seus propis articles, i estan en camí.
+
+Quan la feina acaba, el resultat es converteix en un ADR i la investigació s'esborra. Git recorda els carrerons sense sortida; els documents d'investigació vells només confonen la IA.
 
 Les funcionalitats no són la feina més freqüent, però. Ho són les actualitzacions de dependències i els pegats de seguretat, i és aquí on l'estalvi de temps realment s'acumula: l'ecosistema npm envia avisos diverses vegades per setmana, i atendre cadascun a mà pot menjar-se la majoria de les hores d'un mantenidor. Les actualitzacions petites es fusionen soles quan el CI està en verd; les grans m'esperen a mi.
 

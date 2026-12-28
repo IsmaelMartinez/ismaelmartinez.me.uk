@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LINES } from '../../src/games/casks/lines';
 import { VERBS } from '../../src/games/casks/story';
-import { readingTime, sentence } from '../../src/games/casks/words';
+import { sentence } from '../../src/games/casks/words';
 
 describe('the sentence line', () => {
   it('runs a preposition and its article together', () => {
@@ -25,9 +25,4 @@ describe('the sentence line', () => {
       }
     }
   });
-});
-
-it('gives a long line longer than a short one, and never less than a glance', () => {
-  expect(readingTime('…')).toBe(1.6);
-  expect(readingTime('x'.repeat(120))).toBeGreaterThan(readingTime('x'.repeat(60)));
 });

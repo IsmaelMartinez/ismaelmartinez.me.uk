@@ -175,10 +175,7 @@ export function square(ctx: Ctx): void {
   slab(ctx, '#a89c88', 0, 160, 92, 136);
   slab(ctx, '#c5b9a3', 0, 160, 92, 9);
   for (let i = 0; i < 18; i++) slab(ctx, i % 2 ? 'rgba(255,250,232,0.35)' : 'rgba(90,70,64,0.2)', hash01(i, 25) * 80, 172 + hash01(i, 27) * 116, 11, 6, 1);
-  ctx.fillStyle = '#6fb6c8';
-  ctx.beginPath();
-  ctx.roundRect(18, 190, 58, 106, [29, 29, 0, 0]);
-  ctx.fill();
+  slab(ctx, '#6fb6c8', 18, 190, 58, 106, [29, 29, 0, 0]);
   fade(ctx, 20, 226, 54, 34, '#3f93b8', '#6fc2cf');
   poly(ctx, '#b8433f', 36, 246, 72, 243, 68, 253, 42, 253);
   slab(ctx, '#f6f2e6', 46, 236, 20, 9, 1);

@@ -1,6 +1,6 @@
 /** The Drookit Donkey from within, and the dining room of Can MacPuig. */
 import { hash01 } from '../engine';
-import { at, fade, glow, oval, poly, slab, stroke, under, words, type Ctx } from './brush';
+import { at, fade, glow, oval, poly, slab, stroke, under, within, words, type Ctx } from './brush';
 import { H, W, WIDTH } from './places';
 
 const WIDE = WIDTH.pub;
@@ -23,12 +23,7 @@ function frame(ctx: Ctx, x: number, y: number, w: number, h: number, inside: () 
   slab(ctx, '#8d6a2f', x, y, w, h, 2);
   slab(ctx, '#e0b95a', x, y, w, 2.5, 1);
   slab(ctx, '#e0b95a', x, y, 2.5, h, 1);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x + 5, y + 5, w - 10, h - 10);
-  ctx.clip();
-  inside();
-  ctx.restore();
+  within(ctx, x + 5, y + 5, w - 10, h - 10, inside);
 }
 
 export function pubRoom(ctx: Ctx): void {
@@ -96,10 +91,7 @@ export function pubRoom(ctx: Ctx): void {
   for (let r = 0; r < 23; r++) for (let i = 0; i < 6; i++) if (hash01(r * 7 + i, 13) > 0.35) slab(ctx, hash01(r * 7 + i, 15) > 0.5 ? 'rgba(255,236,206,0.2)' : 'rgba(30,18,24,0.22)', 374 + i * 17 + (r % 2) * 6, 62 + r * 9.6, 14.5, 7.8, 1.5);
   slab(ctx, '#4a2d24', 364, 184, 120, 9, 1);
   slab(ctx, '#8b6545', 364, 184, 120, 3, 1);
-  ctx.fillStyle = '#241612';
-  ctx.beginPath();
-  ctx.roundRect(388, 202, 72, 84, [22, 22, 0, 0]);
-  ctx.fill();
+  slab(ctx, '#241612', 388, 202, 72, 84, [22, 22, 0, 0]);
   slab(ctx, '#5f574e', 380, 280, 88, 8, 1);
   for (const [x, c] of [[376, '#e0b95a'], [470, '#4f86a8'], [462, '#c9625a']] as const) {
     slab(ctx, c, x, 173, 7, 11, 2);
@@ -226,14 +218,8 @@ export function bar(ctx: Ctx): void {
 
 export function loaf(ctx: Ctx): void {
   slab(ctx, '#b98a54', 652, 227, 42, 4, 1.5);
-  ctx.fillStyle = '#a5602c';
-  ctx.beginPath();
-  ctx.roundRect(655, 212, 36, 16, [12, 12, 3, 3]);
-  ctx.fill();
-  ctx.fillStyle = '#d9944a';
-  ctx.beginPath();
-  ctx.roundRect(655, 211, 30, 12, [11, 9, 5, 5]);
-  ctx.fill();
+  slab(ctx, '#a5602c', 655, 212, 36, 16, [12, 12, 3, 3]);
+  slab(ctx, '#d9944a', 655, 211, 30, 12, [11, 9, 5, 5]);
   for (const x of [663, 671, 679]) stroke(ctx, '#f3d9a0', 2, x, 214, x + 3, 221);
 }
 

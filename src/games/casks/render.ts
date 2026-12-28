@@ -1,24 +1,20 @@
 /** Puts the picture together, once a frame: three baked layers, everybody between them, and the air. */
 import { createStaticLayer, hash01, setupHiDpiCanvas, type HiDpiCanvas } from '../engine';
-import { bunting, at, fade, glow, oval, poly, slab, stroke, washing, words, type Ctx } from './brush';
+import { bunting, at, fade, glow, oval, poly, slab, stroke, washing, within, words, type Ctx } from './brush';
 import { posts, thistle } from './beach';
 import { bar, loaf, plates, supper, WINDOW } from './inside';
 import {
   CAST, drawBoots, drawCaptain, drawCask, drawCow, drawCrab, drawDog, drawDonkey, drawFisher, drawGull, drawHat, drawPaco, drawPancetta, drawSheep, drawSteak,
   drawTin, drawTower, drawTowel, passer, person, type PacoPose
 } from './people';
-import { FLOOR, H, HEADS, RAISED, SPLASH, STEEPLE, W } from './places';
+import { inked, PIXEL, veil } from './pixels';
+import { H, HEADS, RAISED, SPLASH, STEEPLE, W } from './places';
 import { FAR, farWidth, LIGHT, NEAR, nearWidth, paintFar, paintNear, paintPlace, stageWidth, type Stage } from './scene';
 import { HAT } from './square';
 import { visible, type Speaker, type Story, type Weather } from './story';
 
-/** How big Paco is, against the way he is drawn, at the back of a floor and at the front of it. */
-const SIZE = [0.58, 0.68] as const;
-const sizeAt = (stage: Stage, y: number): number => {
-  if (stage === 'house') return SIZE[0];
-  const [back, front] = FLOOR[stage];
-  return SIZE[0] + (SIZE[1] - SIZE[0]) * Math.min(1, Math.max(0, (y - back) / (front - back)));
-};
+/** From his feet to over his hair, standing and sitting on the sand. */
+const TALL = [90, 62] as const;
 
 export type Vision = 'steak' | 'pancetta';
 
@@ -52,29 +48,37 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
   const stage = stageOf(s);
   if (who === 'title') return { x: camera + W / 2, y: 62 };
   // On the steeple there is no room over his head, so they go beside his feet.
-  if (who === 'paco') return aloft(paco) ? { x: paco.x - 150, y: paco.y } : { x: paco.x, y: paco.y - (sitting ? 88 : 124) * sizeAt(stage, paco.y) };
+  if (who === 'paco') return aloft(paco) ? { x: paco.x - 150, y: paco.y } : { x: paco.x, y: paco.y - TALL[sitting ? 1 : 0] };
   if (who === 'gull' && s.flags.gullGone && stage === 'square') return { x: 1120, y: 104 };
   if (who === 'gull' && stage === 'square') return { x: 905, y: 74 };
   const head = (s.flags.fed && RAISED.heads[who]) || HEADS[stage][who];
   return head ? { x: head[0], y: head[1] } : { x: camera + W / 2, y: 90 };
 }
 
-export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: string, banner: string) {
+/** How many pixels of the page's canvas go to a unit: whole ones to a pixel of the picture, and more than most screens have. */
+const RATIO = 3;
+const PW = W / PIXEL;
+const PH = H / PIXEL;
+
+export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: string, banner: string) {
   let stage: Stage = 'beach';
   let weather: Weather = 'fog';
-  let scale = 1;
-  // A wall-sized screen gets the same picture a little softer, not a hundred megabytes of it.
+  // The picture, at the size it is drawn.
+  const small = document.createElement('canvas');
+  small.width = PW;
+  small.height = PH;
+  const ctx = small.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
   const layer = (wide: (s: Stage) => number, paint: (c: Ctx, s: Stage, w: Weather) => void) => {
     let made = createStaticLayer(1, 1, () => {});
     return {
       rebuild() {
-        made = createStaticLayer(Math.ceil(wide(stage)), H, c => paint(c, stage, weather));
-        made.rebuild(Math.min(scale, 2.5));
+        made = createStaticLayer(Math.ceil(wide(stage) / PIXEL) * PIXEL, H, c => paint(c, stage, weather));
+        made.rebuild(1 / PIXEL);
       },
       draw(by: number) {
         ctx.save();
-        // On a whole device pixel, or the stones crawl as he walks.
-        ctx.translate(-Math.round(by * scale) / scale, 0);
+        ctx.translate(-Math.round(by / PIXEL) * PIXEL, 0);
         made.draw(ctx);
         ctx.restore();
       }
@@ -84,12 +88,26 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
   const main = layer(stageWidth, paintPlace);
   const near = layer(nearWidth, paintNear);
   const rebuild = () => [far, main, near].forEach(l => l.rebuild());
-  const screen: HiDpiCanvas = setupHiDpiCanvas(canvas, ctx, W, H, {
-    onApply(dpr) {
-      scale = dpr;
-      rebuild();
-    }
-  });
+  rebuild();
+  const screen: HiDpiCanvas = setupHiDpiCanvas(canvas, page, W, H, { ratio: RATIO, smoothing: false });
+
+  // What lies over everything, made when it is first wanted. The fog's is two pictures wide, to follow him.
+  const veils = new Map<string, HTMLCanvasElement>();
+  const over = (name: string, w: number, color: string, shades: number, much: (x: number, y: number) => number, x = 0) => {
+    if (!veils.has(name)) veils.set(name, veil(w, PH, color, shades, much));
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(veils.get(name)!, x, 0);
+    ctx.restore();
+  };
+  const ramp = (k: number) => Math.min(1, Math.max(0, k));
+
+  /** An animal or a thing at a place and a size, with ink round it, moving twelve times a second. */
+  const drawn = (name: string, frame: number, x: number, y: number, size: number, box: readonly [number, number, number, number], draw: (c: Ctx) => void) =>
+    inked(ctx, name, frame, x, y, box, c => {
+      c.scale(size, size);
+      draw(c);
+    });
 
   const rough = () => (weather === 'wind' ? 2.4 : weather === 'rain' ? 1.5 : 1);
   const blow = (t: number, i = 0) => (weather === 'wind' ? 5 + Math.sin(t * 7 + i) * 2.5 : Math.sin(t * 1.4 + i) * 1.2);
@@ -125,10 +143,9 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
       if (weather === 'rain') {
         const top = y - 66 - (i % 3) * 4;
         stroke(ctx, '#33303a', 1.4, x + dir * 8, y - 28, x + dir * 6, top);
-        ctx.fillStyle = ['#c9453d', '#33405a', '#3f7a5a', '#d9a33f'][i % 4];
-        ctx.beginPath();
-        ctx.ellipse(x + dir * 6, top + 6, 19, 12, 0, Math.PI, Math.PI * 2);
-        ctx.fill();
+        const brolly = ['#c9453d', '#33405a', '#3f7a5a', '#d9a33f'][i % 4];
+        slab(ctx, brolly, x + dir * 6 - 19, top - 6, 38, 13, [18, 18, 0, 0]);
+        slab(ctx, 'rgba(255,255,255,0.25)', x + dir * 6 - 13, top - 4, 12, 3);
       }
     }
   }
@@ -148,12 +165,12 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
     if (weather === 'sun') return;
     const reach = Math.cos(t * 0.8) * 260;
     const wide = Math.abs(reach) / 260;
-    const g = ctx.createLinearGradient(x, 0, x + reach, 0);
-    g.addColorStop(0, `rgba(255,240,184,${0.2 + wide * 0.2})`);
-    g.addColorStop(1, 'rgba(255,240,184,0)');
-    poly(ctx, g, x, y - 2, x + reach, y - 28, x + reach, y + 24, x, y + 2);
+    for (const k of [1, 0.72, 0.46]) poly(ctx, `rgba(255,240,184,${0.07 + wide * 0.07})`, x, y - 2, x + reach * k, y - 2 - 26 * k, x + reach * k, y + 2 + 22 * k, x, y + 2);
     glow(ctx, x, y, 26, '255,236,170');
   }
+
+  const tick = (f: Frame) => Math.floor(f.clock * 12);
+  const gull = (f: Frame, x: number, y: number, size: number, laughing: boolean) => drawn('gull', tick(f), x, y, size, [28, 48, 28, 6], c => drawGull(c, 0, 0, laughing, f.clock));
 
   function drawBeach(f: Frame, t: number, says: (who: Speaker) => boolean, there: ReturnType<typeof visible>): void {
     waves(t, 226, 850, 176, 216);
@@ -181,26 +198,23 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
         oval(ctx, '#ffe08a', 0, -11, 1.8);
       }, Math.sin(t * 1.3) * 0.12);
       const up = Math.min(1, Math.max(0, Math.sin(t * 0.35) * 3 - 0.6));
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(640, 190, 40, 22);
-      ctx.clip();
+      within(ctx, 640, 190, 40, 22, () => {
       oval(ctx, '#5a5f6c', 660, 216 - up * 8, 7, 9);
       oval(ctx, '#7d8290', 658, 214 - up * 8, 4, 5);
       for (const dx of [-2.6, 2.6]) oval(ctx, '#20202a', 660 + dx, 212 - up * 8, 1.1);
       oval(ctx, '#20202a', 660, 214.6 - up * 8, 1.4, 1);
-      ctx.restore();
+      });
       if (up > 0.1) stroke(ctx, 'rgba(255,255,255,0.7)', 1.2, 649, 212, 656, 211, 664, 212, 671, 211);
     }
     smoke(t, 1284, 60, 0.5, 2);
     stroke(ctx, '#5d4c3c', 1.2, 425, 266, 425, 254);
     poly(ctx, '#d9443f', 425, 254, 437 + blow(t) * 0.4, 257 + blow(t, 1) * 0.3, 425, 261);
-    at(ctx, 895, 208, 0.82, () => (there.includes('gull') || says('gull')) && drawGull(ctx, 0, 0, says('gull'), f.clock));
+    if (there.includes('gull') || says('gull')) gull(f, 895, 214, 0.9, says('gull'));
     if (there.includes('thistle')) thistle(ctx, 964, 296, blow(t));
     if (!f.story.items.includes('towel')) drawTowel(ctx, 1108, 314);
-    if (!f.story.flags.cowGone) at(ctx, 1112, 310, 0.8, () => drawCow(ctx, 0, 0, says('cow'), f.clock));
-    if (there.includes('tin')) at(ctx, 1106, 308, 0.72, () => drawTin(ctx, 0, 0));
-    drawCrab(ctx, 256, 326, t, f.story.items.includes('list') ? 'thistle' : 'bottle');
+    if (!f.story.flags.cowGone) drawn('cow', tick(f), 1112, 310, 0.8, [86, 96, 76, 8], c => drawCow(c, 0, 0, says('cow'), f.clock));
+    if (there.includes('tin')) drawn('tin', 0, 1106, 308, 0.8, [20, 20, 20, 6], c => drawTin(c, 0, 0));
+    drawn('crab', tick(f), 256, 326, 1.1, [30, 48, 40, 8], c => drawCrab(c, 0, 0, t, f.story.items.includes('list') ? 'thistle' : 'bottle'));
   }
 
   function drawHarbour(f: Frame, t: number, says: (who: Speaker) => boolean, there: ReturnType<typeof visible>): void {
@@ -229,24 +243,18 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
     washing(ctx, 712, 226, 56, blow(t, 2), 8);
     bunting(ctx, 262, 160, 250, 14, blow(t) * 0.8);
     passers(t, f.still, 296, -20, 1720, 9);
-    if (there.includes('gull')) at(ctx, 1127, 208, 0.82, () => drawGull(ctx, 0, 0, says('gull'), f.clock));
+    if (there.includes('gull')) gull(f, 1127, 214, 0.9, says('gull'));
     if (weather === 'rain') {
       // The captain and her tea, behind glass.
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(1292, 222, 52, 32);
-      ctx.clip();
+      within(ctx, 1292, 222, 52, 32, () => {
       slab(ctx, '#ffd98a', 1292, 222, 52, 32);
-      at(ctx, 1320, 301, 0.68, () => drawCaptain(ctx, 0, 0, says('captain'), f.clock));
-      ctx.restore();
-    } else if (weather !== 'fog') at(ctx, 1250, 299, 0.7, () => drawCaptain(ctx, 0, 0, says('captain'), f.clock));
-    at(ctx, 902, 300, 0.64, () => drawFisher(ctx, 0, 0, says('fisher'), f.clock, f.still ? 0 : 1));
-    at(ctx, 984, 302, 0.72, () => drawBoots(ctx, 0, 0));
+      drawCaptain(ctx, 1320, 306, says('captain'), f.clock);
+      });
+    } else if (weather !== 'fog') drawCaptain(ctx, 1250, 299, says('captain'), f.clock);
+    drawFisher(ctx, 902, 300, says('fisher'), f.clock, f.still ? 0 : 1);
+    drawn('boots', 0, 984, 302, 0.8, [34, 48, 44, 6], c => drawBoots(c, 0, 0));
     if (f.door) {
-      ctx.fillStyle = '#ffcf6b';
-      ctx.beginPath();
-      ctx.roundRect(350, 213, 40, 83, [20, 20, 0, 0]);
-      ctx.fill();
+      slab(ctx, '#ffcf6b', 350, 213, 40, 83, [20, 20, 0, 0]);
       glow(ctx, 370, 262, 80, '255,206,110');
       for (const [x, r] of [[358, 5], [370, 6], [382, 5]]) {
         oval(ctx, '#7a4526', x, 250, r);
@@ -259,17 +267,14 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
   function drawPub(f: Frame, t: number, says: (who: Speaker) => boolean): void {
     // Rain on the window, or whatever he has asked for.
     const w = WINDOW;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(w.x, w.y, w.w, w.h);
-    ctx.clip();
+    within(ctx, w.x, w.y, w.w, w.h, () => {
     fade(ctx, w.x, w.y, w.w, w.h, ...LIGHT[weather].sky);
     poly(ctx, '#4d7a55', w.x, w.y + 60, w.x, w.y + 42, w.x + 24, w.y + 32, w.x + 56, w.y + 44, w.x + 56, w.y + 60);
     if (weather === 'sun') oval(ctx, '#fff8d2', w.x + 38, w.y + 15, 8);
     if (weather === 'rain') for (let i = 0; i < 14; i++) stroke(ctx, 'rgba(220,236,244,0.7)', 1, w.x + hash01(i, 3) * 56, w.y + ((hash01(i, 5) * 60 + t * 60) % 60), w.x + hash01(i, 3) * 56 - 1, w.y + ((hash01(i, 5) * 60 + t * 60) % 60) + 6);
     if (weather === 'wind') for (let i = 0; i < 3; i++) stroke(ctx, '#ffffff', 1.4, w.x + ((t * 90 + i * 40) % 90) - 20, w.y + 12 + i * 13, w.x + ((t * 90 + i * 40) % 90), w.y + 10 + i * 13);
     if (weather === 'fog') fade(ctx, w.x, w.y, w.w, w.h, 'rgba(222,229,228,0.7)', 'rgba(222,229,228,0.95)');
-    ctx.restore();
+    });
     stroke(ctx, '#3a2620', 2.6, w.x + w.w / 2, w.y, w.x + w.w / 2, w.y + w.h);
     stroke(ctx, '#3a2620', 2.6, w.x, w.y + 24, w.x + w.w, w.y + 24);
     // The fire.
@@ -284,10 +289,11 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
     }
     glow(ctx, 424, 262, 170 * flick, '255,140,60');
     // Regulars along the wall, who have not gone home since the speech.
-    for (const [x, i] of [[222, 2], [346, 5], [540, 8], [556, 3]] as const) person(ctx, x, 288, { ...passer(i), tall: 0.58 }, { face: x < 400 ? 1 : -1, clock: t, arms: 'hold', talking: says('crowd') });
+    for (const [x, i] of [[222, 2], [346, 5], [540, 8], [556, 3]] as const) person(ctx, x, 288, passer(i), { face: x < 400 ? 1 : -1, clock: t, arms: 'hold', talking: says('crowd') });
     // Table four.
     at(ctx, 178, 292, 1, () => {
-      person(ctx, 0, 4, CAST.lawyer, { face: 1, clock: t, talking: says('lawyer'), sitting: true });
+      slab(ctx, '#241d28', -8, -38, 17, 36, 2);
+      person(ctx, 0, -34, CAST.lawyer, { face: 1, clock: t, talking: says('lawyer'), sitting: true });
       slab(ctx, '#5d4133', -33, -52, 66, 5, 2);
       slab(ctx, '#8b6545', -33, -52, 66, 2, 1);
       for (const dx of [-28, 25]) slab(ctx, '#43302a', dx, -48, 4, 52);
@@ -295,8 +301,8 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
       slab(ctx, '#fdf3d6', 6, -54, 15, 2);
     });
     person(ctx, 296, 266, CAST.granny, { face: 1, clock: t, talking: says('granny'), sitting: true, arms: 'hold' });
-    person(ctx, 264, 268, { ...passer(9), tall: 0.52 }, { face: 1, clock: t, sitting: true });
-    person(ctx, 330, 268, { ...passer(6), tall: 0.52 }, { face: -1, clock: t, sitting: true });
+    person(ctx, 264, 268, passer(9), { face: 1, clock: t, sitting: true });
+    person(ctx, 330, 268, passer(6), { face: -1, clock: t, sitting: true });
     slab(ctx, '#5d4133', 252, 262, 92, 6, 2);
     slab(ctx, '#8b6545', 252, 262, 92, 2.4, 2);
     slab(ctx, '#43302a', 294, 268, 8, 30, 1);
@@ -307,9 +313,9 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
       oval(ctx, '#ffffff', 267 + i * 8, 260.6 + (i % 2), 0.6);
     }
     for (let i = 0; i < 5; i++) slab(ctx, '#7fae6a', 304 + i * 1.4, 257 - i * 1.5, 13, 1.8, 0.4);
-    drawDonkey(ctx, 512, 298, says('donkey'), t);
+    drawn('donkey', tick(f), 512, 298, 1, [70, 100, 50, 8], c => drawDonkey(c, 0, 0, says('donkey'), t));
     // Behind the bar, the bar, and what is on it.
-    person(ctx, 734, 246, CAST.dolors, { face: -1, clock: t, talking: says('dolors'), sitting: true, arms: says('dolors') ? 'hips' : 'hold' });
+    person(ctx, 734, 236, CAST.dolors, { face: -1, clock: t, talking: says('dolors'), sitting: true, arms: says('dolors') ? 'hips' : 'hold' });
     bar(ctx);
     loaf(ctx);
     plates(ctx, Math.sin(t * 1.3) * 0.7);
@@ -352,10 +358,7 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
     const sag = Math.sin(t * 1.1) * 1.4 + (weather === 'wind' ? Math.sin(t * 6) * 3 : 0);
     poly(ctx, '#fdf3d6', 470, 100, 580, 106 + sag, 690, 100, 690, 126, 580, 133 + sag, 470, 126);
     poly(ctx, '#d9443f', 470, 100, 580, 106 + sag, 690, 100, 690, 103, 580, 109 + sag, 470, 103);
-    ctx.fillStyle = '#7a2f3a';
-    ctx.font = '800 14px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(banner, 580, 123.5 + sag, 200);
+    words(ctx, banner, 580, 122 + sag, 9, '#7a2f3a');
     passers(t, f.still, 297, 90, 1410, 6);
     // Water, up and down again.
     for (const s2 of [-1, 1]) {
@@ -372,27 +375,22 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
       }
     }
     // The band. One plays a wedding, one a funeral, and one has not noticed.
-    person(ctx, 166, 298, CAST.piper, { face: 1, clock: t, talking: says('piper'), arms: 'hold' });
-    at(ctx, 178, 262, 0.42, () => {
-      for (const [dx, dy] of [[-22, -52], [-8, -58], [8, -52]]) stroke(ctx, '#241d28', 5, dx * 0.4, 0, dx, dy);
+    person(ctx, 142, 298, CAST.piper, { face: 1, clock: t, talking: says('piper'), arms: 'hold' });
+    at(ctx, 158, 266, 0.5, () => {
+      for (const [dx, dy] of [[-22, -52], [-8, -58], [8, -52]]) stroke(ctx, '#241d28', 4, dx * 0.4, 0, dx, dy);
       oval(ctx, '#8a2f42', 0, 6, 24 + Math.sin(t * 4) * 2, 15);
       stroke(ctx, '#241d28', 4, 14, 8, 24, 38);
     });
-    person(ctx, 206, 300, CAST.drummer, { face: 1, clock: t });
-    oval(ctx, '#c9453d', 212, 272, 13, 14);
-    oval(ctx, '#fdf3d6', 214, 272, 10.5, 12);
-    stroke(ctx, '#7d5638', 2, 196, 262, 210, 266 + Math.sin(t * 9) * 6);
-    person(ctx, 240, 298, CAST.horn, { face: -1, clock: t, arms: 'hold' });
-    stroke(ctx, '#e0b04c', 4, 230, 254, 216, 250, 208, 244);
-    poly(ctx, '#f0c86a', 210, 248, 202, 232, 196, 246);
+    person(ctx, 200, 300, CAST.drummer, { face: 1, clock: t });
+    oval(ctx, '#c9453d', 208, 274, 13, 14);
+    oval(ctx, '#fdf3d6', 210, 274, 10.5, 12);
+    stroke(ctx, '#7d5638', 2, 220, 254, 212, 264 + Math.sin(t * 9) * 6);
+    person(ctx, 258, 298, CAST.horn, { face: -1, clock: t, arms: 'hold' });
+    stroke(ctx, '#e0b04c', 4, 246, 248, 234, 248, 226, 242);
+    poly(ctx, '#f0c86a', 230, 246, 218, 228, 214, 246);
     for (let i = 0; i < 3; i++) {
       const k = (t * 0.45 + i / 3) % 1;
-      ctx.save();
-      ctx.globalAlpha = Math.sin(k * Math.PI) * 0.9;
-      ctx.fillStyle = ['#7a2f3a', '#2f567a', '#2f6a58'][i];
-      ctx.font = '700 13px system-ui, sans-serif';
-      ctx.fillText(i % 2 ? '♪' : '♫', 176 + i * 26 + Math.sin(k * 7) * 5, 218 - k * 44);
-      ctx.restore();
+      if (k > 0.05 && k < 0.95) words(ctx, '♪', 176 + i * 26 + Math.sin(k * 7) * 5, 218 - k * 44, 9, ['#7a2f3a', '#2f567a', '#2f6a58'][i]);
     }
     // The cat, whose job it is.
     at(ctx, 1286, 236, 1, () => {
@@ -407,12 +405,12 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
     });
     if (weather !== 'fog') {
       const taken = aloft(f.paco);
-      if (!taken || !s.flags.gullGone) drawHat(ctx, HAT.x, HAT.y, !s.flags.gullGone);
-      if (!s.flags.gullGone && !taken) at(ctx, HAT.x + 2, HAT.y - 14, 0.72, () => drawGull(ctx, 0, 0, says('gull'), f.clock));
+      if (!taken || !s.flags.gullGone) drawn(`hat${+!!s.flags.gullGone}`, 0, HAT.x, HAT.y, 1, [22, 18, 22, 8], c => drawHat(c, 0, 0, !s.flags.gullGone));
+      if (!s.flags.gullGone && !taken) gull(f, HAT.x + 2, HAT.y - 8, 0.8, says('gull'));
     }
-    if (s.flags.gullGone) at(ctx, 1120, 142, 0.9, () => drawGull(ctx, 0, 0, says('gull'), f.clock));
+    if (s.flags.gullGone) gull(f, 1120, 148, 0.95, says('gull'));
     person(ctx, 702, 300, CAST.hamish, { face: f.paco.x < 690 ? -1 : 1, clock: t, talking: says('hamish'), arms: f.paco.turn ? 'up' : says('hamish') ? 'down' : 'hips' });
-    drawTower(ctx, 932, 300, !!s.flags.fed, says('tower'), t);
+    drawn('tower', tick(f), 932, 300, 1, [70, 250, 70, 10], c => drawTower(c, 0, 0, !!s.flags.fed, says('tower'), t));
     if (!s.flags.fed) {
       slab(ctx, '#fdf3d6', 846, 262, 22, 16, 1);
       stroke(ctx, '#7d5638', 2, 857, 278, 857, 299);
@@ -428,17 +426,12 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
     person(ctx, 490, 232 + Math.sin(t * 1.2) * 3, CAST.ferran, { face: -1, clock: t, talking: says('ferran'), sitting: true, arms: 'hold' });
     ctx.restore();
     supper(ctx, t);
-    drawDog(ctx, 190, 332, says('dog'), f.clock);
+    drawn('dog', tick(f), 190, 332, 1, [40, 76, 56, 8], c => drawDog(c, 0, 0, says('dog'), f.clock));
   }
 
-  function fog(at0: number): void {
-    const clear = ctx.createRadialGradient(at0, 290, 60, at0, 280, 330);
-    clear.addColorStop(0, 'rgba(218,226,225,0.06)');
-    clear.addColorStop(0.5, 'rgba(218,226,225,0.82)');
-    clear.addColorStop(1, 'rgba(218,226,225,0.97)');
-    ctx.fillStyle = clear;
-    ctx.fillRect(0, 0, W, H);
-  }
+  /** It opens round him, as far as he can see. */
+  const fog = (about: number) =>
+    over('fog', PW * 2, '#dae2e1', 7, (x, y) => ramp((Math.hypot(x - PW, (y - 142) * 1.05) - 26) / 120) * 0.97, Math.round(about / PIXEL) - PW);
 
   function air(f: Frame): void {
     const t = f.still ? 0 : f.clock;
@@ -459,19 +452,12 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
         at(ctx, lx, 120 + hash01(i, 77) * 190 + Math.sin(t * 5 + i) * 14, 1, () => (i === 4 ? slab(ctx, '#fdf3d6', -3, -2, 7, 4) : oval(ctx, i % 2 ? '#c9863c' : '#7fae6a', 0, 0, 3.4, 1.7)), t * 6 + i);
       }
       const lap = t % 11;
-      if (!f.still && lap < 2.4) at(ctx, -30 + lap * 300, 86 + Math.sin(lap * 4) * 20, 0.75, () => drawSheep(ctx, 0, 0, lap * 2.4));
+      if (!f.still && lap < 2.4) drawn('sheep', tick(f), -30 + lap * 300, 86 + Math.sin(lap * 4) * 20, 0.9, [28, 28, 28, 28], c => drawSheep(c, 0, 0, lap * 2.4));
     } else if (weather === 'fog') {
       for (let i = 0; i < 6; i++) {
         const x = ((((hash01(i, 81) * 900 + t * (5 + i * 2) - f.camera * 0.8) % 960) + 960) % 960) - 160;
         oval(ctx, 'rgba(236,241,240,0.2)', x, 130 + i * 40, 150, 14);
       }
-    } else {
-      // Sunshine: bars of it, and a brighter day at the top.
-      const g = ctx.createLinearGradient(0, 0, W * 0.6, H);
-      g.addColorStop(0, 'rgba(255,238,170,0.26)');
-      g.addColorStop(0.6, 'rgba(255,238,170,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
     }
   }
 
@@ -507,17 +493,20 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
       weather = s.weather;
       rebuild();
     }
+    ctx.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, 0, 0);
     const there = visible(s);
     const says = (who: Speaker) => f.speaking === who;
     const t = f.still ? 0 : f.clock;
     const outside = stage !== 'pub' && stage !== 'house';
-    const cam = Math.round(f.camera * scale) / scale;
+    const cam = Math.round(f.camera / PIXEL) * PIXEL;
     if (outside) far.draw(cam * FAR);
     else {
       ctx.fillStyle = '#1c1216';
       ctx.fillRect(0, 0, W, H);
     }
     main.draw(cam);
+    // A room has corners.
+    if (!outside) over('room', PW, '#140814', 8, (x, y) => 0.6 * ramp((Math.hypot(x - PW / 2, y - 95) - 95) / 120));
     ctx.save();
     ctx.translate(-cam, 0);
     if (stage === 'beach') drawBeach(f, t, says, there);
@@ -530,32 +519,15 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
     ctx.save();
     ctx.translate(-cam, 0);
     if (stage === 'beach') {
-      if (there.includes('empty')) at(ctx, 598, 303, 0.72, () => drawCask(ctx, 0, 0, 1, ''));
-      if (there.includes('full')) at(ctx, 698, 303, 0.72, () => drawCask(ctx, 0, 0, 1, notYet));
+      if (there.includes('empty')) drawn('empty', 0, 598, 303, 0.75, [30, 72, 32, 8], c => drawCask(c, 0, 0, 1, ''));
+      if (there.includes('full')) drawn('full', 0, 698, 303, 0.75, [30, 72, 32, 8], c => drawCask(c, 0, 0, 1, notYet));
     }
-    if (stage !== 'house') {
-      const size = sizeAt(stage, f.paco.y);
-      at(ctx, f.paco.x, f.paco.y, size, () => {
-        if (f.paco.turn) {
-          ctx.translate(0, -50);
-          ctx.rotate(f.paco.turn);
-          ctx.translate(0, 50);
-        }
-        drawPaco(ctx, 0, 0, f.paco, f.paco.turn !== 0 || aloft(f.paco));
-      });
-    }
+    if (stage !== 'house') drawPaco(ctx, f.paco.x, f.paco.y, f.paco, f.paco.turn, aloft(f.paco));
     ctx.restore();
     if (stage !== 'house') near.draw(cam * NEAR);
     if (outside) air(f);
-    else {
-      // A room has corners.
-      const g = ctx.createRadialGradient(W / 2, 190, 180, W / 2, 190, 420);
-      g.addColorStop(0, 'rgba(20,8,20,0)');
-      g.addColorStop(1, 'rgba(20,8,20,0.62)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    }
     vision(f);
+    page.drawImage(small, 0, 0, W, H);
   }
 
   return { draw, toLogical: screen.toLogical };

@@ -1,123 +1,189 @@
-/** Everything on the island that makes a noise, through the engine's effects channel. */
-import { burst, thump, tone, type GameAudio } from '../engine';
-import type { Cue, Weather } from './story';
+/**
+ * Everything on the island that makes a noise. These are recordings, CC0, cut
+ * by `scripts/casks/audio.sh`: beds that go on for as long as he is somewhere,
+ * and things that happen once, all through the engine's effects channel.
+ */
+import type { GameAudio } from '../engine';
+import type { Stage } from './scene';
+import type { Cue, Speaker, Weather } from './story';
 
-export function createSound(audio: GameAudio) {
-  const now = (at: number, play: (bus: NonNullable<ReturnType<GameAudio['effectsBus']>>, t: number) => void) => {
-    const bus = audio.effectsBus();
-    if (bus) play(bus, bus.ctx.currentTime + at);
+const FILES = import.meta.glob<string>('./assets/sound/*.mp3', { query: '?url', import: 'default', eager: true });
+const urlOf = (name: string): string => FILES[`./assets/sound/${name}.mp3`];
+
+const BEDS = ['waves', 'harbour', 'rain', 'wind', 'pub', 'fire'] as const;
+export type Bed = (typeof BEDS)[number];
+const SHOTS = [
+  'foghorn', 'gull', 'moo', 'bray', 'ring', 'plates', 'door', 'paper', 'splash', 'cheer', 'gasp', 'laugh', 'thunder', 'harp', 'memory', 'up', 'down', 'take', 'plop',
+  'dog', 'bell', 'sand', 'stone'
+] as const;
+export type Shot = (typeof SHOTS)[number];
+/** Seconds over which the end of a bed is laid on its beginning. */
+const LAP = 2;
+/** Where each footstep is in its recording. */
+const STEPS: Record<'sand' | 'stone', readonly number[]> = { sand: [0.14, 0.74, 1.34, 2.28, 2.88, 3.84], stone: [0.07, 0.67, 1.24, 1.8, 2.37, 2.98] };
+
+/** How loud each bed is, a little under the music, which is what he would hear from where he stands. */
+export function bedsFor(stage: Stage, weather: Weather): Partial<Record<Bed, number>> {
+  if (stage === 'house') return { fire: 0.45, wind: 0.08 };
+  const out = stage === 'pub' ? 0.2 : 1;
+  return {
+    ...(stage === 'beach' && { waves: 0.5 }),
+    ...(stage === 'harbour' && { harbour: 0.36, waves: 0.16 }),
+    ...(stage === 'pub' && { pub: 0.32, fire: 0.2 }),
+    ...(stage === 'square' && { pub: 0.1 }),
+    ...(weather === 'rain' && { rain: 0.4 * out }),
+    ...(weather === 'wind' && { wind: 0.42 * out })
   };
-  /** A phrase of the hum, sung by a room: a tune of ours, stopped after a bar. */
-  const HUM = [[196, 0.45], [247, 0.2], [220, 0.2], [294, 0.7]] as const;
+}
+
+export type Play = (name: Shot, level: number, at?: number, from?: number, long?: number) => void;
+
+/** What a change sounds like. */
+export function playCue(play: Play, name: Cue, weather: Weather): void {
+  switch (name) {
+    case 'weather':
+      if (weather === 'rain') play('thunder', 0.6);
+      else if (weather === 'fog') play('foghorn', 0.22);
+      else play('harp', 0.16);
+      break;
+    case 'take': return play('take', 0.35);
+    case 'drop': return play('plop', 0.4);
+    case 'moo': return play('moo', 0.4);
+    case 'steak':
+    case 'pancetta': return play('harp', 0.45);
+    case 'door': return play('door', 0.6);
+    case 'hum': return play('laugh', 0.4);
+    case 'ring': return play('ring', 0.3);
+    case 'plates': return play('plates', 0.7);
+    case 'bill': return play('paper', 0.7);
+    case 'gasp': return play('gasp', 0.45);
+    case 'bray': return play('bray', 0.3);
+    case 'cheer': return play('cheer', 0.4);
+    case 'throw':
+      play('up', 0.14);
+      return play('bell', 0.4, 1.35);
+    case 'short':
+      play('down', 0.14);
+      return play('splash', 0.55, 1.2);
+    case 'meanwhile':
+    case 'back': return play('memory', 0.32);
+    case 'place':
+    case 'end':
+      break;
+  }
+}
+
+export interface Sound {
+  /** Fetches the short ones, so that the first of each is on time. */
+  ready(): void;
+  /** Once a frame: brings the beds in and out. */
+  update(stage: Stage, weather: Weather): void;
+  step(stage: Stage): void;
+  /** Whoever says things without words. */
+  voice(who: Speaker): void;
+  cue(name: Cue, weather: Weather): void;
+}
+
+export function createSound(audio: GameAudio, load: (url: string) => Promise<ArrayBuffer> = async url => (await fetch(url)).arrayBuffer()): Sound {
+  const kept = new Map<string, Promise<AudioBuffer | null>>();
+  const get = (name: string): Promise<AudioBuffer | null> => {
+    const ctx = audio.effectsBus()?.ctx;
+    if (!ctx) return Promise.resolve(null);
+    let buffer = kept.get(name);
+    if (!buffer) {
+      // A sound that cannot be had is one sound fewer.
+      buffer = load(urlOf(name)).then(bytes => ctx.decodeAudioData(bytes)).catch(() => null);
+      kept.set(name, buffer);
+    }
+    return buffer;
+  };
+
+  const play: Play = (name, level, at = 0, from = 0, long) => {
+    const bus = audio.effectsBus();
+    if (!bus) return;
+    const due = bus.ctx.currentTime + at;
+    void get(name).then(buffer => {
+      const now = bus.ctx.currentTime;
+      // One that took too long to arrive would only confuse.
+      if (!buffer || now > due + 0.6) return;
+      const source = bus.ctx.createBufferSource();
+      const gain = bus.ctx.createGain();
+      source.buffer = buffer;
+      gain.gain.value = level;
+      source.connect(gain).connect(bus.out);
+      if (long === undefined) source.start(Math.max(now, due), from);
+      else source.start(Math.max(now, due), from, long);
+    });
+  };
+
+  interface Running { gain: GainNode; level: number; next: number; buffer: AudioBuffer | null; asked: boolean }
+  const beds = new Map<Bed, Running>();
+  let paces = 0;
+  /** When the next gull or foghorn is due, by the clock of the sound itself. */
+  let far = 0;
 
   return {
-    step(): void {
-      now(0, (bus, t) => burst(bus, t, 'lowpass', 420, 0.06, 0.05));
+    ready() {
+      for (const name of SHOTS) void get(name);
     },
-    /** What the weather and the sea go on doing, asked for about once a second. */
-    ambience(weather: Weather, beat: number): void {
-      now(0, (bus, t) => {
-        if (beat % 4 === 0) burst(bus, t, 'lowpass', 520, 2.2, 0.035);
-        if (weather === 'rain') burst(bus, t, 'highpass', 2600, 1.3, 0.022);
-        if (weather === 'wind') burst(bus, t, 'bandpass', 300 + (beat % 3) * 130, 1.6, 0.09, 3);
-        if (weather === 'fog' && beat % 9 === 4) {
-          tone(bus, t, 'sawtooth', 73, 1.5, 0.018);
-          tone(bus, t, 'triangle', 110, 1.5, 0.05);
+    update(stage, weather) {
+      const bus = audio.effectsBus();
+      if (!bus) return;
+      const { ctx, out } = bus;
+      const now = ctx.currentTime;
+      const want = bedsFor(stage, weather);
+      for (const name of BEDS) {
+        const level = want[name] ?? 0;
+        let bed = beds.get(name);
+        if (!bed) {
+          if (!level) continue;
+          const gain = ctx.createGain();
+          gain.gain.value = 0;
+          gain.connect(out);
+          beds.set(name, (bed = { gain, level: 0, next: 0, buffer: null, asked: false }));
         }
-      });
-    },
-    gull(): void {
-      for (const at of [0, 0.22, 0.42, 0.6]) now(at, (bus, t) => thump(bus, t, 'sawtooth', 1250, 700, 0.14, 0.025));
-    },
-    cue(name: Cue): void {
-      switch (name) {
-        case 'weather':
-          now(0, (bus, t) => {
-            thump(bus, t, 'sine', 90, 30, 0.9, 0.2);
-            burst(bus, t, 'lowpass', 260, 1.1, 0.16);
-          });
-          break;
-        case 'take':
-          now(0, (bus, t) => thump(bus, t, 'square', 180, 620, 0.12, 0.04));
-          break;
-        case 'drop':
-          now(0, (bus, t) => thump(bus, t, 'sine', 1400, 500, 0.12, 0.12));
-          break;
-        case 'moo':
-          now(0, (bus, t) => {
-            thump(bus, t, 'sawtooth', 165, 105, 0.9, 0.05);
-            thump(bus, t, 'triangle', 168, 104, 0.9, 0.1);
-          });
-          break;
-        case 'steak':
-        case 'pancetta':
-          // The choir.
-          for (const [i, hz] of [262, 330, 392, 523, 659].entries()) now(i * 0.12, (bus, t) => tone(bus, t, 'triangle', hz, 2.2 - i * 0.12, 0.045));
-          break;
-        case 'door':
-          now(0, (bus, t) => {
-            thump(bus, t, 'sawtooth', 90, 190, 0.35, 0.05);
-            burst(bus, t + 0.35, 'bandpass', 900, 1.4, 0.1, 0.7);
-          });
-          break;
-        case 'hum': {
-          let at = 0;
-          for (const [hz, length] of HUM) {
-            for (const f of [0.5, 1, 1.01]) now(at, (bus, t) => tone(bus, t, 'triangle', hz * f, length, 0.06));
-            at += length;
-          }
-          break;
+        const on = bed;
+        if (level !== on.level) {
+          on.level = level;
+          on.gain.gain.setTargetAtTime(level, now, 0.6);
         }
-        case 'ring':
-          // Two and two, as they ring here.
-          for (const at of [0, 0.35]) now(at, (bus, t) => {
-            tone(bus, t, 'triangle', 400, 0.24, 0.07);
-            tone(bus, t, 'triangle', 450, 0.24, 0.07);
-          });
-          break;
-        case 'plates':
-          for (let i = 0; i < 7; i++) now(i * 0.13 + (i % 3) * 0.05, (bus, t) => {
-            thump(bus, t, 'triangle', 1900 + ((i * 377) % 900), 1500, 0.1, 0.05);
-            burst(bus, t, 'highpass', 3200, 0.05, 0.03);
-          });
-          now(0.2, (bus, t) => burst(bus, t, 'lowpass', 900, 0.9, 0.05));
-          break;
-        case 'bill':
-          for (let i = 0; i < 16; i++) now(i * 0.13, (bus, t) => burst(bus, t, 'bandpass', 1800 - i * 40, 0.09, 0.05, 1.2));
-          break;
-        case 'gasp':
-          now(0, (bus, t) => burst(bus, t, 'bandpass', 1300, 0.45, 0.13, 1.4));
-          now(0.5, (bus, t) => thump(bus, t, 'triangle', 2100, 1300, 0.2, 0.06));
-          break;
-        case 'bray':
-          for (const [at, from, to] of [[0, 520, 700], [0.28, 260, 190], [0.6, 540, 720], [0.88, 250, 180]] as const) now(at, (bus, t) => thump(bus, t, 'sawtooth', from, to, 0.24, 0.05));
-          break;
-        case 'cheer':
-          now(0, (bus, t) => {
-            burst(bus, t, 'bandpass', 900, 1.7, 0.16, 0.7);
-            burst(bus, t + 0.15, 'bandpass', 1500, 1.4, 0.09, 0.9);
-          });
-          for (const [i, hz] of [392, 494, 587, 784].entries()) now(i * 0.12, (bus, t) => tone(bus, t, 'square', hz, 0.3, 0.03));
-          break;
-        case 'throw':
-          now(0, (bus, t) => thump(bus, t, 'sine', 260, 1100, 1.4, 0.09));
-          now(1.5, (bus, t) => tone(bus, t, 'triangle', 294, 1.6, 0.12));
-          break;
-        case 'short':
-          now(0, (bus, t) => thump(bus, t, 'sine', 1000, 220, 1.2, 0.09));
-          now(1.2, (bus, t) => {
-            burst(bus, t, 'lowpass', 1400, 0.7, 0.24);
-            thump(bus, t, 'sine', 150, 50, 0.3, 0.18);
-          });
-          break;
-        case 'meanwhile':
-          for (const [i, hz] of [147, 175, 208].entries()) now(i * 0.16, (bus, t) => tone(bus, t, 'triangle', hz, 1.3 - i * 0.16, 0.08));
-          break;
-        case 'place':
-        case 'back':
-        case 'end':
-          break;
+        if (!level) continue;
+        if (!on.asked) {
+          on.asked = true;
+          void get(name).then(buffer => void (on.buffer = buffer));
+        }
+        if (!on.buffer || now < on.next - 0.5) continue;
+        const from = Math.max(now, on.next);
+        const long = on.buffer.duration;
+        const source = ctx.createBufferSource();
+        const edge = ctx.createGain();
+        source.buffer = on.buffer;
+        edge.gain.value = 0;
+        edge.gain.setValueAtTime(0, from);
+        edge.gain.linearRampToValueAtTime(1, from + LAP);
+        edge.gain.setValueAtTime(1, from + long - LAP);
+        edge.gain.linearRampToValueAtTime(0, from + long);
+        source.connect(edge).connect(on.gain);
+        source.start(from);
+        on.next = from + long - LAP;
       }
+      if (now > far) {
+        const outside = stage !== 'pub' && stage !== 'house';
+        if (far && outside) play(weather === 'fog' ? 'foghorn' : 'gull', weather === 'fog' ? 0.14 : 0.07);
+        far = now + 19 + (paces % 7) * 2;
+      }
+    },
+    step(stage) {
+      const ground = stage === 'beach' ? 'sand' : 'stone';
+      const spots = STEPS[ground];
+      play(ground, ground === 'sand' ? 0.3 : stage === 'pub' ? 0.16 : 0.22, 0, spots[(paces++ * 5) % spots.length], 0.34);
+    },
+    voice(who) {
+      if (who === 'gull') play('gull', 0.3);
+      if (who === 'dog') play('dog', 0.35);
+    },
+    cue(name, weather) {
+      playCue(play, name, weather);
     }
   };
 }

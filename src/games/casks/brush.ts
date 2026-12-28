@@ -4,40 +4,10 @@
  * painted in the colours it has in the sun, and the weather is laid over it.
  */
 import { hash01 } from '../engine';
+import { fade, glow, oval, poly, slab, stroke, within, type Ctx } from './pixels';
+import { letters } from './letters';
 
-export type Ctx = CanvasRenderingContext2D;
-
-export function poly(ctx: Ctx, color: string | CanvasGradient, ...pts: number[]): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  for (let i = 0; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  ctx.closePath();
-  ctx.fill();
-}
-
-export function oval(ctx: Ctx, color: string, x: number, y: number, rx: number, ry = rx, tilt = 0): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, tilt, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-export function slab(ctx: Ctx, color: string, x: number, y: number, w: number, h: number, r = 0): void {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.fill();
-}
-
-export function stroke(ctx: Ctx, color: string, width: number, ...pts: number[]): void {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (let i = 0; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-  ctx.stroke();
-}
+export { fade, glow, oval, poly, slab, stroke, within, type Ctx };
 
 /** Draws something made round its own feet, at a place and a size. */
 export function at(ctx: Ctx, x: number, y: number, size: number, draw: () => void, turn = 0): void {
@@ -52,29 +22,9 @@ export function at(ctx: Ctx, x: number, y: number, size: number, draw: () => voi
 /** What lies on the ground under anything that stands on it. */
 export const under = (ctx: Ctx, x: number, y: number, r: number): void => oval(ctx, 'rgba(38,26,52,0.24)', x + r * 0.18, y, r, Math.max(2, r * 0.16));
 
-/** A fade from one colour to another, down a box. */
-export function fade(ctx: Ctx, x: number, y: number, w: number, h: number, ...stops: string[]): void {
-  const g = ctx.createLinearGradient(0, y, 0, y + h);
-  stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
-  ctx.fillStyle = g;
-  ctx.fillRect(x, y, w, h);
-}
-
-/** Light round a lamp, a fire or a window. */
-export function glow(ctx: Ctx, x: number, y: number, r: number, color: string): void {
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, `rgba(${color},0.55)`);
-  g.addColorStop(0.4, `rgba(${color},0.2)`);
-  g.addColorStop(1, `rgba(${color},0)`);
-  ctx.fillStyle = g;
-  ctx.fillRect(x - r, y - r, r * 2, r * 2);
-}
-
+/** A sign. The biggest are written twice the size. */
 export function words(ctx: Ctx, text: string, x: number, y: number, size: number, color: string): void {
-  ctx.fillStyle = color;
-  ctx.font = `800 ${size}px system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.fillText(text, x, y);
+  letters(ctx, text, x, y, color, size > 11 ? 2 : 1);
 }
 
 /** Blades of grass, leaning as they please. */

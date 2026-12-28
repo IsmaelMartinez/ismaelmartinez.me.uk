@@ -350,7 +350,7 @@ One rule makes the duel harder: every answer has to work twice, once in the pub 
 
 ## What it borrows and what is ours
 
-From Monkey Island: the tone, no dying, and a fight won with words. From Maniac Mansion: the house, its family, and the scenes that cut away to them. The island, the people, the puzzles, the lines, the art and the music are all our own, and neither game is named anywhere in it.
+From Monkey Island: the tone, no dying, and a fight won with words. From Maniac Mansion: the house, its family, and the scenes that cut away to them. The island, the people, the puzzles, the lines and the art are all our own (the music is by Kevin MacLeod, and the sounds are recordings), and neither game is named anywhere in it.
 
 Ours alone: the moaning and the war that beats it, the dishes fought off and then fought for, the three verdicts on whisky, and an answer that goes round in a circle.
 
@@ -370,4 +370,5 @@ The first version was the beach and the harbour. The owner found it basic and as
 - That leaves Paco with the sardine oil. The sandwich made with it is wrong for Núria and right for the gull that has moved into the hat. The good oil is won at dominoes.
 - The answers to the excuses are learned from Quim, by losing to him. Dolors then has to be beaten with them.
 - The fog lifts by itself the first time Paco reaches the square, so that it is seen.
+- Then the owner asked for four things more, and has them: lines that wait for a click, real pixel art, real music and recorded sound.
 - Still to come: the distillery, dinner at Can MacPuig, the dishes and the ferry.

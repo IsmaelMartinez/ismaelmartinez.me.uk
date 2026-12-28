@@ -97,7 +97,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
   square: {
     sky: { box: [240, 4, 640, 84], stand: [600, 312] },
     down: { box: [12, 172, 76, 122], stand: [52, 304] },
-    band: { box: [140, 220, 118, 78], stand: [270, 314] },
+    band: { box: [118, 218, 160, 80], stand: [300, 314] },
     stall: { box: [316, 188, 112, 108], stand: [372, 312] },
     banner: { box: [470, 100, 220, 34], stand: [580, 308] },
     statue: { box: [532, 154, 60, 70], stand: [500, 316] },
@@ -128,8 +128,8 @@ export type Cast =
 export const HEADS: Record<Place | 'house', Partial<Record<Cast, readonly [number, number]>>> = {
   beach: { gull: [894, 168], cow: [1086, 222], crab: [262, 292] },
   harbour: { gull: [1126, 174], captain: [1246, 218], fisher: [908, 218], mum: [686, 198], crowd: [370, 200] },
-  pub: { crowd: [330, 196], dolors: [736, 156], quim: [596, 204], granny: [296, 208], lawyer: [178, 244], donkey: [488, 210] },
-  square: { gull: [1062, 34], nuria: [825, 228], hamish: [702, 204], tower: [932, 162], piper: [166, 216], crowd: [600, 150] },
+  pub: { crowd: [330, 196], dolors: [736, 156], quim: [596, 204], granny: [296, 208], lawyer: [178, 196], donkey: [488, 210] },
+  square: { gull: [1062, 34], nuria: [825, 228], hamish: [702, 204], tower: [932, 162], piper: [150, 212], crowd: [600, 150] },
   house: { avia: [288, 128], ferran: [490, 126], dog: [176, 196] }
 };
 

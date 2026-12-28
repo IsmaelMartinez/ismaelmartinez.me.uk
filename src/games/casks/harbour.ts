@@ -103,22 +103,13 @@ function pubFront(ctx: Ctx): void {
     flowers(ctx, x - 1, 268, w + 2, x);
   }
   // The door, round-headed, with a stone arch about it.
-  ctx.fillStyle = '#b5a78f';
-  ctx.beginPath();
-  ctx.roundRect(343, 206, 54, 90, [27, 27, 0, 0]);
-  ctx.fill();
+  slab(ctx, '#b5a78f', 343, 206, 54, 90, [27, 27, 0, 0]);
   for (let i = 0; i < 9; i++) {
     const a = Math.PI + (i * Math.PI) / 8;
     stroke(ctx, '#8d7f6c', 1, 370 + Math.cos(a) * 21, 233 + Math.sin(a) * 21, 370 + Math.cos(a) * 27, 233 + Math.sin(a) * 27);
   }
-  ctx.fillStyle = '#7a2f3a';
-  ctx.beginPath();
-  ctx.roundRect(350, 213, 40, 83, [20, 20, 0, 0]);
-  ctx.fill();
-  ctx.fillStyle = '#9c414c';
-  ctx.beginPath();
-  ctx.roundRect(350, 213, 19, 83, [19, 0, 0, 0]);
-  ctx.fill();
+  slab(ctx, '#7a2f3a', 350, 213, 40, 83, [20, 20, 0, 0]);
+  slab(ctx, '#9c414c', 350, 213, 19, 83, [19, 0, 0, 0]);
   for (const x of [360, 370, 380]) stroke(ctx, '#58202a', 1, x, 218, x, 294);
   slab(ctx, '#f6efd9', 359, 238, 22, 18, 1);
   for (let i = 0; i < 4; i++) stroke(ctx, i === 3 ? '#c9453d' : '#7a5a4a', 1.1, 362, 242 + i * 3.6, 378 - (i % 2) * 4, 242 + i * 3.6);
@@ -154,7 +145,7 @@ function shop(ctx: Ctx): void {
   front(ctx, 78, 296, 184, 128, { wall: '#e9b0a0', roof: '#8a4a40', seed: 31, rows: 2, cols: 4, shutters: '#4f86a8', chimney: true });
   slab(ctx, '#f7ecd2', 84, 214, 172, 82, 1);
   slab(ctx, '#3f6f96', 84, 214, 172, 15, 1);
-  words(ctx, '· · ·  BOTONS  ·  BUTTONS  · · ·', 170, 225, 9, '#fdf3d6');
+  words(ctx, 'BOTONS · BUTTONS', 170, 225, 9, '#fdf3d6');
   for (const x of [92, 188]) {
     slab(ctx, '#3f6f96', x - 2, 236, 62, 42, 1);
     slab(ctx, '#7fb0bb', x, 238, 58, 38);
@@ -207,7 +198,7 @@ function phoneBox(ctx: Ctx): void {
   slab(ctx, '#d5393a', 663, 200, 46, 7, 3);
   poly(ctx, '#d5393a', 666, 201, 672, 194, 700, 194, 706, 201);
   slab(ctx, '#fdf3d6', 670, 208, 32, 7, 1);
-  words(ctx, 'TELEPHONE', 686, 213.6, 5.4, '#33303a');
+  words(ctx, 'PHONE', 686, 213.6, 5.4, '#33303a');
   slab(ctx, '#7a1a20', 671, 218, 30, 70, 1);
   for (let r = 0; r < 6; r++) for (let c = 0; c < 3; c++) slab(ctx, c === 0 ? '#cfe6e4' : '#96bdc2', 673 + c * 9.2, 220 + r * 11, 7.6, 9.4);
   slab(ctx, '#33303a', 683, 238, 9, 15, 1);
@@ -218,10 +209,7 @@ function phoneBox(ctx: Ctx): void {
 function pots(ctx: Ctx): void {
   under(ctx, 810, 300, 42);
   const pot = (x: number, y: number) => {
-    ctx.fillStyle = '#6d5236';
-    ctx.beginPath();
-    ctx.roundRect(x - 15, y - 17, 30, 17, [12, 12, 1, 1]);
-    ctx.fill();
+    slab(ctx, '#6d5236', x - 15, y - 17, 30, 17, [12, 12, 1, 1]);
     slab(ctx, '#7a4a2b', x - 5, y - 9, 6, 6, 1);
     slab(ctx, '#7a4a2b', x - 5, y - 5, 10, 3, 1);
     for (let i = -2; i <= 2; i++) stroke(ctx, '#c9a870', 1, x + i * 6, y - 1, x + i * 5.4, y - 15);

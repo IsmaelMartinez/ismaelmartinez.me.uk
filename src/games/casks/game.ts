@@ -1,13 +1,13 @@
 /** The page's side of the adventure: buttons, walking, and saying the beats one at a time. */
 import { createGameAudio, createGameLoop, listenUntilSwap, mountCabinet, wireSoundToggles } from '../engine';
 import type { LineKey, Lines } from './lines/en';
-import { CASKS_MUSIC } from './music';
 import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, PLACES, RAISED, SPLASH, SPOTS, STEEPLE, W, WIDTH, type Place, type Spot, type SpotPlace } from './places';
 import { cameraFor, createRenderer, mouthOf, stageOf, type Vision } from './render';
 import { stageWidth } from './scene';
 import { createSound } from './sound';
+import { createSoundtrack, moodOf, type Mood } from './soundtrack';
 import { act, begin, choices, choose, combine, createStory, handle, plain, restore, visible, type Beat, type Cue, type Item, type Speaker, type Story, type Verb } from './story';
-import { readingTime, sentence } from './words';
+import { sentence } from './words';
 
 const SAVE = 'arcade-save-casks';
 const WALK = 190;
@@ -20,6 +20,8 @@ const PAUSE: Partial<Record<Cue, number>> = {
 const PAN = 2.6;
 /** How far, on the screen, a tap may miss something small. */
 const NEAR_MISS = 14;
+/** Seconds a line stays whatever is pressed, so that two taps in a hurry do not lose one. */
+const AT_LEAST = 0.25;
 
 type Point = readonly [number, number];
 
@@ -54,7 +56,8 @@ export function initCasksGame(): void {
   const sayBox = el('choices');
   const verbButtons = [...verbBox.querySelectorAll<HTMLButtonElement>('button')];
 
-  const audio = createGameAudio(CASKS_MUSIC);
+  const audio = createGameAudio({ tracks: [] });
+  const music = createSoundtrack(audio);
   const sound = createSound(audio);
   wireSoundToggles(audio);
   const renderer = createRenderer(canvas, ctx, lines['ui.notYet'], lines['ui.banner']);
@@ -64,10 +67,14 @@ export function initCasksGame(): void {
   let playing = false;
   let queue: Beat[] = [];
   let speaking: Speaker | null = null;
-  /** Seconds left of the beat being shown. */
+  /** Seconds left of the change being shown. */
   let left = 0;
+  /** A line stays up until it has been read, which only the player knows. */
+  let waiting = false;
+  /** When what is being shown came up. */
+  let since = 0;
   let clock = 0;
-  let second = 0;
+  let mood: Mood | null = null;
   let vision: { of: Vision; age: number } | null = null;
   let bill: number | null = null;
   let splash: number | null = null;
@@ -94,7 +101,7 @@ export function initCasksGame(): void {
   let pointed: Spot | null = null;
   let other: Item | null = null;
 
-  const busy = () => queue.length > 0 || left > 0;
+  const busy = () => waiting || queue.length > 0 || left > 0;
   const nameOf = (spot: Spot): string => lines[(spot === 'sky' ? `spot.${story.weather}` : `spot.${spot}`) as LineKey];
 
   const whereIs = (spot: Spot): SpotPlace => (story.flags.fed && story.place === 'square' && RAISED.spots[spot]) || PLACES[story.place][spot]!;
@@ -104,6 +111,10 @@ export function initCasksGame(): void {
     if (story.duel.excuse && story.talk && !busy()) {
       // What has to be answered stays up while he thinks.
       told.textContent = `“${lines[`ex.${story.duel.excuse}`]}”`;
+      return;
+    }
+    if (waiting) {
+      told.textContent = lines['ui.next'];
       return;
     }
     if (busy() || !v) {
@@ -221,7 +232,7 @@ export function initCasksGame(): void {
   }
 
   function cue(name: Cue): number {
-    sound.cue(name);
+    sound.cue(name, story.weather);
     switch (name) {
       case 'place': {
         about = null;
@@ -271,11 +282,18 @@ export function initCasksGame(): void {
     return PAUSE[name] ?? 0;
   }
 
+  /** What a tap or a key does to whatever is being said or done. */
+  function onward(): void {
+    if (clock - since >= AT_LEAST) next();
+  }
+
   /** Shows the next beat, or gives the player their hands back. */
   function next(): void {
     speaking = null;
     speech.hidden = true;
     left = 0;
+    waiting = false;
+    since = clock;
     vision = null;
     pan = null;
     arrive();
@@ -292,9 +310,10 @@ export function initCasksGame(): void {
       speech.textContent = text;
       speech.dataset.who = beat.who;
       speech.hidden = false;
-      left = readingTime(text);
+      waiting = true;
       place(beat.who);
-      if (beat.who === 'gull') sound.gull();
+      sound.voice(beat.who);
+      if (beat.line === 'pub.crowd') sound.cue('cheer', story.weather);
     } else {
       was = story.place;
       beat.change(story);
@@ -345,7 +364,6 @@ export function initCasksGame(): void {
   function finish(): void {
     playing = false;
     store(null);
-    if (!audio.playEnding('end')) audio.stop();
     el('end-overlay').style.display = '';
     el('again-btn').focus({ preventScroll: true });
   }
@@ -382,6 +400,7 @@ export function initCasksGame(): void {
     story = from ?? createStory();
     queue = [];
     left = 0;
+    waiting = false;
     door = false;
     sitting = !from;
     going = sent = pan = vision = bill = splash = glance = null;
@@ -391,6 +410,7 @@ export function initCasksGame(): void {
     el('start-overlay').style.display = 'none';
     el('end-overlay').style.display = 'none';
     audio.start();
+    sound.ready();
     verbButtons[0].focus({ preventScroll: true });
     if (from) refresh();
     else tell(begin());
@@ -399,11 +419,10 @@ export function initCasksGame(): void {
   const loop = createGameLoop(
     dt => {
       clock += dt;
+      music.update();
       if (!playing) return;
-      if (Math.floor(clock) !== second) {
-        second = Math.floor(clock);
-        sound.ambience(story.weather, second);
-      }
+      sound.update(stageOf(story), story.weather);
+      if (moodOf(story) !== mood) music.play((mood = moodOf(story)));
       if (vision) vision.age += dt;
       if (bill !== null) bill += dt;
       if (splash !== null) splash += dt;
@@ -434,7 +453,7 @@ export function initCasksGame(): void {
           put([x + (dx / gap) * step, y + (dy / gap) * step]);
           const before = Math.floor(stride / Math.PI);
           stride += dt * 9 * Math.sqrt(pace);
-          if (Math.floor(stride / Math.PI) !== before) sound.step();
+          if (Math.floor(stride / Math.PI) !== before) sound.step(story.place);
         }
       }
       follow(dt);
@@ -457,14 +476,14 @@ export function initCasksGame(): void {
       })
   );
 
-  // While something is being said, anything at all hurries it along.
+  // While something is being said, a tap anywhere goes on to the next of it.
   root.addEventListener(
     'click',
     e => {
       if (!playing || !busy() || (e.target as Element).closest('.game-header')) return;
       e.stopPropagation();
       e.preventDefault();
-      next();
+      onward();
     },
     true
   );
@@ -477,7 +496,7 @@ export function initCasksGame(): void {
         if (e.key !== ' ' && e.key !== 'Enter' && e.key !== '.') return;
         e.preventDefault();
         e.stopPropagation();
-        if (!e.repeat) next();
+        if (!e.repeat) onward();
         return;
       }
       const at = Number(e.key) - 1;
@@ -561,8 +580,19 @@ export function initCasksGame(): void {
   settle();
   el('start-btn').addEventListener('click', () => start(null));
   el('again-btn').addEventListener('click', () => start(null));
-  listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => audio.setPaused(document.hidden));
-  document.addEventListener('astro:before-swap', () => audio.dispose(), { once: true });
+  listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => {
+    // All of it stops where it is, and goes on from there.
+    const ctx = playing || mood ? (audio.effectsBus()?.ctx as AudioContext | undefined) : undefined;
+    if (ctx) void (document.hidden ? ctx.suspend() : ctx.resume());
+  });
+  document.addEventListener(
+    'astro:before-swap',
+    () => {
+      music.stop();
+      audio.dispose();
+    },
+    { once: true }
+  );
   sitting = !saved;
   loop.start();
 }

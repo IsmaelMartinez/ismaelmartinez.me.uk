@@ -6,7 +6,9 @@ import { useTranslations, getLocalizedPath } from '../../../i18n/translations';
 import { workshopPaths } from '../../../data/release';
 import type { Locale } from '../../../i18n/translations';
 import { LINES } from '../../../games/casks/lines';
+import { TUNES } from '../../../games/casks/soundtrack';
 import { VERBS } from '../../../games/casks/story';
+import { creditFor } from '../../../games/engine/records';
 
 // Not in the unlock chain and not on the public site: dev and previews only.
 export function getStaticPaths() {
@@ -16,6 +18,7 @@ export function getStaticPaths() {
 const lang = Astro.params.lang as Locale;
 const t = useTranslations(lang);
 const lines = LINES[lang];
+const credit = creditFor(TUNES);
 // The one language this page is in, so the script carries none of them.
 const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 ---
@@ -68,6 +71,8 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
         </div>
         <script is:inline type="application/json" id="casks-lines" set:html={island} />
       </div>
+      <!-- The licence of the music asks for this wherever it is played. -->
+      <p class="credits">{lines['ui.music']}: {credit.text}, <a href={credit.licence} target="_blank" rel="noopener">CC BY 4.0</a>, {lines['ui.cut']}</p>
     </div>
   </section>
 </Layout>
@@ -141,8 +146,9 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     outline-offset: -2px;
   }
 
-  .is-busy .spots :global(button) {
-    cursor: default;
+  .is-busy .spots :global(button),
+  .is-busy .panel :global(button) {
+    cursor: pointer;
   }
 
   .speech {
@@ -162,6 +168,34 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     border-radius: 0.6em;
     transform: translate(-50%, -100%);
     pointer-events: none;
+  }
+
+  /* It waits to be sent on its way. */
+  .speech::after {
+    content: '▼';
+    margin-left: 0.5em;
+    font-size: 0.7em;
+    animation: wait 0.9s steps(2, jump-none) infinite;
+  }
+
+  @keyframes wait {
+    to { opacity: 0.2; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .speech::after { animation: none; }
+  }
+
+  .is-busy {
+    cursor: pointer;
+  }
+
+  .credits {
+    max-width: 60rem;
+    margin: var(--space-md) auto 0;
+    font-size: 0.8rem;
+    text-align: center;
+    opacity: 0.8;
   }
 
   .speech[data-who='captain'],

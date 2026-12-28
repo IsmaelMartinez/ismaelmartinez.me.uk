@@ -34,7 +34,11 @@ export const Mat = {
   STRIPE: 10,
   BALL: 11,
   /** Bare leg, or the trousers of whoever is not playing. */
-  LEG: 12
+  LEG: 12,
+  /** The edge of a sleeve, a collar and the turned-down top of a sock. */
+  CUFF: 13,
+  /** The narrow of the arm, a shade down, which is what makes the hand past it a hand. */
+  WRIST: 14
 } as const;
 export type Material = (typeof Mat)[keyof typeof Mat];
 
@@ -113,7 +117,9 @@ const THIGH = 6.4;
 const TRUNK = 7.6;
 const NECK = 4.1;
 const UPPER_ARM = 4.4;
-const FOREARM = 4;
+const FOREARM = 4.3;
+/** From the wrist to the fingertips. */
+const HAND = 1.7;
 const HEAD_R = 2.85;
 
 interface Bar {
@@ -125,6 +131,8 @@ interface Bar {
   /** A second material past this share of the way along. */
   mat2?: number;
   at?: number;
+  /** Always in the light, so that it stands out from what is behind it. */
+  floor?: number;
   /** A slab rather than a tube: lit across, not over, so cloth stays one plane. */
   flat?: boolean;
 }
@@ -169,7 +177,9 @@ function skeleton(p: Posture): { bars: Bar[]; head: V3; face: (v: V3) => V3; tru
     // Shorts are a wide bar over the top two thirds of the thigh.
     bars.push({ a: whole(hip), b: whole(knee), ra: 1.8, rb: 1.45, mat: Mat.LEG });
     bars.push({ a: whole(hip), b: whole(add(hip, mul(down(leg.hip), THIGH * 0.5))), ra: 2.3, rb: 2.3, mat: Mat.TRIM, flat: true });
-    bars.push({ a: whole(knee), b: whole(ankle), ra: 1.5, rb: 1.2, mat: Mat.LEG, mat2: Mat.SOCK, at: 0.26 });
+    const shin = (t: number): V3 => whole(add(knee, mul(down(leg.hip - leg.knee), SHIN * t)));
+    bars.push({ a: whole(knee), b: shin(1), ra: 1.5, rb: 1.2, mat: Mat.LEG, mat2: Mat.SOCK, at: 0.3 });
+    bars.push({ a: shin(0.3), b: shin(0.42), ra: 1.5, rb: 1.48, mat: Mat.CUFF });
     bars.push({ a: whole(ankle), b: whole(toe), ra: 1.3, rb: 1.05, mat: Mat.BOOT });
   });
 
@@ -189,14 +199,20 @@ function skeleton(p: Posture): { bars: Bar[]; head: V3; face: (v: V3) => V3; tru
     const down = (deg: number): V3 => roll(tip([0, 0, -1], -deg), (arm.swing > 90 ? side : -side) * (arm.out ?? 8));
     const elbow = add(shoulder, mul(down(arm.swing), UPPER_ARM));
     const hand = add(elbow, mul(down(arm.swing + arm.elbow), FOREARM));
-    bars.push({ a: trunk(shoulder), b: trunk(elbow), ra: 1.75, rb: 1.35, mat: Mat.KIT, mat2: Mat.SLEEVE, at: 0.62 });
-    bars.push({ a: trunk(elbow), b: trunk(hand), ra: 1.15, rb: 0.95, mat: Mat.SLEEVE });
-    bars.push({ a: trunk(hand), b: trunk(hand), ra: 1.2, rb: 1.2, mat: Mat.HAND });
+    const palm = add(hand, mul(down(arm.swing + arm.elbow * 1.15), HAND));
+    const sleeve = (t: number): V3 => trunk(add(shoulder, mul(down(arm.swing), UPPER_ARM * t)));
+    bars.push({ a: sleeve(0), b: sleeve(1), ra: 1.75, rb: 1.2, mat: Mat.KIT, mat2: Mat.SLEEVE, at: 0.66 });
+    bars.push({ a: sleeve(0.62), b: sleeve(0.68), ra: 1.5, rb: 1.5, mat: Mat.CUFF });
+    bars.push({ a: trunk(elbow), b: trunk(hand), ra: 1.1, rb: 0.75, mat: Mat.SLEEVE, mat2: Mat.WRIST, at: 0.62 });
+    bars.push({ a: trunk(hand), b: trunk(palm), ra: 1.25, rb: 1.4, mat: Mat.HAND, floor: 1 });
+    // A thumb, on the side of it that faces across him.
+    const thumb = add(hand, [-side * 1.5, 0.7, 0]);
+    bars.push({ a: trunk(hand), b: trunk(thumb), ra: 0.8, rb: 0.65, mat: Mat.HAND, floor: 1 });
     hands.push(hand);
   });
   if (p.ball) {
     const at = mul(add(hands[0], hands[1]), 0.5);
-    const held = trunk(add(at, [0, 1.2, 1]));
+    const held = trunk(add(at, [0, 1.2, 1.6]));
     bars.push({ a: held, b: held, ra: 3, rb: 3, mat: Mat.BALL });
   }
 
@@ -205,6 +221,7 @@ function skeleton(p: Posture): { bars: Bar[]; head: V3; face: (v: V3) => V3; tru
   const face = (v: V3): V3 => trunk(tip(v, nod - lean * 0.8 - 14));
   const neck: V3 = [0, 0.3, TRUNK + 0.6];
   bars.push({ a: trunk([0, 0, TRUNK]), b: trunk(neck), ra: 1.2, rb: 1.2, mat: Mat.SKIN });
+  bars.push({ a: trunk([-0.9, 0.5, TRUNK - 0.3]), b: trunk([0.9, 0.5, TRUNK - 0.3]), ra: 1.55, rb: 1.55, mat: Mat.CUFF });
   const head = add(trunk([0, 0.3, TRUNK]), face([0, 0.2, NECK]));
   return { bars, head, face, trunk };
 }
@@ -284,7 +301,7 @@ export function drawFigure(p: Posture, angle: number): Drawing {
   const mats = new Uint8Array(W * H);
   const lit = new Float32Array(W * H);
 
-  const blob = (a: V3, b: V3, ra: number, rb: number, paint: (t: number, nx: number, ny: number, nz: number) => number, flat = false): void => {
+  const blob = (a: V3, b: V3, ra: number, rb: number, paint: (t: number, nx: number, ny: number, nz: number) => number, flat = false, floor = 0): void => {
     const dx = b[0] - a[0];
     const dy = b[1] - a[1];
     const len2 = dx * dx + dy * dy;
@@ -312,7 +329,7 @@ export function drawFigure(p: Posture, angle: number): Drawing {
         depth[at] = z;
         mats[at] = mat;
         // The sun is high and to the left.
-        lit[at] = flat ? 0.3 - (x - a[0] - dx * 0.5) * 0.16 : -ox * 0.55 - oy * 0.62 + nz * 0.5;
+        lit[at] = floor ? 0.7 : flat ? 0.3 - (x - a[0] - dx * 0.5) * 0.16 : -ox * 0.55 - oy * 0.62 + nz * 0.5;
       }
     }
   };
@@ -323,7 +340,7 @@ export function drawFigure(p: Posture, angle: number): Drawing {
       // Stripes run down the shirt whichever way he turns; plain cloth ignores them.
       if (bar.mat === Mat.KIT && bar.flat) return Math.floor(t * 5) % 2 === 1 ? Mat.STRIPE : Mat.KIT;
       return bar.mat;
-    }, bar.flat);
+    }, bar.flat, bar.floor);
   }
 
   // The head: skin where the face is, hair over the top and round the back.
@@ -515,6 +532,41 @@ const POSTURES = {
     const bank = Math.sin((beat / RUN_FRAMES) * Math.PI * 2) * 7;
     return { ...run, arms: arms({ swing: 4, elbow: 6, out: 84 - bank }, { swing: 4, elbow: 6, out: 84 + bank }), twist: 0, lean: 9 };
   }),
+  /** At a run with both fists going. */
+  fists: Array.from({ length: RUN_FRAMES }, (_, beat): Posture => {
+    const run = stride(beat, 1);
+    const pump = Math.sin((beat / RUN_FRAMES) * Math.PI * 2) * 22;
+    return { ...run, arms: arms({ swing: 104 + pump, elbow: 66, out: 24 }, { swing: 104 - pump, elbow: 66, out: 24 }), twist: 0, lean: 4 };
+  }),
+  /** Across the turf on his knees, chest out, and then up on them roaring. */
+  kneel: [
+    { legs: legs({ hip: 30, knee: 122, out: 12, toe: 40 }, { hip: 24, knee: 118, out: 12, toe: 40 }), arms: arms({ swing: 20, elbow: 6, out: 76 }, { swing: 20, elbow: 6, out: 76 }), lean: -20, nod: -8 },
+    { legs: legs({ hip: 12, knee: 106, out: 12, toe: 40 }, { hip: 12, knee: 106, out: 12, toe: 40 }), arms: arms({ swing: 146, elbow: 60, out: 30 }, { swing: 146, elbow: 60, out: 30 }), lean: -8 },
+    { legs: legs({ hip: 14, knee: 108, out: 12, toe: 40 }, { hip: 14, knee: 108, out: 12, toe: 40 }), arms: arms({ swing: 166, elbow: 26, out: 36 }, { swing: 166, elbow: 26, out: 36 }), lean: -12, nod: -6 }
+  ],
+  /** One hand on his hip, the other in the air, and the hips going at the corner flag. */
+  dance: [
+    { legs: legs({ hip: 24, knee: 44, out: 10 }, { hip: 2, knee: 8, out: 12 }), arms: arms({ swing: -20, elbow: 78, out: 50 }, { swing: 158, elbow: 20, out: 24 }), lean: 6, roll: 11, twist: -14 },
+    { legs: legs({ hip: 14, knee: 28, out: 10 }, { hip: 14, knee: 28, out: 10 }), arms: arms({ swing: -20, elbow: 78, out: 50 }, { swing: 170, elbow: 30, out: 14 }), lean: 12 },
+    { legs: legs({ hip: 2, knee: 8, out: 12 }, { hip: 24, knee: 44, out: 10 }), arms: arms({ swing: -20, elbow: 78, out: 50 }, { swing: 158, elbow: 20, out: 30 }), lean: 6, roll: -11, twist: 14 },
+    { legs: legs({ hip: 14, knee: 28, out: 10 }, { hip: 14, knee: 28, out: 10 }), arms: arms({ swing: -20, elbow: 78, out: 50 }, { swing: 170, elbow: 30, out: 14 }), lean: 12 }
+  ],
+  /** Down for it, up with a fist through the air, and landing. */
+  leap: [
+    { legs: legs({ hip: 34, knee: 62, out: 6 }, { hip: 30, knee: 58, out: 6 }), arms: arms({ swing: -30, elbow: 40, out: 18 }, { swing: 20, elbow: 96, out: 14 }), lean: 20 },
+    { legs: legs({ hip: 54, knee: 88, out: 6, toe: 30 }, { hip: -8, knee: 30, out: 6, toe: 36 }), arms: arms({ swing: 24, elbow: 80, out: 26 }, { swing: 176, elbow: 6, out: 10 }), lean: -6, lift: 5 },
+    { legs: legs({ hip: 14, knee: 26, out: 8 }, { hip: 8, knee: 22, out: 8 }), arms: arms({ swing: 34, elbow: 90, out: 24 }, { swing: 120, elbow: 86, out: 20 }), lean: 4, lift: 1 }
+  ],
+  /** Arms round whoever is in front of him, and a slap on the back. */
+  hug: [
+    { legs: legs({ hip: 14, knee: 18, out: 6 }, { hip: -8, knee: 14, out: 6 }), arms: arms({ swing: 88, elbow: 34, out: -4 }, { swing: 74, elbow: 40, out: -4 }), lean: 12 },
+    { legs: legs({ hip: 18, knee: 28, out: 6 }, { hip: -6, knee: 20, out: 6, toe: 20 }), arms: arms({ swing: 104, elbow: 24, out: -4 }, { swing: 92, elbow: 60, out: -4 }), lean: 14 }
+  ],
+  /** Sunk to his knees, hands on them, and then his face in them. */
+  sunk: [
+    { legs: legs({ hip: 24, knee: 120, out: 8, toe: 40 }, { hip: 24, knee: 120, out: 8, toe: 40 }), arms: arms({ swing: 26, elbow: 14, out: 10 }, { swing: 26, elbow: 14, out: 10 }), lean: 20, nod: 30 },
+    { legs: legs({ hip: 28, knee: 122, out: 8, toe: 40 }, { hip: 28, knee: 122, out: 8, toe: 40 }), arms: arms({ swing: 92, elbow: 108, out: -20 }, { swing: 92, elbow: 108, out: -20 }), lean: 26, nod: 30 }
+  ],
   /** Hands on his head, then hands on his hips and his eyes on the grass. */
   sad: [
     { legs: legs({ hip: 4, knee: 6, out: 6 }, { hip: -2, knee: 4, out: 6 }), arms: arms({ swing: 128, elbow: 118, out: -34 }, { swing: 128, elbow: 118, out: -34 }), lean: 6, nod: 26 },

@@ -28,6 +28,7 @@ import {
 import { BASE_TEMPO, FINAL_TEMPO, FOOTBALL_MUSIC, MATCH_THEMES, SEMI_TEMPO, type Scene } from './music';
 import { CROWD_COLOURS, PALETTE, createRenderer, integerScale, FB_H, FB_W, type Renderer } from './render';
 import { createMatch, tickMatch, type MatchEvent, type MatchInput, type MatchState } from './match';
+import { VERBS, promptFor } from './prompts';
 import { createMatchSound, playTension } from './sound';
 import { attackGoalY, CENTRE_X, VIEW_H, VIEW_W } from './pitch';
 import { ALL_TEAMS, TEAMS, teamByCode, type Team } from './teams';
@@ -169,6 +170,7 @@ export function initFootballGame(): void {
     attract: s('tAttract', 'PRESS SPACE TO PLAY'),
     unlocked: s('tUnlocked', 'SECRET TEAM UNLOCKED'),
     newRecord: s('tNewRecord', 'New record!'),
+    verbs: s('tVerbs', VERBS.join(',').toUpperCase()).split(','),
     ratings: (s('tRatings', 'SPD,SKL,DEF,GK').split(',') as string[]).slice(0, 4)
   };
   const ratings: [string, string, string, string] = [
@@ -491,8 +493,11 @@ export function initFootballGame(): void {
     return ACTIVATE_KEYS.has(key) && (target.tagName === 'BUTTON' || target.tagName === 'A');
   }
 
+  /** Whether the last thing played with was a keyboard, which has no words on its keys. */
+  let typed = false;
   const onKeyDown = (e: KeyboardEvent) => {
     if (pageOwnsKey(e.target, e.key)) return;
+    typed = true;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (SWALLOWED.has(e.key) || SWALLOWED.has(key)) {
       e.preventDefault();
@@ -566,6 +571,7 @@ export function initFootballGame(): void {
     if (!btn) return;
     const press = (e: Event) => {
       e.preventDefault();
+      typed = false;
       pads[key] = true;
       if (btn instanceof HTMLElement && 'setPointerCapture' in btn && e instanceof PointerEvent) {
         try {
@@ -647,6 +653,15 @@ export function initFootballGame(): void {
     for (const evt of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
       stickEl.addEventListener(evt, lift);
     }
+  }
+
+  /** The words on the thumb buttons, which say what each does just now. */
+  const faces = ['btn-shoot', 'btn-cross', 'btn-pass'].map(id => ({ btn: el(id), rest: el(id)?.textContent?.trim() ?? '' }));
+  function labelPads(words: readonly string[] | null): void {
+    faces.forEach(({ btn, rest }, i) => {
+      const word = words?.[i] ?? rest;
+      if (btn && btn.textContent !== word) btn.textContent = word;
+    });
   }
 
   el('btn-pause')?.addEventListener('click', () => togglePause());
@@ -1204,6 +1219,7 @@ export function initFootballGame(): void {
     unseen = 0;
     const total = score();
     const best = board.best();
+    if (screen !== 'match') labelPads(null);
     switch (screen) {
       case 'title':
         renderer.drawTitle({ clock });
@@ -1222,12 +1238,18 @@ export function initFootballGame(): void {
       case 'match':
         if (match) {
           const stick = readInput();
+          const words = promptFor(match).map(verb => strings.verbs[VERBS.indexOf(verb)] ?? verb);
+          labelPads(words);
+          // Taught through the first match, and always there over a set piece.
+          const learning = run !== null && run.matchesPlayed === 0;
+          const mine = match.restart?.side === 0 && match.phase === 'play';
           renderer.drawMatch(match, {
             // A paused match holds its picture: no time passes in it.
             dt,
             runScore: total,
             best,
-            aimX: stick.x
+            aimX: stick.x,
+            prompts: typed && (learning || mine) ? (['Z', 'X', 'C'] as const).map((key, i) => [key, words[i]] as const) : undefined
           });
           renderer.drawEffects(fx);
         }

@@ -101,7 +101,10 @@ const MINUTES_PER_SECOND = 1.5;
 export const FULL_TIME_MINUTES = 90;
 
 const KICKOFF_FREEZE = 0.6;
-const GOAL_PAUSE = 1.2;
+/** The scorer gets as long as the corner flag takes; a button cuts it short. */
+export const GOAL_PAUSE = 3.4;
+/** ...but only once everybody has seen it. */
+const GOAL_SEEN = 1;
 export const HALF_TIME_PAUSE = 1.0;
 
 /** Seconds A must be held for a full-power shot. */
@@ -3094,6 +3097,10 @@ function stepSides(m: MatchState, input: MatchInput, guestInput: MatchInput, dt:
   else stepCpuSide(m, dt);
 }
 
+/** Whether a button has just gone down. */
+const pressed = (pad: Pad, input: MatchInput): boolean =>
+  (input.a && !pad.prev.a) || (input.b && !pad.prev.b) || (input.c && !pad.prev.c);
+
 function rememberButtons(m: MatchState, input: MatchInput, guestInput: MatchInput): void {
   m.prev = { a: input.a, b: input.b, c: input.c };
   if (m.guest) m.guest.prev = { a: guestInput.a, b: guestInput.b, c: guestInput.c };
@@ -3114,6 +3121,9 @@ export function tickMatch(
     m.phaseTimer -= dt;
     // Everybody takes up his place while the ball is fetched.
     if (m.phase === 'restart') stepSides(m, input, guestInput, dt);
+    if (m.phase === 'goal' && m.phaseTimer < GOAL_PAUSE - GOAL_SEEN && (pressed(m, input) || (m.guest !== null && pressed(m.guest, guestInput)))) {
+      m.phaseTimer = 0;
+    }
     if (m.phaseTimer <= 0) {
       if (m.phase === 'kickoff') {
         m.phase = 'play';

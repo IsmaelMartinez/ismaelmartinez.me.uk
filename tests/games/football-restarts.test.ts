@@ -133,6 +133,9 @@ describe('two people at it', () => {
     const guest = padOf(m, 1)!;
     const host = padOf(m, 0)!;
     guest.manualHold = host.manualHold = 5;
+    m.passInFlight = null;
+    m.owner = null;
+    Object.assign(m.ball, { x: 12, y: 12, z: 0, vx: 0, vy: 0, vz: 0 });
     const hers = m.players[1][guest.controlled];
     const his = m.players[0][host.controlled];
     const from = { hx: hers.x, sx: his.x };

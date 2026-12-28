@@ -8,6 +8,8 @@ import { surfaceYAt } from './terrain';
 
 export const GRAVITY = 240; // px/s²
 const POWER_TO_SPEED = 5.5; // px/s per power point (power range 10–100)
+/** Seconds to a step of a shell in the live game. Longer steps fly another curve. */
+const SHELL_STEP = 1 / 120;
 
 export interface Projectile {
   x: number;
@@ -68,7 +70,7 @@ export function simulateShot(
   wind: number
 ): Impact | null {
   const p = launchProjectile(startX, startY, angleDeg, power);
-  const dt = 1 / 120;
+  const dt = SHELL_STEP;
   const maxSteps = 120 * 15;
   for (let i = 0; i < maxSteps; i++) {
     stepProjectile(p, wind, dt);
@@ -92,7 +94,7 @@ const LINE_LEAST = 0.8;
  */
 export function flightLine(ground: number[], start: Impact, angleDeg: number, power: number, wind: number): Impact[] {
   const p = launchProjectile(start.x, start.y, angleDeg, power);
-  const dt = 1 / 60;
+  const dt = SHELL_STEP;
   const steps = Math.max(LINE_LEAST, (-p.vy / GRAVITY) * (1 + PAST_THE_TOP)) / dt;
   const line = [{ x: p.x, y: p.y }];
   for (let i = 0; i < steps; i++) {

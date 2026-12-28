@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Difficulty } from '../../src/games/tanks/ai';
-import { createMatch, fire, startRound, tickMatch, HEIGHT, WIDTH } from '../../src/games/tanks/match';
+import { barrelTip, createMatch, fire, startRound, tickMatch, HEIGHT, WIDTH } from '../../src/games/tanks/match';
 import { flightLine, simulateShot } from '../../src/games/tanks/physics';
 import { seededRng } from '../../src/games/engine';
 
@@ -73,6 +73,28 @@ describe('the line of flight', () => {
     expect(simulateShot(flat, WIDTH, HEIGHT, from.x, from.y, 60, 60, 10)!.x - end.x).toBeGreaterThan(60);
   });
 
+  it('is the very path the shell then takes', () => {
+    const m = createMatch({ mode: '2p', difficulty: 'rookie', random: seededRng(4242) });
+    startRound(m);
+    m.wind = 14;
+    const tank = m.tanks[m.current];
+    tank.angle = m.current ? 115 : 65;
+    tank.power = 60;
+    const line = flightLine(m.ground, barrelTip(tank), tank.angle, tank.power, m.wind);
+    fire(m);
+    const flown: { x: number; y: number }[] = [];
+    const [shot] = m.shots;
+    while (flown.length < line.length - 1) {
+      tickMatch(m, 1 / 60);
+      flown.push(...shot.trail.slice(-2));
+    }
+    expect(line.length).toBeGreaterThan(200);
+    line.slice(1).forEach((p, i) => {
+      expect(p.x).toBeCloseTo(flown[i].x, 6);
+      expect(p.y).toBeCloseTo(flown[i].y, 6);
+    });
+  });
+
   it('bends with the wind', () => {
     const end = (wind: number) => flightLine(flat, from, 60, 60, wind).at(-1)!.x;
     expect(end(14)).toBeGreaterThan(end(0) + 5);
@@ -85,6 +107,6 @@ describe('the line of flight', () => {
   });
 
   it('is long enough to see on a flat shot', () => {
-    expect(flightLine(new Array<number>(WIDTH).fill(1000), from, 5, 40, 0).length).toBeGreaterThan(40);
+    expect(flightLine(new Array<number>(WIDTH).fill(1000), from, 5, 40, 0).length).toBeGreaterThan(80);
   });
 });

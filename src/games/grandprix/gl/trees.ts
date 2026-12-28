@@ -13,7 +13,7 @@ import spraysUrl from '../assets/sprays.webp?url';
 import spraysNUrl from '../assets/sprays-n.webp?url';
 import barkUrl from '../assets/bark.webp?url';
 import { loadPack, type Packed } from './pack';
-import { painted } from './slim';
+import { drained, painted, picture } from './slim';
 import { squash } from './squash';
 import type { Surfaces } from './materials';
 import type { SkyRig } from './sky';
@@ -31,9 +31,8 @@ export interface TreeKit {
 }
 
 export async function loadTrees(): Promise<TreeKit> {
-  const loader = new THREE.TextureLoader();
   const tex = async (url: string, srgb: boolean, cover = false): Promise<THREE.Texture> => {
-    const t = painted(await loader.loadAsync(url));
+    const t = await picture(url, true, cover);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
     return squash(t, cover ? 'cover' : 'colour');
@@ -415,7 +414,10 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.anisotropy = from.anisotropy;
       squash(t, 'cover');
-      if (!(t as unknown as THREE.CompressedTexture).isCompressedTexture) break;
+      if (!(t as unknown as THREE.CompressedTexture).isCompressedTexture) {
+        drained(px);
+        break;
+      }
       small.push(painted(t));
     }
     // Both or neither, since the card keeps the two together.
@@ -428,8 +430,10 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
   // A card that was taken away meanwhile gives nothing back, and the circuit is loaded again then.
   const laid = packed().catch(() => {});
 
-  // One tree fades into the other over a few metres, dot by dot.
+  // One tree fades into the other over a few metres. Only what is solid does it dot by dot: of a thin crown before the sky that leaves loose
+  // dots hanging beside it. Leaves go bough by bough, each closing in on itself in its own time, and the other copy is most of the way there first.
   const FADE = /* glsl */ `
+    #define STAYS(lot, much) smoothstep((lot) * 0.75, (lot) * 0.75 + 0.25, min(1.0, (much) * 1.5))
     float dots = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));`;
   const TONE = 'vTone = vec3(0.84 + 0.38 * aKind.z, 0.88 + 0.22 * aKind.z, 0.80 + 0.3 * fract(aKind.z * 7.0));';
   const damp = wet ? 0.86 : 1;
@@ -462,14 +466,15 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       .replace('#include <common>', `#include <common>\nvarying vec3 vTone; varying vec2 vFade; ${SAMPLE}`)
       .replace('#include <map_fragment>', /* glsl */ `
         ${FADE}
-        if (dots < vFade.x || dots >= vFade.y) discard;
-        vec3 leafN; vec4 leaf = leafAt(leafN);
         float woody = step(0.5, vMeta.z), deep = vMeta.y;
+        if (woody > 0.5 && (dots < vFade.x || dots >= vFade.y)) discard;
+        vec3 leafN; vec4 leaf = leafAt(leafN);
         vec3 ray = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
         // A spray seen edge on is a line, and no leaf is that.
         leaf.a *= mix(smoothstep(0.05, 0.26, abs(dot(ray, normalize(vUp)))), 1.0, woody);
         float small = clamp(log2(max(length(dFdx(vUvT)), length(dFdy(vUvT))) * 512.0) * 0.5, 0.0, 1.0) * (1.0 - woody);
-        float lot = fract(dots + vMeta.y * 13.0 + vUp.x * 7.0);
+        float lot = fract(dots + vMeta.y * 13.0 + vUp.x * 7.0), turn = fract(vMeta.y * 13.0 + vUp.x * 7.0 + vUp.z * 3.0);
+        if (woody < 0.5) leaf.a *= STAYS(turn, 1.0 - vFade.x) * STAYS(turn, vFade.y);
         // A leaf passes on the light that falls on its other side, so it is lit from above whichever side is seen.
         if (woody < 0.5) leafN = normalize(mix(leafN, normalize(vOut), 0.5));
         diffuseColor = vec4(leaf.rgb * mix(vTone, vec3(0.9), woody) * ${damp.toFixed(2)}, leaf.a);`)
@@ -523,7 +528,6 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
       .replace('#include <common>', '#include <common>\nvarying vec2 vQ; varying vec3 vPick; varying vec3 vTone; varying vec2 vTurn; varying float vFade; varying float vHigh; uniform sampler2D shots; uniform sampler2D shotsN;')
       .replace('#include <map_fragment>', /* glsl */ `
         ${FADE}
-        if (dots < 1.0 - vFade) discard;
         vec2 cell = vec2(${(1 / VIEWS).toFixed(5)}, ${(1 / Math.max(1, rows)).toFixed(6)});
         vec2 q = clamp(vQ, 0.006, 0.994);
         vec2 gx = clamp(dFdx(vQ), -0.12, 0.12) * cell, gy = clamp(dFdy(vQ), -0.12, 0.12) * cell;
@@ -532,6 +536,13 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         vec4 n1 = textureGrad(shotsN, s1, gx, gy), n2 = textureGrad(shotsN, s2, gx, gy);
         float w2 = vPick.z * c2.a / max(1e-3, vPick.z * c2.a + (1.0 - vPick.z) * c1.a);
         vec4 leaf = vec4(mix(c1.rgb, c2.rgb, w2), mix(c1.a, c2.a, vPick.z));
+        if (vFade < 1.0) {
+          // Clumps of about a bough's size, all over the picture and still in it.
+          vec2 at = vQ * 11.0 + vTurn * 5.0, i = floor(at), f = at - i; f *= f * (3.0 - 2.0 * f);
+          #define LOT(o) fract(52.98 * fract(dot(i + o, vec2(0.0671, 0.5837))))
+          float turn = mix(mix(LOT(vec2(0.0)), LOT(vec2(1.0, 0.0)), f.x), mix(LOT(vec2(0.0, 1.0)), LOT(vec2(1.0)), f.x), f.y);
+          leaf.a *= STAYS(clamp(turn * 1.5 - 0.25, 0.0, 1.0), vFade);
+        }
         vec4 nd = mix(n1, n2, w2);
         leaf.rgb *= leaf.rgb;
         float small = 1.0, lot = dots;

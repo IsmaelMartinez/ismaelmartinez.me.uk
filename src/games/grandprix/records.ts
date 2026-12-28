@@ -102,8 +102,8 @@ export function offerStop(id: CircuitId, time: number): 'ever' | 'here' | null {
 
 /** A circuit as it is raced on: what is quick on a dry one is not to be had on a wet one. */
 const ground = (id: CircuitId, wet: boolean): string => `${id}${wet ? '-wet' : ''}`;
-/** And braked for by hand, or with the car's help, which is another matter. */
-const way = (id: CircuitId, wet: boolean, helped: boolean): string => ground(id, wet) + (helped ? '-help' : '');
+/** And braked for by hand, or with the car's help, which is another matter. The way in is slower in the wet than it once was, and the times of then are not to be beaten: hence the 2. */
+const way = (id: CircuitId, wet: boolean, helped: boolean): string => ground(id, wet) + (wet ? '2' : '') + (helped ? '-help' : '');
 /** The quickest whole visit to the pits for tyres, from the slip road to the join, in a race or at practice, s. */
 export function bestVisit(id: CircuitId, wet: boolean, helped = false): number | null {
   const v = json<Record<string, unknown>>(read(VISITS), {})[way(id, wet, helped)];

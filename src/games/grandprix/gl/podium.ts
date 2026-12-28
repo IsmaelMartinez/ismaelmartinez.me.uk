@@ -307,6 +307,8 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         // The two sides catch the light differently.
         vInk = aInk * (0.55 + 0.75 * abs(c.x * c.y));
         float there = step(0.0, run) * step(0.02, y);
+        // None of it so near the lens that it would hide a face.
+        there *= step(1.6, -(modelViewMatrix * vec4(at, 1.0)).z);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(at + p * there, 1.0);
       }`,
     fragmentShader: 'varying vec3 vInk; void main() { gl_FragColor = vec4(vInk, 1.0); }'
@@ -421,7 +423,8 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         // The three of them from low down among those who clap, creeping in and past: tall enough for the cups and for whoever is in front.
         const v = 1 - Math.exp(-(time - WIDER) / 5);
         group.localToWorld(spot.set(1.1 - 0.9 * v + 0.1 * Math.sin(time * 0.3), 1.05 + 0.08 * v, 8.2 - 0.6 * v));
-        group.localToWorld(goal.set(0.05, 1.62, 0));
+        // Aimed low, since a card covers the foot of the screen.
+        group.localToWorld(goal.set(0.05, 1.05, 0));
         camera.up.set(0, 1, 0);
         camera.position.copy(spot);
         camera.lookAt(goal);

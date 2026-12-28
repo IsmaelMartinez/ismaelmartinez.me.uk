@@ -5,7 +5,7 @@
  */
 import { DS, type Track } from './track';
 import { boxAt, fromLine, laneOf, lanePace } from './pits';
-import { jobs, stopTime } from './damage';
+import { jobs, SOFT, stopTime, tyreGrip } from './damage';
 import { lifeOf, stopPays } from './stops';
 import { clocked as at } from './pace';
 import { TEAMS } from './teams';
@@ -185,15 +185,30 @@ function fades(s: Session, c: Racer, other: Racer): number {
   return left <= 0 ? 0 : Math.max(0, (clocked(s, c.dist + left) - clocked(s, c.dist)) * (1 / Math.sqrt(c.hurt.grip) - 1 / Math.sqrt(other.hurt.grip)));
 }
 
+/** Seconds a car that never stops will have lost by the flag on tyres that only get worse, against the other's as they will be. */
+function gambled(s: Session, c: Racer, other: Racer): number {
+  const togo = Math.max(0, s.laps - c.dist / s.track.length);
+  const lap = s.clock[s.clock.length - 1];
+  const [mine, theirs] = [c, other].map(o => {
+    let time = 0;
+    const life = lifeOf(s.laps) * (o.health.soft ? SOFT.life : 1);
+    for (let k = 0; k < 8; k++) time += (togo * lap) / 8 / Math.sqrt(tyreGrip(Math.max(0, o.health.tyres - ((k + 0.5) * togo) / 8 / life)) * (o.health.soft ? SOFT.grip : 1));
+    return time;
+  });
+  return Math.max(0, mine - theirs);
+}
+
 /** How the duel with the named rival stands while either of them still has to stop, and just after. */
 export interface Contest {
-  /** Their stop is to come, or the player's is; they are at their box; or they have just come back. */
-  kind: 'theirs' | 'yours' | 'box' | 'out';
+  /** Their stop is to come, or the player's is; they are at their box; they have just come back; or they have driven past the last way in that pays and are staying out. */
+  kind: 'theirs' | 'yours' | 'box' | 'out' | 'stays';
   /** Seconds the player is in front by once those stops are made. */
   lead: number;
   /** What the crews have taken: theirs so far, and the player's. */
   time: number;
   mine: number;
+  /** What staying out will cost them by the flag, s. */
+  cost?: number;
 }
 
 /** Seconds for which it is news where the rival has come out. */
@@ -205,6 +220,8 @@ export function createContest(): { look(s: Session): Contest | null; won(): { by
   /** When either went into the pits, and how long it was before they were back on the road. */
   const been = [{ since: 0, took: 0 }, { since: 0, took: 0 }];
   let won: { by: number; passed: boolean } | null = null;
+  /** Whether they have had a stop to make: until they drive past the last way in that pays, nobody outside their garage knows that they will not. */
+  let owed = false;
   return {
     won: () => won,
     look(s) {
@@ -224,11 +241,17 @@ export function createContest(): { look(s: Session): Contest | null; won(): { by
       const both = me.stops > 0 && foe.stops > 0 && !foe.pit;
       // By the two visits alone: whoever stops a lap later has driven that lap as well, and none of it is the crews' doing.
       if (both && before !== null && been.every(b => b.took)) won ??= { by: been[1].took - been[0].took, passed: before < 0 && road > 0 };
+      const owing = owes(s, foe) || foe.boxing || Boolean(foe.pit);
+      owed ||= owing;
       const told = { lead: stands(s, me) - stands(s, foe) + fades(s, foe, me) - fades(s, me, foe), time: 0, mine: me.quickest };
       if (me.stops && foe.pit?.phase === 'stop') return { ...told, kind: 'box', time: (foe.pit.clock ?? 0) - (foe.pit.wait?.time ?? 0) };
       // Served, and on the way back: nobody owes anything any more.
       if (me.stops && foe.stops && foe.pit?.phase === 'out') return { ...told, kind: 'out', time: foe.quickest };
       if (me.stops && (foe.pit || owes(s, foe))) return { ...told, kind: 'theirs' };
+      if (me.stops && owed && !owing && !foe.stops) {
+        const cost = gambled(s, foe, me);
+        return { ...told, kind: 'stays', cost };
+      }
       if (both && foe.stops === 1 && s.time - foe.joined < NEWS) return { ...told, kind: 'out', time: foe.quickest };
       return foe.stops && owes(s, me) ? { ...told, kind: 'yours' } : null;
     }

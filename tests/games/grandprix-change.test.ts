@@ -4,7 +4,7 @@ import { createSession, lateFor, tickSession } from '../../src/games/grandprix/r
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lineDriver } from './grandprix-policies';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { BOX, along, AWAY, braces, CLEAR, CREW, crumpled, GUN, heldAt, HUBS, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
+import { BOX, along, AWAY, braces, CLEAR, countOf, CREW, crumpled, faceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, WHEELS, type Part } from '../../src/games/grandprix/damage';
 
 const CORNERS = [{ rear: false, y: 0.325, r: 0.325, half: 0.16 }, { rear: true, y: 0.335, r: 0.335, half: 0.225 }];
@@ -50,8 +50,13 @@ describe.each(CORNERS)('a wheel change (rear: $rear)', ({ rear, y, r, half }) =>
   it('keeps every hand on the outside of the rubber', () => {
     for (let e = 0.6; e < 2.9; e += STEP) {
       const c = at(e);
-      for (const [who, wheel] of [[c.puller, c.old], [c.fitter, c.fresh?.at]] as const) {
-        for (const h of who.hands ?? []) if (wheel) expect(inside(h, wheel, r, half), `at ${e.toFixed(2)}`).toBeLessThan(0);
+      for (const [who, wheel, turn] of [[c.puller, c.old, 0], [c.fitter, c.fresh?.at, c.fresh?.turn ?? 0]] as const) {
+        // As the wheel has it, which may be turned a little; and a hand that is half closed is a few millimetres further out than where it is asked to be.
+        for (const h of who.hands ?? []) if (wheel) {
+          const [x, z] = [h[0] - wheel[0], h[2] - wheel[2]];
+          const own: P3 = [wheel[0] + x * Math.cos(turn) + z * Math.sin(turn), h[1], wheel[2] - x * Math.sin(turn) + z * Math.cos(turn)];
+          expect(inside(own, wheel, r, half), `at ${e.toFixed(2)}`).toBeLessThan(0.005);
+        }
       }
     }
   });
@@ -113,8 +118,11 @@ const STOPS: [string, Broken, number, number?][] = [
   ['an engine to see to and a rear wing bent', { engine: 0.3, rearWing: 0.2 }, 0],
   ['everything at once', { frontWing: 0.2, rearWing: 0.2, engine: 0.3, fl: 0.3, fr: 0, rl: 0.3, rr: 0 }, 0], ['a front wing bent, short of the marks', { frontWing: 0.2 }, -2.6], ['both wings bent, past the marks', { frontWing: 0.2, rearWing: 0.2 }, 1.5],
   // Every way the corners share the work out between them.
-  ...[1, 2, 3].flatMap(luck => [['tyres alone', {}], ['both wings bent', { frontWing: 0.2, rearWing: 0.2 }], ['an engine to see to and a front wing gone', { engine: 0.3, frontWing: 0 }]].map(([name, broken]) => [`${name}, shared out otherwise (${luck})`, broken, 0, luck] as [string, Broken, number, number]))
+  ...[1, 2, 3].flatMap(luck => [['tyres alone', {}], ['both wings bent', { frontWing: 0.2, rearWing: 0.2 }], ['an engine to see to and a front wing gone', { engine: 0.3, frontWing: 0 }]].map(([name, broken]) => [`${name}, shared out otherwise (${luck})`, broken, 0, luck] as [string, Broken, number, number])),
+  // From four on they are the same again with a nut that takes the gun twice.
+  ...[4, 5, 6, 7].map(luck => [`tyres alone and a nut that takes the gun twice (${luck})`, {}, 0, luck] as [string, Broken, number, number])
 ];
+const snagged = (luck = 0): number => (luck > 3 ? countOf(luck).indexOf(4) : -1);
 
 /** Plays one from before the car is there until it is away, and writes down whatever is wrong with it. */
 function watch(broken: Broken, dx: number, luck = 0) {
@@ -131,7 +139,7 @@ function watch(broken: Broken, dx: number, luck = 0) {
   const kept: { e: number; of: number[] }[] = [];
   for (let n = 0, e = -3; e < T + 2.6; n++, e += dt) {
     // Coming down the lane until nought, which is time enough to get to their places.
-    const o: Stop = { e, T, plan, luck, dx, dz: 0, togo: Math.max(0, -e * 10) - dx - went(e - T), go: e > T ? 1 : 0, held: false, now: e };
+    const o: Stop = { e, T, plan, luck, snag: snagged(luck), dx, dz: 0, togo: Math.max(0, -e * 10) - dx - went(e - T), go: e > T ? 1 : 0, held: false, now: e };
     const s = scene(o);
     walk(men, s.asks, dt);
     if (e < -0.4) continue;
@@ -258,6 +266,24 @@ describe.each(STOPS)('a stop with %s', (_, broken, dx, luck) => {
   });
 });
 
+it('comes down on its springs as something heavy does, further than it stands, with its wheels on the ground, and is still before it goes', () => {
+  const plan = planOf(newCondition());
+  const T = stopTime(jobs(newCondition()));
+  for (const k of [0, 1] as const) {
+    const lift = (e: number): number => scene({ e, T, plan, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e }).lift[k];
+    let low = 0;
+    for (let e = 2.6; e < 3.6; e += 0.005) low = Math.min(low, lift(e));
+    expect(low).toBeLessThan(-0.04);
+    expect(low).toBeGreaterThan(-0.07);
+    expect(Math.abs(lift(T - 0.4))).toBeLessThan(0.004);
+    // And up on its jacks it gives as a wheel is driven home.
+    const at = Array.from({ length: 100 }, (_, n) => lift(1.9 + n * 0.005));
+    expect(Math.max(...at) - Math.min(...at)).toBeGreaterThan(0.003);
+  }
+  expect([hung(-0.05), hung(0)]).toEqual([0, 0]);
+  expect(hung(0.1)).toBeCloseTo(0.075, 5);
+});
+
 describe('coming and going', () => {
   it.each(STOPS)('is without a jump of a hand and round one another, for %s', (_, broken, __, luck) => {
     const c = newCondition();
@@ -274,7 +300,7 @@ describe('coming and going', () => {
     // Called four seconds out, and watched until they stand by the garage again.
     for (let e = -4; e < T + 11; e += dt) {
       const back = e > T + WATCH;
-      const s = back ? resting(e, kept) : scene({ e, T, plan, luck, dx: 0, dz: 0, togo: Math.max(0, -e * 20) - went(e - T), go: e > T ? 1 : 0, held: false, now: e });
+      const s = back ? resting(e, kept) : scene({ e, T, plan, luck, snag: snagged(luck), dx: 0, dz: 0, togo: Math.max(0, -e * 20) - went(e - T), go: e > T ? 1 : 0, held: false, now: e });
       const was = men.map(m => ({ ...m }));
       walk(men, s.asks, dt);
       men.forEach((m, i) => {
@@ -840,6 +866,73 @@ describe('what they make of it', () => {
     expect(claps('poor')).toBe(0);
     expect(claps('held')).toBe(0);
   });
+});
+
+describe('the places a stop is worked out in', () => {
+  it('are nobody else\'s afterwards: what has been handed out never changes', () => {
+    const c = newCondition();
+    Object.assign(c.parts, { frontWing: 0.2, rearWing: 0.2, engine: 0.3 });
+    const [plan, T, men] = [planOf(c), stopTime(jobs(c)), Array.from({ length: CREW }, (_, i) => stand(i))];
+    const kept: { what: string; is: unknown; was: string }[] = [];
+    const keep = (what: string, is: unknown): void => void kept.push({ what, is, was: JSON.stringify(is) });
+    for (let k = 0; k * STEP * 2 < T + 4; k++) {
+      const e = k * STEP * 2 - 1;
+      const s = scene({ e, T, plan, luck: 1, snag: -1, dx: 0.4, dz: 0.1, togo: Math.max(0, -e * 20), go: e > T ? 1 : 0, held: false, now: e, away: e > T ? e - T : undefined });
+      if (k % 40 === 0) {
+        keep(`the scene at ${e}`, s);
+        for (const m of men) {
+          keep('a hand', [m.left, m.right]);
+          for (const side of [1, -1] as const) keep('a shoulder', shoulder(m, side));
+        }
+        keep('what is carried', along(s.asks[4], men[4], [1, 0.5, 2]));
+      }
+      walk(men, s.asks, STEP * 2);
+    }
+    expect(kept.length).toBeGreaterThan(500);
+    expect([...new Set(kept.filter(q => JSON.stringify(q.is) !== q.was).map(q => q.what))]).toEqual([]);
+    // And no two people have the one hand between them.
+    const own = men.flatMap(m => [m.left, m.right, m.goals.left, m.goals.right]).filter(Boolean);
+    expect(new Set(own).size).toBe(own.length);
+  });
+});
+
+describe('what they make of a stop, on their faces', () => {
+  const o = (mood: Mood | undefined, since: number): Stop => ({ e: 4.4 + since, T: 4.4, plan: planOf(newCondition()), dx: 0, dz: 0, togo: -5, go: 1, held: false, now: 0, away: since > 0 ? since : undefined, mood });
+  const all = (mood: Mood | undefined, since: number) => Array.from({ length: CREW }, (_, i) => faceOf(o(mood, since), i));
+  it('goes with what their hands say, and only once the car has gone', () => {
+    for (const mood of [undefined, 'good', 'perfect', 'poor', 'held'] as const) for (const since of [-3, -0.5, 6]) expect(all(mood, since).every(f => !f), `${mood} ${since}`).toBe(true);
+    expect(all('good', 1).every(f => !f)).toBe(true);
+    for (const f of all('perfect', 1)) expect(f!.smile).toBeGreaterThan(0.8);
+    // An arm in the air is a smile to whoever poses them, and must not be when it is shaken at somebody.
+    for (const mood of ['poor', 'held'] as const) for (const f of all(mood, 0.8)) {
+      expect(f!.smile).toBe(0);
+      expect(f!.strain).toBeGreaterThan(0.5);
+    }
+  });
+});
+
+describe('a wheel that lies on the ground', () => {
+  // Their feet are followed in grandprix-motion.test.ts; this is where they stand, whatever is broken and whoever is the quick one.
+  it.each(['good', 'perfect', 'poor', 'held'] as const)('has nobody standing in it until the car is long gone, when it went %s', mood => {
+    const said = new Set<string>();
+    let lies = 0;
+    for (const wings of [{}, { frontWing: 0 }, { rearWing: 0.2 }, { frontWing: 0.2, rearWing: 0, engine: 0.3 }] as Partial<Record<Part, number>>[]) for (const wheels of [{}, { fl: 0.3, fr: 0 }, { rr: 0.3, rl: 0.3 }] as Partial<Record<Part, number>>[]) for (const [luck, dx] of [[0, 0], [1, 1], [2, -1.2], [3, 0]]) {
+      const c = newCondition();
+      Object.assign(c.parts, wings, wheels);
+      const [plan, T, men] = [planOf(c), stopTime(jobs(c)), Array.from({ length: CREW }, (_, i) => stand(i))];
+      for (let e = -2; e < T + 3; e += 1 / 20) {
+        const s = scene({ e, T, plan, luck, snag: -1, dx, dz: 0, mood, togo: Math.max(0, -e * 20) - 3.2 * Math.max(0, e - T) ** 2, go: e > T ? 1 : 0, held: false, now: e, away: e > T ? e - T : undefined });
+        walk(men, s.asks, 1 / 20);
+        if (e > 0) s.wheels.forEach((w, k) => [w.old, w.fresh].forEach(v => {
+          if (!v || v.tip < 0.5 || v.at[1] > 0.5) return;
+          lies++;
+          men.forEach((m, i) => { if (Math.hypot(m.x - v.at[0], m.z - v.at[2]) < CORNERS[k >> 1].r + 0.12) said.add(`${i} in ${k}, ${JSON.stringify(c.parts)}, ${dx} off`); });
+        }));
+      }
+    }
+    expect(lies).toBeGreaterThan(1000);
+    expect([...said]).toEqual([]);
+  }, 60000);
 });
 
 describe('a car that has to be pushed', () => {

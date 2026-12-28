@@ -47,28 +47,52 @@ const FINAL = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D map; uniform sampler2D depth; uniform sampler2D bloom; uniform sampler2D shafts;
 uniform mat4 back; uniform float blur; uniform vec3 sunColor; uniform vec2 grade; uniform float exposure;
-uniform float time; uniform vec2 res; uniform float flash; uniform float rush; uniform float wet; uniform float fade;
+uniform vec2 res; uniform float flash; uniform float rush; uniform float fade;
 uniform sampler2D rear; uniform vec4 glass; uniform float close; uniform sampler2D lens; ${PART}
 vec3 film(vec3 x) {
   // Narkowicz's fit of the ACES curve, with the shoulder eased for skies.
   x *= 0.78;
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
+/** How bright it will look, near enough, while it is still light: a lamp is no more of an edge than white paint. */
+float seen(vec3 c) { float l = dot(min(c, vec3(8.0)), vec3(0.3, 0.6, 0.1)); return l / (0.5 + l); }
+/**
+ * The steps taken off an edge (after Lottes' FXAA): where the four corners of a pixel differ, it is read again along the way the edge runs.
+ * What moves needs none of it, for the smear along an edge does the same. It costs no pass and no memory.
+ */
+vec3 eased(vec2 u, vec3 mid) {
+  vec2 o = 1.0 / (res * part);
+  float a = seen(texture2D(map, held(u + vec2(-0.5, -0.5) * o)).rgb), b = seen(texture2D(map, held(u + vec2(0.5, -0.5) * o)).rgb);
+  float c = seen(texture2D(map, held(u + vec2(-0.5, 0.5) * o)).rgb), d = seen(texture2D(map, held(u + vec2(0.5, 0.5) * o)).rgb), m = seen(mid);
+  float lo = min(m, min(min(a, b), min(c, d))), hi = max(m, max(max(a, b), max(c, d)));
+  if (hi - lo < max(0.012, hi * 0.08)) return mid;
+  vec2 way = vec2(c + d - a - b, a + c - b - d);
+  way = clamp(way / (min(abs(way.x), abs(way.y)) + max((a + b + c + d) * 0.03125, 0.0078)), -8.0, 8.0) * o;
+  vec3 near = 0.5 * (texture2D(map, held(u - way / 6.0)).rgb + texture2D(map, held(u + way / 6.0)).rgb);
+  vec3 wide = near * 0.5 + 0.25 * (texture2D(map, held(u - way * 0.5)).rgb + texture2D(map, held(u + way * 0.5)).rgb);
+  // Reaching past the end of the edge would bring in something else.
+  float l = seen(wide);
+  return l < lo || l > hi ? near : wide;
+}
 void main() {
   vec2 uv = vUv;
+  // Even all over and never the same beside itself, and it needs no more of a number than a phone has.
+  float stir = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec4 here = texture2D(map, held(uv));
   float z = texture2D(depth, held(uv)).r;
   vec4 p = back * vec4(vec3(uv, z) * 2.0 - 1.0, 1.0);
   vec2 v = (uv - (p.xy / p.w * 0.5 + 0.5)) * blur * smoothstep(0.02, 0.6, here.a);
-  float l = length(v);
-  // No longer than the looks there are can fill, or what stands on end by the road comes out as a comb.
-  v *= min(1.0, min(0.024 / max(l, 1e-5), LOOKS * GAP * 1.6 / max(length(v * res), 1e-3)));
-  vec3 col = here.rgb; float w = 1.0;
-  if (l > 0.0004) {
+  // How long it is on the screen, and no longer than the looks there are can fill, or what stands on end by the road comes out as a comb.
+  float l = length(v * res), most = min(0.024 / max(length(v), 1e-5) * l, LOOKS * GAP * FILL);
+  v *= min(1.0, most / max(l, 1e-3));
+  l = min(l, most);
+  vec3 col = here.rgb;
+  if (l > 1.2) {
+    float w = 1.0;
     // Each pixel looks a little to one side of where the next one does, which hides the steps between the looks; by more than a pixel or so it draws steps of its own.
-    float j = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * STIR;
+    float j = (stir - 0.5) * STIR;
     // As many looks as the smear is long: a short one needs few.
-    float n = clamp(ceil(length(v * res) / GAP), 4.0, LOOKS);
+    float n = clamp(ceil(l / GAP), 4.0, LOOKS);
     for (int i = 0; i < 14; i++) {
       if (float(i) >= n) break;
       vec4 s = texture2D(map, held(uv + v * ((float(i) + 0.5 + j) / n - 0.5)));
@@ -76,13 +100,10 @@ void main() {
       col += s.rgb * s.a; w += s.a;
     }
     col /= w;
-  } else if (part.x < 0.99) {
-    // Drawn small and spread over the screen: its edges are drawn tight again, but never past what is beside them.
-    vec2 o = 1.0 / (res * part);
-    vec3 a = texture2D(map, held(uv + vec2(o.x, 0.0))).rgb, b = texture2D(map, held(uv - vec2(o.x, 0.0))).rgb, c = texture2D(map, held(uv + vec2(0.0, o.y))).rgb, d = texture2D(map, held(uv - vec2(0.0, o.y))).rgb;
-    col = clamp(col + (col - (a + b + c + d) * 0.25) * 0.7, min(col, min(min(a, b), min(c, d))), max(col, max(max(a, b), max(c, d))));
-  }
-  if (wet > 0.5) {
+    // The figures on the dash are a few pixels tall, and their strokes no edges to be smoothed: mirrorGlass marks them with a hundredth.
+  } else if (abs(here.a - 0.01) > 0.004) col = eased(uv, col);
+#ifdef RAIN
+  {
     // Laid over the picture and not bent out of it, or the edge of a drop drags half the view through a pixel and lights up like a soap bubble.
     vec4 bead = texture2D(lens, uv);
     vec2 into = uv + bead.xy / max(bead.w, 0.004) * vec2(res.y / res.x, 1.0);
@@ -94,10 +115,13 @@ void main() {
       col = mix(col, sum / 16.0 * (1.0 - bead.z / bead.w), min(bead.w, 1.0));
     }
   }
+#endif
   vec2 q = uv - 0.5;
-  col += texture2D(bloom, uv).rgb * 0.085;
+  col += texture2D(bloom, uv).rgb * BLOOM;
+#ifdef SHAFTS
   // Light in the air needs air to be in: none of it falls on what is at arm's length.
   col += texture2D(shafts, uv).rgb * sunColor * (1.0 - exp(-max(0.0, close / max(1.0 - z, 1e-5) - 2.0) * 0.022));
+#endif
   // The mirror hung at the top of the screen: x, y, half width, half height.
   float edge = 0.0; float behind = 0.0;
   if (glass.z > 0.0) {
@@ -117,7 +141,8 @@ void main() {
   col += vec3(-0.002, 0.0, 0.003) * (1.0 - g);
   col *= 1.0 - dot(q, q) * (0.42 + 0.25 * rush) * (1.0 - behind);
   col = mix(col * 12.92, 1.055 * pow(max(col, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
-  col += (fract(sin(dot(gl_FragCoord.xy + time * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.022;
+  // Only enough to hide the steps in a sky, and always the same: grain that is new in every frame is a picture that never holds still.
+  col += (stir - 0.5) / 200.0;
   gl_FragColor = vec4(col * fade, 1.0);
 }`;
 
@@ -254,7 +279,9 @@ export interface Post {
 }
 
 export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy: boolean, rear: THREE.Texture, lite = false): Post {
-  const LEVELS = 5;
+  // A phone pays for every change of target and not only for what is drawn in it: there the bloom begins at a quarter and has three sizes, not five.
+  const LEVELS = lite ? 3 : 5;
+  const FIRST = lite ? 2 : 1;
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
   target.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
   const half = (light = true): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(4, 4, { ...(light ? LIGHT : { type: THREE.HalfFloatType }), depthBuffer: false });
@@ -270,12 +297,13 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
   const down = pass(DOWN, { map: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 }, part, rim });
   const up = pass(UP, { map: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
   const shaft = pass(SHAFT, { depth: { value: target.depthTexture }, sun: { value: new THREE.Vector2() }, amount: { value: 0 }, aspect: { value: 1 }, part, rim });
-  const last = pass(`${lite ? '#define LOOKS 6.0\n#define GAP 3.0\n#define STIR 0.5' : '#define LOOKS 14.0\n#define GAP 2.0\n#define STIR 0.8'}\n${FINAL}`, {
+  const last = pass(FINAL, {
     map: { value: target.texture }, depth: { value: target.depthTexture }, bloom: { value: chain[0].texture }, shafts: { value: shaftTarget.texture },
     back: { value: new THREE.Matrix4() }, blur: { value: 1 }, sunColor: { value: new THREE.Color() }, grade: { value: new THREE.Vector2(1, 0) },
-    exposure: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, wet: { value: 0 }, fade: { value: 1 },
+    exposure: { value: 1 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, fade: { value: 1 },
     rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }, part, rim
-  });
+  }, { defines: { ...(lite ? { LOOKS: '8.0', GAP: '2.0', STIR: '0.35', FILL: '1.0', BLOOM: '0.14' } : { LOOKS: '14.0', GAP: '2.0', STIR: '0.8', FILL: '1.6', BLOOM: '0.085' }), ...(fancy ? { SHAFTS: '' } : {}) } });
+  let rainy = false;
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
@@ -324,9 +352,9 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     size(w, h) {
       target.setSize(w, h);
       lay();
-      chain.forEach((c, k) => c.setSize(Math.max(2, w >> (k + 1)), Math.max(2, h >> (k + 1))));
+      chain.forEach((c, k) => c.setSize(Math.max(2, w >> (k + FIRST)), Math.max(2, h >> (k + FIRST))));
       shaftTarget.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
-      const rain = last.uniforms.wet.value > 0.5 ? 1 : 0;
+      const rain = rainy;
       lens.setSize(rain ? Math.max(2, w >> 1) : 2, rain ? Math.max(2, h >> 1) : 2);
       last.uniforms.res.value.set(w, h);
       shaft.uniforms.aspect.value = w / h;
@@ -338,7 +366,13 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       last.uniforms.sunColor.value.copy(s.sunColor);
       last.uniforms.grade.value.set(...s.mood.grade);
       last.uniforms.exposure.value = s.mood.exposure;
-      last.uniforms.wet.value = wet ? 1 : 0;
+      if (wet !== rainy) {
+        // Known before a circuit is shown, so it is compiled with everything else.
+        rainy = wet;
+        if (wet) last.defines.RAIN = '';
+        else delete last.defines.RAIN;
+        last.needsUpdate = true;
+      }
     },
     cut() {
       fresh = true;
@@ -364,7 +398,9 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
         down.uniforms.map.value = from.texture;
         down.uniforms.part = k ? whole : part;
         down.uniforms.rim = k ? open : rim;
-        down.uniforms.px.value.set(1 / (from.width * down.uniforms.part.value.x), 1 / (from.height * down.uniforms.part.value.y));
+        // Four to one at the first step where it begins at a quarter, so it looks twice as far.
+        const far = k ? 1 : FIRST;
+        down.uniforms.px.value.set(far / (from.width * down.uniforms.part.value.x), far / (from.height * down.uniforms.part.value.y));
         down.uniforms.first.value = k ? 0 : 1;
         draw(down, c);
       });
@@ -380,7 +416,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       shaft.uniforms.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
       if (fancy) draw(shaft, shaftTarget);
 
-      if (last.uniforms.wet.value > 0.5) {
+      if (rainy) {
         drops.step(Math.min(o.dt, 0.1), wind, last.uniforms.res.value.x / last.uniforms.res.value.y, Boolean(o.seated), o.seated ? o.wiped ?? 0 : 0);
         const alpha = renderer.getClearAlpha();
         renderer.getClearColor(held);
@@ -389,7 +425,6 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
         renderer.render(drops.mesh, flat);
         renderer.setClearColor(held, alpha);
       }
-      last.uniforms.time.value = o.time % 100;
       last.uniforms.rush.value = o.rush;
       last.uniforms.flash.value = o.flash;
       last.uniforms.fade.value = o.fade;

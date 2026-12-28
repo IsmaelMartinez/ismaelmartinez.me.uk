@@ -82,6 +82,14 @@ describe('the practice of a stop', () => {
     for (const how of [{}, { thumb: true }] as Hands[]) expect(medalFor(drillTimes(id, false, Boolean(how.thumb)), go(id, { ...how, late: 0.4 }).visit.time), id).not.toBe('gold');
   });
 
+  it('counts a visit as helped when the help is only switched on for the way out', () => {
+    for (const on of ['autoBrake', 'thumbs'] as const) {
+      const { visit } = go('spa', {}, false, s => { if (s.visit?.served) s[on] = true; });
+      expect(visit.helped, on).toBe(true);
+    }
+    expect(go('spa', {}, false).visit.helped).toBe(false);
+  });
+
   it.each(Object.keys(CIRCUITS) as CircuitId[])('begins at %s on a straight, a moment before the slip road, and gets a beginner with arrow keys to the box', id => {
     for (const wet of [false, true]) {
       const t = lay(id, wet);

@@ -144,7 +144,7 @@ const IN_PITS = /* glsl */ `
     }
     used = clamp(many * 1.45 + spun * (0.46 + 0.5 * strip_), 0.0, 0.86);
     // Worn paler in front of the player's own, or what it lays there itself could not be told from what lies there.
-    used *= 1.0 - 0.55 * (1.0 - step(0.5, abs(rank - own))) * smoothstep(-3.0, -1.0, x) * (1.0 - smoothstep(9.0, 13.0, x));
+    used *= 1.0 - 0.82 * (1.0 - step(0.5, abs(rank - own))) * smoothstep(-3.0, -1.0, x) * (1.0 - smoothstep(9.0, 13.0, x));
     tar = mix(tar, vec3(0.020, 0.020, 0.021) * (0.7 + 0.6 * fine), used * 0.94);
     // Under the engine, where it stands and drips, and spots of it about.
     vec2 spill = vec2(x + 0.75 + 0.5 * (lot - 0.5), z + 0.3 * (lot2 - 0.5));
@@ -919,7 +919,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
 
   // Wire mesh, worked out and not painted: diamonds this fine jump from one to the next as a car goes by, and shimmer. Each pixel is given what the wires
   // cover of all that it sees, and all that goes past it in a frame, which comes to an even veil at speed and to clean wires beside a car that stands.
-  const fenceMat = dress(new THREE.MeshStandardMaterial({ name: 'fence', transparent: true, side: THREE.DoubleSide, depthWrite: false, metalness: 0.6, roughness: 0.5 }), s => {
+  // In one go: seen from both sides and see-through, three draws it twice over and looks its shader up again each time.
+  const fenceMat = dress(new THREE.MeshStandardMaterial({ name: 'fence', transparent: true, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, metalness: 0.6, roughness: 0.5 }), s => {
     worldPos(s);
     Object.assign(s.uniforms, { went });
     s.fragmentShader = s.fragmentShader

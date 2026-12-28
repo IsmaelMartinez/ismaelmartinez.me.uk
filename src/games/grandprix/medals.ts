@@ -27,17 +27,17 @@ type Times = Record<CircuitId, readonly [number, number]>;
  * driver in the car of the time attack. `grandprix-drill.test.ts` drives them again, and says so when a pit lane has moved.
  */
 export const PERFECT: Times = {
-  kyalami: [19.94, 21.22], mexico: [23.58, 25.56], interlagos: [21.89, 23.38], montmelo: [27.65, 30.5],
-  imola: [20.45, 21.83], monaco: [20.68, 22.12], montreal: [20.92, 22.22], magnycours: [21.28, 22.9],
-  silverstone: [21.39, 22.95], hockenheim: [20.12, 21.34], hungaroring: [21.2, 22.67], spa: [18.9, 20.12],
-  monza: [23.2, 24.97], estoril: [22.69, 24.46], suzuka: [23.12, 24.71], adelaide: [19.97, 21.14]
+  kyalami: [19.94, 21.28], mexico: [23.58, 27.14], interlagos: [21.89, 24.64], montmelo: [27.66, 31.62],
+  imola: [20.45, 21.93], monaco: [20.68, 24.0], montreal: [20.92, 22.34], magnycours: [21.28, 22.96],
+  silverstone: [21.47, 24.0], hockenheim: [20.12, 21.68], hungaroring: [21.2, 23.92], spa: [18.9, 20.2],
+  monza: [23.26, 25.78], estoril: [22.69, 25.25], suzuka: [23.12, 26.16], adelaide: [19.97, 21.21]
 };
 /** The same for whoever leaves some of the braking to the car, which a thumb always does: it comes to the line and the box with more to spare. */
 export const PERFECT_HELPED: Times = {
-  kyalami: [20.63, 21.79], mexico: [24.53, 26.39], interlagos: [22.89, 24.31], montmelo: [28.75, 31.63],
-  imola: [21.12, 22.35], monaco: [21.41, 22.72], montreal: [21.63, 22.79], magnycours: [22.0, 23.48],
-  silverstone: [22.43, 23.93], hockenheim: [20.84, 21.91], hungaroring: [21.94, 23.28], spa: [19.55, 20.66],
-  monza: [24.27, 25.96], estoril: [23.71, 25.39], suzuka: [24.11, 25.73], adelaide: [20.69, 21.73]
+  kyalami: [20.63, 21.88], mexico: [24.54, 27.82], interlagos: [22.9, 25.32], montmelo: [28.75, 32.47],
+  imola: [21.12, 22.47], monaco: [21.4, 24.62], montreal: [21.63, 22.93], magnycours: [21.99, 23.59],
+  silverstone: [22.42, 24.69], hockenheim: [20.84, 22.23], hungaroring: [21.94, 24.53], spa: [19.55, 20.76],
+  monza: [24.27, 26.45], estoril: [23.71, 25.89], suzuka: [24.11, 26.9], adelaide: [20.69, 21.78]
 };
 export const perfectVisit = (id: CircuitId, wet: boolean, helped = false): number => (helped ? PERFECT_HELPED : PERFECT)[id][Number(wet)];
 /**

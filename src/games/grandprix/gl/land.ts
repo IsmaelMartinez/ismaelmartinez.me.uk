@@ -75,6 +75,8 @@ const kept = new Map<CircuitId, Promise<Land>>();
 export function loadLand(id: CircuitId): Promise<Land> {
   let p = kept.get(id);
   if (!p) {
+    // Only the last one, or a season would keep all sixteen.
+    kept.clear();
     p = read(id);
     p.catch(() => kept.delete(id));
     kept.set(id, p);

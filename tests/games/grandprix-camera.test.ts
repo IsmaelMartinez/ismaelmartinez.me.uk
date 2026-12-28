@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createRig, SHOTS, shotOf, takeOf, TALL } from '../../src/games/grandprix/gl/camera';
+import { createRig, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
 import { cornerOf, CREW, HUBS, lands, scene, seconds, shoulder, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { GANTRY } from '../../src/games/grandprix/gl/pitlane';
@@ -142,15 +142,24 @@ describe('the pictures of a stop', () => {
         if (!lame) expect(on(w.home, w.home + 0.6), `${take} done up, ${name}`).toEqual([take]);
         if (both && w.off !== null) expect(on(w.off - 0.13, w.off + 0.5), `${take} off, ${name}`).toEqual([take]);
       }
+      // With only the one of them to see to, it is watched going from the first second, and everybody after that.
+      for (const [take, w] of [['nose', times.front], ['tail', times.rear]] as const) if (w && !both && !tall && !lame && w.off !== null) {
+        expect(seen[1].take, name).toBe(take);
+        expect(on(w.off - 0.5, w.off + 1), `${take} off, ${name}`).toEqual([take]);
+        expect(seen[2].take, name).toBe('wheels');
+      }
       expect(seen.length - 1, name).toBeLessThanOrEqual(both ? 6 : 4);
       // The first of them is the end of the drive in, and cuts to nothing.
-      for (const q of seen.slice(1)) expect(q.for, `${q.take} of ${name}`).toBeGreaterThan(1.26);
+      // Of a stop for tyres alone the first is always the same and is known by heart, and may be shorter.
+      const plain = !times.front && !times.rear && !lame && parts.engine === 1;
+      for (const q of seen.slice(1)) expect(q.for, `${q.take} of ${name}`).toBeGreaterThan(plain && q.take === 'wheels' ? 0.9 : 1.26);
+      expect(plain ? seen.length : 4, name).toBe(4);
       expect(seen[0].take).toBe('own');
       expect(seen.at(-1)!.take).toBe('own');
       expect(seen.some(q => q.take === 'engine'), name).toBe(!times.front && !times.rear && parts.engine < 1);
       // Whoever is shown at the corner is at work on it for as long as it takes to see that, and no stop waits for a picture of nothing.
       const shown = at.filter(q => q[1] === 'corner').map(q => q[0]);
-      if (shown.length) {
+      if (shown.length && !plain) {
         expect(lame, name).toBe(true);
         const k = cornerOf(plan);
         const works = shown.filter(e => scene({ e, T: total - late, plan, dx: off, dz: 0, togo: 0, go: 0, held: false, now: e }).wheels[k].off || e < seconds(plan).wheels[k] - 1.58);
@@ -170,6 +179,89 @@ describe('the pictures of a stop', () => {
       expect(Math.hypot(...from.map((v, k) => v - HUBS[w][k]))).toBeLessThan(2.75);
       expect(Math.abs(from[2])).toBeLessThan(0.7);
     }
+  });
+
+  it('close in on the board all through the count, on its side of the lane, and let go with the car', () => {
+    for (const id of ['montmelo', 'interlagos'] as const) {
+      const s = field(id, false);
+      const me = s.cars[s.player];
+      const list = jobs(newCondition());
+      const total = stopTime(list);
+      const p: PitStop = (me.pit = { phase: 'stop', left: 2.4, total, jobs: list, off: 0, late: 0, held: false });
+      const rig = createRig();
+      const seen = (left: number): { far: number; fov: number; board: number } => {
+        while (p.left > left) {
+          p.left -= DT;
+          if (p.left > 1.35) rig.box(me, 1 - p.left / total, pitSide(s.track), s.track, DT);
+          else rig.follow(s.track, me, DT, false);
+        }
+        rig.camera.updateMatrixWorld();
+        rig.camera.updateProjectionMatrix();
+        const v = rig.camera.position;
+        const [x, z] = [3.3, -1.05 * pitSide(s.track)];
+        const board = new THREE.Vector3(me.x + Math.cos(me.a) * x - Math.sin(me.a) * z, me.y + 1.12, me.z + Math.sin(me.a) * x + Math.cos(me.a) * z);
+        return { far: v.distanceTo(new THREE.Vector3(me.x, me.y, me.z)), fov: rig.camera.fov, board: Math.abs(board.project(rig.camera).x) };
+      };
+      const [open, half, close] = [seen(1.2), seen(0.6), seen(0.02)];
+      expect(open.far - half.far).toBeGreaterThan(0.25);
+      expect(half.far - close.far).toBeGreaterThan(0.4);
+      expect(open.fov - close.fov).toBeGreaterThan(4);
+      expect(close.board).toBeLessThan(0.3);
+      p.phase = 'out';
+      p.left = 0;
+      for (let k = 0; k < 36; k++) rig.follow(s.track, me, DT, false);
+      expect(rig.camera.fov - close.fov).toBeGreaterThan(3);
+    }
+  });
+
+  it('are never the same twice running of a stop for tyres, and show somebody\'s work from close to in every one of them', () => {
+    const c = newCondition();
+    const [list, plan] = [jobs(c), planOf(c)];
+    const total = stopTime(list);
+    const p: PitStop = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false };
+    for (const tall of [false, true]) {
+      const kinds = [0, 1, 2, 3, 4].map(turn => {
+        let shown = 0;
+        let what = '';
+        for (p.left = total; p.left > 0; p.left -= DT) {
+          const take = takeOf(p, tall, plan, turn);
+          if (take === 'own' || take === 'wheels') continue;
+          shown += DT;
+          const q = shotOf(take, tall, plan, turn);
+          what = `${take} ${q.from.map(v => v.toFixed(2))}`;
+          // Of the wheel that is off, the hands that have it, the head of whoever that is and the gun: in the picture, all but the tops of heads.
+          const e = workClock(p);
+          const camera = new THREE.PerspectiveCamera(q.fov[0] + (q.fov[1] - q.fov[0]) * (1 - p.left / total), tall ? 390 / 780 : 16 / 9);
+          camera.position.set(...q.from);
+          camera.lookAt(...q.to);
+          camera.updateMatrixWorld();
+          const s = scene({ e, T: total, plan, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e });
+          const on = (v: readonly number[]): boolean => {
+            const n = new THREE.Vector3(...v).project(camera);
+            return Math.max(Math.abs(n.x), Math.abs(n.y)) < 0.97;
+          };
+          const w = turned(turn, tall).w;
+          if (take === 'corner' && e > (tall ? 1.8 : 1.55)) {
+            for (const v of [s.wheels[w].fresh?.at ?? HUBS[w], s.wheels[w].gun.at]) expect(on(v), `${what} at ${e.toFixed(2)}, ${v.map(q => q.toFixed(2))}`).toBe(true);
+          } else if (take === 'above') for (const v of HUBS) expect(on(v), `${what}, hub at ${v}`).toBe(true);
+        }
+        expect(shown, `${what || turn}`).toBeGreaterThan(1.5);
+        return what;
+      });
+      expect(new Set(kinds.slice(0, 4)).size).toBe(4);
+      expect(kinds[4]).toBe(kinds[0]);
+    }
+    // By the number of the stop, whichever car or race it is of.
+    const rig = createRig();
+    const s = field('montmelo', false);
+    const me = s.cars[s.player];
+    const turns: number[] = [];
+    for (let n = 0; n < 5; n++) {
+      me.pit = { ...p, left: total - 2 };
+      for (let k = 0; k < 3; k++) (n < 3 ? rig : createRig()).box(me, 0.5, 1, s.track, DT);
+      turns.push(rig.turn);
+    }
+    expect(turns.map(q => q - turns[0])).toEqual([0, 1, 2, 5, 8]);
   });
 
   /** A stop as it is driven, on a circuit with its pits on either hand, the picture as wide as that. */
@@ -218,7 +310,8 @@ describe('the pictures of a stop', () => {
       if (me.pit?.phase !== 'stop') return;
       const far = Math.hypot(at.x, at.y, at.z);
       expect(far).toBeGreaterThan(2.6);
-      expect(far).toBeLessThan(9.5);
+      // An upright phone steps back for the end of the count, to have all four arms in the picture.
+      expect(far).toBeLessThan(aspect < 0.75 ? 11.3 : 9.5);
       for (const [x, y, z] of about(me, pitSide(s.track))) expect(Math.hypot(at.x - x, at.y - y, at.z - z)).toBeGreaterThan(0.9);
       // The beams reach from over the lane's edge to the garage.
       for (const x of [GANTRY.x, -GANTRY.x]) if (at.z > -1.4) expect(Math.max(Math.abs(at.x - x), Math.abs(at.y - 3.15))).toBeGreaterThan(0.5);
@@ -228,13 +321,14 @@ describe('the pictures of a stop', () => {
       // What it is about is in the picture: the car's middle, or the end of it that is being changed.
       rig.camera.updateMatrixWorld();
       rig.camera.updateProjectionMatrix();
-      const end = { nose: 2.2, tail: -2.1, engine: -1.1, wheels: 0, corner: 0, own: 0 }[takeOf(me.pit, aspect < 0.75, planOf(me.health))];
+      const end = { nose: 2.2, tail: -2.1, engine: -1.1, wheels: 0, corner: 0, above: 0, own: 0 }[takeOf(me.pit, aspect < 0.75, planOf(me.health))];
       const seen = new THREE.Vector3(me.x + Math.cos(me.a) * end, me.y + 0.5, me.z + Math.sin(me.a) * end).project(rig.camera);
       expect(Math.max(Math.abs(seen.x), Math.abs(seen.y))).toBeLessThan(end ? 0.55 : 1);
       shots++;
     });
     expect(cuts).toBeGreaterThanOrEqual(2);
-    expect(cuts).toBeLessThanOrEqual(3);
+    // A wing that comes off, all of them, and the new one.
+    expect(cuts).toBeLessThanOrEqual(part !== 'engine' && health > 0 && aspect > 1 ? 4 : 3);
     expect(shots).toBeGreaterThan(250);
   });
 
@@ -434,8 +528,10 @@ describe('the pictures of a stop', () => {
     let home = 0;
     let was = 0;
     let speed = 0;
+    let after = false;
+    me.pit = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false };
     for (let e = 0.6; e < total - 0.9; e += DT) {
-      me.pit = { phase: 'stop', left: total - e, total, jobs: list, off: 0, late: 0, held: false };
+      me.pit.left = total - e;
       const cut = rig.box(me, e / total, 1, s.track, DT);
       if (cut) {
         if (e > 1) home = e;
@@ -443,8 +539,8 @@ describe('the pictures of a stop', () => {
       }
       const y = rig.camera.position.y;
       const now = y - was;
-      if (e > 0.7 && !cut && Math.abs(now - speed) > 0.012) jolts.push(e);
-      [was, speed] = [y, now];
+      if (e > 0.7 && !cut && !after && Math.abs(now - speed) > 0.012) jolts.push(e);
+      [was, speed, after] = [y, now, cut];
     }
     const [nose, tail] = lands(planOf(newCondition()), total);
     expect(home - nose).toBeGreaterThan(0);

@@ -2,7 +2,7 @@
 import { h, svg, outline, lapTime, delta, fill, isDark, pips } from './dom';
 import { IDLE, REDLINE } from './car';
 import { gapTo } from './track';
-import { BOARD, brakeFor, calls, crewTime, flagged, helped, HOME, LAUNCH, MARKS, nextLap, revsOf, takenOn, timeGap, type Mark, type PitStop, type Session, type Visit } from './race';
+import { BOARD, brakeFor, calls, crewTime, flagged, helped, HOME, LAUNCH, MARKS, limited, nextLap, revsOf, takenOn, timeGap, type Mark, type PitStop, type Session, type Visit } from './race';
 import { driverById, RIVAL_TARGET } from './season';
 import { TEAMS } from './teams';
 import { WHEELS, type Part } from './damage';
@@ -143,12 +143,13 @@ export function createHud(T: Record<string, string>): Hud {
   const times = h('div', { class: 'gp-times' }, clock, best, split);
   const speed = h('b');
   const gear = h('span', { class: 'gear' });
+  const lim = h('em', { class: 'lim', hidden: true }, T.limiter);
   const revs = h('div', { class: 'revs' }, Array.from({ length: 16 }, () => h('i')));
   const boostBar = h('i');
   const boostKey = h('kbd');
   const boost = h('div', { class: 'boost' }, boostBar, h('em', {}, T.draft));
   const boostRow = h('div', { class: 'gp-boost' }, h('span', {}, T.kBoost), boostKey, boost);
-  const dash = h('div', { class: 'gp-dash' }, h('div', { class: 'speed' }, speed, h('span', {}, 'km/h'), gear), revs, boostRow);
+  const dash = h('div', { class: 'gp-dash' }, h('div', { class: 'speed' }, speed, h('span', {}, 'km/h'), gear, lim), revs, boostRow);
   // The car from above, each part in the colour of its health.
   const bit = (tag: string, at: Record<string, string | number>): SVGElement => svg(tag, at);
   const parts: Record<Part, SVGElement> = {
@@ -160,8 +161,9 @@ export function createHud(T: Record<string, string>): Hud {
   const wear = h('i');
   const pitKey = h('kbd');
   const crew = h('p');
+  const set = h('span', {}, T.tyres);
   const fit = h('div', { class: 'gp-fit' }, svg('svg', { viewBox: '-1 0 46 92' }, svg('path', { d: 'M20 10 H24 L28 40 L33 46 V56 H27 L25 82 H19 L17 56 H11 V46 L16 40Z', fill: 'rgb(245 242 233 / .35)' }), ...Object.values(parts)),
-    h('div', {}, h('span', {}, T.tyres), h('div', { class: 'wear' }, wear), h('span', {}, T.btnPit, ' ', pitKey), crew));
+    h('div', {}, set, h('div', { class: 'wear' }, wear), h('span', {}, T.btnPit, ' ', pitKey), crew));
   const mini = h('div', { class: 'gp-mini' });
   const says = h('div', { class: 'gp-say', role: 'status' });
   const arrows = [h('i'), h('i'), h('i')];
@@ -281,7 +283,7 @@ export function createHud(T: Record<string, string>): Hud {
     q.n.style.setProperty('--k', isDark(colour) ? '#fff' : '#111');
     put(q.name, k === s.player ? T.you : c.entry.driver.short);
     // A tyre by the name of whoever has made a stop. The one being raced to the exit has their gap there and not here.
-    q.p.className = `${k === s.player ? 'me' : c.entry.driver.id === rival ? 'foe' : ''}${c.stops ? ' done' : ''}`;
+    q.p.className = `${k === s.player ? 'me' : c.entry.driver.id === rival ? 'foe' : ''}${c.stops ? ' done' : ''}${c.health.soft ? ' soft' : ''}`;
     put(q.gap, k === s.player || s.duel?.car === k ? '' : gapOf(s, k));
   };
   const gapOf = (s: Session, k: number): string => (s.cars[k].pit ? T.inPit : signed(apart(s, k)));
@@ -411,6 +413,7 @@ export function createHud(T: Record<string, string>): Hud {
         lit = on;
         [...revs.children].forEach((c, k) => c.classList.toggle('on', k < on));
       }
+      lim.hidden = !limited(s);
       boostBar.style.transform = `scaleX(${me.boost.toFixed(3)})`;
       boostRow.classList.toggle('go', me.boosting);
       // The tow comes and goes by the metre; the word for it does not.
@@ -443,17 +446,19 @@ export function createHud(T: Record<string, string>): Hud {
       }
       boxed(s);
       card.hidden = now >= cardUntil;
-      visit.hidden = now >= visitUntil;
+      // The time of it is read once the road is won or lost.
+      if (s.duel?.road && now < visitUntil) visitUntil = now + VISITED;
+      visit.hidden = now >= visitUntil || Boolean(s.duel?.road);
       if (now < slow) return;
       slow = now + 0.2;
       const out = s.phase === 'live' ? s.duel : null;
       duelling.hidden = !out || !card.hidden || !visit.hidden;
       if (out) {
-        put(duel.name, fill(out.first ? T.youFirst : T.themFirst, { name: s.cars[out.car].entry.driver.short }));
+        put(duel.name, out.road ? fill(out.first ? T.roadFirst : T.roadSecond, { name: s.cars[out.car].entry.driver.short }) : fill(out.first ? T.youFirst : T.themFirst, { name: s.cars[out.car].entry.driver.short }));
         // Further off than that it is no race yet, and a figure would only look like one.
         put(duel.gap, Math.abs(out.by) < 1 ? `${Math.abs(out.by).toFixed(1)} s` : '');
         duelling.classList.toggle('up', out.first);
-        duelling.classList.toggle('near', out.car === s.warned);
+        duelling.classList.toggle('near', out.car === s.warned || Boolean(out.road));
       }
       fit.hidden = !s.wear && !me.boxing && !me.pit;
       if (!fit.hidden) {
@@ -465,7 +470,9 @@ export function createHud(T: Record<string, string>): Hud {
         const t = me.health.tyres;
         wear.style.transform = `scaleX(${t.toFixed(2)})`;
         wear.className = t < 0.2 ? 'bad' : t < 0.45 ? 'worn' : '';
-        put(crew, me.pit ? T.inPits : nextLap(s) ? T.boxNext : me.boxing ? T.boxing : '');
+        put(crew, me.pit ? T.inPits : nextLap(s) ? T.boxNext : !me.boxing ? '' : me.softs ? T.boxSoft : T.boxing);
+        put(set, me.health.soft ? T.softSet : T.tyres);
+        fit.classList.toggle('soft', Boolean(me.health.soft));
         fit.classList.toggle('call', me.boxing || Boolean(me.pit));
         fit.classList.toggle('hurt', (s.wear && t < 0.28) || (s.damage && Object.values(me.health.parts).some(v => v < 0.4)));
       }
@@ -498,12 +505,13 @@ export function createHud(T: Record<string, string>): Hud {
         put(foe.n, String(s.cars[them].position));
         put(foe.gap, gapOf(s, them));
         chip.classList.toggle('done', s.cars[them].stops > 0);
+        chip.classList.toggle('soft', Boolean(s.cars[them].health.soft));
         // While there are stops to come it is they that decide the duel, and not the metres between the two of them.
         const c = contest.look(s);
         foe.stop.hidden = !c;
         foe.duel.hidden = Boolean(c);
         if (c) {
-          put(foe.stop, c.kind === 'box' ? (c.mine ? fill(T.boxClock, { a: c.time.toFixed(1), b: c.mine.toFixed(2) }) : c.time.toFixed(1)) : fill(c.kind === 'out' ? T.foeOut : c.kind === 'theirs' ? T.foeOwes : T.youOwe, { s: signed(-c.lead) }));
+          put(foe.stop, c.kind === 'stays' ? fill(T.foeStays, { s: c.cost!.toFixed(1) }) : c.kind === 'box' ? (c.mine ? fill(T.boxClock, { a: c.time.toFixed(1), b: c.mine.toFixed(2) }) : c.time.toFixed(1)) : fill(c.kind === 'out' ? T.foeOut : c.kind === 'theirs' ? T.foeOwes : T.youOwe, { s: signed(-c.lead) }));
           foe.stop.className = `stop ${(c.kind === 'box' ? c.mine > 0 && c.time > c.mine : c.lead > 0) ? 'good' : ''}`;
         }
         dots[them].classList.toggle('near', c?.kind === 'out');
@@ -544,8 +552,6 @@ export function createHud(T: Record<string, string>): Hud {
       put(seen.by, !v.plain || had === null ? '' : by < 0 ? `\u2212${(-by).toFixed(2)}` : `${T.best} ${had.toFixed(2)}`);
       seen.by.className = by < 0 && v.plain ? 'up' : '';
       seen.marks.replaceChildren(...markChips(T, v.marks));
-      visit.hidden = false;
-      duelling.hidden = true;
     },
     foresee(n) {
       if (foreseen.kind === 'out') Object.assign(foreseen, { n, next: n, looks: 0 });

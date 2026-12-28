@@ -246,7 +246,7 @@ describe('the pit wall', () => {
   /** A lap of a hundred seconds, on paper. */
   const LAP = 100;
   const paper = (cars: string[]): Session => ({
-    player: 0, time: 0, clock: Float32Array.from({ length: 101 }, (_, k) => (k * LAP) / 100), track: { length: LENGTH },
+    player: 0, time: 0, clock: Float32Array.from({ length: 101 }, (_, k) => (k * LAP) / 100), track: { length: LENGTH, def: {} },
     cars: cars.map((id, k) => ({ entry: { driver: { id }, player: !k }, lap: 0, dist: 0, position: k + 1, stops: 0, plan: 0, answers: false, pit: null, boxing: false, finished: 0, health: { tyres: 1, parts: {} } }))
   }) as unknown as Session;
   const put = (s: Session, k: number, laps: number): void => void Object.assign(s.cars[k], { dist: laps * LENGTH, lap: Math.floor(laps) });
@@ -272,15 +272,15 @@ describe('the pit wall', () => {
   };
 
   it('with a clear road says so on the first and the last good lap, then only while a stop would still pay, and at the end what is left', () => {
-    expect(heard(3, 0)).toEqual(['stopEarly 1', 'stopNow 2', 'tyresDone 3']);
-    expect(heard(5, 0)).toEqual(['stopOrNext 2', 'stopNow 3', 'tyresGoing 4', 'tyresDone 5']);
-    expect(heard(10, 0)).toEqual(['goodLap 4', 'stopNow 6', 'tyresGoing 7', 'tyresGoing 8', 'tyresDone 10']);
+    expect(heard(3, 0)).toEqual(['stopEarly 1', 'softNow 2', 'tyresDone 3']);
+    expect(heard(5, 0)).toEqual(['stopOrNext 2', 'softNow 3', 'tyresGoing 4', 'tyresDone 5']);
+    expect(heard(10, 0)).toEqual(['goodLap 4', 'softNow 6', 'tyresGoing 7', 'tyresGoing 8', 'tyresDone 10']);
   });
 
   it('offers whoever is stuck behind somebody the way round them, once, on the first lap that is any good', () => {
-    expect(heard(3, 0, 0.8, 2)).toEqual(['undercut 1', 'stopNow 2', 'tyresDone 3']);
-    expect(heard(5, 0, 0.8, 6).slice(0, 2)).toEqual(['undercut 2', 'stopNow 3']);
-    expect(heard(10, 0, 0.8, 6).slice(0, 2)).toEqual(['undercut 4', 'stopNow 6']);
+    expect(heard(3, 0, 0.8, 2)).toEqual(['undercut 1', 'softNow 2', 'tyresDone 3']);
+    expect(heard(5, 0, 0.8, 6).slice(0, 2)).toEqual(['undercut 2', 'softNow 3']);
+    expect(heard(10, 0, 0.8, 6).slice(0, 2)).toEqual(['undercut 4', 'softNow 6']);
     // Nobody is stuck three seconds behind; down the field there is still no reason to call it a gamble.
     expect(heard(3, 0, 3, 2)[0]).toBe('stopEarly 1');
     expect(heard(3, 0, 3, 9)[0]).toBe('stopOrNext 1');
@@ -300,7 +300,7 @@ describe('the pit wall', () => {
 
   it('has nothing more to say once the stop is made', () => {
     expect(heard(3, 1)).toEqual(['stopEarly 1']);
-    expect(heard(5, 3)).toEqual(['stopOrNext 2', 'stopNow 3']);
+    expect(heard(5, 3)).toEqual(['stopOrNext 2', 'softNow 3']);
     expect(heard(10, 5)).toEqual(['goodLap 4']);
   });
 

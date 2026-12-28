@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { FRONT, Soup, plinth, wall, type V3 } from './build';
 import { seating } from './seats';
-import { COVER, coverTint, type Land } from './land';
+import { COVER, coverTint, type Land, type Terrace } from './land';
 import type { Surfaces } from './materials';
 import { clamp } from '../../engine/math';
 import { noise2, type Track } from '../track';
@@ -463,6 +463,20 @@ export function scaffold(steel: Soup, p: number[], q: number[], front: [number[]
 
 /** What the seats are made in: blue, red, green, grey, as they are bought by the thousand. */
 export const SEATS: V3[] = [[0.05, 0.13, 0.38], [0.45, 0.04, 0.035], [0.32, 0.33, 0.35], [0.04, 0.2, 0.11]];
+
+/**
+ * A stand as it stands to the road: its seats on the side that is nearer, judged by all of its ribs. The map tells one side
+ * from the other by a single place in the middle, which a long one by a forest road got the wrong way round.
+ */
+export function facing(t: Track, s: Terrace): Terrace {
+  const off = (p: number[]): number => {
+    let least = Infinity;
+    for (let i = 0; i < t.n; i += 2) least = Math.min(least, (t.x[i] - p[0]) ** 2 + (t.z[i] - p[1]) ** 2);
+    return Math.sqrt(least);
+  };
+  const lean = s.front.reduce((sum, p, k) => sum + Math.sign(off(s.back[k]) - off(p)), 0);
+  return lean < 0 ? { ...s, front: s.back, back: s.front } : s;
+}
 
 export interface Rib { a: number[]; b: number[]; y: number }
 /**

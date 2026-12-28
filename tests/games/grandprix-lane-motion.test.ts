@@ -10,6 +10,8 @@ import { TEAMS } from '../../src/games/grandprix/teams';
 import { buildTrack } from '../../src/games/grandprix/track';
 import { seededRng } from '../../src/games/engine/math';
 import materials from '../../src/games/grandprix/gl/materials.ts?raw';
+import post from '../../src/games/grandprix/gl/post.ts?raw';
+import skies from '../../src/games/grandprix/gl/sky.ts?raw';
 import stage from '../../src/games/grandprix/gl/stage.ts?raw';
 import trees from '../../src/games/grandprix/gl/trees.ts?raw';
 import world from '../../src/games/grandprix/gl/world.ts?raw';
@@ -79,7 +81,7 @@ describe('what a stop throws up', () => {
   const real = Math.random;
   beforeAll(() => {
     // Only the pictures of the marks are painted, and nobody looks at them here.
-    const pen = { createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, fillRect() {}, fillStyle: '' };
+    const pen = { createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, beginPath() {}, lineTo() {}, fill() {}, fillStyle: '' };
     vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) });
   });
   afterAll(() => {
@@ -162,6 +164,67 @@ describe('what a stop throws up', () => {
     expect(raised(L.on + 400)).toBeGreaterThan(3);
   });
 
+  it.each([['dry', false], ['wet', true]] as const)('makes the three getaways different to look at in the %s, and not only more or less of one', (_, wet) => {
+    const by = (start: Racer['start']): { high: number; many: number } => {
+      const { me, fx, camera } = scene(wet);
+      me.pit = { phase: 'out', left: 0, total: 4.4, jobs: [], off: 0, late: 0, held: false } as unknown as Racer['pit'];
+      Object.assign(me, { start, throttle: 1, spin: 0.8, slide: 0 });
+      for (let k = 0; k < 50; k++) {
+        me.vx = k * 0.24;
+        fx.update([me], 0, 1 / 60, camera, false);
+      }
+      const all = air(fx, me.y);
+      // How high the thick of it hangs.
+      return { many: all.length, high: all.reduce((sum, q) => sum + q.up * q.size ** 2, 0) / all.reduce((sum, q) => sum + q.size ** 2, 1e-6) };
+    };
+    const [slow, perfect, wild] = [by('slow'), by('perfect'), by('wild')];
+    expect(slow.many).toBeLessThan(perfect.many * 0.4);
+    // Thrown back low along the ground, against a cloud that climbs.
+    expect(wild.high).toBeGreaterThan(perfect.high * 1.8);
+  });
+
+  describe('the arrows into the pits', () => {
+    /** The corners of all of them as they lie on the road, whichever place in the lists each has. */
+    const laid = (fx: Fx): string[] => {
+      const mesh = fx.group.children.find(o => (o as THREE.Mesh).geometry?.getAttribute('uv')?.count > 100 && o.renderOrder === 2 && o.visible) as THREE.Mesh;
+      const { array } = mesh.geometry.getAttribute('position');
+      return Array.from({ length: array.length / 12 }, (_, k) => Array.from(array.slice(k * 12, k * 12 + 12), v => v.toFixed(3)).join()).sort();
+    };
+    const drive = (us: number[], boxing: boolean, seated = false): string[] => {
+      const { me, fx, camera, s } = scene(false);
+      Object.assign(me, { pit: null, boxing, vx: 40 });
+      for (const u of us) {
+        putOnTrack(s.track, me, u + s.track.length, 0);
+        fx.update([me], 0, 1 / 60, camera, true, seated);
+      }
+      return laid(fx);
+    };
+
+    it.each([['up to the crew', [-260, -258, -249, -248.9, -230, -120, -60], true], ['over the start of the lap', [-9, -5, -2, 0.5, 3, 9, 30], false], ['when the player goes back a little', [-200, -190, -193, -170], true]] as const)('are where they would be if all were laid afresh, %s', (_, us, boxing) => {
+      const fresh = drive([us[us.length - 1]], boxing);
+      expect(new Set(fresh).size).toBeGreaterThan(20);
+      expect(drive([...us], boxing)).toEqual(fresh);
+    });
+
+    it('are square, even where the lane crosses over to the box', () => {
+      const mine = createSession(buildTrack('montmelo'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 5 } as Parameters<typeof createSession>[1]);
+      for (const q of drive([boxAt(TEAMS[mine.cars[mine.player].entry.team].rank) - 45], true)) {
+        const p = q.split(',').map(Number);
+        const [w, l] = [[p[3] - p[0], p[5] - p[2]], [p[6] - p[3], p[8] - p[5]]];
+        const size = Math.hypot(...w) * Math.hypot(...l);
+        if (size > 0.1) expect(Math.abs(w[0] * l[0] + w[1] * l[1]) / size).toBeLessThan(0.06);
+      }
+    });
+
+    it('can be read as arrows from the seat', () => {
+      const long = (seated: boolean): number[] => drive([-200], true, seated).map(q => q.split(',').map(Number)).map(p => Math.hypot(p[6] - p[3], p[8] - p[5]));
+      expect(Math.max(...long(false))).toBeGreaterThan(2.8);
+      expect(Math.max(...long(true))).toBeGreaterThan(7);
+      // And with road between them, or they run into one line.
+      expect(long(true).filter(v => v > 6).length).toBeLessThan(long(false).filter(v => v > 2.5).length / 2);
+    });
+  });
+
   it('leaves the marks of the getaway it was', () => {
     const long = (start: Racer['start']): number => Array.from({ length: 160 }, (_, k) => rubberAt(start, k / 10)).filter(v => v > 0.3).length / 10;
     expect(long('slow')).toBe(0);
@@ -183,5 +246,35 @@ describe("the trees' photographs", () => {
     expect(trees).toMatch(/const laid = packed\(\)/);
     expect(world).toMatch(/laid: Promise\.all\(\[mats\.laid\(\), grove\.laid\]\)/);
     expect(stage).toMatch(/await stage\.world\.laid;/);
+  });
+});
+
+describe('a picture that holds still', () => {
+  const last = post.slice(post.indexOf('const FINAL'), post.indexOf('/** How many can be on the lens at once'));
+
+  it('has its edges eased in the last pass, wherever they are not smeared already', () => {
+    expect(last).toMatch(/if \(l > 1\.2\) \{[\s\S]*\} else if \(abs\(here\.a - 0\.01\) > 0\.004\) col = eased\(uv, col\);/);
+  });
+
+  it('has no grain that is new in every frame', () => {
+    expect(last).not.toMatch(/uniform float time/);
+    expect(last).toMatch(/col \+= \(stir - 0\.5\) \/ 200\.0;/);
+  });
+
+  it('has the sky behind it drawn after what stands before it', () => {
+    expect(Number(/dome\.renderOrder = (\d+)/.exec(skies)?.[1])).toBeGreaterThan(0);
+    expect(skies).toMatch(/depthWrite: false/);
+  });
+
+  it('is looked at every two pixels along a smear, or what stands on end becomes a comb', () => {
+    const gaps = [...post.matchAll(/LOOKS: '([\d.]+)', GAP: '([\d.]+)', STIR: '([\d.]+)'/g)];
+    expect(gaps).toHaveLength(2);
+    for (const [, , gap] of gaps) expect(Number(gap)).toBeLessThanOrEqual(2);
+  });
+
+  it('changes one copy of a tree for the other by the bough: only trunks are dotted', () => {
+    expect(trees).toMatch(/if \(woody > 0\.5 && \(dots < vFade\.x \|\| dots >= vFade\.y\)\) discard;/);
+    expect(trees).not.toMatch(/if \(dots [<>]/);
+    expect(materials).toMatch(/name: 'fence'[^}]*forceSinglePass: true/);
   });
 });

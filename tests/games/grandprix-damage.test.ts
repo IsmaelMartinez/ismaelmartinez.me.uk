@@ -70,6 +70,16 @@ describe('a car that can break', () => {
     expect(tyreGrip(0)).toBeLessThan(0.85);
   });
 
+  it('is worked out the same into a place that has held something else', () => {
+    const [hurt, whole] = [newCondition(), newCondition()];
+    Object.assign(hurt.parts, { frontWing: 0.4, rearWing: 0, fl: 0, rr: 0.5, engine: 0.3 });
+    hurt.tyres = 0.1;
+    const kept = effectsOf(whole);
+    expect(effectsOf(hurt, kept)).toBe(kept);
+    expect(kept).toEqual(effectsOf(hurt));
+    expect(effectsOf(whole, kept)).toEqual(effectsOf(whole));
+  });
+
   it('is left alone when the option is off, though the pits stay open to anyone who wants them', () => {
     const s = start('monza', { toll: 'none' });
     drive(s, () => s.time > 60);
@@ -126,6 +136,11 @@ describe('the pit lane', () => {
       if (u > L.in && u < L.out) expect(onLane(t, u, laneOffset(t, u, boxAt(3)) * pitSide(t))).toBe(true);
     }
     expect(gates).toBe(2);
+    // Kept for each circuit as it was laid, and never one for another.
+    expect(laneOf(t)).toBe(L);
+    const wet = buildTrack(t.id, true);
+    expect(laneOf(wet)).toEqual(L);
+    expect(lanePace(wet, L.off + 1)).toBeLessThan(lanePace(t, L.off + 1));
     expect(lanePace(t, L.in + 1)).toBeLessThanOrEqual(PIT_LIMIT);
     expect(lanePace(t, L.off + 1)).toBeGreaterThan(19);
   });

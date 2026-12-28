@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
 import { frontage } from '../../src/games/grandprix/gl/build';
-import { eased, type Rib } from '../../src/games/grandprix/gl/around';
+import { eased, facing, type Rib } from '../../src/games/grandprix/gl/around';
+import { loadLand } from '../../src/games/grandprix/gl/land';
+import { SEASON } from '../../src/games/grandprix/circuits';
+import { buildTrack } from '../../src/games/grandprix/track';
 import { seededRng } from '../../src/games/engine/math';
 
 describe('the boards along the barriers', () => {
@@ -62,4 +66,25 @@ describe('a stand from the map', () => {
     const free = (p: number[]): boolean => Math.hypot(p[0], p[1]) > 64;
     for (const p of eased(surveyed(), free)) expect(free(p.a)).toBe(true);
   });
+
+  it('faces the road, at every circuit', async () => {
+    vi.stubGlobal('fetch', (url: string) => Promise.resolve(new Response(readFileSync(`${process.cwd()}${url}`))));
+    const wrong: string[] = [];
+    let turned = 0;
+    for (const id of SEASON) {
+      const t = buildTrack(id);
+      const off = (p: number[]): number => Math.min(...Array.from(t.x, (x, i) => Math.hypot(x - p[0], t.z[i] - p[1])));
+      (await loadLand(id)).terraces.forEach((mapped, k) => {
+        const s = facing(t, mapped);
+        if (s !== mapped) turned++;
+        const m = s.front.length >> 1;
+        if (off(s.back[m]) < off(s.front[m]) - 2) wrong.push(`${id} ${k}`);
+      });
+    }
+    vi.unstubAllGlobals();
+    expect(wrong).toEqual([]);
+    // The one at Hockenheim, and hardly another.
+    expect(turned).toBeGreaterThan(0);
+    expect(turned).toBeLessThan(12);
+  }, 60000);
 });

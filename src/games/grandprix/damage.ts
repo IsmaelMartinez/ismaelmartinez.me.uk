@@ -18,6 +18,8 @@ export interface Condition {
   parts: Record<Part, number>;
   /** Rubber left, 1 to 0. */
   tyres: number;
+  /** On the softer set, which holds better and is gone sooner. */
+  soft?: boolean;
 }
 
 /** What a race takes out of a car: nothing, its tyres, or its tyres and anything it hits. */
@@ -80,21 +82,28 @@ export interface Effects {
 /** Good as new for a while, then a little worse all the time, and gone at the very end. */
 export const tyreGrip = (left: number): number => 1 - 0.16 * clamp((0.7 - left) / 0.55, 0, 1) - 0.26 * clamp((0.15 - left) / 0.15, 0, 1);
 
-export function effectsOf(c: Condition): Effects {
+/** What the softer set has over the standard one in grip, and how much of its life. */
+export const SOFT = { grip: 1.06, life: 0.5 };
+
+const hurtOf = (left: number): number => (left ? (1 - left) * 0.3 : 1);
+/** Worked out for every car in every frame of a race, so whoever has a place for it already gives that as `into`. */
+export function effectsOf(c: Condition, into = {} as Effects): Effects {
   const p = c.parts;
-  const hurt = (w: Part): number => (p[w] ? (1 - p[w]) * 0.3 : 1);
-  const corners = WHEELS.reduce((s, w) => s + hurt(w), 0);
-  const missing = WHEELS.filter(w => !p[w]).length;
-  return {
-    grip: tyreGrip(c.tyres) * Math.max(0.35, 1 - 0.17 * corners),
-    downforce: 0.45 + 0.23 * p.frontWing + 0.32 * p.rearWing,
-    drag: (1 - 0.12 * (p.rearWing ? 0 : 1)) * (1 + 0.5 * missing),
-    power: (0.45 + 0.55 * clamp(p.engine / 0.85, 0, 1)) * (missing ? 0.72 : 1),
-    front: 0.62 + 0.38 * p.frontWing,
-    tail: 1 - p.rearWing,
-    pull: clamp((hurt('fr') + 0.6 * hurt('rr') - hurt('fl') - 0.6 * hurt('rl')) * 0.17, -0.3, 0.3),
-    top: missing ? 40 - 7 * (missing - 1) : 200
-  };
+  let corners = 0;
+  let missing = 0;
+  for (const w of WHEELS) {
+    corners += hurtOf(p[w]);
+    if (!p[w]) missing++;
+  }
+  into.grip = tyreGrip(c.tyres) * (c.soft ? SOFT.grip : 1) * Math.max(0.35, 1 - 0.17 * corners);
+  into.downforce = 0.45 + 0.23 * p.frontWing + 0.32 * p.rearWing;
+  into.drag = (1 - 0.12 * (p.rearWing ? 0 : 1)) * (1 + 0.5 * missing);
+  into.power = (0.45 + 0.55 * clamp(p.engine / 0.85, 0, 1)) * (missing ? 0.72 : 1);
+  into.front = 0.62 + 0.38 * p.frontWing;
+  into.tail = 1 - p.rearWing;
+  into.pull = clamp((hurtOf(p.fr) + 0.6 * hurtOf(p.rr) - hurtOf(p.fl) - 0.6 * hurtOf(p.rl)) * 0.17, -0.3, 0.3);
+  into.top = missing ? 40 - 7 * (missing - 1) : 200;
+  return into;
 }
 
 export const hurtSpec = (s: CarSpec, e: Effects): CarSpec => ({ power: s.power * e.power, grip: s.grip * e.grip, downforce: s.downforce * e.grip * e.downforce, drag: s.drag * e.drag });
@@ -128,8 +137,8 @@ export function jobs(c: Condition): Job[] {
   return list.sort((a, b) => a.seconds - b.seconds);
 }
 
-export function mend(c: Condition): void {
-  Object.assign(c, newCondition());
+export function mend(c: Condition, soft = false): void {
+  Object.assign(c, newCondition(), { soft: soft || undefined });
 }
 
 /** Whether a sensible driver would come in: something is off the car, or badly bent. */

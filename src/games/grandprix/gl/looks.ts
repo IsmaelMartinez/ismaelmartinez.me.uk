@@ -41,6 +41,11 @@ export interface Look {
   rag?: boolean;
   /** Overalls let down and tied at the waist, with a vest over them; it goes with `shirt` and slacks of the suit's colour. */
   tied?: boolean;
+  /** Sleeves pushed up over the elbows, which nobody has in the rain. */
+  sleeves?: boolean;
+  /** How large a belly, from 0 to 1, and which of four ways he stands in when he has nothing to do (`figure.ts`). */
+  belly?: number;
+  stands?: 0 | 1 | 2 | 3;
   /** A clipboard on the left hand. */
   board?: boolean;
   /** Beside the figure as modelled, who is a man of 1.77 m. */
@@ -59,7 +64,7 @@ const CUPS: P3[] = [[0.62, 0.4, 0.02], [0.42, 0.018, 0.015], [0.02, 0.02, 0.022]
 const GLOVES: P3[] = [[0.035, 0.035, 0.035], [0.32, 0.22, 0.12], [0.45, 0.44, 0.42]];
 const SLACKS: P3[] = [[0.018, 0.022, 0.04], [0.025, 0.025, 0.027], [0.05, 0.052, 0.058], [0.2, 0.15, 0.09]];
 /** Those of the twelve who are women, who have black hair and who are going grey. */
-const WOMEN = [6, 7];
+const WOMEN = [6, 7, 10];
 const DARK = [4, 5, 10, 11];
 const OLD = [3];
 const FAIR = Array.from({ length: 12 }, (_, f) => f).filter(f => !DARK.includes(f) && !OLD.includes(f));
@@ -78,6 +83,9 @@ export function lookOf(team: TeamId | null, i: number, role: Role): Look {
   const on = role === 'marshal' ? (lot(k, 1) < 0.6 ? 'cap' : '') : list[(i * 7 + t * 5) % list.length];
   const dark = DARK.includes(face);
   const chin = woman ? 0 : lot(k, 2);
+  // Two in a crew have let their overalls down, and a good third of the rest have pushed their sleeves up.
+  const bare = role === 'crew' && i !== VISOR && !on.includes('helmet') ? lot(k, 19) : 1;
+  const tied = bare < 0.14;
   return {
     face,
     helmet: on.includes('helmet'),
@@ -92,9 +100,13 @@ export function lookOf(team: TeamId | null, i: number, role: Role): Look {
     cups: on.includes('headset') ? CUPS[2] : CUPS[(t + (lot(k, 5) < 0.3 ? 2 : 0)) % CUPS.length],
     // Whoever wipes the visor has them on: from the seat there is nothing else to be seen.
     gloves: role === 'crew' && (i === VISOR || lot(k, 6) < 0.6) ? GLOVES[Math.floor(lot(k, 7) * GLOVES.length)] : undefined,
-    shirt: role === 'staff',
-    slacks: SLACKS[t % SLACKS.length],
-    shoes: role !== 'crew' && lot(k, 10) < 0.35 ? [0.36, 0.36, 0.35] : undefined,
+    shirt: role === 'staff' || tied,
+    tied,
+    slacks: tied ? undefined : SLACKS[t % SLACKS.length],
+    sleeves: !tied && bare < 0.52,
+    belly: { 1: 0.9, 9: 0.75, 3: 0.55, 11: 0.4 }[face] ?? 0.12 * lot(k, 20),
+    stands: Math.floor(lot(k, 21) * 4) as 0 | 1 | 2 | 3,
+    shoes: lot(k, 10) < (role === 'crew' ? 0.22 : 0.35) ? [0.36, 0.36, 0.35] : undefined,
     worn: role === 'crew' ? 0.1 + 0.9 * lot(k, 14) : 0.2 * lot(k, 14),
     open: role !== 'staff' && !on.includes('helmet') && lot(k, 15) < 0.5 ? [0.5, 0.03, 0.28][Math.floor(lot(k, 16) * 3)] : 0,
     // The men on the wheels are the first twelve of a crew.
@@ -108,8 +120,8 @@ export function lookOf(team: TeamId | null, i: number, role: Role): Look {
 
 /** Under the helmets: a face to each of the grid, none of them anybody's, and hair to go with it. */
 const DRIVERS: Record<string, [face: number, hair: P3]> = {
-  serra: [8, HAIR[1]], hauser: [2, HAIR[2]], marsden: [0, HAIR[4]], patrone: [1, HAIR[1]], proulx: [10, HAIR[0]], alessi: [0, HAIR[0]], keller: [9, HAIR[4]], picard: [11, BLACK],
-  naka: [5, BLACK], moden: [8, HAIR[5]], boutet: [2, HAIR[6]], comte: [10, HAIR[3]], cesari: [1, HAIR[3]], gachon: [9, HAIR[2]], martin: [8, HAIR[3]], morbi: [2, HAIR[1]]
+  serra: [8, HAIR[1]], hauser: [2, HAIR[2]], marsden: [0, HAIR[4]], patrone: [1, HAIR[1]], proulx: [5, HAIR[0]], alessi: [0, HAIR[0]], keller: [9, HAIR[4]], picard: [11, BLACK],
+  naka: [5, BLACK], moden: [8, HAIR[5]], boutet: [2, HAIR[6]], comte: [3, HAIR[3]], cesari: [1, HAIR[3]], gachon: [9, HAIR[2]], martin: [8, HAIR[3]], morbi: [2, HAIR[1]]
 };
 
 /** A driver with the helmet off and a team cap on. The player is nobody's face, and keeps the helmet. */

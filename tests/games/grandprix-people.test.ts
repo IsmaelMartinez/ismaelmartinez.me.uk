@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTroupe, handOf, loadShapes, WIDE, type Figure, type P3, type Pose, type Troupe } from '../../src/games/grandprix/gl/figure';
 import type { Soup } from '../../src/games/grandprix/gl/build';
 import { driverLook, lookOf, type Look } from '../../src/games/grandprix/gl/looks';
+import { dressed } from '../../src/games/grandprix/gl/crew';
 import { bayAt, buildAwning, FLOOR, garagesAt, kitAt, lampsOn } from '../../src/games/grandprix/gl/garage';
 import { Soup as RealSoup } from '../../src/games/grandprix/gl/build';
 import { claps } from '../../src/games/grandprix/claps';
@@ -18,6 +19,8 @@ import { buildTrack, DS } from '../../src/games/grandprix/track';
 /** Bones in the order of the sheet they are written to. */
 const BONES = ['hips', 'chest', 'head', 'upper.L', 'fore.L', 'hand.L', 'thigh.L', 'shin.L', 'foot.L', 'upper.R', 'fore.R', 'hand.R', 'thigh.R', 'shin.R', 'foot.R', 'grip.L', 'grip.R'] as const;
 type Bone = (typeof BONES)[number];
+/** How much of a raised shoulder's way the cloth beside it goes, as the shader has it: none if that line is not there. */
+const YOKE = Number(/if \(over > k && trunk > 0\.0\) yoke = .* \* \(over - k\) \* \(arm \+ trunk\) \* ([\d.]+);/.exec(readFileSync(new URL('../../src/games/grandprix/gl/figure.ts', import.meta.url), 'utf8'))?.[1] ?? 0);
 let figure: Figure;
 
 beforeAll(async () => {
@@ -76,6 +79,10 @@ const skinned = (people: Troupe, g: THREE.BufferGeometry): Float32Array => {
     const share = (of: number): number => b.reduce((s, v, q) => s + (v === of ? w[q] : 0), 0);
     const arm = [...arms].sort((p, q) => share(q.b) - share(p.b))[0];
     const part = share(arm.b) && share(arm.b) / (share(arm.b) + share(1));
+    // And what lies between a shoulder and the neck goes up with the shoulder.
+    const near = share(arm.b) ? arm : arms[at.x > 0 ? 0 : 1];
+    const over = THREE.MathUtils.smoothstep(Math.abs(at.x), 0.07, figure.rest['upper.L'].from.x + 0.01) * THREE.MathUtils.smoothstep(at.y - near.o.y, -0.12, -0.01);
+    if (over > part && share(1)) near.o.clone().applyMatrix4(bones[near.b]).sub(near.o.clone().applyMatrix4(bones[1])).multiplyScalar((over - part) * (share(near.b) + share(1)) * YOKE).toArray().forEach((v, r) => (out[k * 3 + r] += v));
     for (let q = 0; q < 4; q++) {
       // A place without a weight says something else: which finger it is.
       if (!w[q]) continue;
@@ -112,6 +119,13 @@ describe('who they are', () => {
       expect(Math.max(...crew.map(l => l.high)) - Math.min(...crew.map(l => l.high))).toBeGreaterThan(0.06);
     }
   });
+  it('counts the four arms down in white gloves and long sleeves, whatever the team', () => {
+    for (const id of TEAM_IDS) for (const i of [0, 3, 6, 9]) {
+      const l = dressed(id, i);
+      expect([l.tied, l.shirt, Math.min(...l.gloves!) > 0.8], `${id} ${i}`).toEqual([false, false, true]);
+    }
+  });
+
   it('is the same person at every race', () => expect(lookOf('faenza', 4, 'staff')).toEqual(lookOf('faenza', 4, 'staff')));
   it('puts no beard on a woman', () => {
     for (const id of TEAM_IDS) for (let i = 0; i < 40; i++) {
@@ -142,7 +156,137 @@ const settle = (people: Troupe, more: Partial<Pose>, n = 60): void => {
   for (let k = 0; k < n; k++) people.pose(0, { ...standing, ...more, dt: 1 / 60 });
 };
 
+describe('no two alike', () => {
+  it('has women with the hair of women, the tails only on those who have the hair for one, and lets nobody go bare-armed in a helmet', () => {
+    const women = new Set<number>();
+    let [tied, sleeves] = [0, 0];
+    for (const id of TEAM_IDS) for (let i = 0; i < 18; i++) {
+      const l = lookOf(id, i, 'crew');
+      if (figure.facts.faces[l.face].woman) {
+        women.add(l.face);
+        expect(l.beard).toBe(0);
+      } else expect(figure.facts.faces[l.face].tail).toBe(false);
+      if (l.helmet) expect(l.tied || l.sleeves).toBeFalsy();
+      expect(l.tied && l.sleeves).toBeFalsy();
+      tied += Number(Boolean(l.tied));
+      sleeves += Number(Boolean(l.sleeves));
+    }
+    // One of them has it short.
+    expect([...women].map(f => figure.facts.faces[f].tail).sort()).toEqual([false, true, true]);
+    const all = TEAM_IDS.length * 18;
+    expect(tied / all).toBeGreaterThan(0.05);
+    expect(tied / all).toBeLessThan(0.2);
+    expect(sleeves / all).toBeGreaterThan(0.2);
+    expect(sleeves / all).toBeLessThan(0.45);
+  });
+  it('covers every arm of a crew in the rain', () => {
+    const arms = (wet: boolean, lit: boolean): boolean => {
+      const people = createTroupe({ ...figure, wet }, 1);
+      const grey = new THREE.Color(0.2, 0.2, 0.2);
+      people.wear(0, grey, grey, grey, 0, { ...lookOf('albion', 1, 'crew'), helmet: false, sleeves: true, tied: false }, lit);
+      // Whose sleeves are up is the fourth bit of the last of what the card is told about his clothes.
+      const s = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: '', fragmentShader: '', defines: {} };
+      ((people.mesh.children[0] as THREE.Mesh).material as THREE.Material).onBeforeCompile(s as never, null as never);
+      const dress = s.uniforms.dress.value.image.data as Float32Array;
+      people.dispose();
+      return Math.floor(dress[9 * 4 + 3] / 8) % 2 === 1;
+    };
+    expect(arms(false, false)).toBe(true);
+    expect(arms(true, false)).toBe(false);
+  });
+  it('stands about in four ways', () => {
+    const chests = ([0, 1, 2, 3] as const).map(stands => {
+      const { people, at } = troupe({ ...build(1), stands });
+      const sum = new THREE.Vector3();
+      for (let k = 0; k < 1200; k++) {
+        people.pose(0, { ...standing, dt: 1 / 30 });
+        if (k < 60) continue;
+        const [neck, l, r] = [at(0, 'head', figure.rest.head.from), at(0, 'foot.L', figure.rest['foot.L'].from), at(0, 'foot.R', figure.rest['foot.R'].from)];
+        sum.add(new THREE.Vector3(neck.x, l.x - r.x, l.distanceTo(r)));
+      }
+      people.dispose();
+      return sum.divideScalar(1140);
+    });
+    for (let a = 0; a < 4; a++) for (let b = 0; b < a; b++) expect(chests[a].distanceTo(chests[b]), `${a} ${b}`).toBeGreaterThan(0.02);
+  });
+});
+
+describe('what goes with a raised arm', () => {
+  it('is a shoulder that slopes up to it from the neck, and an armpit that is not pinched', () => {
+    const [place, code] = [figure.near.attributes.position, figure.near.attributes.aCode];
+    const from = figure.rest['upper.L'].from;
+    const { people: rest } = troupe(build(1));
+    settle(rest, {});
+    const { people: up } = troupe(build(1));
+    settle(up, { left: [0.12, 2, -0.28], grip: 1 });
+    const [before, now] = [skinned(rest, figure.near), skinned(up, figure.near)];
+    /** How far the cloth over the shoulder has gone up, so far out from the neck. */
+    const rise = (lo: number, hi: number): number => {
+      const all: number[] = [];
+      for (let k = 0; k < place.count; k++) if (code.getX(k) === 0 && place.getX(k) > lo && place.getX(k) < hi && place.getY(k) > from.y + 0.01) all.push(now[k * 3 + 1] - before[k * 3 + 1]);
+      expect(all.length).toBeGreaterThan(5);
+      return all.reduce((p, q) => p + q, 0) / all.length;
+    };
+    // Half way out it has a good share of it, where it used to stay behind as a shelf.
+    expect(rise(0.12, 0.15) / rise(from.x - 0.03, from.x)).toBeGreaterThan(0.3);
+    const deep = (all: Float32Array): number => {
+      let [a, b] = [9, -9];
+      for (let k = 0; k < place.count; k++) if (code.getX(k) === 0 && place.getX(k) > from.x - 0.03 && place.getX(k) < from.x + 0.03 && place.getY(k) < from.y - 0.02 && place.getY(k) > from.y - 0.16) [a, b] = [Math.min(a, all[k * 3]), Math.max(b, all[k * 3])];
+      return b - a;
+    };
+    expect(deep(now) / deep(before)).toBeGreaterThan(0.8);
+    rest.dispose();
+    up.dispose();
+  });
+});
+
 describe('how they move', () => {
+  it('finishes a step that was begun, however little he moves', () => {
+    const { people, at } = troupe(build(1));
+    let [x, hung, longest] = [0, 0, 0];
+    for (let k = 0; k < 600; k++) {
+      // Off at a walk for a moment, and then hardly at all.
+      const speed = k < 60 ? 0 : k < 72 ? 0.8 : 0.04;
+      x += speed / 60;
+      people.pose(0, { ...standing, x, run: k < 60 ? 0 : k < 72 ? 0.2 : 0.045, dt: 1 / 60 });
+      const up = (['foot.L', 'foot.R'] as const).map(b => at(0, b, figure.rest[b].from).y - figure.rest[b].from.y > 0.025);
+      expect(up[0] && up[1]).toBe(false);
+      hung = up[0] || up[1] ? hung + 1 / 60 : 0;
+      longest = Math.max(longest, hung);
+    }
+    expect(longest).toBeGreaterThan(0);
+    expect(longest).toBeLessThan(0.6);
+    people.dispose();
+  });
+  it('gives half of those who throw both arms up fists, a smile to them all, and half closes a hand with nothing in it', () => {
+    const people = createTroupe(figure, 8);
+    const grey = new THREE.Color(0.2, 0.2, 0.2);
+    for (let i = 0; i < 8; i++) people.wear(i, grey, grey, grey, 0, build(1));
+    for (let k = 0; k < 60; k++) for (let i = 0; i < 8; i++) people.pose(i, { ...standing, x: i, left: [i + 0.15, 1.95, -0.25], right: [i + 0.15, 1.95, 0.25], grip: [0.08, 0.08], dt: 1 / 60 });
+    const hands = Array.from({ length: 8 }, (_, i) => told(people, i).slice(0, 2)).flat();
+    const shut = hands.filter(v => v > 0.85).length;
+    expect(shut).toBeGreaterThanOrEqual(8);
+    expect(shut).toBeLessThan(14);
+    expect(Math.min(...Array.from({ length: 8 }, (_, i) => told(people, i)[2]))).toBeGreaterThan(0.75);
+    for (let k = 0; k < 60; k++) people.pose(0, { ...standing, grip: [0.1, 0.1], dt: 1 / 60 });
+    for (const v of told(people, 0).slice(0, 2)) {
+      expect(v).toBeGreaterThan(0.5);
+      expect(v).toBeLessThan(0.75);
+    }
+    people.dispose();
+  });
+  it('looks with the eyes first, and then with the head', () => {
+    const { people } = troupe(build(1));
+    settle(people, { look: [3, 1.6, 0] });
+    const gaze: number[] = [];
+    for (let k = 0; k < 60; k++) {
+      people.pose(0, { ...standing, look: [1, 1.6, -2], dt: 1 / 60 });
+      gaze.push(Math.abs(told(people, 0)[16]));
+    }
+    expect(Math.max(...gaze.slice(3, 10))).toBeGreaterThan(0.7);
+    expect(gaze.at(-1)).toBeLessThan(0.35);
+    people.dispose();
+  });
   it('stands on a straight leg, and lets the other one rest', () => {
     for (const [high, wide] of BUILDS) {
       const { people, at } = troupe(build(high, wide));

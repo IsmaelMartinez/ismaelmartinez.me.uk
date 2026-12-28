@@ -1,7 +1,7 @@
 /** Geometry builders: quads, boxes and cross-sections swept along the road, sorted into chunks so that only what is in view is drawn. */
 import * as THREE from 'three';
 import { wrap, type Track } from '../track';
-import { CORNER, packed, settled } from './slim';
+import { CORNER, drained, packed, settled } from './slim';
 
 export type V3 = [number, number, number];
 
@@ -42,6 +42,7 @@ export class Soup {
     if ((this.n + 4) * CORNER > this.list.length) {
       const more = new Float32Array(this.list.length * 2);
       more.set(this.list);
+      drained(this.list);
       this.list = more;
     }
     if (this.whole) this.parts.set(this.n >> 2, this.whole);
@@ -115,6 +116,7 @@ export class Soup {
   /** What it has gathered, as a shape. It is empty again afterwards. */
   geometry(): THREE.BufferGeometry {
     const g = settled(packed(this.list, this.n, this.parts));
+    drained(this.list);
     this.list = new Float32Array(CORNER * 4);
     this.n = 0;
     this.parts.clear();

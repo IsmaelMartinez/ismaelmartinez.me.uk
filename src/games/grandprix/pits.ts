@@ -21,10 +21,17 @@ export interface Lane {
   on: number;
   shut: number;
 }
-export const laneOf = (t: Track): Lane => {
-  const [off, lane, on] = t.def.pit;
-  return { open: off - flare(lane - off), off, lane, in: Math.max(lane, -150), out: PITS_END, on, shut: on + flare(on - PITS_END) };
-};
+const lanes = new WeakMap<Track, Readonly<Lane>>();
+/** Asked for by every car many times a frame, so each circuit keeps its own. */
+export function laneOf(t: Track): Readonly<Lane> {
+  let L = lanes.get(t);
+  if (!L) {
+    const [off, lane, on] = t.def.pit;
+    L = { open: off - flare(lane - off), off, lane, in: Math.max(lane, -150), out: PITS_END, on, shut: on + flare(on - PITS_END) };
+    lanes.set(t, L);
+  }
+  return L;
+}
 /** The lane's middle and the boxes', metres beyond the wall, half the lane's width, and how wide the paving is. */
 export const MIDDLE = 4.1;
 export const BOX = 8.7;
@@ -225,6 +232,8 @@ export function onLane(t: Track, u: number, d: number): boolean {
   return d > pitWall(t, u) + 0.3 || (d < edge + 0.3 && d > (openAt(t, u) ? t.half - Math.min(1.1, edge - t.half) : lanePath(t, u) - LANE_HALF - 0.3));
 }
 
+/** Metres beyond the end of the pit wall by when a car is pointing down the lane again. */
+export const PAST = 17;
 const paces = new WeakMap<Track, Float32Array>();
 /** The speed to be doing in the lane: what its bends allow, wet or dry, the limit, and in time for both. A car takes them nearly as hard as any other bend, a little less so on the way in, where it is braking as well. */
 export function lanePace(t: Track, u: number): number {
@@ -244,9 +253,11 @@ export function lanePace(t: Track, u: number): number {
       // On the way out a car gathers speed all along, and with it what presses it down.
       v[k] = at > L.out
         ? Math.min(75, Math.sqrt(OUT * hold / Math.max(1e-4, bend - 0.0033 * hold)))
-        : Math.min(75, Math.sqrt((t.def.wet ? 10.5 : 17) / Math.max(1e-4, bend)), at >= L.in ? PIT_LIMIT : 90);
+        : Math.min(75, Math.sqrt((t.def.wet ? 9 : 17) / Math.max(1e-4, bend)), at >= L.in ? PIT_LIMIT : 90);
     }
-    for (let k = n - 2; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[k + 1] ** 2 + 2 * (t.def.wet ? 10 : 17)));
+    // In the wet nobody gathers speed again between the bends of the way in: the end of the pit wall stands right beside the second.
+    if (t.def.wet) for (let k = 1; k < n && L.off + k < goresOf(t).in.nose + PAST; k++) v[k] = Math.min(v[k], v[k - 1]);
+    for (let k = n - 2; k >= 0; k--) v[k] = Math.min(v[k], Math.sqrt(v[k + 1] ** 2 + 2 * (t.def.wet ? 8 : 17)));
     paces.set(t, v);
   }
   return v[clamp(Math.round(u - L.off), 0, v.length - 1)];

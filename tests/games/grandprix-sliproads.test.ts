@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { BASE, speedProfile } from '../../src/games/grandprix/car';
 import { Chunks, type V3 } from '../../src/games/grandprix/gl/build';
 import { FAR_OFF, LAID } from '../../src/games/grandprix/gl/materials';
-import { BEAM, broken, buildPitLane, edgeLine, facesAt, facingBoard, mouths, ownRail, RAIL, type PitSite } from '../../src/games/grandprix/gl/pitlane';
+import { BEAM, bendAt, broken, buildPitLane, chevronsOf, edgeLine, facesAt, facingBoard, mouths, ownRail, RAIL, type PitSite } from '../../src/games/grandprix/gl/pitlane';
 import { ARROW, BOX, boxAt, comingBy, fromLine, goresOf, LANE_HALF, laneEdge, laneOf, lanePace, lanePath, LETTERS, MIDDLE, onLane, openAt, outerAt, pitSide, pitWall, sideOf, tyresAt, wordsOn, writtenAt } from '../../src/games/grandprix/pits';
 import { buildTrack, CAR_HALF, DS, groundY, locate, wrap, type Place, type Track } from '../../src/games/grandprix/track';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
@@ -329,5 +329,39 @@ describe.each(SEASON)('the slip roads at %s', id => {
       }
     });
     expect(words[words.length - 1][1]).toBeLessThan(L.in);
+  });
+});
+
+describe('the chevrons of the way in', () => {
+  const places = SEASON.map(id => ({ id, t: buildTrack(id as CircuitId) })).map(({ id, t }) => ({ id, t, marks: chevronsOf(t) }));
+  it('stand on the outside of whatever bend they mark', () => {
+    for (const { id, t, marks } of places) for (const { u, far } of marks) {
+      if (far) expect(bendAt(t, u), `${id} ${u}`).toBeLessThan(0.005);
+      else expect(bendAt(t, u), `${id} ${u}`).toBeGreaterThan(0.01);
+    }
+  });
+  it('warn of every bend sharp enough to be braked for once the wall has begun', () => {
+    for (const { id, t, marks } of places) {
+      const { nose } = goresOf(t).in;
+      for (let u = Math.ceil(nose) + 14; u < Math.min(laneOf(t).in, -134) - 20; u++) if (Math.abs(bendAt(t, u)) > 0.0125) expect(marks.some(m => Math.abs(m.u - u) < 9 && m.far === bendAt(t, u) < 0), `${id} ${u}`).toBe(true);
+    }
+    expect(places.find(p => p.id === 'montmelo')!.marks.filter(m => !m.far).length).toBeGreaterThan(3);
+    // It is the exception: most ways in are straight by then.
+    expect(places.filter(p => p.marks.some(m => !m.far)).length).toBeLessThan(4);
+  });
+  it('are clear of the lane and of the circuit', () => {
+    for (const { id, t, marks } of places) {
+      const { signs } = built(t);
+      for (const { u, far } of marks) {
+        const board = signs.filter(q => q.every(p => Math.abs(p[0] - u) < 0.8 && p[2] > 0.8 && p[2] < 2.7 && (far ? p[1] > laneEdge(t, u) : p[1] < lanePath(t, u) - LANE_HALF)) && Math.max(...q.map(p => p[1])) - Math.min(...q.map(p => p[1])) < 1.3);
+        expect(board.length, `${id} ${u}`).toBeGreaterThan(0);
+        const across = board.flatMap(q => q.map(p => p[1]));
+        if (far) expect(Math.min(...across), `${id} ${u}`).toBeGreaterThan(laneEdge(t, u) + 0.7);
+        else {
+          expect(Math.max(...across), `${id} ${u}`).toBeLessThan(lanePath(t, u) - LANE_HALF - 0.5);
+          expect(Math.min(...across), `${id} ${u}`).toBeGreaterThan(t.half + 0.3);
+        }
+      }
+    }
   });
 });

@@ -15,7 +15,7 @@ const AID = 90;
 /** Under each of them, in a low sun, another a little larger and pale. */
 const QUADS = AID * 2;
 
-type Puff = 'smoke' | 'tyre' | 'dust' | 'spray' | 'splash' | 'grass' | 'haze' | 'mire' | 'slurry' | 'launch' | 'veil' | 'ring' | 'fan' | 'steam';
+type Puff = 'smoke' | 'tyre' | 'dust' | 'spray' | 'splash' | 'grass' | 'haze' | 'mire' | 'slurry' | 'launch' | 'veil' | 'ring' | 'fan' | 'steam' | 'streak' | 'boil';
 /** Wheels as the marks and the smoke want them: ahead, to the right, and half the tread. */
 const AT = [[1.42, -0.86, 0.15], [1.42, 0.86, 0.15], [-1.5, -0.8, 0.21], [-1.5, 0.8, 0.21]] as const;
 
@@ -33,10 +33,10 @@ export function shaded(t: Track, sun: { x: number; y: number; z: number }, u: nu
   return (BOX + pitWall(t, u) + (side < 0 ? t.wallR : t.wallL)[i] + 3.6) * climb < 15.2;
 }
 
-/** How black a mark each kind of getaway leaves, so many metres from the box: slow hardly any, a perfect one a short clean pair, a wild one twice as long that lets go once on its way. */
+/** How black a mark each kind of getaway leaves, so many metres from the box: a slow one none, a perfect one a short clean pair, a wild one twice as long that lets go once on its way. */
 export function rubberAt(start: Racer['start'], gone: number): number {
   if (gone < -0.5) return 0;
-  if (start === 'slow') return 0.22 * clamp((3 - gone) / 2, 0, 1);
+  if (start === 'slow') return 0;
   if (start === 'perfect') return clamp((7 - gone) / 3, 0, 1);
   return clamp((13 - gone) / 5, 0, 1) * (gone > 5.2 && gone < 6.4 ? 0 : 1);
 }
@@ -160,10 +160,18 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     const k = head;
     const lies = kind === 4 || kind === 5;
     head = (head + 1) % MAX;
-    pos.array.set([x, y, z, size], k * 4);
-    col.array.set(c, k * 4);
-    if (!spark) for (let q = 0; q < 3; q++) col.array[k * 4 + q] *= shade[q];
-    vel.array.set([v[0], v[1], v[2], spark || (lies ? y - 0.05 - 9000 : y - 0.16 - 5000)], k * 4);
+    const o = k * 4;
+    const p = pos.array;
+    p[o] = x;
+    p[o + 1] = y;
+    p[o + 2] = z;
+    p[o + 3] = size;
+    for (let q = 0; q < 3; q++) {
+      col.array[o + q] = spark ? c[q] : c[q] * shade[q];
+      vel.array[o + q] = v[q];
+    }
+    col.array[o + 3] = c[3];
+    vel.array[o + 3] = spark || (lies ? y - 0.05 - 9000 : y - 0.16 - 5000);
     life[k] = last;
     age[k] = 0;
     kinds[k] = kind;
@@ -196,7 +204,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   treadMap.anisotropy = 8;
   const markUv = new THREE.BufferAttribute(new Float32Array(MARKS * 8), 2).setUsage(THREE.DynamicDrawUsage);
   markGeo.setAttribute('uv', markUv);
-  const markMat = new THREE.MeshBasicMaterial({ map: treadMap, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const markMat = new THREE.MeshBasicMaterial({ map: treadMap, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, forceSinglePass: true });
   const marks = new THREE.Mesh(markGeo, markMat);
   marks.frustumCulled = false;
   group.add(marks);
@@ -231,21 +239,29 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   aidGeo.setAttribute('position', aidPos);
   aidGeo.setAttribute('color', aidCol);
   aidGeo.setIndex(Array.from({ length: QUADS }, (_, k) => [k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3]).flat());
-  const aidMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, blending: THREE.AdditiveBlending });
+  const aidMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, forceSinglePass: true, blending: THREE.AdditiveBlending });
   // Into the pits and out of them it is paint and not light: what only adds to a road white with a low sun cannot be seen on it. Dark at its edges, it stands out from a
   // black road and from a bright one alike.
+  // The left half is the arrow with its dark edge, and the right half the pale one under it.
   const rim = document.createElement('canvas');
-  rim.width = 32;
-  rim.height = 64;
+  rim.width = 256;
+  rim.height = 256;
   const ink = rim.getContext('2d')!;
-  ink.fillStyle = '#0a1220';
-  ink.fillRect(0, 0, 32, 64);
-  ink.fillStyle = '#fff';
-  ink.fillRect(4, 5, 24, 54);
+  const arrow = (x: number, inset: number, fill: string): void => {
+    const [l, r, top, foot, mid] = [x + 4 + inset, x + 124 - inset, 4 + inset * 1.6, 252 - inset * 1.6, x + 64];
+    ink.fillStyle = fill;
+    ink.beginPath();
+    for (const [px, py] of [[l, top + 78], [mid, top], [r, top + 78], [r, foot], [mid, foot - 78], [l, foot]]) ink.lineTo(px, py);
+    ink.fill();
+  };
+  arrow(0, 0, '#0a1220');
+  arrow(0, 11, '#fff');
+  arrow(128, 0, '#fff');
   const rimMap = new THREE.CanvasTexture(rim);
+  rimMap.anisotropy = 8;
   const glare = t.def.sky === 'gold' && !t.def.wet;
-  const pitMat = new THREE.MeshBasicMaterial({ map: rimMap, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-  aidGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(Array.from({ length: QUADS }, (_, k) => (k < AID ? [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5] : [0, 0, 1, 0, 1, 1, 0, 1])).flat()), 2));
+  const pitMat = new THREE.MeshBasicMaterial({ map: rimMap, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, forceSinglePass: true });
+  aidGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(Array.from({ length: QUADS }, (_, k) => (k < AID ? [0.5, 0, 1, 0, 1, 1, 0.5, 1] : [0, 0, 0.5, 0, 0.5, 1, 0, 1])).flat()), 2));
   const aidMesh = new THREE.Mesh(aidGeo, aidMat);
   aidMesh.frustumCulled = false;
   aidMesh.renderOrder = 2;
@@ -287,11 +303,78 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     group.add(rain);
   }
 
-  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.5, 0.46, 0.4, 0.06], spray: [0.86, 0.9, 0.95, 0.17], splash: [0.95, 1, 1.05, 0.4], mire: [0.36, 0.30, 0.22, 0.42], slurry: [0.55, 0.49, 0.4, 0.36], launch: [0.9, 0.9, 0.93, 0.27], veil: [0.92, 0.93, 0.96, 0.05], ring: [1.05, 1, 0.9, 0.24], fan: [1.05, 1.1, 1.15, 0.5], steam: [0.82, 0.84, 0.88, 0.16] };
+  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.5, 0.46, 0.4, 0.06], spray: [0.86, 0.9, 0.95, 0.17], splash: [0.95, 1, 1.05, 0.4], mire: [0.36, 0.30, 0.22, 0.42], slurry: [0.55, 0.49, 0.4, 0.36], launch: [0.9, 0.9, 0.93, 0.27], veil: [0.92, 0.93, 0.96, 0.05], streak: [0.9, 0.9, 0.93, 0.34], boil: [0.88, 0.88, 0.91, 0.2], ring: [1.05, 1, 0.9, 0.24], fan: [1.05, 1.1, 1.15, 0.5], steam: [0.82, 0.84, 0.88, 0.16] };
   /** With fewer of them to go round, each is bigger and thicker. */
   const few = density < 0.8;
   const CHIP = { stone: [0.52, 0.45, 0.34], blade: [0.13, 0.2, 0.05], soil: [0.12, 0.085, 0.05], drop: [0.95, 1, 1.06] };
   const seen: { throttle: number; gear: number; flat: number; bend: number; worked: number }[] = [];
+  /** How much each kind of getaway throws up. A slow one turns no wheel, so there is next to nothing. */
+  const LAUNCH = { perfect: 0.8, slow: 0.16, wild: 1.3 };
+  /** Seconds in this frame, and how much of what is thrown up is drawn for the car in hand. */
+  let step = 0;
+  let share = 1;
+  const chance = (perSecond: number): boolean => Math.random() < perSecond * step * density;
+  /** As many this frame as the rate asks for, spread along the way the car has come since the last. */
+  const many = (perSecond: number, put: (back: number) => void): void => {
+    for (let q = Math.floor(perSecond * step * density * share + Math.random()); q > 0; q--) put(Math.random() * step);
+  };
+
+  /** Which way in the places of the arrows were worked out for: they lie still on the road, so only the one that comes into sight is new. */
+  let laidFor = -1;
+  let laidBy: ArrayLike<number> | null = null;
+  let laidTo = 0;
+  /** How many have been put down since the circuit was built: each has its own place in the lists, whatever the lap does. */
+  let laidIn = 0;
+  const into = new Uint8Array(AID);
+  const told = new Float32Array(AID);
+  const limits = new Float32Array(AID);
+  const aim = { seated: false, long: 2.3, half: 0.3 };
+  const [HOT, WARM, GO] = [[1.7, 0.1, 0.04], [1.3, 0.85, 0.05], [0.06, 0.9, 0.3]];
+  // In a low sun less green, or it turns to lilac; in the rain more light, or it is a dark thing on a dark road.
+  const blue = glare ? [0, 0.22, 0.85] : wet ? [0.05, 0.5, 1.5] : [0.02, 0.3, 1.15];
+  /** How much of the pale edge under each is seen: a dark one does nothing on a road as bright as a low sun makes it, nor on one black with rain. */
+  const pales = glare ? 1 : wet ? 0.6 : 0;
+  /** Puts arrow `e` (so many times four metres from the start of the lap) on the road, and works out how fast a car may be there. */
+  const point = (e: number, k: number, c: Racer, guide: boolean): void => {
+    const s = wrap(e * 2, t.n) * DS;
+    const u = fromLine(t, s);
+    const box = boxAt(TEAMS[c.entry.team].rank);
+    const out = c.pit?.phase === 'out';
+    // Within reach of the pits the arrows leave the road for them, as far as the crew; and from the crew back out.
+    const pits = guide && u > L0.off - 170 && u < L0.on && (out || u < box);
+    const lane = (ds: number): number => {
+      const [v, line] = [u + ds, sampleAt(t, t.line, s + ds)];
+      if (!pits) return line;
+      if (v < L0.off) return line + (pitSide(t) * lanePath(t, v) - line) * clamp((v - L0.off + 160) / 145, 0, 1) ** 2;
+      return c.boxing || out ? laneOffset(t, v, box) : pitSide(t) * lanePath(t, v);
+    };
+    // Each points the way the lane goes there and not the way the circuit does.
+    const long = pits ? aim.long : 2.3;
+    const [foot, tip] = [lane(0), lane(long)];
+    // Turned that way and not pushed over, or it is a broken arrow.
+    const slant = (tip - foot) / long;
+    const square = 1 / Math.sqrt(1 + slant * slant);
+    const i = Math.round(s / DS) % t.n;
+    // Drawn out where the road is a few pixels high, and from the seat, with the eye a metre off it, long ones far apart: short ones are a smear.
+    const gap = pits && aim.seated && Math.round(u / 4) % 3 ? 0 : 1;
+    for (let under = 0; under < 2; under++) {
+      const rim = under && pales ? 0.09 : 0;
+      for (let q = 0; q < 4; q++) {
+        const wide = gap * ((pits ? aim.half : 0.3) + rim) * square * (q === 1 || q === 2 ? 1 : -1);
+        const ds = gap * (q > 1 ? long + rim : -rim) - wide * slant;
+        const d = (q > 1 ? tip : foot) + wide;
+        const o = ((under ? k : AID + k) * 4 + q) * 3;
+        aidPos.array[o] = sampleAt(t, t.x, s + ds) - t.tz[i] * d;
+        aidPos.array[o + 1] = sampleAt(t, t.y, s + ds) - d * t.bank[i] + 0.03;
+        aidPos.array[o + 2] = sampleAt(t, t.z, s + ds) + t.tx[i] * d;
+      }
+    }
+    into[k] = Number(pits);
+    // What is painted on the way in is there to be read.
+    told[k] = pits ? (writtenAt(t, u) ? 0.12 : 1) : 0;
+    limits[k] = pits ? Math.min(c.profile[i], lanePace(t, u), out ? 99 : Math.sqrt(2 * 13 * Math.max(0, box - u)) + 1) : c.profile[i];
+  };
+
   const fx: Fx = {
     group,
     chip(x, y, z, kind, vx, vz) {
@@ -328,11 +411,15 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         emit(x, y, z, few ? size * 1.4 : size, [r * k, g * k, b * k, few ? a * 1.3 : a], [vx + (Math.random() - 0.5) * 0.8, 1.1 + Math.random() * 2.1, vz + (Math.random() - 0.5) * 0.8], 0, 0.42 + Math.random() * 0.3, 6);
         return;
       }
-      const lies = kind === 'launch' || kind === 'veil' || kind === 'ring';
+      const lies = kind === 'launch' || kind === 'veil' || kind === 'ring' || kind === 'streak';
       if (lies) {
-        const stray = kind === 'ring' ? 0.3 : 0.7;
+        const stray = kind === 'ring' || kind === 'streak' ? 0.3 : 0.7;
         emit(x, y, z, few ? size * 1.35 : size, [r * k, g * k, b * k, few ? a * 1.25 : a], [vx + (Math.random() - 0.5) * stray, 0, vz + (Math.random() - 0.5) * stray], 0,
-          kind === 'launch' ? 0.55 + Math.random() * 0.6 : kind === 'veil' ? 1.5 + Math.random() * 0.7 : 0.42 + Math.random() * 0.2, kind === 'ring' ? 5 : 4);
+          kind === 'launch' ? 0.55 + Math.random() * 0.6 : kind === 'streak' ? 0.22 + Math.random() * 0.2 : kind === 'veil' ? 1.5 + Math.random() * 0.7 : 0.42 + Math.random() * 0.2, kind === 'ring' ? 5 : 4);
+        return;
+      }
+      if (kind === 'boil') {
+        emit(x, y, z, few ? size * 1.3 : size, [r * k, g * k, b * k, few ? a * 1.2 : a], [vx + (Math.random() - 0.5) * 1.6, 1.1 + Math.random() * 1.3, vz + (Math.random() - 0.5) * 1.6], 0, 1.1 + Math.random() * 0.8, 3);
         return;
       }
       emit(x, y, z, size, [r * k, g * k, b * k, a], [vx + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.4, vz + (Math.random() - 0.5) * 2.4], 0,
@@ -341,6 +428,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     update(cars, player, dt, camera, aid, seated = false, there = () => true) {
       air.uniforms.wrap.value = seated ? 0 : 0.4;
       const eye = camera.position;
+      step = dt;
       floor = cars[player].y + 0.01;
       cars.forEach((c, k) => {
         shade = lightOn(c);
@@ -353,12 +441,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         const wz = sin * c.vx + cos * c.vy;
         const speed = Math.hypot(c.vx, c.vy);
         const way = speed > 3 ? Math.atan2(wz, wx) : c.a;
-        const chance = (perSecond: number): boolean => Math.random() < perSecond * dt * density;
-        /** As many this frame as the rate asks for, spread along the way the car has come since the last. */
-        const many = (perSecond: number, put: (back: number) => void): void => {
-          const n = perSecond * dt * density * (dist < 60 ? 1 : 0.5);
-          for (let q = Math.floor(n + Math.random()); q > 0; q--) put(Math.random() * dt);
-        };
+        share = dist < 60 ? 1 : 0.5;
         const mine = k === player;
         const memo = (seen[k] ??= { throttle: 0, gear: c.gear, flat: 0, bend: 0, worked: 0 });
         const loosened = (w: number): boolean => c.under[w] === 'grass' || c.under[w] === 'gravel';
@@ -427,19 +510,25 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
             const away = c.pit?.phase === 'out';
             if (c.pit) {
               if (away && w > 1 && loose > 0.2) {
-                const much = mine ? { perfect: 0.8, slow: 0.55, wild: 1.3 }[c.start] : 0.3;
+                const much = mine ? LAUNCH[c.start] : 0.3;
                 if (wet) {
                   // The same in the rain: what stood under the tyre is flung back off it in a low fan, the more the wilder it spins.
                   many(190 * loose * much, q => fx.puff(x - cos * (0.22 + Math.random() * 0.2) - wx * q, c.y + 0.1 + Math.random() * 0.12, z - sin * (0.22 + Math.random() * 0.2) - wz * q, 'fan', wx * 0.35 - cos * (2 + 3.4 * loose) - sin * s * (0.3 + Math.random() * 1.2), wz * 0.35 - sin * (2 + 3.4 * loose) + cos * s * (0.3 + Math.random() * 1.2), 0.16 + loose * 0.12));
+                  // Let go of altogether it stands up behind the car as a cloud of mist as high as the wing.
+                  if (mine && c.start === 'wild') many(40 * loose, q => fx.puff(x - cos * (0.5 + Math.random() * 0.7) - wx * q, c.y + 0.4 + Math.random() * 0.4, z - sin * (0.5 + Math.random() * 0.7) - wz * q, 'boil', -cos * 1.2 - sin * s * 0.9, -sin * 1.2 + cos * s * 0.9, 0.4 + loose * 0.3));
                   if (mine) many(70 * much, q => fx.chip(x - cos * 0.3 - wx * q, c.y + 0.14, z - sin * 0.3 - wz * q, 'drop', wx * 0.3 - cos * (2 + Math.random() * 4) - sin * s * Math.random() * 1.6, wz * 0.3 - sin * (2 + Math.random() * 4) + cos * s * Math.random() * 1.6));
                 } else {
                   const back = (): number => 0.02 + Math.random() * 0.22;
+                  const [kind, thrown] = !mine || c.start === 'wild' ? ['launch', 0.9] as const : c.start === 'slow' ? ['veil', 0.4] as const : ['streak', 4.5 + 3 * loose] as const;
                   many(150 * loose * much * clamp(speed / 5, 0.8, 2), q => {
                     const b = back();
-                    fx.puff(x - cos * b - wx * q, c.y + 0.05, z - sin * b - wz * q, 'launch', wx * 0.3 - cos * 0.9 - sin * s * 0.25, wz * 0.3 - sin * 0.9 + cos * s * 0.25, 0.2 + loose * 0.12);
+                    fx.puff(x - cos * b - wx * q, c.y + 0.05, z - sin * b - wz * q, kind, wx * 0.3 - cos * thrown - sin * s * 0.25, wz * 0.3 - sin * thrown + cos * s * 0.25, 0.2 + loose * 0.12);
                   });
-                  // And a thin veil of it is left standing in the box.
-                  if (mine) many(9 * much, q => fx.puff(x - cos * 0.5 - wx * q, c.y + 0.05, z - sin * 0.5 - wz * q, 'veil', -cos * 0.4, -sin * 0.4, 0.55));
+                  // Let go of altogether it boils up round the tyres, over the wing and out to the sides, and the box is left hazy.
+                  if (mine && c.start === 'wild') {
+                    many(52 * loose, q => fx.puff(x - cos * (0.3 + Math.random() * 0.5) - wx * q, c.y + 0.35 + Math.random() * 0.25, z - sin * (0.3 + Math.random() * 0.5) - wz * q, 'boil', -cos * 0.7 - sin * s * 1.5, -sin * 0.7 + cos * s * 1.5, 0.42 + loose * 0.3));
+                    many(11, q => fx.puff(x - cos * 0.5 - wx * q, c.y + 0.05, z - sin * 0.5 - wz * q, 'veil', -cos * 0.4, -sin * 0.4, 0.75));
+                  }
                 }
               }
             }
@@ -535,53 +624,44 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       aidMesh.material = guide ? pitMat : aidMat;
       if (aid || guide) {
         const c = cars[player];
-        const L = laneOf(t);
-        const box = boxAt(TEAMS[c.entry.team].rank);
-        // Drawn out where the road is a few pixels high.
-        const long = camera.aspect < 1 ? 3.1 : 2.3;
-        const first = Math.ceil((c.place.s + 7) / 4) * 2;
+        aim.seated = seated;
+        aim.long = seated ? 7.5 : 3;
+        aim.half = seated ? 0.62 : 0.42;
+        const how = Number(guide) + 2 * Number(c.boxing) + 4 * Number(c.pit?.phase === 'out') + 8 * Number(seated);
+        const first = Math.ceil((c.place.s + 7) / 4);
+        const round = Math.floor(t.n / 2);
+        // How far it has come since, a lap being so many of them.
+        const fresh = how === laidFor && c.profile === laidBy ? Math.min(AID, wrap(first - laidTo, round)) : AID;
+        laidFor = how;
+        laidBy = c.profile;
+        laidTo = first;
+        laidIn += fresh;
+        for (let k = AID - fresh; k < AID; k++) point(wrap(first + k, round), (laidIn + k) % AID, c, guide);
+        if (fresh) aidPos.needsUpdate = true;
         for (let k = 0; k < AID; k++) {
-          const i = wrap(first + k * 2, t.n);
-          const s = i * DS;
-          const u = fromLine(t, s);
-          // Within reach of the pits the arrows leave the road for them, as far as the crew; and from the crew back out.
-          const into = guide && u > L.off - 170 && u < L.on && (c.pit?.phase === 'out' || u < box);
-          const lane = !into ? null : u < L.off
-            ? sampleAt(t, t.line, s) + (pitSide(t) * lanePath(t, u) - sampleAt(t, t.line, s)) * clamp((u - L.off + 160) / 145, 0, 1) ** 2
-            : c.boxing || c.pit?.phase === 'out' ? laneOffset(t, u, box) : pitSide(t) * lanePath(t, u);
-          const put = (q: number, ds: number, dd: number): void => {
-            const d = lane === null ? sampleAt(t, t.line, s + ds) + dd : lane + dd;
-            aidPos.array.set([sampleAt(t, t.x, s + ds) - t.tz[i] * d, sampleAt(t, t.y, s + ds) - d * t.bank[i] + 0.03, sampleAt(t, t.z, s + ds) + t.tx[i] * d], (at * 4 + q) * 3);
-          };
-          const around = (rim: number): void => {
-            put(0, -rim, -0.3 - rim);
-            put(1, -rim, 0.3 + rim);
-            put(2, long + rim, 0.3 + rim);
-            put(3, long + rim, -0.3 - rim);
-          };
-          let at = AID + k;
-          around(0);
-          at = k;
-          around(glare ? 0.09 : 0);
+          const e = (laidIn + k) % AID;
           // What the car would be doing there if it braked from now on, against what the bend allows.
-          const away = 7 + k * 4;
-          const need = c.vx * c.vx - 2 * 21 * Math.max(0, away - 6);
-          const limit = into ? Math.min(c.profile[i], lanePace(t, u), c.pit?.phase === 'out' ? 99 : Math.sqrt(2 * 13 * Math.max(0, box - u)) + 1) : c.profile[i];
-          const over = (Math.sqrt(Math.max(0, need)) - limit) / 9;
-          const hot = clamp(over + 0.5, 0, 1);
-          const near = c.vx > limit + 2 ? 1 : 0;
-          const dim = clamp(k / 4, 0, 1) * clamp((AID - k) / 40, 0, 1) * 0.5;
-          // What is painted on the way in is there to be read.
-          const show = into && writtenAt(t, u) ? 0.12 : into || aid ? 1 : 0;
-          const rgb = into && !(hot > 0.6 && near) ? (glare ? [0, 0.1, 0.8] : [0.02, 0.3, 1.15]) : hot > 0.6 && near ? [1.7, 0.1, 0.04] : near ? [1.3, 0.85, 0.05] : [0.06, 0.9, 0.3];
-          const strength = Math.min(1, dim * show * (guide ? 1.9 : 1));
-          for (let q = 0; q < 4; q++) {
-            aidCol.array.set([...rgb, strength], ((AID + k) * 4 + q) * 4);
-            // Gone well before the blue as an arrow fades, or it is the white that is left of it.
-            aidCol.array.set([0.78, 0.78, 0.74, glare && into ? strength ** 3 : 0], (k * 4 + q) * 4);
+          const need = c.vx * c.vx - 2 * 21 * Math.max(0, k * 4 + 1);
+          const hot = clamp((Math.sqrt(Math.max(0, need)) - limits[e]) / 9 + 0.5, 0, 1);
+          const near = c.vx > limits[e] + 2;
+          const dim = clamp((k + 0.5) / 2, 0, 1) * clamp((AID - k) / 40, 0, 1) * 0.5;
+          const pits = into[e] > 0;
+          const rgb = hot > 0.6 && near ? HOT : pits ? blue : near ? WARM : GO;
+          const strength = Math.min(1, (pits ? 1 : clamp(k / 4, 0, 1)) * dim * (pits ? told[e] : aid ? 1 : 0) * (guide ? 1.9 : 1));
+          // Gone well before the blue as an arrow fades, or it is the white that is left of it.
+          const pale = pits ? pales * strength ** 3 : 0;
+          const [over, under] = [(AID + e) * 16, e * 16];
+          for (let q = 0; q < 16; q += 4) {
+            aidCol.array[over + q] = rgb[0];
+            aidCol.array[over + q + 1] = rgb[1];
+            aidCol.array[over + q + 2] = rgb[2];
+            aidCol.array[over + q + 3] = strength;
+            aidCol.array[under + q] = aidCol.array[under + q + 1] = 0.78;
+            aidCol.array[under + q + 2] = 0.74;
+            aidCol.array[under + q + 3] = pale;
           }
         }
-        aidPos.needsUpdate = aidCol.needsUpdate = true;
+        aidCol.needsUpdate = true;
       }
       if (rain) {
         const at = cars[player].place.s;

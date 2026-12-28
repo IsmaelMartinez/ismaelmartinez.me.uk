@@ -479,7 +479,7 @@ pack(worn, ''); pack(smart, 'Shirt')
 crown = heads.Heads(neck, TALL / np.ptp(heads.shaped(heads.base()[0], {'macrodetails/caucasian-male-young': 1})[used, 1])); H = crown.build(); n = heads.CELL
 enc = lambda c: np.where(c < 0.0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - 0.055)
 to(enc(np.vstack([np.hstack(crown.cells[r * heads.ACROSS:(r + 1) * heads.ACROSS]) for r in range(heads.DOWN)]))).resize((320 * heads.ACROSS, 320 * heads.DOWN), Image.LANCZOS).save(os.path.join(OUT, 'faces.webp'), quality=86, method=6)
-to(crown.mask).save(os.path.join(OUT, 'head.webp'), quality=90, method=6); to(crown.relief).save(os.path.join(OUT, 'head-n.webp'), quality=90, method=6)
+to(crown.mask).save(os.path.join(OUT, 'head.webp'), quality=90, method=6); to(crown.relief).save(os.path.join(OUT, 'head-n.webp'), quality=80, method=6)
 data['midHead'] = fewer(H['index'], np.ascontiguousarray(H['pos'].mean(0)), np.ascontiguousarray(H['nor'].mean(0)), H['code'], 0.4)
 data |= {'positionHead': np.round((H['pos'] - neck) * 50000).astype(np.int16), 'normalHead': np.round(H['nor'] * 127).astype(np.int8), 'tuftHead': np.round(np.clip(H['tuft'], 0, 0.05) * 5000).astype(np.uint8), 'uvHead': np.round(np.clip(H['uv'], 0, 1) * 65535).astype(np.uint16),
          'codeHead': H['code'].astype(np.uint8), 'holdHead': np.round(np.stack([H['under'], H['fluff']], -1) * 255).astype(np.uint8), 'indexHead': H['index'].astype(np.uint16)}
@@ -493,8 +493,8 @@ bpy.ops.object.select_all(action='DESELECT')
 for o in (far, lump(10, [0], 170), lump(11, [2, 3], 60), lump(12, [4, 5], 72)): o.select_set(True)
 bpy.context.view_layer.objects.active = far; bpy.ops.object.join(); pack(far, 'Far')
 head = {'bones': {b: [[round(float(c), 4) for c in q] for q in ends[b]] for b in BONES}, 'neck': [round(float(c), 5) for c in neck], 'eyes': [round(float(c), 4) for c in crown.eyes[0]], 'lips': round(crown.lips, 4), 'middle': [round(float(c), 4) for c in crown.middle],
-        'hem': round(float(ends['upper.L'][0][0] + HEM * (ends['upper.L'][1][0] - ends['upper.L'][0][0])), 4), 'wrist': round(float(ends['fore.L'][1][0]), 4), 'tuck': round(float(TUCK), 4), 'fingers': FINGERS,
-        'faces': [{'skin': [round(float(c), 4) for c in tone], 'woman': bool(f.get('woman')), 'gone': f.get('recede', 0), 'dark': f['iris'] == 'dark'} for f, tone in zip(heads.FACES, crown.tone)], 'sections': []}; blob = b''
+        'hem': round(float(ends['upper.L'][0][0] + HEM * (ends['upper.L'][1][0] - ends['upper.L'][0][0])), 4), 'wrist': round(float(ends['fore.L'][1][0]), 4), 'tuck': round(float(TUCK), 4), 'fingers': FINGERS, 'tie': [round(float(c), 4) for c in crown.tie],
+        'faces': [{'skin': [round(float(c), 4) for c in tone], 'woman': bool(f.get('woman')), 'gone': f.get('recede', 0), 'tail': bool(f.get('pony'))} for f, tone in zip(heads.FACES, crown.tone)], 'sections': []}; blob = b''
 for k_, v in data.items():
     b = v.tobytes(); b += b'\0' * (-len(b) % 4); head['sections'].append([k_, v.dtype.str[1:], int(v.size), len(blob)]); blob += b
 t = json.dumps(head, separators=(',', ':')).encode(); t += b' ' * (-(len(t) + 4) % 4)

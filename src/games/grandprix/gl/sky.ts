@@ -94,7 +94,8 @@ export function createSky(renderer: THREE.WebGLRenderer, def: CircuitDef, map: T
   const material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag(false), uniforms, side: THREE.BackSide, depthWrite: false, fog: false });
   const dome = new THREE.Mesh(geometry, material);
   dome.frustumCulled = false;
-  dome.renderOrder = -10;
+  // After everything solid: it is as far off as can be, so only what is left of it is worked out, and that is a fifth of the picture.
+  dome.renderOrder = 3;
 
   const envScene = new THREE.Scene();
   const envMaterial = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: frag(true), uniforms, side: THREE.BackSide, depthWrite: false });

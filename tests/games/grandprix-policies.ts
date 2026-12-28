@@ -120,6 +120,8 @@ export interface Hands {
   /** The share of a full turn from which they hold the key down rather than tap it. */
   hold: number;
   seed: number;
+  /** Knows the way to the pits when called in, and brakes for its bends as late as for any other. */
+  pits?: boolean;
 }
 
 /**
@@ -127,7 +129,7 @@ export interface Hands {
  * presses of a finger's length, pointing the nose at where they want to go and guessing where the car has got to meanwhile.
  * They never lift for a slide. A car that swings past where it was pointed has them chasing it from verge to verge.
  */
-export function keyboardDriver({ lag, tap, pace, hold, seed }: Hands): (s: Session) => DriveInput {
+export function keyboardDriver({ lag, tap, pace, hold, seed, pits }: Hands): (s: Session) => DriveInput {
   const STEP = 1 / 120;
   const rng = seededRng(seed * 7919 + 13);
   const seen: { x: number; z: number; a: number; course: number; v: number; r: number; i: number }[] = [];
@@ -144,7 +146,11 @@ export function keyboardDriver({ lag, tap, pace, hold, seed }: Hands): (s: Sessi
     const course = o.course + (o.r * lag) / 2;
     const nose = o.a + o.r * lag * 0.8;
     const at = wrap(o.i + Math.round((o.v * lag) / DS) + Math.round(clamp(o.v * 0.62, 9, 60) / DS), t.n);
-    const d = clamp(t.line[at] + aim, -t.half + 1.2, t.half - 1.2);
+    const L = laneOf(t);
+    const u = fromLine(t, c.place.s);
+    const coming = Boolean(pits && (c.pit || (c.boxing && !nextLap(s) && u > L.off - 260 && u < 0)));
+    let d = clamp(t.line[at] + aim, -t.half + 1.2, t.half - 1.2);
+    if (coming && (c.pit || u > L.off - Math.min(40, c.vx * 0.8))) d = pitSide(t) * (lanePath(t, clamp(u + o.v * lag + clamp(o.v * 0.62, 9, 60), L.off, L.on)) + aim * 0.5);
     const dx = t.x[at] - t.tz[at] * d - o.x - Math.cos(course) * o.v * lag;
     const dz = t.z[at] + t.tx[at] * d - o.z - Math.sin(course) * o.v * lag;
     const want = (2 * Math.sin(Math.atan2(dz, dx) - nose)) / Math.hypot(dx, dz) / Math.min(1 / 7.5, lateralGrip(c.spec, o.v) / Math.max(1, o.v * o.v));
@@ -157,12 +163,12 @@ export function keyboardDriver({ lag, tap, pace, hold, seed }: Hands): (s: Sessi
       if (next !== key) [key, since] = [next, 0];
     }
     if (footed >= 0.1) {
-      const dare = (i: number): number => c.profile[i] * (1 - (1 - pace) * clamp((84 - c.profile[i]) / 14, 0, 1));
+      const dare = (i: number, far = 0): number => coming && u + far >= L.off ? (u + far > L.lane ? 90 : lanePace(t, u + far) * 0.95) : c.profile[i] * (1 - (1 - pace) * clamp((84 - c.profile[i]) / 14, 0, 1));
       // The feet are as late as the hands, and guess the same way at where the car has got to.
       const here = o.i + Math.round((o.v * lag) / DS);
       let need = 0;
       for (let q = 2; q < 90; q += 2) {
-        const v = dare(wrap(here + q, t.n));
+        const v = dare(wrap(here + q, t.n), q * DS);
         if (o.v > v) need = Math.max(need, (o.v * o.v - v * v) / (2 * q * DS) / (lateralGrip(c.spec, o.v) * 0.92));
       }
       const foot = need > (brake ? 0.35 : 0.68) ? 1 : 0;

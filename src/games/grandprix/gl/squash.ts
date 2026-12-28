@@ -6,6 +6,7 @@
  * phones ASTC. Whatever goes wrong, the texture is left as it was.
  */
 import * as THREE from 'three';
+import { closed, drained } from './slim';
 
 /** The one switch. */
 const ON = true;
@@ -291,6 +292,8 @@ export function squash<T extends THREE.Texture>(t: T, holds: 'colour' | 'cover' 
   t.dispose();
   t.image = { width, height };
   if (image instanceof HTMLCanvasElement) image.width = image.height = 0;
+  else if (image instanceof ImageData) drained(image.data);
+  else closed(image);
   // What makes a texture a packed one to the renderer.
   Object.assign(t, { isCompressedTexture: true, format, flipY: false, generateMipmaps: false, mipmaps: packed.map((data, k) => ({ data, width: sizes[k][0], height: sizes[k][1] })) });
   t.needsUpdate = true;

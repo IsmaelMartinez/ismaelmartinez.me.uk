@@ -264,8 +264,10 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         s.far = 260;
         // Three centimetres: with more, light leaks round anything as thin as a windscreen.
         light.shadow.bias = -0.00012;
-        light.shadow.normalBias = 0.03;
-        light.shadow.radius = 2;
+        // As much more as a coarser map's own squares are larger, or a wall the sun only grazes throws its shadow on itself, in a weave.
+        light.shadow.normalBias = 0.03 * Math.max(1, 3072 / q.shadow);
+        // The places it is asked at are turned from pixel to pixel, which is a weave where they lie far apart: over the coarse map's large squares, closer.
+        light.shadow.radius = q.shadow < 2048 ? 1 : 2;
         light.shadow.map = shadowTarget(renderer, light);
         scene.add(sky.dome, stage.world.scene, stage.fleet.group, stage.fx.group, light, light.target);
         staff(t, entries, player);

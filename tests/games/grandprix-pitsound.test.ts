@@ -3,7 +3,7 @@ import * as change from '../../src/games/grandprix/change';
 import * as damage from '../../src/games/grandprix/damage';
 import { jobs, newCondition, stopTime, WHEELS, type Condition, type Part } from '../../src/games/grandprix/damage';
 import { PIT_LIMIT } from '../../src/games/grandprix/pits';
-import { bake, bakeAll, createFollower, createPitSound, cues, spell, due, goneOf, levelOf, limited, NOISES, RECORDINGS, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
+import { bake, bakeAll, createFollower, createPitSound, cues, spell, due, goneOf, levelOf, limited, NOISES, played, RECORDINGS, roomAt, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
 import { createRaceSound, goOf } from '../../src/games/grandprix/sound';
 import type { GameAudio } from '../../src/games/engine/audio';
 import type { PitStop, Session } from '../../src/games/grandprix/race';
@@ -264,7 +264,12 @@ function watch(c: Condition, side: 1 | -1, luck: number): [string, number, numbe
     const w = side > 0 ? k : k ^ 1;
     runs(`gun ${part}`, s => Math.hypot(s.wheels[w].gun.at[0] - HUBS[w][0], Math.abs(s.wheels[w].gun.at[2] - HUBS[w][2]) - (w > 1 ? 0.46 : 0.425)) < 0.03);
     runs(`hub ${part}`, s => !s.wheels[w].off);
-    rests(`thud ${part}`, s => s.wheels[w].old?.at[1]);
+    // One that is stood in the lane hops when it meets the ground.
+    const lies = film[film.length - 1].wheels[w].old?.at[1];
+    if (lies !== undefined && lies > 0.3) {
+      const met = film.findIndex(s => s.wheels[w].old && Math.abs(s.wheels[w].old!.at[1] - lies) < 0.006) * step;
+      out.push([`thud ${part}`, met, met]);
+    } else rests(`thud ${part}`, s => s.wheels[w].old?.at[1]);
   });
   for (const [k, end] of ['front', 'rear'].entries()) {
     runs(`jack ${end}`, s => s.lift[k] > 0.03);
@@ -656,6 +661,32 @@ describe('the desk they share with the engine', () => {
     for (const p of r.pans()) expect([...p.to]).toEqual([r.gate()]);
   });
 
+  it.each([0, 2])('makes room for the crew over the radio when they are heard, and only then, with a driver who waits %f s after the board', waits => {
+    const r = race();
+    const pit = r.me.pit = { ...pitOf(WORK.tyres, 0, 0), left: 0.3 };
+    const long = bake('radio').length;
+    let [said, full] = [-1, 0];
+    const heard: number[] = [];
+    for (let n = 0; n < 300; n++) {
+      if (pit.phase === 'stop' && (pit.left -= 1 / 60) <= 0) Object.assign(pit, { phase: 'out', gone: 0 });
+      else if (pit.phase === 'out') pit.gone! += 1 / 60;
+      if ((pit.gone ?? 0) > waits) r.me.x += 0.1;
+      r.tick();
+      const engine = [...r.nodes].find(g => g.kind === 'gain' && [...g.to].includes(r.pans()[0]))!.gain as Param;
+      const now = (pit.gone ?? 0);
+      if (said < 0 && r.made.some(q => q.length === long)) said = now;
+      if (said >= 0 && now > said + 0.03 && now < said + 0.38) heard.push(engine.value / goOf(pit, 0).gain);
+      else if (now > 2.6 && (said < 0 || now > said + 0.5)) full ||= engine.value;
+      // Nowhere else is anything taken off it, with the words still to come least of all.
+      if (now > 0.9 && said < 0) expect(engine.value / goOf(pit, 0).gain).toBeCloseTo(0.3 * 1.45, 3);
+    }
+    // As the board goes and a second later, or as much later as the car is.
+    expect(said).toBeCloseTo(waits ? waits + 0.37 : 0.95, 1);
+    expect(full).toBeGreaterThan(0);
+    expect(heard.length).toBeGreaterThan(15);
+    for (const v of heard) expect(v / full).toBeCloseTo(0.7, 3);
+  });
+
   it('starts nothing of the crew while it is hushed, and goes on from there', () => {
     const r = race();
     r.tick();
@@ -675,4 +706,87 @@ describe('the desk they share with the engine', () => {
     r.sound.hush(false);
     expect(run(60)).toBeGreaterThan(5);
   });
+});
+
+describe.each([0, 1, 2, 3])('the count to the go, whichever corner is the quick one (%i)', luck => {
+  it.each(Object.entries(WORK))('is four calls, evenly, each higher than the last, and then nothing until the board: %s', (_, c) => {
+    for (const [side, mood] of [[1, 'good'], [-1, 'good'], [1, 'perfect'], [-1, 'poor']] as const) {
+      const list = cues(stopOf(c, 0, mood, side, luck));
+      const T = stopTime(jobs(c));
+      const calls = list.filter(q => q.noise === 'clear');
+      expect(calls).toHaveLength(4);
+      calls.forEach((q, k) => {
+        expect(q.at).toBeCloseTo(T - 0.28 * (4 - k), 5);
+        if (k) expect(q.rate).toBeGreaterThan(calls[k - 1].rate * 1.08);
+        // Kept as it was written, whatever is done to the other recordings.
+        for (const seed of [1, 7, 99]) expect(played(q, seed)).toEqual({ rate: q.rate, level: q.level, late: 0 });
+      });
+      expect(new Set(calls.map(q => q.pan)).size).toBe(4);
+      expect(list.filter(q => q.noise === 'board').map(q => q.at)).toEqual([T]);
+      expect(list.filter(q => q.at > calls[3].at && q.at < T).map(q => q.noise)).toEqual([]);
+      // Each comes from whoever puts an arm up at that moment, and all four are up together at the end of it.
+      const plan = planOf(c, side < 0);
+      const high = (w: number, e: number): boolean => {
+        const m = scene!({ e, T, plan, luck, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e }) as unknown as { asks: { left: P | null; right: P | null }[] };
+        return [m.asks[w * 3].left, m.asks[w * 3].right].some(h => h !== null && h[1] > 1.75);
+      };
+      for (const q of calls) {
+        const k = (q.pan > 0 ? 1 : 0) + (Math.abs(q.pan) > 0.6 ? 2 : 0);
+        const w = side > 0 ? k : k ^ 1;
+        expect(high(w, q.at - 0.1), `${w} at ${q.at.toFixed(2)}`).toBe(false);
+        expect(high(w, q.at + 0.12), `${w} at ${q.at.toFixed(2)}`).toBe(true);
+        expect(high(w, T - 0.01)).toBe(true);
+      }
+    }
+  });
+});
+
+it('has a nut that takes the gun twice about one stop in five, at the front, seen and heard alike and at no cost', () => {
+  const c = car({});
+  const [T, plan] = [stopTime(jobs(c)), damage.planOf(c)];
+  const offs = Array.from({ length: 700 }, (_, k) => k / 1000 - 0.35);
+  const snags = offs.filter(off => change.snagOf(off, plan) >= 0);
+  expect(snags.length / offs.length).toBeGreaterThan(0.12);
+  expect(snags.length / offs.length).toBeLessThan(0.25);
+  for (const luck of [0, 1, 2, 3]) expect(snags.some(off => change.luckOf(off) === luck)).toBe(true);
+  // With anything broken there is enough to look at.
+  for (const other of [WORK.nose, WORK.engine, WORK.corners]) expect(snags.some(off => change.snagOf(off, damage.planOf(other)) >= 0)).toBe(false);
+  for (const luck of [0, 1, 2, 3]) {
+    const off = snags.find(q => change.luckOf(q) === luck)!;
+    const w = change.snagOf(off, plan);
+    expect(w).toBeLessThan(2);
+    const nut = change.HUBS[w];
+    // How far off the nut the gun is: on it twice, and gone for good before that end of the car comes down.
+    const gun = (e: number, snag: number): number => {
+      const s = scene!({ e, T, plan, luck, snag, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e }) as unknown as Seen;
+      return Math.hypot(s.wheels[w].gun.at[0] - nut[0], Math.abs(s.wheels[w].gun.at[2] - nut[2]) - 0.425);
+    };
+    const visits = (snag: number): number => {
+      let n = 0;
+      for (let e = 1.9; e < 3.3; e += 0.01) if (gun(e, snag) < 0.025 && gun(e - 0.01, snag) >= 0.025) n++;
+      return n;
+    };
+    expect(visits(-1)).toBe(1);
+    expect(visits(w)).toBe(2);
+    expect(gun(change.lands(plan, T)[0], w)).toBeGreaterThan(0.025);
+    const heard = (snag: number): number[] => cues({ ...stopOf(c, 0, 'good', 1, luck), snag }).filter(q => q.noise === 'tighten').map(q => q.at);
+    expect(heard(w)).toHaveLength(5);
+    expect(Math.max(...heard(w))).toBeLessThan(T - 1.3);
+    expect(heard(-1)).toHaveLength(4);
+  }
+});
+
+it('makes room in the engine for each call and for the car coming down, and for nothing else at the end of it', () => {
+  const c = car({});
+  const T = stopTime(jobs(c));
+  const p: PitStop = { phase: 'stop', left: T, total: T, jobs: jobs(c), off: 0, late: 0, held: false };
+  const at = (e: number): number => roomAt(Object.assign(p, { left: T - e }), c, 1);
+  for (const q of cues(stopOf(c)).filter(q => q.noise === 'clear' || q.noise === 'drop')) expect(at(q.at + 0.05), `${q.noise} at ${q.at.toFixed(2)}`).toBeLessThan(0.75);
+  expect(at(T - 0.05)).toBe(1);
+  // Held up for somebody in the lane, with the clock standing in the middle of the last call.
+  expect(at(T - 0.25)).toBeLessThan(0.75);
+  p.held = true;
+  expect(at(T - 0.25)).toBe(1);
+  p.held = false;
+  expect(at(2)).toBe(1);
 });

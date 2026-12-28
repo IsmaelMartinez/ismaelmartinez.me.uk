@@ -3,7 +3,7 @@
  * once: near the middle is quickest, and a lap to either side costs next to nothing. The laps the player is told about, the
  * rivals' plans and whether another stop is worth making all come from the same few numbers. Pure and DOM-free.
  */
-import { tyreGrip } from './damage';
+import { SOFT, tyreGrip } from './damage';
 import { clocked } from './pace';
 import type { Session } from './race';
 import type { TeamId } from './teams';
@@ -15,10 +15,11 @@ import type { TeamId } from './teams';
 export const lifeOf = (laps: number): number => Math.max(1.5, 1.14 * laps - 1);
 
 /** What `n` laps cost on a set with `left` in it, in laps of time: a tenth of the grip is a twentieth of the lap, and a third of it a quarter. */
-function lost(left: number, n: number, life: number): number {
+function lost(left: number, n: number, life: number, soft = false): number {
+  const [lasts, more] = soft ? [life * SOFT.life, SOFT.grip] : [life, 1];
   let sum = 0;
   for (let at = 0.05; at < n; at += 0.1) {
-    const gone = 1 - tyreGrip(left - at / life);
+    const gone = 1 - tyreGrip(left - at / lasts) * more;
     sum += (0.5 * gone + 0.64 * gone * gone) / 10;
   }
   return sum;
@@ -29,7 +30,13 @@ const STOP = 0.18;
 export const STOP_LOSS = 900;
 
 /** Whether new tyres win back what fetching them costs, at the end of a lap with `togo` more to run in a race of `laps`. */
-export const stopPays = (left: number, togo: number, laps: number): boolean => lost(left, togo, lifeOf(laps)) - lost(1, togo, lifeOf(laps)) > STOP;
+export const stopPays = (left: number, togo: number, laps: number, soft = false): boolean => lost(left, togo, lifeOf(laps), soft) - lost(1, togo, lifeOf(laps)) > STOP;
+
+/**
+ * Whether the softer set is the quicker one to the flag for a stop at the end of that lap. Stop early and it is ruinous, stop late and
+ * it wins: that is what makes the lap of the stop a choice between a clear road now and an attack at the end.
+ */
+export const softPays = (laps: number, lap: number): boolean => laps > lap && lost(1, laps - lap, lifeOf(laps), true) < lost(1, laps - lap, lifeOf(laps)) + 0.004;
 
 /** The first and the last lap at whose end a stop costs no more than a second or two against the best of them, or null when none pays. */
 export function pitWindow(laps: number): [number, number] | null {
@@ -71,7 +78,7 @@ export function pitPlans(teams: TeamId[], laps: number, rng: () => number): numb
 
 /** What the pit wall has to say: the name of the words for it, about whom, and how it looks. */
 export interface Word {
-  say: 'stopEarly' | 'undercut' | 'stopOrNext' | 'goodLap' | 'stopNow' | 'tyresGoing' | 'tyresDone' | 'foePits' | 'foeCover' | 'foeAnswers' | 'cameOut' | 'stopsWon' | 'stopsLost';
+  say: 'stopEarly' | 'undercut' | 'stopOrNext' | 'goodLap' | 'stopNow' | 'softNow' | 'tyresGoing' | 'tyresDone' | 'foePits' | 'foeCover' | 'foeAnswers' | 'cameOut' | 'stopsWon' | 'stopsLost';
   car: number;
   tone: '' | 'good' | 'bad';
   /** It is something for the player to do. */
@@ -183,9 +190,9 @@ export function pitRadio(laps: number): (s: Session, rival: string | null) => Wo
     else if (!stops && open && !offered && held && train > TRAIN * whole && n >= open[0] && n < open[1]) {
       offered = true;
       word = say('undercut', 'good', next);
-    } else if (!stops && open && n === open[1]) word = say('stopNow', 'good');
+    } else if (!stops && open && n === open[1]) word = say(!s.track.def.wet && softPays(laps, n) ? 'softNow' : 'stopNow', 'good');
     else if (!stops && open && n === open[0]) word = say(n === 1 ? (me.position > 3 || held ? 'stopOrNext' : 'stopEarly') : open[1] - n > 1 ? 'goodLap' : 'stopOrNext', '');
-    else if (nags < 2 && me.health.tyres < 0.4 && stopPays(me.health.tyres, laps - n, laps)) {
+    else if (nags < 2 && me.health.tyres < 0.4 && stopPays(me.health.tyres, laps - n, laps, me.health.soft)) {
       nags++;
       word = say('tyresGoing', 'bad');
     }

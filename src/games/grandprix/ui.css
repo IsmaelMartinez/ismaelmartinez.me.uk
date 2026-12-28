@@ -174,6 +174,9 @@
 /* A tyre, for whoever has been in for a set. */
 .gp-hud .done > :nth-child(2)::after { content: ''; display: inline-block; width: .3em; height: .3em; margin-left: .4em; border: .16em solid currentColor; border-radius: 50%; vertical-align: .08em; opacity: .85; }
 .gp-mode { font-size: 1.7em; font-weight: 900; font-style: italic; line-height: 1; text-shadow: 0 0 2px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .55); }
+/* On the softer set: the tyre is filled in, by shape as well as by colour. */
+.gp-hud .soft > :nth-child(2)::after { border-color: #ff5a4a; background: #fff; }
+.gp-fit.soft span:first-child { color: #ff9a8c; }
 .gp-tower, .gp-strip { background: var(--glass); }
 .gp-strip { display: none; }
 .gp-tower p, .gp-strip p { margin: 0; display: grid; grid-template-columns: 1.7em 1fr auto; gap: .3em; padding: .12em .55em .12em 0; line-height: 1.25; }
@@ -226,7 +229,7 @@
 .gp-marks, .gp-visit p { margin: 0; display: flex; gap: .3em; justify-content: center; } .gp-marks span, .gp-visit p span { padding: .02em .5em .06em .35em; font-weight: 700; white-space: nowrap; background: rgb(245 242 233 / .16); } .gp-marks i, .gp-visit i { font-style: normal; margin-right: .25em; }
 .gp-marks span.good, .gp-visit span.good { background: #62e48a; color: var(--ink); } .gp-marks span.bad, .gp-visit span.bad { background: var(--red); color: #fff; } .gp-marks span, .gp-visit p span { position: relative; } .gp-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .gp-race.near { animation: gp-near .3s ease-in-out 4 alternate; } @keyframes gp-near { to { filter: brightness(1.6); } }
-.gp-rear .gp-race { top: calc(14px + 30vw / 4.2 + 10px); } .gp-hud:has(:is(.gp-race, .gp-visit):not([hidden])) .gp-say { top: 34%; }
+.gp-rear .gp-race { top: calc(14px + 30vw / 4.2 + 10px); } .gp-hud:has(:is(.gp-race, .gp-visit):not([hidden])) .gp-say { top: 34%; } .gp-rear .gp-hud:has(.gp-visit:not([hidden])) .gp-say { top: max(34%, calc(14px + 30vw / 4.2 + 10px + 4.6em)); }
 /* The one moment that matters: the whole card says so. */
 .gp-box.now { background: var(--hot); color: var(--ink); } .gp-box.now .band { box-shadow: 0 0 0 3px var(--ink); } .gp-box.now .marks .best { background: var(--hot); outline: 3px solid var(--ink); }
 .gp-box .jobs em { font-style: normal; }
@@ -247,6 +250,7 @@
 .gp-dash { right: clamp(10px, 2vmin, 24px); bottom: clamp(10px, 2vmin, 24px); width: 15em; text-align: right; }
 .gp-dash .speed { display: flex; justify-content: end; align-items: end; gap: .45em; text-shadow: 0 0 2px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .55); }
 .gp-dash .speed b { font-size: 3.7em; font-weight: 900; font-style: italic; line-height: .8; }
+.gp-dash .lim { font-style: normal; font-size: .95em; font-weight: 800; line-height: 1; padding: .2em .4em; background: #4fb2ff; color: var(--ink); text-shadow: none; } .gp-dash .lim[hidden] { display: none; }
 .gp-dash .gear { font-size: 2.3em; font-weight: 900; line-height: 1; min-width: 1.25em; text-align: center; background: var(--paper); color: var(--ink); transform: skewX(-8deg); text-shadow: none; }
 .gp-dash .revs { display: flex; gap: 3px; margin-top: .5em; height: .85em; transform: skewX(-20deg); }
 .gp-dash .revs i { flex: 1; background: rgb(245 242 233 / .2); }
@@ -420,7 +424,10 @@
 /* A low window without thumbs: the standings have the left edge to the bottom, so the map and the car go where they do under thumbs. */
 @media (max-height: 520px) {
   .gp:not(.gp-touching) .gp-mini { bottom: auto; left: calc(clamp(10px, 2vmin, 24px) + 12em); top: clamp(10px, 2vmin, 24px); width: 5.2em; height: 5.2em; }
-  .gp:not(.gp-touching) .gp-fit { left: calc(clamp(10px, 2vmin, 24px) + 12em); bottom: auto; top: calc(clamp(10px, 2vmin, 24px) + 6em); }
+  .gp:not(.gp-touching) .gp-say { width: calc(100% - 37em); } .gp:not(.gp-touching) .gp-say p:not(.big) { font-size: 1.4em; } .gp:not(.gp-touching) .gp-race { font-size: 1.3em; }
+  /* Under the map and no wider than it, or it lies over what is said in the middle. */
+  .gp:not(.gp-touching) .gp-fit { left: calc(clamp(10px, 2vmin, 24px) + 12em); bottom: auto; top: calc(clamp(10px, 2vmin, 24px) + 5.6em); width: 5.2em; box-sizing: border-box; padding: .3em .35em; gap: .1em; flex-direction: column; align-items: center; text-align: center; }
+  .gp:not(.gp-touching) .gp-fit svg { width: 1.6em; height: 3.2em; } .gp:not(.gp-touching) .gp-fit .wear { width: 4em; margin: .1em 0; } .gp:not(.gp-touching) .gp-fit span:first-child { display: none; } .gp:not(.gp-touching) .gp-fit p { font-size: .9em; line-height: 1.05; }
 }
 @media (max-height: 385px) { .gp-boostb, .gp-pitb { bottom: calc(22px + var(--b) * 1.45 + 16px); } }
 /* The smallest phones on their side: the same columns with less in them. */

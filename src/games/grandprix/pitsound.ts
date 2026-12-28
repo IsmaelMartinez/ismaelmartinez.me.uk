@@ -9,15 +9,15 @@
  * `tests/games/grandprix-pitsound.test.ts`.
  */
 import { clamp, seededRng } from '../engine/math';
-import { BOX, luckOf, MANNERS, moodOf, shoved, wingTimes, workClock, type Mood, type Plan } from './change';
-import { stopTime, WHEELS, type Condition, type Job, type Part } from './damage';
+import { BEAT, BOX, countOf, luckOf, MANNERS, moodOf, shoved, snagOf, wingTimes, workClock, type Mood, type Plan } from './change';
+import { planOf, stopTime, WHEELS, type Condition, type Job, type Part } from './damage';
 import { PIT_LIMIT, pitSide } from './pits';
 import type { PitStop, Session } from './race';
 
 export type Noise =
   | 'loosen' | 'tighten' | 'jack' | 'drop' | 'thud' | 'hub' | 'click' | 'free' | 'seat' | 'slap' | 'set' | 'ratchet' | 'latch' | 'step' | 'board' | 'clap' | 'shout' | 'horn'
   | 'scrape' | 'heave' | 'hose' | 'scuff' | 'creak' | 'call' | 'gust' | 'splat'
-  | 'here' | 'knock' | 'gogo' | 'radio' | 'thump';
+  | 'here' | 'clear' | 'knock' | 'gogo' | 'radio' | 'thump';
 
 export interface Cue {
   noise: Noise;
@@ -46,6 +46,8 @@ export interface Stop {
   mood: Mood;
   /** Which of `MANNERS` the corners have this time. */
   luck?: number;
+  /** The corner, by the crew's own count, whose new nut takes the gun twice (`snagOf`). */
+  snag?: number;
   /** Seconds after it stood still that it began to be pushed to its marks, and that it was there; left out where it was not. */
   push?: readonly [number, number];
   /** There is water under all of it. */
@@ -65,9 +67,9 @@ export const BEATS = {
   /** The gun at work on the old nut, and on the new one. Each corner has its own time (`MANNERS`). */
   loosen: 0.5, tighten: 2.28,
   /** The old wheel over the end of its hub, the line falling away with the gun, the weight of the wheel, and it being turned about on the ground. */
-  scrape: 1.12, hose: 1.27, heave: 1.36, scuff: 1.62,
+  scrape: 1.12, hose: 1.27, heave: 1.2, scuff: 1.62,
   /** The old wheel on the ground, stood in the lane or laid by the garage, and the new one home on its hub. */
-  thud: [1.96, 2.42], hub: 2.05,
+  thud: [1.75, 2.42], hub: 2.05,
   /** From when until when something behind a wheel is mended, if it is. */
   mend: 1.4, roll: 1.62,
   /** A front wing that has to come off first keeps the jack out for longer, and its end is down again before the new one comes: later by however long its wheels are mended. */
@@ -86,15 +88,17 @@ const TYRES = 4.4;
 /** One gun is heard before the others, and which one is another matter each time: how loud each of the four is, by how far it is from that one. */
 const LEAD = [1, 0.64, 0.46, 0.36];
 /** As many recordings of these as there are, so that no two stops are the same one. */
-const TAKES: Partial<Record<Noise, number>> = { loosen: 3, tighten: 3, clap: 3, shout: 2, drop: 2 };
+const TAKES: Partial<Record<Noise, number>> = { loosen: 3, tighten: 3, clap: 3, shout: 2, drop: 2, clear: 2 };
 /** What has a slap of water under it in the rain, and how much. */
 const SPLASHES: Partial<Record<Noise, number>> = { thud: 1, drop: 1.25, step: 0.45, slap: 0.5, loosen: 0.55, tighten: 0.6, scuff: 0.6 };
+/** What each call of the count is against the first: a chord, going up, that the board is waited for on. */
+export const STEPS = [1, 1.125, 1.26, 1.5] as const;
 /** Claps wait until the car is out of its own noise. */
 export const CLAPS = 0.7;
 /** Seconds after a perfect stop has gone that they are heard over the radio, and for how long the engine makes room for it. */
-export const RADIO = [0.95, 0.42] as const;
+const RADIO = [0.95, 0.42] as const;
 
-function listOf({ jobs, gone, late, side, mood, luck = 0, push, wet }: Stop): Cue[] {
+function listOf({ jobs, gone, late, side, mood, luck = 0, snag = -1, push, wet }: Stop): Cue[] {
   const list: Cue[] = [];
   const add = (noise: Noise, at: number, pan = 0, rate = 1, level = 1): void => {
     const cue: Cue = { noise, at, pan, rate, level };
@@ -167,6 +171,8 @@ function listOf({ jobs, gone, late, side, mood, luck = 0, push, wet }: Stop): Cu
     if (mending[k]) add('scuff', on + BEATS.roll, pan, 0.84 + 0.6 * (pitch - 0.9), near);
     add('hub', on + BEATS.hub, pan, pitch, near);
     add('tighten', on + BEATS.tighten, pan, pitch, gun);
+    // Not home yet, and once more.
+    if (snag === w) add('tighten', on + BEATS.tighten + 0.3, pan, pitch * 0.93, 1);
   });
 
   (['frontWing', 'rearWing'] as const).forEach((part, k) => {
@@ -213,11 +219,16 @@ function listOf({ jobs, gone, late, side, mood, luck = 0, push, wet }: Stop): Cu
     if (bare) for (const at of BEATS.pat) for (const s of [1, -1]) add('slap', on + at + 0.02 * s, 0.2 * s, 1.12, 0.8);
   }
 
+  // The count: each corner calls as its arm goes up, a step higher every time, and the board is the last of it.
+  WHEELS.forEach((_, k) => {
+    const n = countOf(luck)[side > 0 ? k : k ^ 1];
+    add('clear', T - BEAT * n, (k % 2 ? 1 : -1) * (k > 1 ? 0.75 : 0.5), STEPS[4 - n], 0.88 + 0.04 * (4 - n));
+  });
   add('board', T, -0.2 * side);
   // What they think of it, once the engine has had its say.
   if (mood === 'perfect') {
-    // They know before the driver does, and again once it is out of their hands.
-    add('shout', T - 0.18, 0.4 * side, 1, 0.8);
+    // All of them at once as the board goes, and again once it is out of their hands.
+    add('shout', T + 0.03, 0.4 * side, 1, 0.8);
     add('gogo', T + 0.34, -0.3 * side, 1.06, 0.8);
     add('radio', T + RADIO[0]);
     const luck = seededRng(19);
@@ -264,7 +275,7 @@ export function due(stop: Stop, from: number, to: number): readonly Cue[] {
 
 /** The stop of a car that stands there, as its sounds need to know it. */
 const stopAs = (p: PitStop, health: Condition, side: 1 | -1, wet: boolean): Stop =>
-  ({ jobs: p.jobs, gone: goneOf(health), late: p.late, side, mood: moodOf(p), luck: luckOf(p.off), push: spell(p.off, p.late, p.fine ?? 0), wet });
+  ({ jobs: p.jobs, gone: goneOf(health), late: p.late, side, mood: moodOf(p), luck: luckOf(p.off), snag: snagOf(p.off, planOf(health, side < 0)), push: spell(p.off, p.late, p.fine ?? 0), wet });
 
 const shaken = new WeakMap<PitStop, readonly Cue[]>();
 /** Whatever is done to a car that whoever sits in it feels, by the crew's clock: the jacks, the wheels, and coming down off them. */
@@ -272,6 +283,20 @@ export function knocks(p: PitStop, health: Condition, side: 1 | -1): readonly Cu
   let list = shaken.get(p);
   if (!list) shaken.set(p, list = cues(stopAs(p, health, side, false)).filter(c => THUMPS[c.noise]));
   return list;
+}
+
+/** How long the engine makes room for a call of the count or for the car coming down, and how much of it is left meanwhile. */
+const ROOM = { clear: [0.16, 0.68], drop: [0.12, 0.6] } as const;
+const rooms = new WeakMap<PitStop, readonly Cue[]>();
+/** What there is left of the player's engine at the crew's clock, from 0 to 1: the revs are up by then, and would cover the last things that have to be heard. */
+export function roomAt(p: PitStop, health: Condition, side: 1 | -1): number {
+  // The clock of a car that is held stands still, and may stand in the middle of a call.
+  if (p.held) return 1;
+  let list = rooms.get(p);
+  if (!list) rooms.set(p, list = cues(stopAs(p, health, side, false)).filter(c => c.noise === 'clear' || c.noise === 'drop'));
+  const e = workClock(p);
+  const c = list.find(q => e >= q.at && e < q.at + ROOM[q.noise as 'clear' | 'drop'][0]);
+  return c ? ROOM[c.noise as 'clear' | 'drop'][1] : 1;
 }
 
 /** A stop as far as it has been heard. */
@@ -289,13 +314,14 @@ const OFF = 0.12;
 
 /**
  * Keeps up with the stops it is shown, a frame at a time, and says what each has given rise to since the last: every sound once,
- * and the horn whenever a board stays down. Once the car is off, the clock is the frames' own.
+ * and the horn whenever a board stays down. Once the car is off, the clock is the frames' own; `radio` is whether they are being
+ * heard over it just then by that same clock, which waits for a driver who does.
  */
-export function createFollower(): (p: PitStop, health: Condition, side: 1 | -1, dt: number, wet?: boolean, off?: boolean) => { cues: readonly Cue[]; from: number } {
+export function createFollower(): (p: PitStop, health: Condition, side: 1 | -1, dt: number, wet?: boolean, off?: boolean) => { cues: readonly Cue[]; from: number; radio: boolean } {
   const seen = new WeakMap<PitStop, Heard>();
   return (p, health, side, dt, wet = false, off = true) => {
     let h = seen.get(p);
-    if (p.phase === 'in' || (!h && p.phase === 'out')) return { cues: NONE, from: 0 };
+    if (p.phase === 'in' || (!h && p.phase === 'out')) return { cues: NONE, from: 0, radio: false };
     const e = workClock(p);
     if (!h) {
       // Come upon half way, it is heard from there.
@@ -307,13 +333,14 @@ export function createFollower(): (p: PitStop, health: Condition, side: 1 | -1, 
     const from = Math.max(h.at, to - GAP);
     h.at = Math.max(h.at, to);
     const list = due(h.stop, from, to);
-    if (!p.held || p.phase !== 'stop') return { cues: list, from };
+    const said = h.stop.mood === 'perfect' ? h.at - stopTime(p.jobs) - RADIO[0] : -1;
+    if (!p.held || p.phase !== 'stop') return { cues: list, from, radio: said >= 0 && said < RADIO[1] };
     // The same work, and another word for it, which is only said once the car has gone.
     if (h.held <= KEPT && h.held + dt > KEPT) h.stop = { ...h.stop, mood: 'held' };
     const was = h.held || -1;
     h.held += Math.max(dt, 1e-6);
     const horns = HORNS.flatMap((at, k): Cue[] => (at > was && at <= h!.held ? [{ noise: 'horn', at: to, pan: -0.5 * side, rate: k ? 1.12 : 1, level: k ? 0.8 : 1 }] : []));
-    return { cues: horns.length ? [...list, ...horns] : list, from };
+    return { cues: horns.length ? [...list, ...horns] : list, from, radio: false };
   };
 }
 
@@ -342,12 +369,14 @@ const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk) => void
     d.ring(0.23, 520, 0.03, 0.45);
     d.ring(0.23, 1710, 0.022, 0.25);
   } },
-  drop: { last: 0.5, level: 0.95, make: d => {
-    d.ring(0, d.some(70, 78), 0.09, 1.5, 0.72);
-    d.puff(0, 330, 0.6, 0.05, 2.2, 0.002);
-    d.puff(0.004, 950, 0.8, 0.018, 0.8, 0.001);
-    // Springs, and all that is loose on it.
-    d.ring(0.1, 88, 0.05, 0.5, 0.8);
+  // Half a ton on four tyres: a thump that is felt, and one an octave up for whoever has only a phone's speaker to feel it with.
+  drop: { last: 0.6, level: 0.98, make: d => {
+    d.ring(0, d.some(64, 71), 0.17, 1.9, 0.72);
+    d.ring(0.004, d.some(132, 142), 0.07, 0.9, 0.8);
+    d.puff(0, 330, 0.6, 0.06, 2.4, 0.002);
+    d.puff(0.004, 950, 0.8, 0.02, 0.9, 0.001);
+    // Down on its springs and up again, with all that is loose on it.
+    d.ring(0.12, 88, 0.07, 0.8, 0.8);
     for (const [t, hz] of [[0.075, 1320], [0.11, 1910], [0.16, 1130]]) d.ring(t * d.some(0.85, 1.2), hz * d.some(0.9, 1.1), 0.018, 0.16);
   } },
   thud: { last: 0.42, level: 0.75, make: d => {
@@ -505,6 +534,12 @@ const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk) => void
   // Twice, and high, since the player has the revs up just then and an engine leaves little room below.
   horn: { last: 0.56, level: 0.65, make: d => {
     for (const [from, last] of [[0, 0.15], [0.24, 0.27]]) for (const [hz, l] of [[1245, 1], [1661, 0.8]]) d.reed(from, last, hz, l);
+  } },
+  // "Clear!", as a voice without the word: short, open, and up at the end.
+  clear: { last: 0.24, level: 1.2, make: d => {
+    d.puff(0, 2400, 0.9, 0.008, 0.5, 0.002);
+    d.throat(0.004, 0.2, 224 * d.some(0.98, 1.02), 0.85);
+    d.throat(0.012, 0.17, 282 * d.some(0.98, 1.02), 0.5);
   } }
 };
 
@@ -643,12 +678,14 @@ export const THUMPS: Partial<Record<Noise, number>> = { jack: 0.9, drop: 1, hub:
 /** How loud either is with the helmet on. */
 const IN = { felt: 0.9, heard: 0.55 };
 /** What is only for the driver it belongs to. */
-const OURS: ReadonlySet<Noise> = new Set<Noise>(['horn', 'clap', 'shout', 'call', 'gogo', 'radio']);
+const OURS: ReadonlySet<Noise> = new Set<Noise>(['horn', 'clap', 'shout', 'call', 'clear', 'gogo', 'radio']);
 /** No two stops of a race are the same recordings played back: each a little higher or lower, louder or softer, and never sooner. */
 export function played(q: Cue, seed: number): { rate: number; level: number; late: number } {
   const luck = seededRng((seed + 1) * 7919 + Math.round(q.at * 1000) * 31 + Math.round((q.pan + 1) * 50) * 977);
   luck();
   const guns = q.noise === 'loosen' || q.noise === 'tighten';
+  // The count keeps its steps and its time.
+  if (q.noise === 'clear') return { rate: q.rate, level: q.level, late: 0 };
   return { rate: q.rate * (0.94 + 0.12 * luck()), level: q.level * 10 ** ((guns ? 0.05 : 0.1) * (2 * luck() - 1)), late: 0.02 * luck() };
 }
 /** How far off another team's stop is still heard, m. */
@@ -672,6 +709,8 @@ export async function bakeAll(): Promise<void> {
 export interface PitSound {
   /** Every frame the game runs, after its rules. */
   update(s: Session, dt: number, inside: boolean, level: number): void;
+  /** Whether the player has them in the ear just now, which is when the engine makes room for it. */
+  radio(): boolean;
   /** Silence, at once. */
   cut(): void;
 }
@@ -691,6 +730,7 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound 
   /** Where the player's car stood when it was let go, and the crew still are. */
   let stood: { pit: PitStop; x: number; z: number; off: boolean } | null = null;
   let passed = -1;
+  let ear = false;
   const mine = desk(16000);
   const felt = desk(16000);
   const theirs = desk(3200);
@@ -725,7 +765,9 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound 
     return live.length;
   };
   return {
+    radio: () => ear,
     update(s, dt, inside, level) {
+      ear = false;
       if (!s.pits) return;
       // One a frame from the first, for whatever was not made beforehand, so that none is made in the middle of a stop.
       if (buffers.size < SHELF.length) {
@@ -754,7 +796,8 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound 
         const at = own ? stood! : c;
         const d = Math.hypot(at.x - me.x, at.z - me.z);
         if (d > FAR) return;
-        const { cues: list, from } = follow(c.pit, c.health, pitSide(s.track), dt, s.track.def.wet, !own || stood!.off);
+        const { cues: list, from, radio } = follow(c.pit, c.health, pitSide(s.track), dt, s.track.def.wet, !own || stood!.off);
+        if (own) ear = radio;
         if (!list.length) return;
         const near = clamp(1 - d / 5, 0, 1);
         const side = clamp(Math.sin(Math.atan2(at.z - me.z, at.x - me.x) - me.a) * (1 - near), -0.9, 0.9);
@@ -778,6 +821,7 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound 
       });
     },
     cut() {
+      ear = false;
       if (!live.length) return;
       for (const { source, gain } of live) {
         gain.gain.setTargetAtTime(0, ctx.currentTime, 0.01);

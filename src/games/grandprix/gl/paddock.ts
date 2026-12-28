@@ -6,10 +6,9 @@
  * on either side of the road.
  */
 import * as THREE from 'three';
-import type { CarPart } from './assets';
 import { type Soup, type V3 } from './build';
 import type { Figure, P3, Pose } from './figure';
-import { bayAt, BAY, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FINE, FLOOR, kitAt, RUBBER, screen, set, shutter, STEEL, stillOf, TENANTS, type Built, type Kit, type Tenant } from './garage';
+import { bayAt, BAY, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FLOOR, kitAt, RUBBER, screen, set, shutter, STEEL, TENANTS, type Built, type Kit, type Tenant } from './garage';
 import { lookOf, type Look, type Role } from './looks';
 import { moodOf } from '../change';
 import { claps, CUPPED, lot } from '../claps';
@@ -92,8 +91,6 @@ export interface PaddockSite {
   /** Where lettering goes. */
   signs(i: number): Soup;
   boards(i: number): Soup;
-  /** The car's parts, for the spare one in each garage. */
-  car?: Map<string, CarPart[]>;
   /** Built for a phone. */
   lite?: boolean;
   /** Where what is under the roof goes, `u` metres from the line, and how bright its lamps are. */
@@ -223,12 +220,14 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
     const i = n++;
     const p = spot(x, o, up);
     // Out on the wall in the rain it is jackets.
-    const look = { ...lookOf(id, i + 3, role), ...wears, ...(t.def.wet && o < 1.5 ? { shirt: false, coat: true, pass: false } : {}) };
+    const own = lookOf(id, i + 3, role);
+    const look = { ...own, ...(role === 'crew' ? { tied: false, shirt: false } : {}), ...wears, ...(t.def.wet && o < 1.5 ? { shirt: false, coat: true, pass: false } : {}) };
     // Nor are there dark glasses under a roof.
     if (inside && o > PAVED) look.glasses = false;
     // It is warm under the lamps: some have let their overalls down and tied them.
     const vest = role === 'crew' && !t.def.wet && inside && o > PAVED && !look.helmet && lot(k * 17 + i, 31) < 0.22;
     if (vest) Object.assign(look, { shirt: true, tied: true, pass: false, slacks: paint, open: 0 });
+    look.slacks ??= paint;
     const pose: Pose = { x: p[0], y: p[1], z: p[2], a: facing(deg), hip: 0.94, lean: 0.03, step: 0, run: 0, left: null, right: null, look: null, over: 0.5, ...more };
     const plain = { lean: pose.lean, left: null, right: null, look: null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined, mood: undefined, over: pose.over };
     const seed = k * 17 + i;
@@ -322,9 +321,8 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
   return { mate, both, near, nod, eyes, folds, thinks, calls };
 }
 
-export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts, lite = false, inside: under, glow, mine }: PaddockSite): Mate[] {
+export function buildPaddock({ t, P, heading, garages, signs, boards, lite = false, inside: under, glow, mine }: PaddockSite): Mate[] {
   const side = pitSide(t);
-  const [own, theirs] = parts ? [mine && FINE.mine, FINE.theirs].map(step => (step ? stillOf(parts, step[Number(lite)]) : null)) : [null, null];
   const mates: Mate[] = [];
   TEAM_IDS.forEach((id, k) => {
     const s = boxAt(k + 1);
@@ -342,7 +340,7 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts
 
     // ---- the garage ------------------------------------------------------------------
     const bays = [0, BAY].filter(c => bayAt(garages, s + c));
-    buildGarage(kit, id, bays.map(c => ({ c, end: !bayAt(garages, s + c + BAY) })), signs(at), sheet, id === mine ? own : theirs, way, id === mine);
+    buildGarage(kit, id, bays.map(c => ({ c, end: !bayAt(garages, s + c + BAY) })), signs(at), sheet, way, id === mine);
     const inside = bays.includes(0);
     if (!inside) buildAwning(kit, id, signs(at), sheet);
     if (inside) kit.lit(() => {
@@ -420,15 +418,16 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts
       disc(0.27, 0.13, 0.018, STEEL);
       disc(0.57, 0.17, 0.06, DARK, lite ? 8 : 12);
     }
-    // The pit board, leant face to the wall, with its handle.
+    // The pit board, leant face to the wall, with its handle: dull greys near to one another, and nothing in it thin, or it glitters from the lane.
+    const FRAME: V3 = [0.35, 0.35, 0.35];
     const lean = (x: number, o0: number, o1: number, u0: number, u1: number, w: number, c: V3): void => {
       const p: [V3, V3, V3, V3] = [spot(x - w, o0, u0), spot(x + w, o0, u0), spot(x + w, o1, u1), spot(x - w, o1, u1)];
       if (side < 0) p.reverse();
-      out.quad(...p, c, 0.6, 0.2);
+      out.quad(...p, c, 0.85);
     };
-    lean(-1.55, 0.66, 0.46, 0.04, 1.02, 0.31, DARK);
-    for (const w of [-0.29, 0.29]) lean(-1.55 + w, 0.68, 0.475, 0.03, 1.04, 0.02, STEEL);
-    lean(-1.55, 0.672, 0.462, 0.5, 0.54, 0.29, STEEL);
+    lean(-1.55, 0.66, 0.46, 0.04, 1.02, 0.31, [0.15, 0.15, 0.16]);
+    for (const w of [-0.29, 0.29]) lean(-1.55 + w, 0.68, 0.475, 0.03, 1.04, 0.025, FRAME);
+    lean(-1.55, 0.672, 0.462, 0.5, 0.55, 0.29, FRAME);
 
     // ---- and the people ------------------------------------------------------------------
     const { mate, both, near, nod, eyes, folds, thinks, calls } = staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares: id === mine, mates });
@@ -559,6 +558,27 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, car: parts
           [1, 2.4, m => { m.look = spot(at + 3, bench - 3, 1.4); }]
         ], { most: 0.6, more: { lean: 0.18 }, wears: { helmet: false } });
       };
+      /** Both hands down in the engine of the spare car, from the lane's side of it or from behind it. */
+      const inside_ = (at: number, over: boolean): void => {
+        const o = PAVED + (over ? 4.42 : 2.62);
+        const [reach, high] = [PAVED + (over ? 3.72 : 3.28), 0.88];
+        const [a, b] = [spot(at + 0.14, reach, high), spot(at - 0.13, reach + 0.04, high - 0.03)];
+        mate('crew', at, o, FLOOR, over ? -90 : 90, [
+          [5, 5, (m, since) => {
+            const turn = 0.035 * Math.sin(since * 5) * Number(since % 3 < 2);
+            const [p, q]: V3[] = [[a[0] + turn, a[1], a[2] + turn], [b[0], b[1] + turn, b[2]]];
+            [m.left, m.right] = (side > 0) === over ? [q, p] : [p, q];
+            m.grip = 0.8;
+            m.look = a;
+          }],
+          [1.6, 2, m => { m.right = near(m, 0.26, -0.12, 1.2); m.left = near(m, 0.24, 0.1, 1.16); m.grip = 0.9; m.lean = 0.12; m.look = m.right; }],
+          [1, 2, m => { m.lean = 0.1; m.look = spot(-3, 1, 1.2); }]
+        ], { most: 0.4, more: { lean: 0.52, hip: 0.9 }, wears: { helmet: false } });
+      };
+      if (id === mine) {
+        inside_(-0.62, true);
+        if (!lite) inside_(-1.02, false);
+      }
       if (way === 0) {
         types(spot(x + 0.62, o + 0.62, 1.6));
         notes([x + 0.62, o + 0.62], -118, shown, spot(x - 0.2, o + 0.55, 1.55));

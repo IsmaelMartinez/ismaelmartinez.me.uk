@@ -7,10 +7,8 @@
  * ground, for pits on either side of the road.
  */
 import * as THREE from 'three';
-import type { CarPart } from './assets';
 import { flatUv, stripUv, type Flat } from './boards';
 import { beside, type Soup, type V3 } from './build';
-import { clustered, LOOK } from './cars';
 import { coat, SPONSOR, wingColour } from './livery';
 import { nameUv } from './pitlane';
 import type { CircuitDef } from '../circuits';
@@ -313,90 +311,151 @@ function under(k: Kit, x: number, o: number, rx: number, ro: number, dark: numbe
 
 // ---- the spare car ---------------------------------------------------------------------
 
-/** A car as something that stands about: corners, which way they face, what they are made of. In quads, four corners each. */
-interface Still {
-  at: Float32Array;
-  facing: Float32Array;
-  /** Nought for the team's paint, or its own colour with roughness and metalness. */
-  look: (readonly number[] | null)[];
-  shade: Float32Array;
-}
-/** How finely it is made, in metres: the player's own garage is looked at, the others are passed. */
-export const FINE = { mine: [0.034, 0.1], theirs: [0.08, 0.19] } as const;
-/** The car at arm's length, its wheels and its nose off, run together into as few quads as will still look like one. */
-export function stillOf(car: Map<string, CarPart[]>, step: number): Still {
-  const out = { at: [] as number[], facing: [] as number[], look: [] as Still['look'], shade: [] as number[] };
-  for (const part of ['body_far', 'tail_far']) for (const { geometry, material } of car.get(part) ?? []) {
-    const g = clustered(geometry, step);
-    const [p, n, c] = [g.attributes.position, g.attributes.normal, g.attributes.color];
-    const index = g.index!.array;
-    // Two triangles with a side in common and much the same face go down as one quad.
-    const sides = new Map<number, number>();
-    const done = new Uint8Array(index.length / 3);
-    const key = (a: number, b: number): number => a * 65536 + b;
-    for (let f = 0; f < done.length; f++) for (let q = 0; q < 3; q++) sides.set(key(index[f * 3 + q], index[f * 3 + ((q + 1) % 3)]), f * 3 + q);
-    for (let f = 0; f < done.length; f++) {
-      if (done[f]) continue;
-      done[f] = 1;
-      let four: number[] = [index[f * 3], index[f * 3 + 1], index[f * 3 + 2], index[f * 3 + 2]];
-      for (let q = 0; q < 3; q++) {
-        const [a, b, d] = [index[f * 3 + q], index[f * 3 + ((q + 1) % 3)], index[f * 3 + ((q + 2) % 3)]];
-        const other = sides.get(key(b, a));
-        if (other === undefined || done[Math.floor(other / 3)]) continue;
-        const g_ = Math.floor(other / 3);
-        done[g_] = 1;
-        four = [a, index[g_ * 3 + ((other % 3) + 2) % 3], b, d];
-        break;
-      }
-      for (const v of four) {
-        out.at.push(p.getX(v), p.getY(v), p.getZ(v));
-        out.facing.push(n.getX(v), n.getY(v), n.getZ(v));
-        out.shade.push(c ? c.getX(v) : 1);
-      }
-      out.look.push(material === 'paint' ? null : (LOOK[material] ?? LOOK.carbon));
-    }
-    g.dispose();
+/**
+ * Something rounded that lies along the road, from ribs across it: how far ahead, half how wide, its foot and its top. Its far
+ * side is left out, and so is what is under it. `colour` is asked for each length of its four strips, by the middle of it.
+ */
+function hull(k: Kit, x: number, o: number, up: number, ribs: readonly (readonly [number, number, number, number])[], colour: (ahead: number, out: number, high: number, top: boolean) => V3, ends = 0, rough = 0.25): void {
+  // Out from the middle and up from the foot, as shares, from low on the side towards the lane to over the top; and which way it faces there.
+  const [across_, high, no, nu] = [[-0.94, -1, -0.64, 0, 0.64], [0, 0.56, 0.95, 1, 0.95], [-1, -0.94, -0.45, 0, 0.45], [-0.1, 0.34, 0.89, 1, 0.89]];
+  const [c, s] = [Math.cos(k.h), Math.sin(k.h)];
+  const at = ([a, w, lo, hi]: readonly number[], q: number): V3 => k.spot(x + a, o + across_[q] * w, up + lo + high[q] * (hi - lo));
+  const way = (e: number, q: number): V3 => {
+    // How it falls away towards its ends is in it too.
+    const [f, g] = [ribs[Math.max(0, e - 1)], ribs[Math.min(ribs.length - 1, e + 1)]];
+    const slope = ((g[3] - f[3]) * nu[q] + (g[1] - f[1]) * Math.abs(no[q])) / (f[0] - g[0]);
+    const long = Math.hypot(1, slope);
+    return [(c * slope - s * k.side * no[q]) / long, nu[q] / long, (s * slope + c * k.side * no[q]) / long];
+  };
+  for (let e = 1; e < ribs.length; e++) for (let q = 1; q < 5; q++) {
+    const [f, g] = [ribs[e - 1], ribs[e]];
+    const p = [at(f, q - 1), at(g, q - 1), at(g, q), at(f, q)] as [V3, V3, V3, V3];
+    const n = [way(e - 1, q - 1), way(e, q - 1), way(e, q), way(e - 1, q)] as [V3, V3, V3, V3];
+    if (k.side < 0) [p, n].forEach(l => l.reverse());
+    const mid = (across_[q - 1] + across_[q]) / 2;
+    k.soup.quad(...p, colour((f[0] + g[0]) / 2, (mid * (f[1] + g[1])) / 2, (f[2] + g[2] + (high[q - 1] + high[q]) * (f[3] - f[2])) / 2, q > 2), rough, 0, undefined, n);
   }
-  return { at: new Float32Array(out.at), facing: new Float32Array(out.facing), look: out.look, shade: new Float32Array(out.shade) };
+  // Shut in front, behind or both by something dark.
+  for (const [e, front_] of [[0, 1], [ribs.length - 1, -1]]) if (ends === front_ || ends === 2) {
+    const r = ribs[e];
+    for (const [i, j, l, m] of [[0, 1, 2, 3], [0, 3, 3, 4]]) {
+      const p = [at(r, i), at(r, j), at(r, l), at(r, m)] as [V3, V3, V3, V3];
+      if (front_ * k.side > 0) p.reverse();
+      k.soup.quad(...p, DARK, 0.6);
+    }
+  }
 }
 
-/** Stands the spare car in a garage, `lift` off the floor, nose ahead. Its underside and what faces the back wall are left out. */
-function spare(k: Kit, still: Still, team: TeamId, x: number, o: number, lift: number): void {
-  // Its number, on the end of the wing that is towards the lane.
-  let end = 0;
-  for (let q = 0; q < still.at.length; q += 3) if (still.at[q] < -1.95 && still.at[q + 1] > 0.5) end = Math.max(end, Math.abs(still.at[q + 2]));
-  const plate = new THREE.Color(wingColour(TEAMS[team])).toArray();
-  const wing = plate[0] * 0.3 + plate[1] * 0.6 + plate[2] * 0.1;
-  figures(k, DRIVERS[TEAM_IDS.indexOf(team) * 2].number, x - 2.09, o - end - 0.012, FLOOR + lift + 0.5, 0.2, wing > 0.3 ? [0.03, 0.03, 0.035] : WHITE);
-  const [c, s] = [Math.cos(k.h), Math.sin(k.h)];
+/** The spare car up on its stands, `lift` off the floor and nose ahead, with its wheels, its nose and its engine cover off. */
+function spare(k: Kit, team: TeamId, x: number, o: number, lift: number): void {
+  const { block, side, lite } = k;
+  const up = FLOOR + lift;
   const colour = coat(TEAMS[team]);
   const mixed = new Map<string, V3>();
   const paint = (hex: string): V3 => mixed.get(hex) ?? mixed.set(hex, new THREE.Color(hex).toArray() as V3).get(hex)!;
-  const base = k.spot(x, o, FLOOR + lift);
-  const { soup } = k;
-  const { at, facing: way, look, shade } = still;
+  const [cloth, carbon, metal]: V3[] = [[0.05, 0.05, 0.055], [0.035, 0.035, 0.038], [0.34, 0.34, 0.35]];
+  const worn = (by = 0) => (a: number, out: number, high: number, top: boolean): V3 => paint(colour(a, high, (out + by) * side, top));
+  under(k, x - 0.05, o, 2.35, 1, 0.22);
   k.one(AS_ONE.car, () => {
-  for (let q = 0; q < look.length; q++) {
-    const p: V3[] = [];
-    const n: V3[] = [];
-    let [mx, my, mz, up, dim, away] = [0, 0, 0, 0, 0, 0];
-    for (let e = q * 4; e < q * 4 + 4; e++) {
-      const [a, b, d] = [at[e * 3], at[e * 3 + 1], at[e * 3 + 2]];
-      p.push([base[0] + c * a - s * d, base[1] + b, base[2] + s * a + c * d]);
-      const [na, nb, nd] = [way[e * 3], way[e * 3 + 1], way[e * 3 + 2]];
-      n.push([c * na - s * nd, nb, s * na + c * nd]);
-      [mx, my, mz, up, dim, away] = [mx + a / 4, my + b / 4, mz + d / 4, up + nb / 4, dim + shade[e] / 4, away + (nd * k.side) / 4];
+    // The tub, shut in front where the nose goes on, with the seat and its belts in it.
+    hull(k, x, o, up, [[1.62, 0.17, 0.12, 0.46], [1.25, 0.21, 0.09, 0.52], [0.8, 0.255, 0.08, 0.58], [0.36, 0.3, 0.08, 0.62], [-0.18, 0.32, 0.08, 0.64], [-0.44, 0.3, 0.08, 0.66]], worn(), 2);
+    block(x + 0.09, o, up + 0.632, 0.56, 0.012, 0.36, cloth, 0.9, 0, 't');
+    block(x - 0.16, o, up + 0.64, 0.1, 0.13, 0.3, cloth, 0.9);
+    if (!lite) for (const f of [-0.07, 0.07]) block(x + 0.05, o + f, up + 0.645, 0.36, 0.006, 0.05, RED, 0.8, 0, 't');
+    block(x + 0.33, o, up + 0.6, 0.03, 0.13, 0.36, carbon, 0.4);
+    // The way in for the air, over his head.
+    hull(k, x, o, up, [[-0.3, 0.12, 0.62, 0.96], [-0.58, 0.1, 0.62, 0.95]], worn(), 2);
+    // Its floor, and a pod on either side with a radiator in front.
+    block(x - 0.45, o, up + 0.06, 2.5, 0.025, 1.36, carbon, 0.5, 0.2, 'fte');
+    for (const e of [-1, 1]) hull(k, x, o + e * 0.47, up, [[0.5, 0.2, 0.09, 0.47], [0.15, 0.225, 0.09, 0.5], [-0.4, 0.21, 0.09, 0.46], [-0.95, 0.14, 0.09, 0.32]], worn(e * 0.47), 2);
+    if (!lite) for (const q of [0.17, 0.25, 0.33]) block(x + 0.507, o - 0.47, up + q, 0.01, 0.02, 0.3, metal, 0.4, 0.6, 'e');
+    // The engine, trumpets up, its pipes, and the gearbox behind it.
+    block(x - 0.82, o, up + 0.14, 0.72, 0.3, 0.3, [0.13, 0.13, 0.13], 0.45, 0.5);
+    for (const f of [-0.15, 0.15]) block(x - 0.82, o + f, up + 0.42, 0.68, 0.14, 0.15, metal, 0.35, 0.7);
+    if (!lite) for (const f of [-0.07, 0.07]) for (let q = 0; q < 5; q++) k.post(x - 0.56 - q * 0.13, o + f, up + 0.5, 0.03, 0.13, STEEL, 5, 0.045);
+    else block(x - 0.82, o, up + 0.5, 0.6, 0.12, 0.2, STEEL, 0.4, 0.8);
+    for (let q = 0; q < (lite ? 2 : 4); q++) block(x - 0.6 - q * (lite ? 0.36 : 0.13), o - 0.27, up + 0.2, 0.05, 0.24, 0.05, [0.36, 0.27, 0.19], 0.35, 0.8);
+    block(x - 1.6, o, up + 0.16, 0.86, 0.24, 0.2, [0.2, 0.2, 0.2], 0.45, 0.6);
+    // Arms out to four hubs, each with its disc and the studs a wheel goes on.
+    for (const [a, from, out_] of [[1.42, 0.17, 0.72], [-1.5, 0.1, 0.68]]) for (const e of [-1, 1]) {
+      for (const [f, high] of [[-0.12, 0.24], [0.12, 0.24], [0, 0.43]]) if (e < 0 || high > 0.3) block(x + a + f, o + (e * (from + out_)) / 2, up + high - 0.05, 0.035, 0.018, out_ - from, carbon, 0.4, 0.3, 'fte');
+      if (e < 0) {
+        wheel(k, x + a, o + e * out_, up + 0.3, 'o', 0.15, 0.07, { tread: [0.09, 0.09, 0.09], rim: metal, faces: [-1] });
+        block(x + a, o + e * (out_ + 0.08), up + 0.27, 0.06, 0.06, 0.1, STEEL, 0.3, 0.9);
+      }
     }
-    if (up < -0.55 || (away > 0.45 && up < 0.6)) continue;
-    const made = look[q];
-    const v = made ? (made as unknown as V3) : paint(colour(mx, my, mz, up > 0.6));
-    soup.quad(p[0], p[1], p[2], p[3], [v[0] * dim, v[1] * dim, v[2] * dim], made ? made[3] : 0.25, made ? made[4] : 0, undefined, n as [V3, V3, V3, V3]);
-  }
+    // The wing at the back: two planes between plates, on its post.
+    const wing = new THREE.Color(wingColour(TEAMS[team])).toArray() as V3;
+    const light = wing[0] * 0.3 + wing[1] * 0.6 + wing[2] * 0.1 > 0.3;
+    block(x - 2.0, o, up + 0.36, 0.2, 0.36, 0.05, carbon, 0.4);
+    block(x - 2.06, o, up + 0.72, 0.3, 0.03, 0.94, wing, 0.3, 0, 'fteu');
+    block(x - 2.2, o, up + 0.8, 0.13, 0.12, 0.94, wing, 0.3, 0, 'fteu');
+    for (const e of [-0.48, 0.48]) block(x - 2.1, o + e, up + 0.46, 0.5, 0.48, 0.02, wing, 0.3, 0, 'fteb');
+    figures(k, DRIVERS[TEAM_IDS.indexOf(team) * 2].number, x - 2.1, o - 0.494, up + 0.56, 0.24, light ? [0.03, 0.03, 0.035] : WHITE);
   });
-  for (const e of [-1.15, 1.05]) {
-    k.block(x + e, o, FLOOR, 0.5, 0.04, 0.6, STEEL, 0.4, 0.7);
-    for (const f of [-0.2, 0.2]) k.block(x + e, o + f, FLOOR + 0.04, 0.05, lift + 0.02, 0.05, RED, 0.4, 0, 'fe');
+  for (const e of [-1.15, 0.95]) {
+    block(x + e, o, FLOOR, 0.5, 0.04, 0.6, STEEL, 0.4, 0.7);
+    for (const f of [-0.2, 0.2]) block(x + e, o + f, FLOOR + 0.04, 0.05, lift + 0.04, 0.05, RED, 0.4, 0, 'fe');
   }
+}
+
+/** The floor of a garage that is worked in: where cars were rolled over it, where feet go along the bench, what has dripped, and tape for a car to be put down on. */
+function worked(k: Kit, c: number, back: number, main: boolean, tape: V3): void {
+  const flat = (p: [number, number][], shades: number[], up = 0.0025): void => {
+    const quad = p.map(([x, o]) => k.spot(c + x, PAVED + o, FLOOR + up)) as V3[];
+    const dims = shades.map(d => SLAB.map(v => v * d) as V3);
+    if (k.side > 0) [quad, dims].forEach(l => l.reverse());
+    k.soup.shaded(quad, dims, 0.5);
+  };
+  // In from the lane and round, two and two.
+  for (const [at, bend] of main ? [[3.1, -1.6], [4.55, -1.6]] : [[-3.2, 1.7], [-1.7, 1.7]]) {
+    let last: [number, number] = [at, 0.45];
+    for (let q = 1; q <= 4; q++) {
+      const f = q / 4;
+      const next: [number, number] = [at + bend * f * f, 0.45 + 2.6 * f];
+      flat([[last[0] - 0.12, last[1]], [last[0] + 0.12, last[1]], [next[0] + 0.12, next[1]], [next[0] - 0.12, next[1]]], [0.52 + 0.12 * (q - 1), 0.52 + 0.12 * (q - 1), 0.52 + 0.12 * q, 0.52 + 0.12 * q].map(v => Math.min(1, v)));
+      last = next;
+    }
+  }
+  // Paler where they walk, along the back.
+  const path = back - PAVED - 1.45;
+  for (const [a, b] of [[-5.6, 0], [0, 5.6]]) for (const [f, g, lo, hi] of [[-0.3, 0, 1, 1.22], [0, 0.3, 1.22, 1]]) flat([[a, path + f], [b, path + f], [b, path + g], [a, path + g]], [lo, lo, hi, hi], 0.002);
+  for (const [x, o, r, dark] of main ? [[-3.05, 2.55, 0.22, 0.4], [3.4, 3.7, 0.3, 0.55], [1.9, 2.75, 0.13, 0.35]] : [[1.3, 3.6, 0.34, 0.5], [-0.4, 1, 0.16, 0.4]]) under(k, c + x, PAVED + o, r, r * 0.75, dark);
+  if (!main) return;
+  for (const [x, w] of [[-2.55, 1], [2.45, -1]]) for (const [o, g] of [[2.3, 1], [4.7, -1]]) {
+    k.block(c + x + w * 0.17, PAVED + o, FLOOR, 0.4, 0.006, 0.06, tape, 0.7, 0, 't');
+    k.block(c + x, PAVED + o + g * 0.17, FLOOR, 0.06, 0.006, 0.4, tape, 0.7, 0, 't');
+  }
+}
+
+/** What is left lying about where people work: a jack, tins and rags on the bench, a drawer nobody shut, a lead across the floor to a lamp that stands by the car. */
+function litter(k: Kit, x: number, back: number): void {
+  const { block, post } = k;
+  k.one(AS_ONE.bits, () => {
+    // The lead, a metre at a time, and the lamp.
+    const lead = [[2.9, 5.0], [2.2, 4.75], [1.5, 4.6], [0.6, 4.72], [-0.2, 4.6]].map(([a, o]) => [x + a, PAVED + o]);
+    for (let q = 1; q < lead.length; q++) {
+      const [[a, o], [b, p]] = [lead[q - 1], lead[q]];
+      const quad: [V3, V3, V3, V3] = [k.spot(a, o - 0.018, FLOOR + 0.012), k.spot(b, p - 0.018, FLOOR + 0.012), k.spot(b, p + 0.018, FLOOR + 0.012), k.spot(a, o + 0.018, FLOOR + 0.012)];
+      if (k.side < 0) quad.reverse();
+      k.soup.quad(...quad, [0.6, 0.2, 0.02], 0.6, 0, undefined, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+    }
+    post(x - 0.2, PAVED + 4.6, FLOOR, 0.02, 1.35, [0.55, 0.42, 0.04], 5);
+    block(x - 0.2, PAVED + 4.6, FLOOR, 0.44, 0.03, 0.44, [0.55, 0.42, 0.04], 0.5);
+    block(x - 0.2, PAVED + 4.5, FLOOR + 1.33, 0.36, 0.2, 0.09, [0.55, 0.42, 0.04], 0.5);
+    block(x - 0.2, PAVED + 4.45, FLOOR + 1.36, 0.3, 0.14, 0.01, [3, 2.8, 2.3], 0.5, 2, 'f');
+    // A jack on two wheels, pushed aside with its handle up.
+    block(x + 3.35, PAVED + 2.35, FLOOR + 0.05, 0.75, 0.07, 0.22, RED, 0.4);
+    for (const f of [-0.14, 0.14]) wheel(k, x + 3.65, PAVED + 2.35 + f, FLOOR + 0.07, 'o', 0.07, 0.05, { faces: [-1] });
+    for (let q = 0; q < 4; q++) block(x + 2.97 - 0.05 * q, PAVED + 2.35, FLOOR + 0.1 + 0.2 * q, 0.035, 0.21, 0.035, STEEL, 0.4, 0.8, 'fe');
+    block(x + 2.8, PAVED + 2.35, FLOOR + 0.9, 0.04, 0.04, 0.34, DARK, 0.6);
+    // Tins, a bottle and a rag; and the drawer.
+    for (const [a, r, tall, c] of [[-0.42, 0.045, 0.16, [0.1, 0.2, 0.42]], [-0.3, 0.035, 0.22, [0.6, 0.6, 0.56]], [-0.2, 0.05, 0.11, [0.5, 0.33, 0.03]]] as [number, number, number, V3][]) post(x + a - 2.2, back - 0.5, 0.88, r, tall, c, 7);
+    block(x - 1.75, back - 0.72, 0.88, 0.3, 0.02, 0.22, [0.42, 0.14, 0.1], 0.95);
+    block(x - 2.2, back - 1.02, 0.52, 0.74, 0.12, 0.34, [0.26, 0.27, 0.28], 0.4);
+    block(x - 2.2, back - 1.02, 0.6, 0.66, 0.045, 0.28, DARK, 0.7, 0, 't');
+    for (let q = 0; q < 5; q++) block(x - 2.45 + q * 0.12, back - 1.02, 0.645, 0.03, 0.01, 0.2, STEEL, 0.3, 0.9, 't');
+  });
 }
 
 /** Last week's car with a sheet over it: the shape of one, and nothing to tell. */
@@ -479,6 +538,8 @@ function room(k: Kit, c: number, n: number, low: V3, trim: V3, end: boolean): vo
   k.block(c, PAVED - 0.22, 0, BAY - 0.6, 0.035, 0.09, STEEL, 0.4, 0.8, 'ft');
 }
 
+/** As light as anything thin may be in there. */
+const SHADE = 0.35;
 /** Overalls on a hook, seen flat against a wall that faces along the road. */
 function hung(k: Kit, x: number, o: number, way: number, paint: V3, trim: V3): void {
   const flat = (a: number, b: number, lo: number, hi: number, c: V3, in_ = 0): void => {
@@ -491,8 +552,10 @@ function hung(k: Kit, x: number, o: number, way: number, paint: V3, trim: V3): v
   flat(-0.17, 0.17, 1.7, 1.8, trim, 0.11);
   flat(-0.17, -0.015, 0.42, 1.05, paint);
   flat(0.015, 0.17, 0.42, 1.05, paint);
-  flat(-0.27, -0.2, 1.12, 1.66, trim, 0.02);
-  flat(0.2, 0.27, 1.12, 1.66, trim, 0.02);
+  // The sleeves in shade, whatever they are of: white ones are lines a pixel wide from the lane, and glitter as a car goes by.
+  const sleeve = trim.map(v => v * Math.min(1, SHADE / Math.max(...trim))) as V3;
+  flat(-0.27, -0.2, 1.12, 1.66, sleeve, 0.02);
+  flat(0.2, 0.27, 1.12, 1.66, sleeve, 0.02);
 }
 
 /** A rack of wheels against a wall that faces along the road. */
@@ -552,7 +615,7 @@ function shelves(k: Kit, boards: Soup, x: number, back: number, wide: number, c:
  * also says how the people are shared out (`way`): it goes with one of four ways to fit a garage out, so that no two teams
  * side by side have the same one. The player's has something more on its walls, being the only one there is time to look at.
  */
-export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean }[], signs: Soup, boards: Soup, car: Still | null, way = 0, mine = false): void {
+export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean }[], signs: Soup, boards: Soup, way = 0, mine = false): void {
   const { paint, trim } = coloursOf(id);
   const { low, band } = wallsOf(id);
   const rank = TEAM_IDS.indexOf(id);
@@ -571,19 +634,19 @@ export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean 
       const [much, wide] = k.lite ? [15, 0.8] : [30, 0.4];
       for (let q = 0; q < much; q++) for (const e of [0, 1]) if ((q + e) % 2) block(c - 6 + wide / 2 + q * wide, PAVED + 0.12 + e * 0.2, FLOOR - 0.01, wide, 0.014, 0.2, q % 4 > 1 ? paint : trim, 0.5, 0, 't');
       block(c, PAVED + 0.62, FLOOR - 0.01, BAY - 0.6, 0.013, 0.1, [0.06, 0.06, 0.065], 0.5, 0.5, 't');
-      if (!k.lite) for (const [x, o, r] of [[1.6, 2.2, 0.3], [-2.4, 1.9, 0.22]]) under(k, c + x, PAVED + o, r, r * 0.8, 0.6);
+      if (!k.lite) worked(k, c, back, main, [0.55, 0.42, 0.04]);
       /** The wall ahead of the bay, or the one behind it. */
       const wall = (e: number): number => c + e * (BAY / 2 - 0.25);
       const clothes = (e: number, count: number): void => {
         const x = wall(e);
-        block(x - e * 0.03, PAVED + 0.95 + (count - 1) * 0.27, 1.78, 0.03, 0.05, count * 0.54, STEEL, 0.4, 0.8, 'fe');
+        block(x - e * 0.03, PAVED + 0.95 + (count - 1) * 0.27, 1.78, 0.03, 0.05, count * 0.54, [SHADE, SHADE, SHADE], 0.8, 0, 'fe');
         for (let q = 0; q < count; q++) hung(k, x, PAVED + 0.95 + q * 0.54, -e, trim.map(v => v * (q % 2 ? 0.7 : 0.85)) as V3, q % 2 ? (paint.map(v => v + 0.04) as V3) : trim);
       };
       const lockers = (x: number, wide_: number): void => front(k, boards, 'locker', x, back - 0.5, FLOOR, wide_, 1.86, 0.45, [0.2, 0.21, 0.22]);
       if (main) {
-        under(k, 0.1, PAVED + 3.5, 2.35, 1, 0.22);
         under(k, -1.55, PAVED + 1.35, 0.85, 0.5, 0.35);
-        if (car) spare(k, car, id, 0.15, PAVED + 3.5, 0.24);
+        spare(k, id, 0.15, PAVED + 3.5, 0.24);
+        if (mine && !k.lite) litter(k, c, back);
         if (way === 0) {
           // Shelves along the back, wheels on one side.
           shelves(k, boards, c - 3, back, 3.6, trim);
@@ -615,6 +678,8 @@ export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean 
         under(k, c - 4.55, PAVED + 2.55, 0.85, 0.6, 0.35);
         front(k, boards, 'drawers', c - 4.55, PAVED + 2.25, FLOOR, 1.1, 0.75, 0.6, low);
         block(c - 4.55, PAVED + 2.55, FLOOR + 0.75, 1.16, 0.05, 0.66, DARK, 0.6);
+        const cover = coat(TEAMS[id]);
+        hull(k, c - 4.5, PAVED + 2.55, FLOOR + 0.8, [[0.52, 0.27, 0, 0.36], [0.2, 0.26, 0, 0.35], [-0.2, 0.2, 0, 0.27], [-0.62, 0.07, 0, 0.12]], (a, out, high, top) => new THREE.Color(cover(a - 1, high + 0.5, out, top)).toArray() as V3, 1);
         // The drivers' numbers, each where the other can see it.
         if (mine) DRIVERS.slice(rank * 2, rank * 2 + 2).forEach((d, q) => figures(k, d.number, c + [5.7, -5.5][q] * k.side, back - 0.07, 1.32, 0.62, q ? band : low[0] + low[1] + low[2] < 0.12 ? band : low));
       } else {

@@ -93,6 +93,40 @@ describe('what the garages cost', () => {
   });
 });
 
+describe('what stands and hangs beside the lane', () => {
+  /** The quads of a soup: how light, rough and metal each is, and its corners. Corners alike are shared, so they are read by way of the index. */
+  const quadsOf = (soup: Soup) => {
+    const g = soup.geometry();
+    const [p, c, f, index] = [g.getAttribute('position'), g.getAttribute('color'), g.getAttribute('aFin'), g.index!];
+    return Array.from({ length: index.count / 6 }, (_, n) => {
+      const four = [0, 1, 2, 5].map(e => index.getX(n * 6 + e));
+      const [q] = four;
+      return { light: Math.max(c.getX(q), c.getY(q), c.getZ(q)), rough: f.getX(q), metal: f.getY(q), at: four.map(e => new THREE.Vector3().fromBufferAttribute(p, e)) };
+    });
+  };
+  it('is dull and grey where it is thin: the pit boards’ frames, and the sleeves of what hangs on the walls', () => {
+    const { t, out, rooms, heading } = built('montmelo', false);
+    const all = quadsOf(out);
+    for (let k = 1; k <= TEAM_IDS.length; k++) {
+      const u = boxAt(k);
+      const middle = new THREE.Vector3(...kitAt(t, out, pitSide(t), u, heading(Math.floor(u / DS))).spot(-1.55, 0.57, 0.53));
+      const board = all.filter(q => q.at.every(p => p.distanceTo(middle) < 0.66));
+      expect(board, `${k}`).toHaveLength(4);
+      for (const q of board) {
+        expect(q.light).toBeLessThan(0.4);
+        expect(q.light).toBeGreaterThan(0.12);
+        expect(q.rough).toBeGreaterThan(0.75);
+        expect(q.metal).toBe(0);
+        expect(Math.min(q.at[0].distanceTo(q.at[1]), q.at[1].distanceTo(q.at[2]))).toBeGreaterThan(0.045);
+      }
+    }
+    // A sleeve is seven centimetres of cloth, half a metre and more long, and nothing else in there is.
+    const sleeves = [...rooms.values()].flatMap(quadsOf).filter(({ at: [a, b, c] }) => Math.abs(a.distanceTo(b) - 0.07) < 0.002 && Math.abs(b.distanceTo(c) - 0.54) < 0.01);
+    expect(sleeves.length).toBeGreaterThan(20);
+    expect(Math.max(...sleeves.map(q => q.light))).toBeLessThan(0.36);
+  });
+});
+
 describe('the pit buildings', () => {
   const lit = (hex: string): number => [1, 3, 5].reduce((n, k, q) => n + (parseInt(hex.slice(k, k + 2), 16) / 255) ** 2.2 * [0.21, 0.72, 0.07][q], 0);
   it('are each circuit’s own, and their names can be read', () => {
@@ -115,6 +149,25 @@ describe('the pit buildings', () => {
 });
 
 describe('those in the garages', () => {
+  it('work in the engine of the spare car, two of them in the player’s and one on a phone, and nobody else’s', () => {
+    for (const id of ['montmelo', 'interlagos'] as const) {
+      for (const lite of [false, true]) {
+        const { t, mates, heading, rooms } = built(id, lite, 'albion');
+        const u = boxAt(TEAM_IDS.indexOf('albion') + 1);
+        const soup = rooms.get(Math.floor((u - boxAt(1) + BAY / 2) / (BAY * 2)))!;
+        const k = kitAt(t, soup, pitSide(t), u, heading(Math.floor(u / DS)));
+        // The open engine behind the seat, between its two banks.
+        const engine = k.spot(-0.8, PAVED + 3.5);
+        const by = mates.filter(m => Math.hypot(m.pose.x - engine[0], m.pose.z - engine[2]) < 1.15);
+        expect(by.length, `${id} ${lite}`).toBe(lite ? 1 : 2);
+        expect(by.every(m => m.team === 'albion')).toBe(true);
+        const p = soup.geometry().getAttribute('position');
+        const metal = Array.from({ length: p.count }, (_, i) => [p.getX(i), p.getY(i), p.getZ(i)]).filter(v => Math.hypot(v[0] - engine[0], v[2] - engine[2]) < 0.7 && v[1] - engine[1] > 0.35 && v[1] - engine[1] < 1.2);
+        // There is something there to work on.
+        expect(metal.length).toBeGreaterThan(60);
+      }
+    }
+  });
   it('are in the let bays too, half as many of them on a phone', () => {
     const [high, low] = [false, true].map(lite => built('montmelo', lite).mates.filter(m => m.team === null).length);
     expect(high).toBeGreaterThanOrEqual(8);

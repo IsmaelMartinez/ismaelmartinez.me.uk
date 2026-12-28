@@ -13,7 +13,7 @@ import { BAY, bayAt, buildShell, garagesAt, glowOf } from './garage';
 import { buildHouse, HOUSES } from './house';
 import { buildPaddock, type Mate } from './paddock';
 import { seating } from './seats';
-import { SEATS, buildings, countryside, landmarks, rear, scaffold, stairs, terraces, waters, type Site } from './around';
+import { SEATS, buildings, countryside, facing, landmarks, rear, scaffold, stairs, terraces, waters, type Site } from './around';
 import { fallOf, pavement, shops } from './street';
 import { COVER, coverTint, type Land } from './land';
 import { createBoards, hoardingUv, signUv, stripUv, HOARDINGS, STRIPS, STRIP_START } from './boards';
@@ -89,8 +89,9 @@ const GLASS: Finish = { color: [0.03, 0.045, 0.06], rough: 0.08, metal: 0.4 };
 const GRID = 10;
 const MARGIN = 420;
 
-export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, quality: { sheet: number; trees: number; sward: number; speck: number; sight: number; shadow: number; lite: boolean } & GroveQuality, renderer: THREE.WebGLRenderer, mine?: TeamId): World {
+export function createWorld(t: Track, assets: Assets, mapped: Land, sky: SkyRig, quality: { sheet: number; trees: number; sward: number; speck: number; sight: number; shadow: number; lite: boolean } & GroveQuality, renderer: THREE.WebGLRenderer, mine?: TeamId): World {
   const { def, n, half } = t;
+  const land: Land = { ...mapped, terraces: mapped.terraces.map(s => facing(t, s)) };
   const pits = pitSide(t);
   const L = laneOf(t);
   /** Beside the pits or one of their slip roads. */
@@ -1046,7 +1047,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     flagman = people.length;
     people.push({ pose: wayOut.marshal, suit: [0.62, 0.2, 0.02], trim: [0.62, 0.62, 0.6], hat: [0.6, 0.6, 0.58], team: null, look: lookOf(null, people.length, 'marshal') });
     for (let q = Math.floor(L.open / DS); q < L.shut / DS; q += 4) claim([flat(q, pits, pitWall(t, q * DS)), flat(q + 4, pits, pitWall(t, q * DS + 8)), flat(q + 4, pits, outerAt(t, q * DS + 8) + 1), flat(q, pits, outerAt(t, q * DS) + 1)]);
-    people.push(...buildPaddock({ t, P, heading, garages: stood, signs: i => signs.at(i), boards: i => boards.at(i), car: assets.car, lite: quality.lite, inside, glow, mine }));
+    people.push(...buildPaddock({ t, P, heading, garages: stood, signs: i => signs.at(i), boards: i => boards.at(i), lite: quality.lite, inside, glow, mine }));
     // Nothing stands in front of the board that points the way in.
     const board = Math.floor(L.off / DS);
     claim([flat(board - 45, pits, half), flat(board + 4, pits, half), flat(board + 4, pits, outerAt(t, L.off) + 9), flat(board - 45, pits, half + 14)]);
@@ -1716,21 +1717,26 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
         g.setDrawRange(0, enough(g, least));
         m.visible = g.drawRange.count > 0;
       }
-      for (const { mesh, near, far, out } of thin) mesh.geometry.setDrawRange(...(away(mesh) > out * lens ? far : near));
-      for (const [m, out] of short) m.visible = away(m) < out;
+      for (const it of thin) {
+        const lot = away(it.mesh) > it.out * lens ? it.far : it.near;
+        it.mesh.geometry.setDrawRange(lot[0], lot[1]);
+      }
+      for (const it of short) it[0].visible = away(it[0]) < it[1];
       grove.update(eye, lens, centre, detail);
       // The teams at work, for as long as there is somebody to see it.
       const dt = clamp(time - before, 0, 0.1);
       before = time;
       camera.getWorldDirection(ahead);
-      people.forEach(({ pose, act }, i) => {
-        if (!act) return;
-        const [x, z] = [pose.x - eye.x, pose.z - eye.z];
-        const far = Math.hypot(x, z);
-        if (far > alive || (far > 4 && x * ahead.x + z * ahead.z < far * 0.2)) return;
+      for (let i = 0; i < people.length; i++) {
+        const { pose, act } = people[i];
+        if (!act) continue;
+        const x = pose.x - eye.x;
+        const z = pose.z - eye.z;
+        const far = Math.sqrt(x * x + z * z);
+        if (far > alive || (far > 4 && x * ahead.x + z * ahead.z < far * 0.2)) continue;
         act(time, dt, centre, assets.figure.went);
         folk.pose(i, pose);
-      });
+      }
       folk.flush(eye, 240 * quality.sight, quality.lite ? 7.5 : 26 * quality.sight, centre);
       mats.time.value = time;
       // One that has cut to somewhere else has not flown there.

@@ -249,6 +249,29 @@ export function facingBoard(t: Track): number | null {
   return best;
 }
 
+/** How sharply the slip road turns at a place, one over its radius in metres: more than nought towards the pits, less away from them. */
+export function bendAt(t: Track, u: number): number {
+  const [a, b, c] = [-6, 0, 6].map(e => lanePath(t, u + e));
+  const road = t.k[wrap(Math.round(u / DS), t.n)] * pitSide(t);
+  return road / Math.max(0.3, 1 - b * road) + (a - 2 * b + c) / 36;
+}
+/** Tighter than this a bend of the way in has to be braked for by whoever has only just left the circuit. */
+const SHARP = 0.0115;
+/**
+ * Where chevrons mark the bends of the way in, metres from the line, and whether they are on the barrier beyond the lane or on
+ * the wall between it and the circuit: always on the outside of a bend, which is where a car goes that comes too fast. A slip road that
+ * leaves a road as good as straight turns back beside it, and the far barrier turns it in; one that leaves in a corner may have
+ * most of that corner still to come, with the wall on the outside.
+ */
+export function chevronsOf(t: Track): { u: number; far: boolean }[] {
+  const { tip, nose } = goresOf(t).in;
+  const told = Math.min(laneOf(t).in, -134);
+  const out: { u: number; far: boolean }[] = [];
+  for (let u = tip - 6; u < Math.min(tip + 34, told - 20); u += 10) if (bendAt(t, u) < 0.005) out.push({ u, far: true });
+  for (let u = nose + 14; u < told - 20; u += 8) if (bendAt(t, u) > SHARP) out.push({ u, far: false });
+  return out;
+}
+
 const flipped = ([u0, v0, u1, v1]: number[]): number[] => [u1, v0, u0, v1];
 
 /**
@@ -549,10 +572,10 @@ export function buildPitLane(site: PitSite): WayOut {
   }
 
   // Where the wall begins again after the way in, and ends before the way out: a stack of tyres with a striped face.
-  const upright = (u: number, o: number, w: number, foot: number, tall: number, uv: number[], out = -1): void => {
-    // `out` -1 faces an arriving driver.
+  const upright = (u: number, o: number, w: number, foot: number, tall: number, uv: number[], out = -1, look = u): void => {
+    // `out` -1 faces an arriving driver, and `look` is from where along the road, if it is seen across a bend.
     const p = at(u, o, foot);
-    const h = seam(u);
+    const h = seam(look);
     const l = (s: number, y: number): V3 => [p[0] - Math.sin(h) * s * w, p[1] + y, p[2] + Math.cos(h) * s * w];
     const [u0, v0, u1, v1] = uv;
     if (out < 0) signs.at(I(u)).quad(l(-1, 0), l(1, 0), l(1, tall), l(-1, tall), [1, 1, 1], 0.5, 0, [u0, v1, u1, v1, u1, v0, u0, v0]);
@@ -645,10 +668,13 @@ export function buildPitLane(site: PitSite): WayOut {
   }
   // Where the sign for the limit stands on the far side: no later than the barrier runs beside the lane, since from there it falls back to the garages.
   const told = Math.min(L.in, -134);
-  // The barrier that turns the lane in, marked where it stands square to whoever comes too fast.
-  for (let u = gore.in.tip - 6; u < Math.min(gore.in.tip + 34, near - 10, told - 20); u += 10) {
-    upright(u, edge(u) + 0.55, 0.45, 1.05, 0.9, side > 0 ? flipped(quarter(COL.arrows)) : quarter(COL.arrows));
-    post(u, edge(u) + 0.55, 1.3);
+  // The bends of the way in, marked where whatever is outside them stands square to whoever comes too fast.
+  for (const { u, far } of chevronsOf(t)) {
+    // Over the wall they are bigger, being read from farther off, and stand on the circuit's side of it.
+    const w = far ? 0.45 : 0.55;
+    const o = far ? edge(u) + 0.55 : 0.1 - w;
+    upright(u, o, w, far ? 1.05 : 1.15, w * 2, side > 0 === far ? flipped(quarter(COL.arrows)) : quarter(COL.arrows), -1, far ? u : u - 14);
+    post(u, o, 1.3);
   }
   for (const [u, o] of [[L.in, 0.2], [told, edge(told) + 0.75]]) {
     const w = site.lite ? 0.68 : 0.5;

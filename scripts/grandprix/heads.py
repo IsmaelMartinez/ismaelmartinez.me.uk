@@ -33,20 +33,20 @@ def kind(corners, brows):
     """MakeHuman's faces at rest look as if they had had bad news: the corners of the mouth up a little, and the brows let go."""
     return {'mouth/mouth-angles-up': corners, 'expression/units/caucasian/mouth-corner-puller': corners * 0.22, 'eyebrows/eyebrows-trans-up': brows}
 
-# `hair` is how long it is on top, at the sides and behind, in metres.
+# `hair` is how long it is on top, at the sides and behind, in metres; `lock` how long its locks are beside everybody's, `nape` how much further they hang there, `curl` how rough it is.
 # Nobody in particular: each is mixed from MakeHuman's averages and a few of its sliders.
 FACES = [
-    dict(shape=macro({C: 1}, M, 0.12), more={**kind(.55, .3), 'nose/nose-scale-horiz-incr': .3, 'chin/chin-width-incr': .3, 'head/head-square': .3, 'nose/nose-hump-incr': .3, '*ears/ear-wing-incr': .4, 'asym/asym-nose-1-l': .4}, skin='young_caucasian_male/young_lightskinned_male_diffuse', iris='blue', brow='008', hair=(0.022, 0.012, 0.01), part=0.3),
+    dict(shape=macro({C: 1}, M, 0.12), more={**kind(.55, .3), 'nose/nose-scale-horiz-incr': .3, 'chin/chin-width-incr': .3, 'head/head-square': .3, 'nose/nose-hump-incr': .3, '*ears/ear-wing-incr': .4, 'asym/asym-nose-1-l': .4}, skin='young_caucasian_male/young_lightskinned_male_diffuse', iris='blue', brow='008', hair=(0.026, 0.013, 0.01), part=0.42, lock=1.15),
     dict(shape=macro({C: 1}, M, 0.45, 'maxweight'), more={**kind(.7, .35), 'head/head-round': .5, 'nose/nose-volume-incr': .5, 'nose/nose-width1-incr': .4, 'neck/neck-double-incr': .5, '*cheek/cheek-volume-incr': .4, 'mouth/mouth-lowerlip-volume-decr': .5, 'asym/asym-jaw-1-r': .4}, skin='middleage_caucasian_male/middleage_lightskinned_male_diffuse', iris='brown', brow='009', hair=(0.014, 0.01, 0.009), recede=0.7),
-    dict(shape=macro({C: 1}, M, 0.25, 'minweight'), more={**kind(.45, .15), 'head/head-rectangular': .45, 'nose/nose-scale-depth-incr': .4, 'nose/nose-hump-incr': .6, 'nose/nose-point-down': .3, 'chin/chin-height-incr': .3, '*cheek/cheek-bones-incr': .5, 'mouth/mouth-scale-horiz-incr': .4}, skin='young_caucasian_male2/young_lightskinned_male_diffuse2', iris='brown', brow='001', hair=(0.03, 0.02, 0.022), part=-0.35),
+    dict(shape=macro({C: 1}, M, 0.25, 'minweight'), more={**kind(.45, .15), 'head/head-rectangular': .45, 'nose/nose-scale-depth-incr': .4, 'nose/nose-hump-incr': .6, 'nose/nose-point-down': .3, 'chin/chin-height-incr': .3, '*cheek/cheek-bones-incr': .5, 'mouth/mouth-scale-horiz-incr': .4}, skin='young_caucasian_male2/young_lightskinned_male_diffuse2', iris='brown', brow='001', hair=(0.021, 0.013, 0.022), nape=0.05),
     dict(shape=macro({C: 1}, M, 0.75), more={**kind(.6, .4), 'head/head-oval': .4, 'nose/nose-scale-vert-incr': .3, '*ears/ear-scale-incr': .4, 'mouth/mouth-laugh-lines-in': .4, 'chin/chin-prominent-incr': .3}, skin='old_caucasian_male/old_lightskinned_male_diffuse', iris='grey', brow='009', hair=(0.02, 0.016, 0.016), recede=.55),
     dict(shape=macro({A: 1}, M, 0.2), more={**kind(.4, .25), 'head/head-oval': .3, 'chin/chin-width-incr': .3, 'mouth/mouth-upperlip-volume-decr': .3, 'nose/nose-flaring-decr': .3}, skin='young_african_male/young_darkskinned_male_diffuse', iris='dark', brow='010', hair=(0.006, 0.005, 0.005)),
-    dict(shape=macro({S: .85, C: .15}, M, 0.3), more={**kind(.6, .2), 'head/head-round': .3, 'nose/nose-hump-incr': .3, 'chin/chin-width-decr': .2, '*cheek/cheek-volume-decr': .3}, skin='middleage_asian_male/middleage_lightskinned_male_diffuse2', iris='dark', brow='001', hair=(0.026, 0.014, 0.01), part=-0.2),
+    dict(shape=macro({S: .85, C: .15}, M, 0.3), more={**kind(.6, .2), 'head/head-round': .3, 'nose/nose-hump-incr': .3, 'chin/chin-width-decr': .2, '*cheek/cheek-volume-decr': .3}, skin='middleage_asian_male/middleage_lightskinned_male_diffuse2', iris='dark', brow='001', hair=(0.03, 0.016, 0.01), part=-0.2, lock=1.2),
     dict(shape=macro({C: 1}, F, 0.2), more={**kind(.7, .3), 'head/head-oval': .3, 'nose/nose-scale-horiz-incr': .3, 'chin/chin-width-incr': .2, 'nose/nose-hump-incr': .3, 'mouth/mouth-scale-horiz-incr': .2}, skin='young_caucasian_female/young_lightskinned_female_diffuse', iris='blue', brow='001', hair=(0.012, 0.008, 0.008), pony=True, woman=True),
-    dict(shape=macro({C: .5, A: .5}, F, 0.3), more={**kind(.55, .35), 'head/head-square': .2, 'nose/nose-point-up': .2, '*cheek/cheek-bones-incr': .3}, skin='young_caucasian_female2/young_lightskinned_female_diffuse2', iris='brown', brow='001', hair=(0.012, 0.009, 0.009), pony=True, woman=True, tan=(0.72, 0.6, 0.52)),
-    dict(shape=macro({C: .75, A: .25}, M, 0.35), more={**kind(.4, .1), 'nose/nose-hump-incr': .7, 'nose/nose-scale-vert-incr': .3, 'chin/chin-prominent-incr': .4, 'head/head-triangular': .25, 'mouth/mouth-lowerlip-volume-incr': .3, 'asym/asym-eye-3-l': .4}, skin='young_caucasian_male2/young_lightskinned_male_diffuse2', iris='brown', brow='009', hair=(0.02, 0.016, 0.018), part=0.1, tan=(0.86, 0.76, 0.68)),
+    dict(shape=macro({C: .5, A: .5}, F, 0.3), more={**kind(.55, .35), 'head/head-square': .2, 'nose/nose-point-up': .2, '*cheek/cheek-bones-incr': .3}, skin='young_caucasian_female2/young_lightskinned_female_diffuse2', iris='brown', brow='001', hair=(0.026, 0.028, 0.026), woman=True, nape=0.018, lock=1.3, tan=(0.72, 0.6, 0.52)),
+    dict(shape=macro({C: .75, A: .25}, M, 0.35), more={**kind(.4, .1), 'nose/nose-hump-incr': .7, 'nose/nose-scale-vert-incr': .3, 'chin/chin-prominent-incr': .4, 'head/head-triangular': .25, 'mouth/mouth-lowerlip-volume-incr': .3, 'asym/asym-eye-3-l': .4}, skin='young_caucasian_male2/young_lightskinned_male_diffuse2', iris='brown', brow='009', hair=(0.022, 0.018, 0.02), curl=0.8, lock=0.6, tan=(0.86, 0.76, 0.68)),
     dict(shape=macro({C: 1}, M, 0.55, 'maxweight', 'maxmuscle'), more={**kind(.65, .3), 'head/head-square': .5, 'nose/nose-base-up': .4, 'nose/nose-width3-incr': .4, 'chin/chin-cleft-incr': .5, 'forehead/forehead-temple-decr': .3, '*eyes/eye-scale-decr': .3, 'asym/asym-mouth-1-l': .4}, skin='middleage_caucasian_male/middleage_lightskinned_male_diffuse', iris='grey', brow='008', hair=(0.008, 0.006, 0.006), recede=0.5, tan=(1.03, 0.94, 0.92)),
-    dict(shape=macro({S: .5, C: .3, A: .2}, M, 0.15, 'minweight'), more={**kind(.5, .3), 'head/head-oval': .5, 'nose/nose-width2-decr': .3, 'mouth/mouth-scale-horiz-incr': .2, '*ears/ear-wing-incr': .3, 'chin/chin-height-incr': .2}, skin='young_asian_male/young_lightskinned_male_diffuse3', iris='dark', brow='010', hair=(0.03, 0.022, 0.024), part=0.4, tan=(0.8, 0.68, 0.58)),
+    dict(shape=macro({S: .7, C: .3}, F, 0.25), more={**kind(.5, .3), 'head/head-oval': .5, 'nose/nose-width2-decr': .3, 'mouth/mouth-scale-horiz-incr': .2, 'chin/chin-width-decr': .2}, skin='young_asian_female/young_lightskinned_female_diffuse3', iris='dark', brow='001', hair=(0.011, 0.008, 0.009), pony=True, woman=True, tan=(0.86, 0.76, 0.68)),
     dict(shape=macro({A: .7, C: .3}, M, 0.55), more={**kind(.6, .35), 'head/head-round': .4, 'nose/nose-scale-horiz-incr': .2, 'neck/neck-double-incr': .3, 'forehead/forehead-scale-vert-incr': .2}, skin='middleage_african_male/middleage_darkskinned_male_diffuse', iris='dark', brow='008', hair=(0.004, 0.004, 0.004), recede=0.8, tan=(1.35, 1.25, 1.2)),
 ]
 IRIS = {'blue': (0.13, 0.2, 0.26), 'brown': (0.085, 0.04, 0.018), 'grey': (0.17, 0.2, 0.19), 'dark': (0.035, 0.017, 0.01)}
@@ -216,7 +216,7 @@ class Heads:
 
     def strands(self, p):
         """Hair combed out from the crown: long along the way it lies and fine across it."""
-        c = self.middle + [0.012, 0.09, -0.045]; d = p - c; around = np.arctan2(d[..., 0], d[..., 2]); r = np.linalg.norm(d, axis=-1)
+        c = self.middle + [0.012, 0.09, -0.045]; d = p - c; r = np.linalg.norm(d, axis=-1); around = np.arctan2(d[..., 0], d[..., 2]) + 0.7 * np.exp(-(r / 0.035) ** 2)      # it starts out from there in a whorl
         u = around * 26 + 1.6 * fuzz(np.stack([p[..., 0], p[..., 1], p[..., 2]], -1) * 24, 5); return 0.62 * fuzz(np.stack([u, r * 26, 0 * r], -1), 1) + 0.38 * fuzz(np.stack([u * 2.7, r * 60, 0 * r], -1), 2)
 
     def paint(self):
@@ -291,7 +291,7 @@ class Heads:
         """How far the hair stands off the skin, for places on the average head."""
         a, e = self.globe(p); hair, _ = self.fields(p); d = np.degrees(np.abs(a)); top, side, back = f['hair']
         long = side + (back - side) * ease(100, 150, d); long = long + (top - long) * ease(0.035, 0.085, p[..., 1] - self.eyes[0][1])
-        long = long * (0.8 + 0.4 * fuzz(p * 38, 9)) * (1 + 0.35 * ease(60, 0, d) * ease(0.07, 0.1, p[..., 1] - self.eyes[0][1]))
+        long = long * (0.8 + 0.4 * fuzz(p * 38, 9)) * (1 + f.get('curl', 0) * (fuzz(p * 95, 4) - 0.55)) * (1 + 0.35 * ease(60, 0, d) * ease(0.07, 0.1, p[..., 1] - self.eyes[0][1]))
         if 'part' in f: long = long * (1 - 0.6 * np.exp(-((p[..., 0] - 0.1 * f['part']) / 0.007) ** 2) * ease(0.0, 0.05, p[..., 2] - self.middle[2] + 0.06))
         # A hairline that has gone back leaves the top nearly bare.
         gone = f.get('recede', 0) * 0.06 * ease(80, 30, d); ear = ease(0.012, 0.0, np.hypot((d - 92) / 900, 0 * d)) * ease(0.03, 0.02, hair)
@@ -340,8 +340,8 @@ class Heads:
         O = np.array(over); add(3, O, closed=False, both=True); c, v, t = out[-1]; n_ = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); t = t if n_[:, 1].sum() > 0 else t[:, ::-1]; out[-1] = (3, v, t); out.append((3, v - [0, 0.0022, 0], t[:, ::-1]))
         # ---- ear defenders or a headset: two cups on their cushions, and the band over the top
         for s in (1, -1):
-            ear = mean[(mean[:, 0] * s > 0.072) & (np.abs(mean[:, 1] - E_ + 0.012) < 0.045) & (mean[:, 2] < self.middle[2] + 0.03)]; c = np.array([s * 0.0735, E_ - 0.013, ear[:, 2].mean() + 0.004]); M_ = 14; ring = lambda x, ry, rz, lift=0: [c + [s * x, math.sin(k / M_ * 2 * math.pi) * ry + lift, math.cos(k / M_ * 2 * math.pi) * rz] for k in range(M_)]
-            add(5, [ring(-0.006, 0.034, 0.027), ring(0.0, 0.038, 0.031), ring(0.009, 0.038, 0.031)]); add(4, [ring(0.008, 0.036, 0.029), ring(0.011, 0.0385, 0.0315), ring(0.024, 0.0355, 0.0285, 0.001), ring(0.031, 0.025, 0.019, 0.002)], cap=True)
+            ear = mean[(mean[:, 0] * s > 0.072) & (np.abs(mean[:, 1] - E_ + 0.012) < 0.045) & (mean[:, 2] < self.middle[2] + 0.03)]; c = np.array([s * 0.0735, E_ - 0.013, ear[:, 2].mean() + 0.004]); M_ = 11; ring = lambda x, ry, rz, lift=0: [c + [s * x, math.sin(k / M_ * 2 * math.pi) * ry + lift, math.cos(k / M_ * 2 * math.pi) * rz] for k in range(M_)]
+            add(5, [ring(0.0, 0.038, 0.031), ring(0.009, 0.038, 0.031)]); add(4, [ring(0.008, 0.036, 0.029), ring(0.011, 0.0385, 0.0315), ring(0.024, 0.0355, 0.0285, 0.001), ring(0.031, 0.025, 0.019, 0.002)], cap=True)
         arc = []
         for i in range(15):
             t = math.pi * i / 14 - math.pi / 2; d = np.array([math.sin(t), math.cos(t), 0]); z = self.middle[2] - 0.004; hit = self.crust.ray_cast(Vector([d[0] * 0.3, self.middle[1] + 0.02 + d[1] * 0.3, z]), Vector(-d), 0.4)[0]; q = np.array(hit if hit is not None else self.middle) + d * (0.015 + 0.003 * abs(d[0]))
@@ -355,10 +355,10 @@ class Heads:
         add(6, [[lip + [x, r * math.sin(k * math.pi / 3), r * math.cos(k * math.pi / 3)] for k in range(6)] for x, r in ((0.014, 0.002), (0.011, 0.0075), (0.0, 0.0095), (-0.01, 0.007), (-0.013, 0.001))])
         # ---- a headband, tied behind
         band = []
-        for up, e_ in ((-0.0115, 0.003), (-0.0105, 0.0062), (0.0095, 0.0068), (0.0115, 0.0035)):
+        for up, e_ in ((-0.0115, 0.0035), (-0.0095, 0.0082), (0.0095, 0.0088), (0.0118, 0.004)):
             row = []
-            for i in range(32):
-                a = 2 * math.pi * i / 32; lo, hi_ = -0.4, 1.2; y = E_ + 0.05 - 0.012 * (1 - math.cos(a)) / 2 + up - self.middle[1]
+            for i in range(26):
+                a = 2 * math.pi * i / 26; lo, hi_ = -0.4, 1.2; y = E_ + 0.05 - 0.012 * (1 - math.cos(a)) / 2 + up - self.middle[1]
                 for _ in range(22):
                     m = (lo + hi_) / 2; q = self.skull(a, m, e_); (lo, hi_) = (m, hi_) if q[1] - self.middle[1] < y else (lo, m)
                 row.append(q)
@@ -372,10 +372,28 @@ class Heads:
             hinge = np.array(bow(s * 0.0255, 0.008, 0)); back = np.array([s * 0.0785, E_ + 0.004, self.middle[2] - 0.006]); add(9, [[q + [0, h, 0] + np.array([s, 0, 0]) * w for h, w in ((-0.0025, 0), (-0.0025, 0.0015), (0.0025, 0.0015), (0.0025, 0))] for q in (hinge, hinge * [0, 1, 1] + [s * 0.0735, 0, -0.03], back)])
         z = self.eyes[0][2] + 0.0165; add(9, [[[x, E_ + 0.004 + h, z + w] for h, w in ((-0.0018, 0), (0, 0.002), (0.0018, 0))] for x in (-0.009, 0, 0.009)])
         # ---- hair tied back
-        tail = []; root = np.array(self.skull(math.pi, 0.12))
-        for k, (dy, dz, r) in enumerate(((0.0, 0.006, 0.012), (0.004, -0.018, 0.013), (-0.012, -0.04, 0.019), (-0.05, -0.05, 0.022), (-0.1, -0.044, 0.019), (-0.145, -0.036, 0.011), (-0.165, -0.032, 0.002))):
-            m = root + [0.004 * math.sin(k), dy, dz]; tip = math.radians((90, 70, 35, 5, -5, -8, -8)[k]); ay = np.array([0, math.sin(tip), math.cos(tip)]) if k < 3 else np.array([0, 0, 1]); tail.append([m + np.array([1, 0, 0]) * r * math.cos(q) * 1.15 + ay * r * math.sin(q) for q in np.linspace(0, 2 * math.pi, 8, endpoint=False)])
+        # It comes out of the head under a tie, closed at that end, is widest a third of the way down and lies flat towards the neck. Where it ends is cut in gl/figure.ts, a strand at a time.
+        tail = []; root = np.array(self.skull(math.pi, 0.16)); self.tie = root
+        for k, (dy, dz, rx, rz, tip) in enumerate(((-0.002, 0.014, 0.0006, 0.0006, 80), (0.002, -0.006, 0.0125, 0.0115, 70), (0.002, -0.0135, 0.0135, 0.012, 50), (-0.013, -0.025, 0.02, 0.0145, 25), (-0.045, -0.029, 0.026, 0.0145, 4), (-0.09, -0.021, 0.024, 0.011, -8), (-0.13, -0.011, 0.018, 0.007, -10), (-0.168, -0.004, 0.011, 0.004, -10))):
+            m = root + [0, dy, dz]; tip = math.radians(tip); ay = np.array([0, math.sin(tip), math.cos(tip)]); tail.append([m + np.array([1, 0, 0]) * rx * math.cos(q) + ay * rz * math.sin(q) for q in np.linspace(0, 2 * math.pi, 8, endpoint=False)])
         add(10, tail)
+        self.along = np.repeat([0, 0.1, 0.15, 0.25, 0.42, 0.65, 0.85, 1], 8)
+        return out
+
+    def locks(self):
+        """
+        Where hair stands off the head in locks, which is what makes an outline of it: each a strip a finger wide, laid the way the hair is combed and lifted at its end, for
+        the places on the average head. gl/figure.ts cuts its strands out of it. Where a face has no hair to speak of its locks are nothing.
+        """
+        c = self.middle; crown = unit(np.array([0.012, 0.09, -0.045])); side = unit(np.cross(crown, [0, 0, 1])); ahead = np.cross(side, crown); out = []; rng = np.random.default_rng(12)
+        for polar, count, turn in ((16, 5, 0.3), (38, 9, 0.0), (60, 12, 0.5), (82, 13, 0.0), (104, 15, 0.5), (122, 15, 0.0), (138, 13, 0.5)):
+            for k in range(count):
+                az = 2 * math.pi * (k + turn + rng.uniform(-0.2, 0.2)) / count; po = math.radians(polar + rng.uniform(-4, 4)); d = crown * math.cos(po) + (ahead * math.cos(az) + side * math.sin(az)) * math.sin(po); hit = self.crust.ray_cast(Vector(c + d * 0.4), Vector(-d), 0.4)[0]
+                if hit is None: continue
+                p = np.array(hit)
+                if self.fields(p[None])[0][0] < 0.007 or self.ears(p) or (abs(p[0]) > 0.066 and p[1] < self.eyes[0][1] + 0.022 and p[2] > c[2] - 0.045): continue
+                away = unit(d * math.cos(po) - crown)                    # down from the crown
+                out.append((p, unit(d), away, unit(np.cross(d, away)), rng.uniform(0.85, 1.15), rng.uniform(-0.25, 0.25)))
         return out
 
     def ears(self, p): return abs(p[0]) > 0.071 and abs(p[1] - self.eyes[0][1] + 0.012) < 0.05 and abs(p[2] - self.middle[2] + 0.01) < 0.05
@@ -404,10 +422,26 @@ class Heads:
         pos = [p[src] for p in P]; nor = [q[src] for q in N]; tuft = [self.even(self.grow(f, mean))[src] * w for f in FACES]
         # Hair lies over: its own surface has its own light.
         nor = [self.relit(p, q, h, index, src) for p, q, h in zip(pos, nor, tuft)]
-        scalp = np.nonzero((mean[:, 1] > self.eyes[0][1] - 0.09) & ~self.ball)[0]
+        c_ = self.middle; scalp = np.nonzero((mean[:, 1] > self.eyes[0][1] - 0.09) & ~self.ball)[0]
         for c, v, t in self.gear():
             gap = ((v[:, None] - mean[scalp]) ** 2).sum(-1); s_ = np.exp(-(gap - gap.min(1, keepdims=True)) / (2 * 0.018 ** 2)); s_ /= s_.sum(1, keepdims=True); n0 = len(uv); index += (t + n0).ravel().tolist(); uv += [[0.5, 0.45]] * len(v); code = np.concatenate([code, np.full(len(v), c)]); under = np.concatenate([under, np.zeros(len(v))]); fluff = np.concatenate([fluff, np.zeros(len(v))])
             for f in range(len(FACES)): q = v + s_ @ (P[f][scalp] - mean[scalp]); pos[f] = np.vstack([pos[f], q]); nor[f] = np.vstack([nor[f], normals(q, t)]); tuft[f] = np.concatenate([tuft[f], np.zeros(len(v))])
+        # Locks of hair, six corners and four triangles each.
+        tail = np.nonzero(code == 10)[0]; uv = np.array(uv); uv[tail, 0] = np.tile(np.arange(8) / 8, 8); uv[tail, 1] = self.along; uv = uv.tolist(); surface = BVHTree.FromPolygons([tuple(v) for v in mean], self.tris.tolist()); full = [normals(p, self.tris) for p in P]
+        rim_ = lambda p: self.eyes[0][1] + 0.05 - 0.026 * (1 - math.cos(self.globe(p)[0])) / 2; band_ = lambda p: self.eyes[0][1] + 0.05 - 0.012 * (1 - math.cos(self.globe(p)[0])) / 2; laid = self.locks()
+        for k, (p, d, away, across, size, bend) in enumerate(laid):
+            n0 = len(uv); index += [n0, n0 + 2, n0 + 1, n0 + 1, n0 + 2, n0 + 3, n0 + 2, n0 + 4, n0 + 3, n0 + 3, n0 + 4, n0 + 5]; uv += [[(k + u) / 128, v] for v in (0, 0.5, 1) for u in (0.03, 0.97)]
+            code = np.concatenate([code, np.full(6, 11)]); under = np.concatenate([under, np.full(6, float(p[1] > rim_(p) - 0.014))]); fluff = np.concatenate([fluff, np.full(6, float(-0.02 < p[1] - band_(p) < 0.034 or (p[2] > c_[2] and p[1] > band_(p))))])
+            for f, face in enumerate(FACES):
+                def lies(q):
+                    """The hair's surface under a place on the average head, and which way that faces."""
+                    at, _, i, _ = surface.find_nearest(Vector(q)); t = self.tris[i]; A = mean[t]; w = np.linalg.lstsq(np.stack([A[1] - A[0], A[2] - A[0]], 1), np.array(at) - A[0], rcond=None)[0]; w = np.array([1 - w.sum(), *w]); n = unit(w @ full[f][t]); return w @ P[f][t], n, float(self.grow(face, np.array(at)[None])[0])
+                at, n, h = lies(p); long = face.get('lock', 1) * size * min(0.052, 0.010 + 1.5 * h) * float(ease(0.0045, 0.0085, h)); low = self.fields(p[None])[0][0] < 0.034 and p[2] < c_[2]
+                if low: long += face.get('nape', 0) * float(ease(0.0045, 0.0085, h))
+                wide = (0.0165 if low else 0.013) * min(1, long / 0.022); go = unit(away + across * bend * (0.35 if low else 1)); rows, stands, faces_ = [], [], []
+                for along, broad, lift in ((-0.25, 0.8, -0.0015), (0.38, 1, 0.0016), (1, 0.75, 0.0045)):
+                    q, m, g = lies(p + go * long * along); new = [q - across * wide * broad, q + across * wide * broad]; rows += new; stands += [max(0, max(g, h * (0.8 if along < 1 else 0.62)) + lift * min(1, long / 0.03))] * len(new); faces_ += [m] * len(new)
+                pos[f] = np.vstack([pos[f], rows]); nor[f] = np.vstack([nor[f], faces_]); tuft[f] = np.concatenate([tuft[f], stands])
         self.out = dict(pos=np.array(pos), nor=np.array(nor), tuft=np.array(tuft), uv=np.array(uv), code=code, under=under, fluff=fluff, index=np.array(index).reshape(-1, 3))
         print('heads', len(self.out['index']), 'triangles', len(uv), 'corners', {c: int((code[self.out['index'][:, 0]] == c).sum()) for c in np.unique(code)}, flush=True)
         return self.out

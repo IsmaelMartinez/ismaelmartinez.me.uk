@@ -3,14 +3,14 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Assets, CarPart } from './assets';
 import type { Surfaces } from './materials';
-import { painted, sent } from './slim';
+import { drained, painted, sent } from './slim';
 import { paintLivery } from './livery';
 import { mirrorGlass, mirrorUv } from './mirror';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
 import { coverOff } from './cover';
-import { crumpled, DROOP, NOSE, TAIL, type P3, type State } from '../change';
-import { groundY, locate, sampleAt, type Place, type Track } from '../track';
+import { crumpled, hung, NOSE, TAIL, type P3, type State } from '../change';
+import { groundY, locate, sampleAt, type Place, type Surface, type Track } from '../track';
 import { WHEELS, wingState, type Part } from '../damage';
 import { pitSide } from '../pits';
 import { clamp } from '../../engine/math';
@@ -34,8 +34,29 @@ export const LOOK: Record<string, [number, number, number, number, number, numbe
   disc: [0.05, 0.05, 0.055, 0.42, 0.35, DISC], white: [0.62, 0.62, 0.6, 0.8, 0, CLOTH], dash: [0.008, 0.008, 0.009, 0.2, 0, PLAIN]
 };
 
+/** Done with a shape that only another one was made of: its numbers go at once, and not when the collector thinks of it. */
+function spent(g: THREE.BufferGeometry | null | undefined): void {
+  if (!g) return;
+  for (const a of [g.index, ...Object.values(g.attributes)]) if (a) drained(a.array);
+  g.dispose();
+}
+
+/**
+ * In a coarse shadow map a car close to throws the shadow of the tiny one, which nobody could tell from its own. That is
+ * laid in the same shape after the real one, and either is drawn by where the drawing begins. `g` is used up; `light` is not.
+ */
+export function withProxy(g: THREE.BufferGeometry, light: THREE.BufferGeometry): THREE.BufferGeometry {
+  const small = clustered(light, TINY);
+  const both = mergeGeometries([g, small])!;
+  both.userData.real = g.index!.count;
+  both.setDrawRange(0, g.index!.count);
+  spent(g);
+  spent(small);
+  return both;
+}
+
 /** Merges the parts that are not `skip`, with their colours, finishes and makes in the vertices. `soften` lets light back into the baked shade. */
-function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Color> = {}, soften = 0): THREE.BufferGeometry | null {
+export function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Color> = {}, soften = 0): THREE.BufferGeometry | null {
   const list: THREE.BufferGeometry[] = [];
   for (const { geometry, material } of parts) {
     if (skip.includes(material)) continue;
@@ -58,13 +79,18 @@ function merge(parts: CarPart[], skip: string[], tint: Record<string, THREE.Colo
       // The exporter turned the sheet over.
       make.set([uv.getX(i), 1 - uv.getY(i), look[5]], i * 3);
     }
+    // It is a copy of its own.
+    drained(uv.array);
+    if (ao) drained(ao.array);
     g.deleteAttribute('uv');
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('aFin', new THREE.BufferAttribute(fin, 2));
     g.setAttribute('aMake', new THREE.BufferAttribute(make, 3));
     list.push(g);
   }
-  return list.length ? mergeGeometries(list) : null;
+  const all = list.length ? mergeGeometries(list) : null;
+  list.forEach(spent);
+  return all;
 }
 
 /**
@@ -238,6 +264,39 @@ function glazed<T extends THREE.Material>(m: T): T {
 
 const LEVEL: [number, number] = [0, 0];
 
+/**
+ * Which kind of tyre each wheel is. The car's own condition says so only when it is let go, but the new wheels are on it well
+ * before that: whichever the crew has had off comes back as the set that was called for. What a rival has asked for nobody
+ * outside the rules knows until it has it; its marking turns as the wheels gather speed, when it is a blur.
+ */
+export function shod(v: Pick<CarView, 'soft' | 'sets' | 'work' | 'spun'>, c: Pick<Racer, 'health' | 'pit' | 'softs'>, own: boolean): void {
+  const is = Boolean(c.health.soft);
+  const at = c.pit?.phase;
+  if (at === 'in') {
+    v.sets.old = is;
+    v.sets.fresh = own && c.softs;
+  }
+  for (let w = 0; w < 4; w++) {
+    if (at === 'stop') v.soft[w] = v.work?.off[w] ? v.sets.fresh : v.soft[w];
+    else if (at !== 'out' || v.spun.front.value > 0.3) v.soft[w] = is;
+  }
+}
+
+/** How much of what is under a wheel goes up the side of the car. */
+const flung = (on: Surface, wet: boolean): number => (on === 'gravel' ? 0.5 : on === 'grass' ? (wet ? 0.6 : 0.24) : 0);
+
+/** The body on its springs, in roll (0) or pitch (1): where it gets to in `dt` on its way from `at` to `to`. */
+function sprung(sway: [number, number], k: 0 | 1, at: number, to: number, dt: number): number {
+  let speed = sway[k];
+  for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 120) {
+    const d = Math.min(left, 1 / 120);
+    speed += ((to - at) * 190 - speed * 13) * d;
+    at += speed * d;
+  }
+  sway[k] = speed;
+  return at;
+}
+
 /** 0 is the car close to, 1 the light model, 2 that one with its corners run together. */
 type Lod = 0 | 1 | 2;
 
@@ -261,6 +320,9 @@ export interface CarView {
   whole: number;
   hurt: number;
   bent: Partial<Record<'nose' | 'tail', THREE.Group>>;
+  /** Which of its wheels are of the softer kind, and which sets it came in with and goes out with, as they were called for on the way in: what the crew carry. */
+  soft: boolean[];
+  sets: { old: boolean; fresh: boolean };
   /** How far it is down on each corner that has lost its wheel. */
   sag: number[];
   /** What the pit crew has done to it: how far each end is raised, front and rear, which wheels are off, and what it has of its wings. */
@@ -284,7 +346,7 @@ export interface Fleet {
   group: THREE.Group;
   views: CarView[];
   /** Wheels for the crew to carry. */
-  spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; letters: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material } };
+  spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; letters: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; of(axle: 'front' | 'rear', soft: boolean): THREE.BufferGeometry } };
   /** A nose or tail in car k's paint, placed as it is on the car: a new one, or one that has been hit. */
   piece(name: 'nose' | 'tail', k: number, old?: boolean): THREE.Group;
   /** The cover of the engine, as it lies on the car, cut out of the body of it; and the paint of car k. */
@@ -312,19 +374,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const part = (name: string): CarPart[] => assets.car.get(name) ?? [];
   const paintOf = (name: string): THREE.BufferGeometry | undefined => part(name).find(p => p.material === 'paint')?.geometry;
 
-  /**
-   * In a coarse shadow map a car close to throws the shadow of the tiny one, which nobody could tell from its own. That is
-   * laid in the same shape after the real one, and either is drawn by where the drawing begins.
-   */
-  const proxied = (g: THREE.BufferGeometry, light: THREE.BufferGeometry): THREE.BufferGeometry => {
-    if (!coarse) return g;
-    const small = clustered(light, TINY);
-    const both = keep(mergeGeometries([g, small])!);
-    small.dispose();
-    both.userData.real = g.index!.count;
-    both.setDrawRange(0, g.index!.count);
-    return both;
-  };
+  const proxied = (g: THREE.BufferGeometry, light: THREE.BufferGeometry): THREE.BufferGeometry => (coarse ? keep(withProxy(g, light)) : keep(g));
 
   // The body with either wing, both or neither: one mesh each, made when first needed, so a whole car costs no extra draw.
   const bodies = new Map<string, THREE.BufferGeometry>();
@@ -337,8 +387,10 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     } else if (!geo) {
       const names = ['body', ...(whole & 1 ? ['nose'] : []), ...(whole & 2 ? ['tail'] : [])].map(q => (lod ? `${q}_far` : q));
       const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), kind === 'mine' ? ['paint', 'mirror', 'dash'] : ['paint']))).filter(q => q !== undefined && q !== null);
-      geo = keep(mergeGeometries(list)!);
-      if (!lod) geo = proxied(geo, bodyOf(kind, whole, 1));
+      geo = mergeGeometries(list)!;
+      // The paint's are the model's own.
+      if (kind !== 'paint') list.forEach(spent);
+      geo = lod ? keep(geo) : proxied(geo, bodyOf(kind, whole, 1));
       bodies.set(key, geo);
     }
     return geo;
@@ -349,11 +401,14 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const rain = Boolean(t.def.wet);
   const letters = keep(tyreLetters(rain));
   const letterGeo = { front: keep(sidewall(0.325, 0.16)), rear: keep(sidewall(0.335, 0.225)) };
+  /** The softer set is marked in red, with a ring round it: the same ink on another shape, so that one wheel can wear it while the rest of the car does not. */
+  const softGeo = { front: keep(sidewall(0.325, 0.16, true)), rear: keep(sidewall(0.335, 0.225, true)) };
+  const markOf = (axle: 'front' | 'rear', soft: boolean): THREE.BufferGeometry => (soft ? softGeo : letterGeo)[axle];
   const light = { front: keep(merge(part('wheel_front_far'), [])!), rear: keep(merge(part('wheel_rear_far'), [])!) };
   const wheels = {
-    front: proxied(keep(merge(part('wheel_front'), [])!), light.front), rear: proxied(keep(merge(part('wheel_rear'), [])!), light.rear),
+    front: proxied(merge(part('wheel_front'), [])!, light.front), rear: proxied(merge(part('wheel_rear'), [])!, light.rear),
     // Without the spokes, for when they are going round too fast to be seen one by one.
-    frontFast: proxied(keep(merge(part('wheel_front'), ['spoke'])!), light.front), rearFast: proxied(keep(merge(part('wheel_rear'), ['spoke'])!), light.rear),
+    frontFast: proxied(merge(part('wheel_front'), ['spoke'])!, light.front), rearFast: proxied(merge(part('wheel_rear'), ['spoke'])!, light.rear),
     frontFar: light.front, rearFar: light.rear
   };
   const hubs = { front: keep(merge(part('brake_front'), [])!), rear: keep(merge(part('brake_rear'), [])!) };
@@ -481,7 +536,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (dome) far.add(mesh(keep(wrapHelmet(dome.geometry)), shell, false));
       if (small) {
         tiny.add(mesh(keep(clustered(small, TINY)), clean, false));
-        small.dispose();
+        spent(small);
       }
     }
 
@@ -523,7 +578,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (body.visible) THREE.Object3D.prototype.updateMatrixWorld.call(body, force);
     };
     group.add(root);
-    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0], sag: [0, 0, 0, 0] };
+    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0], sag: [0, 0, 0, 0], soft: [false, false, false, false], sets: { old: false, fresh: false } };
   });
 
   /** What every car has alike, in one draw for the field. */
@@ -552,19 +607,17 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       const axle = o.name === 'front' ? 0 : o.name === 'rear' ? 1 : -1;
       const w = o.children[0];
       if (axle < 0 || !w.visible) continue;
-      const all = rolling[axle][lod];
-      all.setMatrixAt(all.count++, w.matrixWorld);
+      const lot = rolling[axle][lod];
+      lot.setMatrixAt(lot.count++, w.matrixWorld);
     }
   };
+  const all = [blots, ...rolling.flat()];
   const gather = (eye: THREE.Vector3): void => {
-    const all = [blots, ...rolling.flat()];
     for (const o of all) o.count = 0;
-    const seen = views.filter(v => v.root.visible);
-    const close = (v: CarView): boolean => v.root.position.distanceToSquared(eye) <= REFLECTED ** 2;
     // Those the reflections show come first, and they stop there.
-    seen.filter(close).forEach(place);
+    for (const v of views) if (v.root.visible && v.root.position.distanceToSquared(eye) <= REFLECTED ** 2) place(v);
     for (const o of all) o.userData.close = o.count;
-    seen.filter(v => !close(v)).forEach(place);
+    for (const v of views) if (v.root.visible && v.root.position.distanceToSquared(eye) > REFLECTED ** 2) place(v);
     for (const o of all) {
       o.visible = o.count > 0;
       if (!o.visible) continue;
@@ -666,6 +719,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       shade.set([c.getX(k), c.getY(k), c.getZ(k)].map(v => v * rub), k * wide);
       if (wide > 3) shade[k * wide + 3] = c.getW(k);
     }
+    for (const a of [from, c, b.getAttribute('normal')]) drained(a.array);
     b.setAttribute('position', new THREE.BufferAttribute(at, 3));
     b.setAttribute('color', new THREE.BufferAttribute(shade, wide));
     b.deleteAttribute('normal');
@@ -722,23 +776,20 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const pace = clamp(c.vx / 25, 0, 1.2);
     const { body, wheels: four } = v.dirt;
     const stopped = c.pit?.phase === 'stop';
-    const hit = (w: number): number => (c.under[w] === 'gravel' ? 0.5 : c.under[w] === 'grass' ? (wet ? 0.6 : 0.24) : 0);
-    const side = (at: number, front: number): number => {
-      const on = (hit(front) + hit(front + 2)) * 0.5 * pace;
-      return (at + (1 - at) * on * dt) * Math.exp(-dt * (stopped ? 0.35 : (wet ? 0.014 : 0.004) * pace));
-    };
-    body.x = side(body.x, 0);
-    body.y = side(body.y, 1);
+    const less = Math.exp(-dt * (stopped ? 0.35 : (wet ? 0.014 : 0.004) * pace));
+    body.x = (body.x + (1 - body.x) * ((flung(c.under[0], wet) + flung(c.under[2], wet)) * 0.5 * pace) * dt) * less;
+    body.y = (body.y + (1 - body.y) * ((flung(c.under[1], wet) + flung(c.under[3], wet)) * 0.5 * pace) * dt) * less;
     // A film off the road itself, which is never more than a film.
     body.z += ((wet ? 0.55 : 0.3) - body.z) * dt * pace * (wet ? 0.012 : 0.0025);
     if (stopped) body.z *= Math.exp(-dt * 0.35);
-    four.forEach((q, w) => {
+    for (let w = 0; w < four.length; w++) {
+      const q = four[w];
       const own = four.length === 4 ? c.soil[w] : 0;
       const spin = (four.length === 4 ? w < 2 : !w) ? v.spun.front.value : v.spun.rear.value;
       // Treads scrub clean on the road; the wall only by and by.
       const wall = Math.max(own * 0.9, q.y * Math.exp((-dt * Math.max(0, c.vx)) / (wet ? 380 : 620)));
       q.set(own, stopped ? wall * Math.exp(-dt * 2) : wall, body.z, spin);
-    });
+    }
   };
 
   const f = new THREE.Vector3();
@@ -749,7 +800,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const tilt = new THREE.Euler();
   const NECK = new THREE.Vector3(-0.11, 0.62, 0);
   return {
-    group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, look: keep(sidewallInk(mats, letters, rain, { value: 0 })) } },
+    group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, of: markOf, look: keep(sidewallInk(mats, letters, rain, { value: 0 })) } },
     piece(name, k, old = false) {
       const g = new THREE.Group();
       const [p, q] = old ? hit[name] : [paintOf(name), trimOf(name)];
@@ -764,21 +815,25 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       // Every distance at once: a car that loses a wing changes all of its bodies in the same frame.
       const skins = [...own, ...rival];
       return [
-        mesh(wheels.frontFast, trimMat), mesh(wheels.rearFast, trimMat), ...[false, true].flatMap(old => [this.piece('nose', player, old), this.piece('tail', player, old)]),
+        mesh(wheels.frontFast, trimMat), mesh(wheels.rearFast, trimMat), ...Object.values(softGeo).map(g => mesh(g, this.spares.letters.look, false)), ...[false, true].flatMap(old => [this.piece('nose', player, old), this.piece('tail', player, old)]),
         // With one wing gone or bent, and with both.
         ...[0, 1, 2].flatMap(whole => skins.map(q => mesh(bodyOf(q.kind, whole, q.lod), q.mesh.material as THREE.Material)))
       ];
     },
     update(cars, dt, eye, zoom = 1) {
       tumble(dt);
-      cars.forEach((c, k) => {
+      for (let k = 0; k < cars.length; k++) {
+        const c = cars[k];
         const v = views[k];
         const has = c.health.parts;
         const work = v.work;
-        const wings = [work?.nose ?? wingState(has.frontWing), work?.tail ?? wingState(has.rearWing)];
-        const [whole, hurt] = [Number(wings[0] !== 'gone') + 2 * Number(wings[1] !== 'gone'), Number(wings[0] === 'bent') + 2 * Number(wings[1] === 'bent')];
+        const nose = work?.nose ?? wingState(has.frontWing);
+        const tail = work?.tail ?? wingState(has.rearWing);
+        const whole = Number(nose !== 'gone') + 2 * Number(tail !== 'gone');
+        const hurt = Number(nose === 'bent') + 2 * Number(tail === 'bent');
         if (whole !== v.whole || hurt !== v.hurt) {
-          [v.whole, v.hurt] = [whole, hurt];
+          v.whole = whole;
+          v.hurt = hurt;
           for (const q of v.skins) q.mesh.geometry = bodyOf(q.kind, q.lod ? whole : whole & ~hurt, q.lod);
           for (const [name, bit] of [['nose', 1], ['tail', 2]] as const) {
             if (hurt & bit && !v.bent[name]) v.near.add((v.bent[name] = this.piece(name, k, true)));
@@ -805,22 +860,16 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         basis.makeBasis(f, u, r);
         v.root.quaternion.setFromRotationMatrix(basis);
         // One end may be on a jack and the other on the ground.
-        const [lf, lr] = work?.lift ?? LEVEL;
+        const lift = work?.lift ?? LEVEL;
+        const lf = lift[0];
+        const lr = lift[1];
         if (lf !== lr) v.root.rotateZ((lf - lr) / (FRONT.x - REAR.x));
         const rough = c.surface === 'road' ? 0.0015 : c.surface === 'paving' ? 0.004 : c.surface === 'kerb' ? 0.014 : 0.03;
         v.jolt += ((Math.random() - 0.5) * 2 * rough * clamp(c.vx / 40, 0, 1.4) - v.jolt) * Math.min(1, dt * 40);
         v.root.position.set(c.x, c.y + v.jolt + lf + ((lr - lf) * FRONT.x) / (FRONT.x - REAR.x), c.z);
         // On springs: it overshoots a little and settles, which is what a car with weight does.
-        const spring = (at: number, to: number, k: 0 | 1): number => {
-          for (let left = Math.min(dt, 0.1); left > 1e-6; left -= 1 / 120) {
-            const d = Math.min(left, 1 / 120);
-            v.sway[k] += ((to - at) * 190 - v.sway[k] * 13) * d;
-            at += v.sway[k] * d;
-          }
-          return at;
-        };
-        v.roll = clamp(spring(v.roll, clamp(c.ay * 0.0012, -0.036, 0.036), 0), -0.045, 0.045);
-        v.pitch = clamp(spring(v.pitch, clamp(c.ax * 0.0009, -0.02, 0.016), 1), -0.025, 0.022);
+        v.roll = clamp(sprung(v.sway, 0, v.roll, clamp(c.ay * 0.0012, -0.036, 0.036), dt), -0.045, 0.045);
+        v.pitch = clamp(sprung(v.sway, 1, v.pitch, clamp(c.ax * 0.0009, -0.02, 0.016), dt), -0.025, 0.022);
         // The air presses it down at speed.
         const squash = -0.012 * clamp(c.vx / 80, 0, 1) ** 2;
         // A stop from high speed brings the discs to red heat, and the wind takes it away again.
@@ -831,12 +880,11 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         soil(v, c, dt);
         // Down on whichever corner has no wheel under it.
         // unless the crew have it up on their jacks, or have put a new one there.
-        const up = work ? Math.max(...work.lift) > 0.03 : false;
-        const sag = (p: (typeof WHEELS)[number]): number => {
-          const w = WHEELS.indexOf(p);
-          return (v.sag[w] += ((has[p] || (work && (up || !work.off[w])) ? 0 : 1) - v.sag[w]) * Math.min(1, dt * 14));
-        };
-        const [fl, fr, rl, rr] = [sag('fl'), sag('fr'), sag('rl'), sag('rr')];
+        const up = Boolean(work) && Math.max(lf, lr) > 0.03;
+        for (let w = 0; w < 4; w++) v.sag[w] += ((has[WHEELS[w]] || (work && (up || !work.off[w])) ? 0 : 1) - v.sag[w]) * Math.min(1, dt * 14);
+        shod(v, c, k === player);
+        // In the order of `WHEELS`.
+        const [fl, fr, rl, rr] = v.sag;
         const lop = (fr + rr - fl - rl) * 0.07;
         const dip = (rl + rr - fl - fr) * 0.035;
         v.spin -= (turnF * dt) / FRONT.y;
@@ -865,27 +913,30 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         const since = c.pit?.phase === 'out' ? c.pit.gone ?? 9 : 9;
         const rears = since < 1 ? 0.026 * (clamp(since / 0.12, 0, 1) - clamp((since - 0.4) / 0.6, 0, 1)) : 0;
         lean.setFromEuler(tilt.set(v.roll + lop, 0, v.pitch + dip + rears));
-        for (const o of body.children) {
+        for (let n = 0; n < body.children.length; n++) {
+          const o = body.children[n];
           if (o.name === 'front' || o.name === 'rear') {
             const w = o.children[0] as THREE.Mesh;
             const front = o.name === 'front';
-            const fast = v.spun[front ? 'front' : 'rear'].value > 0.5;
+            const fast = (front ? v.spun.front : v.spun.rear).value > 0.5;
             if (close) w.geometry = front ? (fast ? wheels.frontFast : wheels.front) : fast ? wheels.rearFast : wheels.rear;
+            if (close) (w.children[0] as THREE.Mesh).geometry = markOf(front ? 'front' : 'rear', v.soft[WHEELS.indexOf(o.userData.part)]);
             w.visible = work ? !work.off[WHEELS.indexOf(o.userData.part)] : has[o.userData.part as Part] > 0;
             // Into a slide the player's wheels point where the car is going, not where it is facing.
             if (front) o.rotation.y = k === player ? -clamp(c.wheel + c.steer * 0.13, -0.42, 0.42) : -c.steer * 0.16;
             const at = front ? v.spin : v.spinRear;
             w.rotation.z = w.rotation.y ? -at : at;
-            // Each wheel finds its own bumps, and hangs a little when the crew lifts the car.
+            // Each wheel finds its own bumps, and hangs a little when the crew lifts the car; let down again, the car goes down on its springs and they stay on the ground.
             const rest = o.name === 'front' ? FRONT.y : REAR.y;
-            o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) : 0) - (front ? lf : lr) * DROOP - o.position.y) * Math.min(1, dt * 30);
+            const end = front ? lf : lr;
+            o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) : 0) + hung(end) - end - o.position.y) * (end ? 1 : Math.min(1, dt * 30));
           } else {
             o.quaternion.copy(lean);
             o.position.y = squash;
           }
         }
         lamps?.place(k, v.root, lean, squash, k === player);
-      });
+      }
       gather(eye);
       lamps?.shine(dt);
     },
@@ -1294,8 +1345,11 @@ function createDash(): { texture: THREE.CanvasTexture; show(c: Racer, dt: number
   };
 }
 
+/** From here on along the sheet the ink is that of the softer set: whole turns, so that the lettering is where it was. */
+const RED = 8;
+
 /** The outer face of a wheel: a ring on the straight of the sidewall for the lettering to run round, and a dish where the spokes are, for when they blur. */
-function sidewall(R: number, half: number): THREE.BufferGeometry {
+export function sidewall(R: number, half: number, soft = false): THREE.BufferGeometry {
   const N = 72;
   const pos: number[] = [];
   const uv: number[] = [];
@@ -1311,7 +1365,7 @@ function sidewall(R: number, half: number): THREE.BufferGeometry {
         const lean = (q[1] - p[1]) / Math.max(1e-6, q[0] - p[0]);
         const n = 1 / Math.hypot(1, lean);
         pos.push(Math.cos(a) * r, Math.sin(a) * r, -z);
-        uv.push((k / N) * 2, v);
+        uv.push((k / N) * 2 + (soft ? RED : 0), v);
         nor.push(-lean * n * Math.cos(a), -lean * n * Math.sin(a), -n);
       });
       if (k < N) for (let j = 0; j < rows.length - 1; j++) {
@@ -1357,7 +1411,14 @@ function sidewallInk(mats: Surfaces, map: THREE.Texture, rain: boolean, spin: { 
           vec2 dx = dFdx(vUv), dy = dFdy(vUv);
           for (int k = 0; k < 16; k++) cover += textureGrad(ink, vUv + vec2(((float(k) + 0.5) / 16.0 - 0.5) * reach, 0.0), vec2(max(length(vec2(dx.x, dy.x)), reach / 16.0), 0.0), vec2(0.0, length(vec2(dx.y, dy.y)))).a;
           cover *= 0.92 / 16.0;
-          diffuseColor.rgb = ${rain ? 'vec3(0.10, 0.34, 0.86)' : 'vec3(0.80, 0.72, 0.52)'} * (0.82 + 0.3 * texture2D(detail, vUv * vec2(3.0, 0.6)).b);
+          vec3 mark = ${rain ? 'vec3(0.10, 0.34, 0.86)' : 'vec3(0.80, 0.72, 0.52)'};
+          if (vUv.x > ${(RED / 2).toFixed(1)}) {
+            // A ring along the outer edge, as sharp as the picture allows and never thinner than it can show.
+            float soft = max(length(vec2(dx.y, dy.y)), 0.01);
+            cover = max(cover, 0.96 * smoothstep(0.80 - soft, 0.80 + soft, vUv.y));
+            mark = vec3(0.86, 0.035, 0.022);
+          }
+          diffuseColor.rgb = mark * (0.82 + 0.3 * texture2D(detail, vUv * vec2(3.0, 0.6)).b);
         }`)
       .replace(OWN_ALPHA, 'gl_FragColor.a = cover;');
   };

@@ -58,12 +58,12 @@ export function createRear(renderer: THREE.WebGLRenderer, width: number, far = 9
   };
 }
 
-/** The glass on the car: a flat picture, marked like the rest of the player's car so that it never smears. */
+/** The glass on the car: a flat picture, marked so that it never smears like the rest of the player's car, and a hair above it (see post.ts), so that the figures on it are left as sharp as they are. */
 export const mirrorGlass = (texture: THREE.Texture): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({
     uniforms: { map: { value: texture } }, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vQ; void main(){ vQ = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D map; varying vec2 vQ; void main(){ gl_FragColor = vec4(texture2D(map, vQ).rgb * vec3(0.86, 0.9, 0.94), 0.0); }'
+    fragmentShader: 'uniform sampler2D map; varying vec2 vQ; void main(){ gl_FragColor = vec4(texture2D(map, vQ).rgb * vec3(0.86, 0.9, 0.94), 0.01); }'
   });
 
 /** Lays the rear view across a pair of mirrors: the outer edge of each is its own side's, and the inner ones overlap. */

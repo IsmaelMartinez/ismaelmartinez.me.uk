@@ -287,7 +287,7 @@ describe('the race for the road at the exit', () => {
         if (now && was) {
           // Let go of only when he is clear of it.
           if (now.car !== was.car) expect(rivalsAtExit(s).some(q => q.car === was!.car && Math.abs(q.by) < 1)).toBe(false);
-          else if (now.first !== was.first) turns++;
+          else if (now.first !== was.first && me.pit) turns++;
         }
         if (was && !now && !me.pit) {
           met++;
@@ -297,7 +297,8 @@ describe('the race for the road at the exit', () => {
           if (Math.abs(was.by) > 0.15) expect(was.first).toBe(ahead);
         }
         was = now && { ...now };
-        return Boolean(me.stops && !me.pit);
+        // Beyond the way out it goes on until the first bend.
+        return Boolean(me.stops && !me.pit && !now);
       });
       expect(new Set(said).size).toBe(said.length);
     }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { Soup, type V3 } from '../../src/games/grandprix/gl/build';
-import { enough, painted, sent } from '../../src/games/grandprix/gl/slim';
+import { enough, painted, plain, sent } from '../../src/games/grandprix/gl/slim';
 import { seededRng } from '../../src/games/engine/math';
 
 /** Every corner of every triangle, as the card would read it. */
@@ -9,6 +9,17 @@ const corners = (g: THREE.BufferGeometry, name: string, size: number): number[][
   const a = g.getAttribute(name);
   return Array.from(g.index!.array, k => Array.from({ length: size }, (_, q) => a.getComponent(k, q)));
 };
+
+describe('a picture from a file', () => {
+  it('goes the old way where the browser would spoil its edges, whatever name it goes by', () => {
+    const phone = (os: string, tail: string): string => `Mozilla/5.0 (iPhone; CPU iPhone OS ${os} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ${tail}`;
+    const [crios, safari] = [phone('16_6', 'CriOS/120.0 Mobile/15E148 Safari/604.1'), phone('17_2', 'Version/17.2 Mobile/15E148 Safari/604.1')];
+    const chrome = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+    expect([crios, safari, chrome].map(a => plain(a, true))).toEqual([true, true, false]);
+    expect([crios, safari, chrome].map(a => plain(a, false))).toEqual([false, false, false]);
+    expect(plain(phone('15_1', 'Version/15.1 Mobile/15E148 Safari/604.1'), false)).toBe(true);
+  });
+});
 
 describe('shapes packed for the graphics card', () => {
   it('hands over the same triangles, corner for corner', () => {
@@ -131,6 +142,40 @@ describe('what the page lets go of once the card has it', () => {
     expect(Object.values(g.attributes).map(a => a.count)).toEqual(counts);
     expect(g.index!.count).toBe(36);
     expect(g.boundingSphere!.radius).toBeCloseTo(Math.sqrt(3), 6);
+  });
+
+  it('is given back there and then, and not when the collector comes by', () => {
+    const soup = new Soup();
+    for (let k = 0; k < 40; k++) soup.quad([k, 0, 0], [k + 1, 0, 0], [k + 1, 1, 0], [k, 1, 0]);
+    const raw = (soup as unknown as { list: Float32Array }).list;
+    const g = soup.geometry();
+    expect(raw.buffer.byteLength).toBe(0);
+    const { array } = g.getAttribute('position') as THREE.BufferAttribute;
+    expect(array.length).toBeGreaterThan(0);
+    (g.getAttribute('position') as THREE.BufferAttribute).onUploadCallback();
+    expect(array.buffer.byteLength).toBe(0);
+  });
+
+  it('is left to the others when several shapes out of one file share a piece of memory', () => {
+    const file = new Float32Array(24).fill(1);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(file.buffer, 0, 12), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(file.buffer, 48, 12), 3));
+    sent(g);
+    (g.getAttribute('position') as THREE.BufferAttribute).onUploadCallback();
+    expect(g.getAttribute('normal').array[0]).toBe(1);
+  });
+
+  it('is a picture that can be closed, closed', () => {
+    const close = vi.fn();
+    class Bitmap { width = 64; height = 32; close = close; }
+    vi.stubGlobal('ImageBitmap', Bitmap);
+    vi.stubGlobal('HTMLCanvasElement', class {});
+    vi.stubGlobal('HTMLImageElement', class {});
+    const t = painted(new THREE.Texture(new Bitmap() as unknown as HTMLImageElement));
+    t.onUpdate!(t);
+    expect(close).toHaveBeenCalledOnce();
+    expect(t.image).toEqual({ width: 64, height: 32 });
   });
 
   it('is not what is written to again', () => {

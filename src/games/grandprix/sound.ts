@@ -7,9 +7,9 @@ import type { EffectsBus, GameAudio } from '../engine/audio';
 import { clamp, seededRng } from '../engine/math';
 import { IDLE, REDLINE } from './car';
 import { createBarks, createEngines, turn, type Cylinders, type Engines, type Recording } from './engines';
-import { moodOf } from './change';
-import { bakeAll, createPitSound, limited, RADIO, type PitSound } from './pitsound';
+import { bakeAll, createPitSound, limited, roomAt, type PitSound } from './pitsound';
 import { gapTo } from './track';
+import { pitSide } from './pits';
 import type { Session } from './race';
 import { TEAMS } from './teams';
 
@@ -323,9 +323,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       // Held by the limiter it pulls as hard one moment as the next; at the box there is nothing for it to pull.
       const load = lane ? 0.5 : me.shift > 0 ? Math.min(0.12, me.throttle) : me.throttle * (idle ? 0.85 : 1);
       const go = goOf(me.pit, me.spin);
-      // It makes a little room for them on the radio.
-      const said = me.pit?.phase === 'out' && moodOf(me.pit, me.pit.wait?.time) === 'perfect' ? (me.pit.gone ?? 9) - RADIO[0] : -1;
-      const room = said > 0 && said < RADIO[1] ? 0.7 : 1;
+      // It makes a little room for them on the radio, for the count, and for the car coming down.
+      const room = box!.radio() ? 0.7 : me.pit && idle ? roomAt(me.pit, me.health, pitSide(s.track)) : 1;
       mine.set(Math.min(REDLINE, me.rpm * (me.boosting ? 1.02 : 1) * go.flare), load, 0.012);
       to(mine.filter.frequency, mine.recorded ? (inside ? 9000 : 18000) : 1300 + 2600 * revs + load * (inside ? 7200 : 4800), 0.03);
       to(mine.body.gain, (mine.recorded && inside ? 3 : 0) + go.body, 0.03);

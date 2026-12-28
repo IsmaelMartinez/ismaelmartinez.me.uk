@@ -1,6 +1,48 @@
 /** Memory: what is built for a circuit is packed small on its way to the graphics card, and let go of here once it is there. */
 import * as THREE from 'three';
 
+/**
+ * Lets go of numbers nobody will read again, at once: a load goes through hundreds of megabytes of them, and the collector
+ * comes by for such things only when it pleases, which on a phone is after the tab has been thrown out. Whatever else
+ * looks at the same memory finds it empty, so it is for numbers with one owner.
+ */
+export function drained(a: ArrayBufferView): void {
+  const { buffer } = a;
+  if (!(buffer instanceof ArrayBuffer) || !buffer.byteLength) return;
+  if (typeof buffer.transfer === 'function') buffer.transfer(0);
+  else if (typeof structuredClone === 'function') structuredClone(buffer, { transfer: [buffer] });
+}
+
+/** Older ones of these two turn a picture's cover into its colours, whatever they are asked, and lose what colour there is where there is no cover. */
+const early = (agent: string): boolean => {
+  const [safari, fox] = [/^(?!.*(?:chrome|android)).*version\/(\d+).*safari/i, /firefox\/(\d+)/i].map(r => Number(r.exec(agent)?.[1] ?? 99));
+  return safari < 17 || fox < 98;
+};
+/** Anything built on Safari's engine, which on a phone of that make is every browser there, under whatever name and number. */
+const webkit = (agent: string): boolean => /applewebkit/i.test(agent) && !/chrome|android/i.test(agent);
+/** Whether pictures are read behind an ordinary image there: `cover` is for those whose colour counts where they are not covered, or their edges go dark. */
+export const plain = (agent: string, cover: boolean): boolean => early(agent) || (cover && webkit(agent));
+
+/**
+ * A picture from a file, `up` as the renderer has them or as it lies in the file. Read in a form that can be closed: what
+ * is unpacked from behind an ordinary image, sixteen megabytes for a sky, stays until the browser thinks of it.
+ */
+export async function picture(url: string, up = true, cover = false): Promise<THREE.Texture> {
+  let t: THREE.Texture;
+  if (typeof createImageBitmap === 'undefined' || plain(navigator.userAgent, cover)) {
+    t = await new THREE.TextureLoader().loadAsync(url);
+    t.flipY = up;
+  } else {
+    const file = await fetch(url);
+    if (!file.ok) throw new Error(`${file.status} ${url}`);
+    t = new THREE.Texture(await createImageBitmap(await file.blob(), { imageOrientation: up ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+    // It is turned already.
+    t.flipY = false;
+    t.needsUpdate = true;
+  }
+  return painted(t);
+}
+
 /** Half floats, or whole ones in a browser without them: the picture is the same, only larger. */
 const Half = typeof Float16Array === 'undefined' ? Float32Array : (Float16Array as unknown as typeof Float32Array);
 
@@ -94,7 +136,9 @@ export function packed(from: Float32Array, n: number, parts?: ReadonlyMap<number
   g.setAttribute('color', new THREE.InterleavedBufferAttribute(lot, 3, 2));
   // Left out, it reads as nought everywhere, which is what it was.
   if (papered) g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  else drained(uv);
   g.userData.steps = steps;
+  for (const a of [slots, same, kept, sizes]) drained(a);
   return g;
 }
 
@@ -126,10 +170,20 @@ export function sent<T extends THREE.BufferGeometry>(g: T): T {
     const held = a instanceof THREE.InterleavedBufferAttribute ? a.data : a;
     if (!held || held.usage !== THREE.StaticDrawUsage) continue;
     held.onUpload(() => {
-      held.array = held.array.slice(0, 0);
+      const was = held.array;
+      held.array = was.slice(0, 0);
+      // The numbers out of a file lie side by side in one piece of memory, and the others there may not have been sent yet.
+      if (was.byteLength === was.buffer.byteLength) drained(was);
     });
   }
   return g;
+}
+
+/** Lets go of a picture that came by way of `picture`. False if it is some other. */
+export function closed(image: unknown): boolean {
+  if (typeof ImageBitmap === 'undefined' || !(image instanceof ImageBitmap)) return false;
+  image.close();
+  return true;
 }
 
 /** The same for a sheet painted once or a picture from a file: what is behind it is let go of when the card has it, so another card needs it anew (`stock` in `stage.ts`). Not for one that is painted again. */
@@ -139,11 +193,17 @@ export function painted<T extends THREE.Texture>(t: T): T {
     // renderer's own shadow material hangs on to the last map it was lent, and sends it again after a new circuit is loaded.
     if (t.image instanceof HTMLCanvasElement) t.image.width = t.image.height = 1;
     // Packed on the card since: one block of it stays, for the same reason.
-    else if ((t as unknown as THREE.CompressedTexture).isCompressedTexture) t.mipmaps = [{ data: new Uint8Array(16), width: 4, height: 4 }];
+    else if ((t as unknown as THREE.CompressedTexture).isCompressedTexture) {
+      const was = t.mipmaps as { data: Uint8Array }[];
+      t.mipmaps = [{ data: new Uint8Array(16), width: 4, height: 4 }];
+      if (was.length > 1) for (const m of was) drained(m.data);
+    }
     else if (t instanceof THREE.DataTexture) t.image.data = null;
     else {
       const image = t.image as unknown;
-      if (image instanceof HTMLImageElement || (typeof ImageData !== 'undefined' && image instanceof ImageData)) t.image = { width: image.width, height: image.height };
+      const { width, height } = image as { width: number; height: number };
+      if (closed(image)) t.image = { width, height };
+      else if (image instanceof HTMLImageElement || (typeof ImageData !== 'undefined' && image instanceof ImageData)) t.image = { width: image.width, height: image.height };
     }
   };
   return t;

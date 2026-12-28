@@ -15,7 +15,7 @@ import softUrl from '../assets/sky-soft.webp?url';
 import rainUrl from '../assets/sky-rain.webp?url';
 import duskUrl from '../assets/sky-dusk.webp?url';
 import { loadFigure, type Figure } from './figure';
-import { painted } from './slim';
+import { picture } from './slim';
 import { squash, warmSquash } from './squash';
 import { loadTrees, type TreeKit } from './trees';
 import type { Sky } from '../circuits';
@@ -43,7 +43,6 @@ const SKY_URL: Record<Sky, string> = { day: dayUrl, gold: goldUrl, soft: softUrl
 
 export async function loadAssets(onStep: (done: number, total: number) => void): Promise<Assets> {
   warmSquash();
-  const loader = new THREE.TextureLoader();
   let done = 0;
   const total = 7;
   const step = <T>(p: Promise<T>): Promise<T> =>
@@ -51,8 +50,8 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
       onStep(++done, total);
       return v;
     });
-  const tex = async (url: string, repeat: boolean, srgb: boolean): Promise<THREE.Texture> => {
-    const t = painted(await loader.loadAsync(url));
+  const tex = async (url: string, repeat: boolean, srgb: boolean, cover = false): Promise<THREE.Texture> => {
+    const t = await picture(url, true, cover);
     if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
@@ -64,7 +63,7 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
     step(tex(groundNUrl, true, false)),
     step(loadTrees()),
     step(tex(facadesUrl, false, true).then(t => squash(t))),
-    step(tex(crowdUrl, true, true).then(t => squash(t, 'cover'))),
+    step(tex(crowdUrl, true, true, true).then(t => squash(t, 'cover'))),
     step(new GLTFLoader().loadAsync(carUrl)),
     step(loadFigure())
   ]);

@@ -40,7 +40,7 @@ describe('the races with stops in them', () => {
   const season = async (): Promise<Session> => {
     press(T.newSeason);
     await vi.advanceTimersByTimeAsync(500);
-    press(T.skip);
+    press(T.raceFrom.split('{')[0]);
     await vi.advanceTimersByTimeAsync(1500);
     return last!;
   };
@@ -77,24 +77,27 @@ describe('the races with stops in them', () => {
     await open(settings);
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
     root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
     await vi.advanceTimersByTimeAsync(200);
     return root().querySelector<HTMLElement>('.gp-brief')!;
   };
   const away = async (): Promise<void> => {
-    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    root().querySelector<HTMLElement>('.gp-row .way')!.click();
     await vi.advanceTimersByTimeAsync(1500);
   };
 
   it('are single races as well for somebody new, who is told so before going out, once, and where to practise', async () => {
     const el = await brief(null);
-    expect(el.textContent).toContain('Lap 1 or 2');
+    expect(el.textContent).toContain('lap 1 or 2');
     expect(el.textContent).toContain(T.newStops);
-    expect(el.textContent).toContain(T.drillFirst);
+    expect(root().textContent).toContain(T.drillFirst);
     press(T.drillFirst);
     await vi.advanceTimersByTimeAsync(200);
-    expect(root().textContent).toContain(T.drill);
-    root().querySelector<HTMLElement>('.gp-btn.back')!.click();
+    expect(root().textContent).toContain(T.drillShort);
+    await vi.advanceTimersByTimeAsync(1500);
+    window.dispatchEvent(new Event('blur'));
+    press(T.quit);
     await vi.advanceTimersByTimeAsync(200);
     expect(root().querySelector('.gp-brief')!.textContent).toContain(T.newStops);
     // Records there are none of yet take no room from it.
@@ -109,7 +112,7 @@ describe('the races with stops in them', () => {
     expect(el.textContent).not.toContain(T.pitPlan);
     expect(el.textContent).not.toContain(T.newStops);
     press(T.tyreWear);
-    expect(el.textContent).toContain('Lap 1 or 2');
+    expect(el.textContent).toContain('lap 1 or 2');
     expect(el.textContent).toContain(T.newStops);
     press(T.tyreWear);
     press(T.tyreWear);
@@ -122,9 +125,10 @@ describe('the races with stops in them', () => {
     await open({});
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
     root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
     await vi.advanceTimersByTimeAsync(200);
-    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    root().querySelector<HTMLElement>('.gp-row .way')!.click();
     await vi.advanceTimersByTimeAsync(1500);
     const pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })) };
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad], configurable: true });
@@ -134,7 +138,7 @@ describe('the races with stops in them', () => {
         await vi.advanceTimersByTimeAsync(100);
       }
     };
-    const up = (): boolean => [...root().querySelectorAll('.gp-screen')].some(q => q.textContent!.includes(T.result));
+    const up = (): boolean => root().querySelector('.gp-side') !== null;
     flag = true;
     for (let k = 0; k < 60 && !up(); k++) await stab();
     expect(up()).toBe(true);

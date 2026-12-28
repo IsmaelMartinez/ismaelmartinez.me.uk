@@ -93,6 +93,7 @@ function show(what: string, lang: keyof typeof STRINGS, touch: boolean): void {
   if (what === 'lost') s.cleanLap = false;
   if (what === 'taken') hud.hold('drive', fill(T.taken, { key: touch ? T.btnGas : '\u2191' }), { tone: 'bad' });
   if (what === 'wrong') hud.hold('back', T.wrongWay, { tone: 'bad' });
+  if (what === 'worn') hud.tell('hint', T.wornTip);
   if (what === 'leave') hud.hold('leave', fill(T.awayTip, { key: touch ? T.btnBoost : T.space }));
   if (what === 'hurt') {
     me.health.parts.fl = 0;

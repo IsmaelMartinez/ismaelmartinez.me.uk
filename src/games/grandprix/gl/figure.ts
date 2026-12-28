@@ -318,6 +318,10 @@ const DOWN = [0, 1, 2, 1, 0, 1, 0, 2, 1] as const;
 /** Half the width and depth of a chest with an arm beside it, and how far its middle is in front of the shoulders'. */
 const RIBS = { wide: 0.222, deep: 0.178, ahead: 0.03 } as const;
 
+/** How thick a leg in overalls is above the knee, from the bone. */
+const LAP = 0.075;
+const rests = (p: Pose, n: number): boolean => ((p.rests ?? 0) & (1 << n)) > 0;
+
 export interface Pose {
   x: number;
   y: number;
@@ -354,6 +358,8 @@ export interface Pose {
   mood?: { smile?: number; open?: number; strain?: number };
   /** How closed the hands are, flat at 0, hanging loose at 0.6 and round a handle at 1, or the left and the right. Left out, they close on what they are given. */
   grip?: number | readonly [number, number];
+  /** Which of them lies on his own knee instead, wherever that is as he crouches there: 1 for the left, 2 for the right, 3 for both. Somewhere has to be asked for with it, for the shoulders. */
+  rests?: number;
 }
 
 export interface Troupe {
@@ -1155,7 +1161,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   depth.onBeforeCompile = bend;
   const group = new THREE.Group();
   /** The corners are the figure's own and on the card once, however many troupes there are; only who is drawn is a troupe's. */
-  const layer = (source: THREE.BufferGeometry, m: THREE.Material, index = source.index!): { m: THREE.Mesh; g: THREE.InstancedBufferGeometry; rows: THREE.InstancedBufferAttribute } => {
+  const layer = (source: THREE.BufferGeometry, m: THREE.Material, index = source.index!): { m: THREE.Mesh; g: THREE.InstancedBufferGeometry; rows: THREE.InstancedBufferAttribute; n: number } => {
     const g = new THREE.InstancedBufferGeometry();
     g.setIndex(index);
     for (const k in source.attributes) g.setAttribute(k, source.attributes[k]);
@@ -1167,17 +1173,23 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     group.add(mesh);
-    return { m: mesh, g, rows };
+    return { m: mesh, g, rows, n: 0 };
   };
   const [overalls, shirts, afar] = [cloth(f.mask, f.normal, 0), cloth(f.staff, f.staffN, 0, true), cloth(f.mask, f.normal, 1)];
   const layers = {
     suit: layer(f.near, overalls), shirt: layer(f.shirt, shirts), head: layer(f.head, heads), far: layer(f.far, afar),
     suitMid: layer(f.near, overalls, f.mid.near), shirtMid: layer(f.shirt, shirts, f.mid.shirt), headMid: layer(f.head, heads, f.mid.head)
   };
-  const NEAR = ['suit', 'shirt', 'head'] as const;
+  const all = Object.values(layers);
+  /** In full, and with fewer triangles. */
+  const [whole, middling] = [{ suit: layers.suit, shirt: layers.shirt, head: layers.head }, { suit: layers.suitMid, shirt: layers.shirtMid, head: layers.headMid }];
   // One shape is enough of a shadow for all of them.
   layers.far.m.castShadow = shadows;
   layers.far.m.customDepthMaterial = depth;
+  /** Of the light shape: how many of the first of them the shadow map can reach, and whether any is there to be seen and not only for its shadow. */
+  let [lit, seen] = [0, false];
+  layers.far.m.onBeforeShadow = () => void (layers.far.g.instanceCount = lit);
+  layers.far.m.onBeforeRender = () => void (layers.far.g.instanceCount = seen ? layers.far.n : 0);
 
   // What keeps them on the ground where no sun reaches: a soft dark patch under each foot and a wide faint one under the whole.
   const EXTRA = 12;
@@ -1220,7 +1232,16 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     feet[o + 7] = high;
   };
   const feet = new Float32Array(count * 3 * 8);
-  let extra: number[][] = [];
+  /** What has been set down since the last picture, as many as there are of those, and how many patches there are in all. */
+  const extra = new Float32Array(EXTRA * 8);
+  let [set_, laid] = [0, 0];
+  const put = (from: Float32Array, o: number): void => {
+    for (let q = 0; q < 4; q++) {
+      spot.array[laid * 4 + q] = from[o + q];
+      size.array[laid * 4 + q] = from[o + 4 + q];
+    }
+    laid++;
+  };
   /** Posed since the bones were last sent. */
   let moved = true;
 
@@ -1397,7 +1418,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
      * What each hand is about (nothing, a hold, the headset) and how far it has got with it, from 0 to 1 in `long` seconds. In the body's own axes: what it
      * was after and where that has the wrist, how far the wrist is still from there and what it makes on that, and where it was drawn and how it went.
      */
-    arms: { kind: number; t: number; long: number; goal: THREE.Vector3; aim: THREE.Vector3; off: THREE.Vector3; on: THREE.Vector3; was: THREE.Vector3; went: THREE.Vector3; turned: THREE.Vector3 }[];
+    arms: { kind: number; idle: boolean; lap: THREE.Vector3; t: number; long: number; goal: THREE.Vector3; aim: THREE.Vector3; off: THREE.Vector3; on: THREE.Vector3; was: THREE.Vector3; went: THREE.Vector3; turned: THREE.Vector3 }[];
     clock: number;
     tall: number;
     wide: number;
@@ -1415,7 +1436,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   const people: Row[] = Array.from({ length: count }, (_, i) => ({
     fresh: true, x: 0, z: 0, wx: 0, wz: 0, gait: (i * 0.381) % 1, going: 0, walks: false, feet: [0, 1].map(() => ({ x: 0, z: 0, a: 0, up: false, t: 1, gx: 0, gz: 0, high: 0, tip: 0 })), down: null, mood: [0, 0, 0], blink: (i * 1.37) % 4,
     roll: 0, weight: 0, hip: { at: 0.94, v: 0 }, back: { at: 0.1, v: 0 }, turned: { at: 0.1, v: 0 }, nods: { at: 0.1, v: 0 }, face: { at: 0.1, v: 0 }, up: 1, high: { at: 0.94, v: 0 }, over: 0, chest: 0,
-    vx: 0, vz: 0, sx: 0, sz: 0, ox: 0, oz: 0, px: 0, pz: 0, push: 0, list: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V() })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false, stands: (i % 4) as Row['stands'], eyes: [0, 0, 0, 0, 0], tail: 0
+    vx: 0, vz: 0, sx: 0, sz: 0, ox: 0, oz: 0, px: 0, pz: 0, push: 0, list: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, idle: false, lap: V(), t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V() })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false, stands: (i % 4) as Row['stands'], eyes: [0, 0, 0, 0, 0], tail: 0
   }));
   /**
    * Takes a foot that is in the air on to where it is to come down by `t`, which may have moved since: it covers what is left of the way in what is
@@ -1445,6 +1466,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   const range = new Float32Array(count);
   const aside = new Float32Array(count);
   const order: number[] = [];
+  /** By what they are put in order, whether the sun's shadow map gets to them, and which lot they are of. */
+  const [first, reached, kinds] = [new Float32Array(count), new Uint8Array(count), new Uint8Array(count)];
+  const nearer = (a: number, b: number): number => first[a] - first[b];
 
   /** The weight of somebody: what he is asked for comes about, but he cannot start, stop, sink, rise or turn in no time. */
   const settles = (r: Row, p: Pose, dt: number): void => {
@@ -1739,6 +1763,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     v.p.set(Math.cos(foot.a), 0, Math.sin(foot.a));
     v.c.copy(v.p).multiplyScalar(0.7).addScaledVector(F, 0.5).addScaledVector(S, q * (knee ? 0.04 : 0.05 + low * (kneels && r.down === 2 ? 0.42 : 0.24))).setY(knee ? -0.6 : 0.12);
     bendAt(v.d, v.a, v.b, parts[s.thigh].long * tall, parts[s.shin].long * tall, v.c);
+    if (rests(p, n)) lies(p, r, s);
     tell(i, KNEES + n, between(v.e.subVectors(v.d, v.a), v.h.subVectors(v.b, v.d)));
     tell(i, HIP + n, Math.PI - between(v.e, v.h.subVectors(v.W, v.H)));
     v.e.subVectors(v.d, v.b);
@@ -1750,6 +1775,18 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     v.e.copy(v.p).multiplyScalar(Math.cos(down)).setY(-Math.sin(down)).add(v.b);
     print(i * 3 + n, v.b.x + v.p.x * 0.07, p.y + LAID, v.b.z + v.p.z * 0.07, foot.a, 0.30, 0.19, 0.95, Math.max(0, rise - 0.02));
     set(i, s.foot, v.b, v.e, v.h.copy(v.p).multiplyScalar(Math.sin(down)).setY(Math.cos(down)), tall * (r.woman ? 0.94 : 1), tall);
+  };
+  /** On top of that leg (from the hip at `v.a` to the knee at `v.d`), for a hand that has nothing else to do: just short of the knee, or half way along a thigh whose knee is on the ground. It goes with a knee that is moved, and is not thrown by it. */
+  const lap = V();
+  const lies = (p: Pose, r: Row, s: Side): void => {
+    unit(v.n.subVectors(v.d, v.a));
+    unit(across(v.o.set(0, 0.8, 0).addScaledVector(F, 0.6), v.n));
+    lap.copy(v.a).lerp(v.d, s.n === r.down ? 0.55 : 0.88).addScaledVector(v.o, LAP * r.tall * r.wide ** 0.7);
+    const { lap: at, idle } = r.arms[s.n];
+    v.o.set((lap.x - p.x) * F.x + (lap.z - p.z) * F.z, lap.y - p.y, (lap.x - p.x) * S.x + (lap.z - p.z) * S.z);
+    if (idle && !now.fresh) at.lerp(v.o, soon(12));
+    else at.copy(v.o);
+    lap.set(p.x, p.y + at.y, p.z).addScaledVector(F, at.x).addScaledVector(S, at.z);
   };
   /** What an arm is about, and where that wants its wrist. */
   const aims = (i: number, p: Pose, s: Side): void => {
@@ -1776,18 +1813,20 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     const its = r.arms[n];
     limb.want = Boolean(want);
     const under = !ear && (p.up === true || p.up === (n ? 'right' : 'left'));
-    const flat = !ear && Boolean(p.flat);
+    const rest = !ear && Boolean(want) && rests(p, n);
+    const flat = !ear && (rest || Boolean(p.flat));
     const size = limb.size = 0.5 + 0.5 * tall * (r.woman ? 0.92 : 1);
     // The fingers turn at the knuckles; as modelled they are round a handle.
     // A hand with nothing in it is half shut whatever it is told, and of those who throw both arms up half make fists.
     const fist = cheers === 2 && (i % 4 < 2 || (i % 4 === 2 && !n));
-    r.grip[n] += ((kind === 3 ? 0.45 : !kind ? (walks ? 0.75 : 0.62 + 0.03 * (i % 4)) : fist ? 0.95 : (typeof p.grip === 'object' ? p.grip[n] : p.grip) ?? (ear ? 0.45 : flat || under ? 0.12 : 1)) + (kind ? 0 : 0.05 * Math.sin(r.clock * 0.7 + i * 1.9 + n * 2.2)) - r.grip[n]) * soon(12);
+    r.grip[n] += ((kind === 3 ? 0.45 : !kind ? (walks ? 0.75 : 0.62 + 0.03 * (i % 4)) : fist ? 0.95 : rest ? 0.3 : (typeof p.grip === 'object' ? p.grip[n] : p.grip) ?? (ear ? 0.45 : flat || under ? 0.12 : 1)) + (kind ? 0 : 0.05 * Math.sin(r.clock * 0.7 + i * 1.9 + n * 2.2)) - r.grip[n]) * soon(12);
     tell(i, GRIPS + n, r.grip[n]);
     if (ear) {
       v.g.set(CUP[0] * q, CUP[1], CUP[2]).applyMatrix4(skull);
       v.b.copy(v.g).addScaledVector(S, 0.047 * q).addScaledVector(F, 0.015).setY(v.g.y - 0.085);
     } else if (want) {
-      v.g.fromArray(want);
+      if (rest) v.g.copy(lap);
+      else v.g.fromArray(want);
       v.c.subVectors(v.g, v.a);
       // The shoulder goes with a long reach, and up with a high one.
       const over = clamp(v.c.length() - 0.42, 0, 0.12);
@@ -1800,7 +1839,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       if (p.sit) v.b.copy(v.H).addScaledVector(F, 0.33).addScaledVector(S, 0.13 * q).setY(v.H.y + 0.12);
     }
     // From one thing to the next the hand takes its time, and so it does to the same thing somewhere else: longer where it has further to go.
-    limb.leaves = kind !== its.kind || Boolean(want && v.c.copy(v.g).sub(v.e.set(p.x, p.y, p.z)).set(v.c.dot(F), v.c.y, v.c.dot(S)).distanceTo(its.goal) > 0.1 + 5 * dt);
+    limb.leaves = kind !== its.kind || rest !== its.idle || Boolean(want && v.c.copy(v.g).sub(v.e.set(p.x, p.y, p.z)).set(v.c.dot(F), v.c.y, v.c.dot(S)).distanceTo(its.goal) > 0.1 + 5 * dt);
     if (limb.leaves) its.t = fresh ? 1 : 0;
     its.kind = kind;
     its.t = Math.min(1, its.t + dt / its.long);
@@ -1838,7 +1877,8 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     else if (leaves) {
       its.off.subVectors(its.was, v.c);
       its.on.copy(its.went).clampLength(0, 3);
-      its.long = Math.max(p.over ?? 0.3, its.off.length() / 4.2);
+      // With a knee at either end of the way there is no hurry.
+      its.long = Math.max(p.over ?? 0.3, its.off.length() / (its.idle || rests(p, limb.n) ? 3 : 4.2));
     } else {
       // The same hold, but the hand turns round it, or shuts: that part of it is not the hold's doing.
       v.h.subVectors(its.aim, v.c);
@@ -1848,6 +1888,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         its.long = Math.max(its.long, 0.25);
       }
     }
+    its.idle = rests(p, limb.n);
     its.aim.copy(v.c);
     if (want) its.goal.copy(v.e);
     {
@@ -2048,24 +2089,25 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       moved = true;
     },
     blot(x, y, z, wide, deep, dark) {
-      if (extra.length < EXTRA) extra.push([x, y, z, 0, wide, deep, dark, 0]);
+      if (set_ >= EXTRA) return;
+      const o = set_++ * 8;
+      extra[o] = x;
+      extra[o + 1] = y;
+      extra[o + 2] = z;
+      extra[o + 4] = wide;
+      extra[o + 5] = deep;
+      extra[o + 6] = dark;
     },
     flush(eye, sight = 1e9, close = 26, sunlit) {
       const now = performance.now();
       beat = clamp((now - last) / 1000, 1 / 144, 1 / 24);
       last = now;
-      let c = 0;
-      const put = (from: ArrayLike<number>, o: number): void => {
-        for (let q = 0; q < 4; q++) {
-          spot.array[c * 4 + q] = from[o + q];
-          size.array[c * 4 + q] = from[o + 4 + q];
-        }
-        c++;
-      };
+      laid = 0;
       order.length = 0;
       // Through a long lens somebody far off is as large as somebody near.
       const view = eye && f.view;
-      const [wide_, tall_] = view ? [1 / view.projectionMatrix.elements[0], 1 / view.projectionMatrix.elements[5]] : [1, 1];
+      const wide_ = view ? 1 / view.projectionMatrix.elements[0] : 1;
+      const tall_ = view ? 1 / view.projectionMatrix.elements[5] : 1;
       const lens = view ? clamp(tall_ / 0.42, 0.45, 1.2) : 1;
       if (view) seenBy.multiplyMatrices(view.matrixWorldInverse, group.matrixWorld);
       for (let i = 0; i < count; i++) {
@@ -2079,61 +2121,62 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         }
         // Nor does a back need as many triangles as a face.
         if (view && Math.cos(people[i].tail) * (eye.x - at[i * 3]) + Math.sin(people[i].tail) * (eye.z - at[i * 3 + 2]) < 0) aside[i] += 1.5;
+        first[i] = range[i] + aside[i] - Math.min(1, full[i]);
         if (range[i] - Math.min(1, full[i]) < close) order.push(i);
       }
       // Where only so many can be drawn in full, it is the nearest of those in the picture.
-      const first = (i: number): number => range[i] + aside[i] - Math.min(1, full[i]);
-      if (order.length > f.most) order.sort((a, b) => first(a) - first(b)).length = f.most;
+      if (order.length > f.most) order.sort(nearer).length = f.most;
       drawn.fill(0);
       for (const i of order) drawn[i] = (range[i] + aside[i]) * lens - 0.6 * Number(full[i] === 2) < MIDDLING ? 2 : 1;
       full.set(drawn);
-      const n = { suit: 0, shirt: 0, head: 0, far: 0, suitMid: 0, shirtMid: 0, headMid: 0 };
+      for (let k = 0; k < all.length; k++) all[k].n = 0;
       const { far } = layers;
-      const reached = (i: number): boolean => !people[i].roofed && (!sunlit || hypot(at[i * 3] - sunlit.x, at[i * 3 + 1] - sunlit.y, at[i * 3 + 2] - sunlit.z) < 90);
+      // 0 for those drawn in full, 1 for the others the sun's shadow map can reach, 2 for the rest, and 3 for whoever is too far away; whoever is under a roof is hidden by its pillars from much less far.
+      for (let i = 0; i < count; i++) {
+        reached[i] = Number(!people[i].roofed && (!sunlit || hypot(at[i * 3] - sunlit.x, at[i * 3 + 1] - sunlit.y, at[i * 3 + 2] - sunlit.z) < 90));
+        kinds[i] = range[i] > (people[i].roofed ? sight * 0.4 : sight) ? 3 : full[i] ? 0 : 2 - reached[i];
+      }
       // The light shape throws everybody's shadow, so it is also laid down for those drawn in full, marked by a half as nothing but a shadow. Those the
       // shadow map can reach come first, and it is given no others when told where it lies.
-      let lit = 0;
-      let seen = 0;
-      for (const kind of ['full', 'lit', 'dark']) {
+      seen = false;
+      for (let kind = 0; kind < 3; kind++) {
         for (let i = 0; i < count; i++) {
-          // Whoever is under a roof is hidden by its pillars from much less far.
-          if (range[i] > (people[i].roofed ? sight * 0.4 : sight) || kind !== (full[i] ? 'full' : reached(i) ? 'lit' : 'dark')) continue;
+          if (kinds[i] !== kind) continue;
           if (range[i] < 70) for (let q = 0; q < 3; q++) put(feet, (i * 3 + q) * 8);
           if (full[i]) {
-            if (shadows && reached(i)) far.rows.array[n.far++] = i + 0.5;
-            for (const k of NEAR) {
-              if (k === 'head' ? people[i].helmet : (k === 'shirt') !== people[i].shirt) continue;
-              const what = full[i] === 2 ? k : (`${k}Mid` as const);
-              layers[what].rows.array[n[what]++] = i;
-            }
+            if (shadows && reached[i]) far.rows.array[far.n++] = i + 0.5;
+            const fits = full[i] === 2 ? whole : middling;
+            const worn = people[i].shirt ? fits.shirt : fits.suit;
+            worn.rows.array[worn.n++] = i;
+            if (!people[i].helmet) fits.head.rows.array[fits.head.n++] = i;
           } else {
-            far.rows.array[n.far++] = i;
-            seen++;
+            far.rows.array[far.n++] = i;
+            seen = true;
           }
         }
-        if (kind === 'lit') lit = n.far;
+        if (kind === 1) lit = far.n;
       }
-      far.m.onBeforeShadow = () => void (far.g.instanceCount = lit);
-      far.m.onBeforeRender = () => void (far.g.instanceCount = seen ? n.far : 0);
-      for (const k of Object.keys(layers) as (keyof typeof layers)[]) {
-        const l = layers[k];
-        l.g.instanceCount = n[k];
-        l.m.visible = n[k] > 0;
-        if (n[k]) l.rows.needsUpdate = true;
+      let any = 0;
+      for (let k = 0; k < all.length; k++) {
+        const l = all[k];
+        l.g.instanceCount = l.n;
+        l.m.visible = l.n > 0;
+        if (l.n) l.rows.needsUpdate = true;
+        any += l.n;
       }
       // Nothing goes to the card for people nobody can see, or who have not stirred.
-      if (moved && n.suit + n.shirt + n.suitMid + n.shirtMid + n.far) {
+      if (moved && any) {
         bones.needsUpdate = true;
         moved = false;
       }
-      for (const e of extra) put(e, 0);
-      extra = [];
-      under.instanceCount = c;
-      patches.visible = c > 0;
-      if (c) spot.needsUpdate = size.needsUpdate = true;
+      for (let k = 0; k < set_; k++) put(extra, k * 8);
+      set_ = 0;
+      under.instanceCount = laid;
+      patches.visible = laid > 0;
+      if (laid) spot.needsUpdate = size.needsUpdate = true;
     },
     dispose() {
-      for (const l of Object.values(layers)) {
+      for (const l of all) {
         // What it shares stays, or three would take it off the card from under the others.
         l.g.index = null;
         for (const k in l.g.attributes) if (k !== 'aRow') delete l.g.attributes[k];

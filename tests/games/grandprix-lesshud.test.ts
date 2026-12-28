@@ -73,9 +73,10 @@ describe('the word for an apex', () => {
     await vi.advanceTimersByTimeAsync(500);
     [...root().querySelectorAll('button')].find(q => q.textContent!.startsWith(T.single))!.click();
     await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
     root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
     await vi.advanceTimersByTimeAsync(200);
-    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    root().querySelector<HTMLElement>('.gp-row .way')!.click();
     for (let k = 0; k < 40 && !live; k++) {
       dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
       await vi.advanceTimersByTimeAsync(500);

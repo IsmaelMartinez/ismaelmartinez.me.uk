@@ -124,6 +124,37 @@ export class Soup {
   }
 }
 
+/** Signal lamps: as many flat discs as there are, in one draw, each lit by the number of the lot it belongs to. */
+export class Lamps {
+  private corners: number[] = [];
+  /** Which corners are each lot's, first and last. */
+  private lots: [number, number][][] = [];
+  private colours: THREE.BufferAttribute | null = null;
+
+  /** A disc: its middle and the points round it, the first of them again at the end. */
+  disc(lot: number, c: V3, ring: readonly V3[]): void {
+    const from = this.corners.length / 3;
+    for (let k = 1; k < ring.length; k++) this.corners.push(...c, ...ring[k], ...ring[k - 1]);
+    (this.lots[lot] ??= []).push([from, this.corners.length / 3]);
+  }
+
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.corners), 3));
+    g.setAttribute('color', (this.colours = new THREE.BufferAttribute(new Float32Array(this.corners.length), 3).setUsage(THREE.DynamicDrawUsage)));
+    return g;
+  }
+
+  light(lot: number, c: THREE.Color): void {
+    const all = this.colours;
+    const [first] = this.lots[lot];
+    // Told every frame, and changed once in a while.
+    if (!all || (all.getX(first[0]) === Math.fround(c.r) && all.getY(first[0]) === Math.fround(c.g) && all.getZ(first[0]) === Math.fround(c.b))) return;
+    for (const [from, to] of this.lots[lot]) for (let k = from; k < to; k++) all.setXYZ(k, c.r, c.g, c.b);
+    all.needsUpdate = true;
+  }
+}
+
 /**
  * Keeps the boards along the barriers from being hung over one another: whoever asks first for a stretch has it, and the
  * boards that would lie across it are left out. Two in one place cut each other's letters in half, and one hung in front of

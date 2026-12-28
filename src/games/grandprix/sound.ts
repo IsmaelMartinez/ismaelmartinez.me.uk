@@ -7,6 +7,7 @@ import type { EffectsBus, GameAudio } from '../engine/audio';
 import { clamp, seededRng } from '../engine/math';
 import { IDLE, REDLINE } from './car';
 import { createBarks, createEngines, turn, type Cylinders, type Engines, type Recording } from './engines';
+import { BESIDE, createBeside } from './beside';
 import { bakeAll, createPitSound, limited, roomAt, type PitSound } from './pitsound';
 import { gapTo } from './track';
 import { pitSide } from './pits';
@@ -43,6 +44,17 @@ export function goOf(p: { phase: string; gone?: number } | null, spin: number): 
 export function besideGo(p: { phase: string; gone?: number } | null): number {
   const t = p?.phase === 'out' ? p.gone ?? 9 : 9;
   return 0.55 + 0.45 * clamp((t - 0.4) / 0.5, 0, 1);
+}
+
+/**
+ * What is left of the music while the crew are at the car: 1 on the road, `UNDER` from the moment the car swings into its box until the
+ * engine has had its say, and whole again two seconds after the go. A tune at full level lies on just what a stop is told by. Pure.
+ */
+export const UNDER = 0.4;
+export function tuneOf(p: { phase: string; drawn?: boolean; gone?: number } | null): number {
+  if (!p || (p.phase === 'in' && !p.drawn)) return 1;
+  const q = p.phase === 'out' ? clamp(((p.gone ?? 9) - 0.6) / 1.2, 0, 1) : 0;
+  return UNDER + (1 - UNDER) * q * q * (3 - 2 * q);
 }
 
 /**
@@ -138,6 +150,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   let hushed = false;
   let lift = 0;
   let gear = 1;
+  const beside = createBeside(BESIDE.heard);
   let clock = 0;
 
   const ready = (): EffectsBus | null => {
@@ -331,7 +344,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       const go = goOf(me.pit, me.spin);
       const othersLeft = besideGo(me.pit);
       // It makes a little room for them on the radio, for the count, and for the car coming down.
-      const room = box!.radio() ? 0.7 : me.pit && idle ? roomAt(me.pit, me.health, pitSide(s.track)) : 1;
+      const room = box!.radio() ? 0.55 : me.pit && idle ? roomAt(me.pit, me.health, pitSide(s.track)) : 1;
       mine.set(Math.min(REDLINE, me.rpm * (me.boosting ? 1.02 : 1) * go.flare), load, 0.012);
       to(mine.filter.frequency, mine.recorded ? (inside ? 9000 : 18000) : 1300 + 2600 * revs + load * (inside ? 7200 : 4800), 0.03);
       to(mine.body.gain, (mine.recorded && inside ? 3 : 0) + go.body, 0.03);
@@ -352,6 +365,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       if (me.surface === 'gravel' && Math.random() < dt * 26 * clamp(me.vx / 25, 0, 1)) burst('bandpass', 1600 + Math.random() * 3200, 0.03, L * (0.15 + Math.random() * 0.5), 0.8);
       lift += (load - lift) * Math.min(1, dt * 16);
 
+      beside.step(s.track, me, s.cars, dt);
       const near = s.cars
         .map((c, k) => ({ c, k, d: Math.hypot(c.x - me.x, c.z - me.z) }))
         .filter(o => o.k !== s.player && o.d < 130)
@@ -375,7 +389,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
         v.set(o.c.rpm * (1 + clamp(closing / 330, -0.16, 0.16)), o.c.throttle, 0.03);
         to(v.filter.frequency, 900 + 5200 * clamp(1 - o.d / 110, 0, 1), 0.05);
         // Whoever the player is held for goes by right beside them.
-        const near = me.pit?.phase === 'stop' && me.pit.held ? 1.6 : 1;
+        // And whoever is at the player's elbow as they come back on to the road is heard there before they can be seen.
+        const near = me.pit?.phase === 'stop' && me.pit.held ? 1.6 : 1 + (o.c === beside.car ? 0.9 * beside.much : 0);
         to(v.gain.gain, (othersLeft * near * L * RECORDED * 0.62) / (1 + (o.d / 9) ** 1.25), 0.05);
         to(v.pan.pan, clamp(side * Math.min(1, o.d / 5), -0.9, 0.9), 0.05);
       }

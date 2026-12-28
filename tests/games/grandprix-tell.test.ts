@@ -52,6 +52,31 @@ describe('whose the one line for words is', () => {
     t.tell(9, 'praise', 'apex');
     expect(up(t, 9)).toBe('stop in the green');
   });
+  it('reports a line as seen once it has been up for long enough to be read, and never one that was not', () => {
+    const t = createTeller();
+    const seen: string[] = [];
+    const ask = (now: number, name: string): void => t.tell(now, 'hint', name, { seen: () => seen.push(name) });
+    // Out of date before its turn came.
+    t.hold('duel', 'hold him off');
+    ask(0, 'waiting');
+    for (let now = 0; now < 4; now += 0.1) t.look(now);
+    t.hold('duel', '');
+    t.look(4.1);
+    expect(seen).toEqual([]);
+    // Cut off at once and never back.
+    ask(10, 'cut');
+    t.look(10);
+    t.tell(10.2, 'broke', 'wheel gone');
+    t.tell(10.4, 'wall', 'pit now');
+    for (let now = 10.2; now < 20; now += 0.1) t.look(now);
+    expect(seen).toEqual([]);
+    ask(20, 'read');
+    t.look(20 + LEAST - 0.1);
+    expect(seen).toEqual([]);
+    t.look(20 + LEAST);
+    t.look(21.5);
+    expect(seen).toEqual(['read']);
+  });
   it('says another of the same kind in its place, and not after it', () => {
     const t = createTeller();
     t.tell(0, 'news', 'one');

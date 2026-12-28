@@ -1,0 +1,91 @@
+/**
+ * Whether the way on and the way back are in one spot on every screen of Super Paddock, by size of screen and language, and
+ * whether anything on them is cut off, too low to press or under the foot. The owner's complaint in December 2026 was that
+ * on a phone the buttons were all over the place: the red one stood in seven spots, and the way back in eight.
+ *
+ * Not in CI: it needs a browser. Nothing is drawn, so it takes seconds and no graphics card.
+ *
+ *   npm i --no-save playwright-core
+ *   npx vite --config scripts/grandprix/menuspots/vite.config.mjs --port 5199 &
+ *   node scripts/grandprix/menuspots.js http://localhost:5199/ [a folder for pictures]
+ *
+ * Ends with 1 if something is wrong.
+ */
+import { chromium } from 'playwright-core';
+
+const [url = 'http://localhost:5199/', folder] = process.argv.slice(2);
+const SCREENS = [[844, 390], [667, 375], [390, 844], [360, 800]];
+/** How far the middle of a button may be from where it was on the first screen, px. */
+const NEAR = 24;
+/** The lowest thing there is to press, px. */
+const LOW = 43;
+
+/** In the page. */
+function measure() {
+  const at = e => {
+    const r = e?.getBoundingClientRect();
+    return r?.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2, left: r.left, right: r.right, top: r.top, bottom: r.bottom, h: r.height, name: e.innerText.replace(/\n/g, '/') } : null;
+  };
+  const screen = document.querySelector('.gp-screen');
+  const seen = e => e.getBoundingClientRect().width && getComputedStyle(e).visibility !== 'hidden';
+  const foot = [...screen.querySelectorAll('.gp-row > *')].filter(seen).map(at);
+  const wide = [...screen.querySelectorAll('*')].filter(e => seen(e) && !e.closest('svg, .gp-title > div') && e.clientWidth && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 7);
+  const out = [];
+  for (const b of screen.querySelectorAll('.gp-row > *')) {
+    const box = b.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(b);
+    if (box.width && [...range.getClientRects()].some(r => r.right > box.right || r.left < box.left || r.top < box.top - 3 || r.bottom > box.bottom + 3)) out.push(b.innerText);
+  }
+  return {
+    main: at(screen.querySelector('.gp-row .way')), back: at(screen.querySelector('.gp-row .back')), out, sideways: screen.scrollWidth > screen.clientWidth,
+    // On a phone on its side the first five and those round the player are there without a finger on the page.
+    under: innerHeight <= 520 && screen.querySelector('.gp-newsrow') ? [...screen.querySelectorAll('.gp-brisk tr')].filter(seen).map(at).filter(b => b.bottom > foot[0].top + 2).map(b => b.name.replace(/\s+/g, ' ')) : [],
+    low: [...screen.querySelectorAll('button, summary')].filter(seen).filter(e => !e.closest('.gp-tools')).map(at).filter(b => b.h < 43).map(b => b.name),
+    wide: wide.map(e => `${e.className} ${e.innerText.slice(0, 24).replace(/\n/g, '/')}`),
+    over: foot.flatMap((a, k) => foot.slice(k + 1).filter(b => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1).map(b => `${a.name} on ${b.name}`))
+  };
+}
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium' });
+let wrong = 0;
+try {
+  for (const [w, h] of SCREENS) {
+    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true });
+    page.on('pageerror', e => {
+      console.log('error in the page:', String(e));
+      wrong++;
+    });
+    await page.goto(url);
+    await page.waitForFunction(() => window.pages);
+    const first = {};
+    for (const lang of ['en', 'es', 'cat']) for (const name of await page.evaluate(() => window.pages)) {
+      await page.evaluate(([name, lang]) => window.show(name, lang), [name, lang]);
+      await page.waitForTimeout(150);
+      const m = await page.evaluate(measure);
+      const bad = [];
+      for (const what of ['main', 'back']) {
+        const b = m[what];
+        if (!b) continue;
+        const was = (first[what] ??= b);
+        // The way back is found by the corner it stands in, for its words are of any length.
+        const off = what === 'main' ? Math.hypot(b.x - was.x, b.y - was.y) : Math.hypot(b.left - was.left, b.bottom - was.bottom);
+        if (off > NEAR) bad.push(`${what} is ${off.toFixed(0)} px from its spot`);
+        if (b.bottom > h || b.right > w || b.left < 0) bad.push(`${what} is off the screen`);
+      }
+      if (m.sideways) bad.push('scrolls sideways');
+      if (m.under.length) bad.push(`rows under the foot: ${m.under.join(', ')}`);
+      if (m.low.length) bad.push(`lower than ${LOW} px: ${m.low.join(', ')}`);
+      if (m.out.length) bad.push(`words out of their button: ${m.out.join(', ')}`);
+      if (m.wide.length) bad.push(`cut off: ${m.wide.join(', ')}`);
+      bad.push(...m.over);
+      wrong += bad.length;
+      console.log(`${w}x${h} ${lang.padEnd(3)} ${name.padEnd(7)} ${m.main ? `${Math.round(m.main.x)},${Math.round(m.main.y)}` : '-'}${bad.length ? `   WRONG: ${bad.join('; ')}` : ''}`);
+      if (folder) await page.screenshot({ path: `${folder}/${w}x${h}-${lang}-${name}.png` });
+    }
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}
+process.exit(wrong ? 1 : 0);

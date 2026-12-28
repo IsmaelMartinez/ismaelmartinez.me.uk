@@ -48,10 +48,11 @@ const press = (text: string): void => {
 /** The circuits of a single race, opened at whichever it opens at. */
 const pickers = (): void => {
   press(T.single);
-  root().querySelector<HTMLElement>('.gp-ride.main')!.click();
+  root().querySelector<HTMLElement>('.gp-mycar')!.click();
+  root().querySelector<HTMLElement>('.gp-ride.on')!.click();
 };
 const card = (id: CircuitId): HTMLElement => root().querySelectorAll<HTMLElement>('.gp-circuits .gp-card')[SEASON.indexOf(id)];
-const go = (): void => root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+const go = (): void => root().querySelector<HTMLElement>('.gp-row .way')!.click();
 let seen: Session | null = null;
 let weather = 'auto';
 /** Opens the page as somebody with this career, or with none, and waits for the title. */
@@ -179,7 +180,7 @@ describe('what is built while the menu is up', () => {
     press(T.back);
     await vi.advanceTimersByTimeAsync(3000);
     expect(built).toEqual([SEASON[0]]);
-    root().querySelector<HTMLElement>('.gp-ride.main')!.click();
+    pickers();
     slow = true;
     await vi.advanceTimersByTimeAsync(1700);
     expect(built).toEqual([SEASON[0], 'spa']);
@@ -237,7 +238,7 @@ describe('what is built while the menu is up', () => {
     await arrive();
     expect(built).toHaveLength(1);
     press(T.options);
-    press(T.quality);
+    [...root().querySelectorAll<HTMLElement>('.gp-segs button')].find(b => b.textContent === T.low)!.click();
     press(T.back);
     await vi.advanceTimersByTimeAsync(200);
     expect(built).toHaveLength(2);

@@ -41,6 +41,8 @@ describe('the word about the line on the way out', () => {
 
   /** How many of the two signs of a call to the pits, the button and the tag, were lit on the way in. */
   let called = 0;
+  /** Whether the tyres were kept from wearing right down, on the way in and on the way out. */
+  const nursed: boolean[] = [];
   /** One stop from the slip road to the way out: at which seconds from the line there was the word, the light and the watch. */
   const visit = async (circuit: string, car: number, stops: number, boost = false): Promise<{ at: number; hint: boolean; lit: boolean; watch: boolean; call: number }[]> => {
     let calling = 0;
@@ -65,6 +67,7 @@ describe('the word about the line on the way out', () => {
       }
       const u = fromLine(t, me.place.s);
       if (me.pit) calling = root().querySelectorAll('.gp-pitb.called, .gp-pitb.soft, .tag.on, .tag.soft').length;
+      if (me.pit?.phase === 'in' || me.pit?.phase === 'out') nursed[me.pit.phase === 'in' ? 0 : 1] = s.nursed;
       if (me.pit?.phase === 'in') called = Math.max(called, calling);
       if (me.pit?.phase === 'out' && u < L.on) {
         const at = (u - L.out) / Math.max(5, me.vx);
@@ -77,11 +80,12 @@ describe('the word about the line on the way out', () => {
     await vi.advanceTimersByTimeAsync(500);
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
     root().querySelectorAll<HTMLElement>('.gp-garage .gp-ride')[car].click();
     await vi.advanceTimersByTimeAsync(200);
     [...root().querySelectorAll<HTMLElement>('.gp-circuits .gp-card')].find(q => q.textContent!.includes(circuit))!.click();
     await vi.advanceTimersByTimeAsync(200);
-    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    root().querySelector<HTMLElement>('.gp-row .way')!.click();
     await vi.advanceTimersByTimeAsync(200);
     for (let k = 0; k < 60 && !(seen.length && !seen.at(-1)!.at.toString().startsWith('-') && seen.at(-1)!.at > 0.5); k++) {
       dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
@@ -121,7 +125,8 @@ describe('the word about the line on the way out', () => {
     expect(seen.filter(q => q.at < -2.2 && q.hint)).toEqual([]);
     // The light is for the moment in which the press counts, and for no other.
     expect(seen.filter(q => q.at < -0.23 && q.lit)).toEqual([]);
-    expect(seen.filter(q => q.at > -0.15 && q.at < -0.03 && !q.lit)).toEqual([]);
+    expect(seen.filter(q => q.at > -0.15 && q.at < 0.12 && !q.lit)).toEqual([]);
+    expect(seen.filter(q => q.at > 0.25 && q.lit)).toEqual([]);
   }, 40000);
 
   it('is not said to somebody who has done it three times, who has the light all the same', async () => {
@@ -129,6 +134,25 @@ describe('the word about the line on the way out', () => {
     expect(seen.length).toBeGreaterThan(20);
     expect(seen.some(q => q.hint)).toBe(false);
     expect(seen.some(q => q.lit)).toBe(true);
+  }, 40000);
+
+  it('is followed, after the first stop there ever was, by the one word that worn tyres cost grip from now on', async () => {
+    await visit('Imola', 0, 0);
+    const kept = (): boolean => JSON.parse(localStorage.getItem('arcade-gp-settings')!).knowsWear;
+    expect(kept()).toBe(false);
+    // And it is so: nothing holds the new set up any more.
+    expect(nursed).toEqual([true, false]);
+    let up = 0;
+    for (let k = 0; k < 160; k++) {
+      await vi.advanceTimersByTimeAsync(100);
+      if (root().querySelector('.gp-say')!.textContent!.includes(T.wornTip)) up++;
+      // It is not known before it could be read.
+      if (up && up < 10) expect(kept()).toBe(false);
+    }
+    expect(up).toBeGreaterThan(25);
+    // Once, or once more when it had hardly begun as something else cut in.
+    expect(up).toBeLessThan(60);
+    expect(kept()).toBe(true);
   }, 40000);
 
   it('goes with the press', async () => {

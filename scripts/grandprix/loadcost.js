@@ -33,8 +33,14 @@ try {
     await cdp.send('HeapProfiler.startSampling', { samplingInterval: 65536, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
     const from = Date.now();
     await page.goto(url);
-    // There is a bar while anything is being made, and then there is the menu.
-    await page.waitForFunction(() => document.querySelector('.gp-load') && !window.seen ? (window.seen = true, false) : window.seen && !document.querySelector('.gp-load'), null, { timeout: 240000, polling: 200 });
+    // The title is up at once, over nothing: the page is bare until the film behind it can be shown. What is left standing if that fails is a notice.
+    const how = await page.waitForFunction(() => {
+      if (document.querySelector('.gp-load[role="alert"]')) return 'failed';
+      const bare = document.querySelector('.gp-bare');
+      window.seen ||= Boolean(bare);
+      return window.seen && !bare && 'up';
+    }, null, { timeout: 240000, polling: 50 });
+    if (await how.jsonValue() === 'failed') throw new Error('the page could not put a circuit up');
     const { profile } = await cdp.send('HeapProfiler.stopSampling');
     const by = new Map();
     let all = 0;

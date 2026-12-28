@@ -72,7 +72,7 @@ describe('a tab out of sight', () => {
     await vi.advanceTimersByTimeAsync(500);
     press(T.trial);
     await vi.advanceTimersByTimeAsync(200);
-    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    root().querySelector<HTMLElement>('.gp-row .way')!.click();
     await vi.advanceTimersByTimeAsync(2500);
     expect(last).not.toBeNull();
   });
@@ -143,9 +143,10 @@ describe('a tab out of sight', () => {
     press(T.quit);
     await vi.advanceTimersByTimeAsync(500);
     press(T.single);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
     root().querySelector<HTMLElement>('.gp-ride')!.click();
     await vi.advanceTimersByTimeAsync(200);
-    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    root().querySelector<HTMLElement>('.gp-row .way')!.click();
     won = true;
     await vi.advanceTimersByTimeAsync(16000);
     expect(root().querySelector('.gp-scene')).not.toBeNull();

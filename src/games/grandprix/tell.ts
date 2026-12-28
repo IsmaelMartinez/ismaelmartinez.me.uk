@@ -51,6 +51,8 @@ export interface More {
   way?: -1 | 0 | 1;
   /** Whether it is still so: the moment it is not, it goes, said or not. */
   so?: () => boolean;
+  /** Told once it has been up for long enough to be read. One that never was may be asked for again. */
+  seen?: () => void;
 }
 
 /** Seconds a line has at the least before something better that was waiting takes its place, and for which one may wait. */
@@ -59,6 +61,7 @@ export const STALE = 3;
 
 interface Said extends Line {
   so: () => boolean;
+  seen?: () => void;
   /** When it was asked for, and until when it is up. */
   at: number;
   until: number;
@@ -79,7 +82,7 @@ export function createTeller(): Teller {
   const held = new Map<Kind, Said>();
   const rank = (q: Line): number => KINDS[q.kind].rank;
   const best = (): Said | null => [...held.values()].reduce<Said | null>((a, b) => (a && rank(a) <= rank(b) ? a : b), null);
-  const made = (kind: Kind, text: string, at: number, until: number, more: More = {}): Said => ({ kind, text, at, until, tone: more.tone ?? '', figure: more.figure ?? '', way: more.way ?? 0, so: more.so ?? (() => true) });
+  const made = (kind: Kind, text: string, at: number, until: number, more: More = {}): Said => ({ kind, text, at, until, tone: more.tone ?? '', figure: more.figure ?? '', way: more.way ?? 0, so: more.so ?? (() => true), seen: more.seen });
   const last = (kind: Kind): number => (KINDS[kind] as { last?: number }).last ?? 2;
   const raise = (q: Said, now: number): void => {
     up = { ...q, at: now, until: now + last(q.kind) };
@@ -118,7 +121,12 @@ export function createTeller(): Teller {
         next = null;
       }
       // Of two that matter alike it is the one that will be gone again by itself.
-      return up && (!over || rank(up) <= rank(over)) ? up : over;
+      const shown = up && (!over || rank(up) <= rank(over)) ? up : over;
+      if (shown === up && up?.seen && now - up.at >= LEAST) {
+        up.seen();
+        up.seen = undefined;
+      }
+      return shown;
     }
   };
 }

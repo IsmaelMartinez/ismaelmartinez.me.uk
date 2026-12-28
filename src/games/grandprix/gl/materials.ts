@@ -206,6 +206,8 @@ export interface Surfaces {
   ground: THREE.Material;
   wall: THREE.Material;
   props: THREE.Material;
+  /** The same for what is drawn many at once. With one material for both, three looks its shader up again each time it goes from one to the other. */
+  propsMany: THREE.Material;
   /** Steel barriers (`barriers.ts`): a flat strip whose uv is metres along and up. */
   rail: THREE.Material;
   boards: THREE.MeshStandardMaterial;
@@ -815,7 +817,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   });
 
   /** Vertex-coloured concrete, steel and paint: aFin is roughness and metalness. */
-  const props = dress(new THREE.MeshStandardMaterial({ name: 'props', vertexColors: true, side: THREE.DoubleSide }), s => {
+  const [props, propsMany] = [0, 1].map(() => dress(new THREE.MeshStandardMaterial({ name: 'props', vertexColors: true, side: THREE.DoubleSide }), s => {
     worldPos(s, 'attribute vec2 aFin; varying vec2 vFin; centroid varying float vLit;', 'vFin = vec2(aFin.x, aFin.y > 7.5 ? 0.8 : aFin.y > 3.5 ? 0.05 : aFin.y); vLit = aFin.y > 7.5 ? aFin.y - 8.0 : aFin.y > 3.5 ? aFin.y - 4.0 : 0.0;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFin; centroid varying float vLit;')
@@ -843,7 +845,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       // A metalness of two is the mark of a lamp.
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = diffuseColor.rgb * vec3(0.40, 0.32, 0.21) * indoors + diffuseColor.rgb * ${LAMPLIGHT} * max(0.0, vLit - 0.1); if (vFin.y > 1.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }`);
     shaded(s);
-  });
+  }));
   const wall = props;
 
   const rail = dress(new THREE.MeshStandardMaterial({ name: 'rail', vertexColors: true, side: THREE.DoubleSide, metalness: 0.7 }), s => {
@@ -908,10 +910,12 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec4 lot = draw(id + 7.0);
         vec4 more = draw(id.yx * 1.7 + 91.0);
         vec2 w = max(fwidth(vSeat), vec2(1e-4));
-        // Too far off to tell one from the next, they run together rather than sparkle.
-        float far = smoothstep(${lite ? '0.28, 0.75' : '0.3, 0.85'}, w.x);
+        // Too far off to tell one from the next, they run together rather than sparkle: begun while each still has a few dots, or they swim as a car goes by.
+        float far = smoothstep(${lite ? '0.045, 0.26' : '0.2, 0.7'}, w.x);
         // And farther still a row is one colour, and then the stand is.
-        float one = smoothstep(${lite ? '0.8, 1.5' : '0.9, 1.8'}, w.x), flat_ = smoothstep(${lite ? '0.1, 0.3' : '0.2, 0.6'}, w.y) * far;
+        float one = smoothstep(${lite ? '0.14, 0.45' : '0.6, 1.4'}, w.x), flat_ = smoothstep(${lite ? '0.07, 0.24' : '0.15, 0.5'}, w.y) * far;
+        // Half of what one dot takes in, up a row and along it, in metres and in seats: every edge is as soft as that.
+        float soft = clamp(w.y * ${(TALL / 2).toFixed(2)}, 0.004, 0.5), side = clamp(w.x * 0.5, 0.004, 0.4);
         // Never still: a few at a time are half way out of their seats.
         float up = vSeat.y - max(0.0, sin(time * (2.0 + 4.0 * lot.w) + lot.x * 40.0) - 0.55) * 0.07 * step(0.55, more.x);
         float x = fract(vSeat.x);
@@ -919,8 +923,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float lx = 0.5 + (more.y > 0.5 ? x - 0.5 : 0.5 - x) * ${(PITCH / 0.66).toFixed(4)};
         vec2 cell = vec2((mod(who, 16.0) + lx) / 16.0, 0.75 - 0.25 * floor(who / 16.0) + clamp(up, 0.004, 0.99) * 0.25);
         vec2 scale = vec2(${(PITCH / 0.66 / 16).toFixed(5)}, 0.25);
-        vec2 gx = clamp(dFdx(vSeat) * scale, -0.008, 0.008);
-        vec2 gy = clamp(dFdy(vSeat) * scale, -0.008, 0.008);
+        vec2 gx = clamp(dFdx(vSeat) * scale${lite ? ' * 2.1' : ''}, -0.012, 0.012);
+        vec2 gy = clamp(dFdy(vSeat) * scale${lite ? ' * 2.1' : ''}, -0.012, 0.012);
         vec4 body = textureGrad(map, cell, gx, gy);
         float dye = textureGrad(map, cell - vec2(0.0, 0.5), gx, gy).r;
         // The sheet's shirts are a middle grey, which leaves their folds as light and dark to put on the cloth.
@@ -928,14 +932,46 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         body.rgb = mix(body.rgb, cloth, dye);
         float here = step(lot.z, vRow.y);
         float h = vSeat.y * ${TALL.toFixed(1)};
-        float seat = step(0.36, h) * step(h, 0.84) * step(abs(x - 0.5), 0.41 - 0.1 * smoothstep(0.74, 0.84, h));
-        float shown = step(0.42, body.a) * here;
-        // Where the rows are too fine to draw the gaps between them close, or they make rings all over the stand.
+        float seat = smoothstep(0.36 - soft, 0.36 + soft, h) * (1.0 - smoothstep(0.84 - soft, 0.84 + soft, h)) * (1.0 - smoothstep(-side, side, abs(x - 0.5) - 0.41 + 0.1 * smoothstep(0.74, 0.84, h)));
+        float shown = smoothstep(0.42 - side, 0.42 + side, body.a) * here;
+        float some = max(shown, seat);
+        // Where the rows are too fine to draw the gaps between them close, or they make rings all over the stand. What fills them is the dark that is seen through them.
         float mass = max(step(h, 1.12) * mix(0.75, 1.0, here), step(0.4, flat_));
-        if (mix(max(shown, seat), mass, far) < 0.5) discard;
+        if (mix(some, max(some, mass), smoothstep(0.0, 0.6, far)) < 0.5) discard;
         vec3 chair = vPaint * (0.55 + 0.45 * smoothstep(0.4, 0.8, h));
-        vec3 people = mix(chair, body.rgb, shown);
-        vec3 blur = mix(vPaint * 0.6, mix(vec3(0.24, 0.17, 0.15), mix(vec3(0.25, 0.235, 0.24), shirt(lot.y), 0.5 - 0.42 * one), mix(step(h, 0.98), 0.8, flat_)), mix(here, vRow.y, one));
+        vec3 people = mix(vec3(0.075, 0.073, 0.07), mix(chair, body.rgb, shown), mix(1.0, some, smoothstep(0.0, 0.3, far)));
+        ${lite ? /* glsl */ `
+        // On a phone they run together this much sooner, and what they run into is a crowd all the same: spots of one shirt and another, each as many seats and rows
+        // wide as make a few dots of the picture, so that there is always one to be seen and never one so small that it sparkles. As the stand comes nearer one size
+        // of them goes over into the next, along the rows and up them by themselves.
+        vec2 much = log2(max(w * vec2(4.5, 5.0), 1.0)), size_ = floor(much), over = much - size_;
+        vec2 seatAt = vec2(vSeat.x, vRow.x + min(vSeat.y, 0.999));
+        vec3 many = vec3(0.0);
+        for (int k = 0; k < 4; k++) {
+          vec2 up_ = vec2(k & 1, k >> 1), wide = exp2(size_ + up_), spot = seatAt / wide;
+          // No two rows of them begin at the same place.
+          spot.x += fract(floor(spot.y) * 0.618);
+          vec2 at_ = floor(spot), in_ = spot - at_, edge = min(in_, 1.0 - in_);
+          vec2 share = mix(1.0 - over, over, up_);
+          vec4 whose = draw(at_ + (size_ + up_) * 37.0 + 5.0);
+          vec3 worn = shirt(whose.y);
+          // Fuller colours than theirs are, and cooler ones: many together in a low sun are the colour of brick.
+          worn = max(mix(vec3(dot(worn, vec3(0.3, 0.55, 0.15))), worn, 1.35), 0.0) * vec3(0.92, 1.0, 1.16) * (0.9 + 0.5 * whose.z);
+          many += share.x * share.y * mix(vec3(0.085, 0.10, 0.135), worn, smoothstep(0.0, 0.3, edge.x) * smoothstep(0.0, 0.3, edge.y));
+        }
+        vec3 blur = mix(vPaint * 0.6, mix(vec3(0.18, 0.16, 0.16), mix(many, shirt(lot.y), 0.5 * (1.0 - one)), mix(1.0 - smoothstep(0.98 - soft, 0.98 + soft, h), 0.8, flat_)), mix(here, vRow.y, one));
+        ` : /* glsl */ `
+        // Where nobody can be told from the next there are still knots of one colour and another, running into each other along a row, for as long as those are several dots wide.
+        float knot = vSeat.x / 3.0, from = floor(knot);
+        vec3 some_ = mix(shirt(draw(vec2(from, id.y + 31.0)).y), shirt(draw(vec2(from + 1.0, id.y + 31.0)).y), smoothstep(0.0, 1.0, knot - from));
+        vec3 many = mix(vec3(0.25, 0.235, 0.24), some_, 0.5 * (1.0 - smoothstep(0.5, 1.3, w.x)) * (1.0 - flat_));
+        // And all over a stand it is a little lighter here and darker there, or from far off it is a bare wall.
+        vec2 spot = vec2(vSeat.x / 4.0, (vRow.x + vSeat.y) / 1.6), base = floor(spot), in_ = smoothstep(0.0, 1.0, spot - base);
+        #define DOT(o) draw(base + o)
+        vec4 patch_ = mix(mix(DOT(vec2(3.0, 9.0)), DOT(vec2(4.0, 9.0)), in_.x), mix(DOT(vec2(3.0, 10.0)), DOT(vec2(4.0, 10.0)), in_.x), in_.y) - 0.5;
+        many *= 1.0 + 0.7 * patch_.z * (1.0 - smoothstep(1.0, 2.2, w.x)) * (1.0 - smoothstep(0.5, 1.1, w.y));
+        vec3 blur = mix(vPaint * 0.6, mix(vec3(0.24, 0.17, 0.15), mix(many, shirt(lot.y), 0.5 * (1.0 - one)), mix(1.0 - smoothstep(0.98 - soft, 0.98 + soft, h), 0.8, flat_)), mix(here, vRow.y, one));
+        `}
         // Down between two rows it is dark.
         diffuseColor.rgb *= mix(people, blur, far) * mix(mix(0.4, 1.0, smoothstep(0.1, 0.8, h)), 0.62, flat_);`
       );
@@ -1203,7 +1239,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   });
 
   return {
-    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, rail, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, went, dress,
+    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, propsMany, rail, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, went, dress,
     dispose() {
       over = true;
       for (const m of made) m.dispose();

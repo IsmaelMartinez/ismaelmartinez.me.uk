@@ -100,7 +100,8 @@ export function wireView(root: HTMLElement, canvas: HTMLCanvasElement): void {
     const card = Array.from(area.querySelectorAll('.game-overlay')).some(o => o.getClientRects().length);
     if (seen && !card) e.preventDefault();
   });
-  // Heard at the window, after the game has had the key, so that what starts a run is not also a move in it.
+  // Heard at the window, after the game has had the key, and kept from whoever
+  // listens there next, so that what starts a run is not also a move in it.
   function press(e: KeyboardEvent): void {
     if (e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
     const up = cards.filter(o => o.getClientRects().length);
@@ -114,6 +115,7 @@ export function wireView(root: HTMLElement, canvas: HTMLCanvasElement): void {
     const button = Array.from(card.querySelectorAll<HTMLButtonElement>('.btn-primary.btn-large')).find(b => b.getClientRects().length && !b.disabled);
     if (!button) return;
     e.preventDefault();
+    e.stopImmediatePropagation();
     button.click();
   }
 }

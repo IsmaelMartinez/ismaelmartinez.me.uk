@@ -155,7 +155,7 @@ const PAGE = `<div id="hotfix-root" data-t-jobs='${JSON.stringify(JOBS_TEXT)}' d
   <div class="game-area"><canvas id="game-canvas"></canvas><div id="toast-area"></div>
     <div id="start-overlay" class="game-overlay"><button id="start-btn"></button></div>
     <div id="over-overlay" class="game-overlay" style="display: none"><span id="final-score"></span><span id="final-jobs"></span><span id="final-bugs"></span>
-      ${hsPanelHtml('hotfix')}<button id="again-btn"></button></div></div>
+      ${hsPanelHtml('hotfix')}<button id="again-btn" class="btn-primary btn-large"></button></div></div>
   <button id="pause-btn"></button><p id="hotfix-hint">the page's hint</p></div>`;
 
 describe('HOTFIX on its page', () => {
@@ -267,6 +267,34 @@ describe('HOTFIX on its page', () => {
     touch('pointermove', 360, 700);
     frames.step(2);
     expect(run().player.x).toBeGreaterThan(x);
+  });
+
+  it('starts the next shift on Enter without also getting into a car', () => {
+    run().clock = 0.01;
+    frames.step();
+    const over = document.getElementById('over-overlay')!;
+    const again = document.getElementById('again-btn')!;
+    over.getClientRects = again.getClientRects = () => ({ length: over.style.display === 'none' ? 0 : 1 }) as DOMRectList;
+    over.getBoundingClientRect = () => ({ top: 0, bottom: 300, height: 300 }) as DOMRect;
+    const last = run();
+    const enter = (repeat: boolean) =>
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
+    enter(false);
+    expect(run()).not.toBe(last);
+    const mine = run().cars[0];
+    const beside = () => Object.assign(run().player, { x: mine.x, y: mine.y + 16 });
+    beside();
+    frames.step(1, 20);
+    expect(run().player.car).toBeNull();
+    // Held on after the card has gone.
+    enter(true);
+    beside();
+    frames.step(1, 20);
+    expect(run().player.car).toBeNull();
+    enter(false);
+    beside();
+    frames.step(1, 20);
+    expect(run().player.car).toBe(mine);
   });
 
   it('goes on after a pause with a tap on a band', () => {

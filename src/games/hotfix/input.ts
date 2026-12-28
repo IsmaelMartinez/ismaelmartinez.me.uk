@@ -107,6 +107,8 @@ export function createControls(
     if (on?.closest('input, textarea, select, [contenteditable]')) return;
     if ((key === 'Enter' || key === ' ') && on?.closest('button, a, summary')) return;
     e.preventDefault();
+    // Still down from the card it was pressed on: a way in or out is asked for afresh.
+    if (key === 'Enter' && e.repeat) return;
     keys.add(key);
   });
   listen(window, 'keyup', e => keys.delete(keyName(e)));

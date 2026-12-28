@@ -123,7 +123,7 @@ const t = useTranslations(lang);
           </div>
         </div>
 
-        <div class="pad">
+        <div class="pad" data-keep-in-view>
           <button id="btn-left" class="pad-btn" aria-label={t('fun.cascade.moveLeft')}>◀</button>
           <button id="btn-down" class="pad-btn" aria-label={t('fun.cascade.softDrop')}>▼</button>
           <button id="btn-right" class="pad-btn" aria-label={t('fun.cascade.moveRight')}>▶</button>
@@ -176,6 +176,7 @@ const t = useTranslations(lang);
     --cascade-lines: #0e7490;
     --cascade-level: #a16207;
     --cascade-clock: #c2410c;
+    --cascade-hurry: #dc2626;
   }
 
   :global(:root[data-theme="dark"]) .game-container {
@@ -183,6 +184,7 @@ const t = useTranslations(lang);
     --cascade-lines: #22d3ee;
     --cascade-level: #facc15;
     --cascade-clock: #fb923c;
+    --cascade-hurry: #ff6b6b;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -191,6 +193,7 @@ const t = useTranslations(lang);
       --cascade-lines: #22d3ee;
       --cascade-level: #facc15;
       --cascade-clock: #fb923c;
+      --cascade-hurry: #ff6b6b;
     }
   }
 
@@ -209,6 +212,11 @@ const t = useTranslations(lang);
   .score-value.clock {
     color: var(--cascade-clock);
     font-variant-numeric: tabular-nums;
+  }
+
+  /* The last twenty seconds. */
+  .score-value.clock.hurry {
+    color: var(--cascade-hurry);
   }
 
   .modes {
@@ -268,12 +276,35 @@ const t = useTranslations(lang);
     background: #1a74ad;
   }
 
-  /* On a short window the board gives way until all of it, the floor of the
-     well included, stands beneath the site's bar. */
+  /* On a short window the board gives way until everything played with, from
+     the readouts to the buttons under the well, stands beneath the site's bar. */
   @media (min-width: 601px) {
     .game-container:not(.is-full) .game-area {
-      width: min(100%, max(20rem, (100svh - 6rem) * 432 / 548));
+      width: min(100%, max(20rem, (100svh - 16rem) * 432 / 548));
       margin-inline: auto;
+    }
+
+    .game-header {
+      gap: var(--space-sm) var(--space-lg);
+    }
+
+    .game-container .pad {
+      margin-top: var(--space-sm);
+    }
+  }
+
+  /* Room for the title, the buttons and five readouts in one line. */
+  @media (min-width: 901px) and (min-height: 501px) {
+    .game-container {
+      max-width: 54rem;
+    }
+
+    .game-header {
+      justify-content: center;
+    }
+
+    .game-container:not(.is-full) .game-area {
+      width: min(35rem, max(20rem, (100svh - 13rem) * 432 / 548));
     }
   }
 
@@ -285,7 +316,7 @@ const t = useTranslations(lang);
   }
 
   .overlay-content {
-    width: 62%;
+    width: max(62%, min(100%, 21rem));
     max-width: 26rem;
     margin-left: 0;
     padding: var(--space-lg) var(--space-md);
@@ -313,6 +344,37 @@ const t = useTranslations(lang);
 
   .play-icon {
     margin-bottom: var(--space-md);
+  }
+
+  /* On a window with no height to spare the words and the button have it. */
+  @media (max-height: 820px) {
+    .game-area .game-overlay .play-icon {
+      display: none;
+    }
+  }
+
+  #over-overlay :global(.hs-panel) {
+    margin-block: var(--space-sm);
+  }
+
+  @media (max-height: 760px) {
+    #over-topout p,
+    #over-timeup p {
+      display: none;
+    }
+  }
+
+  /* Its rows scroll already, so the table gives way before the two buttons do. */
+  @media (min-width: 601px) and (min-height: 501px) {
+    .game-container:not(.is-full) #over-overlay :global(.hs-list) {
+      max-height: clamp(5rem, 100svh - 39.5rem, 12.5rem);
+    }
+  }
+
+  @media (min-width: 601px) and (min-height: 501px) and (max-height: 760px) {
+    .game-container:not(.is-full) #over-overlay :global(.hs-list) {
+      max-height: clamp(5rem, 100svh - 35.5rem, 12.5rem);
+    }
   }
 
   .final-stats strong {
@@ -384,6 +446,111 @@ const t = useTranslations(lang);
     .pad-btn {
       min-width: 0;
       width: 100%;
+    }
+
+    .game-container:not(.is-full) .pad {
+      margin-top: var(--space-sm);
+    }
+
+    /* Title and buttons in one line and the readouts in another, so that the
+       pause button and the clock are in sight along with the thumbs' row. */
+    .game-container:not(.is-full) .game-header {
+      gap: var(--space-sm);
+    }
+
+    .game-container:not(.is-full) .game-header h1 {
+      font-size: 1.3rem;
+    }
+
+    .game-container:not(.is-full) .scores {
+      width: 100%;
+    }
+
+    .game-container:not(.is-full) .game-area:not(:has(.game-overlay:not([style*='none']))) {
+      width: min(100%, max(15rem, (100svh - 16rem) * 432 / 548));
+      margin-inline: auto;
+    }
+  }
+
+  /* On its side a phone has the height for the well alone, so the buttons
+     stand beside it. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .game-container:not(.is-full) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 11rem;
+      column-gap: var(--space-sm);
+    }
+
+    .game-container:not(.is-full) :is(.game-header, .hint) {
+      grid-column: 1 / -1;
+    }
+
+    .game-container:not(.is-full) .game-area:not(:has(.game-overlay:not([style*='none']))) {
+      width: calc((100svh - var(--nav-height) - 16px) * 432 / 548);
+    }
+
+    .game-container:not(.is-full) .pad {
+      align-self: end;
+      margin: 0;
+    }
+
+    /* A card has both columns, and stands over the top of the scene. */
+    .game-container:not(.is-full) .game-area:has(.game-overlay:not([style*='none'])) {
+      grid-column: 1 / -1;
+      width: 100%;
+      max-height: 22rem;
+    }
+
+    .game-container:not(.is-full):has(.game-overlay:not([style*='none'])) .pad {
+      display: none;
+    }
+
+    /* The board of scores beside the words, or the way on is two screens down. */
+    #over-overlay .overlay-content {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 15rem);
+      grid-template-rows: 1fr auto auto auto auto 1fr;
+      column-gap: var(--space-md);
+      width: 100%;
+      max-width: 34rem;
+      margin: auto;
+      padding: var(--space-sm);
+    }
+
+    #over-overlay .overlay-content > * {
+      grid-column: 1;
+      align-self: center;
+      justify-self: center;
+    }
+
+    #over-topout,
+    #over-timeup {
+      grid-row: 2;
+    }
+
+    .final-stats {
+      grid-row: 3;
+    }
+
+    #again-btn {
+      grid-row: 4;
+    }
+
+    #over-overlay .change-mode {
+      grid-row: 5;
+      margin-top: var(--space-sm);
+    }
+
+    #over-overlay .overlay-content > :global(.hs-panel) {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      width: 100%;
+      margin: 0;
+      padding: var(--space-sm) var(--space-md);
+    }
+
+    #over-overlay .btn-large {
+      padding-inline: var(--space-md);
     }
   }
 </style>

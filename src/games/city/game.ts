@@ -21,6 +21,7 @@ import {
   createEffects,
   type Rotation,
   mountCabinet,
+  listenUntilSwap,
   createConfirmPrompt
 } from '../engine';
 import { CITY_MUSIC, TIER_SCENES, musicTier } from './music';
@@ -32,12 +33,15 @@ import {
   canBuild,
   buildCost,
   build,
+  refusal,
+  pathBetween,
+  DRAWN_TOOLS,
   type CityTile,
   type CityTool,
   type ZoneType
 } from './tiles';
 import { generateTerrain } from './terrain';
-import { CANVAS_H, CANVAS_W, createCityScene, makeView } from './scene';
+import { CANVAS_H, CANVAS_W, COUNTRY_GROUND, createCityScene, makeView, seasonOf } from './scene';
 import { createShowcase } from './showcase';
 import { spriteTop } from './sprites';
 import {
@@ -111,6 +115,7 @@ export function initCityGame(): void {
   const bankruptTitle = overTitleEl.textContent ?? '';
   const bankruptDesc = overDescEl.textContent ?? '';
   const moneyEl = el('money');
+  const balanceEl = document.getElementById('balance');
   const popEl = el('population');
   const jobsEl = el('jobs');
   const monthEl = el('month');
@@ -133,6 +138,10 @@ export function initCityGame(): void {
     income: root.dataset.tIncome || 'Taxes',
     expenses: root.dataset.tExpenses || 'Upkeep',
     cantAfford: root.dataset.tCantAfford || 'Not enough funds!',
+    perMonth: root.dataset.tPerMonth || '/mo',
+    tapAgain: root.dataset.tTapAgain || 'Tap the same tile again to confirm',
+    needsFill: root.dataset.tNeedsFill || 'Fill it first, or bridge it with a road',
+    needsClear: root.dataset.tNeedsClear || 'Clear it first with Bulldoze',
     milestone: root.dataset.tMilestone || 'Population',
     objPop: root.dataset.tObjPop || '{n} residents',
     established: root.dataset.tEstablished || 'Metropolis — endless!',
@@ -186,6 +195,16 @@ export function initCityGame(): void {
   let speedMult = 1;
   let hoverTile = -1;
   let armedTile = -1;
+  /** How often a run still explains that a tap has to be repeated. */
+  let tapHints = 0;
+  /** A mouse drawing a line of tiles, and the last of them (-1 while it is off the map). */
+  let drawing = false;
+  let drawFrom = -1;
+  /** Whether that line began on water, where the bridge's price has been seen and accepted. */
+  let drawBridges = false;
+  /** The last such word to the player, and when it can be said again. */
+  let remarked = { text: '', until: 0 };
+  let clock = 0;
   let rotation: Rotation = 0;
   let VIEW = makeView(rotation);
   let cars: Car[] = [];
@@ -275,6 +294,11 @@ export function initCityGame(): void {
     stats = cityStats(tiles);
     demand = computeDemand(stats, sumDemandModifiers(activeEvents));
     congested = computeCongestion(tiles).map(isCongested);
+    if (balanceEl) {
+      const balance = monthlyIncome(stats) - monthlyExpenses(tiles, stats);
+      balanceEl.textContent = `${balance < 0 ? '−' : '+'}£${Math.abs(balance)}${strings.perMonth}`;
+      balanceEl.classList.toggle('negative', balance < 0);
+    }
     const next = musicTier(stats.population, tier);
     // Each tier is its own piece, which the score moves to at its next bar line.
     if (next !== tier) {
@@ -337,6 +361,8 @@ export function initCityGame(): void {
     crimeToastShown = false;
     inTheRed = false;
     lowFundsWarned = false;
+    tapHints = 2;
+    letGo();
     board.beginRun();
     activeEvents = [];
     smoke = [];
@@ -389,6 +415,7 @@ export function initCityGame(): void {
    */
   function gameOver(reason: 'bankrupt' | 'retired') {
     phase = 'over';
+    letGo();
     retireBtn.disabled = true;
     // Confirming leaves the prompt without going through its cancel path, so
     // the overlay and the key trap are torn down here too.
@@ -420,6 +447,7 @@ export function initCityGame(): void {
 
   function update(dt: number) {
     rotator.update(dt);
+    clock += dt;
 
     fx.update(dt);
     scene.update(dt);
@@ -674,7 +702,26 @@ export function initCityGame(): void {
     fx.drawFloaters(ctx);
   }
 
+  /** What a second tap would spend, over the tile the first one marked. */
+  function drawPrice(i: number) {
+    const cost = buildCost(tiles, i % CITY_W, Math.floor(i / CITY_W), selectedTool);
+    if (!cost) return;
+    const p = projectWorld((i % CITY_W) + 0.5, Math.floor(i / CITY_W) + 0.5);
+    const y = Math.max(20, p.y - spriteTop(selectedTool === 'bulldoze' || selectedTool === 'fill' ? 'empty' : selectedTool, 0) - 16);
+    ctx.font = 'bold 15px monospace';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#17263c';
+    ctx.strokeText(`£${cost}`, p.x, y);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`£${cost}`, p.x, y);
+  }
+
+  let ground = '';
   function render() {
+    // In full screen the country goes on beside the map, in the same season.
+    const land = COUNTRY_GROUND[seasonOf(phase === 'idle' ? showcase.month : month)];
+    if (land !== ground) root.style.setProperty('--city-ground', (ground = land));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     // The shake below slides the whole picture, so the strip it uncovers is wiped first.
@@ -702,11 +749,13 @@ export function initCityGame(): void {
         crack
       });
     }
-    if (hoverTile >= 0 && phase === 'play') {
-      const x = hoverTile % CITY_W;
-      const y = Math.floor(hoverTile / CITY_W);
+    const marked = hoverTile >= 0 ? hoverTile : armedTile;
+    if (marked >= 0 && phase === 'play') {
+      const x = marked % CITY_W;
+      const y = Math.floor(marked / CITY_W);
       const valid = canBuild(tiles, x, y, selectedTool) && affordable(buildCost(tiles, x, y, selectedTool));
-      scene.drawCursor(ctx, hoverTile, valid, selectedTool);
+      scene.drawCursor(ctx, marked, valid, selectedTool);
+      if (marked === armedTile && valid) drawPrice(marked);
     }
     drawParticles();
     ctx.restore(); // end earthquake shake
@@ -738,44 +787,122 @@ export function initCityGame(): void {
     return cityIdx(x, y);
   }
 
-  canvas.addEventListener('mousemove', e => {
-    hoverTile = tileFromEvent(e);
-  });
-  canvas.addEventListener('mouseleave', () => {
+  /** Drops whatever the pointer had marked or was drawing. */
+  function letGo() {
     hoverTile = -1;
-  });
+    armedTile = -1;
+    drawing = false;
+  }
 
-  // Touch taps can't hover-preview, so the first tap arms a tile (showing
-  // the placement highlight) and a second tap on the same tile confirms.
-  let coarsePointer = false;
-  canvas.addEventListener('pointerdown', e => {
-    coarsePointer = e.pointerType !== 'mouse';
-  });
+  /** Tells the player something, but not again while the same words are still up. */
+  function remark(text: string): boolean {
+    if (remarked.text === text && clock < remarked.until) return false;
+    remarked = { text, until: clock + 2 };
+    showToast(text);
+    return true;
+  }
 
-  canvas.addEventListener('click', e => {
-    if (phase !== 'play') return;
-    const i = tileFromEvent(e);
-    if (i < 0) return;
-    if (coarsePointer && armedTile !== i) {
-      armedTile = i;
-      hoverTile = i;
-      return;
-    }
+  /** Says why nothing was built. */
+  function refuse(text: string) {
+    audio.playSfx('hit');
+    remark(text);
+  }
+
+  /** Whether the tool can go here. If not, the player is told why, unless `quiet`. */
+  function allowed(i: number, quiet = false): boolean {
     const x = i % CITY_W;
     const y = Math.floor(i / CITY_W);
-    if (!canBuild(tiles, x, y, selectedTool)) return;
-    const cost = buildCost(tiles, x, y, selectedTool);
-    if (!affordable(cost)) {
-      showToast(strings.cantAfford);
-      return;
+    if (!canBuild(tiles, x, y, selectedTool)) {
+      const why = refusal(tiles[i], selectedTool);
+      if (why && !quiet) refuse(why === 'fill' ? strings.needsFill : strings.needsClear);
+      return false;
     }
-    money -= cost;
+    if (affordable(buildCost(tiles, x, y, selectedTool))) return true;
+    refuse(strings.cantAfford);
+    // One line drawn, one notice.
+    drawing = false;
+    return false;
+  }
+
+  function place(i: number) {
+    const x = i % CITY_W;
+    const y = Math.floor(i / CITY_W);
+    money -= buildCost(tiles, x, y, selectedTool);
     build(tiles, x, y, selectedTool);
     // Bulldozing a burning tile doubles as a firebreak
     fires = fires.filter(f => isFlammable(tiles[f.idx]));
-    armedTile = -1;
     audio.playSfx('blip');
     refreshDerivedState();
+  }
+
+  // A finger leaves no cursor behind it, and the mouse events a browser makes
+  // up after a tap would wipe the mark the tap has just set.
+  let coarsePointer = false;
+  canvas.addEventListener('mousemove', e => {
+    if (!coarsePointer) hoverTile = tileFromEvent(e);
+  });
+  canvas.addEventListener('mouseleave', () => {
+    if (!coarsePointer) hoverTile = -1;
+  });
+
+  /** Set by a press that has built already, so that the click it ends in does not build again. */
+  let pressBuilt = false;
+  canvas.addEventListener('pointerdown', e => {
+    coarsePointer = e.pointerType !== 'mouse';
+    pressBuilt = false;
+    drawing = false;
+    if (coarsePointer) hoverTile = -1;
+    if (coarsePointer || e.button !== 0 || phase !== 'play' || !DRAWN_TOOLS.has(selectedTool)) return;
+    const i = tileFromEvent(e);
+    if (i < 0) return;
+    pressBuilt = true;
+    armedTile = -1;
+    drawing = true;
+    drawFrom = i;
+    drawBridges = tiles[i].type === 'water';
+    if (allowed(i)) place(i);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    coarsePointer = false;
+    // The button can be let go where nothing here hears it.
+    if (!(e.buttons & 1)) drawing = false;
+    if (!drawing || phase !== 'play') return;
+    const to = tileFromEvent(e);
+    if (to >= 0 && drawFrom >= 0) {
+      for (const i of pathBetween(drawFrom, to)) {
+        // A bridge costs five roads: a line drawn from the land stops at the bank.
+        if (selectedTool === 'road' && tiles[i].type === 'water' && !drawBridges) drawing = false;
+        if (!drawing) break;
+        if (allowed(i, true)) place(i);
+      }
+    }
+    // Off the map and back on somewhere else is a new line, not one across the middle.
+    drawFrom = to;
+  });
+  const stopDrawing = () => (drawing = false);
+  listenUntilSwap(window, 'pointerup', stopDrawing);
+  listenUntilSwap(window, 'pointercancel', stopDrawing);
+
+  // Touch taps can't hover-preview, so the first tap arms a tile (showing
+  // the placement highlight) and a second tap on the same tile confirms.
+  canvas.addEventListener('click', e => {
+    if (pressBuilt) {
+      pressBuilt = false;
+      return;
+    }
+    if (phase !== 'play') return;
+    const i = tileFromEvent(e);
+    if (i < 0) return;
+    const armed = armedTile;
+    armedTile = -1;
+    if (!allowed(i)) return;
+    if (coarsePointer && armed !== i) {
+      armedTile = i;
+      if (tapHints > 0 && remark(strings.tapAgain)) tapHints--;
+      return;
+    }
+    place(i);
   });
 
   toolButtons.forEach(btn => {
@@ -803,8 +930,7 @@ export function initCityGame(): void {
   const rotator = createViewRotator(canvas, rot => {
     rotation = rot;
     VIEW = makeView(rot);
-    hoverTile = -1;
-    armedTile = -1;
+    letGo();
     // Screen-space particles were projected under the old rotation
     smoke = [];
     sparks = [];

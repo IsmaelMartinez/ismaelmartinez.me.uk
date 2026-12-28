@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
-import { field, grid, hub, options, cars, howTo, ask, lost, seasonEnd, type Row } from '../../src/games/grandprix/screens';
+import { circuits, field, grid, hub, options, cars, howTo, ask, lost, seasonEnd, type Row } from '../../src/games/grandprix/screens';
 import { ENGINE_CREDIT } from '../../src/games/grandprix/engines';
 import { MUSIC_CREDIT } from '../../src/games/grandprix/soundtrack';
 import { STRINGS } from '../../src/games/grandprix/strings';
@@ -58,5 +58,13 @@ describe('the screens of the Grand Prix', () => {
       expect(links).toEqual(expect.arrayContaining([ENGINE_CREDIT.source, ENGINE_CREDIT.licence]));
       for (const owed of [MUSIC_CREDIT.text, ENGINE_CREDIT.text, ENGINE_CREDIT.free, words.engineCut]) expect(el.textContent).toContain(owed);
     }
+  });
+
+  it('keeps the figures one comes for where a short screen has room for a single row of them', () => {
+    const shelf = { best: { monza: 90 }, finish: { monza: 2 }, stops: { monza: 6.1 }, won: {}, plan: () => '2-3', rain: () => 0.2 };
+    const el = circuits(T, 'Race', shelf as never, 'monza', go, go, go);
+    const [all, least] = ['.gp-facts > div', '.gp-facts > .least'].map(q => [...el.querySelectorAll(`${q} dt`)].map(d => d.textContent));
+    expect(all).toHaveLength(6);
+    expect(all.filter(t => !least.includes(t))).toEqual([T.pitPlan, T.bestFinish, T.yourBest]);
   });
 });

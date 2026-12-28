@@ -5,10 +5,10 @@
  */
 import * as THREE from 'three';
 import { LIGHT } from './post';
+import { hanging, REAR_ASPECT } from '../layout';
 import type { Racer } from '../race';
 
-/** Width over height of the whole rear view; each mirror on the car shows a little more than half of it. */
-export const REAR_ASPECT = 4.2;
+export { hanging, REAR_ASPECT };
 
 /** Metres aside to a metre back that a driver on the way out of the pits turns the mirrors to the circuit. */
 export const GLANCE = 0.23;

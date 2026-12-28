@@ -12,6 +12,7 @@ import { BOX, boxAt, LANE_HALF, MIDDLE, SWING } from '../pits';
 import { TEAM_IDS, TEAMS } from '../teams';
 import { POOL } from '../track';
 import type { SkyRig } from './sky';
+import { RAILS } from './barriers';
 import { LAMPLIGHT } from './build';
 import { painted as handed } from './slim';
 import { squash } from './squash';
@@ -205,6 +206,8 @@ export interface Surfaces {
   ground: THREE.Material;
   wall: THREE.Material;
   props: THREE.Material;
+  /** Steel barriers (`barriers.ts`): a flat strip whose uv is metres along and up. */
+  rail: THREE.Material;
   boards: THREE.MeshStandardMaterial;
   /** Boards with the pit lane's signs on them. */
   signs: THREE.Material;
@@ -843,6 +846,31 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   });
   const wall = props;
 
+  const rail = dress(new THREE.MeshStandardMaterial({ name: 'rail', vertexColors: true, side: THREE.DoubleSide, metalness: 0.7 }), s => {
+    worldPos(s, 'varying vec2 vRail; centroid varying vec3 vFace;', 'vRail = uv; vFace = normal;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vRail; centroid varying vec3 vFace;${RAILS}`)
+      .replace('#include <map_fragment>', /* glsl */ `
+        // Which side of it is seen goes by where the eye is: a mirror turns the triangles round.
+        float front = dot(vFace, cameraPosition - vW) > 0.0 ? 1.0 : -1.0;
+        vec2 px = max(fwidth(vRail), 1e-4);
+        vec3 fold = rail(vRail, px, front);
+        // Galvanized, each length weathered in its own way, dull at the foot and scuffed black where cars have been along it.
+        float dull = texture2D(detailN, vec2(vRail.x * 0.11, vRail.y * 0.31)).b, run = texture2D(detailN, vec2(vRail.x * 0.021, vRail.y * 0.8)).b;
+        float sheet_ = 0.90 + 0.20 * hash(vec2(floor(vRail.x / 4.0), floor(vRail.y * 3.0612)) + 3.0);
+        diffuseColor.rgb *= vec3(0.36, 0.375, 0.39) * mix(sheet_, 1.0, smoothstep(0.5, 2.0, px.x)) * (0.70 + 0.6 * dull) * fold.y * (0.70 + 0.30 * smoothstep(0.0, 0.16, vRail.y));
+        float scuff = smoothstep(0.55, 0.70, run) * front;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05), 0.55 * max(scuff, 0.0));
+        ${wet ? 'diffuseColor.rgb *= 0.82;' : ''}
+        vec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gShade = 1.0; float gDark = (1.0 - 0.8 * indoors) * fold.y;`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.72, ${wet ? '0.34' : '0.48'} + 0.2 * dull, fold.z);`)
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(normalize(vFace) * front + vec3(0.0, fold.x, 0.0), 0.0)).xyz);')
+      // A sun low behind the car would light the crests as lamps, and where they are a pixel high that is a row of sparks.
+      .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 / max(1.0, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) / mix(1.0, 6.0, fold.z));\n#include <opaque_fragment>')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * vec3(0.40, 0.32, 0.21) * indoors;');
+    shaded(s);
+  });
+
   const painted = (map: THREE.Texture): THREE.MeshStandardMaterial => {
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 8;
@@ -881,7 +909,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec4 more = draw(id.yx * 1.7 + 91.0);
         vec2 w = max(fwidth(vSeat), vec2(1e-4));
         // Too far off to tell one from the next, they run together rather than sparkle.
-        float far = smoothstep(0.3, 0.85, w.x);
+        float far = smoothstep(${lite ? '0.28, 0.75' : '0.3, 0.85'}, w.x);
+        // And farther still a row is one colour, and then the stand is.
+        float one = smoothstep(${lite ? '0.8, 1.5' : '0.9, 1.8'}, w.x), flat_ = smoothstep(${lite ? '0.1, 0.3' : '0.2, 0.6'}, w.y) * far;
         // Never still: a few at a time are half way out of their seats.
         float up = vSeat.y - max(0.0, sin(time * (2.0 + 4.0 * lot.w) + lot.x * 40.0) - 0.55) * 0.07 * step(0.55, more.x);
         float x = fract(vSeat.x);
@@ -900,13 +930,14 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float h = vSeat.y * ${TALL.toFixed(1)};
         float seat = step(0.36, h) * step(h, 0.84) * step(abs(x - 0.5), 0.41 - 0.1 * smoothstep(0.74, 0.84, h));
         float shown = step(0.42, body.a) * here;
-        float mass = step(h, 1.12) * mix(0.75, 1.0, here);
+        // Where the rows are too fine to draw the gaps between them close, or they make rings all over the stand.
+        float mass = max(step(h, 1.12) * mix(0.75, 1.0, here), step(0.4, flat_));
         if (mix(max(shown, seat), mass, far) < 0.5) discard;
         vec3 chair = vPaint * (0.55 + 0.45 * smoothstep(0.4, 0.8, h));
         vec3 people = mix(chair, body.rgb, shown);
-        vec3 blur = mix(vPaint * 0.6, mix(vec3(0.3, 0.2, 0.17), mix(vec3(0.3, 0.27, 0.27), shirt(lot.y), 0.35), step(h, 0.98)), here);
+        vec3 blur = mix(vPaint * 0.6, mix(vec3(0.24, 0.17, 0.15), mix(vec3(0.25, 0.235, 0.24), shirt(lot.y), 0.5 - 0.42 * one), mix(step(h, 0.98), 0.8, flat_)), mix(here, vRow.y, one));
         // Down between two rows it is dark.
-        diffuseColor.rgb *= mix(people, blur, far) * mix(0.4, 1.0, smoothstep(0.1, 0.8, h));`
+        diffuseColor.rgb *= mix(people, blur, far) * mix(mix(0.4, 1.0, smoothstep(0.1, 0.8, h)), 0.62, flat_);`
       );
   });
 
@@ -1172,7 +1203,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   });
 
   return {
-    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, went, dress,
+    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, rail, boards: boardsMat, signs: signsMat, crowd, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, went, dress,
     dispose() {
       over = true;
       for (const m of made) m.dispose();

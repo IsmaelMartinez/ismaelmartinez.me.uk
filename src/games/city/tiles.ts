@@ -82,6 +82,34 @@ export function buildCost(tiles: CityTile[], x: number, y: number, tool: CityToo
   return TOOL_COSTS[tool];
 }
 
+/**
+ * Why a spot refuses a tool, as far as it is worth telling the player: water
+ * wants filling, and anything standing there wants clearing. Null where there
+ * is nothing to say, as for a road on a road or a bulldozer on bare ground.
+ */
+export function refusal(tile: CityTile, tool: CityTool): 'fill' | 'clear' | null {
+  if (tool === 'bulldoze' || tool === 'fill' || tile.type === tool) return null;
+  if (tile.type === 'water') return tool === 'road' ? null : 'fill';
+  if (tile.type === 'empty' || (tool === 'road' && tile.type === 'bridge')) return null;
+  return 'clear';
+}
+
+/** Tools laid by dragging. The dear buildings and the bulldozer keep to one click a tile, since a slip there costs. */
+export const DRAWN_TOOLS: ReadonlySet<CityTool> = new Set<CityTool>(['road', 'res', 'com', 'ind', 'park', 'fill']);
+
+/** The tiles from `a` (left out) to `b`, side by side all the way, so that a road drawn through them is joined up. */
+export function pathBetween(a: number, b: number): number[] {
+  let [x, y] = [a % CITY_W, Math.floor(a / CITY_W)];
+  const [tx, ty] = [b % CITY_W, Math.floor(b / CITY_W)];
+  const path: number[] = [];
+  while (x !== tx || y !== ty) {
+    if (Math.abs(tx - x) >= Math.abs(ty - y)) x += Math.sign(tx - x);
+    else y += Math.sign(ty - y);
+    path.push(cityIdx(x, y));
+  }
+  return path;
+}
+
 export function build(tiles: CityTile[], x: number, y: number, tool: CityTool): void {
   const tile = tiles[cityIdx(x, y)];
   if (tool === 'bulldoze') {

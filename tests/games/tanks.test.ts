@@ -306,6 +306,12 @@ describe('physics', () => {
     expect(impact!.y).toBeLessThan(355);
   });
 
+  it('lands on a crater dug down to the floor of the board, and not past it', () => {
+    const ground = new Array(WIDTH).fill(HEIGHT);
+    const impact = simulateShot(ground, WIDTH, HEIGHT, 100, 340, 45, 60, 0);
+    expect(impact?.y).toBe(HEIGHT);
+  });
+
   it('returns null when the shot leaves the field', () => {
     const ground = new Array(WIDTH).fill(350);
     const impact = simulateShot(ground, WIDTH, HEIGHT, 700, 340, 10, 100, 0);
@@ -976,5 +982,58 @@ describe('Tank Duel score', () => {
     const danger = { ...TANKS_MUSIC, form: { ...form, order: form.danger!.order } };
     expect(form.danger!.tempo).toBe(SUDDEN_DEATH_TEMPO);
     expect(scoreSeconds(danger, SUDDEN_DEATH_TEMPO).pass).toBeGreaterThanOrEqual(PASS_FLOOR_SECONDS.standard);
+  });
+});
+
+describe('a turn, tick by tick', () => {
+  const DT = 1 / 60;
+  function opened(options: Parameters<typeof createMatch>[0] = {}) {
+    const events: MatchEvent[] = [];
+    const m = createMatch({ random: seededRandom(5), ...options, onEvent: e => events.push(e) });
+    resetMatch(m, options.mode ?? '2p');
+    startRound(m);
+    return { m, events };
+  }
+
+  it('blows a shell up beside a tank that stands on the floor of the board', () => {
+    const { m, events } = opened();
+    m.ground = new Array(WIDTH).fill(HEIGHT);
+    m.current = 0;
+    m.wind = 0;
+    m.tanks[0].x = 100;
+    m.tanks[1].x = 700;
+    for (const tank of m.tanks) tank.y = HEIGHT;
+    fire(m);
+    // Coming down steeply just past the hull, fast enough to step over the floor.
+    m.shots[0].p = { x: 725, y: 300, vx: 0, vy: 500 };
+    for (let i = 0; i < 60; i++) tickMatch(m, DT);
+    const impact = events.find(e => e.type === 'impact');
+    expect(impact).toMatchObject({ x: 725, y: HEIGHT });
+    expect(events.some(e => e.type === 'damage' && e.target === 1)).toBe(true);
+  });
+
+  it('lays the CPU\'s gun while there is still time to see it, and fires it as laid', () => {
+    const { m, events } = opened({ mode: 'cpu' });
+    m.current = 1;
+    m.phase = 'cpu-think';
+    m.cpuTimer = 1.1;
+    m.cpuShotPending = true;
+    const asleep = m.tanks[1].angle;
+    let laid = 0;
+    let lay: number[] = [];
+    let ticks = 0;
+    while (m.phase === 'cpu-think') {
+      tickMatch(m, DT);
+      ticks++;
+      const { angle, power } = m.tanks[1];
+      if (!laid && angle !== asleep) {
+        laid = ticks;
+        lay = [angle, power];
+      }
+    }
+    expect(events.at(-1)?.type).toBe('fire');
+    expect((ticks - laid) * DT).toBeGreaterThan(0.5);
+    expect(ticks * DT).toBeCloseTo(1.1, 1);
+    expect([m.tanks[1].angle, m.tanks[1].power]).toEqual(lay);
   });
 });

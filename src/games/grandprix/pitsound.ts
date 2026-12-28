@@ -9,7 +9,7 @@
  * `tests/games/grandprix-pitsound.test.ts`.
  */
 import { clamp, seededRng } from '../engine/math';
-import { BEAT, BOX, countOf, luckOf, MANNERS, moodOf, shoved, snagOf, wingTimes, workClock, type Mood, type Plan } from './change';
+import { BEAT, BOX, countOf, DONE, LAG, luckOf, MANNERS, moodOf, shoved, snagOf, wingTimes, workClock, type Mood, type Plan } from './change';
 import { planOf, stopTime, WHEELS, type Condition, type Job, type Part } from './damage';
 import { PIT_LIMIT, pitSide } from './pits';
 import type { PitStop, Session } from './race';
@@ -73,13 +73,13 @@ export const BEATS = {
   /** From when until when something behind a wheel is mended, if it is. */
   mend: 1.4, roll: 1.62,
   /** A front wing that has to come off first keeps the jack out for longer, and its end is down again before the new one comes: later by however long its wheels are mended. */
-  front: { bent: [2, 4.08], gone: [0.58, 3.08] },
-  /** Undone, free, whoever has the old one walks off with it, and it is put down: a front wing, a rear one. */
-  undo: [0.42, 0.54, 0.67, 0.8], free: 1.03, away: [1.6, 2.9], set: [3.42, 3.4],
-  /** The new one home, counted back from when that job is done; and from then on: fetched, done up, and slapped to see that it holds. */
-  home: [2.02, 1.98], fetch: [[-3.1, -1.2], [-2.55, -1.05]],
+  front: { bent: [2, 4.08], gone: [0.96, 3.08] },
+  /** Whoever has an old wing walks off with it, and it is put down: a front one, a rear one; and the stub of either. When it is undone and off the pins the crew say (`wingTimes`). */
+  away: [1.6, 2.9], set: [3.42, 3.4], stub: [1.74, 1.68],
+  /** The new one is fetched, counted from when it is home. */
+  fetch: [[-2.86, -1.08], [-2.7, -1.05]],
   /** Called for, taken hold of, and lined up on what it sits on: a front wing is brought without a word. */
-  here: [-2.6, -1.78], meet: [[-1.34, -0.72, -0.3], [-1.14, -0.75, -0.36]], fix: [0.07, 0.11, 0.15, 0.19], slap: [[0.25, 0.4], [0.33, 0.48]],
+  here: [-2.6, -1.78], meet: [[-0.98, -0.32], [-0.88, -0.32]],
   /** The engine's cover off it and, counted back from when the car may go, on it again; and slapped. */
   off: 1.1, on: 2.3, pat: [0.19, 0.34]
 } as const;
@@ -179,27 +179,33 @@ function listOf({ jobs, gone, late, side, mood, luck = 0, snag = -1, push, wet }
     const job = find(part);
     if (!job) return;
     const [rate, level] = k ? [0.88, 0.85] : [1, 1];
-    const home = job.seconds - BEATS.home[k];
+    const { off, home, bites } = wings[k ? 'rear' : 'front']!;
+    const lost = gone.includes(part);
     // One of them at each end of it, a hair apart.
-    const pair = (noise: Noise, at: number, wide: number): void => {
-      add(noise, at, -wide, rate, level);
-      add(noise, at + 0.035, wide, rate * 1.07, level);
+    const pair = (noise: Noise, at: number, wide: number, up = 1): void => {
+      add(noise, at, -wide, rate * up, level);
+      add(noise, at + LAG, wide, rate * up * 1.07, level);
     };
-    if (!gone.includes(part)) {
+    // An air ratchet at either pin, as it comes off and as it goes on.
+    bites.forEach(([at], n) => {
+      // Once the stub is off, whoever is on the garage side has his hands full of it.
+      if (lost && n && at < home) add('ratchet', at, -0.3, rate * 1.1, level);
+      else pair('ratchet', at, 0.3, 1.1);
+    });
+    add('free', off + 0.01, 0, rate, level);
+    if (lost) add('set', BEATS.stub[k], 0.55 * side, rate, level * 0.7);
+    else {
       // With two of them to do, the rear one waits for the front one to be off.
-      const late = k ? wings.rear!.off! - 1.04 : 0;
-      for (const at of BEATS.undo) pair('click', late + at, 0.3);
-      add('free', late + BEATS.free, 0, rate, level);
+      const late = k ? off - 1.04 : 0;
       add('set', late + BEATS.set[k], 0.55 * side, rate, level);
       walk(late + BEATS.away[0], late + BEATS.away[1], 0.45 * side);
     }
-    if (k) add('here', home + BEATS.here[gone.includes(part) ? 1 : 0], 0.4 * side, 0.96);
-    if (k && !gone.includes(part)) add('here', home + BEATS.here[1], -0.4 * side, 1.12, 0.8);
+    if (k) add('here', home + BEATS.here[lost ? 1 : 0], 0.4 * side, 0.96);
+    if (k && !lost) add('here', home + BEATS.here[1], -0.4 * side, 1.12, 0.8);
     BEATS.meet[k].forEach((at, q) => pair('knock', home + at, 0.35 - 0.15 * q));
     walk(Math.max(0.5, home + BEATS.fetch[k][0]), home + BEATS.fetch[k][1], 0.35 * side);
     add('seat', home, 0, rate, level);
-    for (const at of BEATS.fix) pair('click', home + at, 0.3);
-    for (const at of BEATS.slap[k]) pair('slap', home + at, 0.45);
+    pair('slap', home + DONE.slap, 0.45);
   });
 
   const engine = find('engine');
@@ -585,10 +591,12 @@ function deskOf(out: Float32Array, rate: number, seed: number): Desk {
     const w = (2 * Math.PI * cap(hz)) / rate;
     const a = Math.sin(w) / (2 * q);
     const [b, c, g] = [(-2 * Math.cos(w)) / (1 + a), (1 - a) / (1 + a), a / (1 + a)];
-    let [x1, x2, y1, y2] = [0, 0, 0, 0];
+    // Plain numbers: this runs for every sample there is, and a list for each would be 90 MB of them a load.
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
     return x => {
       const y = g * (x - x2) - b * y1 - c * y2;
-      [x2, x1, y2, y1] = [x1, x, y1, y];
+      x2 = x1; x1 = x;
+      y2 = y1; y1 = y;
       return y;
     };
   };
@@ -674,7 +682,7 @@ export const VOICES = 20;
 const OTHERS = 9;
 /** What is done to the car itself, which the driver has through the seat as well as through the helmet; and how hard some of it comes up through it. */
 const TOUCHES: ReadonlySet<Noise> = new Set<Noise>(['loosen', 'tighten', 'jack', 'drop', 'thud', 'hub', 'click', 'free', 'seat', 'slap', 'ratchet', 'latch', 'scrape', 'knock']);
-export const THUMPS: Partial<Record<Noise, number>> = { jack: 0.9, drop: 1, hub: 0.75, seat: 0.7, slap: 0.3, thud: 0.3 };
+export const THUMPS: Partial<Record<Noise, number>> = { jack: 0.9, drop: 1, hub: 0.75, seat: 0.7, slap: 0.42, thud: 0.3, ratchet: 0.16, free: 0.35 };
 /** How loud either is with the helmet on. */
 const IN = { felt: 0.9, heard: 0.55 };
 /** What is only for the driver it belongs to. */

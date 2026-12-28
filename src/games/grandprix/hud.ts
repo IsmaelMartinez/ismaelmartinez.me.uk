@@ -1,13 +1,14 @@
 /** What the driver reads while driving. The DOM is built once; frames only change text and transforms that moved. */
-import { h, svg, outline, lapTime, delta, fill, isDark, pips } from './dom';
+import { h, svg, outline, lapTime, delta, fill, isDark } from './dom';
 import { IDLE, REDLINE } from './car';
 import { gapTo } from './track';
-import { BOARD, brakeFor, calls, crewTime, flagged, helped, HOME, LAUNCH, MARKS, limited, nextLap, revsOf, takenOn, timeGap, type Mark, type PitStop, type Session, type Visit } from './race';
-import { driverById, RIVAL_TARGET } from './season';
+import { createTeller, type Kind, type Line, type More, type Tone } from './tell';
+import { ROWS } from './layout';
+import { BOARD, brakeFor, calls, counts, crewTime, flagged, helped, LAUNCH, MARKS, limited, revsOf, takenOn, timeGap, type Mark, type PitStop, type Session, type Visit } from './race';
 import { TEAMS } from './teams';
 import { WHEELS, type Part } from './damage';
 import { workClock } from './change';
-import { createContest, createOutlook, forecast } from './forecast';
+import { createContest, createOutlook, forecast, type Contest } from './forecast';
 
 /** A time on the board of a session against the clock. */
 export interface Aim {
@@ -17,13 +18,15 @@ export interface Aim {
   kind?: string;
   /** The one being driven for. */
   on?: boolean;
+  /** Had already. */
+  won?: boolean;
 }
 export interface Billing {
   /** What kind of session it is, where there is no place to show. */
   title?: string;
   aims?: Aim[];
-  /** How the duel stands. */
-  duel?: number;
+  /** The best there has been, s, where it stands beside the clock. */
+  best?: number | null;
   /** Explain the start. */
   tip?: boolean;
   /** Explain the box. */
@@ -31,126 +34,138 @@ export interface Billing {
   /** Explain how to leave it. */
   leave?: boolean;
 }
-/** What came of a pit stop. */
-export interface Told {
-  /** By the watch, s. */
-  time: number;
-  /** How well the car was stopped, how well it left, and what the time is worth; empty where there is nothing to say. */
-  stop: string;
-  away: string;
-  news: string;
-  kind: '' | 'good' | 'bad';
-  /** How long the board was held for somebody else, and for whom: no part of the time. */
-  wait?: string;
-}
 
+/** What can light up for a moment in place of a word: the figure it is about. A number is a car, by its row in the table. */
+export type Spot = 'place' | 'stops' | 'boost' | 'revs' | 'lim' | Part | number;
+
+/** What the button for the pits says and does: asked for, on, and the words on it. */
+export interface Call {
+  ask: boolean;
+  on: boolean;
+  soft: boolean;
+  text: string;
+}
 export interface Hud {
   el: HTMLElement;
-  bind(s: Session, rival: string | null, target: number | null, more?: Billing): void;
-  /** A new time to beat, leaving what is being said alone. */
-  aim(target: number | null, aims?: Aim[]): void;
+  bind(s: Session, rival: string | null, more?: Billing): void;
+  /** New times to beat. */
+  aim(aims: Aim[]): void;
   /** `live` is how far the lap is up or down on the best one at this very spot. */
   update(s: Session, now: number, live?: number | null): void;
-  /** A line with a `slot` takes the place of the one said there before it, so that news of one kind never stacks. */
-  say(text: string, kind?: '' | 'big' | 'good' | 'bad', last?: number, slot?: string): void;
-  /** The same for what can go unsaid: only when nothing else is up. */
-  murmur(text: string, last?: number): void;
+  /** Something for the one line there is; see `tell.ts` for whose it is. */
+  tell(kind: Kind, text: string, more?: More): void;
+  /** The same for as long as it is held up; an empty one takes it down. */
+  hold(kind: Kind, text: string, more?: More): void;
+  unsay(kind: Kind): void;
   hush(): void;
-  /** What to press for the boost, the pits and the throttle on the device in hand. */
+  /** In the middle and large, for when the car drives itself. */
+  shout(text: string): void;
+  flash(spot: Spot, good: boolean): void;
+  /** What to press for the boost, the pits and the throttle on the device in hand; nothing where it is a button of its own. */
   keys(boost: string, pit: string, gas: string): void;
-  /** The watch stops: how long the crew took, and why. */
-  told(t: Told): void;
-  /** How the car left, for whoever is graded for that a moment later. */
-  left(how: string): void;
-  /** The whole visit, from the slip road to the join, against the best there has been. */
-  visited(v: Visit, best: number | null): void;
-  /** The place the crew have just said out loud: the line under the place says the same from then on. */
+  /** What a press of the pits' key does, and whether it is wanted. */
+  call(c: Call): void;
+  /** The boost wants to be found. */
+  coax(on: boolean): void;
+  /** The place the crew have just said out loud: the tag beside the place says the same from then on. */
   foresee(n: number): void;
-  sector(time: number, d: number | null, note?: string): void;
-  /** Everything but what is being said out of the picture, for the films. */
+  /** The place a lap this far through would have earned. */
+  placed(n: number): void;
+  sector(time: number, d: number | null): void;
+  /** A figure in the place of the sector's time, and the time of a lap in the clock's. */
+  note(text: string, tone: Tone, last?: number): void;
+  lap(time: number, kind: '' | 'good' | 'gold'): void;
+  /** Everything but the large words out of the picture, for the films. */
   film(on: boolean): void;
 }
 
 const LAMPS = 5;
+const TYRE = 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8z';
+const BOLT = 'M15 0 3 14h7L8 24 21 9h-8z';
 /** Where on the gauge of the box a car that many metres past its marks is, 0 to 1: the last metre has as much room as the twenty before it. */
 const onBar = (m: number): number => Math.min(1, Math.max(0, (Math.asinh(m / MARKS.good) + 4.2) / 5.9));
-/** Seconds what came of stopping is there to be read, the same for the time on the watch, and seconds before the board goes up that the revs are wanted. */
+/** Seconds what came of stopping is there to be read, and seconds before the board goes up that the revs are wanted. */
 const TOLD = 1.7;
 /** Seconds the card says where a brake pressed just now will leave the car. */
 const TAPPED = 0.6;
-export const WATCH = 2.6;
-export const VISITED = 3.4;
 const REVS = 2.5;
+/** Seconds a figure is lit for, and a time stands in for the one that is running. */
+const LIT = 1.2;
+const STANDS = 2.6;
 
-/** The parts of a visit as four small marks: green for as good as it gets, red for time thrown away. Shape says it as well as colour. */
-export const markChips = (T: Record<string, string>, marks: Visit['marks']): HTMLElement[] =>
-  ([[T.mLine, marks.line], [T.mBox, marks.box], [T.mAway, marks.away], [T.mExit, marks.exit]] as [string, Mark][]).filter(([, m]) => m).map(([name, m]) => h('span', { class: m }, h('i', { 'aria-hidden': 'true' }, { good: '\u2713', fair: '\u2013', bad: '\u2715', '': '' }[m]), name, h('small', { class: 'gp-said' }, `: ${{ good: T.mGood, fair: T.mFair, bad: T.mBad, '': '' }[m]}`)));
+/** Seconds lost before the line that are worth telling of: a slower car than the one it is measured by loses two tenths there whatever is done. */
+const DAWDLED = 0.3;
+/** The parts of a visit as four small marks: green for as good as it gets, red for time thrown away. Shape says it as well as colour, or, where it is known, how much. */
+export const markChips = (T: Record<string, string>, { marks, cost }: Pick<Visit, 'marks' | 'cost'>): HTMLElement[] =>
+  ([marks.line !== 'bad' && (cost.way ?? 0) >= DAWDLED ? [T.wayIn, 'fair', cost.way] : [T.mLine, marks.line, cost.line], [T.mBox, marks.box, cost.box], [T.mAway, marks.away, 0], [T.mExit, marks.exit, 0]] as [string, Mark, number][]).filter(([, m]) => m).map(([name, m, by]) => h('span', { class: m }, m !== 'good' && by >= 0.05 ? null : h('i', { 'aria-hidden': 'true' }, { good: '\u2713', fair: '\u2013', bad: '\u2715', '': '' }[m]), name, m !== 'good' && by >= 0.05 ? ` +${by.toFixed(1)}` : '', h('small', { class: 'gp-said' }, `: ${{ good: T.mGood, fair: T.mFair, bad: T.mBad, '': '' }[m]}`)));
+
+/** A row of the table. */
+interface Row {
+  p: HTMLElement;
+  n: HTMLElement;
+  name: HTMLElement;
+  gap: HTMLElement;
+}
+const nameOf = (name: string): string => name.split(' ').at(-1)!;
 
 export function createHud(T: Record<string, string>): Hud {
   const put = (e: Element, v: string): void => {
     if (e.textContent !== v) e.textContent = v;
   };
+  /** A block of its own, on its spot in the layout. */
+  const block = (box: string, name: string, ...kids: (Element | Element[])[]): HTMLElement => h('div', { class: name, 'data-box': box }, ...kids);
+
+  /** One small shape in place of a word. */
+  const sign = (d: string): SVGElement => svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d }));
+
+  // ---- who and where ----
   const place = h('b');
-  const lap = h('span');
   const of = h('span');
-  const pos = h('div', { class: 'pos' }, place, h('div', {}, of, lap));
   // What the place is worth: where the car would come out of the pits, and where the stops still to be made would leave it.
-  const fore = h('div', { class: 'gp-fore', hidden: true });
-  const tower = h('div', { class: 'gp-tower' });
-  const title = h('div', { class: 'gp-mode' });
-  const board = h('div', { class: 'gp-aims' });
-  // The rival, wherever they are on the road: the reason for the season is never out of sight.
-  const foe = { n: h('i'), name: h('span'), gap: h('b'), way: h('em'), duel: h('span'), stop: h('span', { class: 'stop', hidden: true }) };
-  let contest = createContest();
-  const chip = h('div', { class: 'gp-foe', hidden: true }, foe.n, foe.name, foe.gap, foe.way, foe.duel, foe.stop);
-  const line = (): { p: HTMLElement; n: HTMLElement; name: HTMLElement; gap: HTMLElement } => {
+  const fore = h('em', { class: 'gp-fore', hidden: true });
+  const title = h('span', { class: 'gp-mode' });
+  const pos = block('place', 'gp-place', place, of, title, fore);
+  const line = (): Row => {
     const n = h('i');
     const name = h('span');
-    const gap = h('span');
+    const gap = h('b');
     return { p: h('p', {}, n, name, gap), n, name, gap };
   };
-  // Where there is no room for the tower: whoever is next, and whoever is after you.
-  const next = [line(), line()];
-  const strip = h('div', { class: 'gp-strip' }, next.map(q => q.p));
-  const left = h('div', { class: 'gp-left' }, pos, fore, title, chip, strip, board, tower);
+  // The field where there is room for it, and where there is not, the three that matter. The rival is always in it.
+  const rows = Array.from({ length: ROWS.desk }, line);
+  const few = Array.from({ length: ROWS.phone }, line);
+  const tower = h('div', { class: 'gp-tower' }, rows.map(r => r.p));
+  const strip = h('div', { class: 'gp-strip' }, few.map(r => r.p));
+  const board = h('div', { class: 'gp-aims' });
+  const table = block('table', 'gp-rows', tower, strip, board);
+
+  // ---- the time ----
+  const clock = h('b');
+  const times = block('clock', 'gp-clock', clock);
+  const lap = h('span');
+  const split = h('b');
+  const laps = block('lap', 'gp-lap', lap, split);
+  const mini = block('map', 'gp-mini');
+
+  // ---- the start: five lamps, and the revs that will win it ----
   const lamps = Array.from({ length: LAMPS }, () => h('i'));
   const needle = h('i');
   const tip = h('p', {}, T.startTip);
   const start = h('div', { class: 'gp-start', hidden: true }, h('div', { class: 'lamps' }, lamps),
     h('div', { class: 'band' }, h('span', { style: `left:${LAUNCH[0] * 100}%;right:${100 - LAUNCH[1] * 100}%` }), needle), tip);
-  // The box: how far it is to the marks and where the car would stop, then what the crew are at, then the revs to leave with.
+
+  // ---- the box, in the mirror's place: how far it is to the marks and where the car would stop, then what the crew are at, then the revs to leave with ----
   const green = (from: number, to: number, kind = ''): HTMLElement => h('span', { class: kind, style: `left:${from * 100}%;right:${100 - to * 100}%` });
   const far = h('b');
-  const word = h('p');
   const stops = h('i');
   const marks = h('div', { class: 'band marks' }, green(onBar(-MARKS.good), onBar(MARKS.good)), green(onBar(-MARKS.perfect), onBar(MARKS.perfect), 'best'), stops);
   const spin = h('i');
   const gate = h('div', { class: 'band' }, green(LAUNCH[0], LAUNCH[1]), spin);
   const work = h('div', { class: 'jobs' });
-  const gauge = h('div', { class: 'gp-start gp-box', hidden: true }, far, work, marks, gate, word);
-  // The watch as it was stopped, in the same place.
-  const watch = { time: h('b'), how: h('p'), news: h('p', { class: 'news' }) };
-  const card = h('div', { class: 'gp-start gp-box gp-told', hidden: true }, watch.time, watch.how, watch.news);
-  // On the way out: whoever is coming down the straight, and by how much they are behind or in front.
-  const duel = { name: h('span'), gap: h('b') };
-  const duelling = h('div', { class: 'gp-race', hidden: true }, duel.name, duel.gap);
-  // The whole of a visit, once it is over: the time, what it is worth, and which part of it there was something to be had in.
-  const seen = { time: h('b'), by: h('em'), marks: h('p') };
-  const visit = h('div', { class: 'gp-visit', hidden: true }, h('div', {}, h('span', {}, T.visit), seen.time, seen.by), seen.marks);
-  const clock = h('b');
-  const best = h('span');
-  const split = h('span');
-  const times = h('div', { class: 'gp-times' }, clock, best, split);
-  const speed = h('b');
-  const gear = h('span', { class: 'gear' });
-  const lim = h('em', { class: 'lim', hidden: true }, T.limiter);
-  const revs = h('div', { class: 'revs' }, Array.from({ length: 16 }, () => h('i')));
-  const boostBar = h('i');
-  const boostKey = h('kbd');
-  const boost = h('div', { class: 'boost' }, boostBar, h('em', {}, T.draft));
-  const boostRow = h('div', { class: 'gp-boost' }, h('span', {}, T.kBoost), boostKey, boost);
-  const dash = h('div', { class: 'gp-dash' }, h('div', { class: 'speed' }, speed, h('span', {}, 'km/h'), gear, lim), revs, boostRow);
-  // The car from above, each part in the colour of its health.
+  const gauge = block('mirror', 'gp-box', far, work, marks, gate);
+  gauge.hidden = true;
+
+  // ---- the car, all of it in one strip ----
   const bit = (tag: string, at: Record<string, string | number>): SVGElement => svg(tag, at);
   const parts: Record<Part, SVGElement> = {
     frontWing: bit('path', { d: 'M4 8 Q22 0 40 8 L40 13 Q22 8 4 13Z' }), rearWing: bit('rect', { x: 9, y: 82, width: 26, height: 8 }),
@@ -158,49 +173,66 @@ export function createHud(T: Record<string, string>): Hud {
     rl: bit('rect', { x: 0, y: 59, width: 11, height: 19, rx: 2 }), rr: bit('rect', { x: 33, y: 59, width: 11, height: 19, rx: 2 }),
     engine: bit('path', { d: 'M17 54 H27 L25 78 H19Z' })
   };
+  const shape = svg('svg', { viewBox: '-1 0 46 92', class: 'car' }, svg('path', { d: 'M20 10 H24 L28 40 L33 46 V56 H27 L25 82 H19 L17 56 H11 V46 L16 40Z', fill: 'rgb(245 242 233 / .35)' }), ...Object.values(parts));
+  const speed = h('b', { class: 'speed' });
+  const gear = h('span', { class: 'gear' });
+  const lim = h('em', { class: 'lim', hidden: true }, T.limiter);
+  const revs = h('div', { class: 'revs' }, Array.from({ length: 16 }, () => h('i')), lim);
+  const boostBar = h('i');
+  const boostKey = h('kbd');
+  const boost = h('div', { class: 'boost' }, sign(BOLT), h('div', {}, boostBar), boostKey);
   const wear = h('i');
+  const tyre = h('div', { class: 'wear' }, sign(TYRE), h('div', {}, wear));
   const pitKey = h('kbd');
-  const crew = h('p');
-  const set = h('span', {}, T.tyres);
-  const fit = h('div', { class: 'gp-fit' }, svg('svg', { viewBox: '-1 0 46 92' }, svg('path', { d: 'M20 10 H24 L28 40 L33 46 V56 H27 L25 82 H19 L17 56 H11 V46 L16 40Z', fill: 'rgb(245 242 233 / .35)' }), ...Object.values(parts)),
-    h('div', {}, set, h('div', { class: 'wear' }, wear), h('span', {}, T.btnPit, ' ', pitKey), crew));
-  const mini = h('div', { class: 'gp-mini' });
-  const says = h('div', { class: 'gp-say', role: 'status' });
-  const arrows = [h('i'), h('i'), h('i')];
-  const close = h('div', { class: 'gp-close' }, arrows);
-  const el = h('div', { class: 'gp-hud' }, close, left, start, gauge, card, duelling, visit, times, mini, dash, fit, says);
+  const pitWord = h('span');
+  const tag = h('div', { class: 'tag' }, pitKey, pitWord);
+  const car = block('car', 'gp-strip-car', shape, speed, gear, h('div', { class: 'bars' }, revs, boost, tyre), tag);
 
+  // ---- words, and whoever is beside or behind ----
+  const says = h('div', { class: 'gp-say', role: 'status', 'data-box': 'line' });
+  const big = h('p', { class: 'gp-shout', role: 'status' });
+  const arrows = [h('i'), h('i', { 'data-box': 'mirror' }), h('i')];
+  const close = h('div', { class: 'gp-close', 'aria-hidden': 'true' }, arrows);
+  const el = h('div', { class: 'gp-hud' }, close, pos, table, times, laps, mini, car, start, gauge, says, big);
+
+  const teller = createTeller();
+  /** The line that is up, as it was written. */
+  let said: Line | null = null;
+  let contest = createContest();
   let dots: SVGElement[] = [];
-  let rows: { p: HTMLElement; n: HTMLElement; name: HTMLElement; gap: HTMLElement }[] = [];
-  let rival: string | null = null;
-  let target: number | null = null;
+  let rival = -1;
   let slow = 0;
   let beats = 0;
   let lit = -1;
-  let splitUntil = 0;
+  let [splitUntil, clockUntil] = [0, 0];
   let towed = 0;
+  let coaxing = false;
   let clockNow = 0;
-  /** The gap to the rival over the last couple of seconds, which is what says whether it is closing. */
-  let gaps: number[] = [];
   let off = 0;
   let stop: PitStop | null = null;
-  let cardUntil = 0;
-  let visitUntil = 0;
   let drill = false;
   let tappedAt = -9;
-  /** A visit to the pits is told in seconds, as on its card. */
+  /** A visit to the pits is told in seconds. */
   const clockOf = (t: number): string => (drill ? t.toFixed(2) : lapTime(t));
   let leaves = true;
-  let outlook = createOutlook();
   let gas = '';
+  let outlook = createOutlook();
   let taught = true;
-  /** The place told under the place, the one that wants to be, for how many looks, and until when the last change of it is lit. */
+  /** The place told beside the place, the one that wants to be, for how many looks, and until when the last change of it is lit. */
   let foreseen = { kind: '', n: 0, next: 0, looks: 0, until: 0 };
   let tasks: { el: HTMLElement; seconds: number }[] = [];
+  const lights = new Map<Spot, { until: number; good: boolean }>();
+  /** The class of whatever is lit up, for as long as it is. */
+  const glow = (spot: Spot): string => {
+    const q = lights.get(spot);
+    return q && clockNow < q.until ? (q.good ? 'lit up' : 'lit down') : '';
+  };
+  const dress = (e: Element, base: string, spot: Spot): void => {
+    const c = `${base} ${glow(spot)}`.trim();
+    if (e.getAttribute('class') !== c) e.setAttribute('class', c);
+  };
   /** A tyre, a wing or a spanner, for where there is no room for the word. */
-  const icon = (name: string): SVGElement => svg('svg', { viewBox: '0 0 24 24' }, svg('path', {
-    d: name === T.tyres || name === T.wheel ? 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8z' : name === T.engine ? 'M21 7a6 6 0 0 1-8 6l-7 8-3-3 8-7a6 6 0 0 1 7-8l-4 4 3 3z' : 'M2 6h3v4h14V6h3v12h-3v-4H5v4H2z'
-  }));
+  const icon = (name: string): SVGElement => sign(name === T.tyres || name === T.wheel ? TYRE : name === T.engine ? 'M21 7a6 6 0 0 1-8 6l-7 8-3-3 8-7a6 6 0 0 1 7-8l-4 4 3 3z' : 'M2 6h3v4h14V6h3v12h-3v-4H5v4H2z');
   const what = (p: string): string => ((WHEELS as readonly string[]).includes(p) ? T.wheel : T[p]);
   /** The way to the marks and the time spent on them. */
   const boxed = (s: Session): void => {
@@ -208,7 +240,12 @@ export function createHud(T: Record<string, string>): Hud {
     const p = me.pit?.phase === 'stop' ? me.pit : null;
     const way = brakeFor(s);
     gauge.hidden = !p && !way;
-    if (gauge.hidden) return;
+    if (gauge.hidden) {
+      teller.unsay('wait');
+      teller.unsay('tip');
+      return;
+    }
+    const surname = (k: number): string => nameOf(s.cars[k].entry.driver.name);
     const { good, perfect, short } = MARKS;
     let at = 0;
     if (way) {
@@ -227,16 +264,16 @@ export function createHud(T: Record<string, string>): Hud {
       else if (tappedAt < 0) tappedAt = clockNow;
       const lands = landed !== undefined && clockNow - tappedAt < TAPPED;
       put(far, now ? T.brakeNow : lands ? `${landed < 0 ? '\u2212' : '+'}${Math.abs(landed).toFixed(1)} m` : metres);
-      put(word, taken ? fill(T.boxTaken, { name: s.cars[way.by].entry.driver.short }) : waits ? T.rollOn : way.line ? T.lineTip : !taught || takenOn(me.pit) ? '' : helped(s) ? T.tapTip : T.markTip);
-      word.className = taken || waits ? 'bad' : '';
+      teller.hold('wait', taken ? fill(T.boxTaken, { name: surname(way.by) }) : waits ? T.rollOn : '', { tone: 'bad' });
+      teller.hold('tip', taken || waits || now || !taught || takenOn(me.pit) ? '' : way.line ? T.lineTip : helped(s) ? T.tapTip : T.markTip);
       gauge.classList.toggle('now', now);
-      gauge.classList.remove('brief', 'work');
+      gauge.classList.remove('work');
       gauge.classList.add('way');
     } else if (p) {
       if (p !== stop) {
         const each = new Map<string, number>();
         for (const j of p.jobs) each.set(what(j.part), Math.max(j.seconds, each.get(what(j.part)) ?? 0));
-        tasks = [...each].map(([name, seconds]) => ({ el: h('span', {}, icon(name), h('em', {}, name)), seconds }));
+        tasks = [...each].map(([name, seconds]) => ({ el: h('span', { title: name }, icon(name), h('em', { class: 'gp-said' }, name)), seconds }));
         work.replaceChildren(...tasks.map(q => q.el));
       }
       const e = workClock(p);
@@ -249,19 +286,16 @@ export function createHud(T: Record<string, string>): Hud {
       // Up from nought, as on television: what is counted down to is the board, and that is there to be seen.
       put(far, crewTime(p).toFixed(1));
       const missed = `${fill(p.off > 0 ? T.stopLong : T.stopShort, { m: Math.abs(p.off).toFixed(1) })}${p.late > 0.05 ? `: +${(p.late - (p.fine ?? 0)).toFixed(1)} s` : ''}`;
-      const how = p.given ? '' : Math.abs(p.off) <= perfect ? `${T.perfectStop}: \u2212${(p.gain ?? 0).toFixed(1)} s` : Math.abs(p.off) <= good ? T.goodStop : missed;
+      const how = p.given ? '' : Math.abs(p.off) <= perfect ? `${T.perfectStop}: \u2212${(p.gain ?? 0).toFixed(1)} s` : Math.abs(p.off) <= good ? `${T.goodStop}: ${missed}` : missed;
       const sleeps = revsOf(me) < 0.15;
-      const by = p.held ? s.cars[p.wait!.by] : null;
-      put(word, by ? fill(T.held, { name: by.entry.driver.short }) : told ? how : !leaves ? '' : p.left < REVS ? (s.thumbs ? T.tapBoost : sleeps ? fill(T.revTip, { key: gas }) : T.startTip) : '');
-      word.className = by || (told && Math.abs(p.off) > good) ? 'bad' : told ? 'good' : '';
+      teller.hold('wait', p.held ? fill(T.held, { name: surname(p.wait!.by) }) : '', { tone: 'bad' });
+      teller.hold('tip', told ? how : leaves && p.left < REVS ? (s.thumbs ? T.tapBoost : sleeps ? fill(T.revTip, { key: gas }) : T.startTip) : '', { tone: !told ? '' : Math.abs(p.off) > good ? 'bad' : 'good' });
       const v = Math.min(1, Math.max(0, revsOf(me)));
       spin.style.left = `${(v * 100).toFixed(1)}%`;
       gate.classList.toggle('right', v > LAUNCH[0] && v < LAUNCH[1]);
       gauge.classList.remove('now', 'way');
       gauge.classList.add('work');
       gate.classList.toggle('ask', sleeps);
-      // On a small screen the words give way to the picture for as long as it is one of the crew.
-      gauge.classList.toggle('brief', !told && p.left > HOME);
       marks.hidden = !told || Boolean(p.given);
       gate.hidden = told || p.left > REVS || s.thumbs;
     }
@@ -275,29 +309,43 @@ export function createHud(T: Record<string, string>): Hud {
     marks.classList.toggle('best', Math.abs(at) <= perfect);
     stop = p;
   };
-  const write = (q: ReturnType<typeof line>, s: Session, k: number): void => {
-    const c = s.cars[k];
-    const colour = TEAMS[c.entry.team].base;
-    put(q.n, String(c.position));
+  const signed = (g: number): string => `${g > 0 ? '\u2212' : '+'}${Math.abs(g).toFixed(1)}`;
+  /** Seconds to another car, positive when it is ahead. */
+  const apart = (s: Session, k: number): number => (s.cars[k].dist > s.cars[s.player].dist ? timeGap(s, k, s.player) : -timeGap(s, s.player, k));
+  /** One row: who, and how far off. The rival's says what the stops have made of it instead, while there are stops to come. */
+  const write = (q: Row, s: Session, k: number, c: Contest | null): void => {
+    const o = s.cars[k];
+    const colour = TEAMS[o.entry.team].base;
+    put(q.n, String(o.position));
     q.n.style.setProperty('--c', colour);
     q.n.style.setProperty('--k', isDark(colour) ? '#fff' : '#111');
-    put(q.name, k === s.player ? T.you : c.entry.driver.short);
-    // A tyre by the name of whoever has made a stop. The one being raced to the exit has their gap there and not here.
-    q.p.className = `${k === s.player ? 'me' : c.entry.driver.id === rival ? 'foe' : ''}${c.stops ? ' done' : ''}${c.health.soft ? ' soft' : ''}`;
-    put(q.gap, k === s.player || s.duel?.car === k ? '' : gapOf(s, k));
+    put(q.name, k === s.player ? T.you : o.entry.driver.short);
+    const duel = s.phase === 'live' && s.duel?.car === k ? s.duel : null;
+    const net = c && c.kind !== 'stays' && c.kind !== 'box';
+    // A tyre by the name of whoever has made a stop. The one being raced to the exit has an edge in the colour of how that stands.
+    dress(q.p, `${k === s.player ? 'me' : k === rival ? 'foe' : ''}${o.stops ? ' done' : ''}${o.health.soft || o.pit?.soft ? ' soft' : ''}${duel ? (duel.first ? ' ahead' : ' behind') : ''}${c?.kind === 'box' && c.mine > 0 && c.time > c.mine ? ' slow' : ''}${net ? ' net' : ''}`, k);
+    put(q.gap, k === s.player ? '' : duel ? signed(-duel.by) : c?.kind === 'box' ? `${T.inPit} ${c.time.toFixed(1)}` : o.pit ? T.inPit : net ? signed(-c.lead) : signed(apart(s, k)));
   };
-  const gapOf = (s: Session, k: number): string => (s.cars[k].pit ? T.inPit : signed(apart(s, k)));
-  /** The line under the place. It settles before it changes, and lights up when it does. */
+  /** Those in the table, in the order of the road: the one raced to the exit and the rival whatever happens, whoever is next up the road and whoever is after the player, and then whoever is nearest. */
+  const shown = (s: Session, order: number[], n: number): number[] => {
+    const at = s.cars[s.player].position - 1;
+    const near = order.map((_, d) => [order[at - d - 1], order[at + d + 1]]).flat();
+    const all = n === ROWS.desk ? [s.player, order[0], s.duel?.car, rival, ...near] : [s.duel?.car, rival, ...near];
+    return [...new Set(all.filter((k): k is number => k !== undefined && k >= 0 && (n === ROWS.desk || k !== s.player)))].slice(0, n).sort((a, b) => s.cars[a].position - s.cars[b].position);
+  };
+  /** The tag beside the place. It settles before it changes, and lights up when it does. */
   const foretell = (s: Session): void => {
     const me = s.cars[s.player];
     const f = s.mode === 'race' && s.phase === 'live' && me.pit && !flagged(s) ? forecast(s) : null;
     const o = outlook(s);
+    const worth = glow('stops').slice(4);
     if (o) {
-      const words = o.turn === 'end' ? fill(T.stopsDone, { n: o.from }) : o.from === o.to ? fill(T.netPlace, { n: o.from }) : fill(T.netRange, { a: o.from, b: o.to });
+      const words = o.from === o.to ? `P${o.from}` : `P${o.from}\u2013${o.to}`;
       if (foreseen.kind !== 'net') foreseen = { kind: 'net', n: 0, next: 0, looks: 0, until: 0 };
-      if (fore.textContent !== words && o.turn) foreseen.until = clockNow + 1.1;
+      if (fore.textContent !== words && o.turn) foreseen.until = clockNow + LIT;
       put(fore, words);
-      fore.className = `gp-fore ${o.turn === 'end' ? 'up' : clockNow < foreseen.until ? o.turn : ''}`;
+      fore.title = o.turn === 'end' ? fill(T.stopsDone, { n: o.from }) : o.from === o.to ? fill(T.netPlace, { n: o.from }) : fill(T.netRange, { a: o.from, b: o.to });
+      fore.className = `gp-fore net ${worth || (o.turn === 'end' ? 'up' : clockNow < foreseen.until ? o.turn : '')}`.trim();
       fore.hidden = o.turn !== 'end' && o.from === o.to && o.from === me.position;
       return;
     }
@@ -310,82 +358,79 @@ export function createHud(T: Record<string, string>): Hud {
       foreseen.next = n;
       if (foreseen.looks >= (me.pit?.phase === 'in' ? 5 : 3)) {
         fore.className = `gp-fore ${n < foreseen.n ? 'up' : 'down'}`;
-        foreseen = { kind, n, next: n, looks: 0, until: clockNow + 1.1 };
+        foreseen = { kind, n, next: n, looks: 0, until: clockNow + LIT };
       }
     }
-    if (clockNow >= foreseen.until) fore.className = 'gp-fore';
+    if (clockNow >= foreseen.until) fore.className = `gp-fore ${worth}`.trim();
     fore.hidden = !kind;
-    if (kind) put(fore, fill(T.outIn, { n: foreseen.n }));
+    if (!kind) return;
+    put(fore, fill(T.outShort, { n: foreseen.n }));
+    fore.title = fill(T.outIn, { n: foreseen.n });
   };
-  const signed = (g: number): string => `${g > 0 ? '−' : '+'}${Math.abs(g).toFixed(1)}`;
-  /** Seconds to another car, positive when it is ahead. */
-  const apart = (s: Session, k: number): number => (s.cars[k].dist > s.cars[s.player].dist ? timeGap(s, k, s.player) : -timeGap(s, s.player, k));
-  /** The one being driven for, by its name: a medal, the pole or the rival. With them all taken it is the player's own best. */
-  let chased: Aim | null = null;
-  const list = (aims: Aim[]): void => {
-    chased = aims.find(a => a.on) ?? null;
-    board.replaceChildren(...aims.map(a => h('p', { class: `${a.kind ?? ''} ${a.on ? 'on' : ''}` }, h('span', {}, a.label), h('b', {}, clockOf(a.time)))));
+  const list = (aims: Aim[]): void => board.replaceChildren(...aims.map(a => h('p', { class: `${a.kind ?? ''} ${a.on ? 'on' : ''}` }, h('i', {}, a.won ? '\u2713' : ''), h('span', {}, a.label), h('b', {}, clockOf(a.time)))));
+  /** Another car for the same piece of road is the one thing about the others that is worth a word. */
+  const fight = (s: Session): void => {
+    const d = s.phase === 'live' && s.duel?.road ? s.duel : null;
+    teller.hold('duel', d ? fill(d.first ? T.roadFirst : T.roadSecond, { name: nameOf(s.cars[d.car].entry.driver.name) }) : '', d ? { tone: d.first ? '' : 'good', figure: Math.abs(d.by) < 1 ? `${Math.abs(d.by).toFixed(1)} s` : '' } : {});
+  };
+  /** The one line. It is written anew only when it is another one. */
+  const speak = (): void => {
+    const q = teller.look(clockNow);
+    if (!q) {
+      if (says.firstChild) says.replaceChildren();
+      said = null;
+      return;
+    }
+    if (!says.firstChild || !said || q.kind !== said.kind || q.text !== said.text || q.tone !== said.tone) says.replaceChildren(h('p', { class: `${q.tone}${q.way < 0 ? ' left' : q.way > 0 ? ' right' : ''}` }, q.text, h('b', { 'aria-hidden': 'true' })));
+    put(says.firstElementChild!.lastElementChild!, q.figure);
+    said = q;
   };
   return {
     el,
-    bind(s, who, aim, more = {}) {
-      rival = who;
-      target = aim;
+    bind(s, who, more = {}) {
+      teller.hush();
       says.replaceChildren();
-      split.textContent = '';
+      put(big, '');
+      lights.clear();
+      splitUntil = clockUntil = 0;
+      put(split, '');
+      split.className = '';
       slow = 0;
       const race = s.mode === 'race' && !s.drill;
       drill = s.drill;
       leaves = more.leave ?? true;
       outlook = createOutlook();
-      visit.hidden = true;
-      visitUntil = 0;
-      pos.hidden = tower.hidden = strip.hidden = !race;
+      contest = createContest();
+      place.hidden = of.hidden = tower.hidden = strip.hidden = !race;
+      put(place, '');
       title.hidden = race;
-      title.textContent = more.title ?? '';
+      put(title, more.title ?? '');
+      put(lap, more.best ? `${T.best} ${clockOf(more.best)}` : '');
+      lap.className = '';
       list(more.aims ?? []);
-      gaps = [];
+      board.hidden = race;
       foreseen = { kind: '', n: 0, next: 0, looks: 0, until: 0 };
       fore.hidden = true;
       off = 0;
       start.hidden = !race;
-      gauge.hidden = card.hidden = duelling.hidden = true;
-      cardUntil = 0;
+      gauge.hidden = true;
       taught = Boolean(more.box);
       stop = null;
-      start.classList.remove('off');
       tip.hidden = !more.tip;
-      const them = race && rival ? s.cars.findIndex(c => c.entry.driver.id === rival) : -1;
-      chip.hidden = them < 0;
-      if (them >= 0) {
-        const colour = TEAMS[s.cars[them].entry.team].base;
-        foe.n.style.setProperty('--c', colour);
-        foe.n.style.setProperty('--k', isDark(colour) ? '#fff' : '#111');
-        foe.name.textContent = driverById(rival!).short;
-        foe.duel.replaceChildren(pips(more.duel ?? 0, RIVAL_TARGET));
-        contest = createContest();
-      }
-      fit.hidden = !s.wear;
-      fit.classList.toggle('whole', !s.damage);
+      rival = race && who ? s.cars.findIndex(c => c.entry.driver.id === who) : -1;
+      car.classList.toggle('bare', !s.wear);
+      car.classList.toggle('whole', !s.damage);
+      tag.hidden = !s.pits || drill;
       const { d, box } = outline(s.track.id);
       const size = Math.max(...box.split(' ').slice(2).map(Number));
       const map = svg('svg', { viewBox: box },
         svg('path', { d, fill: 'none', stroke: 'rgb(0 0 0 / .55)', 'stroke-width': size * 0.05, 'stroke-linejoin': 'round' }),
         svg('path', { d, fill: 'none', stroke: '#f5f2e9', 'stroke-width': size * 0.024, 'stroke-linejoin': 'round' }));
-      dots = s.cars.map((c, k) => {
-        const me = k === s.player;
-        const o = svg('circle', { r: size * (me ? 0.045 : 0.026), fill: me ? '#ffd21f' : c.entry.driver.id === rival ? '#ff3a2e' : TEAMS[c.entry.team].base, stroke: '#111216', 'stroke-width': size * 0.008 });
-        return o;
-      });
+      dots = s.cars.map((c, k) => svg('circle', { r: size * (k === s.player ? 0.045 : 0.026), fill: k === s.player ? '#ffd21f' : k === rival ? '#ff3a2e' : TEAMS[c.entry.team].base, stroke: '#111216', 'stroke-width': size * 0.008 }));
       map.append(...dots.filter((_, k) => k !== s.player), dots[s.player]);
       mini.replaceChildren(map);
-      rows = Array.from({ length: Math.min(8, s.cars.length) }, line);
-      tower.replaceChildren(...rows.map(r => r.p));
     },
-    aim(to, aims) {
-      target = to;
-      if (aims) list(aims);
-    },
+    aim: list,
     film(on) {
       el.classList.toggle('film', on);
     },
@@ -402,10 +447,9 @@ export function createHud(T: Record<string, string>): Hud {
           needle.style.left = `${(v * 100).toFixed(1)}%`;
           start.classList.toggle('right', v > LAUNCH[0] && v < LAUNCH[1]);
         } else {
-          // All out at once is the signal, so the dark lamps stay a moment to be seen.
+          // All out at once is the signal, so the dark lamps stay to be seen for as long as the car takes to get going, and no longer.
           for (const q of lamps) q.classList.remove('on');
-          start.classList.add('off');
-          start.hidden = now - off > 0.9;
+          start.hidden = now - off > 0.9 || me.vx > 4;
         }
       }
       const on = Math.round(Math.max(0, (me.rpm - IDLE) / (REDLINE - IDLE)) * 16);
@@ -413,13 +457,13 @@ export function createHud(T: Record<string, string>): Hud {
         lit = on;
         [...revs.children].forEach((c, k) => c.classList.toggle('on', k < on));
       }
-      lim.hidden = !limited(s);
+      lim.hidden = !limited(s) && !glow('lim');
+      dress(lim, 'lim', 'lim');
+      dress(revs, 'revs', 'revs');
       boostBar.style.transform = `scaleX(${me.boost.toFixed(3)})`;
-      boostRow.classList.toggle('go', me.boosting);
-      // The tow comes and goes by the metre; the word for it does not.
+      // The tow comes and goes by the metre; the sign of it does not.
       if (me.tow > 0.25) towed = now + 0.6;
-      boostRow.classList.toggle('tow', now < towed && !me.boosting);
-      boostRow.classList.toggle('full', me.boost > 0.3 && !me.boosting);
+      dress(boost, `boost${me.boosting ? ' go' : now < towed ? ' tow' : ''}${counts(s) ? ' line' : coaxing && me.boost > 0.3 ? ' coax' : ''}`, 'boost');
       // The map is a drawing the page itself paints: a few times a second is plenty.
       if (++beats % 4 === 0) dots.forEach((d, k) => d.setAttribute('transform', `translate(${s.cars[k].x.toFixed(1)} ${s.cars[k].z.toFixed(1)})`));
 
@@ -437,137 +481,105 @@ export function createHud(T: Record<string, string>): Hud {
 
       // At practice the only clock is the one of the visit.
       const running = drill ? (s.visit ? Math.max(0, s.time - s.visit.from) : 0) : me.lap >= 0 && s.phase === 'live' ? s.time - me.lapStart : me.finished ? me.lastLap : 0;
-      put(clock, running > 0 ? clockOf(running) : '');
+      if (now >= clockUntil) {
+        put(clock, running > 0 ? clockOf(running) : '');
+        // A lap that will not count says so where it is being timed, and from the moment it is lost.
+        const lost = s.mode === 'trial' && !drill && me.lap >= 0 && !s.cleanLap ? 'lost' : '';
+        if (clock.className !== lost) clock.className = lost;
+      }
       if (now >= splitUntil) {
         if (live !== null) {
-          put(split, `${live < 0 ? '−' : '+'}${Math.abs(live).toFixed(2)}`);
-          split.className = live < 0 ? 'down' : 'up';
+          put(split, `${live < 0 ? '\u2212' : '+'}${Math.abs(live).toFixed(2)}`);
+          split.className = live < 0 ? 'good' : 'bad';
         } else if (split.textContent) split.textContent = '';
       }
       boxed(s);
-      card.hidden = now >= cardUntil;
-      // The time of it is read once the road is won or lost.
-      if (s.duel?.road && now < visitUntil) visitUntil = now + VISITED;
-      visit.hidden = now >= visitUntil || Boolean(s.duel?.road);
+      fight(s);
+      speak();
+      dress(place, '', 'place');
       if (now < slow) return;
       slow = now + 0.2;
-      const out = s.phase === 'live' ? s.duel : null;
-      duelling.hidden = !out || !card.hidden || !visit.hidden;
-      if (out) {
-        put(duel.name, out.road ? fill(out.first ? T.roadFirst : T.roadSecond, { name: s.cars[out.car].entry.driver.short }) : fill(out.first ? T.youFirst : T.themFirst, { name: s.cars[out.car].entry.driver.short }));
-        // Further off than that it is no race yet, and a figure would only look like one.
-        put(duel.gap, Math.abs(out.by) < 1 ? `${Math.abs(out.by).toFixed(1)} s` : '');
-        duelling.classList.toggle('up', out.first);
-        duelling.classList.toggle('near', out.car === s.warned || Boolean(out.road));
-      }
-      fit.hidden = !s.wear && !me.boxing && !me.pit;
-      if (!fit.hidden) {
+      if (s.wear) {
         for (const p of Object.keys(parts) as Part[]) {
           // A wheel shows whichever is worse off, itself or its rubber.
           const v = me.health.parts[p] && ((WHEELS as readonly Part[]).includes(p) ? Math.min(me.health.parts[p], 0.02 + me.health.tyres * 1.75) : me.health.parts[p]);
-          parts[p].setAttribute('class', !v ? 'gone' : v < 0.4 ? 'bad' : v < 0.8 ? 'worn' : '');
+          dress(parts[p], !v ? 'gone' : v < 0.4 ? 'bad' : v < 0.8 ? 'worn' : '', p);
         }
         const t = me.health.tyres;
         wear.style.transform = `scaleX(${t.toFixed(2)})`;
-        wear.className = t < 0.2 ? 'bad' : t < 0.45 ? 'worn' : '';
-        put(crew, me.pit ? T.inPits : nextLap(s) ? T.boxNext : !me.boxing ? '' : me.softs ? T.boxSoft : T.boxing);
-        put(set, me.health.soft ? T.softSet : T.tyres);
-        fit.classList.toggle('soft', Boolean(me.health.soft));
-        fit.classList.toggle('call', me.boxing || Boolean(me.pit));
-        fit.classList.toggle('hurt', (s.wear && t < 0.28) || (s.damage && Object.values(me.health.parts).some(v => v < 0.4)));
+        tyre.className = `wear${me.health.soft ? ' soft' : ''}${t < 0.2 ? ' bad' : t < 0.45 ? ' worn' : ''}`;
       }
-      const goal = target ?? (me.bestLap || null);
-      // The board already names what is being chased.
-      put(best, goal && !chased && !drill ? `${T.best} ${lapTime(goal)}` : '');
+      if (s.mode !== 'race' && !drill) put(lap, fill(T.lapN, { n: Math.max(1, me.lap + 1) }));
       if (s.mode !== 'race' || drill) return;
       put(place, String(me.position));
       foretell(s);
-      put(of, `/ ${s.cars.length}`);
-      put(lap, fill(T.lap, { n: Math.min(s.laps, Math.max(1, me.lap + 1)), of: s.laps }));
+      put(of, `/${s.cars.length}`);
+      const n = Math.min(s.laps, Math.max(1, me.lap + 1));
+      put(lap, fill(T.lap, { n, of: s.laps }));
+      lap.className = n === s.laps && s.laps > 1 ? 'final' : '';
       const order = s.cars.map((_, k) => k).sort((a, b) => s.cars[a].position - s.cars[b].position);
-      // The leader, then the cars round the player.
-      const from = Math.max(1, Math.min(order.length - rows.length + 1, me.position - 4));
-      const shown = [order[0], ...order.slice(from, from + rows.length - 1)];
-      const them = s.cars.findIndex(c => c.entry.driver.id === rival);
-      // One row is always the rival's, at whichever end of the list they are off.
-      if (them >= 0 && !shown.includes(them)) {
-        if (s.cars[them].position < me.position) shown[1] = them;
-        else shown[shown.length - 1] = them;
+      const c = rival >= 0 ? contest.look(s) : null;
+      for (const list of [rows, few]) {
+        const who = shown(s, order, list.length);
+        list.forEach((r, q) => {
+          r.p.hidden = who[q] === undefined;
+          if (who[q] !== undefined) write(r, s, who[q], who[q] === rival ? c : null);
+        });
       }
-      rows.forEach((r, q) => write(r, s, shown[q]));
-      next.forEach((q, k) => {
-        const who = order[me.position - 1 + (k ? 1 : -1)];
-        q.p.hidden = who === undefined;
-        if (who !== undefined) write(q, s, who);
-      });
-      if (them >= 0) {
-        const g = apart(s, them);
-        put(foe.n, String(s.cars[them].position));
-        put(foe.gap, gapOf(s, them));
-        chip.classList.toggle('done', s.cars[them].stops > 0);
-        chip.classList.toggle('soft', Boolean(s.cars[them].health.soft));
-        // While there are stops to come it is they that decide the duel, and not the metres between the two of them.
-        const c = contest.look(s);
-        foe.stop.hidden = !c;
-        foe.duel.hidden = Boolean(c);
-        if (c) {
-          put(foe.stop, c.kind === 'stays' ? fill(T.foeStays, { s: c.cost!.toFixed(1) }) : c.kind === 'box' ? (c.mine ? fill(T.boxClock, { a: c.time.toFixed(1), b: c.mine.toFixed(2) }) : c.time.toFixed(1)) : fill(c.kind === 'out' ? T.foeOut : c.kind === 'theirs' ? T.foeOwes : T.youOwe, { s: signed(-c.lead) }));
-          foe.stop.className = `stop ${(c.kind === 'box' ? c.mine > 0 && c.time > c.mine : c.lead > 0) ? 'good' : ''}`;
-        }
-        dots[them].classList.toggle('near', c?.kind === 'out');
-        gaps.push(g);
-        if (gaps.length > 12) gaps.shift();
-        // Up is good news whichever of the two is in front.
-        const drift = gaps.length < 8 || s.phase !== 'live' ? 0 : gaps[0] - g;
-        foe.way.className = drift > 0.06 ? 'up' : drift < -0.06 ? 'down' : '';
-        chip.classList.toggle('behind', g < 0);
-      }
+      if (rival >= 0) dots[rival].classList.toggle('near', c?.kind === 'out');
     },
-    say(text, kind = '', last = 1.6, slot = '') {
-      const p = h('p', { class: kind, 'data-slot': slot }, text);
-      if (slot) says.querySelector(`[data-slot="${slot}"]`)?.remove();
-      while (says.children.length > 2) says.firstElementChild!.remove();
-      says.append(p);
-      setTimeout(() => p.remove(), last * 1000);
+    tell(kind, text, more) {
+      teller.tell(clockNow, kind, text, more);
     },
-    murmur(text, last) {
-      if (!says.children.length || says.querySelector(':scope > [data-slot="soft"]:only-child')) this.say(text, '', last, 'soft');
+    hold(kind, text, more) {
+      teller.hold(kind, text, more);
     },
-    told(t) {
-      cardUntil = clockNow + WATCH;
-      put(watch.time, `${t.time.toFixed(2)} s`);
-      watch.how.replaceChildren(...[t.stop, t.away, t.wait ?? ''].filter(Boolean).map(q => h('span', {}, q)));
-      put(watch.news, t.news);
-      card.className = `gp-start gp-box gp-told ${t.kind}`;
-      card.hidden = false;
-      gauge.hidden = true;
+    unsay(kind) {
+      teller.unsay(kind);
     },
-    left(how) {
-      if (!card.hidden) watch.how.append(h('span', {}, how));
+    hush() {
+      teller.hush();
+      says.replaceChildren();
     },
-    visited(v, had) {
-      visitUntil = clockNow + VISITED;
-      put(seen.time, `${v.time.toFixed(2)} s`);
-      const by = had === null ? 0 : Math.round((v.time - had) * 100) / 100;
-      put(seen.by, !v.plain || had === null ? '' : by < 0 ? `\u2212${(-by).toFixed(2)}` : `${T.best} ${had.toFixed(2)}`);
-      seen.by.className = by < 0 && v.plain ? 'up' : '';
-      seen.marks.replaceChildren(...markChips(T, v.marks));
+    shout(text) {
+      put(big, text);
+    },
+    flash(spot, good) {
+      lights.set(spot, { until: clockNow + LIT, good });
+      if (typeof spot === 'number') slow = 0;
     },
     foresee(n) {
       if (foreseen.kind === 'out') Object.assign(foreseen, { n, next: n, looks: 0 });
+    },
+    placed(n) {
+      place.hidden = false;
+      if (place.textContent) this.flash('place', n <= Number(place.textContent.slice(1)));
+      put(place, `P${n}`);
     },
     keys(b, p, g) {
       gas = g;
       put(boostKey, b);
       put(pitKey, p);
     },
-    hush() {
-      says.replaceChildren();
+    call(c) {
+      put(pitWord, c.text);
+      tag.className = `tag${c.on ? ' on' : c.ask ? ' ask' : ''}${c.soft ? ' soft' : ''}`;
     },
-    sector(time, d, note = '') {
-      split.textContent = `${d === null ? lapTime(time) : delta(d)}${note ? ` · ${note}` : ''}`;
-      split.className = d === null ? '' : d < 0 ? 'down' : 'up';
-      splitUntil = clockNow + 2.6;
+    coax(on) {
+      coaxing = on;
+    },
+    sector(time, d) {
+      this.note(d === null ? lapTime(time) : delta(d), d === null ? '' : d < 0 ? 'good' : 'bad');
+    },
+    note(text, tone, last = STANDS) {
+      put(split, text);
+      split.className = tone;
+      splitUntil = clockNow + last;
+    },
+    lap(time, kind) {
+      put(clock, lapTime(time));
+      clock.className = kind;
+      clockUntil = clockNow + STANDS + 0.4;
     }
   };
 }

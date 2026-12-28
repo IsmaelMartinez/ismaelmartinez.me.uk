@@ -5,6 +5,7 @@ import HighScoreTable from '../../../components/HighScoreTable.astro';
 import SoundToggles from '../../../components/SoundToggles.astro';
 import ToastArea from '../../../components/ToastArea.astro';
 import { useTranslations, getLocalizedPath } from '../../../i18n/translations';
+import { DOME_KEYS } from '../../../games/primetime/items';
 import { arcadePaths } from '../../../data/release';
 import type { Locale } from '../../../i18n/translations';
 
@@ -81,6 +82,7 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
         data-t-dome={t('fun.primetime.dome')}
         data-t-last-life={t('fun.primetime.lastLife')}
         data-t-paused={t('fun.primetime.paused')}
+        data-t-paused-hint={t('fun.primetime.pausedHint')}
         data-t-new-record={t('fun.primetime.newRecord')}
         data-t-game-over={t('fun.primetime.gameOver')}
         data-t-game-over-desc={t('fun.primetime.gameOverDesc')}
@@ -98,7 +100,7 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
         <div class="game-header">
           <h1><span class="primetime-emoji">📺</span> {t('fun.primetime.title')}</h1>
           <SoundToggles lang={lang} />
-          <button type="button" id="pause-btn" class="btn sound-btn" aria-label={t('fun.primetime.pause')}>⏸</button>
+          <button type="button" id="pause-btn" class="btn sound-btn" aria-pressed="false" aria-label={t('fun.primetime.pause')}>⏸</button>
           <div class="scores">
             <div class="score-item">
               <span class="score-label">{t('fun.primetime.cash')}</span>
@@ -110,7 +112,7 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
             </div>
             <div class="score-item">
               <span class="score-label">{t('fun.primetime.keys')}</span>
-              <span id="keys" class="score-value keys">0</span>
+              <span id="keys" class="score-value keys">{`0/${DOME_KEYS}`}</span>
             </div>
             <div class="score-item">
               <span class="score-label">{t('fun.primetime.weapon')}</span>
@@ -127,8 +129,12 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
           </div>
         </div>
 
-        <div class="game-area">
+        <div class="game-area" data-keep-in-view>
           <canvas id="game-canvas"></canvas>
+          <div class="thumbs" aria-hidden="true">
+            <span>{t('fun.primetime.controls.move')}</span>
+            <span>{t('fun.primetime.controls.fire')}</span>
+          </div>
           <ToastArea />
 
           <div id="start-overlay" class="game-overlay">
@@ -137,6 +143,14 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
               <h2 class="title-text">{t('fun.primetime.title')}</h2>
               <p class="tagline">{t('fun.primetime.tagline')}</p>
               <p class="instructions">{t('fun.primetime.instructions')}</p>
+              <p class="card-keys with-keys">
+                <span><b>{t('fun.primetime.controls.move')}</b> <span class="keys">{['W', 'A', 'S', 'D'].map(k => <kbd>{k}</kbd>)}</span></span>
+                <span><b>{t('fun.primetime.controls.fire')}</b> <span class="keys">{['↑', '←', '↓', '→'].map(k => <kbd>{k}</kbd>)}</span> {t('fun.primetime.controls.keyboardFire')} {t('fun.primetime.controls.mouseShort')}</span>
+              </p>
+              <p class="card-keys with-thumbs">
+                <span><b>{t('fun.primetime.controls.move')}</b> {t('fun.primetime.controls.leftThumb')}</span>
+                <span><b>{t('fun.primetime.controls.fire')}</b> {t('fun.primetime.controls.rightThumb')}</span>
+              </p>
               <button id="start-btn" class="btn btn-primary btn-large">
                 {t('fun.primetime.start')}
               </button>
@@ -291,6 +305,17 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     text-shadow: 0 0 6px rgba(255, 211, 74, 0.7);
   }
 
+  /* Enough of them for the prize room. */
+  .score-value.keys.enough {
+    color: #6dff8a;
+    text-shadow: 0 0 6px rgba(109, 255, 138, 0.8);
+  }
+
+  #pause-btn[aria-pressed='true'] {
+    border-color: var(--color-accent);
+    box-shadow: inset 0 0 0 1px var(--color-accent);
+  }
+
   .score-value.weapon {
     color: #ff4fd8;
     text-shadow: 0 0 6px rgba(255, 79, 216, 0.7);
@@ -313,6 +338,76 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  /* So is the rest of the play area while nothing is over it to be scrolled. */
+  .game-area:not(:has(.game-overlay:not([style*='none']))) {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* On an upright phone the picture is a strip, so the thumbs have their own
+     room under it, marked with what each does. */
+  .thumbs {
+    display: none;
+  }
+
+  @media (max-width: 600px) and (orientation: portrait) {
+    .game-area:not(:has(.game-overlay:not([style*='none']))) {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      min-height: 23.25rem;
+    }
+
+    #primetime-root.is-full .game-area:not(#_) {
+      grid-template-rows: auto 1fr;
+      place-items: start center;
+    }
+
+    .game-area:not(:has(.game-overlay:not([style*='none']))) .thumbs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      place-items: center;
+      place-self: stretch;
+    }
+
+    .thumbs span {
+      display: grid;
+      place-items: center;
+      width: 6.75rem;
+      aspect-ratio: 1;
+      border: 3px dashed #6c4fb8;
+      border-radius: 50%;
+      color: #b9a6f2;
+      font: 700 0.8rem ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+      text-transform: uppercase;
+    }
+
+    .thumbs span:last-child {
+      border-color: #a8803a;
+      color: #ffd98a;
+    }
+  }
+
+  /* The last pixels it takes to have the readouts in sight on a small laptop. */
+  @media (min-width: 601px) and (min-height: 501px) and (max-height: 680px) {
+    .game-container:not(.is-full) .game-header {
+      margin-bottom: 0.25rem;
+    }
+  }
+
+  /* On its side the picture is as tall as the window lets it be (framebuffer.ts),
+     and a card needs more than that. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .game-container:not(.is-full) .game-area:has(.game-overlay:not([style*='none'])) {
+      min-height: 27.75rem;
+    }
+
+    /* From the top, where the window is. */
+    .game-container:not(.is-full) .overlay-content {
+      margin-block: 0;
+    }
   }
 
   .game-overlay {
@@ -347,6 +442,34 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     font-size: 0.92rem;
     line-height: 1.45;
     color: #dcd4ff;
+  }
+
+  .overlay-content .card-keys {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-xs) var(--space-lg);
+    font-size: 0.85rem;
+  }
+
+  .card-keys b {
+    margin-right: 0.25rem;
+    color: #ffc02c;
+  }
+
+  .overlay-content .with-thumbs {
+    display: none;
+  }
+
+  /* Whoever has only thumbs is told about thumbs. */
+  @media (hover: none) and (pointer: coarse) {
+    .overlay-content .with-keys {
+      display: none;
+    }
+
+    .overlay-content .with-thumbs {
+      display: flex;
+    }
   }
 
   /* Said on the marquee in pixels; kept as a heading for whoever cannot see it. */
@@ -706,6 +829,19 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     .score-value.weapon {
       font-size: 0.7rem;
       letter-spacing: 0;
+    }
+  }
+
+  /* No height for more than what it takes to play. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    #start-overlay .tagline,
+    #over-overlay .card-art,
+    #over-overlay #over-desc {
+      display: none;
+    }
+
+    #over-overlay .btn-large {
+      padding-inline: var(--space-md);
     }
   }
 

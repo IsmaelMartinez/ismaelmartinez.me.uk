@@ -49,6 +49,14 @@ export function bounceOffSurface(p: Projectile, surfaceY: number, restitution: n
   p.vx *= restitution;
 }
 
+/**
+ * Whether a shell is gone for good: out by a side, or under the board where
+ * there is no ground. A crater can be dug down to `height` itself, so a shell
+ * under it inside the field has landed.
+ */
+export const offField = (p: Projectile, width: number, height: number): boolean =>
+  p.x < -100 || p.x > width + 100 || (p.y > height && (p.x < 0 || p.x >= width));
+
 export interface Impact {
   x: number;
   y: number;
@@ -74,9 +82,9 @@ export function simulateShot(
   const maxSteps = 120 * 15;
   for (let i = 0; i < maxSteps; i++) {
     stepProjectile(p, wind, dt);
-    if (p.x < -100 || p.x > width + 100 || p.y > height) return null;
+    if (offField(p, width, height)) return null;
     if (p.y >= surfaceYAt(ground, p.x) && p.x >= 0 && p.x < width) {
-      return { x: p.x, y: p.y };
+      return { x: p.x, y: Math.min(p.y, height) };
     }
   }
   return null;

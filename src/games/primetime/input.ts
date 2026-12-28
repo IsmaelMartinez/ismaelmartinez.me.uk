@@ -4,8 +4,9 @@
  * Four sources feed one `RunInput`: the keyboard (WASD moves, the arrow keys
  * or IJKL fire), a gamepad (left stick or d-pad moves, right stick fires),
  * the mouse (hold a button to fire toward the pointer; the keyboard still
- * moves) and touch (two floating sticks, one on each half of the canvas,
- * anchored where the thumb lands). `composeInput` is the pure part, unit
+ * moves) and touch (two floating sticks, one on each half of the play area,
+ * anchored where the thumb lands and dragged along behind it when it goes
+ * further than the stick reaches). `composeInput` is the pure part, unit
  * tested; `createTwinStick` is the DOM wiring around it, and keeps the touch
  * sticks' geometry for the renderer to draw.
  */
@@ -13,7 +14,7 @@ import { CANVAS_W, DEAD_ZONE, type Pt } from './arena';
 import type { RunInput } from './run';
 
 export interface Stick {
-  /** Where the thumb first landed, in logical canvas coordinates. */
+  /** The stick's centre, in logical canvas coordinates: where the thumb landed, until `pullStick` moves it. */
   anchor: Pt;
   /** Where it is now. */
   at: Pt;
@@ -84,6 +85,19 @@ export function stickVector(stick: Stick): Pt {
   return { x: dx / m, y: dy / m };
 }
 
+/**
+ * The stick with the thumb at `at`. A thumb past the stick's reach pulls the
+ * centre after it, so that turning back answers at once instead of after the
+ * whole way to where the thumb first came down.
+ */
+export function pullStick(stick: Stick, at: Pt): Stick {
+  const dx = stick.anchor.x - at.x;
+  const dy = stick.anchor.y - at.y;
+  const m = Math.hypot(dx, dy);
+  const k = STICK_RANGE / m;
+  return { ...stick, at, anchor: m > STICK_RANGE ? { x: at.x + dx * k, y: at.y + dy * k } : stick.anchor };
+}
+
 const live = (v: Pt): boolean => v.x * v.x + v.y * v.y >= DEAD_ZONE * DEAD_ZONE;
 
 /**
@@ -130,18 +144,22 @@ export interface TwinStick {
   readonly fire: Stick | null;
   /** Whether a pointer is currently down on the canvas, so a stray tap can be told from a game gesture. */
   readonly touching: boolean;
-  /** Forget every held key (on a focus loss, or a run's end), so nothing sticks. */
+  /** Forget the thumbs and the mouse, for a pause: a key still held goes on when the show does. */
+  lift(): void;
+  /** Forget every held key too (on a focus loss, or a run's end), so nothing sticks. */
   release(): void;
 }
 
 /**
- * Wires the keyboard, the mouse and touch to one canvas. Keys are tracked on
+ * Wires the keyboard, the mouse and touch to one cabinet. Keys are tracked on
  * `document` through `listen` (the caller passes `listenUntilSwap` so the
- * listeners retire with the page); pointer events stay on the canvas, which
- * a ClientRouter swap replaces along with them.
+ * listeners retire with the page); pointer events are heard on `surface`, the
+ * whole play area rather than the picture, which on an upright phone is a
+ * strip that two thumbs would cover. A ClientRouter swap replaces it along
+ * with them.
  */
 export function createTwinStick(
-  canvas: HTMLCanvasElement,
+  surface: HTMLElement,
   toLogical: (e: { clientX: number; clientY: number }) => Pt,
   listen: (
     target: Document,
@@ -156,25 +174,26 @@ export function createTwinStick(
   let mouse: { down: boolean; at: Pt } = { down: false, at: { x: 0, y: 0 } };
 
   listen(document, 'keydown', e => {
-    if (!canAct()) return;
-    if (GAME_KEYS.has(e.key)) e.preventDefault();
-    keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    if (canAct() && GAME_KEYS.has(e.key)) e.preventDefault();
+    // Noted while paused as well, or a key held through a pause would be dead
+    // after it. Not with Cmd, under which a Mac never says that a key came up.
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
   });
   listen(document, 'keyup', e => {
     keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key);
   });
 
-  canvas.addEventListener('pointerdown', e => {
+  surface.addEventListener('pointerdown', e => {
     if (!canAct()) return;
     const at = toLogical(e);
     if (e.pointerType === 'mouse') {
       mouse = { down: true, at };
-      canvas.setPointerCapture(e.pointerId);
+      surface.setPointerCapture(e.pointerId);
       e.preventDefault();
       return;
     }
     e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
+    surface.setPointerCapture(e.pointerId);
     // The left half of the floor is the move stick, the right half fire; a
     // second thumb takes whichever stick is free.
     const stick: Stick = { anchor: at, at, pointerId: e.pointerId };
@@ -183,14 +202,14 @@ export function createTwinStick(
     else if (!fire) fire = stick;
     else if (!move) move = stick;
   });
-  canvas.addEventListener('pointermove', e => {
+  surface.addEventListener('pointermove', e => {
     const at = toLogical(e);
     if (e.pointerType === 'mouse') {
       mouse.at = at;
       return;
     }
-    if (move?.pointerId === e.pointerId) move.at = at;
-    else if (fire?.pointerId === e.pointerId) fire.at = at;
+    if (move?.pointerId === e.pointerId) move = pullStick(move, at);
+    else if (fire?.pointerId === e.pointerId) fire = pullStick(fire, at);
   });
   const lift = (e: PointerEvent) => {
     if (e.pointerType === 'mouse') {
@@ -200,11 +219,20 @@ export function createTwinStick(
     if (move?.pointerId === e.pointerId) move = null;
     if (fire?.pointerId === e.pointerId) fire = null;
   };
-  canvas.addEventListener('pointerup', lift);
-  canvas.addEventListener('pointercancel', lift);
-  canvas.addEventListener('lostpointercapture', lift);
-  // A context menu on a held right button would steal the pointer mid-fight.
-  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  surface.addEventListener('pointerup', lift);
+  surface.addEventListener('pointercancel', lift);
+  surface.addEventListener('lostpointercapture', lift);
+  // A context menu on a held right button would steal the pointer mid-fight; a
+  // card over the play area keeps its own, to paste initials with.
+  surface.addEventListener('contextmenu', e => {
+    if (canAct()) e.preventDefault();
+  });
+
+  function letGo(): void {
+    move = null;
+    fire = null;
+    mouse.down = false;
+  }
 
   return {
     get move() {
@@ -226,11 +254,10 @@ export function createTwinStick(
         fire
       });
     },
+    lift: letGo,
     release() {
       keys.clear();
-      move = null;
-      fire = null;
-      mouse.down = false;
+      letGo();
     }
   };
 }

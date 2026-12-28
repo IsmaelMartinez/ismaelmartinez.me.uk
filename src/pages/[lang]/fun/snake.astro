@@ -69,7 +69,7 @@ const t = useTranslations(lang);
           </div>
         </div>
 
-        <div class="mobile-controls">
+        <div class="mobile-controls" data-keep-in-view>
           <button class="control-btn" data-dir="up" aria-label={t('fun.arcade.moveUp')}>↑</button>
           <div class="control-row">
             <button class="control-btn" data-dir="left" aria-label={t('fun.arcade.moveLeft')}>←</button>
@@ -161,6 +161,48 @@ const t = useTranslations(lang);
     margin-bottom: var(--space-md);
   }
 
+  /* The words on the left and the board on the right: one over the other, a
+     full table pushed the button off the card. */
+  @media (min-width: 601px) {
+    .game-over .overlay-content {
+      display: grid;
+      grid-template-columns: minmax(11.75rem, 1fr) minmax(0, 15rem);
+      grid-template-rows: 1fr auto auto auto auto 1fr;
+      column-gap: var(--space-md);
+      padding: var(--space-md);
+    }
+
+    .game-over .overlay-content > * {
+      grid-column: 1;
+      align-self: center;
+    }
+
+    .game-over-emoji {
+      grid-row: 2;
+    }
+
+    .game-over h2 {
+      grid-row: 3;
+    }
+
+    .final-score {
+      grid-row: 4;
+    }
+
+    .game-over .btn-large {
+      grid-row: 5;
+      padding-inline: var(--space-md);
+    }
+
+    .game-over .overlay-content > :global(#highscores) {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      width: 100%;
+      margin: 0;
+      padding: var(--space-md);
+    }
+  }
+
   .mobile-controls {
     display: none;
     flex-direction: column;
@@ -184,6 +226,7 @@ const t = useTranslations(lang);
     color: var(--color-text);
     cursor: pointer;
     transition: all 0.2s ease;
+    touch-action: manipulation;
   }
 
   .control-btn:hover,
@@ -201,6 +244,16 @@ const t = useTranslations(lang);
 
     .mobile-controls {
       display: flex;
+      margin-top: var(--space-sm);
+    }
+
+    .game-header {
+      margin-bottom: var(--space-sm);
+    }
+
+    /* The run is over and the arrows do nothing: their height goes to the card. */
+    .game-container.is-full:has(#game-over-overlay:not([style*='none'])) .mobile-controls {
+      display: none;
     }
 
     .game-header h1 {
@@ -212,6 +265,17 @@ const t = useTranslations(lang);
 
   /* Beside the board, in the column a phone on its side leaves. */
   @media (orientation: landscape) and (max-height: 500px) {
+    /* On the page, all of the board between the site's bar and the window's
+       end; a card has the whole width back. */
+    .game-container:not(.is-full) .game-area:not(:has(.game-overlay:not([style*='none']))) {
+      width: calc(100svh - var(--nav-height) - 16px);
+      margin-inline: auto;
+    }
+
+    .game-container:not(.is-full) .overlay-content {
+      margin-block: 0;
+    }
+
     .is-full .control-btn {
       width: 48px;
       height: 48px;

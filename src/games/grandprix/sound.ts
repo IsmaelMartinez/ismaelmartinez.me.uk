@@ -39,6 +39,12 @@ export function goOf(p: { phase: string; gone?: number } | null, spin: number): 
   };
 }
 
+/** And what is left then of everybody else, crowd and engines, for the four tenths of a second in which it breaks out: some five decibels less, and back again before it is missed. Pure. */
+export function besideGo(p: { phase: string; gone?: number } | null): number {
+  const t = p?.phase === 'out' ? p.gone ?? 9 : 9;
+  return 0.55 + 0.45 * clamp((t - 0.4) / 0.5, 0, 1);
+}
+
 /**
  * One loop of a synthesised engine, which stands in until the recordings are
  * there, or if they never come: every cylinder's exhaust pulse, a ringing decay, laid
@@ -323,6 +329,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       // Held by the limiter it pulls as hard one moment as the next; at the box there is nothing for it to pull.
       const load = lane ? 0.5 : me.shift > 0 ? Math.min(0.12, me.throttle) : me.throttle * (idle ? 0.85 : 1);
       const go = goOf(me.pit, me.spin);
+      const othersLeft = besideGo(me.pit);
       // It makes a little room for them on the radio, for the count, and for the car coming down.
       const room = box!.radio() ? 0.7 : me.pit && idle ? roomAt(me.pit, me.health, pitSide(s.track)) : 1;
       mine.set(Math.min(REDLINE, me.rpm * (me.boosting ? 1.02 : 1) * go.flare), load, 0.012);
@@ -369,7 +376,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
         to(v.filter.frequency, 900 + 5200 * clamp(1 - o.d / 110, 0, 1), 0.05);
         // Whoever the player is held for goes by right beside them.
         const near = me.pit?.phase === 'stop' && me.pit.held ? 1.6 : 1;
-        to(v.gain.gain, (near * L * RECORDED * 0.62) / (1 + (o.d / 9) ** 1.25), 0.05);
+        to(v.gain.gain, (othersLeft * near * L * RECORDED * 0.62) / (1 + (o.d / 9) ** 1.25), 0.05);
         to(v.pan.pan, clamp(side * Math.min(1, o.d / 5), -0.9, 0.9), 0.05);
       }
 
@@ -389,7 +396,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       to(beds.gravel.gain.gain, off ? L * BED * 0.7 * clamp(me.vx / 30, 0, 1) : wet ? L * BED * 0.34 * pace : 0, 0.05);
       to(beds.rain.gain.gain, wet ? L * BED * 0.1 : 0, 0.3);
       const stands = clamp(1 - Math.abs(gapTo(me.place.s, 0, s.track.length)) / 260, 0, 1);
-      to(beds.crowd.gain.gain, L * BED * (0.05 + 0.2 * stands) * (s.phase === 'grid' ? 1.3 : 1), 0.4);
+      to(beds.crowd.gain.gain, L * BED * (0.05 + 0.2 * stands) * (s.phase === 'grid' ? 1.3 : 1) * othersLeft, othersLeft < 1 ? 0.05 : 0.4);
       if (!hushed) box!.update(s, dt, inside, L);
     },
     hush(on) {

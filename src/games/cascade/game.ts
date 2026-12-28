@@ -28,7 +28,9 @@ import {
   toRgb,
   listenUntilSwap,
   createPause,
-  drawPauseMark
+  drawPauseMark,
+  thump,
+  tone
 } from '../engine';
 import { CASCADE_MUSIC, BASE_TEMPO, MAX_TEMPO, DANGER_TEMPO_LIFT, FOLK_TOP, tuneFor } from './music';
 import { WELL_W, WELL_H, stackTop } from './well';
@@ -88,6 +90,8 @@ const chainColor = (chain: number) => CHAIN_COLORS[Math.min(chain, CHAIN_COLORS.
 const WIPE_TIME = 1.1;
 const TRAIL_TIME = 0.24;
 const GLINT_TIME = 0.2;
+/** Seconds of a countdown that are counted out over the well. */
+const COUNT_OUT = 10;
 
 /** Spawn-state bounding box per piece, for centring the next preview. */
 const PREVIEW_BOUNDS = ROTATIONS.map(states => {
@@ -258,10 +262,22 @@ export function initCascadeGame(): void {
     countdown: initScoreboard(document.getElementById('highscores-countdown'))
   };
   const board = () => boards[mode];
+  /** The clock's readout before a run: there only for a countdown, and full. */
+  function readyClock() {
+    clockItem.hidden = mode !== 'countdown';
+    clockEl.textContent = formatClock(COUNTDOWN_SECONDS);
+    clockEl.classList.remove('hurry');
+  }
   recordEl.textContent = `${board().best()}`;
 
   const audio = createGameAudio(CASCADE_MUSIC);
   wireSoundToggles(audio);
+
+  /** Short notes one after another, for what the score says when the music is off. */
+  function ring(notes: readonly number[], delay = 0) {
+    const bus = audio.effectsBus();
+    if (bus) notes.forEach((hz, i) => tone(bus, bus.ctx.currentTime + delay + i * 0.11, 'triangle', hz, 0.16, bus.level * 0.6));
+  }
 
   const cellPx = (cx: number, cy: number) => ({
     x: WELL_X + cx * TILE,
@@ -347,27 +363,28 @@ export function initCascadeGame(): void {
   // Held as a phase of its own, so that whatever asks for 'play' stops with it.
   createPause(canvas, () => phase === 'play', on => {
     phase = on ? 'paused' : 'play';
-    held.left = held.right = false;
-    dasDir = 0;
-    setSoftDrop(run, false);
+    letGo();
     audio.setPaused(on);
   });
 
-  function startRun() {
-    // Bake every gorge now: a first bake at a level-up would stall a falling piece.
-    THEMES.forEach((_, index) => sceneLayer(index));
-    run = createRun(Math.random, mode === 'countdown' ? COUNTDOWN_SECONDS : 0);
+  /** Takes off the board whatever the last run left moving on it. */
+  function clearShow() {
     fx.clear();
     bannerTimer = 0;
     chainGlow = 0;
     chainGlowTimer = 0;
     surge = trailTimer = glintTimer = 0;
-    clockItem.hidden = mode !== 'countdown';
-    clockEl.textContent = formatClock(run.timeLeft);
+  }
+
+  function startRun() {
+    // Bake every gorge now: a first bake at a level-up would stall a falling piece.
+    THEMES.forEach((_, index) => sceneLayer(index));
+    run = createRun(Math.random, mode === 'countdown' ? COUNTDOWN_SECONDS : 0);
+    clearShow();
+    readyClock();
     recordEl.textContent = `${board().best()}`;
     board().beginRun();
-    held.left = held.right = false;
-    dasDir = 0;
+    letGo();
     phase = 'play';
     applyTempo();
     // start() always opens on the form's order, the folk tune, level 1's band.
@@ -447,7 +464,8 @@ export function initCascadeGame(): void {
         bannerTimer = 1.6;
         applyTempo();
         applyTune();
-        audio.playStinger('levelUp');
+        // Behind the clear's own notes, and unlike them.
+        if (!audio.playStinger('levelUp')) ring([523, 659, 988], 0.22);
         // A flourish of sparks around the well rim.
         for (let n = 0; n < 26; n++) {
           const along = Math.random();
@@ -472,7 +490,8 @@ export function initCascadeGame(): void {
         if (!event.on) applyTune();
         applyTempo();
       } else if (event.type === 'finalStretch') {
-        audio.playStinger('hurry');
+        if (!audio.playStinger('hurry')) ring([880, 660, 880, 660]);
+        clockEl.classList.add('hurry');
         applyTempo();
       } else if (event.type === 'topOut') {
         endRun('topOut');
@@ -488,6 +507,23 @@ export function initCascadeGame(): void {
   let dasDir: -1 | 0 | 1 = 0;
   let dasTimer = 0;
   let arrTimer = 0;
+  /** A turn and a step asked for while a row was going out, for the piece that comes next. */
+  let next: { turn: -1 | 0 | 1; step: -1 | 0 | 1 } = { turn: 0, step: 0 };
+  const between = () => run.phase === 'clearing' || run.phase === 'settling';
+
+  /** Forgets every key and thumb. */
+  function letGo() {
+    held.left = held.right = false;
+    dasDir = 0;
+    next = { turn: 0, step: 0 };
+    setSoftDrop(run, false);
+  }
+
+  function step(dir: -1 | 1) {
+    if (phase !== 'play') return;
+    if (between()) next.step = dir;
+    else shift(run, dir);
+  }
 
   function startDas(dir: -1 | 1) {
     dasDir = dir;
@@ -500,7 +536,7 @@ export function initCascadeGame(): void {
     if (held[key]) return;
     held[key] = true;
     startDas(dir);
-    if (phase === 'play') shift(run, dir);
+    step(dir);
   }
 
   function release(dir: -1 | 1) {
@@ -515,7 +551,8 @@ export function initCascadeGame(): void {
 
   function doRotate(dir: 1 | -1) {
     if (phase !== 'play') return;
-    if (rotate(run, dir)) audio.playSfx('blip');
+    if (between()) next.turn = dir;
+    else if (rotate(run, dir)) audio.playSfx('blip');
   }
 
   function doHardDrop() {
@@ -617,13 +654,13 @@ export function initCascadeGame(): void {
     'btn-left',
     () => press(-1),
     () => release(-1),
-    () => phase === 'play' && shift(run, -1)
+    () => step(-1)
   );
   wireHoldButton(
     'btn-right',
     () => press(1),
     () => release(1),
-    () => phase === 'play' && shift(run, 1)
+    () => step(1)
   );
   wireHoldButton(
     'btn-down',
@@ -681,10 +718,33 @@ export function initCascadeGame(): void {
     }
 
     const before = run.piece;
+    const left = Math.ceil(run.timeLeft);
     const events = tickRun(run, dt);
-    if (before && events.some(e => e.type === 'lock')) markLock(before);
+    if (before && events.some(e => e.type === 'lock')) {
+      markLock(before);
+      // Softer than a hard drop's, and under whatever the lock goes on to clear.
+      const bus = events.some(e => e.type === 'topOut') ? null : audio.effectsBus();
+      if (bus) thump(bus, bus.ctx.currentTime, 'triangle', 190, 85, 0.07, bus.level * 0.7);
+    }
     handleEvents(events);
-    if (run.timeLimit > 0) clockEl.textContent = formatClock(run.timeLeft);
+    if (run.phase === 'falling' && (next.turn || next.step)) {
+      const { turn, step: aside } = next;
+      next = { turn: 0, step: 0 };
+      if (turn) doRotate(turn);
+      if (aside) {
+        shift(run, aside);
+        // A key still held goes on repeating from this step, not on top of it.
+        if (dasDir === aside) arrTimer = 0;
+      }
+    }
+    if (run.timeLimit > 0) {
+      clockEl.textContent = formatClock(run.timeLeft);
+      const now = Math.ceil(run.timeLeft);
+      if (now < left && now > 0 && now <= COUNT_OUT) {
+        const bus = audio.effectsBus();
+        if (bus) tone(bus, bus.ctx.currentTime, 'sine', now > 3 ? 1320 : 1760, 0.05, bus.level * 0.25);
+      }
+    }
   }
 
   // --- Rendering ---------------------------------------------------------------
@@ -983,6 +1043,14 @@ export function initCascadeGame(): void {
     ctx.restore();
   }
 
+  /** A countdown's last seconds, where the ribbon hangs: nobody looks up at a clock with a piece in hand. */
+  function drawCountOut() {
+    if (phase !== 'play' || bannerTimer > 0 || run.timeLimit <= 0 || run.timeLeft > COUNT_OUT) return;
+    const left = Math.ceil(run.timeLeft);
+    const fresh = calm?.matches ? 0 : Math.max(0, 1 - (left - run.timeLeft) / 0.25);
+    drawOutlined(`${left}`, WELL_X + PIT_W / 2, 17, 28 + fresh * 6, left > 3 ? '#fff3b0' : '#ff8a7a');
+  }
+
   function render() {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1042,6 +1110,7 @@ export function initCascadeGame(): void {
     drawNextPreview();
 
     drawBanner();
+    drawCountOut();
 
     // The well goes dark while the run is held, so a pause is never a look
     // round for the next move against a clock.
@@ -1087,6 +1156,7 @@ export function initCascadeGame(): void {
       blurbs.marathon.hidden = mode !== 'marathon';
       blurbs.countdown.hidden = mode !== 'countdown';
       recordEl.textContent = `${board().best()}`;
+      readyClock();
     });
   }
 
@@ -1107,6 +1177,11 @@ export function initCascadeGame(): void {
     overOverlay.style.display = 'none';
     board().hide();
     startOverlay.style.display = '';
+    // The picker stands over the well it opened on, not over the last run's.
+    phase = 'idle';
+    run = createRun(Math.random);
+    clearShow();
+    readyClock();
   });
 
   // Cheat-mode handle, only when the page is opened with #dev: exposes the

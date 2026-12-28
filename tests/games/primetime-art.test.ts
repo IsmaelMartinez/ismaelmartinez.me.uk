@@ -18,7 +18,8 @@ const drawn = (['en', 'es', 'cat'] as const).flatMap(lang => {
     'studioBanner',
     'dome',
     'lastLife',
-    'paused'
+    'paused',
+    'pausedHint'
   ];
   return keys.map(k => t(`fun.primetime.${k}` as Parameters<typeof t>[0]).replace('{n}', '3'));
 });

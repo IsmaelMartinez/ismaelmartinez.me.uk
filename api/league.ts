@@ -99,7 +99,9 @@ const pathOf = (season: string): string => `league/football-${season}.json`;
 const seconds = (): number => Math.floor(Date.now() / 1000);
 
 /** The season as this instance last wrote it; a hint only, as in `api/scores.ts`. */
-export const remembered = new Map<string, Loaded & { until: number }>();
+export const remembered = new Map<string, Loaded & { until: number; order: number }>();
+/** Counts the writes, so that a late answer to an old one is known for what it is. */
+let writes = 0;
 
 async function read(season: string, fresh: boolean): Promise<Loaded | null> {
   const found = await get(pathOf(season), { access: 'public', useCache: !fresh });
@@ -257,6 +259,7 @@ async function take(r: Result, address: string, cors: Record<string, string>): P
       const done = settled(season, now);
       if (done) return done;
       const next = enter(season, r, now, address);
+      const order = ++writes;
       try {
         const { etag } = await put(pathOf(name), JSON.stringify(next), {
           access: 'public',
@@ -265,7 +268,8 @@ async function take(r: Result, address: string, cors: Record<string, string>): P
           cacheControlMaxAge: BLOB_CACHE_SECONDS,
           ...(loaded ? { ifMatch: loaded.etag } : {})
         });
-        remembered.set(name, { season: next, etag, until: Date.now() + REMEMBER_MS });
+        // An answer slower than a turn may find a later write remembered already.
+        if ((remembered.get(name)?.order ?? 0) < order) remembered.set(name, { season: next, etag, until: Date.now() + REMEMBER_MS, order });
         return answer(next, true);
       } catch (error) {
         if (!(error instanceof BlobPreconditionFailedError)) throw error;

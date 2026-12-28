@@ -169,6 +169,20 @@ describe('the league', () => {
     expect(table.rows[2].played).toBe(2);
   });
 
+  it('remembers the newest season though the answer to an older write comes last', async () => {
+    const [first, second] = [played(ism, ana, [1, 0]), played(ism, bob, [2, 0])];
+    // Longer than the next in line waits for it.
+    blob.lag = 3500;
+    const slow = send(first, ism, ana);
+    await vi.waitFor(() => expect(blob.writes).toBe(before + 1));
+    blob.lag = 0;
+    expect((await send(second, ism, bob)).status).toBe(200);
+    const { etag } = blob.store.get(path())!;
+    expect(remembered.get(seasonOf(now()))!.etag).toBe(etag);
+    expect((await slow).status).toBe(200);
+    expect(remembered.get(seasonOf(now()))!.etag).toBe(etag);
+  }, 10_000);
+
   it('ranks by points, then goal difference, then goals, and shows only the best', () => {
     let season = empty;
     season = enter(season, played(ism, ana, [1, 0]), 10, 'h');

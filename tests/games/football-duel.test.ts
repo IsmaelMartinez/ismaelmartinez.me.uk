@@ -647,6 +647,24 @@ describe('a room for two', () => {
     await until(() => sent.mock.calls.length === 1, 'the result is sent in all the same');
   });
 
+  it('signs the result of a game that is left the moment it ends', async () => {
+    const { host, guest, seats } = await room('pens');
+    const sent = vi.spyOn(league, 'submitResult');
+    let pen = () => {};
+    const ready = new Promise<void>(done => (pen = done));
+    const really = league.sign;
+    vi.spyOn(league, 'sign').mockImplementation(async result => {
+      await ready;
+      return really(result);
+    });
+    await shootItOut(host, guest);
+    host.leave();
+    pen();
+    await until(() => seats[1].theirs?.left, 'the guest hears of it');
+    expect(seats[1].theirs!.sig).not.toBe('');
+    await until(() => sent.mock.calls.length > 0, 'the result is sent in');
+  });
+
   it('stops when the friend leaves in the middle of a shootout', async () => {
     const { host, guest } = await room('pens');
     guest.leave();

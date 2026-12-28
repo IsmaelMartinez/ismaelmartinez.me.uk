@@ -166,13 +166,19 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
   function shut(leaving: boolean): void {
     if (gone) return;
     clearTimeout(deadline);
-    if (leaving) {
-      seat.mine = { ...seat.mine, left: true };
-      relays?.send(seat.mine);
-    }
     gone = true;
     direct?.close();
-    relays?.close();
+    const goodbye = (sig: string): void => {
+      if (leaving) {
+        seat.mine = { ...seat.mine, sig, left: true };
+        relays?.send(seat.mine);
+      }
+      relays?.close();
+    };
+    // A result still being signed goes with the goodbye, or it counts for neither of them.
+    const result = leaving && stage === 'over' && !seat.mine.sig ? resultNow() : null;
+    if (result) void sign(result).then(goodbye, () => goodbye(''));
+    else goodbye(seat.mine.sig);
   }
 
   /* -- which game, and its beginning -- */

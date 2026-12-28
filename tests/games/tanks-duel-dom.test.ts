@@ -125,6 +125,29 @@ describe('the card of a match on two devices', () => {
     expect(JSON.parse(sessionStorage.getItem('tanks-duel')!).side).toBe('host');
   });
 
+  it('keeps a match that was still opening when the page was left, and drops one given up', async () => {
+    const press = async () => {
+      sessionStorage.clear();
+      Socket.all = [];
+      history.replaceState(null, '', LINK);
+      panelWith();
+      await vi.waitFor(() => expect(el('duel-title').textContent).toBe('joinTitle'), 3000);
+      el('duel-go').click();
+      expect(Socket.all).toHaveLength(0);
+    };
+    const settled = async () => {
+      await sockets(RELAYS.length);
+      await new Promise(done => setTimeout(done, 100));
+      return sessionStorage.getItem('tanks-duel');
+    };
+    await press();
+    document.dispatchEvent(new Event('astro:before-swap'));
+    expect(JSON.parse((await settled())!).record.mine.left).toBe(false);
+    await press();
+    el('duel-back').click();
+    expect(await settled()).toBeNull();
+  });
+
   it('keeps the newer invite when one given up finishes opening after it', async () => {
     const kept = () => JSON.parse(sessionStorage.getItem('tanks-duel') ?? 'null')?.key;
     const [old, fresh] = [newSeat(invite('mesa'), 'host'), newSeat(invite('hills'), 'host')];

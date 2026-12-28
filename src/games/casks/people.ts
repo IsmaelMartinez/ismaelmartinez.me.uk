@@ -1,6 +1,7 @@
 /** Everybody who can move, each standing on the point given. */
 import { at, oval, poly, slab, stroke, under, words, type Ctx } from './brush';
 import { figure, type Look, type Pose } from './figure';
+import { paco } from './paco';
 import { stamp } from './pixels';
 
 export type { Look, Pose };
@@ -29,13 +30,9 @@ function mouth(ctx: Ctx, x: number, y: number, w: number, talking: boolean, cloc
   else stroke(ctx, INK, 1.8, x - w, y, x + w, y - 0.6);
 }
 
-/** An unironed shirt, trousers with a great deal in them, and one shoe. */
-const PACO: Look = { tall: 0.64, top: ['#e59a48', '#c9803a'], hoops: '#f8e2b4', legs: ['#5d72a0', '#43537a'], hair: '#4a3129', face: 'paco' };
-
 export function drawPaco(ctx: Ctx, x: number, y: number, p: PacoPose, turn = 0, aloft = false): void {
   if (!aloft && !turn) oval(ctx, 'rgba(30,20,40,0.28)', x + (p.sitting ? 18 * p.face : 2), y, p.sitting ? 34 : 17, 4);
-  const pose: Pose = { face: p.face, clock: p.clock, talking: p.talking, stride: p.walking ? p.stride : undefined, arms: turn ? 'up' : 'down', paco: { casks: p.casks, boot: p.boot, sand: p.sitting, aloft } };
-  const { canvas, ox, oy } = figure(PACO, pose);
+  const { canvas, ox, oy } = paco(p, turn ? 'thrown' : aloft ? 'aloft' : p.sitting ? 'sand' : 'stand');
   if (turn) stamp(ctx, canvas, x, y - 40, ox, oy - 20, turn);
   else stamp(ctx, canvas, x, y, ox, oy);
 }

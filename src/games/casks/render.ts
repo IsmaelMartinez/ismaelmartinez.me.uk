@@ -14,7 +14,7 @@ import { HAT } from './square';
 import { visible, type Speaker, type Story, type Weather } from './story';
 
 /** From his feet to over his hair, standing and sitting on the sand. */
-const TALL = [90, 62] as const;
+const TALL = [98, 74] as const;
 
 export type Vision = 'steak' | 'pancetta';
 

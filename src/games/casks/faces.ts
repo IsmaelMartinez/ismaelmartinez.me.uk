@@ -11,23 +11,6 @@
 const cut = (rows: string): readonly string[] => rows.trim().split('\n').map(r => r.trim());
 
 export const FACES = {
-  paco: cut(`
-    ....hHh..hHh....
-    ..hHhhhHhhhhHh..
-    .hHhhhhhhhHhhhh.
-    hhhhHhhhhhhhhhh.
-    hhhhhhhhhhhhhhhh
-    hhhhhDsSSSShDhh.
-    .hhhDbbbSSbbbD..
-    .hhDsSSSSSSSSs..
-    ..hdssSwkSSwkS..
-    ..DdssSwkSSwkSSs
-    ...dsSSSSSSSSnnn
-    ...dssSSSSSSsnnd
-    ...dttsssssttdd.
-    ....tttmmmmtt...
-    ....dttttttt....
-    .....dttttt.....`),
   man: cut(`
     ....hhhhhh....
     ...hHHhhhhh...

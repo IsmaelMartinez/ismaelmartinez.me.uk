@@ -5,6 +5,7 @@ import { canWrite } from '../../src/games/casks/letters';
 import { LINES } from '../../src/games/casks/lines';
 import { bedsFor, playCue, type Shot } from '../../src/games/casks/sound';
 import { moodOf, TUNES } from '../../src/games/casks/soundtrack';
+import { PACO_PAINT, PACO_ROWS } from '../../src/games/casks/paco';
 import { createStory, type Cue, type Weather } from '../../src/games/casks/story';
 
 const at = 'src/games/casks/';
@@ -23,6 +24,15 @@ describe('the pixels', () => {
     }
     // Whoever wears a hat over their own head has a head as wide as it.
     for (const rows of Object.values(HATS)) for (const row of rows) expect(row.length).toBe(FACES.man[0].length);
+  });
+
+  it('has Paco in straight rows, with a colour for every letter', () => {
+    for (const rows of PACO_ROWS) {
+      for (const row of rows) {
+        expect(row.length, row).toBe(rows[0].length);
+        for (const c of row) expect(c === '.' || c in PACO_PAINT, `${c} in ${row}`).toBe(true);
+      }
+    }
   });
 
   it('can write what is written on things, in every language', () => {

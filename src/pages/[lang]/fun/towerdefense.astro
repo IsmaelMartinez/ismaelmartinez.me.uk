@@ -555,4 +555,24 @@ const tools = TOWER_KINDS.map(kind => {
       justify-content: center;
     }
   }
+
+  /* The three towers side by side on a phone, for they are read against each other. */
+  @media (max-width: 600px) and (orientation: portrait) {
+    .tool-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .tool-bar > button {
+      min-width: 0;
+      padding-inline: 2px;
+    }
+
+    .tool-stats {
+      flex-wrap: wrap;
+      justify-content: center;
+      column-gap: 0.35rem;
+      row-gap: 0;
+    }
+  }
 </style>

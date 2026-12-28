@@ -18,12 +18,20 @@ export function scrollToShow(area: { top: number; bottom: number }, head: number
   return (area.bottom - head <= bottom - top ? head : area.top) - top;
 }
 
+function show(what: HTMLElement, head?: number): void {
+  const at = what.getBoundingClientRect();
+  if (!at.height) return;
+  const bar = document.querySelector('.nav')?.getBoundingClientRect().bottom ?? 0;
+  const by = scrollToShow(at, head ?? at.top, Math.max(0, bar) + GAP, window.innerHeight - GAP);
+  if (by) window.scrollBy({ top: by, behavior: 'instant' });
+}
+
 /**
  * On a phone a start or result card can stand far taller than the game, so the
  * button that closes it is a scroll down the page, and the moment it is pressed
  * the page shrinks and leaves the player looking at whatever comes after the
- * game. This brings the play area back once the card is gone, and keeps the
- * space bar from scrolling it away again.
+ * game. This brings the play area back once the card is gone, shows a card
+ * that opens from its top, and keeps the space bar from scrolling it away again.
  */
 export function wireView(root: HTMLElement, canvas: HTMLCanvasElement): void {
   const area = canvas.closest<HTMLElement>('.game-area');
@@ -32,13 +40,18 @@ export function wireView(root: HTMLElement, canvas: HTMLCanvasElement): void {
     // The button's own listeners have run by now, so the card has gone if it is going.
     const card = (event.target as Element).closest?.('.game-overlay');
     if (!card || isExpanded(canvas) || card.getClientRects().length) return;
-    const at = area.getBoundingClientRect();
-    if (!at.height) return;
-    const bar = document.querySelector('.nav')?.getBoundingClientRect().bottom ?? 0;
-    const readouts = root.querySelector('.game-header')?.getBoundingClientRect().top ?? at.top;
-    const by = scrollToShow(at, readouts, Math.max(0, bar) + GAP, window.innerHeight - GAP);
-    if (by) window.scrollBy({ top: by, behavior: 'instant' });
+    show(area, root.querySelector('.game-header')?.getBoundingClientRect().top);
   });
+  // The other way about: a card that opens over a game whose player is further
+  // down the page, at its buttons, or that reaches below the fold.
+  for (const card of area.querySelectorAll<HTMLElement>('.game-overlay')) {
+    let open = card.getClientRects().length > 0;
+    new MutationObserver(() => {
+      const was = open;
+      open = card.getClientRects().length > 0;
+      if (open && !was && !isExpanded(canvas)) show(card);
+    }).observe(card, { attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
+  }
   // The space bar turns a page, which in the middle of a game takes it out of
   // sight. Only while it is being played and looked at: with a card up, further
   // down the page or on a control, the key does what it does anywhere else.

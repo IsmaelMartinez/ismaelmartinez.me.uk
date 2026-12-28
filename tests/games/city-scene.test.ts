@@ -8,6 +8,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Rotation } from '../../src/games/engine';
 import { createCityScene, makeView, seasonOf } from '../../src/games/city/scene';
+import { createOutskirts, MARGIN } from '../../src/games/city/country';
+import { generateTerrain } from '../../src/games/city/terrain';
+import { CITY_H, CITY_W, cityIdx, createCity } from '../../src/games/city/tiles';
+import { seededRng } from '../../src/games/engine';
 import { createShowcase } from '../../src/games/city/showcase';
 import { installCanvasContext, installJsdomShims, stubContext } from './dom-helpers';
 
@@ -56,5 +60,68 @@ describe('Microcity scene', () => {
       }
     }
     expect(JSON.stringify(town.tiles)).toBe(before);
+  });
+});
+
+describe('the country round the map', () => {
+  const maps = Array.from({ length: 60 }, (_, seed) => {
+    const tiles = createCity();
+    const style = generateTerrain(tiles, seededRng((seed + 1) * 104729));
+    return { tiles, style, land: createOutskirts(tiles) };
+  });
+  const off = (x: number, y: number) => x < 0 || y < 0 || x >= CITY_W || y >= CITY_H;
+
+  it('has open sea on a coast and nowhere else, and green land on every map', () => {
+    expect(new Set(maps.map(m => m.style))).toEqual(new Set(['river', 'lake', 'coast']));
+    for (const { style, land } of maps) {
+      if (style === 'coast') expect(land.sea).not.toBeNull();
+      if (style === 'river') expect(land.sea).toBeNull();
+      let green = 0;
+      let all = 0;
+      for (let y = -MARGIN; y < CITY_H + MARGIN; y++) {
+        for (let x = -MARGIN; x < CITY_W + MARGIN; x++) {
+          if (!off(x, y)) continue;
+          all++;
+          if (!land.wet(x, y)) green++;
+        }
+      }
+      expect(green / all).toBeGreaterThan(land.sea === null ? 0.7 : 0.4);
+    }
+  });
+
+  it('carries every river on from the edge to the end of the country in one piece', () => {
+    for (const { tiles, land } of maps) {
+      if (land.sea !== null) continue;
+      for (let y = 0; y < CITY_H; y++) {
+        if (tiles[cityIdx(0, y)].type !== 'water') continue;
+        expect(land.wet(-1, y)).toBe(true);
+        // Only by the sides of tiles: water that meets at a corner is a dam.
+        const seen = new Set([`-1,${y}`]);
+        const queue: [number, number][] = [[-1, y]];
+        let reach = 0;
+        for (let at = queue.pop(); at; at = queue.pop()) {
+          reach = Math.min(reach, at[0]);
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const [nx, ny] = [at[0] + dx, at[1] + dy];
+            if (nx >= 0 || nx < -10 || ny < -10 || ny > CITY_H + 10 || seen.has(`${nx},${ny}`) || !land.wet(nx, ny)) continue;
+            seen.add(`${nx},${ny}`);
+            queue.push([nx, ny]);
+          }
+        }
+        expect(reach).toBeLessThanOrEqual(-6);
+      }
+    }
+  });
+
+  it('stays as the city was founded, whatever is filled in or built at the edge', () => {
+    const { tiles, land } = maps.find(m => m.style === 'coast')!;
+    const all = () => {
+      const out: boolean[] = [];
+      for (let y = -4; y < CITY_H + 4; y++) for (let x = -4; x < CITY_W + 4; x++) if (off(x, y)) out.push(land.wet(x, y));
+      return out;
+    };
+    const before = all();
+    tiles.forEach(tile => (tile.type = 'empty'));
+    expect(all()).toEqual(before);
   });
 });

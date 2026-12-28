@@ -1,5 +1,5 @@
 /**
- * Microcity's picture: an island in daylight, seen from above.
+ * Microcity's picture: a town in green country, in daylight, seen from above.
  *
  * Three layers make a frame. The *ground* (sea, shore, land, roads, plots) is
  * baked once per change of map, rotation or season. The *sprites* (every
@@ -44,6 +44,7 @@ import {
 import { CITY_H, CITY_W, cityIdx, isRoad, isZone, type CityTile, type CityTileType, type ZoneType } from './tiles';
 import type { Car } from './traffic';
 import type { Tornado } from './disasters';
+import { createOutskirts, MARGIN, paintBounds, paintOutskirts, type Outskirts, type Side } from './country';
 import { cloudShade, sea, turf } from './ground';
 
 const ORIGIN_Y = 60;
@@ -99,7 +100,7 @@ const PLOT: Record<ZoneType, { base: string; edge: string }> = {
 const SAND = '#f4e2ab';
 const PEOPLE = ['#e5483f', '#2f6fd0', '#f0952b', '#7d5bc4', '#2f9e6a', '#e0588f', '#ffffff'];
 
-/** Whether a view-grid cell shows water: rivers, bridges over them, and the open sea. */
+/** Whether a view-grid cell shows water: rivers, bridges over them, and whatever is wet off the map. */
 const wet = (c: Cell): boolean => c === 'water' || c === 'bridge' || c === 'sea';
 
 /** One step of the coastline in view tiles, land to its right; `quay` where that land is built on. */
@@ -135,6 +136,10 @@ interface Prop {
   kind: 'lamp' | 'tree' | ZoneType;
   salt: number;
 }
+/** Where the lighthouse stands for a sea on each side, in map tiles and in sight at every turn. */
+const ROCK: Record<Side, [number, number]> = { 0: [14, -6], 1: [28.5, 8], 2: [9, 20], 3: [-4.6, 6] };
+/** How far past the map's corners a boat goes before it is out of sight. */
+const BOAT_RUN = 18;
 const PROP_W = 28;
 const PROP_H = 24;
 const PROP_OX = 13;
@@ -155,7 +160,11 @@ export function createCityScene() {
   /** The coast, each loop closed. */
   let coast: Shore[][] = [];
   let swell: { x: number; y: number; w: number; beat: number; dim: number }[] = [];
-  let islets: Pt[] = [];
+  /** The lighthouse rock, on maps that have a sea to put it in. */
+  let islet: Pt | null = null;
+  /** What lies round the map, and the map it was read from. */
+  let country: { tiles: CityTile[]; land: Outskirts } | null = null;
+  let countryArt: { key: string; land: Outskirts; image: HTMLCanvasElement } | null = null;
   /** The country and the sea as last painted, and what they were painted for. */
   let turfArt: { key: string; image: HTMLCanvasElement } | null = null;
   let seaArt: { key: string; image: HTMLCanvasElement } | null = null;
@@ -180,9 +189,10 @@ export function createCityScene() {
     const p = isoProject(frame!.view, x, y);
     return { x: p.x, y: p.y - z };
   };
+  const offMap = (vx: number, vy: number): boolean => vx < 0 || vy < 0 || vx >= dims.w || vy >= dims.h;
   const cell = (vx: number, vy: number): Cell => {
-    if (vx < 0 || vy < 0 || vx >= dims.w || vy >= dims.h) return 'sea';
     const w = unrotateTile(vx, vy, CITY_W, CITY_H, frame!.rotation);
+    if (offMap(vx, vy)) return country!.land.wet(w.x, w.y) ? 'sea' : 'empty';
     return frame!.tiles[cityIdx(w.x, w.y)].type;
   };
   const roadCell = (vx: number, vy: number): boolean => {
@@ -215,8 +225,7 @@ export function createCityScene() {
     const key = `${season}.${dpr}`;
     if (turfArt?.key !== key) turfArt = { key, image: turf(CANVAS_W, CANVAS_H, dpr, season) };
     paintSea(g);
-    paintIslet(g, 14, -6, true);
-    paintIslet(g, 9, 20, false);
+    if (islet) paintIslet(g, islet);
     paintCountry(g);
     forEachTileBackToFront(dims.w, dims.h, (vx, vy) => {
       const w = unrotateTile(vx, vy, CITY_W, CITY_H, frame!.rotation);
@@ -249,14 +258,24 @@ export function createCityScene() {
     interface Edge { ax: number; ay: number; bx: number; by: number; quay: boolean; cell: number }
     const from = new Map<string, Edge[]>();
     const built = (vx: number, vy: number) => !['empty', 'tree', 'park', 'rubble'].includes(cell(vx, vy));
-    for (let y = 0; y < dims.h; y++) {
-      for (let x = 0; x < dims.w; x++) {
-        if (wet(cell(x, y))) continue;
+    // The land ends one tile past the country, well off the picture, so every loop closes.
+    const [w, h] = [dims.w + MARGIN, dims.h + MARGIN];
+    const shoreless = (x: number, y: number) => x < -MARGIN || y < -MARGIN || x >= w || y >= h;
+    const water = new Map<number, boolean>();
+    const isWet = (x: number, y: number) => {
+      if (shoreless(x, y)) return true;
+      const key = y * 1000 + x;
+      if (!water.has(key)) water.set(key, wet(cell(x, y)));
+      return water.get(key)!;
+    };
+    for (let y = -MARGIN; y < h; y++) {
+      for (let x = -MARGIN; x < w; x++) {
+        if (isWet(x, y)) continue;
         const quay = built(x, y);
         for (const [ax, ay, bx, by, nx, ny] of [[x, y, x + 1, y, x, y - 1], [x + 1, y, x + 1, y + 1, x + 1, y], [x + 1, y + 1, x, y + 1, x, y + 1], [x, y + 1, x, y, x - 1, y]]) {
-          if (!wet(cell(nx, ny))) continue;
+          if (!isWet(nx, ny)) continue;
           const key = `${ax},${ay}`;
-          from.set(key, [...(from.get(key) ?? []), { ax, ay, bx, by, quay, cell: y * dims.w + x }]);
+          from.set(key, [...(from.get(key) ?? []), { ax, ay, bx, by, quay, cell: y * 1000 + x }]);
         }
       }
     }
@@ -363,6 +382,9 @@ export function createCityScene() {
     coastPath(g);
     g.clip();
     g.drawImage(turfArt.image, 0, 0, CANVAS_W, CANVAS_H);
+    const key = `${frame!.rotation}.${season}.${dpr}`;
+    if (countryArt?.key !== key || countryArt.land !== country!.land) countryArt = { key, land: country!.land, image: outskirts() };
+    g.drawImage(countryArt.image, 0, 0, CANVAS_W, CANVAS_H);
     // Everywhere but the built plots, whose edge is a quay.
     landPath(g, type => !wet(type) && !['empty', 'tree', 'park', 'rubble'].includes(type));
     g.rect(0, 0, CANVAS_W, CANVAS_H);
@@ -385,6 +407,27 @@ export function createCityScene() {
     g.restore();
   }
 
+  /** Everything off the map in one picture: a shade deeper than the ground that can be built on. */
+  function outskirts(): HTMLCanvasElement {
+    const image = document.createElement('canvas');
+    image.width = CANVAS_W * dpr;
+    image.height = CANVAS_H * dpr;
+    const c = image.getContext('2d');
+    if (!c) return image;
+    c.scale(dpr, dpr);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    paintOutskirts(c, country!.land, frame!.rotation, frame!.view, season, dpr);
+    c.fillStyle = ['rgba(28, 92, 60, 0.2)', 'rgba(28, 92, 60, 0.2)', 'rgba(110, 66, 30, 0.2)', 'rgba(110, 145, 180, 0.24)'][season];
+    c.beginPath();
+    c.rect(0, 0, CANVAS_W, CANVAS_H);
+    [P(0, 0), P(dims.w, 0), P(dims.w, dims.h), P(0, dims.h)].forEach((p, k) => (k ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+    c.closePath();
+    c.fill('evenodd');
+    paintBounds(c, frame!.view, dims.w, dims.h, (x, y) => !wet(cell(x, y)));
+    return image;
+  }
+
   /** Keeps a stretch of waterline for the wash, unless nearer land or a bridge hides it. */
   function addFoam(a: Pt, b: Pt) {
     const open = (x: number, y: number) => {
@@ -399,10 +442,11 @@ export function createCityScene() {
   }
 
   function paintSea(g: CanvasRenderingContext2D) {
-    islets = [[14, -6], [9, 20]].map(([wx, wy]) => {
-      const at = rotatePoint(wx, wy, CITY_W, CITY_H, frame!.rotation);
-      return P(at.tx, at.ty, -DROP);
-    });
+    islet = null;
+    if (country!.land.sea !== null) {
+      const at = rotatePoint(...ROCK[country!.land.sea], CITY_W, CITY_H, frame!.rotation);
+      islet = P(at.tx, at.ty, -DROP);
+    }
     /** The view tile under a point of the picture at sea level, unrounded. */
     const over = (x: number, y: number) => {
       const a = (x - frame!.view.originX) / HALF_W;
@@ -412,7 +456,7 @@ export function createCityScene() {
     const dry = (x: number, y: number) => {
       const at = over(x, y);
       if (!wet(cell(Math.floor(at.x), Math.floor(at.y)))) return true;
-      return islets.some(c => Math.hypot((x - c.x) / 33, (y - c.y) / 15) < 1);
+      return !!islet && Math.hypot((x - islet.x) / 33, (y - islet.y) / 15) < 1;
     };
     // Bridges are wet, so laying a road never moves the shore: this repaints
     // only for a turn of the map, winter, a new screen or a new city.
@@ -424,23 +468,22 @@ export function createCityScene() {
       const x = hash01(k, 301) * CANVAS_W;
       const y = hash01(k, 302) * CANVAS_H;
       const at = over(x, y);
-      const inland = at.x > -0.3 && at.y > -0.3 && at.x < dims.w + 0.3 && at.y < dims.h + 0.3;
-      if (inland && [[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].some(([dx, dy]) => !wet(cell(Math.floor(at.x + dx), Math.floor(at.y + dy))))) continue;
-      if (islets.some(c => Math.hypot((x - c.x) / 44, (y - c.y) / 22) < 1)) continue;
+      if ([[-0.3, 0], [0.3, 0], [0, -0.3], [0, 0.3]].some(([dx, dy]) => !wet(cell(Math.floor(at.x + dx), Math.floor(at.y + dy))))) continue;
+      // Shorter on a river than out at sea.
+      const inland = [[-3, 0], [3, 0], [0, -3], [0, 3]].some(([dx, dy]) => !wet(cell(Math.floor(at.x + dx), Math.floor(at.y + dy))));
+      if (islet && Math.hypot((x - islet.x) / 44, (y - islet.y) / 22) < 1) continue;
       swell.push({ x, y, w: (inland ? 1.6 : 2.6) + hash01(k, 303) * (inland ? 2 : 5), beat: hash01(k, 304) * 6.28, dim: 0.4 + hash01(k, 305) * 0.6 });
     }
   }
 
-  /** A rock out at sea, pinned to the world so it goes round with the map. */
-  function paintIslet(g: CanvasRenderingContext2D, wx: number, wy: number, light: boolean) {
-    const at = rotatePoint(wx, wy, CITY_W, CITY_H, frame!.rotation);
-    const c = P(at.tx, at.ty, -DROP);
+  /** The rock the lighthouse stands on, out at sea. */
+  function paintIslet(g: CanvasRenderingContext2D, c: Pt) {
     const ring = (rx: number, ry: number, dy: number, fill: string) => {
       g.fillStyle = fill;
       g.beginPath();
       for (let k = 0; k <= 16; k++) {
         const a = (k / 16) * Math.PI * 2;
-        const r = 1 + (hash01(k % 16, light ? 311 : 312) - 0.5) * 0.24;
+        const r = 1 + (hash01(k % 16, 311) - 0.5) * 0.24;
         g.lineTo(c.x + Math.cos(a) * rx * r, c.y + dy + Math.sin(a) * ry * r);
       }
       g.closePath();
@@ -471,31 +514,16 @@ export function createCityScene() {
     }
     const view: IsoView = { halfW: HALF_W, halfH: HALF_H, originX: c.x, originY: c.y - 14.5 };
     const k = createKit(g, view, false, season);
-    if (light) {
-      k.tree(0.1, 0.9, 11, 3, true);
-      k.solid(k.box(0.7, 0.62, 1.12, 0.94, 0, 6), '#ffffff');
-      k.gable(k.box(0.7, 0.62, 1.12, 0.94, 0, 6), 5, '#5d7fb0', 'x', '#ffffff');
-      k.drum(0.42, 0.42, 0.15, 0, 27, '#ffffff');
-      k.ring(0.42, 0.42, 0.153, 5, 11, '#e2503c');
-      k.ring(0.42, 0.42, 0.153, 17, 23, '#e2503c');
-      k.drum(0.42, 0.42, 0.18, 27, 28.4, '#3f4a58', '#3f4a58');
-      k.drum(0.42, 0.42, 0.1, 28.4, 33, '#ffe680', '#ffe680');
-      const top = k.pt(0.42, 0.42, 33);
-      quad(g, [{ x: top.x - 4, y: top.y + 0.6 }, { x: top.x, y: top.y - 5 }, { x: top.x + 4, y: top.y + 0.6 }, { x: top.x, y: top.y + 2 }], '#e2503c');
-    } else {
-      k.tree(0.1, 0.2, 14, 1, true);
-      k.tree(0.62, 0.02, 12, 2);
-      const hut = k.box(0.4, 0.42, 0.86, 0.8, 0, 6.5);
-      k.shadow(hut);
-      k.solid(hut, '#e39a5b');
-      k.windows(hut, false, 2, 1, 1, 6, { fw: 0.4 });
-      k.windows(hut, true, 2, 1, 1, 6, { fw: 0.4 });
-      k.gable(hut, 6, '#3f9d95', 'x', '#e39a5b');
-      k.tree(0.05, 0.86, 12, 7);
-      k.tree(1.05, 0.3, 10, 9, true);
-      // A jetty off the near shore.
-      k.solid(k.box(0.86, 1, 0.98, 1.9, -1, 0.6), '#b98254', '#cf9a68');
-    }
+    k.tree(0.1, 0.9, 11, 3, true);
+    k.solid(k.box(0.7, 0.62, 1.12, 0.94, 0, 6), '#ffffff');
+    k.gable(k.box(0.7, 0.62, 1.12, 0.94, 0, 6), 5, '#5d7fb0', 'x', '#ffffff');
+    k.drum(0.42, 0.42, 0.15, 0, 27, '#ffffff');
+    k.ring(0.42, 0.42, 0.153, 5, 11, '#e2503c');
+    k.ring(0.42, 0.42, 0.153, 17, 23, '#e2503c');
+    k.drum(0.42, 0.42, 0.18, 27, 28.4, '#3f4a58', '#3f4a58');
+    k.drum(0.42, 0.42, 0.1, 28.4, 33, '#ffe680', '#ffe680');
+    const top = k.pt(0.42, 0.42, 33);
+    quad(g, [{ x: top.x - 4, y: top.y + 0.6 }, { x: top.x, y: top.y - 5 }, { x: top.x + 4, y: top.y + 0.6 }, { x: top.x, y: top.y + 2 }], '#e2503c');
   }
 
   /** What floats or stands in a stretch of river; the water itself is the sea's. */
@@ -911,7 +939,7 @@ export function createCityScene() {
       const v = rotateTile(i % CITY_W, Math.floor(i / CITY_W), CITY_W, CITY_H, frame!.rotation);
       for (const [dx, dy] of ARMS) {
         const c = cell(v.x + dx, v.y + dy);
-        if (c === 'sea' || roadCell(v.x + dx, v.y + dy)) continue;
+        if (offMap(v.x + dx, v.y + dy) || roadCell(v.x + dx, v.y + dy)) continue;
         const w = unrotateTile(v.x + dx, v.y + dy, CITY_W, CITY_H, frame!.rotation);
         const next = frame!.tiles[cityIdx(w.x, w.y)];
         const lively = next.level > 0 || c === 'park' || c === 'school' || c === 'police' || c === 'firehouse';
@@ -1209,35 +1237,22 @@ export function createCityScene() {
   }
 
   interface Boat { tx: number; ty: number; dx: number; dy: number; behind: boolean }
-  /** Boats circle the island on a rounded track three tiles out. */
+  /** Boats ply the coast to and fro across the picture; `n` picks the lane. */
   function boatAt(n: number): Boat {
-    const d = 2.4 + (n % 2) * 1.8;
-    const w = CITY_W + d * 2;
-    const h = CITY_H + d * 2;
-    const loop = 2 * (w + h);
+    const side = country!.land.sea!;
+    // Both lanes run between the shore and the lighthouse.
+    const out = 1.8 + (n % 2) * 1.2;
+    const long = (side % 2 ? CITY_H : CITY_W) + BOAT_RUN * 2;
     const way = n % 2 ? -1 : 1;
-    const s = t * [0.42, 0.3, 0.55, 0.36][n] * way + n * loop * 0.27 + 14;
-    const track = (at: number): Pt => {
-      const q = ((at % loop) + loop) % loop;
-      const [x, y] =
-        q < w ? [q - d, -d] : q < w + h ? [CITY_W + d, q - w - d] : q < 2 * w + h ? [CITY_W + d - (q - w - h), CITY_H + d] : [-d, CITY_H + d - (q - 2 * w - h)];
+    const s = (((t * [0.42, 0.3, 0.55, 0.36][n] * way + n * long * 0.31 + 9) % long) + long) % long - BOAT_RUN;
+    const lane = (at: number): Pt => {
+      const [x, y] = side === 0 ? [at, -out] : side === 1 ? [CITY_W + out, at] : side === 2 ? [at, CITY_H + out] : [-out, at];
       const p = rotatePoint(x, y, CITY_W, CITY_H, frame!.rotation);
       return { x: p.tx, y: p.ty };
     };
-    // Averaged along the track, a square corner becomes a turn a boat can make.
-    const eased = (at: number): Pt => {
-      const sum = { x: 0, y: 0 };
-      for (let k = -4; k <= 4; k++) {
-        const p = track(at + k * 0.4);
-        sum.x += p.x / 9;
-        sum.y += p.y / 9;
-      }
-      return sum;
-    };
-    const here = eased(s);
-    const ahead = eased(s + way * 0.3);
-    const long = Math.hypot(ahead.x - here.x, ahead.y - here.y) || 1;
-    return { tx: here.x, ty: here.y, dx: (ahead.x - here.x) / long, dy: (ahead.y - here.y) / long, behind: here.x < 0 || here.y < 0 };
+    const here = lane(s);
+    const ahead = lane(s + way);
+    return { tx: here.x, ty: here.y, dx: ahead.x - here.x, dy: ahead.y - here.y, behind: here.x < 0 || here.y < 0 };
   }
 
   /** A hull and what stands on it, in the city's own projection: `u` runs to the bow, `v` to one side. */
@@ -1563,6 +1578,11 @@ export function createCityScene() {
   function draw(ctx: CanvasRenderingContext2D, next: CityFrame) {
     frame = next;
     dims = rotatedDims(CITY_W, CITY_H, next.rotation);
+    if (country?.tiles !== next.tiles) {
+      country = { tiles: next.tiles, land: createOutskirts(next.tiles) };
+      seaArt = null;
+      signature = 0;
+    }
     const nowSeason = seasonOf(next.month);
     if (nowSeason !== season) {
       season = nowSeason;
@@ -1591,7 +1611,7 @@ export function createCityScene() {
     ground.draw(ctx);
     if (next.crack) drawCrack(ctx, next.crack.idx, next.crack.fade);
     drawWaterLife(ctx);
-    const boats = [0, 1, 2, 3].map(boatAt);
+    const boats = country!.land.sea === null ? [] : [0, 1, 2, 3].map(boatAt);
     boats.forEach((b, n) => b.behind && drawBoat(ctx, n, b));
 
     // Lamps, signs, cars and people go in with their own diagonal, so only what is nearer hides them.

@@ -218,7 +218,7 @@
 .gp-visit { left: 50%; translate: -50% 0; top: clamp(10px, 2vmin, 24px); padding: .15em .7em .3em; background: var(--glass); font-variant-numeric: tabular-nums; } .gp-visit[hidden] { display: none; } .gp-rear .gp-visit { top: calc(14px + 30vw / 4.2 + 10px); }
 .gp-visit > div { display: flex; gap: .5em; justify-content: center; align-items: baseline; font-weight: 800; white-space: nowrap; } .gp-visit b { font-size: 1.9em; font-weight: 900; font-style: italic; line-height: 1.1; } .gp-visit em { font-style: normal; } .gp-visit em.up { color: #62e48a; font-size: 1.3em; }
 .gp-marks, .gp-visit p { margin: 0; display: flex; gap: .3em; justify-content: center; } .gp-marks span, .gp-visit p span { padding: .02em .5em .06em .35em; font-weight: 700; white-space: nowrap; background: rgb(245 242 233 / .16); } .gp-marks i, .gp-visit i { font-style: normal; margin-right: .25em; }
-.gp-marks span.good, .gp-visit span.good { background: #62e48a; color: var(--ink); } .gp-marks span.bad, .gp-visit span.bad { background: var(--red); color: #fff; }
+.gp-marks span.good, .gp-visit span.good { background: #62e48a; color: var(--ink); } .gp-marks span.bad, .gp-visit span.bad { background: var(--red); color: #fff; } .gp-marks span, .gp-visit p span { position: relative; } .gp-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .gp-race.near { animation: gp-near .3s ease-in-out 4 alternate; } @keyframes gp-near { to { filter: brightness(1.6); } }
 .gp-rear .gp-race { top: calc(14px + 30vw / 4.2 + 10px); } .gp-hud:has(:is(.gp-race, .gp-visit):not([hidden])) .gp-say { top: 34%; }
 /* The one moment that matters: the whole card says so. */

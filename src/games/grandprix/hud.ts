@@ -82,7 +82,7 @@ const REVS = 2.5;
 
 /** The parts of a visit as four small marks: green for as good as it gets, red for time thrown away. Shape says it as well as colour. */
 export const markChips = (T: Record<string, string>, marks: Visit['marks']): HTMLElement[] =>
-  ([[T.mLine, marks.line], [T.mBox, marks.box], [T.mAway, marks.away], [T.mExit, marks.exit]] as [string, Mark][]).filter(([, m]) => m).map(([name, m]) => h('span', { class: m }, h('i', { 'aria-hidden': 'true' }, { good: '\u2713', fair: '\u2013', bad: '\u2715', '': '' }[m]), name));
+  ([[T.mLine, marks.line], [T.mBox, marks.box], [T.mAway, marks.away], [T.mExit, marks.exit]] as [string, Mark][]).filter(([, m]) => m).map(([name, m]) => h('span', { class: m }, h('i', { 'aria-hidden': 'true' }, { good: '\u2713', fair: '\u2013', bad: '\u2715', '': '' }[m]), name, h('small', { class: 'gp-said' }, `: ${{ good: T.mGood, fair: T.mFair, bad: T.mBad, '': '' }[m]}`)));
 
 export function createHud(T: Record<string, string>): Hud {
   const put = (e: Element, v: string): void => {

@@ -111,6 +111,8 @@ describe('the practice of a stop', () => {
       expect(el.textContent).toContain('0.25 s');
       expect(el.textContent).toContain('\u22120.30');
       expect([...el.querySelectorAll('.gp-marks span')].map(q => q.className)).toEqual(['good', 'fair', 'bad']);
+      // Whoever hears the card instead of seeing it is told the same.
+      expect([...el.querySelectorAll('.gp-marks span')].map(q => q.lastChild!.textContent)).toEqual([T.mGood, T.mFair, T.mBad].map(m => `: ${m}`));
     }
   });
 });
@@ -197,6 +199,65 @@ describe('a visit that is not what it should be', () => {
       if (drill) expect(told).toMatchObject({ visit: { plain: false } });
       else expect(told).toBeUndefined();
     }
+  });
+
+  it('shows the best that is kept, and not one that did not count', () => {
+    const T = STRINGS.en;
+    const visit: Visit = { from: 0, time: 11.11, wait: 0, plain: false, served: true, marks: { line: '', box: 'good', away: 'fair', exit: 'fair' } };
+    const of = (had: number | null, plain: boolean): string => {
+      const text = card(T, 'spa', { visit: { ...visit, plain }, stop: 4.1, had, times: drillTimes('spa', false), medal: null }, () => {}, () => {}, () => {}).querySelector('.gp-facts')!.textContent!;
+      return text.slice(text.indexOf(T.yourBest));
+    };
+    expect(of(null, true)).toContain('11.11 s');
+    expect(of(22.22, true)).toContain('11.11 s');
+    expect(of(22.22, false)).toContain('22.22 s');
+    expect(of(null, false)).not.toContain(T.yourBest);
+  });
+
+  it('is still timed to its end for somebody who stood on the slip road for more than a minute', () => {
+    const s = createDrill(lay('monza'), { entries: alone, difficulty: 'pro', seed: 3, autoBrake: true });
+    const me = s.cars[0];
+    const bot = lineDriver();
+    let still = 70;
+    let told: Visit | null = null;
+    for (let k = 0; k < 170 / DT && !told; k++) {
+      const u = fromLine(s.track, me.place.s);
+      // Slow enough before the paint begins to stop between there and the lane itself.
+      const stand = still > 0 && !me.pit && (s.offAt >= 0 || (u > laneOf(s.track).off - 200 && u < laneOf(s.track).off && me.vx > 4));
+      if (s.offAt >= 0) still -= DT;
+      for (const e of tickSession(s, stand ? { ...bot(s), throttle: 0, brake: 1 } : bot(s), DT)) if (e.type === 'visit') told = e.visit;
+    }
+    expect(told, 'timed at all').not.toBeNull();
+    expect(told!.time).toBeGreaterThan(70);
+  });
+
+  it('leaves out the time stood behind a team-mate who has the box', () => {
+    const run = (blocked: number): Visit => {
+      const s = createSession(lay('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'pro', seed: 7919, toll: 'tyres', autoBrake: true });
+      const me = s.cars[s.player];
+      const mate = s.cars.find(c => c !== me && c.entry.team === me.entry.team)!;
+      const bot = lineDriver(0.93, true);
+      let left = blocked;
+      for (let k = 0; k < 60 * 300; k++) {
+        if (s.phase === 'live' && !me.lap && !me.pit && !me.stops && me.place.s > s.track.length * 0.55) me.boxing = true;
+        const events = tickSession(s, bot(s), 1 / 60);
+        for (const e of events) if (e.type === 'visit') return e.visit;
+        if (!s.visit || s.visit.served || left <= 0 || me.pit?.phase !== 'in') continue;
+        // Held on the marks of the box for so long, from when the player comes near.
+        const L = laneOf(s.track);
+        if (fromLine(s.track, me.place.s) < L.in) continue;
+        left -= 1 / 60;
+        const ahead = 14;
+        const at = left > 0 ? me.place.s + (me.vx > 1 ? ahead : 6) : me.place.s + 400;
+        putOnTrack(s.track, mate, at % s.track.length, me.place.d);
+        mate.vx = 0;
+        mate.pit = left > 0 ? { ...stood, phase: 'stop', left: 9, total: 9 } : null;
+      }
+      throw new Error('never came out');
+    };
+    const [clear, kept] = [run(0), run(8)];
+    expect(kept.wait).toBeGreaterThan(4);
+    expect(kept.time - clear.time).toBeLessThan(4);
   });
 
   it('knows whom the player was kept waiting for once they have gone by', () => {

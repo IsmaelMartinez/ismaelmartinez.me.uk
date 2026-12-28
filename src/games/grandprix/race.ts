@@ -530,7 +530,7 @@ function visiting(s: Session, came: number, events: RaceEvent[]): void {
   if (over(L.off)) s.offAt = s.time - (u - L.off) / Math.max(1, c.vx);
   const v = s.visit;
   if (!v) {
-    if (p?.phase === 'in' && c.boxing && !c.finished && s.offAt > s.time - 60) s.visit = { from: s.offAt, time: 0, wait: 0, plain: true, served: false, marks: { line: '', box: '', away: '', exit: '' } };
+    if (p?.phase === 'in' && c.boxing && !c.finished && s.offAt >= 0) s.visit = { from: s.offAt, time: 0, wait: 0, plain: true, served: false, marks: { line: '', box: '', away: '', exit: '' } };
     return;
   }
   if (c.finished || (!p && !v.served) || (p?.phase === 'out' && !p.total)) {
@@ -541,7 +541,7 @@ function visiting(s: Session, came: number, events: RaceEvent[]): void {
   if (over(L.in) && minds(s)) v.marks.line = c.vx > PIT_LIMIT + 3 ? 'bad' : c.vx > PIT_LIMIT - EARLY ? 'good' : 'fair';
   for (const e of events) {
     if (e.type === 'pit' && e.car === s.player && e.phase === 'go' && p) {
-      Object.assign(v, { served: true, plain: p.jobs.length === 1, wait: p.wait?.time ?? 0 });
+      Object.assign(v, { served: true, plain: p.jobs.length === 1, wait: v.wait + (p.wait?.time ?? 0) });
       v.marks.box = p.gain ? 'good' : p.late > (p.fine ?? 0) + 0.05 ? 'bad' : 'fair';
       v.marks.away = e.grade ? (e.grade === 'perfect' ? 'good' : 'bad') : v.marks.away || 'fair';
       v.marks.exit = 'fair';
@@ -1437,7 +1437,10 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
         }
       }
     }
-    const ahead = Math.min(turn, queue(s, c));
+    const jam = queue(s, c);
+    const ahead = Math.min(turn, jam);
+    // Standing behind a team-mate who has the box is no time of the player's.
+    if (s.visit && jam < 1 && c.vx < 1) s.visit.wait += dt;
     // Behind somebody who is standing there is nowhere to creep to.
     if (c.vx > Math.min(top, ahead) - 0.3) drive = { ...drive, throttle: ahead < 1 ? 0 : Math.min(drive.throttle, 0.2) };
     if (c.vx > top + 0.3) drive = { ...drive, throttle: 0, brake: Math.max(drive.brake, clamp((c.vx - top) / 7, 0.12, 0.88)) };

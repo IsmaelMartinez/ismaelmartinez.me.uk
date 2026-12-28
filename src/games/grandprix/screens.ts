@@ -224,10 +224,11 @@ export interface Drilled {
 export function drilled(T: Strings, id: CircuitId, d: Drilled, again: Go, other: Go, back: Go): HTMLElement {
   const names: Record<Medal, string> = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
   const { visit: v, had, times, medal } = d;
-  const best = v ? Math.min(v.time, had ?? Infinity) : had;
+  // One that is not kept is held against nothing, and is nobody's best.
+  const best = v?.plain ? Math.min(v.time, had ?? Infinity) : had;
   // The next one up from this go, by how much it was missed.
   const next = v && [...MEDALS].reverse().find(([m]) => times[m] < v.time);
-  const by = v && had !== null ? v.time - had : null;
+  const by = v?.plain && had !== null ? v.time - had : null;
   return screen('gp-side gp-drill', h('div', { class: 'gp-panel' },
     head(v ? `${v.time.toFixed(2)} s` : T.drillLost, `${CIRCUITS[id].name} \u00b7 ${T.drill}`, by === null ? null : h('p', { class: `gp-big ${by < 0 ? 'up' : ''}` }, `${by < 0 ? '\u2212' : '+'}${Math.abs(by).toFixed(2)}`)),
     v ? h('div', { class: 'gp-tally' }, medal ? h('p', { class: `gp-medal ${medal} won` }, names[medal]) : null, h('div', { class: 'gp-marks' }, markChips(T, v.marks))) : null,

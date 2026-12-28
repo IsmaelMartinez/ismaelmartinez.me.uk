@@ -18,14 +18,18 @@ import {
 } from './football-paired';
 
 /**
- * `policy`, telling `press` of every tick on which it holds the cross button.
- * The button and not the match's count of balls lofted, because a corner is
- * lofted by whoever takes it and the control takes his corners like anybody.
+ * `policy`, telling `cross` of every ball its B button lofts in open play. Not
+ * the match's own count of them, because a corner is lofted by whoever takes it
+ * and the control takes his corners like anybody.
  */
-function countingB(policy: Policy, press: () => void): Policy {
+function countingCrosses(policy: Policy, cross: () => void): Policy {
+  let held = false;
+  let heard = 0;
   return (m, dt) => {
+    if (held && m.log.slice(heard).some(e => e.type === 'strike' && e.side === 0 && e.kind === 'loft')) cross();
     const input = policy(m, dt);
-    if (input.b) press();
+    held = input.b && !m.restart;
+    heard = m.log.length;
     return input;
   };
 }
@@ -182,8 +186,8 @@ describe('each revived verb earns its place', () => {
     let crossed = 0;
     let controlCrossed = 0;
     for (const seed of [12345, 999, 4242]) {
-      playMatch(countingB(POLICIES.competent(), () => crossed++), 0.45, seed);
-      playMatch(countingB(competentWithout('crosses'), () => controlCrossed++), 0.45, seed);
+      playMatch(countingCrosses(POLICIES.competent(), () => crossed++), 0.45, seed);
+      playMatch(countingCrosses(competentWithout('crosses'), () => controlCrossed++), 0.45, seed);
     }
     expect(crossed, 'the competent player crosses').toBeGreaterThan(0);
     expect(controlCrossed, 'the control never crosses').toBe(0);

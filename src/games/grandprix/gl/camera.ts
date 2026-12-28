@@ -1,6 +1,6 @@
 /** Where the player watches from. */
 import * as THREE from 'three';
-import { BOX, cornerOf, HUBS, LANDED, lands, seconds, shoved, smooth, snagOf, wingTimes, workClock, type P3, type Plan } from '../change';
+import { BOX, cornerOf, glanceOf, HUBS, LANDED, lands, ROLLS, seconds, shoved, smooth, snagOf, tinkers, VISOR, wingTimes, workClock, type P3, type Plan } from '../change';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, fromLine, pitSide } from '../pits';
 import { knocks, THUMPS } from '../pitsound';
@@ -49,25 +49,31 @@ export interface Shot {
 export const SHOTS = {
   // From below the booms of the gantry, which would be a black bar across it.
   wheels: { from: [4.9, 2.9, -3.9], by: [-1.3, 0, 0], to: [0.1, 0.4, 0.4], fov: [40, 40] },
-  nose: { from: [-0.3, 2.75, -0.7], by: [0, 0, 0], to: [2.4, 0.4, 0.15], fov: [54, 46] },
-  tail: { from: [0.5, 2.75, -0.7], by: [0, 0, 0], to: [-2.3, 0.65, 0.15], fov: [54, 46] },
+  nose: { from: [-0.3, 2.75, -0.7], by: [0, 0, 0], to: [2.4, 0.4, 0.15], fov: [50, 42] },
+  // Straight down the back of the car, so that whoever is at either end of the wing is beside it and nobody's back is before it.
+  tail: { from: [0.55, 2.8, -0.22], by: [0, 0, 0], to: [-2.25, 0.62, 0], fov: [48, 40] },
+  // The same from a step further forward, for a stop in which somebody is at the engine with a wing to do at either end: he is in it as well.
+  both: { from: [0.75, 2.9, 0.05], by: [0, 0, 0], to: [-1.95, 0.6, 0], fov: [50, 44] },
   // Over the shoulder of the car at whoever is at the engine: his face, his hands and what is under them.
   engine: { from: [0.8, 2.35, 1.15], by: [0, 0, 0], to: [-0.98, 0.78, -0.05], fov: [50, 42] },
   // Measured from the middle of the hub it is about, towards that end of the car and outwards from it: over the car at their faces, with what is broken in between.
   corner: { from: [-0.95, 1.6, -1.35], by: [0.1, 0, 0], to: [0.12, 0.13, 0.32], fov: [57, 47] },
+  // A car that stopped short, from over its own nose: at the faces of those who lean on its tail. One that went too far is seen the same way from the other end.
+  push: { from: [1.45, 1.95, -0.2], by: [0, 0, 0], to: [-2.5, 0.55, 0], fov: [52, 52] },
   // Down over the nose, with all four of them at it at once.
   above: { from: [3.35, 2.8, 0.15], by: [-0.25, 0, 0], to: [0.2, 0.3, -0.05], fov: [61, 51] }
 } satisfies Record<string, Shot>;
 /** The same for a phone held upright: along the car and steeply down, so that it runs up the picture with whoever is at it on either side. From above the front wheels would be off both sides of it. */
-export const TALL: Record<Exclude<keyof typeof SHOTS, 'above'>, Shot> = {
+export const TALL: Record<Exclude<keyof typeof SHOTS, 'above' | 'both'>, Shot> = {
   // Under the booms of the gantry, or one of them is across the car and everybody at it.
   wheels: { from: [4.4, 2.95, -0.95], by: [-0.45, 0, 0], to: [0.75, 0.25, 0.02], fov: [72, 69], tall: true },
   nose: { from: [-0.8, 3.9, -0.1], by: [0, 0, 0], to: [2, 0.3, 0.05], fov: [62, 57], tall: true },
   tail: { from: [0.9, 3.9, -0.1], by: [0, 0, 0], to: [-2.35, 0.55, 0.05], fov: [60, 54], tall: true },
   engine: { from: [0.9, 2.7, 0.75], by: [0, 0, 0], to: [-0.95, 0.75, 0.02], fov: [58, 52], tall: true },
+  push: { from: [0.9, 2.9, -0.5], by: [0, 0, 0], to: [-2.5, 0.5, 0.05], fov: [62, 62], tall: true },
   corner: { from: [-0.7, 2.3, -1.15], by: [0, 0, 0], to: [0.1, 0.05, 0.35], fov: [64, 58], tall: true }
 };
-type Take = keyof typeof SHOTS | 'own';
+type Take = Exclude<keyof typeof SHOTS, 'both'> | 'own';
 
 /**
  * A stop for tyres is the one that is seen fifty times: the whole of it first, always the same and always for as long, and then one of these
@@ -83,6 +89,8 @@ export function turned(turn: number, tall: boolean): (typeof TURNS)[number] {
   return tall && it.take === 'above' ? { take: 'corner', w: 3 } : it;
 }
 
+/** How far the driver's head goes round for a look in the mirror, radians. */
+const GLANCE = 0.16;
 /** The most that a wheel going home or a jack moves the driver's head. */
 const NUDGE = 0.004;
 /** Seconds of the wheels before a wing gets a picture of its own, and how long any of them has to be there to be read. */
@@ -96,8 +104,8 @@ const ON = [0.62, 0.3] as const;
 /** Seconds before a corner by itself could go that its nut is tight, and how much of the work on it there has to be left for a picture. */
 const TIGHT = 1.58;
 const SEEN = 0.7;
-/** Seconds after an old wing came off that it has been seen to go: the front one is walked off, the rear one stood on its end. */
-const WENT = { nose: 1.2, tail: 1.4 };
+/** Seconds after an old wing came off that it has been seen to go: the front one is walked off, the rear one stood on its end, and the stub of either put down. */
+const WENT = { nose: 1.2, tail: 1.4, stub: 1.02 };
 /** With no more to go by than what there is to do, it is all taken to be bent and still there. */
 const guess = ({ jobs }: PitStop): Plan => {
   const has = (part: string): boolean => jobs.some(j => j.part === part);
@@ -110,7 +118,10 @@ const guess = ({ jobs }: PitStop): Plan => {
  */
 function story(p: PitStop, tall: boolean, plan: Plan, turn: number): [Take, number][] {
   // To one that is well off its marks the crew have a way to run, and that is seen from outside as soon as they set off.
-  const from = (p.late > 0.6 ? 0.45 : p.late + 0.3) - p.late;
+  const sets = (p.late > 0.6 ? 0.45 : p.late + 0.3) - p.late;
+  // And how it is pushed the rest of the way, where that takes long enough to be looked at.
+  const pushed = shoved(p.off, p.late, p.fine ?? 0, 99) !== 0 && ROLLS - 0.03 - sets >= READ - 0.02;
+  const from = pushed ? ROLLS - 0.03 : sets;
   const last = p.total - p.late - homeOf(p) - READ;
   const lame = cornerOf(plan);
   const corner = lame >= 0;
@@ -118,8 +129,8 @@ function story(p: PitStop, tall: boolean, plan: Plan, turn: number): [Take, numb
   const mended = corner ? seconds(plan).wheels[lame] - TIGHT : 0;
   const worth = (at: number): boolean => mended - at >= SEEN;
   const times = wingTimes(plan);
-  const wings = (['front', 'rear'] as const).flatMap(k => (times[k] ? [{ at: k === 'front' ? 'nose' : 'tail', ...times[k] } as const] : [])).sort((a, b) => a.home - b.home);
-  const out: [Take, number][] = [];
+  const wings = (['front', 'rear'] as const).flatMap(k => (times[k] ? [{ part: k, at: k === 'front' ? 'nose' : 'tail', ...times[k] } as const] : [])).sort((a, b) => a.home - b.home);
+  const out: [Take, number][] = pushed ? [['push', sets]] : [];
   /** The next picture, from then on, unless there is no time left for it; what went before it is long enough. */
   const cut = (take: Take, at: number): void => {
     if (out.at(-1)?.[0] !== take) out.push([take, Math.min(last, Math.max(at, (out.at(-1)?.[1] ?? from - READ) + READ))]);
@@ -134,22 +145,27 @@ function story(p: PitStop, tall: boolean, plan: Plan, turn: number): [Take, numb
       cut('corner', from);
       cut('engine', BOX.out - 0.1);
     } else {
-      cut(tall ? 'engine' : 'wheels', from);
+      cut(tall || pushed ? 'engine' : 'wheels', from);
       cut('engine', 0);
     }
     return out;
   }
   const [a, b] = wings;
+  /** All of them at once is for whoever has nothing wrong with his engine: else somebody is at that, and is what there is to see between two pictures of a wing. */
+  const others = plan.engine ? 'engine' : 'wheels';
   let room = corner;
   let seen = from;
-  if (!b && !tall && !corner && a.off !== null) {
-    // A wing that has to come off, at either end, is in somebody's hands from the first second, and that is what to look at; then all of them, and back to it as the new one comes.
+  if (!b && !corner && (!tall || plan.engine)) {
+    // A wing that has to come off, at either end, is in somebody's hands from the first second, and that is what to look at; then all of them, or whoever is at the engine, and back to it as the new one comes.
     cut(a.at, from);
-    cut('wheels', a.off + WENT[a.at]);
+    const went = a.off + (plan[a.part] === 'gone' ? WENT.stub : WENT[a.at]);
+    if (a.home - SOON - went > READ - 0.4) cut(others, went);
     cut(a.at, a.home - SOON);
+    // One that was gone is on so soon that the engine has the end of it.
+    if (plan.engine && !out.some(q => q[0] === 'engine') && last >= a.home + ON[0]) cut('engine', a.home + ON[0] + 0.1);
   } else if (!b) {
     // Both ends of the car do not fit on a phone held upright: there it is the wing from the first.
-    cut(tall && (!corner || a.off !== null) || a.home - COMES - from < (corner ? 0.6 : 1) * READ ? a.at : 'wheels', from);
+    cut((tall && !plan.engine) || a.home - COMES - from < (corner ? 0.6 : 1) * READ ? a.at : others, from);
     const late = a.home - SOON;
     if (corner && late - from >= 2 * READ && worth(Math.min(2.4, late - READ))) {
       cut('corner', Math.min(2.4, late - READ));
@@ -159,9 +175,11 @@ function story(p: PitStop, tall: boolean, plan: Plan, turn: number): [Take, numb
     cut(a.at, room ? Math.min(late, a.home + ON[1] - READ) : corner ? late : Math.min(WHEELS_DONE, a.home - COMES));
   } else {
     // What comes off is seen to go, one after the other, and then what goes on is seen to come.
-    for (const w of wings.filter(w => w.off !== null).sort((x, y) => x.off! - y.off!)) {
-      cut(w.at, Math.min(seen, w.off! - 0.16));
-      seen = w.off! + WENT[w.at];
+    // The stubs of two that are gone are taken off at once, and one of them is enough.
+    const old = wings.filter(w => plan[w.part] === 'bent').sort((x, y) => x.off - y.off);
+    for (const w of old.length ? old : wings.filter(w => w.part === 'front')) {
+      cut(w.at, Math.min(seen, w.off - 0.16));
+      seen = w.off + WENT[w.at];
     }
     for (const w of wings) {
       // The corner comes in wherever there is a moment to spare between two of them.
@@ -170,7 +188,8 @@ function story(p: PitStop, tall: boolean, plan: Plan, turn: number): [Take, numb
         room = false;
         seen = w.home - 0.65;
       }
-      cut(w.at, Math.min(seen, w.home - 0.65));
+      // From the back of the car whoever is at the engine is in it too, so with that to show it is not left sooner than it has to be.
+      cut(w.at, plan.engine && out.at(-1)?.[0] === 'tail' ? w.home - 0.65 : Math.min(seen, w.home - 0.65));
       seen = w.home + ON[0];
     }
   }
@@ -179,17 +198,23 @@ function story(p: PitStop, tall: boolean, plan: Plan, turn: number): [Take, numb
   if (room && last >= end + ON[1] && worth(Math.min(last, end + ON[0]))) cut('corner', Math.min(last, end + ON[0]));
   return out;
 }
+/** With a wing to do up it is as late as the first arm of the count leaves room for, so that the ratchets and the slap are seen. */
+const DONE_UP = 1.2;
 /** Seconds before the car goes that the picture is the player's own again: with tyres alone as the nose hits the ground, so that the weight of it is seen and the cut falls on the bang. */
-const homeOf = (p: PitStop): number => (p.jobs.length > 1 ? Math.min(HOME, LANDED + 0.03) : LANDED - 0.02);
+const homeOf = (p: PitStop): number => (p.jobs.some(j => j.part === 'frontWing' || j.part === 'rearWing') ? DONE_UP : p.jobs.length > 1 ? Math.min(HOME, LANDED + 0.03) : LANDED - 0.02);
 /** What to show: the player's own view until the crew are at it, their work, and home in good time for the board. */
 export function takeOf(p: PitStop, tall = false, plan = guess(p), turn = 0): Take {
   if (p.left < homeOf(p)) return 'own';
   return story(p, tall, plan, turn).findLast(([, from]) => workClock(p) >= from)?.[0] ?? 'own';
 }
 
-/** Where that is seen from. A corner's is measured from its hub and turned over for the lane's side and for the back. */
-export function shotOf(take: Exclude<Take, 'own'>, tall: boolean, plan: Plan, turn = 0): Shot {
-  const shot: Shot = tall && take !== 'above' ? TALL[take] : SHOTS[take];
+/** Where that is seen from. A corner's is measured from its hub and turned over for the lane's side and for the back; `way` is which way a car is being pushed. */
+export function shotOf(take: Exclude<Take, 'own'>, tall: boolean, plan: Plan, turn = 0, way = 1): Shot {
+  const shot: Shot = tall && take !== 'above' ? TALL[take] : take === 'tail' && plan.engine && plan.front !== 'fine' ? SHOTS.both : SHOTS[take];
+  // By a new rear wing whoever is at the engine is on the garage's side of it, and is seen from the lane's.
+  if (take === 'engine' && tinkers(plan) === VISOR) return { ...shot, from: [shot.from[0], shot.from[1], -shot.from[2]], to: [shot.to[0], shot.to[1], -shot.to[2]] };
+  const ends = ([x, y, z]: P3): P3 => [way * x, y, z];
+  if (take === 'push') return { ...shot, from: ends(shot.from), to: ends(shot.to) };
   if (take !== 'corner') return shot;
   const lame = cornerOf(plan);
   const hub = HUBS[lame < 0 ? turned(turn, tall).w : lame];
@@ -236,6 +261,9 @@ export interface Rig {
 
 /** For as long as the page is open, whatever becomes of the rig, and another one first each time. */
 let shown = Math.floor(Math.random() * TURNS.length);
+
+/** How far down the view from behind looks beyond what it does on a wide screen, on a phone held upright. */
+const DIPS = 0.105;
 
 export function createRig(): Rig {
   let filmed: PitStop | null = null;
@@ -385,6 +413,10 @@ export function createRig(): Rig {
       up.set(fz * sway, 1, -fx * sway);
       camera.up.copy(up);
       camera.lookAt(at);
+      // A phone held upright has more height than it needs, and half of it was sky: the road has the most of it, but for the box, which has framings of its own.
+      if (m.lag && !behind && camera.aspect < 0.75) camera.rotateX(-DIPS * (1 - o));
+      // What is done behind the driver is a glance in the mirror on that side, by as much as a helmet turns between its pads.
+      if (rig.view === 'cockpit' && !behind && p?.phase === 'stop') camera.rotateY(-GLANCE * pitSide(t) * glanceOf(workClock(p), p.total - p.late, planOf(c.health, pitSide(t) < 0)));
       // Held upright a phone sees so little to the sides that the car would run under the pedals.
       lens((to(zoom, OPEN.fov) - 6 * leans * o) * (m.lag && camera.aspect < 0.75 ? 1.28 + 0.2 * wide : 1), m.lag ? 0.5 : 0.1);
     },
@@ -467,7 +499,7 @@ export function createRig(): Rig {
       // Home again without a swing, and still as open as it was left.
       fresh = true;
       open = opening = 1;
-      const shot = shotOf(now, camera.aspect < 0.75, plan, shown);
+      const shot = shotOf(now, camera.aspect < 0.75, plan, shown, c.pit && c.pit.off > 0 ? -1 : 1);
       // A car that is pushed to its marks rolls into a picture that waits for it there.
       const still = c.pit ? shoved(c.pit.off, c.pit.late, c.pit.fine ?? 0, 99) - (c.pit.pushed ?? 0) : 0;
       const put = (v: THREE.Vector3, [ahead, high, over]: P3): THREE.Vector3 =>

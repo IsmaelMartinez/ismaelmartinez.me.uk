@@ -22,6 +22,7 @@ from PIL import Image
 import places
 from body import load
 import heads
+import crew_sleeves
 
 OUT = os.path.join(places.ROOT, 'src/games/grandprix/assets')
 TALL = 1.77
@@ -494,7 +495,9 @@ for o in (far, lump(10, [0], 170), lump(11, [2, 3], 60), lump(12, [4, 5], 72)): 
 bpy.context.view_layer.objects.active = far; bpy.ops.object.join(); pack(far, 'Far')
 head = {'bones': {b: [[round(float(c), 4) for c in q] for q in ends[b]] for b in BONES}, 'neck': [round(float(c), 5) for c in neck], 'eyes': [round(float(c), 4) for c in crown.eyes[0]], 'lips': round(crown.lips, 4), 'middle': [round(float(c), 4) for c in crown.middle],
         'hem': round(float(ends['upper.L'][0][0] + HEM * (ends['upper.L'][1][0] - ends['upper.L'][0][0])), 4), 'wrist': round(float(ends['fore.L'][1][0]), 4), 'tuck': round(float(TUCK), 4), 'fingers': FINGERS, 'tie': [round(float(c), 4) for c in crown.tie],
-        'faces': [{'skin': [round(float(c), 4) for c in tone], 'woman': bool(f.get('woman')), 'gone': f.get('recede', 0), 'tail': bool(f.get('pony'))} for f, tone in zip(heads.FACES, crown.tone)], 'sections': []}; blob = b''
+        'faces': [{'skin': [round(float(c), 4) for c in tone], 'woman': bool(f.get('woman')), 'gone': f.get('recede', 0), 'tail': bool(f.get('pony'))} for f, tone in zip(heads.FACES, crown.tone)], 'sections': [], 'sleeves': 1}; blob = b''
+# Whose arm the cloth of a sleeve is, and the folds under it.
+crew_sleeves.mend(lambda name: data[name], data.__setitem__, head['bones'])
 for k_, v in data.items():
     b = v.tobytes(); b += b'\0' * (-len(b) % 4); head['sections'].append([k_, v.dtype.str[1:], int(v.size), len(blob)]); blob += b
 t = json.dumps(head, separators=(',', ':')).encode(); t += b' ' * (-(len(t) + 4) % 4)

@@ -10,7 +10,7 @@ import { createFleet, type Fleet } from './cars';
 import { loadLand, type Land } from './land';
 import { createCrews, type BoardWords, type Crews } from './crew';
 import { createFx, type Fx } from './fx';
-import { createRear, REAR_ASPECT } from './mirror';
+import { createRear, hanging } from './mirror';
 import { createShine } from './shine';
 import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
@@ -38,9 +38,9 @@ export function forgetting(gl: object, work: () => void): void {
 export type Quality = 'low' | 'medium' | 'high';
 
 const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number; speck: number; sight: number; behind: [number, number]; lite: boolean }> = {
-  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1.35, most: 1.1e6, fx: 0.5, fancy: false, rear: 336, shine: 0.3, speck: 1.2, sight: 0.6, behind: [3, 420], lite: true },
+  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1.35, most: 1.1e6, fx: 0.5, fancy: false, rear: 256, shine: 0.3, speck: 1.2, sight: 0.6, behind: [3, 420], lite: true },
   medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, most: 2.1e6, fx: 1, fancy: true, rear: 512, shine: 0.4, speck: 0.6, sight: 0.8, behind: [2, 900], lite: false },
-  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, most: 3.7e6, fx: 1.3, fancy: true, rear: 768, shine: 0.5, speck: 0.3, sight: 1, behind: [2, 900], lite: false }
+  high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, most: 3.7e6, fx: 1.3, fancy: true, rear: 704, shine: 0.5, speck: 0.3, sight: 1, behind: [2, 900], lite: false }
 };
 
 export interface Stage {
@@ -95,12 +95,12 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
   let assets: Assets | null = null;
   let asking: Promise<Assets> | null = null;
   let crews: Crews | null = null;
-  const staff = (t: Track, entries: Entry[], player: number): void => {
+  const staff = (t: Track, entries: Entry[], player: number, kit = assets!): void => {
     if (crews) {
       scene.remove(crews.group);
       crews.dispose();
     }
-    crews = createCrews(t, stage.fleet!, assets!.figure, entries[player].team, player, words);
+    crews = createCrews(t, stage.fleet!, kit.figure, entries[player].team, player, words);
     scene.add(crews.group);
   };
   let track: Track | null = null;
@@ -192,6 +192,29 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       throw error;
     }
   };
+  const rest = (ms = 0): Promise<void> => new Promise(r => setTimeout(r, ms));
+  /** Settled when the circuit that is being built is up: one that has been overtaken is seen to its end, so that there are never two. */
+  let building: Promise<void> | null = null;
+  /** Takes down the circuit that is up. */
+  const clear = (): void => {
+    const all = (): void => {
+      stage.strike();
+      stage.world?.dispose();
+      stage.fleet?.dispose();
+      stage.fx?.dispose();
+      crews?.dispose();
+      sky?.dispose();
+      scene.clear();
+      scene.environment = null;
+      // What was drawn last is remembered by the lists it was drawn from.
+      renderer.renderLists.dispose();
+    };
+    if (former) forgetting(renderer.getContext(), all);
+    else all();
+    former = false;
+    stage.world = stage.fleet = stage.fx = crews = sky = null;
+    rig.leafy = () => false;
+  };
   const stage: Stage = {
     renderer, rig, world: null, fleet: null, fx: null,
     get lost() {
@@ -212,44 +235,47 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       encore = null;
       fetching = mine;
       busy = true;
-      const gather = async (): Promise<[THREE.Texture, Land]> => {
+      // The circuit there was goes before anything is asked for the next: with both on hand at once a phone's page is thrown out. The pictures in the page's
+      // hands are let go of as well, and twice the page gets a moment, which is when a browser clears up after itself.
+      while (building) await building;
+      if (mine !== loads) return;
+      if (stage.world || sky) {
+        clear();
+        await rest(30);
+        await rest(30);
+        if (mine !== loads) return;
+      }
+      const gather = async (): Promise<[Assets, THREE.Texture, Land]> => {
         for (;;) {
           const kit = (assets ??= await (asking ??= stock().finally(() => void (asking = null))));
           const both = await Promise.all([kit.sky(t.def.sky), loadLand(t.id)]);
           // Taken away meanwhile, the card took what was already on it along.
-          if (kit === assets || mine !== loads) return both;
+          if (kit === assets || mine !== loads) return [kit, ...both];
         }
       };
-      const [map, land] = await gather().finally(() => {
+      // Its own hold on them: a card taken away while the circuit is being built takes `assets` along, and what is half built is built to the end and then again.
+      const [kit, map, land] = await gather().finally(() => {
         if (fetching === mine) fetching = 0;
         if (mine === loads) busy = false;
       });
       if (mine !== loads) return;
       busy = true;
       await freed(async () => {
-        const clear = (): void => {
-          stage.strike();
-          stage.world?.dispose();
-          stage.fleet?.dispose();
-          stage.fx?.dispose();
-          crews?.dispose();
-          crews = null;
-          sky?.dispose();
-          scene.clear();
-        };
-        if (former) forgetting(renderer.getContext(), clear);
-        else clear();
         former = false;
         track = t;
         field = [entries, player];
         sky = createSky(renderer, t.def, map);
-        stage.world = createWorld(t, assets!, land, sky, q, renderer, entries[player]?.team);
+        const making = createWorld(t, kit, land, sky, q, renderer, entries[player]?.team, () => rest());
+        building = making.then(() => {}, () => {}).then(() => void (building = null));
+        stage.world = await making;
+        // Something else was asked for meanwhile: whoever did takes this one down first.
+        if (mine !== loads) return;
         // Nothing in it ever moves.
         const still = stage.world.scene;
         still.updateMatrixWorld(true);
         still.updateMatrixWorld = () => {};
         rig.leafy = stage.world.leafy;
-        stage.fleet = createFleet(t, assets!, stage.world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
+        stage.fleet = createFleet(t, kit, stage.world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
         stage.fx = createFx(t, sky, q.fx);
         scene.environment = sky.env;
         scene.environmentIntensity = sky.mood.ambient;
@@ -270,7 +296,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         light.shadow.radius = q.shadow < 2048 ? 1 : 2;
         light.shadow.map = shadowTarget(renderer, light);
         scene.add(sky.dome, stage.world.scene, stage.fleet.group, stage.fx.group, light, light.target);
-        staff(t, entries, player);
+        staff(t, entries, player, kit);
         post.sky(sky, Boolean(t.def.wet));
         post.cut();
         rig.forget();
@@ -359,9 +385,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
           if (level !== null) shine.water(scene, rig.camera, level, stage.world.surfaces, roots, [stage.fx.group]);
         }
       }
-      const half = width > height ? 0.15 : 0.29;
-      const tall = (half * width) / REAR_ASPECT / height;
-      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, seated: rig.seated(me), wiped: me.pit?.phase === 'stop' && me.pit.jobs.length === 1 ? wipedAt(workClock(me.pit)) * pitSide(track!) : 0, glass: hung ? glass.set(0.5, 1 - tall - (width > height ? 14 : 192) / height, half, tall) : null });
+      const { half, tall, top } = hanging(width, height);
+      post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, seated: rig.seated(me), wiped: me.pit?.phase === 'stop' && me.pit.jobs.length === 1 ? wipedAt(workClock(me.pit)) * pitSide(track!) : 0, glass: hung ? glass.set(0.5, 1 - tall - top / height, half, tall) : null });
       if (pace.frame(dt)) post.share(RUNGS[pace.rung].scale);
     },
     podium(field, who, top, title) {

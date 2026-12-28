@@ -152,7 +152,7 @@ export class Chunks {
     const k = Math.floor(wrap(i, this.t.n) / this.long);
     return (this.soups[k] ??= new Soup());
   }
-  meshes(material: THREE.Material, into: THREE.Object3D, cast = false, receive = true): THREE.Mesh[] {
+  meshes(material: THREE.Material, into: THREE.Object3D, cast = false, receive = true, send?: (g: THREE.BufferGeometry) => void): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
     for (const s of this.soups) {
       if (!s || s.empty) continue;
@@ -161,6 +161,7 @@ export class Chunks {
       m.receiveShadow = receive;
       m.matrixAutoUpdate = false;
       into.add(m);
+      send?.(m.geometry);
       out.push(m);
     }
     return out;
@@ -191,7 +192,10 @@ export function joined(shapes: THREE.BufferGeometry[]): THREE.BufferGeometry {
     }
     out.setAttribute(name, new THREE.BufferAttribute(all, parts[0].itemSize));
   }
-  out.setIndex([...near, ...far]);
+  const index = new (base > 65535 ? Uint32Array : Uint16Array)(near.length + far.length);
+  index.set(near);
+  index.set(far, near.length);
+  out.setIndex(new THREE.BufferAttribute(index, 1));
   out.userData.far = [near.length, far.length];
   out.setDrawRange(0, near.length);
   return out;

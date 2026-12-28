@@ -556,7 +556,10 @@ export function initPrimeTimeGame(): void {
   // engine's `listenUntilSwap` (typed on window events) does not cover, so it
   // retires itself the same way by hand.
   const onVisibility = () => {
-    if (document.hidden) setPaused(true);
+    if (!document.hidden) return;
+    setPaused(true);
+    // A key that comes up while the tab is away is never heard of.
+    sticks.release();
   };
   document.addEventListener('visibilitychange', onVisibility);
   document.addEventListener('astro:before-swap', () => document.removeEventListener('visibilitychange', onVisibility), {

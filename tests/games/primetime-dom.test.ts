@@ -370,6 +370,16 @@ describe('PRIME TIME through the page', () => {
     x = run().player.x;
     advance(0.5);
     expect(run().player.x).toBe(x);
+
+    // Nor does it wait for the window when only the tab goes away.
+    pressKey(document.body, 'd');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockRestore();
+    pressKey(document.body, 'p');
+    x = run().player.x;
+    advance(0.5);
+    expect(run().player.x).toBe(x);
   });
 
   it('takes thumbs anywhere in the play area, and a tap there goes on after a pause without steering', () => {

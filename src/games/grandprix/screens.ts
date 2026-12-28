@@ -192,7 +192,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   const said = h('p', { class: 'gp-note', 'aria-live': 'polite' });
   // Nobody can say they were not told once they have gone out to race.
   const out = (go: Go): Go => () => {
-    if (set.seasonToll !== 'none' && !set.knowsStops) {
+    if (set.toll !== 'none' && !set.knowsStops) {
       set.knowsStops = true;
       a.change();
     }
@@ -200,7 +200,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   };
   const drill = a.drill && button(T.drillFirst, a.drill);
   const tell = (): void => {
-    const list = stopNews(T, set, planOf(T, set.seasonToll, set.laps));
+    const list = stopNews(T, set, planOf(T, set.toll, set.laps));
     news.replaceChildren(...list);
     news.hidden = !list.length;
     if (drill) drill.hidden = !list.length;
@@ -217,7 +217,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
       h('div', { class: 'gp-col' }, c.rival ? null : table_, raceOptions(T, set, () => {
         a.change();
         tell();
-      }, 'seasonToll', wet), said, news, past.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(past)) : null)),
+      }, wet), said, news, past.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(past)) : null)),
     foot(button(T.back, a.back, 'back'), [drill, button(T.qualify, out(a.qualify))], button(fill(T.raceFrom, { n: a.from ?? startOf(c) }), out(a.race), 'main'))));
 }
 /** The table round the player, with where that leaves them over it. A press opens the whole of it. */
@@ -484,9 +484,9 @@ const tolls = (T: Strings): Of<Settings['toll']> => [['none', T.off], ['tyres', 
 
 /**
  * The choices that change a race the most, offered where the race is chosen: buttons that step through their values, and are at once
- * what there is to know of them. The season keeps its own answer about its tyres, and knows its weather: `wet`.
+ * what there is to know of them. What is chosen counts for a season and a single race alike. A season knows its weather: `wet`.
  */
-export function raceOptions(T: Strings, s: Settings, change: () => void, toll: 'toll' | 'seasonToll' = 'toll', wet?: () => boolean): HTMLElement {
+export function raceOptions(T: Strings, s: Settings, change: () => void, wet?: () => boolean): HTMLElement {
   const all: (() => void)[] = [];
   const row = <K extends keyof Settings>(label: string, key: K, of: Of<Settings[K]>, said: (now: string) => [string, string] = now => [label, now]): HTMLElement => {
     const [name, value] = [h('span'), h('small')];
@@ -502,8 +502,8 @@ export function raceOptions(T: Strings, s: Settings, change: () => void, toll: '
   };
   const el = h('div', { class: 'gp-extras' }, row(T.difficulty, 'difficulty', levels(T)), row(T.raceLaps, 'laps', laps(T)),
     row(T.weather, 'weather', [['auto', () => (wet ? `${T.weatherAuto}: ${(wet() ? T.wet : T.dry).toLowerCase()}` : T.weatherAuto)], ['dry', T.weatherDry], ['wet', T.weatherWet]]),
-    row(T.tyreWear, toll, tolls(T), now => {
-      const plan = planOf(T, s[toll], s.laps).toLowerCase();
+    row(T.tyreWear, 'toll', tolls(T), now => {
+      const plan = planOf(T, s.toll, s.laps).toLowerCase();
       return plan ? [`${T.tyreWear}: ${now.toLowerCase()}`, `${T.pitPlan}: ${plan}`] : [T.tyreWear, now];
     }));
   all.forEach(f => f());
@@ -536,7 +536,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go, r
   const group = (name: string, note: string, ...kids: HTMLElement[]): HTMLElement => h('section', { class: 'gp-group' }, h('h3', {}, name, note ? h('small', {}, note) : null), kids);
   const now = resume ? T.atOnce : '';
   const race = group(T.race, resume ? T.fromNext : '', pick(T.difficulty, 'difficulty', levels(T) as [Difficulty, string][]), pick(T.laps, 'laps', [[3, '3'], [5, '5'], [10, '10']]),
-    pick(T.weather, 'weather', [['auto', T.weatherAuto], ['dry', T.weatherDry], ['wet', T.weatherWet]]), pick(T.tollSingle, 'toll', tolls(T) as [Settings['toll'], string][]));
+    pick(T.weather, 'weather', [['auto', T.weatherAuto], ['dry', T.weatherDry], ['wet', T.weatherWet]]), pick(T.tyreWear, 'toll', tolls(T) as [Settings['toll'], string][]));
   const help = group(T.groupHelp, now, flag(T.line, 'line'), flag(T.autoBrake, 'autoBrake'), flag(T.steady, 'steady'), flag(T.autoGas, 'autoGas'), flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
   const look = group(T.groupLook, now, pick(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]), pick(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]),
     flag(T.rear, 'rear'), flag(T.shine, 'shine'));

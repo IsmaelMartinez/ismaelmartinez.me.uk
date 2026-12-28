@@ -42,7 +42,7 @@ keep running for cabinets the public build leaves out.
 | ~~Wave 3~~ | ~~Critter Rescue, Line Hold~~ | ~~8~~ |
 | ~~Super Paddock~~ | ~~the Grand Prix game, until then its owner's alone~~ | ~~10~~ |
 
-The series has three parts, published weekly by flipping `draft: false` in all
+The series has three written parts, published weekly by flipping `draft: false` in all
 three locales and setting `publishedDate` to the publish date (the home page and
 the terminal sort by it). A fortnight between waves gives the global board time
 to fill. A player who has finished the newest released cabinet sees the new

@@ -61,6 +61,8 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
   let onBack = () => {};
   /** Goes up whenever the player moves on, so that a slow start cannot come back over it. */
   let turn = 0;
+  /** The page has been left, which is not to leave the match. */
+  let away = false;
 
   function show(name: string, action = '', act = () => {}): void {
     shown = name;
@@ -124,7 +126,8 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
         if (mine === turn) heard();
       });
       if (mine !== turn) {
-        opened.leave();
+        if (away) opened.close();
+        else opened.leave();
         return;
       }
       duel = opened;
@@ -239,6 +242,7 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
   listenUntilSwap(window, 'hashchange', () => void arrive());
   const onSwap = () => {
     turn++;
+    away = true;
     duel?.close();
     document.removeEventListener('astro:before-swap', onSwap);
   };

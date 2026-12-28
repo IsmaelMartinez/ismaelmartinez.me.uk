@@ -639,6 +639,15 @@ describe('taps and presses that must not surprise', () => {
     expect(skillBar().classList.contains('is-asking')).toBe(false);
   });
 
+  it('does not take a held Enter for the second press', () => {
+    startLevel(0);
+    const held = (repeat: boolean) =>
+      nukeBtn().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
+    // False is a key whose click the page has called off.
+    expect(held(false)).toBe(true);
+    expect(held(true)).toBe(false);
+  });
+
   it('asks before a nuke, and forgets the question if it is not answered', () => {
     startLevel(0);
     step(4);

@@ -161,6 +161,9 @@ const PAGE = `<div id="hotfix-root" data-t-jobs='${JSON.stringify(JOBS_TEXT)}' d
 describe('HOTFIX on its page', () => {
   const frames = createFrameDriver();
   let restore: () => void;
+  const scale = vi.fn();
+  /** Tells the game that its picture has changed size. */
+  let resized: () => void;
   const run = () => (window as unknown as { hotfixDev: { getRun(): RunState } }).hotfixDev.getRun();
   const text = (id: string) => document.getElementById(id)!.textContent;
   const touch = (type: string, x: number, y: number, on: Element = document.querySelector('.game-area')!) =>
@@ -170,9 +173,22 @@ describe('HOTFIX on its page', () => {
     installLocalStorage();
     installJsdomShims();
     restore = installCanvasContext();
+    // One context for all, so that what is drawn can be looked at.
+    const ctx = Object.assign(stubContext(), { scale });
+    HTMLCanvasElement.prototype.getContext = (() => ctx) as unknown as HTMLCanvasElement['getContext'];
+    scale.mockClear();
     frames.install();
     window.location.hash = '#dev';
     HTMLElement.prototype.setPointerCapture = () => {};
+    const watchers: (() => void)[] = [];
+    resized = () => watchers.forEach(seen => seen());
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(seen: () => void) {
+        watchers.push(seen);
+      }
+      observe() {}
+      disconnect() {}
+    });
     // Every job answers with the same words here; which job rings is the seed's.
     const jobs = new Proxy({}, { get: () => ({ title: 'JOB', brief: 'the brief' }) });
     const parse = JSON.parse;
@@ -267,6 +283,17 @@ describe('HOTFIX on its page', () => {
     touch('pointermove', 360, 700);
     frames.step(2);
     expect(run().player.x).toBeGreaterThan(x);
+  });
+
+  it('sizes its words to the picture again when that alone changes, as when a card goes', () => {
+    answer();
+    const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+    Object.defineProperty(canvas, 'clientWidth', { value: 350, configurable: true });
+    frames.step();
+    expect(scale).not.toHaveBeenCalledWith(1.6, 1.6);
+    resized();
+    frames.step();
+    expect(scale).toHaveBeenCalledWith(1.6, 1.6);
   });
 
   it('starts the next shift on Enter without also getting into a car', () => {

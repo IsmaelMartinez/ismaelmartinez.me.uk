@@ -963,6 +963,10 @@ export function initLemmingsGame(): void {
   });
 
   nukeBtn.addEventListener('click', pressNuke);
+  // A browser clicks a button again and again while Enter is held on it, which would answer the question by itself.
+  nukeBtn.addEventListener('keydown', e => {
+    if (e.repeat && e.key === 'Enter') e.preventDefault();
+  });
   loadShared().then(
     pictures => {
       shared = pictures;

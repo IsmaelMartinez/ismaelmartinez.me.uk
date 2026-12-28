@@ -129,9 +129,13 @@ export function initHotfixGame(): void {
   // --- Canvas ------------------------------------------------------------------
   const city = createCityLayer();
   const hidpi = setupHiDpiCanvas(canvas, ctx, VIEW_W, VIEW_H, { onApply: city.reset });
-  // Measured when the window changes and not every frame, which would cost a layout.
-  let words = textScale(canvas.clientWidth);
-  listenUntilSwap(window, 'resize', () => (words = textScale(canvas.clientWidth)));
+  // Measured when the picture changes size and not every frame, which would cost
+  // a layout. That is not only with the window: a low one narrows it as the card goes.
+  let words = 1;
+  const fitWords = () => (words = textScale(canvas.clientWidth));
+  fitWords();
+  if (typeof ResizeObserver === 'function') new ResizeObserver(fitWords).observe(canvas);
+  else listenUntilSwap(window, 'resize', fitWords);
 
   // --- State --------------------------------------------------------------------
   let phase: Phase = 'idle';

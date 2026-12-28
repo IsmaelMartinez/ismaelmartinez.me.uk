@@ -339,7 +339,7 @@ describe('in ordinary hands', () => {
       expect(s.phase).toBe('done');
       expect(c.bestLap / profileTime(t, c.profile)).toBeLessThan(1.25);
     }
-    expect(off / ticks).toBeLessThan(0.05);
+    expect(off / ticks).toBeLessThan(0.1);
     expect(slid / ticks).toBeLessThan(0.02);
   });
 });

@@ -41,6 +41,7 @@ import {
   VARIANTS,
   type Season
 } from './sprites';
+import { SERVICE_RADIUS, type ServiceType } from './simulation';
 import { CITY_H, CITY_W, cityIdx, isRoad, isZone, type CityTile, type CityTileType, type ZoneType } from './tiles';
 import type { Car } from './traffic';
 import type { Tornado } from './disasters';
@@ -91,12 +92,15 @@ const GRASS: [string, string][] = [
   ['#dcd067', '#d0c95f'],
   ['#f1f7fb', '#e8f1f7']
 ];
+/** What stands beside the map in full screen, a season each: the country's own average, not the town's lawn. */
+export const COUNTRY_GROUND = ['#63a34a', '#63a34a', '#b59a4e', '#c3d3e4'];
 const TUFT = ['#6fb84c', '#5fa844', '#c08a35', '#cddde8'];
 const PLOT: Record<ZoneType, { base: string; edge: string }> = {
   res: { base: '#d3f2b4', edge: '#1f9a4d' },
   com: { base: '#c4e2fb', edge: '#1f74d1' },
   ind: { base: '#fdeca6', edge: '#d08a00' }
 };
+const REACH: Record<ServiceType, string> = { power: '#ffd21f', school: '#4aa8ff', firehouse: '#ff6a3d', police: '#6f7dff' };
 const SAND = '#f4e2ab';
 const PEOPLE = ['#e5483f', '#2f6fd0', '#f0952b', '#7d5bc4', '#2f9e6a', '#e0588f', '#ffffff'];
 
@@ -1534,10 +1538,50 @@ export function createCityScene() {
 
   // --- One frame ---
 
+  /**
+   * How far a service would reach from here, under the cursor's own marks: a
+   * flat square in the service's colour, over what the ones already standing
+   * cover between them.
+   */
+  function drawReach(ctx: CanvasRenderingContext2D, v: { x: number; y: number }, tool: ServiceType) {
+    const r = SERVICE_RADIUS[tool];
+    const square = (x: number, y: number) =>
+      [[x - r, y - r], [x + r + 1, y - r], [x + r + 1, y + r + 1], [x - r, y + r + 1]].forEach(([cx, cy], k) => {
+        const p = P(Math.min(dims.w, Math.max(0, cx)), Math.min(dims.h, Math.max(0, cy)));
+        if (k) ctx.lineTo(p.x, p.y);
+        else ctx.moveTo(p.x, p.y);
+      });
+    // One path for them all, so that where two overlap is no lighter.
+    ctx.beginPath();
+    frame!.tiles.forEach((tile, i) => {
+      if (tile.type !== tool) return;
+      const at = rotateTile(i % CITY_W, Math.floor(i / CITY_W), CITY_W, CITY_H, frame!.rotation);
+      square(at.x, at.y);
+      ctx.closePath();
+    });
+    ctx.fillStyle = season === 3 ? 'rgba(40, 70, 110, 0.2)' : 'rgba(255, 255, 255, 0.3)';
+    ctx.fill();
+    ctx.beginPath();
+    square(v.x, v.y);
+    ctx.closePath();
+    ctx.globalAlpha = 0.26;
+    ctx.fillStyle = REACH[tool];
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(20, 34, 58, 0.6)';
+    ctx.lineWidth = 3.4;
+    ctx.stroke();
+    ctx.strokeStyle = REACH[tool];
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  }
+
   /** Marks the tile under the cursor, with a ghost of what would go there. */
   function drawCursor(ctx: CanvasRenderingContext2D, i: number, valid: boolean, tool: string) {
     if (!frame) return;
     const v = rotateTile(i % CITY_W, Math.floor(i / CITY_W), CITY_W, CITY_H, frame.rotation);
+    if (tool in SERVICE_RADIUS) drawReach(ctx, v, tool as ServiceType);
     // What a builder places by: pegs where open plots meet, and only round the hand that is placing.
     ctx.fillStyle = season === 3 ? '#4d7ea8' : '#ffffff';
     for (let y = v.y - 3; y <= v.y + 4; y++) {

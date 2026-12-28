@@ -81,6 +81,7 @@ const tools = TOWER_KINDS.map(kind => {
         <div class="game-header">
           <h1><span class="td-emoji">🏰</span> {t('fun.towerdefense.title')}</h1>
           <SoundToggles lang={lang} />
+          <button type="button" id="pause-btn" class="btn sound-btn" aria-pressed="false" aria-label={t('fun.arcade.pause')} title={t('fun.arcade.pause')}>⏸</button>
           <div class="scores">
             <div class="score-item">
               <span class="score-label">{t('fun.towerdefense.funds')}</span>
@@ -113,6 +114,9 @@ const tools = TOWER_KINDS.map(kind => {
           <div class="canvas-scroll" id="canvas-scroll">
             <canvas id="game-canvas"></canvas>
           </div>
+          <!-- On a phone the keep is off the right of the picture: this says that
+               the field goes on, and goes red when somebody has reached it. -->
+          <div id="pan-hint" class="pan-hint" aria-hidden="true"></div>
           <ToastArea />
 
           <div id="start-overlay" class="game-overlay">
@@ -213,7 +217,9 @@ const tools = TOWER_KINDS.map(kind => {
               ))
             }
           </div>
-          <div class="action-bar">
+          <!-- In sight while playing down to here, and not to the way out under it:
+               on a phone that would push the pause button under the site's bar. -->
+          <div class="action-bar" data-keep-in-view>
             <span id="tower-info" class="tower-info" hidden></span>
             <button
               id="upgrade-btn"
@@ -222,6 +228,15 @@ const tools = TOWER_KINDS.map(kind => {
               hidden
             ></button>
             <button id="wave-btn" class="btn wave-btn" disabled>▶</button>
+            <button
+              type="button"
+              id="fast-btn"
+              class="btn fast-btn"
+              aria-pressed="false"
+              aria-label={t('fun.towerdefense.fast')}
+              title={t('fun.towerdefense.fast')}
+              disabled
+            >×2</button>
           </div>
           <!-- Deliberately its own group, not a third button in the action bar:
                the hand reaching for the wave launcher should not be able to
@@ -307,10 +322,84 @@ const tools = TOWER_KINDS.map(kind => {
     cursor: crosshair;
   }
 
+  /* The field gives way to the window's height, so that the towers and the wave
+     button under it are in sight while it is played. */
+  @media (min-width: 601px) and (min-height: 501px) {
+    .game-container:not(.is-full) .game-area {
+      max-width: clamp(640px, calc((100svh - 250px) * 760 / 466), 100%);
+      margin-inline: auto;
+    }
+  }
+
   @media (max-width: 600px) {
     #game-canvas {
-      min-width: 600px;
+      min-width: 560px;
     }
+  }
+
+  .pan-hint {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 1;
+    /* Not display: coming back from that would play the red of an old leak again. */
+    visibility: hidden;
+    width: 2.75rem;
+    background: linear-gradient(to right, rgba(8, 12, 24, 0), rgba(8, 12, 24, 0.75));
+    pointer-events: none;
+  }
+
+  .pan-hint.is-on {
+    visibility: visible;
+  }
+
+  .pan-hint:not(.is-known)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: 1rem;
+    width: 0.8rem;
+    height: 0.8rem;
+    border: solid #fde68a;
+    border-width: 3px 3px 0 0;
+    transform: translateY(-50%) rotate(45deg);
+  }
+
+  .pan-hint.is-hit {
+    animation: panHit 0.9s ease-out;
+  }
+
+  @keyframes panHit {
+    0%, 40% { background-color: rgba(239, 68, 68, 0.75); }
+    100% { background-color: rgba(239, 68, 68, 0); }
+  }
+
+  /* A readout that has just been spent or found wanting. */
+  .score-value.is-hit {
+    animation: scoreHit 0.6s ease-out;
+  }
+
+  @keyframes scoreHit {
+    0% { color: #fff; background: #dc2626; transform: scale(1.35); }
+    60% { color: #fff; background: #dc2626; transform: scale(1); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .score-value.is-hit {
+      animation-name: scoreHitStill;
+    }
+
+    .td-emoji {
+      animation: none;
+    }
+  }
+
+  @keyframes scoreHitStill {
+    0%, 60% { color: #fff; background: #dc2626; }
+  }
+
+  .score-value {
+    display: inline-block;
+    border-radius: 0.3rem;
   }
 
   .game-overlay {
@@ -364,12 +453,13 @@ const tools = TOWER_KINDS.map(kind => {
     justify-content: space-between;
     align-items: stretch;
     gap: var(--space-md);
-    margin-top: var(--space-lg);
+    margin-top: var(--space-md);
     flex-wrap: wrap;
   }
 
   .tool-bar {
     display: flex;
+    flex: none;
     gap: var(--space-xs);
     flex-wrap: wrap;
   }
@@ -391,8 +481,20 @@ const tools = TOWER_KINDS.map(kind => {
     font-size: 0.7rem;
   }
 
-  .tower-tool:hover:not(:disabled) {
-    border-color: #f59e0b;
+  /* Only where there is a pointer to hover: a phone leaves it on after a tap. */
+  @media (hover: hover) {
+    .tower-tool:hover:not(:disabled) {
+      border-color: #f59e0b;
+    }
+
+    .upgrade-btn:not(:disabled):hover {
+      border-color: #7dd3fc;
+    }
+
+    .stand-down-btn:hover:not(:disabled) {
+      border-color: #7dd3fc;
+      background: rgba(125, 211, 252, 0.14);
+    }
   }
 
   .tower-tool.active {
@@ -403,6 +505,15 @@ const tools = TOWER_KINDS.map(kind => {
   .tower-tool:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+
+  /* In hand but not yet paid for: it can be chosen, and its price is in red. */
+  .tower-tool.too-dear > :not(.tool-cost) {
+    opacity: 0.7;
+  }
+
+  .tower-tool.too-dear .tool-cost {
+    color: color-mix(in srgb, #ef4444 74%, var(--color-text));
   }
 
   .tool-swatch {
@@ -451,18 +562,27 @@ const tools = TOWER_KINDS.map(kind => {
     font-size: 0.72rem;
   }
 
+  /* What a tower does stands over the buttons, so that choosing one makes the
+     strip no taller and moves nothing along it. */
   .action-bar {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
+    align-content: end;
+    justify-content: center;
+    gap: var(--space-xs) var(--space-sm);
     flex-wrap: wrap;
+    flex: 1 1 19rem;
   }
 
   .tower-info {
-    font-size: 0.8rem;
+    flex: 1 0 100%;
+    min-height: 1.3em;
+    line-height: 1.3;
+    font-size: 0.75rem;
     font-weight: 700;
+    text-align: center;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     color: color-mix(in srgb, #0284c7 66%, var(--color-text));
   }
 
@@ -472,7 +592,13 @@ const tools = TOWER_KINDS.map(kind => {
     display: none;
   }
 
+  .tower-info[hidden] {
+    display: block;
+    visibility: hidden;
+  }
+
   .upgrade-btn,
+  .fast-btn,
   .wave-btn {
     min-height: 44px;
     padding: var(--space-sm) var(--space-md);
@@ -488,12 +614,20 @@ const tools = TOWER_KINDS.map(kind => {
     transition: all 0.15s ease;
   }
 
-  .upgrade-btn:not(:disabled):hover {
-    border-color: #7dd3fc;
-  }
-
   .wave-btn {
     min-width: 150px;
+    white-space: nowrap;
+  }
+
+  .fast-btn {
+    min-width: 44px;
+    text-transform: none;
+    justify-content: center;
+  }
+
+  .fast-btn[aria-pressed='true'] {
+    border-color: #f59e0b;
+    background: rgba(245, 158, 11, 0.2);
   }
 
   .wave-btn:not(:disabled) {
@@ -502,6 +636,7 @@ const tools = TOWER_KINDS.map(kind => {
   }
 
   .upgrade-btn:disabled,
+  .fast-btn:disabled,
   .wave-btn:disabled {
     cursor: not-allowed;
     opacity: 0.75;
@@ -509,7 +644,7 @@ const tools = TOWER_KINDS.map(kind => {
 
   .run-controls {
     display: flex;
-    align-items: center;
+    align-items: end;
   }
 
   /* Labelled rather than iconic: ending a run has to be findable, not a
@@ -528,25 +663,52 @@ const tools = TOWER_KINDS.map(kind => {
     transition: all 0.15s ease;
   }
 
-  .stand-down-btn:hover:not(:disabled) {
-    border-color: #7dd3fc;
-    background: rgba(125, 211, 252, 0.14);
-  }
-
   .stand-down-btn:disabled {
     opacity: 0.4;
     cursor: default;
   }
 
+  /* On a phone everything that is played has to stand on one screen: the name
+     and the four buttons on a line, the six readouts on another. */
   @media (max-width: 600px) {
+    .game-header {
+      gap: var(--space-xs) var(--space-sm);
+    }
+
+    .game-header h1 {
+      font-size: 1.2rem;
+      white-space: nowrap;
+    }
+
     .scores {
-      justify-content: center;
-      gap: var(--space-md);
+      flex: 1 0 100%;
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      gap: var(--space-xs);
+    }
+
+    .score-label {
+      font-size: 0.6rem;
+      letter-spacing: 0;
+    }
+
+    .score-value {
+      font-size: 1.1rem;
+    }
+
+    .score-value.seed {
+      font-size: 0.85rem;
     }
 
     .controls {
-      flex-direction: column;
+      flex-flow: column nowrap;
       align-items: stretch;
+      gap: 0.4rem;
+      margin-top: var(--space-sm);
+    }
+
+    .action-bar {
+      flex: none;
     }
 
     .tool-bar,
@@ -564,8 +726,36 @@ const tools = TOWER_KINDS.map(kind => {
     }
 
     .tool-bar > button {
+      flex-flow: row wrap;
+      align-content: center;
+      gap: 1px 0.25rem;
       min-width: 0;
+      min-height: 44px;
       padding-inline: 2px;
+    }
+
+    .tool-stats {
+      flex-basis: 100%;
+    }
+
+    /* The mark, the name and the price are one line, the figures the next. */
+    .tool-swatch {
+      width: 9px;
+      height: 9px;
+    }
+
+    .tool-name {
+      letter-spacing: 0;
+    }
+
+    /* The question is short enough for the field as it stands, so asking it
+       moves nothing on the page. */
+    .game-area:has(#stand-down-overlay:not([style*='none'])) {
+      min-height: 0;
+    }
+
+    #stand-down-overlay .play-icon {
+      display: none;
     }
 
     .tool-stats {
@@ -573,6 +763,15 @@ const tools = TOWER_KINDS.map(kind => {
       justify-content: center;
       column-gap: 0.35rem;
       row-gap: 0;
+    }
+  }
+
+  /* A phone on its side, on the page: the whole field over the bar at the top,
+     but a card keeps the room it needs. */
+  @media (min-width: 601px) and (orientation: landscape) and (max-height: 500px) {
+    .game-container:not(.is-full) .game-area:not(:has(.game-overlay:not([style*='none']))) {
+      max-width: clamp(400px, calc((100svh - 90px) * 760 / 466), 100%);
+      margin-inline: auto;
     }
   }
 </style>

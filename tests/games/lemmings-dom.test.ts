@@ -104,7 +104,8 @@ const GAME_HTML = `
        data-t-failed-desc="Only {n} of {m} made it. Try again!"
        data-t-victory-desc="You cleared every level!"
        data-t-level="Level"
-       data-t-locked="Locked">
+       data-t-locked="Locked"
+       data-t-nuke-sure="Sure?">
     <button id="music-btn"></button>
     <button id="sfx-btn"></button>
     <span id="level-num">1</span>
@@ -149,7 +150,7 @@ const GAME_HTML = `
       ).join('')}
     </div>
     <input type="range" id="spawn-slider" min="1" max="10" value="1" />
-    <button id="nuke-btn"></button>
+    <button id="nuke-btn" aria-label="Nuke: end this level now">💥 Nuke</button>
   </div>`;
 
 /**
@@ -406,13 +407,14 @@ describe('game loop — no level is ever unescapable', () => {
     winAndPenLevel13();
     const stockLeft = () => SKILLS.reduce((n, s) => n + skillCount(s), 0);
     // Pen the right-hand stream too, then spend the rest on whoever is pacing
-    // either pocket. Selection auto-advances as each skill runs out, so the
-    // taps go on to the umbrellas and then the blasts by themselves; the taps
-    // alternate between the two pens because a tap picks the nearest critter
+    // either pocket. A skill that runs out leaves the hand empty, so the next
+    // stocked one is picked off the bar, the umbrellas and then the blasts; the
+    // taps alternate between the two pens because a tap picks the nearest critter
     // and the same one cannot take the same skill twice.
     let spent = 0;
     while (stockLeft() > 0 && spent < 6000) {
       const frame = spent / TICKS_PER_FRAME;
+      if (!document.querySelector('.skill-btn.active')) selectSkill(SKILLS.find(s => skillCount(s) > 0)!);
       tap(skillCount('blocker') > 0 ? 220 : frame % 2 ? 60 : 270, 154);
       step();
       spent += TICKS_PER_FRAME;
@@ -602,6 +604,89 @@ describe('ending a run from a mid-run clear (#261)', () => {
     await flush();
     expect(submitGlobal).not.toHaveBeenCalled();
     expect(num('level-num')).toBe(2);
+  });
+});
+
+describe('taps and presses that must not surprise', () => {
+  const nukeBtn = () => document.getElementById('nuke-btn') as HTMLButtonElement;
+  const skillBar = () => document.querySelector('.skill-bar')!;
+  /** Taps along the ground until the skill has been spent down to `left`. */
+  function spendDownTo(skill: string, left: number): void {
+    selectSkill(skill);
+    for (let i = 0; i < 400 && skillCount(skill) > left; i++) {
+      tap(40 + ((i * 7) % 240), 154);
+      step();
+    }
+    expect(skillCount(skill)).toBe(left);
+  }
+
+  it('leaves the hand empty when the last of a skill is used, and points at the bar', () => {
+    startLevel(0);
+    step(20);
+    expect(skillCount('digger')).toBe(1);
+    const others = () => SKILLS.filter(s => s !== 'digger').map(skillCount);
+    const before = others();
+    spendDownTo('digger', 0);
+    expect(document.querySelectorAll('.skill-btn.active')).toHaveLength(0);
+    expect(skillBar().classList.contains('is-asking')).toBe(false);
+
+    // The taps that follow, all along the crowd's path, spend nothing.
+    for (let x = 20; x < 300; x += 8) tap(x, 154);
+    expect(others()).toEqual(before);
+    expect(skillBar().classList.contains('is-asking')).toBe(true);
+    // Answered, it stops pointing.
+    selectSkill('blocker');
+    expect(skillBar().classList.contains('is-asking')).toBe(false);
+  });
+
+  it('asks before a nuke, and forgets the question if it is not answered', () => {
+    startLevel(0);
+    step(4);
+    pressNuke();
+    expect(nukeBtn().textContent).toContain('Sure?');
+    expect(nukeBtn().getAttribute('aria-label')).toBe('Sure? Nuke: end this level now');
+    // Two and a half seconds later it is an ordinary button again.
+    step(150 / TICKS_PER_FRAME);
+    expect(resultShown()).toBe(false);
+    expect(nukeBtn().textContent).toBe('💥 Nuke');
+    expect(nukeBtn().getAttribute('aria-label')).toBe('Nuke: end this level now');
+
+    pressNuke();
+    step(3);
+    expect(resultShown()).toBe(false);
+    pressNuke();
+    expect(nukeBtn().textContent).toBe('💥 Nuke');
+    expect(runUntilResult(300)).not.toBeNull();
+    expect(document.getElementById('result-title')!.textContent).toBe('Not Enough Rescued');
+  });
+
+  it('gives the header the same score as the result card, bonuses and all', () => {
+    startLevel(0);
+    expect(runUntilResult(6000)).not.toBeNull();
+    expect(document.getElementById('bonus-perfect-row')!.hidden).toBe(false);
+    expect(num('run-score')).toBe(num('result-score-val'));
+  });
+
+  it('answers a skill the critter will not take with a sound, and a miss with none', () => {
+    startLevel(0);
+    step(20);
+    const { playSfx } = madeAudio[madeAudio.length - 1].audio;
+    playSfx.mockClear();
+    tap(160, 20);
+    expect(playSfx).not.toHaveBeenCalled();
+
+    selectSkill('blocker');
+    const at = { x: 0 };
+    for (let x = 20; x < 300 && skillCount('blocker') === 2; x += 8) {
+      tap(x, 154);
+      at.x = x;
+    }
+    expect(skillCount('blocker')).toBe(1);
+    expect(playSfx).toHaveBeenLastCalledWith('blip');
+    // The same one again: it is a blocker already, and nothing is spent.
+    tap(at.x, 154);
+    expect(skillCount('blocker')).toBe(1);
+    expect(playSfx).toHaveBeenLastCalledWith('hit');
   });
 });
 

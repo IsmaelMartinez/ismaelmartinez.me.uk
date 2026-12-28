@@ -1323,11 +1323,12 @@ export function drawWhiteout(ctx: Ctx, left: number, of: number): void {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 }
 
-/** A pause card over the floor. */
-export function drawPaused(ctx: Ctx, text: string): void {
+/** A pause card over the floor, and how to go on. */
+export function drawPaused(ctx: Ctx, text: string, hint: string): void {
   ctx.fillStyle = SCRIM;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   drawBanner(ctx, text, 1, '#ffd23c', CANVAS_H / 2);
+  drawWord(ctx, hint, CANVAS_W / 2, CANVAS_H / 2 + 48, { size: 1, face: ['#ffffff'], ink: INK, edge: 2 });
 }
 
 

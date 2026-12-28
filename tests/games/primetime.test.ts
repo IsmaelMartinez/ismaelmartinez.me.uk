@@ -64,7 +64,7 @@ import {
   type RunInput,
   type RunState
 } from '../../src/games/primetime/run';
-import { GAME_KEYS, composeInput, readGamepad, stickVector, STICK_RANGE } from '../../src/games/primetime/input';
+import { GAME_KEYS, composeInput, pullStick, readGamepad, stickVector, STICK_RANGE } from '../../src/games/primetime/input';
 import { seededRandom } from './seeded-random';
 import { TICK, competent, idle, playRun, turret } from './primetime-policies';
 import { ALL_SPRITES, GRUNT_KITS, validateSprite } from '../../src/games/primetime/sprites';
@@ -889,6 +889,18 @@ describe('the sticks', () => {
     expect(composeInput({ keys, pad: null, mouse: null, move: stick, fire: null }).moveX).toBe(1);
     // The keyboard wins while it is live.
     expect(composeInput({ keys: new Set(['a']), pad: null, mouse: null, move: stick, fire: null }).moveX).toBe(-1);
+  });
+
+  it("drags a stick's centre behind a thumb that goes too far, so that turning back answers at once", () => {
+    const down = { anchor: { x: 100, y: 100 }, at: { x: 100, y: 100 }, pointerId: 1 };
+    const near = pullStick(down, { x: 100 + STICK_RANGE / 2, y: 100 });
+    expect(near.anchor).toEqual(down.anchor);
+    expect(stickVector(near).x).toBeCloseTo(0.5);
+    const far = pullStick(near, { x: 100 - STICK_RANGE * 3, y: 100 });
+    expect(stickVector(far).x).toBeCloseTo(-1);
+    expect(far.anchor.x).toBeCloseTo(100 - STICK_RANGE * 2);
+    // Half as far back again as the stick reaches is already the other way.
+    expect(stickVector(pullStick(far, { x: far.at.x + STICK_RANGE * 1.5, y: 100 })).x).toBeCloseTo(0.5);
   });
 
   it('leaves Space alone, so a focused header button can still be pressed mid-game', () => {

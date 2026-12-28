@@ -2,7 +2,7 @@
  * HOTFIX's controls. `composeInput` is the pure half: it turns held keys, a
  * stick and three buttons into the run's `RunInput`, and is what the tests
  * read. `createControls` is the DOM half: the keyboard, a floating touch
- * stick on the canvas, the three touch buttons under it, and a gamepad.
+ * stick on the play area, the three touch buttons under it, and a gamepad.
  *
  * Keys drive like a car (up is the accelerator, left and right the wheel);
  * a stick, on glass or on a pad, points where to go and the car works out
@@ -111,15 +111,18 @@ export function createControls(
   });
   listen(window, 'keyup', e => keys.delete(keyName(e)));
 
-  canvas.addEventListener('pointerdown', e => {
+  // The whole play area is the wheel: on an upright phone's full screen most of it is beside the picture.
+  const pad = canvas.closest<HTMLElement>('.game-area') ?? canvas;
+  pad.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse' || !playing() || pointer !== null) return;
+    if (e.target instanceof Element && e.target.closest('.game-overlay, button')) return;
     pointer = e.pointerId;
     origin = toLogical(e);
     at = origin;
-    canvas.setPointerCapture(e.pointerId);
+    pad.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
-  canvas.addEventListener('pointermove', e => {
+  pad.addEventListener('pointermove', e => {
     if (e.pointerId !== pointer || !origin) return;
     const p = toLogical(e);
     const d = Math.hypot(p.x - origin.x, p.y - origin.y);
@@ -132,8 +135,8 @@ export function createControls(
     origin = null;
     at = null;
   };
-  canvas.addEventListener('pointerup', lift);
-  canvas.addEventListener('pointercancel', lift);
+  pad.addEventListener('pointerup', lift);
+  pad.addEventListener('pointercancel', lift);
 
   for (const name of ['action', 'handbrake', 'horn'] as const) {
     const el = buttonEls[name];

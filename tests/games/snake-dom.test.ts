@@ -12,7 +12,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { initSnakeGame } from '../../src/games/snake';
-import { stepInterval } from '../../src/games/snake/logic';
+import * as logic from '../../src/games/snake/logic';
+import { stepInterval, type SnakeState } from '../../src/games/snake/logic';
 import { BASE_TEMPO, BUZZER, stingerSeconds, tempoForStep } from '../../src/games/snake/music';
 import {
   createFrameDriver,
@@ -76,11 +77,11 @@ vi.mock('../../src/games/snake/logic', async importOriginal => {
   };
   return {
     ...actual,
-    createSnakeState: (random?: () => number) => {
+    createSnakeState: vi.fn((random?: () => number) => {
       const s = actual.createSnakeState(random);
       placeAhead(s);
       return s;
-    },
+    }),
     step: (s: State, random?: () => number) => {
       const event = actual.step(s, random);
       placeAhead(s);
@@ -103,6 +104,7 @@ const PAGE_HTML = `
         <button id="restart-btn">Play Again</button>
       </div>
     </div>
+    <button class="control-btn" data-dir="up">↑</button>
   </div>`;
 
 const press = (key: string) => pressKey(document, key);
@@ -179,6 +181,98 @@ describe('Snake pause muffles the music rather than stopping it (#368, #380)', (
     // A stop and a start would have gone back to the top of the pass.
     expect(mockAudio.stop).not.toHaveBeenCalled();
     expect(mockAudio.start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Snake under a thumb and off the mark', () => {
+  /** The live run, caught as the game makes it. */
+  const run = () => vi.mocked(logic.createSnakeState).mock.results.at(-1)!.value as SnakeState;
+  const start = () => {
+    feed.mode = 'away';
+    document.getElementById('start-btn')!.click();
+    return run();
+  };
+  const area = () => document.querySelector('.game-area')!;
+  const touch = (type: string, x: number, y: number, identifier = 0, resting: object[] = []) => {
+    const at = { identifier, clientX: x, clientY: y };
+    area().dispatchEvent(
+      Object.assign(new Event(type, { cancelable: true }), { touches: [...resting, at], changedTouches: [at] })
+    );
+  };
+  const queue = (s: SnakeState) => s.inputQueue.map(d => `${d.x},${d.y}`);
+
+  it('waits a beat before it sets off, and after a pause, and takes turns meanwhile', () => {
+    const s = start();
+    const x = s.snake[0].x;
+    advance(0.75);
+    expect(s.snake[0].x).toBe(x);
+    advance(0.5);
+    expect(s.snake[0].x).toBeGreaterThan(x);
+    press('p');
+    press('p');
+    press('ArrowUp');
+    const at = { ...s.snake[0] };
+    advance(0.25);
+    expect(s.snake[0]).toEqual(at);
+    advance(0.5);
+    expect(s.snake[0].y).toBeLessThan(at.y);
+  });
+
+  it('turns while the finger is still down, as often as one drag asks', () => {
+    const s = start();
+    touch('touchstart', 100, 100);
+    touch('touchmove', 101, 90);
+    expect(queue(s)).toEqual([]);
+    touch('touchmove', 102, 80);
+    expect(queue(s)).toEqual(['0,-1']);
+    // Slanting: neither one way nor the other yet.
+    touch('touchmove', 84, 64);
+    expect(queue(s)).toEqual(['0,-1']);
+    touch('touchmove', 70, 66);
+    expect(queue(s)).toEqual(['0,-1', '-1,0']);
+    touch('touchend', 70, 40);
+    expect(queue(s)).toHaveLength(2);
+  });
+
+  it('steers by the finger that came down last, whatever another one holds', () => {
+    const s = start();
+    const thumb = { identifier: 0, clientX: 300, clientY: 500 };
+    touch('touchstart', 100, 100, 1, [thumb]);
+    touch('touchmove', 301, 501, 0);
+    expect(queue(s)).toEqual([]);
+    touch('touchmove', 101, 80, 1, [thumb]);
+    expect(queue(s)).toEqual(['0,-1']);
+  });
+
+  it('still takes a flick too short to have turned on the way', () => {
+    const s = start();
+    touch('touchstart', 100, 100);
+    touch('touchmove', 100, 113);
+    expect(queue(s)).toEqual([]);
+    touch('touchend', 100, 113);
+    expect(queue(s)).toEqual(['0,1']);
+  });
+
+  it('turns as the thumb lands on an arrow, once, and on a keyboard press of it', () => {
+    const s = start();
+    const up = document.querySelector('.control-btn')!;
+    up.dispatchEvent(new Event('pointerdown'));
+    expect(queue(s)).toEqual(['0,-1']);
+    s.inputQueue.length = 0;
+    up.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    expect(queue(s)).toEqual([]);
+    up.dispatchEvent(new MouseEvent('click', { detail: 0 }));
+    expect(queue(s)).toEqual(['0,-1']);
+  });
+
+  it('moves the best and banks it with every apple of a record run', () => {
+    feed.mode = 'ahead';
+    document.getElementById('start-btn')!.click();
+    advance(1.5);
+    expect(gameOverShown()).toBe(false);
+    const score = document.getElementById('score')!.textContent!;
+    expect(Number(score)).toBeGreaterThan(0);
+    expect(document.getElementById('high-score')!.textContent).toBe(score);
   });
 });
 

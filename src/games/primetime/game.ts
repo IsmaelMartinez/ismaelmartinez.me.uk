@@ -23,7 +23,7 @@ import { CANVAS_H, CANVAS_W } from './arena';
 import { createFramebuffer } from './framebuffer';
 import { RESULT, TITLE, cardCanvas, drawResult, drawTitle } from './title';
 import { ENEMIES } from './enemies';
-import { ITEMS, type ItemId } from './items';
+import { DOME_KEYS, ITEMS, type ItemId } from './items';
 import { createTwinStick } from './input';
 import { ENDINGS, PRIMETIME_MUSIC, SCENES, STINGERS } from './music';
 import {
@@ -133,6 +133,7 @@ export function initPrimeTimeGame(): void {
     dome: t('tDome'),
     lastLife: t('tLastLife'),
     paused: t('tPaused'),
+    pausedHint: t('tPausedHint'),
     newRecord: t('tNewRecord'),
     gameOver: t('tGameOver'),
     gameOverDesc: t('tGameOverDesc'),
@@ -260,7 +261,8 @@ export function initPrimeTimeGame(): void {
   // listening after `wireSoundToggles` reads the state the click just set.
   document.getElementById('sfx-btn')?.addEventListener('click', () => host.refresh());
 
-  const sticks = createTwinStick(canvas, screen.toLogical, listenUntilSwap, () => phase === 'play');
+  const surface = canvas.closest<HTMLElement>('.game-area') ?? canvas;
+  const sticks = createTwinStick(surface, screen.toLogical, listenUntilSwap, () => phase === 'play');
 
   // --- Helpers --------------------------------------------------------------------
   function say(text: string, colour = theme.trim) {
@@ -290,7 +292,9 @@ export function initPrimeTimeGame(): void {
     }
     if (hud.keys !== run.keys) {
       hud.keys = run.keys;
-      keysEl.textContent = `${run.keys}`;
+      // Past the number that opens the prize room they still pay, so they still count.
+      keysEl.textContent = `${run.keys}/${DOME_KEYS}`;
+      keysEl.classList.toggle('enough', run.keys >= DOME_KEYS);
     }
     const weapon = run.player.weapon === 'machine' ? strings.weapons.machine : `${strings.weapons[run.player.weapon]} ${run.player.ammo}`;
     if (hud.weapon !== weapon) {
@@ -526,10 +530,11 @@ export function initPrimeTimeGame(): void {
   }
 
   // --- Pause -------------------------------------------------------------------------
+  const pauseBtn = document.getElementById('pause-btn');
   function setPaused(on: boolean) {
     if (on && phase === 'play') {
       phase = 'paused';
-      sticks.release();
+      sticks.lift();
       audio.setPaused(true);
       host.setPaused(true);
     } else if (!on && phase === 'paused') {
@@ -537,6 +542,7 @@ export function initPrimeTimeGame(): void {
       audio.setPaused(false);
       host.setPaused(false);
     }
+    pauseBtn?.setAttribute('aria-pressed', String(phase === 'paused'));
   }
   listenUntilSwap(document, 'keydown', e => {
     // A held key repeats, and a repeat would resume what the press paused.
@@ -557,16 +563,21 @@ export function initPrimeTimeGame(): void {
     once: true
   });
   // A tap on the pause card resumes, for a touch player with no P key; the
-  // header's pause button is their way in.
-  canvas.addEventListener('pointerdown', () => {
+  // header's pause button is their way in. Heard after the sticks, so that the
+  // tap is not also a thumb on one of them.
+  surface.addEventListener('pointerdown', () => {
     if (phase === 'paused') setPaused(false);
   });
-  document.getElementById('pause-btn')?.addEventListener('click', () => {
+  pauseBtn?.addEventListener('click', () => {
     if (phase === 'play') setPaused(true);
     else if (phase === 'paused') setPaused(false);
   });
-  // Alt-tabbing away without hiding the tab would leave a held key latched.
-  listenUntilSwap(window, 'blur', () => sticks.release());
+  // Another window in front of this one gets the keys, though the tab is still
+  // in sight: the show waits, and a key held on the way out is not left down.
+  listenUntilSwap(window, 'blur', () => {
+    setPaused(true);
+    sticks.release();
+  });
 
   // --- Loop ----------------------------------------------------------------------------
   function update(dt: number) {
@@ -676,7 +687,7 @@ export function initPrimeTimeGame(): void {
       drawSticks(ctx, sticks.move, sticks.fire);
     }
     if (shaking) ctx.restore();
-    if (phase === 'paused') drawPaused(ctx, strings.paused);
+    if (phase === 'paused') drawPaused(ctx, strings.paused, strings.pausedHint);
     if (titleCtx && startOverlay.style.display !== 'none') drawTitle(titleCtx, setClock);
     screen.present();
   }

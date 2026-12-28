@@ -28,6 +28,7 @@ import {
   stepProjectile,
   bounceOffSurface,
   stepFall,
+  offField,
   explosionDamage,
   type Projectile
 } from './physics';
@@ -47,6 +48,8 @@ const DIRECT_HIT_RADIUS = 14;
 const BOUNCE_RESTITUTION = 0.62;
 export const WINS_PER_MATCH = 3;
 const CPU_THINK_TIME = 1.1;
+/** Seconds before it fires that the CPU's gun is laid, so that it can be seen to move. */
+const CPU_LAY_TIME = 0.6;
 const SAFE_DROP = 30; // px a tank can fall without damage
 
 export interface Tank {
@@ -126,6 +129,7 @@ export interface MatchState {
   shots: Shot[];
   blasts: Blast[];
   cpuTimer: number;
+  /** Whether the CPU has yet to lay its gun this turn. */
   cpuShotPending: boolean;
   /** Damage landed, direct hits, rounds taken and (once) surviving armour. */
   ledger: ScoreLedger;
@@ -362,7 +366,7 @@ function stepShot(m: MatchState, shot: Shot, dt: number, spawned: Shot[]): boole
     return false;
   }
 
-  if (p.x < -100 || p.x > WIDTH + 100 || p.y > HEIGHT) return false;
+  if (offField(p, WIDTH, HEIGHT)) return false;
 
   // Direct hit on a tank detonates mid-air (own tank only after clearing the barrel)
   const hitIndex = m.tanks.findIndex(
@@ -395,7 +399,8 @@ function stepShot(m: MatchState, shot: Shot, dt: number, spawned: Shot[]): boole
       m.on({ type: 'bounce' });
       return true;
     }
-    impactAt(m, p.x, p.y, shot.weapon, m.current);
+    // Dug to the floor, the ground is a step away from being under the board.
+    impactAt(m, p.x, Math.min(p.y, HEIGHT), shot.weapon, m.current);
     return false;
   }
   return true;
@@ -405,9 +410,9 @@ function stepShot(m: MatchState, shot: Shot, dt: number, spawned: Shot[]): boole
 export function tickMatch(m: MatchState, dt: number): void {
   m.blasts = m.blasts.filter(b => (b.t += dt) < EXPLOSION_TIME);
 
-  if (m.phase === 'cpu-think' && m.cpuShotPending) {
+  if (m.phase === 'cpu-think') {
     m.cpuTimer -= dt;
-    if (m.cpuTimer <= 0) {
+    if (m.cpuShotPending && m.cpuTimer <= CPU_LAY_TIME) {
       m.cpuShotPending = false;
       const cpu = m.tanks[1];
       const foe = m.tanks[0];
@@ -424,8 +429,8 @@ export function tickMatch(m: MatchState, dt: number): void {
       cpu.angle = shot.angle;
       cpu.power = shot.power;
       cpu.weapon = cpuPickWeapon(cpu.ammo, Math.abs(foe.x - cpu.x), foe.hp, m.random);
-      fire(m);
     }
+    if (m.cpuTimer <= 0) fire(m);
   }
 
   if (m.phase === 'fly') {

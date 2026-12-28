@@ -7,7 +7,7 @@
  */
 import { createSheet, drawPuff, hash01, keep, shadeColor, type Cut, type Sheet } from '../engine';
 import sheetUrl from './assets/tanks.webp?url';
-import { BARREL_LEN, EXPLOSION_TIME, HEIGHT, TANK_H, type Shot, type Tank } from './match';
+import { BARREL_LEN, EXPLOSION_TIME, HEIGHT, TANK_H, WIDTH, type Shot, type Tank } from './match';
 import { TAU, disc, poly } from './backdrops';
 import { FRAMES, GUN_STEP, SHEET_SCALE } from './sheet';
 
@@ -22,6 +22,8 @@ export interface TankLook {
   index: number;
   /** Draw-clock seconds. */
   clock: number;
+  /** Where the gun points, in degrees, which may be on its way to the tank's own angle. */
+  angle: number;
   /** Slope the hull sits at, in radians. */
   tilt: number;
   /** 0..1, how far the barrel is still kicked back after a shot. */
@@ -102,7 +104,7 @@ export function drawTank(ctx: Ctx, tank: Tank, look: TankLook): void {
   const art = TEAM[index === 0 ? 0 : 1];
   const flare = flashing ? '#ffffff' : undefined;
   // The gun's elevation as the tank itself sees it, since the picture is of one facing right.
-  const angle = facing > 0 ? tank.angle : 180 - tank.angle;
+  const angle = facing > 0 ? look.angle : 180 - look.angle;
 
   ctx.save();
   ctx.translate(tank.x, tank.y);
@@ -252,8 +254,8 @@ export function drawPlate(ctx: Ctx, tank: Tank, index: number, name: string, k: 
   ctx.restore();
 }
 
-/** Wind on its own plate: the word and number, and a sock that fills with it. */
-export function drawWind(ctx: Ctx, word: string, wind: number, x: number, k: number, clock: number): void {
+/** Wind on its own plate: the word and number, and a sock that fills with it. Returns how far it reaches either side of `x`. */
+export function drawWind(ctx: Ctx, word: string, wind: number, x: number, k: number, clock: number): number {
   const text = `${word} ${Math.abs(wind)}`;
   ctx.save();
   ctx.translate(x, 8);
@@ -285,6 +287,7 @@ export function drawWind(ctx: Ctx, word: string, wind: number, x: number, k: num
     ctx.fill();
   }
   ctx.restore();
+  return (w / 2) * k;
 }
 
 /** The gunner's line: straight along the barrel, as long as the power is high. */
@@ -294,8 +297,12 @@ export function straightLine(tank: Tank): { x: number; y: number }[] {
   return [at(BARREL_LEN), at(BARREL_LEN + 14 + tank.power * 1.1)];
 }
 
-/** Dots marching along `line`, with an arrowhead in the tank's colour at its end. */
-export function drawAim(ctx: Ctx, line: { x: number; y: number }[], index: number, clock: number): void {
+/**
+ * Dots marching along `line`, with an arrowhead in the tank's colour at its
+ * end. A line that ends over the top of the board has it on the edge instead,
+ * above where the line really ends, clear of the wind's `plate`.
+ */
+export function drawAim(ctx: Ctx, line: { x: number; y: number }[], index: number, clock: number, plate: { half: number; foot: number }): void {
   if (line.length < 2) return;
   const long = line.reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - line[i - 1].x, p.y - line[i - 1].y) : 0), 0);
   const gap = long > 160 ? 14 : 10;
@@ -316,6 +323,22 @@ export function drawAim(ctx: Ctx, line: { x: number; y: number }[], index: numbe
     gone += step;
   }
   const { x, y } = line[line.length - 1];
+  if (y < 0) {
+    const out = line.find(p => p.y < 0);
+    if (out) {
+      ctx.fillStyle = INK;
+      ctx.fillRect(out.x - 2.5, 0, 5, 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(out.x - 1, 0, 2, 8.5);
+    }
+    // Smaller the higher it is, as a shell up there is.
+    const s = Math.max(0.55, 1 + y / 700);
+    const at = Math.max(12, Math.min(WIDTH - 12, x));
+    const top = Math.abs(at - WIDTH / 2) < plate.half + 14 ? plate.foot + 5 : 3;
+    poly(ctx, [[at - 12 * s, 20 * s + top], [at, top - 2], [at + 12 * s, 20 * s + top]], '#ffffff');
+    poly(ctx, [[at - 8 * s, 17.5 * s + top], [at, top + 2.5], [at + 8 * s, 17.5 * s + top]], TANK_COLORS[index]);
+    return;
+  }
   const from = line[line.length - 2];
   const rad = Math.atan2(from.y - y, x - from.x);
   ctx.save();

@@ -16,10 +16,10 @@ const lang = Astro.params.lang as Locale;
 const t = useTranslations(lang);
 
 const weapons = [
-  { id: 'missile', emoji: '🚀', label: t('fun.tanks.weaponMissile') },
-  { id: 'heavy', emoji: '💣', label: t('fun.tanks.weaponHeavy') },
-  { id: 'mirv', emoji: '🎇', label: t('fun.tanks.weaponMirv') },
-  { id: 'bounce', emoji: '🎾', label: t('fun.tanks.weaponBounce') }
+  { id: 'missile', emoji: '🚀', label: t('fun.tanks.weaponMissile'), note: t('fun.tanks.weaponMissileNote') },
+  { id: 'heavy', emoji: '💣', label: t('fun.tanks.weaponHeavy'), note: t('fun.tanks.weaponHeavyNote') },
+  { id: 'mirv', emoji: '🎇', label: t('fun.tanks.weaponMirv'), note: t('fun.tanks.weaponMirvNote') },
+  { id: 'bounce', emoji: '🎾', label: t('fun.tanks.weaponBounce'), note: t('fun.tanks.weaponBounceNote') }
 ];
 
 // The words of a match on two devices, which its card puts up one at a time.
@@ -146,8 +146,11 @@ const duelWords = JSON.stringify({
                 <p class="local-note">{t('fun.tanks.localOnly')}</p>
               </div>
               <HighScoreTable gameId="tanks" lang={lang} accent="#3b82f6" />
-              <button id="next-round-btn" class="btn btn-primary btn-large">{t('fun.tanks.nextRound')}</button>
-              <button id="play-again-btn" class="btn btn-primary btn-large" style="display: none;">{t('fun.tanks.playAgain')}</button>
+              <div class="duel-actions">
+                <button id="next-round-btn" class="btn btn-primary btn-large">{t('fun.tanks.nextRound')}</button>
+                <button id="play-again-btn" class="btn btn-primary btn-large" style="display: none;">{t('fun.tanks.playAgain')}</button>
+                <button id="end-match-btn" class="btn btn-outline btn-large">{t('fun.tanks.endMatch')}</button>
+              </div>
             </div>
           </div>
           <div id="duel-overlay" class="game-overlay" style="display: none;">
@@ -195,15 +198,17 @@ const duelWords = JSON.stringify({
 
         <div class="weapon-bar">
           {weapons.map((weapon, i) => (
-            <button class={`weapon-btn${i === 0 ? ' active' : ''}`} data-weapon={weapon.id} disabled>
+            <button class={`weapon-btn${i === 0 ? ' active' : ''}`} data-weapon={weapon.id} aria-describedby={`weapon-${weapon.id}-note`} disabled>
               <span class="weapon-emoji">{weapon.emoji}</span>
               <span class="weapon-name">{weapon.label}</span>
               <span class="weapon-ammo">∞</span>
             </button>
           ))}
         </div>
+        <p id="weapon-note" class="weapon-note" aria-hidden="true">{weapons[0].note}</p>
+        {weapons.map(weapon => <span id={`weapon-${weapon.id}-note`} hidden>{weapon.note}</span>)}
 
-        <div class="controls">
+        <div class="controls" data-keep-in-view>
           <div class="control-group">
             <label for="angle-slider">{t('fun.tanks.angle')} <span id="angle-value" class="control-value">60°</span></label>
             <input type="range" class="thumb-range" id="angle-slider" min="5" max="175" value="60" />
@@ -262,6 +267,31 @@ const duelWords = JSON.stringify({
     color: #f0353f;
   }
 
+  /* Whose turn it is: a line under the name, and the trigger and the sliders in
+     the same paint while they are that player's to use. */
+  .game-container[data-turn='0'] {
+    --side: #2487ff;
+  }
+
+  .game-container[data-turn='1'] {
+    --side: #f0353f;
+  }
+
+  .game-container[data-turn='0'] #p1-label,
+  .game-container[data-turn='1'] #p2-label {
+    color: var(--color-text);
+    box-shadow: 0 3px 0 var(--side);
+  }
+
+  .game-container[data-turn] .fire-btn:not(:disabled) {
+    box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 5px var(--side);
+  }
+
+  .game-container[data-turn] .control-group input:not(:disabled) {
+    --thumb: var(--side);
+    accent-color: var(--side);
+  }
+
   #game-canvas {
     display: block;
     width: 100%;
@@ -301,7 +331,19 @@ const duelWords = JSON.stringify({
   .overlay-content h2 {
     font-size: 1.6rem;
     color: #7fb8ff;
-    margin-bottom: var(--space-md);
+    margin-bottom: var(--space-sm);
+  }
+
+  #round-message {
+    color: var(--color-text);
+  }
+
+  #round-message[data-winner='0'] {
+    color: #7fb8ff;
+  }
+
+  #round-message[data-winner='1'] {
+    color: #ff8a90;
   }
 
   .overlay-content p {
@@ -310,7 +352,7 @@ const duelWords = JSON.stringify({
   }
 
   .round-emoji {
-    font-size: 3rem;
+    font-size: 2.25rem;
   }
 
   .difficulty-select,
@@ -458,6 +500,20 @@ const duelWords = JSON.stringify({
     gap: var(--space-sm);
   }
 
+  /* The way on stays in sight however long the board above it is, on a card as
+     solid as itself, and covers what would show under it at the card's foot. */
+  #round-overlay .overlay-content,
+  #round-overlay .duel-actions {
+    background: #0d111c;
+  }
+
+  #round-overlay .duel-actions {
+    position: sticky;
+    bottom: 0;
+    padding-top: var(--space-xs);
+    box-shadow: 0 var(--space-sm) 0 #0d111c;
+  }
+
   .weapon-bar {
     display: flex;
     gap: var(--space-xs);
@@ -511,11 +567,23 @@ const duelWords = JSON.stringify({
     color: var(--color-accent);
   }
 
+  /* What the chosen weapon does, on a line that is always one row tall. */
+  .weapon-note {
+    height: 1.25rem;
+    margin-top: var(--space-xs);
+    overflow: hidden;
+    font-size: 0.8rem;
+    line-height: 1.25rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--color-text-muted);
+  }
+
   .controls {
     display: flex;
     align-items: end;
     gap: var(--space-lg);
-    margin-top: var(--space-lg);
+    margin-top: var(--space-sm);
     flex-wrap: wrap;
   }
 
@@ -567,6 +635,24 @@ const duelWords = JSON.stringify({
     text-align: center;
   }
 
+  /* On a low laptop screen the picture gives way, so that the trigger is in sight with it. */
+  @media (min-width: 851px) and (min-height: 560px) and (max-height: 780px) {
+    .game-container:not(.is-full) .game-area {
+      width: min(100%, (100vh - var(--nav-height) - 11.5rem - var(--duel-bar, 0rem)) * 16 / 9);
+      margin-inline: auto;
+    }
+
+    .game-container:has(.duel-bar:not([hidden])) {
+      --duel-bar: 3rem;
+    }
+  }
+
+  @media (min-width: 851px) and (min-height: 560px) and (max-height: 700px) {
+    .game-container:not(.is-full) .play-icon {
+      display: none;
+    }
+  }
+
   @media (max-width: 600px) {
     .game-header h1 {
       width: 100%;
@@ -612,7 +698,7 @@ const duelWords = JSON.stringify({
 
     .overlay-content .mode-buttons .btn.btn-large {
       flex: 1;
-      padding: var(--space-md) var(--space-sm);
+      padding: 0.7rem var(--space-sm);
       font-size: 0.95rem;
       justify-content: center;
     }
@@ -627,6 +713,35 @@ const duelWords = JSON.stringify({
   }
 
   @media (orientation: landscape) and (max-height: 500px) {
+    .is-full .weapon-note,
+    .is-full .game-overlay .play-icon {
+      display: none;
+    }
+
+    .is-full .overlay-content {
+      padding-block: var(--space-sm);
+    }
+
+    .is-full .overlay-content p {
+      margin-bottom: var(--space-sm);
+      font-size: 0.9rem;
+    }
+
+    .is-full .mode-buttons {
+      flex-wrap: nowrap;
+      margin-top: 0;
+    }
+
+    .is-full .mode-buttons .btn.btn-large {
+      padding-inline: var(--space-sm);
+      font-size: 0.85rem;
+      white-space: nowrap;
+    }
+
+    .is-full .controls {
+      gap: var(--space-xs);
+    }
+
     .is-full .duel-bar {
       min-height: 0;
       font-size: 0.75rem;
@@ -638,15 +753,16 @@ const duelWords = JSON.stringify({
       padding-inline: var(--space-sm);
     }
 
-    /* The line takes the height of one slider, so the sliders stand beside
-       their names and the trigger keeps its place above the fold. */
-    .is-full .duel-bar:not([hidden]) ~ .controls .control-group {
+    /* Two players' scores and the line of a match on two devices each take the
+       height of a slider, so the sliders stand beside their names and the
+       trigger keeps its place above the fold. */
+    .is-full .controls .control-group {
       display: flex;
       align-items: center;
       gap: var(--space-xs);
     }
 
-    .is-full .duel-bar:not([hidden]) ~ .controls label {
+    .is-full .controls label {
       flex: 0 0 5.4rem;
       font-size: 0.65rem;
       letter-spacing: 0;
@@ -680,7 +796,7 @@ const duelWords = JSON.stringify({
 
     .controls {
       gap: var(--space-sm);
-      margin-top: var(--space-md);
+      margin-top: 0;
     }
 
     .control-group label {
@@ -689,6 +805,10 @@ const duelWords = JSON.stringify({
 
     .duel-bar {
       margin-bottom: 0;
+    }
+
+    .weapon-note {
+      text-align: center;
     }
 
     #start-overlay .mode-buttons {
@@ -712,6 +832,21 @@ const duelWords = JSON.stringify({
 
     .is-full .fire-btn {
       padding-block: 0.6rem;
+    }
+
+    .is-full.game-container[data-turn] .fire-btn:not(:disabled) {
+      box-shadow: 0 0 0 3px var(--side);
+    }
+
+    @media (max-height: 600px) {
+      .is-full .weapon-note {
+        display: none;
+      }
+    }
+
+    /* A card needs the height more than controls that are of no use under it. */
+    .is-full:has(.game-overlay:not([style*='none'])) :is(.weapon-bar, .weapon-note, .controls) {
+      display: none;
     }
   }
 </style>

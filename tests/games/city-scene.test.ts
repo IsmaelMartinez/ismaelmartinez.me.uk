@@ -11,7 +11,7 @@ import { createCityScene, makeView, seasonOf } from '../../src/games/city/scene'
 import { createOutskirts, MARGIN } from '../../src/games/city/country';
 import { generateTerrain } from '../../src/games/city/terrain';
 import { CITY_H, CITY_W, cityIdx, createCity } from '../../src/games/city/tiles';
-import { seededRng } from '../../src/games/engine';
+import { isoProject, seededRng } from '../../src/games/engine';
 import { createShowcase } from '../../src/games/city/showcase';
 import { installCanvasContext, installJsdomShims, stubContext } from './dom-helpers';
 
@@ -29,6 +29,26 @@ describe('Microcity scene', () => {
 
   it('starts in spring and turns every three months', () => {
     expect([1, 3, 4, 7, 10, 12, 13].map(seasonOf)).toEqual([0, 0, 1, 2, 3, 3, 0]);
+  });
+
+  it('shows how far a service would reach, cut at the edge of the map, and only for a service', () => {
+    const town = createShowcase();
+    const scene = createCityScene();
+    scene.resize(1);
+    const view = makeView(0);
+    scene.draw(stubContext(), { ...town, rotation: 0, view });
+    const corners = (tool: string, i: number) => {
+      const c = stubContext();
+      const seen: string[] = [];
+      c.moveTo = c.lineTo = (x, y) => void seen.push(`${Math.round(x)},${Math.round(y)}`);
+      scene.drawCursor(c, i, false, tool);
+      return seen;
+    };
+    const at = (x: number, y: number) => `${Math.round(isoProject(view, x, y).x)},${Math.round(isoProject(view, x, y).y)}`;
+    // Six tiles either way of (10, 7) for a school, and the plant's seven run off the top.
+    expect(corners('school', cityIdx(10, 7))).toEqual(expect.arrayContaining([at(4, 1), at(17, 1), at(17, 14), at(4, 14)]));
+    expect(corners('power', cityIdx(10, 3))).toEqual(expect.arrayContaining([at(3, 0), at(18, 0), at(18, 11), at(3, 11)]));
+    expect(corners('road', cityIdx(10, 7))).not.toContain(at(4, 1));
   });
 
   it('draws every rotation, season and disaster without a random draw', () => {

@@ -53,6 +53,14 @@ describe('createPause', () => {
     expect(document.activeElement).not.toBe(button);
   });
 
+  it('holds a run whose window is no longer the one in front', () => {
+    const pause = make();
+    window.dispatchEvent(new Event('blur'));
+    expect(pause.on).toBe(true);
+    window.dispatchEvent(new Event('focus'));
+    expect(pause.on).toBe(true);
+  });
+
   it('holds a run whose tab is left, and does not go on by itself', () => {
     const pause = make();
     leave();
@@ -93,5 +101,17 @@ describe('createPause', () => {
     key('p');
     leave();
     expect(pause.on).toBe(false);
+  });
+
+  it('hears the tap after a press on the held picture that became a scroll', () => {
+    make();
+    const tapped = vi.fn();
+    canvas.addEventListener('click', tapped);
+    key('p');
+    canvas.dispatchEvent(new Event('pointerdown'));
+    // No click came of that one. The next tap is whole, and is a move.
+    canvas.dispatchEvent(new Event('pointerdown'));
+    canvas.click();
+    expect(tapped).toHaveBeenCalledTimes(1);
   });
 });

@@ -13,8 +13,9 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { initCascadeGame } from '../../src/games/cascade';
+import { spawnPiece } from '../../src/games/cascade/piece';
 import { WELL_W, WELL_H } from '../../src/games/cascade/well';
-import { DANGER_ENTER_ROW, DANGER_EXIT_ROW, FINAL_STRETCH, type CascadeRun } from '../../src/games/cascade/run';
+import { DANGER_ENTER_ROW, DANGER_EXIT_ROW, FINAL_STRETCH, ghostPiece, type CascadeRun } from '../../src/games/cascade/run';
 import { BASE_TEMPO, DANGER_TEMPO_LIFT, FOLK_TOP, TUNE_BAND_LEVELS } from '../../src/games/cascade/music';
 import {
   createFrameDriver,
@@ -34,6 +35,7 @@ const mockAudio = vi.hoisted(() => ({
   isSfxMuted: vi.fn(() => false),
   setSfxMuted: vi.fn(),
   playSfx: vi.fn(),
+  effectsBus: vi.fn(() => null),
   setTempo: vi.fn(),
   section: vi.fn(() => null),
   setLayer: vi.fn(),
@@ -286,6 +288,138 @@ describe('Cascade score following the game (#375, #412)', () => {
     start();
     frames.step(8);
     expect(mockAudio.playStinger).not.toHaveBeenCalledWith('hurry');
+  });
+});
+
+describe('Cascade between two pieces', () => {
+  const key = (type: 'keydown' | 'keyup', k: string) => document.dispatchEvent(new KeyboardEvent(type, { key: k }));
+
+  it('gives the next piece the turn and the step asked for while a row went out', () => {
+    start();
+    const run = liveRun();
+    primeLine(run);
+    hardDrop();
+    expect(run.phase).toBe('clearing');
+    for (const k of ['ArrowUp', 'ArrowLeft']) {
+      key('keydown', k);
+      key('keyup', k);
+    }
+    // A bar, which turns in open air.
+    run.nextId = 0;
+    const plain = spawnPiece(0);
+    while (run.phase !== 'falling') frames.step(1);
+    expect(run.piece!.rot).not.toBe(plain.rot);
+    expect(run.piece!.x).toBe(plain.x - 1);
+    // Spent on that one piece.
+    run.well.fill(0);
+    hardDrop();
+    frames.step(1);
+    expect(run.piece!.x).toBe(spawnPiece(run.piece!.id).x);
+  });
+
+  it('forgets them on a pause', () => {
+    start();
+    const run = liveRun();
+    primeLine(run);
+    hardDrop();
+    key('keydown', 'ArrowLeft');
+    key('keyup', 'ArrowLeft');
+    document.getElementById('pause-btn')!.click();
+    document.getElementById('pause-btn')!.click();
+    while (run.phase !== 'falling') frames.step(1);
+    expect(run.piece!.x).toBe(spawnPiece(run.piece!.id).x);
+  });
+
+  it('lets go of a held arrow when another window takes the keys', () => {
+    start();
+    const run = liveRun();
+    key('keydown', 'ArrowLeft');
+    const x = run.piece!.x;
+    window.dispatchEvent(new Event('blur'));
+    document.getElementById('pause-btn')!.click();
+    frames.step(2);
+    expect(run.piece!.x).toBe(x);
+  });
+});
+
+describe('Cascade heard and counted', () => {
+  const clock = () => document.getElementById('clock')!;
+  /** A bus that notes when a voice is started and at what pitch. */
+  function listen(): number[] {
+    const heard: number[] = [];
+    const param = () => ({ setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
+    const ctx = {
+      currentTime: 0,
+      createOscillator: () => {
+        const frequency = { ...param(), setValueAtTime: (hz: number) => heard.push(hz) };
+        return { frequency, connect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+      },
+      createGain: () => ({ gain: param(), connect: vi.fn() })
+    };
+    mockAudio.effectsBus.mockReturnValue({ ctx, out: {}, level: 1 } as never);
+    return heard;
+  }
+  afterEach(() => mockAudio.effectsBus.mockReturnValue(null));
+
+  it('sounds a piece that settles by itself', () => {
+    const heard = listen();
+    start();
+    const run = liveRun();
+    run.piece = ghostPiece(run);
+    run.lockTimer = 0.01;
+    expect(heard).toEqual([]);
+    frames.step(1);
+    expect(heard).toHaveLength(1);
+  });
+
+  it('ticks once a second through the last ten, with the clock marked from the last twenty', () => {
+    const heard = listen();
+    start('countdown');
+    const run = liveRun();
+    frames.step(1);
+    expect(clock().classList.contains('hurry')).toBe(false);
+    run.timeLeft = FINAL_STRETCH;
+    frames.step(1);
+    expect(clock().classList.contains('hurry')).toBe(true);
+    expect(heard).toEqual([]);
+    run.timeLeft = 10.1;
+    run.gravityTimer = -100;
+    frames.step(4);
+    expect(heard).toHaveLength(1);
+    frames.step(4);
+    expect(heard).toHaveLength(2);
+  });
+
+  it('warns of the final stretch with the music off too', () => {
+    const heard = listen();
+    mockAudio.playStinger.mockReturnValue(false);
+    start('countdown');
+    liveRun().timeLeft = FINAL_STRETCH + 0.1;
+    frames.step(1);
+    mockAudio.playStinger.mockReturnValue(true);
+    expect(heard).toHaveLength(4);
+  });
+});
+
+describe("Cascade's change of mode", () => {
+  it('puts the last run away: its score, its clock and its well', () => {
+    start('countdown');
+    const run = liveRun();
+    run.score = 300;
+    run.timeLeft = 0.01;
+    frames.step(1);
+    document.getElementById('change-mode-btn')!.click();
+    frames.step(1);
+    expect(liveRun()).not.toBe(run);
+    expect(document.getElementById('score')!.textContent).toBe('0');
+    expect(document.getElementById('clock')!.textContent).toBe('2:00');
+    expect(document.getElementById('clock-item')!.hidden).toBe(false);
+    document.getElementById('mode-marathon')!.click();
+    expect(document.getElementById('clock-item')!.hidden).toBe(true);
+    // Nothing falls behind the card.
+    const { y } = liveRun().piece!;
+    frames.step(8);
+    expect(liveRun().piece!.y).toBe(y);
   });
 });
 

@@ -76,10 +76,18 @@ const SKY_MARGIN = 20; // backdrop overdraw so screen shake never shows an edge
 /** Colour of the "+NN" award floaters, kept clear of the red damage popups. */
 const AWARD_COLOR = '#ffd23f';
 const LOSS_COLOR = '#ff6d63';
+/** Each side's paint, light enough to read on the sky. */
+const NAME_COLORS = ['#8cc4ff', '#ff9aa0'];
 /** Seconds a barrel takes to run back out after firing. */
 const RECOIL_TIME = 0.35;
 /** Seconds a friend's gun is seen laid before it fires, on a match from two devices. */
 const LAY_TIME = 0.8;
+/** Seconds the last blast and what it paid are watched before the round's card covers them. */
+const CARD_WAIT = 1.2;
+/** Seconds between one award and the next when a round pays several at once. */
+const AWARD_GAP = 0.25;
+/** A card opens under a hand still on the trigger, so its button is deaf this long. */
+const CARD_SETTLE_MS = 400;
 
 export function initTanksGame(): void {
   const mounted = mountCabinet('tanks-root');
@@ -93,6 +101,7 @@ export function initTanksGame(): void {
   const matchScoreEl = el('match-score');
   const nextRoundBtn = el('next-round-btn') as HTMLButtonElement;
   const playAgainBtn = el('play-again-btn') as HTMLButtonElement;
+  const endMatchBtn = el('end-match-btn') as HTMLButtonElement;
   const vsCpuBtn = el('vs-cpu-btn') as HTMLButtonElement;
   const twoPlayerBtn = el('two-player-btn') as HTMLButtonElement;
   const duelBtn = el('duel-btn') as HTMLButtonElement;
@@ -113,6 +122,7 @@ export function initTanksGame(): void {
   const localScoresEl = el('local-scores');
   const localP1El = el('local-p1');
   const localP2El = el('local-p2');
+  const weaponNote = el('weapon-note');
   const { show: showToast } = createToaster(el('toast-area'));
   const weaponButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('.weapon-btn'));
   const difficultyButtons = Array.from(
@@ -126,8 +136,8 @@ export function initTanksGame(): void {
     player1: root.dataset.tPlayer1 || 'Player 1',
     player2: root.dataset.tPlayer2 || 'Player 2',
     cpu: root.dataset.tCpu || 'CPU',
-    winsRound: root.dataset.tWinsRound || 'wins the round!',
-    winsMatch: root.dataset.tWinsMatch || 'wins the match!',
+    winsRound: root.dataset.tWinsRound || '{player} wins the round!',
+    winsMatch: root.dataset.tWinsMatch || '{player} wins the match!',
     draw: root.dataset.tDraw || 'Mutual destruction!',
     wind: root.dataset.tWind || 'Wind',
     matchScore: root.dataset.tMatchScore || 'Match score',
@@ -168,6 +178,8 @@ export function initTanksGame(): void {
   /** Hull slope and barrel kick per tank: pose, which the rules never read. */
   const tilt = [0, 0];
   const recoil = [0, 0];
+  /** The gun as it is drawn: it follows a hand at once, and is seen to swing when the other side lays it. */
+  const gun = [0, 0];
   let clock = 0;
   /** Enlarges the words on the canvas where the board is shown small. */
   let textScale = 1;
@@ -185,6 +197,12 @@ export function initTanksGame(): void {
   let duel: Duel | null = null;
   /** The friend's shot that is about to be fired here, and how long it still waits. */
   let incoming: { move: Move; wait: number } | null = null;
+
+  /** The round's card, while the end of the round is still being watched. */
+  let card: { wait: number; open: () => void } | null = null;
+  let cardAt = 0;
+  /** Awards already counted that wait their turn to be floated. */
+  let dues: { player: number; points: number; wait: number }[] = [];
 
   const audio = createGameAudio(TANKS_MUSIC);
   wireSoundToggles(audio);
@@ -237,6 +255,12 @@ export function initTanksGame(): void {
     );
   }
 
+  function stopMusic() {
+    if (arenaCue !== null) clearTimeout(arenaCue);
+    arenaCue = null;
+    audio.stop();
+  }
+
   /**
    * Match point is this cabinet's Sudden Death (see music.ts): with either
    * side one round from the match, the arena's march gives way to the danger
@@ -261,21 +285,33 @@ export function initTanksGame(): void {
   const playerName = (i: number) =>
     match.mode === 'online' ? (i === match.seat ? words.you : words.friend) : i === 1 && match.mode === 'cpu' ? strings.cpu : i === 1 ? strings.player2 : strings.player1;
 
+  /** Whose gun the controls show: against the CPU always the player's own, so its aim is not read off them. */
+  const atControls = () => match.tanks[match.mode === 'cpu' ? match.seat : match.current];
+
+  /** Says on the page whose turn it is, for the colours there. A shot in the air is still its owner's turn. */
+  function syncTurn() {
+    if (match.phase === 'aim' || match.phase === 'cpu-think') root.dataset.turn = match.current.toString();
+    else if (match.phase !== 'fly') delete root.dataset.turn;
+  }
+
   function syncWeapons() {
-    const tank = match.tanks[match.current];
+    const tank = atControls();
     const enabled = isHumanTurn(match);
     for (const btn of weaponButtons) {
       const id = btn.dataset.weapon as WeaponId;
       const ammo = tank ? tank.ammo[id] : WEAPONS[id].ammo;
       const ammoEl = btn.querySelector('.weapon-ammo');
       if (ammoEl) ammoEl.textContent = ammo === Infinity ? '∞' : `×${ammo}`;
-      btn.classList.toggle('active', !!tank && tank.weapon === id);
+      const chosen = !!tank && tank.weapon === id;
+      btn.classList.toggle('active', chosen);
+      btn.setAttribute('aria-pressed', chosen.toString());
+      if (chosen) weaponNote.textContent = document.getElementById(`weapon-${id}-note`)?.textContent ?? '';
       btn.disabled = !enabled || ammo <= 0;
     }
   }
 
   function syncControls() {
-    const tank = match.tanks[match.current];
+    const tank = atControls();
     if (tank) {
       angleSlider.value = Math.round(tank.angle).toString();
       powerSlider.value = Math.round(tank.power).toString();
@@ -286,6 +322,7 @@ export function initTanksGame(): void {
     angleSlider.disabled = !enabled;
     powerSlider.disabled = !enabled;
     fireBtn.disabled = !enabled;
+    syncTurn();
     syncWeapons();
   }
 
@@ -309,22 +346,43 @@ export function initTanksGame(): void {
   const scoreShown = (player: number) => player === match.seat || !score2Item.hidden;
 
   /**
+   * Floats a word over a tank, on a line of its own: above whatever is still in
+   * the air there, or under it all where a high hill leaves no more sky.
+   */
+  function say(player: number, text: string, color: string) {
+    const tank = match.tanks[player];
+    const half = text.length * 5.2 * textScale;
+    const x = clamp(tank.x, half, WIDTH - half);
+    const line = 20 * textScale;
+    const top = 34;
+    const near = fx.floaters.filter(f => Math.abs(f.x - x) < 60 * textScale).map(f => f.y);
+    const taken = (at: number) => near.some(f => Math.abs(f - at) < line);
+    let y = Math.max(top, tank.y - TANK_H - 52 * textScale);
+    while (y > top && taken(y)) y--;
+    if (taken(y)) y = Math.max(...near) + line;
+    fx.floater(x, y, text, color, { size: 17 });
+  }
+
+  /**
    * Announces a gain over the tank that earned it and folds it into the
    * readouts. The floater says "your score moved", so it belongs to the
    * scorer's tank — drawn over the tank that was hit it read as the victim
-   * being paid. `rise` lifts it clear of the one already in flight when a
-   * single shell pays twice (a direct hit and then its blast damage).
+   * being paid. `wait` holds back the floater alone, never the score.
    */
-  function award(player: number | null, points: number, rise = 52) {
+  function award(player: number | null, points: number, wait = 0) {
     if (player === null || points <= 0) return;
     if (scoreShown(player)) {
-      const tank = match.tanks[player];
-      // A tank on a high hill has no sky to spare for a phone's larger type, so
-      // the award stops short of the top edge, the higher of a pair above the other.
-      const top = 34 + (rise > 52 ? 0 : 20 * textScale);
-      fx.floater(tank.x, Math.max(top, tank.y - TANK_H - rise * textScale), `+${points}`, AWARD_COLOR, { size: 17 });
+      if (wait > 0) dues.push({ player, points, wait });
+      else say(player, `+${points}`, AWARD_COLOR);
     }
     syncScores(player);
+  }
+
+  /** Puts up the round's card, if one is waiting. */
+  function openCard() {
+    const opening = card;
+    card = null;
+    opening?.open();
   }
 
   /**
@@ -352,6 +410,7 @@ export function initTanksGame(): void {
 
   /** Puts the header and the cards as a match of this mode begins. */
   function layOut() {
+    card = null;
     // A best-of-five match is a long run: beginRun arms the one-time record
     // celebration, and banking every award means walking away at 2–0 still
     // keeps whatever the run was worth. Both modes begin a run; only vs-CPU
@@ -407,7 +466,7 @@ export function initTanksGame(): void {
     p2Wins.textContent = match.wins[1].toString();
     syncScores(match.seat);
     syncControls();
-    if (last && match.phase === 'round-over') showRoundOver((last as { winner: number | null }).winner, decided(match), []);
+    if (last && match.phase === 'round-over') showRoundOver((last as { winner: number | null }).winner, decided(match), [], 0);
   }
 
   /** Fires the friend's next shot here, once it has come and its gun has been seen to move. */
@@ -464,8 +523,10 @@ export function initTanksGame(): void {
       if (isDifficulty(level)) match.difficulty = level;
       if (isArena(arena)) match.arena = arena;
       liftHush();
-      audio.stop();
+      stopMusic();
     }
+    card = null;
+    dues = [];
     roundOverlay.style.display = 'none';
     localScoresEl.style.display = 'none';
     board.hide();
@@ -527,6 +588,8 @@ export function initTanksGame(): void {
 
   /** Draws the round as it stands, with nothing left over from the one before. */
   function showRound() {
+    card = null;
+    dues = [];
     scene.newGround();
     fitText();
     fx.clear();
@@ -535,6 +598,7 @@ export function initTanksGame(): void {
     for (let i = 0; i < 2; i++) {
       recoil[i] = 0;
       tilt[i] = slopeUnder(match.tanks[i].x);
+      gun[i] = match.tanks[i].angle;
     }
     muzzleFlash = null;
     flash[0] = 0;
@@ -563,6 +627,8 @@ export function initTanksGame(): void {
         fitText();
         syncControls();
         syncDuel();
+        // Two people at one screen: the controls are now the other one's.
+        if (match.mode === '2p' && match.phase === 'aim') say(match.current, playerName(match.current), NAME_COLORS[match.current]);
         return;
       case 'fire':
         muzzleFlash = { x: event.x, y: event.y, angle: match.tanks[match.current].angle, t: 0.12 };
@@ -580,16 +646,13 @@ export function initTanksGame(): void {
         spawnDirt(event.x, event.y, event.radius);
         shake = Math.min(0.6, shake + event.radius / 160);
         return;
-      case 'damage': {
-        const tank = match.tanks[event.target];
+      case 'damage':
         flash[event.target] = 0.35;
-        fx.floater(tank.x, tank.y - TANK_H - 52 * textScale, `-${event.amount}`, LOSS_COLOR, { size: 17 });
         // The red loss floats over the tank that took it; the gold gain floats
-        // over the tank that earned it, a little higher than the direct-hit
-        // bonus that may have preceded it on the same shell.
-        award(event.shooter, event.points, 72);
+        // over the tank that earned it.
+        say(event.target, `-${event.amount}`, LOSS_COLOR);
+        award(event.shooter, event.points);
         return;
-      }
       case 'directHit':
         award(event.shooter, event.points);
         return;
@@ -598,7 +661,7 @@ export function initTanksGame(): void {
     }
   }
 
-  function showRoundOver(winner: number | null, matchOver: boolean, awards: Award[]) {
+  function showRoundOver(winner: number | null, matchOver: boolean, awards: Award[], wait = CARD_WAIT) {
     if (winner !== null) {
       (winner === 0 ? p1Wins : p2Wins).textContent = match.wins[winner].toString();
     }
@@ -620,7 +683,7 @@ export function initTanksGame(): void {
     }
     // In the order the ledger paid them: the round bonus, then the surviving
     // armour a finished match folds in.
-    for (const { player, points } of awards) award(player, points);
+    awards.forEach(({ player, points }, i) => award(player, points, i * AWARD_GAP));
     // Two-player only. A vs-CPU match reaches the board below whatever its
     // result, and `commit()` marks the chain from there, so the rule for this
     // cabinet is the same as every other one: score something and the next
@@ -641,9 +704,13 @@ export function initTanksGame(): void {
         ? strings.draw
         : match.mode === 'online'
           ? words[`${winner === match.seat ? 'you' : 'friend'}${matchOver ? 'Match' : 'Round'}`]
-          : `${playerName(winner)} ${matchOver ? strings.winsMatch : strings.winsRound}`;
+          : (matchOver ? strings.winsMatch : strings.winsRound).replace('{player}', playerName(winner));
+    if (winner === null) delete roundMessage.dataset.winner;
+    else roundMessage.dataset.winner = winner.toString();
     nextRoundBtn.style.display = matchOver ? 'none' : 'inline-block';
     playAgainBtn.style.display = matchOver ? 'inline-block' : 'none';
+    // A match on two devices has its own way out, under the picture.
+    endMatchBtn.style.display = matchOver || match.mode === 'online' ? 'none' : 'inline-block';
     // The number the run submits is the one the player watched accumulate.
     const finalScore = ledger.total(0);
     // Vs the CPU it is shown at every match end, won or lost: a losing run that
@@ -656,14 +723,42 @@ export function initTanksGame(): void {
     localP1El.textContent = `${playerName(0)}: ${ledger.total(0)}`;
     localP2El.textContent = `${playerName(1)}: ${ledger.total(1)}`;
     localScoresEl.style.display = matchOver && match.mode !== 'cpu' ? 'block' : 'none';
-    roundOverlay.style.display = 'flex';
-    // After the overlay is visible, so the initials input can take focus. The
-    // gate is vs-CPU alone and is load-bearing: two-player scores can be farmed
-    // trivially (one person drives both tanks), so they never reach the shared
-    // board. It is deliberately NOT also gated on winning — `qualifies()`
-    // decides whether to interrupt for initials, never whether a run counts.
-    // Floor progress is marked above, independent of this gate.
-    if (submits) board.show(finalScore);
+    card = {
+      wait,
+      open() {
+        roundOverlay.style.display = 'flex';
+        cardAt = performance.now();
+        // For whoever plays on the keyboard, unless a question is up over it.
+        if (!panel.asking) (matchOver ? playAgainBtn : nextRoundBtn).focus({ preventScroll: true });
+        // After the overlay is visible, so the initials input can take focus. The
+        // gate is vs-CPU alone and is load-bearing: two-player scores can be farmed
+        // trivially (one person drives both tanks), so they never reach the shared
+        // board. It is deliberately NOT also gated on winning — `qualifies()`
+        // decides whether to interrupt for initials, never whether a run counts.
+        // Floor progress is marked above, independent of this gate.
+        if (submits) board.show(finalScore);
+      }
+    };
+    if (wait <= 0) openCard();
+  }
+
+  /** Calls a match off between rounds. Against the CPU it still counts for what it has made. */
+  function endMatch() {
+    liftHush();
+    stopMusic();
+    if (match.mode === '2p') {
+      toStart();
+      return;
+    }
+    roundEmoji.textContent = '🏁';
+    roundMessage.textContent = words.leftTitle;
+    delete roundMessage.dataset.winner;
+    nextRoundBtn.style.display = 'none';
+    endMatchBtn.style.display = 'none';
+    playAgainBtn.style.display = 'inline-block';
+    matchScoreEl.style.display = 'block';
+    playAgainBtn.focus({ preventScroll: true });
+    board.show(ledger.total(0));
   }
 
   function update(dt: number) {
@@ -684,6 +779,12 @@ export function initTanksGame(): void {
     });
 
     fx.update(dt);
+    for (const due of dues) {
+      due.wait -= dt;
+      if (due.wait <= 0) say(due.player, `+${due.points}`, AWARD_COLOR);
+    }
+    dues = dues.filter(due => due.wait > 0);
+    if (card && (card.wait -= dt) <= 0) openCard();
     // Battle damage: a badly mauled tank trails smoke until the round ends.
     for (const tank of match.tanks) {
       if (tank.hp > 0 && tank.hp <= 35 && Math.random() < dt * 7) {
@@ -711,6 +812,11 @@ export function initTanksGame(): void {
     // point in the random sequence it always did.
     followFriend(dt);
     tickMatch(match, dt);
+    const laying = match.phase === 'cpu-think' || !!incoming;
+    match.tanks.forEach((tank, i) => {
+      const swing = laying && i === match.current ? Math.min(1, dt * 12) : 1;
+      gun[i] += (tank.angle - gun[i]) * swing;
+    });
     panel.check();
   }
 
@@ -753,6 +859,7 @@ export function initTanksGame(): void {
       drawTank(ctx, tank, {
         index,
         clock,
+        angle: gun[index],
         tilt: tilt[index],
         recoil: recoil[index],
         flashing: flash[index] > 0 && Math.floor(flash[index] * 16) % 2 === 0,
@@ -780,7 +887,7 @@ export function initTanksGame(): void {
     }
 
     // Under the shells: a lob over the middle must not vanish behind the plate.
-    if (match.phase !== 'idle') drawWind(ctx, strings.wind, match.wind, WIDTH / 2, textScale, clock);
+    const plate = match.phase === 'idle' ? 0 : drawWind(ctx, strings.wind, match.wind, WIDTH / 2, textScale, clock);
 
     for (const shot of match.shots) {
       drawTrail(ctx, shot);
@@ -798,7 +905,7 @@ export function initTanksGame(): void {
         match.difficulty === 'rookie'
           ? flightLine(match.ground, barrelTip(tank), tank.angle, tank.power, match.wind)
           : straightLine(tank);
-      drawAim(ctx, line, match.current, clock);
+      drawAim(ctx, line, match.current, clock, { half: plate, foot: 8 + 25 * textScale });
     }
     drawFloaters();
 
@@ -903,7 +1010,8 @@ export function initTanksGame(): void {
         tank.power = Math.max(10, tank.power - 1);
         break;
       case ' ':
-        shoot();
+        // Held down, it would fire for whoever comes next.
+        if (!e.repeat) shoot();
         return;
       default:
         return;
@@ -950,6 +1058,19 @@ export function initTanksGame(): void {
     roundOverlay.style.display = 'none';
     startRound(match);
   });
+  endMatchBtn.addEventListener('click', endMatch);
+  // The key that fired the last shot, held or still being pressed, is not an answer to the card.
+  roundOverlay.addEventListener('keydown', e => {
+    if ((e.key === ' ' || e.key === 'Enter') && (e.repeat || performance.now() - cardAt < CARD_SETTLE_MS)) e.preventDefault();
+  });
+  // Only an open card has offered the score to the board, so a page left while
+  // one is waiting opens it first: captured, ahead of the board's own last look.
+  listenUntilSwap(window, 'pagehide', openCard, true);
+  const onLeave = () => {
+    openCard();
+    window.removeEventListener('astro:before-swap', onLeave, true);
+  };
+  window.addEventListener('astro:before-swap', onLeave, true);
   playAgainBtn.addEventListener('click', () => {
     if (!duel) toStart();
     else if (duel.seat.record.theirs?.left) panel.leave();

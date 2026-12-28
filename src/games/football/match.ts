@@ -890,7 +890,7 @@ function placeKickoff(m: MatchState): void {
   m.sinceDead = 0;
   for (const side of [0, 1] as const) {
     const pad = padOf(m, side);
-    if (pad) Object.assign(pad, { charge: 0, charging: false, controlled: 6 });
+    if (pad) Object.assign(pad, { charge: 0, charging: false, controlled: 6, queued: null, passStick: null });
   }
   for (const gk of m.keepers) {
     gk.dive = null;
@@ -3090,10 +3090,11 @@ function finishHalf(m: MatchState, events: MatchEvent[]): void {
 
 function startSecondHalf(m: MatchState): void {
   m.half = 1;
-  m.swapped = true;
+  // Turned round and not set: on a guest's phone the first half is played the other way.
+  m.swapped = !m.swapped;
   m.halfElapsed = 0;
   m.clock = 45;
-  m.kickoffSide = 1;
+  m.kickoffSide = m.swapped ? 1 : 0;
   placeKickoff(m);
 }
 

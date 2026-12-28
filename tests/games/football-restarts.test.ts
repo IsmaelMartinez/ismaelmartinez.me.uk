@@ -73,6 +73,15 @@ describe('a throw-in', () => {
     }
   });
 
+  it('forgets a button kept for a ball that never came once there is a kick-off', () => {
+    const m = createMatch({ halfSeconds: 5, humans: 2 });
+    for (let i = 0; i < 9000 && m.phase !== 'halfTime'; i++) tickMatch(m, DT);
+    expect(m.phase).toBe('halfTime');
+    for (const side of [0, 1] as const) padOf(m, side)!.queued = { key: 'a', t: 0.2 };
+    for (let i = 0; i < 9000 && m.phase !== 'kickoff'; i++) tickMatch(m, DT);
+    expect([padOf(m, 0)!.queued, padOf(m, 1)!.queued]).toEqual([null, null]);
+  });
+
   it('keeps the other side off the thrower', () => {
     const m = restartAt(-3, CENTRE_Y, 1);
     const { x, y } = m.restart!;

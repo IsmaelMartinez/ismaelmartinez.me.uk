@@ -259,7 +259,11 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
       seat.mine.ready = seat.mine.game + 1;
       say();
     }
-    if (seat.mine.ready > seat.mine.game && them.ready > seat.mine.game) nextGame();
+    if (seat.mine.ready > seat.mine.game && them.ready > seat.mine.game) {
+      // The last signature can come with his wish for another: the result is taken up before the game is left.
+      void finish();
+      nextGame();
+    }
     const now = theirs();
     if (!host && stage === 'meeting' && now?.kind) {
       // The guest's end of the line can open a moment after the host's.

@@ -110,6 +110,21 @@ describe('a match on two phones', () => {
     expect(heard[1].filter(e => e.type === 'end')).toHaveLength(1);
   });
 
+  it('turns round at half-time the same way on both', () => {
+    const m = createMatch({ humans: 2, halfSeconds: 1 });
+    const step = (of: MatchState) => tickMatch(of, 1 / 60, STILL, STILL);
+    for (let i = 0; i < 9000 && m.phase !== 'halfTime'; i++) step(m);
+    expect(m.phase).toBe('halfTime');
+    const theirs = mirrored(structuredClone({ ...m, rng: null }) as unknown as MatchState);
+    for (let i = 0; i < 9000 && m.half === 0; i++) {
+      step(m);
+      step(theirs);
+    }
+    expect([m.half, m.swapped, m.kickoffSide]).toEqual([1, true, 1]);
+    expect([theirs.half, theirs.swapped, theirs.kickoffSide]).toEqual([1, false, 0]);
+    expect(theirs.players).toEqual([m.players[1], m.players[0]]);
+  });
+
   it('waits for a phone that goes quiet, and counts how long it has', () => {
     const host = createLiveMatch(true, pair, () => {});
     host.hear(JSON.stringify({ g: 0, n: 1, i: STILL }));
@@ -333,6 +348,7 @@ describe('a room for two', () => {
     vi.stubGlobal('localStorage', store());
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     for (const s of sessions.splice(0)) s.close();
     vi.unstubAllGlobals();
   });
@@ -434,6 +450,35 @@ describe('a room for two', () => {
     guest.leave();
     await until(() => host.stage === 'gone', 'the host is told');
     expect(host.end).toBe('left');
+  });
+
+  it('sends the result in when the last signature brings the wish for another with it', async () => {
+    const { host, guest, seats } = await room('pens');
+    const sent = vi.spyOn(league, 'submitResult');
+    // Nobody signs until both have seen the end, and from then on the host hears nothing.
+    let pen = () => {};
+    const ready = new Promise<void>(done => (pen = done));
+    const really = league.sign;
+    vi.spyOn(league, 'sign').mockImplementation(async result => {
+      await ready;
+      return really(result);
+    });
+    const [ear] = relay.open;
+    const { tell } = ear;
+    await shootItOut(host, guest);
+    ear.tell = () => setTimeout(() => {}, 0);
+    pen();
+    host.rematch();
+    await until(() => seats[0].mine.sig && seats[1].mine.sig && seats[1].theirs?.sig, 'both have signed');
+    guest.rematch();
+    await until(() => seats[1].mine.ready === 1, 'the guest is ready');
+    expect([seats[0].mine.game, seats[0].theirs!.sig]).toEqual([0, '']);
+    await until(() => sent.mock.calls.length === 1, 'the guest has sent it');
+    ear.tell = tell;
+    tell(relay.kept.get(ear.wants)!);
+    await until(() => seats[0].mine.game === 1, 'the next game is on');
+    await until(() => sent.mock.calls.length === 2, 'the host sends it as well');
+    expect(sent.mock.calls[1]).toEqual(sent.mock.calls[0]);
   });
 
   it('does not take a button still held from the last kick for a new one', async () => {

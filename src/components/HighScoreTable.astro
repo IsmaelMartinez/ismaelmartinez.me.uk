@@ -225,4 +225,22 @@ const t = useTranslations(lang);
     text-transform: uppercase;
     letter-spacing: 0.1em;
   }
+
+  /* On a phone the board gives its room to the button under it. */
+  @media (max-width: 600px) {
+    .hs-panel {
+      margin-block: var(--space-md);
+      padding: var(--space-sm) var(--space-md);
+    }
+
+    .hs-panel .hs-title {
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+    }
+
+    .hs-panel .hs-row {
+      padding-block: 0;
+      line-height: 1.35;
+    }
+  }
 </style>

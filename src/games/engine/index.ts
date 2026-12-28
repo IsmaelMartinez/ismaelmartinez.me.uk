@@ -70,3 +70,4 @@ export { drawBlast, FIRE } from './blast';
 export type { BlastPalette } from './blast';
 export { drawPuff, type PuffLobe } from './puff';
 export * from './picture';
+export { createPause, drawPauseMark, type Pause } from './pause';

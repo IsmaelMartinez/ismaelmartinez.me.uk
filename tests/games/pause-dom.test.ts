@@ -1,0 +1,88 @@
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPause } from '../../src/games/engine/pause';
+
+describe('createPause', () => {
+  let hidden = false;
+  let running = true;
+  const changed = vi.fn();
+  let canvas: HTMLCanvasElement;
+  let button: HTMLButtonElement;
+
+  beforeEach(() => {
+    hidden = false;
+    running = true;
+    changed.mockClear();
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    document.body.innerHTML = '<button id="pause-btn" aria-pressed="false"></button><canvas></canvas>';
+    canvas = document.querySelector('canvas')!;
+    button = document.querySelector('button')!;
+  });
+  afterEach(() => {
+    document.dispatchEvent(new Event('astro:before-swap'));
+    vi.restoreAllMocks();
+  });
+  const make = () => createPause(canvas, () => running, changed);
+  const key = (name: string, repeat = false) =>
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: name, repeat }));
+  const leave = () => {
+    hidden = true;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  it('goes on and off with the keys and the button, and says so on the button', () => {
+    const pause = make();
+    key('p');
+    expect(pause.on).toBe(true);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    key('p', true);
+    expect(pause.on).toBe(true);
+    key('Escape');
+    expect(pause.on).toBe(false);
+    button.click();
+    expect(pause.on).toBe(true);
+    expect(changed.mock.calls).toEqual([[true], [false], [true]]);
+  });
+
+  it('holds a run whose tab is left, and does not go on by itself', () => {
+    const pause = make();
+    leave();
+    hidden = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(pause.on).toBe(true);
+  });
+
+  it('has nothing to hold when no run is on', () => {
+    const pause = make();
+    running = false;
+    key('p');
+    leave();
+    button.click();
+    expect(pause.on).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('goes on with a tap that is not also a move', () => {
+    const pause = make();
+    const move = vi.fn();
+    canvas.addEventListener('click', move);
+    pause.set(true);
+    const tap = () => {
+      canvas.dispatchEvent(new Event('pointerdown'));
+      canvas.click();
+    };
+    tap();
+    expect(pause.on).toBe(false);
+    expect(move).not.toHaveBeenCalled();
+    tap();
+    expect(move).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops listening once the page is left', () => {
+    const pause = make();
+    document.dispatchEvent(new Event('astro:before-swap'));
+    key('p');
+    leave();
+    expect(pause.on).toBe(false);
+  });
+});

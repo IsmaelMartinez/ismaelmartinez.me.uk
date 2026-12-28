@@ -202,6 +202,11 @@
     padding: var(--space-md);
   }
 
+  /* The button's words on one line, whatever the language. */
+  .game-area .game-overlay .btn.btn-large {
+    padding-inline: var(--space-md);
+  }
+
   .game-area .game-overlay .play-icon {
     font-size: 2.5rem;
     margin-bottom: var(--space-sm);

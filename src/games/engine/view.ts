@@ -1,4 +1,5 @@
 import { isExpanded } from './fullscreen';
+import { listenUntilSwap } from './listen';
 
 /** Room left between the play area and whatever is above or below it. */
 const GAP = 8;
@@ -21,7 +22,8 @@ export function scrollToShow(area: { top: number; bottom: number }, head: number
  * On a phone a start or result card can stand far taller than the game, so the
  * button that closes it is a scroll down the page, and the moment it is pressed
  * the page shrinks and leaves the player looking at whatever comes after the
- * game. This brings the play area back once the card is gone.
+ * game. This brings the play area back once the card is gone, and keeps the
+ * space bar from scrolling it away again.
  */
 export function wireView(root: HTMLElement, canvas: HTMLCanvasElement): void {
   const area = canvas.closest<HTMLElement>('.game-area');
@@ -36,5 +38,15 @@ export function wireView(root: HTMLElement, canvas: HTMLCanvasElement): void {
     const readouts = root.querySelector('.game-header')?.getBoundingClientRect().top ?? at.top;
     const by = scrollToShow(at, readouts, Math.max(0, bar) + GAP, window.innerHeight - GAP);
     if (by) window.scrollBy({ top: by, behavior: 'instant' });
+  });
+  // The space bar turns a page, which in the middle of a game takes it out of
+  // sight. Only while it is being played and looked at: with a card up, further
+  // down the page or on a control, the key does what it does anywhere else.
+  listenUntilSwap(window, 'keydown', e => {
+    if (e.key !== ' ' || (e.target !== document.body && e.target !== document.documentElement)) return;
+    const at = canvas.getBoundingClientRect();
+    const seen = Math.min(at.bottom, window.innerHeight) - Math.max(at.top, 0) > at.height / 2;
+    const card = Array.from(area.querySelectorAll('.game-overlay')).some(o => o.getClientRects().length);
+    if (seen && !card) e.preventDefault();
   });
 }

@@ -184,9 +184,9 @@ const tools = [
             <div class="speed-controls">
               <button type="button" id="rotate-left" class="rotate-btn" aria-label={t('fun.city.rotateLeft')} title={t('fun.city.rotateLeft')}>↺</button>
               <button type="button" id="rotate-right" class="rotate-btn" aria-label={t('fun.city.rotateRight')} title={t('fun.city.rotateRight')}>↻</button>
-              <button class="speed-btn" data-speed="0">⏸</button>
-              <button class="speed-btn active" data-speed="1">▶</button>
-              <button class="speed-btn" data-speed="3">⏩</button>
+              <button class="speed-btn" data-speed="0" aria-label={t('fun.arcade.pause')} title={t('fun.arcade.pause')}>⏸</button>
+              <button class="speed-btn active" data-speed="1" aria-label={t('fun.arcade.speedNormal')} title={t('fun.arcade.speedNormal')}>▶</button>
+              <button class="speed-btn" data-speed="3" aria-label={t('fun.arcade.speedFast')} title={t('fun.arcade.speedFast')}>⏩</button>
             </div>
             <!-- Deliberately its own group, not a sixth button in the speed
                  cluster: the hand reaching for ⏩ should not be able to land on

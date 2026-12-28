@@ -288,6 +288,25 @@ describe('Cascade score following the game (#375, #412)', () => {
   });
 });
 
+describe('Cascade held still', () => {
+  it('stops the clock and the pieces, muffles the music, and goes on where it was', () => {
+    start('countdown');
+    const run = liveRun();
+    frames.step(1);
+    document.getElementById('pause-btn')!.click();
+    const held = { left: run.timeLeft, y: run.piece!.y, x: run.piece!.x };
+    expect(mockAudio.setPaused).toHaveBeenLastCalledWith(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    hardDrop();
+    frames.step(3);
+    expect({ left: run.timeLeft, y: run.piece!.y, x: run.piece!.x }).toEqual(held);
+    document.getElementById('pause-btn')!.click();
+    expect(mockAudio.setPaused).toHaveBeenLastCalledWith(false);
+    frames.step(1);
+    expect(run.timeLeft).toBeLessThan(held.left);
+  });
+});
+
 describe("Cascade's run endings (#417)", () => {
   /** Fills the well but the last column, so no row clears and the next piece cannot spawn. */
   function topOut(): void {

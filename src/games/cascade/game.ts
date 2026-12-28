@@ -26,7 +26,9 @@ import {
   pixelBake,
   smooth,
   toRgb,
-  listenUntilSwap
+  listenUntilSwap,
+  createPause,
+  drawPauseMark
 } from '../engine';
 import { CASCADE_MUSIC, BASE_TEMPO, MAX_TEMPO, DANGER_TEMPO_LIFT, FOLK_TOP, tuneFor } from './music';
 import { WELL_W, WELL_H, stackTop } from './well';
@@ -109,7 +111,7 @@ const DAS_REPEAT = 0.05;
 // speeds them up; the level is heard through the tune changing instead.
 const TEMPO_PER_LEVEL = 3;
 
-type Phase = 'idle' | 'play' | 'over';
+type Phase = 'idle' | 'play' | 'paused' | 'over';
 
 /** A soft round light in one colour, stretched into every glow the board has. */
 const glowDot = (color: string) =>
@@ -342,6 +344,15 @@ export function initCascadeGame(): void {
     }
   }
 
+  // Held as a phase of its own, so that whatever asks for 'play' stops with it.
+  createPause(canvas, () => phase === 'play', on => {
+    phase = on ? 'paused' : 'play';
+    held.left = held.right = false;
+    dasDir = 0;
+    setSoftDrop(run, false);
+    audio.setPaused(on);
+  });
+
   function startRun() {
     // Bake every gorge now: a first bake at a level-up would stall a falling piece.
     THEMES.forEach((_, index) => sceneLayer(index));
@@ -548,8 +559,9 @@ export function initCascadeGame(): void {
   ]);
 
   const onKeydown = (e: KeyboardEvent) => {
-    if (phase !== 'play') return;
+    if (phase !== 'play' && phase !== 'paused') return;
     if (GAME_KEYS.has(e.key)) e.preventDefault();
+    if (phase === 'paused') return;
     if (e.repeat) return; // DAS handles repeats at a steady, framerate-safe rate
     switch (e.key) {
       case 'ArrowLeft':
@@ -1030,6 +1042,14 @@ export function initCascadeGame(): void {
     drawNextPreview();
 
     drawBanner();
+
+    // The well goes dark while the run is held, so a pause is never a look
+    // round for the next move against a clock.
+    if (phase === 'paused') {
+      ctx.fillStyle = '#0d2c44';
+      ctx.fillRect(WELL_X, WELL_Y, PIT_W, PIT_H);
+      drawPauseMark(ctx, WELL_X + PIT_W / 2, WELL_Y + PIT_H / 2);
+    }
 
     // These only change on clear events; skip the DOM writes otherwise.
     if (hud.score !== run.score) {

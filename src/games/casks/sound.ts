@@ -50,6 +50,7 @@ export function createSound(audio: GameAudio) {
           });
           break;
         case 'steak':
+        case 'pancetta':
           // The choir.
           for (const [i, hz] of [262, 330, 392, 523, 659].entries()) now(i * 0.12, (bus, t) => tone(bus, t, 'triangle', hz, 2.2 - i * 0.12, 0.045));
           break;
@@ -67,7 +68,53 @@ export function createSound(audio: GameAudio) {
           }
           break;
         }
+        case 'ring':
+          // Two and two, as they ring here.
+          for (const at of [0, 0.35]) now(at, (bus, t) => {
+            tone(bus, t, 'triangle', 400, 0.24, 0.07);
+            tone(bus, t, 'triangle', 450, 0.24, 0.07);
+          });
+          break;
+        case 'plates':
+          for (let i = 0; i < 7; i++) now(i * 0.13 + (i % 3) * 0.05, (bus, t) => {
+            thump(bus, t, 'triangle', 1900 + ((i * 377) % 900), 1500, 0.1, 0.05);
+            burst(bus, t, 'highpass', 3200, 0.05, 0.03);
+          });
+          now(0.2, (bus, t) => burst(bus, t, 'lowpass', 900, 0.9, 0.05));
+          break;
+        case 'bill':
+          for (let i = 0; i < 16; i++) now(i * 0.13, (bus, t) => burst(bus, t, 'bandpass', 1800 - i * 40, 0.09, 0.05, 1.2));
+          break;
+        case 'gasp':
+          now(0, (bus, t) => burst(bus, t, 'bandpass', 1300, 0.45, 0.13, 1.4));
+          now(0.5, (bus, t) => thump(bus, t, 'triangle', 2100, 1300, 0.2, 0.06));
+          break;
+        case 'bray':
+          for (const [at, from, to] of [[0, 520, 700], [0.28, 260, 190], [0.6, 540, 720], [0.88, 250, 180]] as const) now(at, (bus, t) => thump(bus, t, 'sawtooth', from, to, 0.24, 0.05));
+          break;
+        case 'cheer':
+          now(0, (bus, t) => {
+            burst(bus, t, 'bandpass', 900, 1.7, 0.16, 0.7);
+            burst(bus, t + 0.15, 'bandpass', 1500, 1.4, 0.09, 0.9);
+          });
+          for (const [i, hz] of [392, 494, 587, 784].entries()) now(i * 0.12, (bus, t) => tone(bus, t, 'square', hz, 0.3, 0.03));
+          break;
+        case 'throw':
+          now(0, (bus, t) => thump(bus, t, 'sine', 260, 1100, 1.4, 0.09));
+          now(1.5, (bus, t) => tone(bus, t, 'triangle', 294, 1.6, 0.12));
+          break;
+        case 'short':
+          now(0, (bus, t) => thump(bus, t, 'sine', 1000, 220, 1.2, 0.09));
+          now(1.2, (bus, t) => {
+            burst(bus, t, 'lowpass', 1400, 0.7, 0.24);
+            thump(bus, t, 'sine', 150, 50, 0.3, 0.18);
+          });
+          break;
+        case 'meanwhile':
+          for (const [i, hz] of [147, 175, 208].entries()) now(i * 0.16, (bus, t) => tone(bus, t, 'triangle', hz, 1.3 - i * 0.16, 0.08));
+          break;
         case 'place':
+        case 'back':
         case 'end':
           break;
       }

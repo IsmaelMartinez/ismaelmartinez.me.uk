@@ -1,5 +1,5 @@
 /** Everybody who can move, each standing on the point given. */
-import { oval, poly, slab, stroke, type Ctx } from './scene';
+import { at, oval, poly, slab, stroke, under, type Ctx } from './brush';
 
 const INK = '#2b2230';
 
@@ -26,10 +26,10 @@ function mouth(ctx: Ctx, x: number, y: number, w: number, talking: boolean, cloc
 }
 
 /** Paco: an unironed shirt, trousers with a great deal in them, and one shoe. */
-export function drawPaco(ctx: Ctx, x: number, y: number, p: PacoPose): void {
+export function drawPaco(ctx: Ctx, x: number, y: number, p: PacoPose, aloft = false): void {
   ctx.save();
   ctx.translate(x, y);
-  oval(ctx, 'rgba(30,20,40,0.25)', 0, 1, p.sitting ? 44 : 27, 5);
+  if (!aloft) oval(ctx, 'rgba(30,20,40,0.28)', 3, 1, p.sitting ? 44 : 27, 5);
   ctx.scale(p.face, 1);
   const swing = p.walking ? Math.sin(p.stride) : 0;
   const bob = p.walking ? Math.abs(Math.cos(p.stride)) * 2 : Math.sin(p.clock * 2) * 0.6;
@@ -284,9 +284,12 @@ export function drawCow(ctx: Ctx, x: number, y: number, talking: boolean, clock:
   ctx.restore();
 }
 
-export function drawTowel(ctx: Ctx): void {
-  poly(ctx, '#d9443f', 484, 276, 598, 272, 606, 300, 476, 306);
-  for (let i = 0; i < 4; i++) poly(ctx, '#f7ecd2', 500 + i * 28, 275.5 - i, 513 + i * 28, 275 - i, 513 + i * 30, 304.6 - i * 1.4, 498 + i * 30, 305.2 - i * 1.4);
+export function drawTowel(ctx: Ctx, x: number, y: number): void {
+  at(ctx, x, y, 0.92, () => {
+    poly(ctx, '#d9443f', -56, -26, 56, -30, 64, -2, -64, 4);
+    for (let i = 0; i < 4; i++) poly(ctx, '#f7ecd2', -40 + i * 27, -26.6 - i, -27 + i * 27, -27 - i, -27 + i * 29, 2.4 - i * 1.4, -42 + i * 29, 3 - i * 1.4);
+    poly(ctx, 'rgba(60,20,40,0.2)', -64, 4, 64, -2, 64, 1, -64, 7);
+  });
 }
 
 export function drawTin(ctx: Ctx, x: number, y: number): void {
@@ -300,9 +303,7 @@ export function drawTin(ctx: Ctx, x: number, y: number): void {
 /** The seagull, who saw everything. */
 export function drawGull(ctx: Ctx, x: number, y: number, laughing: boolean, clock: number): void {
   ctx.save();
-  ctx.translate(x, y);
-  slab(ctx, '#6b5946', -5, -6, 10, 22, 2);
-  slab(ctx, '#87725a', -5, -6, 5, 22, 2);
+  ctx.translate(x, y + 8);
   const back = laughing ? -0.5 + Math.sin(clock * 18) * 0.12 : 0;
   for (const dx of [-3, 3]) stroke(ctx, '#e8963c', 1.8, dx, -6, dx, -12);
   oval(ctx, '#f6f6f2', 0, -20, 15, 9, -0.15);
@@ -342,4 +343,348 @@ export function drawSheep(ctx: Ctx, x: number, y: number, turn: number): void {
   oval(ctx, '#33353f', 19, -3, 7, 6);
   oval(ctx, '#ffffff', 21, -5, 2);
   ctx.restore();
+}
+
+/** Pancetta, seen for the first time in months. */
+export function drawPancetta(ctx: Ctx, clock: number): void {
+  for (let i = 0; i < 3; i++) {
+    at(ctx, (i - 1) * 27, Math.sin(clock * 2 + i) * 4, 1, () => {
+      const wave = (k: number) => Math.sin(k * 0.13 + clock * 3 + i) * 4;
+      for (let y = -36; y < 36; y += 4) slab(ctx, ['#c9524a', '#f7e4d6', '#e08a7a', '#c9524a', '#f7e4d6'][Math.floor((y + 36) / 15)] ?? '#c9524a', -10 + wave(y), y, 21, 5);
+    }, -0.15 + i * 0.15);
+  }
+}
+
+export interface Look {
+  /** Upwards of the feet, as part of Paco's own height. */
+  tall: number;
+  wide?: number;
+  top: [string, string];
+  legs: [string, string];
+  /** A skirt or a kilt, down to a part of the leg. */
+  skirt?: [string, string];
+  tartan?: string;
+  apron?: string;
+  sash?: string;
+  skin?: [string, string];
+  hair: string;
+  style: 'short' | 'bun' | 'bald' | 'long' | 'plaits';
+  beard?: string;
+  hat?: 'cap' | 'beret' | 'tammy' | 'helmet';
+  hatColour?: string;
+  glasses?: boolean;
+  /** Most of the island is in a good mood. */
+  cross?: boolean;
+  /** Children have more head and less of everything else. */
+  child?: boolean;
+}
+
+export interface Pose {
+  face?: 1 | -1;
+  talking?: boolean;
+  clock: number;
+  arms?: 'down' | 'fold' | 'hips' | 'up' | 'hold';
+  stride?: number;
+  /** Cut off at the hip, for whoever is behind something. */
+  sitting?: boolean;
+}
+
+/** Anybody on the island who is not somebody in particular, and several who are. */
+export function person(ctx: Ctx, x: number, y: number, look: Look, p: Pose): void {
+  const s = look.tall;
+  const w = look.wide ?? 1;
+  const skin = look.skin ?? ['#e9b48c', '#c98d68'];
+  const [light, dark] = look.top;
+  if (!p.sitting) under(ctx, x, y, 21 * s * w);
+  at(ctx, x, y, s, () => {
+    ctx.scale(p.face ?? 1, 1);
+    const swing = p.stride === undefined ? 0 : Math.sin(p.stride);
+    const breath = Math.sin(p.clock * 1.9 + x) * 0.6;
+    const hip = p.sitting ? 0 : look.child ? -34 : -48;
+    const shoulder = hip - (look.child ? 25 : 36) - breath;
+    if (!p.sitting) {
+      for (const k of [1, -1]) {
+        const c = k > 0 ? look.legs[1] : look.legs[0];
+        stroke(ctx, c, 10, -k * 5, hip + 4, -k * 5 - k * swing * 5, hip / 2, -k * 6 - k * swing * 12, -8);
+        slab(ctx, '#33272b', -k * 6 - k * swing * 12 - 5, -7, 17, 7, 3);
+      }
+    }
+    if (look.skirt) {
+      const low = p.sitting ? 6 : hip * 0.42;
+      poly(ctx, look.skirt[1], -15 * w, hip - 2, 15 * w, hip - 2, 20 * w, low, -20 * w, low);
+      poly(ctx, look.skirt[0], -15 * w, hip - 2, 2, hip - 2, 0, low, -20 * w, low);
+      if (look.tartan) {
+        for (const dx of [-11, -2, 8]) stroke(ctx, look.tartan, 1.5, dx * w, hip, dx * 1.3 * w, low - 1);
+        for (const k of [0.35, 0.72]) stroke(ctx, look.tartan, 1.5, -17 * w, hip + (low - hip) * k, 17 * w, hip + (low - hip) * k);
+      }
+    }
+    const lift = p.talking ? Math.sin(p.clock * 5 + x) * 5 : 0;
+    if (p.arms === 'up') stroke(ctx, dark, 8.5, -11 * w, shoulder + 5, -18 * w, shoulder - 12, -12 * w, shoulder - 30 + lift);
+    else if (p.arms === 'hips') stroke(ctx, dark, 8.5, -11 * w, shoulder + 5, -25 * w, shoulder + 18, -13 * w, hip - 2);
+    else if (p.arms !== 'fold') stroke(ctx, dark, 8.5, -11 * w, shoulder + 5, -15 * w - swing * 6, shoulder + 19, -12 * w - swing * 10, shoulder + 32);
+    poly(ctx, dark, -14 * w, shoulder + 3, -7 * w, shoulder - 2, 8 * w, shoulder - 2, 14 * w, shoulder + 3, 16 * w, hip + 4, -16 * w, hip + 4);
+    poly(ctx, light, -14 * w, shoulder + 3, -7 * w, shoulder - 2, 2, shoulder - 2, 3, hip + 4, -16 * w, hip + 4);
+    if (look.sash) slab(ctx, look.sash, -16 * w, hip - 8, 32 * w, 11, 2);
+    if (look.apron) {
+      slab(ctx, look.apron, -9 * w, shoulder + 11, 19 * w, p.sitting ? -shoulder - 6 : 48, 2);
+      slab(ctx, 'rgba(60,40,70,0.13)', 3 * w, shoulder + 11, 7 * w, p.sitting ? -shoulder - 6 : 48, 2);
+      stroke(ctx, look.apron, 2, -7 * w, shoulder + 12, -5 * w, shoulder - 1);
+      stroke(ctx, look.apron, 2, 8 * w, shoulder + 12, 6 * w, shoulder - 1);
+    }
+    if (p.arms === 'fold') {
+      stroke(ctx, dark, 8.5, -12 * w, shoulder + 6, -13 * w, shoulder + 18, 7 * w, shoulder + 15);
+      stroke(ctx, light, 8.5, 12 * w, shoulder + 6, 13 * w, shoulder + 18, -6 * w, shoulder + 19);
+      oval(ctx, skin[0], -8 * w, shoulder + 19, 4);
+    } else if (p.arms === 'up') {
+      stroke(ctx, light, 8.5, 11 * w, shoulder + 5, 20 * w, shoulder - 10, 15 * w, shoulder - 28 - lift);
+      oval(ctx, skin[0], 15 * w, shoulder - 32 - lift, 4.4);
+      oval(ctx, skin[0], -12 * w, shoulder - 34 + lift, 4.4);
+    } else if (p.arms === 'hips') {
+      stroke(ctx, light, 8.5, 11 * w, shoulder + 5, 26 * w, shoulder + 18, 14 * w, hip - 2);
+    } else if (p.arms === 'hold' || p.talking) {
+      stroke(ctx, light, 8.5, 11 * w, shoulder + 5, 18 * w, shoulder + 18, 22 * w, shoulder + 9 + lift);
+      oval(ctx, skin[0], 23 * w, shoulder + 6 + lift, 4.4);
+    } else {
+      stroke(ctx, light, 8.5, 11 * w, shoulder + 5, 15 * w + swing * 6, shoulder + 19, 12 * w + swing * 10, shoulder + 32);
+      oval(ctx, skin[0], 12 * w + swing * 10, shoulder + 35, 4.2);
+    }
+    const hy = shoulder - (look.child ? 17 : 18);
+    slab(ctx, skin[1], -4.5, shoulder - 8, 9, 9, 3);
+    if (look.style === 'long') slab(ctx, look.hair, -16, hy - 12, 25, 36, 9);
+    if (look.style === 'plaits') for (const dx of [-14, 13]) for (const dy of [4, 11, 18]) oval(ctx, look.hair, dx, hy + dy, 4, 4.4);
+    if (look.style === 'bun') oval(ctx, look.hair, -6, hy - 19, 8, 7);
+    if (look.style !== 'bald') oval(ctx, look.hair, -2.5, hy - 5, 15.5, 15);
+    oval(ctx, skin[0], 1.5, hy, 13.5, 15);
+    if (look.style !== 'bald') poly(ctx, look.hair, -13, hy - 5, -9, hy - 16, 5, hy - 18, 15, hy - 9, 4, hy - 11, -7, hy - 8);
+    else oval(ctx, 'rgba(255,255,255,0.35)', -3, hy - 10, 4.5, 2.5, -0.4);
+    oval(ctx, skin[1], -11, hy + 1, 3.2, 4.2);
+    if (look.beard) {
+      poly(ctx, look.beard, -11, hy + 1, 15, hy + 3, 13, hy + 17, 3, hy + 24, -8, hy + 15);
+      oval(ctx, skin[0], 5, hy + 3, 9, 5.4);
+    }
+    const shut = Math.sin(p.clock * 1.6 + x) > 0.985;
+    for (const ex of [2, 10]) {
+      if (shut) stroke(ctx, INK, 1.4, ex - 2.6, hy - 2, ex + 2.6, hy - 2);
+      else {
+        oval(ctx, '#ffffff', ex, hy - 2.6, 3, 3.5);
+        oval(ctx, INK, ex + 0.9, hy - 2.2, 1.5, 1.8);
+      }
+      if (look.glasses) {
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(ex, hy - 2.4, 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    const brow = look.style === 'bald' ? '#8a7060' : look.hair;
+    const tilt = look.cross ? 1.1 : -0.9;
+    stroke(ctx, brow, 2, -1, hy - 8.6 - tilt, 5, hy - 8.6 + tilt * 0.8);
+    stroke(ctx, brow, 2, 8, hy - 8.6 + tilt * 0.8, 13.5, hy - 8.8 - tilt);
+    oval(ctx, skin[1], 13, hy + 3, look.child ? 2.6 : 4, look.child ? 2.2 : 3.4);
+    if (p.talking || look.cross) mouth(ctx, 7, hy + 9.4, 3.8, !!p.talking, p.clock + x);
+    else stroke(ctx, INK, 1.7, 2.6, hy + 8, 5.4, hy + 10, 8.6, hy + 10, 11.4, hy + 7.8);
+    const hc = look.hatColour ?? '#33405a';
+    if (look.hat === 'cap') {
+      oval(ctx, hc, -1, hy - 13, 16, 7);
+      slab(ctx, 'rgba(0,0,0,0.25)', 4, hy - 11, 17, 3.6, 1.8);
+    } else if (look.hat === 'beret') {
+      oval(ctx, hc, -4, hy - 15, 18, 6.5, -0.12);
+      stroke(ctx, hc, 2, -4, hy - 20, -3, hy - 24);
+    } else if (look.hat === 'tammy') {
+      oval(ctx, hc, -1, hy - 15, 17, 8);
+      slab(ctx, '#d9443f', -14, hy - 13, 28, 4, 2);
+      oval(ctx, '#d9443f', -1, hy - 23, 3.6);
+    } else if (look.hat === 'helmet') {
+      ctx.fillStyle = hc;
+      ctx.beginPath();
+      ctx.ellipse(0, hy - 5, 17, 16, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      oval(ctx, 'rgba(255,255,255,0.5)', -6, hy - 14, 4, 2.4, -0.5);
+      stroke(ctx, '#33303a', 1.6, -12, hy - 5, -5, hy + 13);
+    }
+  });
+}
+
+export const CAST: Record<'dolors' | 'quim' | 'granny' | 'lawyer' | 'hamish' | 'nuria' | 'piper' | 'drummer' | 'horn' | 'avia' | 'ferran', Look> = {
+  dolors: { cross: true, tall: 0.74, wide: 1.5, top: ['#b8455a', '#8a2f42'], legs: ['#4a3a4a', '#33283a'], apron: '#f6f2e6', hair: '#7a2f22', style: 'bun', skin: ['#f0bfa0', '#d0937a'] },
+  quim: { tall: 0.64, wide: 1.15, top: ['#7a8a5a', '#5a6a42'], legs: ['#5a4a3a', '#43372c'], hair: '#8a8290', style: 'short', hat: 'cap', hatColour: '#6a5a4a' },
+  granny: { tall: 0.54, wide: 1.1, top: ['#5a4a78', '#42355c'], legs: ['#33283a', '#33283a'], skirt: ['#42355c', '#33283a'], hair: '#e4dfd8', style: 'bun', glasses: true, skin: ['#ecc4a8', '#cf9c80'] },
+  lawyer: { cross: true, tall: 0.56, top: ['#3a3f52', '#2a2e3f'], legs: ['#2a2e3f', '#20232f'], hair: '#33241f', style: 'short', glasses: true, skin: ['#ecc4a8', '#cf9c80'] },
+  hamish: { cross: true, tall: 0.84, wide: 1.45, top: ['#f1eadb', '#cfc5b0'], legs: ['#e9b48c', '#c98d68'], skirt: ['#3f6f5a', '#2a4f42'], tartan: '#d9a33f', hair: '#c9642c', style: 'short', beard: '#c9642c', hat: 'tammy', hatColour: '#2a4f6a' },
+  nuria: { cross: true, tall: 0.5, top: ['#8a2f42', '#661f30'], legs: ['#f1eadb', '#cfc5b0'], sash: '#241d28', hair: '#4a2f22', style: 'plaits', hat: 'helmet', hatColour: '#f0c04c', child: true },
+  piper: { tall: 0.62, wide: 1.1, top: ['#3f5a7a', '#2c425c'], legs: ['#f1eadb', '#cfc5b0'], skirt: ['#8a2f42', '#661f30'], tartan: '#f0c04c', hair: '#33241f', style: 'short', beard: '#33241f', hat: 'beret', hatColour: '#241d28' },
+  drummer: { tall: 0.6, top: ['#d9534a', '#a83a38'], legs: ['#3a3f52', '#2a2e3f'], hair: '#d9b060', style: 'long' },
+  horn: { tall: 0.64, wide: 1.25, top: ['#e0b04c', '#b98528'], legs: ['#5a4a3a', '#43372c'], hair: '#8a7060', style: 'bald', beard: '#e4dfd8' },
+  avia: { cross: true, tall: 1.24, wide: 1.2, top: ['#33283a', '#241d28'], legs: ['#241d28', '#241d28'], apron: '#d9cfe0', hair: '#f1ece4', style: 'bun', glasses: true, skin: ['#ecc4a8', '#cf9c80'] },
+  ferran: { tall: 1.2, top: ['#c4e0e4', '#9cc3cc'], legs: ['#9cc3cc', '#9cc3cc'], hair: '#e9f6f6', style: 'short', beard: '#e9f6f6', skin: ['#d3ecee', '#a9cfd6'] }
+};
+
+/** Whoever happens to be passing. */
+export function passer(i: number): Look {
+  const tops: [string, string][] = [['#4f86a8', '#386480'], ['#c9625a', '#9c4540'], ['#7fae6a', '#5a8248'], ['#e0b04c', '#b38530'], ['#8a6aa8', '#654c80'], ['#e8e0cc', '#c4baa2']];
+  const hair = ['#33241f', '#8a5a2f', '#d9b060', '#8a8290', '#c9642c'];
+  return {
+    tall: 0.5 + (i % 3) * 0.035, wide: 0.9 + (i % 4) * 0.13, top: tops[i % 6], legs: [['#4a4a5e', '#33334a'], ['#6a5a4a', '#4d4136']][i % 2] as [string, string],
+    skirt: i % 3 === 1 ? tops[(i + 2) % 6] : undefined, hair: hair[i % 5], style: (['short', 'long', 'bun', 'bald'] as const)[i % 4],
+    hat: ([undefined, 'cap', undefined, 'beret', 'tammy'] as const)[i % 5], hatColour: ['#6a5a4a', '#33405a', '#8a2f42'][i % 3], beard: i % 7 === 3 ? hair[i % 5] : undefined
+  };
+}
+
+/** The donkey: wet through, and at peace with it. */
+export function drawDonkey(ctx: Ctx, x: number, y: number, talking: boolean, clock: number): void {
+  under(ctx, x + 6, y, 42);
+  at(ctx, x, y, 0.72, () => {
+    oval(ctx, 'rgba(90,150,180,0.55)', 8, 2, 62, 7);
+    for (const [dx, c] of [[-14, '#5f5a66'], [38, '#5f5a66'], [-24, '#8a8492'], [30, '#8a8492']] as const) {
+      stroke(ctx, c, 10, dx, -34, dx, -4);
+      slab(ctx, '#33303a', dx - 6, -6, 12, 7, 2);
+    }
+    oval(ctx, '#77717f', 8, -48, 42, 23);
+    oval(ctx, '#9a94a2', 2, -54, 36, 15);
+    stroke(ctx, '#77717f', 4, 46, -56, 58, -38 + Math.sin(clock * 2) * 5);
+    oval(ctx, '#33303a', 59, -33 + Math.sin(clock * 2) * 5, 4, 7);
+    poly(ctx, '#8a8492', -20, -64, -36, -92, -18, -96, 0, -58);
+    const nod = Math.sin(clock * 1.3) * 2;
+    for (const [dx, t] of [[-34, -0.35], [-20, 0.12]]) {
+      oval(ctx, '#77717f', dx, -120 + nod, 6, 17, t);
+      oval(ctx, '#d9b0b0', dx, -118 + nod, 2.8, 11, t);
+    }
+    oval(ctx, '#8a8492', -30, -96 + nod, 15, 16);
+    oval(ctx, '#e4dfe0', -44, -86 + nod, 15, 11, 0.25);
+    oval(ctx, '#5a5060', -52, -89 + nod, 2, 2.6);
+    mouth(ctx, -48, -80 + nod, 6, talking, clock);
+    // One of them winks.
+    oval(ctx, '#ffffff', -36, -100 + nod, 4, 4.6);
+    oval(ctx, INK, -37, -99 + nod, 2, 2.4);
+    if (Math.sin(clock * 0.9) > 0.8) oval(ctx, '#77717f', -36, -100 + nod, 4.4, 5);
+    for (let i = 0; i < 6; i++) stroke(ctx, '#4a4452', 4, -18 + i * 4, -106 + i * 8, -12 + i * 4, -100 + i * 8);
+    for (let i = 0; i < 7; i++) {
+      const t = (clock * 0.8 + i * 0.29) % 1;
+      stroke(ctx, `rgba(150,210,232,${1 - t})`, 2, -30 + i * 12, -34 + t * 30, -30 + i * 12, -29 + t * 30);
+    }
+  });
+}
+
+export function drawCrab(ctx: Ctx, x: number, y: number, clock: number, holds: 'bottle' | 'thistle'): void {
+  at(ctx, x, y, 1, () => {
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) stroke(ctx, '#b8432f', 1.9, s * 7, -3, s * (12 + i * 2), -6 + i * 3, s * (14 + i * 2), 1 + i);
+    oval(ctx, '#b8432f', 0, -5, 11, 6.5);
+    oval(ctx, '#e8694a', -1.4, -6.4, 9, 4.4);
+    for (const dx of [-3.4, 3.4]) {
+      stroke(ctx, '#b8432f', 1.4, dx, -10, dx, -14);
+      oval(ctx, '#ffffff', dx, -15, 2.4);
+      oval(ctx, INK, dx + 0.6, -15, 1.1);
+    }
+    const lift = Math.sin(clock * 2.4) * 1.6;
+    stroke(ctx, '#e8694a', 2.8, 9, -7, 16, -12 + lift);
+    stroke(ctx, '#e8694a', 2.8, -9, -7, -15, -10 - lift);
+    if (holds === 'bottle') {
+      at(ctx, 19, -16 + lift, 1, () => {
+        slab(ctx, '#4f9a7a', -4.4, -13, 9, 19, 3);
+        slab(ctx, '#4f9a7a', -1.6, -20, 3.4, 8, 1);
+        slab(ctx, '#c99a60', -1.6, -22, 3.4, 4, 1);
+        slab(ctx, '#fdf3d6', -2.6, -9, 5.4, 12, 1);
+        slab(ctx, 'rgba(255,255,255,0.5)', -3.4, -11, 1.2, 14, 0.6);
+      }, 0.35);
+    } else {
+      stroke(ctx, '#3f7046', 1.6, 17, -13 + lift, 20, -28 + lift);
+      oval(ctx, '#4f8a52', 20, -28 + lift, 3);
+      for (let i = -2; i <= 2; i++) stroke(ctx, '#c77be0', 1.3, 20, -29 + lift, 20 + i * 1.7, -34 + lift);
+    }
+    oval(ctx, '#e8694a', 17, -13 + lift, 4, 3.2);
+    oval(ctx, '#e8694a', -16, -11 - lift, 4, 3.2);
+  });
+}
+
+/** The human tower: a base of uncles, and floors on it. `floors` is four, or seven and a girl. */
+export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: boolean, clock: number): void {
+  const sway = Math.sin(clock * 1.7) * (up ? 1.5 : 0.7);
+  const man = (mx: number, my: number, i: number, arms: 'up' | 'down') => {
+    at(ctx, mx, my, 0.36, () => {
+      const shirt = i % 2 ? '#a83a4a' : '#8a2f42';
+      for (const dx of [-5, 5]) stroke(ctx, dx < 0 ? '#cfc5b0' : '#f1eadb', 10, dx, -40, dx * 1.3, -2);
+      if (arms === 'up') {
+        for (const s of [-1, 1]) stroke(ctx, s < 0 ? '#661f30' : shirt, 9, s * 12, -76, s * 24, -86, s * 16, -104);
+      }
+      slab(ctx, '#661f30', -15, -82, 30, 42, 6);
+      slab(ctx, shirt, -15, -82, 18, 42, 6);
+      slab(ctx, '#241d28', -16, -48, 32, 12, 2);
+      oval(ctx, ['#e9b48c', '#d9a070', '#f0c4a4'][i % 3], 0, -94, 12, 13);
+      oval(ctx, ['#33241f', '#6a4a30', '#8a8290', '#a5602c'][i % 4], 0, -101, 13, 8);
+      for (const ex of [-4, 4]) oval(ctx, INK, ex, -93, 1.7, 2);
+      if (i % 3 === 0) slab(ctx, '#d9443f', -13, -103, 26, 5, 2);
+    });
+  };
+  const step = 27;
+  const plan = up ? [4, 4, 3, 3, 2, 2] : [4, 3];
+  // Upper floors first, so each stands behind the shoulders that hold it.
+  for (let f = plan.length - 1; f >= 0; f--) {
+    const n = plan[f];
+    const fy = y - 38 - f * step * 0.92;
+    const lean = sway * f * 0.8;
+    for (let i = 0; i < n; i++) man(x + (i - (n - 1) / 2) * 12.6 + lean, fy, f * 5 + i, 'up');
+  }
+  if (up) {
+    const ny = y - 38 - plan.length * step * 0.92;
+    person(ctx, x + sway * 5, ny, { ...CAST.nuria, tall: 0.36 }, { clock, arms: 'up', sitting: false });
+  }
+  // The base: everybody's uncle, pushing inwards.
+  under(ctx, x, y, 52);
+  for (let i = 0; i < 7; i++) {
+    const lx = x + (i - 3) * 12;
+    for (const dx of [-3, 3]) stroke(ctx, dx < 0 ? '#f1eadb' : '#cfc5b0', 4.6, lx + dx, y - 14, lx + dx * 1.2, y - 2);
+    slab(ctx, '#33272b', lx - 6, y - 3, 12, 4, 2);
+  }
+  for (let r = 0; r < 3; r++) {
+    for (let i = 0; i < 8 - r; i++) {
+      const mx = x + (i - (7 - r) / 2) * 12.4;
+      const my = y - 32 + r * 9;
+      const k = r * 8 + i;
+      const strain = Math.sin(clock * 3 + k) * 0.8;
+      oval(ctx, k % 2 ? '#a83a4a' : '#7a2638', mx, my + 6, 9, 11);
+      stroke(ctx, '#e9b48c', 3, mx - 5, my, x + (mx - x) * 0.55, my - 13);
+      oval(ctx, ['#e9b48c', '#d9a070', '#f0a890'][k % 3], mx, my - 7 + strain, 5, 5.6);
+      oval(ctx, ['#33241f', '#6a4a30', '#8a8290', '#a5602c', '#e4dfd8'][k % 5], mx, my - 10.6 + strain, 5.4, 3.2);
+    }
+  }
+  if (talking) oval(ctx, '#6b2430', x, y - 18, 2.6, 1.6 + Math.abs(Math.sin(clock * 12)) * 2);
+}
+
+/** His hat, wherever it is, and the cushions. */
+export function drawHat(ctx: Ctx, x: number, y: number, tenant: boolean): void {
+  at(ctx, x, y, 1, () => {
+    if (tenant) {
+      oval(ctx, '#d9534a', -9, -9, 7, 3.6, 0.2);
+      oval(ctx, '#4f86a8', 8, -9, 7, 3.6, -0.2);
+    }
+    oval(ctx, '#4a3322', 0, 0, 17, 4.6);
+    oval(ctx, '#6d4b31', -1, -1, 16, 3.6);
+    slab(ctx, '#6d4b31', -9, -12, 18, 12, 4);
+    slab(ctx, '#8b6545', -9, -12, 8, 12, 4);
+    slab(ctx, '#c9453d', -9, -5, 18, 3.4);
+  }, 0.08);
+}
+
+/** Àvia Morag's dog, who the house belongs to. */
+export function drawDog(ctx: Ctx, x: number, y: number, talking: boolean, clock: number): void {
+  at(ctx, x, y, 1, () => {
+    under(ctx, 0, 0, 34);
+    oval(ctx, '#6a4a38', 8, -20, 25, 20);
+    oval(ctx, '#8b6548', 3, -25, 19, 14);
+    stroke(ctx, '#6a4a38', 6, 30, -14, 43, -24 + Math.sin(clock * 9) * 7);
+    for (const dx of [-10, 6]) slab(ctx, '#8b6548', dx - 5, -16, 10, 17, 4);
+    oval(ctx, '#8b6548', -10, -48, 17, 16);
+    oval(ctx, '#e9dcc4', -19, -42, 12, 9);
+    for (const [dx, t] of [[-22, 0.5], [6, -0.4]]) oval(ctx, '#4e3527', dx, -50, 6, 13, t);
+    const sniff = talking ? Math.sin(clock * 20) * 0.8 : 0;
+    oval(ctx, '#33241f', -27, -45 + sniff, 4.4, 3.4);
+    for (const dx of [-14, -4]) {
+      oval(ctx, '#ffffff', dx, -53, 3.2, 3.6);
+      oval(ctx, INK, dx - 1, -52.4, 1.7, 2);
+    }
+    stroke(ctx, INK, 1.4, -24, -38, -16, -36);
+    if (talking) stroke(ctx, '#d98a8a', 4, -20, -36, -20, -30);
+    slab(ctx, '#c9453d', -20, -35, 20, 4, 2);
+  });
 }

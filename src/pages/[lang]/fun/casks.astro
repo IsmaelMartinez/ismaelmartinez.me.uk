@@ -95,7 +95,8 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .stage {
     position: relative;
     container-type: inline-size;
-    overflow: hidden;
+    /* Clipped and not scrollable, or focusing something far along the beach would shift the picture. */
+    overflow: clip;
     user-select: none;
   }
 
@@ -111,9 +112,17 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     aspect-ratio: 16 / 9;
   }
 
+  /* As wide as the place, and moved along behind the frame with the camera. */
   .spots {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .spots[hidden] {
+    display: none;
   }
 
   /* Made by the script, so they carry no scope of their own. */
@@ -155,12 +164,25 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     pointer-events: none;
   }
 
-  .speech[data-who='captain'] { color: #ffd257; }
-  .speech[data-who='fisher'] { color: #a5e3ff; }
-  .speech[data-who='gull'] { color: #ffffff; }
-  .speech[data-who='cow'] { color: #ffbe8f; }
-  .speech[data-who='crowd'] { color: #ff9d8f; }
-  .speech[data-who='dolors'] { color: #ffb3dc; }
+  .speech[data-who='captain'],
+  .speech[data-who='quim'],
+  .speech[data-who='piper'] { color: #ffd257; }
+  .speech[data-who='fisher'],
+  .speech[data-who='mum'],
+  .speech[data-who='ferran'] { color: #a5e3ff; }
+  .speech[data-who='gull'],
+  .speech[data-who='title'] { color: #ffffff; }
+  .speech[data-who='cow'],
+  .speech[data-who='donkey'],
+  .speech[data-who='dog'],
+  .speech[data-who='hamish'] { color: #ffbe8f; }
+  .speech[data-who='crowd'],
+  .speech[data-who='crab'],
+  .speech[data-who='tower'] { color: #ff9d8f; }
+  .speech[data-who='dolors'],
+  .speech[data-who='nuria'] { color: #ffb3dc; }
+  .speech[data-who='granny'],
+  .speech[data-who='avia'] { color: #d9c2ff; }
   .speech[data-who='lawyer'] { color: #c9f59a; }
 
   .overlay-content {
@@ -212,8 +234,12 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     border-radius: 1rem;
   }
 
+  /* As tall as its longest sentence from the start: were it to grow as a thumb
+     came down on an item, the item would move out from under it. */
   .sentence {
-    min-height: 1.5em;
+    display: grid;
+    align-content: center;
+    height: 1.5em;
     margin: 0 0 var(--space-sm);
     font-weight: 600;
     text-align: center;
@@ -244,6 +270,8 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   }
 
   .choices {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    align-content: start;
     min-height: 5.9rem;
   }
 
@@ -300,6 +328,11 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       font-size: 0.85rem;
     }
 
+    .sentence {
+      height: 2.5em;
+      line-height: 1.25;
+    }
+
     .speech {
       max-width: 88%;
     }
@@ -326,7 +359,9 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     }
 
     .is-full .sentence {
+      height: 3.75em;
       font-size: 0.75rem;
+      line-height: 1.25;
     }
   }
 </style>

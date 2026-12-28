@@ -1,66 +1,441 @@
-/** Puts the picture together, once a frame, over one baked layer for the place and its weather. */
+/** Puts the picture together, once a frame: three baked layers, everybody between them, and the air. */
 import { createStaticLayer, hash01, setupHiDpiCanvas, type HiDpiCanvas } from '../engine';
-import { drawBoots, drawCaptain, drawCask, drawCow, drawFisher, drawGull, drawPaco, drawSheep, drawSteak, drawTin, drawTowel, type PacoPose } from './people';
-import { H, W, type Place } from './places';
-import { oval, paintPlace, slab, stroke, type Ctx } from './scene';
+import { bunting, at, fade, glow, oval, poly, slab, stroke, washing, words, type Ctx } from './brush';
+import { posts, thistle } from './beach';
+import { bar, loaf, plates, supper, WINDOW } from './inside';
+import {
+  CAST, drawBoots, drawCaptain, drawCask, drawCow, drawCrab, drawDog, drawDonkey, drawFisher, drawGull, drawHat, drawPaco, drawPancetta, drawSheep, drawSteak,
+  drawTin, drawTower, drawTowel, passer, person, type PacoPose
+} from './people';
+import { FLOOR, H, HEADS, RAISED, SPLASH, STEEPLE, W } from './places';
+import { FAR, farWidth, LIGHT, NEAR, nearWidth, paintFar, paintNear, paintPlace, stageWidth, type Stage } from './scene';
+import { HAT } from './square';
 import { visible, type Speaker, type Story, type Weather } from './story';
 
-/** Where Paco's feet are: down on the sand or up on the quay. */
-export const GROUND: Record<Place, number> = { beach: 322, harbour: 326 };
+/** How big Paco is, against the way he is drawn, at the back of a floor and at the front of it. */
+const SIZE = [0.58, 0.68] as const;
+const sizeAt = (stage: Stage, y: number): number => {
+  if (stage === 'house') return SIZE[0];
+  const [back, front] = FLOOR[stage];
+  return SIZE[0] + (SIZE[1] - SIZE[0]) * Math.min(1, Math.max(0, (y - back) / (front - back)));
+};
+
+export type Vision = 'steak' | 'pancetta';
 
 export interface Frame {
   story: Story;
-  paco: PacoPose & { x: number };
+  paco: PacoPose & { x: number; y: number; turn: number };
   speaking: Speaker | null;
   clock: number;
-  /** Seconds the steak has been in the air, or null when it is not. */
-  steak: number | null;
+  /** The left edge of the picture, in the place. */
+  camera: number;
+  /** What hangs in the golden light, and for how long it has. */
+  vision: { of: Vision; age: number } | null;
   /** The pub's door stands open. */
   door: boolean;
+  /** Seconds since the bill was let go of. */
+  bill: number | null;
+  /** Seconds since he landed in the fountain. */
+  splash: number | null;
   /** Decoration keeps still for whoever asked for less motion. */
   still: boolean;
 }
 
-/** Where a speaker's words go: over their head. */
-export function mouthOf(who: Speaker, place: Place, pacoX: number, sitting: boolean): { x: number; y: number } {
-  switch (who) {
-    case 'gull':
-      return place === 'beach' ? { x: 74, y: 118 } : { x: 346, y: 118 };
-    case 'cow':
-      return { x: 530, y: 182 };
-    case 'captain':
-      return { x: 512, y: 182 };
-    case 'fisher':
-      return { x: 300, y: 172 };
-    case 'crowd':
-    case 'dolors':
-    case 'lawyer':
-      return { x: 102, y: 160 };
-    default:
-      return { x: pacoX, y: GROUND[place] - (sitting ? 92 : 128) };
-  }
+export const stageOf = (s: Story): Stage => (s.away ? 'house' : s.place);
+export const cameraFor = (stage: Stage, x: number): number => Math.min(stageWidth(stage) - W, Math.max(0, x - W / 2));
+
+/** Up a church, which is a different posture. */
+export const aloft = (paco: { x: number; y: number }): boolean => paco.x === STEEPLE[0] && paco.y === STEEPLE[1];
+
+/** Where a speaker's words go: over their head, or in the middle of the picture for nobody's. */
+export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, sitting: boolean, camera: number): { x: number; y: number } {
+  const stage = stageOf(s);
+  if (who === 'title') return { x: camera + W / 2, y: 62 };
+  // On the steeple there is no room over his head, so they go beside his feet.
+  if (who === 'paco') return aloft(paco) ? { x: paco.x - 150, y: paco.y } : { x: paco.x, y: paco.y - (sitting ? 88 : 124) * sizeAt(stage, paco.y) };
+  if (who === 'gull' && s.flags.gullGone && stage === 'square') return { x: 1120, y: 104 };
+  if (who === 'gull' && stage === 'square') return { x: 905, y: 74 };
+  const head = (s.flags.fed && RAISED.heads[who]) || HEADS[stage][who];
+  return head ? { x: head[0], y: head[1] } : { x: camera + W / 2, y: 90 };
 }
 
-export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: string) {
-  let place: Place = 'beach';
+export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: string, banner: string) {
+  let stage: Stage = 'beach';
   let weather: Weather = 'fog';
-  const backdrop = createStaticLayer(W, H, c => paintPlace(c, place, weather));
-  const screen: HiDpiCanvas = setupHiDpiCanvas(canvas, ctx, W, H, { onApply: dpr => backdrop.rebuild(dpr) });
+  let scale = 1;
+  // A wall-sized screen gets the same picture a little softer, not a hundred megabytes of it.
+  const layer = (wide: (s: Stage) => number, paint: (c: Ctx, s: Stage, w: Weather) => void) => {
+    let made = createStaticLayer(1, 1, () => {});
+    return {
+      rebuild() {
+        made = createStaticLayer(Math.ceil(wide(stage)), H, c => paint(c, stage, weather));
+        made.rebuild(Math.min(scale, 2.5));
+      },
+      draw(by: number) {
+        ctx.save();
+        // On a whole device pixel, or the stones crawl as he walks.
+        ctx.translate(-Math.round(by * scale) / scale, 0);
+        made.draw(ctx);
+        ctx.restore();
+      }
+    };
+  };
+  const far = layer(farWidth, paintFar);
+  const main = layer(stageWidth, paintPlace);
+  const near = layer(nearWidth, paintNear);
+  const rebuild = () => [far, main, near].forEach(l => l.rebuild());
+  const screen: HiDpiCanvas = setupHiDpiCanvas(canvas, ctx, W, H, {
+    onApply(dpr) {
+      scale = dpr;
+      rebuild();
+    }
+  });
 
-  function waves(t: number, from: number, to: number): void {
-    const rough = weather === 'wind' ? 2.2 : weather === 'rain' ? 1.4 : 1;
-    for (let i = 0; i < 16; i++) {
-      const y = 180 + (i % 5) * 9;
-      const x = from + ((hash01(i, 51) * (to - from) + t * (3 + (i % 3)) * rough) % (to - from));
-      stroke(ctx, 'rgba(255,255,255,0.5)', 1.6, x, y, x + 5 + rough * 2, y - rough, x + 12 + rough * 3, y);
+  const rough = () => (weather === 'wind' ? 2.4 : weather === 'rain' ? 1.5 : 1);
+  const blow = (t: number, i = 0) => (weather === 'wind' ? 5 + Math.sin(t * 7 + i) * 2.5 : Math.sin(t * 1.4 + i) * 1.2);
+
+  function waves(t: number, from: number, to: number, top: number, bottom: number): void {
+    const r = rough();
+    for (let i = 0; i < (to - from) / 18; i++) {
+      const y = top + hash01(i, 53) * (bottom - top);
+      const x = from + ((hash01(i, 51) * (to - from) + t * (3 + (i % 3)) * r) % (to - from));
+      const s = 0.5 + (y - top) / 60;
+      stroke(ctx, 'rgba(255,255,255,0.55)', 1.2 * s, x, y, x + (4 + r) * s, y - r * s, x + (10 + r * 2) * s, y);
     }
   }
 
-  function fog(at: number): void {
-    const clear = ctx.createRadialGradient(at, 280, 50, at, 270, 290);
-    clear.addColorStop(0, 'rgba(222,229,228,0.1)');
-    clear.addColorStop(0.5, 'rgba(222,229,228,0.86)');
-    clear.addColorStop(1, 'rgba(222,229,228,0.98)');
+  function smoke(t: number, x: number, y: number, size: number, i: number): void {
+    const puffs = weather === 'wind' ? 12 : 8;
+    for (let k = 0; k < puffs; k++) {
+      const a = (t * 0.16 + k / puffs + i * 0.13) % 1;
+      oval(ctx, weather === 'rain' ? '#a3aeb4' : '#eef0ec', x + a * (weather === 'wind' ? 90 : 22) * size + Math.sin(a * 8 + i) * 3, y - a * (weather === 'wind' ? 14 : 44) * size, (3 + Math.sin(a * Math.PI) * 6) * size * (1 - a * 0.55), (2.4 + Math.sin(a * Math.PI) * 4.4) * size * (1 - a * 0.55));
+    }
+  }
+
+  /** People with somewhere to be, behind everything that matters. */
+  function passers(t: number, still: boolean, y: number, from: number, to: number, n: number): void {
+    if (weather === 'fog') return;
+    for (let i = 0; i < n; i++) {
+      const dir = i % 2 ? 1 : -1;
+      const pace = 9 + hash01(i, 63) * 9;
+      const span = to - from;
+      const k = (hash01(i, 61) * span + (still ? 0 : t * pace)) % span;
+      const x = dir > 0 ? from + k : to - k;
+      person(ctx, x, y + (i % 3) * 2, passer(i), { face: dir, clock: t, stride: still ? undefined : k * 0.16 });
+      if (weather === 'rain') {
+        const top = y - 66 - (i % 3) * 4;
+        stroke(ctx, '#33303a', 1.4, x + dir * 8, y - 28, x + dir * 6, top);
+        ctx.fillStyle = ['#c9453d', '#33405a', '#3f7a5a', '#d9a33f'][i % 4];
+        ctx.beginPath();
+        ctx.ellipse(x + dir * 6, top + 6, 19, 12, 0, Math.PI, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function birds(t: number, x0: number, y0: number): void {
+    if (weather === 'fog') return;
+    for (let i = 0; i < 5; i++) {
+      const x = x0 + Math.cos(t * 0.3 + i * 1.4) * (50 + i * 16);
+      const y = y0 + Math.sin(t * 0.5 + i * 2) * 13;
+      const f = Math.sin(t * 6 + i) * 3;
+      stroke(ctx, weather === 'rain' ? '#dfe6e8' : '#ffffff', 1.5, x - 6, y - f, x, y, x + 6, y - f);
+    }
+  }
+
+  /** The light goes round in anything but sunshine. */
+  function beam(t: number, x: number, y: number): void {
+    if (weather === 'sun') return;
+    const reach = Math.cos(t * 0.8) * 260;
+    const wide = Math.abs(reach) / 260;
+    const g = ctx.createLinearGradient(x, 0, x + reach, 0);
+    g.addColorStop(0, `rgba(255,240,184,${0.2 + wide * 0.2})`);
+    g.addColorStop(1, 'rgba(255,240,184,0)');
+    poly(ctx, g, x, y - 2, x + reach, y - 28, x + reach, y + 24, x, y + 2);
+    glow(ctx, x, y, 26, '255,236,170');
+  }
+
+  function drawBeach(f: Frame, t: number, says: (who: Speaker) => boolean, there: ReturnType<typeof visible>): void {
+    waves(t, 226, 850, 176, 216);
+    // The edge of the sea comes up the sand and thinks better of it.
+    const reach = Math.sin(t * 0.8) * 4 * rough();
+    const edge: number[] = [];
+    for (let x = 0; x <= 860; x += 20) edge.push(x, 225 + reach + Math.sin(x * 0.03 + t * 0.6) * 2.4 + Math.max(0, x - 460) * 0.036);
+    stroke(ctx, 'rgba(255,255,255,0.85)', 2.6, ...edge);
+    stroke(ctx, 'rgba(255,255,255,0.35)', 1.6, ...edge.map((v, i) => (i % 2 ? v - 6 : v)));
+    posts(ctx);
+    beam(t, 290, 90);
+    birds(t, 480, 74);
+    if (weather !== 'fog') {
+      // A sail, a buoy, and a seal who has been told about the singing.
+      const out = f.still ? 700 : 420 + ((t * 4) % 420);
+      at(ctx, out, 178 + Math.sin(t * 1.2) * 0.8 * rough(), 0.8, () => {
+        poly(ctx, '#7d3f35', -11, 0, 12, 0, 8, 5, -8, 5);
+        poly(ctx, '#fdf6e6', 0, -26, 0, -1, 13, -2);
+        poly(ctx, '#e6d3b8', -1, -23, -1, -2, -10, -2);
+      });
+      const nod = Math.sin(t * 1.7) * 1.6 * rough();
+      at(ctx, 520, 198 + nod, 1, () => {
+        poly(ctx, '#d9443f', -6, 2, -3, -9, 3, -9, 6, 2);
+        slab(ctx, '#f6f2e6', -4.4, -4, 8.8, 2.6);
+        oval(ctx, '#ffe08a', 0, -11, 1.8);
+      }, Math.sin(t * 1.3) * 0.12);
+      const up = Math.min(1, Math.max(0, Math.sin(t * 0.35) * 3 - 0.6));
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(640, 190, 40, 22);
+      ctx.clip();
+      oval(ctx, '#5a5f6c', 660, 216 - up * 8, 7, 9);
+      oval(ctx, '#7d8290', 658, 214 - up * 8, 4, 5);
+      for (const dx of [-2.6, 2.6]) oval(ctx, '#20202a', 660 + dx, 212 - up * 8, 1.1);
+      oval(ctx, '#20202a', 660, 214.6 - up * 8, 1.4, 1);
+      ctx.restore();
+      if (up > 0.1) stroke(ctx, 'rgba(255,255,255,0.7)', 1.2, 649, 212, 656, 211, 664, 212, 671, 211);
+    }
+    smoke(t, 1284, 60, 0.5, 2);
+    stroke(ctx, '#5d4c3c', 1.2, 425, 266, 425, 254);
+    poly(ctx, '#d9443f', 425, 254, 437 + blow(t) * 0.4, 257 + blow(t, 1) * 0.3, 425, 261);
+    at(ctx, 895, 208, 0.82, () => (there.includes('gull') || says('gull')) && drawGull(ctx, 0, 0, says('gull'), f.clock));
+    if (there.includes('thistle')) thistle(ctx, 964, 296, blow(t));
+    if (!f.story.items.includes('towel')) drawTowel(ctx, 1108, 314);
+    if (!f.story.flags.cowGone) at(ctx, 1112, 310, 0.8, () => drawCow(ctx, 0, 0, says('cow'), f.clock));
+    if (there.includes('tin')) at(ctx, 1106, 308, 0.72, () => drawTin(ctx, 0, 0));
+    drawCrab(ctx, 256, 326, t, f.story.items.includes('list') ? 'thistle' : 'bottle');
+  }
+
+  function drawHarbour(f: Frame, t: number, says: (who: Speaker) => boolean, there: ReturnType<typeof visible>): void {
+    waves(t, 772, 1160, 188, 230);
+    beam(t, 865, 104);
+    birds(t, 960, 60);
+    smoke(t, 228, 138, 0.9, 1);
+    smoke(t, 440, 112, 1, 2);
+    smoke(t, 646, 150, 0.8, 3);
+    smoke(t, 1604, 70, 1.5, 4);
+    // Small boats, each with an opinion about the water.
+    for (const [x, c, i] of [[812, '#d9534a', 0], [936, '#3f7f5a', 1], [1010, '#e0b04c', 2]] as const) {
+      const y = 220 + Math.sin(t * 1.3 * rough() ** 0.5 + i * 2) * 1.8 * rough();
+      at(ctx, x, y, 1, () => {
+        oval(ctx, 'rgba(20,50,70,0.3)', 0, 7, 30, 3);
+        poly(ctx, c, -29, -4, 31, -6, 21, 8, -20, 8);
+        poly(ctx, '#f6f2e6', -29, -4, 31, -6, 30, -3, -28, -1);
+        slab(ctx, '#f1eadb', -10, -17, 17, 13, 1);
+        slab(ctx, '#4d7488', -7, -14, 7, 5, 1);
+        stroke(ctx, '#7d5638', 2, 12, -5, 12, -42);
+        stroke(ctx, 'rgba(60,50,60,0.6)', 0.8, 12, -42, 30, -6);
+        poly(ctx, c, 12, -42, 22 + blow(t, i) * 0.5, -39, 12, -35);
+      }, Math.sin(t * 1.1 + i) * 0.02 * rough());
+    }
+    washing(ctx, 262, 216, 30, blow(t, 1), 3);
+    washing(ctx, 712, 226, 56, blow(t, 2), 8);
+    bunting(ctx, 262, 160, 250, 14, blow(t) * 0.8);
+    passers(t, f.still, 296, -20, 1720, 9);
+    if (there.includes('gull')) at(ctx, 1127, 208, 0.82, () => drawGull(ctx, 0, 0, says('gull'), f.clock));
+    if (weather === 'rain') {
+      // The captain and her tea, behind glass.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(1292, 222, 52, 32);
+      ctx.clip();
+      slab(ctx, '#ffd98a', 1292, 222, 52, 32);
+      at(ctx, 1320, 301, 0.68, () => drawCaptain(ctx, 0, 0, says('captain'), f.clock));
+      ctx.restore();
+    } else if (weather !== 'fog') at(ctx, 1250, 299, 0.7, () => drawCaptain(ctx, 0, 0, says('captain'), f.clock));
+    at(ctx, 902, 300, 0.64, () => drawFisher(ctx, 0, 0, says('fisher'), f.clock, f.still ? 0 : 1));
+    at(ctx, 984, 302, 0.72, () => drawBoots(ctx, 0, 0));
+    if (f.door) {
+      ctx.fillStyle = '#ffcf6b';
+      ctx.beginPath();
+      ctx.roundRect(350, 213, 40, 83, [20, 20, 0, 0]);
+      ctx.fill();
+      glow(ctx, 370, 262, 80, '255,206,110');
+      for (const [x, r] of [[358, 5], [370, 6], [382, 5]]) {
+        oval(ctx, '#7a4526', x, 250, r);
+        slab(ctx, '#7a4526', x - r - 1, 256, r * 2 + 2, 40, 3);
+      }
+    }
+    if (weather !== 'sun') for (const x of [740, 1016, 1470]) glow(ctx, x, 214, 46, '255,220,140');
+  }
+
+  function drawPub(f: Frame, t: number, says: (who: Speaker) => boolean): void {
+    // Rain on the window, or whatever he has asked for.
+    const w = WINDOW;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(w.x, w.y, w.w, w.h);
+    ctx.clip();
+    fade(ctx, w.x, w.y, w.w, w.h, ...LIGHT[weather].sky);
+    poly(ctx, '#4d7a55', w.x, w.y + 60, w.x, w.y + 42, w.x + 24, w.y + 32, w.x + 56, w.y + 44, w.x + 56, w.y + 60);
+    if (weather === 'sun') oval(ctx, '#fff8d2', w.x + 38, w.y + 15, 8);
+    if (weather === 'rain') for (let i = 0; i < 14; i++) stroke(ctx, 'rgba(220,236,244,0.7)', 1, w.x + hash01(i, 3) * 56, w.y + ((hash01(i, 5) * 60 + t * 60) % 60), w.x + hash01(i, 3) * 56 - 1, w.y + ((hash01(i, 5) * 60 + t * 60) % 60) + 6);
+    if (weather === 'wind') for (let i = 0; i < 3; i++) stroke(ctx, '#ffffff', 1.4, w.x + ((t * 90 + i * 40) % 90) - 20, w.y + 12 + i * 13, w.x + ((t * 90 + i * 40) % 90), w.y + 10 + i * 13);
+    if (weather === 'fog') fade(ctx, w.x, w.y, w.w, w.h, 'rgba(222,229,228,0.7)', 'rgba(222,229,228,0.95)');
+    ctx.restore();
+    stroke(ctx, '#3a2620', 2.6, w.x + w.w / 2, w.y, w.x + w.w / 2, w.y + w.h);
+    stroke(ctx, '#3a2620', 2.6, w.x, w.y + 24, w.x + w.w, w.y + 24);
+    // The fire.
+    const flick = 0.85 + Math.sin(t * 9) * 0.08 + Math.sin(t * 13.7) * 0.07;
+    slab(ctx, '#4a2d24', 400, 270, 48, 9, 3);
+    slab(ctx, '#6e4632', 406, 264, 36, 8, 3);
+    for (const [c, r, k] of [['#d9532a', 20, 0], ['#f0943c', 14, 1], ['#ffe08a', 7, 2]] as const) {
+      for (let i = -1; i <= 1; i++) {
+        const h = r * (1.5 + Math.sin(t * (8 + i) + k + i * 2) * 0.3) * (i ? 0.72 : 1);
+        poly(ctx, c, 424 + i * r * 0.7 - r * 0.5, 268, 424 + i * r * 0.7 - r * 0.42, 268 - h * 0.5, 424 + i * r * 0.7 + Math.sin(t * 6 + i) * 2, 268 - h * 1.3, 424 + i * r * 0.7 + r * 0.42, 268 - h * 0.5, 424 + i * r * 0.7 + r * 0.5, 268);
+      }
+    }
+    glow(ctx, 424, 262, 170 * flick, '255,140,60');
+    // Regulars along the wall, who have not gone home since the speech.
+    for (const [x, i] of [[222, 2], [346, 5], [540, 8], [556, 3]] as const) person(ctx, x, 288, { ...passer(i), tall: 0.58 }, { face: x < 400 ? 1 : -1, clock: t, arms: 'hold', talking: says('crowd') });
+    // Table four.
+    at(ctx, 178, 292, 1, () => {
+      person(ctx, 0, 4, CAST.lawyer, { face: 1, clock: t, talking: says('lawyer'), sitting: true });
+      slab(ctx, '#5d4133', -33, -52, 66, 5, 2);
+      slab(ctx, '#8b6545', -33, -52, 66, 2, 1);
+      for (const dx of [-28, 25]) slab(ctx, '#43302a', dx, -48, 4, 52);
+      slab(ctx, '#c9863c', -14, -62, 7, 10, 1);
+      slab(ctx, '#fdf3d6', 6, -54, 15, 2);
+    });
+    person(ctx, 296, 266, CAST.granny, { face: 1, clock: t, talking: says('granny'), sitting: true, arms: 'hold' });
+    person(ctx, 264, 268, { ...passer(9), tall: 0.52 }, { face: 1, clock: t, sitting: true });
+    person(ctx, 330, 268, { ...passer(6), tall: 0.52 }, { face: -1, clock: t, sitting: true });
+    slab(ctx, '#5d4133', 252, 262, 92, 6, 2);
+    slab(ctx, '#8b6545', 252, 262, 92, 2.4, 2);
+    slab(ctx, '#43302a', 294, 268, 8, 30, 1);
+    slab(ctx, '#43302a', 280, 296, 36, 5, 2);
+    for (let i = 0; i < 8; i++) {
+      slab(ctx, '#241d28', 262 + i * 8, 259 + (i % 2), 7, 3.4, 0.8);
+      oval(ctx, '#ffffff', 264 + i * 8, 260.6 + (i % 2), 0.6);
+      oval(ctx, '#ffffff', 267 + i * 8, 260.6 + (i % 2), 0.6);
+    }
+    for (let i = 0; i < 5; i++) slab(ctx, '#7fae6a', 304 + i * 1.4, 257 - i * 1.5, 13, 1.8, 0.4);
+    drawDonkey(ctx, 512, 298, says('donkey'), t);
+    // Behind the bar, the bar, and what is on it.
+    person(ctx, 734, 246, CAST.dolors, { face: -1, clock: t, talking: says('dolors'), sitting: true, arms: says('dolors') ? 'hips' : 'hold' });
+    bar(ctx);
+    loaf(ctx);
+    plates(ctx, Math.sin(t * 1.3) * 0.7);
+    // Quim and his stool are one thing.
+    under(596, 299, 15);
+    slab(ctx, '#33211b', 593, 262, 6, 36);
+    slab(ctx, '#33211b', 584, 295, 24, 4, 1);
+    slab(ctx, '#7a2f3a', 582, 257, 28, 6, 3);
+    stroke(ctx, '#5a4a3a', 9, 596, 254, 610, 258, 610, 278);
+    person(ctx, 596, 256, CAST.quim, { face: 1, clock: t, talking: says('quim'), sitting: true, arms: 'hold' });
+    slab(ctx, '#e0a94c', 609, 226 + Math.sin(t * 0.7) * 1.5, 7, 10, 1);
+    slab(ctx, '#fdf3d6', 609, 224 + Math.sin(t * 0.7) * 1.5, 7, 3, 1);
+    // The bill, which unrolls as far as the door.
+    if (f.bill !== null || f.story.flags.bill) {
+      const run = f.bill === null ? 1 : Math.min(1, f.bill / 2.2);
+      const end = 712 - run * 610;
+      if (run > 0.1) {
+        poly(ctx, '#d9cfb4', 706, 232, 722, 232, 722, 300, 706, 300);
+        poly(ctx, '#fdf6e0', end, 304, 716, 298, 722, 308, end, 316);
+        for (let x = end + 14; x < 704; x += 9) stroke(ctx, 'rgba(120,80,60,0.55)', 0.9, x, 306.6 + (712 - x) * -0.003, x + 1, 313);
+      }
+      oval(ctx, '#d9cfb4', end, 308, 7, 8);
+      oval(ctx, '#fdf6e0', end - 1.4, 308, 4.4, 5.4);
+    }
+  }
+
+  const under = (x: number, y: number, r: number) => oval(ctx, 'rgba(20,10,20,0.3)', x, y, r, r * 0.17);
+
+  function drawSquare(f: Frame, t: number, says: (who: Speaker) => boolean): void {
+    const s = f.story;
+    smoke(t, 158, 144, 0.8, 1);
+    smoke(t, 398, 134, 0.9, 2);
+    smoke(t, 724, 116, 0.9, 3);
+    smoke(t, 1424, 24, 0.6, 5);
+    birds(t, 860, 54);
+    washing(ctx, 652, 206, 100, blow(t, 1), 5);
+    washing(ctx, 868, 226, 96, blow(t, 2), 2);
+    for (const [x, y, wide, drop] of [[90, 150, 214, 18], [308, 146, 230, 22], [752, 138, 284, 26]]) bunting(ctx, x, y, wide, drop, blow(t) * 0.8);
+    // The banner.
+    const sag = Math.sin(t * 1.1) * 1.4 + (weather === 'wind' ? Math.sin(t * 6) * 3 : 0);
+    poly(ctx, '#fdf3d6', 470, 100, 580, 106 + sag, 690, 100, 690, 126, 580, 133 + sag, 470, 126);
+    poly(ctx, '#d9443f', 470, 100, 580, 106 + sag, 690, 100, 690, 103, 580, 109 + sag, 470, 103);
+    ctx.fillStyle = '#7a2f3a';
+    ctx.font = '800 14px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(banner, 580, 123.5 + sag, 200);
+    passers(t, f.still, 297, 90, 1410, 6);
+    // Water, up and down again.
+    for (const s2 of [-1, 1]) {
+      for (let i = 0; i < 9; i++) {
+        const k = (t * 0.9 + i / 9) % 1;
+        oval(ctx, 'rgba(214,240,246,0.9)', 562 + s2 * (18 + k * 26), 238 - Math.sin(k * Math.PI) * 15 + k * 36, 1.7);
+      }
+    }
+    if (f.splash !== null && f.splash < 1.1) {
+      for (let i = 0; i < 26; i++) {
+        const k = f.splash;
+        const away = (hash01(i, 91) - 0.5) * 190;
+        oval(ctx, i % 3 ? '#d6f0f6' : '#8fd4d8', SPLASH[0] + away * k, SPLASH[1] - 14 - (60 + hash01(i, 93) * 110) * k + 150 * k * k, 4 * (1.2 - k), 5 * (1.2 - k));
+      }
+    }
+    // The band. One plays a wedding, one a funeral, and one has not noticed.
+    person(ctx, 166, 298, CAST.piper, { face: 1, clock: t, talking: says('piper'), arms: 'hold' });
+    at(ctx, 178, 262, 0.42, () => {
+      for (const [dx, dy] of [[-22, -52], [-8, -58], [8, -52]]) stroke(ctx, '#241d28', 5, dx * 0.4, 0, dx, dy);
+      oval(ctx, '#8a2f42', 0, 6, 24 + Math.sin(t * 4) * 2, 15);
+      stroke(ctx, '#241d28', 4, 14, 8, 24, 38);
+    });
+    person(ctx, 206, 300, CAST.drummer, { face: 1, clock: t });
+    oval(ctx, '#c9453d', 212, 272, 13, 14);
+    oval(ctx, '#fdf3d6', 214, 272, 10.5, 12);
+    stroke(ctx, '#7d5638', 2, 196, 262, 210, 266 + Math.sin(t * 9) * 6);
+    person(ctx, 240, 298, CAST.horn, { face: -1, clock: t, arms: 'hold' });
+    stroke(ctx, '#e0b04c', 4, 230, 254, 216, 250, 208, 244);
+    poly(ctx, '#f0c86a', 210, 248, 202, 232, 196, 246);
+    for (let i = 0; i < 3; i++) {
+      const k = (t * 0.45 + i / 3) % 1;
+      ctx.save();
+      ctx.globalAlpha = Math.sin(k * Math.PI) * 0.9;
+      ctx.fillStyle = ['#7a2f3a', '#2f567a', '#2f6a58'][i];
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.fillText(i % 2 ? '♪' : '♫', 176 + i * 26 + Math.sin(k * 7) * 5, 218 - k * 44);
+      ctx.restore();
+    }
+    // The cat, whose job it is.
+    at(ctx, 1286, 236, 1, () => {
+      oval(ctx, '#d98a3c', 0, -8, 18, 8);
+      oval(ctx, '#f0a85a', -3, -10 - Math.sin(t * 1.2) * 0.5, 14, 5);
+      oval(ctx, '#d98a3c', -16, -12, 8, 7);
+      poly(ctx, '#d98a3c', -22, -16, -20, -23, -16, -18);
+      poly(ctx, '#d98a3c', -14, -18, -11, -23, -9, -16);
+      stroke(ctx, '#6a3a1a', 1.1, -20, -12, -17, -11.4);
+      for (const dx of [-3, 3, 9]) stroke(ctx, '#a55a22', 1.6, dx, -15, dx + 1, -9);
+      stroke(ctx, '#d98a3c', 4, 16, -5, 24, 2, 22 + Math.sin(t * 1.4) * 5, 14);
+    });
+    if (weather !== 'fog') {
+      const taken = aloft(f.paco);
+      if (!taken || !s.flags.gullGone) drawHat(ctx, HAT.x, HAT.y, !s.flags.gullGone);
+      if (!s.flags.gullGone && !taken) at(ctx, HAT.x + 2, HAT.y - 14, 0.72, () => drawGull(ctx, 0, 0, says('gull'), f.clock));
+    }
+    if (s.flags.gullGone) at(ctx, 1120, 142, 0.9, () => drawGull(ctx, 0, 0, says('gull'), f.clock));
+    person(ctx, 702, 300, CAST.hamish, { face: f.paco.x < 690 ? -1 : 1, clock: t, talking: says('hamish'), arms: f.paco.turn ? 'up' : says('hamish') ? 'down' : 'hips' });
+    drawTower(ctx, 932, 300, !!s.flags.fed, says('tower'), t);
+    if (!s.flags.fed) {
+      slab(ctx, '#fdf3d6', 846, 262, 22, 16, 1);
+      stroke(ctx, '#7d5638', 2, 857, 278, 857, 299);
+      words(ctx, 'NO!', 857, 274, 9.5, '#c9453d');
+    }
+    if (!s.flags.fed) person(ctx, 825, 285, CAST.nuria, { face: -1, clock: t, talking: says('nuria'), arms: 'fold' });
+  }
+
+  function drawHouse(f: Frame, t: number, says: (who: Speaker) => boolean): void {
+    person(ctx, 288, 234, CAST.avia, { face: 1, clock: t, talking: says('avia'), sitting: true, arms: 'hold' });
+    ctx.save();
+    ctx.globalAlpha = 0.62;
+    person(ctx, 490, 232 + Math.sin(t * 1.2) * 3, CAST.ferran, { face: -1, clock: t, talking: says('ferran'), sitting: true, arms: 'hold' });
+    ctx.restore();
+    supper(ctx, t);
+    drawDog(ctx, 190, 332, says('dog'), f.clock);
+  }
+
+  function fog(at0: number): void {
+    const clear = ctx.createRadialGradient(at0, 290, 60, at0, 280, 330);
+    clear.addColorStop(0, 'rgba(218,226,225,0.06)');
+    clear.addColorStop(0.5, 'rgba(218,226,225,0.82)');
+    clear.addColorStop(1, 'rgba(218,226,225,0.97)');
     ctx.fillStyle = clear;
     ctx.fillRect(0, 0, W, H);
   }
@@ -68,97 +443,121 @@ export function createRenderer(canvas: HTMLCanvasElement, ctx: Ctx, notYet: stri
   function air(f: Frame): void {
     const t = f.still ? 0 : f.clock;
     if (weather === 'rain') {
-      for (let i = 0; i < 90; i++) {
-        const y = (hash01(i, 61) * H + t * (430 + hash01(i, 63) * 160)) % H;
-        const x = (hash01(i, 67) * (W + 80) - y * 0.16 + W) % W;
-        stroke(ctx, 'rgba(214,232,240,0.55)', 1.2, x, y, x - 2, y + 11);
+      for (let i = 0; i < 150; i++) {
+        const deep = hash01(i, 69);
+        const y = (hash01(i, 61) * H + t * (360 + deep * 300)) % H;
+        const x = (((hash01(i, 67) * (W + 80) - y * 0.16 - f.camera * (0.4 + deep * 0.8)) % W) + W) % W;
+        stroke(ctx, `rgba(214,232,240,${0.25 + deep * 0.35})`, 0.7 + deep * 0.7, x, y, x - 1.6 - deep, y + 6 + deep * 8);
       }
     } else if (weather === 'wind') {
       for (let i = 0; i < 9; i++) {
         const x = ((hash01(i, 71) * 900 + t * (330 + i * 22)) % 900) - 130;
         const y = 40 + hash01(i, 73) * 250;
-        stroke(ctx, 'rgba(255,255,255,0.45)', 1.6, x, y, x + 40, y - 3, x + 78, y + 2);
+        stroke(ctx, 'rgba(255,255,255,0.4)', 1.3, x, y, x + 40, y - 3, x + 78, y + 2);
+        // Leaves, and somebody's receipt.
+        const lx = ((hash01(i, 75) * 900 + t * (190 + i * 20)) % 900) - 130;
+        at(ctx, lx, 120 + hash01(i, 77) * 190 + Math.sin(t * 5 + i) * 14, 1, () => (i === 4 ? slab(ctx, '#fdf3d6', -3, -2, 7, 4) : oval(ctx, i % 2 ? '#c9863c' : '#7fae6a', 0, 0, 3.4, 1.7)), t * 6 + i);
       }
-      // There is always one.
       const lap = t % 11;
-      if (!f.still && lap < 2.4) drawSheep(ctx, -30 + lap * 300, 90 + Math.sin(lap * 4) * 20, lap * 2.4);
+      if (!f.still && lap < 2.4) at(ctx, -30 + lap * 300, 86 + Math.sin(lap * 4) * 20, 0.75, () => drawSheep(ctx, 0, 0, lap * 2.4));
     } else if (weather === 'fog') {
-      for (let i = 0; i < 5; i++) {
-        const x = ((hash01(i, 81) * 900 + t * (5 + i * 2)) % 960) - 160;
-        oval(ctx, 'rgba(236,241,240,0.2)', x, 150 + i * 42, 150, 16);
+      for (let i = 0; i < 6; i++) {
+        const x = ((((hash01(i, 81) * 900 + t * (5 + i * 2) - f.camera * 0.8) % 960) + 960) % 960) - 160;
+        oval(ctx, 'rgba(236,241,240,0.2)', x, 130 + i * 40, 150, 14);
       }
+    } else {
+      // Sunshine: bars of it, and a brighter day at the top.
+      const g = ctx.createLinearGradient(0, 0, W * 0.6, H);
+      g.addColorStop(0, 'rgba(255,238,170,0.26)');
+      g.addColorStop(0.6, 'rgba(255,238,170,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
     }
+  }
+
+  function vision(f: Frame): void {
+    if (!f.vision) return;
+    const { of, age } = f.vision;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, age * 2, (3 - age) * 2));
+    ctx.fillStyle = 'rgba(50,26,8,0.62)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.translate(320, 136);
+    for (let i = 0; i < 16; i++) {
+      ctx.rotate(Math.PI / 8);
+      poly(ctx, i % 2 ? 'rgba(255,214,110,0.32)' : 'rgba(255,236,170,0.18)', 0, 0, -26, -380, 26, -380);
+    }
+    glow(ctx, 0, 0, 150, '255,240,180');
+    oval(ctx, 'rgba(255,240,180,0.85)', 0, 0, 72);
+    if (of === 'steak') drawSteak(ctx, 0, 0, f.still ? 0 : age);
+    else drawPancetta(ctx, f.still ? 0 : age);
+    for (let i = 0; i < 10; i++) {
+      const a = i * 0.63 + age;
+      stroke(ctx, '#fff8dc', 2, Math.cos(a) * 88, Math.sin(a) * 78 - 3, Math.cos(a) * 88, Math.sin(a) * 78 + 3);
+      stroke(ctx, '#fff8dc', 2, Math.cos(a) * 88 - 3, Math.sin(a) * 78, Math.cos(a) * 88 + 3, Math.sin(a) * 78);
+    }
+    ctx.restore();
   }
 
   function draw(f: Frame): void {
     const s = f.story;
-    if (s.place !== place || s.weather !== weather) {
-      place = s.place;
+    const now = stageOf(s);
+    if (now !== stage || s.weather !== weather) {
+      stage = now;
       weather = s.weather;
-      backdrop.rebuild();
+      rebuild();
     }
     const there = visible(s);
     const says = (who: Speaker) => f.speaking === who;
     const t = f.still ? 0 : f.clock;
-    backdrop.draw(ctx);
-    if (place === 'beach') {
-      waves(t, 0, 300);
-      if (weather !== 'fog' || says('gull')) drawGull(ctx, 78, 166, says('gull'), f.clock);
-      if (weather !== 'fog' && !s.items.includes('towel')) drawTowel(ctx);
-      if (there.includes('cow') || says('cow')) drawCow(ctx, 548, 292, says('cow'), f.clock);
-      if (there.includes('tin')) drawTin(ctx, 542, 294);
-      if (weather === 'fog') fog(290);
-      if (there.includes('empty')) drawCask(ctx, 209, 302, 1, '');
-      if (there.includes('full')) drawCask(ctx, 361, 302, 1, notYet);
-    } else {
-      waves(t, 222, 400);
-      if (there.includes('gull')) drawGull(ctx, 350, 164, says('gull'), f.clock);
-      if (weather === 'rain') {
-        // The captain and her tea, behind glass.
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(556, 199, 62, 38);
-        ctx.clip();
-        drawCaptain(ctx, 588, 306, says('captain'), f.clock);
-        ctx.restore();
-      } else if (weather !== 'fog') drawCaptain(ctx, 514, 298, says('captain'), f.clock);
-      if (weather === 'fog') fog(230);
-      drawFisher(ctx, 294, 300, says('fisher'), f.clock, f.still ? 0 : 1);
-      drawBoots(ctx, 356, 300);
-      if (f.door) {
-        ctx.fillStyle = '#ffcf6b';
-        ctx.beginPath();
-        ctx.roundRect(67, 174, 70, 126, [34, 34, 0, 0]);
-        ctx.fill();
-        for (const [x, r] of [[82, 10], [102, 12], [122, 10]]) {
-          oval(ctx, '#7a4526', x, 230, r);
-          slab(ctx, '#7a4526', x - r - 2, 240, r * 2 + 4, 60, 6);
-        }
-      }
-    }
-    drawPaco(ctx, f.paco.x, GROUND[place], f.paco);
-    air(f);
-    if (f.steak !== null) {
-      const glow = Math.min(1, f.steak * 2, (3 - f.steak) * 2);
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, glow);
-      ctx.fillStyle = 'rgba(70,40,10,0.55)';
+    const outside = stage !== 'pub' && stage !== 'house';
+    const cam = Math.round(f.camera * scale) / scale;
+    if (outside) far.draw(cam * FAR);
+    else {
+      ctx.fillStyle = '#1c1216';
       ctx.fillRect(0, 0, W, H);
-      ctx.translate(320, 130);
-      for (let i = 0; i < 12; i++) {
-        ctx.rotate(Math.PI / 6);
-        ctx.fillStyle = 'rgba(255,214,110,0.3)';
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(-34, -300);
-        ctx.lineTo(34, -300);
-        ctx.fill();
-      }
-      oval(ctx, 'rgba(255,240,180,0.85)', 0, 0, 72);
-      drawSteak(ctx, 0, 0, f.still ? 0 : f.steak);
-      ctx.restore();
     }
+    main.draw(cam);
+    ctx.save();
+    ctx.translate(-cam, 0);
+    if (stage === 'beach') drawBeach(f, t, says, there);
+    else if (stage === 'harbour') drawHarbour(f, t, says, there);
+    else if (stage === 'pub') drawPub(f, t, says);
+    else if (stage === 'square') drawSquare(f, t, says);
+    else drawHouse(f, t, says);
+    ctx.restore();
+    if (outside && weather === 'fog') fog(Math.min(W - 60, Math.max(60, f.paco.x - cam)));
+    ctx.save();
+    ctx.translate(-cam, 0);
+    if (stage === 'beach') {
+      if (there.includes('empty')) at(ctx, 598, 303, 0.72, () => drawCask(ctx, 0, 0, 1, ''));
+      if (there.includes('full')) at(ctx, 698, 303, 0.72, () => drawCask(ctx, 0, 0, 1, notYet));
+    }
+    if (stage !== 'house') {
+      const size = sizeAt(stage, f.paco.y);
+      at(ctx, f.paco.x, f.paco.y, size, () => {
+        if (f.paco.turn) {
+          ctx.translate(0, -50);
+          ctx.rotate(f.paco.turn);
+          ctx.translate(0, 50);
+        }
+        drawPaco(ctx, 0, 0, f.paco, f.paco.turn !== 0 || aloft(f.paco));
+      });
+    }
+    ctx.restore();
+    if (stage !== 'house') near.draw(cam * NEAR);
+    if (outside) air(f);
+    else {
+      // A room has corners.
+      const g = ctx.createRadialGradient(W / 2, 190, 180, W / 2, 190, 420);
+      g.addColorStop(0, 'rgba(20,8,20,0)');
+      g.addColorStop(1, 'rgba(20,8,20,0.62)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    vision(f);
   }
 
   return { draw, toLogical: screen.toLogical };
 }
+

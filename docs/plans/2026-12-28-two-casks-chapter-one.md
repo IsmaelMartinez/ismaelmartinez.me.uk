@@ -360,9 +360,14 @@ Ours alone: the moaning and the war that beats it, the dishes fought off and the
 - Around 20 to 30 minutes to play. That is a guess until somebody plays it.
 - It saves as you go. There is no high-score table: the floor shows how many of the ten private jokes you have found.
 
-## What the first taste does differently
+## What has been built, and where it differs
 
-- It ends as the pub's door opens, with "To be continued. At the sink."
+The first version was the beach and the harbour. The owner found it basic and asked for smaller people, bigger places, more detail and a better story. The second version draws every place again, several pictures wide, and goes on through the pub and the square. It ends on the steeple, with "To be continued. From a steeple."
+
+- **Fernando made promises.** Last night he promised something to everybody on the island, and there is a list, which a crab has. Keeping the promises is what ties the places together: a visit to the pub, a game of dominoes, a sandwich for Núria, and being thrown at a church by Hamish.
 - The path off the beach is blocked by a Highland cow sunbathing on it. She came for the sun, so she goes home when it rains.
-- The pub will not serve a man with one shoe. The missing one comes from Auld Jaume, who has fished for thirty years and only ever caught left boots. He will swap one for a tin of sardines, but only in fog, when the captain cannot see him do it.
-- That leaves Paco with the sardine oil that Núria is going to complain about, and a tomato.
+- The pub will not serve a man with one shoe. The missing one comes from Auld Jaume, who has fished for thirty years and only ever caught left boots. He will swap one for a tin of sardines, but only in fog, when nobody can see him do it.
+- That leaves Paco with the sardine oil. The sandwich made with it is wrong for Núria and right for the gull that has moved into the hat. The good oil is won at dominoes.
+- The answers to the excuses are learned from Quim, by losing to him. Dolors then has to be beaten with them.
+- The fog lifts by itself the first time Paco reaches the square, so that it is seen.
+- Still to come: the distillery, dinner at Can MacPuig, the dishes and the ferry.

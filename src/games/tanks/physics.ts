@@ -80,6 +80,29 @@ export function simulateShot(
   return null;
 }
 
+/** How far past the top of its flight the rookie's line follows a shell, as a share of the climb. */
+const PAST_THE_TOP = 0.35;
+/** A flat shot has hardly any climb, so its line is at least this many seconds long. */
+const LINE_LEAST = 0.8;
+
+/**
+ * The way a shell would go, wind and all, from the muzzle to a little past the
+ * top of its flight: enough to see how it bends, and never where it lands
+ * unless the ground comes first.
+ */
+export function flightLine(ground: number[], start: Impact, angleDeg: number, power: number, wind: number): Impact[] {
+  const p = launchProjectile(start.x, start.y, angleDeg, power);
+  const dt = 1 / 60;
+  const steps = Math.max(LINE_LEAST, (-p.vy / GRAVITY) * (1 + PAST_THE_TOP)) / dt;
+  const line = [{ x: p.x, y: p.y }];
+  for (let i = 0; i < steps; i++) {
+    stepProjectile(p, wind, dt);
+    if (p.x >= 0 && p.x < ground.length && p.y >= surfaceYAt(ground, p.x)) break;
+    line.push({ x: p.x, y: p.y });
+  }
+  return line;
+}
+
 const FALL_GRAVITY = 600; // px/s² for tanks dropping into craters
 
 export interface FallBody {

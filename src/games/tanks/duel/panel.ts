@@ -8,6 +8,7 @@ import { createConfirmPrompt, listenUntilSwap } from '../../engine';
 import { drawCode, fragment, readInvite } from './invite';
 import type { Duel, Seat } from './link';
 import type { ArenaType } from '../terrain';
+import type { Difficulty } from '../ai';
 
 /** Every string of the card, composed on the page under these keys. */
 export type DuelWords = { [key: string]: string };
@@ -27,7 +28,7 @@ export interface PanelHooks {
 
 export interface DuelPanel {
   /** Asks a friend to a match on this battlefield. */
-  invite(arena: ArenaType): void;
+  invite(arena: ArenaType, level: Difficulty): void;
   status(text: string): void;
   /** Ends the match with a reason the player can read. */
   stop(why: 'left' | 'astray' | 'spent'): void;
@@ -151,12 +152,12 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
     show(why);
   }
 
-  async function invite(arena: ArenaType): Promise<void> {
+  async function invite(arena: ArenaType, level: Difficulty): Promise<void> {
     const mine = ++turn;
     show('invite');
     try {
       const link = await import('./link');
-      const made = link.invite(arena);
+      const made = link.invite(arena, level);
       if (mine !== turn) return;
       const seat = link.newSeat(made, 'host');
       // Before the address says so: a reload from here on has to find a host, not a guest.
@@ -250,7 +251,7 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
   void arrive();
 
   return {
-    invite: arena => void invite(arena),
+    invite: (arena, level) => void invite(arena, level),
     status(words) {
       if (line.textContent !== words) line.textContent = words;
     },

@@ -44,7 +44,7 @@ class Socket {
 }
 
 const KEY = newKey();
-const LINK = fragment({ key: KEY, arena: 'mesa' });
+const LINK = fragment({ key: KEY, arena: 'mesa', level: 'gunner' });
 const words = Object.fromEntries(
   ['joinTitle', 'joinText', 'join', 'joiningTitle', 'joiningText', 'inviteTitle', 'inviteText', 'offline', 'overTitle', 'leftTitle', 'leftText'].map(w => [w, w])
 );
@@ -116,7 +116,7 @@ describe('the card of a match on two devices', () => {
 
   it('keeps the host a host when the page is reloaded before the code is drawn', async () => {
     drawn = new Promise(() => {});
-    panelWith().invite('mesa');
+    panelWith().invite('mesa', 'gunner');
     await vi.waitFor(() => expect(location.hash).toContain('.mesa'), 3000);
     document.dispatchEvent(new Event('astro:before-swap'));
     panelWith();
@@ -150,7 +150,7 @@ describe('the card of a match on two devices', () => {
 
   it('keeps the newer invite when one given up finishes opening after it', async () => {
     const kept = () => JSON.parse(sessionStorage.getItem('tanks-duel') ?? 'null')?.key;
-    const [old, fresh] = [newSeat(invite('mesa'), 'host'), newSeat(invite('hills'), 'host')];
+    const [old, fresh] = [newSeat(invite('mesa', 'gunner'), 'host'), newSeat(invite('hills', 'gunner'), 'host')];
     saveSeat(old);
     const opening = openDuel(old, () => {});
     saveSeat(fresh);
@@ -208,7 +208,7 @@ describe('the card of a match on two devices', () => {
   it('stays closed when a host goes back while the code is being drawn again', async () => {
     sessionStorage.setItem(
       'tanks-duel',
-      JSON.stringify({ key: KEY, arena: 'mesa', side: 'host', begun: false, stamp: 0, record: { mine: { game: 0, moves: [], before: [], left: false }, theirs: null, played: 0 } })
+      JSON.stringify({ key: KEY, arena: 'mesa', level: 'gunner', side: 'host', begun: false, stamp: 0, record: { mine: { game: 0, moves: [], before: [], left: false }, theirs: null, played: 0 } })
     );
     let draw = () => {};
     drawn = new Promise(done => (draw = done));
@@ -225,7 +225,7 @@ describe('the card of a match on two devices', () => {
 describe('a reload', () => {
   it('goes on from the last note\'s second, so the friend does not take the next one for an old one', async () => {
     const { invite, newSeat, openDuel, savedSeat } = await import('../../src/games/tanks/duel/link');
-    const made = invite('mesa');
+    const made = invite('mesa', 'gunner');
     const first = await openDuel(newSeat(made, 'host'), () => {});
     Socket.all[0].opens();
     for (let i = 0; i < 4; i++) first.again();

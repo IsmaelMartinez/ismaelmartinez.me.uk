@@ -287,23 +287,37 @@ export function drawWind(ctx: Ctx, word: string, wind: number, x: number, k: num
   ctx.restore();
 }
 
-/** Dots along the line of fire, as long as the power is high. */
-export function drawAim(ctx: Ctx, tank: Tank, index: number, clock: number): void {
+/** The gunner's line: straight along the barrel, as long as the power is high. */
+export function straightLine(tank: Tank): { x: number; y: number }[] {
   const rad = (tank.angle * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const len = 14 + tank.power * 1.1;
-  const gap = 10;
-  const run = (clock * 16) % gap;
-  for (let d = 6 + run; d < len; d += gap) {
-    const x = tank.x + cos * (BARREL_LEN + d);
-    const y = tank.y - TANK_H - sin * (BARREL_LEN + d);
-    const r = 3.1 - (d / len) * 1.2;
-    disc(ctx, x, y, r + 1.4, 'rgba(22, 18, 40, 0.75)');
-    disc(ctx, x, y, r, '#ffffff');
+  const at = (d: number) => ({ x: tank.x + Math.cos(rad) * d, y: tank.y - TANK_H - Math.sin(rad) * d });
+  return [at(BARREL_LEN), at(BARREL_LEN + 14 + tank.power * 1.1)];
+}
+
+/** Dots marching along `line`, with an arrowhead in the tank's colour at its end. */
+export function drawAim(ctx: Ctx, line: { x: number; y: number }[], index: number, clock: number): void {
+  if (line.length < 2) return;
+  const long = line.reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - line[i - 1].x, p.y - line[i - 1].y) : 0), 0);
+  const gap = long > 160 ? 14 : 10;
+  let next = 6 + ((clock * 16) % gap);
+  let gone = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1];
+    const b = line[i];
+    const step = Math.hypot(b.x - a.x, b.y - a.y);
+    for (; next < gone + step && next < long; next += gap) {
+      const t = (next - gone) / step;
+      const x = a.x + (b.x - a.x) * t;
+      const y = a.y + (b.y - a.y) * t;
+      const r = 3.1 - (next / long) * 1.2;
+      disc(ctx, x, y, r + 1.4, 'rgba(22, 18, 40, 0.75)');
+      disc(ctx, x, y, r, '#ffffff');
+    }
+    gone += step;
   }
-  const x = tank.x + cos * (BARREL_LEN + len);
-  const y = tank.y - TANK_H - sin * (BARREL_LEN + len);
+  const { x, y } = line[line.length - 1];
+  const from = line[line.length - 2];
+  const rad = Math.atan2(from.y - y, x - from.x);
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-rad);

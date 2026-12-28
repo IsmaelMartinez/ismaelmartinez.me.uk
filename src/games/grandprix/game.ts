@@ -1469,7 +1469,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (career && career.round > 0) show(screens.ask(fill(T.replaceSave, { n: career.round + 1 }), T.yesNew, T.keep, go, menu));
     else go();
   }
-  /** Out to the next round: against whom, and at the level that is chosen now. Seat, points and duel are what they were. */
+  /** Out to the next round, or to the same one from the start: against whom, and at the level that is chosen now. Seat, points and duel are what they were. */
   function enlist(c: Career, rival: string | null): void {
     c.rival ??= rival;
     c.difficulty = settings.difficulty;
@@ -1523,11 +1523,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
   function qualify(): void {
     const c = career!;
-    void begin('season', 'quali', circuitOf(c), entriesOf(c).filter(e => e.player), { rival: c.rival, again: qualify, laps: 1, wet: wetRound(c, circuitOf(c), settings.weather) });
+    void begin('season', 'quali', circuitOf(c), entriesOf(c).filter(e => e.player), { rival: c.rival, again: () => (enlist(c, null), qualify()), laps: 1, wet: wetRound(c, circuitOf(c), settings.weather) });
   }
   function race(entries: Entry[]): void {
     const c = career!;
-    void begin('season', 'race', circuitOf(c), entries, { rival: c.rival, again: () => race(entries), wet: wetRound(c, circuitOf(c), settings.weather) });
+    void begin('season', 'race', circuitOf(c), entries, { rival: c.rival, again: () => (enlist(c, null), race(entries)), wet: wetRound(c, circuitOf(c), settings.weather) });
   }
   /** The circuit of a single race, with the car of the last one: whoever likes both is two presses from the grid. */
   const pickSingle = (): void => chooseSingle(new Map());

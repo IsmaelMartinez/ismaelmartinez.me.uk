@@ -6,7 +6,7 @@ import type { View } from './gl/camera';
 import type { Medal } from './medals';
 import type { Toll } from './damage';
 import type { Forecast } from './weather';
-import { sane, type Form } from './form';
+import { raised, sane, type Form } from './form';
 import { parseCareer, type Career } from './season';
 import { SEASON } from './circuits';
 import { TEAM_IDS, type TeamId } from './teams';
@@ -21,7 +21,9 @@ const HONOURS = 'arcade-gp-medals';
 const GHOST = 'arcade-gp-ghost-2-';
 const FINISHES = 'arcade-gp-finishes';
 const SETTINGS = 'arcade-gp-settings';
-const FORM = 'arcade-gp-form';
+const FORM = 'arcade-gp-form-2';
+/** Where it was kept while every level was a notch lower. */
+const FORM_WAS = 'arcade-gp-form';
 const STOPS = 'arcade-gp-stops';
 const RUNGS = 'arcade-gp-rungs';
 const VISITS = 'arcade-gp-visits';
@@ -151,7 +153,10 @@ export function loadGhost(id: CircuitId): number[] | null {
 }
 
 /** The level the rivals have found for this player. */
-export const loadForm = (): Form => sane(json(read(FORM), {}));
+export const loadForm = (): Form => {
+  const now = read(FORM);
+  return now === null ? raised(json(read(FORM_WAS), {})) : sane(json(now, {}));
+};
 export const saveForm = (f: Form): void => write(FORM, JSON.stringify(f));
 
 /** How the last races went at the level they were driven at, for when to offer another. */

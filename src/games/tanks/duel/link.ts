@@ -7,6 +7,7 @@ import { newKey, openRoom, isKey, type Side } from './room';
 import { startRelays } from './relays';
 import { newRecord, nextGame, readNote, receive, takeMove, type Move, type Record } from './moves';
 import type { ArenaType } from '../terrain';
+import type { Difficulty } from '../ai';
 
 const SAVED = 'tanks-duel';
 /** The room the saved seat belongs to: the last one turned to. One given up may still be opening, and must not touch it. */
@@ -15,6 +16,8 @@ let held = '';
 export interface Invite {
   key: string;
   arena: ArenaType;
+  /** How the wind blows and how much of the line of fire is drawn, for both. */
+  level: Difficulty;
 }
 export interface Seat extends Invite {
   side: Side;
@@ -44,7 +47,7 @@ export interface Duel {
   close(): void;
 }
 
-export const invite = (arena: ArenaType): Invite => ({ key: newKey(), arena });
+export const invite = (arena: ArenaType, level: Difficulty): Invite => ({ key: newKey(), arena, level });
 export const newSeat = (from: Invite, side: Side): Seat => ({ ...from, side, begun: false, stamp: 0, record: newRecord() });
 
 export function saveSeat(seat: Seat): void {

@@ -4,15 +4,16 @@
  */
 import type { Invite } from './link';
 import type { ArenaType } from '../terrain';
+import type { Difficulty } from '../ai';
 
-const FRAGMENT = /^#duel=([0-9a-f]{32})\.(hills|canyon|mesa|ridges|bunker)$/;
+const FRAGMENT = /^#duel=([0-9a-f]{32})\.(hills|canyon|mesa|ridges|bunker)\.(rookie|gunner|veteran)$/;
 
 export function readInvite(hash: string): Invite | null {
   const found = FRAGMENT.exec(hash);
-  return found ? { key: found[1], arena: found[2] as ArenaType } : null;
+  return found ? { key: found[1], arena: found[2] as ArenaType, level: found[3] as Difficulty } : null;
 }
 
-export const fragment = ({ key, arena }: Invite): string => `#duel=${key}.${arena}`;
+export const fragment = ({ key, arena, level }: Invite): string => `#duel=${key}.${arena}.${level}`;
 
 /** Draws `text` as a QR code, one canvas pixel to a module, with the quiet border scanners need. */
 export async function drawCode(canvas: HTMLCanvasElement, text: string): Promise<void> {

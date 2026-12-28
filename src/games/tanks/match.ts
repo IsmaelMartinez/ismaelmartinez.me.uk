@@ -32,6 +32,7 @@ import {
   type Projectile
 } from './physics';
 import { createScoreLedger, type ScoreLedger, type TankMode } from './scoring';
+import { nextWind, openingWind } from './wind';
 import { chooseAiShot, cpuDifficulty, cpuPickWeapon, type Difficulty } from './ai';
 import { WEAPONS, freshAmmo, splitCluster, type Ammo, type WeaponId } from './weapons';
 
@@ -42,7 +43,6 @@ export const TANK_H = 14;
 export const BARREL_LEN = 24;
 export const EXPLOSION_TIME = 0.55;
 const DIRECT_HIT_RADIUS = 14;
-const MAX_WIND = 50;
 /** Speed a Skipper shell keeps after each ground bounce (0..1). */
 const BOUNCE_RESTITUTION = 0.62;
 export const WINS_PER_MATCH = 3;
@@ -177,10 +177,6 @@ export const isHumanTurn = (m: MatchState): boolean =>
 
 const tanksSettled = (m: MatchState): boolean => m.tanks.every(t => t.fallFrom === null);
 
-function newWind(m: MatchState): void {
-  m.wind = Math.round((m.random() * 2 - 1) * MAX_WIND);
-}
-
 function makeTank(m: MatchState, x: number, angle: number): Tank {
   return {
     x,
@@ -216,7 +212,7 @@ export function startRound(m: MatchState): void {
   m.blasts = [];
   m.on({ type: 'roundStart' });
   m.current = m.random() < 0.5 ? 0 : 1;
-  newWind(m);
+  m.wind = openingWind(m.difficulty, m.random);
   startTurn(m);
 }
 
@@ -233,7 +229,7 @@ function startTurn(m: MatchState): void {
   m.on({ type: 'turn' });
 }
 
-function barrelTip(tank: Tank): { x: number; y: number } {
+export function barrelTip(tank: Tank): { x: number; y: number } {
   const rad = (tank.angle * Math.PI) / 180;
   return {
     x: tank.x + Math.cos(rad) * BARREL_LEN,
@@ -308,7 +304,7 @@ function endTurn(m: MatchState): void {
     return;
   }
   m.current = m.current === 0 ? 1 : 0;
-  newWind(m);
+  m.wind = nextWind(m.difficulty, m.wind, m.random);
   startTurn(m);
 }
 

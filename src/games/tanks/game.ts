@@ -30,6 +30,7 @@ import { markDone } from '../engine/progress';
 import type { ArenaType } from './terrain';
 import { submitsToBoard, type TankMode } from './scoring';
 import type { Difficulty } from './ai';
+import { flightLine } from './physics';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from './weapons';
 import { SOILS } from './soil';
 import { createScene } from './scene';
@@ -37,6 +38,7 @@ import {
   BLAST_TIME,
   PLUME_TIME,
   drawAim,
+  straightLine,
   drawAloft,
   drawEmbers,
   drawGlare,
@@ -61,6 +63,7 @@ import {
   tickMatch,
   fire,
   isHumanTurn,
+  barrelTip,
   WIDTH,
   HEIGHT,
   TANK_H,
@@ -374,6 +377,7 @@ export function initTanksGame(): void {
     duel = link;
     incoming = null;
     match.arena = link.seat.arena;
+    match.difficulty = link.seat.level;
     match.seat = link.seat.side === 'host' ? 0 : 1;
     const { record } = link.seat;
     // Shots of this match exist already only when it is being carried on.
@@ -454,8 +458,10 @@ export function initTanksGame(): void {
       match.seat = 0;
       match.mode = 'cpu';
       match.random = Math.random;
-      // The match was on the friend's battlefield; the card still shows this player's own pick.
+      // The match was on the friend's choices; the card still shows this player's own.
+      const level = difficultyButtons.find(b => b.classList.contains('active'))?.dataset.difficulty;
       const arena = arenaButtons.find(b => b.classList.contains('active'))?.dataset.arena;
+      if (isDifficulty(level)) match.difficulty = level;
       if (isArena(arena)) match.arena = arena;
       liftHush();
       audio.stop();
@@ -786,7 +792,14 @@ export function initTanksGame(): void {
     match.tanks.forEach((tank, index) =>
       drawPlate(ctx, tank, index, playerName(index), textScale, turnOpen && index === match.current, clock)
     );
-    if (isHumanTurn(match)) drawAim(ctx, match.tanks[match.current], match.current, clock);
+    if (isHumanTurn(match) && match.difficulty !== 'veteran') {
+      const tank = match.tanks[match.current];
+      const line =
+        match.difficulty === 'rookie'
+          ? flightLine(match.ground, barrelTip(tank), tank.angle, tank.power, match.wind)
+          : straightLine(tank);
+      drawAim(ctx, line, match.current, clock);
+    }
     drawFloaters();
 
     ctx.restore();
@@ -932,7 +945,7 @@ export function initTanksGame(): void {
 
   vsCpuBtn.addEventListener('click', () => startMatch('cpu'));
   twoPlayerBtn.addEventListener('click', () => startMatch('2p'));
-  duelBtn.addEventListener('click', () => panel.invite(match.arena));
+  duelBtn.addEventListener('click', () => panel.invite(match.arena, match.difficulty));
   nextRoundBtn.addEventListener('click', () => {
     roundOverlay.style.display = 'none';
     startRound(match);

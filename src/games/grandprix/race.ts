@@ -26,7 +26,7 @@ const skillPace = (d: Driver): number => 0.66 + 0.355 * d.skill;
 const liking = (d: Driver, t: Track): number => 1 + 0.035 * Math.sin(d.number * 12.9 + t.length);
 
 /** Grip the rivals drive on, as a share of the player's car: where each setting starts, before `form.ts` finds the player's own level. */
-export const RIVAL_PACE: Record<Difficulty, number> = { rookie: 0.6, pro: 0.76, ace: 0.87 };
+export const RIVAL_PACE: Record<Difficulty, number> = { rookie: 0.65, pro: 0.81, ace: 0.92 };
 
 export const CAR_LENGTH = 4.4;
 export const CAR_WIDTH = 2.05;

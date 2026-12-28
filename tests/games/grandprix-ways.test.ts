@@ -136,7 +136,8 @@ describe('the gaps in the results', () => {
   it('grow down the order and are not all the same for those still out when the player is home', () => {
     let out = 0;
     for (const seed of [11, 5000, 90000]) {
-      const s: Session = createSession(buildTrack('kyalami'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed });
+      // Rivals slow enough for this driver to be one of the first two, whose gap is known from elsewhere as well.
+      const s: Session = createSession(buildTrack('kyalami'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', pace: 0.6, seed });
       const drive = lineDriver(1);
       while (s.phase !== 'done' && s.time < 700) tickSession(s, drive(s), 1 / 120);
       const gaps = gapsOf(s);

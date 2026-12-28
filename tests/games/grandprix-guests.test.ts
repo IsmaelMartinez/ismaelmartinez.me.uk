@@ -53,7 +53,8 @@ describe('the crews of the others', () => {
   it('are at every car the player comes past in a race, wherever he stops', () => {
     let [stops, bare, nearest, most] = [0, 0, 0, 0];
     for (const seed of [101, 55117, 31337]) {
-      const s = createSession(t, { mode: 'race', laps: 5, entries: entriesOf(newCareer()), difficulty: 'pro', seed, toll: 'damage' });
+      // At a pace that keeps the field about this driver, whatever the levels are set to: it is the crews that are in question.
+      const s = createSession(t, { mode: 'race', laps: 5, entries: entriesOf(newCareer()), difficulty: 'pro', pace: 0.76, seed, toll: 'damage' });
       const [you, bot] = [s.cars[s.player], lineDriver(0.93)];
       let guests: Guest[] = [nobody, nobody];
       const clear = [0, 0];

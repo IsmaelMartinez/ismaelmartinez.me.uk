@@ -79,6 +79,24 @@ describe('the races with stops in them', () => {
     expect(JSON.parse(localStorage.getItem('arcade-gp-settings')!)).toMatchObject({ knowsStops: true });
   }, 20000);
 
+  it('are driven at the level chosen from the pause once they are started again, and not before', async () => {
+    await open({ toll: 'none', laps: 3, difficulty: 'rookie' });
+    const first = await season();
+    const pace = (s: Session): number => s.cars.filter(c => !c.entry.player).reduce((sum, c) => sum + c.profile.reduce((a, v) => a + v, 0) / c.profile.length, 0) / (s.cars.length - 1);
+    window.dispatchEvent(new Event('blur'));
+    press(T.options);
+    const level = [...root().querySelectorAll('button')].find(q => q.textContent === T.ace)!;
+    level.click();
+    press(T.back);
+    expect(last).toBe(first);
+    press(T.restart);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(last).not.toBe(first);
+    // A new draw of luck alone moves it by a hundredth or so.
+    expect(pace(last!)).toBeGreaterThan(pace(first) * 1.06);
+    expect(JSON.parse(localStorage.getItem('arcade-gp-career')!).difficulty).toBe('ace');
+  }, 20000);
+
   const brief = async (settings: object | null): Promise<HTMLElement> => {
     await open(settings);
     press(T.single);

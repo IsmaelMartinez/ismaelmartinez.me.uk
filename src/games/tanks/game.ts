@@ -50,6 +50,9 @@ import {
   label,
   loadTanks
 } from './art';
+import { createDuelPanel, type DuelWords } from './duel/panel';
+import { layGun, matchOver as decided, moveOf, openMatch, replay, spent, theirMoves, type Move } from './duel/moves';
+import type { Duel } from './duel/link';
 import {
   createMatch,
   resetMatch,
@@ -72,6 +75,8 @@ const AWARD_COLOR = '#ffd23f';
 const LOSS_COLOR = '#ff6d63';
 /** Seconds a barrel takes to run back out after firing. */
 const RECOIL_TIME = 0.35;
+/** Seconds a friend's gun is seen laid before it fires, on a match from two devices. */
+const LAY_TIME = 0.8;
 
 export function initTanksGame(): void {
   const mounted = mountCabinet('tanks-root');
@@ -87,6 +92,7 @@ export function initTanksGame(): void {
   const playAgainBtn = el('play-again-btn') as HTMLButtonElement;
   const vsCpuBtn = el('vs-cpu-btn') as HTMLButtonElement;
   const twoPlayerBtn = el('two-player-btn') as HTMLButtonElement;
+  const duelBtn = el('duel-btn') as HTMLButtonElement;
   const angleSlider = el('angle-slider') as HTMLInputElement;
   const powerSlider = el('power-slider') as HTMLInputElement;
   const angleValue = el('angle-value');
@@ -124,6 +130,7 @@ export function initTanksGame(): void {
     matchScore: root.dataset.tMatchScore || 'Match score',
     newRecord: root.dataset.tNewRecord || 'New record!'
   };
+  const words: DuelWords = JSON.parse(root.dataset.tDuel || '{}');
 
   // The weather's specks. These draws stand at the head of the page's random
   // sequence, so the first battlefield a seed rolls depends on their number.
@@ -171,6 +178,11 @@ export function initTanksGame(): void {
 
   const board = initScoreboard(document.getElementById('highscores'));
 
+  // A match with a friend on another device (see duel/moves.ts).
+  let duel: Duel | null = null;
+  /** The friend's shot that is about to be fired here, and how long it still waits. */
+  let incoming: { move: Move; wait: number } | null = null;
+
   const audio = createGameAudio(TANKS_MUSIC);
   wireSoundToggles(audio);
 
@@ -184,7 +196,7 @@ export function initTanksGame(): void {
     // Against the CPU a round is won or lost from the player's seat; in two
     // player one person's win is the other's loss, so it is neutral, as is a
     // mutual destruction in either mode.
-    const cue = winner === null || match.mode === '2p' ? 'round' : winner === 0 ? 'roundWon' : 'roundLost';
+    const cue = winner === null || match.mode === '2p' ? 'round' : winner === match.seat ? 'roundWon' : 'roundLost';
     audio.playStinger(cue);
     hush = setTimeout(() => {
       hush = null;
@@ -244,7 +256,7 @@ export function initTanksGame(): void {
   }
 
   const playerName = (i: number) =>
-    i === 1 && match.mode === 'cpu' ? strings.cpu : i === 1 ? strings.player2 : strings.player1;
+    match.mode === 'online' ? (i === match.seat ? words.you : words.friend) : i === 1 && match.mode === 'cpu' ? strings.cpu : i === 1 ? strings.player2 : strings.player1;
 
   function syncWeapons() {
     const tank = match.tanks[match.current];
@@ -277,7 +289,7 @@ export function initTanksGame(): void {
   /** Repaints both score readouts and, for the player's own gains vs the CPU,
    *  banks the run so a closed tab keeps the record. */
   function syncScores(player: number) {
-    scoreEl.textContent = ledger.total(0).toString();
+    scoreEl.textContent = ledger.total(match.seat).toString();
     score2El.textContent = ledger.total(1).toString();
     // Only a vs-CPU run banks. Two-player totals are farmable (one person can
     // drive both tanks), so they must never touch the personal best that feeds
@@ -291,7 +303,7 @@ export function initTanksGame(): void {
   /** Whether a player's running total is on the header. The CPU's is not (its
    *  readout is the one `startMatch` hides vs the CPU), so its gains move a
    *  number nobody can see and are banked without announcing themselves. */
-  const scoreShown = (player: number) => player === 0 || !score2Item.hidden;
+  const scoreShown = (player: number) => player === match.seat || !score2Item.hidden;
 
   /**
    * Announces a gain over the tank that earned it and folds it into the
@@ -329,12 +341,20 @@ export function initTanksGame(): void {
 
   function startMatch(selectedMode: TankMode) {
     resetMatch(match, selectedMode);
+    layOut();
+    // Each arena has its own march, a scene named as the arena is (see music.ts).
+    openMusic(match.arena);
+    startRound(match);
+  }
+
+  /** Puts the header and the cards as a match of this mode begins. */
+  function layOut() {
     // A best-of-five match is a long run: beginRun arms the one-time record
     // celebration, and banking every award means walking away at 2–0 still
     // keeps whatever the run was worth. Both modes begin a run; only vs-CPU
     // banks into it (see syncScores).
     board.beginRun();
-    p1Label.textContent = strings.player1;
+    p1Label.textContent = playerName(0);
     p2Label.textContent = playerName(1);
     p1Wins.textContent = '0';
     p2Wins.textContent = '0';
@@ -343,13 +363,117 @@ export function initTanksGame(): void {
     bestEl.textContent = board.best().toString();
     // The second score belongs to the other human; the shared best has nothing
     // to say about a two-player match, so they swap places.
-    score2Item.hidden = match.mode === 'cpu';
-    bestItem.hidden = match.mode === '2p';
+    score2Item.hidden = match.mode !== '2p';
+    bestItem.hidden = match.mode !== 'cpu';
     startOverlay.style.display = 'none';
     roundOverlay.style.display = 'none';
-    // Each arena has its own march, a scene named as the arena is (see music.ts).
+  }
+
+  /** The match on two devices: a new one, or the one this device was reloaded out of. */
+  function startDuel(link: Duel) {
+    duel = link;
+    incoming = null;
+    match.arena = link.seat.arena;
+    match.seat = link.seat.side === 'host' ? 0 : 1;
+    const { record } = link.seat;
+    // Shots of this match exist already only when it is being carried on.
+    if (!record.mine.moves.length && !record.played) {
+      openMatch(match, link.seed, record.mine.game, match.seat);
+      layOut();
+      openMusic(match.arena);
+      startRound(match);
+      return;
+    }
+    let last: Extract<MatchEvent, { type: 'roundOver' }> | null = null;
+    // Played again to find its place, with nothing of it shown or heard.
+    match.on = event => {
+      if (event.type === 'roundOver') last = event;
+    };
+    const agreed = replay(match, record, link.seed);
+    match.on = handleEvent;
+    layOut();
+    if (!agreed) {
+      panel.stop('astray');
+      return;
+    }
     openMusic(match.arena);
-    startRound(match);
+    showRound();
+    introOpens = false;
+    p1Wins.textContent = match.wins[0].toString();
+    p2Wins.textContent = match.wins[1].toString();
+    syncScores(match.seat);
+    syncControls();
+    if (last && match.phase === 'round-over') showRoundOver((last as { winner: number | null }).winner, decided(match), []);
+  }
+
+  /** Fires the friend's next shot here, once it has come and its gun has been seen to move. */
+  function followFriend(dt: number) {
+    if (!duel || match.phase !== 'aim' || match.current === match.seat) return;
+    if (!incoming) {
+      const move = duel.take();
+      if (!move) return;
+      if (!layGun(match, move)) {
+        panel.stop('astray');
+        return;
+      }
+      incoming = { move, wait: LAY_TIME };
+      syncControls();
+    } else if ((incoming.wait -= dt) <= 0) {
+      incoming = null;
+      fire(match);
+    }
+  }
+
+  function syncDuel() {
+    if (!duel) return;
+    const over = match.phase === 'round-over';
+    if (duel.seat.record.theirs?.left) panel.status(words.leftText);
+    else if (!duel.online()) panel.status(words.offline);
+    else if (over) panel.status('');
+    else panel.status(match.current === match.seat ? words.yourTurn : words.friendTurn);
+  }
+
+  /** Fires this device's gun, and tells the friend first where there is one. */
+  function shoot() {
+    if (!isHumanTurn(match) || panel.asking) return;
+    const tank = match.tanks[match.current];
+    if (tank.ammo[tank.weapon] <= 0) return;
+    if (duel && spent(duel.seat.record)) {
+      panel.stop('spent');
+      return;
+    }
+    duel?.shot(moveOf(match));
+    fire(match);
+  }
+
+  /** The start card again, over fresh ground for whatever is picked next. */
+  function toStart() {
+    if (duel) {
+      duel = null;
+      incoming = null;
+      match.seat = 0;
+      match.mode = 'cpu';
+      match.random = Math.random;
+      // The match was on the friend's battlefield; the card still shows this player's own pick.
+      const arena = arenaButtons.find(b => b.classList.contains('active'))?.dataset.arena;
+      if (isArena(arena)) match.arena = arena;
+      liftHush();
+      audio.stop();
+    }
+    roundOverlay.style.display = 'none';
+    localScoresEl.style.display = 'none';
+    board.hide();
+    idleScores();
+    p1Label.textContent = strings.player1;
+    p2Label.textContent = strings.player2;
+    startOverlay.style.display = 'flex';
+    match.phase = 'idle';
+    // Picking an arena rolls new ground under the start card, and last match's
+    // tanks would drop onto it and take fall damage in full view.
+    match.tanks = [];
+    match.shots = [];
+    match.blasts = [];
+    syncControls();
   }
 
   function spawnDirt(x: number, y: number, radius: number) {
@@ -395,6 +519,22 @@ export function initTanksGame(): void {
     }
   }
 
+  /** Draws the round as it stands, with nothing left over from the one before. */
+  function showRound() {
+    scene.newGround();
+    fitText();
+    fx.clear();
+    smoke = [];
+    plumes = [];
+    for (let i = 0; i < 2; i++) {
+      recoil[i] = 0;
+      tilt[i] = slopeUnder(match.tanks[i].x);
+    }
+    muzzleFlash = null;
+    flash[0] = 0;
+    flash[1] = 0;
+  }
+
   /**
    * The presentation half of every match event, called by the match at the
    * exact moment the old inline code ran. That timing is the contract: the
@@ -411,22 +551,12 @@ export function initTanksGame(): void {
         // The intro is the first round's opening; every later round has the bugle call.
         if (introOpens) introOpens = false;
         else audio.playStinger('roundStart');
-        scene.newGround();
-        fitText();
-        fx.clear();
-        smoke = [];
-        plumes = [];
-        for (let i = 0; i < 2; i++) {
-          recoil[i] = 0;
-          tilt[i] = slopeUnder(match.tanks[i].x);
-        }
-        muzzleFlash = null;
-        flash[0] = 0;
-        flash[1] = 0;
+        showRound();
         return;
       case 'turn':
         fitText();
         syncControls();
+        syncDuel();
         return;
       case 'fire':
         muzzleFlash = { x: event.x, y: event.y, angle: match.tanks[match.current].angle, t: 0.12 };
@@ -469,13 +599,14 @@ export function initTanksGame(): void {
     // A trophy is for someone in this room. Only the CPU taking a vs-CPU
     // match keeps the loss sting; every other finish, including a 2P match
     // decided either way, is a win for whoever is watching it end.
-    const cpuTookMatch = matchOver && match.mode === 'cpu' && winner === 1;
+    // From two devices each has a player of its own, so one wins and one loses.
+    const lostMatch = matchOver && match.mode !== '2p' && winner !== match.seat;
     if (matchOver) {
       // The match's last word is the beeper's (see music.ts): a two-player
       // ending names no loser. Muted, the effects sting marks it instead.
-      const ending = match.mode === '2p' ? 'matchOver' : cpuTookMatch ? 'matchLost' : 'matchWon';
+      const ending = match.mode === '2p' ? 'matchOver' : lostMatch ? 'matchLost' : 'matchWon';
       if (!audio.playEnding(ending)) {
-        audio.playSfx(cpuTookMatch ? 'gameover' : 'score');
+        audio.playSfx(lostMatch ? 'gameover' : 'score');
         audio.stop();
       }
     } else {
@@ -491,10 +622,10 @@ export function initTanksGame(): void {
     // direct call or the chain's first link would stall for anyone who only
     // ever plays two-player (the score argument is a sentinel — markDone only
     // needs it above zero).
-    if (matchOver && match.mode === '2p') markDone('tanks', 1);
+    if (matchOver && match.mode !== 'cpu') markDone('tanks', 1);
     roundEmoji.textContent = matchOver
-      ? cpuTookMatch
-        ? '🤖'
+      ? lostMatch
+        ? match.mode === 'cpu' ? '🤖' : '💥'
         : '🏆'
       : winner === null
         ? '☠️'
@@ -502,7 +633,9 @@ export function initTanksGame(): void {
     roundMessage.textContent =
       winner === null
         ? strings.draw
-        : `${playerName(winner)} ${matchOver ? strings.winsMatch : strings.winsRound}`;
+        : match.mode === 'online'
+          ? words[`${winner === match.seat ? 'you' : 'friend'}${matchOver ? 'Match' : 'Round'}`]
+          : `${playerName(winner)} ${matchOver ? strings.winsMatch : strings.winsRound}`;
     nextRoundBtn.style.display = matchOver ? 'none' : 'inline-block';
     playAgainBtn.style.display = matchOver ? 'inline-block' : 'none';
     // The number the run submits is the one the player watched accumulate.
@@ -514,9 +647,9 @@ export function initTanksGame(): void {
     matchScoreEl.style.display = submits ? 'block' : 'none';
     // Two-player ends on both totals side by side instead, under a note saying
     // where they stop.
-    localP1El.textContent = `${strings.player1}: ${ledger.total(0)}`;
-    localP2El.textContent = `${strings.player2}: ${ledger.total(1)}`;
-    localScoresEl.style.display = matchOver && match.mode === '2p' ? 'block' : 'none';
+    localP1El.textContent = `${playerName(0)}: ${ledger.total(0)}`;
+    localP2El.textContent = `${playerName(1)}: ${ledger.total(1)}`;
+    localScoresEl.style.display = matchOver && match.mode !== 'cpu' ? 'block' : 'none';
     roundOverlay.style.display = 'flex';
     // After the overlay is visible, so the initials input can take focus. The
     // gate is vs-CPU alone and is load-bearing: two-player scores can be farmed
@@ -570,7 +703,9 @@ export function initTanksGame(): void {
     // happens next — belong to the match, which calls back into handleEvent as
     // it goes. It runs last so the smoke above keeps drawing from the same
     // point in the random sequence it always did.
+    followFriend(dt);
     tickMatch(match, dt);
+    panel.check();
   }
 
   /** Floaters are drawn here from the engine's own list, because over a bright
@@ -706,7 +841,7 @@ export function initTanksGame(): void {
   });
 
   fireBtn.addEventListener('click', () => {
-    if (isHumanTurn(match)) fire(match);
+    shoot();
   });
 
   weaponButtons.forEach(btn => {
@@ -727,7 +862,7 @@ export function initTanksGame(): void {
       (target instanceof HTMLInputElement && target.type !== 'range'));
 
   const onKeydown = (e: KeyboardEvent) => {
-    if (isTextEntry(e.target) || match.phase === 'idle' || match.phase === 'round-over') return;
+    if (isTextEntry(e.target) || panel.asking || match.phase === 'idle' || match.phase === 'round-over') return;
     // All through the match, or an arrow in the CPU's turn moves the page.
     if (gameKeys.has(e.key)) e.preventDefault();
     if (!isHumanTurn(match)) return;
@@ -755,7 +890,7 @@ export function initTanksGame(): void {
         tank.power = Math.max(10, tank.power - 1);
         break;
       case ' ':
-        fire(match);
+        shoot();
         return;
       default:
         return;
@@ -797,20 +932,19 @@ export function initTanksGame(): void {
 
   vsCpuBtn.addEventListener('click', () => startMatch('cpu'));
   twoPlayerBtn.addEventListener('click', () => startMatch('2p'));
+  duelBtn.addEventListener('click', () => panel.invite(match.arena));
   nextRoundBtn.addEventListener('click', () => {
     roundOverlay.style.display = 'none';
     startRound(match);
   });
   playAgainBtn.addEventListener('click', () => {
-    roundOverlay.style.display = 'none';
-    localScoresEl.style.display = 'none';
-    board.hide();
-    idleScores();
-    startOverlay.style.display = 'flex';
-    match.phase = 'idle';
-    // Picking an arena rolls new ground under the start card, and last match's
-    // tanks would drop onto it and take fall damage in full view.
-    match.tanks = [];
+    if (!duel) toStart();
+    else if (duel.seat.record.theirs?.left) panel.leave();
+    else {
+      // Either may ask first: the next match follows from the room, not from who asked.
+      duel.again();
+      startDuel(duel);
+    }
   });
 
   // Idle backdrop so the canvas isn't empty behind the start overlay
@@ -818,5 +952,13 @@ export function initTanksGame(): void {
   rollTerrain(match);
   scene.newGround();
   syncControls();
+  const panel = createDuelPanel(words, startOverlay, {
+    begin: startDuel,
+    changed: syncDuel,
+    closed: toStart,
+    finished: () => match.phase === 'round-over' && decided(match),
+    pending: () =>
+      !!duel && (match.phase === 'fly' || !!incoming || duel.seat.record.played < theirMoves(duel.seat.record).length)
+  });
   createGameLoop(update, render).start();
 }

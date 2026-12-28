@@ -78,7 +78,15 @@ const PAGE_HTML = `
         <button class="arena-btn" data-arena="bunker">Bunker</button>
         <button id="vs-cpu-btn">vs CPU</button>
         <button id="two-player-btn">2P</button>
+        <button id="duel-btn">Duel</button>
       </div>
+      <div id="duel-overlay" class="game-overlay" style="display: none;">
+        <h2 id="duel-title"></h2><p id="duel-text"></p><canvas id="duel-code"></canvas>
+        <div id="duel-share" hidden><input id="duel-link" /><button id="duel-copy"></button><button id="duel-send"></button></div>
+        <p id="duel-note"></p><button id="duel-go"></button><button id="duel-back"></button>
+      </div>
+      <div id="duel-leave-overlay" style="display: none;"><button id="duel-leave-no"></button><button id="duel-leave-yes"></button></div>
+      <div id="duel-bar" hidden><span id="duel-status"></span><button id="duel-leave"></button></div>
       <div id="round-overlay" class="game-overlay" style="display: none;">
         <span id="round-emoji"></span>
         <h2 id="round-message"></h2>

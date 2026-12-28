@@ -109,6 +109,8 @@ export type MatchEvent =
 
 export interface MatchState {
   mode: TankMode;
+  /** The tank this device plays, where it plays only one of them. */
+  seat: number;
   difficulty: Difficulty;
   arena: ArenaType;
   /** Destructible heightmap, and the columns a crater must leave alone. */
@@ -133,6 +135,7 @@ export interface MatchState {
 
 export interface MatchOptions {
   mode?: TankMode;
+  seat?: number;
   difficulty?: Difficulty;
   arena?: ArenaType;
   random?: () => number;
@@ -142,6 +145,7 @@ export interface MatchOptions {
 export function createMatch(options: MatchOptions = {}): MatchState {
   return {
     mode: options.mode ?? 'cpu',
+    seat: options.seat ?? 0,
     difficulty: options.difficulty ?? 'gunner',
     arena: options.arena ?? 'hills',
     ground: [],
@@ -169,7 +173,7 @@ export function rollTerrain(m: MatchState): void {
 }
 
 export const isHumanTurn = (m: MatchState): boolean =>
-  m.phase === 'aim' && !(m.mode === 'cpu' && m.current === 1);
+  m.phase === 'aim' && (m.mode === '2p' || m.current === m.seat);
 
 const tanksSettled = (m: MatchState): boolean => m.tanks.every(t => t.fallFrom === null);
 

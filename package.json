@@ -21,6 +21,7 @@
     "@vercel/blob": "^2.9.0",
     "@vercel/functions": "^3.13.0",
     "astro": "^7.4.14",
+    "qrcode-generator": "^2.0.4",
     "three": "^0.188.0"
   },
   "devDependencies": {

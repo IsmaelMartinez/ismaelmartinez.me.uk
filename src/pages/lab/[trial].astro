@@ -19,16 +19,19 @@ export function getStaticPaths() {
     <main>
       <h1>Two phones trial</h1>
       <section id="intro">
-        <p id="intro-text">This tries two ways of linking two phones. Start it here, send the link to the other phone, and see which one works.</p>
-        <p class="small">The two phones will learn each other's internet address, and scrambled test messages will pass through some public relays.</p>
+        <p id="intro-text">This tries two ways of linking two devices. Press Start on <b>one</b> device only, a computer or a phone. It then shows a code for the other one to scan.</p>
+        <p class="small">The two devices will learn each other's internet address, and scrambled test messages will pass through some public relays.</p>
         <button id="go" class="big">Start</button>
       </section>
       <section id="trial" hidden>
         <div id="invite" hidden>
-          <button id="share" class="big">Send the link</button>
-          <p class="small">Keep this page open and come back to it after sending.</p>
+          <h2>Now bring in the other device</h2>
+          <p>Point its camera at this code and open the link. <b>Do not press Start there</b>: it should say Join.</p>
+          <div id="qr"></div>
+          <button id="share" class="big">Or send the link</button>
+          <p id="waiting" class="state">Nobody has joined yet.</p>
         </div>
-        {[['direct', 'A. Straight to the other phone'], ['relays', 'B. Through public relays']].map(([id, title]) => (
+        {[['direct', 'A. Straight to the other device'], ['relays', 'B. Through public relays']].map(([id, title]) => (
           <article id={id}>
             <h2>{title}</h2>
             <p class="state" data-state>Starting…</p>
@@ -37,7 +40,7 @@ export function getStaticPaths() {
             <p class="small" data-time>&nbsp;</p>
           </article>
         ))}
-        <p class="small">Try it on Wi-Fi, then with one phone on mobile data. Then lock one phone for a minute, fire on the other, and unlock it.</p>
+        <p class="small">Try it on Wi-Fi, then with the phone on mobile data. Then lock the phone for a minute, fire on the other device, and unlock it.</p>
         <button id="copy">Copy the report</button>
         <pre id="log"></pre>
       </section>
@@ -47,6 +50,7 @@ export function getStaticPaths() {
       import { startDirect, type Channel } from '../../lab/direct';
       import { RELAYS, startRelays, type RelayState } from '../../lab/relays';
       import { merge, readTally, type Tally } from '../../lab/tally';
+      import qrcode from 'qrcode-generator';
 
       const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
       const lines: string[] = [];
@@ -61,10 +65,11 @@ export function getStaticPaths() {
       const side: Side = invited ? (side0 as Side) : 'host';
       const key = invited ? key0 : newKey();
       if (side === 'guest') {
-        el('intro-text').textContent = 'The other phone is waiting for you.';
+        el('intro-text').textContent = 'The other device is waiting for you.';
         el('go').textContent = 'Join';
       }
 
+      let joined = false;
       function panel(id: string) {
         const root = el(id);
         const part = (name: string) => root.querySelector<HTMLElement>(`[data-${name}]`)!;
@@ -79,7 +84,7 @@ export function getStaticPaths() {
           own = { ...own, mine: own.mine + 1 };
           firedAt = Date.now();
           draw();
-          part('time').textContent = 'Waiting for the other phone to see it…';
+          part('time').textContent = 'Waiting for the other device to see it…';
           channel?.send(own);
         });
         return {
@@ -95,6 +100,13 @@ export function getStaticPaths() {
           message(value: unknown, via = '') {
             const theirs = readTally(value);
             if (!theirs) return;
+            if (!joined) {
+              joined = true;
+              log(`${id}: the other device is here`);
+              el('waiting').textContent = 'The other device is here. Press Fire on both, in A and in B.';
+              el('qr').hidden = true;
+              el('share').hidden = true;
+            }
             const result = merge(own, theirs);
             own = result.own;
             draw();
@@ -117,7 +129,16 @@ export function getStaticPaths() {
         el('trial').hidden = false;
         // Kept in the address, so a reload is the same phone in the same room.
         history.replaceState(null, '', `#${side}=${key}`);
-        log(`${side}, ${navigator.userAgent}`);
+        // The room's first letters, so two reports show at once whether they were in the same one.
+        log(`${side}, room ${key.slice(0, 4)}, ${navigator.userAgent}`);
+        const url = `${location.origin}${location.pathname}#guest=${key}`;
+        if (side === 'host') {
+          el('invite').hidden = false;
+          const code = qrcode(0, 'M');
+          code.addData(url);
+          code.make();
+          el('qr').innerHTML = code.createSvgTag({ scalable: true, margin: 4 });
+        }
         const room = await openRoom(key);
 
         const direct = panel('direct');
@@ -146,8 +167,6 @@ export function getStaticPaths() {
         relays.sync();
 
         if (side === 'host') {
-          el('invite').hidden = false;
-          const url = `${location.origin}${location.pathname}#guest=${key}`;
           el('share').addEventListener('click', async () => {
             try {
               if (navigator.share) await navigator.share({ url });
@@ -183,6 +202,8 @@ export function getStaticPaths() {
       [hidden] { display: none; }
       article { border: 2px solid #8888; border-radius: 0.75rem; padding: 0.9rem; margin: 1rem 0; }
       article.ok { border-color: #2a9d5c; }
+      #qr { width: 15rem; margin: 1rem auto; background: #fff; }
+      #qr svg { display: block; width: 100%; height: auto; }
       .state { margin: 0.3rem 0; }
       .count { display: flex; gap: 2rem; margin: 0.5rem 0; }
       .count b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }

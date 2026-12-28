@@ -1,6 +1,6 @@
 ---
 title: "Codi obert assistit per IA: del bot al skill"
-description: "Vaig construir un bot serverless per triar les issues de teams-for-linux, el vaig tenir funcionant mesos i el vaig desmuntar a propòsit: per què ho vaig fer i quina peça va merèixer quedar-se."
+description: "Vaig construir un bot serverless per triar les issues de teams-for-linux, el vaig tenir funcionant mesos i el vaig desmuntar a propòsit: en què es va convertir, per què la gent no el volia i què en va quedar."
 publishedDate: 2026-11-07
 tags: ["IA", "Codi Obert", "Desenvolupament de Software", "Teams for Linux"]
 draft: true
@@ -8,44 +8,42 @@ draft: true
 
 ## El bot que vaig construir i després vaig desmuntar
 
-A [el primer article](/cat/articles/ai-assisted-open-source-maintenance) vaig esmentar de passada [un bot](https://github.com/IsmaelMartinez/github-issue-triage-bot) que vaig construir i després vaig retirar. Aquesta és la seva història. El vaig muntar per ajudar-me a triar les issues de teams-for-linux. Va acabar corrent en serverless a Google Cloud, amb embeddings sobre l'historial d'issues i la documentació, i durant uns mesos va fer més o menys el que li demanava. Després el vaig desmuntar, al final del tot. La part interessant no va ser construir-lo, va ser decidir què treure.
+Una vegada vaig construir [un bot](https://github.com/IsmaelMartinez/github-issue-triage-bot) per ajudar-me a triar les issues de teams-for-linux. Va acabar a Google Cloud, amb embeddings sobre l'historial d'issues i la documentació, i durant uns mesos va fer més o menys el que li demanava. Després el vaig desmuntar, sencer. La part interessant no va ser construir-lo, va ser decidir què treure.
 
 ## El que va arribar a ser
 
-El bot va començar petit i per curiositat. A poc a poc va anar creixent. Una primera fase llegia la issue contra la plantilla de bug i marcava el que faltava (passos de reproducció, logs), sense IA pel mig. Una altra buscava a la documentació solucions ja conegudes. Una altra buscava issues semblants a l'historial. I per a les peticions de funcionalitats, reunia el context rellevant: roadmap, ADRs, documents de research. Com que aquest projecte depèn d'Electron, li vaig afegir les issues d'allà per donar-li més context. Així que valia la pena posar-li un RAG i anar afegint les noves issues.
+Va començar petit i per curiositat, com unes quantes GitHub Actions dins del projecte. Un primer pas llegia l'issue contra la plantilla de bug i marcava el que faltava (passos de reproducció, logs), sense IA pel mig. Un altre buscava a la documentació solucions ja conegudes, i un altre buscava issues semblants a l'historial. Per a les peticions de funcionalitats, reunia el roadmap, els registres de decisions i la investigació. I com que el projecte depèn d'Electron, hi vaig afegir també les issues d'allà.
 
-Com que no em refiava de deixar-lo anar a prop de gent real, li vaig anar posant bastides. Primer en mode silenciós, guardant-ho tot en una base de dades i un dashboard per mirar-lo sense que publiqués res. Després uns shadow repos que feien de porta d'aprovació: el bot deixava el seu esborrany allà i jo el promovia o el descartava. A sobre, dues capes de seguretat (un validador i un segon LLM revisant el primer) i una escalada cap a mi si donava massa voltes sense avançar.
+Després el vaig reescriure com un servei propi, amb Cloud Run, una base de dades a Neon i un RAG, perquè... perquè no. Al principi responia directament a la gent. No va caure gaire bé, com veuràs, així que li vaig anar posant bastides: un mode silenciós, després un shadow repo privat on deixava els esborranys perquè jo els aprovés o els descartés, després un validador i un segon LLM revisant el primer, i una escalada cap a mi si donava massa voltes.
 
-I vaig continuar afegint: un servidor MCP, un skill per instal·lar-lo i un altre per fer-lo servir, una GitHub App, una Action, especificacions OpenAPI, disaster recovery, fins i tot una especificació A2A perquè repo-butler hi parlés (d'això en parlem un altre dia, tot i que el butler és en part el que el va matar, com en una novel·la d'Agatha Christie). El vaig deixar anar una setmana i alguna l'encertava, però era un "meh": funcionava, i em donava maldecaps. Així que el vaig moure a Cloud Run i Neon, li vaig afegir OpenTelemetry i dashboards per tenir visibilitat, i un LLM que revisava el que generava. Començava a ser força encertat, i m'agradava.
+I vaig continuar afegint: dashboards, un informe setmanal, un servidor MCP, un skill per fer-lo servir, fins i tot plans perquè repo-butler hi parlés (en part el va matar el majordom, com en una novel·la d'Agatha Christie, però aquest és un altre article). Funcionava, començava a ser força encertat, i m'agradava.
 
 ## Per què va deixar de compensar
 
-Millorava, però a poc a poc, i alguna cosa no quadrava. Així que vaig fer el que sol funcionar: el vaig deixar al calaix unes setmanes mentre continuava recollint dades i redactant informes al shadow repo, i després vaig tornar a mirar què havia fet de debò.
+Millorava, però a poc a poc, i alguna cosa no quadrava. Així que vaig fer el que sol funcionar: el vaig deixar al calaix unes setmanes i després vaig tornar a mirar què havia fet de debò.
 
-Clarament m'havia passat. Tot encaixava, però com qualsevol sistema que fa un temps que dura, era ple de coses que funcionaven i que ningú no necessitava.
+Dels quaranta esborranys que m'esperaven al shadow repo, trenta s'havien tancat sols abans que me'ls mirés. Havia construït una porta, i l'embús era jo. Hi havia força falsos positius, alguns per versions d'Electron que s'assemblen en els símptomes però no comparteixen la causa. Vaig provar un altre bot només per trobar duplicats i, tal com el vaig configurar al principi, va fallar en sis de set. I Cloud Run es prenia el seu temps per arrencar.
 
-Els shadow repos es van tornar una murga de mantenir. Cloud Run de vegades trigava a arrencar, i aquella arrencada en fred afegia latència. Hi havia força falsos positius, i part venien del costat d'Electron, versions diferents que s'assemblen en els símptomes però no comparteixen la causa. A més, vaig provar altres bots per trobar issues semblants i donaven massa falsos positius. Es va tornar massa complicat per al que retornava: una Estrella de la Mort, d'aquelles que funcionen però ningú no es pot permetre mantenir.
+Era una Estrella de la Mort: gran, impressionant, funcionant, i més del que em podia permetre mantenir. Afegir features era facilíssim, i quan el següent de la llista era domòtica vaig saber que n'havia fet un gra massa.
 
-La idea era fer-lo créixer orgànicament, però m'havia quedat sense coses que el fessin millor. Afegir features era facilíssim, i quan el següent de la llista era domòtica vaig saber que m'havia passat un parell de pobles. En uns mesos havia acumulat la complexitat que normalment s'acumula en anys.
+## La part que no vaig poder automatitzar
 
-## La part humana que no es podia automatitzar
+Però el motiu de fons no va ser tècnic. A la gent no li agradava que un bot contestés les seves issues. Les reaccions eren de l'estil "bad AI" i "useless AI", i algunes eren per al pas que només compara l'issue amb una plantilla. El que no porta IA.
 
-Però el motiu de fons no va ser tècnic. Quan vaig crear el bot, podia promoure coses al repo principal i contestar les issues. Això va generar mal ambient. A la gent no li agradava que un bot intentés contestar les seves issues, encara que en molts casos ho fes millor o més ràpid que jo. No el vaig saber vendre, i potser no hi havia manera de vendre'l.
+Sovint era més ràpid que jo, i era igual. No el vaig saber vendre, i potser no hi havia manera de vendre'l.
 
 Així que el vaig tornar a les meves mans: el vaig convertir en un skill i li vaig anar traient els extres fins que només va quedar això, un skill que continuo millorant i que controlo jo.
 
-## Refer-ho com un skill
+## Refer-lo com un skill
 
-En un parell de tardes tenia tot el que havia acumulat. No necessita shadow repos, perquè el crido jo quan vull; no té infraestructura al darrere, així que no hi ha latència; i un simple `gh issue list` arriba molt lluny, tant al tracker d'Electron com al nostre.
+Van ser un parell de tardes. El crido jo quan vull, així que no hi ha una cua d'esborranys esperant-me. No té infraestructura al darrere, així que no hi ha res per arrencar. Llegeix l'issue, el codi i l'historial, redacta un esborrany de resposta, i jo decideixo què s'envia.
 
-## L'única cosa que es va guanyar el seu lloc
+## La peça que em pensava que conservaria
 
-De tot aquell aparell, l'única cosa que va demostrar el seu valor van ser els embeddings: un historial d'issues vectoritzat treu a la llum issues antigues, escrites d'una altra manera, que la cerca per paraules clau no troba. També va ser la peça que vaig deixar de fer servir. L'última vegada que alguna cosa va preguntar al servei va ser al juny; va continuar corrent i ingerint cada issue nova durant cinc mesos sense ningú a l'altra banda, i el pla de portar l'índex a teams-for-linux no es va executar mai.
+Volia quedar-me una cosa: els embeddings. És veritat que troben issues antigues, escrites amb altres paraules, que una cerca normal no troba. El pla era portar-los a teams-for-linux com un índex petit. No ho vaig fer mai, i quan em vaig posar a escriure aquest article ni tan sols estava segur de continuar fent-los servir. Aquí tenia la resposta.
 
-Així que el novembre del 2026 el vaig apagar i vaig esborrar la infraestructura: el servei de Cloud Run, la base de dades, el Terraform, tot. GitHub va llançar cerca semàntica nativa d'issues al maig, que és la mateixa capacitat sense res a mantenir per part meva, i el skill és el que faig servir de debò. La peça que valia la pena era la capacitat, mai la meva còpia.
+Així que el novembre del 2026 ho vaig apagar tot. GitHub havia tret [la cerca semàntica d'issues](https://github.blog/changelog/2026-04-02-improved-search-for-github-issues-is-now-generally-available/) per a tothom a l'abril, un mes després que jo comencés a construir el servei. Així que sí: vaig construir un cercador a Google Cloud per acabar tornant a `gh issue list`. Ara ja saps d'on surt el "no, no necessites un RAG per a això" del [primer article](/cat/articles/ai-assisted-open-source-maintenance).
 
 ## Reflexió final
 
-Vaig automatitzar la part de construir el triatge i vaig descobrir que el que valia la pena no era la peça que decidia per mi, sinó la que m'ajudava a decidir a mi. El bot no va fracassar: em va ensenyar quina meitat del problema era de debò meva.
-
-La IA busca, compara i resumeix. Jo decideixo, verifico i responc. Igual que al [primer article](/cat/articles/ai-assisted-open-source-maintenance), i com vaig escriure a [La trampa de l'automatització amb IA](/cat/articles/the-ai-automation-trap): la IA va treure la restricció de construir, no la de decidir.
+Com a bot, va fracassar. Com a lliçó, va valer la pena. El que vaig acabar conservant no va ser la peça que decidia per mi, sinó la que m'ajuda a decidir. Em va ensenyar quina meitat del problema era de debò meva.

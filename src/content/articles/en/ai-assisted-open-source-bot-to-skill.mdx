@@ -1,6 +1,6 @@
 ---
 title: "AI-Assisted Open Source: From Bot to Skill"
-description: "I built a serverless bot to triage teams-for-linux issues, ran it for months, and dismantled it on purpose: why I did it, and which piece earned its place."
+description: "I built a serverless bot to triage teams-for-linux issues, ran it for months, and dismantled it on purpose: what it grew into, why people didn't want it, and what was left."
 publishedDate: 2026-11-07
 tags: ["AI", "Open Source", "Software Development", "Teams for Linux"]
 draft: true
@@ -8,44 +8,42 @@ draft: true
 
 ## The Bot I Built and Then Took Apart
 
-In [the first article](/en/articles/ai-assisted-open-source-maintenance) I mentioned in passing [a bot](https://github.com/IsmaelMartinez/github-issue-triage-bot) I built and later retired. This is its story. I put it together to help me triage teams-for-linux issues. It ended up running serverless on Google Cloud, with embeddings over the issue history and the documentation, and for a few months it did more or less what I asked of it. Then I took it apart, all of it in the end. The interesting part wasn't building it, it was deciding what to remove.
+I once built [a bot](https://github.com/IsmaelMartinez/github-issue-triage-bot) to help me triage teams-for-linux issues. It ended up on Google Cloud, with embeddings over the issue history and the documentation, and for a few months it did more or less what I asked of it. Then I took it apart, all of it. The interesting part wasn't building it, it was deciding what to remove.
 
 ## What It Grew Into
 
-The bot started small and out of curiosity. Bit by bit it grew. A first phase read the issue against the bug template and flagged what was missing (reproduction steps, logs), with no AI involved. Another searched the documentation for known solutions. Another looked for similar issues in the history. And for feature requests, it gathered the relevant context: roadmap, ADRs, research documents. Since this project depends on Electron, I added the issues from there to give it more context. So it was worth fitting it with a RAG and feeding in the new issues as they came.
+It started small and out of curiosity, as a few GitHub Actions inside the project. A first step read the issue against the bug template and flagged what was missing (reproduction steps, logs), with no AI involved. Another searched the documentation for known solutions, and another looked for similar issues in the history. For feature requests, it gathered the roadmap, the decision records and the research. And since the project depends on Electron, I added their issues too.
 
-Since I didn't trust letting it loose near real people, I kept adding scaffolding. First in silent mode, storing everything in a database and a dashboard so I could watch it without it publishing anything. Then some shadow repos that acted as an approval gate: the bot left its draft there and I promoted it or discarded it. On top of that, two safety layers (a validator and a second LLM reviewing the first) and an escalation to me if it went round in circles without progressing.
+Then I rewrote it as its own service, with Cloud Run, a Neon database and a RAG, because... well, why not. At first it replied to people directly. That didn't go down well, as you'll see, so I kept adding scaffolding: a silent mode, then a private shadow repo where it left its drafts for me to approve or discard, then a validator and a second LLM reviewing the first, and an escalation to me if it went round in circles.
 
-Then I kept adding: an MCP server, a skill to install it and one to use it, a GitHub App, an Action, OpenAPI specs, disaster recovery, even an A2A spec so repo-butler could talk to it (a story for another day, though the butler is partly what killed it, like in an Agatha Christie novel). I let it run loose for a week and some of it landed, but it was a "meh": it worked, and it gave me headaches. So I moved it to Cloud Run and Neon, added OpenTelemetry and dashboards for visibility, and an LLM to review what it generated. It was starting to get fairly accurate, and I liked it.
+And I kept adding: dashboards, a weekly report, an MCP server, a skill to use it, even plans for repo-butler to talk to it (the butler partly did it, like in an Agatha Christie novel, but that's another article). It worked, it was starting to get fairly accurate, and I liked it.
 
 ## Why It Stopped Paying Off
 
-It was improving, but slowly, and something didn't add up. So I did what usually works: I put it in a drawer for a few weeks while it kept collecting data and drafting reports in the shadow repo, then came back and looked at what it had actually done.
+It was improving, but slowly, and something didn't add up. So I did what usually works: I put it in a drawer for a few weeks, then came back and looked at what it had actually done.
 
-I'd clearly overdone it. Everything fitted together, but like any system that has been around a while, it was full of things that worked and that nobody needed.
+Of the forty drafts waiting for me in the shadow repo, thirty had closed themselves before I looked at them. I'd built a gate, and the bottleneck was me. There were quite a few false positives, some of them from Electron versions that look alike in the symptoms but don't share the cause. I tried another bot just for finding duplicates and, the way I'd first set it up, six of its seven calls were wrong. And Cloud Run took its time to wake up.
 
-The shadow repos became a pain to maintain. Cloud Run sometimes took a while to start, and that cold start added latency. There were quite a few false positives, and some came from the Electron side, different versions that look alike in the symptoms but don't share the cause. I also tried other bots to find similar issues and they threw too many false positives. It got too complicated for what it gave back: a Death Star, the kind of thing that works but nobody can afford to keep.
+It was a Death Star: big, impressive, working, and more than I could afford to keep. Adding features was dead easy, and when the next one on the list was home automation I knew I'd gone too far.
 
-The idea was to let it grow organically, but I'd run out of things that would make it better. Adding features was dead easy, and when the next one on the list was home automation I knew I'd gone too far. In a few months it had piled up the complexity you'd normally accumulate over years.
+## The Part I Couldn't Automate
 
-## The Human Part You Couldn't Automate
+But the underlying reason wasn't technical. People didn't like a bot answering their issues. The reactions were things like "bad AI" and "useless AI", and some of them were for the step that only compares the issue with a template. The one with no AI in it.
 
-But the underlying reason wasn't technical. When I created the bot, it could promote things to the main repo and reply to issues. That created bad feeling. People didn't like a bot trying to answer their issues, even when in many cases it did it better or faster than me. I couldn't sell it, and maybe there was no way to sell it.
+It was often faster than me, and it didn't matter. I couldn't sell it, and maybe there was no way to sell it.
 
-So I brought it back under my hand: I turned it into a skill and stripped the extras away until that was all that was left, a skill I keep improving and that I control.
+So I took it back into my own hands: I turned it into a skill and stripped the extras away until that was all that was left, a skill I keep improving and that I control.
 
 ## Remaking It as a Skill
 
-In a couple of afternoons it had everything I'd accumulated. It needs no shadow repos, because I call it when I want to; it has no infrastructure behind it, so no latency; and a plain `gh issue list` gets you a long way, in Electron's tracker as well as ours.
+It took a couple of afternoons. I call it when I want to, so there's no queue of drafts waiting for me. It has no infrastructure behind it, so there's nothing to wake up. It reads the issue, the code and the history, drafts a reply, and I decide what gets sent.
 
-## The One Thing That Earned Its Place
+## The Piece I Thought I'd Keep
 
-Of all that apparatus, the one thing that proved its worth was the embeddings: a vectorised issue history surfaces old, differently worded issues that keyword search misses. It was also the piece I stopped using. The last time anything asked the service a question was June; it kept running and ingesting every new issue for five months with nobody on the other end, and the plan to move the index into teams-for-linux never happened.
+I was going to keep one thing: the embeddings. They do find old issues, written in other words, that a keyword search misses. The plan was to move them into teams-for-linux as a small index. I never did, and when I sat down to write this article I wasn't even sure I was still using them. That was my answer.
 
-So in November 2026 I switched it off and deleted the infrastructure: the Cloud Run service, the database, the Terraform, all of it. GitHub shipped native semantic issue search in May, which is the same capability with nothing to run on my side, and the skill is what I actually use. The piece worth keeping was the capability, never my copy of it.
+So in November 2026 I switched it all off. GitHub had released [semantic search for issues](https://github.blog/changelog/2026-04-02-improved-search-for-github-issues-is-now-generally-available/) for everyone in April, a month after I'd started building the service. So yes: I built a search engine on Google Cloud and ended up back at `gh issue list`. Now you know where the "no, you don't need a RAG for that" in [the first article](/en/articles/ai-assisted-open-source-maintenance) comes from.
 
 ## Closing Thought
 
-I automated the building of triage and found that what was worth keeping wasn't the piece that decided for me, but the one that helped me decide. The bot didn't fail: it taught me which half of the problem was really mine.
-
-The AI searches, compares, and summarises. I decide, verify, and respond. The same as in [the first article](/en/articles/ai-assisted-open-source-maintenance), and as I wrote in [The AI Automation Trap](/en/articles/the-ai-automation-trap): AI removed the building constraint, not the deciding one.
+As a bot, it failed. As a lesson, it was worth it. What I ended up keeping wasn't the piece that decided for me, but the one that helps me decide. It taught me which half of the problem was really mine.

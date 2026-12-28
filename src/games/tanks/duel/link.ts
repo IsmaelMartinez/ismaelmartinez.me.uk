@@ -18,6 +18,8 @@ export interface Seat extends Invite {
   side: Side;
   /** Whether the match has begun, so that a reload asks to carry on. */
   begun: boolean;
+  /** The second on this side's last note. A reload has to go on from it, or relays keep the older note. */
+  stamp: number;
   record: Record;
 }
 
@@ -26,6 +28,8 @@ export interface Duel {
   readonly seed: number;
   /** Whether any relay is open. */
   online(): boolean;
+  /** Whether every relay has failed and none has come back. */
+  unreachable(): boolean;
   /** Whether the friend has been heard from at all. */
   met(): boolean;
   begin(): void;
@@ -39,7 +43,7 @@ export interface Duel {
 }
 
 export const invite = (arena: ArenaType): Invite => ({ key: newKey(), arena });
-export const newSeat = (from: Invite, side: Side): Seat => ({ ...from, side, begun: false, record: newRecord() });
+export const newSeat = (from: Invite, side: Side): Seat => ({ ...from, side, begun: false, stamp: 0, record: newRecord() });
 
 /** The seat this tab last had in this room, after a reload. */
 export function savedSeat(key: string): Seat | null {
@@ -55,7 +59,9 @@ export async function openDuel(seat: Seat, changed: () => void): Promise<Duel> {
   const room = await openRoom(seat.key);
   const { record } = seat;
   const seed = new DataView((await room.secret('seed')).buffer).getUint32(0);
+  let left = false;
   const keep = () => {
+    if (left) return;
     try {
       sessionStorage.setItem(SAVED, JSON.stringify(seat));
     } catch {
@@ -64,13 +70,17 @@ export async function openDuel(seat: Seat, changed: () => void): Promise<Duel> {
   };
   const relays = await startRelays(room, seat.side, {
     changed,
+    stamped(second) {
+      seat.stamp = second;
+      keep();
+    },
     message(value) {
       const note = readNote(value);
       if (!note || !receive(record, note)) return;
       keep();
       changed();
     }
-  });
+  }, seat.stamp);
   const say = () => {
     keep();
     relays.send(record.mine);
@@ -80,6 +90,7 @@ export async function openDuel(seat: Seat, changed: () => void): Promise<Duel> {
     seat,
     seed,
     online: () => relays.open() > 0,
+    unreachable: () => relays.down(),
     met: () => record.theirs !== null,
     begin() {
       seat.begun = true;
@@ -95,7 +106,7 @@ export async function openDuel(seat: Seat, changed: () => void): Promise<Duel> {
       say();
     },
     leave() {
-      record.mine.left = true;
+      record.mine.left = left = true;
       relays.send(record.mine);
       try {
         sessionStorage.removeItem(SAVED);

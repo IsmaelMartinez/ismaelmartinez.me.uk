@@ -24,11 +24,15 @@ export interface RelayEvents {
   /** A relay opened or closed. */
   changed(): void;
   message(value: unknown): void;
+  /** The second a note is about to go out under. */
+  stamped(second: number): void;
 }
 export interface Relays {
   send(value: unknown): void;
   /** How many are open. */
   open(): number;
+  /** Whether none is open and each has failed since it last worked. */
+  down(): boolean;
   /** Lets the last note out and then hangs up for good. */
   close(): void;
 }
@@ -46,14 +50,14 @@ interface NostrEvent {
 const eventId = (e: Omit<NostrEvent, 'id' | 'sig'>) => sha256(JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content]));
 const bytes = (text: string) => Uint8Array.from(text.match(/../g) ?? [], pair => parseInt(pair, 16));
 
-export async function startRelays(room: Room, side: Side, events: RelayEvents, relays: readonly string[] = RELAYS): Promise<Relays> {
+export async function startRelays(room: Room, side: Side, events: RelayEvents, since = 0, relays: readonly string[] = RELAYS): Promise<Relays> {
   const secret = await room.secret(`sign-${side}`);
   const own = hex(getPublicKey(secret, true).slice(1));
   const theirs = hex(getPublicKey(await room.secret(`sign-${other(side)}`), true).slice(1));
   const sockets = new Map<string, WebSocket>();
   const failures = new Map<string, number>();
   let latest: NostrEvent | null = null;
-  let lastStamp = 0;
+  let lastStamp = since;
   let newest = 0;
   let closed = false;
 
@@ -100,9 +104,9 @@ export async function startRelays(room: Room, side: Side, events: RelayEvents, r
     };
     ws.onclose = () => {
       if (sockets.get(url) !== ws || closed) return;
-      events.changed();
       const failed = failures.get(url) ?? 0;
       failures.set(url, failed + 1);
+      events.changed();
       setTimeout(
         () => {
           if (!document.hidden) connect(url);
@@ -128,13 +132,16 @@ export async function startRelays(room: Room, side: Side, events: RelayEvents, r
   window.addEventListener('online', woken);
 
   let queue = Promise.resolve();
+  const open = () => [...sockets.values()].filter(ws => ws.readyState === WebSocket.OPEN).length;
   return {
-    open: () => [...sockets.values()].filter(ws => ws.readyState === WebSocket.OPEN).length,
+    open,
+    down: () => open() === 0 && relays.every(url => failures.get(url)),
     send(value) {
       const text = JSON.stringify(value);
       queue = queue.then(async () => {
         // Relays keep the event with the later second, so two in one second need two stamps.
         lastStamp = Math.max(lastStamp + 1, Math.floor(Date.now() / 1000));
+        events.stamped(lastStamp);
         const tags = [['d', room.name], ['expiration', String(lastStamp + KEEP_SECONDS)]];
         const draft = { pubkey: own, created_at: lastStamp, kind: KIND, tags, content: await room.seal(JSON.parse(text)) };
         const id = await eventId(draft);

@@ -51,7 +51,7 @@ import {
   loadTanks
 } from './art';
 import { createDuelPanel, type DuelWords } from './duel/panel';
-import { layGun, matchOver as decided, moveOf, openMatch, replay, type Move } from './duel/moves';
+import { layGun, matchOver as decided, moveOf, openMatch, replay, theirMoves, type Move } from './duel/moves';
 import type { Duel } from './duel/link';
 import {
   createMatch,
@@ -698,6 +698,7 @@ export function initTanksGame(): void {
     // point in the random sequence it always did.
     followFriend(dt);
     tickMatch(match, dt);
+    panel.check();
   }
 
   /** Floaters are drawn here from the engine's own list, because over a bright
@@ -948,7 +949,9 @@ export function initTanksGame(): void {
     begin: startDuel,
     changed: syncDuel,
     closed: toStart,
-    finished: () => match.phase === 'round-over' && decided(match)
+    finished: () => match.phase === 'round-over' && decided(match),
+    pending: () =>
+      !!duel && (match.phase === 'fly' || !!incoming || duel.seat.record.played < theirMoves(duel.seat.record).length)
   });
   createGameLoop(update, render).start();
 }

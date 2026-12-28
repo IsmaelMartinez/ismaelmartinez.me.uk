@@ -21,6 +21,8 @@ export interface PanelHooks {
   closed(): void;
   /** Whether a finished match is on screen, which a friend's leaving should not cover. */
   finished(): boolean;
+  /** Whether a shot already fired has yet to land here. */
+  pending(): boolean;
 }
 
 export interface DuelPanel {
@@ -31,6 +33,8 @@ export interface DuelPanel {
   stop(why: 'left' | 'astray'): void;
   /** Leaves without asking, from a match that is already decided. */
   leave(): void;
+  /** Asked every frame: ends the match once a friend who left has had their last shot land. */
+  check(): void;
   readonly asking: boolean;
 }
 
@@ -51,12 +55,15 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
   let duel: Duel | null = null;
   let playing = false;
   let asking = false;
+  /** The card on show, or the last one that was. */
+  let shown = '';
   let onGo = () => {};
   let onBack = () => {};
   /** Goes up whenever the player moves on, so that a slow start cannot come back over it. */
   let turn = 0;
 
   function show(name: string, action = '', act = () => {}): void {
+    shown = name;
     title.textContent = words[`${name}Title`];
     text.textContent = words[`${name}Text`];
     note.hidden = name !== 'invite' && name !== 'join';
@@ -88,9 +95,16 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
 
   function heard(): void {
     if (!duel) return;
-    if (duel.seat.record.theirs?.left && !(playing && hooks.finished())) stop('left');
-    else if (playing) hooks.changed();
+    check();
+    if (!duel) return;
+    if (playing) hooks.changed();
     else if (duel.met()) begin();
+    else if (shown === 'joining' || shown === 'invite') text.textContent = duel.unreachable() ? words.offline : words[`${shown}Text`];
+  }
+
+  /** A friend may fire the winning shot and go at once. It still has to be seen here. */
+  function check(): void {
+    if (duel?.seat.record.theirs?.left && !(playing && (hooks.finished() || hooks.pending()))) stop('left');
   }
 
   function begin(): void {
@@ -171,7 +185,7 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
         show('invite');
         address.value = location.href;
         await drawCode(code, address.value);
-        await open(saved);
+        if (mine === turn) await open(saved);
       } else {
         show('join', 'join', () => {
           show('joining');
@@ -235,6 +249,7 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
     },
     stop,
     leave: reset,
+    check,
     get asking() {
       return asking;
     }

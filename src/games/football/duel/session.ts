@@ -133,7 +133,10 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
   /** Kicks this phone has put into the count, and whether it is working one out. */
   let landed = 0;
   let resolving = false;
-  let sent = false;
+  /** The game whose result this phone has sent in. */
+  let sent = -1;
+  /** Whether this side has asked for another, which its note says only once `settled` allows it. */
+  let wants = false;
   let gone = false;
   let deadline: ReturnType<typeof setTimeout> | undefined;
 
@@ -207,13 +210,12 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
     end = null;
     score = null;
     league = { verdict: null, table: league.table };
-    sent = false;
     kicks = [];
     landed = 0;
     live = null;
     shootout = null;
     if (kind === 'match') {
-      live = createLiveMatch(host, pair, text => direct?.send(text));
+      live = createLiveMatch(host, pair, text => direct?.send(text), seat.mine.game);
     } else {
       shootout = createShootout();
       shootout.turn = takerOf(0, seat.mine.game) === seat.side ? 0 : 1;
@@ -229,7 +231,11 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
     const them = seat.theirs;
     if (gone || !them) return;
     // Whoever leaves a match drops the line first, so it may already look lost.
-    if (them.left && (stage !== 'over' || end === 'lost')) return stop('left');
+    if (them.left && (stage !== 'over' || end === 'lost' || wants)) {
+      // What he signed on his way out still counts.
+      void finish();
+      return stop('left');
+    }
     if (stage === 'waiting') {
       stage = 'meeting';
       if (host && (seat.mine.kind ?? seat.want) === 'pens') {
@@ -249,6 +255,10 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
       connect();
       direct?.hear(them.sdp);
     }
+    if (wants && seat.mine.ready <= seat.mine.game && settled(them)) {
+      seat.mine.ready = seat.mine.game + 1;
+      say();
+    }
     if (seat.mine.ready > seat.mine.game && them.ready > seat.mine.game) nextGame();
     const now = theirs();
     if (!host && stage === 'meeting' && now?.kind) {
@@ -259,12 +269,24 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
     void finish();
   }
 
+  /**
+   * Whether the game played can be left behind. The next one's note takes this
+   * one's place on the relays, signature and all, so nobody is ready for it
+   * before he holds both. The other side says it is ready without having signed
+   * only when it saw no end to the match, and then it never will.
+   */
+  function settled(them: Note): boolean {
+    return !score || !!(seat.mine.sig && theirs()?.sig) || them.ready > seat.mine.game;
+  }
+
   function nextGame(): void {
     // Without a line between them there is nothing to play a match over.
     const kind: Kind = seat.want === 'match' && direct?.isOpen() ? 'match' : 'pens';
     seat.mine = nextNote(seat.mine, seat.mine.game + 1);
     seat.mine.kind = null;
     seat.picks = [];
+    // Or a guest waiting for the host's word would be asking for the one after.
+    wants = false;
     stage = 'meeting';
     if (host) settle(kind);
     else say();
@@ -343,19 +365,22 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
     const result = stage === 'over' ? resultNow() : null;
     const them = theirs();
     if (!result || !them) return;
-    if (!seat.mine.sig) {
-      const { mine } = seat;
+    const { mine } = seat;
+    const { game } = mine;
+    if (!mine.sig) {
       const sig = await sign(result);
       if (mine !== seat.mine || mine.sig) return;
       mine.sig = sig;
       say();
+      // He may have asked for another while it was being signed.
+      follow();
     }
-    if (sent || !them.sig || !(await signedBy(result, them.sig, them.pub)) || sent) return;
-    sent = true;
-    const { game } = seat.mine;
+    // By now the next game may be on, whose note has neither.
+    if (sent >= game || !them.sig || !(await signedBy(result, them.sig, them.pub)) || sent >= game) return;
+    sent = game;
     // Both send it, a little apart, in case one of them has gone.
     if (!host) await new Promise(done => setTimeout(done, 1500));
-    const told = await submitResult(result, host ? [seat.mine.sig, them.sig] : [them.sig, seat.mine.sig]);
+    const told = await submitResult(result, host ? [mine.sig, them.sig] : [them.sig, mine.sig]);
     if (game !== seat.mine.game) return;
     league = told;
     changed();
@@ -376,7 +401,7 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
         // Whoever joined first has the seat; the key it signs with stays his.
         if (seat.theirs && seat.theirs.pub !== note.pub) return;
         const is = against(seat.theirs, note);
-        if (note.left && seat.theirs) seat.theirs.left = true;
+        if (note.left && seat.theirs && is !== 'news') seat.theirs.left = true;
         else if (is === 'cheat') return stop('cheat');
         else if (is === 'old') return;
         else seat.theirs = note;
@@ -428,7 +453,7 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
       return league;
     },
     get again() {
-      return { mine: seat.mine.ready > seat.mine.game, theirs: (theirs()?.ready ?? 0) > seat.mine.game };
+      return { mine: wants || seat.mine.ready > seat.mine.game, theirs: (theirs()?.ready ?? 0) > seat.mine.game };
     },
     get pending() {
       return shootout ? shootout.phase === 'strike' : (live?.silence() ?? 0) > 1.5;
@@ -449,7 +474,7 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
         const choice = chooseKick(shootout, dt, input);
         if (choice) void choose(salted(choice));
         if (before === 'result') {
-          kicks.push(...tickShootout(shootout, dt));
+          kicks.push(...tickShootout(shootout, dt, input));
           if ((shootout.phase as string) === 'aim') {
             shootout.timer = DUEL_WINDOW;
             // A reload finds the kicks already chosen and goes through them.
@@ -469,8 +494,7 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
     rematch() {
       if (stage !== 'over') return;
       if (seat.theirs?.left) return stop('left');
-      seat.mine.ready = seat.mine.game + 1;
-      say();
+      wants = true;
       follow();
       changed();
     },

@@ -2224,7 +2224,7 @@ const QUEUE_TIME = 0.35;
  * what he will do with it rather than what he does without it. Pressing shoot a
  * moment before a pass arrived used to be a slide tackle on nobody.
  */
-function comingTo(m: MatchState, side: Side, p: PlayerState, heading: boolean): boolean {
+export function comingTo(m: MatchState, side: Side, p: PlayerState, heading: boolean): boolean {
   if (m.owner) return false;
   const at = airMeetPoint(m.ball);
   // A short throw is high too, but it is for one man, who takes it down.

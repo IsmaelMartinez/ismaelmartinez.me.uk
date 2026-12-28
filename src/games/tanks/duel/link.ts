@@ -9,6 +9,8 @@ import { newRecord, nextGame, readNote, receive, takeMove, type Move, type Recor
 import type { ArenaType } from '../terrain';
 
 const SAVED = 'tanks-duel';
+/** The room the saved seat belongs to: the last one turned to. One given up may still be opening, and must not touch it. */
+let held = '';
 
 export interface Invite {
   key: string;
@@ -46,6 +48,7 @@ export const invite = (arena: ArenaType): Invite => ({ key: newKey(), arena });
 export const newSeat = (from: Invite, side: Side): Seat => ({ ...from, side, begun: false, stamp: 0, record: newRecord() });
 
 export function saveSeat(seat: Seat): void {
+  held = seat.key;
   try {
     sessionStorage.setItem(SAVED, JSON.stringify(seat));
   } catch {
@@ -64,12 +67,13 @@ export function savedSeat(key: string): Seat | null {
 }
 
 export async function openDuel(seat: Seat, changed: () => void): Promise<Duel> {
+  held = seat.key;
   const room = await openRoom(seat.key);
   const { record } = seat;
   const seed = new DataView((await room.secret('seed')).buffer).getUint32(0);
   let left = false;
   const keep = () => {
-    if (!left) saveSeat(seat);
+    if (!left && held === seat.key) saveSeat(seat);
   };
   const relays = await startRelays(room, seat.side, {
     changed,
@@ -112,7 +116,7 @@ export async function openDuel(seat: Seat, changed: () => void): Promise<Duel> {
       record.mine.left = left = true;
       relays.send(record.mine);
       try {
-        sessionStorage.removeItem(SAVED);
+        if (held === seat.key) sessionStorage.removeItem(SAVED);
       } catch {
         // Nothing was kept, then.
       }

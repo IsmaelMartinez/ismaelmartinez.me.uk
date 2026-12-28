@@ -8,7 +8,7 @@ import { createDuelPanel, type DuelPanel } from '../../src/games/tanks/duel/pane
 import { fragment } from '../../src/games/tanks/duel/invite';
 import { newKey, openRoom } from '../../src/games/tanks/duel/room';
 import { RELAYS, startRelays } from '../../src/games/tanks/duel/relays';
-import type { Duel } from '../../src/games/tanks/duel/link';
+import { invite, newSeat, openDuel, saveSeat, type Duel } from '../../src/games/tanks/duel/link';
 
 let drawn: Promise<void> = Promise.resolve();
 vi.mock('../../src/games/tanks/duel/invite', async original => ({
@@ -123,6 +123,22 @@ describe('the card of a match on two devices', () => {
     await new Promise(done => setTimeout(done, 100));
     expect(el('duel-title').textContent).toBe('inviteTitle');
     expect(JSON.parse(sessionStorage.getItem('tanks-duel')!).side).toBe('host');
+  });
+
+  it('keeps the newer invite when one given up finishes opening after it', async () => {
+    const kept = () => JSON.parse(sessionStorage.getItem('tanks-duel') ?? 'null')?.key;
+    const [old, fresh] = [newSeat(invite('mesa'), 'host'), newSeat(invite('hills'), 'host')];
+    saveSeat(old);
+    const opening = openDuel(old, () => {});
+    saveSeat(fresh);
+    const late = await opening;
+    expect(kept()).toBe(fresh.key);
+    late.leave();
+    await new Promise(done => setTimeout(done, 100));
+    expect(kept()).toBe(fresh.key);
+    const duel = await openDuel(fresh, () => {});
+    duel.leave();
+    expect(kept()).toBeUndefined();
   });
 
   it('lets the last shot of a friend who left land before it ends the match', async () => {

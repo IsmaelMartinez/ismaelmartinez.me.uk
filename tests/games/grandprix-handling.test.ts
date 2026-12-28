@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BASE, newBody, newFooting, profileTime, scaleSpec, slipFor, stepBody, tyreCurve, WET_GRIP, type Body, type DriveInput, type Footing, type Four } from '../../src/games/grandprix/car';
+import { BASE, lateralGrip, newBody, newFooting, profileTime, scaleSpec, slipFor, stepBody, tyreCurve, WET_GRIP, type Body, type DriveInput, type Footing, type Four } from '../../src/games/grandprix/car';
 import { BELT, buildTrack, locate, sampleAt, surfaceAt } from '../../src/games/grandprix/track';
 import { createSession, putOnTrack, tickSession, type Session } from '../../src/games/grandprix/race';
 import { PLAYER } from '../../src/games/grandprix/teams';
 import { loadSettings } from '../../src/games/grandprix/records';
-import { lineDriver } from './grandprix-policies';
+import { keyboardDriver, lineDriver } from './grandprix-policies';
 
 const DT = 1 / 120;
 const all = (v: number): Four => [v, v, v, v];
@@ -27,6 +27,8 @@ function drive(from: { v: number; wet?: boolean; ground?: Partial<Footing> }, ha
 }
 const SOAP: Partial<Footing> = { grip: all(0.3), mud: all(1.2), rough: 1 };
 const LAWN: Partial<Footing> = { grip: all(0.47), mud: all(3.4), rough: 1 };
+/** x, z, heading and sideways speed after the slalom below in the rain, from 25, 50 and 75 m/s. */
+const WET_GOLD = [[64.28940, -1.71800, 0.06582, -0.06160], [113.13036, -2.53018, 0.03798, 0.21606], [150.11650, 0.59277, 0.08916, 0.07697]];
 const floored = (): Partial<DriveInput> => ({ steer: 1, throttle: 1 });
 
 describe('a tyre', () => {
@@ -42,12 +44,13 @@ describe('a tyre', () => {
 });
 
 describe('the car on its tyres', () => {
-  it('steps out under power, further in the wet, and comes back when the driver lets go', () => {
-    const dry = drive({ v: 30 }, floored, 1.5);
-    const wet = drive({ v: 30, wet: true }, floored, 1.5);
-    expect(dry.worst).toBeGreaterThan(6);
-    expect(dry.worst).toBeLessThan(18);
-    expect(wet.worst).toBeGreaterThan(dry.worst + 0.5);
+  it('steps out under power in the wet, hardly at all in the dry, and comes back when the driver lets go', () => {
+    for (const v of [25, 40, 60]) {
+      const wet = drive({ v, wet: true }, floored, 1.5).worst;
+      expect(wet).toBeGreaterThan(6);
+      expect(wet).toBeLessThan(18);
+      expect(drive({ v }, floored, 1.5).worst).toBeLessThan(wet / 3);
+    }
     for (const rain of [false, true]) {
       const { b } = drive({ v: 30, wet: rain }, t => (t < 1.5 ? floored() : {}), 3);
       expect(angle(b)).toBeLessThan(2);
@@ -106,6 +109,71 @@ describe('the car on its tyres', () => {
       expect(Math.hypot(b.vx, b.vy)).toBeLessThan(100);
       expect(Math.abs(b.r)).toBeLessThan(6);
     }
+  });
+});
+
+/**
+ * What a key does, press and release. It is all or nothing, so the car is asked for everything it has at every bend, and has to
+ * go where it was pointed and stay there. It used to swing half as far again round, dry or wet, and whip back when let go.
+ */
+describe('a key held and let go', () => {
+  /** Pressed for 1.2 s at a held speed, then let go: seconds to nine tenths of the turning it settles at, how far beyond that it swings, how far back it whips, and the share of the grip it uses. */
+  const press = (v: number, throttle: number, wet = false): { quick: number; beyond: number; whip: number; used: number } => {
+    const b = newBody();
+    b.vx = v;
+    b.gear = Math.min(6, Math.ceil(v / 14));
+    const f = Object.assign(newFooting(), { wet: wet ? 1 : 0 });
+    const spec = scaleSpec(BASE, 1, wet ? WET_GRIP : 1);
+    const turning: number[] = [];
+    let used = 0;
+    for (let k = 0; k < 264; k++) {
+      stepBody(b, spec, { steer: k < 144 ? 1 : 0, throttle, brake: 0, boost: false }, f, false, DT);
+      b.vx = v;
+      turning.push(b.r);
+      if (k === 143) used = b.ay / lateralGrip(spec, v);
+    }
+    const settled = turning.slice(110, 144).reduce((sum, r) => sum + r, 0) / 34;
+    return { quick: turning.findIndex(r => r > 0.9 * settled) * DT, beyond: Math.max(...turning) / settled - 1, whip: -Math.min(0, ...turning.slice(144)), used };
+  };
+
+  it.each([[30, 0], [30, 1], [45, 0], [45, 1], [60, 0], [60, 1], [75, 0], [75, 1]])('turns the car as far as it means to in the dry, at %s m/s with the throttle at %s', (v, throttle) => {
+    const { quick, beyond, whip, used } = press(v, throttle);
+    expect(beyond).toBeLessThan(0.25);
+    expect(whip).toBeLessThan(0.27);
+    // Firm is not slow, nor short of grip.
+    expect(quick).toBeLessThan(0.25);
+    expect(used).toBeGreaterThan(0.93);
+  });
+
+  it('is another matter in the rain', () => {
+    for (const v of [30, 45, 60]) expect(press(v, 1, true).beyond).toBeGreaterThan(0.8);
+  });
+
+  const abuse: [string, (t: number) => Partial<DriveInput>][] = [
+    ['thrown from side to side', t => ({ steer: Math.floor(t / 0.5) % 2 ? 1 : -1, throttle: 1 })],
+    ['turned, then off the throttle', t => ({ steer: 1, throttle: t < 0.7 ? 1 : 0 })],
+    ['thrown about with stabs at the brake', t => ({ steer: Math.floor(t / 0.6) % 2 ? 1 : -1, throttle: t % 1.4 < 1 ? 1 : 0, brake: t % 1.4 < 1 ? 0 : 1 })]
+  ];
+  it.each(abuse)('cannot unsettle it on a dry road: %s', (_, hands) => {
+    for (const v of [25, 40, 60, 80]) expect(drive({ v }, hands, 2.4).worst).toBeLessThan(4);
+  });
+
+  it('can still be lost in the dry, with the rear wheels on the grass', () => {
+    const { worst } = drive({ v: 40, ground: { grip: [1, 1, 0.47, 0.47], mud: [0, 0, 3.4, 3.4], rough: 0.5 } }, floored, 2);
+    expect(worst).toBeGreaterThan(45);
+  });
+
+  it('slides on dry grass, but not half round', () => {
+    const { worst } = drive({ v: 60, ground: LAWN }, floored, 3);
+    expect(worst).toBeGreaterThan(25);
+    expect(worst).toBeLessThan(43);
+  });
+
+  it('is left as it was in the rain', () => {
+    // Where the car of before the dry road was firmed up went, to the millimetre.
+    const slalom = (t: number): Partial<DriveInput> => ({ steer: t < 0.4 ? -1 : t < 1.2 ? 1 : 0, throttle: t < 1.5 ? 1 : 0, brake: t < 1.5 ? 0 : 1 });
+    const at = [25, 50, 75].map(v => drive({ v, wet: true }, slalom, 2).b).map(b => [b.x, b.z, b.a, b.vy]);
+    WET_GOLD.forEach((q, k) => q.forEach((want, j) => expect(at[k][j]).toBeCloseTo(want, 3)));
   });
 });
 
@@ -252,5 +320,26 @@ describe('in ordinary hands', () => {
     const laps = [15, 16, 17, 18, 19, 20].map(late => clumsy('imola', true, late));
     expect(laps.reduce((sum, q) => sum + q.spins, 0)).toBeLessThan(5);
     expect(laps.reduce((sum, q) => sum + q.lap, 0) / 6).toBeLessThan(1.45);
+  });
+
+  // Finger-length presses, and never off the throttle for a slide: whoever drives like this used to spend more than a third of the lap on the grass.
+  it.each(['monza', 'imola', 'hungaroring', 'suzuka'] as const)('is kept on the road at %s in the dry by somebody at a keyboard', id => {
+    const t = buildTrack(id);
+    let [off, ticks, slid] = [0, 0, 0];
+    for (const [seed, lag] of [[37, 0.18], [74, 0.2], [111, 0.22]]) {
+      const s = createSession(t, { mode: 'quali', laps: 1, entries: [{ driver: PLAYER, team: 'tyrone', player: true }], difficulty: 'rookie', seed: 1 });
+      const c = s.cars[0];
+      const hands = keyboardDriver({ lag, tap: 0.11, pace: 0.92, hold: 0.4, seed });
+      for (let k = 0; k < 30000 && s.phase !== 'done'; k++) {
+        tickSession(s, hands(s), DT);
+        ticks++;
+        if (c.surface === 'grass' || c.surface === 'gravel') off++;
+        else if (angle(c) > 8 && c.vx > 12) slid++;
+      }
+      expect(s.phase).toBe('done');
+      expect(c.bestLap / profileTime(t, c.profile)).toBeLessThan(1.25);
+    }
+    expect(off / ticks).toBeLessThan(0.05);
+    expect(slid / ticks).toBeLessThan(0.02);
   });
 });

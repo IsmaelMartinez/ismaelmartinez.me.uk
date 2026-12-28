@@ -7,7 +7,7 @@ import { DS, gapTo, wrap } from '../../src/games/grandprix/track';
 import { lateralGrip, speedProfile, type DriveInput } from '../../src/games/grandprix/car';
 import { approach, LAUNCH, nextLap, revsOf, type Session } from '../../src/games/grandprix/race';
 import { fromLine, laneOf, lanePace, lanePath, pitSide } from '../../src/games/grandprix/pits';
-import { clamp } from '../../src/games/engine/math';
+import { clamp, seededRng } from '../../src/games/engine/math';
 
 /**
  * Follows the racing line by pure pursuit and the speed profile with a margin.
@@ -106,5 +106,67 @@ export function lineDriver(pace = 0.93, digital = false): (s: Session) => DriveI
     return {
       steer, throttle: brake > 0.62 || over || !caught ? 0 : 1, brake: brake > 0.62 ? (digital ? 1 : clamp(brake * 1.05, 0, 1)) : 0, boost: c.boost > 0.5 && Math.abs(c.steer) < 0.2
     };
+  };
+}
+
+/** Somebody at a keyboard. */
+export interface Hands {
+  /** Seconds behind what they see. */
+  lag: number;
+  /** The shortest press they make, and the shortest pause between two. */
+  tap: number;
+  /** How much of the car's pace they dare to use. */
+  pace: number;
+  /** The share of a full turn from which they hold the key down rather than tap it. */
+  hold: number;
+  seed: number;
+}
+
+/**
+ * Drives as a person does with arrow keys, which `lineDriver` with its thirty changes of mind a second does not: late, in
+ * presses of a finger's length, pointing the nose at where they want to go and guessing where the car has got to meanwhile.
+ * They never lift for a slide. A car that swings past where it was pointed has them chasing it from verge to verge.
+ */
+export function keyboardDriver({ lag, tap, pace, hold, seed }: Hands): (s: Session) => DriveInput {
+  const STEP = 1 / 120;
+  const rng = seededRng(seed * 7919 + 13);
+  const seen: { x: number; z: number; a: number; course: number; v: number; r: number; i: number }[] = [];
+  let [key, since, gas, brake, footed, aim, glance] = [0, 9, 1, 0, 9, 0, 0];
+  return s => {
+    const t = s.track;
+    const c = s.cars[s.player];
+    seen.push({ x: c.x, z: c.z, a: c.a, course: c.a + Math.atan2(c.vy, Math.max(3, c.vx)), v: c.vx, r: c.r, i: c.place.i });
+    if (seen.length > lag / STEP + 1) seen.shift();
+    const o = seen[0];
+    since += STEP;
+    footed += STEP;
+    if ((glance -= STEP) <= 0) [glance, aim] = [0.35, (rng() - 0.5) * 1.2];
+    const course = o.course + (o.r * lag) / 2;
+    const nose = o.a + o.r * lag * 0.8;
+    const at = wrap(o.i + Math.round((o.v * lag) / DS) + Math.round(clamp(o.v * 0.62, 9, 60) / DS), t.n);
+    const d = clamp(t.line[at] + aim, -t.half + 1.2, t.half - 1.2);
+    const dx = t.x[at] - t.tz[at] * d - o.x - Math.cos(course) * o.v * lag;
+    const dz = t.z[at] + t.tx[at] * d - o.z - Math.sin(course) * o.v * lag;
+    const want = (2 * Math.sin(Math.atan2(dz, dx) - nose)) / Math.hypot(dx, dz) / Math.min(1 / 7.5, lateralGrip(c.spec, o.v) / Math.max(1, o.v * o.v));
+    if (since >= tap) {
+      const way = Math.sign(want);
+      let next = 0;
+      if (Math.abs(want) > hold) next = way;
+      // A little is a tap, and the less of it the longer until the next one.
+      else if (Math.abs(want) >= 0.14) next = key ? (way !== key || since >= tap * 1.2 ? 0 : key) : since >= (tap * 0.6) / Math.abs(want) ? way : 0;
+      if (next !== key) [key, since] = [next, 0];
+    }
+    if (footed >= 0.1) {
+      const dare = (i: number): number => c.profile[i] * (1 - (1 - pace) * clamp((84 - c.profile[i]) / 14, 0, 1));
+      let need = 0;
+      for (let q = 2; q < 90; q += 2) {
+        const v = dare(wrap(c.place.i + q, t.n));
+        if (c.vx > v) need = Math.max(need, (c.vx * c.vx - v * v) / (2 * q * DS) / (lateralGrip(c.spec, c.vx) * 0.92));
+      }
+      const foot = need > (brake ? 0.35 : 0.68) ? 1 : 0;
+      const go = foot || c.vx > dare(c.place.i) * 1.03 ? 0 : 1;
+      if (foot !== brake || go !== gas) [brake, gas, footed] = [foot, go, 0];
+    }
+    return { steer: key, throttle: gas, brake, boost: false };
   };
 }

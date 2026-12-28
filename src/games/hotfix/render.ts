@@ -1171,7 +1171,23 @@ export interface Hud {
   bash: string;
 }
 
-export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, signal: number, clock: number): void {
+/** How much larger the picture's words are drawn for a canvas shown `width` CSS pixels wide: a phone halves the picture. */
+export const textScale = (width: number): number => (width > 0 ? Math.min(1.6, Math.max(1, 560 / width)) : 1);
+
+/** Draws a plate `scale` times its size with the point (x, y) staying where it is. */
+function sized(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, draw: () => void): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.translate(-x, -y);
+  draw();
+  ctx.restore();
+}
+
+/** `scale` is `textScale`'s; past 1 the job's plate leaves the middle, where it would run into the map, for a row under the health. */
+export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, signal: number, clock: number, scale = 1): void {
+  const row = 14 + 22 * scale;
+  const bannerY = scale > 1 ? row + 27 * scale + 20 : 78;
   const job = run.job;
   if (job) {
     // The job's clock: a bar that drains, red for the last ten seconds.
@@ -1181,61 +1197,71 @@ export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, 
     const text = `${hud.job}  ${Math.ceil(Math.max(0, job.timeLeft))}s`;
     ctx.font = "800 12px system-ui, -apple-system, 'Segoe UI', sans-serif";
     const w = Math.ceil((ctx.measureText(`${hud.job}  000s`).width + 26) / 2) * 2;
-    ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
-    roundRect(ctx, VIEW_W / 2 - w / 2, 8, w, 27, 7);
-    ctx.fill();
-    ctx.fillStyle = urgent ? (Math.floor(clock * 5) % 2 ? '#f87171' : '#b91c1c') : '#facc15';
-    roundRect(ctx, VIEW_W / 2 - w / 2 + 8, 27, Math.max(4, (w - 16) * frac), 3.5, 1.75);
-    ctx.fill();
-    label(ctx, text, VIEW_W / 2, 18, 12, '#fff7ed');
+    const [x, y] = scale > 1 ? [8, row] : [VIEW_W / 2 - w / 2, 8];
+    sized(ctx, x, y, scale, () => {
+      ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
+      roundRect(ctx, x, y, w, 27, 7);
+      ctx.fill();
+      ctx.fillStyle = urgent ? (Math.floor(clock * 5) % 2 ? '#f87171' : '#b91c1c') : '#facc15';
+      roundRect(ctx, x + 8, y + 19, Math.max(4, (w - 16) * frac), 3.5, 1.75);
+      ctx.fill();
+      label(ctx, text, x + w / 2, y + 10, 12, '#fff7ed');
+    });
   }
   if (signal > 0) {
     // The signal meter: what the pings say, for anyone playing with the sound off.
-    const bars = 12;
-    const lit = Math.round(signal * bars);
-    ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
-    roundRect(ctx, VIEW_W / 2 - 96, VIEW_H - 46, 192, 36, 8);
-    ctx.fill();
-    for (let k = 0; k < bars; k++) {
-      ctx.fillStyle = k < lit ? (k > 8 ? '#4ade80' : k > 4 ? '#facc15' : '#38bdf8') : 'rgba(148, 163, 184, 0.3)';
-      ctx.fillRect(VIEW_W / 2 - 84 + k * 14, VIEW_H - 18 - (6 + k * 1.4), 10, 6 + k * 1.4);
-    }
-    label(ctx, hud.signal, VIEW_W / 2, VIEW_H - 38, 9, '#e0f2fe');
+    sized(ctx, VIEW_W / 2, VIEW_H - 10, scale, () => {
+      const bars = 12;
+      const lit = Math.round(signal * bars);
+      ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
+      roundRect(ctx, VIEW_W / 2 - 96, VIEW_H - 46, 192, 36, 8);
+      ctx.fill();
+      for (let k = 0; k < bars; k++) {
+        ctx.fillStyle = k < lit ? (k > 8 ? '#4ade80' : k > 4 ? '#facc15' : '#38bdf8') : 'rgba(148, 163, 184, 0.3)';
+        ctx.fillRect(VIEW_W / 2 - 84 + k * 14, VIEW_H - 18 - (6 + k * 1.4), 10, 6 + k * 1.4);
+      }
+      label(ctx, hud.signal, VIEW_W / 2, VIEW_H - 38, 9, '#e0f2fe');
+    });
   }
   // Health, and the gun in hand with what is left in it: top left, clear of the toasts along the bottom.
   const hp = Math.max(0, run.player.hp) / PLAYER_HP;
   const gun = run.player.weapon;
-  ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
-  roundRect(ctx, 8, 8, gun ? 144 : 84, 22, 6);
-  ctx.fill();
-  ctx.fillStyle = hp > 0.5 ? '#4ade80' : hp > 0.25 ? '#facc15' : '#f87171';
-  ctx.fillRect(30, 16, 54 * hp, 6);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(29.5, 15.5, 55, 7);
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff';
-  ctx.fillText('❤', 13, 20);
-  if (gun) {
-    // On a plate of the crate's own colour, or a dark gun would be lost on the dark panel.
-    ctx.fillStyle = PICKUP_COLOR[gun];
-    roundRect(ctx, 94, 11, 24, 16, 3);
+  sized(ctx, 8, 8, scale, () => {
+    ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
+    roundRect(ctx, 8, 8, gun ? 144 : 84, 22, 6);
     ctx.fill();
-    drawIcon(ctx, gun, 106, 19);
+    ctx.fillStyle = hp > 0.5 ? '#4ade80' : hp > 0.25 ? '#facc15' : '#f87171';
+    ctx.fillRect(30, 16, 54 * hp, 6);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(29.5, 15.5, 55, 7);
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
     ctx.fillStyle = '#fff';
-    ctx.fillText(`${run.player.ammo[gun] ?? 0}`, 124, 20);
-  }
+    ctx.fillText('❤', 13, 20);
+    if (gun) {
+      // On a plate of the crate's own colour, or a dark gun would be lost on the dark panel.
+      ctx.fillStyle = PICKUP_COLOR[gun];
+      roundRect(ctx, 94, 11, 24, 16, 3);
+      ctx.fill();
+      drawIcon(ctx, gun, 106, 19);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(`${run.player.ammo[gun] ?? 0}`, 124, 20);
+    }
+  });
   ctx.textBaseline = 'alphabetic';
   if (run.bash) {
     const text = `${hud.bash} ${run.bash.left} · ${Math.ceil(run.bash.timeLeft)}s`;
     ctx.font = "800 10px system-ui, -apple-system, 'Segoe UI', sans-serif";
     const w = Math.ceil((ctx.measureText(`${hud.bash} 00 · 00s`).width + 18) / 2) * 2;
-    ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
-    roundRect(ctx, VIEW_W - 8 - w, 90, w, 20, 6);
-    ctx.fill();
-    label(ctx, text, VIEW_W - 8 - w / 2, 100, 10, '#fdba74');
+    const y = scale > 1 ? bannerY + 18 : 90;
+    sized(ctx, VIEW_W - 8, y, scale, () => {
+      ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
+      roundRect(ctx, VIEW_W - 8 - w, y, w, 20, 6);
+      ctx.fill();
+      label(ctx, text, VIEW_W - 8 - w / 2, y + 10, 10, '#fdba74');
+    });
   }
   if (run.bust > 0.05) {
     const frac = Math.min(1, run.bust / BUST_FILL);
@@ -1244,7 +1270,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, 
     ctx.fillStyle = Math.floor(clock * 8) % 2 ? '#ef4444' : '#3b82f6';
     ctx.fillRect(VIEW_W / 2 - 40, VIEW_H / 2 - 64, 80 * frac, 4);
   }
-  if (hud.bannerLeft > 0) label(ctx, hud.banner, VIEW_W / 2, 78, 26, hud.bannerColor, Math.min(1, hud.bannerLeft * 2.5));
+  if (hud.bannerLeft > 0) label(ctx, hud.banner, VIEW_W / 2, bannerY, 26, hud.bannerColor, Math.min(1, hud.bannerLeft * 2.5));
   if (hud.paused) {
     ctx.fillStyle = 'rgba(8, 10, 20, 0.6)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -1252,17 +1278,25 @@ export function drawHud(ctx: CanvasRenderingContext2D, run: RunState, hud: Hud, 
   }
 }
 
-/** What a key does here, on a small plate over the thing it does it to. */
-export function drawPrompt(ctx: CanvasRenderingContext2D, text: string, x: number, y: number): void {
+/**
+ * What a key does here, on a small plate over the thing it does it to, grown
+ * upwards by `scale` and kept inside the part of the town on show.
+ */
+export function drawPrompt(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, scale: number, view: View): void {
   ctx.font = "700 9px system-ui, -apple-system, 'Segoe UI', sans-serif";
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const w = ctx.measureText(text).width + 10;
-  ctx.fillStyle = 'rgba(8, 10, 20, 0.8)';
-  roundRect(ctx, x - w / 2, y - 7, w, 14, 4);
-  ctx.fill();
-  ctx.fillStyle = '#fde68a';
-  ctx.fillText(text, x, y + 0.5);
+  const half = (w / 2) * scale + 4;
+  const px = Math.min(view.x1 - half, Math.max(view.x0 + half, x));
+  const foot = Math.max(view.y0 + 14 * scale + 4, y + 7);
+  sized(ctx, px, foot, scale, () => {
+    ctx.fillStyle = 'rgba(8, 10, 20, 0.8)';
+    roundRect(ctx, px - w / 2, foot - 14, w, 14, 4);
+    ctx.fill();
+    ctx.fillStyle = '#fde68a';
+    ctx.fillText(text, px, foot - 6.5);
+  });
   ctx.textBaseline = 'alphabetic';
 }
 
@@ -1355,16 +1389,18 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, run: RunState, here: 
   dot(here, 2.3, '#00b89f');
 }
 
-/** The touch stick, drawn where the thumb went down. */
+/** The touch stick, drawn where the thumb went down, or as near to it as the picture reaches: in full screen that can be beside it. */
 export function drawStick(ctx: CanvasRenderingContext2D, origin: Point | null, at: Point | null): void {
   if (!origin || !at) return;
+  const dx = Math.min(VIEW_W - 36, Math.max(36, origin.x)) - origin.x;
+  const dy = Math.min(VIEW_H - 36, Math.max(36, origin.y)) - origin.y;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(origin.x, origin.y, 34, 0, Math.PI * 2);
+  ctx.arc(origin.x + dx, origin.y + dy, 34, 0, Math.PI * 2);
   ctx.stroke();
   ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
   ctx.beginPath();
-  ctx.arc(at.x, at.y, 14, 0, Math.PI * 2);
+  ctx.arc(at.x + dx, at.y + dy, 14, 0, Math.PI * 2);
   ctx.fill();
 }

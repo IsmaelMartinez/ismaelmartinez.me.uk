@@ -51,6 +51,13 @@ import {
 import { drawApple, drawBonus, drawSnake } from './creature';
 
 const DEATH_DELAY = 0.9; // seconds between dying and the game-over overlay
+/** Seconds the snake waits before its first step, to find it and to choose a way; turns count already. */
+const START_HOLD = 0.8;
+/** The same after a pause, only long enough for the eye to get back. */
+const RESUME_HOLD = 0.4;
+/** How far a finger goes, in pixels, for a turn while it is still down, and for a flick when it lifts. */
+const DRAG = 16;
+const FLICK = 12;
 /** Seconds for a new part of the garden to spread out from the apple that brought it. */
 const REVEAL = 0.6;
 /** How fast a swallowed apple travels down the body, in cells a second. */
@@ -147,8 +154,13 @@ export function initSnakeGame(): void {
   const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
   let phase: Phase = 'idle';
-  const pause = createPause(canvas, () => phase === 'play', on => audio.setPaused(on));
+  const pause = createPause(canvas, () => phase === 'play', on => {
+    audio.setPaused(on);
+    if (!on) hold = Math.max(hold, RESUME_HOLD);
+  });
   let moveTimer = 0;
+  /** Seconds left before the snake sets off. */
+  let hold = 0;
   let deathTimer = 0;
   let clock = 0;
   let shake = 0;
@@ -256,6 +268,7 @@ export function initSnakeGame(): void {
     phase = 'play';
     pause.set(false);
     moveTimer = 0;
+    hold = START_HOLD;
     fx.clear();
     scoreEl.textContent = '0';
     syncArena();
@@ -321,6 +334,12 @@ export function initSnakeGame(): void {
     else addFloater(x, y + (y < BOARD / 2 ? 34 : -22), text, color, opts);
   }
 
+  /** The score on show and in the bank as it grows, so a closed tab keeps the record. */
+  function scored() {
+    scoreEl.textContent = state.score.toString();
+    highScoreEl.textContent = board.bank(state.score).best.toString();
+  }
+
   function advance() {
     prevSnake = state.snake.map(s => ({ ...s }));
     const foodBefore = state.food;
@@ -345,19 +364,20 @@ export function initSnakeGame(): void {
       // A rung only arrives on an apple, so the eat effect below already marks
       // it for a player with the music off; the stinger is the music's answer.
       solo('walls', () => audio.setLayer(BUZZER, true, 0));
-      addFloater(BOARD / 2, BOARD / 2, arenaAdvanceText, '#ffe08a', { life: 1.2, rise: 14 });
+      // Along the edge the snake is further from, clear of the walls it is about.
+      addFloater(BOARD / 2, (head.y < COLS / 2 ? 19.2 : 1.2) * CELL, arenaAdvanceText, '#ffe08a', { life: 1.2, rise: 14 });
       burst(BOARD / 2, BOARD / 2, ['#ffb0dc', '#ffffff', '#c79bff'], 22);
     }
     if (event === 'died') {
       die();
     } else if (event === 'ate') {
-      scoreEl.textContent = state.score.toString();
+      scored();
       audio.playSfx('score');
       if (!still) bulges.push(0);
       burst(px(foodBefore.x), px(foodBefore.y), ['#ff5a4f', '#fff1d6', '#8ee06a'], 10);
       announce(foodBefore, `+${FOOD_POINTS}`, '#ffffff');
     } else if (event === 'ate-bonus') {
-      scoreEl.textContent = state.score.toString();
+      scored();
       audio.playSfx('score');
       if (!still) bulges.push(0);
       burst(px(head.x), px(head.y), ['#ffdf8a', '#ffffff', '#ffa62b'], 18);
@@ -374,7 +394,9 @@ export function initSnakeGame(): void {
     fx.update(dt);
     if (soloEnds && (soloLeft -= dt) <= 0) settleSolo();
 
-    if (phase === 'play' && !pause.on) {
+    if (phase === 'play' && !pause.on && hold > 0) {
+      hold -= dt;
+    } else if (phase === 'play' && !pause.on) {
       moveTimer += dt;
       bulges = bulges.map(d => d + dt * SWALLOW_SPEED).filter(d => d < state.snake.length);
       const interval = stepInterval(state.foodsEaten);
@@ -422,6 +444,31 @@ export function initSnakeGame(): void {
       still,
       dead: phase === 'dying' || phase === 'over' ? (phase === 'over' ? DEATH_DELAY : deathTimer) : null
     });
+  }
+
+  /** While the snake waits, arrowheads run out from its nose the way it will go. */
+  function drawReady() {
+    const { x, y } = state.snake[0];
+    const dir = state.inputQueue[0] ?? state.direction;
+    ctx.save();
+    ctx.translate(px(x), px(y));
+    ctx.rotate(Math.atan2(dir.y, dir.x));
+    ctx.lineCap = ctx.lineJoin = 'round';
+    const lit = still ? -1 : Math.floor(clock * 9) % 3;
+    for (let k = 0; k < 3; k++) {
+      const at = CELL * (1.15 + k * 0.6);
+      ctx.beginPath();
+      ctx.moveTo(at - 4, -6);
+      ctx.lineTo(at + 2, 0);
+      ctx.lineTo(at - 4, 6);
+      ctx.strokeStyle = '#1d2a3a';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.strokeStyle = lit < 0 || lit === k ? '#ffffff' : '#ffd166';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   /** Before a run the snake has the garden to itself, and laps the start card. */
@@ -517,6 +564,7 @@ export function initSnakeGame(): void {
     const interval = stepInterval(state.foodsEaten);
     if (phase === 'idle') drawLap();
     else drawPlayer(phase === 'play' ? Math.min(1, moveTimer / interval) : 1);
+    if (phase === 'play' && hold > 0) drawReady();
 
     const airTime = still ? 0 : clock;
     drawOverhead(ctx, state.arena, airTime);
@@ -560,16 +608,40 @@ export function initSnakeGame(): void {
   listenUntilSwap(document, 'keydown', onKeydown);
 
   document.querySelectorAll<HTMLElement>('.control-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
+    const turn = () => {
       if (phase !== 'play' || pause.on) return;
       const dir = btn.dataset.dir && DIRECTIONS[btn.dataset.dir];
       if (dir) queueDirection(state, dir);
+    };
+    // As the thumb lands: a click waits for it to lift, a cell or two later.
+    btn.addEventListener('pointerdown', turn);
+    // A keyboard's press has only the click, with no count to it.
+    btn.addEventListener('click', e => {
+      if (e.detail === 0) turn();
     });
   });
 
-  // Swipe controls; scrolling is suppressed on the board but not the overlays
+  // Swipe controls; scrolling is suppressed on the board but not the overlays.
+  // The turn comes as soon as the finger has gone far enough one way, and is
+  // measured afresh from there, so one drag can turn as often as it likes.
   let touchStartX = 0;
   let touchStartY = 0;
+  let turned = false;
+  /** The finger that steers: the last to come down on the board, whatever else is held. */
+  let finger = -1;
+  const steering = (e: TouchEvent) => Array.from(e.changedTouches).find(t => t.identifier === finger);
+  function swipe(at: Touch, far: number, lean: number): boolean {
+    if (phase !== 'play' || pause.on) return false;
+    const dx = at.clientX - touchStartX;
+    const dy = at.clientY - touchStartY;
+    const across = Math.abs(dx) > Math.abs(dy);
+    const long = Math.max(Math.abs(dx), Math.abs(dy));
+    if (long < far || long < lean * Math.min(Math.abs(dx), Math.abs(dy))) return false;
+    queueDirection(state, DIRECTIONS[across ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up']);
+    touchStartX = at.clientX;
+    touchStartY = at.clientY;
+    return true;
+  }
   const gameArea = document.querySelector('.game-area');
   if (gameArea) {
     const onOverlay = (e: TouchEvent) =>
@@ -581,15 +653,23 @@ export function initSnakeGame(): void {
         const e = ev as TouchEvent;
         if (onOverlay(e)) return;
         e.preventDefault();
-        touchStartX = e.touches[0].clientX;
-        touchStartY = e.touches[0].clientY;
+        const [down] = e.changedTouches;
+        finger = down.identifier;
+        touchStartX = down.clientX;
+        touchStartY = down.clientY;
+        turned = false;
       },
       { passive: false }
     );
     gameArea.addEventListener(
       'touchmove',
       ev => {
-        if (!onOverlay(ev as TouchEvent)) ev.preventDefault();
+        const e = ev as TouchEvent;
+        if (onOverlay(e)) return;
+        e.preventDefault();
+        // Clearly one way or the other, or a slanting drag would zigzag.
+        const at = steering(e);
+        if (at && swipe(at, DRAG, 1.3)) turned = true;
       },
       { passive: false }
     );
@@ -597,18 +677,9 @@ export function initSnakeGame(): void {
       const e = ev as TouchEvent;
       if (onOverlay(e) || phase !== 'play' || pause.on) return;
       e.preventDefault();
-      const dx = e.changedTouches[0].clientX - touchStartX;
-      const dy = e.changedTouches[0].clientY - touchStartY;
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
-      const dir =
-        Math.abs(dx) > Math.abs(dy)
-          ? dx > 0
-            ? DIRECTIONS.right
-            : DIRECTIONS.left
-          : dy > 0
-            ? DIRECTIONS.down
-            : DIRECTIONS.up;
-      queueDirection(state, dir);
+      // A flick too short, or too slanting, to have turned on the way.
+      const at = steering(e);
+      if (at && !turned) swipe(at, FLICK, 1);
     });
   }
 

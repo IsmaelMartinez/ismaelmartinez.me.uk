@@ -138,8 +138,9 @@ export interface FrameDriver {
    * Runs `frames` capped frames, consuming each pending callback as it goes;
    * a stopped loop is simply not stepped. Each frame is exactly 15 fixed
    * steps (250 / (1000/60)) with nothing left in the accumulator.
+   * `ms` makes them shorter, for what happens inside one of those.
    */
-  step(frames?: number): void;
+  step(frames?: number, ms?: number): void;
 }
 
 /**
@@ -174,9 +175,9 @@ export function createFrameDriver(): FrameDriver {
         cb(clock);
       }
     },
-    step(frames = 1) {
+    step(frames = 1, ms = FRAME_MS) {
       for (let i = 0; i < frames; i++) {
-        clock += FRAME_MS;
+        clock += ms;
         const cb = pending;
         pending = null;
         cb?.(clock);

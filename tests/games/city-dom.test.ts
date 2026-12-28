@@ -25,7 +25,8 @@ import {
   installJsdomShims,
   installLocalStorage,
   mountHtml,
-  pressKey
+  pressKey,
+  stubContext
 } from './dom-helpers';
 
 vi.mock('../../src/games/engine/globalScores', async () =>
@@ -51,7 +52,7 @@ const mockAudio = vi.hoisted(() => ({
   toggleSfxMute: vi.fn(() => false),
   isSfxMuted: vi.fn(() => false),
   setSfxMuted: vi.fn(),
-  playSfx: vi.fn(),
+  playSfx: vi.fn<(name: string) => void>(),
   setTempo: vi.fn(),
   section: vi.fn(() => null),
   setLayer: vi.fn(),
@@ -96,6 +97,7 @@ const PAGE_HTML = `
        data-t-low-funds="Low funds! The next monthly bill would empty the treasury."
        data-t-in-the-red="In the red! Balance the books this month or the city goes bankrupt.">
     <span id="money">£2500</span>
+    <span id="balance"></span>
     <span id="population">0</span>
     <span id="jobs">0</span>
     <span id="month">1</span>
@@ -288,6 +290,165 @@ afterEach(() => {
   mockAudio.start.mockClear();
   mockAudio.stop.mockClear();
   mockAudio.setScene.mockClear();
+});
+
+/** Where a tile's middle is on the canvas, and a pointer or mouse event there. */
+const spot = (x: number, y: number) => ({
+  clientX: ORIGIN_X + (x - y) * HALF_W,
+  clientY: ORIGIN_Y + (x + y + 1) * HALF_H,
+  bubbles: true
+});
+const board = () => document.getElementById('game-canvas') as HTMLCanvasElement;
+const pick = (tool: string) => document.querySelector<HTMLButtonElement>(`.tool-btn[data-tool="${tool}"]`)!.click();
+const point = (type: string, x: number, y: number, pointerType = 'mouse', buttons = 1) =>
+  board().dispatchEvent(new PointerEvent(type, { ...spot(x, y), pointerType, buttons, button: type === 'pointermove' ? -1 : 0 }));
+/** A tap as a browser reports it, with the mouse events it makes up afterwards. */
+function tap(x: number, y: number): void {
+  point('pointerdown', x, y, 'touch');
+  point('pointerup', x, y, 'touch', 0);
+  for (const type of ['mousemove', 'click', 'mouseleave']) board().dispatchEvent(new MouseEvent(type, spot(x, y)));
+  advance(0.25);
+}
+/** Presses the mouse at the first tile, passes over the rest and lets go at the last. */
+function drag(...tiles: [number, number][]): void {
+  point('pointerdown', ...tiles[0]);
+  for (const tile of tiles.slice(1)) point('pointermove', ...tile);
+  const last = tiles[tiles.length - 1];
+  point('pointerup', ...last, 'mouse', 0);
+  board().dispatchEvent(new MouseEvent('click', spot(...last)));
+  advance(0.25);
+}
+
+describe('Microcity building by hand', () => {
+  beforeEach(() => {
+    // A coast down the four columns on the left, and no trees.
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    document.getElementById('start-btn')!.click();
+  });
+
+  it('draws a road by dragging, joined up even where the mouse skipped tiles', () => {
+    drag([8, 8], [13, 8], [13, 10]);
+    expect(money()).toBe(2500 - 8 * 10);
+  });
+
+  it('builds once for a click that comes with its pointer events', () => {
+    drag([8, 8]);
+    expect(money()).toBe(2490);
+  });
+
+  it('stops a road at the bank, unless the line began on water', () => {
+    drag([6, 8], [2, 8], [6, 9]);
+    expect(money()).toBe(2500 - 3 * 10);
+    drag([3, 5], [2, 5]);
+    expect(money()).toBe(2470 - 2 * 50);
+  });
+
+  it('starts afresh when a line leaves the map and comes back, and ends with the button', () => {
+    drag([8, 8], [8, -3], [12, 10]);
+    expect(money()).toBe(2490);
+    point('pointerdown', 8, 11);
+    point('pointermove', 9, 11, 'mouse', 0);
+    point('pointermove', 10, 11);
+    advance(0.25);
+    expect(money()).toBe(2480);
+  });
+
+  it('keeps the dear buildings to one click', () => {
+    pick('power');
+    drag([8, 8], [12, 8]);
+    expect(money()).toBe(2000);
+  });
+
+  it('says once that the money has run out, and ends the line there', () => {
+    buildAt('power', 10, 2);
+    buildAt('power', 12, 2);
+    buildAt('power', 14, 2);
+    buildAt('power', 16, 2);
+    pick('ind');
+    drag([8, 8], [20, 8]);
+    expect(money()).toBe(0);
+    expect(mockAudio.playSfx.mock.calls.filter(([name]) => name === 'hit')).toHaveLength(1);
+    expect(toasted(CANT_AFFORD)).toBe(true);
+  });
+
+  it('takes two taps on a tile, and says so', () => {
+    pick('power');
+    tap(10, 8);
+    expect(money()).toBe(2500);
+    expect(toasted('Tap the same tile again')).toBe(true);
+    tap(11, 8);
+    expect(money()).toBe(2500);
+    tap(11, 8);
+    expect(money()).toBe(2000);
+  });
+
+  it('does not pile the same notice up when one tile after another is tapped', () => {
+    const notices = () => Array.from(document.querySelectorAll('#toast-area > *')).filter(t => t.textContent!.startsWith('Tap the same')).length;
+    tap(10, 8);
+    tap(12, 8);
+    expect(notices()).toBe(1);
+    // The second time it can be read is still to come.
+    document.getElementById('toast-area')!.replaceChildren();
+    advance(4);
+    tap(14, 8);
+    expect(notices()).toBe(1);
+  });
+
+  it('keeps the tapped tile marked, with its price, after the mouse events that follow a tap', () => {
+    const words: string[] = [];
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = (() => {
+      const c = stubContext();
+      c.fillText = text => void words.push(text);
+      return c;
+    }) as unknown as HTMLCanvasElement['getContext'];
+    mountHtml(PAGE_HTML, { canvasSize: [CANVAS_W, CANVAS_H] });
+    frames.install();
+    initCityGame();
+    frames.syncClock();
+    HTMLCanvasElement.prototype.getContext = real;
+    document.getElementById('start-btn')!.click();
+    pick('res');
+    tap(10, 8);
+    expect(words).toContain('£50');
+    words.length = 0;
+    pick('com');
+    advance(0.25);
+    expect(words).toEqual([]);
+  });
+
+  it('says why a tile will not take a tool, at the first tap or click, and is quiet where there is nothing to say', () => {
+    buildAt('road', 10, 8);
+    buildAt('road', 10, 8);
+    buildAt('bulldoze', 12, 8);
+    expect(document.querySelectorAll('.toast')).toHaveLength(0);
+    buildAt('res', 10, 8);
+    expect(toasted('Clear it first')).toBe(true);
+    buildAt('res', 10, 8);
+    expect(document.querySelectorAll('.toast')).toHaveLength(1);
+    pick('power');
+    tap(1, 8);
+    expect(toasted('Fill it first')).toBe(true);
+    expect(toasted('Tap the same')).toBe(false);
+  });
+
+  it('keeps the balance of a month under the funds', () => {
+    const balance = document.getElementById('balance')!;
+    expect(balance.textContent).toBe('+£0/mo');
+    buildAt('power', 10, 7);
+    expect(balance.textContent).toBe('−£40/mo');
+    expect(balance.classList.contains('negative')).toBe(true);
+  });
+
+  it('gives the country beside the map the colour of its season', () => {
+    const ground = () => document.getElementById('city-root')!.style.getPropertyValue('--city-ground');
+    advance(0.25);
+    const spring = ground();
+    expect(spring).toBeTruthy();
+    advance(9 * 20 + 1);
+    expect(monthShown()).toBe('10');
+    expect(ground()).not.toBe(spring);
+  });
 });
 
 describe('Microcity retire control', () => {

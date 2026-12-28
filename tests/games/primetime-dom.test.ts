@@ -14,6 +14,7 @@ import { doneKey } from '../../src/games/engine/progress';
 import { bestKey } from '../../src/games/engine/highscores';
 import { ARENA, CANVAS_H, CANVAS_W, doorCentre } from '../../src/games/primetime/arena';
 import { ENEMIES, spawnEnemy } from '../../src/games/primetime/enemies';
+import { DOME_KEYS } from '../../src/games/primetime/items';
 import { ENDINGS, SCENES } from '../../src/games/primetime/music';
 import { CIRCUITS } from '../../src/games/primetime/rooms';
 import { DEATH_SECONDS, MAP_SECONDS, jumpToRoom, type RunInput, type RunState } from '../../src/games/primetime/run';
@@ -348,6 +349,84 @@ describe('PRIME TIME through the page', () => {
     advance(0.5);
     expect(mockAudio.setPaused).toHaveBeenLastCalledWith(false);
     expect(run().t).toBeGreaterThan(t0);
+  });
+
+  it('goes on with the keys still held when a pause ends, and forgets them when another window takes them', () => {
+    startRun();
+    quiet(run());
+    pressKey(document.body, 'd');
+    advance(0.25);
+    pressKey(document.body, 'p');
+    pressKey(document.body, 'p');
+    let x = run().player.x;
+    advance(0.5);
+    expect(run().player.x).toBeGreaterThan(x + 40);
+
+    window.dispatchEvent(new Event('blur'));
+    expect(mockAudio.setPaused).toHaveBeenLastCalledWith(true);
+    expect(document.getElementById('pause-btn')!.getAttribute('aria-pressed')).toBe('true');
+    pressKey(document.body, 'p');
+    expect(document.getElementById('pause-btn')!.getAttribute('aria-pressed')).toBe('false');
+    x = run().player.x;
+    advance(0.5);
+    expect(run().player.x).toBe(x);
+
+    // Nor does it wait for the window when only the tab goes away.
+    pressKey(document.body, 'd');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockRestore();
+    pressKey(document.body, 'p');
+    x = run().player.x;
+    advance(0.5);
+    expect(run().player.x).toBe(x);
+  });
+
+  it('takes thumbs anywhere in the play area, and a tap there goes on after a pause without steering', () => {
+    startRun();
+    quiet(run());
+    const area = document.querySelector<HTMLElement>('.game-area')!;
+    area.setPointerCapture = vi.fn();
+    // Under the picture, where an upright phone has room for them.
+    const thumb = (type: string, x: number) =>
+      area.dispatchEvent(
+        Object.assign(new MouseEvent(type, { clientX: x, clientY: CANVAS_H + 90, bubbles: true, cancelable: true }), { pointerId: 1, pointerType: 'touch' })
+      );
+    let x = run().player.x;
+    thumb('pointerdown', 150);
+    thumb('pointermove', 90);
+    advance(0.5);
+    expect(run().player.x).toBeLessThan(x - 40);
+    pressKey(document.body, 'p');
+    thumb('pointerup', 90);
+    thumb('pointerdown', 150);
+    expect(mockAudio.setPaused).toHaveBeenLastCalledWith(false);
+    x = run().player.x;
+    thumb('pointermove', 90);
+    advance(0.5);
+    expect(run().player.x).toBe(x);
+  });
+
+  it('keeps the right button for the gun during a run, and gives it back to a card', () => {
+    const menu = () => {
+      const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      document.getElementById('over-overlay')!.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(menu()).toBe(false);
+    startRun();
+    expect(menu()).toBe(true);
+  });
+
+  it('says how many keys open the prize room, and marks when there are enough', () => {
+    startRun();
+    quiet(run());
+    const keys = document.getElementById('keys')!;
+    expect(text('keys')).toBe(`0/${DOME_KEYS}`);
+    run().keys = DOME_KEYS + 1;
+    advance(0.25);
+    expect(text('keys')).toBe(`${DOME_KEYS + 1}/${DOME_KEYS}`);
+    expect(keys.classList.contains('enough')).toBe(true);
   });
 
   it('wires nothing twice: a second init on the same root is a no-op', () => {

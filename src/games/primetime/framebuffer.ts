@@ -36,6 +36,9 @@ export function fitPicture(avail: number, dpr: number): Fit {
   return { scale: Math.min(4, Math.max(1, Math.ceil(exact) + 1)), css: avail };
 }
 
+/** What the site's bar takes off the top of the window. */
+const barHeight = () => document.querySelector<HTMLElement>('.nav')?.offsetHeight ?? 0;
+
 export interface Framebuffer {
   /** What the game draws on. */
   ctx: CanvasRenderingContext2D;
@@ -55,9 +58,11 @@ export function createFramebuffer(canvas: HTMLCanvasElement, screen: CanvasRende
   function fit(): void {
     const box = canvas.parentElement;
     const wide = box?.clientWidth || CANVAS_W;
-    // Opened to the whole screen, the height can be what runs out first.
-    const tall = box && isExpanded(canvas) ? (box.clientHeight * CANVAS_W) / CANVAS_H : wide;
-    const next = fitPicture(Math.min(wide, tall), window.devicePixelRatio || 1);
+    // Opened to the whole screen, or on a phone held sideways, the height can be what runs out first.
+    let tall = Infinity;
+    if (box && isExpanded(canvas)) tall = box.clientHeight;
+    else if (window.matchMedia?.('(orientation: landscape) and (max-height: 500px)').matches) tall = window.innerHeight - barHeight() - 20;
+    const next = fitPicture(Math.min(wide, (tall * CANVAS_W) / CANVAS_H), window.devicePixelRatio || 1);
     canvas.style.width = `${next.css}px`;
     canvas.style.height = `${(next.css * CANVAS_H) / CANVAS_W}px`;
     if (next.scale === scale) return;

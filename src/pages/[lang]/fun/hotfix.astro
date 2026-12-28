@@ -31,6 +31,7 @@ const places = Object.fromEntries((Object.keys(CITY.places) as PlaceId[]).map(id
 const UI = [
   'newRecord',
   'objPhone',
+  'objWait',
   'objGoto',
   'objSweep',
   'objSquash',
@@ -168,9 +169,9 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
               <h2>{key('over')}</h2>
               <p>{key('overDesc')}</p>
               <p class="final-stats">
-                {key('finalScore')}: <strong id="final-score">£0</strong> ·
-                {key('finalJobs')}: <strong id="final-jobs">0</strong> ·
-                {key('finalBugs')}: <strong id="final-bugs">0</strong>
+                <span>{key('finalScore')}: <strong id="final-score">£0</strong></span>
+                <span>{key('finalJobs')}: <strong id="final-jobs">0</strong></span>
+                <span>{key('finalBugs')}: <strong id="final-bugs">0</strong></span>
               </p>
               <HighScoreTable gameId="hotfix" lang={lang} accent="#f97316" />
               <button id="again-btn" class="btn btn-primary btn-large">{key('playAgain')}</button>
@@ -178,7 +179,7 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
           </div>
         </div>
 
-        <div class="touch-buttons">
+        <div class="touch-buttons" data-keep-in-view>
           <button type="button" id="btn-action" class="touch-btn" aria-label={key('btnAction')}>🚪</button>
           <button type="button" id="btn-brake" class="touch-btn" aria-label={key('btnBrake')}>🛑</button>
           <button type="button" id="btn-horn" class="touch-btn" aria-label={key('btnHorn')}>📣</button>
@@ -308,6 +309,19 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     letter-spacing: 0;
   }
 
+  /* Seconds or a bonus just earned: a change of colour alone, so it can stay
+     under reduced motion. */
+  .score-value.gained {
+    animation: gained 1.2s ease-out;
+  }
+
+  @keyframes gained {
+    0%, 35% {
+      color: #ecfdf5;
+      background: #15803d;
+    }
+  }
+
   .objective {
     margin: 0 0 var(--space-sm);
     padding: 0.4rem 0.75rem;
@@ -331,6 +345,22 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  /* While it is being driven the town is only as wide as leaves the readouts,
+     the shift's clock among them, in the same window. A card has the whole
+     width, which it needs to fit its button. */
+  @media (min-width: 601px) {
+    .game-container:not(:global(.is-full)) .game-area:not(:has(.game-overlay:not([style*='none']))) {
+      width: min(100%, max(30rem, (100svh - 16.75rem) * 1.6));
+      margin-inline: auto;
+    }
+  }
+
+  /* In full screen the bands beside the picture steer as well, except under a
+     card, which may have to scroll. */
+  .game-container:global(.is-full) .game-area:not(:has(.game-overlay:not([style*='none']))) {
+    touch-action: none;
   }
 
   .game-overlay {
@@ -381,6 +411,17 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
 
   #over-overlay .overlay-content p {
     margin-bottom: var(--space-xs);
+  }
+
+  .final-stats {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 var(--space-md);
+  }
+
+  .final-stats span {
+    white-space: nowrap;
   }
 
   .final-stats strong {
@@ -546,6 +587,19 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
       letter-spacing: -0.15em;
     }
 
+    /* Always two lines tall, or the picture jumps under a steering thumb each
+       time the words grow or shrink. */
+    .objective {
+      display: grid;
+      align-items: center;
+      min-height: 3.6rem;
+      font-size: 0.75rem;
+    }
+
+    .hint {
+      min-height: 3.6em;
+    }
+
     /* The area grows taller than the canvas behind a card; the town fills it rather than leaving a black half. */
     .game-area:has(.game-overlay:not([style*='none'])) #game-canvas {
       height: 30rem;
@@ -593,6 +647,28 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
       justify-content: center;
       width: 100%;
       margin-right: 0;
+    }
+  }
+
+  /* A phone on its side, full screen: a card gives up its picture and some air
+     so that its button is in the frame. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .game-container:global(.is-full) .game-overlay:not(#_) .overlay-content {
+      padding: var(--space-sm) var(--space-md);
+    }
+
+    .game-container:global(.is-full) .game-overlay:not(#_) .play-icon {
+      display: none;
+    }
+
+    .game-container:global(.is-full) .game-overlay:not(#_) p {
+      margin-bottom: var(--space-xs);
+      font-size: 0.8rem;
+      line-height: 1.4;
+    }
+
+    .game-container:global(.is-full) .game-overlay:not(#_) .btn-large {
+      padding-block: 0.6rem;
     }
   }
 </style>

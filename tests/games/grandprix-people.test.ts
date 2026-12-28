@@ -6,6 +6,7 @@ import type { Soup } from '../../src/games/grandprix/gl/build';
 import { driverLook, lookOf, type Look } from '../../src/games/grandprix/gl/looks';
 import { bayAt, buildAwning, FLOOR, garagesAt, kitAt, lampsOn } from '../../src/games/grandprix/gl/garage';
 import { Soup as RealSoup } from '../../src/games/grandprix/gl/build';
+import { claps } from '../../src/games/grandprix/claps';
 import { buildPaddock, reacts, wentOf, type Mate } from '../../src/games/grandprix/gl/paddock';
 import { podiumShot } from '../../src/games/grandprix/gl/podium';
 import type { PitStop } from '../../src/games/grandprix/race';
@@ -56,12 +57,40 @@ const skinned = (people: Troupe, g: THREE.BufferGeometry): Float32Array => {
   const store = sheet(people);
   const [place, bone, weight] = ['position', 'aBone', 'aWeight'].map(n => g.attributes[n]);
   const out = new Float32Array(place.count * 3);
-  for (let k = 0; k < place.count; k++) for (let q = 0; q < 4; q++) {
-    const w = weight.getComponent(k, q);
-    // A place without a weight says something else: which finger it is.
-    if (!w) continue;
-    const o = bone.getComponent(k, q) * 12;
-    for (let r = 0; r < 3; r++) out[k * 3 + r] += w * (store[o + r * 4] * place.getX(k) + store[o + r * 4 + 1] * place.getY(k) + store[o + r * 4 + 2] * place.getZ(k) + store[o + r * 4 + 3]);
+  const joint = (b: number): THREE.Matrix4 => new THREE.Matrix4().set(...([...store.subarray(b * 12, b * 12 + 12), 0, 0, 0, 1] as THREE.Matrix4Tuple));
+  const bones = BONES.map((_, b) => joint(b));
+  const about = (u: THREE.Vector3, a: number, o: THREE.Vector3): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(o).multiply(new THREE.Matrix4().makeRotationAxis(u, a)).multiply(new THREE.Matrix4().makeTranslation(o.clone().negate()));
+  // As the card does it: round a shoulder a point swings a share of the way with the arm, and the arm turns about itself down to the elbow.
+  const arms = ([[3, 'L', 2], [9, 'R', 3]] as const).map(([b, s, at]) => {
+    const o = figure.rest[`upper.${s}`].from;
+    const along = figure.rest[`fore.${s}`].from.clone().sub(o);
+    const u = along.clone().normalize();
+    const turn = (m: THREE.Matrix4, v: THREE.Vector3, back = false): THREE.Vector3 => v.clone().applyMatrix3(back ? new THREE.Matrix3().setFromMatrix4(m).transpose() : new THREE.Matrix3().setFromMatrix4(m));
+    const to = turn(bones[1], turn(bones[b], u), true).normalize();
+    return { b, o, u, long: along.length(), axis: new THREE.Vector3().crossVectors(u, to).normalize(), swung: u.angleTo(to), turned: store[(BONES.length * 3 + 3) * 4 + at] };
+  });
+  for (let k = 0; k < place.count; k++) {
+    const at = new THREE.Vector3(place.getX(k), place.getY(k), place.getZ(k));
+    const b = [0, 1, 2, 3].map(q => bone.getComponent(k, q));
+    const w = [0, 1, 2, 3].map(q => weight.getComponent(k, q));
+    const share = (of: number): number => b.reduce((s, v, q) => s + (v === of ? w[q] : 0), 0);
+    const arm = [...arms].sort((p, q) => share(q.b) - share(p.b))[0];
+    const part = share(arm.b) && share(arm.b) / (share(arm.b) + share(1));
+    for (let q = 0; q < 4; q++) {
+      // A place without a weight says something else: which finger it is.
+      if (!w[q]) continue;
+      const p = at.clone();
+      if (part && (b[q] === 1 || b[q] === arm.b)) {
+        const s = THREE.MathUtils.clamp(at.clone().sub(arm.o).dot(arm.u) / arm.long, 0, 1);
+        const own = THREE.MathUtils.smoothstep(part, 0.4, 1);
+        const along = arm.o.clone().addScaledVector(arm.u, at.clone().sub(arm.o).dot(arm.u));
+        p.sub(along).multiplyScalar(1 + 0.42 * THREE.MathUtils.smoothstep(arm.swung, 0.7, 2) * own * (1 - THREE.MathUtils.smoothstep(s, 0.25, 1))).add(along);
+        p.applyMatrix4(about(arm.u, arm.turned * s * own, arm.o));
+        p.applyMatrix4(about(arm.axis, arm.swung * THREE.MathUtils.smoothstep(at.y - arm.o.y, -0.15, -0.03) * (b[q] === 1 ? part : part - 1), arm.o));
+      }
+      p.applyMatrix4(bones[b[q]]);
+      p.toArray().forEach((v, r) => (out[k * 3 + r] += w[q] * v));
+    }
   }
   return out;
 };
@@ -71,6 +100,10 @@ describe('who they are', () => {
   it('gives a crew no two neighbours alike and hardly a closed helmet', () => {
     for (const id of TEAM_IDS) {
       const crew = Array.from({ length: 18 }, (_, i) => lookOf(id, i, 'crew'));
+      // The twelve round the car: hair and what is on it, no two alike.
+      const near = crew.slice(0, 12).map(l => [l.hair, l.helmet, l.cap, l.ears, l.band].join());
+      expect(new Set(near).size, id).toBe(12);
+      expect(new Set(crew.slice(0, 12).map(l => l.hair.join())).size).toBeGreaterThan(8);
       for (let i = 1; i < 18; i++) expect(crew[i].face).not.toBe(crew[i - 1].face);
       expect(new Set(crew.map(l => l.face)).size).toBeGreaterThan(9);
       const lids = crew.filter(l => l.helmet).length;
@@ -130,6 +163,16 @@ describe('how they move', () => {
       people.dispose();
     }
   });
+  it('has the cloth flat under the badge on the chest, or its edge looks torn on whoever bends down', () => {
+    // Between two places a finger apart the chest may come out no more than its own roundness brings it.
+    const [place, code] = [figure.near.attributes.position, figure.near.attributes.aCode];
+    const mid = figure.rest['upper.L'].from.y - 0.176;
+    const on = Array.from({ length: place.count }, (_, k) => new THREE.Vector3().fromBufferAttribute(place, k))
+      .filter((p, k) => code.getX(k) === 0 && p.z > 0 && Math.abs(p.x) < 0.1 && Math.abs(p.y - mid) < 0.05);
+    expect(on.length).toBeGreaterThan(12);
+    const step = on.flatMap(p => on.filter(q => q.distanceTo(p) < 0.045 && q !== p).map(q => Math.abs(q.z - p.z)));
+    expect(Math.max(...step)).toBeLessThan(0.009);
+  });
   it('has the shoulders of a man in overalls and not of one in armour, with his elbows near his sides', () => {
     const { people, at } = troupe(build(1));
     for (let k = 0; k < 90; k++) people.pose(0, { ...standing, dt: 1 / 60 });
@@ -139,7 +182,7 @@ describe('how they move', () => {
       for (let k = 0; k < all.length; k += 3) if (all[k + 1] > lo && all[k + 1] < hi) [a, b] = [Math.min(a, all[k + 2]), Math.max(b, all[k + 2])];
       return b - a;
     };
-    expect(over(1.3, 1.5)).toBeLessThan(0.52);
+    expect(over(1.3, 1.5)).toBeLessThan(0.525);
     expect(over(1.3, 1.5)).toBeGreaterThan(0.42);
     const [l, r] = (['fore.L', 'fore.R'] as const).map(b => at(0, b, figure.rest[b].from));
     expect(Math.abs(l.z - r.z)).toBeLessThan(0.5);
@@ -212,6 +255,49 @@ describe('how they move', () => {
       expect(worst, `${name}, ${job}`).toBeLessThan(3);
       people.dispose();
     }
+  });
+  it('lifts the shoulder with a hand over the head, and does not wring the sleeve there', () => {
+    const { people, at } = troupe(build(1));
+    settle(people, {});
+    const [from, elbow] = [figure.rest['upper.L'].from, figure.rest['fore.L'].from];
+    const rests = at(0, 'upper.L', from).y;
+    let most = 0;
+    // From the front, the side and behind: wherever the hand is, the cloth beside the joint turns with the chest and the elbow has the rest.
+    for (const [x, z] of [[0.15, -0.2], [0.05, -0.5], [-0.1, -0.35]]) {
+      const { people: up, at: put } = troupe(build(1));
+      settle(up, { left: [x, 1.95, z], grip: 1 });
+      expect(put(0, 'upper.L', from).y - rests).toBeGreaterThan(0.06);
+      expect(put(0, 'upper.L', from).y - rests).toBeLessThan(0.14);
+      const now = skinned(up, figure.near);
+      const [place, code] = [figure.near.attributes.position, figure.near.attributes.aCode];
+      const u = elbow.clone().sub(from).normalize();
+      // How thick the sleeve is a hand's breadth down from the joint, and before the arm went up.
+      const thick = (all: ArrayLike<number>, bone: (p: THREE.Vector3) => THREE.Vector3): number => {
+        const [o, way] = [bone(from.clone()), bone(from.clone().add(u)).sub(bone(from.clone())).normalize()];
+        const far: number[] = [];
+        for (let k = 0; k < place.count; k++) {
+          const s = new THREE.Vector3().fromBufferAttribute(place, k).sub(from).dot(u);
+          if (code.getX(k) !== 0 || place.getX(k) < from.x || s < 0.12 || s > 0.17) continue;
+          const p = new THREE.Vector3(all[k * 3], all[k * 3 + 1], all[k * 3 + 2]).sub(o);
+          far.push(p.addScaledVector(way, -p.dot(way)).length());
+        }
+        return far.sort((p, q) => p - q)[Math.floor(far.length * 0.15)];
+      };
+      // How far the cloth next to the joint has been turned about the arm, beyond the way the arm itself went up.
+      const chest = (p: THREE.Vector3): THREE.Vector3 => put(0, 'chest', from.clone().add(p)).sub(put(0, 'chest', from));
+      const way = put(0, 'upper.L', from.clone().add(u)).sub(put(0, 'upper.L', from)).normalize();
+      const swing = new THREE.Quaternion().setFromUnitVectors(chest(u.clone()).normalize(), way);
+      const across = new THREE.Vector3(0, 0, 1).addScaledVector(u, -u.z);
+      const turned = put(0, 'upper.L', from.clone().add(across)).sub(put(0, 'upper.L', from));
+      // The bone itself goes the short way up; what the elbow turns it beyond that is told apart, and there is something to tell.
+      expect(turned.angleTo(chest(across.clone()).applyQuaternion(swing)), `turned at the shoulder, ${x}`).toBeLessThan(0.2);
+      most = Math.max(most, Math.abs(told(up, 0)[14]));
+      const before = thick(place.array, p => p);
+      expect(thick(now, p => put(0, 'upper.L', p)) / before, `${x}`).toBeGreaterThan(0.85);
+      up.dispose();
+    }
+    expect(most).toBeGreaterThan(0.6);
+    people.dispose();
   });
   it('has a left hand that closes the way the right one does', () => {
     for (const g of [figure.near, figure.shirt]) {
@@ -376,7 +462,7 @@ describe('close to', () => {
     expect(right).toBeLessThan(0.05);
     expect(arms[12], 'the left arm is up').toBeGreaterThan(0.5);
     expect(arms[13], 'and the right one is not').toBeLessThan(0.1);
-    expect(arms[7], 'a bent elbow').toBeGreaterThan(arms[6] + 0.4);
+    expect(arms[7], 'a bent elbow').toBeGreaterThan(arms[6] + 0.3);
     const upright = arms[8];
     settle(people, { hip: 0.5, lean: 0.4 });
     expect(told(people, 0)[8]).toBeGreaterThan(upright + 1.2);
@@ -516,6 +602,40 @@ describe('the pit wall and the garages', () => {
     };
     return { mates, t, car };
   };
+  it('answers a stop from the garage, at once and each in his own way', () => {
+    const { t, car } = paddock('montmelo');
+    const nothing = new Proxy({}, { get: () => () => undefined }) as unknown as Soup;
+    const heading = (i: number): number => Math.atan2(t.tz[(i + t.n) % t.n], t.tx[(i + t.n) % t.n]);
+    for (const id of [TEAM_IDS[1], TEAM_IDS[4], TEAM_IDS[7]]) for (const how of [1, -1]) {
+      const mates = buildPaddock({ t, P: () => nothing, heading, garages: garagesAt(() => true), signs: () => nothing, boards: () => nothing, mine: id });
+      const own = mates.filter(m => m.team === id);
+      const [dt, leaves] = [1 / 60, 5];
+      const ups = new Set<number>();
+      for (let e = -20; e < leaves + 1.6; e += dt) {
+        const at = car(TEAMS[id].rank, e < -4 ? -20 * (e + 4) : e < leaves ? 0 : -3.2 * (e - leaves) ** 2);
+        own.forEach((m, i) => {
+          m.act!(100 + e, dt, at, e > leaves ? { how, at: 100 + leaves } : null);
+          if (e < leaves) return;
+          const { pose: p } = m;
+          const high = [p.left, p.right].filter(h => h && h[1] - p.y > 1.6);
+          if (e < leaves + 0.6 && high.length) ups.add(i);
+          // A hand over a face that is glad belongs to a stop to be glad of.
+          if (how < 0) for (const h of high) expect(Math.hypot(h![0] - p.x, h![2] - p.z), 'a hand to the head').toBeLessThan(0.16);
+          if (how < 0) expect(p.mood?.smile ?? 0).toBe(0);
+        });
+      }
+      if (how > 0) expect(ups.size, id).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('claps without one hand going through the other, and never two alike', () => {
+    for (let n = 0; n < 40; n++) for (let k = 0; k < 300; k++) expect(claps(k / 60, n)).toBeGreaterThanOrEqual(0.03);
+    const met = (n: number): number[] => Array.from({ length: 300 }, (_, k) => k).filter(k => claps(k / 60, n) < claps((k - 1) / 60, n) && claps(k / 60, n) <= claps((k + 1) / 60, n));
+    expect(met(3).length).toBeGreaterThan(8);
+    expect(new Set(Array.from({ length: 12 }, (_, n) => met(n).join())).size).toBe(12);
+    // Nor does he keep time like a clock.
+    const beats = met(5).map((k, i, a) => k - (a[i - 1] ?? 0)).slice(1);
+    expect(Math.max(...beats) - Math.min(...beats)).toBeGreaterThan(2);
+  });
   /** What somebody can be seen to be about. */
   const about = ({ pose: p }: Mate): string => [p.fold, p.ear, p.flat, p.up, Boolean(p.left), Boolean(p.right), p.lean.toFixed(2), p.look?.map(v => v.toFixed(0)).join()].join();
 

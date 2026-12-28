@@ -1,13 +1,13 @@
 /** What there is to be good at in a pit stop: when the brake goes down, the line where the limit begins, and the one where it ends. */
 import { describe, expect, it } from 'vitest';
-import { approach, callPit, calls, createSession, FINE, gainFor, landing, lineUp, MARKS, nextLap, putOnTrack, tickSession, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { approach, callPit, calls, createSession, fineFor, gainFor, landing, lineUp, MARKS, nextLap, putOnTrack, tickSession, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { effectsOf } from '../../src/games/grandprix/damage';
 import { fromLine, goresOf, laneOf, lanePath, PIT_LIMIT, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
 import type { DriveInput } from '../../src/games/grandprix/car';
 import { seededRng } from '../../src/games/engine/math';
-import { SEASON } from '../../src/games/grandprix/circuits';
+import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 import { TEAM_IDS, TEAMS } from '../../src/games/grandprix/teams';
 import { lineDriver } from './grandprix-policies';
 
@@ -17,7 +17,7 @@ const HARD: DriveInput = { steer: 0, throttle: 0, brake: 1, boost: false };
 const FLAT_FEET = { throttle: 1, brake: 0 };
 const NONE: DriveInput = { steer: 0, throttle: 0, brake: 0, boost: false };
 const laid = new Map<string, Track>();
-const track = (id: 'montmelo' | 'silverstone' | 'kyalami', wet = false): Track => laid.get(id + wet) ?? laid.set(id + wet, buildTrack(id, wet)).get(id + wet)!;
+const track = (id: CircuitId, wet = false): Track => laid.get(id + wet) ?? laid.set(id + wet, buildTrack(id, wet)).get(id + wet)!;
 /** On the road, `before` metres short of the slip road, called in on a worn set. */
 const coming = (t: Track, o: { help?: boolean; thumbs?: boolean; laps?: number; lap?: number; before?: number; v?: number } = {}): Session => {
   const s = createSession(t, { mode: 'race', laps: o.laps ?? 5, entries: entriesOf(newCareer()).filter(e => e.player), difficulty: 'rookie', seed: 5, toll: 'tyres', autoBrake: o.help });
@@ -214,16 +214,38 @@ describe('the lines of the limit', () => {
     const never = over(() => ({}) as DriveInput);
     expect(well.cost).toBe(0);
     expect(well.v).toBeGreaterThan(PIT_LIMIT - 4);
-    expect(never.cost).toBe(FINE);
+    expect(never.cost).toBeCloseTo(fineFor(never.v - PIT_LIMIT), 1);
+    expect(never.cost).toBeGreaterThan(0.2);
     // It has to be worth the braking.
-    expect(never.took + never.cost - well.took).toBeGreaterThan(0.4);
+    expect(never.took + never.cost - well.took).toBeGreaterThan(0.12);
     const s = coming(track('silverstone'));
     const feet = reacts(0, 0);
     expect(drive(s, (due, t) => {
-      if (s.cars[0].pit) s.cars[0].pit.fine = FINE;
+      if (s.cars[0].pit) s.cars[0].pit.fine = 0.6;
       return feet(due, t);
     }, 'go')).not.toBeNull();
-    expect(s.cars[0].pit!.clock).toBeCloseTo(4.4 + FINE - s.cars[0].pit!.gain!, 1);
+    expect(s.cars[0].pit!.clock).toBeCloseTo(4.4 + 0.6 - s.cars[0].pit!.gain!, 1);
+  });
+  it.each(SEASON.filter(id => laneOf(track(id)).in - laneOf(track(id)).lane >= 60))('are best braked for at %s when the card says so, and a hair later costs a hair', id => {
+    /** From the slip road until the crew are at work, with the foot that late on the brake: what the way in takes. */
+    const took = (late: number): number => {
+      const s = coming(track(id));
+      const bot = lineDriver();
+      const L = laneOf(s.track);
+      let [t, since] = [0, 0];
+      for (; t < 40 && !(s.cars[0].pit && u(s) >= L.in + 90 && u(s) < 0); t += DT) {
+        const way = lineUp(s);
+        if (way && (way.due <= Math.max(0, -late) || since)) since += DT;
+        const down = since > Math.max(0, late);
+        tickSession(s, s.cars[0].pit ? { ...bot(s), ...(way && down ? HARD : FLAT), steer: bot(s).steer } : bot(s), DT);
+      }
+      return t + (s.cars[0].pit!.fine ?? 0);
+    };
+    const all = [-0.3, -0.2, -0.1, 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6].map(took);
+    expect(Math.min(...all), all.map(q => q.toFixed(2)).join(' ')).toBeGreaterThan(all[3] - 0.04);
+    for (let k = 4; k < all.length; k++) expect(Math.abs(all[k] - all[k - 1]), all.map(q => q.toFixed(2)).join(' ')).toBeLessThan(k > 9 ? 0.25 : 0.17);
+    expect(all.at(-1)! - all[3]).toBeGreaterThan(0.3);
+    expect([fineFor(1), fineFor(40)]).toEqual([0, 0.9]);
   });
   it('are not shouted about at somebody who is braking for them in dabs', () => {
     let [n, flips, was, lit] = [0, 0, false, 0];

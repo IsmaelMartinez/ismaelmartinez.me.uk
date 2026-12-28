@@ -531,7 +531,7 @@ export function buildPitLane(site: PitSite): WayOut {
     // A dark joint between two lengths, which a small picture would only break into dashes that jump about; and black along the foot where wheels have been.
     if (u % 4 === 0 && !site.lite) P(I(u)).quad(at(u, 0.384, 1.04), at(u + 0.05, 0.384, 1.04), at(u + 0.05, 0.402, 0.02), at(u, 0.402, 0.02), [0.10, 0.10, 0.095], 0.95);
     P(I(u)).quad(at(u, 0.396, 0.27), at(u + 2, 0.396, 0.27), at(u + 2, 0.405, 0.01), at(u, 0.405, 0.01), [0.21, 0.205, 0.195], 0.9);
-    fence.at(I(u)).quad(q, r, [r[0], r[1] + 1.3, r[2]], [q[0], q[1] + 1.3, q[2]], [1, 1, 1], 0.5, 0.6, [u / 2, 0, u / 2 + 1, 0, u / 2 + 1, 0.65, u / 2, 0.65]);
+    fence.at(I(u)).quad(q, r, [r[0], r[1] + 1.3, r[2]], [q[0], q[1] + 1.3, q[2]], [1, 1, 1], 0.5, 0.6, [u / 2, 0.336, u / 2 + 1, 0.336, u / 2 + 1, 0.986, u / 2, 0.986]);
     if (u % 4 === 0) slender.at(I(u)).pole(q[0], q[1], q[2], site.lite ? 0.05 : 0.035, 1.35, STEEL, site.lite ? 0.8 : 0.4, site.lite ? 0 : 0.8, 5);
   }
 

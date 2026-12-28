@@ -281,4 +281,42 @@ describe('what is read while driving', () => {
     hud.update(s, 11);
     expect(gear()).toBe('1');
   });
+
+  it('counts the stop the rival has still to make, his time at the box beside the player\u2019s, and where he comes out', () => {
+    const entries = entriesOf(newCareer());
+    const id = entries.find(e => !e.player)!.driver.id;
+    const s = createSession(buildTrack('monza'), { mode: 'race', laps: 3, entries, difficulty: 'rookie', seed: 1, toll: 'tyres', foe: id });
+    const [me, foe] = [s.cars[s.player], s.cars[s.foe]];
+    const hud = createHud(STRINGS.en);
+    hud.bind(s, id, null, { duel: 1 });
+    s.phase = 'live';
+    s.time = 100;
+    const L = s.track.length;
+    const put = (c: typeof me, at: number): void => {
+      putOnTrack(s.track, c, at, 0);
+      Object.assign(c, { lap: 1, dist: L + at, vx: 60 });
+    };
+    s.cars.forEach((c, k) => put(c, 1500 + k * 20));
+    put(me, 2000);
+    put(foe, 2300);
+    Object.assign(me, { stops: 1, quickest: 4.13 });
+    foe.health.tyres = 0.4;
+    const chip = hud.el.querySelector('.gp-foe .stop')!;
+    let clock = 10;
+    const look = (): string => {
+      // Not everything is written at every frame.
+      for (let k = 0; k < 12; k++) hud.update(s, (clock += 0.1));
+      return (chip as HTMLElement).hidden ? '' : `${chip.textContent}${chip.classList.contains('good') ? ' good' : ''}`;
+    };
+    expect(look()).toMatch(/^Must stop: \+[\d.]+ s good$/);
+    foe.pit = { phase: 'stop', left: 2, total: 5, jobs: [], off: 0, late: 0, held: false, clock: 3.14 };
+    expect(look()).toBe('3.1 \u00b7 you 4.13');
+    foe.pit.clock = 4.6;
+    expect(look()).toBe('4.6 \u00b7 you 4.13 good');
+    Object.assign(foe, { pit: null, stops: 1, joined: 99, quickest: 4.6 });
+    put(foe, 1900);
+    expect(look()).toMatch(/^Back out: \+[\d.]+ s good$/);
+    s.time = 110;
+    expect(look()).toBe('');
+  });
 });

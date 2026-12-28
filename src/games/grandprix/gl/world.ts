@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { Assets } from './assets';
 import type { SkyRig } from './sky';
-import { Chunks, CHUNK, FRONT, Soup, beside, plinth, frontage, sweep, wall as front, type Finish, type V3 } from './build';
+import { Chunks, CHUNK, FRONT, Soup, beside, joined, plinth, frontage, sweep, wall as front, type Finish, type V3 } from './build';
 import { createTroupe } from './figure';
 import { lookOf } from './looks';
 import { BAY, bayAt, buildShell, garagesAt, glowOf } from './garage';
@@ -16,14 +16,14 @@ import { seating } from './seats';
 import { SEATS, buildings, countryside, landmarks, rear, scaffold, stairs, terraces, waters, type Site } from './around';
 import { fallOf, pavement, shops } from './street';
 import { COVER, coverTint, type Land } from './land';
-import { createBoards, createFence, hoardingUv, signUv, stripUv, HOARDINGS, STRIPS, STRIP_START } from './boards';
+import { createBoards, hoardingUv, signUv, stripUv, HOARDINGS, STRIPS, STRIP_START } from './boards';
 import { createGrove, type GroveQuality, type Planted } from './trees';
 import { createSurfaces, type GroundMap, type Surfaces } from './materials';
 import { clamp, seededRng } from '../../engine/math';
 import { BELT, DS, KERB_WIDTH, gapTo, groundY, locate, noise2, surfaceAt, wrap, type Place, type Track } from '../track';
 import { BASE, speedProfile } from '../car';
 import type { Planting, TreeKind } from '../circuits';
-import { TEAM_IDS, type TeamId } from '../teams';
+import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
 import { boxAt, fromLine, laneEdge, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
 import { quay, yacht } from './harbour';
 import { enough, painted, settled } from './slim';
@@ -35,6 +35,8 @@ import { squash } from './squash';
 export interface World {
   scene: THREE.Group;
   surfaces: Surfaces;
+  /** Settled once every sheet painted for it at load is where it is to stay: nothing is shown before. */
+  laid: Promise<unknown>;
   map: GroundMap;
   /** Start lights: how many of the five columns are lit. */
   lights(count: number): void;
@@ -524,7 +526,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     return squash(tex);
   };
   const boardsTex = lettered(createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`, def.name.toUpperCase(), HOUSES[t.id].band, HOUSES[t.id].ink));
-  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, lettered(createPitSigns(def)), createFence(), quality.lite);
+  const mats = createSurfaces(assets, def, sky, map, land.sea !== null, boardsTex, lettered(createPitSigns(def)), quality.lite);
   /** Shapes that are drawn by fewer triangles from `out` metres on, and where each lot of them lies. */
   const thin: { mesh: THREE.Mesh; near: [number, number]; far: [number, number]; out: number }[] = [];
   /** Grass that has shrunk to nothing by this many metres. */
@@ -539,8 +541,10 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   };
 
   const lined = edgeLine(t);
-  for (let from = 0; from < n; from += CHUNK) {
-    const to = Math.min(n, from + CHUNK);
+  // What there is little of to a stretch comes in longer ones on a phone, for which it is the draws that cost.
+  const LONG = quality.lite ? CHUNK * 2 : CHUNK;
+  for (let from = 0; from < n; from += LONG) {
+    const to = Math.min(n, from + LONG);
     // The line along the edge is only broken for the pits, and only in a column of its own: that is told of a wider road, on which the line would lie farther out.
     const mouth = byPits(from) || byPits(to);
     // The grid is painted on the last of the lap, so distance counts up to the line from below: over whole pieces, or a lap's worth of paint lies across the row where it changes.
@@ -587,6 +591,8 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     return [near.reduce((sum, q, k) => sum + w[k] * (t.x[q] - t.tz[q] * d), 0), near.reduce((sum, q, k) => sum + w[k] * (t.z[q] + t.tx[q] * d), 0)];
   };
   const K: [number, number][] = [[-0.12, 0.004], [0.06, 0.035], [0.45, 0.075], [KERB_WIDTH, 0.05], [KERB_WIDTH + 0.12, -0.06]];
+  /** Both sides' of a stretch are one shape. */
+  const lips: THREE.BufferGeometry[][] = [];
   for (const side of [-1, 1] as const) {
     const kerb = side < 0 ? t.kerbL : t.kerbR;
     const lipped = (i: number): boolean => Boolean(kerb[wrap(i, n)]);
@@ -600,7 +606,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       const b = start + e;
       if (b - a > 3) {
         for (let from = a; from < b; from += CHUNK) {
-          const lip = add(
+          (lips[Math.floor(wrap(from, n) / LONG)] ??= []).push(
             strip(from * FINE, Math.min(b, from + CHUNK) * FINE, K.length, (at, c0) => {
               const c = side > 0 ? c0 : K.length - 1 - c0;
               const i = at / FINE;
@@ -612,16 +618,19 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
               const base = edge + (groundY(t, j * DS, d) - edge) * 0.6;
               const [x, z] = curveAt(j, d);
               return { p: [x, base + K[c][1] * (0.25 + 0.75 * lift), z], road: [i * DS, Math.max(0, K[c][0]), 0, half] };
-            }, { by: FINE }),
-            mats.kerb
+            }, { by: FINE })
           );
-          const far = lip.geometry.userData.far as [number, number];
-          thin.push({ mesh: lip, near: [0, far[0]], far, out: 160 });
         }
       }
       q = e;
     }
   }
+
+  lips.forEach(some => {
+    const lip = add(joined(some), mats.kerb);
+    const far = lip.geometry.userData.far as [number, number];
+    thin.push({ mesh: lip, near: [0, far[0]], far, out: 160 });
+  });
 
   // ---- land mesh ---------------------------------------------------------------
   for (let b0 = 0; b0 < nz - 1; b0 += BLOCK) {
@@ -676,17 +685,17 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   }
   // ---- what stands beside the road ------------------------------------------------
   const props = new Chunks(t);
-  const boards = new Chunks(t);
-  const signs = new Chunks(t);
+  const boards = new Chunks(t, LONG * (quality.lite ? 2 : 1));
+  const signs = new Chunks(t, LONG);
   const crowd = new Chunks(t);
-  const facade = new Chunks(t);
-  const fence = new Chunks(t);
+  const facade = new Chunks(t, LONG);
+  const fence = new Chunks(t, LONG);
   const P = (i: number): Soup => props.at(i);
   /**
    * For posts and wires that throw no shadow. Under a low sun each would lay a line as thin as itself right across the road, which
    * from a car is less than a row of pixels: a field of dots that crawl. What they stand beside throws one that can be seen.
    */
-  const slender = new Chunks(t);
+  const slender = new Chunks(t, LONG);
   /** What stands under the roof of the garages, a team to a soup and pairs of let bays: small enough to be out of the picture together, and in no sun's way. */
   const rooms = new Map<number, Soup>();
   const inside = (u: number): Soup => {
@@ -738,7 +747,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   };
 
   const site: Site = {
-    t, land, mats, rng, add, clear, shade,
+    t, land, mats, lite: quality.lite, rng, add, clear, shade,
     groundAt: (x, z) => (cellOf(x, z) < 0 ? land.heightAt(x, z) : landAt(x, z)),
     box: { x0, z0, x1: x0 + (nx - 1) * GRID, z1: z0 + (nz - 1) * GRID },
     take: (x, z) => void taken.add(cell(x, z))
@@ -1033,7 +1042,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
     for (let q = -68; q <= 58; q++) yard.push(flat(q, pits, pitWall(t, q * DS) - 0.3));
     for (let q = 58; q >= -68; q--) yard.push(flat(q, pits, outerAt(t, q * DS)));
     poly(yard);
-    wayOut = buildPitLane({ t, mats, paint: parts => mats.paintPits(renderer, parts, u => bayAt(stood, u)), P, signs, fence, slender, add, strip, heading, from, to, lite: quality.lite });
+    wayOut = buildPitLane({ t, mats, paint: parts => mats.paintPits(renderer, parts, u => bayAt(stood, u), mine && TEAMS[mine].rank), P, signs, fence, slender, add, strip, heading, from, to, lite: quality.lite });
     flagman = people.length;
     people.push({ pose: wayOut.marshal, suit: [0.62, 0.2, 0.02], trim: [0.62, 0.62, 0.6], hat: [0.6, 0.6, 0.58], team: null, look: lookOf(null, people.length, 'marshal') });
     for (let q = Math.floor(L.open / DS); q < L.shut / DS; q += 4) claim([flat(q, pits, pitWall(t, q * DS)), flat(q + 4, pits, pitWall(t, q * DS + 8)), flat(q + 4, pits, outerAt(t, q * DS + 8) + 1), flat(q, pits, outerAt(t, q * DS) + 1)]);
@@ -1649,6 +1658,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const alive = quality.lite ? 26 : 45;
   const ahead = new THREE.Vector3();
   let before = 0;
+  const last = new THREE.Vector3(1e9, 0, 0);
   scene.add(folk.mesh);
 
   const pools: number[] = [];
@@ -1683,7 +1693,7 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
   const lit = new THREE.Color(9, 0.35, 0.12);
   const off = new THREE.Color(0.02, 0.003, 0.003);
   return {
-    scene, surfaces: mats, map,
+    scene, surfaces: mats, map, laid: Promise.all([mats.laid(), grove.laid]),
     leafy: (x, z) => grown.some(p => p.tall > 3 && Math.hypot(p.x - x, p.z - z) < 2 + p.tall * 0.5) || clutter.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r),
     lights(count) {
       red.forEach((m, k) => m.color.copy(k < count ? lit : off));
@@ -1723,6 +1733,10 @@ export function createWorld(t: Track, assets: Assets, land: Land, sky: SkyRig, q
       });
       folk.flush(eye, 240 * quality.sight, quality.lite ? 7.5 : 26 * quality.sight, centre);
       mats.time.value = time;
+      // One that has cut to somewhere else has not flown there.
+      mats.went.value.copy(eye).sub(last);
+      if (mats.went.value.lengthSq() > 144) mats.went.value.set(0, 0, 0);
+      last.copy(eye);
       if (wayOut?.show(coming, time)) folk.pose(flagman, wayOut.marshal);
       sward?.update(camera);
     },

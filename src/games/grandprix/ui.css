@@ -110,6 +110,10 @@
 .gp-circuits .gp-card path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .gp-medal { font-weight: 800; }
 .gp-medal::before { content: ''; display: inline-block; width: .7em; height: .7em; margin-right: .35em; border-radius: 50%; background: currentColor; }
+.gp-medal.flawless { color: #62e48a; }
+.gp-ladder { position: relative; display: flex; gap: 3px; padding-top: 16px; } .gp-ladder p { flex: 1 1 0; margin: 0; padding: .15em .5em .25em; font-size: 18px; line-height: 1.15; background: #202329; white-space: nowrap; } .gp-ladder p.won { background: #3a3e47; } .gp-ladder p:not(.won) b { opacity: .75; } .gp-ladder p span, .gp-ladder p b { display: block; } .gp-ladder p b { font-size: 1.2em; color: var(--paper); } .gp-ladder .gp-medal::before { display: none; }
+.gp-ladder i { position: absolute; top: 0; margin-left: -8px; border: 8px solid transparent; border-top: 13px solid var(--paper); border-bottom: 0; }
+.gp-parts { display: flex; gap: 3px; margin: 0; } .gp-parts div { flex: 1 1 0; padding: .1em .5em .2em; background: rgb(14 15 19 / .8); border-top: 3px solid rgb(245 242 233 / .5); } .gp-parts dt { font-size: 16px; opacity: .75; } .gp-parts dd { margin: 0; font-size: 24px; font-weight: 800; white-space: nowrap; } .gp-parts small { margin-left: .35em; font-size: .72em; font-weight: 700; opacity: .8; } .gp-parts small.up { color: #62e48a; opacity: 1; }
 .gp-medal.gold { color: #ffd21f; } .gp-medal.silver { color: #dfe3e8; } .gp-medal.bronze { color: #e0935a; }
 /* ---- how to drive ---- */
 .gp-keys { display: grid; grid-template-columns: repeat(2, auto 1fr); gap: 6px 18px; margin: 0; font-size: 19px; }
@@ -179,7 +183,9 @@
 /* The rival, in the red they have everywhere else. */
 .gp-foe { display: grid; grid-template-columns: 1.7em 1fr auto 1em; gap: 0 .35em; align-items: center; background: rgb(196 28 20 / .9); padding-right: .4em; line-height: 1.35; }
 .gp-foe > i { align-self: stretch; display: grid; place-items: center; font-weight: 800; grid-row: span 2; }
-.gp-foe > b { font-size: 1.15em; font-weight: 800; } .gp-foe > span:last-child { grid-column: 2 / -1; line-height: 1; padding-bottom: .3em; }
+.gp-foe > b { font-size: 1.15em; font-weight: 800; } .gp-foe > span:nth-of-type(n + 2) { grid-column: 2 / -1; line-height: 1; padding-bottom: .3em; }
+.gp-foe > .stop { justify-self: start; margin-bottom: .3em; padding: .15em .4em !important; background: var(--ink); font-size: .92em; font-weight: 800; white-space: nowrap; } .gp-foe > .stop.good { background: #62e48a; color: var(--ink); }
+.gp-mini .near { animation: gp-dot .4s ease-in-out infinite alternate; } @keyframes gp-dot { to { stroke: #fff; stroke-width: 9%; } }
 .gp-foe em { width: 0; height: 0; border: .34em solid transparent; justify-self: center; }
 .gp-foe em.up { border-bottom: .55em solid #7dffa4; border-top: 0; } .gp-foe em.down { border-top: .55em solid #111216; border-bottom: 0; }
 .gp-aims { background: var(--glass); } .gp-aims:empty { display: none; }
@@ -369,8 +375,8 @@
 /* Upright the card is one row and no more: under it is the car, from its nose to the top of the crew. */
 @media (max-width: 520px) and (orientation: portrait) {
   .gp-box:not(.gp-told) { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 0 .5em; padding: .1em .6em .2em; } .gp-box:not(.gp-told)[hidden] { display: none; }
-  .gp-box:not(.gp-told) > b { min-width: 2.1em; font-size: 1.9em; line-height: 1.15; text-align: left; } .gp-box.now > b { grid-column: 1 / -1; text-align: center; }
-  .gp-box:not(.gp-told) > .band { grid-column: 3; margin: .25em 0; } .gp-box:not(.gp-told) > p { grid-column: 1 / -1; font-size: .95em; line-height: 1.2; } .gp-box.now > .band, .gp-box.now > p { display: none; }
+  .gp-box:not(.gp-told) > b { min-width: 2.1em; font-size: 1.9em; line-height: 1.15; text-align: left; } .gp-box.now:not(.gp-told) > b { grid-column: 1 / 3; font-size: 1.55em; line-height: 1.42; }
+  .gp-box:not(.gp-told) > .band { grid-column: 3; margin: .25em 0; } .gp-box:not(.gp-told) > p { grid-column: 1 / -1; font-size: .95em; line-height: 1.2; } .gp-box.now > p { display: none; }
   .gp-told { padding-block: .1em .3em; } .gp-told > b { font-size: 2.2em; } .gp-told > p { font-size: 1em !important; flex-wrap: wrap; justify-content: center; gap: 0 .6em; }
 }
 @media (max-width: 760px) and (min-height: 521px) {
@@ -398,6 +404,7 @@
   .gp-ride { padding-bottom: 8px; gap: 2px; } .gp-ride strong { font-size: 21px; padding: 2px 10px; } .gp-car { padding: 6px 24px 4px; margin-top: -2px; } .gp-ride em { font-size: 16px; } .gp-stat { grid-template-columns: 4.6em 1fr; font-size: 16px; } .gp-duel { padding: 8px 14px; } .gp-duel strong { font-size: 21px; } .gp-duel p { font-size: 17px; }
   .gp-ride .gp-stat:last-child { display: none; } .gp-phone { width: min(460px, 100%); }
   .gp-start { font-size: .82em; } .gp-brief .gp-note { display: none; }
+  .gp-drill .gp-panel { gap: 5px; } .gp-drill .gp-facts div { display: flex; gap: .5em; align-items: baseline; } .gp-drill .gp-ladder p { font-size: 16px; } .gp-drill .gp-ahead { margin: 0; }
   /* The circuit goes up beside its name, and leaves its place to the settings. */
   .gp-hub { position: relative; } .gp-hub .gp-map { position: absolute; left: 44%; top: 2px; width: 120px; height: 58px; }
 }
@@ -410,6 +417,11 @@
   .gp-touching .gp-hold { right: calc(clamp(10px, 2vmin, 24px) + 9em); }
   .gp-touching .gp-hud:has(.gp-start:not([hidden])) .gp-fit { visibility: hidden; }
 }
+/* A low window without thumbs: the standings have the left edge to the bottom, so the map and the car go where they do under thumbs. */
+@media (max-height: 520px) {
+  .gp:not(.gp-touching) .gp-mini { bottom: auto; left: calc(clamp(10px, 2vmin, 24px) + 12em); top: clamp(10px, 2vmin, 24px); width: 5.2em; height: 5.2em; }
+  .gp:not(.gp-touching) .gp-fit { left: calc(clamp(10px, 2vmin, 24px) + 12em); bottom: auto; top: calc(clamp(10px, 2vmin, 24px) + 6em); }
+}
 @media (max-height: 385px) { .gp-boostb, .gp-pitb { bottom: calc(22px + var(--b) * 1.45 + 16px); } }
 /* The smallest phones on their side: the same columns with less in them. */
 @media (max-height: 520px) and (max-width: 760px) {
@@ -420,7 +432,7 @@
   .gp-shelf { grid-template-columns: minmax(0, 1fr) 330px; } .gp-circuits { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-table { font-size: 16px; } .gp-table td { padding-inline: 4px; }
 }
 @media (max-height: 420px) { .gp-lane .gp-mini { visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .gp-say p, .gp-scene *, .gp-race, .gp-box .band.ask i, .gp-revs .gp-gas { animation: none !important; } .gp-btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gp-say p, .gp-scene *, .gp-race, .gp-box .band.ask i, .gp-revs .gp-gas, .gp-mini .near { animation: none !important; } .gp-btn { transition: none; } }
 /* On a phone held upright the table runs on under the buttons, so what the crew managed goes over it. */
 @media (orientation: portrait) and (max-width: 640px) {
   .gp-panel:has(.gp-stops) > :first-child { order: -3; } .gp-panel:has(.gp-stops) > .gp-duel { order: -2; } .gp-panel > .gp-stops { order: -1; }

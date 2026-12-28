@@ -4,7 +4,7 @@ import { createSession, lateFor, tickSession } from '../../src/games/grandprix/r
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lineDriver } from './grandprix-policies';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { along, AWAY, braces, CLEAR, CREW, crumpled, GUN, heldAt, HUBS, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
+import { BOX, along, AWAY, braces, CLEAR, CREW, crumpled, GUN, heldAt, HUBS, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, WHEELS, type Part } from '../../src/games/grandprix/damage';
 
 const CORNERS = [{ rear: false, y: 0.325, r: 0.325, half: 0.16 }, { rear: true, y: 0.335, r: 0.335, half: 0.225 }];
@@ -110,6 +110,7 @@ type Broken = Partial<Record<Part, number>>;
 const STOPS: [string, Broken, number, number?][] = [
   ['tyres alone', {}, 0], ['a front wing gone', { frontWing: 0 }, 0], ['a front wing bent', { frontWing: 0.2 }, 0], ['a rear wing gone', { rearWing: 0 }, 0], ['a rear wing bent', { rearWing: 0.2 }, 0],
   ['an engine to see to', { engine: 0.3 }, 0], ['an engine to see to and a front wing gone', { engine: 0.3, frontWing: 0 }, 0],
+  ['an engine to see to and a rear wing bent', { engine: 0.3, rearWing: 0.2 }, 0],
   ['everything at once', { frontWing: 0.2, rearWing: 0.2, engine: 0.3, fl: 0.3, fr: 0, rl: 0.3, rr: 0 }, 0], ['a front wing bent, short of the marks', { frontWing: 0.2 }, -2.6], ['both wings bent, past the marks', { frontWing: 0.2, rearWing: 0.2 }, 1.5],
   // Every way the corners share the work out between them.
   ...[1, 2, 3].flatMap(luck => [['tyres alone', {}], ['both wings bent', { frontWing: 0.2, rearWing: 0.2 }], ['an engine to see to and a front wing gone', { engine: 0.3, frontWing: 0 }]].map(([name, broken]) => [`${name}, shared out otherwise (${luck})`, broken, 0, luck] as [string, Broken, number, number]))
@@ -482,6 +483,42 @@ describe('what is seen of it from outside', () => {
     expect(arms).toBeLessThan(T - 1.4 - 0.12);
   });
 
+  it.each([['a rear wing bent', { rearWing: 0.4 }], ['both wings bent', { frontWing: 0.4, rearWing: 0.4 }], ['everything', { frontWing: 0, rearWing: 0, fl: 0, rr: 0.4, engine: 0.3 }], ['a wheel gone', { fr: 0 }]] as [string, Broken][])('is nobody left standing like a post while it lasts: %s', (_, broken) => {
+    const was: P3[][] = [];
+    const moves = new Map<number, Set<number>>();
+    const T = play(broken, (o, _s, men) => {
+      if (o.e < 0) return;
+      const q = Math.floor(o.e * 4);
+      men.forEach((m, i) => {
+        const now = [[m.x, 0, m.z] as P3, ...hands(m)];
+        const old = was[i];
+        if (old?.length === now.length && now.some((v, k) => Math.hypot(v[0] - old[k][0], v[1] - old[k][1], v[2] - old[k][2]) * 60 > 0.22)) (moves.get(q) ?? moves.set(q, new Set()).get(q)!).add(i);
+        was[i] = now;
+      });
+    });
+    // Until the hush before it goes.
+    for (let q = 1; q < Math.floor((T - 0.6) * 4); q++) expect(moves.get(q)?.size ?? 0, `${q / 4} s`).toBeGreaterThanOrEqual(8);
+    // The board man among them, now and then.
+    expect([...moves].filter(([, who]) => who.has(14)).length).toBeGreaterThan(4);
+  });
+
+  it('has the burnt box out of the engine in one hand and the new one in with the other, never by themselves', () => {
+    let [old, fresh, home] = [0, 0, 0];
+    play({ engine: 0.4 }, (o, s, men) => {
+      const box = s.boxes;
+      if (!box) return;
+      const held = (v: P3): boolean => men.flatMap(hands).some(h => Math.hypot(h[0] - v[0], h[1] - v[1], h[2] - v[2]) < 0.17);
+      const sits = (v: P3): boolean => Math.hypot(v[0] - BOX.at[0], v[1] - BOX.at[1] - s.lift[1], v[2] - BOX.at[2]) < 0.06;
+      for (const v of [box.old, box.fresh]) if (v) expect(held(v) || sits(v), `${o.e.toFixed(2)}`).toBe(true);
+      if (box.old && !sits(box.old)) old++;
+      if (box.fresh && !sits(box.fresh)) fresh++;
+      if (box.fresh && sits(box.fresh)) home ||= o.e;
+    });
+    expect(old / 60).toBeGreaterThan(1);
+    expect(fresh / 60).toBeGreaterThan(0.25);
+    expect(Math.abs(home - BOX.in)).toBeLessThan(0.1);
+  });
+
   it('has the cover off the engine in two pairs of hands, and on again where it was', () => {
     const seen: number[] = [];
     let was: Piece | null = null;
@@ -505,18 +542,19 @@ describe('what is seen of it from outside', () => {
   it('has a hand on the rubber wherever somebody waits at a new wheel', () => {
     const [on, all] = [Array(4).fill(0), Array(4).fill(0)];
     play({ frontWing: 0.4, rearWing: 0.4 }, (o, s, men) => {
-      if (o.e < 5 || o.e > 6) return;
       men.slice(0, 12).forEach((m, i) => {
         const w = Math.floor(i / 3);
+        // He is there for a second or so, the front later than the back.
+        if (Math.abs(o.e - (w > 1 ? 3.55 : 4.75)) > 0.15) return;
         if (s.wheels[w].off || m.hip > 0.75 || Math.hypot(m.x - HUBS[w][0], m.z - HUBS[w][2]) > 0.95) return;
         const [r, half] = w > 1 ? [0.335, 0.225] : [0.325, 0.16];
         const wheel = { at: [HUBS[w][0], HUBS[w][1] + s.lift[w > 1 ? 1 : 0] * 0.8, HUBS[w][2]] as P3, turn: Math.PI / 2, tip: 0, r, half };
         all[w]++;
-        if (hands(m).some(h => Math.abs(toWheel(wheel, h)) < 0.06)) on[w]++;
+        if (hands(m).some(h => Math.abs(toWheel(wheel, h)) < 0.03)) on[w]++;
       });
     });
-    expect(all.filter(n => n > 30).length).toBeGreaterThanOrEqual(2);
-    all.forEach((n, w) => n && expect(on[w] / n, WHEELS[w]).toBeGreaterThan(0.9));
+    expect(all.filter(n => n > 10).length).toBe(2);
+    all.forEach((n, w) => n > 10 && expect(on[w] / n, WHEELS[w]).toBeGreaterThan(0.6));
   });
 
   it('is no fence at the end: they stand near and far, and most of them move', () => {

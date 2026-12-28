@@ -14,7 +14,7 @@ import bpy, bmesh
 import ctypes, meshoptimizer
 from meshoptimizer._loader import lib as meshlib
 import numpy as np
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import binary_dilation, distance_transform_edt
 from mathutils import Vector, noise
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
@@ -383,6 +383,13 @@ mat = bpy.data.materials.new('high'); mat.use_nodes = True; nt = mat.node_tree; 
 at = nt.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'zone'; em = nt.nodes.new('ShaderNodeEmission'); ou = nt.nodes.new('ShaderNodeOutputMaterial')
 nt.links.new(at.outputs['Color'], em.inputs['Color']); nt.links.new(em.outputs[0], ou.inputs[0])
 to = lambda a: Image.fromarray(np.clip(np.round(a * 255), 0, 255).astype(np.uint8))
+def upright(nmap, name):
+    """Where a ray met the inside of a fold the relief points into the cloth, and is drawn as a grey rag. Such places go flat, and what is round them comes down to them over a few texels."""
+    low_ = nmap[..., 2] * 2 - 1 < 0.3; bad = binary_dilation(low_, iterations=2); near = np.clip(1 - distance_transform_edt(~bad) / 5, 0, 1)[..., None]
+    v = (nmap * 2 - 1) * (1 - near) + np.array([0, 0, 1]) * near; v /= np.maximum(np.linalg.norm(v, axis=2, keepdims=True), 1e-6)
+    print(name, 'relief flattened', round(100 * low_.mean(), 2), '% of the sheet'); assert v[..., 2].min() > 0.25, 'relief that points into the cloth'
+    return v * 0.5 + 0.5
+
 def printed(parts, low, name, room=SIZE):
     """Shade, colours and relief of the full clothes, on the sheet of the light ones. With GP_KEEP set they stay as they are: it takes five minutes, and only the shapes may have changed."""
     if os.environ.get('GP_KEEP'): return
@@ -400,6 +407,7 @@ def printed(parts, low, name, room=SIZE):
     scene.cycles.samples = 4; nmap = bake('NORMAL').copy(); mask = bake('EMIT').copy(); scene.cycles.samples = 40; met = mask[..., 0] > 0.5; mask[..., 0] = np.clip(bake('AO')[..., 0], 0, 1) ** 0.9
     # Where the light one is too far from the full one to have met it, what is beside it does.
     far, (y, x) = distance_transform_edt(~met, return_indices=True); lost = ~met & (far < 24); mask[lost] = mask[y[lost], x[lost]]; nmap[lost] = (0.5, 0.5, 1)
+    nmap = upright(nmap, name)
     to(mask).resize((room, room), Image.LANCZOS).save(os.path.join(OUT, f'{name}.webp'), quality=88, method=6); to(nmap).resize((room, room), Image.LANCZOS).save(os.path.join(OUT, f'{name}-n.webp'), quality=90, method=6); low.hide_render = True
 
 # What a part is, as gl/figure.ts knows them: 0 cloth, 1 black, 2 boots, 3 a helmet, 4 the hood under it, 5 gloves, 6 skin, 7 trousers, 8 a collar, 9 a pass.
@@ -429,7 +437,8 @@ def pack(o, tag):
         LW = np.array([LW[v.index] if code[v.index] in (3, 10, 11, 12) or not v.link_edges else 0.5 * LW[v.index] + 0.5 * np.mean([LW[e.other_vert(v).index] for e in v.link_edges], 0) for v in bm.verts])
     # An arm going up opens the armpit, and a man who kneels his seat: there the cloth gives over a hand's breadth, not at one edge.
     kind = np.array(code); e = np.array([[v.index for v in q.verts] for q in bm.edges]); e = e[(kind[e[:, 0]] == kind[e[:, 1]]) & np.isin(kind[e[:, 0]], (0, 7))]; bm.free()
-    places = [(ends[f'upper.{s}'][0] - [0, 0.08, 0], 0.16) for s in 'LR'] + [((ends['thigh.L'][0] + ends['thigh.R'][0]) / 2 - [0, 0.12, 0], 0.14)]
+    # And over the muscle of the shoulder too, but not as far in as the collar, which would stand off his neck.
+    places = [(ends[f'upper.{s}'][0] - [0, 0.08, 0], 0.16) for s in 'LR'] + [(ends[f'upper.{s}'][0] + [0.045 * np.sign(ends[f'upper.{s}'][0][0]), -0.02, 0], 0.09) for s in 'LR'] + [((ends['thigh.L'][0] + ends['thigh.R'][0]) / 2 - [0, 0.12, 0], 0.14)]
     gives = (np.max([np.exp(-(np.linalg.norm(G(lp) - c, axis=1) / r) ** 4) for c, r in places], 0) * np.isin(kind, (0, 7)))[:, None]; near = np.maximum(np.bincount(e.ravel(), minlength=len(lp)), 1)[:, None]
     for _ in range(120):
         mean = np.zeros_like(LW); np.add.at(mean, e[:, 0], LW[e[:, 1]]); np.add.at(mean, e[:, 1], LW[e[:, 0]]); LW += gives * 0.6 * (mean / near - LW) * (mean.sum(1, keepdims=True) > 0)

@@ -160,18 +160,79 @@ function owes(s: Session, c: Racer): boolean {
   return stopPays(Math.max(0, c.health.tyres - left / lifeOf(s.laps)), togo, s.laps);
 }
 
+/** Where a car is in the race, s, with the stop it is making or has still to make taken off it. */
+function stands(s: Session, c: Racer): number {
+  if (c.finished) return clocked(s, c.lap * s.track.length);
+  const L = laneOf(s.track);
+  const u = fromLine(s.track, c.place.s);
+  const lost = c.pit && u < L.on ? visit(s, c) - (clocked(s, c.dist + L.on - u) - clocked(s, c.dist)) : owes(s, c) ? stopCosts(s) : 0;
+  return clocked(s, c.dist) - lost;
+}
+
 /** The place each stop still to be made would leave the player in, give or take `slack` seconds. The same as the place they are in once nobody owes one. */
 export function afterStops(s: Session, slack = 0): number {
-  const L = laneOf(s.track);
-  const stands = (c: Racer): number => {
-    if (c.finished) return clocked(s, c.lap * s.track.length);
-    const u = fromLine(s.track, c.place.s);
-    const lost = c.pit && u < L.on ? visit(s, c) - (clocked(s, c.dist + L.on - u) - clocked(s, c.dist)) : owes(s, c) ? stopCosts(s) : 0;
-    return clocked(s, c.dist) - lost;
-  };
   const me = s.cars[s.player];
-  const mine = stands(me);
-  return 1 + s.cars.filter(c => c !== me && stands(c) > mine + slack).length;
+  const mine = stands(s, me);
+  return 1 + s.cars.filter(c => c !== me && stands(s, c) > mine + slack).length;
+}
+
+/** Seconds a car with its stop still to make will lose before it on tyres that are older than the other's. */
+function fades(s: Session, c: Racer, other: Racer): number {
+  if (c.pit || !owes(s, c)) return 0;
+  const L = laneOf(s.track);
+  const u = fromLine(s.track, c.place.s);
+  const left = L.off - u + (u >= L.on ? s.track.length : 0);
+  return left <= 0 ? 0 : Math.max(0, (clocked(s, c.dist + left) - clocked(s, c.dist)) * (1 / Math.sqrt(c.hurt.grip) - 1 / Math.sqrt(other.hurt.grip)));
+}
+
+/** How the duel with the named rival stands while either of them still has to stop, and just after. */
+export interface Contest {
+  /** Their stop is to come, or the player's is; they are at their box; or they have just come back. */
+  kind: 'theirs' | 'yours' | 'box' | 'out';
+  /** Seconds the player is in front by once those stops are made. */
+  lead: number;
+  /** What the crews have taken: theirs so far, and the player's. */
+  time: number;
+  mine: number;
+}
+
+/** Seconds for which it is news where the rival has come out. */
+const NEWS = 5;
+
+/** The duel through the stops, asked as often as the picture is drawn; and, once both have been in, what the stops were worth against them. */
+export function createContest(): { look(s: Session): Contest | null; won(): { by: number; passed: boolean } | null } {
+  let before: number | null = null;
+  /** When either went into the pits, and how long it was before they were back on the road. */
+  const been = [{ since: 0, took: 0 }, { since: 0, took: 0 }];
+  let won: { by: number; passed: boolean } | null = null;
+  return {
+    won: () => won,
+    look(s) {
+      const [me, foe] = [s.cars[s.player], s.cars[s.foe]];
+      if (!foe || !s.wear || s.phase !== 'live' || me.finished || foe.finished) return null;
+      const road = clocked(s, me.dist) - clocked(s, foe.dist);
+      if (!me.stops && !foe.stops && !me.pit && !foe.pit) before = road;
+      [me, foe].forEach((c, k) => {
+        const b = been[k];
+        if (c.pit) b.since ||= s.time;
+        else {
+          if (b.since && c.stops) b.took ||= s.time - b.since;
+          b.since = 0;
+        }
+      });
+      if (me.pit) return null;
+      const both = me.stops > 0 && foe.stops > 0 && !foe.pit;
+      // By the two visits alone: whoever stops a lap later has driven that lap as well, and none of it is the crews' doing.
+      if (both && before !== null && been.every(b => b.took)) won ??= { by: been[1].took - been[0].took, passed: before < 0 && road > 0 };
+      const told = { lead: stands(s, me) - stands(s, foe) + fades(s, foe, me) - fades(s, me, foe), time: 0, mine: me.quickest };
+      if (me.stops && foe.pit?.phase === 'stop') return { ...told, kind: 'box', time: (foe.pit.clock ?? 0) - (foe.pit.wait?.time ?? 0) };
+      // Served, and on the way back: nobody owes anything any more.
+      if (me.stops && foe.stops && foe.pit?.phase === 'out') return { ...told, kind: 'out', time: foe.quickest };
+      if (me.stops && (foe.pit || owes(s, foe))) return { ...told, kind: 'theirs' };
+      if (both && foe.stops === 1 && s.time - foe.joined < NEWS) return { ...told, kind: 'out', time: foe.quickest };
+      return foe.stops && owes(s, me) ? { ...told, kind: 'yours' } : null;
+    }
+  };
 }
 
 /** Seconds either way that nobody can be sure of, how often a race of so many parts to the lap is looked at again, and for how long what is found has to hold. */
@@ -181,9 +242,13 @@ const HOLDS = 2;
 export interface Outlook {
   from: number;
   to: number;
-  /** Which way it went, on the look after a stop was really made. */
-  turn: '' | 'up' | 'down';
+  /** Which way it went, on the look after a stop was really made; or that there are no more of them to come, which is said for a moment and then never again. */
+  turn: '' | 'up' | 'down' | 'end';
 }
+/** Seconds that is said for. */
+const ENDS = 4;
+/** Whose stops are still to come, or not over yet. */
+const pending = (s: Session): Racer[] => s.cars.filter(c => !c.finished && (owes(s, c) || (c.pit && fromLine(s.track, c.place.s) < laneOf(s.track).on)));
 /**
  * The place after the stops as something to be read at a glance: from one place to another while it is close, looked at again
  * three times a lap and whenever somebody has made a stop, and never changed for what does not last. Cars that swap
@@ -194,9 +259,24 @@ export function createOutlook(): (s: Session) => Outlook | null {
   let [part, made, since] = [-1, -1, -1];
   let fresh = false;
   let next = { from: 0, to: 0 };
+  let open: boolean | null = null;
+  let [turned, ended] = [-1, -1];
   return s => {
     const me = s.cars[s.player];
-    if (!s.wear || s.phase !== 'live' || me.pit || me.finished || !s.cars.some(c => c.stops)) return (now = null);
+    if (!s.wear || s.phase !== 'live' || me.pit || me.finished || !s.cars.some(c => c.stops)) return (now = open = null);
+    if (ended >= 0) return s.time - ended < ENDS ? { from: me.position, to: me.position, turn: 'end' } : null;
+    // A stop behind the player takes nothing from them and gives them nothing: it is their own and those in front that count.
+    // Nor is there anything to tell on the last lap, where whoever has not been in by now is not coming.
+    const left = pending(s);
+    const front = left.some(c => c === me || c.position < me.position);
+    const counts = front && !(me.stops && me.lap >= s.laps - 1);
+    if (counts === (open ??= counts)) turned = -1;
+    else if (turned < 0) turned = s.time;
+    else if (s.time - turned >= HOLDS) {
+      [open, turned] = [counts, -1];
+      if (!open && !front && me.stops) ended = s.time;
+    }
+    if (!open) return (now = null);
     const seen = { from: afterStops(s, UNSURE), to: afterStops(s, -UNSURE) };
     const at = Math.floor((me.dist / s.track.length) * PARTS);
     const stops = s.cars.reduce((n, c) => n + c.stops, 0);

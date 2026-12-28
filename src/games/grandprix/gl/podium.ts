@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createTroupe, type Figure, type P3, type Pose } from './figure';
 import { SPONSOR } from './livery';
 import { driverLook, lookOf } from './looks';
+import { claps, CUPPED } from '../claps';
 import type { Racer } from '../race';
 import { TEAM_IDS, TEAMS, type Driver, type TeamId } from '../teams';
 import { DS, groundY, sampleAt, type Track } from '../track';
@@ -369,15 +370,15 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         // Seven ways to be glad of it: most clap over their heads, others punch the air, hold both arms up, or stand by with theirs folded.
         const does = WAYS[n % WAYS.length];
         // Where the palms are: together they are a finger apart.
-        const gap = 0.012 + beat * 0.2;
+        const gap = claps(time, n, 0.15);
         const y = 1.12 + roar * (0.66 + f.eager * 0.12);
         const pose: Pose = { x: f.x, y: f.y + (does === 'folds' ? 0 : hop), z: f.z, a: f.a, hip: 0.93 - roar * 0.02 * beat + breath(n), lean: 0.03, step: 0, run: 0, left: null, right: null, look: [0, 2.7, 0.2], mood: { smile: 0.35 + 0.6 * roar * f.eager, open: roar * (does === 'fist' || does === 'arms' ? 0.55 + 0.3 * Math.sin(cycle * 0.5) : 0.25 * f.eager) } };
         if (does === 'folds') Object.assign(pose, { fold: true, hip: 0.935 });
         else if (does === 'arms') Object.assign(pose, { left: put(0.12, 1.1 + roar * 0.82, 0.26 + 0.05 * beat), right: put(0.12, 1.1 + roar * 0.8, -0.26 - 0.05 * beat), grip: 1 });
         else if (does === 'fist') Object.assign(pose, { right: put(0.2, y + 0.16 * beat, -0.24), left: roar > 0.5 ? null : put(0.34, 1.05, 0.2), grip: 1 });
         // Low, in front of the chest, as one claps who means to go on for a while.
-        else if (does === 'low') Object.assign(pose, { left: put(0.33, 1.2, gap * 0.8), right: put(0.33, 1.2, -gap * 0.8), grip: 0.12 });
-        else Object.assign(pose, { left: put(0.34, y, gap), right: put(0.33, y, -gap), grip: 0.12 });
+        else if (does === 'low') Object.assign(pose, { left: put(0.33, 1.2 + CUPPED, gap), right: put(0.33, 1.2, -gap), grip: 0.12 });
+        else Object.assign(pose, { left: put(0.34, y + CUPPED, gap), right: put(0.33, y, -gap), grip: 0.12 });
         folk.pose(3 + n, pose);
       });
       folk.flush(group.worldToLocal(eyeHere.copy(eye)));
@@ -416,20 +417,32 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         camera.updateProjectionMatrix();
         return cut;
       }
+      if (now === 4 && tall) {
+        // The three of them from low down among those who clap, creeping in and past: tall enough for the cups and for whoever is in front.
+        const v = 1 - Math.exp(-(time - WIDER) / 5);
+        group.localToWorld(spot.set(1.1 - 0.9 * v + 0.1 * Math.sin(time * 0.3), 1.05 + 0.08 * v, 8.2 - 0.6 * v));
+        group.localToWorld(goal.set(0.05, 1.62, 0));
+        camera.up.set(0, 1, 0);
+        camera.position.copy(spot);
+        camera.lookAt(goal);
+        // Opened as it comes nearer, so that the outer two and their cups never leave the picture.
+        camera.fov = clamp((Math.atan(2.75 / spot.distanceTo(goal) / camera.aspect) * 360) / Math.PI, 24, 80);
+        camera.near = 0.3;
+        camera.updateProjectionMatrix();
+        return cut;
+      }
       // One long move in, which comes to rest and then only breathes.
       const u = 1 - Math.exp(-time / 2.6);
       const a = -0.5 + u * 0.4 + Math.sin(time * 0.16) * 0.13 * u;
-      // Upright, the last picture is nearer than the first: the steps and those on them, and less of the road.
-      const last = tall && now === 4;
       const far = 16.5 - u * 4.7;
       group.localToWorld(spot.set(Math.sin(a) * far, 3.5 - u * 1.15, Math.cos(a) * far));
       // Aimed low, so that the car stands clear of the names along the foot of the screen.
-      group.localToWorld(goal.set(0, last ? 1.75 : 0.7, 0.4));
+      group.localToWorld(goal.set(0, 0.7, 0.4));
       camera.up.set(0, 1, 0);
       camera.position.copy(spot);
       camera.lookAt(goal);
       // Ten metres across whatever the screen: a phone held upright needs the wider lens.
-      camera.fov = clamp((Math.atan((last ? 3.7 : tall ? 6.9 : 6.3) / (far - 0.6) / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 74);
+      camera.fov = clamp((Math.atan((tall ? 6.9 : 6.3) / (far - 0.6) / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 74);
       camera.near = 0.5;
       camera.updateProjectionMatrix();
       return cut;

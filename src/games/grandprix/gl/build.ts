@@ -144,9 +144,10 @@ export const CHUNK = 64;
 /** One soup for each stretch of road, made on first use. */
 export class Chunks {
   soups: Soup[] = [];
-  constructor(readonly t: Track) {}
+  /** `long` is how many samples go to one: more where little is in each, since a draw costs a phone more than the few triangles it leaves out. */
+  constructor(readonly t: Track, readonly long = CHUNK) {}
   at(i: number): Soup {
-    const k = Math.floor(wrap(i, this.t.n) / CHUNK);
+    const k = Math.floor(wrap(i, this.t.n) / this.long);
     return (this.soups[k] ??= new Soup());
   }
   meshes(material: THREE.Material, into: THREE.Object3D, cast = false, receive = true): THREE.Mesh[] {
@@ -162,6 +163,36 @@ export class Chunks {
     }
     return out;
   }
+}
+
+/**
+ * Several shapes as one, to be drawn at once: each with its near triangles first and then, as `userData.far` has it, those
+ * it is drawn by from further off. The near ones of them all come first, and the far ones after.
+ */
+export function joined(shapes: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  const near: number[] = [];
+  const far: number[] = [];
+  let base = 0;
+  for (const g of shapes) {
+    const [from, count] = (g.userData.far as [number, number] | undefined) ?? [g.index!.count, 0];
+    for (let k = 0; k < from + count; k++) (k < from ? near : far).push(g.index!.getX(k) + base);
+    base += g.getAttribute('position').count;
+  }
+  for (const name of Object.keys(shapes[0].attributes)) {
+    const parts = shapes.map(g => g.getAttribute(name) as THREE.BufferAttribute);
+    const all = new Float32Array(base * parts[0].itemSize);
+    let at = 0;
+    for (const p of parts) {
+      all.set(p.array, at);
+      at += p.array.length;
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(all, parts[0].itemSize));
+  }
+  out.setIndex([...near, ...far]);
+  out.userData.far = [near.length, far.length];
+  out.setDrawRange(0, near.length);
+  return out;
 }
 
 export interface Finish {

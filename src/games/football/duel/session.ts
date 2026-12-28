@@ -9,7 +9,7 @@
  */
 import { newKey, openRoom, isKey, type Room, type Side } from '../../tanks/duel/room';
 import { KEEP_SECONDS, startRelays, type Relays } from '../../tanks/duel/relays';
-import { DUEL_WINDOW, chooseKick, createShootout, landKick, tickShootout, type ShootoutEvent, type ShootoutState } from '../shootout';
+import { DUEL_WINDOW, chooseKick, createShootout, isDecided, landKick, tickShootout, type ShootoutEvent, type ShootoutState } from '../shootout';
 import type { MatchEvent, MatchInput } from '../match';
 import { teamByCode, type Team } from '../teams';
 import { canConnect, openDirect, type Direct } from './direct';
@@ -231,6 +231,11 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
     const them = seat.theirs;
     if (gone || !them) return;
     // Whoever leaves a match drops the line first, so it may already look lost.
+    if (them.left && stage === 'playing' && shootout) {
+      // He may have seen the end of it before leaving: `resolve` says whether there is one.
+      void resolve();
+      return;
+    }
     if (them.left && (stage !== 'over' || end === 'lost' || wants)) {
       // What he signed on his way out still counts.
       void finish();
@@ -332,6 +337,9 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
       }
     } finally {
       resolving = false;
+      // Nothing more comes from somebody who has left, and what is already here may not be enough.
+      const known = Math.min(seat.mine.reveals.length, theirs()?.reveals.length ?? 0);
+      if (seat.theirs?.left && stage === 'playing' && shootout && landed >= known && !isDecided(shootout)) stop('left');
     }
   }
 
@@ -421,7 +429,7 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
   say();
   // A room taken up again after a reload already knows the other side.
   if (seat.theirs) {
-    if ((seat.mine.kind ?? seat.theirs.kind) === 'match') {
+    if ((seat.mine.kind ?? theirs()?.kind) === 'match') {
       // The line went with the page, and what was played over it with the line.
       stage = 'over';
       end = 'lost';

@@ -82,6 +82,24 @@ describe('a throw-in', () => {
     expect([padOf(m, 0)!.queued, padOf(m, 1)!.queued]).toEqual([null, null]);
   });
 
+  it('stays on the pitch, however fast the man it is for runs at the line', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const m = restartAt(-3, CENTRE_Y, 1);
+      m.rng = seededRandom(seed);
+      const mate = m.players[0][throwTarget(m, 0)];
+      Object.assign(mate, { x: 30, fx: -1, fy: 0, speed: 105 });
+      tickMatch(m, DT, press({ c: true }));
+      let landed = false;
+      for (let i = 0; i < 120 && !landed; i++) {
+        tickMatch(m, DT);
+        landed = m.ball.z <= 0 || m.owner !== null;
+        expect(m.phase, `seed ${seed}`).toBe('play');
+        expect(m.ball.x, `seed ${seed}`).toBeGreaterThan(0);
+      }
+      expect(landed).toBe(true);
+    }
+  });
+
   it('keeps the other side off the thrower', () => {
     const m = restartAt(-3, CENTRE_Y, 1);
     const { x, y } = m.restart!;
@@ -116,6 +134,30 @@ describe('a corner', () => {
       nearest = Math.min(nearest, dist(m.ball.x, m.ball.y, CENTRE_X, PITCH_L));
     }
     expect(nearest).toBeLessThan(80);
+  });
+
+  it('is headed at goal by the attacker who wins it, and away by the defender', () => {
+    const won = { attacker: new Set<string>(), defender: new Set<string>() };
+    for (const end of ['attacker', 'defender'] as const) {
+      for (let seed = 0; seed < 30; seed++) {
+        const m = createMatch({ rng: seededRandom(seed * 7919 + 5), difficulty: 0.45, humans: 2 });
+        for (let i = 0; i < 100; i++) tickMatch(m, DT);
+        // Side 0 goes for it with a man of side 1 beside him.
+        const goalY = attackGoalY(end === 'attacker' ? 1 : 0, false);
+        const y = goalY === 0 ? 30 : PITCH_L - 30;
+        Object.assign(m, { phase: 'play', owner: null, restart: null, passInFlight: null, lastFromCross: true, setPiece: true, kickGrace: null, controlled: 4, manualHold: 1 });
+        Object.assign(m.ball, { x: CENTRE_X, y, z: TRAP_Z + 8, vx: 0, vy: 0, vz: 0 });
+        Object.assign(m.kickFrom, { x: 0, y: goalY });
+        Object.assign(m.players[0][4], { x: CENTRE_X + 4, y, strike: 0, down: 0, slide: 0 });
+        Object.assign(m.players[1][4], { x: CENTRE_X - 4, y, strike: 0, down: 0, slide: 0 });
+        m.prev = { a: false, b: false, c: false };
+        const events = tickMatch(m, DT, press({ a: true }));
+        if (!events.some(e => e.type === 'strike' && e.side === 1)) continue;
+        won[end].add(events.some(e => e.type === 'shot' && e.side === 1) ? 'shot' : 'cleared');
+      }
+    }
+    expect([...won.attacker]).toEqual(['shot']);
+    expect([...won.defender]).toEqual(['cleared']);
   });
 
   it('reads the stick as the screen shows it from either flag', () => {

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMatch, tickMatch, type MatchEvent, type MatchState } from '../../src/games/football/match';
 import * as match from '../../src/games/football/match';
 import { attackGoalY } from '../../src/games/football/pitch';
-import { DUEL_WINDOW, chooseKick, createShootout } from '../../src/games/football/shootout';
+import { DUEL_WINDOW, chooseKick, createShootout, isDecided } from '../../src/games/football/shootout';
 import { teamByCode, type Team } from '../../src/games/football/teams';
 import { createLiveMatch, mirrored, mirroredEvent } from '../../src/games/football/duel/stream';
 import { newNote, nextNote, readNote, type Note } from '../../src/games/football/duel/note';
@@ -610,6 +610,48 @@ describe('a room for two', () => {
     seat.theirs = { ...newNote('ESP', 'ISM', ownPub()), kind: 'match' };
     const s = await enter(seat);
     expect([s.stage, s.end]).toEqual(['over', 'lost']);
+  });
+
+  it('waits for the host after a reload between a lost match and the next game', async () => {
+    const seat = newSeat('guest', 'match', 'ITA', 'ANA');
+    seat.theirs = { ...newNote('ESP', 'ISM', ownPub()), kind: 'match' };
+    seat.mine = nextNote(seat.mine, 1);
+    const s = await enter(seat);
+    expect([s.stage, s.end]).toEqual(['meeting', null]);
+  });
+
+  it('plays out a shootout that was decided before the friend left', async () => {
+    const { host, guest, seats } = await room('pens');
+    const sent = vi.spyOn(league, 'submitResult');
+    let tick = 0;
+    const play = (s: Session, at: number, i: number) => s.step(1 / 60, { ...STILL, x: ((tick * (at + 3)) % 5) / 2 - 1, a: i % 20 < 12 });
+    // The guest's page sleeps whenever its own part in a kick is done, so it is never past one the host has seen.
+    await until(() => {
+      tick++;
+      for (let i = 0; i < 40; i++) {
+        play(host, 0, i);
+        if (host.stage !== 'over' && !(guest.shootout!.phase === 'result' && isDecided(guest.shootout!))) play(guest, 1, i);
+      }
+      return host.stage === 'over';
+    }, 'the host has seen the end');
+    expect(guest.stage).toBe('playing');
+    await until(() => seats[1].theirs?.sig, 'the host has signed');
+    host.leave();
+    await until(() => seats[1].theirs?.left, 'the guest hears of it');
+    await until(() => {
+      play(guest, 1, 0);
+      return guest.stage !== 'playing';
+    }, 'the guest wakes');
+    expect(guest.stage).toBe('over');
+    expect(guest.score).toEqual([host.score![1], host.score![0]]);
+    await until(() => sent.mock.calls.length === 1, 'the result is sent in all the same');
+  });
+
+  it('stops when the friend leaves in the middle of a shootout', async () => {
+    const { host, guest } = await room('pens');
+    guest.leave();
+    await until(() => host.stage === 'gone', 'the host is told');
+    expect(host.end).toBe('left');
   });
 
   it('asks again for a choice the page was closed on before it was sworn to', async () => {

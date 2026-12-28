@@ -1489,6 +1489,9 @@ export function throwTarget(m: MatchState, side: Side): number {
   return throwMate(m, side, r.taker, p.fx, p.fy, 0.35);
 }
 
+/** How far inside the lines a throw is aimed at the least. */
+const THROW_INSIDE = 12;
+
 /**
  * Two hands over the head. A short throw is to a man, and drops at his feet;
  * a long one goes where he is facing and arrives at head height, which near
@@ -1507,6 +1510,9 @@ function throwIn(m: MatchState, side: Side, ax: number, ay: number, long: boolea
     dx = t.x - p.x + t.fx * t.speed * flight + signed(m) * 4;
     dy = t.y - p.y + t.fy * t.speed * flight + signed(m) * 4;
   }
+  // Wherever he is running, it is thrown to somewhere on the pitch.
+  dx = clamp(p.x + dx, THROW_INSIDE, PITCH_W - THROW_INSIDE) - p.x;
+  dy = clamp(p.y + dy, THROW_INSIDE, PITCH_L - THROW_INSIDE) - p.y;
   const range = hypot(dx, dy) || 1;
   p.fx = dx / range;
   p.fy = dy / range;
@@ -1601,10 +1607,15 @@ function jumpsWith(m: MatchState, side: Side, idx: number): number {
  * from the stick and no charge. This is what keeps a cross a real weapon from
  * angles a ground shot cannot use.
  */
-function airStrike(m: MatchState, side: Side, idx: number, aim: number): void {
-  if (m.setPiece) {
+function airStrike(m: MatchState, side: Side, idx: number, aim: number, contested = m.setPiece): void {
+  if (contested) {
     const man = jumpsWith(m, side, idx);
-    if (man >= 0 && m.rng() < JUMP_WIN_CHANCE) return headClear(m, (1 - side) as Side, man);
+    if (man >= 0 && m.rng() < JUMP_WIN_CHANCE) {
+      const won = (1 - side) as Side;
+      // Whoever wins it at the end he attacks goes for goal; only a defender clears.
+      const attacks = Math.abs(m.ball.y - attackGoalY(won, m.swapped)) < Math.abs(m.ball.y - ownGoalY(won, m.swapped));
+      return attacks ? airStrike(m, won, man, signed(m) * 0.7, false) : headClear(m, won, man);
+    }
   }
   const contact = resolveContact(m.ball.z);
   // Meeting a ball that was deliberately delivered is a completed pass by

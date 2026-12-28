@@ -264,7 +264,8 @@ async function take(r: Result, address: string, cors: Record<string, string>): P
         const { etag } = await put(pathOf(name), JSON.stringify(next), {
           access: 'public',
           contentType: 'application/json',
-          allowOverwrite: true,
+          // The first result of a month makes the file and never replaces one, which would lose somebody else's. Losing that race is a 503, and the phone asks again.
+          allowOverwrite: loaded !== null,
           cacheControlMaxAge: BLOB_CACHE_SECONDS,
           ...(loaded ? { ifMatch: loaded.etag } : {})
         });

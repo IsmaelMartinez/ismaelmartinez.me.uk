@@ -250,6 +250,14 @@ export function chooseKick(s: ShootoutState, dt: number, input: ShootoutInput): 
 }
 
 /** Puts a kick settled elsewhere into the count and shows it. */
+/** Whether the kicks taken have decided it, though the last of them is still being looked at. */
+export function isDecided(s: ShootoutState): boolean {
+  if (s.phase !== 'result') return s.over;
+  const then: ShootoutState = { ...s, taken: [...s.taken], score: [...s.score], kicks: [...s.kicks] };
+  tickShootout(then, s.timer);
+  return then.over;
+}
+
 export function landKick(s: ShootoutState, zone: number, keeperZone: number, result: KickResult, events: ShootoutEvent[]): void {
   record(s, { side: s.turn, zone, keeperZone, result }, events);
   s.phase = 'result';

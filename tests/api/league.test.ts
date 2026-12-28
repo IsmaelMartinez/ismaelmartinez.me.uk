@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { schnorr, getPublicKey } from '@noble/secp256k1';
 import { createHash } from 'node:crypto';
+import * as store from '@vercel/blob';
 import { GET, LEAGUE_LIMIT, MAX_ROWS, PAIR_LIMIT, POST, enter, line, publish, remembered, seasonOf, type Season } from '../../api/league';
 import { resultLine, type Result } from '../../src/games/football/duel/result';
 
@@ -21,7 +22,8 @@ vi.mock('@vercel/blob', () => ({
     }
     return found ? { statusCode: 200, stream: new Response(found.json).body, blob: { etag: found.etag } } : null;
   }),
-  put: vi.fn(async (path: string, json: string, { ifMatch }: { ifMatch?: string }) => {
+  put: vi.fn(async (path: string, json: string, { ifMatch, allowOverwrite }: { ifMatch?: string; allowOverwrite?: boolean }) => {
+    if (!allowOverwrite && blob.store.has(path)) throw new Error('This blob already exists');
     if (ifMatch !== undefined && blob.store.get(path)?.etag !== ifMatch) throw new blob.PreconditionFailed();
     const etag = `e${++blob.writes}`;
     blob.store.set(path, { json, etag });
@@ -89,6 +91,24 @@ describe('the league', () => {
     expect((await (await GET(new Request('https://x/api/league'))).json()).rows).toEqual([]);
     expect((await send(played(ism, ana, [1, 1]), ism, ana)).status).toBe(200);
     expect(JSON.parse(blob.store.get(path())!.json).taken).toHaveLength(1);
+  });
+
+  it('never makes a season over one that has just been made', async () => {
+    blob.store.clear();
+    const theirs = JSON.stringify(enter(empty, played(ana, bob, [2, 0]), now(), 'x'));
+    // Another instance's file lands after this one's last look.
+    const put = vi.mocked(store.put);
+    const really = put.getMockImplementation()!;
+    put.mockImplementationOnce(async (...args) => {
+      blob.store.set(path(), { json: theirs, etag: 'theirs' });
+      return really(...args);
+    });
+    const r = played(ism, ana, [1, 0]);
+    expect((await send(r, ism, ana)).status).toBe(503);
+    expect(blob.store.get(path())!.json).toBe(theirs);
+    // Which the phone asks about again.
+    expect((await send(r, ism, ana)).status).toBe(200);
+    expect(JSON.parse(blob.store.get(path())!.json).taken).toHaveLength(2);
   });
 
   it('refuses what one of them has not signed, or signed otherwise', async () => {

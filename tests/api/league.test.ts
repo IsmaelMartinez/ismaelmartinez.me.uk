@@ -7,11 +7,13 @@ import { resultLine, type Result } from '../../src/games/football/duel/result';
 /** The store, as much of it as the league uses. `rival` runs once, between a read and the write built on it. */
 const blob = vi.hoisted(() => {
   class PreconditionFailed extends Error {}
-  return { store: new Map<string, { json: string; etag: string }>(), rival: null as null | (() => void), writes: 0, PreconditionFailed };
+  return { store: new Map<string, { json: string; etag: string }>(), rival: null as null | (() => void), lag: 0, cdn: null as null | Map<string, { json: string; etag: string }>, writes: 0, PreconditionFailed };
 });
 vi.mock('@vercel/blob', () => ({
   get: vi.fn(async (path: string, options?: { useCache?: boolean }) => {
-    const found = blob.store.get(path);
+    let found = blob.store.get(path);
+    // The CDN in front of a public store gives out the copy it first took, whatever `useCache` says.
+    if (blob.cdn && found) found = blob.cdn.get(path) ?? (blob.cdn.set(path, found), found);
     const { rival } = blob;
     if (rival && options?.useCache === false) {
       blob.rival = null;
@@ -23,6 +25,8 @@ vi.mock('@vercel/blob', () => ({
     if (ifMatch !== undefined && blob.store.get(path)?.etag !== ifMatch) throw new blob.PreconditionFailed();
     const etag = `e${++blob.writes}`;
     blob.store.set(path, { json, etag });
+    // Written, and the caller has yet to hear of it.
+    if (blob.lag) await new Promise(done => setTimeout(done, blob.lag));
     return { etag };
   }),
   BlobPreconditionFailedError: blob.PreconditionFailed
@@ -47,7 +51,11 @@ const send = async (r: Result, host: P, guest: P, address?: string) => post({ re
 const path = () => `league/football-${seasonOf(now())}.json`;
 const empty: Season = { players: {}, taken: [] };
 
+let before = 0;
 beforeEach(() => {
+  blob.cdn = null;
+  blob.lag = 0;
+  before = blob.writes;
   blob.store.clear();
   blob.rival = null;
   remembered.clear();
@@ -119,6 +127,30 @@ describe('the league', () => {
     expect(counted).toBe(false);
     expect(table.rows[0].goals).toEqual([PAIR_LIMIT, 0]);
     expect((await (await send(played(ism, bob, [1, 0]), ism, bob)).json()).counted).toBe(true);
+  });
+
+  it('counts a result though a stranger has sent another under its name', async () => {
+    const real = played(ism, ana, [1, 0]);
+    const eve = [player(8, 'EVE'), player(9, 'EVA')];
+    await send({ ...real, host: eve[0].who, guest: eve[1].who }, eve[0], eve[1], '6.6.6.6');
+    const { table } = await (await send(real, ism, ana)).json();
+    expect(table.rows.map((x: { name: string }) => x.name)).toContain('ISM');
+  });
+
+  it('counts a result with a name it will not print, without printing it', async () => {
+    const rude = player(5, 'TIT');
+    const { counted, table } = await (await send(played(rude, ana, [2, 0]), rude, ana)).json();
+    expect(counted).toBe(true);
+    expect(table.rows.map((x: { name: string }) => x.name)).toEqual(['AAA', 'ANA']);
+  });
+
+  it('answers both phones when they send the same result together', async () => {
+    blob.cdn = new Map();
+    blob.lag = 800;
+    const r = played(ism, ana, [1, 0]);
+    const all = await Promise.all([send(r, ism, ana, '1.1.1.1'), send(r, ism, ana, '2.2.2.2')]);
+    expect(all.map(x => x.status)).toEqual([200, 200]);
+    expect(blob.writes - before).toBe(1);
   });
 
   it('takes only so many a day from everybody', async () => {

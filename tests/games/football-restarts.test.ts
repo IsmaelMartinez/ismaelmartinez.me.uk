@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSIST_WINDOW, DEFENCE_SET, NEUTRAL_INPUT, createMatch, padOf, shoot, throwTarget, tickMatch, type MatchInput, type MatchState } from '../../src/games/football/match';
+import { ASSIST_WINDOW, DEFENCE_SET, NEUTRAL_INPUT, TRAP_Z, createMatch, padOf, shoot, throwTarget, tickMatch, type MatchInput, type MatchState } from '../../src/games/football/match';
 import { CENTRE_X, CENTRE_Y, PITCH_L, PITCH_W, attackGoalY, dist, type Side } from '../../src/games/football/pitch';
 import { RESTART_GAP, cornerMarkers, pickedMarker } from '../../src/games/football/setpieces';
 import { competent } from './football-policies';
@@ -53,6 +53,24 @@ describe('a throw-in', () => {
       caught = m.owner?.side === 0 && m.owner.idx === mate;
     }
     expect(caught).toBe(true);
+  });
+
+  it('is played first time by a button pressed while it is still in the air', () => {
+    for (const button of ['a', 'b', 'c'] as const) {
+      const m = restartAt(-3, CENTRE_Y, 1);
+      for (let i = 0; i < 50; i++) tickMatch(m, DT);
+      const mate = throwTarget(m, 0);
+      tickMatch(m, DT, press({ c: true }));
+      for (let i = 0; i < 6; i++) tickMatch(m, DT);
+      expect(m.ball.z, 'well up').toBeGreaterThan(10);
+      let near = 0;
+      while (dist(m.ball.x, m.ball.y, m.players[0][mate].x, m.players[0][mate].y) > 45 && near++ < 60) tickMatch(m, DT);
+      expect(m.ball.z, 'still up').toBeGreaterThan(TRAP_Z);
+      tickMatch(m, DT, press({ [button]: true }));
+      expect(m.controlled, button).toBe(mate);
+      expect(m.players[0][mate].slide, button).toBe(0);
+      expect(padOf(m, 0)!.queued?.key, button).toBe(button);
+    }
   });
 
   it('keeps the other side off the thrower', () => {

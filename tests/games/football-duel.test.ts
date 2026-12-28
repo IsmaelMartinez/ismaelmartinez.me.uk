@@ -10,12 +10,13 @@ import { attackGoalY } from '../../src/games/football/pitch';
 import { DUEL_WINDOW, chooseKick, createShootout } from '../../src/games/football/shootout';
 import { teamByCode, type Team } from '../../src/games/football/teams';
 import { createLiveMatch, mirrored, mirroredEvent } from '../../src/games/football/duel/stream';
-import { newNote, nextNote, readNote } from '../../src/games/football/duel/note';
+import { newNote, nextNote, readNote, type Note } from '../../src/games/football/duel/note';
 import { pickHash, resolveKick, salted, takerOf } from '../../src/games/football/duel/penalties';
 import { ownPub, sign, signedBy } from '../../src/games/football/duel/league';
-import { newSeat, openSession, type Seat, type Session } from '../../src/games/football/duel/session';
+import { keepSeat, newSeat, openSession, savedSeat, type Seat, type Session } from '../../src/games/football/duel/session';
 import { fragment, readInvite } from '../../src/games/football/duel/panel';
-import { newKey } from '../../src/games/tanks/duel/room';
+import { newKey, openRoom } from '../../src/games/tanks/duel/room';
+import { startRelays } from '../../src/games/tanks/duel/relays';
 import { POLICIES, type Policy } from './football-policies';
 import { seededRandom } from './seeded-random';
 
@@ -150,7 +151,13 @@ describe('penalties on two phones', () => {
 
   it('says nothing of a choice in its hash', async () => {
     const choice = { zone: 2, power: 0.5 };
-    expect(await pickHash(salted(choice))).not.toBe(await pickHash(salted(choice)));
+    expect(await pickHash(salted(choice), 'host', 0, 0)).not.toBe(await pickHash(salted(choice), 'host', 0, 0));
+  });
+
+  it('swears to a choice for one side, one game and one kick', async () => {
+    const pick = salted({ zone: 2, power: 0.5 });
+    const all = [pickHash(pick, 'host', 0, 0), pickHash(pick, 'guest', 0, 0), pickHash(pick, 'host', 1, 0), pickHash(pick, 'host', 0, 1)];
+    expect(new Set(await Promise.all(all)).size).toBe(4);
   });
 
   it('takes turns, and takes turns at going first', () => {
@@ -406,6 +413,114 @@ describe('a room for two', () => {
       return host.stage === 'gone';
     }, 'the host has stopped');
     expect(host.end).toBe('cheat');
+  });
+
+  /** Someone on the guest's side of the room with code of his own: he sends what he likes. */
+  async function stranger(answer: (host: Note, mine: Note) => Promise<Partial<Note> | null>) {
+    const seat = newSeat('host', 'pens', 'ESP', 'ISM');
+    const mine = { ...newNote('ITA', 'BAD', 'c'.repeat(64)) };
+    const opened = await openRoom(seat.key);
+    let busy = false;
+    const relays = await startRelays(opened, 'guest', {
+      changed() {}, stamped() {},
+      async message(value) {
+        const host = readNote(value);
+        if (!host || busy) return;
+        busy = true;
+        const next = await answer(host, mine);
+        busy = false;
+        if (next) relays.send(Object.assign(mine, next));
+      }
+    }, 0, ['wss://here']);
+    sessions.push({ close: () => relays.close() } as Session);
+    const host = await enter(seat);
+    relays.send(mine);
+    const ends = () => until(() => {
+      for (let i = 0; i < 40; i++) host.step(1 / 60, { ...STILL, a: i % 20 < 12 });
+      return host.stage === 'gone' || host.shootout?.over || host.shootout!.kicks.length > 2;
+    }, 'something came of it');
+    await until(() => host.stage === 'playing', 'the host plays');
+    return { host, ends };
+  }
+
+  it('stops at a hash that is changed once the other choice has been seen', async () => {
+    const { host, ends } = await stranger(async (his, mine) => {
+      const shown = his.reveals.at(-1);
+      const kick = his.commits.length - 1;
+      if (kick >= 0 && his.reveals.length <= kick && mine.commits.length <= kick) return { commits: [...mine.commits, 'd'.repeat(64)] };
+      if (!shown || mine.reveals.length >= his.reveals.length) return null;
+      const pick = salted({ zone: shown.zone, power: 0 });
+      return { commits: [...mine.commits.slice(0, kick), await pickHash(pick, 'guest', 0, kick)], reveals: [...mine.reveals, pick] };
+    });
+    await ends();
+    expect([host.stage, host.end]).toEqual(['gone', 'cheat']);
+  });
+
+  it("stops at the host's own hash sent back to it", async () => {
+    const { host, ends } = await stranger(async his => (his.commits.length ? { commits: his.commits, reveals: his.reveals } : null));
+    await ends();
+    expect([host.stage, host.end]).toEqual(['gone', 'cheat']);
+  });
+
+  it('finds its place when the invitation is opened again in another tab', async () => {
+    const { host, guest, seats } = await room('pens');
+    await until(() => {
+      for (let i = 0; i < 40; i++) [host, guest].forEach(s => s.step(1 / 60, { ...STILL, a: i % 20 < 12 }));
+      return guest.shootout!.kicks.length >= 2;
+    }, 'two kicks have been taken');
+    const { kicks } = guest.shootout!;
+    guest.close();
+    keepSeat(seats[1]);
+    vi.stubGlobal('sessionStorage', store());
+    const seat = savedSeat(seats[1].key);
+    expect(seat?.side).toBe('guest');
+    const again = await enter(seat!);
+    await shootItOut(host, again);
+    expect(again.shootout!.kicks.slice(0, 2)).toEqual(kicks.slice(0, 2));
+    expect(again.score).toEqual([host.score![1], host.score![0]]);
+  });
+
+  it('lets a room be tried in two tabs, until somebody has joined', () => {
+    const seat = newSeat('host', 'pens', 'ESP', 'ISM');
+    keepSeat(seat);
+    expect(savedSeat(seat.key)?.side).toBe('host');
+    vi.stubGlobal('sessionStorage', store());
+    expect(savedSeat(seat.key)).toBeNull();
+    keepSeat({ ...seat, theirs: seat.mine, stamp: Date.now() / 1000 - 2 * 86400 });
+    vi.stubGlobal('sessionStorage', store());
+    expect(savedSeat(seat.key), 'from the day before yesterday').toBeNull();
+  });
+
+  it('still knows the result as signed after the host reloads', async () => {
+    const { host, guest, seats } = await room('pens');
+    await shootItOut(host, guest);
+    await until(() => host.league.verdict && guest.league.verdict, 'signed by both');
+    host.close();
+    const at = seats[0].mine.at;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue((at + 100) * 1000);
+    const again = await enter(JSON.parse(JSON.stringify(seats[0])) as Seat);
+    await until(() => {
+      again.step(1 / 60, STILL);
+      for (let i = 0; i < 60; i++) again.step(1 / 60, STILL);
+      return again.league.verdict;
+    }, 'the reloaded host has the verdict');
+    clock.mockRestore();
+  });
+
+  it('gives a match up on both phones when one of them went quiet for too long', async () => {
+    vi.stubGlobal('RTCPeerConnection', FakePeer);
+    const { host, guest } = await room('match');
+    for (let i = 0; i < 60 * 13; i++) host.step(1 / 60, STILL);
+    expect([host.stage, host.end]).toEqual(['over', 'lost']);
+    await until(() => {
+      guest.step(1 / 60, STILL);
+      return guest.stage === 'over';
+    }, 'the guest does not play on alone');
+    expect(guest.end).toBe('lost');
+    guest.rematch();
+    host.rematch();
+    await until(() => host.stage === 'playing' && guest.stage === 'playing', 'they carry on');
+    expect([host.kind, guest.kind]).toEqual(['pens', 'pens']);
   });
 
   it.each(['pens', 'match'] as const)('says so when the friend leaves (%s)', async kind => {

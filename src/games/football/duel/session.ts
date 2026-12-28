@@ -8,7 +8,7 @@
  * other later.
  */
 import { newKey, openRoom, isKey, type Room, type Side } from '../../tanks/duel/room';
-import { startRelays, type Relays } from '../../tanks/duel/relays';
+import { KEEP_SECONDS, startRelays, type Relays } from '../../tanks/duel/relays';
 import { DUEL_WINDOW, chooseKick, createShootout, landKick, tickShootout, type ShootoutEvent, type ShootoutState } from '../shootout';
 import type { MatchEvent, MatchInput } from '../match';
 import { teamByCode, type Team } from '../teams';
@@ -43,21 +43,47 @@ export const newSeat = (side: Side, want: Kind, team: string, name: string, key 
 
 export function keepSeat(seat: Seat | null): void {
   try {
-    if (seat) sessionStorage.setItem(SAVED, JSON.stringify(seat));
-    else sessionStorage.removeItem(SAVED);
+    for (const store of [sessionStorage, localStorage]) {
+      if (seat) store.setItem(SAVED, JSON.stringify(seat));
+      else store.removeItem(SAVED);
+    }
   } catch {
     // Then a reload loses the room and nothing else does.
   }
 }
 
-/** The seat this tab had in this room before it was reloaded. */
+/**
+ * The seat this tab had in this room before it was reloaded, or another tab
+ * before it was closed: the invitation opened again has to find its place in
+ * the shootout, not begin it anew. Another tab's seat counts only once
+ * somebody has joined, so that a room can be tried out in two tabs.
+ */
 export function savedSeat(key: string): Seat | null {
-  try {
-    const seat = JSON.parse(sessionStorage.getItem(SAVED) ?? 'null') as Seat | null;
-    return seat && isKey(seat.key) && seat.key === key && readNote(seat.mine) && Array.isArray(seat.picks) ? seat : null;
-  } catch {
-    return null;
-  }
+  const read = (from: 'sessionStorage' | 'localStorage'): Seat | null => {
+    try {
+      const seat = JSON.parse(globalThis[from].getItem(SAVED) ?? 'null') as Seat | null;
+      return seat && isKey(seat.key) && seat.key === key && readNote(seat.mine) && Array.isArray(seat.picks) ? seat : null;
+    } catch {
+      return null;
+    }
+  };
+  const elsewhere = () => {
+    const seat = read('localStorage');
+    return seat?.theirs && seat.stamp > Date.now() / 1000 - KEEP_SECONDS ? seat : null;
+  };
+  return read('sessionStorage') ?? elsewhere();
+}
+
+/**
+ * What a new note does to the one held. Within a game the lists only grow: a
+ * hash that changed after this phone showed its own choice is a cheat, and a
+ * note with less in it than the last is an old one.
+ */
+function against(held: Note | null, note: Note): 'news' | 'old' | 'cheat' {
+  if (!held || note.game > held.game) return 'news';
+  if (note.game < held.game) return 'old';
+  if (held.commits.some((hash, i) => i < note.commits.length && note.commits[i] !== hash)) return 'cheat';
+  return note.commits.length < held.commits.length || note.reveals.length < held.reveals.length ? 'old' : 'news';
 }
 
 /** Before there is a game; looking for each other; playing; at the end; and for good. */
@@ -126,6 +152,12 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
     stage = final ? 'gone' : 'over';
     if (final) shut(false);
     changed();
+  }
+
+  /** Gives the match up, and the line with it, so that neither phone plays on alone and the next game is penalties. */
+  function lose(): void {
+    stop('lost', false);
+    direct?.close();
   }
 
   function shut(leaving: boolean): void {
@@ -209,6 +241,10 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
       }
       changed();
     }
+    if (!host && ((stage === 'meeting' && theirs()?.kind === 'match' && direct?.isClosed()) || (live && stage === 'playing' && them.ready > seat.mine.game))) {
+      // The host plays a match this phone has no line for, or has given up on the one it is still playing.
+      return lose();
+    }
     if (them.sdp && (host || seat.want === 'match')) {
       connect();
       direct?.hear(them.sdp);
@@ -238,7 +274,7 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
 
   async function choose(pick: Pick): Promise<void> {
     seat.picks.push(pick);
-    seat.mine.commits.push(await pickHash(pick));
+    seat.mine.commits.push(await pickHash(pick, seat.side, seat.mine.game, seat.picks.length - 1));
     say();
     await resolve();
   }
@@ -259,7 +295,7 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
         }
         if (shootout.phase !== 'strike' || !mine.reveals[landed] || !them.reveals[landed]) return;
         const [own, his] = [mine.reveals[landed], them.reveals[landed]];
-        if ((await pickHash(his)) !== them.commits[landed]) return stop('cheat');
+        if ((await pickHash(his, host ? 'guest' : 'host', mine.game, landed)) !== them.commits[landed]) return stop('cheat');
         const taking = shootout.turn === 0;
         const [taker, keeper] = taking ? [own, his] : [his, own];
         const result = await resolveKick(taker, keeper);
@@ -296,7 +332,8 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
     if (stage !== 'playing') return;
     stage = 'over';
     score = [mine, his];
-    if (host) seat.mine.at = Math.floor(Date.now() / 1000);
+    // Once only: after a reload the signatures are over the time it was given then.
+    if (host) seat.mine.at ||= Math.floor(Date.now() / 1000);
     changed();
     void finish();
   }
@@ -338,7 +375,11 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
         if (!note || gone) return;
         // Whoever joined first has the seat; the key it signs with stays his.
         if (seat.theirs && seat.theirs.pub !== note.pub) return;
-        seat.theirs = note;
+        const is = against(seat.theirs, note);
+        if (note.left && seat.theirs) seat.theirs.left = true;
+        else if (is === 'cheat') return stop('cheat');
+        else if (is === 'old') return;
+        else seat.theirs = note;
         keepSeat(seat);
         follow();
         changed();
@@ -399,7 +440,7 @@ export async function openSession(seat: Seat, changed: () => void, relayHosts?: 
         const match = live.step(dt, input);
         if (stage === 'playing') {
           if (live.over()) finished(...live.state.score);
-          else if (direct?.isClosed() || live.silence() > LOST_SECONDS) stop('lost', false);
+          else if (direct?.isClosed() || live.silence() > LOST_SECONDS) lose();
         }
         return { match, kicks: [] };
       }

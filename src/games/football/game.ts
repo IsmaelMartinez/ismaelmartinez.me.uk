@@ -891,6 +891,9 @@ export function initFootballGame(): void {
   const panel = createDuelPanel(JSON.parse(root.dataset.tDuel || '{}') as DuelWords, {
     busy: () => run !== null,
     begin: beginOnline,
+    unlock: () => {
+      if (!online) startMenuMusic();
+    },
     closed: endOnline
   });
 

@@ -102,8 +102,9 @@ export function revellerAt(m: MatchState, side: Side, idx: number, t: number): R
   const goal = m.goals[m.goals.length - 1];
   if (!goal || goal.side !== side || goal.scorer === 0 || idx === 0) return null;
   const p = m.players[side][idx];
-  if (p.slide > 0 || p.down > 0) return null;
+  // The scorer gets up whatever he was doing: a second tap of the button had him sliding as it went in.
   if (idx === goal.scorer) return heroAt(m, t);
+  if (p.slide > 0 || p.down > 0) return null;
   const to = goalOf(m, partyFor(m));
   // He is made for where he will be, so nobody has to turn on his heel.
   const slot = (idx - 1 - (idx > goal.scorer ? 1 : 0)) % RING.length;

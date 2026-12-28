@@ -19,6 +19,8 @@ export interface PanelHooks {
   busy(): boolean;
   /** There is a game to play: the first of the room, or another. */
   begin(session: Session): void;
+  /** Called inside a press, the only time a phone lets the sound begin. */
+  unlock(): void;
   /** The room is closed and the cabinet is to go back to its title. */
   closed(): void;
 }
@@ -337,14 +339,20 @@ export function createDuelPanel(words: DuelWords, hooks: PanelHooks): DuelPanel 
 
   /* -- the buttons -- */
 
-  go.addEventListener('click', () => onGo());
+  go.addEventListener('click', () => {
+    hooks.unlock();
+    onGo();
+  });
   form.addEventListener('submit', e => {
     e.preventDefault();
+    hooks.unlock();
     onGo();
   });
   function goBack(): void {
     if (view === 'leave') {
       hide();
+      // Or the next space bar, which is a shot, would press the button that asked.
+      (document.activeElement as HTMLElement | null)?.blur();
       // The game may have ended behind the question.
       changed();
       return;
@@ -408,7 +416,11 @@ export function createDuelPanel(words: DuelWords, hooks: PanelHooks): DuelPanel 
     askLeave,
     tick() {
       const busy = hooks.busy();
-      if (opener.disabled !== busy) opener.disabled = busy;
+      if (opener.disabled !== busy) {
+        opener.disabled = busy;
+        // An invitation opened in the middle of a run has waited for the end of it.
+        if (!busy) void arrive();
+      }
       if (!session || !playing) return;
       const s = session.shootout;
       const choosing = s?.phase === 'aim';

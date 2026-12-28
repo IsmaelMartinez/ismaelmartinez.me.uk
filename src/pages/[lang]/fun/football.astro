@@ -332,8 +332,10 @@ const columns = t('fun.football.duel.columns').split(',');
 
   /* Three buttons in a triangle: pass left, cross above, shoot bottom-right. */
   .pad-actions {
+    --verb: 5.5rem;
     display: grid;
-    grid-template-columns: repeat(2, auto);
+    /* As wide as the longest word any button comes to say, or the picture beside them moves with every tackle. */
+    grid-template-columns: repeat(2, var(--verb));
     grid-template-rows: repeat(2, auto);
     gap: var(--space-sm);
     align-items: center;
@@ -344,7 +346,8 @@ const columns = t('fun.football.duel.columns').split(',');
   .pad-a { grid-area: 2 / 2; }
 
   .pad-btn {
-    min-width: 64px;
+    width: 100%;
+    min-width: 0;
     min-height: 56px;
     padding: 0 var(--space-sm);
     font-size: 0.8rem;
@@ -618,6 +621,7 @@ const columns = t('fun.football.duel.columns').split(',');
     }
 
     .pad-actions {
+      --verb: 4.75rem;
       gap: var(--space-xs);
     }
 
@@ -703,6 +707,11 @@ const columns = t('fun.football.duel.columns').split(',');
 
     .pad-actions {
       gap: var(--space-xs);
+    }
+
+    /* The nav does not stay up there in this layout, so nothing has to clear it. */
+    .duel-bar {
+      scroll-margin-top: var(--space-sm);
     }
 
     /* The column beside the picture is 44 px wide, so the words go over the picture's black. */

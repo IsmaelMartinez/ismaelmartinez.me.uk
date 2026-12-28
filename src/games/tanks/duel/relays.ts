@@ -14,7 +14,7 @@ import { hex, other, sha256, type Room, type Side } from './room';
 
 export const RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom', 'wss://offchain.pub'];
 const KIND = 30078;
-const KEEP_SECONDS = 24 * 3600;
+export const KEEP_SECONDS = 24 * 3600;
 const RETRY_MS = 3000;
 const MOST_RETRY_MS = 60_000;
 /** How long a relay that turned a note down is left before it is offered again. */

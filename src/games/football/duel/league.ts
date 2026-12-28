@@ -11,6 +11,8 @@ import { resultLine, type Result, type Row, type Table, type Verdict } from './r
 const KEY = 'arcade-league-key';
 export const LEAGUE_ENDPOINT = SCORES_ENDPOINT.replace(/scores$/, 'league');
 const TIMEOUT_MS = 6000;
+/** A little over the minute the store's own cache may go on giving out an old table. */
+const BUSY_MS = 65_000;
 
 const bytes = (text: string) => Uint8Array.from(text.match(/../g) ?? [], pair => parseInt(pair, 16));
 
@@ -75,14 +77,21 @@ export async function fetchLeague(): Promise<Table | null> {
 export async function submitResult(result: Result, sigs: [host: string, guest: string]): Promise<{ verdict: Verdict; table: Table | null }> {
   if (!canSubmit()) return { verdict: 'practice', table: null };
   try {
-    const res = await fetch(LEAGUE_ENDPOINT, {
-      method: 'POST',
-      // Safelisted, so it costs no preflight.
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify({ result, sigs }),
-      keepalive: true,
-      signal: AbortSignal.timeout(TIMEOUT_MS)
-    });
+    const post = () =>
+      fetch(LEAGUE_ENDPOINT, {
+        method: 'POST',
+        // Safelisted, so it costs no preflight.
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ result, sigs }),
+        keepalive: true,
+        signal: AbortSignal.timeout(TIMEOUT_MS)
+      });
+    let res = await post();
+    if (res.status === 503) {
+      // Mostly the friend's copy of this result, written a moment ago and not yet to be seen.
+      await new Promise(done => setTimeout(done, BUSY_MS));
+      res = await post();
+    }
     if (!res.ok) return { verdict: 'failed', table: null };
     const said = (await res.json()) as { counted?: unknown; table?: unknown };
     return { verdict: said.counted === true ? 'counted' : 'enough', table: readTable(said.table) };

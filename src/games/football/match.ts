@@ -2227,7 +2227,8 @@ const QUEUE_TIME = 0.35;
 function comingTo(m: MatchState, side: Side, p: PlayerState, heading: boolean): boolean {
   if (m.owner) return false;
   const at = airMeetPoint(m.ball);
-  if (at && m.ball.z > TRAP_Z) return heading && m.lastFromCross && dist(at.x, at.y, p.x, p.y) < 34;
+  // A short throw is high too, but it is for one man, who takes it down.
+  if (at && m.ball.z > TRAP_Z && m.passTarget < 0) return heading && m.lastFromCross && dist(at.x, at.y, p.x, p.y) < 34;
   if (m.passInFlight !== side) return false;
   const speed = hypot(m.ball.vx, m.ball.vy);
   return speed > 60 && dist(m.ball.x, m.ball.y, p.x, p.y) < speed * QUEUE_TIME;

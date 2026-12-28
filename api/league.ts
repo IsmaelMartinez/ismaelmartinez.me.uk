@@ -22,6 +22,7 @@ import {
   clientAddress,
   corsHeaders,
   fail,
+  inTurn,
   hashAddress,
   pause
 } from './scores.js';
@@ -137,7 +138,8 @@ export function enter(season: Season, r: Result, now: number, address: string): 
     const [mine, theirs] = [r.score[side], r.score[1 - side]];
     const s = players[who.pub] ?? { i: who.name, w: 0, d: 0, l: 0, f: 0, a: 0, t: now };
     players[who.pub] = {
-      i: who.name,
+      // Not refused, which would cost whoever played them the result as well.
+      i: BLOCKED_INITIALS.has(who.name) ? 'AAA' : who.name,
       w: s.w + (mine > theirs ? 1 : 0),
       d: s.d + (mine === theirs ? 1 : 0),
       l: s.l + (mine < theirs ? 1 : 0),
@@ -161,7 +163,7 @@ const isPlayer = (v: unknown): v is Player => {
   const p = v as Player | null;
   return (
     typeof p === 'object' && p !== null && typeof p.pub === 'string' && KEY.test(p.pub) &&
-    typeof p.name === 'string' && INITIALS.test(p.name) && !BLOCKED_INITIALS.has(p.name)
+    typeof p.name === 'string' && INITIALS.test(p.name)
   );
 };
 
@@ -230,7 +232,7 @@ async function take(r: Result, address: string, cors: Record<string, string>): P
   /** The answer to a result that changes nothing, or null for one to write down. */
   const settled = ({ taken, players }: Season, now: number): Response | null => {
     // Both phones send it, and either may send it twice.
-    if (taken.some(x => x.id === r.id)) return answer({ taken, players }, true);
+    if (taken.some(x => x.id === r.id && x.p === pairOf(r))) return answer({ taken, players }, true);
     const today = taken.filter(x => x.t > now - DAY);
     if (today.filter(x => x.p === pairOf(r)).length >= PAIR_LIMIT) return answer({ taken, players }, false);
     if (today.filter(x => x.h === address && x.t > now - 3600).length >= ADDRESS_LIMIT) return fail(429, 'too many results', cors);
@@ -241,31 +243,36 @@ async function take(r: Result, address: string, cors: Record<string, string>): P
   const early = cached && settled(cached.season, seconds());
   if (early) return early;
 
-  for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
-    if (attempt > 0) await pause(150 * attempt);
-    const last = remembered.get(name);
-    const loaded = last && last.until > Date.now() ? last : await read(name, true);
-    // An absent season is believed only at the last attempt: see `chart` in `api/scores.ts`.
-    if (!loaded && attempt < WRITE_ATTEMPTS - 1) continue;
-    const now = seconds();
-    const season = loaded?.season ?? { players: {}, taken: [] };
-    const done = settled(season, now);
-    if (done) return done;
-    const next = enter(season, r, now, address);
-    try {
-      const { etag } = await put(pathOf(name), JSON.stringify(next), {
-        access: 'public',
-        contentType: 'application/json',
-        allowOverwrite: true,
-        cacheControlMaxAge: BLOB_CACHE_SECONDS,
-        ...(loaded ? { ifMatch: loaded.etag } : {})
-      });
-      remembered.set(name, { season: next, etag, until: Date.now() + REMEMBER_MS });
-      return answer(next, true);
-    } catch (error) {
-      if (!(error instanceof BlobPreconditionFailedError)) throw error;
-      remembered.delete(name);
+  return inTurn(`league/${name}`, () => write());
+
+  async function write(): Promise<Response> {
+    for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+      if (attempt > 0) await pause(150 * attempt);
+      const last = remembered.get(name);
+      const loaded = last && last.until > Date.now() ? last : await read(name, true);
+      // An absent season is believed only at the last attempt: see `chart` in `api/scores.ts`.
+      if (!loaded && attempt < WRITE_ATTEMPTS - 1) continue;
+      const now = seconds();
+      const season = loaded?.season ?? { players: {}, taken: [] };
+      const done = settled(season, now);
+      if (done) return done;
+      const next = enter(season, r, now, address);
+      try {
+        const { etag } = await put(pathOf(name), JSON.stringify(next), {
+          access: 'public',
+          contentType: 'application/json',
+          allowOverwrite: true,
+          cacheControlMaxAge: BLOB_CACHE_SECONDS,
+          ...(loaded ? { ifMatch: loaded.etag } : {})
+        });
+        remembered.set(name, { season: next, etag, until: Date.now() + REMEMBER_MS });
+        return answer(next, true);
+      } catch (error) {
+        if (!(error instanceof BlobPreconditionFailedError)) throw error;
+        // Only what this was built on: another result may have been written since.
+        if (remembered.get(name)?.etag === loaded?.etag) remembered.delete(name);
+      }
     }
+    return fail(503, 'league busy, try again', cors, { 'Retry-After': '5' });
   }
-  return fail(503, 'league busy, try again', cors, { 'Retry-After': '5' });
 }

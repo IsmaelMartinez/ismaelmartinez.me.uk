@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMatch, fire, startRound, tickMatch, WINS_PER_MATCH, type MatchState } from '../../src/games/tanks/match';
 import { layGun, matchOver, moveOf, newRecord, nextGame, openMatch, readNote, receive, replay, spent, takeMove, type Record } from '../../src/games/tanks/duel/moves';
-import { chooseAiShot } from '../../src/games/tanks/ai';
+import { chooseAiShot, type Difficulty } from '../../src/games/tanks/ai';
 import { WEAPON_IDS } from '../../src/games/tanks/weapons';
 import { newKey, openRoom } from '../../src/games/tanks/duel/room';
 import { fragment, readInvite } from '../../src/games/tanks/duel/invite';
@@ -22,8 +22,8 @@ interface Device {
   slow: number;
 }
 
-const device = (seat: number, arena: ArenaType, slow: number): Device => {
-  const match = createMatch({ mode: 'online', arena, seat });
+const device = (seat: number, arena: ArenaType, slow: number, difficulty: Difficulty = 'gunner'): Device => {
+  const match = createMatch({ mode: 'online', arena, seat, difficulty });
   return { match, record: newRecord(), slow };
 };
 
@@ -89,6 +89,13 @@ function play(devices: Device[], hand: () => number, after: (shots: number) => v
 describe('a match on two devices', () => {
   it.each(['hills', 'canyon', 'mesa', 'ridges', 'bunker'] as const)('stays one match to its last shot on %s', arena => {
     const devices = [device(0, arena, 0), device(1, arena, 7)];
+    play(devices, seededRng(99));
+    expect(Math.max(...devices[1].match.wins)).toBe(WINS_PER_MATCH);
+    expect(devices[1].match.ledger.total(0) + devices[1].match.ledger.total(1)).toBeGreaterThan(0);
+  });
+
+  it.each(['rookie', 'veteran'] as const)('stays one match in the wind of %s', level => {
+    const devices = [device(0, 'hills', 0, level), device(1, 'hills', 7, level)];
     play(devices, seededRng(99));
     expect(Math.max(...devices[1].match.wins)).toBe(WINS_PER_MATCH);
     expect(devices[1].match.ledger.total(0) + devices[1].match.ledger.total(1)).toBeGreaterThan(0);
@@ -179,9 +186,9 @@ describe('notes', () => {
 
 describe('the invite', () => {
   it('survives the trip through a link and refuses a damaged one', () => {
-    const made = { key: newKey(), arena: 'mesa' as const };
+    const made = { key: newKey(), arena: 'mesa' as const, level: 'veteran' as const };
     expect(readInvite(fragment(made))).toEqual(made);
-    for (const bad of ['', '#duel=', fragment(made).slice(0, -1), fragment(made).replace('mesa', 'moon')]) expect(readInvite(bad)).toBeNull();
+    for (const bad of ['', '#duel=', fragment(made).slice(0, -1), fragment(made).replace('mesa', 'moon'), fragment(made).replace('.veteran', '')]) expect(readInvite(bad)).toBeNull();
   });
 
   it('is what opens the notes, and another room cannot', async () => {

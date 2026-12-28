@@ -448,7 +448,7 @@ const TURN_MS = 2000;
  * old. The wait is bounded because a hung request must not take the board down
  * with it, and going early is safe: the write is conditional either way.
  */
-async function inTurn<T>(gameId: string, write: () => Promise<T>): Promise<T> {
+export async function inTurn<T>(gameId: string, write: () => Promise<T>): Promise<T> {
   const before = turns.get(gameId);
   let begin = (): void => {};
   const begun = new Promise<void>(resolve => {

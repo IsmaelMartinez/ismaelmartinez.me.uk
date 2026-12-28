@@ -16,7 +16,9 @@ export interface Pick extends KickChoice {
 export const MOST_KICKS = 80;
 
 export const salted = (choice: KickChoice): Pick => ({ ...choice, salt: hex(crypto.getRandomValues(new Uint8Array(8))) });
-export const pickHash = async (p: Pick): Promise<string> => hex(await sha256(`${p.zone}|${p.power}|${p.salt}`));
+/** Says whose choice it is and for which kick, so that nobody can send the other's hash back as his own. */
+export const pickHash = async (p: Pick, side: Side, game: number, kick: number): Promise<string> =>
+  hex(await sha256(`${side}|${game}|${kick}|${p.zone}|${p.power}|${p.salt}`));
 
 export const isPick = (v: unknown): v is Pick => {
   const p = v as Pick | null;

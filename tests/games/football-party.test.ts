@@ -58,6 +58,14 @@ describe('a goal and what follows it', () => {
     }
   });
 
+  it('has the scorer up and running though he was sliding when it went in, and leaves another who is', () => {
+    const m = scored('ITA', 0);
+    m.players[0][6].slide = 0.3;
+    m.players[0][3].slide = 0.3;
+    expect(revellerAt(m, 0, 6, 2)).not.toBeNull();
+    expect(revellerAt(m, 0, 3, 2)).toBeNull();
+  });
+
   it('leaves the other side out of it', () => {
     const m = scored('ITA', 0);
     expect(revellerAt(m, 1, 3, 1)).toBeNull();

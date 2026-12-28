@@ -26,9 +26,9 @@ export interface Seat extends Invite {
 export interface Duel {
   readonly seat: Seat;
   readonly seed: number;
-  /** Whether any relay is open. */
+  /** Whether any relay is open and takes this side's notes. */
   online(): boolean;
-  /** Whether every relay has failed and none has come back. */
+  /** Whether every relay has failed or turns this side's notes down. */
   unreachable(): boolean;
   /** Whether the friend has been heard from at all. */
   met(): boolean;
@@ -44,6 +44,14 @@ export interface Duel {
 
 export const invite = (arena: ArenaType): Invite => ({ key: newKey(), arena });
 export const newSeat = (from: Invite, side: Side): Seat => ({ ...from, side, begun: false, stamp: 0, record: newRecord() });
+
+export function saveSeat(seat: Seat): void {
+  try {
+    sessionStorage.setItem(SAVED, JSON.stringify(seat));
+  } catch {
+    // Without storage a reload loses the match, and nothing else does.
+  }
+}
 
 /** The seat this tab last had in this room, after a reload. */
 export function savedSeat(key: string): Seat | null {
@@ -61,12 +69,7 @@ export async function openDuel(seat: Seat, changed: () => void): Promise<Duel> {
   const seed = new DataView((await room.secret('seed')).buffer).getUint32(0);
   let left = false;
   const keep = () => {
-    if (left) return;
-    try {
-      sessionStorage.setItem(SAVED, JSON.stringify(seat));
-    } catch {
-      // Without storage a reload loses the match, and nothing else does.
-    }
+    if (!left) saveSeat(seat);
   };
   const relays = await startRelays(room, seat.side, {
     changed,
@@ -89,7 +92,7 @@ export async function openDuel(seat: Seat, changed: () => void): Promise<Duel> {
   return {
     seat,
     seed,
-    online: () => relays.open() > 0,
+    online: () => relays.open() > 0 && !relays.down(),
     unreachable: () => relays.down(),
     met: () => record.theirs !== null,
     begin() {

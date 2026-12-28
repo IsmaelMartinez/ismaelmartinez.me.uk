@@ -30,7 +30,7 @@ export interface DuelPanel {
   invite(arena: ArenaType): void;
   status(text: string): void;
   /** Ends the match with a reason the player can read. */
-  stop(why: 'left' | 'astray'): void;
+  stop(why: 'left' | 'astray' | 'spent'): void;
   /** Leaves without asking, from a match that is already decided. */
   leave(): void;
   /** Asked every frame: ends the match once a friend who left has had their last shot land. */
@@ -135,7 +135,7 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
     }
   }
 
-  function stop(why: 'left' | 'astray'): void {
+  function stop(why: 'left' | 'astray' | 'spent'): void {
     turn++;
     prompt.dismiss();
     asking = false;
@@ -155,11 +155,14 @@ export function createDuelPanel(words: DuelWords, start: HTMLElement, hooks: Pan
       const link = await import('./link');
       const made = link.invite(arena);
       if (mine !== turn) return;
+      const seat = link.newSeat(made, 'host');
+      // Before the address says so: a reload from here on has to find a host, not a guest.
+      link.saveSeat(seat);
       address.value = location.origin + location.pathname + fragment(made);
       // A reload, or a phone that let the page go while the link was being sent, comes back to this match.
       history.replaceState(history.state, '', fragment(made));
       await drawCode(code, address.value);
-      if (mine === turn) await open(link.newSeat(made, 'host'));
+      if (mine === turn) await open(seat);
     } catch {
       if (mine === turn) show('failed');
     }

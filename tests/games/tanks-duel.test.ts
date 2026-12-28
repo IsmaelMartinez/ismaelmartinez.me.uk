@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createMatch, fire, startRound, tickMatch, WINS_PER_MATCH, type MatchState } from '../../src/games/tanks/match';
-import { layGun, matchOver, moveOf, newRecord, nextGame, openMatch, readNote, receive, replay, takeMove, type Record } from '../../src/games/tanks/duel/moves';
+import { layGun, matchOver, moveOf, newRecord, nextGame, openMatch, readNote, receive, replay, spent, takeMove, type Record } from '../../src/games/tanks/duel/moves';
 import { chooseAiShot } from '../../src/games/tanks/ai';
 import { WEAPON_IDS } from '../../src/games/tanks/weapons';
 import { newKey, openRoom } from '../../src/games/tanks/duel/room';
@@ -157,10 +157,18 @@ describe('notes', () => {
     expect(receive(r, make(1, 0, true))).toBe(true);
   });
 
+  it('can always be read by the friend, up to the last shot a match allows', () => {
+    const r = newRecord();
+    let shots = 0;
+    for (; !spent(r) && shots < 1000; shots++) r.mine.moves.push(move);
+    expect(shots).toBeGreaterThan(100);
+    expect(readNote({ ...r.mine, before: r.mine.moves, left: true })).not.toBeNull();
+  });
+
   it('turns down whatever is not one', () => {
     expect(readNote(make(0, 1))).toEqual(make(0, 1));
     for (const bad of [
-      null, 'x', {}, make(-1, 0), make(0.5, 0), make(0, 401),
+      null, 'x', {}, make(-1, 0), make(0.5, 0), make(0, 201),
       { ...make(0, 0), moves: [{ ...move, angle: 176 }] },
       { ...make(0, 0), moves: [{ ...move, power: NaN }] },
       { ...make(0, 0), moves: [{ ...move, weapon: 'nuke' }] },

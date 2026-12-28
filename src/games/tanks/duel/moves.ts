@@ -30,8 +30,12 @@ export interface Note {
   left: boolean;
 }
 
-/** More shots than any match has, and a bound on what a stranger's note can make this device do. */
-const MOST_MOVES = 400;
+/**
+ * The shots one side has in a match. Far more than anybody needs, small enough
+ * that a note fits what relays take, and a bound on what a stranger's note can
+ * make this device do. Whoever has fired them all cannot go on (`spent`).
+ */
+export const MOST_MOVES = 200;
 const STEP = 1 / 60;
 /** Longer than any shell flies, so a replay always ends. */
 const MOST_TICKS = 60 * 60;
@@ -68,6 +72,8 @@ export interface Record {
 }
 
 export const newRecord = (): Record => ({ mine: { game: 0, moves: [], before: [], left: false }, theirs: null, played: 0 });
+
+export const spent = (r: Record): boolean => r.mine.moves.length >= MOST_MOVES;
 
 /** Files a note. False when it says nothing new, as a slow relay's older copy does. */
 export function receive(r: Record, note: Note): boolean {

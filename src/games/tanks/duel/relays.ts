@@ -21,7 +21,7 @@ const MOST_RETRY_MS = 60_000;
 const REFUSED_MS = 15_000;
 
 export interface RelayEvents {
-  /** A relay opened or closed. */
+  /** A relay opened or closed, or answered a note. */
   changed(): void;
   message(value: unknown): void;
   /** The second a note is about to go out under. */
@@ -31,7 +31,7 @@ export interface Relays {
   send(value: unknown): void;
   /** How many are open. */
   open(): number;
-  /** Whether none is open and each has failed since it last worked. */
+  /** Whether no relay is of any use: each has failed since it last worked, or is open and turns notes down. */
   down(): boolean;
   /** Lets the last note out and then hangs up for good. */
   close(): void;
@@ -56,6 +56,8 @@ export async function startRelays(room: Room, side: Side, events: RelayEvents, s
   const theirs = hex(getPublicKey(await room.secret(`sign-${other(side)}`), true).slice(1));
   const sockets = new Map<string, WebSocket>();
   const failures = new Map<string, number>();
+  /** Open relays that turned the latest note down. */
+  const refusing = new Set<string>();
   let latest: NostrEvent | null = null;
   let lastStamp = since;
   let newest = 0;
@@ -90,8 +92,14 @@ export async function startRelays(room: Room, side: Side, events: RelayEvents, s
       }
       if (!Array.isArray(msg)) return;
       if (msg[0] === 'OK' && msg[1] === latest?.id) {
-        if (msg[2]) failures.set(url, 0);
-        else setTimeout(offer, REFUSED_MS);
+        if (msg[2]) {
+          failures.set(url, 0);
+          refusing.delete(url);
+        } else {
+          refusing.add(url);
+          setTimeout(offer, REFUSED_MS);
+        }
+        events.changed();
       } else if (msg[0] === 'EVENT') {
         const event = msg[2] as NostrEvent;
         if (!(await trusted(event))) return;
@@ -106,6 +114,7 @@ export async function startRelays(room: Room, side: Side, events: RelayEvents, s
       if (sockets.get(url) !== ws || closed) return;
       const failed = failures.get(url) ?? 0;
       failures.set(url, failed + 1);
+      refusing.delete(url);
       events.changed();
       setTimeout(
         () => {
@@ -135,7 +144,7 @@ export async function startRelays(room: Room, side: Side, events: RelayEvents, s
   const open = () => [...sockets.values()].filter(ws => ws.readyState === WebSocket.OPEN).length;
   return {
     open,
-    down: () => open() === 0 && relays.every(url => failures.get(url)),
+    down: () => relays.every(url => (sockets.get(url)?.readyState === WebSocket.OPEN ? refusing.has(url) : failures.get(url))),
     send(value) {
       const text = JSON.stringify(value);
       queue = queue.then(async () => {

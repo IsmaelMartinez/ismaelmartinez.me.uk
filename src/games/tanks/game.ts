@@ -51,7 +51,7 @@ import {
   loadTanks
 } from './art';
 import { createDuelPanel, type DuelWords } from './duel/panel';
-import { layGun, matchOver as decided, moveOf, openMatch, replay, theirMoves, type Move } from './duel/moves';
+import { layGun, matchOver as decided, moveOf, openMatch, replay, spent, theirMoves, type Move } from './duel/moves';
 import type { Duel } from './duel/link';
 import {
   createMatch,
@@ -438,6 +438,10 @@ export function initTanksGame(): void {
     if (!isHumanTurn(match) || panel.asking) return;
     const tank = match.tanks[match.current];
     if (tank.ammo[tank.weapon] <= 0) return;
+    if (duel && spent(duel.seat.record)) {
+      panel.stop('spent');
+      return;
+    }
     duel?.shot(moveOf(match));
     fire(match);
   }
@@ -450,6 +454,9 @@ export function initTanksGame(): void {
       match.seat = 0;
       match.mode = 'cpu';
       match.random = Math.random;
+      // The match was on the friend's battlefield; the card still shows this player's own pick.
+      const arena = arenaButtons.find(b => b.classList.contains('active'))?.dataset.arena;
+      if (isArena(arena)) match.arena = arena;
       liftHush();
       audio.stop();
     }

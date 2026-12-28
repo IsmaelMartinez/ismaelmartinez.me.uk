@@ -101,6 +101,30 @@ describe('the card of a match on two devices', () => {
     expect(el('duel-text').textContent).toBe('joiningText');
   });
 
+  it('says so when the relays answer but every one turns the note down, until one takes it', async () => {
+    await joined(() => panelWith());
+    Socket.all.forEach(s => s.opens());
+    await vi.waitFor(() => Socket.all.forEach(s => expect(notes(s).length).toBeGreaterThan(0)));
+    const answer = (s: Socket, taken: boolean) => s.onmessage({ data: JSON.stringify(['OK', notes(s).at(-1).id, taken, '']) });
+    Socket.all.slice(1).forEach(s => answer(s, false));
+    expect(el('duel-text').textContent).toBe('joiningText');
+    answer(Socket.all[0], false);
+    expect(el('duel-text').textContent).toBe('offline');
+    answer(Socket.all[2], true);
+    expect(el('duel-text').textContent).toBe('joiningText');
+  });
+
+  it('keeps the host a host when the page is reloaded before the code is drawn', async () => {
+    drawn = new Promise(() => {});
+    panelWith().invite('mesa');
+    await vi.waitFor(() => expect(location.hash).toContain('.mesa'), 3000);
+    document.dispatchEvent(new Event('astro:before-swap'));
+    panelWith();
+    await new Promise(done => setTimeout(done, 100));
+    expect(el('duel-title').textContent).toBe('inviteTitle');
+    expect(JSON.parse(sessionStorage.getItem('tanks-duel')!).side).toBe('host');
+  });
+
   it('lets the last shot of a friend who left land before it ends the match', async () => {
     let pending = true;
     let duel: Duel | null = null;

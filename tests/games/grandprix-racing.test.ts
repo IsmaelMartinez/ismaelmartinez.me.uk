@@ -11,7 +11,7 @@ import { lineDriver } from './grandprix-policies';
 const DT = 1 / 120;
 const NONE = { steer: 0, throttle: 0, brake: 0, boost: false };
 const cache = new Map<string, Track>();
-const track = (id: 'kyalami' | 'monza' | 'interlagos' | 'estoril' | 'spa' | 'imola', wet = false): Track => {
+const track = (id: 'kyalami' | 'monza' | 'interlagos' | 'estoril' | 'spa' | 'imola' | 'montmelo', wet = false): Track => {
   const key = `${id}${wet}`;
   if (!cache.has(key)) cache.set(key, buildTrack(id, wet));
   return cache.get(key)!;
@@ -320,5 +320,32 @@ describe('the wrong way and the flag', () => {
     }
     expect(me.finished).toBeGreaterThan(0);
     expect(Math.abs(gapTo(me.place.s, 0, s.track.length))).toBeGreaterThan(10);
+  });
+});
+
+describe('what a race leaves behind for the collector', () => {
+  it('is little, with the whole field on the road and all the help there is', () => {
+    const s = createSession(track('montmelo'), { mode: 'race', laps: 30, entries: entriesOf(newCareer()), difficulty: 'pro', seed: 4, toll: 'damage', autoBrake: true, steady: true });
+    const t = s.track;
+    const me = s.cars[s.player];
+    const [on, left, right] = [NONE, { ...NONE, steer: -0.05 }, { ...NONE, steer: 0.05 }].map(q => ({ ...q, throttle: 1 }));
+    const drive = (steps: number): void => {
+      for (let k = 0; k < steps; k++) {
+        const off = t.line[(me.place.i + 12) % t.n] - me.place.d;
+        tickSession(s, off > 0.7 ? right : off < -0.7 ? left : on, DT);
+      }
+    };
+    // Compiled by then, which takes longer than anything it does.
+    drive(120 * 100);
+    const weighed: number[] = [];
+    for (let k = 0; k < 120; k++) {
+      const before = process.memoryUsage().heapUsed;
+      drive(20);
+      const more = (process.memoryUsage().heapUsed - before) / 10 / 1024;
+      // Less than nothing where the collector came by in the middle of it.
+      if (more > 0) weighed.push(more);
+    }
+    // Kilobytes in a picture, which is two steps: it was sixty-six here, and is about forty-six, since every step made its lists, its functions and a new set of pedals. Outside these tests, where the modules are one, half of forty-seven is left.
+    expect(weighed.sort((a, b) => a - b)[weighed.length >> 1]).toBeLessThan(57);
   });
 });

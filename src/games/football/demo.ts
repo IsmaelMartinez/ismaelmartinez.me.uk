@@ -85,7 +85,7 @@ export function createDemoDriver(): DemoDriver {
     // A charge in progress is never interrupted: the release is what fires it.
     if (holding > 0) {
       holding--;
-      if (holding === 0) return { ...held, a: false };
+      if (holding === 0) return { ...held, a: false, c: false };
       return held;
     }
 
@@ -100,6 +100,15 @@ export function createDemoDriver(): DemoDriver {
       const away = keeper.x <= CENTRE_X ? 1 : -1;
       held = { x: away * 0.8, y: Math.sign(goalY - p.y), a: true, b: false, c: false };
       holding = TAP_TICKS;
+      return held;
+    }
+
+    if (m.restart?.side === 0 && m.phase === 'play') {
+      // Its own throw or corner: a look round, and then the button.
+      const ready = m.restart.elapsed > 0.7;
+      const corner = m.restart.kind === 'corner';
+      held = { x: 0, y: 0, a: ready && corner, b: false, c: ready && !corner };
+      if (ready) holding = TAP_TICKS;
       return held;
     }
 

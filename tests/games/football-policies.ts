@@ -53,6 +53,19 @@ export function passive(): Policy {
   return () => NEUTRAL_INPUT;
 }
 
+/**
+ * What anybody does with a throw-in, a corner or a goal kick of his own: a look
+ * round and then one press, C for a throw to a man and A for the rest. Null
+ * while there is nothing to take.
+ */
+function restartPress(m: MatchState): MatchInput | null {
+  const r = m.restart;
+  if (!r || r.side !== 0 || m.phase !== 'play') return null;
+  // One tick down in every six, since a press is an edge.
+  const press = r.elapsed > 0.6 && Math.floor(r.elapsed * 60) % 6 === 0;
+  return { x: 0, y: 0, a: press && r.kind !== 'throwIn', b: false, c: press && r.kind === 'throwIn' };
+}
+
 /** Runs the ball at the goal and nothing else. The anti-dribbling control. */
 function dribbler(): Policy {
   return (m: MatchState) => {
@@ -151,6 +164,11 @@ export function camper(campX: number, campDepth: number, aim: CampAim = 'across'
   let held: MatchInput = NEUTRAL_INPUT;
   let charging = 0;
   return (m: MatchState, dt: number) => {
+    const restart = restartPress(m);
+    if (restart) {
+      charging = 0;
+      return (held = restart);
+    }
     if (charging > 0) {
       charging--;
       if (charging === 0) return { ...held, a: false };
@@ -378,6 +396,11 @@ export function winger(
   /** Which button the current press is on, so releasing lets go of that one. */
   let button: 'a' | 'b' = 'a';
   return (m: MatchState, dt: number) => {
+    const restart = restartPress(m);
+    if (restart) {
+      pressing = 0;
+      return (held = restart);
+    }
     if (pressing > 0) {
       pressing--;
       if (pressing === 0) return { ...held, [button]: false };
@@ -545,6 +568,11 @@ function makeHuman(opts: HumanOptions): Policy {
   let charging = 0;
   let slideRest = 0;
   return (m: MatchState, dt: number) => {
+    const restart = restartPress(m);
+    if (restart) {
+      charging = 0;
+      return (held = restart);
+    }
     slideRest = Math.max(0, slideRest - dt);
     // A charge in progress is never interrupted: releasing is what fires it.
     if (charging > 0) {
@@ -939,6 +967,11 @@ export function novice(): Policy {
   let held: MatchInput = NEUTRAL_INPUT;
   let charging = 0;
   return (m: MatchState, dt: number) => {
+    const restart = restartPress(m);
+    if (restart) {
+      charging = 0;
+      return (held = restart);
+    }
     if (charging > 0) {
       charging--;
       // Let go for good, or the ticks until he next thinks press it again.

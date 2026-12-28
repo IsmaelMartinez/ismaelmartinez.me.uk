@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { NEUTRAL_INPUT, createMatch, padOf, throwTarget, tickMatch, type MatchInput, type MatchState } from '../../src/games/football/match';
+import { CENTRE_X, CENTRE_Y, PITCH_L, PITCH_W, attackGoalY, dist, type Side } from '../../src/games/football/pitch';
+import { RESTART_GAP, cornerMarkers, pickedMarker } from '../../src/games/football/setpieces';
+import { competent } from './football-policies';
+import { seededRandom } from './seeded-random';
+
+const DT = 1 / 60;
+
+/** A match with the ball just gone out at (x, y) off `last`, run on until it can be played. */
+function restartAt(x: number, y: number, last: Side, humans: 1 | 2 = 1): MatchState {
+  const m = createMatch({ rng: seededRandom(21), difficulty: 0.45, humans });
+  for (let i = 0; i < 200; i++) tickMatch(m, DT);
+  m.phase = 'play';
+  m.owner = null;
+  m.restart = null;
+  Object.assign(m.ball, { x, y, z: 0, vx: 0, vy: 0, vz: 0 });
+  m.lastTouch = last;
+  tickMatch(m, DT);
+  for (let i = 0; i < 200 && m.phase !== 'play'; i++) tickMatch(m, DT);
+  return m;
+}
+
+const press = (over: Partial<MatchInput>): MatchInput => ({ ...NEUTRAL_INPUT, ...over });
+
+describe('a throw-in', () => {
+  it('roots the thrower to the line, whatever the stick does', () => {
+    const m = restartAt(-3, CENTRE_Y, 1);
+    expect(m.restart?.kind).toBe('throwIn');
+    const taker = m.players[0][m.restart!.taker];
+    for (let i = 0; i < 60; i++) tickMatch(m, DT, press({ x: 1, y: 1 }));
+    expect(m.owner).toEqual({ side: 0, idx: m.restart!.taker });
+    expect(taker.x).toBeLessThan(4);
+    expect(taker.y).toBeCloseTo(CENTRE_Y, 0);
+    expect(m.ball.x).toBe(taker.x);
+    // The stick has turned him, though.
+    expect(taker.fy).toBeGreaterThan(0.5);
+  });
+
+  it('goes to the man it points at, and the stick goes with it', () => {
+    const m = restartAt(-3, CENTRE_Y, 1);
+    for (let i = 0; i < 50; i++) tickMatch(m, DT);
+    const mate = throwTarget(m, 0);
+    expect(mate).toBeGreaterThan(0);
+    tickMatch(m, DT, press({ c: true }));
+    expect(m.restart).toBeNull();
+    expect(m.ball.z).toBeGreaterThan(10);
+    tickMatch(m, DT);
+    expect(m.controlled).toBe(mate);
+    let caught = false;
+    for (let i = 0; i < 90 && !caught; i++) {
+      tickMatch(m, DT);
+      caught = m.owner?.side === 0 && m.owner.idx === mate;
+    }
+    expect(caught).toBe(true);
+  });
+
+  it('keeps the other side off the thrower', () => {
+    const m = restartAt(-3, CENTRE_Y, 1);
+    const { x, y } = m.restart!;
+    for (let i = 0; i < 40; i++) tickMatch(m, DT);
+    for (const p of m.players[1]) expect(dist(p.x, p.y, x, y)).toBeGreaterThan(RESTART_GAP - 4);
+  });
+});
+
+describe('a corner', () => {
+  // It used to be given, and then turn into a goal kick on the tick it was
+  // placed: the taker faced up the pitch and the ball at his feet was over the line.
+  it('stays a corner until it is kicked, on all four flags', () => {
+    for (const side of [0, 1] as const) {
+      for (const x of [20, PITCH_W - 20]) {
+        const goalY = attackGoalY(side, false);
+        const m = restartAt(x, goalY === 0 ? -3 : PITCH_L + 3, (1 - side) as Side, 2);
+        for (let i = 0; i < 30; i++) {
+          tickMatch(m, DT);
+          expect(m.restart?.kind).toBe('corner');
+          expect(m.restart?.side).toBe(side);
+        }
+      }
+    }
+  });
+
+  it('drops the ball in front of goal', () => {
+    const m = restartAt(20, PITCH_L + 3, 1);
+    tickMatch(m, DT, press({ a: true }));
+    let nearest = Infinity;
+    for (let i = 0; i < 90; i++) {
+      tickMatch(m, DT);
+      nearest = Math.min(nearest, dist(m.ball.x, m.ball.y, CENTRE_X, PITCH_L));
+    }
+    expect(nearest).toBeLessThan(80);
+  });
+
+  it('reads the stick as the screen shows it from either flag', () => {
+    for (const x of [0, PITCH_W]) {
+      const marks = cornerMarkers(PITCH_L, x, false, 0);
+      const left = marks[pickedMarker(marks, -1)];
+      const right = marks[pickedMarker(marks, 1)];
+      expect(left.x).toBeLessThan(right.x);
+      expect(pickedMarker(marks, 0)).toBe(1);
+    }
+  });
+
+  it('comes about once a match, and is not a goal every time', () => {
+    let corners = 0;
+    let scored = 0;
+    const MATCHES = 60;
+    for (let seed = 0; seed < MATCHES; seed++) {
+      const m = createMatch({ rng: seededRandom(500 + seed * 7919), difficulty: 0.45 });
+      const play = competent();
+      let since = Infinity;
+      for (let t = 0; t < 20000 && m.phase !== 'over'; t++) {
+        since += DT;
+        for (const e of tickMatch(m, DT, play(m, DT))) {
+          if (e.type === 'restart' && e.kind === 'corner' && e.side === 0) {
+            corners++;
+            since = 0;
+          } else if (e.type === 'goal' && e.side === 0 && since < 5) scored++;
+        }
+      }
+    }
+    expect(corners / MATCHES).toBeGreaterThan(0.6);
+    expect(corners / MATCHES).toBeLessThan(2.5);
+    expect(scored).toBeGreaterThan(0);
+    expect(scored / corners).toBeLessThan(0.4);
+  }, 60_000);
+});
+
+describe('two people at it', () => {
+  it('gives each their own man, and moves only theirs', () => {
+    const m = createMatch({ rng: seededRandom(3), humans: 2 });
+    for (let i = 0; i < 120; i++) tickMatch(m, DT);
+    const guest = padOf(m, 1)!;
+    const host = padOf(m, 0)!;
+    guest.manualHold = host.manualHold = 5;
+    const hers = m.players[1][guest.controlled];
+    const his = m.players[0][host.controlled];
+    const from = { hx: hers.x, sx: his.x };
+    for (let i = 0; i < 12; i++) tickMatch(m, DT, NEUTRAL_INPUT, press({ x: 1 }));
+    expect(hers.x - from.hx).toBeGreaterThan(8);
+    expect(his.x).toBeCloseTo(from.sx, 3);
+  });
+
+  it('has no second pad when the machine is playing', () => {
+    expect(padOf(createMatch(), 1)).toBeNull();
+  });
+
+  it('plays to full time', () => {
+    const m = createMatch({ rng: seededRandom(9), humans: 2 });
+    let t = 0;
+    for (; t < 20000 && m.phase !== 'over'; t++) tickMatch(m, DT, press({ y: 1, a: t % 40 < 8 }), press({ y: -1, a: t % 40 < 8 }));
+    expect(m.phase).toBe('over');
+  });
+});

@@ -4,9 +4,9 @@
  * module is purely "the ball left the field, who restarts and from where".
  *
  * The perspective set-piece screens of the original are cut: all three resolve
- * inside the normal top-down view behind a banner word and a short protected
- * restart, because unskippable cutaways every twenty seconds would wreck a
- * sixty-second match.
+ * inside the normal view behind a banner word. The taker stands over the ball
+ * until he plays it, both sides take up places for it, and nobody may go near
+ * him, because a restart the taker can walk away from is not one.
  */
 import { clamp } from '../engine/math';
 import {
@@ -32,10 +32,18 @@ export const THROW_DEADLINE = 3;
 export const GOAL_KICK_DEADLINE = 2.5;
 /** Seconds the banner holds while the taker is placed; the clock is paused. */
 export const RESTART_PAUSE = 0.5;
+/** A corner's is longer: the box has to fill before anybody can meet one. */
+export const CORNER_PAUSE = 1.2;
+export const restartPause = (kind: RestartKind): number => (kind === 'corner' ? CORNER_PAUSE : RESTART_PAUSE);
+/** How far opponents keep from the taker. */
+export const RESTART_GAP = 34;
+/** How long the CPU holds a restart, so that there is time to pick a man up. */
+export const CPU_RESTART_DELAY: Record<RestartKind, number> = { throwIn: 0.7, corner: 0.9, goalKick: 9 };
 
-/** Speed of an automatic release, whichever restart ran out of patience. */
-export const AUTO_THROW_SPEED = 165;
-export const AUTO_THROW_LIFT = 190;
+/** The height a throw leaves the hands at, and how far a long one goes. */
+export const THROW_Z = 20;
+export const THROW_LONG = 150;
+
 export const GOAL_KICK_SPEED = 235;
 export const GOAL_KICK_LIFT = 230;
 
@@ -124,6 +132,57 @@ export function cornerMarkers(goalY: number, cornerX: number, swapped: boolean, 
 }
 
 /**
+ * Which of `markers` a stick held at `x` means: the one furthest that way *on
+ * the screen*, and the middle one for a stick at rest. The markers themselves
+ * run near post to far, which on a corner from the right is right to left.
+ */
+export function pickedMarker(markers: readonly CornerMarker[], x: number): number {
+  if (markers.length < 3 || Math.abs(x) <= 0.4) return 1;
+  return markers[0].x < markers[2].x === x < 0 ? 0 : 2;
+}
+
+/** Where a taker looks before anybody touches the stick: into play and up the pitch. */
+export function facingFrom(r: { x: number }, dir: 1 | -1): { x: number; y: number } {
+  return { x: (r.x < CENTRE_X ? 1 : -1) * 0.8, y: dir * 0.6 };
+}
+
+/** The stick turned into a thrower's facing: he may look along the line, never out of play. */
+export function throwFacing(lineX: number, stickX: number, stickY: number): { x: number; y: number } {
+  const inward = lineX < CENTRE_X ? 1 : -1;
+  const x = Math.max(0.2, stickX * inward);
+  const len = hypot(x, stickY) || 1;
+  return { x: (x / len) * inward, y: stickY / len };
+}
+
+/** Pace and lift for a throw of `range`: to a man's feet, or long and at his head. */
+export function throwArc(range: number, long: boolean): { pace: number; vz: number } {
+  const t = clamp(range / (long ? 200 : 190), 0.26, 0.8);
+  const end = long ? 14 : 1;
+  return { pace: range / t, vz: (end - THROW_Z) / t + (720 * t) / 2 };
+}
+
+/**
+ * Where `slot` of the side taking a restart goes, or null to keep his place in
+ * the team. Slots count from the most forward man left once the taker is out.
+ */
+export function supportSpot(r: RestartSpec, slot: number, swapped: boolean): { x: number; y: number } | null {
+  const dir = attackDir(r.side, swapped);
+  const inward = r.x < CENTRE_X ? 1 : -1;
+  if (r.kind === 'throwIn') {
+    // One up the line, one square, one behind him: three ways to throw it.
+    const at = [[24, 78], [62, 26], [46, -44]][slot];
+    return at ? { x: r.x + inward * at[0], y: clamp(r.y + dir * at[1], 14, PITCH_L - 14) } : null;
+  }
+  if (r.kind !== 'corner') return null;
+  const goalY = dir === 1 ? PITCH_L : 0;
+  const marks = cornerMarkers(goalY, r.x, swapped, r.side);
+  // Three to attack the ball, each starting outside the mark he will run on to.
+  if (slot < 3) return { x: marks[slot].x + inward * 8, y: marks[slot].y - dir * 20 };
+  if (slot === 3) return { x: r.x + inward * 46, y: goalY - dir * 30 };
+  return { x: CENTRE_X, y: goalY - dir * 170 };
+}
+
+/**
  * A goal kick with a neutral stick goes straight up the middle, faithful to
  * the manual. Any held direction wins instead.
  */
@@ -133,7 +192,7 @@ export function goalKickAim(stickX: number, stickY: number, dir: 1 | -1): { x: n
   return { x: stickX / len, y: stickY / len };
 }
 
-/** True while a restart taker still cannot be tackled. */
+/** True through the opening of a restart, when even a loose ball is the taker's. */
 export function isProtected(elapsed: number): boolean {
   return elapsed < THROW_PROTECT;
 }

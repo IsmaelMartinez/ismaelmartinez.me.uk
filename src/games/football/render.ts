@@ -86,7 +86,8 @@ import {
   type Team
 } from './teams';
 import type { MatchState, PlayerState } from './match';
-import { SHOOT_RANGE, VOLLEY_Z, canAirStrike, scorerList } from './match';
+import { SHOOT_RANGE, VOLLEY_Z, canAirStrike, scorerList, throwTarget } from './match';
+import { pickedMarker } from './setpieces';
 import { DIVE_WINDOW, SHOOTOUT_ZONES, type ShootoutState } from './shootout';
 import { standings, type RunState, type TableRow } from './tournament';
 
@@ -160,7 +161,7 @@ const SIDES: readonly Side[] = [0, 1];
  */
 export function shotArmed(m: MatchState): boolean {
   const owner = m.owner;
-  if (!owner || owner.side !== 0 || owner.idx !== m.controlled) return false;
+  if (!owner || owner.side !== 0 || owner.idx !== m.controlled || m.restart) return false;
   const p = m.players[0][owner.idx];
   return Math.hypot(p.x - CENTRE_X, p.y - attackGoalY(0, m.swapped)) <= SHOOT_RANGE;
 }
@@ -828,7 +829,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       });
     }
     stepAside(m, dt);
-    thrower = m.phase === 'restart' && m.restart?.kind === 'throwIn' ? { side: m.restart.side, idx: m.restart.taker } : null;
+    thrower = null;
+    if (m.restart?.kind === 'throwIn') {
+      // He has to get there and pick it up first.
+      const { side, taker, x, y } = m.restart;
+      const p = m.players[side][taker];
+      if (Math.hypot(p.x - x, p.y - y) < 5) thrower = { side, idx: taker };
+    }
     lastOwner = m.owner;
   }
 
@@ -891,7 +898,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       if (scorer === side) return { do: 'cheer', at: [0, 1, 0, 2][beat], facing: 8 + ((idx * 3) % 5) - 2 };
       return { do: 'sad', at: idx % 2, facing };
     }
-    if (thrower?.side === side && thrower.idx === idx) return { do: 'throwIn', at: 0, facing: p.x < CENTRE_X ? 5 : 11 };
+    if (thrower?.side === side && thrower.idx === idx) return { do: 'throwIn', at: 0, facing };
     if (a.doing === 'kick' && a.act < 0.3) return { do: 'kick', at: a.act < 0.07 ? 0 : a.act < 0.2 ? 1 : 2, facing };
     if (a.doing === 'header' && a.act < 0.3) return { do: 'header', at: a.act < 0.08 ? 0 : 1, facing };
     if (a.doing === 'throwIn' && a.act < 0.25) return { do: 'throwIn', at: 1, facing };
@@ -1062,7 +1069,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         z: Math.max(0, Math.min(ball.z, GOAL_HEIGHT - 5) - 260 * fall * fall)
       };
     }
-    if (m.owner && (m.owner.idx > 0 || !holding(m, m.owner.side))) {
+    // Over a thrower's head, or in a keeper's arms: drawn with the man.
+    if (thrower) return null;
+    if (m.owner) {
+      if (m.owner.idx === 0 && holding(m, m.owner.side)) return null;
       // Pushed ahead and caught up with, stride by stride, and shown past his
       // hip when he is running away from us with it.
       const p = m.players[m.owner.side][m.owner.idx];
@@ -1071,7 +1081,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const away = Math.max(0, -p.fy);
       return { x: ball.x + p.fx * push + away * 4, y: ball.y + p.fy * push + 1 + away * 6, z: ball.z };
     }
-    if (m.owner || (thrower && m.phase === 'restart')) return null;
     return ball;
   }
 
@@ -1296,7 +1305,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
     // Corner landing markers, under everything else.
     const aimX = view.aimX ?? 0;
-    const picked = aimX < -0.4 ? 0 : aimX > 0.4 ? 2 : 1;
+    const picked = pickedMarker(m.markers, aimX);
     for (let i = 0; i < m.markers.length; i++) {
       const mk = m.markers[i];
       ctx.drawImage(
@@ -1348,6 +1357,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // Through the near net is where the ball is hardest to see and matters most.
     if (!net && m.ball.y > PITCH_L - 30 && m.ball.x > GOAL_LEFT - 4 && m.ball.x < GOAL_RIGHT + 4) drawBall(m);
     drawPointer(m, cue);
+    // And over the man a short throw would go to.
+    const catcher = thrower?.side === 0 ? throwTarget(m, 0) : -1;
+    if (catcher >= 0) {
+      const mate = m.players[0][catcher];
+      const [sx, sy] = onScreen(mate.x, mate.y, true);
+      ctx.drawImage(sprites.marker(true), sx - Math.floor(MARKER_SIZE / 2), sy - 34 - Math.floor(MARKER_SIZE / 2));
+    }
     home.drawFlags(ctx, camera, mood);
 
     const banner = view.banner === undefined ? bannerFor(m) : view.banner;

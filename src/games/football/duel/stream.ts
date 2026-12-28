@@ -101,6 +101,9 @@ const PAD_CHECKS: Record<string, Check> = {
   queued: orNull(has({ key: oneOf('a', 'b', 'c'), t: Number.isFinite })),
   passStick: orNull(isPoint)
 };
+/** A corner is aimed at one of its three marks, which are there from the moment it can be taken. */
+const hasMarks = ({ phase, restart, markers }: Partial<MatchState>): boolean =>
+  phase !== 'play' || restart?.kind !== 'corner' || markers?.length === 3;
 /** What `shaped` cannot tell: whatever may be null, is a list, or says which side or which man. */
 const isWhole = has({
   ...PAD_CHECKS,
@@ -191,7 +194,7 @@ export function createLiveMatch(host: boolean, teams: [Team, Team], send: (text:
     if (host) {
       theirs = said.i;
     } else {
-      if (!shaped(like, said.m) || !isWhole(said.m) || !Array.isArray(said.e)) return;
+      if (!shaped(like, said.m) || !isWhole(said.m) || !hasMarks(said.m!) || !Array.isArray(said.e)) return;
       const { rng, log, stats, teams: mine, kits } = state;
       // Only what a match has, whatever else came with it.
       const known = Object.fromEntries(Object.keys(like).map(key => [key, said.m![key as keyof MatchState]]));
@@ -224,7 +227,13 @@ export function createLiveMatch(host: boolean, teams: [Team, Team], send: (text:
       if (!host) {
         send(JSON.stringify({ g: game, n: ++sent, i: input }));
         // It guesses for a moment and no longer: a lost friend stands still.
-        if (quiet < 0.25 && state.phase !== 'over') tickMatch(state, dt, input, theirs);
+        if (quiet < 0.25 && state.phase !== 'over') {
+          try {
+            tickMatch(state, dt, input, theirs);
+          } catch {
+            // Only a guess, and the next message puts it right. Checked as each is, a tampered phone may still say what no match could.
+          }
+        }
         const events = arrived;
         arrived = [];
         return events;

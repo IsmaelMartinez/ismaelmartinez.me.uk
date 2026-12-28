@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMatch, tickMatch, type MatchEvent, type MatchState } from '../../src/games/football/match';
+import * as match from '../../src/games/football/match';
 import { attackGoalY } from '../../src/games/football/pitch';
 import { DUEL_WINDOW, chooseKick, createShootout } from '../../src/games/football/shootout';
 import { teamByCode, type Team } from '../../src/games/football/teams';
@@ -162,6 +163,61 @@ describe('a match on two phones', () => {
     guest.hear(JSON.stringify({ ...good, e: [null, [1, null], [2, { type: 'goal', side: 0 }], [3, { type: 'toString' }], [4, { type: 'post', side: 1 }]] }));
     expect(guest.silence()).toBe(0);
     expect(guest.step(1 / 60, STILL)).toEqual([{ type: 'post', side: 0 }]);
+  });
+
+  it('hears of a corner from the moment it is given, and never of one with nowhere to aim', () => {
+    let last = '';
+    const host = createLiveMatch(true, pair, text => (last = text));
+    const guest = createLiveMatch(false, [pair[1], pair[0]], () => {});
+    const both = () => {
+      host.step(1 / 60, STILL);
+      last = '';
+      host.hear(JSON.stringify({ g: 0, n: ++said, i: STILL }));
+      host.step(1 / 60, STILL);
+    };
+    let said = 0;
+    for (let i = 0; i < 200 && host.state.phase !== 'play'; i++) both();
+    // The home side puts it out over its own line, so the corner is the guest's.
+    const m = host.state;
+    Object.assign(m, { owner: null, lastTouch: 0, passInFlight: null });
+    Object.assign(m.ball, { x: 60, y: attackGoalY(1, m.swapped) + Math.sign(attackGoalY(1, m.swapped) - 200) * 12, z: 0, vx: 0, vy: 0, vz: 0 });
+    const phases = new Set<string>();
+    for (let i = 0; i < 90; i++) {
+      both();
+      if (!last || m.restart?.kind !== 'corner') continue;
+      guest.step(1 / 60, STILL);
+      guest.hear(last);
+      expect(guest.silence(), m.phase).toBe(0);
+      phases.add(m.phase);
+    }
+    expect([...phases]).toEqual(['restart', 'play']);
+    expect(guest.state.markers).toHaveLength(3);
+    const bad = JSON.parse(last);
+    for (const markers of [[], bad.m.markers.slice(1)]) {
+      guest.step(1 / 60, STILL);
+      guest.hear(JSON.stringify({ ...bad, n: bad.n + 100, m: { ...bad.m, markers } }));
+      expect(guest.silence()).toBeGreaterThan(0);
+    }
+  });
+
+  it('gets over a match that no phone could have sent', () => {
+    let last = '';
+    const host = createLiveMatch(true, pair, text => (last = text));
+    const guest = createLiveMatch(false, [pair[1], pair[0]], () => {});
+    host.hear(JSON.stringify({ g: 0, n: 1, i: STILL }));
+    for (let i = 0; i < 60; i++) host.step(1 / 60, STILL);
+    guest.hear(last);
+    guest.step(1 / 60, STILL);
+    const guess = vi.spyOn(match, 'tickMatch').mockImplementation(() => {
+      throw new TypeError('no such man');
+    });
+    expect(guest.step(1 / 60, STILL)).toEqual([]);
+    expect(guess).toHaveBeenCalled();
+    guess.mockRestore();
+    host.step(1 / 60, STILL);
+    host.step(1 / 60, STILL);
+    guest.hear(last);
+    expect(guest.silence()).toBe(0);
   });
 
   it('hears nothing of the last game in this one', () => {

@@ -8,6 +8,9 @@ import type { Toll } from './damage';
 import type { Forecast } from './weather';
 import { sane, type Form } from './form';
 import { parseCareer, type Career } from './season';
+import { SEASON } from './circuits';
+import { TEAM_IDS, type TeamId } from './teams';
+import { freshRungs, type Rungs, type Sign } from './rungs';
 import { saveBest } from '../engine/highscores';
 import { markDone } from '../engine/progress';
 
@@ -20,6 +23,7 @@ const FINISHES = 'arcade-gp-finishes';
 const SETTINGS = 'arcade-gp-settings';
 const FORM = 'arcade-gp-form';
 const STOPS = 'arcade-gp-stops';
+const RUNGS = 'arcade-gp-rungs';
 const VISITS = 'arcade-gp-visits';
 const PARTS = 'arcade-gp-visit-parts';
 const DRILLS = 'arcade-gp-drills';
@@ -150,8 +154,19 @@ export function loadGhost(id: CircuitId): number[] | null {
 export const loadForm = (): Form => sane(json(read(FORM), {}));
 export const saveForm = (f: Form): void => write(FORM, JSON.stringify(f));
 
+/** How the last races went at the level they were driven at, for when to offer another. */
+export function loadRungs(level: Difficulty): Rungs {
+  const r = json<Partial<Rungs>>(read(RUNGS), {});
+  if (r.level !== level || !Array.isArray(r.signs)) return freshRungs(level);
+  return { level, signs: r.signs.filter((v): v is Sign => v === 'won' || v === 'last' || v === '').slice(-4), asked: r.asked === true };
+}
+export const saveRungs = (r: Rungs): void => write(RUNGS, JSON.stringify(r));
+
 export interface Settings {
   difficulty: Difficulty;
+  /** The car and the circuit of the last single race, which is where the next one begins. */
+  car: TeamId;
+  circuit: CircuitId;
   /** `auto` is whatever the device has turned out to keep up with. */
   quality: Quality | 'auto';
   view: View;
@@ -184,13 +199,15 @@ export interface Settings {
   starts: number;
   /** Pit stops made, which ends the hints about those. */
   stops: number;
+  /** Set once it has been said that worn tyres cost grip, which they do in full from the first stop on (`Session.nursed`). */
+  knowsWear: boolean;
   /** Set once a stop has been timed by hand, which ends the news that it could be. */
   tapped: boolean;
   /** Good getaways from the box since the last bad one: with a few of them nobody needs telling how. */
   aways: number;
 }
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'tyres', seasonToll: 'tyres', knowsStops: false, steady: false, weather: 'auto', rear: true, apexes: false, shine: true, knowsBoost: false, sawBoost: false, starts: 0, stops: 0, tapped: false, aways: 0 };
+export const DEFAULTS: Settings = { difficulty: 'rookie', car: 'verdant', circuit: 'monza', quality: 'auto', view: 'chase', line: true, autoBrake: false, manual: false, laps: 3, autoGas: false, toll: 'tyres', seasonToll: 'tyres', knowsStops: false, steady: false, weather: 'auto', rear: true, apexes: false, shine: true, knowsBoost: false, sawBoost: false, starts: 0, stops: 0, knowsWear: false, tapped: false, aways: 0 };
 
 /** A phone or a tablet: a slower machine, and one that is held in the hand. */
 export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -230,13 +247,14 @@ export function loadSettings(): Settings {
   const toll = Object.keys(s).length ? chosen : DEFAULTS.toll;
   return {
     difficulty: oneOf(s.difficulty, ['rookie', 'pro', 'ace'], DEFAULTS.difficulty),
+    car: oneOf(s.car, TEAM_IDS, DEFAULTS.car), circuit: oneOf(s.circuit, SEASON, DEFAULTS.circuit),
     quality: oneOf(s.graphics ?? (s.quality === 'low' || (s.quality === 'medium' && !handheld()) ? s.quality : 'auto'), ['auto', ...GRADES] as const, DEFAULTS.quality),
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
     line: flag(s.line, DEFAULTS.line), autoBrake: flag(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
     autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll,
     // Before there were two, the one above was the season's as well: damage was somebody's choice and stays, and nothing was only how it came.
-    seasonToll: oneOf(s.seasonToll, TOLLS, toll === 'damage' ? 'damage' : DEFAULTS.seasonToll), knowsStops: flag(s.knowsStops, s.seasonToll === undefined && chosen !== 'none'), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), apexes: flag(s.apexes, DEFAULTS.apexes), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), sawBoost: flag(s.sawBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0, stops: Number.isInteger(s.stops) ? s.stops! : 0, tapped: flag(s.tapped, false), aways: Number.isInteger(s.aways) ? s.aways! : 0
+    seasonToll: oneOf(s.seasonToll, TOLLS, toll === 'damage' ? 'damage' : DEFAULTS.seasonToll), knowsStops: flag(s.knowsStops, s.seasonToll === undefined && chosen !== 'none'), steady: flag(s.steady, DEFAULTS.steady), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), apexes: flag(s.apexes, DEFAULTS.apexes), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), sawBoost: flag(s.sawBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0, stops: Number.isInteger(s.stops) ? s.stops! : 0, knowsWear: flag(s.knowsWear, Boolean(s.stops)), tapped: flag(s.tapped, false), aways: Number.isInteger(s.aways) ? s.aways! : 0
   };
 }
 export const saveSettings = ({ quality, ...s }: Settings): void => write(SETTINGS, JSON.stringify({ ...s, graphics: quality }));

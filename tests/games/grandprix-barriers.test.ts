@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RAILS, RAIL_TOP, stacked, stackShape } from '../../src/games/grandprix/gl/barriers';
+import { Soup, type V3 } from '../../src/games/grandprix/gl/build';
+import { railing, RAILS, RAIL_TOP, stacked, stackShape } from '../../src/games/grandprix/gl/barriers';
 
 describe('a stack of tyres', () => {
   const corners = (g: THREE.BufferGeometry, [start, count]: [number, number]): THREE.Vector3[] => Array.from({ length: count }, (_, k) => new THREE.Vector3().fromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute, g.index!.getX(start + k)));
@@ -59,5 +60,32 @@ describe('a steel rail', () => {
   it('gets no darker or lighter on the way there', () => {
     const mean = (px: [number, number]): number => heights.reduce((s, y) => s + railAt(1.3, y, px, 1)[1], 0) / heights.length;
     expect(Math.abs(mean([0.4, 0.1]) - mean([0.004, 0.004]))).toBeLessThan(0.03);
+  });
+  // The shader tells its front from its back by the normal, and a shape turns that to the way its corners go round.
+  it.each([1, -1])('looks at the road whichever side of it it stands on (%s)', side => {
+    for (const turn of [0, 1, 2.5, 4]) {
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      const way: V3 = [s * side, 0, -c * side];
+      const foot = (along: number): V3 => [c * along - s * side * 5, 0, s * along + c * side * 5];
+      const soup = new Soup();
+      railing(soup, foot(0), foot(4), 8, 12, [way, way], [1, 0.5]);
+      const g = soup.geometry();
+      const [p, n, uv] = ['position', 'normal', 'uv'].map(k => g.getAttribute(k));
+      for (let k = 0; k < 4; k++) {
+        expect(n.getX(k) * way[0] + n.getZ(k) * way[2]).toBeCloseTo(1, 2);
+        // And what is painted on it stays where it was: metres along the road, from the foot up, and as high as it is left at either end.
+        const along = p.getX(k) * c + p.getZ(k) * s;
+        expect(uv.getX(k)).toBeCloseTo(8 + along, 3);
+        expect(p.getY(k)).toBeCloseTo(uv.getY(k) * (along > 2 ? 0.5 : 1), 3);
+      }
+    }
+  });
+  it('makes up its mind round a bend so tight that its two ends face apart', () => {
+    for (const [a, b] of [[[0, 0, 0], [4, 0, 0]], [[4, 0, 0], [0, 0, 0]]] as [V3, V3][]) {
+      const soup = new Soup();
+      railing(soup, a, b, 0, 4, [[0.8, 0, 0.6], [0.95, 0, -0.31]]);
+      const n = soup.geometry().getAttribute('normal');
+      for (let k = 0; k < 4; k++) expect(Number.isFinite(n.getX(k))).toBe(true);
+    }
   });
 });

@@ -1,7 +1,7 @@
 /** What a stop is told to be worth, against what it turns out to be, and what there is still to win once the car is let go. */
 import { describe, expect, it } from 'vitest';
 import { afterStops, createContest, forecast, rivalsAtExit, stopCosts, visit } from '../../src/games/grandprix/forecast';
-import { AWAY, callPit, createSession, putOnTrack, tickSession, TAP, timeGap, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { AWAY, callPit, counts, createSession, putOnTrack, tickSession, TAP, timeGap, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { fromLine, laneOf, lanePath, PIT_LIMIT, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
@@ -211,6 +211,30 @@ describe('the flying exit', () => {
       expect(mashed.time, `${rate} a second`).toBeGreaterThanOrEqual(held.time - 0.02);
       expect(mashed.cheers).toBe(0);
     }
+  });
+});
+
+describe('the light for the press at the line', () => {
+  // The bar is empty throughout: the shove is for nothing.
+  it.each([-0.3, -0.24, -0.15, 0, 0.1, 0.17, 0.24, 0.3])('is on %f s past it if, and only if, a press would pay', at => {
+    const s = leaving('montmelo');
+    const me = s.cars[s.player];
+    const L = laneOf(s.track);
+    const bot = lineDriver();
+    for (let k = 0; k < 20 / FINE; k++) {
+      me.boost = 0;
+      const now = me.pit?.free ?? (u(s) - L.out) / Math.max(5, me.vx);
+      if (now >= at) {
+        const lit = counts(s);
+        let well = false;
+        for (let q = 0; q < 1 / FINE; q++) for (const e of tickSession(s, { ...bot(s), boost: true }, FINE)) well ||= e.type === 'away' && e.well;
+        expect([lit, well]).toEqual([Math.abs(at) < AWAY, Math.abs(at) < AWAY]);
+        expect(counts(s)).toBe(false);
+        return;
+      }
+      tickSession(s, { ...bot(s), boost: false }, FINE);
+    }
+    throw new Error('never got there');
   });
 });
 

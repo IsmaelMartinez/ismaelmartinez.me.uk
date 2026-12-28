@@ -7,6 +7,8 @@ import { STRINGS } from '../../src/games/grandprix/strings';
 import { newCareer, standings } from '../../src/games/grandprix/season';
 import { loadSettings } from '../../src/games/grandprix/records';
 
+// jsdom has no layout, and so nothing to scroll.
+Element.prototype.scrollIntoView = () => {};
 const T = STRINGS.en;
 const go = (): void => {};
 const ids = standings(newCareer()).filter(r => r.id !== 'you');
@@ -30,7 +32,7 @@ describe('the screens of the Grand Prix', () => {
   });
 
   it('shows everybody once on a tall one', () => {
-    const [first, second] = [...grid(T, 'monza', rowsWith(9), null, 0, go).querySelectorAll('.gp-full table')].map(places);
+    const [first, second] = [...grid(T, 'monza', rowsWith(9), null, 0, go, go).querySelectorAll('.gp-full table')].map(places);
     expect([...first, ...second]).toEqual(Array.from({ length: 16 }, (_, k) => k + 1));
   });
 
@@ -39,7 +41,7 @@ describe('the screens of the Grand Prix', () => {
     const back = (): void => void left++;
     const set = loadSettings();
     const all = [
-      hub(T, newCareer(), undefined, set, () => false, { rival: go, change: go, qualify: go, skip: go, back }),
+      hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: go, race: go, back }),
       options(T, set, go, back), cars(T, 'verdant', go, back), howTo(T, 'keys', back), ask('', 'yes', 'no', go, back),
       lost(T, go, back), lost(T, null, back), seasonEnd(T, newCareer(), 'rookie', go, back)
     ];
@@ -61,10 +63,10 @@ describe('the screens of the Grand Prix', () => {
   });
 
   it('keeps the figures one comes for where a short screen has room for a single row of them', () => {
-    const shelf = { best: { monza: 90 }, finish: { monza: 2 }, stops: { monza: 6.1 }, won: {}, plan: () => '2-3', rain: () => 0.2 };
+    const shelf = { best: { monza: 90 }, finish: { monza: 2 }, stops: { monza: 6.1 }, won: {}, rain: () => 0.2 };
     const el = circuits(T, 'Race', shelf as never, 'monza', go, go, go);
     const [all, least] = ['.gp-facts > div', '.gp-facts > .least'].map(q => [...el.querySelectorAll(`${q} dt`)].map(d => d.textContent));
-    expect(all).toHaveLength(6);
-    expect(all.filter(t => !least.includes(t))).toEqual([T.pitPlan, T.bestFinish, T.yourBest]);
+    expect(all).toHaveLength(5);
+    expect(all.filter(t => !least.includes(t))).toEqual([T.bestFinish, T.yourBest]);
   });
 });

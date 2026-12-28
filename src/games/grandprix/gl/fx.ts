@@ -2,11 +2,13 @@
 import * as THREE from 'three';
 import type { SkyRig } from './sky';
 import type { Racer } from '../race';
+import { attend } from './camera';
 import { BOX, boxAt, fromLine, laneOf, laneOffset, lanePace, lanePath, PAVED, pitSide, pitWall, writtenAt } from '../pits';
 import { TEAMS } from '../teams';
 import { DS, groundY, PITS_END, sampleAt, waterAt, wrap, type Track } from '../track';
-import { bares, BOX as SPARES, lands, UNDONE, workClock } from '../change';
+import { bares, BOX as SPARES, lands, LID, lidSide, UNDONE, workClock } from '../change';
 import { planOf, WHEELS } from '../damage';
+import { mendsAt } from '../story';
 import { clamp } from '../../engine/math';
 
 const MAX = 1700;
@@ -156,7 +158,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     return c.place.d * pitSide(t) > 0 && u > L0.off - 20 && u < L0.on + 30;
   };
   const L0 = laneOf(t);
-  const emit = (x: number, y: number, z: number, size: number, c: number[], v: number[], spark: 0 | 1 | 2 | 3, last: number, kind: number): void => {
+  const emit = (x: number, y: number, z: number, size: number, red: number, green: number, blue: number, thick: number, vx: number, vy: number, vz: number, spark: 0 | 1 | 2 | 3, last: number, kind: number): void => {
     const k = head;
     const lies = kind === 4 || kind === 5;
     head = (head + 1) % MAX;
@@ -166,16 +168,19 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     p[o + 1] = y;
     p[o + 2] = z;
     p[o + 3] = size;
-    for (let q = 0; q < 3; q++) {
-      col.array[o + q] = spark ? c[q] : c[q] * shade[q];
-      vel.array[o + q] = v[q];
-    }
-    col.array[o + 3] = c[3];
-    vel.array[o + 3] = spark || (lies ? y - 0.05 - 9000 : y - 0.16 - 5000);
+    const [c, v] = [col.array, vel.array];
+    c[o] = spark ? red : red * shade[0];
+    c[o + 1] = spark ? green : green * shade[1];
+    c[o + 2] = spark ? blue : blue * shade[2];
+    c[o + 3] = thick;
+    v[o] = vx;
+    v[o + 1] = vy;
+    v[o + 2] = vz;
+    v[o + 3] = spark || (lies ? y - 0.05 - 9000 : y - 0.16 - 5000);
     life[k] = last;
     age[k] = 0;
     kinds[k] = kind;
-    base[k] = c[3];
+    base[k] = thick;
     lit[k] = spark === 1 || spark === 3 ? 1 : 0;
   };
 
@@ -314,9 +319,29 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   let step = 0;
   let share = 1;
   const chance = (perSecond: number): boolean => Math.random() < perSecond * step * density;
-  /** As many this frame as the rate asks for, spread along the way the car has come since the last. */
-  const many = (perSecond: number, put: (back: number) => void): void => {
-    for (let q = Math.floor(perSecond * step * density * share + Math.random()); q > 0; q--) put(Math.random() * step);
+  /** As many this frame as the rate asks for, each put somewhere (`back`, in seconds) along the way the car has come since the last. */
+  const count = (perSecond: number): number => Math.floor(perSecond * step * density * share + Math.random());
+  const back = (): number => Math.random() * step;
+  const loosened = (c: Racer, w: number): boolean => c.under[w] === 'grass' || c.under[w] === 'gravel';
+
+  /** An end of the car comes down between `before` and `e` on the crew's clock. By itself, since what it needs would otherwise be kept aside for every car in every frame. */
+  const landed = (c: Racer, before: number, e: number, cos: number, sin: number): void => {
+    lands(planOf(c.health), c.pit!.total - c.pit!.late).forEach((at, end) => {
+      if (before >= at || e < at) return;
+      // A flat ring round each foot of a tyre, thrown out and gone: a cloud there would be smoke, and nothing burns. In the wet it is drops that jump.
+      const n = few ? 7 : 14;
+      for (const [ax, az] of AT.slice(end * 2, end * 2 + 2)) for (let q = 0; q < n; q++) {
+        const way = ((q + Math.random() * 0.6) / n) * Math.PI * 2;
+        const [ex, ez] = [Math.cos(way), Math.sin(way)];
+        const v = 1.9 + Math.random() * 1.3;
+        const [px, pz] = [c.x + cos * ax - sin * az + ex * 0.26, c.z + sin * ax + cos * az + ez * 0.26];
+        if (!wet) fx.puff(px, c.y + 0.05, pz, 'ring', ex * v, ez * v, 0.25);
+        else {
+          fx.puff(px, c.y + 0.05, pz, 'ring', ex * v * 0.7, ez * v * 0.7, 0.18);
+          for (let d = few ? 2 : 5; d > 0; d--) fx.chip(px, c.y + 0.06, pz, 'drop', ex * (0.7 + Math.random() * 1.3), ez * (0.7 + Math.random() * 1.3));
+        }
+      }
+    });
   };
 
   /** Which way in the places of the arrows were worked out for: they lie still on the road, so only the one that comes into sight is new. */
@@ -381,24 +406,24 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       const k = 0.6 + Math.random() * 0.7;
       const [r, g, b] = CHIP[kind];
       if (kind === 'drop') {
-        emit(x, y, z, 0.016 + Math.random() * 0.016, [r * k, g * k, b * k, 0.8], [vx, 1.3 + Math.random() * 1.1, vz], 2, 0.24 + Math.random() * 0.14, 0);
+        emit(x, y, z, 0.016 + Math.random() * 0.016, r * k, g * k, b * k, 0.8, vx, 1.3 + Math.random() * 1.1, vz, 2, 0.24 + Math.random() * 0.14, 0);
         return;
       }
-      emit(x, y, z, kind === 'blade' ? 0.012 + Math.random() * 0.016 : 0.009 + Math.random() ** 4 * 0.022, [r * k, g * k, b * k, 1], [vx + (Math.random() - 0.5) * 4, 1 + Math.random() * 4.4, vz + (Math.random() - 0.5) * 4], 2, 0.45 + Math.random() * 0.75, 0);
+      emit(x, y, z, kind === 'blade' ? 0.012 + Math.random() * 0.016 : 0.009 + Math.random() ** 4 * 0.022, r * k, g * k, b * k, 1, vx + (Math.random() - 0.5) * 4, 1 + Math.random() * 4.4, vz + (Math.random() - 0.5) * 4, 2, 0.45 + Math.random() * 0.75, 0);
     },
     flame(x, y, z, vx, vz) {
       const n = Math.hypot(vx, vz) || 1;
       for (let k = 0; k < 7; k++) {
         const f = k / 7;
         const hot = 9 * (1 - f) + 1.5;
-        emit(x - (vx / n) * f * 0.42, y + f * 0.03, z - (vz / n) * f * 0.42, 0.13 * (1 - f * 0.5) + Math.random() * 0.05, [hot, hot * (0.42 - 0.2 * f), hot * (0.16 - 0.12 * f), 1], [vx * 0.93, 0.2, vz * 0.93], 3, 0.045 + Math.random() * 0.06, 0);
+        emit(x - (vx / n) * f * 0.42, y + f * 0.03, z - (vz / n) * f * 0.42, 0.13 * (1 - f * 0.5) + Math.random() * 0.05, hot, hot * (0.42 - 0.2 * f), hot * (0.16 - 0.12 * f), 1, vx * 0.93, 0.2, vz * 0.93, 3, 0.045 + Math.random() * 0.06, 0);
       }
     },
     spark(x, y, z, vx, vz, count) {
       for (let k = 0; k < count; k++) {
         const hot = 4 + Math.random() * 14;
-        emit(x + (Math.random() - 0.5) * 0.7, y, z + (Math.random() - 0.5) * 0.7, 0.018 + Math.random() * 0.02, [hot, hot * (0.36 + Math.random() * 0.2), hot * 0.08, 1],
-          [vx * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 7, 0.6 + Math.random() * 4.6, vz * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 7], 1, 0.25 + Math.random() * 0.6, 0);
+        emit(x + (Math.random() - 0.5) * 0.7, y, z + (Math.random() - 0.5) * 0.7, 0.018 + Math.random() * 0.02, hot, hot * (0.36 + Math.random() * 0.2), hot * 0.08, 1,
+          vx * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 7, 0.6 + Math.random() * 4.6, vz * (0.35 + Math.random() * 0.5) + (Math.random() - 0.5) * 7, 1, 0.25 + Math.random() * 0.6, 0);
       }
     },
     puff(x, y, z, kind, vx, vz, size) {
@@ -408,32 +433,34 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       const k = 0.88 + Math.random() * 0.24;
       if (kind === 'fan') {
         // Thrown and not hung: up and back off the tread in a sheet that comes down again.
-        emit(x, y, z, few ? size * 1.4 : size, [r * k, g * k, b * k, few ? a * 1.3 : a], [vx + (Math.random() - 0.5) * 0.8, 1.1 + Math.random() * 2.1, vz + (Math.random() - 0.5) * 0.8], 0, 0.42 + Math.random() * 0.3, 6);
+        emit(x, y, z, few ? size * 1.4 : size, r * k, g * k, b * k, few ? a * 1.3 : a, vx + (Math.random() - 0.5) * 0.8, 1.1 + Math.random() * 2.1, vz + (Math.random() - 0.5) * 0.8, 0, 0.42 + Math.random() * 0.3, 6);
         return;
       }
       const lies = kind === 'launch' || kind === 'veil' || kind === 'ring' || kind === 'streak';
       if (lies) {
         const stray = kind === 'ring' || kind === 'streak' ? 0.3 : 0.7;
-        emit(x, y, z, few ? size * 1.35 : size, [r * k, g * k, b * k, few ? a * 1.25 : a], [vx + (Math.random() - 0.5) * stray, 0, vz + (Math.random() - 0.5) * stray], 0,
+        emit(x, y, z, few ? size * 1.35 : size, r * k, g * k, b * k, few ? a * 1.25 : a, vx + (Math.random() - 0.5) * stray, 0, vz + (Math.random() - 0.5) * stray, 0,
           kind === 'launch' ? 0.55 + Math.random() * 0.6 : kind === 'streak' ? 0.22 + Math.random() * 0.2 : kind === 'veil' ? 1.5 + Math.random() * 0.7 : 0.42 + Math.random() * 0.2, kind === 'ring' ? 5 : 4);
         return;
       }
       if (kind === 'boil') {
-        emit(x, y, z, few ? size * 1.3 : size, [r * k, g * k, b * k, few ? a * 1.2 : a], [vx + (Math.random() - 0.5) * 1.6, 1.1 + Math.random() * 1.3, vz + (Math.random() - 0.5) * 1.6], 0, 1.1 + Math.random() * 0.8, 3);
+        emit(x, y, z, few ? size * 1.3 : size, r * k, g * k, b * k, few ? a * 1.2 : a, vx + (Math.random() - 0.5) * 1.6, 1.1 + Math.random() * 1.3, vz + (Math.random() - 0.5) * 1.6, 0, 1.1 + Math.random() * 0.8, 3);
         return;
       }
-      emit(x, y, z, size, [r * k, g * k, b * k, a], [vx + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.4, vz + (Math.random() - 0.5) * 2.4], 0,
+      emit(x, y, z, size, r * k, g * k, b * k, a, vx + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.4, vz + (Math.random() - 0.5) * 2.4, 0,
         water ? 0.75 + Math.random() * 0.5 : kind === 'dust' ? 1.3 + Math.random() * 1.6 : kind === 'tyre' ? 0.9 + Math.random() * 1.1 : 0.7 + Math.random() * 0.9, water ? 2 : kind === 'dust' || kind === 'tyre' ? 3 : 1);
     },
     update(cars, player, dt, camera, aid, seated = false, there = () => true) {
       air.uniforms.wrap.value = seated ? 0 : 0.4;
       const eye = camera.position;
+      attend(camera, cars);
       step = dt;
       floor = cars[player].y + 0.01;
-      cars.forEach((c, k) => {
+      for (let k = 0; k < cars.length; k++) {
+        const c = cars[k];
         shade = lightOn(c);
         const dist = Math.hypot(c.x - eye.x, c.z - eye.z);
-        if (dist > 150 || !there(k)) return;
+        if (dist > 150 || !there(k)) continue;
         const cos = Math.cos(c.a);
         const sin = Math.sin(c.a);
         // Where it is going, which in a slide is not where it is pointing.
@@ -444,8 +471,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         share = dist < 60 ? 1 : 0.5;
         const mine = k === player;
         const memo = (seen[k] ??= { throttle: 0, gear: c.gear, flat: 0, bend: 0, worked: 0 });
-        const loosened = (w: number): boolean => c.under[w] === 'grass' || c.under[w] === 'gravel';
-        const soft = c.under.some((_, w) => loosened(w));
+        const soft = loosened(c, 0) || loosened(c, 1) || loosened(c, 2) || loosened(c, 3);
         // Only the player's tyres are worked out; everybody else locks one now and then under heavy braking.
         const hard = c.ax < -18 && c.brake > 0.5;
         if (!mine && hard && !memo.flat && Math.random() < dt * 0.5) memo.flat = 0.35 + Math.random() * 0.5;
@@ -455,46 +481,54 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         // Down off the jacks, each end in its turn: what lies on the ground is blown out from under the tyres, low, dust or water.
         if (c.pit?.phase === 'stop') {
           const e = workClock(c.pit);
-          if (dist < 40) lands(planOf(c.health), c.pit.total - c.pit.late).forEach((at, end) => {
-            if (memo.worked >= at || e < at) return;
-            // A flat ring round each foot of a tyre, thrown out and gone: a cloud there would be smoke, and nothing burns. In the wet it is drops that jump.
-            const n = few ? 7 : 14;
-            for (const [ax, az] of AT.slice(end * 2, end * 2 + 2)) for (let q = 0; q < n; q++) {
-              const way = ((q + Math.random() * 0.6) / n) * Math.PI * 2;
-              const [ex, ez] = [Math.cos(way), Math.sin(way)];
-              const v = 1.9 + Math.random() * 1.3;
-              const [px, pz] = [c.x + cos * ax - sin * az + ex * 0.26, c.z + sin * ax + cos * az + ez * 0.26];
-              if (!wet) fx.puff(px, c.y + 0.05, pz, 'ring', ex * v, ez * v, 0.25);
-              else {
-                fx.puff(px, c.y + 0.05, pz, 'ring', ex * v * 0.7, ez * v * 0.7, 0.18);
-                for (let d = few ? 2 : 5; d > 0; d--) fx.chip(px, c.y + 0.06, pz, 'drop', ex * (0.7 + Math.random() * 1.3), ez * (0.7 + Math.random() * 1.3));
-              }
-            }
-          });
+          if (dist < 40) landed(c, memo.worked, e, cos, sin);
           // What was shut in under the engine's cover comes up as it is lifted off, thin and soon gone.
-          if (dist < 40 && e > UNDONE + 0.2 && e < SPARES.out - 0.1 && bares(planOf(c.health))) many(26, () =>
-            fx.puff(c.x + cos * (SPARES.at[0] + Math.random() * 0.3 - 0.15), c.y + SPARES.at[1] + 0.05, c.z + sin * (SPARES.at[0] + Math.random() * 0.3 - 0.15), 'steam', 0, 0, 0.13));
+          if (dist < 40 && e > UNDONE + 0.2 && e < SPARES.out - 0.1 && bares(planOf(c.health))) for (let n = count(26); n > 0; n--) {
+            fx.puff(c.x + cos * (SPARES.at[0] + Math.random() * 0.3 - 0.15), c.y + SPARES.at[1] + 0.05, c.z + sin * (SPARES.at[0] + Math.random() * 0.3 - 0.15), 'steam', 0, 0, 0.13);
+          }
+          // And out of the lid in one that stays on, as it is opened.
+          const plan = planOf(c.health, pitSide(t) < 0);
+          const lid = dist < 40 && lidSide(plan) * pitSide(t);
+          const opens = lid ? mendsAt(c.pit, plan) + 0.1 : 0;
+          if (lid && memo.worked < opens && e >= opens) for (let k = few ? 3 : 6; k > 0; k--) {
+            const z = lid * (LID.at[2] + 0.03);
+            fx.puff(c.x + cos * LID.at[0] - sin * z, c.y + LID.at[1] + 0.05 + 0.03 * k, c.z + sin * LID.at[0] + cos * z, 'steam', 0, 0, 0.1);
+          }
           memo.worked = e;
         } else memo.worked = Infinity;
-        AT.forEach(([ax, az], w) => {
-          if (!c.health.parts[WHEELS[w]]) return;
+        for (let w = 0; w < 4; w++) {
+          const ax = AT[w][0];
+          const az = AT[w][1];
+          if (!c.health.parts[WHEELS[w]]) continue;
           const x = c.x + cos * ax - sin * az;
           const z = c.z + sin * ax + cos * az;
           const s = Math.sign(az);
           const loose = w < 2 ? (mine || w === (k & 1) ? front : 0) : rear2;
-          const off = loosened(w);
+          const off = loosened(c, w);
           const soil = c.soil[w];
           if (off) {
-            if (speed < 4 || dist > 110) return;
+            if (speed < 4 || dist > 110) continue;
             const pace = clamp((speed / 30) * (1 + 0.8 * Math.max(c.slide, c.spin)), 0.3, 2);
             const gravel = c.under[w] === 'gravel';
             // A plume that hangs behind the car, and what the tyres dig out thrown up through it.
-            if (!wet) many((gravel ? 46 : 26) * pace, q => fx.puff(x - wx * q, c.y + 0.14, z - wz * q, gravel ? 'dust' : 'grass', wx * 0.22 - sin * s * 1.2, wz * 0.22 + cos * s * 1.2, 0.55 + Math.random() * 0.35));
-            many((gravel ? 75 : 55) * pace, q => fx.chip(x - wx * q, c.y + 0.08, z - wz * q, gravel ? 'stone' : Math.random() < 0.7 ? 'blade' : 'soil', wx * (0.35 + Math.random() * 0.4) - sin * s * 2, wz * (0.35 + Math.random() * 0.4) + cos * s * 2));
+            if (!wet) for (let n = count((gravel ? 46 : 26) * pace); n > 0; n--) {
+              const q = back();
+              fx.puff(x - wx * q, c.y + 0.14, z - wz * q, gravel ? 'dust' : 'grass', wx * 0.22 - sin * s * 1.2, wz * 0.22 + cos * s * 1.2, 0.55 + Math.random() * 0.35);
+            }
+            for (let n = count((gravel ? 75 : 55) * pace); n > 0; n--) {
+              const q = back();
+              fx.chip(x - wx * q, c.y + 0.08, z - wz * q, gravel ? 'stone' : Math.random() < 0.7 ? 'blade' : 'soil', wx * (0.35 + Math.random() * 0.4) - sin * s * 2, wz * (0.35 + Math.random() * 0.4) + cos * s * 2);
+            }
             // Wet turf comes up as muddy water.
             if (wet) {
-              many(46 * pace, q => fx.puff(x - wx * q, c.y + 0.14, z - wz * q, gravel ? 'slurry' : 'mire', wx * 0.45 - sin * s * 2.6, wz * 0.45 + cos * s * 2.6, 0.42 + Math.random() * 0.25));
-              many(gravel ? 0 : 60 * pace, q => fx.chip(x - wx * q, c.y + 0.1, z - wz * q, 'soil', wx * (0.4 + Math.random() * 0.4) - sin * s * 2, wz * (0.4 + Math.random() * 0.4) + cos * s * 2));
+              for (let n = count(46 * pace); n > 0; n--) {
+                const q = back();
+                fx.puff(x - wx * q, c.y + 0.14, z - wz * q, gravel ? 'slurry' : 'mire', wx * 0.45 - sin * s * 2.6, wz * 0.45 + cos * s * 2.6, 0.42 + Math.random() * 0.25);
+              }
+              for (let n = count(gravel ? 0 : 60 * pace); n > 0; n--) {
+                const q = back();
+                fx.chip(x - wx * q, c.y + 0.1, z - wz * q, 'soil', wx * (0.4 + Math.random() * 0.4) - sin * s * 2, wz * (0.4 + Math.random() * 0.4) + cos * s * 2);
+              }
             }
           } else {
             if (wet && c.vx > (c.pit ? 5 : 12) && w > 1) {
@@ -503,7 +537,10 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
               if (waterAt(t, c.place.i, c.place.d) > 0.3 && c.vx > 25 && chance(130)) fx.puff(x - sin * s * 0.5, c.y + 0.3, z + cos * s * 0.5, 'splash', wx * 0.55 - sin * s * 6, wz * 0.55 + cos * s * 6, 0.55);
             }
             // A tyre sliding over a wet road shoves the water aside.
-            if (wet && loose > 0.25 && speed > 8) many(55 * loose, q => fx.puff(x - wx * q, c.y + 0.12, z - wz * q, 'spray', wx * 0.5 - sin * s * 2.4, wz * 0.5 + cos * s * 2.4, 0.4));
+            if (wet && loose > 0.25 && speed > 8) for (let n = count(55 * loose); n > 0; n--) {
+              const q = back();
+              fx.puff(x - wx * q, c.y + 0.12, z - wz * q, 'spray', wx * 0.5 - sin * s * 2.4, wz * 0.5 + cos * s * 2.4, 0.4);
+            }
             // Rubber smoke starts at the contact patch and rolls up round the back of the tyre.
             // Nobody spins a wheel in their box before they are let go. There it is torn off the tyre along the ground and stays low and behind
             // it, or it would hide the crew; a rival's is less of it, so that its own crew can be seen.
@@ -513,32 +550,59 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
                 const much = mine ? LAUNCH[c.start] : 0.3;
                 if (wet) {
                   // The same in the rain: what stood under the tyre is flung back off it in a low fan, the more the wilder it spins.
-                  many(190 * loose * much, q => fx.puff(x - cos * (0.22 + Math.random() * 0.2) - wx * q, c.y + 0.1 + Math.random() * 0.12, z - sin * (0.22 + Math.random() * 0.2) - wz * q, 'fan', wx * 0.35 - cos * (2 + 3.4 * loose) - sin * s * (0.3 + Math.random() * 1.2), wz * 0.35 - sin * (2 + 3.4 * loose) + cos * s * (0.3 + Math.random() * 1.2), 0.16 + loose * 0.12));
+                  for (let n = count(190 * loose * much); n > 0; n--) {
+                    const q = back();
+                    fx.puff(x - cos * (0.22 + Math.random() * 0.2) - wx * q, c.y + 0.1 + Math.random() * 0.12, z - sin * (0.22 + Math.random() * 0.2) - wz * q, 'fan', wx * 0.35 - cos * (2 + 3.4 * loose) - sin * s * (0.3 + Math.random() * 1.2), wz * 0.35 - sin * (2 + 3.4 * loose) + cos * s * (0.3 + Math.random() * 1.2), 0.16 + loose * 0.12);
+                  }
                   // Let go of altogether it stands up behind the car as a cloud of mist as high as the wing.
-                  if (mine && c.start === 'wild') many(40 * loose, q => fx.puff(x - cos * (0.5 + Math.random() * 0.7) - wx * q, c.y + 0.4 + Math.random() * 0.4, z - sin * (0.5 + Math.random() * 0.7) - wz * q, 'boil', -cos * 1.2 - sin * s * 0.9, -sin * 1.2 + cos * s * 0.9, 0.4 + loose * 0.3));
-                  if (mine) many(70 * much, q => fx.chip(x - cos * 0.3 - wx * q, c.y + 0.14, z - sin * 0.3 - wz * q, 'drop', wx * 0.3 - cos * (2 + Math.random() * 4) - sin * s * Math.random() * 1.6, wz * 0.3 - sin * (2 + Math.random() * 4) + cos * s * Math.random() * 1.6));
+                  if (mine && c.start === 'wild') for (let n = count(40 * loose); n > 0; n--) {
+                    const q = back();
+                    fx.puff(x - cos * (0.5 + Math.random() * 0.7) - wx * q, c.y + 0.4 + Math.random() * 0.4, z - sin * (0.5 + Math.random() * 0.7) - wz * q, 'boil', -cos * 1.2 - sin * s * 0.9, -sin * 1.2 + cos * s * 0.9, 0.4 + loose * 0.3);
+                  }
+                  if (mine) for (let n = count(70 * much); n > 0; n--) {
+                    const q = back();
+                    fx.chip(x - cos * 0.3 - wx * q, c.y + 0.14, z - sin * 0.3 - wz * q, 'drop', wx * 0.3 - cos * (2 + Math.random() * 4) - sin * s * Math.random() * 1.6, wz * 0.3 - sin * (2 + Math.random() * 4) + cos * s * Math.random() * 1.6);
+                  }
                 } else {
-                  const back = (): number => 0.02 + Math.random() * 0.22;
                   const [kind, thrown] = !mine || c.start === 'wild' ? ['launch', 0.9] as const : c.start === 'slow' ? ['veil', 0.4] as const : ['streak', 4.5 + 3 * loose] as const;
-                  many(150 * loose * much * clamp(speed / 5, 0.8, 2), q => {
-                    const b = back();
+                  for (let n = count(150 * loose * much * clamp(speed / 5, 0.8, 2)); n > 0; n--) {
+                    const q = back();
+                    const b = 0.02 + Math.random() * 0.22;
                     fx.puff(x - cos * b - wx * q, c.y + 0.05, z - sin * b - wz * q, kind, wx * 0.3 - cos * thrown - sin * s * 0.25, wz * 0.3 - sin * thrown + cos * s * 0.25, 0.2 + loose * 0.12);
-                  });
+                  }
                   // Let go of altogether it boils up round the tyres, over the wing and out to the sides, and the box is left hazy.
                   if (mine && c.start === 'wild') {
-                    many(52 * loose, q => fx.puff(x - cos * (0.3 + Math.random() * 0.5) - wx * q, c.y + 0.35 + Math.random() * 0.25, z - sin * (0.3 + Math.random() * 0.5) - wz * q, 'boil', -cos * 0.7 - sin * s * 1.5, -sin * 0.7 + cos * s * 1.5, 0.42 + loose * 0.3));
-                    many(11, q => fx.puff(x - cos * 0.5 - wx * q, c.y + 0.05, z - sin * 0.5 - wz * q, 'veil', -cos * 0.4, -sin * 0.4, 0.75));
+                    for (let n = count(52 * loose); n > 0; n--) {
+                      const q = back();
+                      fx.puff(x - cos * (0.3 + Math.random() * 0.5) - wx * q, c.y + 0.35 + Math.random() * 0.25, z - sin * (0.3 + Math.random() * 0.5) - wz * q, 'boil', -cos * 0.7 - sin * s * 1.5, -sin * 0.7 + cos * s * 1.5, 0.42 + loose * 0.3);
+                    }
+                    for (let n = count(11); n > 0; n--) {
+                      const q = back();
+                      fx.puff(x - cos * 0.5 - wx * q, c.y + 0.05, z - sin * 0.5 - wz * q, 'veil', -cos * 0.4, -sin * 0.4, 0.75);
+                    }
                   }
                 }
               }
             }
-            else if (!wet && loose > 0.22) many(70 * loose * clamp(speed / 18, 0.6, 1.3), q => fx.puff(x - cos * 0.2 - wx * q, c.y + 0.1, z - sin * 0.2 - wz * q, 'tyre', wx * 0.24 - sin * s * 0.8, wz * 0.24 + cos * s * 0.8, 0.34 + loose * 0.4));
+            else if (!wet && loose > 0.22) for (let n = count(70 * loose * clamp(speed / 18, 0.6, 1.3)); n > 0; n--) {
+              const q = back();
+              fx.puff(x - cos * 0.2 - wx * q, c.y + 0.1, z - sin * 0.2 - wz * q, 'tyre', wx * 0.24 - sin * s * 0.8, wz * 0.24 + cos * s * 0.8, 0.34 + loose * 0.4);
+            }
             // Dirt brought back on to the road, and the dust that lies off the line.
-            if (soil > 0.15 && c.vx > 8 && dist < 90) many(26 * soil, q => fx.chip(x - wx * q, c.y + 0.1, z - wz * q, 'soil', wx * 0.55, wz * 0.55));
-            if (!wet && soil > 0.2 && c.vx > 8) many(20 * soil, q => fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'grass', wx * 0.3, wz * 0.3, 0.45));
-            else if (!wet && w > 1 && c.vx > 30 && dist < 90 && Math.abs(c.place.d) + 0.9 > t.half - 0.7 && !swept(c)) many(24, q => fx.puff(x - wx * q, c.y + 0.08, z - wz * q, 'haze', wx * 0.18, wz * 0.18, 0.3 + Math.random() * 0.2));
+            if (soil > 0.15 && c.vx > 8 && dist < 90) for (let n = count(26 * soil); n > 0; n--) {
+              const q = back();
+              fx.chip(x - wx * q, c.y + 0.1, z - wz * q, 'soil', wx * 0.55, wz * 0.55);
+            }
+            if (!wet && soil > 0.2 && c.vx > 8) for (let n = count(20 * soil); n > 0; n--) {
+              const q = back();
+              fx.puff(x - wx * q, c.y + 0.1, z - wz * q, 'grass', wx * 0.3, wz * 0.3, 0.45);
+            }
+            else if (!wet && w > 1 && c.vx > 30 && dist < 90 && Math.abs(c.place.d) + 0.9 > t.half - 0.7 && !swept(c)) for (let n = count(24); n > 0; n--) {
+              const q = back();
+              fx.puff(x - wx * q, c.y + 0.08, z - wz * q, 'haze', wx * 0.18, wz * 0.18, 0.3 + Math.random() * 0.2);
+            }
           }
-          if (!mine && !(memo.flat && w < 2)) return;
+          if (!mine && !(memo.flat && w < 2)) continue;
           if (c.pit) {
             // How the start went is there to be looked back at: a narrow clean pair of marks, or a wide pair that wanders.
             const gone = c.pit.phase === 'out' && c.pit.total && w > 1 && !wet ? fromLine(t, c.place.s) - boxAt(TEAMS[c.entry.team].rank) - c.pit.off : -9;
@@ -548,12 +612,12 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
               const o = wild ? 0.11 * Math.sin(gone * 1.5 + w) * clamp(gone / 2, 0, 1) : 0;
               lay(w, x - sin * o, c.y + 0.004, z + cos * o, way, laid * 1.6, [0.003, 0.003, 0.004], wild ? 1.3 : 0.75);
             } else trail[w] = null;
-            return;
+            continue;
           }
           const strength = off ? 0.72 + Math.random() * 0.2 : soil > 0.08 ? soil * (0.45 + 0.45 * Math.random()) : wet ? 0 : clamp((loose - 0.25) * 1.6, 0, 1);
           if (mine && strength > 0.03 && speed > 3) lay(w, x, groundY(t, c.place.s, c.place.d + az) + 0.004, z, way, strength, c.under[w] === 'gravel' ? [0.17, 0.135, 0.09] : off || soil > 0.08 ? [0.07, 0.052, 0.03] : [0.012, 0.012, 0.013]);
           else if (mine) trail[w] = null;
-        });
+        }
         // Unburnt fuel goes off in the pipes when the throttle is shut, and at each change down.
         const shut = memo.throttle > 0.6 && c.throttle < 0.2 && c.rpm > 9000;
         const down = c.gear < memo.gear && c.throttle < 0.3 && c.vx > 15;
@@ -572,7 +636,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         if (c.vx > 6 && dist < 90) for (const [p, at, s] of [['fl', 1.42, -0.86], ['fr', 1.42, 0.86], ['rl', -1.5, -0.8], ['rr', -1.5, 0.8]] as const) {
           if (!c.health.parts[p] && Math.random() < 30 * dt) fx.spark(c.x + cos * at - sin * s, c.y + 0.06, c.z + sin * at + cos * s, wx, wz, 3);
         }
-      });
+      }
 
       const were = cloud.visible;
       cloud.visible = embers.visible = false;

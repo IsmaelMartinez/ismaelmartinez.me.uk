@@ -15,8 +15,12 @@ export const LENGTH = 4;
 
 /** A length of rail between two points at its foot, `from` and `to` metres along, `high` how much of its height is left at either end. `way` is towards the road. */
 export function railing(soup: Soup, a: V3, b: V3, from: number, to: number, way: [V3, V3], high: [number, number] = [1, 1]): void {
-  soup.quad(a, b, [b[0], b[1] + RAIL_TOP * high[1], b[2]], [a[0], a[1] + RAIL_TOP * high[0], a[2]], [1, 1, 1], 0.5, 0.7,
-    [from, 0, to, 0, to, RAIL_TOP, from, RAIL_TOP], [way[0], way[1], way[1], way[0]]);
+  // A shape turns its normals to the way its corners go round, and the shader tells the front of a rail by them: from the end that has the road on that side.
+  // By both ends together, since round a tight bend one of them alone may face the other way.
+  const turned = (a[2] - b[2]) * (way[0][0] + way[1][0]) + (b[0] - a[0]) * (way[0][2] + way[1][2]) < 0;
+  const [p, q, u, v, m, n, k, l] = turned ? [b, a, to, from, way[1], way[0], high[1], high[0]] : [a, b, from, to, way[0], way[1], high[0], high[1]];
+  soup.quad(p, q, [q[0], q[1] + RAIL_TOP * l, q[2]], [p[0], p[1] + RAIL_TOP * k, p[2]], [1, 1, 1], 0.5, 0.7,
+    [u, 0, v, 0, v, RAIL_TOP, u, RAIL_TOP], [m, n, n, m]);
 }
 
 /**

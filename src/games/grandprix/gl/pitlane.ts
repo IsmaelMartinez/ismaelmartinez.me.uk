@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import type { V3 } from './build';
-import { beside, Soup, type Chunks } from './build';
+import { beside, Lamps, Soup, type Chunks } from './build';
 import { railing, RAIL_OUT } from './barriers';
 import type { Pose } from './figure';
 import { FAR_OFF, LAID, type Surfaces } from './materials';
@@ -708,31 +708,32 @@ export function buildPitLane(site: PitSite): WayOut {
     post(u, edge(u) + 0.6 + w, 1.4);
   });
   // The lights at the way out, on either side of the lane, and a marshal with a blue flag.
-  const green = new THREE.MeshBasicMaterial({ color: 0, fog: false });
-  const blue = new THREE.MeshBasicMaterial({ color: 0, fog: false });
+  const glass = new THREE.MeshBasicMaterial({ name: 'lamps', vertexColors: true, fog: false });
+  /** The green ones and the blue. */
+  const lamps = new Lamps();
   let flag: THREE.Mesh;
   let marshal: Pose;
   let wave: (out: boolean, time: number) => void;
   {
     const u = L.out - 2;
     const h = seam(u);
-    const lamps = [new Soup(), new Soup()];
     for (const o of [edge(u) + 0.45, 0.2]) {
       const p = at(u, o, 0);
       P(I(u)).pole(p[0], p[1] - 0.4, p[2], 0.05, 2.7, STEEL, 0.4, 0.8, 6);
       P(I(u)).box(p[0], p[1] + 2.25, p[2], h, 0.2, 1.42, 0.52, DARK, 0.6, 0, false);
       // The end of the limit, on the same post.
       upright(u - 0.08, o, 0.48, 1.22, 0.96, quarter(COL.free));
-      const lamp = (soup: Soup, y: number, color?: V3): void => {
+      const lamp = (y: number, lot: number | V3): void => {
         const q: V3[] = [];
         for (let k = 0; k < 13; k++) q.push([p[0] - Math.cos(h) * 0.13 + Math.sin(h) * Math.cos(k * 0.5236) * 0.17, p[1] + y + Math.sin(k * 0.5236) * 0.17, p[2] - Math.sin(h) * 0.13 - Math.cos(h) * Math.cos(k * 0.5236) * 0.17]);
         const c: V3 = [p[0] - Math.cos(h) * 0.13, p[1] + y, p[2] - Math.sin(h) * 0.13];
-        for (let k = 0; k < 12; k += 2) soup.quad(c, q[k + 2], q[k + 1], q[k], color, 0.3);
+        if (typeof lot === 'number') lamps.disc(lot, c, q);
+        else for (let k = 0; k < 12; k += 2) P(I(u)).quad(c, q[k + 2], q[k + 1], q[k], lot, 0.3);
       };
       // Red over green over blue; the red is only for a race that has been stopped.
-      lamp(P(I(u)), 3.41, [0.035, 0.004, 0.004]);
-      lamp(lamps[0], 2.95);
-      lamp(lamps[1], 2.49);
+      lamp(3.41, [0.035, 0.004, 0.004]);
+      lamp(2.95, 0);
+      lamp(2.49, 1);
     }
     // The same again on a beam over the lane, higher than whoever follows a car: it stays in the narrowest picture until the car is under it.
     {
@@ -750,7 +751,7 @@ export function buildPitLane(site: PitSite): WayOut {
         for (const [k, o] of [[0, -0.3], [1, 0.3]]) {
           const c: V3 = [x + ux * o - Math.cos(g) * 0.13, y + 0.18, z + uz * o - Math.sin(g) * 0.13];
           const q = Array.from({ length: 13 }, (_, n): V3 => [c[0] + Math.sin(g) * Math.cos(n * 0.5236) * 0.22, c[1] + Math.sin(n * 0.5236) * 0.22, c[2] - Math.cos(g) * Math.cos(n * 0.5236) * 0.22]);
-          for (let n = 0; n < 12; n += 2) lamps[k].quad(c, q[n + 2], q[n + 1], q[n], [1, 1, 1], 0.3);
+          lamps.disc(k, c, q);
         }
       }
     }
@@ -764,10 +765,10 @@ export function buildPitLane(site: PitSite): WayOut {
       for (const e of [-0.21, 0.21]) {
         const c: V3 = [p[0] - Math.cos(g) * 0.1, p[1] + 1.42 + (0.43 + e) * big, p[2] - Math.sin(g) * 0.1];
         const q = Array.from({ length: 13 }, (_, n): V3 => [c[0] + Math.sin(g) * Math.cos(n * 0.5236) * 0.15 * big, c[1] + Math.sin(n * 0.5236) * 0.15 * big, c[2] - Math.cos(g) * Math.cos(n * 0.5236) * 0.15 * big]);
-        for (let n = 0; n < 12; n += 2) lamps[1].quad(c, q[n + 2], q[n + 1], q[n], [1, 1, 1], 0.3);
+        lamps.disc(1, c, q);
       }
     }
-    lamps.forEach((soup, k) => site.add(soup.geometry(), [green, blue][k], false, false));
+    site.add(lamps.geometry(), glass, false, false);
     // He stands behind the rail, clear of the post, and looks up the circuit for them. The hand towards the road has the flag.
     const spot = u + 4;
     const p = at(spot, edge(spot) + 1.75, 0);
@@ -788,6 +789,7 @@ export function buildPitLane(site: PitSite): WayOut {
     flag = site.add(soup.geometry(), mats.props, false, false);
     // Its shape is round his hand and not where it hangs, so it cannot be judged by how far off that is: it is drawn whole.
     delete flag.geometry.userData.steps;
+    flag.userData.moves = true;
     const hand = new THREE.Vector3();
     const facing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -h);
     const [turn, open, rolled, ahead, across] = [new THREE.Quaternion(), new THREE.Vector3(1, 1, 1), new THREE.Vector3(0.4, 1, 0.09), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)];
@@ -1020,8 +1022,8 @@ const round = (turn: number, r: number): V3 => spot(x + 2.3 + Math.cos(turn) * r
   let since = -1;
   const show = (coming: boolean, time: number): boolean => {
     const beat = Math.floor(time * 5) % 2;
-    green.color.copy(coming ? dull : lit);
-    blue.color.copy(coming ? (beat ? warn : low) : dark);
+    lamps.light(0, coming ? dull : lit);
+    lamps.light(1, coming ? (beat ? warn : low) : dark);
     if (was && !coming) since = time;
     const moved = coming || was === null || (since >= 0 && time >= since && time - since < 0.5);
     if (moved) wave(coming, time);
@@ -1033,8 +1035,7 @@ const round = (turn: number, r: number): V3 => spot(x + 2.3 + Math.cos(turn) * r
     marshal: marshal!,
     show,
     dispose() {
-      green.dispose();
-      blue.dispose();
+      glass.dispose();
     }
   };
 }

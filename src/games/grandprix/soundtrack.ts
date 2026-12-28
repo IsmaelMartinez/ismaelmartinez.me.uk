@@ -37,11 +37,16 @@ export const MUSIC_CREDIT = {
 /** Under the engine in a race, a little more present in the menus. */
 const LEVEL: Record<Mood, number> = { menu: 0.5, race: 0.4, podium: 0.6 };
 
+/** What is left of its highs at four tenths of its level: a tune at half its strength still has cymbals where a wheel nut has its ring. */
+const VEIL = 1800 / 20000;
+
 export interface Soundtrack {
   /** Changes to the menu's music or the race's; asking for what is already on changes nothing. */
   play(mood: Mood): void;
   /** Held back and muffled behind a menu, without losing its place. */
   pause(on: boolean): void;
+  /** How much of a race's tune is left, from 0 to 1, for as long as something else is to be heard: it goes softer and further off, without losing its place. */
+  duck(share: number): void;
   /** Every frame: keeps up with the music button. */
   update(): void;
   stop(): void;
@@ -56,6 +61,7 @@ export function createSoundtrack(audio: GameAudio, load: (url: string) => Promis
   let live: { sources: Set<AudioBufferSourceNode>; gain: GainNode } | null = null;
   let out: { ctx: BaseAudioContext; gain: GainNode; veil: BiquadFilterNode } | null = null;
   let paused = false;
+  let share = 1;
   let level = -1;
 
   const fadeOut = (seconds: number): void => {
@@ -177,14 +183,20 @@ export function createSoundtrack(audio: GameAudio, load: (url: string) => Promis
     pause(on) {
       paused = on;
     },
+    duck(to) {
+      share = to;
+    },
     update() {
       if (!out || !mood) return;
-      const want = audio.isMusicMuted() ? 0 : LEVEL[mood] * (paused ? 0.45 : 1);
+      const left = mood === 'race' ? share : 1;
+      const want = audio.isMusicMuted() ? 0 : LEVEL[mood] * (paused ? 0.45 : 1) * left;
       if (want === level) return;
       level = want;
       const now = out.ctx.currentTime;
-      out.gain.gain.setTargetAtTime(want, now, 0.08);
-      out.veil.frequency.setTargetAtTime(paused ? 520 : 20000, now, 0.08);
+      // Down in half a second and not in one go, as if a door had closed on it.
+      const time = left < 1 && !paused ? 0.16 : 0.08;
+      out.gain.gain.setTargetAtTime(want, now, time);
+      out.veil.frequency.setTargetAtTime(paused ? 520 : 20000 * VEIL ** ((1 - left) / 0.6), now, time);
     },
     stop() {
       token++;

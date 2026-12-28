@@ -8,9 +8,11 @@ import { detailFor } from './trees';
 import { createWorld, type World } from './world';
 import { createFleet, type Fleet } from './cars';
 import { loadLand, type Land } from './land';
+import { loadSights, type Lists } from './sights';
 import { createCrews, type BoardWords, type Crews } from './crew';
 import { createFx, type Fx } from './fx';
-import { createRear, hanging } from './mirror';
+import { createShades, type Shades } from './shades';
+import { createRear, hanging, PARTS, type Light } from './mirror';
 import { createShine } from './shine';
 import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
@@ -32,6 +34,57 @@ export function forgetting(gl: object, work: () => void): void {
     work();
   } finally {
     for (const k of calls) delete own[k];
+  }
+}
+
+/**
+ * On a shadow map with nine centimetres to a dot, a wheel gun or a lever throws nothing anybody could make out, and each is a draw
+ * of its own: only what is as large as a wheel throws a shadow there. A wheel throws that of the light one that comes along with it.
+ */
+export function thrift(crew: THREE.Object3D): void {
+  crew.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || !o.castShadow) return;
+    const g = o.geometry as THREE.BufferGeometry;
+    if (g instanceof THREE.InstancedBufferGeometry) return;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const { real } = g.userData as { real?: number };
+    if (real) {
+      o.onBeforeShadow = () => g.setDrawRange(real, g.index!.count - real);
+      o.onAfterShadow = () => g.setDrawRange(0, real);
+    } else if (g.boundingSphere!.radius < 0.34) o.castShadow = false;
+  });
+}
+
+/** What is a dot or less on a phone from any distance: the lettering on a tyre, a brake disc behind its spokes for as long as it does not glow, and what a mechanic holds in one hand. */
+export interface Trifle {
+  mesh: THREE.Mesh;
+  /** Metres from which it is left out, through a normal lens. */
+  out: number;
+  /** What shows it from any distance once it glows. */
+  glows: THREE.MeshStandardMaterial | null;
+}
+export function trifles(...roots: THREE.Object3D[]): Trifle[] {
+  const found: Trifle[] = [];
+  for (const root of roots) root.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) return;
+    const name = (o.material as THREE.Material).name;
+    if (name === 'letters' || name.startsWith('disc')) found.push({ mesh: o, out: 14, glows: name === 'letters' ? null : (o.material as THREE.MeshStandardMaterial) });
+    else if (name === 'crewkit' && o.geometry.boundingSphere && o.geometry.boundingSphere.radius < 0.2) found.push({ mesh: o, out: 20, glows: null });
+  });
+  return found;
+}
+/** Leaves them out by the layer they are on, since whether they are visible is for whoever they belong to. */
+export function overlook(some: readonly Trifle[], eye: THREE.Vector3, zoom: number): void {
+  const { x, y, z } = eye;
+  const by = zoom * zoom;
+  for (let k = 0; k < some.length; k++) {
+    const { mesh, out, glows } = some[k];
+    const e = mesh.matrixWorld.elements;
+    const away = ((e[12] - x) ** 2 + (e[13] - y) ** 2 + (e[14] - z) ** 2) * by;
+    const hot = glows !== null && glows.emissiveIntensity > 0.02;
+    // A little slack, or one at the limit would come and go.
+    if (away > (out * 1.12) ** 2 && !hot) mesh.layers.mask = 0;
+    else if (away < out * out || hot) mesh.layers.mask = 1;
   }
 }
 
@@ -61,7 +114,7 @@ export interface Stage {
   readonly beat: 1 | 2;
   readonly strain: number;
   resize(w: number, h: number): void;
-  frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number; rear?: boolean; shine?: boolean }): void;
+  frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number; rear?: boolean; shine?: boolean; laps?: number }): void;
   /** Puts the first three (places in `field`) on the podium, and gives back the field with the player's car parked in front of it. */
   podium(field: Racer[], who: number, top: number[], title: string): Racer[];
   /** A car on show at its own box. */
@@ -101,8 +154,34 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       crews.dispose();
     }
     crews = createCrews(t, stage.fleet!, kit.figure, entries[player].team, player, words);
+    if (q.lite) thrift(crews.group);
     scene.add(crews.group);
+    if (q.lite) small = trifles(crews.group, stage.fleet!.group);
   };
+  let small: Trifle[] = [];
+  /** What the field throws on a phone's shadow map, in a few draws. */
+  let shades: Shades | null = null;
+  const shade = (fleet: Fleet | null): void => {
+    if (shades) {
+      scene.remove(shades.group);
+      shades.dispose();
+    }
+    shades = fleet && q.lite ? createShades(fleet.group) : null;
+    if (shades) scene.add(shades.group);
+  };
+  if (q.lite) {
+    const map = renderer.shadowMap;
+    const draw = map.render;
+    map.render = (...all) => {
+      if (map.autoUpdate || map.needsUpdate) {
+        shades?.cast();
+        stage.world?.cast(true);
+      }
+      draw.apply(map, all);
+      stage.world?.cast(false);
+      shades?.rest();
+    };
+  }
   let track: Track | null = null;
   let steps: Podium | null = null;
   let filmed = 0;
@@ -113,6 +192,17 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
   });
   /** A car out of the picture throws nothing up either. */
   const there = (k: number): boolean => stage.fleet?.views[k].root.visible ?? true;
+  /** A phone's mirror is made of light cars and of what can be made out in it, and has no use for people but in the lane. */
+  let crowded = false;
+  const lighter: Light = (from, sharp, part) => {
+    const moves = part === PARTS - 1;
+    if (moves) stage.fleet!.small(from);
+    else stage.world!.small(from, sharp, part);
+    stage.world!.scene.visible = !from || !moves;
+    stage.fleet!.group.visible = stage.fx!.group.visible = !from || moves;
+    sky!.dome.visible = !from || part === 0;
+    if (crews) crews.group.visible = !from || (moves && crowded);
+  };
   let time = 0;
   let glance = 0;
   let width = 1;
@@ -193,6 +283,13 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
     }
   };
   const rest = (ms = 0): Promise<void> => new Promise(r => setTimeout(r, ms));
+  /** This stage is no more. */
+  let over = false;
+  /** Between two stretches of building a circuit, which ends there and then if there is nothing left to build it for: a page that has a new stage already is not to have two of them. */
+  const breath = async (): Promise<void> => {
+    await rest();
+    if (over) throw new Error('nobody waits for it');
+  };
   /** Settled when the circuit that is being built is up: one that has been overtaken is seen to its end, so that there are never two. */
   let building: Promise<void> | null = null;
   /** Takes down the circuit that is up. */
@@ -200,6 +297,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
     const all = (): void => {
       stage.strike();
       stage.world?.dispose();
+      shade(null);
       stage.fleet?.dispose();
       stage.fx?.dispose();
       crews?.dispose();
@@ -213,6 +311,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
     else all();
     former = false;
     stage.world = stage.fleet = stage.fx = crews = sky = null;
+    small = [];
     rig.leafy = () => false;
   };
   const stage: Stage = {
@@ -245,16 +344,16 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         await rest(30);
         if (mine !== loads) return;
       }
-      const gather = async (): Promise<[Assets, THREE.Texture, Land]> => {
+      const gather = async (): Promise<[Assets, THREE.Texture, Land, Lists | null]> => {
         for (;;) {
           const kit = (assets ??= await (asking ??= stock().finally(() => void (asking = null))));
-          const both = await Promise.all([kit.sky(t.def.sky), loadLand(t.id)]);
+          const both = await Promise.all([kit.sky(t.def.sky), loadLand(t.id), q.lite ? loadSights(t.id) : null]);
           // Taken away meanwhile, the card took what was already on it along.
           if (kit === assets || mine !== loads) return [kit, ...both];
         }
       };
       // Its own hold on them: a card taken away while the circuit is being built takes `assets` along, and what is half built is built to the end and then again.
-      const [kit, map, land] = await gather().finally(() => {
+      const [kit, map, land, sights] = await gather().finally(() => {
         if (fetching === mine) fetching = 0;
         if (mine === loads) busy = false;
       });
@@ -265,11 +364,18 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         track = t;
         field = [entries, player];
         sky = createSky(renderer, t.def, map);
-        const making = createWorld(t, kit, land, sky, q, renderer, entries[player]?.team, () => rest());
+        const making = createWorld(t, kit, land, sky, q, renderer, entries[player]?.team, breath);
         building = making.then(() => {}, () => {}).then(() => void (building = null));
-        stage.world = await making;
+        const made = await making.catch((why: unknown) => {
+          if (over) return null;
+          throw why;
+        });
+        if (over || !made) return made?.dispose();
+        stage.world = made;
         // Something else was asked for meanwhile: whoever did takes this one down first.
         if (mine !== loads) return;
+        // Made for the circuit as it is built on a phone, which is who needs them.
+        stage.world.look(sights);
         // Nothing in it ever moves.
         const still = stage.world.scene;
         still.updateMatrixWorld(true);
@@ -296,6 +402,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         light.shadow.radius = q.shadow < 2048 ? 1 : 2;
         light.shadow.map = shadowTarget(renderer, light);
         scene.add(sky.dome, stage.world.scene, stage.fleet.group, stage.fx.group, light, light.target);
+        shade(stage.fleet);
         staff(t, entries, player, kit);
         post.sky(sky, Boolean(t.def.wet));
         post.cut();
@@ -318,12 +425,14 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       await freed(async () => {
         field = [entries, player];
         stage.strike();
+        shade(null);
         if (stage.fleet) {
           scene.remove(stage.fleet.group);
           stage.fleet.dispose();
         }
         stage.fleet = createFleet(t, assets!, world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
         scene.add(stage.fleet.group);
+        shade(stage.fleet);
         staff(t, entries, player);
         stage.fx?.clear();
         post.cut();
@@ -345,7 +454,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       if (stale) apply();
       time += dt;
       const eye = rig.camera.position;
-      crews?.update(cars, dt, eye);
+      crews?.update(cars, dt, eye, o.laps);
       steps?.update(dt, eye);
       stage.fleet.update(cars, dt, eye, Math.tan((rig.camera.fov * Math.PI) / 360) / 0.62);
       const me = cars[player];
@@ -367,6 +476,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       sky.light.position.copy(sky.sun).multiplyScalar(130).add(spot);
       renderer.info.reset();
       scene.updateMatrixWorld();
+      if (q.lite) overlook(small, eye, Math.tan((rig.camera.fov * Math.PI) / 360) / 0.62);
       // The car's own mirrors are in sight from the seat, unless the screen is too narrow to hold them.
       const seat = rig.seated(me) && width > height * 1.25;
       const hung = Boolean(o.rear) && !seat;
@@ -374,9 +484,12 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       stage.world.surfaces.shine.shineOn.value = 0;
       stage.world.surfaces.pond.shineOn.value = 0;
       // On the way out of the pits they are turned to the circuit, for whoever is coming by there.
+      crowded = Boolean(me.pit);
       glance += ((leaving ? -pitSide(track!) : 0) - glance) * (1 - Math.exp(-dt * 3.5));
       if (Math.abs(glance) < 0.004) glance = 0;
-      rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, seat || hung ? q.behind[0] : 8, glance);
+      // From outside it is only a glint on the car, and on a phone the picture of a stop has enough to draw without.
+      const every = seat || hung ? q.behind[0] : q.lite && me.pit?.phase === 'stop' ? Infinity : 8;
+      rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, every, glance, q.lite ? lighter : null);
       if (o.shine && RUNGS[pace.rung].shine) {
         const roots = stage.fleet.views.map(v => v.root);
         if (track!.def.wet) shine.road(scene, rig.camera, track!, me, stage.world.surfaces, roots, [stage.fx.group]);
@@ -435,11 +548,13 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       rig.snap();
     },
     dispose() {
+      over = true;
       canvas.removeEventListener('webglcontextlost', gone);
       canvas.removeEventListener('webglcontextrestored', again);
       loads++;
       steps?.dispose();
       stage.world?.dispose();
+      shade(null);
       stage.fleet?.dispose();
       stage.fx?.dispose();
       sky?.dispose();

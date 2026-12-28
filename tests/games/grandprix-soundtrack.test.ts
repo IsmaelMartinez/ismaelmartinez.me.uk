@@ -9,10 +9,11 @@ function deck() {
   const param = () => ({ value: 1, setTargetAtTime(v: number) { this.value = v; } });
   const node = (extra = {}) => ({ connect: (to: unknown) => to, ...extra });
   const gains: { gain: { value: number } }[] = [];
+  const filters: { frequency: { value: number } }[] = [];
   const ctx = {
     currentTime: 0, destination: node(),
     createGain: () => { const g = node({ gain: param() }) as unknown as { gain: { value: number } }; gains.push(g); return g; },
-    createBiquadFilter: () => node({ type: '', frequency: param() }),
+    createBiquadFilter: () => { const f = node({ type: '', frequency: param() }); filters.push(f as unknown as (typeof filters)[number]); return f; },
     decodeAudioData: async (b: unknown) => b,
     createBufferSource: () => {
       const me = { url: '', end: () => src.onended?.(), stopped: false };
@@ -22,7 +23,7 @@ function deck() {
   };
   let muted = false;
   const audio = { effectsBus: () => ({ ctx }), isMusicMuted: () => muted } as unknown as GameAudio;
-  return { played, gains, audio, mute: (on: boolean) => { muted = on; } };
+  return { played, gains, filters, audio, mute: (on: boolean) => { muted = on; } };
 }
 const settle = () => new Promise(r => setTimeout(r, 0));
 const make = (d: ReturnType<typeof deck>) => createSoundtrack(d.audio, async url => url as unknown as ArrayBuffer);
@@ -67,6 +68,26 @@ describe('the soundtrack', () => {
     expect(d.gains[0].gain.value).toBe(0);
     d.mute(false); m.pause(false); m.update();
     expect(d.gains[0].gain.value).toBe(loud);
+  });
+
+  it('gives way to a pit stop without losing its place, in a race and nowhere else', async () => {
+    const d = deck();
+    const m = make(d);
+    m.play('race'); await settle();
+    m.update();
+    const [desk, full] = [d.gains[0].gain, d.gains[0].gain.value];
+    m.duck(0.4); m.update();
+    expect(desk.value).toBeCloseTo(full * 0.4, 6);
+    expect(d.filters[0].frequency.value).toBeCloseTo(1800, 0);
+    m.pause(true); m.update();
+    expect(d.filters[0].frequency.value).toBeLessThan(1000);
+    m.pause(false); m.duck(1); m.update();
+    expect([desk.value, d.filters[0].frequency.value]).toEqual([full, 20000]);
+    expect(d.played).toHaveLength(1);
+    expect(d.played[0].stopped).toBe(false);
+    // Whoever leaves in the middle of a stop has the menu's tune whole.
+    m.duck(0.4); m.play('menu'); await settle(); m.update();
+    expect(desk.value).toBeGreaterThan(full);
   });
 
   it('credits every track, in the game and beside the files', () => {

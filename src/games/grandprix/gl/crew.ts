@@ -14,12 +14,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retire, type Fleet } from './cars';
 import { under } from './cover';
-import { createTroupe, type Figure } from './figure';
+import { createTroupe, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
-import { along, braces, COVER, CREW, faceOf, HUBS, JACK, lets, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, COVER, createRoom, CREW, faceOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { mendsAt } from '../story';
 import { planOf, WHEELS } from '../damage';
-import { boxAt, fromLine, laneOffset, pitSide } from '../pits';
+import { boxAt, fromLine, laneOffset, pitSide, pitWall } from '../pits';
+import { createSignal, lapsFor, PAINT, SIGNAL } from '../signal';
+import { createSignBoard } from './signal';
 import { lookOf } from './looks';
 import { GANTRY } from './pitlane';
 import { painted } from './slim';
@@ -30,15 +33,15 @@ import { clamp } from '../../engine/math';
 
 export interface Crews {
   group: THREE.Group;
-  /** Before the fleet's own update, because it raises cars and takes their wheels off. */
-  update(cars: Racer[], dt: number, eye: THREE.Vector3): void;
+  /** Before the fleet's own update, because it raises cars and takes their wheels off. `laps` is how long the race is, for the board at the wall, and nought where there is none. */
+  update(cars: Racer[], dt: number, eye: THREE.Vector3, laps?: number): void;
   dispose(): void;
 }
 
 /** White gloves, up to the elbow, for the four whose arms are the count to the go, for the two in front who put a hand up with those behind, and for whoever tells the driver what is done there; and their overalls on: dark ones and bare arms cannot be seen against the crowd or the garage. */
-const SIGNAL: P3 = [0.9, 0.9, 0.86];
+const SIGNAL_GLOVES: P3 = [0.9, 0.9, 0.86];
 const HANDS: readonly number[] = [0, 3, 6, 9, 12, 14, 18];
-export const dressed = (team: TeamId, i: number): ReturnType<typeof lookOf> => (HANDS.includes(i) ? { ...lookOf(team, i, 'crew'), gloves: SIGNAL, tied: false, shirt: false, sleeves: false } : lookOf(team, i, 'crew'));
+export const dressed = (team: TeamId, i: number): ReturnType<typeof lookOf> => (HANDS.includes(i) ? { ...lookOf(team, i, 'crew'), gloves: SIGNAL_GLOVES, tied: false, shirt: false, sleeves: false } : lookOf(team, i, 'crew'));
 
 export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId, player: number, words: BoardWords = { hold: 'BRAKES', go: '1st GEAR' }): Crews {
   const group = new THREE.Group();
@@ -119,6 +122,16 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     ...[-0.05, 0, 0.05].map(x => tone(new THREE.BoxGeometry(0.012, 0.02, 0.112).translate(x, 0.052, 0), () => body.map(v => v * 0.6) as P3)),
     tone(new THREE.BoxGeometry(0.165, 0.022, 0.03).translate(0, 0.02, -0.045), () => trim as P3)
   ]));
+  // The lid in an engine's cover, standing on its hinge with its outside along +z, and the dark hole behind it with what shines in there.
+  const lidShape = join([
+    tone(new THREE.BoxGeometry(LID.wide, LID.tall, 0.008).translate(0, LID.tall / 2, 0), (_, __, z) => (z > 0 ? [0.09, 0.09, 0.1] : [0.5, 0.5, 0.52])),
+    ...[-0.08, 0.08].map(x => tone(new THREE.BoxGeometry(0.03, 0.018, 0.012).translate(x, LID.tall - 0.015, 0.006), () => [0.75, 0.045, 0.02]))
+  ]);
+  const holeShape = join([
+    tone(new THREE.BoxGeometry(LID.wide + 0.012, LID.tall + 0.01, 0.01).translate(0, LID.tall / 2, -0.004), () => [0.012, 0.012, 0.014]),
+    ...[-0.07, -0.02, 0.03].map(x => tone(new THREE.BoxGeometry(0.022, 0.075, 0.006).translate(x, LID.tall / 2, 0.002), () => [0.62, 0.43, 0.02])),
+    tone(new THREE.BoxGeometry(0.03, 0.05, 0.006).translate(0.085, LID.tall / 2, 0.002), () => STEEL)
+  ]);
   const coverShape = fleet.cover.shape;
   const inside = under(coverShape);
   keep(inside.lining);
@@ -138,10 +151,10 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
   const scratch = { a: new THREE.Vector3(), b: new THREE.Vector3() };
   const turn = new THREE.Vector3();
 
-  const build = (first: TeamId, shadows = true): { root: THREE.Group; team: TeamId; busy: number; wear(id: TeamId): void; step(cars: Racer[], dt: number, eye: THREE.Vector3): void } => {
+  const build = (first: TeamId, shadows = true, wall = false): { root: THREE.Group; team: TeamId; busy: number; wear(id: TeamId): void; step(cars: Racer[], dt: number, eye: THREE.Vector3, laps?: number): void; signals(me: Racer, laps: number, dt: number): void } => {
     const root = new THREE.Group();
     const lens = new THREE.Vector3();
-    const people = keep(createTroupe(figure, CREW, shadows, pitSide(t) < 0));
+    const people = keep(createTroupe(figure, CREW + Number(wall), shadows, pitSide(t) < 0));
     root.add(people.mesh);
     const solid = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
       const o = new THREE.Mesh(g, m);
@@ -187,6 +200,11 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     lid.scale.z = bare.scale.z = pitSide(t);
     root.add(lid);
     const boxes = boxShapes.map(g => solid(g, kit));
+    const hole = solid(holeShape, kit);
+    const flap = new THREE.Mesh(lidShape, kit);
+    hole.add(flap);
+    // As wide as a hand: nobody misses the shadow of it.
+    hole.castShadow = false;
     const hoses = keep(createHoses());
     const air = solid(hoses.shape, kit);
     air.frustumCulled = false;
@@ -196,6 +214,16 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     /** Wings in hand, an old one and a new one, in the paint of whoever they are for. */
     const pieces: Record<string, THREE.Group> = {};
     const men = Array.from({ length: CREW }, (_, i) => stand(i));
+    const room = createRoom();
+    /** Whoever holds the board out at the wall, who is one of the troupe but nobody the car has any business with. */
+    const tells = createSignal();
+    const word = wall ? keep(createSignBoard(pitSide(t), PAINT[t.def.sky])) : null;
+    if (word) root.add(word.mesh);
+    const grasps: [P3, P3, P3] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    const teller: Pose = { x: 0, y: 0, z: 0, a: 0, hip: 0.94, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0 };
+    /** Where the hands of each and what he looks at are with the car where it stopped, and what the figures are told: one of each a man, written afresh every time. */
+    const hands: [P3, P3, P3][] = men.map(() => [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
+    const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, rests: 0, mood: undefined }));
     const o: Stop = { e: -9, T: 9, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now: Math.random() * 60 };
     let doing: 'home' | 'called' | 'stop' | 'gone' = 'home';
     /** How far the car's wheels had turned when it stopped, which is how the crew's have to go on. */
@@ -258,6 +286,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         const hat = new THREE.Color(paint.second);
         const sleeve = hat.r + hat.g + hat.b > 2.2 ? new THREE.Color(0.6, 0.6, 0.58) : hat;
         for (let i = 0; i < CREW; i++) people.wear(i, suit, sleeve, hat, TEAM_IDS.indexOf(id), dressed(id, i));
+        if (wall) people.wear(CREW, suit, sleeve, hat, TEAM_IDS.indexOf(id), { ...lookOf(id, CREW, 'crew'), helmet: false, tied: false, shirt: false, gloves: SIGNAL_GLOVES });
         const s = boxAt(paint.rank);
         const at = (s + t.length) % t.length;
         const d = laneOffset(t, s, s);
@@ -276,12 +305,45 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         for (const w of old) w.visible = false;
         for (const id in pieces) pieces[id].visible = false;
       },
-      step(cars: Racer[], passed: number, eye: THREE.Vector3) {
+      signals(me: Racer, laps: number, dt: number) {
+        if (!word) return;
+        tells.step(t, me, laps, dt);
+        const { up } = tells;
+        word.mesh.visible = up > 0;
+        const rank = boxAt(TEAMS[crew.team].rank);
+        const deep = pitWall(t, rank + SIGNAL.x) + SIGNAL.o - Math.abs(laneOffset(t, rank, rank));
+        const rise_ = smooth(0, 1, up);
+        const foot = SIGNAL.down + (SIGNAL.up - SIGNAL.down) * rise_;
+        if (tells.word) word.write(tells.word);
+        word.mesh.position.set(SIGNAL.x, foot + SIGNAL.tall / 2, deep);
+        word.mesh.rotation.y = -SIGNAL.turn;
+        const [c, n] = [Math.cos(SIGNAL.turn), Math.sin(SIGNAL.turn)];
+        // Behind it, with a fist round either pole; or leaning there with his arms folded.
+        const m = teller;
+        m.x = SIGNAL.x + 0.34 * c;
+        m.z = deep + 0.34 * n;
+        m.a = Math.PI + SIGNAL.turn;
+        const fist = clamp(foot - 0.62, 0.62, 1.34);
+        // Written into the same few lists, since this goes on for the whole of a race.
+        const [left, right, eyes] = grasps;
+        for (const [h, over] of [[left, 0.24], [right, -0.24]] as const) [h[0], h[1], h[2]] = [SIGNAL.x + 0.03 * c - over * n, fist, deep + 0.03 * n + over * c];
+        [m.left, m.right] = up > 0 ? [left, right] : [null, null];
+        m.fold = up <= 0;
+        m.grip = 1;
+        m.lean = 0.04 - 0.06 * rise_;
+        m.dt = dt;
+        if (up > 0) root.worldToLocal(scratch.a.set(me.x, me.y + 0.8, me.z)).toArray(eyes);
+        else [eyes[0], eyes[1], eyes[2]] = [SIGNAL.x - 20, 0.8, deep - 6];
+        m.look = eyes;
+        people.pose(CREW, m);
+      },
+      step(cars: Racer[], passed: number, eye: THREE.Vector3, laps = 0) {
         owed += passed;
         // Standing about a long way off they move fifteen times a second, which nobody can tell.
         if (doing === 'home' && owed < 1 / 15 && root.position.distanceTo(eye) > 60) return;
         const dt = owed;
         owed = 0;
+        if (word) crew.signals(cars[player], lapsFor(cars, player, laps), dt);
         // The car being served, the one on its way in, or the one that has not yet pulled away.
         let who = -1;
         const gap = (c: Racer): number => Math.hypot(c.x - root.position.x, c.z - root.position.z);
@@ -303,6 +365,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             rolled = fleet.views[who].spin;
             o.luck = luckOf(p.off);
             o.snag = snagOf(p.off, planOf(c.health, side < 0));
+            o.mends = mendsAt(p, planOf(c.health, side < 0));
             shoves = 0;
           }
           // Its wheels turn as it is pushed.
@@ -366,15 +429,28 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         }
         const home = doing === 'home';
         crew.busy = home ? Math.max(0, crew.busy - dt) : 3.5;
-        const s: Scene = home ? resting(o.now, kept) : scene(o);
+        const s: Scene = home ? resting(o.now, kept) : scene(o, room);
         const [dx, dz] = home ? [0, 0] : [o.dx, o.dz];
         // To the car where it stopped, not where it should have.
         const share = s.asks.map((a, i) => (home ? NOWHERE : moved(o, late, i, a.x)));
         const view = doing === 'stop' ? fleet.views[who] : null;
         if (view) view.work = { lift: s.lift, off: WHEELS.map((_, k) => s.wheels[side > 0 ? k : k ^ 1].off), nose: onCar(s.wings.nose), tail: onCar(s.wings.tail) };
 
-        const put = (v: P3 | null, [x, z] = [dx, dz] as readonly number[]): P3 | null => v && [v[0] + x, v[1], v[2] + z];
-        s.asks.forEach((a, i) => Object.assign(a, { x: a.x + share[i][0], z: a.z + share[i][1], left: put(a.left, share[i]), right: put(a.right, share[i]), look: put(a.look) }));
+        const shifted = (v: P3 | null, x: number, z: number, to: P3): P3 | null => {
+          if (!v) return null;
+          to[0] = v[0] + x;
+          to[1] = v[1];
+          to[2] = v[2] + z;
+          return to;
+        };
+        s.asks.forEach((a, i) => {
+          const [x, z] = share[i];
+          a.x += x;
+          a.z += z;
+          a.left = shifted(a.left, x, z, hands[i][0]);
+          a.right = shifted(a.right, x, z, hands[i][1]);
+          a.look = shifted(a.look, dx, dz, hands[i][2]);
+        });
         post = s.asks[14];
         if (there && doing === 'stop') men.forEach((m, i) => {
           const { x, z, a, hip, lean, left, right, look } = s.asks[i];
@@ -383,15 +459,31 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         there &&= home;
         walk(men, s.asks, dt);
         men.forEach((m, i) => {
-          const pose = { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: home ? undefined : s.asks[i].grip, mood: doing === 'gone' ? faceOf(o, i) : undefined };
+          const pose = poses[i];
+          pose.x = m.x;
+          pose.z = m.z;
+          pose.a = m.a;
+          pose.hip = m.hip;
+          pose.lean = m.lean;
+          pose.step = m.stride;
+          pose.run = clamp(m.pace / RUN, 0, 1);
+          pose.left = m.left;
+          pose.right = m.right;
+          pose.look = m.look;
+          pose.dt = dt;
+          pose.up = m.up;
+          pose.grip = home ? undefined : s.asks[i].grip;
+          pose.rests = m.rests;
+          pose.mood = doing === 'gone' ? faceOf(o, i) : undefined;
           people.pose(i, pose);
         });
         /** What is carried goes where its owner has got to. */
         const from = (who: number): [Me, Me] | null => (who >= 0 && s.asks[who].holds ? [s.asks[who], men[who]] : null);
         const set = (mesh: THREE.Object3D, v: P3, who: number): number => {
           const by = from(who);
-          const q = put(v, share[who])!;
-          mesh.position.set(...(by ? along(...by, q) : q));
+          const q = shifted(v, who < 0 ? dx : share[who][0], who < 0 ? dz : share[who][1], spot)!;
+          const at = by ? along(by[0], by[1], q) : q;
+          mesh.position.set(at[0], at[1], at[2]);
           return by ? by[1].a - by[0].a : 0;
         };
         /** Its face, or its nose, along `turn` and tipped over on to that. */
@@ -424,8 +516,9 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         hoses.done();
         ratchets.forEach((mesh, k) => {
           const it = s.tools[k];
-          mesh.visible = Boolean(it);
-          if (!it) return;
+          // At a belt a long way off it is a pixel, and four draws: more than the board at the wall costs whoever is coming by.
+          mesh.visible = Boolean(it) && (it.out > 0 || root.position.distanceTo(eye) < 40);
+          if (!mesh.visible) return;
           const m = men[it.who];
           const { a, b } = scratch;
           const left = it.hand === 'left' ? 1 : -1;
@@ -469,7 +562,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           const v = s.wings[name];
           for (const [is, w] of [[v.old, true], [v.fresh, false]] as const) {
             if (is === undefined) continue;
-            for (const id in pieces) if (id.startsWith(`${name}${w ? 0 : 1}`)) pieces[id].visible = false;
+            const its = `${name}${w ? 0 : 1}`;
+            for (const id in pieces) if (id.startsWith(its)) pieces[id].visible = false;
             if (!is) continue;
             const g = piece(name, w);
             g.visible = true;
@@ -494,6 +588,14 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           m.visible = Boolean(at);
           if (at) m.position.set(at[0] + dx, at[1], at[2] + dz);
         });
+        hole.visible = Boolean(s.lid);
+        if (s.lid) {
+          hole.position.set(s.lid.at[0] + dx, s.lid.at[1], s.lid.at[2] + dz);
+          hole.scale.z = s.lid.side;
+          // It leans in with the side of the car.
+          hole.rotation.x = -LID.lean * s.lid.side;
+          flap.rotation.x = s.lid.open;
+        }
         // Whatever stands on the ground, or is about to.
         for (const o of [...fresh, ...old]) {
           const low = Math.abs(o.rotation.x) > 0.8 ? 0.2 : 0.335;
@@ -509,16 +611,16 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     return crew;
   };
 
-  const own = build(team);
+  const own = build(team, true, true);
   // Built with the rest, and not when the first rival comes in. The second of them throws no shadow under the sun, only what lies under its feet.
   const guests = fleet.views.length > 1 ? [build(team), build(team, false)] : [];
   for (const g of guests) g.root.visible = false;
   return {
     group,
-    update(cars, dt, eye) {
+    update(cars, dt, eye, laps = 0) {
       for (const v of fleet.views) v.work = null;
       own.root.visible = own.root.position.distanceTo(eye) < 260;
-      if (own.root.visible || own.busy > 0) own.step(cars, own.root.visible ? dt : 0.2, eye);
+      if (own.root.visible || own.busy > 0) own.step(cars, own.root.visible ? dt : 0.2, eye, laps);
       if (!guests.length || !(cars.some(c => c.pit) || guests.some(g => g.root.visible))) return;
       // From where we are along the lane: in front of the lens, not only of the car.
       const me = cars[player];
@@ -538,6 +640,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
 /** A new one that is home is drawn as the crew's until it holds, and not twice. */
 const onCar = (w: Scene['wings']['nose']): Scene['wings']['nose']['car'] => (w.car === 'fine' && w.fresh ? 'gone' : w.car);
 const NOWHERE = [0, 0] as const;
+/** For `set` alone: where something goes. */
+const spot: P3 = [0, 0, 0];
 /** How far back and on the car that comes down the lane is worth a look, metres. */
 const SEEN = [-70, 14] as const;
 
@@ -675,7 +779,7 @@ function createHoses(): { shape: THREE.BufferGeometry; hang(k: number, a: P3, b:
         x.set(1, 0, 0).addScaledVector(dir, -dir.x).normalize();
         y.crossVectors(dir, x);
         // Close to the lens it would be a rope across the picture.
-        const thick = THICK * Math.min(1, Math.max(0.45, Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) / 5));
+        const thick = THICK * Math.min(1, Math.max(0.3, Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) / 6));
         for (let j = 0; j < ROUND; j++) {
           const v = (k * each + i * ROUND + j) * 3;
           const c = turns[j][0];

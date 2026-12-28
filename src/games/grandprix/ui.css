@@ -20,17 +20,20 @@
 .gp-sub { margin: 18px 0 0; font-size: 20px; opacity: .85; max-width: 34ch; }
 /* The way out is a plain link, with room round it for a thumb. */
 .gp-out { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; color: inherit; font-size: 18px; font-weight: 600; opacity: .85; text-underline-offset: 4px; } .gp-out:hover { opacity: 1; } .gp-out:focus-visible { outline: 3px solid var(--hot); }
-.gp-title { align-content: space-between; justify-items: start; gap: 24px; }
-.gp-menu { display: grid; gap: 6px; width: min(340px, 100%); }
+/* The name at one side and the ways to play at the other, the first of them at the foot where every screen has its way on. */
+.gp-title { --way: clamp(200px, 34%, 380px); grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) var(--way); gap: 6px 18px; }
+.gp-title > .gp-row { grid-column: 1 / -1; background: none; padding-top: 0; }
+.gp-menu { display: grid; gap: 6px; align-self: end; }
 .gp-btn { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 8px 18px; border: 0; background: rgb(245 242 233 / .1); text-align: left;
   font-size: 23px !important; font-weight: 800 !important; font-style: italic; transform: skewX(-6deg); transition: background .12s, color .12s, translate .12s; }
 .gp-btn small { font-size: 16px; font-weight: 600; font-style: normal; opacity: .75; }
 .gp-btn:hover { background: rgb(245 242 233 / .2); }
-.gp-btn:focus-visible, .gp-btn.on { outline: 0; background: var(--paper); color: var(--ink); translate: 8px 0; }
+/* What the keyboard stands on. Under a finger a button keeps its own colour: yellow is the player, and what is to be pressed while driving. */
+.gp-screen :is(button, summary):focus { outline: 0; }
 .gp-btn.main { background: var(--red); color: #fff; }
-.gp-btn.main:focus-visible { background: var(--hot); color: var(--ink); }
+.gp-typed .gp-btn:focus { background: var(--paper); color: var(--ink); } .gp-typed .gp-btn.main:focus { background: var(--hot); }
 /* A gamepad is not a keyboard to the browser, so what it stands on is marked here. */
-.gp-pad .gp-btn:focus { outline: 0; background: var(--hot); color: var(--ink); } .gp-pad :is(.gp-card, summary, .gp-tools button, .gp-out):focus { outline: 3px solid var(--hot); outline-offset: -3px; }
+.gp-pad .gp-btn:focus { background: var(--hot); color: var(--ink); } :is(.gp-pad, .gp-typed) :is(.gp-card, summary, .gp-tools button, .gp-out, .gp-mycar, .gp-champ, .gp-set, .gp-segs button):focus { outline: 3px solid var(--hot); outline-offset: -3px; }
 .gp-foot { font-size: 16px; opacity: .7; }
 .gp-panel { width: min(1180px, 100%); margin: auto; display: grid; gap: clamp(14px, 2.6vmin, 28px); }
 .gp-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 28px; }
@@ -40,17 +43,17 @@
 .gp-col { display: grid; gap: 14px; }
 .gp-col h3 { font-size: 24px; }
 /* The options that go with a race, small enough not to be mistaken for the way on. */
-.gp-extras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.gp-extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .gp-extras .gp-btn { display: grid; gap: 0; align-content: center; font-size: 16px !important; font-weight: 600 !important; font-style: normal; padding: 5px 12px; min-height: 48px; line-height: 1.15; }
-.gp-extras .gp-btn small { font-size: 18px; font-weight: 800; }
-.gp-extras .gp-btn:focus-visible { translate: none; }
+.gp-extras .gp-btn span { opacity: .75; } .gp-extras .gp-btn small { font-size: 18px; font-weight: 800; opacity: 1; }
 /* Always in sight: the rest of the screen goes by underneath it. */
-.gp-row { display: flex; flex-wrap: wrap; gap: 10px; position: sticky; bottom: calc(-1 * clamp(16px, 4vmin, 48px)); z-index: 2; margin: 0 -6px calc(-1 * clamp(16px, 4vmin, 48px)); padding: 18px 6px clamp(12px, 3vmin, 30px); }
+.gp-row { display: flex; gap: 10px; position: sticky; bottom: calc(-1 * clamp(16px, 4vmin, 48px)); z-index: 2; margin: 0 -6px calc(-1 * clamp(16px, 4vmin, 48px)); padding: 18px 6px clamp(12px, 3vmin, 30px); }
 .gp-row { background: linear-gradient(rgb(12 13 16 / 0), rgb(12 13 16) 18px); }
 /* Over a picture the backing dies away at its ends, or it would show as a box. */
 .gp-side .gp-row { background: none; }
-@media (max-height: 640px), (max-width: 760px) { .gp-side .gp-row::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(12 13 16 / 0), rgb(12 13 16 / .96) 18px calc(100% - 14px), rgb(12 13 16 / 0)); -webkit-mask: linear-gradient(90deg, #000 60%, transparent); mask: linear-gradient(90deg, #000 60%, transparent); } }
-.gp-row .gp-btn { flex: 1 1 200px; } .gp-row .gp-btn:focus-visible { translate: none; }
+@media (max-height: 640px), (max-width: 760px) { .gp-side .gp-row { background: linear-gradient(rgb(12 13 16 / 0), rgb(12 13 16) 14px); } }
+.gp-row > * { flex: 0 1 200px; line-height: 1.05; } .gp-row > .way { flex: 0 0 var(--way, clamp(200px, 34%, 380px)); margin-left: auto; min-height: 54px; flex-wrap: wrap; gap: 0 12px; align-content: center; }
+.gp-title small { white-space: nowrap; } .gp-menu .gp-btn { flex-wrap: wrap; gap: 0 10px; align-content: center; }
 .gp-map { width: 100%; height: 30vh; overflow: visible; }
 .gp-map path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .gp-facts { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 0; }
@@ -71,10 +74,19 @@
 .gp-card strong { font-size: 21px; font-weight: 800; }
 .gp-card span { font-size: 16px; opacity: .8; }
 .gp-card:hover { background: rgb(245 242 233 / .2); }
-.gp-card:focus-visible { outline: 3px solid var(--hot); outline-offset: -3px; }
-.gp-card.on { background: var(--red); }
+/* Chosen is light: red is the way on, and there is only one of those. */
+.gp-card.on { background: var(--paper); color: var(--ink); } .gp-card.on .gp-medal { color: inherit; }
 .gp-news { margin: 0; padding: 12px 18px; background: var(--red); font-size: 24px; font-weight: 800; font-style: italic; }
 .gp-news.calm { background: rgb(245 242 233 / .12); font-style: normal; font-weight: 600; font-size: 20px; }
+/* The season's page: the duel, the table round the player, and the settings of the race. */
+.gp-seatnow { display: flex; align-items: center; gap: 18px; } .gp-seatnow .gp-map { width: 150px; height: 72px; }
+.gp-prize { margin: 0; font-size: 20px; }
+.gp-champ { display: grid; gap: 2px; width: 100%; padding: 6px 12px; border: 0; background: rgb(245 242 233 / .1); text-align: left; line-height: 1.15; } .gp-champ strong { font-size: 21px; font-weight: 800; } .gp-champ span { font-size: 17px; }
+.gp-champ strong::after { content: ''; float: right; width: .5em; height: .5em; margin: .25em .2em; border: solid currentColor; border-width: 0 3px 3px 0; rotate: 45deg; } .gp-champ[aria-expanded='true'] strong::after { rotate: 225deg; }
+/* What a race did to the championship, and other rivals for whoever wants them. */
+.gp-fight { margin: 0; display: flex; flex-wrap: wrap; gap: 0 .6em; align-items: baseline; font-size: 19px; } .gp-fight strong { font-weight: 800; } .gp-fight i { font-style: normal; font-weight: 800; } .gp-fight .up { color: #62e48a; } .gp-fight .down { color: #ff8f7e; }
+.gp-newsrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px; }
+.gp-offer { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 8px 14px; background: var(--paper); color: var(--ink); } .gp-offer .gp-btn { min-height: 44px; } .gp-offer strong { display: block; font-size: 21px; font-weight: 800; line-height: 1.1; } .gp-offer p { margin: 0; font-size: 17px; } .gp-offer .gp-btn { background: var(--ink); color: var(--paper); } .gp-typed .gp-offer .gp-btn:focus { background: var(--red); color: #fff; }
 /* A duel: whose it is, how far the rope has been pulled, and what comes next. */
 .gp-duel { display: grid; grid-template-columns: 1fr auto; gap: 4px 18px; align-items: center; padding: 12px 18px; background: rgb(14 15 19 / .7); border-left: 6px solid var(--red); }
 .gp-duel.won { border-color: #62e48a; }
@@ -87,12 +99,22 @@
 .gp-pips b { width: 2px; height: .8em; background: rgb(245 242 233 / .5); margin: 0 .1em; }
 .gp-pips i:nth-child(1) { order: 2; } .gp-pips i:nth-child(2) { order: 1; } .gp-pips b { order: 3; } .gp-pips b ~ i { order: 4; }
 .gp-big { font-size: clamp(30px, 6vmin, 56px) !important; font-weight: 900; font-style: italic; line-height: 1; color: #62e48a; opacity: 1 !important; } .gp-drill .gp-big:not(.up) { color: var(--paper); } .gp-drill .gp-head { justify-content: start; align-items: center; gap: 1.2em; } .gp-drill h2 { text-transform: none; } .gp-drill .gp-marks { justify-content: start; flex-wrap: wrap; } .gp-tally { display: flex; flex-wrap: wrap; align-items: center; gap: .5em 1.1em; } .gp-tally p { margin: 0; } .gp-note { margin: 0; font-size: 18px; line-height: 1.3; opacity: .85; }
+/* ---- the options ---- */
+.gp-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px clamp(14px, 2.4vmin, 28px); align-items: start; }
+.gp-group { display: grid; gap: 6px; } .gp-group h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 24px; } .gp-group h3 small { font: 600 16px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: none; opacity: .75; text-align: right; }
+.gp-set { display: block; width: 100%; padding: 0; border: 0; background: none; font-size: 18px; text-align: left; } .gp-set > span { display: block; font-size: 17px; line-height: 1.15; }
+.gp-segs { display: flex; gap: 2px; margin-top: 2px; } .gp-segs button { flex: 1 1 0; min-height: 44px; padding: 2px 4px; border: 0; background: rgb(245 242 233 / .1); font-size: 17px; font-weight: 700; line-height: 1.05; } .gp-segs button:hover { background: rgb(245 242 233 / .2); }
+.gp-segs button[aria-pressed='true'] { background: var(--paper); color: var(--ink); }
+.gp-flag { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 4px 12px; background: rgb(245 242 233 / .1); } .gp-flag:hover { background: rgb(245 242 233 / .2); }
+.gp-flag i { flex: none; position: relative; width: 46px; height: 24px; background: rgb(245 242 233 / .22); } .gp-flag i::after { content: ''; position: absolute; inset: 3px 25px 3px 3px; background: var(--paper); transition: translate .12s; }
+.gp-flag[aria-checked='true'] i { background: #2f9e55; } .gp-flag[aria-checked='true'] i::after { translate: 22px 0; }
 /* ---- choosing a car and a circuit ---- */
+.gp-mycar { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px 0 0; border: 0; background: rgb(245 242 233 / .1); text-align: left; font-size: 20px; font-weight: 800; line-height: 1.05; } .gp-mycar:hover { background: rgb(245 242 233 / .2); } .gp-mycar small { display: block; font-size: 16px; font-weight: 600; opacity: .75; } .gp-mycar .gp-car { width: 116px; align-self: stretch; margin: 0; padding: 6px 6px 4px; }
 .gp-garage { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .gp-ride { background: #1b1d22; color: #f5f2e9; padding: 0 0 13px; align-content: start; gap: 6px; }
 .gp-ride:hover { background: #30333b; }
 .gp-ride strong { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px; background: var(--c); border-bottom: 5px solid var(--d); color: var(--k); font-size: 25px; font-style: italic; font-weight: 900; }
-.gp-ride em { font-size: 16px; font-weight: 800; font-style: normal; padding: 0 .5em; background: #111216; color: #f5f2e9; }
+.gp-ride.on { background: #30333b; color: var(--paper); box-shadow: 0 0 0 4px var(--paper); }
 .gp-car { width: 100%; height: auto; margin: -6px 0 2px; padding: 12px 10px 8px; background: linear-gradient(#8b929c, #c3c8ce 72%, #6b7079 73%, #4c5058); }
 .gp-ride .gp-stat { padding: 0 14px; }
 .gp-stat { display: grid; grid-template-columns: 5.4em 1fr; align-items: center; gap: 8px; }
@@ -126,11 +148,11 @@
 .gp-phone .gas { right: 4%; bottom: 17%; width: 14%; height: 40%; background: rgb(98 228 138 / .35); } .gp-phone .brake { right: 21%; bottom: 17%; width: 14%; height: 28%; background: rgb(255 74 56 / .4); }
 .gp-phone .boost { right: 4%; bottom: 62%; width: 14%; height: 24%; border-radius: 50%; border-color: #39b9ff; } .gp-phone .pit { right: 21%; bottom: 62%; width: 14%; height: 18%; border-color: var(--hot); }
 .gp-phone small { position: absolute; bottom: 3%; font-size: inherit; } .gp-phone .l { left: 25%; translate: -50% 0; } .gp-phone .r { right: 19.5%; translate: 50% 0; }
+.gp-how { max-width: 900px; } .gp-lead { display: grid; gap: 14px; }
 .gp-lessons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .gp-lesson { background: rgb(245 242 233 / .09); padding-bottom: 12px; } .gp-lesson > :not(svg) { margin: 8px 14px 0; }
 .gp-lesson svg { display: block; width: 100%; background: #35522c; } .gp-lesson h3 { font-size: 26px; } .gp-lesson p { font-size: 18px; }
 .gp-more { background: rgb(245 242 233 / .09); } .gp-more summary { padding: 11px 16px; font-size: 21px; font-weight: 800; cursor: pointer; } .gp-more > :not(summary) { margin: 0 16px 14px; }
-.gp-more summary:focus-visible { outline: 3px solid var(--hot); outline-offset: -3px; }
 .gp-credits { font-size: 16px; opacity: .75; } .gp-credits p { margin: 6px 0 0; } .gp-credits h3 { font-size: 18px; } .gp-credits a { color: inherit; }
 
 /* ---- the scenes that end a race ---- */
@@ -303,7 +325,7 @@
 .gp-boostb { right: var(--edge); bottom: calc(22px + var(--b) * 1.45 + 30px); width: var(--b); height: calc(var(--b) * .78); border-radius: 50%; border-color: #39b9ff !important; }
 .gp-pitb { right: calc(var(--edge) + var(--b) + 34px); bottom: calc(22px + var(--b) * 1.45 + 30px); width: var(--b); height: calc(var(--b) * .6); border-radius: 12px; border-color: var(--hot) !important; }
 .gp-tools { display: flex; gap: 6px; }
-.gp-title .gp-corner, .gp-shade > .gp-corner { position: absolute; right: clamp(16px, 4vmin, 48px); top: clamp(16px, 4vmin, 48px); }
+.gp-shade > .gp-corner { position: absolute; right: clamp(16px, 4vmin, 48px); top: clamp(16px, 4vmin, 48px); }
 .gp-tools button, .gp-hold { width: 48px; height: 48px; border: 0; background: rgb(24 26 31 / .92); padding: 0; display: grid; place-items: center; }
 .gp-tools button:hover, .gp-hold:hover { background: #3a3d45; }
 /* As large to press as a thumb is, and drawn smaller. */
@@ -320,61 +342,74 @@
   .gp-cols { grid-template-columns: minmax(0, 1fr); }
   .gp-shade { background: rgb(10 11 14 / .72); }
   .gp-head { flex-wrap: nowrap; gap: 14px; } .gp-head > :last-child:not(:first-child) { flex: none; } .gp-head h2 { font-size: min(40px, 9.4vw); }
-  /* The way on takes the width; the ways out share the row under it. */
-  .gp-row .gp-btn { flex: 1 1 130px; } .gp-row .gp-btn.main { flex-basis: 100%; }
-  .gp-rivals { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-hub .gp-map { height: 17vh; }
+  .gp-title { grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); }
+  /* The way on takes the width; the way out and the rest share the row under it. */
+  .gp-row { flex-wrap: wrap; gap: 8px 6px; } .gp-row > * { flex: 1 1 0; } .gp-row > .way { order: -1; flex: 1 0 100%; margin: 0; } .gp-row > :not(.way) { max-width: 50%; height: 50px; padding: 2px 7px; font-size: 17px !important; line-height: 1; } .gp-row:not(:has(> .way)) > :not(.way) { flex-basis: 50%; }
+  .gp-rivals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .gp-rivals .gp-card { padding: 8px 10px; font-size: 19px; letter-spacing: -.01em; }
   .gp-map { max-height: 24vh; }
 }
 /* A phone held upright: the pedals stack on the right and the whole width beside them steers. */
 @media (max-width: 520px) and (orientation: portrait) {
-  .gp-touch { --b: 78px; }
+  .gp-touch { --b: calc(78px * var(--fit, 1)); }
   .gp-wheel { width: calc(100% - var(--edge) - var(--b) - 14px); height: 34%; }
-  .gp-brake { right: var(--edge); bottom: calc(22px + var(--b) * 1.45 + 26px); }
-  .gp-boostb { bottom: calc(22px + var(--b) * 2.45 + 52px); }
-  .gp-pitb { right: var(--edge); bottom: calc(22px + var(--b) * 3.23 + 70px); }
+  .gp-brake { right: var(--edge); bottom: calc(22px + var(--b) * 1.45 + 26px * var(--fit, 1)); }
+  .gp-boostb { bottom: calc(22px + var(--b) * 2.45 + 52px * var(--fit, 1)); }
+  .gp-pitb { right: var(--edge); bottom: calc(22px + var(--b) * 3.23 + 70px * var(--fit, 1)); }
 }
 @media (max-width: 760px) and (min-height: 521px) {
-  .gp-garage { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-lessons { grid-template-columns: 1fr; } .gp-keys { grid-template-columns: auto 1fr; }
+  .gp-garage { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-keys { grid-template-columns: auto 1fr; }
   .gp-side { background: rgb(10 11 14 / .8); }
   /* The briefing is the foot of the page, under the circuits. */
+  .gp-groups { grid-template-columns: minmax(0, 1fr); }
   .gp-shelf { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; } .gp-brief { order: 2; background: #17191e; } .gp-plan { display: none; }
-  .gp-circuits { grid-template-columns: repeat(2, 1fr); }
+  .gp-mycar .gp-car { width: 84px; } .gp-mycar { padding-right: 8px; font-size: 18px; gap: 8px; }
+  .gp-circuits { grid-template-columns: repeat(2, 1fr); } .gp-seatnow { gap: 10px; } .gp-seatnow .gp-map { width: 74px; height: 60px; } .gp-head .more { display: none; } .gp-extras .gp-btn { padding-inline: 9px; } .gp-extras .gp-btn small { font-size: 17px; letter-spacing: -.01em; }
   .gp-lower { flex-wrap: wrap; } .gp-scene ol { flex-direction: column; align-items: stretch; margin: 0; width: 100%; } .gp-scene li.p1 { order: -1; }
   .gp-bars { width: 100%; margin: 0; } .gp-crown .gp-facts { margin: 0; }
 }
 @media (max-height: 640px), (max-width: 760px) {
+  /* However little there is on a page, its foot is the foot of the screen. */
+  .gp-screen:has(> .gp-panel) { display: flex; flex-direction: column; } .gp-screen > .gp-panel { flex: 1 0 auto; width: 100%; max-width: none; margin: 0; align-content: start; grid-template-rows: none; } .gp-panel { display: flex; flex-direction: column; } .gp-panel > .gp-row { margin-top: auto; }
+  .gp-hub .gp-record { display: none; } .gp-champ + .gp-table tr.far { display: none; }
+  /* A lesson is a picture and a line beside it. */
+  .gp-lessons { grid-template-columns: 1fr; gap: 6px; } .gp-lesson { display: grid; grid-template-columns: 112px 1fr; column-gap: 12px; align-content: center; padding: 0 10px 0 0; } .gp-lesson > :not(svg) { margin: 0; } .gp-lesson svg { grid-row: 1 / 3; height: 100%; } .gp-lesson h3 { align-self: end; padding-top: 6px; font-size: 20px; } .gp-lesson p { padding: 1px 0 6px; font-size: 17px; line-height: 1.12; }
   /* The circuits scroll on their own, so that neither the briefing nor the way back is ever carried off. */
-  .gp-screen:has(.gp-shelf) { overflow: hidden; } .gp-panel:has(.gp-shelf) { height: 100%; min-height: 0; margin-block: 0; grid-template-rows: auto minmax(0, 1fr); }
-  .gp-shelf { height: 100%; min-height: 0; } .gp-circuits { max-height: 100%; overflow: auto; } .gp-brief { position: static; max-height: 100%; overflow: auto; }
-  /* The way on is always in sight, and somebody who is new gets the news in the map's place. */
-  .gp-brief > .gp-btn.main { position: sticky; bottom: 0; z-index: 1; } .gp-brief:has(.gp-ahead) .gp-plan { display: none; }
+  .gp-screen:has(.gp-shelf) { overflow: hidden; } .gp-screen > .gp-panel:has(.gp-shelf) { flex: 1 1 0; min-height: 0; }
+  .gp-shelf { flex: 1 1 0; min-height: 0; } .gp-circuits { max-height: 100%; overflow: auto; } .gp-brief { position: static; max-height: 100%; overflow: auto; }
+  .gp-brief:has(.gp-extras) .gp-plan { display: none; }
 }
 @media (max-height: 520px) {
-  .gp-title { grid-template-columns: 1fr 1fr; align-content: center; } .gp-title .gp-corner { right: auto; top: auto; left: clamp(16px, 4vmin, 48px); bottom: 14px; } .gp-btn { min-height: 44px; font-size: 20px !important; } .gp-foot { display: none; }
+  .gp-btn { min-height: 44px; font-size: 20px !important; } .gp-foot { display: none; }
   .gp-screen:not(.gp-scene) { padding-block: 12px; } .gp-panel { gap: 10px; } .gp-row { bottom: -12px; margin-bottom: -12px; padding: 14px 6px 10px; }
   .gp-head h2 { font-size: 38px; } .gp-table tr.far { display: none; } .gp-full { display: none; } .gp-brisk { display: grid; } .gp-table { font-size: 17px; }
-  .gp-map { height: 84px; } .gp-hub .gp-map { height: 64px; } .gp-record { margin: 0; } .gp-record .gp-facts { gap: 0 16px; } .gp-record .gp-facts div { display: flex; gap: 5px; align-items: baseline; } .gp-record .gp-facts dd { font-size: 19px; } .gp-brief { gap: 7px; } .gp-brief .gp-map { height: 58px; } .gp-brief h3 { font-size: 26px; } .gp-facts dd { font-size: 21px; } .gp-col { gap: 8px; }
+  .gp-map { height: 84px; } .gp-seatnow .gp-map { width: 110px; height: 48px; } .gp-lead { grid-template-columns: 1fr 1fr; align-items: center; } .gp-record { margin: 0; } .gp-record .gp-facts { gap: 0 16px; } .gp-record .gp-facts div { display: flex; gap: 5px; align-items: baseline; } .gp-record .gp-facts dd { font-size: 19px; } .gp-brief { gap: 7px; } .gp-brief .gp-map { height: 58px; } .gp-brief h3 { font-size: 26px; } .gp-facts dd { font-size: 21px; } .gp-col { gap: 8px; }
   .gp-prizes { grid-template-columns: repeat(3, 1fr); gap: 4px 12px; } .gp-prizes p { display: block; font-size: 17px; } .gp-prizes b { display: block; }
   .gp-shelf { grid-template-rows: minmax(0, 1fr); } .gp-brief { order: 0; box-shadow: none; }
   .gp-shelf { grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr); } .gp-circuits { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); } .gp-circuits .gp-card svg { height: 40px; } .gp-circuits .gp-card strong { font-size: 18px; }
-  .gp-ride { padding-bottom: 8px; gap: 2px; } .gp-ride strong { font-size: 21px; padding: 2px 10px; } .gp-car { padding: 6px 24px 4px; margin-top: -2px; } .gp-ride em { font-size: 16px; } .gp-stat { grid-template-columns: 4.6em 1fr; font-size: 16px; } .gp-duel { padding: 8px 14px; } .gp-duel strong { font-size: 21px; } .gp-duel p { font-size: 17px; }
+  .gp-ride { padding-bottom: 8px; gap: 2px; } .gp-ride strong { font-size: 21px; padding: 2px 10px; } .gp-ride .gp-car { height: 48px; padding: 5px 10px 3px; margin: -2px 0 0; } .gp-stat { grid-template-columns: 4.6em 1fr; font-size: 16px; } .gp-duel { padding: 8px 14px; } .gp-duel strong { font-size: 21px; } .gp-duel p { font-size: 17px; }
+  .gp-ride { grid-template-columns: 1fr 1fr; } .gp-ride > :is(strong, .gp-car) { grid-column: 1 / -1; } .gp-ride .gp-stat { display: block; padding: 0 10px; line-height: 1.1; } .gp-ride .gp-stat > div { margin-top: 3px; height: 6px; }
   .gp-ride .gp-stat:last-child { display: none; } .gp-phone { width: min(460px, 100%); }
   .gp-brief .gp-note { display: none; }
+  /* Its name and its figures on one line, for there are four settings to be got in under them. */
+  .gp-brief:has(.gp-extras) { grid-template-columns: auto 1fr; align-items: baseline; } .gp-brief:has(.gp-extras) > div:has(> .gp-facts) { display: contents; } .gp-brief:has(.gp-extras) :is(.gp-ahead, .gp-extras) { grid-column: 1 / -1; } .gp-brief:has(.gp-extras) .gp-facts { justify-content: end; gap: 0 14px; } .gp-brief:has(.gp-extras) .gp-facts div { display: flex; gap: .4em; align-items: baseline; } .gp-brief:has(.gp-extras) .gp-facts dd { font-size: 19px; }
+  /* Beside the names to choose from there is room for the line and not for the rows, which come with a press. */
+  @media (max-width: 700px) { .gp-brief:has(.gp-extras) .gp-facts .place { display: none; } }
+  .gp-pick + .gp-col .gp-champ[aria-expanded='false'] + .gp-table { display: none; } .gp-pick .gp-rivals { grid-template-columns: 1fr 1fr; gap: 6px; } .gp-pick .gp-card { min-height: 52px; padding-block: 6px; } .gp-prize { font-size: 18px; line-height: 1.15; } .gp-champ { padding-block: 3px; }
   .gp-drill .gp-panel { gap: 5px; } .gp-drill .gp-facts div { display: flex; gap: .5em; align-items: baseline; } .gp-drill .gp-ladder p { font-size: 16px; } .gp-drill .gp-ahead { margin: 0; }
-  /* The circuit goes up beside its name, and leaves its place to the settings. */
-  .gp-hub { position: relative; } .gp-hub .gp-map { position: absolute; left: 44%; top: 2px; width: 120px; height: 58px; }
 }
 /* On a big screen the same page, larger: eighteen pixels are small from where such a screen is watched. */
 @media (min-width: 1700px) and (min-height: 950px) { .gp-panel, .gp-title > * { zoom: 1.25; } }
 @media (max-height: 385px) { .gp-boostb, .gp-pitb { bottom: calc(22px + var(--b) * 1.45 + 16px); } }
 /* The smallest phones on their side: the same columns with less in them. */
 @media (max-height: 520px) and (max-width: 760px) {
-  /* With news to read there is no room for the name as well, which the circuit in hand already has on it. */
-  .gp-brief:has(.gp-ahead) h3 { display: none; } .gp-brief .gp-ahead { font-size: 17px; line-height: 1.15; } .gp-brief .gp-ahead + .gp-btn { min-height: 40px; margin-top: 4px; }
+  .gp-brief .gp-ahead { font-size: 17px; line-height: 1.15; }
   .gp-fete .gp-call h2 { font-size: 31px; }
   .gp-extras .gp-btn { padding: 4px 8px; font-size: 15px !important; } .gp-extras .gp-btn small { font-size: 16px; }
-  .gp-row .gp-btn { flex-basis: 150px; padding-inline: 12px; } .gp-facts { gap: 4px 16px; } .gp-card { padding: 8px 10px; } .gp-card strong { font-size: 18px; } .gp-chip { margin-right: 6px; }
-  .gp-ride { padding: 0 0 8px; } .gp-ride strong { display: grid; gap: 0; justify-content: start; justify-items: start; } .gp-car { padding-inline: 10px; } .gp-ride .gp-stat { padding: 0 8px; }
+  .gp-row { gap: 6px; } .gp-row .gp-btn { padding-inline: 10px; } .gp-title .gp-row > :not(.way) { padding-inline: 8px; }
+  @media (max-width: 700px) { .gp-lesson { grid-template-columns: 76px 1fr; column-gap: 9px; } .gp-lesson p { font-size: 16px; } .gp-offer { padding: 8px 10px; } .gp-offer .gp-btn { padding-inline: 10px; font-size: 18px; } }
+  .gp-row > :not(.way) { flex: 0 1 auto; font-size: 17px !important; }
+  .gp-groups { display: block; columns: 2; column-gap: 14px; } .gp-group { break-inside: avoid; margin-bottom: 14px; } .gp-facts { gap: 4px 16px; } .gp-card { padding: 8px 10px; } .gp-card strong { font-size: 18px; } .gp-chip { margin-right: 6px; }
+  .gp-ride { padding: 0 0 8px; } .gp-ride .gp-stat { padding: 0 8px; font-size: 15px; }
   .gp-shelf { grid-template-columns: minmax(0, 1fr) 330px; } .gp-circuits { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-table { font-size: 16px; } .gp-table td { padding-inline: 4px; }
 }
 @media (max-height: 350px) {
@@ -384,6 +419,15 @@
 /* On a phone held upright and in a low window the table runs on under the buttons, so what the crew managed goes over it. */
 @media (orientation: portrait) and (max-width: 640px), (max-height: 640px) {
   .gp-panel:has(.gp-stops) > :first-child { order: -3; } .gp-panel:has(.gp-stops) > .gp-duel { order: -2; } .gp-panel > .gp-stops { order: -1; }
+  /* With news to read the place in the championship and the first five come before what the crew did. */
+  .gp-panel:has(> .gp-newsrow) > .gp-stops { order: 0; } .gp-newsrow .gp-duel { padding-block: 6px; } .gp-newsrow .gp-duel strong { font-size: 19px; } .gp-newsrow p { line-height: 1.1; }
+}
+/* Sideways as well, with an offer or a duel to tell of: the championship goes beside the title and the offer into two lines, so that the first five are in view. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .gp-panel:has(> .gp-newsrow) { position: relative; gap: 7px; } .gp-panel:has(> .gp-newsrow) .gp-head h2 { font-size: 34px; }
+  .gp-panel:has(> .gp-newsrow) > .gp-fight { position: absolute; top: 0; right: 0; width: 54%; justify-content: end; text-align: right; line-height: 1.2; } .gp-newsrow ~ .gp-fight span { flex: 0 0 100%; }
+  .gp-newsrow .gp-offer { padding-block: 5px; gap: 2px 12px; } .gp-newsrow .gp-offer > div { display: contents; } .gp-newsrow .gp-offer strong { grid-column: 1 / -1; font-size: 19px; } .gp-newsrow .gp-offer strong:last-child { grid-column: 1; }
+  .gp-newsrow .gp-duel { align-content: center; gap: 2px 8px; padding-inline: 12px 8px; } .gp-newsrow .gp-pips { font-size: 18px; }
 }
 /* And on one held sideways there is no room for a second row over the button that starts the race. */
 /* One row of figures and no more, or the way on covers the options below them. */

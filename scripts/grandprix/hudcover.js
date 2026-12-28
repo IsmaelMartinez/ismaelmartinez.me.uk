@@ -20,10 +20,12 @@ const SCREENS = [
   { w: 844, h: 390, touch: true, driving: 13, cards: 13 }, { w: 667, h: 375, touch: true, driving: 16, cards: 16 },
   { w: 390, h: 844, touch: true, driving: 12, cards: 13 }, { w: 360, h: 800, touch: true, driving: 13, cards: 14 },
   { w: 568, h: 320, touch: true, driving: 22, cards: 22 }, { w: 320, h: 568, touch: true, driving: 22, cards: 22 }, { w: 1024, h: 768, touch: true, driving: 15, cards: 15 },
+  // No room between the thumbs, and none for the pedals under the map.
+  { w: 540, h: 720, touch: true, driving: 14, cards: 14 }, { w: 320, h: 480, touch: true, driving: 24, cards: 24 },
   { w: 768, h: 1024, touch: true, driving: 11, cards: 15 }, { w: 1440, h: 900, touch: false, driving: 18, cards: 21 }
 ];
 /** Those in which the car moves, or is about to: nothing at all in the middle, whatever has to be said. */
-const DRIVING = ['race', 'duel', 'exit', 'last', 'side', 'soft', 'next', 'hurt', 'wall', 'visit', 'told', 'quali', 'trial', 'lost', 'drill', 'leave', 'way', 'taken', 'wrong'];
+const DRIVING = ['race', 'duel', 'exit', 'last', 'side', 'soft', 'next', 'hurt', 'wall', 'visit', 'told', 'quali', 'trial', 'lost', 'drill', 'leave', 'worn', 'way', 'taken', 'wrong'];
 const MOMENTS = { grid: 'driving', ...Object.fromEntries(DRIVING.map(q => [q, 'driving'])), box: 'cards', go: 'cards', held: 'cards' };
 /** Per cent of the middle that is no more than the edge of a line's box, a pixel high and with nothing drawn in it. */
 const HAIR = 0.05;
@@ -78,6 +80,9 @@ function measure() {
   const thumbs = [...document.querySelectorAll('.gp-touch > button')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, who: 'thumbs' }));
   const over = new Set();
   boxes.forEach((a, k) => [...boxes.slice(k + 1), ...thumbs].forEach(b => a.who !== b.who && Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 2 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 2 && over.add(`${a.who} on ${b.who}`)));
+  // Whatever can be pressed for a pause takes the press from what lies under it.
+  const hold = document.querySelector('.gp-hold').getBoundingClientRect();
+  thumbs.forEach(b => Math.min(hold.right, b.x1) - Math.max(hold.left, b.x0) > 1 && Math.min(hold.bottom, b.y1) - Math.max(hold.top, b.y0) > 1 && over.add('the pause on a button'));
   return { all: (100 * all) / W / H, middle: (100 * middle) / mid.w / mid.h, least, cut: [...new Set(cut)], over: [...over], lines: document.querySelectorAll('.gp-say > *').length,
     // Where each block stands: the same in every moment, whatever is in it.
     spots: [...document.querySelectorAll('[data-box]')].filter(e => e.getBoundingClientRect().width).map(e => { const r = e.getBoundingClientRect(); return [e.dataset.box, [r.left, r.top, r.width, r.height].map(Math.round).join()]; }) };

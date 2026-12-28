@@ -32,7 +32,7 @@ describe('a duel as the player is told about it', () => {
     expect(end).toMatchObject({ settled: true, score: -2, seat: null });
     expect(c).toMatchObject({ rival: null, duel: 0, seats: { you: 'faenza' } });
     const rows = finish([foe, 'you'], c).map(id => ({ id, team: c.seats[id], value: '' }));
-    const said = results(STRINGS.en, 'monza', rows, foe, end, c, []).querySelector('.gp-duel')!;
+    const said = results(STRINGS.en, 'monza', rows, foe, end, c, [null, [], null], { level: 'rookie' }).querySelector('.gp-duel')!;
     expect(said.textContent).toContain('Faenza keeps you');
     expect(said.querySelectorAll('.theirs')).toHaveLength(2);
   });
@@ -43,7 +43,7 @@ describe('a duel as the player is told about it', () => {
     const level = recordRound(c, finish([foe, 'you'], c));
     expect(level).toMatchObject({ settled: false, score: 0 });
     for (const T of Object.values(STRINGS)) {
-      const said = results(T, 'monza', finish([foe, 'you'], c).map(id => ({ id, team: c.seats[id], value: '' })), foe, level, c, []).querySelector('.gp-duel')!;
+      const said = results(T, 'monza', finish([foe, 'you'], c).map(id => ({ id, team: c.seats[id], value: '' })), foe, level, c, [null, [], null], { level: 'rookie' }).querySelector('.gp-duel')!;
       expect(said.textContent).toContain(T.duelLevel);
       expect(said.textContent).not.toMatch(/\d/);
     }
@@ -53,7 +53,7 @@ describe('a duel as the player is told about it', () => {
     const foe = (c.rival = rivalChoices(c)[0]);
     const round = recordRound(c, finish(['you', foe], c));
     const rows = finish(['you', foe], c).map(id => ({ id, team: c.seats[id], value: '' }));
-    expect(results(STRINGS.en, 'monza', rows, foe, round, c, []).querySelector('.gp-duel')!.textContent).toMatch(/You lead by 1\. Beat .* once more and the Emerald is yours/);
+    expect(results(STRINGS.en, 'monza', rows, foe, round, c, [null, [], null], { level: 'rookie' }).querySelector('.gp-duel')!.textContent).toMatch(/You lead by 1\. Beat .* once more and the Emerald is yours/);
     expect(canClimb(c)).toBe(true);
   });
   it('pays for a seat defended at the top, where there is no better car to win', () => {

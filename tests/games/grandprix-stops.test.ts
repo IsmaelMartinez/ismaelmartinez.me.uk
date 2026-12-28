@@ -52,10 +52,11 @@ describe('the setting for stops in a season', () => {
 });
 
 describe('stops on the screens', () => {
+  const RACE = T.raceFrom.split('{')[0];
   const open = (set: Settings): { el: HTMLElement; went: () => number } => {
     let went = 0;
     const go = (): void => {};
-    return { el: hub(T, newCareer(), undefined, set, () => false, { rival: go, change: go, qualify: () => went++, skip: () => went++, back: go }), went: () => went };
+    return { el: hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: () => went++, race: () => went++, back: go }), went: () => went };
   };
   const press = (el: HTMLElement, label: string): void => [...el.querySelectorAll('button')].find(b => b.textContent!.startsWith(label))!.click();
 
@@ -65,7 +66,8 @@ describe('stops on the screens', () => {
     expect(set).toMatchObject({ seasonToll: 'damage', toll: 'none' });
     press(raceOptions(T, set, () => {}), T.tyreWear);
     expect(set).toMatchObject({ seasonToll: 'damage', toll: 'tyres' });
-    press(options(T, set, () => {}, () => {}), T.tollSingle);
+    const row = [...options(T, set, () => {}, () => {}).querySelectorAll('.gp-set')].find(r => r.textContent!.startsWith(T.tollSingle))!;
+    [...row.querySelectorAll('button')].find(b => b.textContent === T.wearDamage)!.click();
     expect(set).toMatchObject({ seasonToll: 'damage', toll: 'damage' });
   });
 
@@ -73,7 +75,7 @@ describe('stops on the screens', () => {
     const set = { ...DEFAULTS };
     expect(open(set).el.textContent).toContain(T.newStops);
     const { el, went } = open(set);
-    press(el, T.skip);
+    press(el, RACE);
     expect(went()).toBe(1);
     expect(set.knowsStops).toBe(true);
     expect(open(set).el.textContent).not.toContain(T.newStops);
@@ -81,14 +83,14 @@ describe('stops on the screens', () => {
 
   it('says on which laps to stop, and nothing once stops are off', () => {
     const set: Settings = { ...DEFAULTS, laps: 3 };
-    expect(open(set).el.textContent).toContain('Lap 1 or 2');
-    expect(open({ ...set, laps: 5 }).el.textContent).toContain('Lap 2 or 3');
-    expect(open({ ...set, laps: 10 }).el.textContent).toContain('Lap 4 to 6');
+    expect(open(set).el.textContent).toContain('lap 1 or 2');
+    expect(open({ ...set, laps: 5 }).el.textContent).toContain('lap 2 or 3');
+    expect(open({ ...set, laps: 10 }).el.textContent).toContain('lap 4 to 6');
     const none: Settings = { ...set, seasonToll: 'none' };
     const off = open(none).el;
-    expect(off.textContent).not.toContain(T.pitPlan + 'Lap');
+    expect(off.textContent).not.toContain(T.pitPlan);
     expect(off.textContent).not.toContain(T.newStops);
-    press(off, T.skip);
+    press(off, RACE);
     expect(none.knowsStops).toBe(false);
   });
 });
@@ -111,7 +113,7 @@ describe('the best stops there have been', () => {
   it('stand under the table at the end of a race with stops in it, and only there', () => {
     const c = newCareer();
     const rows = [{ id: 'you', team: c.seats.you, value: '' }];
-    const at = (stops: [string, string][]) => results(T, 'monza', rows, null, null, c, [], stops).querySelector('.gp-stops');
+    const at = (stops: [string, string][]) => results(T, 'monza', rows, null, null, null, [null, [], null], { level: 'rookie', stops }).querySelector('.gp-stops');
     expect(at([])).toBeNull();
     expect(at([[T.bestStop, '3.92 s'], [T.visit, '21.10 s']])!.textContent).toMatch(/3\.92 s.*21\.10 s/);
   });

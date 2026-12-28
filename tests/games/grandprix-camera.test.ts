@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createRig, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
-import { cornerOf, CREW, HUBS, lands, scene, seconds, shoulder, shoved, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
+import { cornerOf, CREW, HUBS, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
+import { mendsAt, SNAGGED, story } from '../../src/games/grandprix/story';
 import { GANTRY } from '../../src/games/grandprix/gl/pitlane';
 import { boxAt, fromLine, laneOffset, pitSide } from '../../src/games/grandprix/pits';
 import { knocks } from '../../src/games/grandprix/pitsound';
@@ -154,7 +155,8 @@ describe('the pictures of a stop', () => {
         // The rear one that is gone is on again too soon for anything else.
         expect(seen[2].take, name).toBe(plan.engine ? 'engine' : take === 'tail' && plan.rear === 'gone' ? 'own' : 'wheels');
       }
-      expect(seen.length - 1, name).toBeLessThanOrEqual(both ? 6 : 4);
+      // Six pictures and home where all of it is broken, and each of them long enough to be read.
+      expect(seen.length - 1, name).toBeLessThanOrEqual(both ? (lame && parts.engine < 1 ? 7 : 6) : 4);
       // The first of them is the end of the drive in, and cuts to nothing.
       // Of a stop for tyres alone the first is always the same and is known by heart, and may be shorter.
       const plain = !times.front && !times.rear && !lame && parts.engine === 1;
@@ -162,8 +164,11 @@ describe('the pictures of a stop', () => {
       expect(plain ? seen.length : 4, name).toBe(4);
       expect(seen[0].take).toBe('own');
       expect(seen.at(-1)!.take).toBe('own');
-      // With both wings to do there is no moment for one of its own: whoever is at it is in the picture of the tail (below).
-      expect(seen.some(q => q.take === 'engine'), name).toBe(parts.engine < 1 && !both);
+      // An engine has a picture of its own wherever there is a moment for it, and else a good part of the tail's (below), which he is in.
+      const mended = seen.filter(q => q.take === 'engine').reduce((sum, q) => sum + q.for, 0);
+      if (parts.engine === 1) expect(mended, name).toBe(0);
+      else if (!both) expect(mended, name).toBeGreaterThan(1.26);
+      else expect(mended > 1.26 || (parts.rearWing === 0 && at.filter(([e, take]) => take === 'tail' && e > 0.95 + (parts.frontWing ? 1.9 : 0)).length * DT > 1), name).toBe(true);
       // Whoever is shown at the corner is at work on it for as long as it takes to see that, and no stop waits for a picture of nothing.
       const shown = at.filter(q => q[1] === 'corner').map(q => q[0]);
       if (shown.length && !plain) {
@@ -174,6 +179,98 @@ describe('the pictures of a stop', () => {
       } else if (parts.fl === 0) expect.unreachable(`a front wheel gone and nobody seen to mend it: ${name}`);
     }
     expect(HOME).toBeGreaterThanOrEqual(1);
+  });
+
+  it('show the lid in the engine opened and shut wherever the engine has a picture, and a snag for as long as it lasts', () => {
+    for (const parts of stops) for (const tall of [false, true]) if (parts.engine === 0) {
+      const c = newCondition();
+      Object.assign(c.parts, parts);
+      const [list, plan] = [jobs(c), planOf(c)];
+      const total = stopTime(list);
+      const p: PitStop = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false };
+      if (!lidSide(plan)) continue;
+      const mends = mendsAt(p, plan);
+      const during = new Set<string>();
+      for (let u = 0; u < LID.shut; u += 0.02) during.add(takeOf({ ...p, left: total - mends - u }, tall, plan));
+      const told = story(p, tall, plan, 0).some(q => q[0] === 'engine');
+      if (told) expect([...during], `${JSON.stringify(parts)}, tall ${tall}`).toEqual(['engine']);
+      else expect([...during], `${JSON.stringify(parts)}, tall ${tall}`).toEqual(['tail']);
+    }
+    // A corner whose nut has not taken is what there is to see from then until it has, whichever picture had been next.
+    const c = newCondition();
+    const plan = planOf(c);
+    const total = stopTime(jobs(c));
+    for (const tall of [false, true]) for (let w = 0; w < 4; w++) {
+      const p: PitStop = { phase: 'stop', left: total, total, jobs: jobs(c), off: 0, late: 0, held: false };
+      expect(turned(SNAGGED(w), tall)).toEqual({ take: 'corner', w });
+      for (let e = 2.2; e < 2.72; e += 0.02) expect(takeOf({ ...p, left: total - e }, tall, plan, SNAGGED(w)), `corner ${w} at ${e.toFixed(2)}`).toBe('corner');
+    }
+  });
+
+  it.each(['montmelo', 'montreal'] as const)('show the board and the driver in the first of them, with no head and no air line before either, at %s', id => {
+    const s = field(id, false);
+    const me = s.cars[s.player];
+    const hand = pitSide(s.track);
+    Object.assign(me, { x: 0, y: 0, z: 0, a: 0 });
+    const total = stopTime(jobs(me.health));
+    const p: PitStop = (me.pit = { phase: 'stop', left: total, total, jobs: jobs(me.health), off: 0, late: 0, held: false });
+    const rig = createRig();
+    rig.camera.aspect = 1.78;
+    const men = Array.from({ length: CREW }, (_, i) => stand(i));
+    let looks = 0;
+    for (let e = -2; e < 1.05; e += DT) {
+      p.left = total - Math.max(0, e);
+      const q = scene({ e, T: total, plan: planOf(me.health, hand < 0), dx: 0, dz: 0, togo: Math.max(0, -e * 10), go: 0, held: false, now: e });
+      walk(men, q.asks, DT);
+      if (e < 0.35 || takeOf(p) !== 'wheels') continue;
+      looks++;
+      rig.box(me, e / total, hand, s.track, DT);
+      rig.camera.updateMatrixWorld();
+      rig.camera.updateProjectionMatrix();
+      const eye = rig.camera.position;
+      const to = (v: readonly number[]): THREE.Vector3 => new THREE.Vector3(v[0], v[1], v[2] * hand);
+      /** How far a point is from the line to what is looked at, m, if it is nearer than that. */
+      const before = (v: THREE.Vector3, what: THREE.Vector3): number => {
+        const way = what.clone().sub(eye);
+        const f = v.clone().sub(eye).dot(way) / way.lengthSq();
+        return f > 0 && f < 0.98 ? v.distanceTo(eye.clone().addScaledVector(way, f)) : 9;
+      };
+      const disc = to(q.board.tip);
+      const [across, up] = (v => [Math.abs(v.x), Math.abs(v.y)])(disc.clone().project(rig.camera));
+      expect(Math.max(across, up), `the board at ${e.toFixed(2)}`).toBeLessThan(0.98);
+      // The middle of the disc, where the word is; a head is some twenty centimetres wide.
+      for (const h of heads({ ...q, asks: men } as unknown as Scene)) expect(before(to(h), disc), `a head before the board at ${e.toFixed(2)}`).toBeGreaterThan(0.16);
+      const helmet = to([-0.42, 0.93, 0]);
+      const front = HUBS.findIndex(h => h[0] > 0 && h[2] < 0);
+      const [a, b] = [to([GANTRY.x, GANTRY.y, -GANTRY.z]), to(q.wheels[front].gun.at)];
+      for (let f = 0; f <= 1; f += 0.02) expect(before(a.clone().lerp(b, f), helmet), `an air line before the driver at ${e.toFixed(2)}`).toBeGreaterThan(0.14);
+    }
+    expect(looks).toBeGreaterThan(30);
+  });
+
+  it('look at the nut that did not take, and have the turn that was due for the stop after it', () => {
+    const s = field('montmelo', false);
+    const me = s.cars[s.player];
+    const plan = planOf(me.health, pitSide(s.track) < 0);
+    const off = Array.from({ length: 60 }, (_, k) => k * 0.005).find(q => snagOf(q, plan) >= 0)!;
+    const total = stopTime(jobs(me.health));
+    /** Where the camera is at the end of the work, stop after stop. */
+    const films = (offs: number[]): string[] => {
+      const rig = createRig();
+      rig.camera.aspect = 1.78;
+      rig.turn = 0;
+      return offs.map(at => {
+        me.pit = { phase: 'stop', left: total - 2.5, total, jobs: jobs(me.health), off: at, late: 0, held: false };
+        rig.box(me, 0.5, pitSide(s.track), s.track, 0);
+        return rig.camera.position.toArray().map(v => v.toFixed(3)).join();
+      });
+    };
+    const plain = films([0, 0, 0]);
+    const odd = films([0, off, 0]);
+    expect(new Set(plain).size).toBe(3);
+    expect(odd[0]).toBe(plain[0]);
+    expect(odd[2]).toBe(plain[1]);
+    expect(snagOf(0, plan)).toBe(-1);
   });
 
   it.each([['a screen that is wide', 1.78], ['a phone held upright', 0.46]])('show hands at work on the engine whatever else is broken, on %s', (_, aspect) => {

@@ -4,9 +4,11 @@ import type { GameAudio } from '../../src/games/engine/audio';
 import { REDLINE } from '../../src/games/grandprix/car';
 import { BARKS, LOOPS, RATE } from '../../src/games/grandprix/engines.data';
 import { createEngines, ENGINE_CREDIT, FILES, findTick, mix, share, trueRpm, type Cylinders } from '../../src/games/grandprix/engines';
+import { laneOf } from '../../src/games/grandprix/pits';
 import type { Session } from '../../src/games/grandprix/race';
 import { createRaceSound } from '../../src/games/grandprix/sound';
 import { TEAMS } from '../../src/games/grandprix/teams';
+import { buildTrack } from '../../src/games/grandprix/track';
 
 const settle = () => new Promise(r => setTimeout(r, 0));
 const ENGINES = [8, 10, 12] as const;
@@ -166,6 +168,35 @@ describe('the recorded engines', () => {
     s.hush(true);
     expect(level(8)).toBe(0);
     expect(level(12)).toBe(0);
+  });
+
+  it('lets the one at the player\'s elbow be heard as they come out of the pits, for a moment and on its side', async () => {
+    const t = buildTrack('montmelo');
+    const L = laneOf(t);
+    /** The rival's level all the way out on to the road, with the way out ending there or with the player on the road all along. */
+    const heard = async (out: boolean): Promise<number[]> => {
+      const d = desk();
+      const s = createRaceSound(d.audio, bytes);
+      const all: number[] = [];
+      const [me, o] = [car(teamOf(8)), { ...car(teamOf(12), -8), z: 4 }];
+      for (let k = 0; k < 260; k++) {
+        const u = L.on - 60 + (k * 50) / 60;
+        Object.assign(me, { place: { s: u, d: 0 }, pit: out && u < L.on ? { phase: 'out' } : null });
+        Object.assign(o, { place: { s: u - 8, d: 4 } });
+        s.update({ cars: [me, o], player: 0, phase: 'live', track: t } as unknown as Session, 1 / 60, false);
+        if (k < 3) await settle();
+        else all.push(turning(d, FILES[12]).reduce((sum, q) => sum + loud(q), 0));
+      }
+      return all;
+    };
+    const [out, there] = [await heard(true), await heard(false)];
+    const more = out.map((v, k) => v / there[k]);
+    expect(Math.max(...more)).toBeGreaterThan(1.7);
+    expect(Math.max(...more)).toBeLessThan(2);
+    expect(more.filter(v => v > 1.001).length / 60).toBeLessThan(1.5);
+    for (const [k, v] of more.entries()) if (k) expect(Math.abs(v - more[k - 1])).toBeLessThan(0.08);
+    expect(more[0]).toBeCloseTo(1, 6);
+    expect(more.at(-1)).toBeCloseTo(1, 6);
   });
 
   it('barks once for a change down', async () => {

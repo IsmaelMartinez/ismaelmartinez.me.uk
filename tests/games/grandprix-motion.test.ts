@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { clamp } from '../../src/games/engine/math';
 import { countOf, CREW, HUBS, resting, RUN, scene, stand, walk, WATCH, type Piece } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
+import { mendsAt } from '../../src/games/grandprix/story';
 import { createTroupe, handOf, loadShapes, WIDE, type Figure, type Troupe } from '../../src/games/grandprix/gl/figure';
 import { lookOf } from '../../src/games/grandprix/gl/looks';
 
@@ -30,7 +31,7 @@ const sheet = (people: Troupe): Float32Array => {
 };
 const START: Record<string, Bone> = { 'ankle.L': 'foot.L', 'ankle.R': 'foot.R', 'wrist.L': 'hand.L', 'wrist.R': 'hand.R', head: 'head', hips: 'hips' };
 
-interface Frame { e: number; at: Record<string, number[]>[]; body: { x: number; z: number; run: number; hip: number }[]; turned: number[]; free: boolean[][]; hands: { palm: number[]; faces: number[] }[][]; wheels: ReturnType<typeof scene>['wheels'] | null; legs: number[][][]; stub: Piece | null; tools: ReturnType<typeof scene>['tools'] }
+interface Frame { e: number; at: Record<string, number[]>[]; body: { x: number; z: number; run: number; hip: number }[]; rests: number[]; turned: number[]; free: boolean[][]; hands: { palm: number[]; faces: number[] }[][]; wheels: ReturnType<typeof scene>['wheels'] | null; legs: number[][][]; stub: Piece | null; tools: ReturnType<typeof scene>['tools'] }
 /** Every ankle, wrist and head of a crew through a whole stop, from the call until they stand by the garage again. */
 function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
   const c = newCondition();
@@ -64,19 +65,20 @@ function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
     return Math.atan2(store[o + 10], store[o + 2]);
   };
   const dt = 1 / 60;
+  const mends = mendsAt({ phase: 'stop', left: T, total: T, jobs: jobs(c), off: 0, late: 0, held: false }, plan);
   const frames: Frame[] = [];
   for (let e = -4; e < T + 9; e += dt) {
     const back = e > T + WATCH;
-    const s = back ? resting(e, kept) : scene({ e, T, plan, luck, snag: luck > 3 ? countOf(luck).indexOf(4) : -1, dx: 0, dz: 0, togo: Math.max(0, -e * 20) - 3.2 * Math.max(0, e - T) ** 2, go: e > T ? 1 : 0, held: false, now: e, away: e > T ? e - T : undefined });
+    const s = back ? resting(e, kept) : scene({ e, T, plan, mends, luck, snag: luck > 3 ? countOf(luck).indexOf(4) : -1, dx: 0, dz: 0, togo: Math.max(0, -e * 20) - 3.2 * Math.max(0, e - T) ** 2, go: e > T ? 1 : 0, held: false, now: e, away: e > T ? e - T : undefined });
     walk(men, s.asks, dt);
-    men.forEach((m, i) => people.pose(i, { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: back ? undefined : s.asks[i].grip }));
+    men.forEach((m, i) => people.pose(i, { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: back ? undefined : s.asks[i].grip, rests: m.rests }));
     frames.push({
       legs: men.map((_, i) => (['thigh.L', 'shin.L', 'foot.L', 'thigh.R', 'shin.R', 'foot.R'] as const).map(b => point(i, b))), stub: 'wings' in s ? s.wings.tail.old ?? null : null, tools: 'tools' in s ? s.tools : [],
-      e, body: men.map(m => ({ x: m.x, z: m.z, run: m.pace / RUN, hip: m.hip })),
+      rests: men.map(m => m.rests ?? 0), e, body: men.map(m => ({ x: m.x, z: m.z, run: m.pace / RUN, hip: m.hip })),
       at: men.map((_, i) => Object.fromEntries(Object.entries(START).map(([k, b]) => [k, point(i, b)]))),
       turned: men.map((_, i) => facing(i, 'head') - facing(i, 'hips')),
       free: men.map(m => [m.left, m.right].map(h => !h)),
-      hands: men.slice(0, 12).map((_, i) => [handAt(i, 'L'), handAt(i, 'R')]), wheels: back ? null : (s as ReturnType<typeof scene>).wheels
+      hands: men.map((_, i) => [handAt(i, 'L'), handAt(i, 'R')]), wheels: back ? null : (s as ReturnType<typeof scene>).wheels
     });
   }
   people.dispose();
@@ -123,6 +125,26 @@ describe.each(STOPS)('a stop for %s', (_, broken, luck) => {
       }
     });
     expect(jumps).toEqual([]);
+  });
+  it('has nobody hold a hand up in the air where a knee might be', () => {
+    const [bad, held] = [new Set<string>(), new Map<string, number>()];
+    let seen = 0;
+    for (const f of frames) for (let i = 0; i < CREW; i++) for (const n of [0, 1]) {
+      const key = `${i} ${n ? 'right' : 'left'}`;
+      const long = f.rests[i] & (1 << n) ? (held.get(key) ?? 0) + 1 : 0;
+      held.set(key, long);
+      if (long < 40) continue;
+      seen++;
+      // From the palm to the bone of the thigh it is on, at the nearest: a leg in its overalls, and hardly any air.
+      const [hip, knee] = [f.legs[i][n * 3], f.legs[i][n * 3 + 1]];
+      const { palm } = f.hands[i][n];
+      const way = knee.map((v, k) => v - hip[k]);
+      const u = clamp(way.reduce((s, v, k) => s + v * (palm[k] - hip[k]), 0) / way.reduce((s, v) => s + v * v, 0), 0, 1);
+      const d = gap(palm, hip.map((v, k) => v + way[k] * u));
+      if (d > 0.13) bad.add(`${key} ${d.toFixed(3)} at ${f.e.toFixed(2)}`);
+    }
+    expect(seen).toBeGreaterThan(500);
+    expect([...bad]).toEqual([]);
   });
   it('gets up and goes down as somebody does who weighs something', () => {
     const wrong: string[] = [];
@@ -231,20 +253,30 @@ it('leaves little behind for the collector while a crew is at work', () => {
     poses.push(men.map((m, i) => ({ x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: s.asks[i].grip })));
   }
   const eye = new THREE.Vector3(3, 1.6, 6);
-  const weighed: number[] = [];
+  const [weighed, sends]: number[][] = [[], []];
   for (let round = 0; round < 10; round++) for (let k = 0; k + 10 <= poses.length; k += 10) {
     const before = process.memoryUsage().heapUsed;
     for (let j = k; j < k + 10; j++) {
       for (let i = 0; i < CREW; i++) people.pose(i, poses[j][i]);
       people.flush(eye);
     }
+    // Sending them off by itself, with a few wheels and jacks set down as well.
+    const between = process.memoryUsage().heapUsed;
+    for (let j = 0; j < 10; j++) {
+      for (let q = 0; q < 8; q++) people.blot(1.5, 0.1, q + 0.5, 0.5, 0.5, 0.4);
+      people.flush(eye, 200, 26, eye);
+    }
+    const sent = (process.memoryUsage().heapUsed - between) / 10 / 1024;
+    if (sent > 0 && round > 5) sends.push(sent);
     // Less than nothing where the collector came by in the middle of it; and the first few times round it is not yet compiled.
-    const more = (process.memoryUsage().heapUsed - before) / 10 / 1024 / CREW;
+    const more = (between - before) / 10 / 1024 / CREW;
     if (more > 0 && round > 5) weighed.push(more);
   }
   people.dispose();
   // Kilobytes for each of them in a picture: it was twenty when every picture made its lists and its functions anew, and seven while posing was one long function; it is about three and a half.
   expect(weighed.sort((a, b) => a - b)[weighed.length >> 1]).toBeLessThan(4.8);
+  // And all of them together, once posed: seven while every picture had its own functions and lists, and less than one now.
+  expect(sends.sort((a, b) => a - b)[sends.length >> 1]).toBeLessThan(2.5);
 });
 
 describe('what is left of a wing that was torn off', () => {

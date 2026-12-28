@@ -26,6 +26,8 @@ export interface Layout {
   kc: number;
   boxes: Record<Spot, Box>;
   thumbs: Record<'pad' | 'gas' | 'brake' | 'boost' | 'pit', Box> | null;
+  /** How much of their full size the pedals have, where a short screen held upright has no room for the stack of them. */
+  fit: number;
   middle: Box;
 }
 
@@ -46,16 +48,22 @@ export function hanging(width: number, height: number): { half: number; tall: nu
   return { half, tall, top, under: top + tall * 2 * height * 1.07 };
 }
 
+/** Px between the pedals and the foot of the screen, and how high the stack of them is upright: gas, brake, boost, pits and what is between. */
+const FOOT = 22;
+const STACK = 78 * (1.45 + 1 + 0.78 + 0.6) + 70;
+/** The least there may be for the strip with the car in it, which has to have the car, the speed and the gear in it. */
+const STRIP = 140;
+
 /** The buttons under the thumbs, as the stylesheet has them. */
-function thumbsAt(w: number, h: number, tall: boolean): NonNullable<Layout['thumbs']> {
-  const b = tall ? 78 : clamp(0.19 * Math.min(w, h), 64, 104);
-  const [edge, foot] = [18, 22];
+function thumbsAt(w: number, h: number, tall: boolean, fit: number): NonNullable<Layout['thumbs']> {
+  const b = tall ? 78 * fit : clamp(0.19 * Math.min(w, h), 64, 104);
+  const [edge, foot] = [18, FOOT];
   const right = w - edge - b;
   const pad = { x: edge, y: h - foot - b, w: 0.94 * (tall ? w - edge - b - 14 : 0.42 * w) - edge, h: b };
   const gas = { x: right, y: h - foot - b * 1.45, w: b, h: b * 1.45 };
   if (tall) return {
-    pad, gas, brake: { x: right, y: gas.y - 26 - b, w: b, h: b },
-    boost: { x: right, y: h - (foot + b * 2.45 + 52) - b * 0.78, w: b, h: b * 0.78 }, pit: { x: right, y: h - (foot + b * 3.23 + 70) - b * 0.6, w: b, h: b * 0.6 }
+    pad, gas, brake: { x: right, y: gas.y - 26 * fit - b, w: b, h: b },
+    boost: { x: right, y: h - (foot + b * 2.45 + 52 * fit) - b * 0.78, w: b, h: b * 0.78 }, pit: { x: right, y: h - (foot + b * 3.23 + 70 * fit) - b * 0.6, w: b, h: b * 0.6 }
   };
   const up = foot + b * 1.45 + (h <= 385 ? 16 : 30);
   return {
@@ -86,22 +94,30 @@ export function layoutOf(w: number, h: number, touch: boolean): Layout {
   const right = w - m - col;
   const map = (tall ? 58 : 56) * k;
   const lap = { x: right, y: under, w: col, h: row };
-  const thumbs = touch ? thumbsAt(w, h, tall) : null;
-  // The strip lies between the thumbs, or over the pad upright.
+  // Upright the stack ends below the map, and so below the pause as well, which would take a press meant for the pits.
+  const fit = tall ? Math.min(1, (h - FOOT - (lap.y + row + gap + map + gap)) / STACK) : 1;
+  const thumbs = touch ? thumbsAt(w, h, tall, fit) : null;
+  // The strip lies between the thumbs, or over the pad upright and wherever they leave too little.
   let car: Box;
   let kc = k;
   if (!thumbs) {
     const width = Math.min(290 * k, w - 2 * m);
     car = { x: (w - width) / 2, y: h - m - 32 * k, w: width, h: 32 * k };
-  } else if (tall) car = { x: thumbs.pad.x, y: thumbs.pad.y - 8 - 32, w: thumbs.pad.w, h: 32 };
-  else {
+  } else if (tall || thumbs.brake.x - 10 - (thumbs.pad.x + thumbs.pad.w + 10) < STRIP) {
+    // Beside the pedals in either case: no wider than what they leave.
+    const width = tall ? thumbs.pad.w : thumbs.brake.x - 10 - thumbs.pad.x;
+    kc = clamp(width / 200, 1, k);
+    car = { x: thumbs.pad.x, y: thumbs.pad.y - 8 - 32 * kc, w: width, h: 32 * kc };
+  } else {
     const x = thumbs.pad.x + thumbs.pad.w + 10;
     const width = thumbs.brake.x - 10 - x;
     kc = clamp(width / 200, 1, k);
     car = { x, y: h - m - 32 * kc, w: width, h: 32 * kc };
   }
+  // On a very short screen held upright the columns reach further down than that.
+  const from = tall ? Math.max(0.22 * h, under + row * ROWS.phone) : 0.22 * h;
   return {
-    shape, k, kc, thumbs,
+    shape, k, kc, thumbs, fit,
     boxes: {
       place: { x: m, y: m, ...top }, table: { x: m, y: under, w: col, h: row * (phone ? ROWS.phone : ROWS.desk) },
       mirror, line,
@@ -111,7 +127,7 @@ export function layoutOf(w: number, h: number, touch: boolean): Layout {
       pause: { x: right - 7, y: lap.y + row + gap - 7, w: 44, h: 44 },
       car
     },
-    middle: { x: w / 4, y: 0.22 * h, w: w / 2, h: car.y - 0.22 * h }
+    middle: { x: w / 4, y: from, w: w / 2, h: car.y - from }
   };
 }
 
@@ -122,6 +138,7 @@ export function arrange(root: HTMLElement, touch: boolean, w: number, h: number)
   const px = (v: number): string => `${Math.round(v * 10) / 10}px`;
   root.style.setProperty('--u', px(12 * l.k));
   root.style.setProperty('--uc', px(12 * l.kc));
+  root.style.setProperty('--fit', l.fit.toFixed(3));
   root.style.setProperty('--clock', px(Math.min(25 * l.k, l.boxes.clock.w / 3.9)));
   // What is up only while the car stands still hangs below the line, and upright below the columns as well.
   const low = l.shape === 'tall' ? l.boxes.map : l.boxes.line;

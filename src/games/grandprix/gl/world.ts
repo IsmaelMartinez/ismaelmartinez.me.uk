@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { Assets } from './assets';
 import type { SkyRig } from './sky';
-import { Chunks, CHUNK, FRONT, Soup, beside, joined, plinth, frontage, sweep, wall as front, type Finish, type V3 } from './build';
+import { Chunks, CHUNK, FRONT, Lamps, Soup, beside, joined, plinth, frontage, sweep, wall as front, type Finish, type V3 } from './build';
 import { railing, RAIL_OUT, stacked, stackShape, type Stack } from './barriers';
 import { createTroupe } from './figure';
 import { lookOf } from './looks';
@@ -33,6 +33,7 @@ import { buildWayside, waysides } from './wayside';
 import { buildTunnel } from './tunnel';
 import { buildPitLane, createPitSigns, edgeLine, screened, facesAt, facingBoard, ownRail, type WayOut } from './pitlane';
 import { squash } from './squash';
+import { createWatch, leaveOut, type Lists, type Thing } from './sights';
 
 export interface World {
   scene: THREE.Group;
@@ -48,6 +49,14 @@ export interface World {
   /** Whether there are branches within reach of a place. */
   leafy(x: number, z: number): boolean;
   update(time: number, camera: THREE.Camera, lens: number, centre: THREE.Vector3, detail?: number, pixels?: number): void;
+  /** What stands still and can be left out where it cannot be seen, and what each is known by. */
+  readonly still: { mesh: THREE.Mesh; thing: Thing }[];
+  /** Goes by these lists of what can be seen from where from now on, or draws everything. False if they are of some other circuit. */
+  look(lists: Lists | null): boolean;
+  /** Puts what was left out by them in the way of the sun, for as long as its shadows are being drawn, and takes it out again. */
+  cast(now: boolean): void;
+  /** Leaves out what is too small, too thin or too far off to be made out in a mirror a few dozen dots high, `sharp` dots to a metre seen from a metre away. Null puts it back. */
+  small(from: THREE.Vector3 | null, sharp?: number, half?: number): void;
   /** The level of the nearest water in front of the camera, if any is near enough to show what stands on its far bank. */
   pond(eye: THREE.PerspectiveCamera): number | null;
   dispose(): void;
@@ -176,8 +185,14 @@ const GLASS: Finish = { color: [0.03, 0.045, 0.06], rough: 0.08, metal: 0.4 };
 const GRID = 10;
 const MARGIN = 420;
 
-/** `breathe` lets the page draw, and hear a key, between one stretch of the work and the next. */
-export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: SkyRig, quality: { sheet: number; trees: number; sward: number; speck: number; sight: number; shadow: number; lite: boolean } & GroveQuality, renderer: THREE.WebGLRenderer, mine?: TeamId, breathe: () => Promise<void> = async () => {}): Promise<World> {
+/** `breathe` lets the page draw, and hear a key, between one stretch of the work and the next. Should it fail, nobody wants the circuit any more: what there is of it goes, and so does its failure to whoever asked. */
+export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: SkyRig, quality: { sheet: number; trees: number; sward: number; speck: number; sight: number; shadow: number; lite: boolean } & GroveQuality, renderer: THREE.WebGLRenderer, mine?: TeamId, rest: () => Promise<void> = async () => {}): Promise<World> {
+  /** What there is to let go of so far. */
+  let release = (): void => {};
+  const breathe = (): Promise<void> => rest().catch((why: unknown) => {
+    release();
+    throw why;
+  });
   const { def, n, half } = t;
   const land: Land = { ...mapped, terraces: mapped.terraces.map(s => facing(t, s)) };
   const pits = pitSide(t);
@@ -413,6 +428,8 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   const wide = Math.max((nx - 1) * GRID, (nz - 1) * GRID);
   const sheet = document.createElement('canvas');
   sheet.width = sheet.height = size;
+  // A page keeps the memory of a canvas for as long as it has a size.
+  release = () => void (sheet.width = sheet.height = 0);
   const g = sheet.getContext('2d')!;
   const px = size / wide;
   g.fillStyle = 'rgb(0,0,255)';
@@ -623,6 +640,13 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   /** Grass that has shrunk to nothing by this many metres. */
   const short: [THREE.Mesh, number][] = [];
   const { send, done } = sender(renderer);
+  const unbuilt = (): void => {
+    scene.traverse(o => void (o as THREE.Mesh).geometry?.dispose());
+    mats.dispose();
+    sheet.width = sheet.height = 0;
+    done();
+  };
+  release = unbuilt;
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, cast = false, receive = true): THREE.Mesh => {
     const mesh = new THREE.Mesh(settled(geo), m);
     mesh.castShadow = cast;
@@ -865,10 +889,13 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   }
 
   const shape = stackShape(quality.lite);
+  const manyCast = new THREE.MeshDepthMaterial();
   for (const row of rows) {
     if (!row) continue;
-    const mesh = stacked(shape, mats.props, row);
+    const mesh = stacked(shape, mats.propsMany, row);
     mesh.castShadow = mesh.receiveShadow = true;
+    // Its own for the same reason that its paint is.
+    mesh.customDepthMaterial = manyCast;
     scene.add(mesh);
     const { near, far } = shape.userData as { near: [number, number]; far: [number, number] };
     thin.push({ mesh, near, far, out: quality.lite ? 45 : 70 });
@@ -1157,7 +1184,8 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   }
 
   // The start gantry and its lights.
-  const red: THREE.MeshBasicMaterial[] = [];
+  const red = new Lamps();
+  const redGlass = new THREE.MeshBasicMaterial({ name: 'lamps', vertexColors: true, fog: false });
   {
     const truss = (i: number, up: number, depth: number, k: number): V3 => {
       // Its feet are behind the barriers, and on the pit wall where that is all there is between two roads.
@@ -1191,21 +1219,20 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
     };
     const c = truss(3, 5.6, 1.7, STRIP_START);
     const a = heading(3);
-    const disc = new THREE.CircleGeometry(0.17, 20);
     for (let k = 0; k < 5; k++) {
-      const m = new THREE.MeshBasicMaterial({ color: 0x140303, fog: false });
-      red.push(m);
       const o = (k - 2) * 0.62;
       const x = c[0] - Math.sin(a) * o - Math.cos(a) * 0.62;
       const z = c[2] + Math.cos(a) * o - Math.sin(a) * 0.62;
       P(3).box(x + Math.cos(a) * 0.12, c[1] - 1.22, z + Math.sin(a) * 0.12, a, 0.16, 1.12, 0.52, [0.02, 0.02, 0.022], 0.7, 0, false);
       for (const y of [-0.4, -0.88]) {
-        const mesh = add(disc, m, false, false);
-        mesh.position.set(x + Math.cos(a) * 0.03, c[1] + y, z + Math.sin(a) * 0.03);
-        mesh.rotation.y = -a - Math.PI / 2;
-        mesh.updateMatrix();
+        const o: V3 = [x + Math.cos(a) * 0.03, c[1] + y, z + Math.sin(a) * 0.03];
+        red.disc(k, o, Array.from({ length: 21 }, (_, e): V3 => {
+          const [across, up] = [Math.cos(e * 0.314159) * 0.17, Math.sin(e * 0.314159) * 0.17];
+          return [o[0] + Math.sin(a) * across, o[1] + up, o[2] - Math.cos(a) * across];
+        }));
       }
     }
+    add(red.geometry(), redGlass, false, false);
     // Two sponsors' bridges out on the lap, over straights.
     let made = 0;
     for (let i = Math.floor(n * 0.22); i < n * 0.93 && made < 2; i += 7) {
@@ -1674,6 +1701,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const grove = createGrove(renderer, assets.trees, mats, sky, Boolean(def.wet), grown, quality);
   scene.add(grove.group);
+  release = () => (grove.dispose(), unbuilt());
   // Grass that stands up: tufts along the verges, thicker at the foot of the barriers.
   for (let from = 0; from < n; from += CHUNK) {
     const spots: number[] = [];
@@ -1779,6 +1807,26 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
     m.onAfterShadow = () => void (m.geometry.drawRange.count = had);
   });
   done();
+  // Whatever lies still, but for what is drawn over the rest and hides nothing.
+  const still: World['still'] = [];
+  const moving = new Set<THREE.Object3D>();
+  folk.mesh.traverse(o => void moving.add(o));
+  scene.traverse(o => {
+    const m = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+    if (!m.isMesh || !m.frustumCulled || m.userData.moves || moving.has(m) || m.material.transparent) return;
+    const ball = m.geometry.boundingSphere;
+    if (!ball || ball.radius > 4000) return;
+    const c = ball.center.clone().applyMatrix4(m.matrix);
+    still.push({ mesh: m, thing: { name: m.material.name, x: c.x, y: c.y, z: c.z, r: ball.radius, count: (m.geometry.index?.count ?? 0) + (m.geometry instanceof THREE.InstancedBufferGeometry ? m.geometry.instanceCount : 0) } });
+  });
+  /** Those that are gone through before the lists are, and have been told already whether anything of them could be made out. */
+  const sized = new Set<THREE.Object3D>(built);
+  const watch = createWatch(t, still.map(q => q.thing));
+  const loose = scene.children.filter(o => !still.some(q => q.mesh === o));
+  /** What was left out for the mirror. */
+  const spared: THREE.Object3D[] = [];
+  /** What is not to be seen from here: a stand behind the trees may throw its shadow as far as the road all the same. */
+  const unseen: THREE.Object3D[] = [];
   let lake: number | null = null;
   const gaze = new THREE.Vector3();
   const looked = new THREE.Vector3(1e9, 0, 0);
@@ -1786,14 +1834,35 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
 
   const lit = new THREE.Color(9, 0.35, 0.12);
   const off = new THREE.Color(0.02, 0.003, 0.003);
+  for (let k = 0; k < 5; k++) red.light(k, off);
   return {
     scene, surfaces: mats, map, laid: Promise.all([mats.laid(), grove.laid]),
     leafy: (x, z) => grown.some(p => p.tall > 3 && Math.hypot(p.x - x, p.z - z) < 2 + p.tall * 0.5) || clutter.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r),
     lights(count) {
-      red.forEach((m, k) => m.color.copy(k < count ? lit : off));
+      for (let k = 0; k < 5; k++) red.light(k, k < count ? lit : off);
     },
     pitExit(now) {
       coming = now;
+    },
+    still,
+    look: watch.use,
+    cast(now) {
+      for (let k = 0; k < unseen.length; k++) unseen[k].visible = now;
+    },
+    small(from, sharp = 200, half = -1) {
+      for (const o of spared) o.visible = true;
+      spared.length = 0;
+      if (!from) return;
+      if (folk.mesh.visible) spared.push(folk.mesh);
+      let kept = 0;
+      for (let k = 0; k < still.length; k++) {
+        const { mesh } = still[k];
+        if (!mesh.visible) continue;
+        if (watch.spare(k, from, sharp) || (half >= 0 && (mesh.parent === scene ? kept++ % 2 : 1) !== half)) spared.push(mesh);
+      }
+      // Whatever is not on the lists, the trees above all, goes with the second half.
+      if (half === 0) for (const o of loose) if (o.visible) spared.push(o);
+      for (const o of spared) o.visible = false;
     },
     update(time, camera, lens, centre, detail, pixels = 1080) {
       assets.figure.view = camera as THREE.PerspectiveCamera;
@@ -1810,11 +1879,13 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
         g.setDrawRange(0, enough(g, least));
         m.visible = g.drawRange.count > 0;
       }
+      // Nothing that a hill or a wood hides from this stretch of road is asked for, unless it is near.
+      leaveOut(still, watch.look(eye, lens), sized, unseen);
       for (const it of thin) {
         const lot = away(it.mesh) > it.out * lens ? it.far : it.near;
         it.mesh.geometry.setDrawRange(lot[0], lot[1]);
       }
-      for (const it of short) it[0].visible = away(it[0]) < it[1];
+      for (const it of short) if (away(it[0]) >= it[1]) it[0].visible = false;
       grove.update(eye, lens, centre, detail);
       // The teams at work, for as long as there is somebody to see it.
       const dt = clamp(time - before, 0, 0.1);
@@ -1865,7 +1936,8 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
         // Where the copies stand is no part of their shape.
         if (o instanceof THREE.InstancedMesh) o.dispose();
       });
-      for (const m of red) m.dispose();
+      redGlass.dispose();
+      manyCast.dispose();
       wayOut?.dispose();
       folk.dispose();
       grove.dispose();

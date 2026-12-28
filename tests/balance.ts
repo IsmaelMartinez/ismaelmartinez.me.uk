@@ -53,11 +53,15 @@ export const SECONDS: Record<string, number> = {
   'tests/games/football-keeper.test.ts': 19,
   'tests/games/grandprix.test.ts': 18,
   'tests/games/towerdefense-dom.test.ts': 14,
-  'tests/games/grandprix-change.test.ts': 13,
+  'tests/games/grandprix-change.test.ts': 16,
+  'tests/games/grandprix-camera.test.ts': 14,
+  'tests/games/grandprix-signal.test.ts': 11,
   'tests/games/grandprix-sliproads-race.test.ts': 11,
   'tests/games/grandprix-wayout.test.ts': 10,
   'tests/games/grandprix-guests.test.ts': 9,
   'tests/games/grandprix-stops.test.ts': 10,
+  'tests/games/grandprix-rejoin.test.ts': 9,
+  'tests/games/grandprix-beside.test.ts': 9,
   'tests/games/grandprix-handling.test.ts': 9,
   'tests/games/football-duel.test.ts': 9
 };

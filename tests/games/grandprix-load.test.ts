@@ -5,7 +5,7 @@ import { createStage } from '../../src/games/grandprix/gl/stage';
 import type { Track } from '../../src/games/grandprix/track';
 
 const log = vi.hoisted((): string[] => []);
-const up = vi.hoisted(() => ({ now: 0, most: 0, finish: [] as (() => void)[], slow: false }));
+const up = vi.hoisted(() => ({ now: 0, most: 0, finish: [] as (() => void)[], slow: false, asks: false }));
 /** Whatever is asked of it, it does nothing. */
 const dull = vi.hoisted(() => (own: object = {}): never => new Proxy(own, {
   get: (o, k) => (k in o ? (o as Record<string | symbol, unknown>)[k] : k === 'then' ? undefined : () => undefined)
@@ -14,7 +14,7 @@ const dull = vi.hoisted(() => (own: object = {}): never => new Proxy(own, {
 vi.mock('three', async original => ({
   ...await original<typeof THREE>(),
   WebGLRenderer: class {
-    shadowMap = {};
+    shadowMap = { autoUpdate: true, render: () => void log.push('shadows') };
     info = {};
     renderLists = { dispose: () => void log.push('lists') };
     getContext = (): object => dull();
@@ -27,11 +27,17 @@ vi.mock('three', async original => ({
 vi.mock('../../src/games/grandprix/gl/world', async () => {
   const { Scene } = await import('three');
   return {
-    createWorld: async (t: Track) => {
+    createWorld: async (t: Track, ...rest: unknown[]) => {
       log.push(`build ${t.id}`);
       up.most = Math.max(up.most, ++up.now);
       if (up.slow) await new Promise<void>(r => void up.finish.push(r));
-      return { scene: new Scene(), leafy: () => false, laid: Promise.resolve(), surfaces: {}, dispose: () => (up.now--, log.push(`down ${t.id}`)) };
+      // As the real one asks between two stretches of its work, and lets go of what it has if there is nobody to go on for.
+      if (up.asks) await (rest[6] as () => Promise<void>)().catch((why: unknown) => {
+        up.now--;
+        log.push(`half ${t.id}`);
+        throw why;
+      });
+      return { scene: new Scene(), leafy: () => false, laid: Promise.resolve(), surfaces: {}, look: () => false, cast: (now: boolean) => void log.push(now ? 'in the sun' : 'out of it'), dispose: () => (up.now--, log.push(`down ${t.id}`)) };
     }
   };
 });
@@ -70,7 +76,7 @@ const make = (): ReturnType<typeof createStage> => createStage(dull({ width: 1, 
 describe('the next circuit', () => {
   beforeEach(() => {
     log.length = up.now = up.most = up.finish.length = 0;
-    up.slow = false;
+    up.slow = up.asks = false;
   });
   it('is not asked for before the last one is gone, all of it', async () => {
     const stage = make();
@@ -111,5 +117,33 @@ describe('the next circuit', () => {
     up.finish.forEach(f => f());
     await expect(one).resolves.toBeUndefined();
     expect(log).toContain('crew');
+  });
+  it.each([true, false])('is let go of when the stage goes while it is being built, before its end if it still asks (%s)', async asks => {
+    const stage = make();
+    up.slow = true;
+    up.asks = asks;
+    const one = stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    await vi.waitFor(() => expect(log).toContain('build one'));
+    stage.dispose();
+    up.finish.forEach(f => f());
+    // Nobody hears of it as a failure: a new stage is on its way.
+    await expect(one).resolves.toBeUndefined();
+    expect(log).toContain(asks ? 'half one' : 'down one');
+    expect(up.now).toBe(0);
+    expect(stage.world).toBeNull();
+    expect(log).not.toContain('crew');
+  });
+  it('has what is not to be seen in the way of the sun while its shadows are drawn, and only then', async () => {
+    const stage = make();
+    await stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    log.length = 0;
+    const map = stage.renderer.shadowMap as unknown as { autoUpdate: boolean; render(): void };
+    map.render();
+    expect(log).toEqual(['in the sun', 'shadows', 'out of it']);
+    // The mirrors go by the shadows there are.
+    log.length = 0;
+    map.autoUpdate = false;
+    map.render();
+    expect(log).not.toContain('in the sun');
   });
 });

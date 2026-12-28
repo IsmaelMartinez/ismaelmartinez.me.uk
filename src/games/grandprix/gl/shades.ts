@@ -1,0 +1,77 @@
+/**
+ * What the near cars throw on the shadow map, all together: a wheel or a body that several cars have in common is one draw
+ * there and not one for each, which is a dozen and a half for the four cars round the player. They are shapes that are only
+ * there while the map is being drawn, and what wears them throws nothing by itself any more.
+ */
+import * as THREE from 'three';
+
+export interface Shades {
+  group: THREE.Group;
+  /** Puts them where the cars are now, and in the picture. To be taken out again with `rest`. */
+  cast(): void;
+  rest(): void;
+  dispose(): void;
+}
+
+/** `root`: the field. Shapes that come with a light copy for the map (`withProxy` in cars.ts) and are worn by more than one. */
+export function createShades(root: THREE.Object3D): Shades {
+  const by = new Map<THREE.BufferGeometry, THREE.Mesh[]>();
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || !o.castShadow || !o.geometry.userData.real) return;
+    by.set(o.geometry, [...(by.get(o.geometry) ?? []), o]);
+  });
+  const group = new THREE.Group();
+  group.visible = false;
+  const depth = new THREE.MeshDepthMaterial();
+  // What a wheel changes to at speed has the same light copy to it, so whichever it was made with will do.
+  const sets = [...by].filter(([, who]) => who.length > 1).map(([g, who]) => {
+    const light = new THREE.BufferGeometry();
+    light.setIndex(g.index);
+    light.setAttribute('position', g.getAttribute('position'));
+    const { real } = g.userData as { real: number };
+    light.setDrawRange(real, g.index!.count - real);
+    light.boundingSphere = g.boundingSphere;
+    const mesh = new THREE.InstancedMesh(light, who[0].material, who.length);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.customDepthMaterial = depth;
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.count = 0;
+    group.add(mesh);
+    for (const o of who) o.castShadow = false;
+    return { mesh, who, worn: g };
+  });
+  const shown = (o: THREE.Object3D): boolean => {
+    for (let q: THREE.Object3D | null = o; q && q !== root; q = q.parent) if (!q.visible) return false;
+    return true;
+  };
+  return {
+    group,
+    cast() {
+      group.visible = root.visible;
+      if (!group.visible) return;
+      for (let k = 0; k < sets.length; k++) {
+        const { mesh, who, worn } = sets[k];
+        let n = 0;
+        for (let w = 0; w < who.length; w++) {
+          const o = who[w];
+          // A body that has lost a wing since wears another shape, and throws that by itself.
+          const same = o.geometry === worn || o.name === 'wheel';
+          o.castShadow = !same;
+          if (same && shown(o)) mesh.setMatrixAt(n++, o.matrixWorld);
+        }
+        mesh.count = n;
+        mesh.visible = n > 0;
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+    rest: () => void (group.visible = false),
+    dispose() {
+      for (const { mesh } of sets) {
+        mesh.geometry.dispose();
+        mesh.dispose();
+      }
+      depth.dispose();
+    }
+  };
+}

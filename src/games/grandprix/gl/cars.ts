@@ -327,6 +327,45 @@ export function shod(v: Pick<CarView, 'soft' | 'sets' | 'work' | 'spun'>, c: Pic
 /** How much of what is under a wheel goes up the side of the car. */
 const flung = (on: Surface, wet: boolean): number => (on === 'gravel' ? 0.5 : on === 'grass' ? (wet ? 0.6 : 0.24) : 0);
 
+const basis = new THREE.Matrix4();
+/**
+ * How a car lies on the road: its nose, its roof and its right-hand side, as the columns of a matrix. By itself, in plain numbers and with nothing
+ * handed about: inside the long `update`, and in vectors, it left a third of all that comes to rest there in a frame.
+ */
+export function lies(to: THREE.Quaternion, t: Track, c: Pick<Racer, 'a' | 'place'>): void {
+  const { i, s, d } = c.place;
+  const turn = c.a - Math.atan2(t.tz[i], t.tx[i]);
+  // Slopes read across its own length and width.
+  const grade = sampleAt(t, t.grade, s);
+  const fall = (groundY(t, s, d + 0.7) - groundY(t, s, d - 0.7)) / 1.4;
+  const ax = Math.cos(c.a);
+  const az = Math.sin(c.a);
+  const rise = grade * Math.cos(turn) + fall * Math.sin(turn);
+  const sinks = fall * Math.cos(turn) - grade * Math.sin(turn);
+  const long = Math.sqrt(1 + rise * rise);
+  const fx = ax / long;
+  const fy = rise / long;
+  const fz = az / long;
+  const nx = sinks * fz - ax * fy;
+  const ny = ax * fx + az * fz;
+  const nz = -az * fy - sinks * fx;
+  const tall = Math.sqrt(nx * nx + ny * ny + nz * nz);
+  const ux = nx / tall;
+  const uy = ny / tall;
+  const uz = nz / tall;
+  const e = basis.elements;
+  e[0] = fx;
+  e[1] = fy;
+  e[2] = fz;
+  e[4] = ux;
+  e[5] = uy;
+  e[6] = uz;
+  e[8] = fy * uz - fz * uy;
+  e[9] = fz * ux - fx * uz;
+  e[10] = fx * uy - fy * ux;
+  to.setFromRotationMatrix(basis);
+}
+
 /** The body on its springs, in roll (0) or pitch (1): where it gets to in `dt` on its way from `at` to `to`. */
 function sprung(sway: [number, number], k: 0 | 1, at: number, to: number, dt: number): number {
   let speed = sway[k];
@@ -399,6 +438,8 @@ export interface Fleet {
   later(): THREE.Object3D[];
   /** `zoom` is the lens against a normal one: through a long lens a far car is a close one. */
   update(cars: Racer[], dt: number, eye: THREE.Vector3, zoom?: number): void;
+  /** For a mirror as small as a phone's: every rival as the light car it is from farther off, by how large it is in there. Null puts all back. */
+  small(from: THREE.Vector3 | null): void;
   /** A part comes off and goes its own way. */
   shed(k: number, part: Part, from: Racer): void;
   /** The best lap's car, or null to hide it. */
@@ -467,6 +508,8 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     return keep(patterned(mats.car(inside ? m : soiled(m), true, still), print, rain));
   };
   const trimMat = finish(false);
+  // Its own for the wheels that are drawn all together, or three looks the shader up again for each change from one to the other.
+  const trimMany = finish(false);
   const trimMine = finish(true);
   /** The driver and what the driver holds stay clean. */
   const cleanMine = finish(true, true);
@@ -562,7 +605,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const people: THREE.Object3D[] = [driver];
     let hands: CarView['hands'] = null;
     if (mine) {
-      const own = createHands(keep, keep(merge(part('steer'), [], {}, 0.35)!), keep(merge(part('reach'), [], { suit, glove: gloves(e.driver.helmet) }, 0.3)!), clean);
+      const own = createHands(keep, keep(merge(part('steer'), [], {}, 0.35)!), keep(merge(part('reach'), [], { suit, glove: gloves(e.driver.helmet) }, 0.3)!), clean, finish(true, true));
       near.add(own.group);
       people.push(own.arms);
       hands = own.turn;
@@ -639,7 +682,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   };
   const blots = many(shadowGeo, shadowMat, entries.length);
   blots.renderOrder = 1;
-  const rolling = ([wheels.frontFar, wheels.rearFar] as const).map(g => [many(g, trimMat, entries.length * 2), many(keep(clustered(g, TINY)), trimMat, entries.length * 2)]);
+  const rolling = ([wheels.frontFar, wheels.rearFar] as const).map(g => [many(g, trimMany, entries.length * 2), many(keep(clustered(g, TINY)), trimMany, entries.length * 2)]);
   for (const o of rolling.flat()) o.receiveShadow = true;
   const LOW = new THREE.Matrix4().makeTranslation(0, 0.025, 0);
   const at4 = new THREE.Matrix4();
@@ -842,17 +885,20 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       const spin = (four.length === 4 ? w < 2 : !w) ? v.spun.front.value : v.spun.rear.value;
       // Treads scrub clean on the road; the wall only by and by.
       const wall = Math.max(own * 0.9, q.y * Math.exp((-dt * Math.max(0, c.vx)) / (wet ? 380 : 620)));
-      q.set(own, stopped ? wall * Math.exp(-dt * 2) : wall, body.z, spin);
+      q.x = own;
+      q.y = stopped ? wall * Math.exp(-dt * 2) : wall;
+      q.z = body.z;
+      q.w = spin;
     }
   };
 
   const f = new THREE.Vector3();
-  const r = new THREE.Vector3();
-  const u = new THREE.Vector3();
-  const basis = new THREE.Matrix4();
   const lean = new THREE.Quaternion();
   const tilt = new THREE.Euler();
   const NECK = new THREE.Vector3(-0.11, 0.62, 0);
+  const main = new THREE.Vector3();
+  /** Which cars are drawn whole in the picture itself while a mirror is made of light ones. */
+  const whole = new Uint8Array(entries.length);
   return {
     group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, of: markOf, look: keep(sidewallInk(mats, letters, rain, { value: 0 })) } },
     piece(name, k, is = 'fine') {
@@ -901,20 +947,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         const turnR = c.vx + c.spin * 22;
         v.spun.front.value = (Math.abs(turnF) / FRONT.y / 60) * 0.8;
         v.spun.rear.value = (Math.abs(turnR) / REAR.y / 60) * 0.8;
-        const i = c.place.i;
-        // The road under the car: slopes read across its own length and width.
-        const along = Math.atan2(t.tz[i], t.tx[i]);
-        const turn = c.a - along;
-        const grade = sampleAt(t, t.grade, c.place.s);
-        const fall = (groundY(t, c.place.s, c.place.d + 0.7) - groundY(t, c.place.s, c.place.d - 0.7)) / 1.4;
-        const cos = Math.cos(turn);
-        const sin = Math.sin(turn);
-        f.set(Math.cos(c.a), grade * cos + fall * sin, Math.sin(c.a)).normalize();
-        r.set(-Math.sin(c.a), -grade * sin + fall * cos, Math.cos(c.a));
-        u.crossVectors(r, f).normalize();
-        r.crossVectors(f, u);
-        basis.makeBasis(f, u, r);
-        v.root.quaternion.setFromRotationMatrix(basis);
+        lies(v.root.quaternion, t, c);
         // One end may be on a jack and the other on the ground.
         const lift = work?.lift ?? LEVEL;
         const lf = lift[0];
@@ -922,7 +955,10 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         if (lf !== lr) v.root.rotateZ((lf - lr) / (FRONT.x - REAR.x));
         const rough = c.surface === 'road' ? 0.0015 : c.surface === 'paving' ? 0.004 : c.surface === 'kerb' ? 0.014 : 0.03;
         v.jolt += ((Math.random() - 0.5) * 2 * rough * clamp(c.vx / 40, 0, 1.4) - v.jolt) * Math.min(1, dt * 40);
-        v.root.position.set(c.x, c.y + v.jolt + lf + ((lr - lf) * FRONT.x) / (FRONT.x - REAR.x), c.z);
+        const at = v.root.position;
+        at.x = c.x;
+        at.y = c.y + v.jolt + lf + ((lr - lf) * FRONT.x) / (FRONT.x - REAR.x);
+        at.z = c.z;
         // On springs: it overshoots a little and settles, which is what a car with weight does.
         v.roll = clamp(sprung(v.sway, 0, v.roll, clamp(c.ay * 0.0012, -0.036, 0.036), dt), -0.045, 0.045);
         v.pitch = clamp(sprung(v.sway, 1, v.pitch, clamp(c.ax * 0.0009, -0.02, 0.016), dt), -0.025, 0.022);
@@ -940,9 +976,8 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         for (let w = 0; w < 4; w++) v.sag[w] += ((has[WHEELS[w]] || (work && (up || !work.off[w])) ? 0 : 1) - v.sag[w]) * Math.min(1, dt * 14);
         shod(v, c, k === player);
         // In the order of `WHEELS`.
-        const [fl, fr, rl, rr] = v.sag;
-        const lop = (fr + rr - fl - rl) * 0.07;
-        const dip = (rl + rr - fl - fr) * 0.035;
+        const lop = (v.sag[1] + v.sag[3] - v.sag[0] - v.sag[2]) * 0.07;
+        const dip = (v.sag[2] + v.sag[3] - v.sag[0] - v.sag[1]) * 0.035;
         v.spin -= (turnF * dt) / FRONT.y;
         v.spinRear -= (turnR * dt) / REAR.y;
         const dist = eye.distanceTo(v.root.position);
@@ -993,8 +1028,19 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         }
         lamps?.place(k, v.root, lean, squash, k === player);
       }
-      gather(eye);
+      gather(main.copy(eye));
       lamps?.shine(dt);
+    },
+    small(from) {
+      for (let k = 0; k < views.length; k++) {
+        const v = views[k];
+        if (from) whole[k] = Number(k !== player && v.near.visible);
+        if (!whole[k]) continue;
+        v.near.visible = !from;
+        v.tiny.visible = Boolean(from) && from!.distanceTo(v.root.position) > 26;
+        v.far.visible = Boolean(from) && !v.tiny.visible;
+      }
+      gather(from ?? main);
     },
     ghost(at) {
       spirit.visible = Boolean(at);
@@ -1170,7 +1216,7 @@ const gloves = (lid: [string, string]): THREE.Color => {
  * wrist goes where the hand takes it, the elbow finds its own place, and what the hand turns is shared out along the
  * forearm. The joints are those of `scripts/grandprix/arms.py`, for the arm on the car's left.
  */
-function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material): { group: THREE.Group; arms: THREE.Object3D; turn(steer: number, up?: number): void } {
+function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material, bending: THREE.Material): { group: THREE.Group; arms: THREE.Object3D; turn(steer: number, up?: number): void } {
   const HUB = new THREE.Vector3(0.335, 0.535, 0);
   /** Along the column, away from the driver. */
   const COLUMN = new THREE.Vector3(Math.cos(0.41888), -Math.sin(0.41888), 0);
@@ -1203,7 +1249,7 @@ function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: TH
   sleeves.setAttribute('skinWeight', new THREE.BufferAttribute(much, 4));
   const bones = Array.from({ length: 8 }, () => new THREE.Bone());
   for (const b of bones) b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false;
-  const mesh = new THREE.SkinnedMesh(sleeves, material);
+  const mesh = new THREE.SkinnedMesh(sleeves, bending);
   mesh.bind(keep(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()))), new THREE.Matrix4());
   // The bones move in the car's own space, where the numbers are small and nothing trembles.
   mesh.bindMode = 'detached';

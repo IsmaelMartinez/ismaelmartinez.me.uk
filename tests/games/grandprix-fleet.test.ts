@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
-import { joined, merge, shod, sidewall, withProxy, type CarView } from '../../src/games/grandprix/gl/cars';
+import { joined, lies, merge, shod, sidewall, withProxy, type CarView } from '../../src/games/grandprix/gl/cars';
+import { buildTrack, DS, groundY, sampleAt } from '../../src/games/grandprix/track';
 
 /** A car as the marking of its wheels sees it: new, on the harder tyres, and standing still. */
 const fresh = () => ({
@@ -10,6 +11,24 @@ const fresh = () => ({
 });
 const wear = (v: CarView, c: ReturnType<typeof fresh>['c'], own: boolean): void => shod(v, c as Parameters<typeof shod>[1], own);
 const off = (...which: number[]) => ({ lift: [0, 0], off: [0, 1, 2, 3].map(w => which.includes(w)), nose: 'fine', tail: 'fine' }) as unknown as CarView['work'];
+
+it('lies on the road as that does under it, uphill, across the camber and sideways', () => {
+  const t = buildTrack('spa');
+  const got = new THREE.Quaternion();
+  for (const [s, d, askew] of [[0, 0, 0], [900, 4, 0.3], [1400, -5, -1.2], [2600, 2, 3], [t.length - 3, -9, 0.1]]) {
+    const i = Math.floor(s / DS);
+    const a = Math.atan2(t.tz[i], t.tx[i]) + askew;
+    lies(got, t, { a, place: { i, s, d } } as Parameters<typeof lies>[2]);
+    const [nose, side] = [[1, 0, 0], [0, 0, 1]].map(v => new THREE.Vector3(...v).applyQuaternion(got));
+    // Its nose is where it is heading, and a metre along either way it is as much higher as the road is there.
+    expect(Math.atan2(nose.z, nose.x)).toBeCloseTo(Math.atan2(Math.sin(a), Math.cos(a)), 5);
+    const across = (groundY(t, s, d + 0.7) - groundY(t, s, d - 0.7)) / 1.4;
+    const climbs = sampleAt(t, t.grade, s) * Math.cos(askew) + across * Math.sin(askew);
+    expect(nose.y / Math.hypot(nose.x, nose.z)).toBeCloseTo(climbs, 5);
+    expect(nose.dot(side)).toBeCloseTo(0, 6);
+    expect(side.y).toBeCloseTo(across * Math.cos(askew) - sampleAt(t, t.grade, s) * Math.sin(askew), 2);
+  }
+});
 
 describe('the ring of the softer tyres', () => {
   it('comes with the wheel that is put on, one corner after another, and stays when the car is let go', () => {

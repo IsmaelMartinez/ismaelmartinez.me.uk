@@ -158,13 +158,15 @@ export function keyboardDriver({ lag, tap, pace, hold, seed }: Hands): (s: Sessi
     }
     if (footed >= 0.1) {
       const dare = (i: number): number => c.profile[i] * (1 - (1 - pace) * clamp((84 - c.profile[i]) / 14, 0, 1));
+      // The feet are as late as the hands, and guess the same way at where the car has got to.
+      const here = o.i + Math.round((o.v * lag) / DS);
       let need = 0;
       for (let q = 2; q < 90; q += 2) {
-        const v = dare(wrap(c.place.i + q, t.n));
-        if (c.vx > v) need = Math.max(need, (c.vx * c.vx - v * v) / (2 * q * DS) / (lateralGrip(c.spec, c.vx) * 0.92));
+        const v = dare(wrap(here + q, t.n));
+        if (o.v > v) need = Math.max(need, (o.v * o.v - v * v) / (2 * q * DS) / (lateralGrip(c.spec, o.v) * 0.92));
       }
       const foot = need > (brake ? 0.35 : 0.68) ? 1 : 0;
-      const go = foot || c.vx > dare(c.place.i) * 1.03 ? 0 : 1;
+      const go = foot || o.v > dare(wrap(here, t.n)) * 1.03 ? 0 : 1;
       if (foot !== brake || go !== gas) [brake, gas, footed] = [foot, go, 0];
     }
     return { steer: key, throttle: gas, brake, boost: false };

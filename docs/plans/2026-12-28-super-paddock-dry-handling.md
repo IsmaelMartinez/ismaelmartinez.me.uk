@@ -25,7 +25,7 @@ Dry and wet had the same fault, so they felt alike. There were two causes, both 
 
 - `rear` (0.13): the rear axle holds that much more of its share. Cornering speed stays, because the front axle sets it.
 - `settle` (5 per second): turning that is not the turning of the car's path is taken out all the time, not only in a slide.
-- `grass` (0.35): dry grass and gravel keep about a third of both. A trip across it is still a slide of 25 to 70°, but a shallower one: over the laps below it halves the walls hit and takes out the last of the spins. It does not make a trip shorter. One of ten seconds or more is a quarter as common as it was (17 in 64 laps, not 63), because the car leaves the road less often, and the longest is still over 20 seconds.
+- `grass` (0.35): dry grass and gravel keep about a third of both. A trip across it is still a slide of 25 to 70°, but a shallower one: over the laps below it halves the walls hit and takes out the last of the spins. It does not make a trip shorter. One of ten seconds or more is under a third as common as it was (15 in 64 laps, not 52), because the car leaves the road less often, and the longest is still over 20 seconds.
 
 What did not move is proved bit for bit against the old file: whole laps in the wet with the help on and off, and driving and braking in a straight line in the dry. `lateralGrip`, `brakeForce` and `speedProfile` are untouched, so rivals, medals and qualifying times are measured as before.
 
@@ -35,13 +35,15 @@ What did not move is proved bit for bit against the old file: whole laps in the 
 
 | | Before | Now |
 | --- | --- | --- |
-| Lap, against the car's perfect one | 1.62 | 1.17 |
-| Time off the road | 31.7% | 8.7% |
-| Time on the road sliding more than 4° | 13.6% | 0.5% |
-| Spins a lap | 1.1 | 0 |
-| Walls hit a lap | 8.0 | 0.5 |
+| Lap, against the car's perfect one | 1.61 | 1.20 |
+| Time off the road | 30.8% | 8.8% |
+| Time on the road sliding more than 4° | 13.3% | 0.7% |
+| Spins a lap | 0.7 | 0 |
+| Walls hit a lap | 6.5 | 0.6 |
 
-Two of them in three-lap dry races from the back of the grid, at five circuits: before, last or next to last in every race, rookies included. Now they win every one against rookies, finish between 3rd and 12th against pros, and between 11th and 16th against aces. The rivals' level goes on following the player from there (`form.ts`).
+Two of them in three-lap dry races from the back of the grid, at five circuits: before, last in every race, rookies included. Now they win every one against rookies, finish between 6th and 16th against pros, and between 14th and 16th against aces. The rivals' level goes on following the player from there (`form.ts`).
+
+These are the second set of figures. The first had the driver see the road late with its hands but not with its feet, which a review of #549 caught. The spikes below, and what `grass` does for walls and spins above, were measured with that first driver.
 
 ## Tried and left out
 
@@ -70,4 +72,4 @@ Pirelli puts the change to rain tyres at 110 to 120% of a dry lap (a search extr
 
 `tests/games/grandprix-handling.test.ts`: "a key held and let go" measures the press, the release and the abuse, and pins where the car goes in the rain; "in ordinary hands" laps four circuits as somebody at a keyboard. Sixteen of those tests fail on the car as it was, and taking out any one of the three parts, or letting them into the rain, fails some.
 
-The people are a model and not a player. If the car now feels too tame, lower `settle` first, then `rear`; if the rain should be kinder too, that is a separate decision, because these same people spin about nine times a lap in it.
+The people are a model and not a player. If the car now feels too tame, lower `settle` first, then `rear`; if the rain should be kinder too, that is a separate decision, because these same people spin about ten times a lap in it.

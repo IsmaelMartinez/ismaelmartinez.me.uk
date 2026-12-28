@@ -44,6 +44,15 @@ describe('createPause', () => {
     expect(changed.mock.calls).toEqual([[true], [false], [true]]);
   });
 
+  it('lets go of the button after a mouse and keeps it for the keyboard', () => {
+    make();
+    button.focus();
+    button.dispatchEvent(new MouseEvent('click', { detail: 0 }));
+    expect(document.activeElement).toBe(button);
+    button.dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    expect(document.activeElement).not.toBe(button);
+  });
+
   it('holds a run whose tab is left, and does not go on by itself', () => {
     const pause = make();
     leave();

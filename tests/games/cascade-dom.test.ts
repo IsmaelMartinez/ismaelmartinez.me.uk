@@ -57,6 +57,7 @@ const PAGE_HTML = `
     <span id="score">0</span><span id="lines">0</span><span id="level">1</span>
     <div id="clock-item" hidden><span id="clock">2:00</span></div>
     <span id="record">0</span>
+    <button id="pause-btn"></button>
     <div class="game-area">
       <canvas id="game-canvas"></canvas>
       <div id="toast-area"></div>
@@ -304,6 +305,16 @@ describe('Cascade held still', () => {
     expect(mockAudio.setPaused).toHaveBeenLastCalledWith(false);
     frames.step(1);
     expect(run.timeLeft).toBeLessThan(held.left);
+  });
+
+  it('leaves Space to the pause button when it has the focus, and drops nothing', () => {
+    start();
+    const run = liveRun();
+    const y = run.piece!.y;
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    document.getElementById('pause-btn')!.dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(false);
+    expect(run.piece!.y).toBe(y);
   });
 });
 

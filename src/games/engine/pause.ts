@@ -35,7 +35,15 @@ export function createPause(
   };
   document.addEventListener('visibilitychange', onHide);
   document.addEventListener('astro:before-swap', () => document.removeEventListener('visibilitychange', onHide), { once: true });
-  button?.addEventListener('click', () => set(!on));
+  button?.addEventListener('click', e => {
+    set(!on);
+    // A mouse or a thumb leaves the button behind, so that the next space bar is a move again.
+    if (e.detail) button.blur();
+  });
+  // From the keyboard, Space and Enter press the button and are not also a move.
+  button?.addEventListener('keydown', e => {
+    if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
+  });
   canvas.addEventListener('pointerdown', () => {
     if (!on) return;
     set(false);

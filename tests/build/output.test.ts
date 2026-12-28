@@ -250,7 +250,8 @@ describe.skipIf(!hasDist)('build output', () => {
     it('is held to the same policy as the rest of the site', () => {
       const site = policy(readFileSync('dist/en/index.html', 'utf-8'));
       expect(site).not.toBe('');
-      expect(policy(page('en'))).toBe(site);
+      // Tank Duel's relays are the one thing it has no use for.
+      expect(policy(page('en'))).toBe(site.replace(/ wss:\/\/[\w.]+/g, ''));
     });
 
     it('credits the music and the map on every copy it ships', () => {

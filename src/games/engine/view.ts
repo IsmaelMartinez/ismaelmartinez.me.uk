@@ -36,20 +36,25 @@ function show(what: HTMLElement, head?: number): void {
 export function wireView(root: HTMLElement, canvas: HTMLCanvasElement): void {
   const area = canvas.closest<HTMLElement>('.game-area');
   if (!area) return;
+  const showGame = () => show(area, root.querySelector('.game-header')?.getBoundingClientRect().top);
   area.addEventListener('click', event => {
     // The button's own listeners have run by now, so the card has gone if it is going.
     const card = (event.target as Element).closest?.('.game-overlay');
     if (!card || isExpanded(canvas) || card.getClientRects().length) return;
-    show(area, root.querySelector('.game-header')?.getBoundingClientRect().top);
+    showGame();
   });
   // The other way about: a card that opens over a game whose player is further
   // down the page, at its buttons, or that reaches below the fold.
-  for (const card of area.querySelectorAll<HTMLElement>('.game-overlay')) {
+  const cards = Array.from(area.querySelectorAll<HTMLElement>('.game-overlay'));
+  for (const card of cards) {
     let open = card.getClientRects().length > 0;
     new MutationObserver(() => {
       const was = open;
       open = card.getClientRects().length > 0;
-      if (open && !was && !isExpanded(canvas)) show(card);
+      if (open === was || isExpanded(canvas)) return;
+      if (open) show(card);
+      // Gone by itself, as when a friend joins from another device.
+      else if (!cards.some(o => o.getClientRects().length)) showGame();
     }).observe(card, { attributes: true, attributeFilter: ['style', 'hidden', 'class'] });
   }
   // The space bar turns a page, which in the middle of a game takes it out of

@@ -21,6 +21,39 @@ const weapons = [
   { id: 'mirv', emoji: '🎇', label: t('fun.tanks.weaponMirv') },
   { id: 'bounce', emoji: '🎾', label: t('fun.tanks.weaponBounce') }
 ];
+
+// The words of a match on two devices, which its card puts up one at a time.
+const duelWords = JSON.stringify({
+  inviteTitle: t('fun.tanks.duel.inviteTitle'),
+  inviteText: t('fun.tanks.duel.inviteText'),
+  joinTitle: t('fun.tanks.duel.joinTitle'),
+  joinText: t('fun.tanks.duel.joinText'),
+  join: t('fun.tanks.duel.join'),
+  joiningTitle: t('fun.tanks.duel.joiningTitle'),
+  joiningText: t('fun.tanks.duel.joiningText'),
+  resumeTitle: t('fun.tanks.duel.resumeTitle'),
+  resumeText: t('fun.tanks.duel.resumeText'),
+  resume: t('fun.tanks.duel.resume'),
+  failedTitle: t('fun.tanks.duel.failedTitle'),
+  failedText: t('fun.tanks.duel.failedText'),
+  leftTitle: t('fun.tanks.duel.overTitle'),
+  leftText: t('fun.tanks.duel.leftText'),
+  astrayTitle: t('fun.tanks.duel.overTitle'),
+  astrayText: t('fun.tanks.duel.astrayText'),
+  spentTitle: t('fun.tanks.duel.overTitle'),
+  spentText: t('fun.tanks.duel.spentText'),
+  copy: t('fun.tanks.duel.copy'),
+  copied: t('fun.tanks.duel.copied'),
+  you: t('fun.tanks.duel.you'),
+  friend: t('fun.tanks.duel.friend'),
+  yourTurn: t('fun.tanks.duel.yourTurn'),
+  friendTurn: t('fun.tanks.duel.friendTurn'),
+  offline: t('fun.tanks.duel.offline'),
+  youRound: t('fun.tanks.duel.youRound'),
+  friendRound: t('fun.tanks.duel.friendRound'),
+  youMatch: t('fun.tanks.duel.youMatch'),
+  friendMatch: t('fun.tanks.duel.friendMatch')
+});
 ---
 
 <Layout title={t('fun.tanks.title')} lang={lang}>
@@ -40,6 +73,7 @@ const weapons = [
         data-t-wind={t('fun.tanks.wind')}
         data-t-match-score={t('fun.tanks.matchScore')}
         data-t-new-record={t('fun.tanks.newRecord')}
+        data-t-duel={duelWords}
       >
         <div class="game-header">
           <h1><span class="tank-emoji">🎯</span> {t('fun.tanks.title')}</h1>
@@ -96,6 +130,7 @@ const weapons = [
               <div class="mode-buttons">
                 <button id="vs-cpu-btn" class="btn btn-primary btn-large">{t('fun.tanks.vsCpu')}</button>
                 <button id="two-player-btn" class="btn btn-primary btn-large">{t('fun.tanks.twoPlayer')}</button>
+                <button id="duel-btn" class="btn btn-outline btn-large">{t('fun.tanks.duel.button')}</button>
               </div>
             </div>
           </div>
@@ -115,6 +150,47 @@ const weapons = [
               <button id="play-again-btn" class="btn btn-primary btn-large" style="display: none;">{t('fun.tanks.playAgain')}</button>
             </div>
           </div>
+          <div id="duel-overlay" class="game-overlay" style="display: none;">
+            <div class="overlay-content">
+              <h2 id="duel-title"></h2>
+              <p id="duel-text" role="status"></p>
+              <div id="duel-share" class="duel-share" hidden>
+                <canvas id="duel-code" class="duel-code" width="1" height="1" role="img" aria-label={t('fun.tanks.duel.code')}></canvas>
+                <div class="duel-ways">
+                  <input id="duel-link" type="text" readonly aria-label={t('fun.tanks.duel.link')} />
+                  <button type="button" id="duel-copy" class="duel-small">{t('fun.tanks.duel.copy')}</button>
+                  <button type="button" id="duel-send" class="duel-small" hidden>{t('fun.tanks.duel.send')}</button>
+                </div>
+              </div>
+              <p id="duel-note" class="local-note" hidden>{t('fun.tanks.duel.note')}</p>
+              <div class="duel-actions">
+                <button type="button" id="duel-go" class="btn btn-primary btn-large" hidden></button>
+                <button type="button" id="duel-back" class="btn btn-outline btn-large">{t('fun.tanks.duel.back')}</button>
+              </div>
+            </div>
+          </div>
+          <div
+            id="duel-leave-overlay"
+            class="game-overlay"
+            style="display: none;"
+            role="alertdialog"
+            aria-labelledby="duel-leave-title"
+            aria-describedby="duel-leave-desc"
+          >
+            <div class="overlay-content">
+              <h2 id="duel-leave-title">{t('fun.tanks.duel.leaveTitle')}</h2>
+              <p id="duel-leave-desc">{t('fun.tanks.duel.leaveText')}</p>
+              <div class="duel-actions">
+                <button type="button" id="duel-leave-no" class="btn btn-primary btn-large">{t('fun.tanks.duel.stay')}</button>
+                <button type="button" id="duel-leave-yes" class="btn btn-outline btn-large">{t('fun.tanks.duel.leave')}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="duel-bar" class="duel-bar" hidden>
+          <span id="duel-status" role="status"></span>
+          <button type="button" id="duel-leave" class="duel-small">{t('fun.tanks.duel.leave')}</button>
         </div>
 
         <div class="weapon-bar">
@@ -306,6 +382,82 @@ const weapons = [
     font-size: 1.05rem;
   }
 
+  /* A match from two devices: whose turn it is, and the way out of it. */
+  .duel-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    min-height: 44px;
+    margin: var(--space-sm) 0 calc(-1 * var(--space-sm));
+    font-weight: 600;
+  }
+
+  .duel-bar[hidden],
+  .duel-share[hidden],
+  .duel-actions [hidden],
+  .duel-small[hidden] {
+    display: none;
+  }
+
+  .duel-small {
+    min-height: 44px;
+    padding: 0 var(--space-md);
+    background: var(--color-bg-secondary);
+    border: 2px solid var(--color-border);
+    border-radius: 0.6rem;
+    color: var(--color-text);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .duel-small:hover {
+    border-color: var(--color-accent);
+  }
+
+  .duel-share {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-md);
+    margin-bottom: var(--space-sm);
+  }
+
+  .duel-code {
+    flex: none;
+    width: 150px;
+    height: 150px;
+    border-radius: 0.4rem;
+    image-rendering: pixelated;
+  }
+
+  .duel-ways {
+    display: grid;
+    gap: var(--space-xs);
+    min-width: 0;
+  }
+
+  .duel-ways input {
+    width: 100%;
+    min-width: 0;
+    padding: var(--space-xs) var(--space-sm);
+    background: transparent;
+    border: 1px solid var(--color-border);
+    border-radius: 0.4rem;
+    color: inherit;
+    /* Sixteen pixels, or an iPhone zooms the page in on it. */
+    font-size: 1rem;
+    text-overflow: ellipsis;
+  }
+
+  .duel-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+
   .weapon-bar {
     display: flex;
     gap: var(--space-xs);
@@ -470,6 +622,37 @@ const weapons = [
     }
   }
 
+  .is-full .duel-bar {
+    margin: 0;
+  }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    .is-full .duel-bar {
+      min-height: 0;
+      font-size: 0.75rem;
+      line-height: 1.2;
+    }
+
+    .is-full .duel-bar .duel-small {
+      min-height: 32px;
+      padding-inline: var(--space-sm);
+    }
+
+    /* The line takes the height of one slider, so the sliders stand beside
+       their names and the trigger keeps its place above the fold. */
+    .is-full .duel-bar:not([hidden]) ~ .controls .control-group {
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+
+    .is-full .duel-bar:not([hidden]) ~ .controls label {
+      flex: 0 0 5.4rem;
+      font-size: 0.65rem;
+      letter-spacing: 0;
+    }
+  }
+
   /* A phone held upright: the four weapons in one row, so the trigger comes up
      the page, and sliders a thumb can take hold of. */
   @media (max-width: 600px) and (orientation: portrait) {
@@ -502,6 +685,23 @@ const weapons = [
 
     .control-group label {
       margin-bottom: 0;
+    }
+
+    .duel-bar {
+      margin-bottom: 0;
+    }
+
+    #start-overlay .mode-buttons {
+      flex-wrap: wrap;
+    }
+
+    #start-overlay #duel-btn {
+      flex: 1 0 100%;
+    }
+
+    .duel-code {
+      width: 132px;
+      height: 132px;
     }
 
     /* Over the whole screen of a small phone the trigger still has to fit. */

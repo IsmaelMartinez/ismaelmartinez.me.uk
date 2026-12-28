@@ -55,19 +55,20 @@ describe('wireView', () => {
     expect(scrollBy).toHaveBeenCalledWith({ top: -408, behavior: 'instant' });
   });
 
-  it('shows a card from its top when one opens, and not when it only changes', async () => {
+  it('shows a card from its top when one opens, and the game when it goes by itself', async () => {
     const { card, scrollBy } = page();
     card.getBoundingClientRect = () => ({ top: -300, bottom: 900, height: 1200 }) as DOMRect;
     const settle = () => new Promise(resolve => setTimeout(resolve, 0));
     card.style.display = 'none';
     await settle();
-    expect(scrollBy).not.toHaveBeenCalled();
+    // Nobody pressed anything: a friend joined from another device.
+    expect(scrollBy.mock.calls).toEqual([[{ top: -408, behavior: 'instant' }]]);
     card.style.display = 'flex';
     await settle();
-    expect(scrollBy.mock.calls).toEqual([[{ top: -308, behavior: 'instant' }]]);
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: -308, behavior: 'instant' });
     card.style.color = 'red';
     await settle();
-    expect(scrollBy).toHaveBeenCalledTimes(1);
+    expect(scrollBy).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the space bar off the page while the game is played, and only then', () => {

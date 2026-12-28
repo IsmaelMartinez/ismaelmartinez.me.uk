@@ -1,6 +1,6 @@
 # Two Casks and I Don't Know Why
 
-Chapter one of a point-and-click adventure. Second draft, to read and argue with; nothing is built.
+Chapter one of a point-and-click adventure. Second draft, to read and argue with. The beach and the harbour are built as a first taste (`src/games/casks/`), on dev and previews only; see the end for where they differ.
 
 ## The story in one breath
 
@@ -359,3 +359,10 @@ Ours alone: the moaning and the war that beats it, the dishes fought off and the
 - Six places, about ten people, a dog, a donkey, a cow and a seagull.
 - Around 20 to 30 minutes to play. That is a guess until somebody plays it.
 - It saves as you go. There is no high-score table: the floor shows how many of the ten private jokes you have found.
+
+## What the first taste does differently
+
+- It ends as the pub's door opens, with "To be continued. At the sink."
+- The path off the beach is blocked by a Highland cow sunbathing on it. She came for the sun, so she goes home when it rains.
+- The pub will not serve a man with one shoe. The missing one comes from Auld Jaume, who has fished for thirty years and only ever caught left boots. He will swap one for a tin of sardines, but only in fog, when the captain cannot see him do it.
+- That leaves Paco with the sardine oil that Núria is going to complain about, and a tomato.

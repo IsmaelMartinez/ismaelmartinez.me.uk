@@ -197,6 +197,20 @@ describe.skipIf(!hasDist)('build output', () => {
     // import.meta.env only with the private keys that file names, so
     // VERCEL_ENV never arrived. Unit tests cannot see that (vitest's env is
     // complete); only a build under VERCEL_ENV=preview can.
+    it('keeps a cabinet still being made off the public site, map and links included', () => {
+      for (const locale of locales) expect(existsSync(`dist/${locale}/fun/casks/index.html`), locale).toBe(false);
+      expect(readFileSync('dist/sitemap-0.xml', 'utf-8')).not.toContain('/fun/casks');
+      expect(readFileSync('dist/en/fun/index.html', 'utf-8')).not.toContain('/fun/casks');
+    });
+
+    it.skipIf(!hasPreview)('gives a preview its page, in its own language alone', () => {
+      const page = (locale: string) => readFileSync(`dist-preview/${locale}/fun/casks/index.html`, 'utf-8');
+      expect(page('en')).toContain('Moan about');
+      expect(page('es')).toContain('Quejarse de');
+      expect(page('cat')).toContain('Queixar-se de');
+      expect(page('es')).not.toContain('Moan about');
+    });
+
     it.skipIf(!hasPreview)('shows a Vercel preview every cabinet, whatever RELEASED says', () => {
       for (const locale of locales) {
         expect(existsSync(`dist-preview/${locale}/fun/index.html`), `${locale} floor`).toBe(true);

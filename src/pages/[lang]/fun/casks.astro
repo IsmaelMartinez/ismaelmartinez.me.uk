@@ -1,0 +1,332 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import '../../../styles/arcade.css';
+import SoundToggles from '../../../components/SoundToggles.astro';
+import { useTranslations, getLocalizedPath } from '../../../i18n/translations';
+import { workshopPaths } from '../../../data/release';
+import type { Locale } from '../../../i18n/translations';
+import { LINES } from '../../../games/casks/lines';
+import { VERBS } from '../../../games/casks/story';
+
+// Not in the unlock chain and not on the public site: dev and previews only.
+export function getStaticPaths() {
+  return workshopPaths();
+}
+
+const lang = Astro.params.lang as Locale;
+const t = useTranslations(lang);
+const lines = LINES[lang];
+// The one language this page is in, so the script carries none of them.
+const island = JSON.stringify(lines).replace(/</g, '\\u003c');
+---
+
+<Layout title={lines['ui.title']} lang={lang}>
+  <section class="casks-section">
+    <div class="container">
+      <a href={getLocalizedPath('/fun', lang)} class="back-link">← {t('fun.backToFun')}</a>
+
+      <div id="casks-root" class="game-container">
+        <div class="game-header">
+          <h1><span aria-hidden="true">🥃</span> {lines['ui.title']}</h1>
+          <SoundToggles lang={lang} />
+        </div>
+
+        <div class="game-area">
+          <div id="stage" class="stage">
+            <canvas id="game-canvas"></canvas>
+            <div id="spots" class="spots" role="group" aria-label={lines['ui.scene']}></div>
+            <p id="speech" class="speech" role="status" hidden></p>
+          </div>
+          <div id="start-overlay" class="game-overlay">
+            <div class="overlay-content">
+              <p class="chapter">{lines['ui.chapter']}</p>
+              <p class="lead">{lines['ui.intro']}</p>
+              <p class="how">{lines['ui.how']}</p>
+              <div class="card-buttons">
+                <button type="button" id="resume-btn" class="btn btn-primary btn-large" hidden>{lines['ui.resume']}</button>
+                <button type="button" id="start-btn" class="btn btn-primary btn-large">{lines['ui.start']}</button>
+              </div>
+              <p class="hint">{lines['ui.workshop']}</p>
+            </div>
+          </div>
+          <div id="end-overlay" class="game-overlay" style="display: none;">
+            <div class="overlay-content">
+              <h2>{lines['ui.endTitle']}</h2>
+              <p class="lead">{lines['ui.endText']}</p>
+              <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <p id="sentence" class="sentence">&nbsp;</p>
+          <div id="verbs" class="verbs" role="group" aria-label={lines['ui.verbs']}>
+            {VERBS.map(verb => <button type="button" data-verb={verb} aria-pressed="false">{lines[`verb.${verb}`]}</button>)}
+          </div>
+          <div id="pockets" class="pockets" role="group" aria-label={lines['ui.pockets']}></div>
+          <div id="choices" class="choices" role="group" aria-label={lines['ui.say']} hidden></div>
+        </div>
+        <script is:inline type="application/json" id="casks-lines" set:html={island} />
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import { initCasksGame } from '../../../games/casks';
+  initCasksGame();
+  document.addEventListener('astro:after-swap', initCasksGame);
+</script>
+
+<style>
+  .casks-section {
+    padding: var(--space-lg) 0 var(--space-2xl);
+  }
+
+  .game-container {
+    /* The picture and the verbs together, on one screen. */
+    max-width: min(960px, max(26rem, (100vh - 25rem) * 16 / 9));
+  }
+
+  .game-header h1 {
+    margin-right: auto;
+  }
+
+  .stage {
+    position: relative;
+    container-type: inline-size;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* Opened over the whole screen it is as large as the play area lets it be. */
+  .is-full .stage {
+    width: min(100cqw, 100cqh * 16 / 9);
+  }
+
+  #game-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .spots {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* Made by the script, so they carry no scope of their own. */
+  .spots :global(button) {
+    position: absolute;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .spots :global(button:focus-visible) {
+    outline: 3px solid #ffd76e;
+    outline-offset: -2px;
+  }
+
+  .is-busy .spots :global(button) {
+    cursor: default;
+  }
+
+  .speech {
+    position: absolute;
+    z-index: 1;
+    width: max-content;
+    max-width: min(27rem, 62%);
+    margin: 0;
+    padding: 0.25em 0.6em;
+    font-size: clamp(0.8rem, 2.35cqw, 1.3rem);
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    text-wrap: balance;
+    color: #fff3d0;
+    background: rgba(24, 16, 34, 0.78);
+    border-radius: 0.6em;
+    transform: translate(-50%, -100%);
+    pointer-events: none;
+  }
+
+  .speech[data-who='captain'] { color: #ffd257; }
+  .speech[data-who='fisher'] { color: #a5e3ff; }
+  .speech[data-who='gull'] { color: #ffffff; }
+  .speech[data-who='cow'] { color: #ffbe8f; }
+  .speech[data-who='crowd'] { color: #ff9d8f; }
+  .speech[data-who='dolors'] { color: #ffb3dc; }
+  .speech[data-who='lawyer'] { color: #c9f59a; }
+
+  .overlay-content {
+    max-width: 34rem;
+  }
+
+  .overlay-content .chapter {
+    margin-bottom: var(--space-sm);
+    font-size: 0.8rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #ffd76e;
+  }
+
+  .overlay-content .lead {
+    margin-bottom: var(--space-md);
+    font-size: 1.15rem;
+    color: #ffffff;
+  }
+
+  .overlay-content .how {
+    margin-bottom: var(--space-lg);
+    font-size: 0.95rem;
+    color: #d6d3dc;
+  }
+
+  .overlay-content h2 {
+    margin-bottom: var(--space-md);
+    font-size: 1.5rem;
+    color: #ffd76e;
+  }
+
+  .card-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-sm);
+  }
+
+  .card-buttons [hidden] {
+    display: none;
+  }
+
+  .panel {
+    margin-top: var(--space-sm);
+    padding: var(--space-sm);
+    background: #241a30;
+    border: 2px solid #45345a;
+    border-radius: 1rem;
+  }
+
+  .sentence {
+    min-height: 1.5em;
+    margin: 0 0 var(--space-sm);
+    font-weight: 600;
+    text-align: center;
+    color: #ffd76e;
+  }
+
+  .verbs,
+  .pockets,
+  .choices {
+    display: grid;
+    gap: 0.4rem;
+  }
+
+  .verbs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .pockets {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    min-height: 2.75rem;
+    margin-top: 0.4rem;
+  }
+
+  .verbs[hidden],
+  .pockets[hidden],
+  .choices[hidden] {
+    display: none;
+  }
+
+  .choices {
+    min-height: 5.9rem;
+  }
+
+  .panel :global(button) {
+    min-height: 2.75rem;
+    padding: 0.3rem 0.5rem;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #ece4f5;
+    background: #3a2b4c;
+    border: 2px solid transparent;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .panel .pockets :global(button) {
+    color: #ffe7b8;
+    background: #4b3428;
+  }
+
+  .panel .choices :global(button) {
+    text-align: left;
+    background: none;
+  }
+
+  .panel :global(button:hover),
+  .panel :global(button:focus-visible) {
+    border-color: #ffd76e;
+    outline: none;
+  }
+
+  .panel :global(button[aria-pressed='true']) {
+    color: #241a30;
+    background: #ffd76e;
+  }
+
+  .is-busy .panel :global(button) {
+    opacity: 0.55;
+  }
+
+  @media (max-width: 600px) {
+    .verbs {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .pockets {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .panel .pockets :global(button) {
+      font-size: 0.85rem;
+    }
+
+    .speech {
+      max-width: 88%;
+    }
+
+    .game-header h1 {
+      font-size: 1.3rem;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    .is-full .verbs,
+    .is-full .pockets {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .is-full .panel {
+      padding: 0.3rem;
+    }
+
+    .is-full .panel :global(button) {
+      min-height: 2.4rem;
+      padding: 0.15rem;
+      font-size: 0.75rem;
+    }
+
+    .is-full .sentence {
+      font-size: 0.75rem;
+    }
+  }
+</style>

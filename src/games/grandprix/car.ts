@@ -9,6 +9,9 @@
  * tyres for a share of what they have, whatever the speed, which is what lets a
  * keyboard's all-or-nothing arrow keys drive a 300 km/h corner; the front wheels
  * trail into a slide of their own accord, as they do in a real car if let.
+ *
+ * On a dry road it is planted (`FIRM`): it goes where the keys say and stops
+ * turning when they are let go. On grass it is loose, and in the rain everywhere.
  */
 import { clamp } from '../engine/math';
 import { DS, wrap, type Track } from './track';
@@ -176,6 +179,16 @@ const PEAK = 0.085;
 /** Furthest the front wheels turn. */
 const LOCK = 0.42;
 
+/**
+ * What a dry road adds, and rain and loose ground take away. A key is all or nothing, so every bend is taken at the limit: with
+ * the rear tyres hardly stronger than the front ones, and nothing to settle the car short of a slide, each press swung the nose
+ * up to twice as far round as it was to stay, and each release swung it back the other way. `rear` is what the rear axle holds
+ * beyond its share, which costs no cornering, since the front one sets that. `settle`, per second, takes out whatever turning is
+ * not the turning of the car's path. `grass` is how much of both dry grass and gravel leave: it still slides there, but not so
+ * far round, and hits half as many walls for it. The figures behind both are in `docs/plans/2026-12-28-super-paddock-dry-handling.md`.
+ */
+const FIRM = { rear: 0.13, settle: 5, grass: 0.35 };
+
 /** Force of a tyre against slip, both as shares of its peak. `soft` 0 lets go gently, 1 lets go and stays gone. */
 export function tyreCurve(s: number, soft: number): number {
   const c = 1.3 + 0.2 * soft;
@@ -232,11 +245,13 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const gr = (g2 + g3) / 2;
   /** How little there is to hold on to: a tyre on something loose gives way slowly and never quite grips. */
   const soft = clamp(0.3 * wet + (1 - Math.min(gf, gr)) * 0.9, 0, 1);
+  /** 1 on a dry road, even with soil on the tyres or two wheels in the grass, little of it with a whole axle in there, and nothing in the rain. */
+  const firm = (1 - wet) * clamp((Math.min(gf, gr) - 0.5) / 0.2, FIRM.grass, 1);
   // Braking leans the car on its nose and power on its tail, and each end holds with what is on it.
   const shift = clamp(-b.ax * 0.0038, -0.07, 0.13);
   const lat = lateralGrip(spec, v) * load;
   const holdF = lat * ((1.03 * TAIL) / BASE_LENGTH) * gf * (1 + shift);
-  const holdR = lat * ((1.12 * NOSE) / BASE_LENGTH) * gr * (1 - shift) * (1 - 0.16 * f.tail * clamp(v / 45, 0, 1));
+  const holdR = lat * (((1.12 + FIRM.rear * firm) * NOSE) / BASE_LENGTH) * gr * (1 - shift) * (1 - 0.16 * f.tail * clamp(v / 45, 0, 1));
 
   // Along the car.
   const way = clamp(b.vx / 0.6, -1, 1);
@@ -291,6 +306,7 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   turn += gone * (f.help ? 95 : (42 + 40 * hands) * catchable) * clamp(v / 12, 0, 1);
   // A slide has weight in it: it comes round and settles rather than wagging.
   turn -= (b.r - ay / Math.max(8, speed)) * clamp((Math.abs(alongR) - peakR) / 0.12, 0, 1) * (f.help ? 5 : (4.5 + 0.5 * hands) * catchable);
+  turn -= (b.r - ay / Math.max(8, speed)) * firm * FIRM.settle * clamp(v / 12, 0, 1);
 
   const ease = (at: number, to: number, k: number): number => at + (to - at) * Math.min(1, dt * k);
   const rolling = clamp(speed / 6, 0, 1);

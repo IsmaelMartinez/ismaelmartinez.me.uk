@@ -148,6 +148,7 @@ export function wireFullscreen(root: HTMLElement, canvas: HTMLCanvasElement): vo
     shrink();
   };
   const asking = () =>
+    root.querySelector('dialog[open]') !== null ||
     [...root.querySelectorAll<HTMLElement>('[role="alertdialog"]')].some(
       prompt => !prompt.closest('[hidden], [style*="display: none"], [style*="display:none"]')
     );

@@ -1,0 +1,433 @@
+/**
+ * CALCIO '90 between two phones: a whole match played on the host's phone and
+ * watched on the guest's, a shootout neither can cheat at, and the room that
+ * finds the friend, falls back to penalties and signs the result, over a relay
+ * that lives in this file.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMatch, tickMatch, type MatchEvent, type MatchState } from '../../src/games/football/match';
+import { attackGoalY } from '../../src/games/football/pitch';
+import { DUEL_WINDOW, chooseKick, createShootout } from '../../src/games/football/shootout';
+import { teamByCode, type Team } from '../../src/games/football/teams';
+import { createLiveMatch, mirrored, mirroredEvent } from '../../src/games/football/duel/stream';
+import { newNote, nextNote, readNote } from '../../src/games/football/duel/note';
+import { pickHash, resolveKick, salted, takerOf } from '../../src/games/football/duel/penalties';
+import { ownPub, sign, signedBy } from '../../src/games/football/duel/league';
+import { newSeat, openSession, type Seat, type Session } from '../../src/games/football/duel/session';
+import { fragment, readInvite } from '../../src/games/football/duel/panel';
+import { newKey } from '../../src/games/tanks/duel/room';
+import { POLICIES, type Policy } from './football-policies';
+import { seededRandom } from './seeded-random';
+
+const STILL = { x: 0, y: 0, a: false, b: false, c: false };
+const pair: [Team, Team] = [teamByCode('ESP'), teamByCode('ITA')];
+/** What a person can see of a match. */
+const picture = (m: MatchState) => ({
+  men: m.players.map(side => side.map(p => [p.x, p.y])),
+  ball: [m.ball.x, m.ball.y, m.ball.z],
+  owner: m.owner,
+  restart: m.restart && [m.restart.kind, m.restart.side],
+  goals: [attackGoalY(0, m.swapped), attackGoalY(1, m.swapped)],
+  phase: m.phase,
+  score: m.score,
+  clock: m.clock,
+  controlled: [m.controlled, m.guest?.controlled]
+});
+
+describe('the other side of a match', () => {
+  it('turns a match round and back into itself', () => {
+    const m = createMatch({ humans: 2, rng: seededRandom(7), teams: pair });
+    const [home, away] = [POLICIES.competent(), POLICIES.competent()];
+    for (let i = 0; i < 2400; i++) tickMatch(m, 1 / 60, home(m, 1 / 60), away(mirrored(m), 1 / 60));
+    const seen = mirrored(m);
+    expect(seen.players[0]).toBe(m.players[1]);
+    expect(seen.controlled).toBe(m.guest!.controlled);
+    expect(attackGoalY(0, seen.swapped)).toBe(attackGoalY(1, m.swapped));
+    expect(mirrored(seen)).toEqual(m);
+  });
+
+  it('turns every event with it', () => {
+    expect(mirroredEvent({ type: 'end', winner: 0, pendingShootout: false })).toEqual({ type: 'end', winner: 1, pendingShootout: false });
+    expect(mirroredEvent({ type: 'end', winner: null, pendingShootout: true })).toEqual({ type: 'end', winner: null, pendingShootout: true });
+    expect(mirroredEvent({ type: 'kickoff', side: 0 })).toEqual({ type: 'kickoff', side: 1 });
+    expect(mirroredEvent({ type: 'halfTime' })).toEqual({ type: 'halfTime' });
+  });
+});
+
+describe('a match on two phones', () => {
+  /** Two phones with `lose` of all that is said between them lost, played by two people. */
+  function playTwo(lose: number, seed: number) {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
+    const drop = seededRandom(99 + seed);
+    const wire: { to: 'host' | 'guest'; text: string; at: number }[] = [];
+    let now = 0;
+    const lay = (to: 'host' | 'guest') => (text: string) => {
+      if (drop() >= lose) wire.push({ to, text, at: now + 2 });
+    };
+    const host = createLiveMatch(true, pair, lay('guest'), 12);
+    const guest = createLiveMatch(false, [pair[1], pair[0]], lay('host'), 12);
+    // The scripted players push past the rim of the stick on a diagonal, which no real one can.
+    const person = (): Policy => {
+      const plays = POLICIES.competent();
+      return (m, dt) => {
+        const { x, y, ...buttons } = plays(m, dt);
+        const reach = Math.max(1, Math.hypot(x, y));
+        return { x: x / reach, y: y / reach, ...buttons };
+      };
+    };
+    const [home, away] = [person(), person()];
+    const heard: MatchEvent[][] = [[], []];
+    let apart = 0;
+    /** Ticks of open play; everybody is put back in his place for the first of them, which takes a moment to be heard. */
+    let open = 0;
+    for (; now < 9000 && !(host.over() && guest.over()); now++) {
+      heard[0].push(...host.step(1 / 60, home(host.state, 1 / 60)));
+      heard[1].push(...guest.step(1 / 60, away(guest.state, 1 / 60)));
+      for (const said of wire.filter(w => w.at <= now)) (said.to === 'host' ? host : guest).hear(said.text);
+      wire.splice(0, wire.length, ...wire.filter(w => w.at > now));
+      open = host.state.phase === 'play' ? open + 1 : 0;
+      if (open < 15) continue;
+      const [a, b] = [host.state.players[1], guest.state.players[0]];
+      apart = Math.max(apart, ...a.map((p, i) => Math.hypot(p.x - b[i].x, p.y - b[i].y)));
+    }
+    heard[1].push(...guest.step(1 / 60, STILL));
+    vi.restoreAllMocks();
+    return { host, guest, heard, now, apart };
+  }
+
+  it.each([1, 4, 9, 14])('is the same match on both, from kick-off to the whistle, with a fifth of it lost (%i)', seed => {
+    const { host, guest, heard, now, apart } = playTwo(0.2, seed);
+    expect(now).toBeLessThan(9000);
+    expect(guest.state.score).toEqual([host.state.score[1], host.state.score[0]]);
+    expect(guest.state.clock).toBe(host.state.clock);
+    // Its own man never stands far from where the host has him.
+    expect(apart).toBeLessThan(30);
+    const goals = (events: MatchEvent[], side: number) => events.filter(e => e.type === 'goal' && e.side === side).length;
+    expect(goals(heard[1], 0)).toBe(goals(heard[0], 1));
+    expect(heard[1].filter(e => e.type === 'kickoff').length).toBe(heard[0].filter(e => e.type === 'kickoff').length);
+    expect(heard[1].filter(e => e.type === 'end')).toHaveLength(1);
+  });
+
+  it('waits for a phone that goes quiet, and counts how long it has', () => {
+    const host = createLiveMatch(true, pair, () => {});
+    host.hear(JSON.stringify({ n: 1, i: STILL }));
+    for (let i = 0; i < 300; i++) host.step(1 / 60, STILL);
+    const { clock, phase } = host.state;
+    for (let i = 0; i < 300; i++) host.step(1 / 60, STILL);
+    expect([host.state.clock, host.state.phase]).toEqual([clock, phase]);
+    expect(host.silence()).toBeCloseTo(10);
+  });
+
+  it('believes nothing that is not a frame', () => {
+    let last = '';
+    const host = createLiveMatch(true, pair, text => (last = text));
+    const guest = createLiveMatch(false, [pair[1], pair[0]], () => {});
+    host.hear(JSON.stringify({ n: 1, i: STILL }));
+    for (let i = 0; i < 4; i++) host.step(1 / 60, STILL);
+    const good = JSON.parse(last);
+    const before = picture(guest.state);
+    for (const bad of ['', '[]', 'null', '{"n":9}', JSON.stringify({ ...good, m: { ...good.m, ball: { x: null } } }),
+      JSON.stringify({ ...good, m: { ...good.m, players: [[], []] } }), JSON.stringify({ ...good, i: { ...STILL, x: 50 } })]) {
+      guest.hear(bad);
+    }
+    expect(picture(guest.state)).toEqual(before);
+    expect(guest.silence()).toBe(0);
+    guest.step(1 / 60, STILL);
+    expect(guest.silence()).toBeGreaterThan(0);
+    guest.hear(last);
+    expect(guest.silence()).toBe(0);
+  });
+});
+
+describe('penalties on two phones', () => {
+  it('rolls the same dice on both, and other dice for other salts', async () => {
+    const [taker, keeper] = [salted({ zone: 1, power: 0.8 }), salted({ zone: 1, power: 0 })];
+    expect(await resolveKick(taker, keeper)).toBe(await resolveKick({ ...taker }, { ...keeper }));
+    const seen = new Set<string>();
+    for (let i = 0; i < 80; i++) seen.add(await resolveKick(salted({ zone: 1, power: 0.8 }), keeper));
+    expect(seen.size).toBeGreaterThan(1);
+  });
+
+  it('says nothing of a choice in its hash', async () => {
+    const choice = { zone: 2, power: 0.5 };
+    expect(await pickHash(salted(choice))).not.toBe(await pickHash(salted(choice)));
+  });
+
+  it('takes turns, and takes turns at going first', () => {
+    expect([0, 1, 2].map(kick => takerOf(kick, 0))).toEqual(['host', 'guest', 'host']);
+    expect(takerOf(0, 1)).toBe('guest');
+  });
+
+  it('chooses for whoever cannot make up his mind', () => {
+    const s = createShootout();
+    s.timer = DUEL_WINDOW;
+    let ticks = 0;
+    let choice = null;
+    while (!choice && ticks < 2000) {
+      choice = chooseKick(s, 1 / 60, STILL);
+      ticks++;
+    }
+    expect(choice?.zone).toBe(2);
+    expect(ticks / 60).toBeCloseTo(DUEL_WINDOW, 0);
+    expect(s.phase).toBe('strike');
+  });
+});
+
+describe('what comes in off the network', () => {
+  const note = newNote('ESP', 'ISM', 'a'.repeat(64));
+
+  it('reads its own notes', () => {
+    expect(readNote(JSON.parse(JSON.stringify(note)))).toEqual(note);
+    expect(nextNote({ ...note, sig: 'x', commits: ['y'] }, 3)).toMatchObject({ game: 3, ready: 3, sig: '', commits: [], team: 'ESP' });
+  });
+
+  it.each([
+    ['nothing', null], ['no such side', { ...note, team: 'ZZZ' }], ['markup for a name', { ...note, name: '<b>' }],
+    ['a short key', { ...note, pub: 'ab' }], ['an unknown game', { ...note, kind: 'chess' }], ['a choice never sworn to', { ...note, reveals: [salted({ zone: 1, power: 1 })] }],
+    ['a corner that is not there', { ...note, commits: ['a'.repeat(64)], reveals: [{ ...salted({ zone: 1, power: 1 }), zone: 9 }] }],
+    ['more kicks than there are', { ...note, commits: Array(200).fill('a'.repeat(64)) }], ['a book', { ...note, sdp: 'x'.repeat(20_000) }]
+  ])('turns away %s', (_, bad) => expect(readNote(bad)).toBeNull());
+
+  it('reads an invitation and nothing else', () => {
+    const key = newKey();
+    expect(readInvite(fragment(key, 'pens'))).toEqual({ key, kind: 'pens' });
+    for (const bad of ['', '#duel=' + key + '.hills', '#calcio=' + key, '#calcio=xyz.match']) expect(readInvite(bad)).toBeNull();
+  });
+});
+
+/* -- the room -- */
+
+/** The relay: keeps the newest event of each key and tells whoever asked for it. */
+const relay = { kept: new Map<string, { pubkey: string; created_at: number }>(), open: new Set<FakeSocket>() };
+class FakeSocket {
+  static OPEN = 1;
+  readyState = 0;
+  wants = '';
+  onopen?: () => void;
+  onmessage?: (e: { data: string }) => void;
+  onclose?: () => void;
+  constructor() {
+    relay.open.add(this);
+    setTimeout(() => {
+      this.readyState = 1;
+      this.onopen?.();
+    }, 1);
+  }
+  tell = (event: unknown) => setTimeout(() => this.onmessage?.({ data: JSON.stringify(['EVENT', 'duel', event]) }), 1);
+  send(text: string) {
+    const [what, second, filter] = JSON.parse(text);
+    if (what === 'REQ') {
+      this.wants = filter.authors[0];
+      if (relay.kept.has(this.wants)) this.tell(relay.kept.get(this.wants));
+    } else {
+      relay.kept.set(second.pubkey, second);
+      for (const other of relay.open) if (other.wants === second.pubkey) other.tell(second);
+    }
+  }
+  close() {
+    relay.open.delete(this);
+    this.readyState = 3;
+  }
+}
+
+/** Two halves of a direct connection that opens as soon as each has heard the other. */
+const lines: FakePeer[] = [];
+class FakePeer {
+  iceGatheringState = 'complete';
+  connectionState = 'new';
+  localDescription: { sdp: string } | null = null;
+  other: FakePeer | null = null;
+  channel = {
+    readyState: 'connecting', bufferedAmount: 0,
+    onopen: () => {}, onclose: () => {}, onmessage: (_: { data: string }) => {},
+    send: (text: string) => void setTimeout(() => this.other?.channel.onmessage({ data: text }), 1)
+  };
+  constructor() {
+    lines.push(this);
+  }
+  createDataChannel = () => this.channel;
+  createOffer = async () => ({ sdp: `line-${lines.indexOf(this)}` });
+  createAnswer = this.createOffer;
+  setLocalDescription = async (d: { sdp: string }) => void (this.localDescription = d);
+  setRemoteDescription = async ({ type, sdp }: { type: string; sdp: string }) => {
+    this.other = lines[Number(sdp.split('-')[1])];
+    if (type !== 'answer') return;
+    for (const end of [this, this.other]) {
+      end.channel.readyState = 'open';
+      end.channel.onopen();
+    }
+  };
+  close() {
+    if (this.channel.readyState === 'closed') return;
+    this.channel.readyState = 'closed';
+    if (this.other) {
+      this.other.connectionState = 'failed';
+      this.other.channel.readyState = 'closed';
+      this.other.channel.onclose();
+    }
+  }
+}
+
+const store = () => {
+  const kept = new Map<string, string>();
+  return { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+};
+
+describe('a room for two', () => {
+  const sessions: Session[] = [];
+  beforeEach(() => {
+    relay.kept.clear();
+    relay.open.clear();
+    lines.length = 0;
+    const deaf = { addEventListener() {}, removeEventListener() {}, hidden: false };
+    vi.stubGlobal('document', deaf);
+    vi.stubGlobal('window', deaf);
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('sessionStorage', store());
+    vi.stubGlobal('localStorage', store());
+  });
+  afterEach(() => {
+    for (const s of sessions.splice(0)) s.close();
+    vi.unstubAllGlobals();
+  });
+
+  const enter = async (seat: Seat) => {
+    const s = await openSession(seat, () => {}, ['wss://here']);
+    sessions.push(s);
+    return s;
+  };
+  const until = (what: () => unknown, message: string) => vi.waitFor(() => expect(what(), message).toBeTruthy(), { timeout: 8000, interval: 5 });
+  async function room(want: 'match' | 'pens') {
+    const seats = [newSeat('host', want, 'ESP', 'ISM'), newSeat('guest', want, 'ITA', 'ANA')];
+    seats[1].key = seats[0].key;
+    const host = await enter(seats[0]);
+    const guest = await enter(seats[1]);
+    await until(() => host.stage === 'playing' && guest.stage === 'playing', 'both are playing');
+    return { host, guest, seats };
+  }
+  /** Both keep choosing until one has won. */
+  async function shootItOut(...both: Session[]) {
+    let tick = 0;
+    await until(() => {
+      tick++;
+      // Two hundred ticks of thinking a turn pass in no time here.
+      for (let i = 0; i < 40; i++) both.forEach((s, at) => s.step(1 / 60, { ...STILL, x: ((tick * (at + 3)) % 5) / 2 - 1, a: i % 20 < 12 }));
+      return both.every(s => s.stage === 'over');
+    }, 'the shootout is over');
+  }
+
+  it('plays penalties to the end, says the same on both phones, signs it, and plays again', async () => {
+    const { host, guest, seats } = await room('pens');
+    expect([host.kind, guest.kind]).toEqual(['pens', 'pens']);
+    expect(host.names).toEqual(['ISM', 'ANA']);
+    expect(guest.teams?.map(t => t.code)).toEqual(['ITA', 'ESP']);
+    expect(host.shootout!.turn).not.toBe(guest.shootout!.turn);
+    await shootItOut(host, guest);
+    expect(guest.score).toEqual([host.score![1], host.score![0]]);
+    expect(host.score![0]).not.toBe(host.score![1]);
+    await until(() => host.league.verdict && guest.league.verdict, 'both have both signatures');
+    expect(host.league.verdict, 'not the real site').toBe('practice');
+    expect(seats[0].theirs!.sig).toBe(seats[1].mine.sig);
+
+    host.rematch();
+    await until(() => guest.again.theirs, 'the other phone is asked');
+    expect(guest.stage).toBe('over');
+    guest.rematch();
+    await until(() => host.stage === 'playing' && guest.stage === 'playing', 'another is on');
+    expect(host.shootout!.score).toEqual([0, 0]);
+    expect(host.shootout!.turn, 'the other one goes first').toBe(1);
+  });
+
+  it('falls back to penalties when the phones cannot reach each other', async () => {
+    const { host, guest } = await room('match');
+    expect([host.kind, guest.kind]).toEqual(['pens', 'pens']);
+  });
+
+  it('plays a match when they can, and gives it up when the line is lost', async () => {
+    vi.stubGlobal('RTCPeerConnection', FakePeer);
+    const { host, guest } = await room('match');
+    expect([host.kind, guest.kind]).toEqual(['match', 'match']);
+    await until(() => {
+      host.step(1 / 60, STILL);
+      guest.step(1 / 60, STILL);
+      return guest.live!.state.clock > 1;
+    }, 'the guest sees the clock run');
+    lines[0].close();
+    await until(() => {
+      guest.step(1 / 60, STILL);
+      host.step(1 / 60, STILL);
+      return guest.stage === 'over' && host.stage === 'over';
+    }, 'both have noticed');
+    expect([host.end, host.score, guest.score]).toEqual(['lost', null, null]);
+    host.rematch();
+    guest.rematch();
+    await until(() => host.stage === 'playing' && guest.stage === 'playing', 'they carry on');
+    expect([host.kind, guest.kind]).toEqual(['pens', 'pens']);
+  });
+
+  it('finds its place again after a reload in the middle of a shootout', async () => {
+    const { host, guest, seats } = await room('pens');
+    let turns = 0;
+    await until(() => {
+      turns++;
+      for (let i = 0; i < 40; i++) [host, guest].forEach(s => s.step(1 / 60, { ...STILL, x: (turns % 5) / 2 - 1, a: i % 20 < 12 }));
+      return host.shootout!.kicks.length >= 3 && guest.shootout!.kicks.length >= 3;
+    }, 'three kicks have been taken');
+    const before = guest.shootout!.kicks.slice(0, 3);
+    guest.close();
+    const again = await enter(JSON.parse(JSON.stringify(seats[1])) as Seat);
+    await shootItOut(host, again);
+    expect(again.shootout!.kicks.slice(0, 3)).toEqual(before);
+    expect(again.score).toEqual([host.score![1], host.score![0]]);
+  });
+
+  it('does not take up a match again that was lost with the page', async () => {
+    const seat = newSeat('guest', 'match', 'ITA', 'ANA');
+    seat.theirs = { ...newNote('ESP', 'ISM', ownPub()), kind: 'match' };
+    const s = await enter(seat);
+    expect([s.stage, s.end]).toEqual(['over', 'lost']);
+  });
+
+  it('asks again for a choice the page was closed on before it was sworn to', async () => {
+    const { host, guest, seats } = await room('pens');
+    guest.close();
+    const seat = JSON.parse(JSON.stringify(seats[1])) as Seat;
+    seat.picks.push(salted({ zone: 1, power: 0.5 }));
+    await shootItOut(host, await enter(seat));
+  });
+
+  it('stops at a kick that was changed after it was sworn to', async () => {
+    const { host, guest, seats } = await room('pens');
+    // The guest shows a corner other than the one it sent the hash of.
+    await until(() => {
+      host.step(1 / 60, { ...STILL, a: Math.random() < 0.5 });
+      if (seats[1].mine.commits.length < 1) guest.step(1 / 60, { ...STILL, a: Math.random() < 0.5 });
+      if (seats[1].picks[0]) seats[1].picks[0] = { ...seats[1].picks[0], zone: 4, power: 0.123 };
+      return host.stage === 'gone';
+    }, 'the host has stopped');
+    expect(host.end).toBe('cheat');
+  });
+
+  it.each(['pens', 'match'] as const)('says so when the friend leaves (%s)', async kind => {
+    vi.stubGlobal('RTCPeerConnection', FakePeer);
+    const { host, guest } = await room(kind);
+    expect(host.kind).toBe(kind);
+    guest.leave();
+    // The line is seen to have gone before the word arrives.
+    host.step(1 / 60, STILL);
+    await until(() => host.stage === 'gone', 'the host has heard');
+    expect(host.end).toBe('left');
+  });
+});
+
+describe('a signed result', () => {
+  it('holds for its own player and its own score only', async () => {
+    const me = { pub: ownPub(), name: 'ISM' };
+    const result = { id: `${'a'.repeat(32)}.0`, kind: 'pens' as const, at: 1, host: me, guest: { pub: 'b'.repeat(64), name: 'ANA' }, score: [3, 2] as [number, number] };
+    const sig = await sign(result);
+    expect(await signedBy(result, sig, me.pub)).toBe(true);
+    expect(await signedBy({ ...result, score: [5, 2] }, sig, me.pub)).toBe(false);
+    expect(await signedBy(result, sig, result.guest.pub)).toBe(false);
+    expect(await signedBy(result, 'zz', me.pub)).toBe(false);
+  });
+});

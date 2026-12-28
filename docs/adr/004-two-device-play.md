@@ -27,6 +27,6 @@ Matches go through public Nostr relays, and the direct way is dropped.
 ## Consequences
 
 - There is nothing to run or pay for, and nothing of ours to be down. The relays belong to volunteers and promise nothing: when none answers, the game says so and keeps trying.
-- Half a second of delay suits a game played in turns. A game where both players move at once, such as CALCIO '90, needs another way.
+- Half a second of delay suits a game played in turns. A game where both players move at once, such as CALCIO '90, needs another way: see [ADR 005](005-calcio-two-phones-and-league.md).
 - A friend who closes the page for good is not noticed, since a locked phone looks the same. The other player can leave.
 - Two devices on different builds of the site would play by different rules. The check on every shot catches it and ends the match.

@@ -27,7 +27,7 @@ import {
 } from '../engine';
 import { BASE_TEMPO, FINAL_TEMPO, FOOTBALL_MUSIC, MATCH_THEMES, SEMI_TEMPO, type Scene } from './music';
 import { CROWD_COLOURS, PALETTE, createRenderer, integerScale, FB_H, FB_W, type Renderer } from './render';
-import { createMatch, tickMatch, type MatchEvent, type MatchInput, type MatchState } from './match';
+import { NEUTRAL_INPUT, createMatch, tickMatch, type MatchEvent, type MatchInput, type MatchState } from './match';
 import { VERBS, promptFor } from './prompts';
 import { createMatchSound, playTension } from './sound';
 import { attackGoalY, CENTRE_X, VIEW_H, VIEW_W } from './pitch';
@@ -54,9 +54,13 @@ import {
 import {
   createShootout,
   tickShootout,
+  type ShootoutEvent,
   type ShootoutInput,
   type ShootoutState
 } from './shootout';
+
+import { createDuelPanel, type DuelWords } from './duel/panel';
+import type { Session } from './duel/session';
 
 type Screen =
   | 'title'
@@ -365,6 +369,11 @@ export function initFootballGame(): void {
    */
   let demo: MatchState | null = null;
   let driveDemo: DemoDriver = createDemoDriver();
+  /**
+   * A game against a friend on another phone, while there is one. There is no
+   * run beside it, so nothing it does can be banked or reach the scoreboard.
+   */
+  let online: Session | null = null;
   /** Idle seconds on the title screen; at ATTRACT_DELAY the demo starts. */
   let idle = 0;
   /** True once the Konami code has revealed the thirteenth side. */
@@ -496,6 +505,8 @@ export function initFootballGame(): void {
   /** Whether the last thing played with was a keyboard, which has no words on its keys. */
   let typed = false;
   const onKeyDown = (e: KeyboardEvent) => {
+    // An open dialog has the keyboard to itself, Escape included.
+    if (panel?.open) return;
     if (pageOwnsKey(e.target, e.key)) return;
     typed = true;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -671,6 +682,8 @@ export function initFootballGame(): void {
   });
 
   function togglePause(): void {
+    // Nobody can stop a game for two; what there is instead is a way out.
+    if (online) return panel?.askLeave();
     if (screen !== 'match' && screen !== 'shootout') return;
     paused = !paused;
     // The score keeps its place behind a low-pass, so unpausing neither
@@ -816,6 +829,70 @@ export function initFootballGame(): void {
     musicOn = false;
     board.show(runScore(run));
   }
+
+  /* ---------------------------------------------------------------- */
+  /* a friend on another phone                                         */
+
+  /** The session has a game to play, the first of the room or another. */
+  function beginOnline(session: Session): void {
+    const { teams, live } = session;
+    if (!teams) return;
+    if (demo) exitAttract();
+    online = session;
+    run = null;
+    confirming = false;
+    board.hide();
+    // Penalties are drawn in the kits of a match that is never kicked off.
+    match = live?.state ?? createMatch({ teams, knockout: true });
+    shootout = session.shootout;
+    fx.clear();
+    renderer.resetCamera(match);
+    screen = shootout ? 'shootout' : 'match';
+    paused = false;
+    musicUnlocked = true;
+    audio.setPaused(false);
+    audio.setLayer('drums', shootout !== null);
+    hushCrowd();
+    sound.crowd.start();
+    playScene(shootout ? 'shootout' : MATCH_THEMES[0]);
+  }
+
+  /** The room is closed. */
+  function endOnline(): void {
+    if (!online) return;
+    hushOnline();
+    online = null;
+    match = null;
+    shootout = null;
+    screen = 'title';
+    idle = 0;
+  }
+
+  /** Full time: the theme goes back to the menu's, and the stand home. */
+  function hushOnline(): void {
+    audio.setLayer('drums', false);
+    hushCrowd();
+    sound.crowd.stop(CROWD_FULL_TIME_FADE);
+    playScene('menu');
+  }
+
+  function stepOnline(session: Session, dt: number, input: MatchInput): void {
+    const wasPlaying = session.stage === 'playing';
+    const { match: events, kicks } = session.step(dt, input);
+    if (session.live) {
+      match = session.live.state;
+      handleMatchEvents(events, match);
+    }
+    handleKicks(kicks);
+    if (session.stage === 'playing') tickCrowd(dt);
+    else if (wasPlaying) hushOnline();
+  }
+
+  const panel = createDuelPanel(JSON.parse(root.dataset.tDuel || '{}') as DuelWords, {
+    busy: () => run !== null,
+    begin: beginOnline,
+    closed: endOnline
+  });
 
   /* ---------------------------------------------------------------- */
   /* attract mode                                                      */
@@ -1074,6 +1151,29 @@ export function initFootballGame(): void {
     }
   }
 
+  /** A shootout's events, as sound; who won it, once somebody has. */
+  function handleKicks(events: ShootoutEvent[]): 0 | 1 | null {
+    let winner: 0 | 1 | null = null;
+    for (const event of events) {
+      if (event.type === 'kick') {
+        const { side, result } = event.kick;
+        sound.play('shot');
+        if (result === 'saved') sound.play('save');
+        // The stand is the player's: his goals are cheered and the other side's groaned at.
+        if (result !== 'scored') sound.crowd.ooh();
+        else if (side === 0) sound.crowd.roar();
+        else sound.crowd.groan();
+        swellCrowd(result === 'scored' ? CROWD_GOAL_HOLD : CROWD_CHANCE_HOLD);
+      } else {
+        // The tie is settled: the same whistle that ends a match.
+        audio.setLayer('drums', false);
+        if (!audio.playStinger('full-time')) sound.play('whistle-full');
+        winner = event.winner;
+      }
+    }
+    return winner;
+  }
+
   /* ---------------------------------------------------------------- */
   /* update                                                            */
 
@@ -1091,11 +1191,21 @@ export function initFootballGame(): void {
     prevConfirm.down = confirmDown;
     tapped.confirm = false;
 
+    if (panel?.open && !online) {
+      // The cabinet waits behind the dialog, and does not start a demo there.
+      idle = 0;
+      return;
+    }
     if (paused) return;
     // After the pause, so a held picture is held: every screen's idling runs on this.
     clock += dt;
     unseen += dt;
     fx.update(dt);
+
+    if (online) {
+      stepOnline(online, dt, panel?.open ? NEUTRAL_INPUT : input);
+      return;
+    }
 
     if (screen === 'select') {
       unlockFlash = Math.max(0, unlockFlash - dt);
@@ -1141,23 +1251,8 @@ export function initFootballGame(): void {
 
     if (screen === 'shootout' && shootout) {
       const kick: ShootoutInput = { x: input.x, y: input.y, a: input.a };
-      for (const event of tickShootout(shootout, dt, kick)) {
-        if (event.type === 'kick') {
-          const { side, result } = event.kick;
-          sound.play('shot');
-          if (result === 'saved') sound.play('save');
-          // The stand is the player's: his goals are cheered and the CPU's groaned at.
-          if (result !== 'scored') sound.crowd.ooh();
-          else if (side === 0) sound.crowd.roar();
-          else sound.crowd.groan();
-          swellCrowd(result === 'scored' ? CROWD_GOAL_HOLD : CROWD_CHANCE_HOLD);
-        } else {
-          // The tie is settled: the same whistle that ends a match.
-          audio.setLayer('drums', false);
-          if (!audio.playStinger('full-time')) sound.play('whistle-full');
-          settleMatch(event.winner === 0);
-        }
-      }
+      const winner = handleKicks(tickShootout(shootout, dt, kick));
+      if (winner !== null) settleMatch(winner === 0);
       if (screen === 'shootout') tickCrowd(dt);
       return;
     }
@@ -1241,12 +1336,12 @@ export function initFootballGame(): void {
           const words = promptFor(match).map(verb => strings.verbs[VERBS.indexOf(verb)] ?? verb);
           labelPads(words);
           // Taught through the first match, and always there over a set piece.
-          const learning = run !== null && run.matchesPlayed === 0;
+          const learning = online !== null || (run !== null && run.matchesPlayed === 0);
           const mine = match.restart?.side === 0 && match.phase === 'play';
           renderer.drawMatch(match, {
             // A paused match holds its picture: no time passes in it.
             dt,
-            runScore: total,
+            runScore: online ? null : total,
             best,
             aimX: stick.x,
             prompts: typed && (learning || mine) ? (['Z', 'X', 'C'] as const).map((key, i) => [key, words[i]] as const) : undefined
@@ -1282,6 +1377,7 @@ export function initFootballGame(): void {
         break;
       default:
     }
+    panel?.tick();
     if (paused) renderer.drawPause();
     // The backing store is exactly FB x scale, so this blit is one whole-pixel
     // copy with nothing left over to letterbox.

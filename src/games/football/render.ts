@@ -281,7 +281,8 @@ export const DEFAULT_TEXT: RenderText = {
 interface MatchView {
   /** Real seconds since the last frame; drives the camera and the run cycle. */
   dt: number;
-  runScore: number;
+  /** Null in a game that has no run behind it, which shows neither number. */
+  runScore: number | null;
   best: number;
   /** Overrides the banner word derived from the match phase. */
   banner?: string | null;
@@ -1186,6 +1187,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       drawAttractPrompt(cx);
       return;
     }
+    if (view.runScore === null) return;
     drawText(ctx, text.score, HUD_X + 9, 182, { color: PALETTE.hudLabel });
     drawTextRight(ctx, String(view.runScore), FB_W - 7, 191, { color: PALETTE.white });
     drawText(ctx, text.best, HUD_X + 9, 202, { color: PALETTE.hudLabel });

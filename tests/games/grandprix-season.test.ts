@@ -166,13 +166,13 @@ describe('the lap against the clock', () => {
 });
 
 describe('the rival on the screen', () => {
-  it('is in the chip and the tower wherever they are running', () => {
+  it('is in the table wherever they are running, the short one as well', () => {
     const c = newCareer();
     const s = createSession(monza, { mode: 'race', laps: 3, entries: entriesOf(c), difficulty: 'rookie', seed: 1 });
     const hud = createHud(STRINGS.en);
     const order = [s.player, ...s.cars.map((_, k) => k).filter(k => k !== s.player)];
     const rival = s.cars[order[15]].entry.driver;
-    hud.bind(s, rival.id, null, { duel: -1 });
+    hud.bind(s, rival.id);
     order.forEach((k, n) => {
       s.cars[k].position = n + 1;
       s.cars[k].dist = 2000 - n * 60;
@@ -180,10 +180,9 @@ describe('the rival on the screen', () => {
     });
     s.phase = 'live';
     hud.update(s, 1);
-    const chip = hud.el.querySelector('.gp-foe')!;
-    expect(chip.textContent).toContain(rival.short);
-    expect(chip.textContent).toContain(`+${timeGap(s, s.player, order[15]).toFixed(1)}`);
-    expect(chip.querySelectorAll('.theirs')).toHaveLength(1);
+    const last = [...hud.el.querySelectorAll('.gp-strip p')].at(-1)!;
+    expect(last.textContent).toContain(rival.short);
+    expect(last.textContent).toContain(`+${timeGap(s, s.player, order[15]).toFixed(1)}`);
     expect([...hud.el.querySelectorAll('.gp-tower p')].at(-1)!.textContent).toContain(rival.short);
   });
 });

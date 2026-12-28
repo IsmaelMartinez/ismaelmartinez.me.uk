@@ -87,6 +87,17 @@ describe('what the garages cost', () => {
     });
     for (let k = 1; k < each.length; k++) expect([...each[k]].filter(c => each[k - 1].has(c)).length / each[k].size, TEAM_IDS[k]).toBeLessThan(0.7);
   });
+  it('has somebody at work in both of a team’s bays', () => {
+    const { t, mates, heading } = built('montmelo', false);
+    TEAM_IDS.forEach((id, k) => {
+      const u = boxAt(k + 1);
+      const kit = kitAt(t, new Soup(), pitSide(t), u, heading(Math.floor(u / DS)));
+      const [zero, ahead, off] = [kit.spot(0, 0), kit.spot(1, 0), kit.spot(0, 1)];
+      const there = mates.filter(m => m.team === id).map(({ pose: p }) => [(p.x - zero[0]) * (ahead[0] - zero[0]) + (p.z - zero[2]) * (ahead[2] - zero[2]), (p.x - zero[0]) * (off[0] - zero[0]) + (p.z - zero[2]) * (off[2] - zero[2])]).filter(([, o]) => o > PAVED + 0.5);
+      expect(there.filter(([x]) => Math.abs(x) < BAY / 2).length, id).toBeGreaterThan(0);
+      if (id !== 'faenza') expect(there.filter(([x]) => Math.abs(x - BAY) < BAY / 2).length, id).toBe(1);
+    });
+  });
   it('is brighter under a dark sky than against the sun', () => {
     expect(glowOf({ sky: 'gold', wet: false })).toBeLessThan(0.75);
     expect(glowOf({ sky: 'gold', wet: true })).toBe(1);
@@ -111,9 +122,12 @@ describe('what stands and hangs beside the lane', () => {
       const u = boxAt(k);
       const middle = new THREE.Vector3(...kitAt(t, out, pitSide(t), u, heading(Math.floor(u / DS))).spot(-1.55, 0.57, 0.53));
       const board = all.filter(q => q.at.every(p => p.distanceTo(middle) < 0.66));
-      expect(board, `${k}`).toHaveLength(4);
+      // The player's own says something, in strokes no thinner than the rest.
+      const own = TEAM_IDS[k - 1] === 'faenza';
+      if (own) expect(board.length).toBeGreaterThan(12);
+      else expect(board, `${k}`).toHaveLength(4);
       for (const q of board) {
-        expect(q.light).toBeLessThan(0.4);
+        expect(q.light).toBeLessThan(own ? 0.5 : 0.4);
         expect(q.light).toBeGreaterThan(0.12);
         expect(q.rough).toBeGreaterThan(0.75);
         expect(q.metal).toBe(0);

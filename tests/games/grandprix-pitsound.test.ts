@@ -4,7 +4,7 @@ import * as damage from '../../src/games/grandprix/damage';
 import { jobs, newCondition, stopTime, WHEELS, type Condition, type Part } from '../../src/games/grandprix/damage';
 import { PIT_LIMIT } from '../../src/games/grandprix/pits';
 import { bake, bakeAll, createFollower, createPitSound, cues, spell, due, goneOf, levelOf, limited, NOISES, played, RECORDINGS, roomAt, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
-import { createRaceSound, goOf } from '../../src/games/grandprix/sound';
+import { besideGo, createRaceSound, goOf } from '../../src/games/grandprix/sound';
 import type { GameAudio } from '../../src/games/engine/audio';
 import type { PitStop, Session } from '../../src/games/grandprix/race';
 
@@ -146,10 +146,11 @@ describe('what is heard of a stop', () => {
     expect(new Set(plain.filter(c => c.noise === 'tighten').map(c => c.rate)).size).toBe(4);
     const nose = cues(stopOf(WORK.nose));
     expect(nose.filter(c => ['free', 'set', 'seat'].includes(c.noise)).map(c => c.noise)).toEqual(['free', 'set', 'seat']);
-    expect(count(nose, 'click')).toBe(16);
-    // With nothing there to take off, nothing is undone and nothing is put down.
+    // A ratchet at either pin, twice to undo it and twice to do it up.
+    expect(count(nose, 'ratchet')).toBe(8);
+    // What is left of one that was torn off is taken off as well, and what carried it seen to while there is time.
     const stub = cues(stopOf(WORK['no nose']));
-    expect(['free', 'set', 'seat', 'click', 'slap'].map(n => count(stub, n as Noise))).toEqual([0, 0, 1, 8, 4]);
+    expect(['free', 'set', 'seat', 'ratchet', 'slap'].map(n => count(stub, n as Noise))).toEqual([1, 1, 1, 8, 2]);
     // A wheel that is not there is not taken off, and its corner is mended.
     const corners = cues(stopOf(WORK.corners));
     expect([count(corners, 'loosen'), count(corners, 'thud'), count(corners, 'tighten')]).toEqual([3, 3, 4]);
@@ -189,9 +190,9 @@ describe('what is heard of a stop', () => {
     for (const [work, wing] of [[WORK.nose, 1], [WORK.tail, 0.88]] as const) {
       const list = cues(stopOf(work));
       const [free, seat, slap] = (['free', 'seat', 'slap'] as const).map(n => list.find(c => c.noise === n)!.at);
-      const clicks = list.filter(c => c.noise === 'click').map(c => c.at);
-      expect(clicks.filter(at => at > 0.2 && at < free)).toHaveLength(8);
-      expect(clicks.filter(at => at > seat && at < slap)).toHaveLength(8);
+      const clicks = list.filter(c => c.noise === 'ratchet').map(c => c.at);
+      expect(clicks.filter(at => at > 0.2 && at < free)).toHaveLength(4);
+      expect(clicks.filter(at => at > seat && at < slap)).toHaveLength(4);
       expect(list.find(c => c.noise === 'seat')!.rate).toBe(wing);
     }
   });
@@ -306,9 +307,11 @@ describe.runIf(scene && 'planOf' in damage)('what is heard and what is seen', ()
       return Math.max(...asks.filter(a => a.z < 0).flatMap(a => [a.left, a.right]).filter(h => h !== null).filter(h => Math.abs(h[0] - x) < 0.3 && Math.abs(h[2]) < 0.75 && h[1] < 1.3).map(h => h[1]));
     };
     const slaps = cues(stopOf(c)).filter(q => q.noise === 'slap');
-    expect(slaps).toHaveLength(4);
-    const first = (slaps[0].at + slaps[1].at) / 2;
-    expect(high(first)).toBeLessThan(high(first - 0.06));
+    expect(slaps).toHaveLength(_ === 'tail' ? 2 : 4);
+    const first = _ === 'tail' ? slaps[0].at : (slaps[0].at + slaps[1].at) / 2;
+    expect(high(first)).toBeLessThan(high(first - 0.06) - (_ === 'tail' ? 0.05 : 0));
+    // On a wing it is one good one, and then that hand is an arm in the air.
+    if (_ === 'tail') return;
     expect(high(first)).toBeLessThan(high(first + 0.06) - 0.03);
   });
 
@@ -388,6 +391,10 @@ describe('four guns and the go', () => {
     expect(out(0).flare).toBeGreaterThan(1.25);
     expect(out(0.2, 0.6).tear).toBeGreaterThan(0.5);
     expect(out(0.2, 0).tear).toBe(0);
+    // And everybody else gives way to it, five decibels and for less than a second.
+    expect(20 * Math.log10(besideGo({ phase: 'out', gone: 0.1 }))).toBeLessThan(-4);
+    expect(20 * Math.log10(besideGo({ phase: 'out', gone: 0.38 }))).toBeLessThan(-4);
+    for (const p of [null, { phase: 'stop', gone: 0.2 }, { phase: 'out' }, { phase: 'out', gone: 1 }]) expect(besideGo(p)).toBe(1);
     for (const p of [null, { phase: 'stop', gone: 0.2 }, { phase: 'in' }, { phase: 'out' }, { phase: 'out', gone: 2.1 }]) expect(goOf(p, 1)).toEqual({ gain: 1, body: 0, flare: 1, tear: 0 });
   });
 });

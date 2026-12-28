@@ -50,6 +50,7 @@ void main() {
 
 const frag = (env: boolean): string => /* glsl */ `
 uniform sampler2D map;
+uniform sampler2D tint;
 uniform vec3 sun;
 uniform vec3 sunColor;
 uniform vec3 horizon;
@@ -60,8 +61,11 @@ varying vec3 vDir;
 vec3 look(vec3 d) {
   float u = atan(d.z, d.x) / 6.2831853 + turn;
   float v = asin(clamp(d.y, 0.0, 1.0)) / 1.5707963;
-  vec3 c = textureGrad(map, vec2(u, 0.004 + v * 0.992), vec2(0.0), vec2(0.0)).rgb;
-  return pow(c, vec3(2.2)) * 1.8;
+  vec2 at = vec2(u, 0.004 + v * 0.992);
+  float y = textureGrad(map, at, vec2(0.0), vec2(0.0)).r;
+  vec2 rb = (textureGrad(tint, at, vec2(0.0), vec2(0.0)).rg - 0.5019608) * 2.0;
+  vec3 c = vec3(y + rb.x, y - (rb.x * 0.299 + rb.y * 0.114) / 0.587, y + rb.y);
+  return pow(clamp(c, 0.0, 1.0), vec3(2.2)) * 1.8;
 }
 void main() {
   vec3 d = normalize(vDir);
@@ -74,6 +78,44 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+/**
+ * A sky's light in full and its colour at half the size, which is all there is in the file it came from: six megabytes on the
+ * card where the picture as it is takes sixteen. What it was split from is let go of, and the two go when it is disposed of.
+ */
+function split(renderer: THREE.WebGLRenderer, map: THREE.Texture): [THREE.Texture, THREE.Texture] {
+  const had = map.userData.split as [THREE.Texture, THREE.Texture] | undefined;
+  if (had) return had;
+  const { width, height } = map.image as { width: number; height: number };
+  const paper = new THREE.PlaneGeometry(2, 2);
+  const scene = new THREE.Scene();
+  const camera = new THREE.Camera();
+  const was = [renderer.getRenderTarget(), renderer.shadowMap.enabled] as const;
+  renderer.shadowMap.enabled = false;
+  const made = ([[1, THREE.RedFormat, 'vec4(dot(c, L))'], [2, THREE.RGFormat, 'vec4((vec2(c.r, c.b) - dot(c, L)) * 0.5 + 0.5019608, 0.0, 1.0)']] as const).map(([by, format, value]) => {
+    const target = new THREE.WebGLRenderTarget(width / by, height / by, { format, depthBuffer: false, wrapS: THREE.RepeatWrapping });
+    const look = new THREE.ShaderMaterial({
+      uniforms: { map: { value: map } }, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform sampler2D map; varying vec2 vAt; const vec3 L = vec3(0.299, 0.587, 0.114); void main() { vec3 c = texture2D(map, vAt).rgb; gl_FragColor = ${value}; }`
+    });
+    const mesh = new THREE.Mesh(paper, look);
+    mesh.frustumCulled = false;
+    scene.children = [mesh];
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    look.dispose();
+    return target;
+  });
+  renderer.setRenderTarget(was[0]);
+  renderer.shadowMap.enabled = was[1];
+  paper.dispose();
+  map.dispose();
+  map.addEventListener('dispose', () => made.forEach(t => t.dispose()));
+  const both: [THREE.Texture, THREE.Texture] = [made[0].texture, made[1].texture];
+  map.userData.split = both;
+  return both;
+}
+
 export function createSky(renderer: THREE.WebGLRenderer, def: CircuitDef, map: THREE.Texture): SkyRig {
   const mood = MOODS[def.sky];
   const info = skies[def.sky];
@@ -81,8 +123,10 @@ export function createSky(renderer: THREE.WebGLRenderer, def: CircuitDef, map: T
   const sun = new THREE.Vector3(Math.cos(el) * Math.cos(def.sun), Math.sin(el), Math.cos(el) * Math.sin(def.sun));
   const sunColor = new THREE.Color(...mood.sun);
   const horizon = new THREE.Color(...(info.horizon as [number, number, number]));
+  const [bright, tint] = split(renderer, map);
   const uniforms = {
-    map: { value: map },
+    map: { value: bright },
+    tint: { value: tint },
     sun: { value: sun },
     sunColor: { value: sunColor },
     horizon: { value: horizon },

@@ -221,8 +221,10 @@ function regions(s: Site, material: THREE.Material): { at(x: number, z: number):
 const within = (foot: number[][], x: number, z: number): boolean => {
   let odd = false;
   for (let i = 0, j = foot.length - 1; i < foot.length; j = i++) {
-    const [ax, az] = foot[i];
-    const [bx, bz] = foot[j];
+    const ax = foot[i][0];
+    const az = foot[i][1];
+    const bx = foot[j][0];
+    const bz = foot[j][1];
     if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd;
   }
   return odd;
@@ -250,14 +252,19 @@ function shed(walls: Soup, trim: Soup, foot: number[][], ground: number, y: numb
     const n = [d[1] * turn, -d[0] * turn];
     wall(walls, p, q, [ground, ground], [y, y], FRONT.steel, paint, close ? 24 : 4);
     if (!close) continue;
-    const a = Math.atan2(d[1], d[0]);
     const mid = (f: number, out: number): [number, number] => [p[0] + d[0] * f + n[0] * out, p[1] + d[1] * f + n[1] * out];
-    const slab = (f: number, up: number, l: number, h: number, thick: number, c: V3, rough = 0.6, metal = 0): void => {
-      const [x, z] = mid(f, thick / 2);
-      trim.box(x, up, z, a, l, h, thick, c, rough, metal, false);
+    /** Something let into the wall or standing proud of it: only as many of its sides as anybody could see, since there are thousands. `sides` 1 is its face, 2 its top as well, 4 its ends too. */
+    const slab = (f: number, up: number, l: number, h: number, thick: number, c: V3, rough = 0.6, metal = 0, sides = 2): void => {
+      const at = (e: number, out: number, y: number): V3 => {
+        const [x, z] = mid(f + (e * l) / 2, out);
+        return [x, up + y, z];
+      };
+      trim.quad(at(-1, thick, 0), at(1, thick, 0), at(1, thick, h), at(-1, thick, h), c, rough, metal);
+      if (sides > 1) trim.quad(at(-1, thick, h), at(1, thick, h), at(1, 0, h), at(-1, 0, h), c, rough, metal);
+      if (sides > 2) for (const e of [-1, 1]) trim.quad(at(e, 0, 0), at(e, thick, 0), at(e, thick, h), at(e, 0, h), c, rough, metal);
     };
     slab(long / 2, ground, long + 0.1, 2.1, 0.12, [0.42, 0.41, 0.39], 0.9);
-    slab(long / 2, y - 0.55, long + 0.3, 0.75, 0.2, dark);
+    slab(long / 2, y - 0.55, long + 0.3, 0.75, 0.2, dark, 0.6, 0, 4);
     if (long < 7 || tall < 3) continue;
     const bays = Math.max(1, Math.floor(long / 13));
     const door = Math.min(4.2, tall - 1);
@@ -267,17 +274,17 @@ function shed(walls: Soup, trim: Soup, foot: number[][], ground: number, y: numb
       if (doors && (e + k) % 3 < 2) {
         slab(f, floor, 4.7, door + 0.3, 0.16, [0.5, 0.5, 0.49]);
         slab(f, floor, 4.2, door, 0.2, [dark[0] * 0.6 + 0.12, dark[1] * 0.6 + 0.12, dark[2] * 0.6 + 0.12], 0.5, 0.2);
-        for (let r = 0.5; r < door; r += 0.5) slab(f, floor + r, 4.2, 0.05, 0.23, [0.1, 0.1, 0.11]);
+        for (let r = 0.5; r < door; r += 0.5) slab(f, floor + r, 4.2, 0.05, 0.215, [0.1, 0.1, 0.11], 0.6, 0, 1);
         if (long / bays > 10) {
           slab(f + 4, floor, 1.15, 2.2, 0.18, dark, 0.5);
-          slab(f + 4, floor + 2.7, 0.5, 0.25, 0.4, [0.7, 0.7, 0.68], 0.5);
+          slab(f + 4, floor + 2.7, 0.5, 0.25, 0.4, [0.7, 0.7, 0.68], 0.5, 0, 4);
         }
       } else if (tall > 4.2) {
         const w = (long / bays) * 0.72;
         const up = floor + Math.min(tall * 0.58, tall - 2);
         slab(f, up - 0.1, w + 0.2, 1.4, 0.13, [0.6, 0.6, 0.59]);
         slab(f, up, w, 1.2, 0.16, DARK_GLASS, 0.12, 0.3);
-        for (let r = 1.5; r < w - 0.5; r += 1.5) slab(f - w / 2 + r, up, 0.07, 1.2, 0.19, [0.6, 0.6, 0.59]);
+        for (let r = 1.5; r < w - 0.5; r += 1.5) slab(f - w / 2 + r, up, 0.07, 1.2, 0.17, [0.6, 0.6, 0.59], 0.6, 0, 1);
       }
     }
     // Downpipes at the corners.
@@ -629,14 +636,16 @@ export function terraces(s: Site): number {
 
 /** A square bar between two points. */
 function bar(soup: Soup, a: V3, b: V3, r: number, c: V3, metal = 0.3): void {
-  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
-  const u = new THREE.Vector3(d.z, 0, -d.x);
-  if (u.lengthSq() < 1e-4) u.set(1, 0, 0);
-  u.normalize();
-  const v = new THREE.Vector3().crossVectors(d, u);
+  const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const l = Math.hypot(dx, dy, dz) || 1;
+  // Across it and level, then across both.
+  const flat = Math.hypot(dx, dz);
+  const [ux, uz] = flat / l < 0.01 ? [1, 0] : [dz / flat, -dx / flat];
+  const [vx, vy, vz] = [(dy * uz) / l, (dz * ux - dx * uz) / l, (-dy * ux) / l];
   const at = (p: V3, k: number): V3 => {
-    const [e, f] = [[1, 1], [-1, 1], [-1, -1], [1, -1]][k % 4];
-    return [p[0] + (u.x * e + v.x * f) * r, p[1] + (u.y * e + v.y * f) * r, p[2] + (u.z * e + v.z * f) * r];
+    const e = k % 4 === 0 || k % 4 === 3 ? r : -r;
+    const f = k % 4 < 2 ? r : -r;
+    return [p[0] + ux * e + vx * f, p[1] + vy * f, p[2] + uz * e + vz * f];
   };
   for (let k = 0; k < 4; k++) soup.quad(at(a, k), at(a, k + 1), at(b, k + 1), at(b, k), c, 0.5, metal);
 }

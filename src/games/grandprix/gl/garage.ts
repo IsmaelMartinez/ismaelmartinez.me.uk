@@ -27,7 +27,7 @@ const PLASTER: V3 = [0.31, 0.3, 0.272];
 const SLAB: V3 = [0.2, 0.203, 0.202];
 /** Two bays to a team, one behind its box and one beside it for the stores; how deep and how high one is, and where its floor lies. */
 export const BAY = 12.5;
-const DEEP = 5.8;
+export const DEEP = 5.8;
 const HIGH = 3.3;
 export const FLOOR = 0.03;
 /** Where the two rows of tubes hang, from the door. */

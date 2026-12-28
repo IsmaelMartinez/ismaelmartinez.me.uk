@@ -17,7 +17,7 @@ import { under } from './cover';
 import { createTroupe, type Figure } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
-import { along, braces, COVER, CREW, faceOf, HUBS, JACK, lets, luckOf, moodOf, moved, NOSE, NOTHING, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, COVER, CREW, faceOf, HUBS, JACK, lets, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, fromLine, laneOffset, pitSide } from '../pits';
 import { lookOf } from './looks';
@@ -35,9 +35,10 @@ export interface Crews {
   dispose(): void;
 }
 
-/** White gloves for the four whose arms are the count to the go, and their overalls on: dark ones and bare arms cannot be seen against the crowd or the garage. */
+/** White gloves, up to the elbow, for the four whose arms are the count to the go, for the two in front who put a hand up with those behind, and for whoever tells the driver what is done there; and their overalls on: dark ones and bare arms cannot be seen against the crowd or the garage. */
 const SIGNAL: P3 = [0.9, 0.9, 0.86];
-export const dressed = (team: TeamId, i: number): ReturnType<typeof lookOf> => (i < 12 && i % 3 === 0 ? { ...lookOf(team, i, 'crew'), gloves: SIGNAL, tied: false, shirt: false } : lookOf(team, i, 'crew'));
+const HANDS: readonly number[] = [0, 3, 6, 9, 12, 14, 18];
+export const dressed = (team: TeamId, i: number): ReturnType<typeof lookOf> => (HANDS.includes(i) ? { ...lookOf(team, i, 'crew'), gloves: SIGNAL, tied: false, shirt: false, sleeves: false } : lookOf(team, i, 'crew'));
 
 export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId, player: number, words: BoardWords = { hold: 'BRAKES', go: '1st GEAR' }): Crews {
   const group = new THREE.Group();
@@ -97,6 +98,15 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     ...(k ? [tone(new THREE.BoxGeometry(0.05, JACK.horn, 0.07).translate(-JACK.saddle, JACK.top + JACK.horn / 2, 0), () => STEEL), tone(new THREE.BoxGeometry(0.09, 0.025, 0.14).translate(-JACK.saddle, JACK.top + JACK.horn - 0.0125, 0), () => DARK)] : []),
     ...handle.map(g => g.clone())
   ]));
+  // An air ratchet: its head at the origin, looking down -y at whatever it undoes, and the rest of it back along +z to a fist.
+  const ratchetShape = join([
+    tone(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 6).translate(0, -0.012, 0), () => STEEL),
+    tone(new THREE.CylinderGeometry(0.036, 0.036, 0.042, 12).translate(0, 0.026, 0), () => STEEL),
+    tube(0.021, 0.027, 0.1, STEEL, 10).translate(0, 0.026, 0.07),
+    // Red, whoever's crew it is, or it is lost among their sleeves.
+    tube(0.036, 0.032, 0.17, [0.75, 0.045, 0.02], 10).translate(0, 0.026, 0.2),
+    tube(0.038, 0.038, 0.025, DARK, 10).translate(0, 0.026, 0.297)
+  ]);
   const bottle = join([
     tone(new THREE.CylinderGeometry(0.085, 0.085, 0.46, 14).translate(0, 0.23, 0), () => [0.62, 0.03, 0.025]),
     tone(new THREE.SphereGeometry(0.085, 14, 6, 0, 7, 0, Math.PI / 2).translate(0, 0.46, 0), () => [0.62, 0.03, 0.025]),
@@ -126,6 +136,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
   const boards = keep(boardFaces(words));
 
   const scratch = { a: new THREE.Vector3(), b: new THREE.Vector3() };
+  const turn = new THREE.Vector3();
 
   const build = (first: TeamId, shadows = true): { root: THREE.Group; team: TeamId; busy: number; wear(id: TeamId): void; step(cars: Racer[], dt: number, eye: THREE.Vector3): void } => {
     const root = new THREE.Group();
@@ -161,6 +172,10 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
       return { base, lever };
     });
     const flask = solid(bottle, kit);
+    /** The four who do up a wing have one each, at the belt until it is wanted. */
+    const ratchets = Array.from({ length: 4 }, () => solid(ratchetShape, kit));
+    // Too small a thing for its shadow to be missed, which would cost as much again.
+    for (const o of ratchets) o.castShadow = false;
     // The engine's cover in whoever's paint, turned back round like the wings, and what is under it.
     const lid = new THREE.Group();
     const shell = new THREE.Mesh(coverShape, fleet.cover.paint(player));
@@ -204,10 +219,11 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     const rolls = HUBS.map(() => 0);
 
     const piece = (name: 'nose' | 'tail', old: boolean): THREE.Group => {
-      const id = `${name}${old ? 0 : 1}${whose}`;
+      const is = !old ? 'fine' : o.plan[name === 'nose' ? 'front' : 'rear'] === 'gone' ? 'torn' : 'bent';
+      const id = `${name}${old ? 0 : 1}${is}${whose}`;
       if (!pieces[id]) {
         const mid = name === 'nose' ? NOSE : TAIL;
-        const inner = fleet.piece(name, whose, old);
+        const inner = fleet.piece(name, whose, is);
         inner.position.set(-mid[0], -mid[1], -mid[2]);
         const g = (pieces[id] = new THREE.Group().add(inner));
         // Turned back round, like the tyres, so that what is written on it reads.
@@ -298,6 +314,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             v.spinRear -= by / HUBS[2][1];
             rolled = v.spin;
           }
+          root.worldToLocal(lens.copy(eye));
+          o.seat = Math.hypot(lens.x - p.off - (p.pushed ?? 0) + 0.5, lens.y - 1) < 1;
           o.push = shoved(p.off, p.late, p.fine ?? 0, 99) - (p.pushed ?? 0);
           doing = 'stop';
           whose = who;
@@ -353,7 +371,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         // To the car where it stopped, not where it should have.
         const share = s.asks.map((a, i) => (home ? NOWHERE : moved(o, late, i, a.x)));
         const view = doing === 'stop' ? fleet.views[who] : null;
-        if (view) view.work = { lift: s.lift, off: WHEELS.map((_, k) => s.wheels[side > 0 ? k : k ^ 1].off), nose: s.wings.nose.car, tail: s.wings.tail.car };
+        if (view) view.work = { lift: s.lift, off: WHEELS.map((_, k) => s.wheels[side > 0 ? k : k ^ 1].off), nose: onCar(s.wings.nose), tail: onCar(s.wings.tail) };
 
         const put = (v: P3 | null, [x, z] = [dx, dz] as readonly number[]): P3 | null => v && [v[0] + x, v[1], v[2] + z];
         s.asks.forEach((a, i) => Object.assign(a, { x: a.x + share[i][0], z: a.z + share[i][1], left: put(a.left, share[i]), right: put(a.right, share[i]), look: put(a.look) }));
@@ -381,7 +399,6 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           const a = v.turn + set(mesh, v.at, v.who) + (flip ? Math.PI : 0);
           mesh.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
         };
-        root.worldToLocal(lens.copy(eye));
         s.wheels.forEach((k, w) => {
           for (const [mesh, v] of [[old[w], k.old], [fresh[w], k.fresh]] as const) {
             if (v === undefined) continue;
@@ -405,6 +422,26 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           hoses.hang(w, [(w > 1 ? -1 : 1) * GANTRY.x, GANTRY.y, Math.sign(HUBS[w][2]) * GANTRY.z], [b.x, b.y, b.z], men[w * 3], dt, lens);
         });
         hoses.done();
+        ratchets.forEach((mesh, k) => {
+          const it = s.tools[k];
+          mesh.visible = Boolean(it);
+          if (!it) return;
+          const m = men[it.who];
+          const { a, b } = scratch;
+          const left = it.hand === 'left' ? 1 : -1;
+          const [c, n] = [Math.cos(m.a), Math.sin(m.a)];
+          // On his hip, handle up; and from there out to the pin, with its other end in his fist wherever that is.
+          a.set(m.x - c * 0.02 + n * 0.19 * left, m.hip - 0.12, m.z - n * 0.02 - c * 0.19 * left);
+          b.set(0, 1, 0);
+          const h = m[it.hand];
+          if (h && it.out > 0) {
+            const [x, y, z] = it.pin;
+            b.lerp(turn.set(h[0] - x - dx, h[1] - y, h[2] - z - dz), it.out).normalize();
+            a.lerp(turn.set(h[0], h[1], h[2]).addScaledVector(b, -RATCHET), it.out);
+          } else b.normalize();
+          mesh.position.copy(a);
+          mesh.quaternion.setFromUnitVectors(turn.set(0, 0, 1), b);
+        });
         s.jacks.forEach((v, k) => {
           const { base, lever } = jacks[k];
           base.rotation.y = -(v.turn + set(base, v.at, v.who));
@@ -498,6 +535,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
   };
 }
 
+/** A new one that is home is drawn as the crew's until it holds, and not twice. */
+const onCar = (w: Scene['wings']['nose']): Scene['wings']['nose']['car'] => (w.car === 'fine' && w.fresh ? 'gone' : w.car);
 const NOWHERE = [0, 0] as const;
 /** How far back and on the car that comes down the lane is worth a look, metres. */
 const SEEN = [-70, 14] as const;
@@ -553,7 +592,8 @@ function createHoses(): { shape: THREE.BufferGeometry; hang(k: number, a: P3, b:
   const index: number[] = [];
   for (let k = 0; k < LINES; k++) for (let i = 0; i <= ALONG; i++) for (let j = 0; j < ROUND; j++) {
     const v = k * each + i * ROUND + j;
-    col.set(k % 2 ? [0.5, 0.04, 0.03] : [0.05, 0.16, 0.5], v * 3);
+    // The lane's are between us and the car in half of the pictures, and are dark, or they are the first thing seen in them.
+    col.set(k % 2 ? [0.5, 0.04, 0.03] : [0.02, 0.03, 0.06], v * 3);
     if (i < ALONG) {
       const w = k * each + i * ROUND + ((j + 1) % ROUND);
       index.push(v, v + ROUND, w, w, v + ROUND, w + ROUND);

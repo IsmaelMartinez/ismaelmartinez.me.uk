@@ -131,7 +131,7 @@ export type Cast =
   | 'nuria' | 'hamish' | 'tower' | 'piper' | 'avia' | 'ferran' | 'dog';
 export const HEADS: Record<Place | 'house', Partial<Record<Cast, readonly [number, number]>>> = {
   beach: { gull: [894, 168], cow: [1086, 222], crab: [258, 282] },
-  harbour: { gull: [1126, 174], captain: [1246, 212], fisher: [908, 212], mum: [686, 198], crowd: [370, 200] },
+  harbour: { gull: [1126, 174], captain: [1246, 212], fisher: [908, 212], mum: [686, 198], crowd: [370, 200], dolors: [370, 200] },
   pub: { crowd: [330, 196], dolors: [736, 166], quim: [596, 198], granny: [296, 208], lawyer: [178, 226], donkey: [492, 184] },
   square: { gull: [1054, 10], nuria: [825, 212], hamish: [702, 182], tower: [932, 156], piper: [150, 206], crowd: [600, 150] },
   house: { avia: [288, 130], ferran: [490, 130], dog: [206, 254] }

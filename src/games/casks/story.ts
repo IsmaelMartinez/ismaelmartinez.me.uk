@@ -49,7 +49,7 @@ export function visible(s: Story): Spot[] {
       gull: clear, ferry: clear, light: clear, sign: clear, booth: clear, captain: s.weather === 'sun' || s.weather === 'wind'
     },
     pub: {},
-    square: { church: clear, hat: clear, hill: clear, banner: clear, gull: clear }
+    square: { church: clear, hat: clear && !s.flags.hat, hill: clear, banner: clear, gull: clear }
   };
   return SPOTS.filter(spot => PLACES[s.place][spot] && there[s.place][spot] !== false);
 }

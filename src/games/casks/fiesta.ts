@@ -1,4 +1,5 @@
 /** Who the square is full of: Hamish, Núria, a piper, and thirty people standing on one another. */
+import { words } from './brush';
 import { oval, stamp, type Ctx } from './pixels';
 import { figure, ramp, rgb, Sheet, towards, DUSK, SUN, type Look, type Moment, type Paint, type Picture, type Ramp } from './figure';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
@@ -676,8 +677,19 @@ const TOP: Look = {
     draw(s, CLOTH, rowsOf(CHILD), -4, -11);
     for (const side of [-1, 1] as const) {
       const wave = m.talking && side > 0 ? m.lift : 0;
-      s.limb(2, GIRL, side * 7, -14, side * 6 + wave, -19);
-      s.box(side * 6 + wave - 1, -22, 3, 2, GIRL);
+      if (m.arms === 'fold') {
+        // Head down, and both hands on her helmet.
+        s.limb(2, GIRL, side * 7, -14, side * 5, -18);
+        s.box(side * 4 - 1, -20, 3, 2, GIRL);
+      } else if (side > 0 && m.arms === 'hold') {
+        // As far as she goes, which is not as far as the hat.
+        s.limb(2, GIRL, 8, -15, 12, -20);
+        s.box(12, -23, 3, 3, GIRL);
+        s.dot(15, -24, GIRL[1]);
+      } else {
+        s.limb(2, GIRL, side * 7, -14, side * 6 + wave, -19);
+        s.box(side * 6 + wave - 1, -22, 3, 2, GIRL);
+      }
       s.limb(3, side < 0 ? SLEEVE : SHADED, side * 3, -10, side * 7, -13);
     }
     const rows = rowsOf(NURIA_SMALL);
@@ -688,11 +700,11 @@ const TOP: Look = {
 };
 
 /** How many stand abreast on each floor, from the ground up, and how high their shoulders are, in pixels. */
-const FLOORS = [[4, 26], [3, 45], [3, 64], [2, 81]] as const;
+const FLOORS = [[4, 26], [3, 45], [2, 64]] as const;
 const ABREAST = 11;
 
-/** The human tower: everybody's uncle at the bottom, and floors of people on their shoulders. `up` is all of it, with a girl on top. */
-export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: boolean, clock: number, girl = false): void {
+/** The human tower: everybody's uncle at the bottom, and floors of people on their shoulders. `up` is all of it, with a girl on top, who is three metres short of the hat, and `score` is what the uncles with a hand free make of a throw. */
+export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: boolean, clock: number, girl: 'speaks' | 'reaches' | 'ducks' = 'reaches', score?: string): void {
   const lean = Math.sin(clock * 1.7) * (up ? 1.1 : 0.7);
   const put = (p: Picture, px: number, py: number) => stamp(ctx, p.canvas, x + Math.round(px) * 2, y + Math.round(py) * 2, p.ox, p.oy);
   /** The higher, the farther. */
@@ -700,12 +712,12 @@ export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 
   const strain = (i: number) => (Math.sin(clock * 3 + i * 2.1) > 0.5 ? 1 : 0);
   oval(ctx, 'rgba(38,26,52,0.24)', x + 4, y, 62, 8);
   if (up) {
-    const p = figure(TOP, { clock, arms: 'up', talking: girl });
-    put(p, sway(104), -92);
-    put(child(), sway(92), -80);
-    put(headOf(5), sway(92), -92 - strain(3));
+    const p = figure(TOP, { clock, arms: ({ speaks: 'up', reaches: 'hold', ducks: 'fold' } as const)[girl], talking: girl === 'speaks' });
+    put(p, sway(86), girl === 'ducks' ? -72 : -75);
+    put(child(), sway(75), -63);
+    put(headOf(5), sway(75), -75 - strain(3));
   }
-  FLOORS.slice(0, up ? 4 : 3).map((f, i) => [...f, i] as const).reverse().forEach(([n, high, f]) => {
+  FLOORS.map((f, i) => [...f, i] as const).reverse().forEach(([n, high, f]) => {
     const at = (i: number) => sway(high) + (i - (n - 1) / 2) * ABREAST;
     for (let i = 0; i < n; i++) put(bodyOf(i === 0 ? -1 : i === n - 1 ? 1 : 0), at(i), 19 - high);
     for (let i = 0; i < n - 1; i++) put(yoke(), at(i), -high);
@@ -715,7 +727,26 @@ export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 
     for (const face of [1, -1] as const) put(pusher(i + (face > 0 ? 0 : 1), face), -face * (px - strain(i + face)), i === 0 ? 1 : 0);
   }
   put(pere(talking ? (Math.sin(clock * 13) > 0.2 ? 2 : 1) : 0), 0, 1);
+  if (!score) return;
+  for (const [side, high, out] of [[-1, 47, 11], [1, 47, 11], [-1, 28, 17]] as const) {
+    const [px, py] = [Math.round(sway(high)) + side * (out + 12), -high - 14];
+    put(raised(side), sway(high) + side * out, 2 - high);
+    put(board(), px, py + 8);
+    // One of them has it the wrong way up.
+    words(ctx, score === '9' && high < 30 ? '6' : score, x + px * 2, y + py * 2 + 11, 18, '#a83a4c');
+  }
 }
+
+/** An arm with a verdict at the end of it. */
+const raised = (side: 1 | -1) => once(`raised${side}`, () => sheetFor(s => {
+  s.limb(3, SLEEVE, 3, 0, 8, -4);
+  s.limb(2, GIRL, 9, -5, 12, -9);
+}, side));
+const board = () => once('board', () => sheetFor(s => {
+  s.next();
+  s.box(-6, -14, 13, 14, ramp('#fdf3d6', '#d9c8a8'));
+  s.box(-5, -13, 11, 12, rgb('#fdf3d6'));
+}));
 
 /** The crate she has declared a picket line, and what she has to say on it, on a stick. */
 export function crate(ctx: Ctx, x: number, y: number): void {

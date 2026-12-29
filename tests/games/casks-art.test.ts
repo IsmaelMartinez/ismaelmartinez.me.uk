@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { ALOFT } from '../../src/games/casks/aloft';
 import { ANIMALS } from '../../src/games/casks/animals';
 import { CREW } from '../../src/games/casks/crew';
 import { ELDERS } from '../../src/games/casks/elders';
@@ -9,6 +10,7 @@ import { canWrite } from '../../src/games/casks/letters';
 import { LINES } from '../../src/games/casks/lines';
 import { bedsFor, playCue, type Shot } from '../../src/games/casks/sound';
 import { moodOf, TUNES } from '../../src/games/casks/soundtrack';
+import { MUM } from '../../src/games/casks/mum';
 import { PACO_PAINT, PACO_ROWS } from '../../src/games/casks/paco';
 import { FOLK } from '../../src/games/casks/people';
 import type { Drawing } from '../../src/games/casks/puppet';
@@ -33,7 +35,7 @@ describe('the pixels', () => {
   });
 
   it('has everybody drawn by hand in straight rows, with a colour for every letter', () => {
-    const all: Record<string, readonly Drawing[]> = { paco: PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ANIMALS, CREW, ELDERS, FIESTA, FOLK };
+    const all: Record<string, readonly Drawing[]> = { paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANIMALS, CREW, ELDERS, FIESTA, FOLK, MUM };
     for (const [name, some] of Object.entries(all)) {
       expect(some.length, name).toBeGreaterThan(3);
       for (const [rows, paint] of some) {

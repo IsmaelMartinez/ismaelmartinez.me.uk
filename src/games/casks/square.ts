@@ -3,14 +3,14 @@ import { hash01 } from '../engine';
 import { manor } from './beach';
 import { at, front, lamp, oval, poly, slab, stroke, words, type Ctx } from './brush';
 import { PIXEL } from './pixels';
-import { H, SPLASH, WIDTH } from './places';
+import { DRIPPING, H, SPLASH, WIDTH } from './places';
 import { picture } from './tones';
 
 /** Everything here but the houses is measured in pixels of the picture, two units to each. */
 const WIDE = WIDTH.square / PIXEL;
 const GROUND = 148;
 /** Where the point of the steeple goes into the hat. */
-export const HAT = { x: 1062, y: 62 };
+export const HAT = { x: 1062, y: 66 };
 
 /** Lit, plain, shaded, a joint, and the dark behind it all. */
 type Tone = readonly [string, string, string, string, string];
@@ -1147,14 +1147,66 @@ export function spouts(ctx: Ctx, t: number): void {
 export function splashed(ctx: Ctx, k: number): void {
   const [x, y] = [SPLASH[0] / PIXEL, SPLASH[1] / PIXEL - 7];
   at(ctx, 0, 0, PIXEL, () => {
-    for (let i = 0; i < 34; i++) {
-      const away = (hash01(i, 91) - 0.5) * 95;
-      const up = (30 + hash01(i, 93) * 55) * k - 75 * k * k;
-      const r = Math.max(1, (i % 4 ? 2 : 3) * (1.3 - k));
+    // First a wall of it, standing up on both sides of where he went in.
+    if (k < 0.45) {
+      const tall = 34 * Math.sin(Math.min(1, k / 0.45 + 0.25) * Math.PI);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const [from, lean, high] = [x + 14 + side * (5 + i * 5), side * (4 + i * 5), tall * (1 - i * 0.2)];
+          poly(ctx, i % 2 ? '#8fd0de' : '#c4ecf2', from - 3, y + 2, from + lean, y - high, from + 4, y + 2);
+          poly(ctx, '#ffffff', from - 1, y - high * 0.3, from + lean, y - high, from + 1, y - high * 0.3);
+        }
+      }
+    }
+    for (let i = 0; i < 44; i++) {
+      const away = (hash01(i, 91) - 0.5) * 110 + 8;
+      const up = (34 + hash01(i, 93) * 62) * k - 75 * k * k;
+      const r = Math.max(1, Math.round((i % 4 ? 3 : 4) * (1.25 - k)));
       const [dx, dy] = [x + away * k, y - up];
       slab(ctx, '#7cc4d4', dx, dy, r, r + 1);
       slab(ctx, i % 3 ? '#d6f2f6' : '#ffffff', dx, dy, Math.max(1, r - 1), Math.max(1, r - 1));
     }
+  });
+}
+
+/** Seconds he is head down in it, and seconds until he is dry. */
+export const DOWNPOUR = 1.2;
+export const DRIES = 26;
+
+/** The water round a man who has gone into it head first, over as much of him as is under it: `k` is seconds since. */
+export function churned(ctx: Ctx, k: number): void {
+  const [x, y] = [SPLASH[0] / PIXEL + 15, SPLASH[1] / PIXEL - 6];
+  const wide = Math.min(6, Math.round(k * 7));
+  at(ctx, 0, 0, PIXEL, () => {
+    slab(ctx, '#a8e0e0', x - 11, y, 23, 1);
+    slab(ctx, '#4fa8b8', x - 10, y + 1, 21, 1);
+    for (const [dx, w] of [[-13 - wide, 6], [-9, 5], [-1, 4], [6, 5], [9 + wide, 6]]) slab(ctx, '#ffffff', x + dx, y - (Math.abs(dx) < 10 ? 1 : 0), w, 1);
+  });
+}
+
+/** What he has brought out with him, on the stones, going from the edges in. */
+export function puddle(ctx: Ctx, k: number): void {
+  const [x, y] = [DRIPPING[0] / PIXEL, DRIPPING[1] / PIXEL];
+  const r = Math.min(1, 0.5 + k) * Math.min(1, (DRIES - DOWNPOUR - k) / 8);
+  if (r <= 0.1) return;
+  at(ctx, 0, 0, PIXEL, () => {
+    for (const [color, dx, dy, rx, ry] of [['#6c6a78', 0, 0, 21, 5], ['#6c6a78', 17, 2, 9, 3], ['#8fb6c8', 0, 0, 19, 4], ['#8fb6c8', 17, 2, 7, 2], ['#c8e6ee', -5, -1, 10, 1.4]] as const) oval(ctx, color, x + dx * r, y + dy, rx * r, ry * r);
+    // Between here and the fountain, where he climbed out.
+    for (const [dx, dy] of [[28, -3], [33, -6], [-25, 3]]) if (r > 0.7) oval(ctx, '#8fb6c8', x + dx, y + dy, 3, 1);
+  });
+}
+
+/** Drops off a man who is drying: from his hair, his elbows and the hem of his shirt. */
+export function drip(ctx: Ctx, x: number, y: number, t: number): void {
+  at(ctx, 0, 0, PIXEL, () => {
+    [[-8, 36, 0], [8, 34, 0.4], [-10, 20, 0.7], [9, 21, 0.15], [0, 14, 0.55]].forEach(([dx, high, off]) => {
+      const k = (t * 1.1 + off) % 1;
+      const fall = Math.max(0, k - 0.35) / 0.65;
+      const [px, py] = [Math.round(x / PIXEL) + dx, Math.round(y / PIXEL - high + fall * fall * high)];
+      slab(ctx, '#3f86a0', px, py - 1, 2, 3);
+      slab(ctx, '#d6f2f6', px, py - 1, 1, 2);
+      if (fall > 0.9) slab(ctx, '#eafafc', px - 2, Math.round(y / PIXEL), 5, 1);
+    });
   });
 }
 
@@ -1204,6 +1256,52 @@ const HEADS_NEAR = [`
   ..slkkkkkkkkkkk...
   ....ssssskkkkk....
   ....sssskkkkk.....`];
+/** The same with their heads back: the tops of their hats, and a nose or two. */
+const HEADS_UP = [`
+  ........ss........
+  ....lllhhhhhh.....
+  ..lllhhhhhhhhhh...
+  .llhhhhhhhhhhhhh..
+  .lhhhhhhkhhhhhhh..
+  .hhhhhhhhhhhhhhh..
+  .hhhhhhhhhhhhhhb..
+  ..hhhhhhhhhhhbb...
+  ...bbhhhhhbbbb....
+  .....bbbbbbb......
+  ....kkkkkkkkk.....`, `
+  .........ss.......
+  .....llllhhhhh....
+  ...lllhhhhhhhhh...
+  ..llhhhhhhhhhhhh..
+  ..lhhhhhllhhhhhh..
+  ..hhhhhlllhhhhhb..
+  ..hhhhhhhhhhhhhb..
+  ...hhhhhhhhhhbb...
+  ....bbbbbbbbbb....
+  .....kkkkkkkk.....
+  ....kkkkkkkkkk....`, `
+  ........kk........
+  .....lkkkkkk......
+  ....lkkkkkkkk.....
+  ...lkkkkkkkkkk....
+  ...lkkkllkkkkk....
+  ...lkkllllkkkk....
+  ...lkkkllkkkkk....
+  ...kkkkkkkkkkk....
+  ....kkkkkkkkk.....
+  .....kkkkkkk......
+  .....kkkkkkkk.....`, `
+  ........ss........
+  ......sssssk......
+  ....ssssssssk.....
+  ...sslsssssskk....
+  ...sllssssssskk...
+  ..ssssssssssskk...
+  ..kssssssssskkk...
+  ..kksssssskkkkk...
+  ...kkkkkkkkkkk....
+  .....kkkkkkk......
+  ....kkkkkkkkk.....`];
 const NEAR_PAINT: readonly Record<string, string>[] = [
   { l: '#a85a5c', h: '#7a2f42', b: '#4a2438', k: '#33263c', s: '#6d4a52' },
   { l: '#6a7f9c', h: '#384a6a', b: '#283048', k: '#3a2838', s: '#6d4a52' },
@@ -1211,11 +1309,11 @@ const NEAR_PAINT: readonly Record<string, string>[] = [
   { l: '#5c4a5c', k: '#3a2f45', s: '#7d5a5c' }
 ];
 
-export function squareNear(ctx: Ctx, wide: number): void {
+export function squareNear(ctx: Ctx, wide: number, up = false): void {
   // They have been here since lunch.
   at(ctx, 0, 0, PIXEL, () => {
     const foot = H / PIXEL;
-    for (const f of [0.07, 0.34, 0.95]) {
+    for (const f of [0.07, 0.34, 0.67, 0.95]) {
       for (let i = 0; i < 4; i++) {
         const x = Math.round((wide / PIXEL) * f) + i * 18 + Math.round(hash01(i, 63) * 4);
         const y = foot - 12 + Math.round(hash01(i, 65) * 3);
@@ -1223,7 +1321,13 @@ export function squareNear(ctx: Ctx, wide: number): void {
         const coat = ['#3a2f48', '#33394e', '#4a3444', '#3a3a46'][i];
         slab(ctx, coat, x - 10, foot - 3, 21, 6, [5, 6, 0, 0]);
         slab(ctx, '#7a6880', x - 9, foot - 3, 5, 1);
-        picture(ctx, HEADS_NEAR[i], paint, x - 9, y);
+        picture(ctx, (up ? HEADS_UP : HEADS_NEAR)[i], paint, x - 9, y);
+        if (up && i % 3 === 0) {
+          // And an arm, for whoever has not seen.
+          stroke(ctx, coat, 4, x + 9, foot, x + 14, foot - 11);
+          slab(ctx, '#6d4a52', x + 13, foot - 17, 4, 4);
+          slab(ctx, '#6d4a52', x + 16, foot - 20, 2, 4);
+        }
       }
     }
   });

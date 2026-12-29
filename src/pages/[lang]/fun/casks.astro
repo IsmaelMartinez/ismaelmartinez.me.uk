@@ -30,7 +30,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
       <div id="casks-root" class="game-container">
         <div class="game-header">
-          <h1><span aria-hidden="true">🥃</span> {lines['ui.title']}</h1>
+          <h1><canvas class="icon" data-icon="full" aria-hidden="true"></canvas> {lines['ui.title']}</h1>
           <SoundToggles lang={lang} />
         </div>
 
@@ -39,34 +39,36 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
             <canvas id="game-canvas"></canvas>
             <div id="spots" class="spots" role="group" aria-label={lines['ui.scene']}></div>
             <p id="speech" class="speech" role="status" tabindex="-1"></p>
-          </div>
-          <div id="start-overlay" class="game-overlay">
-            <div class="overlay-content">
-              <p class="chapter">{lines['ui.chapter']}</p>
-              <p class="lead">{lines['ui.intro']}</p>
-              <p class="how">{lines['ui.how']}</p>
-              <div class="card-buttons">
-                <button type="button" id="resume-btn" class="btn btn-primary btn-large" hidden>{lines['ui.resume']}</button>
-                <button type="button" id="start-btn" class="btn btn-primary btn-large">{lines['ui.start']}</button>
-              </div>
-              <p class="hint">{lines['ui.workshop']}</p>
-            </div>
-          </div>
-          <div id="end-overlay" class="game-overlay" style="display: none;">
-            <div class="overlay-content">
-              <h2>{lines['ui.endTitle']}</h2>
-              <p class="lead">{lines['ui.endText']}</p>
-              <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
-            </div>
+            <canvas id="tail" class="tail" aria-hidden="true" hidden></canvas>
+            <canvas id="title" class="title" aria-hidden="true"></canvas>
           </div>
         </div>
 
-        <div class="panel">
-          <div class="help">
-            <button type="button" id="hint-btn" aria-describedby="sentence"><span aria-hidden="true">💡</span> {lines['ui.hint']}</button>
-            <p id="sentence" class="sentence">&nbsp;</p>
-            <button type="button" id="here-btn" aria-pressed="false" aria-describedby="sentence"><span aria-hidden="true">👀</span> {lines['ui.here']}</button>
+        <!-- The cards stand where the verbs go, so that the picture is never under them. -->
+        <div id="start-overlay" class="sheet">
+          <p class="lead">{lines['ui.intro']}</p>
+          <div class="card-buttons">
+            <button type="button" id="resume-btn" class="btn btn-primary btn-large" hidden>{lines['ui.resume']}</button>
+            <button type="button" id="start-btn" class="btn btn-primary btn-large">{lines['ui.start']}</button>
           </div>
+          <details class="how">
+            <summary>{lines['ui.howTitle']}</summary>
+            <ul>{lines['ui.how'].split(/(?<=[.!?]) /).map(rule => <li>{rule}</li>)}</ul>
+          </details>
+        </div>
+        <div id="end-overlay" class="sheet" style="display: none;">
+          <h2>{lines['ui.endTitle']}</h2>
+          <p class="lead">{lines['ui.endText']}</p>
+          <dl id="tally" class="tally"></dl>
+          <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
+        </div>
+
+        <div class="help">
+          <button type="button" id="hint-btn" aria-describedby="sentence"><canvas class="icon" data-icon="hint" aria-hidden="true"></canvas><span>{lines['ui.hint']}</span></button>
+          <p id="sentence" class="sentence">&nbsp;</p>
+          <button type="button" id="here-btn" aria-pressed="false" aria-describedby="sentence"><canvas class="icon" data-icon="here" aria-hidden="true"></canvas><span>{lines['ui.here']}</span></button>
+        </div>
+        <div class="panel">
           <div id="verbs" class="verbs" role="group" aria-label={lines['ui.verbs']}>
             {VERBS.map(verb => <button type="button" data-verb={verb} aria-pressed="false">{lines[`verb.${verb}`]}</button>)}
           </div>
@@ -76,7 +78,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
         <script is:inline type="application/json" id="casks-lines" set:html={island} />
       </div>
       <!-- The licence of the music asks for this wherever it is played. -->
-      <p class="credits">{lines['ui.music']}: {credit.text}, <a href={credit.licence} target="_blank" rel="noopener">CC BY 4.0</a>, {lines['ui.cut']}</p>
+      <p class="credits">{lines['ui.music']}: {credit.text}, <a href={credit.licence} target="_blank" rel="noopener">CC BY 4.0</a>, {lines['ui.cut']}<br />{lines['ui.workshop']}</p>
     </div>
   </section>
 </Layout>
@@ -89,19 +91,50 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
 <style>
   .casks-section {
-    padding: var(--space-lg) 0 var(--space-2xl);
+    padding: var(--space-md) 0 var(--space-xl);
+  }
+
+  .back-link {
+    margin-bottom: var(--space-sm);
+    font-size: 0.9rem;
   }
 
   .game-container {
-    /* The picture and the verbs together, on one screen. */
-    max-width: min(960px, max(26rem, (100vh - 26.5rem) * 16 / 9));
+    --ink: #241a30;
+    --plum: #2c2039;
+    --edge: #4c3a63;
+    --gold: #ffd76e;
+    --paper: #fff3d6;
+    --shade: #e3c99b;
+    /* The picture, the sentence and the verbs together, on one screen. */
+    max-width: min(960px, max(26rem, (100vh - 24.5rem) * 16 / 9));
+  }
+
+  .game-header {
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
   }
 
   .game-header h1 {
     margin-right: auto;
+    font-size: 1.4rem;
+  }
+
+  .icon {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    image-rendering: pixelated;
+  }
+
+  .game-area {
+    background: var(--ink);
+    border-color: var(--ink);
+    border-radius: 0;
   }
 
   .stage {
+    --dot: 2px;
     position: relative;
     container-type: inline-size;
     /* Clipped and not scrollable, or focusing something far along the beach would shift the picture. */
@@ -121,6 +154,15 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     aspect-ratio: 16 / 9;
   }
 
+  .title {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+
   /* As wide as the place, and moved along behind the frame with the camera. */
   .spots {
     position: absolute;
@@ -130,7 +172,9 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     height: 100%;
   }
 
-  .spots[hidden] {
+  .spots[hidden],
+  .tail[hidden],
+  .title[hidden] {
     display: none;
   }
 
@@ -140,20 +184,20 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     padding: 0;
     background: none;
     border: 0;
-    border-radius: 0.5rem;
+    border-radius: 0;
     cursor: pointer;
     touch-action: manipulation;
   }
 
   .spots :global(button:focus-visible) {
-    outline: 3px solid #ffd76e;
+    outline: 3px solid var(--gold);
     outline-offset: -2px;
   }
 
   /* Everything here with its name on, for whoever cannot find it. */
   .spots.is-shown :global(button) {
     background: rgba(255, 215, 110, 0.16);
-    box-shadow: inset 0 0 0 2px #ffd76e, 0 0 0 2px rgba(36, 26, 48, 0.8);
+    box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 2px rgba(36, 26, 48, 0.8);
   }
 
   .spots.is-shown :global(button)::after {
@@ -168,9 +212,8 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     font-size: clamp(0.55rem, 1.55cqw, 0.85rem);
     font-weight: 700;
     line-height: 1.35;
-    color: #fff3d0;
-    background: rgba(24, 16, 34, 0.86);
-    border-radius: 0.4em;
+    color: var(--paper);
+    background: var(--ink);
     transform: translateX(-50%);
   }
 
@@ -214,32 +257,54 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   }
 
   @keyframes lit {
-    from { box-shadow: 0 0 0 3px #ffd76e, 0 0 0 5px #241a30; }
-    to { box-shadow: 0 0 0 5px #ffd76e, 0 0 0 9px rgba(36, 26, 48, 0.75); }
+    from { box-shadow: 0 0 0 3px var(--gold), 0 0 0 5px #241a30; }
+    to { box-shadow: 0 0 0 5px var(--gold), 0 0 0 9px rgba(36, 26, 48, 0.75); }
   }
 
   .is-busy .spots :global(button),
+  .is-busy .help :global(button),
   .is-busy .panel :global(button) {
     cursor: pointer;
   }
 
+  /* Paper with an inked edge, a pixel of the picture at a time: shadows shifted by
+     one leave the corners out, and shifted by two put the ink round what is left. */
   .speech {
+    --o: var(--dot);
+    --t: calc(var(--dot) * 2);
     position: absolute;
     z-index: 1;
     width: max-content;
     max-width: min(27rem, 62%);
     margin: 0;
-    padding: 0.25em 0.6em;
+    padding: 0.1em 0.5em 0.15em;
     font-size: clamp(0.8rem, 2.35cqw, 1.3rem);
     font-weight: 700;
     line-height: 1.25;
     text-align: center;
     text-wrap: balance;
-    color: #fff3d0;
-    background: rgba(24, 16, 34, 0.78);
-    border-radius: 0.6em;
-    transform: translate(-50%, -100%);
+    color: #2a1a2e;
+    background: var(--paper);
+    box-shadow:
+      0 calc(-1 * var(--o)) var(--paper), 0 var(--o) var(--shade), calc(-1 * var(--o)) 0 var(--paper), var(--o) 0 var(--paper),
+      0 calc(-1 * var(--t)) var(--ink), 0 var(--t) var(--ink), calc(-1 * var(--t)) 0 var(--ink), var(--t) 0 var(--ink),
+      var(--o) var(--o) var(--ink), var(--o) calc(-1 * var(--o)) var(--ink), calc(-1 * var(--o)) var(--o) var(--ink), calc(-1 * var(--o)) calc(-1 * var(--o)) var(--ink);
+    transform: translate(-50%, calc(-100% - 5 * var(--dot)));
     pointer-events: none;
+  }
+
+  .tail {
+    position: absolute;
+    z-index: 2;
+    width: calc(9 * var(--dot));
+    height: calc(7 * var(--dot));
+    image-rendering: pixelated;
+    transform: translate(-50%, calc(-4 * var(--dot))) scaleX(var(--way, 1));
+    pointer-events: none;
+  }
+
+  .speech[data-who='fernando'] + .tail {
+    transform: translate(-50%, calc(-6 * var(--dot))) scaleX(var(--way, 1));
   }
 
   /* Always there, so that a screen reader hears it change. */
@@ -253,9 +318,14 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
   /* It waits to be sent on its way. */
   .speech::after {
-    content: '▼';
-    margin-left: 0.5em;
-    font-size: 0.7em;
+    content: '';
+    display: inline-block;
+    width: 0.6em;
+    height: 0.36em;
+    margin-left: 0.45em;
+    vertical-align: 0.12em;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 0, 100% 34%, 80% 34%, 80% 67%, 60% 67%, 60% 100%, 40% 100%, 40% 67%, 20% 67%, 20% 34%, 0 34%);
     animation: wait 0.9s steps(2, jump-none) infinite;
   }
 
@@ -265,8 +335,53 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
   @media (prefers-reduced-motion: reduce) {
     .speech::after,
-    .panel #hint-btn.is-calling { animation: none; }
-    .spots :global(button.is-lit) { animation: none; box-shadow: 0 0 0 4px #ffd76e, 0 0 0 6px #241a30; }
+    .help #hint-btn.is-calling { animation: none; }
+    .spots :global(button.is-lit) { animation: none; box-shadow: 0 0 0 4px var(--gold), 0 0 0 6px #241a30; }
+  }
+
+  .speech[data-who='captain'],
+  .speech[data-who='quim'],
+  .speech[data-who='piper'] { color: #874600; }
+  .speech[data-who='fisher'],
+  .speech[data-who='mum'],
+  .speech[data-who='ferran'] { color: #115478; }
+  .speech[data-who='gull'] { color: #46505c; }
+  .speech[data-who='cow'],
+  .speech[data-who='donkey'],
+  .speech[data-who='dog'],
+  .speech[data-who='hamish'] { color: #9c3a12; }
+  .speech[data-who='crowd'],
+  .speech[data-who='crab'],
+  .speech[data-who='tower'] { color: #a32020; }
+  .speech[data-who='dolors'],
+  .speech[data-who='nuria'] { color: #99196a; }
+  .speech[data-who='granny'],
+  .speech[data-who='avia'] { color: #5c3a9c; }
+  .speech[data-who='lawyer'] { color: #2c661c; }
+
+  /* Nobody says these: they are told. */
+  .speech[data-who='title'] {
+    --paper: #3a2b4c;
+    --shade: #2f2240;
+    color: #fff3d6;
+  }
+
+  /* A voice in his own head, in a rounder and a darker cloud. */
+  .speech[data-who='fernando'] {
+    --paper: #4a3a66;
+    --shade: #3c2e55;
+    --r: calc(var(--dot) * 5);
+    font-style: italic;
+    color: #ffd9a0;
+    transform: translate(-50%, calc(-100% - 8 * var(--dot)));
+    box-shadow:
+      0 calc(-1 * var(--o)) var(--paper), 0 var(--o) var(--shade), calc(-1 * var(--o)) 0 var(--paper), var(--o) 0 var(--paper),
+      0 calc(-1 * var(--r)) 0 calc(var(--dot) * -3) var(--paper), 0 var(--r) 0 calc(var(--dot) * -3) var(--shade),
+      calc(-1 * var(--r)) 0 0 calc(var(--dot) * -3) var(--paper), var(--r) 0 0 calc(var(--dot) * -3) var(--paper),
+      0 calc(-1 * var(--t)) var(--ink), 0 var(--t) var(--ink), calc(-1 * var(--t)) 0 var(--ink), var(--t) 0 var(--ink),
+      0 calc(-1 * var(--r)) 0 calc(var(--dot) * -2) var(--ink), 0 var(--r) 0 calc(var(--dot) * -2) var(--ink),
+      calc(-1 * var(--r)) 0 0 calc(var(--dot) * -2) var(--ink), var(--r) 0 0 calc(var(--dot) * -2) var(--ink),
+      var(--o) var(--o) var(--ink), var(--o) calc(-1 * var(--o)) var(--ink), calc(-1 * var(--o)) var(--o) var(--ink), calc(-1 * var(--o)) calc(-1 * var(--o)) var(--ink);
   }
 
   .is-busy {
@@ -281,61 +396,48 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     opacity: 0.8;
   }
 
-  .speech[data-who='captain'],
-  .speech[data-who='quim'],
-  .speech[data-who='piper'] { color: #ffd257; }
-  .speech[data-who='fisher'],
-  .speech[data-who='mum'],
-  .speech[data-who='ferran'] { color: #a5e3ff; }
-  /* A voice in his own head. */
-  .speech[data-who='fernando'] {
-    font-style: italic;
-    color: #ffc27a;
+  /* --- What stands under the picture: a card, or the sentence and the verbs --- */
+  #casks-root#casks-root#casks-root:not(:global(.is-playing)) .help,
+  #casks-root#casks-root#casks-root:not(:global(.is-playing)) .panel {
+    display: none;
   }
 
-  .speech[data-who='gull'],
-  .speech[data-who='title'] { color: #ffffff; }
-  .speech[data-who='cow'],
-  .speech[data-who='donkey'],
-  .speech[data-who='dog'],
-  .speech[data-who='hamish'] { color: #ffbe8f; }
-  .speech[data-who='crowd'],
-  .speech[data-who='crab'],
-  .speech[data-who='tower'] { color: #ff9d8f; }
-  .speech[data-who='dolors'],
-  .speech[data-who='nuria'] { color: #ffb3dc; }
-  .speech[data-who='granny'],
-  .speech[data-who='avia'] { color: #d9c2ff; }
-  .speech[data-who='lawyer'] { color: #c9f59a; }
-
-  .overlay-content {
-    max-width: 34rem;
+  .sheet,
+  .help,
+  .panel {
+    color: #ece4f5;
+    background: var(--plum);
+    border: 2px solid var(--ink);
   }
 
-  .overlay-content .chapter {
-    margin-bottom: var(--space-sm);
-    font-size: 0.8rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: #ffd76e;
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: 0.7rem;
+    min-height: 12rem;
+    padding: 0.9rem var(--space-md);
+    border-top: 0;
+    text-align: center;
   }
 
-  .overlay-content .lead {
-    margin-bottom: var(--space-md);
-    font-size: 1.15rem;
+  .sheet > * {
+    margin: 0;
+  }
+
+  .sheet h2 {
+    font-size: 1.3rem;
+    line-height: 1.2;
+    color: var(--gold);
+  }
+
+  .sheet .lead {
+    max-width: 44rem;
+    font-size: 1.05rem;
+    line-height: 1.4;
+    text-wrap: balance;
     color: #ffffff;
-  }
-
-  .overlay-content .how {
-    margin-bottom: var(--space-lg);
-    font-size: 0.95rem;
-    color: #d6d3dc;
-  }
-
-  .overlay-content h2 {
-    margin-bottom: var(--space-md);
-    font-size: 1.5rem;
-    color: #ffd76e;
   }
 
   .card-buttons {
@@ -349,38 +451,78 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     display: none;
   }
 
-  .panel {
-    margin-top: var(--space-sm);
-    padding: var(--space-sm);
-    background: #241a30;
-    border: 2px solid #45345a;
-    border-radius: 1rem;
+  .sheet .btn.btn-large {
+    min-height: 2.75rem;
+    padding: 0.4rem 1.6rem;
+    font-family: var(--font-sans);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--gold);
+  }
+
+  .sheet #resume-btn:not([hidden]) + #start-btn {
+    color: #ece4f5;
+    background: #4b3a62;
+  }
+
+  .how {
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: #d8d0e2;
+  }
+
+  .how summary {
+    padding: 0.35rem 0.6rem;
+    font-weight: 600;
+    color: #cfe9ff;
+    cursor: pointer;
+  }
+
+  .how ul {
+    max-width: 34rem;
+    margin: 0.2rem 0 0;
+    padding-left: 1.2rem;
+    text-align: left;
+  }
+
+  .tally {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.4rem;
+    width: 100%;
+    max-width: 52rem;
+  }
+
+  .tally :global(div) {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    padding: 0.3rem;
+    background: #3a2b4c;
+  }
+
+  .tally :global(dt) {
+    font-size: 0.72rem;
+    line-height: 1.2;
+    color: #d8d0e2;
+  }
+
+  .tally :global(dd) {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--gold);
   }
 
   .help {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: 9.5rem minmax(0, 1fr) 9.5rem;
     align-items: center;
     gap: 0.4rem;
-    margin-bottom: var(--space-sm);
-  }
-
-  .panel .help button {
-    color: #cfe9ff;
-    background: #2a3a55;
-  }
-
-  .panel #here-btn[aria-disabled='true'] {
-    opacity: 0.45;
-  }
-
-  .panel #hint-btn.is-calling {
-    border-color: #ffd76e;
-    animation: calling 0.7s ease-in-out infinite alternate;
-  }
-
-  @keyframes calling {
-    to { background: #7a5a1c; }
+    padding: 0.3rem;
+    border-block: 0;
   }
 
   /* As tall as its longest sentence from the start: were it to grow as a thumb
@@ -388,30 +530,54 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .sentence {
     display: grid;
     align-content: center;
-    height: 1.5em;
+    height: 2.5em;
     margin: 0;
     font-weight: 600;
+    line-height: 1.25;
     text-align: center;
-    color: #ffd76e;
+    text-wrap: balance;
+    color: var(--gold);
+  }
+
+  .panel {
+    position: relative;
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    gap: 0.6rem;
+    height: 11rem;
+    padding: 0.4rem;
   }
 
   .verbs,
   .pockets,
   .choices {
     display: grid;
-    gap: 0.4rem;
+    gap: 0.35rem;
+    min-height: 0;
   }
 
   .verbs {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* They scroll by themselves and never take room from the picture. */
+  .pockets,
+  .choices {
+    grid-auto-rows: max-content;
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge) transparent;
   }
 
   .pockets {
-    grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
-    align-content: start;
-    /* Two rows from the start, and the replies as tall as all of it, so that nothing moves. */
-    min-height: 5.9rem;
-    margin-top: 0.4rem;
+    grid-template-columns: repeat(auto-fill, minmax(4.7rem, 1fr));
+  }
+
+  .choices {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .verbs[hidden],
@@ -420,144 +586,477 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     display: none;
   }
 
-  .choices {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-    align-content: start;
-    min-height: 9.05rem;
+  /* There is more of it further down. */
+  .panel::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 1.7rem;
+    background:
+      conic-gradient(from -45deg at 50% 100%, var(--gold) 90deg, transparent 0) 50% calc(100% - 0.25rem) / 1.2rem 0.6rem no-repeat,
+      linear-gradient(transparent, var(--plum) 75%);
+    visibility: hidden;
+    pointer-events: none;
   }
 
+  .panel:global(.has-more)::after {
+    visibility: visible;
+  }
+
+  @media (min-width: 601px) and (min-height: 501px) {
+    .panel:has(> .choices[hidden])::after {
+      left: 18.9rem;
+    }
+  }
+
+  .sheet .btn.btn-large,
+  .help button,
   .panel :global(button) {
+    --c: 3px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: inset 0 -5px rgba(0, 0, 0, 0.22);
+    /* The corners are taken off in one step, like everything else's. */
+    clip-path: polygon(0 var(--c), var(--c) var(--c), var(--c) 0, calc(100% - var(--c)) 0, calc(100% - var(--c)) var(--c), 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, var(--c) calc(100% - var(--c)), 0 calc(100% - var(--c)));
+  }
+
+  .help button,
+  .panel :global(button) {
+    min-width: 0;
     min-height: 2.75rem;
-    padding: 0.3rem 0.5rem;
+    padding: 0.2rem 0.3rem;
     font: inherit;
     font-size: 0.95rem;
     font-weight: 600;
-    line-height: 1.2;
+    line-height: 1.15;
     color: #ece4f5;
-    background: #3a2b4c;
-    border: 2px solid transparent;
-    border-radius: 0.5rem;
+    background: #433258;
     cursor: pointer;
     touch-action: manipulation;
   }
 
-  .panel .pockets :global(button) {
+  .help button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    color: #cfe9ff;
+    background: #2f4364;
+  }
+
+  .help .icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .help #here-btn[aria-disabled='true'] {
+    opacity: 0.4;
+  }
+
+  .help #hint-btn.is-calling {
+    color: var(--ink);
+    background: var(--gold);
+    animation: calling 0.7s ease-in-out infinite alternate;
+  }
+
+  @keyframes calling {
+    to { background: #c99a3c; }
+  }
+
+  .pockets :global(button) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 4.75rem;
+    padding: 0.25rem 0.1rem;
+    font-size: 0.75rem;
+    line-height: 1.1;
     color: #ffe7b8;
-    background: #4b3428;
+    background: #644633;
   }
 
-  .panel .choices :global(button) {
+  .pockets :global(.icon) {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    image-rendering: pixelated;
+  }
+
+  .pockets :global(span) {
+    display: grid;
+    flex: 1 0 auto;
+    align-content: center;
+  }
+
+  .choices :global(button) {
+    min-height: 2.25rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.9rem;
     text-align: left;
-    background: #302340;
-    border-color: #55406e;
+    background: #3a2b4c;
   }
 
-  .panel .choices :global(button:hover),
-  .panel .choices :global(button:focus-visible),
-  .panel :global(button:hover),
+  .help button:focus-visible,
   .panel :global(button:focus-visible) {
-    border-color: #ffd76e;
     outline: none;
+    box-shadow: inset 0 0 0 3px var(--gold);
+  }
+
+  @media (hover: hover) {
+    .help button:hover,
+    .panel :global(button:hover) {
+      box-shadow: inset 0 0 0 2px var(--gold);
+    }
   }
 
   /* Said twice, to outrank the pockets' and the help's own colours. */
+  .help button[aria-pressed='true'][aria-pressed='true'],
   .panel :global(button[aria-pressed='true'][aria-pressed='true'][aria-pressed='true']) {
-    color: #241a30;
-    background: #ffd76e;
+    color: var(--ink);
+    background: var(--gold);
   }
 
+  .is-busy .help :global(button),
   .is-busy .panel :global(button) {
     opacity: 0.55;
   }
 
-  @media (max-width: 600px) {
+  /* Over the whole screen, with a mouse. */
+  .is-full .help,
+  .is-full .panel,
+  .is-full .sheet {
+    width: min(100%, 75rem);
+    margin-inline: auto;
+  }
+
+  .is-full.game-container {
+    gap: 0;
+  }
+
+  #casks-root#casks-root .game-area {
+    border-radius: 0;
+  }
+
+  /* --- A phone: the game has the window to itself, the lists scroll by
+     themselves, and the picture stays the size it is whatever is in them. --- */
+  @media (max-width: 600px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
+    :global(:root) {
+      --nav-position: static;
+    }
+
+    .casks-section {
+      padding: var(--space-xs) 0 var(--space-lg);
+    }
+
+    .casks-section .container {
+      padding: 0 var(--space-xs);
+    }
+
+    .back-link {
+      margin: 0 0 0 var(--space-sm);
+      font-size: 0.8rem;
+    }
+
+    /* Its name is over the picture. */
+    .game-header h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .game-header {
+      justify-content: center;
+    }
+
+    .help button {
+      flex-direction: column;
+      gap: 0.1rem;
+      font-size: 0.68rem;
+      line-height: 1;
+    }
+
+    /* A drag that starts on the picture is a missed tap, and does not take the page away. */
+    :global(.is-playing) .stage,
+    :global(.is-playing) .spots :global(button) {
+      touch-action: pinch-zoom;
+    }
+
+    .speech {
+      max-width: 88%;
+    }
+  }
+
+  @media (max-width: 600px) and (orientation: portrait) {
+    #casks-root#casks-root {
+      display: flex;
+      flex-direction: column;
+      max-width: none;
+    }
+
+    #casks-root#casks-root:is(:global(.is-playing), :global(.is-over)):not(:global(.is-full)) {
+      height: max(100svh, 36rem);
+    }
+
+    #casks-root#casks-root .game-header {
+      flex: none;
+      margin: 0 0 0.3rem;
+    }
+
+    #casks-root#casks-root .game-area {
+      display: block;
+      flex: none;
+      min-height: 0;
+      container-type: normal;
+    }
+
+    #casks-root#casks-root .stage {
+      width: 100%;
+    }
+
+    .help {
+      flex: none;
+      grid-template-columns: 4.6rem minmax(0, 1fr) 4.6rem;
+    }
+
+    .sentence {
+      height: 3.75em;
+      font-size: 0.9rem;
+    }
+
+    #casks-root#casks-root .panel {
+      display: flex;
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 0.4rem;
+      height: auto;
+      min-height: 0;
+    }
+
     .verbs {
+      flex: none;
+    }
+
+    .pockets,
+    .choices {
+      flex: 1 1 0;
+    }
+
+    .pockets {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .choices {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.25rem;
+    }
+
+    .panel :global(button) {
+      font-size: 0.88rem;
+    }
+
+    .choices :global(button) {
+      min-height: 2.1rem;
+    }
+
+    .pockets :global(button) {
+      min-height: 4.4rem;
+      font-size: 0.7rem;
+    }
+
+    #casks-root#casks-root:is(:global(.is-over), :global(.is-full)) .sheet {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .tally {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  /* On its side: the sentence under the picture and the rest beside it. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    #casks-root#casks-root {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(11rem, 26vw, 14.5rem);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 0.25rem;
+      max-width: none;
+      /* Under the site's bar until it begins, and then all of the window. */
+      height: calc(100svh - var(--nav-height) - 2rem);
+      min-height: 15rem;
+      padding: 0;
+    }
+
+    #casks-root#casks-root:is(:global(.is-playing), :global(.is-over), :global(.is-full)) {
+      height: 100svh;
+      padding: 0.2rem;
+    }
+
+    #casks-root#casks-root > * {
+      min-width: 0;
+      margin: 0;
+    }
+
+    #casks-root#casks-root .game-header {
+      grid-area: 1 / 2;
+      flex-wrap: nowrap;
+      gap: 0.3rem;
+    }
+
+    #casks-root#casks-root .game-header :global(.sound-btn) {
+      min-height: 38px;
+    }
+
+    #casks-root#casks-root .game-area {
+      display: grid;
+      grid-area: 1 / 1 / 4 / 2;
+      place-items: center;
+      position: static;
+      height: auto;
+      min-height: 0;
+      container-type: size;
+      background: var(--ink);
+      border: 0;
+    }
+
+    #casks-root#casks-root:global(.is-playing) .game-area {
+      grid-row-end: 3;
+    }
+
+    #casks-root#casks-root .stage {
+      width: min(100cqw, 100cqh * 16 / 9);
+    }
+
+    #casks-root#casks-root .help {
+      grid-area: 3 / 1;
+      grid-template-columns: 5rem minmax(0, 1fr) 5rem;
+      padding: 0.15rem;
+      border: 0;
+    }
+
+    /* One height in every language, or the picture would go by the words. */
+    .help button {
+      height: 2.6rem;
+      min-height: 0;
+      padding-block: 0;
+      font-size: 0.62rem;
+    }
+
+    .sentence {
+      height: 2.5em;
+      font-size: 0.85rem;
+    }
+
+    #casks-root#casks-root .panel,
+    #casks-root#casks-root .sheet {
+      grid-area: 2 / 2 / 4 / 3;
+      width: auto;
+      height: auto;
+      min-height: 0;
+      padding: 0.25rem;
+      border: 0;
+    }
+
+    #casks-root#casks-root .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    .verbs,
+    .pockets,
+    .choices {
+      gap: 0.25rem;
+    }
+
+    .verbs {
+      flex: none;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pockets,
+    .choices {
+      flex: 1 1 0;
     }
 
     .pockets {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .help {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .choices {
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    .help .sentence {
-      grid-column: 1 / -1;
-      grid-row: 1;
+    .panel :global(button) {
+      min-height: 2.2rem;
+      padding: 0.1rem;
+      font-size: 0.8rem;
     }
 
-    .panel .pockets :global(button) {
-      font-size: 0.85rem;
+    .pockets :global(button) {
+      min-height: 4.1rem;
+      padding: 0.15rem 0;
+      font-size: 0.65rem;
     }
 
-    .sentence {
-      height: 2.5em;
-      line-height: 1.25;
+    .choices :global(button) {
+      min-height: 2.1rem;
+      padding: 0.2rem 0.4rem;
+      font-size: 0.78rem;
     }
 
-    .speech {
-      max-width: 88%;
+    #casks-root#casks-root .sheet {
+      gap: 0.4rem;
+      padding: 0.4rem;
+      overflow-y: auto;
     }
 
-    .overlay-content .lead {
-      margin-bottom: var(--space-sm);
+    .sheet h2 {
       font-size: 1rem;
-      line-height: 1.35;
     }
 
-    .overlay-content .how {
-      margin-bottom: var(--space-md);
-      font-size: 0.85rem;
-      line-height: 1.4;
+    .sheet .lead {
+      font-size: clamp(0.7rem, 1.6vw, 0.8rem);
+      line-height: 1.3;
     }
 
-    .game-header h1 {
-      font-size: 1.3rem;
-    }
-  }
-
-  /* The trousers reach below the fold on a phone, so the picture stays while they are gone through:
-     what is said is said up there. */
-  @media (max-width: 600px) and (min-height: 560px) {
-    .game-container:global(.is-playing:not(.is-full)) .game-area {
-      position: sticky;
-      top: var(--bar, 4.2rem);
-      z-index: 2;
-    }
-  }
-
-  @media (orientation: landscape) and (max-height: 500px) {
-    .is-full .verbs,
-    .is-full .pockets {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .is-full .help {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      margin-bottom: 0.3rem;
-    }
-
-    .is-full .help .sentence {
-      grid-column: 1 / -1;
-      grid-row: 1;
-    }
-
-    .is-full .panel {
-      padding: 0.3rem;
-    }
-
-    .is-full .panel :global(button) {
+    .sheet .btn.btn-large {
       min-height: 2.4rem;
-      padding: 0.15rem;
+      padding: 0.3rem 0.8rem;
+      font-size: 0.95rem;
+    }
+
+    .how {
       font-size: 0.75rem;
     }
 
-    .is-full .sentence {
-      height: 3.75em;
-      font-size: 0.75rem;
-      line-height: 1.25;
+    .tally {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1px;
+    }
+
+    .tally :global(div) {
+      flex-direction: row-reverse;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.3rem;
+      padding: 0 0.35rem;
+      text-align: left;
+    }
+
+    .tally :global(dt) {
+      font-size: 0.7rem;
+    }
+
+    .tally :global(dd) {
+      min-width: 1.7rem;
+      font-size: 0.85rem;
+      text-align: right;
     }
   }
 </style>

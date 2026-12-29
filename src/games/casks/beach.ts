@@ -820,6 +820,9 @@ function prints(ctx: Ctx): void {
     .l.l.`);
   [[241, 163], [251, 166], [262, 163], [272, 166], [282, 163]].forEach(([x, y], i) => picture(ctx, i % 2 ? bare : shoe, paint, x * 2, y * 2));
   [[242, 172], [249, 174], [258, 172], [265, 174], [274, 172], [281, 174]].forEach(([x, y]) => picture(ctx, hoof, paint, x * 2, y * 2));
+  // It went on, past the casks and once round the starfish, and only one of them was leading.
+  [[322, 168], [345, 171], [368, 176], [391, 166], [414, 170], [437, 167], [475, 171], [496, 169], [508, 174], [528, 171]].forEach(([x, y], i) => picture(ctx, i % 2 ? bare : shoe, paint, x * 2, y * 2));
+  [[312, 173], [334, 175], [356, 170], [380, 173], [402, 175], [426, 174], [485, 175], [518, 176], [540, 175]].forEach(([x, y]) => picture(ctx, hoof, paint, x * 2, y * 2));
 }
 
 export function beach(ctx: Ctx): void {
@@ -852,6 +855,17 @@ export function beach(ctx: Ctx): void {
     lwwmwwwwwwwwwmmdd......
     lwmmmdmwwwmmmdd.lm.....
     .dddd..ddddd..mmmd.....`), { l: '#d9ccb4', w: '#b09f8c', m: '#8a7a74', d: '#5f5258' }, 350, 278);
+  // What the last tide brought and nobody has claimed: a rib or two, a plank with half a name, and its weed.
+  under(ctx, 1290, 308, 26);
+  for (const [x, tall] of [[1272, 30], [1286, 38], [1300, 24]]) {
+    poly(ctx, '#5c3e39', x, 308, x + 7, 308, x + 13, 308 - tall * 0.6, x + 12, 308 - tall, x + 7, 308 - tall, x + 6, 308 - tall * 0.6);
+    poly(ctx, '#a67b51', x, 308, x + 3, 308, x + 9, 308 - tall * 0.6, x + 8, 308 - tall, x + 6, 308 - tall, x + 5, 308 - tall * 0.6);
+  }
+  slab(ctx, '#805843', 1262, 302, 62, 8);
+  slab(ctx, '#d0a570', 1262, 302, 62, 2);
+  slab(ctx, '#4f9bab', 1270, 305, 26, 3);
+  slab(ctx, '#3c2830', 1318, 305, 2, 2);
+  for (const [x, y] of [[576, 152], [590, 150], [604, 153], [618, 151], [634, 154], [648, 152]]) picture(ctx, ['..o...oO.', 'g.OooOO.o', '.dgO.dg..'], { o: '#a5803f', O: '#6f5034', g: '#7f9150', d: '#4c5c40' }, x * 2, y * 2);
   // The stand the thistle grows in.
   for (let i = 0; i < 6; i++) clump(ctx, 471 + i * 4.5, 149 + (i % 2), 5, 5, 40 + i, GRASS);
 }

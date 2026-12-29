@@ -404,7 +404,10 @@ const DONKEY_PAINT: Letters = {
   o: rgb('#6a4a58'), m: rgb('#7a5260'), T: rgb('#e08d8c'), Z: rgb('#fff6d8')
 };
 
-function donkey(mouth: Mouth, nod: number, tail: number, wink: boolean, ear: number): Picture {
+/** What the donkey makes of what he has just heard. */
+export type Bearing = 'easy' | 'up' | 'down' | 'away';
+
+function donkey(mouth: Mouth, nod: number, tail: number, wink: boolean, ear: number, bearing: Bearing): Picture {
   const sheet = new Sheet(1, 80, 68);
   sheet.limb(2, GREY, 19, -22, 23, -19, 24 + tail, -13);
   lock(sheet, ramp('#4a4356', '#332d42'), 22 + tail, -13, 7, tail, 4);
@@ -440,7 +443,9 @@ function donkey(mouth: Mouth, nod: number, tail: number, wink: boolean, ear: num
   // The far ear, the neck, the mane and the head.
   const hy = -41 + nod;
   sheet.next();
-  shape(sheet, FAR_GREY, -10, hy + 2, -14, hy - 5, -15, hy - 11, -13, hy - 13, -9, hy - 9, -6, hy - 3, -5, hy + 2);
+  if (bearing === 'up') shape(sheet, FAR_GREY, -11, hy + 2, -13, hy - 6, -11, hy - 16, -9, hy - 17, -7, hy - 12, -7, hy + 2);
+  else if (bearing === 'down') shape(sheet, FAR_GREY, -9, hy + 3, -14, hy - 2, -21, hy - 1, -24, hy + 3, -21, hy + 5, -14, hy + 4);
+  else shape(sheet, FAR_GREY, -10, hy + 2, -14, hy - 5, -15, hy - 11, -13, hy - 13, -9, hy - 9, -6, hy - 3, -5, hy + 2);
   sheet.next();
   shape(sheet, GREY[1], -16, hy + 13, -5, hy + 3, -1, hy + 7, 0, -22, -8, -18, -13, -20);
   shape(sheet, GREY[2], -13, hy + 13, -8, hy + 10, -3, -20, -8, -18, -13, -20);
@@ -451,14 +456,24 @@ function donkey(mouth: Mouth, nod: number, tail: number, wink: boolean, ear: num
     rows[5] = rows[5].replace('WKKE', 'NNNN');
     rows[6] = rows[6].replace('WKKW', 'llll');
   }
-  const left = -24;
-  draw(sheet, DONKEY_PAINT, rowsOf(DONKEY_JAW[mouth]), left, hy + rows.length);
+  const away = bearing === 'away';
+  const left = away ? -13 : -24;
+  const side = (r: string[]) => (away ? r.map(q => [...q].reverse().join('')) : r);
+  draw(sheet, DONKEY_PAINT, side(rowsOf(DONKEY_JAW[mouth])), left, hy + rows.length);
   sheet.join();
-  draw(sheet, DONKEY_PAINT, rows, left, hy);
+  draw(sheet, DONKEY_PAINT, side(rows), left, hy);
   // The near ear, a good deal of it, and the fringe between them, dripping.
   sheet.next();
-  shape(sheet, GREY, -6, hy + 3, -6, hy - 4, -3 + ear, hy - 11, ear, hy - 13, 2 + ear, hy - 10, 1, hy - 3, -1, hy + 3);
-  shape(sheet, rgb('#e3a9a4'), -4, hy + 1, -4, hy - 3, -1 + ear, hy - 10, ear, hy - 9, -1, hy - 3, -2, hy + 1);
+  if (bearing === 'down') {
+    shape(sheet, GREY, -7, hy + 3, -3, hy - 3, 4, hy - 3, 9, hy + 2, 10, hy + 6, 6, hy + 6, 0, hy + 4);
+    shape(sheet, rgb('#e3a9a4'), -4, hy + 1, -2, hy - 1, 4, hy - 1, 7, hy + 3, 3, hy + 3);
+  } else if (bearing === 'up') {
+    shape(sheet, GREY, -6, hy + 3, -7, hy - 6, -5, hy - 16, -3, hy - 18, 0, hy - 13, 0, hy - 4, -1, hy + 3);
+    shape(sheet, rgb('#e3a9a4'), -4, hy + 1, -5, hy - 6, -3, hy - 14, -2, hy - 12, -2, hy + 1);
+  } else {
+    shape(sheet, GREY, -6, hy + 3, -6, hy - 4, -3 + ear, hy - 11, ear, hy - 13, 2 + ear, hy - 10, 1, hy - 3, -1, hy + 3);
+    shape(sheet, rgb('#e3a9a4'), -4, hy + 1, -4, hy - 3, -1 + ear, hy - 10, ear, hy - 9, -1, hy - 3, -2, hy + 1);
+  }
   for (const [x, long] of [[-9, 4], [-13, 4], [-6, 5]]) lock(sheet, ramp('#5a5268', '#3b344b'), x, hy - 2, long, -1, 4);
   return sheet.finish();
 }
@@ -467,7 +482,7 @@ const DROP: Letters = { a: rgb('#e4f6fb'), b: rgb('#8cc4dc') };
 const DRIP = 'a. ab bb';
 
 /** The donkey: wet through, and at peace with it. */
-export function drawDonkey(ctx: Ctx, x: number, y: number, talking: boolean, clock: number): void {
+export function drawDonkey(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, bearing: Bearing = 'easy'): void {
   show(ctx, x, y, `puddle${round(clock, 1.2, 3)}`, () => {
     const sheet = new Sheet(1, 80, 20);
     const ring = round(clock, 1.2, 3);
@@ -477,8 +492,8 @@ export function drawDonkey(ctx: Ctx, x: number, y: number, talking: boolean, clo
     return sheet.finish();
   });
   const mouth = mouthAt({ talking, clock });
-  const [nod, tail, wink, ear] = [now(clock, 1.3, 0.3) ? 1 : 0, sway(clock, 2, 2), now(clock, 0.9, 0.8), now(clock, 0.7, 0.93) ? 3 : 1];
-  show(ctx, x, y, ['donkey', mouth, nod, tail, wink, ear].join(), () => donkey(mouth, nod, tail, wink, ear));
+  const [nod, tail, wink, ear] = [now(clock, 1.3, 0.3) ? 1 : 0, sway(clock, 2, 2), bearing === 'away' || (bearing !== 'up' && now(clock, 0.9, 0.8)), now(clock, 0.7, 0.93) ? 3 : 1];
+  show(ctx, x, y, ['donkey', mouth, nod, tail, wink, ear, bearing].join(), () => donkey(mouth, nod, tail, wink, ear, bearing));
   for (let i = 0; i < 5; i++) {
     const t = (clock * 0.8 + i * 0.37) % 1;
     const [dx, dy] = [[-34, -40], [-14, -22], [6, -18], [22, -20], [-44, -42]][i];
@@ -960,57 +975,117 @@ export function drawPancetta(ctx: Ctx, clock: number): void {
   });
 }
 
-/* L B b e  felt, light to dark, and the dark inside it     R r  its band     P p q  U u v  the two cushions */
+/* L B b e  felt, light to dark, and the dark under its brim     R r  its band     P p q  U u v  a red feather and a blue one     Y y z  a cushion */
 const HAT = `
-  LLLLLLLBBBBBBBbbb
-  .bBBBBBBBBBBbbee.
-  ...RRRRRRRRrrr...
-  ...rRRRRRRrrrr...
-  ...LLBBBBBBbbb...
-  ...LBBBBBBBbbb...
-  ....LBBBBBbbe....
-  ....LBBbBBbbe....
-  .....bbe.bbe.....`;
-/** The right way up, once he has kicked it over on his way out. */
-const HAT_UP = `
-  .....LLB.LBb.....
-  ....LLBBbBBbb....
-  ....LBBBBBBbb....
-  ....LBBBBBbbb....
-  ....RRRRRRrrr....
-  ....rRRRRrrrr....
-  LLLLeeeeeeeeebbb.
-  .LBBBBBBBBBBbbbee
-  ...bbbbbbbbbeee..`;
-const LINING = `
-  ..eeeeeeeeeeeee..
-  .bbeeeeeeeeeeebb.`;
-const CUSHIONS = [`
-  ..PPPPp...
-  PPppppppq.
-  pppqppppqq
-  .pppppqqq.
-  ..qqqqq...`, `
-  ..UUUu...
-  UUuuuuuv.
-  uuuvuuuvv
-  .uuuuvvv.
-  ..vvvvv..`];
+  .......LLL..LBb......
+  ......LBBBbLBBbb.....
+  ......LBBBBBBBbb.....
+  .....LBBBBBBBBbbb....
+  .....LBBBBBBBBbbb....
+  .....RRRRRRRRRrrr....
+  .....RRRRRRRRRrrr....
+  .LL..rrRRRRRRrrrr.bb.
+  LLLLLeeeeeeeeeeebbbbe
+  .LBBBBBBBBBBBBBBbbbe.
+  ...bbbbbbbbbbbbbee...`;
+/** The same with somebody sitting on it. */
+const HAT_SAT_ON = `
+  .....bbbbbbbbbbbb......
+  .....LBBBBBBBBBbb......
+  ....LBBBBBBBBBBBbb.....
+  ....LBBBBBBBBBBBbb.....
+  ....RRRRRRRRRRRrrr.....
+  .....RRRRRRRRRrrr......
+  LLL..rrRRRRRRrrrr...bb.
+  .LLLLeeeeeeeeeeeebbbbbe
+  ..LBBBBBBBBBBBBBBbbbbe.
+  ....bbbbbbbbbbbbbbee...`;
+const FEATHERS = [`
+  .PPP........
+  PPppP.......
+  PpqppP......
+  .pqpppP.....
+  .ppqpppP....
+  ..ppqppP....
+  ..ppqpppP...
+  ...ppqppp...
+  ....pqppp...
+  ....qpqppp..
+  .....qqqpp..
+  .......qqqp.`, `
+  ..UUUU......
+  UUuuuuUU....
+  UuvvuuuuUU..
+  .uuuvvuuuuU.
+  ..uuuuvvuuuu
+  ....vvuuvvuu
+  .......vvvvv`];
+/** The feathers when they have to come out sideways from under a seagull. */
+const FLATTENED = [`
+  .PPPPP.......
+  PPppppPPPP...
+  PpqqqqppppPP.
+  .ppppqqqqpppp
+  ...qqqqqqqqqq`, `
+  .UUUUu.....
+  UUuuuuuUU..
+  uuvvvvuuuuu
+  .vvvvvvvvvv`];
+const CUSHION = `
+  Y.YRYYYRYYYRYy..z
+  .YYRyyyRyyyRyyzz.
+  .yyryyyryyyryzzz.
+  z.zrzzzrzzzrzz..z`;
+/** The same with nobody on it. */
+const PLUMPED = `
+  Y...YYYYYYY...y
+  .YYYYRYYYRYyyy.
+  .YYyyRyyyRyyyy.
+  ..YyyRyyyRyyz..
+  ..YyyRyyyRyyz..
+  ..YyyryyyryyZ..
+  .YyyyryyyryyZz.
+  .yyyzrzzzrzzzz.
+  z...zzzzzzz...z`;
 const HAT_PAINT: Letters = {
-  L: rgb('#b98658'), B: rgb('#8a5f3e'), b: rgb('#5f3f34'), e: rgb('#3a2630'), R: rgb('#e2574a'), r: rgb('#a83440'),
-  P: rgb('#ef7b66'), p: rgb('#d9534a'), q: rgb('#9c3344'), U: rgb('#8cc0d6'), u: rgb('#4f86a8'), v: rgb('#365a80')
+  L: rgb('#c08c5c'), B: rgb('#8f6240'), b: rgb('#5f3f34'), e: rgb('#3a2630'), R: rgb('#e2574a'), r: rgb('#a83440'),
+  P: rgb('#ff8f74'), p: rgb('#dc4f48'), q: rgb('#9c2f42'), U: rgb('#9fd8ee'), u: rgb('#4c94c4'), v: rgb('#2f5d8c'),
+  Y: rgb('#ffe9a4'), y: rgb('#e2ae4a'), z: rgb('#a87434'), Z: rgb('#a87434')
 };
 
-/** His hat on the point of a steeple, with cushions: upside down round whoever lives in it, and anyhow when he has gone. `y` is where the point goes in. */
-export function drawHat(ctx: Ctx, x: number, y: number, tenant: { laughing: boolean; clock: number } | null): void {
+/** His hat with nobody in it, the middle of its brim at the point given and its feathers behind it. */
+export function hatOn(sheet: Sheet, x: number, y: number, flip = false): void {
+  const lay = (rows: readonly string[], left: number, top: number) =>
+    draw(sheet, HAT_PAINT, flip ? rows.map(r => [...r].reverse().join('')) : rows, x + (flip ? 1 - left - rows[0].length : left), y + top);
+  lay(rowsOf(FEATHERS[0]), -14, -14);
+  lay(rowsOf(FEATHERS[1]), -15, -8);
+  lay(rowsOf(HAT), -10, -9);
+}
+
+/** What he sat on, left on the ledge at the foot of the steeple. */
+export function drawCushion(ctx: Ctx, x: number, y: number): void {
+  show(ctx, x, y, 'cushion', () => {
+    const sheet = new Sheet(1, 44, 24);
+    draw(sheet, HAT_PAINT, rowsOf(PLUMPED), -7, -8);
+    return sheet.finish();
+  });
+}
+
+/** His hat on the point of a steeple, and on top of it whoever lives there. `y` is where the point goes in. Somebody hanging on to the point pushes it up and to one side. */
+export function drawHat(ctx: Ctx, x: number, y: number, tenant: { laughing: boolean; clock: number } | null, pushed = false): void {
   const how = tenant && mood(tenant.laughing, tenant.clock);
-  show(ctx, x, y, ['hat', ...(how ?? [])].join(), () => {
-    const sheet = new Sheet(1, 60, 44);
-    if (how) draw(sheet, HAT_PAINT, rowsOf(LINING), -8, -10);
-    draw(sheet, HAT_PAINT, rowsOf(CUSHIONS[0]), how ? -13 : -14, how ? -14 : -6);
-    draw(sheet, HAT_PAINT, rowsOf(CUSHIONS[1]), how ? 4 : 6, how ? -14 : -5);
-    if (how) perched(sheet, ...how, -5);
-    draw(sheet, HAT_PAINT, rowsOf(how ? HAT : HAT_UP), -8, how ? -8 : -6);
+  show(ctx, x - (pushed ? 10 : 0), y - (pushed ? 6 : 0), ['hat', pushed, ...(how ?? [])].join(), () => {
+    const sheet = new Sheet(1, 60, 48);
+    if (!how) {
+      hatOn(sheet, 0, 1);
+      return sheet.finish();
+    }
+    draw(sheet, HAT_PAINT, rowsOf(FLATTENED[0]), -19, -9);
+    draw(sheet, HAT_PAINT, rowsOf(FLATTENED[1]), -16, -5);
+    draw(sheet, HAT_PAINT, rowsOf(HAT_SAT_ON), -11, -7);
+    draw(sheet, HAT_PAINT, rowsOf(CUSHION), -9, -10);
+    // Lower when he is pushed, to keep the end of his beak in the picture.
+    perched(sheet, ...how, pushed ? -4 : -6);
     return sheet.finish();
   });
 }
@@ -1083,5 +1158,5 @@ export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: st
 export const ANIMALS: readonly Drawing[] = [
   ...drawings(COW_PAINT, COW, COW_EYES, ...Object.values(JAW)), ...drawings(DONKEY_PAINT, DONKEY, ...Object.values(DONKEY_JAW)), ...drawings(DROP, DRIP), ...drawings(GULL_PAINT, GULL, GULL_HEAD, GULL_LAUGH),
   ...drawings(CRAB_PAINT, CRAB, EYES, EYES_SHUT, CLAW, BOTTLE), ...drawings(FLOWER_PAINT, FLOWER), ...drawings(DOG_PAINT, DOG, ...Object.values(DOG_JAW)), ...drawings(SHEEP_PAINT, SHEEP), ...drawings(CAT_PAINT, CAT),
-  ...drawings(HAT_PAINT, HAT, HAT_UP, LINING, ...CUSHIONS), ...drawings(TIN_PAINT, TIN)
+  ...drawings(HAT_PAINT, HAT, HAT_SAT_ON, ...FEATHERS, ...FLATTENED, CUSHION, PLUMPED), ...drawings(TIN_PAINT, TIN)
 ];

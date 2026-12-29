@@ -1,7 +1,8 @@
 /** Everybody who can move, each standing on the point given. */
-import { oval, slab, stroke, under, within, type Ctx } from './brush';
+import { oval, stroke, under, type Ctx } from './brush';
+import { aloftPicture, type Aloft } from './aloft';
 import { hamish, nuria, piper } from './fiesta';
-import { barrel, boots, captain, dolors, fisher, quim } from './crew';
+import { boots, captain, dolors, fisher, quim } from './crew';
 import { avia, ferran, granny, lawyer } from './elders';
 import { FACES, HATS } from './faces';
 import { figure, headPaint, HELD, trunkPaint, type Dressed, type Look, type Pose } from './figure';
@@ -9,10 +10,11 @@ import { TRUNKS } from './folk';
 import { paco } from './paco';
 import { stamp } from './pixels';
 import { drawings, type Drawing } from './puppet';
-import { mix, picture } from './tones';
+import type { Weather } from './story';
+import { mix } from './tones';
 
 export type { Look, Pose };
-export { drawCask, drawCat, drawCow, drawCrab, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
+export { drawCask, drawCat, drawCow, drawCrab, drawCushion, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
 
 export interface PacoPose {
   /** 1 to face right, -1 to face left. */
@@ -29,11 +31,17 @@ export interface PacoPose {
   clock: number;
 }
 
-export function drawPaco(ctx: Ctx, x: number, y: number, p: PacoPose, turn = 0, aloft = false): void {
-  if (!aloft && !turn) oval(ctx, 'rgba(30,20,40,0.28)', x + (p.sitting ? 18 * p.face : 2), y, p.sitting ? 34 : 17, 4);
-  const { canvas, ox, oy } = paco(p, turn ? 'thrown' : aloft ? 'aloft' : p.sitting ? 'sand' : 'stand');
+export function drawPaco(ctx: Ctx, x: number, y: number, p: PacoPose, turn = 0, wet = false, sky: Weather | null = null): void {
+  if (!turn) oval(ctx, 'rgba(30,20,40,0.28)', x + (p.sitting ? 18 * p.face : 2), y, p.sitting ? 34 : 17, 4);
+  const { canvas, ox, oy } = paco(p, turn ? 'thrown' : p.sitting ? 'sand' : 'stand', wet, sky);
   if (turn) stamp(ctx, canvas, x, y - 40, ox, oy - 20, turn);
   else stamp(ctx, canvas, x, y, ox, oy);
+}
+
+/** Paco with his arms round a steeple. */
+export function drawAloft(ctx: Ctx, x: number, y: number, p: Aloft): void {
+  const { canvas, ox, oy } = aloftPicture(p);
+  stamp(ctx, canvas, x, y, ox, oy);
 }
 
 /** Anybody on the island who is not Paco. */
@@ -43,29 +51,6 @@ export function person(ctx: Ctx, x: number, y: number, look: Look, p: Pose): voi
   stamp(ctx, canvas, x, y, ox, oy);
 }
 
-/** The captain in her booth out of the rain, as much of her as the window shows, with her tea on the sill where it can steam the glass up. */
-export function drawBooth(ctx: Ctx, talking: boolean, clock: number): void {
-  within(ctx, 1292, 222, 52, 32, () => {
-    slab(ctx, '#ffd98a', 1292, 222, 52, 32);
-    person(ctx, 1326, 306, CAST.captain, { face: -1, talking, clock });
-    slab(ctx, '#7c5638', 1292, 252, 52, 2);
-    for (let i = 0; i < 2; i++) {
-      const t = (clock * 0.35 + i / 2) % 1;
-      const x = (k: number) => 1298 + i * 4 + Math.sin(k * 0.5 + i) * 2;
-      const y = 240 - t * 14;
-      if (t < 0.9) stroke(ctx, t < 0.5 ? '#ffffff' : '#fff0cc', 2, x(y), y, x(y - 3), y - 3, x(y - 6), y - 6);
-    }
-    picture(ctx, `
-      kkkkkk..
-      kTTTTkkk
-      kWWwwk.k
-      kWWwwk.k
-      kWWwwkkk
-      kWwwsk..
-      .kkkk...`, { k: '#4a3a50', T: '#8a4a28', W: '#ffffff', w: '#dfe6ea', s: '#a9b6c4' }, 1294, 240);
-  });
-}
-
 /** Captain Montserrat McTavish, built like a harbour wall, with a mug that says nothing but thinks it. */
 export function drawCaptain(ctx: Ctx, x: number, y: number, talking: boolean, clock: number): void {
   person(ctx, x, y, CAST.captain, { face: -1, talking, clock, arms: 'hold' });
@@ -73,21 +58,6 @@ export function drawCaptain(ctx: Ctx, x: number, y: number, talking: boolean, cl
     const t = (clock * 0.4 + i / 2) % 1;
     if (t < 0.8) stroke(ctx, `rgba(255,255,255,${0.6 - t * 0.6})`, 2, x - 27 + Math.sin(t * 7 + i) * 2, y - 50 - t * 16, x - 27 + Math.sin(t * 7 + i + 1) * 2, y - 53 - t * 16);
   }
-}
-
-/** Auld Jaume, his barrel and his rod. */
-export function drawFisher(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, sway: number): void {
-  under(ctx, x + 6, y, 30);
-  const seat = barrel();
-  stamp(ctx, seat.canvas, x, y, seat.ox, seat.oy);
-  person(ctx, x, y - 28, CAST.fisher, { face: 1, talking, clock, sitting: true, arms: 'hold' });
-  const tip = Math.sin(clock * 1.3) * 2 * sway;
-  const bob = Math.sin(clock * 1.7) * 1.4 * sway;
-  stroke(ctx, '#a87c48', 3.4, x + 22, y - 48, x + 34, y - 66);
-  stroke(ctx, '#7a5a34', 2, x + 34, y - 66, x + 50, y - 86, x + 60, y - 95 + tip * 0.5, x + 72, y - 101 + tip);
-  stroke(ctx, 'rgba(255,255,255,0.7)', 1, x + 72, y - 101 + tip, x + 74, y - 78 + bob);
-  slab(ctx, '#f6f2e6', x + 72, y - 80 + bob, 4, 2);
-  slab(ctx, '#d8402f', x + 72, y - 78 + bob, 4, 4);
 }
 
 /** A pile of left boots, with or without the green one. */

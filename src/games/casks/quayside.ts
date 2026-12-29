@@ -1,0 +1,231 @@
+/** Auld Jaume and the captain, and what changes about them as the story gets on: a fish, a frame to put it in, and tea. */
+import { glow, oval, poly, slab, stroke, tone, under, within, type Ctx } from './brush';
+import { barrel, fisher, type Jaume } from './crew';
+import { drawTin } from './animals';
+import type { Look } from './figure';
+import { BOOTH, tally } from './harbour';
+import { CAST, person } from './people';
+import { stamp } from './pixels';
+import { rowsOf } from './puppet';
+import { picture } from './tones';
+
+const him = (how: Jaume): Look => ({ own: m => fisher(m, how), tall: 0.62, wide: 1.15 });
+const JAUME = {
+  still: CAST.fisher as Look,
+  hurrah: him({ hurrah: true }),
+  proud: him({ straight: true }),
+  combed: him({ straight: true, combed: true }),
+  up: him({ straight: true, combed: true, stuck: true })
+};
+export type Mood = 'still' | 'proud' | 'combed';
+
+/** Where he sits, and where her door is. */
+export const SEAT = 902;
+const DOOR = BOOTH.x + 26;
+const WALK = 2.1;
+/** How far along the quay he has got with his barrel, so many seconds after he set off. */
+export const strollOf = (age: number): number => SEAT + (DOOR - SEAT) * Math.min(1, age / WALK);
+
+/** On his feet for the first time since 1996, and then on his way. What he sat on comes with him. */
+export function drawStroll(ctx: Ctx, y: number, clock: number, age: number | null): void {
+  const x = strollOf(age ?? 0);
+  within(ctx, 0, 0, BOOTH.x, 360, () => person(ctx, x, y + (age === null ? 0 : 4), JAUME.up, { face: 1, clock, stride: age === null ? undefined : x * 0.13 }));
+}
+
+/** Auld Jaume, his barrel and his rod. `caught` is how many seconds he has had a fish for. */
+export function drawFisher(ctx: Ctx, x: number, y: number, mood: Mood, talking: boolean, clock: number, sway: number, caught: number | null): void {
+  under(ctx, x + 6, y, 30);
+  const seat = barrel();
+  stamp(ctx, seat.canvas, x, y, seat.ox, seat.oy);
+  const pull = caught !== null && caught < 0.55;
+  const got = caught !== null && !pull;
+  const hop = got && caught < 0.85 ? 4 : 0;
+  person(ctx, x, y - 28 - hop, got ? JAUME.hurrah : JAUME[mood], { face: 1, talking: talking || pull, clock, sitting: true, arms: 'hold' });
+  const rod = (...pts: number[]) => {
+    const all = pts.map((v, i) => (i % 2 ? y : x) + v);
+    stroke(ctx, '#a87c48', 3.4, ...all.slice(0, 4));
+    stroke(ctx, '#7a5a34', 2, ...all.slice(2));
+  };
+  const line = (...pts: number[]) => stroke(ctx, 'rgba(255,255,255,0.8)', 1, ...pts.map((v, i) => (i % 2 ? y : x) + v));
+  if (pull) {
+    // Bent double by something that is in no position to pull.
+    const tug = Math.sin(clock * 40) * 2 * sway;
+    rod(22, -48, 32, -74, 44, -98, 60, -108, 76, -102, 86, -86 + tug);
+    line(86, -86 + tug, 88, -72);
+    for (const [dx, w] of [[76, 24], [82, 12]]) slab(ctx, '#ffffff', x + dx, y - 74 - (24 - w) / 3, w, 2);
+    return;
+  }
+  if (got) {
+    const swing = Math.sin(caught * 7) * Math.max(2 * sway, 14 * (1 - caught));
+    const [tx, ty] = [x + 78 + swing, y - 80];
+    rod(22, -48, 30, -72, 44, -98, 58, -114, 70, -120);
+    line(70, -120, 74 + swing * 0.7, -108, tx - x, ty - y - 18);
+    splash(ctx, x + 82, y - 70, caught - 0.55);
+    drawTin(ctx, tx, ty);
+    // It drips, and it shines, and it has a lid on.
+    for (let i = 0; i < 3; i++) {
+      const k = (clock * 1.4 * sway + i / 3) % 1;
+      slab(ctx, '#bfe6f0', tx - 10 + i * 9, ty + 4 + k * 8, 2, 4);
+    }
+    const beam = [12, 8, 4, 0][Math.floor(clock * 5) % 4];
+    if (beam) {
+      slab(ctx, '#ffffff', tx + 10 - beam, ty - 18, beam * 2 + 2, 2);
+      slab(ctx, '#ffffff', tx + 10, ty - 18 - beam, 2, beam * 2 + 2);
+      slab(ctx, '#fff3b8', tx + 8, ty - 20, 6, 6);
+    }
+    return;
+  }
+  const tip = Math.sin(clock * 1.3) * 2 * sway;
+  const bob = Math.sin(clock * 1.7) * 1.4 * sway;
+  rod(22, -48, 34, -66, 50, -86, 60, -95 + tip * 0.5, 72, -101 + tip);
+  line(72, -101 + tip, 74, -78 + bob);
+  slab(ctx, '#f6f2e6', x + 72, y - 80 + bob, 4, 2);
+  slab(ctx, '#d8402f', x + 72, y - 78 + bob, 4, 4);
+}
+
+/** Up over the wall, open like a hand, and down again: `age` seconds after something left the water. */
+function splash(ctx: Ctx, x: number, y: number, age: number): void {
+  if (age > 0.75) return;
+  const k = age / 0.75;
+  const high = Math.sin(Math.min(1, k * 1.3) * Math.PI) * 34;
+  if (high > 2) {
+    poly(ctx, '#8cc4dc', x - 13, y, x - 9, y - high * 0.7, x - 4, y - high * 0.4, x, y - high, x + 5, y - high * 0.45, x + 11, y - high * 0.75, x + 14, y);
+    poly(ctx, '#ffffff', x - 11, y, x - 9, y - high * 0.6, x - 4, y - high * 0.3, x, y - high * 0.86, x + 3, y - high * 0.3, x + 6, y);
+  }
+  for (let i = 0; i < 9; i++) {
+    const out = (i - 4) * 9;
+    const up = (30 + ((i * 7) % 5) * 6) * k - 62 * k * k;
+    slab(ctx, i % 2 ? '#ffffff' : '#bfe6f0', x + out * (0.4 + k), y - 12 - up, 2 + (i % 3 ? 2 : 0), 4);
+  }
+}
+
+/** The score on the wall, the fish itself in a frame, and, once he has company, a cup too many. */
+export function drawTrophy(ctx: Ctx): void {
+  tally(ctx, 7);
+  const [x, y] = [866, 300];
+  under(ctx, x, y, 16);
+  for (const dx of [-12, 10]) slab(ctx, '#5c3b2a', x + dx, y - 26, 3, 26);
+  slab(ctx, '#4e3018', x - 22, y - 34, 44, 30);
+  slab(ctx, '#d9a33f', x - 20, y - 32, 40, 26);
+  slab(ctx, '#ffe08a', x - 20, y - 32, 40, 2);
+  slab(ctx, '#ffe08a', x - 20, y - 32, 2, 26);
+  slab(ctx, '#7a3040', x - 16, y - 28, 32, 18);
+  slab(ctx, '#5a2036', x - 16, y - 28, 32, 2);
+  picture(ctx, SMALL_TIN, SMALL_PAINT, x - 13, y - 26);
+  slab(ctx, '#ffe9a8', x - 6, y - 8, 12, 2);
+}
+const SMALL_TIN = rowsOf(`
+  ..aabbbbbbb..
+  .abbffffbfcd.
+  abbffFkffbbcd
+  .bccccccccdd.
+  .YYyyyyyyyyo.
+  .Yyyffffyyyo.
+  .yyyyyyyyyoo.`);
+const SMALL_PAINT = { a: '#f1f5f2', b: '#c3ced3', c: '#8a97a2', d: '#5d6679', y: '#f6cd58', Y: '#fbe59a', o: '#cf9030', f: '#3f7fa0', F: '#8ec6d8', k: '#2b2a44' };
+
+const CUP = rowsOf(`
+  kkkkkk..
+  kTTTTkkk
+  kWWwwk.k
+  kWWwwkkk
+  kWwwsk..
+  .kkkk...`);
+const CUPS = [{ k: '#4a3a50', T: '#8a4a28', W: '#ffffff', w: '#dfe6ea', s: '#a9b6c4' }, { k: '#4a2c3c', T: '#8a4a28', W: '#f7a08a', w: '#d9604f', s: '#a83c4a' }];
+function cup(ctx: Ctx, which: 0 | 1, x: number, y: number, clock: number): void {
+  picture(ctx, CUP, CUPS[which], x, y - 12);
+  const t = (clock * 0.35 + which * 0.4) % 1;
+  if (t > 0.85) return;
+  const wave = (k: number) => x + 5 + Math.sin(k * 0.5 + which) * 2;
+  const top = y - 15 - t * 12;
+  stroke(ctx, t < 0.5 ? '#ffffff' : '#f3ead8', 2, wave(top), top, wave(top - 3), top - 3, wave(top - 6), top - 6);
+}
+
+/** On the ground beside him, his and somebody's. */
+export function drawCups(ctx: Ctx, clock: number): void {
+  under(ctx, 944, 310, 14);
+  cup(ctx, 0, 930, 311, clock);
+  cup(ctx, 1, 946, 312, clock);
+}
+
+/** His rod and what is left of his place, when he has gone in out of the rain. */
+export function drawAway(ctx: Ctx): void {
+  stroke(ctx, '#a87c48', 3.4, 900, 299, 912, 268);
+  stroke(ctx, '#7a5a34', 2, 912, 268, 938, 206);
+  // A ring where a barrel has kept the ground dry since 1996.
+  oval(ctx, 'rgba(228,214,184,0.6)', 902, 300, 20, 4);
+  oval(ctx, 'rgba(110,98,92,0.55)', 902, 300, 14, 2.6);
+}
+
+/* All of them for the right foot, which is the point: heel to the right, toe to the left. */
+const RIGHT = rowsOf(`
+  ...LLLk
+  ...Llld
+  ...Llld
+  .LLllld
+  Lllllld
+  ddddddd
+  sssssss`);
+const PAIRS = [['#8b6a9a', '#4a3a62'], ['#c4603f', '#7c3338'], ['#5a7098', '#35436a'], ['#a8713e', '#5a3428'], ['#6a6c80', '#2c2c3e'], ['#b8a452', '#6a5a3a']];
+/** The other half of thirty years of fishing. */
+function wall(ctx: Ctx, rows: number, lit: boolean): void {
+  const { x, w, top } = BOOTH;
+  for (let r = 0; r < rows; r++) {
+    const y = top + 18 + r * 20;
+    slab(ctx, lit ? '#8a5a34' : '#5c4238', x + 8, y, w - 16, 2);
+    for (let i = 0; i < 5; i++) {
+      const [L, d] = PAIRS[(i + r * 2) % 6];
+      picture(ctx, RIGHT, { L: tone(L, lit ? 0.3 : 0.1), l: tone(L, lit ? 0.05 : -0.12), d, s: '#e6dcc4', k: '#241d30' }, x + 11 + i * 15.4, y - 14);
+    }
+  }
+}
+
+/** One of them has been watered. */
+const POSY = rowsOf(`
+  ..p...y...
+  .pyp.yry.p
+  .gp.g.y.py
+  ..g.gg.g..
+  ...ggggg..`);
+const GREEN_BOOT = rowsOf(`
+  ...LLLLLk
+  ...Lllld.
+  ...Lllld.
+  ...Lllld.
+  .LLlllld.
+  Llllllld.
+  ddddddddd
+  sssssssss`);
+export function drawPosy(ctx: Ctx): void {
+  const [x, y] = [BOOTH.x + BOOTH.w - 16, BOOTH.sill];
+  picture(ctx, POSY, { p: '#ff9fb4', y: '#ffd35c', r: '#e0503f', g: '#6fae58' }, x + 3, y - 25);
+  picture(ctx, GREEN_BOOT, { L: '#8bd08a', l: '#4c9a58', d: '#2c6444', s: '#e6dcc4', k: '#1d3a2a' }, x, y - 16);
+}
+
+/** Her booth when she is outside it, once there is something in it that she does not mind being seen. */
+export function drawShelves(ctx: Ctx): void {
+  wall(ctx, 2, false);
+}
+
+/** The captain in her booth out of the rain, as much of her as the window shows, with her tea on the sill where it can steam the glass up; and in the end, with somebody to steam it up with. */
+export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: readonly [captain: number, fisher: number], two: boolean): void {
+  const { x, w, top, sill } = BOOTH;
+  const middle = x + w / 2;
+  within(ctx, x + 8, top, w - 16, sill - top, () => {
+    slab(ctx, '#f6c878', x + 8, top, w - 16, 60);
+    slab(ctx, '#ffdf9a', x + 24, top, w - 48, 60);
+    wall(ctx, 1, true);
+    // One lamp.
+    slab(ctx, '#5a3a28', middle, top, 2, 6);
+    poly(ctx, '#c9453d', middle - 9, top + 12, middle - 4, top + 5, middle + 6, top + 5, middle + 11, top + 12);
+    slab(ctx, '#fff8dc', middle - 5, top + 12, 12, 2);
+    glow(ctx, middle, top + 16, 30, '255,240,180');
+    person(ctx, two ? x + 64 : x + 54, two ? 312 : 320, CAST.captain, { face: -1, talking: says === 'captain', clock: clocks[0] });
+    if (two) person(ctx, x + 28, 314, JAUME.combed, { face: 1, talking: says === 'fisher', clock: clocks[1] });
+    if (two) cup(ctx, 1, x + 36, sill, clocks[0]);
+    cup(ctx, 0, two ? x + 52 : x + 14, sill, clocks[0] + 1);
+  });
+  if (!two) return;
+  // What comes out of the window, on the wet stones.
+  poly(ctx, 'rgba(255,214,130,0.24)', middle - 36, 304, middle + 36, 304, middle + 54, 330, middle - 54, 330);
+}

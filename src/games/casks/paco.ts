@@ -7,6 +7,8 @@
 import { mouthAt, phaseAt, ramp, rgb, Sheet, towards, DUSK, SUN, type Paint, type Picture, type Ramp } from './figure';
 import { draw, joint, rowsOf } from './puppet';
 
+export type Sky = 'sun' | 'rain' | 'wind' | 'fog';
+
 interface PacoLook {
   face: 1 | -1;
   /** Sixteenths of two steps, or null when he stands. */
@@ -20,7 +22,12 @@ interface PacoLook {
   breath: 0 | 1;
   casks: number;
   boot: boolean;
-  pose: 'stand' | 'sand' | 'aloft' | 'thrown';
+  pose: 'stand' | 'sand' | 'thrown';
+  /** Out of a fountain, so his hair is flat. */
+  wet: boolean;
+  /** What the weather is doing to him, and how far it has got: a drop on its way down, a gust. */
+  sky: Sky | null;
+  beat: number;
 }
 
 /*
@@ -29,7 +36,7 @@ interface PacoLook {
  * u      last night, under the eyes   n      the light on his nose
  * t      stubble    m  his mouth
  */
-const HEAD = `
+export const HEAD = `
   .....HHhhh.....
   ...HHhhhHHhD...
   ..HHhhDhhHhhDh.
@@ -45,8 +52,46 @@ const HEAD = `
   ....dttmmmmmt..
   ....dtttttttt..
   .....ddtttt....`;
+/** His hair with a fountain in it. */
+const WET = rowsOf(`
+  ...............
+  ...............
+  .....HHHhhh....
+  ...HHhhhhhhhhD.
+  ..hhhDhhhDhhhD.
+  .hhDhhhDhhhDhhD
+  .hDhhDShDSShDb.`);
+/** His hair with the wind behind him, and in front. The wind always goes the same way; he is the one who turns. */
+const BLOWN = {
+  behind: [rowsOf(`
+  .......HHhhh...
+  ....HHhhhhHhhh.
+  ..HHhhhhhhDhhhh
+  .Hhhhhhhhhhhh.h
+  .hhhhhhhDDhhhh.
+  .hhDhhDSSDhDDhh`), rowsOf(`
+  .......HHhh.hh.
+  ....HHhhhhhhhhh
+  ..HHhhhhhhDhhD.
+  .Hhhhhhhhhhhhhh
+  .hhhhhhhDDhhh.h
+  .hhDhhDSSDhDh..`)],
+  before: [rowsOf(`
+  ..hh.HHhhh.....
+  hhhhhhhHHhh....
+  .hDhhhhhhhHHh..
+  hhhhhhhDhhhhHh.
+  .DhhhDhhhDDDDD.
+  hhDhhDSSSSSSSS.`), rowsOf(`
+  .hh..HHhhh.....
+  .hhhhhhHHhh....
+  hhDhhhhhhhHHh..
+  .hhhhhhDhhhhHh.
+  hDhhhDhhhDDDDD.
+  .hDhhDSSSSSSSS.`)]
+};
 /** His mouth when it is open, laid on the last three rows. */
-const OPEN: Record<1 | 2, string> = {
+export const OPEN: Record<1 | 2, string> = {
   1: `
   ....dttMMMMMt..
   ....dtttTTTtt..
@@ -61,7 +106,7 @@ const OPEN: Record<1 | 2, string> = {
  * V v      the vest under it           S s d  his neck
  * K G      belt and buckle
  */
-const TRUNK = `
+export const TRUNK = `
   .....oOsSSOo...
   ...oooOqsSVOOq.
   ..oooOOqVVVvOOq
@@ -78,18 +123,18 @@ const TRUNK = `
   .oOOqOq........
   ..OOqq.........`;
 
-const SHIRT = ramp('#e08f3c', '#bd6f2c');
+export const SHIRT = ramp('#e08f3c', '#bd6f2c');
 const SLEEVE = ramp('#bd6f2c');
-const JEANS = ramp('#5f7db4', '#435a8c');
-const FAR_JEANS = ramp('#435a8c');
-const SKIN = ramp('#e8b088', '#c98a62');
-const FAR_SKIN = ramp('#cf9470');
+export const JEANS = ramp('#5f7db4', '#435a8c');
+export const FAR_JEANS = ramp('#435a8c');
+export const SKIN = ramp('#e8b088', '#c98a62');
+export const FAR_SKIN = ramp('#cf9470');
 const LEATHER = ramp('#9a5a30', '#74401f');
-const RUBBER = ramp('#4fa65e', '#2f7040');
+export const RUBBER = ramp('#4fa65e', '#2f7040');
 const HAIR: Paint = [70, 45, 38];
 const S: Paint = rgb('#efba93');
-const PAINT: Record<string, Paint> = {
-  h: HAIR, H: [118, 78, 56], D: [44, 27, 30], S, s: rgb('#dca078'), d: rgb('#b87a58'), n: [255, 214, 178], b: [50, 31, 32], l: rgb('#a86b50'), w: [255, 253, 246], k: [34, 24, 40],
+export const PAINT: Record<string, Paint> = {
+  h: HAIR, H: [118, 78, 56], D: [44, 27, 30], S, s: rgb('#dca078'), d: rgb('#b87a58'), n: [255, 214, 178], r: [226, 92, 74], R: [255, 168, 138], b: [50, 31, 32], l: rgb('#a86b50'), w: [255, 253, 246], k: [34, 24, 40],
   u: towards(S, [138, 92, 120], 0.42), t: towards(S, [92, 74, 84], 0.42), m: [112, 52, 48], M: [92, 24, 38], T: [218, 98, 96], E: [250, 244, 232],
   o: [245, 172, 88], O: [224, 143, 60], q: [184, 104, 42], Q: [146, 76, 40], V: [250, 242, 222], v: [214, 198, 180], K: [70, 44, 34], G: [240, 196, 84]
 };
@@ -97,7 +142,7 @@ const PAINT: Record<string, Paint> = {
 const THIGH = 6.7;
 const SHIN = 6.6;
 /** A cask down a trouser leg: a ball of denim with two hoops showing through. */
-function bulge(sheet: Sheet, cx: number, cy: number, c: Ramp): void {
+export function bulge(sheet: Sheet, cx: number, cy: number, c: Ramp): void {
   const [rx, ry] = [5.8, 5.6];
   sheet.next();
   for (let y = -8; y <= 8; y++) {
@@ -112,7 +157,7 @@ function bulge(sheet: Sheet, cx: number, cy: number, c: Ramp): void {
   }
 }
 
-function shoe(sheet: Sheet, near: boolean, boot: boolean, x: number, y: number, tip: boolean): void {
+export function shoe(sheet: Sheet, near: boolean, boot: boolean, x: number, y: number, tip: boolean): void {
   const [fx, fy] = [Math.round(x), Math.round(y)];
   sheet.next();
   if (near || boot) {
@@ -158,7 +203,8 @@ function buildPaco(p: PacoLook): Picture {
   const far = p.phase === null ? { x: -3.5, up: 0, tip: false } : step(turn + 0.5);
   const spread = p.phase === null ? 0 : Math.abs(near.x - far.x) / 14;
   const hip = sand ? -4 : p.phase === null ? -16 : -16 + Math.round(spread * 1.6);
-  const lean = p.phase === null ? 0 : 1;
+  const windy = p.sky === 'wind' && p.pose === 'stand';
+  const lean = (p.phase === null ? 0 : 1) - (windy ? p.face : 0);
 
   const leg = (side: 'near' | 'far', hx: number, foot: { x: number; up: number; tip: boolean }) => {
     const c = side === 'near' ? JEANS : FAR_JEANS;
@@ -220,21 +266,36 @@ function buildPaco(p: PacoLook): Picture {
   };
   const swing = p.phase === null ? 0 : near.x / 7;
   if (p.pose === 'thrown') arm('far', [6, -3], [10, -12], true);
-  else if (p.pose === 'aloft') arm('far', [6, 0], [11, -8]);
   else if (sand) arm('far', [3, 5], [6, 9]);
   else arm('far', [1 + swing * 3.4, 6], [2 + swing * 7.5, 11.5 - Math.abs(swing) * 1.6]);
 
   draw(sheet, PAINT, rowsOf(TRUNK).slice(0, sand ? 12 : undefined), -7 + lean, up);
+  // Whatever of his shirt is not in his trousers goes with the wind.
+  if (windy) {
+    const back = p.face < 0;
+    for (let j = 0; j < 4; j++) {
+      const long = 5 - j + ((p.beat + j) % 2);
+      sheet.box(back ? -7 + lean - long : 7 + lean, up + 10 + j - (p.beat ? 1 : 0), long, 1, back ? SHIRT[j < 2 ? 0 : 1] : PAINT.q);
+    }
+  }
   const rows = rowsOf(HEAD);
+  if (p.wet || p.sky === 'rain') rows.splice(0, WET.length, ...WET);
+  if (p.sky === 'wind') rows.splice(0, 6, ...BLOWN[p.face > 0 ? 'behind' : 'before'][p.beat]);
+  if (p.sky === 'sun') for (const j of [9, 10, 11]) rows[j] = rows[j].replace(/n(?=n*\.*$)/g, j === 9 ? 'R' : 'r');
   if (p.mouth) rows.splice(-3, 3, ...rowsOf(OPEN[p.mouth]));
   if (p.blink) {
     rows[8] = rows[8].replace(/l/g, 'S');
     rows[9] = rows[9].replace(/[wk]/g, 'l');
   }
-  draw(sheet, PAINT, rows, -6 + lean, up - rows.length + 2);
+  const tilt = windy ? lean - p.face : lean;
+  draw(sheet, PAINT, rows, -6 + tilt, up - rows.length + 2);
+  // From the end of his nose to his shoe, a drop at a time.
+  if (p.sky === 'rain' && p.beat) {
+    sheet.next();
+    sheet.box(8 + tilt, up - 2 + [0, 0, 3, 8][p.beat], 1, p.beat === 1 ? 1 : 2, [190, 226, 244]);
+  }
 
   if (p.pose === 'thrown') arm('near', [-6, -3], [-9, -11], true);
-  else if (p.pose === 'aloft') arm('near', [6, 3], [13, -3]);
   else if (p.talking) arm('near', [2, 6], [9, 3 - p.lift], true);
   else if (sand) arm('near', [4, 4], [10, 2]);
   else arm('near', [-1 - swing * 3.4, 6], [-swing * 7.5, 11.5 - Math.abs(swing) * 1.6]);
@@ -244,10 +305,10 @@ function buildPaco(p: PacoLook): Picture {
 const kept = new Map<string, Picture>();
 
 /** Paco as he is at this moment, made once for each pose there is. */
-export function paco(p: { face: 1 | -1; stride: number; walking: boolean; talking: boolean; casks: number; boot: boolean; clock: number }, pose: PacoLook['pose']): Picture {
+export function paco(p: { face: 1 | -1; stride: number; walking: boolean; talking: boolean; casks: number; boot: boolean; clock: number }, pose: PacoLook['pose'], wet = false, sky: Sky | null = null): Picture {
   const phase = p.walking && pose === 'stand' ? phaseAt(p.stride) : null;
   const look: PacoLook = {
-    face: p.face, phase, pose, casks: p.casks, boot: p.boot, talking: p.talking,
+    face: p.face, phase, pose, wet, sky, beat: sky === 'rain' ? Math.floor(p.clock * 5) % 9 % 4 : sky === 'wind' ? Math.floor(p.clock * 7) % 2 : 0, casks: p.casks, boot: p.boot, talking: p.talking,
     mouth: pose === 'thrown' ? 2 : mouthAt(p),
     lift: p.talking ? Math.round(Math.sin(p.clock * 5) * 1.5) : 0,
     blink: pose === 'sand' ? !p.talking : pose === 'stand' && Math.sin(p.clock * 1.6) > 0.985,
@@ -260,5 +321,5 @@ export function paco(p: { face: 1 | -1; stride: number; walking: boolean; talkin
 }
 
 /** Only the colours, for the test that looks for letters with none. */
-export const PACO_ROWS = [HEAD, OPEN[1], OPEN[2], TRUNK].map(rowsOf);
+export const PACO_ROWS = [...[HEAD, OPEN[1], OPEN[2], TRUNK].map(rowsOf), WET, ...BLOWN.behind, ...BLOWN.before];
 export const PACO_PAINT = PAINT;

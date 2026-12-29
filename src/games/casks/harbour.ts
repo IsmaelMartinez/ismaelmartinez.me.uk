@@ -785,59 +785,71 @@ const POUND = `
   .kk..k
   kkkkkk`;
 
+/** The ticket booth: its left side, how wide it is, and where its window starts and its counter is. */
+export const BOOTH = { x: 1282, w: 96, top: 218, sill: 264 } as const;
 function booth(ctx: Ctx): void {
   const blue = '#35809c';
-  under(ctx, 1320, 298, 50);
-  slab(ctx, tone(blue, -0.55), 1280, 208, 76, 90);
-  slab(ctx, blue, 1282, 208, 72, 90);
-  for (let i = 0; i < 9; i++) {
-    const x = 1282 + i * 8;
-    const c = i > 6 ? tone(blue, -0.24) : i % 3 === 1 ? tone(blue, 0.1) : blue;
+  const { x: left, w: wide, top, sill } = BOOTH;
+  const right = left + wide;
+  under(ctx, left + wide / 2, 298, 62);
+  slab(ctx, tone(blue, -0.55), left - 2, 208, wide + 4, 90);
+  for (let i = 0; i < wide / 8; i++) {
+    const x = left + i * 8;
+    const c = i > 9 ? tone(blue, -0.24) : i % 3 === 1 ? tone(blue, 0.1) : blue;
     slab(ctx, c, x, 208, 8, 90);
     slab(ctx, tone(c, 0.3), x, 208, 2, 90);
     slab(ctx, tone(blue, -0.42), x + 7, 208, 1.6, 90);
-    dot(ctx, tone(blue, -0.5), x + 3, 263);
+    dot(ctx, tone(blue, -0.5), x + 3, 273);
     dot(ctx, tone(blue, -0.5), x + 3, 290);
     // Grain, and paint the salt has had.
-    if (i % 2) slab(ctx, tone(c, -0.2), x + 3, 272 + (i % 3) * 4, 2, 8);
+    if (i % 2) slab(ctx, tone(c, -0.2), x + 3, 276 + (i % 3) * 4, 2, 8);
     if (i % 4 === 2) slab(ctx, '#b79a78', x + 2, 284, 4, 8);
   }
-  slab(ctx, SHADE, 1282, 212, 72, 7);
-  slab(ctx, '#17323f', 1288, 218, 60, 38);
-  slab(ctx, '#f1e6cf', 1290, 220, 56, 2);
-  slab(ctx, '#cbbda2', 1290, 220, 2, 34);
-  slab(ctx, '#cbbda2', 1344, 220, 2, 34);
-  slab(ctx, '#324c5a', 1292, 222, 52, 32);
-  // Nobody in. A lamp, and a hook where a cap goes.
-  slab(ctx, '#46626e', 1292, 222, 52, 14);
-  slab(ctx, '#5f4a44', 1292, 248, 52, 6);
-  slab(ctx, '#8d6b4c', 1292, 248, 52, 2);
-  slab(ctx, '#f0c04c', 1300, 222, 2, 6);
-  poly(ctx, '#e8b548', 1296, 232, 1298, 227, 1304, 227, 1306, 232);
-  poly(ctx, 'rgba(190,226,230,0.24)', 1310, 222, 1326, 222, 1304, 254, 1292, 254, 1292, 248);
-  slab(ctx, '#fbf4e0', 1284, 255, 68, 2);
-  slab(ctx, '#b9a88c', 1284, 257, 68, 3);
-  slab(ctx, SHADE, 1286, 260, 66, 3);
-  slab(ctx, SHADE, 1332, 267, 16, 20);
-  slab(ctx, '#f7edd4', 1330, 265, 16, 20);
-  for (let i = 0; i < 4; i++) slab(ctx, i ? '#8a6a5c' : '#c9453d', 1332, 268 + i * 4, [12, 10, 12, 6][i], 1);
-  slab(ctx, tone(blue, -0.6), 1280, 294, 76, 4);
+  slab(ctx, SHADE, left, 212, wide, 4);
+  slab(ctx, '#17323f', left + 4, 214, wide - 8, 54);
+  slab(ctx, '#f1e6cf', left + 6, 216, wide - 12, 2);
+  slab(ctx, '#cbbda2', left + 6, 216, 2, 50);
+  slab(ctx, '#cbbda2', right - 8, 216, 2, 50);
+  // Nobody in. A lamp, and a kettle that is always nearly there.
+  slab(ctx, '#324c5a', left + 8, top, wide - 16, sill - top);
+  slab(ctx, '#46626e', left + 8, top, wide - 16, 18);
+  slab(ctx, '#5f4a44', left + 8, 256, wide - 16, 8);
+  slab(ctx, '#8d6b4c', left + 8, 256, wide - 16, 2);
+  slab(ctx, '#5a3a28', left + 48, top, 2, 6);
+  poly(ctx, '#a83a38', left + 39, top + 12, left + 44, top + 5, left + 54, top + 5, left + 59, top + 12);
+  slab(ctx, '#e8b548', left + 43, top + 12, 12, 2);
+  oval(ctx, '#2a2436', left + 24, 250, 9, 7);
+  oval(ctx, '#8d9aa4', left + 24, 250, 7, 5);
+  slab(ctx, '#d3dcdc', left + 18, 246, 6, 2);
+  stroke(ctx, '#2a2436', 2, left + 17, 243, left + 24, 238, left + 31, 243);
+  stroke(ctx, '#8d9aa4', 2, left + 31, 251, left + 37, 245);
+  poly(ctx, 'rgba(190,226,230,0.24)', left + 50, top, left + 68, top, left + 40, sill, left + 22, sill);
+  slab(ctx, '#fbf4e0', left, sill, wide, 2);
+  slab(ctx, '#b9a88c', left, sill + 2, wide, 3);
+  slab(ctx, SHADE, left + 2, sill + 5, wide, 3);
+  slab(ctx, SHADE, right - 24, 274, 16, 20);
+  slab(ctx, '#f7edd4', right - 26, 272, 16, 20);
+  for (let i = 0; i < 4; i++) slab(ctx, i ? '#8a6a5c' : '#c9453d', right - 24, 275 + i * 4, [12, 10, 12, 6][i], 1);
+  slab(ctx, tone(blue, -0.6), left - 2, 294, wide + 4, 4);
   // The awning.
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 11; i++) {
     const c = i % 2 ? '#f7edd4' : '#c9453d';
-    poly(ctx, c, 1272 + i * 10.2, 210, 1283 + i * 7.8, 194, 1290.8 + i * 7.8, 194, 1282.2 + i * 10.2, 210);
-    slab(ctx, tone(c, -0.2), 1272 + i * 10.2, 208, 10.2, 5);
-    slab(ctx, tone(c, -0.2), 1274 + i * 10.2, 213, 6, 2);
+    poly(ctx, c, left - 10 + i * 10.6, 210, left + 1 + i * 8.6, 194, left + 9.6 + i * 8.6, 194, left + 0.6 + i * 10.6, 210);
+    slab(ctx, tone(c, -0.2), left - 10 + i * 10.6, 208, 10.6, 5);
+    slab(ctx, tone(c, -0.2), left - 8 + i * 10.6, 213, 6, 2);
   }
-  slab(ctx, '#ffffff', 1283, 193, 70, 1);
-  slab(ctx, '#4e2430', 1301, 178, 36, 18);
-  slab(ctx, '#f7edd4', 1303, 180, 32, 14);
-  slab(ctx, '#ffffff', 1303, 180, 32, 2);
-  picture(ctx, POUND, { k: '#7a2436' }, 1313, 181);
+  slab(ctx, '#ffffff', left + 1, 193, wide - 1, 1);
+  const board = left + wide / 2 - 18;
+  slab(ctx, '#4e2430', board, 178, 36, 18);
+  slab(ctx, '#f7edd4', board + 2, 180, 32, 14);
+  slab(ctx, '#ffffff', board + 2, 180, 32, 2);
+  picture(ctx, POUND, { k: '#7a2436' }, board + 12, 181);
 }
 
 /** Luggage that has been waiting since the last ferry but one. */
 function luggage(ctx: Ctx): void {
+  ctx.save();
+  ctx.translate(24, 0);
   under(ctx, 1398, 300, 34);
   for (const [x, y, w, h, c] of [[1372, 300, 30, 22, '#96603c'], [1404, 300, 24, 28, '#4f735c'], [1376, 278, 22, 14, '#b05a44']] as const) {
     slab(ctx, '#33241c', x + w * 0.34, y - h - 5, w * 0.34, 5);
@@ -857,6 +869,7 @@ function luggage(ctx: Ctx): void {
   dot(ctx, '#f7edd4', 1386, 288, 2);
   slab(ctx, '#f7edd4', 1414, 284, 6, 8);
   dot(ctx, '#c9453d', 1416, 286);
+  ctx.restore();
 }
 
 /** Nets in a heap, crates, and the fish that got into them for somebody else. */
@@ -921,10 +934,12 @@ function tomatoes(ctx: Ctx): void {
 /** His best friend, and the rope they share. */
 function bollard(ctx: Ctx): void {
   const iron = '#39404c';
-  const rope = [1066, 284, 1090, 279, 1112, 268, 1134, 246, 1150, 222, 1164, 200];
-  stroke(ctx, SHADE, 2, 1066, 298, 1100, 292, 1126, 262);
+  const rope = [1082, 284, 1102, 279, 1120, 268, 1138, 246, 1152, 222, 1164, 200];
+  stroke(ctx, SHADE, 2, 1082, 298, 1110, 292, 1132, 262);
   stroke(ctx, '#7d6844', 4, ...rope.map((v, i) => (i % 2 ? v + 1 : v)));
   stroke(ctx, '#d6bd84', 2, ...rope.map((v, i) => (i % 2 ? v - 1 : v)));
+  ctx.save();
+  ctx.translate(16, 0);
   under(ctx, 1058, 299, 18);
   slab(ctx, '#1e1a2a', 1045, 270, 22, 29, 3);
   slab(ctx, iron, 1047, 272, 18, 26, 2);
@@ -938,6 +953,7 @@ function bollard(ctx: Ctx): void {
     for (let x = 1048; x < 1064; x += 6) dot(ctx, '#a48d58', x, y + 1);
   }
   slab(ctx, '#7a4a34', 1048, 296, 6, 2);
+  ctx.restore();
 }
 
 /** Setts, laid by somebody paid by the stone: smaller and closer the farther off, and worn smooth where everybody walks. */
@@ -997,6 +1013,27 @@ function quay(ctx: Ctx): void {
   }
 }
 
+export const LAMPS = [768, 1016, 1478] as const;
+
+const FISH = `
+  ...bbbb...b
+  .bbbbbbb.bb
+  bwbbbbbbbb.
+  .bbbbbbb.bb
+  ...bbbb...b`;
+/** What he has caught since he sat down, chalked up where all can see it. */
+export function tally(ctx: Ctx, n: number): void {
+  const [x, y] = [854, 206];
+  for (const dx of [-14, 12]) slab(ctx, '#4a3530', x + dx, y + 26, 3, 34);
+  slab(ctx, '#3a2830', x - 20, y, 42, 28);
+  slab(ctx, '#9a7048', x - 18, y + 2, 38, 24);
+  slab(ctx, '#d6ab6c', x - 18, y + 2, 38, 2);
+  slab(ctx, '#2f4a48', x - 14, y + 6, 30, 16);
+  slab(ctx, '#223634', x - 14, y + 6, 30, 2);
+  picture(ctx, FISH, { b: '#e6eee6', w: '#2f4a48' }, x - 12, y + 10);
+  words(ctx, String(n), x + 13, y + 20, 9, n ? '#ffe08a' : '#e6eee6');
+}
+
 /** The way back to the beach. */
 function waymark(ctx: Ctx): void {
   under(ctx, 28, 338, 12);
@@ -1047,16 +1084,17 @@ export function harbour(ctx: Ctx): void {
   pots(ctx);
   bollard(ctx);
   // A post for the gull, who has made it his own.
-  slab(ctx, '#4a3530', 1122, 212, 9, 48);
-  slab(ctx, '#85705a', 1123, 213, 6, 47);
-  slab(ctx, '#b39a78', 1123, 213, 2, 47);
-  slab(ctx, '#f1ead9', 1122, 212, 9, 3);
-  dot(ctx, '#f1ead9', 1124, 215, 1, 3);
-  slab(ctx, SHADE, 1124, 258, 18, 3);
+  slab(ctx, '#4a3530', 1112, 212, 9, 48);
+  slab(ctx, '#85705a', 1113, 213, 6, 47);
+  slab(ctx, '#b39a78', 1113, 213, 2, 47);
+  slab(ctx, '#f1ead9', 1112, 212, 9, 3);
+  dot(ctx, '#f1ead9', 1114, 215, 1, 3);
+  slab(ctx, SHADE, 1114, 258, 18, 3);
   fares(ctx);
   booth(ctx);
   luggage(ctx);
-  for (const x of [740, 1016, 1470]) lamp(ctx, x, 300);
+  for (const x of LAMPS) lamp(ctx, x, 300);
+  tally(ctx, 0);
   catches(ctx);
   waymark(ctx);
 }

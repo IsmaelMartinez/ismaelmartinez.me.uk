@@ -173,10 +173,37 @@ const LANDLORD_PAINT: Paint = {
   J: '#fffaf0', j: '#d6cac8', C: '#3c4568', c: '#282c48', g: '#e2b04e'
 };
 /** His eyes go wherever the customer does, and think the less of him for it. */
-export function glare(ctx: Ctx, about: number): void {
-  const by = about < 360 ? 0 : about < 490 ? 1 : 2;
+export function glare(ctx: Ctx, about: number, paid: boolean): void {
+  // Once there is a pound in the house he looks at nothing else.
+  const by = paid || about >= 490 ? 2 : about < 360 ? 0 : 1;
   for (const x of [412, 424]) slab(ctx, '#2a1c2c', x + by * 2, 102, 4, 4);
   for (const x of [412, 424]) slab(ctx, '#a57a68', x, 102, 8, 2);
+}
+
+/** The only pound anybody ever paid in here, and what it does to the man next to it. */
+export function framed(ctx: Ctx, t: number): void {
+  once(ctx, 'pound', 454, 90, 28, 38, c => {
+    frame(c, 454, 94, 24, 30, () => {
+      slab(c, '#6a2036', 454, 94, 24, 30);
+      slab(c, '#8a2f42', 460, 100, 12, 2);
+    });
+    picture(c, `
+      .kkkkk.
+      kgghggk
+      khgkkGk
+      kgkgGGk
+      kgkkGGk
+      kgkgGGk
+      kGkkkdk
+      .kkkkk.`, { k: '#5a3420', g: '#ffd96a', h: '#fff6c4', G: '#e0a23c', d: '#b9812f' }, 460, 101);
+  });
+  for (const [i, x] of [[0, 402], [1, 436], [2, 410]] as const) {
+    const k = (t * 0.32 + i * 0.37) % 1;
+    const y = 96 + i * 2 + Math.round(k * k * 14) * 2;
+    slab(ctx, '#7fc4e4', x, y, 2, 2);
+    slab(ctx, '#d8f4ff', x, y + 2, 2, 2);
+    slab(ctx, '#7fc4e4', x + 2, y + 2, 2, 2);
+  }
 }
 
 /** Everybody who lost to the other island in the year they had a camera, and the dog, who scored. */
@@ -829,6 +856,53 @@ export function plates(ctx: Ctx, sway: number): void {
   }
 }
 
+/** What he has washed, on the wall where it can be admired: white, and one to a wash. */
+export function washed(ctx: Ctx, n: number): void {
+  if (!n) return;
+  once(ctx, 'wall rack', 858, 160, 46, 44, c => {
+    slab(c, 'rgba(46,18,50,0.3)', 864, 198, 38, 4);
+    for (const x of [860, 898]) {
+      slab(c, '#8a5a40', x, 168, 4, 32);
+      slab(c, '#b98058', x, 168, 2, 32);
+    }
+    slab(c, '#8a5a40', 860, 196, 42, 4);
+    slab(c, '#b98058', 860, 196, 42, 2);
+  });
+  for (let i = 0; i < Math.min(5, n); i++) picture(ctx, '.hhh. hwwwd hhwwd hhwwd hhwwd hhwwd hhwwd hhwwd hhwwd hwwwd hwwwd .ddd.', { h: '#ffffff', w: '#f1f6f8', d: '#a9b6c4' }, 864 + i * 6, 173);
+  slab(ctx, '#b98058', 860, 188, 42, 2);
+  slab(ctx, '#6a4030', 860, 190, 42, 2);
+  // So clean that it can be seen from the door.
+  slab(ctx, '#fffbe4', 866 + ((n - 1) % 5) * 6, 170, 2, 6);
+  slab(ctx, '#fffbe4', 864 + ((n - 1) % 5) * 6, 172, 6, 2);
+}
+
+/** The man behind the plates, as much of him as anybody has seen since 1998. */
+export function drier(ctx: Ctx, t: number): void {
+  const rub = Math.round(Math.sin(t * 5)) * 2;
+  const paint = { c: '#e8efe8', C: '#aebfc0', s: '#f0bd98', S: '#c98a6c', k: '#3a2430', w: '#ffffff', W: '#dfe6ec', d: '#a9b6c4', r: '#d9443f', R: '#a83040', t: '#fff6e0', T: '#d8c9b8' };
+  picture(ctx, `
+    ....kkkkk......
+    ...kwwwwwk.....
+    ..kwwWWWwwk....
+    ..kwWWWWWwk....
+    ..kwWWWWWwkkkkk
+    ..kwwWWWsssccCC
+    ...kwwwssssccCC
+    ....kksSSSkCCCC
+    ......kkkkkkkkk`, paint, 902, 168);
+  picture(ctx, `
+    ...kkkk........
+    ..kttttkkkkkkkk
+    .kttsssssscccCC
+    .krrsssssscccCC
+    .kttSSSSSSCCCCC
+    .kttTkkkkkkkkkk
+    .krrRk.........
+    .kttTk.........
+    .kttTk.........
+    ..kkk..........`, paint, 898 + rub, 176);
+}
+
 export function pubRoom(ctx: Ctx): void {
   plaster(ctx);
   panelling(ctx, WIDE, 196, 286, OAK, 28);
@@ -882,7 +956,7 @@ export function pubRoom(ctx: Ctx): void {
   });
 
   bottles(ctx);
-  for (const x of lamps) hangingLamp(ctx, x * PIXEL);
+  for (const x of [...lamps, OVER_BAR / PIXEL]) hangingLamp(ctx, x * PIXEL);
   // He left money for this one in particular.
   picture(ctx, '.....g..... ..hgggggG.. .hggggGGGd. ..yWWWWWy..', { ...BRASS, y: '#ffd98a', W: '#fff8d8' }, 412, 70);
   // A bulb, because nobody was asked to dine in there.
@@ -890,6 +964,9 @@ export function pubRoom(ctx: Ctx): void {
   picture(ctx, '.dd. .dd. hyyo hhyo .yo.', { d: '#5a5670', h: '#fffff0', y: '#ffeea8', o: '#f0b458' }, 906, 54);
   for (const x of [111, 115]) dot(ctx, '#ffe28a', x, 280);
 }
+
+/** The lamp over the bar, for whoever has something to answer for. */
+const OVER_BAR = 736;
 
 function hangingLamp(ctx: Ctx, x: number): void {
   slab(ctx, '#2a1a26', x - 1, 24, 2, 36);
@@ -905,6 +982,46 @@ function hangingLamp(ctx: Ctx, x: number): void {
     ..yyyWWWWWWWyyyy..
     ....yyWWWWyyy.....`, { d: '#1f4048', h: '#8fd0a8', g: '#4f9a80', G: '#2f6a62', y: '#ffd98a', W: '#fff8d8' }, x - 18, 58);
 }
+
+/** For a bout the lamp over the bar comes up and the rest of the room goes down a tone, in one step or two. */
+export function limelight(ctx: Ctx, full: boolean): void {
+  const dark = `rgba(26,12,44,${full ? 0.26 : 0.18})`;
+  slab(ctx, dark, 718, 0, 36, 56);
+  for (const by of full ? [0, 14] : [0]) {
+    poly(ctx, dark, 0, 0, 718 - by, 0, 718 - by, 74, 566 - by * 2, 186, 552 - by * 2, H, 0, H);
+    poly(ctx, dark, WIDE, 0, 754 + by, 0, 754 + by, 74, 850 + by, 150, 856 + by, H, WIDE, H);
+  }
+  slab(ctx, '#fff8d8', 722, 74, 28, 4);
+  slab(ctx, '#ffe9a0', 728, 78, 16, 2);
+}
+
+/** Dolors keeps the score in chalk, on a slate on the front of the bar: him with the hair on the left, herself on the right. */
+export function slate(ctx: Ctx, [his, hers]: readonly [number, number], fresh: number): void {
+  once(ctx, 'slate', 756, 232, 84, 54, c => {
+    slab(c, '#33293c', 780, 236, 2, 8);
+    slab(c, '#33293c', 814, 236, 2, 8);
+    slab(c, 'rgba(24,10,24,0.4)', 762, 244, 76, 42);
+    slab(c, '#5a3420', 758, 240, 76, 42);
+    slab(c, '#a5683f', 758, 240, 76, 2);
+    slab(c, '#a5683f', 758, 240, 2, 42);
+    slab(c, '#2b3a3c', 762, 244, 68, 34);
+    slab(c, '#1c2830', 762, 244, 68, 2);
+    slab(c, '#8fa39c', 804, 248, 2, 26);
+    picture(c, '.hhhh. hhhhhh hsssss .ksks. .ssss. ..ss..', { h: '#8a5a40', s: '#f0c8a0', k: '#2a1c2c' }, 766, 252);
+    picture(c, '..hh.. .hhhh. hhhhhh sssshh .ksks. .srrs. ..ss..', { h: '#e0602c', s: '#f8ccb0', k: '#2a1c2c', r: '#e0405a' }, 808, 250);
+    for (let i = 0; i < 4; i++) dot(c, '#50666a', 782 + i * 5, 270);
+    for (let i = 0; i < 2; i++) dot(c, '#50666a', 822 + i * 5 - 1, 270);
+  });
+  const mark = (x: number, last: boolean) => {
+    const long = last ? Math.min(1, fresh / 0.3) : 1;
+    if (long > 0) stroke(ctx, '#fffdf0', 2, x + 1, 252, x + 1 - long * 2, 252 + Math.round(9 * long) * 2);
+  };
+  for (let i = 0; i < his; i++) mark(783 + i * 5, false);
+  for (let i = 0; i < hers; i++) mark(822 + i * 5, false);
+}
+
+/** The glass she was drying, put down. */
+export const glass = (ctx: Ctx, x: number, y: number): void => picture(ctx, '.eeee. hggggG hg..gG hg..gG hg..gG hggggG hGGGGG .GGGG.', { e: '#f6fff8', h: '#ffffff', g: '#d5e6e4', G: '#8fb0ba', '.': '' }, x, y - 16);
 
 /** The bar itself, which stands in front of Dolors and behind Paco. */
 export function bar(ctx: Ctx): void {
@@ -986,6 +1103,12 @@ export function bar(ctx: Ctx): void {
       .GaeEEaeeEEG.
       ..GGGGGGGGG..`, { r: '#d9544a', R: '#93303c', g: '#dcebd8', G: '#93aca0', w: '#ffffff', a: '#a5b48a', e: '#fbf0d6', E: '#d6be9c', v: '#b9cc7a', V: '#7f9a5c' }, 796, 200);
   });
+}
+
+/** Where the bread was until just now. */
+export function crumbs(ctx: Ctx): void {
+  slab(ctx, '#85503a', 654, 230, 36, 2);
+  for (const [x, y] of [[658, 230], [666, 228], [672, 230], [682, 228], [686, 230]]) dot(ctx, '#ffe0a0', x, y);
 }
 
 export function loaf(ctx: Ctx): void {

@@ -1,0 +1,224 @@
+/** The Drookit Donkey with everybody in it: the bout at the bar and what the room makes of it, and how far the bill has got. */
+import { hash01 } from '../engine';
+import { oval, slab, stroke, type Ctx } from './brush';
+import { stool } from './crew';
+import { chambers, dominoes } from './elders';
+import { bar, crumbs, drier, fire, floorLight, framed, glare, glass, limelight, loaf, outlook, plates, sill, slate, washed } from './inside';
+import type { LineKey } from './lines/en';
+import { CAST, drawDonkey, passer, person } from './people';
+import { stamp } from './pixels';
+import type { Frame } from './render';
+import { LIGHT } from './scene';
+import type { Speaker, Weather } from './story';
+
+/** The bill comes down the front of the bar for so long and goes along the floor after that, as far as the door. */
+const DROP = 78;
+const EDGE = 704;
+const DOOR = 94;
+const WHOLE = DROP + EDGE - DOOR;
+const along = (x: number) => DROP + EDGE - x;
+/** How far it has come by the end of each line of it. What is not here waits where it was. */
+const PAID_OUT: Partial<Record<LineKey, number>> = {
+  'bill.water': 48, 'bill.polite': along(686), 'bill.taste': along(648), 'bill.compare': along(608), 'bill.same': along(574), 'bill.donkey': along(446), 'bill.bacon': along(428),
+  'bill.all': along(232), 'bill.speech': along(160), 'bill.paid': WHOLE
+};
+/** What the picture looks at while it goes: a little ahead of the roll. */
+export function rollAt(line: LineKey | null): number | null {
+  const far = line && PAID_OUT[line];
+  return far && far > along(500) ? EDGE + DROP - far + 60 : null;
+}
+
+const GOOD = /^(dol\.(hit|what|beaten)|duel\.good)/;
+const BAD = /^(dol\.(miss|pay|lost)|duel\.(bad|pay))/;
+
+/** Seconds that a taken loaf is missed. */
+const MISSED = 5;
+
+export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, says: (who: Speaker) => boolean) => void {
+  let clock = 0;
+  let out = 0;
+  let bumped: number | null = null;
+  let chalk: [number, number] = [0, 0];
+  let bout = 0;
+  let bread = true;
+  let splashed = -9;
+  let gone = -MISSED;
+
+  /** What is written down goes up with the line that earns it, and the story catches up afterwards. */
+  function keep(f: Frame, line: LineKey | null): void {
+    const { talk, duel } = f.story;
+    if (talk === 'dolors' && !line) chalk = [duel.right, duel.wrong];
+    if (!line) return;
+    if (line.startsWith('dol.hit')) chalk[0] = Number(line.slice(-1));
+    else if (line === 'dol.beaten') chalk[0] = 4;
+    else if (line === 'dol.lost' || (line === 'dol.pay' && talk !== 'dolors')) chalk[1] = 2;
+    else if (BAD.test(line) && talk === 'dolors') chalk[1] = duel.wrong + 1;
+  }
+
+  function roll(f: Frame, line: LineKey | null, dt: number): void {
+    if (f.bill === null) {
+      out = f.story.flags.bill ? WHOLE : 0;
+      bumped = null;
+      return;
+    }
+    const to = Math.max(out, f.story.flags.bill ? WHOLE : ((line && PAID_OUT[line]) ?? 22));
+    out = f.still ? to : Math.min(to, out + dt * Math.max(110, (to - out) * 2.6));
+    if (out === WHOLE) bumped ??= f.clock;
+  }
+
+  return (ctx, f, weather, t, says) => {
+    const s = f.story;
+    const line = f.line?.key ?? null;
+    const age = f.line?.age ?? 0;
+    const dt = Math.min(0.1, Math.max(0, f.clock - clock));
+    clock = f.clock;
+    keep(f, line);
+    roll(f, line, dt);
+    if (s.items.includes('bread') && !bread) gone = clock;
+    bread = s.items.includes('bread');
+
+    const own = (who: Speaker): number => (f.still && f.speaking !== who ? 0 : f.clock);
+    const duel = s.talk === 'quim' || s.talk === 'dolors';
+    bout = duel ? bout + dt : 0;
+    const good = !!line && GOOD.test(line);
+    const bad = !!line && BAD.test(line);
+    const slated = s.talk === 'dolors' || line === 'dol.beaten' || line === 'dol.lost' || line === 'dol.pay';
+    const hush = slated && chalk[0] >= 3;
+    const watching = duel || good || bad;
+    /** The way somebody looks: at the bar for a good answer, and anywhere else for a bad one. */
+    const turn = (x: number, usual: 1 | -1): 1 | -1 => (!watching ? usual : x < 600 === !bad ? 1 : -1);
+    // The roll, while it is on its way.
+    const end = EDGE + DROP - out;
+    const going = f.bill !== null && !s.flags.bill && out > DROP && bumped === null;
+    const hop = (x: number) => (going && Math.abs(end - x) < 34 ? 10 : 0);
+
+    // Rain on the window, or whatever he has asked for.
+    outlook(ctx, weather, LIGHT[weather].sky, t);
+    sill(ctx);
+    glare(ctx, f.paco.x, !!s.flags.paid);
+    if (s.flags.paid) framed(ctx, t);
+    fire(ctx, t);
+    floorLight(ctx, t, { sun: 'rgba(255,226,150,0.3)', wind: 'rgba(230,226,200,0.17)', rain: null, fog: 'rgba(214,226,230,0.12)' }[weather]);
+    // Regulars along the wall, who have not gone home since the speech.
+    for (const [x, i] of [[222, 2], [346, 5], [540, 8], [556, 3]] as const) {
+      person(ctx, x, 288 - hop(x), passer(i), { face: turn(x, x < 400 ? 1 : -1), clock: hush ? 0 : own('crowd'), arms: good || hop(x) ? 'up' : 'hold', talking: says('crowd') });
+    }
+    // Table four.
+    // Under it, on purpose, within reach of his clients.
+    const caller = f.paco.x < 160 && !f.paco.walking;
+    chambers(ctx, 178, 298, c => person(c, caller ? 184 : 172, 296, CAST.lawyer, { face: caller ? -1 : 1, clock: own('lawyer'), talking: says('lawyer'), sitting: true, arms: 'hold' }));
+    person(ctx, 260, 268, passer(9), { face: turn(260, 1), clock: t, sitting: true, arms: good ? 'up' : undefined });
+    person(ctx, 336, 268, passer(6), { face: turn(336, -1), clock: t, sitting: true, arms: good ? 'up' : undefined });
+    person(ctx, 296, 266, CAST.granny, { face: turn(296, 1), clock: own('granny'), talking: says('granny'), sitting: true, arms: good ? 'up' : 'hold' });
+    dominoes(ctx, 298, 298);
+    if ((line === 'bill.all' || line === 'bill.speech') && end < 350) feet(ctx);
+    const donkey = line === 'bill.donkey' || line === 'bill.bacon' ? 'away' : good ? 'up' : bad ? 'down' : 'easy';
+    drawDonkey(ctx, 512, 298, says('donkey'), own('donkey'), donkey);
+    // Behind the bar, the bar, and what is on it.
+    const leans = line === 'dex.final' || line === 'dol.no' || s.duel.excuse === 'final';
+    person(ctx, leans ? 722 : 734, leans ? 240 : 236, CAST.dolors, {
+      face: -1, clock: own('dolors'), talking: says('dolors'), sitting: true, arms: leans ? 'fold' : hush ? 'down' : says('dolors') ? 'hips' : 'hold'
+    });
+    bar(ctx);
+    if (gone + MISSED > clock) crumbs(ctx);
+    else loaf(ctx);
+    if (hush) glass(ctx, 694, 230);
+    if (slated) slate(ctx, chalk, good || bad ? age : 1);
+    // The sink, which he has made a difference to.
+    const n = s.count.dishes ?? 0;
+    washed(ctx, n);
+    if (n >= 6 || line === 'wash.man') drier(ctx, t);
+    if (f.cued?.name === 'plates') splashed = clock - f.cued.age;
+    const shaken = f.still ? 0 : Math.sin((clock - splashed) * 7) * 5 * Math.exp((splashed - clock) * 1.1);
+    plates(ctx, Math.sin(t * 1.3) * 0.7 + shaken);
+    // Quim and his stool are one thing.
+    oval(ctx, 'rgba(20,10,20,0.3)', 598, 299, 19, 3);
+    const seat = stool();
+    stamp(ctx, seat.canvas, 596, 298, seat.ox, seat.oy);
+    person(ctx, 596, 256, CAST.quim, { face: 1, clock: hush ? 0 : own('quim'), talking: says('quim'), sitting: true, arms: good || bad || hush ? 'up' : 'hold' });
+    if (duel) limelight(ctx, bout > 0.18 || f.still);
+    if (out > 0) unrolled(ctx, out, bumped === null || f.still || f.bill === null ? 9 : f.clock - bumped);
+  };
+}
+
+/** Table four's shoes, out of the way of its own bill. */
+function feet(ctx: Ctx): void {
+  for (const [x, trouser, leather] of [[258, '#5a5248', '#7a4a34'], [290, '#4a3a5c', '#33283a'], [328, '#7a4c34', '#d9564a']] as const) {
+    for (const dx of [0, 14]) {
+      const y = dx ? 280 : 278;
+      slab(ctx, '#2a1a26', x + dx - 6, y - 4, 12, 22, 4);
+      slab(ctx, trouser, x + dx - 4, y - 4, 8, 6);
+      slab(ctx, leather, x + dx - 4, y + 2, 8, 14, 3);
+      slab(ctx, '#d8b58c', x + dx - 2, y + 4, 4, 6);
+      slab(ctx, '#3a2622', x + dx - 2, y + 12, 4, 2);
+    }
+  }
+}
+
+/** The bill: over the edge of the bar, down it and along the floor in waves, with what is left of the roll in front. */
+function unrolled(ctx: Ctx, out: number, since: number): void {
+  const [ink, dull, paper, lit] = ['#6b4a46', '#dccba4', '#f8eed2', '#fffcf0'];
+  const print = (i: number, x: number, y: number, flat: boolean) => {
+    // What it was, and what it cost: every ninth line is a sum, and nobody likes the sums.
+    const sum = i % 9 === 8;
+    const long = sum ? 6 : 2 + Math.floor(hash01(i, 97) * 3) * 2;
+    const color = sum ? '#c9453d' : '#7d6a72';
+    if (flat) slab(ctx, color, x, y, long, 2);
+    else slab(ctx, color, x, y + 6 - long, 2, long);
+    if (flat) slab(ctx, '#c9453d', x + 10, y, 2, 2);
+    else slab(ctx, '#c9453d', x, y + 8, 2, 2);
+  };
+  // Down the front of the bar.
+  const down = Math.round(Math.min(DROP, out) / 2) * 2;
+  slab(ctx, 'rgba(24,10,24,0.34)', 726, 236, 4, Math.max(2, down - 10));
+  slab(ctx, ink, 702, 230, 24, down);
+  slab(ctx, paper, 704, 230, 20, down);
+  slab(ctx, lit, 704, 230, 2, down);
+  slab(ctx, dull, 720, 230, 4, down);
+  slab(ctx, lit, 704, 230, 20, 4);
+  slab(ctx, dull, 704, 234, 20, 2);
+  for (let i = 0; i < 14 && 242 + i * 5 < 230 + down; i++) print(i, 708, 238 + i * 5, true);
+  const r = 16 - (out / WHOLE) * 7;
+  if (out <= DROP) {
+    // Not on the floor yet, the roll hangs in front of the bar, seen from the front.
+    const y = 230 + down;
+    slab(ctx, 'rgba(24,10,24,0.34)', 706, y - r + 4, 28, r * 2, 6);
+    slab(ctx, ink, 698, y - r - 2, 32, r * 2 + 4, 6);
+    slab(ctx, dull, 700, y - r, 28, r * 2, 5);
+    slab(ctx, paper, 700, y - r + 2, 28, r * 1.2, 4);
+    slab(ctx, lit, 702, y - r + 4, 24, 4);
+    slab(ctx, '#c4ab86', 702, y + 2, 24, 2);
+    for (const x of [698, 726]) {
+      slab(ctx, '#c4ab86', x, y - r + 2, 4, r * 2 - 4, 2);
+      slab(ctx, ink, x, y - 2, 4, 4);
+    }
+    return;
+  }
+  // The door is as far as it goes, and it says so.
+  const bounce = since < 0.8 ? Math.abs(Math.sin(since * 9)) * 14 * (1 - since / 0.8) : 0;
+  const end = Math.round((EDGE + DROP - out + bounce) / 2) * 2;
+  if (since < 0.35) for (const [x0, y0, x1, y1] of [[82, 296, 74, 288], [80, 306, 68, 304], [82, 314, 74, 320]]) stroke(ctx, '#fff0c4', 2, x0, y0, x1, y1);
+  // Along the floor. Where it has not settled there is shade under it.
+  for (let x = end; x < 726; x += 2) {
+    const near = Math.min(1, (726 - x) / 40);
+    const wave = (q: number) => Math.round((Math.sin(q * 0.052) + Math.sin(q * 0.021 + 1)) * 0.9 * near);
+    const y = 304 - wave(x) * 2;
+    const slope = wave(x + 4) - wave(x - 4);
+    slab(ctx, 'rgba(24,10,24,0.34)', x, 320, 2, 4);
+    slab(ctx, ink, x, y - 2, 2, 20);
+    slab(ctx, slope > 0 ? dull : slope < 0 ? lit : paper, x, y, 2, 14);
+    slab(ctx, lit, x, y, 2, 2);
+    slab(ctx, '#c4ab86', x, y + 14, 2, 2);
+    const i = (x - 6) / 6;
+    if (i % 1 === 0 && x > end + 10 && x < 716) print(i, x, y + 2, false);
+  }
+  // The roll, thinner the farther it has got.
+  const y = 320 - r;
+  oval(ctx, 'rgba(24,10,24,0.34)', end, 321, r + 5, 3);
+  oval(ctx, ink, end, y, r + 2);
+  oval(ctx, dull, end, y, r);
+  oval(ctx, lit, end - 1, y - 1, r - 2);
+  oval(ctx, '#c4ab86', end, y, r - 4);
+  oval(ctx, paper, end - 1, y - 1, r - 6);
+  slab(ctx, ink, end - 2, y - 1, 2, 2);
+}

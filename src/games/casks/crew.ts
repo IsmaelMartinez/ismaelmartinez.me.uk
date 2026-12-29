@@ -209,6 +209,11 @@ const FISHER_MOUTH = [rowsOf(`
   .wWWWWwMMMMMwWWWw.`), rowsOf(`
   .wWWWWMMMMMMMWWWw.
   .wWWWWwTTTTTwWWWw.`)];
+/** The last rows of his face, the near half of them pink. */
+const SHAVEN = rowsOf(`
+  ..WWwrrSSSSSrssnnn
+  ..WWwWWWWWSSSSSSsr
+  ..wWWWBBWWWSSSSrd.`);
 const BEARD = rowsOf(`
   .wWWWWWWWWWWWWWWw.
   .wWWwWWWBWWWwWWWw.
@@ -221,6 +226,36 @@ const BEARD = rowsOf(`
   .....wWWwWWwx.....
   ......xWwWwx......
   .......xwWx.......
+  ........wx........`);
+/** What is under the hat once there is somebody to take it off for: combed, with water, and a parting. */
+const COMBED = rowsOf(`
+  ..................
+  .....BBBWWWWw.....
+  ...BBWWWwWWWWWw...
+  ..BWWWWwBBWWWwww..
+  .BWWWwBBWWWWwwwww.
+  .WWWwBWWWWWwwddwx.
+  .WWwBWWwwddSSSSd..
+  .wwBwwxdSSSSSSSS..
+  .wwwxdSSSSSSSSSd..`);
+/** Half a shave: the half towards the booth. */
+const HALF_MOUTH = [rowsOf(`
+  .wWWWWWwmmmmSSSs..`), rowsOf(`
+  .wWWWWwMMMMMSSSs..`), rowsOf(`
+  .wWWWWMMMMMMMSSs..
+  .wWWWWwTTTTSSSd...`)];
+const HALF_BEARD = rowsOf(`
+  .wWWWWWWWWSSSSSs..
+  .wWWwWWWBxsSPSd...
+  .xWWwWWWWxdddd....
+  ..wWWwWWWx........
+  ..xWWwWWBx........
+  ...wWWwWWx........
+  ...xwWwWWx........
+  ....xWWwWx........
+  .....wWWwx........
+  ......xWwx........
+  .......xwx........
   ........wx........`);
 /* A a z a blue jersey; h H its hoops in the light and the shade. */
 const JERSEY = rowsOf(`
@@ -240,7 +275,7 @@ const JERSEY = rowsOf(`
 const FISHER_PAINT: Paints = {
   ...flesh('#e2ab88', '#cb8c68', '#a56a4c', '#d9775c'),
   O: rgb('#fbf0d8'), o: rgb('#d3bfa6'), R: rgb('#e8705c'), r: rgb('#c9483f'), q: rgb('#8f2d3b'), C: rgb('#f0e2c4'), c: rgb('#c9ad94'),
-  B: rgb('#fffdf5'), W: rgb('#ece6dc'), w: rgb('#cbc2c4'), x: rgb('#9c91a4'),
+  P: rgb('#e0504a'), B: rgb('#fffdf5'), W: rgb('#ece6dc'), w: rgb('#cbc2c4'), x: rgb('#9c91a4'),
   A: rgb('#5f9db4'), a: rgb('#3f7a94'), z: rgb('#2b5268'), H: rgb('#e6eeea'), h: rgb('#a9bcc6'), K: rgb('#2a3338')
 };
 const WOOL = ramp('#3f7a94', '#2f5d73');
@@ -257,9 +292,23 @@ const WIDE = 72;
 /** How high the barrel is that he sits on, in pixels. */
 const BARREL = 14;
 
-export function fisher(m: Moment): Picture {
+/**
+ * How it is going with him. He slumps until he has caught something, throws his
+ * hand up when he does, sits straight from then on, and combs and half shaves
+ * once he has been asked to tea. `stuck` is the barrel, which gets up when he does.
+ */
+export interface Jaume {
+  straight?: boolean;
+  combed?: boolean;
+  hurrah?: boolean;
+  stuck?: boolean;
+}
+
+export function fisher(m: Moment, { straight, combed, hurrah, stuck }: Jaume = {}): Picture {
   const sheet = new Sheet(m.face, WIDE);
   const hip = m.sitting ? -BARREL : -15;
+  // On its side, held on by thirty years.
+  if (stuck) draw(sheet, CASK_PAINT, LYING, -21, hip - 10);
   if (m.sitting) {
     sheet.limb(5, FAR_TROUSERS, 2, hip - 1, 11, hip - 2, 14, -6);
     shoe(sheet, FAR_WELLIES, rgb('#1d3a2a'), 15, 0, 6);
@@ -278,14 +327,17 @@ export function fisher(m: Moment): Picture {
     fist(sheet, OLD_SKIN, 4 + fh[0], up + 4 + fh[1]);
   }
   draw(sheet, FISHER_PAINT, JERSEY, -9, up);
+  // His head sinks into his shoulders until there is something to hold it up for.
+  const chin = up + (straight || combed || hurrah || stuck ? 0 : 2);
   // His arm goes in under the beard, as everything does.
   const beard = () => {
-    draw(sheet, FISHER_PAINT, face, -8, up - 15);
-    draw(sheet, FISHER_PAINT, [...mouth, ...BEARD.slice(mouth.length - 1)], -7, up + 2);
+    draw(sheet, FISHER_PAINT, face, -8, chin - 15);
+    draw(sheet, FISHER_PAINT, [...mouth, ...(combed ? HALF_BEARD : BEARD).slice(mouth.length - 1)], -7, chin + 2);
   };
-  const mouth = FISHER_MOUTH[m.mouth];
-  const face = m.blink ? over(FISHER, 12, [FISHER[12].replace(/[ek]/g, 'D')]) : FISHER;
-  if (rod && !m.talking) arm(true, [0, 8], [7, 7]);
+  const mouth = (combed ? HALF_MOUTH : FISHER_MOUTH)[hurrah ? 2 : m.mouth];
+  const bare = combed ? [...COMBED, ...FISHER.slice(9, 14), ...SHAVEN] : FISHER;
+  const face = m.blink && !hurrah ? over(bare, 12, [bare[12].replace(/[ek]/g, 'D')]) : bare;
+  if (rod && !m.talking && !hurrah) arm(true, [0, 8], [7, 7]);
   beard();
   if (rod) {
     // The butt of it, tucked under his arm; the rest is drawn in the harbour, where it moves.
@@ -293,7 +345,10 @@ export function fisher(m: Moment): Picture {
     arm(false, [6, 5], [7, 5]);
     fist(sheet, OLD_SKIN, 9, hip - 7);
   }
-  if (rod && !m.talking) {
+  if (hurrah) {
+    arm(true, [-6, -5], [-8, -15 - m.lift]);
+    palm(sheet, OLD_SKIN, -14, up - 12 - m.lift);
+  } else if (rod && !m.talking) {
     fist(sheet, OLD_SKIN, 4, hip - 2);
   } else if (rod) {
     // It was this big.
@@ -388,16 +443,19 @@ export function dolors(m: Moment): Picture {
     return [hx, hy] as const;
   };
   const polishing = m.arms === 'hold' && !m.talking;
-  const scolding = m.talking && m.arms !== 'up' && m.arms !== 'fold';
-  const [ne, nh, fe, fh] = REACH[m.arms];
+  // Both hands on the bar, and leaning over it when it is between the two of them.
+  const leaning = m.sitting && m.arms === 'fold';
+  const planted = leaning || (m.sitting && m.arms === 'down');
+  const scolding = m.talking && !planted && m.arms !== 'up' && m.arms !== 'fold';
+  const [ne, nh, fe, fh] = leaning ? ([[-1, 7], [6, 12], [4, 6], [7, 11]] as const) : planted ? ([[-4, 5], [-1, 11], [4, 5], [2, 11]] as const) : REACH[m.arms];
   if (!polishing && !scolding) {
     const [x, y] = arm(false, fe, fh);
     fist(sheet, FAR_HAM, x, y, 5);
   }
-  draw(sheet, DOLORS_PAINT, BLOUSE, -12, up);
+  draw(sheet, DOLORS_PAINT, BLOUSE, leaning ? -11 : -12, up);
   let rows = m.mouth ? over(DOLORS, 14, DOLORS_MOUTH[m.mouth]) : DOLORS;
   if (m.blink) rows = over(rows, 10, [rows[10].replace(/[lk]/g, 'S'), rows[11].replace(/[ek]/g, 'l')]);
-  draw(sheet, DOLORS_PAINT, rows, -9, up - 15);
+  draw(sheet, DOLORS_PAINT, rows, leaning ? -3 : -9, up - (leaning ? 11 : 15));
   if (scolding) {
     // One finger, which has emptied this room before.
     const [x, y] = arm(false, [5, 5], [10, -3 - m.lift]);
@@ -496,7 +554,9 @@ export function quim(m: Moment): Picture {
     sheet.limb(5, near ? TWEED : FAR_TWEED, x, y, x + elbow[0], y + elbow[1], x + hand[0], y + hand[1]);
     return [x + hand[0], y + hand[1]] as const;
   };
-  const drinking = m.arms === 'hold';
+  // On its way up, his beer stops for anything worth hearing.
+  const stopped = m.sitting && m.arms === 'up';
+  const drinking = m.arms === 'hold' || stopped;
   if (!drinking) {
     const [x, y] = arm(false, fe, fh);
     fist(sheet, PINK, x, y + 1);
@@ -509,7 +569,7 @@ export function quim(m: Moment): Picture {
   if (m.blink) rows = over(rows, 8, [rows[8].replace(/l/g, 'S'), rows[9].replace(/[ek]/g, 'l')]);
   draw(sheet, QUIM_PAINT, rows, -9, up - 14);
   if (drinking) {
-    const [x, y] = arm(true, [1, 9], [14, 5 - m.lift]);
+    const [x, y] = arm(true, stopped ? [5, 7] : [1, 9], stopped ? [13, -5] : [14, 5 - m.lift]);
     sheet.next();
     sheet.box(x + 1, y - 6, 6, 9, ramp('#eda63c', '#c06f2a'));
     sheet.box(x + 1, y - 8, 6, 2, ramp('#fff8e4', '#e2d2ba'));
@@ -571,6 +631,8 @@ const CASK = rowsOf(`
   .IIIIIIIIIiiiiiiii.
   ..Llllllllllllddd..`);
 const CASK_PAINT: Paints = { L: rgb('#dca468'), l: rgb('#b67a43'), k: rgb('#7a4a2c'), d: rgb('#865230'), I: rgb('#a9b0ba'), i: rgb('#6e7480'), g: rgb('#474a58') };
+/** The same, from the side it has when it goes for a walk. */
+const LYING = [...CASK[0]].map((_, i) => CASK.map(row => row[i]).join(''));
 export const barrel = (): Picture => once('barrel', sheet => draw(sheet, CASK_PAINT, CASK, -12, 1 - CASK.length));
 
 /* Left boots, light to dark, with their soles, laces and the dark inside them. */
@@ -638,6 +700,6 @@ export const boots = (all: boolean): Picture => once(`boots${all}`, sheet => (al
 
 /** For the test. */
 export const CREW: readonly Drawing[] = [
-  ...drawings(CAPTAIN_PAINT, CAPTAIN, ...CAPTAIN_MOUTH, OILSKIN, PLAIT), ...drawings(FISHER_PAINT, FISHER, ...FISHER_MOUTH, BEARD, JERSEY),
-  ...drawings(DOLORS_PAINT, DOLORS, ...DOLORS_MOUTH, BLOUSE), ...drawings(QUIM_PAINT, QUIM, ...QUIM_MOUTH, JACKET), ...drawings(CASK_PAINT, CASK), ...PILE.map(([rows, light, dark, sole]): Drawing => [rows, leather(light, dark, sole)])
+  ...drawings(CAPTAIN_PAINT, CAPTAIN, ...CAPTAIN_MOUTH, OILSKIN, PLAIT), ...drawings(FISHER_PAINT, FISHER, ...FISHER_MOUTH, BEARD, JERSEY, COMBED, SHAVEN, ...HALF_MOUTH, HALF_BEARD),
+  ...drawings(DOLORS_PAINT, DOLORS, ...DOLORS_MOUTH, BLOUSE), ...drawings(QUIM_PAINT, QUIM, ...QUIM_MOUTH, JACKET), ...drawings(CASK_PAINT, CASK, LYING), ...PILE.map(([rows, light, dark, sole]): Drawing => [rows, leather(light, dark, sole)])
 ];

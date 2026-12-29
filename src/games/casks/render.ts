@@ -126,7 +126,7 @@ interface Baked {
   near: StaticLayer | null;
 }
 
-const outdoors = (stage: Stage): stage is Exclude<Stage, 'pub' | 'house'> => stage !== 'pub' && stage !== 'house';
+const outdoors = (stage: Stage): stage is Exclude<Stage, 'pub' | 'shop' | 'house'> => stage !== 'pub' && stage !== 'shop' && stage !== 'house';
 
 /** Where a finished layer is looked at. */
 let peek: Ctx | null = null;

@@ -224,7 +224,7 @@ export function gusts(ctx: Ctx, t: number): void {
 
 /** Mist, a shade at a time from the thinnest to where there is nothing else: how thick, and what colour. */
 const MIST = [[0.1, '#dfe5e2'], [0.26, '#dae2e1'], [0.44, '#dae2e1'], [0.62, '#d9e1e0'], [0.79, '#d9e1e0'], [0.92, '#d8e0df'], [1, '#d8e0df'], [1, '#dde4e2'], [1, '#e2e8e5'], [1, '#e7ece9'], [1, '#ecf0ec']] as const;
-type Outdoors = Exclude<Place, 'pub'>;
+type Outdoors = Exclude<Place, 'pub' | 'shop'>;
 /** What cannot be found in it, a box each. The mist lies on these however near he stands. */
 const LOST: Record<Outdoors, readonly (readonly [x: number, y: number, w: number, h: number])[]> = {
   beach: [[16, 186, 176, 112], [250, 50, 80, 130], [776, 212, 68, 84], [1080, 20, 330, 214]],

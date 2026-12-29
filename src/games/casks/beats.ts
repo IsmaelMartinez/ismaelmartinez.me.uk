@@ -13,7 +13,7 @@ export type Weather = 'fog' | 'sun' | 'rain' | 'wind';
 /** What the weather turns into when somebody complains. */
 export const SPITE: Record<Weather, Weather> = { fog: 'sun', sun: 'rain', rain: 'wind', wind: 'fog' };
 
-export const ITEMS = ['button', 'receipt', 'empty', 'full', 'towel', 'thistle', 'list', 'tin', 'oil', 'goodoil', 'boot', 'tomato', 'bread', 'rubbed', 'fishy', 'sandwich', 'pound', 'ticket'] as const;
+export const ITEMS = ['button', 'receipt', 'empty', 'full', 'towel', 'thistle', 'list', 'tin', 'oil', 'goodoil', 'boot', 'tomato', 'bread', 'rubbed', 'fishy', 'sandwich', 'pound', 'ticket', 'shoe'] as const;
 export type Item = (typeof ITEMS)[number];
 
 export const FLAGS = [
@@ -26,15 +26,23 @@ export const FLAGS = [
   /** The rest of what was promised to Dolors, and the pound for it. */
   'pound', 'paid', 'kissed',
   /** Up the steeple: his hat is on his head, and what was in it is in his hand. */
-  'hat', 'pancetta'
+  'hat', 'pancetta',
+  /** The donkey has taught him again, and Dolors has had her dance. */
+  'waltz', 'danced',
+  /** Gerald is a free man, and his shop is open; and Paco has both his shoes. */
+  'gerald', 'sawShop', 'shod'
 ] as const;
 export type Flag = (typeof FLAGS)[number];
 
-export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato', 'regular', 'champion', 'message'] as const;
+export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato', 'regular', 'champion', 'message', 'donkey', 'granny', 'gerald', 'form1', 'form2', 'form3'] as const;
 /** Whoever is waiting for him to say something, one tomato included. */
 export type Talker = (typeof TALKERS)[number];
 /** Fernando is a voice in Paco's head, so he has none of his own for his words to go over. */
 export type Speaker = 'paco' | 'fernando' | 'title' | Cast;
+
+/** What they remember of last night, each of which is a picture of it with Fernando in the flesh. */
+export const NIGHTS = ['captain', 'fisher', 'hamish', 'nuria', 'regular', 'champion', 'gerald'] as const;
+export type Night = (typeof NIGHTS)[number];
 
 /** The island's one sport is getting out of paying: an excuse, and the answer that flattens it. */
 export const EXCUSES = ['wallet', 'wee', 'last', 'granny', 'note', 'ferry'] as const;
@@ -43,7 +51,7 @@ export type Excuse = (typeof EXCUSES)[number];
 /** What the picture and the sound do with a change. */
 export type Cue =
   | 'weather' | 'place' | 'take' | 'steak' | 'drop' | 'door' | 'hum' | 'moo' | 'leaves' | 'ring' | 'plates' | 'bill' | 'gasp' | 'bray' | 'cheer' | 'short' | 'throw' | 'pancetta'
-  | 'meanwhile' | 'back' | 'end' | 'catch' | 'hat' | 'stand';
+  | 'meanwhile' | 'back' | 'end' | 'catch' | 'hat' | 'stand' | 'night' | 'now' | 'dance';
 
 export interface Story {
   place: Place;
@@ -64,6 +72,10 @@ export interface Story {
   duel: { excuse: Excuse | 'final' | null; right: number; wrong: number };
   /** The picture has gone to see what they are doing in the house on the hill. */
   away: boolean;
+  /** The picture has gone back to last night. */
+  night: Night | null;
+  /** Who he is dancing with. */
+  dance: 'donkey' | 'dolors' | null;
 }
 
 export type Beat =

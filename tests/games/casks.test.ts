@@ -5,7 +5,7 @@ import { LINES } from '../../src/games/casks/lines';
 import { en, type LineKey } from '../../src/games/casks/lines/en';
 import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, PLACES, PLACE_NAMES, RAISED, WIDTH, type Place, type Spot } from '../../src/games/casks/places';
 import {
-  EXCUSES, FLAGS, ITEMS, SPITE, TALKERS, VERBS, act, begin, choices, choose, combine, createStory, handle, restore, run, visible,
+  EXCUSES, FLAGS, ITEMS, NIGHTS, SPITE, TALKERS, VERBS, act, begin, choices, choose, combine, createStory, handle, restore, run, visible,
   type Beat, type Excuse, type Flag, type Item, type Speaker, type Story, type Talker, type Verb, type Weather
 } from '../../src/games/casks/story';
 
@@ -41,10 +41,11 @@ function moanUntil(s: Story, ...weathers: Weather[]): void {
 /** Walks to a place by the ways there are. */
 function goTo(s: Story, place: Place): void {
   const way: Record<Place, Partial<Record<Place, Spot>>> = {
-    beach: { harbour: 'path', pub: 'path', square: 'path' },
-    harbour: { beach: 'back', pub: 'door', square: 'up' },
-    pub: { beach: 'out', harbour: 'out', square: 'out' },
-    square: { beach: 'down', harbour: 'down', pub: 'down' }
+    beach: { harbour: 'path', pub: 'path', square: 'path', shop: 'path' },
+    harbour: { beach: 'back', pub: 'door', square: 'up', shop: 'shop' },
+    shop: { beach: 'shopdoor', harbour: 'shopdoor', pub: 'shopdoor', square: 'shopdoor' },
+    pub: { beach: 'out', harbour: 'out', square: 'out', shop: 'out' },
+    square: { beach: 'down', harbour: 'down', pub: 'down', shop: 'down' }
   };
   for (let i = 0; i < 3 && s.place !== place; i++) {
     if (s.place === 'beach') moanUntil(s, 'sun', 'rain', 'wind');
@@ -71,7 +72,7 @@ function finish(s: Story): void {
   if (s.talk === 'tomato') pick(s, 'rub');
   if (s.talk === 'dolors') while (s.talk) pick(s, s.duel.excuse === 'final' ? 'pay' : 'um');
   if (s.talk && s.duel.excuse) pick(s, 'um');
-  while (s.talk) pick(s, 'bye');
+  while (s.talk) pick(s, choices(s).at(-1)!.id);
   const need = (item: Item) => !s.items.includes(item);
   if (s.place === 'beach' && !s.flags.cowGone) moanUntil(s, 'rain');
   const onBeach = () => {
@@ -334,6 +335,63 @@ describe('Two Casks: chapter one, up to the hat', () => {
     expect(said(hint(restore(JSON.stringify(s))!))).toEqual(['hint.cow2']);
   });
 
+  it('has a dance, a free man, two shoes and a whole speech in it for whoever goes looking', () => {
+    const s = run(createStory(), begin());
+    while (!s.flags.dominoes) {
+      const { move } = step(s);
+      if ('say' in move) pick(s, move.say);
+      else if ('join' in move) join(s, ...move.join);
+      else play(s, move.verb, move.spot, move.item);
+    }
+    const all = (spot: Spot, ...ids: string[]) => {
+      play(s, 'talk', spot);
+      for (const id of ids) pick(s, id);
+      if (s.talk) pick(s, 'bye');
+    };
+    goTo(s, 'pub');
+    play(s, 'talk', 'donkey');
+    play(s, 'talk', 'donkey');
+    pick(s, 'jig');
+    expect(pick(s, 'waltz')).toContain('dance.steps');
+    all('dolors', 'speech', 'party', 'dance');
+    expect(s.flags.danced).toBe(true);
+    all('quim', 'was', 'speech');
+    // Nobody gets into the shop while he is still being played for.
+    goTo(s, 'harbour');
+    expect(play(s, 'use', 'shop')).toEqual(['shop.closed']);
+    goTo(s, 'pub');
+    expect(play(s, 'talk', 'granny')).toContain('gran.gerald');
+    expect(pick(s, 'free')).toContain('ger.lunch');
+    goTo(s, 'shop');
+    pick(s, 'night');
+    pick(s, 'shoe');
+    pick(s, 'form');
+    for (let i = 0; i < 3; i++) {
+      expect(choices(s).map(c => c.id)).not.toContain('bye');
+      pick(s, choices(s)[i].id);
+    }
+    expect(s.flags.shod).toBe(true);
+    expect(s.items).toContain('shoe');
+    goTo(s, 'harbour');
+    all('fisher', 'night', 'speech');
+    moanUntil(s, 'sun', 'wind');
+    all('captain', 'night', 'speech');
+    goTo(s, 'square');
+    all('hamish', 'night', 'speech');
+    const heard = [play(s, 'talk', 'nuria'), pick(s, 'speech'), pick(s, 'night')].flat();
+    expect(heard).toContain('last.all2');
+    expect(s.night).toBeNull();
+    expect(s.dance).toBeNull();
+    pick(s, 'bye');
+    const last: LineKey[] = [];
+    for (let i = 0; i < 40 && !s.flags.done; i++) {
+      const { move } = step(s);
+      last.push(...('say' in move ? pick(s, move.say) : 'join' in move ? join(s, ...move.join) : play(s, move.verb, move.spot, move.item)));
+    }
+    expect(last).toEqual(expect.arrayContaining(['hat.ten', 'speech.way', 'speech.wallet', 'speech.name', 'speech.tree', 'speech.tax', 'speech.same', 'speech.word']));
+    expect(s.flags.done).toBe(true);
+  });
+
   it('is won against Dolors by knowing the answers, and by nothing else', () => {
     const inPub = (answers: Story['answers']): Story => {
       const s = createStory();
@@ -416,7 +474,7 @@ describe('Two Casks: chapter one, up to the hat', () => {
     // Everything done to everything, early and late, and every conversation followed down.
     for (const place of PLACE_NAMES) {
       for (const weather of Object.keys(SPITE) as Weather[]) {
-        for (const [flags, items] of [[[], ['button']], [['cowGone'], ['button', 'receipt']], [['cowGone'], ['empty', 'towel', 'list']], [['quest', 'bill'], ['boot', 'rubbed', 'oil']], [['cowGone', 'quest', 'cowSeen', 'tasted'], ['boot', 'towel', 'empty', 'full', 'oil']], [['fed'], [...ITEMS]], [['bill', 'fed', 'gullGone'], [...ITEMS]], [LATE, [...ITEMS]], [['cowGone', 'quest', 'invited'], ['boot']], [LATE, ITEMS.filter(i => i !== 'ticket')], [['quest', 'fed', 'gullGone', 'agreed'], ['pound', 'towel']], [['cowGone', 'quest'], ITEMS.filter(i => i !== 'list' && i !== 'bread' && i !== 'boot')]] as [Flag[], Item[]][]) {
+        for (const [flags, items] of [[[], ['button']], [['cowGone'], ['button', 'receipt']], [['cowGone'], ['empty', 'towel', 'list']], [['quest', 'bill'], ['boot', 'rubbed', 'oil']], [['cowGone', 'quest', 'cowSeen', 'tasted'], ['boot', 'towel', 'empty', 'full', 'oil']], [['fed'], [...ITEMS]], [['dominoes', 'cowGone'], ['button', 'towel']], [['bill', 'fed', 'gullGone'], [...ITEMS]], [LATE, [...ITEMS]], [['cowGone', 'quest', 'invited'], ['boot']], [LATE, ITEMS.filter(i => i !== 'ticket')], [['quest', 'fed', 'gullGone', 'agreed'], ['pound', 'towel']], [['cowGone', 'quest'], ITEMS.filter(i => i !== 'list' && i !== 'bread' && i !== 'boot')]] as [Flag[], Item[]][]) {
           const every = (then: (s: Story) => Beat[]) => {
             // The first times, and the later ones, when he has done it all before and asked it all.
             for (let turn = 0; turn < 8; turn++) {
@@ -450,11 +508,11 @@ describe('Two Casks: chapter one, up to the hat', () => {
       run(where, beats);
     }
     // And every conversation there is, whatever he has with him and whatever he has heard before.
-    const TABLE: Record<Talker, Place> = { captain: 'harbour', fisher: 'harbour', mum: 'harbour', message: 'harbour', hamish: 'square', nuria: 'square', quim: 'pub', dolors: 'pub', tomato: 'pub', regular: 'pub', champion: 'pub' };
+    const TABLE: Record<Talker, Place> = { captain: 'harbour', fisher: 'harbour', mum: 'harbour', message: 'harbour', hamish: 'square', nuria: 'square', quim: 'pub', dolors: 'pub', tomato: 'pub', regular: 'pub', champion: 'pub', donkey: 'pub', granny: 'pub', gerald: 'shop', form1: 'shop', form2: 'shop', form3: 'shop' };
     for (const talk of TALKERS) {
       for (const items of [['boot'], [...ITEMS], ITEMS.filter(i => i !== 'boot' && i !== 'list')] as Item[][]) {
-        for (const asked of [[], ['captain.luck', 'fisher.her', 'told']]) {
-          for (const flags of [[], ['quest', 'bill'], ['fed']] as Flag[][]) {
+        for (const asked of [[], ['captain.luck', 'fisher.her', 'told', 'gerald.shoe']]) {
+          for (const flags of [[], ['quest', 'bill'], ['bill', 'waltz'], ['fed']] as Flag[][]) {
             for (let turn = 0; turn < 3; turn++) {
               const s = staged(TABLE[talk], 'sun', flags, items);
               Object.assign(s, { talk, asked: [...asked], turn, count: { sliced: turn, rubbed: turn }, excuses: [...EXCUSES], answers: [...EXCUSES] });
@@ -469,6 +527,15 @@ describe('Two Casks: chapter one, up to the hat', () => {
         }
       }
     }
+    // The first time in the shop, a tomato cut up in it, the last of the memories, and a speech half remembered.
+    const once = (s: Story, beats: (s: Story) => Beat[]) => {
+      where = s;
+      listen(beats(s));
+    };
+    once(staged('harbour', 'sun', ['gerald']), s => act(s, 'use', 'shop'));
+    once(Object.assign(staged('shop', 'sun', []), { talk: 'tomato' }), s => choose(s, 'slice'));
+    once(Object.assign(staged('shop', 'sun', []), { talk: 'gerald', asked: NIGHTS.filter(n => n !== 'gerald').map(n => `last.${n}`) }), s => choose(s, 'night'));
+    once(Object.assign(staged('square', 'wind', ['bill', 'fed', 'gullGone', 'agreed']), { talk: 'hamish', asked: ['captain.speech'] }), s => choose(s, 'throw'));
     for (let seed = 1; seed <= 160; seed++) {
       const s = staged((['harbour', 'pub', 'square'] as const)[seed % 3], (Object.keys(SPITE) as Weather[])[seed % 4], ([['quest', 'sawPub', 'sawSquare', 'fed', 'bill'], ['cowGone', 'quest'], ['quest', 'bill', 'sawPub'], ['quest', 'sawPub']] as Flag[][])[(seed >> 1) % 4], seed % 5 ? [...ITEMS] : seed % 2 ? ['boot', 'tomato', 'bread'] : ['boot', 'button', 'tomato', 'bread']);
       where = s;

@@ -8,7 +8,7 @@ import type { Spot } from './places';
 
 /** Whoever can answer for themselves. For the rest Paco says how it went. */
 export const VOICE: Partial<Record<Spot, Speaker>> = {
-  captain: 'captain', fisher: 'fisher', dolors: 'dolors', quim: 'quim', granny: 'granny', lawyer: 'lawyer', hamish: 'hamish', nuria: 'nuria', tower: 'tower', band: 'piper'
+  captain: 'captain', fisher: 'fisher', dolors: 'dolors', quim: 'quim', granny: 'granny', lawyer: 'lawyer', hamish: 'hamish', nuria: 'nuria', tower: 'tower', band: 'piper', gerald: 'gerald'
 };
 
 /** What each of them has an answer to, and how many answers they have to all the rest. */
@@ -19,6 +19,7 @@ export const SHOWN: Partial<Record<Spot, readonly [any: 0 | 1 | 2, ...items: Ite
   quim: [2, 'list', 'sandwich', 'pound'],
   granny: [2, 'list', 'tomato', 'oil', 'goodoil'],
   lawyer: [2, 'list', 'receipt', 'pound', 'ticket'],
+  gerald: [2, 'button', 'receipt', 'boot', 'pound', 'list'],
   hamish: [2, 'towel', 'sandwich', 'full', 'empty'],
   nuria: [2, 'goodoil', 'oil', 'list', 'tin'],
   tower: [1, 'bread', 'sandwich', 'empty'],
@@ -46,6 +47,6 @@ export const SHOWN: Partial<Record<Spot, readonly [any: 0 | 1 | 2, ...items: Ite
 /** What there is to be said against things, and who will not take it lying down. */
 export const MOANS: readonly Spot[] = [
   'phone', 'pipes', 'menu', 'stall', 'up', 'sink', 'band', 'hill', 'sea', 'empty', 'full', 'sign', 'ferry', 'towel', 'gull', 'crab', 'statue', 'banner', 'cat', 'church', 'hat', 'portrait',
-  'light', 'door', 'shop', 'tomatoes', 'pots', 'booth', 'boots', 'poster', 'fire', 'eggs', 'bottles', 'wreck', 'chair', 'camp', 'path', 'fountain', 'thistle', 'castle', 'rules', 'ham'
+  'light', 'door', 'shop', 'tomatoes', 'pots', 'booth', 'boots', 'poster', 'fire', 'eggs', 'bottles', 'wreck', 'chair', 'camp', 'path', 'fountain', 'thistle', 'castle', 'rules', 'ham', 'drawers', 'shelf', 'till', 'sofa', 'tally'
 ];
-export const MOANS_BACK: readonly Spot[] = ['captain', 'fisher', 'dolors', 'granny', 'hamish', 'nuria', 'quim', 'lawyer', 'tower'];
+export const MOANS_BACK: readonly Spot[] = ['captain', 'fisher', 'dolors', 'granny', 'hamish', 'nuria', 'quim', 'lawyer', 'tower', 'gerald'];

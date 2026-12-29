@@ -7,24 +7,26 @@
 export const W = 640;
 export const H = 360;
 
-export const PLACE_NAMES = ['beach', 'harbour', 'pub', 'square'] as const;
+export const PLACE_NAMES = ['beach', 'harbour', 'pub', 'square', 'shop'] as const;
 export type Place = (typeof PLACE_NAMES)[number];
 
 /** How wide each place is, and how near and how far its floor goes. */
-export const WIDTH: Record<Place, number> = { beach: 1400, harbour: 1700, pub: 1000, square: 1500 };
-export const FLOOR: Record<Place, readonly [number, number]> = { beach: [300, 346], harbour: [302, 346], pub: [296, 346], square: [300, 346] };
+export const WIDTH: Record<Place, number> = { beach: 1400, harbour: 1700, pub: 1000, square: 1500, shop: 760 };
+export const FLOOR: Record<Place, readonly [number, number]> = { beach: [300, 346], harbour: [302, 346], pub: [296, 346], square: [300, 346], shop: [296, 346] };
 
 export const SPOTS = [
   // The weather and what is far away lie at the bottom of the heap.
   'sky', 'sea', 'light', 'ferry', 'hill', 'church', 'hat',
   // The beach.
-  'path', 'wreck', 'prints', 'castle', 'chair', 'camp', 'trumpet', 'crab', 'rules', 'thistle', 'towel', 'tin', 'cow', 'empty', 'full',
+  'path', 'wreck', 'prints', 'castle', 'chair', 'camp', 'trumpet', 'crab', 'rules', 'thistle', 'towel', 'tin', 'cow', 'tenant', 'empty', 'full',
   // The harbour.
-  'back', 'shop', 'door', 'poster', 'up', 'phone', 'pots', 'boots', 'bollard', 'sign', 'booth', 'tomatoes', 'fisher', 'captain',
+  'back', 'shop', 'door', 'tally', 'poster', 'up', 'phone', 'pots', 'boots', 'bollard', 'sign', 'booth', 'tomatoes', 'fisher', 'captain',
   // The pub.
   'out', 'portrait', 'pipes', 'fire', 'menu', 'bottles', 'loaf', 'eggs', 'sink', 'granny', 'lawyer', 'donkey', 'dolors', 'quim', 'ham',
   // The square.
-  'down', 'banner', 'stall', 'band', 'fountain', 'statue', 'cat', 'tower', 'hamish', 'nuria', 'gull'
+  'down', 'banner', 'stall', 'band', 'fountain', 'statue', 'cat', 'tower', 'hamish', 'nuria', 'gull',
+  // The button shop.
+  'shopdoor', 'drawers', 'shelf', 'sofa', 'gerald', 'till'
 ] as const;
 export type Spot = (typeof SPOTS)[number];
 
@@ -57,7 +59,8 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     thistle: { box: [944, 236, 42, 58], stand: [912, 310] },
     towel: { box: [1046, 288, 124, 34], stand: [1030, 320] },
     tin: { box: [1088, 280, 36, 30], stand: [1050, 318] },
-    cow: { box: [1042, 222, 146, 80], stand: [1010, 320] }
+    cow: { box: [1042, 222, 146, 80], stand: [1010, 320] },
+    tenant: { box: [1180, 268, 90, 60], stand: [1130, 324] }
   },
   harbour: {
     sky: { box: [0, 4, 1700, 86], stand: [1000, 312] },
@@ -71,6 +74,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     up: { box: [512, 160, 74, 134], stand: [548, 304] },
     poster: { box: [604, 206, 38, 54], stand: [578, 308] },
     phone: { box: [664, 200, 44, 96], stand: [738, 310] },
+    tally: { box: [1010, 200, 40, 50], stand: [1036, 312] },
     pots: { box: [772, 254, 76, 46], stand: [744, 316] },
     fisher: { box: [878, 212, 58, 88], stand: [1036, 312] },
     boots: { box: [950, 262, 64, 40], stand: [1036, 316] },
@@ -98,6 +102,15 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     ham: { box: [854, 22, 32, 38], stand: [858, 314] },
     sink: { box: [864, 112, 124, 172], stand: [892, 310] }
   },
+  shop: {
+    sky: { box: [104, 96, 112, 92], stand: [160, 306] },
+    shopdoor: { box: [18, 122, 66, 172], stand: [60, 308] },
+    sofa: { box: [126, 214, 88, 84], stand: [244, 318] },
+    drawers: { box: [290, 30, 300, 124], stand: [320, 306] },
+    gerald: { box: [420, 160, 58, 74], stand: [368, 318] },
+    till: { box: [508, 190, 48, 44], stand: [566, 318] },
+    shelf: { box: [622, 104, 112, 130], stand: [604, 312] }
+  },
   square: {
     sky: { box: [0, 4, 1500, 84], stand: [600, 312] },
     down: { box: [12, 172, 76, 122], stand: [52, 304] },
@@ -120,19 +133,21 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
 /** Where he comes in, by where he has come from. */
 export const ENTRY: Record<Place, Partial<Record<Place, readonly [number, number]>>> = {
   beach: { harbour: [1120, 312] },
-  harbour: { beach: [60, 322], pub: [326, 308], square: [548, 308] },
+  harbour: { beach: [60, 322], pub: [326, 308], square: [548, 308], shop: [170, 310] },
   pub: { harbour: [70, 312] },
-  square: { harbour: [66, 312] }
+  square: { harbour: [66, 312] },
+  shop: { harbour: [66, 312] }
 };
 
 /** The top of everybody's head, which is where their words go. */
 export type Cast =
   | 'gull' | 'cow' | 'crab' | 'captain' | 'fisher' | 'mum' | 'crowd' | 'dolors' | 'quim' | 'granny' | 'lawyer' | 'donkey'
-  | 'nuria' | 'hamish' | 'tower' | 'piper' | 'avia' | 'ferran' | 'dog';
+  | 'nuria' | 'hamish' | 'tower' | 'piper' | 'gerald' | 'avia' | 'ferran' | 'dog';
 export const HEADS: Record<Place | 'house', Partial<Record<Cast, readonly [number, number]>>> = {
   beach: { gull: [894, 168], cow: [1086, 222], crab: [258, 282] },
   harbour: { gull: [1116, 174], captain: [1246, 212], fisher: [908, 212], mum: [686, 198], crowd: [370, 200], dolors: [370, 200] },
-  pub: { crowd: [330, 196], dolors: [736, 166], quim: [596, 198], granny: [296, 208], lawyer: [178, 226], donkey: [492, 184] },
+  pub: { crowd: [330, 196], dolors: [736, 166], quim: [596, 198], granny: [296, 208], lawyer: [178, 226], donkey: [492, 184], gerald: [276, 210] },
+  shop: { gerald: [448, 160] },
   square: { gull: [1054, 40], nuria: [825, 212], hamish: [702, 182], tower: [932, 156], piper: [150, 206], crowd: [600, 150] },
   house: { avia: [288, 130], ferran: [490, 130], dog: [206, 254] }
 };

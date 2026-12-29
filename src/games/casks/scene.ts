@@ -10,6 +10,7 @@ import { harbour, harbourNear } from './harbour';
 import { house, pubRoom, pubNear } from './inside';
 import { PIXEL } from './pixels';
 import { H, W, WIDTH, type Place } from './places';
+import { shopNear, shopRoom } from './shop';
 import { square, squareNear } from './square';
 import type { Weather } from './story';
 import { fill, mix, rough, shades, streak } from './tones';
@@ -289,6 +290,7 @@ export function weathered(ctx: Ctx, weather: Weather, wide: number): void {
 export function paintPlace(ctx: Ctx, stage: Stage, weather: Weather): void {
   if (stage === 'house') return house(ctx);
   if (stage === 'pub') return pubRoom(ctx);
+  if (stage === 'shop') return shopRoom(ctx);
   ({ beach, harbour, square })[stage](ctx);
   weathered(ctx, weather, stageWidth(stage));
   if (weather === 'rain' && stage !== 'beach') {
@@ -310,6 +312,7 @@ export function paintPlace(ctx: Ctx, stage: Stage, weather: Weather): void {
 export function paintNear(ctx: Ctx, stage: Stage, weather: Weather): void {
   if (stage === 'house') return;
   if (stage === 'pub') return pubNear(ctx);
+  if (stage === 'shop') return shopNear(ctx);
   ({ beach: beachNear, harbour: harbourNear, square: squareNear })[stage](ctx, nearWidth(stage));
   weathered(ctx, weather, nearWidth(stage));
 }

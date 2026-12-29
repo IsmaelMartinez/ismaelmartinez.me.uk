@@ -1,7 +1,7 @@
 /** Conversations: what he can say to whom, what it gets him, and the island's one sport. */
 import {
-  EXCUSES, again, ask, asked, change, cue, flag, gain, has, inTurn, lose, oneOf, paco, say, talk, times,
-  type Beat, type Excuse, type Speaker, type Story, type Talker
+  EXCUSES, NIGHTS, again, ask, asked, change, cue, flag, gain, has, inTurn, lose, oneOf, paco, say, talk, times,
+  type Beat, type Excuse, type Night, type Speaker, type Story, type Talker
 } from './beats';
 import type { LineKey } from './lines/en';
 import { meanwhile, out } from './ways';
@@ -11,7 +11,7 @@ export const TO_WIN = 4;
 export const TO_LOSE = 2;
 
 /** Who a conversation is with, where it is not who it is called after. */
-const FACE: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain' };
+const FACE: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald' };
 export const faceOf = (who: Talker): Speaker => FACE[who] ?? (who as Speaker);
 
 /** What the captain says of the weather in a line of her own, and the rest of them of theirs. */
@@ -39,18 +39,27 @@ export interface Choice {
 /** Whether he has been told whose hat that is, and where. */
 export const knowsHat = (s: Story): boolean => !!s.flags.bill || asked(s, 'nuria.night');
 
+/** What everybody has kept of the speech: one sentence each, in the order he said them. */
+export const SPEECH = ['captain', 'regular', 'fisher', 'hamish', 'nuria', 'champion'] as const;
+
 /** What there is still to ask somebody, as things stand. */
 function topics(s: Story, who: Talker): string[] {
   const all: Partial<Record<Talker, (string | false | undefined)[]>> = {
-    captain: ['fare', 'where', 'night', 'left', 'home', has(s, 'boot') && 'luck', asked(s, 'fisher.her') && !s.flags.invited && 'msg'],
-    fisher: ['bite', 'boots', 'night', 'name', asked(s, 'captain.luck') && 'her', asked(s, 'told') && 'tea'],
+    captain: ['fare', 'where', 'night', 'left', 'home', has(s, 'boot') && 'luck', asked(s, 'fisher.her') && !s.flags.invited && 'msg', s.flags.bill && 'speech'],
+    fisher: ['bite', 'boots', 'night', 'name', asked(s, 'captain.luck') && 'her', asked(s, 'told') && 'tea', s.flags.bill && 'speech'],
     mum: ['food', 'money', 'casks', 'home', has(s, 'boot') && 'boot', times(s, 'sliced') > 0 && 'sliced', (has(s, 'rubbed') || has(s, 'sandwich') || s.flags.fed) && 'bread', s.flags.bill && 'church'],
-    hamish: ['caber', 'night', 'kilt', 'sport'],
-    nuria: s.flags.fed ? ['top', 'view', 'night'] : ['strike', 'gull', 'top', 'night'],
+    hamish: ['caber', 'night', 'kilt', 'sport', s.flags.bill && 'speech'],
+    nuria: s.flags.fed ? ['top', 'view', 'night', s.flags.bill && 'speech'] : ['strike', 'gull', 'top', 'night', s.flags.bill && 'speech'],
     tomato: ['rub', 'slice'],
-    regular: ['was', 'forty'],
-    champion: ['kiss', 'party'],
-    message: ['day', 'freezer', 'true']
+    regular: ['was', 'forty', 'speech'],
+    champion: ['party', 'speech', s.flags.waltz && 'dance', 'kiss'],
+    message: ['day', 'freezer', 'true'],
+    donkey: ['jig', 'waltz', 'conga'],
+    granny: ['what', 'free'],
+    gerald: ['night', 'shoe', asked(s, 'gerald.shoe') && 'form'],
+    form1: ['yes', 'no', 'much'],
+    form2: ['all', 'none', 'five'],
+    form3: ['zip', 'aye', 'bollard']
   };
   return [...(all[who] ?? []).filter((id): id is string => !!id && !asked(s, `${who}.${id}`)), ...(who === 'hamish' && knowsHat(s) ? ['throw'] : [])];
 }
@@ -70,7 +79,8 @@ export function choices(s: Story): Choice[] {
     }
     return [...s.excuses.map(id => ({ id, line: `ex.${id}` as LineKey })), { id: 'bye', line: 'ask.quim.bye' }];
   }
-  return [...topics(s, who), 'bye'].map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
+  // Nobody leaves in the middle of a form.
+  return [...topics(s, who), ...(who.startsWith('form') ? [] : ['bye'])].map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
 }
 
 const learn = (list: 'excuses' | 'answers', id: Excuse): Beat =>
@@ -153,6 +163,22 @@ function battle(s: Story, id: string): Beat[] {
   ];
 }
 
+/** Last night as it was, for as long as Fernando has something to say in it. */
+function recall(s: Story, night: Night): Beat[] {
+  const last = NIGHTS.every(n => n === night || asked(s, `last.${n}`)) && !asked(s, `last.${night}`);
+  return [
+    change(x => void (x.night = night), 'night'),
+    ...say('fernando', `last.${night}`),
+    ask(`last.${night}`),
+    change(x => void (x.night = null), 'now'),
+    ...(last ? [...say('fernando', 'last.all'), ...paco('last.all2')] : [])
+  ];
+}
+/** The questions that somebody answers with a memory, which comes after so many of the lines. */
+const REMEMBERED: Record<string, readonly [Night, number]> = {
+  'captain.night': ['captain', 1], 'fisher.night': ['fisher', 1], 'hamish.night': ['hamish', 1], 'nuria.night': ['nuria', 1], 'regular.was': ['regular', 1], 'gerald.night': ['gerald', 1]
+};
+
 /** What every question gets, for those where it is a matter of who says what. */
 const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'captain.fare': [['captain', 'tell.captain.fare'], ['paco', 'fare.button'], ['captain', 'fare.nice'], ['paco', 'fare.receipt'], ['captain', 'fare.no']],
@@ -187,6 +213,17 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'nuria.night': [['nuria', 'tell.nuria.night'], ['paco', 'nuria.age'], ['nuria', 'nuria.window']],
   'regular.was': [['quim', 'tell.regular.was', 'was.man'], ['paco', 'was.name'], ['quim', 'was.sang'], ['lawyer', 'was.bar']],
   'regular.forty': [['quim', 'tell.regular.forty'], ['paco', 'forty.work'], ['quim', 'forty.this']],
+  'captain.speech': [['captain', 'tell.captain.speech']],
+  'fisher.speech': [['fisher', 'tell.fisher.speech']],
+  'hamish.speech': [['hamish', 'tell.hamish.speech']],
+  'nuria.speech': [['nuria', 'tell.nuria.speech']],
+  'regular.speech': [['quim', 'tell.regular.speech']],
+  'champion.speech': [['dolors', 'tell.champion.speech']],
+  'donkey.jig': [['paco', 'tell.donkey.jig']],
+  'donkey.conga': [['paco', 'tell.donkey.conga']],
+  'granny.what': [['granny', 'tell.granny.what']],
+  'gerald.night': [['gerald', 'tell.gerald.night'], ['paco', 'night.why'], ['gerald', 'night.two'], ['paco', 'night.oh']],
+  'gerald.shoe': [['gerald', 'tell.gerald.shoe'], ['paco', 'shoe.back'], ['gerald', 'shoe.form']],
   'champion.party': [['dolors', 'tell.champion.party'], ['paco', 'party.donkey'], ['dolors', 'party.best']]
 };
 
@@ -202,9 +239,13 @@ export function choose(s: Story, id: string): Beat[] {
     return battle(s, id);
   }
   const put = paco(`ask.${who}.${id}` as LineKey);
-  if (id === 'bye') return [...put, talk(null), ...(who === 'tomato' || who === 'message' ? [] : say(faceOf(who), `tell.${who}.bye`))];
+  if (id === 'bye') return [...put, talk(null), ...(who === 'tomato' || who === 'message' || who === 'donkey' ? [] : say(faceOf(who), `tell.${who}.bye` as LineKey))];
   const topic = `${who}.${id}`;
-  const answer = (from = topic): Beat[] => ANSWERS[from].flatMap(([speaker, ...lines]) => say(speaker, ...lines));
+  const answer = (from = topic): Beat[] => {
+    const told = ANSWERS[from].map(([speaker, ...lines]) => say(speaker, ...lines));
+    const [night, after] = REMEMBERED[from] ?? [];
+    return night ? [...told.slice(0, after), recall(s, night), ...told.slice(after!)].flat() : told.flat();
+  };
   switch (topic) {
     case 'captain.fare':
       if (has(s, 'button')) break;
@@ -225,6 +266,38 @@ export function choose(s: Story, id: string): Beat[] {
         ...put, ask(topic), ...say('dolors', 'tell.champion.kiss'), ...paco('kiss.smack'), ...say('dolors', 'kiss.then'), ...paco('kiss.run'),
         flag('kissed'), talk(null), cue('door'), ...out(s), ...say('crowd', 'kiss.always')
       ];
+    case 'champion.dance':
+      return [
+        ...put, ask(topic), ...say('dolors', 'tell.champion.dance'),
+        change(x => void (x.dance = 'dolors'), 'dance'),
+        ...say('dolors', 'waltz.hum'), ...say('lawyer', 'waltz.law'), ...say('granny', 'waltz.mine'),
+        ...say('dolors', 'waltz.led'), ...paco('waltz.best'), ...say('dolors', 'waltz.alone'),
+        ...recall(s, 'champion'),
+        ...say('fernando', 'waltz.sorry'),
+        change(x => void (x.dance = null)), flag('danced'), talk(null),
+        ...say('dolors', 'waltz.back')
+      ];
+    case 'donkey.waltz':
+      return [
+        ...put, change(x => void (x.dance = 'donkey'), 'dance'), ...paco('dance.four', 'dance.led', 'dance.steps'),
+        change(x => void (x.dance = null)), flag('waltz'), talk(null), cue('bray'), ...say('donkey', 'donkey.says')
+      ];
+    case 'granny.free':
+      return [...put, ...say('granny', 'tell.granny.free'), flag('gerald'), talk(null), ...say('gerald', 'ger.lunch')];
+    case 'gerald.form':
+      return [...put, ...say('gerald', 'tell.gerald.form'), talk('form1')];
+    case 'form1.yes':
+    case 'form1.no':
+    case 'form1.much':
+      return [...put, ...say('gerald', `tell.${topic}` as LineKey, 'form.two'), talk('form2')];
+    case 'form2.all':
+    case 'form2.none':
+    case 'form2.five':
+      return [...put, ...say('gerald', `tell.${topic}` as LineKey, 'form.three'), talk('form3')];
+    case 'form3.zip':
+    case 'form3.aye':
+    case 'form3.bollard':
+      return [...put, ...say('gerald', `tell.${topic}` as LineKey, 'form.shoe'), gain('shoe'), flag('shod'), talk(null), ask('gerald.form'), ...paco('shoe.on')];
     case 'hamish.throw':
       return throwMe(s);
     case 'tomato.rub':
@@ -232,11 +305,27 @@ export function choose(s: Story, id: string): Beat[] {
     case 'tomato.slice':
       return [
         ...put, talk(null), cue('gasp'), ...say('title', 'slice.silence'),
-        ...(s.place === 'square' ? [...say('nuria', 'slice.nuria'), ...paco('slice.panic'), ...say('nuria', 'slice.uncle')] : paco(s.place === 'pub' ? 'slice.alone' : 'slice.gulls')),
+        ...(s.place === 'square' ? [...say('nuria', 'slice.nuria'), ...paco('slice.panic'), ...say('nuria', 'slice.uncle')] : s.place === 'shop' ? say('gerald', 'slice.gerald') : paco(s.place === 'pub' ? 'slice.alone' : 'slice.gulls')),
         lose('tomato'), again('sliced'), ...paco('slice.eat')
       ];
   }
   return [...put, ask(topic), ...answer()];
+}
+
+/** The speech again, as much of it as he has been told of. The rest is anybody's guess. */
+function speech(s: Story): Beat[] {
+  const SAID: Record<(typeof SPEECH)[number], LineKey> = { captain: 'speech.way', regular: 'speech.wallet', fisher: 'speech.name', hamish: 'speech.tree', nuria: 'speech.tax', champion: 'speech.same' };
+  const heard = SPEECH.filter(who => asked(s, `${who}.speech`));
+  if (!heard.length) return [...say('crowd', 'speech.call'), ...paco('speech.none')];
+  return [
+    ...say('crowd', 'speech.call'),
+    ...heard.flatMap(who => paco(SAID[who])),
+    ...(heard.length < 3 ? [] : say('title', 'speech.quiet')),
+    cue('cheer'),
+    ...say('crowd', heard.length === SPEECH.length ? 'speech.word' : 'speech.short'),
+    ...paco('speech.who'),
+    ...say('fernando', 'speech.hat')
+  ];
 }
 
 /** Being a caber: the weather, the tower, the paperwork and the tenant all have to agree. */
@@ -267,7 +356,7 @@ export function throwMe(s: Story): Beat[] {
     ...say('hamish', 'throw.hup'),
     cue('throw'),
     ...paco('hat.got'),
-    ...say('nuria', 'hat.nine'),
+    ...say('nuria', s.flags.shod ? 'hat.ten' : 'hat.nine'),
     ...say('crowd', 'hat.crowd'),
     ...paco('hat.yes'),
     ...say('nuria', 'hat.answered'),
@@ -276,6 +365,7 @@ export function throwMe(s: Story): Beat[] {
     ...paco('hat.fits', 'hat.inside'),
     flag('pancetta', 'pancetta'),
     ...paco('hat.pancetta', 'hat.idiot', 'hat.receipt', 'hat.given'),
+    ...speech(s),
     ...say('hamish', 'hat.down'),
     ...paco('hat.how'),
     ...say('nuria', 'hat.fell'),

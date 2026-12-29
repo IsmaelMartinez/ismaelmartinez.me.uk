@@ -30,8 +30,9 @@ const CLEAR: readonly Weather[] = ['sun', 'rain', 'wind'];
 /** The first door on the way from one place to another. The harbour is between all of them. */
 const WAY: Record<Place, (to: Place) => Spot> = {
   beach: () => 'path',
-  harbour: to => (to === 'beach' ? 'back' : to === 'pub' ? 'door' : 'up'),
+  harbour: to => (to === 'beach' ? 'back' : to === 'pub' ? 'door' : to === 'shop' ? 'shop' : 'up'),
   pub: () => 'out',
+  shop: () => 'shopdoor',
   square: () => 'down'
 };
 
@@ -91,6 +92,7 @@ function reply(s: Story): Step {
     if (fresh) return { hint: 'quim', move: { say: fresh.id } };
   }
   const { hint } = goal(s);
+  if (!choices(s).some(c => c.id === 'bye')) return { hint, move: { say: choices(s)[0].id } };
   return { hint, move: { say: s.talk === 'hamish' && hint === 'throw' ? 'throw' : 'bye' } };
 }
 

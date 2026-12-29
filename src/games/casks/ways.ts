@@ -1,5 +1,5 @@
 /** Getting about: the weather, the doors, and what happens the first time he walks in anywhere. */
-import { SPITE, again, ask, asked, change, cue, flag, has, paco, say, times, type Beat, type Story } from './beats';
+import { SPITE, again, ask, asked, change, cue, flag, has, paco, say, talk, times, type Beat, type Story } from './beats';
 import type { LineKey } from './lines/en';
 import type { Place } from './places';
 
@@ -85,6 +85,16 @@ export function pub(s: Story): Beat[] {
     ...say('dolors', 'pub.dolors'),
     ...paco('pub.who'),
     ...say('dolors', 'pub.sink')
+  ];
+}
+
+/** Back in five minutes, which it has been since March. */
+export function shop(s: Story): Beat[] {
+  if (!s.flags.gerald) return paco('shop.closed');
+  if (s.flags.sawShop) return [cue('door'), ...goTo(s, 'shop')];
+  return [
+    cue('door'), ...goTo(s, 'shop'), flag('sawShop'), ...paco('shop.first'),
+    ...say('gerald', 'ger.hello'), ...paco('ger.what'), ...say('gerald', 'ger.form'), talk('gerald')
   ];
 }
 

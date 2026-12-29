@@ -11,7 +11,8 @@ import { cameraFor, cameraOn, createRenderer, mouthOf, stageOf, strollOf, type V
 import { stageWidth } from './scene';
 import { createSound } from './sound';
 import { createSoundtrack, moodOf, type Mood } from './soundtrack';
-import { act, begin, choices, choose, combine, createStory, handle, plain, restore, visible, type Beat, type Cue, type Item, type Speaker, type Story, type Verb } from './story';
+import { SPEECH } from './talk';
+import { NIGHTS, act, begin, choices, choose, combine, createStory, handle, plain, restore, visible, type Beat, type Cue, type Item, type Speaker, type Story, type Verb } from './story';
 import { paintTitle } from './title';
 import { sentence } from './words';
 
@@ -19,7 +20,7 @@ const SAVE = 'arcade-save-casks';
 const WALK = 190;
 /** Seconds the story waits after a change, for it to be seen. */
 const PAUSE: Partial<Record<Cue, number>> = {
-  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, catch: 1.4, hat: 1, stand: 2.2, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
+  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, dance: 1.6, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
   cheer: 1.6, throw: 1.7, short: 2.5, meanwhile: 1.1, back: 0.5
 };
 /** How long the picture takes to come home from the far end of a new place. */
@@ -388,7 +389,7 @@ export function initCasksGame(): void {
     switch (name) {
       case 'place': {
         about = null;
-        const first = !story.flags[({ beach: 'done', harbour: 'sawHarbour', pub: 'sawPub', square: 'sawSquare' } as const)[story.place]] && story.place !== 'beach';
+        const first = !story.flags[({ beach: 'done', harbour: 'sawHarbour', pub: 'sawPub', square: 'sawSquare', shop: 'sawShop' } as const)[story.place]] && story.place !== 'beach';
         put(ENTRY[story.place][was] ?? [W / 2, FLOOR[story.place][0] + 10]);
         face = x < WIDTH[story.place] / 2 ? 1 : -1;
         door = false;
@@ -550,7 +551,10 @@ export function initCasksGame(): void {
       ['ui.plates', count.dishes ?? 0],
       ['ui.soaked', count.splash ?? 0],
       ['ui.sliced', count.sliced ?? 0],
-      ['ui.tea', flags.courted ? 1 : 0]
+      ['ui.tea', flags.courted ? 1 : 0],
+      ['ui.danced', Number(!!flags.waltz) + Number(!!flags.danced)],
+      ['ui.nights', `${NIGHTS.filter(n => story.asked.includes(`last.${n}`)).length}/${NIGHTS.length}`],
+      ['ui.speech', `${SPEECH.filter(who => story.asked.includes(`${who}.speech`)).length}/${SPEECH.length}`]
     ];
     el('tally').replaceChildren(
       ...all.map(([key, n]) => {
@@ -578,7 +582,7 @@ export function initCasksGame(): void {
 
   /** Puts him back where he was, or somewhere sensible in the place the story is in. */
   function settle(there: Point | null): void {
-    const at: Record<Place, Point> = { beach: [645, 324], harbour: [780, 324], pub: [440, 326], square: [600, 324] };
+    const at: Record<Place, Point> = { beach: [645, 324], harbour: [780, 324], pub: [440, 326], square: [600, 324], shop: [300, 320] };
     put(there ?? at[story.place]);
     face = 1;
     turn = 0;

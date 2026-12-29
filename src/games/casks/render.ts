@@ -5,6 +5,7 @@ import { crate, drawTower, placard } from './fiesta';
 import { lanterns, posts, thistle } from './beach';
 import { boat } from './harbour';
 import { stool } from './crew';
+import type { LineKey } from './lines/en';
 import { bar, fire, floorLight, glare, loaf, outlook, pendulum, plates, sill } from './inside';
 import {
   CAST, drawBooth, drawBoots, drawCaptain, drawCask, drawCat, drawCow, drawCrab, drawDog, drawDonkey, drawFisher, drawGull, drawHat, drawLeaving, drawPaco, drawPancetta, drawSheep, drawSteak,
@@ -28,6 +29,8 @@ export interface Frame {
   story: Story;
   paco: PacoPose & { x: number; y: number; turn: number };
   speaking: Speaker | null;
+  /** What is being said, and for how many seconds: a picture can go with a line. */
+  line: { key: LineKey; age: number } | null;
   clock: number;
   /** The left edge of the picture, in the place. */
   camera: number;

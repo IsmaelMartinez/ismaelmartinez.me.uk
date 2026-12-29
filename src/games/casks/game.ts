@@ -15,7 +15,7 @@ const SAVE = 'arcade-save-casks';
 const WALK = 190;
 /** Seconds the story waits after a change, for it to be seen. */
 const PAUSE: Partial<Record<Cue, number>> = {
-  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
+  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, catch: 1.4, hat: 1, stand: 1.6, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
   cheer: 1.6, throw: 1.5, short: 1.4, meanwhile: 1.1, back: 0.5
 };
 /** How long the picture takes to come home from the far end of a new place. */
@@ -93,6 +93,7 @@ export function initCasksGame(): void {
   let playing = false;
   let queue: Beat[] = [];
   let speaking: Speaker | null = null;
+  let line: LineKey | null = null;
   /** Seconds left of the change being shown. */
   let left = 0;
   /** A line stays up until it has been read, which only the player knows. */
@@ -384,7 +385,7 @@ export function initCasksGame(): void {
 
   /** Shows the next beat, or gives the player their hands back. */
   function next(): void {
-    speaking = null;
+    speaking = line = null;
     speech.textContent = '';
     left = 0;
     waiting = false;
@@ -409,6 +410,7 @@ export function initCasksGame(): void {
     }
     if ('line' in beat) {
       speaking = beat.who;
+      line = beat.line;
       sitting = beat.line.startsWith('open.') && !['open.pockets', 'open.receipt', 'open.shoe', 'open.fog'].includes(beat.line);
       const text = lines[beat.line];
       speech.textContent = text;
@@ -602,6 +604,7 @@ export function initCasksGame(): void {
           boot: story.items.includes('boot'), casks: Number(story.items.includes('empty')) + Number(story.items.includes('full')), clock
         },
         speaking,
+        line: line && { key: line, age: clock - since },
         clock,
         camera,
         vision,

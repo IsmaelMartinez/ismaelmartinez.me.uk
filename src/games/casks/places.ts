@@ -22,7 +22,7 @@ export const SPOTS = [
   // The harbour.
   'back', 'shop', 'door', 'poster', 'up', 'phone', 'pots', 'boots', 'bollard', 'sign', 'booth', 'tomatoes', 'fisher', 'captain',
   // The pub.
-  'out', 'portrait', 'pipes', 'fire', 'menu', 'bottles', 'loaf', 'eggs', 'sink', 'granny', 'lawyer', 'donkey', 'dolors', 'quim',
+  'out', 'portrait', 'pipes', 'fire', 'menu', 'bottles', 'loaf', 'eggs', 'sink', 'granny', 'lawyer', 'donkey', 'dolors', 'quim', 'ham',
   // The square.
   'down', 'banner', 'stall', 'band', 'fountain', 'statue', 'cat', 'tower', 'hamish', 'nuria', 'gull'
 ] as const;
@@ -95,6 +95,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     loaf: { box: [652, 208, 42, 26], stand: [672, 314] },
     dolors: { box: [706, 160, 58, 70], stand: [734, 314] },
     eggs: { box: [792, 196, 32, 36], stand: [806, 314] },
+    ham: { box: [854, 22, 32, 38], stand: [858, 314] },
     sink: { box: [864, 112, 124, 172], stand: [902, 308] }
   },
   square: {

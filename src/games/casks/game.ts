@@ -151,7 +151,8 @@ export function initCasksGame(): void {
     const v = verb ?? (pointed ? plain(pointed) : other ? 'look' : null);
     if (story.duel.excuse && story.talk && !busy()) {
       // What has to be answered stays up while he thinks.
-      told.textContent = `“${lines[`ex.${story.duel.excuse}`]}”`;
+      const { excuse } = story.duel;
+      told.textContent = `“${lines[story.talk === 'dolors' || excuse === 'final' ? (`dex.${excuse}` as const) : (`ex.${excuse}` as const)]}”`;
       return;
     }
     if (waiting) {

@@ -83,6 +83,7 @@ function goal(s: Story): Goal {
 function reply(s: Story): Step {
   const { excuse } = s.duel;
   if (s.talk === 'tomato') return { hint: 'rub', move: { say: 'rub' } };
+  if (excuse === 'final') return { hint: 'dolors', move: { say: 'pay' } };
   if (s.talk === 'dolors') return { hint: s.answers.length === EXCUSES.length ? 'dolors' : 'quim', move: { say: s.answers.includes(excuse!) ? excuse! : 'um' } };
   if (s.talk === 'quim') {
     if (excuse) return { hint: 'quim', move: { say: s.answers.includes(excuse) ? excuse : 'um' } };

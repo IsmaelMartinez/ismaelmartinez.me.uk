@@ -1,0 +1,92 @@
+/**
+ * What the story is made of: where it has got to, and the beats it is told in.
+ * A beat either says a line or changes something, in the order the player is
+ * to see it.
+ */
+import type { Cast, Place } from './places';
+import type { LineKey } from './lines/en';
+
+export const VERBS = ['look', 'take', 'use', 'give', 'talk', 'moan'] as const;
+export type Verb = (typeof VERBS)[number];
+
+export type Weather = 'fog' | 'sun' | 'rain' | 'wind';
+/** What the weather turns into when somebody complains. */
+export const SPITE: Record<Weather, Weather> = { fog: 'sun', sun: 'rain', rain: 'wind', wind: 'fog' };
+
+export const ITEMS = ['button', 'receipt', 'empty', 'full', 'towel', 'thistle', 'list', 'tin', 'oil', 'goodoil', 'boot', 'tomato', 'bread', 'rubbed', 'fishy', 'sandwich', 'pound', 'ticket'] as const;
+export type Item = (typeof ITEMS)[number];
+
+export const FLAGS = [
+  'tasted', 'cowGone', 'quest', 'cowSeen', 'done',
+  /** Been there: a new place is shown to him from end to end, once. */
+  'sawHarbour', 'sawPub', 'sawSquare',
+  'metMum', 'metQuim', 'metDolors', 'metHamish', 'metNuria', 'bill', 'dominoes', 'fed', 'gullGone', 'agreed', 'meanwhile',
+  /** Jaume has been asked to tea, and has gone. */
+  'invited', 'courted',
+  /** The rest of what was promised to Dolors, and the pound for it. */
+  'pound', 'paid', 'kissed',
+  /** Up the steeple: his hat is on his head, and what was in it is in his hand. */
+  'hat', 'pancetta'
+] as const;
+export type Flag = (typeof FLAGS)[number];
+
+export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato', 'regular', 'champion', 'message'] as const;
+/** Whoever is waiting for him to say something, one tomato included. */
+export type Talker = (typeof TALKERS)[number];
+/** Fernando is a voice in Paco's head, so he has none of his own for his words to go over. */
+export type Speaker = 'paco' | 'fernando' | 'title' | Cast;
+
+/** The island's one sport is getting out of paying: an excuse, and the answer that flattens it. */
+export const EXCUSES = ['wallet', 'wee', 'last', 'granny', 'note', 'ferry'] as const;
+export type Excuse = (typeof EXCUSES)[number];
+
+/** What the picture and the sound do with a change. */
+export type Cue =
+  | 'weather' | 'place' | 'take' | 'steak' | 'drop' | 'door' | 'hum' | 'moo' | 'leaves' | 'ring' | 'plates' | 'bill' | 'gasp' | 'bray' | 'cheer' | 'short' | 'throw' | 'pancetta'
+  | 'meanwhile' | 'back' | 'end' | 'catch' | 'hat' | 'stand';
+
+export interface Story {
+  place: Place;
+  weather: Weather;
+  items: Item[];
+  flags: Partial<Record<Flag, true>>;
+  talk: Talker | null;
+  /** Questions already asked, so that the list grows shorter. */
+  asked: string[];
+  /** Counts what was tried, to walk through the answers that have several. */
+  turn: number;
+  /** How often he has done the things that get a different answer every time. */
+  count: Record<string, number>;
+  /** The excuses he has heard, and the answers. */
+  excuses: Excuse[];
+  answers: Excuse[];
+  /** The bout he is in: what has just been said to him, and the score. The last excuse Dolors has is one that nobody can teach him. */
+  duel: { excuse: Excuse | 'final' | null; right: number; wrong: number };
+  /** The picture has gone to see what they are doing in the house on the hill. */
+  away: boolean;
+}
+
+export type Beat =
+  | { who: Speaker; line: LineKey }
+  | { change: (s: Story) => void; cue?: Cue };
+
+export const say = (who: Speaker, ...lines: LineKey[]): Beat[] => lines.map(line => ({ who, line }));
+export const paco = (...lines: LineKey[]): Beat[] => say('paco', ...lines);
+export const change = (fn: (s: Story) => void, cue?: Cue): Beat => ({ change: fn, cue });
+export const cue = (name: Cue): Beat => change(() => {}, name);
+export const flag = (name: Flag, with_?: Cue): Beat => change(s => void (s.flags[name] = true), with_);
+export const gain = (...items: Item[]): Beat => change(s => void s.items.push(...items.filter(i => !s.items.includes(i))), 'take');
+export const lose = (item: Item): Beat => change(s => void (s.items = s.items.filter(i => i !== item)));
+export const ask = (id: string): Beat => change(s => void (s.asked.includes(id) || s.asked.push(id)));
+export const talk = (who: Story['talk']): Beat => change(s => void (s.talk = who));
+
+/** One of several ways of saying the same, taken in turn. */
+export const oneOf = (s: Story, ...lines: LineKey[]): LineKey => lines[s.turn % lines.length];
+
+export const has = (s: Story, item: Item): boolean => s.items.includes(item);
+export const asked = (s: Story, id: string): boolean => s.asked.includes(id);
+/** How often something has been done, and doing it once more. */
+export const times = (s: Story, what: string): number => s.count[what] ?? 0;
+export const again = (what: string): Beat => change(s => void (s.count[what] = times(s, what) + 1));
+/** The next of some lines each time, staying on the last. */
+export const inTurn = (s: Story, what: string, ...lines: LineKey[]): Beat[] => [...paco(lines[Math.min(times(s, what), lines.length - 1)]), again(what)];

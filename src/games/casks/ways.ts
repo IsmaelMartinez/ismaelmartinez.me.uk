@@ -1,0 +1,124 @@
+/** Getting about: the weather, the doors, and what happens the first time he walks in anywhere. */
+import { SPITE, again, ask, asked, change, cue, flag, has, paco, say, times, type Beat, type Story } from './beats';
+import type { LineKey } from './lines/en';
+import type { Place } from './places';
+
+/** How many complaints there are for each weather, after the first. */
+const DRAWER = 5;
+
+/** Complaining about the weather, which hears it. */
+export function spite(s: Story): Beat[] {
+  const next = SPITE[s.weather];
+  const count = times(s, 'moans');
+  // The first time round it is a surprise, and after that he is ordering.
+  const old = asked(s, `moan.${s.weather}`);
+  const line = old ? (`moan.${s.weather}${2 + ((Math.floor(count / 4) + DRAWER - 1) % DRAWER)}` as LineKey) : (`moan.${s.weather}` as const);
+  // He is surprised once and pleased with himself once. From then on it is trade.
+  const pleased = old && !asked(s, `turned.${next}`);
+  const beats: Beat[] = [
+    ...paco(line),
+    ask(`moan.${s.weather}`),
+    again('moans'),
+    change(x => void (x.weather = next), 'weather'),
+    ...(old ? (pleased ? [...paco(`turned.${next}2`), ask(`turned.${next}`)] : []) : paco(`turned.${next}`))
+  ];
+  if (s.place === 'pub') {
+    if (!asked(s, 'window')) beats.push(...say('crowd', 'window.you', 'window.washing'), ask('window'));
+  } else if (count === 9) beats.push(...say('title', 'moan.friend'));
+  else if (next === 'rain' && count > 12 && !asked(s, 'named')) beats.push(...say('title', 'moan.named'), ...paco('moan.thanks'), ask('named'));
+  if (next === 'rain' && s.place === 'beach' && !s.flags.cowGone) {
+    beats.push(cue('moo'), ...say('cow', 'cow.leaves'), cue('leaves'), flag('cowGone'), ...paco('cow.gone'));
+  }
+  if (next === 'rain' && s.place === 'harbour') beats.push(...court(s));
+  return beats;
+}
+
+/** Thirty years, and it takes the rain. */
+function court(s: Story): Beat[] {
+  if (!s.flags.invited || s.flags.courted) return [];
+  return [
+    ...say('title', 'court.stands'),
+    flag('courted', 'stand'),
+    ...say('fisher', 'court.evening'),
+    ...say('captain', 'court.rain', 'court.luck'),
+    ...say('fisher', 'court.aye'),
+    ...paco('court.eye')
+  ];
+}
+
+export function goTo(s: Story, place: Place): Beat[] {
+  const moved = change(x => void (x.place = place), 'place');
+  return place === 'harbour' && s.weather === 'rain' ? [moved, ...court(s)] : [moved];
+}
+
+/** The way off the beach. */
+export function leave(s: Story): Beat[] {
+  if (!s.flags.cowGone) return paco('path.cow');
+  if (!has(s, 'empty') || !has(s, 'full')) return paco('path.casks');
+  return [...goTo(s, 'harbour'), ...(s.flags.sawHarbour ? [] : [flag('sawHarbour'), ...paco('harbour.first')])];
+}
+
+/** A short scene somewhere else, as the picture goes to look and comes back. */
+export function meanwhile(...beats: Beat[]): Beat[] {
+  return [
+    change(s => void (s.away = true), 'meanwhile'),
+    ...say('title', 'mean.title'),
+    ...beats,
+    change(s => void (s.away = false), 'back')
+  ];
+}
+
+export function pub(s: Story): Beat[] {
+  if (!s.flags.quest) return paco('door.why');
+  if (!has(s, 'boot')) return s.weather === 'fog' ? [...paco('door.fog'), ...say('dolors', 'door.hear')] : paco('door.rule', 'door.shoe');
+  if (s.flags.sawPub) return [cue('door'), ...goTo(s, 'pub')];
+  return [
+    ...paco('door.boot'),
+    cue('door'),
+    ...goTo(s, 'pub'),
+    flag('sawPub'),
+    ...say('crowd', 'pub.crowd'),
+    ...paco('pub.paco'),
+    cue('hum'),
+    ...say('crowd', 'pub.hum'),
+    ...say('lawyer', 'pub.lawyer'),
+    ...say('dolors', 'pub.dolors'),
+    ...paco('pub.who'),
+    ...say('dolors', 'pub.sink')
+  ];
+}
+
+/** Up the steps to the square, which nobody climbs for the exercise. */
+export function climb(s: Story): Beat[] {
+  if (!s.flags.quest) return paco('up.why');
+  if (s.flags.sawSquare) return goTo(s, 'square');
+  // It is worth seeing, and the island knows it: no fog the first time.
+  const lifts = s.weather === 'fog';
+  return [
+    ...(lifts ? [...paco('sq.clears'), change(x => void (x.weather = 'sun'), 'weather')] : []),
+    ...goTo(s, 'square'),
+    flag('sawSquare'),
+    ...say('tower', 'sq.crowd'),
+    ...paco('sq.paco'),
+    ...say('hamish', 'sq.hamish'),
+    ...say('tower', 'sq.booked', 'sq.since'),
+    ...say('nuria', 'sq.nuria')
+  ];
+}
+
+/** Out of the pub, and the first time the picture goes up the hill to see who is watching. */
+export function out(s: Story): Beat[] {
+  if (s.flags.meanwhile) return goTo(s, 'harbour');
+  return [
+    ...goTo(s, 'harbour'),
+    flag('meanwhile'),
+    ...meanwhile(
+      ...say('avia', 'mean.thin'),
+      ...say('ferran', 'mean.soup'),
+      ...say('avia', 'mean.sent'),
+      ...say('ferran', 'mean.passes'),
+      ...say('dog', 'mean.dog'),
+      ...say('avia', 'mean.eat')
+    )
+  ];
+}

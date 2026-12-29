@@ -1,0 +1,51 @@
+/**
+ * Who says what to things nobody needs to do. The keys are made from the names:
+ * an item held out to somebody is `show.<who>.<item>`, and anything else gets
+ * `show.<who>.any1` or `any2`, so that nobody answers with a shrug meant for a wall.
+ */
+import type { Item, Speaker } from './beats';
+import type { Spot } from './places';
+
+/** Whoever can answer for themselves. For the rest Paco says how it went. */
+export const VOICE: Partial<Record<Spot, Speaker>> = {
+  captain: 'captain', fisher: 'fisher', dolors: 'dolors', quim: 'quim', granny: 'granny', lawyer: 'lawyer', hamish: 'hamish', nuria: 'nuria', tower: 'tower', band: 'piper'
+};
+
+/** What each of them has an answer to, and how many answers they have to all the rest. */
+export const SHOWN: Partial<Record<Spot, readonly [any: 0 | 1 | 2, ...items: Item[]]>> = {
+  captain: [2, 'list', 'boot', 'towel', 'pound', 'sandwich', 'ticket'],
+  fisher: [2, 'list', 'boot'],
+  dolors: [2, 'list', 'receipt', 'empty', 'full', 'boot', 'oil'],
+  quim: [2, 'list', 'sandwich', 'pound'],
+  granny: [2, 'list', 'tomato', 'oil', 'goodoil'],
+  lawyer: [2, 'list', 'receipt', 'pound', 'ticket'],
+  hamish: [2, 'towel', 'sandwich', 'full', 'empty'],
+  nuria: [2, 'goodoil', 'oil', 'list', 'tin'],
+  tower: [1, 'bread', 'sandwich', 'empty'],
+  band: [1, 'empty'],
+  cat: [1, 'tin', 'fishy'],
+  cow: [1],
+  gull: [1, 'bread', 'tomato'],
+  donkey: [1, 'towel', 'list'],
+  statue: [1],
+  portrait: [1],
+  bollard: [1, 'list'],
+  phone: [1],
+  fountain: [1, 'button', 'towel', 'pound'],
+  sea: [1, 'towel', 'empty', 'full'],
+  boots: [0, 'boot'],
+  stall: [0, 'sandwich', 'bread'],
+  sink: [1],
+  fire: [1],
+  camp: [1],
+  hat: [1],
+  castle: [1],
+  ham: [0, 'bread', 'sandwich']
+};
+
+/** What there is to be said against things, and who will not take it lying down. */
+export const MOANS: readonly Spot[] = [
+  'phone', 'pipes', 'menu', 'stall', 'up', 'sink', 'band', 'hill', 'sea', 'empty', 'full', 'sign', 'ferry', 'towel', 'gull', 'crab', 'statue', 'banner', 'cat', 'church', 'hat', 'portrait',
+  'light', 'door', 'shop', 'tomatoes', 'pots', 'booth', 'boots', 'poster', 'fire', 'eggs', 'bottles', 'wreck', 'chair', 'camp', 'path', 'fountain', 'thistle', 'castle', 'rules', 'ham'
+];
+export const MOANS_BACK: readonly Spot[] = ['captain', 'fisher', 'dolors', 'granny', 'hamish', 'nuria', 'quim', 'lawyer', 'tower'];

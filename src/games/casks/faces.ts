@@ -1,5 +1,5 @@
 /**
- * Everybody's head, drawn a pixel at a time and looking to the right.
+ * The heads of the passers-by and of half the band, drawn a pixel at a time and looking to the right.
  *
  * S s d  skin, light to dark        w k  the white and the black of an eye
  * H h D  hair, light to dark        b    a brow
@@ -8,262 +8,237 @@
  * p r    a pink cheek, red lips     n    the light on a nose
  * t      what he has not shaved     g    the frame of a pair of glasses
  */
-const cut = (rows: string): readonly string[] => rows.trim().split('\n').map(r => r.trim());
+import { rowsOf } from './puppet';
 
 export const FACES = {
-  man: cut(`
+  lad: rowsOf(`
+    ......HHHh....
+    ...hHHHhhhhh..
+    ..hHhhhhhhhhh.
+    ..hhhhDhhhDhD.
+    ..hhDSSSSSSS..
+    ...hsbbSSSbbS.
+    ...hggggSgggg.
+    ...dgwkgggwkg.
+    ...dsggSSSggSn
+    ....sSSSSSSnnn
+    ....dsSSmmmm..
+    .....dssssd...
+    .....sss......
+    .....ddd......`),
+  long: rowsOf(`
+    ....hhhhhh....
+    ...hHHHhhhhh..
+    ..hHHhhhhhhhh.
+    ..hHhhhhHhhhD.
+    .hHhhhDSSShhh.
+    .hHhhDSbSSSbS.
+    .hHhhdbbSSSbb.
+    .hhhhdwkSSSwk.
+    .hhhDdpSSSSpSn
+    .hhhDdsSSSSSS.
+    .DhhhDdsSrrr..
+    ..hHhhDdsss...
+    ..hHhhDddd....
+    ..DhhhD.......
+    ...DhhD.......
+    ....DD........`),
+  topknot: rowsOf(`
+    ..hHhh........
+    .hHHhhh.......
+    .hhhhhD.......
+    ..DDhHHhhhh...
+    ..hhHHHhhhhh..
+    ..hHhhhhDSSS..
+    ..hhhhDSbbSbb.
+    ..hhhdSSSSSSS.
+    ..DhhdbbkSbbk.
+    ...hddwkSSSwk.
+    ....dSSSSSSSnn
+    ....dppSSSSpp.
+    ....ddsSrrrr..
+    .....ddssss...
+    ......ddd.....`),
+  man: rowsOf(`
     ....hhhhhh....
     ...hHHhhhhh...
-    ..hHhhhhhhhh..
     ..hhhhhhhhhh..
-    ..hhsbbSSbbs..
-    ..hhsSSSSSSs..
-    ..hdSSwkSSwk..
-    ..DdSSwkSSwkS.
-    ...dSSSSSSSnn.
-    ...dsSSSSSSSd.
-    ...dssSmmmms..
-    ....dssssss...
-    .....dddd.....`),
-  long: cut(`
-    ....hhhhhhh...
-    ...hHHhhhhhh..
+    ..hhhhhhhhhh..
+    ..hhsSSSSSSS..
+    ..hdbbbSSbbb..
+    ..hdSwkSSSwk..
+    ..DdSSSSSSnnn.
+    ...dpSccccnnn.
+    ...dscccccccc.
+    ...dssSmmmmsd.
+    ...ddsssssssd.
+    ....ddddddd...`),
+  oldbeard: rowsOf(`
+    ....hhhhhh....
+    ...hHHhhhhh...
+    ..hhhhhhhhhh..
+    ..hhhhhhhhhh..
+    ..hhsSSSSSSS..
+    ..hdBBBSSBBB..
+    ..cdSwkSSSwk..
+    ..ccdSSSSSnnn.
+    ..ccBBSSSBnnn.
+    ..cBBcBBBBBBc.
+    ..cBccmmmmccB.
+    ..ccBcccccBcc.
+    ...cBcBccBcc..
+    ....ccBcBcc...
+    .....cBccc....
+    ......cc......`),
+  bob: rowsOf(`
+    ....hhhhhh....
+    ...hHHhhhhh...
+    ..hhhhhhhhhh..
+    ..hhhhhhhhhh..
     ..hHHhhhhhhhh.
     ..hHhhhhhhhhh.
-    .hHhhsbSSbSh..
-    .hHhhsSSSSSs..
-    .hhhdSwkSSwk..
-    .hhhdSwkSSwkS.
-    .hhhdSSSSSSSn.
-    .hhhdsSSSSSs..
-    .hhhDdsSmmms..
-    .DhhD.dssss...
-    ..DhD..ddd....
-    ..DhD.........`),
-  bun: cut(`
-    ....hHh.......
-    ...hHHHh......
-    ...hhhhh......
-    ...hhHHHhh....
-    ..hHHhhhhhh...
-    ..hHhsSSSSSh..
-    ..hhsbSSSbSs..
-    ..hdSSSSSSSs..
-    ..hdSwkSSwkS..
-    ...dSwkSSwkSs.
-    ...dspSSSSSpn.
-    ...dssSmmmss..
-    ....dssssss...
+    ..hhhDbbSSSbb.
+    ..hhhdwkSSSwk.
+    ..hhhdSSSSSSSn
+    ..hhhdpSSSSpS.
+    ..DhhhdsSrrr..
+    ...DDDddsss...
     .....dddd.....`),
-  bald: cut(`
-    ....sSSSSs....
-    ...SnnSSSSs...
-    ..sSnSSSSSSs..
-    ..sSSSSSSSSs..
-    ..hdbbSSSbbs..
-    ..hdSSSSSSSs..
-    ..DdSwkSSwkS..
-    ...dSwkSSwkSs.
-    ...dSSSSSSSnn.
-    ...dsSSSSSSsd.
-    ...dssSmmmms..
-    ....dsssss....
-    .....dddd.....`),
-  bearded: cut(`
-    ....hhhhhh....
-    ...hHHhhhhh...
-    ..hHhhhhhhhh..
-    ..hhhhhhhhhh..
-    ..hhsbbSSbbs..
-    ..hhsSSSSSSs..
-    ..hdSSwkSSwk..
-    ...cSSwkSSwkS.
-    ...cSSSSSSSnn.
-    ...ccBBBBBBBd.
-    ...cBcmmmmcc..
-    ....ccccccc...
-    .....ccccc....`),
-  granny: cut(`
-    ....hHh.......
-    ...hHHHh......
-    ...hhhhh......
-    ...hhHHHhh....
-    ..hHHhhhhhh...
-    ..hHhbbSSbbh..
-    ..hhsSSSSSSs..
-    ..hdggggSgggg.
-    ..hdgwkgggwkg.
-    ...dgwkgSgwkgs
-    ...dggggSggggn
-    ...dssSSSSSSs.
-    ....dssmmmms..
-    .....ddssss...`),
-  dolors: cut(`
-    .....hHHHh.....
-    ....hHHHhhh....
-    ....hhhhhhD....
-    ...hhHHHHhhh...
-    ..hHHhhhhhhhh..
-    ..hHhhhhhhhhhh.
-    ..hhhsSSSSSSh..
-    ..hhbbbSSSbbb..
-    ..hdSSwkSSwkS..
-    ..DdSSwkSSwkSS.
-    ...dSSSSSSSSnn.
-    ...dsppSSSSSpd.
-    ...ddsSrrrrrs..
-    ....dssSSSSs...
-    .....dddsss....`),
-  quim: cut(`
-    ....2111222.....
-    ...21122222222..
-    ..2222222222222.
-    ..h33333333333..
-    ..hhsbbSSSbbs...
-    ..hdSSSSSSSSs...
-    ..hdSSwkSSwkS...
-    ...dSSwkSSwkrr..
-    ...dSSSSSSSrrrr.
-    ...dscccccccrr..
-    ...ccccBBcccc...
-    ...dscSmmmmcs...
-    ....dssssss.....
-    .....dddd.......`),
-  lawyer: cut(`
-    ...hhhhhhh....
-    ..hHHHhhhhhh..
-    ..hhhhhhhhhhh.
-    ..hhDsSSSSSD..
-    ..hdSbbSSbbs..
-    ..hdSSSSSSSs..
-    ..DdggggSgggg.
-    ...dgwkgggwkg.
-    ...dggggSggggs
-    ...dsSSSSSSSnn
-    ...dssSSSSSSd.
-    ....dssmmmms..
-    ....ddssss....`),
-  hamish: cut(`
-    .......44......
-    ....1122222....
-    ..11122222222..
-    .1122222222222.
-    .2222222222223.
-    ..44344344344..
-    ..hh3344334433.
-    ..hdbbbSSSbbb..
-    ..hdSSwkSSwkS..
-    ..DdSSwkSSwkSS.
-    ..BcSSSSSSSnnn.
-    ..BccBBBSBBBnd.
-    .BccBccBBccBcc.
-    .cBcccmmmmcccc.
-    .ccBcccccccBcc.
-    ..cccBccccccc..
-    ...ccccBcccc...
-    ....cccccc.....
-    ......ccc......`),
-  nuria: cut(`
-    ....1112222....
-    ...111222222...
-    ..11122222222..
-    ..12222222222..
-    ..22222222223..
-    ..33333333333..
-    ..hdSbbSSSbbs..
-    ..hdSSSSSSSSs..
-    ..hdSwwkSSwwk..
-    .hhdSwkkSSwkkS.
-    .hh.dpSSSSSSp..
-    ..hhdsSmmmms...
-    .hh..dsssss....
-    ..hh...........
-    .44............`),
-  piper: cut(`
-    .....2........
+  curls: rowsOf(`
+    ...hhH.hhHh...
+    .hHHhhhhHHhhh.
+    hHHhhDhhHhhhhh
+    hHhhhhhhhhDhhD
+    .hhDhhhDhhhhhD
+    hhHhDSSSSSSDD.
+    hHhhDbbSSSSbb.
+    hhhDdSwkSSSwk.
+    .hhhdSSSSSSSnn
+    hhDhdspSSSSpnn
+    .DD4dssSrrrr..
+    ...4.dsssssd..
+    .....ddddd....`),
+  scarf: rowsOf(`
+    ....112222....
+    ...11222222...
     ..1122222222..
-    .112222222222.
-    ..22222222223.
-    ...333333333..
-    ..hhbbbSSbbb..
-    ..hdSSSSSSSS..
-    ..hdSSwkSSwk..
-    ...dSSwkSSwkS.
-    ...cSSSSSSSnn.
-    ...ccSBBBBBcd.
-    ...cccmmmmcc..
-    ...cBcccccBc..
-    ....ccccccc...
-    .....ccccc....`),
-  horn: cut(`
+    ..1222222223..
+    .1122hhhhh23..
+    .122hsSSSSs2..
+    .122dBBSSSBB..
+    .1223wkSSSwk..
+    .1223dsSSSdsnn
+    ..223spSSSpnnn
+    ..223ddsmmmd..
+    ..12233dsSSSs.
+    ...12223ddd...
+    ....424.......
+    ...22.23......`),
+  burly: rowsOf(`
     ....sSSSSs....
     ...SnnSSSSs...
     ..sSnSSSSSSs..
-    ..sSSSSSSSSs..
-    ..hdbbSSSbbs..
-    ..hdSSSSSSSs..
-    ..DdSwkSSwkS..
-    ...dSwkSSwkSs.
-    ...dSSSSSSsnn.
-    ...cBBBBBBBBd.
-    ...cBcccccccB.
-    ...cccmmmmcc..
-    ....ccccccc...
-    .....ccccc....`),
-  captain: cut(`
-    ....1122222....
-    ...112222222...
-    ..11222444222..
-    ..222222422223.
-    ...33333333333.
-    ..hh333333333..
-    ..hhhbbbSSbbb..
-    .hhhdSSSSSSSS..
-    .hhhdSSwkSSwk..
-    .hhhdSSwkSSwkS.
-    ..hhdppSSSSSnnn
-    ...hdppSSSSpnn.
-    ....dsSmmmmms..
-    ....ddssSSSs...
-    .....dddsss....`),
-  fisher: cut(`
-    ......44.......
-    ....1122222....
-    ...112222222...
-    ..11222222222..
-    ..12222222222..
-    ..3343343343...
-    ..4334334334...
-    ..cdSSSSSSSs...
-    ..cdBBBSSBBB...
-    ..cdSkkSSkkS...
-    ..ccSSSSSSSnnn.
-    ..cBBBBSSBBBnd.
-    .cBBcBBBBBcBB..
-    .cBcccmmmmccB..
-    .cBBcccccccBB..
-    ..cBBcccccBBc..
-    ...cBBBcBBBc...
-    ....cccBccc....
-    ......ccc......`)
+    ..sSSSSSSSSS..
+    ..sSSSSSSSSS..
+    ..dSbbbSSbbbb.
+    ..ddSsdSSSsd..
+    .SddSwkSSSwk..
+    .sSdSSSSSSSnnn
+    ..ddsScccccnn.
+    ...dBcccccccB.
+    ...dcdSmmmmdc.
+    ...dssssssssd.
+    ....dddddddd..`),
+  jowls: rowsOf(`
+    ....hhhhhh....
+    ...hhhhhhhh...
+    ..hhhhhhhhhh..
+    ..hhhhhhhhhh..
+    ..hhSSSSSSSs..
+    ..hdBBSSSSBBB.
+    .SSdSddSSSdd..
+    .sddSwkSSSwk..
+    .dSdsSSSSSSnnn
+    ..ddsdBBBBBnnn
+    ...ddBcccccBB.
+    ...dsdmmmmsd..
+    ...ddsSSSssd..
+    ....dddddd....`),
+  pigtails: rowsOf(`
+    .......hhhhh......
+    .hH..hhHHhhhh..hh.
+    hHhh.hHHhhhhhh.hhh
+    Hhhh4hhhhDhhhD4hhD
+    hhh.4hDSSSSSDh4.hD
+    hhD..dSbbSSbb...hD
+    hD...dSwkSSwkS..D.
+    .D...dpdSSSdpn....
+    .....ddsSrrrs.....
+    .......ddsss......
+    ........ddd.......`),
+  jaw: rowsOf(`
+    .......HHhh...
+    ...hhHHHhhhhh.
+    ..hHHhhhhhhhD.
+    ..hhhhDhhhDh..
+    ..hhDSSSSSSS..
+    ..hhsbbbSSbbb.
+    ..ccdSwkSSSwk.
+    ..ccdSSSSSSnn.
+    ..ccdsSSSSSSnn
+    ..cctsSmmmmm..
+    ...cttttttttt.
+    ....dtttttttt.
+    .....ddddd....`),
+  mop: rowsOf(`
+    .....hhHhh....
+    ...hhHHhhHhh..
+    ..hHHhhHhhhhh.
+    .hHhhhhhhHhhhh
+    .hHhhDhhhhDhhD
+    .hhhhDhhDhhDh.
+    .hhhDDhDShhDh.
+    .hhhdSDwkShwk.
+    .hhhdSSSSSSSnn
+    ..hhdspSSSSpS.
+    ..DhDdsSmmmm..
+    ...D.dssssrr..
+    .....dddd.....`),
+  horn: rowsOf(`
+    ....sSSSSs....
+    ...SnnSSSSs...
+    ..sSnSSSSSSs..
+    ..sSSSSSSSSS..
+    ..sSdSSSSdSS..
+    ..hdBBSSSBBB..
+    ..hdSddSSSdd..
+    .ShdSwkSSSwk..
+    .sddSSSSSSSnn.
+    ..ddpppSSSnnn.
+    ..ddppBBBBBnn.
+    ...dcBcccccBB.
+    ...ddsdmmmd...
+    ....dssssd....`),
 } as const satisfies Record<string, readonly string[]>;
 export type Face = keyof typeof FACES;
 
 /** Hats for the passers-by, laid over the top rows of a head. */
 export const HATS = {
-  cap: cut(`
-    ....2111222...
-    ...21122222222
-    ..222222222222
-    ..h33333333333`),
-  beret: cut(`
-    .....2........
-    ..1122222222..
-    .112222222222.
-    ...3333333333.`),
-  tammy: cut(`
+  cap: rowsOf(`
+    ....1111222...
+    ..111222222222
+    ..122222222222
+    ..h2233333333.`),
+  beret: rowsOf(`
+    .....3........
+    .11112222222..
+    111222222222..
+    ..33333333333.`),
+  tammy: rowsOf(`
     ......44......
-    ..1112222222..
+    ..1111222222..
     .112222222222.
     ..4434434434..`)
 } as const;
+/** How far a beard, a plait or a knot hangs below the neck. */
+export const HANG: Partial<Record<Face, number>> = { long: 3, oldbeard: 3, scarf: 2 };

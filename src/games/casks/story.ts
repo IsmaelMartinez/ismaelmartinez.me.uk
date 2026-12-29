@@ -32,7 +32,8 @@ export type Flag = (typeof FLAGS)[number];
 export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato'] as const;
 /** Whoever is waiting for him to say something, one tomato included. */
 export type Talker = (typeof TALKERS)[number];
-export type Speaker = 'paco' | 'title' | Cast;
+/** Fernando is a voice in Paco's head, so he has none of his own for his words to go over. */
+export type Speaker = 'paco' | 'fernando' | 'title' | Cast;
 
 /** The island's one sport is getting out of paying: an excuse, and the answer that flattens it. */
 export const EXCUSES = ['wallet', 'wee', 'last', 'granny', 'note', 'ferry'] as const;
@@ -41,7 +42,7 @@ export type Excuse = (typeof EXCUSES)[number];
 export const TO_WIN = 4;
 export const TO_LOSE = 2;
 /** What the picture and the sound do with a change. */
-export type Cue = 'weather' | 'place' | 'take' | 'steak' | 'drop' | 'door' | 'hum' | 'moo' | 'ring' | 'plates' | 'bill' | 'gasp' | 'bray' | 'cheer' | 'short' | 'throw' | 'pancetta' | 'meanwhile' | 'back' | 'end';
+export type Cue = 'weather' | 'place' | 'take' | 'steak' | 'drop' | 'door' | 'hum' | 'moo' | 'leaves' | 'ring' | 'plates' | 'bill' | 'gasp' | 'bray' | 'cheer' | 'short' | 'throw' | 'pancetta' | 'meanwhile' | 'back' | 'end';
 
 export interface Story {
   place: Place;
@@ -119,13 +120,18 @@ export function begin(): Beat[] {
 /** Complaining about the weather, which hears it. */
 function spite(s: Story): Beat[] {
   const next = SPITE[s.weather];
+  // The first time round it is a surprise, and after that he is ordering.
+  const old = s.asked.includes(`moan.${s.weather}`);
   const beats: Beat[] = [
-    ...paco(`moan.${s.weather}`),
-    change(x => void (x.weather = next), 'weather'),
-    ...paco(`turned.${next}`)
+    ...paco(old ? `moan.${s.weather}2` : `moan.${s.weather}`),
+    change(x => {
+      if (!old) x.asked.push(`moan.${x.weather}`);
+      x.weather = next;
+    }, 'weather'),
+    ...paco(old ? `turned.${next}2` : `turned.${next}`)
   ];
   if (next === 'rain' && s.place === 'beach' && !s.flags.cowGone) {
-    beats.push(cue('moo'), ...say('cow', 'cow.leaves'), flag('cowGone'), ...paco('cow.gone'));
+    beats.push(cue('moo'), ...say('cow', 'cow.leaves'), cue('leaves'), flag('cowGone'), ...paco('cow.gone'));
   }
   return beats;
 }
@@ -563,9 +569,11 @@ function takeIt(s: Story, spot: Spot): Beat[] | null {
     case 'pots':
     case 'poster':
     case 'hat':
+    case 'chair':
+    case 'trumpet':
       return paco(`take.${spot}`);
     case 'cow':
-      return paco('take.cow');
+      return paco(has(s, 'empty') && has(s, 'full') ? 'take.cow' : 'take.cowNo');
     case 'gull':
       return paco('take.gull');
     case 'thistle':
@@ -624,6 +632,11 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
       : [...paco('crab.swap'), lose('thistle'), ...say('crab', 'crab.snip'), gain('list'), ...paco('crab.bottle', 'crab.letter', 'crab.list', 'crab.hand')];
   }
   if (spot === 'crab') return paco('crab.no');
+  if (spot === 'thistle' && item === 'towel') return takeIt(s, spot);
+  // Whatever is still on the bar or the stall is as good as what he has of it.
+  if (spot === 'loaf' && item === 'tomato') return has(s, 'bread') ? rub(s) : takeIt(s, spot);
+  if (spot === 'tomatoes' && item === 'bread') return has(s, 'tomato') ? rub(s) : takeIt(s, spot);
+  if (spot === 'shop' && (item === 'button' || item === 'receipt')) return paco(item === 'button' ? 'give.shopButton' : 'give.shopReceipt');
   if (spot === 'granny' && item === 'button') {
     return [
       ...paco('gran.button'), ...say('granny', 'gran.holes'), lose('button'), flag('dominoes'), ...say('granny', 'gran.double'),
@@ -650,15 +663,17 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   return null;
 }
 
+/** Bread and tomato, and the question of what one does with a tomato. */
+function rub(s: Story): Beat[] {
+  return has(s, 'rubbed') ? paco('make.one') : [...paco('make.how'), change(x => void (x.talk = 'tomato'))];
+}
+
 /** Two things he is carrying, one used on the other. */
 export function combine(s: Story, one: Item, two: Item): Beat[] {
   if (s.talk || s.flags.done || one === two || !has(s, one) || !has(s, two)) return [];
   s.turn++;
   const both = (a: Item, b: Item) => (one === a && two === b) || (one === b && two === a);
-  if (both('tomato', 'bread')) {
-    if (has(s, 'rubbed')) return paco('make.one');
-    return [...paco('make.how'), change(x => void (x.talk = 'tomato'))];
-  }
+  if (both('tomato', 'bread')) return rub(s);
   if (both('rubbed', 'oil')) return has(s, 'fishy') ? paco('make.one') : [lose('rubbed'), lose('oil'), gain('fishy'), ...paco('make.fishy')];
   if (both('rubbed', 'goodoil')) return [lose('rubbed'), lose('goodoil'), gain('sandwich'), ...paco('make.good')];
   if (both('bread', 'oil') || both('bread', 'goodoil')) return paco('make.first');
@@ -711,7 +726,7 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
       if (spot === 'phone') return talkTo(s, 'phone')!;
       if (spot === 'sink') return [cue('plates'), ...paco('use.sink'), ...say('dolors', 'wash.missed')];
       if (spot === 'hill') return paco(s.place === 'square' ? 'use.hill' : 'look.hill');
-      if (spot === 'fountain' || spot === 'pipes' || spot === 'wreck' || spot === 'castle' || spot === 'stall') return paco(`use.${spot}`);
+      if (spot === 'fountain' || spot === 'pipes' || spot === 'wreck' || spot === 'castle' || spot === 'stall' || spot === 'trumpet') return paco(`use.${spot}`);
       if (spot === 'door') return pub(s);
       if (spot === 'empty' || spot === 'full') return useCask(s, spot);
       if (spot === 'sea') return paco('use.sea');
@@ -773,7 +788,7 @@ export function restore(text: string | null): Story | null {
     return {
       place: raw.place!,
       weather: raw.weather,
-      items: ITEMS.filter(i => raw.items!.includes(i)),
+      items: [...new Set(raw.items)].filter(i => ITEMS.includes(i)),
       flags,
       talk: null,
       asked: raw.asked.filter(a => typeof a === 'string'),

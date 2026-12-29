@@ -51,7 +51,8 @@ also tune galway 'Galway' 0 150
 done_all
 also tune fiddles-mcginty 'Fiddles McGinty' 0 120
 also tune club-seamus 'Club Seamus' 0 140
-also tune one-eyed-maestro 'One-eyed Maestro' 0 112
+# From where the tune comes in: before that it is twenty seconds of bare bass, which in a short scene is all there was.
+also tune one-eyed-maestro 'One-eyed Maestro' 18.35 96
 done_all
 also bed waves 352356_2309965 4 24
 also bed rain 177479_1038806 5 20
@@ -78,13 +79,11 @@ also shot laugh 138112_1572282 0.1 4
 also shot thunder 581124_9395330 0.4 6
 also shot harp 610703_7772719 0 3.4
 done_all
-also shot memory 541546_10247258 0 4
 also shot up 497092_942821 0 1.2
 also shot down 497093_942821 0 1.2
 also shot take 651515_11611892 0 0.5
 done_all
 also shot plop 447910_9159316 0 0.28
-also shot dog 484297_1738686 0.55 0.8
 also shot bell 76405_1020096 0 4.5
 also shot sand 384082_6892116 3.2 4.4
 also shot stone 521590_9395330 0 3.5

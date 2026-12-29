@@ -13,8 +13,8 @@ const urlOf = (name: string): string => FILES[`./assets/sound/${name}.mp3`];
 const BEDS = ['waves', 'harbour', 'rain', 'wind', 'pub', 'fire'] as const;
 export type Bed = (typeof BEDS)[number];
 const SHOTS = [
-  'foghorn', 'gull', 'moo', 'bray', 'ring', 'plates', 'door', 'paper', 'splash', 'cheer', 'gasp', 'laugh', 'thunder', 'harp', 'memory', 'up', 'down', 'take', 'plop',
-  'dog', 'bell', 'sand', 'stone'
+  'foghorn', 'gull', 'moo', 'bray', 'ring', 'plates', 'door', 'paper', 'splash', 'cheer', 'gasp', 'laugh', 'thunder', 'harp', 'up', 'down', 'take', 'plop',
+  'bell', 'sand', 'stone'
 ] as const;
 export type Shot = (typeof SHOTS)[number];
 /** Seconds over which the end of a bed is laid on its beginning. */
@@ -24,7 +24,8 @@ const STEPS: Record<'sand' | 'stone', readonly number[]> = { sand: [0.14, 0.74, 
 
 /** How loud each bed is, a little under the music, which is what he would hear from where he stands. */
 export function bedsFor(stage: Stage, weather: Weather): Partial<Record<Bed, number>> {
-  if (stage === 'house') return { fire: 0.45, wind: 0.08 };
+  // Nothing but the music under the talking there: a crackle and a draught with no fire or door in the picture were only noise.
+  if (stage === 'house') return {};
   const out = stage === 'pub' ? 0.2 : 1;
   return {
     ...(stage === 'beach' && { waves: 0.5 }),
@@ -66,7 +67,7 @@ export function playCue(play: Play, name: Cue, weather: Weather): void {
       play('down', 0.14);
       return play('splash', 0.55, 1.2);
     case 'meanwhile':
-    case 'back': return play('memory', 0.32);
+    case 'back': return play('harp', 0.2);
     case 'place':
     case 'end':
       break;
@@ -180,7 +181,6 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
     },
     voice(who) {
       if (who === 'gull') play('gull', 0.3);
-      if (who === 'dog') play('dog', 0.35);
     },
     cue(name, weather) {
       playCue(play, name, weather);

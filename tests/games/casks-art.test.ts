@@ -1,11 +1,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { ANIMALS } from '../../src/games/casks/animals';
+import { CREW } from '../../src/games/casks/crew';
+import { ELDERS } from '../../src/games/casks/elders';
 import { FACES, HATS } from '../../src/games/casks/faces';
+import { FIESTA } from '../../src/games/casks/fiesta';
 import { canWrite } from '../../src/games/casks/letters';
 import { LINES } from '../../src/games/casks/lines';
 import { bedsFor, playCue, type Shot } from '../../src/games/casks/sound';
 import { moodOf, TUNES } from '../../src/games/casks/soundtrack';
 import { PACO_PAINT, PACO_ROWS } from '../../src/games/casks/paco';
+import { FOLK } from '../../src/games/casks/people';
+import type { Drawing } from '../../src/games/casks/puppet';
 import { createStory, type Cue, type Weather } from '../../src/games/casks/story';
 
 const at = 'src/games/casks/';
@@ -26,11 +32,15 @@ describe('the pixels', () => {
     for (const rows of Object.values(HATS)) for (const row of rows) expect(row.length).toBe(FACES.man[0].length);
   });
 
-  it('has Paco in straight rows, with a colour for every letter', () => {
-    for (const rows of PACO_ROWS) {
-      for (const row of rows) {
-        expect(row.length, row).toBe(rows[0].length);
-        for (const c of row) expect(c === '.' || c in PACO_PAINT, `${c} in ${row}`).toBe(true);
+  it('has everybody drawn by hand in straight rows, with a colour for every letter', () => {
+    const all: Record<string, readonly Drawing[]> = { paco: PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ANIMALS, CREW, ELDERS, FIESTA, FOLK };
+    for (const [name, some] of Object.entries(all)) {
+      expect(some.length, name).toBeGreaterThan(3);
+      for (const [rows, paint] of some) {
+        for (const row of rows) {
+          expect(row.length, `${name}: ${row}`).toBe(rows[0].length);
+          for (const c of row) expect(c === '.' || c in paint, `${name}: ${c} in ${row}`).toBe(true);
+        }
       }
     }
   });
@@ -54,7 +64,7 @@ describe('the sound', () => {
   const credits = readFileSync(`${at}CREDITS.md`, 'utf8');
 
   it('plays only what there is, and has nothing it does not play', () => {
-    const heard = new Set<string>(['foghorn', 'gull', 'dog', 'sand', 'stone']);
+    const heard = new Set<string>(['foghorn', 'gull', 'sand', 'stone']);
     const cues: Cue[] = ['weather', 'place', 'take', 'steak', 'drop', 'door', 'hum', 'moo', 'ring', 'plates', 'bill', 'gasp', 'bray', 'cheer', 'short', 'throw', 'pancetta', 'meanwhile', 'back', 'end'];
     for (const weather of WEATHERS) {
       for (const cue of cues) playCue((name: Shot) => heard.add(name), cue, weather);
@@ -63,8 +73,9 @@ describe('the sound', () => {
     expect([...heard].sort()).toEqual([...files].sort());
   });
 
-  it('never leaves a place silent', () => {
-    for (const weather of WEATHERS) for (const stage of ['beach', 'harbour', 'pub', 'square', 'house'] as const) expect(Object.keys(bedsFor(stage, weather)).length).toBeGreaterThan(0);
+  it('never leaves a place silent, and leaves the house to its music', () => {
+    for (const weather of WEATHERS) expect(bedsFor('house', weather)).toEqual({});
+    for (const weather of WEATHERS) for (const stage of ['beach', 'harbour', 'pub', 'square'] as const) expect(Object.keys(bedsFor(stage, weather)).length).toBeGreaterThan(0);
   });
 
   it('credits every track and every recording it was cut from', () => {

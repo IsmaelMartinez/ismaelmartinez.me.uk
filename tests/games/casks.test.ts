@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { seededRng } from '../../src/games/engine/math';
+import { HINTS, hint, step } from '../../src/games/casks/hints';
 import { LINES } from '../../src/games/casks/lines';
 import { en, type LineKey } from '../../src/games/casks/lines/en';
 import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, PLACES, PLACE_NAMES, RAISED, WIDTH, type Place, type Spot } from '../../src/games/casks/places';
@@ -146,6 +147,21 @@ function finish(s: Story): void {
   pick(s, 'throw');
 }
 
+/** Does what the hints say and nothing else, a move at a time. */
+function obey(s: Story, hear: (beats: Beat[]) => void = () => {}): void {
+  for (let moves = 0; moves < 120 && !s.flags.done; moves++) {
+    for (let asked = 0; asked < 2; asked++) {
+      const beats = hint(s);
+      hear(beats);
+      run(s, beats);
+    }
+    const { move } = step(s);
+    if ('say' in move) pick(s, move.say);
+    else if ('join' in move) join(s, ...move.join);
+    else play(s, move.verb, move.spot, move.item);
+  }
+}
+
 /** A player with no plan and no fear. */
 function wander(s: Story, rng: () => number, moves: number, hear: (beats: Beat[]) => void = () => {}): void {
   const any = <T>(from: readonly T[]): T => from[Math.floor(rng() * from.length)];
@@ -282,6 +298,39 @@ describe('Two Casks: chapter one, up to the hat', () => {
     expect(byLuck).toBeLessThan(60);
   });
 
+  it('is finished by anybody who asks for hints and does as told', () => {
+    const given = new Set<string>();
+    const listen = (beats: Beat[]) => said(beats).forEach(line => given.add(line));
+    const s = run(createStory(), begin());
+    obey(s, listen);
+    expect(s.flags.done).toBe(true);
+    let byLuck = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const lost = run(createStory(), begin());
+      wander(lost, seededRng(seed * 7919), 20 + seed * 6);
+      if (lost.flags.done) byLuck++;
+      else obey(lost, listen);
+      expect(lost.flags.done, `seed ${seed}`).toBe(true);
+    }
+    expect(byLuck).toBeLessThan(60);
+    // Every hint there is comes up for somebody, as a nudge and as plain words.
+    expect(HINTS.flatMap(id => [`hint.${id}`, `hint.${id}2`]).filter(line => !given.has(line))).toEqual([]);
+  });
+
+  it('nudges first, and says it straight when asked again', () => {
+    const s = run(createStory(), begin());
+    expect(said(hint(s))).toEqual(['fernando.psst', 'fernando.who', 'fernando.me', 'hint.fog']);
+    run(s, hint(s));
+    expect(said(hint(s))).toEqual(['hint.fog2']);
+    play(s, 'moan', 'sky');
+    expect(said(hint(s))).toEqual(['hint.cow']);
+    // Asking changes nothing else, and is remembered by a story that is put away.
+    const before = structuredClone(s);
+    run(s, hint(s));
+    expect({ ...s, asked: before.asked }).toEqual(before);
+    expect(said(hint(restore(JSON.stringify(s))!))).toEqual(['hint.cow2']);
+  });
+
   it('is won against Dolors by knowing the answers, and by nothing else', () => {
     const inPub = (answers: Story['answers']): Story => {
       const s = createStory();
@@ -359,7 +408,7 @@ describe('Two Casks: chapter one, up to the hat', () => {
     // Everything done to everything, early and late, and every conversation followed down.
     for (const place of PLACE_NAMES) {
       for (const weather of Object.keys(SPITE) as Weather[]) {
-        for (const [flags, items] of [[[], ['button']], [['cowGone'], ['empty', 'towel', 'list']], [['quest', 'bill'], ['boot', 'rubbed', 'oil']], [['cowGone', 'quest', 'cowSeen', 'tasted'], ['boot', 'towel', 'empty', 'full', 'oil']], [['fed'], [...ITEMS]], [['bill', 'fed', 'gullGone'], [...ITEMS]], [LATE, [...ITEMS]], [['cowGone', 'quest'], ITEMS.filter(i => i !== 'list' && i !== 'bread' && i !== 'boot')]] as [Flag[], Item[]][]) {
+        for (const [flags, items] of [[[], ['button']], [['cowGone'], ['button', 'receipt']], [['cowGone'], ['empty', 'towel', 'list']], [['quest', 'bill'], ['boot', 'rubbed', 'oil']], [['cowGone', 'quest', 'cowSeen', 'tasted'], ['boot', 'towel', 'empty', 'full', 'oil']], [['fed'], [...ITEMS]], [['bill', 'fed', 'gullGone'], [...ITEMS]], [LATE, [...ITEMS]], [['cowGone', 'quest'], ITEMS.filter(i => i !== 'list' && i !== 'bread' && i !== 'boot')]] as [Flag[], Item[]][]) {
           const every = (then: (s: Story) => Beat[]) => {
             for (let turn = 0; turn < 4; turn++) {
               const s = staged(place, weather, flags, items);
@@ -396,12 +445,12 @@ describe('Two Casks: chapter one, up to the hat', () => {
         listen(beats);
       });
     }
-    const spoken = Object.keys(en).filter(k => !/^(ui|verb|spot)\./.test(k) && !/^item\.\w+$/.test(k));
+    const spoken = Object.keys(en).filter(k => !/^(ui|verb|spot|hint|fernando)\./.test(k) && !/^item\.\w+$/.test(k));
     expect(spoken.filter(k => !heard.has(k))).toEqual([]);
     expect([...heard].filter(k => !(k in en))).toEqual([]);
     // And whoever speaks has a head in that place for the words to go over.
     for (const [who, places] of speakers) {
-      if (who === 'paco' || who === 'title') continue;
+      if (who === 'paco' || who === 'fernando' || who === 'title') continue;
       for (const place of places) if (!(place === 'square' && who in RAISED.heads)) expect(HEADS[place][who], `${who} in the ${place}`).toBeDefined();
     }
   });
@@ -436,7 +485,7 @@ describe('Two Casks: chapter one, up to the hat', () => {
     const s = run(createStory(), begin());
     wander(s, seededRng(11), 200);
     while (s.talk) run(s, choose(s, choices(s).at(-1)!.id));
-    expect(restore(JSON.stringify(s))).toEqual({ ...s, items: ITEMS.filter(i => s.items.includes(i)), excuses: EXCUSES.filter(e => s.excuses.includes(e)), answers: EXCUSES.filter(e => s.answers.includes(e)) });
+    expect(restore(JSON.stringify(s))).toEqual({ ...s, excuses: EXCUSES.filter(e => s.excuses.includes(e)), answers: EXCUSES.filter(e => s.answers.includes(e)) });
     // One from before there was a pub to go into.
     const old = restore('{"place":"harbour","weather":"wind","items":["button","boot","oil"],"flags":{"quest":true},"talk":null,"asked":["fisher.bite"],"turn":9}')!;
     old.items.push('empty', 'full');

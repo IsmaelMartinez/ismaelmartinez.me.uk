@@ -1,24 +1,30 @@
 /**
- * Anybody with two legs, a pixel at a time. The head is a drawing (`faces.ts`);
- * the rest is posed from joints on a small grid, where every limb keeps to
- * itself, so that the light can be put down its left side and the dark down its
- * right by rule, and a line of ink drawn round the lot. A pose is made once and
- * kept, and there are enough of them for a walk to be smooth.
+ * Anybody with two legs, a pixel at a time. The head (`faces.ts`) and the trunk
+ * (`folk.ts`) are drawings; arms, legs and skirts are posed from joints on a
+ * small grid, where every limb keeps to itself, so that the light can be put
+ * down its left side and the dark down its right by rule, and a line of ink
+ * drawn round the lot. A pose is made once and kept, and there are enough of
+ * them for a walk to be smooth.
  */
-import { FACES, HATS, type Face } from './faces';
+import { FACES, HANG, HATS, type Face } from './faces';
+import { DRUM, GLASS, HORN, TRUNKS, type Trunk } from './folk';
 import { inkOf, paintOf } from './pixels';
+import { draw, joint, type Drawing } from './puppet';
 
-export interface Look {
+interface Size {
   /** How much of a grown man there is, as part of the size he is drawn at. */
   tall: number;
   wide?: number;
+}
+
+/** Whoever is put together here out of a head, a trunk and what they have on. */
+export interface Dressed extends Size {
   top: [string, string];
   legs: [string, string];
   /** A skirt or a kilt. */
   skirt?: [string, string];
   tartan?: string;
   apron?: string;
-  sash?: string;
   /** Hoops round a jersey or a shirt. */
   hoops?: string;
   /** Buttons down a coat. */
@@ -31,7 +37,31 @@ export interface Look {
   hat?: keyof typeof HATS;
   hatColour?: string;
   band?: string;
+  /** How the clothes are cut, and the colours of what goes under and round them. */
+  trunk?: keyof typeof TRUNKS;
+  under?: string;
+  trim?: string;
+  belt?: string;
+  /** Sleeves of another colour, for a waistcoat, and whether they are rolled up. */
+  sleeve?: [string, string];
+  rolled?: boolean;
+  /** How far down the leg a skirt comes, from 0 to 1. */
+  hem?: number;
+  bare?: boolean;
+  socks?: string;
+  feet?: 'shoe' | 'boot' | 'pump';
+  /** Pixels the head is carried forward by. */
+  stoop?: number;
+  holds?: 'glass' | 'drum' | 'horn' | 'stick';
+  own?: undefined;
 }
+
+/** Whoever has a drawing of their own. */
+interface Drawn extends Size {
+  own: (m: Moment) => Picture;
+}
+
+export type Look = Dressed | Drawn;
 
 export interface Pose {
   face?: 1 | -1;
@@ -41,6 +71,22 @@ export interface Pose {
   stride?: number;
   /** Cut off at the hip, for whoever is behind something. */
   sitting?: boolean;
+}
+
+/** Somebody at one moment, with everything that changes brought to a few steps. */
+export interface Moment {
+  face: 1 | -1;
+  /** Sixteenths of two steps, or null when they stand. */
+  phase: number | null;
+  /** 0 shut, 1 half open, 2 wide open. */
+  mouth: 0 | 1 | 2;
+  talking: boolean;
+  /** Where a talking hand has got to, from -1 to 1. */
+  lift: number;
+  blink: boolean;
+  breath: 0 | 1;
+  arms: NonNullable<Pose['arms']>;
+  sitting: boolean;
 }
 
 export interface Picture {
@@ -54,11 +100,6 @@ export type Paint = readonly [number, number, number];
 /** Light, middling and dark. */
 export type Ramp = readonly [Paint, Paint, Paint];
 
-const GW = 72;
-const GH = 84;
-const OX = 36;
-const OY = 78;
-
 export const rgb = (c: string): Paint => paintOf(c).slice(0, 3) as unknown as Paint;
 export const towards = (a: Paint, b: Paint, k: number): Paint => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 export const SUN: Paint = [255, 240, 205];
@@ -69,10 +110,14 @@ export const ramp = (light: string, dark = light): Ramp => {
 };
 
 export class Sheet {
-  readonly part = new Uint8Array(GW * GH);
-  readonly color: (Ramp | Paint | null)[] = new Array(GW * GH).fill(null);
+  readonly part: Uint8Array;
+  readonly color: (Ramp | Paint | null)[];
   private n = 0;
-  constructor(private readonly face: 1 | -1) {}
+  /** `gw` by `gh` pixels, with the ground six from the bottom and the middle in the middle: a cow wants more than a man. */
+  constructor(private readonly face: 1 | -1, private readonly gw = 72, private readonly gh = 84) {
+    this.part = new Uint8Array(gw * gh);
+    this.color = new Array(gw * gh).fill(null);
+  }
 
   /** Starts another limb, which is lit by itself. */
   next(): void {
@@ -86,6 +131,8 @@ export class Sheet {
   }
 
   dot(x: number, y: number, c: Ramp | Paint): void {
+    const { gw: GW, gh: GH } = this;
+    const [OX, OY] = [GW >> 1, GH - 6];
     const gx = OX + (this.face > 0 ? Math.round(x) : -1 - Math.round(x));
     const gy = OY - 1 + Math.round(y);
     if (gx < 1 || gy < 1 || gx >= GW - 1 || gy >= GH - 1) return;
@@ -124,6 +171,7 @@ export class Sheet {
 
   /** Lights it, inks it and hands it over. */
   finish(): Picture {
+    const { gw: GW, gh: GH } = this;
     const canvas = document.createElement('canvas');
     canvas.width = GW;
     canvas.height = GH;
@@ -153,22 +201,47 @@ export class Sheet {
       }
     }
     c.putImageData(image, 0, 0);
-    return { canvas, ox: OX, oy: OY };
+    return { canvas, ox: GW >> 1, oy: GH - 6 };
   }
 }
 
+const SKIN: [string, string] = ['#e9b48c', '#c98d68'];
 const EYE: Paint = [255, 253, 246];
 const INK: Paint = [38, 26, 46];
 
-function head(sheet: Sheet, look: Look, x: number, y: number, open: number, shut: boolean): void {
+/** The colours of a head, by the letters it is drawn in. */
+export function headPaint(look: Dressed): Record<string, Paint> {
+  const [skinLight, skinDark] = (look.skin ?? SKIN).map(rgb);
+  const hair = ramp(look.hair);
+  const beard = ramp(look.beard ?? look.hair);
+  const hat = ramp(look.hatColour ?? '#33405a');
+  return {
+    S: towards(skinLight, SUN, 0.18), s: towards(skinLight, skinDark, 0.4), d: towards(skinDark, DUSK, 0.1), n: towards(skinLight, SUN, 0.5), p: towards(skinLight, [226, 92, 84], 0.42), r: towards(skinLight, [202, 40, 58], 0.8),
+    t: towards(skinLight, [74, 70, 92], 0.42), H: hair[0], h: hair[1], D: hair[2], b: towards(hair[2], INK, 0.3), B: towards(beard[1], SUN, 0.3), c: beard[1], w: EYE, k: INK, g: [104, 60, 62],
+    m: towards(skinDark, INK, 0.62), M: [88, 24, 40], T: [214, 92, 92], E: [250, 244, 232], 1: hat[0], 2: hat[1], 3: hat[2], 4: rgb(look.band ?? '#d9443f')
+  };
+}
+
+function head(sheet: Sheet, look: Dressed, x: number, y: number, open: number, shut: boolean, puff = false): void {
   const rows = FACES[look.face].map(r => [...r]);
   if (look.hat) HATS[look.hat].forEach((r, j) => (rows[j] = [...r]));
-  // A mouth is opened downwards, over the chin.
+  if (puff) {
+    // A cheek full of air.
+    for (const i of [4, 5, 6]) rows[8][i] = rows[11][i] = 'p';
+    rows[9][5] = rows[9][6] = 'n';
+  }
+  // A mouth is opened downwards, and the jaw goes with it.
   if (open) {
     for (let j = rows.length - 1; j >= 0; j--) {
-      const lips = rows[j].map((c, i) => (c === 'm' || (c === 'r' && look.face === 'dolors') ? i : -1)).filter(i => i >= 0);
+      const lips = rows[j].flatMap((c, i) => (c === 'm' || c === 'r' ? [i] : []));
       if (lips.length < 3) continue;
-      for (let q = 0; q <= open; q++) for (const i of lips.slice(q === open ? 1 : 0, q === open ? -1 : undefined)) if (rows[j + q]?.[i] && rows[j + q][i] !== '.') rows[j + q][i] = q === open && open > 1 ? 'T' : 'M';
+      const inside = lips.slice(1, -1);
+      for (const i of lips) rows[j][i] = 'M';
+      if (open > 1) {
+        rows.splice(j + 1, 0, [...rows[j]]);
+        for (const i of lips) rows[j][i] = 'E';
+        for (const i of inside) rows[j + 1][i] = 'T';
+      } else for (const i of inside) if (rows[j + 1]?.[i] !== '.') rows[j + 1][i] = 'T';
       break;
     }
   }
@@ -181,118 +254,228 @@ function head(sheet: Sheet, look: Look, x: number, y: number, open: number, shut
       });
     }
   }
-  const [skinLight, skinDark] = (look.skin ?? ['#e9b48c', '#c98d68']).map(rgb);
-  const hair = ramp(look.hair);
-  const beard = ramp(look.beard ?? look.hair);
-  const hat = ramp(look.hatColour ?? '#33405a');
-  const paint: Record<string, Paint> = {
-    S: towards(skinLight, SUN, 0.18), s: skinLight, d: skinDark, n: towards(skinLight, SUN, 0.5), p: towards(skinLight, [226, 92, 84], 0.42), r: towards(skinLight, [202, 40, 58], 0.8),
-    t: towards(skinLight, [74, 70, 92], 0.42), H: hair[0], h: hair[1], D: hair[2], b: hair[2], B: towards(beard[1], SUN, 0.3), c: beard[1], w: EYE, k: INK, g: [58, 44, 66],
-    m: towards(skinDark, INK, 0.62), M: [88, 24, 40], T: [214, 92, 92], 1: hat[0], 2: hat[1], 3: hat[2], 4: rgb(look.band ?? '#d9443f')
-  };
-  sheet.next();
-  const left = Math.round(x - rows[0].length / 2);
-  rows.forEach((row, j) => row.forEach((c, i) => c !== '.' && sheet.dot(left + i, y - rows.length + 1 + j, paint[c])));
+  const drop = (HANG[look.face] ?? 0) + (open > 1 ? 1 : 0);
+  draw(sheet, headPaint(look), rows.map(r => r.join('')), Math.round(x - rows[0].length / 2), y - rows.length + 1 + drop);
 }
 
 const PHASES = 16;
+const cutOf = (look: Dressed): keyof typeof TRUNKS => look.trunk ?? ((look.wide ?? 1) > 1.2 ? 'braces' : 'jumper');
+/** Where somebody who walks along with an umbrella has hold of it: pixels in front of them, and up from the ground. */
+export function gripOf(look: Dressed): readonly [number, number] {
+  const cut: Trunk = TRUNKS[cutOf(look)];
+  return [9, Math.round(23 * look.tall) + cut.rows.length - (cut.tails ?? 0) - 5];
+}
 
-function build(look: Look, p: Pose, phase: number | null, lift: number, open: number, shut: boolean, breath: number): Picture {
-  const sheet = new Sheet(p.face ?? 1);
-  const k = look.tall / 2;
-  const w = look.wide ?? 1;
-  const top = ramp(...look.top);
-  const legs = ramp(...look.legs);
-  const back = ramp(look.legs[1]);
-  const sleeve = ramp(look.top[1]);
-  const skin = ramp(...(look.skin ?? ['#e9b48c', '#c98d68']));
-  const shoe = ramp(look.shoes ?? '#4a3630');
-  const thigh = Math.max(3, Math.round(11 * k * Math.sqrt(w)));
-  const arm = Math.max(2, Math.round(9 * k * Math.sqrt(w)));
-  const long = Math.round(46 * k);
-  const body = Math.round(33 * k);
-  const half = 14.5 * k * w;
-  const turn = phase === null ? 0 : (phase / PHASES) * Math.PI * 2;
-  const swing = phase === null ? 0 : Math.sin(turn);
-  const bob = phase === null ? 0 : Math.round(Math.abs(Math.cos(turn)) * 1.4);
-  const hip = p.sitting ? 0 : -long - bob;
-  const shoulder = hip - body - breath;
+type At = readonly [number, number];
+interface Foot { x: number; up: number; tip: boolean }
 
-  const foot = (x: number, y: number) => {
-    sheet.next();
-    const [fx, fy] = [Math.round(x), Math.round(y)];
-    sheet.box(fx - 1, fy - 1, thigh + 1, 2, shoe);
+function shoe(sheet: Sheet, look: Dressed, c: Ramp, x: number, up: number, tip: boolean): void {
+  const [fx, fy] = [Math.round(x), -Math.round(up)];
+  const sole = towards(c[2], DUSK, 0.5);
+  const kind = look.feet ?? 'shoe';
+  sheet.next();
+  if (kind === 'boot') sheet.box(fx - 2, fy - 5, 4, 4, c);
+  if (tip) {
+    sheet.box(fx - 2, fy - 2, 4, 2, c);
+    sheet.box(fx, fy, 3, 1, sole);
+    return;
+  }
+  if (kind === 'pump') {
+    sheet.box(fx - 2, fy - 1, 2, 1, c);
+    sheet.box(fx + 1, fy - 1, 3, 1, c);
+    sheet.box(fx - 2, fy, 6, 1, sole);
+    return;
+  }
+  sheet.box(fx - 2, fy - 2, 4, 1, c);
+  sheet.box(fx - 2, fy - 1, 6, 1, c);
+  sheet.box(fx - 2, fy, 6, 1, sole);
+}
+
+/** The colours of a trunk, by the letters it is drawn in. */
+export function trunkPaint(look: Dressed): Record<string, Paint> {
+  const [top, legs, skin] = [ramp(...look.top), ramp(...look.legs), ramp(...(look.skin ?? SKIN))];
+  const cloth = rgb(look.under ?? '#f3ecdc');
+  const trim = rgb(look.trim ?? look.hoops ?? look.top[1]);
+  const belt = rgb(look.belt ?? '#4a3226');
+  return {
+    o: top[0], O: top[1], q: top[2], Q: towards(top[2], DUSK, 0.4), S: skin[0], s: skin[1], d: skin[2], V: cloth, v: towards(cloth, DUSK, 0.24), x: trim, X: towards(trim, DUSK, 0.28),
+    U: legs[1], u: legs[2], K: belt, G: rgb(look.buttons ?? '#e9c25a')
   };
-  /** One leg: 0 is the far one, 1 the near one. */
-  const leg = (side: 0 | 1) => {
-    const s = side ? 1 : -1;
-    const c = side ? legs : back;
-    const reach = s * swing * 9 * k * 1.7;
-    const up = phase === null ? 0 : Math.max(0, s * Math.cos(turn)) * 3.4;
-    const fx = s * 5.5 * k * w * 0.9 + reach;
-    const from = s * half * 0.42;
-    const knee = [(from + fx) / 2 + (phase === null ? 0.4 : 1 + up * 0.7), hip / 2 - up * 0.4];
-    sheet.limb(thigh, c, from, hip + thigh / 2 - 1, knee[0], knee[1], fx, -3 - up);
-    foot(fx, -up);
+}
+
+/** What some of them have in their hands. */
+export const HELD = {
+  drum: [DRUM, { e: rgb('#d8cba8'), E: rgb('#fdf6e0'), Y: rgb('#f6d675'), y: rgb('#e0b04c'), Z: rgb('#a5742c'), r: rgb('#5d86b8'), R: rgb('#3f6a9c'), Q: rgb('#2c4a78'), w: rgb('#f3ecdc') }],
+  horn: [HORN, { Y: rgb('#ffe9a0'), y: rgb('#edbb4c'), Z: rgb('#b07a2a') }],
+  glass: [GLASS, { e: rgb('#e6dcc4'), E: rgb('#fffaf0'), L: rgb('#f3c25c'), b: rgb('#d9932f'), C: rgb('#a8bcc4') }]
+} as const satisfies Record<string, Drawing>;
+
+function build(look: Dressed, p: Pose, phase: number | null, lift: number, open: number, shut: boolean, breath: number): Picture {
+  const sheet = new Sheet(p.face ?? 1);
+  const cut: Trunk = TRUNKS[cutOf(look)];
+  const across = cut.rows[0].length;
+  const wide = look.wide ?? 1;
+  const legs = ramp(...look.legs);
+  const skin = ramp(...(look.skin ?? SKIN));
+  const farSkin = ramp((look.skin ?? SKIN)[1]);
+  const sleeve = ramp(...(look.sleeve ?? look.top));
+  const farSleeve = ramp((look.sleeve ?? look.top)[1]);
+  const leather = ramp(look.shoes ?? '#4a3630');
+  const farLeather: Ramp = [leather[1], towards(leather[1], DUSK, 0.24), leather[2]];
+  const thick = wide > 1.2 ? 6 : wide < 0.95 ? 4 : 5;
+  const long = Math.round(23 * look.tall);
+
+  // One foot's place in its step: along the ground and back through the air.
+  const step = (u: number): Foot => {
+    const k = u % 1;
+    if (k < 0.5) return { x: 5 - k * 20, up: 0, tip: k > 0.44 };
+    const q = (k - 0.5) * 2;
+    return { x: -5 + q * q * (3 - 2 * q) * 10, up: Math.sin(q * Math.PI) * 3.4, tip: q < 0.42 };
+  };
+  const apart = across * 0.19;
+  const near: Foot = phase === null ? { x: apart, up: 0, tip: false } : step(phase / PHASES);
+  const far: Foot = phase === null ? { x: -apart - 1, up: 1, tip: false } : step(phase / PHASES + 0.5);
+  const spread = phase === null ? 0 : Math.abs(near.x - far.x) / 10;
+  const hip = p.sitting ? 0 : -long + Math.round(spread * 1.2);
+  const lean = phase === null ? 0 : 1;
+  const body = cut.rows.length - (cut.tails ?? 0);
+  const up = hip - body - breath;
+  const left = -(across >> 1) + lean;
+
+  const leg = (c: Ramp, back: boolean, hx: number, foot: Foot) => {
+    const [fx, fy] = [foot.x, -3 - foot.up];
+    const bone = (phase === null ? Math.hypot(fx - hx, fy - hip - 1) + 0.12 : long - 2.4) / 2;
+    const [kx, ky] = joint(hx, hip + 1, fx, fy, bone, bone, 1);
+    const w = look.bare ? Math.min(3, thick) : thick;
+    sheet.limb(w, c, hx, hip + 1, kx, ky);
+    sheet.limb(Math.max(3, w - 1), c, kx, ky, fx, fy);
+    sheet.join();
+    if (look.socks) sheet.limb(Math.max(3, w - 1), ramp(look.socks), kx + (fx - kx) * 0.35, ky + (fy - ky) * 0.35, fx, fy);
+    else if (!look.bare) sheet.box(Math.round(fx) - 2, Math.round(fy), w - 1, 1, c[0]);
+    shoe(sheet, look, back ? farLeather : leather, fx, foot.up, foot.tip);
   };
   if (!p.sitting) {
-    leg(0);
-    leg(1);
-  }
-
-  const reach = (side: 0 | 1): number[] => {
-    const s = side ? 1 : -1;
-    const x0 = s * (half - arm / 2 + 0.5);
-    const y0 = shoulder + arm / 2 + 1;
-    const at = (...pts: number[]) => [x0, y0, ...pts.map((v, i) => (i % 2 ? shoulder + v * k : v * k * (0.6 + 0.4 * w)))];
-    if (p.arms === 'up') return at(s * 22, -10, s * 17, -34 - lift * 2 * s);
-    if (p.arms === 'hips') return at(s * 29, 16, s * 15, 32);
-    if (p.arms === 'fold') return at(s * 17, 17, -s * 4, 17 + side * 5);
-    if (side && (p.arms === 'hold' || p.talking)) return at(21, 17, 30, 9 - lift * 3);
-    return at(s * 17 - s * swing * 7, 17, s * 14 - s * swing * 17, 33);
-  };
-  const hand = (pts: number[], size = arm) => {
-    sheet.next();
-    const [x, y] = pts.slice(-2);
-    sheet.box(Math.round(x - (size - 1) / 2), Math.round(y - (size - 1) / 2), size, size, skin);
-  };
-  const far = reach(0);
-  sheet.limb(arm, sleeve, ...far);
-  if (p.arms !== 'fold') hand(far);
-
-  // The trunk, and what is worn round it.
-  sheet.next();
-  const waist = look.skirt ? half * 0.92 : half * 1.04;
-  sheet.box(-Math.round(half) + 1, shoulder, Math.round(half) * 2 - 2, 1, top);
-  sheet.taper(top, shoulder + 1, -half, half, hip + 2, -waist, waist);
-  if (look.hoops) for (let y = shoulder + 3; y < hip + 1; y += 4) for (let x = -Math.round(waist); x < Math.round(waist); x++) sheet.dot(x, y, towards(rgb(look.hoops), DUSK, x > waist - 3 ? 0.28 : 0));
-  if (look.buttons) for (let y = shoulder + 3; y < hip; y += 4) sheet.dot(1, y, rgb(look.buttons));
-  if (look.skirt) {
-    sheet.next();
-    const low = p.sitting ? 2 : hip + long * 0.56;
-    const pleat = ramp(...look.skirt);
-    sheet.taper(pleat, hip, -waist, waist, low, -half * 1.34, half * 1.34);
-    if (look.tartan) {
-      const line = rgb(look.tartan);
-      for (let y = hip + 2; y < low - 1; y += 4) for (let x = -Math.round(waist); x < Math.round(waist); x++) sheet.dot(x, y, towards(line, DUSK, x > 1 ? 0.3 : 0));
-      for (let x = -Math.round(waist) + 2; x < waist; x += 4) for (let y = hip + 1; y < low; y++) sheet.dot(x, y, towards(pleat[2], line, (y - hip) % 4 === 2 ? 1 : 0.2));
+    const c = look.bare ? skin : legs;
+    leg(ramp(look.bare ? (look.skin ?? SKIN)[1] : look.legs[1]), true, -apart * 0.8 + lean, far);
+    leg(c, false, apart * 0.8 + lean, near);
+    if (!look.skirt) {
+      sheet.next();
+      sheet.box(left + 1, hip - 1, across - 2, 4, legs);
     }
   }
-  if (look.sash) {
+
+  const sway = phase === null ? 0 : near.x / 5;
+  const [nx, fx, sy] = [left + 3, left + across - 3, up + 4];
+  type Reach = readonly [elbow: At, hand: At];
+  /** Where an elbow and a hand are, from the shoulder. */
+  const down = (s: number): Reach => [[-0.5 + s * 2.6, 5], [s * 6, 10 - Math.abs(s) * 1.4]];
+  const [nearArm, farArm]: [Reach, Reach] =
+    look.holds === 'drum' ? [p.arms === 'up' ? [[0, 5], [6, -1]] : [[0, 5], [6, 4]], p.arms === 'hold' ? [[3, 3], [6, -3]] : [[3, 4], [5, 2]]]
+    : look.holds === 'horn' ? [[[2, 5], [9, p.arms === 'up' ? -3 : -1]], [[3, 4], [7, p.arms === 'up' ? -4 : -1]]]
+    : p.arms === 'up' ? [[[-5, -4], [-4, -12 - lift]], [[5, -4], [4, -12 + lift]]]
+    : p.arms === 'hips' ? [[[-5, 4], [0, 8]], [[5, 4], [1, 8]]]
+    : p.arms === 'fold' ? [[[0, 5], [7, 4]], [[2, 5], [-4, 5]]]
+    : p.arms === 'hold' ? [[[1, 5], [9 - nx, 1 - (p.talking ? lift : 0)]], p.sitting ? [[2, 4], [3, body - 6]] : phase === null ? down(0) : down(-sway)]
+    : p.sitting ? [p.talking ? [[2, 4], [8, 1 - lift]] : [[0, 4], [7, body - 6]], [[2, 4], [3, body - 6]]]
+    : p.talking ? [[[3, 5], [10, 2 - lift]], down(0)]
+    : [down(phase === null ? 0 : -sway), down(sway)];
+  const short = p.arms === 'hold' ? 1 : Math.min(1, body / 11);
+  const arm = (back: boolean, [elbow, hand]: Reach, open = false) => {
+    const [x, y] = [back ? fx : nx, sy];
+    const [cloth, flesh] = back ? [farSleeve, farSkin] : [sleeve, skin];
+    const [ex, ey, hx, hy] = [x + elbow[0] * short, y + elbow[1] * short, x + hand[0] * short, y + hand[1] * short];
+    const w = wide > 1.2 ? 5 : look.tall < 0.5 ? 3 : 4;
+    const [dx, dy] = [hx - ex, hy - ey];
+    const reach = Math.max(1, Math.hypot(dx, dy));
+    // The hand first, so that the cuff goes over the wrist.
     sheet.next();
-    sheet.box(-Math.round(waist), hip - 2, Math.round(waist) * 2, 4, ramp(look.sash));
+    const [px, py] = [Math.round(hx), Math.round(hy)];
+    sheet.box(px - 1, py - 1, 3, 3, flesh);
+    if (open) {
+      sheet.dot(px + 2, py - 1, flesh[1]);
+      sheet.dot(px + 1, py - 2, flesh[0]);
+      sheet.dot(px - 1, py - 2, flesh[1]);
+    } else if (Math.abs(dy) > Math.abs(dx)) sheet.dot(px + 2, py - 1, flesh[1]);
+    else sheet.dot(px, py - 2, flesh[0]);
+    if (look.rolled) sheet.limb(3, flesh, ex, ey, hx - (dx / reach) * 1.5, hy - (dy / reach) * 1.5);
+    sheet.limb(w, cloth, x, y, ex, ey);
+    if (look.rolled) sheet.limb(2, [cloth[0], cloth[0], cloth[1]], ex, ey, ex + dx / reach, ey + dy / reach);
+    else {
+      const end = [hx - (dx / reach) * 2.4, hy - (dy / reach) * 2.4] as const;
+      sheet.limb(Math.max(3, w - 1), cloth, ex, ey, ...end);
+      sheet.join();
+      if (Math.abs(dx) > Math.abs(dy)) sheet.box(Math.round(end[0]) + Math.sign(dx), Math.round(end[1]) - 1, 1, 3, look.trim && look.trunk !== 'jersey' ? rgb(look.trim) : cloth[0]);
+      else sheet.box(Math.round(end[0]) - 1, Math.round(end[1]) + Math.sign(dy), 3, 1, look.trim && look.trunk !== 'jersey' ? rgb(look.trim) : cloth[0]);
+    }
+  };
+  const [handX, handY] = [Math.round(nx + nearArm[1][0]), Math.round(sy + nearArm[1][1])];
+  const wood = ramp('#8a5a34');
+  if (look.holds !== 'drum' && look.holds !== 'horn') arm(true, farArm);
+
+  const line = Math.round(across * 0.42);
+  if (look.skirt) {
+    sheet.next();
+    const pleat = ramp(...look.skirt);
+    const low = p.sitting ? 1 : hip + Math.round(long * (look.hem ?? 0.56));
+    // The hem goes out to whichever leg is in front, and comes along behind the other.
+    const part = (low - hip) / long;
+    const l = p.sitting ? -line + lean : Math.min(-line - 2, Math.min(near.x, far.x) * part - 3) + lean;
+    const r = p.sitting ? line + lean : Math.max(line + 2, Math.max(near.x, far.x) * part + 3) + lean;
+    sheet.taper(pleat, hip - 1, -line + lean, line + 1 + lean, low, l, r + 1);
+    const deep = towards(pleat[2], DUSK, 0.12);
+    [0.24, 0.5, 0.74].forEach((k, i) => {
+      for (let y = hip + 2 + (i % 2) * 2; y < low; y++) {
+        const q = (y - hip) / Math.max(1, low - hip);
+        const x = Math.round(-line + 2 * line * k + (l + (r - l) * k + line - 2 * line * k) * q);
+        sheet.dot(x, y, deep);
+        if (q > 0.5) sheet.dot(x + 1, y, pleat[0]);
+      }
+    });
+    if (look.tartan) {
+      const band = rgb(look.tartan);
+      for (let y = hip + 1; y < low - 1; y += 4) for (let x = Math.round(l) + 1; x < r; x++) if (Math.abs(x - lean) < line + (y - hip) * 0.4) sheet.dot(x, y, towards(band, DUSK, x > 1 ? 0.3 : 0));
+    }
   }
+
+  draw(sheet, trunkPaint(look), p.sitting ? cut.rows.slice(0, body) : cut.rows, left, up);
   if (look.apron) {
     sheet.next();
-    const cloth = ramp(look.apron);
-    sheet.taper(cloth, shoulder + Math.round(9 * k), -half * 0.5, half * 0.72, p.sitting ? 2 : hip + long * 0.4, -half * 0.62, half * 0.9);
-    sheet.box(-Math.round(half * 0.5), shoulder, 1, Math.round(9 * k), cloth[1]);
-    sheet.box(Math.round(half * 0.72) - 1, shoulder, 1, Math.round(9 * k), cloth[2]);
+    const linen = ramp(look.apron);
+    sheet.taper(linen, hip - 2, -line + 2, line, p.sitting ? 1 : hip + Math.round(long * 0.5), -line + 1, line + 1);
+    sheet.box(-line + 1, hip - 2, line * 2, 1, linen[2]);
   }
-  head(sheet, look, 1, shoulder + 1, open, shut);
-  const near = reach(1);
-  sheet.limb(arm, top, ...near);
-  hand(near);
+  if (look.trunk === 'waistcoat' && look.tartan && !p.sitting) {
+    // The sporran, which is a purse and will not be told otherwise.
+    sheet.next();
+    sheet.box(2, hip + 1, 4, 4, ramp('#b59a7c', '#8a6a50'));
+    sheet.box(2, hip + 1, 4, 1, rgb('#6a4a38'));
+  }
+
+  const playing = look.holds === 'horn';
+  head(sheet, look, 1 + lean + (look.stoop ?? 0), up, playing ? 0 : open, shut, playing);
+
+  if (look.holds === 'drum') {
+    const [dx, dy] = [2, hip - 3];
+    arm(true, farArm);
+    draw(sheet, HELD.drum[1], DRUM, dx, dy);
+    // A stick to each hand, and never both down together.
+    const pale = rgb('#f0d9a8');
+    const stick = (x: number, y: number, high: boolean) => sheet.limb(1, [pale, pale, pale], x, y, x + 6, high ? y - 5 : y + 2);
+    stick(fx + farArm[1][0], sy + farArm[1][1], p.arms === 'hold');
+    arm(false, nearArm);
+    stick(handX + 1, handY, p.arms === 'up');
+  } else if (playing) {
+    arm(true, farArm);
+    const tilt = p.arms === 'up' ? 3 : 7;
+    draw(sheet, HELD.horn[1], HORN, 8, up - 5, i => Math.floor(i / tilt));
+    arm(false, nearArm);
+  } else if (look.holds === 'glass' && p.arms === 'hold' && phase === null) {
+    draw(sheet, HELD.glass[1], GLASS, handX, handY - 4);
+    arm(false, nearArm);
+  } else if (look.holds === 'stick' && !p.talking && (p.arms ?? 'down') === 'down' && !p.sitting) {
+    sheet.limb(2, wood, handX + 1, handY - 1, handX + 2 + sway, -1);
+    arm(false, nearArm);
+  } else arm(false, nearArm, !!p.talking && p.arms !== 'fold' && p.arms !== 'hips');
   return sheet.finish();
 }
 
@@ -323,7 +506,7 @@ export function figure(look: Look, p: Pose): Picture {
   let picture = kept.get(key);
   if (!picture) {
     if (kept.size > 1500) kept.clear();
-    kept.set(key, (picture = build(look, p, phase, lift, open, shut, breath)));
+    kept.set(key, (picture = look.own ? look.own({ face: p.face ?? 1, phase, mouth: open, talking: !!p.talking, lift, blink: shut, breath, arms: p.arms ?? 'down', sitting: !!p.sitting }) : build(look, p, phase, lift, open, shut, breath)));
   }
   return picture;
 }

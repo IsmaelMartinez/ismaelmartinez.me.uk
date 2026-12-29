@@ -206,10 +206,6 @@ export function within(ctx: Ctx, x: number, y: number, w: number, h: number, dra
   ctx.restore();
 }
 
-/** The order in which the pixels of a four by four square give way to the next shade. */
-const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const early = (x: number, y: number) => (DITHER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
-
 type Paint = readonly [number, number, number, number];
 export function paintOf(color: string): Paint {
   if (color[0] === '#') return [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16)).concat(255) as unknown as Paint;
@@ -217,71 +213,9 @@ export function paintOf(color: string): Paint {
   return [n[0], n[1], n[2], (n[3] ?? 1) * 255];
 }
 
-const fades = new Map<string, HTMLCanvasElement>();
-
-/**
- * A fade down a box, from one colour to another through a handful of shades,
- * each let into the next by dots, which is how a sunset was done with
- * thirty-two colours.
- */
-export function fade(ctx: Ctx, x: number, y: number, w: number, h: number, ...stops: string[]): void {
-  const [a, , , d, e, f] = matrixOf(ctx);
-  const left = Math.round(a * x + e);
-  const top = Math.round(d * y + f);
-  const long = Math.max(1, Math.round(d * h));
-  const key = `${long} ${top & 3} ${stops.join()}`;
-  let tile = fades.get(key);
-  if (!tile) {
-    tile = document.createElement('canvas');
-    tile.width = 4;
-    tile.height = long;
-    const c = tile.getContext('2d')!;
-    const image = c.createImageData(4, long);
-    const paints = stops.map(paintOf);
-    const shades = Math.max(3, Math.min(7 * (stops.length - 1), Math.round(long / 5)));
-    for (let j = 0; j < long; j++) {
-      for (let i = 0; i < 4; i++) {
-        const k = Math.min(shades, Math.floor(((j + 0.5) / long) * shades + early(i, j + (top & 3)) - 0.01)) / shades;
-        const s = Math.min(paints.length - 2, Math.floor(k * (paints.length - 1)));
-        const t = k * (paints.length - 1) - s;
-        for (let q = 0; q < 4; q++) image.data[(j * 4 + i) * 4 + q] = Math.round(paints[s][q] + (paints[s + 1][q] - paints[s][q]) * t);
-      }
-    }
-    c.putImageData(image, 0, 0);
-    if (fades.size > 60) fades.clear();
-    fades.set(key, tile);
-  }
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, top);
-  ctx.fillStyle = ctx.createPattern(tile, 'repeat')!;
-  ctx.fillRect(left, 0, Math.round(a * w), long);
-  ctx.restore();
-}
-
 /** Light round a lamp, a fire or a window, in rings. */
 export function glow(ctx: Ctx, x: number, y: number, r: number, color: string): void {
   for (const [k, a] of [[1, 0.07], [0.74, 0.08], [0.5, 0.1], [0.28, 0.14]]) oval(ctx, `rgba(${color},${a})`, x, y, r * k);
-}
-
-/** A sheet of one colour, thick or thin from place to place by `much`, in dots. Sizes and places are in pixels. */
-export function veil(w: number, h: number, color: string, shades: number, much: (x: number, y: number) => number): HTMLCanvasElement {
-  const sheet = document.createElement('canvas');
-  sheet.width = w;
-  sheet.height = h;
-  const c = sheet.getContext('2d')!;
-  const image = c.createImageData(w, h);
-  const [red, green, blue] = paintOf(color);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      image.data[i] = red;
-      image.data[i + 1] = green;
-      image.data[i + 2] = blue;
-      image.data[i + 3] = (Math.floor(Math.min(1, Math.max(0, much(x, y))) * shades + early(x, y)) / shades) * 255;
-    }
-  }
-  c.putImageData(image, 0, 0);
-  return sheet;
 }
 
 /** Copies a finished picture in at the nearest whole pixel to a place, by the point of it that stands there. */

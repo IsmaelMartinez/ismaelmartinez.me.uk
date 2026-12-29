@@ -12,6 +12,8 @@ const GLYPHS: Record<string, string> = {
   ' ': '.. .. .. .. ..', '!': '# # # . #', '¡': '# . # # #', '.': '. . . . #', '·': '. . # . .', '£': '.## #.. ##. #.. ###',
   '↑': '..#.. .###. #.#.# ..#.. ..#..', '↓': '..#.. ..#.. #.#.# .###. ..#..', '↔': '..... .#.#. ##### .#.#. .....', '♪': '.## .## .#. ##. ##.', 'º': '## ## .. ## ..', 'ª': '## ## .. ## ..'
 };
+/** An I with an accent on it is drawn whole, and no taller than it has to be, so that three lines of it fit on a cask. */
+const WHOLE: Record<string, string> = { Í: '.# .. #. #. #. #.', Ì: '#. .. .# .# .# .#' };
 const MARKS: Record<string, string> = { '\u0301': '..# .#.', '\u0300': '#.. .#.', '\u0308': '... #.#', '\u0303': '.## ##.' };
 
 /** Whether a word can be written without a dot standing in for some of it. */
@@ -23,8 +25,8 @@ export function letters(ctx: Ctx, text: string, x: number, y: number, color: str
   const set: { rows: string[]; mark: string[] | null }[] = [];
   for (const ch of text.toUpperCase()) {
     const [base, ...marks] = ch.normalize('NFD');
-    const rows = (GLYPHS[ch] ?? GLYPHS[base] ?? GLYPHS['.']).split(' ');
-    set.push({ rows, mark: marks.length && MARKS[marks[0]] ? MARKS[marks[0]].split(' ') : null });
+    const rows = (WHOLE[ch] ?? GLYPHS[ch] ?? GLYPHS[base] ?? GLYPHS['.']).split(' ');
+    set.push({ rows, mark: marks.length && !(ch in WHOLE) && MARKS[marks[0]] ? MARKS[marks[0]].split(' ') : null });
   }
   const long = set.reduce((n, g) => n + g.rows[0].length + 1, -1) * size;
   let at = Math.round(m.a * x + m.c * y + m.e - long / 2);
@@ -34,7 +36,7 @@ export function letters(ctx: Ctx, text: string, x: number, y: number, color: str
   ctx.fillStyle = color;
   const put = (rows: string[], top: number) => rows.forEach((row, j) => [...row].forEach((c, i) => c === '#' && ctx.fillRect(at + i * size, top + j * size, size, size)));
   for (const { rows, mark } of set) {
-    put(rows, foot - 5 * size);
+    put(rows, foot - rows.length * size);
     if (mark) put(mark, foot - 7 * size - 1);
     at += (rows[0].length + 1) * size;
   }

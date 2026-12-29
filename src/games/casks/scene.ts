@@ -5,12 +5,14 @@
  */
 import { hash01 } from '../engine';
 import { beach, beachNear } from './beach';
-import { fade, oval, poly, slab, stroke, type Ctx } from './brush';
+import { oval, poly, slab, type Ctx } from './brush';
 import { harbour, harbourNear } from './harbour';
 import { house, pubRoom, pubNear } from './inside';
+import { PIXEL } from './pixels';
 import { H, W, WIDTH, type Place } from './places';
 import { square, squareNear } from './square';
 import type { Weather } from './story';
+import { fill, mix, rough, shades, streak } from './tones';
 
 export type Stage = Place | 'house';
 
@@ -23,68 +25,252 @@ export const nearWidth = (stage: Stage): number => W + (stageWidth(stage) - W) *
 
 interface Light {
   sky: string[];
-  sea: string[];
   far: [string, string];
-  cloud: [string, string, string] | null;
   /** Laid over everything that stands in it. */
   tint: string;
 }
 
 export const LIGHT: Record<Weather, Light> = {
-  sun: { sky: ['#2f86cf', '#6fbce6', '#d3eff0', '#ffeec2'], sea: ['#6fc2cf', '#2f8fb8', '#3fa9b8', '#7fd0c8'], far: ['#8fb4c4', '#6f9ab0'], cloud: ['#ffffff', '#dfeef3', '#b9d6e2'], tint: 'rgba(255,214,130,0.07)' },
-  rain: { sky: ['#39475a', '#566779', '#8496a0', '#a9b5b6'], sea: ['#71868f', '#456272', '#3f5c6b', '#5a7a84'], far: ['#72838d', '#5d6f7b'], cloud: ['#7d8c97', '#596976', '#3f4d5b'], tint: 'rgba(38,54,88,0.36)' },
-  wind: { sky: ['#4d79a6', '#84a9c4', '#d3dcd2', '#f3e2bd'], sea: ['#86b2bd', '#3a789a', '#4889a0', '#7fb6b8'], far: ['#87a3b1', '#6c8c9d'], cloud: ['#fbf8ee', '#d3dbdc', '#9fb1bb'], tint: 'rgba(70,90,120,0.13)' },
-  fog: { sky: ['#b3c0c4', '#c3cfd0', '#d3dcda', '#dfe5e2'], sea: ['#b6c5c7', '#9bb0b4', '#9fb4b7', '#b3c4c4'], far: ['#b7c5c8', '#adbcc0'], cloud: null, tint: 'rgba(196,208,208,0.42)' }
+  sun: { sky: ['#2f86cf', '#6fbce6', '#d3eff0', '#ffeec2'], far: ['#8fb4c4', '#6f9ab0'], tint: 'rgba(255,214,130,0.07)' },
+  rain: { sky: ['#39475a', '#566779', '#8496a0', '#a9b5b6'], far: ['#72838d', '#5d6f7b'], tint: 'rgba(38,54,88,0.36)' },
+  wind: { sky: ['#4d79a6', '#84a9c4', '#d3dcd2', '#f3e2bd'], far: ['#87a3b1', '#6c8c9d'], tint: 'rgba(70,90,120,0.13)' },
+  fog: { sky: ['#b3c0c4', '#c3cfd0', '#d3dcda', '#dfe5e2'], far: ['#b7c5c8', '#adbcc0'], tint: 'rgba(196,208,208,0.42)' }
 };
 
 export const HORIZON = 168;
 
-function cloud(ctx: Ctx, x: number, y: number, s: number, c: readonly [string, string, string], flat: boolean): void {
-  if (flat) {
-    oval(ctx, c[2], x + 6, y + 4, 62 * s, 6 * s, -0.05);
-    oval(ctx, c[1], x, y + 1, 58 * s, 6 * s, -0.05);
-    oval(ctx, c[0], x - 8, y - 1.5, 44 * s, 4 * s, -0.05);
-    return;
+/** Where the sun is, as a share of the way along. */
+export const SUN_AT = 0.42;
+const SUN_Y = 22;
+const LINE = HORIZON / PIXEL;
+
+/** The colours of a heap of cloud, from where the sun is on it to where it never was. */
+const HEAP: Record<Weather, readonly string[]> = {
+  sun: ['#fffdf0', '#f3f6f2', '#d9e8ee', '#b7d1e4', '#9dbbd8'],
+  rain: ['#93a0a6', '#75848e', '#5d6c7a', '#4a5668', '#3b4458'],
+  wind: ['#fffaea', '#ece9e0', '#c9d1d6', '#a3b3c2', '#8799b0'],
+  fog: ['#dfe5e2', '#d6dedc', '#ccd6d6', '#c3cfd0', '#bac7ca']
+};
+
+type Lobe = readonly [x: number, y: number, r: number];
+
+/** A heap of round heads, each in front of the last, with the light on their shoulders and a flat dark floor. */
+function heap(ctx: Ctx, lobes: readonly Lobe[], floor: number, c: readonly string[], salt: number): void {
+  const left = Math.floor(Math.min(...lobes.map(l => l[0] - l[2])));
+  const right = Math.ceil(Math.max(...lobes.map(l => l[0] + l[2])));
+  const top = Math.floor(Math.min(...lobes.map(l => l[1] - l[2])));
+  fill(ctx, left, Math.max(0, top), right - left, floor + 1 - Math.max(0, top), (x, y) => {
+    for (let i = lobes.length - 1; i >= 0; i--) {
+      const [cx, cy, r] = lobes[i];
+      const [u, v] = [(x + 0.5 - cx) / r, (y + 0.5 - cy) / (r * 0.86)];
+      if (u * u + v * v > 1) continue;
+      const down = (y - top) / (floor - top);
+      const across = (x - left) / (right - left);
+      if (y > floor - 1 - 2.4 * rough(x, 9, salt)) return hash01(Math.floor(x / 11), salt) > 0.3 ? c[4] : null;
+      // Mostly where it is on the whole heap, and a little where it is on this one head.
+      const lit = 1.36 - down * 1.12 - across * 0.42 - Math.hypot(u + 0.42, v + 0.6) * 0.42;
+      return c[lit > 0.36 ? 0 : lit > 0.02 ? 1 : lit > -0.26 ? 2 : lit > -0.5 ? 3 : 4];
+    }
+    return null;
+  });
+}
+
+/** Fair-weather clouds, head by head, those behind first, and the floor they stand on. */
+const CLOUDS: Record<'tall' | 'broad' | 'small', { floor: number; lobes: readonly Lobe[] }> = {
+  tall: {
+    floor: 43,
+    lobes: [
+      [52, 8, 7], [61, 7, 8], [44, 14, 6], [70, 13, 7], [55, 17, 11], [80, 19, 6], [72, 24, 10], [36, 23, 7], [46, 28, 11], [88, 29, 6], [62, 32, 13], [24, 32, 6], [30, 36, 8], [82, 36, 10],
+      [98, 38, 5], [14, 39, 5], [45, 41, 9], [69, 42, 9], [24, 42, 7], [91, 42, 7], [108, 42, 4], [8, 42, 5], [56, 44, 6], [36, 44, 5], [80, 44, 5]
+    ]
+  },
+  broad: {
+    floor: 27,
+    lobes: [
+      [26, 7, 6], [34, 8, 7], [18, 13, 5], [43, 14, 6], [60, 13, 5], [66, 15, 6], [30, 17, 10], [54, 20, 9], [11, 21, 5], [75, 21, 5], [42, 24, 9], [20, 25, 7], [64, 26, 8], [4, 26, 4], [82, 26, 4],
+      [32, 28, 5], [52, 28, 5], [73, 28, 5], [12, 28, 4]
+    ]
+  },
+  small: { floor: 11, lobes: [[17, 5, 4], [24, 4, 5], [11, 8, 4], [32, 7, 4], [21, 9, 6], [4, 11, 3], [40, 10, 3], [30, 11, 5], [13, 11, 4]] }
+};
+
+/** One of them at a size, with its left end at `x`, looking the other way if the size is less than nothing. */
+function cloud(ctx: Ctx, kind: keyof typeof CLOUDS, x: number, floor: number, size: number, c: readonly string[]): void {
+  const { lobes, floor: foot } = CLOUDS[kind];
+  const wide = Math.max(...lobes.map(l => l[0]));
+  const s = Math.abs(size);
+  heap(ctx, lobes.map(([u, v, r]) => [x + (size < 0 ? wide - u : u) * s, floor + (v - foot) * s, r * s]), floor, c, Math.round(x));
+}
+
+/** Cloud with the wind in it: a round head to windward, and everything behind it coming to bits. */
+function torn(ctx: Ctx, x: number, y: number, w: number, h: number, c: readonly string[], salt: number): void {
+  fill(ctx, x, y, w, h, (i, j) => {
+    const [u, v] = [(i - x) / w, (j - y) / h];
+    const head = 0.1 * (2 * v - 0.9) ** 2;
+    const back = Math.sin(u * Math.PI * 0.94) ** 0.7;
+    const top = 0.62 - back * 0.6 * (0.75 + rough(i, 9, salt) * 0.5);
+    const tail = 1 - 0.5 * hash01(j, salt + 3) * (0.4 + Math.abs(v - 0.5));
+    if (u < head || u > tail || v < top || v > 0.78 + 0.22 * hash01(Math.floor(i / 11) + j * 7, salt)) return null;
+    // Gaps along the grain, wider towards the tail.
+    if (u > 0.55 && hash01(Math.floor(i / 8) + j * 31, salt + 5) < (u - 0.55) * 1.1) return null;
+    const down = (v - top) / (1 - top) + streak(i, j, salt, 12) * 0.1;
+    return c[down < 0.16 ? 0 : down < 0.42 ? 1 : down < 0.66 ? 2 : down < 0.86 ? 3 : 4];
+  });
+}
+
+/** A ceiling that hangs in bags of every size, lower in one place than another. */
+function ceiling(ctx: Ctx, wide: number, low: number, sag: number, r: number, c: readonly string[], salt: number): void {
+  const under = (x: number) => low + (rough(x, 74, salt) - 0.4) * sag;
+  const lobes: Lobe[] = [];
+  for (let row = 0; row < 4; row++) {
+    for (let i = 0; i < wide / (r * 1.7) + 1; i++) {
+      const x = (i + hash01(i + row * 40, salt + 1) * 0.9) * r * 1.7;
+      const size = r * (0.5 + hash01(i + row * 40, salt + 3) ** 2 * 1.3);
+      lobes.push([x, under(x) - size * 0.55 - (3 - row) * r * 0.8, size]);
+    }
   }
-  const puffs = [[-34, 0, 17], [-14, -10, 22], [12, -13, 25], [34, -2, 18]];
-  for (const [dx, dy, r] of puffs) oval(ctx, c[2], x + dx * s, y + (dy + 6) * s, r * s, r * 0.72 * s);
-  for (const [dx, dy, r] of puffs) oval(ctx, c[1], x + dx * s, y + dy * s, r * s, r * 0.72 * s);
-  for (const [dx, dy, r] of puffs) oval(ctx, c[0], x + (dx - 4) * s, y + (dy - 4) * s, r * 0.68 * s, r * 0.44 * s);
+  const cells = new Map<number, Lobe[]>();
+  for (const l of lobes) for (let k = Math.floor((l[0] - l[2] * 1.5) / 16); k <= (l[0] + l[2] * 1.5) / 16; k++) cells.set(k, [...(cells.get(k) ?? []), l]);
+  fill(ctx, 0, 0, wide, Math.ceil(low + sag + r), (x, y) => {
+    const near = cells.get(Math.floor(x / 16)) ?? [];
+    for (let i = near.length - 1; i >= 0; i--) {
+      const [cx, cy, size] = near[i];
+      const [u, v] = [(x + 0.5 - cx) / (size * 1.5), (y + 0.5 - cy) / (size * 0.62)];
+      if (u * u + v * v > 1) continue;
+      // Lit along the shoulder and nowhere else, since the light is behind it all.
+      const rim = Math.hypot(u - 0.1, v - 0.32);
+      return c[rim > 1.06 && size > r * 0.7 ? 1 : rim > 0.82 && v < 0.2 ? 2 : v + u * 0.2 > 0.5 ? 4 : 3];
+    }
+    return y < under(x) - r * 0.8 ? c[3] : null;
+  });
+}
+
+function sky(ctx: Ctx, wide: number, weather: Weather): void {
+  const tone = shades(weather === 'fog' ? 8 : 15, ...LIGHT[weather].sky);
+  const sun = Math.round(wide * SUN_AT);
+  const bright = weather === 'sun' ? 1 : weather === 'wind' ? 0.5 : weather === 'fog' ? 0.45 : 0;
+  fill(ctx, 0, 0, wide, LINE + 1, (x, y) => {
+    const far = Math.hypot((x - sun) * 0.86, y - SUN_Y);
+    const k = (y / LINE) ** 0.9 + bright * Math.max(0, 1 - far / 74) ** 1.8 * (1.05 - y / LINE);
+    return tone(k + streak(x, y, 7) * 0.018);
+  });
+  if (weather === 'sun') {
+    oval(ctx, '#fff3b8', sun * PIXEL, SUN_Y * PIXEL, 23);
+    oval(ctx, '#fffbe2', sun * PIXEL - 1, SUN_Y * PIXEL - 1, 18);
+  } else if (weather === 'fog') oval(ctx, '#eef1ec', sun * PIXEL, SUN_Y * PIXEL + 10, 17);
+}
+
+function clouds(ctx: Ctx, wide: number, weather: Weather): void {
+  const c = HEAP[weather];
+  if (weather === 'sun') {
+    // A long way off, over the edge of the sea.
+    const pale = c.map(q => mix(q, '#d3eff0', 0.45));
+    for (const [kind, x, floor, size] of [['broad', 0, 75, 0.7], ['small', 0.17, 77, 0.8], ['tall', 0.6, 76, 0.55], ['small', 0.83, 78, -1], ['broad', 0.95, 75, -0.8]] as const) cloud(ctx, kind, x * wide, floor, size, pale);
+    cloud(ctx, 'tall', wide * 0.03, 47, 1, c);
+    cloud(ctx, 'small', wide * 0.26, 20, 1.1, c);
+    cloud(ctx, 'broad', wide * 0.56, 37, 1.1, c);
+    cloud(ctx, 'tall', wide * 0.83, 44, -0.92, c);
+  } else if (weather === 'rain') {
+    // Rain that is still somebody else's.
+    for (const [x, w] of [[0.2, 46], [0.55, 30], [0.8, 62]]) {
+      const at = x * wide * 2;
+      for (const [k, much] of [[1, 0.2], [0.66, 0.2], [0.3, 0.16]]) poly(ctx, `rgba(66,80,98,${much})`, at + (1 - k) * w, 80, at + w * 2 - (1 - k) * w * 0.4, 80, at + w * 2 - 26 - (1 - k) * w, HORIZON, at - 26 + (1 - k) * w * 1.4, HORIZON);
+    }
+    ceiling(ctx, wide, 47, 20, 11, c.map(q => mix(q, '#8496a0', 0.42)), 21);
+    ceiling(ctx, wide, 24, 26, 14, c, 45);
+  } else if (weather === 'wind') {
+    for (const [x, y, w, h] of [[0.02, 62, 96, 7], [0.36, 66, 120, 6], [0.72, 60, 90, 8]]) torn(ctx, Math.round(x * wide), y, w, h, c.map(q => mix(q, '#d3dcd2', 0.4)), x * 50 + 5);
+    for (const [x, y, w, h] of [[-0.06, 7, 150, 19], [0.2, 34, 110, 13], [0.33, 3, 84, 11], [0.5, 18, 170, 24], [0.86, 40, 120, 15], [0.88, 4, 90, 14]]) torn(ctx, Math.round(x * wide), y, w, h, c, Math.round(x * 100) + 40);
+  } else {
+    // Banks of it, lying about.
+    for (const [x, y, w, h] of [[-0.05, 40, 190, 7], [0.3, 58, 240, 6], [0.62, 30, 170, 8], [0.7, 66, 190, 7]]) torn(ctx, Math.round(x * wide), y, w, h, c, Math.round(x * 100) + 60);
+  }
+}
+
+/** An island, a mountain at a time: a side in the light, a side out of it, and spurs coming down between. */
+function island(ctx: Ctx, peaks: readonly (readonly [x: number, h: number, left: number, right: number])[], c: readonly [string, string, string, string], salt: number): void {
+  const from = Math.floor(Math.min(...peaks.map(p => p[0] - p[1] / p[2])));
+  const to = Math.ceil(Math.max(...peaks.map(p => p[0] + p[1] / p[3])));
+  const high = Math.ceil(Math.max(...peaks.map(p => p[1])));
+  fill(ctx, from, LINE - high, to - from, high + 1, (x, y) => {
+    const up = LINE + 1 - y;
+    let best = -1;
+    let which = 0;
+    peaks.forEach(([px, h, left, right], i) => {
+      const s = h - (x < px ? (px - x) * left : (x - px) * right) - rough(x, 5, salt + i) * 2.4;
+      if (s > best) [best, which] = [s, i];
+    });
+    if (up > best) return null;
+    const [px, h] = peaks[which];
+    const down = h - up;
+    if (up <= 1) return c[3];
+    const ridge = px + (rough(down, 4, salt + which * 3) - 0.3) * (2 + down * 0.6);
+    // One spur down each side, and the hollow behind it.
+    const near = px - 3 - h * 0.28 - down * 0.5 + (rough(down, 3, salt + which) - 0.5) * 3;
+    const away = px + 2 + h * 0.3 + down * 0.7 + (rough(down, 3, salt + which + 5) - 0.5) * 3;
+    if (x < ridge) return c[down > h * 0.3 && x > near && x < near + down * 0.42 ? 1 : 0];
+    return c[down > h * 0.34 && x < away && x > away - down * 0.36 ? 1 : 2];
+  });
+}
+
+/** Its colours, near the foot of the sky and near the water. */
+const WATER: Record<Weather, readonly string[]> = {
+  sun: ['#9ad9dc', '#4fb0c9', '#2b8dba', '#2a86b0', '#3c9fb4', '#63bfbf', '#8dd4c6'],
+  rain: ['#879a9f', '#5d7680', '#48626f', '#425b69', '#4b6671', '#5d7a80', '#6c878a'],
+  wind: ['#a9c9cc', '#5f97ae', '#3d7898', '#3a7391', '#46849a', '#62a0a8', '#7fb6b4'],
+  fog: ['#c3cfcf', '#b4c4c6', '#a6b9bd', '#a0b4b8', '#a5b8ba', '#afc1c1', '#b9c9c7']
+};
+
+function sea(ctx: Ctx, wide: number, weather: Weather): void {
+  const tone = shades(11, ...WATER[weather]);
+  fill(ctx, 0, LINE, wide, 52, (x, y) => {
+    const down = y - LINE;
+    return tone((down / 34) ** 0.72 + streak(x, y, 9, 10 + down * 1.6) * (0.05 + (down < 3 ? 0 : 0.03)));
+  });
+  // The swell: a lit back, and the hollow in front of it.
+  const [crest, hollow] = weather === 'sun' ? ['#a5e2dc', '#247aa6'] : weather === 'wind' ? ['#dfeceb', '#336a88'] : weather === 'rain' ? ['#8fa5ab', '#3a5261'] : ['#ccd7d6', '#98adb2'];
+  for (let y = 2, r = 0; y < 50; y += 1.6 + y * 0.13, r++) {
+    const long = 5 + y * 0.95;
+    for (let i = 0; i < wide / (long * 2.4) + 1; i++) {
+      if (hash01(i + r * 57, 13) < 0.3) continue;
+      const x = Math.round((i + hash01(i + r * 57, 15) * 0.8 + (r % 2) / 2) * long * 2.4);
+      const w = Math.round(long * (0.5 + hash01(i + r * 57, 17) * 0.8));
+      const at = LINE + Math.round(y);
+      slab(ctx, crest, x * 2, at * 2, w * 2, 2);
+      slab(ctx, hollow, (x + Math.round(w * 0.2)) * 2, at * 2 + 2, Math.round(w * 1.1) * 2, 2);
+      if (y > 8) slab(ctx, hollow, (x + Math.round(w * 0.45)) * 2, at * 2 + 4, Math.round(w * 0.5) * 2, 2);
+      if (weather === 'wind' && y > 5 && i % 2) slab(ctx, '#ffffff', (x + 1) * 2, at * 2 - 2, Math.round(w * 0.45) * 2, 2);
+    }
+  }
+  if (weather === 'rain') return;
+  // The road the sun lays on the water, narrow far off.
+  const sun = Math.round(wide * SUN_AT);
+  const gold = weather === 'sun' ? ['#fffbe2', '#e3f6e6'] : weather === 'wind' ? ['#f2f4e6', '#c2dadb'] : ['#d6dfdc', '#cbd7d5'];
+  for (let y = 0; y < 44; y++) {
+    const half = 7 + y * 0.62;
+    for (let i = 0; i < 3 + y / 14; i++) {
+      const k = hash01(i + y * 11, 19) + hash01(i + y * 11, 21) - 1;
+      const w = 2 + Math.round(hash01(i + y * 11, 23) * (3 + y * 0.16));
+      if (y > 3 && hash01(i + y * 11, 25) < 0.3) continue;
+      slab(ctx, gold[Math.abs(k) < 0.34 ? 0 : 1], Math.round(sun + k * half - w / 2) * 2, (LINE + y) * 2, w * 2, 2);
+    }
+  }
 }
 
 /** Sky, weather, and the islands nobody here has a good word for. */
 function distance(ctx: Ctx, stage: Stage, weather: Weather): void {
-  const l = LIGHT[weather];
-  const wide = farWidth(stage);
-  fade(ctx, 0, 0, wide, HORIZON + 6, ...l.sky);
-  if (weather === 'sun') {
-    const x = wide * 0.42;
-    for (const [r, a] of [[88, 0.12], [58, 0.2], [36, 0.35]]) oval(ctx, `rgba(255,246,196,${a})`, x, 44, r);
-    oval(ctx, '#fff8d2', x, 44, 19);
-  }
-  if (l.cloud) {
-    const many = weather === 'rain' ? 15 : weather === 'wind' ? 13 : 5;
-    for (let i = 0; i < many; i++) {
-      cloud(ctx, hash01(i, 3) * wide, (weather === 'rain' ? 8 : 18) + hash01(i, 5) * (weather === 'sun' ? 60 : 78), 0.55 + hash01(i, 7) * 0.9, l.cloud, weather === 'wind');
-    }
-  }
+  // Nothing of it is seen from indoors.
   if (stage === 'pub' || stage === 'house') return;
-  // Far islands, one behind another.
-  const ridge = (color: string, base: number, tall: number, salt: number, from: number, to: number) => {
-    const pts = [from, base];
-    for (let x = from; x <= to; x += 26) pts.push(x, base - tall * Math.sin(((x - from) / (to - from)) * Math.PI) * (0.55 + hash01(x, salt) * 0.55));
-    poly(ctx, color, ...pts, to, base);
-  };
-  ridge(l.far[0], HORIZON + 1, 44, 3, wide * 0.02, wide * 0.42);
-  ridge(l.far[1], HORIZON + 1, 26, 5, wide * 0.16, wide * 0.56);
-  ridge(l.far[0], HORIZON + 1, 30, 9, wide * 0.62, wide * 0.98);
-  fade(ctx, 0, HORIZON, wide, 100, ...l.sea);
-  // Light lying on the water, thinner the farther off.
-  for (let i = 0; i < 70; i++) {
-    const y = HORIZON + 3 + hash01(i, 13) ** 1.6 * 76;
-    const w = 5 + (y - HORIZON) * 0.42 * (0.5 + hash01(i, 15));
-    stroke(ctx, i % 3 ? 'rgba(255,255,255,0.22)' : 'rgba(20,50,80,0.16)', 0.8 + (y - HORIZON) * 0.012, hash01(i, 17) * wide, y, hash01(i, 17) * wide + w, y);
-  }
+  const wide = Math.ceil(farWidth(stage) / PIXEL);
+  sky(ctx, wide, weather);
+  clouds(ctx, wide, weather);
+  const [pale, deep] = LIGHT[weather].far;
+  const air = LIGHT[weather].sky[2];
+  const hills = (c: string, k: number): [string, string, string, string] => [mix(mix(c, '#fff0cc', 0.3), air, k), mix(c, air, k), mix(mix(c, '#4a4a86', 0.24), air, k), mix(c, '#ffffff', 0.45)];
+  island(ctx, [[wide * 0.1, 19, 0.7, 0.5], [wide * 0.19, 25, 0.55, 0.62], [wide * 0.27, 15, 0.4, 0.42]], hills(pale, 0.35), 3);
+  island(ctx, [[wide * 0.27, 9, 0.25, 0.3], [wide * 0.36, 13, 0.34, 0.22]], hills(deep, 0), 8);
+  island(ctx, [[wide * 0.7, 13, 0.4, 0.3], [wide * 0.79, 19, 0.5, 0.45], [wide * 0.88, 11, 0.3, 0.24]], hills(pale, 0.15), 15);
+  sea(ctx, wide, weather);
 }
 
 export function paintFar(ctx: Ctx, stage: Stage, weather: Weather): void {
@@ -92,7 +278,7 @@ export function paintFar(ctx: Ctx, stage: Stage, weather: Weather): void {
 }
 
 /** The weather over what has just been painted on a layer of its own, and nothing else. */
-function weathered(ctx: Ctx, weather: Weather, wide: number): void {
+export function weathered(ctx: Ctx, weather: Weather, wide: number): void {
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
   ctx.fillStyle = LIGHT[weather].tint;
@@ -106,13 +292,17 @@ export function paintPlace(ctx: Ctx, stage: Stage, weather: Weather): void {
   ({ beach, harbour, square })[stage](ctx);
   weathered(ctx, weather, stageWidth(stage));
   if (weather === 'rain' && stage !== 'beach') {
-    // Wet stone gives the sky back.
-    for (let i = 0; i < stageWidth(stage) / 60; i++) {
-      const x = 30 + i * 60 + hash01(i, 43) * 34;
-      const y = 304 + hash01(i, 45) * 46;
-      const w = 16 + hash01(i, 47) * 24;
-      oval(ctx, '#5d7484', x, y, w, 3.6);
-      oval(ctx, '#9fb1ba', x - 4, y - 0.6, w * 0.66, 1.6);
+    // Wet stone gives the sky back: puddles with a crooked edge, a dark far side, and the light in streaks.
+    for (let i = 0; i < stageWidth(stage) / 74; i++) {
+      const x = Math.round(18 + i * 37 + hash01(i, 43) * 20);
+      const y = Math.round(153 + hash01(i, 45) * 23);
+      const [w, h] = [9 + hash01(i, 47) * 13, 1.8 + hash01(i, 49) * 1.4];
+      const lies = (u: number, v: number) => Math.hypot((u - x) / w, (v + 0.5 - y) / h) + (rough(u, 5, 51 + i) - 0.5) * 0.5 < 1;
+      fill(ctx, Math.floor(x - w * 1.3), y - 4, Math.ceil(w * 2.6), 8, (u, v) => {
+        if (!lies(u, v)) return lies(u, v - 1) ? '#b4bdc0' : null;
+        if (!lies(u, v - 1)) return '#3f4d5e';
+        return streak(u, v, 53 + i, 7) > 0.15 ? '#a3b3bb' : '#6b808d';
+      });
     }
   }
 }
@@ -124,4 +314,3 @@ export function paintNear(ctx: Ctx, stage: Stage, weather: Weather): void {
   weathered(ctx, weather, nearWidth(stage));
 }
 
-export { oval, poly, slab, stroke, type Ctx };

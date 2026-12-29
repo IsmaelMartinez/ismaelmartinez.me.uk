@@ -371,4 +371,6 @@ The first version was the beach and the harbour. The owner found it basic and as
 - The answers to the excuses are learned from Quim, by losing to him. Dolors then has to be beaten with them.
 - The fog lifts by itself the first time Paco reaches the square, so that it is seen.
 - Then the owner asked for four things more, and has them: lines that wait for a click, real pixel art, real music and recorded sound.
+- Everybody else and every place were then drawn again to the standard of the second Paco, and his head made smaller.
+- There are hints, which the first plan did not have and its author missed at once. Fernando gives them, since he is the only one who remembers last night. The letter in the bottle says not to trust him, and so far he has been right about everything.
 - Still to come: the distillery, dinner at Can MacPuig, the dishes and the ferry.

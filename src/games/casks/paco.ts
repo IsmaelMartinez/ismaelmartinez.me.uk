@@ -5,8 +5,9 @@
  * that bend, and go in front of and behind them.
  */
 import { mouthAt, phaseAt, ramp, rgb, Sheet, towards, DUSK, SUN, type Paint, type Picture, type Ramp } from './figure';
+import { draw, joint, rowsOf } from './puppet';
 
-export interface PacoLook {
+interface PacoLook {
   face: 1 | -1;
   /** Sixteenths of two steps, or null when he stands. */
   phase: number | null;
@@ -29,34 +30,31 @@ export interface PacoLook {
  * t      stubble    m  his mouth
  */
 const HEAD = `
-  .......HHh.hh.....
-  ....HHhhHHhhhDh...
-  ..hHHHhhhHHhhhDh..
-  .hHHhhDhHHhhDhhhh.
-  .hhhhDDhhhhDDhHhD.
-  hHHhhhhhHHhhhhhhDD
-  hhhhhDDhhDSShhDDD.
-  .hhDDhhSSSSSSDDh..
-  .DhhhDSbbbSSSbbb..
-  ..hsSdSSSSSSSSSs..
-  ..dSssSlllSSSlls..
-  ..dSdsSwwkSSSwkSn.
-  ...ddsSuuSSSSSSnnn
-  ....dssSSSSSSSsnnd
-  ....dstsSSSSSStdd.
-  .....dtttmmmmmt...
-  .....ddtttttttt...
-  .......dttttt.....`;
+  .....HHhhh.....
+  ...HHhhhHHhD...
+  ..HHhhDhhHhhDh.
+  .hHhhDDhhhDhHhD
+  .hhhhhHHhhhhhDD
+  .hhDDhDSSSSDDh.
+  .DhhDSbbSSSbb..
+  ..sSdSSSSSSSSs.
+  ..dsSSllSSllS..
+  ..dSSSwkSSwkSn.
+  ...dsSuuSSSSnnn
+  ...dstSSSSSSnn.
+  ....dttmmmmmt..
+  ....dtttttttt..
+  .....ddtttt....`;
 /** His mouth when it is open, laid on the last three rows. */
 const OPEN: Record<1 | 2, string> = {
   1: `
-  .....dtttMMMMMt...
-  .....ddtttTTTtt...
-  .......dttttt.....`,
+  ....dttMMMMMt..
+  ....dtttTTTtt..
+  .....ddtttt....`,
   2: `
-  .....dttEEEEEEt...
-  .....dttMMMMMMt...
-  ......dttTTTTt....`
+  ....dttEEEEEt..
+  ....dttMMMMMt..
+  .....ddTTTt....`
 };
 /*
  * o O q Q  his shirt, light to dark, open and half of it out of his trousers
@@ -79,7 +77,6 @@ const TRUNK = `
   .oOOOqq........
   .oOOqOq........
   ..OOqq.........`;
-const rowsOf = (s: string): string[] => s.trim().split('\n').map(r => r.trim());
 
 const SHIRT = ramp('#e08f3c', '#bd6f2c');
 const SLEEVE = ramp('#bd6f2c');
@@ -97,23 +94,8 @@ const PAINT: Record<string, Paint> = {
   o: [245, 172, 88], O: [224, 143, 60], q: [184, 104, 42], Q: [146, 76, 40], V: [250, 242, 222], v: [214, 198, 180], K: [70, 44, 34], G: [240, 196, 84]
 };
 
-const picture = (sheet: Sheet, rows: readonly string[], left: number, top: number): void => {
-  sheet.next();
-  rows.forEach((row, j) => [...row].forEach((c, i) => c !== '.' && sheet.dot(left + i, top + j, PAINT[c])));
-};
-
 const THIGH = 6.7;
 const SHIN = 6.6;
-/** Where the joint in the middle goes, bent forwards (1) or backwards (-1). */
-function joint(x0: number, y0: number, x1: number, y1: number, a: number, b: number, way: 1 | -1): [number, number] {
-  const [dx, dy] = [x1 - x0, y1 - y0];
-  const far = Math.max(0.1, Math.hypot(dx, dy));
-  const gap = Math.min(a + b - 0.01, far);
-  const along = (a * a - b * b + gap * gap) / (2 * gap);
-  const off = Math.sqrt(Math.max(0, a * a - along * along)) * way;
-  return [x0 + (dx / far) * along + (dy / far) * off, y0 + (dy / far) * along - (dx / far) * off];
-}
-
 /** A cask down a trouser leg: a ball of denim with two hoops showing through. */
 function bulge(sheet: Sheet, cx: number, cy: number, c: Ramp): void {
   const [rx, ry] = [5.8, 5.6];
@@ -242,14 +224,14 @@ function buildPaco(p: PacoLook): Picture {
   else if (sand) arm('far', [3, 5], [6, 9]);
   else arm('far', [1 + swing * 3.4, 6], [2 + swing * 7.5, 11.5 - Math.abs(swing) * 1.6]);
 
-  picture(sheet, rowsOf(TRUNK).slice(0, sand ? 12 : undefined), -7 + lean, up);
+  draw(sheet, PAINT, rowsOf(TRUNK).slice(0, sand ? 12 : undefined), -7 + lean, up);
   const rows = rowsOf(HEAD);
   if (p.mouth) rows.splice(-3, 3, ...rowsOf(OPEN[p.mouth]));
   if (p.blink) {
-    rows[10] = rows[10].replace(/l/g, 'S');
-    rows[11] = rows[11].replace(/[wk]/g, 'l');
+    rows[8] = rows[8].replace(/l/g, 'S');
+    rows[9] = rows[9].replace(/[wk]/g, 'l');
   }
-  picture(sheet, rows, -8 + lean, up - rows.length + 2);
+  draw(sheet, PAINT, rows, -6 + lean, up - rows.length + 2);
 
   if (p.pose === 'thrown') arm('near', [-6, -3], [-9, -11], true);
   else if (p.pose === 'aloft') arm('near', [6, 3], [13, -3]);

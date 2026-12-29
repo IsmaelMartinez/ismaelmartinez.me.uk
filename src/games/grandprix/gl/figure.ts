@@ -144,6 +144,8 @@ function stiffen(g: THREE.BufferGeometry, y: number): void {
   near.forEach((k, i) => place.setZ(k, flat[i]));
 }
 
+/** How much further away than it is the throat is taken to be inside a collar, in metres. */
+const UNDER = 0.05;
 /** Hangs the lower edge of the collar on the same bones as the cloth it lies on, or the two part, the more the further he bends and reaches. */
 function settle(g: THREE.BufferGeometry): void {
   const { position: place, aCode: code, aBone, aWeight } = g.attributes as Record<string, THREE.BufferAttribute>;
@@ -1113,7 +1115,15 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           place += k1_.x * (brow * vec3(way_ * -0.0035, -0.0052, 0.0015) + vec3(0.0, 0.0012 * sign(-y_), -0.0012) * exp(-dx * dx / 0.0006 - y_ * y_ / 0.00005));
         }`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mat3(bent) * facing);')
-      .replace('#include <begin_vertex>', 'vec3 transformed = off ? vec3(0.0) : (bent * vec4(place, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = off ? vec3(0.0) : (bent * vec4(place, 1.0)).xyz;')
+      // A throat and a collar that is drawn up by the arms go through one another here and there. As far up as the collar goes the throat is taken
+      // for some way further off than it is, so that it is always the collar one sees, and its own edge.
+      .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+        if (aCode < 0.5) {
+          float under_ = ${f1(UNDER)} * (1.0 - smoothstep(rim_ + 0.008, rim_ + 0.03, place.y));
+          vec4 off_ = projectionMatrix * vec4(mvPosition.xyz * (1.0 - under_ / min(mvPosition.z, -0.1)), 1.0);
+          gl_Position.z = off_.z / off_.w * gl_Position.w;
+        }`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vCode; varying float vRow; centroid varying vec3 vRest; centroid varying vec3 vFace; uniform sampler2D shade; uniform sampler2D names; flat varying vec4 vMood; flat varying vec2 vGaze; centroid varying float vLip; centroid varying vec3 vComb;\n${WORN}${STITCH}${RAIN}${CUT}`)
       .replace('#include <map_fragment>', /* glsl */ `

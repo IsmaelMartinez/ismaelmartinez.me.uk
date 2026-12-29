@@ -753,7 +753,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     paused = true;
     music.pause(true);
     sound.hush(true);
-    bench = screens.pause(T, site && !site.up ? T.building : spins > 1 && !run.s.steady ? T.steadyHint : '', true, resume, () => (unpause(), run!.again()), () => options(() => reopen(), true), () => (unpause(), leave()));
+    bench = screens.pause(T, site && !site.up ? T.building : spins > 1 && !helps(settings.steady, Boolean(run.s.track.def.wet)) ? T.steadyHint : '', true, resume, () => (unpause(), run!.again()), () => options(() => reopen(), true), () => (unpause(), leave()));
     show(bench);
   }
   function reopen(): void {
@@ -1225,7 +1225,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const beaten = Boolean(s.track.def.wet) && falls > 1 && !(s.steady && s.autoBrake);
     const form = loadForm();
     saveForm({ ...form, [level]: nextPace(level, form[level], drivenGap(wonBy(s), s.time, s.wear && !s.cars[s.player].stops), s.time, holds(level, place, s.foe < 0 ? null : order.indexOf(s.foe) + 1, beaten)) });
-    const offers = beaten && !settings.rainAsked;
+    // The last page of a season has no next race to offer it for, so it is kept for one that has.
+    const offers = beaten && !settings.rainAsked && !(r.kind === 'season' && career!.round + 1 >= SEASON.length);
     if (offers) {
       settings.rainAsked = true;
       saveSettings(settings);

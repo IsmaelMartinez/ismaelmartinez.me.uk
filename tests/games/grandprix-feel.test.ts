@@ -286,6 +286,32 @@ describe('the film after the flag', () => {
     me.finished = 0;
   });
 
+  it('gives way to a car that slows down into the lens', () => {
+    const s = race('monza');
+    const t = s.track;
+    const [me, o] = [s.cars[s.player], s.cars[s.player ? 0 : 1]];
+    for (const side of [-1, 1]) {
+      const rig = createRig();
+      attend(rig.camera, [me, o], me);
+      let [ahead, rode] = [45, 0];
+      put(t, me, 300, -side * 1.5, 70);
+      for (let k = 0; k < 300; k++) {
+        // As quick as the player at the flag, and off the throttle a moment later: past the camera within two seconds.
+        const v = k < 40 ? 70 : 40;
+        ahead += (v - 70) * DT;
+        put(t, me, 300 + k * 70 * DT, -side * 1.5, 70);
+        put(t, o, 300 + k * 70 * DT + ahead, side * 1.5, v);
+        me.finished = 100;
+        if (rig.tv(t, me, DT)) rig.snap();
+        const p = rig.camera.position;
+        if (Math.hypot(p.x - me.x, p.z - me.z) < 8) rode++;
+        expect(Math.hypot(p.x - o.x, p.z - o.z), `${side}, ${k}`).toBeGreaterThan(2.6);
+      }
+      expect(rode).toBeGreaterThan(40);
+    }
+    me.finished = 0;
+  });
+
   it('knows a side that is free from one that is not', () => {
     const s = race('monza');
     const t = s.track;

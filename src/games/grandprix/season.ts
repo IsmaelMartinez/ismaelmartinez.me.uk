@@ -106,6 +106,8 @@ export interface RoundResult {
 /** Scores a round (finishing order, ids) and settles the duel. Mutates the career. */
 export function recordRound(c: Career, order: string[]): RoundResult {
   const points = order.map((id, k) => ({ id, gained: POINTS[k] ?? 0 }));
+  // A season that was under way before duels were counted keeps no count, since it would be a wrong one.
+  if (!c.round) c.began ??= c.seats[PLAYER.id];
   for (const p of points) if (p.gained) c.points[p.id] = (c.points[p.id] ?? 0) + p.gained;
   c.wins[order[0]] = (c.wins[order[0]] ?? 0) + 1;
   c.results.push(order);
@@ -124,7 +126,7 @@ export function recordRound(c: Career, order: string[]): RoundResult {
       const up = c.duel > 0;
       const from = c.seats[PLAYER.id];
       const [won, lost] = c.settled ?? [0, 0];
-      c.settled = up ? [won + 1, lost] : [won, lost + 1];
+      if (c.began) c.settled = up ? [won + 1, lost] : [won, lost + 1];
       // Win and take the rival's car; lose and the team moves you down one.
       const other = up ? c.rival : downTo(c);
       const to = other ? c.seats[other] : from;

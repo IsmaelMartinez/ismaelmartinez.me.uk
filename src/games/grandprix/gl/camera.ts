@@ -409,8 +409,8 @@ export function createRig(): Rig {
         const cars = about.get(camera) ?? [];
         if (!home) free = clearSide(t, c, cars);
         home += dt;
-        // For as long as that side stays clear after that: from beside the road nobody could say which of a whole field is theirs.
-        if (free && home > HOMEWARD && (home > RIDDEN || !clearOn(t, c, cars, free, 0.5))) free = 0;
+        // For as long as that side stays clear, or somebody drives through the lens: from beside the road nobody could say which of a whole field is theirs.
+        if (free && (home > RIDDEN || !clearOn(t, c, cars, free, 0.5))) free = 0;
         if (free) return rig.salute(t, c, home, dt);
       }
       saluting = false;

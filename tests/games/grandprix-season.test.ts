@@ -163,6 +163,26 @@ describe('a duel as the player is told about it', () => {
     // One from before this was counted has nothing to say of it.
     expect(seasonEnd(STRINGS.en, { ...newCareer(), began: undefined }, 'pro', () => {}, () => {}).querySelector('.gp-moved')).toBeNull();
   });
+  it('counts no duels for a season that was half over before they were counted', () => {
+    const c: Career = newCareer();
+    const duel = (): void => {
+      c.rival = rivalChoices(c)[0];
+      for (let k = 0; k < 2; k++) recordRound(c, finish(['you', c.rival!], c));
+    };
+    duel();
+    expect(c.settled).toEqual([1, 0]);
+    // As it was saved before: nothing of the first duel, which would be missing from the count for good.
+    delete c.settled;
+    delete c.began;
+    duel();
+    expect(c.settled).toBeUndefined();
+    // One that had not begun yet counts like any other.
+    const early = newCareer();
+    delete early.began;
+    early.rival = rivalChoices(early)[0];
+    for (let k = 0; k < 2; k++) recordRound(early, finish(['you', early.rival!], early));
+    expect(early.settled).toEqual([1, 0]);
+  });
   it('puts the winner between the other two', () => {
     const first = [{ id: 'serra', team: 'albion' as const }, { id: 'you', team: 'faenza' as const }, { id: 'keller', team: 'verdant' as const }];
     const card = podiumCard(STRINGS.en, 'monza', first, 'keys');

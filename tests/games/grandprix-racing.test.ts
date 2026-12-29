@@ -337,6 +337,24 @@ describe('the wrong way and the flag', () => {
   });
 });
 
+describe('a player who has stopped beside a rival', () => {
+  it('does not keep them there', () => {
+    for (const side of [1, -1]) {
+      const s = createSession(track('spa'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-2), difficulty: 'pro', seed: 5 });
+      s.phase = 'live';
+      const t = s.track;
+      const me = s.cars[s.player];
+      const o = s.cars[1 - s.player];
+      const edge = side * (t.half - 1.1);
+      putOnTrack(t, me, 222, edge - side * 2.05);
+      putOnTrack(t, o, 222.5, edge);
+      for (const c of s.cars) Object.assign(c, { dist: c.place.s, lap: 0, vx: 0 });
+      for (let k = 0; k < 6 / DT; k++) tickSession(s, { ...NONE, brake: 1 }, DT);
+      expect(gapTo(me.place.s, o.place.s, t.length), `on side ${side}`).toBeGreaterThan(30);
+    }
+  });
+});
+
 describe('what a race leaves behind for the collector', () => {
   it('is little, with the whole field on the road and all the help there is', () => {
     const s = createSession(track('montmelo'), { mode: 'race', laps: 30, entries: entriesOf(newCareer()), difficulty: 'pro', seed: 4, toll: 'damage', autoBrake: true, steady: true });

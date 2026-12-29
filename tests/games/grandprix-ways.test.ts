@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 import { gapsOf } from '../../src/games/grandprix/gaps';
-import { createSession, tickSession, wonBy, type Session } from '../../src/games/grandprix/race';
+import { RIVAL_PACE, createSession, tickSession, wonBy, type Session } from '../../src/games/grandprix/race';
 import { DEFAULTS, loadRungs, loadSettings, saveRungs, saveSettings } from '../../src/games/grandprix/records';
 import { climb, freshRungs, signOf, type Sign } from '../../src/games/grandprix/rungs';
 import * as screens from '../../src/games/grandprix/screens';
@@ -248,7 +248,7 @@ describe('from one race to the next', () => {
     localStorage.clear();
     vi.resetModules();
   });
-  const played = async (prepare: (c: Career) => void, open: string, winner: boolean): Promise<{ root: HTMLElement; ids: string[]; grids: number[]; press: (q: string) => Promise<void> }> => {
+  const played = async (prepare: (c: Career) => void, open: string, winner: boolean, home = (s: Session, k: number): number => (k === s.player ? (winner ? 1 : 104.5) : 100 + k)): Promise<{ root: HTMLElement; ids: string[]; grids: number[]; press: (q: string) => Promise<void> }> => {
     vi.useFakeTimers();
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ({ getExtension: () => null })) as never);
@@ -270,7 +270,7 @@ describe('from one race to the next', () => {
       }
       if (s.time > 1) {
         s.phase = 'done';
-        s.cars.forEach((q, k) => Object.assign(q, { finished: q.entry.player ? (winner ? 1 : 104.5) : 100 + k, lap: s.laps }));
+        s.cars.forEach((q, k) => Object.assign(q, { finished: home(s, k), lap: s.laps }));
       }
       return { steer: 0, throttle: 1, brake: 0, boost: false };
     });
@@ -374,6 +374,22 @@ describe('from one race to the next', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(grids.at(-1)).toBe(place);
     end();
+  }, 60000);
+
+  it('leaves the rivals at the level they were at when the named one was beaten, however far off the winner was', async () => {
+    const level = async (foe: number): Promise<number> => {
+      localStorage.clear();
+      const { root, press } = await played(go, '.gp-row .way', false, (s, k) => (k === s.player ? 141 : k === s.foe ? foe : 100 + k * (k < 4 ? 1 : 10)));
+      await press('.gp-row .way');
+      await after(root);
+      const { rookie } = JSON.parse(localStorage.getItem('arcade-gp-form-2')!);
+      end();
+      vi.resetModules();
+      return rookie;
+    };
+    const [won, lost] = [await level(300), await level(101)];
+    expect(won).toBe(RIVAL_PACE.rookie);
+    expect(lost).toBeLessThan(won);
   }, 60000);
 
   it('is one press in a season with the duel on, from the place that was just earned', async () => {

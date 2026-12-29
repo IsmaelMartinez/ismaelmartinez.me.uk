@@ -1,7 +1,7 @@
 /** What makes a race worth running: rivals who err, push and find the player's level, and a boost and a shunt that count for something. */
 import { describe, expect, it } from 'vitest';
 import { BOOST, newBody, newFooting, stepBody } from '../../src/games/grandprix/car';
-import { newForm, nextPace, raised, sane } from '../../src/games/grandprix/form';
+import { holds, newForm, nextPace, raised, sane } from '../../src/games/grandprix/form';
 import { lanePath, pitSide } from '../../src/games/grandprix/pits';
 import { createSession, putOnTrack, revsOf, specFor, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
@@ -11,7 +11,7 @@ import { lineDriver } from './grandprix-policies';
 const DT = 1 / 120;
 const NONE = { steer: 0, throttle: 0, brake: 0, boost: false };
 const cache = new Map<string, Track>();
-const track = (id: 'kyalami' | 'monza' | 'interlagos' | 'estoril' | 'spa' | 'imola', wet = false): Track => {
+const track = (id: 'kyalami' | 'monza' | 'interlagos' | 'estoril' | 'spa' | 'imola' | 'montmelo', wet = false): Track => {
   const key = `${id}${wet}`;
   if (!cache.has(key)) cache.set(key, buildTrack(id, wet));
   return cache.get(key)!;
@@ -39,6 +39,20 @@ describe('the level of the field', () => {
     // A level found before all of them were raised goes up with them.
     expect(raised({ rookie: 0.6, pro: 0.8 })).toEqual({ rookie: 0.65, pro: expect.closeTo(0.85), ace: newForm().ace });
     expect(raised({})).toEqual(newForm());
+  });
+
+  it('does not come down for somebody who has beaten their rival, stood on the podium or been thrown off by the rain, and goes up for them all the same', () => {
+    const after = (gap: number, place: number, foe: number | null, soaked: boolean, d: 'pro' | 'rookie' = 'pro'): number => nextPace(d, 0.8, gap, 280, holds(d, place, foe, soaked));
+    expect(after(-20, 8, 9, false)).toBe(0.8);
+    expect(after(-9, 3, null, false)).toBe(0.8);
+    expect(after(-9, 2, 1, false)).toBe(0.8);
+    expect(after(-60, 16, 2, true)).toBe(0.8);
+    expect(after(-20, 8, 7, false)).toBeLessThan(0.78);
+    expect(after(-20, 8, null, false)).toBeLessThan(0.78);
+    expect(after(8, 1, 5, false)).toBeGreaterThan(0.83);
+    // On easy the points are part of it.
+    expect(after(-20, 6, 9, false, 'rookie')).toBe(0.8);
+    expect(after(-20, 8, 9, false, 'rookie')).toBeLessThan(0.78);
   });
 
   it('settles so that a tidy driver, who begins by winning as they please, is made to work for it', () => {
@@ -320,5 +334,50 @@ describe('the wrong way and the flag', () => {
     }
     expect(me.finished).toBeGreaterThan(0);
     expect(Math.abs(gapTo(me.place.s, 0, s.track.length))).toBeGreaterThan(10);
+  });
+});
+
+describe('a player who has stopped beside a rival', () => {
+  it('does not keep them there', () => {
+    for (const side of [1, -1]) {
+      const s = createSession(track('spa'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()).slice(-2), difficulty: 'pro', seed: 5 });
+      s.phase = 'live';
+      const t = s.track;
+      const me = s.cars[s.player];
+      const o = s.cars[1 - s.player];
+      const edge = side * (t.half - 1.1);
+      putOnTrack(t, me, 222, edge - side * 2.05);
+      putOnTrack(t, o, 222.5, edge);
+      for (const c of s.cars) Object.assign(c, { dist: c.place.s, lap: 0, vx: 0 });
+      for (let k = 0; k < 6 / DT; k++) tickSession(s, { ...NONE, brake: 1 }, DT);
+      expect(gapTo(me.place.s, o.place.s, t.length), `on side ${side}`).toBeGreaterThan(30);
+    }
+  });
+});
+
+describe('what a race leaves behind for the collector', () => {
+  it('is little, with the whole field on the road and all the help there is', () => {
+    const s = createSession(track('montmelo'), { mode: 'race', laps: 30, entries: entriesOf(newCareer()), difficulty: 'pro', seed: 4, toll: 'damage', autoBrake: true, steady: true });
+    const t = s.track;
+    const me = s.cars[s.player];
+    const [on, left, right] = [NONE, { ...NONE, steer: -0.05 }, { ...NONE, steer: 0.05 }].map(q => ({ ...q, throttle: 1 }));
+    const drive = (steps: number): void => {
+      for (let k = 0; k < steps; k++) {
+        const off = t.line[(me.place.i + 12) % t.n] - me.place.d;
+        tickSession(s, off > 0.7 ? right : off < -0.7 ? left : on, DT);
+      }
+    };
+    // Compiled by then, which takes longer than anything it does.
+    drive(120 * 100);
+    const weighed: number[] = [];
+    for (let k = 0; k < 120; k++) {
+      const before = process.memoryUsage().heapUsed;
+      drive(20);
+      const more = (process.memoryUsage().heapUsed - before) / 10 / 1024;
+      // Less than nothing where the collector came by in the middle of it.
+      if (more > 0) weighed.push(more);
+    }
+    // Kilobytes in a picture, which is two steps: it was sixty-six here, and is about forty-six, since every step made its lists, its functions and a new set of pedals. Outside these tests, where the modules are one, half of forty-seven is left.
+    expect(weighed.sort((a, b) => a - b)[weighed.length >> 1]).toBeLessThan(57);
   });
 });

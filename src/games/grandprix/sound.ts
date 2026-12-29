@@ -8,10 +8,12 @@ import { clamp, seededRng } from '../engine/math';
 import { IDLE, REDLINE } from './car';
 import { createBarks, createEngines, turn, type Cylinders, type Engines, type Recording } from './engines';
 import { BESIDE, createBeside } from './beside';
+import { smooth } from './change';
+import { airOver, bedsOf, closeBy, createPassing, LEAD, makesWay, revving, silent } from './feel';
 import { bakeAll, createPitSound, limited, roomAt, type PitSound } from './pitsound';
 import { gapTo } from './track';
 import { pitSide } from './pits';
-import type { Session } from './race';
+import type { Racer, Session } from './race';
 import { TEAMS } from './teams';
 
 /** Revs the loops are built at; playback rate does the rest. */
@@ -21,6 +23,11 @@ const ENGINE = 0.29;
 /** The recorded engines, set to be as loud as the synthesised ones over the same drive. */
 const RECORDED = 1.45;
 const BED = 0.4;
+/** Rivals that are heard one by one, and how far off, m. */
+const VOICES = 4;
+const REACH = 130;
+/** Seconds of a start for which the field is louder and the player's own engine lower, if they have not changed up before. */
+const OPENING = 7;
 
 /**
  * The moment a stop is for: how much louder the player's own engine is than on the road (`gain`), how much deeper (`body`, dB), how far
@@ -140,6 +147,20 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   const loops = new Map<number, AudioBuffer>();
   let mine: Voice | null = null;
   const others = new Map<number, Voice>();
+  /** The nearest of them, and how far off, nearest first: filled anew every frame and never made anew. */
+  const near = new Int32Array(VOICES);
+  const far = new Float64Array(VOICES);
+  const level = silent();
+  /** On the grid and off it, everybody else at once, from the left and from the right. */
+  let field: [Voice, Voice] | null = null;
+  /** The player's own engine as it gives way: to a knock, and to somebody beside it. */
+  let stunned = 0;
+  let stun = 1;
+  let beset = 1;
+  let moving = 1;
+  /** Seconds the boost has been on, and how long the car is still taken to be lying along a wall. */
+  let shoved = 0;
+  let scraping = 0;
   let noise: AudioBuffer | null = null;
   let box: PitSound | null = null;
   /** What the pit lane's limiter does to the player's engine: a gate, and how deep it cuts. */
@@ -147,6 +168,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   const beds: Record<string, { gain: GainNode; filter: BiquadFilterNode }> = {};
   /** The voice that goes through it. */
   let through: Voice | null = null;
+  /** The same for the knocks of a kerb, which are as many a second as the car goes over. */
+  let ribs: { beat: OscillatorNode; depth: GainNode; tone: GainNode } | null = null;
   let hushed = false;
   let lift = 0;
   let gear = 1;
@@ -180,27 +203,34 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     const d = noise.getChannelData(0);
     const rng = seededRng(77);
     for (let i = 0; i < d.length; i++) d[i] = rng() * 2 - 1;
-    const bed = (name: string, type: BiquadFilterType, hz: number, q: number): void => {
+    // Two tapes for all of them, each heard through whichever filters are open.
+    const tapes = [0, 1].map(() => {
       const source = ctx.createBufferSource();
       source.buffer = noise;
       source.loop = true;
+      return source;
+    });
+    const bed = (tape: 0 | 1, name: string, type: BiquadFilterType, hz: number, q: number): void => {
       const filter = ctx.createBiquadFilter();
       filter.type = type;
       filter.frequency.value = hz;
       filter.Q.value = q;
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      source.connect(filter).connect(gain).connect(master!);
-      source.start(0, rng() * 2);
+      tapes[tape].connect(filter).connect(gain).connect(master!);
       beds[name] = { gain, filter };
     };
-    bed('wind', 'bandpass', 700, 0.5);
-    bed('squeal', 'bandpass', 1150, 9);
-    bed('rumble', 'lowpass', 120, 1);
-    bed('gravel', 'bandpass', 2300, 0.7);
-    bed('brakes', 'bandpass', 480, 1.4);
-    bed('rain', 'highpass', 3200, 0.5);
-    bed('crowd', 'bandpass', 900, 0.8);
+    bed(0, 'wind', 'bandpass', 700, 0.7);
+    bed(1, 'road', 'bandpass', 700, 0.9);
+    bed(0, 'kerb', 'bandpass', 900, 0.8);
+    bed(1, 'squeal', 'bandpass', 1150, 9);
+    bed(1, 'boost', 'bandpass', 900, 1.6);
+    bed(0, 'rumble', 'lowpass', 120, 1);
+    bed(1, 'gravel', 'bandpass', 2300, 0.7);
+    bed(0, 'brakes', 'bandpass', 480, 1.4);
+    bed(0, 'rain', 'highpass', 3200, 0.5);
+    bed(1, 'crowd', 'bandpass', 900, 0.8);
+    for (const tape of tapes) tape.start(0, rng() * 2);
     return bus;
   };
 
@@ -274,6 +304,31 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       through = mine;
     }
   };
+  /** Made when a kerb is first touched, and beating by the sound's own clock as well: noise let through a rib at a time, and the hum the ribs make. */
+  const clatter = (much: number, hz: number): void => {
+    const { gain, filter } = beds.kerb;
+    if (!ribs) {
+      if (!much) return;
+      const { ctx } = bus!;
+      const beat = ctx.createOscillator();
+      beat.type = 'square';
+      const soft = ctx.createBiquadFilter();
+      soft.type = 'lowpass';
+      soft.frequency.value = 700;
+      const depth = ctx.createGain();
+      depth.gain.value = 0;
+      const tone = ctx.createGain();
+      tone.gain.value = 0;
+      beat.connect(soft).connect(depth).connect(gain.gain);
+      beat.connect(tone).connect(filter);
+      beat.start();
+      ribs = { beat, depth, tone };
+    }
+    if (much) to(ribs.beat.frequency, hz, 0.02);
+    to(gain.gain, much * 0.55, 0.012);
+    to(ribs.depth.gain, much * 0.45, 0.012);
+    to(ribs.tone.gain, much ? 0.5 : 0, 0.012);
+  };
   /** Faded, not cut, which would click. */
   const drop = (v: Voice): void => {
     const now = bus!.ctx.currentTime;
@@ -302,6 +357,28 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     s.connect(f).connect(g).connect(master!);
     s.start(at, Math.random() * 2, last + 0.05);
   };
+  /** Air parted by another car: up to its loudest as they are level, and away, from the side it is on. */
+  const whoosh = (side: 1 | -1, much: number): void => {
+    if (!ready() || hushed) return;
+    const { ctx } = bus!;
+    const at = ctx.currentTime;
+    const s = ctx.createBufferSource();
+    s.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 0.9;
+    f.frequency.setValueAtTime(1900, at);
+    f.frequency.exponentialRampToValueAtTime(480, at + 0.42);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0008, at);
+    g.gain.exponentialRampToValueAtTime(bus!.level * 2.3 * much, at + LEAD);
+    g.gain.exponentialRampToValueAtTime(0.0008, at + 0.46);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = 0.85 * side;
+    s.connect(f).connect(g).connect(pan).connect(master!);
+    s.start(at, Math.random() * 2, 0.5);
+  };
+  const passing = createPassing(whoosh);
   const tone = (hz: number, last: number, level: number, type: OscillatorType = 'square', delay = 0, slide = 1): void => {
     if (!ready() || hushed) return;
     const { ctx } = bus!;
@@ -318,6 +395,59 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     o.connect(g).connect(master!);
     o.start(at);
     o.stop(at + last + 0.02);
+  };
+
+  /** The nearest rivals. One already heard stays a little longer than it would come in, or two at the edge take turns. */
+  const find = (s: Session, me: Racer): void => {
+    near.fill(-1);
+    far.fill(Infinity);
+    for (let k = 0; k < s.cars.length; k++) {
+      if (k === s.player) continue;
+      const d = Math.hypot(s.cars[k].x - me.x, s.cars[k].z - me.z);
+      if (d >= REACH) continue;
+      const by = d * (others.has(k) ? 0.8 : 1);
+      let n = VOICES;
+      while (n > 0 && by < far[n - 1]) n--;
+      if (n === VOICES) continue;
+      for (let q = VOICES - 1; q > n; q--) {
+        near[q] = near[q - 1];
+        far[q] = far[q - 1];
+      }
+      near[n] = k;
+      far[n] = by;
+    }
+    for (let n = 0; n < VOICES && near[n] >= 0; n++) if (others.has(near[n])) far[n] /= 0.8;
+  };
+  /** The rest of the grid behind the nearest four: two engines a little apart in pitch, for as long as the start lasts. */
+  const crowdOf = (s: Session, pack: number, L: number): void => {
+    if (!pack || s.cars.length < VOICES + 2) {
+      if (field) field.forEach(drop);
+      field = null;
+      return;
+    }
+    if (!field) {
+      if (!engines!.get(10)) return;
+      field = [voice(10, 5000, false), voice(8, 5000, false)];
+      field.forEach((v, n) => (v.pan.pan.value = n ? 0.7 : -0.7));
+    }
+    let rpm = 0;
+    let gas = 0;
+    for (const c of s.cars) {
+      rpm += c.rpm / s.cars.length;
+      gas += c.throttle / s.cars.length;
+    }
+    for (let n = 0; n < 2; n++) {
+      if (s.phase === 'grid') field[n].set(revving(n + 20, s.lights, clock), 0.45, 0.08);
+      else field[n].set(rpm * (n ? 1.045 : 0.965), gas, s.time < 1 ? 0.14 : 0.05);
+      to(field[n].filter.frequency, 2600, 0.05);
+      to(field[n].gain.gain, L * RECORDED * 0.75 * pack, 0.08);
+    }
+  };
+  /** Whether the player is still up against the wall they hit. */
+  const lies = (s: Session, me: Racer): boolean => {
+    const { wallL, wallR, beltL, beltR } = s.track;
+    const i = me.place.i;
+    return me.vx > 4 && (me.place.d < 0 ? wallL[i] - beltL[i] : wallR[i] - beltR[i]) - Math.abs(me.place.d) < 1.35;
   };
 
   return {
@@ -345,10 +475,26 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       const othersLeft = besideGo(me.pit);
       // It makes a little room for them on the radio, for the count, and for the car coming down.
       const room = box!.radio() ? 0.55 : me.pit && idle ? roomAt(me.pit, me.health, pitSide(s.track)) : 1;
-      mine.set(Math.min(REDLINE, me.rpm * (me.boosting ? 1.02 : 1) * go.flare), load, 0.012);
+      // Off the grid it is one of sixteen until it has changed up for the first time.
+      const opening = s.phase === 'grid' || (s.phase === 'live' && s.time < OPENING && me.gear < 2 && s.mode === 'race' && !me.pit);
+      /** And how much of the start is still about it: the ones beside it are at its elbows, and then the field strings out. */
+      const pack = me.pit || s.mode !== 'race' ? 0 : s.phase === 'grid' ? 1 : s.phase === 'live' ? 1 - smooth(3, OPENING, s.time) : 0;
+      stunned = Math.max(0, stunned - dt);
+      if (me.boosting) shoved += dt;
+      else {
+        // The breath it lets go of at the end.
+        if (shoved > 0.25) burst('bandpass', 2300, 0.38, L * 0.42, 0.3);
+        shoved = 0;
+      }
+      find(s, me);
+      // At the box it is the crew that is to be heard, and whoever stands at the next one is no louder than before.
+      moving += (Number(!idle) - moving) * Math.min(1, dt * 4);
+      beset += ((near[0] < 0 || me.pit ? 1 : makesWay(far[0])) - beset) * Math.min(1, dt * 9);
+      const own = airOver(me.vx) * beset * (1 - 0.18 * me.tow) * (opening ? 0.77 : 1) * (stunned ? stun : 1) * (1 + 0.42 * Math.min(1, shoved / 0.1));
+      mine.set(Math.min(REDLINE, me.rpm * (me.boosting ? 1.025 : 1) * go.flare), load, 0.012);
       to(mine.filter.frequency, mine.recorded ? (inside ? 9000 : 18000) : 1300 + 2600 * revs + load * (inside ? 7200 : 4800), 0.03);
       to(mine.body.gain, (mine.recorded && inside ? 3 : 0) + go.body, 0.03);
-      to(mine.gain.gain, L * RECORDED * limiter * go.gain * room * (idle ? 1 + 0.5 * me.throttle : 1), 0.012);
+      to(mine.gain.gain, L * RECORDED * limiter * go.gain * room * own * (idle ? 1 + 0.5 * me.throttle : 1), stunned > 0.05 ? 0.004 : 0.012);
       const pipes: Recording | null = engines!.get('barks');
       // Unburnt fuel in the pipes: the crackle when the driver lifts.
       if (load < 0.1 && lift > 0.6 && revs > 0.45 && me.shift <= 0) for (let k = 0; k < 3; k++) {
@@ -366,50 +512,67 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       lift += (load - lift) * Math.min(1, dt * 16);
 
       beside.step(s.track, me, s.cars, dt);
-      const near = s.cars
-        .map((c, k) => ({ c, k, d: Math.hypot(c.x - me.x, c.z - me.z) }))
-        .filter(o => o.k !== s.player && o.d < 130)
-        // One already heard stays a little longer than it would come in, or two at the edge take turns.
-        .sort((a, b) => a.d * (others.has(a.k) ? 0.8 : 1) - b.d * (others.has(b.k) ? 0.8 : 1))
-        .slice(0, 4);
       // A voice keeps to its car while that is near, so that two cars swapping places swap nothing else.
       for (const [k, v] of others) {
-        const o = near.find(q => q.k === k);
-        if (o && fits(v, TEAMS[o.c.entry.team].engine)) continue;
+        if (near.includes(k) && fits(v, TEAMS[s.cars[k].entry.team].engine)) continue;
         drop(v);
         others.delete(k);
       }
-      for (const o of near) {
-        let v = others.get(o.k);
-        if (!v) others.set(o.k, v = voice(TEAMS[o.c.entry.team].engine, o.c.rpm, false));
-        const ahead = gapTo(me.place.s, o.c.place.s, s.track.length);
-        const side = Math.sin(Math.atan2(o.c.z - me.z, o.c.x - me.x) - me.a);
-        // Doppler: a car being caught ahead sounds sharp, one dropping back flat.
-        const closing = (me.vx - o.c.vx) * Math.sign(ahead);
-        v.set(o.c.rpm * (1 + clamp(closing / 330, -0.16, 0.16)), o.c.throttle, 0.03);
-        to(v.filter.frequency, 900 + 5200 * clamp(1 - o.d / 110, 0, 1), 0.05);
+      for (let n = 0; n < VOICES && near[n] >= 0; n++) {
+        const k = near[n];
+        const d = far[n];
+        const c = s.cars[k];
+        let v = others.get(k);
+        if (!v) others.set(k, v = voice(TEAMS[c.entry.team].engine, c.rpm, false));
+        const away = Math.atan2(c.z - me.z, c.x - me.x) - me.a;
+        const side = Math.sin(away);
+        // Doppler, by as much of it as is towards the ear and half as much again as there is: a car being caught ahead sounds sharp, one dropping back flat.
+        const closing = (me.vx - c.vx) * Math.cos(away);
+        const held = s.phase === 'grid';
+        // Held at the lights they are not silent: each has its own foot, and none of it is on any gauge.
+        if (held) v.set(revving(k, s.lights, clock), 0.45, 0.06);
+        else v.set(c.rpm * (1 + clamp(closing / 220, -0.16, 0.16)), c.throttle, s.time < 1 && pack ? 0.12 : 0.03);
+        // The one whose tail the player is tucked in under is heard with nothing in between.
+        const clear = clamp(1 - d / 110, 0, 1);
+        const led = d < 45 && Math.cos(away) > 0.9 ? me.tow * clear : 0;
+        to(v.filter.frequency, 900 + 5200 * clear + 8000 * Math.max(clamp(1 - d / 14, 0, 1), led), 0.05);
         // Whoever the player is held for goes by right beside them.
         // And whoever is at the player's elbow as they come back on to the road is heard there before they can be seen.
-        const near = me.pit?.phase === 'stop' && me.pit.held ? 1.6 : 1 + (o.c === beside.car ? 0.9 * beside.much : 0);
-        to(v.gain.gain, (othersLeft * near * L * RECORDED * 0.62) / (1 + (o.d / 9) ** 1.25), 0.05);
-        to(v.pan.pan, clamp(side * Math.min(1, o.d / 5), -0.9, 0.9), 0.05);
+        const lifted = me.pit?.phase === 'stop' && me.pit.held ? 1.6 : (1 + (c === beside.car ? 0.9 * beside.much : 0)) * (1 + (Math.max(closeBy(d), 1 + 2.4 * pack) * (1 + 0.7 * led) - 1) * moving);
+        to(v.gain.gain, (othersLeft * lifted * (stunned ? stun : 1) * L * RECORDED * 0.62) / (1 + (d / 9) ** 1.25), 0.05);
+        to(v.pan.pan, clamp(side * Math.min(1, d / 3), -0.9, 0.9), 0.05);
       }
+      crowdOf(s, pack, L);
+      if (s.phase === 'live') passing.step(s.track, s.cars, s.player, dt);
 
       const pace = clamp(me.vx / 90, 0, 1.1);
       const wet = s.track.def.wet;
-      const off = me.under.filter(q => q === 'grass' || q === 'gravel').length > 1;
-      // In somebody's slipstream the air goes quiet.
-      to(beds.wind.gain.gain, L * BED * 0.3 * pace ** 2.2 * (1 - 0.6 * me.tow), 0.15);
-      to(beds.wind.filter.frequency, 380 + 900 * pace, 0.1);
-      to(beds.squeal.gain.gain, L * BED * go.tear * (wet ? 1.1 : 0.9) + (wet || off ? 0 : L * BED * 0.95 * clamp((Math.max(me.slide, me.scrub * 0.85, me.spin * 0.7, me.lock * 0.9) - 0.25) * 1.3, 0, 1) * clamp(me.vx / 14, 0, 1)), 0.03);
-      to(beds.squeal.filter.frequency, wet && go.tear ? 3200 : 1050 + 260 * me.slide + 60 * Math.sin(clock * 37) - 220 * go.tear, 0.03);
+      let loose = 0;
+      for (const q of me.under) if (q === 'grass' || q === 'gravel') loose++;
+      const off = loose > 1;
+      bedsOf(me, Boolean(wet), inside, off, level);
+      const B = L * BED;
+      // In a wake it comes in gusts, which is how one knows it for one: a chop where there was a rush.
+      to(beds.wind.gain.gain, B * level.wind * (1 + 0.9 * me.tow * Math.sin(clock * 58)), me.tow > 0.1 ? 0.02 : 0.12);
+      to(beds.wind.filter.frequency, level.windHz, 0.1);
+      to(beds.road.gain.gain, B * level.road, 0.08);
+      to(beds.road.filter.frequency, level.roadHz, 0.1);
+      clatter(B * level.kerb, level.kerbHz);
+      const tearing = go.tear > level.slide;
+      to(beds.squeal.gain.gain, B * (go.tear * (wet ? 1.1 : 0.9) + (tearing ? 0 : level.slide)), 0.03);
+      to(beds.squeal.filter.frequency, tearing ? (wet ? 3200 : 1050 + 260 * me.slide - 220 * go.tear) : level.slideHz + (wet ? 0 : 60 * Math.sin(clock * 37)), 0.03);
+      to(beds.squeal.filter.Q, tearing ? 9 : level.slideQ, 0.03);
+      // A push from behind: air that is torn open, climbing for as long as it takes to be believed.
+      to(beds.boost.gain.gain, shoved ? B * (0.85 + 0.75 * Math.exp(-shoved * 3)) : 0, shoved ? 0.03 : 0.06);
+      to(beds.boost.filter.frequency, 900 + 1700 * clamp(shoved / 0.7, 0, 1), 0.05);
       // Pads on hot discs: a growl that falls with the speed.
-      to(beds.brakes.gain.gain, L * BED * 0.75 * me.brake * clamp((me.vx - 4) / 30, 0, 1), 0.05);
+      to(beds.brakes.gain.gain, B * 0.75 * me.brake * clamp((me.vx - 4) / 30, 0, 1), 0.05);
       to(beds.brakes.filter.frequency, 240 + 9 * me.vx, 0.05);
-      const buzz = me.surface === 'kerb' ? 0.55 + 0.45 * Math.sign(Math.sin((me.place.s / 0.9) * Math.PI)) : 0;
-      to(beds.rumble.gain.gain, L * BED * (buzz * 2.6 + (off ? 1.4 : 0.22 * pace)) * clamp(me.vx / 20, 0, 1), 0.012);
-      to(beds.gravel.gain.gain, off ? L * BED * 0.7 * clamp(me.vx / 30, 0, 1) : wet ? L * BED * 0.34 * pace : 0, 0.05);
-      to(beds.rain.gain.gain, wet ? L * BED * 0.1 : 0, 0.3);
+      to(beds.rumble.gain.gain, B * ((level.kerb ? 1.8 : 0) + (off ? 1.4 : 0.22 * pace)) * clamp(me.vx / 20, 0, 1), 0.012);
+      // Along a wall it grinds for as long as it lies there.
+      scraping = scraping > 0 && lies(s, me) ? 0.12 : Math.max(0, scraping - dt);
+      to(beds.gravel.gain.gain, (off ? B * 0.7 * clamp(me.vx / 30, 0, 1) : wet ? B * 0.34 * pace : 0) + (scraping ? B * 1.5 * clamp(me.vx / 40, 0, 1) : 0), 0.05);
+      to(beds.rain.gain.gain, wet ? B * 0.1 : 0, 0.3);
       const stands = clamp(1 - Math.abs(gapTo(me.place.s, 0, s.track.length)) / 260, 0, 1);
       to(beds.crowd.gain.gain, L * BED * (0.05 + 0.2 * stands) * (s.phase === 'grid' ? 1.3 : 1) * othersLeft, othersLeft < 1 ? 0.05 : 0.4);
       if (!hushed) box!.update(s, dt, inside, L);
@@ -423,6 +586,12 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     },
     hit(force, wall) {
       const L = bus?.level ?? 0.2;
+      // First the crack of it, with everything else out of the way, and then the weight.
+      stunned = 0.07 + 0.05 * force;
+      stun = 1 - 0.55 * clamp(0.35 + 1.4 * force, 0, 1);
+      if (wall) scraping = 0.3;
+      burst('bandpass', 1500 + 900 * force, 0.05 + 0.03 * force, L * (2.8 + 3.6 * force), 0.55);
+      if (force > 0.35) burst('highpass', 2400, 0.07, L * force * 2, 0.5);
       burst('lowpass', wall ? 420 : 700, 0.22 + force * 0.3, L * (0.7 + 2 * force), 0.3);
       if (force > 0.25) burst('bandpass', 2600, 0.16, L * force * 1.4, 0.6);
       tone(90, 0.18, L * force, 'sine', 0, 0.5);
@@ -448,8 +617,12 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       if (mine) drop(mine);
       box?.cut();
       others.forEach(drop);
-      mine = null;
+      field?.forEach(drop);
+      mine = field = null;
       others.clear();
+      passing.forget();
+      stunned = shoved = scraping = 0;
+      if (ribs) for (const g of [ribs.depth, ribs.tone]) to(g.gain, 0, 0.05);
       if (bus) for (const b of Object.values(beds)) to(b.gain.gain, 0, 0.1);
     }
   };

@@ -72,7 +72,7 @@ export const CIRCUITS: Record<CircuitId, CircuitDef> = {
   },
   mexico: {
     name: 'Mexico City', country: 'MEX', pit: [-330, -215, 300], exit: [70, 2], lane: { wall: 'white', board: GREEN, slab: [1.35, 1.3, 1.22] }, laps: 3, rain: 0.15, sky: 'soft', sun: 2.2, verge: 8, runoff: 18, gravel: true, hills: 10,
-    camber: 2.4, grass: [1.08, 1.0, 0.68], woods: { gum: 3, cypress: 2, maple: 2, willow: 1 }, planted: { maple: 3, willow: 3, bloom: 2, gum: 2, cypress: 2, palm: 1 }, forest: 0.5, kerb: RED
+    camber: 2.4, grass: [1.2, 1.0, 0.62], woods: { gum: 4, cypress: 1, maple: 1, willow: 1 }, planted: { gum: 5, maple: 2, willow: 2, bloom: 2, palm: 1, cypress: 1 }, forest: 0.5, kerb: RED
   },
   interlagos: {
     name: 'Interlagos', country: 'BRA', pitsLeft: true, pit: [-335, -240, 230], lane: { wall: 'old', board: NAVY, slab: [0.95, 0.92, 0.9], floor: 'tar' }, laps: 3, rain: 0.45, sky: 'day', sun: 3.6, verge: 8, runoff: 18, gravel: true, hills: 24,
@@ -105,7 +105,7 @@ export const CIRCUITS: Record<CircuitId, CircuitDef> = {
   },
   hockenheim: {
     name: 'Hockenheim', country: 'GER', pit: [-226, -136, 240], exit: [20, 0.8], lane: { wall: 'bare', board: NAVY, slab: [1.05, 1.06, 1.07] }, laps: 3, rain: 0.35, sky: 'day', sun: 3.0, verge: 7, runoff: 18, gravel: true, hills: 6,
-    grass: [0.88, 1.03, 0.7], woods: { pine: 7, beech: 2, oak: 1, birch: 1 }, planted: { maple: 3, oak: 2, birch: 2, pine: 2, poplar: 1 }, forest: 1, kerb: RED
+    grass: [0.88, 1.03, 0.7], woods: { pine: 9, birch: 2, beech: 1 }, planted: { pine: 3, maple: 2, birch: 2, oak: 1, poplar: 1 }, forest: 1, kerb: RED
   },
   hungaroring: {
     name: 'Hungaroring', country: 'HUN', pit: [-226, -140, 290], exit: [60, 1.7], lane: { wall: 'bare', board: NAVY, slab: [1, 1, 1] }, laps: 3, rain: 0.2, sky: 'gold', sun: 3.4, verge: 9, runoff: 20, gravel: true, hills: 34,

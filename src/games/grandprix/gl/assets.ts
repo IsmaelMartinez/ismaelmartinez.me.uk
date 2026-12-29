@@ -58,22 +58,23 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
     return t;
   };
   // The ground's own two hold a separate thing in each channel, which packing blurs together, and a sky is all slopes: those stay whole.
-  const [ground, groundN, trees, facades, crowd, gltf, figure] = await Promise.all([
+  const [ground, groundN, trees, facades, crowd, body, figure] = await Promise.all([
     step(tex(groundUrl, true, false)),
     step(tex(groundNUrl, true, false)),
     step(loadTrees()),
     step(tex(facadesUrl, false, true).then(t => squash(t))),
     step(tex(crowdUrl, true, true, true).then(t => squash(t, 'cover'))),
-    step(new GLTFLoader().loadAsync(carUrl)),
+    // Of what the loader gives back only the shapes are kept: the rest holds on to the whole file.
+    step(new GLTFLoader().loadAsync(carUrl).then(g => g.scene)),
     step(loadFigure())
   ]);
   facades.wrapT = THREE.RepeatWrapping;
   const car = new Map<string, CarPart[]>();
-  gltf.scene.traverse(o => {
+  body.traverse(o => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     // A group of several materials arrives as a named node with a mesh for each.
-    const owner = car.has(mesh.name) || !mesh.parent || mesh.parent === gltf.scene ? mesh.name : mesh.parent.name;
+    const owner = car.has(mesh.name) || !mesh.parent || mesh.parent === body ? mesh.name : mesh.parent.name;
     const list = car.get(owner) ?? [];
     list.push({ geometry: mesh.geometry, material: (mesh.material as THREE.Material).name });
     car.set(owner, list);

@@ -14,10 +14,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retire, type Fleet } from './cars';
 import { under } from './cover';
-import { createTroupe, type Figure, type Pose } from './figure';
+import { createTroupe, handOf, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
-import { along, braces, COVER, createRoom, CREW, faceOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, COVER, createRoom, CREW, faceOf, gunOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { mendsAt } from '../story';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, fromLine, laneOffset, pitSide, pitWall } from '../pits';
@@ -110,6 +110,25 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     tube(0.036, 0.032, 0.17, [0.75, 0.045, 0.02], 10).translate(0, 0.026, 0.2),
     tube(0.038, 0.038, 0.025, DARK, 10).translate(0, 0.026, 0.297)
   ]);
+  // What the visor is wiped with: a chamois under the palm, longer than the hand and rucked, seen from both its sides. It is laid out where the hand was modelled.
+  const clothShape = ((): THREE.BufferGeometry => {
+    const { wrist, along, palm, thumb } = handOf(figure);
+    const flat = new THREE.PlaneGeometry(0.19, 0.17, 10, 9);
+    const at = flat.getAttribute('position');
+    const [v, ix] = [new THREE.Vector3(), [...flat.index!.array]];
+    for (let k = 0; k < at.count; k++) {
+      const [x, z] = [at.getX(k), at.getY(k)];
+      const out = 0.034 + 1.6 * z * z + 0.008 * Math.sin(x * 70 + z * 35) + 5 * Math.max(0, x - 0.03) ** 2;
+      v.copy(wrist).addScaledVector(along, 0.105 + x + 0.012 * Math.sin(z * 45)).addScaledVector(palm, out).addScaledVector(thumb, z);
+      // The right one is the left one in a glass.
+      at.setXYZ(k, -v.x, v.y, v.z);
+    }
+    flat.computeVertexNormals();
+    const under_ = flat.clone();
+    for (let k = 0; k < ix.length; k += 3) [ix[k], ix[k + 1]] = [ix[k + 1], ix[k]];
+    under_.setIndex(ix).computeVertexNormals();
+    return join([flat, under_].map(g => tone(g, (x, y, z) => ((q: number): P3 => [0.78 * q, 0.68 * q, 0.42 * q])(0.8 + 0.2 * Math.sin((x + y) * 90 + z * 60)))));
+  })();
   const bottle = join([
     tone(new THREE.CylinderGeometry(0.085, 0.085, 0.46, 14).translate(0, 0.23, 0), () => [0.62, 0.03, 0.025]),
     tone(new THREE.SphereGeometry(0.085, 14, 6, 0, 7, 0, Math.PI / 2).translate(0, 0.46, 0), () => [0.62, 0.03, 0.025]),
@@ -185,6 +204,9 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
       return { base, lever };
     });
     const flask = solid(bottle, kit);
+    const cloth = solid(clothShape, kit);
+    cloth.castShadow = false;
+    cloth.matrixAutoUpdate = false;
     /** The four who do up a wing have one each, at the belt until it is wanted. */
     const ratchets = Array.from({ length: 4 }, () => solid(ratchetShape, kit));
     // Too small a thing for its shadow to be missed, which would cost as much again.
@@ -223,7 +245,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     const teller: Pose = { x: 0, y: 0, z: 0, a: 0, hip: 0.94, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0 };
     /** Where the hands of each and what he looks at are with the car where it stopped, and what the figures are told: one of each a man, written afresh every time. */
     const hands: [P3, P3, P3][] = men.map(() => [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
-    const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, rests: 0, mood: undefined }));
+    const held: ReturnType<typeof gunOf>[] = [];
+    const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, rests: 0, mood: undefined, gun: undefined }));
     const o: Stop = { e: -9, T: 9, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now: Math.random() * 60 };
     let doing: 'home' | 'called' | 'stop' | 'gone' = 'home';
     /** How far the car's wheels had turned when it stopped, which is how the crew's have to go on. */
@@ -458,6 +481,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         });
         there &&= home;
         walk(men, s.asks, dt);
+        // Whoever wipes the visor has the cloth in his hand all through it, unless there is something else for him to do.
+        const wipes = !home && o.plan.front === 'fine' && !o.plan.engine;
         men.forEach((m, i) => {
           const pose = poses[i];
           pose.x = m.x;
@@ -473,7 +498,9 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           pose.dt = dt;
           pose.up = m.up;
           pose.grip = home ? undefined : s.asks[i].grip;
+          if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.35];
           pose.rests = m.rests;
+          pose.gun = held[i] = gunOf(s, men, i, share[i][0], share[i][1]);
           pose.mood = doing === 'gone' ? faceOf(o, i) : undefined;
           people.pose(i, pose);
         });
@@ -504,9 +531,10 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             mesh.rotation.z = (HUBS[w][2] * side > 0 ? -1 : 1) * spun;
           }
           const g = guns[w];
-          face(g, k.gun, false);
-          g.rotation.order = 'YXZ';
-          g.rotation.x = -k.gun.tip;
+          // Just where the hands on it have been put.
+          const { at, turn, tip } = held[w * 3]!;
+          g.position.fromArray(at);
+          g.rotation.set(-tip, Math.atan2(-Math.cos(turn), -Math.sin(turn)), 0, 'YXZ');
           // The air line: from the boom to the butt of the gun.
           g.updateMatrix();
           const { b } = scratch;
@@ -540,6 +568,11 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           base.rotation.y = -(v.turn + set(base, v.at, v.who));
           lever.rotation.z = v.tip;
         });
+        cloth.visible = wipes;
+        if (wipes) {
+          people.fist(VISOR, cloth.matrix);
+          cloth.matrixWorldNeedsUpdate = true;
+        }
         flask.position.set(s.flask.at[0] + dx, 0, s.flask.at[2] + dz);
         flask.rotation.y = -s.flask.turn;
 

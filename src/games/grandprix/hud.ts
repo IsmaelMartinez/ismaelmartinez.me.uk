@@ -99,6 +99,28 @@ const DAWDLED = 0.3;
 export const markChips = (T: Record<string, string>, { marks, cost }: Pick<Visit, 'marks' | 'cost'>): HTMLElement[] =>
   ([marks.line !== 'bad' && (cost.way ?? 0) >= DAWDLED ? [T.wayIn, 'fair', cost.way] : [T.mLine, marks.line, cost.line], [T.mBox, marks.box, cost.box], [T.mAway, marks.away, 0], [T.mExit, marks.exit, 0]] as [string, Mark, number][]).filter(([, m]) => m).map(([name, m, by]) => h('span', { class: m }, m !== 'good' && by >= 0.05 ? null : h('i', { 'aria-hidden': 'true' }, { good: '\u2713', fair: '\u2013', bad: '\u2715', '': '' }[m]), name, m !== 'good' && by >= 0.05 ? ` +${by.toFixed(1)}` : '', h('small', { class: 'gp-said' }, `: ${{ good: T.mGood, fair: T.mFair, bad: T.mBad, '': '' }[m]}`)));
 
+/** Seconds of a race in which everybody is close and nobody has to be told, metres from middle to middle at which the glow begins and at which it is whole, with the other's nose level with the rear wheels, and how strong it is then. */
+const CROWDED = 5;
+const [GLOWS, LEVEL] = [8, 4];
+const HALF = 0.5;
+const near: [number, number, number] = [0, 0, 0];
+/** Somebody beside the player or all but, where they cannot be seen: on the left, right behind and on the right, 0 to `HALF`. The same three figures every time. */
+export function glowing(s: Session): typeof near {
+  near.fill(0);
+  const me = s.cars[s.player];
+  if (s.phase === 'grid' || s.time < CROWDED || me.finished) return near;
+  for (let k = 0; k < s.cars.length; k++) {
+    if (k === s.player) continue;
+    const { place } = s.cars[k];
+    const g = gapTo(place.s, me.place.s, s.track.length);
+    if (g < -2 || g > GLOWS) continue;
+    const side = place.d - me.place.d;
+    const at = side < -1.3 ? 0 : side > 1.3 ? 2 : 1;
+    near[at] = Math.max(near[at], HALF * Math.min(1, (GLOWS - g) / (GLOWS - LEVEL)));
+  }
+  return near;
+}
+
 /** A row of the table. */
 interface Row {
   p: HTMLElement;
@@ -467,16 +489,7 @@ export function createHud(T: Record<string, string>): Hud {
       // The map is a drawing the page itself paints: a few times a second is plenty.
       if (++beats % 4 === 0) dots.forEach((d, k) => d.setAttribute('transform', `translate(${s.cars[k].x.toFixed(1)} ${s.cars[k].z.toFixed(1)})`));
 
-      // Someone alongside or tucked in behind: where, and how near.
-      const near = [0, 0, 0];
-      s.cars.forEach((c, k) => {
-        if (k === s.player) return;
-        const g = -gapTo(me.place.s, c.place.s, s.track.length);
-        if (g < -2 || g > 26) return;
-        const side = c.place.d - me.place.d;
-        const slot = side < -1.3 ? 0 : side > 1.3 ? 2 : 1;
-        near[slot] = Math.max(near[slot], 1 - g / 26);
-      });
+      const near = glowing(s);
       arrows.forEach((a, k) => (a.style.opacity = near[k].toFixed(2)));
 
       // At practice the only clock is the one of the visit.

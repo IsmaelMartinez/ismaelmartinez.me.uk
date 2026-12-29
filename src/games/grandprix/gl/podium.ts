@@ -25,45 +25,197 @@ const CAR = { x: -1.25, z: 3.1 } as const;
 /** Seconds in at which the cup goes up. */
 const LIFT = 1.5;
 const FANS = 14;
+/** The winner with his feet apart, the second on one leg, the third leaning back. */
+const STANDS = [1, 0, 3] as const;
 const WAYS = ['claps', 'fist', 'low', 'arms', 'claps', 'folds', 'low'] as const;
-/** When the picture goes in to the men on the steps, their cups up, and when it comes out again. */
+/** When the picture goes in to the men on the steps, their cups up, and until when they are shown one by one on an upright screen. */
 const [CLOSE, WIDER] = [LIFT + 2.6, LIFT + 5.8];
 /** Upright there is room for one at a time: the winner, longest, then the second and the third. */
 const TURNS = [0.42, 0.72] as const;
-/** Which picture it is: 0 the way in, 1 all three close, or upright 1, 2 and 3 for each of them by himself, and 4 the last one. */
+/** The winner shakes hands with the second and the third: from when to when each holds the other's. */
+const SHAKES = [[8.1, 9.05], [9.95, 10.85]] as const;
+/** Cups are set down and bottles picked up, the bottles are open, and it is the other way round again: when each begins. What comes after `FROM` goes round until `UNTIL`. */
+const [FROM, SPRAYS, DRY, SWAPS, AGAIN, UNTIL] = [11.8, 14.2, 18.7, 19, 20.9, 26.7] as const;
+/** Where in all that a moment is. */
+const round = (time: number): number => (time < UNTIL ? time : FROM + ((time - FROM) % (UNTIL - FROM)));
+/**
+ * Which picture it is: 0 the way in, 1 all three close, or upright 1, 2 and 3 for each of them by himself and 6 and 7 for the two who shake hands; 5 when the
+ * bottles are open, and 4 the whole of it.
+ */
 export const podiumShot = (time: number, tall: boolean): number => {
-  if (time <= CLOSE) return 0;
-  if (time >= WIDER) return 4;
-  const v = (time - CLOSE) / (WIDER - CLOSE);
-  return tall ? 1 + Number(v > TURNS[0]) + Number(v > TURNS[1]) : 1;
+  const u = round(time);
+  if (u <= CLOSE) return 0;
+  if (u > SPRAYS - 0.6 && u < DRY + 0.1) return 5;
+  if (u >= SHAKES[1][1] + 0.4) return 4;
+  if (!tall) return 1;
+  if (u >= WIDER) return u < (SHAKES[0][1] + SHAKES[1][0]) / 2 - 0.1 ? 6 : 7;
+  const v = (u - CLOSE) / (WIDER - CLOSE);
+  return 1 + Number(v > TURNS[0]) + Number(v > TURNS[1]);
 };
 
 const smooth = (a: number, b: number, v: number): number => {
   const q = clamp((v - a) / (b - a), 0, 1);
   return q * q * (3 - 2 * q);
 };
-/** 1 while something is down for a moment, from `first` on and every so many seconds after that. */
-const lowered = (time: number, first: number, every: number): number => {
-  if (time < first) return 0;
-  const v = (time - first) % every;
-  return smooth(0, 0.7, v) * (1 - smooth(1.7, 2.4, v));
-};
-/** The smaller cups: how high they are, where their ears are from the middle, and how high up. */
-export const CUP = { tall: 0.36, ear: 0.17, up: 0.25 } as const;
+/** 1 from `a` until `b`, and `by` seconds from one to the other. */
+const during = (a: number, b: number, by: number, v: number): number => smooth(a, a + by, v) * (1 - smooth(b, b + by, v));
+const mix = (a: P3, b: P3, k: number): P3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+/** How high each of the cups is, where its ears are from the middle, and how far up: the winner's and the two smaller ones. */
+export const CUPS = [{ tall: 0.56, ear: 0.263, up: 0.385 }, { tall: 0.36, ear: 0.17, up: 0.25 }, { tall: 0.36, ear: 0.17, up: 0.25 }] as const;
+/** The bottle: how long it is, and where the hand is that has its neck. */
+const BOTTLE = { long: 0.43, neck: 0.31, wide: 0.052 } as const;
+/** From 0 to 1, how far a cup is up over the head. */
+const raised = (n: number, u: number): number => (n
+  ? during(LIFT + 0.9 + n * 0.5, n === 1 ? 6.5 : 8.4, 0.75, u) + during(AGAIN + n * 0.35, 25.2 + n * 0.1, 0.75, u)
+  : during(LIFT, 5.8, 0.8, u) + during(AGAIN, 24.8, 0.8, u));
+
+/** Somebody on his step: where he stands and what he does, with his cup and his bottle, whose foot is at `at` and whose neck points along `way`. In the podium's axes. */
+export interface Winner {
+  pose: Pose;
+  up: number;
+  cup: { at: P3; tilt: number; turn: number };
+  bottle: { at: P3; way: P3; open: number };
+}
 /**
- * Where the second's and the third's cup is, and the hands on it: by both its ears before the chest, and over the head by the outer one alone,
- * its foot swung in from the arm. By its ear, since an arm that goes up to the stem goes through the foot.
+ * What the winner, the second and the third do, `time` seconds in, and nothing else goes into it. Up with the cups; then the winner sets his down and
+ * gives the other two his hand; then all have a bottle in place of a cup and turn on him; and up with the cups again.
  */
-export function cupOf(n: number, time: number): { up: number; at: P3; tilt: number; outer: P3; inner: P3 } {
+export function celebrates(n: number, time: number): Winner {
+  const u = round(time);
   const s = STEPS[n];
+  const c = CUPS[n];
+  /** The side of the step that is not the winner's. */
   const out = n === 1 ? -1 : 1;
-  const up = smooth(LIFT + 0.9 + n * 0.5, LIFT + 1.6 + n * 0.5, time) * (1 - lowered(time, LIFT + 5.2 + n * 2.3, 9 + n));
-  const tilt = -out * (0.3 * up + 0.05 * up * Math.sin(time * 2.7 + n));
-  // It leaves the chest forwards, so that it does not brush past the face.
-  const outer: P3 = [s.x + out * (CUP.ear + 0.29 * up), s.h + 1.24 + up * (0.68 + 0.03 * Math.sin(time * 2.1 + n)), 0.36 - up * 0.2 + 0.1 * Math.sin(Math.PI * up)];
-  const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)];
-  const from = (x: number, y: number): P3 => [outer[0] + x * cos - y * sin, outer[1] + x * sin + y * cos, outer[2]];
-  return { up, at: from(-out * CUP.ear, -CUP.up), tilt, outer, inner: from(-out * 2 * CUP.ear, 0) };
+  const up = raised(n, u);
+  const jolly = u > FROM;
+  const [one, two] = SHAKES.map(([a, b]) => during(a - 0.95, b, 0.95, u));
+  const meets = n ? (n === 1 ? one : two) : one + two;
+  /** On his way between his place and the winner, or the winner between the two of them. */
+  const goes = 4 * meets * (1 - meets);
+  const sprays = during(SPRAYS - 0.9, DRY + 0.1, 0.5, u);
+  // ---- where he stands, and which way he faces: towards whoever has his hand, and later towards whoever gets it
+  const swings = up * (n ? 0.12 * Math.sin(time * 0.6 + n) : 0.2 * Math.sin((time - LIFT) * 0.8));
+  const x = n ? s.x - out * (0.62 * meets + 0.42 * sprays) : 0.56 * (two - one);
+  const z = 0.06 * meets;
+  const aims = n ? 0 : Math.sin((u - SPRAYS) * 1.5) * 0.75 * sprays;
+  const a = Math.PI / 2 - swings + (n ? out * (0.95 * meets + 1.05 * sprays) : 0.95 * (one - two) + aims);
+  // ---- down to set one thing on the step and pick up the other
+  const bent = Math.min(1, during(FROM + n * 0.17, FROM + 0.95 + n * 0.17, 0.7, u) + during(SWAPS + n * 0.17, SWAPS + 0.75 + n * 0.17, 0.7, u) + (n ? 0 : during(6.2, 7, 0.7, u) + during(25.2, 26, 0.7, u)));
+  const [set, back] = [FROM + 0.8 + n * 0.17, SWAPS + 0.75 + n * 0.17];
+  /** What is in his hands: 0 the cup, 1 the bottle. */
+  const has = u >= set && u < back ? 1 : 0;
+  const ducks = n ? 0 : sprays * (0.6 + 0.4 * Math.sin(time * 5.3)) * smooth(SPRAYS + 0.2, SPRAYS + 0.7, u);
+  const hip = 0.932 - 0.34 * bent - 0.05 * ducks - (n ? 0 : 0.012 * up * (1 + Math.sin(time * 3.4))) + Math.sin(time * 1.5 + n * 2.1) * 0.006;
+  const lean = 0.02 - (n ? 0 : 0.07 * up) + 0.62 * bent + (n ? 0.05 : 0.2) * meets + 0.14 * ducks + (n ? 0.1 * sprays : 0);
+  const [cos, sin] = [Math.cos(a), Math.sin(a)];
+  const put = (left: number, y: number, ahead: number): P3 => [x + cos * ahead + sin * left, s.h + y, z + sin * ahead - cos * left];
+  // ---- the cup, in his own axes: to the left, up and ahead; first before his chest or over his head
+  let at: P3;
+  let tilt = 0;
+  // The big one goes up and down on his left, so that his face is never behind it.
+  if (n) {
+    // It leaves the chest forwards, so that it does not brush past the face, and goes up in the outer hand with its foot swung in from the arm.
+    tilt = -out * (0.38 * up + 0.25 * Math.sin(Math.PI * up) + 0.05 * up * Math.sin(time * 2.7 + n));
+    const ear: P3 = [out * (c.ear + 0.29 * up + 0.1 * Math.sin(Math.PI * up)), 1.24 + up * (0.68 + 0.03 * Math.sin(time * 2.1 + n)), 0.36 - up * 0.2 + 0.1 * Math.sin(Math.PI * up)];
+    const [tc, ts] = [Math.cos(tilt), Math.sin(tilt)];
+    at = [ear[0] - out * c.ear * tc + c.up * ts, ear[1] - out * c.ear * ts - c.up * tc, ear[2]];
+  } else at = [0.44 * Math.sin(Math.PI * up), 0.88 + up * (1.05 + Math.sin(time * 3.4) * 0.035 + Math.sin(time * 1.3) * 0.02), 0.42 - up * 0.26];
+  // The other two then have theirs by the ear on their left, for as long as somebody has the right hand or it is going down on the step.
+  const lets = n === 1 ? 6.5 : 8.4;
+  const carried = n ? Math.max(smooth(lets + 0.4, lets + 1.1, u) * Number(u < 20), smooth(25.6 + n * 0.1, 26.3 + n * 0.1, u)) : 0;
+  at = mix(at, [0.15, 0.8 + 0.01 * Math.sin(time * 2), 0.33], carried);
+  // Out and round, clear of the arm that has it and of his face.
+  at[2] += 0.2 * Math.sin(Math.PI * carried);
+  at[0] += out * 0.16 * Math.sin(Math.PI * carried);
+  tilt = tilt * (1 - carried) - 0.06 * carried;
+  // The winner sets his down first, to have both hands free.
+  const stood = (n ? smooth(FROM + 0.1 + n * 0.17, set, u) : smooth(6.3, 7.1, u)) * (1 - smooth(back + 0.05, back + 0.8, u)) + (n ? 0 : smooth(25.3, 26.1, u));
+  const DOWN: P3 = [0.32, 0.03, 0.46];
+  at = mix(at, DOWN, stood);
+  // Down past his chest, and not through it.
+  at[2] += 0.16 * Math.sin(Math.PI * stood) * Number(!n);
+  at[0] += 0.3 * Math.sin(Math.PI * stood) * Number(!n);
+  /** It stands there, and he may be anywhere. */
+  const alone = n ? Boolean(has) : stood === 1;
+  tilt *= 1 - stood;
+  const cup = { at: put(...at), tilt, turn: Math.PI / 2 - a };
+  if (alone) cup.at = [s.x + DOWN[0], s.h + DOWN[1], DOWN[2]];
+  if (alone) cup.turn = 0;
+  const ears = ([1, -1] as const).map((q): P3 => {
+    const [tc, ts] = [Math.cos(tilt), Math.sin(tilt)];
+    return put(at[0] + q * c.ear * tc - c.up * ts, at[1] + q * c.ear * ts + c.up * tc, at[2]);
+  });
+  // ---- the bottle, on the step at his right foot until he has it by the neck
+  const opens = Number(u > SPRAYS && u < DRY) * smooth(SPRAYS, SPRAYS + 0.15, u) * (1 - smooth(DRY - 0.9, DRY, u));
+  const takes = smooth(set, set + 0.75, u) * (1 - smooth(SWAPS + n * 0.17, back, u));
+  const shakes = during(SPRAYS - 0.7, SPRAYS - 0.1, 0.12, u) + 0.35 * opens;
+  const steep = 0.52 + (n ? 0.1 * Math.sin(time * 2.3 + n) : 0.16 * Math.sin(time * 1.9));
+  const way: P3 = [cos * Math.cos(steep) * takes, Math.sin(steep) * takes + 1 - takes, sin * Math.cos(steep) * takes];
+  const long = Math.hypot(...way);
+  for (let q = 0; q < 3; q++) way[q] /= long;
+  const NECK: P3 = [-0.3, 0.03 + BOTTLE.neck, 0.46];
+  const neck = put(...mix(NECK, [-0.06, 1.2 + 0.05 * Math.sin(time * 34) * shakes, 0.4], takes));
+  const held = has ? neck : ([s.x + NECK[0], s.h + NECK[1], NECK[2]] as P3);
+  const bottle = { at: held.map((v, q) => v - way[q] * BOTTLE.neck) as P3, way: has ? way : ([0, 1, 0] as P3), open: opens };
+  // ---- the hands
+  let left: P3 | null;
+  let right: P3 | null;
+  let grip: [number, number];
+  if (has) {
+    // One round the neck with the thumb over it, and the other under its foot once it is up.
+    right = neck;
+    left = takes > 0.6 ? (bottle.at.map((v, q) => v + way[q] * 0.05) as P3) : bent > 0.4 ? put(0.3, 0.55, 0.32) : null;
+    grip = [0.55, 0.9];
+  } else if (n && !carried && !stood) {
+    // Held by both its ears in front of the chest; up it goes in the outer hand, and the other one waves, or is on his hip or hangs.
+    const [mine, his] = out > 0 ? ears : [ears[1], ears[0]];
+    const wave = up * smooth(0.35, 0.6, 0.5 + 0.5 * Math.sin(time * 0.95 + n * n + 1));
+    const free = mix(his, mix(put(-out * (n === 1 ? 0.21 : 0.24), n === 1 ? 1.02 : 0.82, 0.05), put(-out * (0.42 + Math.sin(time * 6) * 0.09), 1.75, 0.2), wave), smooth(0, 0.35, up));
+    const loose = up < 0.2 ? 0.8 : 0.75 - 0.6 * wave;
+    [left, right] = out > 0 ? [mine, free] : [free, mine];
+    grip = out > 0 ? [0.85, loose] : [loose, 0.85];
+  } else if (!n && !carried && !stood) {
+    [left, right] = [put(at[0] + 0.185, at[1] + 0.03, at[2]), put(at[0] - 0.185, at[1] + 0.03, at[2])];
+    grip = [0.62, 0.62];
+  } else if (alone) {
+    // Down there with nothing in his hands yet, and then on his way with both of them free.
+    left = bent > 0.5 ? put(0.3, 0.6, 0.34) : null;
+    right = bent > 0.05 && u > FROM - 1 ? put(...mix([-0.2, 0.85, 0.2], NECK, bent)) : null;
+    grip = [0.6, 0.75];
+  } else {
+    left = ears[0];
+    right = u >= back || n === 1 && carried && carried < 0.35 || !n ? ears[1] : bent > 0.05 ? put(...mix([-0.2, 0.85, 0.2], NECK, bent)) : null;
+    grip = [0.85, 0.75];
+  }
+  // His hand in another's: where they meet is the same for both, whoever's arm it is.
+  const with_ = n === 1 || (!n && u < (SHAKES[0][1] + SHAKES[1][0]) / 2) ? 0 : 1;
+  const [a0, b0] = SHAKES[with_];
+  if (meets > 0.02 && u > a0 - 0.45 && u < b0 + 0.1) {
+    const shake = 0.045 * Math.sin((u - a0) * 15) * during(a0, b0 - 0.35, 0.2, u);
+    right = [with_ ? 0.94 : -0.94, (with_ ? 2.17 : 2.27) + shake, with_ ? 0.2 : 0.16];
+    grip = [grip[0], 0.72];
+    // And his other hand on the third man's arm; on the second's it would be in front of what is to be seen.
+    if (!n) {
+      left = with_ ? [1.27, 2.36, -0.17] : null;
+      grip = [0.3, 0.72];
+    }
+  }
+  // ---- what he sees, and what he makes of it
+  const other = STEPS[n ? 0 : 1 + with_];
+  const beat = (time * 0.31 + n * 0.37) % 1;
+  const greets = meets > 0.3 || (n > 0 && one + two > 0.3);
+  const look: P3 = bent > 0.35 ? put(0, 0, 0.5)
+    : greets ? [other.x * (n ? 1 : 0.68) + (n ? 0.5 * (two - one) : 0), other.h + 1.68, 0.1]
+      : sprays > 0.3 ? (n ? [0, STEPS[0].h + 1.6, 0] : put(0, 1.7, 3))
+        : n === 0 ? (up > 0.5 ? [Math.sin((time - LIFT) * 0.8) * 3.2, s.h + 2.4, 6] : [0, s.h + 1.2, 0.7])
+          : up < 0.4 && time > LIFT ? [s.x, s.h + 1, 0.6] : time < LIFT + 1.4 || beat > 0.72 ? [0, 2.9, 0.4] : [s.x - out * (beat > 0.4 ? 3 : -2.5), s.h + 1.5, 7];
+  // The winner laughs, the second makes the best of it until he has a bottle, and the third is as glad as anybody.
+  const glad = n === 1 && !jolly ? 0.42 + 0.3 * meets : n === 2 ? 0.85 : 0.4 + 0.6 * Math.max(up, meets, sprays);
+  const laughs = Math.max(sprays * (0.45 + 0.15 * Math.sin(time * 4.1 + n)), meets * (0.4 + 0.15 * Math.sin(time * 6 + n)) * (n === 1 ? 0.4 : 1), n === 1 && !jolly ? 0 : 0.5 * up * (0.55 + 0.45 * Math.sin(time * 1.9 + n)));
+  return {
+    up, cup, bottle,
+    pose: { x, y: s.h + 0.02, z, a, hip, lean, step: 0, run: 0.09 * Math.min(1, goes * 1.5), left, right, grip, look, mood: { smile: glad, open: laughs } }
+  };
 }
 /** The same every time, so that nobody trembles. */
 const hash = (n: number): number => {
@@ -170,7 +322,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   const TALL = 3.9;
   const winner = TEAMS[team(0)];
   const board = print(1536, 713, c => {
-    c.fillStyle = '#1b3263';
+    c.fillStyle = '#28508f';
     c.fillRect(0, 0, 1536, 713);
     c.save();
     c.transform(1, 0, -0.35, 1, 0, 0);
@@ -190,7 +342,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     // The backers, over and over, as behind any podium.
     const names = Object.values(SPONSOR).map(p => p[0]).filter((n, k, all) => all.indexOf(n) === k);
     for (let row = 0; row < 5; row++) for (let q = 0; q < 4; q++) {
-      c.fillStyle = (row + q) % 2 ? '#8fa3cc' : '#f1efe8';
+      c.fillStyle = (row + q) % 2 ? '#a9bde2' : '#f1efe8';
       fit(c, names[(row * 3 + q) % names.length], 408 + q * 240 + (row % 2) * 40 - 20, 204 + row * 86, 36, 190);
     }
   });
@@ -231,8 +383,24 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     };
     return m;
   };
-  const cups = [solid(cup(0.56), metal(0xffc64a)), solid(cup(CUP.tall), metal(0xe8ecf2)), solid(cup(CUP.tall), metal(0xb07a3c, 0.28))];
+  const cups = [solid(cup(CUPS[0].tall), metal(0xffc64a)), solid(cup(CUPS[1].tall), metal(0xe8ecf2)), solid(cup(CUPS[2].tall), metal(0xb07a3c, 0.28))];
   const wreath = solid(laurel([winner.base, winner.second]), keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })));
+  // On the winner's shoulders, whatever those do.
+  wreath.geometry.translate(0, 1.47, -0.012);
+  wreath.matrixAutoUpdate = false;
+  wreath.frustumCulled = false;
+
+  // ---- a bottle each: green glass, gold foil down the neck and a pale label
+  const glass = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22 }));
+  const shape = (): THREE.BufferGeometry => {
+    const g = new THREE.LatheGeometry(P([[0, 0], [0.05, 0], [0.052, 0.012], [0.052, 0.07], [0.0525, 0.071], [0.0525, 0.165], [0.052, 0.166], [0.052, 0.21], [0.044, 0.25], [0.024, 0.29], [0.0195, 0.31], [0.0165, 0.4], [0.02, 0.402], [0.02, 0.418], [0.0155, 0.42], [0.0155, 0.43], [0, 0.43]]), 16);
+    const y = g.getAttribute('position');
+    const ink = new Float32Array(y.count * 3);
+    for (let k = 0; k < y.count; k++) ink.set(y.getY(k) > 0.27 ? [0.62, 0.42, 0.1] : y.getY(k) > 0.0705 && y.getY(k) < 0.1655 ? [0.72, 0.68, 0.56] : [0.012, 0.05, 0.022], k * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(ink, 3));
+    return g;
+  };
+  const bottles = STEPS.map(() => solid(shape(), glass));
 
   // ---- the people -----------------------------------------------------------------
   const folk = keep(createTroupe(figure, 3 + FANS));
@@ -247,7 +415,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     const second = new THREE.Color(paint.second === paint.base ? paint.accent : paint.second);
     if (second.r + second.g + second.b > 2.2) second.setRGB(0.62, 0.62, 0.6);
     const face = driver && driverLook(driver);
-    folk.wear(n, suit, second, driver && !face ? new THREE.Color(driver.helmet[0]) : second, TEAM_IDS.indexOf(id), driver ? face : { ...lookOf(id, n, n % 3 ? 'crew' : 'staff'), helmet: false });
+    folk.wear(n, suit, second, driver && !face ? new THREE.Color(driver.helmet[0]) : second, TEAM_IDS.indexOf(id), driver ? face && { ...face, stands: STANDS[n] } : { ...lookOf(id, n, n % 3 ? 'crew' : 'staff'), helmet: false }, false, driver ? 0.42 : 0.2);
   };
   // The helmet that came off stands on the step beside its owner's feet.
   const lids: THREE.BufferGeometry[] = [];
@@ -262,7 +430,8 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     if (!driverLook(driver)) return;
     const [shell, stripe] = driver.helmet.map(c => new THREE.Color(c));
     const s = STEPS[n];
-    const at: P3 = [s.x + (n === 1 ? 0.52 : -0.52), s.h + 0.02, 0.3];
+    // Out of the way of feet, cup and bottle.
+    const at: P3 = [s.x + (n === 2 ? 0.7 : -0.7), s.h + 0.02, 0.4];
     const put = (g: THREE.BufferGeometry, c: THREE.Color): void => void lids.push(tinted(g, c).scale(0.128, 0.128, 0.152).rotateY(0.35 * (n - 1)).translate(at[0], at[1] + 0.125, at[2]));
     put(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, 2.3), shell);
     put(new THREE.CylinderGeometry(0.93, 0.76, 0.34, 24, 1, true).translate(0, -0.82, 0), shell);
@@ -339,6 +508,57 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   paper.frustumCulled = false;
   group.add(paper);
 
+  // ---- what comes out of the bottles: thrown on the card, from where the neck was when each drop left it
+  const FOAM = 660;
+  const drops = new THREE.InstancedBufferGeometry();
+  const leaf = keep(new THREE.PlaneGeometry(1, 1));
+  drops.index = leaf.index;
+  drops.setAttribute('position', leaf.getAttribute('position'));
+  const [from, thrown] = [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(FOAM * 4).fill(-99), 4).setUsage(THREE.DynamicDrawUsage));
+  drops.setAttribute('aFrom', from);
+  drops.setAttribute('aThrown', thrown);
+  drops.instanceCount = FOAM;
+  const since = { value: 0 };
+  const spray = new THREE.Mesh(keep(drops), keep(new THREE.ShaderMaterial({
+    name: 'foam', transparent: true, depthWrite: false, uniforms: { clock: since },
+    vertexShader: /* glsl */ `
+      attribute vec4 aFrom; attribute vec4 aThrown; uniform float clock; varying vec2 vAt; varying float vThick; varying float vSoft;
+      void main() {
+        // Foam is light: the air has most of its speed within a few metres.
+        float age = clock - aFrom.w, k = 1.7, slowed = (1.0 - exp(-k * age)) / k, there = step(0.0, age) * step(age, 1.15);
+        vec4 at = modelViewMatrix * vec4(aFrom.xyz + aThrown.xyz * slowed - vec3(0.0, 3.4 * age * age, 0.0), 1.0);
+        vec3 goes = mat3(modelViewMatrix) * (aThrown.xyz * exp(-k * age) - vec3(0.0, 6.8 * age, 0.0));
+        vec2 along = normalize(goes.xy + vec2(1e-4));
+        // Most of it flies as drops, long while they are fast; the rest is mist, less than nought in the sheet.
+        bool mist = aThrown.w < 0.0;
+        float size = mist ? -aThrown.w * (0.3 + 2.4 * age) : aThrown.w * (0.7 + 0.6 * age);
+        vec2 q = position.xy * size; q.x *= 1.0 + (mist ? 0.1 : 0.75) * length(goes.xy);
+        at.xy += there * mat2(along, vec2(-along.y, along.x)) * q;
+        vAt = position.xy * 2.0; vSoft = mist ? 1.0 : 0.0; vThick = (mist ? 0.1 : 0.95) * (1.0 - smoothstep(0.5, 1.15, age)) * step(1.2, -at.z);
+        gl_Position = projectionMatrix * at;
+      }`,
+    fragmentShader: 'varying vec2 vAt; varying float vThick; varying float vSoft; void main() { float r = 1.0 - dot(vAt, vAt); if (r < 0.02) discard; gl_FragColor = vec4(vec3(0.62, 0.61, 0.57) + 0.12 * vAt.y, vThick * mix(min(1.0, r * 1.6), r * r, vSoft)); }'
+  })));
+  spray.frustumCulled = false;
+  group.add(spray);
+  let [next, owed, wetted] = [0, 0, -9];
+  /** As much of it as belongs into so many seconds. */
+  const foam = (n: number, b: Winner['bottle'], dt: number): void => {
+    owed += dt * 190 * b.open;
+    for (; owed >= 1; owed--) {
+      const k = next++ % FOAM;
+      const [p, q, r] = [hash(next), hash(next + 0.37), hash(next + 0.71)];
+      const speed = (n ? 5.2 : 6.6) * (0.75 + 0.5 * p) * (0.4 + 0.6 * b.open);
+      const wide = q > 0.85 ? 0.12 : 0.16;
+      from.setXYZW(k, ...(b.at.map((v, i) => v + b.way[i] * BOTTLE.long) as P3), time - dt * r);
+      thrown.setXYZW(k, (b.way[0] + (q - 0.5) * wide) * speed, (b.way[1] + (r - 0.5) * wide) * speed, (b.way[2] + (hash(next + 0.13) - 0.5) * wide) * speed, q > 0.85 ? -0.13 : 0.012 + 0.022 * q * q);
+    }
+    from.needsUpdate = thrown.needsUpdate = true;
+    wetted = time;
+  };
+  const UP = new THREE.Vector3(0, 1, 0);
+  const ahead = new THREE.Vector3();
+
   let time = 0;
   let shot = 0;
   const eyeHere = new THREE.Vector3();
@@ -349,54 +569,25 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     update(dt, eye) {
       time += dt;
       clock.value = time - LIFT - 0.25;
+      since.value = time;
       const breath = (n: number): number => Math.sin(time * 1.5 + n * 2.1) * 0.006;
-      // The winner: from the chest to over the head with both hands, shaken a little. Then down to be looked at, and up again, for as long as anybody looks.
-      {
-        const { h } = STEPS[0];
-        const down = lowered(time, LIFT + 3.9, 8.2);
-        const up = smooth(LIFT, LIFT + 0.75, time) * (1 - down);
-        const shake = up * (Math.sin(time * 3.4) * 0.035 + Math.sin(time * 1.3) * 0.02);
-        // Until it goes up it is held in front of the chest, clear of the face over it.
-        const y = h + 0.9 + up * 1.06 + shake;
-        const z = 0.42 - up * 0.26;
-        // From one side of the crowd to the other, from the hips up.
-        const sway = 0.2 * up * Math.sin((time - LIFT) * 0.8);
-        const [c, q] = [Math.cos(sway), Math.sin(sway)];
-        const turned = (ahead: number, left: number): P3 => [ahead * q + left * c, y, ahead * c - left * q];
-        const grip = 0.185;
-        folk.pose(0, { x: 0, y: h + 0.02, z: 0, a: Math.PI / 2 - sway, hip: 0.935 + breath(0) - 0.012 * up * (1 + Math.sin(time * 3.4)), lean: 0.02 - up * 0.07 + 0.03 * down, step: 0, run: 0, left: turned(z, grip), right: turned(z, -grip), grip: 0.62, mood: { smile: 0.35 + 0.65 * Math.max(up, down), open: 0.5 * up * (0.6 + 0.4 * Math.sin(time * 1.9)) }, look: up > 0.5 ? [Math.sin((time - LIFT) * 0.8) * 3.2, h + 2.4, 6] : [0, h + 1.2, 0.7] });
-        cups[0].position.set(z * q, y - 0.03, z * c);
-        cups[0].rotation.set(0.16 * down, sway, 0);
-        wreath.position.set(0, h + 1.49, -0.012);
-        wreath.rotation.y = sway;
-      }
-      for (const n of [1, 2]) {
-        const s = STEPS[n];
-        const out = n === 1 ? -1 : 1;
+      for (let n = 0; n < 3; n++) {
         if (!top[n] && top[n] !== 0) {
           folk.pose(n, { x: 0, y: -50, z: 0, a: 0, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null });
-          cups[n].visible = false;
+          cups[n].visible = bottles[n].visible = false;
           continue;
         }
-        const c = cupOf(n, time);
-        const { up } = c;
-        // Held by both its ears in front of the chest; up it goes in the outer hand, and the other one waves.
-        const wave = up * smooth(0.35, 0.6, 0.5 + 0.5 * Math.sin(time * 0.95 + n * 2));
-        // Between two waves it is on his hip or hangs.
-        const rests: P3 = n === 1 ? [s.x + 0.21, s.h + 1.02, 0.05] : [s.x - 0.24, s.h + 0.82, 0.06];
-        const waves = [s.x - out * (0.42 + Math.sin(time * 6) * 0.09), s.h + 1.75, 0.2];
-        const free = c.inner.map((v, q) => {
-          const idle = rests[q] + (waves[q] - rests[q]) * wave;
-          return v + (idle - v) * smooth(0, 0.35, up);
-        }) as P3;
-        const loose = up < 0.2 ? 0.8 : 0.75 - 0.6 * wave;
-        // Out to the crowd, round to whoever has won, down to what is in his hands.
-        const beat = (time * 0.31 + n * 0.37) % 1;
-        const look: P3 = up < 0.4 && time > LIFT ? [s.x, s.h + 1, 0.6] : time < LIFT + 1.4 || beat > 0.72 ? [0, 2.9, 0.4] : [s.x - out * (beat > 0.4 ? 3 : -2.5), s.h + 1.5, 7];
-        folk.pose(n, { x: s.x, y: s.h + 0.02, z: 0, a: Math.PI / 2 + 0.12 * Math.sin(time * 0.6 + n) * up, hip: 0.93 + breath(n), lean: 0.02, step: 0, run: 0, left: out > 0 ? c.outer : free, right: out > 0 ? free : c.outer, grip: out > 0 ? [0.85, loose] : [loose, 0.85], mood: { smile: 0.3 + 0.6 * up, open: 0.3 * wave }, look });
+        const { pose, cup: c, bottle: b } = celebrates(n, time);
+        pose.dt = dt;
+        folk.pose(n, pose);
         cups[n].position.set(...c.at);
-        cups[n].rotation.z = c.tilt;
+        cups[n].rotation.set(0, c.turn, c.tilt, 'YXZ');
+        bottles[n].position.set(...b.at);
+        bottles[n].quaternion.setFromUnitVectors(UP, ahead.set(...b.way));
+        if (b.open > 0) foam(n, b, dt);
       }
+      folk.chest(0, wreath.matrix);
+      spray.visible = time - wetted < 1.5;
       fans.forEach((f, n) => {
         // Hands up when the cup goes up, clapping over their heads or punching the air, each in their own time.
         const roar = smooth(LIFT - 0.2 + f.eager * 0.5, LIFT + 0.4 + f.eager * 0.6, time);
@@ -410,7 +601,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         // Where the palms are: together they are a finger apart.
         const gap = claps(time, n, 0.15);
         const y = 1.12 + roar * (0.66 + f.eager * 0.12);
-        const pose: Pose = { x: f.x, y: f.y + (does === 'folds' ? 0 : hop), z: f.z, a: f.a, hip: 0.93 - roar * 0.02 * beat + breath(n), lean: 0.03, step: 0, run: 0, left: null, right: null, look: [0, 2.7, 0.2], mood: { smile: 0.35 + 0.6 * roar * f.eager, open: roar * (does === 'fist' || does === 'arms' ? 0.55 + 0.3 * Math.sin(cycle * 0.5) : 0.25 * f.eager) } };
+        const pose: Pose = { x: f.x, y: f.y + (does === 'folds' ? 0 : hop), z: f.z, a: f.a, hip: 0.93 - roar * 0.02 * beat + breath(n), lean: 0.03, step: 0, run: 0, left: null, right: null, look: [0, 2.7, 0.2], mood: { smile: 0.35 + 0.6 * roar * f.eager, open: roar * (does === 'fist' || does === 'arms' ? 0.55 + 0.3 * Math.sin(cycle * 0.5) : 0.25 * f.eager) }, dt };
         if (does === 'folds') Object.assign(pose, { fold: true, hip: 0.935 });
         else if (does === 'arms') Object.assign(pose, { left: put(0.12, 1.1 + roar * 0.82, 0.26 + 0.05 * beat), right: put(0.12, 1.1 + roar * 0.8, -0.26 - 0.05 * beat), grip: 1 });
         else if (does === 'fist') Object.assign(pose, { right: put(0.2, y + 0.16 * beat, -0.24), left: roar > 0.5 ? null : put(0.34, 1.05, 0.2), grip: 1 });
@@ -426,38 +617,44 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
       const now = podiumShot(time, tall);
       const cut = now !== shot;
       shot = now;
+      const u = round(time);
+      const frames = (from: P3, to: P3, fov: number): boolean => {
+        camera.up.set(0, 1, 0);
+        camera.position.copy(group.localToWorld(spot.set(...from)));
+        camera.lookAt(group.localToWorld(goal.set(...to)));
+        camera.fov = fov;
+        camera.near = 0.3;
+        camera.updateProjectionMatrix();
+        return cut;
+      };
+      const opens = (half: number, away: number): number => (Math.atan(half / away) * 360) / Math.PI;
+      const { h } = STEPS[0];
       if (now > 0 && now < 4 && tall) {
         // One at a time, from a little under his chin, his cup in the picture with him.
         const { x, h } = STEPS[now - 1];
         const lone = now === 1 ? 1.98 : 1.86;
-        const v = (time - CLOSE) / (WIDER - CLOSE);
-        group.localToWorld(spot.set(x + (now === 2 ? 0.95 : -0.95) + 0.25 * v, h + 1.05, 4.3));
-        group.localToWorld(goal.set(x + (now === 1 ? 0 : now === 2 ? -0.08 : 0.08), h + (now === 1 ? 1.52 : 1.38), 0.05));
-        camera.up.set(0, 1, 0);
-        camera.position.copy(spot);
-        camera.lookAt(goal);
-        camera.fov = clamp((Math.atan(Math.max(lone / 2, 0.62 / camera.aspect) / 4.35) * 360) / Math.PI, 18, 46);
-        camera.near = 0.3;
-        camera.updateProjectionMatrix();
-        return cut;
+        const v = (u - CLOSE) / (WIDER - CLOSE);
+        return frames([x + (now === 2 ? 0.95 : -0.95) + 0.25 * v, h + 1.05, 4.3], [x + (now === 1 ? 0 : now === 2 ? -0.08 : 0.08), h + (now === 1 ? 1.52 : 1.38), 0.05], clamp(opens(Math.max(lone / 2, 0.62 / camera.aspect), 4.35), 18, 46));
       }
       if (now === 1) {
-        // From below and to one side, close enough for faces.
-        const v = (time - CLOSE) / (WIDER - CLOSE);
-        const { h } = STEPS[0];
-        group.localToWorld(spot.set(-2.2 + v * 0.35, h + 0.55, 5.6 - v * 0.25));
-        group.localToWorld(goal.set(-0.02, h + 1.22, 0));
-        camera.up.set(0, 1, 0);
-        camera.position.copy(spot);
-        camera.lookAt(goal);
-        camera.fov = clamp((Math.atan(2.85 / 5.6 / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 60);
-        camera.near = 0.3;
-        camera.updateProjectionMatrix();
-        return cut;
+        // From below and to one side, close enough for faces, and round to the other side while they shake hands.
+        const v = smooth(CLOSE, SHAKES[1][1], u);
+        return frames([-2.2 + v * 2.7, h + 0.55 + 0.25 * v, 5.6 - v * 0.7], [-0.02, h + 1.22 - 0.1 * v, 0], clamp(opens(3 / Math.min(camera.aspect, 1.78), 5.6), 24, 60));
+      }
+      if (now > 5) {
+        // The two who shake hands, over the car.
+        const side = now === 6 ? -1 : 1;
+        const v = (u - SHAKES[now - 6][0]) / 2;
+        return frames([side * (0.55 + 0.25 * v), h + 0.7, 5], [side * 0.86, h + 0.98, 0], clamp(opens(1.02 / camera.aspect, 5), 18, 50));
+      }
+      if (now === 5) {
+        // In among it while the bottles are open. The cups stand on everybody's left meanwhile, so the third man's is the furthest out, and lowest.
+        const v = smooth(SPRAYS - 0.6, DRY + 0.1, u);
+        return frames([1.9 - 1.1 * v, h + 0.35, tall ? 9.2 : 5.7], [0.22, h + (tall ? 0.8 : 0.93), 0], clamp(opens((tall ? 2.75 : 3.1) / Math.min(camera.aspect, 1.78), tall ? 9.3 : 5.8), 24, 66));
       }
       if (now === 4 && tall) {
         // The three of them from low down among those who clap, creeping in and past: tall enough for the cups and for whoever is in front.
-        const v = 1 - Math.exp(-(time - WIDER) / 5);
+        const v = 1 - Math.exp(-(time - FROM) / 5);
         group.localToWorld(spot.set(1.1 - 0.9 * v + 0.1 * Math.sin(time * 0.3), 1.05 + 0.08 * v, 8.2 - 0.6 * v));
         // Aimed low, since a card covers the foot of the screen.
         group.localToWorld(goal.set(0.05, 1.05, 0));
@@ -471,10 +668,10 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         return cut;
       }
       // One long move in, which comes to rest and then only breathes.
-      const u = 1 - Math.exp(-time / 2.6);
-      const a = -0.5 + u * 0.4 + Math.sin(time * 0.16) * 0.13 * u;
-      const far = 16.5 - u * 4.7;
-      group.localToWorld(spot.set(Math.sin(a) * far, 3.5 - u * 1.15, Math.cos(a) * far));
+      const near = 1 - Math.exp(-time / 2.6);
+      const a = -0.5 + near * 0.4 + Math.sin(time * 0.16) * 0.13 * near;
+      const far = 16.5 - near * 4.7;
+      group.localToWorld(spot.set(Math.sin(a) * far, 3.5 - near * 1.15, Math.cos(a) * far));
       // Aimed low, so that the car stands clear of the names along the foot of the screen.
       group.localToWorld(goal.set(0, 0.7, 0.4));
       camera.up.set(0, 1, 0);

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { BESIDE, createBeside, roomBeside } from '../beside';
 import { bares, cornerOf, glanceOf, HUBS, lands, shoved, smooth, snagOf, tinkers, workClock, type P3, type Plan } from '../change';
 import { planOf } from '../damage';
+import { blowAt, blowFrom, kerbOf, kerbSeen, pushAt, thump } from '../feel';
 import { boxAt, fromLine, pitSide } from '../pits';
 import { knocks, THUMPS } from '../pitsound';
 import { type PitStop, type Racer } from '../race';
@@ -30,7 +31,7 @@ const MOUNTS: Record<View, Mount> = {
   chase: { back: 6.1, up: 2.0, look: 9, lookUp: 0.75, fov: [52, 74], lag: 0.6 },
   low: { back: 4.5, up: 1.32, look: 12, lookUp: 0.8, fov: [56, 82], lag: 0.45 },
   pod: { back: 0.98, up: 1.22, look: 16, lookUp: 0.35, fov: [64, 84], lag: 0 },
-  cockpit: { back: 0.13, up: 0.815, look: 20, lookUp: -1.6, fov: [66, 78], lag: 0 }
+  cockpit: { back: 0.13, up: 0.815, look: 20, lookUp: -1.6, fov: [64, 79], lag: 0 }
 };
 
 /** What the views from behind the car open up to for its box, so that the crew and the board are in the picture. */
@@ -78,7 +79,8 @@ export const TALL: Record<Exclude<keyof typeof SHOTS, 'above' | 'both'>, Shot> =
   engine: { from: [0.9, 2.7, 0.75], by: [0, 0, 0], to: [-0.95, 0.75, 0.02], fov: [58, 52], tall: true },
   hatch: { from: [0.55, 2.35, -0.5], by: [0, 0, 0], to: [-0.98, 0.72, -0.3], fov: [56, 50], tall: true },
   push: { from: [0.9, 2.9, -0.5], by: [0, 0, 0], to: [-2.5, 0.5, 0.05], fov: [62, 62], tall: true },
-  corner: { from: [-0.7, 2.3, -1.15], by: [0, 0, 0], to: [0.1, 0.05, 0.35], fov: [64, 58], tall: true }
+  // Low enough for the faces of men who crouch and look down, turned so that both of them are in it.
+  corner: { from: [-0.7, 1.6, -1.15], by: [0, 0, 0], to: [-0.07, 0.35, 0.35], fov: [68, 62], tall: true }
 };
 
 /** How far the driver's head goes round for a look in the mirror, radians. */
@@ -101,6 +103,43 @@ export function shotOf(take: Exclude<Take, 'own'>, tall: boolean, plan: Plan, tu
   const end = Math.sign(hub[0]);
   const put = ([x, y, z]: P3): P3 => [hub[0] + end * x, hub[1] + y, hub[2] + s * z];
   return { ...shot, from: put(shot.from), by: [end * shot.by[0], shot.by[1], s * shot.by[2]], to: put(shot.to) };
+}
+
+/** Seconds after the flag for which the player is ridden with, whatever place it was, and how near another car may be to that without being in the way of it, m. */
+export const HOMEWARD = 2.5;
+const RIDDEN = 7;
+const CROWDS = { ahead: 11, behind: 6, wide: 1.4 };
+/** Whether somebody else will come between a camera beside the road there and the car it is for, within the next second. Pure. */
+export function between(t: Track, s: number, d: number, c: Racer, cars: readonly Racer[]): boolean {
+  const far = gapTo(c.place.s, s, t.length);
+  return cars.some(o => {
+    if (o === c || o.pit) return false;
+    for (const soon of [0, 0.5, 1]) {
+      // Of the way from the camera to the player: how far along it they are, and how far off it.
+      const reach = far - c.vx * soon;
+      const gap = gapTo(c.place.s, o.place.s, t.length) + (o.vx - c.vx) * soon;
+      if (reach < 12 || gap < 3 || gap > reach) continue;
+      if (Math.abs(o.place.d - (c.place.d + ((d - c.place.d) * gap) / reach)) < 1.5) return true;
+    }
+    return false;
+  });
+}
+/** On which side of the car, going home, there is room for a camera and nobody in front of it: the one with more road first, and nought for neither. Pure. */
+export function clearSide(t: Track, c: Racer, cars: readonly Racer[]): -1 | 0 | 1 {
+  const first = c.place.d > 0 ? -1 : 1;
+  const other = first < 0 ? 1 : -1;
+  return clearOn(t, c, cars, first, HOMEWARD) ? first : clearOn(t, c, cars, other, HOMEWARD) ? other : 0;
+}
+/** The same for one side and the next so many seconds. */
+function clearOn(t: Track, c: Racer, cars: readonly Racer[], side: -1 | 1, soon: number): boolean {
+  if ((side < 0 ? t.wallL : t.wallR)[c.place.i] - side * c.place.d < 4) return false;
+  return !cars.some(o => {
+    if (o === c || o.pit) return false;
+    const gap = gapTo(c.place.s, o.place.s, t.length);
+    // Where they will be by the end of it too.
+    const then = gap + (o.vx - c.vx) * soon;
+    return Math.max(gap, then) > -CROWDS.behind && Math.min(gap, then) < CROWDS.ahead && (o.place.d - c.place.d) * side > -CROWDS.wide;
+  });
 }
 
 /** Where in the opening shot the camera leaves the front row for the player. */
@@ -149,7 +188,13 @@ const DIPS = 0.105;
 
 /** Who is on the road, as whoever draws the cars tells the camera they are drawn for. */
 const about = new WeakMap<THREE.Camera, readonly Racer[]>();
-export const attend = (camera: THREE.Camera, cars: readonly Racer[]): void => void about.set(camera, cars);
+const whose = new WeakMap<THREE.Camera, Racer>();
+export function attend(camera: THREE.Camera, cars: readonly Racer[], me?: Racer): void {
+  about.set(camera, cars);
+  if (me) whose.set(camera, me);
+}
+/** How deep in somebody's wake whoever this camera follows is, 0 to 1. */
+export const wakeOf = (camera: THREE.Camera): number => whose.get(camera)?.tow ?? 0;
 
 export function createRig(): Rig {
   const beside = createBeside(BESIDE.seen);
@@ -161,12 +206,19 @@ export function createRig(): Rig {
   let slope = 0;
   let zoom = 60;
   let shake = 0;
+  /** The last knock: how hard, how long ago, and which way it went, once somebody has looked. */
+  const blow = { force: 0, age: 9, way: [0, 0] as [number, number], known: true };
+  /** Seconds since the boost came on, and blocks of kerb gone over. */
+  let pushed = 9;
+  let boosting = false;
+  let blocks = 0;
   let squat = 0;
   let sway = 0;
   let fresh = true;
   let clock = 0;
   const up = new THREE.Vector3(0, 1, 0);
   const at = new THREE.Vector3();
+  const f3 = new THREE.Vector3();
   const spot = { s: -1, d: 0, h: 0, shot: -1, age: 0 };
   const last = { u: 1 };
   const from = new THREE.Vector3();
@@ -191,6 +243,9 @@ export function createRig(): Rig {
   const nudge = [0, 0];
   let sat = 99;
   let saluting = false;
+  /** Seconds since the flag that the player has been filmed from beside, and from which side nobody is in the way. */
+  let home = 0;
+  let free: -1 | 0 | 1 = 0;
   let side = 1;
 
   const rig: Rig = {
@@ -205,7 +260,12 @@ export function createRig(): Rig {
     },
     lift: 0,
     kick(force) {
-      shake = Math.min(1, shake + force);
+      // The swing of it is worked out by whoever knows where the car is; only a little is left to tremble.
+      shake = Math.min(1, shake + force * 0.12);
+      if (blow.age < 0.25 && force < blow.force) return;
+      blow.force = Math.min(1, 0.3 + force);
+      blow.age = 0;
+      blow.known = false;
     },
     snap() {
       // Not the director's spot: a cut calls this, and forgetting the spot there made every frame a cut.
@@ -216,10 +276,12 @@ export function createRig(): Rig {
       fresh = true;
       spot.s = -1;
       last.u = 1;
+      blow.age = pushed = 9;
       open = opening = 0;
       away = 9;
       take = 'own';
       saluting = false;
+      home = free = 0;
       beside.forget();
     },
     follow(t, c, dt, behind) {
@@ -236,13 +298,23 @@ export function createRig(): Rig {
         slope = t.grade[c.place.i];
         zoom = m.fov[0];
         squat = sway = 0;
+        // Whatever was going on before a cut is no news after it.
+        pushed = 9;
+        boosting = c.boosting;
       }
+      if (c.boosting && !boosting) pushed = 0;
+      boosting = c.boosting;
+      pushed += dt;
+      blocks = kerbOf(c) ? blocks + kerbSeen(c.vx) * dt : 0;
+      if (!blow.known) blowFrom(t, c, about.get(camera) ?? [], blow.way);
+      blow.known = true;
+      blow.age += dt;
       const turn = Math.atan2(Math.sin(travel - heading), Math.cos(travel - heading));
       heading += turn * (m.lag ? 1 - Math.exp(-dt * (4.6 / m.lag)) : 1);
       if (!m.lag) heading = c.a;
       slope += (t.grade[c.place.i] - slope) * (1 - Math.exp(-dt * 7));
       const want = m.fov[0] + (m.fov[1] - m.fov[0]) * pace ** 1.7 + (c.boosting ? 7 : 0);
-      zoom += (want - zoom) * (fresh ? 1 : 1 - Math.exp(-dt * 4));
+      zoom += (want - zoom) * (fresh ? 1 : 1 - Math.exp(-dt * (c.boosting && want > zoom ? 9 : pushed < 6 && want < zoom ? 3 : 4)));
       squat += (clamp(c.ax * 0.016, -0.75, 0.3) - squat) * (1 - Math.exp(-dt * 5));
       sway += (clamp(c.ay * 0.0011, -0.05, 0.05) - sway) * (1 - Math.exp(-dt * 6));
       shake *= Math.exp(-dt * 5);
@@ -292,12 +364,17 @@ export function createRig(): Rig {
       // A phone held upright sees too little to the sides for that to show anything.
       const glances = m.lag && !behind && camera.aspect >= 0.75 ? beside.much : 0;
       const steps = glances ? glances * roomBeside(t, c, m.back, beside.side === 1 ? -1 : 1) * beside.side : 0;
-      const back = m.lag ? to(m.back + squat, OPEN.back) + slack - (0.45 * crouch + 0.8 * leans) * o + 0.8 * tall + 2.6 * wide + STEPS.back * glances : m.back;
+      const back = m.lag ? to(m.back + squat, OPEN.back) + slack - (0.45 * crouch + 0.8 * leans) * o + 0.8 * tall + 2.6 * wide + STEPS.back * glances + 0.32 * pushAt(pushed) : m.back;
       const fx = Math.cos(a);
       const fz = Math.sin(a);
-      const buzz = pace ** 3 * 0.006 + (c.surface === 'kerb' ? 0.018 : c.surface === 'road' ? 0 : c.surface === 'paving' ? 0.008 : 0.04) * clamp(c.vx / 30, 0, 1) + shake * 0.12;
+      // In the seat grass shakes the whole car, eye and all: only a little of it is left between the two, or the wheel jumps about in the picture.
+      const buzz = pace ** 3 * 0.006 + (kerbOf(c) ? 0.004 : c.surface === 'road' ? 0 : c.surface === 'paving' ? 0.008 : 0.04) * (m.lag ? 1 : 0.35) * clamp(c.vx / 30, 0, 1) + shake * 0.12;
       const jx = Math.sin(clock * 71) * buzz;
-      const jy = Math.sin(clock * 93 + 1.7) * buzz;
+      const rib = thump(blocks) * clamp(c.vx / 25, 0, 1);
+      const jy = Math.sin(clock * 93 + 1.7) * buzz + 0.006 * rib;
+      // Away from the blow, the eye and what it looks at alike, so that it is the whole picture that is knocked aside; less of it in the seat, where a head is held.
+      const swing = blowAt(blow.age) * blow.force * (m.lag ? 1 : behind ? 0 : 0.35);
+      const [along, over] = [0.12 * swing * blow.way[0], 0.12 * swing * blow.way[1]];
       const px = c.x - fx * back - fz * (jx + nudge[1] - steps);
       const pz = c.z - fz * back + fx * (jx + nudge[1] - steps);
       const py = c.y + to(m.up, OPEN.up - 0.95 * smooth(0.5, 4, gone) - 0.28 * crouch) + 0.4 * tall + 1.3 * wide - lie * back + (away < 1 ? 0 : jy) + (m.lag ? 0 : rig.lift + (behind ? 0.25 : 0)) - nudge[0];
@@ -309,7 +386,15 @@ export function createRig(): Rig {
       if (leans * o > 0) at.addScaledVector(up.set(fz, 0, -fx), 0.35 * leans * o * pitSide(t));
       up.set(fz * sway, 1, -fx * sway);
       camera.up.copy(up);
+      if (swing > 0.001) {
+        f3.set(fx * along - fz * over, 0, fz * along + fx * over);
+        camera.position.add(f3);
+        at.add(f3);
+      }
       camera.lookAt(at);
+      if (swing > 0.001) camera.rotateZ(0.0105 * swing * blow.way[1]);
+      // Over a kerb the eye nods with the blocks, and by an angle, which is seen from anywhere.
+      if (rib > 0) camera.rotateX((m.lag ? 0.0016 : 0.0011) * rib);
       // A phone held upright has more height than it needs, and half of it was sky: the road has the most of it, but for the box, which has framings of its own.
       if (m.lag && !behind && camera.aspect < 0.75) camera.rotateX(-DIPS * (1 - o));
       // What is done behind the driver is a glance in the mirror on that side, by as much as a helmet turns between its pads.
@@ -318,12 +403,23 @@ export function createRig(): Rig {
       lens((to(zoom, OPEN.fov) - 6 * leans * o) * (m.lag && camera.aspect < 0.75 ? 1.28 + 0.2 * wide : 1), m.lag ? 0.5 : 0.1);
     },
     tv(t, c, dt) {
+      // Whoever has just come over the line is ridden with for a moment first, so that the first picture after the flag is of them.
+      if (!c.finished) home = 0;
+      else {
+        const cars = about.get(camera) ?? [];
+        if (!home) free = clearSide(t, c, cars);
+        home += dt;
+        // For as long as that side stays clear, or somebody drives through the lens: from beside the road nobody could say which of a whole field is theirs.
+        if (free && (home > RIDDEN || !clearOn(t, c, cars, free, 0.5))) free = 0;
+        if (free) return rig.salute(t, c, home, dt);
+      }
+      saluting = false;
       clock += dt;
       spot.age += dt;
       const L = t.length;
       const gone = spot.s < 0 ? 999 : gapTo(spot.s, c.place.s, L);
       // Low by the wall while the car arrives; high on a scaffold while it goes by; then from the air.
-      const over = spot.s < 0 || Math.abs(gone) > 260 || (spot.shot === 0 ? gone > -9 : spot.shot === 1 ? gone > 75 : spot.age > 4.5);
+      const over = spot.s < 0 || Math.abs(gone) > 260 || (spot.shot === 0 ? gone > -9 && (!home || spot.age > 1.4) : spot.shot === 1 ? gone > 75 : spot.age > 4.5);
       if (over || (c.vx < 8 && spot.age > 5)) {
         spot.shot = (spot.shot + 1) % 3;
         spot.age = 0;
@@ -337,8 +433,10 @@ export function createRig(): Rig {
         };
         let side = place();
         // Not among the branches or behind a hoarding: further on if there is a gap, and from the air if there is none.
+        const cars = about.get(camera) ?? [];
         const hidden = (): boolean => {
           const i = Math.floor(spot.s / DS) % t.n;
+          if (home && between(t, spot.s, spot.d, c, cars)) return true;
           return rig.leafy(t.x[i] - t.tz[i] * spot.d, t.z[i] + t.tx[i] * spot.d);
         };
         for (let k = 0; spot.shot < 2 && hidden(); k++) {
@@ -421,7 +519,7 @@ export function createRig(): Rig {
       // The road's heading and not the car's, which twitches; and the wall's side is never crossed.
       if (cut) {
         heading = along;
-        side = c.place.d > 0 ? -1 : 1;
+        side = free || (c.place.d > 0 ? -1 : 1);
       }
       fresh = false;
       heading += Math.atan2(Math.sin(along - heading), Math.cos(along - heading)) * (1 - Math.exp(-dt * 2.4));

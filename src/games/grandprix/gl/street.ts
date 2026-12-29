@@ -29,9 +29,11 @@ export function pavement(t: Track, soup: Soup, from: number, to: number, side: 1
 /**
  * The street front of a building between two corners of the plan, `n` pointing
  * out of it. `pave` is the height of the pavement along it, `top` the foot of
- * the flats above.
+ * the flats above. On a phone (`lite`) nothing on it is thinner than a dot of
+ * the picture is for most of the street: awnings of one cloth, and no bars in
+ * the windows.
  */
-export function shops(soup: Soup, p: number[], q: number[], n: [number, number], pave: (f: number) => number, low: number, top: number, rng: () => number): void {
+export function shops(soup: Soup, p: number[], q: number[], n: [number, number], pave: (f: number) => number, low: number, top: number, rng: () => number, lite = false): void {
   const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
   const d = [(q[0] - p[0]) / long, (q[1] - p[1]) / long];
   const a = Math.atan2(d[1], d[0]);
@@ -69,15 +71,15 @@ export function shops(soup: Soup, p: number[], q: number[], n: [number, number],
       const c = CLOTH[Math.floor(rng() * CLOTH.length)];
       slab(f + (g - 1) * open * 0.3, y + 0.45, 0.35 + rng() * 0.4, 0.5 + rng() * 0.9, 0.07, [c[0] * 0.5 + 0.1, c[1] * 0.5 + 0.09, c[2] * 0.5 + 0.07], 0.35);
     }
-    for (const e of [-0.5, -0.17, 0.17, 0.5]) slab(f + e * (open - 0.08), y, 0.08, h, 0.13, frame, 0.5);
-    slab(f, y + h - 0.72, open, 0.07, 0.13, frame, 0.5);
+    for (const e of lite ? [] : [-0.5, -0.17, 0.17, 0.5]) slab(f + e * (open - 0.08), y, 0.08, h, 0.13, frame, 0.5);
+    if (!lite) slab(f, y + h - 0.72, open, 0.07, 0.13, frame, 0.5);
     const cloth = CLOTH[Math.floor(((trade * 31) % 1) * CLOTH.length)];
     slab(f, y + h, open + 0.2, 0.46, 0.16, kind < 0.6 ? cloth : frame, 0.55);
     slab(f, y + h + 0.16, open * (0.3 + 0.3 * rng()), 0.15, 0.18, [0.7, 0.64, 0.46], 0.4);
     if (kind > 0.42) {
       const [l, r] = [f - open / 2, f + open / 2];
       const [up, down] = [y + h - 0.02, y + h - 0.72];
-      const strips = Math.max(4, Math.round(open / 0.45));
+      const strips = lite ? 1 : Math.max(4, Math.round(open / 0.45));
       for (let s = 0; s < strips; s++) {
         const c: V3 = kind > 0.72 && s % 2 ? [0.62, 0.59, 0.52] : cloth;
         const [x0, x1] = [l + ((r - l) * s) / strips, l + ((r - l) * (s + 1)) / strips];

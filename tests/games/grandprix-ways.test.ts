@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 import { gapsOf } from '../../src/games/grandprix/gaps';
-import { createSession, tickSession, wonBy, type Session } from '../../src/games/grandprix/race';
+import { RIVAL_PACE, createSession, tickSession, wonBy, type Session } from '../../src/games/grandprix/race';
 import { DEFAULTS, loadRungs, loadSettings, saveRungs, saveSettings } from '../../src/games/grandprix/records';
 import { climb, freshRungs, signOf, type Sign } from '../../src/games/grandprix/rungs';
 import * as screens from '../../src/games/grandprix/screens';
@@ -107,9 +107,13 @@ describe('the offer of other rivals', () => {
     expect(run('rookie', ['won', 'won', 'won'], left).offers).toEqual([null, null, 'pro']);
     expect(run('rookie', ['won', 'won', '', 'won'], left).offers).toEqual([null, null, null, null]);
   });
-  it('is the other way about for whoever comes last three times, except on the easiest', () => {
-    expect(run('pro', ['last', 'last', 'last']).offers).toEqual([null, null, 'rookie']);
-    expect(run('ace', ['last', '', 'last', 'last']).offers).toEqual([null, null, null, null]);
+  it('is the other way about for whoever is at the very back twice in three races, except on the easiest', () => {
+    expect([14, 15, 16].map(n => signOf(n, 16, 40))).toEqual(['', 'last', 'last']);
+    expect(run('pro', ['last', 'last']).offers).toEqual([null, 'rookie']);
+    expect(run('ace', ['last', '', 'last']).offers).toEqual([null, null, 'pro']);
+    expect(run('pro', ['last', '', '', 'last']).offers).toEqual([null, null, null, null]);
+    // Asked once and left alone, it takes three on end.
+    expect(run('pro', ['last', 'last', 'last'], run('pro', ['last', 'last']).rungs).offers).toEqual([null, null, 'rookie']);
     expect(run('rookie', ['last', 'last', 'last', 'last']).offers).toEqual([null, null, null, null]);
   });
   it('counts one level at a time, on the device, and takes nothing it cannot read', () => {
@@ -129,6 +133,17 @@ describe('the offer of other rivals', () => {
     expect(card.textContent).toContain('Medium');
     card.querySelector('button')!.click();
     expect(took).toBe(1);
+  });
+  it('is a card for help in the rain as well, with a word for it in every language', () => {
+    for (const T of Object.values(STRINGS)) {
+      let took = 0;
+      const page = (rain: screens.After['rain']): HTMLElement => screens.results(T, 'monza', [{ id: 'you', team: 'faenza', value: '' }], null, null, null, [null, [], null], { level: 'rookie', rain });
+      expect(page(null).querySelector('.gp-offer')).toBeNull();
+      const card = page(() => took++).querySelector('.gp-offer')!;
+      expect(card.textContent).toContain(T.rainHard);
+      card.querySelector('button')!.click();
+      expect(took).toBe(1);
+    }
   });
 });
 
@@ -233,7 +248,7 @@ describe('from one race to the next', () => {
     localStorage.clear();
     vi.resetModules();
   });
-  const played = async (prepare: (c: Career) => void, open: string, winner: boolean): Promise<{ root: HTMLElement; ids: string[]; grids: number[]; press: (q: string) => Promise<void> }> => {
+  const played = async (prepare: (c: Career) => void, open: string, winner: boolean, home = (s: Session, k: number): number => (k === s.player ? (winner ? 1 : 104.5) : 100 + k)): Promise<{ root: HTMLElement; ids: string[]; grids: number[]; press: (q: string) => Promise<void> }> => {
     vi.useFakeTimers();
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ({ getExtension: () => null })) as never);
@@ -255,7 +270,7 @@ describe('from one race to the next', () => {
       }
       if (s.time > 1) {
         s.phase = 'done';
-        s.cars.forEach((q, k) => Object.assign(q, { finished: q.entry.player ? (winner ? 1 : 104.5) : 100 + k, lap: s.laps }));
+        s.cars.forEach((q, k) => Object.assign(q, { finished: home(s, k), lap: s.laps }));
       }
       return { steer: 0, throttle: 1, brake: 0, boost: false };
     });
@@ -359,6 +374,22 @@ describe('from one race to the next', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(grids.at(-1)).toBe(place);
     end();
+  }, 60000);
+
+  it('leaves the rivals at the level they were at when the named one was beaten, however far off the winner was', async () => {
+    const level = async (foe: number): Promise<number> => {
+      localStorage.clear();
+      const { root, press } = await played(go, '.gp-row .way', false, (s, k) => (k === s.player ? 141 : k === s.foe ? foe : 100 + k * (k < 4 ? 1 : 10)));
+      await press('.gp-row .way');
+      await after(root);
+      const { rookie } = JSON.parse(localStorage.getItem('arcade-gp-form-2')!);
+      end();
+      vi.resetModules();
+      return rookie;
+    };
+    const [won, lost] = [await level(300), await level(101)];
+    expect(won).toBe(RIVAL_PACE.rookie);
+    expect(lost).toBeLessThan(won);
   }, 60000);
 
   it('is one press in a season with the duel on, from the place that was just earned', async () => {

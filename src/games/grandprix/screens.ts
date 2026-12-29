@@ -2,7 +2,7 @@
 import { h, svg, circuitMap, delta, fill, isDark, lapTime, pips, type Child } from './dom';
 import { CIRCUITS, SEASON, type CircuitId } from './circuits';
 import { TEAMS, TEAM_IDS, PLAYER, type TeamId } from './teams';
-import { canClimb, canDrop, circuitOf, clinches, DEFENCE, driverById, fightOf, harder, honours, lifetime, rivalChoices, RIVAL_TARGET, seasonOver, standings, startOf, type Career, type Fight, type RoundResult } from './season';
+import { bestOf, canClimb, canDrop, circuitOf, clinches, DEFENCE, driverById, fightOf, harder, honours, lifetime, rivalChoices, RIVAL_TARGET, seasonOver, standings, startOf, type Career, type Fight, type RoundResult } from './season';
 import { CIRCUIT_DATA } from './circuits.data';
 import { MEDALS, type Medal } from './medals';
 import { markChips } from './hud';
@@ -261,12 +261,15 @@ export interface After {
   was?: Fight | null;
   /** Other rivals, for somebody these are too slow or too quick for, and the way on with them. */
   offer?: { to: Difficulty; go: Go } | null;
+  /** Help in the rain, for somebody it has just beaten, and the way on with it. */
+  rain?: Go | null;
 }
 /** `c` is the career after the round. */
 export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | null, round: RoundResult | null, c: Career | null, buttons: [back: Child, others: Child[], main: Child], after: After): HTMLElement {
   const n = rows.findIndex(r => r.id === PLAYER.id) + 1;
-  const { stops = [], notes = [], offer, was } = after;
+  const { stops = [], notes = [], offer, was, rain } = after;
   const news: HTMLElement[] = [];
+  if (rain) news.push(h('div', { class: 'gp-offer' }, h('div', {}, h('strong', {}, T.rainHard), h('p', {}, T.rainNote)), button(T.rainHelp, rain)));
   if (offer) news.push(h('div', { class: 'gp-offer' }, h('div', {}, h('strong', {}, fill(offer.to === 'rookie' || (offer.to === 'pro' && after.level === 'ace') ? T.tooHard : T.tooEasy, { level: T[offer.to] })), c && !seasonOver(c) ? h('p', {}, T.staysPut) : null), button(fill(T.raceOn, { level: T[offer.to] }), offer.go)));
   if (round?.duel && rival && c) {
     const name = driverById(rival).name;
@@ -339,8 +342,12 @@ export function seasonEnd(T: Strings, c: Career, level: Difficulty, next: Go, ba
   const n = rows.findIndex(r => r.id === PLAYER.id) + 1;
   const { wins, podiums, poles } = honours(c);
   const titles = c.titles + (n === 1 ? 1 : 0);
+  const [won, lost] = c.settled ?? [0, 0];
+  const now = c.seats[PLAYER.id];
+  // For whoever was never near the front this is what the year came to.
+  const moved = c.began && c.began !== now ? h('p', { class: `gp-moved ${TEAMS[now].rank < TEAMS[c.began].rank ? 'up' : 'down'}` }, chip(c.began), TEAMS[c.began].name, ' \u2192 ', chip(now), h('strong', {}, TEAMS[now].name)) : null;
   return screen('gp-side', h('div', { class: 'gp-panel' }, head(n === 1 ? T.champion : fill(T.seasonDone, { n }), T.standings, titles ? h('p', {}, `${T.titles} ${titles}`) : null),
-    facts([[T.wins, String(wins)], [T.podiums, String(podiums)], [T.poles, String(poles)]]),
+    facts([[T.wins, String(wins)], [T.podiums, String(podiums)], [T.poles, String(poles)], ...(wins ? [] : [[T.bestFinish, fill(T.finished, { n: bestOf(c) })]] as Fact[]), ...(won + lost ? [[T.duels, `${won}\u2013${lost}`]] as Fact[] : [])]), moved,
     n === 1 ? h('p', { class: 'gp-ahead' }, level === 'ace' ? T.reignAce : fill(T.reign, { level: T[harder(level)] })) : null,
     field(T, rows, null), foot(button(T.toMenu, back, 'back'), [], button(T.nextYear, next, 'main'))));
 }
@@ -534,10 +541,11 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go, r
     return h('div', { class: 'gp-set', role: 'group', 'aria-label': label }, h('span', {}, label), h('div', { class: 'gp-segs' }, all));
   };
   const group = (name: string, note: string, ...kids: HTMLElement[]): HTMLElement => h('section', { class: 'gp-group' }, h('h3', {}, name, note ? h('small', {}, note) : null), kids);
+  const aid = (label: string, key: 'autoBrake' | 'steady'): HTMLElement => pick(label, key, [['off', T.off], ['wet', T.inRain], ['on', T.on]]);
   const now = resume ? T.atOnce : '';
   const race = group(T.race, resume ? T.fromNext : '', pick(T.difficulty, 'difficulty', levels(T) as [Difficulty, string][]), pick(T.laps, 'laps', [[3, '3'], [5, '5'], [10, '10']]),
     pick(T.weather, 'weather', [['auto', T.weatherAuto], ['dry', T.weatherDry], ['wet', T.weatherWet]]), pick(T.tyreWear, 'toll', tolls(T) as [Settings['toll'], string][]));
-  const help = group(T.groupHelp, now, flag(T.line, 'line'), flag(T.autoBrake, 'autoBrake'), flag(T.steady, 'steady'), flag(T.autoGas, 'autoGas'), flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
+  const help = group(T.groupHelp, now, flag(T.line, 'line'), aid(T.autoBrake, 'autoBrake'), aid(T.steady, 'steady'), flag(T.autoGas, 'autoGas'), flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
   const look = group(T.groupLook, now, pick(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]), pick(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]),
     flag(T.rear, 'rear'), flag(T.shine, 'shine'));
   return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.options, '', corner()),

@@ -15,7 +15,7 @@ import type { SkyRig } from './sky';
 import { RAILS } from './barriers';
 import { LAMPLIGHT } from './build';
 import { painted as handed } from './slim';
-import { squash } from './squash';
+import { squashShot } from './squash';
 
 /** The world-space sheet the ground reads: red gravel, green tarmac, blue sunlight. */
 export interface GroundMap {
@@ -59,6 +59,26 @@ const MESH = /* glsl */ `
 const WHEELS = 'float wheels(float off, float wide) { return 1.0 - smoothstep(wide * 0.75, wide * 1.15, abs(abs(off) - 0.86)); }';
 /** How much of a pixel, p to either side of a, is between two edges. */
 const BAR = 'float bar(float a, float lo, float hi, float p) { return clamp((min(a + p, hi) - max(a - p, lo)) / (2.0 * p), 0.0, 1.0); }';
+/**
+ * Where one day's paving met the next: a joint right across the road every forty to seventy metres, with tar run along it, which is what goes by under
+ * the car and says how fast that is. Never thinner than a pixel, only fainter, and of one tone with the road where it would be a line of dots.
+ */
+const JOINTS = /* glsl */ `
+        if (vRoad.x < ${FAR_OFF - 1000}.0) {
+          float jAt = vRoad.x / 54.0, jId = floor(jAt), jPx = fwidth(vRoad.x) * 0.5 + 0.004;
+          float jOff = (jAt - jId - 0.5) * 54.0 - 14.0 * (hash(vec2(jId, 5.3)) - 0.5);
+          float jFar = 1.0 - smoothstep(3.0, 10.0, jPx);
+          tar *= 1.0 + jFar * 0.14 * (mix(hash(vec2(jId, 6.1)), hash(vec2(jId + 1.0, 6.1)), clamp(0.5 + 0.5 * jOff / jPx, 0.0, 1.0)) - 0.5);
+          tar *= 1.0 - jFar * (0.14 * bar(jOff, -0.45, 0.45, jPx) + 0.3 * bar(jOff, -0.06, 0.06, jPx));
+          #ifndef LITE
+          // And here and there a piece cut out square and filled, darker than what it lies in and tarred round its edges.
+          float hAt = vRoad.x / 83.0, hId = floor(hAt), hPx = fwidth(d) * 0.5 + 0.004;
+          float hOff = (hAt - hId - 0.5) * 83.0 - 40.0 * (hash(vec2(hId, 2.3)) - 0.5), hSide = d - (hash(vec2(hId, 9.7)) - 0.5) * half_ * 1.3;
+          float hLong = 0.7 + 1.6 * hash(vec2(hId, 3.9)), hWide = 0.4 + 0.5 * hash(vec2(hId, 7.1));
+          float hAll = bar(hOff, -hLong, hLong, jPx) * bar(hSide, -hWide, hWide, hPx), hIn = bar(hOff, 0.05 - hLong, hLong - 0.05, jPx) * bar(hSide, 0.05 - hWide, hWide - 0.05, hPx);
+          tar *= 1.0 - jFar * step(hash(vec2(hId, 4.7)), 0.55) * (0.45 * (hAll - hIn) + 0.2 * hIn);
+          #endif
+        }`;
 /** `u` is metres from the line, `o` beyond the wall, `x` and `z` the nearest box's own, ahead of its middle and beyond it; pu and po half a pixel of each. */
 const PLACED = /* glsl */ `
     float o = vPool.y, u = vRoad.x - ${FAR_OFF}.0;
@@ -451,7 +471,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     worldPos(s, 'attribute vec4 aRoad; attribute vec2 aMore; attribute vec2 aPool; varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;', 'vRoad = aRoad; vMore = aMore; vPool = aPool;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
-      varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;`)
+      varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;
+      ${BAR}`)
       .replace(
         '#include <map_fragment>',
         /* glsl */ `
@@ -463,6 +484,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec3 sh = sheet(vW.xz);
         float gShade = sh.b;
         ${tarmac('vViewPosition.z')}
+        ${JOINTS}
         if (vPool.x < -1.5) { float loose = 1.0; ${LOOSE} }
         // Painted lines.
         float px = max(fwidth(d), 0.001) * 0.75;
@@ -576,21 +598,26 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     renderer.render(scene, new THREE.Camera());
     // Read back so that it can be packed as the other sheets are, and lies on the card once.
     // It is asked for and not waited for, or the page would stand still until the card had painted it.
-    const px = new Uint8ClampedArray(w * h * 4);
-    const read = renderer.readRenderTargetPixelsAsync(film, 0, 0, w, h, px);
+    const read = squashShot(renderer, film, 0, () => over).then(async small => {
+      if (small || over) return small;
+      const px = new Uint8ClampedArray(w * h * 4);
+      await renderer.readRenderTargetPixelsAsync(film, 0, 0, w, h, px);
+      const whole = new THREE.Texture(new ImageData(px, w, h) as unknown as HTMLImageElement);
+      whole.flipY = false;
+      return whole;
+    });
     renderer.setRenderTarget(was.target);
     renderer.setClearColor(was.color, was.alpha);
     renderer.shadowMap.enabled = was.shadow;
     look.dispose();
     for (const g of parts) g.dispose();
-    laying = read.then(() => {
-      if (over) return;
-      const sheet = new THREE.Texture(new ImageData(px, w, h) as unknown as HTMLImageElement);
-      sheet.flipY = false;
+    laying = read.then(sheet => {
+      if (!sheet) return;
+      if (over) return sheet.dispose();
       sheet.minFilter = THREE.LinearMipmapLinearFilter;
       sheet.anisotropy = lite ? 4 : 8;
       sheet.needsUpdate = true;
-      laid.value = handed(squash(sheet, 'cover'));
+      laid.value = handed(sheet);
       // A card that was taken away meanwhile gives nothing back; the circuit is loaded again then.
     }, () => {}).finally(() => film.dispose());
   };
@@ -844,6 +871,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       .replace('#include <opaque_fragment>', 'outgoingLight *= 1.0 / max(1.0, max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) / mix(60.0, 1.1, fine_));\n#include <opaque_fragment>')
       // A metalness of two is the mark of a lamp.
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance = diffuseColor.rgb * vec3(0.40, 0.32, 0.21) * indoors + diffuseColor.rgb * ${LAMPLIGHT} * max(0.0, vLit - 0.1); if (vFin.y > 1.5) { totalEmissiveRadiance = vColor.rgb; diffuseColor.rgb = vec3(0.0); }`);
+    // The sun is no more seen in a floor under a roof than it is through the roof.
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.0 - roofed;');
     shaded(s);
   }));
   const wall = props;
@@ -999,7 +1028,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float into = dot(ray, face);
         vec3 slip = went - ray * dot(went, face) / (abs(into) < 0.05 ? 0.05 : into);
         float gone = min((length(slip.xz) + abs(slip.y)) * ${CELLS / 2}.0, 40.0);
-        vec2 over = fwidth(pattern) * 1.4 + gone;
+        vec2 over = fwidth(pattern) * 1.4 + gone;${lite ? '\n        // With one dot to a pixel the diamonds run into an even veil while they are still some dots wide.\n        over += 6.0 * smoothstep(0.1, 0.3, over);' : ''}
         float wires = 1.0 - (1.0 - wire(pattern.x, over.x)) * (1.0 - wire(pattern.y, over.y));
         // A cable every two metres up, which the wires are tied to.
         float high = vUv.y + 0.0332, tall = max(fwidth(vUv.y) * 1.4, 1e-4), cable = clamp((min(fract(high) + tall * 0.5, 0.0196) - max(fract(high) - tall * 0.5, 0.0)) / tall, 0.0, 1.0);

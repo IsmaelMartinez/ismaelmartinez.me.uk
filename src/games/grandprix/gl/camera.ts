@@ -79,7 +79,8 @@ export const TALL: Record<Exclude<keyof typeof SHOTS, 'above' | 'both'>, Shot> =
   engine: { from: [0.9, 2.7, 0.75], by: [0, 0, 0], to: [-0.95, 0.75, 0.02], fov: [58, 52], tall: true },
   hatch: { from: [0.55, 2.35, -0.5], by: [0, 0, 0], to: [-0.98, 0.72, -0.3], fov: [56, 50], tall: true },
   push: { from: [0.9, 2.9, -0.5], by: [0, 0, 0], to: [-2.5, 0.5, 0.05], fov: [62, 62], tall: true },
-  corner: { from: [-0.7, 2.3, -1.15], by: [0, 0, 0], to: [0.1, 0.05, 0.35], fov: [64, 58], tall: true }
+  // Low enough for the faces of men who crouch and look down, turned so that both of them are in it.
+  corner: { from: [-0.7, 1.6, -1.15], by: [0, 0, 0], to: [-0.07, 0.35, 0.35], fov: [68, 62], tall: true }
 };
 
 /** How far the driver's head goes round for a look in the mirror, radians. */

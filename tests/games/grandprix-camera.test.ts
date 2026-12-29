@@ -422,6 +422,39 @@ describe('the pictures of a stop', () => {
     }
   });
 
+  it('look at faces and not down on caps from close to a wheel, on a phone held upright', () => {
+    const plan = planOf(newCondition());
+    const list = jobs(newCondition());
+    const total = stopTime(list);
+    for (const turn of [0, 1, 2, 3]) {
+      const q = shotOf('corner', true, plan, turn);
+      const steep: number[] = [];
+      let pictures = 0;
+      const p: PitStop = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false };
+      for (let e = 0; e < total; e += DT) {
+        p.left = total - e;
+        if (takeOf(p, true, plan, turn) !== 'corner') continue;
+        pictures++;
+        const camera = new THREE.PerspectiveCamera(q.fov[0] + ((q.fov[1] - q.fov[0]) * e) / total, 390 / 780);
+        camera.position.set(...q.from);
+        camera.lookAt(...q.to);
+        camera.rotateX(0.09);
+        camera.updateMatrixWorld();
+        // Of those who are at that wheel: how far up from their heads one has to look to see whoever is filming.
+        for (const h of heads(scene({ e, T: total, plan, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e }))) {
+          const head = new THREE.Vector3(...h);
+          const v = head.clone().project(camera);
+          if (Math.max(Math.abs(v.x), Math.abs(v.y)) > 0.95 || v.z > 1 || head.distanceTo(camera.position) > 4) continue;
+          steep.push((Math.atan2(q.from[1] - h[1], Math.hypot(q.from[0] - h[0], q.from[2] - h[2])) * 180) / Math.PI);
+        }
+      }
+      steep.sort((a, b) => a - b);
+      expect(steep.length / pictures, `heads at turn ${turn}`).toBeGreaterThan(2);
+      expect(steep[steep.length >> 1], `turn ${turn}`).toBeLessThan(25);
+      expect(steep.at(-1)!, `turn ${turn}`).toBeLessThan(38);
+    }
+  });
+
   it('close in on the board all through the count, on its side of the lane, and let go with the car', () => {
     for (const id of ['montmelo', 'interlagos'] as const) {
       const s = field(id, false);

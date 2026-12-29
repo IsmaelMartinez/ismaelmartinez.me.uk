@@ -100,6 +100,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           vec4 front = projectionMatrix * vec4(c.xy, min(c.z + aPos.w * (lies ? 0.5 : 1.0) * wrap, -0.2), 1.0); gl_Position.z = front.z / front.w * gl_Position.w;
           // One about to pass through the lens would be a flat fog over everything: it thins out first.
           vC.a *= smoothstep(0.8, 2.5, -c.z);
+          // And one that can no longer be seen is not painted either: those nearest the lens cover the most of the picture.
+          if (vC.a < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }
       }`,
     fragmentShader: /* glsl */ `
@@ -309,7 +311,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     group.add(rain);
   }
 
-  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.5, 0.46, 0.4, 0.06], spray: [0.86, 0.9, 0.95, 0.17], wake: [0.92, 0.96, 1.01, 0.29], splash: [0.95, 1, 1.05, 0.4], mire: [0.36, 0.30, 0.22, 0.42], slurry: [0.55, 0.49, 0.4, 0.36], launch: [0.9, 0.9, 0.93, 0.27], veil: [0.92, 0.93, 0.96, 0.05], streak: [0.9, 0.9, 0.93, 0.34], boil: [0.88, 0.88, 0.91, 0.2], ring: [1.05, 1, 0.9, 0.24], fan: [1.05, 1.1, 1.15, 0.5], steam: [0.82, 0.84, 0.88, 0.16] };
+  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.5, 0.46, 0.4, 0.06], spray: [0.86, 0.9, 0.95, 0.17], wake: [0.92, 0.96, 1.01, 0.42], splash: [0.95, 1, 1.05, 0.4], mire: [0.36, 0.30, 0.22, 0.42], slurry: [0.55, 0.49, 0.4, 0.36], launch: [0.9, 0.9, 0.93, 0.27], veil: [0.92, 0.93, 0.96, 0.05], streak: [0.9, 0.9, 0.93, 0.34], boil: [0.88, 0.88, 0.91, 0.2], ring: [1.05, 1, 0.9, 0.24], fan: [1.05, 1.1, 1.15, 0.5], steam: [0.82, 0.84, 0.88, 0.16] };
   /** With fewer of them to go round, each is bigger and thicker. */
   const few = density < 0.8;
   const CHIP = { stone: [0.52, 0.45, 0.34], blade: [0.13, 0.2, 0.05], soil: [0.12, 0.085, 0.05], drop: [0.95, 1, 1.06] };
@@ -453,7 +455,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       }
       const thin = few && kind === 'wake';
       emit(x, y, z, thin ? size * 1.2 : size, r * k, g * k, b * k, thin ? a * 1.45 : a, vx + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.4, vz + (Math.random() - 0.5) * 2.4, 0,
-        kind === 'wake' ? 1.1 + Math.random() * 0.5 : water ? 0.75 + Math.random() * 0.5 : kind === 'dust' ? 1.3 + Math.random() * 1.6 : kind === 'tyre' ? 0.9 + Math.random() * 1.1 : 0.7 + Math.random() * 0.9, water ? 2 : kind === 'dust' || kind === 'tyre' ? 3 : 1);
+        kind === 'wake' ? 0.85 + Math.random() * 0.4 : water ? 0.75 + Math.random() * 0.5 : kind === 'dust' ? 1.3 + Math.random() * 1.6 : kind === 'tyre' ? 0.9 + Math.random() * 1.1 : 0.7 + Math.random() * 0.9, water ? 2 : kind === 'dust' || kind === 'tyre' ? 3 : 1);
     },
     update(cars, player, dt, camera, aid, seated = false, there = () => true) {
       air.uniforms.wrap.value = seated ? 0 : 0.4;
@@ -538,9 +540,9 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
             }
           } else {
             if (wet && c.vx > (c.pit ? 5 : 12) && w > 1) {
-              // The one or two the player is right behind trail a wall of it, and what that takes is taken from those nobody is following.
+              // The one or two the player is right behind trail a wall of it: thick and not many, since a phone pays for every pixel of each, and those nobody is following have less.
               const led = !mine && dist < 48 && (c.x - me.x) * Math.cos(me.a) + (c.z - me.z) * Math.sin(me.a) > 6;
-              if (chance(42 * clamp(c.vx / 60, 0.2, 1.2) * (led ? 1.15 : mine ? 0.9 : dist < 48 ? 0.7 : 0.4))) fx.puff(x - cos * 0.45 - wx * Math.random() * 0.02, c.y + (led ? 0.45 : 0.35), z - sin * 0.45 - wz * Math.random() * 0.02, led ? 'wake' : 'spray', wx * (led ? 0.5 : 0.42), wz * (led ? 0.5 : 0.42), led ? 1.3 : 0.7);
+              if (chance(42 * clamp(c.vx / 60, 0.2, 1.2) * (led ? 0.75 : mine ? 0.9 : dist < 48 ? 0.7 : 0.4))) fx.puff(x - cos * 0.45 - wx * Math.random() * 0.02, c.y + (led ? 0.45 : 0.35), z - sin * 0.45 - wz * Math.random() * 0.02, led ? 'wake' : 'spray', wx * (led ? 0.5 : 0.42), wz * (led ? 0.5 : 0.42), led ? 1.2 : 0.7);
               // Through a puddle it goes up in a sheet to either side.
               if (waterAt(t, c.place.i, c.place.d) > 0.3 && c.vx > 25 && chance(130)) fx.puff(x - sin * s * 0.5, c.y + 0.3, z + cos * s * 0.5, 'splash', wx * 0.55 - sin * s * 6, wz * 0.55 + cos * s * 6, 0.55);
             }

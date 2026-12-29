@@ -357,6 +357,48 @@ describe('the collar', () => {
     expect(pairs.length).toBeGreaterThan(100);
     expect(off).toEqual([]);
   });
+
+  it('is never cut into rags by a throat that comes through it', () => {
+    // Where the two cross it is the collar that is seen, since the throat is taken to be further away than it is: by more than it ever comes out.
+    const under = Number(/const UNDER = ([\d.]+);/.exec(SHADER)?.[1] ?? 0) * Number(/float under_ = \$\{f1\(UNDER\)\} \* \(1\.0 - smoothstep\(rim_ \+ 0\.008, .*[\s\S]*gl_Position\.z = off_\.z \/ off_\.w \* gl_Position\.w;/.test(SHADER));
+    const g = figure.near;
+    const code = g.attributes.aCode;
+    const corners = g.index!.array;
+    const collar = Array.from({ length: corners.length / 3 }, (_, k) => [corners[k * 3], corners[k * 3 + 1], corners[k * 3 + 2]]).filter(c => c.every(k => Math.round(code.getX(k)) === 8));
+    const { data, width } = figure.forms.image as unknown as { data: Uint16Array; width: number };
+    const neck = figure.facts.neck;
+    const kinds = figure.head.attributes.aCode;
+    // The throats of all twelve of them, below where a collar ends, and how much of each corner goes with the head: as the shader has it.
+    const rows = Math.ceil(kinds.count / (width / 2));
+    const throat = figure.facts.faces.flatMap((_, f) => Array.from({ length: kinds.count }, (_, k) => {
+      const o = ((f * rows + Math.floor(k / (width / 2))) * (width / 2) + (k % (width / 2))) * 8;
+      return kinds.getX(k) > 0.5 ? null : new THREE.Vector3(...[0, 1, 2].map(q => THREE.DataUtils.fromHalfFloat(data[o + q]) + neck[q]));
+    })).flatMap(p => {
+      if (!p) return [];
+      const rim = neck[1] - 0.052 + 0.4 * (neck[2] + 0.061 - p.z);
+      const low = Math.max(-0.075, rim - neck[1]);
+      const up = THREE.MathUtils.smoothstep(p.y - neck[1] - low, 0, Math.max(0.06, -0.012 - low));
+      return p.y < rim + 0.008 && p.z > neck[2] + 0.02 ? [{ p, up }] : [];
+    });
+    expect(throat.length).toBeGreaterThan(200);
+    let most = 0;
+    for (const [, pose] of REACHES) {
+      const { people, at } = troupe();
+      for (let k = 0; k < 90; k++) people.pose(0, { ...standing, ...pose, dt: 1 / 60 });
+      const now = skinned(people, g);
+      const shapes = collar.map(c => c.map(k => new THREE.Vector3().fromArray(now, k * 3)));
+      const ray = new THREE.Ray();
+      const hit = new THREE.Vector3();
+      for (const { p, up } of throat) {
+        const here = at(0, 'chest', p).lerp(at(0, 'head', p), up);
+        const middle = at(0, 'chest', new THREE.Vector3(neck[0], p.y, neck[2]));
+        ray.set(here, middle.clone().sub(here).normalize());
+        for (const [a, b, c] of shapes) if (ray.intersectTriangle(a, b, c, false, hit) && hit.distanceTo(here) < middle.distanceTo(here) - 0.01) most = Math.max(most, hit.distanceTo(here));
+      }
+      people.dispose();
+    }
+    expect(most, 'out of the collar').toBeLessThan(under);
+  });
 });
 
 describe('how they move', () => {

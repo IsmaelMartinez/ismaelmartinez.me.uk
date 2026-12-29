@@ -648,9 +648,9 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         return frames([side * (0.55 + 0.25 * v), h + 0.7, 5], [side * 0.86, h + 0.98, 0], clamp(opens(1.02 / camera.aspect, 5), 18, 50));
       }
       if (now === 5) {
-        // In among it while the bottles are open.
+        // In among it while the bottles are open. The cups stand on everybody's left meanwhile, so the third man's is the furthest out, and lowest.
         const v = smooth(SPRAYS - 0.6, DRY + 0.1, u);
-        return frames([1.9 - 1.1 * v, h + 0.35, tall ? 6.4 : 5.4], [0, h + (tall ? 0.95 : 1.1), 0], clamp(opens((tall ? 2 : 2.95) / Math.min(camera.aspect, 1.78), tall ? 6.5 : 5.5), 24, 66));
+        return frames([1.9 - 1.1 * v, h + 0.35, tall ? 9.2 : 5.7], [0.22, h + (tall ? 0.8 : 0.93), 0], clamp(opens((tall ? 2.75 : 3.1) / Math.min(camera.aspect, 1.78), tall ? 9.3 : 5.8), 24, 66));
       }
       if (now === 4 && tall) {
         // The three of them from low down among those who clap, creeping in and past: tall enough for the cups and for whoever is in front.

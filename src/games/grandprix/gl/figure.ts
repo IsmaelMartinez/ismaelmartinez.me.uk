@@ -144,6 +144,8 @@ function stiffen(g: THREE.BufferGeometry, y: number): void {
   near.forEach((k, i) => place.setZ(k, flat[i]));
 }
 
+/** How much further away than it is the throat is taken to be inside a collar, in metres. */
+const UNDER = 0.05;
 /** Hangs the lower edge of the collar on the same bones as the cloth it lies on, or the two part, the more the further he bends and reaches. */
 function settle(g: THREE.BufferGeometry): void {
   const { position: place, aCode: code, aBone, aWeight } = g.attributes as Record<string, THREE.BufferAttribute>;
@@ -1113,7 +1115,15 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
           place += k1_.x * (brow * vec3(way_ * -0.0035, -0.0052, 0.0015) + vec3(0.0, 0.0012 * sign(-y_), -0.0012) * exp(-dx * dx / 0.0006 - y_ * y_ / 0.00005));
         }`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mat3(bent) * facing);')
-      .replace('#include <begin_vertex>', 'vec3 transformed = off ? vec3(0.0) : (bent * vec4(place, 1.0)).xyz;');
+      .replace('#include <begin_vertex>', 'vec3 transformed = off ? vec3(0.0) : (bent * vec4(place, 1.0)).xyz;')
+      // A throat and a collar that is drawn up by the arms go through one another here and there. As far up as the collar goes the throat is taken
+      // for some way further off than it is, so that it is always the collar one sees, and its own edge.
+      .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+        if (aCode < 0.5) {
+          float under_ = ${f1(UNDER)} * (1.0 - smoothstep(rim_ + 0.008, rim_ + 0.03, place.y));
+          vec4 off_ = projectionMatrix * vec4(mvPosition.xyz * (1.0 - under_ / min(mvPosition.z, -0.1)), 1.0);
+          gl_Position.z = off_.z / off_.w * gl_Position.w;
+        }`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vCode; varying float vRow; centroid varying vec3 vRest; centroid varying vec3 vFace; uniform sampler2D shade; uniform sampler2D names; flat varying vec4 vMood; flat varying vec2 vGaze; centroid varying float vLip; centroid varying vec3 vComb;\n${WORN}${STITCH}${RAIN}${CUT}`)
       .replace('#include <map_fragment>', /* glsl */ `
@@ -1383,36 +1393,57 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     const t = clamp((x - a) / (b - a), 0, 1);
     return t * t * (3 - 2 * t);
   };
-  /** How far an arm is out of the chest at the elbow and along the forearm; less than nought is inside. */
-  const clear = (elbow: THREE.Vector3, wrist: THREE.Vector3): number => {
+  /** How far the arm from the elbow at `v.d` to the wrist at `v.b` is out of the chest, there and along the forearm; less than nought is inside. It is asked for over and over, so nothing is handed over or back but in here: a number that a function is given or gives is one for the collector whenever the two were not compiled as one. */
+  const room = new Float64Array(1);
+  const clears = (): void => {
+    const e = unchest.elements;
     let least = 9;
     for (let k = 0; k < 3; k++) {
       const t = k * 0.3;
-      v.h.set(elbow.x + (wrist.x - elbow.x) * t, elbow.y + (wrist.y - elbow.y) * t, elbow.z + (wrist.z - elbow.z) * t).applyMatrix4(unchest);
+      const x = v.d.x + (v.b.x - v.d.x) * t;
+      const y = v.d.y + (v.b.y - v.d.y) * t;
+      const z = v.d.z + (v.b.z - v.d.z) * t;
+      const side = (e[0] * x + e[4] * y + e[8] * z + e[12]) / RIBS.wide;
+      const deep = (e[2] * x + e[6] * y + e[10] * z + e[14] - RIBS.ahead) / RIBS.deep;
       // An arm that hangs beside the ribs is thinner than one that lies across them, and below the belt there are none.
-      least = Math.min(least, hypot(v.h.x / RIBS.wide, (v.h.z - RIBS.ahead) / RIBS.deep) - 1 + ease(1.02, 0.9, v.h.y));
+      const below = Math.min(1, Math.max(0, (1.02 - (e[1] * x + e[5] * y + e[9] * z + e[13])) / 0.12));
+      least = Math.min(least, Math.sqrt(side * side + deep * deep) - 1 + below * below * (3 - 2 * below));
     }
-    return least;
+    room[0] = least;
   };
   /** The arm that is being laid, for the two below: which side, what it is about and how far it has got with it, how long its bones are, and what the other hand has. */
   const limb = { n: 0, q: 1, kind: 0, got: 0, one: 0, two: 0, other: null as P3 | null, ear: false, flat: false, under: false, rest: false, want: false, leaves: false, size: 0.9, held: 0, its: null as Row['arms'][number] | null };
-    /** Puts the elbow where it belongs for the wrist: down and back, but out in front of a hand that is held up, and never in the ribs. */
+  const [mid, here, past] = [V(), V(), V()];
+  /** Puts the elbow where it belongs for the wrist: down and back, but out in front of a hand that is held up, and never in the ribs. */
   const bends = (): void => {
     const { kind, q, one, two } = limb;
     const high = kind && kind < 3 ? ease(-0.12, 0.08, v.b.y - v.a.y) : 0;
     v.c.copy(v.f).multiplyScalar(kind === 3 ? 0.1 : -0.55 + 1.1 * high).addScaledVector(v.l, (kind ? 0.36 - 0.06 * high : 0.1) * q).setY(-0.75);
     bendAt(v.d, v.a, v.b, one, two, v.c);
-    let room = clear(v.d, v.b);
-    if (room >= 0) return;
-    // Round the line from the shoulder to the wrist, outwards, until it is clear.
-    const round = 0.16 * (Math.sign(v.c.crossVectors(v.n, v.o).dot(v.l) * q) || 1);
-    for (let k = 0; k < 12; k++) {
-      const had = room;
-      v.d.sub(v.a).applyAxisAngle(v.n, round).add(v.a);
-      room = clear(v.d, v.b);
-      if (room >= 0 || room < had - 1e-4) {
-        v.d.sub(v.a).applyAxisAngle(v.n, -round * (room >= 0 ? room / (room - had) : 1)).add(v.a);
-        return;
+    clears();
+    if (room[0] >= 0) return;
+    // Round the line from the shoulder to the wrist, outwards, until it is clear. That is a circle: `mid` is its middle, and `here` and `past` are
+    // where on it the elbow is now and a quarter further on.
+    here.subVectors(v.d, v.a);
+    mid.copy(v.n).multiplyScalar(here.dot(v.n));
+    here.sub(mid);
+    mid.add(v.a);
+    past.crossVectors(v.n, here);
+    const step = past.dot(v.l) * q < 0 ? -0.16 : 0.16;
+    for (let k = 1, last = false; k <= 12; k++) {
+      const had = room[0];
+      let by = k;
+      for (;;) {
+        const c = Math.cos(by * step);
+        const s = Math.sin(by * step);
+        v.d.x = mid.x + here.x * c + past.x * s;
+        v.d.y = mid.y + here.y * c + past.y * s;
+        v.d.z = mid.z + here.z * c + past.z * s;
+        if (last) return;
+        clears();
+        last = room[0] >= 0 || room[0] < had - 1e-4;
+        if (!last) break;
+        by -= room[0] >= 0 ? room[0] / (room[0] - had) : 1;
       }
     }
   };
@@ -1465,7 +1496,10 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   };
   /** Where that has the middle of the hand, and which way it goes on from there: `up` and `back` as `onGun` has them. */
   const onto = (g: NonNullable<Pose['gun']>, h: 0 | 1, q: number, lies: Row['arms'][number]['lies'], to: THREE.Vector3): void => {
-    const [c, s, k, m] = [Math.cos(g.turn), Math.sin(g.turn), Math.cos(g.tip), Math.sin(g.tip)];
+    const c = Math.cos(g.turn);
+    const s = Math.sin(g.turn);
+    const k = Math.cos(g.tip);
+    const m = Math.sin(g.tip);
     const [up, back] = GRASP[h];
     const nose = lies.nose.set(k * c, -m, k * s);
     lies.about.set(m * c, k, m * s);
@@ -1594,7 +1628,10 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   const settles = (r: Row, p: Pose, dt: number): void => {
     if (r.fresh || !dt) {
       if (!r.fresh) return;
-      for (const [g, to] of [[r.hip, p.hip], [r.back, p.lean], [r.face, p.a]] as const) [g.at, g.v] = [to, 0];
+      r.hip.at = p.hip;
+      r.back.at = p.lean;
+      r.face.at = p.a;
+      r.hip.v = r.back.v = r.face.v = 0;
       r.vx = r.vz = r.sx = r.sz = r.ox = r.oz = r.px = r.pz = r.push = r.list = 0;
       return;
     }
@@ -1602,12 +1639,16 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     glide(r.hip, p.hip, 1.7, 15, dt);
     glide(r.back, p.lean, 5, 60, dt);
     glide(r.face, r.face.at + round(r.face.at, p.a), 9.5, 130, dt);
-    const [vx, vz] = [(p.x - r.x) / dt, (p.z - r.z) / dt];
+    // No lists here, not even to name two things at once: until it has been compiled for good, each of them is left to the collector.
+    const vx = (p.x - r.x) / dt;
+    const vz = (p.z - r.z) / dt;
     // Whatever his feet do, his hips go on for a moment as they went, and come back over them.
     const RATE = 13;
     r.px += r.vx - vx;
     r.pz += r.vz - vz;
-    const [kx, kz, less] = [r.px + RATE * r.ox, r.pz + RATE * r.oz, Math.exp(-RATE * dt)];
+    const kx = r.px + RATE * r.ox;
+    const kz = r.pz + RATE * r.oz;
+    const less = Math.exp(-RATE * dt);
     r.ox = (r.ox + kx * dt) * less;
     r.oz = (r.oz + kz * dt) * less;
     r.px = (r.px - RATE * kx * dt) * less;
@@ -1623,7 +1664,8 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     const late = 1 - Math.exp(-dt * 7);
     r.sx += (vx - r.sx) * late;
     r.sz += (vz - r.sz) * late;
-    const [c, s] = [Math.cos(r.face.at), Math.sin(r.face.at)];
+    const c = Math.cos(r.face.at);
+    const s = Math.sin(r.face.at);
     const upright = clamp((r.hip.at - 0.45) / 0.35, 0.25, 1);
     const ahead = (vx - r.sx) * c + (vz - r.sz) * s;
     const aside = (vx - r.sx) * s - (vz - r.sz) * c;

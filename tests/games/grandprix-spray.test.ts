@@ -1,0 +1,79 @@
+/** What the spray of a wet race costs to paint on a phone, and that whoever is right behind somebody still drives into a wall of it. */
+import * as THREE from 'three';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { createRig } from '../../src/games/grandprix/gl/camera';
+import { createFx } from '../../src/games/grandprix/gl/fx';
+import source from '../../src/games/grandprix/gl/fx.ts?raw';
+import type { SkyRig } from '../../src/games/grandprix/gl/sky';
+import { createSession, tickSession } from '../../src/games/grandprix/race';
+import { entriesOf, newCareer } from '../../src/games/grandprix/season';
+import { buildTrack } from '../../src/games/grandprix/track';
+import { seededRng } from '../../src/games/engine/math';
+import { lineDriver } from './grandprix-policies';
+
+const real = Math.random;
+beforeAll(() => {
+  const pen = { createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, beginPath() {}, lineTo() {}, fill() {}, fillStyle: '' };
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) });
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+  Math.random = real;
+});
+
+/** The first 40 seconds of a wet race with the whole field: how many times over the picture is painted with spray, and how much of what is behind it that takes. */
+function measured(id: 'montreal' | 'spa'): { over: number; hides: number } {
+  const sky = { horizon: new THREE.Color(0.6, 0.6, 0.6), sunColor: new THREE.Color(1, 0.9, 0.8), sun: new THREE.Vector3(0.4, 0.5, 0.7).normalize(), mood: { power: 4, exposure: 1 } } as unknown as SkyRig;
+  const t = buildTrack(id, true);
+  const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 3, toll: 'none' });
+  s.phase = 'live';
+  const me = s.cars[s.player];
+  const { camera, follow } = createRig();
+  camera.aspect = 844 / 390;
+  Math.random = seededRng(107);
+  // As thick as `low` has it.
+  const fx = createFx(t, sky, 0.5);
+  const g = (fx.group.children[0] as THREE.Mesh).geometry;
+  const [pos, col, vel] = ['aPos', 'aCol', 'aVel'].map(n => g.getAttribute(n).array);
+  const bot = lineDriver(0.93);
+  const v = new THREE.Vector3();
+  let [over, hides, pictures] = [0, 0, 0];
+  for (let f = 0; f < 60 * 40; f++) {
+    for (let k = 0; k < 2; k++) tickSession(s, bot(s), 1 / 120);
+    follow(t, me, 1 / 60, false);
+    camera.updateMatrixWorld();
+    fx.update(s.cars, s.player, 1 / 60, camera, false);
+    if (f < 300 || f % 6) continue;
+    pictures++;
+    const { elements: P } = camera.projectionMatrix;
+    const across = (at: number, half: number): number => Math.max(0, Math.min(1, at + half) - Math.max(-1, at - half)) / 2;
+    for (let o = 0; o < pos.length; o += 4) {
+      if (!pos[o + 3] || vel[o + 3] > 0.5) continue;
+      v.set(pos[o], pos[o + 1], pos[o + 2]).applyMatrix4(camera.matrixWorldInverse);
+      const far = -v.z;
+      const thick = col[o + 3] * THREE.MathUtils.smoothstep(far, 0.8, 2.5);
+      // As the shader has it, below.
+      if (far < 0.5 || thick < 0.01) continue;
+      const half = pos[o + 3] / 2 / far;
+      const area = across((v.x * P[0]) / far, half * P[0]) * across((v.y * P[5]) / far, half * P[5]);
+      over += area;
+      hides += area * thick;
+    }
+  }
+  fx.dispose();
+  Math.random = real;
+  return { over: over / pictures, hides: hides / pictures };
+}
+
+it('costs a phone no more than it did before there was a wall of it behind the car in front, and still is one', () => {
+  const [montreal, spa] = [measured('montreal'), measured('spa')];
+  // Before the wall it was 2.7 and 1.2 times the picture, hiding 0.12 and 0.05 of it; the first wall took two and a half times as much.
+  expect(montreal.over).toBeLessThan(2.9);
+  expect(spa.over).toBeLessThan(1.25);
+  expect(montreal.hides).toBeGreaterThan(0.3);
+  expect(spa.hides).toBeGreaterThan(0.09);
+});
+
+it('does not paint what is too thin to be seen', () => {
+  expect(source).toMatch(/vC\.a \*= smoothstep\(0\.8, 2\.5, -c\.z\);[^;]*if \(vC\.a < 0\.01\) gl_Position = vec4\(2\.0/);
+});

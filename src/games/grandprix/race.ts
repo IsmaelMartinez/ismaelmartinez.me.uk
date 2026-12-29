@@ -2015,6 +2015,8 @@ const insideOf = (t: Track): 1 | -1 => (t.lineK[wrap(Math.round((firstBend(t) + 
 /** Metres between the middles of two cars side by side that a rival leaves the player, whatever its line does; and the share of the player's braking, s, that it reads off their lights. */
 const LANE = 2.6;
 const SEEN = 0.1;
+/** And how slow it gets for one it lets go, m/s: beside somebody who has stopped it drives on, or the two would stand there until the end of the race. */
+const CREEPS = 9;
 /** Seconds ahead a rival looks for its line. */
 const AHEAD = 0.2;
 
@@ -2167,7 +2169,7 @@ function driveRival(s: Session, k: number, dt: number): void {
     to = clamp(to > most ? most : least, -room, room);
     c.offset = to - line;
     // Leant on with no road left, whoever is not in front lets go of it, as anybody would. One who is in front drives on out of it.
-    if ((most < -room || least > room) && gapTo(c.place.s, me.place.s, t.length) > -2) limit = Math.min(limit, me.vx - 3);
+    if ((most < -room || least > room) && gapTo(c.place.s, me.place.s, t.length) > -2) limit = Math.min(limit, Math.max(CREEPS, me.vx - 3));
   }
   // Off the line there is less grip, as there is for the player. Whoever covers the inside has braked for it: with the whole of that taken off them they were passed more often than those who drove on.
   limit *= 1 - clamp(Math.abs(c.place.d - line) / 5, 0, 1) * Math.min(1, Math.abs(t.lineK[c.place.i]) * 110) * (c.guard ? HELD : 0.13);

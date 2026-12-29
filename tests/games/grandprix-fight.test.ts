@@ -83,6 +83,22 @@ describe('a rival who is leant on at the edge of the road', () => {
 });
 
 describe('a rival behind the player', () => {
+  it('drives on past somebody who has stopped beside it, and does not stand there with them', () => {
+    for (const id of ['spa', 'monza', 'kyalami'] as const) for (const side of [-1, 1]) {
+      const t = lay(id);
+      const s = race(t, 1);
+      const [me, o] = s.cars;
+      // Against the edge of the road, with the player's car standing a little further in.
+      const at = 220;
+      set(s, o, at + 1.5, side * (t.half - 1.1), 1);
+      for (let k = 0; k < 8 / DT; k++) {
+        set(s, me, at, side * (t.half - 3.2), 0);
+        tickSession(s, { ...IDLE, brake: 1 }, DT);
+      }
+      expect(gapTo(at, o.place.s, t.length), `${id}, ${side}`).toBeGreaterThan(30);
+    }
+  });
+
   it('reads the brake lights of somebody who brakes sooner than it would', () => {
     const t = lay('monza');
     /** How near it gets to a car that brakes from top speed on the straight, middle to middle, and with nowhere to go but behind. */

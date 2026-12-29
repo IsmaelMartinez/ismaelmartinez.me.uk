@@ -160,7 +160,7 @@ export function initCasksGame(): void {
   const whereIs = (spot: Spot): SpotPlace => spotIn(story, spot);
 
   /** The weather, outdoors: it is everywhere, so there is nowhere to walk to for it. */
-  const overhead = (spot: Spot): boolean => spot === 'sky' && story.place !== 'pub';
+  const overhead = (spot: Spot): boolean => spot === 'sky' && story.place !== 'pub' && story.place !== 'shop';
 
   function sayWhat(): void {
     const v = verb ?? (pointed ? plain(pointed) : other ? 'look' : null);

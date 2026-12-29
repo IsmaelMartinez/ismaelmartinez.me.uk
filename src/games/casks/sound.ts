@@ -26,7 +26,7 @@ const STEPS: Record<'sand' | 'stone', readonly number[]> = { sand: [0.14, 0.74, 
 export function bedsFor(stage: Stage, weather: Weather): Partial<Record<Bed, number>> {
   // Nothing but the music under the talking there: a crackle and a draught with no fire or door in the picture were only noise.
   if (stage === 'house') return {};
-  const out = stage === 'pub' ? 0.2 : 1;
+  const out = stage === 'pub' || stage === 'shop' ? 0.2 : 1;
   return {
     ...(stage === 'beach' && { waves: 0.5 }),
     ...(stage === 'harbour' && { harbour: 0.36, waves: 0.16 }),
@@ -169,7 +169,7 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
         on.next = from + long - LAP;
       }
       if (now > far) {
-        const outside = stage !== 'pub' && stage !== 'house';
+        const outside = stage !== 'pub' && stage !== 'shop' && stage !== 'house';
         if (far && outside) play(weather === 'fog' ? 'foghorn' : 'gull', weather === 'fog' ? 0.14 : 0.07);
         far = now + 19 + (paces % 7) * 2;
       }
@@ -177,7 +177,7 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
     step(stage) {
       const ground = stage === 'beach' ? 'sand' : 'stone';
       const spots = STEPS[ground];
-      play(ground, ground === 'sand' ? 0.3 : stage === 'pub' ? 0.16 : 0.22, 0, spots[(paces++ * 5) % spots.length], 0.34);
+      play(ground, ground === 'sand' ? 0.3 : stage === 'pub' || stage === 'shop' ? 0.16 : 0.22, 0, spots[(paces++ * 5) % spots.length], 0.34);
     },
     voice(who) {
       if (who === 'gull') play('gull', 0.3);

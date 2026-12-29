@@ -261,7 +261,7 @@ function sea(ctx: Ctx, wide: number, weather: Weather): void {
 /** Sky, weather, and the islands nobody here has a good word for. */
 function distance(ctx: Ctx, stage: Stage, weather: Weather): void {
   // Nothing of it is seen from indoors.
-  if (stage === 'pub' || stage === 'house') return;
+  if (stage === 'pub' || stage === 'shop' || stage === 'house') return;
   const wide = Math.ceil(farWidth(stage) / PIXEL);
   sky(ctx, wide, weather);
   clouds(ctx, wide, weather);

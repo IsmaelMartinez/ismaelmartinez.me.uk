@@ -1,7 +1,7 @@
 /** What makes a race worth running: rivals who err, push and find the player's level, and a boost and a shunt that count for something. */
 import { describe, expect, it } from 'vitest';
 import { BOOST, newBody, newFooting, stepBody } from '../../src/games/grandprix/car';
-import { newForm, nextPace, raised, sane } from '../../src/games/grandprix/form';
+import { holds, newForm, nextPace, raised, sane } from '../../src/games/grandprix/form';
 import { lanePath, pitSide } from '../../src/games/grandprix/pits';
 import { createSession, putOnTrack, revsOf, specFor, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
@@ -39,6 +39,20 @@ describe('the level of the field', () => {
     // A level found before all of them were raised goes up with them.
     expect(raised({ rookie: 0.6, pro: 0.8 })).toEqual({ rookie: 0.65, pro: expect.closeTo(0.85), ace: newForm().ace });
     expect(raised({})).toEqual(newForm());
+  });
+
+  it('does not come down for somebody who has beaten their rival, stood on the podium or been thrown off by the rain, and goes up for them all the same', () => {
+    const after = (gap: number, place: number, foe: number | null, soaked: boolean, d: 'pro' | 'rookie' = 'pro'): number => nextPace(d, 0.8, gap, 280, holds(d, place, foe, soaked));
+    expect(after(-20, 8, 9, false)).toBe(0.8);
+    expect(after(-9, 3, null, false)).toBe(0.8);
+    expect(after(-9, 2, 1, false)).toBe(0.8);
+    expect(after(-60, 16, 2, true)).toBe(0.8);
+    expect(after(-20, 8, 7, false)).toBeLessThan(0.78);
+    expect(after(-20, 8, null, false)).toBeLessThan(0.78);
+    expect(after(8, 1, 5, false)).toBeGreaterThan(0.83);
+    // On easy the points are part of it.
+    expect(after(-20, 6, 9, false, 'rookie')).toBe(0.8);
+    expect(after(-20, 8, 9, false, 'rookie')).toBeLessThan(0.78);
   });
 
   it('settles so that a tidy driver, who begins by winning as they please, is made to work for it', () => {

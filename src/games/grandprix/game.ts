@@ -37,7 +37,7 @@ import { drillTimes, perfectVisit, medalFor, MEDALS, medalTimes, raceTimes, wayL
 import { lapClock } from './pace';
 import { skipped } from './frames';
 import { awardDrill, awardMedal, bank, bestFinishes, bestLaps, bestParts, bestStops, bestVisit, drilled, forgetLevel, handheld, helps, loadCareer, loadForm, loadGhost, loadRungs, loadSettings, lowerLevel, medals, offerFinish, offerLap, offerParts, offerStop, offerVisit, saveCareer, saveForm, saveRungs, saveSettings, usualLevel } from './records';
-import { drivenGap, nextPace } from './form';
+import { drivenGap, holds, nextPace } from './form';
 import { rains, wetRound } from './weather';
 import type { Strings } from './strings';
 
@@ -1212,8 +1212,6 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       return;
     }
     const level = r.level;
-    const form = loadForm();
-    saveForm({ ...form, [level]: nextPace(level, form[level], drivenGap(wonBy(s), s.time, s.wear && !s.cars[s.player].stops), s.time) });
     const order = classification(s);
     const gaps = gapsOf(s);
     const rows = gaps.map(({ car, laps, seconds }, at) => {
@@ -1225,6 +1223,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     offerFinish(r.id, place);
     // Water that has beaten somebody is answered once with help for it, and says nothing of the level they are at.
     const beaten = Boolean(s.track.def.wet) && falls > 1 && !(s.steady && s.autoBrake);
+    const form = loadForm();
+    saveForm({ ...form, [level]: nextPace(level, form[level], drivenGap(wonBy(s), s.time, s.wear && !s.cars[s.player].stops), s.time, holds(level, place, s.foe < 0 ? null : order.indexOf(s.foe) + 1, beaten)) });
     const offers = beaten && !settings.rainAsked;
     if (offers) {
       settings.rainAsked = true;

@@ -14,7 +14,7 @@ type Paint = Readonly<Record<string, string>>;
 
 const kept = new Map<string, HTMLCanvasElement>();
 /** Something that stands in front of somebody: painted once, where it is in the room, and laid down whole ever after, there or somewhere else. */
-function once(ctx: Ctx, name: string, x: number, y: number, w: number, h: number, draw: (c: Ctx) => void, toX = x, toY = y): void {
+export function once(ctx: Ctx, name: string, x: number, y: number, w: number, h: number, draw: (c: Ctx) => void, toX = x, toY = y): void {
   let picture = kept.get(name);
   if (!picture) {
     picture = document.createElement('canvas');
@@ -28,13 +28,13 @@ function once(ctx: Ctx, name: string, x: number, y: number, w: number, h: number
   stamp(ctx, picture, toX, toY, 0, 0);
 }
 
-type Tint = readonly [number, number, number];
+export type Tint = readonly [number, number, number];
 /** What each step of the light does to a colour, from a corner nobody sweeps to right under the lamp. */
 const LAMPLIGHT: readonly Tint[] = [[0.4, 0.35, 0.52], [0.54, 0.46, 0.6], [0.69, 0.6, 0.69], [0.84, 0.77, 0.79], [1, 0.96, 0.9], [1.14, 1.08, 0.94], [1.26, 1.19, 0.98]];
 const CANDLELIGHT: readonly Tint[] = [[0.36, 0.38, 0.62], [0.5, 0.48, 0.7], [0.66, 0.6, 0.76], [0.84, 0.75, 0.82], [1.04, 0.92, 0.86], [1.24, 1.08, 0.86], [1.42, 1.24, 0.9]];
 
 /** Lets the light into a painted room in clean steps. Sizes and places are in pixels, and holes stay holes. */
-function light(ctx: Ctx, steps: readonly Tint[], level: (x: number, y: number) => number): void {
+export function light(ctx: Ctx, steps: readonly Tint[], level: (x: number, y: number) => number): void {
   const { width: w, height: h } = ctx.canvas;
   const image = ctx.getImageData(0, 0, w, h);
   for (let y = 0; y < h; y++) {
@@ -47,10 +47,10 @@ function light(ctx: Ctx, steps: readonly Tint[], level: (x: number, y: number) =
   ctx.putImageData(image, 0, 0);
 }
 
-const near = (k: number) => Math.min(1, Math.max(0, k));
+export const near = (k: number) => Math.min(1, Math.max(0, k));
 
 /** How much of the light never gets as far as the corners of a room so many pixels wide: cut across them in straight lines, as a shadow falls. */
-function corners(x: number, y: number, wide: number): number {
+export function corners(x: number, y: number, wide: number): number {
   const side = Math.min(x, wide - x);
   return Math.max(1.9 * near(1.05 - side / 44 - y / 150), 1.5 * near(1.05 - side / 58 - (180 - y) / 34));
 }
@@ -58,10 +58,10 @@ function corners(x: number, y: number, wide: number): number {
 const OAK = '#6b4238';
 const BEAM = '#5a3834';
 const PLASTER = '#c4925f';
-const BRASS = { h: '#ffeeb0', g: '#f0c04c', G: '#b9812f', d: '#7a4c2c' };
+export const BRASS = { h: '#ffeeb0', g: '#f0c04c', G: '#b9812f', d: '#7a4c2c' };
 
 /** A board: a lit edge, a dark one, and as much grain as its length wants. */
-function board(ctx: Ctx, color: string, x: number, y: number, w: number, h: number, seed: number): void {
+export function board(ctx: Ctx, color: string, x: number, y: number, w: number, h: number, seed: number): void {
   slab(ctx, color, x, y, w, h);
   for (let i = 0; i < w / 46; i++) {
     const long = 10 + Math.floor(hash01(seed + i, 21) * 14) * 2;
@@ -122,7 +122,7 @@ function panelling(ctx: Ctx, wide: number, top: number, floor: number, color: st
 }
 
 /** A gilt frame, with whatever is in it drawn three pixels in. */
-function frame(ctx: Ctx, x: number, y: number, w: number, h: number, inside: () => void): void {
+export function frame(ctx: Ctx, x: number, y: number, w: number, h: number, inside: () => void): void {
   slab(ctx, 'rgba(46,18,50,0.34)', x + 4, y + 4, w, h);
   slab(ctx, '#a06c30', x, y, w, h);
   slab(ctx, '#e2b04e', x, y, w, 2);

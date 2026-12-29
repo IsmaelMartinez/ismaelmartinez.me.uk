@@ -5,7 +5,7 @@
  */
 import { hatOn } from './animals';
 import { mouthAt, rgb, Sheet, type Paint, type Picture } from './figure';
-import { bulge, FAR_JEANS, FAR_SKIN, HEAD, JEANS, OPEN, PAINT, RUBBER, shoe, SHIRT, SKIN, TRUNK } from './paco';
+import { bulge, FAR_JEANS, FAR_LEATHER, FAR_SKIN, HEAD, JEANS, OPEN, PAINT, RUBBER, shoe, SHIRT, SKIN, TRUNK } from './paco';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 
 export interface Aloft {
@@ -15,6 +15,7 @@ export interface Aloft {
   pancetta: boolean;
   talking: boolean;
   boot: boolean;
+  shod?: boolean;
   casks: number;
   clock: number;
 }
@@ -69,7 +70,11 @@ function build(p: Omit<Aloft, 'clock'> & { mouth: 0 | 1 | 2; breath: 0 | 1 }): P
   };
   // What comes round from behind: a boot, or a foot, and until he has a hand free, a hand.
   sheet.next();
-  if (p.boot) {
+  if (p.shod) {
+    sheet.box(9, -4, 4, 5, FAR_LEATHER);
+    sheet.box(13, -6, 3, 7, FAR_LEATHER);
+    sheet.box(16, -6, 1, 7, rgb('#3d2417'));
+  } else if (p.boot) {
     sheet.box(9, -4, 4, 5, RUBBER);
     sheet.box(13, -7, 4, 8, RUBBER);
     sheet.box(17, -7, 1, 8, rgb('#e6dcc4'));
@@ -133,7 +138,7 @@ function build(p: Omit<Aloft, 'clock'> & { mouth: 0 | 1 | 2; breath: 0 | 1 }): P
 const kept = new Map<string, Picture>();
 
 export function aloftPicture(p: Aloft): Picture {
-  const look = { hat: p.hat, pancetta: p.pancetta, talking: p.talking, boot: p.boot, casks: p.casks, mouth: mouthAt(p), breath: (p.hat && Math.sin(p.clock * 1.9) > 0.2 ? 1 : 0) as 0 | 1 };
+  const look = { hat: p.hat, pancetta: p.pancetta, talking: p.talking, boot: p.boot, shod: !!p.shod, casks: p.casks, mouth: mouthAt(p), breath: (p.hat && Math.sin(p.clock * 1.9) > 0.2 ? 1 : 0) as 0 | 1 };
   const key = Object.values(look).join();
   let picture = kept.get(key);
   if (!picture) kept.set(key, (picture = build(look)));

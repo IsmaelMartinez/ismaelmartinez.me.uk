@@ -37,7 +37,7 @@ export function bedsFor(stage: Stage, weather: Weather): Partial<Record<Bed, num
   };
 }
 
-export type Play = (name: Shot, level: number, at?: number, from?: number, long?: number) => void;
+export type Play = (name: Shot, level: number, at?: number, from?: number, long?: number, rate?: number) => void;
 
 /** What a change sounds like. */
 export function playCue(play: Play, name: Cue, weather: Weather): void {
@@ -66,6 +66,8 @@ export function playCue(play: Play, name: Cue, weather: Weather): void {
     case 'short':
       play('down', 0.14);
       return play('splash', 0.55, 1.2);
+    case 'night':
+    case 'now': return play('harp', 0.14);
     case 'meanwhile':
     case 'back': return play('harp', 0.2);
     case 'place':
@@ -83,6 +85,8 @@ export interface Sound {
   /** Whoever says things without words. */
   voice(who: Speaker): void;
   cue(name: Cue, weather: Weather): void;
+  /** The bell over the button shop's door. */
+  tinkle(): void;
 }
 
 export function createSound(audio: GameAudio, load: (url: string) => Promise<ArrayBuffer> = async url => (await fetch(url)).arrayBuffer()): Sound {
@@ -99,7 +103,7 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
     return buffer;
   };
 
-  const play: Play = (name, level, at = 0, from = 0, long) => {
+  const play: Play = (name, level, at = 0, from = 0, long, rate = 1) => {
     const bus = audio.effectsBus();
     if (!bus) return;
     const due = bus.ctx.currentTime + at;
@@ -110,6 +114,7 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
       const source = bus.ctx.createBufferSource();
       const gain = bus.ctx.createGain();
       source.buffer = buffer;
+      source.playbackRate.value = rate;
       gain.gain.value = level;
       source.connect(gain).connect(bus.out);
       if (long === undefined) source.start(Math.max(now, due), from);
@@ -184,6 +189,11 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
     },
     cue(name, weather) {
       playCue(play, name, weather);
+    },
+    tinkle() {
+      // The church's, played so fast that it is the size of a thimble.
+      play('bell', 0.16, 0.1, 0, undefined, 4.2);
+      play('bell', 0.1, 0.3, 0, undefined, 3.7);
     }
   };
 }

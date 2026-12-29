@@ -16,7 +16,7 @@ const flesh = (light: string, mid: string, dark: string, red: string): Paints =>
 });
 
 /** The same drawing with other rows from one of them on, which is how a mouth opens. */
-const over = (rows: string[], from: number, by: string[]): string[] => [...rows.slice(0, from), ...by, ...rows.slice(from + by.length)];
+export const over = (rows: string[], from: number, by: string[]): string[] => [...rows.slice(0, from), ...by, ...rows.slice(from + by.length)];
 
 /** A closed hand, its fingers round something. */
 function fist(sheet: Sheet, skin: Ramp, x: number, y: number, size = 4): void {
@@ -43,7 +43,8 @@ const REACH: Record<Moment['arms'], readonly [Spot, Spot, Spot, Spot]> = {
   fold: [[-1, 7], [9, 6], [2, 6], [-4, 8]],
   hips: [[-7, 6], [-1, 11], [7, 6], [1, 11]],
   up: [[-5, -4], [-3, -13], [6, -4], [4, -13]],
-  hold: [[1, 7], [12, 4], [4, 6], [10, 5]]
+  hold: [[1, 7], [12, 4], [4, 6], [10, 5]],
+  wide: [[-6, 4], [-13, 2], [6, 4], [13, 2]]
 };
 
 /** Legs that stand, or walk if they have to. */
@@ -369,7 +370,7 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck }: Jaume = {
 // ----------------------------------------------------------------- Dolors
 
 /* H h x red hair, light to dark; j a pin; b brows; o an earring; R lips. */
-const DOLORS = rowsOf(`
+export const DOLORS = rowsOf(`
   .....hHHHh........
   ...hHHhhhHhx.j....
   ..hHhhxhhhhHxj....
@@ -387,14 +388,14 @@ const DOLORS = rowsOf(`
   ...oddrSSRRRRRSs..
   .....dDSSSrrrSd...
   ......dddSSSSd....`);
-const DOLORS_MOUTH = [[], rowsOf(`
+export const DOLORS_MOUTH = [[], rowsOf(`
   ...oddrSRMMMMRSs..
   .....dDSSRRRRSd...`), rowsOf(`
   ...oddrSREEEERSs..
   .....dDSRMMMMRd...
   ......dddRRRRd....`)];
 /* Q q u her blouse; A a c her apron. */
-const BLOUSE = rowsOf(`
+export const BLOUSE = rowsOf(`
   .......ddsSSSs..........
   ....QQQQdsSSSSQQqu......
   ..QQQqqqQdsSSQqqqquu....
@@ -413,15 +414,15 @@ const BLOUSE = rowsOf(`
   .qAAAAAcAAAAAAcAAAAaacu.
   .qAAAAAcAAAAAAcAAAAaacu.
   .AAAAAAcAAAAAAcAAAAaacc.`);
-const DOLORS_PAINT: Paints = {
+export const DOLORS_PAINT: Paints = {
   ...flesh('#f8ccb0', '#e2a68c', '#bd7a6a', '#ea8f80'),
   H: rgb('#d8663a'), h: rgb('#a8402a'), x: rgb('#6e2430'), j: rgb('#f0c04c'), b: rgb('#6e2430'), o: rgb('#f0c04c'), R: rgb('#c8283c'),
   Q: rgb('#d9667a'), q: rgb('#b8455a'), u: rgb('#7c2c46'), A: rgb('#fbf8ee'), a: rgb('#d9d2d4'), c: rgb('#aca0b4'), C: rgb('#e6dfe0')
 };
-const BLOUSE_SLEEVE = ramp('#b8455a', '#8a2f42');
-const FAR_BLOUSE = ramp('#8a2f42');
-const HAM = ramp('#f2bfa2', '#cc8f78');
-const FAR_HAM = ramp('#dda288', '#bd8070');
+export const BLOUSE_SLEEVE = ramp('#b8455a', '#8a2f42');
+export const FAR_BLOUSE = ramp('#8a2f42');
+export const HAM = ramp('#f2bfa2', '#cc8f78');
+export const FAR_HAM = ramp('#dda288', '#bd8070');
 const CLOTH = ramp('#e4ecee', '#a4b4c8');
 const GLASS = ramp('#d5e6e4', '#9dbcc4');
 

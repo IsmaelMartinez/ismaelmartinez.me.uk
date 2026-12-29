@@ -67,7 +67,7 @@ export interface Pose {
   face?: 1 | -1;
   talking?: boolean;
   clock: number;
-  arms?: 'down' | 'fold' | 'hips' | 'up' | 'hold';
+  arms?: 'down' | 'fold' | 'hips' | 'up' | 'hold' | 'wide';
   stride?: number;
   /** Cut off at the hip, for whoever is behind something. */
   sitting?: boolean;
@@ -373,6 +373,7 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
     look.holds === 'drum' ? [p.arms === 'up' ? [[0, 5], [6, -1]] : [[0, 5], [6, 4]], p.arms === 'hold' ? [[3, 3], [6, -3]] : [[3, 4], [5, 2]]]
     : look.holds === 'horn' ? [[[2, 5], [9, p.arms === 'up' ? -3 : -1]], [[3, 4], [7, p.arms === 'up' ? -4 : -1]]]
     : p.arms === 'up' ? [[[-5, -4], [-4, -12 - lift]], [[5, -4], [4, -12 + lift]]]
+    : p.arms === 'wide' ? [[[-5, 3], [-11, 1 + lift]], [[5, 3], [11, 1 - lift]]]
     : p.arms === 'hips' ? [[[-5, 4], [0, 8]], [[5, 4], [1, 8]]]
     : p.arms === 'fold' ? [[[0, 5], [7, 4]], [[2, 5], [-4, 5]]]
     : p.arms === 'hold' ? [[[1, 5], [9 - nx, 1 - (p.talking ? lift : 0)]], p.sitting ? [[2, 4], [3, body - 6]] : phase === null ? down(0) : down(-sway)]

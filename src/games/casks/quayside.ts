@@ -1,5 +1,5 @@
 /** Auld Jaume and the captain, and what changes about them as the story gets on: a fish, a frame to put it in, and tea. */
-import { glow, oval, poly, slab, stroke, tone, under, within, type Ctx } from './brush';
+import { glow, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
 import { barrel, fisher, type Jaume } from './crew';
 import { drawTin } from './animals';
 import type { Look } from './figure';
@@ -229,3 +229,55 @@ export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: r
   // What comes out of the window, on the wet stones.
   poly(ctx, 'rgba(255,214,130,0.24)', middle - 36, 304, middle + 36, 304, middle + 54, 330, middle - 54, 330);
 }
+
+/** The button shop with the light on, a flag out, and as much of the glass clean as he can reach. */
+export function drawOpenShop(ctx: Ctx, wave: number): void {
+  for (const x of [92, 188]) {
+    // Lamplight behind the cards, and between them.
+    for (const [y, h] of [[244, 3], [258, 3], [273, 3]]) {
+      slab(ctx, '#ffcf72', x, y, 58, h);
+      slab(ctx, '#fff0b4', x + 14, y, 28, 2);
+    }
+    for (const dx of [0, 56]) slab(ctx, '#f2b255', x + dx, 244, 2, 32);
+  }
+  // The clean bit.
+  poly(ctx, '#fff6d0', 196, 250, 202, 244, 220, 244, 226, 250, 226, 262, 220, 268, 202, 268, 196, 262);
+  poly(ctx, '#ffdf92', 198, 252, 203, 246, 219, 246, 224, 252, 224, 261, 219, 266, 203, 266, 198, 261);
+  picture(ctx, BIG_BUTTON, { l: '#ff9a78', m: '#d9443f', d: '#8a2434', k: '#4e1626' }, 202, 247);
+  for (const [dx, dy, w, h] of [[0, 2, 6, 2], [2, 0, 2, 6]]) slab(ctx, '#ffffff', 220 + dx, 242 + dy, w, h);
+  // The door, with somebody behind it for the first time since March.
+  slab(ctx, '#f2b255', 160, 243, 20, 24);
+  slab(ctx, '#ffdf92', 160, 243, 14, 16);
+  stroke(ctx, '#5a3a40', 1, 158, 247, 170, 241, 181, 247);
+  slab(ctx, SHADED, 154, 248, 36, 15);
+  slab(ctx, '#b83a3c', 152, 246, 36, 15, 1);
+  slab(ctx, '#fff6dc', 154, 248, 32, 11);
+  words(ctx, 'OPEN', 170, 258.4, 9, '#b83a3c');
+  poly(ctx, 'rgba(255,214,130,0.3)', 156, 298, 184, 298, 198, 322, 142, 322);
+  // His flag, which is a button on a cloth on a stick.
+  stroke(ctx, '#5a3a30', 4, 86, 234, 60, 184);
+  stroke(ctx, '#d99a5c', 2, 85, 233, 59, 184);
+  oval(ctx, '#f0c04c', 59, 182, 3);
+  const [a, b] = [Math.round(wave / 2) * 2, Math.round(wave / 4) * 2];
+  poly(ctx, '#223a56', 60, 184, 92 + a, 182 + b, 88 + a, 194 + b, 94 + a, 208 + b, 73, 210);
+  poly(ctx, '#fff6dc', 63, 186, 89 + a, 184 + b, 85 + a, 194 + b, 90 + a, 206 + b, 74, 208);
+  poly(ctx, '#e0cfae', 69, 200, 86 + a, 199 + b, 90 + a, 206 + b, 74, 208);
+  picture(ctx, SMALL_BUTTON, { l: '#ff9a78', m: '#d9443f', d: '#8a2434', k: '#4e1626' }, 71 + a * 0.5, 190 + b);
+}
+const SHADED = 'rgba(52,26,70,0.34)';
+const BIG_BUTTON = rowsOf(`
+  ..lllll..
+  .lmmmmmd.
+  lmmddlmmd
+  lmdkmkldd
+  lmdmmmldd
+  lmdkmkldd
+  lmmllmmdd
+  .mmmmmdd.
+  ..ddddd..`);
+const SMALL_BUTTON = rowsOf(`
+  .lll.
+  lkmkd
+  lmmmd
+  mkmkd
+  .ddd.`);

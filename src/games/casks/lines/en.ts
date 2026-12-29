@@ -1253,7 +1253,7 @@ export const en = {
   'look.tally': "“FISH: 0.” The nought gets a fresh coat of paint every spring.",
   'look.tallySeven': "“FISH: 7.” You can see he had to practise the seven.",
   'moan.tally': "Thirty years of the same number. My bank does that, but it's never the same number.",
-  'ui.danced': 'Dances danced', 'ui.nights': 'Bits of last night found', 'ui.speech': 'Bits of the speech found'
+  'ui.danced': 'Dances danced', 'ui.album': 'Last night, as far as anybody remembers', 'ui.nights': 'Bits of last night found', 'ui.speech': 'Bits of the speech found'
 };
 
 export type LineKey = keyof typeof en;

@@ -22,6 +22,8 @@ interface PacoLook {
   breath: 0 | 1;
   casks: number;
   boot: boolean;
+  /** Both his shoes, as it was before last night. */
+  shod: boolean;
   pose: 'stand' | 'sand' | 'thrown';
   /** Out of a fountain, so his hair is flat. */
   wet: boolean;
@@ -130,6 +132,7 @@ export const FAR_JEANS = ramp('#435a8c');
 export const SKIN = ramp('#e8b088', '#c98a62');
 export const FAR_SKIN = ramp('#cf9470');
 const LEATHER = ramp('#9a5a30', '#74401f');
+export const FAR_LEATHER = ramp('#7f4a28', '#5c341d');
 export const RUBBER = ramp('#4fa65e', '#2f7040');
 const HAIR: Paint = [70, 45, 38];
 const S: Paint = rgb('#efba93');
@@ -157,13 +160,14 @@ export function bulge(sheet: Sheet, cx: number, cy: number, c: Ramp): void {
   }
 }
 
-export function shoe(sheet: Sheet, near: boolean, boot: boolean, x: number, y: number, tip: boolean): void {
+export function shoe(sheet: Sheet, near: boolean, boot: boolean, x: number, y: number, tip: boolean, shod = false): void {
   const [fx, fy] = [Math.round(x), Math.round(y)];
   sheet.next();
-  if (near || boot) {
-    const c = near ? LEATHER : RUBBER;
-    const sole = rgb(near ? '#3d2417' : '#e6dcc4');
-    if (!near) sheet.box(fx - 2, fy - 7, 5, 6, c);
+  if (near || boot || shod) {
+    const brown = near || shod;
+    const c = near ? LEATHER : shod ? FAR_LEATHER : RUBBER;
+    const sole = rgb(brown ? '#3d2417' : '#e6dcc4');
+    if (!brown) sheet.box(fx - 2, fy - 7, 5, 6, c);
     if (tip) {
       sheet.box(fx - 2, fy - 2, 4, 3, c);
       sheet.box(fx, fy, 4, 2, c);
@@ -173,7 +177,7 @@ export function shoe(sheet: Sheet, near: boolean, boot: boolean, x: number, y: n
     sheet.box(fx - 2, fy - 3, 5, 1, c);
     sheet.box(fx - 2, fy - 2, 8, 2, c);
     sheet.box(fx - 2, fy, 8, 1, sole);
-    if (near) sheet.dot(fx + 2, fy - 3, rgb('#f0e2c4'));
+    if (brown) sheet.dot(fx + 2, fy - 3, rgb('#f0e2c4'));
     return;
   }
   // The other one is still out there somewhere.
@@ -214,8 +218,8 @@ function buildPaco(p: PacoLook): Picture {
     sheet.limb(5, c, kx, ky, fx, fy - 1);
     sheet.join();
     // Turned up once, by somebody who was in a hurry.
-    if (side === 'near' || !p.boot) sheet.box(Math.round(fx) - 2, Math.round(fy) - 2, 5, 1, c[0]);
-    shoe(sheet, side === 'near', p.boot && side === 'far', fx, -foot.up, foot.tip);
+    if (side === 'near' || p.shod || !p.boot) sheet.box(Math.round(fx) - 2, Math.round(fy) - 2, 5, 1, c[0]);
+    shoe(sheet, side === 'near', p.boot && side === 'far', fx, -foot.up, foot.tip, p.shod);
   };
   if (sand) {
     // One leg out along the sand, and one knee up to lean on.
@@ -305,10 +309,10 @@ function buildPaco(p: PacoLook): Picture {
 const kept = new Map<string, Picture>();
 
 /** Paco as he is at this moment, made once for each pose there is. */
-export function paco(p: { face: 1 | -1; stride: number; walking: boolean; talking: boolean; casks: number; boot: boolean; clock: number }, pose: PacoLook['pose'], wet = false, sky: Sky | null = null): Picture {
+export function paco(p: { face: 1 | -1; stride: number; walking: boolean; talking: boolean; casks: number; boot: boolean; shod?: boolean; clock: number }, pose: PacoLook['pose'], wet = false, sky: Sky | null = null): Picture {
   const phase = p.walking && pose === 'stand' ? phaseAt(p.stride) : null;
   const look: PacoLook = {
-    face: p.face, phase, pose, wet, sky, beat: sky === 'rain' ? Math.floor(p.clock * 5) % 9 % 4 : sky === 'wind' ? Math.floor(p.clock * 7) % 2 : 0, casks: p.casks, boot: p.boot, talking: p.talking,
+    face: p.face, phase, pose, wet, sky, beat: sky === 'rain' ? Math.floor(p.clock * 5) % 9 % 4 : sky === 'wind' ? Math.floor(p.clock * 7) % 2 : 0, casks: p.casks, boot: p.boot, shod: !!p.shod, talking: p.talking,
     mouth: pose === 'thrown' ? 2 : mouthAt(p),
     lift: p.talking ? Math.round(Math.sin(p.clock * 5) * 1.5) : 0,
     blink: pose === 'sand' ? !p.talking : pose === 'stand' && Math.sin(p.clock * 1.6) > 0.985,

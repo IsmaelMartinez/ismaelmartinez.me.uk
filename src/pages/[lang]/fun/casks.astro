@@ -59,6 +59,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
         <div id="end-overlay" class="sheet" style="display: none;">
           <h2>{lines['ui.endTitle']}</h2>
           <p class="lead">{lines['ui.endText']}</p>
+          <ul id="album" class="album" aria-label={lines['ui.album']}></ul>
           <dl id="tally" class="tally"></dl>
           <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
         </div>
@@ -350,6 +351,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .speech[data-who='donkey'],
   .speech[data-who='dog'],
   .speech[data-who='hamish'] { color: #9c3a12; }
+  .speech[data-who='last'],
   .speech[data-who='crowd'],
   .speech[data-who='crab'],
   .speech[data-who='tower'] { color: #a32020; }
@@ -486,24 +488,50 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     text-align: left;
   }
 
-  .tally {
+  .album {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 76px));
+    justify-content: center;
     gap: 0.4rem;
     width: 100%;
-    max-width: 52rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .album :global(canvas) {
+    display: block;
+    width: 100%;
+    image-rendering: pixelated;
+  }
+
+  .album :global(li:nth-child(odd)) {
+    transform: rotate(-1.5deg);
+  }
+
+  .album :global(li:nth-child(3n + 2)) {
+    transform: translateY(1px) rotate(1.5deg);
+  }
+
+  .tally {
+    display: grid;
+    /* All in a row, so that he stays in sight up there. */
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 0.3rem;
+    width: 100%;
+    max-width: 58rem;
   }
 
   .tally :global(div) {
     display: flex;
     flex-direction: column-reverse;
     justify-content: flex-end;
-    padding: 0.3rem;
+    padding: 0.2rem;
     background: #3a2b4c;
   }
 
   .tally :global(dt) {
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     line-height: 1.2;
     color: #d8d0e2;
   }
@@ -873,6 +901,11 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       overflow-y: auto;
     }
 
+    /* There is more on the card than fits, so the sums come after the way on. */
+    .sheet .tally {
+      order: 1;
+    }
+
     .tally {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -1033,6 +1066,16 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
     .how {
       font-size: 0.75rem;
+    }
+
+    /* There is more on the card than fits, so the sums come after the way on. */
+    .sheet .tally {
+      order: 1;
+    }
+
+    .album {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.25rem;
     }
 
     .tally {

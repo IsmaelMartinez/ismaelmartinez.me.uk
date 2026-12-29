@@ -7,6 +7,7 @@ import { avia, ferran, granny, lawyer } from './elders';
 import { FACES, HATS } from './faces';
 import { figure, headPaint, HELD, trunkPaint, type Dressed, type Look, type Pose } from './figure';
 import { TRUNKS } from './folk';
+import { GERALD } from './gerald';
 import { paco } from './paco';
 import { stamp } from './pixels';
 import { drawings, type Drawing } from './puppet';
@@ -26,6 +27,8 @@ export interface PacoPose {
   /** 0 standing, 1 sitting on the sand. */
   sitting: boolean;
   boot: boolean;
+  /** Both his own shoes. */
+  shod?: boolean;
   /** How many casks are down his trousers. */
   casks: number;
   clock: number;
@@ -72,6 +75,7 @@ export const CAST = {
   quim: { own: quim, tall: 0.64, wide: 1.15 },
   granny: { own: granny, tall: 0.54, wide: 1.1 },
   lawyer: { own: lawyer, tall: 0.56 },
+  gerald: GERALD.shop,
   hamish: { own: hamish, tall: 0.84, wide: 1.45 },
   nuria: { own: nuria, tall: 0.5 },
   piper: { own: piper, tall: 0.62, wide: 1.1 },

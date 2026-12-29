@@ -123,7 +123,8 @@ function hand(sheet: Sheet, skin: Ramp, x: number, y: number, how: 'fist' | 'fla
   if (how === 'point') sheet.box(hx + 1, hy - 4, 1, 3, skin[0]);
 }
 
-export function granny(m: Moment): Picture {
+/** `baton` is where her hand is, from her shoulder, when there is a tile in it and somebody to keep in time. */
+export function granny(m: Moment, baton?: Point): Picture {
   const sheet = new Sheet(m.face);
   const hip = m.sitting ? 0 : -14;
   if (!m.sitting) gown(sheet, ramp('#42355c', '#33283a'), rgb('#33283a'), m.phase, hip - 2, 6, 8, BLACK);
@@ -142,7 +143,16 @@ export function granny(m: Moment): Picture {
   if (m.mouth) rows.splice(-3, 3, ...rowsOf(GRANNY_OPEN[m.mouth]));
   if (m.blink) for (const j of [9, 10, 11, 12]) rows[j] = rows[j].replace(/[wkL]/g, j === 11 ? 'd' : 'S');
   draw(sheet, GRANNY_PAINT, rows, -6, up - rows.length + 2 - m.breath);
-  if (m.arms === 'up') {
+  if (baton) {
+    const [x, y] = [baton[0], up + baton[1]];
+    arm(sheet, GRANNY_SLEEVE, 4, [-2, up + 5], [5, up + 6], [x - 1, y + 1]);
+    sheet.next();
+    sheet.box(x, y - 5, 4, 7, rgb('#fbf4e0'));
+    sheet.box(x + 3, y - 5, 1, 7, rgb('#cdbf9f'));
+    sheet.box(x, y - 2, 4, 1, rgb('#8a6a58'));
+    for (const [dx, dy] of [[0, -5], [2, -3], [0, -1], [2, 1]]) sheet.dot(x + dx, y + dy, rgb('#3a2b34'));
+    hand(sheet, OLD_SKIN, x, y + 1, 'fist');
+  } else if (m.arms === 'up') {
     arm(sheet, GRANNY_SLEEVE, 4, [-3, up + 3], [-8, up - 2], [-8, up - 8]);
     hand(sheet, OLD_SKIN, -8, up - 10, 'fist');
   } else if (m.talking) {

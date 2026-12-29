@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { ALOFT } from '../../src/games/casks/aloft';
 import { ANIMALS } from '../../src/games/casks/animals';
 import { CREW } from '../../src/games/casks/crew';
+import { DANCERS } from '../../src/games/casks/dance';
 import { ELDERS } from '../../src/games/casks/elders';
+import { KEEPER } from '../../src/games/casks/gerald';
+import { FERNANDO } from '../../src/games/casks/fernando';
 import { FACES, HATS } from '../../src/games/casks/faces';
 import { FIESTA } from '../../src/games/casks/fiesta';
 import { canWrite } from '../../src/games/casks/letters';
@@ -35,7 +38,7 @@ describe('the pixels', () => {
   });
 
   it('has everybody drawn by hand in straight rows, with a colour for every letter', () => {
-    const all: Record<string, readonly Drawing[]> = { paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANIMALS, CREW, ELDERS, FIESTA, FOLK, MUM };
+    const all: Record<string, readonly Drawing[]> = { paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANIMALS, CREW, DANCERS, ELDERS, FERNANDO, FIESTA, FOLK, KEEPER, MUM };
     for (const [name, some] of Object.entries(all)) {
       expect(some.length, name).toBeGreaterThan(3);
       for (const [rows, paint] of some) {
@@ -87,13 +90,18 @@ describe('the sound', () => {
     expect(readFileSync('src/pages/[lang]/fun/casks.astro', 'utf8')).toContain('creditFor(TUNES)');
   });
 
-  it('changes the music with the place, for a duel and for the house', () => {
+  it('changes the music with the place, for a duel, a dance and the house', () => {
     const s = createStory();
     expect(moodOf(s)).toBe('beach');
     s.place = 'pub';
     expect(moodOf(s)).toBe('pub');
     s.talk = 'quim';
     expect(moodOf(s)).toBe('duel');
+    // A memory in the middle of a waltz keeps the waltz.
+    s.dance = 'dolors';
+    expect(moodOf(s)).toBe('waltz');
+    s.night = 'champion';
+    expect(moodOf(s)).toBe('waltz');
     s.away = true;
     expect(moodOf(s)).toBe('house');
   });

@@ -49,7 +49,23 @@ function slices(c: Ctx): void {
 }
 
 const DRAW: Record<Icon, (c: Ctx) => void> = {
-  shoe: c => oval(c, PAINT.R, 10, 12, 8, 5),
+  // So well polished that there is a light in it.
+  shoe: c => art(c, `
+    ..............w...
+    ..kkkkk......www..
+    .Ahhhhkc......w...
+    .AAAOkkcC.........
+    .aAOOOckcC........
+    .aAOOOOckcC.......
+    .aAOOOOOckcC......
+    .aAOOOOOOckOaaa...
+    .AOOOOOOOOOOawwaA.
+    .OOhOOOOOOOOOawaAA
+    .OhhhOOOOOOOOOOOOO
+    .hhhhhhhhhhhhhhhhh
+    .kkkkkkkkkkkkkkkkk
+    .CCCCCCCCCCCCCCCCC
+    .kkkk..kkkkkkkkkk.`, 1, 2),
   button: c => {
     oval(c, PAINT.q, 10, 11, 8.5, 8);
     oval(c, PAINT.R, 10, 9.5, 8.5, 8);

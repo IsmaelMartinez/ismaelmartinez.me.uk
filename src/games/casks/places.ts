@@ -60,7 +60,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     towel: { box: [1046, 288, 124, 34], stand: [1030, 320] },
     tin: { box: [1088, 280, 36, 30], stand: [1050, 318] },
     cow: { box: [1042, 222, 146, 80], stand: [1010, 320] },
-    tenant: { box: [1180, 268, 90, 60], stand: [1130, 324] }
+    tenant: { box: [1166, 250, 90, 80], stand: [1130, 324] }
   },
   harbour: {
     sky: { box: [0, 4, 1700, 86], stand: [1000, 312] },
@@ -74,7 +74,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     up: { box: [512, 160, 74, 134], stand: [548, 304] },
     poster: { box: [604, 206, 38, 54], stand: [578, 308] },
     phone: { box: [664, 200, 44, 96], stand: [738, 310] },
-    tally: { box: [1010, 200, 40, 50], stand: [1036, 312] },
+    tally: { box: [832, 202, 46, 50], stand: [744, 316] },
     pots: { box: [772, 254, 76, 46], stand: [744, 316] },
     fisher: { box: [878, 212, 58, 88], stand: [1036, 312] },
     boots: { box: [950, 262, 64, 40], stand: [1036, 316] },
@@ -103,13 +103,13 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     sink: { box: [864, 112, 124, 172], stand: [892, 310] }
   },
   shop: {
-    sky: { box: [104, 96, 112, 92], stand: [160, 306] },
-    shopdoor: { box: [18, 122, 66, 172], stand: [60, 308] },
-    sofa: { box: [126, 214, 88, 84], stand: [244, 318] },
-    drawers: { box: [290, 30, 300, 124], stand: [320, 306] },
-    gerald: { box: [420, 160, 58, 74], stand: [368, 318] },
-    till: { box: [508, 190, 48, 44], stand: [566, 318] },
-    shelf: { box: [622, 104, 112, 130], stand: [604, 312] }
+    sky: { box: [104, 88, 112, 92], stand: [160, 306] },
+    shopdoor: { box: [14, 126, 70, 164], stand: [60, 308] },
+    sofa: { box: [122, 220, 98, 80], stand: [232, 318] },
+    drawers: { box: [286, 36, 282, 118], stand: [324, 308] },
+    gerald: { box: [424, 160, 62, 72], stand: [368, 318] },
+    till: { box: [510, 190, 50, 42], stand: [566, 318] },
+    shelf: { box: [624, 98, 124, 112], stand: [604, 312] }
   },
   square: {
     sky: { box: [0, 4, 1500, 84], stand: [600, 312] },
@@ -146,8 +146,8 @@ export type Cast =
 export const HEADS: Record<Place | 'house', Partial<Record<Cast, readonly [number, number]>>> = {
   beach: { gull: [894, 168], cow: [1086, 222], crab: [258, 282] },
   harbour: { gull: [1116, 174], captain: [1246, 212], fisher: [908, 212], mum: [686, 198], crowd: [370, 200], dolors: [370, 200] },
-  pub: { crowd: [330, 196], dolors: [736, 166], quim: [596, 198], granny: [296, 208], lawyer: [178, 226], donkey: [492, 184], gerald: [276, 210] },
-  shop: { gerald: [448, 160] },
+  pub: { crowd: [330, 196], dolors: [736, 166], quim: [596, 198], granny: [296, 208], lawyer: [178, 226], donkey: [492, 184], gerald: [236, 194] },
+  shop: { gerald: [452, 160] },
   square: { gull: [1054, 40], nuria: [825, 212], hamish: [702, 182], tower: [932, 156], piper: [150, 206], crowd: [600, 150] },
   house: { avia: [288, 130], ferran: [490, 130], dog: [206, 254] }
 };

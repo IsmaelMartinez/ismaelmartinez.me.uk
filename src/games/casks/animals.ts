@@ -30,7 +30,7 @@ const sway = (clock: number, pace: number, most: number): number => Math.round(M
 const now = (clock: number, pace: number, past: number): boolean => Math.sin(clock * pace) > past;
 
 /** Any shape with corners, its points in pixels. */
-function shape(sheet: Sheet, c: Ramp | Paint, ...pts: number[]): void {
+export function shape(sheet: Sheet, c: Ramp | Paint, ...pts: number[]): void {
   const ys = pts.filter((_, i) => i % 2);
   for (let y = Math.floor(Math.min(...ys)); y <= Math.max(...ys); y++) {
     const cross: number[] = [];
@@ -44,7 +44,7 @@ function shape(sheet: Sheet, c: Ramp | Paint, ...pts: number[]): void {
 }
 
 /** A lock of hair that hangs to a point, its light side and its dark one in it. */
-function lock(sheet: Sheet, c: Ramp, x: number, y: number, long: number, lean: number, wide = 4): void {
+export function lock(sheet: Sheet, c: Ramp, x: number, y: number, long: number, lean: number, wide = 4): void {
   sheet.next();
   for (let j = 0; j < long; j++) {
     const k = j / long;
@@ -106,7 +106,7 @@ const BACK: Ramp = [rgb('#ffb868'), rgb('#dd8340'), rgb('#a94f2c')];
 const LOCKS: Ramp = [rgb('#dd8340'), rgb('#b55a2e'), rgb('#7f3828')];
 const HORN: Ramp = [rgb('#fff6dc'), rgb('#e8d3a4'), rgb('#b08f6c')];
 const HORN_TIP: Ramp = ramp('#6d5648', '#4d3a3c');
-const HOOF = ramp('#4c3a3c', '#33262e');
+export const HOOF = ramp('#4c3a3c', '#33262e');
 
 /** What the glasses were for: eyes that have seen a great deal of weather. In place of the rows of COW from the ninth. */
 const COW_EYES = rowsOf(`
@@ -366,7 +366,7 @@ export function drawTin(ctx: Ctx, x: number, y: number): void {
  * N M D  his coat, light to dark     W w  his muzzle and round his eyes
  * E K    the white and the black of an eye    o  a nostril    m  his mouth
  */
-const DONKEY = `
+export const DONKEY = `
   ..........NNNNMM......
   ........NNNNNNNMMM....
   .......NNWWNNWWWMMMM..
@@ -380,7 +380,7 @@ const DONKEY = `
   WoWWWoWWWNNNMMMMMDD...
   WoWWWoWWWWNNMMMMDD....
   WWWWWWWWWWwMMMDDD.....`;
-const DONKEY_JAW: Record<Mouth, string> = {
+export const DONKEY_JAW: Record<Mouth, string> = {
   0: `
   wmWWWWWmmwwMMDD.......
   .wmmmmmWWwwMDD........
@@ -397,9 +397,9 @@ const DONKEY_JAW: Record<Mouth, string> = {
   ..WZZZWWwwwMD.........
   ...wwwwwwwDD..........`
 };
-const GREY: Ramp = [rgb('#b9b2bd'), rgb('#908998'), rgb('#625c74')];
-const FAR_GREY = ramp('#6b6579', '#565066');
-const DONKEY_PAINT: Letters = {
+export const GREY: Ramp = [rgb('#b9b2bd'), rgb('#908998'), rgb('#625c74')];
+export const FAR_GREY = ramp('#6b6579', '#565066');
+export const DONKEY_PAINT: Letters = {
   N: GREY[0], M: GREY[1], D: GREY[2], W: rgb('#f7f0ea'), w: rgb('#c9bcc4'), l: rgb('#544a62'), E: [255, 253, 246], K: [38, 26, 46],
   o: rgb('#6a4a58'), m: rgb('#7a5260'), T: rgb('#e08d8c'), Z: rgb('#fff6d8')
 };

@@ -3,8 +3,9 @@ import { createStaticLayer, setupHiDpiCanvas, type HiDpiCanvas, type StaticLayer
 import { bunting, at, glow, oval, poly, slab, stroke, washing, words, type Ctx } from './brush';
 import { crate, drawTower, placard } from './fiesta';
 import { lanterns, posts, thistle } from './beach';
+import { DANCE } from './dance';
 import { boat, BOOTH, LAMPS } from './harbour';
-import { drawAway, drawBooth, drawCups, drawFisher, drawPosy, drawShelves, drawStroll, drawTrophy, SEAT, strollOf } from './quayside';
+import { drawAway, drawBooth, drawCups, drawFisher, drawOpenShop, drawPosy, drawShelves, drawStroll, drawTrophy, SEAT, strollOf } from './quayside';
 import type { LineKey } from './lines/en';
 import { pendulum } from './inside';
 import {
@@ -18,6 +19,8 @@ import { CAPTION, drawPromises, reading } from './papers';
 import { inked, PIXEL, stamp, within } from './pixels';
 import { paco } from './paco';
 import { ENTRY, H, headIn, HEADS, PLACE_NAMES, SPLASH, STEEPLE, W, WIDTH } from './places';
+import { createShop } from './keeping';
+import { createNights, nightMouth } from './lastnight';
 import { createPub } from './pub';
 import { FAR, farWidth, HORIZON, NEAR, nearWidth, paintFar, paintNear, paintPlace, stageWidth, SUN_AT, weathered, type Stage } from './scene';
 import { churned, DOWNPOUR, DRIES, drip, HAT, puddle, splashed, spouts, squareNear, streamer } from './square';
@@ -86,11 +89,17 @@ export interface Mouth {
 }
 
 /** Where a speaker's words go: over their head, or in the middle of the picture for nobody's. */
-export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, sitting: boolean, camera: number, line: LineKey | null = null): Mouth {
+export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, sitting: boolean, camera: number, line: LineKey | null = null, age = 0): Mouth {
   const stage = stageOf(s);
+  if (s.night && who === 'fernando') {
+    const [x, y] = nightMouth(s.night, age);
+    return { x: camera + x, y };
+  }
   if (reading(line) !== null) return { x: camera + CAPTION.x, y: CAPTION.y, below: true };
   if (who === 'mum') return { x: camera + MUM_WORDS.x, y: MUM_WORDS.y, below: true };
   if (who === 'title') return { x: camera + W / 2, y: 62 };
+  // Two people going round and round have the one place for their words, over both of them.
+  if (stage === 'pub' && s.dance && (who === 'paco' || who === 'fernando' || who === s.dance)) return { x: DANCE[0], y: s.dance === 'donkey' ? 184 : 202 };
   const up = stage === 'square' && aloft(paco);
   // On the steeple there is no room over his head, so they go beside it, on the side of the sky.
   if (who === 'paco' || who === 'fernando') return up ? { x: paco.x, y: 66, from: s.flags.hat ? 1130 : 1102, beside: true } : { x: paco.x, y: paco.y - TALL[sitting ? 1 : 0] };
@@ -206,6 +215,8 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
   }
 
   const drawPub = createPub();
+  const drawShop = createShop();
+  const nights = createNights();
   const mist = createMist(PW, PH);
   const rough = () => roughOf(weather);
   const blow = (t: number, i = 0) => (weather === 'wind' ? 5 + Math.sin(t * 7 + i) * 2.5 : Math.sin(t * 1.4 + i) * 1.2);
@@ -326,6 +337,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       washing(c, 712, 226, 56, blow(t, 2), 8);
       bunting(c, 262, 160, 250, 14, blow(t) * 0.8);
     });
+    if (f.story.flags.gerald) weatherwise(c => drawOpenShop(c, blow(t, 1)));
     passers(t, f.still, 295, WIDTH.harbour, [297, 1496, 1590], f.paco.x);
     if (there.includes('gull')) drawGull(ctx, 1117, 214, says('gull'), own(f, 'gull'));
     const { flags, items } = f.story;
@@ -370,6 +382,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     }
     if (weather !== 'sun') {
       for (const x of LAMPS) glow(ctx, x, 214, 46, '255,220,140');
+      if (f.story.flags.gerald) glow(ctx, 170, 254, 40, '255,220,140');
       // The pub is the one place with the lights on and nobody counting.
       for (const [x, w] of [[304, 28], [410, 34], [452, 34]]) slab(ctx, 'rgba(255,190,84,0.3)', x, 228, w, 34);
       glow(ctx, 404, 231, 22, '255,220,140');
@@ -530,11 +543,16 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     stood = cam;
     if (quiet < QUIET) return;
     quiet = 0;
+    if (nights.ahead(f)) return;
     for (const [where, by] of ahead(f.story)) if (bake(baked(where, by))) return;
   }
 
   function draw(f: Frame): void {
     const s = f.story;
+    if (nights.show(ctx, f)) {
+      page.drawImage(small, 0, 0, W, H);
+      return;
+    }
     const now = stageOf(s);
     const set = baked(now, s.weather);
     // The first picture is painted there and then. After that whatever is not ready yet
@@ -563,6 +581,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (stage === 'beach') drawBeach(f, t, says, there);
     else if (stage === 'harbour') drawHarbour(f, t, says, there);
     else if (stage === 'pub') drawPub(ctx, f, weather, t, says);
+    else if (stage === 'shop') drawShop(ctx, f, weather, t, says);
     else if (stage === 'square') drawSquare(f, t, says);
     else drawHouse(f, t, says);
     ctx.restore();
@@ -578,7 +597,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     }
     const soaked = f.splash !== null && f.splash < DRIES;
     if (stage === 'square' && aloft(f.paco)) drawAloft(ctx, f.paco.x, f.paco.y, { ...f.paco, hat: !!s.flags.hat, pancetta: !!s.flags.pancetta, clock: f.still && !f.paco.talking ? 0 : f.clock });
-    else if (stage !== 'house' && !(soaked && f.splash! < DOWNPOUR)) {
+    else if (stage !== 'house' && !s.dance && !(soaked && f.splash! < DOWNPOUR)) {
       drawPaco(ctx, f.paco.x, f.paco.y, f.still && !f.paco.talking ? { ...f.paco, clock: 0 } : f.paco, f.paco.turn, soaked, outdoors(stage) ? weather : null);
       if (soaked && !f.paco.turn) drip(ctx, f.paco.x, f.paco.y, t);
     }
@@ -593,6 +612,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (outside) air(f);
     vision(f);
     insets(f);
+    nights.fold(ctx, f, f.paco.x - cam, f.paco.y - 50);
     page.drawImage(small, 0, 0, W, H);
     prepare(f, cam);
   }

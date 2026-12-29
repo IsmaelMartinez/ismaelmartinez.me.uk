@@ -13,9 +13,9 @@ fetch() { # file, url, how many bytes of it
   curl -fsS -m 170 --retry 2 -r "0-${3:-60000000}" -o "$1.part" "$2"
   mv "$1.part" "$1"
 }
-tune() { # name, title, from, seconds
+tune() { # name, title, from, seconds, and what brings the soft of it nearer the loud
   fetch "$cache/$1.mp3" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${2// /%20}.mp3"
-  ffmpeg -v error -y -ss "$3" -t "$4" -i "$cache/$1.mp3" -map_metadata -1 -af "loudnorm=I=-17:TP=-1.5:LRA=11,afade=t=in:d=0.05,afade=t=out:st=$(($4 - 4)):d=4" \
+  ffmpeg -v error -y -ss "$3" -t "$4" -i "$cache/$1.mp3" -map_metadata -1 -af "${5:+$5,}loudnorm=I=-17:TP=-1.5:LRA=11,afade=t=in:d=0.05,afade=t=out:st=$(($4 - 4)):d=4" \
     -metadata title="$2" -metadata artist="Kevin MacLeod (incompetech.com)" -metadata copyright="CC BY 4.0" -ar 44100 -ac 2 -b:a 96k "$out/music/$1.mp3" </dev/null
 }
 raw() { # name, freesound's number and its owner's
@@ -53,6 +53,10 @@ also tune fiddles-mcginty 'Fiddles McGinty' 0 120
 also tune club-seamus 'Club Seamus' 0 140
 # From where the tune comes in: before that it is twenty seconds of bare bass, which in a short scene is all there was.
 also tune one-eyed-maestro 'One-eyed Maestro' 18.35 96
+# Two bars of one, two, three before the tune.
+also tune court-of-the-queen 'Court of the Queen' 4.42 100
+# All of it, last pluck included, and most of that is hardly there as it was recorded.
+also tune divertissement 'Divertissement' 0 99 'acompressor=threshold=-40dB:ratio=4:attack=5:release=400:makeup=8'
 done_all
 also bed waves 352356_2309965 4 24
 also bed rain 177479_1038806 5 20

@@ -2,15 +2,17 @@
 import { createGameAudio, createGameLoop, listenUntilSwap, mountCabinet, wireSoundToggles } from '../engine';
 import { isExpanded } from '../engine/fullscreen';
 import { hint, nudged, step } from './hints';
+import { DANCE, HOLDING } from './dance';
 import { drawIcon, drawTail, iconOf, type Icon } from './icons';
 import type { LineKey, Lines } from './lines/en';
 import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, PLACES, SPLASH, spotIn, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
 import { PIXEL } from './pixels';
 import { rollAt } from './pub';
+import { album } from './album';
 import { cameraFor, cameraOn, createRenderer, mouthOf, stageOf, strollOf, type Vision } from './render';
 import { stageWidth } from './scene';
 import { createSound } from './sound';
-import { createSoundtrack, moodOf, type Mood } from './soundtrack';
+import { createSoundtrack, moodOf, remembering, type Mood } from './soundtrack';
 import { SPEECH } from './talk';
 import { NIGHTS, act, begin, choices, choose, combine, createStory, handle, plain, restore, visible, type Beat, type Cue, type Item, type Speaker, type Story, type Verb } from './story';
 import { paintTitle } from './title';
@@ -20,7 +22,7 @@ const SAVE = 'arcade-save-casks';
 const WALK = 190;
 /** Seconds the story waits after a change, for it to be seen. */
 const PAUSE: Partial<Record<Cue, number>> = {
-  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, dance: 1.6, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
+  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
   cheer: 1.6, throw: 1.7, short: 2.5, meanwhile: 1.1, back: 0.5
 };
 /** How long the picture takes to come home from the far end of a new place. */
@@ -196,7 +198,7 @@ export function initCasksGame(): void {
   function refresh(): void {
     const there = visible(story);
     spotBox.style.width = `${(WIDTH[story.place] / W) * 100}%`;
-    spotBox.hidden = story.away;
+    spotBox.hidden = story.away || !!story.night;
     const old = new Map([...spotBox.querySelectorAll<HTMLButtonElement>('button')].map(b => [b.dataset.spot as Spot, b]));
     let after: Element | null = null;
     for (const spot of SPOTS) {
@@ -339,7 +341,7 @@ export function initCasksGame(): void {
   function place(who: Speaker): void {
     const dot = Math.max(4 / 3, Math.floor((stage.clientWidth / W) * PIXEL * 2) / 2);
     stage.style.setProperty('--dot', `${dot}px`);
-    const at = mouthOf(who, story, { x, y }, sitting, camera, line);
+    const at = mouthOf(who, story, { x, y }, sitting, camera, line, clock - since);
     const half = Math.min(50, (speech.offsetWidth / 2 / (stage.clientWidth || 1)) * 100 + 1);
     const tall = ((speech.offsetHeight + 7 * dot) / (stage.clientHeight || 1)) * 100;
     // What it may not cover comes before what it is over, and the edge of the picture before both.
@@ -347,7 +349,7 @@ export function initCasksGame(): void {
     const over = Math.min(edge(at.to ?? Infinity) - half, Math.max(edge(at.from ?? -Infinity) + half, edge(at.x)));
     const middle = Math.min(100 - half, Math.max(half, over));
     let foot = at.beside ? at.y + ((tall / 100) * H) / 2 : at.below ? at.y + (tall / 100) * H : at.y;
-    if ((who === 'paco' || who === 'fernando') && !at.beside && !at.below && about && visible(story).includes(about)) {
+    if ((who === 'paco' || who === 'fernando') && !at.beside && !at.below && !story.night && about && visible(story).includes(about)) {
       const [bx, by, bw, bh] = whereIs(about).box;
       const across = Math.abs(((bx + bw / 2 - camera) / W) * 100 - middle) < half + (bw / 2 / W) * 100;
       if (across && by < foot && by + bh > foot - (tall / 100) * H && foot - by < 110 && (by / H) * 100 > tall) foot = by;
@@ -357,7 +359,7 @@ export function initCasksGame(): void {
     speech.style.top = `${top}%`;
     // Only somebody who is there, right under the words, has them coming out of his mouth.
     const from = ((at.x - camera) / W) * 100;
-    const there = who === 'gull' || (who === 'paco' || who === 'fernando' ? y > FLOOR[story.place][0] - 20 : HEADS[stageOf(story)][who as Cast]);
+    const there = who === 'gull' || !!story.night || (who === 'paco' || who === 'fernando' ? y > FLOOR[story.place][0] - 20 : HEADS[stageOf(story)][who as Cast]);
     tail.hidden = !there || !!at.beside || !!at.below || Math.abs(from - middle) > half || top - (foot / H) * 100 > 3;
     const lean = Math.min(middle + half - 4, Math.max(middle - half + 4, from));
     tail.style.left = `${lean}%`;
@@ -386,6 +388,7 @@ export function initCasksGame(): void {
   function cue(name: Cue): number {
     cued = { name, age: 0 };
     sound.cue(name, story.weather);
+    if (name === 'place' && (story.place === 'shop' || was === 'shop')) sound.tinkle();
     switch (name) {
       case 'place': {
         about = null;
@@ -432,6 +435,10 @@ export function initCasksGame(): void {
       case 'back':
         camera = cameraOn(stageOf(story), { x, y });
         break;
+      case 'dance':
+        // He is there before he is asked, and she has a bar to come round.
+        send(DANCE, story.dance === 'dolors' ? 1.3 : 0.3);
+        return HOLDING[story.dance!];
       case 'end':
         finish();
     }
@@ -476,9 +483,11 @@ export function initCasksGame(): void {
       sitting = beat.line.startsWith('open.') && !['open.pockets', 'open.receipt', 'open.shoe', 'open.fog'].includes(beat.line);
       const text = lines[beat.line];
       speech.textContent = text;
-      speech.dataset.who = beat.who;
+      // Last night he was there himself, so his words are said and not thought.
+      const then = !!story.night && beat.who === 'fernando';
+      speech.dataset.who = then ? 'last' : beat.who;
       heard.add(beat.line);
-      drawTail(tail, beat.who === 'fernando');
+      drawTail(tail, beat.who === 'fernando' && !then);
       snug();
       waiting = true;
       place(beat.who);
@@ -486,7 +495,12 @@ export function initCasksGame(): void {
       if (beat.line === 'pub.crowd') sound.cue('cheer', story.weather);
     } else {
       was = story.place;
+      const { dance } = story;
       beat.change(story);
+      if (dance && !story.dance) {
+        put([DANCE[0] - 40, DANCE[1] - 4]);
+        face = 1;
+      }
       left = beat.cue ? cue(beat.cue) : 0;
       if (left === 0 && playing) return next();
     }
@@ -556,6 +570,7 @@ export function initCasksGame(): void {
       ['ui.nights', `${NIGHTS.filter(n => story.asked.includes(`last.${n}`)).length}/${NIGHTS.length}`],
       ['ui.speech', `${SPEECH.filter(who => story.asked.includes(`${who}.speech`)).length}/${SPEECH.length}`]
     ];
+    el('album').replaceChildren(...album(story.asked, n => lines[`last.${n}`]));
     el('tally').replaceChildren(
       ...all.map(([key, n]) => {
         const row = document.createElement('div');
@@ -591,6 +606,11 @@ export function initCasksGame(): void {
 
   /** The picture follows him, or whoever is speaking if they are a long way off. */
   function follow(dt: number): void {
+    // Last night has a picture of its own, and this one stays where it was meanwhile.
+    if (story.night || cued?.name === 'now') {
+      if (speaking) place(speaking);
+      return;
+    }
     const there = stageOf(story);
     let want = x;
     // The bill goes farther than anybody reading it out.
@@ -655,6 +675,7 @@ export function initCasksGame(): void {
       if (!playing) return;
       sound.update(stageOf(story), story.weather);
       if (moodOf(story) !== mood) music.play((mood = moodOf(story)));
+      music.pause(remembering(story));
       if (vision) vision.age += dt;
       if (bill !== null) bill += dt;
       if (splash !== null) splash += dt;
@@ -702,7 +723,7 @@ export function initCasksGame(): void {
         story,
         paco: {
           x, y, turn, face, stride, walking: going !== null || (sent !== null && !sent.high), talking: speaking === 'paco', sitting,
-          boot: story.items.includes('boot'), casks: Number(story.items.includes('empty')) + Number(story.items.includes('full')), clock
+          boot: story.items.includes('boot'), shod: !!story.flags.shod, casks: Number(story.items.includes('empty')) + Number(story.items.includes('full')), clock
         },
         speaking,
         line: line && { key: line, age: clock - since },

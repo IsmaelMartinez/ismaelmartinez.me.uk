@@ -5,10 +5,12 @@
  * `tests/games/casks.test.ts` finishes the chapter by doing what it is told.
  */
 import type { Place, Spot } from './places';
+import type { LineKey } from './lines/en';
+import { SPEECH } from './talk';
 import { EXCUSES, choices, type Beat, type Item, type Story, type Verb, type Weather } from './story';
 
 export const HINTS = [
-  'fog', 'cow', 'casks', 'towel', 'tin', 'thistle', 'crab', 'captain', 'trade', 'pub', 'quim', 'dolors', 'granny', 'square',
+  'fog', 'cow', 'casks', 'other', 'towel', 'tin', 'thistle', 'crab', 'captain', 'trade', 'pub', 'quim', 'dolors', 'granny', 'square',
   'bread', 'tomato', 'rub', 'good', 'feed', 'another', 'fishy', 'lure', 'bottle', 'wind', 'throw'
 ] as const;
 export type HintId = (typeof HINTS)[number];
@@ -50,8 +52,7 @@ function goal(s: Story): Goal {
   };
 
   if (!s.flags.cowGone) return { hint: 'cow', move: { verb: 'moan', spot: 'sky' }, place: 'beach' };
-  if (!has('empty')) return take('casks', 'empty', 'beach');
-  if (!has('full')) return take('casks', 'full', 'beach');
+  for (const cask of ['empty', 'full'] as const) if (!has(cask)) return take(has('empty') || has('full') ? 'other' : 'casks', cask, 'beach');
   // While he is on the beach he may as well have all there is to be had there.
   const tin = !has('tin') && !has('boot');
   if (s.place === 'beach' || (s.flags.quest && tin)) {
@@ -110,6 +111,16 @@ export function step(s: Story): Step {
 /** Whether Fernando has already nudged him about this, and will now say it straight. */
 export const nudged = (s: Story): boolean => s.asked.includes(`hint.${step(s).hint}`);
 
+/** What there is to do besides, for whoever is ready to go and asks once more. */
+function besides(s: Story): Beat[] {
+  const { flags: f, asked } = s;
+  const all: readonly (readonly [LineKey, unknown])[] = [
+    ['hint.tea', !f.courted], ['hint.owe', !f.paid || !f.kissed], ['hint.gerald', !f.shod], ['hint.dance', !f.danced], ['hint.speech', SPEECH.some(who => !asked.includes(`${who}.speech`))]
+  ];
+  const next = all.find(([line, open]) => open && !asked.includes(line));
+  return next ? [{ who: 'fernando', line: next[0] }, { change: x => void x.asked.push(next[0]) }] : [];
+}
+
 /** Fernando, from behind the headache. */
 export function hint(s: Story): Beat[] {
   if (s.flags.done) return [];
@@ -118,6 +129,7 @@ export function hint(s: Story): Beat[] {
   return [
     ...(met ? [] : ([{ who: 'fernando', line: 'fernando.psst' }, { who: 'paco', line: 'fernando.who' }, { who: 'fernando', line: 'fernando.me' }] as const)),
     { who: 'fernando', line: nudged(s) ? `hint.${id}2` : `hint.${id}` },
+    ...((id === 'wind' || id === 'throw') && nudged(s) ? besides(s) : []),
     { change: x => void (x.asked = [...new Set([...x.asked, 'hint', `hint.${id}`])]) }
   ];
 }

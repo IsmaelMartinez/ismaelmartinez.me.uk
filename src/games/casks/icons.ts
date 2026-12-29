@@ -50,6 +50,7 @@ function slices(c: Ctx): void {
 
 const DRAW: Record<Icon, (c: Ctx) => void> = {
   // So well polished that there is a light in it.
+  trumpet: c => oval(c, PAINT.R, 10, 10, 8, 4),
   shoe: c => art(c, `
     ..............w...
     ..kkkkk......www..

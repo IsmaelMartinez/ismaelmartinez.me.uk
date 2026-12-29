@@ -4,6 +4,7 @@ import { HINTS, hint, step } from '../../src/games/casks/hints';
 import { LINES } from '../../src/games/casks/lines';
 import { en, type LineKey } from '../../src/games/casks/lines/en';
 import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, PLACES, PLACE_NAMES, RAISED, WIDTH, type Place, type Spot } from '../../src/games/casks/places';
+import { AGAIN } from '../../src/games/casks/replies';
 import {
   EXCUSES, FLAGS, ITEMS, NIGHTS, SPITE, TALKERS, VERBS, act, begin, choices, choose, combine, createStory, handle, restore, run, visible,
   type Beat, type Excuse, type Flag, type Item, type Speaker, type Story, type Talker, type Verb, type Weather
@@ -207,8 +208,7 @@ describe('Two Casks: chapter one, up to the hat', () => {
     // He is going home, not to the pub, and the captain is not coming out in this.
     expect(play(s, 'use', 'door')).toEqual(['door.why']);
     expect(play(s, 'use', 'up')).toEqual(['up.why']);
-    expect(visible(s)).not.toContain('captain');
-    expect(play(s, 'talk', 'booth')).toEqual(['booth.rain']);
+    for (const spot of ['captain', 'booth'] as const) expect(play(s, 'talk', spot)).toEqual(['booth.rain']);
     play(s, 'moan', 'sky');
     expect(play(s, 'talk', 'captain')).toContain('cap.rule');
     pick(s, 'bye');
@@ -451,7 +451,7 @@ describe('Two Casks: chapter one, up to the hat', () => {
     }
   });
 
-  const COUNTED = ['dishes', 'tomato', 'bread', 'thistle', 'ow', 'pound', 'splash', 'rubbed', 'sliced', ...VERBS.map(v => `no.${v}`), 'no.with'];
+  const COUNTED = ['dishes', 'tomato', 'bread', 'thistle', 'ow', 'pound', 'splash', 'rubbed', 'sliced', 'lawyer', 'trumpet', 'meanwhile', 'lost', ...AGAIN.map(spot => `look.${spot}`), ...VERBS.map(v => `no.${v}`), 'no.with'];
   const ASKED = Object.keys(SPITE).map(w => `moan.${w}`);
   /** Every question that has been put to somebody. */
   const KNOWN = [...Object.keys(en).filter(k => k.startsWith('ask.')).map(k => k.slice(4)), ...Object.keys(SPITE).map(w => `turned.${w}`), 'told', 'hint'];
@@ -536,6 +536,10 @@ describe('Two Casks: chapter one, up to the hat', () => {
     once(Object.assign(staged('shop', 'sun', []), { talk: 'tomato' }), s => choose(s, 'slice'));
     once(Object.assign(staged('shop', 'sun', []), { talk: 'gerald', asked: NIGHTS.filter(n => n !== 'gerald').map(n => `last.${n}`) }), s => choose(s, 'night'));
     once(Object.assign(staged('square', 'wind', ['bill', 'fed', 'gullGone', 'agreed']), { talk: 'hamish', asked: ['captain.speech'] }), s => choose(s, 'throw'));
+    once(Object.assign(staged('square', 'wind', ['bill', 'fed', 'gullGone', 'agreed']), { talk: 'hamish', asked: ['named'] }), s => choose(s, 'throw'));
+    once(Object.assign(staged('harbour', 'sun', [], ['bread', 'tomato']), { count: { rubbed: 1 } }), s => combine(s, 'bread', 'tomato'));
+    once(staged('harbour', 'sun', ['quest', 'sawPub', 'shod'], ['boot']), s => act(s, 'use', 'door'));
+    once(staged('harbour', 'sun', ['quest', 'sawSquare', 'gerald']), s => act(s, 'use', 'up'));
     for (let seed = 1; seed <= 160; seed++) {
       const s = staged((['harbour', 'pub', 'square'] as const)[seed % 3], (Object.keys(SPITE) as Weather[])[seed % 4], ([['quest', 'sawPub', 'sawSquare', 'fed', 'bill'], ['cowGone', 'quest'], ['quest', 'bill', 'sawPub'], ['quest', 'sawPub']] as Flag[][])[(seed >> 1) % 4], seed % 5 ? [...ITEMS] : seed % 2 ? ['boot', 'tomato', 'bread'] : ['boot', 'button', 'tomato', 'bread']);
       where = s;

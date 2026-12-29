@@ -97,7 +97,11 @@ function practise(s: Story, id: string): Beat[] {
     const next = EXCUSES.find(e => !s.excuses.includes(e)) ?? (open.length ? open[s.turn % open.length] : EXCUSES[s.turn % EXCUSES.length]);
     const beats = [...paco(`ex.${mine}`), ...say('quim', `an.${mine}`), ...(fresh ? [learn('answers', mine), ...paco(oneOf(s, 'duel.mine1', 'duel.mine2', 'duel.mine3'))] : [])];
     if (fresh && s.answers.length === EXCUSES.length - 1) return [...beats, talk(null), ...say('quim', 'quim.ready')];
-    return [...beats, ...say('quim', 'duel.turn', `ex.${next}`), learn('excuses', next), change(x => void (x.duel.excuse = next))];
+    return [...beats, ...say('quim', 'duel.turn', `ex.${next}`), learn('excuses', next),
+      // With no answer to it there is nothing to choose, and he loses this one by himself.
+      ...(s.answers.includes(next) || mine === next
+        ? [change(x => void (x.duel.excuse = next))]
+        : [...paco('an.um'), ...say('quim', oneOf(s, 'duel.bad1', 'duel.bad2', 'duel.bad3', 'duel.bad4')), ...(times(s, 'lost') === 1 ? say('quim', 'duel.tip') : []), again('lost')])];
   }
   return [
     ...paco(`an.${id}` as LineKey),
@@ -301,7 +305,12 @@ export function choose(s: Story, id: string): Beat[] {
     case 'hamish.throw':
       return throwMe(s);
     case 'tomato.rub':
-      return [...put, talk(null), lose('tomato'), lose('bread'), gain('rubbed'), ...paco(times(s, 'rubbed') ? 'rub.again' : 'rub.done'), again('rubbed')];
+      return [
+        ...put, talk(null), lose('tomato'),
+        // A loaf does for two.
+        ...(times(s, 'rubbed') % 2 ? [lose('bread')] : []),
+        gain('rubbed'), ...paco(...(times(s, 'rubbed') ? (['rub.again'] as const) : (['rub.done', 'rub.half'] as const))), again('rubbed')
+      ];
     case 'tomato.slice':
       return [
         ...put, talk(null), cue('gasp'), ...say('title', 'slice.silence'),
@@ -353,6 +362,7 @@ export function throwMe(s: Story): Beat[] {
   }
   return [
     ...put, ...signed, hang,
+    ...(s.flags.band ? say('piper', 'throw.fanfare') : []),
     ...say('hamish', 'throw.hup'),
     cue('throw'),
     ...paco('hat.got'),
@@ -361,16 +371,20 @@ export function throwMe(s: Story): Beat[] {
     ...paco('hat.yes'),
     ...say('nuria', 'hat.answered'),
     ...paco('hat.polite'),
+    // Only the weather has ever got it right.
+    ...(asked(s, 'named') ? [...say('title', 'hat.wind'), ...paco('hat.wind2')] : []),
     flag('hat', 'hat'),
     ...paco('hat.fits', 'hat.inside'),
     flag('pancetta', 'pancetta'),
     ...paco('hat.pancetta', 'hat.idiot', 'hat.receipt', 'hat.given'),
+    ...(s.flags.paid && s.flags.kissed && s.flags.agreed ? [...paco('hat.five'), ...say('fernando', 'hat.five2')] : []),
     ...speech(s),
+    ...(s.flags.courted ? say('title', 'hat.tea') : []),
     ...say('hamish', 'hat.down'),
     ...paco('hat.how'),
     ...say('nuria', 'hat.fell'),
     ...say('tower', 'hat.using'),
-    ...meanwhile(...say('dog', 'mean.sniff'), ...say('avia', 'mean.what'), ...say('ferran', 'mean.pancetta'), ...say('avia', 'mean.table')),
+    ...meanwhile(s, ...say('dog', 'mean.sniff'), ...say('avia', 'mean.what'), ...say('ferran', 'mean.pancetta'), ...say('avia', 'mean.table')),
     flag('done'),
     cue('end')
   ];

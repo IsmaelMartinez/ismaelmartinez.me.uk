@@ -14,7 +14,7 @@ import {
 } from './beats';
 import type { LineKey } from './lines/en';
 import { PLACES, PLACE_NAMES, SPOTS, type Place, type Spot } from './places';
-import { MOANS, MOANS_BACK, SHOWN, VOICE } from './replies';
+import { AGAIN, MOANS, MOANS_BACK, SHOWN, VOICE } from './replies';
 import { chat, dishes, knowsHat, meetCaptain, throwMe } from './talk';
 import { climb, goTo, leave, out, pub, shop, spite } from './ways';
 
@@ -36,6 +36,7 @@ export function visible(s: Story): Spot[] {
   const clear = s.weather !== 'fog';
   const there: Record<Place, Partial<Record<Spot, boolean>>> = {
     beach: {
+      trumpet: !has(s, 'trumpet') && !s.flags.band,
       gull: clear, thistle: clear && !has(s, 'thistle'), path: clear, hill: clear, light: clear, wreck: clear, rules: clear, crab: clear,
       towel: clear && !has(s, 'towel'),
       tin: clear && has(s, 'towel') && !has(s, 'tin') && !has(s, 'boot'),
@@ -47,7 +48,7 @@ export function visible(s: Story): Spot[] {
     harbour: {
       // Out of the rain, with company.
       fisher: !(s.flags.courted && s.weather === 'rain'),
-      gull: clear, ferry: clear, light: clear, sign: clear, booth: clear, captain: s.weather === 'sun' || s.weather === 'wind'
+      gull: clear, ferry: clear, light: clear, sign: clear, booth: clear, captain: clear
     },
     pub: {},
     shop: {},
@@ -125,6 +126,7 @@ function useCask(s: Story, cask: 'empty' | 'full'): Beat[] {
 function talkTo(s: Story, spot: Spot): Beat[] | null {
   switch (spot) {
     case 'captain':
+      if (s.weather === 'rain') return talkTo(s, 'booth');
       if (!s.flags.quest) return meetCaptain();
       return s.flags.courted ? chat(s, 'captain', 'cap.happy', 'idle.captain2') : chat(s, 'captain', has(s, 'boot') ? 'cap.hums' : 'cap.again', 'idle.captain');
     case 'fisher':
@@ -169,7 +171,8 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
       // He has only heard she is ill from whoever has used it for an excuse.
       return [...say('granny', 'gran.hello', 'gran.missing'), ...(s.excuses.includes('granny') ? [...paco('gran.ill'), ...say('granny', 'gran.who')] : [...paco('gran.well'), ...say('granny', 'gran.owe')])];
     case 'lawyer':
-      return [...say('lawyer', 'law.hello'), ...paco('law.under'), ...say('lawyer', 'law.close')];
+      if (!times(s, 'lawyer')) return [...say('lawyer', 'law.hello'), ...paco('law.under'), ...say('lawyer', 'law.close'), again('lawyer')];
+      return [...say('lawyer', (['law.fee2', 'law.fee3', 'law.fee4', 'law.fee5'] as const)[(times(s, 'lawyer') - 1) % 4]), again('lawyer')];
     case 'donkey':
       if (s.flags.waltz) return paco('dance.again');
       if (asked(s, 'captain.night') || times(s, 'donkey')) return [...paco('donkey.shall'), talk('donkey')];
@@ -181,6 +184,7 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
     case 'tower':
       return say('tower', s.flags.fed ? 'tower.up' : 'tower.wait');
     case 'band':
+      if (s.flags.band) return [...say('piper', 'piper.request'), ...paco('piper.three'), ...say('piper', 'piper.potato')];
       return [...say('piper', 'piper.hello'), ...paco('piper.know'), ...say('piper', 'piper.only')];
     case 'crab':
       return paco(has(s, 'list') ? 'talk.crab2' : 'talk.crab');
@@ -195,6 +199,7 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
       return [...paco('talk.cow'), cue('moo'), ...say('cow', 'cow.moo'), ...paco('talk.cow2')];
     case 'gull': {
       const where = s.place === 'square' ? (s.flags.gullGone ? 'Gone' : 'Hat') : s.place === 'harbour' ? 'Quay' : '';
+      if (where === 'Quay' && !has(s, 'boot')) return [...paco('talk.gullQuay'), ...say('gull', 'gull.says'), ...paco('talk.gullQuay1')];
       return [...paco(`talk.gull${where}`), ...say('gull', 'gull.says'), ...paco(`talk.gull${where || '2'}${where && '2'}` as LineKey)];
     }
     case 'empty':
@@ -243,13 +248,15 @@ function takeIt(s: Story, spot: Spot): Beat[] | null {
     case 'pots':
     case 'poster':
     case 'chair':
-    case 'trumpet':
     case 'gerald':
     case 'drawers':
     case 'till':
     case 'sofa':
     case 'tenant':
       return paco(`take.${spot}`);
+    case 'trumpet':
+      // His head has to be asked twice, or told whose it is.
+      return times(s, 'trumpet') || s.flags.sawSquare ? [gain('trumpet'), ...paco('take.trumpet2')] : [...paco('take.trumpet'), again('trumpet')];
     case 'shelf':
       return s.flags.shod ? paco('take.shelfMore') : say('gerald', 'take.shelf');
     case 'hat':
@@ -306,6 +313,12 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
       ...say('lawyer', 'gran.legal'), ...say('granny', 'gran.oil'), gain('goodoil'), ...paco('gran.thanks')
     ];
   }
+  if (spot === 'band' && item === 'trumpet') {
+    return [
+      ...say('piper', 'band.mine'), lose('trumpet'), flag('band'), ...say('piper', 'band.brolly', 'band.other'), ...paco('band.another'), ...say('piper', 'band.half'), cue('cheer')
+    ];
+  }
+  if (spot === 'ferry' && item === 'ticket') return sail(s);
   if (spot === 'nuria' && (item === 'sandwich' || item === 'fishy' || item === 'rubbed' || item === 'bread')) return feed(s, item);
   if (spot === 'nuria' && s.flags.fed) return say('nuria', 'show.nuria.top');
   if (spot === 'nuria' && item === 'tomato') return say('nuria', 'feed.tomato');
@@ -332,6 +345,14 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   return item === 'empty' || item === 'full' ? useCask(s, item) : null;
 }
 
+/** One crossing, or staying. It was settled last night. */
+function sail(s: Story): Beat[] {
+  if (s.flags.staying) return paco('use.ferryNo');
+  return [
+    ...paco('ferry.go'), ...say('captain', 'ferry.now'), ...paco('ferry.wait'), ...say('captain', 'ferry.turn'), ...paco('ferry.stamped'), flag('staying')
+  ];
+}
+
 /** Nobody has ever done it before, and they will be telling their grandchildren. */
 function pay(): Beat[] {
   return [
@@ -341,7 +362,7 @@ function pay(): Beat[] {
 
 /** Bread and tomato, and the question of what one does with a tomato. */
 function rub(s: Story): Beat[] {
-  return has(s, 'rubbed') ? paco('make.one') : [...paco('make.how'), talk('tomato')];
+  return has(s, 'rubbed') ? paco('make.one') : [...paco(times(s, 'rubbed') ? 'make.how2' : 'make.how'), talk('tomato')];
 }
 
 /** Two things he is carrying, one used on the other. */
@@ -400,21 +421,30 @@ function looks(s: Story, spot: Spot): LineKey {
     bollard: !asked(s, 'fisher.night') && 'look.bollardPlain',
     castle: !knows(s) && 'look.castleWho',
     fountain: s.flags.pound && 'look.fountainDry',
+    dolors: s.flags.danced && 'look.dolorsShoes',
     portrait: s.flags.paid && 'look.portraitPound'
   };
   return now[spot] || (`look.${spot}` as LineKey);
+}
+
+/** Whoever looks twice is told something else, turn and turn about. */
+function seen(s: Story, spot: Spot): Beat[] {
+  const line = looks(s, spot);
+  if (line !== `look.${spot}` || !AGAIN.includes(spot)) return paco(line);
+  return [...paco(times(s, line) % 2 ? (`look2.${spot}` as LineKey) : line), again(line)];
 }
 
 /** Something done to a place in the picture, with an item in hand or without. */
 export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
   if (s.talk || s.flags.done || !visible(s).includes(spot) || (item && !has(s, item))) return [];
   s.turn++;
+  if (spot === 'captain' && verb === 'look' && s.weather === 'rain') spot = 'booth';
   if (item && (verb === 'use' || verb === 'give')) return together(s, item, spot) ?? shrug(s, 'with');
   switch (verb) {
     case 'look':
       if (spot === 'sky') return paco(`look.${s.weather}`);
       if (spot === 'cow') return [...paco('look.cow'), cue('steak'), ...paco(s.flags.cowSeen ? 'look.cow3' : 'look.cow2'), flag('cowSeen')];
-      return paco(looks(s, spot));
+      return seen(s, spot);
     case 'talk':
       return talkTo(s, spot) ?? shrug(s, 'talk');
     case 'take':
@@ -430,13 +460,13 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
       if (spot === 'phone') return talkTo(s, 'phone')!;
       if (spot === 'sink') return dishes(s);
       if (spot === 'hill') return paco(s.place === 'square' ? 'use.hill' : 'look.hill');
-      if (spot === 'fountain' || spot === 'pipes' || spot === 'wreck' || spot === 'castle' || spot === 'stall' || spot === 'trumpet' || spot === 'drawers' || spot === 'till' || spot === 'sofa') return paco(`use.${spot}`);
+      if (spot === 'fountain' || spot === 'pipes' || spot === 'wreck' || spot === 'castle' || spot === 'stall' || spot === 'trumpet' || spot === 'drawers' || spot === 'till' || spot === 'sofa' || spot === 'church' || spot === 'statue' || spot === 'cat' || spot === 'bollard' || spot === 'tally') return paco(`use.${spot}`);
       if (spot === 'shop') return shop(s);
       if (spot === 'shopdoor') return [cue('door'), ...goTo(s, 'harbour')];
       if (spot === 'door') return pub(s);
       if (spot === 'empty' || spot === 'full') return useCask(s, spot);
       if (spot === 'sea') return paco('use.sea');
-      if (spot === 'ferry') return paco('use.ferry');
+      if (spot === 'ferry') return has(s, 'ticket') ? sail(s) : paco('use.ferry');
       return shrug(s, 'use');
     case 'give':
       return shrug(s, 'give');
@@ -447,8 +477,8 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
 function promises(s: Story): LineKey[] {
   const kept: [LineKey, LineKey, boolean][] = [
     ['promise.fish', 'kept.fish', has(s, 'boot')],
-    ['promise.bill', s.flags.paid && s.flags.kissed ? 'kept.billAll' : 'kept.bill', !!s.flags.bill],
-    ['promise.nuria', 'kept.nuria', !!s.flags.fed],
+    ['promise.bill', s.flags.paid ? (s.flags.kissed ? 'kept.billAll' : 'kept.billKiss') : s.flags.kissed ? 'kept.billPay' : 'kept.bill', !!s.flags.bill],
+    ['promise.nuria', times(s, 'sliced') ? 'kept.nuriaSliced' : 'kept.nuria', !!s.flags.fed],
     ['promise.caber', 'kept.caber', !!s.flags.agreed]
   ];
   return [...kept.map(([open, done, yes]) => (yes ? done : open)), 'promise.hat'];
@@ -460,6 +490,7 @@ export function handle(s: Story, verb: Verb, item: Item): Beat[] {
   s.turn++;
   if (verb === 'look' && item === 'list') return paco('item.list.look', ...promises(s));
   if (verb === 'look' && item === 'receipt' && knows(s)) return paco('item.receipt.mine');
+  if (item === 'ticket' && s.flags.staying && verb === 'look') return paco('item.ticket.stamped');
   if (item === 'boot' && s.flags.shod && (verb === 'look' || verb === 'use')) return paco('item.boot.off');
   if (verb === 'look') return paco(`item.${item}.look`);
   if (verb === 'use') return item === 'empty' || item === 'full' ? useCask(s, item) : paco(`use.${item}`);

@@ -48,7 +48,25 @@ function court(s: Story): Beat[] {
 
 export function goTo(s: Story, place: Place): Beat[] {
   const moved = change(x => void (x.place = place), 'place');
-  return place === 'harbour' && s.weather === 'rain' ? [moved, ...court(s)] : [moved];
+  const tea = place === 'harbour' && s.weather === 'rain' ? court(s) : [];
+  return [moved, ...(tea.length ? tea : news(s, place))];
+}
+
+/** What people have to say to him about what he has been up to since he was last in, one thing at a time. */
+function news(s: Story, place: Place): Beat[] {
+  const f = s.flags;
+  const all: readonly (readonly [Place, string, unknown, () => Beat[]])[] = [
+    ['harbour', 'quay', f.bill && f.meanwhile && !f.invited, () => say('fernando', 'news.quay')],
+    ['harbour', 'open', f.sawShop && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.open')],
+    ['pub', 'tea', f.courted, () => say('quim', 'news.tea')],
+    ['pub', 'shod', f.shod, () => say('crowd', 'news.shod')],
+    ['pub', 'fed', f.fed && f.bill, () => say('dolors', 'news.fed')],
+    ['pub', 'splash', times(s, 'splash') > 0, () => say('crowd', 'news.splash')],
+    ['square', 'danced', f.danced && f.sawSquare, () => [...say('hamish', 'news.danced'), ...paco('news.danced2')]],
+    ['square', 'gerald', f.gerald && f.sawSquare, () => say('tower', 'news.gerald')]
+  ];
+  const first = all.find(([where, id, true_]) => where === place && true_ && !asked(s, `news.${id}`));
+  return first ? [...first[3](), ask(`news.${first[1]}`)] : [];
 }
 
 /** The way off the beach. */
@@ -59,10 +77,11 @@ export function leave(s: Story): Beat[] {
 }
 
 /** A short scene somewhere else, as the picture goes to look and comes back. */
-export function meanwhile(...beats: Beat[]): Beat[] {
+export function meanwhile(s: Story, ...beats: Beat[]): Beat[] {
   return [
     change(s => void (s.away = true), 'meanwhile'),
-    ...say('title', 'mean.title'),
+    ...say('title', times(s, 'meanwhile') ? 'mean.title2' : 'mean.title'),
+    again('meanwhile'),
     ...beats,
     change(s => void (s.away = false), 'back')
   ];
@@ -123,6 +142,7 @@ export function out(s: Story): Beat[] {
     ...goTo(s, 'harbour'),
     flag('meanwhile'),
     ...meanwhile(
+      s,
       ...say('avia', 'mean.thin'),
       ...say('ferran', 'mean.soup'),
       ...say('avia', 'mean.sent'),

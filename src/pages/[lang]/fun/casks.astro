@@ -61,6 +61,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
           <p class="lead">{lines['ui.endText']}</p>
           <ul id="album" class="album" aria-label={lines['ui.album']}></ul>
           <dl id="tally" class="tally"></dl>
+          <button type="button" id="down-btn" class="btn btn-primary btn-large">{lines['ui.down']}</button>
           <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
         </div>
 

@@ -26,7 +26,7 @@ export const SPOTS = [
   // The square.
   'down', 'banner', 'stall', 'band', 'fountain', 'statue', 'cat', 'tower', 'hamish', 'nuria', 'gull',
   // The button shop.
-  'shopdoor', 'drawers', 'shelf', 'sofa', 'gerald', 'till'
+  'shopdoor', 'drawers', 'father', 'calendar', 'shelf', 'sofa', 'gerald', 'till'
 ] as const;
 export type Spot = (typeof SPOTS)[number];
 
@@ -104,6 +104,8 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
   },
   shop: {
     sky: { box: [104, 88, 112, 92], stand: [160, 306] },
+    father: { box: [600, 40, 40, 50], stand: [604, 312] },
+    calendar: { box: [232, 100, 40, 50], stand: [250, 312] },
     shopdoor: { box: [14, 126, 70, 164], stand: [60, 308] },
     sofa: { box: [122, 220, 98, 80], stand: [232, 318] },
     drawers: { box: [286, 36, 282, 118], stand: [324, 308] },
@@ -164,14 +166,16 @@ export const RAISED: Moved = {
 };
 
 /** Whatever is somewhere else once the story has got so far, the last of them first. */
-const MOVED: Partial<Record<Place, readonly (Moved & { when: string })[]>> = {
+const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told) => boolean) })[]>> = {
+  // In the rain she is behind the window of the booth.
+  harbour: [{ when: s => s.weather === 'rain', spots: { captain: { box: [1296, 200, 60, 44], stand: [1412, 316] } }, heads: {} }],
   square: [
     { when: 'gullGone', spots: { gull: { box: [1088, 104, 62, 46], stand: [1056, 316] }, hat: { box: [1026, 28, 60, 42], stand: [1112, 314] } }, heads: { gull: [1112, 104] } },
     { when: 'fed', ...RAISED }
   ]
 };
-interface Told { place: Place; flags: Partial<Record<string, true>> }
-const moved = (s: Told): readonly Moved[] => (MOVED[s.place] ?? []).filter(m => s.flags[m.when]);
+interface Told { place: Place; weather?: string; flags: Partial<Record<string, true>> }
+const moved = (s: Told): readonly Moved[] => (MOVED[s.place] ?? []).filter(m => (typeof m.when === 'string' ? s.flags[m.when] : m.when(s)));
 
 /** Where a thing is as things stand, and the top of somebody's head. */
 export const spotIn = (s: Told, spot: Spot): SpotPlace => moved(s).find(m => m.spots[spot])?.spots[spot] ?? PLACES[s.place][spot]!;

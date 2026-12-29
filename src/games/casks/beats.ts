@@ -13,7 +13,7 @@ export type Weather = 'fog' | 'sun' | 'rain' | 'wind';
 /** What the weather turns into when somebody complains. */
 export const SPITE: Record<Weather, Weather> = { fog: 'sun', sun: 'rain', rain: 'wind', wind: 'fog' };
 
-export const ITEMS = ['button', 'receipt', 'empty', 'full', 'towel', 'thistle', 'list', 'tin', 'oil', 'goodoil', 'boot', 'tomato', 'bread', 'rubbed', 'fishy', 'sandwich', 'pound', 'ticket', 'shoe'] as const;
+export const ITEMS = ['button', 'receipt', 'empty', 'full', 'towel', 'thistle', 'list', 'tin', 'oil', 'goodoil', 'boot', 'tomato', 'bread', 'rubbed', 'fishy', 'sandwich', 'pound', 'ticket', 'shoe', 'trumpet'] as const;
 export type Item = (typeof ITEMS)[number];
 
 export const FLAGS = [
@@ -30,7 +30,9 @@ export const FLAGS = [
   /** The donkey has taught him again, and Dolors has had her dance. */
   'waltz', 'danced',
   /** Gerald is a free man, and his shop is open; and Paco has both his shoes. */
-  'gerald', 'sawShop', 'shod'
+  'gerald', 'sawShop', 'shod',
+  /** The band has its trumpet back, and he has had the chance to go home. */
+  'band', 'staying'
 ] as const;
 export type Flag = (typeof FLAGS)[number];
 

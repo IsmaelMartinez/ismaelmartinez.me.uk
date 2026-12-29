@@ -588,7 +588,8 @@ export function initCasksGame(): void {
     root.classList.replace('is-playing', 'is-over');
     tries = 0;
     panel.inert = spotBox.inert = true;
-    store(null);
+    // The story as it was before he was thrown is still there, to go back down to.
+    el('down-btn').hidden = !load();
     tally();
     el('end-overlay').style.display = '';
     el('again-btn').focus({ preventScroll: true });
@@ -861,6 +862,7 @@ export function initCasksGame(): void {
   settle(saved?.at ?? null);
   el('start-btn').addEventListener('click', () => start(null));
   el('again-btn').addEventListener('click', () => start(null));
+  el('down-btn').addEventListener('click', () => start(load()));
   listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => {
     // All of it stops where it is, and goes on from there.
     const ctx = playing || mood ? (audio.effectsBus()?.ctx as AudioContext | undefined) : undefined;

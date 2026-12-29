@@ -200,4 +200,34 @@ describe('through the cameras', () => {
     expect(close / 60).toBeGreaterThan(4);
     expect([...new Set(hidden)].slice(0, 12)).toEqual([]);
   });
+
+  it.each([16 / 9, 4 / 3, 390 / 844, 390 / 660])('has the three cups that stand on the steps whole in the picture while the bottles are open, %f', aspect => {
+    const field = [0, 1, 2].map(k => ({ entry: { team: TEAM_IDS[k], driver: DRIVERS[k + 1] } })) as unknown as Racer[];
+    const podium = createPodium(buildTrack('montmelo'), figure, new THREE.Vector3(0.4, 0.8, 0.3), field, -1, [0, 1, 2], 'x');
+    podium.group.updateMatrixWorld(true);
+    const camera = new THREE.PerspectiveCamera(40, aspect);
+    const p = new THREE.Vector3();
+    let [pictures, side, low] = [0, 0, 9];
+    for (let k = 1; k < 60 * 20; k++) {
+      podium.update(1 / 60, new THREE.Vector3(0, 3, 30));
+      podium.view(camera);
+      camera.updateMatrixWorld();
+      // The same picture just before and just after, or it may be the one next to it.
+      if ([-0.04, 0, 0.04].some(d => podiumShot(k / 60 + d, aspect < 1) !== 5)) continue;
+      pictures++;
+      for (const m of [0, 1, 2]) {
+        const { at, turn } = celebrates(m, k / 60).cup;
+        const { ear, tall, up } = CUPS[m];
+        for (const [r, y] of [[ear, up], [-ear, up], [0.34 * tall, 0], [-0.34 * tall, 0]]) {
+          podium.group.localToWorld(p.set(r * Math.cos(turn) + at[0], y + at[1], at[2] - r * Math.sin(turn))).project(camera);
+          side = Math.max(side, Math.abs(p.x));
+          low = Math.min(low, p.y);
+        }
+      }
+    }
+    podium.dispose();
+    expect(pictures / 60).toBeGreaterThan(4);
+    expect(side).toBeLessThan(0.92);
+    expect(low).toBeGreaterThan(-0.92);
+  });
 });

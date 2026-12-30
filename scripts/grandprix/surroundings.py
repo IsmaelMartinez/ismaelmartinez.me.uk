@@ -7,11 +7,11 @@ lie of the land from the public terrain tiles, packed into src/games/grandprix/a
 The file is gzipped: a uint32 length, a JSON header, then the sections it lists. Everything is in the game's
 axes (x east, z south), metres from the origin the plan in circuits.data.ts uses; int16 streams are decimetres.
 """
-import gzip, io, json, math, os, re, sys
+import io, json, math, os, re, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
-import places
+import period, places
 
 TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{}/{}/{}.png'
 OUT = os.path.join(places.ROOT, 'src/games/grandprix/assets/land')
@@ -278,15 +278,10 @@ def build(name):
         if 'line' in m or all(np.hypot(*(m['p'] - q['p'])) > 25 for q in seen): seen.append(m)
     head = {'x0': round(float(lo[0]), 1), 'z0': round(float(-hi[1]), 1), 'step': STEP, 'nx': int(nx), 'nz': int(nz), 'cell': CELL, 'cw': int(cw), 'ch': int(ch), 'farStep': FARSTEP, 'farN': len(fx), 'farX': round(float(mid[0] - FAR), 1), 'farZ': round(float(-mid[1] - FAR), 1),
             'sea': round(sea, 1) if coast else None, 'marks': [{'kind': m['kind'], 'x': round(float(m['p'][0])), 'z': round(float(-m['p'][1])), 'h': m['h'], **({'line': [round(float(c), 1) for q in m['line'] for c in (q[0], -q[1])]} if 'line' in m else {})} for m in seen if m['kind'] != 'mast' or m['h'] > 45], 'sections': []}
-    blob = b''
-    for k, v in data.items():
-        body = v.astype(v.dtype.newbyteorder('<')).tobytes(); body += b'\0' * (-len(body) % 4)
-        head['sections'].append([k, 'u1' if v.dtype == np.uint8 else 'i2', int(v.size), len(blob)]); blob += body
-    text = json.dumps(head, separators=(',', ':')).encode(); text += b' ' * (-(len(text) + 4) % 4)
+    period.patch(name, head, data)
     os.makedirs(OUT, exist_ok=True)
-    packed = gzip.compress(len(text).to_bytes(4, 'little') + text + blob, 9, mtime=0)
-    open(os.path.join(OUT, name + '.bin'), 'wb').write(packed)
-    print(f'stands {len(stands)} buildings {len(keep)}/{len(blocks)} roads {len(roads)} trees {len(trees)} water {wet.mean():.0%} wood {(cover == WOOD).mean():.0%} pits {"right" if votes > 0 else "left" if votes < 0 else "?"} marks {[m["kind"] for m in head["marks"]]} {len(packed) // 1024} kB', flush=True)
+    size = period.write(name, head, data)
+    print(f'stands {len(stands)} buildings {len(keep)}/{len(blocks)} roads {len(roads)} trees {len(trees)} water {wet.mean():.0%} wood {(cover == WOOD).mean():.0%} pits {"right" if votes > 0 else "left" if votes < 0 else "?"} marks {[m["kind"] for m in head["marks"]]} {size // 1024} kB', flush=True)
 
 if __name__ == '__main__':
     for n in sys.argv[1:] or places.IDS: build(n)

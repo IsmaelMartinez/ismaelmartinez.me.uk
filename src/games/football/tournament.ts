@@ -107,8 +107,10 @@ export const FINAL_DIFFICULTY = 0.85;
  * opener, so that a first match is there to be won, and less every time after.
  */
 const STAGE_EASE = [1, 0.85, 0.7];
-const SEMI_EASE = 0.55;
-const FINAL_EASE = 0.45;
+// Lower than they were (0.55 and 0.45) since a pass finds its man: at those a
+// player who passes won the cup nine times in ten.
+const SEMI_EASE = 0.35;
+const FINAL_EASE = 0.15;
 
 function freshRow(code: string, rng: () => number): TableRow {
   return {

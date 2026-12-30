@@ -7,10 +7,9 @@ import { gridNeighbours, chebyshev } from '../engine/grid2d';
 import { clamp } from '../engine/math';
 import { CITY_W, CITY_H, MAX_LEVEL, DENSE_LEVEL, isZone, isRoad, type CityTile, type ZoneType } from './tiles';
 
-export const POWER_RADIUS = 7;
-const SCHOOL_RADIUS = 6;
-const FIRE_RADIUS = 6;
-export const POLICE_RADIUS = 6;
+/** How far each service reaches, in tiles on every side (a square, not a circle); the cursor draws it from here too. */
+export const SERVICE_RADIUS = { power: 7, school: 6, firehouse: 6, police: 6 } as const;
+export type ServiceType = keyof typeof SERVICE_RADIUS;
 /** A developed district past this population starts to feel crime if it has no
  *  police station in reach. Below it, the early game is left alone — the same
  *  late-game-only philosophy as the per-capita service bill. */
@@ -31,7 +30,8 @@ export const DENSITY_UNLOCK_POP = 300;
 /** Densifying needs genuinely hot demand, not a merely positive bar. */
 export const DENSE_DEMAND_MIN = 20;
 
-function coverage(tiles: CityTile[], sourceType: CityTile['type'], radius: number): boolean[] {
+function coverage(tiles: CityTile[], sourceType: ServiceType): boolean[] {
+  const radius = SERVICE_RADIUS[sourceType];
   const sources: number[] = [];
   tiles.forEach((tile, i) => {
     if (tile.type === sourceType) sources.push(i);
@@ -39,21 +39,21 @@ function coverage(tiles: CityTile[], sourceType: CityTile['type'], radius: numbe
   return tiles.map((_, i) => sources.some(s => chebyshev(i, s, CITY_W) <= radius));
 }
 
-/** A tile is powered when any power plant sits within POWER_RADIUS of it. */
+/** A tile is powered when any power plant sits within its reach. */
 export function computePowered(tiles: CityTile[]): boolean[] {
-  return coverage(tiles, 'power', POWER_RADIUS);
+  return coverage(tiles, 'power');
 }
 
 /** Fire-station coverage: fires here ignite less, spread less, die faster, and
  * are actively put out by the crews (see `stepFires`/`EXTINGUISH_CHANCE`). */
 export function computeFireCover(tiles: CityTile[]): boolean[] {
-  return coverage(tiles, 'firehouse', FIRE_RADIUS);
+  return coverage(tiles, 'firehouse');
 }
 
-/** Police coverage: a developed zone within POLICE_RADIUS of a station is safe
+/** Police coverage: a developed zone within reach of a station is safe
  * from the crime decay in `growthStep`. */
 export function computePoliceCover(tiles: CityTile[]): boolean[] {
-  return coverage(tiles, 'police', POLICE_RADIUS);
+  return coverage(tiles, 'police');
 }
 
 export function roadAdjacent(tiles: CityTile[], i: number): boolean {
@@ -146,7 +146,7 @@ export function hasNatureNearby(tiles: CityTile[], i: number, radius = 3): boole
 }
 
 export function hasSchoolNearby(tiles: CityTile[], i: number): boolean {
-  return tiles.some((tile, j) => tile.type === 'school' && chebyshev(i, j, CITY_W) <= SCHOOL_RADIUS);
+  return tiles.some((tile, j) => tile.type === 'school' && chebyshev(i, j, CITY_W) <= SERVICE_RADIUS.school);
 }
 
 /**

@@ -4,7 +4,7 @@
  * real game loop.
  *
  * The headless playthrough harness in lemmings.test.ts re-implements the loop
- * so it can play twenty-five levels in milliseconds, which means it proves the
+ * so it can play thirty-five levels in milliseconds, which means it proves the
  * levels are escapable but proves nothing about game.ts — the module that
  * actually decides when a level is over and when the player is told they look
  * stuck. That gap is what let a level hang in the browser while the whole suite
@@ -21,9 +21,9 @@
  * (the game's drawing is not under test here); everything else — the fixed
  * timestep, the overlays, the HUD, the skill taps — is the real thing.
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { initLemmingsGame } from '../../src/games/lemmings/game';
-import { LEVELS, LEVEL_W, LEVEL_H } from '../../src/games/lemmings/levels';
+import { ACT_STARTS, LEVELS, LEVEL_W, LEVEL_H } from '../../src/games/lemmings/levels';
 import { STUCK_TICKS } from '../../src/games/lemmings/stall';
 import { levelBonuses } from '../../src/games/lemmings/score';
 import { ACT_MUSIC } from '../../src/games/lemmings/music';
@@ -104,7 +104,8 @@ const GAME_HTML = `
        data-t-failed-desc="Only {n} of {m} made it. Try again!"
        data-t-victory-desc="You cleared every level!"
        data-t-level="Level"
-       data-t-locked="Locked">
+       data-t-locked="Locked"
+       data-t-nuke-sure="Sure?">
     <button id="music-btn"></button>
     <button id="sfx-btn"></button>
     <span id="level-num">1</span>
@@ -149,7 +150,7 @@ const GAME_HTML = `
       ).join('')}
     </div>
     <input type="range" id="spawn-slider" min="1" max="10" value="1" />
-    <button id="nuke-btn"></button>
+    <button id="nuke-btn" aria-label="Nuke: end this level now">💥 Nuke</button>
   </div>`;
 
 /**
@@ -172,12 +173,19 @@ const frames = createFrameDriver();
 const { step } = frames;
 let restoreContext: () => void;
 
-/** Mounts the page, unlocks every level, and starts the given 0-based level. */
-function startLevel(index: number): void {
+const levelById = (id: string) => LEVELS.find(level => level.id === id)!;
+const placeOf = (id: string) => LEVELS.findIndex(level => level.id === id);
+
+/** The count before a level, three seconds, in frames. */
+const COUNT_FRAMES = 180 / TICKS_PER_FRAME;
+
+/** Mounts the page, unlocks every level, picks the one with this id, and sits out its count unless told not to. */
+function startLevel(id: string, { count = true } = {}): void {
+  const index = placeOf(id);
   // The canvas has no layout in jsdom; give it one so pointer taps map 1:1
   // onto level coordinates through the hi-DPI helper's toLogical.
   mountHtml(GAME_HTML, { canvasSize: [LEVEL_W, LEVEL_H] });
-  localStorage.setItem('critter-cleared-levels', String(LEVELS.length));
+  localStorage.setItem('critter-cleared-ids', LEVELS.map(level => level.id).join(','));
   initLemmingsGame();
   // After init, so the clock starts at or after the loop's own `last`: every
   // frame's delta is then at least the 250ms cap and lands exactly 15 ticks.
@@ -186,6 +194,7 @@ function startLevel(index: number): void {
   const cell = document.getElementById('level-grid')!.children[index] as HTMLButtonElement;
   expect(cell.disabled).toBe(false);
   cell.click();
+  if (count) step(COUNT_FRAMES);
 }
 
 const num = (id: string) => Number(document.getElementById(id)!.textContent);
@@ -259,13 +268,13 @@ afterEach(() => {
 
 describe('game loop — no level is ever unescapable', () => {
   it('hangs an untouched level, raises the hint, and lets the nuke end it', HEAVY, () => {
-    // Issue #256's headline repro: level 2 needs a basher, so with no input at
+    // Issue #256's headline repro: Over the Wall needs a basher, so with no input at
     // all every critter paces between the left wall and the pillar — nobody
     // dies, nobody blocks, and the crowd end condition never matches. The game
     // does not resolve that on the player's behalf, deliberately: it says so and
     // hands them the way out.
-    expect(LEVELS[1].timeLimit).toBeUndefined();
-    startLevel(1);
+    expect(levelById('over-the-wall').timeLimit).toBeUndefined();
+    startLevel('over-the-wall');
 
     // Nothing is claimed while the crowd is still spreading out.
     step(STUCK_TICKS / TICKS_PER_FRAME);
@@ -293,9 +302,8 @@ describe('game loop — no level is ever unescapable', () => {
   });
 
   it('ends a timed level on its own clock, untouched', () => {
-    const level = LEVELS[13];
-    expect(level.timeLimit).toBe(2700);
-    startLevel(13);
+    const level = levelById('beat-the-clock');
+    startLevel('beat-the-clock');
 
     step(level.timeLimit! / TICKS_PER_FRAME - 1);
     expect(resultShown()).toBe(false);
@@ -306,7 +314,7 @@ describe('game loop — no level is ever unescapable', () => {
   });
 
   /**
-   * Level 13 sends two streams at one shared door between two end walls, and is
+   * Double Trouble sends two streams at one shared door between two end walls, and is
    * the standstill fixture for both tests below: play it untouched until the
    * quota is home, then wall the left stream off with a blocker so those
    * critters pace a pocket. The level is won, the field is frozen, and what
@@ -314,10 +322,10 @@ describe('game loop — no level is ever unescapable', () => {
    *
    * Returns the ticks elapsed when the blocker landed.
    */
-  function winAndPenLevel13(): number {
-    const level = LEVELS[12];
+  function winAndPen(): number {
+    const level = levelById('double-trouble');
     expect(level.timeLimit).toBeUndefined();
-    startLevel(12);
+    startLevel('double-trouble');
 
     let ticks = 0;
     while (num('saved-count') < level.needed && ticks < 3000) {
@@ -349,7 +357,7 @@ describe('game loop — no level is ever unescapable', () => {
       ticks,
       par: level.par
     }).time;
-  const bonusAt = (ticks: number) => timeBonus(LEVELS[12], ticks);
+  const bonusAt = (ticks: number) => timeBonus(levelById('double-trouble'), ticks);
 
   it('never closes a won level under the player, and pays the speed bonus when they end it', () => {
     // The regression that killed the previous two attempts: a player who pens
@@ -357,7 +365,7 @@ describe('game loop — no level is ever unescapable', () => {
     // closing the level under them takes every remaining rescue and the perfect
     // bonus with it. So the frozen field never ends anything — it only offers
     // the hint — and the level waits for as long as it is left waiting.
-    const ticks = winAndPenLevel13();
+    const ticks = winAndPen();
     const hinted = runUntilStuck(STUCK_TICKS * 12);
     expect(hinted).not.toBeNull();
     // The notice goes up exactly `STUCK_TICKS` after the field last moved, and
@@ -392,7 +400,7 @@ describe('game loop — no level is ever unescapable', () => {
     // Which is a real difference, not a rounding one: billing the tick it
     // actually closed on would have paid far less.
     expect(paid).toBeGreaterThan(bonusAt(endedAt));
-    expect(frozeAt).toBeLessThan(LEVELS[12].par);
+    expect(frozeAt).toBeLessThan(levelById('double-trouble').par);
   });
 
   it('holds a won level open even with the whole stock spent', () => {
@@ -403,16 +411,17 @@ describe('game loop — no level is ever unescapable', () => {
     // a state the fast path could barely reach, and the levels that did reach it
     // were closed for the player rather than by them. Nothing ends here either:
     // the hint goes up and the button stays the only way out.
-    winAndPenLevel13();
+    winAndPen();
     const stockLeft = () => SKILLS.reduce((n, s) => n + skillCount(s), 0);
     // Pen the right-hand stream too, then spend the rest on whoever is pacing
-    // either pocket. Selection auto-advances as each skill runs out, so the
-    // taps go on to the umbrellas and then the blasts by themselves; the taps
-    // alternate between the two pens because a tap picks the nearest critter
+    // either pocket. A skill that runs out leaves the hand empty, so the next
+    // stocked one is picked off the bar, the umbrellas and then the blasts; the
+    // taps alternate between the two pens because a tap picks the nearest critter
     // and the same one cannot take the same skill twice.
     let spent = 0;
     while (stockLeft() > 0 && spent < 6000) {
       const frame = spent / TICKS_PER_FRAME;
+      if (!document.querySelector('.skill-btn.active')) selectSkill(SKILLS.find(s => skillCount(s) > 0)!);
       tap(skillCount('blocker') > 0 ? 220 : frame % 2 ? 60 : 270, 154);
       step();
       spent += TICKS_PER_FRAME;
@@ -449,14 +458,18 @@ describe('game loop — no level is ever unescapable', () => {
     // measures the *current* standstill: parking the crowd after the quota was
     // home would then be worth more than finishing the level.
     //
-    // Level 14 is the fixture: the wall level against a 2,700-tick clock its own
-    // 2,400-tick par expires inside, so a run that goes the distance must be paid
+    // Beat the Clock is the fixture: the wall level against a clock its own par
+    // expires inside, so a run that goes the distance must be paid
     // nothing at all for speed. Bash the pillar open, bank the quota, wall the
     // rest of the crowd in behind a blocker, and let the clock run out.
-    const level = LEVELS[13];
-    expect(level.timeLimit).toBe(2700);
+    // A longer one than it ships with, so that the crowd has time to stand still
+    // for the whole of the watcher's window before it runs out.
+    const level = levelById('beat-the-clock');
+    const shipped = { par: level.par, timeLimit: level.timeLimit };
+    onTestFinished(() => void Object.assign(level, shipped));
+    Object.assign(level, { par: 2400, timeLimit: 2700 });
     expect(level.par).toBeLessThan(level.timeLimit!);
-    startLevel(13);
+    startLevel('beat-the-clock');
 
     let ticks = 0;
     const advance = () => {
@@ -511,10 +524,10 @@ describe('game loop — no level is ever unescapable', () => {
 
   it('withdraws the hint as soon as the field moves again', () => {
     // A hint that misfires must cost a line of text and nothing more, so it has
-    // to be able to take itself back. Freeze level 13's left stream behind a
+    // to be able to take itself back. Freeze Double Trouble's left stream behind a
     // blocker, wait for the notice, then spend a skill: the field has changed,
     // the player is evidently still there, and the notice goes away by itself.
-    winAndPenLevel13();
+    winAndPen();
     expect(runUntilStuck(STUCK_TICKS * 12)).not.toBeNull();
     // And it is announced rather than merely revealed: the live region holds no
     // text until the standstill, then holds the page's wording, which is the
@@ -542,7 +555,7 @@ describe('game loop — no level is ever unescapable', () => {
 
 /**
  * The shared board is the one every visitor sees, and until now a Critter
- * Rescue run could only reach it by failing or by clearing all twenty-five
+ * Rescue run could only reach it by failing or by clearing all thirty-five
  * levels: `board.show` was called from nowhere else, and the `board.hide` on a
  * mid-run clear commits nothing because nothing was ever pending. A player who
  * cleared a few levels and stopped banked a personal best and never appeared on
@@ -555,7 +568,7 @@ describe('ending a run from a mid-run clear (#261)', () => {
 
   /** Clears level 1 — the teaching level, which resolves without any input. */
   function clearFirstLevel(): number {
-    startLevel(0);
+    startLevel('first-steps');
     const ticks = runUntilResult(6000);
     expect(ticks).not.toBeNull();
     expect(document.getElementById('result-title')!.textContent).toBe('Level Complete!');
@@ -605,6 +618,166 @@ describe('ending a run from a mid-run clear (#261)', () => {
   });
 });
 
+describe('the count before a level', () => {
+  it('holds the crowd and the clock for three seconds, with the skills there to be picked', () => {
+    startLevel('beat-the-clock', { count: false });
+    const { playSfx } = madeAudio[madeAudio.length - 1].audio;
+    // Already in hand: a skill can be chosen, and a tap on the field does nothing.
+    selectSkill('builder');
+    expect(document.querySelector('.skill-btn.active')!.getAttribute('data-skill')).toBe('builder');
+    step(COUNT_FRAMES - 1);
+    tap(30, 120);
+    pressNuke();
+    expect(num('out-count')).toBe(0);
+    expect(skillCount('builder')).toBe(2);
+    expect(document.getElementById('nuke-btn')!.textContent).toBe('💥 Nuke');
+    expect(playSfx.mock.calls).toEqual([['blip'], ['blip'], ['blip']]);
+
+    // The count is over with the next frame, and the first critter drops in the one after.
+    step(2);
+    expect(num('out-count')).toBe(1);
+    // None of it came off the clock.
+    step(levelById('beat-the-clock').timeLimit! / TICKS_PER_FRAME - 2);
+    expect(resultShown()).toBe(false);
+    step();
+    expect(resultShown()).toBe(true);
+  });
+
+  it('counts in the next level and a retry as well', () => {
+    startLevel('first-steps');
+    expect(runUntilResult(6000)).not.toBeNull();
+    (document.getElementById('next-btn') as HTMLButtonElement).click();
+    step(COUNT_FRAMES);
+    expect(num('out-count')).toBe(0);
+    step();
+    expect(num('out-count')).toBe(1);
+
+    // Conceded, and tried again.
+    pressNuke();
+    pressNuke();
+    expect(runUntilResult(1200)).not.toBeNull();
+    const retry = document.getElementById('retry-btn') as HTMLButtonElement;
+    expect(retry.style.display).not.toBe('none');
+    retry.click();
+    step(COUNT_FRAMES);
+    expect(num('out-count')).toBe(0);
+    step();
+    expect(num('out-count')).toBe(1);
+  });
+
+  it('writes three, two, one and the word to go on the picture', () => {
+    const drawn: string[] = [];
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+      const ctx = get.call(this, '2d') as CanvasRenderingContext2D;
+      return new Proxy(ctx, {
+        get: (target, key) => (key === 'fillText' ? (text: string) => void drawn.push(text) : Reflect.get(target, key))
+      });
+    } as unknown as HTMLCanvasElement['getContext'];
+    startLevel('first-steps', { count: false });
+    const seen: string[] = [];
+    for (let i = 0; i < COUNT_FRAMES + 2; i++) {
+      drawn.length = 0;
+      step();
+      const word = drawn.find(text => /^([123]|Go!)$/.test(text));
+      if (word && seen[seen.length - 1] !== word) seen.push(word);
+    }
+    expect(seen).toEqual(['3', '2', '1', 'Go!']);
+  });
+});
+
+describe('taps and presses that must not surprise', () => {
+  const nukeBtn = () => document.getElementById('nuke-btn') as HTMLButtonElement;
+  const skillBar = () => document.querySelector('.skill-bar')!;
+  /** Taps along the ground until the skill has been spent down to `left`. */
+  function spendDownTo(skill: string, left: number): void {
+    selectSkill(skill);
+    for (let i = 0; i < 400 && skillCount(skill) > left; i++) {
+      tap(40 + ((i * 7) % 240), 154);
+      step();
+    }
+    expect(skillCount(skill)).toBe(left);
+  }
+
+  it('leaves the hand empty when the last of a skill is used, and points at the bar', () => {
+    startLevel('first-steps');
+    step(20);
+    expect(skillCount('digger')).toBe(1);
+    const others = () => SKILLS.filter(s => s !== 'digger').map(skillCount);
+    const before = others();
+    spendDownTo('digger', 0);
+    expect(document.querySelectorAll('.skill-btn.active')).toHaveLength(0);
+    expect(skillBar().classList.contains('is-asking')).toBe(false);
+
+    // The taps that follow, all along the crowd's path, spend nothing.
+    for (let x = 20; x < 300; x += 8) tap(x, 154);
+    expect(others()).toEqual(before);
+    expect(skillBar().classList.contains('is-asking')).toBe(true);
+    // Answered, it stops pointing.
+    selectSkill('blocker');
+    expect(skillBar().classList.contains('is-asking')).toBe(false);
+  });
+
+  it('does not take a held Enter for the second press', () => {
+    startLevel('first-steps');
+    const held = (repeat: boolean) =>
+      nukeBtn().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
+    // False is a key whose click the page has called off.
+    expect(held(false)).toBe(true);
+    expect(held(true)).toBe(false);
+  });
+
+  it('asks before a nuke, and forgets the question if it is not answered', () => {
+    startLevel('first-steps');
+    step(4);
+    pressNuke();
+    expect(nukeBtn().textContent).toContain('Sure?');
+    expect(nukeBtn().getAttribute('aria-label')).toBe('Sure? Nuke: end this level now');
+    // Two and a half seconds later it is an ordinary button again.
+    step(150 / TICKS_PER_FRAME);
+    expect(resultShown()).toBe(false);
+    expect(nukeBtn().textContent).toBe('💥 Nuke');
+    expect(nukeBtn().getAttribute('aria-label')).toBe('Nuke: end this level now');
+
+    pressNuke();
+    step(3);
+    expect(resultShown()).toBe(false);
+    pressNuke();
+    expect(nukeBtn().textContent).toBe('💥 Nuke');
+    expect(runUntilResult(300)).not.toBeNull();
+    expect(document.getElementById('result-title')!.textContent).toBe('Not Enough Rescued');
+  });
+
+  it('gives the header the same score as the result card, bonuses and all', () => {
+    startLevel('first-steps');
+    expect(runUntilResult(6000)).not.toBeNull();
+    expect(document.getElementById('bonus-perfect-row')!.hidden).toBe(false);
+    expect(num('run-score')).toBe(num('result-score-val'));
+  });
+
+  it('answers a skill the critter will not take with a sound, and a miss with none', () => {
+    startLevel('first-steps');
+    step(20);
+    const { playSfx } = madeAudio[madeAudio.length - 1].audio;
+    playSfx.mockClear();
+    tap(160, 20);
+    expect(playSfx).not.toHaveBeenCalled();
+
+    selectSkill('blocker');
+    const at = { x: 0 };
+    for (let x = 20; x < 300 && skillCount('blocker') === 2; x += 8) {
+      tap(x, 154);
+      at.x = x;
+    }
+    expect(skillCount('blocker')).toBe(1);
+    expect(playSfx).toHaveBeenLastCalledWith('blip');
+    // The same one again: it is a blocker already, and nothing is spent.
+    tap(at.x, 154);
+    expect(skillCount('blocker')).toBe(1);
+    expect(playSfx).toHaveBeenLastCalledWith('hit');
+  });
+});
+
 describe('the music follows the acts', () => {
   const nextBtn = () => document.getElementById('next-btn') as HTMLButtonElement;
   const retryBtn = () => document.getElementById('retry-btn') as HTMLButtonElement;
@@ -613,7 +786,7 @@ describe('the music follows the acts', () => {
   const dangerCalls = (a: (typeof madeAudio)[number]) => a.audio.setDanger.mock.calls.map(([on]) => on as boolean);
 
   it("plays the level's act score, and carries it on into the next level of the act", () => {
-    startLevel(0);
+    startLevel('first-steps');
     expect(playing().options).toBe(ACT_MUSIC[0]);
     const act1 = playing();
     expect(act1.audio.start).toHaveBeenCalled();
@@ -636,26 +809,31 @@ describe('the music follows the acts', () => {
   });
 
   it("rotates to the next act's tune when play crosses into it", () => {
-    // Level 13 (Double Trouble) closes Act II and clears untouched.
-    startLevel(12);
-    const act2 = playing();
-    expect(act2.options).toBe(ACT_MUSIC[1]);
+    // Traffic Duty closes Act I: one blocker turns the whole crowd back to the door.
+    startLevel('traffic-duty');
+    const act1 = playing();
+    expect(act1.options).toBe(ACT_MUSIC[0]);
+    selectSkill('blocker');
+    const dealt = skillCount('blocker');
+    for (let i = 0; i < 80 && skillCount('blocker') === dealt; i++) {
+      tap(190, 154);
+      step();
+    }
     expect(runUntilResult(6000)).not.toBeNull();
     expect(document.getElementById('result-title')!.textContent).toBe('Level Complete!');
 
     nextBtn().click();
-    expect(num('level-num')).toBe(14);
-    const act3 = playing();
-    expect(act3.options).toBe(ACT_MUSIC[2]);
-    expect(act2.audio.dispose).toHaveBeenCalled();
-    expect(act3.audio.start).toHaveBeenCalled();
+    expect(num('level-num')).toBe(ACT_STARTS[1] + 1);
+    const act2 = playing();
+    expect(act2.options).toBe(ACT_MUSIC[1]);
+    expect(act1.audio.dispose).toHaveBeenCalled();
+    expect(act2.audio.start).toHaveBeenCalled();
   });
 
-  /** Plays level 14 (timed, Act III) to its clock, a missed quota. */
-  function timeUpOnLevel14(prepare?: (a: (typeof madeAudio)[number]) => void) {
-    const level = LEVELS[13];
-    expect(level.timeLimit).toBe(2700);
-    startLevel(13);
+  /** Plays Beat the Clock (timed, Act III) to its clock, a missed quota. */
+  function timeUp(prepare?: (a: (typeof madeAudio)[number]) => void) {
+    const level = levelById('beat-the-clock');
+    startLevel('beat-the-clock');
     const act3 = playing();
     expect(act3.options).toBe(ACT_MUSIC[2]);
     prepare?.(act3);
@@ -674,7 +852,7 @@ describe('the music follows the acts', () => {
   }
 
   it("turns to danger for a timed level's last ten seconds, and a missed quota ends the run on its phrase (#417)", () => {
-    const act3 = timeUpOnLevel14();
+    const act3 = timeUp();
     // The run is over, so the music closes on the sad trombone instead of the
     // shared effect, and nothing is left to muffle.
     expect(act3.audio.playEnding).toHaveBeenCalledWith('over');
@@ -690,7 +868,7 @@ describe('the music follows the acts', () => {
   });
 
   it('falls back to the effect and a stop when the ending cannot play, so a retry opens on the intro', () => {
-    const act3 = timeUpOnLevel14(a => a.audio.playEnding.mockReturnValue(false));
+    const act3 = timeUp(a => a.audio.playEnding.mockReturnValue(false));
     expect(act3.audio.playEnding).toHaveBeenCalledWith('over');
     expect(act3.audio.playSfx).toHaveBeenCalledWith('gameover');
     expect(act3.audio.stop).toHaveBeenCalledTimes(1);
@@ -703,7 +881,7 @@ describe('the music follows the acts', () => {
   });
 
   it('takes a bow when the player ends a good run from a mid-run clear', () => {
-    startLevel(0);
+    startLevel('first-steps');
     const act1 = playing();
     expect(runUntilResult(6000)).not.toBeNull();
     expect(act1.audio.playEnding).not.toHaveBeenCalled();
@@ -713,7 +891,7 @@ describe('the music follows the acts', () => {
   });
 
   it('stops the score when the bow cannot play, so Play Again still opens on the intro', () => {
-    startLevel(0);
+    startLevel('first-steps');
     const act1 = playing();
     act1.audio.playEnding.mockReturnValue(false);
     expect(runUntilResult(6000)).not.toBeNull();
@@ -737,7 +915,7 @@ describe('the last level ends the game on its own phrase (#417)', () => {
     });
     const { initLemmingsGame: init } = await import('../../src/games/lemmings/game');
     mountHtml(GAME_HTML, { canvasSize: [LEVEL_W, LEVEL_H] });
-    localStorage.setItem('critter-cleared-levels', '1');
+    localStorage.setItem('critter-cleared-ids', 'first-steps');
     init();
     frames.syncClock();
     (document.getElementById('level-select-btn') as HTMLButtonElement).click();

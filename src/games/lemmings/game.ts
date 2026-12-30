@@ -55,6 +55,11 @@ import { newCombo, comboOnRescue, rescuePoints, levelBonuses } from './score';
 const SKILL_ORDER: Skill[] = ['blocker', 'digger', 'basher', 'builder', 'floater', 'bomber'];
 const PICK_RADIUS = 12; // px (level space) a tap may miss a critter by
 const NUKE_INTERVAL = 4; // ticks between successive detonations during a nuke
+/** Every level is counted in, three, two, one: time to read the field and pick up a skill. */
+const COUNT_FROM = 3;
+const COUNT_TICKS = 60;
+/** How long the word that starts it hangs in the air. */
+const GO_TICKS = 40;
 // A timed level's last ten seconds: its clock flashes red and the music turns
 // to the act's danger variant.
 const CLOCK_URGENT_TICKS = 600;
@@ -98,6 +103,21 @@ interface Moment {
 }
 const MOMENT_TICKS = { blast: 40, home: 22, lost: 60 };
 
+/** The game's answer to a tap, for show alone: on the critter that took the skill or would not, or where nobody was. */
+interface Reply {
+  kind: 'took' | 'refused' | 'missed';
+  x: number;
+  y: number;
+  /** The critter it is about, which it stays with as it walks on. */
+  who: Critter | null;
+  t: number;
+}
+const REPLY_TICKS = 26;
+const REPLY_COLOR = { took: '#4ade80', refused: '#f43f5e', missed: '#e5e7eb' };
+
+/** How long the nuke waits for the second press, in ticks. */
+const NUKE_ASK_TICKS = 150;
+
 /** A critter that is in no level, for the pictures that only need a pose. */
 const IDLE: Pose = { id: 0, x: 0, y: 0, dir: 1, state: 'walker', floater: false, fallDist: 0, fuse: -1 };
 
@@ -139,6 +159,9 @@ export function initLemmingsGame(): void {
   const levelHint = el('level-hint');
   const stuckHint = el('stuck-hint');
   const skillButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('.skill-btn'));
+  const skillBar = root.querySelector<HTMLElement>('.skill-bar');
+  const nukeText = nukeBtn.textContent;
+  const nukeLabel = nukeBtn.getAttribute('aria-label') ?? '';
 
   const strings = {
     complete: root.dataset.tComplete || 'Level Complete!',
@@ -149,7 +172,9 @@ export function initLemmingsGame(): void {
     failedDesc: root.dataset.tFailedDesc || 'Only {n} of {m} made it. Try again!',
     victoryDesc: root.dataset.tVictoryDesc || 'You cleared every level!',
     level: root.dataset.tLevel || 'Level',
-    locked: root.dataset.tLocked || 'Locked'
+    locked: root.dataset.tLocked || 'Locked',
+    go: root.dataset.tGo || 'Go!',
+    nukeSure: root.dataset.tNukeSure || 'Sure?'
   };
   const fill = (tpl: string, n: number, m: number) =>
     tpl.replace('{n}', n.toString()).replace('{m}', m.toString());
@@ -218,6 +243,7 @@ export function initLemmingsGame(): void {
   let particles: Particle[] = [];
   let textPops: TextPop[] = [];
   let moments: Moment[] = [];
+  let replies: Reply[] = [];
   let debris = WORLDS[0].debris;
   let stock: Record<Skill, number> = blankStock();
   let selected: Skill | null = null;
@@ -229,8 +255,12 @@ export function initLemmingsGame(): void {
   const deliberate = new Set<number>();
   let spawnTimer = 0;
   let nextId = 1;
-  let phase: 'title' | 'playing' | 'result' = 'title';
+  let phase: 'title' | 'ready' | 'playing' | 'result' = 'title';
+  /** Ticks left of the count that opens a level, during which nothing else moves. */
+  let countIn = 0;
   let nuking = false;
+  /** Ticks left in which a second press sets the nuke off. */
+  let nukeAsks = 0;
   let nukeTimer = 0;
   // Points accumulate across the levels of one run (a run ends on a failed
   // quota, the final victory, or the player calling it a day from a mid-run
@@ -250,9 +280,9 @@ export function initLemmingsGame(): void {
   let concededAt: number | null = null;
   // Progress lives in its own key; older installs stored it as the table's
   // "score", which loadClearedLevels migrates on first read.
-  let cleared = loadClearedLevels(board.best(), LEVELS.length);
+  const cleared = loadClearedLevels(board.best());
 
-  bestLevel.textContent = cleared.toString();
+  bestLevel.textContent = cleared.size.toString();
   // The persisted personal best was banked but never shown (#267). It is read
   // rather than armed: this cabinet still does not call beginRun, so nothing
   // here arms the mid-run record toast.
@@ -305,6 +335,8 @@ export function initLemmingsGame(): void {
     particles = [];
     textPops = [];
     moments = [];
+    replies = [];
+    askNuke(0);
     saved = 0;
     lost = 0;
     deliberate.clear();
@@ -358,7 +390,7 @@ export function initLemmingsGame(): void {
     savedCount.textContent = saved.toString();
     outCount.textContent = critters.filter(isActive).length.toString();
     runScoreEl.textContent = runScore.toString();
-    bestLevel.textContent = cleared.toString();
+    bestLevel.textContent = cleared.size.toString();
     const progress = rescueProgress(saved, def.needed);
     if (progressFill) progressFill.style.width = `${(progress * 100).toFixed(1)}%`;
     if (progressBar) {
@@ -372,12 +404,14 @@ export function initLemmingsGame(): void {
   }
 
   function syncToolbar() {
+    // Left on, it would glow again each time the buttons come back to life.
+    skillBar?.classList.remove('is-asking');
     for (const btn of skillButtons) {
       const skill = btn.dataset.skill as Skill;
       const count = stock[skill] ?? 0;
       const countEl = btn.querySelector('.skill-count');
       if (countEl) countEl.textContent = count.toString();
-      btn.disabled = count <= 0 || phase !== 'playing';
+      btn.disabled = count <= 0 || (phase !== 'playing' && phase !== 'ready');
       btn.classList.toggle('active', selected === skill && count > 0);
     }
   }
@@ -419,7 +453,16 @@ export function initLemmingsGame(): void {
   }
 
   function applySkillAt(px: number, py: number) {
-    if (phase !== 'playing' || !selected || (stock[selected] ?? 0) <= 0) return;
+    if (phase !== 'playing') return;
+    if (!selected || (stock[selected] ?? 0) <= 0) {
+      // Nothing in hand: point at the bar, as long as there is something to pick up.
+      if (skillBar && SKILL_ORDER.some(s => stock[s] > 0)) {
+        skillBar.classList.remove('is-asking');
+        void skillBar.offsetWidth;
+        skillBar.classList.add('is-asking');
+      }
+      return;
+    }
     let best: Critter | null = null;
     let bestDist = PICK_RADIUS;
     for (const c of critters) {
@@ -431,11 +474,17 @@ export function initLemmingsGame(): void {
         best = c;
       }
     }
-    if (best && assignSkill(best, selected)) {
+    const took = best !== null && assignSkill(best, selected);
+    replies.push({ kind: took ? 'took' : best ? 'refused' : 'missed', x: px, y: py, who: best, t: 0 });
+    if (took) {
       stock[selected] -= 1;
       audio.playSfx('blip');
-      if (stock[selected] <= 0) selected = SKILL_ORDER.find(s => stock[s] > 0) ?? selected;
+      // The last one leaves the hand empty: another skill picked up for the
+      // player turned the next tap into a wall nobody had asked for.
+      if (stock[selected] <= 0) selected = null;
       syncToolbar();
+    } else if (best) {
+      audio.playSfx('hit');
     }
   }
 
@@ -451,12 +500,35 @@ export function initLemmingsGame(): void {
    */
   function startNuke() {
     if (phase !== 'playing' || nuking) return;
+    askNuke(0);
     nuking = true;
     nukeTimer = 0;
     concededAt = levelTicks - stall.idleTicks;
     setStuckHint(false);
     spawned = def.spawnCount; // no more critters emerge
     audio.playSfx('explosion');
+  }
+
+  /** Has the nuke's button ask for a second press for so many ticks, or at 0 take the question back. */
+  function askNuke(ticks: number) {
+    const asking = ticks > 0;
+    if (asking !== nukeAsks > 0) {
+      nukeBtn.textContent = asking ? `💥 ${strings.nukeSure}` : nukeText;
+      nukeBtn.setAttribute('aria-label', asking ? `${strings.nukeSure} ${nukeLabel}` : nukeLabel);
+      nukeBtn.classList.toggle('is-asking', asking);
+    }
+    nukeAsks = ticks;
+  }
+
+  /**
+   * One stray tap on the nuke ended the run, so it asks first. Not when the
+   * press costs nothing or was invited: the quota is home, or the notice about
+   * the standstill has just named this very button.
+   */
+  function pressNuke() {
+    if (phase !== 'playing' || nuking) return;
+    if (nukeAsks > 0 || stall.stuck || saved >= def.needed) startNuke();
+    else askNuke(NUKE_ASK_TICKS);
   }
 
   /**
@@ -500,6 +572,7 @@ export function initLemmingsGame(): void {
   function finishLevel(endedBy: 'clock' | null = null) {
     if (phase === 'result') return;
     phase = 'result';
+    askNuke(0);
     const atTick = concededAt ?? levelTicks;
     setStuckHint(false);
     syncToolbar();
@@ -517,10 +590,12 @@ export function initLemmingsGame(): void {
     setBonusRow(bonusPerfectRow, bonusPerfectVal, bonuses.perfect);
     setBonusRow(bonusQuotaRow, bonusQuotaVal, bonuses.overQuota);
     resultScoreVal.textContent = runScore.toString();
+    // The readout in the header stops with the level, so it is given the bonuses here.
+    runScoreEl.textContent = runScore.toString();
     if (won) {
-      cleared = Math.max(cleared, levelIndex + 1);
+      cleared.add(def.id);
       saveClearedLevels(cleared);
-      bestLevel.textContent = cleared.toString();
+      bestLevel.textContent = cleared.size.toString();
       // Keep the run's points safe even if the tab closes mid-run. This
       // cabinet never calls beginRun, so the record celebration is never armed
       // and banking here cannot fire a mid-run record toast.
@@ -582,9 +657,18 @@ export function initLemmingsGame(): void {
     else board.hide();
   }
 
+  /** One tick of the count: a blip on each number, and the level runs from the end of the last. */
+  function stepCount() {
+    if (countIn % COUNT_TICKS === 0) audio.playSfx('blip');
+    countIn--;
+    if (countIn <= 0) phase = 'playing';
+  }
+
   function update() {
+    if (phase === 'ready') return stepCount();
     if (phase !== 'playing') return;
     levelTicks++;
+    if (nukeAsks > 0) askNuke(nukeAsks - 1);
     if (def.timeLimit !== undefined) audio.setDanger(def.timeLimit - levelTicks <= CLOCK_URGENT_TICKS);
 
     if (nuking) {
@@ -748,6 +832,18 @@ export function initLemmingsGame(): void {
     ctx.globalAlpha = 1;
   }
 
+  /** A ring that opens a little as it fades, or with reduced motion only fades. */
+  function drawReply(r: Reply) {
+    const k = r.t / REPLY_TICKS;
+    ctx.globalAlpha = 1 - k * k;
+    ctx.strokeStyle = REPLY_COLOR[r.kind];
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc((r.who?.x ?? r.x) + (r.who ? 0.5 : 0), r.who ? r.who.y - CRITTER_H / 2 : r.y, 8 + (calm?.matches ? 0 : k * 5), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
   /** White-hot text with a dark rim, legible on sky and soil alike. */
   function inked(text: string, x: number, y: number, fill: string) {
     ctx.lineJoin = 'round';
@@ -806,6 +902,7 @@ export function initLemmingsGame(): void {
     // The crates go over the crowd, so a critter is seen to drop out of one.
     scene.drawHatches(ctx, sceneClock);
     for (const m of moments) drawMoment(m);
+    for (const r of replies) drawReply(r);
     // Destination arrows sit on top of the critters, only while a level is
     // live. A lit fuse shows its countdown there instead, and a blocker is
     // going nowhere.
@@ -831,7 +928,7 @@ export function initLemmingsGame(): void {
     // Every countdown a level runs under is on screen: an untimed level has no
     // clock behind the scenes either, and nothing but this one can end a level
     // on time the player was never shown.
-    if (phase === 'playing' && def.timeLimit !== undefined) {
+    if ((phase === 'playing' || phase === 'ready') && def.timeLimit !== undefined) {
       const remaining = Math.max(0, def.timeLimit - levelTicks);
       const secs = Math.ceil(remaining / 60);
       // Urgent from the moment the label first reads 10s down.
@@ -846,6 +943,30 @@ export function initLemmingsGame(): void {
       ctx.fillStyle = '#ffe9a8';
       ctx.fillText(`⏱ ${secs}s`, LEVEL_W / 2, 14.5);
     }
+    drawCount();
+  }
+
+  /** The count over the middle of the field, each number landing large and settling, then the word to go. */
+  function drawCount() {
+    const going = phase === 'playing' && levelTicks < GO_TICKS;
+    if (phase !== 'ready' && !going) return;
+    const k = going ? levelTicks / GO_TICKS : 1 - (((countIn - 1) % COUNT_TICKS) + 1) / COUNT_TICKS;
+    const land = calm?.matches ? 0 : Math.max(0, 1 - k * 5);
+    ctx.save();
+    ctx.translate(LEVEL_W / 2, LEVEL_H * 0.42);
+    ctx.scale(1 + land * 0.5, 1 + land * 0.5);
+    ctx.globalAlpha = going ? 1 - k * k : 1;
+    ctx.font = '900 52px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = '#2b1030';
+    const text = going ? strings.go : Math.ceil(countIn / COUNT_TICKS).toString();
+    ctx.strokeText(text, 0, 0);
+    ctx.fillStyle = going ? '#bef264' : '#ffe45c';
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
   }
 
   function stepParticles() {
@@ -853,6 +974,7 @@ export function initLemmingsGame(): void {
     clock++;
     if (!calm?.matches) sceneClock++;
     moments = moments.filter(m => ++m.t < MOMENT_TICKS[m.kind]);
+    replies = replies.filter(r => ++r.t < REPLY_TICKS);
     particles = particles.filter(p => {
       p.life -= dt;
       p.vy += 260 * dt;
@@ -880,7 +1002,11 @@ export function initLemmingsGame(): void {
     btn.addEventListener('click', () => selectSkill(btn.dataset.skill as Skill));
   });
 
-  nukeBtn.addEventListener('click', startNuke);
+  nukeBtn.addEventListener('click', pressNuke);
+  // A browser clicks a button again and again while Enter is held on it, which would answer the question by itself.
+  nukeBtn.addEventListener('keydown', e => {
+    if (e.repeat && e.key === 'Enter') e.preventDefault();
+  });
   loadShared().then(
     pictures => {
       shared = pictures;
@@ -899,8 +1025,8 @@ export function initLemmingsGame(): void {
 
   function beginLevel(index: number) {
     loadLevel(index);
-    phase = 'playing';
-    spawnTimer = 30; // brief beat before the first critter drops
+    phase = 'ready';
+    countIn = COUNT_FROM * COUNT_TICKS;
     startOverlay.style.display = 'none';
     levelSelectOverlay.style.display = 'none';
     resultOverlay.style.display = 'none';
@@ -939,11 +1065,11 @@ export function initLemmingsGame(): void {
   }
 
   // Level-select: jump to any level unlocked so far. Unlock state is derived
-  // from `cleared` (the highest level cleared, the game's single progress
-  // source of truth) — clearing a level opens the next, never a separate flag.
+  // from `cleared` (the levels cleared, the game's single progress source of
+  // truth) — clearing a level opens the next, never a separate flag.
   function buildLevelGrid() {
     levelGrid.textContent = '';
-    for (const item of levelSelectItems(LEVELS.length, cleared)) {
+    for (const item of levelSelectItems(LEVELS.map(level => level.id), cleared)) {
       const cell = document.createElement('button');
       cell.type = 'button';
       cell.className = 'level-cell';

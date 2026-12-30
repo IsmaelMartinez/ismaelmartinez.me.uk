@@ -33,6 +33,7 @@
  */
 import {
   ASSIST_WINDOW,
+  DEFENCE_SET,
   createMatch,
   keeperRest,
   shoot,
@@ -292,6 +293,8 @@ export function shootAt(opts: ShotOptions): ShotOutcome {
   // rig runs tens of thousands of these.
   m.phase = 'play';
   m.phaseTimer = 0;
+  // Long enough after a dead ball that a pass can catch the keeper out.
+  m.sinceDead = DEFENCE_SET;
 
   const shooter = 6;
   parkEveryone(m, shooter);

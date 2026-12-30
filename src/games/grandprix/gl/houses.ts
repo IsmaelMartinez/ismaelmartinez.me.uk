@@ -1,0 +1,80 @@
+/**
+ * What people live in, country by country, which says where a circuit is before any sign does: the fronts of the houses and
+ * of the taller blocks as often as they are listed, what the plaster is painted, what the roofs are covered with, how many
+ * of them are flat and how many run to a gable, and the city there is on the skyline.
+ */
+import type { CircuitId } from '../circuits';
+import { FRONT, type V3 } from './build';
+
+// `plaster` is pink before anybody paints it, so it stays by the Mediterranean; `render` takes any paint.
+const { shutters, balconies, plaster, glass, brick, flats, render } = FRONT;
+
+export interface Living {
+  homes: readonly number[];
+  blocks: readonly number[];
+  paint: readonly V3[];
+  roofs: readonly V3[];
+  /** Shares of the small houses with a flat roof and, of the rest, with a gable at each end and not a hip. */
+  flat: number;
+  gable: number;
+  /** The course of stone they stand on. */
+  foot: V3;
+  /** Houses that share their walls, each front painted by whoever lives behind it. */
+  rows?: boolean;
+  /** Tower blocks on the skyline: how many of what stands there, how far in from the edge of the map they begin and how tall they are, m. */
+  towers: [share: number, inside: number, tall: number];
+}
+
+const TILE: V3[] = [[0.4, 0.17, 0.09], [0.45, 0.18, 0.09], [0.48, 0.17, 0.09]];
+const SLATE: V3[] = [[0.085, 0.09, 0.1], [0.11, 0.11, 0.12], [0.1, 0.095, 0.095]];
+const BROWN: V3[] = [[0.2, 0.1, 0.07], [0.24, 0.12, 0.08], [0.13, 0.09, 0.075]];
+const SHEET: V3[] = [[0.42, 0.42, 0.4], [0.36, 0.355, 0.34], [0.46, 0.44, 0.4]];
+const WARM: V3 = [0.44, 0.4, 0.33];
+const GREY: V3 = [0.34, 0.33, 0.31];
+const FEW: Living['towers'] = [0.05, 0, 56];
+
+const OCHRE: Living = {
+  homes: [shutters, plaster, plaster, render], blocks: [flats, flats, balconies, glass], roofs: TILE, flat: 0, gable: 0.4, foot: WARM, towers: FEW,
+  paint: [[1, 0.86, 0.66], [1, 0.76, 0.58], [0.98, 0.94, 0.84], [0.95, 0.7, 0.54], [1, 0.9, 0.72], [0.93, 0.9, 0.86]]
+};
+const RIVIERA: Living = { ...OCHRE, homes: [shutters, balconies, plaster], blocks: [shutters, balconies, plaster, balconies, flats, glass], gable: 0 };
+/** White under slate and dark tile, steep and gabled. */
+const RHINE: Living = {
+  homes: [render], blocks: [flats, render, glass], roofs: [...SLATE, BROWN[0], BROWN[2]], flat: 0.05, gable: 0.9, foot: GREY, towers: FEW,
+  paint: [[1, 1, 0.98], [0.97, 0.95, 0.88], [0.95, 0.96, 0.98], [0.98, 0.9, 0.74], [0.9, 0.9, 0.88]]
+};
+const ENGLISH: Living = {
+  homes: [brick, brick, render], blocks: [brick, glass], roofs: [BROWN[2], ...SLATE, BROWN[0]], flat: 0.05, gable: 0.7, foot: GREY, towers: FEW,
+  paint: [[0.95, 0.92, 0.84], [0.96, 0.96, 0.94], [0.88, 0.84, 0.76]]
+};
+
+export const LIVING: Record<CircuitId, Living> = {
+  monaco: RIVIERA,
+  imola: OCHRE,
+  monza: OCHRE,
+  // Catalan villages are stone and sand rather than pink, and the towns behind them flat-roofed.
+  montmelo: { ...OCHRE, homes: [render, brick, render, shutters], flat: 0.35, gable: 0.7, paint: [[0.98, 0.92, 0.8], [0.9, 0.78, 0.6], [1, 0.98, 0.94], [0.94, 0.84, 0.68], [0.98, 0.95, 0.88]] },
+  // Lime wash and orange tile.
+  estoril: { ...OCHRE, homes: [render, render, render, balconies], roofs: [[0.52, 0.2, 0.09], [0.56, 0.22, 0.1], [0.5, 0.18, 0.085]], flat: 0.08, gable: 0.5, foot: [0.62, 0.61, 0.58], paint: [[1.12, 1.12, 1.1], [1.1, 1.09, 1.05], [1.12, 1.12, 1.1], [1.06, 1.06, 1.06], [1.1, 1.02, 0.84]] },
+  hungaroring: { ...OCHRE, homes: [render], roofs: BROWN, gable: 0.75, foot: GREY, paint: [[1, 0.95, 0.8], [1, 0.9, 0.62], [0.97, 0.95, 0.88], [0.88, 0.9, 0.8], [0.96, 0.84, 0.66]] },
+  hockenheim: RHINE,
+  // The Ardennes: grey stone and slate.
+  spa: { ...RHINE, homes: [render, brick, render], roofs: SLATE, flat: 0, gable: 0.6, foot: [0.27, 0.27, 0.265], paint: [[0.62, 0.61, 0.58], [0.74, 0.72, 0.68], [0.96, 0.96, 0.94], [0.56, 0.55, 0.53]] },
+  // The Nivernais: pale stone and slate or brown tile.
+  magnycours: { ...RHINE, homes: [render, render, balconies], roofs: [...BROWN, ...SLATE], flat: 0, gable: 0.7, foot: WARM, paint: [[0.95, 0.9, 0.78], [0.9, 0.86, 0.78], [1, 0.97, 0.9], [0.86, 0.8, 0.68]] },
+  silverstone: ENGLISH,
+  montreal: { ...ENGLISH, homes: [brick, render], blocks: [flats, glass, brick, glass], flat: 0.55, towers: [0.3, 0, 66] },
+  adelaide: { ...ENGLISH, homes: [brick, render, render], blocks: [glass, flats, brick], roofs: [...TILE, ...SHEET], flat: 0.05, gable: 0.4, foot: WARM, towers: [0.12, 0, 60] },
+  kyalami: { ...ENGLISH, homes: [render, brick, render], blocks: [flats, glass, brick], roofs: [...BROWN, SHEET[0]], flat: 0.1, gable: 0.5, foot: WARM },
+  suzuka: { homes: [render, flats, render], blocks: [flats, flats, glass], roofs: [[0.12, 0.13, 0.16], [0.1, 0.105, 0.115], [0.15, 0.17, 0.22], [0.2, 0.13, 0.11]], flat: 0.2, gable: 0.4, foot: GREY, towers: FEW, paint: [[0.95, 0.94, 0.9], [0.88, 0.86, 0.8], [0.98, 0.98, 0.98], [0.82, 0.76, 0.68]] },
+  // Bare concrete and flat roofs wall to wall, with somebody's strong blue or pink every few doors.
+  mexico: {
+    homes: [render, render, flats], blocks: [flats, flats, glass, flats], roofs: SHEET, flat: 1, gable: 0, foot: [0.38, 0.37, 0.35], rows: true, towers: [0.08, 0, 48],
+    paint: [[0.8, 0.79, 0.76], [0.94, 0.93, 0.9], [0.68, 0.67, 0.65], [0.9, 0.87, 0.8], [0.78, 0.77, 0.75], [0.98, 0.96, 0.92], [0.86, 0.36, 0.3], [0.74, 0.73, 0.71], [0.34, 0.56, 0.78], [0.96, 0.72, 0.3], [0.86, 0.85, 0.82], [0.9, 0.5, 0.58], [0.72, 0.71, 0.68], [0.42, 0.7, 0.6]]
+  },
+  // Brick that was never plastered, sheeted or flat, up every hill, and the towers of São Paulo behind them.
+  interlagos: {
+    homes: [brick, render, brick, render, render], blocks: [flats, flats, render, flats, glass], roofs: [...SHEET, TILE[0]], flat: 0.62, gable: 0.6, foot: [0.4, 0.38, 0.35], towers: [0.5, 950, 84],
+    paint: [[0.92, 0.91, 0.88], [0.98, 0.97, 0.94], [0.8, 0.79, 0.76], [0.94, 0.88, 0.74], [0.72, 0.82, 0.88], [0.88, 0.87, 0.84], [0.95, 0.82, 0.56], [0.78, 0.86, 0.76]]
+  }
+};

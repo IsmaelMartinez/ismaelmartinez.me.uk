@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { createRig, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
-import { cornerOf, CREW, HUBS, lands, scene, seconds, shoulder, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
+import { cornerOf, CREW, HUBS, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
+import { mendsAt, SNAGGED, story } from '../../src/games/grandprix/story';
 import { GANTRY } from '../../src/games/grandprix/gl/pitlane';
 import { boxAt, fromLine, laneOffset, pitSide } from '../../src/games/grandprix/pits';
 import { knocks } from '../../src/games/grandprix/pitsound';
@@ -130,6 +131,10 @@ describe('the pictures of a stop', () => {
         if (seen.at(-1)?.take === take) seen.at(-1)!.for += DT;
         else seen.push({ take, for: DT });
       }
+      // A car that has to be pushed is seen being pushed, if that takes long enough to be looked at; after that it is told as any other.
+      const pushed = lateFor(off) > 1.5;
+      expect(seen.findIndex(q => q.take === 'push'), name).toBe(pushed ? 1 : -1);
+      if (pushed) expect(seen.splice(1, 1)[0].for, name).toBeGreaterThan(1.26);
       const on = (from: number, until: number): string[] => [...new Set(at.filter(([e]) => e > from && e < until).map(q => q[1]))];
       const times = wingTimes(plan);
       const both = times.front && times.rear;
@@ -138,25 +143,32 @@ describe('the pictures of a stop', () => {
       for (const [take, w] of [['nose', times.front], ['tail', times.rear]] as const) {
         expect(seen.some(q => q.take === take), name).toBe(w !== null);
         if (!w) continue;
+        const bent = (take === 'nose' ? plan.front : plan.rear) === 'bent';
         expect(on(w.home - 0.6, w.home + 0.28), `${take} on, ${name}`).toEqual([take]);
         if (!lame) expect(on(w.home, w.home + 0.6), `${take} done up, ${name}`).toEqual([take]);
-        if (both && w.off !== null) expect(on(w.off - 0.13, w.off + 0.5), `${take} off, ${name}`).toEqual([take]);
+        if (both && bent) expect(on(w.off - 0.13, w.off + 0.5), `${take} off, ${name}`).toEqual([take]);
       }
       // With only the one of them to see to, it is watched going from the first second, and everybody after that.
-      for (const [take, w] of [['nose', times.front], ['tail', times.rear]] as const) if (w && !both && !tall && !lame && w.off !== null) {
+      for (const [take, w] of [['nose', times.front], ['tail', times.rear]] as const) if (w && !both && !tall && !lame) {
         expect(seen[1].take, name).toBe(take);
-        expect(on(w.off - 0.5, w.off + 1), `${take} off, ${name}`).toEqual([take]);
-        expect(seen[2].take, name).toBe('wheels');
+        expect(on(Math.max(0.35, w.off - 0.5), w.off + 1), `${take} off, ${name}`).toEqual([take]);
+        // The rear one that is gone is on again too soon for anything else.
+        expect(seen[2].take, name).toBe(plan.engine ? 'engine' : take === 'tail' && plan.rear === 'gone' ? 'own' : 'wheels');
       }
-      expect(seen.length - 1, name).toBeLessThanOrEqual(both ? 6 : 4);
+      // Six pictures and home where all of it is broken, and each of them long enough to be read.
+      expect(seen.length - 1, name).toBeLessThanOrEqual(both ? (lame && parts.engine < 1 ? 7 : 6) : 4);
       // The first of them is the end of the drive in, and cuts to nothing.
       // Of a stop for tyres alone the first is always the same and is known by heart, and may be shorter.
       const plain = !times.front && !times.rear && !lame && parts.engine === 1;
-      for (const q of seen.slice(1)) expect(q.for, `${q.take} of ${name}`).toBeGreaterThan(plain && q.take === 'wheels' ? 0.9 : 1.26);
+      for (const q of seen.slice(1)) expect(q.for, `${q.take} of ${name}`).toBeGreaterThan(plain && q.take === 'wheels' ? 0.9 : q.take === 'own' ? 1.17 : 1.26);
       expect(plain ? seen.length : 4, name).toBe(4);
       expect(seen[0].take).toBe('own');
       expect(seen.at(-1)!.take).toBe('own');
-      expect(seen.some(q => q.take === 'engine'), name).toBe(!times.front && !times.rear && parts.engine < 1);
+      // An engine has a picture of its own wherever there is a moment for it, and else a good part of the tail's (below), which he is in.
+      const mended = seen.filter(q => q.take === 'engine').reduce((sum, q) => sum + q.for, 0);
+      if (parts.engine === 1) expect(mended, name).toBe(0);
+      else if (!both) expect(mended, name).toBeGreaterThan(1.26);
+      else expect(mended > 1.26 || (parts.rearWing === 0 && at.filter(([e, take]) => take === 'tail' && e > 0.95 + (parts.frontWing ? 1.9 : 0)).length * DT > 1), name).toBe(true);
       // Whoever is shown at the corner is at work on it for as long as it takes to see that, and no stop waits for a picture of nothing.
       const shown = at.filter(q => q[1] === 'corner').map(q => q[0]);
       if (shown.length && !plain) {
@@ -169,6 +181,235 @@ describe('the pictures of a stop', () => {
     expect(HOME).toBeGreaterThanOrEqual(1);
   });
 
+  it('show the lid in the engine opened and shut wherever the engine has a picture, and a snag for as long as it lasts', () => {
+    for (const parts of stops) for (const tall of [false, true]) if (parts.engine === 0) {
+      const c = newCondition();
+      Object.assign(c.parts, parts);
+      const [list, plan] = [jobs(c), planOf(c)];
+      const total = stopTime(list);
+      const p: PitStop = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false };
+      if (!lidSide(plan)) continue;
+      const mends = mendsAt(p, plan);
+      const during = new Set<string>();
+      for (let u = 0; u < LID.shut; u += 0.02) during.add(takeOf({ ...p, left: total - mends - u }, tall, plan));
+      const told = story(p, tall, plan, 0).some(q => q[0] === 'engine');
+      if (told) expect([...during], `${JSON.stringify(parts)}, tall ${tall}`).toEqual(['engine']);
+      else expect([...during], `${JSON.stringify(parts)}, tall ${tall}`).toEqual(['tail']);
+    }
+    // A corner whose nut has not taken is what there is to see from then until it has, whichever picture had been next.
+    const c = newCondition();
+    const plan = planOf(c);
+    const total = stopTime(jobs(c));
+    for (const tall of [false, true]) for (let w = 0; w < 4; w++) {
+      const p: PitStop = { phase: 'stop', left: total, total, jobs: jobs(c), off: 0, late: 0, held: false };
+      expect(turned(SNAGGED(w), tall)).toEqual({ take: 'corner', w });
+      for (let e = 2.2; e < 2.72; e += 0.02) expect(takeOf({ ...p, left: total - e }, tall, plan, SNAGGED(w)), `corner ${w} at ${e.toFixed(2)}`).toBe('corner');
+    }
+  });
+
+  it.each(['montmelo', 'montreal'] as const)('show the board and the driver in the first of them, with no head and no air line before either, at %s', id => {
+    const s = field(id, false);
+    const me = s.cars[s.player];
+    const hand = pitSide(s.track);
+    Object.assign(me, { x: 0, y: 0, z: 0, a: 0 });
+    const total = stopTime(jobs(me.health));
+    const p: PitStop = (me.pit = { phase: 'stop', left: total, total, jobs: jobs(me.health), off: 0, late: 0, held: false });
+    const rig = createRig();
+    rig.camera.aspect = 1.78;
+    const men = Array.from({ length: CREW }, (_, i) => stand(i));
+    let looks = 0;
+    for (let e = -2; e < 1.05; e += DT) {
+      p.left = total - Math.max(0, e);
+      const q = scene({ e, T: total, plan: planOf(me.health, hand < 0), dx: 0, dz: 0, togo: Math.max(0, -e * 10), go: 0, held: false, now: e });
+      walk(men, q.asks, DT);
+      if (e < 0.35 || takeOf(p) !== 'wheels') continue;
+      looks++;
+      rig.box(me, e / total, hand, s.track, DT);
+      rig.camera.updateMatrixWorld();
+      rig.camera.updateProjectionMatrix();
+      const eye = rig.camera.position;
+      const to = (v: readonly number[]): THREE.Vector3 => new THREE.Vector3(v[0], v[1], v[2] * hand);
+      /** How far a point is from the line to what is looked at, m, if it is nearer than that. */
+      const before = (v: THREE.Vector3, what: THREE.Vector3): number => {
+        const way = what.clone().sub(eye);
+        const f = v.clone().sub(eye).dot(way) / way.lengthSq();
+        return f > 0 && f < 0.98 ? v.distanceTo(eye.clone().addScaledVector(way, f)) : 9;
+      };
+      const disc = to(q.board.tip);
+      const [across, up] = (v => [Math.abs(v.x), Math.abs(v.y)])(disc.clone().project(rig.camera));
+      expect(Math.max(across, up), `the board at ${e.toFixed(2)}`).toBeLessThan(0.98);
+      // The middle of the disc, where the word is; a head is some twenty centimetres wide.
+      for (const h of heads({ ...q, asks: men } as unknown as Scene)) expect(before(to(h), disc), `a head before the board at ${e.toFixed(2)}`).toBeGreaterThan(0.16);
+      const helmet = to([-0.42, 0.93, 0]);
+      const front = HUBS.findIndex(h => h[0] > 0 && h[2] < 0);
+      const [a, b] = [to([GANTRY.x, GANTRY.y, -GANTRY.z]), to(q.wheels[front].gun.at)];
+      for (let f = 0; f <= 1; f += 0.02) expect(before(a.clone().lerp(b, f), helmet), `an air line before the driver at ${e.toFixed(2)}`).toBeGreaterThan(0.14);
+    }
+    expect(looks).toBeGreaterThan(30);
+  });
+
+  it('look at the nut that did not take, and have the turn that was due for the stop after it', () => {
+    const s = field('montmelo', false);
+    const me = s.cars[s.player];
+    const plan = planOf(me.health, pitSide(s.track) < 0);
+    const off = Array.from({ length: 60 }, (_, k) => k * 0.005).find(q => snagOf(q, plan) >= 0)!;
+    const total = stopTime(jobs(me.health));
+    /** Where the camera is at the end of the work, stop after stop. */
+    const films = (offs: number[]): string[] => {
+      const rig = createRig();
+      rig.camera.aspect = 1.78;
+      rig.turn = 0;
+      return offs.map(at => {
+        me.pit = { phase: 'stop', left: total - 2.5, total, jobs: jobs(me.health), off: at, late: 0, held: false };
+        rig.box(me, 0.5, pitSide(s.track), s.track, 0);
+        return rig.camera.position.toArray().map(v => v.toFixed(3)).join();
+      });
+    };
+    const plain = films([0, 0, 0]);
+    const odd = films([0, off, 0]);
+    expect(new Set(plain).size).toBe(3);
+    expect(odd[0]).toBe(plain[0]);
+    expect(odd[2]).toBe(plain[1]);
+    expect(snagOf(0, plan)).toBe(-1);
+  });
+
+  it.each([['a screen that is wide', 1.78], ['a phone held upright', 0.46]])('show hands at work on the engine whatever else is broken, on %s', (_, aspect) => {
+    const s = field('montmelo', false);
+    const me = s.cars[s.player];
+    for (const frontWing of [1, 0.5, 0]) for (const rearWing of [1, 0.5, 0]) for (const [fl, rr] of [[1, 1], [0, 1], [1, 0.5]]) {
+      Object.assign(me.health.parts, { frontWing, rearWing, fl, rr, engine: 0 });
+      const [list, plan] = [jobs(me.health), planOf(me.health)];
+      const total = stopTime(list);
+      const p: PitStop = (me.pit = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false });
+      const rig = createRig();
+      rig.camera.aspect = aspect;
+      const men = Array.from({ length: CREW }, (_, i) => stand(i));
+      const to = ([x, y, z]: readonly number[]): THREE.Vector3 => new THREE.Vector3(me.x + Math.cos(me.a) * x - Math.sin(me.a) * z, me.y + y, me.z + Math.sin(me.a) * x + Math.cos(me.a) * z);
+      let [run, best] = [0, 0];
+      for (let e = -1.5; e < total; e += 1 / 30) {
+        p.left = total - Math.max(0, e);
+        walk(men, scene({ e, T: total, plan, dx: 0, dz: 0, togo: Math.max(0, -e * 10), go: 0, held: false, now: e }).asks, 1 / 30);
+        if (e < 0.02 || takeOf(p, aspect < 0.75, plan) === 'own') {
+          run = 0;
+          continue;
+        }
+        rig.box(me, e / total, 1, s.track, 1 / 30);
+        rig.camera.updateMatrixWorld();
+        rig.camera.updateProjectionMatrix();
+        const shown = men.some(m => [m.left, m.right].some(h => {
+          if (!h || Math.hypot(h[0] + 0.85, h[2]) > 0.62 || h[1] < 0.7 || h[1] > 1.2) return false;
+          const at = to(h);
+          const v = at.clone().project(rig.camera);
+          if (v.z > 1 || Math.abs(v.x) > 0.95 || v.y > 0.85 || v.y < -0.95) return false;
+          const line = new THREE.Line3(rig.camera.position, at);
+          // Nobody's head before it.
+          return men.every(q => {
+            const [l, r] = [shoulder(q, -1), shoulder(q, 1)];
+            const head = to([(l[0] + r[0]) / 2, (l[1] + r[1]) / 2 + 0.22, (l[2] + r[2]) / 2]);
+            return line.closestPointToPoint(head, true, new THREE.Vector3()).distanceTo(head) > 0.13;
+          });
+        }));
+        run = shown ? run + 1 / 30 : 0;
+        best = Math.max(best, run);
+      }
+      // As long as it takes to see what somebody is doing.
+      expect(best, `${frontWing} ${rearWing} ${fl} ${rr}`).toBeGreaterThan(0.7);
+    }
+  });
+
+  it.each([['rearWing', 0.5], ['rearWing', 0], ['frontWing', 0.5], ['frontWing', 0]] as const)('show hands at work on the %s at %f, and nobody big before them', (part, health) => {
+    for (const id of ['montmelo', 'interlagos'] as const) {
+      const s = field(id, false);
+      const me = s.cars[s.player];
+      me.health.parts[part] = health;
+      const hand = pitSide(s.track);
+      const list = jobs(me.health);
+      const total = stopTime(list);
+      const p: PitStop = (me.pit = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false });
+      const rig = createRig();
+      rig.camera.aspect = 1.78;
+      const men = Array.from({ length: CREW }, (_, i) => stand(i));
+      const to = ([x, y, z]: readonly number[]): THREE.Vector3 => new THREE.Vector3(me.x + Math.cos(me.a) * x - Math.sin(me.a) * z * hand, me.y + y, me.z + Math.sin(me.a) * x + Math.cos(me.a) * z * hand);
+      const mine = part === 'rearWing' ? [16, 19, 21] : [18, 15, 20, 17];
+      let [works, seen] = [0, 0];
+      for (let e = -2; e < total - 1.3; e += DT) {
+        p.left = total - Math.max(0, e);
+        const q = now(me, hand);
+        if (e < 0) Object.assign(q, scene({ e, T: total, plan: planOf(me.health, hand < 0), dx: 0, dz: 0, togo: -e * 10, go: 0, held: false, now: e }));
+        walk(men, q.asks, DT);
+        if (e < 0.3) continue;
+        rig.box(me, e / total, hand, s.track, DT);
+        const take = takeOf(p, false, planOf(me.health, hand < 0));
+        if (take !== 'nose' && take !== 'tail') continue;
+        rig.camera.updateMatrixWorld();
+        rig.camera.updateProjectionMatrix();
+        for (const i of men.keys()) if (!mine.includes(i)) {
+          // From his hips to the top of his head and as wide as his shoulders, as much of it as is in the picture.
+          const m = men[i];
+          const [l, r] = [shoulder(m, -1), shoulder(m, 1)];
+          const box = [l, r, [l[0], l[1] + 0.4, l[2]], [r[0], r[1] + 0.4, r[2]], [m.x, m.hip, m.z]].map(v => to(v).project(rig.camera));
+          if (box.some(v => v.z > 1)) continue;
+          const span = (k: 'x' | 'y'): number => Math.max(0, Math.min(1, Math.max(...box.map(v => v[k]))) - Math.max(-1, Math.min(...box.map(v => v[k]))));
+          expect((span('x') * span('y')) / 4, `${i} at ${e.toFixed(2)}, ${id}`).toBeLessThan(0.1);
+        }
+        const busy = q.tools.filter(t => t.runs > 0.5 && t.out > 0.9);
+        if (!busy.length) continue;
+        works++;
+        // The fist round one of them at least: well inside the picture, and no head or chest between it and us.
+        seen += Number(busy.some(t => {
+          const at = to(men[t.who][t.hand]!);
+          const v = at.clone().project(rig.camera);
+          if (Math.abs(v.x) > 0.8 || Math.abs(v.y) > 0.9) return false;
+          const line = new THREE.Line3(rig.camera.position, at);
+          return men.every(m => {
+            const [l, r] = [shoulder(m, -1), shoulder(m, 1)];
+            const chest = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2, (l[2] + r[2]) / 2];
+            return [[0.22, 0.14], [-0.12, 0.17]].every(([up, wide]) => {
+              const c = to([chest[0], chest[1] + up, chest[2]]);
+              return line.closestPointToPoint(c, true, new THREE.Vector3()).distanceTo(c) > wide;
+            });
+          });
+        }));
+      }
+      expect(works * DT).toBeGreaterThan(0.6);
+      expect(seen / works, id).toBeGreaterThan(0.85);
+    }
+  });
+
+  it('show whoever pushes a car to its marks, from over the end that comes', () => {
+    for (const off of [-2.5, 1.45]) {
+      const s = field('montmelo', false);
+      const me = s.cars[s.player];
+      const list = jobs(me.health);
+      const late = lateFor(off);
+      const total = late + stopTime(list);
+      const p: PitStop = (me.pit = { phase: 'stop', left: total, total, jobs: list, off, late, held: false });
+      const rig = createRig();
+      rig.camera.aspect = 1.78;
+      const men = Array.from({ length: CREW }, (_, i) => stand(i));
+      let shown = 0;
+      let slowest = 9;
+      for (let since = 0; since < late + 0.2; since += DT) {
+        p.left = total - since;
+        const e = workClock(p);
+        const way = shoved(off, late, 0, 99) - shoved(off, late, 0, since);
+        const pushing = Math.abs(way) > 0.05;
+        const q = scene({ e, T: total - late, plan: planOf(me.health), dx: off, dz: 0, togo: 0, go: 0, held: false, now: e, late, push: way });
+        walk(men, q.asks, DT);
+        rig.box(me, since / total, 1, s.track, DT);
+        if (takeOf(p, false, planOf(me.health)) !== 'push' || !pushing || since < 1.1) continue;
+        rig.camera.updateMatrixWorld();
+        rig.camera.updateProjectionMatrix();
+        const mine = heads({ ...q, asks: men } as unknown as Scene).filter((_, i) => [1, 4, 7, 10, ...(off < 0 ? [19, 21] : [18, 20])].includes(i));
+        const there = mine.map(h => new THREE.Vector3(me.x + Math.cos(me.a) * h[0] - Math.sin(me.a) * h[2], me.y + h[1], me.z + Math.sin(me.a) * h[0] + Math.cos(me.a) * h[2]).project(rig.camera)).filter(v => Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 && v.z < 1).length;
+        slowest = Math.min(slowest, there);
+        shown++;
+      }
+      expect(shown * DT).toBeGreaterThan(0.6);
+      expect(slowest, `${off}`).toBeGreaterThanOrEqual(4);
+    }
+  });
+
   it('look at the corner that is broken, from over the car, with the hub in the middle', () => {
     for (const tall of [false, true]) for (const [w, part] of (['fl', 'fr', 'rl', 'rr'] as const).entries()) {
       const c = newCondition();
@@ -178,6 +419,39 @@ describe('the pictures of a stop', () => {
       // Close to it, and not from behind the backs of those who are at it.
       expect(Math.hypot(...from.map((v, k) => v - HUBS[w][k]))).toBeLessThan(2.75);
       expect(Math.abs(from[2])).toBeLessThan(0.7);
+    }
+  });
+
+  it('look at faces and not down on caps from close to a wheel, on a phone held upright', () => {
+    const plan = planOf(newCondition());
+    const list = jobs(newCondition());
+    const total = stopTime(list);
+    for (const turn of [0, 1, 2, 3]) {
+      const q = shotOf('corner', true, plan, turn);
+      const steep: number[] = [];
+      let pictures = 0;
+      const p: PitStop = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false };
+      for (let e = 0; e < total; e += DT) {
+        p.left = total - e;
+        if (takeOf(p, true, plan, turn) !== 'corner') continue;
+        pictures++;
+        const camera = new THREE.PerspectiveCamera(q.fov[0] + ((q.fov[1] - q.fov[0]) * e) / total, 390 / 780);
+        camera.position.set(...q.from);
+        camera.lookAt(...q.to);
+        camera.rotateX(0.09);
+        camera.updateMatrixWorld();
+        // Of those who are at that wheel: how far up from their heads one has to look to see whoever is filming.
+        for (const h of heads(scene({ e, T: total, plan, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e }))) {
+          const head = new THREE.Vector3(...h);
+          const v = head.clone().project(camera);
+          if (Math.max(Math.abs(v.x), Math.abs(v.y)) > 0.95 || v.z > 1 || head.distanceTo(camera.position) > 4) continue;
+          steep.push((Math.atan2(q.from[1] - h[1], Math.hypot(q.from[0] - h[0], q.from[2] - h[2])) * 180) / Math.PI);
+        }
+      }
+      steep.sort((a, b) => a - b);
+      expect(steep.length / pictures, `heads at turn ${turn}`).toBeGreaterThan(2);
+      expect(steep[steep.length >> 1], `turn ${turn}`).toBeLessThan(25);
+      expect(steep.at(-1)!, `turn ${turn}`).toBeLessThan(38);
     }
   });
 
@@ -321,14 +595,14 @@ describe('the pictures of a stop', () => {
       // What it is about is in the picture: the car's middle, or the end of it that is being changed.
       rig.camera.updateMatrixWorld();
       rig.camera.updateProjectionMatrix();
-      const end = { nose: 2.2, tail: -2.1, engine: -1.1, wheels: 0, corner: 0, above: 0, own: 0 }[takeOf(me.pit, aspect < 0.75, planOf(me.health))];
+      const end = { nose: 2.2, tail: -2.1, engine: -1.1, wheels: 0, corner: 0, above: 0, push: -2.1, own: 0 }[takeOf(me.pit, aspect < 0.75, planOf(me.health))];
       const seen = new THREE.Vector3(me.x + Math.cos(me.a) * end, me.y + 0.5, me.z + Math.sin(me.a) * end).project(rig.camera);
       expect(Math.max(Math.abs(seen.x), Math.abs(seen.y))).toBeLessThan(end ? 0.55 : 1);
       shots++;
     });
     expect(cuts).toBeGreaterThanOrEqual(2);
     // A wing that comes off, all of them, and the new one.
-    expect(cuts).toBeLessThanOrEqual(part !== 'engine' && health > 0 && aspect > 1 ? 4 : 3);
+    expect(cuts).toBeLessThanOrEqual(part !== 'engine' && (part === 'frontWing' || health > 0) && aspect > 1 ? 4 : 3);
     expect(shots).toBeGreaterThan(250);
   });
 
@@ -344,6 +618,45 @@ describe('the pictures of a stop', () => {
       const at = new THREE.Vector3(me.x + Math.cos(me.a) * ahead, me.y + 0.5, me.z + Math.sin(me.a) * ahead).project(rig.camera);
       expect(Math.hypot(at.x, at.y)).toBeLessThan(0.45);
     }
+  });
+
+  it.each([0.5, 0])('leave the board to be read while a new nose is carried in past it and whoever brought it gets up again, %f', health => {
+    const s = field('montmelo', false);
+    const me = s.cars[s.player];
+    me.health.parts.frontWing = health;
+    const list = jobs(me.health);
+    const total = stopTime(list);
+    const done = list.find(q => q.part === 'frontWing')!.seconds;
+    const world = ([x, y, z]: readonly number[]): THREE.Vector3 => new THREE.Vector3(me.x + Math.cos(me.a) * x - Math.sin(me.a) * z, me.y + y, me.z + Math.sin(me.a) * x + Math.cos(me.a) * z);
+    const rig = createRig();
+    rig.camera.aspect = 1.78;
+    let [worst, when, seen] = [0, 0, 0];
+    for (let e = Math.max(0.4, done - 7); e < done - 1.4; e += 0.05) {
+      me.pit = { phase: 'stop', left: total - e, total, jobs: list, off: 0, late: 0, held: false };
+      rig.box(me, e / total, 1, s.track);
+      rig.camera.updateMatrixWorld();
+      rig.camera.updateProjectionMatrix();
+      const q = now(me, 1);
+      const { fresh } = q.wings.nose;
+      const eye = rig.camera.position;
+      if (!fresh) continue;
+      const mid = world(q.board.tip).project(rig.camera);
+      if (Math.max(Math.abs(mid.x), Math.abs(mid.y)) > 0.95) continue;
+      seen++;
+      // The wing from end to end, a hand's breadth thick, and everybody's head and shoulders.
+      const ends = Array.from({ length: 15 }, (_, k) => (k - 7) * 0.1).map(z => world([fresh[0] + Math.sin(fresh[3]) * z, fresh[1], fresh[2] + Math.cos(fresh[3]) * z]));
+      const things = [...ends.map(v => [v, 0.1] as const), ...heads(q).filter((_, i) => i !== 14).flatMap(h => [[world(h), 0.13], [world([h[0], h[1] - 0.32, h[2]]), 0.2]] as const)];
+      let hidden = 0;
+      for (let k = 0; k < 60; k++) {
+        const r = 0.25 * Math.sqrt((k + 0.5) / 60);
+        const p = world([q.board.tip[0], q.board.tip[1] + r * Math.sin(k * 2.4), q.board.tip[2] + r * Math.cos(k * 2.4)]);
+        const way = p.clone().sub(eye);
+        if (things.some(([v, wide]) => ((f: number) => f > 0 && f < 0.97 && v.distanceTo(eye.clone().addScaledVector(way, f)) < wide)(v.clone().sub(eye).dot(way) / way.lengthSq()))) hidden++;
+      }
+      if (hidden / 60 > worst) [worst, when] = [hidden / 60, e - done];
+    }
+    expect(seen).toBeGreaterThan(30);
+    expect(worst, `${when.toFixed(2)} s before it is home`).toBeLessThan(0.25);
   });
 
   it.each([['frontWing', 0.5], ['frontWing', 0], ['rearWing', 0.5], ['rearWing', 0]] as const)('see the %s at %f put on, past nobody\'s head', (part, health) => {
@@ -550,6 +863,33 @@ describe('the pictures of a stop', () => {
     expect(Math.min(...jolts) - tail).toBeLessThan(0.05);
   });
 
+  it('give the road more of an upright phone than the sky, on the level and on a hill, and leave a wide screen as it was', () => {
+    for (const [aspect, from, until] of [[0.46, 0.2, 0.36], [1.78, 0, 0.2]]) for (const id of ['monza', 'spa'] as const) {
+      const s = field(id, true, true);
+      const me = s.cars[s.player];
+      const rig = createRig();
+      rig.view = 'chase';
+      rig.camera.aspect = aspect;
+      s.phase = 'live';
+      const bot = lineDriver(0.93);
+      let [sum, n] = [0, 0];
+      for (let f = 0; f < 40 * 60; f++) {
+        tickSession(s, bot(s), DT);
+        rig.follow(s.track, me, DT, false);
+        if (f < 600) continue;
+        rig.camera.updateMatrixWorld();
+        rig.camera.updateProjectionMatrix();
+        // Where the road is going, a long way off, and the tyres nearest to us.
+        const slope = s.track.grade[me.place.i];
+        const far = new THREE.Vector3(me.x + Math.cos(me.a) * 900, rig.camera.position.y + slope * 900, me.z + Math.sin(me.a) * 900).project(rig.camera);
+        const near = new THREE.Vector3(me.x - Math.cos(me.a) * 1.9, me.y, me.z - Math.sin(me.a) * 1.9).project(rig.camera);
+        [sum, n] = [sum + far.y, n + 1];
+        expect(near.y, `${id} ${f}`).toBeGreaterThan(-0.92);
+      }
+      expect(sum / n, id).toBeGreaterThan(from);
+      expect(sum / n, id).toBeLessThan(until);
+    }
+  });
   it.each(['chase', 'low'] as const)('let the car go away from whoever is watching, from behind it in the %s view', view => {
     let was = 0;
     let start = 0;

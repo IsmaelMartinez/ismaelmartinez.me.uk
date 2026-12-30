@@ -5,10 +5,11 @@
  */
 import * as THREE from 'three';
 import { FRONT, Soup, plinth, wall, type V3 } from './build';
+import { LIVING, type Living } from './houses';
 import { seating } from './seats';
 import { COVER, coverTint, type Land, type Terrace } from './land';
 import type { Surfaces } from './materials';
-import { clamp } from '../../engine/math';
+import { clamp, seededRng } from '../../engine/math';
 import { noise2, type Track } from '../track';
 
 export interface Site {
@@ -30,20 +31,6 @@ export interface Site {
 }
 
 const inside = (b: Site['box'], x: number, z: number, by = 0): boolean => x > b.x0 + by && x < b.x1 - by && z > b.z0 + by && z < b.z1 - by;
-const WARM = new Set(['mexico', 'interlagos', 'montmelo', 'imola', 'monaco', 'monza', 'estoril', 'hungaroring']);
-
-/** What people live in, country by country: the fronts of the houses and of the taller blocks, as often as they are listed. */
-const { shutters, balconies, plaster, glass, brick, flats, render } = FRONT;
-const RIVIERA = { homes: [shutters, balconies, plaster], blocks: [shutters, balconies, plaster, balconies, flats, glass] };
-const LATIN = { homes: [shutters, plaster, plaster, render], blocks: [flats, flats, balconies, glass] };
-const CENTRAL = { homes: [render, render, render, brick], blocks: [flats, render, glass] };
-const NEW_WORLD = { homes: [render, flats, render], blocks: [flats, flats, glass, flats] };
-const FRONTS: Partial<Record<string, { homes: number[]; blocks: number[] }>> = {
-  monaco: RIVIERA, montmelo: LATIN, imola: LATIN, monza: LATIN, estoril: LATIN, mexico: NEW_WORLD, interlagos: NEW_WORLD, kyalami: { homes: [render, brick, render], blocks: [flats, glass, brick] },
-  silverstone: { homes: [brick, brick, render], blocks: [brick, glass] }, montreal: { homes: [brick, render], blocks: [flats, glass, brick, glass] },
-  adelaide: { homes: [brick, render, render], blocks: [glass, flats, brick] }, suzuka: { homes: [render, flats, render], blocks: [flats, flats, glass] }
-};
-
 /** A sheet of ground over a lattice, leaving out the cells that `skip` names. */
 function sheet(x0: number, z0: number, step: number, nx: number, nz: number, at: (x: number, z: number) => { y: number; c: V3 }, skip: (x: number, z: number) => boolean): THREE.BufferGeometry {
   const pos: number[] = [];
@@ -121,30 +108,41 @@ export function countryside(s: Site): void {
   if (town > 0.45) {
     const soup = new Soup();
     const roofs = new Soup();
-    const fronts = (FRONTS[t.id] ?? CENTRAL).blocks;
+    const { blocks: fronts, homes, paint, roofs: covers, flat, towers: [share, reach, tall] } = LIVING[t.id];
     const cx = (land.x0 + land.x1) / 2;
     const cz = (land.z0 + land.z1) / 2;
     const r0 = Math.min(land.x1 - land.x0, land.z1 - land.z0) / 2;
+    // Dice of its own: whatever is changed out there, the trees beside the road stay where they were.
+    const rng = seededRng(t.n * 7919 + 1992);
     for (let k = 0; k < 2600; k++) {
-      const a = s.rng() * Math.PI * 2;
-      const r = r0 + 40 + s.rng() ** 1.5 * 2600;
+      const a = rng() * Math.PI * 2;
+      const high = rng() < share;
+      // Towers stand in groups, the nearest of them among the streets the map has.
+      const r = r0 + 40 + (high ? rng() * (1700 + reach) - reach : rng() ** 1.5 * 2600);
       const x = cx + Math.cos(a) * r;
       const z = cz + Math.sin(a) * r;
-      if (inside(lat, x, z, -20)) continue;
-      const y = land.farAt(x, z);
-      if (land.sea !== null && (y < land.sea + 4 || (t.def.street === 'riviera' && y > land.sea + 110 + 120 * s.rng()))) continue;
-      const high = noise2(x / 600, z / 600) > 0.66 && s.rng() < 0.3;
-      const v = 0.42 + 0.3 * s.rng();
-      const turn = s.rng() * 1.5;
-      const [l, w] = [7 + s.rng() * 11, 6 + s.rng() * 7];
-      const top = y + (high ? 24 + s.rng() * 34 : 5 + s.rng() * 8);
+      const near = inside(lat, x, z, -20);
+      if (near && (!high || inside(box, x, z, -30) || ![COVER.town, COVER.grass].some(k => k === land.coverAt(x, z)))) continue;
+      if (high && noise2(x / 330 + 7, z / 330) < 0.52) continue;
+      const y = near ? land.heightAt(x, z) : land.farAt(x, z);
+      if (land.sea !== null && (y < land.sea + 4 || (t.def.street === 'riviera' && y > land.sea + 110 + 120 * rng()))) continue;
+      const v = 0.42 + 0.3 * rng();
+      const turn = rng() * 1.5;
+      const [l, w] = high ? [8 + rng() * 5, 7 + rng() * 4] : [7 + rng() * 11, 6 + rng() * 7];
+      const top = y + (high ? tall * (0.5 + 0.5 * rng()) : 5 + rng() * 8);
       const [c, n] = [Math.cos(turn), Math.sin(turn)];
       const foot = [[-l, -w], [l, -w], [l, w], [-l, w]].map(([p, q]) => [x + c * p - n * q, z + n * p + c * q]);
-      const tile = fronts[Math.floor(s.rng() * fronts.length)];
-      const tint: V3 = [v + 0.3, v * 0.95 + 0.3, v * 0.88 + 0.3];
+      const roll = rng();
+      const kinds = high ? fronts : homes;
+      const tile = kinds[Math.floor(roll * kinds.length)];
+      const coat = paint[Math.floor(((roll * 53) % 1) * paint.length)];
+      const pale = high ? 0.92 + 0.12 * v : 0.62 + 0.45 * v;
+      const tint = coat.map(c => pale * (high ? 0.55 + 0.45 * c : c)) as V3;
+      const cover = covers[Math.floor(((roll * 31) % 1) * covers.length)];
+      const slab: V3 = high || (roll * 17) % 1 < flat ? [v * 0.8, v * 0.77, v * 0.72] : cover;
       for (let e = 0; e < 4; e++) wall(soup, foot[e], foot[(e + 1) % 4], [y - 6, y - 6], [top, top], tile, tint, 2);
       const lid = foot.map(p => [p[0], top, p[1]] as V3);
-      roofs.quad(lid[0], lid[1], lid[2], lid[3], [v * 0.8, v * 0.76, v * 0.7], 0.9, 0, undefined, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+      roofs.quad(lid[0], lid[1], lid[2], lid[3], slab, 0.9, 0, undefined, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
     }
     s.add(roofs.geometry(), s.mats.props, false, false);
     s.add(soup.geometry(), s.mats.facade, false, false);
@@ -221,8 +219,10 @@ function regions(s: Site, material: THREE.Material): { at(x: number, z: number):
 const within = (foot: number[][], x: number, z: number): boolean => {
   let odd = false;
   for (let i = 0, j = foot.length - 1; i < foot.length; j = i++) {
-    const [ax, az] = foot[i];
-    const [bx, bz] = foot[j];
+    const ax = foot[i][0];
+    const az = foot[i][1];
+    const bx = foot[j][0];
+    const bz = foot[j][1];
     if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) odd = !odd;
   }
   return odd;
@@ -250,14 +250,19 @@ function shed(walls: Soup, trim: Soup, foot: number[][], ground: number, y: numb
     const n = [d[1] * turn, -d[0] * turn];
     wall(walls, p, q, [ground, ground], [y, y], FRONT.steel, paint, close ? 24 : 4);
     if (!close) continue;
-    const a = Math.atan2(d[1], d[0]);
     const mid = (f: number, out: number): [number, number] => [p[0] + d[0] * f + n[0] * out, p[1] + d[1] * f + n[1] * out];
-    const slab = (f: number, up: number, l: number, h: number, thick: number, c: V3, rough = 0.6, metal = 0): void => {
-      const [x, z] = mid(f, thick / 2);
-      trim.box(x, up, z, a, l, h, thick, c, rough, metal, false);
+    /** Something let into the wall or standing proud of it: only as many of its sides as anybody could see, since there are thousands. `sides` 1 is its face, 2 its top as well, 4 its ends too. */
+    const slab = (f: number, up: number, l: number, h: number, thick: number, c: V3, rough = 0.6, metal = 0, sides = 2): void => {
+      const at = (e: number, out: number, y: number): V3 => {
+        const [x, z] = mid(f + (e * l) / 2, out);
+        return [x, up + y, z];
+      };
+      trim.quad(at(-1, thick, 0), at(1, thick, 0), at(1, thick, h), at(-1, thick, h), c, rough, metal);
+      if (sides > 1) trim.quad(at(-1, thick, h), at(1, thick, h), at(1, 0, h), at(-1, 0, h), c, rough, metal);
+      if (sides > 2) for (const e of [-1, 1]) trim.quad(at(e, 0, 0), at(e, thick, 0), at(e, thick, h), at(e, 0, h), c, rough, metal);
     };
     slab(long / 2, ground, long + 0.1, 2.1, 0.12, [0.42, 0.41, 0.39], 0.9);
-    slab(long / 2, y - 0.55, long + 0.3, 0.75, 0.2, dark);
+    slab(long / 2, y - 0.55, long + 0.3, 0.75, 0.2, dark, 0.6, 0, 4);
     if (long < 7 || tall < 3) continue;
     const bays = Math.max(1, Math.floor(long / 13));
     const door = Math.min(4.2, tall - 1);
@@ -267,17 +272,17 @@ function shed(walls: Soup, trim: Soup, foot: number[][], ground: number, y: numb
       if (doors && (e + k) % 3 < 2) {
         slab(f, floor, 4.7, door + 0.3, 0.16, [0.5, 0.5, 0.49]);
         slab(f, floor, 4.2, door, 0.2, [dark[0] * 0.6 + 0.12, dark[1] * 0.6 + 0.12, dark[2] * 0.6 + 0.12], 0.5, 0.2);
-        for (let r = 0.5; r < door; r += 0.5) slab(f, floor + r, 4.2, 0.05, 0.23, [0.1, 0.1, 0.11]);
+        for (let r = 0.5; r < door; r += 0.5) slab(f, floor + r, 4.2, 0.05, 0.215, [0.1, 0.1, 0.11], 0.6, 0, 1);
         if (long / bays > 10) {
           slab(f + 4, floor, 1.15, 2.2, 0.18, dark, 0.5);
-          slab(f + 4, floor + 2.7, 0.5, 0.25, 0.4, [0.7, 0.7, 0.68], 0.5);
+          slab(f + 4, floor + 2.7, 0.5, 0.25, 0.4, [0.7, 0.7, 0.68], 0.5, 0, 4);
         }
       } else if (tall > 4.2) {
         const w = (long / bays) * 0.72;
         const up = floor + Math.min(tall * 0.58, tall - 2);
         slab(f, up - 0.1, w + 0.2, 1.4, 0.13, [0.6, 0.6, 0.59]);
         slab(f, up, w, 1.2, 0.16, DARK_GLASS, 0.12, 0.3);
-        for (let r = 1.5; r < w - 0.5; r += 1.5) slab(f - w / 2 + r, up, 0.07, 1.2, 0.19, [0.6, 0.6, 0.59]);
+        for (let r = 1.5; r < w - 0.5; r += 1.5) slab(f - w / 2 + r, up, 0.07, 1.2, 0.17, [0.6, 0.6, 0.59], 0.6, 0, 1);
       }
     }
     // Downpipes at the corners.
@@ -286,15 +291,37 @@ function shed(walls: Soup, trim: Soup, foot: number[][], ground: number, y: numb
   }
 }
 
+/** A terrace of houses along every side of a block: a front to each twelve metres, with its own paint, and here and there a room or a water tank on the roof. */
+function row(walls: Soup, trim: Soup, foot: number[][], ground: number, y: number, roll: number, living: Living, coatOf: (tile: number, tint: V3) => V3, close: boolean): void {
+  const m = foot.length;
+  const [cx, cz] = [0, 1].map(k => foot.reduce((q, p) => q + p[k], 0) / m);
+  for (let k = 0; k < m; k++) {
+    const p = foot[k];
+    const q = foot[(k + 1) % m];
+    const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const parts = Math.max(1, Math.min(close ? 14 : 5, Math.round(long / 12)));
+    for (let e = 0; e < parts; e++) {
+      const own = (roll * 997 + k * 0.618 + e * 0.377) % 1;
+      const at = (f: number): number[] => [p[0] + ((q[0] - p[0]) * f) / parts, p[1] + ((q[1] - p[1]) * f) / parts];
+      const tile = living.homes[Math.floor(((own * 7) % 1) * living.homes.length)];
+      wall(walls, at(e), at(e + 1), [ground, ground], [y, y], tile, coatOf(tile, living.paint[Math.floor(own * living.paint.length)]), 1);
+      if (!close || long < 9 || own > 0.45) continue;
+      const mid = at(e + 0.5);
+      const far = Math.hypot(cx - mid[0], cz - mid[1]);
+      if (far < 7) continue;
+      const [x, z] = [mid[0] + ((cx - mid[0]) / far) * 4, mid[1] + ((cz - mid[1]) / far) * 4];
+      const turn = Math.atan2(q[1] - p[1], q[0] - p[0]);
+      if (own < 0.27) trim.box(x, y - 0.1, z, turn, 4 + own * 12, 2.7, 5, living.paint[Math.floor(own * 31) % living.paint.length].map(v => v * 0.6) as V3, 0.9, 0, false);
+      else trim.pole(x, y, z, 0.62, 1.6, [0.035, 0.036, 0.04], 0.6, 0, 6);
+    }
+  }
+}
+
 export function buildings(s: Site): number {
   const { land, t } = s;
   const walls = regions(s, s.mats.facade);
   const tops = regions(s, s.mats.props);
-  const warm = WARM.has(t.id);
-  const PAINT: V3[] = warm
-    ? [[1, 0.86, 0.66], [1, 0.76, 0.58], [0.98, 0.94, 0.84], [0.95, 0.7, 0.54], [1, 0.9, 0.72], [0.93, 0.9, 0.86]]
-    : [[0.9, 0.86, 0.78], [0.78, 0.55, 0.44], [0.94, 0.93, 0.9], [0.8, 0.76, 0.7], [0.7, 0.5, 0.42]];
-  const fronts = FRONTS[t.id] ?? CENTRAL;
+  const living = LIVING[t.id];
   const margin = t.def.street ? 0.5 : 3;
   let stood = 0;
   for (const { foot, tall: mapped, style: known } of land.blocks) {
@@ -324,37 +351,51 @@ export function buildings(s: Site): number {
     ground -= 1.2;
     const y = ground + 1.2 + tall;
     const roll = s.rng();
-    const tint = PAINT[Math.floor(roll * PAINT.length)];
-    const kinds = style === 2 || tall > 15 ? fronts.blocks : fronts.homes;
+    const tint = living.paint[Math.floor(roll * living.paint.length)];
+    const kinds = style === 2 || tall > 15 ? living.blocks : living.homes;
     const tile = kinds[Math.floor(((roll * 97) % 1) * kinds.length)];
     const soup = walls.at(x, z);
     const top = tops.at(x, z);
     // Brick and glass bring their own colour; what is plastered can be painted.
-    const coat: V3 = tile === brick || tile === glass ? [0.92 + 0.1 * roll, 0.94, 0.95] : tile === flats ? [tint[0] * 0.4 + 0.58, tint[1] * 0.4 + 0.58, tint[2] * 0.4 + 0.58] : tint;
-    if (style === 1) shed(soup, top, foot, ground, y, roll, close);
+    const coatOf = (tile: number, tint: V3): V3 => (tile === FRONT.brick || tile === FRONT.glass ? [0.92 + 0.1 * roll, 0.94, 0.95] : tile === FRONT.flats ? [tint[0] * 0.4 + 0.58, tint[1] * 0.4 + 0.58, tint[2] * 0.4 + 0.58] : tint);
+    const coat = coatOf(tile, tint);
+    if (living.rows && style === 0) row(soup, top, foot, ground, y, roll, living, coatOf, close);
+    else if (style === 1) shed(soup, top, foot, ground, y, roll, close);
     else for (let k = 0; k < m; k++) wall(soup, foot[k], foot[(k + 1) % m], [ground, ground], [y, y], tile, coat, close ? 12 : 3);
     if (close && style !== 1) {
       const turn = foot.reduce((q, p, k) => q + p[0] * foot[(k + 1) % m][1] - foot[(k + 1) % m][0] * p[1], 0) > 0 ? 1 : -1;
-      for (let k = 0; k < m; k++) plinth(top, foot[k], foot[(k + 1) % m], s.groundAt, t.def.street ? 0.9 : 0.4, warm ? [0.44, 0.4, 0.33] : [0.34, 0.33, 0.31], turn);
+      for (let k = 0; k < m; k++) plinth(top, foot[k], foot[(k + 1) % m], s.groundAt, t.def.street ? 0.9 : 0.4, living.foot, turn);
     }
-    const tiled: V3 = warm ? [0.4 + roll * 0.08, 0.17, 0.09] : [[0.13, 0.13, 0.14], [0.26, 0.13, 0.09], [0.17, 0.14, 0.12]][Math.floor(roll * 3)] as V3;
+    const tiled = living.roofs[Math.floor(((roll * 41) % 1) * living.roofs.length)];
     const span = Math.min(Math.hypot(foot[1][0] - foot[0][0], foot[1][1] - foot[0][1]), Math.hypot(foot[2][0] - foot[1][0], foot[2][1] - foot[1][1]));
-    if (m === 4 && style === 0 && tall < 16 && span < 17) {
-      // A ridge along the longer way, hipped at its ends.
+    if (m === 4 && style === 0 && tall < 16 && span < 17 && (roll * 61) % 1 >= living.flat) {
+      // A ridge along the longer way, hipped at its ends or run out to a gable.
+      const gable = (roll * 73) % 1 < living.gable;
+      const run = gable ? 0 : 0.22;
       const flip = Math.hypot(foot[1][0] - foot[0][0], foot[1][1] - foot[0][1]) < Math.hypot(foot[2][0] - foot[1][0], foot[2][1] - foot[1][1]) ? 1 : 0;
       const c = [0, 1, 2, 3].map(k => foot[(k + flip) % 4]).map(p => [x + (p[0] - x) * 1.07, z + (p[1] - z) * 1.07]);
-      const h = y + span * 0.3;
+      const h = y + span * (gable ? 0.38 : 0.3);
       const mid = (a: number[], b: number[]): number[] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const e0 = mid(c[3], c[0]);
       const e1 = mid(c[1], c[2]);
-      const r = (a: number[], b: number[]): V3 => [a[0] + (b[0] - a[0]) * 0.22, h, a[1] + (b[1] - a[1]) * 0.22];
+      const r = (a: number[], b: number[]): V3 => [a[0] + (b[0] - a[0]) * run, h, a[1] + (b[1] - a[1]) * run];
       const r0 = r(e0, e1);
       const r1 = r(e1, e0);
       const at = (p: number[]): V3 => [p[0], y - 0.15, p[1]];
       top.quad(at(c[1]), at(c[0]), r0, r1, tiled, 0.85);
       top.quad(at(c[3]), at(c[2]), r1, r0, tiled, 0.85);
-      top.quad(at(c[2]), at(c[1]), r1, r1, tiled, 0.85);
-      top.quad(at(c[0]), at(c[3]), r0, r0, tiled, 0.85);
+      if (gable) {
+        // The wall goes up to the ridge, a little way in under the tiles.
+        const face = coat.map(v => v * (tile === FRONT.brick ? 0.3 : 0.62)) as V3;
+        for (const [a, b, r] of [[c[2], c[1], r1], [c[0], c[3], r0]] as [number[], number[], V3][]) {
+          const shrink = (p: number[]): V3 => [x + (p[0] - x) / 1.07, y - 0.15, z + (p[1] - z) / 1.07];
+          const peak: V3 = [x + (r[0] - x) / 1.07, h - 0.08, z + (r[2] - z) / 1.07];
+          top.quad(shrink(a), shrink(b), peak, peak, face, 0.9);
+        }
+      } else {
+        top.quad(at(c[2]), at(c[1]), r1, r1, tiled, 0.85);
+        top.quad(at(c[0]), at(c[3]), r0, r0, tiled, 0.85);
+      }
     } else {
       const flat: V3 = style === 1 ? [0.44, 0.45, 0.46] : [0.4, 0.385, 0.36];
       for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(foot.map(p => new THREE.Vector2(p[0], p[1])), [])) {
@@ -629,14 +670,16 @@ export function terraces(s: Site): number {
 
 /** A square bar between two points. */
 function bar(soup: Soup, a: V3, b: V3, r: number, c: V3, metal = 0.3): void {
-  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
-  const u = new THREE.Vector3(d.z, 0, -d.x);
-  if (u.lengthSq() < 1e-4) u.set(1, 0, 0);
-  u.normalize();
-  const v = new THREE.Vector3().crossVectors(d, u);
+  const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const l = Math.hypot(dx, dy, dz) || 1;
+  // Across it and level, then across both.
+  const flat = Math.hypot(dx, dz);
+  const [ux, uz] = flat / l < 0.01 ? [1, 0] : [dz / flat, -dx / flat];
+  const [vx, vy, vz] = [(dy * uz) / l, (dz * ux - dx * uz) / l, (-dy * ux) / l];
   const at = (p: V3, k: number): V3 => {
-    const [e, f] = [[1, 1], [-1, 1], [-1, -1], [1, -1]][k % 4];
-    return [p[0] + (u.x * e + v.x * f) * r, p[1] + (u.y * e + v.y * f) * r, p[2] + (u.z * e + v.z * f) * r];
+    const e = k % 4 === 0 || k % 4 === 3 ? r : -r;
+    const f = k % 4 < 2 ? r : -r;
+    return [p[0] + ux * e + vx * f, p[1] + vy * f, p[2] + uz * e + vz * f];
   };
   for (let k = 0; k < 4; k++) soup.quad(at(a, k), at(a, k + 1), at(b, k + 1), at(b, k), c, 0.5, metal);
 }
@@ -662,6 +705,30 @@ export function landmarks(s: Site): void {
       }
       ball.dispose();
       for (const [dy, r, h] of [[4, 14, 5], [13, 18, 4], [22, 15, 4], [30, 9, 4]]) soup.pole(m.x, y + dy, m.z, r, h, [0.5, 0.52, 0.54], 0.4, 0.3, 14);
+    } else if (m.kind === 'dome') {
+      // A sports palace: a drum of leaning piers and over it a shallow dome of folded copper sheets.
+      const R = 82;
+      const at = (k: number, e: number, r: number, up: number): V3 => {
+        const q = ((k + e / 2) / 40) * Math.PI * 2;
+        return [m.x + Math.cos(q) * r, y + up, m.z + Math.sin(q) * r];
+      };
+      const RINGS = 9;
+      for (let k = 0; k < 40; k++) {
+        soup.quad(at(k + 1, 0, R + 4, -3), at(k, 0, R + 4, -3), at(k, 0, R, 9), at(k + 1, 0, R, 9), [0.36, 0.35, 0.33], 0.9);
+        soup.quad(at(k + 1, 0, R, 8), at(k, 0, R, 8), at(k, 0, R - 5, 13), at(k + 1, 0, R - 5, 13), [0.06, 0.065, 0.07], 0.35);
+        if (k % 2 === 0) bar(soup, at(k, 0, R + 13, -2), at(k, 0, R + 1, 13), 0.9, [0.5, 0.48, 0.45], 0);
+      }
+      const COPPER: V3[] = [[0.4, 0.13, 0.045], [0.33, 0.11, 0.04], [0.45, 0.155, 0.055], [0.29, 0.105, 0.05]];
+      const spot = (k: number, ring: number, out = 0): V3 => {
+        const f = 1 - ring / RINGS;
+        return at(k, ring % 2, (R + 2) * f, 12 + (m.h - 12) * (1 - f * f) + out);
+      };
+      for (let ring = 0; ring < RINGS; ring++) for (let k = 0; k < 40; k++) {
+        // Each sheet is a pyramid of its own, so that every one of them takes the sun another way.
+        const c = [spot(k, ring), spot(k + 1, ring), spot(k + 1, ring + 1), spot(k, ring + 1)];
+        const tip: V3 = [0, 1, 2].map(q => (c[0][q] + c[1][q] + c[2][q] + c[3][q]) / 4 + (q === 1 ? 2.1 : 0)) as V3;
+        for (let e = 0; e < 4; e++) soup.quad(c[(e + 1) % 4], c[e], tip, tip, COPPER[(k * 3 + ring * 5 + (e >> 1)) % 4], 0.42, 0.55);
+      }
     } else if (m.kind === 'big_wheel') {
       const near = s.t.nearest(m.x, m.z);
       const a = near.i < 0 ? 0 : Math.atan2(s.t.z[near.i] - m.z, s.t.x[near.i] - m.x) + Math.PI / 2;

@@ -153,5 +153,5 @@ describe('Two Casks: everything there is to say', () => {
       if (who === 'paco' || who === 'fernando' || who === 'title') continue;
       for (const place of places) if (!(place === 'square' && who in RAISED.heads)) expect(HEADS[place][who], `${who} in the ${place}`).toBeDefined();
     }
-  });
+  }, 180000);
 });

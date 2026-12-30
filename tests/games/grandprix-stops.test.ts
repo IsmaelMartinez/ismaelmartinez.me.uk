@@ -11,63 +11,69 @@ import { lifeOf, pitPlans, pitRadio, pitWindow, stopPays, type Word } from '../.
 import { STRINGS } from '../../src/games/grandprix/strings';
 import { buildTrack } from '../../src/games/grandprix/track';
 import type { DriveInput } from '../../src/games/grandprix/car';
-import { lineDriver } from './grandprix-policies';
+import { keyboardDriver, lineDriver } from './grandprix-policies';
 
 const KEY = 'arcade-gp-settings';
 const T = STRINGS.en;
 const LENGTHS = [3, 5, 10];
 const teams = entriesOf(newCareer()).map(e => e.team);
 
-describe('the setting for stops in a season', () => {
+describe('the setting for tyre wear and damage', () => {
   beforeEach(() => localStorage.clear());
 
-  it('is on for somebody new, and off everywhere else', () => {
-    expect(loadSettings().seasonToll).toBe('tyres');
-    expect(loadSettings().toll).toBe('none');
+  it('is on for somebody new, in single races as well, and news to them', () => {
+    expect(loadSettings()).toMatchObject({ toll: 'tyres', knowsStops: false });
   });
 
-  it('comes on with settings from before it existed, and damage that was chosen stays', () => {
-    for (const old of [{ toll: 'none' }, { toll: 'damage' }, { damage: true }, { damage: false }, { toll: 'tyres', laps: 10 }]) {
+  it('is not turned on on a device that has been played on', () => {
+    for (const old of [{ toll: 'none' }, { laps: 5 }, { damage: false }]) {
       localStorage.setItem(KEY, JSON.stringify(old));
-      const now = loadSettings();
-      const chose = old.toll === 'damage' || old.damage === true;
-      expect(now.seasonToll).toBe(chose ? 'damage' : 'tyres');
-      expect(now.toll).toBe('toll' in old ? old.toll : old.damage ? 'damage' : 'none');
-      expect(now.knowsStops).toBe(chose || old.toll === 'tyres');
+      expect(loadSettings().toll, JSON.stringify(old)).toBe('none');
     }
   });
 
-  it('keeps each of the two as it was chosen', () => {
-    saveSettings({ ...loadSettings(), seasonToll: 'none', toll: 'damage' });
-    expect(loadSettings()).toMatchObject({ seasonToll: 'none', toll: 'damage' });
-    localStorage.setItem(KEY, JSON.stringify({ seasonToll: 'nonsense' }));
-    expect(loadSettings().seasonToll).toBe('tyres');
+  it('takes the milder of the two there used to be, so that whoever turned either off is left alone', () => {
+    for (const [old, now] of [[{ toll: 'none', seasonToll: 'tyres' }, 'none'], [{ toll: 'damage', seasonToll: 'none' }, 'none'], [{ toll: 'tyres', seasonToll: 'damage' }, 'tyres'], [{ toll: 'damage', seasonToll: 'nonsense' }, 'damage'], [{ damage: true }, 'damage']] as const) {
+      localStorage.setItem(KEY, JSON.stringify(old));
+      expect(loadSettings().toll, JSON.stringify(old)).toBe(now);
+    }
+  });
+
+  it('is kept as it is chosen, and asked for again from off', () => {
+    localStorage.setItem(KEY, JSON.stringify({ toll: 'none', seasonToll: 'tyres' }));
+    for (const toll of ['tyres', 'damage', 'none'] as const) {
+      saveSettings({ ...loadSettings(), toll });
+      expect(loadSettings().toll).toBe(toll);
+    }
   });
 });
 
 describe('stops on the screens', () => {
+  const RACE = T.raceFrom.split('{')[0];
   const open = (set: Settings): { el: HTMLElement; went: () => number } => {
     let went = 0;
     const go = (): void => {};
-    return { el: hub(T, newCareer(), undefined, set, () => false, { rival: go, change: go, qualify: () => went++, skip: () => went++, back: go }), went: () => went };
+    return { el: hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: () => went++, race: () => went++, back: go }), went: () => went };
   };
   const press = (el: HTMLElement, label: string): void => [...el.querySelectorAll('button')].find(b => b.textContent!.startsWith(label))!.click();
 
-  it('changes the season on the season’s page and single races on theirs', () => {
-    const set = { ...DEFAULTS };
+  it('is one setting wherever it is changed: on the season’s page, for a single race or in the options', () => {
+    const set: Settings = { ...DEFAULTS, toll: 'none' };
     press(open(set).el, T.tyreWear);
-    expect(set).toMatchObject({ seasonToll: 'damage', toll: 'none' });
+    expect(set.toll).toBe('tyres');
     press(raceOptions(T, set, () => {}), T.tyreWear);
-    expect(set).toMatchObject({ seasonToll: 'damage', toll: 'tyres' });
-    press(options(T, set, () => {}, () => {}), T.tollSingle);
-    expect(set).toMatchObject({ seasonToll: 'damage', toll: 'damage' });
+    expect(set.toll).toBe('damage');
+    const row = [...options(T, set, () => {}, () => {}).querySelectorAll('.gp-set')].find(r => r.textContent!.startsWith(T.tyreWear))!;
+    [...row.querySelectorAll('button')].find(b => b.textContent === T.off)!.click();
+    expect(set.toll).toBe('none');
+    expect(open(set).el.textContent).not.toContain(T.pitPlan);
   });
 
   it('gives the news once, until a race has been gone to', () => {
     const set = { ...DEFAULTS };
     expect(open(set).el.textContent).toContain(T.newStops);
     const { el, went } = open(set);
-    press(el, T.skip);
+    press(el, RACE);
     expect(went()).toBe(1);
     expect(set.knowsStops).toBe(true);
     expect(open(set).el.textContent).not.toContain(T.newStops);
@@ -75,14 +81,14 @@ describe('stops on the screens', () => {
 
   it('says on which laps to stop, and nothing once stops are off', () => {
     const set: Settings = { ...DEFAULTS, laps: 3 };
-    expect(open(set).el.textContent).toContain('Lap 1 or 2');
-    expect(open({ ...set, laps: 5 }).el.textContent).toContain('Lap 2 or 3');
-    expect(open({ ...set, laps: 10 }).el.textContent).toContain('Lap 4 to 6');
-    const none: Settings = { ...set, seasonToll: 'none' };
+    expect(open(set).el.textContent).toContain('lap 1 or 2');
+    expect(open({ ...set, laps: 5 }).el.textContent).toContain('lap 2 or 3');
+    expect(open({ ...set, laps: 10 }).el.textContent).toContain('lap 4 to 6');
+    const none: Settings = { ...set, toll: 'none' };
     const off = open(none).el;
-    expect(off.textContent).not.toContain(T.pitPlan + 'Lap');
+    expect(off.textContent).not.toContain(T.pitPlan);
     expect(off.textContent).not.toContain(T.newStops);
-    press(off, T.skip);
+    press(off, RACE);
     expect(none.knowsStops).toBe(false);
   });
 });
@@ -105,9 +111,9 @@ describe('the best stops there have been', () => {
   it('stand under the table at the end of a race with stops in it, and only there', () => {
     const c = newCareer();
     const rows = [{ id: 'you', team: c.seats.you, value: '' }];
-    const at = (stops: [string, string][]) => results(T, 'monza', rows, null, null, c, [], stops).querySelector('.gp-stops');
+    const at = (stops: [string, string][]) => results(T, 'monza', rows, null, null, null, [null, [], null], { level: 'rookie', stops }).querySelector('.gp-stops');
     expect(at([])).toBeNull();
-    expect(at([[T.bestStop, '3.92 s'], [T.fieldStop, 'Ishida 4.10 s']])!.textContent).toMatch(/3\.92 s.*Ishida 4\.10 s/);
+    expect(at([[T.bestStop, '3.92 s'], [T.visit, '21.10 s']])!.textContent).toMatch(/3\.92 s.*21\.10 s/);
   });
 });
 
@@ -298,6 +304,14 @@ describe('the pit wall', () => {
     expect(word?.say).toBe('stopOrNext');
   });
 
+  it('says nothing of softs to somebody who has yet to make a stop at all', () => {
+    const s = paper(['you']);
+    s.nursed = true;
+    const radio = pitRadio(3);
+    put(s, 0, 1.5);
+    expect(radio(s, null)?.say).toBe('stopNow');
+  });
+
   it('has nothing more to say once the stop is made', () => {
     expect(heard(3, 1)).toEqual(['stopEarly 1']);
     expect(heard(5, 3)).toEqual(['stopOrNext 2', 'softNow 3']);
@@ -403,4 +417,28 @@ describe('the pit wall', () => {
     even.at([2.5, 2.45, 2.44, 2.55]);
     expect(even.all.map(w => [w.say, w.car])).toEqual([['cameOut', 1]]);
   });
+});
+
+describe('a first race of somebody who never hears of the pits', () => {
+  /** Laps of a short race at the keys, never lifting for worn tyres, and the place at the end of it. */
+  const drive = (nursed: boolean): { laps: number[]; place: number; left: number } => {
+    const track = buildTrack('kyalami', false);
+    const entries = entriesOf(newCareer());
+    entries.splice(11, 0, entries.splice(entries.findIndex(e => e.player), 1)[0]);
+    const s = createSession(track, { mode: 'race', laps: 3, entries, difficulty: 'rookie', pace: newForm().rookie, seed: 104736, toll: 'tyres', nursed });
+    const hands = keyboardDriver({ lag: 0.22, tap: 0.11, pace: 0.85, hold: 0.4, seed: 1 });
+    const me = s.cars[s.player];
+    const laps: number[] = [];
+    for (let k = 0; k < 120 * 900 && !me.finished; k++) for (const e of tickSession(s, hands(s), 1 / 120)) if (e.type === 'lap' && e.car === s.player) laps.push(e.time);
+    return { laps, place: me.position, left: me.health.tyres };
+  };
+  it('is slower for want of a stop, and still a race to the flag', () => {
+    const [soft, hard] = [drive(true), drive(false)];
+    expect(hard.left).toBe(0);
+    // On tyres that are gone altogether the last lap is one long slide.
+    expect(hard.laps[2]).toBeGreaterThan(hard.laps[1] * 1.3);
+    expect(soft.left).toBeGreaterThan(0.1);
+    expect(soft.laps[2]).toBeLessThan(soft.laps[1] * 1.2);
+    expect(soft.place).toBeLessThan(hard.place);
+  }, 60000);
 });

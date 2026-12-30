@@ -8,6 +8,8 @@ import { surfaceYAt } from './terrain';
 
 export const GRAVITY = 240; // px/s²
 const POWER_TO_SPEED = 5.5; // px/s per power point (power range 10–100)
+/** Seconds to a step of a shell in the live game. Longer steps fly another curve. */
+const SHELL_STEP = 1 / 120;
 
 export interface Projectile {
   x: number;
@@ -47,6 +49,14 @@ export function bounceOffSurface(p: Projectile, surfaceY: number, restitution: n
   p.vx *= restitution;
 }
 
+/**
+ * Whether a shell is gone for good: out by a side, or under the board where
+ * there is no ground. A crater can be dug down to `height` itself, so a shell
+ * under it inside the field has landed.
+ */
+export const offField = (p: Projectile, width: number, height: number): boolean =>
+  p.x < -100 || p.x > width + 100 || (p.y > height && (p.x < 0 || p.x >= width));
+
 export interface Impact {
   x: number;
   y: number;
@@ -68,16 +78,44 @@ export function simulateShot(
   wind: number
 ): Impact | null {
   const p = launchProjectile(startX, startY, angleDeg, power);
-  const dt = 1 / 120;
+  const dt = SHELL_STEP;
   const maxSteps = 120 * 15;
   for (let i = 0; i < maxSteps; i++) {
     stepProjectile(p, wind, dt);
-    if (p.x < -100 || p.x > width + 100 || p.y > height) return null;
+    if (offField(p, width, height)) return null;
     if (p.y >= surfaceYAt(ground, p.x) && p.x >= 0 && p.x < width) {
-      return { x: p.x, y: p.y };
+      return { x: p.x, y: Math.min(p.y, height) };
     }
   }
   return null;
+}
+
+/** How far past the top of its flight the rookie's line follows a shell, as a share of the climb. */
+const PAST_THE_TOP = 0.35;
+/** A flat shot has hardly any climb, so its line is this many seconds long, or this share of the flight if that is less. */
+const LINE_LEAST = 0.8;
+const LINE_SHARE = 0.7;
+
+/**
+ * The way a shell would go, wind and all, from the muzzle to a little past the
+ * top of its flight: enough to see how it bends, and never where it lands
+ * unless a hill comes first.
+ */
+export function flightLine(ground: number[], start: Impact, angleDeg: number, power: number, wind: number): Impact[] {
+  const p = launchProjectile(start.x, start.y, angleDeg, power);
+  const curve = ((-p.vy / GRAVITY) * (1 + PAST_THE_TOP)) / SHELL_STEP;
+  const least = LINE_LEAST / SHELL_STEP;
+  const line = [{ x: p.x, y: p.y }];
+  let flight = Infinity;
+  for (let i = 0; i < Math.max(curve, least / LINE_SHARE); i++) {
+    stepProjectile(p, wind, SHELL_STEP);
+    if (p.x >= 0 && p.x < ground.length && p.y >= surfaceYAt(ground, p.x)) {
+      flight = i;
+      break;
+    }
+    line.push({ x: p.x, y: p.y });
+  }
+  return line.slice(0, 1 + Math.ceil(Math.max(curve, Math.min(least, flight * LINE_SHARE))));
 }
 
 const FALL_GRAVITY = 600; // px/s² for tanks dropping into craters

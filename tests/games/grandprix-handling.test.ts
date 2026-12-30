@@ -118,11 +118,11 @@ describe('the car on its tyres', () => {
  */
 describe('a key held and let go', () => {
   /** Pressed for 1.2 s at a held speed, then let go: seconds to nine tenths of the turning it settles at, how far beyond that it swings, how far back it whips, and the share of the grip it uses. */
-  const press = (v: number, throttle: number, wet = false): { quick: number; beyond: number; whip: number; used: number } => {
+  const press = (v: number, throttle: number, wet = false, help = false): { quick: number; beyond: number; whip: number; used: number } => {
     const b = newBody();
     b.vx = v;
     b.gear = Math.min(6, Math.ceil(v / 14));
-    const f = Object.assign(newFooting(), { wet: wet ? 1 : 0 });
+    const f = Object.assign(newFooting(), { wet: wet ? 1 : 0, help });
     const spec = scaleSpec(BASE, 1, wet ? WET_GRIP : 1);
     const turning: number[] = [];
     let used = 0;
@@ -147,6 +147,34 @@ describe('a key held and let go', () => {
 
   it('is another matter in the rain', () => {
     for (const v of [30, 45, 60]) expect(press(v, 1, true).beyond).toBeGreaterThan(0.8);
+  });
+
+  it('swings hardly half as far there with the stability help, which changes nothing in the dry itself', () => {
+    for (const v of [30, 45, 60]) {
+      expect(press(v, 1, true, true).beyond).toBeLessThan(press(v, 1, true).beyond * 0.62);
+      expect(press(v, 1, false, true).beyond).toBeCloseTo(press(v, 1).beyond, 2);
+    }
+  });
+
+  it('gets ordinary hands round a whole wet lap with both helps, and into the grass at every other bend without them', () => {
+    const lap = (help: boolean): { off: number; time: number } => {
+      const s = createSession(buildTrack('montmelo', true), { mode: 'race', laps: 1, entries: [{ driver: PLAYER, team: 'albion', player: true }], difficulty: 'pro', seed: 4, steady: help, autoBrake: help });
+      const hands = keyboardDriver({ lag: 0.2, tap: 0.09, pace: 0.85, hold: 0.45, seed: 3 });
+      const me = s.cars[0];
+      let [off, on] = [0, true];
+      for (let k = 0; k < 400 / DT && s.phase !== 'done'; k++) {
+        tickSession(s, hands(s), DT);
+        const out = Math.abs(me.place.d) > s.track.half + 1;
+        if (out && on) off++;
+        on = !out;
+      }
+      expect(me.finished).toBeGreaterThan(0);
+      return { off, time: s.time };
+    };
+    const [without, with_] = [lap(false), lap(true)];
+    expect(without.off).toBeGreaterThan(5);
+    expect(with_.off).toBeLessThan(3);
+    expect(with_.time).toBeLessThan(without.time * 0.85);
   });
 
   const abuse: [string, (t: number) => Partial<DriveInput>][] = [

@@ -7,6 +7,8 @@ import {
   MAX_LEVEL,
   DENSE_LEVEL,
   BRIDGE_COST,
+  pathBetween,
+  refusal,
   FILL_COST,
   createCity,
   canBuild,
@@ -36,8 +38,7 @@ import {
   hasSchoolNearby,
   growthStep,
   maxZoneLevel,
-  POWER_RADIUS,
-  POLICE_RADIUS,
+  SERVICE_RADIUS,
   CRIME_ONSET_POP,
   RESIDENTS_PER_LEVEL,
   DENSITY_UNLOCK_POP,
@@ -156,8 +157,8 @@ describe('city simulation', () => {
     build(tiles, 5, 5, 'power');
     const powered = computePowered(tiles);
     expect(powered[cityIdx(5, 5)]).toBe(true);
-    expect(powered[cityIdx(5 + POWER_RADIUS, 5)]).toBe(true);
-    expect(powered[cityIdx(5 + POWER_RADIUS + 1, 5)]).toBe(false);
+    expect(powered[cityIdx(5 + SERVICE_RADIUS.power, 5)]).toBe(true);
+    expect(powered[cityIdx(5 + SERVICE_RADIUS.power + 1, 5)]).toBe(false);
   });
 
   it('detects road adjacency', () => {
@@ -878,13 +879,13 @@ describe('city police and crime', () => {
     expect(monthlyExpenses(tiles)).toBe(14 + 12);
   });
 
-  it('covers tiles within POLICE_RADIUS of a station and no further', () => {
+  it('covers tiles within reach of a station and no further', () => {
     const tiles = createCity();
     build(tiles, 5, 5, 'police');
     const cover = computePoliceCover(tiles);
     expect(cover[cityIdx(5, 5)]).toBe(true);
-    expect(cover[cityIdx(5 + POLICE_RADIUS, 5)]).toBe(true);
-    expect(cover[cityIdx(5 + POLICE_RADIUS + 1, 5)]).toBe(false);
+    expect(cover[cityIdx(5 + SERVICE_RADIUS.police, 5)]).toBe(true);
+    expect(cover[cityIdx(5 + SERVICE_RADIUS.police + 1, 5)]).toBe(false);
   });
 
   // A serviced, developed res tile plus enough backdrop residents to cross
@@ -1489,5 +1490,29 @@ describe('Microcity music tiers (#378)', () => {
     }
     // The tier pieces stay in common time, as Oka's Village and Town are.
     expect(form.beatsPerBar ?? 4).toBe(4);
+  });
+});
+
+describe('Microcity building helpers', () => {
+  it('joins two tiles side by side all the way', () => {
+    const [a, b] = [cityIdx(3, 2), cityIdx(9, 6)];
+    const path = [a, ...pathBetween(a, b)];
+    expect(path[path.length - 1]).toBe(b);
+    for (let k = 1; k < path.length; k++) {
+      const [dx, dy] = [(path[k] % CITY_W) - (path[k - 1] % CITY_W), Math.floor(path[k] / CITY_W) - Math.floor(path[k - 1] / CITY_W)];
+      expect(Math.abs(dx) + Math.abs(dy)).toBe(1);
+    }
+    expect(pathBetween(a, a)).toEqual([]);
+  });
+
+  it('explains only the refusals a player can do something about', () => {
+    const on = (type: Parameters<typeof refusal>[0]['type']) => ({ type, level: 0 });
+    expect(refusal(on('water'), 'res')).toBe('fill');
+    expect(refusal(on('tree'), 'road')).toBe('clear');
+    expect(refusal(on('rubble'), 'park')).toBe('clear');
+    expect(refusal(on('bridge'), 'road')).toBeNull();
+    expect(refusal(on('res'), 'res')).toBeNull();
+    expect(refusal(on('empty'), 'bulldoze')).toBeNull();
+    expect(refusal(on('road'), 'fill')).toBeNull();
   });
 });

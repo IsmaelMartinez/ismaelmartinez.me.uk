@@ -26,10 +26,12 @@ import {
   watchDisplay
 } from '../engine';
 import { BASE_TEMPO, FINAL_TEMPO, FOOTBALL_MUSIC, MATCH_THEMES, SEMI_TEMPO, type Scene } from './music';
-import { CROWD_COLOURS, PALETTE, createRenderer, integerScale, FB_H, FB_W, type Renderer } from './render';
-import { createMatch, tickMatch, type MatchEvent, type MatchInput, type MatchState } from './match';
+import { CROWD_COLOURS, PALETTE, answerUnder, createRenderer, integerScale, tallPicture, teamUnder, FB_H, FB_W, type Renderer } from './render';
+import { wireThumbs } from './thumbs';
+import { NEUTRAL_INPUT, createMatch, tickMatch, type MatchEvent, type MatchInput, type MatchState } from './match';
+import { VERBS, promptFor } from './prompts';
 import { createMatchSound, playTension } from './sound';
-import { attackGoalY, CENTRE_X, VIEW_H, VIEW_W } from './pitch';
+import { attackGoalY, CENTRE_X } from './pitch';
 import { ALL_TEAMS, TEAMS, teamByCode, type Team } from './teams';
 import {
   ATTRACT_DELAY,
@@ -53,9 +55,13 @@ import {
 import {
   createShootout,
   tickShootout,
+  type ShootoutEvent,
   type ShootoutInput,
   type ShootoutState
 } from './shootout';
+
+import { createDuelPanel, type DuelWords } from './duel/panel';
+import type { Session } from './duel/session';
 
 type Screen =
   | 'title'
@@ -131,6 +137,13 @@ export const NEAR_MISS_WINDOW = 1.5;
 const CROWD_FULL_TIME_FADE = 1.5;
 const CROWD_PAUSE_FADE = 0.25;
 
+/** Seconds the final whistle is left on the pitch, before whatever follows it. */
+export const WHISTLE_HOLD = 1.6;
+/** Seconds a result is up before a press can put it away, since everybody is still pressing at the whistle. */
+export const RESULT_GUARD = 0.7;
+/** Seconds the last picture of a run stands on its own before the table comes up. */
+export const LAST_PICTURE = 3;
+
 export function initFootballGame(): void {
   const mounted = mountCabinet('football-root');
   if (!mounted) return;
@@ -169,6 +182,8 @@ export function initFootballGame(): void {
     attract: s('tAttract', 'PRESS SPACE TO PLAY'),
     unlocked: s('tUnlocked', 'SECRET TEAM UNLOCKED'),
     newRecord: s('tNewRecord', 'New record!'),
+    verbs: s('tVerbs', VERBS.join(',').toUpperCase()).split(','),
+    dive: s('tDive', 'DIVE'),
     ratings: (s('tRatings', 'SPD,SKL,DEF,GK').split(',') as string[]).slice(0, 4)
   };
   const ratings: [string, string, string, string] = [
@@ -253,8 +268,7 @@ export function initFootballGame(): void {
    * hand CSS the matching size in CSS pixels. The canvas is centred by the
    * stylesheet, and the black `.game-area` behind it is the letterbox.
    */
-  let scale = 0;
-  let scaleDpr = 0;
+  let fitted = '';
   function fitCanvas(): void {
     const box = canvas.parentElement;
     const availW = box ? box.clientWidth : FB_W;
@@ -263,26 +277,43 @@ export function initFootballGame(): void {
     // Opened to the whole screen, the box has a height of its own.
     const availH = box && isExpanded(canvas) ? box.clientHeight : Math.max(FB_H, window.innerHeight - reserve());
     const dpr = window.devicePixelRatio || 1;
-    const next = integerScale(availW, availH, dpr);
+    // Held upright, a phone has twice the height an ordinary picture needs.
+    const tall = isExpanded(canvas) ? tallPicture(availW, availH, dpr) : null;
+    const { w, h, scale } = tall ?? { w: FB_W, h: FB_H, scale: integerScale(availW, availH, dpr) };
     // The ratio is part of the answer, not just the scale: the same whole
     // scale at a different dpr is a different CSS box.
-    if (next === scale && dpr === scaleDpr) return;
-    scale = next;
-    scaleDpr = dpr;
-    canvas.width = FB_W * scale;
-    canvas.height = FB_H * scale;
+    // The menus are drawn on the same canvas, so it is never smaller than they
+    // could be: a tall match may be a few pixels narrower than the box.
+    const menus = integerScale(availW, availH, dpr);
+    const width = Math.max(w * scale, FB_W * menus);
+    const height = Math.max(h * scale, FB_H * menus);
+    const now = `${w} ${h} ${width} ${height} ${dpr}`;
+    if (now === fitted) return;
+    fitted = now;
+    renderer.setTall(tall);
+    canvas.width = width;
+    canvas.height = height;
     // Assigning width wipes the context state, smoothing included.
     ctx.imageSmoothingEnabled = false;
     // The CSS box is the backing store divided by the device ratio, so it
-    // covers exactly `FB_W * scale` device pixels — a 1:1 blit, no resampling.
-    canvas.style.width = `${(FB_W * scale) / dpr}px`;
-    canvas.style.height = `${(FB_H * scale) / dpr}px`;
+    // covers exactly that many device pixels: a 1:1 blit, no resampling.
+    canvas.style.width = `${width / dpr}px`;
+    canvas.style.height = `${height / dpr}px`;
   }
   fitCanvas();
   watchDisplay(canvas, fitCanvas);
 
   const toastArea = el('toast-area');
   const { show: showToast } = createToaster(toastArea as HTMLElement);
+  // Ahead of the board's own, which sends whatever it has been shown by then:
+  // a run that is over reaches it, however early the page is left.
+  const goodbye = () => {
+    if (screen === 'match' && match?.phase === 'over' && !match.pendingShootout) settleMatch(false);
+    if (run?.over && !submitted) finishRun();
+    showBoard();
+  };
+  listenUntilSwap(window, 'pagehide', goodbye);
+  document.addEventListener('astro:before-swap', goodbye, { once: true });
   const board = initScoreboard(el('highscores'));
 
   /**
@@ -329,6 +360,12 @@ export function initFootballGame(): void {
 
   let screen: Screen = 'title';
   let paused = false;
+  /** Seconds the screen has been up. */
+  let shownFor = 0;
+  /** Seconds since the final whistle. */
+  let whistled = 0;
+  /** Seconds until the table comes up over the last picture of a run, or null. */
+  let boardIn: number | null = null;
   /**
    * Whether the score is running. It starts on the first press of start, the
    * first gesture the page gets, and stops only for attract mode, which a
@@ -363,6 +400,11 @@ export function initFootballGame(): void {
    */
   let demo: MatchState | null = null;
   let driveDemo: DemoDriver = createDemoDriver();
+  /**
+   * A game against a friend on another phone, while there is one. There is no
+   * run beside it, so nothing it does can be banked or reach the scoreboard.
+   */
+  let online: Session | null = null;
   /** Idle seconds on the title screen; at ATTRACT_DELAY the demo starts. */
   let idle = 0;
   /** True once the Konami code has revealed the thirteenth side. */
@@ -491,8 +533,13 @@ export function initFootballGame(): void {
     return ACTIVATE_KEYS.has(key) && (target.tagName === 'BUTTON' || target.tagName === 'A');
   }
 
+  /** Whether the last thing played with was a keyboard, which has no words on its keys. */
+  let typed = false;
   const onKeyDown = (e: KeyboardEvent) => {
+    // An open dialog has the keyboard to itself, Escape included.
+    if (panel?.open) return;
     if (pageOwnsKey(e.target, e.key)) return;
+    typed = true;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (SWALLOWED.has(e.key) || SWALLOWED.has(key)) {
       e.preventDefault();
@@ -560,104 +607,117 @@ export function initFootballGame(): void {
     audio.playSfx('rescue');
   }
 
-  /** Round action button: press and release are reported separately. */
-  function wirePad(id: string, key: 'a' | 'b' | 'c'): void {
-    const btn = el(id);
-    if (!btn) return;
-    const press = (e: Event) => {
-      e.preventDefault();
-      pads[key] = true;
-      if (btn instanceof HTMLElement && 'setPointerCapture' in btn && e instanceof PointerEvent) {
-        try {
-          btn.setPointerCapture(e.pointerId);
-        } catch {
-          /* capture is a nicety, not a requirement */
-        }
-      }
-    };
-    const release = () => {
-      pads[key] = false;
-    };
-    btn.addEventListener('pointerdown', press);
-    for (const evt of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
-      btn.addEventListener(evt, release);
+  const inPlay = () => (screen === 'match' || screen === 'shootout') && !paused && !panel?.open;
+  const thumbs = wireThumbs(root, { stick, pads }, {
+    playing: inPlay,
+    touched: () => {
+      typed = false;
     }
-    // Keyboard and switch activation fires click with detail 0 and never a
-    // pointer event, so without this the aria-labelled buttons are announced
-    // and dead. One frame of "held" is enough to register a press-and-release.
-    btn.addEventListener('click', e => {
-      if ((e as MouseEvent).detail !== 0) return;
-      pads[key] = true;
-      setTimeout(release, 90);
-    });
-  }
-  wirePad('btn-shoot', 'a');
-  wirePad('btn-cross', 'b');
-  wirePad('btn-pass', 'c');
+  });
 
-  /** Virtual stick: touch anywhere in the pad to set the origin, drag to steer. */
-  const stickEl = el('stick');
-  const nub = el('stick-nub');
-  const DEAD_R = 8;
-  const FULL_R = 44;
-  if (stickEl) {
-    let origin: { x: number; y: number } | null = null;
-    let pointer = -1;
-    const place = (e: PointerEvent) => {
-      const rect = stickEl.getBoundingClientRect();
-      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    };
-    const move = (e: PointerEvent) => {
-      if (!origin || e.pointerId !== pointer) return;
-      const at = place(e);
-      const dx = at.x - origin.x;
-      const dy = at.y - origin.y;
-      const len = Math.hypot(dx, dy);
-      if (len <= DEAD_R) {
-        stick.x = 0;
-        stick.y = 0;
-      } else {
-        const mag = Math.min(1, (len - DEAD_R) / (FULL_R - DEAD_R));
-        stick.x = (dx / len) * mag;
-        stick.y = (dy / len) * mag;
-      }
-      if (nub) nub.style.transform = `translate(${stick.x * FULL_R}px, ${stick.y * FULL_R}px)`;
-    };
-    const lift = (e: PointerEvent) => {
-      if (e.pointerId !== pointer) return;
-      origin = null;
-      pointer = -1;
-      stick.active = false;
-      stick.x = 0;
-      stick.y = 0;
-      if (nub) nub.style.transform = '';
-    };
-    stickEl.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      origin = place(e);
-      pointer = e.pointerId;
-      stick.active = true;
-      try {
-        stickEl.setPointerCapture(e.pointerId);
-      } catch {
-        /* capture is a nicety, not a requirement */
-      }
+  /** The words on the thumb buttons, which say what each does just now. */
+  const faces = ['btn-shoot', 'btn-cross', 'btn-pass'].map(id => ({ btn: el(id), rest: el(id)?.textContent?.trim() ?? '' }));
+  function labelPads(words: readonly string[] | null): void {
+    faces.forEach(({ btn, rest }, i) => {
+      const word = words?.[i] ?? rest;
+      if (btn && btn.textContent !== word) btn.textContent = word;
     });
-    stickEl.addEventListener('pointermove', move);
-    for (const evt of ['pointerup', 'pointercancel', 'pointerleave'] as const) {
-      stickEl.addEventListener(evt, lift);
-    }
   }
 
   el('btn-pause')?.addEventListener('click', () => togglePause());
-  // A tap on the canvas is the arcade's start button on every static screen.
-  canvas.addEventListener('click', () => {
-    if (screen !== 'match' && screen !== 'shootout') advance();
+  // A tap on the canvas is the arcade's start button on every static screen,
+  // but where there is something to choose it is a finger on one of the things.
+  canvas.addEventListener('click', e => {
+    if (paused) togglePause();
+    else if (screen === 'match' || screen === 'shootout') return;
+    else if (screen === 'select' && canvas.getBoundingClientRect().width) choose(e);
+    else advance();
   });
 
+  function choose(e: MouseEvent): void {
+    const box = canvas.getBoundingClientRect();
+    const { x, y } = renderer.at(
+      canvas.width,
+      canvas.height,
+      ((e.clientX - box.left) * canvas.width) / box.width,
+      ((e.clientY - box.top) * canvas.height) / box.height
+    );
+    if (confirming) {
+      const answer = answerUnder(x, y);
+      if (!answer) return;
+      confirmYes = answer === 'yes';
+      advance();
+      return;
+    }
+    const team = teamUnder(x, y, roster().length);
+    if (team < 0) return;
+    cursor = team;
+    advance();
+  }
+
+  /**
+   * A phone gives its whole screen to the game from the first press of start:
+   * on the page the picture is small and the controls are under the fold. Once
+   * a visit, so that whoever closes it again is taken at their word.
+   */
+  let offered = false;
+  el('full-btn')?.addEventListener('click', () => {
+    offered = true;
+  });
+  /** Fingers on the screen now. */
+  const down = new Set<number>();
+  /** What waits for the last of them to leave. */
+  let onceUp: (() => void) | null = null;
+  function fillPhone(): void {
+    if (offered || !window.matchMedia('(pointer: coarse)').matches) return;
+    offered = true;
+    const open = () => {
+      // The page may have gone on to another cabinet, whose button has the same name.
+      if (root.isConnected && !isExpanded(canvas)) el('full-btn')?.click();
+    };
+    // A browser grants the whole screen only once a touch has ended, and sends
+    // that touch's click to whatever is under it by then, so nothing may move
+    // until both are over.
+    if (down.size) onceUp = open;
+    else open();
+  }
+  listenUntilSwap(window, 'pointerdown', e => {
+    if (e.pointerType !== 'mouse') down.add(e.pointerId);
+  });
+  const lifted = (e: PointerEvent) => {
+    down.delete(e.pointerId);
+    if (down.size || !onceUp) return;
+    setTimeout(onceUp, 50);
+    onceUp = null;
+  };
+  listenUntilSwap(window, 'pointerup', lifted);
+  listenUntilSwap(window, 'pointercancel', lifted);
+
+  // A call, another app, a locked phone: whatever was held is let go of, and a
+  // game against the machine waits. One against a friend cannot.
+  const leave = () => {
+    thumbs.release();
+    keys.clear();
+    if (inPlay() && !online) togglePause();
+  };
+  listenUntilSwap(window, 'blur', leave);
+  const onHidden = () => {
+    if (document.hidden) leave();
+  };
+  document.addEventListener('visibilitychange', onHidden);
+  document.addEventListener('astro:before-swap', () => document.removeEventListener('visibilitychange', onHidden), { once: true });
+
   function togglePause(): void {
+    // Nobody can stop a game for two; what there is instead is a way out.
+    if (online) return panel?.askLeave();
     if (screen !== 'match' && screen !== 'shootout') return;
     paused = !paused;
+    // A kick that was being held is not taken by coming back, whether the
+    // button was let go of meanwhile or is still down.
+    if (paused && shootout?.phase === 'aim') {
+      shootout.charge = 0;
+      shootout.prevA = true;
+    }
     // The score keeps its place behind a low-pass, so unpausing neither
     // restarts the pass nor brings back a scene the game has moved on from.
     audio.setPaused(paused);
@@ -722,6 +782,21 @@ export function initFootballGame(): void {
   /* ---------------------------------------------------------------- */
   /* screen flow                                                       */
 
+  /** Put up a screen that a press puts away, but not a press meant for what was there before it. */
+  function show(next: Screen): void {
+    screen = next;
+    shownFor = 0;
+  }
+
+  /** The table, once the last picture has been looked at. */
+  function showBoard(): void {
+    if (boardIn === null) return;
+    boardIn = null;
+    // Whoever was tapping the picture away must not send the initials off with it.
+    shownFor = 0;
+    if (run) board.show(runScore(run));
+  }
+
   function startRun(): void {
     run = createRun(Math.random, roster()[cursor].code);
     submitted = false;
@@ -761,6 +836,7 @@ export function initFootballGame(): void {
     fx.clear();
     renderer.resetCamera(match);
     screen = 'match';
+    whistled = 0;
     paused = false;
     audio.setPaused(false);
     // The drums wait for the kick-off; the match theme rotates and the final
@@ -784,7 +860,7 @@ export function initFootballGame(): void {
       wonOnPenalties
     });
     bank();
-    screen = 'fullTime';
+    show('fullTime');
   }
 
   function finishRun(): void {
@@ -799,8 +875,76 @@ export function initFootballGame(): void {
       audio.stop();
     }
     musicOn = false;
-    board.show(runScore(run));
+    boardIn = LAST_PICTURE;
   }
+
+  /* ---------------------------------------------------------------- */
+  /* a friend on another phone                                         */
+
+  /** The session has a game to play, the first of the room or another. */
+  function beginOnline(session: Session): void {
+    const { teams, live } = session;
+    if (!teams) return;
+    if (demo) exitAttract();
+    online = session;
+    run = null;
+    confirming = false;
+    board.hide();
+    // Penalties are drawn in the kits of a match that is never kicked off.
+    match = live?.state ?? createMatch({ teams, knockout: true });
+    shootout = session.shootout;
+    fx.clear();
+    renderer.resetCamera(match);
+    screen = shootout ? 'shootout' : 'match';
+    fillPhone();
+    paused = false;
+    musicUnlocked = true;
+    audio.setPaused(false);
+    audio.setLayer('drums', shootout !== null);
+    hushCrowd();
+    sound.crowd.start();
+    playScene(shootout ? 'shootout' : MATCH_THEMES[0]);
+  }
+
+  /** The room is closed. */
+  function endOnline(): void {
+    if (!online) return;
+    hushOnline();
+    online = null;
+    match = null;
+    shootout = null;
+    screen = 'title';
+    idle = 0;
+  }
+
+  /** Full time: the theme goes back to the menu's, and the stand home. */
+  function hushOnline(): void {
+    audio.setLayer('drums', false);
+    hushCrowd();
+    sound.crowd.stop(CROWD_FULL_TIME_FADE);
+    playScene('menu');
+  }
+
+  function stepOnline(session: Session, dt: number, input: MatchInput): void {
+    const wasPlaying = session.stage === 'playing';
+    const { match: events, kicks } = session.step(dt, input);
+    if (session.live) {
+      match = session.live.state;
+      handleMatchEvents(events, match);
+    }
+    handleKicks(kicks);
+    if (session.stage === 'playing') tickCrowd(dt);
+    else if (wasPlaying) hushOnline();
+  }
+
+  const panel = createDuelPanel(JSON.parse(root.dataset.tDuel || '{}') as DuelWords, {
+    busy: () => run !== null,
+    begin: beginOnline,
+    unlock: () => {
+      if (!online) startMenuMusic();
+    },
+    closed: endOnline
+  });
 
   /* ---------------------------------------------------------------- */
   /* attract mode                                                      */
@@ -851,8 +995,13 @@ export function initFootballGame(): void {
     playScene('menu');
   }
 
+  const RESULTS = new Set<Screen>(['fullTime', 'tables', 'bracket', 'champion', 'gameOver']);
+
   /** The one "yes" every static screen listens for. */
   function advance(): void {
+    if (shownFor < RESULT_GUARD && RESULTS.has(screen)) return;
+    // The table is what the first press on the last picture asks for.
+    if (boardIn !== null) return showBoard();
     switch (screen) {
       case 'attract':
         exitAttract();
@@ -862,6 +1011,7 @@ export function initFootballGame(): void {
         screen = 'select';
         audio.playSfx('blip');
         startMenuMusic();
+        fillPhone();
         return;
       case 'title':
         cursor = 0;
@@ -870,6 +1020,7 @@ export function initFootballGame(): void {
         screen = 'select';
         audio.playSfx('blip');
         startMenuMusic();
+        fillPhone();
         return;
       case 'select':
         if (!confirming) {
@@ -890,11 +1041,11 @@ export function initFootballGame(): void {
       case 'fullTime':
         if (!run) return;
         if (run.over) {
-          screen = run.champion ? 'champion' : 'gameOver';
+          show(run.champion ? 'champion' : 'gameOver');
           finishRun();
         } else {
           // A group matchday shows the tables; a won knockout shows the bracket.
-          screen = run.stage === 'group' ? 'tables' : 'bracket';
+          show(run.stage === 'group' ? 'tables' : 'bracket');
         }
         audio.playSfx('blip');
         return;
@@ -953,7 +1104,7 @@ export function initFootballGame(): void {
     // The terrace shower: slow, wide, and drawn over the whole playfield.
     for (let i = 0; i < 26; i++) {
       fx.emit({
-        x: Math.round(Math.random() * VIEW_W),
+        x: Math.round(Math.random() * renderer.view.w),
         y: -Math.round(Math.random() * 40),
         vx: (Math.random() - 0.5) * 18,
         vy: 40 + Math.random() * 40,
@@ -966,8 +1117,8 @@ export function initFootballGame(): void {
     // demo earns nothing at all, so neither claims a number it did not bank.
     if (side === 0 && run && !demo) {
       fx.floater(
-        Math.round(Math.min(Math.max(mouthX, 40), VIEW_W - 40)),
-        Math.round(Math.min(Math.max(mouthY, 40), VIEW_H - 40)),
+        Math.round(Math.min(Math.max(mouthX, 40), renderer.view.w - 40)),
+        Math.round(Math.min(Math.max(mouthY, 40), renderer.view.h - 40)),
         `+${SCORE_GOAL}`,
         PALETTE.bannerText
       );
@@ -1059,6 +1210,29 @@ export function initFootballGame(): void {
     }
   }
 
+  /** A shootout's events, as sound; who won it, once somebody has. */
+  function handleKicks(events: ShootoutEvent[]): 0 | 1 | null {
+    let winner: 0 | 1 | null = null;
+    for (const event of events) {
+      if (event.type === 'kick') {
+        const { side, result } = event.kick;
+        sound.play('shot');
+        if (result === 'saved') sound.play('save');
+        // The stand is the player's: his goals are cheered and the other side's groaned at.
+        if (result !== 'scored') sound.crowd.ooh();
+        else if (side === 0) sound.crowd.roar();
+        else sound.crowd.groan();
+        swellCrowd(result === 'scored' ? CROWD_GOAL_HOLD : CROWD_CHANCE_HOLD);
+      } else {
+        // The tie is settled: the same whistle that ends a match.
+        audio.setLayer('drums', false);
+        if (!audio.playStinger('full-time')) sound.play('whistle-full');
+        winner = event.winner;
+      }
+    }
+    return winner;
+  }
+
   /* ---------------------------------------------------------------- */
   /* update                                                            */
 
@@ -1075,12 +1249,25 @@ export function initFootballGame(): void {
     const confirmEdge = !swallowConfirm && (tapped.confirm || (confirmDown && !prevConfirm.down));
     prevConfirm.down = confirmDown;
     tapped.confirm = false;
+    thumbs.seen();
 
+    if (panel?.open && !online) {
+      // The cabinet waits behind the dialog, and does not start a demo there.
+      idle = 0;
+      return;
+    }
     if (paused) return;
     // After the pause, so a held picture is held: every screen's idling runs on this.
     clock += dt;
     unseen += dt;
+    shownFor += dt;
+    if (boardIn !== null && (boardIn -= dt) <= 0) showBoard();
     fx.update(dt);
+
+    if (online) {
+      stepOnline(online, dt, panel?.open ? NEUTRAL_INPUT : input);
+      return;
+    }
 
     if (screen === 'select') {
       unlockFlash = Math.max(0, unlockFlash - dt);
@@ -1109,11 +1296,13 @@ export function initFootballGame(): void {
     }
 
     if (screen === 'match' && match && run) {
-      handleMatchEvents(tickMatch(match, dt, input), match);
+      if (match.phase !== 'over') handleMatchEvents(tickMatch(match, dt, input), match);
       tickCrowd(dt);
-      if (match.phase === 'over') {
+      if (match.phase === 'over' && (whistled += dt) >= WHISTLE_HOLD) {
         if (match.pendingShootout) {
           shootout = createShootout({ difficulty: difficultyFor(run) * (1 - easeFor(run)) });
+          // A button still down from the match is not the first kick's.
+          shootout.prevA = input.a;
           screen = 'shootout';
           playScene('shootout', stageTempo(run));
           audio.setLayer('drums', true);
@@ -1126,23 +1315,8 @@ export function initFootballGame(): void {
 
     if (screen === 'shootout' && shootout) {
       const kick: ShootoutInput = { x: input.x, y: input.y, a: input.a };
-      for (const event of tickShootout(shootout, dt, kick)) {
-        if (event.type === 'kick') {
-          const { side, result } = event.kick;
-          sound.play('shot');
-          if (result === 'saved') sound.play('save');
-          // The stand is the player's: his goals are cheered and the CPU's groaned at.
-          if (result !== 'scored') sound.crowd.ooh();
-          else if (side === 0) sound.crowd.roar();
-          else sound.crowd.groan();
-          swellCrowd(result === 'scored' ? CROWD_GOAL_HOLD : CROWD_CHANCE_HOLD);
-        } else {
-          // The tie is settled: the same whistle that ends a match.
-          audio.setLayer('drums', false);
-          if (!audio.playStinger('full-time')) sound.play('whistle-full');
-          settleMatch(event.winner === 0);
-        }
-      }
+      const winner = handleKicks(tickShootout(shootout, dt, kick));
+      if (winner !== null) settleMatch(winner === 0);
       if (screen === 'shootout') tickCrowd(dt);
       return;
     }
@@ -1204,6 +1378,10 @@ export function initFootballGame(): void {
     unseen = 0;
     const total = score();
     const best = board.best();
+    root.classList.toggle('playing', inPlay());
+    // Off the pitch one button is enough, and the other two say nothing.
+    if (screen === 'shootout') labelPads([shootout?.turn === 1 ? strings.dive : strings.verbs[0] ?? 'SHOOT', '', '']);
+    else if (screen !== 'match') labelPads(['OK', '', '']);
     switch (screen) {
       case 'title':
         renderer.drawTitle({ clock });
@@ -1222,12 +1400,18 @@ export function initFootballGame(): void {
       case 'match':
         if (match) {
           const stick = readInput();
+          const words = promptFor(match).map(verb => strings.verbs[VERBS.indexOf(verb)] ?? verb);
+          labelPads(words);
+          // Taught through the first match, and always there over a set piece.
+          const learning = online !== null || (run !== null && run.matchesPlayed === 0);
+          const mine = match.restart?.side === 0 && match.phase === 'play';
           renderer.drawMatch(match, {
             // A paused match holds its picture: no time passes in it.
             dt,
-            runScore: total,
+            runScore: online ? null : total,
             best,
-            aimX: stick.x
+            aimX: stick.x,
+            prompts: typed && (learning || mine) ? (['Z', 'X', 'C'] as const).map((key, i) => [key, words[i]] as const) : undefined
           });
           renderer.drawEffects(fx);
         }
@@ -1260,6 +1444,7 @@ export function initFootballGame(): void {
         break;
       default:
     }
+    panel?.tick();
     if (paused) renderer.drawPause();
     // The backing store is exactly FB x scale, so this blit is one whole-pixel
     // copy with nothing left over to letterbox.

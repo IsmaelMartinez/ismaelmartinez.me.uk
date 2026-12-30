@@ -5,7 +5,7 @@ import { CIRCUITS, type CircuitId } from '../../src/games/grandprix/circuits';
 import { approach, brakeFor, calls, createDrill, createSession, crewTime, flagged, MARKS, pointless, putOnTrack, resetPlayer, runUp, tickSession, waited, type PitStop, type RaceEvent, type Session, type Visit } from '../../src/games/grandprix/race';
 import { createOutlook } from '../../src/games/grandprix/forecast';
 import { fromLine, laneOf } from '../../src/games/grandprix/pits';
-import { drillTimes, medalFor, perfectVisit, TRIAL_TEAM } from '../../src/games/grandprix/medals';
+import { drillTimes, medalFor, perfectVisit, raceTimes, TRIAL_TEAM, wayLost } from '../../src/games/grandprix/medals';
 import { awardDrill, bestParts, bestVisit, drilled, medals, offerParts, offerVisit } from '../../src/games/grandprix/records';
 import { drilled as card } from '../../src/games/grandprix/screens';
 import { createHud } from '../../src/games/grandprix/hud';
@@ -72,6 +72,9 @@ describe('the practice of a stop', () => {
       const helped = Boolean(how.thumb || how.help);
       const what = `${id} ${wet ? 'wet' : 'dry'} ${JSON.stringify(how)}: ${visit.time.toFixed(2)}`;
       expect(visit.helped, what).toBe(helped);
+      // The way in is the best there is as well, with next to nothing to spare either way.
+      expect(wayLost(id, wet, helped, visit.way), what).toBeLessThan(0.15);
+      expect(wayLost(id, wet, helped, visit.way + 0.3), what).toBeGreaterThan(0.2);
       expect(Math.abs(visit.time - perfectVisit(id, wet, helped)), what).toBeLessThan(0.1);
       expect(medalFor(drillTimes(id, wet, helped), visit.time), what).toBe('gold');
       expect(Object.values(visit.marks).filter(Boolean).every(m => m === 'good'), what).toBe(true);
@@ -105,6 +108,34 @@ describe('the practice of a stop', () => {
         expect(events.filter(e => e.type === 'hit' && e.force > 0.14)).toEqual([]);
         expect(to, `${id}: seconds to the slip road`).toBeLessThan(13);
       }
+    }
+  });
+
+  it.each(['montmelo', 'suzuka', 'monaco'] as const)('has gold in reach in a race at %s in the quickest car and in the slowest, and not for a quarter of a second late on both brakes by hand', id => {
+    for (const team of ['albion', 'emerald', 'faenza'] as const) for (const late of [0, 0.25]) for (const thumb of [false, true]) {
+      const entries = alone.map(e => ({ ...e, team: team as typeof e.team }));
+      const s = createSession(lay(id), { mode: 'race', laps: 3, entries, difficulty: 'pro', seed: 3, toll: 'tyres' });
+      const [me, t, L] = [s.cars[0], s.track, laneOf(s.track)];
+      Object.assign(s, { phase: 'live', time: 60, thumbs: thumb });
+      const from = t.length + L.off - 400;
+      putOnTrack(t, me, from, t.line[Math.floor(from / 2) % t.n]);
+      Object.assign(me, { lap: 0, dist: from, vx: me.profile[me.place.i] * 0.9, gear: 5, boxing: true });
+      me.health.tyres = 0.55;
+      const bot = lineDriver();
+      let visit: Visit | null = null;
+      for (let k = 0; k < 70 / DT && !visit; k++) {
+        const i = { ...bot(s) };
+        const u = fromLine(t, me.place.s);
+        const way = me.pit?.phase === 'in' ? brakeFor(s) : null;
+        if (way) [i.throttle, i.brake] = way.due <= -late ? [0, 1] : [1, 0];
+        if (me.pit?.phase === 'out') i.boost = (thumb && me.pit.gone! < 0.1) || (u >= L.out - 0.5 && u < L.out + 30);
+        for (const e of tickSession(s, i, DT)) if (e.type === 'visit') visit = e.visit;
+      }
+      const medal = medalFor(raceTimes(id, false, visit!.helped, team), visit!.time);
+      const what = `${team} ${late} ${thumb}: ${visit!.time.toFixed(2)}`;
+      if (!late) expect(medal, what).toBe('gold');
+      else if (!thumb) expect(medal, what).not.toBe('gold');
+      if (late && !thumb) expect(medal, what).not.toBeNull();
     }
   });
 
@@ -191,7 +222,7 @@ describe('the practice of a stop', () => {
     for (const T of Object.values(STRINGS)) {
       let again = 0;
       const flawless = perfectVisit('spa', false);
-      const visit: Visit = { from: 0, time: flawless + 0.55, wait: 0, plain: true, served: true, marks: { line: '', box: 'good', away: 'fair', exit: 'bad' }, helped: false, parts: [11.5, 4.1, flawless + 0.55 - 15.6] };
+      const visit: Visit = { from: 0, time: flawless + 0.55, wait: 0, plain: true, served: true, marks: { line: '', box: 'good', away: 'fair', exit: 'bad' }, cost: { line: 0, box: 0 }, way: 0, helped: false, parts: [11.5, 4.1, flawless + 0.55 - 15.6] };
       const told = (over: object): HTMLElement => card(T, 'spa', { visit, had: visit.time + 0.3, parts: [11.3, 4.2, 3.8], times: drillTimes('spa', false), flawless, medal: 'bronze', won: 'bronze', ...over }, () => again++, () => {}, () => {});
       const el = told({});
       el.querySelector<HTMLElement>('.gp-btn.main')!.click();
@@ -265,7 +296,7 @@ describe('making way for the player', () => {
     const s = createSession(lay('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'pro', seed: 1, toll: 'tyres' });
     s.phase = 'live';
     const hud = createHud(STRINGS.en);
-    hud.bind(s, null, null);
+    hud.bind(s, null);
     s.cars[s.player].pit = p;
     hud.update(s, 1);
     expect(hud.el.querySelector('.gp-box b')!.textContent).toBe('4.4');
@@ -304,7 +335,7 @@ describe('a visit that is not what it should be', () => {
 
   it('shows the best that is kept, and not one that did not count', () => {
     const T = STRINGS.en;
-    const visit: Visit = { from: 0, time: 11.11, wait: 0, plain: false, served: true, marks: { line: '', box: 'good', away: 'fair', exit: 'fair' }, helped: false, parts: [4, 4, 3.11] };
+    const visit: Visit = { from: 0, time: 11.11, wait: 0, plain: false, served: true, marks: { line: '', box: 'good', away: 'fair', exit: 'fair' }, cost: { line: 0, box: 0 }, way: 0, helped: false, parts: [4, 4, 3.11] };
     const of = (had: number | null, plain: boolean): string => {
       const text = card(T, 'spa', { visit: { ...visit, plain }, had, parts: [3.9, 4, 3], times: drillTimes('spa', false), flawless: perfectVisit('spa', false), medal: null, won: null }, () => {}, () => {}, () => {}).querySelector('.gp-facts')?.textContent ?? '';
       return text.slice(text.indexOf(T.yourBest));

@@ -34,6 +34,9 @@ export interface Career {
   /** The seasons before this one, added up, and the duels won from the top seat. These too came later than the first careers. */
   past?: Honours;
   defended?: number;
+  /** This season's duels that were settled, for the player and against, and the team it was begun in. */
+  settled?: [won: number, lost: number];
+  began?: TeamId;
   /** Champion of the year before, and so number 1 on the car. */
   crowned?: boolean;
 }
@@ -57,7 +60,7 @@ export function newCareer(difficulty: Difficulty = 'rookie'): Career {
   const out = DRIVERS[DRIVERS.length - 1].id;
   seats[PLAYER.id] = seats[out];
   delete seats[out];
-  return { version: 1, round: 0, difficulty, seats, points: {}, wins: {}, results: [], rival: null, duel: 0, titles: 0 };
+  return { version: 1, round: 0, difficulty, seats, points: {}, wins: {}, results: [], rival: null, duel: 0, titles: 0, began: seats[PLAYER.id] };
 }
 
 export const driverById = (id: string) => (id === PLAYER.id ? PLAYER : DRIVERS.find(d => d.id === id)!);
@@ -103,6 +106,8 @@ export interface RoundResult {
 /** Scores a round (finishing order, ids) and settles the duel. Mutates the career. */
 export function recordRound(c: Career, order: string[]): RoundResult {
   const points = order.map((id, k) => ({ id, gained: POINTS[k] ?? 0 }));
+  // A season that was under way before duels were counted keeps no count, since it would be a wrong one.
+  if (!c.round) c.began ??= c.seats[PLAYER.id];
   for (const p of points) if (p.gained) c.points[p.id] = (c.points[p.id] ?? 0) + p.gained;
   c.wins[order[0]] = (c.wins[order[0]] ?? 0) + 1;
   c.results.push(order);
@@ -120,6 +125,8 @@ export function recordRound(c: Career, order: string[]): RoundResult {
     if (settled) {
       const up = c.duel > 0;
       const from = c.seats[PLAYER.id];
+      const [won, lost] = c.settled ?? [0, 0];
+      if (c.began) c.settled = up ? [won + 1, lost] : [won, lost + 1];
       // Win and take the rival's car; lose and the team moves you down one.
       const other = up ? c.rival : downTo(c);
       const to = other ? c.seats[other] : from;
@@ -160,16 +167,71 @@ export interface Standing {
   wins: number;
 }
 
+/** Whose results are the better, with the points equal: whoever has more wins, then more second places, and so on down, as in any championship. Less than nought for the first. */
+function countback(c: Career, a: string, b: string): number {
+  const places = (id: string): number[] => c.results.map(r => r.indexOf(id)).filter(k => k >= 0).sort((p, q) => p - q);
+  const [mine, theirs] = [places(a), places(b)];
+  for (let k = 0; k < Math.max(mine.length, theirs.length); k++) if (mine[k] !== theirs[k]) return (mine[k] ?? Infinity) - (theirs[k] ?? Infinity);
+  return 0;
+}
+
 export function standings(c: Career): Standing[] {
   return Object.entries(c.seats)
     .map(([id, team]) => ({ id, team, points: c.points[id] ?? 0, wins: c.wins[id] ?? 0 }))
-    .sort((a, b) => b.points - a.points || b.wins - a.wins || TEAMS[a.team].rank - TEAMS[b.team].rank);
+    .sort((a, b) => b.points - a.points || b.wins - a.wins || countback(c, a.id, b.id) || TEAMS[a.team].rank - TEAMS[b.team].rank);
+}
+
+/** Where the player lines up without a qualifying lap: where they finished last, but never in the first five places, which are to be qualified for. */
+export const UNQUALIFIED = 6;
+/** And the first time out: the middle of the field, as in a race on its own. */
+export const NEWCOMER = 12;
+export function startOf(c: Career): number {
+  const last = c.results[c.results.length - 1]?.indexOf(PLAYER.id) ?? -1;
+  return last < 0 ? NEWCOMER : Math.max(UNQUALIFIED, last + 1);
+}
+/**
+ * The grid with nobody having qualified: the cars in their order, the player in the place that is theirs, and the named rival
+ * right in front of them, so that the duel is on the road from the first bend on and not somewhere else in the field.
+ */
+export function gridOf(c: Career): Entry[] {
+  const all = entriesOf(c);
+  const foe = (e: Entry): boolean => e.driver.id === c.rival;
+  const grid = all.filter(e => !e.player && !foe(e));
+  grid.splice(startOf(c) - (c.rival ? 2 : 1), 0, ...all.filter(foe), ...all.filter(e => e.player));
+  return grid;
+}
+
+/** Where the player stands in the championship, and against whom: whoever is second when they lead, and whoever is next above them when they do not. */
+export interface Fight {
+  place: number;
+  points: number;
+  other: string;
+  /** Points between the two. */
+  by: number;
+}
+export function fightOf(c: Career): Fight {
+  const all = standings(c);
+  const at = all.findIndex(q => q.id === PLAYER.id);
+  const other = all[at ? at - 1 : 1];
+  return { place: at + 1, points: all[at].points, other: other.id, by: Math.abs(other.points - all[at].points) };
+}
+/** Whether the title is already the player's whatever happens, or would be with a win in the round to come. */
+export function clinches(c: Career): 'done' | 'win' | null {
+  const best = Math.max(...standings(c).filter(q => q.id !== PLAYER.id).map(q => q.points));
+  const mine = c.points[PLAYER.id] ?? 0;
+  const left = SEASON.length - c.round;
+  // A tie is no title yet.
+  if (mine > best + left * POINTS[0]) return 'done';
+  return left > 0 && mine + POINTS[0] > best + POINTS[1] + (left - 1) * POINTS[0] ? 'win' : null;
 }
 
 /** The player's season in three figures. */
 export const honours = (c: Career): Honours => ({
   wins: c.wins[PLAYER.id] ?? 0, podiums: c.results.filter(r => r.slice(0, 3).includes(PLAYER.id)).length, poles: c.poles ?? 0
 });
+
+/** The best the player has done this season, 1 for a win, or nought before the first race. */
+export const bestOf = (c: Career): number => c.results.map(r => r.indexOf(PLAYER.id) + 1).filter(n => n > 0).sort((a, b) => a - b)[0] ?? 0;
 
 /** Every season's together. */
 export function lifetime(c: Career): Honours {
@@ -179,11 +241,12 @@ export function lifetime(c: Career): Honours {
 
 /** The setting a champion is raised to for the year after. */
 export const harder = (d: Difficulty): Difficulty => (d === 'rookie' ? 'pro' : 'ace');
+export const easier = (d: Difficulty): Difficulty => (d === 'ace' ? 'pro' : 'rookie');
 
 /** The next year: seats and titles carry over, the points do not. */
 export function nextSeason(c: Career): Career {
   const champion = standings(c)[0].id === PLAYER.id;
-  return { ...c, round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, past: lifetime(c), crowned: champion, titles: c.titles + (champion ? 1 : 0) };
+  return { ...c, settled: undefined, began: c.seats[PLAYER.id], round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, past: lifetime(c), crowned: champion, titles: c.titles + (champion ? 1 : 0) };
 }
 
 /** A saved career, or null when it is missing or not one this version can read. */

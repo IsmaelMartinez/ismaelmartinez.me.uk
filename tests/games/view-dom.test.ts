@@ -36,7 +36,7 @@ describe('wireView', () => {
   /** A game that stands 400 px above the window, with a card over it. */
   function page() {
     document.body.innerHTML = `<div id="g"><div class="game-area"><canvas></canvas>
-      <div class="game-overlay"><button></button></div><button class="other"></button></div></div>`;
+      <div class="game-overlay"><h2 tabindex="-1"></h2><button class="btn-primary btn-large"></button></div><button class="other"></button></div><div class="under"></div></div>`;
     const root = document.getElementById('g')!;
     const area = root.querySelector<HTMLElement>('.game-area')!;
     const card = root.querySelector<HTMLElement>('.game-overlay')!;
@@ -55,19 +55,100 @@ describe('wireView', () => {
     expect(scrollBy).toHaveBeenCalledWith({ top: -408, behavior: 'instant' });
   });
 
-  it('shows a card from its top when one opens, and not when it only changes', async () => {
+  it('brings the game back when a phone is turned over in the middle of a run', () => {
+    let turn = () => {};
+    vi.stubGlobal('matchMedia', () => ({ addEventListener: (_: string, f: () => void) => (turn = f), removeEventListener: () => {} }));
+    vi.stubGlobal('requestAnimationFrame', (f: () => void) => f());
+    const { root, card, scrollBy } = page();
+    turn();
+    expect(scrollBy).not.toHaveBeenCalled();
+    card.style.display = 'none';
+    root.classList.add('is-full');
+    turn();
+    expect(scrollBy).not.toHaveBeenCalled();
+    root.classList.remove('is-full');
+    turn();
+    expect(scrollBy).toHaveBeenCalledWith({ top: -408, behavior: 'instant' });
+  });
+
+  it('brings controls marked for it into sight with the game, where both fit', () => {
+    const { root, card, start, scrollBy } = page();
+    const under = root.querySelector<HTMLElement>('.under')!;
+    const area = root.querySelector<HTMLElement>('.game-area')!;
+    let end = window.innerHeight + 90;
+    area.getBoundingClientRect = () => ({ top: 200, bottom: 500, height: 300 }) as DOMRect;
+    under.getBoundingClientRect = () => ({ top: 510, bottom: end, height: 50 }) as DOMRect;
+    const close = () => {
+      card.style.display = 'flex';
+      start.click();
+    };
+    start.addEventListener('click', () => (card.style.display = 'none'));
+    close();
+    expect(scrollBy).not.toHaveBeenCalled();
+    under.dataset.keepInView = '';
+    close();
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 98, behavior: 'instant' });
+    // Too much for the window: the game by itself, which is already there.
+    end = 200 + window.innerHeight;
+    close();
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
+  it('presses the button of the card on show with Enter, once the card has settled', async () => {
+    const { root, card, start } = page();
+    const clicked = vi.fn();
+    let now = 5000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    start.addEventListener('click', clicked);
+    start.getClientRects = () => ({ length: 1 }) as DOMRectList;
+    card.getBoundingClientRect = () => ({ top: 0, bottom: 300, height: 300 }) as DOMRect;
+    const enter = (init: KeyboardEventInit = {}, from: Element = document.body) =>
+      from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }));
+    enter({ repeat: true });
+    enter({ ctrlKey: true });
+    enter({}, root.querySelector('.other')!);
+    enter({}, start);
+    expect(clicked).not.toHaveBeenCalled();
+    enter();
+    expect(clicked).toHaveBeenCalledTimes(1);
+    card.style.display = 'none';
+    await new Promise(resolve => setTimeout(resolve, 0));
+    enter();
+    card.style.display = 'flex';
+    await new Promise(resolve => setTimeout(resolve, 0));
+    now += 200;
+    enter();
+    expect(clicked).toHaveBeenCalledTimes(1);
+    now += 300;
+    enter();
+    expect(clicked).toHaveBeenCalledTimes(2);
+    enter({}, card.querySelector('h2')!);
+    expect(clicked, 'from the heading of the card').toHaveBeenCalledTimes(3);
+    clicked.mockClear();
+    start.classList.remove('btn-primary');
+    enter();
+    expect(clicked, 'a way back').not.toHaveBeenCalled();
+    start.classList.add('btn-primary');
+    card.setAttribute('role', 'alertdialog');
+    enter();
+    expect(clicked).not.toHaveBeenCalled();
+    vi.mocked(performance.now).mockRestore();
+  });
+
+  it('shows a card from its top when one opens, and the game when it goes by itself', async () => {
     const { card, scrollBy } = page();
     card.getBoundingClientRect = () => ({ top: -300, bottom: 900, height: 1200 }) as DOMRect;
     const settle = () => new Promise(resolve => setTimeout(resolve, 0));
     card.style.display = 'none';
     await settle();
-    expect(scrollBy).not.toHaveBeenCalled();
+    // Nobody pressed anything: a friend joined from another device.
+    expect(scrollBy.mock.calls).toEqual([[{ top: -408, behavior: 'instant' }]]);
     card.style.display = 'flex';
     await settle();
-    expect(scrollBy.mock.calls).toEqual([[{ top: -308, behavior: 'instant' }]]);
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: -308, behavior: 'instant' });
     card.style.color = 'red';
     await settle();
-    expect(scrollBy).toHaveBeenCalledTimes(1);
+    expect(scrollBy).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the space bar off the page while the game is played, and only then', () => {

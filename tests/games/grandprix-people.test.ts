@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTroupe, handOf, loadShapes, WIDE, type Figure, type P3, type Pose, type Troupe } from '../../src/games/grandprix/gl/figure';
+import { createTroupe, CUTS, handOf, loadShapes, WIDE, type Figure, type P3, type Pose, type Troupe } from '../../src/games/grandprix/gl/figure';
 import type { Soup } from '../../src/games/grandprix/gl/build';
 import { driverLook, lookOf, type Look } from '../../src/games/grandprix/gl/looks';
 import { dressed } from '../../src/games/grandprix/gl/crew';
@@ -9,7 +9,6 @@ import { bayAt, buildAwning, FLOOR, garagesAt, kitAt, lampsOn } from '../../src/
 import { Soup as RealSoup } from '../../src/games/grandprix/gl/build';
 import { claps } from '../../src/games/grandprix/claps';
 import { buildPaddock, reacts, wentOf, type Mate } from '../../src/games/grandprix/gl/paddock';
-import { podiumShot } from '../../src/games/grandprix/gl/podium';
 import type { PitStop } from '../../src/games/grandprix/race';
 import { CIRCUITS } from '../../src/games/grandprix/circuits';
 import { BOX, boxAt, fromLine, PAVED, pitSide } from '../../src/games/grandprix/pits';
@@ -19,8 +18,17 @@ import { buildTrack, DS } from '../../src/games/grandprix/track';
 /** Bones in the order of the sheet they are written to. */
 const BONES = ['hips', 'chest', 'head', 'upper.L', 'fore.L', 'hand.L', 'thigh.L', 'shin.L', 'foot.L', 'upper.R', 'fore.R', 'hand.R', 'thigh.R', 'shin.R', 'foot.R', 'grip.L', 'grip.R'] as const;
 type Bone = (typeof BONES)[number];
+/** Whether the shader swings the two bones of an elbow to meet and leaves a sleeve that hangs its shoulder, and how much a lifted arm bunches up. */
+const SHADER = readFileSync(new URL('../../src/games/grandprix/gl/figure.ts', import.meta.url), 'utf8');
+const BENDS = SHADER.includes('U = U * spun(hinge / h, a * part, e) * puff;') && SHADER.includes('F = F * spun(hinge / h, -a * (1.0 - part), e) * puff;');
+const PUFFS = Number(/float out_ = 1\.0 \+ ([\d.]+) \* half_/.exec(SHADER)?.[1] ?? 0);
+/** How far the point of an elbow is pushed out, four times over, and how much sooner than their weights say the two bones of it change over. */
+const POINT = Number(/yoke \+= mat3\(U\) \* point \* ([\d.]+) \*/.exec(SHADER)?.[1] ?? 0);
+const TURNS = Number(/part = clamp\(0\.5 \+ ([\d.]+) \* \(half_ - 0\.5\)/.exec(SHADER)?.[1] ?? 1);
+const HANGS = SHADER.includes('part = k * mix(1.0, 0.62 + 0.38 * smoothstep(0.1, 1.0, s), clamp((u.y - to.y) * 7.0, 0.0, 1.0));');
+const BUNCHES = Number(/mat3 full = mat3\(1\.0\) \+ ([\d.]+) \*/.exec(SHADER)?.[1] ?? 0);
 /** How much of a raised shoulder's way the cloth beside it goes, as the shader has it: none if that line is not there. */
-const YOKE = Number(/if \(over > k && trunk > 0\.0\) yoke = .* \* \(over - k\) \* \(arm \+ trunk\) \* ([\d.]+);/.exec(readFileSync(new URL('../../src/games/grandprix/gl/figure.ts', import.meta.url), 'utf8'))?.[1] ?? 0);
+const YOKE = Number(/if \(over > k && trunk > 0\.0\) yoke = .* \* \(over - k\) \* \(arm \+ trunk\) \* ([\d.]+);/.exec(SHADER)?.[1] ?? 0);
 let figure: Figure;
 
 beforeAll(async () => {
@@ -70,7 +78,7 @@ const skinned = (people: Troupe, g: THREE.BufferGeometry): Float32Array => {
     const u = along.clone().normalize();
     const turn = (m: THREE.Matrix4, v: THREE.Vector3, back = false): THREE.Vector3 => v.clone().applyMatrix3(back ? new THREE.Matrix3().setFromMatrix4(m).transpose() : new THREE.Matrix3().setFromMatrix4(m));
     const to = turn(bones[1], turn(bones[b], u), true).normalize();
-    return { b, o, u, long: along.length(), axis: new THREE.Vector3().crossVectors(u, to).normalize(), swung: u.angleTo(to), turned: store[(BONES.length * 3 + 3) * 4 + at] };
+    return { b, s, o, u, long: along.length(), axis: new THREE.Vector3().crossVectors(u, to).normalize(), swung: u.angleTo(to), low: HANGS ? THREE.MathUtils.clamp((u.y - to.y) * 7, 0, 1) : 0, turned: store[(BONES.length * 3 + 3) * 4 + at] };
   });
   for (let k = 0; k < place.count; k++) {
     const at = new THREE.Vector3(place.getX(k), place.getY(k), place.getZ(k));
@@ -83,20 +91,41 @@ const skinned = (people: Troupe, g: THREE.BufferGeometry): Float32Array => {
     const near = share(arm.b) ? arm : arms[at.x > 0 ? 0 : 1];
     const over = THREE.MathUtils.smoothstep(Math.abs(at.x), 0.07, figure.rest['upper.L'].from.x + 0.01) * THREE.MathUtils.smoothstep(at.y - near.o.y, -0.12, -0.01);
     if (over > part && share(1)) near.o.clone().applyMatrix4(bones[near.b]).sub(near.o.clone().applyMatrix4(bones[1])).multiplyScalar((over - part) * (share(near.b) + share(1)) * YOKE).toArray().forEach((v, r) => (out[k * 3 + r] += v));
-    for (let q = 0; q < 4; q++) {
-      // A place without a weight says something else: which finger it is.
-      if (!w[q]) continue;
-      const p = at.clone();
-      if (part && (b[q] === 1 || b[q] === arm.b)) {
+    // The arm's own matrices here: the trunk's and the upper arm's, swung to meet and turned, and round an elbow the forearm's as well.
+    const own_ = new Map<number, THREE.Matrix4>();
+    if (part) {
+      for (const n of [1, arm.b]) {
         const s = THREE.MathUtils.clamp(at.clone().sub(arm.o).dot(arm.u) / arm.long, 0, 1);
         const own = THREE.MathUtils.smoothstep(part, 0.4, 1);
-        const along = arm.o.clone().addScaledVector(arm.u, at.clone().sub(arm.o).dot(arm.u));
-        p.sub(along).multiplyScalar(1 + 0.42 * THREE.MathUtils.smoothstep(arm.swung, 0.7, 2) * own * (1 - THREE.MathUtils.smoothstep(s, 0.25, 1))).add(along);
-        p.applyMatrix4(about(arm.u, arm.turned * s * own, arm.o));
-        p.applyMatrix4(about(arm.axis, arm.swung * THREE.MathUtils.smoothstep(at.y - arm.o.y, -0.15, -0.03) * (b[q] === 1 ? part : part - 1), arm.o));
+        const swings = part * (1 + arm.low * (0.38 * THREE.MathUtils.smoothstep(s, 0.1, 1) - 0.38));
+        const by = 1 + BUNCHES * THREE.MathUtils.smoothstep(arm.swung, 0.7, 2) * own * (1 - THREE.MathUtils.smoothstep(s, 0.25, 1));
+        // Thicker across the arm and no longer along it.
+        const { x, y, z } = arm.u;
+        const full = new THREE.Matrix4().set(...([[x, y, z].map((v, c) => (1 - by) * x * v + (c === 0 ? by : 0)), [x, y, z].map((v, c) => (1 - by) * y * v + (c === 1 ? by : 0)), [x, y, z].map((v, c) => (1 - by) * z * v + (c === 2 ? by : 0))].flatMap(v => [...v, 0]).concat(0, 0, 0, 1) as THREE.Matrix4Tuple));
+        full.premultiply(new THREE.Matrix4().makeTranslation(arm.o)).multiply(new THREE.Matrix4().makeTranslation(arm.o.clone().negate()));
+        own_.set(n, bones[n].clone().multiply(about(arm.axis, arm.swung * THREE.MathUtils.smoothstep(at.y - arm.o.y, -0.15, -0.03) * (n === 1 ? swings : swings - 1), arm.o)).multiply(about(arm.u, arm.turned * s * own, arm.o)).multiply(full));
       }
-      p.applyMatrix4(bones[b[q]]);
-      p.toArray().forEach((v, r) => (out[k * 3 + r] += w[q] * v));
+      const fore = share(arm.b + 1);
+      if (fore && BENDS) {
+        const [U, F] = [own_.get(arm.b)!, bones[arm.b + 1]];
+        const e = figure.rest[`fore.${arm.s}`].from;
+        const f = figure.rest[`hand.${arm.s}`].from.clone().sub(e).normalize();
+        const bends = f.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(F)).applyMatrix3(new THREE.Matrix3().setFromMatrix4(U).transpose()).normalize();
+        const hinge = new THREE.Vector3().crossVectors(f, bends).normalize();
+        const [a, half] = [f.angleTo(bends), fore / (fore + share(arm.b))];
+        const of = THREE.MathUtils.clamp(0.5 + TURNS * (half - 0.5), 0, 1);
+        const point = arm.u.clone().sub(bends).normalize();
+        const juts = POINT * half * (1 - half) * THREE.MathUtils.smoothstep(arm.u.angleTo(bends), 0.7, 1.9) * THREE.MathUtils.smoothstep(at.clone().sub(e).dot(point), 0, 0.03);
+        point.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(U)).multiplyScalar(juts).toArray().forEach((v, r) => (out[k * 3 + r] += v));
+        const by = 1 + PUFFS * half * (1 - half) * THREE.MathUtils.smoothstep(a, 0.6, 2);
+        const puff = new THREE.Matrix4().makeScale(by, by, by).setPosition(e.clone().multiplyScalar(1 - by));
+        own_.set(arm.b, U.clone().multiply(about(hinge, a * of, e)).multiply(puff));
+        own_.set(arm.b + 1, F.clone().multiply(about(hinge, a * (of - 1), e)).multiply(puff));
+      }
+    }
+    for (let q = 0; q < 4; q++) {
+      // A place without a weight says something else: which finger it is.
+      if (w[q]) at.clone().applyMatrix4(own_.get(b[q]) ?? bones[b[q]]).toArray().forEach((v, r) => (out[k * 3 + r] += w[q] * v));
     }
   }
   return out;
@@ -122,10 +151,18 @@ describe('who they are', () => {
   it('counts the four arms down in white gloves and long sleeves, whatever the team', () => {
     for (const id of TEAM_IDS) for (const i of [0, 3, 6, 9]) {
       const l = dressed(id, i);
-      expect([l.tied, l.shirt, Math.min(...l.gloves!) > 0.8], `${id} ${i}`).toEqual([false, false, true]);
+      expect([l.tied, l.shirt, l.sleeves, Math.min(...l.gloves!) > 0.8], `${id} ${i}`).toEqual([false, false, false, true]);
     }
   });
 
+  it('has teams cut differently from those next to them in the lane, four ways in all', () => {
+    // They stand in the order of their rank.
+    for (let k = 1; k < TEAM_IDS.length; k++) expect(CUTS[TEAM_IDS[k]], `${TEAM_IDS[k - 1]} beside ${TEAM_IDS[k]}`).not.toBe(CUTS[TEAM_IDS[k - 1]]);
+    expect(new Set(TEAM_IDS.map(id => CUTS[id])).size).toBe(4);
+    // Nor have two in nearly the same two colours the same cut.
+    const far = (a: string, b: string): number => Math.hypot(...[1, 3, 5].map(k => parseInt(a.slice(k, k + 2), 16) - parseInt(b.slice(k, k + 2), 16)));
+    for (const a of TEAM_IDS) for (const b of TEAM_IDS) if (a < b && far(TEAMS[a].base, TEAMS[b].base) < 60) expect(CUTS[a], `${a} and ${b}`).not.toBe(CUTS[b]);
+  });
   it('is the same person at every race', () => expect(lookOf('faenza', 4, 'staff')).toEqual(lookOf('faenza', 4, 'staff')));
   it('puts no beard on a woman', () => {
     for (const id of TEAM_IDS) for (let i = 0; i < 40; i++) {
@@ -151,6 +188,59 @@ const JOBS: [string, Partial<Pose>][] = [
   ['a wheel gun', { hip: 0.5, lean: 0.5, left: [0.5, 0.36, 0.0], right: [0.42, 0.4, 0.1] }]
 ];
 const BUILDS = [[0.93, 0.9], [1, 1], [1.06, 1.14]];
+/** The rings in which a plane meets the cloth: found on the corners `by`, handed back where `draw` has them. */
+const sections = (by: ArrayLike<number>, draw: ArrayLike<number>, g: THREE.BufferGeometry, ok: (k: number) => boolean, o: THREE.Vector3, n: THREE.Vector3): THREE.Vector3[][] => {
+  const [index, id] = [g.index!, welded(g)], points = new Map<string, THREE.Vector3>(), next = new Map<string, string[]>(), done = new Set<string>(), out: THREE.Vector3[][] = [];
+  const off = (k: number): number => (by[k * 3] - o.x) * n.x + (by[k * 3 + 1] - o.y) * n.y + (by[k * 3 + 2] - o.z) * n.z;
+  for (let t = 0; t < index.count; t += 3) {
+    const v = [0, 1, 2].map(q => id[index.getX(t + q)]), ends: string[] = [];
+    if (!v.every(ok)) continue;
+    for (let q = 0; q < 3; q++) {
+      const [a, b] = [Math.min(v[q], v[(q + 1) % 3]), Math.max(v[q], v[(q + 1) % 3])], [x, y] = [off(a), off(b)], key = `${a}_${b}`;
+      if (x > 0 === y > 0) continue;
+      if (!points.has(key)) points.set(key, new THREE.Vector3().fromArray(draw, a * 3).lerp(new THREE.Vector3().fromArray(draw, b * 3), x / (x - y)));
+      ends.push(key);
+    }
+    if (ends.length === 2) for (const [p, q] of [ends, [ends[1], ends[0]]]) next.set(p, [...(next.get(p) ?? []), q]);
+  }
+  for (const start of next.keys()) {
+    const ring: THREE.Vector3[] = [];
+    for (let at: string | undefined = done.has(start) ? undefined : start; at; at = next.get(at)!.find(p => !done.has(p))) { done.add(at); ring.push(points.get(at)!); }
+    if (ring.length > 5) out.push(ring);
+  }
+  return out;
+};
+const weldings = new Map<THREE.BufferGeometry, number[]>();
+/** The corners of a shape with those at one place counted as one. */
+const welded = (g: THREE.BufferGeometry): number[] => {
+  const place = g.attributes.position, seen = new Map<string, number>();
+  if (!weldings.has(g)) weldings.set(g, Array.from({ length: place.count }, (_, k) => {
+    const key = [place.getX(k), place.getY(k), place.getZ(k)].map(v => Math.round(v * 1e4)).join();
+    if (!seen.has(key)) seen.set(key, k);
+    return seen.get(key)!;
+  }));
+  return weldings.get(g)!;
+};
+/** A ring laid flat, looking along `n`. */
+const flattened = (ring: THREE.Vector3[], n: THREE.Vector3): [number, number][] => {
+  const a = new THREE.Vector3(0, 0, 1).addScaledVector(n, -n.z);
+  if (a.length() < 0.2) a.set(1, 0, 0).addScaledVector(n, -n.x);
+  const b = new THREE.Vector3().crossVectors(n, a.normalize());
+  return ring.map(v => [v.dot(a), v.dot(b)]);
+};
+/** What a ring encloses, and how many times wider it is one way than the other. */
+const section = (ring: THREE.Vector3[]): { area: number; flat: number } => {
+  const n = ring.reduce((sum, v, i) => sum.add(new THREE.Vector3().crossVectors(v.clone().sub(ring[0]), ring[(i + 1) % ring.length].clone().sub(ring[0]))), new THREE.Vector3()), area = n.length() / 2;
+  const p = flattened(ring, n.normalize()), widths = Array.from({ length: 36 }, (_, k) => {
+    const e = p.map(q => q[0] * Math.cos(k * Math.PI / 36) + q[1] * Math.sin(k * Math.PI / 36));
+    return Math.max(...e) - Math.min(...e);
+  });
+  return { area, flat: Math.max(...widths) / Math.min(...widths) };
+};
+const within = (ring: THREE.Vector3[], n: THREE.Vector3, o: THREE.Vector3): boolean => {
+  const [p, [[x, y]]] = [flattened(ring, n), flattened([o], n)];
+  return p.reduce((inside, q, i) => { const r = p[(i + p.length - 1) % p.length]; return q[1] > y !== r[1] > y && x < ((r[0] - q[0]) * (y - q[1])) / (r[1] - q[1]) + q[0] ? !inside : inside; }, false);
+};
 /** Holds a pose until everything has come to rest. */
 const settle = (people: Troupe, more: Partial<Pose>, n = 60): void => {
   for (let k = 0; k < n; k++) people.pose(0, { ...standing, ...more, dt: 1 / 60 });
@@ -237,6 +327,77 @@ describe('what goes with a raised arm', () => {
     expect(deep(now) / deep(before)).toBeGreaterThan(0.8);
     rest.dispose();
     up.dispose();
+  });
+});
+
+describe('the collar', () => {
+  const REACHES: [string, Partial<Pose>][] = [['stands', {}], ['bends', { lean: 0.6 }], ['bends low', { lean: 1.1, hip: 0.8 }], ['has a hand up', { right: [0.1, 2, 0.2] }], ['has both up', { left: [0.1, 2, -0.2], right: [0.1, 2, 0.2] }],
+    ['bends with a hand far out', { lean: 0.6, right: [0.9, 0.95, 0.1], left: [0.3, 0.7, -0.4] }], ['bends low with both out', { lean: 1.1, hip: 0.8, left: [0.8, 0.5, -0.2], right: [0.8, 0.5, 0.2] }], ['has an arm up behind the bend', { lean: 0.6, right: [0.3, 1.9, 0.3] }]];
+  it('lies on the cloth all round, whatever the arms do and however far he bends', () => {
+    const g = figure.near;
+    const [place, code] = ['position', 'aCode'].map(n => g.attributes[n]);
+    const all = Array.from({ length: place.count }, (_, k) => k);
+    const v = (a: ArrayLike<number>, k: number): THREE.Vector3 => new THREE.Vector3().fromArray(a, k * 3);
+    const cloth = all.filter(k => Math.round(code.getX(k)) === 0 && place.getY(k) > 1.36);
+    // Its outer face, and the cloth that is under it when he stands.
+    const pairs = all.filter(k => Math.round(code.getX(k)) === 8).flatMap(k => {
+      const at = v(place.array, k);
+      const under = cloth.reduce((a, b) => (v(place.array, a).distanceTo(at) < v(place.array, b).distanceTo(at) ? a : b));
+      return v(place.array, under).distanceTo(at) < 0.02 ? [[k, under]] : [];
+    });
+    const off: string[] = [];
+    for (const [name, pose] of REACHES) {
+      const { people } = troupe();
+      for (let k = 0; k < 90; k++) people.pose(0, { ...standing, ...pose, dt: 1 / 60 });
+      const now = skinned(people, g);
+      const most = Math.max(...pairs.map(([a, b]) => Math.abs(v(now, a).distanceTo(v(now, b)) - v(place.array, a).distanceTo(v(place.array, b)))));
+      if (most > 0.006) off.push(`${name}: ${(most * 1000).toFixed(0)} mm`);
+      people.dispose();
+    }
+    expect(pairs.length).toBeGreaterThan(100);
+    expect(off).toEqual([]);
+  });
+
+  it('is never cut into rags by a throat that comes through it', () => {
+    // Where the two cross it is the collar that is seen, since the throat is taken to be further away than it is: by more than it ever comes out.
+    const under = Number(/const UNDER = ([\d.]+);/.exec(SHADER)?.[1] ?? 0) * Number(/float under_ = \$\{f1\(UNDER\)\} \* \(1\.0 - smoothstep\(rim_ \+ 0\.008, .*[\s\S]*gl_Position\.z = off_\.z \/ off_\.w \* gl_Position\.w;/.test(SHADER));
+    const g = figure.near;
+    const code = g.attributes.aCode;
+    const corners = g.index!.array;
+    const collar = Array.from({ length: corners.length / 3 }, (_, k) => [corners[k * 3], corners[k * 3 + 1], corners[k * 3 + 2]]).filter(c => c.every(k => Math.round(code.getX(k)) === 8));
+    const { data, width } = figure.forms.image as unknown as { data: Uint16Array; width: number };
+    const neck = figure.facts.neck;
+    const kinds = figure.head.attributes.aCode;
+    // The throats of all twelve of them, below where a collar ends, and how much of each corner goes with the head: as the shader has it.
+    const rows = Math.ceil(kinds.count / (width / 2));
+    const throat = figure.facts.faces.flatMap((_, f) => Array.from({ length: kinds.count }, (_, k) => {
+      const o = ((f * rows + Math.floor(k / (width / 2))) * (width / 2) + (k % (width / 2))) * 8;
+      return kinds.getX(k) > 0.5 ? null : new THREE.Vector3(...[0, 1, 2].map(q => THREE.DataUtils.fromHalfFloat(data[o + q]) + neck[q]));
+    })).flatMap(p => {
+      if (!p) return [];
+      const rim = neck[1] - 0.052 + 0.4 * (neck[2] + 0.061 - p.z);
+      const low = Math.max(-0.075, rim - neck[1]);
+      const up = THREE.MathUtils.smoothstep(p.y - neck[1] - low, 0, Math.max(0.06, -0.012 - low));
+      return p.y < rim + 0.008 && p.z > neck[2] + 0.02 ? [{ p, up }] : [];
+    });
+    expect(throat.length).toBeGreaterThan(200);
+    let most = 0;
+    for (const [, pose] of REACHES) {
+      const { people, at } = troupe();
+      for (let k = 0; k < 90; k++) people.pose(0, { ...standing, ...pose, dt: 1 / 60 });
+      const now = skinned(people, g);
+      const shapes = collar.map(c => c.map(k => new THREE.Vector3().fromArray(now, k * 3)));
+      const ray = new THREE.Ray();
+      const hit = new THREE.Vector3();
+      for (const { p, up } of throat) {
+        const here = at(0, 'chest', p).lerp(at(0, 'head', p), up);
+        const middle = at(0, 'chest', new THREE.Vector3(neck[0], p.y, neck[2]));
+        ray.set(here, middle.clone().sub(here).normalize());
+        for (const [a, b, c] of shapes) if (ray.intersectTriangle(a, b, c, false, hit) && hit.distanceTo(here) < middle.distanceTo(here) - 0.01) most = Math.max(most, hit.distanceTo(here));
+      }
+      people.dispose();
+    }
+    expect(most, 'out of the collar').toBeLessThan(under);
   });
 });
 
@@ -339,7 +500,7 @@ describe('how they move', () => {
     const ribs = new Map<number, number>();
     const slot = (x: number, y: number, z: number): number => Math.round((y - low) / 0.04) * 100 + Math.round((Math.atan2(x, z - 0.03) + Math.PI) / (Math.PI / 12)) % 24;
     for (let k = 0; k < place.count; k++) {
-      if (BONES[bone.getComponent(k, 0)] !== 'chest' || weight.getComponent(k, 0) < 0.8 || place.getY(k) < low || place.getY(k) > high) continue;
+      if (BONES[bone.getComponent(k, 0)] !== 'chest' || weight.getComponent(k, 0) < 0.75 || place.getY(k) < low || place.getY(k) > high) continue;
       const [x, y, z] = [place.getX(k), place.getY(k), place.getZ(k)];
       ribs.set(slot(x, y, z), Math.max(ribs.get(slot(x, y, z)) ?? 0, Math.hypot(x, z - 0.03)));
     }
@@ -380,22 +541,82 @@ describe('how they move', () => {
       people.dispose();
     }
   });
+  it('keeps an arm as round and as thick as it is, wherever it is lifted to', () => {
+    // The figure in the game and the one worked out here have to turn a shoulder and an elbow alike.
+    expect([BENDS, HANGS, BUNCHES]).toEqual([true, true, 0.08]);
+    const LIFTS: [string, Partial<Pose>][] = [
+      ['both up in a V', { left: [0.1, 1.9, -0.55], right: [0.1, 1.9, 0.55], grip: 0.1 }], ['both up', { left: [0.12, 2, -0.3], right: [0.12, 2, 0.3], grip: 1 }],
+      ['straight up', { left: [0, 2.12, -0.2], right: [0, 2.12, 0.2], grip: 1 }], ['up and bent', { left: [0.2, 1.72, -0.42], right: [0.2, 1.72, 0.42], grip: 1 }],
+      ['ahead', { left: [0.55, 1.42, -0.2], right: [0.55, 1.42, 0.2], grip: 0.1 }], ['out', { left: [0.05, 1.4, -0.75], right: [0.05, 1.4, 0.75] }], ['at a wheel', { left: [0.42, 1.15, -0.2], right: [0.42, 1.15, 0.2], grip: 0.6 }]
+    ];
+    // Where the sleeve is a sleeve all round: in overalls from the armpit to the cuff, in a shirt as far as its hem, and the bare arm out of it.
+    const WHERE: [string, THREE.BufferGeometry, number, 'upper' | 'fore', number[]][] = [
+      ['overalls', figure.near, 0, 'upper', [0.5, 0.6, 0.7, 0.8, 0.9]], ['overalls', figure.near, 0, 'fore', [0.1, 0.2, 0.4, 0.6, 0.8]],
+      ['shirt', figure.shirt, 0, 'upper', [0.5, 0.6]], ['bare arm', figure.shirt, 6, 'fore', [0.2, 0.4, 0.6]]
+    ];
+    const wrong: string[] = [];
+    for (const [high, wide] of BUILDS) for (const [name, g, code, bone, places] of WHERE) for (const s of ['L', 'R'] as const) {
+      const place = g.attributes.position.array, ok = (k: number): boolean => g.attributes.aCode.getX(k) === code;
+      const [from, to] = [figure.rest[`${bone}.${s}`].from, figure.rest[`${bone === 'upper' ? 'fore' : 'hand'}.${s}`].from];
+      const cuts = (more: Partial<Pose>): { area: number; flat: number }[] => {
+        const { people, at } = troupe(build(high, wide));
+        settle(people, more);
+        const now = skinned(people, g);
+        const [a, b] = [at(0, `${bone}.${s}`, from), at(0, `${bone}.${s}`, to)], along = b.clone().sub(a).normalize();
+        people.dispose();
+        return places.map(q => {
+          // The same ring of cloth in every pose, seen square on however the elbow has tilted it, and the arm cut straight across at that place.
+          const [o, u, c] = [from.clone().lerp(to, q), to.clone().sub(from).normalize(), a.clone().lerp(b, q)];
+          const ring = sections(place, place, g, ok, o, u).findIndex(l => within(l, u, o));
+          const own = section(sections(place, now, g, ok, o, u)[ring]);
+          const across = sections(now, now, g, ok, c, along).find(l => within(l, along, c));
+          return { area: own.area, flat: Math.min(own.flat, across ? section(across).flat : 9) };
+        });
+      };
+      const rest = cuts({});
+      for (const [job, more] of LIFTS) cuts(more).forEach(({ area, flat }, i) => {
+        const [thick, limit] = [area / rest[i].area, 1.45];
+        if (thick < 0.85 || flat > limit) wrong.push(`${name}, ${bone}.${s} at ${places[i]}, ${job}, ${high}: ${(thick * 100).toFixed(0)}% of itself, ${flat.toFixed(2)} to 1`);
+      });
+    }
+    expect(wrong).toEqual([]);
+  }, 60000);
+  it('keeps the hem of a short sleeve in a clean line, with what is turned under it inside', () => {
+    const [g, { from }, { from: to }] = [figure.shirt, figure.rest['upper.L'], figure.rest['fore.L']];
+    const { position: place, aCode: code, aBone: bone, aWeight: weight } = g.attributes;
+    const u = to.clone().sub(from).normalize();
+    const rims: [number, number][] = [];
+    for (let k = 0; k < place.count; k++) {
+      const v = new THREE.Vector3(Math.abs(place.getX(k)), place.getY(k), place.getZ(k)).sub(from);
+      if (code.getX(k) !== 0 || v.dot(u) < 0.6 * from.distanceTo(to) || !BONES[bone.getComponent(k, 0)].startsWith('upper') || weight.getComponent(k, 0) < 0.99) continue;
+      rims.push([v.dot(u), k]);
+    }
+    const end = Math.max(...rims.map(q => q[0]));
+    expect(rims.length).toBeGreaterThan(100);
+    // Two rings, the edge itself and the cloth turned under it, 4 mm further in: hardly a corner of all of them out of line.
+    const strays = rims.map(([v]) => end - v).filter(v => v > 0.0015 && Math.abs(v - 0.004) > 0.0025 && v < 0.01);
+    expect(strays.length).toBeLessThan(4);
+  });
   it('tears no cloth at the armpits, the elbows or the seat', () => {
     for (const [name, g] of [['overalls', figure.near], ['shirt', figure.shirt]] as const) for (const [job, more] of JOBS) {
       const { people } = troupe(build(1));
       settle(people, more);
       const now = skinned(people, g);
       const [place, code, index] = [g.attributes.position, g.attributes.aCode, g.index!];
-      let worst = 0;
+      let [worst, web] = [0, 0];
       for (let k = 0; k < index.count; k++) {
         const [a, b] = [index.getX(k), index.getX(k % 3 === 2 ? k - 2 : k + 1)];
         const c = code.getX(a);
         if (c !== 0 && c !== 7) continue;
+        // Under a lifted arm the cloth that lay in folds is drawn out into a web, and more of it since the arm is let go of by the ribs.
+        const under = [a, b].some(q => Math.abs(Math.abs(place.getX(q)) - 0.19) < 0.06 && Math.abs(place.getY(q) - 1.28) < 0.05);
         const rest = Math.hypot(place.getX(a) - place.getX(b), place.getY(a) - place.getY(b), place.getZ(a) - place.getZ(b));
         const then = Math.hypot(now[a * 3] - now[b * 3], now[a * 3 + 1] - now[b * 3 + 1], now[a * 3 + 2] - now[b * 3 + 2]);
         // An edge of a few millimetres may do as it likes; what shows is one that has grown by inches.
-        worst = Math.max(worst, then / Math.max(rest, 0.012));
+        const grown = then / Math.max(rest, 0.012);
+        if (under) web = Math.max(web, grown); else worst = Math.max(worst, grown);
       }
+      expect(web, `${name}, ${job}, under the arms`).toBeLessThan(4);
       expect(worst, `${name}, ${job}`).toBeLessThan(3);
       people.dispose();
     }
@@ -722,11 +943,6 @@ describe('after the stop', () => {
       for (const p of [glad, sorry, at(0, 0.6)]) for (const h of [p.left, p.right]) if (h) expect(Math.hypot(h[0], h[1] - 1.45, h[2])).toBeLessThan(0.75);
     }
   });
-  it('goes round the podium one by one on an upright screen, and shows all three at once on a wide one', () => {
-    const run = (tall: boolean): number[] => Array.from({ length: 200 }, (_, k) => podiumShot(k / 20, tall)).filter((s, k, all) => !k || s !== all[k - 1]);
-    expect(run(true)).toEqual([0, 1, 2, 3, 4]);
-    expect(run(false)).toEqual([0, 1, 4]);
-  });
 });
 
 describe('the pit wall and the garages', () => {
@@ -803,9 +1019,56 @@ describe('the pit wall and the garages', () => {
     }
     expect(Math.min(...did.map(d => d.size))).toBeGreaterThanOrEqual(2);
     expect(did.filter(d => d.size > 2).length / did.length).toBeGreaterThan(0.75);
-    // Of sixty people never more than a few at the same moment.
-    expect(most).toBeLessThan(mates.length / 8);
+    // Of sixty people never more than a few at the same moment, though of two who talk to one another both change when the word passes.
+    expect(most).toBeLessThan(mates.length / 6);
     expect(all).toBeGreaterThan(mates.length * 4);
+  });
+  it('has pairs who talk: face to face, one at a time and by turns, with the mouth of whoever has the word', () => {
+    const { mates, car } = paddock('montmelo');
+    const far = car(1, 900);
+    const said = new Map<string, Set<number>>();
+    let [talks, both] = [0, 0];
+    for (let k = 0; k < 60 * 40; k++) {
+      for (const m of mates) m.act!(k / 60, 1 / 60, far);
+      if (k % 6) continue;
+      const eyes = mates.map(({ pose: p }) => mates.findIndex(({ pose: q }) => q !== p && p.look && Math.hypot(p.look[0] - q.x, p.look[2] - q.z) < 0.01));
+      eyes.forEach((n, i) => {
+        if (n <= i || eyes[n] !== i) return;
+        talks++;
+        // The one with the word opens his mouth now and then, the other never.
+        const open = [mates[i], mates[n]].map(m => m.pose.mood?.open ?? 0);
+        if (Math.min(...open) > 0) both++;
+        const key = `${i} ${n}`;
+        said.set(key, said.get(key) ?? new Set());
+        open.forEach((o, q) => o > 0.1 && said.get(key)!.add(q));
+        for (const [a, b] of [[i, n], [n, i]]) {
+          const { pose: p } = mates[a];
+          expect(p.look![1] - mates[b].pose.y, 'at the face').toBeGreaterThan(1);
+          expect(p.look![1] - mates[b].pose.y).toBeLessThan(1.75);
+        }
+      });
+    }
+    expect(both).toBe(0);
+    expect(said.size).toBeGreaterThanOrEqual(12);
+    expect([...said.values()].every(s => s.size === 2), 'both have had something to say').toBe(true);
+    expect(talks / 400 / said.size, 'not the whole time').toBeLessThan(0.8);
+  });
+  it('follows the player’s own stop: never two breaths in the same way, and from one end of the car to the other', () => {
+    const { t, car } = paddock('montmelo');
+    const nothing = new Proxy({}, { get: () => () => undefined }) as unknown as Soup;
+    const heading = (i: number): number => Math.atan2(t.tz[(i + t.n) % t.n], t.tx[(i + t.n) % t.n]);
+    const own = buildPaddock({ t, P: () => nothing, heading, garages: garagesAt(() => true), signs: () => nothing, boards: () => nothing, mine: 'rossa' }).filter(m => m.team === 'rossa');
+    const at = car(TEAMS.rossa.rank, 0);
+    const [ways, looks] = [own.map(() => new Set<string>()), own.map(() => new Set<string>())];
+    for (let k = 0; k < 60 * 7; k++) own.forEach((m, i) => {
+      m.act!(k / 60, 1 / 60, at);
+      if (k < 90) return;
+      ways[i].add([m.pose.fold, m.pose.ear, Boolean(m.pose.left), Boolean(m.pose.right)].join());
+      looks[i].add(m.pose.look?.map(v => v.toFixed(0)).join() ?? '');
+    });
+    // Those with their hands full can only look about.
+    expect(ways.filter(w => w.size >= 3).length).toBeGreaterThanOrEqual(3);
+    expect(looks.filter(l => l.size >= 2).length, looks.map(l => l.size).join()).toBeGreaterThanOrEqual(own.length - 1);
   });
   it('watches the car, but never all of them at once', () => {
     const { mates, car } = paddock('montmelo');

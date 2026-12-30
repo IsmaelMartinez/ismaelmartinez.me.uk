@@ -51,6 +51,8 @@ const hintAttrs = Object.fromEntries(
         data-t-victory-desc={t('fun.lemmings.victoryDesc')}
         data-t-level={t('fun.lemmings.level')}
         data-t-locked={t('fun.lemmings.locked')}
+        data-t-go={t('fun.lemmings.go')}
+        data-t-nuke-sure={t('fun.lemmings.nukeSure')}
         {...hintAttrs}
       >
         <div class="game-header">
@@ -200,7 +202,7 @@ const hintAttrs = Object.fromEntries(
           ))}
         </div>
 
-        <div class="controls">
+        <div class="controls" data-keep-in-view>
           <div class="control-group">
             <label for="spawn-slider">{t('fun.lemmings.spawnRate')}</label>
             <input type="range" class="thumb-range" id="spawn-slider" min="1" max="10" value="1" />
@@ -309,6 +311,15 @@ const hintAttrs = Object.fromEntries(
     cursor: pointer;
   }
 
+  /* During a level the field is only as wide as leaves the skills and the nuke
+     in the same window, and the readouts too where that is tall enough. */
+  @media (min-width: 601px) {
+    .game-container:not(:global(.is-full)) .game-area:not(:has(.game-overlay:not([style*='none']))) {
+      width: min(100%, max(30rem, (100svh - 27.25rem) * 1.6));
+      margin-inline: auto;
+    }
+  }
+
   /* Kept short enough that the buttons are on screen without scrolling in all
      three languages, with the crowd still passing on either side. */
   .overlay-content {
@@ -373,6 +384,15 @@ const hintAttrs = Object.fromEntries(
     font-size: 1.05rem;
   }
 
+  /* In sight however long the scores are, once there are no initials to give. */
+  .overlay-content > :global(.hs-panel:not(:has(.hs-entry:not([hidden])))) ~ .result-buttons {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-top: var(--space-xs);
+    background: #0d111c;
+  }
+
   .result-buttons {
     display: flex;
     gap: var(--space-md);
@@ -430,11 +450,16 @@ const hintAttrs = Object.fromEntries(
     content: '🐛 ';
   }
 
+  /* Seven to a row, so that all five rows and the way back are in the card. */
+  .overlay-content:has(> .level-grid) {
+    width: 100%;
+  }
+
   .level-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
-    gap: var(--space-sm);
-    margin-bottom: var(--space-xl);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-xs);
+    margin-bottom: var(--space-md);
   }
 
   /* The cells are built by game.ts, so they carry no scope attribute. */
@@ -445,20 +470,32 @@ const hintAttrs = Object.fromEntries(
     justify-content: center;
     gap: 2px;
     aspect-ratio: 1;
-    padding: var(--space-sm);
+    padding: 0;
     background: var(--color-bg-secondary);
     border: 2px solid var(--color-border);
     border-radius: 0.6rem;
     color: var(--color-text);
-    font-size: 1.25rem;
+    font-size: 1.1rem;
     font-weight: 700;
     cursor: pointer;
     transition: all 0.15s ease;
   }
 
-  .level-grid :global(.level-cell:hover:not(:disabled)) {
-    border-color: #84cc16;
-    background: rgba(132, 204, 22, 0.16);
+  /* Only where there is a pointer to hover: a phone leaves it on after a tap,
+     and then two skills look chosen. */
+  @media (hover: hover) {
+    .level-grid :global(.level-cell:hover:not(:disabled)) {
+      border-color: #84cc16;
+      background: rgba(132, 204, 22, 0.16);
+    }
+
+    .skill-btn:hover:not(:disabled) {
+      border-color: #84cc16;
+    }
+
+    .nuke-btn:hover {
+      background: rgba(239, 68, 68, 0.28);
+    }
   }
 
   .level-grid :global(.level-cell:disabled) {
@@ -493,10 +530,6 @@ const hintAttrs = Object.fromEntries(
     transition: all 0.15s ease;
   }
 
-  .skill-btn:hover:not(:disabled) {
-    border-color: #84cc16;
-  }
-
   .skill-btn.active:not(:disabled) {
     border-color: #84cc16;
     background: rgba(132, 204, 22, 0.16);
@@ -505,6 +538,18 @@ const hintAttrs = Object.fromEntries(
   .skill-btn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  /* The field was tapped with no skill in hand. */
+  .skill-bar.is-asking .skill-btn:not(:disabled) {
+    animation: pickOne 0.7s ease-out;
+  }
+
+  @keyframes pickOne {
+    0%, 60% {
+      border-color: #84cc16;
+      box-shadow: 0 0 0 3px rgba(132, 204, 22, 0.45);
+    }
   }
 
   /* The critter in that skill's costume, painted by the game on a patch of its
@@ -564,6 +609,8 @@ const hintAttrs = Object.fromEntries(
   }
 
   .nuke-btn {
+    min-width: 10.75rem;
+    justify-content: center;
     padding: var(--space-md) var(--space-xl);
     font-weight: 700;
     letter-spacing: 0.05em;
@@ -572,8 +619,11 @@ const hintAttrs = Object.fromEntries(
     color: color-mix(in srgb, #ef4444 65%, var(--color-text));
   }
 
-  .nuke-btn:hover {
-    background: rgba(239, 68, 68, 0.28);
+  /* Waiting for the second press. */
+  .nuke-btn.is-asking,
+  .nuke-btn.is-asking:hover {
+    background: #dc2626;
+    color: #fff;
   }
 
   .keys-hint {
@@ -584,6 +634,11 @@ const hintAttrs = Object.fromEntries(
   }
 
   @media (max-width: 600px) {
+    /* Big enough for a thumb. */
+    .level-grid {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
     .lemmings-section {
       padding-top: var(--space-md);
     }
@@ -662,6 +717,15 @@ const hintAttrs = Object.fromEntries(
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: var(--space-xs);
+      margin-top: var(--space-sm);
+    }
+
+    /* Tight enough that a level with a hint still has its nuke on the screen. */
+    .level-hint {
+      margin-top: var(--space-sm);
+      padding: 0.35rem var(--space-sm);
+      font-size: 0.8rem;
+      line-height: 1.3;
     }
 
     .skill-btn {
@@ -683,6 +747,11 @@ const hintAttrs = Object.fromEntries(
 
     .controls {
       gap: var(--space-sm);
+      margin-top: var(--space-sm);
+    }
+
+    .nuke-btn {
+      padding-block: 0.75rem;
     }
   }
 
@@ -705,6 +774,12 @@ const hintAttrs = Object.fromEntries(
   }
 
   @media (orientation: landscape) and (max-height: 500px) {
+    /* Everything but the picture is one narrow column here, and what has to be
+       pressed comes before what is read once. */
+    .is-full > .level-hint {
+      order: 1;
+    }
+
     .is-full .skill-bar .skill-art {
       display: none;
     }
@@ -712,6 +787,21 @@ const hintAttrs = Object.fromEntries(
     .is-full .skill-name {
       font-size: 0.58rem;
       letter-spacing: 0;
+      line-height: 1;
+    }
+
+    .is-full .skill-count {
+      line-height: 1;
+    }
+
+    .is-full .nuke-btn {
+      min-height: 0;
+      padding-block: 0.35rem;
+    }
+
+    .is-full .control-group input {
+      display: block;
+      margin: 0;
     }
   }
 </style>

@@ -1,0 +1,94 @@
+/** Every screen of Super Paddock that has a way on, with much in it. The screens are the game's own; there is no game behind them. See `../menuspots.js`. */
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-800.css';
+import '@fontsource/barlow-condensed/latin-800-italic.css';
+import '@fontsource/barlow-condensed/latin-900-italic.css';
+import '../../../src/games/grandprix/ui.css';
+import { SEASON } from '../../../src/games/grandprix/circuits';
+import { fill } from '../../../src/games/grandprix/dom';
+import { DEFAULTS } from '../../../src/games/grandprix/records';
+import * as screens from '../../../src/games/grandprix/screens';
+import { entriesOf, fightOf, newCareer, recordRound, rivalChoices, startOf, type Career } from '../../../src/games/grandprix/season';
+import { STRINGS } from '../../../src/games/grandprix/strings';
+
+const go = (): void => {};
+/** Four rounds in, with a win in the last of them. */
+function career(rival: boolean, seed: number): { c: Career; rows: screens.Row[]; round: ReturnType<typeof recordRound>; was: ReturnType<typeof fightOf>; foe: string } {
+  const c = newCareer();
+  const run = (place: number): ReturnType<typeof recordRound> => {
+    const order = entriesOf(c).map(e => e.driver.id).filter(id => id !== 'you');
+    order.push(...order.splice(0, seed + c.round));
+    order.splice(place - 1, 0, 'you');
+    return recordRound(c, order);
+  };
+  for (const place of [9, 4, 2]) run(place);
+  const foe = rivalChoices(c)[0];
+  c.rival = foe;
+  c.duel = 0;
+  const was = fightOf(c);
+  const round = run(1);
+  const rows = c.results.at(-1)!.map((id, k) => ({ id, team: c.seats[id], value: k ? `+${(k * 3.7).toFixed(1)}${k < 6 ? `   +${6 - k}` : ''}` : '4:33.681   +10' }));
+  if (!rival) c.rival = null;
+  return { c, rows, round, was, foe };
+}
+
+const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
+  title: T => screens.title(T, career(true, 2).c, 'rookie', { won: 12, medals: 11 }, { season: go, fresh: go, single: go, trial: go, drill: go, options: go, how: go }, '/en/fun'),
+  first: T => screens.title(T, null, 'rookie', { won: 0, medals: 0 }, { season: go, fresh: go, single: go, trial: go, drill: go, options: go, how: go }, '/en/fun'),
+  name: T => hub(T, career(false, 2).c),
+  duel: T => hub(T, career(true, 2).c),
+  single: T => circuits(T, true), trial: T => circuits(T, false),
+  grid: T => screens.grid(T, 'mexico', career(true, 2).rows, career(true, 2).foe, 0.4, go, go, 'Lap 1 or 2'),
+  round: T => {
+    const { c, rows, round, was, foe } = career(true, 2);
+    return screens.results(T, 'interlagos', rows, foe, round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', `P${startOf(c)} \u00b7 ${T.wet}`)],
+      { level: 'rookie', stops: [[T.yourStop, '3.92 s \u00b7 P2'], [T.visit, '21.10 s']], was, offer: { to: 'pro', go } });
+  },
+  // The same after a bad day, with a longer name and an offer the other way.
+  poor: T => {
+    const { c, rows, round, was, foe } = career(true, 2);
+    const order = [...rows.slice(1, 14), rows[0], ...rows.slice(14)];
+    return screens.results(T, 'silverstone', order, foe, { ...round, duel: 'lost', score: -1 } as typeof round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', `P${startOf(c)} \u00b7 ${T.wet}`)],
+      { level: 'pro', stops: [[T.yourStop, '3.92 s']], was, offer: { to: 'rookie', go }, notes: [T.wornNote] });
+  },
+  result: T => screens.results(T, 'interlagos', career(true, 2).rows, null, null, null, [screens.button(T.toMenu, go, 'back'), [screens.button(T.toCircuits, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main')],
+    { level: 'pro', stops: [[T.yourStop, '3.92 s \u00b7 P2']], notes: [fill(T.wonOf, { n: 12, of: 16 })] }),
+  // After a race in the rain that threw somebody off the road, asked once.
+  rain: T => {
+    const { c, rows, round, was, foe } = career(true, 2);
+    return screens.results(T, 'silverstone', [...rows.slice(1, 14), rows[0], ...rows.slice(14)], foe, { ...round, duel: 'lost', score: -1 } as typeof round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', `P${startOf(c)} \u00b7 ${T.wet}`)],
+      { level: 'pro', stops: [[T.yourStop, '3.92 s']], was, rain: go });
+  },
+  end: T => screens.seasonEnd(T, career(true, 2).c, 'rookie', go, go),
+  // A year without a win, with duels and a better car at the end of it.
+  climb: T => {
+    const { c } = career(true, 2);
+    c.wins = {};
+    c.results.forEach(order => order.splice(0, 1, order[5]));
+    return screens.seasonEnd(T, { ...c, settled: [3, 1], began: 'faenza', seats: { ...c.seats, you: 'rossa' } }, 'pro', go, go);
+  },
+  how: T => screens.howTo(T, 'touch', go, { label: T.carryOn, go, drill: go }),
+  pause: T => screens.pause(T, '', true, go, go, go, go),
+  held: T => screens.options(T, { ...DEFAULTS }, go, go, go),
+  options: T => screens.options(T, { ...DEFAULTS }, go, go),
+  ask: T => screens.ask(fill(T.replaceSave, { n: 12 }), T.yesNew, T.keep, go, go)
+};
+const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, back: go });
+const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => screens.circuits(T, race ? T.single : T.trial, {
+  best: Object.fromEntries(SEASON.map(id => [id, 83.2])), stops: { magnycours: 4.02 }, finish: { magnycours: 1, monza: 3, spa: 8 }, won: {}, rain: () => 0.4, times: null,
+  ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go }, car: { team: 'rossa', go } } : {})
+}, 'magnycours', go, go, go);
+
+Object.assign(window, {
+  pages: Object.keys(PAGES),
+  show(name: string, lang: keyof typeof STRINGS) {
+    const el = PAGES[name](STRINGS[lang]);
+    // As the game puts its tools into the corner a screen leaves for them.
+    const corner = el.querySelector('.gp-corner');
+    const tools = document.createElement('div');
+    tools.className = 'gp-tools';
+    for (let k = 0; k < 3; k++) tools.append(document.createElement('button'));
+    corner?.append(tools);
+    document.getElementById('page')!.replaceChildren(el);
+  }
+});

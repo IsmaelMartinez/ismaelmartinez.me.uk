@@ -1,12 +1,14 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
-import { field, grid, hub, options, cars, howTo, ask, lost, seasonEnd, type Row } from '../../src/games/grandprix/screens';
+import { circuits, field, grid, hub, options, cars, howTo, ask, lost, seasonEnd, type Row } from '../../src/games/grandprix/screens';
 import { ENGINE_CREDIT } from '../../src/games/grandprix/engines';
 import { MUSIC_CREDIT } from '../../src/games/grandprix/soundtrack';
 import { STRINGS } from '../../src/games/grandprix/strings';
 import { newCareer, standings } from '../../src/games/grandprix/season';
 import { loadSettings } from '../../src/games/grandprix/records';
 
+// jsdom has no layout, and so nothing to scroll.
+Element.prototype.scrollIntoView = () => {};
 const T = STRINGS.en;
 const go = (): void => {};
 const ids = standings(newCareer()).filter(r => r.id !== 'you');
@@ -30,7 +32,7 @@ describe('the screens of the Grand Prix', () => {
   });
 
   it('shows everybody once on a tall one', () => {
-    const [first, second] = [...grid(T, 'monza', rowsWith(9), null, 0, go).querySelectorAll('.gp-full table')].map(places);
+    const [first, second] = [...grid(T, 'monza', rowsWith(9), null, 0, go, go).querySelectorAll('.gp-full table')].map(places);
     expect([...first, ...second]).toEqual(Array.from({ length: 16 }, (_, k) => k + 1));
   });
 
@@ -39,7 +41,7 @@ describe('the screens of the Grand Prix', () => {
     const back = (): void => void left++;
     const set = loadSettings();
     const all = [
-      hub(T, newCareer(), undefined, set, () => false, { rival: go, change: go, qualify: go, skip: go, back }),
+      hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: go, race: go, back }),
       options(T, set, go, back), cars(T, 'verdant', go, back), howTo(T, 'keys', back), ask('', 'yes', 'no', go, back),
       lost(T, go, back), lost(T, null, back), seasonEnd(T, newCareer(), 'rookie', go, back)
     ];
@@ -51,6 +53,12 @@ describe('the screens of the Grand Prix', () => {
     expect(left).toBe(all.length);
   });
 
+  it('names the qualifying lap by a word that is not the one for a table, short enough to stand beside the place', () => {
+    for (const T of Object.values(STRINGS)) {
+      expect(['Clasificación', 'Classificació', T.standings]).not.toContain(T.quali);
+      expect(T.quali.length).toBeLessThan(16);
+    }
+  });
   it('credits the recordings where they are heard, in every language', () => {
     for (const words of Object.values(STRINGS)) {
       const el = howTo(words, 'keys', go).querySelector('.gp-credits')!;
@@ -58,5 +66,13 @@ describe('the screens of the Grand Prix', () => {
       expect(links).toEqual(expect.arrayContaining([ENGINE_CREDIT.source, ENGINE_CREDIT.licence]));
       for (const owed of [MUSIC_CREDIT.text, ENGINE_CREDIT.text, ENGINE_CREDIT.free, words.engineCut]) expect(el.textContent).toContain(owed);
     }
+  });
+
+  it('keeps the figures one comes for where a short screen has room for a single row of them', () => {
+    const shelf = { best: { monza: 90 }, finish: { monza: 2 }, stops: { monza: 6.1 }, won: {}, rain: () => 0.2 };
+    const el = circuits(T, 'Race', shelf as never, 'monza', go, go, go);
+    const [all, least] = ['.gp-facts > div', '.gp-facts > .least'].map(q => [...el.querySelectorAll(`${q} dt`)].map(d => d.textContent));
+    expect(all).toHaveLength(5);
+    expect(all.filter(t => !least.includes(t))).toEqual([T.bestFinish, T.yourBest]);
   });
 });

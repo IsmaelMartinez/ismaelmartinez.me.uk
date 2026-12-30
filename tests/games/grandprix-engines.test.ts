@@ -4,9 +4,11 @@ import type { GameAudio } from '../../src/games/engine/audio';
 import { REDLINE } from '../../src/games/grandprix/car';
 import { BARKS, LOOPS, RATE } from '../../src/games/grandprix/engines.data';
 import { createEngines, ENGINE_CREDIT, FILES, findTick, mix, share, trueRpm, type Cylinders } from '../../src/games/grandprix/engines';
+import { laneOf } from '../../src/games/grandprix/pits';
 import type { Session } from '../../src/games/grandprix/race';
 import { createRaceSound } from '../../src/games/grandprix/sound';
 import { TEAMS } from '../../src/games/grandprix/teams';
+import { buildTrack } from '../../src/games/grandprix/track';
 
 const settle = () => new Promise(r => setTimeout(r, 0));
 const ENGINES = [8, 10, 12] as const;
@@ -24,7 +26,7 @@ function desk() {
   const node = (extra = {}) => ({ connect(to: Node) { (this as unknown as Node).to = to; return to; }, disconnect() {}, gain: param(), frequency: param(), Q: param(), pan: param(), threshold: param(), ratio: param(), attack: param(), release: param(), ...extra });
   const quiet = { sampleRate: 1000, getChannelData: () => { const d = new Float32Array(3000); d[LATE * 1000] = 0.8; return d; } };
   const ctx = {
-    currentTime: 0, sampleRate: 1000, createGain: () => node({ level: true }), createBiquadFilter: node, createStereoPanner: node, createDynamicsCompressor: node, createOscillator: node,
+    currentTime: 0, sampleRate: 1000, createGain: () => node({ level: true }), createBiquadFilter: node, createStereoPanner: node, createDynamicsCompressor: node, createOscillator: () => node({ start() {}, stop() {}, detune: param() }),
     createBuffer: () => ({ ...quiet, file: 'made here', copyToChannel() {} }),
     decodeAudioData: async (b: unknown) => ({ ...quiet, file: b }),
     createBufferSource: () => {
@@ -102,7 +104,7 @@ describe('the recorded engines', () => {
 
   it('sounds the pull under throttle, the overrun off it, and the idle only at idle', () => {
     const loops = LOOPS[10];
-    const heard = (rpm: number, load: number) => [...new Set(mix(loops, rpm, load).flatMap((v, k) => (v > 0.001 ? [loops[k].kind] : [])))];
+    const heard = (rpm: number, load: number) => [...new Set([...mix(loops, rpm, load)].flatMap((v, k) => (v > 0.001 ? [loops[k].kind] : [])))];
     expect(heard(11000, 1)).toEqual(['on']);
     expect(heard(11000, 0)).toEqual(['off']);
     expect(heard(4200, 0)).toEqual(['idle']);
@@ -168,6 +170,35 @@ describe('the recorded engines', () => {
     expect(level(12)).toBe(0);
   });
 
+  it('lets the one at the player\'s elbow be heard as they come out of the pits, for a moment and on its side', async () => {
+    const t = buildTrack('montmelo');
+    const L = laneOf(t);
+    /** The rival's level all the way out on to the road, with the way out ending there or with the player on the road all along. */
+    const heard = async (out: boolean): Promise<number[]> => {
+      const d = desk();
+      const s = createRaceSound(d.audio, bytes);
+      const all: number[] = [];
+      const [me, o] = [car(teamOf(8)), { ...car(teamOf(12), -8), z: 4 }];
+      for (let k = 0; k < 260; k++) {
+        const u = L.on - 60 + (k * 50) / 60;
+        Object.assign(me, { place: { s: u, d: 0 }, pit: out && u < L.on ? { phase: 'out' } : null });
+        Object.assign(o, { place: { s: u - 8, d: 4 } });
+        s.update({ cars: [me, o], player: 0, phase: 'live', track: t } as unknown as Session, 1 / 60, false);
+        if (k < 3) await settle();
+        else all.push(turning(d, FILES[12]).reduce((sum, q) => sum + loud(q), 0));
+      }
+      return all;
+    };
+    const [out, there] = [await heard(true), await heard(false)];
+    const more = out.map((v, k) => v / there[k]);
+    expect(Math.max(...more)).toBeGreaterThan(1.7);
+    expect(Math.max(...more)).toBeLessThan(2);
+    expect(more.filter(v => v > 1.001).length / 60).toBeLessThan(1.5);
+    for (const [k, v] of more.entries()) if (k) expect(Math.abs(v - more[k - 1])).toBeLessThan(0.08);
+    expect(more[0]).toBeCloseTo(1, 6);
+    expect(more.at(-1)).toBeCloseTo(1, 6);
+  });
+
   it('barks once for a change down', async () => {
     const d = desk();
     const s = createRaceSound(d.audio, bytes);
@@ -225,6 +256,24 @@ describe('the recorded engines', () => {
     expect(d.made.length).toBe(made + 3);
   });
 
+  it('gives way to a knock for a moment, and to the wind with speed', async () => {
+    const d = desk();
+    const s = createRaceSound(d.audio, bytes);
+    const level = (vx: number): number => {
+      for (let k = 0; k < 90; k++) s.update(race({ ...car(teamOf(8)), vx }), 1 / 60, false);
+      return turning(d, FILES[8]).reduce((a, q) => a + loud(q), 0);
+    };
+    level(30);
+    await settle();
+    const [slow, fast] = [level(30), level(88)];
+    expect(fast).toBeLessThan(slow * 0.85);
+    s.hit(1, false);
+    s.update(race({ ...car(teamOf(8)), vx: 88 }), 1 / 60, false);
+    const struck = turning(d, FILES[8]).reduce((n, q) => n + loud(q), 0);
+    expect(struck).toBeLessThan(fast * 0.75);
+    expect(level(88)).toBeCloseTo(fast, 3);
+  });
+
   it('is credited wherever the licence asks', () => {
     for (const f of ['CREDITS.md', 'NOTICES.txt']) {
       const text = readFileSync(`src/games/grandprix/${f}`, 'utf-8');
@@ -237,7 +286,7 @@ describe('the recorded engines', () => {
     const s = createRaceSound(d.audio, async () => { throw new Error('offline'); });
     const now = race(car(teamOf(8)), car(teamOf(12), 15));
     for (let k = 0; k < 3; k++) { s.update(now, 0.016, false); await settle(); }
-    const beds = 7;
+    const beds = 2;
     expect(turning(d, 'made here')).toHaveLength(beds + 2);
     s.stop();
     expect(turning(d, 'made here')).toHaveLength(beds);

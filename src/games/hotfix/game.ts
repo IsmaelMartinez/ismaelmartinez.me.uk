@@ -55,12 +55,14 @@ import {
   drawStick,
   drawWash,
   drawYou,
+  textScale,
   PENGUIN,
   lightAt,
   type Stain
 } from './render';
 import {
   CAR_SPECS,
+  JOB_BONUS_SECONDS,
   NO_INPUT,
   carSpeed,
   carToEnter,
@@ -109,6 +111,11 @@ export function initHotfixGame(): void {
   const finalJobsEl = el('final-jobs');
   const finalBugsEl = el('final-bugs');
   const hintEl = document.getElementById('hotfix-hint');
+  const hintText = hintEl?.textContent ?? '';
+  /** What stands under the buttons: a job's brief while it is on, and otherwise the page's own hint. */
+  const setHint = (text = hintText) => {
+    if (hintEl) hintEl.textContent = text;
+  };
 
   const parse = <V>(key: string): V => JSON.parse(root.dataset[key] ?? '{}') as V;
   const strings: Strings = { jobs: parse('tJobs'), places: parse('tPlaces'), ui: parse('tUi') };
@@ -122,6 +129,13 @@ export function initHotfixGame(): void {
   // --- Canvas ------------------------------------------------------------------
   const city = createCityLayer();
   const hidpi = setupHiDpiCanvas(canvas, ctx, VIEW_W, VIEW_H, { onApply: city.reset });
+  // Measured when the picture changes size and not every frame, which would cost
+  // a layout. That is not only with the window: a low one narrows it as the card goes.
+  let words = 1;
+  const fitWords = () => (words = textScale(canvas.clientWidth));
+  fitWords();
+  if (typeof ResizeObserver === 'function') new ResizeObserver(fitWords).observe(canvas);
+  else listenUntilSwap(window, 'resize', fitWords);
 
   // --- State --------------------------------------------------------------------
   let phase: Phase = 'idle';
@@ -195,14 +209,25 @@ export function initHotfixGame(): void {
 
   function objectiveText(): string {
     const job = run.job;
-    if (!job) return ui('objPhone');
+    if (!job) return ui(run.phoneWait > 0 ? 'objWait' : 'objPhone');
     const stage = job.def.stages[job.stage];
-    if (stage.type === 'goto') return fill(ui('objGoto'), { place: strings.places[stage.place] });
+    if (stage.type === 'goto') {
+      // Spanish and Catalan run "a el" together, and Catalan "a els" as well.
+      return fill(ui('objGoto'), { place: strings.places[stage.place] }).replace(/ a (els?) /, (_, el) => (el === 'el' ? ' al ' : ' als '));
+    }
     if (stage.type === 'sweep') return fill(ui('objSweep'), { places: job.remaining.map(id => strings.places[id]).join(' · ') });
     if (stage.type === 'squash') return fill(ui('objSquash'), { n: job.count });
     if (stage.type === 'purge') return fill(ui('objPurge'), { n: job.count });
     if (stage.type === 'collect') return fill(ui(run.player.car ? 'objCollectCar' : 'objCollect'), { n: job.count });
     return ui('objSonar');
+  }
+
+  /** Lights a readout for a moment, for something it has just been given. */
+  function flash(readout: HTMLElement) {
+    readout.classList.remove('gained');
+    // Read between the two, or a flash still running would not start again.
+    void readout.offsetWidth;
+    readout.classList.add('gained');
   }
 
   function updateHud() {
@@ -244,6 +269,7 @@ export function initHotfixGame(): void {
     shake = 0;
     droneShots = 0;
     onFoot = null;
+    setHint();
     rain = 0;
     cam.x = run.player.x;
     cam.y = run.player.y;
@@ -261,6 +287,7 @@ export function initHotfixGame(): void {
 
   function endRun() {
     phase = 'over';
+    setHint();
     controls.release();
     sound.quiet();
     if (!audio.playEnding(ENDING)) {
@@ -310,7 +337,7 @@ export function initHotfixGame(): void {
           // On a phone the whole brief would sit over the road: the title goes there and the rest under the buttons.
           if (canvas.clientWidth < 520) showToast(`📟 ${job.title}`);
           else showBrief(`📟 ${job.title}: ${job.brief}`);
-          if (hintEl) hintEl.textContent = `📟 ${job.title}: ${job.brief}`;
+          setHint(`📟 ${job.title}: ${job.brief}`);
           if (!audio.playStinger(STINGERS.job)) audio.playSfx('blip');
           break;
         }
@@ -318,12 +345,18 @@ export function initHotfixGame(): void {
           sound.play('checkpoint');
           break;
         case 'jobDone':
+          setHint();
           say(`${strings.jobs[ev.id].title} ✓`, '#86efac', 2.2);
+          // Clear of the money, which rises from the same spot.
+          fx.floater(playerPos(run).x, playerPos(run).y - 34, `+${JOB_BONUS_SECONDS}s`, '#86efac', { size: 14, life: 1.6 });
+          flash(clockEl);
+          if (hud.mult !== run.mult) flash(multEl);
           sound.play('cash');
           if (!audio.playStinger(STINGERS.done)) audio.playSfx('score');
           fx.burst(playerPos(run).x, playerPos(run).y, 26, '#fde047', { speed: 170, life: 0.8, size: 2.5, glow: true });
           break;
         case 'jobFailed':
+          setHint();
           showToast(`⌛ ${fill(ui('jobFailed'), { job: strings.jobs[ev.id].title })}`);
           if (!audio.playStinger(STINGERS.failed)) audio.playSfx('hit');
           break;
@@ -459,7 +492,7 @@ export function initHotfixGame(): void {
   document.addEventListener('astro:before-swap', () => document.removeEventListener('visibilitychange', onVisibility), {
     once: true
   });
-  canvas.addEventListener('pointerdown', () => {
+  (canvas.closest('.game-area') ?? canvas).addEventListener('pointerdown', () => {
     if (phase === 'paused') setPaused(false);
   });
   document.getElementById('pause-btn')?.addEventListener('click', togglePause);
@@ -650,8 +683,8 @@ export function initHotfixGame(): void {
     if (phase === 'play') {
       const door = carToEnter(run);
       const mine = run.player.car;
-      if (door) drawPrompt(ctx, `${doorKey} ${ui('getIn')}`, door.x, door.y - 22);
-      else if (mine?.burning) drawPrompt(ctx, `${doorKey} ${ui('getOut')}`, mine.x, mine.y - 24);
+      if (door) drawPrompt(ctx, `${doorKey} ${ui('getIn')}`, door.x, door.y - 22, words, viewOf(cam, 0));
+      else if (mine?.burning) drawPrompt(ctx, `${doorKey} ${ui('getOut')}`, mine.x, mine.y - 24, words, viewOf(cam, 0));
       if (!mine?.burning && !door) drawYou(ctx, playerPos(run).x, playerPos(run).y, idle);
     }
     ctx.restore();
@@ -692,7 +725,8 @@ export function initHotfixGame(): void {
           bash: ui('bash')
         },
         sonarSignal(run),
-        idle
+        idle,
+        words
       );
       drawStick(ctx, controls.stickOrigin(), controls.stickAt());
     }

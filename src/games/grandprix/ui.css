@@ -20,17 +20,20 @@
 .gp-sub { margin: 18px 0 0; font-size: 20px; opacity: .85; max-width: 34ch; }
 /* The way out is a plain link, with room round it for a thumb. */
 .gp-out { display: inline-flex; align-items: center; min-height: 44px; margin-top: 6px; color: inherit; font-size: 18px; font-weight: 600; opacity: .85; text-underline-offset: 4px; } .gp-out:hover { opacity: 1; } .gp-out:focus-visible { outline: 3px solid var(--hot); }
-.gp-title { align-content: space-between; justify-items: start; gap: 24px; }
-.gp-menu { display: grid; gap: 6px; width: min(340px, 100%); }
+/* The name at one side and the ways to play at the other, the first of them at the foot where every screen has its way on. */
+.gp-title { --way: clamp(200px, 34%, 380px); grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) var(--way); gap: 6px 18px; }
+.gp-title > .gp-row { grid-column: 1 / -1; background: none; padding-top: 0; }
+.gp-menu { display: grid; gap: 6px; align-self: end; }
 .gp-btn { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 48px; padding: 8px 18px; border: 0; background: rgb(245 242 233 / .1); text-align: left;
   font-size: 23px !important; font-weight: 800 !important; font-style: italic; transform: skewX(-6deg); transition: background .12s, color .12s, translate .12s; }
 .gp-btn small { font-size: 16px; font-weight: 600; font-style: normal; opacity: .75; }
 .gp-btn:hover { background: rgb(245 242 233 / .2); }
-.gp-btn:focus-visible, .gp-btn.on { outline: 0; background: var(--paper); color: var(--ink); translate: 8px 0; }
+/* What the keyboard stands on. Under a finger a button keeps its own colour: yellow is the player, and what is to be pressed while driving. */
+.gp-screen :is(button, summary):focus { outline: 0; }
 .gp-btn.main { background: var(--red); color: #fff; }
-.gp-btn.main:focus-visible { background: var(--hot); color: var(--ink); }
+.gp-typed .gp-btn:focus { background: var(--paper); color: var(--ink); } .gp-typed .gp-btn.main:focus { background: var(--hot); }
 /* A gamepad is not a keyboard to the browser, so what it stands on is marked here. */
-.gp-pad .gp-btn:focus { outline: 0; background: var(--hot); color: var(--ink); } .gp-pad :is(.gp-card, summary, .gp-tools button, .gp-out):focus { outline: 3px solid var(--hot); outline-offset: -3px; }
+.gp-pad .gp-btn:focus { background: var(--hot); color: var(--ink); } :is(.gp-pad, .gp-typed) :is(.gp-card, summary, .gp-tools button, .gp-out, .gp-mycar, .gp-champ, .gp-set, .gp-segs button):focus { outline: 3px solid var(--hot); outline-offset: -3px; }
 .gp-foot { font-size: 16px; opacity: .7; }
 .gp-panel { width: min(1180px, 100%); margin: auto; display: grid; gap: clamp(14px, 2.6vmin, 28px); }
 .gp-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 28px; }
@@ -40,24 +43,24 @@
 .gp-col { display: grid; gap: 14px; }
 .gp-col h3 { font-size: 24px; }
 /* The options that go with a race, small enough not to be mistaken for the way on. */
-.gp-extras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.gp-extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .gp-extras .gp-btn { display: grid; gap: 0; align-content: center; font-size: 16px !important; font-weight: 600 !important; font-style: normal; padding: 5px 12px; min-height: 48px; line-height: 1.15; }
-.gp-extras .gp-btn small { font-size: 18px; font-weight: 800; }
-.gp-extras .gp-btn:focus-visible { translate: none; }
+.gp-extras .gp-btn span { opacity: .75; } .gp-extras .gp-btn small { font-size: 18px; font-weight: 800; opacity: 1; }
 /* Always in sight: the rest of the screen goes by underneath it. */
-.gp-row { display: flex; flex-wrap: wrap; gap: 10px; position: sticky; bottom: calc(-1 * clamp(16px, 4vmin, 48px)); z-index: 2; margin: 0 -6px calc(-1 * clamp(16px, 4vmin, 48px)); padding: 18px 6px clamp(12px, 3vmin, 30px); }
+.gp-row { display: flex; gap: 10px; position: sticky; bottom: calc(-1 * clamp(16px, 4vmin, 48px)); z-index: 2; margin: 0 -6px calc(-1 * clamp(16px, 4vmin, 48px)); padding: 18px 6px clamp(12px, 3vmin, 30px); }
 .gp-row { background: linear-gradient(rgb(12 13 16 / 0), rgb(12 13 16) 18px); }
 /* Over a picture the backing dies away at its ends, or it would show as a box. */
 .gp-side .gp-row { background: none; }
-@media (max-height: 640px), (max-width: 760px) { .gp-side .gp-row::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(12 13 16 / 0), rgb(12 13 16 / .96) 18px calc(100% - 14px), rgb(12 13 16 / 0)); -webkit-mask: linear-gradient(90deg, #000 60%, transparent); mask: linear-gradient(90deg, #000 60%, transparent); } }
-.gp-row .gp-btn { flex: 1 1 200px; } .gp-row .gp-btn:focus-visible { translate: none; }
+@media (max-height: 640px), (max-width: 760px) { .gp-side .gp-row { background: linear-gradient(rgb(12 13 16 / 0), rgb(12 13 16) 14px); } }
+.gp-row > * { flex: 0 1 200px; line-height: 1.05; } .gp-row > .way { flex: 0 0 var(--way, clamp(200px, 34%, 380px)); margin-left: auto; min-height: 54px; flex-wrap: wrap; gap: 0 12px; align-content: center; }
+.gp-title small { white-space: nowrap; } .gp-menu .gp-btn { flex-wrap: wrap; gap: 0 10px; align-content: center; }
 .gp-map { width: 100%; height: 30vh; overflow: visible; }
 .gp-map path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
 .gp-facts { display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 0; }
 .gp-facts div { display: grid; }
 .gp-facts dt { font-size: 16px; opacity: .7; }
 .gp-facts dd { margin: 0; font-size: 26px; font-weight: 800; }
-.gp-stops dd { font-size: 22px; } .gp-brisk { display: none; } .gp-record { margin-top: 4px; } .gp-record .gp-facts dd { font-size: 22px; } .gp-ahead { margin: 0; font-size: 20px; font-weight: 700; }
+.gp-stops dd { font-size: 22px; } .gp-brisk { display: none; } .gp-record { margin-top: 4px; } .gp-record .gp-facts dd { font-size: 22px; } .gp-ahead { margin: 0; font-size: 20px; font-weight: 700; } .gp-moved { margin: 0; font-size: 19px; } .gp-moved strong { font-weight: 800; } .gp-moved.up strong { color: #62e48a; } .gp-moved.down strong { color: #ff8f7e; }
 .gp-table { width: 100%; border-collapse: collapse; font-size: 18px; }
 .gp-table td { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gp-table td:first-child { width: 2.2em; text-align: right; opacity: .75; }
@@ -71,10 +74,19 @@
 .gp-card strong { font-size: 21px; font-weight: 800; }
 .gp-card span { font-size: 16px; opacity: .8; }
 .gp-card:hover { background: rgb(245 242 233 / .2); }
-.gp-card:focus-visible { outline: 3px solid var(--hot); outline-offset: -3px; }
-.gp-card.on { background: var(--red); }
+/* Chosen is light: red is the way on, and there is only one of those. */
+.gp-card.on { background: var(--paper); color: var(--ink); } .gp-card.on .gp-medal { color: inherit; }
 .gp-news { margin: 0; padding: 12px 18px; background: var(--red); font-size: 24px; font-weight: 800; font-style: italic; }
 .gp-news.calm { background: rgb(245 242 233 / .12); font-style: normal; font-weight: 600; font-size: 20px; }
+/* The season's page: the duel, the table round the player, and the settings of the race. */
+.gp-seatnow { display: flex; align-items: center; gap: 18px; } .gp-seatnow .gp-map { width: 150px; height: 72px; }
+.gp-prize { margin: 0; font-size: 20px; }
+.gp-champ { display: grid; gap: 2px; width: 100%; padding: 6px 12px; border: 0; background: rgb(245 242 233 / .1); text-align: left; line-height: 1.15; } .gp-champ strong { font-size: 21px; font-weight: 800; } .gp-champ span { font-size: 17px; }
+.gp-champ strong::after { content: ''; float: right; width: .5em; height: .5em; margin: .25em .2em; border: solid currentColor; border-width: 0 3px 3px 0; rotate: 45deg; } .gp-champ[aria-expanded='true'] strong::after { rotate: 225deg; }
+/* What a race did to the championship, and other rivals for whoever wants them. */
+.gp-fight { margin: 0; display: flex; flex-wrap: wrap; gap: 0 .6em; align-items: baseline; font-size: 19px; } .gp-fight strong { font-weight: 800; } .gp-fight i { font-style: normal; font-weight: 800; } .gp-fight .up { color: #62e48a; } .gp-fight .down { color: #ff8f7e; }
+.gp-newsrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px; }
+.gp-offer { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; align-items: center; padding: 8px 14px; background: var(--paper); color: var(--ink); } .gp-offer .gp-btn { min-height: 44px; } .gp-offer strong { display: block; font-size: 21px; font-weight: 800; line-height: 1.1; } .gp-offer p { margin: 0; font-size: 17px; } .gp-offer .gp-btn { background: var(--ink); color: var(--paper); } .gp-typed .gp-offer .gp-btn:focus { background: var(--red); color: #fff; }
 /* A duel: whose it is, how far the rope has been pulled, and what comes next. */
 .gp-duel { display: grid; grid-template-columns: 1fr auto; gap: 4px 18px; align-items: center; padding: 12px 18px; background: rgb(14 15 19 / .7); border-left: 6px solid var(--red); }
 .gp-duel.won { border-color: #62e48a; }
@@ -87,12 +99,22 @@
 .gp-pips b { width: 2px; height: .8em; background: rgb(245 242 233 / .5); margin: 0 .1em; }
 .gp-pips i:nth-child(1) { order: 2; } .gp-pips i:nth-child(2) { order: 1; } .gp-pips b { order: 3; } .gp-pips b ~ i { order: 4; }
 .gp-big { font-size: clamp(30px, 6vmin, 56px) !important; font-weight: 900; font-style: italic; line-height: 1; color: #62e48a; opacity: 1 !important; } .gp-drill .gp-big:not(.up) { color: var(--paper); } .gp-drill .gp-head { justify-content: start; align-items: center; gap: 1.2em; } .gp-drill h2 { text-transform: none; } .gp-drill .gp-marks { justify-content: start; flex-wrap: wrap; } .gp-tally { display: flex; flex-wrap: wrap; align-items: center; gap: .5em 1.1em; } .gp-tally p { margin: 0; } .gp-note { margin: 0; font-size: 18px; line-height: 1.3; opacity: .85; }
+/* ---- the options ---- */
+.gp-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px clamp(14px, 2.4vmin, 28px); align-items: start; }
+.gp-group { display: grid; gap: 6px; } .gp-group h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 24px; } .gp-group h3 small { font: 600 16px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: none; opacity: .75; text-align: right; }
+.gp-set { display: block; width: 100%; padding: 0; border: 0; background: none; font-size: 18px; text-align: left; } .gp-set > span { display: block; font-size: 17px; line-height: 1.15; }
+.gp-segs { display: flex; gap: 2px; margin-top: 2px; } .gp-segs button { flex: 1 1 0; min-height: 44px; padding: 2px 4px; border: 0; background: rgb(245 242 233 / .1); font-size: 17px; font-weight: 700; line-height: 1.05; } .gp-segs button:hover { background: rgb(245 242 233 / .2); }
+.gp-segs button[aria-pressed='true'] { background: var(--paper); color: var(--ink); }
+.gp-flag { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 4px 12px; background: rgb(245 242 233 / .1); } .gp-flag:hover { background: rgb(245 242 233 / .2); }
+.gp-flag i { flex: none; position: relative; width: 46px; height: 24px; background: rgb(245 242 233 / .22); } .gp-flag i::after { content: ''; position: absolute; inset: 3px 25px 3px 3px; background: var(--paper); transition: translate .12s; }
+.gp-flag[aria-checked='true'] i { background: #2f9e55; } .gp-flag[aria-checked='true'] i::after { translate: 22px 0; }
 /* ---- choosing a car and a circuit ---- */
+.gp-mycar { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px 0 0; border: 0; background: rgb(245 242 233 / .1); text-align: left; font-size: 20px; font-weight: 800; line-height: 1.05; } .gp-mycar:hover { background: rgb(245 242 233 / .2); } .gp-mycar small { display: block; font-size: 16px; font-weight: 600; opacity: .75; } .gp-mycar .gp-car { width: 116px; align-self: stretch; margin: 0; padding: 6px 6px 4px; }
 .gp-garage { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .gp-ride { background: #1b1d22; color: #f5f2e9; padding: 0 0 13px; align-content: start; gap: 6px; }
 .gp-ride:hover { background: #30333b; }
 .gp-ride strong { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 12px; background: var(--c); border-bottom: 5px solid var(--d); color: var(--k); font-size: 25px; font-style: italic; font-weight: 900; }
-.gp-ride em { font-size: 16px; font-weight: 800; font-style: normal; padding: 0 .5em; background: #111216; color: #f5f2e9; }
+.gp-ride.on { background: #30333b; color: var(--paper); box-shadow: 0 0 0 4px var(--paper); }
 .gp-car { width: 100%; height: auto; margin: -6px 0 2px; padding: 12px 10px 8px; background: linear-gradient(#8b929c, #c3c8ce 72%, #6b7079 73%, #4c5058); }
 .gp-ride .gp-stat { padding: 0 14px; }
 .gp-stat { display: grid; grid-template-columns: 5.4em 1fr; align-items: center; gap: 8px; }
@@ -126,11 +148,11 @@
 .gp-phone .gas { right: 4%; bottom: 17%; width: 14%; height: 40%; background: rgb(98 228 138 / .35); } .gp-phone .brake { right: 21%; bottom: 17%; width: 14%; height: 28%; background: rgb(255 74 56 / .4); }
 .gp-phone .boost { right: 4%; bottom: 62%; width: 14%; height: 24%; border-radius: 50%; border-color: #39b9ff; } .gp-phone .pit { right: 21%; bottom: 62%; width: 14%; height: 18%; border-color: var(--hot); }
 .gp-phone small { position: absolute; bottom: 3%; font-size: inherit; } .gp-phone .l { left: 25%; translate: -50% 0; } .gp-phone .r { right: 19.5%; translate: 50% 0; }
+.gp-how { max-width: 900px; } .gp-lead { display: grid; gap: 14px; }
 .gp-lessons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .gp-lesson { background: rgb(245 242 233 / .09); padding-bottom: 12px; } .gp-lesson > :not(svg) { margin: 8px 14px 0; }
 .gp-lesson svg { display: block; width: 100%; background: #35522c; } .gp-lesson h3 { font-size: 26px; } .gp-lesson p { font-size: 18px; }
 .gp-more { background: rgb(245 242 233 / .09); } .gp-more summary { padding: 11px 16px; font-size: 21px; font-weight: 800; cursor: pointer; } .gp-more > :not(summary) { margin: 0 16px 14px; }
-.gp-more summary:focus-visible { outline: 3px solid var(--hot); outline-offset: -3px; }
 .gp-credits { font-size: 16px; opacity: .75; } .gp-credits p { margin: 6px 0 0; } .gp-credits h3 { font-size: 18px; } .gp-credits a { color: inherit; }
 
 /* ---- the scenes that end a race ---- */
@@ -156,168 +178,158 @@
 .gp-load h2 { font-size: clamp(44px, 9vmin, 96px); }
 .gp-bar { width: min(340px, 70vw); height: 8px; background: rgb(245 242 233 / .15); transform: skewX(-20deg); }
 .gp-bar i { display: block; height: 100%; width: 0; background: var(--red); transition: width .2s; }
+/* Moved by the browser itself, so that it goes on while the page is busy laying the circuit. */
+.gp-bar .creep, .gp-haul.creep i { transform-origin: 0 50%; animation: gp-creep 14s cubic-bezier(.08, .62, .3, 1) forwards; }
+@keyframes gp-creep { to { transform: scaleX(var(--full, 2.7)); } }
+/* Along the foot of the menus while the circuit behind them is on its way. */
+.gp-haul { position: absolute; inset: auto 0 0; z-index: 4; height: 4px; pointer-events: none; opacity: 0; transition: opacity .4s .2s; } .gp-haul i { display: block; height: 100%; background: var(--red); transform: scaleX(var(--far, 0)); transform-origin: 0 50%; transition: transform .3s; }
+.gp-haul.creep { --full: .96; } .gp-bare .gp-haul { opacity: 1; } .gp:has(.gp-load) .gp-haul { display: none; }
+.gp:has(.gp-title, .gp-solid) > canvas { transition: opacity .7s; } .gp-bare > canvas { opacity: 0; }
 
-/* ---- in the car ---- */
-.gp-hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; padding: clamp(10px, 2vmin, 24px); font-size: clamp(15px, 2.3vmin, 21px); }
+/* ---- in the car ----
+   Where each block stands and how large it is comes from layout.ts, in pixels on the element itself; here is only what is in them.
+   One em is twelve pixels on a phone and more on a desk (`--u`), so a row is 1.5em everywhere. */
+.gp-hud { position: absolute; inset: 0; z-index: 2; pointer-events: none; font-size: var(--u, 12px); line-height: 1.5; --lifted: 0 0 2px rgb(0 0 0 / .75), 0 1px 5px rgb(0 0 0 / .6); }
 .gp-hud > div { position: absolute; }
 /* Behind a menu the instruments would only show through its words. */
 .gp:has(.gp-shade, .gp-solid) .gp-hud { visibility: hidden; }
-/* Films: the words stay, the instruments go. */
-.gp-hud.film > :not(.gp-say) { visibility: hidden; }
-.gp-left { left: clamp(10px, 2vmin, 24px); top: clamp(10px, 2vmin, 24px); width: 11.4em; display: grid; gap: .5em; }
-.gp-hud .pos { display: flex; align-items: end; gap: .5em; text-shadow: 0 0 2px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .55); }
-.gp-hud .pos b { font-size: 4.2em; font-weight: 900; font-style: italic; line-height: .78; }
-.gp-hud .pos span { display: block; font-size: 1.15em; line-height: 1.05; }
-/* What the stops will make of that place. */
-.gp-fore { justify-self: start; padding: .08em .55em .14em; background: var(--paper); color: var(--ink); font-size: 1.15em; font-weight: 800; line-height: 1.25; white-space: nowrap; transition: background .5s; }
+/* Films: the large words stay, the instruments go. */
+.gp-hud.film > :not(.gp-shout) { visibility: hidden; }
+.gp-hud .up { color: #62e48a; } .gp-hud .down { color: #ff8f7e; }
+
+/* Who and where, at the left edge. */
+.gp-place { display: flex; align-items: end; gap: .25em; white-space: nowrap; text-shadow: var(--lifted); line-height: 1; }
+.gp-place b { font-size: 2.6em; font-weight: 900; font-style: italic; line-height: .8; transition: color .4s; } .gp-place b.lit { transition: none; }
+.gp-place > span { font-size: 1.1em; line-height: 1; } .gp-place .gp-mode { font-size: 1.55em; font-weight: 900; font-style: italic; } .gp-place b:not(:empty, [hidden]) ~ .gp-mode { font-size: 1.1em; } .gp-at-tall .gp-place b:not(:empty, [hidden]) ~ .gp-mode { display: none; }
+/* What the stops will make of that place, or where the pits let the car out: a tyre says which stops are meant. */
+.gp-fore { margin-left: auto; align-self: center; padding: .1em .4em .15em; background: var(--paper); color: var(--ink) !important; font-style: normal; font-weight: 800; line-height: 1.3; text-shadow: none; transition: background .5s; }
 .gp-fore.up { background: #62e48a; transition: none; } .gp-fore.down { background: #ff8a7a; transition: none; }
-/* A tyre, for whoever has been in for a set. */
-.gp-hud .done > :nth-child(2)::after { content: ''; display: inline-block; width: .3em; height: .3em; margin-left: .4em; border: .16em solid currentColor; border-radius: 50%; vertical-align: .08em; opacity: .85; }
-.gp-mode { font-size: 1.7em; font-weight: 900; font-style: italic; line-height: 1; text-shadow: 0 0 2px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .55); }
-/* On the softer set: the tyre is filled in, by shape as well as by colour. */
-.gp-hud .soft > :nth-child(2)::after { border-color: #ff5a4a; background: #fff; }
-.gp-fit.soft span:first-child { color: #ff9a8c; }
-.gp-tower, .gp-strip { background: var(--glass); }
-.gp-strip { display: none; }
-.gp-tower p, .gp-strip p { margin: 0; display: grid; grid-template-columns: 1.7em 1fr auto; gap: .3em; padding: .12em .55em .12em 0; line-height: 1.25; }
-.gp-tower p i, .gp-strip p i, .gp-foe > i { font-style: normal; text-align: center; background: var(--c, #555); color: var(--k, #fff); }
-.gp-tower p.me { background: var(--hot); color: var(--ink); font-weight: 800; }
-.gp-tower p.foe, .gp-strip p.foe { background: rgb(196 28 20 / .85); }
-/* The rival, in the red they have everywhere else. */
-.gp-foe { display: grid; grid-template-columns: 1.7em 1fr auto 1em; gap: 0 .35em; align-items: center; background: rgb(196 28 20 / .9); padding-right: .4em; line-height: 1.35; }
-.gp-foe > i { align-self: stretch; display: grid; place-items: center; font-weight: 800; grid-row: span 2; }
-.gp-foe > b { font-size: 1.15em; font-weight: 800; } .gp-foe > span:nth-of-type(n + 2) { grid-column: 2 / -1; line-height: 1; padding-bottom: .3em; }
-.gp-foe > .stop { justify-self: start; margin-bottom: .3em; padding: .15em .4em !important; background: var(--ink); font-size: .92em; font-weight: 800; white-space: nowrap; } .gp-foe > .stop.good { background: #62e48a; color: var(--ink); }
+.gp-fore.net::before, .gp-rows .done > span::after, .gp-rows .net > b::before { content: ''; display: inline-block; width: .3em; height: .3em; border: .16em solid currentColor; border-radius: 50%; vertical-align: .08em; opacity: .85; }
+.gp-fore.net::before { margin-right: .3em; }
+
+/* The table: number, name, distance. Three rows on a phone, eight on a desk. */
+.gp-rows p { margin: 0; height: 1.5em; line-height: 1.5; display: grid; grid-template-columns: 1.6em 1fr auto; gap: .4em; padding-right: .45em; background: var(--glass); white-space: nowrap; }
+.gp-rows p[hidden] { display: grid !important; visibility: hidden; }
+.gp-rows i { font-style: normal; text-align: center; background: var(--c, #555); color: var(--k, #fff); } .gp-rows b { font-weight: 600; }
+.gp-rows .me { background: var(--hot); color: var(--ink); } .gp-rows .foe { background: rgb(196 28 20 / .88); }
+/* A tyre by the name of whoever has made a stop, filled in for the softer set. One before the figure: that is what it will be once the stops are made. */
+.gp-rows .done > span::after { margin-left: .35em; } .gp-rows .soft > span::after { border-color: #ff5a4a; background: #fff; } .gp-rows .net > b::before { margin-right: .25em; }
+.gp-rows .slow > b { color: #7dffa4; }
+/* Raced to the exit of the pits: an edge in the colour of how that stands. And the news of a moment, over the whole row. */
+.gp-rows .ahead { box-shadow: inset 0 0 0 .15em #62e48a; } .gp-rows .behind { box-shadow: inset 0 0 0 .15em #ff8a7a; }
+.gp-rows .lit { color: var(--ink); } .gp-rows .lit.up { background: #62e48a; } .gp-rows .lit.down { background: #ff8a7a; }
+.gp-strip { display: none; } :is(.gp-at-side, .gp-at-tall) .gp-strip { display: block; } :is(.gp-at-side, .gp-at-tall) .gp-tower { display: none; }
+.gp-aims p { opacity: .85; } .gp-aims i { background: currentColor; color: inherit; } .gp-aims p:not(.gold, .silver, .bronze, .foe) i { background: none; }
+.gp-aims p.on { opacity: 1; background: rgb(14 15 19 / .92); box-shadow: inset 0 0 0 .12em currentColor; } .gp-aims i::first-letter { color: var(--ink); }
+.gp-aims .gold { color: #ffd21f; } .gp-aims .silver { color: #dfe3e8; } .gp-aims .bronze { color: #f0a26a; } .gp-aims .foe { background: rgb(196 28 20 / .88); } .gp-aims .foe i { background: none; }
+
+/* The time, at the right edge. */
+.gp-clock { text-align: right; text-shadow: var(--lifted); } .gp-clock b { font-size: var(--clock, 25px); font-weight: 800; line-height: 1; }
+.gp-clock .good { color: #62e48a; } .gp-clock .gold { color: var(--hot); } .gp-clock .lost { color: #ff8f7e; text-decoration: line-through; text-decoration-thickness: .12em; }
+/* The lap stays at the edge; the split comes and goes at the inner side of it. */
+.gp-lap { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; line-height: 1.5; white-space: nowrap; text-shadow: var(--lifted); }
+.gp-lap span { font-size: 1.08em; } .gp-lap .final { padding: 0 .4em; background: var(--hot); color: var(--ink); text-shadow: none; }
+.gp-lap b { padding: 0 .4em; background: var(--glass); font-weight: 800; text-shadow: none; } .gp-lap b:empty { display: none; } .gp-lap .good { color: #62e48a; } .gp-lap .bad { color: #ff8f7e; }
+.gp-mini svg { width: 100%; height: 100%; overflow: visible; }
 .gp-mini .near { animation: gp-dot .4s ease-in-out infinite alternate; } @keyframes gp-dot { to { stroke: #fff; stroke-width: 9%; } }
-.gp-foe em { width: 0; height: 0; border: .34em solid transparent; justify-self: center; }
-.gp-foe em.up { border-bottom: .55em solid #7dffa4; border-top: 0; } .gp-foe em.down { border-top: .55em solid #111216; border-bottom: 0; }
-.gp-aims { background: var(--glass); } .gp-aims:empty { display: none; }
-.gp-aims p { margin: 0; display: flex; justify-content: space-between; gap: .6em; padding: .16em .6em; border-left: .35em solid transparent; opacity: .8; } .gp-aims b { font-weight: 800; }
-.gp-aims p.on { opacity: 1; background: rgb(245 242 233 / .14); border-color: currentColor; }
-.gp-aims .gold { color: #ffd21f; } .gp-aims .silver { color: #dfe3e8; } .gp-aims .bronze { color: #f0a26a; } .gp-aims .foe { color: #ff9a8d; }
-/* The start: five lamps under the mirror, and the revs that will win it. */
-.gp-start { left: 50%; translate: -50% 0; top: clamp(10px, 2vmin, 24px); display: grid; gap: .5em; justify-items: center; }
-.gp-rear .gp-start { top: calc(14px + 30vw / 4.2 + 10px); }
-.gp-start .lamps { display: flex; gap: .5em; padding: .45em .6em; background: #0d0e11; border-radius: .4em; box-shadow: 0 4px 18px rgb(0 0 0 / .45); }
-.gp-start .lamps i { width: 2.5em; height: 2.5em; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #4a2220, #240b0a 70%); }
+
+/* The car, all in one strip. */
+.gp-strip-car { display: flex; align-items: center; gap: .5em; padding: 0 .6em; background: var(--glass); font-size: var(--uc, 12px); line-height: 1; }
+.gp-strip-car .car { flex: none; width: 1.2em; height: 2.4em; overflow: visible; } .gp-strip-car.bare .car, .gp-strip-car.bare .wear { display: none; }
+.gp-strip-car .car > :not(:first-child) { fill: #62e48a; } .gp-strip-car .car > .worn { fill: var(--hot); } .gp-strip-car .car > .bad { fill: #ff4a38; } .gp-strip-car .car > .gone { fill: none; stroke: #ff4a38; stroke-width: 3; stroke-dasharray: 3 2; } .gp-strip-car .car > .lit { fill: #fff; stroke: #ff4a38; stroke-width: 5; }
+.gp-strip-car .speed { flex: none; width: 1.5em; font-size: 2.15em; font-weight: 900; font-style: italic; text-align: right; }
+.gp-strip-car .gear { flex: none; width: 1.3em; font-size: 1.6em; font-weight: 900; line-height: 1.15; text-align: center; background: var(--paper); color: var(--ink); }
+.gp-strip-car .bars { flex: 1; display: grid; gap: .25em; }
+.gp-strip-car .revs { position: relative; display: flex; gap: 1px; height: .55em; }
+.gp-strip-car .revs i { flex: 1; background: rgb(245 242 233 / .2); } .gp-strip-car .revs i.on { background: var(--paper); } .gp-strip-car .revs i.on:nth-child(n + 11) { background: var(--hot); } .gp-strip-car .revs i.on:nth-child(n + 14) { background: var(--red); }
+.gp-strip-car .revs.lit { box-shadow: 0 0 0 .2em #ff4a38; }
+/* On the limiter the revs are nothing to look at, and it says so in their place. */
+.gp-strip-car .lim[hidden] { display: none; } .gp-strip-car .lim:not([hidden]) { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: .85em; font-weight: 800; line-height: 0; box-shadow: 0 0 0 .12em #4fb2ff; text-align: center; background: #4fb2ff; color: var(--ink); } .gp-strip-car .lim.lit:not([hidden]) { background: #ff4a38; box-shadow: 0 0 0 .12em #ff4a38; color: #fff; }
+.gp-strip-car .boost, .gp-strip-car .wear { display: flex; align-items: center; gap: .4em; } .gp-strip-car .bars svg { flex: none; width: .8em; height: .8em; margin: -.2em 0; fill: currentColor; fill-rule: evenodd; } .gp-strip-car .bars div > div { flex: 1; height: .65em; background: rgb(245 242 233 / .2); }
+.gp-strip-car .bars div > div i { display: block; height: 100%; transform-origin: 0 0; } .gp-strip-car .boost i { background: #39b9ff; } .gp-strip-car .wear i { background: #62e48a; } .gp-strip-car .wear > div { height: .45em !important; }
+.gp-strip-car .worn i { background: var(--hot); } .gp-strip-car .bad i { background: #ff4a38; } .gp-strip-car .wear.bad > div { animation: gp-ask-for .6s ease-in-out infinite alternate; }
+.gp-strip-car .soft > div { box-shadow: 0 0 0 .12em #ff5a4a; }
+.gp-strip-car .boost.go i { background: #fff; } .gp-strip-car .boost.tow > div { box-shadow: 0 0 0 .17em #39b9ff; } .gp-strip-car .boost.lit.up > div { box-shadow: 0 0 0 .2em #fff; } .gp-strip-car .boost.lit.down > div { box-shadow: 0 0 0 .2em #ff4a38; }
+/* The one press that counts at the line, for as long as it does; and the bar nobody has tried yet. */
+.gp-strip-car .boost.line > div { box-shadow: 0 0 0 .25em var(--hot); } .gp-strip-car .boost.line kbd { background: var(--hot); } .gp-strip-car .boost.coax > div { animation: gp-ask-for .6s ease-in-out infinite alternate; }
+.gp-hud kbd { font: inherit; font-size: .85em; font-weight: 800; line-height: 1.1; padding: 0 .4em .05em; background: var(--paper); color: var(--ink); } .gp-hud kbd:empty { display: none; }
+/* Without a button for them the pits have a place at the end of the strip. */
+.gp-strip-car .tag { flex: none; width: 6.6em; padding: .4em .2em; display: flex; justify-content: center; align-items: center; gap: .35em; font-size: .95em; font-weight: 800; white-space: nowrap; opacity: .7; } .gp-touching .gp-strip-car .tag { display: none; }
+.gp-strip-car .tag.on { opacity: 1; background: var(--hot); color: var(--ink); } .gp-strip-car .tag.ask { opacity: 1; box-shadow: inset 0 0 0 .15em var(--hot); animation: gp-ask-for .8s ease-in-out infinite alternate; } .gp-strip-car .tag.soft { box-shadow: inset 0 0 0 .2em #ff4a38; }
+@keyframes gp-ask-for { from { filter: brightness(1.5); } to { opacity: .45; } }
+
+/* The one line for words. */
+.gp-say { display: grid; place-items: center; }
+.gp-say p { margin: 0; height: 100%; display: flex; align-items: center; gap: .45em; padding: 0 .6em .05em; font-size: 1.25em; font-weight: 900; font-style: italic; line-height: 1; text-transform: uppercase; white-space: nowrap; background: var(--glass); animation: gp-in .15s ease-out; }
+.gp-say p.good { background: var(--hot); color: var(--ink); } .gp-say p.bad { background: var(--red); } .gp-say b { font: inherit; } .gp-say b:empty { display: none; }
+/* An arrow at the end of the line that the pits are on. */
+.gp-say p.left::before, .gp-say p.right::after { content: ''; width: 0; height: 0; border: .42em solid transparent; } .gp-say p.left::before { border-right-width: .7em; border-right-color: currentColor; border-left: 0; } .gp-say p.right::after { border-left-width: .7em; border-left-color: currentColor; border-right: 0; } .gp-say p.right b { display: none; }
+@keyframes gp-in { from { opacity: 0; } }
+/* The large words are for a car that drives itself. */
+.gp-shout { position: absolute; left: 5%; right: 5%; top: 24%; margin: 0; font-size: clamp(38px, 11vmin, 84px); font-weight: 900; font-style: italic; line-height: 1; text-align: center; text-transform: uppercase; text-shadow: 0 4px 18px rgb(0 0 0 / .55); }
+
+/* The start, under the line, while nobody is moving: five lamps, and the revs that will win it. */
+.gp-start { left: 50%; translate: -50% 0; top: var(--low, 90px); display: grid; gap: .5em; justify-items: center; }
+.gp-start .lamps { display: flex; gap: .5em; padding: .45em .6em; background: #0d0e11; border-radius: .4em; }
+.gp-start .lamps i { width: 2.1em; height: 2.1em; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #4a2220, #240b0a 70%); }
 .gp-start .lamps i.on { background: radial-gradient(circle at 42% 38%, #ffb9a8, #ff2414 42%, #c30d04); box-shadow: 0 0 1.1em .15em rgb(255 40 20 / .75); }
-.gp-start .band { position: relative; width: 16em; height: .95em; background: linear-gradient(90deg, #3a3d44 0 90%, #c3190f 90%); box-shadow: 0 0 0 3px #0d0e11; }
-.gp-start .band span { position: absolute; top: 0; bottom: 0; background: #2f9e55; } .gp-start.right .band span { background: #62e48a; }
-.gp-start .band i { position: absolute; top: -.4em; bottom: -.4em; width: .32em; margin-left: -.16em; background: #fff; box-shadow: 0 0 0 2px #0d0e11; }
-.gp-start p { margin: 0; padding: .15em .7em .2em; background: var(--glass); font-size: 1.2em; font-weight: 800; }
-.gp-start.off .band, .gp-start.off p { visibility: hidden; }
-.gp-hud:has(.gp-start:not([hidden], .gp-box)) .gp-say { top: 43%; } .gp-hud:has(.gp-box:not([hidden])) .gp-say { top: 27%; }
-/* The box: the same gauge, on a card of its own because what is behind it is a wall and not the sky. */
-.gp-box { width: 18em; gap: .35em; padding: .3em .9em .55em; background: var(--glass); }
-.gp-box > b { font-size: 2.9em; font-weight: 900; font-style: italic; line-height: .95; font-variant-numeric: tabular-nums; }
-.gp-box .band { width: 100%; margin-block: .35em .25em; } .gp-box .marks { background: linear-gradient(90deg, #3a3d44 0 94.7%, #c3190f 94.7%); } .gp-box .marks .best { background: #62e48a; }
-.gp-box .marks.best .best { background: #fff; }
-.gp-box > p:empty { display: none; } .gp-box > p { padding: 0; background: none; font-size: 1.15em; line-height: 1.35; white-space: nowrap; } .gp-box > p.good { color: #62e48a; } .gp-box > p.bad { color: #ff8a7a; }
-.gp-box .jobs { display: flex; flex-wrap: wrap; justify-content: center; gap: .3em; } .gp-box .jobs:empty { display: none; }
-.gp-box .jobs span { padding: .05em .3em .1em .5em; font-weight: 700; background: linear-gradient(90deg, rgb(47 158 85 / .75) var(--done, 0%), rgb(245 242 233 / .16) var(--done, 0%)); }
-.gp-box .jobs svg { display: none; fill: currentColor; fill-rule: evenodd; }
+.gp-hud .band { position: relative; background: linear-gradient(90deg, #3a3d44 0 90%, #c3190f 90%); box-shadow: 0 0 0 .2em #0d0e11; } .gp-start .band { width: 16em; height: .9em; }
+.gp-hud .band span { position: absolute; top: 0; bottom: 0; background: #2f9e55; } .gp-start.right .band span { background: #62e48a; }
+.gp-hud .band i { position: absolute; top: -.35em; bottom: -.35em; width: .3em; margin-left: -.15em; background: #fff; box-shadow: 0 0 0 .15em #0d0e11; }
+.gp-start p { margin: 0; padding: 0 .7em; background: var(--glass); font-size: 1.15em; font-weight: 800; white-space: nowrap; }
+
+/* On the narrowest phones it keeps left of the buttons. */
+@media (max-width: 345px) and (orientation: portrait) { .gp-start { left: 10px; translate: none; } .gp-start .band { width: 15em; } }
+
+/* The box, in the mirror's place: there is a wall behind it, and nobody to look back at. */
+.gp-box { display: grid; grid-template-columns: auto 1fr; align-items: center; align-content: center; gap: .25em .6em; padding: .1em .7em .45em; background: rgb(14 15 19 / .86); } .gp-box[hidden] { display: none; }
+.gp-box > b { grid-column: 1 / -1; font-size: 1.75em; font-weight: 900; font-style: italic; line-height: 1; text-align: center; white-space: nowrap; } .gp-box.work > b { grid-column: 1; }
+.gp-box .band { grid-column: 1 / -1; height: .7em; } .gp-box .marks { background: linear-gradient(90deg, #3a3d44 0 94.7%, #c3190f 94.7%); } .gp-box .marks .best { background: #62e48a; } .gp-box .marks.best .best { background: #fff; }
+.gp-box .jobs { justify-self: end; display: flex; gap: .3em; } .gp-box .jobs:empty { display: none; }
+.gp-box .jobs span { position: relative; display: grid; place-items: center; width: 1.7em; height: 1.5em; background: linear-gradient(90deg, rgb(47 158 85 / .75) var(--done, 0%), rgb(245 242 233 / .16) var(--done, 0%)); } .gp-box .jobs .done { background: #62e48a; color: var(--ink); }
+.gp-box .jobs svg { width: 1.15em; height: 1.15em; fill: currentColor; fill-rule: evenodd; }
 /* The revs are wanted and nobody has a foot on them yet: another colour from the bar of the way in, and it does not keep still. */
-.gp-box .band.ask { box-shadow: 0 0 0 3px var(--hot); } .gp-box .band.ask i { animation: gp-ask .5s ease-in-out infinite alternate; } @keyframes gp-ask { to { translate: 1.6em 0; } }
-/* The watch as it was stopped. */
-.gp-told > b { font-size: 3.4em; } .gp-told.good > b { color: #62e48a; } .gp-told.bad > b { color: #ff8a7a; }
-.gp-told > p { display: flex; gap: .7em; } .gp-told > p span + span { padding-left: .7em; border-left: 2px solid rgb(245 242 233 / .4); } .gp-told > p.news { font-weight: 700; color: var(--hot); }
-/* Whoever else wants the road at the end of the way out. */
-.gp-race { left: 50%; translate: -50% 0; top: clamp(10px, 2vmin, 24px); display: flex; gap: .6em; padding: .1em .7em .15em; background: rgb(196 28 20 / .9); font-size: 1.5em; font-weight: 800; font-variant-numeric: tabular-nums; } .gp-race.up { background: rgb(30 116 62 / .92); } .gp-race[hidden] { display: none; }
-/* The whole of a visit, in the same place once that race is over. */
-.gp-visit { left: 50%; translate: -50% 0; top: clamp(10px, 2vmin, 24px); padding: .15em .7em .3em; background: var(--glass); font-variant-numeric: tabular-nums; } .gp-visit[hidden] { display: none; } .gp-rear .gp-visit { top: calc(14px + 30vw / 4.2 + 10px); }
-.gp-visit > div { display: flex; gap: .5em; justify-content: center; align-items: baseline; font-weight: 800; white-space: nowrap; } .gp-visit b { font-size: 1.9em; font-weight: 900; font-style: italic; line-height: 1.1; } .gp-visit em { font-style: normal; } .gp-visit em.up { color: #62e48a; font-size: 1.3em; }
-.gp-marks, .gp-visit p { margin: 0; display: flex; gap: .3em; justify-content: center; } .gp-marks span, .gp-visit p span { padding: .02em .5em .06em .35em; font-weight: 700; white-space: nowrap; background: rgb(245 242 233 / .16); } .gp-marks i, .gp-visit i { font-style: normal; margin-right: .25em; }
-.gp-marks span.good, .gp-visit span.good { background: #62e48a; color: var(--ink); } .gp-marks span.bad, .gp-visit span.bad { background: var(--red); color: #fff; } .gp-marks span, .gp-visit p span { position: relative; } .gp-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.gp-race.near { animation: gp-near .3s ease-in-out 4 alternate; } @keyframes gp-near { to { filter: brightness(1.6); } }
-.gp-rear .gp-race { top: calc(14px + 30vw / 4.2 + 10px); } .gp-hud:has(:is(.gp-race, .gp-visit):not([hidden])) .gp-say { top: 34%; } .gp-rear .gp-hud:has(.gp-visit:not([hidden])) .gp-say { top: max(34%, calc(14px + 30vw / 4.2 + 10px + 4.6em)); }
+.gp-box .band.ask { box-shadow: 0 0 0 .2em var(--hot); } .gp-box .band.ask i { animation: gp-ask .5s ease-in-out infinite alternate; } @keyframes gp-ask { to { translate: 1.6em 0; } }
 /* The one moment that matters: the whole card says so. */
-.gp-box.now { background: var(--hot); color: var(--ink); } .gp-box.now .band { box-shadow: 0 0 0 3px var(--ink); } .gp-box.now .marks .best { background: var(--hot); outline: 3px solid var(--ink); }
-.gp-box .jobs em { font-style: normal; }
-/* The tick has its place from the start, or the row would shift as each is done. */
-.gp-box .jobs span::after { content: '\2713'; margin-left: .25em; opacity: 0; } .gp-box .jobs .done { background: #62e48a; color: var(--ink); } .gp-box .jobs .done::after { opacity: 1; }
+.gp-box.now { background: var(--hot); color: var(--ink); } .gp-box.now .band { box-shadow: 0 0 0 .2em var(--ink); } .gp-box.now .marks .best { background: var(--hot); outline: .2em solid var(--ink); }
+
+/* Whoever is alongside lights up that edge of the screen, and whoever is right behind a frame round the mirror. */
+.gp-close { inset: 0; } .gp-close i { position: absolute; opacity: 0; }
+.gp-close i:first-child, .gp-close i:last-child { width: 13%; height: 60%; top: 34%; } .gp-close i:first-child { left: 0; background: radial-gradient(ellipse at 0 50%, rgb(226 35 26 / .7), transparent 70%); } .gp-close i:last-child { right: 0; background: radial-gradient(ellipse at 100% 50%, rgb(226 35 26 / .7), transparent 70%); }
+.gp-close i:nth-child(2) { border-top: 3px solid #ff4a38; } .gp-rear .gp-close i:nth-child(2) { border: 3px solid #ff4a38; border-radius: .6em; }
+.gp-hud:has(> .gp-box:not([hidden])) .gp-close i:nth-child(2) { display: none; }
+
 /* While the crew are at it nothing of the race is worth a look but the place: the rest makes way for the picture, and is back with the player's own view. */
-.gp-hud > :is(.gp-times, .gp-mini, .gp-dash, .gp-fit), .gp-left > :is(.gp-foe, .gp-strip, .gp-tower) { transition: opacity .2s; }
-.gp-crew .gp-hud > :is(.gp-times, .gp-mini, .gp-dash, .gp-fit), .gp-crew .gp-left > :is(.gp-foe, .gp-strip, .gp-tower) { opacity: 0; }
+.gp-hud > :is(.gp-rows, .gp-clock, .gp-lap, .gp-mini, .gp-strip-car) { transition: opacity .2s; } .gp-crew .gp-hud > :is(.gp-rows, .gp-clock, .gp-lap, .gp-mini, .gp-strip-car) { opacity: 0; }
 /* Standing at the box a thumb has only the gas to think about, and the picture is the crew's. */
-.gp-touch > * { transition: opacity .3s; } .gp-served .gp-touch > :not(.gp-gas) { opacity: .15; } .gp-served.gp-leave .gp-touch > .gp-boostb { opacity: 1; transition: none; } .gp-served.gp-touching .gp-fit { visibility: hidden; }
-.gp-times { right: clamp(10px, 2vmin, 24px); top: clamp(10px, 2vmin, 24px); text-align: right; text-shadow: 0 0 2px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .55); line-height: 1.15; }
-.gp-times b { display: block; font-size: 2em; font-weight: 800; }
-.gp-times span { display: block; width: fit-content; margin: .15em 0 0 auto; padding: .05em .45em .1em; background: var(--glass); font-size: 1.15em; font-weight: 800; text-shadow: none; white-space: nowrap; }
-.gp-times span:empty { display: none; }
-.gp-times .up { color: #ff8f7e; } .gp-times .down { color: #62e48a; }
-.gp-mini { left: clamp(10px, 2vmin, 24px); bottom: clamp(10px, 2vmin, 24px); width: 9.5em; height: 9.5em; }
-.gp-mini svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .5)); }
-.gp-dash { right: clamp(10px, 2vmin, 24px); bottom: clamp(10px, 2vmin, 24px); width: 15em; text-align: right; }
-.gp-dash .speed { display: flex; justify-content: end; align-items: end; gap: .45em; text-shadow: 0 0 2px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .55); }
-.gp-dash .speed b { font-size: 3.7em; font-weight: 900; font-style: italic; line-height: .8; }
-.gp-dash .lim { font-style: normal; font-size: .95em; font-weight: 800; line-height: 1; padding: .2em .4em; background: #4fb2ff; color: var(--ink); text-shadow: none; } .gp-dash .lim[hidden] { display: none; }
-.gp-dash .gear { font-size: 2.3em; font-weight: 900; line-height: 1; min-width: 1.25em; text-align: center; background: var(--paper); color: var(--ink); transform: skewX(-8deg); text-shadow: none; }
-.gp-dash .revs { display: flex; gap: 3px; margin-top: .5em; height: .85em; transform: skewX(-20deg); }
-.gp-dash .revs i { flex: 1; background: rgb(245 242 233 / .2); }
-.gp-dash .revs i.on { background: var(--paper); }
-.gp-dash .revs i.on:nth-child(n + 11) { background: var(--hot); }
-.gp-dash .revs i.on:nth-child(n + 14) { background: var(--red); }
-.gp-boost { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: .45em; margin-top: .45em; font-weight: 800; text-shadow: 0 1px 4px rgb(0 0 0 / .7); }
-.gp-hud kbd { font: inherit; font-size: .86em; line-height: 1.2; padding: 0 .45em; background: var(--paper); color: var(--ink); border-radius: 4px; text-shadow: none; box-shadow: 0 2px 0 rgb(0 0 0 / .5); }
-.gp-hud kbd:empty { display: none; }
-.gp-boost.full kbd { background: #39b9ff; }
-.gp-boost .boost { height: .75em; background: rgb(245 242 233 / .2); transform: skewX(-20deg); }
-.gp-boost .boost i { display: block; height: 100%; width: 100%; background: #39b9ff; transform-origin: 100% 0; }
-.gp-boost .boost em { display: none; position: absolute; inset: 0; font-size: .92em; font-style: normal; line-height: 1.12; text-align: center; text-transform: uppercase; letter-spacing: .06em; }
-.gp-boost.tow .boost { position: relative; height: 1.05em; margin-block: -.15em; box-shadow: 0 0 0 2px #39b9ff; } .gp-boost.tow .boost em { display: block; }
-.gp-boost.go .boost i { background: #fff; box-shadow: 0 0 14px #39b9ff; }
-.gp-fit { left: calc(clamp(10px, 2vmin, 24px) + 10.6em); bottom: clamp(10px, 2vmin, 24px); display: flex; gap: .6em; align-items: end; padding: .5em .7em; background: var(--glass); }
-.gp-fit.call { box-shadow: inset 0 0 0 2px var(--hot); }
-.gp-fit svg { width: 3em; height: 6em; }
-.gp-fit svg > :not(:first-child) { fill: #62e48a; } .gp-fit svg > .worn { fill: var(--hot); } .gp-fit svg > .bad { fill: #ff4a38; } .gp-fit svg > .gone { fill: none; stroke: #ff4a38; stroke-dasharray: 3 2; }
-.gp-fit .wear { width: 6em; height: .6em; margin: .15em 0 .5em; background: rgb(245 242 233 / .2); }
-.gp-fit .wear i { display: block; height: 100%; background: #62e48a; transform-origin: 0 0; } .gp-fit .wear i.worn { background: var(--hot); } .gp-fit .wear i.bad { background: #ff4a38; }
-.gp-fit p { margin: .2em 0 0; color: var(--hot); font-weight: 800; } .gp-fit p:empty { display: none; }
-.gp-say { left: 50%; top: 21%; translate: -50% 0; text-align: center; display: grid; gap: .3em; justify-items: center; width: 90%; }
-.gp-say p { margin: 0; padding: .1em .6em .16em; font-size: 1.7em; font-weight: 900; font-style: italic; text-transform: uppercase; background: var(--glass); transform: skewX(-6deg); animation: gp-in .18s ease-out; }
-.gp-say p.big { font-size: 3.6em; background: none; text-shadow: 0 4px 18px rgb(0 0 0 / .55); }
-.gp-say p.good { background: var(--hot); color: var(--ink); }
-.gp-say p.bad { background: var(--red); }
-@keyframes gp-in { from { opacity: 0; translate: -28px 0; } }
-.gp-close { bottom: 6%; left: 50%; translate: -50% 0; display: flex; gap: 5.4em; }
-.gp-close i { width: 0; height: 0; border: 1em solid transparent; border-bottom-color: var(--red); opacity: 0; }
-/* Under thumbs the arrows cannot be seen: the edge of the screen on that side lights up instead. */
-.gp-touching .gp-close { inset: 0; translate: none; display: block; }
-.gp-touching .gp-close i { position: absolute; border: 0; width: 13%; height: 72%; top: 28%; }
-.gp-touching .gp-close i:nth-child(1) { left: 0; background: radial-gradient(ellipse at 0 50%, rgb(226 35 26 / .7), transparent 70%); } .gp-touching .gp-close i:nth-child(3) { right: 0; background: radial-gradient(ellipse at 100% 50%, rgb(226 35 26 / .7), transparent 70%); }
-.gp-touching .gp-close i:nth-child(2) { left: 30%; width: 40%; top: auto; bottom: 0; height: 9%; background: radial-gradient(ellipse at 50% 100%, rgb(226 35 26 / .85), transparent 70%); }
+.gp-touch > * { transition: opacity .3s; } .gp-served .gp-touch > :not(.gp-gas) { opacity: .15; } .gp-served.gp-leave .gp-touch > .gp-boostb { opacity: 1; transition: none; }
+/* How a visit to the pits went, part by part, on the results and after a practice: shape says it as well as colour. */
+.gp-marks { margin: 0; display: flex; gap: .3em; justify-content: center; } .gp-marks span { position: relative; padding: .02em .5em .06em .35em; font-weight: 700; white-space: nowrap; background: rgb(245 242 233 / .16); } .gp-marks i { font-style: normal; margin-right: .25em; }
+.gp-marks span.good { background: #62e48a; color: var(--ink); } .gp-marks span.bad { background: var(--red); color: #fff; } .gp-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.gp-stops .gp-marks { margin-top: .4em; justify-content: start; flex-wrap: wrap; font-size: .85em; }
 .gp-touch { position: absolute; inset: 0; z-index: 2; pointer-events: none; --b: clamp(64px, 19vmin, 104px); --edge: max(18px, env(safe-area-inset-right)); }
-.gp-touch > * { position: absolute; pointer-events: auto; touch-action: none; padding: 0; border: 2px solid rgb(245 242 233 / .45); background: rgb(14 15 19 / .34); font-size: 19px !important; font-weight: 800 !important; }
-.gp-touch > .on { background: rgb(245 242 233 / .42); }
+.gp-touch > * { position: absolute; pointer-events: auto; touch-action: none; padding: 0; border: 2px solid rgb(245 242 233 / .4); background: rgb(14 15 19 / .14); font-size: 19px !important; font-weight: 800 !important; text-shadow: 0 0 3px rgb(0 0 0 / .8); }
+.gp-touch > .on { background: rgb(245 242 233 / .3); }
 /* What a thumb is to do next, where the thumb is. */
-.gp-now .gp-brake, .gp-leave .gp-boostb, .gp-revs .gp-gas { background: var(--hot); color: var(--ink); border-color: var(--ink); transition: none; } .gp-revs .gp-gas { animation: gp-tap .45s ease-in-out infinite alternate; } @keyframes gp-tap { from { scale: .94; } to { scale: 1.05; } }
+.gp-pitb { white-space: nowrap; } .gp-pitb:is(.soft, .called) { font-size: 16px !important; } .gp-now .gp-brake, .gp-leave .gp-boostb, .gp-line .gp-boostb, .gp-pitb.called, .gp-revs .gp-gas { background: var(--hot); color: var(--ink); border-color: var(--ink); text-shadow: none; transition: none; } .gp-revs .gp-gas { animation: gp-tap .45s ease-in-out infinite alternate; } @keyframes gp-tap { from { scale: .94; } to { scale: 1.05; } }
+/* Wanted, and slow about it: there is time. On the softer set its edge is red, as the tyre is. */
+.gp-pitb.ask, .coax .gp-boostb { animation: gp-want .9s ease-in-out infinite alternate; } @keyframes gp-want { to { background: rgb(255 210 31 / .5); } } .coax .gp-boostb { animation-name: gp-spend; } @keyframes gp-spend { to { background: rgb(57 185 255 / .6); } } .gp-pitb.called.soft { padding: 0; border: 3px solid #ff4a38 !important; }
 /* The whole lower left steers; the drawn bar only shows where. */
 .gp-wheel { left: 0; bottom: 0; width: 42%; height: 52%; border: 0; background: none; }
-.gp-wheel::before { content: ''; position: absolute; left: max(18px, env(safe-area-inset-left)); right: 6%; bottom: 22px; height: var(--b); border: 2px solid rgb(245 242 233 / .45); border-radius: calc(var(--b) / 2); background: rgb(14 15 19 / .34); }
+.gp-wheel::before { content: ''; position: absolute; left: max(18px, env(safe-area-inset-left)); right: 6%; bottom: 22px; height: var(--b); border: 2px solid rgb(245 242 233 / .45); border-radius: calc(var(--b) / 2); background: rgb(14 15 19 / .14); }
 .gp-wheel b { position: absolute; bottom: calc(22px + var(--b) / 2); translate: 0 50%; font-size: 26px; opacity: .8; } .gp-wheel b:first-child { left: calc(max(18px, env(safe-area-inset-left)) + 18px); } .gp-wheel b:nth-child(2) { right: calc(6% + 18px); }
-.gp-wheel i { position: absolute; bottom: calc(22px + var(--b) * .1); width: calc(var(--b) * .8); height: calc(var(--b) * .8); margin-left: calc(var(--b) * -.4); border-radius: 50%; background: rgb(245 242 233 / .55); left: 50%; opacity: 0; }
+.gp-wheel i { position: absolute; bottom: calc(22px + var(--b) * .1); width: calc(var(--b) * .8); height: calc(var(--b) * .8); margin-left: calc(var(--b) * -.4); border-radius: 50%; background: rgb(245 242 233 / .4); left: 50%; opacity: 0; }
 .gp-wheel.on { background: none !important; } .gp-wheel.on i { opacity: 1; }
 .gp-gas { right: var(--edge); bottom: 22px; width: var(--b); height: calc(var(--b) * 1.45); border-radius: 18px; }
 .gp-brake { right: calc(var(--edge) + var(--b) + 34px); bottom: 22px; width: var(--b); height: var(--b); border-radius: 18px; }
 .gp-boostb { right: var(--edge); bottom: calc(22px + var(--b) * 1.45 + 30px); width: var(--b); height: calc(var(--b) * .78); border-radius: 50%; border-color: #39b9ff !important; }
 .gp-pitb { right: calc(var(--edge) + var(--b) + 34px); bottom: calc(22px + var(--b) * 1.45 + 30px); width: var(--b); height: calc(var(--b) * .6); border-radius: 12px; border-color: var(--hot) !important; }
-.gp-touching .gp-tower { display: none; } .gp-touching .gp-times span { font-size: 1em; } .gp-touching .gp-strip { display: block; }
-.gp-touching .gp-left { width: 10em; gap: .35em; } .gp-touching .pos b { font-size: 3.2em; }
-.gp-touching .gp-mini svg { filter: none; }
-.gp-touching .gp-mini { bottom: auto; left: calc(clamp(10px, 2vmin, 24px) + 10.9em); top: clamp(10px, 2vmin, 24px); width: 5.2em; height: 5.2em; }
-/* Below the lap, the time to beat and the split, which are three lines at a slightly larger size. */
-.gp-touching .gp-dash { bottom: auto; top: calc(clamp(10px, 2vmin, 24px) + 5.6em); width: 9.6em; font-size: .92em; }
-.gp-touching .gp-boost { grid-template-columns: auto 1fr; } .gp-touching .gp-dash .speed span:not(.gear) { display: none; }
-.gp-touching .gp-boost kbd, .gp-touching .gp-fit kbd { display: none; }
-.gp-touching .gp-fit { left: calc(clamp(10px, 2vmin, 24px) + 11em); bottom: auto; top: calc(clamp(10px, 2vmin, 24px) + 5.7em); padding: .3em .45em; gap: .35em; align-items: center; }
-.gp-touching .gp-fit svg { width: 1.3em; height: 2.6em; } .gp-touching .gp-fit .wear { width: 3em; margin: 0; }
-/* Two words and a bar until something is wrong or the crew is waiting. */
-.gp-touching .gp-fit span { display: none; } .gp-touching .gp-fit:is(.call, .hurt) svg { width: 2.1em; height: 4.2em; } .gp-touching .gp-fit:is(.call, .hurt) span:first-child { display: block; }
-.gp-touching .gp-fit p { font-size: .95em; max-width: 7em; line-height: 1.1; }
 .gp-tools { display: flex; gap: 6px; }
-.gp-title .gp-corner, .gp-shade > .gp-corner { position: absolute; right: clamp(16px, 4vmin, 48px); top: clamp(16px, 4vmin, 48px); }
+.gp-shade > .gp-corner { position: absolute; right: clamp(16px, 4vmin, 48px); top: clamp(16px, 4vmin, 48px); }
 .gp-tools button, .gp-hold { width: 48px; height: 48px; border: 0; background: rgb(24 26 31 / .92); padding: 0; display: grid; place-items: center; }
 .gp-tools button:hover, .gp-hold:hover { background: #3a3d45; }
+/* As large to press as a thumb is, and drawn smaller. */
+.gp-hold, .gp-hold:hover { width: 44px; height: 44px; background: none; } .gp-hold svg { width: 30px; height: 30px; padding: 5px; background: var(--glass); } .gp-hold:hover svg { background: #3a3d45; }
 .gp-tools svg, .gp-hold svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; }
 #music-btn::before, #sfx-btn::before { content: ''; width: 26px; height: 26px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
 #music-btn { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2'%3E%3Cpath d='M9 18V5l11-2v13'/%3E%3Ccircle cx='6.5' cy='18' r='2.6'/%3E%3Ccircle cx='17.5' cy='16' r='2.6'/%3E%3C/svg%3E"); }
@@ -325,124 +337,98 @@
 .gp-tools button { position: relative; font-size: 0 !important; }
 .gp-tools button.muted::after { content: ''; position: absolute; width: 34px; height: 3px; background: var(--red); transform: rotate(-45deg); box-shadow: 0 0 0 1.5px rgb(24 26 31); }
 .gp-tools button:focus-visible, .gp-hold:focus-visible { outline: 3px solid var(--hot); }
-/* Under the lap, clear of the mirror. */
-.gp-hold { position: absolute; z-index: 4; right: clamp(10px, 2vmin, 24px); top: calc(clamp(10px, 2vmin, 24px) + clamp(15px, 2.3vmin, 21px) * 6); }
+.gp-hold { position: absolute; z-index: 4; }
 @media (max-width: 760px) and (min-height: 521px) {
   .gp-cols { grid-template-columns: minmax(0, 1fr); }
   .gp-shade { background: rgb(10 11 14 / .72); }
   .gp-head { flex-wrap: nowrap; gap: 14px; } .gp-head > :last-child:not(:first-child) { flex: none; } .gp-head h2 { font-size: min(40px, 9.4vw); }
-  /* The way on takes the width; the ways out share the row under it. */
-  .gp-row .gp-btn { flex: 1 1 130px; } .gp-row .gp-btn.main { flex-basis: 100%; }
-  .gp-rivals { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-hub .gp-map { height: 17vh; }
+  .gp-title { grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); }
+  /* The way on takes the width; the way out and the rest share the row under it. */
+  .gp-row { flex-wrap: wrap; gap: 8px 6px; } .gp-row > * { flex: 1 1 0; } .gp-row > .way { order: -1; flex: 1 0 100%; margin: 0; } .gp-row > :not(.way) { max-width: 50%; height: 50px; padding: 2px 7px; font-size: 17px !important; line-height: 1; } .gp-row:not(:has(> .way)) > :not(.way) { flex-basis: 50%; }
+  .gp-rivals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; } .gp-rivals .gp-card { padding: 8px 10px; font-size: 19px; letter-spacing: -.01em; }
   .gp-map { max-height: 24vh; }
-  .gp-tower { display: none; }
-}
-/* A phone on its side: the pause button sits between the lap and the mirror, where no thumb is, and the tyres under the neighbours, clear of what is said in the middle. */
-@media (orientation: landscape) {
-  .gp-touching .gp-fit { left: clamp(10px, 2vmin, 24px); top: calc(clamp(10px, 2vmin, 24px) + 9.4em); }
-  .gp-touching .gp-hud:has(.gp-fore:not([hidden])) .gp-fit { top: calc(clamp(10px, 2vmin, 24px) + 11.3em); }
-  .gp-touching .gp-hold { top: clamp(10px, 2vmin, 24px); right: calc(clamp(10px, 2vmin, 24px) + 9.8em); }
-  .gp-touching .gp-hold { width: 44px; height: 44px; }
 }
 /* A phone held upright: the pedals stack on the right and the whole width beside them steers. */
 @media (max-width: 520px) and (orientation: portrait) {
-  .gp-touch { --b: 78px; }
-  .gp-say { top: 27%; }
+  .gp-touch { --b: calc(78px * var(--fit, 1)); }
   .gp-wheel { width: calc(100% - var(--edge) - var(--b) - 14px); height: 34%; }
-  .gp-brake { right: var(--edge); bottom: calc(22px + var(--b) * 1.45 + 26px); }
-  .gp-boostb { bottom: calc(22px + var(--b) * 2.45 + 52px); }
-  .gp-pitb { right: var(--edge); bottom: calc(22px + var(--b) * 3.23 + 70px); }
-  .gp-touching .gp-hold { top: 190px; }
-  /* A split with a place after it takes two lines, clear of the map. */
-  .gp-touching .gp-times span { white-space: normal; max-width: 6.6em; line-height: 1.05; }
-  /* There is room for one: a sector's time while it shows, and otherwise the best lap. */
-  .gp-touching .gp-times span:has(+ span:not(:empty)) { display: none; }
-  /* Between the rival and the speed there is room for the little car and a word under it. */
-  .gp-touching .gp-fit { flex-direction: column; width: 4.3em; padding-inline: .1em; gap: .1em; text-align: center; } .gp-touching .gp-fit .wear, .gp-touching .gp-fit:is(.call, .hurt) span:first-child { display: none; }
-  .gp-touching .gp-fit p { font-size: .85em; }
-  .gp-rear.gp-touching .gp-say { top: 262px; }
-  /* The lamps come under the mirror here too, which hangs lower. */
-  .gp-touching .gp-race { top: 190px; left: 8px; translate: none; font-size: 1.25em; } .gp-rear.gp-touching .gp-race { top: 262px; } .gp-touching .gp-hud:has(.gp-race:not([hidden])) .gp-say { top: 304px; }
-  .gp-touching .gp-visit { top: 190px; left: 8px; translate: none; padding-inline: .5em; } .gp-rear.gp-touching .gp-visit { top: 262px; } .gp-visit span { font-size: .92em; } .gp-touching .gp-hud:has(.gp-visit:not([hidden])) .gp-say { top: 326px; }
-  .gp-box { width: 15.4em; } .gp-start p { font-size: 1.05em; white-space: nowrap; } .gp-touching .gp-start { top: 190px; } .gp-rear.gp-touching .gp-start { top: 262px; } .gp-hud:has(.gp-start:not([hidden], .gp-box)) .gp-say { top: 390px !important; } .gp-hud:has(.gp-box:not([hidden])) .gp-say { top: 262px !important; }
-  /* Words and card keep clear of the buttons under the right thumb. */
-  .gp-touching { --col: calc(max(18px, env(safe-area-inset-right)) + 78px + 8px); }
-  .gp-touching .gp-hud .gp-say, .gp-touching .gp-hud .gp-box { left: 8px; right: var(--col); width: auto; translate: none; }
-  .gp-touching .gp-hud .gp-say p:not(.big) { font-size: 1.45em; }
-}
-/* While the crew are in the picture, a phone shows the work and not the words for it. */
-@media (max-width: 520px) and (orientation: portrait), (max-height: 520px) {
-  .gp-box.brief { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 .8em; padding-block: .2em .3em; } .gp-box.brief > b { font-size: 2em; }
-  .gp-box.brief > .band { flex: 0 0 100%; margin-block: .2em; } .gp-box.brief > p { display: none; }
-  .gp-box .jobs { flex-wrap: nowrap; } .gp-box .jobs em, .gp-box .jobs span::after { display: none; } .gp-box .jobs span { display: grid; place-items: center; width: 1.7em; height: 1.5em; padding: 0; } .gp-box .jobs svg { display: block; width: 1.15em; height: 1.15em; }
-}
-/* Upright the card is one row and no more: under it is the car, from its nose to the top of the crew. */
-@media (max-width: 520px) and (orientation: portrait) {
-  .gp-box:not(.gp-told) { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 0 .5em; padding: .1em .6em .2em; } .gp-box:not(.gp-told)[hidden] { display: none; }
-  .gp-box:not(.gp-told) > b { min-width: 2.1em; font-size: 1.9em; line-height: 1.15; text-align: left; } .gp-box.now:not(.gp-told) > b { grid-column: 1 / 3; font-size: 1.55em; line-height: 1.42; }
-  .gp-box:not(.gp-told) > .band { grid-column: 3; margin: .25em 0; } .gp-box:not(.gp-told) > p { grid-column: 1 / -1; font-size: .95em; line-height: 1.2; } .gp-box.now > p { display: none; }
-  .gp-told { padding-block: .1em .3em; } .gp-told > b { font-size: 2.2em; } .gp-told > p { font-size: 1em !important; flex-wrap: wrap; justify-content: center; gap: 0 .6em; }
+  .gp-brake { right: var(--edge); bottom: calc(22px + var(--b) * 1.45 + 26px * var(--fit, 1)); }
+  .gp-boostb { bottom: calc(22px + var(--b) * 2.45 + 52px * var(--fit, 1)); }
+  .gp-pitb { right: var(--edge); bottom: calc(22px + var(--b) * 3.23 + 70px * var(--fit, 1)); }
 }
 @media (max-width: 760px) and (min-height: 521px) {
-  .gp-garage { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-lessons { grid-template-columns: 1fr; } .gp-keys { grid-template-columns: auto 1fr; }
+  .gp-garage { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-keys { grid-template-columns: auto 1fr; }
   .gp-side { background: rgb(10 11 14 / .8); }
   /* The briefing is the foot of the page, under the circuits. */
+  .gp-groups { grid-template-columns: minmax(0, 1fr); }
   .gp-shelf { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; } .gp-brief { order: 2; background: #17191e; } .gp-plan { display: none; }
-  .gp-circuits { grid-template-columns: repeat(2, 1fr); }
+  .gp-mycar .gp-car { width: 84px; } .gp-mycar { padding-right: 8px; font-size: 18px; gap: 8px; }
+  .gp-circuits { grid-template-columns: repeat(2, 1fr); } .gp-seatnow { gap: 10px; } .gp-seatnow .gp-map { width: 74px; height: 60px; } .gp-head .more { display: none; } .gp-extras .gp-btn { padding-inline: 9px; } .gp-extras .gp-btn small { font-size: 17px; letter-spacing: -.01em; }
   .gp-lower { flex-wrap: wrap; } .gp-scene ol { flex-direction: column; align-items: stretch; margin: 0; width: 100%; } .gp-scene li.p1 { order: -1; }
   .gp-bars { width: 100%; margin: 0; } .gp-crown .gp-facts { margin: 0; }
 }
 @media (max-height: 640px), (max-width: 760px) {
+  /* However little there is on a page, its foot is the foot of the screen. */
+  .gp-screen:has(> .gp-panel) { display: flex; flex-direction: column; } .gp-screen > .gp-panel { flex: 1 0 auto; width: 100%; max-width: none; margin: 0; align-content: start; grid-template-rows: none; } .gp-panel { display: flex; flex-direction: column; } .gp-panel > .gp-row { margin-top: auto; }
+  .gp-hub .gp-record { display: none; } .gp-champ + .gp-table tr.far { display: none; }
+  /* A lesson is a picture and a line beside it. */
+  .gp-lessons { grid-template-columns: 1fr; gap: 6px; } .gp-lesson { display: grid; grid-template-columns: 112px 1fr; column-gap: 12px; align-content: center; padding: 0 10px 0 0; } .gp-lesson > :not(svg) { margin: 0; } .gp-lesson svg { grid-row: 1 / 3; height: 100%; } .gp-lesson h3 { align-self: end; padding-top: 6px; font-size: 20px; } .gp-lesson p { padding: 1px 0 6px; font-size: 17px; line-height: 1.12; }
   /* The circuits scroll on their own, so that neither the briefing nor the way back is ever carried off. */
-  .gp-screen:has(.gp-shelf) { overflow: hidden; } .gp-panel:has(.gp-shelf) { height: 100%; min-height: 0; margin-block: 0; grid-template-rows: auto minmax(0, 1fr); }
-  .gp-shelf { height: 100%; min-height: 0; } .gp-circuits { max-height: 100%; overflow: auto; } .gp-brief { position: static; max-height: 100%; overflow: auto; }
+  .gp-screen:has(.gp-shelf) { overflow: hidden; } .gp-screen > .gp-panel:has(.gp-shelf) { flex: 1 1 0; min-height: 0; }
+  .gp-shelf { flex: 1 1 0; min-height: 0; } .gp-circuits { max-height: 100%; overflow: auto; } .gp-brief { position: static; max-height: 100%; overflow: auto; }
+  .gp-brief:has(.gp-extras) .gp-plan { display: none; }
 }
 @media (max-height: 520px) {
-  .gp-title { grid-template-columns: 1fr 1fr; align-content: center; } .gp-title .gp-corner { right: auto; top: auto; left: clamp(16px, 4vmin, 48px); bottom: 14px; } .gp-btn { min-height: 44px; font-size: 20px !important; } .gp-foot { display: none; }
+  .gp-btn { min-height: 44px; font-size: 20px !important; } .gp-foot { display: none; }
   .gp-screen:not(.gp-scene) { padding-block: 12px; } .gp-panel { gap: 10px; } .gp-row { bottom: -12px; margin-bottom: -12px; padding: 14px 6px 10px; }
   .gp-head h2 { font-size: 38px; } .gp-table tr.far { display: none; } .gp-full { display: none; } .gp-brisk { display: grid; } .gp-table { font-size: 17px; }
-  .gp-map { height: 84px; } .gp-hub .gp-map { height: 64px; } .gp-record { margin: 0; } .gp-record .gp-facts { gap: 0 16px; } .gp-record .gp-facts div { display: flex; gap: 5px; align-items: baseline; } .gp-record .gp-facts dd { font-size: 19px; } .gp-brief { gap: 7px; } .gp-brief .gp-map { height: 58px; } .gp-brief h3 { font-size: 26px; } .gp-facts dd { font-size: 21px; } .gp-col { gap: 8px; }
+  .gp-map { height: 84px; } .gp-seatnow .gp-map { width: 110px; height: 48px; } .gp-lead { grid-template-columns: 1fr 1fr; align-items: center; } .gp-record { margin: 0; } .gp-record .gp-facts { gap: 0 16px; } .gp-record .gp-facts div { display: flex; gap: 5px; align-items: baseline; } .gp-record .gp-facts dd { font-size: 19px; } .gp-brief { gap: 7px; } .gp-brief .gp-map { height: 58px; } .gp-brief h3 { font-size: 26px; } .gp-facts dd { font-size: 21px; } .gp-col { gap: 8px; }
   .gp-prizes { grid-template-columns: repeat(3, 1fr); gap: 4px 12px; } .gp-prizes p { display: block; font-size: 17px; } .gp-prizes b { display: block; }
   .gp-shelf { grid-template-rows: minmax(0, 1fr); } .gp-brief { order: 0; box-shadow: none; }
   .gp-shelf { grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr); } .gp-circuits { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); } .gp-circuits .gp-card svg { height: 40px; } .gp-circuits .gp-card strong { font-size: 18px; }
-  .gp-ride { padding-bottom: 8px; gap: 2px; } .gp-ride strong { font-size: 21px; padding: 2px 10px; } .gp-car { padding: 6px 24px 4px; margin-top: -2px; } .gp-ride em { font-size: 16px; } .gp-stat { grid-template-columns: 4.6em 1fr; font-size: 16px; } .gp-duel { padding: 8px 14px; } .gp-duel strong { font-size: 21px; } .gp-duel p { font-size: 17px; }
+  .gp-ride { padding-bottom: 8px; gap: 2px; } .gp-ride strong { font-size: 21px; padding: 2px 10px; } .gp-ride .gp-car { height: 48px; padding: 5px 10px 3px; margin: -2px 0 0; } .gp-stat { grid-template-columns: 4.6em 1fr; font-size: 16px; } .gp-duel { padding: 8px 14px; } .gp-duel strong { font-size: 21px; } .gp-duel p { font-size: 17px; }
+  .gp-ride { grid-template-columns: 1fr 1fr; } .gp-ride > :is(strong, .gp-car) { grid-column: 1 / -1; } .gp-ride .gp-stat { display: block; padding: 0 10px; line-height: 1.1; } .gp-ride .gp-stat > div { margin-top: 3px; height: 6px; }
   .gp-ride .gp-stat:last-child { display: none; } .gp-phone { width: min(460px, 100%); }
-  .gp-start { font-size: .82em; } .gp-brief .gp-note { display: none; }
+  .gp-brief .gp-note { display: none; }
+  /* Its name and its figures on one line, for there are four settings to be got in under them. */
+  .gp-brief:has(.gp-extras) { grid-template-columns: auto 1fr; align-items: baseline; } .gp-brief:has(.gp-extras) > div:has(> .gp-facts) { display: contents; } .gp-brief:has(.gp-extras) :is(.gp-ahead, .gp-extras) { grid-column: 1 / -1; } .gp-brief:has(.gp-extras) .gp-facts { justify-content: end; gap: 0 14px; } .gp-brief:has(.gp-extras) .gp-facts div { display: flex; gap: .4em; align-items: baseline; } .gp-brief:has(.gp-extras) .gp-facts dd { font-size: 19px; }
+  /* Beside the names to choose from there is room for the line and not for the rows, which come with a press. */
+  @media (max-width: 700px) { .gp-brief:has(.gp-extras) .gp-facts .place { display: none; } }
+  .gp-pick + .gp-col .gp-champ[aria-expanded='false'] + .gp-table { display: none; } .gp-pick .gp-rivals { grid-template-columns: 1fr 1fr; gap: 6px; } .gp-pick .gp-card { min-height: 52px; padding-block: 6px; } .gp-prize { font-size: 18px; line-height: 1.15; } .gp-champ { padding-block: 3px; }
   .gp-drill .gp-panel { gap: 5px; } .gp-drill .gp-facts div { display: flex; gap: .5em; align-items: baseline; } .gp-drill .gp-ladder p { font-size: 16px; } .gp-drill .gp-ahead { margin: 0; }
-  /* The circuit goes up beside its name, and leaves its place to the settings. */
-  .gp-hub { position: relative; } .gp-hub .gp-map { position: absolute; left: 44%; top: 2px; width: 120px; height: 58px; }
 }
 /* On a big screen the same page, larger: eighteen pixels are small from where such a screen is watched. */
 @media (min-width: 1700px) and (min-height: 950px) { .gp-panel, .gp-title > * { zoom: 1.25; } }
-/* There is less beside the mirror on a small phone, and less above the thumbs. */
-@media (max-width: 760px) and (orientation: landscape) {
-  .gp-touching .gp-mini { left: calc(clamp(10px, 2vmin, 24px) + 10.4em); width: 3.9em; height: 3.9em; }
-  .gp-touching .gp-say p:not(.big) { font-size: 1.35em; }
-  .gp-touching .gp-hold { right: calc(clamp(10px, 2vmin, 24px) + 9em); }
-  .gp-touching .gp-hud:has(.gp-start:not([hidden])) .gp-fit { visibility: hidden; }
-}
-/* A low window without thumbs: the standings have the left edge to the bottom, so the map and the car go where they do under thumbs. */
-@media (max-height: 520px) {
-  .gp:not(.gp-touching) .gp-mini { bottom: auto; left: calc(clamp(10px, 2vmin, 24px) + 12em); top: clamp(10px, 2vmin, 24px); width: 5.2em; height: 5.2em; }
-  .gp:not(.gp-touching) .gp-say { width: calc(100% - 37em); } .gp:not(.gp-touching) .gp-say p:not(.big) { font-size: 1.4em; } .gp:not(.gp-touching) .gp-race { font-size: 1.3em; }
-  /* Under the map and no wider than it, or it lies over what is said in the middle. */
-  .gp:not(.gp-touching) .gp-fit { left: calc(clamp(10px, 2vmin, 24px) + 12em); bottom: auto; top: calc(clamp(10px, 2vmin, 24px) + 5.6em); width: 5.2em; box-sizing: border-box; padding: .3em .35em; gap: .1em; flex-direction: column; align-items: center; text-align: center; }
-  .gp:not(.gp-touching) .gp-fit svg { width: 1.6em; height: 3.2em; } .gp:not(.gp-touching) .gp-fit .wear { width: 4em; margin: .1em 0; } .gp:not(.gp-touching) .gp-fit span:first-child { display: none; } .gp:not(.gp-touching) .gp-fit p { font-size: .9em; line-height: 1.05; }
-}
 @media (max-height: 385px) { .gp-boostb, .gp-pitb { bottom: calc(22px + var(--b) * 1.45 + 16px); } }
 /* The smallest phones on their side: the same columns with less in them. */
 @media (max-height: 520px) and (max-width: 760px) {
+  .gp-brief .gp-ahead { font-size: 17px; line-height: 1.15; }
   .gp-fete .gp-call h2 { font-size: 31px; }
   .gp-extras .gp-btn { padding: 4px 8px; font-size: 15px !important; } .gp-extras .gp-btn small { font-size: 16px; }
-  .gp-row .gp-btn { flex-basis: 150px; padding-inline: 12px; } .gp-facts { gap: 4px 16px; } .gp-card { padding: 8px 10px; } .gp-card strong { font-size: 18px; } .gp-chip { margin-right: 6px; }
-  .gp-ride { padding: 0 0 8px; } .gp-ride strong { display: grid; gap: 0; justify-content: start; justify-items: start; } .gp-car { padding-inline: 10px; } .gp-ride .gp-stat { padding: 0 8px; }
+  .gp-row { gap: 6px; } .gp-row .gp-btn { padding-inline: 10px; } .gp-title .gp-row > :not(.way) { padding-inline: 8px; }
+  @media (max-width: 700px) { .gp-lesson { grid-template-columns: 76px 1fr; column-gap: 9px; } .gp-lesson p { font-size: 16px; } .gp-offer { padding: 8px 10px; } .gp-offer .gp-btn { padding-inline: 10px; font-size: 18px; } }
+  .gp-row > :not(.way) { flex: 0 1 auto; font-size: 17px !important; }
+  .gp-groups { display: block; columns: 2; column-gap: 14px; } .gp-group { break-inside: avoid; margin-bottom: 14px; } .gp-facts { gap: 4px 16px; } .gp-card { padding: 8px 10px; } .gp-card strong { font-size: 18px; } .gp-chip { margin-right: 6px; }
+  .gp-ride { padding: 0 0 8px; } .gp-ride .gp-stat { padding: 0 8px; font-size: 15px; }
   .gp-shelf { grid-template-columns: minmax(0, 1fr) 330px; } .gp-circuits { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gp-table { font-size: 16px; } .gp-table td { padding-inline: 4px; }
 }
-@media (max-height: 420px) { .gp-lane .gp-mini { visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .gp-say p, .gp-scene *, .gp-race, .gp-box .band.ask i, .gp-revs .gp-gas, .gp-mini .near { animation: none !important; } .gp-btn { transition: none; } }
-/* On a phone held upright the table runs on under the buttons, so what the crew managed goes over it. */
-@media (orientation: portrait) and (max-width: 640px) {
+@media (max-height: 350px) {
+  .gp-screen:has(.gp-shelf) { padding-block: 8px; } .gp-shelf .gp-brief { padding-block: 6px; gap: 5px; } .gp-brief .gp-facts dt { display: none; } .gp-brief .gp-btn { min-height: 40px !important; padding-block: 2px; }
+}
+@media (prefers-reduced-motion: reduce) { .gp-say p, .gp-scene *, .gp-hud *, .gp-touch * { animation: none !important; } .gp-btn { transition: none; } }
+/* On a phone held upright and in a low window the table runs on under the buttons, so what the crew managed goes over it. */
+@media (orientation: portrait) and (max-width: 640px), (max-height: 640px) {
   .gp-panel:has(.gp-stops) > :first-child { order: -3; } .gp-panel:has(.gp-stops) > .gp-duel { order: -2; } .gp-panel > .gp-stops { order: -1; }
+  /* With news to read the place in the championship and the first five come before what the crew did. */
+  .gp-panel:has(> .gp-newsrow) > .gp-stops { order: 0; } .gp-newsrow .gp-duel { padding-block: 6px; } .gp-newsrow .gp-duel strong { font-size: 19px; } .gp-newsrow p { line-height: 1.1; }
+}
+/* Sideways as well, with an offer or a duel to tell of: the championship goes beside the title and the offer into two lines, so that the first five are in view. */
+@media (max-height: 520px) and (min-width: 600px) {
+  .gp-panel:has(> .gp-newsrow) { position: relative; gap: 7px; } .gp-panel:has(> .gp-newsrow) .gp-head h2 { font-size: 34px; }
+  .gp-panel:has(> .gp-newsrow) > .gp-fight { position: absolute; top: 0; right: 0; width: 54%; justify-content: end; text-align: right; line-height: 1.2; } .gp-newsrow ~ .gp-fight span { flex: 0 0 100%; }
+  .gp-newsrow .gp-offer { padding-block: 5px; gap: 2px 12px; } .gp-newsrow .gp-offer > div { display: contents; } .gp-newsrow .gp-offer strong { grid-column: 1 / -1; font-size: 19px; } .gp-newsrow .gp-offer strong:last-child { grid-column: 1; }
+  .gp-newsrow .gp-duel { align-content: center; gap: 2px 8px; padding-inline: 12px 8px; } .gp-newsrow .gp-pips { font-size: 18px; }
 }
 /* And on one held sideways there is no room for a second row over the button that starts the race. */
-@media (max-height: 520px) { .gp-shelf .gp-facts div:nth-child(5) { display: none; } }
+/* One row of figures and no more, or the way on covers the options below them. */
+@media (max-height: 520px) { .gp-shelf .gp-facts:has(div:nth-child(5)) .least { display: none; } }

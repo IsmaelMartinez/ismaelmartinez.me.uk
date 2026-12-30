@@ -1,14 +1,15 @@
 /**
  * What is behind the car, for the mirrors: a second, smaller look at the same
  * scene from the driver's shoulders. It is drawn every other frame, which at
- * that size nobody can tell, and not at all while no mirror can be seen.
+ * that size nobody can tell, or a third of it at a time on a phone, and hardly
+ * at all while no mirror can be seen.
  */
 import * as THREE from 'three';
 import { LIGHT } from './post';
+import { hanging, REAR_ASPECT } from '../layout';
 import type { Racer } from '../race';
 
-/** Width over height of the whole rear view; each mirror on the car shows a little more than half of it. */
-export const REAR_ASPECT = 4.2;
+export { hanging, REAR_ASPECT };
 
 /** Metres aside to a metre back that a driver on the way out of the pits turns the mirrors to the circuit. */
 export const GLANCE = 0.23;
@@ -28,33 +29,65 @@ export function aimed(camera: THREE.PerspectiveCamera, c: { x: number; y: number
   camera.lookAt(c.x - cos * 30 - sin * aside, c.y + 0.75 + 0.3 * over - slope * 30, c.z - sin * 30 + cos * aside);
 }
 
+/** Half of what stands there, the other half, and then whatever moves. */
+export const PARTS = 3;
+export type Light = (from: THREE.Vector3 | null, sharp: number, part: number) => void;
+
 export interface Rear {
   texture: THREE.Texture;
-  /** Draws it, `every` so many frames. `own` is the player's car, which would fill the glass. `glance`, from -1 to 1, is a look over a shoulder: the left one, or the right. */
-  draw(scene: THREE.Scene, c: Racer, slope: number, own: THREE.Object3D, every: number, glance?: number): void;
+  /** Draws it, `every` so many frames. `own` is the player's car, which would fill the glass. `glance`, from -1 to 1, is a look over a shoulder: the left one, or the right.
+   * With `light` it is made a part at a time, `PARTS` frames running, and shown when all of it is there, or one frame in a few would be half as
+   * long again as the rest: it is told which part is about to be drawn, where from and how many dots a metre has from a metre away, and null after it. */
+  draw(scene: THREE.Scene, c: Racer, slope: number, own: THREE.Object3D, every: number, glance?: number, light?: Light | null): void;
   dispose(): void;
 }
 
 export function createRear(renderer: THREE.WebGLRenderer, width: number, far = 900): Rear {
   const target = new THREE.WebGLRenderTarget(width, Math.round(width / REAR_ASPECT), { ...LIGHT, samples: width > 500 ? 4 : 0 });
   const camera = new THREE.PerspectiveCamera(17, REAR_ASPECT, 0.3, far);
+  /** Where a mirror made in parts is put together, out of sight. */
+  let work: THREE.WebGLRenderTarget | null = null;
+  let part = 0;
   let turn = 0;
   return {
     texture: target.texture,
-    draw(scene, c, slope, own, every, glance = 0) {
-      if (turn++ % every) return;
-      aimed(camera, c, slope, glance);
+    draw(scene, c, slope, own, every, glance = 0, light = null) {
+      // Once begun it is finished, however often it is wanted.
+      if (turn++ % every && !part) return;
+      // What stands there is seen from one place, both halves, and what moves from where the car is by then.
+      if (part !== 1) aimed(camera, c, slope, glance);
+      if (light) work ??= target.clone();
       const shadows = renderer.shadowMap.autoUpdate;
       const seen = own.visible;
       own.visible = false;
       renderer.shadowMap.autoUpdate = false;
-      renderer.setRenderTarget(target);
-      renderer.render(scene, camera);
+      const clears = renderer.autoClear;
+      renderer.autoClear = part === 0;
+      renderer.setRenderTarget(light ? work : target);
+      const sharp = target.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
+      light?.(camera.position, sharp, part);
+      try {
+        renderer.render(scene, camera);
+      } finally {
+        // Back before anybody is told that it is over: the field's wheels and soft shadows are put together again there, the car's own among them.
+        own.visible = seen;
+        light?.(null, sharp, part);
+        renderer.autoClear = clears;
+      }
+      if (light) {
+        part = (part + 1) % PARTS;
+        if (!part) {
+          renderer.initRenderTarget(target);
+          renderer.copyTextureToTexture(work!.texture, target.texture);
+        }
+      }
       renderer.setRenderTarget(null);
       renderer.shadowMap.autoUpdate = shadows;
-      own.visible = seen;
     },
-    dispose: () => target.dispose()
+    dispose() {
+      target.dispose();
+      work?.dispose();
+    }
   };
 }
 

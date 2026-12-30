@@ -129,6 +129,15 @@
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+/* The way on from a result card stays in sight however long the scores are,
+   once there are no initials to give, whose box it could cover. */
+.overlay-content:not(:has(.hs-entry:not([hidden]))) > .hs-panel ~ .btn-large {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  box-shadow: 0 0 0 0.4rem #0d111c;
+}
+
 .play-icon {
   display: block;
   font-size: 2.75rem;
@@ -518,10 +527,110 @@ html.game-full {
     min-width: 0;
   }
 
-  /* HOTFIX's five readouts are wider than the column in one row. */
+  /* HOTFIX's five readouts are wider than the column in one row: the two sums
+     of money share the first, and the rest the second. */
   #hotfix-root.is-full .scores:not(#_) {
     display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  #hotfix-root.is-full .score-item {
+    grid-column: span 2;
+    min-width: 0;
+    padding: 0.1rem 0.25rem;
+  }
+
+  #hotfix-root.is-full .score-item:is(:first-child, :last-child) {
+    grid-column: span 3;
+  }
+
+  #hotfix-root.is-full .score-item:last-child {
+    order: -1;
+  }
+
+  #hotfix-root.is-full .score-item:first-child {
+    order: -2;
+  }
+
+  #hotfix-root.is-full .score-value {
+    font-size: 0.75rem;
+    letter-spacing: 0;
+  }
+
+  #hotfix-root.is-full .touch-btn {
+    height: auto;
+    aspect-ratio: 1;
+  }
+
+  /* Four lines, or the buttons under it move with every change of its words. */
+  #hotfix-root.is-full > .objective {
+    min-height: 4.6rem;
+  }
+
+  /* Line Hold's wave button comes first, then its towers in one row, and what
+     a chosen tower can become under them, all above the fold. */
+  #towerdefense-root.is-full .overlay-content:not(#_):not(#_) {
+    padding-block: var(--space-sm);
+  }
+
+  #towerdefense-root.is-full .overlay-content :is(.play-icon, p) {
+    margin-bottom: var(--space-sm);
+  }
+
+  #towerdefense-root.is-full .action-bar {
+    display: contents;
+  }
+
+  #towerdefense-root.is-full .controls:not(#_):not(#_) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    gap: 6px;
+  }
+
+  #towerdefense-root.is-full .controls:not(#_):not(#_) > *,
+  #towerdefense-root.is-full .run-controls {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  #towerdefense-root.is-full .action-bar .tower-info {
+    align-self: center;
+    font-size: 0.62rem;
+    letter-spacing: 0;
+  }
+
+  #towerdefense-root.is-full .action-bar :is(.wave-btn, .upgrade-btn, .fast-btn) {
+    justify-content: center;
+    padding: 0;
+    font-size: 0.68rem;
+    letter-spacing: 0;
+  }
+
+  #towerdefense-root.is-full .tool-name {
+    font-size: 0.6rem;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  #towerdefense-root.is-full .stand-down-btn {
+    min-height: 36px;
+  }
+
+  #towerdefense-root.is-full .action-bar .wave-btn {
+    min-width: 0;
+    order: -2;
+  }
+
+  #towerdefense-root.is-full .action-bar .fast-btn {
+    order: -1;
+  }
+
+  #towerdefense-root.is-full .tool-bar:not(#_):not(#_) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #towerdefense-root.is-full :is(.tool-stats, .tool-swatch) {
+    display: none;
   }
 
   #primetime-root.is-full .score-value.weapon {

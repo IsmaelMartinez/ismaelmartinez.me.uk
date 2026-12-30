@@ -130,7 +130,6 @@ export function buildTunnel(t: Track, soup: (i: number) => Soup, fronts: (i: num
       // Where the road runs away downhill the front reaches down after it.
       const foot = k ? base + lo : Math.min(t.wallYL[i % t.n], t.wallYR[i % t.n]) + HIGH + 1.4;
       wall(fronts(Math.min(i, to - 1)), a, b, [foot, foot], [base + hi, base + hi], FRONT.flats, CREAM);
-      wall(fronts(Math.min(i, to - 1)), b, a, [foot, foot], [base + hi, base + hi], FRONT.flats, CREAM);
     }
   }
   // The mouths: a deep pale frame round a dark edge.
@@ -141,9 +140,10 @@ export function buildTunnel(t: Track, soup: (i: number) => Soup, fronts: (i: num
     const mid: V3 = [(l[0] + r[0]) / 2 + Math.cos(a) * dir * 0.5, 0, (l[2] + r[2]) / 2 + Math.sin(a) * dir * 0.5];
     const across = Math.hypot(r[0] - l[0], r[2] - l[2]);
     const top = Math.min(t.wallYL[i % t.n], t.wallYR[i % t.n]) + HIGH - 0.35;
-    s.box(mid[0], top, mid[2], a, 1.6, 2.5, across + 1.2, [0.6, 0.57, 0.5], 0.85, 0, false);
+    s.box(mid[0], top, mid[2], a, 1.7, 2.5, across + 1.2, [0.6, 0.57, 0.5], 0.85, 0, false);
     for (const side of [-1, 1] as const) {
-      const p = beside(t, i, side, 2.45, -3);
+      // A little behind the lining it frames: in one plane with it the two take turns, pixel by pixel.
+      const p = beside(t, i, side, 2.54, -3);
       s.box(p[0] + Math.cos(a) * dir * 0.4, p[1], p[2] + Math.sin(a) * dir * 0.4, a, 1.4, HIGH + 3, 4.3, [0.5, 0.47, 0.41], 0.9, 0, false);
       // Red and white on the corner the cars see.
       for (let k = 0; k < 5; k++) {

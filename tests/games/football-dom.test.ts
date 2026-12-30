@@ -25,11 +25,15 @@ import {
   CROWD_GOAL_HOLD,
   CROWD_HELD_TENSION,
   CROWD_SHOOTOUT_TENSION,
-  NEAR_MISS_WINDOW
+  LAST_PICTURE,
+  NEAR_MISS_WINDOW,
+  RESULT_GUARD,
+  WHISTLE_HOLD
 } from '../../src/games/football/game';
 import * as shootoutModule from '../../src/games/football/shootout';
 import {
   createFrameDriver,
+  hsPanelHtml,
   installCanvasContext,
   installJsdomShims,
   installLocalStorage,
@@ -100,6 +104,7 @@ const PAGE_HTML = `
     <button id="btn-shoot"></button>
     <button id="btn-cross"></button>
     <button id="btn-pass"></button>
+    ${hsPanelHtml('football')}
   </div>`;
 
 const frames = createFrameDriver();
@@ -115,6 +120,8 @@ beforeEach(() => {
   installJsdomShims();
   installCanvasContext();
   frames.install();
+  // There is no board to read here.
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
   mountHtml(PAGE_HTML);
   initFootballGame();
   frames.syncClock();
@@ -146,6 +153,9 @@ function nextTickRaises(event: MatchEvent, settle?: (m: matchModule.MatchState) 
     return [event];
   });
   frames.step(1);
+  // The whistle is left on the pitch for a moment, and a result does not answer
+  // a press at once.
+  if (event.type === 'end') frames.advance(WHISTLE_HOLD + (event.pendingShootout ? 0.05 : RESULT_GUARD + 0.05));
 }
 
 /**
@@ -333,6 +343,7 @@ describe("CALCIO '90 attract mode is silent (#368)", () => {
       m.winner = 1;
     });
     tapCanvas(); // full time -> game over
+    frames.advance(LAST_PICTURE + RESULT_GUARD + 0.05);
     tapCanvas(); // game over -> title, still on the menu theme
     expect(mockAudio.stop).not.toHaveBeenCalled();
 
@@ -356,6 +367,7 @@ describe("CALCIO '90 ends a run on its own phrase (#417)", () => {
       m.winner = champion ? 0 : 1;
     });
     tapCanvas(); // full time -> the end screen, which finishes the run
+    frames.advance(LAST_PICTURE + RESULT_GUARD + 0.05);
   }
 
   it('ends a knockout on the eliminated phrase in place of the game-over effect', () => {
@@ -622,6 +634,7 @@ describe("CALCIO '90's match sound follows the match", () => {
     expect(plays()).not.toContain('whistle-full');
 
     tapCanvas(); // full time -> the tables
+    frames.advance(RESULT_GUARD + 0.05);
     tapCanvas(); // the tables -> the next match
     mockAudio.playStinger.mockImplementation(() => false);
     endMatch();
@@ -700,9 +713,214 @@ describe("CALCIO '90's stand comes and goes with the match", () => {
       m.winner = 1;
     });
     tapCanvas(); // full time -> game over, which finishes the run
+    frames.advance(LAST_PICTURE + RESULT_GUARD + 0.05);
     tapCanvas(); // game over -> title
     frames.advance(1);
     expect(mockSound.crowd.start).toHaveBeenCalledTimes(1);
     expect(mockSound.crowd.stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** Which picture is up, asked of the one thing on the page that says so: the class of a game in play. */
+const playing = () => document.getElementById('football-root')!.classList.contains('playing');
+
+describe("CALCIO '90's results wait for whoever is still pressing", () => {
+  const wins = (m: matchModule.MatchState) => {
+    m.phase = 'over';
+    m.winner = 0;
+  };
+
+  it('keeps full time and the tables up through a hand mashing at the whistle', () => {
+    const record = vi.spyOn(tournamentModule, 'recordPlayerMatch');
+    startAMatch();
+    vi.spyOn(matchModule, 'tickMatch').mockImplementationOnce(m => {
+      wins(m);
+      return [];
+    });
+    /** Presses A eight times a second until the game is where it is asked to be. */
+    const mashUntil = (there: () => boolean) => {
+      for (let i = 0; i < 80; i++) {
+        if (there()) return (i * 125) / 1000;
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z' }));
+        frames.step(1, 60);
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'z' }));
+        frames.step(1, 65);
+      }
+      throw new Error('never got there');
+    };
+    frames.step(1);
+    expect(mashUntil(() => record.mock.calls.length === 1)).toBeGreaterThan(WHISTLE_HOLD - 0.5);
+    // Two screens stand between the whistle and the next match.
+    expect(mashUntil(playing)).toBeGreaterThan(RESULT_GUARD * 2);
+  });
+
+  it('leaves the pitch in sight at the final whistle, then settles the match once', () => {
+    const record = vi.spyOn(tournamentModule, 'recordPlayerMatch');
+    startAMatch();
+    vi.spyOn(matchModule, 'tickMatch').mockImplementationOnce(m => {
+      wins(m);
+      return [];
+    });
+    frames.step(1);
+    frames.advance(WHISTLE_HOLD - 0.5);
+    expect(playing()).toBe(true);
+    expect(record).not.toHaveBeenCalled();
+    frames.advance(1);
+    expect(playing()).toBe(false);
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CALCIO '90's team grid is touched where it is", () => {
+  /** A canvas shown at one CSS pixel to one of its own, which jsdom does not lay out. */
+  function tapAt(x: number, y: number): void {
+    const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: canvas.width, height: canvas.height }) as DOMRect;
+    const k = canvas.width / 320;
+    canvas.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x * k, clientY: y * k }));
+  }
+
+  it('opens the side under the finger, and starts only on its half of the question', () => {
+    const create = vi.spyOn(tournamentModule, 'createRun');
+    tapAt(160, 110); // title -> the grid
+    for (let i = 0; i < 12; i++) {
+      tapAt(49 + (i % 4) * 76, 54 + Math.floor(i / 4) * 42);
+      tapAt(205, 147); // NO
+      expect(create).not.toHaveBeenCalled();
+      tapAt(49 + (i % 4) * 76, 54 + Math.floor(i / 4) * 42);
+      tapAt(20, 20); // beside the card
+      expect(create).not.toHaveBeenCalled();
+    }
+    tapAt(160, 218); // nobody there
+    tapAt(277, 138); // Scotland
+    tapAt(160, 90); // on the card, but not on an answer
+    expect(create).not.toHaveBeenCalled();
+    tapAt(118, 147); // YES
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][1]).toBe('SCO');
+  });
+});
+
+describe("CALCIO '90 left in the middle of a match", () => {
+  it('waits, with nothing held, and goes on at a tap', () => {
+    startAMatch();
+    frames.advance(1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    window.dispatchEvent(new Event('blur'));
+    const ticks = vi.spyOn(matchModule, 'tickMatch');
+    frames.advance(1);
+    expect(ticks).not.toHaveBeenCalled();
+    tapCanvas();
+    frames.advance(0.25);
+    expect(ticks).toHaveBeenCalled();
+    expect(ticks.mock.calls[0][2]).toMatchObject({ x: 0, y: 0 });
+  });
+});
+
+describe("CALCIO '90 opened over the whole screen on a phone", () => {
+  const finger = (type: string) =>
+    window.dispatchEvent(Object.assign(new MouseEvent(type), { pointerId: 1, pointerType: 'touch' }));
+
+  it('waits for the finger to leave, and leaves the next page alone', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+      const root = document.getElementById('football-root')!;
+      const clicks = vi.fn();
+      const button = document.createElement('button');
+      button.id = 'full-btn';
+      button.addEventListener('click', clicks);
+      root.append(button);
+      finger('pointerdown');
+      tapCanvas();
+      vi.advanceTimersByTime(500);
+      expect(clicks).not.toHaveBeenCalled();
+      finger('pointerup');
+      // Another cabinet by then, with a button of the same name.
+      const next = document.createElement('div');
+      next.append(button);
+      root.replaceWith(next);
+      vi.advanceTimersByTime(500);
+      expect(clicks).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("CALCIO '90's last moments", () => {
+  const key = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { key: 'z' }));
+
+  it('does not take the first penalty with a button held since the match', () => {
+    const created = vi.spyOn(shootoutModule, 'createShootout');
+    startAMatch();
+    key('keydown');
+    endLevelWithShootout();
+    const s = created.mock.results.at(-1)!.value as shootoutModule.ShootoutState;
+    frames.step(2, 100);
+    expect(s.charge).toBe(0);
+    key('keyup');
+    frames.step(1, 100);
+    expect(s.kicks).toHaveLength(0);
+    // One of its own does, and a game that is left lets go of it.
+    key('keydown');
+    frames.step(1, 100);
+    expect(s.charge).toBeGreaterThan(0);
+    window.dispatchEvent(new Event('blur'));
+    tapCanvas();
+    frames.step(1, 100);
+    expect(s.kicks).toHaveLength(0);
+    expect(s.charge).toBe(0);
+    // Nor by the pause button, with the button let go of before coming back.
+    key('keyup');
+    frames.step(1, 100);
+    key('keydown');
+    frames.step(1, 100);
+    expect(s.charge).toBeGreaterThan(0);
+    pause();
+    window.dispatchEvent(new Event('blur'));
+    pause();
+    frames.step(2, 100);
+    expect(s.kicks).toHaveLength(0);
+  });
+
+  /** A run that is over at the whistle, with the match left standing on the pitch. */
+  function lastWhistle(): void {
+    const realRecord = tournamentModule.recordPlayerMatch;
+    vi.spyOn(tournamentModule, 'recordPlayerMatch').mockImplementation((run, result) => {
+      realRecord(run, result);
+      run.over = true;
+    });
+    vi.spyOn(tournamentModule, 'runScore').mockReturnValue(5000);
+    startAMatch();
+    vi.spyOn(matchModule, 'tickMatch').mockImplementationOnce(m => {
+      m.phase = 'over';
+      m.winner = 0;
+      return [];
+    });
+    frames.step(1);
+  }
+  const boardIsUp = () => !document.querySelector<HTMLElement>('.hs-panel')!.hidden;
+
+  it('keeps the initials up through a second tap', () => {
+    lastWhistle();
+    frames.advance(WHISTLE_HOLD + RESULT_GUARD);
+    tapCanvas(); // full time -> game over
+    frames.advance(RESULT_GUARD + 0.05);
+    expect(boardIsUp()).toBe(false);
+    tapCanvas();
+    expect(boardIsUp()).toBe(true);
+    tapCanvas();
+    expect(boardIsUp()).toBe(true);
+    frames.advance(RESULT_GUARD + 0.05);
+    tapCanvas();
+    expect(boardIsUp()).toBe(false);
+  });
+
+  it('puts a finished run on the board though the page is left at the whistle', () => {
+    lastWhistle();
+    expect(boardIsUp()).toBe(false);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(boardIsUp()).toBe(true);
   });
 });

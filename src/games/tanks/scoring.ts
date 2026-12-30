@@ -13,7 +13,8 @@
  * miniature — so `add` drops any non-positive award instead of banking it.
  */
 
-export type TankMode = 'cpu' | '2p';
+/** `online` is two players on two devices, each with a seat of their own. */
+export type TankMode = 'cpu' | '2p' | 'online';
 
 /** Points per hp of damage landed on the opponent. */
 const DAMAGE_POINTS = 1;
@@ -85,7 +86,8 @@ export function createScoreLedger(): ScoreLedger {
  *
  * Vs-CPU only, and deliberately so: in two-player both tanks are driven from
  * the same keyboard, so one person can farm any score they like by lining a
- * defenceless second tank up and shelling it. A 2P match still scores on
+ * defenceless second tank up and shelling it, and two devices can be one
+ * person's just as well. A 2P match still scores on
  * screen, but it reaches neither the world board nor the personal best that
  * feeds the arcade floor's attract screens. Do not widen this gate.
  */

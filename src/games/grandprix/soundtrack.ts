@@ -32,4 +32,4 @@ export type Soundtrack = Records<Mood>;
 
 /** The podium has its moment before the menu's tune comes back. */
 export const createSoundtrack = (audio: GameAudio, load?: (url: string) => Promise<ArrayBuffer>): Soundtrack =>
-  createRecords<Mood>(audio, { tunes: TUNES, level: LEVEL, once: { podium: 'menu' }, load });
+  createRecords<Mood>(audio, { tunes: TUNES, level: LEVEL, once: { podium: 'menu' }, ducks: ['race'], load });

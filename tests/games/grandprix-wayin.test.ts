@@ -3,7 +3,7 @@
  * being caught on it, calls that can no longer be kept, the softer set, the road to the first bend, and a rival who never stops.
  */
 import { describe, expect, it } from 'vitest';
-import { callPit, createSession, limited, lineUp, nextLap, offersSoft, pressPit, putOnTrack, tickSession, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { callPit, createSession, limited, lineUp, nextLap, offersSoft, pressPit, putOnTrack, softFor, softLasts, tickSession, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { buildTrack, DS, gapTo, sampleAt, type Track } from '../../src/games/grandprix/track';
 import { CIRCUITS, type CircuitId } from '../../src/games/grandprix/circuits';
 import { fromLine, goresOf, laneOf, lanePath, PIT_LIMIT, pitSide, tyresAt } from '../../src/games/grandprix/pits';
@@ -228,6 +228,52 @@ describe('the softer set', () => {
     expect([c.stops, c.health.soft, c.softs, c.boxing]).toEqual([1, true, false, false]);
   });
 
+  it('is offered only for a stop from which it lasts to the flag, and otherwise says what it is good for', () => {
+    for (const laps of [3, 5, 10]) {
+      let offers = 0;
+      for (let lap = 0; lap < laps - 1; lap++) for (const u of [900, -20]) {
+        const s = alone('monza', { toll: 'tyres', laps });
+        const c = s.cars[0];
+        setDown(s, u, 0, 60);
+        c.lap = lap;
+        c.boxing = true;
+        const { good, togo } = softFor(s);
+        // Past the way in the call is for the next time round, and so is what the tyres are for.
+        expect(togo).toBe(laps - lap - 1 - (nextLap(s) ? 1 : 0));
+        expect(good).toBeLessThanOrEqual(lifeOf(laps) * SOFT.life);
+        if (togo < 1) continue;
+        expect(softLasts(s), `${laps} laps, ${togo} to go`).toBe(togo <= good);
+        if (softLasts(s)) offers++;
+      }
+      expect(offers, `${laps}`).toBeGreaterThan(0);
+    }
+  });
+
+  it('is settled for a rival as it turns in, on the lap it is good for and no other', () => {
+    let [soft, hard] = [0, 0];
+    for (const seed of [104729, 209458]) {
+      const s = createSession(lay('montmelo'), { mode: 'race', laps: 5, entries: entriesOf(newCareer()), difficulty: 'pro', seed, toll: 'tyres' });
+      const wants = s.cars.map(c => c.softs);
+      const bot = lineDriver(0.9);
+      const was = s.cars.map((): boolean | undefined => undefined);
+      for (let k = 0; k < 60 * 420 && soft + hard < 40; k++) {
+        tickSession(s, bot(s), 1 / 60);
+        s.cars.forEach((c, n) => {
+          if (n === s.player) return;
+          if (c.pit?.phase === 'in' && was[n] === undefined) {
+            was[n] = c.pit.soft;
+            expect(c.pit.soft).toBe(wants[n] && softPays(5, c.lap + 1));
+            if (c.pit.soft) soft++;
+            else hard++;
+          }
+          if (c.pit?.phase === 'out' && was[n] !== undefined && c.stops === 1) expect(Boolean(c.health.soft)).toBe(was[n]);
+        });
+      }
+    }
+    expect(soft).toBeGreaterThan(1);
+    expect(hard).toBeGreaterThan(5);
+  });
+
   it('pays for a late stop and never for an early one, and leaves a stop itself worth making', () => {
     for (const laps of [3, 5, 10]) {
       const good = Array.from({ length: laps - 1 }, (_, k) => k + 1).filter(lap => softPays(laps, lap));
@@ -297,10 +343,12 @@ describe('back in the race', () => {
       for (let k = 0; k < 5 / DT; k++) {
         const want = Array.from({ length: 45 }, (_, q) => Math.sqrt((c.profile[(c.place.i + q) % t.n] * 0.8) ** 2 + 2 * 30 * q * DS));
         foot = c.vx > Math.min(...want) + (foot ? -2 : 0) && c.vx > 22;
+        // Whoever is slower than the one in front has not run into them: that is the one in front moving over onto a car beside them.
+        const faster = o.vx > c.vx;
         const e = tickSession(s, foot ? { ...bot(s), throttle: 0, brake: 1 } : bot(s), DT);
         const gap = gapTo(c.place.s, o.place.s, t.length);
         if (gap < 0 && gap > -12 && foot) near++;
-        if (e.some(q => q.type === 'hit' && !q.wall && q.force > 0.3) && gap < -4) hit.push(`${id} from ${back} m, ${dares ? 'daring' : 'not daring'}`);
+        if (e.some(q => q.type === 'hit' && !q.wall && q.force > 0.3) && gap < -4 && faster) hit.push(`${id} from ${back} m, ${dares ? 'daring' : 'not daring'}`);
       }
     }
     expect(near).toBeGreaterThan(200);
@@ -326,5 +374,31 @@ describe('back in the race', () => {
     const late = at(4.2);
     expect(late?.kind).toBe('stays');
     expect(late!.cost).toBeGreaterThan(0.5);
+  });
+});
+
+describe('the limiter of the wet way in', () => {
+  it('holds nobody back on a straight, least of all with boost', () => {
+    for (const autoBrake of [false, true]) {
+      const t = lay('hockenheim');
+      const s = alone('hockenheim');
+      s.autoBrake = autoBrake;
+      const me = s.cars[0];
+      const steer = lineDriver(0.93, true);
+      const from = me.dist;
+      let top = 0;
+      let lifted = 0;
+      for (let time = 0; me.dist < from + t.length && time < 200; time += DT) {
+        const does = steer(s);
+        const flat = does.throttle > 0.9 && does.brake < 0.05;
+        me.boost = 1;
+        tickSession(s, { ...does, boost: flat && me.vx > 60 }, DT);
+        top = Math.max(top, me.vx);
+        if (flat && !autoBrake && me.vx > 80 && me.throttle < 0.9) lifted += DT;
+      }
+      // Its own car runs out of breath at some 89.6 m/s; the shove of the boost is worth more than a metre on top of that.
+      expect(top, `help ${autoBrake}`).toBeGreaterThan(90.4);
+      expect(lifted, 'seconds the throttle was taken away').toBe(0);
+    }
   });
 });

@@ -183,6 +183,7 @@ export const translations = {
     'fun.lemmings.cleared': 'Cleared',
     'fun.lemmings.spawnRate': 'Release rate',
     'fun.lemmings.nuke': 'Nuke',
+    'fun.lemmings.nukeSure': 'Sure?',
     'fun.lemmings.nukeTitle':
       'End this level now: blow up every critter and score whoever you have already rescued',
     'fun.lemmings.skillBlocker': 'Blocker',
@@ -195,43 +196,61 @@ export const translations = {
       'Tap or click a critter to apply the selected skill. Stuck? 💥 Nuke clears the field and ends the level there and then.',
     'fun.lemmings.stuckHint':
       'Nothing has moved for a while: the critters look stuck. Give one of them a skill to open a way through, or press 💥 Nuke to clear the field and end the level with whoever you have already rescued.',
-    'fun.lemmings.hint6':
+    'fun.lemmings.hint.threeInARow':
       'Float down off the ledge, bash through the pillar, then build up to the exit.',
-    'fun.lemmings.hint7': 'Block the crowd before the cliff, then dig a shaft down to the exit.',
-    'fun.lemmings.hint8':
+    'fun.lemmings.hint.holdTheLine': 'Block the crowd before the cliff, then dig a shaft down to the exit.',
+    'fun.lemmings.hint.upAndOver':
       'Build a staircase up onto the shelf, then bash through the wall to the exit.',
-    'fun.lemmings.hint9':
+    'fun.lemmings.hint.downTheShaft':
       'Give every critter an umbrella before the drop, then dig down to the exit.',
-    'fun.lemmings.hint10': 'Dig through the floor, then build a ramp up to the exit platform.',
-    'fun.lemmings.hint11':
+    'fun.lemmings.hint.downAndUp': 'Dig through the floor, then build a ramp up to the exit platform.',
+    'fun.lemmings.hint.wallAndStep':
       'Bash through the wall, then build a staircase up to the ledge beyond it.',
-    'fun.lemmings.hint12': 'Umbrellas for the drop into the pit, then bash through the right wall.',
-    'fun.lemmings.hint13':
+    'fun.lemmings.hint.intoThePit': 'Umbrellas for the drop into the pit, then bash through the right wall.',
+    'fun.lemmings.hint.doubleTrouble':
       'Two hatches, one door — both crowds walk straight home, just from opposite sides.',
-    'fun.lemmings.hint14':
+    'fun.lemmings.hint.beatTheClock':
       'The clock is ticking: raise the release rate, bash through the wall, and hustle everyone home.',
-    'fun.lemmings.hint15':
+    'fun.lemmings.hint.steelFloor':
       'Grey steel resists every spade — dig where the floor is still brown earth.',
-    'fun.lemmings.hint16':
+    'fun.lemmings.hint.overTheSteel':
       'Bashers bounce off steel. Build a ramp and send the crowd over the top.',
-    'fun.lemmings.hint17':
+    'fun.lemmings.hint.twoStreams':
       'One hatch opens high, one low — umbrellas are only for the cliff crowd.',
-    'fun.lemmings.hint18':
+    'fun.lemmings.hint.steelSeam':
       'Spades bounce off steel. Dig the one earth seam on the left to drop through.',
-    'fun.lemmings.hint19':
+    'fun.lemmings.hint.rushHour':
       'The right crowd is safe; bridge the left crowd over the gap before the clock runs out.',
-    'fun.lemmings.hint20':
+    'fun.lemmings.hint.longWayHome':
       'Float down to the shelf, bash through the wall, then build up to the door.',
-    'fun.lemmings.hint21':
+    'fun.lemmings.hint.beatTheDrop':
       'Umbrellas first so nobody splats, then dig through the pan — before the clock runs out.',
-    'fun.lemmings.hint22':
+    'fun.lemmings.hint.secondWind':
       'The valley is too deep to climb out — build a staircase up the far bank and the crowd follows.',
-    'fun.lemmings.hint23':
-      'One bridge cannot span the gorge — a second builder must take over at the tip of the first.',
-    'fun.lemmings.hint24':
+    'fun.lemmings.hint.acrossTheGorge':
+      'One bag of bricks falls short of the far side. Start at the very edge, and tap the Builder again before it runs out.',
+    'fun.lemmings.hint.theGauntlet':
       'Bash the earth wall on the left, build over the steel on the right — and watch the clock.',
-    'fun.lemmings.hint25':
+    'fun.lemmings.hint.lastStand':
       'Bash the earth wall on the left, ramp over the steel on the right — two crowds, one clock.',
+    'fun.lemmings.hint.thinIce':
+      'No spades here, but the floor is paper-thin: one Bomber blows a way down for everyone else.',
+    'fun.lemmings.hint.cellarDoor':
+      'The floor is steel on the exit\'s side. Dig down on the left, then bash through the cellar wall.',
+    'fun.lemmings.hint.theIsland':
+      'The door is on an island. Bridge the gap on both sides: tap a Builder right at each edge.',
+    'fun.lemmings.hint.threeBasements':
+      'Three steel floors, each with one patch of earth at the opposite end. Dig, cross over, dig again.',
+    'fun.lemmings.hint.steelFoot':
+      'The hill stands on a sheet of steel. Build a ramp up onto the sheet, then bash in above it.',
+    'fun.lemmings.hint.threeFlights':
+      'The door is three staircases up. Tap the Builder again before the bricks run out and it keeps going.',
+    'fun.lemmings.hint.holdTheBridge':
+      'Send a Builder ahead and keep topping its bricks up. Hold the rest with a Blocker, and blow it up at the end.',
+    'fun.lemmings.hint.bothEndsBurning':
+      'Dig the left crowd out of the loft, bash the right crowd through the wall, and mind the clock.',
+    'fun.lemmings.hint.landingPad':
+      'Float one down to build a ramp under the ledge, topped up once. Hold the rest with a Blocker, then blow it up.',
     'fun.lemmings.score': 'Score',
     'fun.lemmings.timeBonus': 'Time bonus',
     'fun.lemmings.perfectBonus': 'Nobody lost!',
@@ -250,6 +269,7 @@ export const translations = {
     'fun.lemmings.victoryDesc': 'You guided the critters through every level!',
     'fun.lemmings.selectLevel': 'Select Level',
     'fun.lemmings.levelSelectTitle': 'Choose a Level',
+    'fun.lemmings.go': 'Go!',
     'fun.lemmings.locked': 'Locked',
     'fun.lemmings.back': 'Back',
     'fun.snake.title': 'Snake Game',
@@ -267,7 +287,7 @@ export const translations = {
     'fun.tanks.vsCpu': 'Play vs CPU',
     'fun.tanks.twoPlayer': '2 Players',
     'fun.tanks.instructions': 'Set your angle and power, watch the wind, and blast the enemy tank. First to 3 rounds wins the match!',
-    'fun.tanks.difficulty': 'CPU difficulty',
+    'fun.tanks.difficulty': 'Difficulty',
     'fun.tanks.difficultyRookie': 'Rookie',
     'fun.tanks.difficultyGunner': 'Gunner',
     'fun.tanks.difficultyVeteran': 'Veteran',
@@ -285,10 +305,11 @@ export const translations = {
     'fun.tanks.player1': 'Player 1',
     'fun.tanks.player2': 'Player 2',
     'fun.tanks.cpu': 'CPU',
-    'fun.tanks.winsRound': 'wins the round!',
-    'fun.tanks.winsMatch': 'wins the match!',
+    'fun.tanks.winsRound': '{player} wins the round!',
+    'fun.tanks.winsMatch': '{player} wins the match!',
     'fun.tanks.draw': 'Mutual destruction!',
     'fun.tanks.nextRound': 'Next Round',
+    'fun.tanks.endMatch': 'End match',
     'fun.tanks.playAgain': 'New Match',
     'fun.tanks.score': 'Score',
     'fun.tanks.scoreP2': 'P2 score',
@@ -300,6 +321,47 @@ export const translations = {
     'fun.tanks.weaponHeavy': 'Heavy Shell',
     'fun.tanks.weaponMirv': 'MIRV',
     'fun.tanks.weaponBounce': 'Skipper',
+    'fun.tanks.weaponMissileNote': 'A plain blast that never runs out',
+    'fun.tanks.weaponHeavyNote': 'A big blast that hits hard',
+    'fun.tanks.weaponMirvNote': 'Splits in five at the top of its flight',
+    'fun.tanks.weaponBounceNote': 'Skips twice off the ground, then blows',
+    'fun.tanks.duel.button': 'On two devices',
+    'fun.tanks.duel.inviteTitle': 'Invite a friend',
+    'fun.tanks.duel.inviteText': 'Scan the code with the other device, or send the link. The match starts when your friend joins.',
+    'fun.tanks.duel.code': 'Invite code to scan',
+    'fun.tanks.duel.link': 'Invite link',
+    'fun.tanks.duel.copy': 'Copy link',
+    'fun.tanks.duel.copied': 'Copied!',
+    'fun.tanks.duel.send': 'Send link',
+    'fun.tanks.duel.note': 'Your shots travel through free public relays, scrambled so only you two can read them.',
+    'fun.tanks.duel.joinTitle': "You're invited to a duel",
+    'fun.tanks.duel.joinText': 'Your friend is waiting on the other device.',
+    'fun.tanks.duel.join': 'Join',
+    'fun.tanks.duel.joiningTitle': 'Connecting…',
+    'fun.tanks.duel.joiningText': 'Looking for your friend. Their page has to be open.',
+    'fun.tanks.duel.resumeTitle': 'Match in progress',
+    'fun.tanks.duel.resumeText': 'Carry on where you left off?',
+    'fun.tanks.duel.resume': 'Carry on',
+    'fun.tanks.duel.failedTitle': 'No connection',
+    'fun.tanks.duel.failedText': 'Check your connection and try again.',
+    'fun.tanks.duel.overTitle': 'Match ended',
+    'fun.tanks.duel.leftText': 'Your friend has left.',
+    'fun.tanks.duel.astrayText': 'The two devices no longer agree on the match, so it has to stop here.',
+    'fun.tanks.duel.spentText': 'You have fired every shot a match allows, so it ends here.',
+    'fun.tanks.duel.back': 'Back',
+    'fun.tanks.duel.you': 'You',
+    'fun.tanks.duel.friend': 'Friend',
+    'fun.tanks.duel.yourTurn': 'Your turn',
+    'fun.tanks.duel.friendTurn': 'Waiting for your friend',
+    'fun.tanks.duel.offline': 'No connection, trying again…',
+    'fun.tanks.duel.youRound': 'You win the round!',
+    'fun.tanks.duel.friendRound': 'Your friend wins the round!',
+    'fun.tanks.duel.youMatch': 'You win the match!',
+    'fun.tanks.duel.friendMatch': 'Your friend wins the match!',
+    'fun.tanks.duel.leave': 'Leave',
+    'fun.tanks.duel.leaveTitle': 'Leave the match?',
+    'fun.tanks.duel.leaveText': 'It ends for both of you.',
+    'fun.tanks.duel.stay': 'Keep playing',
     'fun.city.title': 'Microcity',
     'fun.city.description': 'Zone, power, and grow a tiny city!',
     'fun.city.instructions': 'Every new map rolls its own water — a winding river, lakes or a coastline. Bridge it, lay roads, zone residential, commercial and industrial land next to them, and power it all. Homes want parks, forests or a waterside spot nearby — and a school to truly thrive. Give dense districts a road grid — one choked route jams traffic and stalls their growth. Beware fires and city politics: a fire station helps. Chase the goal banner to grow your city!',
@@ -340,6 +402,10 @@ export const translations = {
     'fun.city.income': 'Taxes',
     'fun.city.expenses': 'Upkeep',
     'fun.city.cantAfford': 'Not enough funds!',
+    'fun.city.perMonth': '/mo',
+    'fun.city.tapAgain': 'Tap the same tile again to confirm',
+    'fun.city.needsFill': 'Fill it first, or bridge it with a road',
+    'fun.city.needsClear': 'Clear it first with Bulldoze',
     'fun.city.milestone': 'Population',
     'fun.city.goal': 'Goal',
     'fun.city.objPop': '{n} residents',
@@ -378,6 +444,7 @@ export const translations = {
     'fun.towerdefense.statSplash': 'Splash radius in tiles',
     'fun.towerdefense.statSlow': 'Seconds of chill',
     'fun.towerdefense.upgrade': 'Upgrade tower',
+    'fun.towerdefense.fast': 'Waves at double speed',
     'fun.towerdefense.waveIn': 'Wave {n} in {s}s',
     'fun.towerdefense.waveNow': 'Wave {n} incoming!',
     'fun.towerdefense.waveCleared': 'Wave cleared',
@@ -435,7 +502,7 @@ export const translations = {
     'fun.primetime.title': 'Prime Time',
     'fun.primetime.description': 'Big money! Big prizes! Twin-stick carnage, live from 1999.',
     'fun.primetime.tagline': 'Three studios. One contestant. The prizes are real and so are the bullets.',
-    'fun.primetime.instructions': 'Welcome to the show! Clear each studio room of the crowd pouring through its doors, then walk out through a lit door to pick the next room on the map. Touching anything kills, so keep moving. Grab the cash, the prizes and the guns the stage hands throw in, collect keys for the bonus prize room, and survive three bosses. Every dollar goes to the world board.',
+    'fun.primetime.instructions': 'Shoot every room empty and leave by a lit door; a boss ends each studio. Touching anything kills, and five keys open the prize room.',
     'fun.primetime.start': 'Come on down!',
     'fun.primetime.playAgain': 'Play again',
     'fun.primetime.cash': 'Cash',
@@ -468,9 +535,13 @@ export const translations = {
     'fun.primetime.controls.touchMove': 'Drag anywhere on the left half of the screen.',
     'fun.primetime.controls.touchFire': 'Drag anywhere on the right half: the way you drag is the way you shoot.',
     'fun.primetime.controls.touchPause': 'The ⏸ button above the screen.',
+    'fun.primetime.controls.mouseShort': 'hold the mouse',
+    'fun.primetime.controls.leftThumb': 'left thumb',
+    'fun.primetime.controls.rightThumb': 'right thumb',
     'fun.primetime.pause': 'Pause',
     'fun.primetime.newRecord': 'New record!',
     'fun.primetime.paused': 'PAUSED',
+    'fun.primetime.pausedHint': 'P OR TAP TO GO ON',
     'fun.primetime.lastLife': 'LAST LIFE!',
     'fun.primetime.dome': 'PLEASURE DOME',
     'fun.primetime.studioBanner': 'STUDIO {n}',
@@ -531,6 +602,7 @@ export const translations = {
     'fun.hotfix.controls.padButtons': 'A gets in and out, B is the handbrake, X the horn.',
     'fun.hotfix.ui.newRecord': 'New personal best!',
     'fun.hotfix.ui.objPhone': '📞 A phone box is ringing. Follow the red arrow to it.',
+    'fun.hotfix.ui.objWait': '📞 The line is quiet. The next call is on its way.',
     'fun.hotfix.ui.objGoto': '➜ Go to {place}',
     'fun.hotfix.ui.objSweep': '➜ Drive past: {places}',
     'fun.hotfix.ui.objSquash': '➜ Squash the golden bugs: {n} left',
@@ -602,7 +674,73 @@ export const translations = {
     'fun.football.title': "Calcio '90",
     'fun.football.description': 'Top-down arcade football: one tournament, one sitting.',
     'fun.football.tagline': 'Two groups. One cup. Sixty seconds a match.',
-    'fun.football.instructions': 'Pick one of twelve sides, come top two in your group, then win a semi-final and a final. A shoots or slides, B crosses, C passes or switches player. The marker at your feet and the arrow in the panel turn red when you are in shooting range; outside it, A hoofs the ball clear instead. They turn blue when a ball in the air is within your reach, and that is when A is a header or a volley rather than a slide tackle. A goal pays 100, a group win 400, the cup 2500. There is no save and no continue: a run is one sitting.',
+    'fun.football.instructions': 'Pick one of twelve sides, come top two in your group, then win a semi-final and a final. The buttons are the 1990 machine\'s: A shoots or slides, B lofts it, C passes along the ground or switches player, and the game always tells you what each one does right now. Play a pass and you have the man it is for; press early and he plays it first time. At a throw-in or a corner the stick aims and a button takes it. Red at your feet means the goal is in range, blue that the ball is there to be headed. A goal pays 100, a group win 400, the cup 2500. There is no save and no continue: a run is one sitting.',
+    'fun.football.verbs': 'SHOOT,CLEAR,CROSS,PASS,TACKLE,PRESS,SWITCH,HEADER,LONG,SHORT,KICK',
+    'fun.football.dive': 'DIVE',
+    'fun.football.duel.button': 'Play a friend on two phones',
+    'fun.football.duel.league': 'League table',
+    'fun.football.duel.setupTitle': 'Play a friend',
+    'fun.football.duel.setupText': 'One phone each. Pick your side, then send your friend the invitation.',
+    'fun.football.duel.team': 'Your side',
+    'fun.football.duel.name': 'Your initials',
+    'fun.football.duel.kind': 'What to play',
+    'fun.football.duel.match': 'Full match',
+    'fun.football.duel.matchNote': 'Both phones on the same Wi-Fi',
+    'fun.football.duel.pens': 'Penalties',
+    'fun.football.duel.pensNote': 'From anywhere',
+    'fun.football.duel.ask': 'Invite',
+    'fun.football.duel.inviteTitle': 'Invite your friend',
+    'fun.football.duel.inviteText': 'Scan this with the other phone, or send the link. The game starts when your friend joins.',
+    'fun.football.duel.code': 'Invitation code to scan',
+    'fun.football.duel.link': 'Invitation link',
+    'fun.football.duel.copy': 'Copy link',
+    'fun.football.duel.copied': 'Copied!',
+    'fun.football.duel.send': 'Send link',
+    'fun.football.duel.note': 'The phones find each other through free public relays, scrambled so only you two can read it. The league shows your initials and results.',
+    'fun.football.duel.joinTitle': 'You are invited to play',
+    'fun.football.duel.joinMatch': 'A full match. Be on the same Wi-Fi as your friend, or it will be penalties.',
+    'fun.football.duel.joinPens': 'A penalty shootout. Pick your side and join.',
+    'fun.football.duel.join': 'Join',
+    'fun.football.duel.waitTitle': 'Getting ready',
+    'fun.football.duel.waitText': 'Looking for the other phone. Keep both pages open.',
+    'fun.football.duel.resumeTitle': 'Game in progress',
+    'fun.football.duel.resumeText': 'Go back to it?',
+    'fun.football.duel.resume': 'Go back',
+    'fun.football.duel.offline': 'No connection, trying again…',
+    'fun.football.duel.won': 'You win!',
+    'fun.football.duel.lost': '{name} wins',
+    'fun.football.duel.drawn': 'A draw',
+    'fun.football.duel.verdict-wait': 'Sending the result to the league…',
+    'fun.football.duel.verdict-counted': 'It counts for the league.',
+    'fun.football.duel.verdict-enough': 'You two have played your league games for today, so this one was for fun.',
+    'fun.football.duel.verdict-failed': 'The league could not be reached, so this one is not in the table.',
+    'fun.football.duel.verdict-practice': 'Not on the real site, so it does not count for the league.',
+    'fun.football.duel.again': 'Play again',
+    'fun.football.duel.askedAgain': 'Waiting for {name}…',
+    'fun.football.duel.wantsAgain': '{name} wants another game.',
+    'fun.football.duel.cutTitle': 'Connection lost',
+    'fun.football.duel.cutText': 'The phones lost each other, so this game does not count. You can carry on with penalties.',
+    'fun.football.duel.leftTitle': 'Game over',
+    'fun.football.duel.leftText': '{name} has left.',
+    'fun.football.duel.cheatTitle': 'Game stopped',
+    'fun.football.duel.cheatText': 'The other phone changed a kick after the fact, so this game does not count.',
+    'fun.football.duel.failedTitle': 'No connection',
+    'fun.football.duel.failedText': 'Check your connection and try again.',
+    'fun.football.duel.leaveTitle': 'Leave the game?',
+    'fun.football.duel.leaveText': 'It ends for both of you and does not count.',
+    'fun.football.duel.leave': 'Leave',
+    'fun.football.duel.stay': 'Keep playing',
+    'fun.football.duel.back': 'Back',
+    'fun.football.duel.yourKick': 'Your kick: aim, hold and let go',
+    'fun.football.duel.yourSave': 'In goal: pick a side and press',
+    'fun.football.duel.waiting': 'Waiting for {name}…',
+    'fun.football.duel.against': 'Playing {name}',
+    'fun.football.duel.leagueTitle': 'This month’s league',
+    'fun.football.duel.leagueLoading': 'Fetching the table…',
+    'fun.football.duel.leagueText': 'Games between two phones. Two points for a win, one for a draw.',
+    'fun.football.duel.leagueEmpty': 'Nobody has played yet this month. Be the first.',
+    'fun.football.duel.leagueFailed': 'The table could not be fetched.',
+    'fun.football.duel.columns': '#,Player,P,W,D,L,Goals,Pts',
     'fun.football.hint': 'Arrows or WASD move · Z shoot or slide · X cross · C pass or switch · P pause · Enter starts · a red marker means the goal is in range, a blue one means a header or volley is on',
     'fun.football.move': 'Move',
     'fun.football.shoot': 'Shoot',
@@ -848,6 +986,7 @@ export const translations = {
     'fun.lemmings.cleared': 'Superados',
     'fun.lemmings.spawnRate': 'Ritmo de salida',
     'fun.lemmings.nuke': 'Detonar',
+    'fun.lemmings.nukeSure': '¿Seguro?',
     'fun.lemmings.nukeTitle':
       'Termina el nivel ya: hace volar a todos los bichos y puntúa con los que ya hayas rescatado',
     'fun.lemmings.skillBlocker': 'Bloqueador',
@@ -860,45 +999,63 @@ export const translations = {
       'Toca un bicho para aplicar la habilidad seleccionada. ¿Atascado? 💥 Detonar despeja el campo y termina el nivel ahí mismo.',
     'fun.lemmings.stuckHint':
       'Hace un rato que no se mueve nada: los bichos parecen atascados. Dale una habilidad a alguno para abrir paso, o pulsa 💥 Detonar para despejar el campo y terminar el nivel con los que ya hayas rescatado.',
-    'fun.lemmings.hint6':
+    'fun.lemmings.hint.threeInARow':
       'Baja flotando de la repisa, perfora el pilar y luego construye una rampa hasta la salida.',
-    'fun.lemmings.hint7':
+    'fun.lemmings.hint.holdTheLine':
       'Bloquea a la multitud antes del precipicio y luego excava un pozo hasta la salida.',
-    'fun.lemmings.hint8':
+    'fun.lemmings.hint.upAndOver':
       'Construye una escalera hasta la repisa y luego perfora el muro hacia la salida.',
-    'fun.lemmings.hint9':
+    'fun.lemmings.hint.downTheShaft':
       'Dale un paraguas a cada bicho antes de la caída y luego excava hasta la salida.',
-    'fun.lemmings.hint10':
+    'fun.lemmings.hint.downAndUp':
       'Excava el suelo y luego construye una rampa hasta la plataforma de salida.',
-    'fun.lemmings.hint11':
+    'fun.lemmings.hint.wallAndStep':
       'Perfora el muro y luego construye una escalera hasta la cornisa que hay detrás.',
-    'fun.lemmings.hint12': 'Paraguas para caer al foso y luego perfora el muro derecho.',
-    'fun.lemmings.hint13':
+    'fun.lemmings.hint.intoThePit': 'Paraguas para caer al foso y luego perfora el muro derecho.',
+    'fun.lemmings.hint.doubleTrouble':
       'Dos trampillas, una puerta: ambos grupos caminan directos a casa, solo que desde lados opuestos.',
-    'fun.lemmings.hint14':
+    'fun.lemmings.hint.beatTheClock':
       'El reloj corre: sube el ritmo de salida, perfora el muro y llévalos a casa deprisa.',
-    'fun.lemmings.hint15':
+    'fun.lemmings.hint.steelFloor':
       'El acero gris resiste cualquier pala: excava donde el suelo aún es tierra marrón.',
-    'fun.lemmings.hint16':
+    'fun.lemmings.hint.overTheSteel':
       'Los perforadores rebotan en el acero. Construye una rampa y pasa por encima.',
-    'fun.lemmings.hint17':
+    'fun.lemmings.hint.twoStreams':
       'Una trampilla se abre en lo alto y otra abajo: los paraguas son solo para el grupo del precipicio.',
-    'fun.lemmings.hint18':
+    'fun.lemmings.hint.steelSeam':
       'Las palas rebotan en el acero. Perfora la única veta de tierra a la izquierda para caer al otro lado.',
-    'fun.lemmings.hint19':
+    'fun.lemmings.hint.rushHour':
       'El grupo derecho está a salvo; tiende un puente sobre el hueco para el izquierdo antes de que acabe el tiempo.',
-    'fun.lemmings.hint20':
+    'fun.lemmings.hint.longWayHome':
       'Flota hasta la repisa, perfora el muro y luego construye hasta la puerta.',
-    'fun.lemmings.hint21':
+    'fun.lemmings.hint.beatTheDrop':
       'Primero los paraguas para que nadie se estrelle, luego perfora la bandeja… antes de que acabe el reloj.',
-    'fun.lemmings.hint22':
+    'fun.lemmings.hint.secondWind':
       'El valle es demasiado hondo para salir andando: construye una escalera por la ladera opuesta y el grupo te sigue.',
-    'fun.lemmings.hint23':
-      'Un solo puente no cruza el barranco: un segundo constructor debe continuar desde la punta del primero.',
-    'fun.lemmings.hint24':
+    'fun.lemmings.hint.acrossTheGorge':
+      'Un saco de ladrillos no llega al otro lado. Empieza justo en el borde y toca otra vez al Constructor antes de que se le acaben.',
+    'fun.lemmings.hint.theGauntlet':
       'Perfora el muro de tierra a la izquierda, construye sobre el acero a la derecha… y vigila el reloj.',
-    'fun.lemmings.hint25':
+    'fun.lemmings.hint.lastStand':
       'Perfora el muro de tierra a la izquierda, sube por una rampa sobre el acero a la derecha: dos grupos, un reloj.',
+    'fun.lemmings.hint.thinIce':
+      'Aquí no hay palas, pero el suelo es finísimo: un Explosivo abre el camino hacia abajo para todos los demás.',
+    'fun.lemmings.hint.cellarDoor':
+      'El suelo del lado de la salida es de acero. Excava a la izquierda y luego perfora el muro del sótano.',
+    'fun.lemmings.hint.theIsland':
+      'La puerta está en una isla. Tiende un puente a cada lado: pon un Constructor justo en cada borde.',
+    'fun.lemmings.hint.threeBasements':
+      'Tres suelos de acero, cada uno con un trozo de tierra en el extremo opuesto. Excava, cruza y vuelve a excavar.',
+    'fun.lemmings.hint.steelFoot':
+      'La colina descansa sobre una plancha de acero. Sube a ella con una rampa y perfora por encima.',
+    'fun.lemmings.hint.threeFlights':
+      'La puerta está tres escaleras más arriba. Toca otra vez al Constructor antes de que se quede sin ladrillos y seguirá.',
+    'fun.lemmings.hint.holdTheBridge':
+      'Manda un Constructor y ve dándole más ladrillos. Frena al resto con un Bloqueador y hazlo volar al final.',
+    'fun.lemmings.hint.bothEndsBurning':
+      'Excava para sacar al grupo izquierdo del altillo, perfora el muro para el derecho y vigila el reloj.',
+    'fun.lemmings.hint.landingPad':
+      'Baja a uno en paraguas: que haga una rampa de dos sacos bajo la repisa. Frena al resto con un Bloqueador y hazlo volar.',
     'fun.lemmings.score': 'Puntos',
     'fun.lemmings.timeBonus': 'Bonus de tiempo',
     'fun.lemmings.perfectBonus': '¡Sin bajas!',
@@ -917,6 +1074,7 @@ export const translations = {
     'fun.lemmings.victoryDesc': '¡Guiaste a los bichos por todos los niveles!',
     'fun.lemmings.selectLevel': 'Elegir Nivel',
     'fun.lemmings.levelSelectTitle': 'Elige un Nivel',
+    'fun.lemmings.go': '¡Ya!',
     'fun.lemmings.locked': 'Bloqueado',
     'fun.lemmings.back': 'Atrás',
     'fun.snake.title': 'Juego de la Serpiente',
@@ -934,7 +1092,7 @@ export const translations = {
     'fun.tanks.vsCpu': 'Jugar contra la CPU',
     'fun.tanks.twoPlayer': '2 Jugadores',
     'fun.tanks.instructions': 'Ajusta el ángulo y la potencia, vigila el viento y destruye el tanque enemigo. ¡Gana el primero en llegar a 3 rondas!',
-    'fun.tanks.difficulty': 'Dificultad de la CPU',
+    'fun.tanks.difficulty': 'Dificultad',
     'fun.tanks.difficultyRookie': 'Novato',
     'fun.tanks.difficultyGunner': 'Artillero',
     'fun.tanks.difficultyVeteran': 'Veterano',
@@ -952,10 +1110,11 @@ export const translations = {
     'fun.tanks.player1': 'Jugador 1',
     'fun.tanks.player2': 'Jugador 2',
     'fun.tanks.cpu': 'CPU',
-    'fun.tanks.winsRound': '¡gana la ronda!',
-    'fun.tanks.winsMatch': '¡gana la partida!',
+    'fun.tanks.winsRound': '¡{player} gana la ronda!',
+    'fun.tanks.winsMatch': '¡{player} gana la partida!',
     'fun.tanks.draw': '¡Destrucción mutua!',
     'fun.tanks.nextRound': 'Siguiente Ronda',
+    'fun.tanks.endMatch': 'Terminar partida',
     'fun.tanks.playAgain': 'Nueva Partida',
     'fun.tanks.score': 'Puntos',
     'fun.tanks.scoreP2': 'Puntos J2',
@@ -967,6 +1126,47 @@ export const translations = {
     'fun.tanks.weaponHeavy': 'Obús pesado',
     'fun.tanks.weaponMirv': 'MIRV',
     'fun.tanks.weaponBounce': 'Rebote',
+    'fun.tanks.weaponMissileNote': 'Un proyectil normal, sin límite de disparos',
+    'fun.tanks.weaponHeavyNote': 'Una gran explosión que hace mucho daño',
+    'fun.tanks.weaponMirvNote': 'Se divide en cinco en lo más alto del vuelo',
+    'fun.tanks.weaponBounceNote': 'Rebota dos veces en el suelo y explota',
+    'fun.tanks.duel.button': 'En dos dispositivos',
+    'fun.tanks.duel.inviteTitle': 'Invita a alguien',
+    'fun.tanks.duel.inviteText': 'Escanea el código con el otro dispositivo o envía el enlace. El combate empieza cuando se una.',
+    'fun.tanks.duel.code': 'Código de invitación para escanear',
+    'fun.tanks.duel.link': 'Enlace de invitación',
+    'fun.tanks.duel.copy': 'Copiar enlace',
+    'fun.tanks.duel.copied': '¡Copiado!',
+    'fun.tanks.duel.send': 'Enviar enlace',
+    'fun.tanks.duel.note': 'Los disparos viajan por servidores públicos gratuitos, cifrados para que solo los leáis vosotros.',
+    'fun.tanks.duel.joinTitle': 'Te invitan a un duelo',
+    'fun.tanks.duel.joinText': 'Te esperan en el otro dispositivo.',
+    'fun.tanks.duel.join': 'Unirme',
+    'fun.tanks.duel.joiningTitle': 'Conectando…',
+    'fun.tanks.duel.joiningText': 'Buscando el otro dispositivo. Su página tiene que estar abierta.',
+    'fun.tanks.duel.resumeTitle': 'Combate en curso',
+    'fun.tanks.duel.resumeText': '¿Seguir donde lo dejaste?',
+    'fun.tanks.duel.resume': 'Seguir',
+    'fun.tanks.duel.failedTitle': 'Sin conexión',
+    'fun.tanks.duel.failedText': 'Comprueba la conexión e inténtalo de nuevo.',
+    'fun.tanks.duel.overTitle': 'Combate terminado',
+    'fun.tanks.duel.leftText': 'Tu rival se ha ido.',
+    'fun.tanks.duel.astrayText': 'Los dos dispositivos ya no coinciden, así que el combate termina aquí.',
+    'fun.tanks.duel.spentText': 'Has disparado todos los tiros que permite un combate, así que termina aquí.',
+    'fun.tanks.duel.back': 'Volver',
+    'fun.tanks.duel.you': 'Tú',
+    'fun.tanks.duel.friend': 'Rival',
+    'fun.tanks.duel.yourTurn': 'Tu turno',
+    'fun.tanks.duel.friendTurn': 'Esperando a tu rival',
+    'fun.tanks.duel.offline': 'Sin conexión, reintentando…',
+    'fun.tanks.duel.youRound': '¡Ganas la ronda!',
+    'fun.tanks.duel.friendRound': '¡Tu rival gana la ronda!',
+    'fun.tanks.duel.youMatch': '¡Ganas el combate!',
+    'fun.tanks.duel.friendMatch': '¡Tu rival gana el combate!',
+    'fun.tanks.duel.leave': 'Salir',
+    'fun.tanks.duel.leaveTitle': '¿Salir del combate?',
+    'fun.tanks.duel.leaveText': 'Se acaba para los dos.',
+    'fun.tanks.duel.stay': 'Seguir jugando',
     'fun.city.title': 'Microcity',
     'fun.city.description': '¡Zonifica, electrifica y haz crecer una pequeña ciudad!',
     'fun.city.instructions': 'Cada mapa nuevo trae su propia agua: un río serpenteante, lagos o una costa. Crúzala con puentes, construye carreteras, zonifica terreno residencial, comercial e industrial junto a ellas y dale electricidad. Las viviendas quieren parques, bosques o el agua cerca, y una escuela para prosperar. Da a los distritos densos una red de calles: una sola ruta saturada atasca el tráfico y frena su crecimiento. Cuidado con los incendios y la política local: un parque de bomberos ayuda. ¡Cumple los objetivos del cartel para hacer crecer tu ciudad!',
@@ -1007,6 +1207,10 @@ export const translations = {
     'fun.city.income': 'Impuestos',
     'fun.city.expenses': 'Gastos',
     'fun.city.cantAfford': '¡No hay fondos suficientes!',
+    'fun.city.perMonth': '/mes',
+    'fun.city.tapAgain': 'Toca otra vez la misma casilla para confirmar',
+    'fun.city.needsFill': 'Rellénala antes, o crúzala con una carretera',
+    'fun.city.needsClear': 'Despéjala antes con «Demoler»',
     'fun.city.milestone': 'Población',
     'fun.city.goal': 'Objetivo',
     'fun.city.objPop': '{n} habitantes',
@@ -1045,6 +1249,7 @@ export const translations = {
     'fun.towerdefense.statSplash': 'Radio de salpicadura en casillas',
     'fun.towerdefense.statSlow': 'Segundos de escarcha',
     'fun.towerdefense.upgrade': 'Mejorar la torre',
+    'fun.towerdefense.fast': 'Oleadas a doble velocidad',
     'fun.towerdefense.waveIn': 'Oleada {n} en {s}s',
     'fun.towerdefense.waveNow': '¡Llega la oleada {n}!',
     'fun.towerdefense.waveCleared': 'Oleada superada',
@@ -1102,7 +1307,7 @@ export const translations = {
     'fun.primetime.title': 'Prime Time',
     'fun.primetime.description': '¡Mucho dinero! ¡Grandes premios! Carnicería a dos palancas, en directo desde 1999.',
     'fun.primetime.tagline': 'Tres platós. Un concursante. Los premios son de verdad, y las balas también.',
-    'fun.primetime.instructions': '¡Bienvenido al programa! Limpia cada sala del plató de la multitud que entra por sus puertas y sal por una puerta iluminada para elegir la siguiente sala en el mapa. Tocar cualquier cosa mata, así que no pares de moverte. Recoge el dinero, los premios y las armas que lanzan los tramoyistas, junta llaves para la sala de premios extra y sobrevive a tres jefes. Cada dólar va al marcador mundial.',
+    'fun.primetime.instructions': 'Vacía cada sala a tiros y sal por una puerta iluminada; hay un jefe al final de cada plató. Tocar cualquier cosa mata, y cinco llaves abren la sala de premios.',
     'fun.primetime.start': '¡Baja al plató!',
     'fun.primetime.playAgain': 'Otra partida',
     'fun.primetime.cash': 'Dinero',
@@ -1135,9 +1340,13 @@ export const translations = {
     'fun.primetime.controls.touchMove': 'Arrastra en cualquier punto de la mitad izquierda de la pantalla.',
     'fun.primetime.controls.touchFire': 'Arrastra en cualquier punto de la mitad derecha: hacia donde arrastras, disparas.',
     'fun.primetime.controls.touchPause': 'El botón ⏸ sobre la pantalla.',
+    'fun.primetime.controls.mouseShort': 'el ratón pulsado',
+    'fun.primetime.controls.leftThumb': 'pulgar izquierdo',
+    'fun.primetime.controls.rightThumb': 'pulgar derecho',
     'fun.primetime.pause': 'Pausa',
     'fun.primetime.newRecord': '¡Nuevo récord!',
     'fun.primetime.paused': 'PAUSA',
+    'fun.primetime.pausedHint': 'P O TOCA PARA SEGUIR',
     'fun.primetime.lastLife': '¡ÚLTIMA VIDA!',
     'fun.primetime.dome': 'SALA DE PREMIOS',
     'fun.primetime.studioBanner': 'PLATÓ {n}',
@@ -1198,6 +1407,7 @@ export const translations = {
     'fun.hotfix.controls.padButtons': 'A sube y baja, B es el freno de mano, X el claxon.',
     'fun.hotfix.ui.newRecord': '¡Nuevo récord personal!',
     'fun.hotfix.ui.objPhone': '📞 Suena una cabina. Sigue la flecha roja hasta ella.',
+    'fun.hotfix.ui.objWait': '📞 La línea está en silencio. Enseguida llega otra llamada.',
     'fun.hotfix.ui.objGoto': '➜ Ve a {place}',
     'fun.hotfix.ui.objSweep': '➜ Pasa por: {places}',
     'fun.hotfix.ui.objSquash': '➜ Aplasta los bugs dorados: quedan {n}',
@@ -1269,7 +1479,73 @@ export const translations = {
     'fun.football.title': "Calcio '90",
     'fun.football.description': 'Fútbol arcade cenital: un torneo, de una sentada.',
     'fun.football.tagline': 'Dos grupos. Una copa. Sesenta segundos por partido.',
-    'fun.football.instructions': 'Elige uno de los doce equipos, queda entre los dos primeros de tu grupo y gana una semifinal y una final. A dispara o entra, B centra, C pasa o cambia de jugador. La marca a tus pies y la flecha del panel se ponen rojas cuando estás en distancia de tiro; fuera de ella, A despeja el balón. Se ponen azules cuando tienes a tu alcance un balón por alto, que es cuando A es un remate de cabeza o una volea en vez de una entrada. Un gol vale 100 puntos, ganar en el grupo 400 y la copa 2500. No hay guardado ni continuación: una partida es de una sentada.',
+    'fun.football.instructions': 'Elige uno de los doce equipos, queda entre los dos primeros de tu grupo y gana una semifinal y una final. Los botones son los de la máquina de 1990: A dispara o entra, B la eleva, C pasa raso o cambia de jugador, y el juego siempre te dice qué hace cada uno en ese momento. Da un pase y ya llevas al que lo recibe; pulsa antes de tiempo y la juega de primeras. En un saque de banda o un córner apuntas con la palanca y sacas con un botón. Rojo a tus pies: portería a tiro; azul: balón para rematar de cabeza. Un gol vale 100 puntos, ganar en el grupo 400 y la copa 2500. No hay guardado ni continuación: una partida es de una sentada.',
+    'fun.football.verbs': 'DISPARAR,DESPEJAR,CENTRAR,PASAR,ENTRAR,APRETAR,CAMBIAR,CABEZA,LARGO,CORTO,SACAR',
+    'fun.football.dive': 'PARAR',
+    'fun.football.duel.button': 'Juega con alguien en dos móviles',
+    'fun.football.duel.league': 'Liga',
+    'fun.football.duel.setupTitle': 'Juega con alguien',
+    'fun.football.duel.setupText': 'Un móvil cada uno. Elige equipo y envía la invitación.',
+    'fun.football.duel.team': 'Tu equipo',
+    'fun.football.duel.name': 'Tus iniciales',
+    'fun.football.duel.kind': 'A qué jugar',
+    'fun.football.duel.match': 'Partido entero',
+    'fun.football.duel.matchNote': 'Los dos móviles en la misma wifi',
+    'fun.football.duel.pens': 'Penaltis',
+    'fun.football.duel.pensNote': 'Desde cualquier sitio',
+    'fun.football.duel.ask': 'Invitar',
+    'fun.football.duel.inviteTitle': 'Envía la invitación',
+    'fun.football.duel.inviteText': 'Escanea el código con el otro móvil o envía el enlace. Se empieza cuando se una tu rival.',
+    'fun.football.duel.code': 'Código de invitación para escanear',
+    'fun.football.duel.link': 'Enlace de invitación',
+    'fun.football.duel.copy': 'Copiar enlace',
+    'fun.football.duel.copied': '¡Copiado!',
+    'fun.football.duel.send': 'Enviar enlace',
+    'fun.football.duel.note': 'Los móviles se encuentran a través de repetidores públicos, cifrado para que solo lo leáis vosotros. La liga muestra tus iniciales y resultados.',
+    'fun.football.duel.joinTitle': 'Te invitan a jugar',
+    'fun.football.duel.joinMatch': 'Un partido entero. Usa la misma wifi que tu rival; si no, serán penaltis.',
+    'fun.football.duel.joinPens': 'Una tanda de penaltis. Elige equipo y únete.',
+    'fun.football.duel.join': 'Unirse',
+    'fun.football.duel.waitTitle': 'Preparando',
+    'fun.football.duel.waitText': 'Buscando el otro móvil. Dejad las dos páginas abiertas.',
+    'fun.football.duel.resumeTitle': 'Partida en curso',
+    'fun.football.duel.resumeText': '¿Volver a ella?',
+    'fun.football.duel.resume': 'Volver',
+    'fun.football.duel.offline': 'Sin conexión, reintentando…',
+    'fun.football.duel.won': '¡Has ganado!',
+    'fun.football.duel.lost': 'Gana {name}',
+    'fun.football.duel.drawn': 'Empate',
+    'fun.football.duel.verdict-wait': 'Enviando el resultado a la liga…',
+    'fun.football.duel.verdict-counted': 'Cuenta para la liga.',
+    'fun.football.duel.verdict-enough': 'Ya habéis jugado vuestros partidos de liga de hoy: este ha sido amistoso.',
+    'fun.football.duel.verdict-failed': 'No se ha podido contactar con la liga: este no está en la tabla.',
+    'fun.football.duel.verdict-practice': 'No es el sitio real, así que no cuenta para la liga.',
+    'fun.football.duel.again': 'Otra vez',
+    'fun.football.duel.askedAgain': 'Esperando a {name}…',
+    'fun.football.duel.wantsAgain': '{name} quiere otra.',
+    'fun.football.duel.cutTitle': 'Conexión perdida',
+    'fun.football.duel.cutText': 'Los móviles se han perdido y esta partida no cuenta. Podéis seguir con penaltis.',
+    'fun.football.duel.leftTitle': 'Partida terminada',
+    'fun.football.duel.leftText': '{name} se ha ido.',
+    'fun.football.duel.cheatTitle': 'Partida detenida',
+    'fun.football.duel.cheatText': 'El otro móvil ha cambiado un penalti a posteriori: esta partida no cuenta.',
+    'fun.football.duel.failedTitle': 'Sin conexión',
+    'fun.football.duel.failedText': 'Comprueba la conexión e inténtalo de nuevo.',
+    'fun.football.duel.leaveTitle': '¿Dejar la partida?',
+    'fun.football.duel.leaveText': 'Se acaba para los dos y no cuenta.',
+    'fun.football.duel.leave': 'Salir',
+    'fun.football.duel.stay': 'Seguir jugando',
+    'fun.football.duel.back': 'Volver',
+    'fun.football.duel.yourKick': 'Tu penalti: apunta, mantén y suelta',
+    'fun.football.duel.yourSave': 'En la portería: elige lado y pulsa',
+    'fun.football.duel.waiting': 'Esperando a {name}…',
+    'fun.football.duel.against': 'Contra {name}',
+    'fun.football.duel.leagueTitle': 'La liga de este mes',
+    'fun.football.duel.leagueLoading': 'Cargando la tabla…',
+    'fun.football.duel.leagueText': 'Partidas entre dos móviles. Dos puntos por ganar, uno por empatar.',
+    'fun.football.duel.leagueEmpty': 'Nadie ha jugado aún este mes. Sé la primera persona.',
+    'fun.football.duel.leagueFailed': 'No se ha podido cargar la tabla.',
+    'fun.football.duel.columns': '#,Nombre,J,G,E,P,Goles,Pts',
     'fun.football.hint': 'Flechas o WASD para moverte · Z disparar o entrar · X centrar · C pasar o cambiar · P pausa · Intro empieza · marca roja: portería a tiro; marca azul: remate al vuelo',
     'fun.football.move': 'Mover',
     'fun.football.shoot': 'Disparar',
@@ -1515,6 +1791,7 @@ export const translations = {
     'fun.lemmings.cleared': 'Superats',
     'fun.lemmings.spawnRate': 'Ritme de sortida',
     'fun.lemmings.nuke': 'Detonar',
+    'fun.lemmings.nukeSure': 'Segur?',
     'fun.lemmings.nukeTitle':
       'Acaba el nivell ara mateix: fa volar totes les bestioles i puntua amb les que ja hagis rescatat',
     'fun.lemmings.skillBlocker': 'Bloquejador',
@@ -1527,45 +1804,63 @@ export const translations = {
       'Toca una bestiola per aplicar l\'habilitat seleccionada. Encallat? 💥 Detonar neteja el camp i acaba el nivell allà mateix.',
     'fun.lemmings.stuckHint':
       'Fa estona que no es mou res: les bestioles semblen encallades. Dona una habilitat a alguna per obrir pas, o prem 💥 Detonar per netejar el camp i acabar el nivell amb les que ja hagis rescatat.',
-    'fun.lemmings.hint6':
+    'fun.lemmings.hint.threeInARow':
       'Baixa surant de la lleixa, perfora el pilar i després construeix una rampa fins a la sortida.',
-    'fun.lemmings.hint7':
+    'fun.lemmings.hint.holdTheLine':
       'Bloqueja la munió abans del precipici i després cava un pou fins a la sortida.',
-    'fun.lemmings.hint8':
+    'fun.lemmings.hint.upAndOver':
       'Construeix una escala fins a la lleixa i després perfora el mur cap a la sortida.',
-    'fun.lemmings.hint9':
+    'fun.lemmings.hint.downTheShaft':
       'Dona un paraigua a cada bestiola abans de la caiguda i després cava fins a la sortida.',
-    'fun.lemmings.hint10':
+    'fun.lemmings.hint.downAndUp':
       'Cava el terra i després construeix una rampa fins a la plataforma de sortida.',
-    'fun.lemmings.hint11':
+    'fun.lemmings.hint.wallAndStep':
       'Perfora el mur i després construeix una escala fins a la cornisa que hi ha darrere.',
-    'fun.lemmings.hint12': 'Paraigües per caure al pou i després perfora el mur dret.',
-    'fun.lemmings.hint13':
+    'fun.lemmings.hint.intoThePit': 'Paraigües per caure al pou i després perfora el mur dret.',
+    'fun.lemmings.hint.doubleTrouble':
       'Dues trapes, una porta: tots dos grups caminen directes a casa, només que des de costats oposats.',
-    'fun.lemmings.hint14':
+    'fun.lemmings.hint.beatTheClock':
       'El rellotge corre: apuja el ritme de sortida, perfora el mur i porta\'ls a casa de pressa.',
-    'fun.lemmings.hint15':
+    'fun.lemmings.hint.steelFloor':
       'L\'acer gris resisteix qualsevol pala: cava on el terra encara és terra marró.',
-    'fun.lemmings.hint16':
+    'fun.lemmings.hint.overTheSteel':
       'Els perforadors reboten a l\'acer. Construeix una rampa i passa per sobre.',
-    'fun.lemmings.hint17':
+    'fun.lemmings.hint.twoStreams':
       'Una trapa s\'obre a dalt i una a baix: els paraigües són només per al grup del penya-segat.',
-    'fun.lemmings.hint18':
+    'fun.lemmings.hint.steelSeam':
       'Les pales reboten a l\'acer. Perfora l\'única veta de terra a l\'esquerra per caure a l\'altre costat.',
-    'fun.lemmings.hint19':
+    'fun.lemmings.hint.rushHour':
       'El grup dret està fora de perill; fes un pont sobre el buit per al grup esquerre abans que s\'acabi el temps.',
-    'fun.lemmings.hint20':
+    'fun.lemmings.hint.longWayHome':
       'Flota fins a la lleixa, perfora el mur i després construeix fins a la porta.',
-    'fun.lemmings.hint21':
+    'fun.lemmings.hint.beatTheDrop':
       'Primer els paraigües perquè ningú s\'estavelli, després perfora la safata… abans que s\'acabi el rellotge.',
-    'fun.lemmings.hint22':
+    'fun.lemmings.hint.secondWind':
       'La vall és massa fonda per sortir caminant: construeix una escala pel vessant oposat i el grup et segueix.',
-    'fun.lemmings.hint23':
-      'Un sol pont no creua el barranc: un segon constructor ha de continuar des de la punta del primer.',
-    'fun.lemmings.hint24':
+    'fun.lemmings.hint.acrossTheGorge':
+      'Un sac de maons no arriba a l\'altra banda. Comença just a la vora i torna a tocar el Constructor abans que se li acabin.',
+    'fun.lemmings.hint.theGauntlet':
       'Perfora el mur de terra a l\'esquerra, construeix sobre l\'acer a la dreta… i vigila el rellotge.',
-    'fun.lemmings.hint25':
+    'fun.lemmings.hint.lastStand':
       'Perfora el mur de terra a l\'esquerra, puja per una rampa sobre l\'acer a la dreta: dos grups, un rellotge.',
+    'fun.lemmings.hint.thinIce':
+      'Aquí no hi ha pales, però el terra és primíssim: un Explosiu obre el camí cap avall per a tots els altres.',
+    'fun.lemmings.hint.cellarDoor':
+      'El terra del costat de la sortida és d\'acer. Cava a l\'esquerra i després perfora el mur del soterrani.',
+    'fun.lemmings.hint.theIsland':
+      'La porta és en una illa. Fes un pont a cada costat: posa un Constructor just a cada vora.',
+    'fun.lemmings.hint.threeBasements':
+      'Tres terres d\'acer, cadascun amb un tros de terra a l\'extrem oposat. Cava, creua i torna a cavar.',
+    'fun.lemmings.hint.steelFoot':
+      'El turó descansa sobre una planxa d\'acer. Puja-hi amb una rampa i perfora per sobre.',
+    'fun.lemmings.hint.threeFlights':
+      'La porta és tres escales més amunt. Torna a tocar el Constructor abans que es quedi sense maons i continuarà.',
+    'fun.lemmings.hint.holdTheBridge':
+      'Envia un Constructor i ves donant-li més maons. Atura la resta amb un Bloquejador i fes-lo volar al final.',
+    'fun.lemmings.hint.bothEndsBurning':
+      'Cava per treure el grup esquerre de les golfes, perfora el mur per al dret i vigila el rellotge.',
+    'fun.lemmings.hint.landingPad':
+      'Fes-ne baixar una amb paraigua: que faci una rampa de dos sacs sota la lleixa. Atura la resta amb un Bloquejador i fes-lo volar.',
     'fun.lemmings.score': 'Punts',
     'fun.lemmings.timeBonus': 'Bonus de temps',
     'fun.lemmings.perfectBonus': 'Sense baixes!',
@@ -1584,6 +1879,7 @@ export const translations = {
     'fun.lemmings.victoryDesc': 'Has guiat les bestioles per tots els nivells!',
     'fun.lemmings.selectLevel': 'Tria Nivell',
     'fun.lemmings.levelSelectTitle': 'Tria un Nivell',
+    'fun.lemmings.go': 'Ja!',
     'fun.lemmings.locked': 'Bloquejat',
     'fun.lemmings.back': 'Enrere',
     'fun.snake.title': 'Joc de la Serp',
@@ -1601,7 +1897,7 @@ export const translations = {
     'fun.tanks.vsCpu': 'Jugar contra la CPU',
     'fun.tanks.twoPlayer': '2 Jugadors',
     'fun.tanks.instructions': 'Ajusta l\'angle i la potència, vigila el vent i destrueix el tanc enemic. Guanya el primer a arribar a 3 rondes!',
-    'fun.tanks.difficulty': 'Dificultat de la CPU',
+    'fun.tanks.difficulty': 'Dificultat',
     'fun.tanks.difficultyRookie': 'Novell',
     'fun.tanks.difficultyGunner': 'Artiller',
     'fun.tanks.difficultyVeteran': 'Veterà',
@@ -1619,10 +1915,11 @@ export const translations = {
     'fun.tanks.player1': 'Jugador 1',
     'fun.tanks.player2': 'Jugador 2',
     'fun.tanks.cpu': 'CPU',
-    'fun.tanks.winsRound': 'guanya la ronda!',
-    'fun.tanks.winsMatch': 'guanya la partida!',
+    'fun.tanks.winsRound': '{player} guanya la ronda!',
+    'fun.tanks.winsMatch': '{player} guanya la partida!',
     'fun.tanks.draw': 'Destrucció mútua!',
     'fun.tanks.nextRound': 'Següent Ronda',
+    'fun.tanks.endMatch': 'Acaba la partida',
     'fun.tanks.playAgain': 'Nova Partida',
     'fun.tanks.score': 'Punts',
     'fun.tanks.scoreP2': 'Punts J2',
@@ -1634,6 +1931,47 @@ export const translations = {
     'fun.tanks.weaponHeavy': 'Obús pesant',
     'fun.tanks.weaponMirv': 'MIRV',
     'fun.tanks.weaponBounce': 'Rebot',
+    'fun.tanks.weaponMissileNote': 'Un projectil normal, sense límit de trets',
+    'fun.tanks.weaponHeavyNote': 'Una gran explosió que fa molt de mal',
+    'fun.tanks.weaponMirvNote': 'Es divideix en cinc al punt més alt del vol',
+    'fun.tanks.weaponBounceNote': 'Rebota dues vegades a terra i explota',
+    'fun.tanks.duel.button': 'En dos dispositius',
+    'fun.tanks.duel.inviteTitle': 'Convida algú',
+    'fun.tanks.duel.inviteText': "Escaneja el codi amb l'altre dispositiu o envia l'enllaç. El combat comença quan s'hi uneixi.",
+    'fun.tanks.duel.code': "Codi d'invitació per escanejar",
+    'fun.tanks.duel.link': "Enllaç d'invitació",
+    'fun.tanks.duel.copy': "Copia l'enllaç",
+    'fun.tanks.duel.copied': 'Copiat!',
+    'fun.tanks.duel.send': "Envia l'enllaç",
+    'fun.tanks.duel.note': 'Els trets viatgen per servidors públics gratuïts, xifrats perquè només els llegiu vosaltres.',
+    'fun.tanks.duel.joinTitle': 'Et conviden a un duel',
+    'fun.tanks.duel.joinText': "T'esperen a l'altre dispositiu.",
+    'fun.tanks.duel.join': "Uneix-m'hi",
+    'fun.tanks.duel.joiningTitle': 'Connectant…',
+    'fun.tanks.duel.joiningText': "Cercant l'altre dispositiu. La seva pàgina ha d'estar oberta.",
+    'fun.tanks.duel.resumeTitle': 'Combat en curs',
+    'fun.tanks.duel.resumeText': 'Vols continuar on ho vas deixar?',
+    'fun.tanks.duel.resume': 'Continua',
+    'fun.tanks.duel.failedTitle': 'Sense connexió',
+    'fun.tanks.duel.failedText': 'Comprova la connexió i torna-ho a provar.',
+    'fun.tanks.duel.overTitle': 'Combat acabat',
+    'fun.tanks.duel.leftText': 'El teu rival ha marxat.',
+    'fun.tanks.duel.astrayText': "Els dos dispositius ja no coincideixen, així que el combat s'acaba aquí.",
+    'fun.tanks.duel.spentText': "Has disparat tots els trets que permet un combat, així que s'acaba aquí.",
+    'fun.tanks.duel.back': 'Torna',
+    'fun.tanks.duel.you': 'Tu',
+    'fun.tanks.duel.friend': 'Rival',
+    'fun.tanks.duel.yourTurn': 'El teu torn',
+    'fun.tanks.duel.friendTurn': 'Esperant el teu rival',
+    'fun.tanks.duel.offline': 'Sense connexió, reintentant…',
+    'fun.tanks.duel.youRound': 'Guanyes la ronda!',
+    'fun.tanks.duel.friendRound': 'El teu rival guanya la ronda!',
+    'fun.tanks.duel.youMatch': 'Guanyes el combat!',
+    'fun.tanks.duel.friendMatch': 'El teu rival guanya el combat!',
+    'fun.tanks.duel.leave': 'Surt',
+    'fun.tanks.duel.leaveTitle': 'Vols sortir del combat?',
+    'fun.tanks.duel.leaveText': "S'acaba per a tots dos.",
+    'fun.tanks.duel.stay': 'Continua jugant',
     'fun.city.title': 'Microcity',
     'fun.city.description': 'Zonifica, electrifica i fes créixer una petita ciutat!',
     'fun.city.instructions': 'Cada mapa nou porta la seva pròpia aigua: un riu serpentejant, llacs o una costa. Creua-la amb ponts, construeix carreteres, zonifica terreny residencial, comercial i industrial al costat i dona-li electricitat. Els habitatges volen parcs, boscos o l\'aigua a prop, i una escola per prosperar. Dona als districtes densos una xarxa de carrers: una sola ruta saturada encalla el trànsit i frena el seu creixement. Compte amb els incendis i la política local: un parc de bombers ajuda. Compleix els objectius del cartell per fer créixer la teva ciutat!',
@@ -1674,6 +2012,10 @@ export const translations = {
     'fun.city.income': 'Impostos',
     'fun.city.expenses': 'Despeses',
     'fun.city.cantAfford': 'No hi ha prou fons!',
+    'fun.city.perMonth': '/mes',
+    'fun.city.tapAgain': 'Torna a tocar la mateixa casella per confirmar',
+    'fun.city.needsFill': 'Omple-la abans, o creua-la amb una carretera',
+    'fun.city.needsClear': 'Buida-la abans amb «Enderrocar»',
     'fun.city.milestone': 'Població',
     'fun.city.goal': 'Objectiu',
     'fun.city.objPop': '{n} habitants',
@@ -1712,6 +2054,7 @@ export const translations = {
     'fun.towerdefense.statSplash': 'Radi d\'esquitx en caselles',
     'fun.towerdefense.statSlow': 'Segons de gebre',
     'fun.towerdefense.upgrade': 'Millorar la torre',
+    'fun.towerdefense.fast': 'Onades a doble velocitat',
     'fun.towerdefense.waveIn': 'Onada {n} en {s}s',
     'fun.towerdefense.waveNow': "Arriba l'onada {n}!",
     'fun.towerdefense.waveCleared': 'Onada superada',
@@ -1769,7 +2112,7 @@ export const translations = {
     'fun.primetime.title': 'Prime Time',
     'fun.primetime.description': 'Molts diners! Grans premis! Carnisseria a dues palanques, en directe des del 1999.',
     'fun.primetime.tagline': 'Tres platós. Un concursant. Els premis són de debò, i les bales també.',
-    'fun.primetime.instructions': 'Benvingut al programa! Neteja cada sala del plató de la multitud que entra per les portes i surt per una porta il·luminada per triar la sala següent al mapa. Tocar qualsevol cosa mata, així que no paris de moure\'t. Recull els diners, els premis i les armes que llancen els tramoistes, aplega claus per a la sala de premis extra i sobreviu a tres caps. Cada dòlar va al marcador mundial.',
+    'fun.primetime.instructions': 'Buida cada sala a trets i surt per una porta il·luminada; hi ha un cap al final de cada plató. Tocar qualsevol cosa mata, i cinc claus obren la sala de premis.',
     'fun.primetime.start': 'Baixa al plató!',
     'fun.primetime.playAgain': 'Una altra partida',
     'fun.primetime.cash': 'Diners',
@@ -1802,9 +2145,13 @@ export const translations = {
     'fun.primetime.controls.touchMove': 'Arrossega a qualsevol punt de la meitat esquerra de la pantalla.',
     'fun.primetime.controls.touchFire': 'Arrossega a qualsevol punt de la meitat dreta: cap on arrossegues, dispares.',
     'fun.primetime.controls.touchPause': 'El botó ⏸ sobre la pantalla.',
+    'fun.primetime.controls.mouseShort': 'el ratolí premut',
+    'fun.primetime.controls.leftThumb': 'polze esquerre',
+    'fun.primetime.controls.rightThumb': 'polze dret',
     'fun.primetime.pause': 'Pausa',
     'fun.primetime.newRecord': 'Nou rècord!',
     'fun.primetime.paused': 'PAUSA',
+    'fun.primetime.pausedHint': 'P O TOCA PER CONTINUAR',
     'fun.primetime.lastLife': 'ÚLTIMA VIDA!',
     'fun.primetime.dome': 'SALA DE PREMIS',
     'fun.primetime.studioBanner': 'PLATÓ {n}',
@@ -1865,6 +2212,7 @@ export const translations = {
     'fun.hotfix.controls.padButtons': 'A puja i baixa, B és el fre de mà, X el clàxon.',
     'fun.hotfix.ui.newRecord': 'Nou rècord personal!',
     'fun.hotfix.ui.objPhone': "📞 Sona una cabina. Segueix la fletxa vermella fins a ella.",
+    'fun.hotfix.ui.objWait': '📞 La línia està en silenci. De seguida arriba una altra trucada.',
     'fun.hotfix.ui.objGoto': '➜ Ves a {place}',
     'fun.hotfix.ui.objSweep': '➜ Passa per: {places}',
     'fun.hotfix.ui.objSquash': '➜ Aixafa els bugs daurats: en queden {n}',
@@ -1936,7 +2284,73 @@ export const translations = {
     'fun.football.title': "Calcio '90",
     'fun.football.description': 'Futbol arcade zenital: un torneig, d\'una tirada.',
     'fun.football.tagline': 'Dos grups. Una copa. Seixanta segons per partit.',
-    'fun.football.instructions': 'Tria un dels dotze equips, queda entre els dos primers del teu grup i guanya una semifinal i una final. A xuta o entra, B centra, C passa o canvia de jugador. La marca als teus peus i la fletxa del panell es tornen vermelles quan ets a distància de xut; fora d\'aquesta distància, A treu la pilota lluny. Es tornen blaves quan tens a l\'abast una pilota per alt, que és quan A és una rematada de cap o una volea en comptes d\'una entrada. Un gol val 100 punts, guanyar al grup 400 i la copa 2500. A l\'eliminatòria, res no et salva si no guanyes.',
+    'fun.football.instructions': 'Tria un dels dotze equips, queda entre els dos primers del teu grup i guanya una semifinal i una final. Els botons són els de la màquina de 1990: A xuta o entra, B l\'aixeca, C passa arran de terra o canvia de jugador, i el joc sempre et diu què fa cadascun en aquell moment. Fes una passada i ja portes qui la rep; prem abans d\'hora i la juga de primeres. En un servei de banda o un córner apuntes amb la palanca i serveixes amb un botó. Vermell als teus peus: porteria a tir; blau: pilota per rematar de cap. Un gol val 100 punts, guanyar al grup 400 i la copa 2500. No hi ha partida desada ni continuació: es juga d\'una tirada.',
+    'fun.football.verbs': 'XUTAR,ALLUNYAR,CENTRAR,PASSAR,ENTRAR,PRESSIÓ,CANVIAR,CAP,LLARG,CURT,TREURE',
+    'fun.football.dive': 'ATURAR',
+    'fun.football.duel.button': 'Juga amb algú en dos mòbils',
+    'fun.football.duel.league': 'Lliga',
+    'fun.football.duel.setupTitle': 'Juga amb algú',
+    'fun.football.duel.setupText': 'Un mòbil cadascú. Tria equip i envia la invitació.',
+    'fun.football.duel.team': 'El teu equip',
+    'fun.football.duel.name': 'Les teves inicials',
+    'fun.football.duel.kind': 'A què jugar',
+    'fun.football.duel.match': 'Partit sencer',
+    'fun.football.duel.matchNote': 'Els dos mòbils a la mateixa wifi',
+    'fun.football.duel.pens': 'Penals',
+    'fun.football.duel.pensNote': 'Des de qualsevol lloc',
+    'fun.football.duel.ask': 'Convida',
+    'fun.football.duel.inviteTitle': 'Envia la invitació',
+    'fun.football.duel.inviteText': 'Escaneja el codi amb l’altre mòbil o envia l’enllaç. Es comença quan s’hi uneixi el teu rival.',
+    'fun.football.duel.code': 'Codi d’invitació per escanejar',
+    'fun.football.duel.link': 'Enllaç d’invitació',
+    'fun.football.duel.copy': 'Copia l’enllaç',
+    'fun.football.duel.copied': 'Copiat!',
+    'fun.football.duel.send': 'Envia l’enllaç',
+    'fun.football.duel.note': 'Els mòbils es troben a través de repetidors públics, xifrat perquè només ho llegiu vosaltres. La lliga mostra les teves inicials i resultats.',
+    'fun.football.duel.joinTitle': 'Et conviden a jugar',
+    'fun.football.duel.joinMatch': 'Un partit sencer. Fes servir la mateixa wifi que el teu rival; si no, seran penals.',
+    'fun.football.duel.joinPens': 'Una tanda de penals. Tria equip i uneix-t’hi.',
+    'fun.football.duel.join': 'Uneix-t’hi',
+    'fun.football.duel.waitTitle': 'Preparant',
+    'fun.football.duel.waitText': 'Buscant l’altre mòbil. Deixeu les dues pàgines obertes.',
+    'fun.football.duel.resumeTitle': 'Partida en curs',
+    'fun.football.duel.resumeText': 'Vols tornar-hi?',
+    'fun.football.duel.resume': 'Torna-hi',
+    'fun.football.duel.offline': 'Sense connexió, tornant-ho a provar…',
+    'fun.football.duel.won': 'Has guanyat!',
+    'fun.football.duel.lost': 'Guanya {name}',
+    'fun.football.duel.drawn': 'Empat',
+    'fun.football.duel.verdict-wait': 'Enviant el resultat a la lliga…',
+    'fun.football.duel.verdict-counted': 'Compta per a la lliga.',
+    'fun.football.duel.verdict-enough': 'Ja heu jugat els vostres partits de lliga d’avui: aquest ha estat amistós.',
+    'fun.football.duel.verdict-failed': 'No s’ha pogut contactar amb la lliga: aquest no és a la taula.',
+    'fun.football.duel.verdict-practice': 'No és el lloc real, així que no compta per a la lliga.',
+    'fun.football.duel.again': 'Una altra',
+    'fun.football.duel.askedAgain': 'Esperant {name}…',
+    'fun.football.duel.wantsAgain': '{name} en vol una altra.',
+    'fun.football.duel.cutTitle': 'Connexió perduda',
+    'fun.football.duel.cutText': 'Els mòbils s’han perdut i aquesta partida no compta. Podeu seguir amb penals.',
+    'fun.football.duel.leftTitle': 'Partida acabada',
+    'fun.football.duel.leftText': '{name} ha marxat.',
+    'fun.football.duel.cheatTitle': 'Partida aturada',
+    'fun.football.duel.cheatText': 'L’altre mòbil ha canviat un penal a posteriori: aquesta partida no compta.',
+    'fun.football.duel.failedTitle': 'Sense connexió',
+    'fun.football.duel.failedText': 'Comprova la connexió i torna-ho a provar.',
+    'fun.football.duel.leaveTitle': 'Vols deixar la partida?',
+    'fun.football.duel.leaveText': 'S’acaba per a tots dos i no compta.',
+    'fun.football.duel.leave': 'Surt',
+    'fun.football.duel.stay': 'Continua jugant',
+    'fun.football.duel.back': 'Torna',
+    'fun.football.duel.yourKick': 'El teu penal: apunta, mantén i deixa anar',
+    'fun.football.duel.yourSave': 'A la porteria: tria costat i prem',
+    'fun.football.duel.waiting': 'Esperant {name}…',
+    'fun.football.duel.against': 'Contra {name}',
+    'fun.football.duel.leagueTitle': 'La lliga d’aquest mes',
+    'fun.football.duel.leagueLoading': 'Carregant la taula…',
+    'fun.football.duel.leagueText': 'Partides entre dos mòbils. Dos punts per guanyar, un per empatar.',
+    'fun.football.duel.leagueEmpty': 'Encara no ha jugat ningú aquest mes. Sigues la primera persona.',
+    'fun.football.duel.leagueFailed': 'No s’ha pogut carregar la taula.',
+    'fun.football.duel.columns': '#,Nom,J,G,E,P,Gols,Pts',
     'fun.football.hint': 'Fletxes o WASD per moure\'t · Z xutar o entrar · X centrar · C passar o canviar · P pausa · Retorn comença · marca vermella: porteria a tir; marca blava: rematada al vol',
     'fun.football.move': 'Moure',
     'fun.football.shoot': 'Xutar',

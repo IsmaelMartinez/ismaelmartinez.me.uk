@@ -1,59 +1,30 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  unlockedCount,
+  COUNTED_ORDER,
+  legacyClearedFromScore,
   levelSelectItems,
-  legacyClearedFromScore
+  loadClearedLevels,
+  saveClearedLevels
 } from '../../src/games/lemmings/progress';
+import { LEVELS } from '../../src/games/lemmings/levels';
+
+const IDS = LEVELS.map(level => level.id);
+const open = (cleared: Iterable<string>, ids = IDS) =>
+  levelSelectItems(ids, new Set(cleared)).filter(item => item.unlocked).map(item => ids[item.index]);
 
 describe('Critter Rescue level unlocking', () => {
-  describe('unlockedCount', () => {
-    it('always unlocks at least level 1, even from a cold start', () => {
-      expect(unlockedCount(0, 9)).toBe(1);
-      expect(unlockedCount(-3, 9)).toBe(1);
-    });
-
-    it('unlocks 1..N+1 where N is the highest level cleared (clearing one opens the next)', () => {
-      expect(unlockedCount(1, 9)).toBe(2);
-      expect(unlockedCount(4, 9)).toBe(5);
-      expect(unlockedCount(8, 9)).toBe(9);
-    });
-
-    it('never unlocks more levels than exist', () => {
-      expect(unlockedCount(9, 9)).toBe(9);
-      expect(unlockedCount(50, 9)).toBe(9);
-    });
-
-    it('floors fractional and falls back to level 1 for non-finite progress values', () => {
-      expect(unlockedCount(3.9, 9)).toBe(4);
-      expect(unlockedCount(NaN, 9)).toBe(1);
-      expect(unlockedCount(Infinity, 9)).toBe(1);
-    });
-
-    it('unlocks nothing when there are no levels', () => {
-      expect(unlockedCount(5, 0)).toBe(0);
-      expect(unlockedCount(5, -1)).toBe(0);
-    });
+  it('has one entry for each level, numbered from one, and the first always open', () => {
+    const items = levelSelectItems(['a', 'b', 'c'], new Set());
+    expect(items).toEqual([
+      { index: 0, number: 1, unlocked: true },
+      { index: 1, number: 2, unlocked: false },
+      { index: 2, number: 3, unlocked: false }
+    ]);
   });
 
-  describe('levelSelectItems', () => {
-    it('emits one entry per level with 1-based display numbers', () => {
-      const items = levelSelectItems(9, 0);
-      expect(items).toHaveLength(9);
-      expect(items[0]).toEqual({ index: 0, number: 1, unlocked: true });
-      expect(items[8]).toEqual({ index: 8, number: 9, unlocked: false });
-    });
-
-    it('unlocks the cleared levels plus the next reachable one', () => {
-      // Cleared through level 4 -> levels 1..5 selectable.
-      const items = levelSelectItems(9, 4);
-      const unlocked = items.filter(i => i.unlocked).map(i => i.number);
-      expect(unlocked).toEqual([1, 2, 3, 4, 5]);
-    });
-
-    it('unlocks every level once the game is completed', () => {
-      const items = levelSelectItems(9, 9);
-      expect(items.every(i => i.unlocked)).toBe(true);
-    });
+  it('opens what has been cleared and whatever follows it', () => {
+    expect(open(['a', 'c'], ['a', 'b', 'c', 'd', 'e'])).toEqual(['a', 'b', 'c', 'd']);
+    expect(open(IDS)).toEqual(IDS);
   });
 
   describe('legacyClearedFromScore', () => {
@@ -73,5 +44,50 @@ describe('Critter Rescue level unlocking', () => {
       expect(legacyClearedFromScore(3.5, 13)).toBe(0);
       expect(legacyClearedFromScore(NaN, 13)).toBe(0);
     });
+  });
+});
+
+describe('what was cleared before there were thirty-five levels', () => {
+  let kept: Map<string, string>;
+  beforeEach(() => {
+    kept = new Map();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value)
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('knows the old levels by names that are all still in the campaign', () => {
+    expect(COUNTED_ORDER).toHaveLength(25);
+    expect(COUNTED_ORDER.filter(id => !IDS.includes(id))).toEqual([]);
+  });
+
+  it.each([1, 5, 10, 25])('leaves every one of %i cleared levels open, and calls no new one cleared', count => {
+    kept.set('critter-cleared-levels', String(count));
+    const cleared = loadClearedLevels(0);
+    expect([...cleared]).toEqual(COUNTED_ORDER.slice(0, count));
+    expect(open(cleared)).toEqual(expect.arrayContaining([...cleared]));
+  });
+
+  it('reads the count once, and what is kept by name from then on', () => {
+    kept.set('critter-cleared-levels', '2');
+    const cleared = loadClearedLevels(0);
+    cleared.add('thin-ice');
+    saveClearedLevels(cleared);
+    kept.set('critter-cleared-levels', '25');
+    expect(loadClearedLevels(0)).toEqual(new Set(['first-steps', 'over-the-wall', 'thin-ice']));
+  });
+
+  it('reads the older table entry when there is no count, and no score of points', () => {
+    expect(loadClearedLevels(3).size).toBe(3);
+    kept.clear();
+    expect(loadClearedLevels(2450).size).toBe(0);
+  });
+
+  it('starts from nothing where storage cannot be used', () => {
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
+    expect(loadClearedLevels(0).size).toBe(0);
+    expect(() => saveClearedLevels(new Set(['first-steps']))).not.toThrow();
   });
 });

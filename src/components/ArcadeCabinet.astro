@@ -387,8 +387,10 @@ const { id, title, tagline, genre, players, href, color, icon, bestLabel, newBad
   }
 
   @media (max-width: 600px) {
+    /* Two to a row: the floor's gap is 12px. */
     .arcade-cabinet {
-      width: 180px;
+      width: calc(50% - 6px);
+      max-width: 200px;
       padding: 8px;
     }
 
@@ -403,6 +405,12 @@ const { id, title, tagline, genre, players, href, color, icon, bestLabel, newBad
 
     .screen-icon {
       font-size: 2rem;
+    }
+  }
+
+  @media (max-width: 339px) {
+    .arcade-cabinet {
+      width: 180px;
     }
   }
 </style>

@@ -2,7 +2,7 @@ import { listenUntilSwap } from './listen';
 
 /**
  * A run held still. P or Escape, the header's `#pause-btn`, and leaving the tab
- * all pause it, and a tap on the picture goes on, for a phone has no P to press.
+ * or the window all pause it, and a tap on the picture goes on, for a phone has no P to press.
  * Without the last two a call or a notification on a phone puts the player
  * straight back into a moving game.
  */
@@ -35,6 +35,8 @@ export function createPause(
   };
   document.addEventListener('visibilitychange', onHide);
   document.addEventListener('astro:before-swap', () => document.removeEventListener('visibilitychange', onHide), { once: true });
+  // Another window in front of this one gets the keys, though the page can still be seen.
+  listenUntilSwap(window, 'blur', () => set(true));
   button?.addEventListener('click', e => {
     set(!on);
     // A mouse or a thumb leaves the button behind, so that the next space bar is a move again.
@@ -44,11 +46,14 @@ export function createPause(
   button?.addEventListener('keydown', e => {
     if (e.key === ' ' || e.key === 'Enter') e.stopPropagation();
   });
+  // The tap that goes on is not also a move. A press that turns into a scroll
+  // has no click, and must not leave this waiting for the next tap's.
+  const swallow = (e: Event) => e.stopImmediatePropagation();
   canvas.addEventListener('pointerdown', () => {
+    canvas.removeEventListener('click', swallow, true);
     if (!on) return;
     set(false);
-    // The tap that goes on is not also a move.
-    canvas.addEventListener('click', e => e.stopImmediatePropagation(), { capture: true, once: true });
+    canvas.addEventListener('click', swallow, { capture: true, once: true });
   });
 
   return {

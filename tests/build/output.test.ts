@@ -145,6 +145,18 @@ describe.skipIf(!hasDist)('build output', () => {
     }
   });
 
+  // Their words change with what they would do, and a fixed name would hide that.
+  describe.skipIf(!hasPreview)('CALCIO thumb buttons are named by the words on them', () => {
+    for (const locale of locales) {
+      it(`${locale}/fun/football`, () => {
+        const html = readFileSync(`dist-preview/${locale}/fun/football/index.html`, 'utf-8');
+        const buttons = html.match(/<button[^>]*id="btn-(shoot|cross|pass)"[^>]*>/g) ?? [];
+        expect(buttons).toHaveLength(3);
+        for (const button of buttons) expect(button).not.toContain('aria-label');
+      });
+    }
+  });
+
   // The arcade opens in waves (src/data/release.ts): a cabinet past the
   // current wave has no page, no sitemap entry and no link, and while nothing
   // is released neither does the floor. Written against the manifest rather
@@ -264,7 +276,8 @@ describe.skipIf(!hasDist)('build output', () => {
     it('is held to the same policy as the rest of the site', () => {
       const site = policy(readFileSync('dist/en/index.html', 'utf-8'));
       expect(site).not.toBe('');
-      expect(policy(page('en'))).toBe(site);
+      // Tank Duel's relays are the one thing it has no use for.
+      expect(policy(page('en'))).toBe(site.replace(/ wss:\/\/[\w.]+/g, ''));
     });
 
     it('credits the music and the map on every copy it ships', () => {

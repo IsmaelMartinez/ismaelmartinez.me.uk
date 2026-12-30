@@ -54,7 +54,8 @@ export const SERVICE_DENSE_THRESHOLD = 1000;
  */
 const SERVICE_COST_PER_CAPITA_DENSE = (TAX_PER_RESIDENT + TAX_PER_JOB) / 2;
 
-const UPKEEP: Partial<Record<CityTileType, number>> = {
+/** What each tile costs a month; the page's tool buttons read it too. */
+export const UPKEEP: Partial<Record<CityTileType, number>> = {
   road: 1,
   bridge: 3,
   power: 40,

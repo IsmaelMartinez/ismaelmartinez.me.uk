@@ -31,7 +31,10 @@ import {
   type IsoView,
   hash01 as hash,
   mountCabinet,
-  createConfirmPrompt
+  createConfirmPrompt,
+  createPause,
+  drawPauseMark,
+  listenUntilSwap
 } from '../engine';
 import { CUES, ENDINGS, HORDE_LAUNCH, TOWERDEFENSE_MUSIC } from './music';
 import { GRID_W, GRID_H, createTdMap, routePosition, type TdMap } from './path';
@@ -140,11 +143,14 @@ export function initTowerDefenseGame(): void {
   const seedEl = el('seed');
   const waveBtn = el('wave-btn') as HTMLButtonElement;
   const upgradeBtn = el('upgrade-btn') as HTMLButtonElement;
+  const fastBtn = el('fast-btn') as HTMLButtonElement;
   const standDownBtn = el('stand-down-btn') as HTMLButtonElement;
   const standDownOverlay = el('stand-down-overlay');
   const standDownConfirmBtn = el('stand-down-confirm') as HTMLButtonElement;
   const standDownCancelBtn = el('stand-down-cancel') as HTMLButtonElement;
   const towerInfoEl = el('tower-info');
+  const fieldScroll = el('canvas-scroll');
+  const panHint = el('pan-hint');
   const toastArea = el('toast-area');
   const { show: showToast } = createToaster(toastArea);
   const toolButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('.tower-tool'));
@@ -223,6 +229,10 @@ export function initTowerDefenseGame(): void {
   let selectedTool: TowerKind | null = 'bolt';
   let selectedTower: Tower | null = null;
   let hoverTile = -1;
+  /** A tile that has just turned a tower away, and the seconds left of saying so. */
+  let refused = { tile: -1, left: 0 };
+  /** Waves at double speed, for a line that needs no more help. */
+  let fast = false;
   let clock = 0;
   /** The clock for decoration alone: it stands still for anyone who has asked for less motion. */
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -257,6 +267,9 @@ export function initTowerDefenseGame(): void {
   /** Where the horde's tune starts. */
   const HORDE_TOP = form.danger!.order[0];
   wireSoundToggles(audio);
+  // Wired before the stand-down prompt, so that the Escape which closes the
+  // prompt finds the run still in 'confirm' and does not pause it as well.
+  const pause = createPause(canvas, () => phase === 'build' || phase === 'wave', on => audio.setPaused(on));
 
   /**
    * The voices a phase of wave `wave` plays over the always-on violins and
@@ -315,6 +328,18 @@ export function initTowerDefenseGame(): void {
     recordEl.textContent = `${best}`;
   }
 
+  /** Plays an element's `is-hit` flash from the start, though it may still be playing. */
+  function flash(target: HTMLElement) {
+    target.classList.remove('is-hit');
+    void target.offsetWidth;
+    target.classList.add('is-hit');
+  }
+
+  /** Marks whether some of the field, the keep above all, is out of sight to the right. */
+  function markPan() {
+    panHint.classList.toggle('is-on', fieldScroll.scrollLeft + fieldScroll.clientWidth < fieldScroll.scrollWidth - 8);
+  }
+
   function towerAt(tile: number): Tower | null {
     return towers.find(t => t.tile === tile) ?? null;
   }
@@ -339,6 +364,9 @@ export function initTowerDefenseGame(): void {
     fx.clear();
     bannerTimer = 0;
     keepFlash = 0;
+    fast = false;
+    refused.left = 0;
+    pause.set(false);
     board.beginRun();
     standDownPrompt.dismiss();
     phase = 'build';
@@ -360,7 +388,7 @@ export function initTowerDefenseGame(): void {
     opener: standDownBtn,
     confirm: standDownConfirmBtn,
     cancel: standDownCancelBtn,
-    canOpen: () => phase === 'build',
+    canOpen: () => phase === 'build' && !pause.on,
     isOpen: () => phase === 'confirm',
     onOpen: () => {
       phase = 'confirm';
@@ -398,6 +426,7 @@ export function initTowerDefenseGame(): void {
    */
   function endRun(reason: 'breach' | 'standdown') {
     phase = 'over';
+    pause.set(false);
     selectedTower = null;
     // Confirming leaves the prompt without going through its cancel path, so
     // the overlay and the key trap are torn down here too. The button's
@@ -474,7 +503,9 @@ export function initTowerDefenseGame(): void {
   }
 
   function update(dt: number) {
+    if (pause.on) return;
     clock += dt;
+    refused.left = Math.max(0, refused.left - dt);
     bannerTimer = Math.max(0, bannerTimer - dt);
     keepFlash = Math.max(0, keepFlash - dt);
     fx.update(dt);
@@ -516,7 +547,11 @@ export function initTowerDefenseGame(): void {
       }
     }
     // One boom per step keeps a cluster of leaks from stacking the mixer.
-    if (leakedThisStep) audio.playSfx('explosion');
+    if (leakedThisStep) {
+      audio.playSfx('explosion');
+      flash(livesEl);
+      flash(panHint);
+    }
 
     const events = stepTowers(towers, enemies, map.route, dt);
     let firedThisStep = false;
@@ -782,7 +817,12 @@ export function initTowerDefenseGame(): void {
           drawBlock(ctx, VIEW, x, y, 16, TOWER_COLORS[selectedTool], 0.16);
           ctx.globalAlpha = 1;
         }
-        strokeTile(ctx, VIEW, x, y, ok ? 'rgba(74, 222, 128, 0.9)' : 'rgba(248, 113, 113, 0.7)', 1.5);
+        // Over a standing tower the click selects it, so it wears the selection's blue.
+        const colour = tower ? 'rgba(125, 211, 252, 0.7)' : ok ? 'rgba(74, 222, 128, 0.9)' : 'rgba(248, 113, 113, 0.7)';
+        strokeTile(ctx, VIEW, x, y, colour, 1.5);
+      }
+      if (i === refused.tile && refused.left > 0) {
+        strokeTile(ctx, VIEW, x, y, `rgba(248, 113, 113, ${Math.min(1, refused.left / 0.25)})`, 2.5);
       }
       if (selectedTower && selectedTower.tile === i) {
         strokeTile(ctx, VIEW, x, y, 'rgba(125, 211, 252, 0.9)', 2);
@@ -815,6 +855,15 @@ export function initTowerDefenseGame(): void {
       ctx.restore();
     }
 
+    if (pause.on) {
+      ctx.fillStyle = 'rgba(8, 12, 24, 0.5)';
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      // In the middle of what is in sight: on a phone that is only part of the field.
+      const shown = canvas.clientWidth || 1;
+      const mid = (fieldScroll.scrollLeft + Math.min(fieldScroll.clientWidth, shown) / 2) / shown;
+      drawPauseMark(ctx, (mid || 0.5) * CANVAS_W, CANVAS_H / 2);
+    }
+
     refreshHud();
   }
 
@@ -830,7 +879,7 @@ export function initTowerDefenseGame(): void {
           : `${waveIdx + 1} ∞`;
 
     if (phase === 'build') {
-      waveBtn.disabled = false;
+      waveBtn.disabled = pause.on;
       waveBtn.textContent = `▶ ${strings.waveIn
         .replace('{n}', String(waveIdx + 1))
         .replace('{s}', String(Math.max(1, Math.ceil(buildTimer))))}`;
@@ -847,30 +896,34 @@ export function initTowerDefenseGame(): void {
     // run has points still in flight, so what a stand-down would post is
     // ambiguous. `confirm` keeps it enabled because the cancel path hands
     // focus back to it, and a disabled button cannot take focus.
-    standDownBtn.disabled = phase !== 'build' && phase !== 'confirm';
+    standDownBtn.disabled = pause.on || (phase !== 'build' && phase !== 'confirm');
+    fastBtn.disabled = phase === 'idle' || phase === 'over';
+    fastBtn.setAttribute('aria-pressed', String(fast));
 
     toolButtons.forEach(button => {
       const kind = button.dataset.kind as TowerKind;
       button.classList.toggle('active', selectedTool === kind && !selectedTower);
-      button.disabled = phase === 'idle' || phase === 'over' || eco.money < TOWERS[kind].cost;
+      // Too dear is not refused: the tower being saved for can be in hand already.
+      button.disabled = phase === 'idle' || phase === 'over';
+      button.classList.toggle('too-dear', !button.disabled && eco.money < TOWERS[kind].cost);
     });
 
     if (selectedTower) {
       const cost = upgradeCost(selectedTower);
       // The same figures the tool bar sells the tower on, at the level this one
-      // has actually reached, so an upgrade's effect is visible before it is
-      // bought and after (#263). Splash and chill only appear on the towers
-      // that have them, which is what makes the three read as different tools
-      // rather than as three prices.
+      // has actually reached, and beside each what the next level makes of it,
+      // so an upgrade shows what it buys before it is bought (#263). Splash and
+      // chill only appear on the towers that have them, which is what makes the
+      // three read as different tools rather than as three prices.
       const def = TOWERS[selectedTower.kind];
       // Damage per second is the number that ranks the three towers, and it is
       // what the tool bar sells them on. Here there is room for the hit behind
       // it too, which is what a blast's splash actually applies.
-      const stats = [
-        `⚔ ${Math.round(towerDps(selectedTower))}`,
-        `✊ ${towerDamage(selectedTower)}`,
-        `◎ ${towerRange(selectedTower)}`
-      ];
+      const now = selectedTower;
+      const next = cost === null ? now : { ...now, level: now.level + 1 };
+      const figure = (icon: string, of: (tower: Tower) => number) =>
+        `${icon} ${of(now)}${of(next) === of(now) ? '' : `→${of(next)}`}`;
+      const stats = [figure('⚔', tower => Math.round(towerDps(tower))), figure('✊', towerDamage), figure('◎', towerRange)];
       if (def.splash > 0) stats.push(`💥 ${def.splash}`);
       if (def.slow > 0) stats.push(`❄ ${def.slow}`);
       towerInfoEl.textContent =
@@ -882,7 +935,7 @@ export function initTowerDefenseGame(): void {
         upgradeBtn.disabled = true;
         upgradeBtn.textContent = strings.maxLevel;
       } else {
-        upgradeBtn.disabled = eco.money < cost;
+        upgradeBtn.disabled = pause.on || eco.money < cost;
         upgradeBtn.textContent = `⬆ ${cost}`;
       }
     } else {
@@ -907,7 +960,27 @@ export function initTowerDefenseGame(): void {
     hoverTile = -1;
   });
 
+  // Safari's click does not say what made it, so the press before it is asked.
+  let byTouch = false;
+  fieldScroll.addEventListener(
+    'pointerdown',
+    e => {
+      byTouch = e.pointerType === 'touch';
+      // A finger on a paused field may only be looking along it, so what goes
+      // on is the tap when it is one, and not the press the engine's pause hears.
+      if (pause.on) e.stopPropagation();
+    },
+    true
+  );
+
   canvas.addEventListener('click', e => {
+    // A finger does not hover: the browser makes up a mouse move for a tap, and
+    // the outline it leaves would stay on the tile for good.
+    if (byTouch) hoverTile = -1;
+    if (pause.on) {
+      pause.set(false);
+      return;
+    }
     if (phase !== 'build' && phase !== 'wave') return;
     const tile = tileFromEvent(e);
     if (tile < 0) {
@@ -920,13 +993,27 @@ export function initTowerDefenseGame(): void {
       selectedTower = selectedTower === existing ? null : existing;
       return;
     }
-    selectedTower = null;
-    if (!selectedTool || !map.buildable[tile]) return;
+    // Looking away from a tower only puts it down: it must not cost a new one.
+    if (selectedTower) {
+      selectedTower = null;
+      return;
+    }
+    if (!selectedTool) return;
+    if (!map.buildable[tile]) {
+      refused = { tile, left: 0.5 };
+      return;
+    }
     const def = TOWERS[selectedTool];
-    if (!spend(eco, def.cost)) return;
-    towers.push(createTower(selectedTool, tile));
     const x = (tile % GRID_W) + 0.5;
     const y = Math.floor(tile / GRID_W) + 0.5;
+    if (!spend(eco, def.cost)) {
+      // The gold there is over the gold it takes, which no purchase ever shows.
+      refused = { tile, left: 0.5 };
+      addFloater(x, y, `${eco.money}/${def.cost}`, '#f87171');
+      flash(moneyEl);
+      return;
+    }
+    towers.push(createTower(selectedTool, tile));
     addFloater(x, y, `-${def.cost}`, '#fca5a5');
     // Construction dust as the tower lands.
     const c = isoProject(VIEW, x, y);
@@ -942,7 +1029,7 @@ export function initTowerDefenseGame(): void {
   });
 
   upgradeBtn.addEventListener('click', () => {
-    if (!selectedTower) return;
+    if (!selectedTower || pause.on) return;
     const cost = upgradeCost(selectedTower);
     if (cost === null || !spend(eco, cost)) return;
     selectedTower.level++;
@@ -960,8 +1047,24 @@ export function initTowerDefenseGame(): void {
   });
 
   waveBtn.addEventListener('click', () => {
-    if (phase === 'build') launchWave();
+    if (phase === 'build' && !pause.on) launchWave();
   });
+
+  fastBtn.addEventListener('click', () => {
+    fast = !fast;
+  });
+
+  fieldScroll.addEventListener(
+    'scroll',
+    () => {
+      // The arrow has done its work; the shade stays for as long as there is more to see.
+      if (fieldScroll.scrollLeft > 8) panHint.classList.add('is-known');
+      markPan();
+    },
+    { passive: true }
+  );
+  listenUntilSwap(window, 'resize', markPan);
+  markPan();
 
   startBtn.addEventListener('click', () => {
     startOverlay.style.display = 'none';
@@ -974,5 +1077,10 @@ export function initTowerDefenseGame(): void {
     startRun();
   });
 
-  createGameLoop(update, render).start();
+  createGameLoop(dt => {
+    update(dt);
+    // A second step of the same length, so a hurried wave plays out as it would
+    // have. Never in the lull, whose countdown is in seconds.
+    if (fast && phase === 'wave') update(dt);
+  }, render).start();
 }

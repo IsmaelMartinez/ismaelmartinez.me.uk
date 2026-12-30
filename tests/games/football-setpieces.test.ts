@@ -9,6 +9,7 @@ import {
   touchlineFor,
   GOAL_KICK_DEADLINE,
   RESTART_PAUSE,
+  CORNER_PAUSE,
   THROW_DEADLINE,
   THROW_PROTECT
 } from '../../src/games/football/setpieces';
@@ -55,7 +56,7 @@ function forceOut(m: MatchState, x: number, y: number, lastTouch: 0 | 1): void {
 
 /** Tick past the banner pause so the taker actually has the ball. */
 function intoRestart(m: MatchState): void {
-  for (let i = 0; i < Math.ceil(RESTART_PAUSE / DT) + 2 && m.phase !== 'play'; i++) {
+  for (let i = 0; i < Math.ceil(Math.max(RESTART_PAUSE, CORNER_PAUSE) / DT) + 2 && m.phase !== 'play'; i++) {
     tickMatch(m, DT);
   }
 }

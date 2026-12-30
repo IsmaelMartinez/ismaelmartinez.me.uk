@@ -567,6 +567,7 @@ describe('awkward stops', () => {
 
   it.each([['the player', true], ['a rival', false]] as const)('lets %s out on to the road without anybody driving through anybody', (_, me) => {
     let met = 0;
+    let touched = 0;
     for (const [id, wet] of PITS) for (const behind of [40, 50, 60, 70, 80]) {
       const s = race(track(id, wet), [mine(), EVERYBODY[0], EVERYBODY[2]]);
       s.time = 60;
@@ -578,12 +579,19 @@ describe('awkward stops', () => {
       putOnTrack(s.track, out, out.place.s, pitSide(s.track) * lanePath(s.track, from));
       out.pit = { phase: 'out', left: 0, total: 0, jobs: [], off: 0, late: 0, held: false };
       const seen = through();
-      const r = play(s, q => hands(q, careful(wet)), () => !out.pit, 20, () => seen.look(s));
+      let alongside = false;
+      const r = play(s, q => hands(q, careful(wet)), () => !out.pit, 20, () => {
+        seen.look(s);
+        alongside ||= Math.abs(gapTo(out.place.s, by.place.s, s.track.length)) < 6;
+      });
       expect(r.took, id).not.toBeNull();
       expect(seen.longest, `${id}, ${wet ? 'wet' : 'dry'}, ${behind} m`).toBeLessThan(0.1);
-      if (seen.met) met++;
+      if (alongside) met++;
+      if (seen.met) touched++;
     }
-    expect(met).toBeGreaterThan(5);
+    // They were side by side often enough for this to say something, and hardly ever ran into one another.
+    expect(met).toBeGreaterThan(9);
+    expect(touched).toBeLessThan(6);
   });
 
   it.each([['short of the box', false], ['on the way out', true]] as const)('does not leave the field shut in behind a player who stops %s and goes no further', (_, after) => {

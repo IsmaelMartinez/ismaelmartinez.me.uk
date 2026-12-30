@@ -18,6 +18,8 @@ export interface Shelf<M extends string> {
   level: Record<M, number>;
   /** Moods whose record is played once, and what comes after it. */
   once?: Partial<Record<M, M>>;
+  /** Moods that go softer when asked to (`duck`); the others take no notice. */
+  ducks?: readonly M[];
   /** Seconds for one record to make way for another. */
   fade?: number;
   load?: (url: string) => Promise<ArrayBuffer>;
@@ -30,6 +32,9 @@ export const creditFor = (tunes: Record<string, readonly Tune[]>) =>
     licence: 'https://creativecommons.org/licenses/by/4.0/'
   }) as const;
 
+/** What is left of its highs at four tenths of its level: a tune at half its strength still has cymbals where a wheel nut has its ring. */
+const VEIL = 1800 / 20000;
+
 const fetched = async (url: string): Promise<ArrayBuffer> => (await fetch(url)).arrayBuffer();
 
 export interface Records<M extends string> {
@@ -39,12 +44,14 @@ export interface Records<M extends string> {
   pause(on: boolean): void;
   /** Brought down to nothing for a moment of quiet, and up again, while the record goes on turning. */
   hush(on: boolean): void;
+  /** How much of a tune is left, from 0 to 1, for as long as something else is to be heard: it goes softer and further off, without losing its place. */
+  duck(share: number): void;
   /** Every frame: keeps up with the music button. */
   update(): void;
   stop(): void;
 }
 
-export function createRecords<M extends string>(audio: GameAudio, { tunes, level: levels, once = {}, fade = 0.5, load = fetched }: Shelf<M>): Records<M> {
+export function createRecords<M extends string>(audio: GameAudio, { tunes, level: levels, once = {}, ducks = [], fade = 0.5, load = fetched }: Shelf<M>): Records<M> {
   let mood: M | null = null;
   /** What to go on to once this one ends. */
   let then: M | null = null;
@@ -54,6 +61,7 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
   let out: { ctx: BaseAudioContext; gain: GainNode; veil: BiquadFilterNode } | null = null;
   let paused = false;
   let hushed = false;
+  let share = 1;
   let level = -1;
 
   const fadeOut = (seconds: number): void => {
@@ -180,14 +188,20 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
     hush(on) {
       hushed = on;
     },
+    duck(to) {
+      share = to;
+    },
     update() {
       if (!out || !mood) return;
-      const want = audio.isMusicMuted() || hushed ? 0 : levels[mood] * (paused ? 0.45 : 1);
+      const left = ducks.includes(mood) ? share : 1;
+      const want = audio.isMusicMuted() || hushed ? 0 : levels[mood] * (paused ? 0.45 : 1) * left;
       if (want === level) return;
       level = want;
       const now = out.ctx.currentTime;
-      out.gain.gain.setTargetAtTime(want, now, hushed ? 0.35 : 0.08);
-      out.veil.frequency.setTargetAtTime(paused ? 520 : 20000, now, 0.08);
+      // Down in half a second and not in one go, as if a door had closed on it.
+      const time = left < 1 && !paused ? 0.16 : 0.08;
+      out.gain.gain.setTargetAtTime(want, now, hushed ? 0.35 : time);
+      out.veil.frequency.setTargetAtTime(paused ? 520 : 20000 * VEIL ** ((1 - left) / 0.6), now, time);
     },
     stop() {
       token++;

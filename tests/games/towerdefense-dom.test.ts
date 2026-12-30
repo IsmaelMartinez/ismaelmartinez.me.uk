@@ -89,6 +89,14 @@ vi.mock('../../src/games/towerdefense/economy', async importOriginal => {
   };
 });
 
+/** Every tile outline the game draws, so a test can see which colour a tile was given. */
+const strokeTile = vi.hoisted(() => vi.fn());
+
+vi.mock('../../src/games/engine/iso', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../src/games/engine/iso')>()),
+  strokeTile
+}));
+
 // Mirrors the projection constants in src/games/towerdefense/game.ts, which are
 // module-private. Tile picking below re-derives the isometric centre the same
 // way isoProject does, so a click lands on the tile a player would have hit.
@@ -119,6 +127,8 @@ const PAGE_HTML = `
     <span id="score">0</span>
     <span id="record">0</span>
     <span id="seed">—</span>
+    <button id="pause-btn" aria-pressed="false"></button>
+    <div id="pan-hint"></div>
     <div id="canvas-scroll"><canvas id="game-canvas"></canvas></div>
     <div id="toast-area"></div>
     <div id="start-overlay"><button id="start-btn">Man the Towers</button></div>
@@ -153,6 +163,7 @@ const PAGE_HTML = `
       <span id="tower-info" hidden></span>
       <button id="upgrade-btn" hidden></button>
       <button id="wave-btn" disabled>▶</button>
+      <button id="fast-btn" aria-pressed="false" disabled>×2</button>
     </div>
     <div class="run-controls">
       <button type="button" id="stand-down-btn" disabled><span aria-hidden="true">🏳️</span> Stand Down</button>
@@ -368,6 +379,188 @@ describe('Line Hold stand-down control', () => {
     expect(num('final-score')).toBe(0);
     expect(document.querySelector<HTMLFormElement>('.hs-entry')!.hidden).toBe(true);
     expect(submitGlobal).not.toHaveBeenCalled();
+  });
+});
+
+describe('Line Hold: what a tap on the field does', () => {
+  const tool = (kind: string) => document.querySelector<HTMLButtonElement>(`.tower-tool[data-kind="${kind}"]`)!;
+  const infoText = () => document.getElementById('tower-info')!;
+
+  it('puts a selected tower down without building another', () => {
+    startRun();
+    buildAt('bolt', 10, 1);
+    advance(0.25);
+    expect(num('money')).toBe(130);
+    clickTile(10, 1);
+    advance(0.25);
+    expect(infoText().hidden).toBe(false);
+
+    clickTile(12, 1);
+    advance(0.25);
+    expect(infoText().hidden).toBe(true);
+    expect(num('money')).toBe(130);
+    // With nothing selected the same tap builds, as it always did.
+    clickTile(12, 1);
+    advance(0.25);
+    expect(num('money')).toBe(60);
+  });
+
+  it('lets a tower be chosen before there is the gold for it, and says why it is not built', () => {
+    startRun();
+    buildAt('bolt', 10, 1);
+    buildAt('bolt', 11, 1);
+    advance(0.25);
+    expect(num('money')).toBe(60);
+    expect(tool('blast').disabled).toBe(false);
+    expect(tool('blast').classList.contains('too-dear')).toBe(true);
+
+    const money = document.getElementById('money')!;
+    expect(money.classList.contains('is-hit')).toBe(false);
+    buildAt('blast', 12, 1);
+    advance(0.25);
+    expect(tool('blast').classList.contains('active')).toBe(true);
+    expect(num('money')).toBe(60);
+    expect(money.classList.contains('is-hit')).toBe(true);
+  });
+
+  it('says what an upgrade buys before it is bought', () => {
+    startRun();
+    buildAt('bolt', 10, 1);
+    clickTile(10, 1);
+    advance(0.25);
+    const bolt = createTower('bolt', 0);
+    const dps = (level: number) => Math.round(towerDps({ ...bolt, level }));
+    expect(infoText().textContent).toContain(`⚔ ${dps(1)}→${dps(2)}`);
+    // The reach only grows at the last level, so here it stands alone.
+    expect(infoText().textContent).toMatch(/◎ 2$/);
+    document.getElementById('upgrade-btn')!.click();
+    advance(0.25);
+    expect(infoText().textContent).toContain(`⚔ ${dps(2)}→${dps(3)}`);
+    expect(infoText().textContent).toContain('◎ 2→3');
+  });
+
+  it('rings a standing tower in the blue of a selection, and nothing once a finger has left', () => {
+    const canvas = document.getElementById('game-canvas')!;
+    const over = { clientX: ORIGIN_X + 9 * HALF_W, clientY: ORIGIN_Y + 12 * HALF_H, bubbles: true };
+    const colours = () => {
+      strokeTile.mockClear();
+      advance(0.25);
+      return strokeTile.mock.calls.filter(call => call[2] === 10 && call[3] === 1).map(call => String(call[4]));
+    };
+    startRun();
+    // A mouse: it moves over the tile, clicks and stays there.
+    canvas.dispatchEvent(new MouseEvent('mousemove', over));
+    buildAt('bolt', 10, 1);
+    expect(colours()).toEqual([expect.stringContaining('125, 211, 252')]);
+
+    // A finger: the press names itself, and the browser makes up the move.
+    const press = new MouseEvent('pointerdown', over);
+    Object.defineProperty(press, 'pointerType', { value: 'touch' });
+    canvas.dispatchEvent(press);
+    canvas.dispatchEvent(new MouseEvent('mousemove', over));
+    clickTile(10, 1); // selects
+    clickTile(10, 1); // and puts it down again
+    expect(colours()).toEqual([]);
+  });
+
+  it('flashes the lives when somebody reaches the keep', () => {
+    startRun();
+    const lives = document.getElementById('lives')!;
+    waveBtn().click();
+    advanceUntil(() => num('lives') < 20, 90);
+    expect(lives.classList.contains('is-hit')).toBe(true);
+    expect(document.getElementById('pan-hint')!.classList.contains('is-hit')).toBe(true);
+  });
+});
+
+describe('Line Hold: pause and double speed', () => {
+  const pauseBtn = () => document.getElementById('pause-btn')!;
+  const fastBtn = () => document.getElementById('fast-btn') as HTMLButtonElement;
+
+  it('holds the countdown and the prompts while paused', () => {
+    startRun();
+    pressKey(document.body, 'p');
+    expect(mockAudio.setPaused).toHaveBeenLastCalledWith(true);
+    expect(pauseBtn().getAttribute('aria-pressed')).toBe('true');
+    advance(0.25);
+    const label = waveBtn().textContent;
+    // Longer than the whole lull: unpaused, wave 1 would be on the road.
+    advance(30);
+    expect(waveBtn().textContent).toBe(label);
+    expect(waveBtn().disabled).toBe(true);
+    expect(standDownBtn().disabled).toBe(true);
+
+    pressKey(document.body, 'p');
+    expect(mockAudio.setPaused).toHaveBeenLastCalledWith(false);
+    advance(0.25);
+    expect(waveBtn().disabled).toBe(false);
+    buildAt('bolt', 10, 1);
+    advance(0.25);
+    expect(num('money')).toBe(130);
+  });
+
+  it('goes on with a tap on the field that is not also a move, and not with a finger looking along it', () => {
+    startRun();
+    pressKey(document.body, 'p');
+    const press = () => {
+      const down = new MouseEvent('pointerdown', { bubbles: true });
+      Object.defineProperty(down, 'pointerType', { value: 'touch' });
+      document.getElementById('game-canvas')!.dispatchEvent(down);
+    };
+    // The start of a pan, which no click follows.
+    press();
+    expect(pauseBtn().getAttribute('aria-pressed')).toBe('true');
+
+    press();
+    buildAt('bolt', 10, 1);
+    advance(0.25);
+    expect(pauseBtn().getAttribute('aria-pressed')).toBe('false');
+    expect(num('money')).toBe(200);
+    press();
+    buildAt('bolt', 10, 1);
+    advance(0.25);
+    expect(num('money')).toBe(130);
+  });
+
+  it('does not come out of the stand-down prompt paused', () => {
+    startRun();
+    standDownBtn().click();
+    pressInPrompt('Escape');
+    expect(promptShown()).toBe(false);
+    expect(pauseBtn().getAttribute('aria-pressed')).toBe('false');
+    advance(0.25);
+    expect(waveBtn().disabled).toBe(false);
+  });
+
+  it('halves a wave at double speed and changes nothing else, the countdown least of all', () => {
+    /** Holds wave 1 and says how long it took. */
+    const holdWave = (fast: boolean) => {
+      startRun();
+      if (fast) fastBtn().click();
+      buildAt('bolt', 10, 1);
+      buildAt('bolt', 11, 1);
+      advance(4);
+      const countdown = waveBtn().textContent;
+      waveBtn().click();
+      let seconds = 0;
+      do {
+        advance(0.25);
+        seconds += 0.25;
+        if (seconds > 60) throw new Error('the wave never ended');
+      } while (standDownBtn().disabled);
+      const result = { seconds, countdown, score: num('score'), lives: num('lives'), money: num('money') };
+      standDown();
+      return result;
+    };
+    vi.spyOn(Math, 'random').mockReturnValue(0.42);
+    const plain = holdWave(false);
+    const quick = holdWave(true);
+    expect({ ...quick, seconds: 0 }).toEqual({ ...plain, seconds: 0 });
+    expect(quick.seconds).toBeGreaterThan(plain.seconds / 2 - 0.5);
+    expect(quick.seconds).toBeLessThan(plain.seconds / 2 + 0.5);
+    // A new run starts at the ordinary pace.
+    startRun();
+    expect(fastBtn().getAttribute('aria-pressed')).toBe('false');
   });
 });
 

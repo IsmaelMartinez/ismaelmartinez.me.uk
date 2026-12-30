@@ -4,6 +4,7 @@
  * light, into a multisampled half-float target; everything here is screen-space.
  */
 import * as THREE from 'three';
+import { wakeOf } from './camera';
 import type { SkyRig } from './sky';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -154,7 +155,7 @@ const BEADS = 110;
  * out from the middle with a tail behind it until it has spent itself. Drawn small, as how far each part of the picture is
  * bent (xy, in screen heights) and darkened (z), which the last pass reads once.
  */
-function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspect: number, seated: boolean, wiped: number): void; clear(): void; dispose(): void } {
+function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspect: number, seated: boolean, wiped: number, wake: number): void; clear(): void; dispose(): void } {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3));
   g.setIndex([0, 1, 2, 2, 1, 3]);
@@ -198,20 +199,24 @@ function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspe
   let due = 0;
   let sat = false;
   let fresh = true;
-  const land = (seat: boolean): Drop => {
+  const land = (seat: boolean, wake = 0): Drop => {
     // Mostly fine spatter, and now and then a fat one. From the seat they are on the visor, and only over the road and sky.
-    const fat = Math.random() < 0.3;
+    let fat = Math.random() < 0.3 + 0.2 * wake;
+    const [x, y] = [Math.random(), seat ? 0.62 + Math.random() * 0.4 : Math.random()];
+    // Never a fat one over the road ahead, where the next corner is.
+    if (Math.abs(x - 0.5) < 0.17 && y > 0.34 && y < 0.72) fat = false;
     return {
-      x: Math.random(), y: seat ? 0.62 + Math.random() * 0.4 : Math.random(), r: fat ? 0.009 + Math.random() ** 2 * 0.013 : 0.0022 + Math.random() * 0.0042,
+      x, y, r: fat ? 0.009 + Math.random() ** 2 * 0.013 : 0.0022 + Math.random() * 0.0042,
       age: 0, last: fat ? 2 + Math.random() * 3 : 1 + Math.random() * 2.4, seed: Math.random() * 40, hold: Math.random() * 0.7, speed: 0, way: [0, -1]
     };
   };
   return {
     mesh: scene,
-    step(dt, rush, aspect, seated, wiped) {
+    step(dt, rush, aspect, seated, wiped, wake) {
       if (seated !== sat) fresh = true;
       sat = seated;
-      const rate = 13 + 14 * rush;
+      // Behind somebody it is their spray as well as the sky's: twice as much, and fatter.
+      const rate = 13 + 14 * rush + 27 * wake * Math.min(1, rush * 2);
       if (fresh) {
         // A lens that has been out in it for a while, not one just wiped.
         drops = Array.from({ length: 30 }, () => {
@@ -222,7 +227,7 @@ function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspe
         due = 0;
         fresh = false;
       }
-      for (due += dt * rate; due > 1; due--) if (drops.length < BEADS) drops.push(land(seated));
+      for (due += dt * rate; due > 1; due--) if (drops.length < BEADS) drops.push(land(seated, wake));
       const [mx, my] = [0.5, seated ? 0.3 : 0.44];
       let n = 0;
       drops = drops.filter(d => {
@@ -417,7 +422,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       if (fancy) draw(shaft, shaftTarget);
 
       if (rainy) {
-        drops.step(Math.min(o.dt, 0.1), wind, last.uniforms.res.value.x / last.uniforms.res.value.y, Boolean(o.seated), o.seated ? o.wiped ?? 0 : 0);
+        drops.step(Math.min(o.dt, 0.1), wind, last.uniforms.res.value.x / last.uniforms.res.value.y, Boolean(o.seated), o.seated ? o.wiped ?? 0 : 0, wakeOf(camera));
         const alpha = renderer.getClearAlpha();
         renderer.getClearColor(held);
         renderer.setClearColor(none, 0);

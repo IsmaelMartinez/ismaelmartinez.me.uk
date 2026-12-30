@@ -1,6 +1,6 @@
 ---
 title: "Código abierto asistido por IA: cadencias y señales"
-description: "Qué cambia cuando llevas varios proyectos a distintas velocidades: vida larga, estacional, efímero, reactivo, heredado. La disciplina es la misma; las restricciones tienen que doblarse con el ciclo de vida, y las señales se convierten en la verdadera limitación."
+description: "Qué cambia cuando llevas varios proyectos a distintas velocidades: vida larga, estacional, efímero, reactivo, heredado. Cuánto proceso necesita cada uno, y qué pasa cuando algo te está esperando y nadie te avisa."
 publishedDate: 2026-11-07
 tags: ["IA", "Código Abierto", "Desarrollo de Software", "Teams for Linux", "Votescot", "Wifisentinel", "PR-Agent"]
 draft: true
@@ -8,32 +8,40 @@ draft: true
 
 ## De un proyecto a varios
 
-Mantener bien un proyecto de código abierto es una cadencia estable y de vida larga: un solo código, un solo ritmo. Llevar varios a la vez es un problema distinto. La asistencia de IA hace factible mantener varios proyectos en marcha en paralelo, a distintas velocidades, y eso cambia lo que el flujo de trabajo tiene que manejar, porque ninguna cadencia única les sirve a todos.
+Un proyecto de código abierto tiene un solo ritmo. Ahora llevo varios, gracias a la IA, y no hay un ritmo que les sirva a todos. Lo que cambia de uno a otro es el andamiaje: los tests, las revisiones, los documentos y las reglas que pongo alrededor de la IA para poder fiarme de lo que sale.
 
 ## Cinco cadencias
 
-[teams-for-linux](https://github.com/IsmaelMartinez/teams-for-linux) es el de vida larga: ocho años de historia, cientos de miles de usuarios activos, todas las restricciones.
+[teams-for-linux](https://github.com/IsmaelMartinez/teams-for-linux) es el de vida larga: ocho años de historia y cientos de miles de instalaciones. Lleva todo el andamiaje: registros de decisiones, tests unitarios y de extremo a extremo, auditoría de dependencias, todo.
 
-[bonnie-wee-plot](https://github.com/IsmaelMartinez/bonnie-wee-plot) es estacional, una aplicación escocesa de huerto donde las funcionalidades que importan en marzo (ventanas de siembra) no son las que importan en agosto (cosecha, vigilancia del tizón). El código crece por capítulos, y es el año hortícola el que dicta qué toca construir a continuación.
+[bonnie-wee-plot](https://github.com/IsmaelMartinez/bonnie-wee-plot) es estacional, una aplicación escocesa de huerto donde las funcionalidades que importan en marzo (cuándo sembrar) no son las que importan en agosto (la cosecha, vigilar el tizón). Es el año del huerto el que decide qué toca construir. También conserva los registros de decisiones y los tests de extremo a extremo, porque vuelve cada primavera y necesito recordar dónde lo dejé.
 
-[votescot](https://github.com/IsmaelMartinez/votescot) fue efímero, una brújula de voto de código abierto construida para las elecciones al Parlamento Escocés de mayo de 2026. La ventana de relevancia era estrecha: el código tenía que ser sólido mientras durase, y el ciclo de vida traía su final de fábrica. Las elecciones ya han pasado, las sincronizaciones de datos programadas están apagadas y el repositorio está archivado, con la web en pie como registro de solo lectura. Con la IA, más proyectos deberían tratarse así: construidos para su momento, no mantenidos vivos por una reutilización que nunca llega. Borrar es el mantenimiento más barato que existe.
+[votescot](https://github.com/IsmaelMartinez/votescot) fue efímero, una brújula electoral de código abierto construida en cosa de un mes para las elecciones al Parlamento Escocés de mayo de 2026. Tenía tests y comprobaba que compilase, pero ni linter, ni tests de extremo a extremo, y un único registro de decisiones. Las elecciones ya han pasado, la sincronización de datos está apagada y el repositorio está archivado, con la web en pie solo para consulta. Con la IA, más proyectos deberían tratarse así: construidos para su momento, no mantenidos vivos por una reutilización que nunca llega. Apagar es el mantenimiento más barato que existe.
 
-[wifisentinel](https://github.com/IsmaelMartinez/wifisentinel) es reactivo, construido deprisa porque una situación concreta lo pedía (un Airbnb sospechoso en Ámsterdam donde quería saber qué había de verdad en la red). Lo que empezó como una herramienta puntual creció hasta convertirse en un kit completo una vez resuelto el problema original: puntuación de cumplimiento, análisis de radiofrecuencia, reconocimiento externo de un dominio, historial de escaneos y un panel.
+[wifisentinel](https://github.com/IsmaelMartinez/wifisentinel) es reactivo, construido deprisa en un Airbnb de Ámsterdam porque no me fiaba de la red y quería saber qué había de verdad en ella. Tiene linter y un montón de tests, pero ni un solo registro de decisiones. Tampoco se quedó ahí cuando el problema estuvo resuelto, y a eso vuelvo luego.
 
-[PR-Agent](https://github.com/the-pr-agent/pr-agent) es heredado: el revisor de código abierto de Qodo, donado a la comunidad en 2026 con 13.000 estrellas y años de historia en los que no participé, y que ahora ayudo a mantener. La cadencia la marcan los pull requests de otros y un código que todavía estoy aprendiendo, así que el trabajo es sobre todo revisar, publicar y decir que no, sobre código que nunca fue mío. Ese merece su propio artículo.
+[PR-Agent](https://github.com/the-pr-agent/pr-agent) es heredado: el revisor de código de Qodo, de código abierto, donado a la comunidad en 2026 con años de historia en los que no participé, y que ahora ayudo a mantener. El andamiaje ya estaba antes que yo. La cadencia la marcan los pull requests de otros y un código que todavía estoy aprendiendo, así que el trabajo es sobre todo revisar y decir que no, sobre código que nunca fue mío.
 
-## Ajusta las restricciones a la cadencia
+## Ajusta el andamiaje a la cadencia
 
-Las restricciones completas son adecuadas para un proyecto de ocho años y excesivas para una brújula de voto de un mes. Meterle todo el proceso a un código efímero es burocracia disfrazada de rigor. Pero "menos restricciones" no es "ninguna restricción": votescot tuvo CI, linter y revisión manual de cada diff hasta el final. Los estándares que protegen al usuario de que algo se rompa se aplican en todas las cadencias; los que protegen un código de vida larga de la confusión del yo futuro no hacen falta cuando no hay yo futuro al que confundir. La disciplina está en ajustar las restricciones al ciclo de vida, no en aplicar la ceremonia máxima en todo.
+Todo el andamiaje está bien para un proyecto de ocho años y sobra en una brújula electoral de un mes. Montarlo entero para algo con fecha de caducidad es burocracia disfrazada de rigor.
 
-## La Estrella de la Muerte sigue siendo real
+Pero poco no es lo mismo que nada. Lo que protege a los usuarios de que algo se rompa se aplica siempre, así que votescot tuvo sus tests. Lo que protege el código de mi yo futuro, que no se acordará de por qué hice las cosas, sobra cuando no hay yo futuro al que confundir.
 
-Los errores se esconden en la complejidad. La IA no anula esa regla; la hace más urgente. Cuando el coste de escribir código baja, solo baja el de escribir, no el de leer, depurar o retirar. La tentación de seguir añadiendo es mayor que nunca, así que decir "no, eso es una Estrella de la Muerte" importa más, no menos. En cada cadencia se manifiesta distinto: "diez años de mantenimiento" en un proyecto de vida larga, "demasiado listo para seis semanas" en uno efímero. Pero es el mismo recordatorio.
+## Cuidado con la Estrella de la Muerte
+
+Yo lo llamo una Estrella de la Muerte: algo grande e impresionante que funciona, y que nadie puede permitirse mantener. Con la IA es facilísimo construirlas. Escribir código se ha abaratado; leerlo, depurarlo y apagarlo, no.
+
+Yo tampoco me libro. Wifisentinel empezó como una forma de mirar una red wifi, y ahora tiene puntuación de cumplimiento normativo, análisis de radiofrecuencia, reconocimiento externo y un panel. Para un Airbnb.
 
 ## Las señales son la limitación
 
-Con asistencia de IA y las restricciones del tamaño adecuado, el cuello de botella se desplaza. Ya no es cuánto código puedes publicar; es si puedes detectar a tiempo cuándo algo ha ido mal. Los tests, el CI, la revisión manual y los ADRs son señal: las restricciones existen para producirla y el flujo de trabajo para actuar sobre ella, el mismo bucle que describía [el primer artículo](/es/articles/ai-assisted-open-source-maintenance). La IA acelera los ciclos, así que la calidad de la señal tiene que seguirles el ritmo. Si escatimas ahí, la IA deja de amplificar tu productividad y empieza a amplificar el caos.
+Cuando escribir código es barato, lo difícil es darte cuenta a tiempo de que algo va mal, o de que simplemente te está esperando.
+
+En noviembre hice un repaso de todos mis proyectos. En teams-for-linux había un informe de regresión cuyo autor había contestado a mis preguntas tres días antes. También había un pull request de la comunidad a cuatro días de cerrarse solo por falta de actividad. No había nada roto. Me tocaba a mí, y no lo sabía.
+
+Los tests, el CI y las revisiones te avisan cuando el código está mal. Con un proyecto, eso casi basta. Con varios, también necesitas algo que te diga a quién le toca. Así es como acabé con un mayordomo, pero ese es otro artículo.
 
 ## Reflexión final
 
-Misma disciplina, ciclos de vida muy distintos. Las restricciones se doblan a la cadencia, y la señal es lo que optimizas. Esto no está cerrado: aparecerán cadencias nuevas que no encajen en estas cinco, y la Estrella de la Muerte seguirá siendo una tentación.
+Aparecerán cadencias nuevas que no encajen en estas cinco, y la Estrella de la Muerte seguirá siendo una tentación.

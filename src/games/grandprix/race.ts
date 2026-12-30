@@ -26,7 +26,7 @@ const skillPace = (d: Driver): number => 0.66 + 0.355 * d.skill;
 const liking = (d: Driver, t: Track): number => 1 + 0.035 * Math.sin(d.number * 12.9 + t.length);
 
 /** Grip the rivals drive on, as a share of the player's car: where each setting starts, before `form.ts` finds the player's own level. */
-export const RIVAL_PACE: Record<Difficulty, number> = { rookie: 0.6, pro: 0.76, ace: 0.87 };
+export const RIVAL_PACE: Record<Difficulty, number> = { rookie: 0.65, pro: 0.81, ace: 0.92 };
 
 export const CAR_LENGTH = 4.4;
 export const CAR_WIDTH = 2.05;
@@ -96,6 +96,10 @@ export interface Racer extends Body {
   wide: number;
   twirl: number;
   guard: number;
+  /** Rivals: the last corner the inside of which was covered, or thought not worth it. */
+  covers: number;
+  /** How many corners in a row the player has been right on its tail. */
+  hounded: number;
   /** Which side of the road is the outside of that corner. Settled with the mistake, or a spin would change its mind in a chicane. */
   out: number;
   /** The player: seconds left of paying for a start with too few revs or too many, or of the good of a perfect one out of the pits, and which. */
@@ -156,6 +160,8 @@ export interface PitStop {
   kept?: boolean;
   /** Turned in too late for the box: the crew is to be there again next time round. */
   again?: boolean;
+  /** The crew has the softer set ready. Settled for a rival as it turns in, so that it can be seen before it is on the car. */
+  soft?: boolean;
 }
 
 /** How well one of the things a visit to the pits is made of went; nothing where there was nothing to do. */
@@ -171,6 +177,10 @@ export interface Visit {
   /** The car has been served, so that there is something to time. */
   served: boolean;
   marks: { line: Mark; box: Mark; away: Mark; exit: Mark };
+  /** What the line and the box cost against the best there is of them, s, and, for whoever knows it, the way to that line. */
+  cost: { line: number; box: number; way?: number };
+  /** Seconds from the slip road to the line. */
+  way: number;
   /** The car saw to some of the braking, which is slower and easier: such a visit is held against its own kind. */
   helped: boolean;
   /** Where the time went: on the way in, in the box and on the way out, s. */
@@ -261,6 +271,8 @@ export interface Session {
   aid: { line?: Float32Array<ArrayBuffer>; road?: Float32Array<ArrayBuffer>; at: number[]; on: boolean; off: number; lock: number };
   /** Tyres wear, so a race wants a stop. */
   wear: boolean;
+  /** The player has never made a stop, so their tyres never go altogether. */
+  nursed: boolean;
   /** Parts break as well. */
   damage: boolean;
   /** Stability help is on. */
@@ -274,7 +286,7 @@ export interface Session {
   /** Seconds into a lap at each sample of the road, as the field drives it: what makes time of the metres between two cars. */
   clock: Float32Array;
   /** The race for the road at the end of the way out: against whom, by how many seconds the player has it, and who is taken to be first. */
-  duel: { car: number; by: number; first: boolean; /** It is the rival who is coming out, and the player who is on the road. */ theirs?: boolean; /** Both are on the road, with the first bend still to come. */ road?: boolean; /** The other one is going for it, or for keeping it. */ dares?: boolean } | null;
+  duel: { car: number; by: number; first: boolean; /** It is the rival who is coming out, and the player who is on the road. */ theirs?: boolean; /** Both are on the road, with the first bend still to come. */ road?: boolean; /** The other one is going for it, or for keeping it; and on which side of the player, 1 for their right, which is chosen once. */ dares?: boolean; goes?: 1 | -1 } | null;
   /** The player's visit to the pits while it lasts, and when they last came by the place where one begins, or less than nought. */
   visit: Visit | null;
   offAt: number;
@@ -282,11 +294,13 @@ export interface Session {
   drill: boolean;
   /** Whoever the player has been warned of there. */
   warned: number;
-  /** The rival with a name, or -1, and whether the player came in from right beside them. */
+  /** The rival with a name, or -1, and whoever the player has come in from right beside. */
   foe: number;
-  hunted: boolean;
+  hunted: number[];
   /** The lap on which the player has been too late for the way in, and is waited for on the next. */
   late: number;
+  /** Seconds for which it has been past making it over to the way in, though the call still stands. */
+  past: number;
   /** The boost was down a moment ago. */
   pushing: boolean;
   sector: number;
@@ -343,6 +357,8 @@ export interface SessionOptions {
   demo?: boolean;
   /** The driver the player is racing for a seat, who does not let a stop go unanswered. */
   foe?: string | null;
+  /** They have never made a stop: see `Session.nursed`. */
+  nursed?: boolean;
 }
 
 export function createSession(track: Track, o: SessionOptions): Session {
@@ -356,7 +372,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
       ...newBody(), entry, spec, place, y: 0, lap: -1, dist: 0, lapStart: 0, lastLap: 0, bestLap: 0, finished: 0,
       position: k + 1, surface: 'road', tow: 0, boost: entry.player ? 0.35 : 0.3 * rng(), boosting: false,
       profile: speedProfile(track, spec, entry.player && !o.demo ? 1 : skill), offset: 0, mood: rng() * 9, throttle: 0, brake: 0,
-      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, softs: false, plan: 0, answers: false, cede: 0, cedes: -1, stops: 0, quickest: 0, foot: 0, drift: 0, slant: 0, under: ['road', 'road', 'road', 'road'], soil: [0, 0, 0, 0], daze: 0, corner: -1, wide: 0, twirl: 0, guard: 0, out: 1, botched: 0, start: 'perfect', shove: 0, joined: -99
+      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, softs: false, plan: 0, answers: false, cede: 0, cedes: -1, stops: 0, quickest: 0, foot: 0, drift: 0, slant: 0, under: ['road', 'road', 'road', 'road'], soil: [0, 0, 0, 0], daze: 0, corner: -1, wide: 0, twirl: 0, guard: 0, covers: -1, hounded: 0, out: 1, botched: 0, start: 'perfect', shove: 0, joined: -99
     };
     // The grid staggers back from the line; a flying lap starts from the last straight.
     const back = o.mode === 'race' ? 9 + k * 8.5 : 230;
@@ -382,7 +398,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
   return {
     track, mode: o.mode, laps: o.laps, cars, clock, player: Math.max(0, o.entries.findIndex(e => e.player)),
     phase: o.mode === 'race' ? 'grid' : 'live', time: 0, wait: 0, lights: 0, hold: 0.5 + rng() * 1.3,
-    manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), aid: { at: [], on: false, off: 0, lock: 0 }, wear: o.mode === 'race' && (o.toll ?? 'none') !== 'none', damage: o.mode === 'race' && o.toll === 'damage', steady: Boolean(o.steady), pits: o.mode === 'race', demo: Boolean(o.demo), thumbs: false, duel: null, visit: null, offAt: -1, drill: false, warned: -1, foe: o.foe ? o.entries.findIndex(e => e.driver.id === o.foe) : -1, hunted: false, late: -9, pushing: false, sector: 0, bestSectors: Array(SECTORS).fill(null),
+    manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), aid: { at: [], on: false, off: 0, lock: 0 }, wear: o.mode === 'race' && (o.toll ?? 'none') !== 'none', nursed: Boolean(o.nursed), damage: o.mode === 'race' && o.toll === 'damage', steady: Boolean(o.steady), pits: o.mode === 'race', demo: Boolean(o.demo), thumbs: false, duel: null, visit: null, offAt: -1, drill: false, warned: -1, foe: o.foe ? o.entries.findIndex(e => e.driver.id === o.foe) : -1, hunted: [], late: -9, past: 0, pushing: false, sector: 0, bestSectors: Array(SECTORS).fill(null),
     corner: -1, cleanLap: true, stuck: 0, snag: { u: 0, time: 0 }, dip: 0, round: false, dry: true, trace: [], bestTrace: null, rng, aim: seededRng((o.seed ^ 0x9e3779b9) >>> 0), wits: seededRng((o.seed ^ 0x2f6b) >>> 0)
   };
 }
@@ -449,6 +465,10 @@ function rev(c: Racer, throttle: number, dt: number): void {
   c.rpm += (asked - c.rpm) * Math.min(1, dt * (asked > c.rpm ? 3.4 : 1.8));
 }
 
+/** Kept from one step to the next, so that nothing of the size of the field is made anew a hundred and twenty times a second: who is where in an order, and seconds since the line. */
+const ranks: number[] = [];
+const since: number[] = [];
+
 export function tickSession(s: Session, input: DriveInput, dt: number): RaceEvent[] {
   const events: RaceEvent[] = [];
   const me = s.cars[s.player];
@@ -477,7 +497,7 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
     if (s.wear) wear(s, k, dt);
     if (k !== s.player || s.demo) turnIn(s, k, events);
   }
-  if (!s.demo) pitRoad(s, events);
+  if (!s.demo) pitRoad(s, events, dt);
   for (let k = 0; k < s.cars.length; k++) if (s.cars[k].pit?.phase === 'stop') serve(s, k, input, dt, events);
     else if (k === s.player && !me.finished && !s.demo) drivePlayer(s, input, dt, events);
     else if (s.cars[k].pit) drivePit(s, k, dt, events);
@@ -485,15 +505,22 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
   // Written last, so that a press is a foot that was not down a moment ago.
   me.foot = input.brake;
   s.pushing = input.boost;
-  if (s.foe >= 0 && s.wear) for (const e of events) if (e.type === 'pit' && e.car === s.player) answer(s, e.phase);
+  if (s.wear) for (const e of events) if (e.type === 'pit' && e.car === s.player) answer(s, e.phase);
   contest(s, events);
   contacts(s, dt, events);
   bump(s, dt, events);
   if (s.mode === 'race' && !s.demo) visiting(s, came, events);
   const before = me.position;
   // In the order the line was crossed: whoever follows the winner over it in this same step has seen the flag too.
-  const since = s.cars.map(c => (((c.dist % s.track.length) + s.track.length) % s.track.length) / Math.max(1, c.vx));
-  for (const k of s.cars.map((_, q) => q).sort((a, b) => since[b] - since[a])) score(s, k, events);
+  ranks.length = since.length = s.cars.length;
+  for (let k = 0; k < ranks.length; k++) {
+    const c = s.cars[k];
+    since[k] = (((c.dist % s.track.length) + s.track.length) % s.track.length) / Math.max(1, c.vx);
+    let at = k;
+    for (; at > 0 && since[k] > since[ranks[at - 1]]; at--) ranks[at] = ranks[at - 1];
+    ranks[at] = k;
+  }
+  for (let q = 0; q < ranks.length; q++) score(s, ranks[q], events);
   rank(s);
   // Where they are placed, which with lapped cars about is not the order they came past the flag in.
   for (const e of events) {
@@ -509,18 +536,30 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
   return events;
 }
 
-/** Seconds between the two of them within which the named rival has the player's stop to think about. */
+/** Seconds between the two of them within which the named rival has the player's stop to think about, and within which anybody else has. */
 const HUNT = 5;
-/** The player has come in from beside the named rival: more often than not, and the better the driver the more often, they come in next time round. */
+const FOUGHT = 1.5;
+/**
+ * The player has come in from beside the named rival: more often than not, and the better the driver the more often, they come in next
+ * time round. So does whoever else was the nearest, if they were in it together, so that a fight on the road goes on after the stops.
+ */
 function answer(s: Session, phase: 'in' | 'stop' | 'go'): void {
-  const foe = s.cars[s.foe];
-  if (phase === 'in') s.hunted = Math.abs(timeGap(s, s.foe, s.player)) < HUNT;
-  if (phase !== 'stop' || !s.hunted) return;
-  s.hunted = false;
-  const next = Math.floor(foe.dist / s.track.length + 0.1) + 1;
-  if (foe.stops || foe.pit || foe.boxing || foe.finished || next >= s.laps || s.wits() > 0.35 + 0.55 * foe.entry.driver.skill) return;
-  foe.plan = next;
-  foe.answers = true;
+  if (phase === 'in') {
+    const by = (k: number): number => Math.abs(timeGap(s, k, s.player));
+    s.hunted = s.foe >= 0 && by(s.foe) < HUNT ? [s.foe] : [];
+    const near = s.cars.map((_, k) => k).filter(k => k !== s.player && k !== s.foe && !s.cars[k].pit && !s.cars[k].finished && by(k) < FOUGHT).sort((a, b) => by(a) - by(b))[0];
+    if (near !== undefined) s.hunted.push(near);
+  }
+  if (phase !== 'stop') return;
+  for (const k of s.hunted) {
+    const c = s.cars[k];
+    const next = Math.floor(c.dist / s.track.length + 0.1) + 1;
+    if (c.stops || c.pit || c.boxing || c.finished || next >= s.laps || s.wits() > 0.35 + 0.55 * c.entry.driver.skill) continue;
+    c.plan = next;
+    // Only of the one with a name is it told.
+    c.answers = k === s.foe;
+  }
+  s.hunted = [];
 }
 
 /** Seconds of lead at the exit that are none to be sure of, and by which a new man has to be nearer than the one being raced. */
@@ -530,6 +569,8 @@ const FIGHT = 5;
 const DARE = 0.6;
 const DARES = 0.65;
 const LATER = 1.09;
+/** Metres past the end of the way out within which a bend comes too soon for anybody to dare who is not a whole car clear by then. */
+const AT_ONCE = 70;
 /** Metres between two cars at which neither of them has the other behind him. */
 const ABREAST = 9;
 /** Metres past the line to the first bend after the way out. */
@@ -553,10 +594,10 @@ function fought(s: Session, had: NonNullable<Session['duel']>): Session['duel'] 
   const more = Math.abs(gap) < ABREAST ? 1 : 0;
   if (s.time - me.joined > FIGHT + 2 * more || fromLine(s.track, me.place.s) > firstBend(s.track) + 90 * more) return null;
   const by = -gap / Math.max(20, gap > 0 ? me.vx : o.vx);
-  const dares = had.dares ?? (Math.abs(by) < DARE ? s.wits() < DARES : undefined);
+  const dares = had.dares ?? (Math.abs(by) < DARE ? s.wits() < DARES && (Math.abs(gap) > ABREAST || firstBend(s.track) - laneOf(s.track).on > AT_ONCE) : undefined);
   // Going for it takes something to go with.
   if (dares && !had.dares) o.boost = Math.max(o.boost, 0.9);
-  return { car: had.car, by, first: gap < 0, road: true, dares };
+  return { car: had.car, by, first: gap < 0, road: true, dares, goes: had.goes };
 }
 
 /** Who the player is racing for the road at the end of the way out. One man at a time, until he is clear, and nobody is first by a hair. */
@@ -591,17 +632,18 @@ function contest(s: Session, events: RaceEvent[]): void {
 
 /** Metres into the lane by when a car that was braked for the line of it, and not long before, is still doing nearly the limit. */
 const EARLY = 3;
+const over = (was: number, u: number, at: number): boolean => was < at && u >= at && u - was < 60;
 /** Times a visit to the pits and marks what it is made of. Nothing is said of one that comes to nothing: missed, reset, or cut off by the flag. */
 function visiting(s: Session, came: number, events: RaceEvent[]): void {
   const c = s.cars[s.player];
   const p = c.pit;
   const L = laneOf(s.track);
-  const [was, u] = [fromLine(s.track, came), fromLine(s.track, c.place.s)];
-  const over = (at: number): boolean => was < at && u >= at && u - was < 60;
-  if (over(L.off)) s.offAt = s.time - (u - L.off) / Math.max(1, c.vx);
+  const was = fromLine(s.track, came);
+  const u = fromLine(s.track, c.place.s);
+  if (over(was, u, L.off)) s.offAt = s.time - (u - L.off) / Math.max(1, c.vx);
   const v = s.visit;
   if (!v) {
-    if (p?.phase === 'in' && c.boxing && !c.finished && s.offAt >= 0) s.visit = { from: s.offAt, time: 0, wait: 0, plain: true, served: false, marks: { line: '', box: '', away: '', exit: '' }, helped: false, parts: [0, 0, 0] };
+    if (p?.phase === 'in' && c.boxing && !c.finished && s.offAt >= 0) s.visit = { from: s.offAt, time: 0, wait: 0, plain: true, served: false, marks: { line: '', box: '', away: '', exit: '' }, cost: { line: 0, box: 0 }, way: 0, helped: false, parts: [0, 0, 0] };
     return;
   }
   if (c.finished || (!p && !v.served) || (p?.phase === 'out' && !p.total)) {
@@ -609,26 +651,34 @@ function visiting(s: Session, came: number, events: RaceEvent[]): void {
     return;
   }
   v.helped ||= helped(s);
+  const lined = over(was, u, L.in);
+  if (lined && !v.served) v.way = s.time - v.from - v.wait;
   // Only where the line is the driver's own business.
-  if (over(L.in) && minds(s)) v.marks.line = fineFor(c.vx - PIT_LIMIT) > WORTH ? 'bad' : c.vx > PIT_LIMIT - EARLY ? 'good' : 'fair';
+  if (lined && minds(s)) v.cost.line = fineFor(c.vx - PIT_LIMIT);
+  if (lined && minds(s)) v.marks.line = fineFor(c.vx - PIT_LIMIT) > WORTH ? 'bad' : c.vx > PIT_LIMIT - EARLY ? 'good' : 'fair';
   for (const e of events) {
     if (e.type === 'pit' && e.car === s.player && e.phase === 'stop') v.parts[0] = s.time - v.from - v.wait;
     else if (e.type === 'pit' && e.car === s.player && e.phase === 'go' && p) {
       Object.assign(v, { served: true, plain: p.jobs.length === 1, wait: v.wait + (p.wait?.time ?? 0) });
       v.parts[1] = s.time - v.from - v.parts[0] - v.wait;
+      v.cost.box = gainFor(0) - (p.gain ?? 0) + p.late - (p.fine ?? 0);
       v.marks.box = p.gain ? 'good' : p.late > (p.fine ?? 0) + 0.05 ? 'bad' : 'fair';
       v.marks.away = e.grade ? (e.grade === 'perfect' ? 'good' : 'bad') : v.marks.away || 'fair';
       v.marks.exit = 'fair';
     } else if (e.type === 'getaway') v.marks.away = 'good';
     else if (e.type === 'away') v.marks.exit = e.well ? 'good' : 'bad';
   }
-  if (!v.served || !over(L.on)) return;
+  if (!v.served || !over(was, u, L.on)) return;
   v.time = s.time - (u - L.on) / Math.max(1, c.vx) - v.from - v.wait;
   v.parts[2] = v.time - v.parts[0] - v.parts[1];
   s.visit = null;
   events.push({ type: 'visit', visit: v });
 }
 
+/** What is always left in the tyres of somebody who has never been to the pits, wherever they are driven to: slower to the flag, and never undrivable. */
+const NURSED = 0.12;
+/** A team has one crew. Whoever finds it busy goes round again, and makes way for the player even if there is no other chance. */
+const busy = (s: Session, c: Racer, togo: number): boolean => s.cars.some((o, j) => o !== c && o.entry.team === c.entry.team && (o.boxing || (o.pit && o.pit.phase !== 'out')) && (togo > 1 || j === s.player));
 /** Rubber goes with distance and with sliding; and a rival decides whether to come in. */
 function wear(s: Session, k: number, dt: number): void {
   const c = s.cars[k];
@@ -636,14 +686,12 @@ function wear(s: Session, k: number, dt: number): void {
   if (c.finished || c.pit) return;
   // Sliding costs rubber, but not so much that a beginner's set gives up before the stint is over.
   const life = lifeOf(s.laps) * (c.health.soft ? SOFT.life : 1);
-  c.health.tyres = Math.max(0, c.health.tyres - ((Math.hypot(c.vx, c.vy) * dt) / (life * t.length)) * (1 + c.slide * 0.4 + (c.scrub + c.spin + c.lock) * 0.22));
+  c.health.tyres = Math.max(s.nursed && c.entry.player ? NURSED : 0, c.health.tyres - (((c.vy ? Math.hypot(c.vx, c.vy) : Math.abs(c.vx)) * dt) / (life * t.length)) * (1 + c.slide * 0.4 + (c.scrub + c.spin + c.lock) * 0.22));
   effectsOf(c.health, c.hurt);
   const u = fromLine(t, c.place.s);
   if (k !== s.player && !c.boxing && u < laneOf(t).off - 160 && u > laneOf(t).off - 700 && c.lap >= 0) {
     const togo = s.laps - c.lap - 1;
-    // A team has one crew. Whoever finds it busy goes round again, and makes way for the player even if there is no other chance.
-    const busy = s.cars.some((o, j) => o !== c && o.entry.team === c.entry.team && (o.boxing || (o.pit && o.pit.phase !== 'out')) && (togo > 1 || j === s.player));
-    c.boxing = togo > 0 && (wantsPit(c.health) || (c.plan > 0 && c.lap + 1 >= c.plan && !busy && stopPays(c.health.tyres, togo, s.laps)));
+    c.boxing = togo > 0 && (wantsPit(c.health) || (c.plan > 0 && c.lap + 1 >= c.plan && !busy(s, c, togo) && stopPays(c.health.tyres, togo, s.laps)));
   }
 }
 
@@ -664,13 +712,13 @@ function turnIn(s: Session, k: number, events: RaceEvent[]): void {
   }
   if (room <= slowing(s.track, c.vx, 19) + 12) {
     c.boxing = false;
-    c.pit = calledIn();
+    c.pit = { ...calledIn(), soft: c.softs && softLasts(s, c) };
     events.push({ type: 'pit', car: k, phase: 'in' });
   }
 }
 
 /** Notices the player steering off the circuit into the pits, and back on to it. Nobody turns the wheel for them. */
-function pitRoad(s: Session, events: RaceEvent[]): void {
+function pitRoad(s: Session, events: RaceEvent[], dt: number): void {
   const t = s.track;
   const c = s.cars[s.player];
   const u = fromLine(t, c.place.s);
@@ -681,11 +729,12 @@ function pitRoad(s: Session, events: RaceEvent[]): void {
     // Magny-Cours the slip road is where you end up after running wide, and that is not worth a stop.
     const inner = lanePath(t, u) - LANE_HALF;
     if (side === 'pits' && (c.boxing || (inner > t.half + 1 && c.place.d * pitSide(t) > inner + CAR_HALF))) {
-      c.pit = calledIn();
+      c.pit = { ...calledIn(), soft: c.softs };
       // Coming in is asking for the crew; calling again sends them back.
       c.boxing = s.pits;
       events.push({ type: 'pit', car: s.player, phase: 'in' });
-    } else if (c.boxing && s.late !== c.lap && side === 'road' && u > goresOf(t).in.nose + (c.vx < 8 ? AT_NOSE : 0) && u < 0) {
+    } else if (c.boxing && s.late !== c.lap && side === 'road' && u < 0 && (u > goresOf(t).in.nose + (c.vx < 8 ? AT_NOSE : 0) || passes(s, c, u, dt))) {
+      // Told as soon as it is so, and not only at the end of the wall: nothing is braked for any more, in the wet least of all.
       s.late = c.lap;
       c.boxing = more(s);
       events.push({ type: 'missedPit', again: c.boxing });
@@ -871,9 +920,9 @@ export function lineUp(s: Session): Approach | null {
   return { togo, rest: need(c.vx) - togo, by: -1, due: dueIn(c, togo, need, () => 90), cue: CUE_LINE };
 }
 
-/** Seconds until hands that have only just decided do anything, and how much longer than the tyres need they take over a swerve. */
-const DECIDE = 0.4;
-const SWERVE = 2.1;
+/** Seconds until hands that have only just pressed do anything else, and how long they take over a swerve: so many seconds, and so many times what the tyres need. In the wet there is less to be had by hurrying. */
+const DECIDE = [0.15, 0.4] as const;
+const SWERVE = [[0.2, 1.55], [0, 2.1]] as const;
 /** Whether a call made now can still be kept: there is road enough to get over to the slip road before the pit wall begins, at the speed its bends will have by then. */
 export function reachable(s: Session): boolean {
   const c = s.cars[s.player];
@@ -883,22 +932,66 @@ export function reachable(s: Session): boolean {
   // A car that is limping round has all the time it needs, whatever is left of its grip.
   if (c.vx < 26) return from < tip - 0.6 * c.vx;
   const over = Math.max(0, lanePath(t, nose - 3) - BY - c.place.d * pitSide(t));
-  let [v, time] = [c.vx, 0];
+  const spec = specOf(s, c);
+  const wet = t.def.wet ? 1 : 0;
+  let [v, time, use] = [c.vx, 0, 0];
   for (let u = from; u < nose - 3; u++) {
-    if (time > DECIDE) v = Math.max(Math.min(v, u < laneOf(t).off ? 90 : lanePace(t, u)), Math.sqrt(Math.max(0, v * v - 1.6 * brakeForce(specOf(s, c), v))));
+    if (time > DECIDE[wet]) {
+      v = Math.max(Math.min(v, u < laneOf(t).off ? 90 : lanePace(t, u)), Math.sqrt(Math.max(0, v * v - 1.6 * brakeForce(spec, v))));
+      // In a bend that turns towards the pits the tyres have only so much left to turn in with.
+      const bend = wet ? 0 : (sampleAt(t, t.lineK, wrap(u, t.length)) * pitSide(t) * v * v) / lateralGrip(spec, v);
+      use += Math.sqrt(clamp(1 - bend, 0, 1)) / Math.max(5, v);
+    }
     time += 1 / Math.max(5, v);
   }
-  return time > DECIDE + SWERVE * Math.sqrt(over / lateralGrip(specOf(s, c), c.vx));
+  return use > SWERVE[wet][0] + SWERVE[wet][1] * Math.sqrt(over / lateralGrip(spec, c.vx));
+}
+
+/** Seconds short of what it takes to get over to the slip road at which a call has come to nothing, for whoever brakes for themselves and for whoever does not; and for how long it has to look so, s. */
+const SHORT = { own: 1.4, helped: 0.8, sure: 0.05 };
+/** Sideways speed towards the pits that is somebody on their way over, and away from them that is somebody who has lost the car and means nothing by it, m/s. */
+const [COMING, SLID] = [1, 5];
+/** Somebody who has called is driving on past the way in, by where the car is and how it is moving, whatever their hands are doing. Whoever is still on their way over is never told so. */
+function passes(s: Session, c: Racer, u: number, dt: number): boolean {
+  const t = s.track;
+  const { nose } = goresOf(t).in;
+  // In the dry a late swerve comes off more often than any sum says, and little is braked for.
+  if (!t.def.wet || u < laneOf(t).off || u > nose - 4 || c.vx < 8) s.past = 0;
+  else {
+    let [v, time] = [c.vx, 0];
+    const brakes = 1.44 * brakeForce(specOf(s, c), v);
+    for (let q = u; q < nose - 3; q++) {
+      v = Math.max(Math.min(v, q < laneOf(t).off ? 90 : lanePace(t, q)), Math.sqrt(Math.max(0, v * v - brakes)));
+      time += 1 / Math.max(5, v);
+    }
+    const over = lanePath(t, nose - 3) - BY - c.place.d * pitSide(t);
+    const lat = across(s, s.player) * pitSide(t);
+    const hard = 0.58 * lateralGrip(specOf(s, c), c.vx);
+    const need = over <= 0 || lat > COMING || lat < -SLID ? 0 : (Math.sqrt(lat * lat + 2 * hard * over) - lat) / hard;
+    s.past = need - time > (helped(s) ? SHORT.helped : SHORT.own) ? s.past + dt : 0;
+  }
+  return s.past > SHORT.sure;
 }
 
 /** Whether there are two kinds of tyre to choose from: where they wear, on a dry road, and not for the practice of a stop. */
 export const offersSoft = (s: Session): boolean => s.wear && !s.track.def.wet && !s.drill;
+/** The lap at whose end a car that is called in now, or in the pits already, makes its stop. */
+const stopLap = (s: Session, c: Racer): number => c.lap + (c.pit && fromLine(s.track, c.place.s) >= 0 ? 0 : 1) + (c === s.cars[s.player] && nextLap(s) ? 1 : 0);
+/** Whether the softer set is the better one for that stop. The player can have it at any time, but is only offered it then. */
+export const softLasts = (s: Session, c = s.cars[s.player]): boolean => offersSoft(s) && softPays(s.laps, stopLap(s, c));
+/** How many laps the softer set is worth having for, and how many there would be to go on it. */
+export function softFor(s: Session): { good: number; togo: number } {
+  let good = 1;
+  while (good < s.laps && softPays(s.laps, s.laps - good - 1)) good++;
+  return { good, togo: s.laps - stopLap(s, s.cars[s.player]) };
+}
 /** Calls the player in, or changes their mind. Once the car has turned in for its box there is no going back. */
 export function callPit(s: Session): boolean {
   const c = s.cars[s.player];
   if (s.pits && !(c.pit && (c.pit.phase !== 'in' || c.pit.drawn || toMarks(s, c) < SWING[0])) && !c.finished) {
     c.boxing = !c.boxing;
     c.softs = false;
+    if (c.pit) c.pit.soft = false;
   }
   const u = fromLine(s.track, c.place.s);
   // From here there is no getting over to the slip road any more, and nobody says that there is.
@@ -909,10 +1002,17 @@ export function callPit(s: Session): boolean {
   return c.boxing;
 }
 
+/** Whether a call to the pits still stands, for this lap or the next: until the crew let the car go, and not past a press that took it back. */
+export function callStands(s: Session): boolean {
+  const { boxing, pit } = s.cars[s.player];
+  return pit ? pit.phase === 'stop' || (pit.phase === 'in' && (boxing || Boolean(pit.again))) : boxing;
+}
+
 /** The pit button: once for the set there always is, once more for the softer one, and a third time never mind; on the slip road too, for as long as the car has not turned in for its box. */
 export function pressPit(s: Session): boolean {
   const c = s.cars[s.player];
   if (!c.boxing || c.softs || !offersSoft(s) || (c.pit && (c.pit.phase !== 'in' || c.pit.drawn))) return callPit(s);
+  if (c.pit) c.pit.soft = true;
   return (c.softs = true);
 }
 
@@ -1014,7 +1114,7 @@ function serve(s: Session, k: number, input: DriveInput, dt: number, events: Rac
   p.left -= dt * (1 + (p.gain ?? 0) / (p.total - (p.gain ?? 0)));
   if (p.left > 0) return;
   if (p.jobs.length === 1 && (!c.quickest || crewTime(p) < c.quickest)) c.quickest = crewTime(p);
-  mend(c.health, s.wear && !s.track.def.wet && c.softs && (k === s.player && !s.demo ? true : softPays(s.laps, Math.round(c.dist / s.track.length))));
+  mend(c.health, Boolean(p.soft) && s.wear && !s.track.def.wet);
   if (k === s.player) c.softs = false;
   c.soil.fill(0);
   effectsOf(c.health, c.hurt);
@@ -1318,6 +1418,9 @@ function clearOf(s: Session, c: Racer): (u: number) => number {
   );
 }
 
+/** And how far on the other side of it: with the whole car that many metres clear of the pit wall. */
+const offWall = (t: Track, by: number, more = 0) => (u: number): number => -(pitWall(t, u) + CAR_HALF + by + more);
+
 /** A blow to a car, and the news of anything that came off. */
 function wound(s: Session, k: number, ahead: number, right: number, force: number, events: RaceEvent[]): void {
   if (!s.damage) return;
@@ -1378,33 +1481,40 @@ const room = { wall: 0, soft: false, slope: 0 };
  */
 function roomFor(t: Track, c: Racer): typeof room {
   const side = c.place.d < 0 ? -1 : 1;
-  const [walls, belts] = side < 0 ? [t.wallL, t.beltL] : [t.wallR, t.beltR];
+  const walls = side < 0 ? t.wallL : t.wallR;
+  const belts = side < 0 ? t.beltL : t.beltR;
   const turned = (c.a - Math.atan2(t.tz[c.place.i], t.tx[c.place.i])) * side;
-  const [sin, cos] = [Math.sin(turned), Math.cos(turned)];
+  const sin = Math.sin(turned);
+  const cos = Math.cos(turned);
   // A metre out on the far side of a bend is less than a metre of road.
   const stretch = 1 / Math.max(0.4, 1 - t.k[c.place.i] * c.place.d);
-  const face = (s: number): number => sampleAt(t, walls, s) - sampleAt(t, belts, s);
   let at = 0;
   room.wall = Infinity;
-  for (const [ahead, half] of PLAN) {
-    for (const w of [half, -half]) {
-      const s = wrap(c.place.s + (ahead * cos - w * sin) * stretch, t.length);
-      const far = face(s) - ahead * sin - w * cos;
-      if (far < room.wall) [room.wall, at] = [far, s];
-    }
+  for (let q = 0; q < PLAN.length * 2; q++) {
+    const ahead = PLAN[q >> 1][0];
+    const w = q % 2 ? -PLAN[q >> 1][1] : PLAN[q >> 1][1];
+    const s = wrap(c.place.s + (ahead * cos - w * sin) * stretch, t.length);
+    const far = sampleAt(t, walls, s) - sampleAt(t, belts, s) - ahead * sin - w * cos;
+    if (far >= room.wall) continue;
+    room.wall = far;
+    at = s;
   }
   room.wall -= 0.05;
   room.soft = sampleAt(t, belts, at) > 0.5;
-  room.slope = clamp(((face(wrap(at + 1, t.length)) - face(wrap(at - 1, t.length))) / 2) * stretch, -3, 3);
+  const next = wrap(at + 1, t.length);
+  const last = wrap(at - 1, t.length);
+  room.slope = clamp(((sampleAt(t, walls, next) - sampleAt(t, belts, next) - (sampleAt(t, walls, last) - sampleAt(t, belts, last))) / 2) * stretch, -3, 3);
   return room;
 }
 
+const stacks = new WeakMap<Track, ReturnType<typeof tyresAt>>();
 /** Into the tyres at the end of the pit wall, for whoever goes neither to one side of it nor to the other. */
 function headOn(s: Session, events: RaceEvent[]): void {
   const t = s.track;
   const c = s.cars[s.player];
   const pits = pitSide(t);
-  const tyres = tyresAt(t);
+  let tyres = stacks.get(t);
+  if (!tyres) stacks.set(t, (tyres = tyresAt(t)));
   const u = fromLine(t, c.place.s);
   if (u > tyres.to || u < tyres.from - 4) return;
   const rel = c.a - Math.atan2(t.tz[c.place.i], t.tx[c.place.i]);
@@ -1463,19 +1573,33 @@ function flying(s: Session, c: Racer, p: PitStop, u: number, boost: boolean, dt:
   if (well || p.push < 0) events.push({ type: 'away', off: p.push, well });
 }
 
+/** Seconds past the line where the limit ends, less than nought before it, for as long as the one press that counts there can still be made. An empty bar is no matter: the shove is for nothing. */
+export function lineIn(s: Session): number | null {
+  const c = s.cars[s.player];
+  const p = c.pit;
+  if (p?.phase !== 'out' || !p.total || p.push !== undefined || c.finished) return null;
+  if (p.free !== undefined) return p.free <= AWAY ? p.free : null;
+  return (fromLine(s.track, c.place.s) - laneOf(s.track).out) / Math.max(5, c.vx);
+}
+/** Whether the boost pressed now is the flying exit. */
+export const counts = (s: Session): boolean => (lineIn(s) ?? -9) >= -AWAY;
+
 /** How much of its grip the car is trusted with by the brakes that press themselves: whole and fresh in the dry, and the least there is. */
 const TRUST = [1.03, 0.9] as const;
+/** The four figures of a car that say whether it has changed, each of the size of a few tens. */
+const gist = (spec: CarSpec, trust: number, k: number): number => (k === 0 ? spec.grip * trust : k === 1 ? spec.downforce * trust * 2500 : k === 2 ? spec.power / 40 : spec.drag * 4000);
 /** What the player's car can do round here as it is now: its tyres, its wings and its engine. Worked out again whenever one of them has moved a step. */
 function able(s: Session, c: Racer, spec: CarSpec): Session['aid'] {
   // The front answers for the bends, so a bent nose is slower through all of them.
   const doubt = clamp((1 - c.hurt.grip) * 2 + (1 - c.hurt.front) * 2 + c.hurt.tail * 0.6 + footing.wet * 0.3, 0, 1);
   const trust = c.hurt.front * (TRUST[0] + (TRUST[1] - TRUST[0]) * doubt);
-  const now = [spec.grip * trust, spec.downforce * trust * 2500, spec.power / 40, spec.drag * 4000];
   const a = s.aid;
-  if (!a.at.length || now.some((q, k) => Math.abs(q - a.at[k]) > 0.015 * Math.max(a.at[k], 1))) {
+  let moved = !a.at.length;
+  for (let k = 0; k < 4 && !moved; k++) moved = Math.abs(gist(spec, trust, k) - a.at[k]) > 0.015 * Math.max(a.at[k], 1);
+  if (moved) {
     a.line = speedProfile(s.track, spec, trust, a.line);
     a.road = speedProfile({ ...s.track, lineK: s.track.k }, spec, trust, a.road);
-    a.at = now;
+    for (let k = 0; k < 4; k++) a.at[k] = gist(spec, trust, k);
   }
   return a;
 }
@@ -1486,11 +1610,12 @@ const SEES = 320;
 /**
  * The brakes pressed for the player, and the throttle eased before that. What they work from is what this very car can do now,
  * and not a new one; they never lock a wheel, and in the middle of a bend they leave the tyres what those need for turning.
+ * It is `drive` itself that is changed.
  */
-function aided(s: Session, c: Racer, spec: CarSpec, drive: DriveInput, u: number, dt: number): DriveInput {
+function aided(s: Session, c: Racer, spec: CarSpec, drive: DriveInput, u: number, dt: number): void {
   const t = s.track;
   const { line, road } = able(s, c, spec);
-  const hold = footing.grip.reduce((a, g) => a + g / 4, 0);
+  const hold = footing.grip[0] / 4 + footing.grip[1] / 4 + footing.grip[2] / 4 + footing.grip[3] / 4;
   // Off the line the bends are as tight as the road, and not as the line.
   // Whoever keeps to the middle is on it only for as long as it takes to cross, so that is not forgotten at once, least of all in the wet.
   const off = (s.aid.off = Math.max(clamp(Math.abs(c.place.d - t.line[c.place.i]) / 2.5 - 0.3, 0, 1), s.aid.off - dt * (footing.wet ? 0.07 : 0.4)));
@@ -1509,16 +1634,57 @@ function aided(s: Session, c: Racer, spec: CarSpec, drive: DriveInput, u: number
   }
   s.aid.on = need > (s.aid.on ? 0.42 : 0.7);
   // With a wheel over the kerb it lifts sooner. Where that is not enough it brakes there as well: leaving that to the driver was tried, and put half as many again into the walls.
-  if (!s.aid.on) return need > 0.2 || hold < 0.9 ? { ...drive, throttle: Math.min(drive.throttle, clamp(1.4 - need * 2, 0, hold)) } : drive;
+  // Behind another car it is a speed to be held, not a place to stop at: off the throttle first, and on the brake for the rest.
+  const top = behind(s, c);
+  const press = c.vx > top + 0.6 ? clamp((c.vx - top) / 5, 0.1, 1) : 0;
+  if (c.vx > top - 0.6) drive.throttle = Math.min(drive.throttle, clamp((top - c.vx) / 1.2 + 0.5, 0, 1));
+  if (!s.aid.on && !press) {
+    if (need > 0.2 || hold < 0.9) drive.throttle = Math.min(drive.throttle, clamp(1.4 - need * 2, 0, hold));
+    return;
+  }
   const turning = Math.min(1, Math.abs(c.ay) / (lateralGrip(spec, c.vx) * hold));
   const spare = Math.min(0.95 * bite, Math.max(0.3, Math.sqrt((1 - turning * turning) / 0.6)));
-  return { ...drive, throttle: 0, brake: Math.max(drive.brake, Math.min(need, spare)) };
+  drive.throttle = 0;
+  drive.brake = Math.max(drive.brake, Math.min(Math.max(s.aid.on ? need : 0, press), spare));
+}
+
+/** Metres in front within which those brakes look out for another car, the daylight they leave, how far beside it counts as past it, and how hard they mean to brake for it, m/s². */
+const [LOOKS, DAYLIGHT, PASSES, EASY] = [45, 1.5, 2.05, 14];
+/**
+ * The speed, m/s, that does not run into the back of whoever is in front, infinite if nobody is. No limit at all for somebody who is not
+ * catching them, or whose wheel is taking the car past: a tow is there to be used, and so is the gap beside them.
+ */
+function behind(s: Session, c: Racer): number {
+  let top = Infinity;
+  const mine = across(s, s.player);
+  for (let k = 0; k < s.cars.length; k++) {
+    const o = s.cars[k];
+    if (o === c || o.pit) continue;
+    const gap = gapTo(c.place.s, o.place.s, s.track.length);
+    const dv = c.vx - o.vx;
+    if (gap < CAR_LENGTH * 0.8 || gap > LOOKS || dv <= -1) continue;
+    const clear = gap - CAR_LENGTH - DAYLIGHT;
+    const side = o.place.d - c.place.d;
+    // Where the two of them will be beside one another by then, if nobody turns the wheel.
+    const soon = clamp(clear / Math.max(3, dv), 0, 0.8);
+    if (Math.abs(side) > PASSES || Math.abs(side + clamp((across(s, k) - mine) * soon, -4, 4)) > PASSES) continue;
+    top = Math.min(top, o.vx + (clear > 0 ? Math.min(Math.sqrt(2 * EASY * clear), 1.1 * clear) : Math.max(-3, 1.5 * clear)));
+  }
+  return top;
 }
 
 /** m/s² across a wet road that somebody going over to the slip road is given credit for. */
 const OVER_TO = 5;
 /** How far beside the middle of the lane is near enough to be past the end of the pit wall, m. */
 const BY = 1.1;
+/** Metres beside the way in, over its mouth, from which going across to it is a swing, and the speeds, m/s, between which nothing is gained by speeding up in one; faster than that the car is only upset by it. */
+const SWING_OVER = [3, 26, 40];
+/** Going for the slip road from the far side of the road with the throttle down ends in the wall behind it; the braking is still the driver's own. */
+function swings(s: Session, c: Racer, u: number): boolean {
+  const t = s.track;
+  if (t.def.wet || c.pit || !headed(s) || u < laneOf(t).off || u > goresOf(t).in.nose) return false;
+  return c.vx > SWING_OVER[1] && c.vx < SWING_OVER[2] && lanePath(t, u) - c.place.d * pitSide(t) > SWING_OVER[0] && across(s, s.player) * pitSide(t) > 0.6;
+}
 /**
  * In the wet the limiter is on from the slip road on, whoever does the braking: down to what its bends allow, and slower than that
  * for as long as the car is still too far over to get past the end of the pit wall. The tyres have nothing left there for a change of mind.
@@ -1526,20 +1692,28 @@ const BY = 1.1;
 function wayIn(s: Session, c: Racer, u: number): number {
   const t = s.track;
   const { nose } = goresOf(t).in;
-  if (!t.def.wet || !headed(s) || u < laneOf(t).off - 15 || u > nose + PAST) return 90;
-  let top = 90;
+  if (!t.def.wet || !headed(s) || u < laneOf(t).off - 15 || u > nose + PAST) return Infinity;
+  let top = Infinity;
   for (let q = 0; q <= 40; q += 5) if (u + q >= laneOf(t).off) top = Math.min(top, Math.sqrt(lanePace(t, u + q) ** 2 * Math.sqrt(c.hurt.grip) + 2 * 7 * q));
   const [left, over] = [nose - 3 - u, lanePath(t, Math.max(u, laneOf(t).off)) - c.place.d * pitSide(t) - BY];
   // Only for somebody who is on their way over: whoever changed their mind and drives on is not to be braked on the open road.
   const hd = c.a - Math.atan2(t.tz[c.place.i], t.tx[c.place.i]);
   const comes = (c.vx * Math.sin(hd) + c.vy * Math.cos(hd)) * pitSide(t) > 0.6;
-  if (over > 1.5 && left > 0 && !comes) return 90;
+  if (over > 1.5 && left > 0 && !comes) return Infinity;
   if (over > 0 && left > 0) top = Math.min(top, Math.max(9, left * Math.sqrt(OVER_TO / (4 * over))));
   return top;
 }
 
 /** How far over what a bend of the slip road allows the limiter lets a car go that does its own braking. */
 const LEAN = 1.05;
+
+/** Off the throttle, and on the brake by at least so much. */
+const slows = (drive: DriveInput, least: number): void => {
+  drive.throttle = 0;
+  drive.brake = Math.max(drive.brake, least);
+};
+/** What the car is told to do in the end: what the player asked for, less whatever is taken off it or added on the way there. */
+const feet: DriveInput = { steer: 0, throttle: 0, brake: 0, boost: false, up: false, down: false };
 
 function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEvent[]): void {
   const t = s.track;
@@ -1575,23 +1749,30 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   footing.tail = c.hurt.tail;
 
   const spec = specOf(s, c);
-  let drive = input;
+  const drive = feet;
+  drive.steer = input.steer;
+  drive.throttle = input.throttle;
+  drive.brake = input.brake;
+  drive.boost = input.boost;
+  drive.up = input.up;
+  drive.down = input.down;
   if (c.botched > 0) {
     // Too few revs and the engine has nothing to pull with; too many and the tyres go round without the car. Just right is a shove.
     c.botched -= dt;
-    if (c.start === 'slow') drive = { ...input, throttle: input.throttle * 0.62 };
+    if (c.start === 'slow') drive.throttle = input.throttle * 0.62;
     else if (c.start === 'perfect') footing.boost = Math.max(1, footing.boost);
     else footing.grip[2] = footing.grip[3] = Math.min(footing.grip[2], footing.grip[3]) * 0.66;
   }
   if (s.damage) {
     // A bent corner drags the car its own way, and a missing one sets the pace.
-    drive = { ...drive, steer: clamp(input.steer + c.hurt.pull * clamp(c.vx / 20, 0, 1), -1, 1) };
-    if (c.vx > c.hurt.top) drive = { ...drive, throttle: 0, brake: Math.max(drive.brake, 0.12) };
+    drive.steer = clamp(input.steer + c.hurt.pull * clamp(c.vx / 20, 0, 1), -1, 1);
+    if (c.vx > c.hurt.top) slows(drive, 0.12);
   }
-  if (s.autoBrake && !c.pit) drive = aided(s, c, spec, drive, u, dt);
+  if (s.autoBrake && !c.pit) aided(s, c, spec, drive, u, dt);
+  if (swings(s, c, u)) drive.throttle = Math.min(drive.throttle, 0.2);
   const slow = wayIn(s, c, u);
-  if (c.vx > slow - 0.3) drive = { ...drive, throttle: Math.min(drive.throttle, 0.2) };
-  if (c.vx > slow + 0.3) drive = { ...drive, throttle: 0, brake: Math.max(drive.brake, clamp((c.vx - slow) / 5, 0.1, 0.75)) };
+  if (c.vx > slow - 0.3) drive.throttle = Math.min(drive.throttle, 0.2);
+  if (c.vx > slow + 0.3) slows(drive, clamp((c.vx - slow) / 5, 0.1, 0.75));
   if (c.pit) {
     // The limiter holds the car from line to line, and nobody drives through the one in front.
     const L = laneOf(t);
@@ -1649,10 +1830,10 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
     // Standing behind a team-mate who has the box is no time of the player's.
     if (s.visit && jam < 1 && c.vx < 1) s.visit.wait += dt;
     // Behind somebody who is standing there is nowhere to creep to.
-    if (c.vx > Math.min(top, ahead) - 0.3) drive = { ...drive, throttle: ahead < 1 ? 0 : Math.min(drive.throttle, 0.2) };
-    if (c.vx > top + 0.3) drive = { ...drive, throttle: 0, brake: Math.max(drive.brake, clamp((c.vx - top) / 7, 0.12, 0.88)) };
-    if (ahead < 1) drive = { ...drive, throttle: 0, brake: Math.max(drive.brake, 0.3) };
-    if (c.vx > ahead + 0.3) drive = { ...drive, throttle: 0, brake: Math.max(drive.brake, clamp((c.vx - ahead) / 2.5, 0.12, 1)) };
+    if (c.vx > Math.min(top, ahead) - 0.3) drive.throttle = ahead < 1 ? 0 : Math.min(drive.throttle, 0.2);
+    if (c.vx > top + 0.3) slows(drive, clamp((c.vx - top) / 7, 0.12, 0.88));
+    if (ahead < 1) slows(drive, 0.3);
+    if (c.vx > ahead + 0.3) slows(drive, clamp((c.vx - ahead) / 2.5, 0.12, 1));
     if (p.drawn) return driveBox(s, input, spec, drive, dt, events);
   }
   c.throttle = drive.throttle;
@@ -1682,7 +1863,10 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
       if (!back && v > -124 && v < 104) {
         // The working lane is the crews' own; and whoever has just been let go is not let down by the pit wall.
         fend(t, c, pits, clearOf(s, c), dt);
-        if (c.pit?.phase === 'out') fend(t, c, -pits, q => -(pitWall(t, q) + CAR_HALF + STAND + 0.1), dt);
+        if (c.pit?.phase === 'out') fend(t, c, -pits, offWall(t, STAND, 0.1), dt);
+      } else if (!back && v >= 104 && c.pit?.phase === 'out') {
+        // Nor by the end of it: whoever steers for the road a little early runs along it, and the wing they have just been given stays on.
+        fend(t, c, -pits, offWall(t, 0.5), dt);
       }
     }
   }
@@ -1742,7 +1926,7 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   }
 
   // A well-taken apex is worth a little boost: the reason to learn a circuit.
-  const corner = t.corners.findIndex(q => Math.abs(gapTo(q.apex, c.place.i, t.n)) <= 3);
+  const corner = apexAt(t, c.place.i);
   // On the way to the pits there is no line to be praised for.
   if (corner >= 0 && corner !== s.corner && !c.pit && !(headed(s) && v < 0 && v > laneOf(t).off - 250)) {
     s.corner = corner;
@@ -1771,10 +1955,7 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   const facing = Math.cos(rel);
   const onward = c.vx * Math.cos(rel) - c.vy * Math.sin(rel);
   // Parked in the mouth of the way in or out, with somebody shut in behind, it is moved after `PATIENCE` as it would be in the lane.
-  const shut = !c.pit && onward < 0.5 && s.cars.some(o => {
-    const gap = gapTo(o.place.s, c.place.s, t.length);
-    return o.pit && o.pit.phase !== 'stop' && o.vx < 1 && gap > 0 && gap < CAR_LENGTH + 3 && Math.abs(o.place.d - c.place.d) < CAR_WIDTH;
-  });
+  const shut = !c.pit && onward < 0.5 && shuts(s, c);
   if (freed(s, c, v, input.throttle, dt)) {
     events.push({ type: 'freed' });
     return;
@@ -1791,11 +1972,24 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   }
 }
 
+/** The corner whose apex this is, or near enough, or -1. */
+function apexAt(t: Track, i: number): number {
+  for (let q = 0; q < t.corners.length; q++) if (Math.abs(gapTo(t.corners[q].apex, i, t.n)) <= 3) return q;
+  return -1;
+}
+
+/** Whether somebody in the pits is stood behind the player and cannot get by. */
+const shuts = (s: Session, c: Racer): boolean => s.cars.some(o => {
+  const gap = gapTo(o.place.s, c.place.s, s.track.length);
+  return o.pit && o.pit.phase !== 'stop' && o.vx < 1 && gap > 0 && gap < CAR_LENGTH + 3 && Math.abs(o.place.d - c.place.d) < CAR_WIDTH;
+});
+
 /** Metres a car called in has to make in that many seconds with its foot down, to be on its way and not in the tyres; how fast it is sent on, m/s. */
 const SNAG = [4, 1.8] as const;
 /** Metres past the end of the pit wall that still count as being caught on it. */
 const AT_NOSE = 6;
 const SENT = 20;
+const passing = (s: Session, c: Racer, to: number): boolean => s.cars.some(o => o !== c && o.pit && Math.abs(fromLine(s.track, o.place.s) - to + 5) < 5 + CAR_LENGTH + (o.vx > 6 ? 8 : 0));
 /**
  * Somebody who was coming in has their nose in the tyres at the end of the pit wall, where every way on is shut. The marshals push
  * them past it on the side they were making for, still called in: the wing they have lost is price enough.
@@ -1804,13 +1998,14 @@ function freed(s: Session, c: Racer, u: number, throttle: number, dt: number): b
   const t = s.track;
   const { tip, nose } = goresOf(t).in;
   if (!headed(s) || (c.pit && c.pit.phase !== 'in') || u < tip - 12 || u > nose + AT_NOSE || throttle < 0.3 || Math.abs(u - s.snag.u) > SNAG[0]) {
-    s.snag = { u, time: 0 };
+    s.snag.u = u;
+    s.snag.time = 0;
     return false;
   }
   const was = c.place.s;
   const to = nose + 4;
   // Not in front of somebody who is just coming by.
-  if ((s.snag.time += dt) < SNAG[1] || s.cars.some(o => o !== c && o.pit && Math.abs(fromLine(t, o.place.s) - to + 5) < 5 + CAR_LENGTH + (o.vx > 6 ? 8 : 0))) return false;
+  if ((s.snag.time += dt) < SNAG[1] || passing(s, c, to)) return false;
   const next = lanePath(t, to + 1) - lanePath(t, to - 1);
   putOnTrack(t, c, to, pitSide(t) * lanePath(t, to));
   c.a += pitSide(t) * Math.atan(next / 2);
@@ -1842,6 +2037,13 @@ export function resetPlayer(s: Session): void {
   c.shove = 0;
 }
 
+/** Driving round the circuit the wrong way, and not merely turned round for a moment: a little before the car is put back for it. */
+export function wrongWay(s: Session): boolean {
+  const { track: t } = s;
+  const c = s.cars[s.player];
+  return s.stuck > 0.6 && c.vx > 4 && Math.cos(c.a) * t.tx[c.place.i] + Math.sin(c.a) * t.tz[c.place.i] < 0;
+}
+
 /** Slipstream: strongest tucked right behind, gone by 45 m or out of line. */
 function towFor(s: Session, k: number): number {
   const c = s.cars[k];
@@ -1864,8 +2066,13 @@ const OVER_BEHIND = CAR_LENGTH + 2.5;
 /** Seconds of the player's braking that a rival behind them at the first bend after the pits allows for. */
 const LIGHTS = 0.15;
 /** Which side the first bend after the way out turns to, 1 for the right. */
-const insideOf = (t: Track): number => Math.sign(t.lineK[wrap(Math.round((firstBend(t) + t.length) / DS), t.n)]) || 1;
+const insideOf = (t: Track): 1 | -1 => (t.lineK[wrap(Math.round((firstBend(t) + t.length) / DS), t.n)] < 0 ? -1 : 1);
 
+/** Metres between the middles of two cars side by side that a rival leaves the player, whatever its line does; and the share of the player's braking, s, that it reads off their lights. */
+const LANE = 2.6;
+const SEEN = 0.1;
+/** The least it slows to when it lets go of a corner to the player, m/s. */
+const STROLL = 9;
 /** Seconds ahead a rival looks for its line. */
 const AHEAD = 0.2;
 
@@ -1896,20 +2103,39 @@ function driveRival(s: Session, k: number, dt: number): void {
   /** Somebody is beside it on the side away from the pits. */
   let walled = false;
   c.cede = Math.max(0, c.cede - dt);
+  /** Somebody is about to come out of the pits beside it. */
+  let keeps = false;
   /** How far across the road somebody just out of the pits is from it. */
   let beside: number | null = null;
   /** Going round somebody in trouble comes before passing anyone. */
   let round: number | null = null;
+  /** How far over to either side it may go for the player who is beside it, whatever its line does there. */
+  let least = -Infinity;
+  let most = Infinity;
   for (let j = 0; j < s.cars.length; j++) {
     if (j === k) continue;
     const o = s.cars[j];
+    const gap = gapTo(c.place.s, o.place.s, t.length);
+    // Most of them are nowhere near, and nothing below is about those.
+    if (!o.pit && (gap > 190 || gap < -24)) continue;
     // And as long as the two are side by side after it, through the bend that so often follows.
     const fought = Boolean(s.duel?.road && s.duel.car === k && j === s.player);
-    const fresh = !o.pit && (fought || s.time - o.joined < SETTLES) && Math.abs(gapTo(c.place.s, o.place.s, t.length)) < 24;
-    if (o.pit?.phase === 'out' ? meetsAtExit(t, c, o) : (c.cede && c.cedes === j && Math.abs(gapTo(c.place.s, o.place.s, t.length)) < 9)) [c.cede, c.cedes] = [1.4, j];
+    const fresh = !o.pit && gap < 40 && gap > -24 && (fought || settling(s, o, gap));
+    const joins = o.pit?.phase === 'out' ? aheadAtExit(t, c, o) : Infinity;
+    if (o.pit?.phase === 'out' ? Math.abs(joins) < 1.2 : (c.cede && c.cedes === j && Math.abs(gap) < 9)) {
+      c.cede = 1.4;
+      c.cedes = j;
+    }
     // Somebody turning off is in the way until the whole car is out of the road, and somebody coming back on a little before it is in it.
+    // From where the wall between them ends it is as good as on the road, and the way it is going counts as much as where it is.
+    if (joins < Infinity && o.pit) {
+      if (Math.abs(joins) < BESIDE || Math.abs(gap) < 12) keeps = true;
+      if (keeps && fromLine(t, o.place.s) > goresOf(t).out.nose - 0.5 * o.vx && gap > -24 && gap < 40) {
+        beside = nears(s, c, j);
+        follow = Math.min(follow, makesRoom(s, c, j, room));
+      }
+    }
     if (o.pit && Math.abs(o.place.d) > t.half + CAR_HALF + (o.pit.phase === 'out' && fromLine(t, o.place.s) > laneOf(t).out ? 2.6 : 0)) continue;
-    const gap = gapTo(c.place.s, o.place.s, t.length);
     if (gap < 0 && gap > -20 && -gap < chased) {
       chased = -gap;
       keen = o.vx > c.vx + 0.3;
@@ -1920,11 +2146,9 @@ function driveRival(s: Session, k: number, dt: number): void {
     const side = o.place.d - c.place.d;
     // On the road now, and swinging across it for the first bend: whoever is beside them stays on the side they are on, and whoever is not wholly in front lets them go.
     if (fresh) {
-      beside = side;
+      beside = nears(s, c, j);
       // One who dares and has a clear road beside them does not lift for it, unless it is to go over to the other side behind them.
-      const crosses = gap > OVER_BEHIND && side * insideOf(t) > 0;
-      // And whoever has them in front sees them brake, which somebody new to it does early: by the time they are slower it is too late.
-      if (gap > 0.5 && !(fought && s.duel!.dares && Math.abs(side) > 2.7 && !crosses)) follow = Math.min(follow, o.vx + Math.max(-8, gap - CAR_LENGTH - 7) + (j === s.player && Math.abs(side) < 2.7 ? Math.min(0, o.ax) * LIGHTS : 0));
+      follow = Math.min(follow, makesRoom(s, c, j, room));
     }
     if (Math.abs(gap) < 7 && !o.pit && -side * pitSide(t) > 0 && Math.abs(side) < 4.6) walled = true;
     // Somebody turning in for the pits brakes across that side of the road: nobody goes there, nor waits to be beside them to see it.
@@ -1934,17 +2158,27 @@ function driveRival(s: Session, k: number, dt: number): void {
       // Wheel to wheel: hold a lane, do not turn in on anyone.
       if (Math.abs(side) > 0.9 || gap < 0) squeeze += (side > 0 ? -1 : 1) * clamp((j === s.player ? 3.4 : 3) - Math.abs(side), 0, 1.6);
     }
+    // Whoever has just come out of the pits has rules of their own, above.
+    if (j === s.player && !o.pit && !fresh && Math.abs(gap) < CAR_LENGTH + 1 && Math.abs(side) > 1.2 && Math.abs(side) < 6) {
+      // The line sweeps across the road faster than anybody steers off it, so a car that is already there is given its lane outright.
+      const theirs = o.place.d + clamp(across(s, j) * 0.25, -1, 1);
+      if (side > 0) most = theirs - LANE;
+      else least = theirs + LANE;
+    }
     if (gap <= 0) continue;
     const clear = gap - CAR_LENGTH;
-    if (meets) follow = Math.min(follow, o.vx + Math.max(-4, (clear - 2.4) * 0.8), stricken ? Math.sqrt(o.vx * o.vx + 26 * Math.max(0, clear - 5)) : o.pit ? Math.sqrt(o.vx * o.vx + 26 * Math.max(0, clear - 1)) : Infinity);
+    // A person brakes earlier than a rival would, and it is their brake lights that say so before their speed does.
+    if (meets) follow = Math.min(follow, o.vx + (j === s.player ? Math.min(0, o.ax) * SEEN : 0) + Math.max(-4, (clear - 2.4) * 0.8), stricken ? Math.sqrt(o.vx * o.vx + 26 * Math.max(0, clear - 5)) : o.pit ? Math.sqrt(o.vx * o.vx + 26 * Math.max(0, clear - 1)) : Infinity);
     if (c.vx + 3 > o.vx && clear < (stricken ? 180 : 34) && (stricken || (Math.abs(side) < 3.2 && round === null))) {
       // Pass on the side of the next corner if there is a car's width there.
       const ahead = t.lineK[wrap(c.place.i + 45, t.n)];
       const berth = stricken ? 3.6 : 2.75;
       // Told apart by hand: a list and a closure for every pair of cars in every frame is most of what there would be to clear away.
       const shut = leaves ? pitSide(t) : 0;
-      const [l, r] = [o.place.d - berth, o.place.d + berth];
-      const [left, right] = [Math.abs(l) < room + 0.3 && shut !== -1, Math.abs(r) < room + 0.3 && shut !== 1];
+      const l = o.place.d - berth;
+      const r = o.place.d + berth;
+      const left = Math.abs(l) < room + 0.3 && shut !== -1;
+      const right = Math.abs(r) < room + 0.3 && shut !== 1;
       if (left || right) {
         const pick = !(left && right) ? (left ? l : r) : !stricken && Math.abs(ahead) > 0.002 ? (ahead > 0 ? r : l) : Math.abs(l - c.place.d) < Math.abs(r - c.place.d) ? l : r;
         // Round somebody in trouble the line will do, as long as it does not lead back into them.
@@ -1965,7 +2199,7 @@ function driveRival(s: Session, k: number, dt: number): void {
   if (s.duel?.dares && s.duel.car === k && c.vx > 30 && bends < 0.006 && c.boost > 0) c.boosting = true;
   if (c.boosting) limit *= 1.05;
   // And one who dares brakes later than they would by themselves.
-  if (s.duel?.dares && s.duel.car === k && !c.wide && !c.twirl) limit *= LATER;
+  if (s.duel?.dares && s.duel.car === k && !c.wide && !c.twirl && follow === Infinity) limit *= LATER;
   if (squeeze) want = c.place.d + squeeze - line;
   if (s.time < 3 && s.mode === 'race') want = c.offset * 0.999;
   const pull = clamp(want - c.offset, -1, 1) * (want === 0 ? 1.5 : 3.4) * clamp(c.vx / 25, 0.05, 1);
@@ -1978,17 +2212,30 @@ function driveRival(s: Session, k: number, dt: number): void {
   if (beside !== null && !c.wide) {
     const theirs = c.place.d + beside;
     const inside = insideOf(t);
-    // One who dares goes for the inside while there is still road to change over in, or stays there if that is where it is.
-    const over = bold !== null && bold > OVER_BEHIND && Math.abs(theirs + inside * 3.1) < room;
-    to = over ? theirs + inside * 3.1 : clamp(beside > 0 ? Math.min(to, theirs - 3.1) : Math.max(to, theirs + 3.1), -room, room);
+    // One who dares picks a side of them and is seen to: the inside, if there is road there and time to be over before they are caught.
+    if (bold !== null && !s.duel!.goes) {
+      const side = me.place.d - c.place.d;
+      const [close, far] = [bold - OVER_BEHIND, Math.abs(theirs + inside * 3.1 - c.place.d)];
+      s.duel!.goes = -side * inside > 0 || (close > 0 && Math.abs(theirs + inside * 3.1) < room && far / 4.5 + 0.3 < close / Math.max(1, c.vx - me.vx)) ? inside : (-inside as 1 | -1);
+    }
+    const goes = bold !== null && bold > OVER_BEHIND ? s.duel!.goes! : 0;
+    // Everybody else stays on the side they are on, and comes no nearer than they are.
+    to = clamp(goes ? theirs + goes * 3.1 : beside > 0 ? Math.min(to, theirs - 3.1, c.place.d) : Math.max(to, theirs + 3.1, c.place.d), -room, room);
     c.offset = to - line;
   } else if (c.cede && !walled && !c.wide) {
     const pits = pitSide(t);
-    to = pits * Math.max(-room, Math.min(pits * to, t.half - 1.7 - 3.1));
+    to = pits * Math.max(-room, Math.min(pits * to, keeps ? Math.min(0, pits * c.place.d) : t.half - 1.7 - 3.1));
     c.offset = to - line;
   }
-  // Off the line there is less grip, as there is for the player.
-  limit *= 1 - clamp(Math.abs(c.place.d - line) / 5, 0, 1) * Math.min(1, Math.abs(t.lineK[c.place.i]) * 110) * 0.13;
+  if (!c.boxing && (to > most || to < least)) {
+    to = clamp(to > most ? most : least, -room, room);
+    c.offset = to - line;
+    // Leant on with no road left, whoever is not in front lets go of it, as anybody would. One who is in front drives on out of it,
+    // and so does anybody beside a player who has all but stopped, or the two of them stand there for good.
+    if ((most < -room || least > room) && gapTo(c.place.s, me.place.s, t.length) > -2) limit = Math.min(limit, Math.max(STROLL, me.vx - 3));
+  }
+  // Off the line there is less grip, as there is for the player. Whoever covers the inside has braked for it: with the whole of that taken off them they were passed more often than those who drove on.
+  limit *= 1 - clamp(Math.abs(c.place.d - line) / 5, 0, 1) * Math.min(1, Math.abs(t.lineK[c.place.i]) * 110) * (c.guard ? HELD : 0.13);
   // Moving over for the pits in good time, but only once the last bend before them is done with.
   if (c.boxing) {
     const L = laneOf(t);
@@ -2047,17 +2294,99 @@ function driveRival(s: Session, k: number, dt: number): void {
 
 /** Seconds after somebody has come out of the pits in which they are still given their half of the road: the first bend is often in them. */
 const SETTLES = 4;
+/** And until they are out of that bend, if it is not too far off, s and m; or, for whoever is still beside them, until the two have come apart. */
+const [AT_MOST, OUT_OF_IT, LEVEL_WITH] = [12, 90, 7];
+const settling = (s: Session, o: Racer, gap: number): boolean => {
+  const since = s.time - o.joined;
+  return since < SETTLES || (since < AT_MOST && (Math.abs(gap) < LEVEL_WITH || fromLine(s.track, o.place.s) < firstBend(s.track) + OUT_OF_IT));
+};
 
-/** Whether a car on the road and one on its way out of the pits will be at the end of it within a second or so of one another. */
-function meetsAtExit(t: Track, c: Racer, o: Racer): boolean {
+/** Seconds between two cars at the end of the way out at which they are side by side there, or near enough. */
+const BESIDE = 0.5;
+/** Seconds ahead that a rival looks for where somebody who is swinging across the road will be: as long as it takes to move over for them. */
+const CROSSES = 0.8;
+/** Metres a rival has to be in front for the other to be the one that gives way when there is no road for both of them. */
+const LEVEL = -1.5;
+/** m/s² that is a lift, and what a rival makes room with as long as there is time. */
+const LIFT = 12;
+/**
+ * How fast a rival may go for somebody coming on to the road in front of it. As fast as it likes, as long as there is a car's
+ * width between the way they are going and where it can be itself: a car on the other side of the road is no reason to brake.
+ */
+function makesRoom(s: Session, c: Racer, j: number, room: number): number {
+  const o = s.cars[j];
+  const gap = gapTo(c.place.s, o.place.s, s.track.length);
+  if (gap < LEVEL) return Infinity;
+  const side = o.place.d - c.place.d;
+  const from = Math.sign(side) || 1;
+  // Only the time it takes to be by them counts.
+  const near = Math.abs(nears(s, c, j, Math.min(1.1, (gap + CAR_LENGTH) / Math.max(1, c.vx - o.vx))));
+  // What it can still give way by itself in that time.
+  const give = clamp(room + from * c.place.d, 0, 2.2);
+  if (near + give > 2.7 && Math.abs(side) > 2.35) return Infinity;
+  const clear = gap - CAR_LENGTH;
+  // From the other side of the road there is time to lift. In front of its nose they are followed at a distance, for whoever is new to it brakes early.
+  // While they are on the brakes there is less to be had by a lift.
+  const lift = clear < 5 ? clear - 5 : Math.sqrt(2 * Math.max(3, LIFT + 0.3 * Math.min(0, o.ax)) * (clear - 5));
+  // Beside them it never stands on the brakes, unless there is no time left for anything else.
+  if (Math.abs(side) > 2.7) return Math.max(o.vx + lift, clear > 2 && clear > 0.5 * (c.vx - o.vx) ? c.vx - LIFT / 5 : 0);
+  const brakes = j === s.player ? Math.min(0, o.ax) * LIGHTS : 0;
+  return o.vx + Math.max(-8, Math.min(lift, clear - 7)) + brakes;
+}
+
+/** How far across the road from a rival somebody coming on to it is about to be, on the side of it that they are on. */
+function nears(s: Session, c: Racer, j: number, soon = CROSSES): number {
+  const side = s.cars[j].place.d - c.place.d;
+  const from = Math.sign(side) || 1;
+  return from * Math.max(Math.min(0.3, Math.abs(side)), Math.abs(side) + Math.min(0, across(s, j) * from) * soon);
+}
+
+/** By how many seconds a car on the road will be at the end of the way out before one that is on it, less than nought when it is after; Infinity where that is nobody's business. */
+function aheadAtExit(t: Track, c: Racer, o: Racer): number {
   const L = laneOf(t);
   const [u, v] = [fromLine(t, c.place.s), fromLine(t, o.place.s)];
-  if (v < L.out || u > L.on + 8 || u < L.out - 160) return false;
-  return Math.abs((L.on - u) / Math.max(20, c.vx) - (L.on - v) / Math.max(18, o.vx + 5)) < 1.2;
+  if (v < L.out || u > L.on + 8 || u < L.out - 160) return Infinity;
+  return (L.on - v) / Math.max(18, o.vx + 5) - (L.on - u) / Math.max(20, c.vx);
 }
 
 /** Seconds a rival's spin takes. */
 const TWIRL = 1.9;
+
+/** Metres behind a rival within which the player is on its tail, and how many times likelier a mistake gets at most for having them there corner after corner. */
+const HOUNDS = 20;
+const CRACKS = 10;
+/** Seconds before a bend at which a rival makes its one move over to the inside of it, how near and how much faster the player has to be, s and m/s, and the least it has to slow for. */
+const [MOVES, THREAT, CATCHING, SLOWS] = [2.6, 0.8, 0.5, 0.82];
+/** What the tight line costs somebody who has chosen it, of the 0.13 it costs anybody else. */
+const HELD = 0.04;
+/** How many of them do. */
+const DEFENDS = 0.75;
+/**
+ * One move and no more: on the straight before a slow bend, for a player who is coming, over to the inside and there until the bend is
+ * turned into. The outside is left open.
+ */
+function cover(s: Session, c: Racer, pressed: boolean): void {
+  const t = s.track;
+  const me = s.cars[s.player];
+  if (c.guard || c.twirl || c.wide || c.vx < 30 || Math.abs(t.lineK[c.place.i]) > 0.003) return;
+  const back = gapTo(me.place.s, c.place.s, t.length);
+  if (!pressed && (s.demo || me.pit || me.finished || back < CAR_LENGTH || back > THREAT * c.vx || (back > HOUNDS && me.vx < c.vx + CATCHING))) return;
+  let at = -1;
+  let far = Infinity;
+  for (let k = 0; k < t.corners.length; k++) {
+    const m = gapTo(c.place.i, t.corners[k].apex, t.n) * DS;
+    if (m <= 0 || m >= far) continue;
+    at = k;
+    far = m;
+  }
+  if (at < 0 || at === c.covers || far > MOVES * c.vx + 20 || far < 60) return;
+  const q = t.corners[at];
+  c.covers = at;
+  if (c.profile[q.apex] > SLOWS * c.vx || s.rng() > DEFENDS) return;
+  c.out = -Math.sign(t.lineK[q.apex] || 1);
+  // Slowing down for it makes the way there longer than it looks.
+  c.guard = clamp((far - 15) / (0.75 * c.vx), 1, 3.5);
+}
 
 /** The mistakes a rival makes and the ground it defends, thought about once a corner. Returns what is left of its speed. */
 function nerve(s: Session, c: Racer, limit: number, chased: number, keen: boolean, dt: number): number {
@@ -2075,15 +2404,19 @@ function nerve(s: Session, c: Racer, limit: number, chased: number, keen: boolea
     if (near >= 0 && near !== c.corner) {
       c.corner = near;
       if (!c.twirl) c.out = -Math.sign(t.lineK[t.corners[near].apex] || 1);
-      // The less gifted, the wet and somebody in the mirrors all make it likelier.
-      const slip = 0.005 * (1.75 - c.entry.driver.skill) * (chased < 13 ? 2.2 : 1) * (t.def.wet ? 1.8 : 1);
+      const me = s.cars[s.player];
+      const back = gapTo(me.place.s, c.place.s, t.length);
+      c.hounded = back > 0 && back < HOUNDS && !me.pit && !s.demo ? c.hounded + 1 : 0;
+      // The less gifted, the wet and somebody in the mirrors all make it likelier, and somebody who will not go away most of all.
+      const slip = 0.005 * (1.75 - c.entry.driver.skill) * (chased < 13 ? 2.2 : 1) * (t.def.wet ? 1.8 : 1) * Math.min(CRACKS, 1 + 2.5 * Math.max(0, c.hounded - 1));
       const luck = s.rng();
       if (luck < slip) {
         c.lock = 1;
         c.wide = 1.5;
         if (luck < slip * (t.def.wet ? 0.3 : 0.12)) c.twirl = TWIRL;
-      } else if (keen && chased < 16 && t.corners[near].radius < 200) c.guard = 1.7;
+      }
     }
+    cover(s, c, keen && chased < 16);
   }
   if (c.twirl) return Math.min(limit, 9);
   return c.wide ? limit * 0.84 : limit;
@@ -2245,19 +2578,24 @@ function sectorDone(s: Session, index: number, now: number, events: RaceEvent[])
   s.sector = index + 1;
 }
 
+function leads(p: Racer, q: Racer, length: number): boolean {
+  if (p.finished && q.finished) return p.lap > q.lap || (p.lap === q.lap && p.finished < q.finished);
+  return (p.finished ? p.lap * length : p.dist) > (q.finished ? q.lap * length : q.dist);
+}
+
 /**
  * By distance raced. A finisher's stops counting at the flag, so a car that was
  * lapped does not beat one still running with more of the race behind it.
  */
 function rank(s: Session): void {
-  const raced = (c: Racer): number => (c.finished ? c.lap * s.track.length : c.dist);
-  const order = s.cars.map((_, k) => k).sort((a, b) => {
-    const p = s.cars[a];
-    const q = s.cars[b];
-    if (p.finished && q.finished) return q.lap - p.lap || p.finished - q.finished;
-    return raced(q) - raced(p);
-  });
-  order.forEach((k, at) => (s.cars[k].position = at + 1));
+  const { cars, track: { length } } = s;
+  ranks.length = cars.length;
+  for (let k = 0; k < cars.length; k++) {
+    let at = k;
+    for (; at > 0 && leads(cars[k], cars[ranks[at - 1]], length); at--) ranks[at] = ranks[at - 1];
+    ranks[at] = k;
+  }
+  for (let at = 0; at < ranks.length; at++) cars[ranks[at]].position = at + 1;
 }
 
 /** The classification, by distance raced and then by who was first to it. */

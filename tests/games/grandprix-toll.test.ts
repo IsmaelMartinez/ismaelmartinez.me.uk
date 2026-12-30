@@ -23,9 +23,9 @@ const press = (text: string): void => [...root().querySelectorAll('button')].fin
 describe('the races with stops in them', () => {
   let last: Session | null = null;
   let flag = false;
-  const open = async (settings: object): Promise<void> => {
+  const open = async (settings: object | null): Promise<void> => {
     localStorage.clear();
-    localStorage.setItem('arcade-gp-settings', JSON.stringify(settings));
+    if (settings) localStorage.setItem('arcade-gp-settings', JSON.stringify(settings));
     const { initGrandPrix } = await import('../../src/games/grandprix/game');
     initGrandPrix(root(), T, s => {
       last = s;
@@ -40,7 +40,7 @@ describe('the races with stops in them', () => {
   const season = async (): Promise<Session> => {
     press(T.newSeason);
     await vi.advanceTimersByTimeAsync(500);
-    press(T.skip);
+    press(T.raceFrom.split('{')[0]);
     await vi.advanceTimersByTimeAsync(1500);
     return last!;
   };
@@ -61,26 +61,87 @@ describe('the races with stops in them', () => {
     vi.restoreAllMocks();
   }, 20000);
 
-  it('are those of a season, for somebody who had turned them off before the season had its own say', async () => {
-    await open({ toll: 'none', laps: 3 });
-    expect(await season()).toMatchObject({ mode: 'race', wear: true, damage: false });
+  it('are off in a season as well for whoever turned them off, at every level, and stay off from race to race', async () => {
+    for (const difficulty of ['rookie', 'pro', 'ace']) {
+      localStorage.clear();
+      await open({ toll: 'none', seasonToll: 'tyres', laps: 3, difficulty });
+      expect(await season(), difficulty).toMatchObject({ mode: 'race', wear: false, damage: false });
+      document.dispatchEvent(new Event('astro:before-swap'));
+      document.body.innerHTML = '<div id="gp"></div>';
+      vi.resetModules();
+    }
+  }, 30000);
+
+  it('are those of a season for whoever has them on', async () => {
+    await open({ toll: 'damage', laps: 3, knowsStops: false });
+    expect(await season()).toMatchObject({ mode: 'race', wear: true, damage: true });
     // Told, and not to be told again.
-    expect(JSON.parse(localStorage.getItem('arcade-gp-settings')!)).toMatchObject({ knowsStops: true, toll: 'none', seasonToll: 'tyres' });
+    expect(JSON.parse(localStorage.getItem('arcade-gp-settings')!)).toMatchObject({ knowsStops: true });
   }, 20000);
 
-  it('are not those of a season that has them off, whatever is asked of single races', async () => {
-    await open({ toll: 'damage', seasonToll: 'none' });
-    expect(await season()).toMatchObject({ mode: 'race', wear: false, damage: false });
+  it('are driven at the level chosen from the pause once they are started again, and not before', async () => {
+    await open({ toll: 'none', laps: 3, difficulty: 'rookie' });
+    const first = await season();
+    const pace = (s: Session): number => s.cars.filter(c => !c.entry.player).reduce((sum, c) => sum + c.profile.reduce((a, v) => a + v, 0) / c.profile.length, 0) / (s.cars.length - 1);
+    window.dispatchEvent(new Event('blur'));
+    press(T.options);
+    const level = [...root().querySelectorAll('button')].find(q => q.textContent === T.ace)!;
+    level.click();
+    press(T.back);
+    expect(last).toBe(first);
+    press(T.restart);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(last).not.toBe(first);
+    // A new draw of luck alone moves it by a hundredth or so.
+    expect(pace(last!)).toBeGreaterThan(pace(first) * 1.06);
+    expect(JSON.parse(localStorage.getItem('arcade-gp-career')!).difficulty).toBe('ace');
   }, 20000);
 
-  it('are not single races, unless asked for', async () => {
-    await open({});
+  const brief = async (settings: object | null): Promise<HTMLElement> => {
+    await open(settings);
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
     root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
     await vi.advanceTimersByTimeAsync(200);
-    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    return root().querySelector<HTMLElement>('.gp-brief')!;
+  };
+  const away = async (): Promise<void> => {
+    root().querySelector<HTMLElement>('.gp-row .way')!.click();
     await vi.advanceTimersByTimeAsync(1500);
+  };
+
+  it('are single races as well for somebody new, who is told so before going out, once, and where to practise', async () => {
+    const el = await brief(null);
+    expect(el.textContent).toContain('lap 1 or 2');
+    expect(el.textContent).toContain(T.newStops);
+    expect(root().textContent).toContain(T.drillFirst);
+    press(T.drillFirst);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(root().textContent).toContain(T.drillShort);
+    await vi.advanceTimersByTimeAsync(1500);
+    window.dispatchEvent(new Event('blur'));
+    press(T.quit);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(root().querySelector('.gp-brief')!.textContent).toContain(T.newStops);
+    // Records there are none of yet take no room from it.
+    expect(root().querySelector('.gp-brief')!.textContent).not.toContain(T.bestFinish);
+    await away();
+    expect(last).toMatchObject({ mode: 'race', wear: true, damage: false });
+    expect(JSON.parse(localStorage.getItem('arcade-gp-settings')!)).toMatchObject({ knowsStops: true, toll: 'tyres' });
+  }, 20000);
+
+  it('are not single races where they have been without them, and nothing is said of stops there until they are asked for', async () => {
+    const el = await brief({ toll: 'none', seasonToll: 'tyres', knowsStops: false });
+    expect(el.textContent).not.toContain(T.pitPlan);
+    expect(el.textContent).not.toContain(T.newStops);
+    press(T.tyreWear);
+    expect(el.textContent).toContain('lap 1 or 2');
+    expect(el.textContent).toContain(T.newStops);
+    press(T.tyreWear);
+    press(T.tyreWear);
+    expect(el.textContent).not.toContain(T.pitPlan);
+    await away();
     expect(last).toMatchObject({ mode: 'race', wear: false });
   }, 20000);
 
@@ -88,9 +149,10 @@ describe('the races with stops in them', () => {
     await open({});
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
     root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
     await vi.advanceTimersByTimeAsync(200);
-    root().querySelector<HTMLElement>('.gp-brief .gp-btn.main')!.click();
+    root().querySelector<HTMLElement>('.gp-row .way')!.click();
     await vi.advanceTimersByTimeAsync(1500);
     const pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })) };
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad], configurable: true });
@@ -100,7 +162,7 @@ describe('the races with stops in them', () => {
         await vi.advanceTimersByTimeAsync(100);
       }
     };
-    const up = (): boolean => [...root().querySelectorAll('.gp-screen')].some(q => q.textContent!.includes(T.result));
+    const up = (): boolean => root().querySelector('.gp-side') !== null;
     flag = true;
     for (let k = 0; k < 60 && !up(); k++) await stab();
     expect(up()).toBe(true);

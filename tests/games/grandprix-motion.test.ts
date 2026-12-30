@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { clamp } from '../../src/games/engine/math';
-import { countOf, CREW, HUBS, resting, RUN, scene, stand, walk, WATCH } from '../../src/games/grandprix/change';
+import { countOf, CREW, gunOf, HUBS, resting, RUN, scene, stand, walk, WATCH, type Piece } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
+import { mendsAt } from '../../src/games/grandprix/story';
 import { createTroupe, handOf, loadShapes, WIDE, type Figure, type Troupe } from '../../src/games/grandprix/gl/figure';
 import { lookOf } from '../../src/games/grandprix/gl/looks';
 
@@ -28,9 +29,9 @@ const sheet = (people: Troupe): Float32Array => {
   ((people.mesh.children[0] as THREE.Mesh).material as THREE.Material).onBeforeCompile(s as never, null as never);
   return s.uniforms.bones.value.image.data as Float32Array;
 };
-const START: Record<string, Bone> = { 'ankle.L': 'foot.L', 'ankle.R': 'foot.R', 'wrist.L': 'hand.L', 'wrist.R': 'hand.R', 'head': 'head' };
+const START: Record<string, Bone> = { 'ankle.L': 'foot.L', 'ankle.R': 'foot.R', 'wrist.L': 'hand.L', 'wrist.R': 'hand.R', head: 'head', hips: 'hips' };
 
-interface Frame { e: number; at: Record<string, number[]>[]; body: { x: number; z: number; run: number; hip: number }[]; free: boolean[][]; hands: { palm: number[]; faces: number[] }[][]; wheels: ReturnType<typeof scene>['wheels'] | null }
+interface Frame { e: number; at: Record<string, number[]>[]; body: { x: number; z: number; run: number; hip: number }[]; rests: number[]; turned: number[]; free: boolean[][]; hands: { palm: number[]; faces: number[] }[][]; wheels: ReturnType<typeof scene>['wheels'] | null; legs: number[][][]; stub: Piece | null; tools: ReturnType<typeof scene>['tools']; guns: (ReturnType<typeof gunOf>)[]; fists: number[][][] }
 /** Every ankle, wrist and head of a crew through a whole stop, from the call until they stand by the garage again. */
 function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
   const c = newCondition();
@@ -58,18 +59,32 @@ function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
     const long = Math.hypot(...f);
     return { palm: of(middle, 1), faces: f.map(n => n / long) };
   };
+  /** The middle of what a hand is closed round. */
+  const fist = (i: number, side: 'L' | 'R'): number[] => {
+    const o = i * WIDE * 4 + BONES.indexOf(`hand.${side}`) * 12, v = wrist.clone().addScaledVector(along, 0.09).addScaledVector(palm, 0.034);
+    return [0, 4, 8].map(r => store[o + r] * (side === 'L' ? v.x : -v.x) + store[o + r + 1] * v.y + store[o + r + 2] * v.z + store[o + r + 3]);
+  };
+  // Which way the head is turned from the hips.
+  const facing = (i: number, bone: Bone): number => {
+    const o = i * WIDE * 4 + BONES.indexOf(bone) * 12;
+    return Math.atan2(store[o + 10], store[o + 2]);
+  };
   const dt = 1 / 60;
+  const mends = mendsAt({ phase: 'stop', left: T, total: T, jobs: jobs(c), off: 0, late: 0, held: false }, plan);
   const frames: Frame[] = [];
   for (let e = -4; e < T + 9; e += dt) {
     const back = e > T + WATCH;
-    const s = back ? resting(e, kept) : scene({ e, T, plan, luck, snag: luck > 3 ? countOf(luck).indexOf(4) : -1, dx: 0, dz: 0, togo: Math.max(0, -e * 20) - 3.2 * Math.max(0, e - T) ** 2, go: e > T ? 1 : 0, held: false, now: e, away: e > T ? e - T : undefined });
+    const s = back ? resting(e, kept) : scene({ e, T, plan, mends, luck, snag: luck > 3 ? countOf(luck).indexOf(4) : -1, dx: 0, dz: 0, togo: Math.max(0, -e * 20) - 3.2 * Math.max(0, e - T) ** 2, go: e > T ? 1 : 0, held: false, now: e, away: e > T ? e - T : undefined });
     walk(men, s.asks, dt);
-    men.forEach((m, i) => people.pose(i, { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: back ? undefined : s.asks[i].grip }));
+    men.forEach((m, i) => people.pose(i, { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: back ? undefined : s.asks[i].grip, rests: m.rests, gun: gunOf(s, men, i) }));
     frames.push({
-      e, body: men.map(m => ({ x: m.x, z: m.z, run: m.pace / RUN, hip: m.hip })),
+      legs: men.map((_, i) => (['thigh.L', 'shin.L', 'foot.L', 'thigh.R', 'shin.R', 'foot.R'] as const).map(b => point(i, b))), stub: 'wings' in s ? s.wings.tail.old ?? null : null, tools: 'tools' in s ? s.tools : [],
+      guns: [0, 3, 6, 9].map(i => gunOf(s, men, i)), fists: [0, 3, 6, 9].map(i => [fist(i, 'L'), fist(i, 'R')]),
+      rests: men.map(m => m.rests ?? 0), e, body: men.map(m => ({ x: m.x, z: m.z, run: m.pace / RUN, hip: m.hip })),
       at: men.map((_, i) => Object.fromEntries(Object.entries(START).map(([k, b]) => [k, point(i, b)]))),
+      turned: men.map((_, i) => facing(i, 'head') - facing(i, 'hips')),
       free: men.map(m => [m.left, m.right].map(h => !h)),
-      hands: men.slice(0, 12).map((_, i) => [handAt(i, 'L'), handAt(i, 'R')]), wheels: back ? null : (s as ReturnType<typeof scene>).wheels
+      hands: men.map((_, i) => [handAt(i, 'L'), handAt(i, 'R')]), wheels: back ? null : (s as ReturnType<typeof scene>).wheels
     });
   }
   people.dispose();
@@ -116,6 +131,74 @@ describe.each(STOPS)('a stop for %s', (_, broken, luck) => {
       }
     });
     expect(jumps).toEqual([]);
+  });
+  it('has nobody hold a hand up in the air where a knee might be', () => {
+    const [bad, held] = [new Set<string>(), new Map<string, number>()];
+    let seen = 0;
+    for (const f of frames) for (let i = 0; i < CREW; i++) for (const n of [0, 1]) {
+      const key = `${i} ${n ? 'right' : 'left'}`;
+      const long = f.rests[i] & (1 << n) ? (held.get(key) ?? 0) + 1 : 0;
+      held.set(key, long);
+      if (long < 40) continue;
+      seen++;
+      // From the palm to the bone of the thigh it is on, at the nearest: a leg in its overalls, and hardly any air.
+      const [hip, knee] = [f.legs[i][n * 3], f.legs[i][n * 3 + 1]];
+      const { palm } = f.hands[i][n];
+      const way = knee.map((v, k) => v - hip[k]);
+      const u = clamp(way.reduce((s, v, k) => s + v * (palm[k] - hip[k]), 0) / way.reduce((s, v) => s + v * v, 0), 0, 1);
+      const d = gap(palm, hip.map((v, k) => v + way[k] * u));
+      if (d > 0.13) bad.add(`${key} ${d.toFixed(3)} at ${f.e.toFixed(2)}`);
+    }
+    expect(seen).toBeGreaterThan(150);
+    expect([...bad]).toEqual([]);
+  });
+  it('gets up and goes down as somebody does who weighs something', () => {
+    const wrong: string[] = [];
+    for (let k = 2; k < frames.length; k++) if (frames[k].e > -3.8) frames[k].at.forEach((now, i) => {
+      const [a, b] = [frames[k - 2].at[i].hips, frames[k - 1].at[i].hips];
+      const c = now.hips;
+      const at = `of ${i} at ${frames[k].e.toFixed(2)}`;
+      if (Math.abs(c[1] - b[1]) > 0.034) wrong.push(`${((c[1] - b[1]) * 100).toFixed(1)} cm up or down in a picture ${at}`);
+      // Nor does a run end from one picture to the next: his hips go on over his feet.
+      const jolt = Math.hypot(c[0] - 2 * b[0] + a[0], c[2] - 2 * b[2] + a[2]) * 3600;
+      if (jolt > 120) wrong.push(`${jolt.toFixed(0)} m/s2 along the ground ${at}`);
+    });
+    expect(wrong).toEqual([]);
+  });
+  it('turns nobody\'s head faster than a neck does', () => {
+    const wrong: string[] = [];
+    for (let k = 1; k < frames.length; k++) frames[k].turned.forEach((now, i) => {
+      const by = now - frames[k - 1].turned[i];
+      const speed = Math.abs(Math.atan2(Math.sin(by), Math.cos(by))) * 60 * (180 / Math.PI);
+      if (speed > 580) wrong.push(`${speed.toFixed(0)} degrees a second, ${i} at ${frames[k].e.toFixed(2)}`);
+    });
+    expect(wrong).toEqual([]);
+  });
+  it('has every gun in a hand round its handle from the call to the end, and the other hand under it', () => {
+    const wrong: string[] = [];
+    const under = [0, 0, 0, 0];
+    const lapse = new Map<string, number>();
+    for (const f of frames) f.guns.forEach((g, w) => {
+      const [k, m] = [Math.cos(g!.tip), Math.sin(g!.tip)];
+      const nose = new THREE.Vector3(k * Math.cos(g!.turn), -m, k * Math.sin(g!.turn)), up = new THREE.Vector3(m * Math.cos(g!.turn), k, m * Math.sin(g!.turn)), at = new THREE.Vector3(...g!.at);
+      const off = (p: number[], a: THREE.Vector3, along: THREE.Vector3): [number, number] => {
+        const d = new THREE.Vector3(...p).sub(a), u = d.dot(along);
+        return [d.addScaledVector(along, -u).length(), u];
+      };
+      // The handle leans back from the motor; it is seventeen centimetres long.
+      const handle = up.clone().applyAxisAngle(new THREE.Vector3().crossVectors(up, nose), 0.18);
+      const [far, u] = off(f.fists[w][g!.trigger], at.clone().addScaledVector(up, -0.13).addScaledVector(nose, -0.075), handle);
+      const free = f.hands[w * 3][1 - g!.trigger];
+      const [round] = off(free.palm, at, nose);
+      const bad = far > 0.025 || Math.abs(u) > 0.05 || (g!.both && (round < 0.05 || round > 0.08 || free.faces[0] * up.x + free.faces[1] * up.y + free.faces[2] * up.z < 0.6));
+      const since = lapse.get(`${w}`);
+      if (g!.both) under[w]++;
+      if (!bad) lapse.delete(`${w}`);
+      else if (since === undefined) lapse.set(`${w}`, f.e);
+      else if (f.e - since > 0.4) wrong.push(`${w} at ${f.e.toFixed(2)}: ${(far * 100).toFixed(1)} cm off, ${(u * 100).toFixed(1)} along; ${g!.both} ${(round * 100).toFixed(1)} faces ${free.faces.map(v => v.toFixed(1))}`);
+    });
+    for (const n of under) expect(n).toBeGreaterThan(60 * 5);
+    expect(wrong).toEqual([]);
   });
   it('has nobody standing in a wheel that lies there', () => {
     expect(trodden(frames, stopTime(jobs(Object.assign(newCondition(), { parts: { ...newCondition().parts, ...broken } }))))).toEqual([]);
@@ -170,6 +253,32 @@ describe.each([0, 1, 2, 3, 4, 5, 6, 7])('whichever corner is the quick one (%i)'
     expect(seen).toBeGreaterThan(100);
     expect(wrong).toEqual([]);
   });
+  it('has every gun in a hand round its handle from the call to the end, and the other hand under it', () => {
+    const wrong: string[] = [];
+    const under = [0, 0, 0, 0];
+    const lapse = new Map<string, number>();
+    for (const f of frames) f.guns.forEach((g, w) => {
+      const [k, m] = [Math.cos(g!.tip), Math.sin(g!.tip)];
+      const nose = new THREE.Vector3(k * Math.cos(g!.turn), -m, k * Math.sin(g!.turn)), up = new THREE.Vector3(m * Math.cos(g!.turn), k, m * Math.sin(g!.turn)), at = new THREE.Vector3(...g!.at);
+      const off = (p: number[], a: THREE.Vector3, along: THREE.Vector3): [number, number] => {
+        const d = new THREE.Vector3(...p).sub(a), u = d.dot(along);
+        return [d.addScaledVector(along, -u).length(), u];
+      };
+      // The handle leans back from the motor; it is seventeen centimetres long.
+      const handle = up.clone().applyAxisAngle(new THREE.Vector3().crossVectors(up, nose), 0.18);
+      const [far, u] = off(f.fists[w][g!.trigger], at.clone().addScaledVector(up, -0.13).addScaledVector(nose, -0.075), handle);
+      const free = f.hands[w * 3][1 - g!.trigger];
+      const [round] = off(free.palm, at, nose);
+      const bad = far > 0.025 || Math.abs(u) > 0.05 || (g!.both && (round < 0.05 || round > 0.08 || free.faces[0] * up.x + free.faces[1] * up.y + free.faces[2] * up.z < 0.6));
+      const since = lapse.get(`${w}`);
+      if (g!.both) under[w]++;
+      if (!bad) lapse.delete(`${w}`);
+      else if (since === undefined) lapse.set(`${w}`, f.e);
+      else if (f.e - since > 0.4) wrong.push(`${w} at ${f.e.toFixed(2)}: ${(far * 100).toFixed(1)} cm off, ${(u * 100).toFixed(1)} along; ${g!.both} ${(round * 100).toFixed(1)} faces ${free.faces.map(v => v.toFixed(1))}`);
+    });
+    for (const n of under) expect(n).toBeGreaterThan(60 * 5);
+    expect(wrong).toEqual([]);
+  });
   it('has nobody standing in a wheel that lies there', () => {
     expect(frames.some(f => f.wheels?.some(w => w.old && w.old.tip > 0.5))).toBe(true);
     expect(trodden(frames, stopTime(jobs(newCondition())))).toEqual([]);
@@ -202,18 +311,59 @@ it('leaves little behind for the collector while a crew is at work', () => {
     poses.push(men.map((m, i) => ({ x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: s.asks[i].grip })));
   }
   const eye = new THREE.Vector3(3, 1.6, 6);
-  const weighed: number[] = [];
+  const [weighed, sends]: number[][] = [[], []];
   for (let round = 0; round < 10; round++) for (let k = 0; k + 10 <= poses.length; k += 10) {
     const before = process.memoryUsage().heapUsed;
     for (let j = k; j < k + 10; j++) {
       for (let i = 0; i < CREW; i++) people.pose(i, poses[j][i]);
       people.flush(eye);
     }
+    // Sending them off by itself, with a few wheels and jacks set down as well.
+    const between = process.memoryUsage().heapUsed;
+    for (let j = 0; j < 10; j++) {
+      for (let q = 0; q < 8; q++) people.blot(1.5, 0.1, q + 0.5, 0.5, 0.5, 0.4);
+      people.flush(eye, 200, 26, eye);
+    }
+    const sent = (process.memoryUsage().heapUsed - between) / 10 / 1024;
+    if (sent > 0 && round > 5) sends.push(sent);
     // Less than nothing where the collector came by in the middle of it; and the first few times round it is not yet compiled.
-    const more = (process.memoryUsage().heapUsed - before) / 10 / 1024 / CREW;
+    const more = (between - before) / 10 / 1024 / CREW;
     if (more > 0 && round > 5) weighed.push(more);
   }
   people.dispose();
-  // Kilobytes for each of them in a picture: it was twenty when every picture made its lists and its functions anew, and is about seven.
-  expect(weighed.sort((a, b) => a - b)[weighed.length >> 1]).toBeLessThan(13);
+  // Kilobytes for each of them in a picture: it was twenty when every picture made its lists and its functions anew, and seven while posing was one long function; it is about three and a half.
+  expect(weighed.sort((a, b) => a - b)[weighed.length >> 1]).toBeLessThan(4.8);
+  // And all of them together, once posed: seven while every picture had its own functions and lists, and less than one now.
+  expect(sends.sort((a, b) => a - b)[sends.length >> 1]).toBeLessThan(2.5);
+});
+
+describe('what is left of a wing that was torn off', () => {
+  /** An end plate, the piece of plane it carries and the flap on that, from the middle of the whole wing. */
+  const LEFT = [[-0.3, 0.04, 0.12, 0.2, 0.1, 0.5], [-0.31, 0.1, 0.2, -0.02, 0.3, 0.5], [-0.31, -0.405, 0.49, 0.3, 0.33, 0.51]];
+  const inIt = (p: Piece, v: number[]): boolean => {
+    const [x, y, z] = [v[0] - p[0], v[1] - p[1], v[2] - p[2]];
+    const [x1, z1] = [x * Math.cos(p[3]) - z * Math.sin(p[3]), x * Math.sin(p[3]) + z * Math.cos(p[3])];
+    const [y1, z2] = [y * Math.cos(p[4]) + z1 * Math.sin(p[4]), -y * Math.sin(p[4]) + z1 * Math.cos(p[4])];
+    const q = [x1 * Math.cos(p[5]) + y1 * Math.sin(p[5]), -x1 * Math.sin(p[5]) + y1 * Math.cos(p[5]), z2];
+    return LEFT.some(b => q.every((n, k) => n > b[k] && n < b[k + 3]));
+  };
+  it.each([['the rear one', { rearWing: 0 }], ['both', { frontWing: 0, rearWing: 0 }]] as const)('has nobody\'s leg in it, and no ratchet out in a hand that is full: %s', (_, broken) => {
+    const frames = played(broken);
+    const legs = new Set<string>();
+    const loose = new Set<string>();
+    let seen = 0;
+    for (const f of frames) {
+      if (f.stub && f.e > 0.8) {
+        seen++;
+        f.legs.forEach((l, i) => [0, 1, 3, 4].forEach(k => [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9].forEach(q => inIt(f.stub!, l[k].map((v, n) => v + (l[k + 1][n] - v) * q)) && legs.add(`${i} at ${f.e.toFixed(1)}`))));
+      }
+      for (const t of f.tools) if (t.out > 0.9 && f.e > 0.6 && f.e < 2.6) {
+        const wrist = f.at[t.who][t.hand === 'left' ? 'wrist.L' : 'wrist.R'];
+        if (gap(wrist, [...t.pin]) > 0.5) loose.add(`${t.who} at ${f.e.toFixed(1)}`);
+      }
+    }
+    expect(seen).toBeGreaterThan(60);
+    expect([...legs]).toEqual([]);
+    expect([...loose]).toEqual([]);
+  });
 });

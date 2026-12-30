@@ -16,6 +16,35 @@ export const SPONSOR: Record<string, [string, string]> = {
   TYR: ['MERIDIAN', 'ARGENT'], AZU: ['ELEKTRON', 'LLUNA'], EME: ['PICO', 'SOLVANA'], FAE: ['ARGENT', 'KESTREL']
 };
 
+interface Worn {
+  team: Team;
+  number: number;
+  size: number;
+}
+
+const kept = new WeakMap<object, Map<string, THREE.Texture>>();
+
+/**
+ * The paint of a field, one sheet for each of `wanted`. A field is much the same from one circuit to the next, and what is on
+ * the card already is worn again: painting a sheet and packing it means waiting for the card to hand it back. Whoever is no
+ * longer in the field goes first, so there is never more of them than one field has. They belong to `owner`, the assets they
+ * go with, which are fetched anew when the card is taken away, and these are then painted anew.
+ */
+export function liveries(owner: object, wanted: Worn[], paint = paintLivery): THREE.Texture[] {
+  const has = kept.get(owner) ?? new Map<string, THREE.Texture>();
+  kept.set(owner, has);
+  const names = wanted.map(({ team, number, size }) => `${team.code} ${number} ${size}`);
+  for (const [name, sheet] of has) if (!names.includes(name)) {
+    sheet.dispose();
+    has.delete(name);
+  }
+  return wanted.map(({ team, number, size }, k) => {
+    let sheet = has.get(names[k]);
+    if (!sheet) has.set(names[k], sheet = paint(team, number, size));
+    return sheet;
+  });
+}
+
 export function paintLivery(team: Team, number: number, size: number): THREE.Texture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;

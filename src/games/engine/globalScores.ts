@@ -60,7 +60,7 @@ function toEntries(wire: unknown): ScoreEntry[] {
   return wire.filter(isWireEntry).map(e => ({ initials: e.i, score: e.s }));
 }
 
-function canSubmit(): boolean {
+export function canSubmit(): boolean {
   return typeof location !== 'undefined' && SUBMIT_HOSTS.includes(location.hostname);
 }
 

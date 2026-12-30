@@ -25,8 +25,6 @@ import { FOOT_X, FOOT_Y, RUN_FRAMES, SHADE_X } from './rig';
 import {
   BOX_DEPTH,
   BOX_HALF,
-  CAMERA_MAX_X,
-  CAMERA_MAX_Y,
   CAMERA_MIN_X,
   CAMERA_MIN_Y,
   CENTRE_X,
@@ -40,6 +38,8 @@ import {
   TEAM_SIZE,
   VIEW_H,
   VIEW_W,
+  cameraMax,
+  type View,
   attackDir,
   attackGoalY,
   stepCamera,
@@ -86,7 +86,9 @@ import {
   type Team
 } from './teams';
 import type { MatchState, PlayerState } from './match';
-import { SHOOT_RANGE, VOLLEY_Z, canAirStrike, scorerList } from './match';
+import { SHOOT_RANGE, VOLLEY_Z, canAirStrike, scorerList, throwTarget } from './match';
+import { partyFocus, revellerAt } from './party';
+import { pickedMarker } from './setpieces';
 import { DIVE_WINDOW, SHOOTOUT_ZONES, type ShootoutState } from './shootout';
 import { standings, type RunState, type TableRow } from './tournament';
 
@@ -113,14 +115,39 @@ const HUD_W = FB_W - VIEW_W;
  * returns, and sets the CSS box to exactly that many device pixels, so one
  * framebuffer pixel is always the same square block of screen.
  */
-export function integerScale(availW: number, availH: number, dpr: number): number {
-  const wide = Math.floor((availW * dpr) / FB_W);
-  const tall = Math.floor((availH * dpr) / FB_H);
+export function integerScale(availW: number, availH: number, dpr: number, w = FB_W, h = FB_H): number {
+  const wide = Math.floor((availW * dpr) / w);
+  const tall = Math.floor((availH * dpr) / h);
   return Math.max(1, Math.min(wide, tall));
+}
+
+/** The strip along the top of an upright phone's picture, which is its HUD. */
+const STRIP = 58;
+/** The least and the most of the ground an upright picture shows, in its own pixels. */
+const TALL = { minW: 248, maxW: PITCH_W + 32, minH: 216, maxH: 340 };
+
+/**
+ * The match in the shape of the box it is in: how large a whole multiple, and
+ * how big a picture at that. A 320 x 224 picture leaves an upright phone mostly
+ * black, and football runs up and down it, so there the picture is as wide and
+ * as tall as the box, at the largest scale that still shows `TALL`'s least. It
+ * is null where the ordinary picture comes out larger, as it does in most boxes
+ * that lie on their side.
+ */
+export function tallPicture(availW: number, availH: number, dpr: number): { w: number; h: number; scale: number } | null {
+  // Even, so that the middle is a whole pixel.
+  const even = (n: number) => Math.floor(n / 2) * 2;
+  for (let scale = Math.floor((availW * dpr) / TALL.minW); scale >= integerScale(availW, availH, dpr); scale--) {
+    const h = Math.min(even((availH * dpr) / scale), STRIP + TALL.maxH);
+    if (h >= STRIP + TALL.minH) return { w: Math.min(even((availW * dpr) / scale), TALL.maxW), h, scale };
+  }
+  return null;
 }
 
 /** Radar geometry, per 8.4. */
 const RADAR = { x: 254, y: 70, w: 56, h: 104 };
+/** And in the strip, where it stands at the right. */
+const STRIP_RADAR = { w: 34, h: 52 };
 
 /**
  * How far the drawn view leans out past where `cameraFor` stops, behind the
@@ -160,7 +187,7 @@ const SIDES: readonly Side[] = [0, 1];
  */
 export function shotArmed(m: MatchState): boolean {
   const owner = m.owner;
-  if (!owner || owner.side !== 0 || owner.idx !== m.controlled) return false;
+  if (!owner || owner.side !== 0 || owner.idx !== m.controlled || m.restart) return false;
   const p = m.players[0][owner.idx];
   return Math.hypot(p.x - CENTRE_X, p.y - attackGoalY(0, m.swapped)) <= SHOOT_RANGE;
 }
@@ -279,7 +306,8 @@ export const DEFAULT_TEXT: RenderText = {
 interface MatchView {
   /** Real seconds since the last frame; drives the camera and the run cycle. */
   dt: number;
-  runScore: number;
+  /** Null in a game that has no run behind it, which shows neither number. */
+  runScore: number | null;
   best: number;
   /** Overrides the banner word derived from the match phase. */
   banner?: string | null;
@@ -289,6 +317,8 @@ interface MatchView {
    * match.ts's `pickMarker` so the highlight cannot lie about the outcome.
    */
   aimX?: number;
+  /** Each button and what it does now, for the foot of the picture; none by default. */
+  prompts?: ReadonlyArray<readonly [string, string]>;
   /**
    * True while this match is the attract-mode demo: the HUD stays live and the
    * blinking `PRESS SPACE TO PLAY` strip goes over the playfield.
@@ -381,11 +411,15 @@ interface GameOverView {
 }
 
 export interface Renderer {
-  /** The 320 x 224 framebuffer; `blit` is the only thing that should read it. */
+  /** The framebuffer, 320 x 224 but for a match in a tall picture; `blit` is the only thing that should read it. */
   readonly canvas: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
   /** Camera top-left in world pixels; presentation state, stepped by drawMatch. */
   camera: Camera;
+  /** How much of the ground a match shows, which is what effects are placed in. */
+  readonly view: View;
+  /** Draw matches in a picture this size, HUD included; null for the ordinary one. */
+  setTall(size: { w: number; h: number } | null): void;
   /** Snap the camera onto the ball, for a kickoff or a new match. */
   resetCamera(m: MatchState): void;
   drawMatch(m: MatchState, view: MatchView): void;
@@ -407,6 +441,8 @@ export interface Renderer {
   drawPause(): void;
   /** Copy the framebuffer to a visible context at an integer scale. */
   blit(dest: CanvasRenderingContext2D, destW: number, destH: number): void;
+  /** The framebuffer's pixel under a point of a canvas of this size. */
+  at(destW: number, destH: number, x: number, y: number): { x: number; y: number };
 }
 
 export interface RendererOptions {
@@ -544,6 +580,44 @@ const newActor = (): Actor => ({
 /** A cell of the team grid: a flag, the code over the shirt, the name under. */
 const CELL_W = 68;
 const CELL_H = 36;
+/** Four to a row, from here, with this between them. */
+const GRID = { cols: 4, x: 15, y: 36, gapX: 8, gapY: 6 };
+/** The card of the side chosen, and the bar at its foot that asks whether it is the one. */
+const STATS = { x: 68, y: 56, w: 184, h: 104 };
+const STATS_BAR = 20;
+
+function cellAt(i: number): { x: number; y: number } {
+  return {
+    x: GRID.x + (i % GRID.cols) * (CELL_W + GRID.gapX),
+    y: GRID.y + Math.floor(i / GRID.cols) * (CELL_H + GRID.gapY)
+  };
+}
+
+/** The side whose cell is under a finger, half of the gaps included, or -1. */
+export function teamUnder(x: number, y: number, teams: number): number {
+  for (let i = 0; i < teams; i++) {
+    const cell = cellAt(i);
+    if (
+      x >= cell.x - GRID.gapX / 2 &&
+      x < cell.x + CELL_W + GRID.gapX / 2 &&
+      y >= cell.y - GRID.gapY / 2 &&
+      y < cell.y + CELL_H + GRID.gapY / 2
+    ) return i;
+  }
+  return -1;
+}
+
+/**
+ * What a finger on the picture says to the card's question. The words are nine
+ * pixels high, so each has its half of the card's foot; a finger on the rest of
+ * the card says nothing, and one beside it puts the card away.
+ */
+export function answerUnder(x: number, y: number): 'yes' | 'no' | null {
+  const foot = STATS.y + STATS.h;
+  if (x < STATS.x || x >= STATS.x + STATS.w || y < STATS.y || y >= foot + 10) return 'no';
+  if (y < foot - STATS_BAR - 10) return null;
+  return x < STATS.x + STATS.w / 2 ? 'yes' : 'no';
+}
 
 /** Argentina's stripes and nobody else's: a second colour down the shirt. */
 function stripeFor(team: Team, kit: Kit): string | undefined {
@@ -649,6 +723,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const sprites: SpriteSheet = createSpriteSheet();
   /** Drives the run cycle and the ground's decoration; presentation only. */
   let animClock = 0;
+  /** The size of a match's picture on an upright phone, or null for the ordinary one. */
+  let tall: { w: number; h: number } | null = null;
+  const shown: View = { w: VIEW_W, h: VIEW_H };
+  let radar = RADAR;
   /** What `cameraFor` steps; `camera` is this plus the lean over the edges. */
   const follow: Camera = { x: 0, y: 0 };
   const camera: Camera = { x: 0, y: 0 };
@@ -828,7 +906,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       });
     }
     stepAside(m, dt);
-    thrower = m.phase === 'restart' && m.restart?.kind === 'throwIn' ? { side: m.restart.side, idx: m.restart.taker } : null;
+    thrower = null;
+    if (m.restart?.kind === 'throwIn') {
+      // He has to get there and pick it up first.
+      const { side, taker, x, y } = m.restart;
+      const p = m.players[side][taker];
+      if (Math.hypot(p.x - x, p.y - y) < 5) thrower = { side, idx: taker };
+    }
     lastOwner = m.owner;
   }
 
@@ -888,10 +972,13 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     if (scorer !== null) {
       const beat = calm ? 0 : Math.floor(animClock * 7 + idx * 1.3) % 4;
+      if (scorer === side && idx === 0 && !calm) return { do: 'leap', at: Math.floor(goalClock * 4) % 3, facing: 8 };
       if (scorer === side) return { do: 'cheer', at: [0, 1, 0, 2][beat], facing: 8 + ((idx * 3) % 5) - 2 };
-      return { do: 'sad', at: idx % 2, facing };
+      // One of them sinks where he stands; the rest have a look at the grass.
+      const low = goalClock > 0.7 && idx === 1 + (m.goals.length % 5);
+      return low ? { do: 'sunk', at: goalClock > 1.6 ? 1 : 0, facing } : { do: 'sad', at: (idx + Math.floor(goalClock / 1.4)) % 2, facing };
     }
-    if (thrower?.side === side && thrower.idx === idx) return { do: 'throwIn', at: 0, facing: p.x < CENTRE_X ? 5 : 11 };
+    if (thrower?.side === side && thrower.idx === idx) return { do: 'throwIn', at: 0, facing };
     if (a.doing === 'kick' && a.act < 0.3) return { do: 'kick', at: a.act < 0.07 ? 0 : a.act < 0.2 ? 1 : 2, facing };
     if (a.doing === 'header' && a.act < 0.3) return { do: 'header', at: a.act < 0.08 ? 0 : 1, facing };
     if (a.doing === 'throwIn' && a.act < 0.25) return { do: 'throwIn', at: 1, facing };
@@ -922,49 +1009,18 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     return [Math.round(x - at.x), Math.round(y - at.y)];
   }
 
-  /**
-   * Where a goal takes its scorers, in pixels from where the rules left them,
-   * and how each is running: the man who got it wheels away towards the nearer
-   * corner and the others chase him. The match stands still through all of it
-   * and puts everybody back for the kick-off, so this is the picture's alone.
-   */
+  /** Where the celebration has got one of its men, from where the rules left him. */
   function party(p: PlayerState, idx: number, side: Side, m: MatchState, scorer: Side | null): { x: number; y: number; f: Frame } | null {
-    if (scorer !== side || calm || idx === 0 || p.slide > 0 || p.down > 0) return null;
-    const hero = m.goals[m.goals.length - 1].scorer;
-    const lead = m.players[side][hero];
-    if (!lead || hero === 0) return null;
-    const out = lead.x < CENTRE_X ? -1 : 1;
-    const end = lead.y < CENTRE_Y ? 1 : -1;
-    /** The scorer's run after `t` seconds: a beat to see it go in, then away. */
-    const run = (t: number) => {
-      const far = Math.max(0, t - 0.12) * 74;
-      const x = clamp(lead.x + out * far * 0.92, 10, PITCH_W - 10);
-      return { x, y: lead.y + end * far * 0.4 };
-    };
-    const beat = (from: number, d: number) => Math.floor(from + (d / 36) * RUN_FRAMES) % RUN_FRAMES;
-    if (idx === hero) {
-      const at = run(goalClock);
-      const d = Math.hypot(at.x - p.x, at.y - p.y);
-      if (d < 1) return null;
-      return { x: at.x - p.x, y: at.y - p.y, f: { do: 'wheel', at: beat(0, Math.max(0, goalClock - 0.12) * 74), facing: 8 - out * 3 } };
-    }
-    // The rest see it a moment later, and pull up short of him rather than through him.
-    const to = run(1.2);
-    const slot = 13 + (idx % 3) * 5;
-    const dx = to.x - out * slot - p.x;
-    const dy = to.y + ((idx % 2) * 2 - 1) * (5 + (idx % 3) * 3) - p.y;
-    const all = Math.hypot(dx, dy);
-    const d = Math.min(all, Math.max(0, goalClock - 0.25 - hash01(idx, 71) * 0.2) * 82);
-    if (all < 6 || d >= all || d <= 0) return d > 0 && all >= 6 ? { x: dx, y: dy, f: { do: 'cheer', at: Math.floor(animClock * 7 + idx) % 3, facing: 8 } } : null;
-    const facing = Math.round((Math.atan2(dx, -dy) / (Math.PI * 2)) * FACINGS + FACINGS) % FACINGS;
-    return { x: (dx / all) * d, y: (dy / all) * d, f: { do: idx % 2 ? 'wheel' : 'run', at: beat(idx * 3, d), facing } };
+    if (scorer !== side || calm) return null;
+    const at = revellerAt(m, side, idx, goalClock);
+    return at && { x: at.x - p.x, y: at.y - p.y, f: at.f };
   }
 
   function drawPlayer(p: PlayerState, side: Side, idx: number, m: MatchState, sheets: KitSheet[], scorer: Side | null): void {
     const a = actors[side][idx];
     const glee = party(p, idx, side, m, scorer);
     const [sx, sy] = onScreen(p.x + (glee?.x ?? a.asideX), p.y + (glee?.y ?? a.asideY), a.v > 25);
-    if (sx < -30 || sx > VIEW_W + 30 || sy < -16 || sy > VIEW_H + 44) return;
+    if (sx < -30 || sx > shown.w + 30 || sy < -16 || sy > shown.h + 44) return;
     const sheet = idx === 0 ? sprites.keeper(KEEPER_KITS[side]) : sheets[side];
     const look = lookFor(m.teams[side].code, idx);
     const dive = idx === 0 ? m.keepers[side].dive : null;
@@ -1008,7 +1064,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     man.y += step;
     man.stride += (Math.abs(step) / 34) * RUN_FRAMES;
     const [sx, sy] = onScreen(i === 0 ? -5 : PITCH_W + 5, man.y, false);
-    if (sx < -20 || sx > VIEW_W + 20 || sy < -14 || sy > VIEW_H + 40) return;
+    if (sx < -20 || sx > shown.w + 20 || sy < -14 || sy > shown.h + 40) return;
     const sheet = sprites.outfield({ primary: PALETTE.camera, trim: PALETTE.black });
     const signals = m.phase === 'restart' && m.restart?.kind === 'throwIn' && Math.abs(m.ball.y - man.y) < 60;
     const inward = i === 0 ? 4 : 12;
@@ -1019,7 +1075,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // His shade stops at the foot of the boards rather than climbing them.
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, PITCH_W + 9 - camera.x, VIEW_H);
+    ctx.rect(0, 0, PITCH_W + 9 - camera.x, shown.h);
     ctx.clip();
     layer = 'shadows';
     put(sheet, i, -1, f, sx, sy);
@@ -1062,7 +1118,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
         z: Math.max(0, Math.min(ball.z, GOAL_HEIGHT - 5) - 260 * fall * fall)
       };
     }
-    if (m.owner && (m.owner.idx > 0 || !holding(m, m.owner.side))) {
+    // Over a thrower's head, or in a keeper's arms: drawn with the man.
+    if (thrower) return null;
+    if (m.owner) {
+      if (m.owner.idx === 0 && holding(m, m.owner.side)) return null;
       // Pushed ahead and caught up with, stride by stride, and shown past his
       // hip when he is running away from us with it.
       const p = m.players[m.owner.side][m.owner.idx];
@@ -1071,7 +1130,6 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const away = Math.max(0, -p.fy);
       return { x: ball.x + p.fx * push + away * 4, y: ball.y + p.fy * push + 1 + away * 6, z: ball.z };
     }
-    if (m.owner || (thrower && m.phase === 'restart')) return null;
     return ball;
   }
 
@@ -1125,6 +1183,28 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     ctx.drawImage(mark, sx - 4, sy - drop - (p.slide > 0 || p.down > 0 ? 26 : 35));
   }
 
+  /** The pitch the radar's dots go on, its left edge at `rx` of the panel. */
+  function paintRadar(c: CanvasRenderingContext2D, rx: number): void {
+    frame(c, rx - 3, radar.y - 3, radar.w + 6, radar.h + 6, 1, PALETTE.black);
+    frame(c, rx - 2, radar.y - 2, radar.w + 4, radar.h + 4, 2, PALETTE.white);
+    for (let i = 0; i < 8; i++) {
+      fill(c, rx, radar.y + (i * radar.h) / 8, radar.w, radar.h / 8, i % 2 === 0 ? PALETTE.boardGreen : PALETTE.speckleDark);
+    }
+    const line = PALETTE.radarMarking;
+    fill(c, rx, radar.y + radar.h / 2, radar.w, 1, line);
+    frame(c, rx, radar.y, radar.w, radar.h, 1, line);
+    const boxW = Math.round(((BOX_HALF * 2) / PITCH_W) * radar.w);
+    const boxH = Math.round((BOX_DEPTH / PITCH_L) * radar.h);
+    const boxX = rx + Math.round(((CENTRE_X - BOX_HALF) / PITCH_W) * radar.w);
+    frame(c, boxX, radar.y, boxW, boxH, 1, line);
+    frame(c, boxX, radar.y + radar.h - boxH, boxW, boxH, 1, line);
+    const mid = rx + radar.w / 2;
+    for (let a = 0; a < 64; a++) {
+      const turn = (a / 64) * Math.PI * 2;
+      fill(c, Math.round(mid + Math.cos(turn) * 6), Math.round(radar.y + radar.h / 2 + Math.sin(turn) * 6), 1, 1, line);
+    }
+  }
+
   /** The HUD's furniture: everything on it that never changes. */
   function hudPanel(): HTMLCanvasElement {
     return picture('hud', () =>
@@ -1143,37 +1223,71 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
           fill(c, 6, y, 62, h, PALETTE.black);
           frame(c, 6, y, 62, h, 1, PALETTE.scoreOutline);
         }
-        const rx = RADAR.x - HUD_X;
-        frame(c, rx - 3, RADAR.y - 3, RADAR.w + 6, RADAR.h + 6, 1, PALETTE.black);
-        frame(c, rx - 2, RADAR.y - 2, RADAR.w + 4, RADAR.h + 4, 2, PALETTE.white);
-        for (let i = 0; i < 8; i++) {
-          fill(c, rx, RADAR.y + i * 13, RADAR.w, 13, i % 2 === 0 ? PALETTE.boardGreen : PALETTE.speckleDark);
-        }
-        const line = PALETTE.radarMarking;
-        fill(c, rx, RADAR.y + RADAR.h / 2, RADAR.w, 1, line);
-        frame(c, rx, RADAR.y, RADAR.w, RADAR.h, 1, line);
-        const boxW = Math.round(((BOX_HALF * 2) / PITCH_W) * RADAR.w);
-        const boxH = Math.round((BOX_DEPTH / PITCH_L) * RADAR.h);
-        const boxX = rx + Math.round(((CENTRE_X - BOX_HALF) / PITCH_W) * RADAR.w);
-        frame(c, boxX, RADAR.y, boxW, boxH, 1, line);
-        frame(c, boxX, RADAR.y + RADAR.h - boxH, boxW, boxH, 1, line);
-        const mid = rx + RADAR.w / 2;
-        for (let a = 0; a < 64; a++) {
-          const turn = (a / 64) * Math.PI * 2;
-          fill(c, Math.round(mid + Math.cos(turn) * 6), Math.round(RADAR.y + RADAR.h / 2 + Math.sin(turn) * 6), 1, 1, line);
-        }
+        paintRadar(c, radar.x - HUD_X);
       })
     );
+  }
+
+  /** The same furniture for the strip over a tall picture: the score at the left, the radar at the right. */
+  function stripPanel(w: number): HTMLCanvasElement {
+    return picture(`strip${w}`, () =>
+      bake(w, STRIP, c => {
+        fill(c, 0, 0, w, STRIP, PALETTE.hudPanel);
+        c.fillStyle = PALETTE.hudPanelLight;
+        for (let y = 0; y < STRIP; y += 4) for (let x = (y / 4) % 2 ? 2 : 4; x < w; x += 4) c.fillRect(x, y, 1, 1);
+        fill(c, 0, STRIP - 3, w, 2, PALETTE.hudRule);
+        fill(c, 0, STRIP - 1, w, 1, PALETTE.black);
+        paintRadar(c, radar.x);
+      })
+    );
+  }
+
+  /**
+   * The HUD of a tall picture. The match is what the picture is for, so there
+   * is only what is looked at while it is on: the clock, who and how many, the
+   * way to run, the run's score and the radar.
+   */
+  function drawStrip(m: MatchState, view: MatchView, cue: ACue): void {
+    ctx.drawImage(stripPanel(canvas.width), 0, 0);
+    // The score stands in the middle of what the radar leaves.
+    const cx = Math.round((radar.x - 4) / 2);
+    drawTextCentred(ctx, clockOf(m), cx, 5, { color: PALETTE.gold });
+    const score = `${m.score[0]}-${m.score[1]}`;
+    drawTextCentred(ctx, score, cx, 17, { scale: 3, color: PALETTE.white });
+    const beside = Math.round(textWidth(score, 3) / 2) + 8;
+    SIDES.forEach(side => {
+      const x = side === 0 ? cx - beside - 27 : cx + beside;
+      drawFlag(ctx, m.teams[side].code, x, 15, 27, 15);
+      drawTextCentred(ctx, m.teams[side].code, x + 14, 33, { color: PALETTE.hudText });
+      // The strip this side is wearing today, which is not always its flag's.
+      fill(ctx, side === 0 ? x - 5 : x + 29, 15, 3, 15, m.kits[side].primary);
+    });
+    const down = attackDir(0, m.swapped) === 1;
+    const arrow = cue === 'shot' ? PALETTE.shotArmed : cue === 'air' ? PALETTE.airArmed : PALETTE.hudLabel;
+    triangleRows(ctx, radar.x - 17, 24, 11, 8, down ? 'down' : 'up', arrow);
+    drawRadar(m);
+    if (view.attract) {
+      const color = calm || blink(animClock) ? PALETTE.hudText : PALETTE.gold;
+      drawTextCentred(ctx, text.attract, cx, 45, { color });
+    } else if (view.runScore !== null) {
+      drawText(ctx, text.score, 7, 45, { color: PALETTE.hudLabel });
+      drawText(ctx, String(view.runScore), 12 + textWidth(text.score), 45, { color: PALETTE.white });
+      drawTextRight(ctx, String(view.best), radar.x - 8, 45, { color: PALETTE.gold });
+      drawTextRight(ctx, text.best, radar.x - 13 - textWidth(String(view.best)), 45, { color: PALETTE.hudLabel });
+    }
+  }
+
+  function clockOf(m: MatchState): string {
+    const minute = Math.min(90, Math.floor(m.clock));
+    const second = Math.floor((m.clock - Math.floor(m.clock)) * 60);
+    return `${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}`;
   }
 
   function drawHud(m: MatchState, view: MatchView, cue: ACue): void {
     ctx.drawImage(hudPanel(), HUD_X, 0);
     const cx = HUD_X + HUD_W / 2 + 1;
 
-    const minute = Math.min(90, Math.floor(m.clock));
-    const second = Math.floor((m.clock - Math.floor(m.clock)) * 60);
-    const clock = `${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}`;
-    drawTextCentred(ctx, clock, cx, 6, { color: PALETTE.gold });
+    drawTextCentred(ctx, clockOf(m), cx, 6, { color: PALETTE.gold });
 
     SIDES.forEach(side => {
       const x = side === 0 ? HUD_X + 8 : HUD_X + 47;
@@ -1202,6 +1316,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       drawAttractPrompt(cx);
       return;
     }
+    if (view.runScore === null) return;
     drawText(ctx, text.score, HUD_X + 9, 182, { color: PALETTE.hudLabel });
     drawTextRight(ctx, String(view.runScore), FB_W - 7, 191, { color: PALETTE.white });
     drawText(ctx, text.best, HUD_X + 9, 202, { color: PALETTE.hudLabel });
@@ -1209,20 +1324,20 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function radarX(x: number): number {
-    return RADAR.x + Math.round((x / PITCH_W) * RADAR.w);
+    return radar.x + Math.round((x / PITCH_W) * radar.w);
   }
 
   function radarY(y: number): number {
-    return RADAR.y + Math.round((y / PITCH_L) * RADAR.h);
+    return radar.y + Math.round((y / PITCH_L) * radar.h);
   }
 
   function drawRadar(m: MatchState): void {
     // The camera window first, so a player on its edge is never hidden by it.
     const vx = radarX(clamp(camera.x, 0, PITCH_W));
     const vy = radarY(clamp(camera.y, 0, PITCH_L));
-    const vw = Math.round((VIEW_W / PITCH_W) * RADAR.w);
-    const vh = Math.round((VIEW_H / PITCH_L) * RADAR.h);
-    frame(ctx, Math.min(vx, RADAR.x + RADAR.w - vw), Math.min(vy, RADAR.y + RADAR.h - vh), vw, vh, 1, PALETTE.radarView);
+    const vw = Math.min(radar.w, Math.round((shown.w / PITCH_W) * radar.w));
+    const vh = Math.round((shown.h / PITCH_L) * radar.h);
+    frame(ctx, Math.min(vx, radar.x + radar.w - vw), Math.min(vy, radar.y + radar.h - vh), vw, vh, 1, PALETTE.radarView);
 
     for (const side of SIDES) {
       const colour = m.kits[side].primary;
@@ -1248,24 +1363,46 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // The lower half of every letter in gold, clipped so it runs through them.
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, y + 4 * scale, FB_W, 3 * scale);
+    ctx.rect(0, y + 4 * scale, canvas.width, 3 * scale);
     ctx.clip();
     drawText(ctx, label, x, y, { scale, color: PALETTE.gold });
     ctx.restore();
   }
 
   function placeCamera(): void {
-    exact.x = follow.x + lean(follow.x, CAMERA_MIN_X, CAMERA_MAX_X, LEAN_X, LEAN_EASE_X);
-    exact.y = follow.y + lean(follow.y, CAMERA_MIN_Y, CAMERA_MAX_Y, LEAN_Y, LEAN_EASE_Y);
+    exact.x = follow.x + lean(follow.x, CAMERA_MIN_X, cameraMax(shown).x, LEAN_X, LEAN_EASE_X);
+    exact.y = follow.y + lean(follow.y, CAMERA_MIN_Y, cameraMax(shown).y, LEAN_Y, LEAN_EASE_Y);
     camera.x = Math.round(exact.x);
     camera.y = Math.round(exact.y);
   }
 
+  /** Give the framebuffer its size, which wipes it, and is only done when it changes. */
+  function frameSize(w: number, h: number): void {
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w;
+    canvas.height = h;
+    ctx.imageSmoothingEnabled = false;
+  }
+
+  function setTall(next: { w: number; h: number } | null): void {
+    const { w, h } = shown;
+    tall = next;
+    shown.w = next ? next.w : VIEW_W;
+    shown.h = next ? next.h - STRIP : VIEW_H;
+    // What was in the middle stays there, or a phone that is turned loses the ball.
+    follow.x = clamp(follow.x + (w - shown.w) / 2, CAMERA_MIN_X, cameraMax(shown).x);
+    follow.y = clamp(follow.y + (h - shown.h) / 2, CAMERA_MIN_Y, cameraMax(shown).y);
+    placeCamera();
+    radar = next ? { x: next.w - STRIP_RADAR.w - 3, y: 2, ...STRIP_RADAR } : RADAR;
+  }
+
   function drawMatch(m: MatchState, view: MatchView): void {
+    frameSize(tall ? tall.w : FB_W, tall ? tall.h : FB_H);
     animClock += view.dt;
     // pitch.ts owns the camera maths; the renderer only owns the state it
     // scrolls, and rounds it to whole framebuffer pixels when it draws.
-    const cam = stepCamera(follow, m.ball, view.dt);
+    const lead = m.phase === 'goal' && !calm ? partyFocus(m, goalClock) : null;
+    const cam = stepCamera(follow, lead ? { x: lead.x, y: lead.y, vx: 0, vy: 0 } : m.ball, view.dt, shown);
     follow.x = cam.x;
     follow.y = cam.y;
     placeCamera();
@@ -1288,15 +1425,16 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const home = groundFor(m.teams);
 
     ctx.save();
+    if (tall) ctx.translate(0, STRIP);
     ctx.beginPath();
-    ctx.rect(0, 0, VIEW_W, VIEW_H);
+    ctx.rect(0, 0, shown.w, shown.h);
     ctx.clip();
-    home.draw(ctx, camera, mood);
+    home.draw(ctx, camera, shown, mood);
     if (scorer !== null && net && !calm) drawFlashes(ctx, camera, net === 'top', animClock);
 
     // Corner landing markers, under everything else.
     const aimX = view.aimX ?? 0;
-    const picked = aimX < -0.4 ? 0 : aimX > 0.4 ? 2 : 1;
+    const picked = pickedMarker(m.markers, aimX);
     for (let i = 0; i < m.markers.length; i++) {
       const mk = m.markers[i];
       ctx.drawImage(
@@ -1322,9 +1460,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     }
     layer = 'both';
     drawBall(m, true);
-    drawRing(m, cue);
+    if (m.phase !== 'goal') drawRing(m, cue);
     if (net === 'top') drawBall(m);
-    drawGoal(ctx, camera, true, net === 'top' ? bulge : null);
+    drawGoal(ctx, camera, shown, true, net === 'top' ? bulge : null);
 
     drawLinesman(0, m, calm ? 0 : view.dt);
     drawLinesman(1, m, calm ? 0 : view.dt);
@@ -1344,23 +1482,32 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     for (const entry of order) entry.draw();
     layer = 'both';
 
-    drawGoal(ctx, camera, false, net === 'foot' ? bulge : null);
+    drawGoal(ctx, camera, shown, false, net === 'foot' ? bulge : null);
     // Through the near net is where the ball is hardest to see and matters most.
     if (!net && m.ball.y > PITCH_L - 30 && m.ball.x > GOAL_LEFT - 4 && m.ball.x < GOAL_RIGHT + 4) drawBall(m);
     drawPointer(m, cue);
-    home.drawFlags(ctx, camera, mood);
+    // And over the man a short throw would go to.
+    const catcher = thrower?.side === 0 ? throwTarget(m, 0) : -1;
+    if (catcher >= 0) {
+      const mate = m.players[0][catcher];
+      const [sx, sy] = onScreen(mate.x, mate.y, true);
+      ctx.drawImage(sprites.marker(true), sx - Math.floor(MARKER_SIZE / 2), sy - 34 - Math.floor(MARKER_SIZE / 2));
+    }
+    home.drawFlags(ctx, camera, shown, mood);
+
+    if (view.prompts && m.phase !== 'goal') drawPrompts(view.prompts);
 
     const banner = view.banner === undefined ? bannerFor(m) : view.banner;
     // Clear of the ball for anything about to be played.
     const live = m.phase === 'kickoff' || m.phase === 'restart';
-    const top = !live || view.banner !== undefined ? 92 : camera.y < CENTRE_Y - VIEW_H ? 152 : 34;
+    const top = !live || view.banner !== undefined ? Math.round(shown.h * 0.41) : m.ball.y < CENTRE_Y ? shown.h - 72 : 34;
     // A goal is the scorer's: the word stands at whichever end of the frame he is not.
-    const lead = scorer === null ? null : m.players[scorer][m.goals[m.goals.length - 1].scorer];
-    const clear = lead ? (lead.y < CENTRE_Y ? 186 : 34) : top;
-    if (banner) bannerWord(banner, VIEW_W / 2, view.banner === undefined ? clear : top);
+    const clear = scorer !== null ? (m.ball.y < CENTRE_Y ? shown.h - 38 : 34) : top;
+    if (banner) bannerWord(banner, shown.w / 2, view.banner === undefined ? clear : top);
     ctx.restore();
 
-    drawHud(m, view, cue);
+    if (tall) drawStrip(m, view, cue);
+    else drawHud(m, view, cue);
   }
 
   /**
@@ -1379,6 +1526,21 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const color = calm || blink(animClock) ? PALETTE.hudText : PALETTE.gold;
     const top = 201 - Math.round((lines.length * 10 - 3) / 2);
     lines.forEach((line, i) => drawTextCentred(ctx, line, cx, top + i * 10, { color }));
+  }
+
+  /** The buttons and their words of the moment, in a line along the foot of the pitch. */
+  function drawPrompts(prompts: ReadonlyArray<readonly [string, string]>): void {
+    const widths = prompts.map(([key, word]) => 11 + textWidth(key) + textWidth(word));
+    let x = Math.round((shown.w - widths.reduce((sum, w) => sum + w + 8, -8)) / 2);
+    const y = shown.h - 14;
+    fill(ctx, x - 5, y - 3, shown.w - 2 * x + 10, 14, PALETTE.black);
+    prompts.forEach(([key, word], i) => {
+      const w = textWidth(key) + 5;
+      fill(ctx, x, y - 1, w, 10, PALETTE.gold);
+      drawText(ctx, key, x + 3, y + 1, { color: PALETTE.black });
+      drawText(ctx, word, x + w + 4, y + 1, { color: PALETTE.white });
+      x += widths[i] + 8;
+    });
   }
 
   /** A dark plate with a light rule, for words that go over a picture. */
@@ -1402,8 +1564,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
    */
   function drawEffects(fx: EffectsView): void {
     ctx.save();
+    if (tall) ctx.translate(0, STRIP);
     ctx.beginPath();
-    ctx.rect(0, 0, VIEW_W, VIEW_H);
+    ctx.rect(0, 0, shown.w, shown.h);
     ctx.clip();
     for (const part of fx.particles) {
       if (dying(part.life, part.maxLife * 0.3)) continue;
@@ -1554,6 +1717,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   const TITLE_DROPS = 0.78;
 
   function drawTitle(view: TitleView): void {
+    frameSize(FB_W, FB_H);
     const clock = drift(view.clock);
     ctx.drawImage(
       picture('title', () =>
@@ -1736,22 +1900,17 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function drawTeamSelect(view: TeamSelectView): void {
+    frameSize(FB_W, FB_H);
     drawMeadow(view.clock);
     headline(text.selectTeam);
 
     // The thirteenth cell sits alone on a fourth row, so an unlocked cabinet
     // shows the secret side without reflowing the twelve above it.
     const roster = view.unlocked ? ALL_TEAMS : TEAMS;
-    const cols = 4;
     const cellW = CELL_W;
     const cellH = CELL_H;
-    const gapX = 8;
-    const gapY = 6;
-    const x0 = 15;
-    const y0 = 36;
     for (let i = 0; i < roster.length; i++) {
-      const cx = x0 + (i % cols) * (cellW + gapX);
-      const cy = y0 + Math.floor(i / cols) * (cellH + gapY);
+      const { x: cx, y: cy } = cellAt(i);
       fill(ctx, cx + 2, cy + 2, cellW, cellH, PALETTE.night);
       ctx.drawImage(teamCell(roster[i]), cx, cy);
       if (i === view.cursor) {
@@ -1816,10 +1975,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function drawStatsBox(team: Team, confirmYes: boolean): void {
-    const w = 184;
-    const h = 104;
-    const x = Math.round((FB_W - w) / 2);
-    const y = 56;
+    const { x, y, w, h } = STATS;
     card(x, y, w, h, 16, PALETTE.boardBlue);
     frame(ctx, x - 1, y - 1, w + 2, h + 2, 1, PALETTE.black);
     drawTextCentred(ctx, team.name, x + w / 2, y + 4, { color: PALETTE.white });
@@ -1933,6 +2089,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function drawTables(view: TablesView): void {
+    frameSize(FB_W, FB_H);
     drawMeadow(view.clock);
     headline(view.heading ?? text.tables);
     drawTableBlock(view.run.tables[0], 7, `${text.group} A`, view.run.playerCode, PALETTE.boardBlue);
@@ -1975,6 +2132,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function drawBracket(view: BracketView): void {
+    frameSize(FB_W, FB_H);
     drawMeadow(view.clock);
     const run = view.run;
     headline(text.bracket);
@@ -2026,6 +2184,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let takerClock = 0;
 
   function drawShootout(s: ShootoutState, view: ShootoutView): void {
+    frameSize(FB_W, FB_H);
     const clock = drift(view.clock);
     const last = s.phase === 'result' ? s.kicks[s.kicks.length - 1] : null;
     /** Seconds since the kick being shown was struck. */
@@ -2241,6 +2400,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   /* --- results ------------------------------------------------------ */
 
   function drawFullTime(view: FullTimeView): void {
+    frameSize(FB_W, FB_H);
     const m = view.match;
     drawMeadow(view.clock);
     headline(text.fullTime);
@@ -2286,10 +2446,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const side: Side = lead > 0 ? 0 : 1;
       const team = m.teams[side];
       const kit = m.kits[side];
-      [42, 218, 4, 256].forEach((x, i) => {
+      [46, 216, 12, 260].forEach((x, i) => {
         const mate = picture(`won${team.code}${kit.primary}${i}`, () => winner(outfitFor(team, kit, i), false, i));
         const hop = calm ? 0 : Math.max(0, Math.round(Math.sin(view.clock * 7 + i * 1.6) * 5));
-        const y = i < 2 ? 112 : 126;
+        const y = i < 2 ? 116 : 126;
         ctx.drawImage(shadowOf(52), x + 4, y + 82);
         stand(mate, x + 30, y + 88 - hop);
       });
@@ -2322,6 +2482,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function drawChampion(view: ChampionView): void {
+    frameSize(FB_W, FB_H);
     const clock = drift(view.clock);
     const { team } = view;
     const cx = FB_W / 2;
@@ -2336,12 +2497,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     ]) {
       flyFlag(ctx, team.code, x, y, clock * 1.4, 34);
     }
-    // The squad behind, the captain in front with the cup over his head.
+    // The squad behind, the one with his arms out behind the others or he covers their faces, and the captain in front with the cup over his head.
     const beat = (i: number) => (calm ? 0 : Math.max(0, Math.round(Math.sin(clock * 7 + i * 1.6) * 5)));
     [
-      [18, 1],
-      [242, 3],
       [62, 2],
+      [16, 1],
+      [246, 3],
       [198, 0]
     ].forEach(([x, look], i) => {
       const mate = picture(`mate${team.code}${look}`, () => winner(outfitFor(team, team, look), false, look));
@@ -2367,39 +2528,59 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function drawGameOver(view: GameOverView): void {
+    frameSize(FB_W, FB_H);
     drawTables({ run: view.run, clock: view.clock, heading: text.gameOver });
     squadRow(view.run.playerCode, 'sad', view.clock);
     totals(view.runScore, view.best, 186);
   }
 
   function drawPause(): void {
+    const { width: w0, height: h0 } = canvas;
     // A 50 % checker of black is the era's dim: no alpha anywhere in the
     // pixel layer, so the screen behind still reads through it.
     ctx.drawImage(
-      picture('dim', () => bake(FB_W, FB_H, c => dither50(c, 0, 0, FB_W, FB_H, PALETTE.black))),
+      picture(`dim${w0}x${h0}`, () => bake(w0, h0, c => dither50(c, 0, 0, w0, h0, PALETTE.black))),
       0,
       0
     );
     const w = textWidth(text.paused, 3) + 24;
-    plate((FB_W - w) / 2, 94, w, 36, PALETTE.gold);
-    bannerWord(text.paused, FB_W / 2, 101);
+    const y = Math.round((h0 - 36) / 2);
+    plate((w0 - w) / 2, y, w, 36, PALETTE.gold);
+    bannerWord(text.paused, w0 / 2, y + 7);
+  }
+
+  /** Where the framebuffer goes on a canvas of this size, and how much larger. */
+  function placed(destW: number, destH: number): { x: number; y: number; scale: number } {
+    const scale = integerScale(destW, destH, 1, canvas.width, canvas.height);
+    return {
+      x: Math.floor((destW - canvas.width * scale) / 2),
+      y: Math.floor((destH - canvas.height * scale) / 2),
+      scale
+    };
   }
 
   function blit(dest: CanvasRenderingContext2D, destW: number, destH: number): void {
-    const scale = Math.max(1, Math.floor(Math.min(destW / FB_W, destH / FB_H)));
-    const w = FB_W * scale;
-    const h = FB_H * scale;
+    const { x, y, scale } = placed(destW, destH);
+    const w = canvas.width * scale;
+    const h = canvas.height * scale;
     dest.imageSmoothingEnabled = false;
-    dest.drawImage(canvas, Math.floor((destW - w) / 2), Math.floor((destH - h) / 2), w, h);
+    // A menu does not fill a tall canvas, and the match before it did.
+    if (w < destW || h < destH) {
+      dest.fillStyle = PALETTE.black;
+      dest.fillRect(0, 0, destW, destH);
+    }
+    dest.drawImage(canvas, x, y, w, h);
   }
 
   return {
     canvas,
     ctx,
     camera,
+    view: shown,
+    setTall,
     resetCamera(m) {
-      follow.x = Math.round(clamp(m.ball.x - VIEW_W / 2, CAMERA_MIN_X, CAMERA_MAX_X));
-      follow.y = Math.round(clamp(m.ball.y - VIEW_H / 2, CAMERA_MIN_Y, CAMERA_MAX_Y));
+      follow.x = Math.round(clamp(m.ball.x - shown.w / 2, CAMERA_MIN_X, cameraMax(shown).x));
+      follow.y = Math.round(clamp(m.ball.y - shown.h / 2, CAMERA_MIN_Y, cameraMax(shown).y));
       placeCamera();
     },
     drawMatch,
@@ -2413,6 +2594,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     drawGameOver,
     drawEffects,
     drawPause,
-    blit
+    blit,
+    at(destW, destH, x, y) {
+      const { x: left, y: top, scale } = placed(destW, destH);
+      return { x: (x - left) / scale, y: (y - top) / scale };
+    }
   };
 }

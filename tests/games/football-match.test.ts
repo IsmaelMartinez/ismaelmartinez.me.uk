@@ -25,6 +25,7 @@ import {
   type MatchState
 } from '../../src/games/football/match';
 import {
+  CENTRE_R,
   CENTRE_X,
   CENTRE_Y,
   GOAL_HALF,
@@ -39,8 +40,8 @@ import { SHOOT_RANGE } from '../../src/games/football/ai';
 import { passive, competent } from './football-policies';
 
 /**
- * The timeout for the two tests that play whole matches. Measured for #440
- * on 2026-10-02: 1.6 s and 1.2 s with the file run alone, and 3.4 s and
+ * The timeout for the tests that play whole matches. Measured for #440
+ * on 2026-10-02, two of them: 1.6 s and 1.2 s with the file run alone, and 3.4 s and
  * 1.8 s in a full suite run on a loaded machine.
  */
 const HEAVY = { timeout: 30000 };
@@ -115,6 +116,34 @@ describe('kickoff assignment', () => {
       if (!next || next.type !== 'kickoff') continue;
       expect(next.side).toBe(1 - goal.side);
     }
+  });
+
+  it('has everybody in his own half, and the other side outside the circle, at every kick-off', HEAVY, () => {
+    const seen = { firstHalf: 0, secondHalf: 0, afterOurs: 0, afterTheirs: 0 };
+    for (let seed = 1; seed <= 6; seed++) {
+      // Somebody who scores and somebody who lets them in, or a goal against is never seen.
+      const lets = seed % 2 === 0;
+      const m = fresh({ rng: seededRandom(seed * 7919 + 3), difficulty: lets ? 1 : 0.45 });
+      const policy = lets ? passive() : competent();
+      for (let i = 0; i < 60000 && m.phase !== 'over'; i++) {
+        // Looked at for as long as they stand there, not only as they line up.
+        if (m.phase === 'kickoff') {
+          if (m.score[0] + m.score[1] === 0) seen[m.half === 0 ? 'firstHalf' : 'secondHalf']++;
+          else seen[m.kickoffSide === 1 ? 'afterOurs' : 'afterTheirs']++;
+          for (const side of [0, 1] as const) {
+            m.players[side].forEach((p, idx) => {
+              const who = `side ${side} no ${idx}, half ${m.half}, ${m.score.join('-')}`;
+              // Side 0 plays down the pitch in the first half and up it in the second.
+              const own = (side === 0) === (m.half === 0) ? CENTRE_Y - p.y : p.y - CENTRE_Y;
+              expect(own, who).toBeGreaterThan(0);
+              if (side !== m.kickoffSide) expect(Math.hypot(p.x - CENTRE_X, p.y - CENTRE_Y), who).toBeGreaterThan(CENTRE_R);
+            });
+          }
+        }
+        tickMatch(m, DT, policy(m, DT));
+      }
+    }
+    expect(Math.min(...Object.values(seen)), JSON.stringify(seen)).toBeGreaterThan(0);
   });
 
   it('freezes both sides and the ball during the kickoff pause', () => {

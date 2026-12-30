@@ -115,7 +115,7 @@ const MAX_BODY_CHARS = 1024;
  * "not saved", and a test holds the two in step.
  */
 export const MAX_SCORE = 10_000_000;
-const INITIALS = /^[A-Z0-9]{1,3}$/;
+export const INITIALS = /^[A-Z0-9]{1,3}$/;
 
 /**
  * Nonces exist only for replay dedupe, but they are stored verbatim in a
@@ -130,7 +130,7 @@ const NONCE = /^[A-Za-z0-9-]{1,64}$/;
  * shows on every cabinet in three locales until someone hand-edits the blob.
  * Rejected rather than rewritten, so a client that sends one sees the failure.
  */
-const BLOCKED_INITIALS = new Set([
+export const BLOCKED_INITIALS = new Set([
   'ASS', 'CNT', 'COK', 'CUM', 'DIC', 'DIK', 'FAG', 'FUC', 'FUK', 'FUX',
   'GAY', 'JAP', 'JEW', 'KKK', 'NIG', 'PIS', 'POO', 'PUS', 'SEX', 'SHT',
   'SLT', 'SPS', 'TIT', 'TWT', 'VAG', 'WOG'
@@ -170,7 +170,7 @@ const RETRY_BACKOFF_MS = 150;
 /** Seconds a caller is asked to wait after losing every conditional attempt. */
 const BUSY_RETRY_AFTER = 5;
 
-const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+export const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * Blobs are cached for a month by default. A minute is the floor the API
@@ -178,7 +178,7 @@ const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(r
  * in the POST response, so nobody is looking at a stale board they just
  * changed.
  */
-const BLOB_CACHE_SECONDS = 60;
+export const BLOB_CACHE_SECONDS = 60;
 
 /**
  * The board as this function instance last wrote it, by game.
@@ -208,7 +208,7 @@ export const written = new Map<string, LoadedBoard & { until: number; order: num
 let writes = 0;
 
 /** Twice the time the CDN may hold a copy; after that a read is good enough. */
-const REMEMBER_MS = 2 * BLOB_CACHE_SECONDS * 1000;
+export const REMEMBER_MS = 2 * BLOB_CACHE_SECONDS * 1000;
 
 const recall = (gameId: string): LoadedBoard | null => {
   const last = written.get(gameId);
@@ -295,14 +295,14 @@ export function normalizeBoard(raw: unknown): StoredBoard {
  * header is omitted otherwise. `Vary: Origin` stops a cache handing one
  * site's echo to another.
  */
-function corsHeaders(request: Request): Record<string, string> {
+export function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('origin');
   const headers: Record<string, string> = { Vary: 'Origin' };
   if (origin && ALLOWED_ORIGINS.includes(origin)) headers['Access-Control-Allow-Origin'] = origin;
   return headers;
 }
 
-function fail(
+export function fail(
   status: number,
   message: string,
   cors: Record<string, string>,
@@ -327,7 +327,7 @@ function fail(
  * allowance once. The per-game daily cap counts entries, not hashes, and is
  * unaffected.
  */
-function hashAddress(address: string): string {
+export function hashAddress(address: string): string {
   const salt = process.env.SCORES_HASH_SALT;
   if (salt) return createHmac('sha256', salt).update(address).digest('hex').slice(0, 16);
   return createHash('sha256')
@@ -336,7 +336,7 @@ function hashAddress(address: string): string {
     .slice(0, 16);
 }
 
-function clientAddress(request: Request): string {
+export function clientAddress(request: Request): string {
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) return forwarded.split(',')[0].trim();
   return request.headers.get('x-real-ip') ?? '';
@@ -448,7 +448,7 @@ const TURN_MS = 2000;
  * old. The wait is bounded because a hung request must not take the board down
  * with it, and going early is safe: the write is conditional either way.
  */
-async function inTurn<T>(gameId: string, write: () => Promise<T>): Promise<T> {
+export async function inTurn<T>(gameId: string, write: () => Promise<T>): Promise<T> {
   const before = turns.get(gameId);
   let begin = (): void => {};
   const begun = new Promise<void>(resolve => {

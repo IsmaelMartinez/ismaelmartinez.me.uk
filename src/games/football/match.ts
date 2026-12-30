@@ -14,6 +14,8 @@ import {
   hypot,
   PITCH_W,
   PITCH_L,
+  BOX_DEPTH,
+  CENTRE_R,
   CENTRE_X,
   CENTRE_Y,
   GOAL_HALF,
@@ -59,13 +61,18 @@ import {
 import {
   boundaryRestart,
   cornerMarkers,
+  facingFrom,
   goalKickAim,
-  isProtected,
-  AUTO_THROW_SPEED,
-  AUTO_THROW_LIFT,
   GOAL_KICK_SPEED,
   GOAL_KICK_LIFT,
-  RESTART_PAUSE,
+  CPU_RESTART_DELAY,
+  RESTART_GAP,
+  THROW_LONG,
+  THROW_Z,
+  pickedMarker,
+  restartPause,
+  throwArc,
+  throwFacing,
   type RestartKind,
   type RestartSpec
 } from './setpieces';
@@ -95,7 +102,14 @@ const MINUTES_PER_SECOND = 1.5;
 export const FULL_TIME_MINUTES = 90;
 
 const KICKOFF_FREEZE = 0.6;
-const GOAL_PAUSE = 1.2;
+/** How far outside the centre circle the other side's forward waits. */
+const KICKOFF_ROOM = 6;
+/** How far behind the halfway line the wide men of the side kicking off stand. */
+const KICKOFF_LINE = 14;
+/** The scorer gets as long as the corner flag takes; a button cuts it short. */
+export const GOAL_PAUSE = 3.4;
+/** ...but only once everybody has seen it. */
+const GOAL_SEEN = 1;
 export const HALF_TIME_PAUSE = 1.0;
 
 /** Seconds A must be held for a full-power shot. */
@@ -121,6 +135,8 @@ const CAPTURE_R = 10;
  * button-masher does not, so it has to pay.
  */
 const PASS_INTERCEPT_R = 4;
+/** A save this near the end of a keeper's reach goes round the post, not back into play. */
+const TIP_GAP = 0.4;
 /**
  * How near the ball the *intended receiver* of a ground pass has to be to take
  * it in. Wider than `CAPTURE_R`, because a man a ball has been played to is
@@ -577,7 +593,47 @@ interface MatchStats {
   spells: number[];
 }
 
-export interface MatchState {
+/** One player's hold on a side: who is under the stick, and what the thumbs are in the middle of. */
+export interface Pad {
+  /** Outfield index under the stick; the keeper is never selectable. */
+  controlled: number;
+  /** Counts down a second of the pointer riding high after a switch. */
+  switchFlash: number;
+  /**
+   * Seconds left on a C press's claim over the auto-switcher. See
+   * `cycleControl` — without it a manual pick survived about one frame.
+   */
+  manualHold: number;
+  charge: number;
+  charging: boolean;
+  aimLatchX: number;
+  aimLatchY: number;
+  /** A button pressed just before the ball arrived, and how long it stands. */
+  queued: { key: 'a' | 'b' | 'c'; t: number } | null;
+  /** Where the stick stood when the last pass left, and null once it has moved off that. */
+  passStick: Point | null;
+  prev: { a: boolean; b: boolean; c: boolean };
+}
+
+const freshPad = (): Pad => ({
+  controlled: 6,
+  switchFlash: 0,
+  manualHold: 0,
+  charge: 0,
+  charging: false,
+  aimLatchX: 0,
+  aimLatchY: 0,
+  queued: null,
+  passStick: null,
+  prev: { a: false, b: false, c: false }
+});
+
+/**
+ * The match carries side 0's pad itself, and a second person's in `guest`,
+ * which is null for as long as side 1 is the CPU's.
+ */
+export interface MatchState extends Pad {
+  guest: Pad | null;
   players: [PlayerState[], PlayerState[]];
   ball: BallState;
   owner: Owner | null;
@@ -590,6 +646,8 @@ export interface MatchState {
   half: 0 | 1;
   /** Ends are swapped for the second half. */
   swapped: boolean;
+  /** Seconds of play since the ball was last dead. */
+  sinceDead: number;
   /** Real seconds of play elapsed this half. */
   halfElapsed: number;
   /** Displayed clock, 0..90 game minutes. */
@@ -610,15 +668,6 @@ export interface MatchState {
    */
   kits: [Kit, Kit];
   keepers: [KeeperRuntime, KeeperRuntime];
-  /** Human outfield index under the stick; the keeper is never selectable. */
-  controlled: number;
-  /** Counts down a second of 2 Hz flash on the control triangle. */
-  switchFlash: number;
-  /**
-   * Seconds left on a C press's claim over the auto-switcher. See
-   * `cycleControl` — without it a manual pick survived about one frame.
-   */
-  manualHold: number;
   kickoffSide: Side;
   lastTouch: Side;
   /** Index of the last player of each side to kick the ball. */
@@ -657,13 +706,10 @@ export interface MatchState {
   lastOwnerSide: Side | null;
   /** A ball that cannot score directly (throw-ins), cleared on the next touch. */
   noScore: boolean;
+  /** The ball in flight was thrown in or came from a corner. */
+  setPiece: boolean;
   kickGrace: { side: Side; idx: number; t: number } | null;
   winGrace: { side: Side; idx: number; t: number } | null;
-  charge: number;
-  charging: boolean;
-  aimLatchX: number;
-  aimLatchY: number;
-  prev: { a: boolean; b: boolean; c: boolean };
   cpuThink: number;
   cpuPlan: CarrierPlan | null;
   /**
@@ -691,6 +737,13 @@ export interface MatchOptions {
   half?: 0 | 1;
   knockout?: boolean;
   halfSeconds?: number;
+  /** Two when a second person has side 1, whose input is `tickMatch`'s last argument. */
+  humans?: 1 | 2;
+}
+
+/** Whoever is holding `side`, or null when the CPU is. */
+export function padOf(m: MatchState, side: Side): Pad | null {
+  return side === 0 ? m : m.guest;
 }
 
 function freshPlayer(x: number, y: number, dir: 1 | -1): PlayerState {
@@ -728,18 +781,18 @@ function formation(side: Side, swapped: boolean): PlayerState[] {
  */
 const HUMAN_KEEPER_PROFILE = 0.3;
 
-function keeperSkillFor(team: Team, side: Side, difficulty: number, ease: number): number {
-  const skill = keeperSkill(team.keeper, side === 0 ? HUMAN_KEEPER_PROFILE : difficulty);
+function keeperSkillFor(team: Team, side: Side, difficulty: number, ease: number, human = side === 0): number {
+  const skill = keeperSkill(team.keeper, human ? HUMAN_KEEPER_PROFILE : difficulty);
   return Math.min(1, skill * (side === 0 ? ownKeeperEase(ease) : theirKeeperEase(ease)));
 }
 
-function freshKeeper(team: Team, side: Side, difficulty: number, ease: number): KeeperRuntime {
+function freshKeeper(team: Team, side: Side, difficulty: number, ease: number, human: boolean): KeeperRuntime {
   return {
     trackX: CENTRE_X,
     dive: null,
     hold: 0,
     parryLock: 0,
-    skill: keeperSkillFor(team, side, difficulty, ease),
+    skill: keeperSkillFor(team, side, difficulty, ease, human),
     contested: false
   };
 }
@@ -747,7 +800,7 @@ function freshKeeper(team: Team, side: Side, difficulty: number, ease: number): 
 /** The score has moved, and the lean with it. */
 function settleEase(m: MatchState): void {
   m.ease = m.easeAtKickoff * leadFade(m.score[0] - m.score[1]);
-  for (const side of [0, 1] as const) m.keepers[side].skill = keeperSkillFor(m.teams[side], side, m.difficulty, m.ease);
+  for (const side of [0, 1] as const) m.keepers[side].skill = keeperSkillFor(m.teams[side], side, m.difficulty, m.ease, !!padOf(m, side));
 }
 
 export function createMatch(opts: MatchOptions = {}): MatchState {
@@ -775,10 +828,9 @@ export function createMatch(opts: MatchOptions = {}): MatchState {
     easeAtKickoff: ease,
     teams,
     kits: fixtureKits(teams[0], teams[1]),
-    keepers: [freshKeeper(teams[0], 0, difficulty, ease), freshKeeper(teams[1], 1, difficulty, ease)],
-    controlled: 6,
-    switchFlash: 0,
-    manualHold: 0,
+    keepers: [freshKeeper(teams[0], 0, difficulty, ease, true), freshKeeper(teams[1], 1, difficulty, ease, opts.humans === 2)],
+    ...freshPad(),
+    guest: opts.humans === 2 ? freshPad() : null,
     kickoffSide: half === 0 ? 0 : 1,
     lastTouch: 0,
     lastKicker: [6, 6],
@@ -791,13 +843,10 @@ export function createMatch(opts: MatchOptions = {}): MatchState {
     passTarget: -1,
     lastOwnerSide: null,
     noScore: false,
+    setPiece: false,
+    sinceDead: 0,
     kickGrace: null,
     winGrace: null,
-    charge: 0,
-    charging: false,
-    aimLatchX: 0,
-    aimLatchY: 0,
-    prev: { a: false, b: false, c: false },
     cpuThink: 0,
     cpuPlan: null,
     cpuAirRolled: false,
@@ -843,8 +892,11 @@ function placeKickoff(m: MatchState): void {
   m.passTarget = -1;
   m.lastOwnerSide = null;
   m.lastFromCross = false;
-  m.charge = 0;
-  m.charging = false;
+  m.sinceDead = 0;
+  for (const side of [0, 1] as const) {
+    const pad = padOf(m, side);
+    if (pad) Object.assign(pad, { charge: 0, charging: false, controlled: 6, queued: null, passStick: null });
+  }
   for (const gk of m.keepers) {
     gk.dive = null;
     gk.hold = 0;
@@ -858,9 +910,19 @@ function placeKickoff(m: MatchState): void {
   taker.y = CENTRE_Y - dir * (DRIBBLE_OFFSET + 1);
   taker.fx = 0;
   taker.fy = dir;
+  // The forward's place in open play is up the pitch, past halfway. For a
+  // kick-off the other side's waits in his own half, on the shoulder of the
+  // circle, where he hides nobody behind him.
+  const waiting = m.players[1 - m.kickoffSide][6];
+  const off = (CENTRE_R + KICKOFF_ROOM) * Math.SQRT1_2;
+  waiting.x = CENTRE_X + dir * off;
+  waiting.y = CENTRE_Y + dir * off;
+  // The side with the ball has its wide men up on the halfway line. With the
+  // other forward no longer stranded behind the ball, a kick-off taken from the
+  // ordinary shape was worth a good deal less than it had been.
+  for (const idx of [3, 5]) m.players[m.kickoffSide][idx].y = CENTRE_Y - dir * KICKOFF_LINE;
   m.phase = 'kickoff';
   m.phaseTimer = KICKOFF_FREEZE;
-  m.controlled = 6;
 }
 
 /* ------------------------------------------------------------------ */
@@ -876,6 +938,16 @@ function endSpell(m: MatchState): void {
     m.spell = 0;
   }
 }
+
+/**
+ * Straight after a dead ball nobody is out of place, so a pass catches no
+ * keeper adjusting to it. Without this the same one-two off the centre spot,
+ * which always finds everybody standing where they always stand, was a goal in
+ * its first three seconds in seven finals out of ten, and a throw-in near the
+ * box was worth a third of a goal.
+ */
+export const DEFENCE_SET = 2.5;
+const defenceSet = (m: MatchState): boolean => m.sinceDead < DEFENCE_SET;
 
 function takePossession(m: MatchState, side: Side, idx: number, won: boolean): void {
   if (m.lastOwnerSide !== null && m.lastOwnerSide !== side) {
@@ -938,6 +1010,7 @@ function kick(m: MatchState, vx: number, vy: number, vz: number, verb: StrikeKin
   m.lastTouch = owner.side;
   m.lastKicker[owner.side] = owner.idx;
   m.winGrace = null;
+  m.setPiece = false;
   m.owner = null;
 }
 
@@ -1002,7 +1075,7 @@ function strikeRush(
       RUSH_RANGE * range +
       RUSH_SCUFF * (1 - clamp(power, 0, 1)) +
       (p.strike > 0 ? RUSH_OFF_BALANCE : 0) -
-      (m.assist && m.assist.side === side ? RUSH_ASSIST * assistShare : 0),
+      (m.assist && m.assist.side === side && !defenceSet(m) ? RUSH_ASSIST * assistShare : 0),
     0,
     RUSH_MAX
   );
@@ -1393,8 +1466,156 @@ function crossTo(m: MatchState, side: Side, target: { x: number; y: number }): v
   m.passInFlight = side;
   m.passLofted = true;
   m.passTarget = -1;
+  m.setPiece = true;
   m.stats.passes[side]++;
   armKeeper(m, side, 'ground');
+}
+
+/** The mate a throw towards (ax, ay) is for: the freest inside a wide cone, or -1. */
+function throwMate(m: MatchState, side: Side, idx: number, ax: number, ay: number, cone: number): number {
+  const p = m.players[side][idx];
+  let best = -1;
+  let bestScore = -Infinity;
+  for (let i = 1; i < TEAM_SIZE; i++) {
+    if (i === idx) continue;
+    const mate = m.players[side][i];
+    const d = dist(p.x, p.y, mate.x, mate.y);
+    if (d < 18 || d > THROW_LONG) continue;
+    const along = ((mate.x - p.x) * ax + (mate.y - p.y) * ay) / d;
+    if (along < cone) continue;
+    let marker = 60;
+    for (let o = 1; o < TEAM_SIZE; o++) {
+      const opp = m.players[1 - side][o];
+      marker = Math.min(marker, dist(opp.x, opp.y, mate.x, mate.y));
+    }
+    const score = marker * 1.5 + along * 60 - d * 0.5;
+    if (score > bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** Who a short throw would go to as the thrower stands now, or -1. */
+export function throwTarget(m: MatchState, side: Side): number {
+  const r = m.restart;
+  if (!r || r.kind !== 'throwIn' || r.side !== side) return -1;
+  const p = m.players[side][r.taker];
+  return throwMate(m, side, r.taker, p.fx, p.fy, 0.35);
+}
+
+/** How far inside the lines a throw is aimed at the least. */
+const THROW_INSIDE = 12;
+
+/**
+ * Two hands over the head. A short throw is to a man, and drops at his feet;
+ * a long one goes where he is facing and arrives at head height, which near
+ * the goal makes it as good as a cross.
+ */
+function throwIn(m: MatchState, side: Side, ax: number, ay: number, long: boolean): void {
+  const owner = m.owner;
+  if (!owner) return;
+  const p = playerAt(m, owner);
+  const mate = throwMate(m, side, owner.idx, ax, ay, long ? 0.9 : 0.35);
+  let dx = ax * (long ? THROW_LONG : 74);
+  let dy = ay * (long ? THROW_LONG : 74);
+  if (mate >= 0) {
+    const t = m.players[side][mate];
+    const flight = dist(p.x, p.y, t.x, t.y) / 190;
+    dx = t.x - p.x + t.fx * t.speed * flight + signed(m) * 4;
+    dy = t.y - p.y + t.fy * t.speed * flight + signed(m) * 4;
+  }
+  // Wherever he is running, it is thrown to somewhere on the pitch.
+  dx = clamp(p.x + dx, THROW_INSIDE, PITCH_W - THROW_INSIDE) - p.x;
+  dy = clamp(p.y + dy, THROW_INSIDE, PITCH_L - THROW_INSIDE) - p.y;
+  const range = hypot(dx, dy) || 1;
+  p.fx = dx / range;
+  p.fy = dy / range;
+  const { pace, vz } = throwArc(range, long);
+  kick(m, p.fx * pace, p.fy * pace, vz, 'loft');
+  // Out of his hands, not off his boot.
+  m.ball.x = p.x;
+  m.ball.y = p.y;
+  m.ball.z = THROW_Z;
+  m.lastContact = 'ground';
+  m.lastFromCross = long;
+  m.passInFlight = side;
+  m.passLofted = true;
+  m.passTarget = long ? -1 : mate;
+  m.setPiece = true;
+  m.stats.passes[side]++;
+  armKeeper(m, side, 'ground');
+}
+
+/** The throw nobody aimed: to whichever team-mate is freest. */
+function throwToBest(m: MatchState, side: Side): void {
+  const owner = m.owner;
+  if (!owner) return;
+  const p = playerAt(m, owner);
+  const dir = attackDir(side, m.swapped);
+  const inward = p.x < CENTRE_X ? 1 : -1;
+  const mate = throwMate(m, side, owner.idx, inward * 0.8, dir * 0.6, -0.1);
+  if (mate < 0) return throwIn(m, side, inward * 0.8, dir * 0.6, true);
+  const t = m.players[side][mate];
+  const d = dist(p.x, p.y, t.x, t.y) || 1;
+  throwIn(m, side, (t.x - p.x) / d, (t.y - p.y) / d, false);
+}
+
+/** A corner played to the man who has come short for it. */
+function shortCorner(m: MatchState, side: Side): void {
+  const owner = m.owner;
+  if (!owner) return;
+  const p = playerAt(m, owner);
+  let best = -1;
+  let bestD = Infinity;
+  for (let i = 1; i < TEAM_SIZE; i++) {
+    if (i === owner.idx) continue;
+    const d = dist(p.x, p.y, m.players[side][i].x, m.players[side][i].y);
+    if (d > 20 && d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  if (best < 0) return crossTo(m, side, m.markers[0]);
+  const t = m.players[side][best];
+  groundPass(m, side, t.x - p.x, t.y - p.y, 0.6);
+}
+
+/** A keeper's restart, long and up the pitch unless it is aimed. */
+function goalKick(m: MatchState, side: Side, ax: number, ay: number): void {
+  const p = m.players[side][0];
+  p.fx = ax;
+  p.fy = ay;
+  kick(m, ax * GOAL_KICK_SPEED, ay * GOAL_KICK_SPEED, GOAL_KICK_LIFT, 'clear');
+  m.lastFromCross = true;
+  armKeeper(m, side, 'ground');
+}
+
+/** How near a marker has to be to go up with the man heading a set piece. */
+const JUMP_R = 42;
+/** And how often he is the one who gets his head to it. */
+const JUMP_WIN_CHANCE = 0.6;
+
+/**
+ * The opponent who jumps with `idx` for a corner or a long throw, or -1. Both
+ * sides have had time to be stood under one, so the first head to it is a
+ * contest there and not simply whoever pressed first.
+ */
+function jumpsWith(m: MatchState, side: Side, idx: number): number {
+  const p = m.players[side][idx];
+  let best = -1;
+  let bestD = JUMP_R;
+  for (let i = 1; i < TEAM_SIZE; i++) {
+    const o = m.players[1 - side][i];
+    if (o.down > 0 || o.slide > 0) continue;
+    const d = dist(o.x, o.y, p.x, p.y);
+    if (d < bestD) {
+      bestD = d;
+      best = i;
+    }
+  }
+  return best;
 }
 
 /**
@@ -1402,7 +1623,16 @@ function crossTo(m: MatchState, side: Side, target: { x: number; y: number }): v
  * from the stick and no charge. This is what keeps a cross a real weapon from
  * angles a ground shot cannot use.
  */
-function airStrike(m: MatchState, side: Side, idx: number, aim: number): void {
+function airStrike(m: MatchState, side: Side, idx: number, aim: number, contested = m.setPiece): void {
+  if (contested) {
+    const man = jumpsWith(m, side, idx);
+    if (man >= 0 && m.rng() < JUMP_WIN_CHANCE) {
+      const won = (1 - side) as Side;
+      // Whoever wins it at the end he attacks goes for goal; only a defender clears.
+      const attacks = Math.abs(m.ball.y - attackGoalY(won, m.swapped)) < Math.abs(m.ball.y - ownGoalY(won, m.swapped));
+      return attacks ? airStrike(m, won, man, signed(m) * 0.7, false) : headClear(m, won, man);
+    }
+  }
   const contact = resolveContact(m.ball.z);
   // Meeting a ball that was deliberately delivered is a completed pass by
   // another name, so it collects the same reward: the man striking it is not
@@ -1416,8 +1646,11 @@ function airStrike(m: MatchState, side: Side, idx: number, aim: number): void {
   // side that had nothing to do with delivering it. Nothing exercised that
   // before `headClear` existed — the only defensive header in the game was the
   // human pressing A in his own box — but it was already wrong there.
-  if (m.lastFromCross && m.passInFlight === side) m.assist = { side, t: ASSIST_WINDOW };
+  // A set piece surprises nobody, so its keeper is not caught out by one.
+  if (m.lastFromCross && m.passInFlight === side && !m.setPiece) m.assist = { side, t: ASSIST_WINDOW };
   m.owner = { side, idx };
+  // A second man has met it, so a throw-in may be headed in.
+  m.noScore = false;
   shoot(m, side, contact === 'header' ? 1 : 0.8, aim, contact);
 }
 
@@ -1554,7 +1787,7 @@ function armKeeper(m: MatchState, kickingSide: Side, strike: ContactType): void 
   // Crossing keeps the half-dive penalty, which is the part that is about his
   // *legs* rather than his reading, and keeps everything `AIR_ASSIST_SHARE`
   // hands the striker. What it stops collecting is a keeper with no hands.
-  const assisted = !!m.assist && m.assist.side === kickingSide && strike === 'ground';
+  const assisted = !!m.assist && m.assist.side === kickingSide && strike === 'ground' && !defenceSet(m);
   gk.dive = commitDive({
     restX: keeper.x,
     interceptX: ball.x + ball.vx * nearest,
@@ -1669,6 +1902,8 @@ function keeperPlane(m: MatchState, side: Side, prevY: number, events: MatchEven
   // about that shot rather than about where it ended up.
   const inside = relNow <= relKeeper && relPrev > 0 && m.ball.vy * dir < 0;
   if (!(crossing || (inside && !gk.contested))) return;
+  // His own hand has just sent it that way.
+  if (gk.parryLock > 0 && m.lastTouch === side) return;
   // How high the ball will be when it reaches the goal line, which is both the
   // height that decides whether it is a goal at all and the height he has to
   // beat. It is *not* the height over his own plane, and the difference is the
@@ -1759,6 +1994,25 @@ function keeperPlane(m: MatchState, side: Side, prevY: number, events: MatchEven
     events.push({ type: 'save', side, caught: true });
     return;
   }
+  if (gap > reach * TIP_GAP && inFrame) {
+    // At full stretch he can only turn it round the post.
+    const wide = lineX >= keeper.x ? 1 : -1;
+    const out = GOAL_HALF + 16;
+    const time = 0.24;
+    m.ball.x = keeper.x + wide * 8;
+    m.ball.y = keeper.y;
+    m.ball.z = 6;
+    m.ball.vx = (CENTRE_X + wide * out - m.ball.x) / time;
+    m.ball.vy = (goalY - keeper.y) / time;
+    m.ball.vz = 90;
+    m.lastTouch = side;
+    m.passInFlight = null;
+    m.noScore = false;
+    gk.parryLock = PARRY_LOCK;
+    m.kickGrace = { side, idx: 0, t: KICK_GRACE };
+    events.push({ type: 'save', side, caught: false });
+    return;
+  }
   const v = parryVelocity(speed, dir, m.rng);
   m.ball.x = keeper.x;
   m.ball.y = keeper.y + dir * 6;
@@ -1821,27 +2075,54 @@ function carrySpeed(m: MatchState, side: Side, idx: number, base: number): numbe
 /* ------------------------------------------------------------------ */
 /* human control                                                       */
 
-/** Nearest human outfielder to the ball, with a 30 px hysteresis band. */
-function updateControlled(m: MatchState, dt: number): void {
-  m.switchFlash = Math.max(0, m.switchFlash - dt);
-  m.manualHold = Math.max(0, m.manualHold - dt);
-  if (m.owner && m.owner.side === 0 && m.owner.idx !== 0) {
-    if (m.controlled !== m.owner.idx) {
-      m.controlled = m.owner.idx;
-      m.switchFlash = 1;
+/** What being the wrong side of the ball costs a defender when the stick is handed out, in pixels. */
+const BEATEN = 22;
+
+/**
+ * Who the stick belongs to: the man on the ball, else the outfielder nearest
+ * to it, with a 30 px hysteresis band.
+ *
+ * Nearest to where the ball can next be *played*, that is. A ball you have put
+ * in the air is played where it comes down, so the stick goes to the man
+ * under it while it is still on its way; measured to the ball itself it stayed
+ * with whoever stood beside the crosser until the header had come and gone.
+ */
+function updateControlled(m: MatchState, side: Side, pad: Pad, dt: number): void {
+  pad.switchFlash = Math.max(0, pad.switchFlash - dt);
+  pad.manualHold = Math.max(0, pad.manualHold - dt);
+  if (m.owner && m.owner.side === side && m.owner.idx !== 0) {
+    if (pad.controlled !== m.owner.idx) {
+      pad.controlled = m.owner.idx;
+      pad.switchFlash = 1;
     }
     // Somebody of ours is on the ball: the stick belongs to him and there is
     // nothing left for a manual pick to be holding out against.
-    m.manualHold = 0;
+    pad.manualHold = 0;
     return;
   }
-  const cur = m.players[0][m.controlled];
-  const curD = dist(cur.x, cur.y, m.ball.x, m.ball.y);
-  let best = m.controlled;
+  const men = m.players[side];
+  const ours = !m.owner && m.passInFlight === side;
+  // A ball played to a man is his, and the stick is on him while it travels.
+  if (ours && m.passTarget > 0 && men[m.passTarget].down === 0) {
+    if (pad.controlled !== m.passTarget && pad.manualHold === 0) {
+      pad.controlled = m.passTarget;
+      pad.switchFlash = 1;
+    }
+    return;
+  }
+  const drop = ours && m.setPiece ? airMeetPoint(m.ball) : null;
+  const at = drop ?? m.ball;
+  // With them on the ball a man it has already gone past counts as further off:
+  // chasing from behind is the last thing anybody wants to be handed.
+  const theirs = !!m.owner && m.owner.side !== side;
+  const home = attackDir(side, m.swapped);
+  const far = (idx: number) =>
+    dist(men[idx].x, men[idx].y, at.x, at.y) + (theirs && (men[idx].y - at.y) * home > 8 ? BEATEN : 0) + (men[idx].down > 0 ? 60 : 0);
+  const curD = far(pad.controlled);
+  let best = pad.controlled;
   let bestD = curD;
   for (let idx = 1; idx < TEAM_SIZE; idx++) {
-    const p = m.players[0][idx];
-    const d = dist(p.x, p.y, m.ball.x, m.ball.y);
+    const d = far(idx);
     if (d < bestD) {
       best = idx;
       bestD = d;
@@ -1851,14 +2132,14 @@ function updateControlled(m: MatchState, dt: number): void {
   // equally close to the ball, but a player inside his own kick grace cannot
   // touch it at all: holding the cursor on him would leave the player driving
   // a man who can do nothing while his own cross drops on somebody's head.
-  const stuck = !!m.kickGrace && m.kickGrace.side === 0 && m.kickGrace.idx === m.controlled;
+  const stuck = !!m.kickGrace && m.kickGrace.side === side && m.kickGrace.idx === pad.controlled;
   // A manual pick outranks the distance rule but not the kick-grace escape:
   // holding the cursor on a man who cannot touch the ball is the one case
   // where the player is better served by being overruled.
-  if (best !== m.controlled && (stuck || (m.manualHold === 0 && curD - bestD > 30))) {
-    m.controlled = best;
-    m.switchFlash = 1;
-    m.manualHold = 0;
+  if (best !== pad.controlled && (stuck || (pad.manualHold === 0 && curD - bestD > 30))) {
+    pad.controlled = best;
+    pad.switchFlash = 1;
+    pad.manualHold = 0;
   }
 }
 
@@ -1889,37 +2170,37 @@ const MANUAL_HOLD = 1;
  * survivable while the auto-switcher was undoing it a frame later and is not
  * survivable now that the pick sticks, so those men are no longer candidates.
  */
-function cycleControl(m: MatchState): void {
+function cycleControl(m: MatchState, side: Side, pad: Pad): void {
   const ranked = [...Array(TEAM_SIZE).keys()]
     .slice(1)
-    .filter(idx => m.players[0][idx].down === 0 && m.players[0][idx].slide === 0)
+    .filter(idx => m.players[side][idx].down === 0 && m.players[side][idx].slide === 0)
     .sort(
       (a, b) =>
-        dist(m.players[0][a].x, m.players[0][a].y, m.ball.x, m.ball.y) -
-        dist(m.players[0][b].x, m.players[0][b].y, m.ball.x, m.ball.y)
+        dist(m.players[side][a].x, m.players[side][a].y, m.ball.x, m.ball.y) -
+        dist(m.players[side][b].x, m.players[side][b].y, m.ball.x, m.ball.y)
     )
     .slice(0, 3);
   if (ranked.length === 0) return;
-  const at = ranked.indexOf(m.controlled);
-  m.controlled = ranked[(at + 1) % ranked.length];
-  m.switchFlash = 1;
-  m.manualHold = MANUAL_HOLD;
+  const at = ranked.indexOf(pad.controlled);
+  pad.controlled = ranked[(at + 1) % ranked.length];
+  pad.switchFlash = 1;
+  pad.manualHold = MANUAL_HOLD;
 }
 
 /** B out of possession orders the nearest teammate to close the carrier down. */
-function pressOrder(m: MatchState): void {
+function pressOrder(m: MatchState, side: Side, pad: Pad): void {
   let best = -1;
   let bestD = Infinity;
   for (let idx = 1; idx < TEAM_SIZE; idx++) {
-    if (idx === m.controlled) continue;
-    const p = m.players[0][idx];
+    if (idx === pad.controlled) continue;
+    const p = m.players[side][idx];
     const d = dist(p.x, p.y, m.ball.x, m.ball.y);
     if (d < bestD) {
       bestD = d;
       best = idx;
     }
   }
-  if (best >= 0) m.players[0][best].press = PRESS_TIME;
+  if (best >= 0) m.players[side][best].press = PRESS_TIME;
 }
 
 function startSlide(m: MatchState, side: Side, idx: number): void {
@@ -1931,112 +2212,179 @@ function startSlide(m: MatchState, side: Side, idx: number): void {
   m.stats.slides[side]++;
 }
 
-function pickMarker(m: MatchState, input: MatchInput): { x: number; y: number } {
-  if (m.markers.length === 0) return { x: CENTRE_X, y: CENTRE_Y };
-  if (input.x < -0.4) return m.markers[0];
-  if (input.x > 0.4) return m.markers[2];
-  return m.markers[1];
+/**
+ * A side's own restart, with the taker stood over it. He cannot walk off with
+ * the ball: the stick only turns him, and a button plays it. True while there
+ * is one, whether or not anything was pressed.
+ */
+function takeRestart(m: MatchState, side: Side, input: MatchInput, a: boolean, b: boolean, c: boolean): boolean {
+  const r = m.restart;
+  if (!r || r.side !== side || m.owner?.side !== side || m.owner.idx !== r.taker) return false;
+  const p = m.players[side][r.taker];
+  const dir = attackDir(side, m.swapped);
+  if (hypot(input.x, input.y) > 0.2 && r.kind !== 'corner') {
+    const at = r.kind === 'throwIn' ? throwFacing(r.x, input.x, input.y) : goalKickAim(input.x, input.y, dir);
+    p.fx = at.x;
+    p.fy = at.y;
+  }
+  if (!a && !b && !c) return true;
+  if (r.kind === 'throwIn') throwIn(m, side, p.fx, p.fy, !c);
+  else if (r.kind === 'goalKick') {
+    const aim = goalKickAim(input.x, input.y, dir);
+    goalKick(m, side, aim.x, aim.y);
+  } else if (c) shortCorner(m, side);
+  else crossTo(m, side, m.markers[pickedMarker(m.markers, input.x)]);
+  endRestart(m);
+  return true;
 }
 
-function humanAction(m: MatchState, input: MatchInput, dt: number): void {
-  const aPressed = input.a && !m.prev.a;
-  const aReleased = !input.a && m.prev.a;
-  const bPressed = input.b && !m.prev.b;
-  const bReleased = !input.b && m.prev.b;
-  const cPressed = input.c && !m.prev.c;
-  const anyPressed = aPressed || bPressed || cPressed;
+function endRestart(m: MatchState): void {
+  m.restart = null;
+  m.markers = [];
+}
+
+/** How long a button pressed before the ball arrives is remembered, in seconds. */
+const QUEUE_TIME = 0.35;
+
+/**
+ * Whether the loose ball is on its way to `p`, close enough that a button means
+ * what he will do with it rather than what he does without it. Pressing shoot a
+ * moment before a pass arrived used to be a slide tackle on nobody.
+ */
+export function comingTo(m: MatchState, side: Side, p: PlayerState, heading: boolean): boolean {
+  if (m.owner) return false;
+  const at = airMeetPoint(m.ball);
+  // A short throw is high too, but it is for one man, who takes it down.
+  if (at && m.ball.z > TRAP_Z && m.passTarget < 0) return heading && m.lastFromCross && dist(at.x, at.y, p.x, p.y) < 34;
+  if (m.passInFlight !== side) return false;
+  const speed = hypot(m.ball.vx, m.ball.vy);
+  return speed > 60 && dist(m.ball.x, m.ball.y, p.x, p.y) < speed * QUEUE_TIME;
+}
+
+function humanAction(m: MatchState, side: Side, pad: Pad, input: MatchInput, dt: number): void {
+  const aPressed = input.a && !pad.prev.a;
+  const aReleased = !input.a && pad.prev.a;
+  const bPressed = input.b && !pad.prev.b;
+  const cPressed = input.c && !pad.prev.c;
+  if (pad.queued) {
+    pad.queued.t -= dt;
+    if (pad.queued.t <= 0 || m.restart) pad.queued = null;
+  }
 
   const stick = hypot(input.x, input.y);
   if (stick > 0.2) {
-    m.aimLatchX = input.x / stick;
-    m.aimLatchY = input.y / stick;
+    pad.aimLatchX = input.x / stick;
+    pad.aimLatchY = input.y / stick;
   }
 
-  // A human goal kick is taken by the keeper; the stick aims it, any button
-  // releases it, and the 2.5 s deadline clears it either way.
-  if (m.restart && m.restart.side === 0 && m.restart.keeperTakes && m.owner?.idx === 0) {
-    if (anyPressed) {
-      const dir = attackDir(0, m.swapped);
-      const aim = goalKickAim(input.x, input.y, dir);
-      const p = m.players[0][0];
-      p.fx = aim.x;
-      p.fy = aim.y;
-      kick(m, aim.x * GOAL_KICK_SPEED, aim.y * GOAL_KICK_SPEED, GOAL_KICK_LIFT, 'clear');
-      m.lastFromCross = true;
-      m.restart = null;
-      armKeeper(m, 0, 'ground');
-    }
-    return;
+  // The thumb is still where it was when the pass went until it moves off that.
+  // Taking the stick off that way is how a person says he wants the receiver
+  // himself; running on for him after that cost the player who can steer more
+  // than it gave the one who cannot.
+  if (m.owner?.side === side) pad.passStick = { x: input.x, y: input.y };
+  else if (pad.passStick) {
+    const was = hypot(pad.passStick.x, pad.passStick.y);
+    if (stick > 0.2 && (was <= 0.2 || (input.x * pad.passStick.x + input.y * pad.passStick.y) / (stick * was) < 0.7)) pad.passStick = null;
   }
 
-  const owns = !!m.owner && m.owner.side === 0 && m.owner.idx === m.controlled;
+  if (takeRestart(m, side, input, aPressed, bPressed, cPressed)) return;
+
+  const owns = !!m.owner && m.owner.side === side && m.owner.idx === pad.controlled;
+  const p = m.players[side][pad.controlled];
+
+  /** Strike it, or clear it, with whatever the stick has to say. */
+  const strike = (power: number) => {
+    const aim = stick > 0.2 ? input.x : Math.abs(pad.aimLatchX) > 0.2 ? pad.aimLatchX : p.fx;
+    if (dist(p.x, p.y, CENTRE_X, attackGoalY(side, m.swapped)) <= SHOOT_RANGE) shoot(m, side, power, clamp(aim, -1, 1), 'ground');
+    else clearUpfield(m, side, power, clamp(aim, -1, 1));
+  };
 
   if (owns) {
+    // Asked for while the ball was still on its way: played first time.
+    const early = pad.queued;
+    pad.queued = null;
+    if (early?.key === 'b') return loftedPass(m, side, input.x, input.y, 0.6);
+    if (early?.key === 'c') return groundPass(m, side, stick > 0.2 ? input.x : p.fx, stick > 0.2 ? input.y : p.fy, 0.6);
+    if (early && p.strike === 0) {
+      if (!input.a) return strike(tapPower(m.ease));
+      pad.charging = true;
+      pad.charge = 0;
+    }
     // A striker still off balance from the last swing cannot line up another:
     // this is the cooldown half of the strike cost, and it is what turns a
     // fixed-cadence A-mash into a sequence of half-made contacts.
-    if (aPressed && m.players[0][m.controlled].strike === 0) {
-      m.charging = true;
-      m.charge = 0;
+    if (aPressed && p.strike === 0) {
+      pad.charging = true;
+      pad.charge = 0;
     }
-    if (m.charging && input.a) m.charge = Math.min(CHARGE_TIME, m.charge + dt);
-    if (aReleased && m.charging) {
-      m.charging = false;
-      const power = clamp(0.35 + (m.charge / CHARGE_TIME) * 0.65, tapPower(m.ease), 1);
-      const aim =
-        stick > 0.2
-          ? input.x
-          : Math.abs(m.aimLatchX) > 0.2
-            ? m.aimLatchX
-            : m.players[0][m.controlled].fx;
-      const goalY = attackGoalY(0, m.swapped);
-      const p = m.players[0][m.controlled];
-      if (dist(p.x, p.y, CENTRE_X, goalY) <= SHOOT_RANGE) {
-        shoot(m, 0, power, clamp(aim, -1, 1), 'ground');
-      } else {
-        clearUpfield(m, 0, power, clamp(aim, -1, 1));
-      }
+    if (pad.charging && input.a) pad.charge = Math.min(CHARGE_TIME, pad.charge + dt);
+    if (aReleased && pad.charging) {
+      pad.charging = false;
+      const power = clamp(0.35 + (pad.charge / CHARGE_TIME) * 0.65, tapPower(m.ease), 1);
+      strike(power);
       return;
     }
-    if (m.restart?.kind === 'corner' && bReleased) {
-      crossTo(m, 0, pickMarker(m, input));
-      m.restart = null;
-      m.markers = [];
+    if (bPressed) {
+      loftedPass(m, side, input.x, input.y, 0.6);
       return;
     }
-    if (bPressed && m.restart?.kind !== 'corner') {
-      loftedPass(m, 0, input.x, input.y, 0.6);
-      return;
-    }
-    if (cPressed) {
-      const p = m.players[0][m.controlled];
-      const ax = stick > 0.2 ? input.x : p.fx;
-      const ay = stick > 0.2 ? input.y : p.fy;
-      groundPass(m, 0, ax, ay, 0.6);
-      return;
-    }
+    if (cPressed) groundPass(m, side, stick > 0.2 ? input.x : p.fx, stick > 0.2 ? input.y : p.fy, 0.6);
     return;
   }
 
-  m.charging = false;
-  if (aPressed) {
-    if (canAirStrike(m, 0, m.controlled)) {
-      const aim = stick > 0.2 ? input.x : m.aimLatchX;
-      airStrike(m, 0, m.controlled, clamp(aim, -1, 1));
-      return;
-    }
-    startSlide(m, 0, m.controlled);
+  pad.charging = false;
+  if ((aPressed || pad.queued?.key === 'a') && canAirStrike(m, side, pad.controlled)) {
+    const aim = stick > 0.2 ? input.x : pad.aimLatchX;
+    pad.queued = null;
+    airStrike(m, side, pad.controlled, clamp(aim, -1, 1));
+    return;
   }
-  if (bPressed) pressOrder(m);
-  if (cPressed) cycleControl(m);
+  if ((aPressed || bPressed || cPressed) && comingTo(m, side, p, aPressed)) {
+    pad.queued = { key: aPressed ? 'a' : bPressed ? 'b' : 'c', t: QUEUE_TIME };
+    return;
+  }
+  if (aPressed) startSlide(m, side, pad.controlled);
+  if (bPressed) pressOrder(m, side, pad);
+  if (cPressed) cycleControl(m, side, pad);
 }
 
-function stepHumanSide(m: MatchState, input: MatchInput, dt: number): void {
+/** True while `idx` is the man stood over his side's restart. */
+function taking(m: MatchState, side: Side, idx: number): boolean {
+  return !!m.restart && m.restart.side === side && m.restart.taker === idx;
+}
+
+/** Opponents of a restart keep this far from the man taking it. */
+function standOff(m: MatchState, side: Side, p: PlayerState): void {
+  const r = m.restart;
+  if (!r || r.side === side) return;
+  const d = dist(p.x, p.y, r.x, r.y);
+  if (d >= RESTART_GAP) return;
+  // Straight back from him, or into the pitch if they are stood on one another.
+  const ux = d > 0.5 ? (p.x - r.x) / d : r.x < CENTRE_X ? 1 : -1;
+  const uy = d > 0.5 ? (p.y - r.y) / d : 0;
+  const step = Math.min(RESTART_GAP - d, 3);
+  p.x += ux * step;
+  p.y += uy * step;
+}
+
+/** Whether the man under the stick is running on to a ball that has been played to him. */
+function receiving(m: MatchState, side: Side, idx: number, stick: number, steered: boolean): boolean {
+  if (m.owner || m.passInFlight !== side) return false;
+  if (m.passTarget === idx) return !steered;
+  // Under a cross he is steered, unless nobody is steering.
+  return m.passLofted && stick <= 0.05 && airMeetPoint(m.ball) !== null;
+}
+
+function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, dt: number): void {
   for (let idx = 0; idx < TEAM_SIZE; idx++) {
-    const p = m.players[0][idx];
+    const p = m.players[side][idx];
     stepTimers(p, dt);
+    if (taking(m, side, idx)) {
+      stepTaker(m, p, dt);
+      continue;
+    }
     if (idx === 0) {
-      stepKeeper(m, 0, dt);
+      stepKeeper(m, side, dt);
       continue;
     }
     if (p.down > 0) {
@@ -2050,11 +2398,16 @@ function stepHumanSide(m: MatchState, input: MatchInput, dt: number): void {
       clampToPitch(p);
       continue;
     }
-    if (idx === m.controlled) {
+    if (idx === pad.controlled) {
       const len = hypot(input.x, input.y);
-      if (len > 0.05) {
+      if (receiving(m, side, idx, len, len > 0.05 && !pad.passStick)) {
+        // He goes to meet it by himself: the thumb is still on the way the pass
+        // was played, and steering by that ran him away from his own ball.
+        const t = offBallTarget(m, side, idx);
+        moveToward(p, t.x, t.y, HUMAN_SPEED, dt);
+      } else if (len > 0.05) {
         const mag = Math.min(1, len);
-        const speed = carrySpeed(m, 0, idx, HUMAN_SPEED) * mag;
+        const speed = carrySpeed(m, side, idx, HUMAN_SPEED) * mag;
         p.x += (input.x / len) * speed * dt;
         p.y += (input.y / len) * speed * dt;
         p.fx = input.x / len;
@@ -2063,11 +2416,11 @@ function stepHumanSide(m: MatchState, input: MatchInput, dt: number): void {
       } else {
         p.speed = 0;
       }
-      clampToPitch(p);
-      continue;
+    } else {
+      const t = offBallTarget(m, side, idx);
+      moveToward(p, t.x, t.y, carrySpeed(m, side, idx, HUMAN_SPEED * OFFBALL_FACTOR), dt);
     }
-    const t = offBallTarget(m, 0, idx);
-    moveToward(p, t.x, t.y, carrySpeed(m, 0, idx, HUMAN_SPEED * OFFBALL_FACTOR), dt);
+    standOff(m, side, p);
     clampToPitch(p);
   }
 }
@@ -2080,6 +2433,10 @@ function stepCpuSide(m: MatchState, dt: number): void {
   for (let idx = 0; idx < TEAM_SIZE; idx++) {
     const p = m.players[1][idx];
     stepTimers(p, dt);
+    if (taking(m, 1, idx)) {
+      stepTaker(m, p, dt);
+      continue;
+    }
     if (idx === 0) {
       stepKeeper(m, 1, dt);
       continue;
@@ -2098,8 +2455,10 @@ function stepCpuSide(m: MatchState, dt: number): void {
     if (m.owner && m.owner.side === 1 && m.owner.idx === idx) continue;
     const t = offBallTarget(m, 1, idx);
     moveToward(p, t.x, t.y, carrySpeed(m, 1, idx, speed * OFFBALL_FACTOR), dt);
+    standOff(m, 1, p);
     clampToPitch(p);
   }
+  if (m.phase === 'restart') return;
   cpuAirStrike(m);
   stepCpuCarrier(m, dt);
   stepCpuDefence(m, dt);
@@ -2243,7 +2602,10 @@ function cpuAirStrike(m: MatchState): void {
 function stepCpuCarrier(m: MatchState, dt: number): void {
   const owner = m.owner;
   if (!owner || owner.side !== 1 || owner.idx === 0) return;
-  if (m.restart && m.restart.side === 1 && isProtected(m.restart.elapsed)) return;
+  if (taking(m, 1, owner.idx)) {
+    cpuRestart(m);
+    return;
+  }
   m.cpuThink -= dt;
   if (m.cpuThink <= 0 || !m.cpuPlan) {
     m.cpuPlan = planCarrier(m, 1, owner.idx);
@@ -2272,6 +2634,19 @@ function stepCpuCarrier(m: MatchState, dt: number): void {
   clampToPitch(p);
 }
 
+/**
+ * The CPU's own throw or corner. It waits long enough for a person to pick a
+ * man up, then throws to whoever is freest, or puts the corner on one of the
+ * same three marks the player chooses between.
+ */
+function cpuRestart(m: MatchState): void {
+  const r = m.restart;
+  if (!r || r.elapsed < CPU_RESTART_DELAY[r.kind]) return;
+  if (r.kind === 'throwIn') throwToBest(m, 1);
+  else if (r.kind === 'corner') crossTo(m, 1, m.markers[Math.min(2, Math.floor(m.rng() * 3))]);
+  endRestart(m);
+}
+
 /** The CPU slides when it is close, facing, and the odds are worth it. */
 function stepCpuDefence(m: MatchState, dt: number): void {
   const owner = m.owner;
@@ -2294,7 +2669,8 @@ function graceProtected(m: MatchState, side: Side, idx: number): boolean {
   if (m.winGrace && m.winGrace.side === side && m.winGrace.idx === idx && m.winGrace.t > 0) {
     return true;
   }
-  if (m.restart && m.restart.side === side && isProtected(m.restart.elapsed)) return true;
+  // Whoever is stood over a restart, for as long as he is.
+  if (taking(m, side, idx)) return true;
   return false;
 }
 
@@ -2378,7 +2754,7 @@ function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
   if (graceProtected(m, owner.side, owner.idx)) return;
 
   const base =
-    defSide === 0 ? HUMAN_TACKLE_BASE * ownTackleEase(m.ease) : cpuTackleBase(m.difficulty) * theirTackleEase(m.ease);
+    defSide === 0 || m.guest ? HUMAN_TACKLE_BASE * ownTackleEase(m.ease) : cpuTackleBase(m.difficulty) * theirTackleEase(m.ease);
   for (let idx = 1; idx < TEAM_SIZE; idx++) {
     const p = m.players[defSide][idx];
     const d = dist(p.x, p.y, carrier.x, carrier.y);
@@ -2477,8 +2853,11 @@ function tryCapture(m: MatchState): void {
   if (speed > CONTROL_MAX && best.idx !== 0) {
     // Too quick to trap: it deflects off him rather than being absorbed. This
     // is what stops defenders eating shots the way the audited build did.
-    const angle = Math.atan2(m.ball.vy, m.ball.vx) + signed(m) * ((40 * Math.PI) / 180);
-    const out = speed * 0.45;
+    // In front of his own goal he gets a leg to it and it flies anywhere,
+    // behind included, which is where most corners come from.
+    const near = Math.abs(m.ball.y - ownGoalY(best.side, m.swapped)) < BOX_DEPTH * 1.4;
+    const angle = Math.atan2(m.ball.vy, m.ball.vx) + signed(m) * (((near ? 72 : 40) * Math.PI) / 180);
+    const out = speed * (near ? 0.6 : 0.45);
     m.ball.vx = Math.cos(angle) * out;
     m.ball.vy = Math.sin(angle) * out;
     m.lastTouch = best.side;
@@ -2499,13 +2878,16 @@ function stepBall(m: MatchState, dt: number, events: MatchEvent[]): void {
   const ball = m.ball;
   if (m.owner) {
     const p = playerAt(m, m.owner);
-    ball.x = p.x + p.fx * DRIBBLE_OFFSET;
-    ball.y = p.y + p.fy * DRIBBLE_OFFSET;
+    // A corner stays on its spot and a throw-in is in his hands: neither can
+    // cross a line before it is played. Anything else is at his feet.
+    const placed = m.restart !== null && m.restart.kind !== 'goalKick';
+    ball.x = placed ? p.x : p.x + p.fx * DRIBBLE_OFFSET;
+    ball.y = placed ? p.y : p.y + p.fy * DRIBBLE_OFFSET;
     ball.z = 0;
     ball.vx = 0;
     ball.vy = 0;
     ball.vz = 0;
-    checkLines(m, events, true);
+    if (!placed) checkLines(m, events, true);
     return;
   }
   const prevX = ball.x;
@@ -2639,7 +3021,13 @@ function awardRestart(m: MatchState, events: MatchEvent[]): void {
   const taker = spec.keeperTakes ? 0 : nearestTo(m, spec.side, spec.x, spec.y);
   m.restart = { ...spec, elapsed: 0, taker };
   m.phase = 'restart';
-  m.phaseTimer = RESTART_PAUSE;
+  m.phaseTimer = restartPause(spec.kind);
+  m.markers = [];
+  for (const side of [0, 1] as const) {
+    const pad = padOf(m, side);
+    if (pad) pad.charging = false;
+    if (pad && side === spec.side && taker !== 0) pad.controlled = taker;
+  }
   const ev: MatchEvent = { type: 'restart', kind: spec.kind, side: spec.side };
   events.push(ev);
   m.log.push(ev);
@@ -2648,23 +3036,31 @@ function awardRestart(m: MatchState, events: MatchEvent[]): void {
 /* ------------------------------------------------------------------ */
 /* restarts                                                            */
 
+/** The taker on his way to the ball, and then stood over it. */
+function stepTaker(m: MatchState, p: PlayerState, dt: number): void {
+  const r = m.restart;
+  if (!r) return;
+  if (m.phase === 'restart') moveToward(p, takerX(r), clamp(r.y, 2, PITCH_L - 2), HUMAN_SPEED * 1.5, dt);
+  else p.speed = 0;
+}
+
+const takerX = (r: RestartSpec): number => clamp(r.x, 2, PITCH_W - 2);
+
 function beginRestart(m: MatchState): void {
   const r = m.restart;
   if (!r) return;
   const taker = m.players[r.side][r.taker];
   const dir = attackDir(r.side, m.swapped);
-  taker.x = clamp(r.x, 2, PITCH_W - 2);
+  taker.x = takerX(r);
   taker.y = clamp(r.y, 2, PITCH_L - 2);
-  taker.fx = 0;
-  taker.fy = dir;
+  const face = r.kind === 'goalKick' ? { x: 0, y: dir } : facingFrom(r, r.kind === 'corner' ? (-dir as 1 | -1) : dir);
+  taker.fx = face.x;
+  taker.fy = face.y;
   taker.slide = 0;
   taker.down = 0;
   taker.slideCd = 0;
   m.markers =
     r.kind === 'corner' ? cornerMarkers(attackGoalY(r.side, m.swapped), r.x, m.swapped, r.side) : [];
-  m.ball.x = taker.x + taker.fx * DRIBBLE_OFFSET;
-  m.ball.y = taker.y + taker.fy * DRIBBLE_OFFSET;
-  m.ball.z = 0;
   m.owner = { side: r.side, idx: r.taker };
   // A stoppage is not a turnover: a side that puts the ball out and takes the
   // throw itself has never lost it, so the spell only closes when the restart
@@ -2676,33 +3072,19 @@ function beginRestart(m: MatchState): void {
   // A throw-in cannot score directly; every other restart can.
   m.noScore = r.kind === 'throwIn';
   m.phase = 'play';
-  if (r.side === 0 && r.taker !== 0) m.controlled = r.taker;
 }
 
-/** The taker ran out of patience: released along the facing, always lofted. */
+/** The taker ran out of patience, so the ball is played for him. */
 function autoRelease(m: MatchState): void {
   const r = m.restart;
   if (!r || !m.owner) {
     m.restart = null;
     return;
   }
-  const p = playerAt(m, m.owner);
-  if (r.kind === 'goalKick') {
-    const dir = attackDir(r.side, m.swapped);
-    const aim = goalKickAim(0, 0, dir);
-    p.fx = aim.x;
-    p.fy = aim.y;
-    kick(m, aim.x * GOAL_KICK_SPEED, aim.y * GOAL_KICK_SPEED, GOAL_KICK_LIFT, 'clear');
-  } else {
-    kick(m, p.fx * AUTO_THROW_SPEED, p.fy * AUTO_THROW_SPEED, AUTO_THROW_LIFT, 'loft');
-  }
-  m.lastFromCross = true;
-  m.passInFlight = r.side;
-  m.passLofted = true;
-  const side = r.side;
-  m.restart = null;
-  m.markers = [];
-  armKeeper(m, side, 'ground');
+  if (r.kind === 'goalKick') goalKick(m, r.side, 0, attackDir(r.side, m.swapped));
+  else if (r.kind === 'corner') crossTo(m, r.side, m.markers[1]);
+  else throwToBest(m, r.side);
+  endRestart(m);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2735,10 +3117,11 @@ function finishHalf(m: MatchState, events: MatchEvent[]): void {
 
 function startSecondHalf(m: MatchState): void {
   m.half = 1;
-  m.swapped = true;
+  // Turned round and not set: on a guest's phone the first half is played the other way.
+  m.swapped = !m.swapped;
   m.halfElapsed = 0;
   m.clock = 45;
-  m.kickoffSide = 1;
+  m.kickoffSide = m.swapped ? 1 : 0;
   placeKickoff(m);
 }
 
@@ -2764,11 +3147,27 @@ function keeperDistribution(m: MatchState): void {
   armKeeper(m, owner.side, 'ground');
 }
 
+function stepSides(m: MatchState, input: MatchInput, guestInput: MatchInput, dt: number): void {
+  stepHumanSide(m, 0, m, input, dt);
+  if (m.guest) stepHumanSide(m, 1, m.guest, guestInput, dt);
+  else stepCpuSide(m, dt);
+}
+
+/** Whether a button has just gone down. */
+const pressed = (pad: Pad, input: MatchInput): boolean =>
+  (input.a && !pad.prev.a) || (input.b && !pad.prev.b) || (input.c && !pad.prev.c);
+
+function rememberButtons(m: MatchState, input: MatchInput, guestInput: MatchInput): void {
+  m.prev = { a: input.a, b: input.b, c: input.c };
+  if (m.guest) m.guest.prev = { a: guestInput.a, b: guestInput.b, c: guestInput.c };
+}
+
 /** Advance the match by `dt` seconds. Returns the events raised this tick. */
 export function tickMatch(
   m: MatchState,
   dt: number,
-  input: MatchInput = NEUTRAL_INPUT
+  input: MatchInput = NEUTRAL_INPUT,
+  guestInput: MatchInput = NEUTRAL_INPUT
 ): MatchEvent[] {
   const events: MatchEvent[] = [];
   if (m.phase === 'over') return events;
@@ -2776,6 +3175,11 @@ export function tickMatch(
 
   if (m.phase !== 'play') {
     m.phaseTimer -= dt;
+    // Everybody takes up his place while the ball is fetched.
+    if (m.phase === 'restart') stepSides(m, input, guestInput, dt);
+    if (m.phase === 'goal' && m.phaseTimer < GOAL_PAUSE - GOAL_SEEN && (pressed(m, input) || (m.guest !== null && pressed(m.guest, guestInput)))) {
+      m.phaseTimer = 0;
+    }
     if (m.phaseTimer <= 0) {
       if (m.phase === 'kickoff') {
         m.phase = 'play';
@@ -2783,7 +3187,8 @@ export function tickMatch(
         m.ball.x = taker.x + taker.fx * DRIBBLE_OFFSET;
         m.ball.y = taker.y + taker.fy * DRIBBLE_OFFSET;
         takePossession(m, m.kickoffSide, 6, false);
-        if (m.kickoffSide === 0) m.controlled = 6;
+        const starter = padOf(m, m.kickoffSide);
+        if (starter) starter.controlled = 6;
         const ev: MatchEvent = { type: 'kickoff', side: m.kickoffSide };
         events.push(ev);
         m.log.push(ev);
@@ -2796,7 +3201,7 @@ export function tickMatch(
         beginRestart(m);
       }
     }
-    m.prev = { a: input.a, b: input.b, c: input.c };
+    rememberButtons(m, input, guestInput);
     forwardLogged(m, logged, events);
     return events;
   }
@@ -2804,6 +3209,7 @@ export function tickMatch(
   // Open play. The clock only burns here, so celebrations, half-time and
   // set-piece placement cost the player no football.
   m.halfElapsed += dt;
+  m.sinceDead = m.restart ? 0 : m.sinceDead + dt;
   m.clock = Math.min(m.half * 45 + 45, m.half * 45 + m.halfElapsed * MINUTES_PER_SECOND);
   if (m.lastOwnerSide === 0) m.spell += dt;
   else endSpell(m);
@@ -2832,16 +3238,17 @@ export function tickMatch(
   m.keepers[0].hold = Math.max(0, m.keepers[0].hold - dt);
   m.keepers[1].hold = Math.max(0, m.keepers[1].hold - dt);
 
-  updateControlled(m, dt);
-  humanAction(m, input, dt);
-  stepHumanSide(m, input, dt);
-  stepCpuSide(m, dt);
+  updateControlled(m, 0, m, dt);
+  if (m.guest) updateControlled(m, 1, m.guest, dt);
+  humanAction(m, 0, m, input, dt);
+  if (m.guest) humanAction(m, 1, m.guest, guestInput, dt);
+  stepSides(m, input, guestInput, dt);
   keeperDistribution(m);
   stepTackles(m, dt, events);
   stepBall(m, dt, events);
   if (m.phase === 'play') tryCapture(m);
 
-  m.prev = { a: input.a, b: input.b, c: input.c };
+  rememberButtons(m, input, guestInput);
 
   if (m.phase === 'play' && m.halfElapsed >= m.halfSeconds) finishHalf(m, events);
   forwardLogged(m, logged, events);

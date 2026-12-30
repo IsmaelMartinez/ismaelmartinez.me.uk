@@ -7,7 +7,8 @@
  */
 import * as THREE from 'three';
 import type { V3 } from './build';
-import { beside, Soup, type Chunks } from './build';
+import { beside, Lamps, Soup, type Chunks } from './build';
+import { railing, RAIL_OUT } from './barriers';
 import type { Pose } from './figure';
 import { FAR_OFF, LAID, type Surfaces } from './materials';
 import { painted } from './slim';
@@ -22,6 +23,8 @@ export interface PitSite {
   P(i: number): Soup;
   signs: Chunks;
   fence: Chunks;
+  /** Steel barriers. */
+  rails: Chunks;
   /** For what is too thin to throw a shadow. */
   slender: Chunks;
   add(geo: THREE.BufferGeometry, m: THREE.Material, cast?: boolean, receive?: boolean): THREE.Mesh;
@@ -54,7 +57,7 @@ const SIGN_FOOT = 3.1;
 export const BEAM = 4.2;
 
 /** Sheet of signs, 4 by 6 cells: two rows of signs, eight team names two to a cell, the boards that count down to the way in, and the circuit's own name over half a row. */
-const ROWS = 6;
+export const ROWS = 6;
 const COL = { inRight: [0, 0, 2], inLeft: [2, 0, 2], limit: [0, 1, 1], free: [1, 1, 1], pits: [2, 1, 1], stripes: [3, 1, 1], three: [0, 4, 1], two: [1, 4, 1], one: [2, 4, 1], arrows: [3, 4, 1] } as const;
 const quarter = ([x, y, w]: readonly [number, number, number]): number[] => [x / 4 + 0.003, y / ROWS + 0.003, (x + w) / 4 - 0.003, (y + 1) / ROWS - 0.003];
 export const nameUv = (k: number): number[] => [(k % 2) / 2 + 0.003, (2 + (k >> 1) / 2) / ROWS + 0.003, (k % 2) / 2 + 0.497, (2.5 + (k >> 1) / 2) / ROWS - 0.003];
@@ -249,6 +252,11 @@ export function facingBoard(t: Track): number | null {
   return best;
 }
 
+/** Where the boards stand that point the way in, metres from the line. */
+export const pointers = (t: Track): [number, number] => [laneOf(t).off - 70, laneOf(t).off - 6];
+/** Whether a net and its posts, on the pits' side at a lap distance, would hang across one of them for whoever has to read it, from ninety metres before it on. */
+export const screened = (t: Track, s: number): boolean => pointers(t).some(u => fromLine(t, s) > u - 92 && fromLine(t, s) < u + 6);
+
 /** How sharply the slip road turns at a place, one over its radius in metres: more than nought towards the pits, less away from them. */
 export function bendAt(t: Track, u: number): number {
   const [a, b, c] = [-6, 0, 6].map(e => lanePath(t, u + e));
@@ -267,7 +275,7 @@ export function chevronsOf(t: Track): { u: number; far: boolean }[] {
   const { tip, nose } = goresOf(t).in;
   const told = Math.min(laneOf(t).in, -134);
   const out: { u: number; far: boolean }[] = [];
-  for (let u = tip - 6; u < Math.min(tip + 34, told - 20); u += 10) if (bendAt(t, u) < 0.005) out.push({ u, far: true });
+  for (let u = tip - 6; u < Math.min(tip + 34, told - 20); u += 10) if (bendAt(t, u) < 0) out.push({ u, far: true });
   for (let u = nose + 14; u < told - 20; u += 8) if (bendAt(t, u) > SHARP) out.push({ u, far: false });
   return out;
 }
@@ -300,9 +308,6 @@ export const ownRail = (t: Track): ((i: number) => boolean) => {
     return gateAt(t, i) || (u >= a && u < gore.in.tip) || (u >= wallEnd(t) && u < b && u > 0);
   };
 };
-
-/** A steel barrier in section, the circuit's and the lane's: three beams, each a little into the next. With a gap between them the sun on the other side came through as a row of dots. */
-export const RAIL: [number, number][] = [0.18, 0.5, 0.82].flatMap((y): [number, number][] => [[0.05, y - 0.17], [-0.02, y - 0.13], [-0.02, y - 0.05], [0.06, y], [-0.02, y + 0.05], [-0.02, y + 0.13], [0.05, y + 0.16]]);
 
 /**
  * How many faces a board `long` metres from `u` on has on the pits' side of the circuit: none in front of the boards that point the way in,
@@ -515,13 +520,15 @@ export function buildPitLane(site: PitSite): WayOut {
       const step = bow < 0.03 ? 4 : 2;
       for (let from = u; from < end; from += step) {
         const to = Math.min(b, from + step);
-        for (let k = 0; k < RAIL.length - 1; k++) {
-          const [p, q] = [RAIL[k], RAIL[k + 1]];
-          if (k % 7 < 6) P(I(u)).quad(at(from, off(from) + p[0], p[1] * high(from)), at(to, off(to) + p[0], p[1] * high(to)), at(to, off(to) + q[0], q[1] * high(to)), at(from, off(from) + q[0], q[1] * high(from)), STEEL, 0.42, 0.75);
-        }
+        // Its folds are read along its own face, and that is where the light falls on them: a rail that swings away from the road has to say which way it looks.
+        const foot = (v: number): V3 => at(v, off(v) + RAIL_OUT, 0);
+        const way = [from, to].map((v): V3 => {
+          const [p, q] = [foot(v - 1), foot(v + 1)];
+          const l = Math.hypot(q[0] - p[0], q[2] - p[2]);
+          return [((q[2] - p[2]) / l) * side, 0, (-(q[0] - p[0]) / l) * side];
+        }) as [V3, V3];
+        railing(site.rails.at(I(u)), foot(from), foot(to), from + FAR_OFF, to + FAR_OFF, way, [high(from), high(to)]);
       }
-      const p = at(u, off(u) + 0.17, -0.4);
-      P(I(u)).box(p[0], p[1], p[2], seam(u), 0.12, 0.4 + 1.02 * high(u), 0.12, [0.2, 0.2, 0.22], 0.5, 0.6);
     }
   };
   const edge = (u: number): number => outerAt(t, u) - pitWall(t, u);
@@ -618,7 +625,8 @@ export function buildPitLane(site: PitSite): WayOut {
   const arrow = quarter(side > 0 ? COL.inRight : COL.inLeft);
   /** On a phone held upright a sign is a few pixels wide: there they are bigger, on the same feet. */
   const grown = site.lite ? 1.4 : 1;
-  for (const [u, w] of [[L.off - 70, 1.8 * grown], [L.off - 6, 2.2 * grown]]) {
+  for (const [k, u] of pointers(t).entries()) {
+    const w = (k ? 2.2 : 1.8) * grown;
     // Higher where there is a wall in front of it, as there is in a town.
     const foot = t.def.street ? 2.2 : 1.35;
     upright(u, back(u) + w, w, foot, w, arrow);
@@ -674,6 +682,9 @@ export function buildPitLane(site: PitSite): WayOut {
     const w = far ? 0.45 : 0.55;
     const o = far ? edge(u) + 0.55 : 0.1 - w;
     upright(u, o, w, far ? 1.05 : 1.15, w * 2, side > 0 === far ? flipped(quarter(COL.arrows)) : quarter(COL.arrows), -1, far ? u : u - 14);
+    // On a dark board, or before an open door they are yellow on yellow.
+    const [x, y, z] = at(u + 0.05, o, (far ? 1.05 : 1.15) + w);
+    P(I(u)).box(x, y - w - 0.09, z, seam(far ? u : u - 14), 0.05, w * 2 + 0.18, w * 2 + 0.18, DARK, 0.7);
     post(u, o, 1.3);
   }
   for (const [u, o] of [[L.in, 0.2], [told, edge(told) + 0.75]]) {
@@ -697,31 +708,32 @@ export function buildPitLane(site: PitSite): WayOut {
     post(u, edge(u) + 0.6 + w, 1.4);
   });
   // The lights at the way out, on either side of the lane, and a marshal with a blue flag.
-  const green = new THREE.MeshBasicMaterial({ color: 0, fog: false });
-  const blue = new THREE.MeshBasicMaterial({ color: 0, fog: false });
+  const glass = new THREE.MeshBasicMaterial({ name: 'lamps', vertexColors: true, fog: false });
+  /** The green ones and the blue. */
+  const lamps = new Lamps();
   let flag: THREE.Mesh;
   let marshal: Pose;
   let wave: (out: boolean, time: number) => void;
   {
     const u = L.out - 2;
     const h = seam(u);
-    const lamps = [new Soup(), new Soup()];
     for (const o of [edge(u) + 0.45, 0.2]) {
       const p = at(u, o, 0);
       P(I(u)).pole(p[0], p[1] - 0.4, p[2], 0.05, 2.7, STEEL, 0.4, 0.8, 6);
       P(I(u)).box(p[0], p[1] + 2.25, p[2], h, 0.2, 1.42, 0.52, DARK, 0.6, 0, false);
       // The end of the limit, on the same post.
       upright(u - 0.08, o, 0.48, 1.22, 0.96, quarter(COL.free));
-      const lamp = (soup: Soup, y: number, color?: V3): void => {
+      const lamp = (y: number, lot: number | V3): void => {
         const q: V3[] = [];
         for (let k = 0; k < 13; k++) q.push([p[0] - Math.cos(h) * 0.13 + Math.sin(h) * Math.cos(k * 0.5236) * 0.17, p[1] + y + Math.sin(k * 0.5236) * 0.17, p[2] - Math.sin(h) * 0.13 - Math.cos(h) * Math.cos(k * 0.5236) * 0.17]);
         const c: V3 = [p[0] - Math.cos(h) * 0.13, p[1] + y, p[2] - Math.sin(h) * 0.13];
-        for (let k = 0; k < 12; k += 2) soup.quad(c, q[k + 2], q[k + 1], q[k], color, 0.3);
+        if (typeof lot === 'number') lamps.disc(lot, c, q);
+        else for (let k = 0; k < 12; k += 2) P(I(u)).quad(c, q[k + 2], q[k + 1], q[k], lot, 0.3);
       };
       // Red over green over blue; the red is only for a race that has been stopped.
-      lamp(P(I(u)), 3.41, [0.035, 0.004, 0.004]);
-      lamp(lamps[0], 2.95);
-      lamp(lamps[1], 2.49);
+      lamp(3.41, [0.035, 0.004, 0.004]);
+      lamp(2.95, 0);
+      lamp(2.49, 1);
     }
     // The same again on a beam over the lane, higher than whoever follows a car: it stays in the narrowest picture until the car is under it.
     {
@@ -739,7 +751,7 @@ export function buildPitLane(site: PitSite): WayOut {
         for (const [k, o] of [[0, -0.3], [1, 0.3]]) {
           const c: V3 = [x + ux * o - Math.cos(g) * 0.13, y + 0.18, z + uz * o - Math.sin(g) * 0.13];
           const q = Array.from({ length: 13 }, (_, n): V3 => [c[0] + Math.sin(g) * Math.cos(n * 0.5236) * 0.22, c[1] + Math.sin(n * 0.5236) * 0.22, c[2] - Math.cos(g) * Math.cos(n * 0.5236) * 0.22]);
-          for (let n = 0; n < 12; n += 2) lamps[k].quad(c, q[n + 2], q[n + 1], q[n], [1, 1, 1], 0.3);
+          lamps.disc(k, c, q);
         }
       }
     }
@@ -753,10 +765,10 @@ export function buildPitLane(site: PitSite): WayOut {
       for (const e of [-0.21, 0.21]) {
         const c: V3 = [p[0] - Math.cos(g) * 0.1, p[1] + 1.42 + (0.43 + e) * big, p[2] - Math.sin(g) * 0.1];
         const q = Array.from({ length: 13 }, (_, n): V3 => [c[0] + Math.sin(g) * Math.cos(n * 0.5236) * 0.15 * big, c[1] + Math.sin(n * 0.5236) * 0.15 * big, c[2] - Math.cos(g) * Math.cos(n * 0.5236) * 0.15 * big]);
-        for (let n = 0; n < 12; n += 2) lamps[1].quad(c, q[n + 2], q[n + 1], q[n], [1, 1, 1], 0.3);
+        lamps.disc(1, c, q);
       }
     }
-    lamps.forEach((soup, k) => site.add(soup.geometry(), [green, blue][k], false, false));
+    site.add(lamps.geometry(), glass, false, false);
     // He stands behind the rail, clear of the post, and looks up the circuit for them. The hand towards the road has the flag.
     const spot = u + 4;
     const p = at(spot, edge(spot) + 1.75, 0);
@@ -777,6 +789,7 @@ export function buildPitLane(site: PitSite): WayOut {
     flag = site.add(soup.geometry(), mats.props, false, false);
     // Its shape is round his hand and not where it hangs, so it cannot be judged by how far off that is: it is drawn whole.
     delete flag.geometry.userData.steps;
+    flag.userData.moves = true;
     const hand = new THREE.Vector3();
     const facing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -h);
     const [turn, open, rolled, ahead, across] = [new THREE.Quaternion(), new THREE.Vector3(1, 1, 1), new THREE.Vector3(0.4, 1, 0.09), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)];
@@ -1009,8 +1022,8 @@ const round = (turn: number, r: number): V3 => spot(x + 2.3 + Math.cos(turn) * r
   let since = -1;
   const show = (coming: boolean, time: number): boolean => {
     const beat = Math.floor(time * 5) % 2;
-    green.color.copy(coming ? dull : lit);
-    blue.color.copy(coming ? (beat ? warn : low) : dark);
+    lamps.light(0, coming ? dull : lit);
+    lamps.light(1, coming ? (beat ? warn : low) : dark);
     if (was && !coming) since = time;
     const moved = coming || was === null || (since >= 0 && time >= since && time - since < 0.5);
     if (moved) wave(coming, time);
@@ -1022,8 +1035,7 @@ const round = (turn: number, r: number): V3 => spot(x + 2.3 + Math.cos(turn) * r
     marshal: marshal!,
     show,
     dispose() {
-      green.dispose();
-      blue.dispose();
+      glass.dispose();
     }
   };
 }

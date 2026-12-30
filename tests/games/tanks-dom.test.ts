@@ -16,12 +16,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { initTanksGame } from '../../src/games/tanks';
 import { BASE_TEMPO, INTRO_BEATS, STINGER_SECONDS, TANKS_MUSIC } from '../../src/games/tanks/music';
 import * as matchModule from '../../src/games/tanks/match';
+import * as art from '../../src/games/tanks/art';
+import { submitGlobal } from '../../src/games/engine/globalScores';
+import type { Effects } from '../../src/games/engine/effects';
 import {
   createFrameDriver,
+  hsPanelHtml,
   installCanvasContext,
   installJsdomShims,
   installLocalStorage,
-  mountHtml
+  mountHtml,
+  pressKey
 } from './dom-helpers';
 
 /**
@@ -57,6 +62,15 @@ vi.mock('../../src/games/engine/audio', async importOriginal => {
   return { ...actual, createGameAudio: vi.fn(() => mockAudio) };
 });
 
+/** The page's own floaters, which are otherwise only ever drawn. */
+const fx = vi.hoisted(() => ({ live: null as unknown as Effects }));
+vi.mock('../../src/games/engine/effects', async original => {
+  const actual = await original<typeof import('../../src/games/engine/effects')>();
+  return { ...actual, createEffects: (o?: object) => (fx.live = actual.createEffects(o)) };
+});
+
+vi.mock('../../src/games/engine/globalScores', async () => (await import('./dom-helpers')).mockGlobalScores());
+
 /** The runtime skeleton of src/pages/[lang]/fun/tanks.astro. */
 const PAGE_HTML = `
   <div id="tanks-root" class="game-container">
@@ -78,7 +92,15 @@ const PAGE_HTML = `
         <button class="arena-btn" data-arena="bunker">Bunker</button>
         <button id="vs-cpu-btn">vs CPU</button>
         <button id="two-player-btn">2P</button>
+        <button id="duel-btn">Duel</button>
       </div>
+      <div id="duel-overlay" class="game-overlay" style="display: none;">
+        <h2 id="duel-title"></h2><p id="duel-text"></p><canvas id="duel-code"></canvas>
+        <div id="duel-share" hidden><input id="duel-link" /><button id="duel-copy"></button><button id="duel-send"></button></div>
+        <p id="duel-note"></p><button id="duel-go"></button><button id="duel-back"></button>
+      </div>
+      <div id="duel-leave-overlay" style="display: none;"><button id="duel-leave-no"></button><button id="duel-leave-yes"></button></div>
+      <div id="duel-bar" hidden><span id="duel-status"></span><button id="duel-leave"></button></div>
       <div id="round-overlay" class="game-overlay" style="display: none;">
         <span id="round-emoji"></span>
         <h2 id="round-message"></h2>
@@ -86,13 +108,17 @@ const PAGE_HTML = `
         <div id="local-scores" style="display: none;">
           <span id="local-p1"></span><span id="local-p2"></span>
         </div>
+        ${hsPanelHtml('tanks')}
         <button id="next-round-btn"></button>
         <button id="play-again-btn" style="display: none;"></button>
+        <button id="end-match-btn"></button>
       </div>
     </div>
     <div class="weapon-bar">
       <button class="weapon-btn active" data-weapon="missile"><span class="weapon-ammo"></span></button>
+      <button class="weapon-btn" data-weapon="heavy" aria-describedby="weapon-heavy-note"><span class="weapon-ammo"></span></button>
     </div>
+    <p id="weapon-note"></p><span id="weapon-missile-note" hidden>plain</span><span id="weapon-heavy-note" hidden>big</span>
     <div class="control-group">
       <span id="angle-value"></span>
       <input type="range" id="angle-slider" min="5" max="175" value="60" />
@@ -422,5 +448,224 @@ describe('the start card after a finished match', () => {
     expect(match.tanks).toHaveLength(0);
     click('two-player-btn');
     expect(match.tanks).toHaveLength(2);
+  });
+});
+
+/** The match the page is playing, taken from the next tick. */
+function theMatch(): matchModule.MatchState {
+  const tick = vi.spyOn(matchModule, 'tickMatch');
+  frames.step(1);
+  const match = tick.mock.calls[0][0];
+  tick.mockRestore();
+  return match;
+}
+
+describe('the end of a round and the card after it', () => {
+  const overlay = () => document.getElementById('round-overlay')!;
+  const cardUp = () => overlay().style.display === 'flex';
+  /** Ends the match as the winner's third round, with something on the ledger. */
+  function winMatch(): void {
+    theMatch().wins[0] = 2;
+    loseRound(1);
+  }
+
+  beforeEach(() => {
+    vi.mocked(submitGlobal).mockClear();
+  });
+
+  it('leaves the kill in view for a second before the card covers it', () => {
+    click('vs-cpu-btn');
+    loseRound(1);
+    // The score and the tally are the player's at once; only the card waits.
+    expect(document.getElementById('p1-wins')!.textContent).toBe('1');
+    expect(document.getElementById('score')!.textContent).toBe('250');
+    frames.advance(0.75);
+    expect(cardUp()).toBe(false);
+    frames.advance(1);
+    expect(cardUp()).toBe(true);
+    expect(document.activeElement?.id).toBe('next-round-btn');
+  });
+
+  it('does not put the card up over a round started, or a start card reached, before it came', () => {
+    click('vs-cpu-btn');
+    loseRound(1);
+    nextRound();
+    frames.advance(2);
+    expect(cardUp()).toBe(false);
+    loseRound(1);
+    click('play-again-btn');
+    frames.advance(2);
+    expect(cardUp()).toBe(false);
+  });
+
+  it.each([
+    ['closed', () => window.dispatchEvent(new Event('pagehide'))],
+    ['swapped for another', () => document.dispatchEvent(new Event('astro:before-swap'))]
+  ])('still posts a finished match when the page is %s before the card is up', (_, leave) => {
+    click('vs-cpu-btn');
+    winMatch();
+    expect(submitGlobal).not.toHaveBeenCalled();
+    leave();
+    expect(submitGlobal).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(submitGlobal).mock.calls[0][2]).toBeGreaterThan(250);
+  });
+
+  it('names the winner in the line and marks whose colour it is', () => {
+    click('two-player-btn');
+    loseRound(0);
+    const line = document.getElementById('round-message')!;
+    expect(line.textContent).toBe('Player 2 wins the round!');
+    expect(line.dataset.winner).toBe('1');
+    nextRound();
+    loseRound('both');
+    expect(line.dataset.winner).toBeUndefined();
+  });
+
+  it('is deaf to the key that fired the last shot', () => {
+    click('vs-cpu-btn');
+    loseRound(1);
+    frames.advance(2);
+    const btn = document.getElementById('next-round-btn')!;
+    const held = new KeyboardEvent('keydown', { key: ' ', repeat: true, bubbles: true, cancelable: true });
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5000);
+    btn.dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
+    expect(pressKey(btn, ' ').defaultPrevented).toBe(false);
+  });
+
+  it('is deaf to any key for the first moment it is up', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    click('vs-cpu-btn');
+    loseRound(1);
+    frames.advance(2);
+    expect(cardUp()).toBe(true);
+    const btn = document.getElementById('next-round-btn')!;
+    expect(pressKey(btn, 'Enter').defaultPrevented).toBe(true);
+    now.mockReturnValue(1500);
+    expect(pressKey(btn, 'Enter').defaultPrevented).toBe(false);
+  });
+
+  it('counts what a finished match pays at once, and floats it one number after another', () => {
+    click('two-player-btn');
+    winMatch();
+    const awards = () => fx.live.floaters.filter(f => f.text.startsWith('+')).map(f => f.text);
+    expect(document.getElementById('score')!.textContent).not.toBe('250');
+    expect(awards()).toEqual(['+250']);
+    frames.advance(0.3);
+    expect(awards()).toHaveLength(2);
+  });
+
+  it('can be called off between rounds, and posts what a match against the CPU has made once', () => {
+    click('vs-cpu-btn');
+    loseRound(1);
+    frames.advance(2);
+    click('end-match-btn');
+    expect(mockAudio.stop).toHaveBeenCalled();
+    expect(document.getElementById('match-score')!.textContent).toContain('250');
+    expect(document.getElementById('next-round-btn')!.style.display).toBe('none');
+    click('play-again-btn');
+    expect(document.getElementById('start-overlay')!.style.display).toBe('flex');
+    expect(submitGlobal).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(submitGlobal).mock.calls[0][2]).toBe(250);
+  });
+
+  it('goes straight back to the start card, posting nothing, when two players call it off', () => {
+    click('two-player-btn');
+    loseRound(1);
+    frames.advance(2);
+    click('end-match-btn');
+    expect(cardUp()).toBe(false);
+    expect(document.getElementById('start-overlay')!.style.display).toBe('flex');
+    expect(mockAudio.stop).toHaveBeenCalled();
+    expect(submitGlobal).not.toHaveBeenCalled();
+    expect(localStorage.getItem('arcade-done-tanks')).toBeNull();
+  });
+
+  it('offers no way out where there is nothing left to leave', () => {
+    click('vs-cpu-btn');
+    winMatch();
+    frames.advance(2);
+    expect(document.getElementById('end-match-btn')!.style.display).toBe('none');
+  });
+
+  it('gives every number and name over a tank a line of its own', () => {
+    click('vs-cpu-btn');
+    const match = theMatch();
+    for (let i = 0; i < 3; i++) {
+      match.on({ type: 'directHit', shooter: 0, points: 25 });
+      match.on({ type: 'damage', target: 1, amount: 20, shooter: 0, points: 20 });
+    }
+    const floats = fx.live.floaters;
+    expect(floats.filter(f => f.text.startsWith('+'))).toHaveLength(6);
+    for (const side of [0, 1]) {
+      const ys = floats.filter(f => f.x < 400 === (side === 0)).map(f => f.y).sort((a, b) => a - b);
+      for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeGreaterThan(19);
+    }
+  });
+});
+
+describe('the controls through a match', () => {
+  it('fires once for a space bar held down', () => {
+    click('two-player-btn');
+    const match = theMatch();
+    const press = (repeat: boolean) =>
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', repeat, bubbles: true, cancelable: true }));
+    press(true);
+    expect(match.phase).toBe('aim');
+    press(false);
+    expect(match.phase).toBe('fly');
+  });
+
+  it('says on the page whose turn it is, until the round is over', () => {
+    const root = document.getElementById('tanks-root')!;
+    expect(root.dataset.turn).toBeUndefined();
+    click('two-player-btn');
+    const match = theMatch();
+    expect(root.dataset.turn).toBe(match.current.toString());
+    match.phase = 'aim';
+    match.current = 1 - match.current;
+    match.on({ type: 'turn' });
+    expect(root.dataset.turn).toBe(match.current.toString());
+    expect(fx.live.floaters.at(-1)?.text).toBe(`Player ${match.current + 1}`);
+    loseRound(1);
+    expect(root.dataset.turn).toBeUndefined();
+  });
+
+  it('keeps the player\'s own gun on the controls while the CPU lays its own', () => {
+    click('vs-cpu-btn');
+    const match = theMatch();
+    match.current = 1;
+    match.phase = 'cpu-think';
+    match.tanks[0].angle = 33;
+    match.tanks[1].angle = 141;
+    match.on({ type: 'turn' });
+    expect(document.getElementById('angle-value')!.textContent).toBe('33°');
+  });
+
+  it('shows the CPU\'s gun swinging to its lay, and there before it fires', () => {
+    click('vs-cpu-btn');
+    const match = theMatch();
+    match.current = 1;
+    match.phase = 'cpu-think';
+    match.cpuTimer = 5;
+    match.cpuShotPending = false;
+    const drawn = vi.spyOn(art, 'drawTank');
+    const seen = () => drawn.mock.calls.filter(([, tank]) => tank === match.tanks[1]).at(-1)![2].angle;
+    match.tanks[1].angle = 160;
+    frames.step(1);
+    expect(160 - seen()).toBeGreaterThan(0.5);
+    frames.advance(0.35);
+    expect(160 - seen()).toBeLessThan(0.2);
+    drawn.mockRestore();
+  });
+
+  it('says what the chosen weapon does', () => {
+    click('two-player-btn');
+    const note = document.getElementById('weapon-note')!;
+    expect(note.textContent).toBe('plain');
+    const heavy = document.querySelector<HTMLButtonElement>('[data-weapon="heavy"]')!;
+    heavy.click();
+    expect(note.textContent).toBe('big');
+    expect(heavy.getAttribute('aria-pressed')).toBe('true');
   });
 });

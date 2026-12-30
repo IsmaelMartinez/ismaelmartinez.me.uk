@@ -1,8 +1,9 @@
 /** Home, or somewhere: the captain asks whether he is ready before anything sails, and whoever he has met shouts. */
-import { again, ask, change, cue, flag, has, lose, paco, say, talk, times, type Beat, type Story } from './beats';
-import { parting } from './bridge';
+import { NIGHTS, again, ask, asked, change, cue, flag, has, lose, paco, say, talk, times, type Beat, type Story } from './beats';
+import { parting, wicked } from './bridge';
 import { detained, tide } from './butcher';
 import type { LineKey } from './lines/en';
+import { SPEECH } from './talk';
 import { meanwhile } from './ways';
 import { begun, monday, remembers } from './weekend';
 
@@ -31,6 +32,19 @@ export function pending(s: Story): LineKey[] {
     ['pend.paid', !f.paid], ['pend.kiss', f.paid && !f.kissed], ['pend.band', !f.band]
   ];
   return all.filter(([, open]) => open).map(([line]) => line);
+}
+
+/** What is still open, as riddles for whoever has sailed: another few of them every time. */
+export function riddles(s: Story): LineKey[] {
+  const f = s.flags;
+  const all: readonly (readonly [LineKey, unknown])[] = [
+    ['ui.open.paid', !f.paid], ['ui.open.kiss', f.paid && !f.kissed], ['ui.open.tea', !f.courted], ['ui.open.weekend', f.courted && !f.weekend], ['ui.open.dance', !f.danced], ['ui.open.shoe', !f.shod],
+    ['ui.open.scarf', !f.scarf], ['ui.open.halo', !f.halo], ['ui.open.band', !f.band], ['ui.open.nights', NIGHTS.some(n => !asked(s, `last.${n}`))], ['ui.open.speech', SPEECH.some(who => !asked(s, `${who}.speech`))], ['ui.open.rude', !wicked(s)]
+  ];
+  const open = all.filter(([, so]) => so).map(([line]) => line);
+  if (open.length <= BREATH) return open;
+  const from = Math.max(0, times(s, 'ended') - 1) * BREATH;
+  return Array.from({ length: BREATH }, (_, i) => open[(from + i) % open.length]);
 }
 
 /** How much of it she says in one breath. */
@@ -69,7 +83,7 @@ function farewells(s: Story): Beat[] {
 /** Away. Whoever has been waved off before may have only the last hour of it. */
 export function sailAway(s: Story, last = false): Beat[] {
   return [
-    ...(last ? [] : [cue('shows'), ...say('captain', 'sail.declare'), ...paco('sail.table'), ...say('title', 'sail.looks'), ...say('captain', 'sail.nice'), ...paco('sail.ten'), ...say('captain', 'sail.icecream')]),
+    ...(last ? [] : [cue('shows'), ...say('captain', 'sail.declare'), ...paco('sail.table'), ...say('title', 'sail.looks'), ...say('captain', 'sail.nice'), ...(has(s, 'ticket') ? [...paco('sail.staying'), ...say('captain', 'sail.keep')] : []), ...paco('sail.ten'), ...say('captain', 'sail.icecream')]),
     lose('tenner'), change(x => void (x.place = 'deck'), 'sail'),
     ...(last ? [] : [
       ...farewells(s), ...paco('sail.paco'), ...say('crowd', 'sail.fernando'), ...paco('sail.yes'),

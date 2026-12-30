@@ -155,6 +155,10 @@ describe('Two Casks: the weekend', () => {
     fetch(s, 'tomato');
     expect(s.asked).toContain('tipped');
     expect(s.items).not.toContain('tomato');
+    // The roll stays red, the notice stays straight, and it is only him who minds.
+    expect(s.asked).toContain('rubbed');
+    play(s, 'use', 'notice');
+    expect(s.asked).toContain('straight');
     home(s);
   });
 

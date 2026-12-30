@@ -36,13 +36,22 @@ export interface Stance {
   shut?: boolean;
   /** For somebody whose head goes between: only his legs, or all the rest of him. */
   only?: 'legs' | 'rest';
+  /** On the beach, with the one shoe. */
+  bare?: boolean;
+  /** How far he bends, from the belt up; and where his head goes besides, with his nose so far in the air. */
+  bend?: number;
+  nod?: readonly [x: number, y: number, tilt: number];
+  /** What he has in his hand, and which. */
+  holds?: readonly ['near' | 'far', 'bottle' | 'brush' | 'trumpet' | 'thumb'];
+  /** Lips out, for whoever it is. */
+  kiss?: boolean;
 }
 
-const COLOURS: Record<string, Paint> = {
+export const COLOURS: Record<string, Paint> = {
   ...PAINT, l: rgb('#efba93'), u: towards(rgb('#efba93'), [236, 120, 96], 0.42), n: [255, 206, 172], x: rgb('#a86b50'), i: rgb('#8fd0f0')
 };
 /** Awake, with colour in his cheeks and one eyebrow that knows something. */
-const FACE = rowsOf(HEAD).map((r, j) => (j === 5 ? '.hhDDhDSSSSbbh.' : j === 6 ? '.hhhDSbbSSSSb..' : j === 7 ? '.hsSdSSSSSSSSs.' : j === 8 ? '..dSSSwkSSwkS..' : j === 11 ? r.replace('t', 'd') : r));
+export const FACE = rowsOf(HEAD).map((r, j) => (j === 5 ? '.hhDDhDSSSSbbh.' : j === 6 ? '.hhhDSbbSSSSb..' : j === 7 ? '.hsSdSSSSSSSSs.' : j === 8 ? '..dSSSwkSSwkS..' : j === 11 ? r.replace('t', 'd') : r));
 /** Shut, in two happy arches. */
 const HAPPY = ['..dsSxxSSxxSS..', '..dSxSSxSxSSxn.'];
 const GRIN = rowsOf(`
@@ -60,6 +69,94 @@ const FLAP = rowsOf(`
 const BEER: Ramp = ramp('#eda63c', '#c06f2a');
 const FOAM: Ramp = ramp('#fff8e4', '#e2d2ba');
 
+const KISS = rowsOf(`
+  ....dttSSrrmm..
+  ....dtttSrrr...
+  .....ddtttt....`);
+/** What he puts the promises in: glass, a cork, and paper with writing on it. */
+export const BOTTLE = rowsOf(`
+  ..cC..
+  ..ag..
+  ..ag..
+  .aagg.
+  .attg.
+  .atng.
+  .attg.
+  .anng.
+  .attg.
+  .gghh.`);
+const HORN = rowsOf(`
+  .................yg
+  ......y.y.y.....ygG
+  ......G.G.G...yygGG
+  dgyyyyyyyyyyyyyggGG
+  .GGGGgGgGgGGGGGgGGG
+  .....g.G.G.g....GGd
+  .....GggggGG.....Gd`);
+export const THINGS: Record<string, Paint> = {
+  a: rgb('#c5efd2'), g: rgb('#58a983'), h: rgb('#2f7263'), t: rgb('#fdf1cd'), n: rgb('#a08a70'), c: rgb('#dcb478'), C: rgb('#c0925a'), y: rgb('#ffe9a0'), G: rgb('#b87f35'), d: rgb('#7a4f33')
+};
+const GOLD: Record<string, Paint> = { ...THINGS, g: rgb('#e8b44c') };
+
+/** On his back in the sand with his face to the sky: the same drawings, a quarter of the way round. */
+export type Rest = 'looks' | 'talks' | 'asleep';
+const quarter = (rows: readonly string[]): string[] => Array.from({ length: rows[0].length }, (_, i) => rows.map(r => r[r.length - 1 - i]).join(''));
+function lying(how: Rest, mouth: 0 | 1 | 2, breath: 0 | 1): Picture {
+  const sheet = new Sheet(1, 80, 50);
+  const slack = how === 'asleep';
+  // One leg out, and one knee up until there is nobody holding it there.
+  const shin = (skin: Ramp | null, x: number, y: number) => {
+    sheet.next();
+    if (skin) {
+      sheet.box(x, y - 6, 3, 6, skin);
+      sheet.box(x + 1, y - 8, 2, 3, skin);
+      return;
+    }
+    sheet.box(x, y - 5, 2, 5, ramp('#9a5a30', '#74401f'));
+    sheet.box(x + 1, y - 8, 2, 8, ramp('#9a5a30', '#74401f'));
+    sheet.box(x + 3, y - 8, 1, 8, rgb('#3d2417'));
+  };
+  sheet.limb(6, FAR_JEANS, 8, -9, 16, -8);
+  sheet.limb(5, FAR_JEANS, 16, -8, 23, -7);
+  sheet.join();
+  shin(FAR_SKIN, 25, -4);
+  // The far arm under his head.
+  sheet.limb(5, FAR_SHIRT, -6, -11, -13, -15);
+  sheet.limb(3, FAR_SKIN, -13, -15, -18, -12);
+  draw(sheet, COLOURS, quarter(rowsOf(TRUNK).slice(0, 12)), -8, -14 - breath);
+  sheet.next();
+  sheet.box(4, -12, 5, 11, JEANS);
+  if (slack) {
+    sheet.limb(6, JEANS, 7, -4, 15, -3);
+    sheet.limb(5, JEANS, 15, -3, 22, -2);
+    sheet.join();
+    shin(null, 24, 0);
+  } else {
+    sheet.limb(6, JEANS, 7, -4, 15, -13);
+    sheet.limb(5, JEANS, 15, -12, 20, -3);
+    sheet.join();
+    sheet.next();
+    sheet.box(18, -3, 8, 2, ramp('#9a5a30', '#74401f'));
+    sheet.box(18, -1, 8, 1, rgb('#3d2417'));
+  }
+  const rows = [...FACE];
+  if (mouth) rows.splice(-3, 3, ...rowsOf(OPEN[mouth]));
+  else if (!slack) rows.splice(-3, 3, ...GRIN);
+  if (slack) rows.splice(8, 2, ...HAPPY);
+  draw(sheet, COLOURS, quarter(rows), -21, -14 + (slack ? 1 : 0));
+  // A hand on his chest; it comes down on the sand when he goes.
+  if (slack) {
+    sheet.limb(3, SKIN, 0, 1, 7, 2);
+    sheet.box(7, 1, 4, 2, SKIN);
+    sheet.limb(5, SHIRT, -6, -2, 0, 1);
+  } else {
+    sheet.limb(3, SKIN, 0, -1, 0, -8);
+    sheet.box(-1, -10, 3, 4, SKIN);
+    sheet.limb(5, SHIRT, -6, -2, 0, -1);
+  }
+  return sheet.finish();
+}
+
 function build(p: Stance, mouth: 0 | 1 | 2, breath: 0 | 1): Picture {
   const sheet = new Sheet(p.face ?? 1, 104, 100);
   const hip = p.hip ?? -16;
@@ -73,7 +170,7 @@ function build(p: Stance, mouth: 0 | 1 | 2, breath: 0 | 1): Picture {
     sheet.limb(5, c, kx, ky, x, -4 - up);
     sheet.join();
     sheet.box(Math.round(x) - 2, -5 - Math.round(up), 5, 1, c[0]);
-    shoe(sheet, true, false, x, -up, up > 0 && up < 3);
+    shoe(sheet, near || !p.bare, false, x, -up, up > 0 && up < 3);
   };
   if (legs) {
     leg(false, p.astride ? -8 : -2.5, p.far ?? [-4, 0]);
@@ -84,8 +181,9 @@ function build(p: Stance, mouth: 0 | 1 | 2, breath: 0 | 1): Picture {
   if (!body) return sheet.finish();
 
   const up = hip - 12 - breath;
+  const bend = p.bend ?? 0;
   const arm = (near: boolean, [elbow, hand]: readonly [At, At]) => {
-    const [x, y] = [(near ? -1.5 : 5) + lean, up + 4];
+    const [x, y] = [(near ? -1.5 : 5) + lean + bend * 0.7, up + 4 + Math.max(0, bend) * 0.25];
     const skin = near ? SKIN : FAR_SKIN;
     const sleeve = near ? SHIRT : FAR_SHIRT;
     const [ex, ey, hx, hy] = [x + elbow[0], y + elbow[1], x + hand[0], y + hand[1]];
@@ -97,7 +195,17 @@ function build(p: Stance, mouth: 0 | 1 | 2, breath: 0 | 1): Picture {
       sheet.box(gx - 1, gy - 9, 6, 2, FOAM);
       sheet.box(gx, gy - 6, 1, 5, rgb('#ffe08a'));
     }
+    if (p.holds?.[0] === side) {
+      const [gx, gy] = [Math.round(hx), Math.round(hy)];
+      if (p.holds[1] === 'bottle') draw(sheet, THINGS, BOTTLE, gx - 2, gy - 8);
+      else if (p.holds[1] === 'trumpet') draw(sheet, GOLD, HORN, gx - 9, gy - 5);
+      else if (p.holds[1] === 'brush') {
+        sheet.limb(1, ramp('#c99a68', '#8a5a3c'), gx - 2, gy + 2, gx + 6, gy - 3);
+        sheet.box(gx + 6, gy - 5, 3, 3, rgb('#4a1f24'));
+      }
+    }
     sheet.limb(3, skin, ex, ey, hx, hy);
+    if (p.holds?.[0] === side && p.holds[1] === 'thumb') sheet.box(Math.round(hx) + 3, Math.round(hy) - 1, 3, 1, skin[0]);
     sheet.box(Math.round(hx) - 1, Math.round(hy) - 1, 4, 3, skin);
     if (p.open === side || p.open === 'both') for (const [dx, dy] of [[-1, -3], [0, -4], [2, -4], [3, -2]]) {
       sheet.dot(hx + dx, hy + dy, skin[1]);
@@ -110,17 +218,20 @@ function build(p: Stance, mouth: 0 | 1 | 2, breath: 0 | 1): Picture {
     else sheet.box(Math.round(ex) - 2, Math.round(ey + Math.sign(dy) * 2), 5, 2, sleeve[0]);
   };
   arm(false, p.farArm ?? [[5, 4], [11, -1]]);
-  draw(sheet, COLOURS, rowsOf(TRUNK), -7 + lean, up);
+  if (bend) draw(sheet, COLOURS, rowsOf(TRUNK).map((row, j) => '.'.repeat(Math.max(0, Math.round(bend * Math.max(0, 1 - j / 11)) + 8)) + row), -15 + lean, up + Math.round(Math.max(0, bend) * 0.25));
+  else draw(sheet, COLOURS, rowsOf(TRUNK), -7 + lean, up);
   draw(sheet, COLOURS, FLAP, -10 + lean, up + 10);
 
   const rows = [...FACE];
   const open = p.gentle ? 0 : mouth;
   if (open) rows.splice(-3, 3, ...rowsOf(OPEN[open]));
   else if (!p.gentle) rows.splice(-3, 3, ...GRIN);
+  if (p.kiss) rows.splice(-3, 3, ...KISS);
   if (p.shut || p.crying) rows.splice(8, 2, ...HAPPY);
   if (p.crying) for (const [j, x] of [[10, 6], [11, 6], [12, 5], [10, 11], [11, 12]]) rows[j] = rows[j].slice(0, x) + 'i' + rows[j].slice(x + 1);
-  const top = up - rows.length + 2;
-  draw(sheet, COLOURS, rows, -6 + lean, top);
+  const [aside, sunk, nose] = p.nod ?? [0, 0, 0];
+  const top = up - rows.length + 2 + sunk + Math.round(Math.max(0, bend) * 0.25);
+  draw(sheet, COLOURS, rows, -6 + lean + bend + aside, top, nose ? i => Math.round((i - 7) * nose) : undefined);
   if (p.hat === 'teeth') {
     // By the brim, and he is singing round it.
     hatOn(sheet, 15 + lean, top + 17, true);
@@ -151,5 +262,15 @@ export function drawFernando(ctx: Ctx, x: number, y: number, p: Stance, talking:
   stamp(ctx, canvas, x, y, ox, oy);
 }
 
+export function drawResting(ctx: Ctx, x: number, y: number, how: Rest, talking: boolean, clock: number): void {
+  const mouth = how === 'asleep' ? 0 : mouthAt({ talking, clock });
+  // Slower, once he is under.
+  const breath = Math.sin(clock * (how === 'asleep' ? 1.1 : 1.9)) > 0.2 ? 1 : 0;
+  const key = `lies${how}${mouth}${breath}`;
+  let picture = kept.get(key);
+  if (!picture) kept.set(key, (picture = lying(how, mouth, breath)));
+  stamp(ctx, picture.canvas, x, y, picture.ox, picture.oy);
+}
+
 /** For the test. */
-export const FERNANDO: readonly Drawing[] = drawings(COLOURS, FACE, HAPPY, GRIN, FLAP);
+export const FERNANDO: readonly Drawing[] = [...drawings(COLOURS, FACE, HAPPY, GRIN, FLAP, KISS), ...drawings(THINGS, BOTTLE), ...drawings(GOLD, HORN)];

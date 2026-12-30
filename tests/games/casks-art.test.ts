@@ -7,12 +7,13 @@ import { ANGELS } from '../../src/games/casks/angels';
 import { BRIDGE } from '../../src/games/casks/trolls';
 import { ANIMALS } from '../../src/games/casks/animals';
 import { BUTCHER_ROWS, butcherHas, butcherMouth, butcherView } from '../../src/games/casks/butcher-art';
+import { LIDDED } from '../../src/games/casks/choir';
 import { closing } from '../../src/games/casks/butcher-close';
 import { CROWD_ROWS, HEADS_IN } from '../../src/games/casks/butcher-crowd';
 import { WORK_ROWS } from '../../src/games/casks/butcher-paco';
 import { ROOM_ROWS } from '../../src/games/casks/butcher-room';
 import { CARMES } from '../../src/games/casks/carme';
-import { CREW } from '../../src/games/casks/crew';
+import { COAT, COAT_PAINT, CREW } from '../../src/games/casks/crew';
 import { DANCERS } from '../../src/games/casks/dance';
 import { ABOARD } from '../../src/games/casks/deck';
 import { ELDERS } from '../../src/games/casks/elders';
@@ -25,12 +26,20 @@ import { FACES, HATS } from '../../src/games/casks/faces';
 import { FIESTA } from '../../src/games/casks/fiesta';
 import { ICONS, paintIcon } from '../../src/games/casks/icons';
 import { canWrite, wideOf } from '../../src/games/casks/letters';
+import { nightTalk } from '../../src/games/casks/lastbeach';
 import { LINES } from '../../src/games/casks/lines';
 import { bedsFor, playCue, playLine, underfoot, type Shot } from '../../src/games/casks/sound';
 import { hushAt, moodOf, sung, TUNES, type Hush } from '../../src/games/casks/soundtrack';
+import { moonOf, nightLook, nightWords } from '../../src/games/casks/lastbeach-art';
+import { roundAt } from '../../src/games/casks/lastbeach-waltz';
 import { MUM } from '../../src/games/casks/mum';
-import { PLACE_NAMES } from '../../src/games/casks/places';
+import { HEADS, PLACE_NAMES, PLACES } from '../../src/games/casks/places';
 import { TEA } from '../../src/games/casks/tea';
+import { boothMouth, faced, STOPS, timeIn, unpacking } from '../../src/games/casks/unpacking';
+import { shotOf } from '../../src/games/casks/view';
+import { WAITER } from '../../src/games/casks/waiter';
+import { unpack } from '../../src/games/casks/weekend';
+import { hatOf } from '../../src/games/casks/wreck-out';
 import { PACO_PAINT, PACO_ROWS, POSTURES } from '../../src/games/casks/paco';
 import { FOLK } from '../../src/games/casks/people';
 import { WRITTEN } from '../../src/games/casks/signs';
@@ -57,7 +66,7 @@ describe('the pixels', () => {
   });
 
   it('has everybody drawn by hand in straight rows, with a colour for every letter', () => {
-    const all: Record<string, readonly Drawing[]> = { ABOARD, paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANGELS, ANIMALS, BRIDGE, CARMES, CREW, DANCERS, ELDERS, FERNANDO, FIESTA, FOLK, HOSTS, KEEPER, KISS, MUM, TEA, WORK_ROWS };
+    const all: Record<string, readonly Drawing[]> = { ABOARD, paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANGELS, ANIMALS, BRIDGE, CARMES, CREW, DANCERS, ELDERS, FERNANDO, FIESTA, FOLK, HOSTS, KEEPER, KISS, LIDDED, MUM, TEA, WAITER: [...WAITER, [COAT, COAT_PAINT]], WORK_ROWS };
     for (const [name, some] of Object.entries(all)) {
       expect(some.length, name).toBeGreaterThan(3);
       for (const [rows, paint] of some) {
@@ -111,6 +120,52 @@ describe('the pixels', () => {
     expect(butcherHas(frame('crumb.one'))).toBe(false);
   });
 
+  it('tells the weekend in the booth from close to, with a face for every line and the words in the picture', () => {
+    const s = createStory();
+    s.place = 'harbour';
+    s.weather = 'rain';
+    const told = unpack().flatMap(b => ('line' in b ? [{ who: b.who, key: b.line }] : []));
+    expect(told.map(b => unpacking(s, b.key)).filter(shot => shot !== 'both')).toEqual([null, 'open', 'ticket', 'stirs', 'stamp', 'kettle', 'way']);
+    for (const { who, key } of told) {
+      const shot = unpacking(s, key);
+      if (!shot) continue;
+      if (shot === 'both') expect(faced(key), key).toBe(true);
+      // An upright phone is shown all of it.
+      expect(shotOf({ story: s, line: key, cue: null, vision: false, flying: false, led: false }), key).toBe('all');
+      const at = boothMouth(who, key, s, 780);
+      if (who === 'title') expect(at).toBeNull();
+      else {
+        expect(at!.x - 780, key).toBeGreaterThan(80);
+        expect(at!.x - 780, key).toBeLessThan(560);
+      }
+    }
+    // Nothing of it anywhere else, or for anything else that is said there.
+    expect(unpacking({ place: 'wreck' }, 'case.quiet')).toBeNull();
+    expect(unpacking(s, 'tell.captain.case')).toBeNull();
+  });
+
+  it('lets nothing move once he has said how long he came for', () => {
+    const at = (age: number) => timeIn('way', 40 + age, age, false);
+    expect(at(1)).toBe(41);
+    for (const age of [0, 1, 20, 600]) expect(at(STOPS + age)).toBeCloseTo(at(STOPS), 6);
+    expect(timeIn('both', 60, 20, false)).toBe(60);
+    expect(timeIn('way', 60, 20, true)).toBe(timeIn('kettle', 10, 0, true));
+  });
+
+  it('has his hat on over the parting until there is something to take out of it', () => {
+    const s = createStory();
+    const hat = (key: 'tell.fisher.hinge' | 'tell.fisher.four' | 'hinge.four' | null, age = 0, still = false) => hatOf({ story: s, line: key && { key, age }, still } as unknown as Parameters<typeof hatOf>[0]);
+    expect(hat(null)).toBeNull();
+    s.asked.push('captain.case');
+    expect(hat(null)).toEqual({ mood: 'capped' });
+    expect([0, 1, 2].map(age => hat('tell.fisher.hinge', age)!.mood)).toEqual(['glances', 'capped', 'glances']);
+    expect(hat('tell.fisher.hinge', 4)!.up).toBeGreaterThan(0);
+    expect(hat('tell.fisher.hinge', 0, true)!.up).toBeGreaterThan(0);
+    expect(hat('tell.fisher.four', 2)).toEqual({ mood: 'combed', up: null });
+    s.flags.weekend = true;
+    expect(hat(null)).toBeNull();
+  });
+
   it('has a picture for everything he can carry, with its own colours and inside its button', () => {
     for (const icon of ICONS) {
       const colours = new Set<string>();
@@ -153,6 +208,59 @@ describe('the pixels', () => {
     }
   });
 
+  it('paints on the lid what he says he paints, and leaves of it what the line says is left', () => {
+    const on = (what: string) => WRITTEN.find(w => w.lang === 'en' && w.what === what)!.text;
+    expect(LINES.en['ask.lid.sorry']).toContain(on('lidSorry1') + on('lidSorry2'));
+    expect(LINES.en['nt.lid.sorry']).toContain(`“${on('lidSorry1')}”`);
+    expect(LINES.en['ask.lid.drink']).toContain(`${on('lidDrink1')}${on('lidDrink2')} ${on('lidDrink3')}`);
+    expect(LINES.en['nt.lid.drink']).toContain(`“${on('lidDrink1')} ${on('lidDrink3')}”`);
+  });
+
+  it('leaves on a Spanish lid what the Spanish line reads there', () => {
+    const on = (what: string) => WRITTEN.find(w => w.lang === 'es' && w.what === what)!.text;
+    expect(LINES.es['ask.lid.sorry']).toContain(on('lidSorry1') + on('lidSorry2'));
+    expect(LINES.es['nt.lid.sorry']).toContain(`«${on('lidSorry1')}»`);
+    expect(LINES.es['ask.lid.drink']).toContain(on('lidDrink1') + on('lidDrink2') + on('lidDrink3'));
+    expect(LINES.es['nt.lid.drink']).toContain(`«${on('lidDrink1')} ${on('lidDrink3')}»`);
+  });
+
+  it('puts the footprints down a step at a time, and brings the two of them home', () => {
+    let to = 0;
+    for (let k = 0; k <= 1; k += 0.005) {
+      const at = roundAt(k);
+      expect(at.to).toBeGreaterThanOrEqual(to);
+      // None in front of their feet, and none still to come far behind them.
+      if (at.to > 0 && at.to < Infinity) expect(Math.abs(at.to - at.x)).toBeLessThan(1);
+      to = at.to;
+    }
+    expect(to).toBe(Infinity);
+    const [home, end] = [roundAt(0), roundAt(1)];
+    expect(Math.hypot(end.x - home.x, end.y - home.y)).toBeLessThan(1);
+  });
+
+  it('has a moon that comes nearer, goes pink and ends up behind a cloud', () => {
+    const [near, pink] = [moonOf('nt.sky.nearer', 3, false), moonOf('nt.sky.blush', 4, false)];
+    expect(near.face.r).toBeGreaterThan(moonOf(null, 0, false).face.r);
+    expect(near.face.r).toBe(moonOf('nt.sky.stay', 0, false).face.r);
+    expect([pink.face.pink, pink.cloud, pink.fog]).toEqual([3, 1, 0]);
+    expect(moonOf('nt.sky.fog', 5, false).fog).toBe(1);
+    expect(moonOf(null, 0, true).fog).toBe(1);
+  });
+
+  it('keeps whatever happens last night in the picture, and his words off the donkey', () => {
+    const s = createStory();
+    s.place = 'night';
+    const x = PLACES.night.sea!.stand[0];
+    // The bottle comes back to where he is and not to somewhere else on the beach.
+    expect(Math.abs(nightLook(s, 'nt.sea.back1', 1, x)! - x)).toBeLessThan(60);
+    for (const [line, at] of [['nt.cow.thinks', HEADS.night.cow![0]], ['nt.crab.thistle', HEADS.night.crab![0]], ['nt.bed.asleep', 634]] as const) expect(Math.abs(nightLook(s, line, 1, 645)! - at), line).toBeLessThan(180);
+    const [dx, dy] = HEADS.night.donkey!;
+    for (const stand of [PLACES.night.donkey!.stand[0], PLACES.night.hollow!.stand[0]]) {
+      const words = nightWords(s, { x: stand }, null)!;
+      expect(words.y <= dy || (words.to ?? Infinity) < dx, String(stand)).toBe(true);
+    }
+  });
+
   it('is painted with hard edges only', () => {
     for (const file of readdirSync(at).filter(f => f.endsWith('.ts') && f !== 'pixels.ts')) {
       expect(readFileSync(at + file, 'utf8'), file).not.toMatch(/\.(arc|ellipse|roundRect|quadraticCurveTo|bezierCurveTo|fillText|stroke|createLinearGradient|createRadialGradient)\(/);
@@ -170,7 +278,7 @@ describe('the sound', () => {
     const cues: Record<Cue, 'heard' | 'silent'> = {
       weather: 'heard', take: 'heard', steak: 'heard', cauliflower: 'heard', drop: 'heard', door: 'heard', hum: 'heard', moo: 'heard', ring: 'heard', plates: 'heard', bill: 'heard', gasp: 'heard', bray: 'heard', cheer: 'heard',
       short: 'heard', throw: 'heard', pancetta: 'heard', meanwhile: 'heard', back: 'heard', night: 'heard', now: 'heard', moon: 'heard', interval: 'heard', dunk: 'heard', bleat: 'heard', hook: 'heard', wake: 'heard', choir: 'heard',
-      eat: 'heard', wash: 'heard', bell: 'heard', sail: 'heard', climb: 'heard', swig: 'heard', pack: 'heard', hush: 'silent', cross: 'silent', shows: 'silent', sit: 'silent', place: 'silent', end: 'silent', leaves: 'silent', catch: 'silent', hat: 'silent', stand: 'silent', dance: 'silent'
+      eat: 'heard', wash: 'heard', bell: 'heard', sail: 'heard', climb: 'heard', swig: 'heard', pack: 'heard', hush: 'silent', cross: 'silent', shows: 'silent', sit: 'silent', rise: 'silent', place: 'silent', end: 'silent', leaves: 'silent', catch: 'silent', hat: 'silent', stand: 'silent', dance: 'silent'
     };
     for (const weather of WEATHERS) {
       for (const cue of Object.keys(cues) as Cue[]) {
@@ -215,6 +323,17 @@ describe('the sound', () => {
     expect(moodOf(s)).toBe('waltz');
     s.away = true;
     expect(moodOf(s)).toBe('house');
+  });
+
+  it('has a waltz for whoever is asked to dance on the beach, till the end of it', () => {
+    const s = createStory();
+    s.place = 'night';
+    expect(moodOf(s)).toBe('night');
+    s.talk = 'lead';
+    expect(moodOf(s)).toBe('waltz');
+    // It is still on while the prints go down, and off once they are there.
+    const beats = nightTalk(s, 'led').map(b => ('line' in b ? b.line : 'change'));
+    expect(beats.slice(beats.indexOf('nt.lead.led'), beats.indexOf('nt.lead.wink'))).not.toContain('change');
   });
 
   it('gives the troll and the dishes a fight of their own', () => {

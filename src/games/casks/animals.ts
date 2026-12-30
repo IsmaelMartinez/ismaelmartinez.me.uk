@@ -116,10 +116,10 @@ const COW_EYES = rowsOf(`
   ..gGEKKGGPPPGEKKGGgge.
   ..egGGGGPPPPpGGGGggee.`);
 /** Lying down; up behind, as cows do it, and still on her knees in front; and up. */
-type Got = 0 | 1 | 2;
+export type Got = 0 | 1 | 2;
 
-function cow(mouth: Mouth, chew: number, breath: number, tail: number, ear: boolean, got: Got = 0, glasses: 'on' | 'folded' | 'away' = 'on'): Picture {
-  const sheet = new Sheet(1, 110, 84);
+function cow(mouth: Mouth, chew: number, breath: number, tail: number, ear: boolean, got: Got = 0, glasses: 'on' | 'folded' | 'away' = 'on', face: 1 | -1 = 1): Picture {
+  const sheet = new Sheet(face, 110, 84);
   const lift = (x: number) => (got === 2 ? 14 : got === 1 ? Math.round(Math.min(1, Math.max(0, (x + 14) / 30)) * 13) : 0);
   const bulk = (c: Ramp | Paint, ...pts: number[]) => shape(sheet, c, ...pts.map((v, i) => (i % 2 ? v - lift(pts[i - 1]) : v)));
   if (got) {
@@ -219,7 +219,7 @@ function cow(mouth: Mouth, chew: number, breath: number, tail: number, ear: bool
  * when she lies on the beach. Smaller, she is drawn again and not shrunk, so
  * that every pixel of her stays a pixel.
  */
-function trotting(size: number, step: number, face: 1 | -1): Picture {
+function trotting(size: number, step: number, face: 1 | -1, glasses = false): Picture {
   const sheet = new Sheet(face, 110, 84);
   const z = (v: number) => v * size;
   const w = (v: number) => Math.max(1, Math.round(v * size));
@@ -268,6 +268,12 @@ function trotting(size: number, step: number, face: 1 | -1): Picture {
   part(COW_PAINT.p, 30, -48, 42, -49, 40, -46, 30, -45);
   if (size > 0.4) sheet.box(z(39), z(-53 - bob * 2), w(2), w(2), COW_PAINT.n);
   sheet.next();
+  if (glasses) {
+    // On, since it is a full moon.
+    sheet.box(25, -54 - bob * 2, 8, 5, COW_PAINT.X);
+    sheet.box(26, -53 - bob * 2, 3, 2, COW_PAINT.x);
+    sheet.box(17, -53 - bob * 2, 8, 1, COW_PAINT.X);
+  }
   part(RUST, 16, -52, 8, -51, 7, -47, 15, -46);
   line(3, HORN, 25, -58, 30, -62, 30, -69);
   if (size > 0.5) line(2, HORN_TIP, 30, -69, 29, -72);
@@ -303,6 +309,20 @@ export function drawCow(ctx: Ctx, x: number, y: number, talking: boolean, clock:
   const chew = talking ? 0 : [0, -1, -1, 0, 1, 1][round(clock, 1.5, 6)];
   const [breath, tail, ear] = [+now(clock, 1.4, 0.2), sway(clock, 1.1, 2), now(clock, 0.9, 0.96)];
   show(ctx, x, y, ['cow', mouth, chew, breath, tail, ear].join(), () => cow(mouth, chew, breath, tail, ear));
+}
+
+/** On her feet, as she is when she is on her way somewhere: `got` is how far up she is, and `back` has her looking the other way, in case it was meant for somebody else. */
+export function drawCowUp(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, got: Got = 2, back = false): void {
+  under(ctx, x, y - 2, 60);
+  const mouth = mouthAt({ talking, clock });
+  const [tail, ear] = [sway(clock, 1.1, 2), now(clock, 0.9, 0.96)];
+  show(ctx, x, y, ['cowUp', mouth, tail, ear, got, back].join(), () => cow(mouth, 0, 0, tail, ear, got, 'on', back ? -1 : 1));
+}
+
+/** Walking, all of her size: `step` of four. */
+export function drawCowWalking(ctx: Ctx, x: number, y: number, step: number, face: 1 | -1): void {
+  under(ctx, x, y - 2, 50);
+  show(ctx, x, y, ['trots', step, face].join(), () => trotting(1, step, face, true));
 }
 
 /** Her towel. With nobody on it one can see that there is something under it, about as large as a tin. */
@@ -571,6 +591,24 @@ export function drawGull(ctx: Ctx, x: number, y: number, laughing: boolean, cloc
       sheet.box(dx - 2, 0, 4, 1, leg[1]);
     }
     perched(sheet, ...how);
+    return sheet.finish();
+  });
+}
+
+const SWALLOWED = `
+  .WWWWWWWW..
+  WWWWWWWWWs.
+  WWWWWWWWWWs
+  WWWWWWWWWWs
+  WWWWWWWWWWs
+  sssssssssss
+  WWWWWWWWWs.`;
+/** The same, with something in his neck that has corners. */
+export function drawGullFull(ctx: Ctx, x: number, y: number, clock: number): void {
+  drawGull(ctx, x, y, false, clock);
+  show(ctx, x, y, 'gullFull', () => {
+    const sheet = new Sheet(1, 60, 44);
+    draw(sheet, GULL_PAINT, rowsOf(SWALLOWED), -14, -15);
     return sheet.finish();
   });
 }
@@ -1249,7 +1287,7 @@ export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: st
 
 /** For the test. */
 export const ANIMALS: readonly Drawing[] = [
-  ...drawings(COW_PAINT, COW, COW_EYES, ...Object.values(JAW)), ...drawings(DONKEY_PAINT, DONKEY, ...Object.values(DONKEY_JAW)), ...drawings(DROP, DRIP), ...drawings(GULL_PAINT, GULL, GULL_HEAD, GULL_LAUGH),
+  ...drawings(COW_PAINT, COW, COW_EYES, ...Object.values(JAW)), ...drawings(DONKEY_PAINT, DONKEY, ...Object.values(DONKEY_JAW)), ...drawings(DROP, DRIP), ...drawings(GULL_PAINT, GULL, GULL_HEAD, GULL_LAUGH, SWALLOWED),
   ...drawings(CRAB_PAINT, CRAB, EYES, EYES_SHUT, CLAW, BOTTLE), ...drawings(FLOWER_PAINT, FLOWER), ...drawings(DOG_PAINT, DOG, ...Object.values(DOG_JAW)), ...drawings(SHEEP_PAINT, SHEEP), ...drawings(CAT_PAINT, CAT),
   ...drawings(HAT_PAINT, HAT, HAT_SAT_ON, ...FEATHERS, ...FLATTENED, CUSHION, PLUMPED), ...drawings(TIN_PAINT, TIN)
 ];

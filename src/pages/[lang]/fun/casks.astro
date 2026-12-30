@@ -160,6 +160,11 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     user-select: none;
   }
 
+  /* The morning he wakes up to, until there is a picture of it. */
+  #casks-root:not(:global(.is-playing), :global(.is-over)) .stage {
+    background: linear-gradient(#ccd8d6, #d6dcd9);
+  }
+
   /* Opened over the whole screen it is as large as the play area lets it be. */
   .is-full .stage {
     width: min(100cqw, 100cqh * 16 / 9);
@@ -170,6 +175,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 9;
+    transform-origin: 0 100%;
   }
 
   .title {
@@ -188,6 +194,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     left: 0;
     width: 100%;
     height: 100%;
+    transform-origin: 0 100%;
   }
 
   .spots[hidden],
@@ -352,6 +359,12 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     animation: wait 0.9s steps(2, jump-none) infinite;
   }
 
+  /* There is still something to be seen in the picture. The room for it is kept, and a click goes on all the same. */
+  .speech:global(.is-acting)::after {
+    opacity: 0;
+    animation: none;
+  }
+
   @keyframes wait {
     to { opacity: 0.2; }
   }
@@ -361,7 +374,8 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     #casks-root#casks-root :global(*) { transition: none !important; }
 
     .speech::after,
-    .help #hint-btn.is-calling { animation: none; }
+    .help #hint-btn.is-calling,
+    .verbs :global(button.is-called) { animation: none; }
     .spots :global(button.is-lit) { animation: none; box-shadow: 0 0 0 4px var(--gold), 0 0 0 6px #241a30; }
   }
 
@@ -477,6 +491,11 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     line-height: 1.3;
     text-wrap: balance;
     color: #cfe9ff;
+  }
+
+  /* A line to itself for each of them: they are riddles, and want room. */
+  .rest :global(span) {
+    display: block;
   }
 
   /* What he has come away with, between two rules. */
@@ -688,31 +707,36 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     display: none;
   }
 
-  /* The list is longer than its room: the arrow has a strip of its own, and lies over nothing. */
+  /* The list is longer than its room: an arrow and how many more there are, in a strip of their own that lies over nothing. A press on it goes on down. */
   .panel::after {
-    content: '';
+    content: attr(data-more);
     position: absolute;
     right: 0.2rem;
-    bottom: 0.5rem;
-    width: 1rem;
-    height: 0.6rem;
-    background: var(--gold);
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    bottom: 0.4rem;
+    width: 1.7rem;
+    padding-block: 0.1rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    color: var(--gold);
+    background: #3a2b4c;
+    border-radius: 0.2rem;
+    cursor: pointer;
     visibility: hidden;
-    pointer-events: none;
   }
 
   .panel:global(.is-long) {
-    padding-right: 1.4rem;
+    padding-right: 2.2rem;
   }
 
   .panel:global(.is-long)::after {
     visibility: visible;
-    transform: scaleY(-1);
   }
 
   .panel:global(.is-long.has-more)::after {
-    transform: none;
+    color: var(--ink);
+    background: var(--gold);
   }
 
   :global(.is-long) .pockets,
@@ -811,6 +835,20 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     color: #ffffff;
   }
 
+  /* How a round has gone, while it is being said. */
+  .sentence:global([data-verdict]) {
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .sentence:global([data-verdict='hit']) {
+    color: var(--gold);
+  }
+
+  .sentence:global([data-verdict='miss']) {
+    color: #ff9a8e;
+  }
+
   /* How a bout stands: what is won on top, and what is lost under it. */
   .score {
     display: grid;
@@ -839,18 +877,6 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     box-shadow: inset -2px -2px #c98a2a, inset 0 0 0 2px var(--gold);
   }
 
-  /* For the pleasure of it there is no end of them, and they go eight to a row. */
-  .score:global(.is-many) :global(span) {
-    flex-wrap: wrap;
-    gap: 3px;
-    width: 77px;
-  }
-
-  .score:global(.is-many) :global(i) {
-    width: 7px;
-    height: 7px;
-  }
-
   /* Crossed out, so that it does not hang on the colour. */
   .score :global(span:last-child i.is-on) {
     background: #ff6a5c;
@@ -871,6 +897,18 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     color: var(--ink);
     background: var(--gold);
     animation: calling 0.7s ease-in-out infinite alternate;
+  }
+
+  .verbs :global(button.is-called) {
+    color: var(--gold);
+    animation: called 0.6s ease-in-out 6 alternate;
+  }
+
+  @keyframes called {
+    to {
+      color: var(--ink);
+      background: var(--gold);
+    }
   }
 
   @keyframes calling {
@@ -936,6 +974,16 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     box-shadow: inset 0 -3px rgba(0, 0, 0, 0.22);
   }
 
+  /* What is no answer to anything does not look like one. */
+  .choices :global(button.is-aside) {
+    font-style: italic;
+    opacity: 0.8;
+  }
+
+  .choices :global(button.is-aside:is(:hover, :focus-visible)) {
+    opacity: 1;
+  }
+
   .choices :global(b) {
     font-weight: 700;
     color: var(--gold);
@@ -959,8 +1007,10 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
   .help button:focus-visible,
   .panel :global(button:focus-visible) {
-    outline: none;
-    box-shadow: inset 0 0 0 3px var(--gold);
+    /* Where the keyboard is, which is never to be taken for what has been chosen: that is gold all over. */
+    outline: 3px solid #8fd4ff;
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 5px var(--ink);
   }
 
   @media (hover: hover) {
@@ -980,6 +1030,38 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .is-busy .help :global(button),
   .is-busy .panel :global(button) {
     opacity: 0.55;
+  }
+
+  /* The end of it in one look: the whole of the picture, what there is to say, and the way on. The sums come after that. */
+  @media (min-width: 601px) and (min-height: 501px) {
+    #casks-root#casks-root:not(:global(.is-full)):has(#end-overlay:not([style*='none'])) .stage {
+      width: min(100%, max(24rem, (100svh - 28.5rem) * 16 / 9));
+      margin-inline: auto;
+    }
+
+    #end-overlay .tally {
+      order: 1;
+    }
+  }
+
+  /* What it does is written on it. */
+  #casks-root#casks-root :global(.full-btn) {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+    width: auto;
+    padding-inline: 0.7rem;
+  }
+
+  #casks-root#casks-root :global(.full-btn)::after {
+    content: attr(aria-label);
+    font-size: 0.85rem;
+    line-height: 1.05;
+    text-align: left;
+  }
+
+  #casks-root#casks-root :global(.full-btn svg) {
+    flex: none;
   }
 
   /* Over the whole screen, with a mouse. */
@@ -1047,12 +1129,13 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     /* There is no room to spare beside the list, but there is under it. */
     #casks-root#casks-root .panel:global(.is-long) {
       padding-right: 0.25rem;
-      padding-bottom: 1rem;
+      padding-bottom: 1.6rem;
     }
 
     .panel::after {
-      right: calc(50% - 0.5rem);
-      bottom: 0.25rem;
+      right: calc(50% - 1.75rem);
+      bottom: 0.15rem;
+      width: 3.5rem;
     }
 
     .speech {
@@ -1073,7 +1156,14 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
     #casks-root#casks-root .game-header {
       flex: none;
+      flex-wrap: nowrap;
       margin: 0 0 0.3rem;
+    }
+
+    /* In one row whatever the language, or it takes a row from the picture. */
+    #casks-root#casks-root .game-header > :global(:has(> .full-btn)) {
+      flex-wrap: nowrap;
+      min-width: 0;
     }
 
     #casks-root#casks-root .game-area {
@@ -1083,8 +1173,65 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       container-type: normal;
     }
 
+    /* As tall as there is room for over the sentence, the verbs and two rows of his trousers, and never by what is in any of them. The picture stands at the foot of it (view.ts), and steps of this size keep its dots even. */
     #casks-root#casks-root .stage {
+      --step: 45px;
       width: 100%;
+      height: clamp(56.25vw, max(100svh, 36rem) - 23rem, 96vw);
+      height: round(down, clamp(56.25vw, max(100svh, 36rem) - 23rem, 96vw), var(--step));
+    }
+
+    #casks-root#casks-root:global(.is-over) .stage {
+      height: auto;
+      aspect-ratio: 16 / 9;
+    }
+
+    /* As wide as it is going to be, before there is anything to say so. */
+    #game-canvas {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: auto;
+      height: 100%;
+    }
+
+    /* There is more of it on this side, for a thumb to slide into sight. */
+    .stage::before,
+    .stage::after {
+      position: absolute;
+      top: 42%;
+      z-index: 1;
+      font-size: 1.1rem;
+      line-height: 1;
+      color: var(--gold);
+      text-shadow: 0 0 3px var(--ink), 0 0 2px var(--ink), 0 0 2px var(--ink);
+      pointer-events: none;
+    }
+
+    .stage:global([data-west])::before {
+      content: '◂';
+      left: 0.2rem;
+    }
+
+    .stage:global([data-east])::after {
+      content: '▸';
+      right: 0.2rem;
+    }
+
+    :global(.is-busy) .stage::before,
+    :global(.is-busy) .stage::after,
+    #casks-root:not(:global(.is-playing)) .stage::before,
+    #casks-root:not(:global(.is-playing)) .stage::after {
+      content: none;
+    }
+
+    .title {
+      object-fit: contain;
+      object-position: 50% 6%;
+    }
+
+    .speech {
+      font-size: clamp(0.85rem, 3.7cqw, 1.1rem);
     }
 
     .help {
@@ -1128,7 +1275,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       gap: 0.25rem;
     }
 
-    .panel:global(.is-verse) .choices {
+    .panel:is(:global(.is-verse), :global(.is-two)) .choices {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
@@ -1151,7 +1298,12 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     }
 
     .panel:global(.is-tight) .pockets :global(button) {
-      min-height: 4.1rem;
+      min-height: 3.7rem;
+    }
+
+    .panel:global(.is-tight) .pockets :global(.icon) {
+      width: 30px;
+      height: 30px;
     }
 
     #casks-root#casks-root:is(:global(.is-over), :global(.is-full)) .sheet {
@@ -1204,6 +1356,22 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     .tally :global(dd) {
       min-width: 1.8rem;
       font-size: 0.95rem;
+    }
+  }
+
+  @media (max-width: 600px) and (orientation: portrait) and (min-resolution: 2.5dppx) {
+    #casks-root#casks-root .stage {
+      --step: 30px;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    #casks-root#casks-root :global(.full-btn) {
+      padding-inline: 0.4rem;
+    }
+
+    #casks-root#casks-root :global(.full-btn)::after {
+      font-size: 0.68rem;
     }
   }
 
@@ -1325,7 +1493,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .panel:global(.is-verse) .choices {
+    .panel:is(:global(.is-verse), :global(.is-two)) .choices {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 

@@ -1,10 +1,14 @@
 /** Being rude in rhyme to a troll, for his toll and afterwards for the pleasure of it. */
 import { describe, expect, it } from 'vitest';
 import { BLUNT, VERSES } from '../../src/games/casks/beats';
-import { TAUGHT, flyte, hears, programme, retorts } from '../../src/games/casks/bridge';
-import { step } from '../../src/games/casks/hints';
+import { ASIDES, BRIDGE_LOSE, ROUNDS, TAUGHT, TEACHERS, flyte, hears, programme, retorts } from '../../src/games/casks/bridge';
+import { hint, step } from '../../src/games/casks/hints';
 import { en, type LineKey } from '../../src/games/casks/lines/en';
-import { choices, restore, run, type Story } from '../../src/games/casks/story';
+import { es } from '../../src/games/casks/lines/es';
+import { cat } from '../../src/games/casks/lines/cat';
+import { WRITTEN } from '../../src/games/casks/signs';
+import { EXCUSES, choices, handle, restore, run, type Story } from '../../src/games/casks/story';
+import { createStanding, verdictOf } from '../../src/games/casks/verdict';
 import { pick, play, said, staged as state } from './casks-play';
 
 const EVERY = [...VERSES, ...BLUNT];
@@ -46,7 +50,8 @@ describe('Two Casks: the bridge', () => {
         s.flags.crossed = undefined;
         const sung = bout(s);
         expect(s.flags.crossed, four.join()).toBe(true);
-        expect(sung.filter(v => v !== 'final' && !four.includes(v as (typeof VERSES)[number]))).toHaveLength(1);
+        // One stranger to a bout at the most, until he has been told whose every one of them is.
+        expect(sung.filter(v => v !== 'final' && !four.includes(v as (typeof VERSES)[number]))).toHaveLength(n < VERSES.length - four.length ? 1 : 0);
         expect(sung.join()).not.toBe(before);
         before = sung.join();
       }
@@ -71,7 +76,7 @@ describe('Two Casks: the bridge', () => {
       pick(s, wrong ? 'sorry' : now);
       expect(s.talk).toBe('troll');
     }
-    expect(s.duel).toMatchObject({ right: 4, wrong: 2 });
+    expect(s.duel).toMatchObject({ right: 4, wrong: 1 });
   });
 
   it('takes a wrong answer to heart, and has something else to say about it the next time', () => {
@@ -106,7 +111,9 @@ describe('Two Casks: the bridge', () => {
       s.duel = { excuse: now, right: 0, wrong: 0 };
       const ids = retorts(s).map(c => c.id);
       expect(ids).toContain(now);
-      expect(ids.length).toBeLessThanOrEqual(9);
+      expect(ids.length).toBeLessThanOrEqual(8);
+      // What has no rhyme is not among those that have, where a rhyme is wanted.
+      expect(ids.filter(id => (BLUNT as readonly string[]).includes(id) && !ASIDES.includes(id))).toEqual([]);
       expect(new Set(ids).size).toBe(ids.length);
     }
     // With nothing learnt there are three goes at it, and each is another one.
@@ -157,8 +164,8 @@ describe('Two Casks: the bridge', () => {
     expect(pick(s, 'bout')).toContain('fri.hello');
     const told: LineKey[] = [];
     for (let i = 0; i < 40 && s.duel.excuse; i++) told.push(...pick(s, s.duel.excuse));
-    expect(told).toEqual(expect.arrayContaining(['fri.all', 'fri.best', 'prize.word']));
-    expect(s.count.best).toBe(VERSES.length + 1);
+    expect(told).toEqual(expect.arrayContaining(['fri.all', 'fri.best', 'fri.carves', 'prize.word']));
+    expect(s.count.best).toBe(ROUNDS);
     expect(s.flags.crossed).toBe(true);
     // Three wrong ones end it without anybody getting wet, and so does having had enough.
     play(s, 'talk', 'troll');
@@ -174,6 +181,130 @@ describe('Two Casks: the bridge', () => {
     expect(play(s, 'talk', 'goat')).not.toContain('prize.word');
   });
 
+  it('asks for nothing that he has not been taught, but one, which costs him nothing and is told whose it is', () => {
+    for (const verses of [[], ['coat'], ['coat', 'plate', 'park', 'hat'], VERSES.slice(0, 8), VERSES, EVERY]) {
+      const s = atBridge(verses);
+      const told = new Set<string>();
+      for (let n = 0; n < 30; n++) {
+        s.flags.crossed = undefined;
+        play(s, 'talk', 'troll');
+        let strangers = 0;
+        for (let i = 0; i < 40 && s.talk && s.duel.excuse !== 'final'; i++) {
+          const now = s.duel.excuse as string;
+          const knows = s.verses.includes(now);
+          const { wrong } = s.duel;
+          const lines = pick(s, knows ? now : 'sorry');
+          if (knows) continue;
+          strangers++;
+          expect(told.has(now)).toBe(false);
+          told.add(now);
+          expect(lines).toContain(`who.${now}`);
+          expect(lines.some(l => l.startsWith('tro.free'))).toBe(true);
+          if (s.talk) expect(s.duel.wrong).toBe(wrong);
+        }
+        expect(strangers).toBeLessThanOrEqual(verses.length ? 1 : BRIDGE_LOSE);
+        // Whoever has four of them gets by, and whoever has not gets wet.
+        expect(s.duel.excuse === 'final').toBe(verses.length >= 4);
+        s.talk = null;
+      }
+    }
+    expect(new Set(TEACHERS.map(([v]) => v))).toEqual(new Set(VERSES));
+    // And whoever asks for a hint in front of one is told as much there and then.
+    const s = atBridge(['coat']);
+    s.talk = 'troll';
+    s.duel = { excuse: 'boot', right: 0, wrong: 0, song: [] };
+    expect(said(hint(s))).toContain('who.boot');
+  });
+
+  it('is four rounds of what he knows when it is for fun, and goes through all of it before any of it comes back', () => {
+    for (const n of [4, 8, 13]) {
+      const s = atBridge(VERSES.slice(0, n), 'crossed');
+      const sung: string[] = [];
+      const praise: string[] = [];
+      const openings: string[] = [];
+      for (let b = 0; b < 6; b++) {
+        s.talk = 'ramon';
+        openings.push(pick(s, 'bout').find(l => l.startsWith('fri.'))!);
+        const round: string[] = [];
+        while (s.talk) {
+          round.push(s.duel.excuse as string);
+          praise.push(...pick(s, s.duel.excuse as string).filter(l => l.startsWith('fri.hit')));
+        }
+        expect(round).toHaveLength(ROUNDS);
+        expect(new Set(round).size).toBe(ROUNDS);
+        sung.push(...round);
+      }
+      expect(new Set(sung.slice(0, Math.ceil(n / ROUNDS) * ROUNDS)).size).toBe(n);
+      openings.forEach((line, i) => i && expect(line).not.toBe(openings[i - 1]));
+      // Up and up, and never the same twice until he has been to the top of it.
+      expect(praise.slice(0, 12)).toEqual(Array.from({ length: 12 }, (_, i) => `fri.hit${i + 1}`));
+      praise.forEach((line, i) => i && expect(line).not.toBe(praise[i - 1]));
+    }
+  });
+
+  it('cuts his best one in the bridge for four out of four, once, as it ends in his language', () => {
+    const s = atBridge(VERSES, 'crossed');
+    const play4 = () => {
+      s.talk = 'ramon';
+      const lines = pick(s, 'bout');
+      while (s.talk) lines.push(...pick(s, s.duel.excuse as string));
+      return lines;
+    };
+    expect(play4()).toContain('fri.carves');
+    const verse = VERSES[s.count.carved - 1];
+    expect(s.count[`used.${verse}`]).toBeGreaterThan(0);
+    expect(play4()).not.toContain('fri.carves');
+    expect(play(restore(JSON.stringify(s))!, 'look', 'bridge')).toEqual([`cv.${verse}`, 'look.carved']);
+    for (const { what, lang, text } of WRITTEN.filter(w => w.what.startsWith('c_'))) {
+      const line = { en, es, cat }[lang as 'en'][`cv.${what.slice(2)}` as LineKey];
+      expect(line.match(/[\p{Lu}]{3,}/gu)!.at(-1), `${lang} ${what}`).toBe(text);
+    }
+    expect(WRITTEN.filter(w => w.what.startsWith('c_'))).toHaveLength(VERSES.length * 3);
+  });
+
+  it('is all written down on the back of the receipt, to be read whenever he likes', () => {
+    const s = state('square', 'sun', ['quest', 'troll'], ['receipt']);
+    play(s, 'talk', 'hamish');
+    expect(pick(s, 'insult')).toContain('note.first');
+    if (s.talk) pick(s, 'bye');
+    expect(play(s, 'talk', 'band')).not.toContain('note.first');
+    const look = () => {
+      const beats = handle(s, 'look', 'receipt');
+      run(s, beats);
+      return beats;
+    };
+    expect(look().find(b => 'of' in b)).toMatchObject({ line: 'note.back', of: { n: '2', all: String(EVERY.length) } });
+    expect(choices(s).map(c => c.line)).toEqual(['note.coat', 'note.string', 'note.shut']);
+    expect(pick(s, 'coat')).toEqual(['cv.coat']);
+    expect(s.talk).toBe('notes');
+    pick(s, 'bye');
+    expect(s.talk).toBeNull();
+    expect(said(look())).toEqual(['note.back']);
+  });
+
+  it('says of every round whether it was a hit, and keeps the score while it is being told', () => {
+    const s = atBridge(['coat', 'school', 'string', 'head']);
+    play(s, 'talk', 'troll');
+    const standing = createStanding();
+    for (let i = 0; i < 20 && s.duel.excuse !== 'final'; i++) {
+      const now = s.duel.excuse as string;
+      const knows = s.verses.includes(now);
+      const { right, wrong } = s.duel;
+      const verdicts = new Set<string>();
+      let shown = standing(s, null);
+      for (const beat of flyte(s, knows ? now : 'sorry')) {
+        if ('line' in beat) {
+          const v = verdictOf(s, beat.line);
+          if (v) verdicts.add(v);
+          shown = standing(s, beat.line);
+        }
+        run(s, [beat]);
+      }
+      expect([...verdicts]).toEqual([knows ? 'hit' : 'free']);
+      expect(shown).toMatchObject({ right: right + Number(knows), wrong });
+    }
+  });
+
   it('hears afterwards from whoever lent him something', () => {
     const s = atBridge(VERSES, 'crossed');
     s.place = 'square';
@@ -186,5 +317,38 @@ describe('Two Casks: the bridge', () => {
       });
       expect(heard.filter(l => l === `went.${id}`), id).toHaveLength(1);
     }
+  });
+});
+
+describe('Two Casks: Quim', () => {
+  it('teaches all six in five rounds, with nothing heard twice and nothing to be asked that is known', () => {
+    for (let turn = 0; turn < 12; turn++) {
+      for (const at of [0, 1]) {
+        const s = Object.assign(state('pub', 'sun', ['quest'], ['receipt', 'boot']), { turn });
+        play(s, 'talk', 'quim');
+        const lines: string[] = [];
+        let rounds = 0;
+        while (s.talk && rounds < 20) {
+          const open = choices(s).filter(c => !['bye', 'pay'].includes(c.id));
+          expect(open.some(c => (s.answers as string[]).includes(c.id))).toBe(false);
+          lines.push(...pick(s, open[at % open.length].id));
+          rounds++;
+        }
+        expect(rounds).toBe(5);
+        expect(s.answers).toHaveLength(EXCUSES.length);
+        const once = lines.filter(l => /^(ex|an|duel\.(of|bad|mine))\b/.test(l) && !l.startsWith('an.um'));
+        // Each excuse once from whoever has it, and his own go at those that Quim gave him.
+        expect(once.filter(l => l.startsWith('an.')).sort()).toEqual(EXCUSES.map(e => `an.${e}`).sort());
+        const rest = once.filter(l => l.startsWith('duel.'));
+        expect(new Set(rest).size).toBe(rest.length);
+      }
+    }
+  });
+
+  it('is asked over the sink how it went, which costs nothing', () => {
+    const s = Object.assign(state('house', 'sun', ['sawHouse', 'crossed']), { talk: 'washing', duel: { excuse: 'note', right: 1, wrong: 1 } }) as Story;
+    expect(pick(s, 'how')).toEqual(['ask.washing.how', 'sink.how', 'ex.note']);
+    expect(s.duel).toEqual({ excuse: 'note', right: 1, wrong: 1 });
+    expect(s.talk).toBe('washing');
   });
 });

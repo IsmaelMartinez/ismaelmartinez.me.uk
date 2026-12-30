@@ -17,6 +17,7 @@ import { CAST, drawCask, drawGull, drawPaco, person } from './people';
 import { PIXEL, stamp, within } from './pixels';
 import { H, W } from './places';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
+import { drawCup, drawPorthole, reachAt } from './porthole';
 import { drawTable } from './quayside';
 import type { Frame } from './render';
 import { drawSpyglass, SHOUTS } from './spyglass';
@@ -490,7 +491,10 @@ function aboard(c: Ctx, f: Frame, says: (who: Speaker) => boolean, hour: number,
   }
   drawGull(c, 528, 233, false, f.still ? 0 : f.clock);
   const own = (who: Speaker) => (f.still && !says(who) ? 0 : f.clock);
-  drawTable(c, table, y - 4, watching ? null : f.still ? 0 : f.clock);
+  // By then she has drunk it.
+  const empty = f.line?.key === 'sail.arm' || f.line?.key === 'sail.nolook';
+  drawTable(c, table, y - 4, watching || empty ? null : f.still ? 0 : f.clock);
+  if (empty && !reachAt(f.line!.key, f.line!.age, f.still, CUP)?.held) drawCup(c, CUP, f.line!.key === 'sail.nolook');
   if (watching) {
     const stand = (who: 'paco' | 'captain', x: number) => {
       const clock = own(who);
@@ -509,12 +513,27 @@ function aboard(c: Ctx, f: Frame, says: (who: Speaker) => boolean, hour: number,
   }
   const arms = armsOf('captain', f);
   person(c, cx, floor, CAST.captain, { face: -1, talking: says('captain'), clock: own('captain'), arms: arms === 'up' ? 'up' : 'hips' });
-  drawCask(c, cask, floor + 2, 0.75, notYet);
+  // Something in there has manners.
+  const back = f.line?.key === 'sail.knock' && !f.still ? KNOCKS.back.findIndex(at => f.line!.age > at && f.line!.age < at + 0.22) : -1;
+  drawCask(c, cask + (back < 0 ? 0 : Math.floor(f.line!.age * 18) % 2 ? 2 : -2), floor + 2, 0.75, notYet);
+  if (back >= 0) for (const [dx, dy, w, h] of [[-34, -44, 8, 2], [-32, -56, 6, 2], [26, -44, 8, 2], [26, -56, 6, 2]]) slab(c, '#fff6d8', cask + dx, floor + dy, w, h);
   const him: PacoPose = { ...f.paco, casks: 0, clock: f.still && !f.paco.talking ? 0 : f.clock };
   // He pats it.
   if (f.line?.key === 'sail.ready') Object.assign(him, { face: 1, act: 'receive', held: null, stride: 0 });
+  if (f.line?.key === 'sail.knock') {
+    const age = f.still ? 0 : f.line.age;
+    const hits = KNOCKS.his.some(at => age > at && age < at + 0.14);
+    // Twice, with a knuckle, and then he waits.
+    Object.assign(him, { face: 1, act: age < 1.1 ? 'receive' : 'recoil', was: 'receive', into: 3, held: null, stride: 0 });
+    drawPaco(c, px + (age < 1.1 ? (hits ? 14 : 10) : 0), floor, him);
+    return;
+  }
   drawPaco(c, px, floor, him);
 }
+/** When he knocks, and when it does. */
+export const KNOCKS = { his: [0.35, 0.65], back: [1.5, 1.9] } as const;
+/** Where she keeps her tea, on a cask with a cloth on. */
+const CUP = [STERN.table - 4, STERN.floor - 62] as const;
 
 /** Whoever is there, and whatever moves. */
 export function drawDeck(ctx: Ctx, f: Frame, weather: Weather, t: number, says: (who: Speaker) => boolean, notYet: string): void {
@@ -571,6 +590,7 @@ export function drawDeck(ctx: Ctx, f: Frame, weather: Weather, t: number, says: 
   }
   lit(people.getContext('2d')!, tint);
   flat(ctx, people);
+  drawPorthole(ctx, f.line?.key ?? null, f.line?.age ?? 0, f.still, CUP);
   drawSpyglass(ctx, f, says);
   // The next hour is painted while this one is being read.
   if (k === 1 && hour < HOURS - 1) {

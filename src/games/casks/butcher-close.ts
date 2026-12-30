@@ -1,6 +1,7 @@
 /** What is looked at from closer to: a slice with a lighthouse through it, and half of somebody's bread. */
 import { hash01 } from '../engine';
 import { dot, oval, poly, slab, stroke, type Ctx } from './brush';
+import { huge } from './closer';
 import type { LineKey } from './lines/en';
 import { mouthAt } from './figure';
 import { inked } from './pixels';
@@ -9,15 +10,16 @@ import type { Frame, Mouth } from './render';
 import type { Speaker, Story } from './story';
 import { mix } from './tones';
 
-export type Near = 'thin' | 'bread' | 'door';
-const NEAR_BY: Partial<Record<LineKey, Near>> = { 'cut.thin': 'thin', 'crumb.half': 'bread', 'crumb.who': 'bread', 'crumb.you': 'bread', 'tue.ten': 'door', 'tue.tide': 'door', 'tue.queue': 'door' };
+export type Near = 'thin' | 'huge' | 'bread' | 'door';
+const NEAR_BY: Partial<Record<LineKey, Near>> = { 'cut.thin': 'thin', 'cut.hamish': 'huge', 'crumb.half': 'bread', 'crumb.who': 'bread', 'crumb.you': 'bread', 'tue.ten': 'door', 'tue.tide': 'door', 'tue.queue': 'door' };
 /** Which of them a line is told with, if any. */
 export const closing = (f: { story: Story; line: { key: LineKey; age: number } | null }): Near | null => (f.story.place === 'butcher' && !f.story.away && f.line && NEAR_BY[f.line.key]) || null;
 
 /** Where everybody's words go in it. */
 export function nearMouth(who: Speaker, near: Near, camera: number): Mouth | null {
   if (near === 'thin') return null;
-  if (near === 'door') return who === 'captain' ? { x: camera + 112, y: 206 } : { x: camera + 520, y: 234 };
+  if (near === 'huge') return { x: camera + 200, y: 92 };
+  if (near === 'door') return { x: camera + 112, y: 206 };
   return { x: camera + (who === 'nuria' ? 190 : 450), y: 74 };
 }
 
@@ -169,7 +171,7 @@ function nuria(c: Ctx, how: Look, mouth: 0 | 1 | 2, shut: boolean): void {
 }
 
 /** Paco, for once on the side of the table where it arrives. */
-function him(c: Ctx, how: Look, chew: number, shut: boolean, mouth: 0 | 1 | 2): void {
+export function him(c: Ctx, how: Look, chew: number, shut: boolean, mouth: 0 | 1 | 2): void {
   const [S, s, d, D] = TAN;
   poly(c, D, -26, 36, 22, 36, 28, 70, -30, 70);
   poly(c, d, -10, 40, 22, 40, 28, 70, -12, 70);
@@ -382,6 +384,7 @@ export function close(ctx: Ctx, f: Frame, near: Near, t: number, says: (who: Spe
   ctx.save();
   ctx.translate(f.camera, 0);
   if (near === 'thin') thin(ctx, f, t);
+  else if (near === 'huge') huge(ctx, f, t, says('hamish'));
   else bread(ctx, f, t, says);
   ctx.restore();
 }

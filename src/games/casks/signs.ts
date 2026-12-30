@@ -34,11 +34,14 @@ const BOARDS = {
   toLet: ['TO LET', 'SE ALQUILA', 'PER LLOGAR', 42],
   empty: ['EMPTY', 'VACÍA', 'BUIDA', 22], also: ['ALSO', 'TAMBIÉN', 'TAMBÉ', 30],
   // Who is asleep in the barrels.
-  again: ['AGAIN', 'OTRA', 'TORNA', 21], my: ['MY', 'MI', 'LA', 21], ex: ['EX', 'EX', 'EX', 21], never1: ['NEVER', 'NUNCA', 'MAI', 21], never2: ['AGAIN', 'MÁS', 'MÉS', 21],
+  again: ['AGAIN', 'OTRA', 'TORNA', 21], my: ['MY', 'MI', 'AI,', 21], ex: ['EX', 'EX', "L'EX", 21], never1: ['NEVER', 'NUNCA', 'NO HI', 21], never2: ['AGAIN', 'MÁS', 'TORNO', 21],
   moira: ['SORRY', 'PERDÓN', 'PERDÓ', 24], ask1: ["DON'T", 'TÚ', 'TU', 21], ask2: ['ASK', 'CALLA', 'CALLA', 21], last1: ['LAST', 'Y YA', 'I', 21], last2: ['ONE', 'ESTÁ', 'PROU', 21],
   // The beach.
   slept1: ['FERNANDO', 'AQUÍ DURMIÓ', 'AQUÍ DORMÍ', 42], slept2: ['SLEPT HERE', 'FERNANDO', 'FERNANDO', 42],
   wreck: ['NO. 1', 'N.º 1', 'NÚM. 1', 24], ferry: ['NO. 2', 'N.º 2', 'NÚM. 2', 23],
+  // What he would sooner have painted on a lid, and what the wet leaves of it: the first row and, of the longer one, the last.
+  lidSorry1: ['SO', 'PER', 'PER', 18], lidSorry2: ['RRY', 'DÓN', 'DÓ', 18],
+  lidDrink1: ['DR', 'BÉ', 'BE', 18], lidDrink2: ['INK', 'BE', 'U', 18], lidDrink3: ['ME', 'ME', 'ME', 18],
   // The harbour, the shop, the pub and the square.
   buttons: ['BOTONS · BUTTONS', 'BOTONES · BUTTONS', 'BOTONS · BUTTONS', 84], glass1: ['BOTONS', 'BOTO', 'BOTONS', 25], glass2: ['', 'NES', '', 25],
   open: ['OPEN', 'ABIERTO', 'OBERT', 28], phone: ['PHONE', 'TELF.', 'TELF.', 21],
@@ -48,8 +51,16 @@ const BOARDS = {
   // The butcher's: what is on, on a slate, and what is on once somebody has owned up.
   today: ['TODAY', 'HOY', 'AVUI', 38], after: ['TOMORROW', 'MAÑANA', 'DEMÀ', 38],
   tuesday: ['TUESDAY', 'MARTES', 'DIMARTS', 38], foremost: ['FIRST', 'PRIMERO', 'PRIMER', 38],
+  // What is cut into the bridge once somebody has done four out of four on it: the word that each verse ends on.
+  c_park: ['DARK', 'PERSIANA', 'FOSCA', 46], c_coat: ['GOAT', 'PAREJA', 'MAI', 46], c_plate: ['BAIT', 'RETRATO', 'RECONEIX', 46],
+  c_hat: ['FLAT', 'TRASTERO', 'ESTRET', 46], c_string: ['SPRING', 'ABRIL', 'ABRIL', 46], c_boot: ['COMPANY', 'HABLAR', 'MARMOTA', 46],
+  c_head: ['INSTEAD', 'CABRA', 'ABRIGADA', 46], c_school: ['SCHOOL', 'SOCORRO', 'PLASTILINA', 46], c_chair: ['HAIR', 'COPETE', 'CLATELL', 46],
+  c_clock: ['ROCK', 'ROCA', 'ROC', 46], c_town: ['DOWN', 'CUENTA', 'CREU', 46], c_door: ['SHORE', 'LLAMA', 'PERFUM', 46],
+  c_born: ['CRIED', 'PERDÓN', 'VERGONYA', 46],
   // Can MacPuig, and what is held up for him to see on the way out.
-  sit: ['SIT', 'SIÉNTATE', 'SEU', 40], score: ['9.5', '9,5', '9,5', 12]
+  sit: ['SIT', 'SIÉNTATE', 'SEU', 40], score: ['9.5', '9,5', '9,5', 12],
+  // A ticket for the boat that did not go back, and what the captain does to it.
+  goback: ['RETURN', 'VUELTA', 'TORNADA', 34], onmonday: ['MONDAY', 'LUNES', 'DILLUNS', 32], missed: ['MISSED', 'PERDIDO', 'PERDUT', 50]
 } as const satisfies Record<string, readonly [string, string, string, number]>;
 export type Sign = keyof typeof BOARDS;
 

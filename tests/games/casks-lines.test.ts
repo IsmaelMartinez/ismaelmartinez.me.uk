@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { hint } from '../../src/games/casks/hints';
 import { seededRng } from '../../src/games/engine/math';
 import { en } from '../../src/games/casks/lines/en';
 import { HEADS, PLACE_NAMES, RAISED, type Place, type Spot } from '../../src/games/casks/places';
@@ -9,6 +10,7 @@ import {
 } from '../../src/games/casks/story';
 import { LEFT_OUT, POCKETS, lastNight } from '../../src/games/casks/lastbeach';
 import { UPHILL } from '../../src/games/casks/uphill';
+import { PATIENCE, dawdled } from '../../src/games/casks/morning';
 import { EARLY, FOUND, LATE, flat, staged, wander } from './casks-play';
 
 describe('Two Casks: everything there is to say', () => {
@@ -120,7 +122,7 @@ describe('Two Casks: everything there is to say', () => {
       run(where, beats);
     }
     // And every conversation there is, whatever he has with him and whatever he has heard before.
-    const TABLE: Record<Talker, Place> = { captain: 'harbour', fisher: 'harbour', mum: 'harbour', message: 'harbour', leaving: 'harbour', hamish: 'square', nuria: 'square', quim: 'pub', dolors: 'pub', tomato: 'pub', regular: 'pub', champion: 'pub', donkey: 'pub', granny: 'pub', gerald: 'shop', form1: 'shop', form2: 'shop', form3: 'shop', troll: 'hill', ramon: 'hill', angels: 'still', ferran: 'house', avia: 'house', washing: 'house', sure1: 'house', sure2: 'house', sure3: 'house', hook1: 'butcher', hook2: 'butcher', hook3: 'butcher', hook4: 'butcher', steak: 'butcher', lead: 'night', lid: 'night' };
+    const TABLE: Record<Talker, Place> = { captain: 'harbour', fisher: 'harbour', mum: 'harbour', message: 'harbour', leaving: 'harbour', hamish: 'square', nuria: 'square', quim: 'pub', dolors: 'pub', tomato: 'pub', regular: 'pub', champion: 'pub', donkey: 'pub', granny: 'pub', gerald: 'shop', form1: 'shop', form2: 'shop', form3: 'shop', troll: 'hill', ramon: 'hill', angels: 'still', ferran: 'house', avia: 'house', washing: 'house', sure1: 'house', sure2: 'house', sure3: 'house', hook1: 'butcher', hook2: 'butcher', hook3: 'butcher', hook4: 'butcher', steak: 'butcher', lead: 'night', lid: 'night', notes: 'pub' };
     for (const talk of TALKERS) {
       for (const items of [['boot'], [...ITEMS], FOUND, ITEMS.filter(i => i !== 'boot' && i !== 'list')] as Item[][]) {
         for (const asked of [[], ['captain.luck', 'fisher.her', 'told', 'gerald.shoe'], ['angels.first', 'granny.halo', 'ferran.long', 'avia.first'], ['angels.halo'], ['angels.halo', 'granny.halo', 'angels.admit'], ['avia.first', 'avia.second'], ['avia.first', 'avia.second', 'avia.which']]) {
@@ -128,7 +130,8 @@ describe('Two Casks: everything there is to say', () => {
             for (let turn = 0; turn < 3; turn++) {
               const s = staged(TABLE[talk], 'sun', flags, items);
               Object.assign(s, { talk, asked: [...asked], turn, count: { sliced: turn, rubbed: turn }, excuses: [...EXCUSES], answers: [...EXCUSES], verses: [...VERSES, ...BLUNT] });
-              if (talk === 'quim' || talk === 'dolors') s.duel = { excuse: talk === 'dolors' && turn ? 'final' : EXCUSES[turn], right: 0, wrong: 0 };
+              if (talk === 'quim') s.answers = EXCUSES.slice(0, turn * 2);
+              if (talk === 'dolors') s.duel = { excuse: turn ? 'final' : EXCUSES[turn], right: 0, wrong: 0 };
               if (talk === 'troll') s.duel = { excuse: turn ? 'final' : VERSES[0], right: 0, wrong: 0 };
               if (talk === 'washing') s.duel = { excuse: turn ? 'final' : EXCUSES[0], right: 0, wrong: 0 };
               for (const { id, line } of choices(s)) {
@@ -204,12 +207,50 @@ describe('Two Casks: everything there is to say', () => {
         lent.place = place;
       }
     }
-    once(Object.assign(staged('pub', 'fog', ['quest', 'troll', 'bill']), { talk: 'granny', asked: ['regular.insult'] }), s => (choices(s).forEach(c => heard.add(c.line)), choose(s, 'half')));
+    // Something nobody has told him the answer to, the last of a song that ran out, and somebody calling from the foot of the tower.
+    for (const now of plain) for (let n = 0; n < 3; n++) for (const song of [[], ['coat']]) {
+      once(Object.assign(staged('hill', 'sun', ['troll']), { talk: 'troll', count: { free: n }, duel: { excuse: now, right: 0, wrong: 0, song } }) as Story, s => choose(s, 'sorry'));
+    }
+    once(staged('hill', 'sun', ['troll'], ['receipt']), s => act(s, 'use', 'lane'));
+    // And whoever has the last of the plain ones, for somebody who asks twice.
+    for (const last of BLUNT) {
+      const packed = Object.assign(staged('harbour', 'sun', ['cowGone', 'quest', 'bill', 'dominoes', 'fed', 'gullGone', 'agreed', 'hat', 'pancetta', ...over, 'scarf', 'sent', 'sawHouse', 'given', 'washed', 'against'], ['table', 'tenner', 'receipt', 'boot']), { verses: plain.filter(v => v !== last) });
+      for (let n = 0; n < 60; n++) once(packed, s => { const beats = hint(s); run(s, beats); return beats; });
+    }
+    // What he has written down, a little of it and all of it, and what is cut in the bridge.
+    for (const verses of [['coat'], plain]) once(Object.assign(staged('pub', 'sun', [], ['receipt']), { verses }), s => handle(s, 'look', 'receipt'));
+    for (const read of [0, 1]) once(Object.assign(staged('hill', 'sun', ['troll', 'crossed']), { count: { carved: 1, read } }), s => act(s, 'look', 'bridge'));
+    // Bout after bout for the fun of it, as the news from down the hill comes in, won, half won and lost.
+    for (const right of [4, 2, 0]) {
+      const pal = Object.assign(staged('hill', 'sun', ['troll', 'crossed']), { verses: [...plain] }) as Story;
+      const since: Flag[] = ['scarf', 'sawHouse', 'washed', 'against'];
+      for (let n = 0; n < 24; n++) {
+        if (n % 4 === 3 && since.length) pal.flags[since.shift()!] = true;
+        pal.talk = 'ramon';
+        for (let i = 0; i < 6 && pal.talk; i++) {
+          const beats = choose(pal, i === 0 ? 'bout' : i <= right ? pal.duel.excuse! : 'sorry');
+          where = pal;
+          listen(beats);
+          run(pal, beats);
+        }
+        expect(pal.talk).toBeNull();
+      }
+    }
+    // And all of Quim's lessons, over and over.
+    for (let turn = 0; turn < 12; turn++) {
+      const taught = Object.assign(staged('pub', 'sun', ['quest']), { turn, excuses: ['wallet', 'last'], answers: [], count: { lost: turn } }) as Story;
+      for (let i = 0; i < 9 && taught.answers.length < EXCUSES.length; i++) {
+        const beats = taught.talk ? choose(taught, choices(taught)[0].id) : act(taught, 'talk', 'quim');
+        where = taught;
+        listen(beats);
+        run(taught, beats);
+      }
+    }
     once(Object.assign(staged('harbour', 'sun', [...over, 'scarf'], ['table', 'tenner']), { talk: 'leaving', count: { 'used.door': 1 } }), s => choose(s, 'all'));
     // And every excuse to every excuse, over the bar and over the sink.
     for (const [who, place] of [['dolors', 'pub'], ['washing', 'house']] as const) {
       for (const now of [...EXCUSES, 'final'] as const) {
-        for (const id of [...EXCUSES, 'pay', 'um']) {
+        for (const id of [...EXCUSES, 'pay', 'um', 'how']) {
           for (let n = 0; n < 4; n++) {
             for (const wrong of [0, 1]) {
               const s = Object.assign(staged(place, 'sun', place === 'pub' ? ['quest'] : ['sawHouse']), {
@@ -311,6 +352,8 @@ describe('Two Casks: everything there is to say', () => {
         listen(beats);
       });
     }
+    // And whoever wakes up and does not complain.
+    once(Object.assign(createStory(), { count: { dawdles: PATIENCE } }), s => dawdled(s, act(s, 'look', 'sea')));
     // And the night before, from the first tin to the last guest.
     const night: Flag[] = ['cowGone', 'quest', 'crossed', 'washed', 'lastNight'];
     const seen: Flag[] = [...night, 'laid', 'tucked', 'guarded', 'thrown', 'bottled', 'waltzed', 'lidded'];
@@ -365,6 +408,31 @@ describe('Two Casks: everything there is to say', () => {
     once(Object.assign(staged('harbour', 'wind', [...tea], []), { asked: [...toldOf] }), s => act(s, 'use', 'back'));
     once(staged('harbour', 'sun', ['quest', 'cowGone', 'sawPub', 'against'], ['boot']), s => act(s, 'use', 'door'));
     for (const place of ['pub', 'square'] as const) once(Object.assign(staged('harbour', 'sun', ['weekend', 'quest', 'cowGone', 'sawPub', 'sawSquare'], ['boot']), { asked: OLD_NEWS }), s => act(s, 'use', place === 'pub' ? 'door' : 'up'));
+    // What everybody has to say to a man who has been seen off already, or has come down that hill without his hat and with his nose open.
+    for (const [place, by, spot] of [['square', 'harbour', 'up'], ['pub', 'harbour', 'door'], ['shop', 'harbour', 'shop'], ['house', 'hill', 'gate'], ['hill', 'house', 'front'], ['square', 'harbour', 'up']] as [Place, Place, Spot][]) {
+      const s = Object.assign(staged(by, 'sun', [...over, 'sent', 'gerald', 'sawShop', 'sawHouse', 'pegged', 'washed'], ['boot']), { count: { ended: place === 'hill' ? 0 : 1 } });
+      for (let i = 0; i < 4; i++) {
+        once(s, at => act(at, 'use', spot));
+        run(s, act(s, 'use', spot));
+        s.place = by;
+      }
+    }
+    // Thrown about for nothing but the speed of it, and three of each thing that has worn out.
+    for (const where_ of ['harbour', 'beach']) for (let hup = 0; hup < 3; hup++) once(Object.assign(staged('square', 'sun', over, ['boot']), { talk: 'hamish', count: { hup } }), s => (choices(s).forEach(c => heard.add(c.line)), choose(s, where_)));
+    for (let n = 9; n < 22; n++) {
+      const worn = () => Object.assign(staged('beach', 'sun', ['cowGone', 'quest', 'sawPub'], ['full', 'empty', 'boot', 'button']), { count: Object.fromEntries(['take', 'use', 'give', 'talk', 'moan', 'with'].map(v => [`no.${v}`, n])) });
+      for (const spot of visible(worn())) for (const verb of VERBS) once(worn(), s => act(s, verb, spot));
+      once(worn(), s => combine(s, 'boot', 'button'));
+      once(worn(), s => handle(s, 'moan', 'button'));
+    }
+    for (let lid = 0; lid < 16; lid++) for (const place of ['beach', 'hill'] as const) once(Object.assign(staged(place, 'sun', []), { count: { lid } }), s => handle(s, 'use', 'full'));
+    for (const items of [['tenner', 'list'], ['pound', 'list'], ['list']] as Item[][]) once(staged('pub', 'sun', ['quest', 'bill'], items), s => handle(s, 'look', 'list'));
+    once(Object.assign(staged('pub', 'sun', ['quest'], ['list']), { asked: ['hamish.night'] }), s => handle(s, 'look', 'list'));
+    once(staged('pub', 'sun', ['quest', 'bill'], ['tenner']), s => act(s, 'give', 'dolors', 'tenner'));
+    for (const item of ['boot', 'tin'] as const) once(staged('beach', 'sun', ['cowGone'], [item]), s => act(s, 'give', 'crab', item));
+    once(Object.assign(staged('house', 'sun', ['sawHouse'], []), { asked: ['avia.table'] }), s => act(s, 'use', 'basin'));
+    // The third of them, all in one go and in two.
+    for (const items of [['bread', 'tomato', 'goodoil'], ['bread', 'tomato'], ['rubbed', 'goodoil']] as Item[][]) once(staged('butcher', 'sun', [...eaten, 'packed', 'aired'], items), s => combine(s, items[0], items[1]));
     const spoken = Object.keys(en).filter(k => !/^(ui|verb|spot|hint|fernando)\./.test(k) && !/^item\.\w+$/.test(k));
     expect(spoken.filter(k => !heard.has(k))).toEqual([]);
     expect([...heard].filter(k => !(k in en))).toEqual([]);

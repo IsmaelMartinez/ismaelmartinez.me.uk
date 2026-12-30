@@ -10,15 +10,16 @@ import type { Shapes } from './fog';
 import { paco } from './paco';
 import { drawSheep, person } from './people';
 import { bathing, BURN, H, STONES, WIDTH } from './places';
-import { PIXEL, stamp } from './pixels';
+import { inked, PIXEL, stamp } from './pixels';
 import type { Frame } from './render';
 import type { Speaker, Weather } from './story';
 import { rowsOf } from './puppet';
 import { fill, picture, rough, streak } from './tones';
 import { GOATS, ramonAs, type Goat, type Hurt, type Mood } from './trolls';
-import { BRIDGE_LOSE, BRIDGE_WIN } from './bridge';
+import { BRIDGE_LOSE, BRIDGE_WIN, carved } from './bridge';
+import { createStanding, verdictOf } from './verdict';
 import { boardFor, signed } from './signs';
-import { wideOf } from './letters';
+import { letters, wideOf } from './letters';
 
 const WIDE = WIDTH.hill / PIXEL;
 /** The two edges of the road, where it is flat. */
@@ -1042,19 +1043,12 @@ function tally(ctx: Ctx, right: number, wrong: number, fresh: { mine: boolean; a
   for (let i = 0; i < BRIDGE_LOSE; i++) put(207 - i * 9, i, wrong, false);
 }
 
-const HITS = ['tro.hit1', 'tro.hit2', 'tro.hit3', 'tro.hit4'];
-const MISSES = /^tro\.(miss|sorry|legal|undone|lost)/;
-/** The score as it has just been said, since the story only writes it down once the next verse is over. */
-let told: { of: string; right: number; wrong: number } = { of: '', right: 0, wrong: 0 };
+const standing = createStanding();
 function scoreOf(f: Frame): { right: number; wrong: number; fresh: { mine: boolean; age: number } | null } {
-  const { right, wrong } = f.story.duel;
-  const of = `${right},${wrong}`;
-  const key = f.line?.key ?? '';
-  const [hit, miss] = [HITS.includes(key), MISSES.test(key)];
-  if (told.of !== of) told = { of, right, wrong };
-  if (hit) told = { of, right: right + 1, wrong };
-  else if (miss) told = { of, right, wrong: wrong + 1 };
-  return { ...told, fresh: (hit || miss) && key !== 'tro.lost' ? { mine: hit, age: f.still ? 9 : f.line!.age } : null };
+  const key = f.line?.key ?? null;
+  const { right, wrong } = standing(f.story, key);
+  const verdict = verdictOf(f.story, key);
+  return { right, wrong, fresh: verdict && verdict !== 'free' && key !== 'tro.lost' ? { mine: verdict === 'hit', age: f.still ? 9 : f.line!.age } : null };
 }
 
 const MOODS: Partial<Record<string, Mood>> = {
@@ -1072,7 +1066,9 @@ const moodOf = (key: string): Mood | undefined => {
   return some ? some[[...key].reduce((n, c) => (n * 7 + c.charCodeAt(0)) % 997, 0) % some.length] : MOODS[key];
 };
 /** Where he stands on his bridge, and off it. */
-const POSTS = { bridge: 336, bank: 440 } as const;
+const POSTS = { bridge: 336, bank: 440, goat: 498 } as const;
+/** When he last had his hands over the goat's ears, which he has to come back from. */
+let covered = -9;
 
 function trollAt(ctx: Ctx, f: Frame, speaks: boolean): void {
   const s = f.story;
@@ -1100,6 +1096,24 @@ function trollAt(ctx: Ctx, f: Frame, speaks: boolean): void {
     stride = age * 13;
     mood = 'goes';
   }
+  if (key === 'tro.yes.head' && (f.still || age > 1.1)) {
+    // To the goat, who has the scarf on.
+    face = 1;
+    mood = 'mild';
+  }
+  if (key === 'tro.sorry3') {
+    // Over to it, before it hears any more.
+    const k = f.still ? 1 : Math.min(1, age / 0.6);
+    x = POSTS.bridge + (POSTS.goat - POSTS.bridge) * k;
+    face = k < 1 ? 1 : -1;
+    mood = k < 1 ? 'goes' : 'covers';
+    if (k < 1) stride = age * 13;
+    covered = f.clock;
+  } else if (!f.still && f.clock > covered && f.clock - covered < 0.6) {
+    x = POSTS.goat + (POSTS.bridge - POSTS.goat) * ((f.clock - covered) / 0.6);
+    stride = f.clock * 13;
+    mood = 'goes';
+  }
   if (f.cued?.name === 'cross' && !f.still && f.cued.age < 1.2) {
     // Off his own bridge, to let somebody by.
     x = POSTS.bridge + (POSTS.bank - POSTS.bridge) * (f.cued.age / 1.2);
@@ -1107,11 +1121,22 @@ function trollAt(ctx: Ctx, f: Frame, speaks: boolean): void {
     mood = 'goes';
     face = 1;
   }
-  const y = Math.round(300 - rise(x) + (x > 300 && x < 400 ? 24 * (rise(x) / (HUMP * PIXEL)) : 0) + (key === 'mumcall.goes' ? 4 : 0));
+  const y = Math.round(300 - rise(x) + (x > 300 && x < 400 ? 24 * (rise(x) / (HUMP * PIXEL)) : 0) + (key === 'mumcall.goes' ? 4 : 0) - (mood === 'covers' ? 10 : 0));
   const hurt = (boxing || hushed(f) || f.cued?.name === 'gasp' ? Math.min(4, Math.max(score.right, hushed(f) ? 4 : 0)) : key === 'mumcall.goes' ? 4 : 0) as Hurt;
   const clock = speaks ? f.clock : passing(f);
   person(ctx, x, y, ramonAs({ mood, hurt, combed, scarf: !!s.flags.scarf && combed }), { face, clock, talking: speaks, stride });
-  if (boxing) at(ctx, 0, 0, PIXEL, () => tally(ctx, score.right, score.wrong, score.fresh));
+  if (s.talk === 'troll') at(ctx, 0, 0, PIXEL, () => tally(ctx, score.right, score.wrong, score.fresh));
+}
+
+/** One of his hands, over an ear that is not his. */
+function cups(ctx: Ctx, x: number, y: number, way: 1 | -1): void {
+  inked(ctx, 'cups', way, x, y, [16, 18, 16, 18], c => {
+    const p = (color: string, ...pts: number[]) => poly(c, color, ...pts.map((v, i) => (i % 2 ? v : v * way)));
+    p('#7d808a', -10, 14, -12, -8, -4, -16, 6, -14, 12, -4, 12, 8, 4, 16);
+    p('#a9aeaa', -9, 12, -11, -7, -4, -14, 4, -12, 6, 2, 0, 14);
+    for (const j of [-8, -2, 4]) stroke(c, '#62626f', 2, 2 * way, j, 12 * way, j + 1);
+    p('#c9ccc4', -9, -6, -4, -12, 0, -11, -6, -3);
+  });
 }
 
 function goatAt(ctx: Ctx, f: Frame, speaks: boolean): void {
@@ -1152,7 +1177,7 @@ function steps(ctx: Ctx): void {
 /** What the goat makes of it, out of ten. It has sat on worse panels. */
 function marks(ctx: Ctx, f: Frame): void {
   const { right, wrong, fresh } = scoreOf(f);
-  if (!fresh || fresh.age < 0.45) return;
+  if (!fresh || fresh.age < 0.45 || f.line?.key === 'tro.sorry3') return;
   const mark = fresh.mine ? Math.min(10, 6 + right) : Math.max(0, 3 - wrong);
   const up = Math.round(Math.min(1, (fresh.age - 0.45) * 5) * 13);
   const [x, y] = [226, 121 - up];
@@ -1275,6 +1300,25 @@ function parasol(ctx: Ctx, x: number, y: number): void {
   slab(ctx, '#e9c25c', cx - 6, cy - 14, 6, 8);
 }
 
+/** His best verse, cut into the course over the arch a letter at a time, and following the hump of it. */
+function carving(ctx: Ctx, verse: NonNullable<ReturnType<typeof carved>>): void {
+  const word = signed(`c_${verse}`);
+  const half = Math.ceil(wideOf(word) / 2) + 3;
+  for (let x = MIDDLE - half; x <= MIDDLE + half; x++) {
+    const [y, rim] = [edge(x) + 5, Math.abs(x - MIDDLE) === half];
+    slab(ctx, rim ? DYKE[4] : '#efe0bd', x, y, 1, 9);
+    slab(ctx, rim ? DYKE[4] : '#fff6dc', x, y, 1, 1);
+    slab(ctx, DYKE[4], x, y + 9, 1, 1);
+  }
+  let x = MIDDLE - wideOf(word) / 2;
+  for (const ch of word) {
+    const wide = wideOf(ch);
+    const y = edge(Math.round(x + wide / 2)) + 13;
+    letters(ctx, ch, x + wide / 2, y, '#4a3550');
+    x += wide + 1;
+  }
+}
+
 /** Whoever is there, and whatever moves. */
 export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says: (who: Speaker) => boolean): void {
   const t = passing(f);
@@ -1287,6 +1331,8 @@ export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says:
     smoke(ctx, t, wind);
     sock(ctx, wind, t);
     board(ctx, wind, t);
+    const best = carved(f.story);
+    if (best) carving(ctx, best);
   });
   // One of them never made the strip.
   const [sx, sy] = leant(492, 95);
@@ -1306,9 +1352,13 @@ export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says:
     words(ctx, signed('warm1'), 190, 290 - up, 9, '#fff6e0');
     words(ctx, signed('warm2'), 190, 290, 9, '#fff6e0');
   }
+  // Behind it, for as long as he has his hands over its ears.
+  const deaf = f.line?.key === 'tro.sorry3';
+  if (deaf) trollAt(ctx, f, says('troll'));
   goatAt(ctx, f, says('goat'));
+  if (deaf && (f.still || f.line!.age > 0.6)) for (const [x, way] of [[474, 1], [522, -1]] as const) cups(ctx, x, 230, way);
   if ((f.story.count.burn ?? 0) >= REGULAR) at(ctx, 0, 0, PIXEL, () => steps(ctx));
-  trollAt(ctx, f, says('troll'));
+  if (!deaf) trollAt(ctx, f, says('troll'));
   at(ctx, 0, 0, PIXEL, () => marks(ctx, f));
   if (inBurn(f)) bather(ctx, f);
   if (f.splash !== null && f.splash < 1.6 && f.cued?.name !== 'climb') at(ctx, 0, 0, PIXEL, () => dunked(ctx, f.still ? 0.7 : f.splash!));

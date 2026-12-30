@@ -18,9 +18,10 @@ import type { LineKey } from './lines/en';
 import { HEADS, PLACES, PLACE_NAMES, SPOTS, type Cast, type Place, type Spot } from './places';
 import { AGAIN, MOANS, MOANS_BACK, SHOWN, VOICE } from './replies';
 import { chat, choices, dishes, faceOf, knowsHat, meetCaptain, throwMe, topics, TO_LOSE, TO_WIN } from './talk';
-import { TAUGHT, boutOf, lesson, went } from './bridge';
+import { BRIDGE_LOSE, BRIDGE_WIN, TAUGHT, lesson, notebook, noted, went } from './bridge';
 import { SINK_LOSE, SINK_WIN, UPHILL, held, tuck, uphill, uphillFrom } from './uphill';
 import { aside, stirred } from './asides';
+import { fedUp } from './morning';
 import { inHand, night, nightPockets, pair, pocketsIn, putOut } from './lastbeach';
 import { aboard, delivers, outside, tipped, unpack } from './weekend';
 import { climb, goTo, leave, out, pub, shop, spite } from './ways';
@@ -53,7 +54,9 @@ export function visible(s: Story): Spot[] {
       chair: !(s.flags.dug && s.weather === 'wind'),
       tenant: clear && !!s.flags.cowGone,
       empty: !has(s, 'empty') && !has(s, 'table'),
-      full: !has(s, 'full')
+      full: !has(s, 'full'),
+      // Put up once there is nothing left there but the dent.
+      slept: !!s.flags.sawPub && (has(s, 'empty') || has(s, 'table')) && has(s, 'full')
     },
     harbour: {
       // Out of the rain, with company.
@@ -136,10 +139,14 @@ const knows = (s: Story): boolean => !!s.flags.quest || has(s, 'list');
 const NOT_YET: LineKey[] = ['notyet.1', 'notyet.2', 'notyet.3', 'notyet.4'];
 
 /** The two casks behave the same on the sand and in his trousers. */
+const SHUT: readonly LineKey[] = ['notyet.shut', 'notyet.lean', 'notyet.bung', 'notyet.ferry'];
+
 function useCask(s: Story, cask: 'empty' | 'full'): Beat[] {
   if (cask === 'full') {
+    // One that is a joke, and then two that are only a man and a cask, so that it is still worth something at the end.
     const says: LineKey[] = UPHILL.includes(s.place) ? ['notyet.5', ...NOT_YET] : NOT_YET;
-    return paco(says[s.turn % says.length]);
+    const n = times(s, 'lid');
+    return [...paco(n % 3 ? SHUT[(n - 1 - Math.floor(n / 3)) % SHUT.length] : says[(n / 3) % says.length]), again('lid')];
   }
   if (s.flags.tasted) return paco('taste.again');
   return [cue('drop'), ...paco('taste.drop', 'taste.verdict'), flag('tasted')];
@@ -172,6 +179,7 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
         : [cue('ring'), ...paco('mum.charges'), ...say('mum', 'mum.hello'), ...paco('mum.fine'), ...say('mum', 'mum.eaten'), flag('metMum'), talk('mum')];
     case 'quim':
       if (s.flags.bill) return chat(s, 'regular', 'quim.after', 'idle.quim');
+      if (s.answers.length === EXCUSES.length) return say('quim', 'quim.ready');
       return [
         ...(s.flags.metQuim ? say('quim', 'quim.again') : [...say('quim', 'quim.hello'), ...paco('quim.sport'), ...say('quim', 'quim.rules', 'quim.go')]),
         flag('metQuim'),
@@ -209,7 +217,7 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
     case 'nuria':
       return [...(s.flags.fed ? chat(s, 'nuria', 'nuria.up', 'idle.nuria2') : chat(s, 'nuria', s.flags.metNuria ? 'nuria.again' : 'nuria.hello', 'idle.nuria')), flag('metNuria')];
     case 'hamish':
-      return [...chat(s, 'hamish', s.flags.metHamish ? 'hamish.again' : 'hamish.hello', 'idle.hamish'), flag('metHamish')];
+      return [...chat(s, 'hamish', s.flags.hat ? 'hamish.thrown' : s.flags.metHamish ? 'hamish.again' : 'hamish.hello', 'idle.hamish'), flag('metHamish')];
     case 'tower':
       return say('tower', s.flags.fed ? 'tower.up' : 'tower.wait');
     case 'band':
@@ -344,7 +352,7 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
       ? paco('talk.crab2')
       : [...paco('crab.swap'), lose('thistle'), ...say('crab', 'crab.snip'), gain('list'), ...paco('crab.bottle', 'crab.letter', 'crab.list', 'crab.hand'), ...say('fernando', 'nobody.drunk')];
   }
-  if (spot === 'crab') return paco('crab.no');
+  if (spot === 'crab') return paco(has(s, 'list') ? 'talk.crab2' : item === 'boot' || item === 'tin' ? `crab.${item}` : 'crab.no');
   if (spot === 'thistle' && item === 'towel') return takeIt(s, spot);
   // Whatever is still on the bar or the stall is as good as what he has of it.
   if (spot === 'loaf' && item === 'tomato') return has(s, 'bread') ? rub(s) : takeIt(s, spot);
@@ -387,6 +395,8 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if (spot === 'captain' && (item === 'button' || item === 'receipt')) return say('captain', item === 'button' ? 'fare.nice' : 'fare.no');
   if (spot === 'dolors' && item === 'pound') return s.flags.bill ? pay() : say('dolors', 'pay.before');
   if (spot === 'captain' && item === 'tin') return say('captain', 'give.captainTin');
+  // She knows a note when she sees one, and it is not a note that she is owed.
+  if (spot === 'dolors' && item === 'tenner') return [...say('dolors', 'show.dolors.tenner'), ...(s.flags.paid ? [] : say('dolors', 'show.dolors.tenner2'))];
   if (spot === 'cow' && item === 'button') return paco('give.cowButton');
   if (spot === 'gull' && item === 'tin') return paco('give.gullTin');
   if (spot === 'door' && item === 'boot') return pub(s);
@@ -418,13 +428,21 @@ function rub(s: Story): Beat[] {
   return has(s, 'rubbed') ? paco('make.one') : [...paco(times(s, 'rubbed') ? 'make.how2' : 'make.how'), talk('tomato')];
 }
 
+/** The third one, for the two at the butcher's door: by then nobody has to tell his hands. */
+const alone = (s: Story): boolean => s.place === 'butcher' && !!s.flags.aired && !s.flags.vegFed;
+function unaided(s: Story): Beat[] {
+  const oil = has(s, 'goodoil');
+  return [...say('title', 'third.hands'), lose('bread'), lose('tomato'), ...(oil ? [lose('goodoil')] : []), gain(oil ? 'sandwich' : 'rubbed'), ...paco(oil ? 'third.done' : 'third.dry')];
+}
+
 /** Two things he is carrying, one used on the other. */
 export function combine(s: Story, one: Item, two: Item): Beat[] {
   if (s.talk || s.flags.done || one === two || !has(s, one) || !has(s, two)) return [];
   s.turn++;
   if (s.place === 'night') return pair(s, one, two);
   const both = (a: Item, b: Item) => (one === a && two === b) || (one === b && two === a);
-  if (both('tomato', 'bread')) return rub(s);
+  if (both('tomato', 'bread')) return alone(s) ? unaided(s) : rub(s);
+  if (alone(s) && both('rubbed', 'goodoil')) return [...say('title', 'third.oil'), lose('rubbed'), lose('goodoil'), gain('sandwich'), ...paco('third.done')];
   if (both('rubbed', 'oil')) return has(s, 'fishy') ? paco('make.one') : [lose('rubbed'), lose('oil'), gain('fishy'), ...paco('make.fishy')];
   if (both('rubbed', 'goodoil')) return [lose('rubbed'), lose('goodoil'), gain('sandwich'), ...paco('make.good'), ...say('fernando', 'nobody.bread')];
   if (both('bread', 'oil') || both('bread', 'goodoil')) return paco('make.first');
@@ -445,9 +463,9 @@ export function combine(s: Story, one: Item, two: Item): Beat[] {
 /** The answers for whatever has none of its own. */
 const SHRUG: Record<Exclude<Verb, 'look'> | 'with', LineKey[]> = {
   take: ['no.take1', 'no.take2', 'no.take3', 'no.take4', 'no.take5'],
-  use: ['no.use1', 'no.use2', 'no.use3', 'no.use4', 'no.use5'],
-  give: ['no.give1', 'no.give2', 'no.give3'],
-  talk: ['no.talk1', 'no.talk2', 'no.talk3', 'no.talk4', 'no.talk5'],
+  use: ['no.use1', 'no.use2', 'no.use3', 'no.use4', 'no.use5', 'no.use6'],
+  give: ['no.give1', 'no.give2', 'no.give3', 'no.give4'],
+  talk: ['no.talk1', 'no.talk2', 'no.talk3', 'no.talk4', 'no.talk5', 'no.talk6'],
   moan: ['no.moan1', 'no.moan2', 'no.moan3', 'no.moan4', 'no.moan5'],
   with: ['no.with1', 'no.with2', 'no.with3', 'no.with4', 'no.with5', 'no.with6', 'no.with7', 'no.with8']
 };
@@ -459,10 +477,12 @@ const FALSE: Partial<Record<LineKey, (s: Story, spot?: Spot) => boolean>> = {
   'no.give1': s => !has(s, 'button'),
   'no.give3': s => !has(s, 'empty') || !has(s, 'full') || !has(s, 'boot')
 };
-/** Each in its turn, and none again until all the others have been. */
+/** Each in its turn, and none again until all the others have been. After two of each Fernando has heard enough. */
 function shrug(s: Story, verb: keyof typeof SHRUG, spot?: Spot): Beat[] {
   const fits = SHRUG[verb].filter(line => !FALSE[line]?.(s, spot));
-  return [...paco(fits[times(s, `no.${verb}`) % fits.length]), again(`no.${verb}`)];
+  const n = times(s, `no.${verb}`);
+  const more = n - fits.length * 2;
+  return [...(more < 0 ? paco(fits[n % fits.length]) : say('fernando', `enough.${verb}${more % 2 ? 2 : 1}`)), again(`no.${verb}`)];
 }
 
 /** What a thing looks like now, which is not always what it looked like before. */
@@ -567,11 +587,11 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
 function promises(s: Story): LineKey[] {
   const kept: [LineKey, LineKey, boolean][] = [
     ['promise.fish', 'kept.fish', has(s, 'boot')],
-    ['promise.bill', s.flags.paid ? (s.flags.kissed ? 'kept.billAll' : 'kept.billKiss') : s.flags.kissed ? 'kept.billPay' : 'kept.bill', !!s.flags.bill],
+    ['promise.bill', s.flags.paid ? (s.flags.kissed ? 'kept.billAll' : 'kept.billKiss') : has(s, 'pound') ? 'kept.billPound' : has(s, 'tenner') ? 'kept.billTen' : s.flags.kissed ? 'kept.billPay' : 'kept.bill', !!s.flags.bill],
     ['promise.nuria', times(s, 'sliced') ? 'kept.nuriaSliced' : 'kept.nuria', !!s.flags.fed],
-    ['promise.caber', s.flags.hat ? 'kept.caberDone' : 'kept.caber', !!s.flags.agreed || !!s.flags.hat]
+    [asked(s, 'hamish.night') ? 'promise.caber2' : 'promise.caber', s.flags.hat ? 'kept.caberDone' : 'kept.caber', !!s.flags.agreed || !!s.flags.hat]
   ];
-  return [...kept.map(([open, done, yes]) => (yes ? done : open)), s.flags.hat ? 'kept.hat' : 'promise.hat'];
+  return [...kept.map(([open, done, yes]) => (yes ? done : open)), s.flags.hat ? 'kept.hat' : knowsHat(s) ? 'promise.hat2' : 'promise.hat'];
 }
 
 /** Something done to a thing he is carrying. */
@@ -582,6 +602,8 @@ export function handle(s: Story, verb: Verb, item: Item): Beat[] {
   const up = held(s, verb, item);
   if (up) return up;
   if (verb === 'look' && item === 'list') return paco('item.list.look', ...promises(s));
+  // On the back of it is every rude thing that he has been taught.
+  if (verb === 'look' && item === 'receipt' && noted(s).length) return [...(asked(s, 'note.back') ? [] : [...paco('item.receipt.mine'), ask('note.back')]), ...notebook(s)];
   if (verb === 'look' && item === 'receipt' && knows(s)) return paco('item.receipt.mine');
   if (item === 'ticket' && s.flags.staying && verb === 'look') return paco('item.ticket.stamped');
   if (item === 'boot' && s.flags.shod && (verb === 'look' || verb === 'use')) return paco('item.boot.off');
@@ -600,6 +622,7 @@ const PEOPLE: Spot[] = ['captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer
 export function plain(spot: Spot, s: Story): Verb {
   if (s.place === 'night') return spot === 'path' ? 'use' : spot === 'donkey' ? 'talk' : 'look';
   if (WAYS.includes(spot) || (spot === 'hill' && s.place === 'square' && s.flags.hat) || (spot === 'shop' && s.flags.gerald) || (spot === 'stall' && s.flags.sawButcher) || (spot === 'wreck' && s.flags.sawWreck)) return 'use';
+  if (spot === 'sky' && fedUp(s)) return 'moan';
   return PEOPLE.includes(spot) ? 'talk' : 'look';
 }
 
@@ -607,7 +630,7 @@ export function plain(spot: Spot, s: Story): Verb {
 function talkIn(s: Story, who: unknown): Story {
   const talk = TALKERS.find(t => t === who);
   if (s.talk || !talk || ['quim', 'dolors', 'troll', 'washing'].includes(talk)) return s;
-  const there = talk === 'tomato' ? has(s, 'tomato') : HEADS[s.place][faceOf(talk) as Cast];
+  const there = talk === 'tomato' ? has(s, 'tomato') : talk === 'notes' ? noted(s).length > 0 : HEADS[s.place][faceOf(talk) as Cast];
   return there && choices({ ...s, talk }).length ? { ...s, talk } : s;
 }
 
@@ -622,14 +645,14 @@ function boutIn({ talk, duel, place, flags, asked: told }: Partial<Story>): Pick
   }[talk as 'quim' | 'dolors' | 'troll' | 'washing'];
   if (!talk || !here) return none;
   const known = talk === 'troll' ? SUNG.includes(excuse as string) : EXCUSES.includes(excuse as Excuse);
-  const [most, least] = boutOf({ flags: flags ?? {} });
-  const [win, lost] = talk === 'troll' ? [most + 1, least] : talk === 'washing' ? [SINK_WIN, SINK_LOSE] : [TO_WIN, TO_LOSE];
+  const [win, lost] = talk === 'troll' ? [BRIDGE_WIN + 1, BRIDGE_LOSE] : talk === 'washing' ? [SINK_WIN, SINK_LOSE] : [TO_WIN, TO_LOSE];
   // Quim may be waiting to be told one. She never is, and only she has a last one, for whoever has three.
-  if (!known && excuse !== (talk === 'quim' ? null : 'final')) return none;
+  if (talk === 'quim' ? excuse !== null && !known : !known && excuse !== 'final') return none;
   if (talk === 'troll' && flags?.crossed && !known) return none;
   const score = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < most;
   if (!score(right, win) || !score(wrong, lost) || (excuse === 'final' && right !== win - 1)) return none;
-  return { talk, duel: { excuse, right, wrong, ...(talk === 'troll' && Array.isArray(duel.song) && { song: duel.song.filter(v => SUNG.includes(v)) }) } };
+  // He used to wait for an answer as well.
+  return { talk, duel: { excuse: talk === 'quim' ? null : excuse, right, wrong, ...(talk === 'troll' && Array.isArray(duel.song) && { song: duel.song.filter(v => SUNG.includes(v)) }) } };
 }
 
 /** A story read back from the device, or null if it is not one this version can carry on. */

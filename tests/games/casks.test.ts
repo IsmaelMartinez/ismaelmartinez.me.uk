@@ -138,7 +138,8 @@ describe('Two Casks: chapter one, up to the hat', () => {
       pick(s, 'bye');
     }
     expect(play(s, 'talk', 'band')).toContain('lesson.band2');
-    expect(play(s, 'talk', 'tower')).toContain('lesson.tower2');
+    // The one at the foot of the tower had not waited to be asked.
+    expect(s.verses).toContain('head');
     goTo(s, 'hill');
     play(s, 'talk', 'troll');
     for (let i = 0; i < 12 && s.talk && s.duel.excuse !== 'final'; i++) pick(s, s.verses.includes(s.duel.excuse!) ? s.duel.excuse! : 'sorry');

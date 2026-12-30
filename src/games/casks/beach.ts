@@ -686,6 +686,28 @@ function castle(ctx: Ctx): void {
 
 const PAPER = ['#e0524a', '#f0c04c', '#4f9a7a', '#e88a5a', '#7a8ac8'];
 
+/** A deck chair that saw it all, by its feet. It is painted live, since there is a wind that it goes off with. */
+export function deckchair(ctx: Ctx, stands = true): void {
+  if (stands) under(ctx, 520, 299, 25);
+  const wood = ['#d9a870', '#9a6a48', '#694538'];
+  stroke(ctx, wood[2], 3, 512, 298, 545, 264);
+  stroke(ctx, wood[2], 3, 542, 298, 518, 270);
+  // The cloth hangs in two broad stripes and a narrow one, and sags where people have been.
+  fill(ctx, 250, 129, 25, 18, (x, y) => {
+    const down = y - 130;
+    if (down < 0) return null;
+    const from = down < 12 ? 268 - down * 1.25 + Math.sin((down / 12) * Math.PI) * 1.6 : 251 + (14 - down) * 0.6;
+    const wide = down < 11 ? 6 : 18 - (down - 11) * 2;
+    if (x < from || x >= from + wide || down > 13) return null;
+    const i = down < 11 ? Math.floor(((x - from) / wide) * 3) : 2 - Math.min(2, Math.max(0, down - 11));
+    return i === 0 ? '#5fb0c6' : i === 1 ? '#fff6e2' : '#2f6a8c';
+  });
+  stroke(ctx, wood[1], 3, 504, 298, 539, 260);
+  stroke(ctx, wood[0], 1, 503, 296, 537, 259);
+  stroke(ctx, wood[1], 3, 534, 298, 508, 274);
+  stroke(ctx, wood[0], 1, 533, 296, 508, 273);
+}
+
 function party(ctx: Ctx): void {
   // The fire, out, and swearing it was never lit.
   oval(ctx, '#8b7269', 766, 307, 36, 9);
@@ -708,25 +730,6 @@ function party(ctx: Ctx): void {
     .gKkk......kkKKKkb.
     .kk............kk..`), { k: '#231a22', K: '#3f3038', g: '#6f6068', a: '#b5a9a8', e: '#ff8a3c', E: '#ffd06a', b: '#8a5f42' }, 374 * 2, 145 * 2);
   for (const i of [0, 1, 2, 3, 4, 5]) ring(i);
-  // A deck chair that saw it all.
-  under(ctx, 520, 299, 25);
-  const wood = ['#d9a870', '#9a6a48', '#694538'];
-  stroke(ctx, wood[2], 3, 512, 298, 545, 264);
-  stroke(ctx, wood[2], 3, 542, 298, 518, 270);
-  // The cloth hangs in two broad stripes and a narrow one, and sags where people have been.
-  fill(ctx, 250, 129, 25, 18, (x, y) => {
-    const down = y - 130;
-    if (down < 0) return null;
-    const from = down < 12 ? 268 - down * 1.25 + Math.sin((down / 12) * Math.PI) * 1.6 : 251 + (14 - down) * 0.6;
-    const wide = down < 11 ? 6 : 18 - (down - 11) * 2;
-    if (x < from || x >= from + wide || down > 13) return null;
-    const i = down < 11 ? Math.floor(((x - from) / wide) * 3) : 2 - Math.min(2, Math.max(0, down - 11));
-    return i === 0 ? '#5fb0c6' : i === 1 ? '#fff6e2' : '#2f6a8c';
-  });
-  stroke(ctx, wood[1], 3, 504, 298, 539, 260);
-  stroke(ctx, wood[0], 1, 503, 296, 537, 259);
-  stroke(ctx, wood[1], 3, 534, 298, 508, 274);
-  stroke(ctx, wood[0], 1, 533, 296, 508, 273);
   // A hat nobody has claimed.
   under(ctx, 554, 302, 15);
   picture(ctx, rowsOf(`
@@ -831,8 +834,8 @@ export function prints(ctx: Ctx): void {
   [[312, 173], [334, 175], [356, 170], [380, 173], [402, 175], [426, 174], [485, 175], [518, 176], [540, 175]].forEach(([x, y]) => picture(ctx, hoof, paint, x * 2, y * 2));
 }
 
-/** With nobody's footprints on it, for the night before. */
-export function beach(ctx: Ctx, clean = false): void {
+/** With nobody's footprints on it, for the night before, and the tide where it was then. */
+export function beach(ctx: Ctx, clean = false, tide?: (ctx: Ctx, edge: (x: number) => number) => void): void {
   headland(ctx);
   lighthouse(ctx, 290, 172, 0.95);
   hill(ctx);
@@ -842,11 +845,13 @@ export function beach(ctx: Ctx, clean = false): void {
   for (const [x, y, w, h, seed] of [[668, 150, 30, 24, 11], [692, 152, 30, 31, 9], [650, 151, 26, 19, 5], [679, 153, 24, 18, 18], [637, 152, 16, 10, 14], [663, 154, 24, 11, 25], [698, 155, 18, 14, 29]]) crag(ctx, x, y, w, h, seed, seed % 2 ? GREY : DARK);
   for (let i = 0; i < 7; i++) clump(ctx, 630 + i * 11, 155 + (i % 2), 6, 7, i * 7, GRASS);
   litter(ctx);
+  tide?.(ctx, WET);
   // Marram, holding the dunes down.
   for (const [x, y, n] of [[150, 138, 6], [178, 138, 7], [309, 135, 6], [337, 136, 5], [428, 141, 7], [448, 140, 6], [488, 146, 6], [520, 146, 7], [8, 148, 8], [104, 141, 5]]) clump(ctx, x, y, n, 7, x, MARRAM);
   wreck(ctx);
   pool(ctx);
   party(ctx);
+  if (clean) deckchair(ctx);
   castle(ctx);
   if (!clean) prints(ctx);
   // Driftwood, in the shape of something with antlers.
@@ -881,7 +886,7 @@ export function beach(ctx: Ctx, clean = false): void {
 export const beachShapes: Shapes = {
   back: [
     ['far', headland],
-    ['near', ctx => [party, castle].forEach(draw => draw(ctx))]
+    ['near', ctx => [party, deckchair, castle].forEach(draw => draw(ctx))]
   ],
   lost: [
     ['far', ctx => {

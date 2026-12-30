@@ -219,6 +219,8 @@ export interface Mood {
   arms?: 'up' | 'fist' | 'point' | 'cap';
   /** Looking at what is in front of them. */
   down?: boolean;
+  /** With both eyes as wide as they go. */
+  stare?: boolean;
 }
 
 /** One of them. `n` is who. */
@@ -233,6 +235,14 @@ function somebody(n: number, close: boolean, mood: Mood): string[] {
   if (mood.down) {
     const j = find('k');
     if (j > 0) rows[j] = rows[j].map(c => (c === 'k' ? 'd' : c === 'w' ? 'd' : c));
+  }
+  if (mood.stare) {
+    const j = find('k');
+    // The white of it goes up a row and back one, so that the black is what points.
+    if (j > 0) [...rows[j]].forEach((c, i) => {
+      if (c !== 'k') return;
+      for (const [y, x] of [[j - 1, i], [j - 1, i - 1], [j, i - 1]]) if (rows[y][x] && rows[y][x] !== '.' && rows[y][x] !== 'k') rows[y][x] = 'E';
+    });
   }
   if (mood.mouth) {
     const j = rows.findIndex((r, i) => i > 5 && r.includes('m'));
@@ -300,7 +310,7 @@ function facing(way: Way, head: Head, him: number): 1 | -1 {
 
 /** One row of them, doing one thing. */
 function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
-  const key = [r, mood.way, mood.mouth, mood.arms, mood.down, mood.way === 'him' || mood.way === 'chair' ? him : 0].join();
+  const key = [r, mood.way, mood.mouth, mood.arms, mood.down, mood.stare, mood.way === 'him' || mood.way === 'chair' ? him : 0].join();
   const known = strips.get(key);
   if (known) return known;
   const { close, haze } = RANKS[r];
@@ -311,6 +321,7 @@ function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
     const c = one;
     c.clearRect(0, 0, 36, 54);
     const paint = paintFor(head.n, haze, '#9a8fa4');
+    if (mood.stare) paint.E = mix('#fffdf4', '#9a8fa4', haze * 0.4);
     const face = facing(mood.way, head, him);
     const rows = somebody(head.n, close, mood).map(row => (face < 0 ? [...row.padEnd(w, '.')].reverse().join('') : row));
     const [left, top] = [10, 14];

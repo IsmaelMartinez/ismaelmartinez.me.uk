@@ -131,8 +131,9 @@ const SOCK = ramp('#f1eadb', '#cfc0b2');
 /**
  * With a man in his hands: down on his knees with him, up straight, and both arms
  * where they stop once he has let go. And after that, looking where he went.
+ * Or with both of his hands over whatever has just come out of his mouth.
  */
-type Caber = 'winds' | 'heaves' | 'lets' | 'looks';
+type Caber = 'winds' | 'heaves' | 'lets' | 'looks' | 'covers';
 
 export function hamish(m: Moment, caber?: Caber): Picture {
   const sheet = new Sheet(m.face);
@@ -181,7 +182,8 @@ export function hamish(m: Moment, caber?: Caber): Picture {
     if (flat) sheet.box(e[0] + (h[0] > e[0] ? 2 : -3), e[1] - 4, 2, 8, HAMISH_SLEEVE);
     else sheet.box(e[0] - 5, e[1] + (h[1] > e[1] ? 1 : -4), 10, 3, HAMISH_SLEEVE);
   };
-  if (caber === 'lets') reach(1, [9, -4], [13, -19], true);
+  if (caber === 'covers') reach(1, [9, 7], [-7, -5]);
+  else if (caber === 'lets') reach(1, [9, -4], [13, -19], true);
   else if (up) reach(1, [7, -6], [5, -22], true);
   else if (caber === 'winds' || caber === 'heaves') reach(1, [1, 9], [8, 14]);
   else if (caber === 'looks') reach(1, [8, 9], [0, 14]);
@@ -206,7 +208,15 @@ export function hamish(m: Moment, caber?: Caber): Picture {
   // His chin goes up after whoever it is.
   draw(sheet, HAMISH, rows, -8 + (caber === 'lets' ? 1 : 0), top - 16);
 
-  if (caber === 'lets') reach(-1, [5, -9], [20, -21], true);
+  if (caber === 'covers') {
+    // One on top of the other, and as much of the beard as they will hold.
+    sheet.next();
+    reach(1, [9, 7], [-7, -5]);
+    sheet.next();
+    reach(-1, [-9, 7], [7, -4]);
+    sheet.box(-6, top - 1, 9, 5, HAMISH_ARM);
+    for (const y of [1, 3]) sheet.box(-5, top - 1 + y, 7, 1, INK_SKIN);
+  } else if (caber === 'lets') reach(-1, [5, -9], [20, -21], true);
   else if (caber === 'winds' || caber === 'heaves') reach(-1, [2, 11], [23, 13]);
   else if (caber === 'looks') {
     // A hand like a shelf over his eyes, once he has wiped them.

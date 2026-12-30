@@ -61,7 +61,7 @@ export function outside(s: Story, verb: Verb, item?: Item): Beat[] | null {
 /** He gets down off it for a pound, which he gives back, or for a tomato, which he knows what to do with. */
 function tip(item: 'pound' | 'tomato'): Beat[] {
   return [
-    ...(item === 'pound' ? [...say('title', 'tip.pound'), ...paco('tip.change')] : [...say('title', 'tip.tomato'), lose('tomato'), ...say('title', 'tip.rubs'), ...paco('tip.here')]),
+    ...(item === 'pound' ? [...say('title', 'tip.pound'), ...paco('tip.change')] : [...say('title', 'tip.tomato'), lose('tomato'), ...say('title', 'tip.rubs'), ...paco('tip.here'), ask('rubbed')]),
     ask('tipped'), ...say('title', 'tip.case'), gain('case'), ...paco('tip.light')
   ];
 }
@@ -89,11 +89,12 @@ export function aboard(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | 
     const n = Math.min(times(s, 'service'), RINGS.length - 1);
     return [cue('bell'), ...(n === 1 ? say('title', RINGS[n]) : paco(RINGS[n])), again('service')];
   }
+  if (verb === 'use' && spot === 'notice') return [...paco('use.notice'), ask('straight')];
   if (verb === 'use' && USED.includes(spot)) return paco(`use.${spot}` as LineKey);
   if (verb === 'take' && TAKEN.includes(spot)) return paco(`take.${spot}` as LineKey);
   return verb === 'talk' && spot === 'hatch' ? paco('talk.hatch') : null;
 }
-const USED: readonly Spot[] = ['belts', 'notice', 'tables', 'teapot', 'roll', 'porthole', 'heap'];
+const USED: readonly Spot[] = ['belts', 'tables', 'teapot', 'roll', 'porthole', 'heap'];
 const TAKEN: readonly Spot[] = ['belts', 'notice', 'tables', 'service', 'teapot', 'roll', 'heap'];
 
 /** Whether it is her case he has, and she is where there is room to put it down. */

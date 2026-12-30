@@ -9,6 +9,7 @@ import { fisher } from './crew';
 import { drawTower } from './fiesta';
 import type { Look, Moment } from './figure';
 import { GERALD } from './gerald';
+import { wideOf } from './letters';
 import type { LineKey } from './lines/en';
 import { CAST, drawDonkey, drawSheep, HAMISH, passer, person } from './people';
 import { PIXEL, within } from './pixels';
@@ -25,7 +26,7 @@ export const SHOUTS: readonly LineKey[] = [
   'sail.fernando'
 ];
 /** What Ramon has kept is said again word for word, and he is still there while he says it. */
-const shouted = (key: LineKey | undefined): LineKey | null => (!key ? null : key.startsWith('cv.') ? 'bye.best' : SHOUTS.includes(key) ? key : null);
+export const shouted = (key: LineKey | null | undefined): LineKey | null => (!key ? null : key.startsWith('cv.') ? 'bye.best' : SHOUTS.includes(key) ? key : null);
 
 /** The middle of what can be seen through it, and how wide that is. */
 export const VIEW = { x: 114, y: 152, r: 86 } as const;
@@ -315,9 +316,9 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     for (let row = 1; row >= 0; row--) for (let i = 0; i < 6; i++) {
       const j = i + row * 4;
       const hop = Math.max(0, Math.sin(t * 7 + j * 1.9)) * 6;
-      person(c, (i - 2.5) * 32 + row * 14, FEET + 6 - row * 14 - Math.round(hop / 2) * 2, passer(j), { face: i < 3 ? 1 : -1, clock: t + j, talking, arms: 'up' });
+      person(c, (i - 2.5) * 32 + row * 14, FEET + 14 - row * 14 - Math.round(hop / 2) * 2, passer(j), { face: i < 3 ? 1 : -1, clock: t + j, talking, arms: 'up' });
     }
-    banner(c, t, -40, 0.84);
+    banner(c, t, -32, 0.84);
     for (let i = 0; i < 3; i++) {
       const k = (t * 0.55 + i / 3) % 1;
       const [hx, hy] = [-50 + i * 46 + k * 14, -8 - Math.sin(k * Math.PI) * 66];
@@ -340,10 +341,13 @@ function drawBoat(c: Ctx, x: number, y: number): void {
 
 function banner(c: Ctx, t: number, y: number, s: number): void {
   const b = Math.round(Math.sin(t * 3) * 1.5 * s) * 2;
-  for (const side of [-1, 1]) stroke(c, '#7a4a30', 3, 62 * s * side, y + 66 * s, 64 * s * side, y - side * b);
-  poly(c, '#5a3440', -68 * s, y - 16 * s + b, 68 * s, y - 16 * s - b, 68 * s, y + 16 * s - b, -68 * s, y + 16 * s + b);
-  poly(c, '#fff4d8', -68 * s + 2, y - 16 * s + 2 + b, 68 * s - 2, y - 16 * s + 2 - b, 68 * s - 2, y + 16 * s - 2 - b, -68 * s + 2, y + 16 * s - 2 + b);
-  words(c, 'FERNANDO', 0, y + 6 * s, s > 0.6 ? 15 : 8, '#c23a3c');
+  // It is as long as the name on it, which is the whole of what it is for.
+  const [size, high] = [s > 0.6 ? 15 : 8, 16 * s];
+  const half = wideOf('FERNANDO') * (size > 11 ? 2 : 1) + 6;
+  for (const side of [-1, 1]) stroke(c, '#7a4a30', 3, (half - 6) * side, y + 66 * s, (half - 4) * side, y - side * b);
+  poly(c, '#5a3440', -half, y - high + b, half, y - high - b, half, y + high - b, -half, y + high + b);
+  poly(c, '#fff4d8', 2 - half, y - high + 2 + b, half - 2, y - high + 2 - b, half - 2, y + high - 2 - b, 2 - half, y + high - 2 + b);
+  words(c, 'FERNANDO', 0, y + 6 * s, size, '#c23a3c');
 }
 
 /** The same again from twice as far off, when they are a noise and some colours. */

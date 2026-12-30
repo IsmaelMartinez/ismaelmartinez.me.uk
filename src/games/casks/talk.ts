@@ -5,11 +5,11 @@ import {
 } from './beats';
 import { carve, hooked, quimKey } from './butcher';
 import type { LineKey } from './lines/en';
-import { TAUGHT, flyte, friendly, learnt, retorts } from './bridge';
+import { TAUGHT, flyte, friendly, learns, notes, readNote, retorts } from './bridge';
 import { answered, comeDown, scrub, sure } from './uphill';
 import { answer as leaving } from './ferry';
 import { NIGHT_SAYS, nightTalk } from './lastbeach';
-import { meanwhile, out } from './ways';
+import { goTo, meanwhile, out } from './ways';
 import { askable, lends, remembers } from './weekend';
 
 /** How many Dolors has to be beaten by, and how many she can win first. */
@@ -17,7 +17,7 @@ export const TO_WIN = 4;
 export const TO_LOSE = 2;
 
 /** Who a conversation is with, where it is not who it is called after. */
-const FACE: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', ramon: 'troll', angels: 'gordon', washing: 'avia', leaving: 'captain', hook1: 'hamish', hook2: 'dolors', hook3: 'fisher', hook4: 'quim', steak: 'nuria', lead: 'donkey', lid: 'donkey', sure1: 'dog', sure2: 'dog', sure3: 'dog' };
+const FACE: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', ramon: 'troll', angels: 'gordon', washing: 'avia', leaving: 'captain', hook1: 'hamish', hook2: 'dolors', hook3: 'fisher', hook4: 'quim', steak: 'nuria', lead: 'donkey', lid: 'donkey', notes: 'paco', sure1: 'dog', sure2: 'dog', sure3: 'dog' };
 export const faceOf = (who: Talker): Speaker => FACE[who] ?? (who as Speaker);
 
 /** What the captain says of the weather in a line of her own, and the rest of them of theirs. */
@@ -48,21 +48,25 @@ export const knowsHat = (s: Story): boolean => !!s.flags.bill || asked(s, 'nuria
 /** What everybody has kept of the speech: one sentence each, in the order he said them. */
 export const SPEECH = ['captain', 'regular', 'fisher', 'hamish', 'nuria', 'champion'] as const;
 
+/** Where he can be had to throw a man, once it is only a way of getting about. */
+const LANDS: readonly string[] = ['harbour', 'beach'];
+
 /** What there is still to ask somebody, as things stand. */
 export function topics(s: Story, who: Talker): string[] {
   const rude = s.flags.troll && 'insult';
   const all: Partial<Record<Talker, (string | false | undefined)[]>> = {
-    captain: ['fare', 'where', 'night', 'left', 'home', has(s, 'boot') && 'luck', asked(s, 'fisher.her') && !s.flags.invited && 'msg', asked(s, 'wreck') && asked(s, 'captain.home') && 'return', asked(s, 'wreck') && askable(s) && 'case', s.flags.bill && 'speech', rude],
+    captain: [!has(s, 'tenner') && 'fare', !s.flags.bill && 'where', 'night', 'left', 'home', has(s, 'boot') && 'luck', asked(s, 'fisher.her') && !s.flags.invited && 'msg', asked(s, 'wreck') && asked(s, 'captain.home') && 'return', asked(s, 'wreck') && askable(s) && 'case', s.flags.bill && 'speech', rude],
     fisher: [!has(s, 'boot') && 'bite', !has(s, 'boot') && 'boots', 'night', 'name', asked(s, 'captain.luck') && 'her', asked(s, 'told') && 'tea', asked(s, 'hinge') && !has(s, 'four') && !s.flags.sawWreck && 'hinge', s.flags.sawWreck && 'four', s.flags.bill && 'speech', rude],
     mum: ['food', 'money', 'casks', 'home', has(s, 'boot') && !s.flags.shod && 'boot', s.flags.shod && asked(s, 'mum.boot') && 'shoes', s.flags.staying && !has(s, 'table') && 'staying', times(s, 'sliced') > 0 && 'sliced', (has(s, 'rubbed') || has(s, 'sandwich') || s.flags.fed) && 'bread', s.flags.bill && !s.flags.hat && 'church', rude, s.flags.crossed && 'troll', s.flags.sent && 'angels', s.flags.sawHouse && 'ghost', (s.flags.given || asked(s, 'avia.table')) && 'plates', s.flags.washed && 'dishes', has(s, 'table') && 'table', s.flags.against && 'steak'],
-    hamish: ['caber', 'night', 'kilt', 'sport', s.flags.bill && 'speech', rude],
+    // Whoever has been the caber has other things to ask.
+    hamish: s.flags.hat ? ['weighed', 'landed', 'miss', 'kilt', s.flags.bill && 'speech', rude] : ['caber', 'night', 'kilt', 'sport', s.flags.bill && 'speech', rude],
     nuria: s.flags.fed ? ['top', 'view', 'night', s.flags.bill && 'speech', rude] : ['strike', 'gull', 'top', 'night', s.flags.bill && 'speech', rude],
     tomato: ['rub', 'slice'],
     regular: [s.flags.washed && !s.flags.sawButcher && 'one', 'was', 'forty', 'speech', rude],
     champion: ['party', 'speech', s.flags.waltz && 'dance', rude, 'kiss'],
     message: ['day', 'freezer', 'true'],
     donkey: ['jig', 'waltz', 'conga'],
-    granny: [!s.flags.gerald && 'what', !s.flags.gerald && 'free', rude, s.flags.troll && 'earrings', asked(s, 'regular.insult') && 'half', asked(s, 'angels.halo') && 'halo'],
+    granny: [!s.flags.gerald && 'what', !s.flags.gerald && 'free', rude, s.flags.troll && 'earrings', asked(s, 'angels.halo') && 'halo'],
     gerald: ['night', 'shoe', asked(s, 'gerald.shoe') && 'form', rude],
     // What a ham might say, and what one might do with a steak.
     hook1: ['nothing', 'sorry', 'ears', 'moo'],
@@ -80,7 +84,7 @@ export function topics(s: Story, who: Talker): string[] {
     // One at a time, since each of them costs a plate.
     avia: [['first', 'second', 'which', 'table'].find(id => !asked(s, `avia.${id}`)), 'war']
   };
-  return [...(all[who] ?? []).filter((id): id is string => !!id && !asked(s, `${who}.${id}`)), ...(who === 'hamish' && knowsHat(s) && !s.flags.hat ? ['throw'] : [])];
+  return [...(all[who] ?? []).filter((id): id is string => !!id && !asked(s, `${who}.${id}`)), ...(who === 'hamish' ? (s.flags.hat ? (s.flags.crossed ? LANDS : []) : knowsHat(s) ? ['throw'] : []) : [])];
 }
 
 /** Opens a conversation, unless there is nothing left to say, which is said in a line. */
@@ -93,21 +97,21 @@ export function choices(s: Story): Choice[] {
   const who = s.talk;
   if (!who) return [];
   if (who === 'quim' || who === 'dolors') {
-    if (s.duel.excuse) {
-      return [...s.answers.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }, { id: 'um', line: um(s) }];
-    }
-    return [...s.excuses.map(id => ({ id, line: `ex.${id}` as LineKey })), { id: 'bye', line: 'ask.quim.bye' }];
+    if (who === 'dolors') return [...s.answers.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }, { id: 'um', line: um(s) }];
+    // What he has seen flattened there is nothing more to learn from. And the terrible thing is said in there once, or it would lose its edge.
+    return [...s.excuses.filter(e => !s.answers.includes(e)).map(id => ({ id, line: `ex.${id}` as LineKey })), ...(asked(s, 'quim.pay') ? [] : [{ id: 'pay', line: 'an.pay' as const }]), { id: 'bye', line: 'ask.quim.bye' }];
   }
   if (who === 'troll') {
     return retorts(s);
   }
-  if (who === 'washing') return [...EXCUSES.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }];
+  if (who === 'notes') return notes(s);
+  if (who === 'washing') return [...EXCUSES.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }, ...(s.duel.excuse === 'final' ? [] : [{ id: 'how', line: 'ask.washing.how' as const }])];
   // Whoever has sailed before may go straight to the last of it.
   if (who === 'leaving') return ['all', ...(times(s, 'ended') ? ['last'] : []), ...(askable(s) ? ['case'] : []), 'not'].map(id => ({ id, line: `ask.leaving.${id}` as LineKey }));
   if (NIGHT_SAYS[who]) return NIGHT_SAYS[who].filter(id => !asked(s, `${who}.${id}`)).map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
   if (who.startsWith('sure')) return ['yes', 'no'].map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
   // Nobody leaves in the middle of a form.
-  return [...topics(s, who), ...(who.startsWith('form') || who.startsWith('hook') || who === 'steak' ? [] : ['bye'])].map(id => ({ id, line: `ask.${who}.${id === 'bye' && who === 'nuria' && s.flags.fed ? 'bye2' : id}` as LineKey }));
+  return [...topics(s, who), ...(who.startsWith('form') || who.startsWith('hook') || who === 'steak' ? [] : ['bye'])].map(id => ({ id, line: `ask.${who}.${id === 'bye' && ((who === 'nuria' && s.flags.fed) || (who === 'hamish' && s.flags.hat)) ? 'bye2' : id}` as LineKey }));
 }
 
 /** With nothing to say, which can be said in several ways: not the same twice until he has run out of those as well. */
@@ -122,29 +126,35 @@ const learn = (list: 'excuses' | 'answers', id: Excuse): Beat =>
 /** What Quim makes of it, one thing after another. */
 const ADVICE = ['duel.bad1', 'duel.bad5', 'duel.bad2', 'duel.bad4', 'duel.bad6', 'duel.bad3', 'duel.bad7'] as const;
 
-/** Quim teaches it by winning. He goes first with the ones Paco has not heard. */
+/** What he makes of the first few, before the novelty wears off. */
+const PLEASED: readonly LineKey[] = ['duel.mine1', 'duel.mine2', 'duel.mine3'];
+/** How many of the six that makes, before he has his go. */
+const SO_FAR = ['duel.of1', 'duel.of2', 'duel.of3', 'duel.of4', 'duel.of5'] as const;
+
+/**
+ * Quim teaches it by winning, in five rounds. Paco gives him an excuse and
+ * hears what flattens it, and gets one of Quim's that he has not heard, which
+ * is his to try in the next. The last that Quim has he cannot bear to leave
+ * unanswered, and flattens himself.
+ */
 function practise(s: Story, id: string): Beat[] {
-  if (!s.duel.excuse) {
-    const mine = id as Excuse;
-    const fresh = !s.answers.includes(mine);
-    const left = EXCUSES.filter(e => !s.answers.includes(e) && e !== mine);
-    // With one of them left he mixes in the old ones, or it would be that one every time.
-    const open = left.length > 1 ? left : EXCUSES.filter(e => e !== mine);
-    const next = EXCUSES.find(e => !s.excuses.includes(e)) ?? (open.length ? open[s.turn % open.length] : EXCUSES[s.turn % EXCUSES.length]);
-    const beats = [...paco(`ex.${mine}`), ...say('quim', `an.${mine}`), ...(fresh ? [learn('answers', mine), ...paco(oneOf(s, 'duel.mine1', 'duel.mine2', 'duel.mine3'))] : [])];
-    if (fresh && s.answers.length === EXCUSES.length - 1) return [...beats, talk(null), ...say('quim', 'quim.ready')];
-    return [...beats, ...say('quim', 'duel.turn', `ex.${next}`), learn('excuses', next),
-      // With no answer to it there is nothing to choose, and he loses this one by himself.
-      ...(s.answers.includes(next) || mine === next
-        ? [change(x => void (x.duel.excuse = next))]
-        : [...paco(um(s)), ...say('quim', ADVICE[times(s, 'lost') % ADVICE.length]), ...(times(s, 'lost') && !asked(s, 'duel.tip') ? [...say('quim', 'duel.tip'), ask('duel.tip')] : []), again('lost'), again('glasses')])];
-  }
-  return [
-    ...paco(id === 'um' ? um(s) : (`an.${id}` as LineKey)),
-    ...say('quim', id === s.duel.excuse ? oneOf(s, 'duel.good1', 'duel.good2', 'duel.good3') : id === 'pay' ? 'duel.pay' : ADVICE[times(s, 'lost') % ADVICE.length]),
-    change(x => void (x.duel.excuse = null)),
-    ...(id === s.duel.excuse ? [] : [again('glasses'), again('lost')])
-  ];
+  if (id === 'pay') return [...paco('an.pay'), ...say('quim', 'duel.pay'), ask('quim.pay')];
+  const mine = id as Excuse;
+  const count = s.answers.length + 1;
+  const beats = [...paco(`ex.${mine}`), ...say('quim', `an.${mine}`), learn('answers', mine), ...(PLEASED[count - 1] ? paco(PLEASED[count - 1]) : [])];
+  const ready = [talk(null), ...say('quim', 'quim.ready')];
+  if (count === EXCUSES.length) return [...beats, ...ready];
+  const [next, ...more] = EXCUSES.filter(e => !s.excuses.includes(e));
+  beats.push(...say('quim', SO_FAR[count - 1]));
+  if (!next) return beats;
+  beats.push(
+    ...say('quim', 'duel.turn'),
+    ...say('quim', `ex.${next}`), learn('excuses', next), ...paco(um(s)), ...say('quim', ADVICE[(s.turn + times(s, 'lost')) % ADVICE.length]),
+    ...(times(s, 'lost') && !asked(s, 'duel.tip') ? [...say('quim', 'duel.tip'), ask('duel.tip')] : []), again('lost'), again('glasses')
+  );
+  if (more.length) return beats;
+  beats.push(...say('quim', 'duel.self', `an.${next}`), learn('answers', next));
+  return count + 1 === EXCUSES.length ? [...beats, ...ready] : [...beats, ...say('quim', SO_FAR[count])];
 }
 
 /** A plate, and what comes to a man over one. It goes on from wherever he had got to. */
@@ -204,7 +214,9 @@ function battle(s: Story, id: string): Beat[] {
       ...paco('bill.all2'),
       ...say('dolors', 'bill.hat'),
       ...paco('bill.hat2'),
-      ...say('dolors', 'bill.steeple', 'bill.bread'),
+      ...say('dolors', 'bill.steeple'),
+      ...paco('bill.why'),
+      ...say('dolors', 'bill.bread'),
       ...say('fernando', 'nobody.speech'),
       flag('bill')
     ];
@@ -269,6 +281,9 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'mum.church': [['mum', 'tell.mum.church'], ['paco', 'church.hat'], ['mum', 'church.good']],
   'hamish.caber': [['hamish', 'tell.hamish.caber'], ['paco', 'caber.shame'], ['hamish', 'caber.weigh']],
   'hamish.night': [['hamish', 'tell.hamish.night'], ['paco', 'caber.no'], ['hamish', 'caber.crying']],
+  'hamish.weighed': [['hamish', 'tell.hamish.weighed'], ['paco', 'weighed.with'], ['hamish', 'weighed.casks']],
+  'hamish.landed': [['hamish', 'tell.hamish.landed']],
+  'hamish.miss': [['hamish', 'tell.hamish.miss'], ['paco', 'miss.aargh'], ['hamish', 'miss.tune']],
   'hamish.kilt': [['hamish', 'tell.hamish.kilt']],
   'hamish.sport': [['hamish', 'tell.hamish.sport'], ['paco', 'sport.far'], ['hamish', 'sport.straight']],
   'nuria.strike': [['nuria', 'tell.nuria.strike', 'strike.demands']],
@@ -303,11 +318,10 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'mum.dishes': [['mum', 'tell.mum.dishes'], ['paco', 'mdishes.all'], ['mum', 'mdishes.who']],
   'hamish.insult': [['hamish', 'tell.hamish.insult', 'insult.hamish']],
   'nuria.insult': [['nuria', 'tell.nuria.insult'], ['paco', 'insult.nuria'], ['nuria', 'insult.nuria2']],
-  'regular.insult': [['quim', 'tell.regular.insult'], ['paco', 'insult.quim'], ['quim', 'insult.quim2']],
+  'regular.insult': [['quim', 'tell.regular.insult'], ['paco', 'insult.quim'], ['quim', 'insult.quim2'], ['crowd', 'tell.granny.half', 'insult.half'], ['quim', 'insult.half2']],
   'champion.insult': [['dolors', 'tell.champion.insult'], ['paco', 'insult.champion'], ['dolors', 'insult.champion2']],
   'granny.insult': [['granny', 'tell.granny.insult', 'insult.granny']],
   'granny.earrings': [['crowd', 'tell.granny.earrings'], ['paco', 'insult.earrings'], ['crowd', 'insult.earrings2']],
-  'granny.half': [['crowd', 'tell.granny.half', 'insult.half'], ['quim', 'insult.half2']],
   'granny.halo': [['granny', 'tell.granny.halo', 'ghalo.six', 'ghalo.shout'], ['title', 'ghalo.five', 'ghalo.remei', 'ghalo.sixer'], ['granny', 'ghalo.said', 'ghalo.dark']],
   'gerald.insult': [['gerald', 'tell.gerald.insult'], ['paco', 'insult.gerald']],
   'ramon.sign': [['troll', 'tell.ramon.sign']],
@@ -334,7 +348,8 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
 /** Whoever has something else to say at the door, now that things have changed. */
 const PART_AS: Partial<Record<Talker, (s: Story) => LineKey | false>> = {
   fisher: s => !!s.flags.shod && 'tell.fisher.bye2',
-  nuria: s => !!s.flags.fed && 'tell.nuria.bye2'
+  nuria: s => !!s.flags.fed && 'tell.nuria.bye2',
+  hamish: s => !!s.flags.hat && 'tell.hamish.bye2'
 };
 
 /** She has a goodbye for everything he has been through, and one for the end. */
@@ -347,7 +362,7 @@ function hangUp(s: Story, put: Beat[]): Beat[] {
 }
 
 /** Where the war comes up, for whoever is counting. */
-const WARS = ['mum.food', 'mum.money', 'ferran.war', 'avia.war'];
+const WARS = ['mum.money', 'ferran.war', 'avia.war'];
 
 export function choose(s: Story, id: string): Beat[] {
   const who = s.talk;
@@ -364,6 +379,7 @@ export function choose(s: Story, id: string): Beat[] {
     s.turn++;
     return who === 'troll' ? flyte(s, id) : scrub(s, id);
   }
+  if (who === 'notes') return readNote(id);
   if (who.startsWith('sure')) return sure(s, id);
   if (who === 'leaving') return leaving(s, id);
   if (who.startsWith('hook')) return hooked(s, id);
@@ -378,7 +394,7 @@ export function choose(s: Story, id: string): Beat[] {
     if (WARS.includes(from)) return [...told.flat(), again('war')];
     return night ? [...told.slice(0, after), recall(s, night), ...told.slice(after!)].flat() : told.flat();
   };
-  if (TAUGHT[topic]) return [...put, ask(topic), ...answer(), learnt(TAUGHT[topic]!)];
+  if (TAUGHT[topic]) return [...put, ask(topic), ...answer(), ...learns(s, TAUGHT[topic]!)];
   if (topic === 'ramon.bout') return [...put, ...friendly(s)];
   const up = answered(s, topic, put, answer);
   if (up) return up;
@@ -442,6 +458,14 @@ export function choose(s: Story, id: string): Beat[] {
       return [...put, ...say('gerald', `tell.${topic}` as LineKey, 'form.shoe'), gain('shoe'), flag('shod'), talk(null), ask('gerald.form'), ...paco('shoe.on'), lose('shoe')];
     case 'hamish.throw':
       return throwMe(s);
+    case 'hamish.harbour':
+    case 'hamish.beach': {
+      const [there, ...news] = goTo(s, id as 'harbour' | 'beach');
+      return [
+        ...put, talk(null), ...(times(s, 'hup') ? [] : say('hamish', 'hup.delivery')), ...say('hamish', 'throw.hup'), cue('throw'), again('flown'),
+        there, ...inTurn(s, 'hup', ...(id === 'beach' ? HUP_BEACH : HUP_HARBOUR)), ...news
+      ];
+    }
     case 'tomato.rub':
       return [
         ...put, talk(null), lose('tomato'),
@@ -458,6 +482,10 @@ export function choose(s: Story, id: string): Beat[] {
   }
   return [...put, ask(topic), ...answer()];
 }
+
+/** What he makes of it when he gets there: his feet know the steps as well as anybody's by now. */
+const HUP_HARBOUR = ['hup.steps', 'hup.quicker', 'hup.gulls'] as const;
+const HUP_BEACH = ['hup.sand', 'hup.quicker', 'hup.gulls'] as const;
 
 /** The speech again, as much of it as he has been told of. The rest is anybody's guess. */
 function speech(s: Story): Beat[] {
@@ -494,16 +522,16 @@ export function throwMe(s: Story): Beat[] {
         : n === 1
           ? [...paco('throw.wet2'), ...say('nuria', 'throw.three'), ...say('hamish', 'throw.wind')]
           : [...paco('throw.wet3'), ...say('hamish', 'throw.habit')];
-    return [...put, ...signed, hang, ...say('hamish', 'throw.hup'), cue('short'), again('splash'), ...wet];
+    return [...put, ...signed, hang, ...say('hamish', 'throw.hup'), cue('short'), again('splash'), again('flown'), ...wet];
   }
   if (!s.flags.gullGone) {
-    return [...put, ...signed, hang, ...say('hamish', 'throw.hup'), cue('throw'), ...say('gull', 'gull.says'), cue('short'), ...paco('throw.tenant'), ...say('nuria', 'throw.five')];
+    return [...put, ...signed, hang, ...say('hamish', 'throw.hup'), cue('throw'), again('flown'), ...say('gull', 'gull.says'), cue('short'), ...paco('throw.tenant'), ...say('nuria', 'throw.five')];
   }
   return [
     ...put, ...signed, hang,
     ...(s.flags.band ? say('piper', 'throw.fanfare') : []),
     ...say('hamish', 'throw.hup'),
-    cue('throw'),
+    cue('throw'), again('flown'),
     ...paco('hat.got'),
     ...say('nuria', s.flags.shod ? 'hat.ten' : 'hat.nine'),
     ...say('crowd', 'hat.crowd'),

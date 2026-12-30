@@ -104,7 +104,7 @@ export function nightTalk(s: Story, id: string): Beat[] {
     case 'lead': return [...put, ...title('nt.lead.lead'), ...hee(), ...fer('nt.lead.sorry')];
     case 'none': return [...put, ...title('nt.lead.none'), ...fer('nt.lead.after')];
     case 'led':
-      return [...put, talk(null), ...title('nt.lead.led'), ...fer('nt.lead.three'), ...title('nt.lead.unsure'), ...fer('nt.lead.shoe', 'nt.lead.word'), ...title('nt.lead.wink'), ...settled(s, 'waltzed')];
+      return [...put, ...title('nt.lead.led'), ...fer('nt.lead.three'), ...title('nt.lead.unsure'), ...fer('nt.lead.shoe', 'nt.lead.word'), ...title('nt.lead.wink'), talk(null), ...settled(s, 'waltzed')];
     case 'sorry': return [...put, ...title('nt.lid.sorry'), ...fer('nt.lid.sorry2')];
     case 'drink': return [...put, ...title('nt.lid.drink'), ...fer('nt.lid.drink2')];
     default: return [...put, talk(null), lose('paint'), ...title('nt.lid.stays'), ...hee(), ...fer('nt.lid.never'), ...settled(s, 'lidded')];

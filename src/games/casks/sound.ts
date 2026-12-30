@@ -143,6 +143,7 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
     case 'dance':
     case 'hush':
     case 'sit':
+    case 'rise':
     case 'cross':
     case 'shows':
       break;

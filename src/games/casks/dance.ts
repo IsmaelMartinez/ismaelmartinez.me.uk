@@ -6,6 +6,7 @@
 import { DONKEY, DONKEY_JAW, DONKEY_PAINT, FAR_GREY, GREY, hatOn, HOOF, lock, shape } from './animals';
 import { oval, slab, type Ctx } from './brush';
 import { BLOUSE, BLOUSE_SLEEVE, DOLORS, DOLORS_MOUTH, DOLORS_PAINT, FAR_BLOUSE, FAR_HAM, HAM, over } from './crew';
+import { COLOURS, FACE } from './fernando';
 import { mouthAt, ramp, rgb, Sheet, type Paint, type Picture, type Ramp } from './figure';
 import { FAR_JEANS, FAR_SKIN, HEAD, JEANS, OPEN, PAINT, SHIRT, shoe, SKIN, TRUNK } from './paco';
 import { stamp } from './pixels';
@@ -254,6 +255,8 @@ interface Pose {
   shut: boolean;
   boot: boolean;
   hat: boolean;
+  /** Him, the night before, with his eyes open. */
+  awake?: boolean;
   /** A step of the skirt or the tail. */
   sway: number;
 }
@@ -331,10 +334,10 @@ function body(sheet: Floor, p: Pose): void {
     sheet.next();
     sheet.box(-5, hip - 1, 12, 4, JEANS);
     draw(sheet, PAINT, back ? PACO_TRUNK_BACK : rowsOf(TRUNK), -7, up);
-    let rows = back ? PACO_HEAD_BACK : rowsOf(HEAD);
-    if (!back && p.mouth) rows = over(rows, rows.length - 3, rowsOf(OPEN[p.mouth]));
-    if (!back && p.shut) rows = over(rows, 8, [rows[8].replace(/l/g, 'S'), rows[9].replace(/[wk]/g, 'l')]);
-    draw(sheet, PAINT, rows, -6, up - rows.length + 2);
+    let rows: readonly string[] = back ? PACO_HEAD_BACK : p.awake ? FACE : rowsOf(HEAD);
+    if (!back && p.mouth) rows = over([...rows], rows.length - 3, rowsOf(OPEN[p.mouth]));
+    if (!back && p.shut) rows = over([...rows], 8, [rows[8].replace(/l/g, 'S'), rows[9].replace(/[wk]/g, 'l')]);
+    draw(sheet, p.awake ? COLOURS : PAINT, rows, -6, up - rows.length + 2);
     if (p.hat) hatOn(sheet, 1, up - rows.length + 5);
   } else if (who === 'dolors') {
     // A skirt with some way in it, and the apron over that.
@@ -441,6 +444,7 @@ interface Step {
   shut: readonly [boolean, boolean];
   boot: boolean;
   hat: boolean;
+  awake: boolean;
 }
 
 function build(s: Step): Picture {
@@ -453,7 +457,7 @@ function build(s: Step): Picture {
     const turning = barAt(s.beats + 0.15).turn - barAt(s.beats - 0.15).turn;
     return {
       who, ...at, rise: s.still ? 0 : now.rise, feet: feetAt(s.still ? s.beats - 0.001 : s.beats, first, apart, wide(who)),
-      mouth: s.talks[first ? 0 : 1], shut: s.shut[first ? 0 : 1], boot: s.boot, hat: s.hat, sway: s.still ? 0 : Math.round(Math.max(-3, Math.min(3, turning * 6 * (at.face[1] < 0 ? 1 : -1))))
+      mouth: s.talks[first ? 0 : 1], shut: s.shut[first ? 0 : 1], boot: s.boot, hat: s.hat, awake: s.awake, sway: s.still ? 0 : Math.round(Math.max(-3, Math.min(3, turning * 6 * (at.face[1] < 0 ? 1 : -1))))
     };
   };
   const [his, other] = [one('paco', true), one(s.who, false)];
@@ -542,17 +546,20 @@ export interface Couple {
   boot: boolean;
   hat: boolean;
   clock: number;
+  /** Fernando, and not whoever he will be in the morning; and where they are, when it is not the floor of the pub. */
+  awake?: boolean;
+  at?: readonly [number, number];
 }
 
 export function drawCouple(ctx: Ctx, p: Couple): void {
   const beats = Math.floor((p.age / BEAT) * FRAMES) / FRAMES;
   const { middle, turn } = barAt(beats);
-  const [x, y] = DANCE;
+  const [x, y] = p.at ?? DANCE;
   for (const s of [-1, 1]) oval(ctx, 'rgba(30,14,34,0.32)', x + (middle[0] + s * Math.cos(turn) * APART[p.who]) * 2, y + down((middle[1] - s * Math.sin(turn) * APART[p.who]) * 0.6) * 2, 24, 4);
   const mouth = (who: 'paco' | Partner) => mouthAt({ talking: p.talking === who, clock: p.clock });
   const blink = (k: number) => Math.sin(p.clock * 1.6 + k) > 0.985;
   const step: Step = {
-    who: p.who, beats: ((beats % ROUND) + ROUND) % ROUND, still: p.stopped, open: Math.round(p.open * 6) / 6, boot: p.boot, hat: p.hat,
+    who: p.who, beats: ((beats % ROUND) + ROUND) % ROUND, still: p.stopped, open: Math.round(p.open * 6) / 6, boot: p.boot, hat: p.hat, awake: !!p.awake,
     talks: [mouth('paco'), mouth(p.who)], shut: [blink(0), p.shut || blink(2)]
   };
   show(ctx, x, y, Object.values(step).join(), () => build(step));

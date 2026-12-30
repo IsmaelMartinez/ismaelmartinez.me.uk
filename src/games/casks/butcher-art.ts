@@ -12,7 +12,7 @@ import { crowd, eyes, hats, inTheDark, type Mood } from './butcher-crowd';
 import { atWork, type Task } from './butcher-paco';
 import { bell, butcherNear, butcherRoom, chalked, cut, ham, HAMS, knife, needle, openDoor, outside, PANE, RAIL, shopFront, SPARE, spareHook, sunlit, theSteak } from './butcher-room';
 import { CARME } from './carme';
-import { fisher } from './crew';
+import { fisher, quim } from './crew';
 import { figure, ramp, rgb, Sheet, type Look, type Picture, type Pose, type Ramp } from './figure';
 import type { LineKey } from './lines/en';
 import { CAST, drawPaco, passer, person } from './people';
@@ -33,7 +33,9 @@ type Arms = Pose['arms'];
 
 /** Jaume with his cap in his hands, out of respect for the hams. */
 const BARE: Look = { own: m => fisher(m, { combed: true }), tall: 0.62, wide: 1.15 };
-const LOOKS = { ...CAST, carme: CARME.stands } as const satisfies Record<string, Look>;
+/** Quim, where there is nothing to drink. */
+const DRY: Look = { own: m => quim(m, undefined, true), tall: CAST.quim.tall, wide: CAST.quim.wide };
+const LOOKS = { ...CAST, quim: DRY, carme: CARME.stands } as const satisfies Record<string, Look>;
 type Guest = 'nuria' | 'carme' | 'granny' | 'fisher' | 'lawyer' | 'hamish' | 'dolors' | 'captain' | 'quim';
 
 /** Where they are when the sun comes in, and where they sit down to their tea. */
@@ -52,9 +54,18 @@ const atTea = (s: Story): boolean => !!s.flags.aired && !s.flags.against && s.as
 const STOPS: Readonly<Record<Caller, number>> = { hamish: 512, dolors: 388, fisher: 306, quim: 310 };
 const HANGS: Readonly<Record<'hamish' | 'dolors', readonly [number, 1 | -1]>> = { hamish: [522, -1], dolors: [366, 1] };
 const FLEES: Partial<Record<LineKey, Caller>> = { 'own.shove': 'hamish', 'own.door': 'dolors', 'own.under': 'fisher' };
+/** What is said once somebody is out of sight, and before anybody else is in it. */
+const FLED: Partial<Record<LineKey, Caller>> = { 'own.up': 'dolors' };
 /** Whether somebody has gone up, or under, by now. */
-function gone(f: Frame, who: Caller): boolean {
-  return f.story.asked.includes(`ham.${who}`) || (!!f.line && FLEES[f.line.key] === who && (f.still || f.line.age > 1.1));
+function gone(f: Pick<Frame, 'story' | 'line' | 'still'>, who: Caller): boolean {
+  const key = f.line?.key;
+  return f.story.asked.includes(`ham.${who}`) || (!!key && (FLED[key] === who || (FLEES[key] === who && (f.still || f.line!.age > 1.1))));
+}
+/** Whoever is on the floor, telling a ham about it: nobody at all, between one of them hiding and the next of them coming in. */
+export function callerIn(f: Pick<Frame, 'story' | 'line' | 'still'>): Caller | null {
+  const key = f.line?.key;
+  const who = CALLERS.find(c => !f.story.asked.includes(`ham.${c}`)) ?? null;
+  return who && !gone(f, who) && !key?.startsWith('hide.') ? who : null;
 }
 
 /** Those who are on a hook, or under something, because the bell went. */
@@ -121,8 +132,8 @@ function drop(ctx: Ctx, x: number, y: number, size: number): void {
 /** Whoever is telling a ham about it. */
 function caller(ctx: Ctx, f: Frame, says: Says, t: number): void {
   const key = f.line?.key ?? null;
-  const who = CALLERS.find(c => !gone(f, c));
-  if (!who || key?.startsWith('hide.')) return;
+  const who = callerIn(f);
+  if (!who) return;
   const enters = key?.startsWith('in.') ?? false;
   if (!(enters || says(who) || f.story.talk?.startsWith('hook') || key?.startsWith('ham.') || key?.startsWith('own.') || key?.startsWith('ask.hook') || key?.startsWith('tell.hook') || key?.startsWith('cure.'))) return;
   const age = f.line?.age ?? 9;
@@ -133,9 +144,9 @@ function caller(ctx: Ctx, f: Frame, says: Says, t: number): void {
   const face = tiptoe ? 1 : to < SPARE ? 1 : -1;
   const dusts = who === 'dolors' && (key === 'ham.cloth' || key === 'ham.fat' || key === 'ham.kilt');
   const looks = who === 'hamish' && key === 'own.tear';
-  person(ctx, x, 304 - (tiptoe ? 2 : 0), who === 'fisher' ? BARE : CAST[who], {
+  person(ctx, x, 304 - (tiptoe ? 2 : 0), who === 'fisher' ? BARE : who === 'quim' ? DRY : CAST[who], {
     face, clock: f.still && !says(who) ? 0 : f.clock, talking: says(who) && !dusts, stride: tiptoe ? x : undefined,
-    arms: dusts ? 'up' : tiptoe ? (who === 'hamish' ? 'hold' : 'down') : looks ? 'down' : who === 'quim' && key?.startsWith('ham.five') ? 'wide' : armsOf(who, f) ?? 'down'
+    arms: dusts ? 'up' : tiptoe ? (who === 'hamish' ? 'hold' : 'down') : looks ? 'down' : who === 'quim' && key?.startsWith('ham.five') ? 'wide' : handsOf(who, f) ?? 'down'
   });
   if (dusts) duster(ctx, x + 32, 214, t);
   if (who === 'fisher') for (let i = 0; i < 3; i++) {
@@ -172,7 +183,7 @@ export function drawHidden(ctx: Ctx, f: Frame): void {
   const key = f.line?.key ?? '';
   const swing = f.still ? 0 : Math.round(Math.sin(f.clock * 1.4)) * 2;
   const task: Task = key === 'ask.hook1.nothing' ? 'stiff' : key === 'ask.hook1.moo' ? 'moo' : key === 'ask.hook2.hand' || key === 'own.holding' || key === 'own.who' || key === 'own.other' ? 'hand' : key.startsWith('ask.hook3.') && key !== 'ask.hook3.silent' ? 'edge' : 'ham';
-  const { canvas, ox, oy } = atWork(task, { face: 1, talking: f.speaking === 'paco' && task !== 'stiff', clock: f.still ? 0 : f.clock });
+  const { canvas, ox, oy } = atWork(task, { face: 1, talking: f.speaking === 'paco' && task !== 'stiff', clock: f.still ? 0 : f.clock, boot: f.paco.boot, shod: f.paco.shod });
   stroke(ctx, '#33293c', 4, SPARE, RAIL, SPARE + swing - 6, 172);
   stroke(ctx, '#c4ced8', 2, SPARE, RAIL, SPARE + swing - 6, 172);
   stamp(ctx, canvas, SPARE + swing, 228 - (key === 'own.breath' ? 2 : 0), ox, oy);
@@ -204,7 +215,7 @@ function packedIn(ctx: Ctx, t: number, k: number): void {
     const sway = Math.round(Math.sin(t * 0.8)) * 2;
     edged(ctx, 'hamish', CAST.hamish, { face: -1, clock: 0, arms: 'up' }, 522 + sway, 234);
     edged(ctx, 'dolors', CAST.dolors, { face: -1, clock: 0, arms: 'up' }, 366 - sway, 238);
-    edged(ctx, 'quim', CAST.quim, { face: 1, clock: 0, arms: 'up' }, 420 + sway, 232);
+    edged(ctx, 'quim', DRY, { face: 1, clock: 0, arms: 'up' }, 420 + sway, 232);
     edged(ctx, 'granny', CAST.granny, { face: 1, clock: 0, arms: 'up' }, 594 - sway, 222);
     for (const [x, y, n] of [[504, 134, 1], [330, 142, 2], [424, 164, 3], [598, 148, 4]]) eyes(ctx, x, y, n, t);
   }
@@ -219,7 +230,7 @@ const MOODS: Partial<Record<LineKey, Mood>> = {
   'air.one': { way: 'about' }, 'air.shop': { way: 'left', mouth: 'open' }, 'air.butcher': { way: 'left', mouth: 'open' }, 'air.am': { way: 'left' }, 'air.asked': { way: 'left' }, 'air.friday': { way: 'left', mouth: 'open' }, 'air.dog': { way: 'left' }, 'air.meant': { way: 'left' }, 'air.mind': { way: 'left' },
   'air.faints': { way: 'him', arms: 'up', mouth: 'open' }, 'air.first': { way: 'him' },
   'cut.plate': { way: 'him' }, 'cut.knife': { way: 'him', mouth: 'open' }, 'cut.hamish': { way: 'about', mouth: 'eats', down: true }, 'cut.dolors': { way: 'about', mouth: 'eats', down: true }, 'cut.fisher': { way: 'about', mouth: 'eats', down: true }, 'cut.lawyer': { way: 'about', mouth: 'eats', down: true }, 'crumb.one': { way: 'about', mouth: 'eats', down: true },
-  'crumb.no': { way: 'chair', arms: 'point', mouth: 'wide' }, 'tue.crowd': { way: 'him', arms: 'cap', mouth: 'wide' }
+  'crumb.no': { way: 'chair', arms: 'point', mouth: 'wide', stare: true }, 'crumb.get': { way: 'him', stare: true }, 'tue.crowd': { way: 'him', arms: 'cap', mouth: 'wide' }
 };
 const AT_QUIM: readonly LineKey[] = ['air.glass', 'air.stood', 'air.bill', 'air.yours', 'air.pays'];
 /** What some of them do with their arms, whoever is talking. */
@@ -227,7 +238,7 @@ const ARMS: Partial<Record<LineKey, Partial<Record<Guest, Arms>>>> = {
   'air.see': { hamish: 'up', dolors: 'up', fisher: 'up', quim: 'up', granny: 'up', lawyer: 'up', captain: 'hold' },
   'air.hooks': { hamish: 'up', dolors: 'up', fisher: 'up', quim: 'up', granny: 'up', lawyer: 'up', captain: 'hold' },
   'air.hand': { hamish: 'wide', dolors: 'up' }, 'air.paco': { hamish: 'wide' },
-  'air.we': { hamish: 'up', dolors: 'up', fisher: 'up', granny: 'up', lawyer: 'up', quim: 'fold' }, 'air.twice': { granny: 'up' }, 'air.abstain': { lawyer: 'hold' }, 'air.glass': { quim: 'fold' }
+  'air.we': { hamish: 'up', dolors: 'up', fisher: 'up', granny: 'up', lawyer: 'up', quim: 'fold' }, 'air.twice': { granny: 'up' }, 'air.abstain': { lawyer: 'hold' }, 'air.glass': { quim: 'hold' }, 'air.bill': { quim: 'hold' }
 };
 
 function moodOf(f: Frame): readonly [Mood, number] {
@@ -235,15 +246,21 @@ function moodOf(f: Frame): readonly [Mood, number] {
   const age = f.still ? 9 : (f.line?.age ?? 0);
   if (!key) return [f.cued?.name === 'cheer' ? MOODS['tue.crowd']! : { way: 'about' }, f.paco.x];
   if (key === 'air.look') return [{ way: age < 1.5 ? 'left' : 'right' }, 0];
-  if (key === 'air.sleeves') return [{ way: age < 1.8 ? 'right' : 'him' }, 444];
-  if (key === 'crumb.look') return [{ way: age < 1.8 ? 'about' : 'him', down: age < 1.8 }, STANDS];
+  if (key === 'air.sleeves') return [age < 1.8 ? { way: 'right' } : { way: 'him', stare: true }, f.paco.x];
+  if (key === 'crumb.look') return [age < 1.8 ? { way: 'about', down: true } : { way: 'him', stare: true }, STANDS];
   if (AT_QUIM.includes(key)) return [{ way: 'him' }, PARTY.quim];
   if (key === 'air.faints') return [MOODS[key]!, 500];
   const mood = MOODS[key];
-  if (mood) return [mood, mood.way === 'chair' ? CHAIR : atTea(f.story) ? STANDS : 444];
+  if (mood) return [mood, mood.way === 'chair' ? CHAIR : atTea(f.story) ? STANDS : f.paco.x];
   if (atTea(f.story)) return [{ way: 'him' }, STANDS];
-  return [{ way: 'about' }, 444];
+  return [{ way: 'about' }, f.paco.x];
 }
+
+/** Her cloth and her glass are at the pub. */
+const handsOf = (who: Guest, f: Frame): Arms | null => {
+  const arms = armsOf(who, f);
+  return who === 'dolors' && arms === 'hold' ? 'hips' : arms;
+};
 
 /** Everybody on two feet, in the sun, with nowhere to look. */
 function party(ctx: Ctx, f: Frame, says: Says): void {
@@ -261,7 +278,7 @@ function party(ctx: Ctx, f: Frame, says: Says): void {
     if (comes < 1) x = 44 + (x - 44) * comes;
     const at = key === 'air.look' ? (age < 1.5 ? 0 : WIDE) : speaker !== null && speaker !== x ? speaker : mine && f.paco.x < 420 ? f.paco.x : key?.startsWith('air.') ? 444 : f.paco.x;
     const face = at < x ? -1 : 1;
-    const p: Pose = { face, clock: f.still && !says(who) ? 0 : f.clock + x, talking: says(who), arms: ARMS[key!]?.[who] ?? armsOf(who, f) ?? (key?.startsWith('air.upset') && who === 'hamish' ? 'fold' : 'down'), stride: comes < 1 ? x : undefined };
+    const p: Pose = { face, clock: f.still && !says(who) ? 0 : f.clock + x, talking: says(who), arms: ARMS[key!]?.[who] ?? handsOf(who, f) ?? (key?.startsWith('air.upset') && who === 'hamish' ? 'fold' : 'down'), stride: comes < 1 ? x : undefined };
     if (fed && who === 'carme') person(ctx, x, 306, CARME.floor, { ...p, face: -1 });
     else if (fed) floored(ctx, x - 8, 308, CAST.nuria, 'nuria', { ...p, face: 1 });
     else if (who === 'granny') enthroned(ctx, x, 304, p);
@@ -295,7 +312,7 @@ function party(ctx: Ctx, f: Frame, says: Says): void {
   }
   if (key === 'air.faints') {
     const k = f.still ? 0.6 : Math.min(1, age / 3.4);
-    const { canvas, ox, oy } = figure(CAST.quim, { face: 1, clock: 0, arms: 'wide' });
+    const { canvas, ox, oy } = figure(DRY, { face: 1, clock: 0, arms: 'wide' });
     const falls = Math.min(1, k * 4);
     stamp(ctx, canvas, PARTY.quim + 40 * falls - Math.max(0, k - 0.25) * 420, 304 - falls * 126 + (f.still ? 0 : Math.round(Math.sin(age * 8)) * 2), ox, oy, (-Math.PI / 2) * falls);
   }
@@ -425,7 +442,7 @@ function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
       face: key === 'crumb.no' || looksUp || !!key?.startsWith('crumb.') || uneaten ? 1 : x % 4 ? 1 : -1, clock: f.still && !says(who) ? 0 : f.clock + x, talking: says(who),
       arms: cheers ? 'up' : key === 'crumb.no' ? 'wide' : key === 'cut.hamish' && who === 'hamish' ? 'hold' : 'fold', sitting: true
     };
-    if (p.arms === 'fold' && says(who)) p.arms = armsOf(who, f) ?? 'down';
+    if (p.arms === 'fold' && says(who)) p.arms = handsOf(who, f) ?? 'down';
     if (who === 'granny') enthroned(ctx, x, 304, p);
     else if (who === 'carme') person(ctx, x, 306, CARME.floor, p);
     else if (who === 'nuria' || who === 'dolors' || who === 'hamish') floored(ctx, x, 308, CAST[who], who, p);
@@ -436,7 +453,7 @@ function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
       slab(ctx, '#a8703f', x - 18, 278, 30, 26);
       for (const d of [8, 17]) slab(ctx, '#6f4428', x - 18, 278 + d, 30, 2);
       slab(ctx, '#d59a5c', x - 18, 278, 30, 2);
-      person(ctx, x, 282, CAST[who], p);
+      person(ctx, x, 282, LOOKS[who], p);
     }
     if (who === 'nuria' || cleared) continue;
     const [px, py] = [x + (who === 'carme' ? 34 : who === 'granny' ? 26 : 4), who === 'granny' ? 274 : 320];
@@ -474,6 +491,7 @@ function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
 function working(f: Frame): readonly [Task, number, 1 | -1] | null {
   const key = f.line?.key;
   const age = f.still ? 0 : (f.line?.age ?? 0);
+  if (key === 'air.sleeves' || key === 'air.mind' || key === 'air.first') return ['rolled', f.paco.x, key === 'air.mind' ? -1 : 1];
   if (key === 'veg.half') return ['kneels', 232, -1];
   if ((key === 'veg.first' || key === 'veg.counter') || (f.cued?.name === 'eat' && !f.story.flags.vegFed)) return ['waits', 232, -1];
   if (!atTea(f.story)) return null;
@@ -493,8 +511,21 @@ function working(f: Frame): readonly [Task, number, 1 | -1] | null {
 /** How far along the room the picture is: with the two at the door in it for as long as he is not at the block. */
 export const butcherView = (s: Story, x: number): number => Math.min(WIDE - W, Math.max(0, x - W / 2 - (s.flags.vegFed ? 0 : 70 * Math.min(1, Math.max(0, (560 - x) / 116)))));
 
+/** What a line is about, when that is not him: the left edge of the picture it wants, for as long as it does. */
+export function butcherLook(s: Story, line: LineKey | null, age: number): number | null {
+  if (atTea(s)) return line?.startsWith('cut.') ? 180 : WIDE - W;
+  switch (line) {
+    case 'air.glass': case 'air.stood': case 'air.bill': case 'air.pays': return 200;
+    case 'air.faints': return 180;
+    // Everybody looks at the steak, and so does he. Then he has something to say about it.
+    case 'air.sleeves': return age < 1.8 ? WIDE - W : null;
+    case 'veg.now': return age > 0.7 && age < 2.4 ? WIDE - W : null;
+    default: return null;
+  }
+}
+
 /** Whether it is a picture of its own, with no shop in front of it. */
-export const butcherClose = (f: Frame): boolean => ['thin', 'bread'].includes(closing(f)!);
+export const butcherClose = (f: Frame): boolean => ['thin', 'huge', 'bread'].includes(closing(f)!);
 /** Whether he is in one of these, and is not to be drawn a second time. */
 export const butcherHas = (f: Frame): boolean => f.story.place === 'butcher' && !f.story.away && (!!working(f) || closing(f) !== null);
 
@@ -520,6 +551,7 @@ function last(ctx: Ctx, f: Frame, t: number): void {
 export function butcherMouth(who: Speaker, s: Story, line: LineKey | null, camera: number): Mouth | null {
   if (s.place !== 'butcher' || s.away || !line) return null;
   const near = closing({ story: s, line: { key: line, age: 1 } });
+  if (near === 'door' && who === 'paco') return { x: camera + LEAVES, y: 232 };
   if (near) return nearMouth(who, near, camera);
   if (!atTea(s)) return null;
   if (who === 'carme' && line.startsWith('tue.')) return { x: 678, y: 146 };
@@ -590,8 +622,8 @@ export function drawButcher(ctx: Ctx, f: Frame, weather: Weather, t: number, say
       const does = working(f);
       if (does) {
         if (does[0] === 'sits' || does[0] === 'rises' || does[0] === 'eats') chair(ctx, does[1], 318, does[2]);
-        const { canvas, ox, oy } = atWork(does[0], { face: does[2], talking: says('paco'), clock: f.still && !says('paco') ? 0 : f.clock });
-        stamp(ctx, canvas, does[1], does[0] === 'kneels' || does[0] === 'waits' ? 342 : 318, ox, oy);
+        const { canvas, ox, oy } = atWork(does[0], { face: does[2], talking: says('paco'), clock: f.still && !says('paco') ? 0 : f.clock, boot: f.paco.boot, shod: f.paco.shod });
+        stamp(ctx, canvas, does[1], does[0] === 'kneels' || does[0] === 'waits' ? 342 : does[0] === 'rolled' ? f.paco.y : 318, ox, oy);
         if (key === 'cut.knife') for (const [dx, dy, q] of [[24, -84, 0], [14, -66, 1.2], [32, -70, 2.4]]) twinkle(ctx, does[1] + dx, 318 + dy, f.still ? 1.5 : t * 4 + q);
       }
     };
@@ -640,6 +672,8 @@ export function drawButcher(ctx: Ctx, f: Frame, weather: Weather, t: number, say
   if (key === 'own.count') smallPrint(ctx, f, t);
 }
 
+/** Where he has come along to, to be told about the tide: between her and the last of the plates. */
+export const LEAVES = 226;
 /** The captain, who has a ferry to catch and is holding it, and everybody behind her. The picture has gone along to the door for it. */
 function comes(ctx: Ctx, f: Frame, sky: readonly string[], says: Says): void {
   openDoor(ctx, 1, sky);
@@ -650,7 +684,7 @@ function comes(ctx: Ctx, f: Frame, sky: readonly string[], says: Says): void {
   poly(ctx, 'rgba(255,240,180,0.3)', 16, 286, 84, 286, 250, 360, 40, 360);
   poly(ctx, 'rgba(255,248,210,0.3)', 30, 286, 78, 286, 190, 360, 70, 360);
   person(ctx, 104, 310, CAST.captain, { face: 1, clock: f.still && !says('captain') ? 0 : f.clock, talking: says('captain'), arms: f.line?.key === 'tue.ten' ? 'fold' : 'hold' });
-  drawPaco(ctx, 520, 326, { ...f.paco, face: -1, walking: false, sitting: false, casks: 2, clock: f.still && !says('paco') ? 0 : f.clock });
+  drawPaco(ctx, LEAVES, 326, { ...f.paco, face: -1, walking: false, sitting: false, casks: 2, clock: f.still && !says('paco') ? 0 : f.clock });
 }
 
 /** Quim under the steak, looking for the catch. In a frame of its own, at the edge of the picture. */
@@ -666,7 +700,7 @@ function smallPrint(ctx: Ctx, f: Frame, t: number): void {
     stroke(ctx, '#33293c', 4, x + 84, y, x + 84, y + 16);
     cut(ctx, x + 84, y + 50);
     const peer = f.still ? 0 : Math.round(Math.sin(t * 2)) * 4;
-    person(ctx, x + 66 + peer, y + h + 40, CAST.quim, { face: 1, clock: 0, arms: 'hips' });
+    person(ctx, x + 66 + peer, y + h + 40, DRY, { face: 1, clock: 0, arms: 'hips' });
     // Through a glass, since he had one on him for this.
     const [gx, gy] = [x + 92 + peer, y + 102];
     stroke(ctx, '#33202c', 6, gx + 8, gy + 8, gx + 24, gy + 26);

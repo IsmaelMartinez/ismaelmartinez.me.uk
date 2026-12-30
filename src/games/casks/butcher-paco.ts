@@ -7,7 +7,7 @@ type Spot = readonly [number, number];
 type Hand = 'fist' | 'open' | 'palm' | 'none';
 type Legs = 'hangs' | 'kneels' | 'chair' | 'stands' | 'rises';
 /** What he is doing here. */
-export const TASKS = ['ham', 'stiff', 'hand', 'edge', 'moo', 'kneels', 'waits', 'knife', 'cuts', 'slides', 'smelled', 'stacks', 'sits', 'rises', 'eats', 'stares'] as const;
+export const TASKS = ['ham', 'stiff', 'hand', 'edge', 'moo', 'kneels', 'waits', 'knife', 'cuts', 'slides', 'smelled', 'stacks', 'sits', 'rises', 'eats', 'stares', 'rolled'] as const;
 export type Task = (typeof TASKS)[number];
 
 const swap = (rows: readonly string[], at: number, by: string): string[] => {
@@ -114,12 +114,13 @@ const POSES: Readonly<Record<Task, Pose>> = {
   sits: { legs: 'chair', near: [[2, 6], [8, 9], 'fist'], far: [[4, 6], [9, 8], 'fist'], rows: PLAIN, head: [0, 0, 0] },
   rises: { legs: 'rises', near: [[-4, 5], [-2, 10], 'fist'], far: [[5, 5], [9, 9], 'fist'], rows: GLAD, lean: 3, head: [1, 0, 0] },
   eats: { legs: 'chair', near: [[3, 6], [8, -1], 'fist'], far: [[4, 6], [9, 0], 'fist'], rows: FULL[0], head: [0, 0, 0] },
+  rolled: { legs: 'stands', near: [[-6, 6], [0, 10], 'fist'], far: [[7, 5], [2, 10], 'fist'], rows: SURE },
   stares: { legs: 'chair', near: [[2, 6], [9, 4], 'fist'], far: [[4, 6], [11, 4], 'fist'], rows: STOPPED, head: [0, 0, -0.06] }
 };
 
-interface Him { task: Task; face: 1 | -1; aside: boolean; mouth: 0 | 1 | 2; breath: 0 | 1; chew: 0 | 1 }
+interface Him { task: Task; face: 1 | -1; aside: boolean; mouth: 0 | 1 | 2; breath: 0 | 1; chew: 0 | 1; boot: boolean; shod: boolean }
 
-function build({ task, face, aside, mouth, breath, chew }: Him): Picture {
+function build({ task, face, aside, mouth, breath, chew, boot, shod }: Him): Picture {
   const pose = POSES[task];
   const sheet = new Sheet(face, 84, 96);
   const paint = pose.paint ?? PAINT;
@@ -135,28 +136,28 @@ function build({ task, face, aside, mouth, breath, chew }: Him): Picture {
   if (hanging) {
     // Like two strings of something, with a cask in each.
     leg(FAR_JEANS, -2.5, -3, hip + 7, -2, -4);
-    shoe(sheet, false, true, -2, 2, true);
+    shoe(sheet, false, boot, -2, 2, true, shod);
     bulge(sheet, -4, hip + 8, FAR_JEANS);
     leg(JEANS, 2, 3, hip + 7, 2, -4);
     shoe(sheet, true, false, 2, 1, true);
     bulge(sheet, 5, hip + 8, JEANS);
   } else if (pose.legs === 'kneels') {
     leg(FAR_JEANS, -2, -3, -2, -11, -2);
-    shoe(sheet, false, true, -13, 0, true);
+    shoe(sheet, false, boot, -13, 0, true, shod);
     leg(JEANS, 2, 9, hip, 9, -4);
     shoe(sheet, true, false, 9, 0, false);
     bulge(sheet, 5, hip + 1, JEANS);
   } else if (pose.legs === 'chair' || pose.legs === 'rises') {
     const up = pose.legs === 'rises';
     leg(FAR_JEANS, 0, up ? 6 : 8, hip + 1, up ? 4 : 8, -4);
-    shoe(sheet, false, true, up ? 4 : 8, 0, false);
+    shoe(sheet, false, boot, up ? 4 : 8, 0, false, shod);
     leg(JEANS, 1, up ? 8 : 11, hip + 2, up ? 7 : 11, -4);
     shoe(sheet, true, false, up ? 7 : 11, 0, false);
     bulge(sheet, 5, hip + 2, JEANS);
   } else {
     const [kx, ky] = joint(-2.5, hip + 1, -4, -3, 6.7, 6.6, 1);
     leg(FAR_JEANS, -2.5, kx, ky, -4, -4);
-    shoe(sheet, false, true, -4, 0, false);
+    shoe(sheet, false, boot, -4, 0, false, shod);
     bulge(sheet, -5, hip + 7, FAR_JEANS);
     leg(JEANS, 2, 3, hip + 7, 3, -4);
     shoe(sheet, true, false, 3, 0, false);
@@ -252,9 +253,9 @@ function crust(sheet: Sheet, x: number, y: number): void {
 }
 
 const kept = new Map<string, Picture>();
-/** Him at it, made once for each way there is. */
-export function atWork(task: Task, p: { face: 1 | -1; talking: boolean; clock: number }): Picture {
-  const him: Him = { task, face: p.face, aside: Math.sin(p.clock * 1.1) > 0.3, mouth: p.talking ? mouthAt(p) : 0, breath: Math.sin(p.clock * 1.9) > 0.2 ? 1 : 0, chew: p.clock && Math.sin(p.clock * 11) > 0 ? 1 : 0 };
+/** Him at it, made once for each way there is, in whatever he has on his feet. */
+export function atWork(task: Task, p: { face: 1 | -1; talking: boolean; clock: number; boot: boolean; shod?: boolean }): Picture {
+  const him: Him = { task, face: p.face, aside: Math.sin(p.clock * 1.1) > 0.3, mouth: p.talking ? mouthAt(p) : 0, breath: Math.sin(p.clock * 1.9) > 0.2 ? 1 : 0, chew: p.clock && Math.sin(p.clock * 11) > 0 ? 1 : 0, boot: p.boot, shod: !!p.shod };
   if (task !== 'ham') him.aside = false;
   if (task !== 'eats') him.chew = 0;
   const key = Object.values(him).join();

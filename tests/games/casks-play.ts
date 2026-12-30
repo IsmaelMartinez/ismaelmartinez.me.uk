@@ -6,7 +6,7 @@ import { type LineKey } from '../../src/games/casks/lines/en';
 import { type Place, type Spot } from '../../src/games/casks/places';
 import {
   EXCUSES, FLAGS, ITEMS, VERBS, act, choices, choose, combine, createStory, handle, run, visible,
-  type Beat, type Excuse, type Flag, type Item, type Story, type Verb, type Weather
+  type Beat, type Flag, type Item, type Story, type Verb, type Weather
 } from '../../src/games/casks/story';
 
 export const said = (beats: Beat[]): LineKey[] => beats.flatMap(b => ('line' in b ? [b.line] : []));
@@ -82,8 +82,7 @@ export const flat = (s: Story): string => (s.duel.excuse === 'final' ? 'pay' : s
 export function learn(s: Story): void {
   for (let i = 0; i < 30 && s.answers.length < EXCUSES.length; i++) {
     if (!s.talk) play(s, 'talk', 'quim');
-    if (s.duel.excuse) pick(s, s.answers.includes(s.duel.excuse as Excuse) ? s.duel.excuse : 'um');
-    else pick(s, choices(s).find(c => c.id !== 'bye' && !s.answers.includes(c.id as never))?.id ?? choices(s)[0].id);
+    pick(s, choices(s)[0].id);
   }
   expect(s.answers).toHaveLength(EXCUSES.length);
 }
@@ -119,7 +118,6 @@ export function finish(s: Story): void {
   if (s.place === 'night') lastBeach(s);
   if (s.talk === 'tomato') pick(s, 'rub');
   if (s.talk === 'dolors') while (s.talk) pick(s, s.duel.excuse === 'final' ? 'pay' : 'um');
-  if (s.talk === 'quim' && s.duel.excuse) pick(s, 'um');
   if (s.talk === 'troll' && s.flags.crossed) pick(s, 'enough');
   while (s.talk) pick(s, choices(s).at(-1)!.id);
   if (s.flags.hat) return uphill(s);
@@ -293,11 +291,11 @@ export function butchers(s: Story): void {
       if (need('rubbed')) {
         if (need('bread')) play(s, 'talk', 'dolors');
         if (need('tomato')) play(s, 'talk', 'fisher');
+        // His hands see to it by themselves.
         join(s, 'bread', 'tomato');
-        pick(s, 'rub');
       }
-      if (need('goodoil')) play(s, 'talk', 'granny');
-      join(s, 'rubbed', 'goodoil');
+      if (need('sandwich') && need('goodoil')) play(s, 'talk', 'granny');
+      if (need('sandwich')) join(s, 'rubbed', 'goodoil');
     }
     play(s, 'give', 'nuria', 'sandwich');
   }
@@ -309,7 +307,7 @@ export function butchers(s: Story): void {
 /** Does what the hints say and nothing else, a move at a time. */
 export function obey(s: Story, hear: (beats: Beat[]) => void = () => {}): void {
   for (let moves = 0; moves < 200 && !s.flags.done; moves++) {
-    for (let asked = 0; asked < 2; asked++) {
+    for (let asked = 0; asked < 3; asked++) {
       const beats = hint(s);
       hear(beats);
       run(s, beats);

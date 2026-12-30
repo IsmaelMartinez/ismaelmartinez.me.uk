@@ -1,6 +1,7 @@
 /** What the words may not cover: whatever has just moved, or is about to, in a place where it can happen under a balloon. */
 import type { LineKey } from './lines/en';
 import { STEEPLE } from './places';
+import { shouted, VIEW } from './spyglass';
 import type { Speaker, Story } from './story';
 
 /** x, y, width and height, in units of the place. */
@@ -19,10 +20,25 @@ const SPEAKER: Box = [1014, 14, 86, 106];
 /** And round him: the bell, the gull and Hamish at the foot of it. */
 const ALOFT: readonly Box[] = [[1040, 134, 44, 38], [1114, 104, 66, 46], [1098, 176, 74, 54]];
 
+/** What is seen through a telescope: from the ship, and by the two on the hill. */
+const GLASS: Box = [VIEW.x - VIEW.r, VIEW.y - VIEW.r, VIEW.r * 2, VIEW.r * 2];
+const EYEPIECE: Box = [12, 34, 124, 124];
+const SPIED: readonly LineKey[] = ['mean.thin', 'mean.sent', 'mean.across'];
+
+/** Who else has a face worth seeing just now, without having a word to say: whoever hangs beside him, and whoever is keeping the score. */
+export function onlookers(s: Story, line: LineKey | null): readonly Speaker[] {
+  if (s.place === 'pub' && s.talk === 'quim') return ['dolors'];
+  if (s.place === 'butcher' && s.flags.hiding) return (['dolors', 'hamish', 'fisher'] as const).filter(who => s.asked.includes(`ham.${who}`));
+  return s.place === 'butcher' && !!line?.startsWith('rub.') ? ['hamish'] : [];
+}
+
 const SCORED: readonly LineKey[] = ['hat.nine', 'hat.ten', 'hat.crowd', 'hat.yes', 'hat.answered', 'hat.polite'];
 
 export function keepOff(s: Story, line: LineKey | null, his: boolean, paco: { x: number; y: number }): readonly Box[] {
-  if (s.place !== 'square' || s.away || s.night) return [];
+  if (s.night) return [];
+  if (s.away) return line && SPIED.includes(line) ? [EYEPIECE] : [];
+  if (s.place === 'deck') return shouted(line) ? [GLASS] : [];
+  if (s.place !== 'square') return [];
   const boxes: Box[] = s.flags.fed ? [GIRL] : [];
   if (paco.x === STEEPLE[0] && paco.y === STEEPLE[1]) return [...boxes, his ? SPEAKER : MAN, ...ALOFT, ...(line && SCORED.includes(line) ? [CARDS] : [])];
   if (line === 'throw.fanfare') return [...boxes, HORN];

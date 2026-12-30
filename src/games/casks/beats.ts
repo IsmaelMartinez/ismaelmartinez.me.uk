@@ -48,8 +48,8 @@ export const FLAGS = [
 ] as const;
 export type Flag = (typeof FLAGS)[number];
 
-export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato', 'regular', 'champion', 'message', 'donkey', 'granny', 'gerald', 'form1', 'form2', 'form3', 'troll', 'ramon', 'angels', 'ferran', 'avia', 'washing', 'leaving', 'sure1', 'sure2', 'sure3', 'hook1', 'hook2', 'hook3', 'hook4', 'steak', 'lead', 'lid'] as const;
-/** Whoever is waiting for him to say something, one tomato included. */
+export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato', 'regular', 'champion', 'message', 'donkey', 'granny', 'gerald', 'form1', 'form2', 'form3', 'troll', 'ramon', 'angels', 'ferran', 'avia', 'washing', 'leaving', 'sure1', 'sure2', 'sure3', 'hook1', 'hook2', 'hook3', 'hook4', 'steak', 'lead', 'lid', 'notes'] as const;
+/** Whoever is waiting for him to say something, one tomato and the back of a receipt included. */
 export type Talker = (typeof TALKERS)[number];
 /** Fernando is a voice in Paco's head, so he has none of his own for his words to go over. */
 export type Speaker = 'paco' | 'fernando' | 'title' | Cast;
@@ -73,7 +73,7 @@ export type Cue =
   | 'weather' | 'place' | 'take' | 'steak' | 'drop' | 'door' | 'hum' | 'moo' | 'leaves' | 'ring' | 'plates' | 'bill' | 'gasp' | 'bray' | 'cheer' | 'short' | 'throw' | 'pancetta'
   | 'meanwhile' | 'back' | 'end' | 'catch' | 'hat' | 'stand' | 'night' | 'now' | 'dance'
   | 'interval' | 'dunk' | 'bleat' | 'hook' | 'wake' | 'choir' | 'eat' | 'wash' | 'sail'
-  | 'hush' | 'climb' | 'cross' | 'swig' | 'pack' | 'shows' | 'cauliflower' | 'bell' | 'moon' | 'sit';
+  | 'hush' | 'climb' | 'cross' | 'swig' | 'pack' | 'shows' | 'cauliflower' | 'bell' | 'moon' | 'sit' | 'rise';
 
 export interface Story {
   place: Place;
@@ -105,10 +105,13 @@ export interface Story {
 }
 
 export type Beat =
-  | { who: Speaker; line: LineKey }
+  /** With `n` of `all` in it, where something is counted. */
+  | { who: Speaker; line: LineKey; of?: { n: string; all: string } }
   | { change: (s: Story) => void; cue?: Cue };
 
 export const say = (who: Speaker, ...lines: LineKey[]): Beat[] => lines.map(line => ({ who, line }));
+/** A line that counts something. */
+export const lineIn = (who: Speaker, line: LineKey, n: number, all: number): Beat => ({ who, line, of: { n: String(n), all: String(all) } });
 export const paco = (...lines: LineKey[]): Beat[] => say('paco', ...lines);
 export const change = (fn: (s: Story) => void, cue?: Cue): Beat => ({ change: fn, cue });
 export const cue = (name: Cue): Beat => change(() => {}, name);

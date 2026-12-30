@@ -13,7 +13,7 @@ import { CLOCK, crockery, DRESSER, PEG, SINK } from './manor';
 import { drawMeantime } from './meantime';
 import { drawBliss, drawDog, drawLying, drawPaco, person } from './people';
 import { PIXEL } from './pixels';
-import { CHAIR, seated, SETTLED } from './places';
+import { CHAIR, RISES, seated, SETTLED } from './places';
 import type { Frame } from './render';
 import type { Speaker, Story } from './story';
 import { picture } from './tones';
@@ -34,7 +34,7 @@ export const SCRUBS = { x: 1160, y: 298 } as const;
 /** Seconds that the washing takes to look at. */
 const WASHES = 3.4;
 
-const WASHING: Partial<Record<LineKey, readonly [number, number]>> = { 'sink.one': [0.5, 0.7], 'sink.two': [0.7, 0.9], 'sink.voice': [0.94, 0.94], 'sink.done': [1, 1] };
+export const WASHING: Partial<Record<LineKey, readonly [number, number]>> = { 'sink.one': [0.5, 0.7], 'sink.two': [0.7, 0.9], 'sink.voice': [0.9, 0.94], 'sink.home': [0.94, 0.94], 'sink.nearly': [0.94, 0.96], 'sink.done': [1, 1] };
 /** How far he has got with every dish in the house, or null when he is not at it. */
 export function scrubbing(f: Pick<Frame, 'cued' | 'line' | 'still'>): number | null {
   if (f.cued?.name === 'wash') return f.still ? 0.4 : Math.min(0.5, (f.cued.age / WASHES) * 0.5);
@@ -456,6 +456,8 @@ export function createManor(): Manor {
 
   /** He is down behind it as soon as he gets there, a little at a time. */
   const sitsAt = (f: Frame): boolean => seated(f.story, f.paco) && !f.paco.walking && !f.story.away;
+  /** On his way in behind it, or out from there. */
+  const behindIt = (f: Frame): boolean => (f.cued?.name === 'rise' || f.cued?.name === 'sit') && !f.still && f.paco.x <= CHAIR[0] && f.paco.x > RISES[0] + 34;
   function dines(ctx: Ctx, f: Frame, eats: number | null): void {
     down ??= f.clock;
     const rise = f.still ? 1 : Math.min(1, (f.clock - down) / 0.22);
@@ -588,6 +590,16 @@ export function createManor(): Manor {
     const looks: 1 | -1 = f.paco.x < AVIA.x ? -1 : 1;
     if (!sink) person(ctx, AVIA.x, AVIA.y, MORAG[how], { face: line?.startsWith('fer') ? 1 : looks, clock: own('avia'), talking: says('avia'), sitting: true });
     if (sits) dines(ctx, f, eats);
+    else if (behindIt(f)) {
+      // Along behind it, with his napkin still in.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(100, 100, 260, 152);
+      ctx.rect(100, 252, 94, 90);
+      ctx.clip();
+      drawPaco(ctx, f.paco.x, 276 + Math.round(23 * Math.min(1, Math.max(0, (236 - f.paco.x) / 36))) * PIXEL, { ...f.paco, walking: true, sitting: false });
+      ctx.restore();
+    }
     once(ctx, 'legs', 196, 260, 424, 64, legs);
     if (washed) {
       once(ctx, 'bare table', 196, 240, 424, 84, c => table(c, true));
@@ -765,7 +777,8 @@ export function createManor(): Manor {
     pile(ctx, 1136, SINK.y + 4, ALL - done, wobble, false);
     pile(ctx, 1224, SINK.y + 4, done, -wobble * 0.7, true);
     // From behind the last plate.
-    if (line === 'sink.voice') {
+    const behind = line === 'sink.voice' || line === 'sink.home' || line === 'sink.nearly';
+    if (behind) {
       ctx.save();
       ctx.translate(284, -10);
       drier(ctx, t);
@@ -774,9 +787,9 @@ export function createManor(): Manor {
     person(ctx, ASIDE, 302, line === 'sink.done' ? MORAG.reels : MORAG.waits, { face: 1, clock: f.still ? 0 : f.clock });
     suds(ctx, t, SINK.x + 12, SINK.y + 2, 88, 30);
     // He enjoys it for a while, and then he remembers who he is.
-    const act = line === 'sink.one' ? 'explain' : line === 'sink.two' ? 'wince' : line === 'sink.voice' ? 'recoil' : line === 'sink.done' ? 'triumph' : (['explain', 'triumph', 'explain', 'wince'] as const)[Math.floor(age / 0.85) % 4];
+    const act = line === 'sink.one' ? 'explain' : line === 'sink.two' ? 'wince' : line === 'sink.voice' ? 'recoil' : line === 'sink.home' ? 'explain' : line === 'sink.nearly' ? 'shrug' : line === 'sink.done' ? 'triumph' : (['explain', 'triumph', 'explain', 'wince'] as const)[Math.floor(age / 0.85) % 4];
     const rubs = act === 'explain' && !f.still ? Math.round(Math.sin(t * 16)) * PIXEL : 0;
-    const face: 1 | -1 = line === 'sink.done' || line === 'sink.one' ? -1 : 1;
+    const face: 1 | -1 = line === 'sink.done' || line === 'sink.one' || line === 'sink.home' ? -1 : 1;
     drawPaco(ctx, SCRUBS.x + rubs, SCRUBS.y, { ...f.paco, face, walking: false, act, was: act, into: 3, held: null, clock: f.still && !f.paco.talking ? 0 : f.clock });
     if (act === 'triumph') picture(ctx, '....hhhhh.... ..hhwwwwwhh.. .hwwbbbbbwwh. .hwbwwwwwbwd. hwbwwwwwwwbwd hwbwwwwwwwbwd hwbwwwwwwwbwd .hwbwwwwwbwd. .hwwbbbbbwwd. ..ddwwwwwdd.. ....ddddd....', { h: '#ffffff', w: '#eef4f8', b: '#7f9cc4', d: '#9fb0c4' }, SCRUBS.x + face * 18 - 12, SCRUBS.y - 122);
     suds(ctx, t + 2, SINK.x + 34, SINK.y + 22, 64, 16);
@@ -787,7 +800,7 @@ export function createManor(): Manor {
 
   return {
     draw,
-    has: f => f.story.place === 'house' && !f.story.away && (scrubbing(f) !== null || sitsAt(f)),
+    has: f => f.story.place === 'house' && !f.story.away && (scrubbing(f) !== null || sitsAt(f) || behindIt(f)),
     front(ctx, f) {
       const s = f.story;
       if (s.away || s.place !== 'house') return;

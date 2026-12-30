@@ -26,7 +26,7 @@ export const SHOWN: Partial<Record<Spot, readonly [any: 0 | 1 | 2, ...items: Ite
   band: [1, 'empty'],
   cat: [1, 'tin', 'fishy', 'four'],
   cow: [1],
-  gull: [1, 'bread', 'tomato'],
+  gull: [1, 'bread', 'tomato', 'oil'],
   donkey: [1, 'towel', 'list'],
   statue: [1],
   portrait: [1],
@@ -52,9 +52,9 @@ export const MOANS: readonly Spot[] = [
   'light', 'door', 'shop', 'tomatoes', 'pots', 'booth', 'boots', 'poster', 'fire', 'eggs', 'bottles', 'wreck', 'chair', 'camp', 'path', 'fountain', 'thistle', 'castle', 'rules', 'ham', 'drawers', 'shelf', 'till', 'sofa', 'tally', 'calendar',
   'goat', 'bridge', 'burn', 'signpost', 'still', 'gate', 'flock', 'lane', 'hook', 'copper', 'rack', 'samples', 'book',
   'street', 'hams', 'counter', 'scales', 'urn', 'slate', 'block',
-  'hatch', 'belts', 'notice', 'tables', 'service', 'roll', 'teapot', 'porthole', 'heap', 'waiter', 'case'
+  'hatch', 'belts', 'notice', 'tables', 'service', 'roll', 'teapot', 'porthole', 'heap', 'waiter', 'case', 'slept'
 ];
 export const MOANS_BACK: readonly Spot[] = ['captain', 'fisher', 'dolors', 'granny', 'hamish', 'nuria', 'quim', 'lawyer', 'tower', 'gerald'];
 
 /** What there is something else to be said about, on a second look. */
-export const AGAIN: readonly Spot[] = ['cat', 'stall', 'statue', 'church', 'ferry', 'wreck', 'castle', 'portrait', 'menu', 'bottles', 'donkey', 'shop', 'phone', 'fire', 'banner', 'father', 'signpost', 'book', 'rack', 'family', 'telescope', 'gate', 'hams', 'urn', 'notice', 'tables', 'roll', 'teapot', 'porthole', 'heap'];
+export const AGAIN: readonly Spot[] = ['slept', 'cat', 'stall', 'statue', 'church', 'ferry', 'wreck', 'castle', 'portrait', 'menu', 'bottles', 'donkey', 'shop', 'phone', 'fire', 'banner', 'father', 'signpost', 'book', 'rack', 'family', 'telescope', 'gate', 'hams', 'urn', 'notice', 'tables', 'roll', 'teapot', 'porthole', 'heap'];

@@ -10,6 +10,14 @@ import { headIn } from './places';
  * A scene of its own asks for one by name:
  * `drawPaco(ctx, x, y, { ...f.paco, act: 'wince' })`, or `{ act: 'give', held: 'tomato' }`.
  */
+/**
+ * Lines with something to see in them, and for how many seconds there is. The
+ * arrow that asks to go on keeps out of it until then; a click never waits.
+ */
+export const PLAYS: Partial<Record<LineKey, number>> = {
+  'sail.looks': 12.8, 'sail.arm': 5, 'sail.knock': 2.3, 'air.faints': 3.4, 'drink.pause': 3.2, 'cut.hamish': 3.2, 'drink.cross': 2.7, 'tro.sorry3': 1.6, 'sure.three': 1.2, 'bye.lawyer': 2.4, 'bye.gerald': 1.6
+};
+
 export const ACTS = [
   /** Hands on the barrels. */
   'rest',
@@ -91,7 +99,7 @@ const CUED: Partial<Record<Act, string[]>> = {
     use.sandwich waltz.best tea.bike look.dolorsShoes show.bollard.list left.love item.bread.look duel.mine1 ask.message.true door.boot moan.thanks ask.sure3.no dog.notthat house.paco sink.ask`),
   triumph: list(`use.bridge look.lane hook.up patch.sun take.thistleSafe kept.fish kept.nuria kept.billAll turned.fog2 shoe.on throw.wet lure.full ask.form2.all look.down show.fountain.button boots.right take.second an.last ask.nuria.bye
     dance.again speech.tax moan.sun5 sail.paco sink.done`),
-  whisper: list(`ask.fisher.hinge sail.monday shut.hello crumb.hello steak.learn tide.made ask.granny.half goat.chat4 goat.chat rcall.know look.trollMild ask.angels.bye talk.donkey dol.ask ask.captain.left ask.fisher.night ask.fisher.her ask.captain.luck ask.hamish.kilt look.granny take.trumpet law.under ask.tomato.slice ask.captain.msg moan.cow talk.statue ask.donkey.waltz ask.granny.free
+  whisper: list(`ask.fisher.hinge sail.monday shut.hello crumb.hello steak.learn tide.made goat.chat4 goat.chat rcall.know look.trollMild ask.angels.bye talk.donkey dol.ask ask.captain.left ask.fisher.night ask.fisher.her ask.captain.luck ask.hamish.kilt look.granny take.trumpet law.under ask.tomato.slice ask.captain.msg moan.cow talk.statue ask.donkey.waltz ask.granny.free
     door.fog door.rule look.till ask.form1.no use.till look.lawyer piper.know look2.father sliced.nothing use.drawers look2.donkey take.pound2 feed.while wash.film notyet.2 look.captainLips look.boothTwo ask.nuria.top show.ham.bread look.fisherTwo look.captainTwo take.till item.tomato.look house.meat ferran.tell dog.nose plate.hide`),
   handsOnHips: list(`crumb.minute take.goat moan.lane look.copper still.leave look.hookFull hook.done ask.angels.job afirst.now take.first path.casks no.take3 talk.crab look.thistle moan.sign look.towel moan.towel quim.sport use.ferry door.rule up.why look.hamish moan.phone take.towel ask.captain.fare bill.all2 ask.nuria.strike
     hat.how an.pay money.party take.bootsMore moan.bottles moan.sink take.chair use.castle no.takeHeld shoe.back sport.far talk.castle speech.wallet use.ferryNo top.scared make.table plate.full1 sink.again`),
@@ -173,9 +181,9 @@ const TAKEN: Partial<Record<Act, string[]>> = {
   think: list(`mumcall.eating tell.ramon.job afirst.you ex.wee ex.granny ex.note ex.ferry dex.wallet dex.wee dex.last dex.granny dex.note dex.ferry cap.ask left.bottle dol.no quim.ready duel.tip form.three`),
   receive: list(`tell.angels.drink trade.boot trade.oil gran.oil ticket.here form.shoe serve.1 serve.2 serve.3 sink.sponge sink.cloth sink.icecream sink.glass`),
   give: list(`trade.fog pay.what gran.holes throw.writing give.captainTin trade.look trade.seen trade.booth pay.before feed.fish`),
-  whisper: list(`cv.park ask.granny.half goat.chat4 mumcall.what luck.secret fish.hello her.you gran.boat booth.hatch sail.looks`),
+  whisper: list(`cv.park ask.washing.how goat.chat4 mumcall.what luck.secret fish.hello her.you gran.boat booth.hatch sail.looks`),
   armsFolded: list(`tv.boot tv.school tv.chair tro.hit2 dol.hit3 dol.green dol.beat dol.again duel.turn quim.go`),
-  handsOnHips: list(`tv.string tv.coat tv.door tro.hit1 tro.hit3 dol.hit1 dol.hit2 duel.good1 duel.good2 duel.good3 dol.what`),
+  handsOnHips: list(`tv.string tv.coat tv.door tro.hit1 tro.hit3 dol.hit1 dol.hit2 duel.self dol.what`),
   lookUp: list(`show.troll.thistle wake.smell wake.morning wake.tuesday tell.angels.halo tower.up feed.three view.spot`)
 };
 const BY_REPLY = new Map(Object.entries(TAKEN).flatMap(([act, keys]) => keys.map(key => [key, act as Act] as const)));

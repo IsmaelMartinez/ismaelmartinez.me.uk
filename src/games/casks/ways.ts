@@ -3,6 +3,7 @@ import { SPITE, again, ask, asked, change, cue, flag, has, paco, say, talk, time
 import { aired } from './butcher';
 import type { LineKey } from './lines/en';
 import type { Place } from './places';
+import { shouted } from './bridge';
 import { overCask } from './uphill';
 import { blown } from './weekend';
 
@@ -65,8 +66,20 @@ export function goTo(s: Story, place: Place): Beat[] {
 /** What people have to say to him about what he has been up to since he was last in, one thing at a time. */
 function news(s: Story, place: Place): Beat[] {
   const f = s.flags;
+  const ended = times(s, 'ended') > 0;
   const all: readonly (readonly [Place, string, unknown, () => Beat[]])[] = [
+    // Seen off by everybody, with a speech, and here he is again.
+    ['square', 'backSquare', ended, () => [...say('hamish', 'back.quick'), ...say('nuria', 'back.badge')]],
+    ['pub', 'backPub', ended, () => [...say('crowd', 'back.goodbye'), ...say('dolors', 'back.glasses')]],
+    ['shop', 'backShop', ended, () => say('gerald', 'back.buttons')],
+    ['house', 'backHouse', ended, () => say('avia', 'back.plate')],
+    // Bare-headed all the way down, and the first to notice is his hand.
+    ['hill', 'bare', f.washed && f.pegged, () => [...say('title', 'bare.wind'), ...paco('bare.head')]],
+    // He has wanted one since he rang his mother, and there is somebody who cannot keep a secret.
+    ['square', 'steak', f.washed && !f.sawButcher && !has(s, 'key'), () => [...say('title', 'smell.nose'), ...paco('smell.hope'), ...say('hamish', 'smell.no'), ...say('tower', 'smell.quim'), ...say('hamish', 'smell.wheesht')]],
+    ['square', 'bareSquare', f.washed && f.pegged, () => [...say('nuria', 'bare.where'), ...paco('bare.on'), ...say('nuria', 'bare.church')]],
     ['harbour', 'quay', f.bill && f.meanwhile && !f.invited && ['captain.', 'fisher.'].every(who => s.asked.some(a => a.startsWith(who))), () => say('fernando', 'news.quay')],
+    ['square', 'heard', f.troll && !f.crossed && !s.verses.includes('head'), () => shouted(s)],
     // Whatever is humming in his trousers is remarked on first.
     ['square', 'haloSquare', has(s, 'halo'), () => say('hamish', 'halo.hamish')],
     ['shop', 'haloShop', has(s, 'halo'), () => say('gerald', 'halo.gerald')],
@@ -120,10 +133,13 @@ export function meanwhile(s: Story, ...beats: Beat[]): Beat[] {
 
 export function pub(s: Story): Beat[] {
   if (!s.flags.quest) return paco('door.why');
-  if (!has(s, 'boot')) return s.weather === 'fog' ? [...paco('door.fog'), ...say('dolors', 'door.hear')] : paco('door.rule', 'door.shoe');
+  if (!has(s, 'boot')) return s.weather === 'fog' ? [...paco('door.fog'), ...say('dolors', 'door.hear')] : [...paco('door.rule', 'door.shoe'), ask('rule')];
   if (s.flags.sawPub) return [cue('door'), ...goTo(s, 'pub')];
   return [
+    // The notice is what the joke is about, whichever way round he comes to it.
+    ...(asked(s, 'rule') ? [] : paco('door.rule')),
     ...paco('door.boot'),
+    ask('rule'),
     cue('door'),
     ...goTo(s, 'pub'),
     flag('sawPub'),
@@ -134,7 +150,9 @@ export function pub(s: Story): Beat[] {
     ...say('lawyer', 'pub.lawyer'),
     ...say('dolors', 'pub.dolors'),
     ...paco('pub.who'),
-    ...say('dolors', 'pub.sink')
+    ...say('dolors', 'pub.sink'),
+    // He is met here by everybody, since he turns up again where nobody can place him.
+    ...say('title', 'pub.arm'), ...paco('pub.arm2'), ...say('dolors', 'pub.arm3')
   ];
 }
 

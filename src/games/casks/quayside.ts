@@ -1,6 +1,7 @@
 /** Auld Jaume and the captain, and what changes about them as the story gets on: a fish, a frame to put it in, and tea. */
 import { glow, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
 import { barrel, fisher, type Jaume } from './crew';
+import { drawHook, drawLoan } from './wreck-out';
 import { drawCask, drawTin } from './animals';
 import type { Look, Pose } from './figure';
 import type { LineKey } from './lines/en';
@@ -17,9 +18,30 @@ const JAUME = {
   hurrah: him({ hurrah: true }),
   proud: him({ straight: true }),
   combed: him({ straight: true, combed: true }),
+  capped: him({ straight: true, combed: true, capped: true }),
+  glances: him({ straight: true, combed: true, capped: true, glances: true }),
   up: him({ straight: true, combed: true, stuck: true })
 };
-export type Mood = 'still' | 'proud' | 'combed';
+export type Mood = 'still' | 'proud' | 'combed' | 'capped' | 'glances';
+/** His hat, off, the right way up for keeping things in; and what he keeps in it. */
+const HAT = rowsOf(`
+  .CCCCCCCCCcc.
+  .RrqRrqRrqrq.
+  .RRrrrrrrrqq.
+  ..Rrrrrrrqq..
+  ...rrrrrqq...
+  .....oOo.....`);
+const HAT_PAINT = { R: '#e8705c', r: '#c9483f', q: '#8f2d3b', C: '#f0e2c4', c: '#c9ad94', O: '#fbf0d8', o: '#d3bfa6' };
+export const KEPT = rowsOf(`
+  ..WWbbbb..b
+  .WkWbbbbbbb
+  ..bbbbdd..d`);
+export const KEPT_PAINT = { W: '#f4f8f4', b: '#a9c2cc', d: '#6c8a9c', k: '#241c3a' };
+/** In his hand, for a door; or for somebody who has gone to be one. */
+export function drawKept(ctx: Ctx, x: number, y: number, up: number | null): void {
+  if (up !== null) picture(ctx, KEPT, KEPT_PAINT, x + 2, y - 2 - Math.round(Math.min(1, up * 2) * 6) * 2);
+  picture(ctx, HAT, HAT_PAINT, x, y);
+}
 
 /** Where he sits, and where her door is. */
 export const SEAT = 902;
@@ -107,8 +129,9 @@ function splash(ctx: Ctx, x: number, y: number, age: number): void {
 }
 
 /** The score on the wall, the fish itself in a frame, and, once he has company, a cup too many. */
-export function drawTrophy(ctx: Ctx): void {
+export function drawTrophy(ctx: Ctx, lent = false): void {
   tally(ctx, 7);
+  if (lent) drawLoan(ctx);
   const [x, y] = [866, 300];
   under(ctx, x, y, 16);
   for (const dx of [-12, 10]) slab(ctx, '#5c3b2a', x + dx, y - 26, 3, 26);
@@ -312,7 +335,7 @@ export function drawShelves(ctx: Ctx): void {
 }
 
 /** The captain in her booth out of the rain, as much of her as the window shows, with her tea on the sill where it can steam the glass up; and in the end, with somebody to steam it up with. */
-export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: readonly [captain: number, fisher: number], two: boolean): void {
+export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: readonly [captain: number, fisher: number], two: boolean, stays = false): void {
   const { x, w, top, sill } = BOOTH;
   const middle = x + w / 2;
   within(ctx, x + 8, top, w - 16, sill - top, () => {
@@ -324,10 +347,12 @@ export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: r
     poly(ctx, '#c9453d', middle - 9, top + 12, middle - 4, top + 5, middle + 6, top + 5, middle + 11, top + 12);
     slab(ctx, '#fff8dc', middle - 5, top + 12, 12, 2);
     glow(ctx, middle, top + 16, 30, '255,240,180');
+    if (stays) drawHook(ctx, x + 14, top + 8);
     person(ctx, two ? x + 64 : x + 54, two ? 312 : 320, CAST.captain, { face: -1, talking: says === 'captain', clock: clocks[0] });
     if (two) person(ctx, x + 28, 314, JAUME.combed, { face: 1, talking: says === 'fisher', clock: clocks[1] });
-    if (two) cup(ctx, 1, x + 36, sill, clocks[0]);
+    if (two) cup(ctx, 1, x + (stays ? 34 : 36), sill, clocks[0]);
     cup(ctx, 0, two ? x + 52 : x + 14, sill, clocks[0] + 1);
+    if (stays) cup(ctx, 1, x + 68, sill, clocks[0] + 2);
   });
   if (!two) return;
   // What comes out of the window, on the wet stones.

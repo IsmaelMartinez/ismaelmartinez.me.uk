@@ -68,11 +68,11 @@ describe('Two Casks: the one against', () => {
     expect(play(s, 'talk', 'dolors')).toEqual(['got.bread']);
     expect(play(s, 'talk', 'fisher')).toEqual(['got.tomato']);
     expect(play(s, 'give', 'nuria', 'bread')).toEqual(['veg.dry']);
-    join(s, 'bread', 'tomato');
-    pick(s, 'rub');
+    // His hands need no telling by now.
+    expect(join(s, 'bread', 'tomato')).toEqual(['third.hands', 'third.dry']);
     expect(play(s, 'give', 'carme', 'rubbed')).toEqual(['veg.nooil']);
     expect(play(s, 'talk', 'granny')).toEqual(['got.oil']);
-    join(s, 'rubbed', 'goodoil');
+    expect(join(s, 'rubbed', 'goodoil')).toEqual(['third.oil', 'third.done']);
     expect(play(s, 'give', 'carme', 'sandwich')).toContain('veg.first');
 
     // This time slicing is right.
@@ -129,7 +129,7 @@ describe('Two Casks: the one against', () => {
     const s = ashore();
     const given = new Set<string>();
     for (let i = 0; i < 60 && !s.flags.against; i++) {
-      for (let asked = 0; asked < 2; asked++) {
+      for (let asked = 0; asked < 3; asked++) {
         const beats = hint(s);
         said(beats).forEach(line => given.add(line));
         run(s, beats);
@@ -137,7 +137,7 @@ describe('Two Casks: the one against', () => {
       follow(s, step(s).move);
     }
     expect(s.flags.against).toBe(true);
-    for (const id of ['key', 'shut', 'hide', 'ham', 'air', 'loaf', 'chop', 'drop', 'veg', 'steak']) for (const which of ['', '2']) expect([...given]).toContain(`hint.${id}${which}`);
+    for (const id of ['key', 'shut', 'hide', 'ham', 'air', 'loaf', 'chop', 'drop', 'third', 'veg', 'steak']) for (const which of ['', '2']) expect([...given]).toContain(`hint.${id}${which}`);
   });
 
   it('comes back as himself if the page was closed while he was a ham', () => {

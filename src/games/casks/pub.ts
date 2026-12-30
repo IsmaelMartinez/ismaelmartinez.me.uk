@@ -1,7 +1,7 @@
 /** The Drookit Donkey with everybody in it: the bout at the bar and what the room makes of it, and how far the bill has got. */
 import { hash01 } from '../engine';
 import { drawHalo } from './angels';
-import { glow, oval, slab, stroke, type Ctx } from './brush';
+import { glow, oval, poly, slab, stroke, type Ctx } from './brush';
 import { dolors, quim, stool, type Bout } from './crew';
 import { barAfter, beatOf, DANCE, drawAlone, drawApron, drawCouple, HOLDING } from './dance';
 import { bottled, chambers, dominoes, granny, type Winnings } from './elders';
@@ -35,7 +35,7 @@ export function rollAt(line: LineKey | null): number | null {
   return far && far > along(500) ? EDGE + DROP - far + 60 : null;
 }
 
-const GOOD = /^(dol\.(hit|what|beaten)|duel\.good|quim\.ready)/;
+const GOOD = /^(dol\.(hit|what|beaten)|duel\.self|quim\.ready)/;
 const BAD = /^(dol\.(miss|pay|lost)|duel\.(bad|pay))/;
 
 /** Granny, keeping them in three with the double two: down, out and up. */
@@ -55,11 +55,11 @@ const FIGHTS: Record<'quim' | 'dolors', Record<Bout, Look>> = {
 };
 /** How either of them is taking it: an excuse is thrown, and waits there to be answered. */
 function boutOf(f: Frame, who: 'quim' | 'dolors', line: LineKey | null): Bout | null {
-  if (who === 'dolors' ? /^dol\.(hit\d|what)$/.test(line ?? '') : /^duel\.good/.test(line ?? '')) return 'reels';
+  if (who === 'dolors' ? /^dol\.(hit\d|what)$/.test(line ?? '') : line === 'duel.self') return 'reels';
   const { talk, duel } = f.story;
   // For the last one she leans over the bar instead.
   if (talk !== who || duel.excuse === 'final') return null;
-  if (f.speaking === who) return /^(d?ex|an|duel\.turn)/.test(line ?? '') ? 'strikes' : null;
+  if (f.speaking === who) return /^(d?ex|an|duel\.of)/.test(line ?? '') ? 'strikes' : null;
   return duel.excuse && (line === null || line.startsWith('an.')) ? 'strikes' : null;
 }
 
@@ -172,7 +172,8 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
 
   function roll(f: Frame, line: LineKey | null, dt: number): void {
     if (f.bill === null) {
-      out = f.story.flags.bill ? WHOLE : 0;
+      // Once there is a pound in a frame there is no need of it, and it goes back the way it came.
+      out = f.story.flags.paid ? (f.still ? 0 : Math.max(0, out - dt * 900)) : f.story.flags.bill ? WHOLE : 0;
       bumped = null;
       return;
     }
@@ -308,6 +309,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     person(ctx, 596, 256, his ? FIGHTS.quim[his] : CAST.quim, { face: s.dance ? -1 : 1, clock: hush || kiss ? 0 : own('quim'), talking: says('quim'), sitting: true, arms: good || bad || hush || kiss ? 'up' : armsOf('quim', f) ?? 'hold' });
     if (duel) limelight(ctx, bout > 0.18 || f.still);
     if (out > 0) unrolled(ctx, out, bumped === null || f.still || f.bill === null ? 9 : f.clock - bumped);
+    else if (s.flags.paid && s.flags.bill) rolledUp(ctx);
     drawKiss(ctx, line, age, f.still, f.paco, f.clock);
     if (!s.dance) return;
     if (s.dance === 'dolors') {
@@ -363,6 +365,22 @@ function feet(ctx: Ctx): void {
       slab(ctx, '#3a2622', x + dx - 2, y + 12, 4, 2);
     }
   }
+}
+
+/** All of it, wound up again and tied with a bit of string, on the end of the bar, in case anybody else should want to win it. */
+function rolledUp(ctx: Ctx): void {
+  once(ctx, 'rolled', 692, 196, 44, 38, c => {
+    oval(c, '#6b4a46', 713, 216, 15, 15);
+    oval(c, '#dccba4', 713, 216, 13, 13);
+    oval(c, '#fffcf0', 712, 215, 11, 11);
+    oval(c, '#c4ab86', 713, 216, 9, 9);
+    oval(c, '#f8eed2', 712, 215, 7, 7);
+    oval(c, '#c4ab86', 713, 216, 4, 4);
+    slab(c, '#6b4a46', 712, 215, 2, 2);
+    slab(c, '#c9453d', 712, 202, 3, 28);
+    slab(c, '#ff8a72', 712, 202, 1, 28);
+    poly(c, '#c9453d', 713, 204, 704, 196, 705, 203, 713, 206, 722, 203, 723, 196);
+  });
 }
 
 /** The bill: over the edge of the bar, down it and along the floor in waves, with what is left of the roll in front. */

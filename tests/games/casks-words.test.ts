@@ -26,3 +26,24 @@ describe('the sentence line', () => {
     }
   });
 });
+
+describe('a verse is the same words wherever it is heard', () => {
+  const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').trim();
+  // Who teaches it, for those who say the whole of it.
+  const TAUGHT = {
+    coat: 'tell.hamish.insult', plate: 'tell.champion.insult', born: 'tell.granny.insult', boot: 'tell.fisher.insult', school: 'tell.nuria.insult',
+    door: 'tell.captain.insult', chair: 'lesson.goat2', clock: 'tell.granny.earrings', head: 'lesson.tower2', hat: 'lesson.gull2', string: 'lesson.band2', town: 'lesson.statue'
+  } as const;
+
+  it('as it was taught, as it is said on the bridge, and as he wrote it down', () => {
+    for (const [lang, lines] of Object.entries(LINES)) {
+      for (const [verse, by] of Object.entries(TAUGHT) as [keyof typeof TAUGHT, (typeof TAUGHT)[keyof typeof TAUGHT]][]) {
+        expect(plain(lines[by]), `${lang} ${by}`).toContain(plain(lines[`cv.${verse}`]));
+        const word = plain(lines[`cv.${verse}`]).split(' ').pop() as string;
+        expect(plain(lines[`note.${verse}`]).split(' '), `${lang} note.${verse}`).toContain(word);
+      }
+      const half = plain(lines['cv.park']).split(' ').slice(-3).join(' ');
+      expect(plain(lines['tell.granny.half']), `${lang} the other half`).toContain(half);
+    }
+  });
+});

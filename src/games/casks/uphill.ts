@@ -9,7 +9,7 @@ import {
 } from './beats';
 import type { LineKey } from './lines/en';
 import type { Place, Spot } from './places';
-import { flyting, goatTalk, mild, over } from './bridge';
+import { carved, flyting, goatTalk, mild, over } from './bridge';
 import { amiss, chat, topics, type Amiss } from './talk';
 import { furniture, war } from './rooms';
 import { lastNight } from './lastbeach';
@@ -147,11 +147,12 @@ export function tuck(s: Story, where: Item): Beat[] | null {
 }
 
 function dogs(s: Story, item: Item): Beat[] | null {
-  if (item !== 'plate' && item !== 'pancetta') return null;
+  // He had the one question, and it has been answered.
+  if (item !== 'plate' && item !== 'pancetta') return s.flags.given && !['boot', 'list', 'fishy', 'bread'].includes(item) ? paco('show.dog.given') : null;
   if (s.flags.given) return paco('dog.enough');
   if (!has(s, 'plate')) return paco('dog.nose');
   // The second time everybody knows how it goes.
-  if (times(s, 'offered')) return [...say('title', 'dog.back'), cue('choir'), talk('sure1')];
+  if (times(s, 'offered')) return [...say('title', 'dog.back'), again('offered'), cue('choir'), talk('sure1')];
   return [...say('title', 'dog.looks'), ...paco('dog.no'), ...say('dog', 'dog.says'), ...paco('dog.notthat'), again('offered'), cue('choir'), talk('sure1')];
 }
 
@@ -184,6 +185,8 @@ function inHouse(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
     if (spot === 'soup' || spot === 'dresser' || spot === 'coats') return paco(`plate.${spot}`);
     if (spot === 'front') return say('avia', 'front.plate');
   }
+  // Whoever has only her to win over is sent back to her, whatever he brings to the sink.
+  if (spot === 'basin' && asked(s, 'avia.table') && !s.flags.washed && (verb === 'use' || verb === 'give' || verb === 'take')) return say('avia', 'use.basinAsk');
   if (spot === 'dog') {
     const offered = item && dogs(s, item);
     if (offered) return offered;
@@ -228,6 +231,8 @@ const SCRUBS: Amiss = { wallet: ['granny', 'ferry'], last: ['ferry'], granny: ['
 /** A man who has spent all day getting out of the dishes, fighting to do them, with the same six answers. */
 export function scrub(s: Story, id: string): Beat[] {
   const now = s.duel.excuse as Excuse | 'final';
+  // It is a while since the pub, and he was there as well.
+  if (id === 'how') return [...paco('ask.washing.how'), ...say('fernando', 'sink.how', `ex.${now}` as LineKey)];
   const beats = paco(`an.${id}` as LineKey);
   if (now === 'final') {
     if (id !== 'pay') return [...beats, ...say('avia', 'sink.no'), ...say('ferran', 'sink.prompt')];
@@ -273,6 +278,8 @@ function onHill(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
       if (spot === 'cow') return [...paco('talk.cowHome'), cue('moo'), ...say('cow', 'cow.moo'), ...paco('talk.cowHome2')];
       return null;
     case 'look':
+      if (spot === 'bridge' && carved(s) && !(times(s, 'read') % 2)) return [...paco(`cv.${carved(s)!}`, 'look.carved'), again('read')];
+      if (spot === 'bridge' && carved(s)) return [...paco('look.bridge'), again('read')];
       if (spot === 'troll') return paco(s.flags.scarf ? 'look.trollScarf' : s.flags.crossed ? 'look.trollMild' : 'look.troll');
       return null;
     case 'use':
@@ -324,7 +331,7 @@ export function answered(s: Story, topic: string, put: Beat[], answer: () => Bea
     case 'avia.which':
       return [...put, ask(topic), ...answer(), again('questions'), talk(null)];
     case 'avia.table':
-      return [...put, ask(topic), ...answer(), again('questions'), talk(null)];
+      return [...put, ask(topic), ...answer(), again('questions'), talk(null), cue('rise')];
     case 'avia.war':
       return [...put, ask(topic), ...answer(), ...(topics(s, 'avia').length ? [] : [talk(null)])];
   }

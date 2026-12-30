@@ -16,6 +16,8 @@ export type Mood =
   | 'ooh' | 'sits' | 'tooth' | 'weeps'
   /** Listening for something, feeling his face, feeling for his buttons, and putting a man in a burn. */
   | 'hears' | 'face' | 'buttons' | 'shoves'
+  /** With a hand over each of somebody else's ears. */
+  | 'covers'
   /** Before all that and after it. */
   | 'stands' | 'mild' | 'shy' | 'brush' | 'goes';
 /** How much of it he is still wearing: his glasses crooked, his tie out, tears. */
@@ -170,7 +172,7 @@ const TEAR = [rgb('#ffffff'), rgb('#8fd0ea')] as const;
 const MOSS = [PAINT.M, PAINT.m, PAINT.n] as const;
 
 /** A hand like a shovel, with what the job did to its nails. */
-function hand(sheet: Sheet, [x, y]: Point, how: 'hangs' | 'fist' | 'open' | 'points' | 'flat', c: Ramp): void {
+function hand(sheet: Sheet, [x, y]: Point, how: 'hangs' | 'fist' | 'open' | 'points' | 'flat' | 'palm', c: Ramp): void {
   const [hx, hy] = [Math.round(x), Math.round(y)];
   sheet.next();
   if (how === 'fist') {
@@ -194,6 +196,13 @@ function hand(sheet: Sheet, [x, y]: Point, how: 'hangs' | 'fist' | 'open' | 'poi
     }
     sheet.box(hx + 5, hy - 2, 3, 2, c);
     sheet.dot(hx + 8, hy - 3, NAIL);
+    return;
+  }
+  if (how === 'palm') {
+    // Cupped, over something that is not to hear.
+    sheet.box(hx - 3, hy - 4, 7, 8, c);
+    for (const dx of [-2, 0, 2]) sheet.box(hx + dx, hy - 7, 2, 4, c);
+    sheet.box(hx + 4, hy - 1, 2, 3, c);
     return;
   }
   if (how === 'flat') {
@@ -323,7 +332,7 @@ function scarfOn(sheet: Sheet, top: number, swing: number): void {
 function face(m: Moment, { mood, hurt, combed }: Ramon): string[] {
   const rows = rowsOf(RAMON_HEAD);
   const eyes = (of: keyof typeof EYES) => rows.splice(8, 7, ...rowsOf(EYES[of]));
-  if (mood === 'roar' || mood === 'verse' || mood === 'guard' || mood === 'shoves') eyes('cross');
+  if (mood === 'roar' || mood === 'verse' || mood === 'guard' || mood === 'shoves' || mood === 'covers') eyes('cross');
   else if (mood === 'ooh' || mood === 'hears') eyes('round');
   else if (mood === 'weeps' || mood === 'gloat') eyes('glad');
   else if (mood === 'tooth') eyes('shut');
@@ -333,7 +342,7 @@ function face(m: Moment, { mood, hurt, combed }: Ramon): string[] {
   if (combed) rows.splice(0, 8, ...COMBED);
   const open = m.mouth;
   const mouth: keyof typeof MOUTHS | null =
-    mood === 'roar' || mood === 'shoves' ? (open ? 'roar' : 'wide')
+    mood === 'roar' || mood === 'shoves' || mood === 'covers' ? (open ? 'roar' : 'wide')
     : mood === 'verse' ? (open === 2 ? 'roar' : open ? 'wide' : 'half')
     : mood === 'gloat' || mood === 'weeps' ? (open ? 'wide' : 'grin')
     : mood === 'ooh' || mood === 'hears' ? (open === 2 ? 'half' : 'small')
@@ -368,6 +377,7 @@ export function ramon(m: Moment, how: Ramon): Picture {
   else if (mood === 'verse') reach(false, [9, 3], [35, 4 - l], 'points');
   else if (mood === 'roar') reach(false, [9, -7], [27, -21 - l], 'open');
   else if (mood === 'shoves') reach(false, [9, 2], [35, 6], 'open');
+  else if (mood === 'covers') reach(false, [7, 8], [10, 13], 'palm');
   else if (mood === 'gloat') reach(false, [8, 9], [15, 20], 'flat');
   else if (mood === 'ooh') reach(false, [9, 0], [29, -9], 'open');
   else if (mood === 'hears') reach(false, [7, 9], [21, 25], 'hangs');
@@ -423,6 +433,7 @@ export function ramon(m: Moment, how: Ramon): Picture {
   else if (mood === 'verse') reach(true, [-5, 10], [-6, 17], 'fist');
   else if (mood === 'roar') reach(true, [-9, -6], [-25, -20 - l], 'open');
   else if (mood === 'shoves') reach(true, [6, 8], [27, 12], 'open');
+  else if (mood === 'covers') reach(true, [-8, 8], [-9, 13], 'palm');
   else if (mood === 'gloat') reach(true, [-4, 11], [6, 21 + l], 'flat');
   else if (mood === 'ooh') reach(true, [-6, 9], [0, 10], 'flat');
   else if (mood === 'sits') reach(true, [-4, 10], [-22, 27], 'flat');

@@ -526,9 +526,11 @@ if __name__ == '__main__':
         todo = asked or ([] if 'pack' in sys.argv else list(SHOTS)); busy = []
         while todo or busy:
             while todo and len(busy) < (os.cpu_count() or 2): busy.append(subprocess.Popen([sys.executable, __file__, OUT, 'only', todo.pop(0)], stdout=subprocess.DEVNULL, env={**os.environ, 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1'}))
-            for b in busy:
-                if b.poll() not in (None, 0): raise SystemExit('a figure failed: ' + str(b.args))
-            busy = [b for b in busy if b.poll() is None]; time.sleep(0.2)
+            # Asked once a round, or one that fails between two askings is let go as if it had finished.
+            ended = [(b, b.poll()) for b in busy]
+            for b, code in ended:
+                if code: raise SystemExit('a figure failed: ' + str(b.args))
+            busy = [b for b, code in ended if code is None]; time.sleep(0.2)
         for name in SHOTS:
             if os.path.exists(os.path.join(OUT, name + '-seen.npz')): m, t = flatten(name); np.savez_compressed(os.path.join(OUT, name + '.npz'), m=m, t=t)
         if len(sys.argv) == 2 or 'pack' in sys.argv: write()

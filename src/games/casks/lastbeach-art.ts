@@ -5,13 +5,14 @@
  * `lastbeach-waltz.ts`.
  */
 import { hash01 } from '../engine';
-import { drawCask, drawCow, drawCowUp, drawCowWalking, drawCrab, drawDonkey, drawGull, drawGullFull, drawTin, drawTowel } from './animals';
+import { drawCask, drawCow, drawCowUp, drawCowWalking, drawCrab, drawDonkey, drawGull, drawGullFull, drawTin, drawTowel, lettered, smudgeOf, WHITE } from './animals';
 import { posts, strayTrumpet, thistle } from './beach';
-import { oval, poly, slab, words, type Ctx } from './brush';
+import { oval, poly, slab, type Ctx } from './brush';
 import { drawCouple } from './dance';
 import { BOTTLE, drawFernando, drawResting, type Stance } from './fernando';
+import { awake, bedtime } from './lastbeach';
 import { lit } from './lastbeach-light';
-import { drawFire, drawMoon, fogBefore, fogBehind, HOLLOW, lapping, moonlit, moonlitNear, moonroad, puff, sweep, tideAt, tongue, trodden, tuckedIn, upTheHill, windows, type Face } from './lastbeach-room';
+import { drawFire, drawMoon, fogBefore, fogBehind, HOLLOW, lapping, lights, moonlit, moonlitNear, moonroad, puff, sweep, tideAt, tongue, trodden, tuckedIn, upTheHill, windows, type Face } from './lastbeach-room';
 import { danced, dancedTo, drawHome, drawWaltz, roundAt } from './lastbeach-waltz';
 import type { LineKey } from './lines/en';
 import { inked } from './pixels';
@@ -34,17 +35,20 @@ const soft = (k: number): number => 1 - (1 - clamp(k)) ** 2;
 // ------------------------------------------------------------------ the moon
 
 const AWAY: Face = { y: 52, r: 26, pink: 0, shy: false };
-/** What she makes of what she has just heard, and how much of a cloud she has pulled over: from nothing to all of it. */
-export function moonOf(line: LineKey | null, age: number, hidden: boolean): { face: Face; cloud: number; fog: number } {
+/** Come closer, to hear the rest, which is where she stays until she has. */
+const NEAR: Face = { ...AWAY, y: 66, r: 38 };
+/** What she makes of what she has just heard, and how much of a cloud she has pulled over: from nothing to all of it. `near` is whether she has come closer already. */
+export function moonOf(line: LineKey | null, age: number, hidden: boolean, near = false): { face: Face; cloud: number; fog: number } {
   const step = (k: number, n: number) => Math.round(clamp(k) * n) / n;
   if (hidden) return { face: { ...AWAY, pink: 2, shy: true }, cloud: 1, fog: 1 };
   switch (line) {
     case 'nt.sky.nearer': return { face: { ...AWAY, y: 52 + step(age / 1.6, 5) * 14, r: 26 + step(age / 1.6, 5) * 12 }, cloud: 0, fog: 0 };
-    case 'nt.sky.stay': return { face: { ...AWAY, y: 66, r: 38 }, cloud: 0, fog: 0 };
-    case 'nt.sky.blush': return { face: { ...AWAY, pink: Math.round(clamp(age / 1.2) * 3), shy: true }, cloud: age < 1.7 ? 0 : step((age - 1.7) / 1.2, 12), fog: 0 };
+    case 'nt.sky.stay': return { face: NEAR, cloud: 0, fog: 0 };
+    // Back to where she was, and pinker with every step of it.
+    case 'nt.sky.blush': return { face: { ...AWAY, ...(near ? { y: 66 - step(age / 1.2, 5) * 14, r: 38 - step(age / 1.2, 5) * 12 } : {}), pink: Math.round(clamp(age / 1.2) * 3), shy: true }, cloud: age < 1.7 ? 0 : step((age - 1.7) / 1.2, 12), fog: 0 };
     case 'nt.sky.more': return { face: { ...AWAY, pink: 3, shy: true }, cloud: 1, fog: 0 };
     case 'nt.sky.fog': return { face: { ...AWAY, pink: 3, shy: true }, cloud: 1, fog: clamp((age - 0.3) / 3.4) };
-    default: return { face: AWAY, cloud: 0, fog: 0 };
+    default: return { face: near ? NEAR : AWAY, cloud: 0, fog: 0 };
   }
 }
 
@@ -86,12 +90,12 @@ function poseFor(line: LineKey, age: number): Stance | null {
   if (/^nt\.(hush|warn|lead\.word)$/.test(line)) return HUSH;
   if (/^nt\.(look\.(sea|light|hill|gull)|sea\.off|look\.cow)$/.test(line)) return WAVES[beat];
   if (/^nt\.(praise\.cow|cow\.waiting|talk\.cow|dance\.may|take\.cow)$/.test(line)) return age < 0.35 ? HALF : age < 1.5 ? BOWS : line === 'nt.dance.may' ? HALF : HEART;
-  if (/^nt\.(praise\.crab|crab\.hold|crab\.love|crab\.polite|talk\.crab3?|look\.crab(Has)?)$/.test(line)) return KNEELS;
+  if (/^nt\.(praise\.crab|crab\.hold|crab\.love|crab\.polite|crab\.notit2?|count\.(lend|back)|talk\.crab3?|look\.crab(Has)?)$/.test(line)) return KNEELS;
   if (/^nt\.(towel\.laid|tin\.(down|tuck)|talk\.hollow|praise\.(dry|hollow)|look\.dry)$/.test(line)) return age < 0.9 ? PUTS : KNEELS;
   if (/^nt\.sky\.(size|face|more|stay)$/.test(line) || line === 'nt.look.sky') return line === 'nt.sky.stay' ? HEART : UP;
   if (/^nt\.(all|perfect|tin\.two|cow\.rain|use\.trumpet2|praise\.(sea|camp|castle|gull|towel|thistle|cask|donkey)|look\.(chair|castle))$/.test(line)) return WIDE;
   if (/^nt\.(bed\.none|lid\.never|dance\.who|lead\.after|look\.donkey|bed\.me)$/.test(line)) return SHRUGS;
-  if (/^nt\.(keep|bed\.who|sea\.shy[123]|crab\.first|look\.hollow|head)$/.test(line)) return HEART;
+  if (/^nt\.(keep[23]?|count\.sorry|bed\.who|sea\.shy[123]|crab\.first|look\.hollow|head)$/.test(line)) return HEART;
   return null;
 }
 
@@ -138,20 +142,19 @@ const LIDS: Partial<Record<LineKey, readonly (readonly [Sign, boolean])[]>> = {
   'nt.lid.sorry': [['lidSorry1', true], ['lidSorry2', false]], 'nt.lid.sorry2': [['lidSorry1', true], ['lidSorry2', false]],
   'nt.lid.drink': [['lidDrink1', true], ['lidDrink2', false], ['lidDrink3', true]], 'nt.lid.drink2': [['lidDrink1', true], ['lidDrink2', false], ['lidDrink3', true]]
 };
-const PAINT = '#4a1f24';
 function running(ctx: Ctx, x: number, y: number, rows: readonly (readonly [Sign, boolean])[], age: number): void {
   const top = y - (rows.length > 2 ? 34 : 28);
   rows.forEach(([what, stays], i) => {
     const text = signed(what);
     const at = top + i * 13;
-    if (stays || age < 1.5) words(ctx, text, x, at, 9, PAINT);
+    if (stays || age < 1.5) lettered(ctx, text, x, at);
     if (stays || age < 0.5) return;
     // It lets go a letter at a time, and leaves as much of itself behind as a snail does.
     for (let j = 0; j < 5; j++) {
       const long = Math.min(26 - i * 3 + (j % 3) * 4, Math.max(0, (age - 0.5 - hash01(j, i) * 0.4) * 24));
       if (long < 2) continue;
-      slab(ctx, j % 2 ? '#7a4036' : '#8f5640', x - 13 + j * 6, at - 4, 2, Math.floor(long / 2) * 2);
-      slab(ctx, PAINT, x - 13 + j * 6, at - 4 + Math.floor(long / 2) * 2, 2, 4);
+      slab(ctx, j % 2 ? '#c9b7a6' : '#ddcdb8', x - 13 + j * 6, at - 4, 2, Math.floor(long / 2) * 2);
+      slab(ctx, WHITE, x - 13 + j * 6, at - 4 + Math.floor(long / 2) * 2, 2, 4);
     }
   });
 }
@@ -161,6 +164,8 @@ function running(ctx: Ctx, x: number, y: number, rows: readonly (readonly [Sign,
 /** As a barman stands, with a hoof on each of them. */
 const BAR: Upright = { near: [5, 0], far: [-6, 0], lean: 1, hold: [15, -26], lead: [-17, -26] };
 const BEHIND = [648, 292] as const;
+/** Where he stands to letter one of them, on the far side of it from the donkey. */
+const PAINTER = [744, 324] as const;
 /** Lines he says from down there. */
 const ABED: readonly LineKey[] = ['nt.bed.fits', 'nt.bed.seen', 'nt.bed.shout', 'nt.bed.tell', 'nt.bed.asleep'];
 /** Whether he is lying in it, for whoever puts his words over his head. */
@@ -238,8 +243,12 @@ function crab(c: Ctx, f: Frame, t: number): void {
   // Sideways, and no farther than it takes to be asked again.
   const aside = line === 'nt.talk.crab2' && !f.still ? Math.round(Math.sin(Math.min(1, age / 2.4) * Math.PI) * 17) * 2 : 0;
   // He holds everything still to look at it.
-  const looks = line === 'nt.crab.thistle' || line === 'nt.praise.crab2' || line === 'nt.crab.no';
+  const looks = line === 'nt.crab.thistle' || line === 'nt.praise.crab2' || line === 'nt.crab.no' || line === 'nt.crab.tries' || line === 'nt.count.four';
   drawCrab(c, 256 + aside, 326, looks ? 0.4 : aside ? t * 3 : t, f.story.flags.bottled || line === 'nt.crab.has' || line === 'nt.crab.hold' || line === 'nt.crab.thistle' || line === 'nt.crab.love' ? 'bottle' : null);
+  if (line === 'nt.count.four' && age > 0.5) {
+    // Up against the moon, with the light coming through the holes.
+    picture(c, ['.oOo.', 'O.o.O', 'oOOOo', 'O.o.o', '.ooo.'], { o: '#c08a3c', O: '#f4cc72' }, 284, 272 - (f.still ? 6 : Math.min(3, Math.floor((age - 0.5) * 5))) * 2);
+  }
   if (line === 'nt.crab.thistle' && age > 1.2) {
     const up = f.still ? 0 : Math.min(8, Math.floor((age - 1.2) * 5)) * 2;
     picture(c, ['.kk.kk.', 'krrkrRk', 'krrrrRk', '.krrRk.', '..kRk..', '...k...'], { k: '#4a1230', r: '#f27a8c', R: '#c74a68' }, 250, 268 - up);
@@ -277,7 +286,7 @@ function fernando(c: Ctx, f: Frame, says: Says, still: boolean): void {
   if (line === 'nt.use.trumpet') return put([age < 0.3 ? him({ ...BLOWS, bend: 0 }) : BLOWS], x, y, 1);
   if (line === 'nt.use.trumpet2') return put([{ ...WIDE, holds: ['far', 'trumpet'] }], x, y, 1);
   // For the lid.
-  if (line?.startsWith('nt.lid.') && line !== 'nt.lid.what') return put([PAINTS[still || age > 0.5 ? 0 : Math.floor(age * 8) % 2]], 632, 318, 1);
+  if (line?.startsWith('nt.lid.') && line !== 'nt.lid.what') return put([PAINTS[still || age > 0.5 ? 0 : Math.floor(age * 8) % 2]], ...PAINTER, -1);
   if (line === 'nt.paint.rules') return put([age < 1.6 ? PAINTS[0] : SHRUGS]);
   // For whoever leads.
   if (line === 'nt.lead.none') return put([still || Math.floor(age / 0.9) % 2 === 0 ? BOWS : HALF], 622, 322, 1);
@@ -315,7 +324,9 @@ let bedded = false;
 /** Whatever goes on somewhere else than where he is standing, as somewhere for the picture to be, or null for wherever he is. */
 export function nightLook(s: Story, line: LineKey | null, age: number, x: number): number | null {
   if (s.talk === 'lead') return dancedTo() ?? BEHIND[0];
-  if (s.talk === 'lid') return BEHIND[0];
+  if (s.talk === 'lid') return PAINTER[0] - 50;
+  // From “who's left?” there is one thing to look at.
+  if (bedtime(s) && line !== 'open.gull') return HOLLOW[0];
   if (!line) return null;
   if (/^nt\.bed\./.test(line)) return HOLLOW[0];
   if (line === 'open.gull' && s.flags.blanket) return 720;
@@ -324,7 +335,7 @@ export function nightLook(s: Story, line: LineKey | null, age: number, x: number
     const both = Math.min(700, Math.max(430, x));
     return MOONLIT.test(line) || Math.abs(both - x) < 260 ? both : null;
   }
-  if (/^nt\.lid\./.test(line)) return BEHIND[0];
+  if (/^nt\.lid\./.test(line)) return PAINTER[0] - 50;
   if (/^nt\.crab\.|^nt\.praise\.crab|^nt\.talk\.crab/.test(line)) return 290;
   if (line.startsWith('nt.sea.')) return line === 'nt.sea.kiss' && age > 1.5 ? 440 : 350;
   switch (line) {
@@ -334,6 +345,7 @@ export function nightLook(s: Story, line: LineKey | null, age: number, x: number
     case 'nt.tin.corner': return 1110;
     case 'nt.use.wreck': return 150;
     case 'nt.use.trumpet': return 1060;
+    case 'nt.window': case 'nt.use.hollow': return 1000;
     case 'nt.use.hill': return 1220;
     default: return null;
   }
@@ -341,13 +353,14 @@ export function nightLook(s: Story, line: LineKey | null, age: number, x: number
 
 /** What the moon does has to be seen, so whatever is said of it hangs below her. */
 const MOONLIT = /^nt\.sky\.(nearer|blush|fog)$/;
-export const underMoon = (line: LineKey | null): boolean => !!line && MOONLIT.test(line);
+/** So does what is told of the dance, which passes under her from one side to the other. */
+export const underMoon = (line: LineKey | null): boolean => !!line && (MOONLIT.test(line) || line === 'nt.lead.led');
 
 /** Where his words go when there is a donkey over him, or when he is lying down; null for over his head. */
-export function nightWords(s: Story, paco: { x: number }, line: LineKey | null): { x: number; y: number; to?: number } | null {
+export function nightWords(s: Story, paco: { x: number }, line: LineKey | null): { x: number; y: number; from?: number; to?: number } | null {
   if (abed(line)) return { x: HOLLOW[0], y: 290 };
   if (s.talk === 'lead') return { x: dancedTo() ?? BEHIND[0], y: 124 };
-  if (s.talk === 'lid' || line?.startsWith('nt.lid.') || Math.abs(paco.x - BEHIND[0]) < 40) return { x: BEHIND[0], y: 124 };
+  if (s.talk === 'lid' || line?.startsWith('nt.lid.')) return { x: PAINTER[0], y: 232, from: 704 };
   return Math.abs(paco.x - 550) < 50 ? { x: paco.x, y: 230, to: 598 } : null;
 }
 
@@ -362,10 +375,10 @@ export function drawLastBeach(ctx: Ctx, f: Frame, t: number, says: Says, notYet:
   const sleeps = inBed(f);
 
   // The sky and the sea.
-  const { face, cloud, fog } = moonOf(line, age, !!flags.blanket);
+  const { face, cloud, fog } = moonOf(line, age, !!flags.blanket, !!f.story.count['nt.sky']);
   const thick = f.cued?.name === 'moon' ? 1 : fog;
   drawMoon(ctx, face);
-  if (cloud > 0) puff(ctx, face.y === 52 ? 560 + Math.round(((1 - cloud) * 150) / 2) * 2 : 560, 56);
+  if (cloud > 0) puff(ctx, cloud < 1 ? 560 + Math.round(((1 - cloud) * 150) / 2) * 2 : 560, 56);
   if (line === 'nt.lead.none') puff(ctx, 760 - Math.min(400, age * 90), 60);
   sweep(ctx, t, thick > 0.5);
   moonroad(ctx, t, (1 - cloud) * (face.r / 26));
@@ -376,6 +389,7 @@ export function drawLastBeach(ctx: Ctx, f: Frame, t: number, says: Says, notYet:
   }
   if (f.cued?.name === 'drop' && !f.still && flags.thrown && f.cued.age > 0.2) flying(ctx, f.paco.x + 26, f.paco.y - 60, clamp((f.cued.age - 0.2) / 0.7));
   if (line === 'nt.use.trumpet' && !f.still) windows(ctx, age);
+  else if (!sleeps) lights(ctx, line === 'nt.window' && age < 1.2 ? awake(f.story) + 1 : awake(f.story));
   const waved = line === 'nt.use.hill';
   upTheHill(ctx, sleeps && age > 2 ? 'out' : waved && age > 1.8 && age < 2.9 ? 'out' : waved && age < 1.8 ? 'waves' : 'lit', t);
   fogBehind(ctx, thick);
@@ -390,11 +404,14 @@ export function drawLastBeach(ctx: Ctx, f: Frame, t: number, says: Says, notYet:
   wash(910, 256, posts);
   const horn = line === 'nt.use.trumpet' || line === 'nt.use.trumpet2';
   if (!horn) wash(856, 330, strayTrumpet);
-  if (going && pair!.y < 292) wash(pair!.x, pair!.y, c => drawWaltz(c, f, pair!.x, pair!.y, says('fernando')));
   drawFire(ctx, t, sleeps ? 0.5 : 1);
   if (line !== 'nt.tin.corner') wash(895, 214, c => gull(c, f, says('gull') && !sleeps, at('gull')));
   if (sleeps && says('gull')) wash(895, 214, c => drawGull(c, 895, 214, true, at('gull')));
   wash(964, 296, c => inked(c, 'thistle', 0, 964, 296, [36, 66, 36, 6], b => thistle(b, 0, 0, 0)));
+  if (going && pair!.y < 292) {
+    wash(pair!.x, pair!.y, c => drawWaltz(c, f, pair!.x, pair!.y, says('fernando')));
+    drawFire(ctx, t, 1);
+  }
   if (flags.laid) wash(1108, 314, c => drawTowel(c, 1108, 314, !flags.guarded && !!flags.tucked));
   if (line === 'nt.tin.corner') wash(1192, 316, c => gull(c, f, false, at('gull')));
   if (line === 'nt.tin.down') wash(1106, 308, c => drawTin(c, 1106, 308));
@@ -408,7 +425,7 @@ export function drawLastBeach(ctx: Ctx, f: Frame, t: number, says: Says, notYet:
   if (going && pair!.y >= 292 && pair!.y < 306) wash(pair!.x, pair!.y, c => drawWaltz(c, f, pair!.x, pair!.y, says('fernando')));
   wash(598, 303, c => drawCask(c, 598, 303, 0.75, ''));
   wash(698, 303, c => {
-    drawCask(c, 698, 303, 0.75, flags.lidded || line === 'nt.lid.stays' || line === 'nt.lid.never' ? notYet : ' ');
+    drawCask(c, 698, 303, 0.75, flags.lidded || (f.story.asked.includes('lid.notyet') && line !== 'ask.lid.notyet') ? notYet : ' ', smudgeOf(f.story));
     const rows = line && LIDS[line];
     if (rows) running(c, 698, 303, rows, line.endsWith('2') ? 9 : age);
   });

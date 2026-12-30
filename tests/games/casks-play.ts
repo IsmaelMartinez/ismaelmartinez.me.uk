@@ -34,7 +34,11 @@ export function join(s: Story, one: Item, two: Item): LineKey[] {
 }
 
 export function moanUntil(s: Story, ...weathers: Weather[]): void {
-  for (let i = 0; i < 4 && !weathers.includes(s.weather); i++) play(s, 'moan', 'sky');
+  for (let i = 0; i < 4 && !weathers.includes(s.weather); i++) {
+    play(s, 'moan', 'sky');
+    // Whoever has had all four can have any of them for the begging.
+    if (s.talk === 'weather') pick(s, choices(s).find(c => weathers.includes(c.id as Weather))!.id);
+  }
   expect(weathers).toContain(s.weather);
 }
 
@@ -57,7 +61,7 @@ export function goTo(s: Story, place: Place): void {
     wreck: { beach: 'hatch', harbour: 'hatch', pub: 'hatch', square: 'hatch', shop: 'hatch', hill: 'hatch', still: 'hatch', house: 'hatch' }
   };
   for (let i = 0; i < 6 && s.place !== place; i++) {
-    if (s.place === 'beach') moanUntil(s, 'sun', 'rain', 'wind');
+    if (s.place === 'beach' || (s.place === 'square' && way.square[place] === 'hill')) moanUntil(s, 'sun', 'rain', 'wind');
     play(s, 'use', way[s.place][place === 'wreck' && s.place !== 'beach' ? 'beach' : place]!);
   }
   expect(s.place).toBe(place);
@@ -226,7 +230,7 @@ export function uphill(s: Story): void {
     if (!s.flags.angels) {
       if (!s.flags.hung) play(s, 'use', 'hook', 'full');
       if (!s.flags.angels && !s.flags.stood) play(s, 'use', 'patch', 'empty');
-      for (let i = 0; i < 4 && !s.flags.angels; i++) play(s, 'moan', 'sky');
+      for (let i = 0; i < 4 && !s.flags.angels; i++) moanUntil(s, s.weather === 'sun' ? 'rain' : 'sun');
     }
     if (!s.talk) play(s, 'talk', 'angels');
     if (!s.asked.includes('angels.first')) pick(s, 'first');
@@ -238,7 +242,11 @@ export function uphill(s: Story): void {
     for (let i = 0; i < 20 && !s.asked.includes('avia.table'); i++) {
       if (s.items.includes('plate')) {
         if (!s.count.ate) follow(s, { self: 'plate' });
-        else if ((s.count.ferran ?? 0) < 2) play(s, 'give', 'ferran', 'plate');
+        else if ((s.count.ferran ?? 0) < 2) {
+          // The second of them goes by her while she is in the war.
+          if (s.count.ferran) play(s, 'moan', 'soup');
+          play(s, 'give', 'ferran', 'plate');
+        }
         else {
           play(s, 'give', 'dog', 'plate');
           for (let n = 0; n < 3; n++) pick(s, 'yes');
@@ -286,6 +294,8 @@ export function butchers(s: Story): void {
     for (let i = 0; i < 4 && s.talk; i++) pick(s, HAM_SAYS[CALLERS[Number(s.talk.at(-1)) - 1]]);
   }
   if (!s.flags.aired) moanUntil(s, 'sun');
+  if (s.talk === 'others') pick(s, 'all');
+  if (s.talk === 'others') pick(s, 'all');
   if (!s.flags.vegFed) {
     if (need('sandwich')) {
       if (need('rubbed')) {

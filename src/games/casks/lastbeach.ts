@@ -19,6 +19,24 @@ const hee = (): Beat[] => [cue('bray'), ...say('donkey', 'donkey.says')];
 /** One of several, each in its turn. */
 const next = (s: Story, what: string, ...lines: LineKey[]): Beat[] => [...fer(lines[times(s, what) % lines.length]), again(what)];
 
+/** How far a long scene has been told, for whoever closes the page in the middle of one: only the latest of them is kept. */
+const MARKS = ['nt.opening', 'nt.bed', 'nt.abed', 'nt.woken'] as const;
+const markIn = (s: Story, mark: (typeof MARKS)[number] | null): void => {
+  s.asked = [...s.asked.filter(a => !(MARKS as readonly string[]).includes(a)), ...(mark ? [mark] : [])];
+};
+const mark = (to: (typeof MARKS)[number] | null): Beat => change(x => markIn(x, to));
+/** Whether the story is in the middle of one of those, and is worth keeping as it is. */
+export const midway = (s: Story): boolean => MARKS.some(m => asked(s, m));
+/** He is being put to bed, and nobody is to look anywhere else. */
+export const bedtime = (s: Story): boolean => s.place === 'night' && (asked(s, 'nt.bed') || asked(s, 'nt.abed'));
+/** What is still to come of it. */
+export function resumed(s: Story): Beat[] {
+  if (asked(s, 'nt.opening')) return s.place === 'night' ? opening() : [mark(null)];
+  if (asked(s, 'nt.bed')) return toBed();
+  if (asked(s, 'nt.abed')) return abed();
+  return asked(s, 'nt.woken') ? woken() : [];
+}
+
 /** Straight after the glass: his trousers are emptied of the day, and put away till the morning. */
 export function lastNight(s: Story): Beat[] {
   if (s.flags.slept) return [];
@@ -28,10 +46,12 @@ export function lastNight(s: Story): Beat[] {
       x.items = [...POCKETS];
       x.flags.lastNight = true;
       x.place = 'night';
+      markIn(x, 'nt.opening');
     }, 'place'),
-    ...title('nt.card'), ...fer('nt.hush'), ...hee(), ...title('nt.nobody'), ...fer('nt.head'), ...hee(), ...fer('nt.easy')
+    ...opening()
   ];
 }
+const opening = (): Beat[] => [...title('nt.card'), ...fer('nt.hush'), ...hee(), ...title('nt.nobody'), ...fer('nt.head'), ...hee(), ...fer('nt.easy', 'nt.list'), mark(null)];
 
 /** Back at the table, with everything he had. */
 export const morning = (x: Story): void => {
@@ -40,20 +60,35 @@ export const morning = (x: Story): void => {
   x.talk = null;
   x.flags.slept = true;
   x.place = 'house';
+  markIn(x, 'nt.woken');
 };
 
-/** One more thing seen to, and after the last of them it is the moon's turn. */
+/** One more thing seen to: a window goes out in the village, which is said of the first of them. After the last it is the moon's turn. */
 function settled(s: Story, done: (typeof LEFT_OUT)[number]): Beat[] {
-  return [flag(done), ...(LEFT_OUT.every(f => f === done || s.flags[f]) ? fer('nt.all') : [])];
+  const others = LEFT_OUT.filter(f => f !== done && s.flags[f]).length;
+  return [flag(done), ...(others ? [] : title('nt.window')), ...(others === LEFT_OUT.length - 1 ? fer('nt.all') : [])];
 }
+/** How many windows are still lit in the village: one for everything he has not seen to. */
+export const awake = (s: Story): number => LEFT_OUT.filter(f => !s.flags[f]).length;
 
 /** The last guest. */
 function toBed(): Beat[] {
   return [
-    ...fer('nt.bed.who'), ...hee(), ...fer('nt.bed.none'), ...title('nt.bed.looks'), ...fer('nt.bed.me'), ...hee(), ...fer('nt.bed.size'),
+    mark('nt.bed'), ...fer('nt.bed.who'), ...hee(), ...fer('nt.bed.none'), ...title('nt.bed.looks'), ...fer('nt.bed.me'), ...hee(), ...fer('nt.bed.size'),
+    mark('nt.abed'), ...abed()
+  ];
+}
+/** He is in it. */
+function abed(): Beat[] {
+  return [
     ...title('nt.bed.fits', 'nt.bed.seen'), ...fer('nt.bed.shout'), ...hee(), ...fer('nt.bed.tell'), ...title('nt.bed.asleep'), ...say('gull', 'open.gull'),
-    change(morning, 'place'),
-    ...paco('nt.end.purpose'), ...fer('nt.end.all'), ...paco('nt.end.head'), ...fer('nt.end.nearly'), ...paco('nt.end.casks'), ...fer('nt.end.why')
+    change(morning, 'place'), ...woken()
+  ];
+}
+/** And up again, in the same trousers. */
+function woken(): Beat[] {
+  return [
+    ...paco('nt.end.purpose'), ...fer('nt.end.all'), ...paco('nt.end.head'), ...fer('nt.end.nearly'), ...paco('nt.end.casks'), ...fer('nt.end.why'), mark(null)
   ];
 }
 
@@ -71,7 +106,7 @@ function cow(s: Story, verb: Verb): Beat[] | null {
     if (f.guarded) return fer('nt.praise.cow2');
     if (!f.laid) return [...fer('nt.praise.cow'), cue('moo'), ...say('cow', 'cow.moo'), ...fer('nt.cow.nobed')];
     if (!f.tucked) return [...fer('nt.praise.cow'), cue('moo'), ...say('cow', 'cow.moo'), ...fer('nt.cow.wait')];
-    return [...fer('nt.cow.waiting'), ...title('nt.cow.thinks'), ...settled(s, 'guarded'), cue('moo'), ...title('nt.cow.down'), ...fer('nt.cow.rain')];
+    return [...fer('nt.cow.waiting'), ...title('nt.cow.thinks'), flag('guarded'), cue('moo'), ...title('nt.cow.down'), ...fer('nt.cow.rain'), ...settled(s, 'guarded')];
   }
   if (verb === 'talk') return [...fer('nt.talk.cow'), cue('moo'), ...say('cow', 'cow.moo'), ...fer('nt.talk.cow2')];
   if (verb === 'take' || verb === 'use') return fer('nt.take.cow');
@@ -88,7 +123,9 @@ function overboard(s: Story): Beat[] {
 function toCrab(s: Story, item: Item): Beat[] {
   if (item === 'bottle') return fer('nt.warn');
   if (item === 'message' && !s.flags.thrown) return fer('nt.crab.first');
-  if (item !== 'message' || !asked(s, 'nt.grip')) return [...title('nt.crab.no'), ...fer('nt.crab.polite')];
+  if (!asked(s, 'nt.grip')) return [...title('nt.crab.no'), ...fer('nt.crab.polite')];
+  // They have been introduced, so he will look at anything. It is just not what he wants to hold.
+  if (item !== 'message') return [...title('nt.crab.tries'), ...next(s, 'nt.tries', 'nt.crab.notit', 'nt.crab.notit2')];
   return [lose('message'), ...title('nt.crab.has'), ...fer('nt.crab.hold'), ...title('nt.crab.thistle'), ...fer('nt.crab.love'), ...settled(s, 'bottled')];
 }
 
@@ -114,14 +151,16 @@ export function nightTalk(s: Story, id: string): Beat[] {
 /** Spoken to properly, a moon does as it is asked, which is more than the weather ever has. */
 function moon(s: Story): Beat[] {
   if (s.flags.blanket) return fer('nt.sky.hid');
-  if (!LEFT_OUT.every(f => s.flags[f])) return [...fer('nt.sky.size'), ...title('nt.sky.nearer'), ...fer('nt.sky.stay')];
+  if (awake(s)) return [...(times(s, 'nt.sky') ? fer((['nt.sky.later', 'nt.sky.later2', 'nt.sky.later3'] as const)[(times(s, 'nt.sky') - 1) % 3]) : [...fer('nt.sky.size'), ...title('nt.sky.nearer'), ...fer('nt.sky.stay')]), again('nt.sky')];
   return [...fer('nt.sky.face'), ...title('nt.sky.blush'), ...fer('nt.sky.more'), ...title('nt.sky.fog'), flag('blanket', 'moon'), ...fer('nt.sky.blanket')];
 }
 
 // ----------------------------------------------------------- everything else
 
 function together(s: Story, item: Item, spot: Spot): Beat[] {
-  if (item === 'button' || item === 'receipt') return fer('nt.keep');
+  // The one person on the beach with nothing to do with his hands.
+  if (item === 'button' && spot === 'crab') return times(s, 'nt.count') ? [...title('nt.count.again'), ...fer('nt.count.sorry')] : [...fer('nt.count.lend'), ...title('nt.count.four'), ...fer('nt.count.back'), again('nt.count')];
+  if (item === 'button' || item === 'receipt') return next(s, 'nt.keep', 'nt.keep', 'nt.keep2', 'nt.keep3');
   if (spot === 'crab') return toCrab(s, item);
   if (spot === 'hollow') return fer(item === 'towel' ? 'nt.with.bed' : 'nt.with.crumbs');
   switch (item) {

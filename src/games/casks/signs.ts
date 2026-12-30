@@ -16,12 +16,18 @@ const BOARDS = {
   bridgeNot: ['', '', 'CON', 14],
   // They sent a man about it. To the others he went round the back.
   twice: ['TROLL', '', '', 23],
+  // His name is his name in any of them.
+  ramon: ['RAMON', 'RAMON', 'RAMON', 32],
   warm1: ['WARM', 'Y CON', 'ABRIGAT', 32], warm2: ['', 'BUFANDA', '', 32],
   square: ['↓ SQUARE', '↓ PLAZA', '↓ PLAÇA', 33],
   arrivals: ['ARRIVALS', 'LLEGADAS', 'ARRIBADES', 43],
   wind: ['WIND', 'VIENTO', 'VENT', 27], late: ['LATE', 'TARDE', 'TARD', 22], none: ['NONE', 'NADA', 'GENS', 22], now: ['NOW', 'YA', 'ARA', 22], soon: ['SOON', 'LUEGO', 'AVIAT', 22],
   whisky: ['WHISKY', 'WHISKY', 'WHISKY', 31], regret: ['REGRET', 'ARREP.', 'PENED.', 31], youreLate: ['LATE', 'TARDE', 'TARD', 22],
   beware: ['BEWARE', 'CUIDADO', 'COMPTE', 38], dog: ['DOG', 'PERRO', 'GOS', 19], soup: ['SOUP', 'SOPA', 'SOPA', 16],
+  // Under it, on a board of its own, with the paint still running.
+  second1: ['AND THE SECOND', 'Y CON', 'I AMB EL', 58], second2: ['HELPING', 'REPETIR', 'SEGON PLAT', 58],
+  // The cow's place on the beach. It took a minute.
+  let: ['LET', 'ALQUILADO', 'LLOGAT', 42],
   // By the water, for a regular.
   steps1: ["FERNANDO'S", 'ESCALERA DE', "ESCALA D'EN", 48], steps2: ['STEPS', 'FERNANDO', 'FERNANDO', 48],
   // The distillery, from the road and from the inside.
@@ -54,7 +60,7 @@ const BOARDS = {
   // What is cut into the bridge once somebody has done four out of four on it: the word that each verse ends on.
   c_park: ['DARK', 'PERSIANA', 'FOSCA', 46], c_coat: ['GOAT', 'PAREJA', 'MAI', 46], c_plate: ['BAIT', 'RETRATO', 'RECONEIX', 46],
   c_hat: ['FLAT', 'TRASTERO', 'ESTRET', 46], c_string: ['SPRING', 'ABRIL', 'ABRIL', 46], c_boot: ['COMPANY', 'HABLAR', 'MARMOTA', 46],
-  c_head: ['INSTEAD', 'CABRA', 'ABRIGADA', 46], c_school: ['SCHOOL', 'SOCORRO', 'PLASTILINA', 46], c_chair: ['HAIR', 'COPETE', 'CLATELL', 46],
+  c_head: ['INSTEAD', 'CABRA', 'ABRIGADA', 46], c_school: ['SCHOOL', 'SOCORRO', 'PLASTILINA', 46], c_chair: ['HAIR', 'BANQUETE', 'CLATELL', 46],
   c_clock: ['ROCK', 'ROCA', 'ROC', 46], c_town: ['DOWN', 'CUENTA', 'CREU', 46], c_door: ['SHORE', 'LLAMA', 'PERFUM', 46],
   c_born: ['CRIED', 'PERDÓN', 'VERGONYA', 46],
   // Can MacPuig, and what is held up for him to see on the way out.

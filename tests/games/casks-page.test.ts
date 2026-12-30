@@ -1,12 +1,19 @@
 /** What the page is told by the rules: how much of the picture is on show, what stays over the replies, how they are laid out, and the first minute. */
 import { describe, expect, it } from 'vitest';
+import { fetchPast } from '../../src/games/casks/later';
+import { BLUNT, VERSES } from '../../src/games/casks/beats';
+import { riddles, serene } from '../../src/games/casks/ferry';
 import { en, type LineKey } from '../../src/games/casks/lines/en';
 import { PATIENCE, dawdled, fedUp } from '../../src/games/casks/morning';
-import { MANY, asking, laidOut, questionOf, words } from '../../src/games/casks/question';
+import { MANY, asking, laidOut, questionOf, unseen, words } from '../../src/games/casks/question';
+import { SPEECH } from '../../src/games/casks/talk';
 import { act, begin, choices, createStory, plain, run, type Beat, type Story } from '../../src/games/casks/story';
 import { acrossOf, between, cropFor, shotOf, type Sight } from '../../src/games/casks/view';
 import { seededRng } from '../../src/games/engine/math';
 import { EARLY, LATE, said, staged, wander } from './casks-play';
+
+// What is past the bridge comes by itself in the game, and has to be here for this.
+await fetchPast();
 
 const sight = (story: Story, more: Partial<Sight> = {}): Sight => ({ story, line: null, cue: null, vision: false, flying: false, led: false, ...more });
 
@@ -37,7 +44,11 @@ describe('Two Casks: the frame round the picture', () => {
     expect(shotOf(sight(staged('harbour', 'sun', []), { line: 'case.ticket' }))).toBe('all');
     expect(shotOf(sight(staged('still', 'sun', ['angels']), { line: 'drink.pause' }))).toBe('all');
     expect(shotOf(sight(Object.assign(staged('pub', 'sun', []), { night: 'captain' })))).toBe('all');
-    expect(shotOf(sight(staged('deck', 'sun', [])))).toBe('all');
+    // On the ferry everybody and everything is in the middle of it, so there is no need to.
+    const aboard = shotOf(sight(staged('deck', 'sun', [])));
+    const from = cropFor(aboard, 372, 250, 0);
+    expect(from).toBeLessThan(200);
+    expect(from + 372).toBeGreaterThan(540);
   });
 
   it('has two people in it if there is any way of having both', () => {
@@ -153,5 +164,33 @@ describe('Two Casks: the first minute', () => {
     run(late, act(late, 'use', 'door'));
     late.items.push('boot');
     expect(said(act(late, 'use', 'door'))).not.toContain('door.rule');
+  });
+});
+
+describe('Two Casks: what is under the picture', () => {
+  it('counts what is still to be seen, and not what is all but in sight', () => {
+    const rows = [40, 80, 120, 160, 200].map(bottom => ({ bottom }));
+    expect(unseen(rows, 120)).toBe(2);
+    expect(unseen(rows, 118)).toBe(2);
+    expect(unseen(rows, 100)).toBe(3);
+    expect(unseen(rows, 400)).toBe(0);
+  });
+
+  it('lets him have one try at complaining while the sun goes down, and never in the day', () => {
+    const s = staged('deck', 'sun', []);
+    expect(serene(s, 'sail.dontknow').map(b => 'line' in b && b.line)).toEqual(['sail.fine']);
+    expect(serene(s, null)).toEqual([]);
+    expect(serene(staged('harbour', 'sun', []), 'sail.dontknow')).toEqual([]);
+  });
+
+  it('says who has the last of his speech and the last of the rude things, and never while he has hardly begun', () => {
+    const s = staged('harbour', 'sun', []);
+    expect(riddles(s).filter(l => /speech\.|^who\./.test(l))).toEqual([]);
+    for (const who of SPEECH) {
+      s.asked = SPEECH.filter(w => w !== who).map(w => `${w}.speech`);
+      expect(riddles(s)[0]).toBe(`ui.open.speech.${who}`);
+    }
+    s.verses = [...VERSES, ...BLUNT].slice(0, -1) as Story['verses'];
+    expect(riddles(s).slice(0, 2).some(l => l.startsWith('who.'))).toBe(true);
   });
 });

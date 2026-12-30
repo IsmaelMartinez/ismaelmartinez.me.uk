@@ -1,5 +1,6 @@
 /** What happens between the words up the hill: that it is asked for, in its order, and that nothing is lost by it. */
 import { describe, expect, it } from 'vitest';
+import { fetchPast } from '../../src/games/casks/later';
 import { actFor, PLAYS } from '../../src/games/casks/acting';
 import { VERSES } from '../../src/games/casks/beats';
 import { callerIn } from '../../src/games/casks/butcher-art';
@@ -14,6 +15,9 @@ import { SHOUTS, VIEW } from '../../src/games/casks/spyglass';
 import { act, choose, run, type Beat, type Story } from '../../src/games/casks/story';
 import { wake } from '../../src/games/casks/uphill';
 import { staged } from './casks-play';
+
+// What is past the bridge comes by itself in the game, and has to be here for this.
+await fetchPast();
 
 /** Words and changes to the picture, in the order they come. */
 const told = (beats: Beat[]): string[] => beats.flatMap(b => ('line' in b ? [b.line as string] : b.cue ? [`(${b.cue})`] : []));

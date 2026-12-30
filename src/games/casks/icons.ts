@@ -388,24 +388,24 @@ const DRAW: Record<Icon, (c: Ctx) => void> = {
     .ccccccuuucccucuC.
     .cccccccccccccccC.
     .CCCCCCCCCCCCCCCC.`),
+  // Shut, with a ring on it for somebody with better nails.
   tin: c => art(c, `
-    ...............sSz
-    ..............sSSz
-    .ssssssssssssssSzz
-    ssSSSSSSSSSSSSsSzz
-    sSooooooooooooSSz.
-    sSlluuuuuuuouuSz..
-    sSlkuuuuuuuuuuSz..
-    sSuuuUUUUUUoUUSz..
-    sSooooooooooooSz..
-    sSuuouuuuuuullSz..
-    sSuuuuuuuuuuklSz..
-    sSUUoUUUUUUuuuSz..
-    sSooooooooooooSz..
-    sSSSSSSSSSSSSSSz..
-    .zzzzzzzzzzzzzz...
-    .yyyyrrryyUUUyo...
-    ..OOOOOOOOOOOO....`, 1, 1),
+    ..ssssssssssssss..
+    .sSSSSSSSSSSSSSSz.
+    sSssssssssszzsssSz
+    sSsssssssszSSzssSz
+    sSsssssssszSSzssSz
+    sSssssssssszzsssSz
+    sSccccccccccccccSz
+    sScccuuuuuccccucSz
+    sScuuluuuuuucuUcSz
+    sScukuuuuuuuuUccSz
+    sScuuUUUUUUUcUUcSz
+    sScccUUUUUccccUcSz
+    sSrrryrrryrrryrrSz
+    sSSSSSSSSSSSSSSSSz
+    zSSSSSSSSSSSSSSSzz
+    .zzzzzzzzzzzzzzzz.`, 1, 2),
   oil: c => art(c, `
     .......hhhh.......
     .......hAAh.......

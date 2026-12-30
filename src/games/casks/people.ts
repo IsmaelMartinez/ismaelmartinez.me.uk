@@ -17,6 +17,7 @@ import { mix } from './tones';
 
 export type { Look, Pose };
 export { drawCask, drawCat, drawCow, drawCrab, drawCushion, drawBliss, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawLying, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
+export { smudgeOf } from './animals';
 
 export interface PacoPose {
   /** 1 to face right, -1 to face left. */

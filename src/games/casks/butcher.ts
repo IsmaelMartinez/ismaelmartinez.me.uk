@@ -8,6 +8,7 @@ import {
   again, ask, asked, change, cue, flag, gain, has, lose, oneOf, paco, say, talk, times,
   type Beat, type Item, type Speaker, type Story, type Verb
 } from './beats';
+import { atCarmes } from './echoes';
 import type { LineKey } from './lines/en';
 import type { Spot } from './places';
 import { chat } from './talk';
@@ -95,7 +96,16 @@ export function aired(s: Story, next: Story['weather']): Beat[] {
   return [
     flag('aired', 'gasp'), ...say('title', 'air.see', 'air.hooks'), ...say('hamish', 'air.hand'), ...paco('air.paco'), ...say('hamish', 'air.never'),
     ...say('dolors', 'air.polite'), ...say('hamish', 'air.so'), ...say('crowd', 'air.we'), ...say('granny', 'air.twice'), ...say('lawyer', 'air.abstain'),
-    ...paco('air.nine'), ...say('hamish', 'air.upset'), ...paco('air.others'), ...say('title', 'air.look'),
+    ...paco('air.nine'), ...say('hamish', 'air.upset'), ...paco('air.others'), talk('others')
+  ];
+}
+
+/** He points at somebody, and it is not them. In the end he asks all of them at once. */
+export function others(id: string): Beat[] {
+  const put = [...paco(`ask.others.${id}` as LineKey), ask(`others.${id}`)];
+  if (id !== 'all') return [...put, ...say(id === 'quim' ? 'title' : (id as Speaker), `tell.others.${id}` as LineKey)];
+  return [
+    ...put, talk(null), ...say('title', 'air.look'),
     ...say('dolors', 'air.one'), ...say('title', 'air.glass'), ...say('hamish', 'air.stood'), ...say('quim', 'air.bill'),
     cue('bell'), ...say('nuria', 'air.shop'), ...paco('air.butcher'), ...say('carme', 'air.am', 'air.asked', 'air.friday'), ...paco('air.where'), ...say('carme', 'air.dog'), ...say('nuria', 'air.meant'),
     ...say('carme', 'air.yours'), ...say('quim', 'air.pays'), cue('gasp'), ...say('title', 'air.faints'),
@@ -176,11 +186,14 @@ const dark = (s: Story): Beat[] => {
 export function butcher(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
   const { aired: light, packed, against } = s.flags;
   if (against) {
+    const week = atCarmes(s, verb, spot, item);
+    if (week) return week;
+    const done = asked(s, 'week.fed');
     if (spot === 'street' && verb === 'use' && !item) return [cue('door'), ...goTo(s, 'square')];
-    if (spot === 'carme') return verb === 'look' ? paco('look.carmeAfter') : say('carme', oneOf(s, 'carme.airing', 'carme.dog'));
+    if (spot === 'carme') return verb === 'look' ? paco('look.carmeAfter') : say('carme', oneOf(s, done ? 'carme.list' : 'carme.airing', 'carme.dog'));
     if (spot === 'hams' && verb === 'look') return paco('look.hamsAfter');
     if (spot === 'hams' && verb === 'use') return paco('use.hamsAfter');
-    if (spot === 'slate' && verb === 'look') return paco('look.slateAfter');
+    if (spot === 'slate' && verb === 'look') return paco(done ? 'look.slateWeek' : 'look.slateAfter');
   } else if (light) {
     if (spot === 'street' && verb === 'use') return paco('party.door');
     if (GUESTS.includes(spot)) {

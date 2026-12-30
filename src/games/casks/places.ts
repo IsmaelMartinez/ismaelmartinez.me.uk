@@ -3,6 +3,8 @@
  * wide, and the camera goes along it with Paco. One set of numbers for the art,
  * for the buttons laid over it and for where he walks to.
  */
+import { late } from './beats';
+
 /** The part of a place that is on screen at once. */
 export const W = 640;
 export const H = 360;
@@ -183,8 +185,9 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     chair: { box: [500, 256, 70, 48], stand: [474, 312] },
     camp: { box: [736, 284, 66, 34], stand: [820, 316] },
     trumpet: { box: [830, 314, 48, 26], stand: [904, 332] },
-    empty: { box: [576, 244, 44, 58], stand: [648, 312] },
-    full: { box: [676, 244, 44, 58], stand: [648, 312] },
+    // On the outside of either of them, or he is under a donkey.
+    empty: { box: [576, 244, 44, 58], stand: [540, 318] },
+    full: { box: [676, 244, 44, 58], stand: [744, 324] },
     rules: { box: [782, 218, 56, 74], stand: [864, 308] },
     gull: { box: [874, 170, 42, 40], stand: [850, 306] },
     thistle: { box: [944, 236, 42, 58], stand: [912, 310] },
@@ -193,7 +196,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     // On her way home, and not in a hurry.
     cow: { box: [1204, 186, 146, 118], stand: [1176, 320] },
     // Behind the two casks, looking over them as over a bar.
-    donkey: { box: [596, 130, 100, 112], stand: [648, 312] },
+    donkey: { box: [596, 130, 100, 112], stand: [540, 318] },
     hollow: { box: [584, 304, 100, 40], stand: [566, 324] }
   },
   butcher: {
@@ -206,9 +209,9 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     urn: { box: [706, 176, 44, 38], stand: [776, 312] },
     block: { box: [782, 232, 62, 60], stand: [764, 316] },
     steak: { box: [796, 66, 66, 112], stand: [780, 310] },
-    nuria: { box: [104, 210, 46, 90], stand: [208, 324] },
-    carme: { box: [152, 198, 50, 102], stand: [208, 324] },
-    granny: { box: [208, 216, 58, 86], stand: [222, 326] },
+    nuria: { box: [104, 210, 46, 90], stand: [74, 324] },
+    carme: { box: [152, 198, 50, 102], stand: [74, 324] },
+    granny: { box: [208, 216, 58, 86], stand: [264, 330] },
     fisher: { box: [266, 208, 48, 92], stand: [330, 326] },
     hamish: { box: [348, 180, 76, 122], stand: [448, 326] },
     dolors: { box: [482, 194, 58, 106], stand: [448, 326] },
@@ -310,11 +313,15 @@ const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told)
     { when: s => s.weather === 'fog' && !!s.items?.includes('tin'), spots: { fisher: { box: [878, 212, 58, 88], stand: [972, 322] } }, heads: {} }
   ],
   square: [
+    // First in the queue, and not letting go of the door.
+    { when: late, spots: { hamish: { box: [440, 182, 88, 118], stand: [560, 324] } }, heads: { hamish: [482, 182] } },
     { when: 'gullGone', spots: { gull: { box: [1116, 104, 62, 46], stand: [1056, 316] }, hat: { box: [1026, 28, 60, 42], stand: [1112, 314] } }, heads: { gull: [1140, 104] } },
     { when: 'fed', ...RAISED }
   ],
   night: [{ when: 'guarded', spots: { cow: { box: [1042, 222, 146, 80], stand: [1010, 320] } }, heads: { cow: [1086, 222] } }, { when: 'tucked', spots: { cow: { box: [1204, 186, 146, 118], stand: [1010, 320] } }, heads: {} }],
   butcher: [
+    // With everybody in, whoever has something for her finds the gap between two of them.
+    { when: late, spots: { carme: { box: [652, 126, 52, 88], stand: [576, 324] } }, heads: { carme: [678, 128] } },
     // One day a week, and hers.
     { when: 'against', spots: { carme: { box: [652, 126, 52, 88], stand: [620, 318] } }, heads: { carme: [678, 128] } },
     // Out in the square, with his nose on the glass.
@@ -336,7 +343,7 @@ const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told)
 const hooked = (s: Told, who: string): boolean => !s.flags.aired && !!s.asked?.includes(`ham.${who}`);
 /** Once she has laid the table and cleared it she is in front of the sink, and everybody has gone along to watch. */
 export const SETTLED = (s: Pick<Told, 'asked' | 'talk'>): boolean => !!s.asked?.includes('avia.table') && s.talk !== 'avia';
-interface Told { place: Place; weather?: string; items?: readonly string[]; asked?: readonly string[]; talk?: string | null; flags: Partial<Record<string, true>> }
+interface Told { place: Place; weather?: string; items?: readonly string[]; asked?: readonly string[]; talk?: string | null; count?: Record<string, number>; flags: Partial<Record<string, true>> }
 const moved = (s: Told): readonly Moved[] => (MOVED[s.place] ?? []).filter(m => (typeof m.when === 'string' ? s.flags[m.when] : m.when(s)));
 
 /** Where a thing is as things stand, and the top of somebody's head. */
@@ -349,6 +356,10 @@ export const ENTRANCE: Partial<Record<Place, readonly [number, number]>> = { pub
 export const CHAIR: readonly [number, number] = [276, 322];
 /** Where he is once he has got up from it. */
 export const RISES: readonly [number, number] = [164, CHAIR[1]];
+/** Where he goes after her, when she has got up to stand in front of the sink: everything else is in there by then. */
+export const FOLLOWS: readonly [number, number] = [990, 324];
+/** His hat is on his head from the steeple until he hangs it by a door. */
+export const hatted = (s: Told): boolean => !!s.flags.hat && !s.flags.pegged;
 export const seated = (s: Told, paco: { x: number; y: number }): boolean => s.place === 'house' && !SETTLED(s) && paco.x === CHAIR[0] && paco.y === CHAIR[1];
 
 /** As far as he gets up the hill until the troll has had enough. */
@@ -365,6 +376,13 @@ export const ADMIRES: readonly [number, number] = [744, 318];
 export const ASIDE: readonly [number, number] = [1088, 318];
 /** Where he gets to once he is let over. */
 export const OVER: readonly [number, number] = [596, 326];
+
+/** Thrown the other way, over the hill: out of the sky, into a troll's arms, and on to his feet. */
+export const OVERHEAD = [96, -40] as const;
+export const ARMS = [432, 270] as const;
+export const SET_DOWN = [396, 322] as const;
+/** Lying in them. */
+export const held = (at: { x: number; y: number }): boolean => at.x === ARMS[0] && at.y === ARMS[1];
 
 /** Where he is held to be thrown: so far in front of Hamish, and with his feet so high. */
 export const HURLED = [32, 254] as const;

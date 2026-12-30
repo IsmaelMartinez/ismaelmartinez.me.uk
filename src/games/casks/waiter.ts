@@ -121,13 +121,23 @@ export const CASE = rowsOf(`
   ByyBBBABBBBBBBBBBBBBBBBBBBBABBByyD
   DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD`);
 /** Everything he is made of, for a test to go through letter by letter. */
-export const WAITER: readonly Drawing[] = drawings(PAINT, BODY, LIDDED, LOOKS_UP, LOOKS_DOWN, WIDE_OPEN, SIDEWAYS, OUT, UP, SHUT, NAPKIN, FORK, SPOON, COIN, TOMATO, ROLL, RUBBED, CARD, CASE);
+/** One breakfast, and two of everything that goes with it. */
+const TRAY = rowsOf(`
+  ......CCCC................
+  ....CccccccC.....w.....w..
+  ...CchccccccC...WWWW.WWWW.
+  ..CchcccccccCC..WWWwwWWWww
+  ..CcccccccccCC..WWWw.WWWw.
+  .CCCCCCCCCCCCCC.WWWw.WWWw.
+  gggggggggggggggggggggggggg
+  .GGGGGGGGGGGGGGGGGGGGGGGG.`);
+export const WAITER: readonly Drawing[] = drawings(PAINT, TRAY, BODY, LIDDED, LOOKS_UP, LOOKS_DOWN, WIDE_OPEN, SIDEWAYS, OUT, UP, SHUT, NAPKIN, FORK, SPOON, COIN, TOMATO, ROLL, RUBBED, CARD, CASE);
 
 const NEAR: Ramp = ramp('#cf5a42', '#94323f');
 const FAR: Ramp = ramp('#a84440', '#7c2a3e');
 
 /** What he can be at. */
-export type Duty = 'waits' | 'stands' | 'lays' | 'moment' | 'back' | 'coin' | 'coinback' | 'takes' | 'rubs' | 'rubbed' | 'carries' | 'dusts' | 'card' | 'fork' | 'blind';
+export type Duty = 'waits' | 'stands' | 'lays' | 'moment' | 'back' | 'coin' | 'coinback' | 'takes' | 'rubs' | 'rubbed' | 'carries' | 'dusts' | 'card' | 'fork' | 'blind' | 'tray';
 interface How { eyes: readonly string[]; open: 0 | 1; step: 0 | 1 | 2; k: 0 | 1 | 2 }
 
 const flipped = (rows: readonly string[]): string[] => rows.map(r => [...r].reverse().join(''));
@@ -166,7 +176,12 @@ function build(duty: Duty, { eyes, open, step, k }: How): Picture {
     if (held) lay(held, hx, hy);
     lay(claw, cx, cy);
   };
-  if (duty === 'carries') {
+  if (duty === 'tray') {
+    // Level, whatever the rest of him is doing.
+    lay(TRAY, -4, -38);
+    arm(15, -18, UP, 6, -29);
+    napkin();
+  } else if (duty === 'carries') {
     // Both of them up, and the case on top, as if there were candles on it.
     lay(CASE, -17, -52 - k);
     for (const s of [-1, 1]) {
@@ -229,6 +244,12 @@ export function drawWaiter(ctx: Ctx, x: number, y: number, duty: Duty, t: number
   if (!made) kept.set(key, (made = build(duty, { eyes, open, step, k })));
   under(ctx, x, y, 24);
   stamp(ctx, made.canvas, x, y, made.ox, made.oy);
+}
+
+/** Along the quay with it, sideways, from her end of it to his: `age` for how long he has been coming, or null once he is there. */
+export function breakfast(ctx: Ctx, to: number, age: number | null, t: number): void {
+  const left = age === null ? 0 : Math.max(0, 190 - age * 62);
+  drawWaiter(ctx, to + left, 306, 'tray', t, { walking: left > 0 });
 }
 
 let packed: Picture | null = null;

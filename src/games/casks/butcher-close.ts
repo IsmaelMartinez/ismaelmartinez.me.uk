@@ -4,7 +4,7 @@ import { dot, oval, poly, slab, stroke, type Ctx } from './brush';
 import { huge } from './closer';
 import type { LineKey } from './lines/en';
 import { mouthAt } from './figure';
-import { inked } from './pixels';
+import { inked, within } from './pixels';
 import { H, W } from './places';
 import type { Frame, Mouth } from './render';
 import type { Speaker, Story } from './story';
@@ -218,7 +218,12 @@ export function him(c: Ctx, how: Look, chew: number, shut: boolean, mouth: 0 | 1
   }
   slab(c, '#ffe0c0', -57, 14, 6, 4);
   stroke(c, d, 2, -45, 25, -57, 24);
-  if (mouth) {
+  if (mouth && wide) {
+    // Not a smile, with a mouth full of it.
+    oval(c, s, 0, 29, 13, 11);
+    oval(c, '#4e1226', -23, 40, 6 + mouth, 4 + mouth * 2);
+    slab(c, '#c4545c', -26, 42 + mouth, 7, 3);
+  } else if (mouth) {
     poly(c, '#6a1c30', -34, 34, -8, 34, -12, 42 + mouth * 2, -30, 42 + mouth * 2);
     slab(c, '#fff6ea', -31, 34, 20, 4);
   } else if (how === 'offers') stroke(c, '#7a3a3c', 3, -34, 38, -24, 36, -10, 38);
@@ -241,25 +246,30 @@ export function him(c: Ctx, how: Look, chew: number, shut: boolean, mouth: 0 | 1
   }
 }
 
-/** Half a loaf rubbed with tomato, torn on the side that `way` points to. `bite` takes some of the other. */
+/** Where the tomato has been, and what it left: pulp worked into the crumb, thin enough for the bread to show, and its pips. */
+const PULP = [[-32, -21, 9, 5], [-19, -15, 10, 6], [-6, -23, 11, 6], [6, -14, 10, 6], [18, -23, 10, 6], [28, -15, 6, 5], [-34, -11, 6, 4]] as const;
+const PIPS = [[-33, -20], [-24, -15], [-17, -24], [-8, -19], [-1, -11], [6, -25], [12, -16], [22, -22], [27, -13], [-29, -9], [-11, -11]] as const;
+/** Half a loaf rubbed with tomato, its face turned up to us, torn on the side that `way` points to. `bite` takes some of it off the top. */
 function half(c: Ctx, x: number, y: number, way: 1 | -1, bite = false): void {
   const p = (color: string, ...pts: number[]) => poly(c, color, ...pts.map((v, i) => (i % 2 ? y + v : x + v * way)));
-  const edge = [42, -14, 36, -8, 44, -2, 37, 4, 42, 10, 34, 16];
-  p('#7a4628', -46, -8, -38, -16, 38, -18, ...edge, -36, 18, -46, 8);
-  p('#c98344', -45, -4, -40, 2, 34, 4, 34, 15, -36, 16, -45, 7);
-  p('#e8ac66', -44, 0, -38, 5, 30, 8, 26, 12, -34, 12, -42, 6);
-  // The white of it, where it came apart.
-  p('#fff0c8', 26, -14, 38, -16, ...edge, 26, 14, 30, 4, 24, -4);
-  p('#e6c890', 30, 6, 37, 5, 41, 10, 34, 15, 27, 13);
-  p('#fff0c8', -44, -8, -37, -14, 38, -16, 34, -6, -38, 0);
-  // Rubbed right to the edges.
-  p('#b8323a', -40, -8, -34, -13, 32, -15, 28, -6, -34, -2);
-  p('#e8584a', -38, -9, -33, -13, 31, -15, 26, -9, -32, -5);
-  p('#ff9478', -30, -11, -12, -13, -14, -10, -28, -8);
-  p('#ff9478', 4, -13, 20, -14, 16, -11, 4, -10);
-  for (const [dx, dy] of [[-22, -6], [-4, -7], [10, -8], [22, -11], [-32, -8]]) slab(c, '#ffe0a0', x + dx * way, y + dy, 3, 2);
-  slab(c, '#ffffff', x - 24 * way, y - 11, 5, 2);
-  if (bite) for (const [dx, dy, r] of [[46, -10, 9], [42, 2, 8], [46, 12, 9]]) {
+  const edge = [42, -29, 36, -23, 44, -16, 38, -10, 43, -3, 37, 3, 41, 9, 34, 15];
+  p('#7a4628', -48, -12, -42, -28, -30, -34, 38, -35, ...edge, -34, 17, -46, 9);
+  p('#c98344', -46, -8, -40, -2, 36, 0, 34, 13, -34, 15, -45, 7);
+  p('#e8ac66', -45, -4, -39, 1, 32, 4, 28, 10, -33, 11, -43, 5);
+  p('#fff0c8', 28, -4, 37, -4, 40, -2, 35, 3, 39, 9, 33, 13, 28, 8);
+  // The crumb of it, holes and all, and tomato rubbed into that.
+  p('#fff0c8', -45, -12, -40, -26, -29, -32, 37, -33, 40, -29, 33, -23, 41, -16, 35, -10, 38, -4, -38, -2);
+  p('#ffb48c', -42, -12, -37, -25, -28, -30, 32, -31, 29, -23, 35, -16, 31, -9, 32, -5, -36, -4);
+  for (const [dx, dy, w, h] of PULP) oval(c, '#e8483c', x + dx * way, y + dy, w, h);
+  for (const [dx, dy, w, h] of PULP) oval(c, '#ff7258', x + (dx - 2) * way, y + dy - 1.5, w * 0.62, h * 0.55);
+  for (const [dx, dy] of PIPS) {
+    slab(c, '#ffd45c', x + dx * way, y + dy, 4, 2);
+    slab(c, '#fff3b8', x + dx * way, y + dy, 2, 2);
+  }
+  // Twice round with the oil.
+  for (const [dx, dy, w] of [[-26, -27, 9], [10, -28, 7], [-14, -7, 6], [20, -8, 5]]) slab(c, '#fffbe0', x + dx * way, y + dy, w, 2);
+  if (bite) for (const [dx, dy, r] of [[2, -37, 10], [16, -34, 11], [29, -37, 10]]) {
+    // By the teeth, one arch at a time.
     c.save();
     c.globalCompositeOperation = 'destination-out';
     oval(c, '#000000', x + dx * way, y + dy, r);
@@ -280,6 +290,9 @@ function fingers(c: Ctx, tones: readonly string[], x: number, y: number, way: 1 
     slab(c, d, fx + 2, y - 4, 6, 2);
   }
 }
+
+/** When it is that he stops, chewing. */
+const STOPS = 1.3;
 
 function bread(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): void {
   const key = f.line!.key;
@@ -318,11 +331,13 @@ function bread(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): 
   const breath = f.still ? 0 : Math.round(Math.sin(t * 1.9)) * 1;
   const blink = (n: number) => !f.still && Math.sin(t * 1.7 + n) > 0.985;
   const hers = says('nuria') ? mouthAt({ clock: f.clock, talking: true }) : 0;
-  const his = says('paco') && how !== 'asks' ? mouthAt({ clock: f.clock, talking: true }) : says('paco') && age > 1.1 ? mouthAt({ clock: f.clock, talking: true }) : 0;
-  const chew = f.still || his || how === 'offers' || (how === 'asks' && age > 1) ? 0 : Math.sin(t * 9) > 0 ? 1 : 0;
+  const his = says('paco') && how !== 'asks' ? mouthAt({ clock: f.clock, talking: true }) : says('paco') && age > STOPS + 0.7 ? mouthAt({ clock: f.clock, talking: true }) : 0;
+  // It takes him two mouthfuls to notice.
+  const stops = how !== 'asks' || age > STOPS;
+  const chew = f.still || his || how === 'offers' || (how === 'asks' && stops) ? 0 : Math.sin(t * 9) > 0 ? 1 : 0;
   const lean = how === 'offers' && !f.still ? Math.min(1, age / 0.5) : 1;
   inked(ctx, 'half nuria', hers * 10 + (blink(0) ? 1 : 0) + (how === 'answers' ? 2 : how === 'asks' ? 4 : 0) + 100, 176, 178 + breath, [92, 82, 92, 188], c => nuria(c, how, hers, blink(0)));
-  inked(ctx, 'half paco', his * 10 + (blink(2) ? 1 : 0) + chew * 2 + (how === 'answers' ? 100 : how === 'asks' ? 200 : 300), 466, 182 - breath, [96, 72, 98, 188], c => him(c, how, chew, blink(2), his));
+  inked(ctx, 'half paco', his * 10 + (blink(2) ? 1 : 0) + chew * 2 + (how === 'answers' ? 100 : how === 'asks' ? (stops ? 200 : 400) : 300), 466, 182 - breath - (how === 'asks' && stops ? 4 : 0), [96, 72, 98, 188], c => him(c, stops ? how : 'answers', chew, blink(2) || !stops, his));
 
   // Hers, in her other hand, against her shirt. It is the smaller of the two.
   inked(ctx, 'half kept', 0, 142, 312, [70, 40, 70, 48], c => {
@@ -367,7 +382,7 @@ function bread(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): 
       slab(ctx, i % 3 ? '#fff0c8' : '#c98344', 262 + hash01(i, 31) * 44, 262 + k * 70, i % 2 ? 4 : 2, 2);
     }
   } else {
-    const down = how === 'asks' && age > 0.8 ? 0 : how === 'answers' ? 6 : 0;
+    const down = how === 'asks' && stops ? 10 : how === 'answers' ? 10 : 0;
     inked(ctx, 'half eaten', 0, 398, 282 + down, [66, 44, 130, 80], c => {
       half(c, -2, -8, 1, true);
       poly(c, '#8a4a28', 60, 78, 36, 40, 66, 16, 128, 36, 128, 78);
@@ -378,6 +393,86 @@ function bread(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): 
       fingers(c, TAN, -8, 10, -1);
     });
   }
+}
+
+/** How long his hand is on its way, and when what lived in there is let out. */
+export const PAYS = { finds: 1.5, opens: 2.3 } as const;
+/** Quim's pocket, in a frame of its own, for as long as he is paying: the hand goes in, it is a while, and it comes out with somebody. */
+export function pays(ctx: Ctx, f: Frame, x: number, y: number): void {
+  const age = f.still ? 3 : f.line!.age;
+  const [w, h] = [184, 172];
+  slab(ctx, 'rgba(20,8,30,0.4)', x + 6, y + 8, w, h);
+  slab(ctx, '#33202c', x - 4, y - 4, w + 8, h + 8);
+  slab(ctx, '#f0c86a', x - 2, y - 2, w + 4, h + 4);
+  within(ctx, x, y, w, h, () => {
+    ctx.save();
+    ctx.translate(x, y);
+    // His good jacket, which has been to every meeting there was, and the pocket.
+    slab(ctx, '#5f7350', 0, 0, w, h);
+    for (let j = 0; j < 12; j++) for (let i = 0; i < 9; i++) slab(ctx, (i + j) % 2 ? '#6d835a' : '#53664a', i * 22 + (j % 2) * 8, j * 15, 8, 2);
+    poly(ctx, '#3b4a3a', 0, 0, 40, 0, 26, 70, 34, h, 0, h);
+    poly(ctx, '#7f9868', 36, 0, 42, 0, 30, 70, 38, h, 32, h, 24, 70);
+    const out = age > PAYS.finds;
+    const roots = out || f.still ? 0 : Math.round(Math.sin(age * 9)) * 6;
+    inked(ctx, 'quim pocket', 0, 110, 118, [70, 20, 74, 66], c => {
+      poly(c, '#53664a', -60, 0, 64, 0, 62, 60, -58, 60);
+      poly(c, '#7f9868', -62, -10, 66, -10, 64, 4, -60, 4);
+      slab(c, '#b8a878', -54, 8, 112, 2);
+    });
+    const [SK, sk, d] = ['#f0bd98', '#d99a78', '#a8685c'];
+    if (!out) {
+      // In as far as the wrist, and looking.
+      inked(ctx, 'quim roots', roots, 116 + roots, 106, [40, 100, 70, 6], c => {
+        poly(c, sk, -24, 2, -20, -34, 18, -40, 26, 2);
+        poly(c, SK, -24, 2, -20, -34, -2, -38, 0, 2);
+        poly(c, '#3f4f3c', -30, -34, 24, -44, 66, -96, 0, -96);
+        poly(c, '#7f9868', -30, -34, -6, -39, 20, -96, 0, -96);
+        poly(c, '#fff6e2', -26, -30, 24, -40, 25, -34, -25, -25);
+      });
+      for (const s of [-1, 1]) slab(ctx, '#3b4a3a', 116 + roots + s * 34, 130 + (roots ? 4 : 0), 4, 20);
+      ctx.restore();
+      return;
+    }
+    const open = age > PAYS.opens;
+    inked(ctx, 'quim purse', open ? 1 : 0, 92, 112, [80, 60, 100, 70], c => {
+      poly(c, d, 40, 40, 58, -6, 92, 10, 98, 66, 50, 66);
+      poly(c, sk, 42, 38, 58, -4, 88, 12, 92, 62, 52, 62);
+      if (open) {
+        poly(c, '#7c4c2c', -56, -30, 0, -20, 56, -30, 56, 28, 0, 38, -56, 28);
+        poly(c, '#a8703f', -54, -28, -2, -18, -2, 36, -54, 26);
+        poly(c, '#5a3024', -46, -16, -8, -9, -8, 8, -46, 2);
+        poly(c, '#5a3024', 10, -9, 46, -16, 46, 2, 10, 8);
+        slab(c, '#4a2820', -1, -20, 3, 57);
+        // Somebody had made it nice in there.
+        for (const p of [[-46, -16, -30, -13, -46, 0], [46, -16, 28, -12, 46, 0]]) poly(c, '#d8d2dc', ...p);
+        stroke(c, '#ffffff', 1, -46, -4, -40, -9, -34, -14);
+        stroke(c, '#ffffff', 1, 46, -4, 39, -9, 32, -14);
+      } else {
+        poly(c, '#7c4c2c', -30, -24, 40, -24, 42, 26, -30, 26);
+        poly(c, '#a8703f', -28, -22, 34, -22, 34, 4, -28, 4);
+        slab(c, '#f0c04c', 2, 0, 8, 8);
+      }
+      for (let i = 0; i < 4; i++) {
+        slab(c, d, 34 + i * 2, -14 + i * 12, 26, 11, 4);
+        slab(c, SK, 35 + i * 2, -13 + i * 12, 22, 7, 4);
+      }
+    });
+    if (open) {
+      // Nine years of it, and it does not even look back.
+      const k = f.still ? 0.5 : age - PAYS.opens;
+      const flap = f.still || Math.sin(k * 22) > 0 ? -16 : 6;
+      const [mx, my] = [88 + Math.sin(k * 3.4) * 26, 92 - Math.min(150, k * 34)];
+      inked(ctx, 'quim moth', flap, mx, my, [30, 26, 30, 20], c => {
+        for (const s of [-1, 1]) {
+          poly(c, '#d8b27c', 0, -4, s * 22, flap, s * 24, flap + 10, s * 8, 6);
+          poly(c, '#f6dcae', s * 3, -2, s * 18, flap + 2, s * 16, flap + 6);
+          stroke(c, '#7a5a50', 1, s * 1, -8, s * 6, -15);
+        }
+        slab(c, '#7a5a50', -3, -8, 6, 16, 2);
+      });
+    }
+    ctx.restore();
+  });
 }
 
 export function close(ctx: Ctx, f: Frame, near: Near, t: number, says: (who: Speaker) => boolean): void {

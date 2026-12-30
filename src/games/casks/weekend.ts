@@ -3,7 +3,7 @@
  * the beach, and left her case in it. Nobody has to fetch it, and if nobody
  * does then nothing afterwards says a word about it.
  */
-import { again, ask, asked, cue, flag, gain, has, lose, paco, say, times, type Beat, type Item, type Story, type Verb } from './beats';
+import { again, ask, asked, cue, flag, gain, has, lose, oneTomato, paco, say, times, type Beat, type Item, type Story, type Verb } from './beats';
 import type { LineKey } from './lines/en';
 import type { Place, Spot } from './places';
 import { goTo } from './ways';
@@ -53,15 +53,15 @@ export function outside(s: Story, verb: Verb, item?: Item): Beat[] | null {
     if (verb !== 'use') return null;
     return s.weather === 'wind' ? blown(s, s.place, s.weather) : paco('use.wreckSand');
   }
-  if (item) return item === 'four' ? opens(s) : paco(item === 'oil' ? 'hinge.oil' : item === 'goodoil' ? 'hinge.good' : 'hinge.any');
+  if (item) return item === 'four' ? opens(s) : paco(item === 'oil' ? 'hinge.oil' : item === 'goodoil' ? 'hinge.good' : s.turn % 2 ? 'hinge.any2' : 'hinge.any');
   if (verb === 'look') return paco('look.wreckHatch');
   return verb === 'use' ? [...paco('use.wreckHinge'), ask('hinge')] : null;
 }
 
 /** He gets down off it for a pound, which he gives back, or for a tomato, which he knows what to do with. */
-function tip(item: 'pound' | 'tomato'): Beat[] {
+function tip(s: Story, item: 'pound' | 'tomato'): Beat[] {
   return [
-    ...(item === 'pound' ? [...say('title', 'tip.pound'), ...paco('tip.change')] : [...say('title', 'tip.tomato'), lose('tomato'), ...say('title', 'tip.rubs'), ...paco('tip.here'), ask('rubbed')]),
+    ...(item === 'pound' ? [...say('title', 'tip.pound'), ...paco('tip.change')] : [...say('title', 'tip.tomato'), ...oneTomato(s), ...say('title', 'tip.rubs'), ...paco('tip.here'), ask('rubbed')]),
     ask('tipped'), ...say('title', 'tip.case'), gain('case'), ...paco('tip.light')
   ];
 }
@@ -77,7 +77,7 @@ export function aboard(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | 
   if (spot === 'hatch' && verb === 'use' && !item) return goTo(s, 'beach');
   if (spot === 'waiter' || spot === 'case') {
     if (item && tipped(s)) return paco('waiter.enough');
-    if (item === 'pound' || item === 'tomato') return tip(item);
+    if (item === 'pound' || item === 'tomato') return tip(s, item);
     if (item) return null;
     if (spot === 'case') return verb === 'use' || verb === 'take' ? [...paco('take.case'), ask('waiter')] : null;
     if (verb === 'look' && tipped(s)) return paco(s.flags.weekend ? 'look.waiterMonday' : 'look.waiterDone');

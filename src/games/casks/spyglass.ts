@@ -22,7 +22,7 @@ import { ramonAs } from './trolls';
 
 /** The goodbyes, in the order they are shouted in. */
 export const SHOUTS: readonly LineKey[] = [
-  'bye.nuria', 'bye.quim', 'bye.fisher', 'bye.fisher2', 'bye.fisher3', 'bye.dolors', 'bye.dolors2', 'bye.donkey', 'bye.gerald', 'bye.gerald2', 'bye.piper', 'bye.best', 'bye.troll', 'bye.angels', 'bye.granny', 'bye.hamish', 'bye.butcher', 'bye.lawyer', 'bye.crowd',
+  'bye.nuria', 'bye.gap', 'bye.quim', 'bye.fisher', 'bye.fisher2', 'bye.fisher3', 'bye.dolors', 'bye.dolors2', 'bye.donkey', 'bye.gerald', 'bye.gerald2', 'bye.piper', 'bye.best', 'bye.troll', 'bye.angels', 'bye.granny', 'bye.hamish', 'bye.butcher', 'bye.lawyer', 'bye.crowd',
   'sail.fernando'
 ];
 /** What Ramon has kept is said again word for word, and he is still there while he says it. */
@@ -138,6 +138,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     words(c, signed('score'), bx + 2, by + 6, 24, '#a83a4c');
     return;
   }
+  if (key === 'bye.gap') return thirdRow(c, t, 0.42);
   if (key === 'bye.angels') {
     // Straight enough for the two of them.
     sky(c, t, false);
@@ -328,6 +329,23 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
   }
 }
 
+/** The tower from the second row up, with the one in the middle of it who is not there. */
+function thirdRow(c: Ctx, t: number, seen: number): void {
+  sky(c, t, true);
+  drawTower(c, 0, 98, true, false, t, 'reaches', undefined, seen);
+}
+
+/** The same place in it, from the window of the only house that can see it: over the kitchen, so that whoever is in there is in the picture too. */
+export const GAP = { x: 420, y: 98 } as const;
+const SPIED: readonly LineKey[] = ['gap.up', 'gap.arms', 'gap.shout', 'gap.back', 'gap.holds'];
+export const gapAt = (key: LineKey | null | undefined): boolean => !!key && SPIED.includes(key);
+export function drawGap(ctx: Ctx, f: Frame): void {
+  const key = f.line?.key;
+  if (!gapAt(key)) return;
+  const wide = f.still || key !== 'gap.up' ? 1 : Math.min(1, 0.3 + f.line!.age * 4);
+  through(ctx, GAP, f.still ? 0.4 : f.clock, wide, (c, t) => thirdRow(c, t, 0));
+}
+
 /** The one that he is to say is nice. */
 function drawBoat(c: Ctx, x: number, y: number): void {
   slab(c, '#4f9fba', x - 24, y - 6, 56, 14);
@@ -342,12 +360,14 @@ function drawBoat(c: Ctx, x: number, y: number): void {
 function banner(c: Ctx, t: number, y: number, s: number): void {
   const b = Math.round(Math.sin(t * 3) * 1.5 * s) * 2;
   // It is as long as the name on it, which is the whole of what it is for.
-  const [size, high] = [s > 0.6 ? 15 : 8, 16 * s];
-  const half = wideOf('FERNANDO') * (size > 11 ? 2 : 1) + 6;
+  const near = s > 0.6;
+  // With room round the letters for whichever end of it is up.
+  const [size, high] = near ? [15, 16] : [8, 12];
+  const half = wideOf('FERNANDO') * (near ? 2 : 1) + 8;
   for (const side of [-1, 1]) stroke(c, '#7a4a30', 3, (half - 6) * side, y + 66 * s, (half - 4) * side, y - side * b);
   poly(c, '#5a3440', -half, y - high + b, half, y - high - b, half, y + high - b, -half, y + high + b);
   poly(c, '#fff4d8', 2 - half, y - high + 2 + b, half - 2, y - high + 2 - b, half - 2, y + high - 2 - b, 2 - half, y + high - 2 + b);
-  words(c, 'FERNANDO', 0, y + 6 * s, size, '#c23a3c');
+  words(c, 'FERNANDO', 0, y + (near ? 10 : 6), size, '#c23a3c');
 }
 
 /** The same again from twice as far off, when they are a noise and some colours. */
@@ -390,8 +410,12 @@ export function drawSpyglass(ctx: Ctx, f: Frame, says: (who: Speaker) => boolean
   if (!key) return;
   const age = f.still ? 9 : f.line!.age;
   const t = f.still ? 0.4 : f.clock;
-  const wide = f.still ? 1 : Math.min(1, 0.3 + age * 4);
-  const { x, y } = VIEW;
+  const talks = (['nuria', 'fisher', 'dolors', 'gerald', 'piper', 'troll', 'gordon', 'hamish', 'crowd', 'quim', 'granny', 'lawyer', 'donkey'] as const).some(says);
+  through(ctx, VIEW, t, f.still ? 1 : Math.min(1, 0.3 + age * 4), c => scene(c, key, { t, age, talking: talks }));
+}
+
+/** Whatever there is at the other end of it, with the brass round it. */
+function through(ctx: Ctx, { x, y }: { x: number; y: number }, t: number, wide: number, paint: (c: Ctx, t: number) => void): void {
   const side = R + 2;
   if (!glass) {
     glass = document.createElement('canvas');
@@ -412,8 +436,7 @@ export function drawSpyglass(ctx: Ctx, f: Frame, says: (who: Speaker) => boolean
   c.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, side / 2, side / 2);
   // Held by nobody, on a ship.
   c.translate(0, Math.round(Math.sin(t * 1.3) * 1.2) * 2);
-  const talks = (['nuria', 'fisher', 'dolors', 'gerald', 'piper', 'troll', 'gordon', 'hamish', 'crowd', 'quim', 'granny', 'lawyer', 'donkey'] as const).some(says);
-  scene(c, key, { t, age, talking: talks });
+  paint(c, t);
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalCompositeOperation = 'destination-in';
   c.drawImage(hole!, 0, 0);

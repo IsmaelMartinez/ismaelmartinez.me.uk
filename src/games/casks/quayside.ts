@@ -275,6 +275,12 @@ export function drawCups(ctx: Ctx, clock: number): void {
   cup(ctx, 1, 946, 312, clock);
 }
 
+/** The same two on the bollard between them, for whoever comes back: nobody has got up to put them away. */
+export function drawCupsKept(ctx: Ctx, clock: number): void {
+  cup(ctx, 0, 1060, 266, clock);
+  cup(ctx, 1, 1076, 266, clock);
+}
+
 /** His rod and what is left of his place, when he has gone in out of the rain. */
 export function drawAway(ctx: Ctx): void {
   stroke(ctx, '#a87c48', 3.4, 900, 299, 912, 268);

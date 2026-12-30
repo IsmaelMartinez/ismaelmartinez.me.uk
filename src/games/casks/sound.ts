@@ -144,10 +144,16 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
     case 'hush':
     case 'sit':
     case 'rise':
+    case 'follow':
     case 'cross':
     case 'shows':
       break;
     case 'climb': return play('drip', 0.3);
+    case 'caught':
+      play('down', 0.14);
+      return play('cheer', 0.25);
+    case 'putDown':
+      break;
   }
 }
 

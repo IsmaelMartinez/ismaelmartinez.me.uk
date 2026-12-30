@@ -5,21 +5,20 @@
  * shows a part of it, which slides along with him. A few pictures are made for
  * the whole width, and for as long as one of them is up the frame draws back.
  */
-import { closing } from './butcher-close';
-import { choral } from './choir';
-import { peers } from './closer';
 import { onThePhone } from './mum';
 import { reading } from './papers';
 import { atTea } from './tea';
-import { unpacking } from './unpacking';
 import type { LineKey } from './lines/en';
 import { H, W } from './places';
 import type { Cue, Story } from './story';
+import { choral, closing, gapAt, peers, unpacking } from './later';
 
 /** Any tighter, and two people talking to each other are not in the same picture. */
 const LEAST = 372;
 /** Nearer the edge than this is as good as out of it. */
 const EDGE = 62;
+/** The middle of all that matters on the ferry. */
+const ABOARD = 372;
 
 /** How many units go across a frame of this shape. */
 export function acrossOf(wide: number, tall: number): number {
@@ -45,13 +44,15 @@ export type Shot = 'all' | { over: number } | null;
 
 export function shotOf({ story, line, cue, vision, flying, led }: Sight): Shot {
   if (vision) return { over: W / 2 };
-  if (story.night || cue === 'now' || story.away || story.place === 'deck' || flying || led) return 'all';
+  if (story.night || cue === 'now' || story.away || flying || led) return 'all';
   const moment = { story, line: line && { key: line, age: 0 }, cued: cue && { name: cue, age: 0 } };
   if (unpacking(story, line) || closing(moment) || peers(moment) || choral(moment)) return 'all';
   if (reading(line) !== null || atTea(story, line)) return 'all';
+  // There is nowhere to walk to, and the two of them, the casks, the island and the sun are all in the middle.
+  if (story.place === 'deck') return { over: ABOARD };
   // His mother has the right-hand side of it.
   if (onThePhone(story, line)) return { over: W };
-  if (line === 'mumcall.goes' || line === 'throw.hup') return 'all';
+  if (line === 'mumcall.goes' || line === 'throw.hup' || gapAt(line)) return 'all';
   if (story.place === 'still' && story.flags.angels && story.talk === 'angels') return 'all';
   return null;
 }

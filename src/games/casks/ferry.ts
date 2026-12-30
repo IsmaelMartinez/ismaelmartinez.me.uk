@@ -1,6 +1,6 @@
 /** Home, or somewhere: the captain asks whether he is ready before anything sails, and whoever he has met shouts. */
-import { NIGHTS, again, ask, asked, change, cue, flag, has, lose, paco, say, talk, times, type Beat, type Story } from './beats';
-import { parting, wicked } from './bridge';
+import { BLUNT, NIGHTS, VERSES, again, ask, asked, change, cue, flag, has, lose, paco, say, talk, times, type Beat, type Story } from './beats';
+import { missing, noted, parting, whose, wicked } from './bridge';
 import { detained, tide } from './butcher';
 import type { LineKey } from './lines/en';
 import { SPEECH } from './talk';
@@ -26,22 +26,39 @@ export function gangway(s: Story, ticket: boolean): Beat[] {
 export function pending(s: Story): LineKey[] {
   const f = s.flags;
   const all: readonly (readonly [LineKey, unknown])[] = [
-    // Her own, and only for whoever has been told of it.
-    ['pend.case', begun(s)],
-    ['pend.troll', !f.scarf], ['pend.dance', !f.danced], ['pend.halo', !f.halo], ['pend.tea', !f.courted], ['pend.gerald', !f.shod],
+    // Her own, and only for whoever has been told of it. The first of the rest is hers as well, and she can only just bring herself.
+    ['pend.case', begun(s)], ['pend.tea', !f.courted],
+    ['pend.troll', !f.scarf], ['pend.dance', !f.danced], ['pend.halo', !f.halo], ['pend.gerald', !f.shod],
     ['pend.paid', !f.paid], ['pend.kiss', f.paid && !f.kissed], ['pend.band', !f.band]
   ];
   return all.filter(([, open]) => open).map(([line]) => line);
 }
 
+/** Once the sun is on its way down the verb for complaining is there to be pressed as ever, for all the good it does. */
+const DUSK: readonly LineKey[] = ['sail.sea', 'sail.why', 'sail.dontknow', 'sail.pause', 'sail.this', 'sail.side', 'sail.ofsea', 'sail.island'];
+export const serene = (s: Story, line: LineKey | null): Beat[] => (s.place === 'deck' && line && DUSK.includes(line) ? paco('sail.fine') : []);
+
+/** With only so few to go, whoever has the next of them is told of. */
+const FEW = 3;
+/** Who has a line of his speech yet, and who something rude: for whoever has nearly all of them, one by one. */
+function kept(s: Story): readonly [LineKey, LineKey] {
+  const silent = SPEECH.filter(who => !asked(s, `${who}.speech`));
+  const short = VERSES.length + BLUNT.length - noted(s).length;
+  const [rude] = short && short <= FEW ? whose(missing(s)!) : [];
+  return [silent.length && silent.length <= FEW ? `ui.open.speech.${silent[0]}` : 'ui.open.speech', rude && 'line' in rude ? rude.line : 'ui.open.rude'];
+}
+
 /** What is still open, as riddles for whoever has sailed: another few of them every time. */
 export function riddles(s: Story): LineKey[] {
   const f = s.flags;
+  const [spoken, rude] = kept(s);
   const all: readonly (readonly [LineKey, unknown])[] = [
     ['ui.open.paid', !f.paid], ['ui.open.kiss', f.paid && !f.kissed], ['ui.open.tea', !f.courted], ['ui.open.weekend', f.courted && !f.weekend], ['ui.open.dance', !f.danced], ['ui.open.shoe', !f.shod],
-    ['ui.open.scarf', !f.scarf], ['ui.open.halo', !f.halo], ['ui.open.band', !f.band], ['ui.open.nights', NIGHTS.some(n => !asked(s, `last.${n}`))], ['ui.open.speech', SPEECH.some(who => !asked(s, `${who}.speech`))], ['ui.open.rude', !wicked(s)]
+    ['ui.open.scarf', !f.scarf], ['ui.open.halo', !f.halo], ['ui.open.band', !f.band], ['ui.open.nights', NIGHTS.some(n => !asked(s, `last.${n}`))], [spoken, SPEECH.some(who => !asked(s, `${who}.speech`))], [rude, !wicked(s)], ['ui.open.wars', !asked(s, 'wars.mine')], ['ui.open.gap', !asked(s, 'gap')]
   ];
-  const open = all.filter(([, so]) => so).map(([line]) => line);
+  // Whatever is all but done comes before what has not been begun.
+  const near = (line: LineKey) => Number((line === spoken && line !== 'ui.open.speech') || (line === rude && line !== 'ui.open.rude'));
+  const open = all.filter(([, so]) => so).map(([line]) => line).sort((a, b) => near(b) - near(a));
   if (open.length <= BREATH) return open;
   const from = Math.max(0, times(s, 'ended') - 1) * BREATH;
   return Array.from({ length: BREATH }, (_, i) => open[(from + i) % open.length]);
@@ -53,18 +70,20 @@ const BREATH = 3;
 export function answer(s: Story, id: string): Beat[] {
   const put = paco(`ask.leaving.${id}` as LineKey);
   if (id === 'case') return [...put, talk(null), ...remembers()];
+  // Everything else there is to ask her is still there to be asked, however ready he is.
+  if (id === 'else') return [...put, ...say('captain', 'else.captain'), talk('captain')];
   if (id !== 'not') return [...put, talk(null), ...sailAway(s, id === 'last')];
   const left = pending(s);
   const from = times(s, 'leaving') * BREATH;
   const now = left.length > BREATH ? Array.from({ length: BREATH }, (_, i) => left[(from + i) % left.length]) : left;
-  return [...put, talk(null), again('leaving'), ...say('captain', ...(now.length ? [...now, 'pend.tide' as const] : ['pend.none' as const]))];
+  return [...put, talk(null), again('leaving'), ...(now.includes('pend.tea') ? [ask('pend.tea')] : []), ...say('captain', ...(now.length ? [...now, 'pend.tide' as const] : ['pend.none' as const]))];
 }
 
 /** Whoever has something to thank him for is on the quay, and no more than three of the rest. */
 function farewells(s: Story): Beat[] {
   const f = s.flags;
   return [
-    ...say('nuria', 'bye.nuria'),
+    ...say('nuria', 'bye.nuria'), ...(asked(s, 'gap') ? say('title', 'bye.gap') : []),
     ...say('quim', 'bye.quim'),
     ...say('fisher', f.weekend ? 'bye.fisher3' : f.courted ? 'bye.fisher' : 'bye.fisher2'),
     ...(f.danced ? say('dolors', 'bye.dolors2') : say('dolors', 'bye.dolors')),

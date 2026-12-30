@@ -1,6 +1,7 @@
 /** Getting about: the weather, the doors, and what happens the first time he walks in anywhere. */
-import { SPITE, again, ask, asked, change, cue, flag, has, paco, say, talk, times, type Beat, type Story } from './beats';
+import { SPITE, again, ask, asked, change, cue, flag, has, late, paco, say, talk, times, type Beat, type Story } from './beats';
 import { aired } from './butcher';
+import { breakfast, comeIn, speechWhole, tuesday, whole } from './echoes';
 import type { LineKey } from './lines/en';
 import type { Place } from './places';
 import { shouted } from './bridge';
@@ -19,13 +20,34 @@ export function spite(s: Story): Beat[] {
   const line = old ? (`moan.${s.weather}${2 + ((Math.floor(count / 4) + DRAWER - 1) % DRAWER)}` as LineKey) : (`moan.${s.weather}` as const);
   // He is surprised once and pleased with himself once. From then on it is trade.
   const pleased = old && !asked(s, `turned.${next}`);
-  const beats: Beat[] = [
+  return [
     ...paco(line),
     ask(`moan.${s.weather}`),
-    again('moans'),
-    change(x => void (x.weather = next), 'weather'),
-    ...(old ? (pleased ? [...paco(`turned.${next}2`), ask(`turned.${next}`)] : []) : paco(`turned.${next}`))
+    ...turns(s, next, old ? (pleased ? [...paco(`turned.${next}2`), ask(`turned.${next}`)] : []) : paco(`turned.${next}`))
   ];
+}
+
+const ALL = Object.keys(SPITE) as Story['weather'][];
+/**
+ * Whether he has been all the way round it and knows how it thinks. From then
+ * on he can have whichever he likes in one breath, by begging it not to. Where
+ * everybody is waiting for a light it is the light that has to come next.
+ */
+export const orders = (s: Story): boolean => ALL.every(w => asked(s, `moan.${w}`)) && !(s.place === 'butcher' && s.flags.packed && !s.flags.aired);
+/** What there is to be had, which is all of it but what there is. */
+export const onOrder = (s: Story): Story['weather'][] => ALL.filter(w => w !== s.weather);
+export const order = (s: Story): Beat[] => [...(asked(s, 'order') ? [] : [...paco('order.learn'), ask('order')]), ...paco((['order.ask1', 'order.ask2', 'order.ask3'] as const)[times(s, 'order') % 3]), again('order'), talk('weather')];
+/** He has begged, and it has done it to him. Or he only wants to shout, and then it is round to the next as ever. */
+export function begged(s: Story, put: Beat[], id: string): Beat[] {
+  if (id === 'bye') return [...put, talk(null), ...spite(s)];
+  const next = id as Story['weather'];
+  return [...put, talk(null), again(`order.${next}`), ...turns(s, next, times(s, `order.${next}`) ? [] : paco(`order.${next}`))];
+}
+
+/** It turns, and there are those who have been waiting for that. */
+function turns(s: Story, next: Story['weather'], then: Beat[]): Beat[] {
+  const count = times(s, 'moans');
+  const beats: Beat[] = [again('moans'), change(x => void (x.weather = next), 'weather'), ...then];
   if (s.place === 'pub') {
     if (!asked(s, 'window')) beats.push(...say('crowd', 'window.you', 'window.washing'), ask('window'));
   } else if (s.place === 'still') beats.push(...overCask(s, next));
@@ -42,7 +64,9 @@ export function spite(s: Story): Beat[] {
 
 /** Thirty years, and it takes the rain. */
 function court(s: Story): Beat[] {
-  if (!s.flags.invited || s.flags.courted) return [];
+  return s.flags.invited && !s.flags.courted ? stands() : [];
+}
+export function stands(): Beat[] {
   return [
     ...say('title', 'court.stands'),
     flag('courted', 'stand'),
@@ -68,17 +92,21 @@ function news(s: Story, place: Place): Beat[] {
   const f = s.flags;
   const ended = times(s, 'ended') > 0;
   const all: readonly (readonly [Place, string, unknown, () => Beat[]])[] = [
+    ['square', 'week', late(s), tuesday],
+    ['butcher', 'weekIn', late(s), comeIn],
     // Seen off by everybody, with a speech, and here he is again.
     ['square', 'backSquare', ended, () => [...say('hamish', 'back.quick'), ...say('nuria', 'back.badge')]],
     ['pub', 'backPub', ended, () => [...say('crowd', 'back.goodbye'), ...say('dolors', 'back.glasses')]],
     ['shop', 'backShop', ended, () => say('gerald', 'back.buttons')],
+    // The whole island at one table, and hers has two at it.
+    ['house', 'company', f.against && f.washed, () => [...say('avia', 'comp.table'), ...paco('comp.proud'), ...say('avia', 'comp.quiet'), ...say('ferran', 'comp.fork'), ...say('avia', 'comp.look')]],
     ['house', 'backHouse', ended, () => say('avia', 'back.plate')],
     // Bare-headed all the way down, and the first to notice is his hand.
     ['hill', 'bare', f.washed && f.pegged, () => [...say('title', 'bare.wind'), ...paco('bare.head')]],
     // He has wanted one since he rang his mother, and there is somebody who cannot keep a secret.
     ['square', 'steak', f.washed && !f.sawButcher && !has(s, 'key'), () => [...say('title', 'smell.nose'), ...paco('smell.hope'), ...say('hamish', 'smell.no'), ...say('tower', 'smell.quim'), ...say('hamish', 'smell.wheesht')]],
     ['square', 'bareSquare', f.washed && f.pegged, () => [...say('nuria', 'bare.where'), ...paco('bare.on'), ...say('nuria', 'bare.church')]],
-    ['harbour', 'quay', f.bill && f.meanwhile && !f.invited && ['captain.', 'fisher.'].every(who => s.asked.some(a => a.startsWith(who))), () => say('fernando', 'news.quay')],
+    ['harbour', 'quay', f.bill && f.meanwhile && !f.invited && s.weather !== 'rain' && s.weather !== 'fog' && ['captain.', 'fisher.'].every(who => s.asked.some(a => a.startsWith(who))), () => say('fernando', 'news.quay')],
     ['square', 'heard', f.troll && !f.crossed && !s.verses.includes('head'), () => shouted(s)],
     // Whatever is humming in his trousers is remarked on first.
     ['square', 'haloSquare', has(s, 'halo'), () => say('hamish', 'halo.hamish')],
@@ -86,9 +114,11 @@ function news(s: Story, place: Place): Beat[] {
     ['pub', 'haloPub', has(s, 'halo'), () => say('lawyer', 'halo.lawyer')],
     ['hill', 'haloHill', has(s, 'halo'), () => say('troll', 'halo.ramon')],
     ['harbour', 'haloQuay', has(s, 'halo') && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'halo.captain')],
+    ['harbour', 'breakfast', f.weekend && s.weather !== 'rain' && s.weather !== 'fog', breakfast],
+    ['pub', 'whole', whole(s), speechWhole],
     ['harbour', 'open', f.sawShop && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.open')],
     // The two who were there, on that beach.
-    ['beach', 'dent', f.slept, () => say('fernando', 'news.dent')],
+    ['beach', 'dent', f.slept, () => [...paco('dent.thanks'), ...say('fernando', 'news.dent')]],
     ['pub', 'round', f.against, () => say('quim', 'news.round')],
     ['pub', 'tea', f.courted && !f.weekend, () => say('quim', 'news.tea')],
     ['pub', 'unpacked', f.weekend, () => say('quim', 'news.unpacked')],
@@ -99,7 +129,7 @@ function news(s: Story, place: Place): Beat[] {
     ['pub', 'troll', f.crossed, () => say('quim', 'news.troll')],
     ['harbour', 'troll', f.crossed && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.phone')],
     ['square', 'staying', f.weekend, () => say('tower', 'news.staying')],
-    ['square', 'tuesday', f.against, () => [...say('hamish', 'news.tuesday'), ...paco('news.tuesday2'), ...say('hamish', 'news.tuesday3')]],
+    ['square', 'tuesday', f.against && !ended, () => [...say('hamish', 'news.tuesday'), ...paco('news.tuesday2'), ...say('hamish', 'news.tuesday3')]],
     ['square', 'troll', f.crossed, () => say('tower', 'news.crossed')],
     ['hill', 'smell', f.sent && !f.sawHouse, () => say('troll', 'news.smell')],
     ['hill', 'washed', f.washed, () => say('troll', 'news.washed')],

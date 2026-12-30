@@ -48,7 +48,7 @@ export const FLAGS = [
 ] as const;
 export type Flag = (typeof FLAGS)[number];
 
-export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato', 'regular', 'champion', 'message', 'donkey', 'granny', 'gerald', 'form1', 'form2', 'form3', 'troll', 'ramon', 'angels', 'ferran', 'avia', 'washing', 'leaving', 'sure1', 'sure2', 'sure3', 'hook1', 'hook2', 'hook3', 'hook4', 'steak', 'lead', 'lid', 'notes'] as const;
+export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato', 'regular', 'champion', 'message', 'donkey', 'granny', 'gerald', 'form1', 'form2', 'form3', 'troll', 'ramon', 'angels', 'ferran', 'avia', 'washing', 'leaving', 'sure1', 'sure2', 'sure3', 'hook1', 'hook2', 'hook3', 'hook4', 'others', 'steak', 'lead', 'lid', 'notes', 'weather'] as const;
 /** Whoever is waiting for him to say something, one tomato and the back of a receipt included. */
 export type Talker = (typeof TALKERS)[number];
 /** Fernando is a voice in Paco's head, so he has none of his own for his words to go over. */
@@ -73,7 +73,7 @@ export type Cue =
   | 'weather' | 'place' | 'take' | 'steak' | 'drop' | 'door' | 'hum' | 'moo' | 'leaves' | 'ring' | 'plates' | 'bill' | 'gasp' | 'bray' | 'cheer' | 'short' | 'throw' | 'pancetta'
   | 'meanwhile' | 'back' | 'end' | 'catch' | 'hat' | 'stand' | 'night' | 'now' | 'dance'
   | 'interval' | 'dunk' | 'bleat' | 'hook' | 'wake' | 'choir' | 'eat' | 'wash' | 'sail'
-  | 'hush' | 'climb' | 'cross' | 'swig' | 'pack' | 'shows' | 'cauliflower' | 'bell' | 'moon' | 'sit' | 'rise';
+  | 'hush' | 'climb' | 'cross' | 'swig' | 'pack' | 'shows' | 'cauliflower' | 'bell' | 'moon' | 'sit' | 'rise' | 'follow' | 'caught' | 'putDown';
 
 export interface Story {
   place: Place;
@@ -117,9 +117,15 @@ export const change = (fn: (s: Story) => void, cue?: Cue): Beat => ({ change: fn
 export const cue = (name: Cue): Beat => change(() => {}, name);
 export const flag = (name: Flag, with_?: Cue): Beat => change(s => void (s.flags[name] = true), with_);
 export const gain = (...items: Item[]): Beat => change(s => void s.items.push(...items.filter(i => !s.items.includes(i))), 'take');
-export const lose = (item: Item): Beat => change(s => void (s.items = s.items.filter(i => i !== item)));
+export const lose = (item: Item): Beat => change(s => {
+  s.items = s.items.filter(i => i !== item);
+  if (item === 'tomato' && s.count.spare) s.count.spare = 0;
+});
 export const ask = (id: string): Beat => change(s => void (s.asked.includes(id) || s.asked.push(id)));
 export const talk = (who: Story['talk']): Beat => change(s => void (s.talk = who));
+
+/** One tomato gone, and if he was given one for his nerves as well there is still that. */
+export const oneTomato = (s: Story): Beat[] => (times(s, 'spare') ? [change(x => void (x.count.spare = 0))] : [lose('tomato')]);
 
 /** One of several ways of saying the same, taken in turn. */
 export const oneOf = (s: Story, ...lines: LineKey[]): LineKey => lines[s.turn % lines.length];
@@ -129,5 +135,7 @@ export const asked = (s: Story, id: string): boolean => s.asked.includes(id);
 /** How often something has been done, and doing it once more. */
 export const times = (s: Story, what: string): number => s.count[what] ?? 0;
 export const again = (what: string): Beat => change(s => void (s.count[what] = times(s, what) + 1));
+/** He has sailed and come back, and it is Tuesday, and nobody has thought of the bread. */
+export const late = (s: { flags: Partial<Record<string, true>>; asked?: readonly string[]; count?: Record<string, number> }): boolean => !!s.flags.against && (s.count?.ended ?? 0) > 0 && !s.asked?.includes('week.fed');
 /** The next of some lines each time, staying on the last. */
 export const inTurn = (s: Story, what: string, ...lines: LineKey[]): Beat[] => [...paco(lines[Math.min(times(s, what), lines.length - 1)]), again(what)];

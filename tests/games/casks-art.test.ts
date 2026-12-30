@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { fetchPast } from '../../src/games/casks/later';
 import { actFor, ACTS, armsOf, createActing, heldFor, reactFor, type Act } from '../../src/games/casks/acting';
 import { AFTER } from '../../src/games/casks/after';
 import { ALOFT } from '../../src/games/casks/aloft';
@@ -46,6 +47,9 @@ import { WRITTEN } from '../../src/games/casks/signs';
 import { SHOUTS } from '../../src/games/casks/spyglass';
 import type { Drawing } from '../../src/games/casks/puppet';
 import { createStory, type Cue, type Weather } from '../../src/games/casks/story';
+
+// What is past the bridge comes by itself in the game, and has to be here for this.
+await fetchPast();
 
 const at = 'src/games/casks/';
 const WEATHERS: Weather[] = ['sun', 'rain', 'wind', 'fog'];
@@ -278,7 +282,7 @@ describe('the sound', () => {
     const cues: Record<Cue, 'heard' | 'silent'> = {
       weather: 'heard', take: 'heard', steak: 'heard', cauliflower: 'heard', drop: 'heard', door: 'heard', hum: 'heard', moo: 'heard', ring: 'heard', plates: 'heard', bill: 'heard', gasp: 'heard', bray: 'heard', cheer: 'heard',
       short: 'heard', throw: 'heard', pancetta: 'heard', meanwhile: 'heard', back: 'heard', night: 'heard', now: 'heard', moon: 'heard', interval: 'heard', dunk: 'heard', bleat: 'heard', hook: 'heard', wake: 'heard', choir: 'heard',
-      eat: 'heard', wash: 'heard', bell: 'heard', sail: 'heard', climb: 'heard', swig: 'heard', pack: 'heard', hush: 'silent', cross: 'silent', shows: 'silent', sit: 'silent', rise: 'silent', place: 'silent', end: 'silent', leaves: 'silent', catch: 'silent', hat: 'silent', stand: 'silent', dance: 'silent'
+      eat: 'heard', wash: 'heard', bell: 'heard', sail: 'heard', climb: 'heard', caught: 'heard', putDown: 'silent', swig: 'heard', pack: 'heard', hush: 'silent', cross: 'silent', shows: 'silent', sit: 'silent', rise: 'silent', follow: 'silent', place: 'silent', end: 'silent', leaves: 'silent', catch: 'silent', hat: 'silent', stand: 'silent', dance: 'silent'
     };
     for (const weather of WEATHERS) {
       for (const cue of Object.keys(cues) as Cue[]) {

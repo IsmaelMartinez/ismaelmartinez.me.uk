@@ -4,6 +4,7 @@ import { dot, masonry, oval, poly, slab, stroke, tone, under, within, words, typ
 import { PIXEL, stamp } from './pixels';
 import { H, W, WIDTH } from './places';
 import { letters } from './letters';
+import { DOLORS, PACO } from './marks';
 import { signed } from './signs';
 import type { Weather } from './story';
 import { picture } from './tones';
@@ -1011,8 +1012,8 @@ export function slate(ctx: Ctx, [his, hers]: readonly [number, number], fresh: n
     slab(c, '#a5683f', 714, 236, 2, 54);
     slab(c, '#2b3a3c', 718, 240, 110, 46);
     slab(c, '#1c2830', 718, 240, 110, 2);
-    picture(c, '..hhhhh.. .hhHhhhh. hhHhhhhhh hhhssssh. hsssssss. .sskssks. .ssssssnn .stttttt. ..ttttt..', { h: '#6e4a38', H: '#a87850', s: '#f0c8a0', n: '#ffe2c0', t: '#b8907c', k: '#2a1c2c' }, 722, 250);
-    picture(c, '....hhh.. ...hHHhh. ....hhh.. ..hhhhhh. .hHHhhhhh .hssshhhh .skssksh. nssssssh. .srrssso. ..ssss...', { h: '#c4502c', H: '#f08a50', s: '#f8ccb0', n: '#ffe2c0', k: '#2a1c2c', r: '#e0304a', o: '#f0c04c' }, 808, 248);
+    picture(c, ...PACO, 722, 250);
+    picture(c, ...DOLORS, 808, 248);
     slab(c, '#8fa39c', 770, 254, 6, 4);
   });
   // The last one to go up is wet yet.

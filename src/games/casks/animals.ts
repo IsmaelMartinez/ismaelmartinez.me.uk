@@ -3,7 +3,7 @@
  * about. As with Paco, a head is a drawing, a pixel at a time, and what moves is
  * posed round it. They all look to the left, which is where he comes from.
  */
-import { under, words, type Ctx } from './brush';
+import { slab, under, words, type Ctx } from './brush';
 import { mouthAt, ramp, rgb, Sheet, towards, DUSK, SUN, type Paint, type Picture, type Ramp } from './figure';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import { PIXEL, stamp } from './pixels';
@@ -1222,7 +1222,16 @@ export function drawHat(ctx: Ctx, x: number, y: number, tenant: { laughing: bool
 }
 
 /** A cask as big as `size` says, of oak that has been somewhere. With no label on it, it has no lid either. */
-export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: string): void {
+/** What it is lettered in, which is what is in the tin. */
+export const WHITE = '#f1f5f2';
+export function lettered(ctx: Ctx, text: string, x: number, y: number): void {
+  for (const [dx, dy] of [[0, PIXEL], [PIXEL, 0], [-PIXEL, 0], [0, -PIXEL]]) words(ctx, text, x + dx, y + dy, 9, '#6d3a30');
+  words(ctx, text, x, y, 9, WHITE);
+}
+/** What was wiped off it that night, before it was right: all of it that is left is a smear, and a drop that got away. */
+export const smudgeOf = (s: { asked: readonly string[] }): number => (s.asked.includes('lid.sorry') ? 1 : 0) + (s.asked.includes('lid.drink') ? 2 : 0);
+
+export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: string, smudge = 0): void {
   under(ctx, x, y, 30 * size);
   show(ctx, x, y, `cask${size}${label ? 'full' : 'empty'}`, () => {
     const sheet = new Sheet(1, 60, 70);
@@ -1273,6 +1282,8 @@ export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: st
     }
     return sheet.finish();
   });
+  if (smudge & 1) for (const [dx, dy, w, h] of [[-15, -43, 8, 2], [-13, -41, 10, 2], [-15, -39, 2, 6], [-11, -39, 2, 12]]) slab(ctx, '#dcc3a0', x + dx, y + dy, w, h);
+  if (smudge & 2) for (const [dx, dy, w, h] of [[3, -17, 12, 2], [5, -15, 8, 2], [11, -13, 2, 4], [7, -13, 2, 8]]) slab(ctx, '#dcc3a0', x + dx, y + dy, w, h);
   if (!label.trim()) return;
   // Four letters are as many as go between its edges, so a longer word is broken there.
   const rows = label.split(' ').flatMap(word => word.match(/.{1,4}/gu)!);
@@ -1281,7 +1292,7 @@ export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: st
   let foot = -Math.round(size * 17.5) - Math.floor(gaps.reduce((n, g) => n + g) / 2);
   rows.forEach((row, i) => {
     foot += gaps[i];
-    words(ctx, row, x, y + foot * PIXEL, 9, '#4a1f24');
+    lettered(ctx, row, x, y + foot * PIXEL);
   });
 }
 

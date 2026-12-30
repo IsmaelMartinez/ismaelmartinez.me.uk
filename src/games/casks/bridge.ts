@@ -4,6 +4,7 @@
  */
 import { stirred } from './asides';
 import { BLUNT, VERSES, again, ask, asked, change, cue, flag, inTurn, lineIn, paco, say, talk, times, type Beat, type Speaker, type Story, type Verb, type Verse } from './beats';
+import { named } from './echoes';
 import type { LineKey } from './lines/en';
 import type { Place, Spot } from './places';
 import { topics } from './talk';
@@ -94,7 +95,7 @@ const goatly = (s: Story): Beat[] => (s.verses.includes('chair') ? [] : [...say(
 
 /** Whoever has taught him all there is has nothing to add to it but this. */
 function prize(s: Story): Beat[] {
-  if (!wicked(s) || times(s, 'rosette')) return [];
+  if (!wicked(s) || times(s, 'rosette')) return named(s);
   return [...say('title', 'prize.stands'), ...paco('prize.mine'), cue('bleat'), ...say('goat', 'prize.word'), ...say('troll', 'prize.never'), again('rosette')];
 }
 
@@ -176,6 +177,8 @@ export function flyting(s: Story): Beat[] {
 
 /** Once they have made it up he is glad of anybody, and out of practice. */
 export function mild(s: Story): Beat[] {
+  const sign = named(s);
+  if (sign.length) return [...sign, talk('ramon')];
   const open = topics(s, 'ramon').some(id => id !== 'bout');
   return [...say('troll', open ? 'ram.hello' : !s.flags.scarf ? 'idle.ramon' : s.turn % 2 ? 'idle.ramon2' : 'ram.rusty'), talk('ramon')];
 }
@@ -198,7 +201,9 @@ const newsOr = (s: Story, news: News, what: string, lines: readonly LineKey[]): 
 };
 export const friendly = (s: Story): Beat[] => [...(times(s, 'friendly') ? newsOr(s, OPENS, 'opened', OPENS_ANY) : say('troll', 'fri.hello')), again('friendly'), ...begins(s)];
 
-/** The verse of his that is cut in the bridge, once he has done four out of four. */
+/** The last verse that he won anything with, counted from one. An older story has only what he has ever used. */
+const lastOf = (s: Story): number => times(s, 'won') || VERSES.reduce((at, v, i) => (times(s, `used.${v}`) ? i + 1 : at), 0);
+/** The verse of his that is cut in the bridge, once he has done four out of four: the one that finished it. */
 export const carved = (s: Pick<Story, 'count'>): Verse | undefined => VERSES[(s.count.carved ?? 0) - 1];
 
 /** The wrong answers that go so badly together that he has something to say about it, by what he sang. */
@@ -254,7 +259,7 @@ const STRUCK: readonly string[] = ['chair', 'head', ...BLUNT];
 /** The last of it, when it is only for fun: how it went, and for four out of four a verse in the stone, once. */
 function shake(s: Story, right: number, wrong: number, now: string, ...last: Beat[]): Beat[] {
   const clean = right === ROUNDS;
-  const best = VERSES.reduce((at, v, i) => (times(s, `used.${v}`) || v === now ? i + 1 : at), 0);
+  const best = VERSES.indexOf(now as Verse) + 1 || lastOf(s);
   return [
     ...last, over, ...(clean ? turnOf(s, 'cleaned', PERFECT) : wrong >= BRIDGE_LOSE ? turnOf(s, 'beaten', BEATEN) : newsOr(s, CLOSES, 'closed', CLOSES_ANY)),
     ...(clean && best && !carved(s) ? [...say('troll', 'fri.best'), change(x => void (x.count.carved = best)), ...say('title', 'fri.carves')] : []), ...prize(s)
@@ -289,7 +294,7 @@ export function flyte(s: Story, id: string): Beat[] {
   if (free) missed.push(...whose(now), ask(`who.${now}`), ...turnOf(s, 'free', FREE));
   const struck: Beat[] = STRUCK.includes(id) ? [...say('troll', `tro.yes.${id}` as LineKey), ...(BLUNTLY(id) ? [] : say('goat', 'goat.meh'))] : [];
   const hit: Beat[] = [
-    ...(right % 2 && !struck.length ? [cue('bleat'), ...say('goat', 'goat.ha')] : []), ...struck, again(`used.${id}`),
+    ...(right % 2 && !struck.length ? [cue('bleat'), ...say('goat', 'goat.ha')] : []), ...struck, again(`used.${id}`), ...(BLUNTLY(id) ? [] : [change(x => void (x.count.won = VERSES.indexOf(id as Verse) + 1))]),
     ...say('troll', s.flags.crossed ? kindest(times(s, 'praise')) : HITS[right - 1]), ...(s.flags.crossed ? [again('praise')] : [])
   ];
   // How many running, in whatever bout they were.
@@ -311,6 +316,6 @@ export function flyte(s: Story, id: string): Beat[] {
 
 /** He shouts back the worst thing that anybody has ever said to him, so as not to lose it. */
 export function parting(s: Story): Beat[] {
-  const best = carved(s) ?? [...VERSES].reverse().find(v => times(s, `used.${v}`));
+  const best = carved(s) ?? VERSES[lastOf(s) - 1];
   return [...(best ? say('troll', 'bye.best', `cv.${best}`) : []), ...(s.flags.scarf ? say('troll', 'bye.troll') : [])];
 }

@@ -9,10 +9,11 @@
  * always in the same circle, so no weather a puzzle needs is ever out of reach.
  */
 import {
-  BLUNT, EXCUSES, FLAGS, ITEMS, SPITE, TALKERS, VERSES, again, ask, asked, change, cue, flag, gain, has, inTurn, lose, paco, say, talk, times,
+  BLUNT, EXCUSES, FLAGS, ITEMS, SPITE, TALKERS, VERSES, again, ask, asked, change, cue, flag, gain, has, inTurn, late, lose, oneTomato, paco, say, talk, times,
   type Beat, type Excuse, type Item, type Story, type Verb
 } from './beats';
 import { butcher, openUp } from './butcher';
+import { form } from './echoes';
 import { board, gangway, ready } from './ferry';
 import type { LineKey } from './lines/en';
 import { HEADS, PLACES, PLACE_NAMES, SPOTS, type Cast, type Place, type Spot } from './places';
@@ -21,10 +22,10 @@ import { chat, choices, dishes, faceOf, knowsHat, meetCaptain, throwMe, topics, 
 import { BRIDGE_LOSE, BRIDGE_WIN, TAUGHT, lesson, notebook, noted, went } from './bridge';
 import { SINK_LOSE, SINK_WIN, UPHILL, held, tuck, uphill, uphillFrom } from './uphill';
 import { aside, stirred } from './asides';
-import { fedUp } from './morning';
+import { fedUp, uncomplaining } from './morning';
 import { inHand, night, nightPockets, pair, pocketsIn, putOut } from './lastbeach';
 import { aboard, delivers, outside, tipped, unpack } from './weekend';
-import { climb, goTo, leave, out, pub, shop, spite } from './ways';
+import { climb, goTo, leave, order, orders, out, pub, shop, spite } from './ways';
 
 export * from './beats';
 export { choices, choose, type Choice } from './talk';
@@ -45,7 +46,7 @@ export function visible(s: Story): Spot[] {
   const there: Record<Place, Partial<Record<Spot, boolean>>> = {
     beach: {
       trumpet: !has(s, 'trumpet') && !s.flags.band,
-      gull: clear, thistle: clear && !has(s, 'thistle'), path: clear, hill: clear, light: clear, wreck: clear, rules: clear, crab: clear,
+      gull: clear, thistle: clear && !has(s, 'thistle'), path: clear, hill: clear, light: clear, wreck: clear || !!s.flags.sawWreck, rules: clear, crab: clear,
       // What has become something else does not come back.
       towel: clear && !has(s, 'towel') && !s.flags.scarf,
       tin: clear && (has(s, 'towel') || !!s.flags.scarf) && !has(s, 'tin') && !has(s, 'boot'),
@@ -70,14 +71,18 @@ export function visible(s: Story): Spot[] {
     still: {},
     house: { trapdoor: true },
     // Nobody is there until the light is on them, and afterwards only whose shop it is.
-    butcher: { ...Object.fromEntries((['hamish', 'dolors', 'fisher', 'quim', 'granny', 'nuria'] as const).map(who => [who, !!s.flags.aired && !s.flags.against])), carme: !!s.flags.aired, steak: !s.flags.against },
+    butcher: { ...Object.fromEntries((['hamish', 'dolors', 'fisher', 'quim', 'granny', 'nuria'] as const).map(who => [who, !!s.flags.aired && (!s.flags.against || (late(s) && who !== 'nuria'))])), carme: !!s.flags.aired, steak: !s.flags.against },
     night: putOut(s),
     wreck: { case: !tipped(s) },
     deck: {},
-    square: { church: clear, hat: clear && !s.flags.hat, hill: clear, banner: clear, gull: clear }
+    square: { church: clear, hat: clear && !s.flags.hat, banner: clear, gull: clear }
   };
   return SPOTS.filter(spot => PLACES[s.place][spot] && there[s.place][spot] !== false);
 }
+
+/** Whether it is only a shape in the fog, which can be walked into and not through. */
+export const murky = (s: Story, spot: Spot): boolean => spot === 'hill' && s.place === 'square' && s.weather === 'fog';
+const CLANG: readonly LineKey[] = ['murk.gate', 'murk.gate2', 'murk.gate3'];
 
 /** The opening scene. */
 export function begin(): Beat[] {
@@ -152,6 +157,17 @@ function useCask(s: Story, cask: 'empty' | 'full'): Beat[] {
   return [cue('drop'), ...paco('taste.drop', 'taste.verdict'), flag('tasted')];
 }
 
+/**
+ * She is not coming out, and whoever asks again, or has something of hers with
+ * him, can see that there is a cup too many in there for one. That is who is
+ * missing, before anything else can happen in that booth.
+ */
+function refuses(s: Story): Beat[] {
+  const n = times(s, 'refused');
+  const cup = !!s.flags.quest && (has(s, 'case') || n % 2 > 0);
+  return [...say('captain', cup ? 'booth.cup' : ready(s) ? 'sail.rain' : 'booth.rain'), again('refused')];
+}
+
 function talkTo(s: Story, spot: Spot): Beat[] | null {
   switch (spot) {
     case 'captain':
@@ -159,13 +175,13 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
       if (ready(s)) return board(s);
       if (s.flags.sent && has(s, 'full') && !asked(s, 'cap.two')) return [...say('captain', 'cap.two'), ask('cap.two'), ...chat(s, 'captain', 'cap.again', 'idle.captain')];
       if (!s.flags.quest) return meetCaptain();
-      return s.flags.courted ? chat(s, 'captain', 'cap.happy', 'idle.captain2') : chat(s, 'captain', has(s, 'boot') ? 'cap.hums' : 'cap.again', 'idle.captain');
+      return s.flags.courted ? chat(s, 'captain', 'cap.happy', ...(s.flags.weekend ? (['idle.captain4'] as const) : []), 'idle.captain2', 'idle.captain3') : chat(s, 'captain', has(s, 'boot') ? 'cap.hums' : 'cap.again', 'idle.captain');
     case 'fisher':
-      if (s.flags.courted) return chat(s, 'fisher', 'fish.happy', 'idle.fisher2');
-      return chat(s, 'fisher', has(s, 'boot') ? 'fish.after' : s.asked.some(a => a.startsWith('fisher')) ? 'fish.again' : 'fish.hello', has(s, 'boot') ? 'idle.fisher1' : 'idle.fisher');
+      if (s.flags.courted) return chat(s, 'fisher', 'fish.happy', ...(s.flags.weekend ? (['idle.fisher5'] as const) : []), 'idle.fisher2', 'idle.fisher4');
+      return chat(s, 'fisher', has(s, 'boot') ? 'fish.after' : s.asked.some(a => a.startsWith('fisher')) ? 'fish.again' : 'fish.hello', ...(has(s, 'boot') ? (['idle.fisher1', 'idle.fisher3'] as const) : (['idle.fisher'] as const)));
     case 'booth':
       if (s.weather !== 'rain') return paco('talk.booth');
-      if (!s.flags.courted) return say('captain', ready(s) ? 'sail.rain' : 'booth.rain');
+      if (!s.flags.courted) return refuses(s);
       if (delivers(s)) return unpack();
       if (s.flags.weekend && !asked(s, 'coat')) return [...say('captain', 'booth.coat'), ask('coat')];
       if (!has(s, 'ticket')) return [...say('captain', 'ticket.here'), gain('ticket'), ...paco('ticket.reads'), ...say('captain', 'ticket.cask')];
@@ -175,7 +191,7 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
       return s.turn % 2 ? say('fisher', 'booth.sugar') : say('captain', 'booth.hatch');
     case 'phone':
       return s.flags.metMum
-        ? [cue('ring'), ...(s.flags.sawHouse && !asked(s, 'mum.morag') ? [...say('mum', 'mum.morag'), ask('mum.morag'), talk('mum')] : chat(s, 'mum', 'mum.again', 'idle.mum'))]
+        ? [cue('ring'), ...(s.flags.sawHouse && !asked(s, 'mum.morag') ? [...say('mum', 'mum.morag'), ask('mum.morag'), talk('mum')] : chat(s, 'mum', 'mum.again', 'idle.mum', 'idle.mum2'))]
         : [cue('ring'), ...paco('mum.charges'), ...say('mum', 'mum.hello'), ...paco('mum.fine'), ...say('mum', 'mum.eaten'), flag('metMum'), talk('mum')];
     case 'quim':
       if (s.flags.bill) return chat(s, 'regular', 'quim.after', 'idle.quim');
@@ -189,7 +205,7 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
         })
       ];
     case 'dolors': {
-      if (s.flags.bill) return chat(s, 'champion', 'dol.after1', s.flags.danced ? 'idle.champion' : 'dol.after2');
+      if (s.flags.bill) return chat(s, 'champion', 'dol.after1', ...(s.flags.danced ? (['idle.champion'] as const) : (['dol.after2', 'dol.after3'] as const)));
       const first = EXCUSES[s.turn % EXCUSES.length];
       return [
         ...(s.flags.metDolors ? say('dolors', 'dol.again') : [...paco('dol.ask'), ...say('dolors', 'dol.volumes', 'dol.beat')]),
@@ -212,12 +228,13 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
       return [...say('lawyer', (['law.fee2', 'law.fee3', 'law.fee4', 'law.fee5'] as const)[(times(s, 'lawyer') - 1) % 4]), again('lawyer')];
     case 'donkey':
       if (s.flags.waltz) return paco('dance.again');
-      if (asked(s, 'captain.night') || times(s, 'donkey')) return [...paco('donkey.shall'), talk('donkey')];
+      // Whoever has his shoes on, or has been told what he owes, need not be reminded of it first.
+      if (asked(s, 'captain.night') || times(s, 'donkey') || s.flags.bill || s.flags.shod) return [...paco('donkey.shall'), talk('donkey')];
       return [...paco('talk.donkey'), again('donkey'), cue('bray'), ...say('donkey', 'donkey.says'), ...paco('talk.donkey2')];
     case 'nuria':
       return [...(s.flags.fed ? chat(s, 'nuria', 'nuria.up', 'idle.nuria2') : chat(s, 'nuria', s.flags.metNuria ? 'nuria.again' : 'nuria.hello', 'idle.nuria')), flag('metNuria')];
     case 'hamish':
-      return [...chat(s, 'hamish', s.flags.hat ? 'hamish.thrown' : s.flags.metHamish ? 'hamish.again' : 'hamish.hello', 'idle.hamish'), flag('metHamish')];
+      return [...chat(s, 'hamish', late(s) ? 'week.place' : s.flags.hat ? 'hamish.thrown' : s.flags.metHamish ? 'hamish.again' : 'hamish.hello', 'idle.hamish'), flag('metHamish')];
     case 'tower':
       return say('tower', s.flags.fed ? 'tower.up' : 'tower.wait');
     case 'band':
@@ -285,7 +302,7 @@ function takeIt(s: Story, spot: Spot): Beat[] | null {
     case 'tin':
       return [gain('tin'), ...paco('take.tin')];
     case 'tomatoes':
-      return has(s, 'tomato') ? paco('take.tomatoes') : [...(times(s, 'sliced') && !times(s, 'sorry') ? [...say('title', 'take.tomatoShy'), again('sorry')] : []), gain('tomato'), ...inTurn(s, 'tomato', 'take.tomato', 'take.tomato2', 'take.tomato3', 'take.tomato4')];
+      return has(s, 'tomato') ? paco('take.tomatoes') : [...(times(s, 'sliced') && !times(s, 'sorry') ? [...say('title', 'take.tomatoShy'), again('sorry')] : []), gain('tomato'), ...(times(s, 'tomato') ? [] : [again('spare')]), ...inTurn(s, 'tomato', 'take.tomato', 'take.tomato2', 'take.tomato3', 'take.tomato4')];
     case 'boots':
       return has(s, 'boot') ? paco('take.bootsMore') : say('fisher', 'take.boots');
     case 'loaf':
@@ -312,7 +329,7 @@ function takeIt(s: Story, spot: Spot): Beat[] | null {
     case 'shelf':
       return s.flags.shod ? paco('take.shelfMore') : say('gerald', 'take.shelf');
     case 'hat':
-      return paco(has(s, 'boot') ? 'take.hat' : 'take.hatBare');
+      return paco(s.flags.shod ? 'take.hatShod' : has(s, 'boot') ? 'take.hat' : 'take.hatBare');
     case 'ham':
       return [...say('dolors', 'take.ham'), ...paco('take.ham2')];
     case 'fountain':
@@ -331,7 +348,7 @@ function takeIt(s: Story, spot: Spot): Beat[] | null {
 }
 
 function moanAbout(s: Story, spot: Spot): Beat[] | null {
-  if (spot === 'sky') return spite(s);
+  if (spot === 'sky') return orders(s) ? order(s) : spite(s);
   if (spot === 'cow' || spot === 'donkey') return [...paco(`moan.${spot}`), cue(spot === 'cow' ? 'moo' : 'bray'), ...say(spot, spot === 'cow' ? 'cow.moo' : 'donkey.says')];
   if (spot === 'shop' && s.flags.gerald) return paco('moan.shopOpen');
   if (MOANS_BACK.includes(spot)) return [...paco(`moan.${spot}` as LineKey), ...say(VOICE[spot]!, `moan.${spot}Back` as LineKey)];
@@ -345,6 +362,9 @@ function shown(s: Story, spot: Spot, item: Item): Beat[] | null {
   return key === null ? null : say(VOICE[spot] ?? 'paco', `show.${spot}.${key}` as LineKey);
 }
 
+/** What a crab has had a proper look at. */
+const CLAWED: readonly Item[] = ['boot', 'tin', 'button', 'towel', 'tomato', 'trumpet'];
+
 /** An item held out to a thing, whether used on it or given to it. */
 function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if (spot === 'crab' && item === 'thistle') {
@@ -352,7 +372,7 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
       ? paco('talk.crab2')
       : [...paco('crab.swap'), lose('thistle'), ...say('crab', 'crab.snip'), gain('list'), ...paco('crab.bottle', 'crab.letter', 'crab.list', 'crab.hand'), ...say('fernando', 'nobody.drunk')];
   }
-  if (spot === 'crab') return paco(has(s, 'list') ? 'talk.crab2' : item === 'boot' || item === 'tin' ? `crab.${item}` : 'crab.no');
+  if (spot === 'crab') return paco(has(s, 'list') ? 'talk.crab2' : item === 'empty' || item === 'full' ? 'crab.cask' : CLAWED.includes(item) ? (`crab.${item}` as LineKey) : 'crab.no');
   if (spot === 'thistle' && item === 'towel') return takeIt(s, spot);
   // Whatever is still on the bar or the stall is as good as what he has of it.
   if (spot === 'loaf' && item === 'tomato') return has(s, 'bread') ? rub(s) : takeIt(s, spot);
@@ -374,7 +394,7 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if ((spot === 'ferry' || spot === 'captain') && s.flags.hat && (item === 'ticket' || item === 'pound')) return item === 'ticket' ? gangway(s, true) : say('captain', 'show.captain.pound');
   if (spot === 'ferry' && item === 'ticket') return sail(s);
   if ((spot === 'captain' || spot === 'ferry' || spot === 'booth') && (item === 'table' || item === 'tenner')) return s.weather === 'rain' ? say('captain', 'sail.rain') : ready(s) ? board(s) : say('captain', item === 'tenner' ? 'sail.casks' : 'sail.fare');
-  if ((spot === 'captain' || spot === 'booth') && item === 'case') return delivers(s) ? unpack() : say('captain', s.weather === 'rain' ? 'booth.rain' : 'show.captain.case');
+  if ((spot === 'captain' || spot === 'booth') && item === 'case') return delivers(s) ? unpack() : s.weather === 'rain' ? refuses(s) : say('captain', 'show.captain.case');
   if (spot === 'nuria' && item === 'pancetta') return [...say('nuria', 'show.nuria.pancetta'), ...paco('show.nuria.pancetta2')];
   if (item === 'pancetta' && spot === 'ham') return paco('show.ham.pancetta');
   if (spot === 'cat' && item === 'pancetta') return paco('show.cat.pancetta', 'show.cat.pancetta2');
@@ -384,8 +404,8 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if (spot === 'nuria' && item === 'tomato') return say('nuria', 'feed.tomato');
   if ((spot === 'gull' || spot === 'hat') && item === 'fishy') return s.place === 'square' && s.flags.gullGone ? paco('lure.full') : lure(s);
   if (spot === 'gull' && item === 'sandwich') return paco('lure.veg');
-  if (spot === 'hamish' && item === 'list') return throwMe(s);
-  if (spot === 'donkey' && (item === 'tomato' || item === 'bread')) return [cue('bray'), lose(item), ...paco('give.donkey')];
+  if (spot === 'hamish' && item === 'list') return late(s) ? say('hamish', 'week.place') : throwMe(s);
+  if (spot === 'donkey' && (item === 'tomato' || item === 'bread')) return [cue('bray'), ...(item === 'tomato' ? oneTomato(s) : [lose(item)]), ...paco('give.donkey')];
   if (spot === 'donkey' && item === 'thistle') return [lose('thistle'), ...paco('give.donkeyThistle'), cue('bray'), ...say('donkey', 'donkey.says'), ...paco('give.donkeyMore')];
   if ((spot === 'fire' || spot === 'camp') && item === 'receipt') return paco('give.fire');
   if (spot === 'sink' && item === 'towel') return say('dolors', 'give.sinkTowel');
@@ -463,15 +483,20 @@ export function combine(s: Story, one: Item, two: Item): Beat[] {
 /** The answers for whatever has none of its own. */
 const SHRUG: Record<Exclude<Verb, 'look'> | 'with', LineKey[]> = {
   take: ['no.take1', 'no.take2', 'no.take3', 'no.take4', 'no.take5'],
-  use: ['no.use1', 'no.use2', 'no.use3', 'no.use4', 'no.use5', 'no.use6'],
+  use: ['no.use1', 'no.use2', 'no.use3', 'no.use4', 'no.use5', 'no.use6', 'no.who1', 'no.who2'],
   give: ['no.give1', 'no.give2', 'no.give3', 'no.give4'],
   talk: ['no.talk1', 'no.talk2', 'no.talk3', 'no.talk4', 'no.talk5', 'no.talk6'],
   moan: ['no.moan1', 'no.moan2', 'no.moan3', 'no.moan4', 'no.moan5'],
   with: ['no.with1', 'no.with2', 'no.with3', 'no.with4', 'no.with5', 'no.with6', 'no.with7', 'no.with8']
 };
+const FORMS: readonly Spot[] = ['captain', 'gerald', 'lawyer', 'booth', 'sign'];
+const person = (_: Story, spot?: Spot): boolean => !!spot && PEOPLE.includes(spot);
 /** What would not be true just now. */
 const FALSE: Partial<Record<LineKey, (s: Story, spot?: Spot) => boolean>> = {
   'no.take5': (_, spot) => !!spot && PEOPLE.includes(spot),
+  // There is a form where there is somebody to hand it in to, and nobody is to be pushed, pulled or got the knack of.
+  'no.use1': (_, spot) => !spot || !FORMS.includes(spot),
+  'no.use4': person, 'no.use5': person, 'no.use6': person, 'no.who1': (s, spot) => !person(s, spot), 'no.who2': (s, spot) => !person(s, spot),
   'no.talk2': s => !has(s, 'boot') || !!s.flags.shod,
   'no.take1': s => !has(s, 'empty') || !has(s, 'full'),
   'no.give1': s => !has(s, 'button'),
@@ -502,7 +527,7 @@ function looks(s: Story, spot: Spot): LineKey {
     hill: s.place === 'square' && 'look.hillNear',
     fisher: s.flags.courted ? 'look.fisherTwo' : has(s, 'boot') && 'look.fisherSeven',
     captain: s.flags.weekend ? 'look.captainCoat' : s.flags.courted ? 'look.captainTwo' : has(s, 'boot') && 'look.captainLips',
-    bollard: !asked(s, 'fisher.night') && 'look.bollardPlain',
+    bollard: s.flags.courted && times(s, 'ended') ? 'look.bollardCups' : !asked(s, 'fisher.night') && 'look.bollardPlain',
     castle: !knows(s) && 'look.castleWho',
     fountain: s.flags.pound && 'look.fountainDry',
     dolors: s.flags.danced && 'look.dolorsShoes',
@@ -525,7 +550,11 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
   if (s.talk || s.flags.done || !visible(s).includes(spot) || (item && !has(s, item))) return [];
   s.turn++;
   if (s.place === 'night') return night(s, verb, spot, item);
-  if (spot === 'captain' && verb === 'look' && s.weather === 'rain') spot = 'booth';
+  if (murky(s, spot)) return verb === 'look' || verb === 'moan' ? paco('murk.look') : [...paco(CLANG[times(s, 'clang') % CLANG.length]), again('clang')];
+  if (spot === 'captain' && verb === 'look' && s.weather === 'rain') {
+    if (!s.flags.courted) return paco('look.captainRain');
+    spot = 'booth';
+  }
   if (s.place === 'butcher') {
     const beats = butcher(s, verb, spot, item);
     if (beats) return beats;
@@ -559,7 +588,8 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
     case 'take':
       return takeIt(s, spot) ?? shrug(s, 'take', spot);
     case 'moan':
-      return moanAbout(s, spot) ?? shrug(s, 'moan');
+      // There is a sky for that, and somebody will tell him so.
+      return [...(form(s, spot) ?? moanAbout(s, spot) ?? shrug(s, 'moan')), ...(spot !== 'sky' && uncomplaining(s) ? [again('grumbles')] : [])];
     case 'use':
       if (spot === 'path') return leave(s);
       if (spot === 'back') return goTo(s, 'beach');
@@ -575,9 +605,9 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
       if (spot === 'shopdoor') return [cue('door'), ...goTo(s, 'harbour')];
       if (spot === 'door') return pub(s);
       if (spot === 'empty' || spot === 'full') return useCask(s, spot);
-      if (spot === 'sea') return paco('use.sea');
+      if (spot === 'sea' || spot === 'sky' || spot === 'captain' || spot === 'granny') return paco(`use.${spot}`);
       if (spot === 'ferry') return has(s, 'ticket') || ready(s) ? sail(s) : paco('use.ferry');
-      return shrug(s, 'use');
+      return shrug(s, 'use', spot);
     case 'give':
       return shrug(s, 'give');
   }
@@ -607,7 +637,10 @@ export function handle(s: Story, verb: Verb, item: Item): Beat[] {
   if (verb === 'look' && item === 'receipt' && knows(s)) return paco('item.receipt.mine');
   if (item === 'ticket' && s.flags.staying && verb === 'look') return paco('item.ticket.stamped');
   if (item === 'boot' && s.flags.shod && (verb === 'look' || verb === 'use')) return paco('item.boot.off');
+  // What the damp left of last night's other ideas is still under the paint.
+  if (verb === 'look' && item === 'full' && s.flags.slept && (asked(s, 'lid.sorry') || asked(s, 'lid.drink'))) return paco('item.full.look', asked(s, 'lid.sorry') ? 'item.full.so' : 'item.full.dr');
   if (verb === 'look') return paco(`item.${item}.look`);
+  if (verb === 'use' && item === 'trumpet') return [...paco((['use.trumpet', 'use.trumpet2', 'use.trumpet3'] as const)[Math.min(2, times(s, 'parps'))]), again('parps')];
   if (verb === 'use') return item === 'empty' || item === 'full' ? useCask(s, item) : paco(`use.${item}` as LineKey);
   if (verb === 'moan' && MOANED.includes(item)) return paco(`moan.${item}` as LineKey);
   if (verb === 'take') return paco('no.takeHeld');
@@ -630,7 +663,7 @@ export function plain(spot: Spot, s: Story): Verb {
 function talkIn(s: Story, who: unknown): Story {
   const talk = TALKERS.find(t => t === who);
   if (s.talk || !talk || ['quim', 'dolors', 'troll', 'washing'].includes(talk)) return s;
-  const there = talk === 'tomato' ? has(s, 'tomato') : talk === 'notes' ? noted(s).length > 0 : HEADS[s.place][faceOf(talk) as Cast];
+  const there = talk === 'tomato' ? has(s, 'tomato') : talk === 'weather' ? orders(s) : talk === 'notes' ? noted(s).length > 0 : HEADS[s.place][faceOf(talk) as Cast];
   return there && choices({ ...s, talk }).length ? { ...s, talk } : s;
 }
 

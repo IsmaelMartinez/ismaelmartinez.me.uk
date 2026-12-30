@@ -1,7 +1,9 @@
 /** Who has the cow's place once she has gone home. It depends on the weather, and none of them pays. */
 import { slab, stroke, poly, under, type Ctx } from './brush';
+import { words } from './brush';
 import { inked } from './pixels';
 import { rowsOf } from './puppet';
+import { boardFor, signed } from './signs';
 import type { Weather } from './story';
 import { picture } from './tones';
 
@@ -98,7 +100,24 @@ function walker(ctx: Ctx, x: number, y: number, clock: number): void {
   });
 }
 
+/** So that nobody asks. */
+function taken(ctx: Ctx, x: number, y: number): void {
+  const r = boardFor(17, 3, 'let');
+  under(ctx, x, y, 12);
+  inked(ctx, `let ${signed('let')}`, 0, x, y, [50, 60, 50, 4], c => {
+    for (const s of [-1, 1]) {
+      slab(c, '#8a5c3c', s * (r - 8) - 2, -30, 4, 30);
+      slab(c, '#c08a58', s * (r - 8) - 2, -30, 2, 30);
+    }
+    slab(c, '#f7edd4', -r, -48, r * 2, 22);
+    slab(c, '#ffffff', -r, -48, r * 2, 2);
+    slab(c, '#c9b48c', -r, -28, r * 2, 2);
+    words(c, signed('let'), 0, -32, 9, '#c9453d');
+  });
+}
+
 export function drawTenant(ctx: Ctx, x: number, y: number, weather: Weather, clock: number): void {
+  if (weather !== 'fog') taken(ctx, x + 60, y - 6);
   if (weather === 'sun') sunbather(ctx, x, y, clock);
   else if (weather === 'rain') lodger(ctx, x, y, clock);
   else if (weather === 'wind') walker(ctx, x, y, clock);

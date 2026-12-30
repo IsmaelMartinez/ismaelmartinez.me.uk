@@ -1,5 +1,5 @@
 /** Dinner at Can MacPuig, from the first plate to the last one washed: who sits where, what falls through whom, and what is stood in front of. */
-import { armsOf } from './acting';
+import { armsOf, type Act } from './acting';
 import { drawHat } from './animals';
 import { drawChoir } from './choir';
 import { candle, dish } from './elders';
@@ -10,11 +10,14 @@ import { diagram, drawing, mountain } from './helpings';
 import { letters } from './letters';
 import type { LineKey } from './lines/en';
 import { CLOCK, crockery, DRESSER, PEG, SINK } from './manor';
+import { AVIA as MORAGS, PACO } from './marks';
 import { drawMeantime } from './meantime';
 import { drawBliss, drawDog, drawLying, drawPaco, person } from './people';
-import { PIXEL } from './pixels';
+import { inked, PIXEL } from './pixels';
 import { CHAIR, RISES, seated, SETTLED } from './places';
+import { farOff } from './uphill';
 import type { Frame } from './render';
+import { glassAt } from './still';
 import type { Speaker, Story } from './story';
 import { picture } from './tones';
 
@@ -55,7 +58,7 @@ export const givesAt = (line: LineKey | null, paco: { x: number }): { x: number;
 const SAGS = [0, 1, 2, 3, 5] as const;
 const sagAt = (sag: number, x: number): number => Math.round(sag * Math.max(0, 1 - ((x - HIS) / 190) ** 2)) * PIXEL;
 /** The moment in which nothing in the house dares. */
-const HUSH = /^(sink\.(clock|stands|sponge)|war\.(the|there)|tell\.avia\.war|plate\.back)$/;
+const HUSH = /^(sink\.(clock|stands|sponge))$/;
 const WAR = /^(war\.|tell\.avia\.war$)/;
 const STUCK = /^sink\.(clock|stands|sponge)$/;
 
@@ -338,8 +341,8 @@ function score(ctx: Ctx, [his, hers]: readonly [number, number], fresh: number, 
     slab(c, '#a5683f', 1124, 106, 2, 50);
     slab(c, '#2b3a3c', 1128, 110, 100, 42);
     slab(c, '#1c2830', 1128, 110, 100, 2);
-    picture(c, '..hhhhh.. .hhHhhhh. hhHhhhhhh hhhssssh. hsssssss. .sskssks. .ssssssnn .stttttt. ..ttttt..', { h: '#6e4a38', H: '#a87850', s: '#f0c8a0', n: '#ffe2c0', t: '#b8907c', k: '#2a1c2c' }, 1132, 118);
-    picture(c, '...hhh... c.hHHh... Cc.hhh... .hhhhhhh. hhHHHhhhh hsssssshh .gkgsgkgh nssssssh. .srrssso. ..ssss...', { h: '#ded6dc', H: '#ffffff', c: '#a4553a', C: '#a4553a', s: '#f3ceb2', n: '#ffe2c8', k: '#2a1c36', g: '#d9a83e', r: '#9c3a48', o: '#ffffff' }, 1206, 116);
+    picture(c, ...PACO, 1132, 118);
+    picture(c, ...MORAGS, 1206, 116);
     slab(c, '#8fa39c', 1177, 124, 6, 4);
   });
   const wet = fresh < 0.7;
@@ -405,32 +408,138 @@ function dim(ctx: Ctx, camera: number, x: number, y: number, wide: number, dark:
 /** What he is carrying, once he has been given it, and how much of it there is. */
 const portion = (f: Frame): number => (f.story.count.emptied ?? 0) + 1;
 
-const HIT = /^scr\.hit\d$/;
+const HIT = /^scr\.hit/;
 const MISS = /^(scr\.(miss|pay)|pud\.sit$)/;
 
 const CLOTH = 'wwwwwwwwwwwwww wWWWWWWWWWWWWs wwwwwwwwwwwwss wWWWWrrWWWWWWs wwwwrrrrwwwwss wWWWWrrWWWWWWs ssssssssssssss s.s.s.s.s.s.s.';
 const LINEN = { w: '#efe7da', W: '#fffaf0', s: '#a99fb0', r: '#c9565c' };
 const NOTE = 'kkkkkkkkkkkkkk kbbbbbbbbbbbbk kbWWbbooobWWbk kbWbboOOobbWbk kbWWbbooobWWbk kbbbbbbbbbbbbk kkkkkkkkkkkkkk';
 const MONEY = { k: '#3a2838', b: '#d9905a', W: '#fff0d0', o: '#a85a34', O: '#ffd9a0' };
-/** Her good one, which is bigger than anybody expects a tablecloth to be. */
-function unfolds(ctx: Ctx, age: number): void {
-  if (age < 1.5 || age > 3) return;
-  const [out, off] = [Math.min(1, (age - 1.5) / 0.35), Math.max(0, (age - 2.5) / 0.5)];
-  const [x, y] = [280 * (1 - out), 250 * (1 - out) + 380 * off * off];
-  const [w, h] = [640 - x * 1.9, (360 - 250 * (1 - out)) * 1];
-  for (let i = 0; i < w; i += 16) slab(ctx, '#efe7da', x + i, y - 8, 12, 10);
-  slab(ctx, '#f6f0e6', x, y, w, h);
-  slab(ctx, '#ffffff', x, y, w, 4);
-  if (out < 1) return;
-  for (const [fx, wide] of [[70, 14], [196, 22], [330, 12], [452, 24], [574, 14]] as const) {
-    poly(ctx, '#ddd2cc', fx, y + 4, fx + 6, y + 4, fx + wide, y + 360, fx - wide, y + 360);
-    poly(ctx, '#ffffff', fx + 8, y + 4, fx + 14, y + 4, fx + wide + 16, y + 360, fx + wide + 2, y + 360);
+/** When it leaves her hands as something the size of a book, and how long it is about getting to the size that it is. */
+const OPENS = 1.5;
+export const unfolding = (line: LineKey | null, age: number): boolean => line === 'sink.cloth' && age > OPENS;
+/** Lace along an edge of it, with the room showing through. */
+function lace(c: Ctx, x: number, y: number, long: number, down: boolean): void {
+  for (let i = 0; i < long; i += 16) {
+    const [px, py] = down ? [x, y + i + 8] : [x + i + 8, y];
+    oval(c, '#b8a6ac', px, py, 9);
+    oval(c, '#fffdf6', px, py, 8);
+    oval(c, '#7a5468', px + (down ? (x < 320 ? -3 : 3) : 0), py + (down ? 0 : 3), 3);
   }
-  // Initials, two hearts, and a stain that is older than anybody.
-  for (const hx of [262, 334]) picture(ctx, '.rr.rr. rRrrrrr rrrrrrr .rrrrr. ..rrr.. ...r...', { r: '#c9565c', R: '#f0a0a0' }, hx, y + 178);
-  letters(ctx, '1951', 312, y + 240, '#c9565c', 3);
-  oval(ctx, '#ead8b8', 470, y + 96, 26, 16);
-  oval(ctx, '#f6f0e6', 470, y + 95, 21, 12);
+}
+/** Four fingers over the top of it, and a cuff behind them. */
+function holds(c: Ctx, x: number, y: number): void {
+  slab(c, '#2a1c36', x - 16, y - 14, 34, 12);
+  for (let i = 0; i < 4; i++) {
+    slab(c, '#8a5a58', x - 15 + i * 8, y - 12, 9, 22, 4);
+    slab(c, '#f3ceb2', x - 14 + i * 8, y - 11, 6, 19, 3);
+    slab(c, '#ffe6d4', x - 14 + i * 8, y - 10, 2, 10);
+  }
+}
+/** Her good one, which is bigger than anybody expects a tablecloth to be: sideways, sideways again, and then down as far as there is. */
+function unfolds(ctx: Ctx, age: number, still: boolean): void {
+  if (age < OPENS) return;
+  const k = still ? 9 : age - OPENS;
+  const folds = k < 0.22 ? 0 : k < 0.44 ? 1 : 2;
+  const half = [74, 148, 290][folds];
+  const drop = folds < 2 ? 0 : Math.min(1, (k - 0.44) / 0.4);
+  // It bounces at the end of it, having some weight.
+  const swing = still || drop < 1 ? 0 : Math.round(Math.max(0, 1 - (k - 0.84) * 2) * Math.sin(k * 16) * 4) * 2;
+  const [l, r, y] = [320 - half, 320 + half, [196, 144, 92][folds]];
+  const foot = Math.round((y + 78 + drop * drop * 172 + swing) / 2) * 2;
+  // Whoever is behind it, from the eyes up.
+  if (folds === 2) inked(ctx, 'house behind cloth', 0, 500, y, [60, 76, 60, 20], c => {
+    oval(c, '#a8a0b4', 6, -58, 17, 14);
+    oval(c, '#e4dce4', 4, -60, 14, 11);
+    slab(c, '#a4553a', -20, -58, 48, 4);
+    oval(c, '#a8a0b4', 0, -22, 44, 36);
+    oval(c, '#ded6dc', -2, -24, 41, 33);
+    for (const x of [-26, -10, 8]) stroke(c, '#ffffff', 2, x, -40, x + 8, -52);
+    poly(c, '#f3ceb2', -32, 14, -30, -18, -14, -30, 14, -30, 30, -18, 32, 14);
+    for (const x of [-16, 14]) {
+      oval(c, '#b07a28', x, -8, 13);
+      oval(c, '#fff8e8', x, -8, 10);
+      slab(c, '#2a1c36', x - 3, -10, 6, 8);
+      slab(c, '#ffffff', x - 2, -10, 2, 2);
+      stroke(c, '#c8bcc4', 3, x - 9, -24, x + 6, -26);
+    }
+  });
+  slab(ctx, 'rgba(24,10,34,0.34)', l + 8, y + 8, r - l, foot - y + 12);
+  lace(ctx, l, y + 8, foot - y - 8, true);
+  lace(ctx, r, y + 8, foot - y - 8, true);
+  lace(ctx, l, foot, r - l, false);
+  slab(ctx, '#f8f1e6', l, y, r - l, foot - y);
+  slab(ctx, '#ffffff', l, y, r - l, 3);
+  // Three generations of having been put away the same way: a square that stands up beside a square that lies back.
+  const down = folds < 2 ? [] : [y + 80, y + 164].filter(at => at < foot - 6);
+  for (let i = 0; i < 4 * (folds === 2 ? 2 : 1); i++) {
+    const wide = (r - l) / (folds === 2 ? 8 : 4);
+    [y, ...down].forEach((top, j) => {
+      const low = down[j] ?? foot;
+      if ((i + j) % 2) slab(ctx, '#ece0d8', l + i * wide, top + 2, wide, low - top - 2);
+      else poly(ctx, '#fffcf4', l + i * wide, low, l + i * wide, top + 2, l + (i + 1) * wide, top + 2);
+    });
+  }
+  for (let i = 1; i < (folds === 2 ? 8 : 4); i++) {
+    const x = l + (i * (r - l)) / (folds === 2 ? 8 : 4);
+    slab(ctx, '#cbb9b8', x, y + 2, 2, foot - y - 2);
+    slab(ctx, '#ffffff', x + 2, y + 2, 2, foot - y - 2);
+  }
+  for (const at of down) {
+    slab(ctx, '#cbb9b8', l, at, r - l, 2);
+    slab(ctx, '#ffffff', l, at + 2, r - l, 2);
+  }
+  // A line of red stitching a hand's breadth in from the edge, by somebody with an evening to spare.
+  for (let x = l + 14; x < r - 14; x += 10) slab(ctx, '#d9707a', x, foot - 14, 6, 2);
+  for (let j = y + 12; j < foot - 14; j += 10) for (const x of [l + 12, r - 14]) slab(ctx, '#d9707a', x, j, 2, 6);
+  for (const x of folds === 2 ? [l + 20, 500 - 74, 500 + 74, r - 20] : [l + 16, r - 16]) holds(ctx, x, y);
+  if (drop < 0.7) return;
+  // Two hearts, a year, and a stain that is older than anybody.
+  for (const hx of [238, 306]) picture(ctx, '.rr.rr. rRrrrrr rrrrrrr .rrrrr. ..rrr.. ...r...', { r: '#c9565c', R: '#f0a0a0' }, hx, y + 104);
+  letters(ctx, '1951', 280, y + 154, '#c9565c', 3);
+  oval(ctx, '#dcc090', 484, y + 128, 27, 17);
+  oval(ctx, '#f8f1e6', 484, y + 127, 22, 13);
+}
+
+/** He drinks it, and only then has he time to look at it. */
+const DRAINS = 1.3;
+export const drains = (f: Frame): Act | null => (f.line?.key === 'sink.pause' ? (!f.still && f.line.age < DRAINS ? 'gulps' : 'inspect') : f.cued?.name === 'drop' && f.story.flags.washed && f.story.place === 'house' && !f.story.away ? 'inspect' : null);
+/** The clock in the hall, in a frame of its own: ten past four, as it has been, and then all of the evening at once. */
+function catches(ctx: Ctx, age: number, t: number, still: boolean): void {
+  const [x, y, w, h] = [472, 92, 146, 196];
+  slab(ctx, 'rgba(20,8,30,0.45)', x + 6, y + 8, w, h);
+  slab(ctx, '#33202c', x - 4, y - 4, w + 8, h + 8);
+  slab(ctx, '#f0c86a', x - 2, y - 2, w + 4, h + 4);
+  const goes = still ? 1 : Math.min(1, Math.max(0, age - DRAINS) / 1.9);
+  within(ctx, x, y, w, h, () => {
+    slab(ctx, '#4a2f5a', x, y, w, h);
+    for (let i = 0; i < 6; i++) slab(ctx, '#583a68', x + i * 28, y, 12, h);
+    const wood = ['#33182c', '#54303c', '#7c4c50', '#a8686a'];
+    slab(ctx, wood[0], x + 14, y + 10, 118, h);
+    slab(ctx, wood[2], x + 17, y + 13, 112, h);
+    slab(ctx, wood[3], x + 17, y + 13, 112, 4);
+    slab(ctx, wood[1], x + 121, y + 17, 8, h);
+    slab(ctx, wood[0], x + 40, y + 128, 66, 80);
+    const [cx, cy] = [x + 73, y + 69];
+    // The part of it that goes, once it does.
+    const by = goes > 0 && !still ? Math.round(Math.sin(t * 5) * 9) * 2 : 0;
+    stroke(ctx, '#a5702c', 3, cx, y + 126, cx + by, y + 174);
+    oval(ctx, '#8a5a2c', cx + by, y + 178, 14);
+    oval(ctx, '#f0c04c', cx + by - 1, y + 177, 11);
+    slab(ctx, '#fff0b8', cx + by - 6, y + 170, 4, 4);
+    slab(ctx, wood[1], x + 17, y + 122, 104, 8);
+    for (const [c, r] of [['#6a4420', 50], ['#d39c42', 47], ['#8a5a2c', 42], ['#f6ecd0', 40]] as const) oval(ctx, c, cx, cy, r);
+    for (let i = 0; i < 12; i++) {
+      const [s, c] = [Math.sin((i * Math.PI) / 6), Math.cos((i * Math.PI) / 6)];
+      stroke(ctx, '#6a4048', i % 3 ? 2 : 4, cx + s * 34, cy - c * 34, cx + s * (i % 3 ? 37 : 30), cy - c * (i % 3 ? 37 : 30));
+    }
+    const minutes = 250 + 917 * goes * goes * (3 - 2 * goes);
+    for (const [turn, long, thick] of [[minutes / 720, 18, 5], [minutes / 60, 30, 3]] as const) {
+      const a = turn * Math.PI * 2;
+      stroke(ctx, '#33182c', thick, cx, cy, cx + Math.sin(a) * long, cy - Math.cos(a) * long);
+    }
+    oval(ctx, '#d39c42', cx, cy, 4);
+  });
 }
 
 export interface Manor {
@@ -497,7 +606,7 @@ export function createManor(): Manor {
     const { talk, duel } = f.story;
     if (talk === 'washing' && !line) marks = [duel.right, duel.wrong];
     if (!line) return;
-    if (HIT.test(line)) [marks[0], last] = [Number(line.slice(-1)), 0];
+    if (HIT.test(line)) [marks[0], last] = [duel.right + 1, 0];
     else if (line === 'sink.clock') [marks[0], last] = [4, 0];
     else if (line === 'pud.sit') [marks[1], last] = [2, 1];
     else if (MISS.test(line)) [marks[1], last] = [duel.wrong + 1, 1];
@@ -552,9 +661,12 @@ export function createManor(): Manor {
     // What has gone through Ferran is on the chair behind him, more of it every time.
     const eaten = s.count.ferran ?? 0;
     const falls = f.cued?.name === 'eat' && !choir && !f.still ? f.cued.age - 0.45 : null;
-    if (eaten) {
+    // The first time, nobody sees where it went until we are told.
+    const secret = eaten === 1 && (line === 'ferran.one' || (f.cued?.name === 'eat' && !choir));
+    const told = line === 'ferran.chair' && !f.still ? Math.max(0, age - 0.3) : null;
+    if (eaten && !secret) {
       const [now, before] = [Math.min(4, eaten + 1), eaten > 1 ? eaten : 0];
-      const k = falls === null ? 1 : Math.min(1, Math.max(0, falls / 0.7));
+      const k = falls === null && told === null ? 1 : Math.min(1, Math.max(0, (told ?? falls!) / 0.7));
       if (before && k < 1) mountain(ctx, 652, 268, before);
       if (k > 0.05) mountain(ctx, 652, 268, now, k);
       if (k === 1) for (const [x, y] of [[690, 304], [706, 312], [606, 314]].slice(0, eaten + 1)) picture(ctx, '.Ww. WWwv wvvv', DINNER, x, y);
@@ -566,7 +678,8 @@ export function createManor(): Manor {
       ctx.save();
       ctx.globalAlpha = shows;
       glow(ctx, x, drift - 46, 44, '150,226,240');
-      ctx.globalAlpha = 0.86 * shows;
+      // Nor the wallpaper, for as long as it takes to look at one's hands.
+      ctx.globalAlpha = line === 'gap.hands' && age > 0.6 && age < 4 ? 1 : 0.86 * shows;
       person(ctx, x, drift, FERRAN[how], { face, clock: own('ferran'), talking: says('ferran'), sitting: true });
       ctx.restore();
     };
@@ -582,13 +695,14 @@ export function createManor(): Manor {
       // Some words he takes under the table, by the shortest way.
       const under = line === 'tell.avia.war' || line === 'war.dont' ? (f.still ? 1 : Math.min(1, age * 1.6)) : 0;
       ferran(under ? 'inside' : how, GHOST.x - under * 84, GHOST.y + under * 34, -1, sink ? 1 - gone / 0.6 : 1);
-      if (falls !== null && falls > 0) drops(GHOST.x, 236, 262, falls);
+      if (falls !== null && falls > 0 && !secret) drops(GHOST.x, 236, 262, falls);
+      if (told) drops(GHOST.x, 236, 262, told);
     }
 
     // Behind the table, and then the table.
     const how = hostess(line, f, sink);
     const looks: 1 | -1 = f.paco.x < AVIA.x ? -1 : 1;
-    if (!sink) person(ctx, AVIA.x, AVIA.y, MORAG[how], { face: line?.startsWith('fer') ? 1 : looks, clock: own('avia'), talking: says('avia'), sitting: true });
+    if (!sink) person(ctx, AVIA.x, AVIA.y, MORAG[how], { face: line?.startsWith('fer') || farOff(s) ? 1 : looks, clock: own('avia'), talking: says('avia'), sitting: true });
     if (sits) dines(ctx, f, eats);
     else if (behindIt(f)) {
       // Along behind it, with his napkin still in.
@@ -704,10 +818,12 @@ export function createManor(): Manor {
       });
     } else {
       const stands = line === 'sink.stands' || line === 'sink.sponge';
+      // Shoulders, for whoever is standing on them.
+      const bears = line === 'gap.back' || line === 'gap.holds';
       const shows = Math.min(1, Math.max(0, (gone - 0.5) / 0.6));
       const claps = line === 'scr.hit3';
-      const does: Guest = claps ? 'claps' : stands ? 'stands' : washed ? 'full' : 'inside';
-      if (!stands) ferran(does, GHOST.sink, claps ? 276 : 292, sees, shows);
+      const does: Guest = claps ? 'claps' : stands || bears ? 'stands' : washed ? 'full' : 'inside';
+      if (!stands) ferran(does, GHOST.sink, claps ? 276 : bears ? 292 - (f.still || line === 'gap.holds' ? 6 : Math.min(3, Math.floor(age * 6)) * PIXEL) : 292, line?.startsWith('gap.') ? -1 : sees, shows);
       // It would be deafening.
       if (claps) for (const [dx, dy, w, h] of [[-34, 226, 10, 2], [-30, 212, 8, 2], [50, 226, 10, 2], [46, 212, 8, 2], [6, 194, 2, 8]]) if (f.still || Math.sin(t * 12) > 0) slab(ctx, '#e4f6fb', GHOST.sink + dx, dy, w, h);
       once(ctx, 'net', 1016, 254, 92, 70, net);
@@ -736,7 +852,8 @@ export function createManor(): Manor {
       const n = f.still ? 9 : Math.round(9 + Math.sin(t * 0.35) * 8);
       pile(ctx, 1136, SINK.y + 4, n, 0, true);
       pile(ctx, 1226, SINK.y + 4, 18 - n, 0, true);
-      suds(ctx, t + 3, SINK.x + 46, SINK.y + 16, 50, 12);
+      // Over her hands, and no nearer to her nose than that.
+      suds(ctx, t + 3, SINK.x + 78, SINK.y + 28, 26, 6);
       if (!f.still) bubbles(ctx, t, 1186, 216, 6);
       // It is THAT tune.
       for (let i = 0; i < 2; i++) {
@@ -821,13 +938,19 @@ export function createManor(): Manor {
         picture(ctx, CLOTH, LINEN, x + face * 16 - 14, y - 62);
         for (const dx of [-8, 8]) slab(ctx, '#efba93', x + face * 16 + dx - 2, y - 48, 6, 4);
       }
-      if (f.line?.key === 'sink.pause' || (f.cued?.name === 'drop' && s.flags.washed)) picture(ctx, 'wwwww w...d woood wooOd wooOd .ddd.', { w: '#ffffff', d: '#8fb0ba', o: '#f0b04c', O: '#c9772e' }, x + face * 14 - 5, y - 74);
+      const act = drains(f);
+      if (act) {
+        const [gx, gy] = glassAt(f, act);
+        const full = act === 'gulps' || f.line?.key !== 'sink.pause';
+        picture(ctx, act === 'gulps' ? 'wwww. wooOw .wOOd ..wdd' : 'wwwww w...d woood wooOd wooOd .ddd.', { w: '#ffffff', d: '#8fb0ba', o: full ? '#f0b04c' : '#dceef0', O: full ? '#c9772e' : '#c4dce2' }, gx, gy - 2);
+      }
     },
     over(ctx, f, t) {
       choir = drawChoir(ctx, f, t, choir);
       const line = f.line?.key ?? null;
       if (line && !f.story.away && drawing(line)) diagram(ctx, 366, 188, line, f.line!.age, t, f.still);
-      if (line === 'sink.cloth' && !f.still) unfolds(ctx, f.line!.age);
+      if (line === 'sink.cloth') unfolds(ctx, f.line!.age, f.still);
+      if (line === 'sink.pause') catches(ctx, f.line!.age, t, f.still);
     }
   };
 }

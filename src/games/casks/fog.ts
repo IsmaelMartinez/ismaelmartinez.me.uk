@@ -12,13 +12,12 @@ import { harbourShapes } from './harbour';
 import { CAST, person } from './people';
 import { oval, paintOf, PIXEL, poly, slab, stamp, stroke, type Ctx } from './pixels';
 import { H, W, WIDTH } from './places';
-import { deckShapes } from './deck';
-import { hillShapes } from './hill';
 import type { Outdoors } from './scene';
 import { HAT, squareShapes } from './square';
 import type { Story } from './story';
 import { rough } from './tones';
 import { beam } from './weather';
+import { deckShapes, hillShapes } from './later';
 
 export type { Outdoors };
 export type Depth = 'far' | 'mid' | 'near' | 'close';
@@ -27,7 +26,7 @@ export interface Shapes {
   back: readonly (readonly [Depth, (ctx: Ctx) => void])[];
   lost: readonly (readonly [Depth, (ctx: Ctx) => void])[];
 }
-const SHAPES: Record<Outdoors, Shapes> = { beach: beachShapes, harbour: harbourShapes, square: squareShapes, hill: hillShapes, deck: deckShapes };
+const shapesOf = (stage: Outdoors): Shapes => ({ beach: beachShapes, harbour: harbourShapes, square: squareShapes, hill: hillShapes, deck: deckShapes })[stage];
 
 /** Top to foot, since the fog lies thickest on the ground. */
 const TONES: Record<Depth, readonly string[]> = {
@@ -109,7 +108,7 @@ export interface Murk {
   lost: Sheet;
 }
 /** The two halves of it one at a time, since each is a frame's work. */
-export const murk = (stage: Outdoors, had: Partial<Murk> | null): Partial<Murk> => ({ stage, ...had, [had?.back ? 'lost' : 'back']: flatten(WIDTH[stage], SHAPES[stage][had?.back ? 'lost' : 'back']) });
+export const murk = (stage: Outdoors, had: Partial<Murk> | null): Partial<Murk> => ({ stage, ...had, [had?.back ? 'lost' : 'back']: flatten(WIDTH[stage], shapesOf(stage)[had?.back ? 'lost' : 'back']) });
 export const whole = (m: Partial<Murk> | null): m is Murk => !!m?.lost;
 
 /** Light in fog: rings of it, one inside another, and one more a little way off. */

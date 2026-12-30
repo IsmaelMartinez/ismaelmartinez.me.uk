@@ -154,7 +154,7 @@ describe('Two Casks: the weekend', () => {
     const s = after();
     fetch(s, 'tomato');
     expect(s.asked).toContain('tipped');
-    expect(s.items).not.toContain('tomato');
+    expect(s.count.spare).toBe(0);
     // The roll stays red, the notice stays straight, and it is only him who minds.
     expect(s.asked).toContain('rubbed');
     play(s, 'use', 'notice');
@@ -167,13 +167,13 @@ describe('Two Casks: the weekend', () => {
     const s = staged('harbour', 'sun', gone, ['full', 'boot', 'table', 'tenner']);
     play(s, 'talk', 'captain');
     expect(s.talk).toBe('leaving');
-    expect(choices(s).map(c => c.id)).toEqual(['all', 'case', 'not']);
+    expect(choices(s).map(c => c.id)).toEqual(['all', 'case', 'else', 'not']);
     expect(pick(s, 'case')).toContain('case.raining');
     expect(s.talk).toBeNull();
     expect(s.flags.done).toBeUndefined();
     // Now she has something of her own on the list of what he has not seen to.
     play(s, 'talk', 'captain');
-    expect(choices(s).map(c => c.id)).toEqual(['all', 'not']);
+    expect(choices(s).map(c => c.id)).toEqual(['all', 'else', 'not']);
     expect(pick(s, 'not')).toContain('pend.case');
     fetch(s);
     home(s);

@@ -9,7 +9,7 @@ import { drawCowHome, FLEECE, judge } from './flock';
 import type { Shapes } from './fog';
 import { paco } from './paco';
 import { drawSheep, person } from './people';
-import { bathing, BURN, H, STONES, WIDTH } from './places';
+import { bathing, BURN, H, held, STONES, WIDTH } from './places';
 import { inked, PIXEL, stamp } from './pixels';
 import type { Frame } from './render';
 import type { Speaker, Weather } from './story';
@@ -827,22 +827,31 @@ function gate(ctx: Ctx): void {
       ...kkkkkk...`, { k: '#4a3f56', a: '#f6ecd4', h: '#d3c4ac', b: turn ? '#a3929a' : '#98889a' }, x - 1, 92);
   }
   // The notice.
-  slab(ctx, iron[0], 731, 113, 1, 6);
-  slab(ctx, iron[0], 747, 113, 1, 6);
   const dog = wideOf(signed('dog'));
   const both = dog + wideOf(signed('soup')) + 4;
   const wide = Math.max(34, both + 2);
   const left = 740 - wide / 2;
-  slab(ctx, '#3a2632', left - 1, 117, wide + 2, 28);
-  slab(ctx, '#fdf3d6', left, 118, wide, 26);
-  slab(ctx, '#ffffff', left, 118, wide, 1);
-  slab(ctx, '#d9c8a8', left, 143, wide, 1);
-  words(ctx, signed('beware'), 740, 126, 9, '#b23f3c');
+  slab(ctx, '#3a2632', left - 1, 103, wide + 2, 20);
+  slab(ctx, '#fdf3d6', left, 104, wide, 18);
+  slab(ctx, '#ffffff', left, 104, wide, 1);
+  slab(ctx, '#d9c8a8', left, 121, wide, 1);
+  words(ctx, signed('beware'), 740, 111, 9, '#b23f3c');
   const from = 740 - Math.round(both / 2);
-  words(ctx, signed('dog'), from + dog / 2, 134, 9, '#a59a9c');
-  slab(ctx, '#b23f3c', from - 1, 131, dog + 2, 1);
-  words(ctx, signed('soup'), from + both - wideOf(signed('soup')) / 2, 134, 9, '#3a2632');
-  picture(ctx, 's..s..s .s..s.. bbbbbbb .bbbbb. ..bbb..', { s: '#9a8f9c', b: '#c9453d' }, 737, 137);
+  words(ctx, signed('dog'), from + dog / 2, 119, 9, '#a59a9c');
+  slab(ctx, '#b23f3c', from - 1, 116, dog + 2, 1);
+  words(ctx, signed('soup'), from + both - wideOf(signed('soup')) / 2, 119, 9, '#3a2632');
+  // And the rest of it, which would not go on that one: hung from it, and not dry yet.
+  const more = Math.max(wideOf(signed('second1')), wideOf(signed('second2')) + 20) + 6;
+  const under = 740 - Math.round(more / 2);
+  for (const x of [729, 751]) slab(ctx, iron[0], x, 122, 1, 4);
+  slab(ctx, '#3a2632', under - 1, 125, more + 2, 20);
+  slab(ctx, '#fdf3d6', under, 126, more, 18);
+  slab(ctx, '#ffffff', under, 126, more, 1);
+  slab(ctx, '#d9c8a8', under, 143, more, 1);
+  words(ctx, signed('second1'), 740, 133, 9, '#c9362f');
+  words(ctx, signed('second2'), 736, 141, 9, '#c9362f');
+  for (const [dx, long] of [[-20, 3], [9, 2], [22, 4]]) if (Math.abs(dx) < more / 2 - 3) slab(ctx, '#c9362f', 740 + dx, 133, 1, long);
+  picture(ctx, 's..s..s .s..s.. bbbbbbb .bbbbb. ..bbb..', { s: '#9a8f9c', b: '#c9453d' }, 736 + Math.ceil(wideOf(signed('second2')) / 2) + 3, 136);
 }
 
 /* --------------------------------------------------------------- all of it */
@@ -1089,6 +1098,8 @@ function trollAt(ctx: Ctx, f: Frame, speaks: boolean): void {
   if (f.cued?.name === 'dunk') mood = f.cued.age < 0.7 ? 'shoves' : 'gloat';
   if (s.flags.scarf && combed && key.startsWith('scarf.')) mood = 'shy';
   mood = moodOf(key) ?? mood;
+  // With both arms full, and not wanting to be told whose it is.
+  if (held(f.paco)) mood = 'gloat';
   if (key === 'mumcall.goes') {
     // Down to the harbour, by the way Paco came, at the run of somebody who has been called in for his tea.
     if (f.still || age > 2.6) return;
@@ -1319,6 +1330,10 @@ function carving(ctx: Ctx, verse: NonNullable<ReturnType<typeof carved>>): void 
   }
 }
 
+/** What he has under his sign goes up while he says so, and not while he is still deciding which way round a scarf goes. */
+export const warm = (f: Pick<Frame, 'story' | 'line' | 'still'>): boolean =>
+  !!f.story.flags.scarf && f.line?.key !== 'scarf.on' && f.line?.key !== 'scarf.cow' && (f.line?.key !== 'scarf.keep' || f.still || f.line.age > 1.4);
+
 /** Whoever is there, and whatever moves. */
 export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says: (who: Speaker) => boolean): void {
   const t = passing(f);
@@ -1344,13 +1359,21 @@ export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says:
   if (weather === 'rain') parasol(ctx, 1404, 300);
   drawCowHome(ctx, 1352, 302, says('cow') || key === 'look.cowHome', says('cow') ? f.clock : t, f.story.items.includes('table') && Math.abs(f.paco.x - 1352) < 300);
   // And what it says under that, since he had the towel.
-  if (f.story.flags.scarf) {
+  if (warm(f)) {
     const [r, up] = [boardFor(23, 2, 'warm1', 'warm2'), signed('warm2') ? 14 : 0];
     slab(ctx, '#3a2632', 188 - r, 274 - up, r * 2 + 4, 20 + up);
     slab(ctx, '#d9443f', 190 - r, 276 - up, r * 2, 16 + up);
     slab(ctx, '#f47a62', 190 - r, 276 - up, r * 2, 2);
     words(ctx, signed('warm1'), 190, 290 - up, 9, '#fff6e0');
     words(ctx, signed('warm2'), 190, 290, 9, '#fff6e0');
+  }
+  // Over all of it whose it is, in chalk, in wee letters, since somebody asked him.
+  if (f.story.asked.includes('troll.named')) {
+    const r = boardFor(28, 4, 'ramon');
+    slab(ctx, '#3a2632', 188 - r, 184, r * 2 + 4, 22);
+    slab(ctx, '#46655c', 190 - r, 186, r * 2, 18);
+    slab(ctx, '#7f9d8c', 190 - r, 186, r * 2, 2);
+    words(ctx, signed('ramon'), 190, 200, 9, '#fffaf0');
   }
   // Behind it, for as long as he has his hands over its ears.
   const deaf = f.line?.key === 'tro.sorry3';

@@ -143,7 +143,7 @@ describe('up the hill', () => {
     const first = go(s, act(s, 'give', 'dog', 'plate'));
     go(s, choose(s, 'no'));
     const second = go(s, act(s, 'give', 'dog', 'plate'));
-    expect(second).toContain('dog.back');
+    expect(second).toContain('dog.back2');
     expect(second.length).toBeLessThan(first.length);
     expect(s.talk).toBe('sure1');
   });

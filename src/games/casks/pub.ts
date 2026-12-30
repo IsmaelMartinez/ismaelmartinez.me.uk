@@ -1,6 +1,5 @@
 /** The Drookit Donkey with everybody in it: the bout at the bar and what the room makes of it, and how far the bill has got. */
 import { hash01 } from '../engine';
-import { drawHalo } from './angels';
 import { glow, oval, poly, slab, stroke, type Ctx } from './brush';
 import { dolors, quim, stool, type Bout } from './crew';
 import { barAfter, beatOf, DANCE, drawAlone, drawApron, drawCouple, HOLDING } from './dance';
@@ -17,6 +16,7 @@ import type { Frame } from './render';
 import { LIGHT } from './scene';
 import type { Speaker, Weather } from './story';
 import { picture } from './tones';
+import { drawHalo } from './later';
 
 /** The bill comes down the front of the bar for so long and goes along the floor after that, as far as the door. */
 const DROP = 78;
@@ -126,10 +126,14 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
       person(ctx, TABLE, 302, GERALD.watch, { face: looks ? -1 : 1, clock: f.clock, talking: true });
       return;
     }
-    if (up === null || f.still) return;
-    const x = TABLE - (f.clock - up) * 74;
+  }
+  /** Along the wall, since the shorter way goes through somebody's office. */
+  function walksOff(ctx: Ctx, f: Frame, line: LineKey | null): void {
+    if (up === null || f.still || line === 'ger.lunch') return;
+    const since = f.clock - up;
+    const x = TABLE - since * 74;
     if (x < 50) up = null;
-    else person(ctx, x, 302, GERALD.shop, { face: -1, clock: f.clock, stride: (TABLE - x) * 0.13 });
+    else person(ctx, x, 302 - Math.round(Math.min(1, since / 0.3) * 14) * 2, GERALD.shop, { face: -1, clock: f.clock, stride: (TABLE - x) * 0.13 });
   }
 
   /** The button comes down, the table jumps, and so does everybody at it. */
@@ -242,6 +246,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     fire(ctx, t);
     floorLight(ctx, t, { sun: 'rgba(255,226,150,0.3)', wind: 'rgba(230,226,200,0.17)', rain: null, fog: 'rgba(214,226,230,0.12)' }[weather]);
     const slammed = line === 'gran.double' && (f.still || age > SLAM + 0.1);
+    walksOff(ctx, f, line);
     // Regulars along the wall, who have not gone home since the speech.
     for (const [x, i] of [[222, 2], [346, 5], [540, 8], [556, 3]] as const) {
       person(ctx, x, 288 - hop(x), passer(i), { face: turn(x, x < 400 ? 1 : -1), clock: hush || kiss ? 0 : own('crowd'), arms: good || hop(x) || (x < 400 && slammed) ? 'up' : 'hold', talking: says('crowd') });

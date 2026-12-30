@@ -6,14 +6,14 @@
 import { hash01 } from '../engine';
 import type { PacoPose } from './people';
 import { glow, oval, poly, slab, stroke, tone, words, type Ctx } from './brush';
-import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, FAR_OIL, HARD_SKIN, OIL, RUBBER } from './crew';
+import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, COAT_PAINT, FAR_OIL, FAR_SUEDE, HARD_SKIN, OIL, RUBBER, SUEDE } from './crew';
 import { evening, glints, HOURS, LIGHTS, LINE, lit, lowSun, SIDE } from './dusk';
 import { mouthAt, ramp, rgb, Sheet, type Picture } from './figure';
 import type { Shapes } from './fog';
 import { drawIsle } from './isle';
 import type { LineKey } from './lines/en';
 import { FAR_LEATHER, HEAD, JEANS, OPEN, PAINT, RUBBER as GREEN, SHIRT, SKIN } from './paco';
-import { CAST, drawCask, drawGull, drawPaco, person } from './people';
+import { drawCask, drawGull, drawPaco, person, smudgeOf } from './people';
 import { PIXEL, stamp, within } from './pixels';
 import { H, W } from './places';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
@@ -24,6 +24,7 @@ import { drawSpyglass, SHOUTS } from './spyglass';
 import type { Speaker, Weather } from './story';
 import { armsOf } from './acting';
 import { picture } from './tones';
+import { herLook } from './wreck-out';
 
 /** Where the four of them stand. */
 export const STERN = { paco: 262, cask: 322, captain: 394, table: 466, floor: 316 } as const;
@@ -32,7 +33,7 @@ const RAIL = 312;
 
 const HOUR: Partial<Record<LineKey, number>> = {
   'sail.paco': 1, 'sail.fernando': 1, 'sail.yes': 1, 'sail.sit': 1, 'sail.litres': 1, 'sail.damp': 1, 'sail.knock': 2, 'sail.new': 2, 'sail.knows': 2, 'sail.arm': 3, 'sail.nolook': 3, 'sail.ready': 2, 'sail.years': 2, 'sail.home': 3, 'sail.1974': 3,
-  'sail.sea': 4, 'sail.why': 4, 'sail.dontknow': 4, 'sail.pause': 5, 'sail.this': 6, 'sail.side': 6, 'sail.ofsea': 6, 'sail.island': 7
+  'sail.sea': 4, 'sail.why': 4, 'sail.dontknow': 4, 'sail.pause': 5, 'sail.fine': 5, 'sail.this': 6, 'sail.side': 6, 'sail.ofsea': 6, 'sail.island': 7
 };
 /** From here on they have their backs to us. */
 const WATCHED = 4;
@@ -321,6 +322,8 @@ interface Behind {
   boot: boolean;
   /** Her tea has got as far as her mouth. */
   sip: boolean;
+  /** Whether it is the coat from the shop window that is turned to us. */
+  coat: boolean;
 }
 const kept = new Map<string, Picture>();
 const once = (name: string, of: Behind, face: 1 | -1, build: (s: Sheet) => void): Picture => {
@@ -371,7 +374,8 @@ const captainBehind = (of: Behind): Picture => once('captain', of, of.round ? -1
   }
   // The arm with the tea in it is on the side of the table, whichever way she looks.
   const arm = (side: number, tea: boolean) => {
-    const c = side * way < 0 ? OIL : FAR_OIL;
+    const [near, far] = of.coat ? [SUEDE, FAR_SUEDE] : [OIL, FAR_OIL];
+    const c = side * way < 0 ? near : far;
     const [ex, ey] = [side * 15, up + 11];
     const [hx, hy] = tea && of.sip ? [side * 10, up - 1] : [side * 15, up + 3];
     s.limb(6, c, side * 9, up + 5, ex, ey, hx, hy);
@@ -385,7 +389,7 @@ const captainBehind = (of: Behind): Picture => once('captain', of, of.round ? -1
   };
   arm(-way, false);
   arm(way, true);
-  draw(s, CAPTAIN_PAINT, OILSKIN_BACK, -12, up);
+  draw(s, of.coat ? COAT_PAINT : CAPTAIN_PAINT, OILSKIN_BACK, -12, up);
   if (of.round) {
     draw(s, CAPTAIN_PAINT, of.mouth ? [...CAPTAIN.slice(0, 12), ...CAPTAIN_MOUTH[of.mouth], ...CAPTAIN.slice(12 + CAPTAIN_MOUTH[of.mouth].length)] : CAPTAIN, -9, up - 13);
     draw(s, CAPTAIN_PAINT, TRESS, -9, up + 1);
@@ -402,6 +406,17 @@ const held = (n: number): number => Math.min(1, Math.max(0, n));
 const told = { hour: 0, was: 0, since: -99, isle: ISLE_AT[0], from: ISLE_AT[0], size: AWAY, grew: AWAY, line: null as LineKey | null, sun: [...LIGHTS[0].sun], left: [...LIGHTS[0].sun], clock: -99 };
 /** How long it takes for the light to go from one hour to the next. */
 const TURNS = 2.6;
+/** Where the sun is when there is nothing left of it to be seen, and how long it takes over it. */
+const SET = [500, 204] as const;
+export const SETS = 3;
+/** Hers: a cask on an island, in the sea. The island has never been asked what its flag is, and this is what she had. */
+const ensign = (i: number, j: number): 'c' | 'b' | 'g' | 'G' | 'w' | 'k' => {
+  const x = Math.abs(i - 14.5);
+  if (x < (j === 1 || j === 6 ? 3 : 4) && j > 0 && j < 7) return j === 2 || j === 5 ? 'k' : 'w';
+  if (j > 10) return j === 11 && i % 4 < 2 ? 'c' : 'b';
+  return x < 12 && j >= 11 - 5 * (1 - (x / 12) ** 2) ? (i > 17 ? 'G' : 'g') : 'c';
+};
+const ENSIGN = { c: ['#fff8e8', '#dccfc4'], b: ['#3f8fc0', '#2c6a98'], g: ['#6cb45c', '#4c8a4c'], G: ['#4f9a50', '#3a7444'], w: ['#d09050', '#a86c3c'], k: ['#5a3428', '#43282a'] } as const;
 
 function tell(f: Frame): void {
   const key = f.line?.key ?? null;
@@ -419,7 +434,11 @@ function tell(f: Frame): void {
   const k = f.still ? 1 : ease(held((f.clock - told.since) / TURNS));
   const slow = f.still ? 1 : ease(held((f.clock - told.since) / (TURNS * 2)));
   told.isle = told.from + (ISLE_AT[hour] - told.from) * k;
-  told.sun = told.left.map((v, i) => v + (LIGHTS[hour].sun[i] - v) * slow);
+  // It goes down while we are told that it does, and all of it.
+  const down = key === 'sail.pause';
+  if (down && fresh) told.sun = [...(told.left = [...LIGHTS[hour].sun])];
+  const [to, by] = down ? [SET, f.still ? 1 : ease(held((f.line!.age - 0.2) / SETS))] : [LIGHTS[hour].sun, slow];
+  told.sun = told.left.map((v, i) => v + (to[i] - v) * by);
   // Every goodbye is said from a little farther off.
   const step = SHOUTS.indexOf(key as LineKey);
   let size: number = AWAY;
@@ -465,8 +484,11 @@ function flags(ctx: Ctx, t: number, windy: boolean): void {
   for (let i = 0; i < 15; i++) {
     const [x, y] = [21 + i * 4, 102 + (i > 1 ? wave(i) : 0) + i * (windy ? 0 : 0.8)];
     const c = Math.cos(t * 3.2 - i * 0.9) > 0.3;
-    slab(ctx, c ? '#ec6350' : '#c9403c', x, y, 4, 30);
-    slab(ctx, c ? '#ffd968' : '#e0a83c', x, y + 10, 4, 8);
+    for (const col of [i * 2, i * 2 + 1]) for (let j = 0, from = 0; j < 15; j++) {
+      if (j < 14 && ensign(col, j + 1) === ensign(col, from)) continue;
+      slab(ctx, ENSIGN[ensign(col, from)][c ? 0 : 1], x + (col - i * 2) * 2, y + from * 2, 2, (j + 1 - from) * 2);
+      from = j + 1;
+    }
   }
   const paint = ['#3f7fb0', '#f0c04c', '#fff8e8', '#d9534a', '#4f9a6a'];
   stroke(ctx, '#5c4a50', 1, 18, 96, 80, 72, 150, 40, 226, -4);
@@ -500,22 +522,22 @@ function aboard(c: Ctx, f: Frame, says: (who: Speaker) => boolean, hour: number,
       const clock = own(who);
       const talks = says(who);
       // She takes hers when there is nothing left to say.
-      const of: Behind = { round: talks, mouth: mouthAt({ talking: talks, clock }), breath: Math.sin(clock * 1.7 + (who === 'paco' ? 0 : 2)) > 0.2 ? 1 : 0, shod: !!f.paco.shod, boot: f.paco.boot, sip: who === 'captain' && !talks && (f.still || Math.sin(clock * 0.55) > 0.75) };
+      const of: Behind = { round: talks, mouth: mouthAt({ talking: talks, clock }), breath: Math.sin(clock * 1.7 + (who === 'paco' ? 0 : 2)) > 0.2 ? 1 : 0, shod: !!f.paco.shod, boot: f.paco.boot, sip: who === 'captain' && !talks && (f.still || Math.sin(clock * 0.55) > 0.75), coat: who === 'captain' && !!f.story.flags.weekend };
       const made = who === 'paco' ? pacoBehind(of) : captainBehind(of);
       stamp(c, made.canvas, x, y, made.ox, made.oy);
     };
     oval(c, 'rgba(38,26,52,0.26)', px, y, 18, 4);
     oval(c, 'rgba(38,26,52,0.26)', cx, y, 26, 5);
     stand('paco', px);
-    drawCask(c, cask, y + 2, 0.75, notYet);
+    drawCask(c, cask, y + 2, 0.75, notYet, smudgeOf(f.story));
     stand('captain', cx);
     return;
   }
   const arms = armsOf('captain', f);
-  person(c, cx, floor, CAST.captain, { face: -1, talking: says('captain'), clock: own('captain'), arms: arms === 'up' ? 'up' : 'hips' });
+  person(c, cx, floor, herLook(f.story), { face: -1, talking: says('captain'), clock: own('captain'), arms: arms === 'up' ? 'up' : 'hips' });
   // Something in there has manners.
   const back = f.line?.key === 'sail.knock' && !f.still ? KNOCKS.back.findIndex(at => f.line!.age > at && f.line!.age < at + 0.22) : -1;
-  drawCask(c, cask + (back < 0 ? 0 : Math.floor(f.line!.age * 18) % 2 ? 2 : -2), floor + 2, 0.75, notYet);
+  drawCask(c, cask + (back < 0 ? 0 : Math.floor(f.line!.age * 18) % 2 ? 2 : -2), floor + 2, 0.75, notYet, smudgeOf(f.story));
   if (back >= 0) for (const [dx, dy, w, h] of [[-34, -44, 8, 2], [-32, -56, 6, 2], [26, -44, 8, 2], [26, -56, 6, 2]]) slab(c, '#fff6d8', cask + dx, floor + dy, w, h);
   const him: PacoPose = { ...f.paco, casks: 0, clock: f.still && !f.paco.talking ? 0 : f.clock };
   // He pats it.

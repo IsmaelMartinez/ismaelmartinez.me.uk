@@ -6,21 +6,15 @@
 import { hash01 } from '../engine';
 import { beach, beachNear } from './beach';
 import { oval, poly, slab, type Ctx } from './brush';
-import { butcherNear, butcherRoom } from './butcher-art';
-import { deck, deckNear } from './deck';
 import { harbour, harbourNear } from './harbour';
-import { hill, hillNear } from './hill';
 import { pubRoom, pubNear } from './inside';
-import { lastBeach, lastBeachNear } from './lastbeach-art';
-import { manor, manorNear } from './manor';
 import { PIXEL } from './pixels';
 import { H, INDOORS, W, WIDTH, type Place } from './places';
 import { shopNear, shopRoom } from './shop';
 import { square, squareNear } from './square';
-import { still, stillNear } from './still';
 import type { Weather } from './story';
-import { wreckNear, wreckRoom } from './wreck-art';
 import { fill, mix, rough, shades, streak } from './tones';
+import { butcherNear, butcherRoom, deck, deckNear, hill, hillNear, lastBeach, lastBeachNear, manor, manorNear, still, stillNear, wreckNear, wreckRoom } from './later';
 
 export type Stage = Place;
 export type Outdoors = Exclude<Place, 'pub' | 'shop' | 'still' | 'house' | 'butcher' | 'night' | 'wreck'>;

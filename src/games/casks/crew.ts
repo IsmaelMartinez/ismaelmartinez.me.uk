@@ -156,7 +156,7 @@ const COLLAR = rowsOf(`
   .......fFFfFFf......`);
 export const COAT_PAINT: Paints = { ...CAPTAIN_PAINT, Y: rgb('#f2a05c'), y: rgb('#d9703a'), o: rgb('#a8472e'), O: rgb('#6d2c30'), K: rgb('#fff3d6'), G: rgb('#d8c3a4'), F: rgb('#fff3d6'), f: rgb('#d8c3a4') };
 export const COAT: readonly string[] = COLLAR;
-const [SUEDE, FAR_SUEDE] = [ramp('#d9703a', '#b04c30'), ramp('#a8472e')];
+export const [SUEDE, FAR_SUEDE] = [ramp('#d9703a', '#b04c30'), ramp('#a8472e')];
 
 /** As she is every day, or in the coat she packed in 1974. */
 export function captain(m: Moment, coat = false): Picture {

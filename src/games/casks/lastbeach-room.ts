@@ -238,9 +238,15 @@ export function sweep(ctx: Ctx, t: number, dim: boolean): void {
   const turn = Math.cos(t * 0.45);
   const reach = Math.round(turn * 18) / 18;
   const wide = Math.abs(reach);
-  for (const [k, open, a] of [[1, 34, 0.07], [0.72, 22, 0.08], [0.45, 12, 0.1]]) {
+  // Rounded at the far end, where it gives out: light does not stop at a line.
+  for (const [k, open, a] of [[1, 34, 0.045], [0.88, 31, 0.04], [0.72, 24, 0.05], [0.56, 18, 0.05], [0.4, 11, 0.06]]) {
     const end = x + reach * 420 * k;
-    poly(ctx, `rgba(255,240,190,${dim ? a / 2 : a})`, x, y - 4, end, y - open * wide - 4, end, y + open * wide * 0.7 + 4, x, y + 4);
+    const [up, down] = [open * wide + 4, open * wide * 0.7 + 4];
+    const nose = Array.from({ length: 9 }, (_, i) => {
+      const u = (i / 8) * Math.PI - Math.PI / 2;
+      return [end + Math.cos(u) * reach * 46 * k, y + Math.sin(u) * (u < 0 ? up : down)];
+    });
+    poly(ctx, `rgba(255,240,190,${dim ? a / 2 : a})`, x, y - 4, ...nose.flat(), x, y + 4);
   }
   if (wide < 0.35) for (const r of [26, 16, 9]) oval(ctx, 'rgba(255,240,190,0.16)', x, y, r + (0.35 - wide) * 12);
 }
@@ -288,6 +294,19 @@ export function upTheHill(ctx: Ctx, how: 'out' | 'waves' | 'lit', t: number): vo
   slab(ctx, '#3a2c50', x + 10, y + 4, 4, 6);
   slab(ctx, '#3a2c50', x + 10, y + 2, 4, 2);
   slab(ctx, '#3a2c50', x + (up ? 14 : 16), y, 2, 6);
+}
+
+/** Whoever is still up, over there: a window to each thing that has not been seen to, the farthest from the water last. */
+const UP = [[958, 206], [1012, 212], [1066, 170], [1094, 184]] as const;
+export function lights(ctx: Ctx, n: number): void {
+  UP.forEach(([x, y], i) => {
+    const lit = i >= UP.length - n;
+    if (lit) for (const [k, a] of [[20, 0.08], [14, 0.12]]) oval(ctx, `rgba(255,216,115,${a})`, x + 4, y, k, k * 0.8);
+    poly(ctx, '#141f4c', x - 10, y - 6, x + 4, y - 16, x + 18, y - 6);
+    slab(ctx, '#1c2a5e', x - 8, y - 6, 24, 14);
+    slab(ctx, lit ? '#ffd873' : '#2a3a72', x, y - 4, 8, 8);
+    if (lit) slab(ctx, '#fff2b8', x, y - 4, 4, 4);
+  });
 }
 
 /** Every window there is between here and the harbour, open to hear what that was. */

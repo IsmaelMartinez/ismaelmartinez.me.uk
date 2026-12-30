@@ -269,17 +269,20 @@ const down = (z: number): number => Math.round(z * 0.4);
 const wayOf = (face: Spot): 1 | -1 => (face[0] >= -0.01 ? 1 : -1);
 const backOf = (p: { face: Spot }): boolean => p.face[1] < -0.62;
 
+/** On a beach at night, with nobody to see, the donkey stands up as tall as it is. */
+const hipOf = (p: Pose): number => HIP[p.who] - (p.who === 'donkey' && p.awake ? 7 : 0);
+
 /** A shoulder: 1 for the left one. */
 function shoulder(p: Pose, side: 1 | -1): At {
   const wide = { paco: 5, dolors: 9, donkey: 6 }[p.who];
-  return [p.at[0] + p.face[1] * wide * side + (p.who === 'donkey' ? p.face[0] * 3 : 0), HIP[p.who] - LONG[p.who] - p.rise + down(p.at[1])];
+  return [p.at[0] + p.face[1] * wide * side + (p.who === 'donkey' ? p.face[0] * 3 : 0), hipOf(p) - LONG[p.who] - p.rise + down(p.at[1])];
 }
 
 function body(sheet: Floor, p: Pose): void {
   const { who, at, face } = p;
   const [way, back] = [wayOf(face), backOf(p)];
   const y = down(at[1]);
-  const hip = HIP[who] - p.rise + y;
+  const hip = hipOf(p) - p.rise + y;
   // The foot that is farther off first.
   const order = [...p.feet].sort((a, b) => a.at[1] - b.at[1]);
   order.forEach((foot, i) => {

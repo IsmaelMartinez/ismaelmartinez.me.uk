@@ -740,8 +740,8 @@ const TOP: Look = {
 const FLOORS = [[4, 26], [3, 45], [2, 64]] as const;
 const ABREAST = 11;
 
-/** The human tower: everybody's uncle at the bottom, and floors of people on their shoulders. `up` is all of it, with a girl on top, who is three metres short of the hat, and `score` is what the uncles with a hand free make of a throw. */
-export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: boolean, clock: number, girl: 'speaks' | 'reaches' | 'ducks' = 'reaches', score?: string): void {
+/** The human tower: everybody's uncle at the bottom, and floors of people on their shoulders. `up` is all of it, with a girl on top, who is three metres short of the hat, and `score` is what the uncles with a hand free make of a throw. In the middle of the third row there is nobody, with an arm round him from either side; `third` is how much of him there is to be seen. */
+export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: boolean, clock: number, girl: 'speaks' | 'reaches' | 'ducks' = 'reaches', score?: string, third = 0): void {
   const lean = Math.sin(clock * 1.7) * (up ? 1.1 : 0.7);
   const put = (p: Picture, px: number, py: number) => stamp(ctx, p.canvas, x + Math.round(px) * 2, y + Math.round(py) * 2, p.ox, p.oy);
   /** The higher, the farther. */
@@ -756,9 +756,22 @@ export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 
   }
   FLOORS.map((f, i) => [...f, i] as const).reverse().forEach(([n, high, f]) => {
     const at = (i: number) => sway(high) + (i - (n - 1) / 2) * ABREAST;
-    for (let i = 0; i < n; i++) put(bodyOf(i === 0 ? -1 : i === n - 1 ? 1 : 0), at(i), 19 - high);
+    const nobody = (i: number) => n === 3 && i === 1;
+    const faintly = (paint: () => void) => {
+      if (!third) return;
+      ctx.save();
+      ctx.globalAlpha = third;
+      paint();
+      ctx.restore();
+    };
+    for (let i = 0; i < n; i++) if (!nobody(i)) put(bodyOf(i === 0 ? -1 : i === n - 1 ? 1 : 0), at(i), 19 - high);
+    if (n === 3) faintly(() => put(bodyOf(0), at(1), 19 - high));
     for (let i = 0; i < n - 1; i++) put(yoke(), at(i), -high);
-    for (let i = 0; i < n; i++) put(headOf(f * 4 + i), at(i), -high - strain(f * 4 + i));
+    for (let i = 0; i < n; i++) if (!nobody(i)) put(headOf(f * 4 + i), at(i), -high - strain(f * 4 + i));
+    if (n === 3) faintly(() => {
+      put(headOf(f * 4 + 1), at(1), -high);
+      put(raised(1), at(1) + 5, 2 - high - (Math.sin(clock * 6) > 0 ? 1 : 0));
+    });
     if (!up || score) return;
     // Every other one has a slice of what it was all about, and takes his time over it.
     for (let i = (f + 1) % 2; i < n; i += 2) {

@@ -57,4 +57,4 @@ export const MOANS: readonly Spot[] = [
 export const MOANS_BACK: readonly Spot[] = ['captain', 'fisher', 'dolors', 'granny', 'hamish', 'nuria', 'quim', 'lawyer', 'tower', 'gerald'];
 
 /** What there is something else to be said about, on a second look. */
-export const AGAIN: readonly Spot[] = ['slept', 'cat', 'stall', 'statue', 'church', 'ferry', 'wreck', 'castle', 'portrait', 'menu', 'bottles', 'donkey', 'shop', 'phone', 'fire', 'banner', 'father', 'signpost', 'book', 'rack', 'family', 'telescope', 'gate', 'hams', 'urn', 'notice', 'tables', 'roll', 'teapot', 'porthole', 'heap'];
+export const AGAIN: readonly Spot[] = ['slept', 'crab', 'cat', 'stall', 'statue', 'church', 'ferry', 'wreck', 'castle', 'portrait', 'menu', 'bottles', 'donkey', 'shop', 'phone', 'fire', 'banner', 'father', 'signpost', 'book', 'rack', 'family', 'telescope', 'gate', 'hams', 'urn', 'notice', 'tables', 'roll', 'teapot', 'porthole', 'heap'];

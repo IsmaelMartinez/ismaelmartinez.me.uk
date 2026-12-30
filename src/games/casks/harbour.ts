@@ -836,32 +836,6 @@ function booth(ctx: Ctx): void {
   picture(ctx, POUND, { k: '#7a2436' }, board + 12, 181);
 }
 
-/** Luggage that has been waiting since the last ferry but one. */
-function luggage(ctx: Ctx): void {
-  ctx.save();
-  ctx.translate(24, 0);
-  under(ctx, 1398, 300, 34);
-  for (const [x, y, w, h, c] of [[1372, 300, 30, 22, '#96603c'], [1404, 300, 24, 28, '#4f735c'], [1376, 278, 22, 14, '#b05a44']] as const) {
-    slab(ctx, '#33241c', x + w * 0.34, y - h - 5, w * 0.34, 5);
-    slab(ctx, '#d9ccb0', x + w * 0.34 + 2, y - h - 3, w * 0.34 - 4, 3);
-    slab(ctx, tone(c, -0.5), x - 1, y - h - 1, w + 2, h + 1);
-    slab(ctx, c, x, y - h, w, h - 1);
-    slab(ctx, tone(c, 0.38), x, y - h, w, 2);
-    slab(ctx, tone(c, 0.2), x, y - h, 2, h - 1);
-    slab(ctx, tone(c, -0.24), x + w - 6, y - h + 2, 6, h - 3);
-    for (const dx of [0.2, 0.68]) {
-      slab(ctx, '#4e3430', x + w * dx, y - h, 4, h - 1);
-      dot(ctx, '#e8b548', x + w * dx, y - h + 6, 2, 1);
-    }
-    for (const [dx, dy] of [[0, 0], [w - 4, 0], [0, h - 5], [w - 4, h - 5]]) slab(ctx, tone(c, -0.36), x + dx, y - h + dy, 4, 4);
-  }
-  slab(ctx, '#5a8ab0', 1384, 286, 8, 6);
-  dot(ctx, '#f7edd4', 1386, 288, 2);
-  slab(ctx, '#f7edd4', 1414, 284, 6, 8);
-  dot(ctx, '#c9453d', 1416, 286);
-  ctx.restore();
-}
-
 /** Nets in a heap, crates, and the fish that got into them for somebody else. */
 function catches(ctx: Ctx): void {
   under(ctx, 1562, 302, 54);
@@ -1095,7 +1069,6 @@ export function harbour(ctx: Ctx): void {
   perch(ctx);
   fares(ctx);
   booth(ctx);
-  luggage(ctx);
   for (const x of LAMPS) lamp(ctx, x, 300);
   tally(ctx, 0);
   catches(ctx);
@@ -1118,7 +1091,7 @@ export const harbourShapes: Shapes = {
       for (const draw of [shop, pubFront, donkeySign, steps, corner]) draw(ctx);
     }],
     ['near', ctx => {
-      for (const draw of [phoneBox, tomatoes, pots, bollard, luggage, catches, waymark]) draw(ctx);
+      for (const draw of [phoneBox, tomatoes, pots, bollard, catches, waymark]) draw(ctx);
       for (const x of LAMPS) lamp(ctx, x, 300);
       tally(ctx, 0);
     }]

@@ -1,8 +1,8 @@
 /** What the words may not cover: whatever has just moved, or is about to, in a place where it can happen under a balloon. */
 import type { LineKey } from './lines/en';
-import { STEEPLE } from './places';
-import { shouted, VIEW } from './spyglass';
+import { STEEPLE, W, WIDTH } from './places';
 import type { Speaker, Story } from './story';
+import { GAP, gapAt, shouted, VIEW } from './later';
 
 /** x, y, width and height, in units of the place. */
 export type Box = readonly [number, number, number, number];
@@ -20,8 +20,14 @@ const SPEAKER: Box = [1014, 14, 86, 106];
 /** And round him: the bell, the gull and Hamish at the foot of it. */
 const ALOFT: readonly Box[] = [[1040, 134, 44, 38], [1114, 104, 66, 46], [1098, 176, 74, 54]];
 
+/** Who is winning at the sink. */
+const SLATE: Box = [1122, 98, 114, 60];
+
+/** She is what there is to look at that night, near or far. */
+const MOON: Box = [516, 8, 88, 98];
+
 /** What is seen through a telescope: from the ship, and by the two on the hill. */
-const GLASS: Box = [VIEW.x - VIEW.r, VIEW.y - VIEW.r, VIEW.r * 2, VIEW.r * 2];
+const glassBox = (): Box => [VIEW.x - VIEW.r, VIEW.y - VIEW.r, VIEW.r * 2, VIEW.r * 2];
 const EYEPIECE: Box = [12, 34, 124, 124];
 const SPIED: readonly LineKey[] = ['mean.thin', 'mean.sent', 'mean.across'];
 
@@ -29,6 +35,8 @@ const SPIED: readonly LineKey[] = ['mean.thin', 'mean.sent', 'mean.across'];
 export function onlookers(s: Story, line: LineKey | null): readonly Speaker[] {
   if (s.place === 'pub' && s.talk === 'quim') return ['dolors'];
   if (s.place === 'butcher' && s.flags.hiding) return (['dolors', 'hamish', 'fisher'] as const).filter(who => s.asked.includes(`ham.${who}`));
+  // In the sun, with everybody on their feet, there is a row of faces at the height of his.
+  if (s.place === 'butcher' && s.flags.aired && !s.flags.against && !s.asked.includes('steak.slice')) return ['nuria', 'carme', 'granny', 'fisher', 'lawyer', 'hamish', 'dolors', 'quim'];
   return s.place === 'butcher' && !!line?.startsWith('rub.') ? ['hamish'] : [];
 }
 
@@ -37,7 +45,10 @@ const SCORED: readonly LineKey[] = ['hat.nine', 'hat.ten', 'hat.crowd', 'hat.yes
 export function keepOff(s: Story, line: LineKey | null, his: boolean, paco: { x: number; y: number }): readonly Box[] {
   if (s.night) return [];
   if (s.away) return line && SPIED.includes(line) ? [EYEPIECE] : [];
-  if (s.place === 'deck') return shouted(line) ? [GLASS] : [];
+  if (s.place === 'deck') return shouted(line) ? [glassBox()] : [];
+  if (s.place === 'night') return s.flags.blanket ? [] : [MOON];
+  if (s.place === 'house' && gapAt(line)) return [[WIDTH.house - W + GAP.x - VIEW.r, GAP.y - VIEW.r, VIEW.r * 2, VIEW.r * 2]];
+  if (s.place === 'house') return s.talk === 'washing' || (line && /^(scr|pud)\./.test(line)) ? [SLATE] : [];
   if (s.place !== 'square') return [];
   const boxes: Box[] = s.flags.fed ? [GIRL] : [];
   if (paco.x === STEEPLE[0] && paco.y === STEEPLE[1]) return [...boxes, his ? SPEAKER : MAN, ...ALOFT, ...(line && SCORED.includes(line) ? [CARDS] : [])];

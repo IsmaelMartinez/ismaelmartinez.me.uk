@@ -980,6 +980,15 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
 
 /** While he has it in his hand: the glass, held up, looked into, and turned round to see if it is any better from there. */
 const HOLDS: Partial<Record<string, Act>> = { 'drink.petrol': 'frazzled', 'drink.pause': 'inspect', 'drink.good': 'give' };
+/** Where a glass goes that is in his hand, in whichever hand it is in, for something that he is doing. */
+export function glassAt(f: Frame, act: Act): readonly [x: number, y: number] {
+  const pose = POSTURES[act];
+  const hand = pose.holds === 'near' ? pose.near : pose.far;
+  const x = (pose.holds === 'near' ? -1.5 : 5) + (pose.lean ?? 0) + hand[2];
+  const breath = !f.still && Math.sin(f.clock * 1.9) > 0.2 ? 1 : 0;
+  const y = -28 + (pose.dip ?? 0) - breath + 4 + hand[3];
+  return [f.paco.x + (f.paco.face > 0 ? x + 1 : -x - 5) * 2, f.paco.y + Math.round(y - 5) * 2];
+}
 export function drawDram(ctx: Ctx, f: Frame): void {
   const line = f.line?.key ?? '';
   const act = swigs(f) ?? HOLDS[line];
@@ -992,13 +1001,8 @@ export function drawDram(ctx: Ctx, f: Frame): void {
     }
   }
   if (!act || f.paco.act !== act) return;
-  const pose = POSTURES[act];
-  const hand = pose.holds === 'near' ? pose.near : pose.far;
-  const x = (pose.holds === 'near' ? -1.5 : 5) + (pose.lean ?? 0) + hand[2];
-  const breath = !f.still && Math.sin(f.clock * 1.9) > 0.2 ? 1 : 0;
-  const y = -28 + (pose.dip ?? 0) - breath + 4 + hand[3];
+  const [gx, gy] = glassAt(f, act);
   const age = f.still ? 0 : (f.line?.age ?? 0);
-  const [gx, gy] = [f.paco.x + (f.paco.face > 0 ? x + 1 : -x - 5) * 2, f.paco.y + Math.round(y - 5) * 2];
   if (line === 'drink.pause' && age > 1.2 && age < 2.6) {
     // From over the top there is a ring, and a small round disappointment in it.
     dram(ctx, ['.hhg.', 'hAaAg', 'gaAab', '.gbb.'], gx - 2, gy);

@@ -75,8 +75,9 @@ describe('Two Casks: chapter one, up to the hat', () => {
     join(s, 'bread', 'tomato');
     expect(pick(s, 'slice')).toContain('slice.silence');
     expect(s.items).toContain('bread');
-    expect(s.items).not.toContain('tomato');
-    play(s, 'take', 'tomatoes');
+    // He took two, and the other one saw.
+    expect(s.items).toContain('tomato');
+    expect(s.count.spare).toBe(0);
     join(s, 'bread', 'tomato');
     pick(s, 'rub');
     join(s, 'rubbed', 'oil');
@@ -127,6 +128,7 @@ describe('Two Casks: chapter one, up to the hat', () => {
     Object.assign(s, { place: 'square', weather: 'wind', items: ['receipt', 'boot', 'empty', 'full', 'pancetta'] });
     for (const f of ['cowGone', 'quest', 'sawHarbour', 'sawPub', 'sawSquare', 'bill', 'dominoes', 'fed', 'gullGone', 'agreed', 'hat', 'pancetta', 'down'] as Flag[]) s.flags[f] = true;
     expect(play(s, 'use', 'hill')).toContain('troll.rhyme');
+    expect(play(s, 'use', 'still')).toEqual(['far.still']);
     expect(play(s, 'use', 'still')[0]).toMatch(/^hill\.bridge\d?$/);
     // With nothing rude to say, he goes in the burn.
     play(s, 'talk', 'troll');
@@ -274,6 +276,13 @@ describe('Two Casks: chapter one, up to the hat', () => {
       expect(lost.flags.done, `seed ${seed}`).toBe(true);
     }
     expect(byLuck).toBeLessThan(60);
+    // Whoever leaves the angels in the middle of it is sent back to them.
+    const left = staged('still', 'sun', LATE.slice(0, LATE.indexOf('sent')).concat('angels', 'crossed', 'hung', 'stood'), ['empty']);
+    for (let i = 0; i < 2; i++) {
+      const beats = hint(left);
+      listen(beats);
+      run(left, beats);
+    }
     // Every hint there is comes up for somebody, as a nudge and as plain words.
     expect(HINTS.flatMap(id => [`hint.${id}`, `hint.${id}2`]).filter(line => !given.has(line))).toEqual([]);
   });

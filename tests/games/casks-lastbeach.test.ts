@@ -1,14 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { seededRng } from '../../src/games/engine/math';
 import { hint, step } from '../../src/games/casks/hints';
-import { LEFT_OUT, POCKETS } from '../../src/games/casks/lastbeach';
-import { en } from '../../src/games/casks/lines/en';
+import { LEFT_OUT, POCKETS, awake, midway, resumed } from '../../src/games/casks/lastbeach';
+import { smudgeOf } from '../../src/games/casks/people';
+import { moonOf } from '../../src/games/casks/lastbeach-art';
+import { en, type LineKey } from '../../src/games/casks/lines/en';
 import { ENTRY, HEADS, PLACES, spotIn, type Spot } from '../../src/games/casks/places';
 import { VERBS, act, choices, choose, combine, handle, plain, restore, run, visible, type Flag, type Item, type Story } from '../../src/games/casks/story';
 import { flat, follow, join, lastBeach, pick, play, said, staged, wander } from './casks-play';
 
 /** At the sink, with everything won but the last plate. */
 const DINED: Flag[] = ['cowGone', 'quest', 'bill', 'hat', 'pancetta', 'down', 'sawHarbour', 'sawPub', 'sawSquare', 'sawHill', 'sawStill', 'sawHouse', 'crossed', 'troll', 'angels', 'sent', 'given', 'pegged'];
+const MOON_NEAR = (line: LineKey, near = false): string => JSON.stringify(moonOf(line, 9, false, near));
 const DAYTIME: Item[] = ['full', 'boot', 'empty', 'cloth', 'tenner', 'button'];
 
 /** Washes up, by what is said to him, and answers what was heard. */
@@ -25,7 +28,7 @@ describe("Two Casks: Fernando's turn", () => {
   it('plays from his face in a glass to the one thing he cannot explain', () => {
     const { s, heard } = washUp();
     const seen = heard.indexOf('sink.fernando');
-    expect(heard.slice(seen)).toEqual(['sink.fernando', 'nt.card', 'nt.hush', 'donkey.says', 'nt.nobody', 'nt.head', 'donkey.says', 'nt.easy']);
+    expect(heard.slice(seen)).toEqual(['sink.fernando', 'nt.card', 'nt.hush', 'donkey.says', 'nt.nobody', 'nt.head', 'donkey.says', 'nt.easy', 'nt.list']);
     expect(s.place).toBe('night');
     const his = [...s.pockets!];
     expect(his).toEqual(expect.arrayContaining<Item>(['full', 'tenner']));
@@ -43,7 +46,7 @@ describe("Two Casks: Fernando's turn", () => {
     expect(play(s, 'moan', 'cow')).toContain('nt.cow.wait');
     expect(play(s, 'use', 'towel', 'tin')).toEqual(['nt.tin.tuck', 'gull.says', 'nt.tin.corner', 'nt.tin.heavy']);
     const from = spotIn(s, 'cow').box[0];
-    expect(play(s, 'moan', 'cow')).toEqual(['nt.cow.waiting', 'nt.cow.thinks', 'nt.cow.down', 'nt.cow.rain']);
+    expect(play(s, 'moan', 'cow')).toEqual(['nt.cow.waiting', 'nt.cow.thinks', 'nt.cow.down', 'nt.cow.rain', 'nt.window']);
     // She is where Paco will find her.
     expect(spotIn(s, 'cow').box[0]).toBeLessThan(from);
     expect(Math.abs(spotIn(s, 'cow').box[0] - PLACES.beach.cow!.box[0])).toBeLessThan(40);
@@ -136,6 +139,84 @@ describe("Two Casks: Fernando's turn", () => {
       expect(s.flags.slept, `seed ${seed}`).toBe(true);
       for (const item of ['bottle', 'letter', 'message', 'paint'] as Item[]) expect(s.items).not.toContain(item);
     }
+  });
+
+  it('has a light on for everybody who is still up, and puts one out as each is seen to', () => {
+    const { s } = washUp();
+    expect(awake(s)).toBe(4);
+    play(s, 'use', 'dry', 'towel');
+    play(s, 'use', 'towel', 'tin');
+    expect(awake(s)).toBe(4);
+    expect(play(s, 'moan', 'cow').at(-1)).toBe('nt.window');
+    expect(awake(s)).toBe(3);
+    // It is shown once and not told again.
+    play(s, 'talk', 'donkey');
+    expect(pick(s, 'led')).not.toContain('nt.window');
+    expect(awake(s)).toBe(2);
+  });
+
+  it('lets a crab that has been praised open up, and hand back whatever is not a letter', () => {
+    const { s } = washUp();
+    expect(play(s, 'give', 'crab', 'tin')).not.toContain('nt.crab.tries');
+    play(s, 'moan', 'crab');
+    expect(play(s, 'give', 'crab', 'tin')).toEqual(['nt.crab.tries', 'nt.crab.notit']);
+    expect(play(s, 'give', 'crab', 'towel')).toEqual(['nt.crab.tries', 'nt.crab.notit2']);
+    expect(s.items).toEqual(expect.arrayContaining<Item>(['tin', 'towel']));
+    expect(play(s, 'give', 'crab', 'button')).toEqual(['nt.count.lend', 'nt.count.four', 'nt.count.back']);
+    expect(play(s, 'give', 'crab', 'button')).toEqual(['nt.count.again', 'nt.count.sorry']);
+    expect(s.items).toContain('button');
+  });
+
+  it('has something else to say to the moon each time, and goes over it for none of it', () => {
+    const { s } = washUp();
+    const first = play(s, 'moan', 'sky');
+    const later = [1, 2, 3].map(() => play(s, 'moan', 'sky').join());
+    expect(new Set([first.join(), ...later]).size).toBe(4);
+    // Having come nearer she stays there, whoever else is talking.
+    for (const line of ['nt.easy', 'nt.dance.who', 'nt.sky.later'] as const) expect(MOON_NEAR(line, true), line).toBe(MOON_NEAR('nt.sky.stay'));
+  });
+
+  it('goes on from where a long scene had got to, whichever line it was closed at', () => {
+    const sink = staged('house', 'wind', DINED, DAYTIME);
+    sink.asked.push('avia.table');
+    play(sink, 'talk', 'avia');
+    for (let i = 0; i < 3; i++) pick(sink, flat(sink));
+    const beats = choose(sink, flat(sink));
+    let some = 0;
+    for (let n = 1; n < beats.length; n++) {
+      const s = structuredClone(sink);
+      run(s, beats.slice(0, n));
+      if (!midway(s)) continue;
+      some++;
+      const back = restore(JSON.stringify(s))!;
+      const rest = said(resumed(back));
+      run(back, resumed(back));
+      expect(back.place, `${n}`).toBe('night');
+      expect(midway(back), `${n}`).toBe(false);
+      // Nothing is told twice that had been over before he left.
+      expect(rest.length).toBeLessThan(said(beats).length);
+    }
+    expect(some).toBeGreaterThan(0);
+  });
+
+  it('stands him clear of the donkey, whose head was under his words', () => {
+    const [bx, , bw] = PLACES.night.donkey!.box;
+    for (const spot of ['donkey', 'empty', 'full'] as const) {
+      const at = PLACES.night[spot]!.stand[0];
+      expect(at < bx || at > bx + bw, spot).toBe(true);
+    }
+  });
+
+  it('leaves what he thought of first on the cask, under what he settled on', () => {
+    const { s } = washUp();
+    play(s, 'use', 'full', 'paint');
+    expect(smudgeOf(s)).toBe(0);
+    pick(s, 'sorry');
+    pick(s, 'drink');
+    pick(s, 'notyet');
+    expect(smudgeOf(restore(JSON.stringify(s))!)).toBe(3);
+    const day = Object.assign(staged('beach', 'sun', ['slept'], ['full']), { asked: ['lid.sorry'] });
+    expect(said(handle(day, 'look', 'full'))).toContain('item.full.so');
   });
 
   it('comes back to the middle of a question, and never without his trousers', () => {

@@ -21,7 +21,7 @@ export function dawdled(s: Story, beats: Beat[]): Beat[] {
     ...beats,
     ...seen,
     ...say('gull', 'push.gull'),
-    ...say('fernando', 'push.worried'),
+    ...say('fernando', times(s, 'grumbles') || beats.some(b => 'line' in b && b.line.startsWith('moan.')) ? 'push.wrong' : 'push.worried'),
     ...(met ? [] : [...paco('nobody.who'), ...say('fernando', 'nobody.me'), ask('hint')]),
     ...say('fernando', 'push.fog'),
     ask('pushed')

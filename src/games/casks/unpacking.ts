@@ -12,7 +12,7 @@ import { once } from './inside';
 import { letters, wideOf } from './letters';
 import type { LineKey } from './lines/en';
 import { inked, within } from './pixels';
-import { H, W } from './places';
+import { H, hatted, W } from './places';
 import type { Frame, Mouth } from './render';
 import { signed } from './signs';
 import type { Speaker, Story } from './story';
@@ -216,6 +216,27 @@ function behind(c: Ctx): void {
   }
 }
 
+/** Off the point of a steeple and on his head, from in front or from behind: `y` is where the brim sits. The feathers are on the one side of it. */
+function felt(c: Ctx, x: number, y: number, front: boolean): void {
+  const p = (color: string, ...pts: number[]) => poly(c, color, ...pts.map((v, i) => (i % 2 ? y + v : x + v * (front ? 1 : -1))));
+  p(INK, 26, -14, 42, -34, 62, -38, 88, -30, 92, -20, 70, -12, 40, -2);
+  p('#4c94c4', 28, -14, 43, -32, 62, -36, 86, -28, 89, -21, 69, -14, 40, -4);
+  p('#9fd8ee', 40, -28, 62, -36, 86, -28, 62, -30);
+  p(INK, 22, -12, 30, -44, 48, -56, 66, -54, 62, -42, 46, -16, 34, -4);
+  p('#dc4f48', 24, -12, 32, -43, 48, -54, 63, -52, 60, -42, 44, -17, 34, -6);
+  p('#ff8f74', 32, -43, 48, -54, 63, -52, 46, -46, 32, -20);
+  p(INK, -42, 4, -40, -42, -28, -54, -8, -46, 12, -54, 32, -48, 42, -30, 43, 4);
+  p('#8f6240', -40, 2, -38, -41, -28, -51, -8, -43, 12, -51, 31, -46, 40, -29, 41, 2);
+  p('#c08c5c', -39, -10, -38, -41, -28, -51, -15, -46, -22, -10);
+  p('#5f3f34', 23, -10, 26, -45, 31, -46, 40, -29, 41, 2, 23, 2);
+  p('#a83440', -41, 2, -40, -13, 40, -13, 41, 2);
+  p('#e2574a', -41, -2, -40, -13, 14, -13, 14, -2);
+  p(INK, -70, 2, -50, -4, 50, -4, 70, 0, 60, 13, 20, 18, -24, 18, -62, 13);
+  p('#8f6240', -67, 3, -50, -2, 50, -2, 67, 2, 58, 11, 20, 16, -24, 16, -60, 11);
+  p('#c08c5c', -67, 3, -50, -2, 20, -2, 6, 4, -40, 6);
+  p('#5f3f34', 66, 3, 58, 11, 20, 16, -24, 16, -60, 11, -10, 11, 34, 8);
+}
+
 /** Where the two of them look, and what they let be seen, line by line. */
 const LOOKS: Partial<Record<LineKey, readonly [him: Omit<Face, 'mouth'>, her: Omit<Face, 'mouth'>]>> = {
   'case.quiet': [{ eyes: [2, 4] }, { eyes: [2, 4] }],
@@ -257,7 +278,11 @@ function both(ctx: Ctx, f: Frame, t: number, line: LineKey, age: number): void {
   once(ctx, 'booth front', 0, 0, W, H, booth);
   // What the window puts on the wet boards under it.
   poly(ctx, 'rgba(255,206,120,0.2)', 60, 300, 580, 300, 620, H, 20, H);
-  inked(ctx, 'booth paco', 0, 92, 284, [100, 62, 100, 82], behind);
+  const hat = hatted(f.story);
+  inked(ctx, 'booth paco', hat ? 1 : 0, 92, 284, [100, 62, 100, 82], c => {
+    behind(c);
+    if (hat) felt(c, 0, -20, false);
+  });
   if (!f.still) for (let i = 0; i < 6; i++) {
     const k = (t * 1.6 + hash01(i, 41)) % 1;
     slab(ctx, '#dcecf2', 50 + i * 17 + (k > 0.3 ? (i % 2 ? 6 : -6) * k : 0), (i % 5 ? 236 : 246) - Math.sin(k * Math.PI) * 10, 2, 2);
@@ -450,19 +475,9 @@ function packed(c: Ctx): void {
 
 function open(ctx: Ctx, age: number): void {
   once(ctx, 'booth top', 0, 0, W, H, top);
-  const up = Math.min(3, Math.floor(age / 0.22));
-  if (!up) {
-    inked(ctx, 'booth lid', 0, 0, 0, [0, 0, W, H], c => {
-      const { x, y, w, h } = IN;
-      slab(c, '#8a5030', x - 18, y - 12, w + 36, h + 36, 12);
-      slab(c, '#b87444', x - 18, y - 12, w + 36, 20, 12);
-      for (const sx of [x + 50, x + w - 74]) {
-        slab(c, INK, sx - 2, y - 12, 28, h + 36);
-        slab(c, '#5e3430', sx, y - 12, 24, h + 36);
-        slab(c, '#8a5444', sx, y - 12, 8, h + 36);
-      }
-    });
-  } else inked(ctx, 'booth lid', up, 0, 0, [0, 0, W, H], c => {
+  // It was shut in the picture before this one, and by the time anybody has read two words it is open.
+  const up = Math.min(3, 1 + Math.floor(age / 0.18));
+  inked(ctx, 'booth lid', up, 0, 0, [0, 0, W, H], c => {
     inside(c);
     packed(c);
     lid(c, up);
@@ -705,8 +720,10 @@ function way(ctx: Ctx, f: Frame, t: number, age: number): void {
   const talks = f.speaking === 'paco' && !f.still && age < SAYS['case.way']! ? mouthAt({ clock: f.clock, talking: true }) : 0;
   // Up with the hands, down with them, and then there is nothing else to say.
   const up = f.still ? 0 : age < 0.35 ? 0 : age < 1.9 ? 2 : age < 2.15 ? 1 : 0;
-  inked(ctx, 'booth alone', talks + up * 10, 320, 172 - (up === 2 ? 4 : up === 1 ? 2 : 0), [170, 76, 170, 188], c => {
+  const hat = hatted(f.story);
+  inked(ctx, 'booth alone', talks + up * 10 + (hat ? 100 : 0), 320, 172 - (up === 2 ? 4 : up === 1 ? 2 : 0), [170, 122, 170, 188], c => {
     him(c, 'offers', 0, false, talks);
+    if (hat) felt(c, -2, -26, true);
     if (!up) return;
     // Both of them out, palms up, with some rain in each.
     for (const s of [-1, 1] as const) {

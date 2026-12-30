@@ -71,7 +71,7 @@ function looked(s: Story, spot: Spot): Beat[] | null {
     case 'crab': return f.sawWreck && !asked(s, 'crab.cousin') ? [...paco('look.crabCousin'), ask('crab.cousin')] : !has(s, 'list') ? null : has(s, 'table') ? paco('look.crabThree') : f.crossed ? paco('look.crabRow') : null;
     case 'wreck': return asked(s, 'captain.home') && !asked(s, 'wreck') ? [...paco('look.wreckHome'), ask('wreck')] : f.courted && !asked(s, 'wreck') ? [...paco('look.wreckDate'), ask('wreck')] : null;
     case 'poster': return asked(s, 'poster.read') && !f.against ? paco('look.posterNo', 'look.posterNo2') : null;
-    case 'tower': return f.hat ? paco('look.tower3') : null;
+    case 'tower': return f.hat ? paco(asked(s, 'gap') ? 'look.tower4' : 'look.tower3') : null;
     default: return null;
   }
 }

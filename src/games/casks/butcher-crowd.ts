@@ -384,11 +384,11 @@ function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
 }
 
 /** The lot of them. `t` is for how they shift from foot to foot, `him` is where whoever they look at is, and `low` how far they have sat down. */
-export function crowd(ctx: Ctx, mood: Mood, t: number, him = 444, low = 0, from = 0, to: number = RANKS.length): void {
+export function crowd(ctx: Ctx, mood: Mood, t: number, him = 444, low: number | ((row: number) => number) = 0, from = 0, to: number = RANKS.length): void {
   for (let r = from; r < to; r++) {
     const loud = mood.mouth === 'wide' || mood.arms === 'cap';
     const dy = t ? Math.round(Math.sin(t * (loud ? 9 : 1.3) + r * 2.1) * (loud ? 1.4 : 0.7)) : 0;
-    stamp(ctx, strip(r, mood, him), 0, (RANKS[r].y + low + dy) * PIXEL, 0, 16);
+    stamp(ctx, strip(r, mood, him), 0, (RANKS[r].y + (typeof low === 'number' ? low : low(r)) + dy) * PIXEL, 0, 16);
   }
 }
 
@@ -459,21 +459,50 @@ export function eyes(ctx: Ctx, x: number, y: number, n: number, t: number, gap =
   }
 }
 
-/** All of them in the fog. `k` is how many of them have come in, from the left. */
+/** When each of them gets in, as a part of the whole: those from the door first, more or less, since nobody lets anybody by. */
+const lands = (n: number, x: number, r: number): number => ((x - FROM) / (TO - FROM)) * 0.5 + hash01(n + r, 83) * 0.12 + r * 0.012;
+/** How long the walk to his place takes him. */
+const WALKS = 0.07;
+/**
+ * All of them in the fog. `k` is how many of them have come in, from the left:
+ * one at a time, on their own feet, so that the edge of them is people. Only
+ * once nearly all of them are in do they open their eyes.
+ */
 export function inTheDark(ctx: Ctx, t: number, k = 1, from = 0, to: number = PACKED.length): void {
   for (let r = from; r < to; r++) {
     const { y, of, dx: aside } = PACKED[r];
-    const late = Math.min(1, Math.max(0, k * 1.6 - r * 0.08));
-    const dx = (Math.round((1 - late) * -WIDTH.butcher / 24) * 12 + aside) * PIXEL;
-    if (late <= 0) continue;
     const dy = Math.round(Math.sin(t * 1.1 + r * 1.7) * 0.7);
-    if (r === PACKED.length - 1) slab(ctx, DARK, dx + 90, (y + 24) * PIXEL, WIDTH.butcher, 200);
-    stamp(ctx, shape(r), dx, (y + dy) * PIXEL, 0, 16);
-    if (r < 1) continue;
     const { close } = RANKS[of];
+    const last = r === PACKED.length - 1;
+    if (k >= 1) {
+      if (last) slab(ctx, DARK, aside * PIXEL + 90, (y + 24) * PIXEL, WIDTH.butcher, 200);
+      stamp(ctx, shape(r), aside * PIXEL, (y + dy) * PIXEL, 0, 16);
+    } else {
+      const half = close ? 7 : 5;
+      const hips = close ? 39 : 33;
+      const image = shape(r);
+      let solid = true;
+      for (const { n, x } of PLACED[of]) {
+        const a = (k - lands(n, x, r)) / WALKS;
+        if (a <= 0) {
+          solid = false;
+          continue;
+        }
+        const back = a < 1 ? Math.ceil((1 - a) * 5) : 0;
+        const hop = back % 2;
+        // Whoever has somebody on the far side of him has no floor left to be seen under him either.
+        if (last && solid && !back) slab(ctx, DARK, (x + aside - half * 2) * PIXEL, (y + 24) * PIXEL, half * 2 * PIXEL, 200);
+        const part = (from: number, w: number, top: number, h: number) => ctx.drawImage(image, x + from, top, w, h, (x + aside + from - back * 3) * PIXEL, (y + dy - 16 - hop + top) * PIXEL, w * PIXEL, h * PIXEL);
+        part(-half, half * 2, 0, hips);
+        // Two legs, for as long as anybody can see that there are two.
+        if (solid && !back) part(-half, half * 2, hips, image.height - hips);
+        else for (const from of [1 - half, 1]) part(from, half - 2, hips, image.height - hips - (from > 0 ? hop : 1 - hop));
+      }
+    }
+    if (r < 1) continue;
     for (const { n, x, dy: up } of PLACED[of]) {
-      if (hash01(n + r, 61) < (close ? 0.3 : 0.5)) continue;
-      eyes(ctx, x * PIXEL + dx + (hash01(n, 31) > 0.5 ? -2 : -8), (y + dy + up + (close ? 6 : 4)) * PIXEL, n + r, t, close ? 6 : 4);
+      if (hash01(n + r, 61) < (close ? 0.3 : 0.5) || k < 0.74 + hash01(n + r, 89) * 0.24) continue;
+      eyes(ctx, (x + aside) * PIXEL + (hash01(n, 31) > 0.5 ? -2 : -8), (y + dy + up + (close ? 6 : 4)) * PIXEL, n + r, t, close ? 6 : 4);
     }
   }
 }

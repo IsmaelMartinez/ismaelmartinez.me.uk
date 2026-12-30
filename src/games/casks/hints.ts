@@ -8,26 +8,34 @@ import type { Place, Spot } from './places';
 import { CALLERS, HAM_SAYS } from './butcher';
 import type { LineKey } from './lines/en';
 import { SPEECH } from './talk';
-import { EXCUSES, choices, visible, type Beat, type Item, type Story, type Verb, type Weather } from './story';
-import { VERSES, say, times, type Excuse } from './beats';
+import { EXCUSES, choices, murky, visible, type Beat, type Item, type Story, type Verb, type Weather } from './story';
+import { WITNESSES, witnesses } from './echoes';
+import { VERSES, late, say, times, type Excuse } from './beats';
 import { BRIDGE_WIN, TAUGHT, TEACHERS, known, missing, strange, whose, wicked } from './bridge';
-import { FERRAN_EATS } from './uphill';
+import { FERRAN_EATS, farOff } from './uphill';
 import { waiting } from './asides';
-import { askable, begun, nextOf, type WeekendHint } from './weekend';
+import { askable, nextOf, type WeekendHint } from './weekend';
 
 export const HINTS = [
   'fog', 'cow', 'casks', 'other', 'towel', 'tin', 'thistle', 'crab', 'captain', 'trade', 'pub', 'quim', 'dolors', 'granny', 'square',
-  'bread', 'tomato', 'rub', 'good', 'feed', 'another', 'fishy', 'lure', 'bottle', 'wind', 'throw',
-  'hill', 'rude', 'bridge', 'still', 'hook', 'patch', 'warm', 'drink', 'gate', 'dinner', 'eat', 'ferran', 'dog', 'sink', 'table', 'sail',
-  'key', 'shut', 'hide', 'ham', 'air', 'loaf', 'chop', 'drop', 'third', 'veg', 'steak',
+  'bread', 'tomato', 'rub', 'good', 'feed', 'fishy', 'lure', 'wind', 'throw',
+  'hill', 'rude', 'bridge', 'still', 'hook', 'patch', 'warm', 'drink', 'gate', 'dinner', 'eat', 'ferran', 'away', 'dog', 'sink', 'table', 'sail',
+  'key', 'shut', 'hide', 'air', 'loaf', 'chop', 'drop', 'third', 'veg', 'steak',
   'nTin', 'nCow', 'nLetter', 'nSea', 'nCrab', 'nDance', 'nLid', 'nSky', 'nBed'
 ] as const;
-export type HintId = (typeof HINTS)[number] | WeekendHint | 'mum';
+/** For whoever is in the middle of a conversation: a nudge towards one of the replies there are, and then which. */
+export const REPLIES = [
+  'mum', 'ask', 'insult', 'aboard', 'lose', 'green', 'lady', 'last', 'bout', 'blank', 'final', 'scrub', 'who', 'oilcan', 'steeple', 'cut', 'sure', 'step', 'form', 'lead', 'word', 'notes', 'pour', 'order', 'steakSlice', 'others',
+  'hamHamish', 'hamDolors', 'hamFisher', 'hamQuim'
+] as const;
+export type HintId = (typeof HINTS)[number] | WeekendHint | (typeof REPLIES)[number] | 'another' | 'bottle';
 
 export type Move = { verb: Verb; spot: Spot; item?: Item } | { join: readonly [Item, Item] } | { say: string } | { self: Item };
 export interface Step {
   hint: HintId;
   move: Move;
+  /** The plain words for it, where they go by how far he has got with it. */
+  plain?: LineKey;
   /** Whether the weather is in the way of it, which the hint for it would not have said. */
   first?: boolean;
 }
@@ -42,7 +50,7 @@ const CLEAR: readonly Weather[] = ['sun', 'rain', 'wind'];
 /** Whatever is about the weather to begin with, so that nobody need be told of it first. */
 const FORECAST: readonly HintId[] = ['fog', 'cow', 'captain', 'trade', 'wind', 'warm', 'hide', 'air', 'sail', 'nSky', 'sand', 'hinge', 'four', 'oiled', 'unpack'];
 /** Those with something to be said between the nudge and the whole of it, for whoever would sooner work it out. */
-const MIDDLE: Partial<Record<HintId, LineKey>> = { dolors: 'hint.dolorsHalf', sink: 'hint.sinkHalf', air: 'hint.airHalf', steak: 'hint.steakHalf' };
+const MIDDLE: Partial<Record<HintId, LineKey>> = { dolors: 'hint.dolorsHalf', sink: 'hint.sinkHalf', air: 'hint.airHalf', steak: 'hint.steakHalf', tip: 'hint.tipHalf' };
 
 /** The first door on the way from one place to another. The harbour is between all of them. */
 const WAY: Record<Place, (to: Place) => Spot> = {
@@ -64,12 +72,12 @@ const WAY: Record<Place, (to: Place) => Spot> = {
 function lastOrders({ flags: f, items, asked }: Story): Goal {
   const at = (hint: HintId, verb: Verb, spot: Spot, item?: Item): Goal => ({ hint, move: { verb, spot, ...(item && { item }) } });
   if (!f.laid) return at('nTin', 'use', 'dry', 'towel');
-  if (!f.tucked) return at('nTin', 'use', 'towel', 'tin');
+  if (!f.tucked) return { ...at('nTin', 'use', 'towel', 'tin'), plain: 'hint.nTin3' };
   if (!f.guarded) return at('nCow', 'moan', 'cow');
   if (!f.bottled) {
     if (!items.includes('message')) return { hint: 'nLetter', move: { join: ['letter', 'bottle'] } };
     if (!f.thrown) return at('nSea', 'use', 'sea', 'message');
-    return asked.includes('nt.grip') ? at('nCrab', 'give', 'crab', 'message') : at('nCrab', 'moan', 'crab');
+    return asked.includes('nt.grip') ? { ...at('nCrab', 'give', 'crab', 'message'), plain: 'hint.nCrab3' } : at('nCrab', 'moan', 'crab');
   }
   if (!f.waltzed) return at('nDance', 'talk', 'donkey');
   if (!f.lidded) return at('nLid', 'use', 'full', 'paint');
@@ -105,10 +113,13 @@ function upThere(s: Story): Goal {
     if (s.asked.includes('avia.table')) return at('sink', 'house', 'talk', 'avia');
     if (!s.items.includes('plate')) return at('dinner', 'house', 'talk', 'avia');
     if (!n('ate')) return { hint: 'eat', move: { self: 'plate' }, place: 'house' };
+    // The second one has to go past her, and she only looks away for a war.
+    if (n('ferran') === 1 && !farOff(s)) return at('away', 'house', 'moan', 'soup');
     return n('ferran') < FERRAN_EATS ? at('ferran', 'house', 'give', 'ferran', 'plate') : at('dog', 'house', 'give', 'dog', 'plate');
   }
-  if (!s.items.includes('table')) return { hint: 'table', move: { join: ['cloth', 'empty'] } };
-  if (f.washed && !f.against && (f.tide || f.sawButcher || s.items.includes('key') || s.asked.includes('regular.one') || s.asked.includes('news.steak'))) {
+  // Behind that door there is nothing else, and no way out of it either.
+  if (s.place !== 'butcher' && !s.items.includes('table')) return { hint: 'table', move: { join: ['cloth', 'empty'] } };
+  if (f.washed && !f.against && (s.place === 'butcher' || f.tide || f.sawButcher || s.items.includes('key') || s.asked.includes('regular.one') || s.asked.includes('news.steak'))) {
     if (!f.sawButcher) return s.items.includes('key') ? at('shut', 'square', 'use', 'stall', 'key') : at('key', 'pub', 'talk', 'quim');
     if (f.packed && !f.aired) return at('air', 'butcher', 'moan', 'sky');
     if (!f.aired) return { ...at('hide', 'butcher', 'use', 'hams'), weather: ['fog'] };
@@ -134,7 +145,7 @@ function goal(s: Story): Goal {
   };
   const rubbed = (first: boolean): Goal => {
     const make: Goal = !has('bread') ? take('bread', 'loaf', 'pub') : !has('tomato') ? take('tomato', 'tomatoes', 'harbour') : { hint: 'rub', move: { join: ['bread', 'tomato'] } };
-    return first ? make : { ...make, hint: 'another' };
+    return first ? make : { ...make, hint: 'another', plain: `hint.${make.hint}2` as LineKey };
   };
 
   if (s.place === 'night') return lastOrders(s);
@@ -165,14 +176,19 @@ function goal(s: Story): Goal {
     if (has('fishy')) return { hint: 'lure', move: { verb: 'give', spot: 'gull', item: 'fishy' }, place: 'square', weather: CLEAR };
     return has('rubbed') ? { hint: 'fishy', move: { join: ['rubbed', 'oil'] } } : rubbed(false);
   }
-  if (!has('list')) return { ...paper(), hint: 'bottle' };
+  if (!has('list')) return { ...paper(), hint: 'bottle', plain: `hint.${paper().hint}2` as LineKey };
   return { hint: s.weather === 'wind' ? 'throw' : 'wind', move: { verb: 'talk', spot: 'hamish' }, place: 'square', weather: ['wind'] };
 }
 
+/** Where he might be asked about her case, and with it under his arm that is anywhere he is not a guest. */
+const NEAR: readonly Place[] = ['beach', 'harbour', 'wreck'];
+const ABOUT: readonly Place[] = [...NEAR, 'pub', 'square', 'shop'];
 /** Her case, for as long as he is where it is to be found and has not been told straight out where to go for it: nobody has to fetch it. */
 function weekend(s: Story): Goal | null {
   const id = nextOf(s);
-  if (!id || !['beach', 'harbour', 'wreck'].includes(s.place) || times(s, `hint.${id}2`)) return null;
+  if (!id || !(id === 'unpack' ? ABOUT : NEAR).includes(s.place)) return null;
+  // In front of the waiter there is nothing else to be asked about.
+  if (times(s, `hint.${id}2`) && !(id === 'tip' && s.place === 'wreck')) return null;
   const wreck = { verb: 'use', spot: 'wreck' } as const;
   switch (id) {
     case 'sand': return { hint: id, move: wreck, place: 'beach', weather: ['wind'] };
@@ -187,52 +203,69 @@ function weekend(s: Story): Goal | null {
   }
 }
 
-/** What to say, for somebody in the middle of a conversation. */
+/** What to say, for somebody in the middle of a conversation. It is always about what is on the list in front of him. */
 function reply(s: Story): Step {
+  const talk = s.talk!;
   const excuse = s.duel.excuse as Excuse | 'final' | null;
-  if (s.talk === 'tomato') return { hint: 'rub', move: { say: 'rub' } };
-  if (s.talk === 'dolors' && excuse === 'final') return { hint: 'dolors', move: { say: 'pay' } };
-  if (s.talk === 'dolors') return { hint: s.answers.length === EXCUSES.length ? 'dolors' : 'quim', move: { say: s.answers.includes(excuse as Excuse) ? excuse! : 'um' } };
-  if (s.talk === 'quim') return { hint: 'quim', move: { say: choices(s)[0].id } };
-  // Nobody wants advice about a towel while his mother is on the telephone.
-  if (s.talk === 'mum') return { hint: 'mum', move: { say: 'bye' } };
-  if (s.talk === 'notes') return { hint: goal(s).hint, move: { say: 'bye' } };
-  if (s.talk === 'troll') {
-    if (s.flags.crossed) return { hint: goal(s).hint, move: { say: 'enough' } };
-    if (excuse === 'final') return { hint: 'bridge', move: { say: 'wait' } };
-    return { hint: known(s).length >= BRIDGE_WIN ? 'bridge' : 'rude', move: { say: s.verses.includes(excuse!) ? excuse! : 'sorry' } };
+  const open = choices(s).map(c => c.id);
+  const on = (hint: HintId, id: string): Step => ({ hint, move: { say: id } });
+  switch (talk) {
+    case 'tomato': return on('cut', 'rub');
+    case 'weather': {
+      const { hint, weather = hint === 'warm' ? (['sun'] as const) : [] } = weekend(s) ?? goal(s);
+      return on('order', weather.find(w => open.includes(w)) ?? 'bye');
+    }
+    case 'dolors':
+      if (excuse === 'final') return on('last', 'pay');
+      return on(s.answers.length === EXCUSES.length ? 'lady' : 'green', s.answers.includes(excuse!) ? excuse! : 'um');
+    case 'quim': return on('lose', open[0]);
+    // Nobody wants advice about a towel while his mother is on the telephone.
+    case 'mum': return on('mum', 'bye');
+    case 'notes': return on('notes', 'bye');
+    case 'troll':
+      if (s.flags.crossed) return on('ask', 'enough');
+      if (excuse === 'final') return on('final', 'wait');
+      return s.verses.includes(excuse!) ? on('bout', excuse!) : on('blank', 'sorry');
+    case 'leaving': return on('aboard', 'all');
+    case 'washing': return excuse === 'final' ? on('last', 'pay') : on('scrub', excuse!);
+    case 'lead': return on('lead', 'led');
+    case 'lid': return on('word', 'notyet');
+    case 'steak': return on('steakSlice', 'slice');
+    case 'others': return on('others', 'all');
+    case 'donkey': if (open.includes('waltz')) return on('step', 'waltz');
   }
-  if (s.talk === 'leaving') return { hint: 'sail', move: { say: 'all' } };
-  if (s.talk === 'washing') return { hint: 'sink', move: { say: excuse === 'final' ? 'pay' : excuse! } };
-  if (s.talk!.startsWith('hook')) return { hint: 'ham', move: { say: HAM_SAYS[CALLERS[Number(s.talk!.at(-1)) - 1]] } };
-  if (s.talk === 'lead') return { hint: 'nDance', move: { say: 'led' } };
-  if (s.talk === 'lid') return { hint: 'nLid', move: { say: 'notyet' } };
-  if (s.talk === 'steak') return { hint: 'steak', move: { say: 'slice' } };
-  if (s.talk!.startsWith('sure')) return { hint: 'dog', move: { say: 'yes' } };
+  if (talk.startsWith('hook')) {
+    const who = CALLERS[Number(talk.at(-1)) - 1];
+    return on(HAMS[who], HAM_SAYS[who]);
+  }
+  if (talk.startsWith('sure')) return on('sure', 'yes');
+  if (talk.startsWith('form')) return on('form', open[0]);
   const { hint } = goal(s);
-  if (hint === 'rude' && (VERSES as readonly string[]).includes(TAUGHT[`${s.talk}.insult`] ?? '') && choices(s).some(c => c.id === 'insult')) return { hint, move: { say: 'insult' } };
-  if (s.talk === 'angels' && !s.flags.sent) return { hint: 'drink', move: { say: s.asked.includes('angels.first') ? 'drink' : 'first' } };
-  if (s.talk === 'avia') return { hint: 'dinner', move: { say: choices(s)[0].id } };
-  if (!choices(s).some(c => c.id === 'bye')) return { hint, move: { say: choices(s)[0].id } };
-  if (s.talk === 'fisher' && choices(s).some(c => c.id === 'hinge')) return { hint: 'four', move: { say: 'hinge' } };
-  if (hint === 'key' && choices(s).some(c => c.id === 'one')) return { hint, move: { say: 'one' } };
-  return { hint, move: { say: s.talk === 'hamish' && hint === 'throw' ? 'throw' : 'bye' } };
+  if (hint === 'rude' && open.includes('insult') && (VERSES as readonly string[]).includes(TAUGHT[`${talk}.insult`] ?? '')) return on('insult', 'insult');
+  if (talk === 'angels' && !s.flags.sent) return on('pour', s.asked.includes('angels.first') ? 'drink' : 'first');
+  if (talk === 'fisher' && open.includes('hinge')) return on('oilcan', 'hinge');
+  if (hint === 'key' && open.includes('one')) return on('who', 'one');
+  if (talk === 'hamish' && hint === 'throw') return on('steeple', 'throw');
+  // One question to a plate, and whatever else has no way out of it but on.
+  if (talk === 'avia' || !open.includes('bye')) return on('dinner', open[0]);
+  return on('ask', 'bye');
 }
+const HAMS: Record<string, HintId> = { hamish: 'hamHamish', dolors: 'hamDolors', fisher: 'hamFisher', quim: 'hamQuim' };
 
 /** The next move there is to make, from wherever the story has got to. */
 export function step(s: Story): Step {
   if (s.talk) return reply(s);
   const side = weekend(s);
-  const { hint, move, place = s.place, weather } = side ?? goal(s);
+  const { hint, move, place = s.place, weather, plain } = side ?? goal(s);
   const moan: Move = { verb: 'moan', spot: 'sky' };
   // Nobody finds the path off the beach in the fog.
   if (!side && s.place === 'beach' && s.weather === 'fog' && (place !== 'beach' || weather || hint === 'cow')) return { hint: 'fog', move: moan };
   if (side && s.place === 'beach' && s.weather === 'fog') return { hint, move: moan };
   const next: Move = s.place !== place ? { verb: 'use', spot: WAY[s.place](place) } : move;
   // Whatever cannot be seen cannot be pointed at, and that goes for the way there.
-  const hidden = 'spot' in next && !visible(s).includes(next.spot);
-  if (!hidden && (s.place !== place || !weather || weather.includes(s.weather))) return { hint, move: next };
-  return { hint, move: moan, first: !FORECAST.includes(hint) };
+  const hidden = 'spot' in next && (!visible(s).includes(next.spot) || murky(s, next.spot));
+  if (!hidden && (s.place !== place || !weather || weather.includes(s.weather))) return { hint, move: next, plain };
+  return { hint, move: moan, plain, first: !FORECAST.includes(hint) };
 }
 
 /** Whether Fernando has already nudged him about this, and will now say it straight. */
@@ -242,38 +275,57 @@ export function nudged(s: Story): boolean {
   return s.asked.includes(`hint.${hint}`) && (!half || times(s, half) > 0);
 }
 
-/** What there is to do besides, for whoever is ready to go and asks once more: another of them every time, round and round. */
+/** One thing there is to do besides: what is said of it, from the nudge to the plain words, and whether it is still to be done. */
+type Side = readonly [open: unknown, ...lines: [LineKey, ...LineKey[]]];
+
+/**
+ * What there is to do besides, for whoever is ready to go and asks once more.
+ * Asked again he stays with the same thing until he has said it plainly, and
+ * then it is the turn of whichever he has said least about.
+ */
 function besides(s: Story): Beat[] {
   const { flags: f, asked } = s;
   const fetch = nextOf(s);
   const pound = s.items.includes('pound');
-  // Those that have it in two halves say the second one from the second time on.
-  const all: readonly (readonly [LineKey, unknown, LineKey?])[] = [
-    [f.invited ? 'hint.teaRain' : 'hint.tea', !f.courted, f.invited ? undefined : 'hint.tea2'], [begun(s) ? `hint.${fetch!}2` : asked.includes('wreck') ? 'hint.case2' : 'hint.case', begun(s) || askable(s)], [f.paid ? 'hint.oweKiss' : pound ? 'hint.owePay' : f.kissed ? 'hint.owePound' : 'hint.owe', !f.paid || !f.kissed], [f.gerald ? 'hint.gerald3' : 'hint.gerald', !f.shod], [f.waltz ? 'hint.danceHer' : 'hint.dance', !f.danced], ['hint.speech', !f.hat && SPEECH.some(who => !asked.includes(`${who}.speech`))],
-    ['hint.hup', f.crossed && !times(s, 'hup') && !times(s, 'hint.hup')], ['hint.scarf', f.crossed && !f.scarf], [s.items.includes('halo') ? 'hint.halo3' : asked.includes('angels.halo') ? 'hint.halo2' : 'hint.halo', f.sent && !f.halo], ['hint.wicked', f.crossed && !wicked(s)],
-    ['hint.byePub', waiting(s, 'pub')], ['hint.byeSquare', waiting(s, 'square')], ['hint.byeHarbour', waiting(s, 'harbour')], ['hint.byeMum', s.items.includes('table') && !asked.includes('mum.last')]
+  const half = fetch && MIDDLE[fetch];
+  const all: readonly Side[] = [
+    // What is under his arm, or sitting in front of him, comes before what is not.
+    fetch ? [true, `hint.${fetch}`, ...(half ? [half] : []), `hint.${fetch}2`] : [askable(s), asked.includes('wreck') ? 'hint.case2' : 'hint.case', 'hint.case2'],
+    f.invited ? [!f.courted, 'hint.teaRain'] : [!f.courted, 'hint.tea', 'hint.tea2'],
+    [!f.paid || !f.kissed, f.paid ? 'hint.oweKiss' : pound ? 'hint.owePay' : f.kissed ? 'hint.owePound' : 'hint.owe'],
+    [!f.shod, f.gerald ? 'hint.gerald3' : 'hint.gerald'],
+    f.waltz || f.shod ? [!f.danced, f.waltz ? 'hint.danceHer' : 'hint.danceShod'] : [!f.danced, 'hint.dance', 'hint.dance2'],
+    [!f.hat && SPEECH.some(who => !asked.includes(`${who}.speech`)), 'hint.speech'],
+    [f.crossed && !times(s, 'hup') && !times(s, 'hint.hup'), 'hint.hup'], [f.crossed && !f.scarf, 'hint.scarf'],
+    [f.sent && !f.halo, s.items.includes('halo') ? 'hint.halo3' : asked.includes('angels.halo') ? 'hint.halo2' : 'hint.halo'], [f.crossed && !wicked(s), 'hint.wicked'],
+    [waiting(s, 'pub'), 'hint.byePub'], [waiting(s, 'square'), 'hint.byeSquare'], [waiting(s, 'harbour'), 'hint.byeHarbour'], [s.items.includes('table') && !asked.includes('mum.last'), 'hint.byeMum'],
+    [f.against && !asked.includes('gap'), 'hint.gap', 'hint.gap2'], [late(s), 'hint.week'], [witnesses(s) > 0 && !asked.includes('wars.mine'), witnesses(s) < WITNESSES.length ? 'hint.wars' : 'hint.warsHer']
   ];
-  const [next] = all.filter(([, open]) => open).sort(([a], [b]) => times(s, a) - times(s, b));
-  const line: LineKey | null = next?.[0] ?? (s.items.includes('table') ? 'hint.byeNone' : null);
-  return line ? [{ who: 'fernando', line: (times(s, line) && next?.[2]) || line }, ...(line === 'hint.wicked' ? whose(missing(s)!) : []), { change: x => void (x.count[line] = times(x, line) + 1) }] : [];
+  const ends = all.filter(([open]) => open).map(([, ...lines]) => [...new Set(lines)]);
+  const told = (lines: LineKey[]) => times(s, lines.at(-1)!);
+  const begun = ends.find(lines => times(s, lines[0]) > told(lines));
+  const next = begun ?? ends.sort((a, b) => told(a) - told(b))[0] ?? (s.items.includes('table') ? (['hint.byeNone'] as LineKey[]) : null);
+  if (!next) return [];
+  const line = next.find(l => times(s, l) <= told(next))!;
+  return [{ who: 'fernando', line }, ...(line === 'hint.wicked' ? whose(missing(s)!) : []), { change: x => void (x.count[line] = times(x, line) + 1) }];
 }
 
 /** Fernando, from behind the headache. */
 export function hint(s: Story): Beat[] {
   if (s.flags.done) return [];
-  const { hint: id, first } = step(s);
+  const { hint: id, first, plain = `hint.${id}2` as LineKey } = step(s);
   const met = s.asked.includes('hint');
   const again = nudged(s);
   const more = (id === 'wind' || id === 'throw' || id === 'sail') && again ? besides(s) : [];
   // What he has said straight he need not say every time, if there is something else.
   const told = times(s, `hint.${id}2`);
-  const half = s.asked.includes(`hint.${id}`) && !again ? MIDDLE[id] : undefined;
-  const line: LineKey = half ?? (again ? `hint.${id}2` : id === 'dog' && (s.count.ferran ?? 0) < FERRAN_EATS ? 'hint.dog1' : `hint.${id}`);
+  const half = s.asked.includes(`hint.${id}`) && (!again || told % 2) ? MIDDLE[id] : undefined;
+  const line: LineKey = half ?? (again ? plain : id === 'dog' && (s.count.ferran ?? 0) < FERRAN_EATS ? 'hint.dog1' : `hint.${id}`);
   return [
     // That night it is the donkey who knows, and he who has it from him.
     ...(s.place === 'night' ? say('donkey', 'donkey.says') : met ? [] : ([{ who: 'fernando', line: 'fernando.psst' }, { who: 'paco', line: 'fernando.who' }, { who: 'fernando', line: 'fernando.me' }] as const)),
     // In the middle of a bout that nobody has armed him for, or asked twice who there is to ask, he says who.
-    ...(strange(s) ? whose(s.duel.excuse!) : more.length && told % 2 ? [] : [...(first ? say('fernando', again ? 'hint.first2' : 'hint.first') : []), { who: 'fernando', line } as const, ...(id === 'rude' && again ? whose(teacher(s)[0]) : [])]),
+    ...(strange(s) ? whose(s.duel.excuse!) : more.length && told % 6 ? [] : [...(first ? say('fernando', again ? 'hint.first2' : 'hint.first') : []), { who: 'fernando', line } as const, ...(id === 'rude' && again ? whose(teacher(s)[0]) : [])]),
     ...more,
     { change: x => {
       x.asked = [...new Set([...x.asked, ...(x.place === 'night' ? [] : ['hint']), `hint.${id}`])];

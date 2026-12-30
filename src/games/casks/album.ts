@@ -1,4 +1,4 @@
-/** Seven small photographs for the end of the chapter, one for each time somebody remembered him, and an empty corner for whoever was not asked. */
+/** Seven small photographs for the end of the chapter, one for each time somebody remembered him and what is left of it for whoever was not asked. */
 import { oval, slab, type Ctx } from './pixels';
 import { NIGHTS, type Night } from './story';
 
@@ -177,6 +177,11 @@ const PHOTOS: Record<Night, Small> = {
   }
 };
 
+/** How far across each row of it goes, down a tear that nobody made on purpose. */
+const TORN = (y: number): number => 30 - Math.round(y * 0.35) + [0, 1, 2, 1, 0, -1, 0][y % 7];
+/** From the dark of it to the lamps. */
+const SHADES = ['#3a2c4c', '#53426a', '#74628c', '#9c8cb0'] as const;
+
 function photo(night: Night, found: boolean): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [WIDE, TALL];
@@ -190,11 +195,24 @@ function photo(night: Night, found: boolean): HTMLCanvasElement {
     for (const [x, y, w] of [[(i * 11) % 30, 0, 7], [(i * 17 + 9) % 32, TALL - 1, 8]]) c.clearRect(x, y, w, 1);
     return canvas;
   }
+  // Nobody has told him yet. What there is of it is where it was, with the light off, and torn across.
+  const lost = c.canvas.ownerDocument.createElement('canvas');
+  [lost.width, lost.height] = [WIDE, TALL];
+  const l = lost.getContext('2d', { willReadFrequently: true })!;
+  PHOTOS[night](l);
+  const { data } = l.getImageData(0, 0, WIDE, TALL);
+  for (let y = 2; y < TALL - 2; y++) {
+    const torn = TORN(y);
+    for (let x = 2; x < torn; x++) {
+      const i = (y * WIDE + x) * 4;
+      slab(c, x > torn - 2 ? '#a797b4' : SHADES[Math.min(3, Math.floor((data[i] * 0.3 + data[i + 1] * 0.6 + data[i + 2] * 0.1) / 52))], x, y, 1, 1);
+    }
+  }
   for (const [x, y] of [[0, 0], [WIDE - 6, 0], [0, TALL - 6], [WIDE - 6, TALL - 6]]) {
     slab(c, '#8f7f9c', x, y ? y + 4 : 0, 6, 2);
     slab(c, '#8f7f9c', x ? x + 4 : 0, y, 2, 6);
   }
-  for (const [x, y, w, h] of [[18, 8, 8, 2], [16, 10, 2, 4], [26, 10, 2, 4], [24, 14, 2, 2], [22, 16, 2, 3], [22, 21, 2, 2]]) slab(c, '#8f7f9c', x, y, w, h);
+  for (const [x, y, w, h] of [[33, 14, 4, 1], [32, 15, 2, 2], [36, 15, 2, 3], [35, 18, 2, 1], [34, 19, 2, 2], [34, 23, 2, 2]]) slab(c, '#8f7f9c', x, y, w, h);
   return canvas;
 }
 

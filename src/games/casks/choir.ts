@@ -24,7 +24,7 @@ export function choral(f: Pick<Frame, 'story' | 'line' | 'cued'>, was = false): 
 }
 /** Where words go in there, on the picture: under the family and over the two it is about. */
 export function choirMouth(who: Speaker): { x: number; y: number } {
-  return who === 'paco' ? { x: HIM, y: FLOOR - 98 } : { x: 320, y: 60 };
+  return who === 'paco' ? { x: HIM, y: FLOOR - 98 } : who === 'dog' ? { x: HOUND - 10, y: FLOOR - 92 } : { x: 320, y: 60 };
 }
 
 /** The one from the back of the photograph is not in the family, as far as anybody knows. */
@@ -34,11 +34,13 @@ const HATS = [2, 0, 3, 0] as const;
 
 const OPEN = ['..dmmmmmmmd..', '..ddMMMMMdd..', '..ddMRRRMdd..', '...ddMMMdd...', '....dssd.....'];
 
-function singer(ctx: Ctx, i: number, x: number, y: number, sings: boolean): void {
-  frame(ctx, x, y, 54, 64, () => {
-    slab(ctx, '#4a2f46', x, y, 54, 64);
-    slab(ctx, '#6d4a5e', x + 6, y + 6, 20, 36);
-    slab(ctx, '#5a3c52', x + 26, y + 6, 10, 28);
+function singer(ctx: Ctx, i: number, x: number, y: number, sings: boolean, framed = true): void {
+  const whole = () => {
+    if (framed) {
+      slab(ctx, '#4a2f46', x, y, 54, 64);
+      slab(ctx, '#6d4a5e', x + 6, y + 6, 20, 36);
+      slab(ctx, '#5a3c52', x + 26, y + 6, 10, 28);
+    }
     const [left, top] = [x + 14, y + 20];
     const rows = rowsOf(FACE);
     if (sings) rows.splice(9, 4, ...OPEN);
@@ -52,7 +54,9 @@ function singer(ctx: Ctx, i: number, x: number, y: number, sings: boolean): void
     const { over, at: [dx, dy], paint } = KIN[i];
     const lines = rowsOf(over).map((row, j) => (j < HATS[i] ? '.'.repeat(row.length) : row));
     picture(ctx, lines, paint, left + dx * 2, top + dy * 2);
-  });
+  };
+  if (framed) frame(ctx, x, y, 54, 64, whole);
+  else whole();
 }
 
 /* What each of them has on his head for it, or hers, and it is not always a hat. */
@@ -65,6 +69,34 @@ const LIDS: readonly (readonly [rows: string, paint: Record<string, string>])[] 
 ];
 /** For the test. */
 export const LIDDED: readonly Drawing[] = LIDS.map(([rows, paint]) => [rowsOf(rows), Object.fromEntries(Object.entries(paint).map(([k, c]) => [k, rgb(c)]))] as const);
+/** The two moments of it: when they look from him to Quim, and when they have seen enough. */
+export const LOOKS_ROUND = [0.3, 1.3, 2.3] as const;
+/**
+ * The same five, out of the house for once, in a row on the wall behind the
+ * last slice. `age` is how long they have been looking down at what is going
+ * on: at the one, at the other, and then they sit. Null and they sing.
+ */
+export function drawBalcony(ctx: Ctx, x: number, y: number, age: number | null, t: number): void {
+  for (let i = 0; i < 5; i++) {
+    const left = x + i * 57;
+    const down = age === null ? 0 : Math.max(0, age - LOOKS_ROUND[2] - i * 0.09);
+    frame(ctx, left, y, 54, 64, () => {
+      slab(ctx, '#4a2f46', left, y, 54, 64);
+      slab(ctx, '#6d4a5e', left + 6, y + 6, 20, 36);
+      ctx.save();
+      ctx.translate(0, Math.round(Math.min(26, down * 110) / 2) * 2);
+      const sings = age === null || age < LOOKS_ROUND[0];
+      singer(ctx, i, left, y, sings && (!t || Math.sin(t * 3 + i) > -0.5), false);
+      // Paco is to the right of them and Quim is to the left.
+      if (!sings) for (const ex of [3, 7]) {
+        slab(ctx, '#fffaf0', left + 14 + (ex - 0.5) * 2, y + 28, 6, 4);
+        slab(ctx, '#2a1c2c', left + 14 + (ex + (age < LOOKS_ROUND[1] ? 1.5 : -0.5)) * 2, y + 28, 2, 4);
+      }
+      ctx.restore();
+    });
+  }
+}
+
 /** Off, and up over the top of the frame, by a hand that comes out of the picture for it. `k` is how far. */
 function doffs(ctx: Ctx, i: number, x: number, y: number, k: number): void {
   const [rows, paint] = LIDS[i];

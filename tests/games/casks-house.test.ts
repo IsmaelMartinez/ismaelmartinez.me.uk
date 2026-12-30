@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { fetchPast } from '../../src/games/casks/later';
 import { dogWords, givesAt } from '../../src/games/casks/dinner';
 import { heightOf } from '../../src/games/casks/helpings';
 import { CHAIR, headIn, seated, spotIn, W, WIDTH } from '../../src/games/casks/places';
 import { cameraIn, mouthOf } from '../../src/games/casks/render';
 import { createStory, type Story } from '../../src/games/casks/story';
+
+// What is past the bridge comes by itself in the game, and has to be here for this.
+await fetchPast();
 
 const house = (more: Partial<Story> = {}): Story => ({ ...createStory(), place: 'house', ...more });
 const [x, y] = CHAIR;

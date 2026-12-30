@@ -57,8 +57,9 @@ describe('Two Casks: the one against', () => {
     expect(visible(s)).not.toContain('dolors');
     play(s, 'use', 'street');
     expect(s.place).toBe('butcher');
-    const seen = play(s, 'moan', 'sky');
+    const seen = [...play(s, 'moan', 'sky'), ...pick(s, 'lawyer'), ...pick(s, 'all')];
     expect(s.weather).toBe('sun');
+    expect(seen).toContain('tell.others.lawyer');
     expect(seen).toEqual(expect.arrayContaining(['air.see', 'air.we', 'air.others', 'air.bill', 'air.first']));
     for (const who of ['hamish', 'dolors', 'fisher', 'quim', 'granny', 'nuria', 'carme'] as const) expect(visible(s)).toContain(who);
 
@@ -137,7 +138,7 @@ describe('Two Casks: the one against', () => {
       follow(s, step(s).move);
     }
     expect(s.flags.against).toBe(true);
-    for (const id of ['key', 'shut', 'hide', 'ham', 'air', 'loaf', 'chop', 'drop', 'third', 'veg', 'steak']) for (const which of ['', '2']) expect([...given]).toContain(`hint.${id}${which}`);
+    for (const id of ['key', 'shut', 'hide', 'hamHamish', 'hamDolors', 'hamFisher', 'hamQuim', 'air', 'loaf', 'chop', 'drop', 'third', 'veg', 'steak']) for (const which of ['', '2']) expect([...given]).toContain(`hint.${id}${which}`);
   });
 
   it('comes back as himself if the page was closed while he was a ham', () => {

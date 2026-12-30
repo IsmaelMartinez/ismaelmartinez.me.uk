@@ -83,7 +83,7 @@ describe('Two Casks: what people know', () => {
   it('has Hamish remember whom he has thrown, and throw him anywhere he likes from then on', () => {
     const early = topics(at('square', 'sun', ['bill']), 'hamish');
     const late = topics(at('square', 'sun', WASHED), 'hamish');
-    for (const old of ['caber', 'night', 'sport', 'throw']) {
+    for (const old of ['caber', 'sport', 'throw']) {
       expect(early).toContain(old);
       expect(late).not.toContain(old);
     }
@@ -168,6 +168,8 @@ describe('Two Casks: what people know', () => {
 
   it('notices when he comes back, and says at the end what is still open', () => {
     const s = at('harbour', 'sun', [...WASHED, 'against'], ['table', 'tenner', 'ticket', 'boot'], { count: { ended: 1 } });
+    expect(play(s, 'use', 'up')).toContain('week.today');
+    goTo(s, 'harbour');
     expect(play(s, 'use', 'up')).toContain('back.quick');
     goTo(s, 'harbour');
     expect(play(s, 'use', 'door')).toContain('back.goodbye');

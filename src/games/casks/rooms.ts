@@ -54,11 +54,21 @@ function look(s: Story, spot: Spot): Beat[] | null {
     case 'trapdoor': return looks(s, spot, 'look.trapdoor', 'look2.trapdoor');
     case 'family': return looks(s, spot, 'look.family', 'look2.family', 'look3.family');
     case 'telescope':
+      if (s.flags.against) return gap(s);
       if (washed) return paco('look.telescopeDone');
       return round(s, 'look.telescope', line('look.telescope'), line('look2.telescope'), () => [...paco('look3.telescope'), ...say('avia', 'look3.telescope2')]);
     case 'basin': return washed ? hums(s, 'look.basinDone') : paco('look.basin');
     default: return null;
   }
+}
+
+/** The third row, which has been one short since 1951 and has never been told. */
+function gap(s: Story): Beat[] {
+  if (asked(s, 'gap')) return round(s, 'gap', line('gap.after'), line('gap.after2'));
+  return [
+    ...paco('gap.up', 'gap.arms'), ...say('nuria', 'gap.shout'), ...say('title', 'gap.back'), ...paco('gap.holds'),
+    ...say('ferran', 'gap.still'), ...say('avia', 'gap.lad'), ...say('ferran', 'gap.drop'), ...say('avia', 'gap.let'), ...say('title', 'gap.hands'), ...paco('gap.eye'), ask('gap')
+  ];
 }
 
 /** She hums as she rinses, and there is a man who can hear that tune through a hill. */
@@ -89,7 +99,7 @@ function use(s: Story, spot: Spot): Beat[] | null {
     // It is the captain who hears about it.
     case 'signpost': return round(s, 'signpost', line('use.signpost'), line('use.signpost2'));
     case 'basin': return washed ? hums(s, 'use.basinDone') : say('avia', 'use.basin');
-    case 'telescope': return round(s, 'telescope', line('use.telescope'), () => [...paco('use.telescope2'), ...say('avia', 'use.telescope3')]);
+    case 'telescope': return s.flags.against ? gap(s) : round(s, 'telescope', line('use.telescope'), () => [...paco('use.telescope2'), ...say('avia', 'use.telescope3')]);
     case 'trapdoor': {
       const below = () => [...paco('use.trapdoor'), ...say('title', 'use.trapdoor2')];
       return upTo(s, 'trapdoor', below, below, () => [...paco('use.trapdoor3'), ...say('title', 'use.trapdoor4', 'use.trapdoor5')]);

@@ -15,7 +15,7 @@ import { headIn } from './places';
  * arrow that asks to go on keeps out of it until then; a click never waits.
  */
 export const PLAYS: Partial<Record<LineKey, number>> = {
-  'sail.looks': 12.8, 'sail.arm': 5, 'sail.knock': 2.3, 'air.faints': 3.4, 'drink.pause': 3.2, 'cut.hamish': 3.2, 'drink.cross': 2.7, 'tro.sorry3': 1.6, 'sure.three': 1.2, 'bye.lawyer': 2.4, 'bye.gerald': 1.6
+  'sail.looks': 12.8, 'sail.arm': 5, 'sail.knock': 2.3, 'air.faints': 3.4, 'pack.bell': 3.4, 'sink.cloth': 2.6, 'sink.pause': 3.4, 'scarf.keep': 1.8, 'air.pays': 3.2, 'sail.pause': 3.4, 'tue.ten': 1.9, 'crumb.choir': 3.2, 'cut.plate': 2.6, 'drink.pause': 3.2, 'cut.hamish': 3.2, 'drink.cross': 2.7, 'tro.sorry3': 1.6, 'sure.three': 1.2, 'bye.lawyer': 2.4, 'bye.gerald': 1.6
 };
 
 export const ACTS = [
@@ -75,12 +75,12 @@ const CUED: Partial<Record<Act, string[]>> = {
   downs: list(`cv.town`),
   ebbs: list(`cv.door`),
   frazzled: list(`drink.petrol`),
-  wince: list(`use.hook open.head open.whisky taste.verdict moan.sun3 moan.pipes duel.mine2 use.trumpet take.trumpet2 item.trumpet.look throw.wet3 look.pipes make.casks night.donkey talk.gullQuay2 slice.panic
+  wince: list(`use.hook open.head open.whisky taste.verdict moan.sun3 moan.pipes duel.mine2 use.trumpet use.trumpet2 use.trumpet3 take.trumpet2 item.trumpet.look throw.wet3 look.pipes make.casks night.donkey talk.gullQuay2 slice.panic
     moan.up moan.booth moan.menu ask.quim.bye moan.donkey item.boot.look plate.good plate.full2 pud.3 war.the`),
   recoil: list(`crumb.who air.nine burn.1 moan.gate wake.wings share.two anight.empty look.angelsUp open.hate cow.gone look.cow3 look.tin take.thistle take.thistle2 take.bottle take.eggs give.gullTin turned.wind take.cow door.why mum.fine caber.no moan.ham look.pots throw.tenant
     make.first nobody.who slice.gulls promise.caber ask.captain.night wash.man luck.you hat.yes hat.polite look.lawyer show.gull.any1 use.tomato her.know cap.empty nuria.age make.fishy
     show.fire.any1 use.oil take.pots moan.till lure.veg moan.tomatoes turned.rain2 moan.lawyer night.oh sail.home plate.window house.question war.which`),
-  point: list(`air.first air.butcher veg.now shut.hams troll.sign burn.2 burn.3 cv.coat cv.undone lesson.tower mumcall.foryou moan.troll look2.signpost still.what look.rack look.patchFull hook.back look.hook look.path look.wind look.boots look.door look.captain look.fisher look.hill look.prints look.stall look.quim look.cow talk.gull moan.full moan.gull moan.portrait look.donkey look.tower2
+  point: list(`ask.others.hamish ask.others.dolors ask.others.granny ask.others.lawyer ask.others.quim air.first air.butcher veg.now shut.hams troll.sign burn.2 burn.3 cv.coat cv.undone lesson.tower mumcall.foryou moan.troll look2.signpost still.what look.rack look.patchFull hook.back look.hook look.path look.wind look.boots look.door look.captain look.fisher look.hill look.prints look.stall look.quim look.cow talk.gull moan.full moan.gull moan.portrait look.donkey look.tower2
     path.cow moan.crab an.wee an.wallet an.ferry ask.gerald.shoe talk.bollard feed.short lure.here talk.gullHat ask.hamish.throw look.shop look.crab look.rules look.sign look.poster look2.stall look2.wreck
     ask.captain.where ask.champion.dance dance.led ask.nuria.gull moan.cat ask.regular.was slice.alone look.shopOpen look.tenantWind look.sofa take.towelCow look.tally`),
   shrug: list(`case.way whole.asking hide.see burn.4 troll.rude cv.sorry cv.sorry3 an.um2 an.um3 take.flock hook.back2 angels.asleep hook.light halo.smell open.two open.shoe look.sea look.empty cap.casks casks.know mboot.shoe bite.sorry no.use1 no.give1 no.moan2 no.with3 use.wreck ask.fisher.boots talk.cow2 look.menu look.ferry left.where
@@ -204,7 +204,7 @@ export function reactFor(key: LineKey, who: Speaker): Act {
 }
 
 /** Who he is talking to, by what the story calls the conversation. */
-const PARTNER: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', angels: 'gordon', washing: 'avia', sure1: 'dog', sure2: 'dog', sure3: 'dog', hook1: 'hamish', hook2: 'dolors', hook3: 'fisher', hook4: 'quim', steak: 'nuria' };
+const PARTNER: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', angels: 'gordon', washing: 'avia', sure1: 'dog', sure2: 'dog', sure3: 'dog', hook1: 'hamish', hook2: 'dolors', hook3: 'fisher', hook4: 'quim', others: 'hamish', steak: 'nuria' };
 
 /** What the renderer knows of him at a moment. */
 interface Moment {

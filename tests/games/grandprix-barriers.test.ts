@@ -5,19 +5,25 @@ import { railing, RAILS, RAIL_TOP, stacked, stackShape } from '../../src/games/g
 
 describe('a stack of tyres', () => {
   const corners = (g: THREE.BufferGeometry, [start, count]: [number, number]): THREE.Vector3[] => Array.from({ length: count }, (_, k) => new THREE.Vector3().fromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute, g.index!.getX(start + k)));
-  it.each([true, false])('is a whole one from near by and from far off (lite %s)', lite => {
+  it.each([true, false])('is a whole one from near by, from far off and to the sun (lite %s)', lite => {
     const g = stackShape(lite);
-    const { near, far } = g.userData as { near: [number, number]; far: [number, number] };
+    const { near, far, shade } = g.userData as Record<string, [number, number]>;
     expect(near[0] + near[1]).toBe(far[0]);
-    expect(far[0] + far[1]).toBe(g.index!.count);
-    expect(far[1]).toBeLessThan(near[1] * 0.85);
-    for (const range of [near, far]) {
+    expect(far[0] + far[1]).toBe(shade[0]);
+    expect(shade[0] + shade[1]).toBe(g.index!.count);
+    // There are thousands in one picture: sixteen triangles from far off, and on a phone four for the shadow.
+    expect(far[1] / 3).toBeLessThanOrEqual(16);
+    if (lite) expect(shade[1] / 3).toBeLessThanOrEqual(4);
+    for (const range of [near, far, shade]) {
       const box = new THREE.Box3().setFromPoints(corners(g, range));
       expect(box.min.y).toBeCloseTo(0, 2);
-      expect(box.max.y).toBeCloseTo(1.065, 1);
-      // As wide either way, so that nothing is seen to change when one is swapped for the other.
-      for (const v of [box.max.x, -box.min.x]) expect(v).toBeGreaterThan(0.36);
-      for (const v of [box.max.x, -box.min.x]) expect(v).toBeLessThan(0.43);
+      expect(box.max.y).toBeCloseTo(1.045, 1);
+      // As wide along the wall whichever it is, so that nothing is seen to change when one is swapped for the other.
+      for (const v of [box.max.z, -box.min.z]) expect(v).toBeGreaterThan(0.36);
+      for (const v of [box.max.z, -box.min.z]) expect(v).toBeLessThan(0.43);
+      // And towards the road, but for what throws the shadow, which keeps behind both or they would lie in it.
+      if (range === shade && lite) expect(box.max.x).toBeLessThan(0);
+      else expect(box.max.x).toBeGreaterThan(0.36);
     }
   });
   it('is swapped for its lighter one stretch by stretch, on the same numbers', () => {

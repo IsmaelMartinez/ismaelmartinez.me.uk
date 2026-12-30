@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { inside } from '../../src/games/grandprix/gl/materials';
 
 const sources = import.meta.glob('../../src/games/grandprix/gl/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
@@ -74,6 +75,19 @@ describe('the shaders', () => {
     }
     expect(wrong).toEqual([]);
     expect(seen).toBeGreaterThan(200);
+  });
+
+  it('read a colour, a finish and a normal inside the triangle, and say so once', () => {
+    const vertex = inside('#include <color_pars_vertex>\n#include <normal_pars_vertex>\nvarying vec2 vFin; centroid varying float vMake; varying vec3 vAt;');
+    for (const name of ['vec[34] vColor', 'vec3 vNormal', 'vec2 vFin', 'float vMake']) expect(vertex.match(new RegExp(`(centroid )*varying ${name};`))?.[0]).toMatch(new RegExp(`^centroid varying ${name};$`));
+    expect(vertex).toContain('; varying vec3 vAt;');
+    expect(inside(vertex)).toBe(vertex);
+  });
+
+  it('come from files that a Safari older than 16.4 can read: one look back in a pattern stops the whole page there', () => {
+    const all = import.meta.glob(['../../src/games/grandprix/**/*.ts', '../../src/games/engine/*.ts', '../../src/pages/*/fun/grandprix.astro'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    expect(Object.keys(all).length).toBeGreaterThan(100);
+    expect(Object.entries(all).filter(([, text]) => /\(\?<[=!]/.test(text)).map(([file]) => file)).toEqual([]);
   });
 
   it('name nothing by a word that GLSL keeps for itself, which fails on the card and nowhere before it', () => {

@@ -6,7 +6,7 @@ import '@fontsource/barlow-condensed/latin-900-italic.css';
 import '../../../src/games/grandprix/ui.css';
 import { fill, h, svg } from '../../../src/games/grandprix/dom';
 import { createHud } from '../../../src/games/grandprix/hud';
-import { arrange } from '../../../src/games/grandprix/layout';
+import { arrange, NONE } from '../../../src/games/grandprix/layout';
 import { hanging } from '../../../src/games/grandprix/gl/mirror';
 import { jobs, stopTime } from '../../../src/games/grandprix/damage';
 import { boxAt, laneOffset } from '../../../src/games/grandprix/pits';
@@ -14,12 +14,13 @@ import { createSession, HOME, putOnTrack, type Session } from '../../../src/game
 import { entriesOf, newCareer } from '../../../src/games/grandprix/season';
 import { STRINGS } from '../../../src/games/grandprix/strings';
 import { TEAMS } from '../../../src/games/grandprix/teams';
+import { createThumbs } from '../../../src/games/grandprix/thumbs';
 import { buildTrack } from '../../../src/games/grandprix/track';
 
 const track = buildTrack('monza');
 
 /** Puts one moment on the page, and says whether the mirror hangs in it. */
-function show(what: string, lang: keyof typeof STRINGS, touch: boolean): void {
+function show(what: string, lang: keyof typeof STRINGS, touch: boolean, edges = NONE): void {
   const T = STRINGS[lang];
   const root = document.getElementById('hud')!;
   const mode = what === 'quali' ? 'quali' : what === 'trial' || what === 'lost' ? 'trial' : 'race';
@@ -35,14 +36,18 @@ function show(what: string, lang: keyof typeof STRINGS, touch: boolean): void {
     aims: mode === 'trial' || drill ? medals.map(([kind, label, time]) => ({ kind, label, time: drill ? time / 4 : time, on: kind === 'silver', won: kind === 'bronze' })) : [{ label: 'Castagne', time: 83.61, kind: 'foe', on: true }]
   });
   hud.keys(touch ? '' : T.space, touch ? '' : 'T', touch ? T.btnGas : '\u2191');
-  const button = (name: string, word: string): HTMLElement => h('button', { type: 'button', class: name }, word);
   const [bare, called, soft, wanted] = [mode !== 'race' || drill, what === 'side' || what === 'way', what === 'soft', what === 'wall' || what === 'hurt'];
   const word = soft ? T.btnSoft : called ? T.btnPit : what === 'next' ? T.boxNext : T.btnPit;
   hud.call({ ask: wanted, on: called || soft || what === 'next', soft, text: word });
   root.className = `gp${touch ? ' gp-touching' : ''}`;
-  root.replaceChildren(hud.el, h('div', { class: 'gp-touch', hidden: !touch }, h('div', { class: 'gp-wheel' }, h('b', {}, '\u25C0'), h('b', {}, '\u25B6'), h('i')), button('gp-gas', T.btnGas), button('gp-brake', T.btnBrake), button('gp-boostb', T.btnBoost), ...(bare ? [] : [button(`gp-pitb${called || soft || what === 'next' ? ' called' : ''}${soft ? ' soft' : ''}${wanted ? ' ask' : ''}`, word)])),
+  const thumbs = createThumbs(T, { steer: 0, gas: false, brake: false, boost: false, active: touch, auto: false }, () => {});
+  thumbs.el.hidden = !touch;
+  thumbs.pit.hidden = bare;
+  thumbs.pit.textContent = word;
+  thumbs.pit.className = `gp-pitb${called || soft || what === 'next' ? ' called' : ''}${soft ? ' soft' : ''}${wanted ? ' ask' : ''}`;
+  root.replaceChildren(hud.el, thumbs.el,
     h('button', { type: 'button', class: 'gp-hold', 'data-box': 'pause' }, svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: 'M8 5v14M16 5v14' }))));
-  const layout = arrange(root, touch, innerWidth, innerHeight);
+  const layout = arrange(root, touch, innerWidth, innerHeight, edges);
   root.dataset.middle = JSON.stringify(layout.middle);
 
   if (what !== 'grid') {

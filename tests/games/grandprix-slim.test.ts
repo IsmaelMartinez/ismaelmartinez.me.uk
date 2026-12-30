@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { Soup, type V3 } from '../../src/games/grandprix/gl/build';
+import { unpacked } from '../../src/games/grandprix/gl/pack';
 import { enough, painted, plain, sent } from '../../src/games/grandprix/gl/slim';
 import { seededRng } from '../../src/games/engine/math';
 
@@ -195,5 +198,19 @@ describe('what the page lets go of once the card has it', () => {
     t.onUpdate!(t);
     expect(t.image).toEqual({ width: 64, height: 32 });
     expect(t.image).not.toBeInstanceOf(Picture);
+  });
+});
+
+describe('the car on its way to a phone', () => {
+  it('is packed, comes out as a model again, and is not two megabytes', async () => {
+    const file = readFileSync(new URL('../../src/games/grandprix/assets/car.glb', import.meta.url));
+    expect(file.length).toBeLessThan(1.5e6);
+    for (const body of [file, gunzipSync(file)]) {
+      vi.stubGlobal('fetch', async () => new Response(new Uint8Array(body)));
+      const all = await unpacked('car.glb');
+      expect(new TextDecoder().decode(new Uint8Array(all, 0, 4)), 'whether or not a server unpacked it').toBe('glTF');
+      expect(all.byteLength).toBe(new DataView(all).getUint32(8, true));
+    }
+    vi.unstubAllGlobals();
   });
 });

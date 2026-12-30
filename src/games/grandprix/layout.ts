@@ -51,18 +51,26 @@ export function hanging(width: number, height: number): { half: number; tall: nu
   return { half, tall, top, under: top + tall * 2 * height * 1.07 };
 }
 
+/** What a phone keeps for itself at its edges: the notch, the corners and the bar at the foot. The picture runs under them, and nothing to be read or pressed does. */
+export interface Insets { left: number; right: number; foot: number }
+export const NONE: Insets = { left: 0, right: 0, foot: 0 };
 /** Px between the pedals and the foot of the screen, and how high the stack of them is upright: gas, brake, boost, pits and what is between. */
 const FOOT = 22;
+/** Px from the left edge to the wheel, clear of the strip where a swipe is the phone's own way back, and from the right edge to the pedals. */
+const [WHEEL, EDGE] = [30, 18];
 const STACK = 78 * (1.45 + 1 + 0.78 + 0.6) + 70;
 /** The least there may be for the strip with the car in it, which has to have the car, the speed and the gear in it. */
 const STRIP = 140;
 
+/** How far the thumbs' things keep from the edges: the wheel, the pedals, and both from the foot. */
+const clearOf = (n: Insets): { in: number; by: number; up: number } => ({ in: Math.max(WHEEL, n.left + 6), by: Math.max(EDGE, n.right), up: Math.max(FOOT, n.foot + 6) });
+
 /** The buttons under the thumbs, as the stylesheet has them. */
-function thumbsAt(w: number, h: number, tall: boolean, fit: number): NonNullable<Layout['thumbs']> {
+function thumbsAt(w: number, h: number, tall: boolean, fit: number, n: Insets): NonNullable<Layout['thumbs']> {
   const b = tall ? 78 * fit : clamp(0.19 * Math.min(w, h), 64, 104);
-  const [edge, foot] = [18, FOOT];
+  const { by: edge, in: from, up: foot } = clearOf(n);
   const right = w - edge - b;
-  const pad = { x: edge, y: h - foot - b, w: 0.94 * (tall ? w - edge - b - 14 : 0.42 * w) - edge, h: b };
+  const pad = { x: from, y: h - foot - b, w: 0.94 * (tall ? w - edge - b - 14 : 0.42 * w) - from, h: b };
   const gas = { x: right, y: h - foot - b * 1.45, w: b, h: b * 1.45 };
   if (tall) return {
     pad, gas, brake: { x: right, y: gas.y - 26 * fit - b, w: b, h: b },
@@ -78,34 +86,35 @@ function thumbsAt(w: number, h: number, tall: boolean, fit: number): NonNullable
 /** Rows of the table where there is room for the field, and where there is not. */
 export const ROWS = { desk: 8, phone: 3 };
 
-export function layoutOf(w: number, h: number, touch: boolean): Layout {
+export function layoutOf(w: number, h: number, touch: boolean, n = NONE): Layout {
   const phone = smallScreen(w, h);
   const tall = phone && w < h;
   const shape = !phone ? 'desk' : tall ? 'tall' : 'side';
   // The margin, and the width of the columns at either edge: never as far in as a quarter of the picture.
   const m = phone ? 10 : 18;
+  const [ml, mr, mf] = [Math.max(m, n.left), Math.max(m, n.right), Math.max(m, n.foot)];
   const k = phone ? 1 : Math.max(1, Math.min(clamp((Math.min(w, h) / 900) * 1.5, 1.1, 1.9), (0.25 * w - m - 4) / 113));
   const [col, row, gap] = [113 * k, 18 * k, 4 * k];
   const hung = hanging(w, h);
   const mirror = { x: w / 2 - hung.half * w - 3, y: hung.top - 3, w: 2 * hung.half * w + 6, h: 2 * hung.tall * h + 6 };
   const line = { x: 0, y: Math.ceil(hung.under) + 3, w: 0, h: 22 * (phone ? 1 : Math.min(k, 1.55)) };
   // Upright the line runs the whole width, over the columns; elsewhere between them.
-  line.w = tall ? w - 2 * 8 : Math.min(490 * k, w - 2 * (m + col + 6));
+  line.w = tall ? w - 2 * 8 : Math.min(490 * k, w - 2 * (Math.max(ml, mr) + col + 6));
   line.x = (w - line.w) / 2;
-  const top = { w: tall ? Math.min(col, mirror.x - m - 5) : col, h: 25 * k };
+  const top = { w: tall ? Math.min(col, mirror.x - Math.max(ml, mr) - 5) : col, h: 25 * k };
   const under = tall ? line.y + line.h + gap : m + top.h + gap;
-  const right = w - m - col;
+  const right = w - mr - col;
   const map = (tall ? 58 : 56) * k;
   const lap = { x: right, y: under, w: col, h: row };
   // Upright the stack ends below the map, and so below the pause as well, which would take a press meant for the pits.
-  const fit = tall ? Math.min(1, (h - FOOT - (lap.y + row + gap + map + gap)) / STACK) : 1;
-  const thumbs = touch ? thumbsAt(w, h, tall, fit) : null;
+  const fit = tall ? Math.min(1, (h - clearOf(n).up - (lap.y + row + gap + map + gap)) / STACK) : 1;
+  const thumbs = touch ? thumbsAt(w, h, tall, fit, n) : null;
   // The strip lies between the thumbs, or over the pad upright and wherever they leave too little.
   let car: Box;
   let kc = k;
   if (!thumbs) {
     const width = Math.min(290 * k, w - 2 * m);
-    car = { x: (w - width) / 2, y: h - m - 32 * k, w: width, h: 32 * k };
+    car = { x: (w - width) / 2, y: h - mf - 32 * k, w: width, h: 32 * k };
   } else if (tall || thumbs.brake.x - 10 - (thumbs.pad.x + thumbs.pad.w + 10) < STRIP) {
     // Beside the pedals in either case: no wider than what they leave.
     const width = tall ? thumbs.pad.w : thumbs.brake.x - 10 - thumbs.pad.x;
@@ -115,17 +124,17 @@ export function layoutOf(w: number, h: number, touch: boolean): Layout {
     const x = thumbs.pad.x + thumbs.pad.w + 10;
     const width = thumbs.brake.x - 10 - x;
     kc = clamp(width / 200, 1, k);
-    car = { x, y: h - m - 32 * kc, w: width, h: 32 * kc };
+    car = { x, y: h - mf - 32 * kc, w: width, h: 32 * kc };
   }
   // On a very short screen held upright the columns reach further down than that.
   const from = tall ? Math.max(0.22 * h, under + row * ROWS.phone) : 0.22 * h;
   return {
     shape, k, kc, thumbs, fit,
     boxes: {
-      place: { x: m, y: m, ...top }, table: { x: m, y: under, w: col, h: row * (phone ? ROWS.phone : ROWS.desk) },
+      place: { x: ml, y: m, ...top }, table: { x: ml, y: under, w: col, h: row * (phone ? ROWS.phone : ROWS.desk) },
       mirror, line,
-      clock: { x: w - m - top.w, y: m, ...top }, lap,
-      map: { x: w - m - map, y: lap.y + row + gap, w: map, h: map },
+      clock: { x: w - mr - top.w, y: m, ...top }, lap,
+      map: { x: w - mr - map, y: lap.y + row + gap, w: map, h: map },
       // To press it is 44 on any screen; it is drawn smaller, in the middle of that.
       pause: { x: right - 7, y: lap.y + row + gap - 7, w: 44, h: 44 },
       car
@@ -134,14 +143,22 @@ export function layoutOf(w: number, h: number, touch: boolean): Layout {
   };
 }
 
+/** The stylesheet asks the browser for them, and here they are read back in pixels. */
+export function insetsOf(root: HTMLElement): Insets {
+  const own = getComputedStyle(root);
+  const px = (name: string): number => parseFloat(own.getPropertyValue(name)) || 0;
+  return { left: px('--nl'), right: px('--nr'), foot: px('--nb') };
+}
+
 /** Puts everything on its spot. What is not in the page at the moment keeps no other. */
-export function arrange(root: HTMLElement, touch: boolean, w: number, h: number): Layout {
-  const l = layoutOf(w, h, touch);
+export function arrange(root: HTMLElement, touch: boolean, w: number, h: number, n = NONE): Layout {
+  const l = layoutOf(w, h, touch, n);
   for (const s of ['desk', 'side', 'tall'] as const) root.classList.toggle(`gp-at-${s}`, s === l.shape);
   const px = (v: number): string => `${Math.round(v * 10) / 10}px`;
   root.style.setProperty('--u', px(12 * l.k));
   root.style.setProperty('--uc', px(12 * l.kc));
   root.style.setProperty('--fit', l.fit.toFixed(3));
+  for (const [name, v] of Object.entries(clearOf(n))) root.style.setProperty(`--${name}`, px(v));
   root.style.setProperty('--clock', px(Math.min(25 * l.k, l.boxes.clock.w / 3.9)));
   // What is up only while the car stands still hangs below the line, and upright below the columns as well.
   const low = l.shape === 'tall' ? l.boxes.map : l.boxes.line;

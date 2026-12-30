@@ -14,7 +14,10 @@
 import { chromium } from 'playwright-core';
 
 const [url = 'http://localhost:5199/', folder] = process.argv.slice(2);
-const SCREENS = [[844, 390], [667, 375], [390, 844], [360, 800]];
+/** And, for an iPhone, what it keeps for itself at its edges: the notch and the bar at the foot. */
+const SCREENS = [[844, 390], [667, 375], [390, 844], [360, 800], [844, 390, { left: 59, right: 59, bottom: 21 }], [390, 844, { left: 0, right: 0, bottom: 34 }]];
+/** One says how to get the whole screen, in the how-to, and by this it is known for one. */
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 /** How far the middle of a button may be from where it was on the first screen, px. */
 const NEAR = 24;
 /** The lowest thing there is to press, px. */
@@ -37,7 +40,10 @@ function measure() {
     range.selectNodeContents(b);
     if (box.width && [...range.getClientRects()].some(r => r.right > box.right || r.left < box.left || r.top < box.top - 3 || r.bottom > box.bottom + 3)) out.push(b.innerText);
   }
+  const row = screen.querySelector('.gp-row')?.getBoundingClientRect();
   return {
+    // What scrolls by shows again under a foot that does not reach the edge.
+    gap: row && screen.scrollHeight > screen.clientHeight + 1 ? Math.round(innerHeight - row.bottom) : 0,
     main: at(screen.querySelector('.gp-row .way')), back: at(screen.querySelector('.gp-row .back')), out, sideways: screen.scrollWidth > screen.clientWidth,
     // On a phone on its side the first five and those round the player are there without a finger on the page.
     under: innerHeight <= 520 && screen.querySelector('.gp-newsrow') ? [...screen.querySelectorAll('.gp-brisk tr')].filter(seen).map(at).filter(b => b.bottom > foot[0].top + 2).map(b => b.name.replace(/\s+/g, ' ')) : [],
@@ -50,12 +56,13 @@ function measure() {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium' });
 let wrong = 0;
 try {
-  for (const [w, h] of SCREENS) {
-    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true });
+  for (const [w, h, edges] of SCREENS) {
+    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1.5, hasTouch: true, isMobile: true, ...(edges ? { userAgent: IPHONE } : {}) });
     page.on('pageerror', e => {
       console.log('error in the page:', String(e));
       wrong++;
     });
+    if (edges) await (await page.context().newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, ...edges } });
     await page.goto(url);
     await page.waitForFunction(() => window.pages);
     const first = {};
@@ -71,17 +78,18 @@ try {
         // The way back is found by the corner it stands in, for its words are of any length.
         const off = what === 'main' ? Math.hypot(b.x - was.x, b.y - was.y) : Math.hypot(b.left - was.left, b.bottom - was.bottom);
         if (off > NEAR) bad.push(`${what} is ${off.toFixed(0)} px from its spot`);
-        if (b.bottom > h || b.right > w || b.left < 0) bad.push(`${what} is off the screen`);
+        if (b.bottom > h - (edges?.bottom ?? 0) || b.right > w - (edges ? edges.right - 8 : 0) || b.left < (edges ? edges.left - 8 : 0)) bad.push(`${what} is off the screen`);
       }
       if (m.sideways) bad.push('scrolls sideways');
+      if (m.gap > 0) bad.push(`the page shows ${m.gap} px of itself under the foot`);
       if (m.under.length) bad.push(`rows under the foot: ${m.under.join(', ')}`);
       if (m.low.length) bad.push(`lower than ${LOW} px: ${m.low.join(', ')}`);
       if (m.out.length) bad.push(`words out of their button: ${m.out.join(', ')}`);
       if (m.wide.length) bad.push(`cut off: ${m.wide.join(', ')}`);
       bad.push(...m.over);
       wrong += bad.length;
-      console.log(`${w}x${h} ${lang.padEnd(3)} ${name.padEnd(7)} ${m.main ? `${Math.round(m.main.x)},${Math.round(m.main.y)}` : '-'}${bad.length ? `   WRONG: ${bad.join('; ')}` : ''}`);
-      if (folder) await page.screenshot({ path: `${folder}/${w}x${h}-${lang}-${name}.png` });
+      console.log(`${w}x${h}${edges ? '*' : ' '} ${lang.padEnd(3)} ${name.padEnd(7)} ${m.main ? `${Math.round(m.main.x)},${Math.round(m.main.y)}` : '-'}${bad.length ? `   WRONG: ${bad.join('; ')}` : ''}`);
+      if (folder) await page.screenshot({ path: `${folder}/${w}x${h}${edges ? '-notch' : ''}-${lang}-${name}.png` });
     }
     await page.close();
   }

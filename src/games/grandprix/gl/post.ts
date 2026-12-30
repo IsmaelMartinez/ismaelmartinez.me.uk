@@ -50,7 +50,7 @@ varying vec2 vUv;
 uniform sampler2D map; uniform sampler2D depth; uniform sampler2D bloom; uniform sampler2D shafts;
 uniform mat4 back; uniform float blur; uniform vec3 sunColor; uniform vec2 grade; uniform float exposure;
 uniform vec2 res; uniform float flash; uniform float rush; uniform float fade;
-uniform sampler2D rear; uniform vec4 glass; uniform float close; uniform sampler2D lens; ${PART}
+uniform sampler2D rear; uniform vec4 glass; uniform float close; uniform sampler2D lens; uniform sampler2D soft; ${PART}
 vec3 film(vec3 x) {
   // Narkowicz's fit of the ACES curve, with the shoulder eased for skies.
   x *= 0.78;
@@ -109,13 +109,10 @@ void main() {
     // Laid over the picture and not bent out of it, or the edge of a drop drags half the view through a pixel and lights up like a soap bubble.
     vec4 bead = texture2D(lens, uv);
     vec2 into = uv + bead.xy / max(bead.w, 0.004) * vec2(res.y / res.x, 1.0);
-    vec2 a = clamp(dFdx(into), -0.02, 0.02), b = clamp(dFdy(into), -0.02, 0.02);
-    if (bead.w > 0.004) {
-      // A whole view in a few pixels: read across all that each of them covers, or it sparkles.
-      vec3 sum = vec3(0.0);
-      for (int i = 0; i < 16; i++) sum += min(texture2D(map, held(clamp(into + a * (float(i % 4) - 1.5) * 0.3 + b * (float(i / 4) - 1.5) * 0.3, 0.002, 0.998))).rgb, vec3(4.0));
-      col = mix(col, sum / 16.0 * (1.0 - bead.z / bead.w), min(bead.w, 1.0));
-    }
+    // A whole view in a few pixels: out of a small, soft copy of it, or the trunks and crowns of a dark wood come out as black splinters.
+    vec2 a = clamp(dFdx(into), -0.02, 0.02) * 2.0, b = clamp(dFdy(into), -0.02, 0.02) * 2.0;
+    vec3 view = min(textureGrad(soft, clamp(into, 0.01, 0.99), a, b).rgb, vec3(4.0));
+    col = mix(col, view * (1.0 - bead.z / max(bead.w, 0.004)), min(bead.w, 1.0) * step(0.004, bead.w));
   }
 #endif
   vec2 q = uv - 0.5;
@@ -308,7 +305,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     map: { value: target.texture }, depth: { value: target.depthTexture }, bloom: { value: chain[0].texture }, shafts: { value: shaftTarget.texture },
     back: { value: new THREE.Matrix4() }, blur: { value: 1 }, sunColor: { value: new THREE.Color() }, grade: { value: new THREE.Vector2(1, 0) },
     exposure: { value: 1 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, fade: { value: 1 },
-    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }, part, rim
+    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }, soft: { value: null }, part, rim
   }, { defines: { ...(lite ? { LOOKS: '8.0', GAP: '2.0', STIR: '0.35', FILL: '1.0', BLOOM: '0.14' } : { LOOKS: '14.0', GAP: '2.0', STIR: '0.8', FILL: '1.6', BLOOM: '0.085' }), ...(fancy ? { SHAFTS: '' } : {}) } });
   let rainy = false;
   const tri = new THREE.BufferGeometry();
@@ -327,9 +324,22 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     renderer.autoClear = true;
   };
 
+  /** One size smaller, or two with `far` 2. `bright`: only what is bright enough to bloom. */
+  const halve = (from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget, far: number, bright: boolean): void => {
+    down.uniforms.map.value = from.texture;
+    down.uniforms.part = from === target ? part : whole;
+    down.uniforms.rim = from === target ? rim : open;
+    down.uniforms.px.value.set(far / (from.width * down.uniforms.part.value.x), far / (from.height * down.uniforms.part.value.y));
+    down.uniforms.first.value = bright ? 1 : 0;
+    draw(down, to);
+  };
+
   const drops = createDrops();
   const lens = half(false);
   last.uniforms.lens.value = lens.texture;
+  /** The picture at a quarter and all the way down from there, for what is seen in a drop: only in the rain. */
+  const soft = new THREE.WebGLRenderTarget(4, 4, { ...LIGHT, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  last.uniforms.soft.value = soft.texture;
   const none = new THREE.Color(0, 0, 0);
   const held = new THREE.Color();
   const from = new THREE.Vector3();
@@ -363,6 +373,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       shaftTarget.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
       const rain = rainy;
       lens.setSize(rain ? Math.max(2, w >> 1) : 2, rain ? Math.max(2, h >> 1) : 2);
+      soft.setSize(rain ? Math.max(2, w >> 2) : 2, rain ? Math.max(2, h >> 2) : 2);
       last.uniforms.res.value.set(w, h);
       shaft.uniforms.aspect.value = w / h;
       fresh = true;
@@ -400,17 +411,8 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       // The shutter is open for the same time whatever the frame rate.
       last.uniforms.blur.value = o.dt > 0 ? Math.min(1.6, (1 / 60 / Math.max(o.dt, 1 / 240)) * 0.5) * o.blur : 0;
 
-      chain.forEach((c, k) => {
-        const from = k ? chain[k - 1] : target;
-        down.uniforms.map.value = from.texture;
-        down.uniforms.part = k ? whole : part;
-        down.uniforms.rim = k ? open : rim;
-        // Four to one at the first step where it begins at a quarter, so it looks twice as far.
-        const far = k ? 1 : FIRST;
-        down.uniforms.px.value.set(far / (from.width * down.uniforms.part.value.x), far / (from.height * down.uniforms.part.value.y));
-        down.uniforms.first.value = k ? 0 : 1;
-        draw(down, c);
-      });
+      // Four to one at the first step where it begins at a quarter, so it looks twice as far.
+      chain.forEach((c, k) => halve(k ? chain[k - 1] : target, c, k ? 1 : FIRST, !k));
       for (let k = LEVELS - 1; k > 0; k--) {
         up.uniforms.map.value = chain[k].texture;
         up.uniforms.px.value.set(1 / chain[k].width, 1 / chain[k].height);
@@ -431,6 +433,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
         renderer.setRenderTarget(lens);
         renderer.render(drops.mesh, flat);
         renderer.setClearColor(held, alpha);
+        halve(target, soft, 2, false);
       }
       last.uniforms.rush.value = o.rush;
       last.uniforms.flash.value = o.flash;
@@ -442,7 +445,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     },
     dispose() {
       target.depthTexture?.dispose();
-      for (const t of [target, shaftTarget, lens, ...chain]) t.dispose();
+      for (const t of [target, shaftTarget, lens, soft, ...chain]) t.dispose();
       for (const m of [down, up, shaft, last]) m.dispose();
       tri.dispose();
       drops.dispose();

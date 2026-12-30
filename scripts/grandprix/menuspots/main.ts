@@ -8,8 +8,9 @@ import { SEASON } from '../../../src/games/grandprix/circuits';
 import { fill } from '../../../src/games/grandprix/dom';
 import { DEFAULTS } from '../../../src/games/grandprix/records';
 import * as screens from '../../../src/games/grandprix/screens';
-import { entriesOf, fightOf, newCareer, recordRound, rivalChoices, startOf, type Career } from '../../../src/games/grandprix/season';
+import { entriesOf, fightOf, newCareer, nextSeason, recordRound, rivalChoices, type Career } from '../../../src/games/grandprix/season';
 import { STRINGS } from '../../../src/games/grandprix/strings';
+import { TEAMS } from '../../../src/games/grandprix/teams';
 
 const go = (): void => {};
 /** Four rounds in, with a win in the last of them. */
@@ -32,23 +33,49 @@ function career(rival: boolean, seed: number): { c: Career; rows: screens.Row[];
   return { c, rows, round, was, foe };
 }
 
+/** A season so far, with the player home in those places. */
+function after(places: number[], c = newCareer()): Career {
+  for (const place of places) {
+    const order = entriesOf(c).map(e => e.driver.id).filter(id => id !== 'you');
+    order.push(...order.splice(0, 2 + c.round));
+    order.splice(place - 1, 0, 'you');
+    recordRound(c, order);
+  }
+  return c;
+}
+/** In the best car, whose rivals are the nearest in the table. */
+function best(places: number[]): Career {
+  const c = newCareer();
+  const other = Object.keys(c.seats).find(id => TEAMS[c.seats[id]].rank === 1)!;
+  [c.seats.you, c.seats[other]] = [c.seats[other], c.seats.you];
+  return after(places, c);
+}
+
 const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   title: T => screens.title(T, career(true, 2).c, 'rookie', { won: 12, medals: 11 }, { season: go, fresh: go, single: go, trial: go, drill: go, options: go, how: go }, '/en/fun'),
   first: T => screens.title(T, null, 'rookie', { won: 0, medals: 0 }, { season: go, fresh: go, single: go, trial: go, drill: go, options: go, how: go }, '/en/fun'),
   name: T => hub(T, career(false, 2).c),
   duel: T => hub(T, career(true, 2).c),
+  best: T => hub(T, best([1, 2, 1, 4])),
+  last: T => {
+    const c = best(SEASON.slice(1).map((_, k) => 1 + (k % 3)));
+    c.rival = rivalChoices(c)[0];
+    return hub(T, c);
+  },
+  none: T => hub(T, after([12, 14, 9])),
+  second: T => hub(T, nextSeason(after(SEASON.map((_, k) => 1 + (k % 4))))),
   single: T => circuits(T, true), trial: T => circuits(T, false),
   grid: T => screens.grid(T, 'mexico', career(true, 2).rows, career(true, 2).foe, 0.4, go, go, 'Lap 1 or 2'),
   round: T => {
     const { c, rows, round, was, foe } = career(true, 2);
-    return screens.results(T, 'interlagos', rows, foe, round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', `P${startOf(c)} \u00b7 ${T.wet}`)],
+    return screens.results(T, 'interlagos', rows, foe, round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', screens.stakeNote(T, c))],
       { level: 'rookie', stops: [[T.yourStop, '3.92 s \u00b7 P2'], [T.visit, '21.10 s']], was, offer: { to: 'pro', go } });
   },
   // The same after a bad day, with a longer name and an offer the other way.
   poor: T => {
     const { c, rows, round, was, foe } = career(true, 2);
     const order = [...rows.slice(1, 14), rows[0], ...rows.slice(14)];
-    return screens.results(T, 'silverstone', order, foe, { ...round, duel: 'lost', score: -1 } as typeof round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', `P${startOf(c)} \u00b7 ${T.wet}`)],
+    return screens.results(T, 'silverstone', order, foe, { ...round, duel: 'lost', score: -1 } as typeof round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', screens.stakeNote(T, c))],
       { level: 'pro', stops: [[T.yourStop, '3.92 s']], was, offer: { to: 'rookie', go }, notes: [T.wornNote] });
   },
   result: T => screens.results(T, 'interlagos', career(true, 2).rows, null, null, null, [screens.button(T.toMenu, go, 'back'), [screens.button(T.toCircuits, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main')],
@@ -56,7 +83,7 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   // After a race in the rain that threw somebody off the road, asked once.
   rain: T => {
     const { c, rows, round, was, foe } = career(true, 2);
-    return screens.results(T, 'silverstone', [...rows.slice(1, 14), rows[0], ...rows.slice(14)], foe, { ...round, duel: 'lost', score: -1 } as typeof round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', `P${startOf(c)} \u00b7 ${T.wet}`)],
+    return screens.results(T, 'silverstone', [...rows.slice(1, 14), rows[0], ...rows.slice(14)], foe, { ...round, duel: 'lost', score: -1 } as typeof round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', screens.stakeNote(T, c))],
       { level: 'pro', stops: [[T.yourStop, '3.92 s']], was, rain: go });
   },
   end: T => screens.seasonEnd(T, career(true, 2).c, 'rookie', go, go),

@@ -875,7 +875,7 @@ bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'car.glb'), export_format='
 def squeeze(path):
     """Normals, shade and weights in bytes: the file halves, and nothing can be seen of it. Four to a vertex, because the
     loader hands back a strided buffer for three, and those cannot be merged."""
-    import json, struct
+    import gzip, json, struct
     raw = open(path, 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; j = json.loads(raw[20:20 + n]); blob = raw[28 + n:]
     size = {5120: 1, 5121: 1, 5123: 2, 5125: 4, 5126: 4}; kind = {5120: np.int8, 5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; wide = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
     out, views = b'', []
@@ -897,9 +897,11 @@ def squeeze(path):
                 elif k.startswith('COLOR') or k == '_ARM':
                     d = d / (65535 if d.dtype == np.uint16 else 255 if d.dtype == np.uint8 else 1)
                     write(a, np.round(np.clip(np.pad(d, ((0, 0), (0, 4 - d.shape[1])), constant_values=1), 0, 1) * 255).astype(np.uint8), 5121, 'VEC4', True)
-                else: write(a, d, a['componentType'], a['type'], False)
+                # Places and pictures to a sixteenth of a millimetre: what is finer cannot be seen, and packs badly.
+                else: write(a, np.round(d * 16384).astype(np.float32) / np.float32(16384) if d.dtype == np.float32 else d, a['componentType'], a['type'], False)
     j['bufferViews'] = views; j['buffers'] = [{'byteLength': len(out)}]
     t = json.dumps(j, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
-    open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(t) + len(out)) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + out)
+    # Packed, and unpacked by the page (`gl/pack.ts`), because hardly any server does it for a file of this kind.
+    open(path, 'wb').write(gzip.compress(struct.pack('<4sII', b'glTF', 2, 28 + len(t) + len(out)) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + out, 9, mtime=0))
 squeeze(os.path.join(OUT, 'car.glb'))
 print('SIZE', os.path.getsize(os.path.join(OUT, 'car.glb')))

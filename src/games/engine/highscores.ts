@@ -40,7 +40,7 @@ const INITIALS_KEY = 'arcade-initials';
  */
 const BEST_ERA = '2027-01';
 
-const bestKey = (gameId: string): string => `arcade-best-${BEST_ERA}-${gameId}`;
+export const bestKey = (gameId: string): string => `arcade-best-${BEST_ERA}-${gameId}`;
 
 /** Classic six-digit arcade readout, e.g. 340 → "000340". */
 export const formatScore = (score: number): string => score.toString().padStart(6, '0');

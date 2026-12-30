@@ -254,11 +254,11 @@ export const translations = {
     'fun.lemmings.hint.secondHole':
       'Falling through one floor is safe, through two at once is not. Dig the second hole well away from the first.',
     'fun.lemmings.hint.paperWall':
-      'The wall is thin enough for one Bomber. The fuse burns for a while, so light it as soon as one lands.',
+      'The wall is thin enough for one Bomber. The fuse is slow: light it a quarter of the way from the hatch to the wall.',
     'fun.lemmings.hint.backToBack':
       'Two crowds, two cliffs, and the door between them. Put a Blocker in the way on each side.',
     'fun.lemmings.hint.safetyNet':
-      'The drop upstairs is just too high. Have the lower crowd build a ramp right under the ledge to land on.',
+      'The drop upstairs is just too high. Have the lower crowd start a ramp just before it gets under the ledge.',
     'fun.lemmings.hint.threeDoors':
       'Three walls, three Bashers. Each one stops once it is through, so give the next wall another.',
     'fun.lemmings.hint.loftAndLedge':
@@ -268,19 +268,19 @@ export const translations = {
     'fun.lemmings.hint.wellHouse':
       'The ground is steel, except inside the tower. Bash your way in, then dig.',
     'fun.lemmings.hint.theSwitchback':
-      'Start a ramp under the shelf and top it up until it meets the wall. From up there, build back to the left.',
+      'Start a ramp at the right-hand end of the shelf and top it up until it meets the wall. From up there, build back to the left.',
     'fun.lemmings.hint.overTheEdge':
       'Bridge the gap at its very edge, and give everybody an umbrella for the drop on the far side.',
     'fun.lemmings.hint.sideDoor':
       'Too high to jump from the top. Dig down to the steel, then bash out to the right, half way down.',
     'fun.lemmings.hint.twinFuses':
-      'Light a Bomber on each side as it walks back from the thin wall, so it blows when it returns.',
+      'Light a Bomber on each side as it walks back, just before it reaches its hatch: it blows on its return to the thin wall.',
     'fun.lemmings.hint.upstairsDownstairs':
       'Bridge the gap downstairs first, then dig a way down for the crowd above. The clock is running.',
     'fun.lemmings.hint.topToBottom':
       'Float, dig, bash, build: one floor after another. Dig on the left, where the floor is earth.',
     'fun.lemmings.hint.everyTrick':
-      'All six: hold the crowd, bridge the gap, blow the Blocker up, dig on the right, bash left, float down.',
+      'All six: hold the crowd, bridge the gap with two bags, blow the Blocker up, dig on the right, bash left, float down.',
     'fun.lemmings.score': 'Score',
     'fun.lemmings.timeBonus': 'Time bonus',
     'fun.lemmings.perfectBonus': 'Nobody lost!',
@@ -1089,13 +1089,13 @@ export const translations = {
     'fun.lemmings.hint.secondHole':
       'Caer un piso no hace daño, dos de golpe sí. Cava el segundo agujero lejos del primero.',
     'fun.lemmings.hint.paperWall':
-      'El muro es tan fino que basta un Explosivo. La mecha tarda: enciéndela nada más salir.',
+      'El muro es tan fino que basta un Explosivo. La mecha tarda: enciéndela a un cuarto del camino entre la trampilla y el muro.',
     'fun.lemmings.hint.backToBack':
       'Dos grupos, dos precipicios y la puerta en medio. Pon un Bloqueador a cada lado.',
     'fun.lemmings.hint.safetyNet':
-      'La caída de arriba es un poco demasiado alta. Que los de abajo construyan una rampa justo bajo la repisa.',
+      'La caída de arriba es demasiado alta por poco. Que los de abajo empiecen una rampa justo antes de llegar bajo la repisa.',
     'fun.lemmings.hint.threeDoors':
-      'Tres muros, tres Perforadores. Cada uno para al atravesar el suyo: pon otro en el siguiente.',
+      'Tres muros, tres Perforadores. Cada uno se detiene al atravesar el suyo: pon otro en el siguiente.',
     'fun.lemmings.hint.loftAndLedge':
       'Paraguas para la repisa y un agujero para el altillo. No caves justo donde caen: la caída sería mortal.',
     'fun.lemmings.hint.aboutTurn':
@@ -1103,19 +1103,19 @@ export const translations = {
     'fun.lemmings.hint.wellHouse':
       'El suelo es de acero, salvo dentro de la torre. Perfora la pared y cava dentro.',
     'fun.lemmings.hint.theSwitchback':
-      'Empieza una rampa bajo la repisa y alárgala hasta la pared. Desde arriba, construye hacia la izquierda.',
+      'Empieza una rampa donde acaba la repisa, a la derecha, y alárgala hasta la pared. Desde arriba, construye hacia la izquierda.',
     'fun.lemmings.hint.overTheEdge':
-      'Haz un puente desde el mismo borde y da a todos un paraguas para la caída del otro lado.',
+      'Haz un puente justo desde el borde y da a todos un paraguas para la caída del otro lado.',
     'fun.lemmings.hint.sideDoor':
       'Desde arriba es demasiado alto. Cava hasta el acero y perfora hacia la derecha para salir a media altura.',
     'fun.lemmings.hint.twinFuses':
-      'Enciende un Explosivo a cada lado cuando se aleje del muro fino: estallará al volver a él.',
+      'Enciende un Explosivo a cada lado cuando vuelva atrás, justo antes de llegar a su trampilla: estallará al regresar al muro fino.',
     'fun.lemmings.hint.upstairsDownstairs':
       'Primero, un puente abajo; luego, cava una salida para los de arriba. El reloj corre.',
     'fun.lemmings.hint.topToBottom':
       'Flota, cava, perfora y construye, piso a piso. Cava a la izquierda, donde no hay acero.',
     'fun.lemmings.hint.everyTrick':
-      'Las seis: frena al grupo, haz el puente, vuela al Bloqueador, cava a la derecha, perfora a la izquierda y flota.',
+      'Las seis: frena al grupo, haz un puente de dos sacos, vuela al Bloqueador, cava a la derecha, perfora a la izquierda y flota.',
     'fun.lemmings.score': 'Puntos',
     'fun.lemmings.timeBonus': 'Bonus de tiempo',
     'fun.lemmings.perfectBonus': '¡Sin bajas!',
@@ -1924,11 +1924,11 @@ export const translations = {
     'fun.lemmings.hint.secondHole':
       'Caure un pis no fa mal, dos de cop sí. Cava el segon forat lluny del primer.',
     'fun.lemmings.hint.paperWall':
-      'El mur és tan prim que n\'hi ha prou amb un Explosiu. La metxa triga: encén-la tot just sortir.',
+      'El mur és tan prim que n\'hi ha prou amb un Explosiu. La metxa triga: encén-la a un quart del camí entre la trapa i el mur.',
     'fun.lemmings.hint.backToBack':
       'Dos grups, dos precipicis i la porta al mig. Posa un Bloquejador a cada costat.',
     'fun.lemmings.hint.safetyNet':
-      'La caiguda de dalt és una mica massa alta. Que els de baix facin una rampa just sota la lleixa.',
+      'La caiguda de dalt és una mica massa alta. Que els de baix comencin una rampa just abans d\'arribar sota la lleixa.',
     'fun.lemmings.hint.threeDoors':
       'Tres murs, tres Perforadors. Cadascun s\'atura en travessar el seu: posa\'n un altre al següent.',
     'fun.lemmings.hint.loftAndLedge':
@@ -1938,19 +1938,19 @@ export const translations = {
     'fun.lemmings.hint.wellHouse':
       'El terra és d\'acer, tret de dins la torre. Perfora la paret i cava a dins.',
     'fun.lemmings.hint.theSwitchback':
-      'Comença una rampa sota la lleixa i allarga-la fins a la paret. Des de dalt, construeix cap a l\'esquerra.',
+      'Comença una rampa on acaba la lleixa, a la dreta, i allarga-la fins a la paret. Des de dalt, construeix cap a l\'esquerra.',
     'fun.lemmings.hint.overTheEdge':
-      'Fes un pont des de la mateixa vora i dona a tothom un paraigua per a la caiguda de l\'altra banda.',
+      'Fes un pont just des de la vora i dona a tothom un paraigua per a la caiguda de l\'altra banda.',
     'fun.lemmings.hint.sideDoor':
       'Des de dalt és massa alt. Cava fins a l\'acer i perfora cap a la dreta per sortir a mitja alçada.',
     'fun.lemmings.hint.twinFuses':
-      'Encén un Explosiu a cada costat quan s\'allunyi del mur prim: esclatarà en tornar-hi.',
+      'Encén un Explosiu a cada costat quan torni enrere, just abans d\'arribar a la seva trapa: esclatarà en tornar al mur prim.',
     'fun.lemmings.hint.upstairsDownstairs':
       'Primer, un pont a baix; després, cava una sortida per als de dalt. El rellotge corre.',
     'fun.lemmings.hint.topToBottom':
       'Flota, cava, perfora i construeix, pis a pis. Cava a l\'esquerra, on no hi ha acer.',
     'fun.lemmings.hint.everyTrick':
-      'Totes sis: atura el grup, fes el pont, fes volar el Bloquejador, cava a la dreta, perfora a l\'esquerra i flota.',
+      'Totes sis: atura el grup, fes un pont de dos sacs, fes volar el Bloquejador, cava a la dreta, perfora a l\'esquerra i flota.',
     'fun.lemmings.score': 'Punts',
     'fun.lemmings.timeBonus': 'Bonus de temps',
     'fun.lemmings.perfectBonus': 'Sense baixes!',

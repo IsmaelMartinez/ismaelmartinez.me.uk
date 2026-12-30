@@ -38,15 +38,15 @@
  * into a new act (`ACT_STARTS` in levels.ts) and otherwise leaves it running,
  * so a retry or the next level of the same act carries on where the music is.
  *
- * - Act I, teaching (levels 1-9): "London Bridge" (nursery, traditional),
+ * - Act I, teaching (levels 1-10): "London Bridge" (nursery, traditional),
  *   G major, 132 bpm. The simplest tune anyone knows, for the levels that
  *   teach; its answer bars get cheeky octave pops, and a trio in C major sits
  *   in the middle as a music-hall march has one.
- * - Act II, first chains (10-17): Mozart's Rondo alla Turca (K. 331, 1783),
+ * - Act II, first chains (11-21): Mozart's Rondo alla Turca (K. 331, 1783),
  *   A minor, 120 bpm. Running sixteenths in chains, for the levels that chain
  *   skills; the left hand is Mozart's own (a bass note, then three chord
  *   eighths), the kick is the janissary bass drum on every beat.
- * - Act III, less room (18-26): Pachelbel's Canon in D (c. 1700), D major,
+ * - Act III, less room (22-36): Pachelbel's Canon in D (c. 1700), D major,
  *   116 bpm. A ground that never changes while the part above it keeps
  *   changing the rules, for the act that twists them: the ground is taken at
  *   half notes, and the upper part runs through four of Pachelbel's own

@@ -714,25 +714,26 @@ describe('levels — solvable playthroughs', () => {
     }
   });
 
-  it('has no level of two taps or more that one tap would do', HEAVY, () => {
-    // Three of them had one, and stood ten or twenty places too late for it.
-    for (const level of LEVELS) {
-      const { umbrellas } = SOLUTIONS[level.id];
-      const { used } = playLevel(level, follow(SOLUTIONS[level.id]));
-      const taps = Object.entries(used).reduce((n, [skill, spent]) => n + (skill === 'floater' ? 0 : spent), 0);
-      if (taps < 2) continue;
-      const wins: string[] = [];
-      for (const [skill, dealt] of Object.entries(levelStock(level)) as [Skill, number][]) {
-        if (dealt === 0 || skill === 'floater') continue;
-        for (const dir of [1, -1] as const) {
-          for (let x = 8; x < LEVEL_W - 6; x += 4) {
-            const once = follow({ umbrellas, taps: [[{ skill, x: [x, x], dir }]] });
-            if (playLevel(level, once, { maxTicks: 4000 }).saved >= level.needed) wins.push(`${skill} at ${x}`);
-          }
+  // Three of them had one, and stood ten or twenty places too late for it. A
+  // test to a level, since all of them in one outlast its time on a busy machine.
+  const chores = (level: LevelDef): number => {
+    const { used } = playLevel(level, follow(SOLUTIONS[level.id]));
+    return Object.entries(used).reduce((n, [skill, spent]) => n + (skill === 'floater' ? 0 : spent), 0);
+  };
+  it.each(LEVELS.filter(level => chores(level) >= 2).map(level => level.id))('%s, of two taps or more, is not done with one', HEAVY, id => {
+    const level = levelById(id);
+    const { umbrellas } = SOLUTIONS[id];
+    const wins: string[] = [];
+    for (const [skill, dealt] of Object.entries(levelStock(level)) as [Skill, number][]) {
+      if (dealt === 0 || skill === 'floater') continue;
+      for (const dir of [1, -1] as const) {
+        for (let x = 8; x < LEVEL_W - 6; x += 4) {
+          const once = follow({ umbrellas, taps: [[{ skill, x: [x, x], dir }]] });
+          if (playLevel(level, once, { maxTicks: 4000 }).saved >= level.needed) wins.push(`${skill} at ${x}`);
         }
       }
-      expect(wins, level.id).toEqual([]);
     }
+    expect(wins).toEqual([]);
   });
 
   it.each([

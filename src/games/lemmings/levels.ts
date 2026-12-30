@@ -499,7 +499,8 @@ export const LEVELS: LevelDef[] = [
     hint: 'fun.lemmings.hint.threeFlights'
   },
   // Safety Net: the crowd upstairs is about to walk off a ledge a little too high
-  // to live through. The crowd below builds a ramp for it to land on.
+  // to live through. The crowd below builds a ramp for it to land on. No bombers,
+  // or one could blow the end off the ledge and make the fall a safe one.
   {
     id: 'safety-net',
     shapes: [
@@ -514,7 +515,7 @@ export const LEVELS: LevelDef[] = [
     exit: { x: 40, y: 162 },
     spawnCount: 12,
     needed: 8,
-    stock: { builder: 3, blocker: 2 },
+    stock: { builder: 3, blocker: 2, bomber: 0 },
     par: 3000,
     hint: 'fun.lemmings.hint.safetyNet'
   },

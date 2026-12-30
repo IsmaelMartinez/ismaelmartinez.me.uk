@@ -171,13 +171,13 @@ export function playLevel(
         if (victim) detonate(victim);
       }
     } else if (spawned < level.spawnCount) {
+      // Counted down before it is read, as game.ts does, or the crowd is spaced a tick wider here.
+      spawnTimer--;
       if (spawnTimer <= 0) {
         const h = hatches[spawned % hatches.length];
         critters.push(createCritter(id++, h.x, h.y, h.dir));
         spawned++;
         spawnTimer = interval;
-      } else {
-        spawnTimer--;
       }
     }
     strategy({ critters, bmp, assign, nuke });
@@ -369,7 +369,8 @@ export const SOLUTIONS: Record<string, Solution> = {
   },
   'beat-the-drop': { umbrellas: 130, taps: [[{ skill: 'digger', x: [150, 170], y: 149 }]] },
   'second-wind': { taps: [[{ skill: 'builder', x: [198, 202], y: 159, dir: 1 }]] },
-  'across-the-gorge': { taps: [[{ skill: 'builder', x: [146, 150], y: 159, dir: 1 }, MORE_BRICKS]] },
+  // Nearer than this still clears it, but the next critter out walks off the tip.
+  'across-the-gorge': { taps: [[{ skill: 'builder', x: [147, 150], y: 159, dir: 1 }, MORE_BRICKS]] },
   'the-gauntlet': {
     taps: [
       [{ skill: 'basher', x: [104, 108], y: 179, dir: 1 }],

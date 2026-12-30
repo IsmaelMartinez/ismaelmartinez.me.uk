@@ -28,12 +28,12 @@ const SAVE = 'arcade-save-casks';
 const WALK = 190;
 /** Seconds the story waits after a change, for it to be seen. */
 const PAUSE: Partial<Record<Cue, number>> = {
-  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, cauliflower: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
+  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, cauliflower: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, moon: 1.2, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
   dunk: 1.7, bleat: 0.5, hook: 1.8, wake: 2.4, choir: 1.4, eat: 1.2, wash: 3.4, sail: 3, bell: 0.9, hush: 1.4, climb: 1.5, cross: 3, swig: 2.1, pack: 1.7, shows: 1.1,
   cheer: 1.6, throw: 1.7, short: 2.5, meanwhile: 1.1, back: 0.5
 };
 /** What remembers that he has been there before. */
-const SEEN: Partial<Record<Place, Flag>> = { harbour: 'sawHarbour', pub: 'sawPub', square: 'sawSquare', shop: 'sawShop', hill: 'sawHill', still: 'sawStill', house: 'sawHouse', butcher: 'sawButcher' };
+const SEEN: Partial<Record<Place, Flag>> = { harbour: 'sawHarbour', pub: 'sawPub', square: 'sawSquare', shop: 'sawShop', hill: 'sawHill', still: 'sawStill', house: 'sawHouse', butcher: 'sawButcher', wreck: 'sawWreck' };
 /** How long the picture takes to come home from the far end of a new place. */
 const PAN = 2.6;
 /** How far, on the screen, a tap may miss something small. */
@@ -212,12 +212,15 @@ export function initCasksGame(): void {
   const skippable = () => story.place === 'deck' && !!story.count.ended;
   /** What a thing is called just now: up in the house it is always last night, and washing that has woken up is not washing. */
   const nameOf = (spot: Spot): string =>
-    lines[(spot === 'sky' ? (story.place === 'house' ? 'spot.night' : `spot.${story.weather}`) : spot === 'angels' && story.flags.angels ? 'spot.angelsUp' : `spot.${spot}`) as LineKey];
+    lines[(story.place === 'night' ? (spot === 'sky' ? 'spot.moon' : spot === 'prints' && !story.flags.waltzed ? 'spot.smooth' : `spot.${spot}`) : spot === 'sky' ? (story.place === 'house' ? 'spot.night' : `spot.${story.weather}`) : spot === 'angels' && story.flags.angels ? 'spot.angelsUp' : `spot.${spot}`) as LineKey];
+
+  /** On the beach last night he had another way of going about it, and there it is a word of its own. */
+  const verbName = (v: Verb): string => (story.place === 'night' && v === 'moan' ? lines['verb.praise'] : lines[`verb.${v}`]);
 
   const whereIs = (spot: Spot): SpotPlace => spotIn(story, spot);
 
   /** The weather, outdoors: it is everywhere, so there is nowhere to walk to for it. */
-  const overhead = (spot: Spot): boolean => spot === 'sky' && !INDOORS.includes(story.place);
+  const overhead = (spot: Spot): boolean => spot === 'sky' && (story.place === 'night' || !INDOORS.includes(story.place));
 
   function sayWhat(): void {
     const v = verb ?? (pointed ? plain(pointed, story) : other ? 'look' : null);
@@ -238,7 +241,8 @@ export function initCasksGame(): void {
     const item = held ? lines[`item.${held}`] : '';
     const form = v === 'give' ? 'to' : 'with';
     const template = held ? lines[`ui.${form}${thing ? 'Both' : 'Item'}` as LineKey] : '{verb} {thing}';
-    told.textContent = sentence(template, { verb: lines[`verb.${v}`], item, thing });
+    const said = sentence(template, { verb: verbName(v), item, thing });
+    told.textContent = story.place === 'night' ? `${lines['ui.fernando']}: ${said}` : said;
   }
 
   /** Keeps what he has to answer in sight while he thinks: the whole of it in a bout, and otherwise as much of the end of it as there is room for. */
@@ -336,7 +340,10 @@ export function initCasksGame(): void {
       button.setAttribute('aria-label', nameOf(spot));
       after = button;
     }
-    for (const b of verbButtons) b.setAttribute('aria-pressed', String(b.dataset.verb === verb));
+    for (const b of verbButtons) {
+      b.setAttribute('aria-pressed', String(b.dataset.verb === verb));
+      if (b.dataset.verb === 'moan') b.textContent = verbName('moan');
+    }
     const have = [...pocketBox.querySelectorAll<HTMLButtonElement>('button')].map(b => b.dataset.item);
     const now = pocketsOf(story);
     if (have.join() !== now.join()) {
@@ -748,7 +755,7 @@ export function initCasksGame(): void {
       line = beat.line;
       sitting = beat.line.startsWith('open.') && !['open.pockets', 'open.receipt', 'open.shoe', 'open.fog'].includes(beat.line);
       // Last night he was there himself, so his words are said and not thought.
-      const then = !!story.night && beat.who === 'fernando';
+      const then = (!!story.night || story.place === 'night') && beat.who === 'fernando';
       speech.dataset.who = then ? 'last' : beat.who;
       heard.add(beat.line);
       if (beat.who !== 'paco' && beat.who !== 'fernando') heardLast = beat.line;
@@ -829,7 +836,7 @@ export function initCasksGame(): void {
   function tally(): void {
     const { flags, count, items } = story;
     const kept = [items.includes('boot'), flags.bill && flags.paid && flags.kissed, flags.fed, flags.agreed, flags.hat];
-    const sides = [flags.courted, flags.danced, flags.shod, flags.scarf, flags.halo];
+    const sides = [flags.courted, flags.danced, flags.shod, flags.scarf, flags.halo, flags.weekend];
     const all: readonly (readonly [LineKey, string | number])[] = [
       ['ui.kept', `${kept.filter(Boolean).length}/${kept.length}`],
       ['ui.sides', `${sides.filter(Boolean).length}/${sides.length}`],
@@ -913,7 +920,7 @@ export function initCasksGame(): void {
 
   /** Puts him back where he was, or somewhere sensible in the place the story is in. */
   function settle(there: Point | null): void {
-    const at: Record<Place, Point> = { beach: [645, 324], harbour: [780, 324], pub: [440, 326], square: [600, 324], shop: [300, 320], hill: [210, 322], still: [540, 322], house: [...CHAIR], deck: [262, 316], butcher: [300, 322] };
+    const at: Record<Place, Point> = { beach: [645, 324], harbour: [780, 324], pub: [440, 326], square: [600, 324], shop: [300, 320], hill: [210, 322], still: [540, 322], house: [...CHAIR], deck: [262, 316], butcher: [300, 322], night: [566, 324], wreck: [218, 311] };
     put(there ?? at[story.place]);
     // Back in the middle of a bout, he faces whoever it is with.
     const foe = story.talk && HEADS[story.place][faceOf(story.talk) as Cast];

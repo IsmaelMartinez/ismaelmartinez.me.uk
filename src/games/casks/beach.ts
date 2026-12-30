@@ -806,7 +806,7 @@ export function lanterns(ctx: Ctx, swing: (i: number) => number, lit: boolean): 
 }
 
 /** A shoe, a bare foot, and beside them four hooves that keep better time. */
-function prints(ctx: Ctx): void {
+export function prints(ctx: Ctx): void {
   const paint = { d: '#a9804f', m: '#cba36b', l: '#fff3cc' };
   const shoe = rowsOf(`
     dd.dddd.
@@ -831,7 +831,8 @@ function prints(ctx: Ctx): void {
   [[312, 173], [334, 175], [356, 170], [380, 173], [402, 175], [426, 174], [485, 175], [518, 176], [540, 175]].forEach(([x, y]) => picture(ctx, hoof, paint, x * 2, y * 2));
 }
 
-export function beach(ctx: Ctx): void {
+/** With nobody's footprints on it, for the night before. */
+export function beach(ctx: Ctx, clean = false): void {
   headland(ctx);
   lighthouse(ctx, 290, 172, 0.95);
   hill(ctx);
@@ -847,7 +848,7 @@ export function beach(ctx: Ctx): void {
   pool(ctx);
   party(ctx);
   castle(ctx);
-  prints(ctx);
+  if (!clean) prints(ctx);
   // Driftwood, in the shape of something with antlers.
   under(ctx, 372, 298, 24);
   picture(ctx, rowsOf(`

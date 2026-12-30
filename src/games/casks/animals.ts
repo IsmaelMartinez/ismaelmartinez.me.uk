@@ -642,7 +642,7 @@ const CRAB_PAINT: Letters = {
 };
 const FLOWER_PAINT: Letters = { ...CRAB_PAINT, h: rgb('#5f9f60') };
 
-function crab(holds: 'bottle' | 'thistle', lift: number, wave: number, step: number, blink: boolean): Picture {
+function crab(holds: 'bottle' | 'thistle' | null, lift: number, wave: number, step: number, blink: boolean): Picture {
   const sheet = new Sheet(1, 64, 48);
   const [near, far] = [ramp('#d9563f', '#9c3340'), ramp('#b8433c', '#8a2c40')];
   for (const s of [-1, 1]) {
@@ -656,7 +656,7 @@ function crab(holds: 'bottle' | 'thistle', lift: number, wave: number, step: num
   sheet.limb(3, near, -8, -6, -12, -7, -13, -9 - wave);
   const [cx, cy] = [13, -13 - lift];
   if (holds === 'bottle') draw(sheet, CRAB_PAINT, rowsOf(BOTTLE), cx - 4, cy - 12);
-  else draw(sheet, FLOWER_PAINT, rowsOf(FLOWER), cx - 4, cy - 12);
+  else if (holds) draw(sheet, FLOWER_PAINT, rowsOf(FLOWER), cx - 4, cy - 12);
   draw(sheet, CRAB_PAINT, rowsOf(CRAB), -9, -10);
   sheet.next();
   sheet.box(-3, -12, 1, 3, near[1]);
@@ -667,7 +667,7 @@ function crab(holds: 'bottle' | 'thistle', lift: number, wave: number, step: num
   return sheet.finish();
 }
 
-export function drawCrab(ctx: Ctx, x: number, y: number, clock: number, holds: 'bottle' | 'thistle'): void {
+export function drawCrab(ctx: Ctx, x: number, y: number, clock: number, holds: 'bottle' | 'thistle' | null): void {
   under(ctx, x, y, 24);
   const [lift, wave, step, blink] = [sway(clock, 2.4, 1), sway(clock + 1.1, 2.4, 1), round(clock, 1.6, 8) === 0 ? 1 : 0, now(clock, 1.1, 0.985)];
   show(ctx, x, y, ['crab', holds, lift, wave, step, blink].join(), () => crab(holds, lift, wave, step, blink));
@@ -1235,7 +1235,7 @@ export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: st
     }
     return sheet.finish();
   });
-  if (!label) return;
+  if (!label.trim()) return;
   // Four letters are as many as go between its edges, so a longer word is broken there.
   const rows = label.split(' ').flatMap(word => word.match(/.{1,4}/gu)!);
   // An accent wants a pixel more over it, and two lines can stand farther apart than three.

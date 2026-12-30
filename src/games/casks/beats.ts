@@ -13,7 +13,7 @@ export type Weather = 'fog' | 'sun' | 'rain' | 'wind';
 /** What the weather turns into when somebody complains. */
 export const SPITE: Record<Weather, Weather> = { fog: 'sun', sun: 'rain', rain: 'wind', wind: 'fog' };
 
-export const ITEMS = ['button', 'receipt', 'empty', 'full', 'towel', 'thistle', 'list', 'tin', 'oil', 'goodoil', 'boot', 'tomato', 'bread', 'rubbed', 'fishy', 'sandwich', 'pound', 'ticket', 'shoe', 'trumpet', 'pancetta', 'halo', 'plate', 'cloth', 'tenner', 'table', 'key'] as const;
+export const ITEMS = ['button', 'receipt', 'empty', 'full', 'towel', 'thistle', 'list', 'tin', 'oil', 'goodoil', 'boot', 'tomato', 'bread', 'rubbed', 'fishy', 'sandwich', 'pound', 'ticket', 'shoe', 'trumpet', 'pancetta', 'halo', 'plate', 'cloth', 'tenner', 'table', 'key', 'bottle', 'letter', 'message', 'paint', 'four', 'case'] as const;
 export type Item = (typeof ITEMS)[number];
 
 export const FLAGS = [
@@ -40,11 +40,15 @@ export const FLAGS = [
   /** At dinner: his hat is on the peg, the pancetta is given away, and the dishes are won. */
   'sawHouse', 'pegged', 'given', 'washed',
   /** At the butcher's: the captain has time to spare, the door is open, he is up among the hams, everybody has come in, the sun is on them, the two at the door have eaten, and the island has. */
-  'tide', 'sawButcher', 'hiding', 'packed', 'aired', 'vegFed', 'against'
+  'tide', 'sawButcher', 'hiding', 'packed', 'aired', 'vegFed', 'against',
+  /** Fernando's turn: it has begun; the towel is down, the tin is under it and the cow is on it; the bottle has been in the sea and is in good hands; there are footprints for two and two words on a lid; the moon has hidden its face, and he has been put to bed. */
+  'lastNight', 'laid', 'tucked', 'guarded', 'thrown', 'bottled', 'waltzed', 'lidded', 'blanket', 'slept',
+  /** The weekend: the sand is off the hatch of the old ferry, he has been in it, and she has her case back. */
+  'dug', 'sawWreck', 'weekend'
 ] as const;
 export type Flag = (typeof FLAGS)[number];
 
-export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato', 'regular', 'champion', 'message', 'donkey', 'granny', 'gerald', 'form1', 'form2', 'form3', 'troll', 'ramon', 'angels', 'ferran', 'avia', 'washing', 'leaving', 'sure1', 'sure2', 'sure3', 'hook1', 'hook2', 'hook3', 'hook4', 'steak'] as const;
+export const TALKERS = ['captain', 'fisher', 'mum', 'hamish', 'nuria', 'quim', 'dolors', 'tomato', 'regular', 'champion', 'message', 'donkey', 'granny', 'gerald', 'form1', 'form2', 'form3', 'troll', 'ramon', 'angels', 'ferran', 'avia', 'washing', 'leaving', 'sure1', 'sure2', 'sure3', 'hook1', 'hook2', 'hook3', 'hook4', 'steak', 'lead', 'lid'] as const;
 /** Whoever is waiting for him to say something, one tomato included. */
 export type Talker = (typeof TALKERS)[number];
 /** Fernando is a voice in Paco's head, so he has none of his own for his words to go over. */
@@ -69,7 +73,7 @@ export type Cue =
   | 'weather' | 'place' | 'take' | 'steak' | 'drop' | 'door' | 'hum' | 'moo' | 'leaves' | 'ring' | 'plates' | 'bill' | 'gasp' | 'bray' | 'cheer' | 'short' | 'throw' | 'pancetta'
   | 'meanwhile' | 'back' | 'end' | 'catch' | 'hat' | 'stand' | 'night' | 'now' | 'dance'
   | 'interval' | 'dunk' | 'bleat' | 'hook' | 'wake' | 'choir' | 'eat' | 'wash' | 'sail'
-  | 'hush' | 'climb' | 'cross' | 'swig' | 'pack' | 'shows' | 'cauliflower' | 'bell' | 'sit';
+  | 'hush' | 'climb' | 'cross' | 'swig' | 'pack' | 'shows' | 'cauliflower' | 'bell' | 'moon' | 'sit';
 
 export interface Story {
   place: Place;
@@ -96,6 +100,8 @@ export interface Story {
   night: Night | null;
   /** Who he is dancing with. */
   dance: 'donkey' | 'dolors' | null;
+  /** What Paco has in his trousers, while they are Fernando's. */
+  pockets: Item[] | null;
 }
 
 export type Beat =

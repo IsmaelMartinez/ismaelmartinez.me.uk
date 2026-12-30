@@ -4,6 +4,7 @@ import { parting } from './bridge';
 import { detained, tide } from './butcher';
 import type { LineKey } from './lines/en';
 import { meanwhile } from './ways';
+import { begun, monday, remembers } from './weekend';
 
 /** Whether he is a man with a cask and a table, and the fare. */
 export const ready = (s: Story): boolean => has(s, 'table') && has(s, 'tenner');
@@ -24,6 +25,8 @@ export function gangway(s: Story, ticket: boolean): Beat[] {
 export function pending(s: Story): LineKey[] {
   const f = s.flags;
   const all: readonly (readonly [LineKey, unknown])[] = [
+    // Her own, and only for whoever has been told of it.
+    ['pend.case', begun(s)],
     ['pend.troll', !f.scarf], ['pend.dance', !f.danced], ['pend.halo', !f.halo], ['pend.tea', !f.courted], ['pend.gerald', !f.shod],
     ['pend.paid', !f.paid], ['pend.kiss', f.paid && !f.kissed], ['pend.band', !f.band]
   ];
@@ -35,6 +38,7 @@ const BREATH = 3;
 
 export function answer(s: Story, id: string): Beat[] {
   const put = paco(`ask.leaving.${id}` as LineKey);
+  if (id === 'case') return [...put, talk(null), ...remembers()];
   if (id !== 'not') return [...put, talk(null), ...sailAway(s, id === 'last')];
   const left = pending(s);
   const from = times(s, 'leaving') * BREATH;
@@ -48,7 +52,7 @@ function farewells(s: Story): Beat[] {
   return [
     ...say('nuria', 'bye.nuria'),
     ...say('quim', 'bye.quim'),
-    ...say('fisher', f.courted ? 'bye.fisher' : 'bye.fisher2'),
+    ...say('fisher', f.weekend ? 'bye.fisher3' : f.courted ? 'bye.fisher' : 'bye.fisher2'),
     ...(f.danced ? say('dolors', 'bye.dolors2') : say('dolors', 'bye.dolors')),
     ...(f.waltz ? say('donkey', 'bye.donkey') : []),
     ...(f.shod ? say('gerald', 'bye.gerald') : f.gerald ? say('gerald', 'bye.gerald2') : []),
@@ -72,7 +76,7 @@ export function sailAway(s: Story, last = false): Beat[] {
       ...say('captain', 'sail.sit'), ...paco('sail.litres'), ...say('captain', 'sail.damp')
     ]),
     ...say('title', 'sail.knock'), ...paco('sail.new'), ...say('captain', 'sail.knows'),
-    ...paco('sail.ready'), ...say('captain', 'sail.years'), ...paco('sail.home'), ...say('captain', 'sail.1974'),
+    ...paco('sail.ready'), ...say('captain', 'sail.years'), ...paco('sail.home'), ...say('captain', 'sail.1974'), ...monday(s),
     ...say('title', 'sail.arm'), ...paco('sail.nolook'), ...say('title', 'sail.sea'),
     ...say('captain', 'sail.why'), ...paco('sail.dontknow'), ...say('title', 'sail.pause'), ...paco('sail.this'), ...say('captain', 'sail.side'), ...paco('sail.ofsea'), ...say('captain', 'sail.island'),
     ...meanwhile(s, ...say('avia', 'mean.away'), ...say('ferran', 'mean.back'), ...say('avia', 'mean.lay'), ...say('dog', 'mean.dream')),

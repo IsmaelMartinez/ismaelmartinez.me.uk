@@ -12,6 +12,7 @@ import type { Place, Spot } from './places';
 import { flyting, goatTalk, mild, over } from './bridge';
 import { amiss, chat, topics, type Amiss } from './talk';
 import { furniture, war } from './rooms';
+import { lastNight } from './lastbeach';
 import { goTo } from './ways';
 
 /** How many excuses win the dishes, and how many wrong ones lose them. */
@@ -234,7 +235,7 @@ export function scrub(s: Story, id: string): Beat[] {
       ...beats, over, ...say('title', 'sink.clock'), ...say('ferran', 'sink.stands'), ...say('avia', 'sink.sponge'),
       cue('wash'), ...paco('sink.one', 'sink.two'), ...say('title', 'sink.voice'), ...paco('sink.home'), ...say('title', 'sink.nearly'), ...paco('sink.done'), ...say('avia', 'sink.rewash'), flag('washed'),
       ...say('avia', 'sink.cloth'), gain('cloth'), ...say('avia', 'sink.icecream'), gain('tenner'), ...say('avia', 'sink.glass'), cue('drop'),
-      ...say('title', 'sink.pause'), ...paco('sink.more'), ...say('fernando', 'sink.fernando')
+      ...say('title', 'sink.pause'), ...paco('sink.more'), ...say('fernando', 'sink.fernando'), ...lastNight(s)
     ];
   }
   const won = id === now;

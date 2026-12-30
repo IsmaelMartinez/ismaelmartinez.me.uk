@@ -4,6 +4,7 @@ import { aired } from './butcher';
 import type { LineKey } from './lines/en';
 import type { Place } from './places';
 import { overCask } from './uphill';
+import { blown } from './weekend';
 
 /** How many complaints there are for each weather, after the first. */
 const DRAWER = 5;
@@ -34,6 +35,7 @@ export function spite(s: Story): Beat[] {
     beats.push(cue('moo'), ...say('cow', 'cow.leaves'), cue('leaves'), flag('cowGone'), ...paco('cow.gone'));
   }
   if (next === 'rain' && s.place === 'harbour') beats.push(...court(s));
+  beats.push(...blown(s, s.place, next));
   return beats;
 }
 
@@ -56,7 +58,7 @@ export function goTo(s: Story, place: Place): Beat[] {
     if (x.place === 'harbour' && place !== 'harbour' && asked(x, 'poster.wrote') && !asked(x, 'poster.read')) x.asked.push('poster.read');
     x.place = place;
   }, 'place');
-  const tea = place === 'harbour' && s.weather === 'rain' ? court(s) : [];
+  const tea = place === 'harbour' && s.weather === 'rain' ? court(s) : blown(s, place, s.weather);
   return [moved, ...(tea.length ? tea : news(s, place))];
 }
 
@@ -72,13 +74,18 @@ function news(s: Story, place: Place): Beat[] {
     ['hill', 'haloHill', has(s, 'halo'), () => say('troll', 'halo.ramon')],
     ['harbour', 'haloQuay', has(s, 'halo') && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'halo.captain')],
     ['harbour', 'open', f.sawShop && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.open')],
+    // The two who were there, on that beach.
+    ['beach', 'dent', f.slept, () => say('fernando', 'news.dent')],
     ['pub', 'round', f.against, () => say('quim', 'news.round')],
-    ['pub', 'tea', f.courted, () => say('quim', 'news.tea')],
+    ['pub', 'tea', f.courted && !f.weekend, () => say('quim', 'news.tea')],
+    ['pub', 'unpacked', f.weekend, () => say('quim', 'news.unpacked')],
+    ['pub', 'wink', f.slept, () => [...paco('news.wink'), cue('bray'), ...say('donkey', 'donkey.says'), ...paco('news.wink2')]],
     ['pub', 'shod', f.shod, () => say('crowd', 'news.shod')],
     ['pub', 'fed', f.fed && f.bill, () => say('dolors', 'news.fed')],
     ['pub', 'splash', times(s, 'splash') > 0, () => say('crowd', 'news.splash')],
     ['pub', 'troll', f.crossed, () => say('quim', 'news.troll')],
     ['harbour', 'troll', f.crossed && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.phone')],
+    ['square', 'staying', f.weekend, () => say('tower', 'news.staying')],
     ['square', 'tuesday', f.against, () => [...say('hamish', 'news.tuesday'), ...paco('news.tuesday2'), ...say('hamish', 'news.tuesday3')]],
     ['square', 'troll', f.crossed, () => say('tower', 'news.crossed')],
     ['hill', 'smell', f.sent && !f.sawHouse, () => say('troll', 'news.smell')],

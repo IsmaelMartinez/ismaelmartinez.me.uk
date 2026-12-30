@@ -8,14 +8,16 @@ import type { LineKey } from './lines/en';
 import { TAUGHT, flyte, friendly, learnt, retorts } from './bridge';
 import { answered, comeDown, scrub, sure } from './uphill';
 import { answer as leaving } from './ferry';
+import { NIGHT_SAYS, nightTalk } from './lastbeach';
 import { meanwhile, out } from './ways';
+import { askable, lends, remembers } from './weekend';
 
 /** How many Dolors has to be beaten by, and how many she can win first. */
 export const TO_WIN = 4;
 export const TO_LOSE = 2;
 
 /** Who a conversation is with, where it is not who it is called after. */
-const FACE: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', ramon: 'troll', angels: 'gordon', washing: 'avia', leaving: 'captain', hook1: 'hamish', hook2: 'dolors', hook3: 'fisher', hook4: 'quim', steak: 'nuria', sure1: 'dog', sure2: 'dog', sure3: 'dog' };
+const FACE: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', ramon: 'troll', angels: 'gordon', washing: 'avia', leaving: 'captain', hook1: 'hamish', hook2: 'dolors', hook3: 'fisher', hook4: 'quim', steak: 'nuria', lead: 'donkey', lid: 'donkey', sure1: 'dog', sure2: 'dog', sure3: 'dog' };
 export const faceOf = (who: Talker): Speaker => FACE[who] ?? (who as Speaker);
 
 /** What the captain says of the weather in a line of her own, and the rest of them of theirs. */
@@ -50,8 +52,8 @@ export const SPEECH = ['captain', 'regular', 'fisher', 'hamish', 'nuria', 'champ
 export function topics(s: Story, who: Talker): string[] {
   const rude = s.flags.troll && 'insult';
   const all: Partial<Record<Talker, (string | false | undefined)[]>> = {
-    captain: ['fare', 'where', 'night', 'left', 'home', has(s, 'boot') && 'luck', asked(s, 'fisher.her') && !s.flags.invited && 'msg', asked(s, 'wreck') && 'return', s.flags.bill && 'speech', rude],
-    fisher: [!has(s, 'boot') && 'bite', !has(s, 'boot') && 'boots', 'night', 'name', asked(s, 'captain.luck') && 'her', asked(s, 'told') && 'tea', s.flags.bill && 'speech', rude],
+    captain: ['fare', 'where', 'night', 'left', 'home', has(s, 'boot') && 'luck', asked(s, 'fisher.her') && !s.flags.invited && 'msg', asked(s, 'wreck') && asked(s, 'captain.home') && 'return', asked(s, 'wreck') && askable(s) && 'case', s.flags.bill && 'speech', rude],
+    fisher: [!has(s, 'boot') && 'bite', !has(s, 'boot') && 'boots', 'night', 'name', asked(s, 'captain.luck') && 'her', asked(s, 'told') && 'tea', asked(s, 'hinge') && !has(s, 'four') && !s.flags.sawWreck && 'hinge', s.flags.sawWreck && 'four', s.flags.bill && 'speech', rude],
     mum: ['food', 'money', 'casks', 'home', has(s, 'boot') && !s.flags.shod && 'boot', s.flags.shod && asked(s, 'mum.boot') && 'shoes', s.flags.staying && !has(s, 'table') && 'staying', times(s, 'sliced') > 0 && 'sliced', (has(s, 'rubbed') || has(s, 'sandwich') || s.flags.fed) && 'bread', s.flags.bill && !s.flags.hat && 'church', rude, s.flags.crossed && 'troll', s.flags.sent && 'angels', s.flags.sawHouse && 'ghost', (s.flags.given || asked(s, 'avia.table')) && 'plates', s.flags.washed && 'dishes', has(s, 'table') && 'table', s.flags.against && 'steak'],
     hamish: ['caber', 'night', 'kilt', 'sport', s.flags.bill && 'speech', rude],
     nuria: s.flags.fed ? ['top', 'view', 'night', s.flags.bill && 'speech', rude] : ['strike', 'gull', 'top', 'night', s.flags.bill && 'speech', rude],
@@ -101,7 +103,8 @@ export function choices(s: Story): Choice[] {
   }
   if (who === 'washing') return [...EXCUSES.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }];
   // Whoever has sailed before may go straight to the last of it.
-  if (who === 'leaving') return ['all', ...(times(s, 'ended') ? ['last'] : []), 'not'].map(id => ({ id, line: `ask.leaving.${id}` as LineKey }));
+  if (who === 'leaving') return ['all', ...(times(s, 'ended') ? ['last'] : []), ...(askable(s) ? ['case'] : []), 'not'].map(id => ({ id, line: `ask.leaving.${id}` as LineKey }));
+  if (NIGHT_SAYS[who]) return NIGHT_SAYS[who].filter(id => !asked(s, `${who}.${id}`)).map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
   if (who.startsWith('sure')) return ['yes', 'no'].map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
   // Nobody leaves in the middle of a form.
   return [...topics(s, who), ...(who.startsWith('form') || who.startsWith('hook') || who === 'steak' ? [] : ['bye'])].map(id => ({ id, line: `ask.${who}.${id === 'bye' && who === 'nuria' && s.flags.fed ? 'bye2' : id}` as LineKey }));
@@ -249,6 +252,7 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'captain.left': [['captain', 'tell.captain.left', 'left.bottle'], ['paco', 'left.where'], ['captain', 'left.far']],
   'captain.luck': [['captain', 'tell.captain.luck'], ['paco', 'luck.what'], ['captain', 'luck.boots'], ['paco', 'luck.you'], ['captain', 'luck.wages', 'luck.secret']],
   'captain.msg': [['captain', 'tell.captain.msg']],
+  'fisher.four': [['fisher', 'tell.fisher.four']],
   'fisher.bite': [['fisher', 'tell.fisher.bite', 'bite.boots'], ['paco', 'bite.sorry'], ['fisher', 'bite.fish']],
   'fisher.boots': [['fisher', 'tell.fisher.boots'], ['paco', 'boots.right'], ['fisher', 'boots.all'], ['paco', 'boots.no'], ['fisher', 'boots.trade']],
   'fisher.night': [['fisher', 'tell.fisher.night']],
@@ -364,6 +368,7 @@ export function choose(s: Story, id: string): Beat[] {
   if (who === 'leaving') return leaving(s, id);
   if (who.startsWith('hook')) return hooked(s, id);
   if (who === 'steak') return carve(s, id);
+  if (NIGHT_SAYS[who]) return nightTalk(s, id);
   const put = paco(choices(s).find(c => c.id === id)!.line);
   if (id === 'bye') return who === 'mum' ? hangUp(s, put) : [...put, talk(null), ...(who === 'tomato' || who === 'message' || who === 'donkey' ? [] : say(faceOf(who), PART_AS[who]?.(s) || (`tell.${who}.bye` as LineKey)))];
   const topic = `${who}.${id}`;
@@ -390,6 +395,10 @@ export function choose(s: Story, id: string): Beat[] {
     case 'message.freezer':
     case 'message.true':
       return [...put, ...say('captain', `tell.${topic}` as LineKey, 'msg.tea'), ask('told'), ask('captain.msg'), talk('captain')];
+    case 'captain.case':
+      return [...put, ...remembers()];
+    case 'fisher.hinge':
+      return [...put, ...lends()];
     case 'regular.one':
       return [...put, ask(topic), ...quimKey()];
     case 'fisher.tea':

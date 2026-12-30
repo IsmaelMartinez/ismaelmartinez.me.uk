@@ -11,6 +11,7 @@ import { deck, deckNear } from './deck';
 import { harbour, harbourNear } from './harbour';
 import { hill, hillNear } from './hill';
 import { pubRoom, pubNear } from './inside';
+import { lastBeach, lastBeachNear } from './lastbeach-art';
 import { manor, manorNear } from './manor';
 import { PIXEL } from './pixels';
 import { H, INDOORS, W, WIDTH, type Place } from './places';
@@ -18,10 +19,11 @@ import { shopNear, shopRoom } from './shop';
 import { square, squareNear } from './square';
 import { still, stillNear } from './still';
 import type { Weather } from './story';
+import { wreckNear, wreckRoom } from './wreck-art';
 import { fill, mix, rough, shades, streak } from './tones';
 
 export type Stage = Place;
-export type Outdoors = Exclude<Place, 'pub' | 'shop' | 'still' | 'house' | 'butcher'>;
+export type Outdoors = Exclude<Place, 'pub' | 'shop' | 'still' | 'house' | 'butcher' | 'night' | 'wreck'>;
 export const outdoors = (stage: Stage): stage is Outdoors => !INDOORS.includes(stage);
 
 /** How fast each layer goes by, for one of the place itself. */
@@ -300,6 +302,8 @@ export function paintPlace(ctx: Ctx, stage: Stage, weather: Weather): void {
   if (stage === 'shop') return shopRoom(ctx);
   if (stage === 'still') return still(ctx);
   if (stage === 'butcher') return butcherRoom(ctx);
+  if (stage === 'wreck') return wreckRoom(ctx);
+  if (stage === 'night') return lastBeach(ctx);
   ({ beach, harbour, square, hill, deck })[stage](ctx);
   weathered(ctx, weather, stageWidth(stage));
   if (weather === 'rain' && (stage === 'harbour' || stage === 'square')) {
@@ -324,6 +328,8 @@ export function paintNear(ctx: Ctx, stage: Stage, weather: Weather): void {
   if (stage === 'still') return stillNear(ctx, nearWidth(stage));
   if (stage === 'house') return manorNear(ctx);
   if (stage === 'butcher') return butcherNear(ctx);
+  if (stage === 'wreck') return wreckNear(ctx);
+  if (stage === 'night') return lastBeachNear(ctx, nearWidth(stage));
   ({ beach: beachNear, harbour: harbourNear, square: squareNear, hill: hillNear, deck: deckNear })[stage](ctx, nearWidth(stage));
   weathered(ctx, weather, nearWidth(stage));
 }

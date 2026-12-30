@@ -43,7 +43,7 @@ export function goTo(s: Story, place: Place): void {
   const down = { hill: 'up', still: 'up', house: 'up' } as const;
   const out = { hill: 'out', still: 'out', house: 'out' } as const;
   const way: Record<Place, Partial<Record<Place, Spot>>> = {
-    beach: { harbour: 'path', pub: 'path', square: 'path', shop: 'path' },
+    beach: { harbour: 'path', pub: 'path', square: 'path', shop: 'path', wreck: 'wreck' },
     harbour: { beach: 'back', pub: 'door', square: 'up', shop: 'shop', ...down },
     shop: { beach: 'shopdoor', harbour: 'shopdoor', pub: 'shopdoor', square: 'shopdoor', hill: 'shopdoor', still: 'shopdoor', house: 'shopdoor' },
     pub: { beach: 'out', harbour: 'out', square: 'out', shop: 'out', ...out },
@@ -52,11 +52,13 @@ export function goTo(s: Story, place: Place): void {
     still: { hill: 'yard', square: 'yard', harbour: 'yard', pub: 'yard', house: 'yard' },
     house: { hill: 'front', square: 'front', harbour: 'front', pub: 'front', still: 'front' },
     deck: {},
-    butcher: { square: 'street', harbour: 'street', pub: 'street', shop: 'street', beach: 'street', hill: 'street', still: 'street', house: 'street' }
+    night: {},
+    butcher: { square: 'street', harbour: 'street', pub: 'street', shop: 'street', beach: 'street', hill: 'street', still: 'street', house: 'street' },
+    wreck: { beach: 'hatch', harbour: 'hatch', pub: 'hatch', square: 'hatch', shop: 'hatch', hill: 'hatch', still: 'hatch', house: 'hatch' }
   };
-  for (let i = 0; i < 5 && s.place !== place; i++) {
+  for (let i = 0; i < 6 && s.place !== place; i++) {
     if (s.place === 'beach') moanUntil(s, 'sun', 'rain', 'wind');
-    play(s, 'use', way[s.place][place]!);
+    play(s, 'use', way[s.place][place === 'wreck' && s.place !== 'beach' ? 'beach' : place]!);
   }
   expect(s.place).toBe(place);
 }
@@ -86,8 +88,35 @@ export function learn(s: Story): void {
   expect(s.answers).toHaveLength(EXCUSES.length);
 }
 
+/** The beach the night before, from wherever he has got to with it to the end of it. */
+export function lastBeach(s: Story): void {
+  if (s.talk === 'lead') pick(s, 'led');
+  if (s.talk === 'lid') pick(s, 'notyet');
+  if (s.items.includes('towel')) play(s, 'use', 'dry', 'towel');
+  if (s.items.includes('tin')) play(s, 'use', 'towel', 'tin');
+  if (!s.flags.guarded) play(s, 'moan', 'cow');
+  if (s.items.includes('letter')) join(s, 'letter', 'bottle');
+  if (!s.flags.thrown) play(s, 'use', 'sea', 'message');
+  if (!s.flags.bottled) {
+    play(s, 'moan', 'crab');
+    play(s, 'give', 'crab', 'message');
+  }
+  if (!s.flags.waltzed) {
+    play(s, 'talk', 'donkey');
+    pick(s, 'led');
+  }
+  if (!s.flags.lidded) {
+    play(s, 'use', 'full', 'paint');
+    pick(s, 'notyet');
+  }
+  if (!s.flags.blanket) play(s, 'moan', 'sky');
+  play(s, 'use', 'hollow');
+  expect(s.place).toBe('house');
+}
+
 /** Plays from wherever a story has got to through to the hat, by what is on the screen alone. */
 export function finish(s: Story): void {
+  if (s.place === 'night') lastBeach(s);
   if (s.talk === 'tomato') pick(s, 'rub');
   if (s.talk === 'dolors') while (s.talk) pick(s, s.duel.excuse === 'final' ? 'pay' : 'um');
   if (s.talk === 'quim' && s.duel.excuse) pick(s, 'um');
@@ -226,6 +255,7 @@ export function uphill(s: Story): void {
     for (let i = 0; i < 4; i++) pick(s, flat(s));
     expect(s.flags.washed).toBe(true);
   }
+  if (s.place === 'night') lastBeach(s);
   if (need('table')) join(s, 'cloth', 'empty');
   butchers(s);
   goTo(s, 'harbour');
@@ -278,7 +308,7 @@ export function butchers(s: Story): void {
 
 /** Does what the hints say and nothing else, a move at a time. */
 export function obey(s: Story, hear: (beats: Beat[]) => void = () => {}): void {
-  for (let moves = 0; moves < 170 && !s.flags.done; moves++) {
+  for (let moves = 0; moves < 200 && !s.flags.done; moves++) {
     for (let asked = 0; asked < 2; asked++) {
       const beats = hint(s);
       hear(beats);

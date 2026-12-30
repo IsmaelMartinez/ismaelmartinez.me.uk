@@ -21,7 +21,7 @@ import { ramonAs } from './trolls';
 
 /** The goodbyes, in the order they are shouted in. */
 export const SHOUTS: readonly LineKey[] = [
-  'bye.nuria', 'bye.quim', 'bye.fisher', 'bye.fisher2', 'bye.dolors', 'bye.dolors2', 'bye.donkey', 'bye.gerald', 'bye.gerald2', 'bye.piper', 'bye.best', 'bye.troll', 'bye.angels', 'bye.granny', 'bye.hamish', 'bye.butcher', 'bye.lawyer', 'bye.crowd',
+  'bye.nuria', 'bye.quim', 'bye.fisher', 'bye.fisher2', 'bye.fisher3', 'bye.dolors', 'bye.dolors2', 'bye.donkey', 'bye.gerald', 'bye.gerald2', 'bye.piper', 'bye.best', 'bye.troll', 'bye.angels', 'bye.granny', 'bye.hamish', 'bye.butcher', 'bye.lawyer', 'bye.crowd',
   'sail.fernando'
 ];
 /** What Ramon has kept is said again word for word, and he is still there while he says it. */
@@ -247,7 +247,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
       slab(c, k < 0.6 ? '#ffffff' : '#e2f4f4', 22 + i * 10 + k * 8, -52 - k * 22, 4, 4);
     }
     drawBoat(c, 46, 30 + Math.round(Math.sin(t * 2)) * 2);
-  } else if (key === 'bye.fisher') {
+  } else if (key === 'bye.fisher' || key === 'bye.fisher3') {
     slab(c, '#5a4a56', -66, 44, 14, 16, 3);
     slab(c, '#8a7a84', -64, 44, 4, 14, 2);
     oval(c, '#5a4a56', -59, 43, 10, 4);

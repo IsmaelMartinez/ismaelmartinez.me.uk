@@ -31,6 +31,7 @@ import { createNights, nightMouth } from './lastnight';
 import { createPassers, type Street } from './passers';
 import { createPub } from './pub';
 import { FAR, farWidth, HORIZON, LIGHT, NEAR, nearWidth, paintFar, paintNear, paintPlace, outdoors, stageWidth, SUN_AT, weathered, type Stage } from './scene';
+import { drawLastBeach } from './lastbeach-art';
 import { butcherClose, butcherHas, butcherMouth, butcherView, HOOKED, noted, pencilled, queue, SPARE, drawButcher, drawHidden } from './butcher-art';
 import { drawDeck } from './deck';
 import { AWAY, BEHIND, drawCall } from './callbox';
@@ -41,6 +42,7 @@ import { churned, DOWNPOUR, DRIES, drip, furled, HAT, puddle, splashed, spouts, 
 import { SPITE, visible, type Cue, type Speaker, type Story, type Weather } from './story';
 import { atTea, drawTeatime, TEA_WORDS } from './tea';
 import { drawTenant } from './tenants';
+import { drawHatch, drawWreck } from './wreck-art';
 import { picture } from './tones';
 import { arrives, ballOff, covered, escaped, shelter, shelterGone, shut, signals, snapped, startled } from './turns';
 import { afloat, beam, bird, crests, glitter, gusts, rainfall, rough as roughOf, shore } from './weather';
@@ -399,6 +401,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (weather === 'wind') ballOff(ctx, since(f));
     if (weather === 'sun') startled(ctx, weather, 1130, 170, since(f));
     if (there.includes('gull') || says('gull')) drawGull(ctx, 895, 214, says('gull'), own(f, 'gull'));
+    if (f.story.flags.dug) weatherwise(c => drawHatch(c, !!f.story.flags.sawWreck));
     if (there.includes('thistle')) inked(ctx, 'thistle', Math.floor(t * 12), 964, 296, [36, 66, 36, 6], c => thistle(c, 0, 0, blow(t)));
     if (there.includes('towel')) drawTowel(ctx, 1108, 314, !!f.story.flags.cowGone || risen(f) > 0.55);
     if (there.includes('cow')) {
@@ -754,6 +757,8 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     else if (stage === 'hill') drawHill(ctx, f, weather, t, says);
     else if (stage === 'still') drawStill(ctx, f, weather, t, says, LIGHT[weather].sky, notYet);
     else if (stage === 'butcher') drawButcher(ctx, f, weather, t, says);
+    else if (stage === 'wreck') drawWreck(ctx, f, weather, t, says);
+    else if (stage === 'night') drawLastBeach(ctx, f, t, says, notYet);
     else if (stage === 'deck') drawDeck(ctx, f, weather, t, says, notYet);
     else manor.draw(ctx, f, t, says);
     ctx.restore();
@@ -800,7 +805,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     else if (stage === 'square' && f.line?.key === 'throw.hup') {
       const [x, y] = heldAt(f);
       stamp(ctx, paco({ ...f.paco, face: weather === 'wind' ? 1 : -1, walking: false, talking: false, clock: 0 }, 'stand').canvas, x, y, 36, 78);
-    } else if (!s.away && stage !== 'deck' && !manor.has(f) && !s.dance && !butcherHas(f) && !kissing(f.line?.key ?? null) && !(soaked && f.splash! < DOWNPOUR) && !(stage === 'hill' && inBurn(f))) {
+    } else if (!s.away && stage !== 'deck' && stage !== 'night' && !manor.has(f) && !s.dance && !butcherHas(f) && !kissing(f.line?.key ?? null) && !(soaked && f.splash! < DOWNPOUR) && !(stage === 'hill' && inBurn(f))) {
       const out = !!f.line && SHOWN.includes(f.line.key);
       if (out) drawTable(ctx, f.paco.x + f.paco.face * 48, f.paco.y, null);
       if (stage === 'still' && blinded(f)) {

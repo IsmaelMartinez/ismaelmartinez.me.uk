@@ -61,15 +61,15 @@ function looked(s: Story, spot: Spot): Beat[] | null {
   const twice = (first: LineKey, ...then: LineKey[]) => turns(s, `aside.${spot}`, () => paco(first), () => paco(...then));
   switch (spot) {
     case 'towel': return f.cowGone ? paco('look.towelLeft') : null;
-    case 'chair': return f.hat && (f.waltz || asked(s, 'champion.party')) ? paco('look.chairKnows') : null;
+    case 'chair': return f.dug && !asked(s, 'chair.back') ? [...paco('look.chairBack'), ask('chair.back')] : f.hat && (f.waltz || asked(s, 'champion.party')) ? paco('look.chairKnows') : null;
     case 'prints': return f.waltz ? paco('look.printsWaltz') : null;
     case 'castle': return f.hat && !asked(s, 'castle') ? [...paco('look.castleProud'), ...say('fernando', 'look.castleProud2'), ask('castle')] : null;
     case 'rules': return f.quest ? twice('look.rules', 'look.rules2', 'look.rules3') : null;
     case 'camp': return twice('look.camp', 'look.camp2', 'look.camp3');
     case 'pots': return twice('look.pots', 'look.pots2', 'look.pots3');
     case 'bollard': return asked(s, 'form3.bollard') ? paco('look.bollardNavy', 'look.bollardNavy2') : null;
-    case 'crab': return !has(s, 'list') ? null : has(s, 'table') ? paco('look.crabThree') : f.crossed ? paco('look.crabRow') : null;
-    case 'wreck': return asked(s, 'captain.home') && !asked(s, 'wreck') ? [...paco('look.wreckHome'), ask('wreck')] : null;
+    case 'crab': return f.sawWreck && !asked(s, 'crab.cousin') ? [...paco('look.crabCousin'), ask('crab.cousin')] : !has(s, 'list') ? null : has(s, 'table') ? paco('look.crabThree') : f.crossed ? paco('look.crabRow') : null;
+    case 'wreck': return asked(s, 'captain.home') && !asked(s, 'wreck') ? [...paco('look.wreckHome'), ask('wreck')] : f.courted && !asked(s, 'wreck') ? [...paco('look.wreckDate'), ask('wreck')] : null;
     case 'poster': return asked(s, 'poster.read') && !f.against ? paco('look.posterNo', 'look.posterNo2') : null;
     case 'tower': return f.hat ? paco('look.tower3') : null;
     default: return null;

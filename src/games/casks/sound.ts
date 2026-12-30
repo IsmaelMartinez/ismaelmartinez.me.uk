@@ -31,9 +31,9 @@ const STEPS = {
 type Ground = keyof typeof STEPS;
 /** What he walks on, and how loud he is on it. */
 export const underfoot = (stage: Stage): [Ground, number] =>
-  stage === 'beach' ? ['sand', 0.3]
+  stage === 'beach' || stage === 'night' ? ['sand', 0.3]
   : stage === 'hill' ? ['gravel', 0.18]
-  : stage === 'deck' || stage === 'pub' || stage === 'house' ? ['wood', stage === 'deck' ? 0.3 : 0.2]
+  : stage === 'deck' || stage === 'pub' || stage === 'house' || stage === 'wreck' ? ['wood', stage === 'deck' ? 0.3 : 0.2]
   : ['stone', stage === 'still' || stage === 'shop' || stage === 'butcher' ? 0.16 : 0.22];
 
 /** How loud each bed is, a little under the music, which is what he would hear from where he stands. */
@@ -42,10 +42,14 @@ export function bedsFor(stage: Stage, weather: Weather, hush: Hush = null): Part
   if (hush === 'sea') return { waves: 0.2 };
   // Nothing but the music under the talking there: a crackle and a draught with no fire or door in the picture were only noise.
   if (stage === 'house') return {};
+  // Whatever the weather is doing by now, it was a fine night.
+  if (stage === 'night') return { waves: 0.4, fire: 0.12 };
   const out = outdoors(stage) ? 1 : 0.2;
   return {
     ...(stage === 'beach' && { waves: 0.5 }),
     ...(stage === 'harbour' && { harbour: 0.36, waves: 0.16 }),
+    // Through the side of it.
+    ...(stage === 'wreck' && { waves: 0.16 }),
     ...(stage === 'pub' && { pub: 0.32, fire: 0.2 }),
     ...(stage === 'square' && { pub: 0.1 }),
     ...(stage === 'hill' && { stream: 0.24 }),
@@ -102,6 +106,7 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
     case 'short':
       play('down', 0.14);
       return play('splash', 0.55, 1.2);
+    case 'moon':
     case 'night':
     case 'now': return play('harp', 0.14);
     case 'meanwhile':

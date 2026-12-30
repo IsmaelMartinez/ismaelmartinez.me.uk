@@ -21,13 +21,15 @@ import { chat, choices, dishes, faceOf, knowsHat, meetCaptain, throwMe, topics, 
 import { TAUGHT, boutOf, lesson, went } from './bridge';
 import { SINK_LOSE, SINK_WIN, UPHILL, held, tuck, uphill, uphillFrom } from './uphill';
 import { aside, stirred } from './asides';
+import { inHand, night, nightPockets, pair, pocketsIn, putOut } from './lastbeach';
+import { aboard, delivers, outside, tipped, unpack } from './weekend';
 import { climb, goTo, leave, out, pub, shop, spite } from './ways';
 
 export * from './beats';
 export { choices, choose, type Choice } from './talk';
 
 export function createStory(): Story {
-  return { place: 'beach', weather: 'fog', items: ['button', 'receipt'], flags: {}, talk: null, asked: [], turn: 0, count: {}, excuses: ['wallet', 'last'], answers: [], verses: [], duel: { excuse: null, right: 0, wrong: 0 }, away: false, night: null, dance: null };
+  return { place: 'beach', weather: 'fog', items: ['button', 'receipt'], flags: {}, talk: null, asked: [], turn: 0, count: {}, excuses: ['wallet', 'last'], answers: [], verses: [], duel: { excuse: null, right: 0, wrong: 0 }, away: false, night: null, dance: null, pockets: null };
 }
 
 /** Applies every beat at once, for a test or for a player who has closed the tab. */
@@ -47,6 +49,8 @@ export function visible(s: Story): Spot[] {
       towel: clear && !has(s, 'towel') && !s.flags.scarf,
       tin: clear && (has(s, 'towel') || !!s.flags.scarf) && !has(s, 'tin') && !has(s, 'boot'),
       cow: clear && !s.flags.cowGone,
+      // It goes where the wind goes, and comes home when it drops.
+      chair: !(s.flags.dug && s.weather === 'wind'),
       tenant: clear && !!s.flags.cowGone,
       empty: !has(s, 'empty') && !has(s, 'table'),
       full: !has(s, 'full')
@@ -64,6 +68,8 @@ export function visible(s: Story): Spot[] {
     house: { trapdoor: true },
     // Nobody is there until the light is on them, and afterwards only whose shop it is.
     butcher: { ...Object.fromEntries((['hamish', 'dolors', 'fisher', 'quim', 'granny', 'nuria'] as const).map(who => [who, !!s.flags.aired && !s.flags.against])), carme: !!s.flags.aired, steak: !s.flags.against },
+    night: putOut(s),
+    wreck: { case: !tipped(s) },
     deck: {},
     square: { church: clear, hat: clear && !s.flags.hat, hill: clear, banner: clear, gull: clear }
   };
@@ -153,6 +159,8 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
     case 'booth':
       if (s.weather !== 'rain') return paco('talk.booth');
       if (!s.flags.courted) return say('captain', ready(s) ? 'sail.rain' : 'booth.rain');
+      if (delivers(s)) return unpack();
+      if (s.flags.weekend && !asked(s, 'coat')) return [...say('captain', 'booth.coat'), ask('coat')];
       if (!has(s, 'ticket')) return [...say('captain', 'ticket.here'), gain('ticket'), ...paco('ticket.reads'), ...say('captain', 'ticket.cask')];
       if (ready(s)) return say('captain', 'sail.rain');
       // He is in there too, and has something rude put by.
@@ -358,6 +366,7 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if ((spot === 'ferry' || spot === 'captain') && s.flags.hat && (item === 'ticket' || item === 'pound')) return item === 'ticket' ? gangway(s, true) : say('captain', 'show.captain.pound');
   if (spot === 'ferry' && item === 'ticket') return sail(s);
   if ((spot === 'captain' || spot === 'ferry' || spot === 'booth') && (item === 'table' || item === 'tenner')) return s.weather === 'rain' ? say('captain', 'sail.rain') : ready(s) ? board(s) : say('captain', item === 'tenner' ? 'sail.casks' : 'sail.fare');
+  if ((spot === 'captain' || spot === 'booth') && item === 'case') return delivers(s) ? unpack() : say('captain', s.weather === 'rain' ? 'booth.rain' : 'show.captain.case');
   if (spot === 'nuria' && item === 'pancetta') return [...say('nuria', 'show.nuria.pancetta'), ...paco('show.nuria.pancetta2')];
   if (item === 'pancetta' && spot === 'ham') return paco('show.ham.pancetta');
   if (spot === 'cat' && item === 'pancetta') return paco('show.cat.pancetta', 'show.cat.pancetta2');
@@ -413,6 +422,7 @@ function rub(s: Story): Beat[] {
 export function combine(s: Story, one: Item, two: Item): Beat[] {
   if (s.talk || s.flags.done || one === two || !has(s, one) || !has(s, two)) return [];
   s.turn++;
+  if (s.place === 'night') return pair(s, one, two);
   const both = (a: Item, b: Item) => (one === a && two === b) || (one === b && two === a);
   if (both('tomato', 'bread')) return rub(s);
   if (both('rubbed', 'oil')) return has(s, 'fishy') ? paco('make.one') : [lose('rubbed'), lose('oil'), gain('fishy'), ...paco('make.fishy')];
@@ -459,19 +469,19 @@ function shrug(s: Story, verb: keyof typeof SHRUG, spot?: Spot): Beat[] {
 function looks(s: Story, spot: Spot): LineKey {
   const now: Partial<Record<Spot, LineKey | false | undefined>> = {
     sea: s.weather !== 'sun' && ({ rain: 'look.seaRain', wind: 'look.seaWind', fog: 'look.seaFog' } as const)[s.weather],
-    booth: s.weather === 'rain' && (s.flags.courted ? 'look.boothTwo' : 'look.boothRain'),
+    booth: s.weather === 'rain' && (s.flags.weekend ? 'look.boothCoat' : s.flags.courted ? 'look.boothTwo' : 'look.boothRain'),
     gull: s.place === 'square' && (s.flags.gullGone ? 'look.gullRoof' : 'look.gullHat'),
     hat: s.flags.gullGone ? 'look.hatEmpty' : !knowsHat(s) && 'look.hatWhy',
     crab: has(s, 'list') && 'look.crab2',
     tower: s.flags.fed && 'look.tower2',
     tenant: ({ sun: 'look.tenantSun', rain: 'look.tenantRain', wind: 'look.tenantWind', fog: false } as const)[s.weather],
-    tally: has(s, 'boot') && 'look.tallySeven',
+    tally: s.flags.sawWreck || has(s, 'four') ? 'look.tallyFour' : has(s, 'boot') && 'look.tallySeven',
     shop: s.flags.gerald && 'look.shopOpen',
     shelf: s.flags.shod && 'look.shelfBare',
     nuria: s.flags.fed && 'look.nuriaTop',
     hill: s.place === 'square' && 'look.hillNear',
     fisher: s.flags.courted ? 'look.fisherTwo' : has(s, 'boot') && 'look.fisherSeven',
-    captain: s.flags.courted ? 'look.captainTwo' : has(s, 'boot') && 'look.captainLips',
+    captain: s.flags.weekend ? 'look.captainCoat' : s.flags.courted ? 'look.captainTwo' : has(s, 'boot') && 'look.captainLips',
     bollard: !asked(s, 'fisher.night') && 'look.bollardPlain',
     castle: !knows(s) && 'look.castleWho',
     fountain: s.flags.pound && 'look.fountainDry',
@@ -494,9 +504,20 @@ function seen(s: Story, spot: Spot): Beat[] {
 export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
   if (s.talk || s.flags.done || !visible(s).includes(spot) || (item && !has(s, item))) return [];
   s.turn++;
+  if (s.place === 'night') return night(s, verb, spot, item);
   if (spot === 'captain' && verb === 'look' && s.weather === 'rain') spot = 'booth';
   if (s.place === 'butcher') {
     const beats = butcher(s, verb, spot, item);
+    if (beats) return beats;
+  }
+  if (s.place === 'wreck') {
+    // Whatever is held out to the case is held out to whoever is on it.
+    if (spot === 'case' && item) spot = 'waiter';
+    const beats = aboard(s, verb, spot, item);
+    if (beats) return beats;
+  }
+  if (spot === 'wreck' && (!item || verb === 'use' || verb === 'give')) {
+    const beats = outside(s, verb, item);
     if (beats) return beats;
   }
   const taught = !item && lesson(s, verb, spot);
@@ -557,6 +578,7 @@ function promises(s: Story): LineKey[] {
 export function handle(s: Story, verb: Verb, item: Item): Beat[] {
   if (s.talk || s.flags.done || !has(s, item)) return [];
   s.turn++;
+  if (s.place === 'night') return inHand(s, verb, item);
   const up = held(s, verb, item);
   if (up) return up;
   if (verb === 'look' && item === 'list') return paco('item.list.look', ...promises(s));
@@ -571,12 +593,13 @@ export function handle(s: Story, verb: Verb, item: Item): Beat[] {
 }
 
 const MOANED: readonly Item[] = ['list', 'empty', 'full', 'towel', 'boot', 'receipt'];
-const WAYS: Spot[] = ['path', 'back', 'door', 'up', 'down', 'out', 'phone', 'shopdoor', 'lane', 'still', 'gate', 'yard', 'front', 'street'];
-const PEOPLE: Spot[] = ['captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer', 'hamish', 'nuria', 'tower', 'band', 'gerald', 'troll', 'goat', 'angels', 'avia', 'ferran', 'dog', 'carme'];
+const WAYS: Spot[] = ['path', 'back', 'door', 'up', 'down', 'out', 'phone', 'shopdoor', 'lane', 'still', 'gate', 'yard', 'front', 'street', 'hatch'];
+const PEOPLE: Spot[] = ['captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer', 'hamish', 'nuria', 'tower', 'band', 'gerald', 'troll', 'goat', 'angels', 'avia', 'ferran', 'dog', 'carme', 'waiter'];
 
 /** What a plain tap does, as things stand: a way that is open is walked, a person is spoken to and anything else is looked at. */
 export function plain(spot: Spot, s: Story): Verb {
-  if (WAYS.includes(spot) || (spot === 'hill' && s.place === 'square' && s.flags.hat) || (spot === 'shop' && s.flags.gerald) || (spot === 'stall' && s.flags.sawButcher)) return 'use';
+  if (s.place === 'night') return spot === 'path' ? 'use' : spot === 'donkey' ? 'talk' : 'look';
+  if (WAYS.includes(spot) || (spot === 'hill' && s.place === 'square' && s.flags.hat) || (spot === 'shop' && s.flags.gerald) || (spot === 'stall' && s.flags.sawButcher) || (spot === 'wreck' && s.flags.sawWreck)) return 'use';
   return PEOPLE.includes(spot) ? 'talk' : 'look';
 }
 
@@ -623,11 +646,14 @@ export function restore(text: string | null): Story | null {
     if (flags.sawHouse) flags.pegged = true;
     // Whoever closed the page before a ham had been spoken to comes back as himself.
     if (!String(raw.talk).startsWith('hook')) delete flags.hiding;
+    // Nobody carries on a night that would leave him without his trousers in the morning.
+    const pockets = raw.place === 'night' ? pocketsIn(raw.pockets, ITEMS) : null;
+    if (raw.place === 'night' && !pockets) return null;
     const fresh = createStory();
     return talkIn({
       place: raw.place!,
       weather: raw.weather,
-      items: [...new Set(raw.items)].filter(i => ITEMS.includes(i) && !(i === 'shoe' && flags.shod)),
+      items: pockets ? nightPockets({ items: raw.items, flags }) : [...new Set(raw.items)].filter(i => ITEMS.includes(i) && !(i === 'shoe' && flags.shod)),
       flags,
       ...boutIn({ ...raw, flags }),
       asked: raw.asked.filter(a => typeof a === 'string'),
@@ -640,7 +666,8 @@ export function restore(text: string | null): Story | null {
       verses: [...new Set([...(Array.isArray(raw.verses) ? raw.verses : []), ...raw.asked.map(topic => TAUGHT[topic])])].filter((v): v is string => SUNG.includes(v as string)),
       away: false,
       night: null,
-      dance: null
+      dance: null,
+      pockets
     }, raw.talk);
   } catch {
     return null;

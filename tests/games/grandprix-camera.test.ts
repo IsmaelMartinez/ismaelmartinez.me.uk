@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createRig, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
+import { attend, createRig, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
 import { cornerOf, CREW, HUBS, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { mendsAt, SNAGGED, story } from '../../src/games/grandprix/story';
@@ -17,6 +17,8 @@ import type { CircuitId } from '../../src/games/grandprix/circuits';
 const DT = 1 / 60;
 const NO = { steer: 0, throttle: 0, brake: 0, boost: false };
 const field = (id: CircuitId, demo: boolean, alone = false) => createSession(buildTrack(id), { mode: 'race', laps: 99, entries: entriesOf(newCareer()).filter(e => e.player || !alone), difficulty: 'rookie', seed: 3, demo });
+
+const gapOf = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 describe('the director', () => {
   it.each(['monza', 'monaco', 'suzuka'] as const)('holds its shots at %s, and only jumps when it says so', id => {
@@ -58,6 +60,63 @@ describe('the director', () => {
       rig.snap();
     }
     expect(cuts).toBe(1);
+  });
+
+  it.each([['monaco', 0], ['monaco', 1], ['monza', 0], ['monza', 1], ['suzuka', 5]] as const)('rides with a winner at %s in three pictures, with his head and his raised hands in all of them, %i', (id, takes) => {
+    for (const aspect of [16 / 9, 390 / 844]) {
+      const s = field(id, true, true);
+      const me = s.cars[s.player];
+      s.phase = 'live';
+      for (let f = 0; f < 60 * 8; f++) tickSession(s, NO, DT);
+      const rig = createRig();
+      rig.camera.aspect = aspect;
+      const was = new THREE.Vector3();
+      const cuts: number[] = [];
+      for (let f = 0; f < 60 * 14; f++) {
+        was.copy(rig.camera.position).sub(new THREE.Vector3(me.x, me.y, me.z));
+        tickSession(s, NO, DT);
+        if (rig.salute(s.track, me, f * DT, DT, takes)) {
+          rig.snap();
+          cuts.push(f * DT);
+        } else expect(rig.camera.position.clone().sub(new THREE.Vector3(me.x, me.y, me.z)).distanceTo(was)).toBeLessThan(0.25);
+        const { camera } = rig;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+        // Clear of the walls, and of the car: its nose and its rear wing are the furthest there is of it.
+        const [dx, dz] = [camera.position.x - me.x, camera.position.z - me.z];
+        const [ahead, right] = [dx * Math.cos(me.a) + dz * Math.sin(me.a), dz * Math.cos(me.a) - dx * Math.sin(me.a)];
+        expect(Math.abs(right) < 1 && ahead < 2.9 && camera.position.y - me.y < 0.9).toBe(false);
+        const out = -(dx * s.track.tz[me.place.i]) + dz * s.track.tx[me.place.i] + me.place.d;
+        expect(out).toBeGreaterThan(-s.track.wallL[me.place.i] + 0.3);
+        expect(out).toBeLessThan(s.track.wallR[me.place.i] - 0.3);
+        // The helmet, and as high as either glove goes.
+        if (f * DT - cuts[cuts.length - 1] < 0.6) continue;
+        for (const [x, y, z] of [[-0.09, 0.74, 0], [0.07, 1.18, 0.27], [0.07, 1.18, -0.27]]) {
+          const p = new THREE.Vector3(me.x + x * Math.cos(me.a) - z * Math.sin(me.a), me.y + y, me.z + x * Math.sin(me.a) + z * Math.cos(me.a)).project(camera);
+          expect(Math.max(Math.abs(p.x), Math.abs(p.y)), `${id} ${aspect.toFixed(2)} at ${(f * DT).toFixed(1)}: ${[x, y, z]}`).toBeLessThan(1);
+        }
+      }
+      expect(cuts).toHaveLength(3);
+      cuts.push(14);
+      cuts.slice(1).forEach((at, k) => expect(at - cuts[k]).toBeGreaterThan(2.5));
+    }
+  });
+
+  it('salutes them from the side on which nobody drives into the picture', () => {
+    for (const hand of [1, -1]) {
+      const s = field('monza', true);
+      const [me, other] = [s.cars[s.player], s.cars[s.player ? 0 : 1]];
+      s.cars.forEach((c, k) => putOnTrack(s.track, c, 2000 + k * 30, 0));
+      putOnTrack(s.track, me, 400, 0.2 * hand);
+      // A little ahead, and on the side with more road.
+      putOnTrack(s.track, other, 407, -2.6 * hand);
+      me.vx = other.vx = 30;
+      const rig = createRig();
+      attend(rig.camera, s.cars);
+      rig.salute(s.track, me, 0, DT);
+      const [dx, dz] = [rig.camera.position.x - me.x, rig.camera.position.z - me.z];
+      expect((dz * Math.cos(me.a) - dx * Math.sin(me.a)) * hand).toBeGreaterThan(1);
+    }
   });
 
   it.each(['monaco', 'monza'] as const)('opens a race at %s with one cut, clear of every car, and lands on the driving view', id => {
@@ -179,6 +238,45 @@ describe('the pictures of a stop', () => {
       } else if (parts.fl === 0) expect.unreachable(`a front wheel gone and nobody seen to mend it: ${name}`);
     }
     expect(HOME).toBeGreaterThanOrEqual(1);
+  });
+
+  it.each(['fl', 'fr', 'rl', 'rr'] as const)('open on the bare hub of a car that has lost its %s wheel, in the middle of the picture and past nobody', w => {
+    for (const id of ['montmelo', 'interlagos'] as const) for (const aspect of [1.78, 0.46]) {
+      const s = field(id, false);
+      const me = s.cars[s.player];
+      const hand = pitSide(s.track);
+      me.health.parts[w] = 0;
+      const list = jobs(me.health);
+      const total = stopTime(list);
+      const p: PitStop = (me.pit = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false });
+      Object.assign(me, { x: 0, y: 0, z: 0, a: 0 });
+      const rig = createRig();
+      rig.camera.aspect = aspect;
+      const hub = HUBS[cornerOf(planOf(me.health, hand < 0))];
+      let seen = 0;
+      for (let e = 0; e < 1.4; e += DT) {
+        p.left = total - e;
+        rig.box(me, e / total, hand, s.track, DT);
+        if (takeOf(p, aspect < 0.75, planOf(me.health, hand < 0)) === 'own') continue;
+        rig.camera.updateMatrixWorld();
+        rig.camera.updateProjectionMatrix();
+        const eye = rig.camera.position.clone();
+        const at = new THREE.Vector3(hub[0], hub[1], hub[2] * hand);
+        const far = at.distanceTo(eye);
+        const on = at.clone().project(rig.camera);
+        expect(Math.max(Math.abs(on.x), Math.abs(on.y)), `${id} at ${e.toFixed(2)}`).toBeLessThan(0.6);
+        // Near enough for a bare hub to be told from a wheel.
+        expect(far * Math.tan((rig.camera.fov * Math.PI) / 360)).toBeLessThan(2);
+        const line = at.clone().sub(eye).normalize();
+        const clear = heads(now(me, hand)).every(([x, y, z]) => {
+          const off = new THREE.Vector3(x, y, z * hand).sub(eye);
+          const f = off.dot(line);
+          return f < 0 || f > far - 0.1 || off.sub(line.clone().multiplyScalar(f)).length() > 0.14;
+        });
+        if (clear) seen += DT;
+      }
+      expect(seen, `${id} at ${aspect}`).toBeGreaterThan(0.8);
+    }
   });
 
   it('show the lid in the engine opened and shut wherever the engine has a picture, and a snag for as long as it lasts', () => {
@@ -631,6 +729,7 @@ describe('the pictures of a stop', () => {
     const rig = createRig();
     rig.camera.aspect = 1.78;
     let [worst, when, seen] = [0, 0, 0];
+    const him = stand(14);
     for (let e = Math.max(0.4, done - 7); e < done - 1.4; e += 0.05) {
       me.pit = { phase: 'stop', left: total - e, total, jobs: list, off: 0, late: 0, held: false };
       rig.box(me, e / total, 1, s.track);
@@ -643,6 +742,12 @@ describe('the pictures of a stop', () => {
       const mid = world(q.board.tip).project(rig.camera);
       if (Math.max(Math.abs(mid.x), Math.abs(mid.y)) > 0.95) continue;
       seen++;
+      // Nor does he put his own free hand over the word.
+      walk([him], [q.asks[14]], 0.05);
+      const [palm, tip] = [him.right!, q.board.tip].map(v => world(v));
+      const sight = tip.clone().sub(eye);
+      const f = palm.clone().sub(eye).dot(sight) / sight.lengthSq();
+      if (e > 1.3 && f < 1 && gapOf(him.right!, q.board.grip) > 0.3) expect(palm.distanceTo(eye.clone().addScaledVector(sight, f)), `his hand at ${e.toFixed(2)}`).toBeGreaterThan(0.27);
       // The wing from end to end, a hand's breadth thick, and everybody's head and shoulders.
       const ends = Array.from({ length: 15 }, (_, k) => (k - 7) * 0.1).map(z => world([fresh[0] + Math.sin(fresh[3]) * z, fresh[1], fresh[2] + Math.cos(fresh[3]) * z]));
       const things = [...ends.map(v => [v, 0.1] as const), ...heads(q).filter((_, i) => i !== 14).flatMap(h => [[world(h), 0.13], [world([h[0], h[1] - 0.32, h[2]]), 0.2]] as const)];
@@ -827,6 +932,21 @@ describe('the pictures of a stop', () => {
       for (const to of looks) for (const x of [GANTRY.x, -GANTRY.x]) for (let q = 0; q <= 1; q += 0.01) {
         const p = from.map((v, k) => v + (to[k] - v) * q);
         if (p[2] > -1.35) expect(Math.hypot(p[0] - x, p[1] - 3.2), `${name} to ${to}`).toBeGreaterThan(0.2);
+      }
+    }
+  });
+
+  it('and none at the edge of one either, whatever the phone', () => {
+    const v = new THREE.Vector3();
+    for (const size of [390 / 700, 390 / 844, 360 / 640]) for (const name of ['nose', 'tail'] as const) for (const u of [0, 1]) {
+      const { from, by, to, fov } = TALL[name];
+      const camera = new THREE.PerspectiveCamera(fov[u], size);
+      camera.position.set(from[0] + by[0] * u, from[1] + by[1] * u, from[2] + by[2] * u);
+      camera.lookAt(...to);
+      camera.updateMatrixWorld();
+      for (const x of [GANTRY.x, -GANTRY.x]) for (let z = -2.4; z <= 2.4; z += 0.2) for (const y of [GANTRY.y, GANTRY.y + 0.5]) {
+        v.set(x, y, z).project(camera);
+        expect(v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1, `${name} on ${size.toFixed(2)}: ${x}, ${y}, ${z.toFixed(1)}`).toBe(false);
       }
     }
   });

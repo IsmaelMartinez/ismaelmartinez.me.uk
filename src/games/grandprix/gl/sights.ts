@@ -19,7 +19,7 @@ const HIGH = 4.6;
 /** Nearer than this everything is drawn: a list is made for a stretch and not for a place, and what is close by moves most from one to the other. */
 export const CLOSE = 60;
 /** With more than this share of the circuit unknown to the lists it has been rebuilt since, and what used to stand in front of things may be gone. */
-const STRANGE = 0.12;
+export const STRANGE = 0.12;
 
 /** A thing that never moves, by what tells it from the others: what it is made of, where it is, how wide and of how many corners. */
 export interface Thing {
@@ -134,7 +134,7 @@ export function read(file: ArrayBuffer): Lists {
 }
 
 /** For each thing there is, which of the lists' it is, or -1. Nothing at all when too much is not what it was. */
-export function known(things: readonly Thing[], l: Lists): Int16Array | null {
+export function known(things: readonly Thing[], l: Lists, most = STRANGE): Int16Array | null {
   const left = new Map<string, number[]>();
   l.things.forEach((q, k) => {
     const key = `${q.name} ${q.count}`;
@@ -155,7 +155,7 @@ export function known(things: readonly Thing[], l: Lists): Int16Array | null {
   });
   // Those that went missing stood in front of something as well.
   const gone = l.things.length - (things.length - strange);
-  return Math.max(strange, gone) > STRANGE * l.things.length ? null : out;
+  return Math.max(strange, gone) > most * l.things.length ? null : out;
 }
 
 export const seenIn = (l: Lists, row: number, k: number): boolean => (l.bits[row * wideOf(l.things.length) + (k >> 3)] & (1 << (k & 7))) !== 0;

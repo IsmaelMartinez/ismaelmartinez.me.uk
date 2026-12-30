@@ -7,6 +7,8 @@ import { liveries } from './livery';
 import { mirrorGlass, mirrorUv } from './mirror';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
+import { boneOf, createFingers, FINGERS, LAID } from './fingers';
+import type { GladPose } from '../glad';
 import { coverOff, cut } from './cover';
 import { crumpled, hung, NOSE, STUB, TAIL, type P3, type State } from '../change';
 import { groundY, locate, sampleAt, type Place, type Surface, type Track } from '../track';
@@ -24,7 +26,7 @@ const REAR = { x: -1.5, z: 0.8, y: 0.335 };
 const PLAIN = 0, CARBON = 1, TYRE = 2, SUEDE = 3, CLOTH = 4, GLOVE = 5, WEB = 6, PIPE = 7, PRINT = 8, CORE = 9, CAST = 10, SATIN = 11, DISC = 12;
 
 /** Colour, roughness, metalness and make of everything that is not team paint. */
-export const LOOK: Record<string, [number, number, number, number, number, number]> = {
+const LOOK: Record<string, [number, number, number, number, number, number]> = {
   carbon: [0.020, 0.020, 0.022, 0.34, 0, CARBON], lining: [0.020, 0.018, 0.016, 0.55, 0, CARBON], dark: [0.004, 0.004, 0.004, 0.9, 0, PLAIN], shell: [0.016, 0.016, 0.017, 0.52, 0, SATIN],
   metal: [0.42, 0.42, 0.44, 0.33, 0.9, PLAIN], alloy: [0.55, 0.55, 0.57, 0.30, 0.8, PLAIN], cast: [0.115, 0.112, 0.105, 0.55, 0.55, CAST], pipe: [0.36, 0.31, 0.27, 0.34, 0.9, PIPE],
   arm: [0.014, 0.014, 0.015, 0.30, 0, PLAIN], rubber: [0.018, 0.018, 0.018, 0.72, 0, PLAIN], nut: [0.62, 0.33, 0.03, 0.3, 0.75, PLAIN], stripe: [0.72, 0.52, 0.02, 0.45, 0, PLAIN], go: [0.01, 0.24, 0.05, 0.4, 0, PLAIN],
@@ -43,16 +45,36 @@ function spent(g: THREE.BufferGeometry | null | undefined): void {
 
 /**
  * In a coarse shadow map a car close to throws the shadow of the tiny one, which nobody could tell from its own. That is
- * laid in the same shape after the real one, and either is drawn by where the drawing begins. `g` is used up; `light` is not.
+ * laid in the same shape after the real one, and either is drawn by where the drawing begins (`real` and `proxy`). `g` is used up; `light` is not.
  */
 export function withProxy(g: THREE.BufferGeometry, light: THREE.BufferGeometry): THREE.BufferGeometry {
   const small = clustered(light, TINY);
   const both = joined([g, small]);
-  both.userData.real = g.index!.count;
-  both.setDrawRange(0, g.index!.count);
+  const { real, lean } = g.userData as Partial<Ranges>;
+  Object.assign(both.userData, { real: real ?? [0, g.index!.count], lean, proxy: [g.index!.count, small.index!.count] });
+  both.setDrawRange(...(both.userData as Ranges).real);
   spent(g);
   spent(small);
   return both;
+}
+
+/** What a shape of many layers has to draw: all of it, the same corners with fewer triangles between them, and a shadow. */
+export type Ranges = Record<'real' | 'lean' | 'proxy', [number, number]>;
+/**
+ * Lays the same shape after itself with everything closer together than `cell` run into one of its own corners: a phone's own car is five metres off and
+ * a dot there is a centimetre and a half. Nothing goes to the card for it but a list of corners.
+ */
+export function leaned(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const { index, kept } = clusters(g, cell);
+  const all = g.index!.count;
+  const both = new (g.index!.array.constructor as Uint32ArrayConstructor)(all + index.length);
+  both.set(g.index!.array);
+  for (let k = 0; k < index.length; k++) both[all + k] = kept[index[k]];
+  drained(g.index!.array);
+  g.setIndex(new THREE.BufferAttribute(both, 1));
+  Object.assign(g.userData, { real: [0, all], lean: [all, index.length] });
+  g.setDrawRange(0, all);
+  return g;
 }
 
 /** An attribute as the numbers it reads from, however it is kept. */
@@ -283,7 +305,9 @@ function patterned<T extends THREE.Material>(m: T, print: THREE.Texture, rain: b
           normal = normalize(max(abs(det), 1e-12) * normal - slope);
           diffuseColor.rgb *= 1.0 + fuzz * pow(max(0.0, 1.0 - abs(dot(normal, normalize(vViewPosition)))), 3.0);
         }`)
-      .replace('#include <lights_physical_fragment>', 'totalEmissiveRadiance *= ember;\nmetalnessFactor *= 1.0 - sooty;\nroughnessFactor = clamp(roughnessFactor * finish, 0.04, 1.0);\n#include <lights_physical_fragment>');
+      .replace('#include <lights_physical_fragment>', 'totalEmissiveRadiance *= ember;\nmetalnessFactor *= 1.0 - sooty;\nroughnessFactor = clamp(roughnessFactor * finish, 0.04, 1.0);\n#include <lights_physical_fragment>')
+      // The sun runs along a black rod as a line thinner than a pixel, which is so bright that whichever pixels it falls in are white and the rest are not.
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nif (make <= ${CARBON} && metalnessFactor < 0.1) reflectedLight.directSpecular /= 1.0 + 5.0 * reflectedLight.directSpecular;`);
   };
   return m;
 }
@@ -324,6 +348,27 @@ export function shod(v: Pick<CarView, 'soft' | 'sets' | 'work' | 'spun'>, c: Pic
   for (let w = 0; w < 4; w++) {
     if (at === 'stop') v.soft[w] = v.work?.off[w] ? v.sets.fresh : v.soft[w];
     else if (at !== 'out' || v.spun.front.value > 0.3) v.soft[w] = is;
+  }
+}
+
+/**
+ * What the wheels wear: x on the tread and y up the wall of each. Treads scrub clean on the road, the wall only by and by. A wheel that the
+ * crew take off keeps what it had (`worn`), and the one that goes on instead has none of it, though the rules have the old ones until the car goes.
+ */
+export function caked(v: Pick<CarView, 'dirt' | 'work' | 'spun' | 'changed'>, c: Pick<Racer, 'soil' | 'pit' | 'vx'>, dt: number, wet: boolean, worn?: readonly Pick<Worn, 'dirt'>[]): void {
+  const four = v.dirt.wheels;
+  const stopped = c.pit?.phase === 'stop';
+  for (let w = 0; w < four.length; w++) {
+    const q = four[w];
+    // Everybody but the player stays on the road, and has one to an axle.
+    const all = four.length === 4;
+    if (all && stopped && !v.changed[w]) worn?.[w].dirt.copy(q);
+    v.changed[w] = stopped && (v.changed[w] || Boolean(v.work?.off[w]));
+    const own = all && !v.changed[w] ? c.soil[w] : 0;
+    q.x = own;
+    q.y = v.changed[w] ? 0 : Math.max(own * 0.9, q.y * Math.exp((-dt * Math.max(0, c.vx)) / (wet ? 380 : 620)));
+    q.z = v.dirt.body.z;
+    q.w = (all ? w < 2 : !w) ? v.spun.front.value : v.spun.rear.value;
   }
 }
 
@@ -384,7 +429,11 @@ function sprung(sway: [number, number], k: 0 | 1, at: number, to: number, dt: nu
 /** 0 is the car close to, 1 the light model, 2 that one with its corners run together. */
 type Lod = 0 | 1 | 2;
 
+/** Whether a car is far enough off for the lighter layer of its shapes. */
+export interface Fit { lean: boolean }
+const WHOLE: Fit = { lean: false };
 export interface CarView {
+  fit: Fit;
   root: THREE.Group;
   near: THREE.Group;
   far: THREE.Group;
@@ -394,8 +443,8 @@ export interface CarView {
   head: THREE.Object3D;
   /** The driver, arms and all, for when the car is left standing empty. */
   driver: THREE.Object3D[];
-  /** 0 to 1: an arm in the air, once there is something to raise it for. The player's own only. */
-  cheer: number;
+  /** What the arms and the helmet do once there is something to be glad of (`glad.ts`). The player's own only. */
+  glad: GladPose | null;
   spin: number;
   roll: number;
   pitch: number;
@@ -419,7 +468,7 @@ export interface CarView {
   /** What the pit crew has done to it: how far each end is raised, front and rear, which wheels are off, and what it has of its wings. */
   work: { lift: [number, number]; off: boolean[]; nose: State | 'torn'; tail: State | 'torn' } | null;
   /** The player's own hands follow the wheel; nobody else's can be seen to. */
-  hands: ((steer: number, up?: number) => void) | null;
+  hands: ((steer: number, glad?: GladPose | null) => void) | null;
   skins: { mesh: THREE.Mesh; kind: 'paint' | 'trim' | 'mine'; lod: Lod }[];
   /** How far the wheels turn while the shutter is open: what smears the tyre maker's name into a ring, and the spokes into a veil. */
   spun: { front: { value: number }; rear: { value: number } };
@@ -427,17 +476,20 @@ export interface CarView {
   heat: number;
   glow: THREE.MeshStandardMaterial;
   dirt: { body: THREE.Vector4; wheels: THREE.Vector4[] };
+  /** Which wheels the crew have had off in this stop: what goes on instead is clean. */
+  changed: boolean[];
   /** How far the driven wheels have turned; the front ones have their own count, since they can be locked. */
   spinRear: number;
   /** The body on its springs: how fast it is moving in roll and pitch. */
   sway: [number, number];
 }
 
+export interface Worn { look: THREE.Material; letters: THREE.Material; dirt: THREE.Vector4 }
 export interface Fleet {
   group: THREE.Group;
   views: CarView[];
   /** Wheels for the crew to carry. */
-  spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; letters: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; of(axle: 'front' | 'rear', soft: boolean): THREE.BufferGeometry } };
+  spares: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; letters: { front: THREE.BufferGeometry; rear: THREE.BufferGeometry; look: THREE.Material; of(axle: 'front' | 'rear', soft: boolean): THREE.BufferGeometry }; /** The player's four as they came off the car, with what they had picked up. */ worn: Worn[] };
   /** A nose or tail in car k's paint, placed as it is on the car: a new one, one that has been hit, or the stub of one. */
   piece(name: 'nose' | 'tail', k: number, is?: State | 'torn'): THREE.Group;
   /** The cover of the engine, as it lies on the car, cut out of the body of it; and the paint of car k. */
@@ -467,25 +519,43 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const part = (name: string): CarPart[] => assets.car.get(name) ?? [];
   const paintOf = (name: string): THREE.BufferGeometry | undefined => part(name).find(p => p.material === 'paint')?.geometry;
 
-  const proxied = (g: THREE.BufferGeometry, light: THREE.BufferGeometry): THREE.BufferGeometry => (coarse ? keep(withProxy(g, light)) : keep(g));
+  const proxied = (g: THREE.BufferGeometry, light: THREE.BufferGeometry, cell: number): THREE.BufferGeometry => (coarse ? keep(withProxy(leaned(g, cell), light)) : keep(g));
+  /** For what throws no shadow. */
+  const lighter = (g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry => keep(coarse ? leaned(g, cell) : g);
+
+  // How far off a car is drawn lighter, and lighter again, each with some slack: on a phone as soon as a rim or a wishbone is a dot, which is two lengths of the car away.
+  const swaps = coarse ? [23, 20, 66, 72] : [44, 38, 105, 115];
 
   // The body with either wing, both or neither: one mesh each, made when first needed, so a whole car costs no extra draw.
   const bodies = new Map<string, THREE.BufferGeometry>();
-  const bodyOf = (kind: 'paint' | 'trim' | 'mine', whole: number, lod: Lod): THREE.BufferGeometry => {
+  type Kind = 'paint' | 'trim' | 'mine';
+  /** As the model has it, in full or light. */
+  const modelled = (kind: Kind, whole: number, far: string): THREE.BufferGeometry => {
+    const names = ['body', ...(whole & 1 ? ['nose'] : []), ...(whole & 2 ? ['tail'] : [])].map(q => q + far);
+    const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), kind === 'mine' ? ['paint', 'mirror', 'dash'] : ['paint']))).filter(q => q !== undefined && q !== null);
+    const all = joined(list);
+    // The paint's are the model's own.
+    if (kind !== 'paint') list.forEach(spent);
+    return all;
+  };
+  const bodyOf = (kind: Kind, whole: number, lod: Lod): THREE.BufferGeometry => {
     const key = `${kind}${whole}${lod}`;
     let geo = bodies.get(key);
-    if (!geo && lod === 2) {
-      geo = keep(clustered(bodyOf(kind, whole, 1), TINY));
-      bodies.set(key, geo);
-    } else if (!geo) {
-      const names = ['body', ...(whole & 1 ? ['nose'] : []), ...(whole & 2 ? ['tail'] : [])].map(q => (lod ? `${q}_far` : q));
-      const list = names.map(q => (kind === 'paint' ? paintOf(q) : merge(part(q), kind === 'mine' ? ['paint', 'mirror', 'dash'] : ['paint']))).filter(q => q !== undefined && q !== null);
-      geo = joined(list);
-      // The paint's are the model's own.
-      if (kind !== 'paint') list.forEach(spent);
-      geo = lod ? keep(geo) : proxied(geo, bodyOf(kind, whole, 1));
-      bodies.set(key, geo);
+    if (geo) return geo;
+    if (coarse && lod < 2) {
+      // A phone sees the light body from so near that the dark wings of the model's own would show: this one is made of the whole one, and both at once.
+      const [all, light] = [modelled(kind, whole, ''), modelled(kind, whole, '_far')];
+      bodies.set(`${kind}${whole}1`, keep(clustered(all, TINY)));
+      bodies.set(`${kind}${whole}0`, proxied(all, light, PANEL));
+      spent(light);
+      return bodies.get(key)!;
     }
+    if (lod === 2) {
+      const light = coarse ? modelled(kind, whole, '_far') : bodyOf(kind, whole, 1);
+      geo = keep(clustered(light, TINY));
+      if (coarse) spent(light);
+    } else geo = keep(modelled(kind, whole, lod ? '_far' : ''));
+    bodies.set(key, geo);
     return geo;
   };
   const dash = createDash();
@@ -499,13 +569,13 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const markOf = (axle: 'front' | 'rear', soft: boolean): THREE.BufferGeometry => (soft ? softGeo : letterGeo)[axle];
   const light = { front: keep(merge(part('wheel_front_far'), [])!), rear: keep(merge(part('wheel_rear_far'), [])!) };
   const wheels = {
-    front: proxied(merge(part('wheel_front'), [])!, light.front), rear: proxied(merge(part('wheel_rear'), [])!, light.rear),
+    front: proxied(merge(part('wheel_front'), [])!, light.front, ROUND), rear: proxied(merge(part('wheel_rear'), [])!, light.rear, ROUND),
     // Without the spokes, for when they are going round too fast to be seen one by one.
-    frontFast: proxied(merge(part('wheel_front'), ['spoke'])!, light.front), rearFast: proxied(merge(part('wheel_rear'), ['spoke'])!, light.rear),
+    frontFast: proxied(merge(part('wheel_front'), ['spoke'])!, light.front, ROUND), rearFast: proxied(merge(part('wheel_rear'), ['spoke'])!, light.rear, ROUND),
     frontFar: light.front, rearFar: light.rear
   };
-  const hubs = { front: keep(merge(part('brake_front'), [])!), rear: keep(merge(part('brake_rear'), [])!) };
-  const discs = { front: keep(merge(part('disc_front'), [])!), rear: keep(merge(part('disc_rear'), [])!) };
+  const hubs = { front: lighter(merge(part('brake_front'), [])!, PANEL), rear: lighter(merge(part('brake_rear'), [])!, PANEL) };
+  const discs = { front: lighter(merge(part('disc_front'), [])!, PANEL), rear: lighter(merge(part('disc_rear'), [])!, PANEL) };
   /** A material that dirt can settle on. */
   const soiled = <T extends THREE.Material>(m: T, soil?: THREE.Vector4): T => {
     m.userData.dirt = { value: soil ?? new THREE.Vector4() };
@@ -537,28 +607,41 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   const shadowMat = keep(new THREE.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const shadowGeo = keep(new THREE.PlaneGeometry(5.6, 2.9).rotateX(-Math.PI / 2));
 
-  const cheaply = (o: THREE.Mesh): THREE.Mesh => {
-    o.onBeforeShadow = () => {
-      const { real } = o.geometry.userData;
-      if (real) o.geometry.setDrawRange(real, o.geometry.index!.count - real);
+  /** Whichever of its layers is wanted: the field shares its shapes, so that is settled for each mesh as it is drawn. */
+  const cheaply = (o: THREE.Mesh, fit: Fit): THREE.Mesh => {
+    if (!coarse) return o;
+    const layer = (of: keyof Ranges) => (): void => {
+      const range = (o.geometry.userData as Partial<Ranges>)[of];
+      if (range) o.geometry.setDrawRange(range[0], range[1]);
     };
-    o.onAfterShadow = () => {
-      const { real } = o.geometry.userData;
-      if (real) o.geometry.setDrawRange(0, real);
-    };
+    const [real, lean] = [layer('real'), layer('lean')];
+    o.onBeforeRender = () => (fit.lean ? lean() : real());
+    o.onBeforeShadow = layer('proxy');
+    o.onAfterShadow = real;
     return o;
   };
-  const mesh = (g: THREE.BufferGeometry, m: THREE.Material, cast = true): THREE.Mesh => {
+  const fitted = (fit: Fit, g: THREE.BufferGeometry, m: THREE.Material, cast = true): THREE.Mesh => {
     const o = new THREE.Mesh(g, m);
     o.castShadow = cast;
     o.receiveShadow = true;
-    return cast ? cheaply(o) : o;
+    return cheaply(o, fit);
   };
+
+  const worn = Array.from({ length: 4 }, (): Worn => {
+    const soil = new THREE.Vector4();
+    const look = soiled(new THREE.MeshStandardMaterial({ name: 'wheel', vertexColors: true, side: THREE.DoubleSide }), soil);
+    look.userData.round = true;
+    return { look: keep(patterned(mats.car(look, true, true), print, rain)), letters: keep(sidewallInk(mats, letters, rain, { value: 0 }, soil)), dirt: soil };
+  });
+  /** Spares and pieces, which are looked at from close by. */
+  const mesh = (g: THREE.BufferGeometry, m: THREE.Material, cast?: boolean): THREE.Mesh => fitted(WHOLE, g, m, cast);
 
   // Not this field's own: the next one wears them again.
   const sheets = liveries(assets, entries.map((e, k) => ({ team: TEAMS[e.team], number: e.driver.number, size: k === player ? detail * 2 : detail })));
   const views = entries.map((e, k): CarView => {
     const mine = k === player;
+    const fit: Fit = { lean: false };
+    const piece = (g: THREE.BufferGeometry, m: THREE.Material, cast?: boolean): THREE.Mesh => fitted(fit, g, m, cast);
     const team = TEAMS[e.team];
     const map = sheets[k];
     const dirt: CarView['dirt'] = { body: mine ? (trimMine.userData.dirt.value as THREE.Vector4) : new THREE.Vector4(), wheels: Array.from({ length: mine ? 4 : 2 }, () => new THREE.Vector4()) };
@@ -583,7 +666,8 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const skins: CarView['skins'] = [];
     // The player's own car is only ever seen close to.
     for (const lod of mine ? ([0] as const) : ([0, 1, 2] as const)) for (const kind of ['paint', mine ? 'mine' : 'trim'] as const) {
-      const m = mesh(bodyOf(kind, 3, lod), kind === 'paint' ? paint : trims, !lod);
+      // The one in the middle of the picture keeps every edge it has.
+      const m = fitted(mine ? WHOLE : fit, bodyOf(kind, 3, lod), kind === 'paint' ? paint : trims, !lod);
       skins.push({ mesh: m, kind, lod });
       [near, far, tiny][lod].add(m);
     }
@@ -596,15 +680,15 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const crew = (name: string, arms: string): THREE.Group => {
       const g = new THREE.Group();
       const rest = merge([...part(name), ...part(arms), ...(arms === 'arms' ? part('steer') : [])], ['helmet', 'visor'], { suit, glove: gloves(e.driver.helmet) });
-      if (rest) g.add(mesh(keep(rest), clean, false));
+      if (rest) g.add(piece(lighter(rest, LIMB), clean, false));
       const head = new THREE.Group();
       head.name = 'head';
       const visor = merge(part(name).filter(p => p.material === 'visor'), []);
-      if (visor) head.add(mesh(keep(visor), clean, false));
+      if (visor) head.add(piece(keep(visor), clean, false));
       const fittings = merge(part(name.replace('driver', 'lid')), []);
-      if (fittings) head.add(mesh(keep(fittings), clean, false));
+      if (fittings) head.add(piece(keep(fittings), clean, false));
       const own = part(name).find(p => p.material === 'helmet');
-      if (own) head.add(mesh(keep(wrapHelmet(own.geometry)), shell, false));
+      if (own) head.add(piece(keep(wrapHelmet(own.geometry)), shell, false));
       g.add(head);
       return g;
     };
@@ -613,26 +697,27 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     const people: THREE.Object3D[] = [driver];
     let hands: CarView['hands'] = null;
     if (mine) {
-      const own = createHands(keep, keep(merge(part('steer'), [], {}, 0.35)!), keep(merge(part('reach'), [], { suit, glove: gloves(e.driver.helmet) }, 0.3)!), clean, finish(true, true));
+      const own = createHands(keep, lighter(merge(part('steer'), [], {}, 0.35)!, LIMB), lighter(merge(part('reach'), [], { suit, glove: gloves(e.driver.helmet) }, 0.3)!, LIMB), clean, finish(true, true));
       near.add(own.group);
+      own.group.traverse(o => void (o instanceof THREE.Mesh && cheaply(o, fit)));
       people.push(own.arms);
       hands = own.turn;
       const glass = part('body').find(p => p.material === 'mirror');
-      if (glass) near.add(mesh(keep(mirrorUv(glass.geometry.clone())), keep(mirrorGlass(rear)), false));
+      if (glass) near.add(piece(keep(mirrorUv(glass.geometry.clone())), keep(mirrorGlass(rear)), false));
       const face = part('body').find(p => p.material === 'dash');
-      if (face) near.add(mesh(keep(dashUv(face.geometry.clone())), keep(mirrorGlass(dash.texture)), false));
+      if (face) near.add(piece(keep(dashUv(face.geometry.clone())), keep(mirrorGlass(dash.texture)), false));
     }
-    if (screenGeo) near.add(mesh(screenGeo, screenMat, false));
+    if (screenGeo) near.add(piece(screenGeo, screenMat, false));
     if (!mine) {
       // From a distance the driver is part of the car: everything but the helmet in one piece, and then that too.
       const all = [...part('driver_far'), ...part('arms_far'), ...part('lid_far')];
       const look = { suit, glove: gloves(e.driver.helmet), helmet: new THREE.Color(e.driver.helmet[0]) };
       const [seated, small] = [merge(all, ['helmet'], look), merge(all, [], look)];
-      if (seated) far.add(mesh(keep(seated), clean, false));
+      if (seated) far.add(piece(keep(seated), clean, false));
       const dome = part('driver_far').find(p => p.material === 'helmet');
-      if (dome) far.add(mesh(keep(wrapHelmet(dome.geometry)), shell, false));
+      if (dome) far.add(piece(keep(wrapHelmet(dome.geometry)), shell, false));
       if (small) {
-        tiny.add(mesh(keep(clustered(small, TINY)), clean, false));
+        tiny.add(piece(keep(clustered(small, TINY)), clean, false));
         spent(small);
       }
     }
@@ -648,22 +733,22 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
           const at = spec === FRONT ? 'front' : 'rear';
           const which = mine ? (spec === FRONT ? 0 : 2) + (s > 0 ? 1 : 0) : spec === FRONT ? 0 : 1;
           // Those of the distant cars are drawn all together: here is only where each of them is.
-          const w: THREE.Object3D = lod ? new THREE.Object3D() : mesh(geo, roll[which]);
+          const w: THREE.Object3D = lod ? new THREE.Object3D() : fitted(mine ? WHOLE : fit, geo, roll[which]);
           w.name = 'wheel';
           w.rotation.order = 'YZX';
           // Modelled with its face to the left of the car.
           w.rotation.y = s > 0 ? Math.PI : 0;
           hub.add(w);
           if (!lod) {
-            const inner = mesh(spec === FRONT ? hubs.front : hubs.rear, trims, false);
-            const disc = mesh(spec === FRONT ? discs.front : discs.rear, glow, false);
+            const inner = piece(spec === FRONT ? hubs.front : hubs.rear, trims, false);
+            const disc = piece(spec === FRONT ? discs.front : discs.rear, glow, false);
             // Unlike the wheel these stay as they are when the crew has it off. The caliper is behind the axle on both sides.
             inner.rotation.y = disc.rotation.y = w.rotation.y;
             if (s > 0) inner.scale.x = -1;
             hub.add(inner, disc);
           }
           hub.userData.part = WHEELS[(spec === FRONT ? 0 : 2) + (s > 0 ? 1 : 0)];
-          if (!lod) w.add(mesh(letterGeo[at], ink[which], false));
+          if (!lod) w.add(piece(letterGeo[at], ink[which], false));
           g.add(hub);
         }
       }
@@ -675,7 +760,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
       if (body.visible) THREE.Object3D.prototype.updateMatrixWorld.call(body, force);
     };
     group.add(root);
-    return { root, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, cheer: 0, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, push: 0, blocks: 0, curbed: 0, shifting: false, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, torn: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0], sag: [0, 0, 0, 0], soft: [false, false, false, false], sets: { old: false, fresh: false } };
+    return { root, fit, near, far, tiny, head: driver.getObjectByName('head')!, driver: people, glad: null, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, push: 0, blocks: 0, curbed: 0, shifting: false, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, torn: {}, heat: 0, glow, dirt, spinRear: 0, sway: [0, 0], sag: [0, 0, 0, 0], changed: [false, false, false, false], soft: [false, false, false, false], sets: { old: false, fresh: false } };
   });
 
   /** What every car has alike, in one draw for the field. */
@@ -873,13 +958,12 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   };
 
   /**
-   * What the car wears. Mud goes on by the side that was in it. The tyres shed theirs in a few hundred metres, treads
-   * first; the paint keeps what hit it until the rain or the wind has it off, or the crew.
+   * What the car wears. Mud goes on by the side that was in it. The tyres shed theirs in a few hundred metres (`caked`); the paint keeps what hit it until the rain or the wind has it off, or the crew.
    */
   const soil = (v: CarView, c: Racer, dt: number): void => {
     const wet = Boolean(t.def.wet);
     const pace = clamp(c.vx / 25, 0, 1.2);
-    const { body, wheels: four } = v.dirt;
+    const { body } = v.dirt;
     const stopped = c.pit?.phase === 'stop';
     const less = Math.exp(-dt * (stopped ? 0.35 : (wet ? 0.014 : 0.004) * pace));
     body.x = (body.x + (1 - body.x) * ((flung(c.under[0], wet) + flung(c.under[2], wet)) * 0.5 * pace) * dt) * less;
@@ -887,17 +971,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
     // A film off the road itself, which is never more than a film.
     body.z += ((wet ? 0.55 : 0.3) - body.z) * dt * pace * (wet ? 0.012 : 0.0025);
     if (stopped) body.z *= Math.exp(-dt * 0.35);
-    for (let w = 0; w < four.length; w++) {
-      const q = four[w];
-      const own = four.length === 4 ? c.soil[w] : 0;
-      const spin = (four.length === 4 ? w < 2 : !w) ? v.spun.front.value : v.spun.rear.value;
-      // Treads scrub clean on the road; the wall only by and by.
-      const wall = Math.max(own * 0.9, q.y * Math.exp((-dt * Math.max(0, c.vx)) / (wet ? 380 : 620)));
-      q.x = own;
-      q.y = stopped ? wall * Math.exp(-dt * 2) : wall;
-      q.z = body.z;
-      q.w = spin;
-    }
+    caked(v, c, dt, wet, v === views[player] ? worn : undefined);
   };
 
   const f = new THREE.Vector3();
@@ -908,7 +982,7 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   /** Which cars are drawn whole in the picture itself while a mirror is made of light ones. */
   const whole = new Uint8Array(entries.length);
   return {
-    group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, of: markOf, look: keep(sidewallInk(mats, letters, rain, { value: 0 })) } },
+    group, views, shed, spares: { front: wheels.front, rear: wheels.rear, look: trimMat, letters: { ...letterGeo, of: markOf, look: keep(sidewallInk(mats, letters, rain, { value: 0 })) }, worn },
     piece(name, k, is = 'fine') {
       const g = new THREE.Group();
       const [p, q] = is === 'torn' ? left[name] : is === 'bent' ? hit[name] : [paintOf(name), trimOf(name)];
@@ -999,13 +1073,14 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
         const dist = eye.distanceTo(v.root.position);
         // Some slack either way, or a car at the limit would swap models back and forth.
         const seen = (dist * zoom) / sight;
-        const close = seen < (v.near.visible ? 44 : 38) || k === player;
-        const little = !close && seen > (v.tiny.visible ? 105 : 115);
+        const close = seen < (v.near.visible ? swaps[0] : swaps[1]) || k === player;
+        const little = !close && seen > (v.tiny.visible ? swaps[2] : swaps[3]);
         v.near.visible = close;
+        v.fit.lean = !work && dist * zoom > (v.fit.lean ? 4.2 : 4.5);
         v.far.visible = !close && !little;
         v.tiny.visible = little;
         const body = close ? v.near : little ? v.tiny : v.far;
-        v.hands?.(clamp(c.steer * 0.75 + c.wheel * 1.3, -1, 1), v.cheer);
+        v.hands?.(clamp(c.steer * 0.75 + c.wheel * 1.3, -1, 1), v.glad);
         // A megabyte and a half each time, and from behind the car there is no reading it.
         if (k === player && v.hands) dash.show(c, dt, dist * zoom < 2.5);
         if (close) {
@@ -1013,7 +1088,9 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
           const nod = clamp(c.ax * 0.0035, -0.13, 0.06);
           const side = clamp(c.ay * 0.0028, -0.12, 0.12);
           tilt.set(side, -clamp(c.steer * 0.3 + Math.atan2(c.vy, Math.max(8, c.vx)) * 0.7, -0.6, 0.6), nod);
-          v.head.quaternion.slerp(lean.setFromEuler(tilt), Math.min(1, dt * 7));
+          // And goes with what the arms do, at once, since that has a weight of its own already.
+          if (v.glad) tilt.set(tilt.x + v.glad.tip, tilt.y - v.glad.turn, tilt.z + v.glad.nod);
+          v.head.quaternion.slerp(lean.setFromEuler(tilt), Math.min(1, dt * (v.glad ? 22 : 7)));
           v.head.position.copy(NECK).sub(f.copy(NECK).applyQuaternion(v.head.quaternion));
         }
         // Let go from its box it squats on its driven wheels and lifts its nose, more than the springs would say, because it is what is looked at.
@@ -1074,14 +1151,16 @@ export function createFleet(t: Track, assets: Assets, mats: Surfaces, entries: E
   };
 }
 
-/** Metres a corner may move by to make the tiny car. */
+/** Metres a corner may move by to make the tiny car, and for a car a few metres off its panels, its wheels, whose corners stay on the circle whichever are left, and its driver. */
 const TINY = 0.06;
+const [PANEL, ROUND, LIMB] = [0.022, 0.035, 0.03];
 
 /**
- * A shape with everything closer together than `cell` run into one point, for where that is less than a pixel. Points that
- * face different ways or wear different paint are kept apart, so that it is lit and coloured as the whole one is.
+ * Which corners of a shape are left with everything closer together than `cell` run into one point, for where that is less than a pixel, and the
+ * triangles there still are between those. Points that face different ways or wear different paint are kept apart, so that it is lit and coloured as
+ * the whole one is.
  */
-export function clustered(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+function clusters(g: THREE.BufferGeometry, cell: number): { index: Uint16Array | Uint32Array; kept: Uint32Array } {
   const { position, normal, uv, color } = g.attributes;
   const n = position.count;
   /** What tells one point from another, in whole numbers: its cell, the way it faces, and its paint and shade where it has any. */
@@ -1139,6 +1218,15 @@ export function clustered(g: THREE.BufferGeometry, cell: number): THREE.BufferGe
       index[used++] = c;
     }
   }
+  const out = { index: index.slice(0, used), kept: kept.slice(0, points) };
+  for (const a of [index, tells, slots, to, kept]) drained(a);
+  return out;
+}
+
+/** The shape that makes. */
+export function clustered(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const { index, kept } = clusters(g, cell);
+  const points = kept.length;
   const out = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes)) {
     // As they were kept, whatever that is, so that the two can be joined.
@@ -1147,9 +1235,8 @@ export function clustered(g: THREE.BufferGeometry, cell: number): THREE.BufferGe
     for (let at = 0; at < points; at++) for (let q = 0; q < a.itemSize; q++) list[at * a.itemSize + q] = own.array[kept[at] * own.step + own.from + q];
     out.setAttribute(name, new THREE.BufferAttribute(list, a.itemSize, a.normalized));
   }
-  // Most of them are gone, so this copy is the small one.
-  out.setIndex(new THREE.BufferAttribute(index.slice(0, used), 1));
-  for (const a of [index, tells, slots, to, kept]) drained(a);
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  drained(kept);
   return out;
 }
 
@@ -1235,7 +1322,7 @@ const gloves = (lid: [string, string]): THREE.Color => {
  * wrist goes where the hand takes it, the elbow finds its own place, and what the hand turns is shared out along the
  * forearm. The joints are those of `scripts/grandprix/arms.py`, for the arm on the car's left.
  */
-function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material, bending: THREE.Material): { group: THREE.Group; arms: THREE.Object3D; turn(steer: number, up?: number): void } {
+function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material, bending: THREE.Material): { group: THREE.Group; arms: THREE.Object3D; turn(steer: number, glad?: GladPose | null): void } {
   const HUB = new THREE.Vector3(0.335, 0.535, 0);
   /** Along the column, away from the driver. */
   const COLUMN = new THREE.Vector3(Math.cos(0.41888), -Math.sin(0.41888), 0);
@@ -1263,10 +1350,21 @@ function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: TH
       much[i * 4 + k] = w[k] / sum;
     }
   }
+  // Of the hand, the fingers have bones of their own, after the eight of the arms.
+  for (let i = 0; i < at.count; i++) {
+    const held = much[i * 4 + 3];
+    if (held < 0.9) continue;
+    const [one, two, share] = boneOf(at.getX(i), at.getY(i), Math.abs(at.getZ(i)));
+    if (one < 0) continue;
+    const first = 8 + (at.getZ(i) < 0 ? 0 : FINGERS);
+    which[i * 4] = first + one;
+    which[i * 4 + 1] = two < 0 ? which[i * 4 + 3] : first + two;
+    much.set([share, 1 - share, 0, 0], i * 4);
+  }
   sleeves.deleteAttribute('_arm');
   sleeves.setAttribute('skinIndex', new THREE.BufferAttribute(which, 4));
   sleeves.setAttribute('skinWeight', new THREE.BufferAttribute(much, 4));
-  const bones = Array.from({ length: 8 }, () => new THREE.Bone());
+  const bones = Array.from({ length: 8 + 2 * FINGERS }, () => new THREE.Bone());
   for (const b of bones) b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false;
   const mesh = new THREE.SkinnedMesh(sleeves, bending);
   mesh.bind(keep(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()))), new THREE.Matrix4());
@@ -1284,7 +1382,11 @@ function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: TH
     const way = wrist.clone().sub(shoulder).normalize();
     const pole = elbow.clone().sub(shoulder);
     pole.addScaledVector(way, -pole.dot(way)).normalize();
-    return { shoulder, elbow, wrist, pole, bones: bones.slice(k * 4, k * 4 + 4), long: [shoulder.distanceTo(elbow), elbow.distanceTo(wrist)] };
+    const [along, thumb, palm] = [LAID.along, LAID.thumb, LAID.palm].map(p => new THREE.Vector3(p[0], p[1], p[2] * side));
+    return {
+      side, laid: new THREE.Matrix4().makeBasis(along, thumb, palm).transpose(), fingers: createFingers(side as -1 | 1), tips: bones.slice(8 + k * FINGERS, 8 + (k + 1) * FINGERS),
+      shoulder, elbow, wrist, pole, bones: bones.slice(k * 4, k * 4 + 4), long: [shoulder.distanceTo(elbow), elbow.distanceTo(wrist)]
+    };
   });
   const wrist = new THREE.Vector3();
   const elbow = new THREE.Vector3();
@@ -1303,40 +1405,65 @@ function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: TH
     bone.matrixWorld.compose(to.copy(b).sub(from), q, ONE);
   };
   let was = NaN;
-  let raised = 0;
-  const loose = new THREE.Quaternion();
+  let rested = false;
+  const [free, root] = [new THREE.Quaternion(), new THREE.Vector3()];
+  const [along, thumb, palm] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const [axes, spun] = [new THREE.Matrix4(), new THREE.Matrix4()];
   return {
     group,
     arms: mesh,
-    turn(steer, up = 0) {
-      if (steer === was && up === raised) return;
+    turn(steer, glad = null) {
+      if (steer === was && !glad && rested) return;
       was = steer;
-      raised = up;
+      rested = !glad;
       pivot.quaternion.setFromAxisAngle(COLUMN, steer * 0.8);
-      for (const arm of arms) {
+      for (let n = 0; n < 2; n++) {
+        const arm = arms[n];
+        const up = glad?.arms[n];
+        const off = up?.off ?? 0;
         wrist.copy(arm.wrist).sub(HUB).applyQuaternion(pivot.quaternion).add(HUB);
-        // One hand off the wheel and up past the helmet; the other goes on steering.
-        const high = arm.wrist.z > 0 ? up : 0;
-        if (high) wrist.lerp(from.set(0.02 + 0.16 * Math.sin(high * Math.PI), 1.04, 0.33), high);
+        root.copy(arm.shoulder);
+        if (up && off) {
+          wrist.lerp(from.set(up.x, up.y, up.z * arm.side), off);
+          // Half of an arm in the air is the shoulder's doing: up, forward, and in towards the neck.
+          root.add(from.set(0.055, 0.06, -0.018 * arm.side).multiplyScalar(up.lift * off));
+        }
         const [a, b] = arm.long;
-        way.subVectors(wrist, arm.shoulder);
+        way.subVectors(wrist, root);
         const far = Math.min(way.length(), (a + b) * 0.999);
         way.normalize();
+        // Out of reach is out of reach.
+        wrist.copy(root).addScaledVector(way, far);
         const run = (a * a - b * b + far * far) / (2 * far);
-        pole.copy(arm.pole).addScaledVector(way, -arm.pole.dot(way)).normalize();
-        elbow.copy(arm.shoulder).addScaledVector(way, run).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - run * run)));
-        swing.setFromUnitVectors(from.subVectors(arm.elbow, arm.shoulder).normalize(), to.subVectors(elbow, arm.shoulder).normalize());
-        set(arm.bones[0], swing, arm.shoulder, arm.shoulder);
+        pole.copy(arm.pole);
+        if (up && off) pole.lerp(from.set(up.ex, up.ey, up.ez * arm.side), off);
+        pole.addScaledVector(way, -pole.dot(way)).normalize();
+        elbow.copy(root).addScaledVector(way, run).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - run * run)));
+        swing.setFromUnitVectors(from.subVectors(arm.elbow, arm.shoulder).normalize(), to.subVectors(elbow, root).normalize());
+        set(arm.bones[0], swing, arm.shoulder, root);
         way.subVectors(wrist, elbow).normalize();
+        free.copy(pivot.quaternion);
+        if (up && off) {
+          // Off the wheel the hand goes on from the forearm, its palm as near as may be to where it is asked to face, and gives at the wrist.
+          palm.set(up.px, up.py, up.pz * arm.side);
+          palm.addScaledVector(way, -palm.dot(way)).normalize();
+          along.copy(way).multiplyScalar(Math.cos(up.flex)).addScaledVector(palm, Math.sin(up.flex));
+          palm.addScaledVector(along, -palm.dot(along)).normalize();
+          thumb.crossVectors(palm, along).multiplyScalar(-arm.side);
+          along.multiplyScalar(Math.cos(up.side)).addScaledVector(thumb, Math.sin(up.side));
+          thumb.crossVectors(palm, along).multiplyScalar(-arm.side);
+          free.slerp(twist.setFromRotationMatrix(spun.multiplyMatrices(axes.makeBasis(along, thumb, palm), arm.laid)), off);
+        }
         swing.setFromUnitVectors(from.subVectors(arm.wrist, arm.elbow).normalize(), way);
         // What is left of the hand's turn once the forearm has swung, about the forearm itself.
-        twist.copy(pivot.quaternion).multiply(share.copy(swing).invert());
+        twist.copy(free).multiply(share.copy(swing).invert());
         const about = twist.x * way.x + twist.y * way.y + twist.z * way.z;
         twist.set(way.x * about, way.y * about, way.z * about, twist.w).normalize();
         set(arm.bones[1], share.copy(REST).slerp(twist, 0.2).multiply(swing), arm.elbow, elbow);
         set(arm.bones[2], share.copy(REST).slerp(twist, 0.75).multiply(swing), arm.wrist, wrist);
-        // The fist goes with the forearm once it is off the rim.
-        set(arm.bones[3], high ? loose.copy(pivot.quaternion).slerp(swing, high) : pivot.quaternion, arm.wrist, wrist);
+        set(arm.bones[3], free, arm.wrist, wrist);
+        // On the rim they are shut, whatever the rest of it says.
+        arm.fingers(arm.bones[3].matrixWorld, arm.tips, up ? up.open * off : 0, up ? up.point * off : 0, off);
       }
     }
   };

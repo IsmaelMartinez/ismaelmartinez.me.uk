@@ -33,6 +33,8 @@ const LONGEST = 160;
 const TRIAL = 8;
 /** Where the picture begins once it has twice the time for each frame. */
 const HALVED = 3;
+/** Held for this many seconds, a rung is what this machine can do. */
+const SETTLED = 30;
 
 export interface Pace {
   readonly rung: number;
@@ -40,6 +42,8 @@ export interface Pace {
   readonly beat: 1 | 2;
   /** Seconds it has spent at half the rate for want of anything better, all told: this level of picture asks too much of the machine. */
   readonly strain: number;
+  /** The rung to begin on the next time, once that is known: a phone that has shown what it can do need not climb to it, or fall down to it, all over again. */
+  readonly home: number | null;
   /** One frame. True when the rung has changed. */
   frame(dt: number): boolean;
   /** While something is being made ready the frames say nothing about the machine, nor for a moment after it. */
@@ -91,6 +95,11 @@ export function createPace(start = 0): Pace {
     },
     get strain() {
       return strain;
+    },
+    get home() {
+      // Whatever holds a capped machine back is no rung's fault. One that is too slow begins half way down and never at the bottom, from where it could not be told that a smaller picture helps.
+      if (beat === 2) return capped ? null : HALVED;
+      return since > SETTLED ? Math.min(rung, HALVED) : null;
     },
     hold(on) {
       hush = on ? Infinity : 2;
@@ -159,4 +168,25 @@ export const skipped = (beat: 1 | 2, since: number): boolean => beat === 2 && si
 export function drawnSize(w: number, h: number, ratio: number, sharp: number, most: number): [number, number] {
   const p = Math.min(Math.min(ratio, sharp), Math.sqrt(most / (w * h)));
   return [Math.max(2, Math.round(w * p)), Math.max(2, Math.round(h * p))];
+}
+
+const HOME = 'arcade-gp-sharpness';
+const homes = (): Record<string, unknown> => {
+  try {
+    return (JSON.parse(localStorage.getItem(HOME) ?? '{}') as Record<string, unknown> | null) ?? {};
+  } catch {
+    return {};
+  }
+};
+/** Which rung this level of picture ended on the last time, on this device. */
+export function homeOf(level: string, otherwise: number): number {
+  const rung = homes()[level];
+  return Number.isInteger(rung) && (rung as number) >= 0 && (rung as number) < RUNGS.length ? (rung as number) : otherwise;
+}
+export function keepHome(level: string, rung: number): void {
+  try {
+    localStorage.setItem(HOME, JSON.stringify({ ...homes(), [level]: rung }));
+  } catch {
+    // Private mode, or full: it finds its rung again the next time.
+  }
 }

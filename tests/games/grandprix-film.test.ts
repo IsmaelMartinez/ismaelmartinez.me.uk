@@ -20,7 +20,11 @@ const arrive = async (): Promise<void> => {
   waiting.splice(0).forEach(f => f());
   await vi.advanceTimersByTimeAsync(200);
 };
-vi.mock('../../src/games/grandprix/gl/assets', () => ({ loadAssets: async () => {
+/** What was asked for before anything had arrived. */
+const early: string[] = [];
+vi.mock('../../src/games/grandprix/gl/land', () => ({ loadLand: async (id: string) => void early.push(id) }));
+vi.mock('../../src/games/grandprix/gl/assets', () => ({ loadAssets: async (_: unknown, sky?: string) => {
+  early.push(sky ?? 'no sky');
   if (offline) throw new Error('offline');
   await taken();
   return {};
@@ -73,7 +77,7 @@ describe('what is built while the menu is up', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ({ getExtension: () => null })) as never);
     Element.prototype.scrollIntoView = () => {};
     document.body.innerHTML = '<div id="gp"></div>';
-    built.length = recasts = 0;
+    built.length = recasts = early.length = 0;
     slow = offline = false;
     waiting = [];
     weather = 'auto';
@@ -94,6 +98,14 @@ describe('what is built while the menu is up', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(built).toEqual([SEASON[0]]);
     expect(recasts).toBe(1);
+  });
+
+  it('has its own sky and land fetched along with what all of them share, or a slow line waits for them twice', async () => {
+    slow = true;
+    weather = 'wet';
+    await open(null);
+    expect(early).toEqual([SEASON[0], 'rain']);
+    expect(built).toEqual([]);
   });
 
   it('is the next race of the season that is on, in its own weather', async () => {

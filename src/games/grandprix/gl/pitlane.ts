@@ -637,7 +637,8 @@ export function buildPitLane(site: PitSite): WayOut {
     const [near, far] = [at(w, a, -0.4), at(w, b, -0.4)];
     for (const p of [near, far]) P(I(w)).pole(p[0], p[1], p[2], 0.075, BEAM + 0.62 + room, STEEL, 0.45, 0.6, 8);
     const lie = Math.atan2(far[2] - near[2], far[0] - near[0]);
-    for (const up of [0, 0.36]) P(I(w)).box((near[0] + far[0]) / 2, (near[1] + far[1]) / 2 + 0.4 + BEAM + room + up, (near[2] + far[2]) / 2, lie, Math.hypot(far[0] - near[0], far[2] - near[2]), 0.09, 0.09, STEEL, 0.45, 0.6);
+    // Thin enough that under a low sun they would lay a row of dots across the lane.
+    for (const up of [0, 0.36]) slender.at(I(w)).box((near[0] + far[0]) / 2, (near[1] + far[1]) / 2 + 0.4 + BEAM + room + up, (near[2] + far[2]) / 2, lie, Math.hypot(far[0] - near[0], far[2] - near[2]), 0.09, 0.09, STEEL, 0.45, 0.6);
     return lie;
   };
   const over = facingBoard(t);
@@ -808,10 +809,11 @@ export function buildPitLane(site: PitSite): WayOut {
   }
 
   // ---- paint --------------------------------------------------------------------
+  // It throws no shadow: a low sun would lay it on itself, dot by dot, and it would crawl like cloth.
   const mark = (s0: number, s1: number, o0: number, o1: number, c: V3, up = 0.05): void => {
     const p: [V3, V3, V3, V3] = [at(s0, o0, up), at(s1, o0, up), at(s1, o1, up), at(s0, o1, up)];
     if (side > 0) p.reverse();
-    P(I(s0)).quad(...p, c, 0.7);
+    slender.at(I(s0)).quad(...p, c, 0.7);
   };
   /** A patch of paint on the road between two places along it and two offsets towards the pits, which follow it round a bend. */
   const glare = !t.def.wet && (t.def.sky === 'gold' || t.def.sky === 'dusk');
@@ -824,7 +826,7 @@ export function buildPitLane(site: PitSite): WayOut {
       // Face up, whichever way round they came.
       const sky = (p[1][2] - p[0][2]) * (p[3][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[3][2] - p[0][2]);
       if (sky < 0) p.reverse();
-      P(I(u)).quad(...p, c, matt);
+      slender.at(I(u)).quad(...p, c, matt);
       u = e;
     }
   };
@@ -871,7 +873,7 @@ export function buildPitLane(site: PitSite): WayOut {
         const p: [V3, V3, V3, V3] = [on(u, m, 0.05), on(u + back, e, 0.05), on(u + back + way * 1.1, e, 0.05), on(u + way * 1.1, m, 0.05)];
         const up = (p[1][2] - p[0][2]) * (p[3][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[3][2] - p[0][2]);
         if (up < 0) p.reverse();
-        P(I(u)).quad(...p, white, matt);
+        slender.at(I(u)).quad(...p, white, matt);
       }
     }
   }

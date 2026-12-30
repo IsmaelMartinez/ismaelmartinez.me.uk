@@ -65,6 +65,32 @@ describe.each(CORNERS)('a wheel change (rear: $rear)', ({ rear, y, r, half }) =>
 
 // ---- the whole stop ------------------------------------------------------------
 
+it('closes the hands over a tyre that is still on the car', () => {
+  for (const e of [0.5, 0.7, 0.9]) {
+    const s = scene({ e, T: 4.4, plan: NOTHING, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e });
+    const on = s.asks.flatMap(m => [m.left, m.right].map((h, n) => ({ h, grip: m.grip![n] }))).filter(({ h }) => h && HUBS.some(([x, y, z]) => Math.abs(h[2] - z) < 0.2 && Math.abs(Math.hypot(h[0] - x, h[1] - y) - y) < 0.03));
+    expect(on.length, `at ${e}`).toBeGreaterThanOrEqual(4);
+    for (const { grip } of on) expect(grip, `at ${e}`).toBeGreaterThan(0.45);
+  }
+});
+
+it('sees an old rear wing up on its end by both ends, and not with one of them stood by', () => {
+  const plan = { ...NOTHING, rear: 'bent' as const };
+  const asks = (e: number): Scene => scene({ e, T: 7.1, plan, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e });
+  let level = 9;
+  for (let e = 1.3; e < 2.32; e += 0.02) {
+    const s = asks(e);
+    const wing = s.wings.tail.old!;
+    // The end on the lane's side, wherever it has got to, and the nearest hand of all to it.
+    const [low, high] = [on(wing, [0, -0.41, -0.51]), on(wing, [0, 0.3, -0.51])];
+    level = high[1] - low[1];
+    const near = Math.min(...s.asks.flatMap(m => [m.left, m.right]).map(h => (h ? Math.min(...[0, 0.3, 0.6, 1].map(k => Math.hypot(...h.map((v, n) => v - low[n] - (high[n] - low[n]) * k)))) : 9)));
+    expect(near, `at ${e.toFixed(2)}`).toBeLessThan(0.3);
+  }
+  // By then it is well on its way over.
+  expect(level).toBeLessThan(0.55);
+});
+
 /** What there is of either wing, as boxes from its middle: planes, flaps, end plates and the skids below them. */
 const BOXES: Record<'nose' | 'tail', number[][]> = {
   nose: [[-0.05, -0.12, -0.75, 0.3, -0.07, 0.75], [-0.28, -0.08, -0.62, -0.02, 0.11, -0.14], [-0.28, -0.08, 0.14, -0.02, 0.11, 0.62], [-0.2, -0.15, 0.745, 0.35, -0.02, 0.76], [-0.2, -0.15, -0.76, 0.35, -0.02, -0.745]],
@@ -122,7 +148,7 @@ const STOPS: [string, Broken, number, number?][] = [
   ['tyres alone', {}, 0], ['a front wing gone', { frontWing: 0 }, 0], ['a front wing bent', { frontWing: 0.2 }, 0], ['a rear wing gone', { rearWing: 0 }, 0], ['a rear wing bent', { rearWing: 0.2 }, 0],
   ['an engine to see to', { engine: 0.3 }, 0], ['an engine to see to and a front wing gone', { engine: 0.3, frontWing: 0 }, 0],
   ['an engine to see to and a rear wing bent', { engine: 0.3, rearWing: 0.2 }, 0],
-  ['everything at once', { frontWing: 0.2, rearWing: 0.2, engine: 0.3, fl: 0.3, fr: 0, rl: 0.3, rr: 0 }, 0], ['a front wing bent, short of the marks', { frontWing: 0.2 }, -2.6], ['both wings bent, past the marks', { frontWing: 0.2, rearWing: 0.2 }, 1.5],
+  ['everything at once', { frontWing: 0.2, rearWing: 0.2, engine: 0.3, fl: 0.3, fr: 0, rl: 0.3, rr: 0 }, 0], ['a front wing bent and a corner with it', { frontWing: 0.2, fl: 0.4 }, 0], ['a front wing bent and a wheel gone', { frontWing: 0.2, fr: 0 }, 0], ['a front wing and a wheel gone', { frontWing: 0, fl: 0 }, 0], ['a front wing bent, short of the marks', { frontWing: 0.2 }, -2.6], ['both wings bent, past the marks', { frontWing: 0.2, rearWing: 0.2 }, 1.5],
   // Every way the corners share the work out between them.
   ...[1, 2, 3].flatMap(luck => [['tyres alone', {}], ['both wings bent', { frontWing: 0.2, rearWing: 0.2 }], ['an engine to see to and a front wing gone', { engine: 0.3, frontWing: 0 }]].map(([name, broken]) => [`${name}, shared out otherwise (${luck})`, broken, 0, luck] as [string, Broken, number, number])),
   // From four on they are the same again with a nut that takes the gun twice.
@@ -468,6 +494,64 @@ describe('a car that is slow to leave', () => {
     expect(clapped).toBeGreaterThan(2.5);
     expect(home).toBeGreaterThan(WATCH);
     expect(home).toBeLessThan(WATCH + 2);
+  });
+});
+
+describe('a new driver at the box', () => {
+  it('is clapped by most of them and has a hand on the shoulder, and then they stand easy', () => {
+    const men = Array.from({ length: CREW }, (_, i) => stand(i));
+    const dt = 1 / 60;
+    const [clapped, up] = [new Set<number>(), new Set<number>()];
+    let [shoulders, close, fast] = [0, 9, 0];
+    for (let e = 0; e < 12; e += dt) {
+      const was = men.map(m => ({ ...m }));
+      walk(men, resting(e, [false, false, false, false], e + 0.01).asks, dt);
+      men.forEach((m, i) => {
+        for (let k = 0; k < i; k++) close = Math.min(close, Math.hypot(m.x - men[k].x, m.z - men[k].z));
+        for (const h of ['left', 'right'] as const) if (e > 0.5 && m[h] && was[i][h]) fast = Math.max(fast, gap(m[h]!, was[i][h]!) / dt);
+        if (m.left && m.right && m.left[1] > 1.2 && gap(m.left, m.right) < 0.3 && m.left[1] < 1.5 && e > 1.4 && e < 6 && Math.abs(m.left[1] - m.right[1]) < 0.05) clapped.add(i);
+        if (Math.max(m.left?.[1] ?? 0, m.right?.[1] ?? 0) > 1.75) up.add(i);
+        // Nobody is in the car, and nobody but the one with the hand near it.
+        expect(Math.abs(m.z), `${i} at ${e.toFixed(1)}`).toBeGreaterThan(0.95);
+      });
+      if (men.some(m => m.left && gap(m.left, [-0.3, 0.76, 0.24]) < 0.09)) shoulders += dt;
+    }
+    expect(clapped.size).toBeGreaterThanOrEqual(7);
+    expect(up.size).toBeGreaterThanOrEqual(5);
+    expect(shoulders).toBeGreaterThan(1.5);
+    expect(close).toBeGreaterThan(0.36);
+    expect(fast).toBeLessThan(6.5);
+    // As they were before anybody came.
+    const plain = resting(12, [false, false, false, false]).asks;
+    men.forEach((m, i) => expect(Math.hypot(m.x - plain[i].x, m.z - plain[i].z), String(i)).toBeLessThan(0.06));
+  });
+  it('and nobody vanishes for a picture that is taken twice', () => {
+    const men = Array.from({ length: CREW }, (_, i) => stand(i));
+    for (const dt of [1 / 60, 0, 1 / 60]) walk(men, resting(1, [true, false, true, false]).asks, dt);
+    for (const m of men) for (const v of [m.x, m.z, m.a, m.hip, m.lean, m.pace, m.stride]) expect(v).not.toBeNaN();
+  });
+});
+
+describe('whoever is at the engine', () => {
+  it('has his fingers round what he holds, and his other hand on the car', () => {
+    const plan: Stop['plan'] = { front: 'fine', rear: 'fine', engine: true, wheels: ['fine', 'fine', 'fine', 'fine'] };
+    const T = 6.4;
+    for (let e = 1.6; e < 3.4; e += 0.05) {
+      const s = scene({ e, T, plan, dx: 0, dz: 0, go: 0 } as Stop);
+      const m = s.asks[16];
+      const said = e.toFixed(2);
+      for (const [n, h] of [m.left!, m.right!].entries()) {
+        const box = Math.min(...[s.boxes?.old, s.boxes?.fresh].map(b => (b ? gap(b, h) : 9)));
+        if (box < 0.12) expect(m.grip![n], said).toBeGreaterThan(0.6);
+        // Nothing in it, then: it is on the body, or on its way.
+        else if (n === 0 && ((e > 1.95 && e < 1.98) || e > 3.5)) expect(gap(h, [-0.76, 0.8, -0.18]), said).toBeLessThan(0.12);
+      }
+    }
+    const held = scene({ e: 1.35, T, plan, dx: 0, dz: 0, go: 0 } as Stop);
+    for (const i of [16, VISOR]) expect(Math.min(...held.asks[i].grip!), String(i)).toBeGreaterThan(0.5);
+    // And round the lid, where the cover stays on.
+    const lid = scene({ e: 3.1, T, plan: { ...plan, rear: 'bent' }, dx: 0, dz: 0, go: 0, mends: 3 } as Stop);
+    expect(lid.asks[VISOR].grip![1]).toBeGreaterThan(0.5);
   });
 });
 

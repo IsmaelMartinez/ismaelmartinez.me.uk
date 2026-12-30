@@ -626,6 +626,71 @@ describe('playing them', () => {
   });
 });
 
+describe('the noise of the stands', () => {
+  const open = () => {
+    const b = browser();
+    const out = b.node('out');
+    // What is asked of a level, and in how many seconds it is to be there.
+    const asked: [Param, number, number][] = [];
+    const audio = { effectsBus: () => ({ ctx: b.ctx, out, level: 0.3 }) } as unknown as GameAudio;
+    const sound = createRaceSound(audio, () => Promise.reject(new Error('none')));
+    const me = { x: 0, z: 0, a: 0, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: 60, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { s: 60 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: null, health: WORK.tyres };
+    const s = { cars: [me], player: 0, pits: false, phase: 'live', track: { length: 5000, def: { pit: [-300, -200, 260] } } } as unknown as Session;
+    sound.update(s, 1 / 60, false, 0);
+    for (const n of b.nodes) for (const p of [n.gain, n.frequency] as Param[]) {
+      const plain = p.setTargetAtTime.bind(p);
+      p.setTargetAtTime = ((v: number, _at: number, long: number) => { asked.push([p, v, long]); plain(v); }) as Param['setTargetAtTime'];
+    }
+    /** The bed's own level: the only one a scene without cars has anything to say to. */
+    const bed = (): Param => {
+      asked.length = 0;
+      sound.stands(1);
+      return asked.find(q => q[1] < 1)![0];
+    };
+    return { ...b, out, sound, s, asked, bed: bed() };
+  };
+  it('follows how loud they are, in a race and on the podium alike, and never at once', () => {
+    const r = open();
+    const at = (go: () => void): number => (r.asked.length = 0, go(), r.bed.value);
+    const drive = [0, 0.7, 1.4, 2.5].map(u => at(() => r.sound.update(r.s, 1 / 60, false, u)));
+    for (let k = 1; k < drive.length; k++) expect(drive[k]).toBeGreaterThan(drive[k - 1] * 1.4);
+    // Nobody there is as good as silence, but the country is not dead either.
+    expect(drive[0]).toBeGreaterThan(0);
+    expect(drive[3] / drive[0]).toBeGreaterThan(10);
+    expect(at(() => r.sound.stands(1.4))).toBeCloseTo(drive[2], 5);
+    expect(r.asked.length).toBeGreaterThan(0);
+    for (const [, , long] of r.asked) expect(long).toBeGreaterThan(0.25);
+  });
+  it('is over with the race, and shut off with everything else', () => {
+    const r = open();
+    r.sound.stands(2);
+    expect(r.bed.value).toBeGreaterThan(0);
+    r.sound.stop();
+    expect(r.bed.value).toBe(0);
+    // By way of the one gain that everything of the race goes through, which is what a hidden page shuts, and then of the effects' own.
+    const ways: Node[][] = [[r.nodes.find(n => n.gain === r.bed)!]];
+    while (ways[0].at(-1) !== r.out) ways[0].push([...ways[0].at(-1)!.to][0] as Node);
+    const shut = ways[0].slice(1, -1).find(n => n.kind === 'gain')!;
+    r.sound.hush(true);
+    expect((shut.gain as Param).value).toBe(0);
+  });
+  it('takes breath before it cheers', () => {
+    const r = open();
+    const [had, begun] = [r.nodes.length, [] as number[]];
+    const make = r.ctx.createGain;
+    r.ctx.createGain = () => {
+      const n = make();
+      const p = n.gain as Param;
+      const plain = p.setValueAtTime.bind(p);
+      p.setValueAtTime = ((v: number) => (begun.push(v), plain(v))) as Param['setValueAtTime'];
+      return n;
+    };
+    r.sound.cheer(1.6);
+    expect(r.nodes.length).toBeGreaterThan(had);
+    expect(begun).toEqual([0, 0]);
+  });
+});
+
 describe('the desk they share with the engine', () => {
   const race = () => {
     const b = browser();

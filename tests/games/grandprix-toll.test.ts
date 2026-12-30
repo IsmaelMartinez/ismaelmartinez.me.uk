@@ -164,7 +164,7 @@ describe('the races with stops in them', () => {
     };
     const up = (): boolean => root().querySelector('.gp-side') !== null;
     flag = true;
-    for (let k = 0; k < 60 && !up(); k++) await stab();
+    for (let k = 0; k < 110 && !up(); k++) await stab();
     expect(up()).toBe(true);
     for (let k = 0; k < 15; k++) await stab();
     expect(up()).toBe(true);

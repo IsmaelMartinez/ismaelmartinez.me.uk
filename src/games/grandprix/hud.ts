@@ -134,6 +134,13 @@ export function createHud(T: Record<string, string>): Hud {
   const put = (e: Element, v: string): void => {
     if (e.textContent !== v) e.textContent = v;
   };
+  /** What was last written, so that nothing is said twice: even the same again has the page work out how it looks. */
+  const wrote = new WeakMap<HTMLElement, string>();
+  const style = (e: HTMLElement, name: 'transform' | 'opacity', v: string): void => {
+    if (wrote.get(e) === v) return;
+    wrote.set(e, v);
+    e.style[name] = v;
+  };
   /** A block of its own, on its spot in the layout. */
   const block = (box: string, name: string, ...kids: (Element | Element[])[]): HTMLElement => h('div', { class: name, 'data-box': box }, ...kids);
 
@@ -224,6 +231,7 @@ export function createHud(T: Record<string, string>): Hud {
   let dots: SVGElement[] = [];
   let rival = -1;
   let slow = 0;
+  let fast = 0;
   let beats = 0;
   let lit = -1;
   let [splitUntil, clockUntil] = [0, 0];
@@ -417,7 +425,7 @@ export function createHud(T: Record<string, string>): Hud {
       splitUntil = clockUntil = 0;
       put(split, '');
       split.className = '';
-      slow = 0;
+      slow = fast = 0;
       const race = s.mode === 'race' && !s.drill;
       drill = s.drill;
       leaves = more.leave ?? true;
@@ -459,7 +467,13 @@ export function createHud(T: Record<string, string>): Hud {
     update(s, now, live = null) {
       clockNow = now;
       const me = s.cars[s.player];
-      put(speed, String(Math.round(Math.hypot(me.vx, me.vy) * 3.6)));
+      // Nobody reads a figure sixty times a second, and each one written is a piece of the page laid out and painted again.
+      const quick = now >= fast;
+      if (quick) {
+        fast = now + 0.045;
+        put(speed, String(Math.round(Math.hypot(me.vx, me.vy) * 3.6)));
+        style(boostBar, 'transform', `scaleX(${me.boost.toFixed(2)})`);
+      }
       put(gear, (me.vx < 1 && s.phase === 'grid') || me.pit?.phase === 'stop' ? 'N' : String(me.gear));
       if (!start.hidden) {
         if (s.phase === 'grid') {
@@ -482,7 +496,6 @@ export function createHud(T: Record<string, string>): Hud {
       lim.hidden = !limited(s) && !glow('lim');
       dress(lim, 'lim', 'lim');
       dress(revs, 'revs', 'revs');
-      boostBar.style.transform = `scaleX(${me.boost.toFixed(3)})`;
       // The tow comes and goes by the metre; the sign of it does not.
       if (me.tow > 0.25) towed = now + 0.6;
       dress(boost, `boost${me.boosting ? ' go' : now < towed ? ' tow' : ''}${counts(s) ? ' line' : coaxing && me.boost > 0.3 ? ' coax' : ''}`, 'boost');
@@ -490,17 +503,17 @@ export function createHud(T: Record<string, string>): Hud {
       if (++beats % 4 === 0) dots.forEach((d, k) => d.setAttribute('transform', `translate(${s.cars[k].x.toFixed(1)} ${s.cars[k].z.toFixed(1)})`));
 
       const near = glowing(s);
-      arrows.forEach((a, k) => (a.style.opacity = near[k].toFixed(2)));
+      arrows.forEach((a, k) => style(a, 'opacity', near[k].toFixed(1)));
 
       // At practice the only clock is the one of the visit.
       const running = drill ? (s.visit ? Math.max(0, s.time - s.visit.from) : 0) : me.lap >= 0 && s.phase === 'live' ? s.time - me.lapStart : me.finished ? me.lastLap : 0;
-      if (now >= clockUntil) {
+      if (quick && now >= clockUntil) {
         put(clock, running > 0 ? clockOf(running) : '');
         // A lap that will not count says so where it is being timed, and from the moment it is lost.
         const lost = s.mode === 'trial' && !drill && me.lap >= 0 && !s.cleanLap ? 'lost' : '';
         if (clock.className !== lost) clock.className = lost;
       }
-      if (now >= splitUntil) {
+      if (quick && now >= splitUntil) {
         if (live !== null) {
           put(split, `${live < 0 ? '\u2212' : '+'}${Math.abs(live).toFixed(2)}`);
           split.className = live < 0 ? 'good' : 'bad';
@@ -519,7 +532,7 @@ export function createHud(T: Record<string, string>): Hud {
           dress(parts[p], !v ? 'gone' : v < 0.4 ? 'bad' : v < 0.8 ? 'worn' : '', p);
         }
         const t = me.health.tyres;
-        wear.style.transform = `scaleX(${t.toFixed(2)})`;
+        style(wear, 'transform', `scaleX(${t.toFixed(2)})`);
         tyre.className = `wear${me.health.soft ? ' soft' : ''}${t < 0.2 ? ' bad' : t < 0.45 ? ' worn' : ''}`;
       }
       if (s.mode !== 'race' && !drill) put(lap, fill(T.lapN, { n: Math.max(1, me.lap + 1) }));

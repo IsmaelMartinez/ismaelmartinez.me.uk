@@ -4,6 +4,7 @@
  * there while the map is being drawn, and what wears them throws nothing by itself any more.
  */
 import * as THREE from 'three';
+import type { Ranges } from './cars';
 
 export interface Shades {
   group: THREE.Group;
@@ -17,7 +18,7 @@ export interface Shades {
 export function createShades(root: THREE.Object3D): Shades {
   const by = new Map<THREE.BufferGeometry, THREE.Mesh[]>();
   root.traverse(o => {
-    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || !o.castShadow || !o.geometry.userData.real) return;
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || !o.castShadow || !o.geometry.userData.proxy) return;
     by.set(o.geometry, [...(by.get(o.geometry) ?? []), o]);
   });
   const group = new THREE.Group();
@@ -28,8 +29,7 @@ export function createShades(root: THREE.Object3D): Shades {
     const light = new THREE.BufferGeometry();
     light.setIndex(g.index);
     light.setAttribute('position', g.getAttribute('position'));
-    const { real } = g.userData as { real: number };
-    light.setDrawRange(real, g.index!.count - real);
+    light.setDrawRange(...(g.userData as Ranges).proxy);
     light.boundingSphere = g.boundingSphere;
     const mesh = new THREE.InstancedMesh(light, who[0].material, who.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

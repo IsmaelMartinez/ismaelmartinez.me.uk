@@ -54,6 +54,8 @@ export function story(p: PitStop, tall: boolean, plan: Plan, turn: number): [Tak
   const last = p.total - p.late - homeOf(p) - READ;
   const lame = cornerOf(plan);
   const corner = lame >= 0;
+  /** A hub with no wheel on it is what anybody would ask about, so it is seen before all of them are. */
+  const lost = corner && plan.wheels[lame] === 'gone';
   /** Until when there is anybody at it, and whether enough of that is left from then on for a picture. */
   const mended = corner ? seconds(plan).wheels[lame] - TIGHT : 0;
   const worth = (at: number): boolean => mended - at >= SEEN;
@@ -66,6 +68,7 @@ export function story(p: PitStop, tall: boolean, plan: Plan, turn: number): [Tak
   };
   if (!wings.length) {
     if (!plan.engine) {
+      if (lost) cut('corner', from);
       cut('wheels', from);
       if (corner) cut('corner', 2.75);
       else out.push([turned(turn, tall).take, Math.max(from + FIRST, CLOSE)]);
@@ -94,7 +97,8 @@ export function story(p: PitStop, tall: boolean, plan: Plan, turn: number): [Tak
     if (plan.engine && !out.some(q => q[0] === 'engine') && last >= a.home + ON[0]) cut('engine', a.home + ON[0] + 0.1);
   } else if (!b) {
     // Both ends of the car do not fit on a phone held upright: there it is the wing from the first.
-    cut((tall && !plan.engine) || a.home - COMES - from < (corner ? 0.6 : 1) * READ ? a.at : others, from);
+    // With a wheel gone as well it is that, or the old wing if there is one to be seen going.
+    cut(lost && !plan.engine ? (plan[a.part] === 'bent' ? a.at : 'corner') : (tall && !plan.engine) || a.home - COMES - from < (corner ? 0.6 : 1) * READ ? a.at : others, from);
     const late = a.home - SOON;
     if (corner && late - from >= 2 * READ && worth(Math.min(2.4, late - READ))) {
       cut('corner', Math.min(2.4, late - READ));

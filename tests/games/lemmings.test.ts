@@ -787,7 +787,13 @@ describe('levels — solvable playthroughs', () => {
   ] as const)('%s cannot be done its own way without the %s', (id, skill) => {
     const level = levelById(id);
     const { umbrellas, taps = [] } = SOLUTIONS[id];
-    const without = taps.map(row => row.filter(tap => tap.skill !== skill));
+    // What waited for the missing skill goes with it, or the row would stop there
+    // and the test pass for want of anybody playing.
+    const without = taps.map(row =>
+      row
+        .filter(tap => tap.skill !== skill && tap.on !== skill)
+        .map(tap => ((skill as Skill) === 'builder' ? { ...tap, when: undefined } : tap))
+    );
     const outcome = playLevel(level, follow({ umbrellas: (skill as Skill) === 'floater' ? undefined : umbrellas, taps: without }));
     expect(outcome.saved).toBeLessThan(level.needed);
   });
@@ -802,6 +808,53 @@ describe('levels — solvable playthroughs', () => {
     const under = follow({ taps: [[{ skill: 'digger', x: [150, 150], y: 49 }, { skill: 'digger', x: [150, 150], y: 99 }]] });
     const outcome = playLevel(levelById('second-hole'), under);
     expect(outcome.lost).toBeGreaterThan(levelById('second-hole').spawnCount / 2);
+  });
+
+  it.each([
+    ['second-hole', undefined, 49, 99],
+    ['every-trick', undefined, 39, 89],
+    ['every-trick', 88, 39, 89]
+  ] as const)('%s: two shafts one under the other never do, over the door or anywhere (umbrellas %s)', (id, umbrellas, upper, lower) => {
+    const level = levelById(id);
+    const [open = [], hold = []] = id === 'every-trick' ? SOLUTIONS[id].taps! : [];
+    const opening = open.filter(tap => tap.skill === 'builder' || tap.skill === 'bomber');
+    const wins: number[] = [];
+    for (let x = 8; x < LEVEL_W - 8; x += 4) {
+      const shafts = [upper, lower].map(y => ({ skill: 'digger' as const, x: [x, x + 1] as const, y }));
+      if (playLevel(level, follow({ umbrellas, taps: [[...opening, ...shafts], hold] }), { maxTicks: 4000 }).saved >= level.needed) wins.push(x);
+    }
+    expect(wins).toEqual([]);
+  });
+
+  it.each(['hold-the-bridge', 'every-trick'])('%s: no place to start the bridge from makes up for not holding the crowd', id => {
+    const level = levelById(id);
+    const { umbrellas, taps = [] } = SOLUTIONS[id];
+    const [first, ...rest] = taps[0].filter(tap => tap.skill !== 'blocker' && tap.on !== 'blocker');
+    const more = rest.filter(tap => tap.on === 'builder');
+    const after = rest.filter(tap => tap.on !== 'builder');
+    const wins: string[] = [];
+    let across = 0;
+    for (let x = 30; x < 132; x++) {
+      for (let bags = 2; bags <= level.stock!.builder!; bags++) {
+        const row = [{ ...first, x: [x, x] as const }, ...Array.from({ length: bags - 1 }, () => more[0])];
+        const { saved } = playLevel(level, follow({ umbrellas, taps: [row, after] }), { maxTicks: 4000 });
+        across = Math.max(across, saved);
+        if (saved >= level.needed) wins.push(`${x} with ${bags}`);
+      }
+    }
+    expect(wins).toEqual([]);
+    // It does get people across, only not enough of them, so the quota is what is tested.
+    expect(across).toBeGreaterThan(level.needed / 2);
+  });
+
+  it('nobody falling to their death is let in at the door on the way past', () => {
+    const level = levelById('first-steps');
+    const falling = (fallDist: number, floater = false): Critter => ({
+      ...createCritter(1, level.exit.x, level.exit.y - 4, 1), state: 'faller', fallDist, floater
+    });
+    expect(atExit(falling(SPLAT_DIST), level)).toBe(true);
+    expect(atExit(falling(SPLAT_DIST + 1), level)).toBe(false);
+    expect(atExit(falling(SPLAT_DIST + 1, true), level)).toBe(true);
   });
 
   it('steel-floor: proves the steel floor is a real wall — digging it saves no one', () => {

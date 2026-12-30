@@ -205,8 +205,13 @@ function startFalling(c: Critter): void {
   c.fallDist = 0;
 }
 
+/** Whether the ground, met now, would kill this critter. */
+export function isDeadlyFall(c: Pick<Critter, 'floater' | 'fallDist'>): boolean {
+  return !c.floater && c.fallDist > SPLAT_DIST;
+}
+
 function land(c: Critter): void {
-  if (!c.floater && c.fallDist > SPLAT_DIST) {
+  if (isDeadlyFall(c)) {
     c.alive = false;
     c.state = 'splatted';
     return;

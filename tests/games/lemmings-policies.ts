@@ -517,17 +517,19 @@ export const SOLUTIONS: Record<string, Solution> = {
   },
   // The blocker holds the rest until the bridge is down, then makes way.
   'every-trick': {
-    umbrellas: 62,
+    umbrellas: 88,
     taps: [
       [
-        { skill: 'builder', x: [90, 97], y: 49, dir: 1 },
+        { skill: 'builder', x: [65, 73], y: 75, dir: 1 },
+        MORE_BRICKS,
+        MORE_BRICKS,
         MORE_BRICKS,
         { skill: 'bomber', x: ANYWHERE, on: 'blocker', when: nobodyBuilds },
         { skill: 'digger', x: [250, 300], y: 39 },
         { skill: 'basher', x: [209, 219], y: 89, dir: -1 }
       ],
       [
-        { skill: 'blocker', x: [50, 80], y: 49, dir: 1, when: ({ critters }) => critters.some(c => c.state === 'builder') }
+        { skill: 'blocker', x: [30, 54], y: 75, dir: 1, when: ({ critters }) => critters.some(c => c.state === 'builder') }
       ]
     ]
   },

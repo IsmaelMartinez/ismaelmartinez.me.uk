@@ -280,7 +280,7 @@ export const translations = {
     'fun.lemmings.hint.topToBottom':
       'Float, dig, bash, build: one floor after another. Dig on the left, where the floor is earth.',
     'fun.lemmings.hint.everyTrick':
-      'All six: hold the crowd, bridge the gap with two bags, blow the Blocker up, dig on the right, bash left, float down.',
+      'All six: hold the crowd, bridge the gap with four bags, blow the Blocker up, dig on the right, bash left, float down.',
     'fun.lemmings.score': 'Score',
     'fun.lemmings.timeBonus': 'Time bonus',
     'fun.lemmings.perfectBonus': 'Nobody lost!',
@@ -1115,7 +1115,7 @@ export const translations = {
     'fun.lemmings.hint.topToBottom':
       'Flota, cava, perfora y construye, piso a piso. Cava a la izquierda, donde no hay acero.',
     'fun.lemmings.hint.everyTrick':
-      'Las seis: frena al grupo, haz un puente de dos sacos, vuela al Bloqueador, cava a la derecha, perfora a la izquierda y flota.',
+      'Las seis: frena al grupo, haz un puente de cuatro sacos, vuela al Bloqueador, cava a la derecha, perfora a la izquierda y flota.',
     'fun.lemmings.score': 'Puntos',
     'fun.lemmings.timeBonus': 'Bonus de tiempo',
     'fun.lemmings.perfectBonus': '¡Sin bajas!',
@@ -1950,7 +1950,7 @@ export const translations = {
     'fun.lemmings.hint.topToBottom':
       'Flota, cava, perfora i construeix, pis a pis. Cava a l\'esquerra, on no hi ha acer.',
     'fun.lemmings.hint.everyTrick':
-      'Totes sis: atura el grup, fes un pont de dos sacs, fes volar el Bloquejador, cava a la dreta, perfora a l\'esquerra i flota.',
+      'Totes sis: atura el grup, fes un pont de quatre sacs, fes volar el Bloquejador, cava a la dreta, perfora a l\'esquerra i flota.',
     'fun.lemmings.score': 'Punts',
     'fun.lemmings.timeBonus': 'Bonus de temps',
     'fun.lemmings.perfectBonus': 'Sense baixes!',

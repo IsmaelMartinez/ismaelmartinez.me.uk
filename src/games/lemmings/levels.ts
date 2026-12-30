@@ -25,7 +25,7 @@
  * tests/games/lemmings.test.ts.
  */
 import { TerrainBitmap, EARTH, STEEL } from './bitmap';
-import type { Skill, Critter } from './critter';
+import { isDeadlyFall, type Skill, type Critter } from './critter';
 import type { TranslationKey } from '../../i18n/translations';
 
 export const LEVEL_W = 320;
@@ -151,9 +151,12 @@ export function buildLevel(def: LevelDef): TerrainBitmap {
  * Whether a critter's feet are inside the exit door. `exit.y` is the door's
  * base on the floor, so the opening spans up to `EXIT_H` above it; the small
  * downward slack absorbs pixel rounding without reaching below the floor.
+ * Somebody falling to their death is not let in on the way past, or a shaft
+ * dug straight over a door would be a way round any drop.
  */
 export function atExit(c: Critter, def: LevelDef): boolean {
   return (
+    !(c.state === 'faller' && isDeadlyFall(c)) &&
     Math.abs(c.x - def.exit.x) <= EXIT_HALF_W &&
     c.y <= def.exit.y + 2 &&
     c.y >= def.exit.y - EXIT_H
@@ -1128,7 +1131,8 @@ export const LEVELS: LevelDef[] = [
     hint: 'fun.lemmings.hint.topToBottom'
   },
   // Hold the Bridge: a bridge five bags long over nothing, and a quota that can
-  // spare hardly anyone. Let one builder through, stop the rest behind a
+  // spare the blocker and nobody else: a bridge begun at the very edge, with
+  // nobody held back, costs two. Let one builder through, stop the rest behind a
   // blocker, and blow the blocker up once the far bank is reached.
   {
     id: 'hold-the-bridge',
@@ -1140,33 +1144,36 @@ export const LEVELS: LevelDef[] = [
     hatch: { x: 24, y: 144, dir: 1 },
     exit: { x: 292, y: 127 },
     spawnCount: 14,
-    needed: 12,
+    needed: 13,
     stock: { builder: 7, blocker: 2, bomber: 2 },
     par: 3000,
     hint: 'fun.lemmings.hint.holdTheBridge'
   },
   // Every Trick: all six skills in one trek. Hold the crowd while a bridge is
-  // built, blow the blocker up, dig, bash, and float down to the door.
+  // built, blow the blocker up, dig, bash, and float down to the door. The bridge
+  // is long enough to cost two of a crowd that is not held, one more than the
+  // quota can spare, and the floor under the shaft is steel, so the wall is the
+  // only way on.
   {
     id: 'every-trick',
     shapes: [
-      { kind: 'rect', x: 0, y: 50, w: 100, h: 14 },
-      { kind: 'rect', x: 0, y: 16, w: 6, h: 34 },
+      { kind: 'rect', x: 0, y: 76, w: 76, h: 14 },
+      { kind: 'rect', x: 0, y: 42, w: 6, h: 34 },
       { kind: 'rect', x: 118, y: 40, w: 122, h: 12, material: 'steel' },
       { kind: 'rect', x: 240, y: 40, w: 80, h: 12 },
       { kind: 'rect', x: 314, y: 8, w: 6, h: 32 },
-      { kind: 'rect', x: 140, y: 90, w: 180, h: 12 },
+      { kind: 'rect', x: 140, y: 90, w: 180, h: 12, material: 'steel' },
       { kind: 'rect', x: 314, y: 60, w: 6, h: 30 },
       { kind: 'rect', x: 196, y: 52, w: 12, h: 38 },
       { kind: 'rect', x: 126, y: 184, w: 194, h: 16 },
       { kind: 'rect', x: 126, y: 150, w: 6, h: 34 },
       { kind: 'rect', x: 314, y: 150, w: 6, h: 34 }
     ],
-    hatch: { x: 24, y: 16, dir: 1 },
+    hatch: { x: 24, y: 42, dir: 1 },
     exit: { x: 280, y: 183 },
     spawnCount: 14,
-    needed: 12,
-    stock: { floater: 14, digger: 2, basher: 2, builder: 3, blocker: 1, bomber: 1 },
+    needed: 13,
+    stock: { floater: 14, digger: 2, basher: 2, builder: 5, blocker: 1, bomber: 1 },
     par: 4200,
     hint: 'fun.lemmings.hint.everyTrick'
   }

@@ -8,6 +8,9 @@
  */
 /** Width over height of the whole rear view; each mirror on the car shows a little more than half of it. */
 export const REAR_ASPECT = 4.2;
+/** Where in the rear camera's picture the hanging mirror looks, for `p` from -1 to 1 across the glass (GLSL). Left and right are swapped, as
+ * in any mirror: that camera faces backwards, so what is on its left is on the driver's right. The car's own pair has it in `mirrorUv`. */
+export const MIRRORED = 'vec2(0.5) + p * vec2(-0.5, 0.5)';
 
 export interface Box {
   x: number;

@@ -574,15 +574,20 @@ describe('goal detection', () => {
     const m = fresh();
     for (let i = 0; i < 400; i++) tickMatch(m, DT);
     const minuteBefore = Math.round(m.clock);
+    // Nobody played those seconds, so the CPU may have scored in them.
+    const already = m.goals.length;
     looseBallAt(m, CENTRE_X, PITCH_L + 1, 0, 120);
     m.lastTouch = 0;
     m.lastKicker[0] = 4;
-    tickMatch(m, DT);
-    expect(m.goals).toHaveLength(1);
-    expect(m.goals[0].scorer).toBe(4);
-    expect(m.goals[0].minute).toBeGreaterThanOrEqual(minuteBefore);
-    expect(m.goals[0].minute).toBeLessThanOrEqual(FULL_TIME_MINUTES);
-    expect(m.log.some(e => e.type === 'goal')).toBe(true);
+    const events = tickMatch(m, DT);
+    expect(m.goals).toHaveLength(already + 1);
+    const goal = m.goals[already];
+    expect(goal.side).toBe(0);
+    expect(goal.scorer).toBe(4);
+    expect(goal.minute).toBeGreaterThanOrEqual(minuteBefore);
+    expect(goal.minute).toBeLessThanOrEqual(FULL_TIME_MINUTES);
+    expect(events.some(e => e.type === 'goal')).toBe(true);
+    expect(m.log.filter(e => e.type === 'goal')).toHaveLength(already + 1);
   });
 
   it('lists at most three scorers a side for the full-time screen', () => {

@@ -293,9 +293,10 @@ export function tickShootout(
   s.timer -= dt;
 
   if (s.turn === 0) {
-    // The human is taking.
-    if (input.a) s.charge = Math.min(1, s.charge + dt / 0.55);
-    const fire = released || s.timer <= 0;
+    // The human is taking. A press held over from the match, or from the last
+    // dive, is not this kick's.
+    if (pressed || (s.charge > 0 && input.a)) s.charge = Math.min(1, s.charge + dt / 0.55);
+    const fire = (released && s.charge > 0) || s.timer <= 0;
     if (!fire) return events;
     const power = takenPower(s.charge);
     const keeperZone = cpuKeeperZone(s);
@@ -308,7 +309,7 @@ export function tickShootout(
   }
 
   // The CPU is taking and the human dives.
-  const commit = pressed || released || s.timer <= 0;
+  const commit = pressed || s.timer <= 0;
   if (!commit) return events;
   const shot = cpuKick(s);
   let result = kickOutcome(shot.zone, s.selected, shot.power, s.rng);

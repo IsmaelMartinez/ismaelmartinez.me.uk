@@ -30,8 +30,7 @@ import {
   RISE,
   SIX_DEPTH,
   SIX_HALF,
-  VIEW_H,
-  VIEW_W,
+  type View,
   type Camera,
   type Side
 } from './pitch';
@@ -564,9 +563,9 @@ export interface GroundMood {
 
 export interface Ground {
   /** Blit the pitch and bring the crowd in view to life. */
-  draw(ctx: Ctx, camera: Camera, mood: GroundMood): void;
+  draw(ctx: Ctx, camera: Camera, view: View, mood: GroundMood): void;
   /** The flags over the stands, the corner flags and the flashes. */
-  drawFlags(ctx: Ctx, camera: Camera, mood: GroundMood): void;
+  drawFlags(ctx: Ctx, camera: Camera, view: View, mood: GroundMood): void;
 }
 
 /** Where supporters fly their side's flag, and how tall the pole is. */
@@ -628,7 +627,7 @@ export function createGround(teams: readonly [Team, Team], text: BoardText, shee
   );
 
   return {
-    draw(ctx, camera, { clock, scorer, tension }) {
+    draw(ctx, camera, view, { clock, scorer, tension }) {
       ctx.save();
       ctx.translate(-EDGE - camera.x, -EDGE - camera.y);
       still.draw(ctx);
@@ -639,7 +638,7 @@ export function createGround(teams: readonly [Team, Team], text: BoardText, shee
         const { x, y, h, side } = seat;
         const sx = x - camera.x;
         const sy = y - camera.y;
-        if (sx <= -SEAT_W || sx >= VIEW_W || sy <= -SEAT_H || sy >= VIEW_H) continue;
+        if (sx <= -SEAT_W || sx >= view.w || sy <= -SEAT_H || sy >= view.h) continue;
         const up =
           scorer !== null
             ? scorer === side && Math.floor(clock * 7 + h * 6) % 3 !== 0
@@ -650,17 +649,17 @@ export function createGround(teams: readonly [Team, Team], text: BoardText, shee
       }
     },
 
-    drawFlags(ctx, camera, { clock, scorer }) {
+    drawFlags(ctx, camera, view, { clock, scorer }) {
       for (const [x, y, side] of STANDARDS) {
         const sx = x - camera.x;
         const sy = y - camera.y;
-        if (sx < -30 || sx > VIEW_W + 6 || sy < -26 || sy > VIEW_H + 6) continue;
+        if (sx < -30 || sx > view.w + 6 || sy < -26 || sy > view.h + 6) continue;
         flyFlag(ctx, teams[side].code, sx, sy, scorer === side ? clock * 2 : clock, 22);
       }
       for (const [cx, cy] of CORNERS) {
         const sx = cx - camera.x + (cx === 0 ? 0 : -1);
         const sy = cy - camera.y;
-        if (sx < -10 || sx > VIEW_W + 10 || sy < -4 || sy > VIEW_H + 16) continue;
+        if (sx < -10 || sx > view.w + 10 || sy < -4 || sy > view.h + 16) continue;
         ctx.drawImage(cornerFlag(Math.floor(clock * 6) % 3), sx - 1, sy - 13);
       }
     }
@@ -807,10 +806,10 @@ const goalPictures = new Map<boolean, HTMLCanvasElement>();
  * One goal, `atTop` or at the foot of the pitch. A still net is one picture;
  * one with a ball in it is redrawn for as long as it swings.
  */
-export function drawGoal(ctx: Ctx, camera: Camera, atTop: boolean, bulge: Bulge | null): void {
+export function drawGoal(ctx: Ctx, camera: Camera, view: View, atTop: boolean, bulge: Bulge | null): void {
   const x = GOAL_LEFT - GOAL_PAD - camera.x;
   const y = (atTop ? 0 : PITCH_L) - GOAL_LINE - camera.y;
-  if (y > VIEW_H || y + GOAL_TALL < 0) return;
+  if (y > view.h || y + GOAL_TALL < 0) return;
   if (bulge) {
     ctx.save();
     ctx.translate(x, y);

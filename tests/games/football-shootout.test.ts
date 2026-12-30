@@ -214,3 +214,30 @@ describe('sudden death terminates', () => {
     expect(long / runs).toBeLessThanOrEqual(0.001);
   });
 });
+
+describe('a button held from before', () => {
+  const held = { x: 0, y: 0, a: true };
+  const up = { x: 0, y: 0, a: false };
+
+  it('neither takes the first kick nor dives', () => {
+    const s = createShootout({ rng: seededRandom(5) });
+    s.prevA = false;
+    tickShootout(s, 1 / 60, up);
+    // The whistle caught him with the button down.
+    s.prevA = true;
+    tickShootout(s, 1 / 60, held);
+    tickShootout(s, 1 / 60, up);
+    expect(s.kicks).toHaveLength(0);
+    // A press of its own does take it.
+    for (let i = 0; i < 20; i++) tickShootout(s, 1 / 60, held);
+    tickShootout(s, 1 / 60, up);
+    expect(s.kicks).toHaveLength(1);
+
+    while (s.turn === 0 || s.phase !== 'aim') tickShootout(s, 1 / 60, held);
+    tickShootout(s, 1 / 60, held);
+    tickShootout(s, 1 / 60, up);
+    expect(s.kicks).toHaveLength(1);
+    tickShootout(s, 1 / 60, held);
+    expect(s.kicks).toHaveLength(2);
+  });
+});

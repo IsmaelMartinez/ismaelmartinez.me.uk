@@ -5,13 +5,14 @@
  * They are one modelled footballer, posed and photographed by
  * `scripts/arcade/footballers.py` and brought down to the framebuffer's own
  * pixels, each one saying what it is made of and how much light it has
- * (`closeups.ts`). The colours are put on here, from the same tones the match
- * sprites wear, so any side's kit goes on any man. A new pose is a line of
+ * (`closeups.ts`). The colours are put on here from the side's own strip, in
+ * more tones than the match sprites have room for (`ramp` and `skinRamp`), so
+ * any side's kit goes on any man. A new pose is a line of
  * joint angles in that script, never a drawing.
  */
 import { CLOSEUPS, INKS, MATERIALS, type Closeup } from './closeups';
 import { GLYPHS, GLYPH_H, GLYPH_W } from './font';
-import { PALETTE, bake, luma, numberInk, shade, tones, type Look, type Strip } from './sprites';
+import { PALETTE, bake, luma, numberInk, ramp, shade, skinRamp, type Look, type Ramp, type Strip } from './sprites';
 
 /** What a close-up wears, and who is wearing it. */
 export interface Outfit extends Strip, Look {
@@ -26,35 +27,39 @@ type Material = (typeof MATERIALS)[number];
 const CANVAS = { w: 200, h: 176 };
 export const FOOT = { x: 100, y: 148 } as const;
 
-const CODE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const CODE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_!#$%&()*+,./:;<=>?@[]^{|}~';
 const shot = (name: Name): Closeup => CLOSEUPS[name];
 
-/** Shadow, plain, light and line of everything a figure is made of. */
-type Wardrobe = Partial<Record<Material, readonly [string, string, string, string]>>;
-const flat = (hex: string) => [hex, hex, hex, hex] as const;
+/** The seven tones of everything a figure is made of. */
+type Wardrobe = Partial<Record<Material, Ramp>>;
+const flat = (hex: string): Ramp => [hex, hex, hex, hex, hex, hex, hex];
 
 function wardrobe(fit: Outfit): Wardrobe {
-  const kit = tones(fit.primary);
-  const trim = tones(fit.trim);
-  const skin = tones(fit.skin);
+  const kit = ramp(fit.primary);
+  const trim = ramp(fit.trim);
+  const skin = skinRamp(fit.skin);
   const fair = luma(fit.hair) > 130;
-  const hair = tones(fit.hair);
+  const boot = ramp(PALETTE.boot);
   return {
     kit,
-    stripe: tones(fit.stripe ?? fit.primary),
+    stripe: ramp(fit.stripe ?? fit.primary),
     trim,
-    cuff: fit.keeper ? tones(PALETTE.white) : trim,
+    cuff: fit.keeper ? ramp(PALETTE.white) : trim,
     sock: kit,
     skin,
-    hand: fit.keeper ? tones(PALETTE.glove) : skin,
+    hand: fit.keeper ? ramp(PALETTE.glove) : skin,
+    band: fit.keeper ? ramp(PALETTE.white) : skin,
     sleeve: fit.keeper ? kit : skin,
-    hair: [hair[0], hair[1], shade(fit.hair, luma(fit.hair) < 40 ? 2 : 1), hair[3]],
-    boot: [PALETTE.black, PALETTE.boot, shade(PALETTE.boot, 1), PALETTE.black],
-    flash: tones(PALETTE.white),
+    hair: ramp(fit.hair),
+    boot,
+    sole: ramp(shade(PALETTE.hairGrey, -3)),
+    flash: flat(PALETTE.white),
     white: flat(PALETTE.white),
+    teeth: flat(PALETTE.white),
     pupil: flat(PALETTE.black),
-    brow: flat(fair ? shade(fit.hair, -2) : PALETTE.boot),
-    mouth: flat(PALETTE.titleRuleDark)
+    brow: flat(fair ? shade(fit.hair, -3) : luma(fit.hair) > 60 ? shade(fit.hair, -2) : PALETTE.boot),
+    mouth: flat(shade(PALETTE.triangleOutline, -1)),
+    lip: [skin[6], skin[0], skin[1], skin[1], skin[1], skin[2], skin[6]]
   };
 }
 
@@ -86,9 +91,9 @@ function paint(
       const v = ink(x, y);
       let end = x + 1;
       while (end < w && ink(end, y) === v) end++;
-      const cloth = v ? wear[MATERIALS[v >> 2]] : undefined;
+      const cloth = v ? wear[MATERIALS[v >> 3]] : undefined;
       if (cloth) {
-        ctx.fillStyle = cloth[v & 3];
+        ctx.fillStyle = cloth[v & 7];
         ctx.fillRect(left + x, top + y, end - x, 1);
       }
       x = end;
@@ -97,7 +102,7 @@ function paint(
   after?.((x, y, on, hex) => {
     // Print goes on the cloth, and not on the arm in front of it.
     const v = ink(x - left, y - top);
-    if (!v || !on.includes(MATERIALS[v >> 2]) || (v & 3) === 3) return;
+    if (!v || !on.includes(MATERIALS[v >> 3]) || (v & 7) === 6) return;
     ctx.fillStyle = hex;
     ctx.fillRect(x, y, 1, 1);
   });
@@ -209,9 +214,9 @@ export const CUP_SIZE = { w: CLOSEUPS.cup.w + 2, h: CLOSEUPS.cup.h + 2 } as cons
 export function cup(band: string): HTMLCanvasElement {
   return bake(CUP_SIZE.w, CUP_SIZE.h, ctx =>
     paint(ctx, shot('cup'), 1, 1, {
-      gold: [PALETTE.goldDark, PALETTE.gold, PALETTE.goldLight, PALETTE.goldDark],
-      base: [PALETTE.black, PALETTE.camera, shade(PALETTE.camera, 1), PALETTE.black],
-      band: tones(band)
+      gold: [PALETTE.triangleOutline, PALETTE.goldDark, PALETTE.gold, PALETTE.goldLight, PALETTE.goldLight, PALETTE.white, PALETTE.triangleOutline],
+      base: ramp(PALETTE.camera),
+      band: ramp(band)
     })
   );
 }

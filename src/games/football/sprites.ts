@@ -141,6 +141,21 @@ export const PALETTE = {
   skinTan: '#DB9249',
   skinBrown: '#B66D49',
   skinDeep: '#924924',
+  /** The shades of the close-ups' skins and of white kit. */
+  linenDeep: '#9292B6',
+  linenShade: '#B6B6DB',
+  linen: '#DBDBFF',
+  linenLine: '#6D6D92',
+  fleshRose: '#924949',
+  fleshPeach: '#DB926D',
+  fleshShine: '#FFFFDB',
+  fleshRust: '#6D2424',
+  fleshRed: '#922424',
+  fleshOchre: '#B66D24',
+  fleshGold: '#FFB66D',
+  fleshPlum: '#492424',
+  fleshNight: '#240000',
+
   hairBlack: '#242424',
   hairBrown: '#6D4900',
   hairBlond: '#FFDB49',
@@ -185,6 +200,36 @@ export function shade(hex: string, steps: number): string {
   }
   return out;
 }
+
+/**
+ * Seven tones of a colour for the close-ups, which have the room for them: deep
+ * shadow, shadow, plain, lit, light, a shine, and the line where one limb
+ * passes in front of another. Most of a shirt is plain or lit, and that has to
+ * be the side's own colour: one with room above it is itself in both, one at
+ * the top of the ladder is itself in the light and a rung down out of it.
+ * White falls away into blue, as white kit does under a sky.
+ */
+export type Ramp = readonly [string, string, string, string, string, string, string];
+
+export function ramp(hex: string): Ramp {
+  if (hex.toUpperCase() === PALETTE.white) return WHITE_RAMP;
+  const step = (...by: number[]) => by.map(n => shade(hex, n)) as unknown as Ramp;
+  if (luma(hex) < 45) return step(-2, -1, 0, 0, 1, 2, -3);
+  return /ff/i.test(hex) ? step(-3, -2, -1, 0, 0, 2, -4) : step(-3, -2, 0, 0, 1, 2, -4);
+}
+
+const WHITE_RAMP: Ramp = [PALETTE.linenDeep, PALETTE.linenShade, PALETTE.linen, PALETTE.white, PALETTE.white, PALETTE.white, PALETTE.linenLine];
+
+/** Skin by hand: worked out on the ladder it goes grey in the shade, where skin goes red. */
+const SKIN_RAMPS: Readonly<Record<string, Ramp>> = {
+  [PALETTE.skinPale]: [PALETTE.fleshRose, PALETTE.fleshPeach, PALETTE.skinLight, PALETTE.skinPale, PALETTE.skinPale, PALETTE.fleshShine, PALETTE.fleshRust],
+  [PALETTE.skinLight]: [PALETTE.fleshRed, PALETTE.skinBrown, PALETTE.fleshPeach, PALETTE.skinLight, PALETTE.skinLight, PALETTE.skinPale, PALETTE.fleshRust],
+  [PALETTE.skinTan]: [PALETTE.fleshRust, PALETTE.skinDeep, PALETTE.fleshOchre, PALETTE.skinTan, PALETTE.skinTan, PALETTE.fleshGold, PALETTE.triangleOutline],
+  [PALETTE.skinBrown]: [PALETTE.fleshPlum, PALETTE.fleshRust, PALETTE.skinDeep, PALETTE.skinBrown, PALETTE.skinBrown, PALETTE.fleshPeach, PALETTE.fleshNight],
+  [PALETTE.skinDeep]: [PALETTE.fleshNight, PALETTE.fleshPlum, PALETTE.fleshRust, PALETTE.skinDeep, PALETTE.skinDeep, PALETTE.skinBrown, PALETTE.fleshNight]
+};
+
+export const skinRamp = (hex: string): Ramp => SKIN_RAMPS[hex.toUpperCase()] ?? ramp(hex);
 
 /** Perceived brightness, 0..255. */
 export function luma(hex: string): number {

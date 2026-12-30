@@ -36,13 +36,18 @@ export const ATTRACT_DELAY = 12;
 /**
  * Seconds of football in each demo half. A demo is a trailer, not a fixture:
  * a full 2 x 30 s match would leave a passer-by watching a goalless midfield
- * for a minute, where two 14 s halves loop back to the title often enough that
+ * for a minute, where two 20 s halves loop back to the title often enough that
  * the wordmark is never off screen for long.
  */
-export const DEMO_HALF_SECONDS = 14;
+export const DEMO_HALF_SECONDS = 20;
 
-/** Difficulty both demo sides are matched at: an even, watchable game. */
-export const DEMO_DIFFICULTY = 0.5;
+/**
+ * Difficulty both demo sides are matched at: a loose, watchable game. At 0.5,
+ * in halves of 14 s, two demos in three went by without a goal once both sides
+ * began to line up for a kick-off in their own halves; like this it is under
+ * two in five, with 0.9 goals a demo.
+ */
+export const DEMO_DIFFICULTY = 0.25;
 
 /** Quantise to the eight directions the cabinet's stick can express. */
 function quantise8(x: number, y: number): { x: number; y: number } {

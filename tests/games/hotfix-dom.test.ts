@@ -217,7 +217,7 @@ describe('HOTFIX on its page', () => {
   /** Leaves the job with one errand, already done where the player stands. */
   function finish(): void {
     const job = run().job!;
-    job.def = { ...job.def, stages: [{ type: 'squash', n: 0 }] } as unknown as typeof job.def;
+    job.def = { ...job.def, stages: [{ type: 'squash', place: 'mercat', count: 0 }] } as unknown as typeof job.def;
     job.stage = 0;
     job.count = 0;
     frames.step();

@@ -2296,10 +2296,10 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       const side: Side = lead > 0 ? 0 : 1;
       const team = m.teams[side];
       const kit = m.kits[side];
-      [42, 218, 4, 256].forEach((x, i) => {
+      [46, 216, 12, 260].forEach((x, i) => {
         const mate = picture(`won${team.code}${kit.primary}${i}`, () => winner(outfitFor(team, kit, i), false, i));
         const hop = calm ? 0 : Math.max(0, Math.round(Math.sin(view.clock * 7 + i * 1.6) * 5));
-        const y = i < 2 ? 112 : 126;
+        const y = i < 2 ? 116 : 126;
         ctx.drawImage(shadowOf(52), x + 4, y + 82);
         stand(mate, x + 30, y + 88 - hop);
       });
@@ -2346,12 +2346,12 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     ]) {
       flyFlag(ctx, team.code, x, y, clock * 1.4, 34);
     }
-    // The squad behind, the captain in front with the cup over his head.
+    // The squad behind, the one with his arms out behind the others or he covers their faces, and the captain in front with the cup over his head.
     const beat = (i: number) => (calm ? 0 : Math.max(0, Math.round(Math.sin(clock * 7 + i * 1.6) * 5)));
     [
-      [18, 1],
-      [242, 3],
       [62, 2],
+      [16, 1],
+      [246, 3],
       [198, 0]
     ].forEach(([x, look], i) => {
       const mate = picture(`mate${team.code}${look}`, () => winner(outfitFor(team, team, look), false, look));

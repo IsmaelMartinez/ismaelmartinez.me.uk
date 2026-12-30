@@ -6,7 +6,7 @@
  */
 import { hash01 } from '../engine/canvas';
 import { clamp } from '../engine/math';
-import type { MatchState } from './match';
+import { GOAL_PAUSE, type MatchState } from './match';
 import { CENTRE_X, CENTRE_Y, PITCH_L, PITCH_W, dist, type Side } from './pitch';
 import { FACINGS, type Frame } from './sprites';
 import { RUN_FRAMES } from './rig';
@@ -114,7 +114,9 @@ export function revellerAt(m: MatchState, side: Side, idx: number, t: number): R
   const y = clamp(to.y + RING[slot][1] * up, 8, PITCH_L - 8);
   const all = dist(p.x, p.y, x, y);
   // They see it a moment later than he does, and not all at once.
-  const gone = Math.max(0, t - 0.3 - hash01(idx, 71) * 0.25) * (PACE - 8);
+  const start = 0.3 + hash01(idx, 71) * 0.25;
+  // Whoever has the length of the pitch to come runs as hard as it takes to be there before it is over.
+  const gone = Math.max(0, t - start) * Math.max(PACE - 8, all / (GOAL_PAUSE - 0.3 - start));
   if (gone === 0) return { x: p.x, y: p.y, f: { do: 'cheer', at: 0, facing: 8 } };
   if (gone < all) {
     const f: Frame = { do: idx % 3 === 1 ? 'fists' : idx % 3 === 2 ? 'wheel' : 'run', at: running(gone, idx * 3), facing: facingTo(x - p.x, y - p.y) };

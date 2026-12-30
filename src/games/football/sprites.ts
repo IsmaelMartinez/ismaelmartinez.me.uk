@@ -582,6 +582,10 @@ export interface SpriteSheet {
    * The marker is where all three of those boundaries are told.
    */
   ring(cue: ACue): HTMLCanvasElement;
+  /** The part of the ring a held shot has filled, `part` from 0 to 1, in white. */
+  charge(part: number): HTMLCanvasElement;
+  /** A ring of dots, for the man a pass would find. */
+  dots: HTMLCanvasElement;
   /** The same news, over his head. */
   pointer(cue: ACue): HTMLCanvasElement;
   /** Corner landing marker; the stick's pick is drawn in gold. */
@@ -630,6 +634,9 @@ function kitSheet(strip: Strip, keeper: boolean): KitSheet {
   };
 }
 
+/** In how many steps a held shot fills the ring. */
+const CHARGE_STEPS = 12;
+
 /** Bake the sheet. Strips are memoised by colour, so a rematch costs nothing. */
 export function createSpriteSheet(): SpriteSheet {
   const sheets = new Map<string, KitSheet>();
@@ -641,6 +648,18 @@ export function createSpriteSheet(): SpriteSheet {
   const ring = marks(PALETTE.triangle);
   const ringShot = marks(PALETTE.shotArmed);
   const ringAir = marks(PALETTE.airArmed);
+  // The ring's own cells in the order a hand goes round it, from the top.
+  const wide = RING_MASK[0].length;
+  const round = RING_MASK.flatMap((row, y) => [...row].flatMap((cell, x) => (cell === 'y' ? [{ x, y }] : [])))
+    .map(at => ({ ...at, turn: (Math.atan2(at.x - (wide - 1) / 2, ((RING_MASK.length - 1) / 2 - at.y) * 2) + Math.PI * 2) % (Math.PI * 2) }))
+    .sort((a, b) => a.turn - b.turn);
+  const some = (keep: (turn: number) => boolean) =>
+    bake(wide, RING_MASK.length, ctx => {
+      ctx.fillStyle = PALETTE.white;
+      for (const { x, y, turn } of round) if (keep(turn / (Math.PI * 2))) ctx.fillRect(x, y, 1, 1);
+    });
+  const charges = Array.from({ length: CHARGE_STEPS + 1 }, (_, i) => some(turn => turn < i / CHARGE_STEPS));
+  const dots = some(turn => Math.floor(turn * 16) % 2 === 0);
   const markerIdle = bakeMask(MARKER_MASK, { m: PALETTE.markerIdle });
   const markerPicked = bakeMask(MARKER_MASK, { m: PALETTE.markerPicked });
 
@@ -681,6 +700,8 @@ export function createSpriteSheet(): SpriteSheet {
       return baked;
     },
     ballShadow: bakeShadow(6, 4),
+    charge: part => charges[Math.round(Math.max(0, Math.min(1, part)) * CHARGE_STEPS)],
+    dots,
     ring(cue) {
       if (cue === 'shot') return ringShot;
       return cue === 'air' ? ringAir : ring;

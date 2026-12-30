@@ -16,7 +16,10 @@ def get(path):
     at = os.path.join(CACHE, 'mh-' + path.replace('/', '-'))
     if not os.path.exists(at):
         body = urllib.request.urlopen(SRC + path, timeout=120).read()
-        with open(at, 'wb') as f: f.write(body)
+        # Several of these run at once, so nobody may find half a file under its name.
+        part = f'{at}.{os.getpid()}'
+        with open(part, 'wb') as f: f.write(body)
+        os.replace(part, at)
     return open(at, 'rb').read().decode()
 
 

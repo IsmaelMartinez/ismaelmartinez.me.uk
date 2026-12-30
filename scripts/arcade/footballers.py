@@ -377,6 +377,8 @@ CLOTH, CLOTH_STOPS = ('kit', 'stripe', 'trim', 'sock', 'cuff'), (0.27, 0.45, 0.7
 STOPS = (0.27, 0.45, 0.72)
 SHINE = 0.93
 SOFT = ('white', 'teeth', 'pupil', 'brow', 'mouth', 'flash', 'gold', 'base')
+# How far off nothing at all is: further than any camera stands.
+AWAY = 1e9
 # And these are one colour whatever the light does.
 FLAT = ('white', 'teeth', 'pupil', 'brow', 'mouth', 'flash')
 
@@ -391,7 +393,7 @@ def flatten(name):
     # And a small face is held up to the light a little, or on dark skin there is nothing in it but the eyes.
     if not name.startswith('sit'): lit = np.where(got['face'], lit * 1.08 + 0.09, lit)
     blocks = lambda m: m.reshape(H, SUB, W, SUB).swapaxes(1, 2).reshape(H, W, SUB * SUB)
-    I, L, Z = blocks(got['what'].astype(int)), blocks(lit), blocks(got['far'])
+    I, L, Z = blocks(got['what'].astype(int)), blocks(lit), blocks(np.where(on, got['far'], AWAY))
     share = np.stack([(I == k).mean(-1) for k in range(len(MATS))], -1)
     solid_ = share[..., 0] < 0.5
     vote = share.copy(); vote[..., 0] = 0
@@ -405,13 +407,14 @@ def flatten(name):
         for y, x in zip(*np.nonzero(m)):
             a, b = slice(max(0, y - 1), y + 2), slice(max(0, x - 1), x + 2); near = tone[a, b][m[a, b] == m[y, x]]
             if (near == tone[y, x]).sum() < 3 and len(near) > 4: tone[y, x] = np.sort(near)[len(near) // 2]
-    # Whatever is well behind what it touches is drawn dark along that edge: 0 its shadow, 6 the line itself. Fingers are thin.
-    near = np.where(solid_, np.min(Z, -1), 1e4); edge = np.zeros((H, W))
+    # Whatever is well behind what it touches is drawn dark along that edge: 0 its shadow, 6 the line itself. Fingers are thin, but a tilted palm
+    # must not pass for one.
+    near = np.where(solid_, np.min(Z, -1), AWAY); edge = np.zeros((H, W))
     for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-        o = np.roll(near, (dy, dx), (0, 1)); edge = np.maximum(edge, np.where((o < 9e3) & (near < 9e3), near - o, 0))
+        o = np.roll(near, (dy, dx), (0, 1)); edge = np.maximum(edge, np.where((o < AWAY) & (near < AWAY), near - o, 0))
     soft = np.isin(m, [ID[k] for k in SOFT]); hand = m == ID['hand']
-    tone[(m > 0) & ~soft & (edge > np.where(hand, 0.8, 3.2))] = 0
-    tone[(m > 0) & ~soft & (edge > np.where(hand, 2.0, 7))] = 6
+    tone[(m > 0) & ~soft & (edge > np.where(hand, 2.6, 3.2))] = 0
+    tone[(m > 0) & ~soft & (edge > np.where(hand, 5, 7))] = 6
     tone[np.isin(m, [ID[k] for k in FLAT])] = 2
     return m, tone
 
@@ -456,12 +459,21 @@ def write():
     """Every figure as runs of pixels: a letter for what it is, a letter for how many."""
     import json
     got = {n: (np.load(os.path.join(OUT, n + '.npz')), json.load(open(os.path.join(OUT, n + '.json')))) for n in SHOTS}
-    inks = sorted({int(v) for z, _ in got.values() for v in np.unique(z['m'] * 8 + z['t'] * (z['m'] > 0))})
-    assert len(inks) <= len(CODE), len(inks); print(len(inks), 'inks')
+    seen = {n: z['m'] * 8 + z['t'] * (z['m'] > 0) for n, (z, _) in got.items()}
+    # One letter an ink: the rarest shades go with the nearest of the same stuff until there are letters enough.
+    count = {int(v): 0 for q in seen.values() for v in np.unique(q)}
+    for v in count: count[v] = sum(int((q == v).sum()) for q in seen.values())
+    into, depth = {}, lambda v: -0.5 if v % 8 == 6 else v % 8
+    while len(count) > len(CODE):
+        rare = min((v for v in count if v and any(w != v and w // 8 == v // 8 for w in count)), key=count.get)
+        near = min((w for w in count if w != rare and w // 8 == rare // 8), key=lambda w: abs(depth(w) - depth(rare)))
+        count[near] += count[rare]; print('ink', rare, 'into', near, count.pop(rare), 'pixels'); into[rare] = near
+    for old, new in into.items(): seen = {n: np.where(q == old, new, q) for n, q in seen.items()}
+    inks = sorted(count); print(len(inks), 'inks')
     code = {v: CODE[i] for i, v in enumerate(inks)}
     out, size = [], 0
     for n, (z, info) in got.items():
-        v = z['m'] * 8 + z['t'] * (z['m'] > 0)
+        v = seen[n]
         ys, xs = np.nonzero(v); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         flat = v[y0:y1, x0:x1].ravel(); cuts = np.flatnonzero(np.diff(flat)) + 1
         runs = ''

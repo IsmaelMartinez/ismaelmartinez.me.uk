@@ -280,9 +280,9 @@ export function initLemmingsGame(): void {
   let concededAt: number | null = null;
   // Progress lives in its own key; older installs stored it as the table's
   // "score", which loadClearedLevels migrates on first read.
-  let cleared = loadClearedLevels(board.best(), LEVELS.length);
+  const cleared = loadClearedLevels(board.best());
 
-  bestLevel.textContent = cleared.toString();
+  bestLevel.textContent = cleared.size.toString();
   // The persisted personal best was banked but never shown (#267). It is read
   // rather than armed: this cabinet still does not call beginRun, so nothing
   // here arms the mid-run record toast.
@@ -390,7 +390,7 @@ export function initLemmingsGame(): void {
     savedCount.textContent = saved.toString();
     outCount.textContent = critters.filter(isActive).length.toString();
     runScoreEl.textContent = runScore.toString();
-    bestLevel.textContent = cleared.toString();
+    bestLevel.textContent = cleared.size.toString();
     const progress = rescueProgress(saved, def.needed);
     if (progressFill) progressFill.style.width = `${(progress * 100).toFixed(1)}%`;
     if (progressBar) {
@@ -593,9 +593,9 @@ export function initLemmingsGame(): void {
     // The readout in the header stops with the level, so it is given the bonuses here.
     runScoreEl.textContent = runScore.toString();
     if (won) {
-      cleared = Math.max(cleared, levelIndex + 1);
+      cleared.add(def.id);
       saveClearedLevels(cleared);
-      bestLevel.textContent = cleared.toString();
+      bestLevel.textContent = cleared.size.toString();
       // Keep the run's points safe even if the tab closes mid-run. This
       // cabinet never calls beginRun, so the record celebration is never armed
       // and banking here cannot fire a mid-run record toast.
@@ -1065,11 +1065,11 @@ export function initLemmingsGame(): void {
   }
 
   // Level-select: jump to any level unlocked so far. Unlock state is derived
-  // from `cleared` (the highest level cleared, the game's single progress
-  // source of truth) — clearing a level opens the next, never a separate flag.
+  // from `cleared` (the levels cleared, the game's single progress source of
+  // truth) — clearing a level opens the next, never a separate flag.
   function buildLevelGrid() {
     levelGrid.textContent = '';
-    for (const item of levelSelectItems(LEVELS.length, cleared)) {
+    for (const item of levelSelectItems(LEVELS.map(level => level.id), cleared)) {
       const cell = document.createElement('button');
       cell.type = 'button';
       cell.className = 'level-cell';

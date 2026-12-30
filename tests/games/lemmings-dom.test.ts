@@ -185,7 +185,7 @@ function startLevel(id: string, { count = true } = {}): void {
   // The canvas has no layout in jsdom; give it one so pointer taps map 1:1
   // onto level coordinates through the hi-DPI helper's toLogical.
   mountHtml(GAME_HTML, { canvasSize: [LEVEL_W, LEVEL_H] });
-  localStorage.setItem('critter-cleared-levels', String(LEVELS.length));
+  localStorage.setItem('critter-cleared-ids', LEVELS.map(level => level.id).join(','));
   initLemmingsGame();
   // After init, so the clock starts at or after the loop's own `last`: every
   // frame's delta is then at least the 250ms cap and lands exactly 15 ticks.
@@ -651,6 +651,38 @@ describe('the count before a level', () => {
     expect(num('out-count')).toBe(0);
     step();
     expect(num('out-count')).toBe(1);
+
+    // Conceded, and tried again.
+    pressNuke();
+    pressNuke();
+    expect(runUntilResult(1200)).not.toBeNull();
+    const retry = document.getElementById('retry-btn') as HTMLButtonElement;
+    expect(retry.style.display).not.toBe('none');
+    retry.click();
+    step(COUNT_FRAMES);
+    expect(num('out-count')).toBe(0);
+    step();
+    expect(num('out-count')).toBe(1);
+  });
+
+  it('writes three, two, one and the word to go on the picture', () => {
+    const drawn: string[] = [];
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+      const ctx = get.call(this, '2d') as CanvasRenderingContext2D;
+      return new Proxy(ctx, {
+        get: (target, key) => (key === 'fillText' ? (text: string) => void drawn.push(text) : Reflect.get(target, key))
+      });
+    } as unknown as HTMLCanvasElement['getContext'];
+    startLevel('first-steps', { count: false });
+    const seen: string[] = [];
+    for (let i = 0; i < COUNT_FRAMES + 2; i++) {
+      drawn.length = 0;
+      step();
+      const word = drawn.find(text => /^([123]|Go!)$/.test(text));
+      if (word && seen[seen.length - 1] !== word) seen.push(word);
+    }
+    expect(seen).toEqual(['3', '2', '1', 'Go!']);
   });
 });
 
@@ -777,13 +809,14 @@ describe('the music follows the acts', () => {
   });
 
   it("rotates to the next act's tune when play crosses into it", () => {
-    // Steel Floor closes Act I: a spade in the earth on the right clears it.
-    startLevel('steel-floor');
+    // Traffic Duty closes Act I: one blocker turns the whole crowd back to the door.
+    startLevel('traffic-duty');
     const act1 = playing();
     expect(act1.options).toBe(ACT_MUSIC[0]);
-    selectSkill('digger');
-    for (let i = 0; i < 80 && skillCount('digger') === 3; i++) {
-      tap(270, 114);
+    selectSkill('blocker');
+    const dealt = skillCount('blocker');
+    for (let i = 0; i < 80 && skillCount('blocker') === dealt; i++) {
+      tap(190, 154);
       step();
     }
     expect(runUntilResult(6000)).not.toBeNull();
@@ -882,7 +915,7 @@ describe('the last level ends the game on its own phrase (#417)', () => {
     });
     const { initLemmingsGame: init } = await import('../../src/games/lemmings/game');
     mountHtml(GAME_HTML, { canvasSize: [LEVEL_W, LEVEL_H] });
-    localStorage.setItem('critter-cleared-levels', '1');
+    localStorage.setItem('critter-cleared-ids', 'first-steps');
     init();
     frames.syncClock();
     (document.getElementById('level-select-btn') as HTMLButtonElement).click();

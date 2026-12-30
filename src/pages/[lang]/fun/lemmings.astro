@@ -774,6 +774,12 @@ const hintAttrs = Object.fromEntries(
   }
 
   @media (orientation: landscape) and (max-height: 500px) {
+    /* Everything but the picture is one narrow column here, and what has to be
+       pressed comes before what is read once. */
+    .is-full > .level-hint {
+      order: 1;
+    }
+
     .is-full .skill-bar .skill-art {
       display: none;
     }

@@ -228,7 +228,7 @@ export const translations = {
     'fun.lemmings.hint.secondWind':
       'The valley is too deep to climb out — build a staircase up the far bank and the crowd follows.',
     'fun.lemmings.hint.acrossTheGorge':
-      'One bag of bricks cannot span the gorge. Tap the Builder again before it runs out, or put another to work at the tip.',
+      'One bag of bricks falls short of the far side. Start at the very edge, and tap the Builder again before it runs out.',
     'fun.lemmings.hint.theGauntlet':
       'Bash the earth wall on the left, build over the steel on the right — and watch the clock.',
     'fun.lemmings.hint.lastStand':
@@ -236,21 +236,21 @@ export const translations = {
     'fun.lemmings.hint.thinIce':
       'No spades here, but the floor is paper-thin: one Bomber blows a way down for everyone else.',
     'fun.lemmings.hint.cellarDoor':
-      'Steel covers the exit\'s half. Dig down on the left, then bash along through the cellar wall.',
+      'The floor is steel on the exit\'s side. Dig down on the left, then bash through the cellar wall.',
     'fun.lemmings.hint.theIsland':
       'The door is on an island. Bridge the gap on both sides: tap a Builder right at each edge.',
     'fun.lemmings.hint.threeBasements':
       'Three steel floors, each with one patch of earth at the opposite end. Dig, cross over, dig again.',
     'fun.lemmings.hint.steelFoot':
-      'The hill stands on steel. Build a ramp beside it first, then bash in from the top of the ramp.',
+      'The hill stands on a sheet of steel. Build a ramp up onto the sheet, then bash in above it.',
     'fun.lemmings.hint.threeFlights':
       'The door is three staircases up. Tap the Builder again before the bricks run out and it keeps going.',
     'fun.lemmings.hint.holdTheBridge':
-      'Send one Builder ahead, hold the rest with a Blocker, and top the bricks up all the way over. Then blow the Blocker up to let the crowd go.',
+      'Send a Builder ahead and keep topping its bricks up. Hold the rest with a Blocker, and blow it up at the end.',
     'fun.lemmings.hint.bothEndsBurning':
       'Dig the left crowd out of the loft, bash the right crowd through the wall, and mind the clock.',
     'fun.lemmings.hint.landingPad':
-      'Only two umbrellas. Float one critter down to build a ramp under the ledge, hold the rest with a Blocker, then blow it up: they will land on the ramp.',
+      'Float one down to build a ramp under the ledge, topped up once. Hold the rest with a Blocker, then blow it up.',
     'fun.lemmings.score': 'Score',
     'fun.lemmings.timeBonus': 'Time bonus',
     'fun.lemmings.perfectBonus': 'Nobody lost!',
@@ -1032,7 +1032,7 @@ export const translations = {
     'fun.lemmings.hint.secondWind':
       'El valle es demasiado hondo para salir andando: construye una escalera por la ladera opuesta y el grupo te sigue.',
     'fun.lemmings.hint.acrossTheGorge':
-      'Un saco de ladrillos no cruza el barranco. Toca otra vez al Constructor antes de que se le acaben, o pon a otro en la punta.',
+      'Un saco de ladrillos no llega al otro lado. Empieza justo en el borde y toca otra vez al Constructor antes de que se le acaben.',
     'fun.lemmings.hint.theGauntlet':
       'Perfora el muro de tierra a la izquierda, construye sobre el acero a la derecha… y vigila el reloj.',
     'fun.lemmings.hint.lastStand':
@@ -1040,21 +1040,21 @@ export const translations = {
     'fun.lemmings.hint.thinIce':
       'Aquí no hay palas, pero el suelo es finísimo: un Explosivo abre el camino hacia abajo para todos los demás.',
     'fun.lemmings.hint.cellarDoor':
-      'El acero cubre la mitad de la salida. Excava a la izquierda y luego perfora el muro del sótano.',
+      'El suelo del lado de la salida es de acero. Excava a la izquierda y luego perfora el muro del sótano.',
     'fun.lemmings.hint.theIsland':
       'La puerta está en una isla. Tiende un puente a cada lado: pon un Constructor justo en cada borde.',
     'fun.lemmings.hint.threeBasements':
       'Tres suelos de acero, cada uno con un trozo de tierra en el extremo opuesto. Excava, cruza y vuelve a excavar.',
     'fun.lemmings.hint.steelFoot':
-      'La colina descansa sobre acero. Construye una rampa al lado y perfora desde lo alto de la rampa.',
+      'La colina descansa sobre una plancha de acero. Sube a ella con una rampa y perfora por encima.',
     'fun.lemmings.hint.threeFlights':
       'La puerta está tres escaleras más arriba. Toca otra vez al Constructor antes de que se quede sin ladrillos y seguirá.',
     'fun.lemmings.hint.holdTheBridge':
-      'Manda un Constructor por delante, frena al resto con un Bloqueador y dale más ladrillos hasta el otro lado. Luego haz volar al Bloqueador para soltar al grupo.',
+      'Manda un Constructor y ve dándole más ladrillos. Frena al resto con un Bloqueador y hazlo volar al final.',
     'fun.lemmings.hint.bothEndsBurning':
       'Excava para sacar al grupo izquierdo del altillo, perfora el muro para el derecho y vigila el reloj.',
     'fun.lemmings.hint.landingPad':
-      'Solo hay dos paraguas. Baja a un bicho para que construya una rampa bajo la repisa, frena al resto con un Bloqueador y luego hazlo volar: caerán sobre la rampa.',
+      'Baja a uno en paraguas: que haga una rampa de dos sacos bajo la repisa. Frena al resto con un Bloqueador y hazlo volar.',
     'fun.lemmings.score': 'Puntos',
     'fun.lemmings.timeBonus': 'Bonus de tiempo',
     'fun.lemmings.perfectBonus': '¡Sin bajas!',
@@ -1836,7 +1836,7 @@ export const translations = {
     'fun.lemmings.hint.secondWind':
       'La vall és massa fonda per sortir caminant: construeix una escala pel vessant oposat i el grup et segueix.',
     'fun.lemmings.hint.acrossTheGorge':
-      'Un sac de maons no creua el barranc. Torna a tocar el Constructor abans que se li acabin, o posa\'n un altre a la punta.',
+      'Un sac de maons no arriba a l\'altra banda. Comença just a la vora i torna a tocar el Constructor abans que se li acabin.',
     'fun.lemmings.hint.theGauntlet':
       'Perfora el mur de terra a l\'esquerra, construeix sobre l\'acer a la dreta… i vigila el rellotge.',
     'fun.lemmings.hint.lastStand':
@@ -1844,21 +1844,21 @@ export const translations = {
     'fun.lemmings.hint.thinIce':
       'Aquí no hi ha pales, però el terra és primíssim: un Explosiu obre el camí cap avall per a tots els altres.',
     'fun.lemmings.hint.cellarDoor':
-      'L\'acer cobreix la meitat de la sortida. Cava a l\'esquerra i després perfora el mur del soterrani.',
+      'El terra del costat de la sortida és d\'acer. Cava a l\'esquerra i després perfora el mur del soterrani.',
     'fun.lemmings.hint.theIsland':
       'La porta és en una illa. Fes un pont a cada costat: posa un Constructor just a cada vora.',
     'fun.lemmings.hint.threeBasements':
       'Tres terres d\'acer, cadascun amb un tros de terra a l\'extrem oposat. Cava, creua i torna a cavar.',
     'fun.lemmings.hint.steelFoot':
-      'El turó descansa sobre acer. Construeix una rampa al costat i perfora des de dalt de la rampa.',
+      'El turó descansa sobre una planxa d\'acer. Puja-hi amb una rampa i perfora per sobre.',
     'fun.lemmings.hint.threeFlights':
       'La porta és tres escales més amunt. Torna a tocar el Constructor abans que es quedi sense maons i continuarà.',
     'fun.lemmings.hint.holdTheBridge':
-      'Envia un Constructor al davant, atura la resta amb un Bloquejador i dona-li més maons fins a l\'altra banda. Després fes volar el Bloquejador per deixar anar el grup.',
+      'Envia un Constructor i ves donant-li més maons. Atura la resta amb un Bloquejador i fes-lo volar al final.',
     'fun.lemmings.hint.bothEndsBurning':
       'Cava per treure el grup esquerre de les golfes, perfora el mur per al dret i vigila el rellotge.',
     'fun.lemmings.hint.landingPad':
-      'Només hi ha dos paraigües. Fes baixar una bestiola perquè construeixi una rampa sota la lleixa, atura la resta amb un Bloquejador i després fes-lo volar: cauran sobre la rampa.',
+      'Fes-ne baixar una amb paraigua: que faci una rampa de dos sacs sota la lleixa. Atura la resta amb un Bloquejador i fes-lo volar.',
     'fun.lemmings.score': 'Punts',
     'fun.lemmings.timeBonus': 'Bonus de temps',
     'fun.lemmings.perfectBonus': 'Sense baixes!',

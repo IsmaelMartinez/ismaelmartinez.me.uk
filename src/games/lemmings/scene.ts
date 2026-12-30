@@ -74,7 +74,7 @@ const TAU = Math.PI * 2;
 /** How far along its act's panorama each level looks, by its place in the act. */
 const VIEWS = [36, 118, 74, 0, 160, 96, 140, 54, 20];
 /** How far a cave level's wall is slid along, by the level's id, where its openings would show the mill or a cabin cut in half. */
-const WALL_SHIFT: Record<string, number> = { 'dig-down': 94, 'steel-floor': 97 };
+const WALL_SHIFT: Record<string, number> = { 'dig-down': 94, 'thin-ice': 24, 'steel-floor': 97 };
 /** How far along its act's panorama a level looks. */
 export const viewOf = (level: number): number => VIEWS[level - ACT_STARTS[actOf(level)]];
 

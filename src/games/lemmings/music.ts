@@ -42,17 +42,17 @@
  *   G major, 132 bpm. The simplest tune anyone knows, for the levels that
  *   teach; its answer bars get cheeky octave pops, and a trio in C major sits
  *   in the middle as a music-hall march has one.
- * - Act II, first chains (10-18): Mozart's Rondo alla Turca (K. 331, 1783),
+ * - Act II, first chains (10-17): Mozart's Rondo alla Turca (K. 331, 1783),
  *   A minor, 120 bpm. Running sixteenths in chains, for the levels that chain
  *   skills; the left hand is Mozart's own (a bass note, then three chord
  *   eighths), the kick is the janissary bass drum on every beat.
- * - Act III, less room (19-27): Pachelbel's Canon in D (c. 1700), D major,
+ * - Act III, less room (18-26): Pachelbel's Canon in D (c. 1700), D major,
  *   116 bpm. A ground that never changes while the part above it keeps
  *   changing the rules, for the act that twists them: the ground is taken at
  *   half notes, and the upper part runs through four of Pachelbel's own
  *   variations (halves, the suspensions, the eighths, the sixteenths, each at
  *   half speed) and one original jig.
- * - Act IV, endgame (28-35): Offenbach's Galop infernal (Orphée aux enfers,
+ * - Act IV, endgame (27-35): Offenbach's Galop infernal (Orphée aux enfers,
  *   1858), the Can-Can, C major, 148 bpm. The fastest, loudest thing in the
  *   canon for the last act, with an original kick-line trio in F.
  *

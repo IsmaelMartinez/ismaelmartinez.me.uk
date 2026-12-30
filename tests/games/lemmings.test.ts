@@ -15,12 +15,14 @@ import {
   BUILD_INTERVAL,
   BOMBER_FUSE,
   type Critter,
-  type CritterWorld
+  type CritterWorld,
+  type Skill
 } from '../../src/games/lemmings/critter';
 import {
   buildLevel,
   atExit,
   levelHatches,
+  levelStock,
   actOf,
   ACT_STARTS,
   LEVELS,
@@ -35,7 +37,7 @@ import {
   type FieldState,
   type EndConditionState
 } from '../../src/games/lemmings/stall';
-import { playLevel, follow, effort, SOLUTIONS, type PlayOutcome } from './lemmings-policies';
+import { playLevel, follow, effort, windowOf, SOLUTIONS, type PlayOutcome } from './lemmings-policies';
 import { translations, locales, type TranslationKey } from '../../src/i18n/translations';
 import { viewOf } from '../../src/games/lemmings/scene';
 import { exitArrowAngle, rescueProgress } from '../../src/games/lemmings/hud';
@@ -482,10 +484,10 @@ describe('levels', () => {
     expect(LEVELS.filter(level => !level.hint).map(level => level.id)).toEqual([
       'first-steps',
       'dig-down',
+      'long-drop',
       'over-the-wall',
-      'traffic-duty',
       'step-up',
-      'long-drop'
+      'traffic-duty'
     ]);
   });
 
@@ -516,9 +518,9 @@ describe('levels', () => {
   it('puts every level in an act, which picks its score and its scenery', () => {
     expect(LEVELS.map((_, i) => actOf(i))).toEqual([
       ...Array(9).fill(0),
-      ...Array(9).fill(1),
+      ...Array(8).fill(1),
       ...Array(9).fill(2),
-      ...Array(8).fill(3)
+      ...Array(9).fill(3)
     ]);
     // Each level looks at a stretch of its act's panorama that is there.
     for (let i = 0; i < LEVELS.length; i++) expect(viewOf(i)).toBeGreaterThanOrEqual(0);
@@ -688,19 +690,55 @@ describe('levels — solvable playthroughs', () => {
     expectCleared(level, playLevel(level, follow(solution)), { nuked: solution.strands ?? false });
   });
 
-  it('gives every clock a sixth more than the solution takes, and never twice as long', () => {
+  it('sets every clock by when the quota is home, with time for everybody and none to stand about', () => {
     // At the release rate the page opens on, so a clock never needs the slider.
     for (const level of LEVELS) {
       if (level.timeLimit === undefined) continue;
-      const { ticks } = playLevel(level, follow(SOLUTIONS[level.id]));
-      expect(level.timeLimit / ticks, level.id).toBeGreaterThan(1.16);
-      expect(level.timeLimit / ticks, level.id).toBeLessThan(1.75);
+      const { quotaAt, saved, endedBy } = playLevel(level, follow(SOLUTIONS[level.id]));
+      expect(level.timeLimit / quotaAt!, level.id).toBeGreaterThan(1.4);
+      expect(level.timeLimit / quotaAt!, level.id).toBeLessThan(2.5);
+      expect(saved, level.id).toBe(level.spawnCount);
+      expect(endedBy, level.id).toBe('settled');
+    }
+  });
+
+  it('asks for no tap that has to land within less than eight pixels', () => {
+    // A critter walks a pixel a tick, so that is an eighth of a second.
+    for (const level of LEVELS) {
+      (SOLUTIONS[level.id].taps ?? []).forEach((row, i) =>
+        row.forEach((tap, j) => {
+          if (!tap.on) expect(windowOf(level, i, j), `${level.id}, the ${tap.skill}`).toBeGreaterThanOrEqual(8);
+        })
+      );
+    }
+  });
+
+  it('has no level of two taps or more that one tap would do', HEAVY, () => {
+    // Three of them had one, and stood ten or twenty places too late for it.
+    for (const level of LEVELS) {
+      const { umbrellas } = SOLUTIONS[level.id];
+      const { used } = playLevel(level, follow(SOLUTIONS[level.id]));
+      const taps = Object.entries(used).reduce((n, [skill, spent]) => n + (skill === 'floater' ? 0 : spent), 0);
+      if (taps < 2) continue;
+      const wins: string[] = [];
+      for (const [skill, dealt] of Object.entries(levelStock(level)) as [Skill, number][]) {
+        if (dealt === 0 || skill === 'floater') continue;
+        for (const dir of [1, -1] as const) {
+          for (let x = 8; x < LEVEL_W - 6; x += 4) {
+            const once = follow({ umbrellas, taps: [[{ skill, x: [x, x], dir }]] });
+            if (playLevel(level, once, { maxTicks: 4000 }).saved >= level.needed) wins.push(`${skill} at ${x}`);
+          }
+        }
+      }
+      expect(wins, level.id).toEqual([]);
     }
   });
 
   it.each([
     ['thin-ice', 'bomber'],
     ['traffic-duty', 'blocker'],
+    ['hold-the-line', 'blocker'],
+    ['down-and-up', 'builder'],
     ['cellar-door', 'basher'],
     ['cellar-door', 'digger'],
     ['steel-foot', 'builder'],
@@ -765,56 +803,38 @@ describe('levels — solvable playthroughs', () => {
     expect(outcome.nuked).toBe(true);
   });
 
-  it('across-the-gorge played the cheap way meets the quota and loses the bonus', () => {
+  it('across-the-gorge started too soon meets the quota and loses the bonus', () => {
     // The other half of #280's goal. Making the bonus reachable everywhere is
     // only worth something if it can still be missed, so here is the same level
-    // under the solution it used to ship with: hand the bricks over once and
-    // walk away. The quota comes home either way, and the crowd is one short.
-    let first = false;
-    let second = false;
-    const outcome = playLevel(
-      levelById('across-the-gorge'),
-      ({ critters, assign }) => {
-        if (!first) {
-          const w = critters.find(
-            c => c.state === 'walker' && c.dir === 1 && c.y === 159 && c.x >= 132 && c.x <= 138
-          );
-          if (w && assign(w, 'builder')) first = true;
-        }
-        if (first && !second) {
-          const w = critters.find(
-            c => c.state === 'walker' && c.dir === 1 && c.y < 155 && c.x >= 146
-          );
-          if (w && assign(w, 'builder')) second = true;
-        }
-      }
-    );
-    expect(outcome.saved).toBeGreaterThanOrEqual(levelById('across-the-gorge').needed);
+    // with the bridge begun a few steps short of the edge: it takes longer to
+    // reach the far side, and the next critter out walks off its tip.
+    const level = levelById('across-the-gorge');
+    const [first, ...more] = SOLUTIONS[level.id].taps![0];
+    const outcome = playLevel(level, follow({ taps: [[{ ...first, x: [140, 142] }, ...more]] }));
+    expect(outcome.saved).toBeGreaterThanOrEqual(level.needed);
     expect(outcome.lost).toBeGreaterThan(0);
     expect(
-      levelBonuses({
-        saved: outcome.saved,
-        needed: levelById('across-the-gorge').needed,
-        lost: outcome.lost,
-        ticks: outcome.ticks,
-        par: levelById('across-the-gorge').par
-      }).perfect
+      levelBonuses({ saved: outcome.saved, needed: level.needed, lost: outcome.lost, ticks: outcome.ticks, par: level.par }).perfect
     ).toBe(0);
+    // And one bag alone never gets there, as the hint says.
+    for (let x = 130; x <= 150; x += 2) {
+      expect(playLevel(level, follow({ taps: [[{ ...first, x: [x, x] }]] })).saved).toBe(0);
+    }
   });
 
   it('last-stand needs a third tap where the-gauntlet needs two', () => {
-    // The order puts Last Stand (25 here) above The Gauntlet (24). This is that claim as a
+    // The order puts Last Stand above The Gauntlet. This is that claim as a
     // measurement rather than an authored number, and it is the claim the old data
     // could not support, because the two levels were the same level.
     //
-    // Play 25 with the *shape* of 24's solution — bash the left wall, ramp the
-    // right crowd over the steel — and it falls short, because on 25 the ramp only
+    // Play it with the *shape* of the Gauntlet's solution — bash the left wall, ramp the
+    // right crowd over the steel — and it falls short, because here the ramp only
     // drops that crowd into a pocket behind a second earth wall. The ramp window is
     // read off the level's own steel stub rather than pinned, so this stays a
     // statement about what the level asks and not about where a rect happens to sit:
-    // give 25 back 24's geometry and the two assignments clear it, and this goes red.
+    // give it the Gauntlet's geometry and the two assignments clear it, and this goes red.
     const steel = levelById('last-stand').shapes.find(sh => sh.kind === 'rect' && sh.material === 'steel');
-    expect(steel, '25 should still field a steel stub for the right crowd').toBeTruthy();
+    expect(steel, 'it should still field a steel stub for the right crowd').toBeTruthy();
     const rampFrom = steel!.x + steel!.w - 1 + 8;
 
     let bashed = false;
@@ -841,7 +861,7 @@ describe('levels — solvable playthroughs', () => {
         }
       }
     );
-    expect(bashed && built, 'both of 24\u2019s assignments should land on 25 too').toBe(true);
+    expect(bashed && built, 'both of the Gauntlet\u2019s taps should land here too').toBe(true);
     expect(outcome.saved).toBeLessThan(levelById('last-stand').needed);
   });
 });
@@ -868,20 +888,20 @@ describe('levels — no level is ever unescapable', () => {
     const hung = LEVELS.filter((_, i) => ends[i].endedAt === null).map(level => level.id);
     expect(hung).toEqual([
       'dig-down',
-      'over-the-wall',
       'thin-ice',
-      'step-up',
       'steel-floor',
-      'second-wind',
+      'over-the-wall',
+      'step-up',
       'steel-seam',
       'over-the-steel',
+      'second-wind',
       'three-basements',
       'three-flights',
       'cellar-door',
-      'wall-and-step',
-      'up-and-over',
       'down-and-up',
-      'steel-foot'
+      'wall-and-step',
+      'steel-foot',
+      'up-and-over'
     ]);
     for (const o of ends) expect(o.nuked).toBe(false);
   });

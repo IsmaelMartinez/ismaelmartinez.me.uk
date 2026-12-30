@@ -59,6 +59,8 @@ export interface SimApi {
 
 export interface PlayOutcome {
   saved: number;
+  /** Tick the quota was home on, or null if it never was. */
+  quotaAt: number | null;
   /** What was spent, skill by skill. */
   used: Record<Skill, number>;
   /** Critters the level killed — deliberate detonations excluded, as in game.ts. */
@@ -66,8 +68,8 @@ export interface PlayOutcome {
   /**
    * One line per loss: which critter, on what tick, where, and what it was
    * doing. Only ever read by the assertion message, and worth the field —
-   * "lost 1 critter(s)" on a twenty-five level sweep is not enough to find the
-   * one that fell, and this is how level 23's faller was traced to the tip of
+   * "lost 1 critter(s)" on a sweep of the whole campaign is not enough to find the
+   * one that fell, and this is how Across the Gorge's faller was traced to the tip of
    * an unfinished span rather than to the near lip.
    */
   lostAt?: string[];
@@ -106,6 +108,7 @@ export function playLevel(
   const used = { blocker: 0, digger: 0, basher: 0, builder: 0, floater: 0, bomber: 0 };
   let critters: Critter[] = [];
   let saved = 0;
+  let quotaAt: number | null = null;
   let lost = 0;
   const lostAt: string[] = [];
   const deliberate = new Set<number>();
@@ -199,6 +202,7 @@ export function playLevel(
         c.state = 'exited';
         c.alive = false;
         saved++;
+        if (saved === level.needed) quotaAt = tick;
       }
     }
     critters = critters.filter(isActive);
@@ -226,10 +230,10 @@ export function playLevel(
       // Billed as game.ts bills it: the ticks that really elapsed, or the tick
       // the player conceded on when they did. An authored clock running out is
       // billed for the whole clock, standstill or no standstill.
-      return { saved, used, lost, lostAt, endedAt: tick, ticks: concededAt ?? tick, endedBy, nuked: nuking };
+      return { saved, quotaAt, used, lost, lostAt, endedAt: tick, ticks: concededAt ?? tick, endedBy, nuked: nuking };
     }
   }
-  return { saved, used, lost, lostAt, endedAt: null, ticks: concededAt ?? maxTicks, endedBy: null, nuked: nuking };
+  return { saved, quotaAt, used, lost, lostAt, endedAt: null, ticks: concededAt ?? maxTicks, endedBy: null, nuked: nuking };
 }
 
 /** One tap: which skill, and on whom. */
@@ -286,7 +290,6 @@ export function follow(solution: Solution): (api: SimApi) => void {
 
 const ANYWHERE = [0, 320] as const;
 const MORE_BRICKS: Tap = { skill: 'builder', x: ANYWHERE, on: 'builder' };
-const AT_THE_TIP: Tap = { skill: 'builder', x: [146, 159], y: [100, 158], dir: 1 };
 const nobodyBuilds = ({ critters }: SimApi): boolean => critters.every(c => c.state !== 'builder');
 
 /** How each level is done, by its id. */
@@ -314,7 +317,7 @@ export const SOLUTIONS: Record<string, Solution> = {
     taps: [
       [
         { skill: 'blocker', x: [200, 208], y: 119, dir: 1 },
-        { skill: 'digger', x: [112, 128], y: 119 }
+        { skill: 'digger', x: [10, 28], y: 119 }
       ]
     ]
   },
@@ -366,10 +369,7 @@ export const SOLUTIONS: Record<string, Solution> = {
   },
   'beat-the-drop': { umbrellas: 130, taps: [[{ skill: 'digger', x: [150, 170], y: 149 }]] },
   'second-wind': { taps: [[{ skill: 'builder', x: [198, 202], y: 159, dir: 1 }]] },
-  // Whoever comes to the open tip takes over there rather than stepping off it.
-  'across-the-gorge': {
-    taps: [[{ skill: 'builder', x: [132, 138], y: 159, dir: 1 }, AT_THE_TIP, AT_THE_TIP, AT_THE_TIP]]
-  },
+  'across-the-gorge': { taps: [[{ skill: 'builder', x: [146, 150], y: 159, dir: 1 }, MORE_BRICKS]] },
   'the-gauntlet': {
     taps: [
       [{ skill: 'basher', x: [104, 108], y: 179, dir: 1 }],
@@ -412,8 +412,8 @@ export const SOLUTIONS: Record<string, Solution> = {
   'steel-foot': {
     taps: [
       [
-        { skill: 'builder', x: [163, 168], y: 169, dir: 1 },
-        { skill: 'basher', x: [174, 179], y: [157, 158], dir: 1 }
+        { skill: 'builder', x: [143, 149], y: 169, dir: 1 },
+        { skill: 'basher', x: [170, 177], y: 161, dir: 1 }
       ]
     ]
   },
@@ -444,12 +444,41 @@ export const SOLUTIONS: Record<string, Solution> = {
       [
         { skill: 'floater', x: [40, 100], y: 69 },
         { skill: 'blocker', x: [60, 90], y: 69, when: ({ critters }) => critters.some(c => c.floater && c.y > 75) },
-        { skill: 'builder', x: [120, 125], y: 139, dir: -1 },
+        { skill: 'builder', x: [123, 134], y: 139, dir: -1 },
+        MORE_BRICKS,
         { skill: 'bomber', x: ANYWHERE, on: 'blocker', when: nobodyBuilds }
       ]
     ]
   }
 };
+
+/** Beyond this many pixels nobody has to aim. */
+const NO_AIM = 30;
+
+/**
+ * How many pixels in a row one tap of a solution may land on and still bring
+ * the quota home, up to `NO_AIM`. The crowd walks a pixel a tick, so six of them
+ * are a tenth of a second.
+ */
+export function windowOf(level: LevelDef, row: number, at: number): number {
+  const solution = SOLUTIONS[level.id];
+  const rows = solution.taps ?? [];
+  const [from, to] = rows[row][at].x;
+  const works = (x: number): boolean => {
+    const taps = rows.map((r, i) => r.map((tap, j) => (i === row && j === at ? { ...tap, x: [x, x] as const } : tap)));
+    return playLevel(level, follow({ ...solution, taps })).saved >= level.needed;
+  };
+  const middle = Math.round((from + to) / 2);
+  if (!works(middle)) return 0;
+  let first = middle;
+  let last = middle;
+  while (last - first + 1 < NO_AIM && works(first - 1)) first--;
+  while (last - first + 1 < NO_AIM && works(last + 1)) last++;
+  return last - first + 1;
+}
+
+/** What it costs to aim at a window: nothing, a little, or a good deal. */
+const aim = (width: number): number => (width >= NO_AIM ? 0 : width >= 12 ? 1 : width >= 8 ? 2 : 3);
 
 /** How much a level asks of a player, worked out from its solution and never written down by hand. */
 export function effort(level: LevelDef): number {
@@ -458,19 +487,21 @@ export function effort(level: LevelDef): number {
   const untouched = playLevel(level, () => {}, { nukeWhenStuck: false, maxTicks: 3000 });
   const skills = Object.values(played.used).filter(n => n > 0).length;
   const taps = Object.entries(played.used).reduce((n, [skill, spent]) => n + (skill === 'floater' ? 0 : spent), 0);
-  // A ramp has to start on the right few pixels; the other skills are not that particular.
-  const ramps = (solution.taps ?? []).flat().filter(tap => tap.skill === 'builder' && tap.on !== 'builder').length;
+  const aiming = (solution.taps ?? [])
+    .flatMap((row, i) => row.map((tap, j) => (tap.on ? 0 : aim(windowOf(level, i, j)))))
+    .reduce((sum, cost) => sum + cost, 0);
+  const clock = level.timeLimit === undefined ? 0 : level.timeLimit < 1.5 * played.quotaAt! ? 4 : 3;
   return (
     2 * skills +
     taps +
-    Math.min(ramps, 2) +
+    aiming +
     (played.used.floater > 0 ? 1 : 0) +
     // Left alone the crowd dies, so there is no time to look round first.
     (untouched.lost > 0 ? 1 : 0) +
-    // Something to do in two places at once.
-    ((solution.taps ?? []).length > 1 ? 1 : 0) +
+    // A second crowd to keep an eye on, or something to do in two places at once.
+    (level.hatch2 || (solution.taps ?? []).length > 1 ? 1 : 0) +
     (level.shapes.some(s => s.kind === 'rect' && s.material === 'steel') ? 1 : 0) +
     (level.needed / level.spawnCount > 0.75 ? 1 : 0) +
-    (level.timeLimit !== undefined ? 4 : 0)
+    clock
   );
 }

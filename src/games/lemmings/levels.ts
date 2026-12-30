@@ -9,17 +9,17 @@
  * The thirty-five levels go strictly from the easiest to the hardest, with no
  * easy one put among hard ones for a rest. How hard a level is, is worked out
  * from its solution (`effort` in tests/games/lemmings-policies.ts: how many
- * skills and taps, how exact they are, whether the crowd dies if left alone,
- * whether a clock runs), and lemmings.test.ts holds the order to it. They fall
+ * skills and taps, how many pixels each tap may be out by, whether the crowd
+ * dies if left alone, how close a clock runs), and lemmings.test.ts holds the order to it. They fall
  * into four acts, each with its own scenery and tune:
  *
- * - Act I (1-9): one skill at a time, each of the six met once on its own.
- * - Act II (10-18): one skill under a condition or several times over (steel,
- *   three floors, three flights), then the first pairs.
- * - Act III (19-27): pairs with less room for a mistake, the first clocks, and
- *   crowds that march off an edge.
- * - Act IV (28-35): three and four skills, two crowds and the short clocks,
- *   up to the long bridge that closes the campaign.
+ * - Act I (1-9): one skill at a time, each of the six met on its own.
+ * - Act II (10-17): one skill under a condition or several times over (steel,
+ *   three floors, three flights, a second bag of bricks).
+ * - Act III (18-26): the first clock and the pairs, with less and less room for
+ *   a mistake.
+ * - Act IV (27-35): two crowds, three and four skills and the short clocks, up
+ *   to the long bridge that closes the campaign.
  *
  * Every level is played to its quota by the headless suite in
  * tests/games/lemmings.test.ts.
@@ -76,9 +76,10 @@ export interface LevelDef {
   par: number;
   /**
    * Optional hard clock in simulation ticks (60/s): when it runs out the level
-   * ends immediately with whatever has been rescued so far. Between a sixth
-   * and three quarters more than the solution takes with the release slider
-   * untouched: enough to win without cranking it, not enough to stand about.
+   * ends immediately with whatever has been rescued so far. It is set against
+   * the tick the solution has its quota home with the release slider untouched
+   * (1.4 to 2.5 times that), and never so short that the slider is needed to
+   * bring everybody home.
    *
    * A level without one runs under no clock at all, not a hidden fallback:
    * every countdown a level runs under is on screen. A level whose crowd can no
@@ -161,11 +162,11 @@ export function atExit(c: Critter, def: LevelDef): boolean {
 
 /**
  * The 0-based index of each act's first level, from the header above: Act II
- * opens on level 10, Act III on 19 and Act IV on 28. Each act has its own score
+ * opens on level 10, Act III on 18 and Act IV on 27. Each act has its own score
  * (see music.ts), and only the last two have a tune for a clock running out, so
  * no timed level may stand in the first two.
  */
-export const ACT_STARTS: readonly number[] = [0, 9, 18, 27];
+export const ACT_STARTS: readonly number[] = [0, 9, 17, 26];
 
 /** The 0-based act a 0-based level index belongs to. */
 export function actOf(levelIndex: number): number {
@@ -224,21 +225,6 @@ export const LEVELS: LevelDef[] = [
     stock: { digger: 3, blocker: 2 },
     par: 3000
   },
-  // Over the Wall: a pillar too tall to climb; bash straight through it.
-  {
-    id: 'over-the-wall',
-    shapes: [
-      { kind: 'rect', x: 0, y: 160, w: 320, h: 40 },
-      { kind: 'rect', x: 0, y: 120, w: 6, h: 40 },
-      { kind: 'rect', x: 150, y: 100, w: 16, h: 60 }
-    ],
-    hatch: { x: 30, y: 120, dir: 1 },
-    exit: { x: 292, y: 159 },
-    spawnCount: 10,
-    needed: 5,
-    stock: { basher: 3, blocker: 2, builder: 2 },
-    par: 3000
-  },
   // Thin Ice: no spade in the hand, but the floor is so thin that one bomber's
   // crater goes right through it.
   {
@@ -259,37 +245,6 @@ export const LEVELS: LevelDef[] = [
     par: 2400,
     hint: 'fun.lemmings.hint.thinIce'
   },
-  // Traffic Duty: the crowd marches away from the door and off a cliff. One
-  // blocker, stood anywhere on the way, turns everybody round.
-  {
-    id: 'traffic-duty',
-    shapes: [
-      { kind: 'rect', x: 0, y: 160, w: 230, h: 40 },
-      { kind: 'rect', x: 0, y: 120, w: 6, h: 40 }
-    ],
-    hatch: { x: 120, y: 120, dir: 1 },
-    exit: { x: 34, y: 159 },
-    spawnCount: 10,
-    needed: 6,
-    stock: { blocker: 3 },
-    par: 1800
-  },
-  // Step Up: the exit sits on a ledge too tall to climb; build a ramp of
-  // treads up to it and the whole crowd follows the staircase home.
-  {
-    id: 'step-up',
-    shapes: [
-      { kind: 'rect', x: 0, y: 160, w: 320, h: 40 },
-      { kind: 'rect', x: 0, y: 120, w: 8, h: 40 },
-      { kind: 'rect', x: 240, y: 148, w: 80, h: 52 }
-    ],
-    hatch: { x: 30, y: 120, dir: 1 },
-    exit: { x: 292, y: 147 },
-    spawnCount: 10,
-    needed: 4,
-    stock: { builder: 4, blocker: 2 },
-    par: 3000
-  },
   // The Long Drop: a fatal fall from the ledge; pop an umbrella and float.
   {
     id: 'long-drop',
@@ -304,9 +259,9 @@ export const LEVELS: LevelDef[] = [
     stock: { floater: 10, blocker: 2, builder: 2 },
     par: 3000
   },
-  // Steel Floor: a sealed upper hall like level 4, but most of its floor
-  // is riveted steel that shrugs off every spade. Only the strip on the right
-  // is still earth — dig there and drop to the exit chamber below.
+  // The Steel Floor: dig-down's sealed hall again, but most of its floor is
+  // riveted steel that shrugs off every spade. Only the strip on the right is
+  // still earth: dig there and drop to the exit chamber below.
   {
     id: 'steel-floor',
     shapes: [
@@ -326,45 +281,51 @@ export const LEVELS: LevelDef[] = [
     par: 4200,
     hint: 'fun.lemmings.hint.steelFloor'
   },
-  // Two Streams: one hatch opens high over a cliff, the other at ground
-  // level. The low crowd strolls home; the high crowd needs umbrellas for a
-  // drop that would otherwise be fatal.
+  // Over the Wall: a pillar too tall to climb; bash straight through it.
   {
-    id: 'two-streams',
+    id: 'over-the-wall',
     shapes: [
-      { kind: 'rect', x: 0, y: 180, w: 320, h: 20 },
-      { kind: 'rect', x: 0, y: 70, w: 80, h: 8 },
-      { kind: 'rect', x: 0, y: 40, w: 6, h: 30 },
-      { kind: 'rect', x: 314, y: 150, w: 6, h: 30 }
+      { kind: 'rect', x: 0, y: 160, w: 320, h: 40 },
+      { kind: 'rect', x: 0, y: 120, w: 6, h: 40 },
+      { kind: 'rect', x: 150, y: 100, w: 16, h: 60 }
     ],
-    hatch: { x: 30, y: 30, dir: 1 },
-    hatch2: { x: 286, y: 140, dir: -1 },
-    exit: { x: 160, y: 179 },
-    spawnCount: 12,
-    needed: 8,
-    stock: { floater: 8, blocker: 2 },
-    par: 4200,
-    hint: 'fun.lemmings.hint.twoStreams'
+    hatch: { x: 30, y: 120, dir: 1 },
+    exit: { x: 292, y: 159 },
+    spawnCount: 10,
+    needed: 5,
+    stock: { basher: 3, blocker: 2, builder: 2 },
+    par: 3000
   },
-  // Second Wind: the deep breath before the final climb — a calm valley
-  // between the timed drop and the gorge relay. The crowd strolls down into
-  // the dip; one builder ramps the far bank a full staircase high and the
-  // whole crowd climbs out to the door. A single-skill breather, no clock.
+  // Step Up: the exit sits on a ledge too tall to climb; build a ramp of
+  // treads up to it and the whole crowd follows the staircase home.
   {
-    id: 'second-wind',
+    id: 'step-up',
     shapes: [
-      { kind: 'rect', x: 0, y: 148, w: 110, h: 52 }, // left plateau (feet 147)
-      { kind: 'rect', x: 110, y: 160, w: 100, h: 40 }, // valley floor (feet 159)
-      { kind: 'rect', x: 210, y: 148, w: 110, h: 52 }, // right plateau (exit side)
-      { kind: 'rect', x: 0, y: 118, w: 6, h: 30 } // left wall so spawns land on the plateau
+      { kind: 'rect', x: 0, y: 160, w: 320, h: 40 },
+      { kind: 'rect', x: 0, y: 120, w: 8, h: 40 },
+      { kind: 'rect', x: 240, y: 151, w: 80, h: 49 }
     ],
-    hatch: { x: 30, y: 118, dir: 1 },
-    exit: { x: 292, y: 147 },
+    hatch: { x: 30, y: 120, dir: 1 },
+    exit: { x: 292, y: 150 },
     spawnCount: 10,
     needed: 4,
-    stock: { builder: 5, blocker: 2, floater: 2 },
-    par: 3300,
-    hint: 'fun.lemmings.hint.secondWind'
+    stock: { builder: 4, blocker: 2 },
+    par: 3000
+  },
+  // Traffic Duty: the crowd marches away from the door and off a cliff. One
+  // blocker, stood anywhere on the way, turns everybody round.
+  {
+    id: 'traffic-duty',
+    shapes: [
+      { kind: 'rect', x: 0, y: 160, w: 230, h: 40 },
+      { kind: 'rect', x: 0, y: 120, w: 6, h: 40 }
+    ],
+    hatch: { x: 120, y: 120, dir: 1 },
+    exit: { x: 34, y: 159 },
+    spawnCount: 10,
+    needed: 6,
+    stock: { blocker: 3 },
+    par: 1800
   },
   // Steel Seam: the hall floor is riveted steel bar one earth seam on the
   // left. Spades bounce off the plate, so the only way down is to dig the seam
@@ -388,6 +349,26 @@ export const LEVELS: LevelDef[] = [
     par: 4200,
     hint: 'fun.lemmings.hint.steelSeam'
   },
+  // Two Streams: one hatch opens high over a cliff, the other at ground
+  // level. The low crowd strolls home; the high crowd needs umbrellas for a
+  // drop that would otherwise be fatal.
+  {
+    id: 'two-streams',
+    shapes: [
+      { kind: 'rect', x: 0, y: 180, w: 320, h: 20 },
+      { kind: 'rect', x: 0, y: 70, w: 80, h: 8 },
+      { kind: 'rect', x: 0, y: 40, w: 6, h: 30 },
+      { kind: 'rect', x: 314, y: 150, w: 6, h: 30 }
+    ],
+    hatch: { x: 30, y: 30, dir: 1 },
+    hatch2: { x: 286, y: 140, dir: -1 },
+    exit: { x: 160, y: 179 },
+    spawnCount: 12,
+    needed: 8,
+    stock: { floater: 8, blocker: 2 },
+    par: 4200,
+    hint: 'fun.lemmings.hint.twoStreams'
+  },
   // Over the Steel: a squat steel wall blocks the road. Bashers bounce
   // straight off it, so the only way past is a ramp up and over the top.
   {
@@ -405,6 +386,25 @@ export const LEVELS: LevelDef[] = [
     stock: { builder: 3, basher: 2, blocker: 2 },
     par: 3600,
     hint: 'fun.lemmings.hint.overTheSteel'
+  },
+  // Second Wind: the crowd strolls down into a dip it cannot climb out of. One
+  // builder ramps the far bank a full staircase high and everybody follows it to
+  // the door.
+  {
+    id: 'second-wind',
+    shapes: [
+      { kind: 'rect', x: 0, y: 148, w: 110, h: 52 }, // left plateau (feet 147)
+      { kind: 'rect', x: 110, y: 160, w: 100, h: 40 }, // valley floor (feet 159)
+      { kind: 'rect', x: 210, y: 148, w: 110, h: 52 }, // right plateau (exit side)
+      { kind: 'rect', x: 0, y: 118, w: 6, h: 30 } // left wall so spawns land on the plateau
+    ],
+    hatch: { x: 30, y: 118, dir: 1 },
+    exit: { x: 292, y: 147 },
+    spawnCount: 10,
+    needed: 4,
+    stock: { builder: 5, blocker: 2, floater: 2 },
+    par: 3300,
+    hint: 'fun.lemmings.hint.secondWind'
   },
   // Three Basements: three steel floors, each with a single patch of earth at
   // the far end from the last. Three spades, three shafts, all the way down.
@@ -446,46 +446,24 @@ export const LEVELS: LevelDef[] = [
     par: 3000,
     hint: 'fun.lemmings.hint.threeFlights'
   },
-  // Cellar Door: the floor over the exit's half is steel, so the way there is
-  // down through the earth on the left and then along, through the cellar wall.
+  // Across the Gorge: the floor tears open into a bottomless gorge and the far
+  // bank sits higher than the near one. One bag of bricks falls short even from
+  // the very edge, so the builder is handed another. Started too soon, the span
+  // opens late and the next critter walks off its tip.
   {
-    id: 'cellar-door',
+    id: 'across-the-gorge',
     shapes: [
-      { kind: 'rect', x: 0, y: 108, w: 180, h: 14 },
-      { kind: 'rect', x: 180, y: 108, w: 140, h: 14, material: 'steel' },
-      { kind: 'rect', x: 0, y: 76, w: 6, h: 32 },
-      { kind: 'rect', x: 314, y: 76, w: 6, h: 32 },
-      { kind: 'rect', x: 0, y: 122, w: 6, h: 42 },
-      { kind: 'rect', x: 314, y: 122, w: 6, h: 42 },
-      { kind: 'rect', x: 200, y: 122, w: 14, h: 42 }, // the cellar wall (bash)
-      { kind: 'rect', x: 0, y: 164, w: 320, h: 36 }
+      { kind: 'rect', x: 0, y: 160, w: 150, h: 40 },
+      { kind: 'rect', x: 168, y: 152, w: 152, h: 48 },
+      { kind: 'rect', x: 0, y: 120, w: 6, h: 40 }
     ],
-    hatch: { x: 50, y: 70, dir: 1 },
-    exit: { x: 288, y: 163 },
-    spawnCount: 10,
-    needed: 6,
-    stock: { digger: 2, basher: 2, blocker: 2 },
-    par: 3000,
-    hint: 'fun.lemmings.hint.cellarDoor'
-  },
-  // Wall and Step: an earth wall bars the road, and just past it the exit
-  // waits on a ledge. Bash straight through the wall, then build a staircase up
-  // to the door — the fist and the ramp back to back.
-  {
-    id: 'wall-and-step',
-    shapes: [
-      { kind: 'rect', x: 0, y: 168, w: 320, h: 32 }, // floor (feet 167)
-      { kind: 'rect', x: 0, y: 138, w: 6, h: 30 }, // left wall
-      { kind: 'rect', x: 150, y: 138, w: 14, h: 30 }, // earth wall (bash)
-      { kind: 'rect', x: 250, y: 156, w: 70, h: 44 } // exit ledge (feet 155, a full staircase up)
-    ],
-    hatch: { x: 30, y: 138, dir: 1 },
-    exit: { x: 292, y: 155 },
-    spawnCount: 10,
-    needed: 5,
-    stock: { basher: 3, builder: 3, blocker: 2 },
-    par: 3900,
-    hint: 'fun.lemmings.hint.wallAndStep'
+    hatch: { x: 30, y: 120, dir: 1 },
+    exit: { x: 292, y: 151 },
+    spawnCount: 12,
+    needed: 4,
+    stock: { builder: 5, blocker: 2, floater: 2, basher: 1 },
+    par: 4200,
+    hint: 'fun.lemmings.hint.acrossTheGorge'
   },
   // Down the Shaft: a fatal drop off the entry ledge onto a walled shelf
   // with no way off but through it. Float down to land safely, then dig a shaft
@@ -511,8 +489,8 @@ export const LEVELS: LevelDef[] = [
     par: 4200,
     hint: 'fun.lemmings.hint.downTheShaft'
   },
-  // Beat the Clock: the wall level again, but now against a hard timer.
-  // Trickling loses; crank the release rate, bash through, and hustle home.
+  // Beat the Clock: over-the-wall's pillar again, but now against a hard timer.
+  // Bash through at the first chance.
   {
     id: 'beat-the-clock',
     shapes: [
@@ -529,24 +507,48 @@ export const LEVELS: LevelDef[] = [
     timeLimit: 1200,
     hint: 'fun.lemmings.hint.beatTheClock'
   },
-  // Up and Over: a shelf too tall to climb, capped by a wall too tall to
-  // pass. Build a staircase up onto the shelf, then bash through the wall to
-  // the exit beyond it — a builder-then-basher combo.
+  // Hold the Line: the upper shelf ends in a bottomless cliff and is steel but
+  // for a strip behind the hatch, so a blocker has to turn the crowd back before
+  // anybody can dig a way down to the exit.
   {
-    id: 'up-and-over',
+    id: 'hold-the-line',
     shapes: [
-      { kind: 'rect', x: 0, y: 170, w: 320, h: 30 },
-      { kind: 'rect', x: 0, y: 140, w: 6, h: 30 },
-      { kind: 'rect', x: 200, y: 158, w: 120, h: 42 },
-      { kind: 'rect', x: 250, y: 120, w: 14, h: 38 }
+      { kind: 'rect', x: 0, y: 120, w: 36, h: 16 },
+      { kind: 'rect', x: 36, y: 120, w: 194, h: 16, material: 'steel' },
+      { kind: 'rect', x: 0, y: 88, w: 6, h: 32 },
+      { kind: 'rect', x: 0, y: 168, w: 200, h: 32 },
+      { kind: 'rect', x: 0, y: 138, w: 6, h: 30 },
+      { kind: 'rect', x: 194, y: 138, w: 6, h: 30 }
     ],
-    hatch: { x: 30, y: 140, dir: 1 },
-    exit: { x: 300, y: 157 },
+    hatch: { x: 40, y: 90, dir: 1 },
+    exit: { x: 40, y: 167 },
     spawnCount: 10,
     needed: 4,
-    stock: { builder: 4, basher: 4, blocker: 2 },
+    stock: { blocker: 2, digger: 3, builder: 2, floater: 2 },
     par: 3600,
-    hint: 'fun.lemmings.hint.upAndOver'
+    hint: 'fun.lemmings.hint.holdTheLine'
+  },
+  // Cellar Door: the floor over the exit's half is steel, so the way there is
+  // down through the earth on the left and then along, through the cellar wall.
+  {
+    id: 'cellar-door',
+    shapes: [
+      { kind: 'rect', x: 0, y: 108, w: 180, h: 14 },
+      { kind: 'rect', x: 180, y: 108, w: 140, h: 14, material: 'steel' },
+      { kind: 'rect', x: 0, y: 76, w: 6, h: 32 },
+      { kind: 'rect', x: 314, y: 76, w: 6, h: 32 },
+      { kind: 'rect', x: 0, y: 122, w: 6, h: 42 },
+      { kind: 'rect', x: 314, y: 122, w: 6, h: 42 },
+      { kind: 'rect', x: 200, y: 122, w: 14, h: 42 }, // the cellar wall (bash)
+      { kind: 'rect', x: 0, y: 164, w: 320, h: 36 }
+    ],
+    hatch: { x: 50, y: 70, dir: 1 },
+    exit: { x: 288, y: 163 },
+    spawnCount: 10,
+    needed: 6,
+    stock: { digger: 2, basher: 2, blocker: 2 },
+    par: 3000,
+    hint: 'fun.lemmings.hint.cellarDoor'
   },
   // Into the Pit: the hatch hangs high over a walled pit — the drop is
   // fatal without an umbrella, and the walls are too tall to climb. Float
@@ -567,13 +569,14 @@ export const LEVELS: LevelDef[] = [
     par: 4200,
     hint: 'fun.lemmings.hint.intoThePit'
   },
-  // Down and Up: a sealed upper hall over a lower one whose exit stands
-  // on a plinth too tall to climb. Dig through the floor, then build a ramp
-  // up to the door — the descent and the climb in one level.
+  // Down and Up: a sealed upper hall over a lower one whose exit stands on a
+  // plinth too tall to climb. Dig through the floor, then build a ramp up to the
+  // door. The floor above the plinth is steel, or one shaft there would do.
   {
     id: 'down-and-up',
     shapes: [
-      { kind: 'rect', x: 0, y: 140, w: 320, h: 12 },
+      { kind: 'rect', x: 0, y: 140, w: 216, h: 12 },
+      { kind: 'rect', x: 216, y: 140, w: 104, h: 12, material: 'steel' },
       { kind: 'rect', x: 0, y: 110, w: 6, h: 30 },
       { kind: 'rect', x: 314, y: 110, w: 6, h: 30 },
       { kind: 'rect', x: 0, y: 188, w: 320, h: 12 },
@@ -589,35 +592,35 @@ export const LEVELS: LevelDef[] = [
     par: 4200,
     hint: 'fun.lemmings.hint.downAndUp'
   },
-  // Hold the Line: the upper shelf ends in a bottomless cliff, so a blocker
-  // has to turn the crowd back before they march off it while a digger opens a
-  // shaft down onto the lower floor and the exit. Blocker gates the dig.
+  // Wall and Step: an earth wall bars the road, and just past it the exit
+  // waits on a ledge. Bash straight through the wall, then build a staircase up
+  // to the door — the fist and the ramp back to back.
   {
-    id: 'hold-the-line',
+    id: 'wall-and-step',
     shapes: [
-      { kind: 'rect', x: 0, y: 120, w: 230, h: 16 },
-      { kind: 'rect', x: 0, y: 88, w: 6, h: 32 },
-      { kind: 'rect', x: 0, y: 168, w: 200, h: 32 },
-      { kind: 'rect', x: 0, y: 138, w: 6, h: 30 },
-      { kind: 'rect', x: 194, y: 138, w: 6, h: 30 }
+      { kind: 'rect', x: 0, y: 168, w: 320, h: 32 }, // floor (feet 167)
+      { kind: 'rect', x: 0, y: 138, w: 6, h: 30 }, // left wall
+      { kind: 'rect', x: 150, y: 138, w: 14, h: 30 }, // earth wall (bash)
+      { kind: 'rect', x: 250, y: 156, w: 70, h: 44 } // exit ledge (feet 155, a full staircase up)
     ],
-    hatch: { x: 40, y: 90, dir: 1 },
-    exit: { x: 40, y: 167 },
+    hatch: { x: 30, y: 138, dir: 1 },
+    exit: { x: 292, y: 155 },
     spawnCount: 10,
-    needed: 4,
-    stock: { blocker: 2, digger: 3, builder: 2, floater: 2 },
-    par: 3600,
-    hint: 'fun.lemmings.hint.holdTheLine'
+    needed: 5,
+    stock: { basher: 3, builder: 3, blocker: 2 },
+    par: 3900,
+    hint: 'fun.lemmings.hint.wallAndStep'
   },
-  // Steel Foot: a hill of earth standing on a steel plinth. A fist at ground
-  // level meets the steel, so build up beside it and tunnel in above.
+  // Steel Foot: a hill of earth on a sheet of steel that juts out before it. A
+  // fist at ground level meets the steel, so build up onto the sheet and tunnel
+  // in above it.
   {
     id: 'steel-foot',
     shapes: [
       { kind: 'rect', x: 0, y: 170, w: 320, h: 30 },
       { kind: 'rect', x: 0, y: 130, w: 6, h: 40 },
       { kind: 'rect', x: 314, y: 130, w: 6, h: 40 },
-      { kind: 'rect', x: 180, y: 162, w: 60, h: 8, material: 'steel' },
+      { kind: 'rect', x: 156, y: 162, w: 84, h: 8, material: 'steel' },
       { kind: 'rect', x: 180, y: 112, w: 60, h: 50 }
     ],
     hatch: { x: 30, y: 130, dir: 1 },
@@ -628,86 +631,24 @@ export const LEVELS: LevelDef[] = [
     par: 3300,
     hint: 'fun.lemmings.hint.steelFoot'
   },
-  // The Island: the door stands on an island over nothing at all, and a crowd
-  // comes at it from either side. Two bridges, one each way, about at once.
+  // Up and Over: a shelf too tall to climb, capped by a wall too tall to
+  // pass. Build a staircase up onto the shelf, then bash through the wall to
+  // the exit beyond it — a builder-then-basher combo.
   {
-    id: 'the-island',
+    id: 'up-and-over',
     shapes: [
-      { kind: 'rect', x: 0, y: 160, w: 100, h: 40 },
-      { kind: 'rect', x: 112, y: 160, w: 96, h: 40 },
-      { kind: 'rect', x: 220, y: 160, w: 100, h: 40 },
-      { kind: 'rect', x: 0, y: 120, w: 6, h: 40 },
-      { kind: 'rect', x: 314, y: 120, w: 6, h: 40 }
+      { kind: 'rect', x: 0, y: 170, w: 320, h: 30 },
+      { kind: 'rect', x: 0, y: 140, w: 6, h: 30 },
+      { kind: 'rect', x: 200, y: 158, w: 120, h: 42 },
+      { kind: 'rect', x: 250, y: 120, w: 14, h: 38 }
     ],
-    hatch: { x: 24, y: 120, dir: 1 },
-    hatch2: { x: 296, y: 120, dir: -1 },
-    exit: { x: 160, y: 159 },
-    spawnCount: 12,
-    needed: 8,
-    stock: { builder: 4, blocker: 2 },
-    par: 2700,
-    hint: 'fun.lemmings.hint.theIsland'
-  },
-  // Rush Hour: two hatches and a timer at once. The right-hand crowd
-  // walks straight to the door; the left-hand crowd faces a bottomless gap
-  // that needs a bridge before the clock — and the crowd — runs out.
-  {
-    id: 'rush-hour',
-    shapes: [
-      { kind: 'rect', x: 0, y: 176, w: 130, h: 24 },
-      { kind: 'rect', x: 142, y: 176, w: 178, h: 24 },
-      { kind: 'rect', x: 0, y: 146, w: 6, h: 30 },
-      { kind: 'rect', x: 314, y: 146, w: 6, h: 30 }
-    ],
-    hatch: { x: 30, y: 136, dir: 1 },
-    hatch2: { x: 290, y: 136, dir: -1 },
-    exit: { x: 240, y: 175 },
-    spawnCount: 12,
-    needed: 7,
-    stock: { builder: 2, blocker: 2, floater: 2 },
-    // Par sits well inside the clock: a clear between par and the limit earns
-    // no time bonus, so the bonus stays something to chase, not a given.
-    par: 1350,
-    timeLimit: 1500,
-    hint: 'fun.lemmings.hint.rushHour'
-  },
-  // Across the Gorge: the floor tears open into a bottomless gorge and
-  // the far bank sits higher than the near one. One builder can't span it —
-  // a second must take over at the tip of the first bridge, and every critter
-  // that wanders onto the unfinished span pays for the delay.
-  {
-    id: 'across-the-gorge',
-    shapes: [
-      { kind: 'rect', x: 0, y: 160, w: 150, h: 40 },
-      { kind: 'rect', x: 160, y: 152, w: 160, h: 48 },
-      { kind: 'rect', x: 0, y: 120, w: 6, h: 40 }
-    ],
-    hatch: { x: 30, y: 120, dir: 1 },
-    exit: { x: 292, y: 151 },
-    spawnCount: 12,
+    hatch: { x: 30, y: 140, dir: 1 },
+    exit: { x: 300, y: 157 },
+    spawnCount: 10,
     needed: 4,
-    stock: { builder: 5, blocker: 2, floater: 2, basher: 1 },
-    par: 4200,
-    hint: 'fun.lemmings.hint.acrossTheGorge'
-  },
-  // Grand Finale: float down off the ledge, bash through the wall, then
-  // build up to the exit. Every skill has its moment.
-  {
-    id: 'three-in-a-row',
-    shapes: [
-      { kind: 'rect', x: 0, y: 60, w: 90, h: 8 },
-      { kind: 'rect', x: 0, y: 180, w: 320, h: 20 },
-      { kind: 'rect', x: 0, y: 150, w: 6, h: 50 },
-      { kind: 'rect', x: 150, y: 130, w: 14, h: 50 },
-      { kind: 'rect', x: 272, y: 169, w: 48, h: 31 }
-    ],
-    hatch: { x: 24, y: 24, dir: 1 },
-    exit: { x: 296, y: 168 },
-    spawnCount: 12,
-    needed: 4,
-    stock: { floater: 12, basher: 3, builder: 4, blocker: 3, digger: 2 },
+    stock: { builder: 4, basher: 4, blocker: 2 },
     par: 3600,
-    hint: 'fun.lemmings.hint.threeInARow'
+    hint: 'fun.lemmings.hint.upAndOver'
   },
   // Beat the Drop: the hatch hangs high over a shallow earth pan. Pop
   // umbrellas so nobody splats, then dig through the pan to the exit chamber
@@ -727,9 +668,75 @@ export const LEVELS: LevelDef[] = [
     spawnCount: 10,
     needed: 5,
     stock: { floater: 14, digger: 3, blocker: 2 },
+    par: 960,
+    timeLimit: 1080,
+    hint: 'fun.lemmings.hint.beatTheDrop'
+  },
+  // Rush Hour: two hatches and a timer at once. The right-hand crowd
+  // walks straight to the door; the left-hand crowd faces a bottomless gap
+  // that needs a bridge before the clock — and the crowd — runs out.
+  {
+    id: 'rush-hour',
+    shapes: [
+      { kind: 'rect', x: 0, y: 176, w: 130, h: 24 },
+      { kind: 'rect', x: 138, y: 176, w: 182, h: 24 },
+      { kind: 'rect', x: 0, y: 146, w: 6, h: 30 },
+      { kind: 'rect', x: 314, y: 146, w: 6, h: 30 }
+    ],
+    hatch: { x: 30, y: 136, dir: 1 },
+    hatch2: { x: 290, y: 136, dir: -1 },
+    exit: { x: 240, y: 175 },
+    spawnCount: 12,
+    needed: 7,
+    stock: { builder: 2, blocker: 2, floater: 2 },
+    // Par sits well inside the clock: a clear between par and the limit earns
+    // no time bonus, so the bonus stays something to chase, not a given.
+    par: 960,
+    timeLimit: 1080,
+    hint: 'fun.lemmings.hint.rushHour'
+  },
+  // The Island: the door stands on an island over nothing at all, and a crowd
+  // comes at it from either side. Two bridges, one each way, about at once.
+  {
+    id: 'the-island',
+    shapes: [
+      { kind: 'rect', x: 0, y: 160, w: 104, h: 40 },
+      { kind: 'rect', x: 112, y: 160, w: 96, h: 40 },
+      { kind: 'rect', x: 216, y: 160, w: 104, h: 40 },
+      { kind: 'rect', x: 0, y: 120, w: 6, h: 40 },
+      { kind: 'rect', x: 314, y: 120, w: 6, h: 40 }
+    ],
+    hatch: { x: 24, y: 120, dir: 1 },
+    hatch2: { x: 296, y: 120, dir: -1 },
+    exit: { x: 160, y: 159 },
+    spawnCount: 12,
+    needed: 8,
+    stock: { builder: 4, blocker: 2 },
+    par: 2700,
+    hint: 'fun.lemmings.hint.theIsland'
+  },
+  // Both Ends Burning: one crowd shut in upstairs, one shut in behind a wall,
+  // a door between them and half a minute for the lot. Dig here, bash there.
+  {
+    id: 'both-ends-burning',
+    shapes: [
+      { kind: 'rect', x: 0, y: 110, w: 150, h: 12 },
+      { kind: 'rect', x: 0, y: 74, w: 6, h: 36 },
+      { kind: 'rect', x: 144, y: 74, w: 6, h: 36 },
+      { kind: 'rect', x: 0, y: 122, w: 6, h: 42 },
+      { kind: 'rect', x: 0, y: 164, w: 320, h: 36 },
+      { kind: 'rect', x: 214, y: 118, w: 14, h: 46 },
+      { kind: 'rect', x: 314, y: 124, w: 6, h: 40 }
+    ],
+    hatch: { x: 40, y: 72, dir: 1 },
+    hatch2: { x: 286, y: 124, dir: -1 },
+    exit: { x: 178, y: 163 },
+    spawnCount: 14,
+    needed: 10,
+    stock: { digger: 2, basher: 2, blocker: 2 },
     par: 1080,
     timeLimit: 1200,
-    hint: 'fun.lemmings.hint.beatTheDrop'
+    hint: 'fun.lemmings.hint.bothEndsBurning'
   },
   // The Long Way Home: the grand tour. Umbrellas off the entry ledge
   // onto the shelf, a safe hop down to the hall, a bash through the wall, and
@@ -754,29 +761,6 @@ export const LEVELS: LevelDef[] = [
     par: 5400,
     hint: 'fun.lemmings.hint.longWayHome'
   },
-  // Both Ends Burning: one crowd shut in upstairs, one shut in behind a wall,
-  // a door between them and half a minute for the lot. Dig here, bash there.
-  {
-    id: 'both-ends-burning',
-    shapes: [
-      { kind: 'rect', x: 0, y: 110, w: 150, h: 12 },
-      { kind: 'rect', x: 0, y: 74, w: 6, h: 36 },
-      { kind: 'rect', x: 144, y: 74, w: 6, h: 36 },
-      { kind: 'rect', x: 0, y: 122, w: 6, h: 42 },
-      { kind: 'rect', x: 0, y: 164, w: 320, h: 36 },
-      { kind: 'rect', x: 214, y: 118, w: 14, h: 46 },
-      { kind: 'rect', x: 314, y: 124, w: 6, h: 40 }
-    ],
-    hatch: { x: 40, y: 72, dir: 1 },
-    hatch2: { x: 286, y: 124, dir: -1 },
-    exit: { x: 178, y: 163 },
-    spawnCount: 14,
-    needed: 10,
-    stock: { digger: 2, basher: 2, blocker: 2 },
-    par: 1620,
-    timeLimit: 1800,
-    hint: 'fun.lemmings.hint.bothEndsBurning'
-  },
   // The Gauntlet: everything at once. Two crowds, one central door, a
   // hard clock: the left crowd must bash through an earth wall while the
   // right crowd builds over a steel stub no fist can dent.
@@ -795,16 +779,33 @@ export const LEVELS: LevelDef[] = [
     spawnCount: 14,
     needed: 8,
     stock: { basher: 2, builder: 3, blocker: 2, floater: 2, digger: 1 },
-    par: 1620,
-    timeLimit: 1800,
+    par: 1080,
+    timeLimit: 1200,
     hint: 'fun.lemmings.hint.theGauntlet'
   },
-  // Last Stand: the campaign's hardest, and the gauntlet's harder twin
-  // rather than its copy. 24 gives each crowd one barrier; here the right crowd
-  // gets two, so the ramp it builds over the steel stub only buys it a walk into
-  // an earth wall it must then bash. Both bashers are spoken for, a builder came
-  // out of the hand, and the clock is tighter than 24's rather than kinder, which
-  // is the whole difference the difficulty tiers claim between the two.
+  // Three in a Row: float down off the ledge, bash through the wall, then build
+  // up to the exit. Three skills, one after another.
+  {
+    id: 'three-in-a-row',
+    shapes: [
+      { kind: 'rect', x: 0, y: 60, w: 90, h: 8 },
+      { kind: 'rect', x: 0, y: 180, w: 320, h: 20 },
+      { kind: 'rect', x: 0, y: 150, w: 6, h: 50 },
+      { kind: 'rect', x: 150, y: 130, w: 14, h: 50 },
+      { kind: 'rect', x: 272, y: 169, w: 48, h: 31 }
+    ],
+    hatch: { x: 24, y: 24, dir: 1 },
+    exit: { x: 296, y: 168 },
+    spawnCount: 12,
+    needed: 4,
+    stock: { floater: 12, basher: 3, builder: 4, blocker: 3, digger: 2 },
+    par: 3600,
+    hint: 'fun.lemmings.hint.threeInARow'
+  },
+  // Last Stand: the-gauntlet's harder twin rather than its copy. There each
+  // crowd meets one barrier; here the right crowd gets two, so the ramp it
+  // builds over the steel stub only buys it a walk into an earth wall it must
+  // then bash. Both bashers are spoken for, and a builder came out of the hand.
   {
     id: 'last-stand',
     shapes: [
@@ -821,8 +822,8 @@ export const LEVELS: LevelDef[] = [
     spawnCount: 14,
     needed: 8,
     stock: { basher: 2, builder: 2, blocker: 2, floater: 2, digger: 1 },
-    par: 1380,
-    timeLimit: 1500,
+    par: 1080,
+    timeLimit: 1200,
     hint: 'fun.lemmings.hint.lastStand'
   },
   // The Landing Pad: the drop off the ledge kills and there are two umbrellas

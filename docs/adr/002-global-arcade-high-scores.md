@@ -92,7 +92,9 @@ The remedy there was a longer backoff, but a minute is longer than the client wa
 
 ## Resetting the boards (2026-12-30)
 
-The boards were reset for the public launch by moving them, not by deleting blobs: `BOARD_ERA` in `api/scores.ts` is part of every board's path, so a new value gives every game an empty board as soon as the Function is deployed. The previous boards stay in the store at `scores/<gameId>.json`, and setting the path back restores them. Deleting the blobs by hand would have raced the CDN, which can go on serving a deleted board for up to a minute, and could not be undone. Personal bests live on each visitor's own device and are not touched, nor is the CALCIO '90 league, which starts afresh every month by itself.
+The boards were reset for the public launch by moving them, not by deleting blobs: `BOARD_ERA` in `api/scores.ts` is part of every board's path, so a new value gives every game an empty board as soon as the Function is deployed. The previous boards stay in the store at `scores/<gameId>.json`, and setting the path back restores them. Deleting the blobs by hand would have raced the CDN, which can go on serving a deleted board for up to a minute, and could not be undone. The CALCIO '90 league is not touched, since it starts afresh every month by itself.
+
+Personal bests live on each visitor's own device and were reset the same way, by `BEST_ERA` in `src/games/engine/highscores.ts`, which is part of their keys. The migrations from the retired per-device tables and the older single-number keys went with it, or they would have put the old numbers back. Super Paddock's career, best laps, ghosts and medals are saves of its own and were left alone; only the best that the arcade floor shows for it was reset.
 
 ## References
 

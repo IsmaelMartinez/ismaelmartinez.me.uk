@@ -8,7 +8,6 @@ import {
   saveBest,
   loadInitials,
   saveInitials,
-  bestKey,
   type ScoreEntry
 } from '../../src/games/engine/highscores';
 import { fullBoard } from './board-fixtures';
@@ -103,66 +102,21 @@ describe('personal best', () => {
     expect(loadBest('cascade-countdown')).toBe(900);
   });
 
-  it('migrates the best row of a retired per-device table', () => {
-    store['arcade-hs-snake'] = JSON.stringify([entry('ISM', 900), entry('BBB', 300)]);
-    expect(loadBest('snake')).toBe(900);
-    // The migration is written through, so it survives the old table going.
-    delete store['arcade-hs-snake'];
-    expect(loadBest('snake')).toBe(900);
-  });
+  it('starts afresh, whatever was kept from before the launch', () => {
+    const old: Record<string, string> = {
+      'arcade-best-snake': '900',
+      'arcade-best-tanks-v2': '1480',
+      'arcade-hs-snake': JSON.stringify([entry('ISM', 900)]),
+      'snake-high-score': '340',
+      'city-record-pop': '750'
+    };
+    Object.assign(store, old);
+    for (const game of ['snake', 'tanks', 'city']) expect(loadBest(game)).toBe(0);
 
-  it('migrates the legacy single-number high score', () => {
-    store['snake-high-score'] = '340';
-    expect(loadBest('snake')).toBe(340);
-    delete store['snake-high-score'];
-    expect(loadBest('snake')).toBe(340);
-  });
-
-  it('prefers whichever retired source is higher', () => {
-    store['arcade-hs-city'] = JSON.stringify([entry('ISM', 200)]);
-    store['city-record-pop'] = '750';
-    expect(loadBest('city')).toBe(750);
-  });
-
-  it('does not migrate a legacy key for tanks (different metric)', () => {
-    store['tanks-victories'] = '7';
-    expect(loadBest('tanks')).toBe(0);
-  });
-
-  it('leaves a rescaled game\'s pre-bump best behind', () => {
-    // Tank Duel's old best was a match margin (100-400) and its ledger score
-    // runs into the thousands, so reading the old number back would seed the
-    // HUD with a baseline the first match clears — firing the one-time "New
-    // record!" toast on a run the player may well have lost. The bumped key
-    // is a fresh start, and no older source (which are all old-scale too) is
-    // consulted for it.
-    store['arcade-best-tanks'] = '340';
-    store['arcade-hs-tanks'] = JSON.stringify([entry('ISM', 400)]);
-    expect(loadBest('tanks')).toBe(0);
-    expect(bestKey('tanks')).toBe('arcade-best-tanks-v2');
-    // The retired row is left in place rather than deleted, as with the
-    // retired per-device tables.
-    expect(store['arcade-best-tanks']).toBe('340');
-    // The new key is an ordinary best from here on.
-    saveBest('tanks', 1480);
-    expect(loadBest('tanks')).toBe(1480);
-    expect(store[bestKey('tanks')]).toBe('1480');
-  });
-
-  it('survives a corrupt retired table', () => {
-    store['arcade-hs-snake'] = '{nope';
-    expect(loadBest('snake')).toBe(0);
-  });
-
-  it('ignores malformed rows inside a retired table', () => {
-    store['arcade-hs-snake'] = JSON.stringify([{ initials: 5 }, 'x', null, entry('ISM', 10)]);
+    // A lower score than the old best is a best again, and the old rows stay.
+    saveBest('snake', 10);
     expect(loadBest('snake')).toBe(10);
-  });
-
-  it('does not consult the retired sources once a best is stored', () => {
-    store[bestKey('snake')] = '10';
-    store['snake-high-score'] = '999';
-    expect(loadBest('snake')).toBe(10);
+    expect(store).toMatchObject(old);
   });
 
   it('remembers the last initials used, sanitised', () => {

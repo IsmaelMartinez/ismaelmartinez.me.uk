@@ -1,6 +1,7 @@
 /** The beach, from the wreck at one end to the hill at the other. Places are in pixels where a name does not say otherwise. */
 import { hash01 } from '../engine';
 import { at, oval, poly, slab, stroke, under, words, type Ctx } from './brush';
+import type { Shapes } from './fog';
 import { WIDTH } from './places';
 import { PIXEL } from './pixels';
 import { rowsOf } from './puppet';
@@ -752,7 +753,10 @@ function party(ctx: Ctx): void {
   for (const [cx, cy, n] of [[262, 158, 9], [290, 168, 7], [318, 158, 10], [346, 172, 8], [362, 159, 9], [408, 167, 7]]) {
     for (let i = 0; i < n; i++) box(ctx, PAPER[i % 5], cx + Math.round((hash01(i + cx, 81) - 0.5) * 22), cy + Math.round((hash01(i + cx, 83) - 0.5) * 8), 1 + (i % 2), 1);
   }
-  // A trumpet, for later.
+}
+
+/** A trumpet with nobody on the end of it, for as long as he leaves it there. */
+export function strayTrumpet(ctx: Ctx): void {
   under(ctx, 856, 335, 20);
   picture(ctx, rowsOf(`
     .................yg
@@ -869,6 +873,22 @@ export function beach(ctx: Ctx): void {
   // The stand the thistle grows in.
   for (let i = 0; i < 6; i++) clump(ctx, 471 + i * 4.5, 149 + (i % 2), 5, 5, 40 + i, GRASS);
 }
+
+/** The same for the fog, which leaves out the sand. */
+export const beachShapes: Shapes = {
+  back: [
+    ['far', headland],
+    ['near', ctx => [party, castle].forEach(draw => draw(ctx))]
+  ],
+  lost: [
+    ['far', ctx => {
+      lighthouse(ctx, 290, 172, 0.95);
+      hill(ctx);
+      manor(ctx, 1290, 112);
+    }],
+    ['near', ctx => [wreck, posts].forEach(draw => draw(ctx))]
+  ]
+};
 
 /** Posts for the gull, and the rules: painted live, because the sea comes up behind them. */
 export function posts(ctx: Ctx): void {

@@ -4,6 +4,9 @@
  * to the right; his arms and legs are posed from joints, with knees and elbows
  * that bend, and go in front of and behind them.
  */
+import type { Act } from './acting';
+import { HANDFUL, handful } from './icons';
+import type { Item } from './beats';
 import { mouthAt, phaseAt, ramp, rgb, Sheet, towards, DUSK, SUN, type Paint, type Picture, type Ramp } from './figure';
 import { draw, joint, rowsOf } from './puppet';
 
@@ -30,6 +33,11 @@ interface PacoLook {
   /** What the weather is doing to him, and how far it has got: a drop on its way down, a gust. */
   sky: Sky | null;
   beat: number;
+  /** What he does with himself, what he did before, and how many thirds of the way there he is. */
+  act: Act;
+  was: Act;
+  into: number;
+  held: Item | null;
 }
 
 /*
@@ -142,6 +150,89 @@ export const PAINT: Record<string, Paint> = {
   o: [245, 172, 88], O: [224, 143, 60], q: [184, 104, 42], Q: [146, 76, 40], V: [250, 242, 222], v: [214, 198, 180], K: [70, 44, 34], G: [240, 196, 84]
 };
 
+type Hand = 'relaxed' | 'open' | 'fist' | 'point' | 'palm' | 'flat' | 'edge';
+type Mien = 'plain' | 'glad' | 'startled' | 'doubtful' | 'cross' | 'pained' | 'moved' | 'upward';
+/** An elbow and a hand from their shoulder, and what the hand is doing. */
+type Reach = readonly [elbowX: number, elbowY: number, x: number, y: number, hand?: Hand];
+interface Posture {
+  near: Reach;
+  far: Reach;
+  /** The far arm goes in front of his head. */
+  over?: boolean;
+  /** How far his shoulders are in front of his belt, and how far his knees have given. */
+  lean?: number;
+  dip?: number;
+  /** His near foot and his far one. */
+  feet?: readonly [number, number];
+  /** Where his head has gone, and how far his nose is in the air. */
+  head?: readonly [x: number, y: number, tilt: number];
+  mien?: Mien;
+  /** Which hand has something in it. */
+  holds?: 'near' | 'far';
+  /** Which of his arms go up and down while he talks, by how much. */
+  waves?: readonly [near: number, far: number];
+}
+
+const HANGS: readonly [Reach, Reach] = [[-1, 6, 0, 11.5], [1, 6, 2, 11.5]];
+/** The same on the sand: a hand on the ground, and one on the knee that is up. */
+const RESTS: readonly [Reach, Reach] = [[4, 4, 10, 2], [3, 5, 6, 9]];
+/** Every pose he has. A new one is a line here and a name in `acting.ts`. */
+export const POSTURES: Readonly<Record<Act, Posture>> = {
+  rest: { near: HANGS[0], far: HANGS[1] },
+  talk: { near: [2, 6, 9, 3, 'open'], far: HANGS[1], waves: [-1, 0] },
+  give: { near: [4, 5, 11.5, 3, 'palm'], far: [3, 6, 5, 11], lean: 2, feet: [4, -4], holds: 'near', mien: 'glad' },
+  receive: { near: [3, 6, 9.5, 5, 'palm'], far: [4, 5, 9, 2, 'palm'], lean: 1, head: [1, 0, -0.12], holds: 'near', mien: 'glad' },
+  inspect: { near: [5, 5, 11, -1, 'relaxed'], far: [5, 5, 2, 10], head: [0, 0, 0], holds: 'near', mien: 'doubtful' },
+  recoil: { near: [4, 4, 10, -1, 'open'], far: [6, -1, 9, -8, 'open'], lean: -4, dip: 1, feet: [4, -7], head: [-1, 0, 0.1], mien: 'startled' },
+  point: { near: [5, 3, 13, -1, 'point'], far: [6, 4, 2, 10], lean: 1, waves: [-0.7, 0] },
+  shrug: { near: [-5, 4, -9, -1, 'palm'], far: [5, 4, 10, -1, 'palm'], head: [0, 1, 0], mien: 'doubtful', waves: [-0.5, -0.5] },
+  lookUp: { near: [-4, 5, -8, 9, 'open'], far: [4, 5, 9, 8, 'open'], lean: -1, head: [-1, 0, 0.26], mien: 'upward' },
+  shakeFist: { near: [-6, 4, -2, 10], far: [6, -3, 8, -12, 'fist'], lean: -1, head: [-1, 0, 0.26], mien: 'upward', waves: [0, 1] },
+  shadeEyes: { near: [-6, 4, -2, 10], far: [8, -4, 4, -12, 'flat'], over: true, lean: 1, head: [0, 0, 0.14], mien: 'plain' },
+  scratchHead: { near: [-7, -3, -5, -11.5, 'fist'], far: HANGS[1], head: [0, 0, 0.12], mien: 'doubtful', waves: [0.7, 0] },
+  handOnHeart: { near: [-5, 5, 4, 2, 'flat'], far: HANGS[1], head: [0, 0, 0.14], mien: 'moved' },
+  triumph: { near: [-7, -3, -9, -12, 'fist'], far: [7, -3, 9, -12, 'fist'], feet: [5, -6], head: [0, 0, 0.16], mien: 'glad', waves: [1, 1] },
+  whisper: { near: [5, 4, 11, -3, 'edge'], far: HANGS[1], lean: 4, dip: 1, feet: [5, -5], head: [1, 1, 0], mien: 'plain' },
+  wince: { near: [-6, -4, -1, -11.5, 'flat'], far: [2, 6, 0, 9], lean: 1, dip: 1, head: [0, 2, -0.2], mien: 'pained' },
+  handsOnHips: { near: [-6, 4, -2, 10, 'fist'], far: [6, 4, 2, 10], feet: [4, -5], head: [0, 0, 0.08], mien: 'cross' },
+  armsFolded: { near: [-3, 6, 8, 3, 'relaxed'], far: [5, 6, -4, 4, 'flat'], over: true, head: [0, 0, 0.08], mien: 'cross' },
+  explain: { near: [3, 6, 10, 6, 'open'], far: [6, 2, 11, -3, 'open'], waves: [-1.4, 1.4] },
+  think: { near: [4, 6, 8, -2, 'fist'], far: [4, 7, 0, 8], head: [0, 0, 0.16], mien: 'doubtful' }
+};
+/** What a mood does to his face: rows to put in the place of the ones there are, and a mouth for when it is shut. */
+const MIENS: Readonly<Record<Mien, Readonly<Record<number, string>>>> = {
+  plain: {},
+  glad: { 11: '...dstSSSSSmnn.', 12: '....dtmEEEEmt..', 13: '....dttmmmmtt..' },
+  startled: { 5: '.hhDDhDbbSSbbh.', 6: '.DhhDSSSSSSSS..', 8: '..dsSSwwSSwwS..', 9: '..dSSSwkSSwkSn.', 10: '...dsSwwSSwwnnn', 12: '....dtttMMMtt..', 13: '....dtttMMMtt..' },
+  doubtful: { 6: '.DhhDSSSSSSbb..', 7: '..sSdSbbSSSSSs.', 5: '.hhDDhDSSSbDDh.', 12: '....dtttmmmmt..', 13: '....dtttttttm..' },
+  cross: { 6: '.DhhDbbSSSSbb..', 7: '..sSdSSbSSbSSs.' },
+  pained: { 6: '.DhhDSSbSSbSS..', 7: '..sSdSbSSSSbSs.', 8: '..dsSbSSSSSbS..', 9: '..dSSSbbSSbSSn.', 10: '...dsbuuSSSbnnn', 12: '....dtmEmEmEm..', 13: '....dttmmmmmt..' },
+  moved: { 6: '.DhhDSSbSSbSS..', 7: '..sSdSbSSSSbSs.', 8: '..dsSSSSSSSSS..', 9: '..dSSSbbSSbbSn.', 12: '....dtttmmmmt..', 11: '...dstSSSSSmnn.' },
+  upward: { 5: '.hhDDhDbbSSbbh.', 6: '.DhhDSSSSSSSS..', 7: '..sSdSwkSSwkSs.', 8: '..dsSSwwSSwwS..', 9: '..dSSSuuSSuuSn.', 10: '...dsSSSSSSSnnn' }
+};
+const between = (a: number, b: number, k: number): number => a + (b - a) * k;
+/** One pose on its way to another. The face and the hands change half way there. */
+function posture(was: Act, act: Act, into: number, sand: boolean): Posture {
+  const [a, b] = [was, act].map((which): Posture => {
+    const p = POSTURES[which];
+    if (!sand) return p;
+    const lower = (r: Reach) => (HANGS.includes(r) ? RESTS[HANGS.indexOf(r)] : r);
+    return { ...p, near: lower(p.near), far: lower(p.far) };
+  });
+  const k = into / 3;
+  if (k >= 1) return b;
+  const late = k > 0.5 ? b : a;
+  const reach = (p: Reach, q: Reach, hand?: Hand): Reach => [between(p[0], q[0], k), between(p[1], q[1], k), between(p[2], q[2], k), between(p[3], q[3], k), hand];
+  const [ah, bh] = [a.head ?? [0, 0, 0], b.head ?? [0, 0, 0]];
+  const [af, bf] = [a.feet ?? STANCE, b.feet ?? STANCE];
+  return {
+    ...late, near: reach(a.near, b.near, late.near[4]), far: reach(a.far, b.far, late.far[4]), lean: between(a.lean ?? 0, b.lean ?? 0, k), dip: between(a.dip ?? 0, b.dip ?? 0, k),
+    head: [between(ah[0], bh[0], k), between(ah[1], bh[1], k), between(ah[2], bh[2], k)], feet: [between(af[0], bf[0], k), between(af[1], bf[1], k)]
+  };
+}
+/** Where his feet are when he stands. */
+const STANCE = [2.5, -3.5] as const;
+
 const THIGH = 6.7;
 const SHIN = 6.6;
 /** A cask down a trouser leg: a ball of denim with two hoops showing through. */
@@ -203,10 +294,12 @@ function buildPaco(p: PacoLook): Picture {
     const q = (k - 0.5) * 2;
     return { x: -7 + (q * q * (3 - 2 * q)) * 14, up: Math.sin(q * Math.PI) * 4.4, tip: q < 0.42 };
   };
-  const near = p.phase === null ? { x: 2.5, up: 0, tip: false } : step(turn);
-  const far = p.phase === null ? { x: -3.5, up: 0, tip: false } : step(turn + 0.5);
+  const pose = posture(p.was, p.act, p.into, sand);
+  const feet = pose.feet ?? STANCE;
+  const near = p.phase === null ? { x: feet[0], up: 0, tip: false } : step(turn);
+  const far = p.phase === null ? { x: feet[1], up: 0, tip: false } : step(turn + 0.5);
   const spread = p.phase === null ? 0 : Math.abs(near.x - far.x) / 14;
-  const hip = sand ? -4 : p.phase === null ? -16 : -16 + Math.round(spread * 1.6);
+  const hip = sand ? -4 : p.phase === null ? -16 + Math.round(pose.dip ?? 0) : -16 + Math.round(spread * 1.6);
   const windy = p.sky === 'wind' && p.pose === 'stand';
   const lean = (p.phase === null ? 0 : 1) - (windy ? p.face : 0);
 
@@ -246,20 +339,52 @@ function buildPaco(p: PacoLook): Picture {
   }
 
   const up = hip - 12 - p.breath;
-  const arm = (side: 'near' | 'far', elbow: readonly [number, number], hand: readonly [number, number], open = false) => {
-    const x = side === 'near' ? -1.5 + lean : 5 + lean;
+  const over = Math.round(pose.lean ?? 0);
+  const hand = (kind: Hand, x: number, y: number, way: number, skin: Ramp) => {
+    const [hx, hy] = [Math.round(x), Math.round(y)];
+    if (kind === 'fist') {
+      sheet.next();
+      sheet.box(hx - 1, hy - 2, 4, 4, skin);
+      for (const dx of [0, 2]) sheet.dot(hx + dx, hy, skin[2]);
+      return;
+    }
+    if (kind === 'palm') {
+      sheet.box(hx - 2, hy - 1, 5, 2, skin);
+      sheet.box(way > 0 ? hx + 3 : hx - 4, hy - 2, 2, 2, skin[0]);
+      sheet.dot(way > 0 ? hx - 1 : hx + 1, hy - 2, skin[1]);
+      return;
+    }
+    if (kind === 'flat') return sheet.box(hx - 2, hy - 1, 6, 3, skin);
+    if (kind === 'edge') {
+      sheet.next();
+      return sheet.box(hx - 1, hy - 4, 3, 6, skin);
+    }
+    sheet.box(hx - 1, hy - 1, 4, 3, skin);
+    if (kind === 'point') {
+      sheet.box(hx + 3, hy - 1, 4, 1, skin[0]);
+      sheet.box(hx + 1, hy - 2, 1, 1, skin[0]);
+    } else if (kind === 'open') {
+      const back = way < 0 ? 1 : 0;
+      sheet.dot(back ? hx - 1 : hx + 3, hy - 2, skin[1]);
+      sheet.dot(hx + 1, hy - 3, skin[0]);
+      sheet.dot(back ? hx + 3 : hx - 1, hy - 2, skin[1]);
+    }
+  };
+  const arm = (side: 'near' | 'far', [ax, ay, bx, by, kind = 'relaxed']: Reach) => {
+    const x = (side === 'near' ? -1.5 : 5) + lean + over;
     const y = up + 4;
     const sleeve = side === 'near' ? SHIRT : SLEEVE;
     const skin = side === 'near' ? SKIN : FAR_SKIN;
-    const [ex, ey] = [x + elbow[0], y + elbow[1]];
-    const [hx, hy] = [x + hand[0], y + hand[1]];
-    sheet.limb(3, skin, ex, ey, hx, hy);
-    sheet.box(Math.round(hx) - 1, Math.round(hy) - 1, 4, 3, skin);
-    if (open) {
-      sheet.dot(hx + 3, hy - 2, skin[1]);
-      sheet.dot(hx + 1, hy - 3, skin[0]);
-      sheet.dot(hx - 1, hy - 2, skin[1]);
+    const [ex, ey] = [x + ax, y + ay];
+    const [hx, hy] = [x + bx, y + by];
+    if (p.held && pose.holds === side) {
+      // Standing on his palm, or between his finger and his thumb.
+      const [left, top] = [Math.round(hx) + (kind === 'palm' ? -3 : -1), Math.round(hy) - HANDFUL + (kind === 'palm' ? -1 : 1)];
+      sheet.next();
+      handful(p.held).forEach((c, i) => c && sheet.dot(left + (i % HANDFUL), top + Math.floor(i / HANDFUL), rgb(c)));
     }
+    sheet.limb(3, skin, ex, ey, hx, hy);
+    hand(kind, hx, hy, Math.sign(bx) || 1, skin);
     sheet.limb(5, sleeve, x, y, ex, ey);
     // The sleeve is rolled above the elbow.
     sheet.next();
@@ -269,11 +394,19 @@ function buildPaco(p: PacoLook): Picture {
     else sheet.box(Math.round(ex) - 2, Math.round(ey + Math.sign(dy) * 2), 5, 2, sleeve[0]);
   };
   const swing = p.phase === null ? 0 : near.x / 7;
-  if (p.pose === 'thrown') arm('far', [6, -3], [10, -12], true);
-  else if (sand) arm('far', [3, 5], [6, 9]);
-  else arm('far', [1 + swing * 3.4, 6], [2 + swing * 7.5, 11.5 - Math.abs(swing) * 1.6]);
+  const waved = ([ax, ay, bx, by, kind]: Reach, by_: number): Reach => [ax, ay, bx, by + p.lift * by_, kind];
+  const acts = p.phase === null && p.pose !== 'thrown' && (p.act !== 'rest' || p.into < 3);
+  const farArm = (): void => {
+    if (p.pose === 'thrown') arm('far', [6, -3, 10, -12, 'open']);
+    else if (acts) arm('far', waved(pose.far, pose.waves?.[1] ?? 0));
+    else if (sand) arm('far', RESTS[1]);
+    else arm('far', [1 + swing * 3.4, 6, 2 + swing * 7.5, 11.5 - Math.abs(swing) * 1.6]);
+  };
+  if (!pose.over) farArm();
 
-  draw(sheet, PAINT, rowsOf(TRUNK).slice(0, sand ? 12 : undefined), -7 + lean, up);
+  // His belt stays where it is, and the rest of him goes over by degrees.
+  const slope = rowsOf(TRUNK).slice(0, sand ? 12 : undefined).map((row, j) => '.'.repeat(Math.round(over * Math.max(0, 1 - j / 11)) + 6) + row);
+  draw(sheet, PAINT, slope, -13 + lean, up);
   // Whatever of his shirt is not in his trousers goes with the wind.
   if (windy) {
     const back = p.face < 0;
@@ -286,44 +419,70 @@ function buildPaco(p: PacoLook): Picture {
   if (p.wet || p.sky === 'rain') rows.splice(0, WET.length, ...WET);
   if (p.sky === 'wind') rows.splice(0, 6, ...BLOWN[p.face > 0 ? 'behind' : 'before'][p.beat]);
   if (p.sky === 'sun') for (const j of [9, 10, 11]) rows[j] = rows[j].replace(/n(?=n*\.*$)/g, j === 9 ? 'R' : 'r');
+  if (acts) for (const [j, row] of Object.entries(MIENS[pose.mien ?? 'plain'])) rows[Number(j)] = row;
   if (p.mouth) rows.splice(-3, 3, ...rowsOf(OPEN[p.mouth]));
   if (p.blink) {
     rows[8] = rows[8].replace(/l/g, 'S');
     rows[9] = rows[9].replace(/[wk]/g, 'l');
   }
   const tilt = windy ? lean - p.face : lean;
-  draw(sheet, PAINT, rows, -6 + tilt, up - rows.length + 2);
+  const [aside, down, nose] = (acts && pose.head) || [0, 0, 0];
+  draw(sheet, PAINT, rows, -6 + tilt + over + Math.round(aside), up - rows.length + 2 + Math.round(down), nose ? i => Math.round((i - 7) * nose) : undefined);
   // From the end of his nose to his shoe, a drop at a time.
   if (p.sky === 'rain' && p.beat) {
     sheet.next();
-    sheet.box(8 + tilt, up - 2 + [0, 0, 3, 8][p.beat], 1, p.beat === 1 ? 1 : 2, [190, 226, 244]);
+    sheet.box(8 + tilt + over, up - 2 + [0, 0, 3, 8][p.beat], 1, p.beat === 1 ? 1 : 2, [190, 226, 244]);
   }
 
-  if (p.pose === 'thrown') arm('near', [-6, -3], [-9, -11], true);
-  else if (p.talking) arm('near', [2, 6], [9, 3 - p.lift], true);
-  else if (sand) arm('near', [4, 4], [10, 2]);
-  else arm('near', [-1 - swing * 3.4, 6], [-swing * 7.5, 11.5 - Math.abs(swing) * 1.6]);
+  if (pose.over) farArm();
+  if (p.pose === 'thrown') arm('near', [-6, -3, -9, -11, 'open']);
+  else if (acts) arm('near', waved(pose.near, pose.waves?.[0] ?? 0));
+  else if (sand) arm('near', RESTS[0]);
+  else arm('near', [-1 - swing * 3.4, 6, -swing * 7.5, 11.5 - Math.abs(swing) * 1.6]);
   return sheet.finish();
 }
 
 const kept = new Map<string, Picture>();
 
+/** How he is to be drawn. `was` and `into` say what he did before and how many thirds of the way he has come from it. */
+interface Now {
+  face: 1 | -1;
+  stride: number;
+  walking: boolean;
+  talking: boolean;
+  casks: number;
+  boot: boolean;
+  shod?: boolean;
+  clock: number;
+  act?: Act;
+  was?: Act;
+  into?: number;
+  held?: Item | null;
+}
+
 /** Paco as he is at this moment, made once for each pose there is. */
-export function paco(p: { face: 1 | -1; stride: number; walking: boolean; talking: boolean; casks: number; boot: boolean; shod?: boolean; clock: number }, pose: PacoLook['pose'], wet = false, sky: Sky | null = null): Picture {
+export function paco(p: Now, pose: PacoLook['pose'], wet = false, sky: Sky | null = null): Picture {
   const phase = p.walking && pose === 'stand' ? phaseAt(p.stride) : null;
+  const act = phase !== null || pose === 'thrown' ? 'rest' : (p.act ?? (p.talking ? 'talk' : 'rest'));
+  const into = phase === null && p.was && p.was !== act ? Math.min(3, p.into ?? 3) : 3;
+  const waves = !!POSTURES[act].waves && (p.talking || act === 'triumph' || act === 'shakeFist' || act === 'scratchHead');
   const look: PacoLook = {
     face: p.face, phase, pose, wet, sky, beat: sky === 'rain' ? Math.floor(p.clock * 5) % 9 % 4 : sky === 'wind' ? Math.floor(p.clock * 7) % 2 : 0, casks: p.casks, boot: p.boot, shod: !!p.shod, talking: p.talking,
     mouth: pose === 'thrown' ? 2 : mouthAt(p),
-    lift: p.talking ? Math.round(Math.sin(p.clock * 5) * 1.5) : 0,
-    blink: pose === 'sand' ? !p.talking : pose === 'stand' && Math.sin(p.clock * 1.6) > 0.985,
-    breath: phase === null && Math.sin(p.clock * 1.9) > 0.2 ? 1 : 0
+    lift: waves ? Math.round(Math.sin(p.clock * (act === 'talk' || act === 'explain' ? 5 : 9)) * 1.5) : 0,
+    blink: pose === 'sand' ? !p.talking && act === 'rest' : pose === 'stand' && Math.sin(p.clock * 1.6) > 0.985,
+    breath: phase === null && Math.sin(p.clock * 1.9) > 0.2 ? 1 : 0,
+    act, was: into < 3 ? p.was! : act, into, held: (POSTURES[act].holds && p.held) || null
   };
   const key = Object.values(look).join();
   let picture = kept.get(key);
-  if (!picture) kept.set(key, (picture = buildPaco(look)));
+  if (!picture) {
+    if (kept.size > 500) kept.clear();
+    kept.set(key, (picture = buildPaco(look)));
+  }
   return picture;
 }
 
 /** Only the colours, for the test that looks for letters with none. */
-export const PACO_ROWS = [...[HEAD, OPEN[1], OPEN[2], TRUNK].map(rowsOf), WET, ...BLOWN.behind, ...BLOWN.before];
+export const PACO_ROWS = [...[HEAD, OPEN[1], OPEN[2], TRUNK].map(rowsOf), WET, ...BLOWN.behind, ...BLOWN.before, ...Object.values(MIENS).map(rows => Object.values(rows)).filter(rows => rows.length)];
 export const PACO_PAINT = PAINT;

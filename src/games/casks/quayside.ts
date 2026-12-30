@@ -2,7 +2,7 @@
 import { glow, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
 import { barrel, fisher, type Jaume } from './crew';
 import { drawTin } from './animals';
-import type { Look } from './figure';
+import type { Look, Pose } from './figure';
 import { BOOTH, tally } from './harbour';
 import { CAST, person } from './people';
 import { stamp } from './pixels';
@@ -32,15 +32,18 @@ export function drawStroll(ctx: Ctx, y: number, clock: number, age: number | nul
   within(ctx, 0, 0, BOOTH.x, 360, () => person(ctx, x, y + (age === null ? 0 : 4), JAUME.up, { face: 1, clock, stride: age === null ? undefined : x * 0.13 }));
 }
 
+/** How far out his line goes when there is something on it. */
+const REEL = 122;
+
 /** Auld Jaume, his barrel and his rod. `caught` is how many seconds he has had a fish for. */
-export function drawFisher(ctx: Ctx, x: number, y: number, mood: Mood, talking: boolean, clock: number, sway: number, caught: number | null): void {
+export function drawFisher(ctx: Ctx, x: number, y: number, mood: Mood, talking: boolean, clock: number, sway: number, caught: number | null, arms: Pose['arms'] = 'hold'): void {
   under(ctx, x + 6, y, 30);
   const seat = barrel();
   stamp(ctx, seat.canvas, x, y, seat.ox, seat.oy);
   const pull = caught !== null && caught < 0.55;
   const got = caught !== null && !pull;
   const hop = got && caught < 0.85 ? 4 : 0;
-  person(ctx, x, y - 28 - hop, got ? JAUME.hurrah : JAUME[mood], { face: 1, talking: talking || pull, clock, sitting: true, arms: 'hold' });
+  person(ctx, x, y - 28 - hop, got ? JAUME.hurrah : JAUME[mood], { face: 1, talking: talking || pull, clock, sitting: true, arms: got || pull ? 'hold' : arms });
   const rod = (...pts: number[]) => {
     const all = pts.map((v, i) => (i % 2 ? y : x) + v);
     stroke(ctx, '#a87c48', 3.4, ...all.slice(0, 4));
@@ -51,17 +54,19 @@ export function drawFisher(ctx: Ctx, x: number, y: number, mood: Mood, talking: 
     // Bent double by something that is in no position to pull.
     const tug = Math.sin(clock * 40) * 2 * sway;
     rod(22, -48, 32, -74, 44, -98, 60, -108, 76, -102, 86, -86 + tug);
-    line(86, -86 + tug, 88, -72);
-    for (const [dx, w] of [[76, 24], [82, 12]]) slab(ctx, '#ffffff', x + dx, y - 74 - (24 - w) / 3, w, 2);
+    line(86, -86 + tug, REEL, -70);
+    for (const [dx, w] of [[REEL - 12, 24], [REEL - 6, 12]]) slab(ctx, '#ffffff', x + dx, y - 74 - (24 - w) / 3, w, 2);
     return;
   }
   if (got) {
-    const swing = Math.sin(caught * 7) * Math.max(2 * sway, 14 * (1 - caught));
-    const [tx, ty] = [x + 78 + swing, y - 80];
-    rod(22, -48, 30, -72, 44, -98, 58, -114, 70, -120);
-    line(70, -120, 74 + swing * 0.7, -108, tx - x, ty - y - 18);
-    splash(ctx, x + 82, y - 70, caught - 0.55);
-    drawTin(ctx, tx, ty);
+    // Up from behind the wall, in no hurry, the way the big ones come.
+    const up = Math.min(1, (caught - 0.55) / 0.75);
+    const swing = Math.sin(caught * 5) * Math.max(3 * sway, 16 * (1.7 - caught)) * up;
+    const [tx, ty] = [x + REEL + swing, y - 44 - 50 * up * (2 - up)];
+    rod(22, -48, 40, -82, 66, -108, 92, -122, REEL - 4, -128 + 8 * (1 - up));
+    line(REEL - 4, -128 + 8 * (1 - up), REEL - 2 + swing * 0.6, -116, tx - x, ty - y - 18);
+    splash(ctx, x + REEL, y - 70, caught - 0.55);
+    within(ctx, tx - 40, 0, 80, y - 70, () => drawTin(ctx, tx, ty));
     // It drips, and it shines, and it has a lid on.
     for (let i = 0; i < 3; i++) {
       const k = (clock * 1.4 * sway + i / 3) % 1;

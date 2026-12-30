@@ -1,7 +1,7 @@
 /** What the sea and the air are doing: everything out of doors that never stops moving, a frame of it at a time. */
 import { hash01 } from '../engine';
-import { oval, paintOf, PIXEL, poly, slab, stamp, stroke, type Ctx } from './pixels';
-import { H, W, WIDTH, type Place } from './places';
+import { oval, poly, slab, stroke, type Ctx } from './pixels';
+import { H, W } from './places';
 import { rowsOf } from './puppet';
 import type { Weather } from './story';
 import { picture } from './tones';
@@ -220,119 +220,6 @@ export function gusts(ctx: Ctx, t: number): void {
     const paint: Record<string, string> = i === 4 ? { p: '#fff6de', q: '#cbbba6', t: '#8a7a86' } : i % 2 ? { l: '#e8a94e', d: '#a8612f' } : { l: '#b5d673', d: '#4f8a4a' };
     picture(ctx, (i === 4 ? RECEIPT : LEAVES)[turn], paint, ((hash01(i, 75) * 900 + t * (190 + i * 20)) % 900) - 130, 120 + hash01(i, 77) * 190 + Math.sin(t * 5 + i) * 14);
   }
-}
-
-/** Mist, a shade at a time from the thinnest to where there is nothing else: how thick, and what colour. */
-const MIST = [[0.1, '#dfe5e2'], [0.26, '#dae2e1'], [0.44, '#dae2e1'], [0.62, '#d9e1e0'], [0.79, '#d9e1e0'], [0.92, '#d8e0df'], [1, '#d8e0df'], [1, '#dde4e2'], [1, '#e2e8e5'], [1, '#e7ece9'], [1, '#ecf0ec']] as const;
-type Outdoors = Exclude<Place, 'pub' | 'shop'>;
-/** What cannot be found in it, a box each. The mist lies on these however near he stands. */
-const LOST: Record<Outdoors, readonly (readonly [x: number, y: number, w: number, h: number])[]> = {
-  beach: [[16, 186, 176, 112], [250, 50, 80, 130], [776, 212, 68, 84], [1080, 20, 330, 214]],
-  harbour: [[836, 60, 60, 130], [1160, 210, 62, 86], [1150, 30, 560, 258], [1268, 184, 96, 114]],
-  square: [[1010, 0, 194, 292], [1376, 30, 140, 200]]
-};
-/** Farther than this from what is lost, nothing is hidden for its sake. In pixels, as the next. */
-const FAR_OFF = 70;
-/** How far along the mist goes before it comes round again: a power of two. */
-const ROUND = 512;
-
-/** Banks of mist in one layer, all long and low: a height for every pixel, from 0 to 1. */
-function rolling(tall: number, long: number, high: number, salt: number): Float32Array {
-  const soft = (k: number) => k * k * (3 - 2 * k);
-  const at = (i: number, j: number) => hash01((i % (ROUND / long)) + j * 71, salt);
-  const out = new Float32Array(ROUND * tall);
-  for (let y = 0; y < tall; y++) {
-    const [j, v] = [Math.floor(y / high), soft((y / high) % 1)];
-    for (let x = 0; x < ROUND; x++) {
-      const [i, u] = [Math.floor(x / long), soft((x / long) % 1)];
-      out[y * ROUND + x] = (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
-    }
-  }
-  return out;
-}
-
-/**
- * The fog: flat shades one inside another, that open round him and close with
- * the distance. It is worked out again only when it or he has moved a pixel.
- */
-export function createMist(wide: number, tall: number) {
-  const sheet = document.createElement('canvas');
-  sheet.width = wide;
-  sheet.height = tall;
-  const c = sheet.getContext('2d')!;
-  const image = c.createImageData(wide, tall);
-  const paint = new Uint32Array(image.data.buffer);
-  const shade = MIST.map(([much, color]) => {
-    const [r, g, b] = paintOf(color);
-    return new Uint32Array(new Uint8ClampedArray([r, g, b, much * 255]).buffer)[0];
-  });
-  let banks: readonly [Float32Array, Float32Array] | null = null;
-  let last = '';
-
-  // How far off everything is from him, who is in the middle of it. Up the picture is away, and on the ground is where it lies.
-  const about = new Float32Array(wide * 2 * tall);
-  for (let y = 0; y < tall; y++) {
-    const down = (y - 136) * (y < 136 ? 0.95 : 0.6);
-    const more = (Math.max(0, 92 - y) / 92) * 0.62 + Math.max(0, 1 - Math.abs(y - 150) / 26) * 0.1;
-    for (let x = 0; x < wide * 2; x++) about[y * wide * 2 + x] = (Math.hypot((x - wide) * 0.72, down) - 16) / 88 + more;
-  }
-
-  /** How far each pixel of a place is from the nearest thing that is lost, as far as that matters. */
-  let gaps: { stage: Outdoors; long: number; far: Float32Array } | null = null;
-  function gapsOf(stage: Outdoors): NonNullable<typeof gaps> {
-    if (gaps?.stage === stage) return gaps;
-    const long = WIDTH[stage] / PIXEL;
-    const far = new Float32Array(long * tall).fill(FAR_OFF);
-    for (const box of LOST[stage]) {
-      const [bx, by, bw, bh] = box.map(v => v / PIXEL);
-      for (let y = 0; y < tall; y++) {
-        const v = Math.max((by - y) * 1.5, (y - by - bh) * 3, 0);
-        for (let x = 0; x < long; x++) far[y * long + x] = Math.min(far[y * long + x], Math.hypot(Math.max(bx - x, x - bx - bw, 0), v));
-      }
-    }
-    return (gaps = { stage, long, far });
-  }
-
-  function work(stage: Outdoors, slow: number, fast: number, left: number, him: number): void {
-    const [big, small] = (banks ??= [rolling(tall, 64, 15, 81), rolling(tall, 32, 7, 83)]);
-    const { long, far } = gapsOf(stage);
-    const [one, two] = [wrapped(left - slow, ROUND), wrapped(left - fast, ROUND)];
-    for (let y = 0, i = 0; y < tall; y++) {
-      const [row, from, near] = [y * ROUND, y * long + left, y * wide * 2 + wide - him];
-      for (let x = 0; x < wide; x++, i++) {
-        const b = big[row + ((x + one) & (ROUND - 1))] - 0.5;
-        const s = small[row + ((x + two) & (ROUND - 1))] - 0.5;
-        let k = about[near + x];
-        const out = far[from + x];
-        // The edge of what is lost comes and goes with the banks, or it would be a box.
-        if (out < FAR_OFF) k = Math.max(k, 1.34 - Math.max(0, out - (b * 30 + s * 16) * Math.min(1, out / 12)) / 44);
-        // Where there is nothing else to see there are still the banks.
-        k = Math.min(k, 1.28) + b * 0.44 + s * 0.2;
-        paint[i] = k < 0.08 ? 0 : shade[Math.min(shade.length - 1, Math.floor(k * 6.4))];
-      }
-    }
-    c.putImageData(image, 0, 0);
-  }
-
-  return {
-    /** Over a place and everybody in it but him. */
-    over(ctx: Ctx, stage: Outdoors, t: number, camera: number, x: number): void {
-      const [slow, fast, left] = [Math.round(t * 2.5), Math.round(t * 4), Math.round(camera / PIXEL)];
-      const him = Math.min(wide, Math.max(0, Math.round(x / PIXEL) - left));
-      const now = [stage, slow, fast, left, him].join();
-      if (now !== last) work(stage, slow, fast, left, him);
-      last = now;
-      stamp(ctx, sheet, 0, 0, 0, 0);
-    },
-    /** A few thin pieces of it between him and us, low down. */
-    before(ctx: Ctx, t: number, camera: number): void {
-      for (let i = 0; i < 5; i++) {
-        const x = wrapped(hash01(i, 81) * 900 + t * (7 + i * 2) - camera * 1.2, 1000) - 200;
-        const y = 306 + i * 11;
-        for (const [dx, dy, w] of [[30, -4, 90], [8, -2, 150], [0, 0, 200], [22, 2, 130]]) slab(ctx, 'rgba(228,235,233,0.4)', x + dx * (1 + (i % 2)), y + dy, w, 2);
-      }
-    }
-  };
 }
 
 /** The lighthouse's light, going round: long when it looks along the coast, nothing when it looks out to sea. */

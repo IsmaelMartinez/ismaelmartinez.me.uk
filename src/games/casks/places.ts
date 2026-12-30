@@ -104,8 +104,8 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
   },
   shop: {
     sky: { box: [104, 88, 112, 92], stand: [160, 306] },
-    father: { box: [600, 40, 40, 50], stand: [604, 312] },
-    calendar: { box: [232, 100, 40, 50], stand: [250, 312] },
+    father: { box: [476, 112, 48, 56], stand: [566, 318] },
+    calendar: { box: [228, 78, 48, 60], stand: [262, 312] },
     shopdoor: { box: [14, 126, 70, 164], stand: [60, 308] },
     sofa: { box: [122, 220, 98, 80], stand: [232, 318] },
     drawers: { box: [286, 36, 282, 118], stand: [324, 308] },
@@ -167,14 +167,18 @@ export const RAISED: Moved = {
 
 /** Whatever is somewhere else once the story has got so far, the last of them first. */
 const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told) => boolean) })[]>> = {
-  // In the rain she is behind the window of the booth.
-  harbour: [{ when: s => s.weather === 'rain', spots: { captain: { box: [1296, 200, 60, 44], stand: [1412, 316] } }, heads: {} }],
+  harbour: [
+    // In the rain she is behind the window of the booth.
+    { when: s => s.weather === 'rain', spots: { captain: { box: [1296, 200, 60, 44], stand: [1412, 316] } }, heads: {} },
+    // With something to hand over he goes right up to him.
+    { when: s => s.weather === 'fog' && !!s.items?.includes('tin'), spots: { fisher: { box: [878, 212, 58, 88], stand: [972, 322] } }, heads: {} }
+  ],
   square: [
-    { when: 'gullGone', spots: { gull: { box: [1088, 104, 62, 46], stand: [1056, 316] }, hat: { box: [1026, 28, 60, 42], stand: [1112, 314] } }, heads: { gull: [1112, 104] } },
+    { when: 'gullGone', spots: { gull: { box: [1116, 104, 62, 46], stand: [1056, 316] }, hat: { box: [1026, 28, 60, 42], stand: [1112, 314] } }, heads: { gull: [1140, 104] } },
     { when: 'fed', ...RAISED }
   ]
 };
-interface Told { place: Place; weather?: string; flags: Partial<Record<string, true>> }
+interface Told { place: Place; weather?: string; items?: readonly string[]; flags: Partial<Record<string, true>> }
 const moved = (s: Told): readonly Moved[] => (MOVED[s.place] ?? []).filter(m => (typeof m.when === 'string' ? s.flags[m.when] : m.when(s)));
 
 /** Where a thing is as things stand, and the top of somebody's head. */
@@ -184,6 +188,8 @@ export const headIn = (s: Told, who: Cast): readonly [number, number] | undefine
 /** The first time he walks in anywhere, he walks as far as this, so that everybody has a look at him. */
 export const ENTRANCE: Partial<Record<Place, readonly [number, number]>> = { pub: [440, 326], square: [768, 326] };
 
+/** Where he is held to be thrown: so far in front of Hamish, and with his feet so high. */
+export const HURLED = [32, 254] as const;
 /** Being thrown: up to the steeple, and down again by way of the fountain. */
 export const STEEPLE = [1062, 110] as const;
 export const SPLASH = [562, 290] as const;

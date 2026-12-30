@@ -1,38 +1,48 @@
 /** Puts the picture together, once a frame: three baked layers, everybody between them, and the air. */
 import { createStaticLayer, setupHiDpiCanvas, type HiDpiCanvas, type StaticLayer } from '../engine';
+import { armsOf, createActing } from './acting';
 import { bunting, at, glow, oval, poly, slab, stroke, washing, words, type Ctx } from './brush';
-import { crate, drawTower, placard } from './fiesta';
-import { lanterns, posts, thistle } from './beach';
+import { crate, drawTea, drawTower, parasol, placard } from './fiesta';
+import { lanterns, posts, strayTrumpet, thistle } from './beach';
+import { actOn, drawVane } from './aloft';
 import { DANCE } from './dance';
 import { boat, BOOTH, LAMPS } from './harbour';
 import { drawAway, drawBooth, drawCups, drawFisher, drawOpenShop, drawPosy, drawShelves, drawStroll, drawTrophy, SEAT, strollOf } from './quayside';
 import type { LineKey } from './lines/en';
 import { pendulum } from './inside';
 import {
-  CAST, drawAloft, drawBoots, drawCaptain, drawCask, drawCat, drawCow, drawCrab, drawCushion, drawDog, drawGull, drawHat, drawLeaving, drawPaco, drawPancetta, drawSheep, drawSteak,
+  CAST, HAMISH, drawAloft, drawBoots, drawCaptain, drawCask, drawCat, drawCow, drawCrab, drawCushion, drawDog, drawGull, drawHat, drawLeaving, drawPaco, drawPancetta, drawSheep, drawSteak,
   drawTin, drawTowel, person, stranger, type PacoPose
 } from './people';
 import { gripOf } from './figure';
 import { feast } from './elders';
-import { drawMum, MUM_WORDS, onThePhone } from './mum';
+import { drawCaller, drawMum, inTheBox, MUM_WORDS, onThePhone } from './mum';
 import { CAPTION, drawPromises, reading } from './papers';
 import { inked, PIXEL, stamp, within } from './pixels';
 import { paco } from './paco';
-import { ENTRY, H, headIn, HEADS, PLACE_NAMES, SPLASH, STEEPLE, W, WIDTH } from './places';
+import { ENTRY, H, headIn, HEADS, HURLED, PLACE_NAMES, SPLASH, STEEPLE, W } from './places';
+import { createFog, murk, whole, type Murk } from './fog';
 import { createShop } from './keeping';
+import { kissing } from './kiss';
 import { createNights, nightMouth } from './lastnight';
+import { createPassers, PATH, type Street } from './passers';
 import { createPub } from './pub';
 import { FAR, farWidth, HORIZON, NEAR, nearWidth, paintFar, paintNear, paintPlace, stageWidth, SUN_AT, weathered, type Stage } from './scene';
-import { churned, DOWNPOUR, DRIES, drip, HAT, puddle, splashed, spouts, squareNear, streamer } from './square';
+import { churned, DOWNPOUR, DRIES, drip, furled, HAT, puddle, splashed, spouts, squareNear, streamer } from './square';
 import { SPITE, visible, type Cue, type Speaker, type Story, type Weather } from './story';
+import { atTea, drawTeatime, TEA_WORDS } from './tea';
 import { drawTenant } from './tenants';
-import { afloat, beam, bird, crests, createMist, glitter, gusts, rainfall, rough as roughOf, shore } from './weather';
+import { picture } from './tones';
+import { arrives, ballOff, covered, escaped, shelter, shelterGone, shut, signals, snapped, startled } from './turns';
+import { afloat, beam, bird, crests, glitter, gusts, rainfall, rough as roughOf, shore } from './weather';
 
 /** From his feet to over his hair, standing and sitting on the sand. */
 const TALL = [92, 68] as const;
 
 /** For how long Jaume has had a fish, as long as he is still holding it up. */
 const HOLDS: readonly LineKey[] = ['trade.caught', 'trade.what', 'trade.seven', 'trade.kettle', 'trade.lid', 'trade.lies'];
+/** One tin, changing hands, on a day when nobody can see a thing. */
+export const dealing = (s: Story, line: LineKey | null, cued: Cue | null): boolean => s.place === 'harbour' && s.weather === 'fog' && (cued === 'catch' || !!line?.startsWith('trade.'));
 const caughtFor = (f: Frame): number | null => (f.cued?.name === 'catch' ? f.cued.age : f.line && HOLDS.includes(f.line.key) ? 1.4 + f.line.age : null);
 
 export type Vision = 'steak' | 'pancetta';
@@ -73,6 +83,15 @@ export const aloft = (paco: { x: number; y: number }): boolean => paco.x === STE
 
 /** What Núria gives him, for the uncles to hold up. */
 const SCORES: Partial<Record<LineKey, string>> = { 'throw.two': '2', 'throw.three': '3', 'throw.five': '5', 'hat.nine': '9', 'hat.crowd': '9', 'hat.yes': '9', 'hat.answered': '9', 'hat.polite': '9' };
+const NOTE = `
+  ...kkkkk
+  ...kyyyk
+  ...kykkk
+  ...kyk..
+  .kkkyk..
+  kyyyyk..
+  kyyyyk..
+  .kkkk...`;
 /** Where Hamish has run to, to see where he went. */
 const BELOW = 1134;
 
@@ -96,25 +115,40 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
     return { x: camera + x, y };
   }
   if (reading(line) !== null) return { x: camera + CAPTION.x, y: CAPTION.y, below: true };
+  if (atTea(s, line)) return who === 'paco' ? { x: paco.x, y: paco.y - TALL[0], to: camera + TEA_WORDS.edge } : { x: camera + TEA_WORDS.x, y: TEA_WORDS.y, below: true };
   if (who === 'mum') return { x: camera + MUM_WORDS.x, y: MUM_WORDS.y, below: true };
   if (who === 'title') return { x: camera + W / 2, y: 62 };
   // Two people going round and round have the one place for their words, over both of them.
   if (stage === 'pub' && s.dance && (who === 'paco' || who === 'fernando' || who === s.dance)) return { x: DANCE[0], y: s.dance === 'donkey' ? 184 : 202 };
   const up = stage === 'square' && aloft(paco);
   // On the steeple there is no room over his head, so they go beside it, on the side of the sky.
-  if (who === 'paco' || who === 'fernando') return up ? { x: paco.x, y: 66, from: s.flags.hat ? 1130 : 1102, beside: true } : { x: paco.x, y: paco.y - TALL[sitting ? 1 : 0] };
-  // Out of the rain, in her booth.
+  // Over the box he is in, and not over his mother.
+  if (who === 'paco' && inTheBox(s, line)) return { x: 686, y: 194, to: camera + MUM_WORDS.x - 112 };
+  if (who === 'paco' || who === 'fernando') return up ? { x: paco.x, y: 66, from: line === 'hat.inside' ? 1144 : 1130, beside: true } : { x: paco.x, y: paco.y - TALL[sitting ? 1 : 0] };
   // Over what he has on the end of his line, not across it.
-  if (stage === 'harbour' && who === 'fisher' && s.weather === 'fog' && s.items.includes('tin')) return { x: SEAT + 20, y: 172 };
+  if (stage === 'harbour' && who === 'fisher' && dealing(s, line, null)) return { x: SEAT + 10, y: line && HOLDS.includes(line) ? 164 : 188 };
+  // Out of the rain, in her booth.
   if (stage === 'harbour' && s.weather === 'rain' && (who === 'captain' || (who === 'fisher' && s.flags.courted))) return { x: BOOTH.x + (who === 'fisher' ? 26 : 66), y: 190 };
   // He sits as high as there is, so his go beside him too.
-  if (who === 'gull' && stage === 'square') return s.flags.gullGone ? { x: 1120, y: 122, from: 1158, beside: true } : { x: 1054, y: 40, to: 1020, beside: true };
-  if (up && who === 'hamish') return { x: BELOW, y: 184 };
+  if (who === 'gull' && stage === 'square') return s.flags.gullGone ? { x: 1148, y: 122, from: 1188, beside: true } : { x: 1054, y: 40, to: 1020, beside: true };
+  if (up && who === 'hamish') return { x: BELOW + 26, y: 206, from: BELOW + 44, beside: true };
+  // Over the man in his hands as well.
+  if (line === 'throw.hup') return { x: 702, y: 158 };
   if (up && who === 'crowd') return { x: camera + W / 2, y: 312 };
   const head = stage === 'house' ? HEADS.house[who] : headIn(s, who);
   if (!head) return { x: camera + W / 2, y: 90 };
   return { x: head[0], y: head[1], to: up ? 1020 : undefined };
 }
+
+/** What Hamish is doing about the man he has thrown, or is about to. */
+function caberOf(f: Frame, ran: boolean): keyof typeof HAMISH | null {
+  if (f.line?.key === 'throw.hup') return !f.still && f.line.age < 0.7 ? 'winds' : 'heaves';
+  if (f.cued?.name === 'throw' || (f.cued?.name === 'short' && f.paco.turn !== 0)) return f.cued.age < 0.7 && !ran ? 'lets' : 'looks';
+  // He is in no hurry to take his eyes off him.
+  return ran && !f.story.flags.hat && f.speaking !== 'hamish' ? 'looks' : null;
+}
+/** Where a caber stands before it goes, from between Hamish's feet: a little lower while he is still bending for it. */
+const heldAt = (f: Frame): readonly [number, number] => [HURLED[0] * (f.story.weather === 'wind' ? 1 : -1) + 702, HURLED[1] + (caberOf(f, false) === 'winds' ? 10 : 0)];
 
 /** How many pixels of the page's canvas go to a unit: whole ones to a pixel of the picture, and more than most screens have. */
 const RATIO = 3;
@@ -133,7 +167,15 @@ interface Baked {
   far: StaticLayer | null;
   main: StaticLayer | null;
   near: StaticLayer | null;
+  /** What is out there in the fog, as shapes. */
+  murk: Partial<Murk> | null;
 }
+
+/** Seconds for the fog to go, and to come. */
+const LIFTS = 0.9;
+
+/** Something is going on that is worth looking at, and the street is left to it. */
+const staged = (f: Frame): boolean => f.cued !== null || f.story.talk !== null || (f.speaking !== null && f.speaking !== 'paco') || aloft(f.paco) || f.paco.turn !== 0 || !!f.story.dance || (f.splash !== null && f.splash < 4);
 
 const outdoors = (stage: Stage): stage is Exclude<Stage, 'pub' | 'shop' | 'house'> => stage !== 'pub' && stage !== 'shop' && stage !== 'house';
 
@@ -157,6 +199,7 @@ function bake(set: Baked): boolean {
   if (!set.main) set.main = layer(stageWidth(stage), paintPlace);
   else if (!set.far && outdoors(stage)) set.far = layer(farWidth(stage), paintFar);
   else if (!set.near && stage !== 'house') set.near = layer(nearWidth(stage), paintNear);
+  else if (weather === 'fog' && outdoors(stage) && !whole(set.murk)) set.murk = murk(stage, set.murk);
   else return false;
   return true;
 }
@@ -182,7 +225,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
   /** The layers of a place in a weather, painted or not, which are now the last to be let go of. */
   function baked(of: Stage, by: Weather): Baked {
     const key = outdoors(of) ? `${of} ${by}` : of;
-    const set = kept.get(key) ?? { stage: of, weather: by, far: null, main: null, near: null };
+    const set = kept.get(key) ?? { stage: of, weather: by, far: null, main: null, near: null, murk: null };
     kept.delete(key);
     kept.set(key, set);
     for (const old of kept.keys()) if (kept.size > KEPT) kept.delete(old);
@@ -217,8 +260,14 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
   const drawPub = createPub();
   const drawShop = createShop();
   const nights = createNights();
-  const mist = createMist(PW, PH);
+  const acting = createActing();
+  const walkers = createPassers();
+  const fog = createFog(PW, PH);
+  /** The weather it has just been here, and when it stopped. */
+  let turned: { from: Weather; at: number } | null = null;
   const rough = () => roughOf(weather);
+  /** How long ago it began to be like this here, or long enough. */
+  const since = (f: Frame): number => (turned && !f.still ? f.clock - turned.at : 9);
   const blow = (t: number, i = 0) => (weather === 'wind' ? 5 + Math.sin(t * 7 + i) * 2.5 : Math.sin(t * 1.4 + i) * 1.2);
 
   function smoke(c: Ctx, t: number, x: number, y: number, size: number, i: number): void {
@@ -234,28 +283,18 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     }
   }
 
-  /**
-   * People with somewhere to be, on the far side of the ground, going along the
-   * whole street and out of the picture. Two go each way, half a street apart,
-   * so that there are never more than two in a picture, and they do not stop,
-   * because whoever stands about on this island is somebody to talk to. When
-   * nothing is to move they stand at `rests`, well clear of whatever can be clicked, and of `paco`.
-   * What stands on the ground is gone round: `round` is where it begins and ends and how far down the picture its front is.
-   */
-  function passers(t: number, still: boolean, y: number, wide: number, rests: readonly number[], paco: number, round: readonly (readonly [number, number, number])[] = []): void {
+  /** People with somewhere to be: where they go is in passers.ts. */
+  function passers(f: Frame, t: number): void {
     if (weather === 'fog') return;
-    const span = wide + 60;
-    for (let i = 0; i < (still ? rests.length : 4); i++) {
-      const dir: 1 | -1 = i % 2 ? 1 : -1;
-      const k = ((i % 2 ? 0.3 : 0.62) * span + (i >> 1) * (span / 2) + t * (i % 2 ? 13 : 10)) % span;
-      const x = still ? rests[i] : dir > 0 ? k - 30 : wide + 30 - k;
-      if (still && Math.abs(x - paco) < 60) continue;
-      const foot = Math.round(Math.max(y, ...round.map(([from, to, front]) => front - (Math.max(0, from - x, x - to) / 44) * (front - y))));
+    for (const { x, i, dir, walked, shown } of walkers.step(stage as Street, f.clock, f.still, f.paco.x, staged(f))) {
       const who = stranger(i);
       const [out, high] = gripOf(who);
-      const [bx, by] = [x + dir * out * 2, foot - high * 2];
-      person(ctx, x, foot, who, { face: dir, clock: t, stride: still ? undefined : k * 0.16, arms: weather === 'rain' ? 'hold' : undefined });
-      if (weather === 'rain') {
+      const [bx, by] = [x + dir * out * 2, PATH - high * 2];
+      const draw = () => person(ctx, x, PATH, who, { face: dir, clock: t, stride: f.still ? undefined : walked * 0.16, arms: weather === 'rain' && shown === 1 ? 'hold' : undefined });
+      // Through a doorway, a side of him at a time.
+      if (shown < 1) within(ctx, dir > 0 ? x - 26 : x + 26 - 52 * shown, PATH - 130, 52 * shown, 140, draw);
+      else draw();
+      if (weather === 'rain' && shown === 1) {
         stroke(ctx, '#7a5a48', 2, bx, by - 4, bx, by - 34);
         brolly(bx, by - 32, i, dir);
       }
@@ -297,6 +336,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     weatherwise(c => {
       if (weather !== 'fog') afloat(c, weather, t, f.still ? 700 : 420 + ((t * 4) % 420));
       posts(c);
+      if (there.includes('trumpet')) strayTrumpet(c);
       smoke(c, t, 1294, 64, 0.5, 2);
       // The sandcastle's flag.
       stroke(c, '#5d4c3c', 1.2, 425, 266, 425, 248);
@@ -304,6 +344,8 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       poly(c, '#a8364a', 426, 255, 440 + blow(t) * 0.5, 252 + blow(t, 1) * 0.5, 426, 260);
     });
     lanterns(ctx, i => blow(t, i * 0.9) * 1.2, weather !== 'sun');
+    if (weather === 'wind') ballOff(ctx, since(f));
+    if (weather === 'sun') startled(ctx, weather, 1130, 170, since(f));
     if (there.includes('gull') || says('gull')) drawGull(ctx, 895, 214, says('gull'), own(f, 'gull'));
     if (there.includes('thistle')) inked(ctx, 'thistle', Math.floor(t * 12), 964, 296, [36, 66, 36, 6], c => thistle(c, 0, 0, blow(t)));
     if (there.includes('towel')) drawTowel(ctx, 1108, 314, !!f.story.flags.cowGone || risen(f) > 0.55);
@@ -336,9 +378,12 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       washing(c, 262, 216, 30, blow(t, 1), 3);
       washing(c, 712, 226, 56, blow(t, 2), 8);
       bunting(c, 262, 160, 250, 14, blow(t) * 0.8);
+      if (weather !== 'fog') signals(c, t, weather === 'wind', since(f));
     });
+    if (weather === 'wind') escaped(ctx, 724, 226, since(f));
+    if (weather === 'sun') startled(ctx, weather, 440, 116, since(f));
     if (f.story.flags.gerald) weatherwise(c => drawOpenShop(c, blow(t, 1)));
-    passers(t, f.still, 295, WIDTH.harbour, [297, 1496, 1590], f.paco.x);
+    passers(f, t);
     if (there.includes('gull')) drawGull(ctx, 1117, 214, says('gull'), own(f, 'gull'));
     const { flags, items } = f.story;
     // What is between them, by now, and whether he is on his way to it.
@@ -348,7 +393,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (weather === 'rain') drawBooth(ctx, says('captain') ? 'captain' : says('fisher') ? 'fisher' : null, [own(f, 'captain'), own(f, 'fisher')], gone);
     else {
       if (flags.courted) drawShelves(ctx);
-      if (weather !== 'fog') drawCaptain(ctx, 1250, 299, says('captain'), own(f, 'captain'));
+      if (weather !== 'fog') drawCaptain(ctx, 1250, 299, says('captain'), own(f, 'captain'), armsOf('captain', f) ?? 'hold');
     }
     if (flags.courted && !up) drawPosy(ctx);
     if (items.includes('boot')) {
@@ -358,11 +403,12 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
         brolly(872, 244, 3, -1);
       }
     }
+    if (weather === 'rain' && !gone && !up) shut(ctx, since(f), says('captain'));
     if (gone) weatherwise(drawAway);
     else if (up) drawStroll(ctx, 300, own(f, 'fisher'), f.still && off !== null ? 9 : off);
     else {
       const caught = caughtFor(f);
-      drawFisher(ctx, SEAT, 300, flags.invited ? 'combed' : items.includes('boot') ? 'proud' : 'still', says('fisher'), own(f, 'fisher'), f.still ? 0 : 1, caught !== null && f.still ? 9 : caught);
+      drawFisher(ctx, SEAT, 300, flags.invited ? 'combed' : items.includes('boot') ? 'proud' : 'still', says('fisher'), own(f, 'fisher'), f.still ? 0 : 1, caught !== null && f.still ? 9 : caught, armsOf('fisher', f) ?? 'hold');
       if (flags.courted) drawCups(ctx, t);
     }
     drawBoots(ctx, 984, 302, !f.story.items.includes('boot'));
@@ -391,6 +437,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
 
   function drawSquare(f: Frame, t: number, says: (who: Speaker) => boolean): void {
     const s = f.story;
+    const upwind = weather === 'wind' ? 1 : -1;
     birds(t, 860, 54);
     weatherwise(c => {
       smoke(c, t, 158, 144, 0.8, 1);
@@ -401,13 +448,14 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       washing(c, 868, 226, 96, blow(t, 2), 2);
       for (const [x, y, wide, drop] of [[90, 150, 214, 18], [308, 146, 230, 22], [752, 138, 284, 26]]) bunting(c, x, y, wide, drop, blow(t) * 0.8);
       if (weather !== 'fog') streamer(c, banner, t, weather === 'wind');
+      if (weather === 'wind') snapped(c, 472, 690, 116, since(f));
       spouts(c, t);
     });
     // The cat, whose job it is, on the wall that they go by in front of.
     drawCat(ctx, 1286, 236, t);
     if (f.splash !== null && f.splash > DOWNPOUR && f.splash < DRIES) puddle(ctx, f.splash - DOWNPOUR);
     // Round the fountain and the benches, on this side of them.
-    passers(t, f.still, 295, WIDTH.square, [446, 1328], f.paco.x, [[480, 660, 314], [1222, 1278, 311]]);
+    passers(f, t);
     const up = aloft(f.paco);
     // While a man is in the air everybody stops what they are doing and looks at him.
     const agape = up || f.paco.turn !== 0;
@@ -426,24 +474,44 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     person(ctx, 142, 298, CAST.piper, { face: 1, clock: own(f, 'piper'), talking: says('piper'), arms: 'hold', stride: says('piper') ? undefined : agape ? 9 : t * 2.6 });
     // One stick up, both down, the other up: a rattle of it, and then a rest in which he thinks about something else.
     person(ctx, 196, 300, CAST.drummer, { face: 1, clock: t, arms: !agape && t % 3.2 < 2.2 ? (['hold', 'down', 'up', 'down'] as const)[Math.floor(t * 12) % 4] : 'down' });
-    person(ctx, 268, 298, CAST.horn, { face: agape ? 1 : -1, clock: t, arms: !agape && Math.sin(t * 1.7) > 0.3 ? 'up' : 'hold' });
-    for (let i = 0; i < 3 && !agape; i++) {
+    // At last, something to play it for: he goes up with it, and has one note left over.
+    const tara = f.line?.key === 'throw.fanfare' ? (f.still ? 1.2 : f.line.age) : null;
+    const blast = tara !== null && tara > 0.15 && tara < 1.7;
+    person(ctx, 268, 298 - (blast && !f.still && tara * 5 % 1 < 0.5 ? 2 : 0), s.flags.band ? CAST.horn : CAST.brolly, { face: agape || tara !== null ? 1 : -1, clock: t, arms: tara !== null ? (blast ? 'up' : 'hold') : !agape && Math.sin(t * 1.7) > 0.3 ? 'up' : 'hold' });
+    if (tara !== null) {
+      for (let i = 0; i < 5; i++) {
+        const age = f.still ? 0.5 + i * 0.12 : tara - 0.15 - i * 0.34;
+        if (age > 0 && age < 1.5) picture(ctx, NOTE, { k: '#3a1c2c', y: ['#fff6dc', '#ffd35c'][i % 2] }, 306 + age * (52 + i * 5), 196 - i * 6 - Math.sin(age * 2) * 26);
+      }
+      if (blast) for (const [dx, dy] of [[0, -14], [10, -4], [6, 10]]) stroke(ctx, '#fff3c4', 2, 306 + dx * 0.4, 222 + dy * 0.6, 310 + dx * 1.3, 222 + dy * 1.4);
+    }
+    if (s.flags.band) furled(ctx, 292, 299);
+    for (let i = 0; i < 3 && !agape && tara === null; i++) {
       const k = (t * 0.45 + i / 3) % 1;
       if (k > 0.05 && k < 0.95) words(ctx, '♪', 176 + i * 26 + Math.sin(k * 7) * 5, 218 - k * 44, 9, ['#7a2f3a', '#2f567a', '#2f6a58'][i]);
     }
     if (weather !== 'fog') {
+      if (s.flags.gullGone) drawVane(ctx, HAT.x, HAT.y + 2, t);
       if (!s.flags.hat) drawHat(ctx, HAT.x, HAT.y, s.flags.gullGone ? null : { laughing: says('gull'), clock: own(f, 'gull') }, up);
       if (s.flags.gullGone) drawCushion(ctx, 1086, 304);
     }
-    if (s.flags.gullGone) drawGull(ctx, 1120, 148, says('gull'), own(f, 'gull'));
+    if (s.flags.gullGone) drawGull(ctx, 1148, 148, says('gull'), own(f, 'gull'));
     const ran = up && !!s.flags.gullGone;
-    person(ctx, ran ? BELOW : 702, 300, CAST.hamish, { face: ran || f.paco.x < 690 ? -1 : 1, clock: own(f, 'hamish'), talking: says('hamish'), arms: f.paco.turn ? 'up' : says('hamish') ? 'down' : 'hips' });
+    const how = caberOf(f, ran);
+    person(ctx, ran ? BELOW : 702, 300, how ? HAMISH[how] : CAST.hamish, {
+      face: how && !ran ? upwind : ran || f.paco.x < 690 ? -1 : 1, clock: own(f, 'hamish'), talking: says('hamish'), arms: agape && !how && !says('hamish') ? (ran && f.cued?.name !== 'cheer' ? 'hips' : 'up') : armsOf('hamish', f) ?? 'hips'
+    });
     drawTower(ctx, 932, 300, !!s.flags.fed, says('tower'), own(f, says('nuria') ? 'nuria' : 'tower'), says('nuria') ? 'speaks' : f.paco.turn && f.paco.x > 790 ? 'ducks' : 'reaches', f.line ? SCORES[f.line.key] : undefined);
+    if (weather === 'rain') {
+      shelter(ctx, 932, s.flags.fed ? 86 : 134, since(f));
+      covered(ctx, 215, 262, since(f));
+    } else if (weather === 'wind') shelterGone(ctx, 932, s.flags.fed ? 86 : 134, since(f));
+    else if (weather === 'sun') startled(ctx, weather, 1180, 150, since(f));
     crate(ctx, 825, 299);
     if (!s.flags.fed) {
       placard(ctx, 854, 299);
       words(ctx, 'NO!', 854, 275, 9.5, '#c9453d');
-      person(ctx, 825, 285, CAST.nuria, { face: -1, clock: own(f, 'nuria'), talking: says('nuria'), arms: 'fold' });
+      person(ctx, 825, 285, CAST.nuria, { face: f.paco.x > 850 && f.line ? 1 : -1, clock: own(f, 'nuria'), talking: says('nuria'), arms: armsOf('nuria', f) ?? 'fold' });
     }
   }
 
@@ -457,12 +525,13 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     ctx.globalAlpha = 0.88;
     person(ctx, 490, drift, CAST.ferran, { face: -1, clock: own(f, 'ferran'), talking: says('ferran'), sitting: true, arms: 'hold' });
     ctx.restore();
-    feast(ctx, t);
+    feast(ctx, t, !!f.story.flags.hat);
     drawDog(ctx, 188, 332, says('dog'), own(f, 'dog'));
   }
 
   function air(f: Frame): void {
     const t = f.still ? 0 : f.clock;
+    arrives(ctx, weather, since(f));
     if (weather === 'rain') {
       rainfall(ctx, t, f.camera);
     } else if (weather === 'wind') {
@@ -471,7 +540,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       // Not across the best picture of the chapter.
       if (!f.still && lap < 2.4 && !aloft(f.paco)) drawSheep(ctx, -30 + lap * 300, 86 + Math.sin(lap * 4) * 20, lap * 2.4);
     } else if (weather === 'fog') {
-      mist.before(ctx, t, f.camera);
+      fog.before(ctx, t, f.camera);
     }
   }
 
@@ -521,6 +590,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
 
   // Since when his mother has been on the telephone, and the list has been out.
   let called: number | null = null;
+  let poured: number | null = null;
   let held: number | null = null;
   function insets(f: Frame): void {
     const line = f.line?.key ?? null;
@@ -528,6 +598,10 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       called ??= f.clock;
       drawMum(ctx, line, f.speaking === 'mum', f.still && f.speaking !== 'mum' ? 0 : f.clock, f.still ? 9 : f.clock - called);
     } else called = null;
+    if (line && atTea(f.story, line)) {
+      poured ??= f.clock;
+      drawTeatime(ctx, line, f.speaking === 'fisher' || f.speaking === 'captain' ? f.speaking : null, f.still && f.speaking === 'paco' ? 0 : f.clock, f.still ? 9 : f.clock - poured, f.still ? 9 : f.line!.age);
+    } else poured = null;
     const of = reading(line);
     if (of !== null) {
       held ??= f.clock;
@@ -547,7 +621,9 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     for (const [where, by] of ahead(f.story)) if (bake(baked(where, by))) return;
   }
 
-  function draw(f: Frame): void {
+  function draw(moment: Frame): void {
+    // Which pose he is in and which way he is turned go with what is being said.
+    const f: Frame = { ...moment, paco: { ...moment.paco, ...acting(moment) } };
     const s = f.story;
     if (nights.show(ctx, f)) {
       page.drawImage(small, 0, 0, W, H);
@@ -559,6 +635,8 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     // is painted a layer to a frame, and what was on show stays until it is.
     while (bake(set)) if (shown) return;
     if (set !== shown) quiet = -SETTLED;
+    if (shown && stage !== now) turned = null;
+    else if (shown && weather !== s.weather) turned = { from: weather, at: f.clock };
     shown = set;
     stage = now;
     weather = s.weather;
@@ -571,6 +649,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (outside) {
       lay(set.far, cam * FAR);
       glitter(ctx, weather, t, farWidth(stage) * SUN_AT - cam * FAR, HORIZON);
+      if (f.line?.key === 'hat.tea') drawTea(ctx, 44, 95, f.still ? 9 : f.line.age, t);
     } else {
       ctx.fillStyle = '#1c1216';
       ctx.fillRect(0, 0, W, H);
@@ -585,19 +664,48 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     else if (stage === 'square') drawSquare(f, t, says);
     else drawHouse(f, t, says);
     ctx.restore();
-    // It opens round him, and for a fish it opens round the fish.
-    const caught = stage === 'harbour' ? caughtFor(f) : null;
-    if (outdoors(stage) && weather === 'fog') mist.over(ctx, stage, t, cam, caught === null ? f.paco.x : SEAT + 60);
+    // The first morning there is nothing in it at all.
+    const blank = stage === 'beach' && !s.count.moans;
+    // It opens round him, and for a fish it opens round the two of them.
+    const deal = dealing(s, f.line?.key ?? null, f.cued?.name ?? null);
+    const heard = deal && (f.line?.key === 'trade.what' || f.line?.key === 'trade.seven' || f.line?.key === 'trade.kettle');
+    if (outdoors(stage)) {
+      const gone = since(f);
+      const lifting = turned?.from === 'fog' && gone < LIFTS;
+      const out = weather === 'fog' ? set.murk : lifting ? baked(stage, 'fog').murk : null;
+      if (whole(out)) {
+        fog.draw(ctx, out, s, t, cam, {
+          him: deal ? SEAT + 62 : f.paco.x,
+          wide: deal ? 70 : 0,
+          open: lifting ? 1.5 + Math.floor((gone / LIFTS) * 6) * 0.75 : weather === 'fog' && turned ? 1 + Math.floor(Math.max(0, 1 - gone / LIFTS) * 6) * 0.75 : 1,
+          blank,
+          lifting,
+          // As much of her as he is ever going to see on a day like this.
+          more: heard ? (c, flat) => {
+            const [hx, hy] = [1226, 246 + Math.round(Math.sin(t * 2.2)) * 2];
+            // Dark against her own light.
+            for (const [r, a] of [[64, 0.16], [48, 0.2], [34, 0.26], [20, 0.4]]) oval(c, `rgba(255,232,170,${a})`, hx, hy, r);
+            flat(b => drawCaptain(b, 1250, 299, says('captain'), own(f, 'captain'), 'hold'));
+            slab(c, '#3b4f63', hx - 6, hy - 10, 12, 20);
+            slab(c, '#ffe6a4', hx - 4, hy - 6, 8, 12);
+            slab(c, '#fff6d2', hx - 2, hy - 2, 4, 6);
+          } : undefined
+        });
+      }
+    }
     ctx.save();
     ctx.translate(-cam, 0);
-    if (caught !== null) drawFisher(ctx, SEAT, 300, 'still', says('fisher'), own(f, 'fisher'), f.still ? 0 : 1, f.still ? 9 : caught);
     if (stage === 'beach') {
       if (there.includes('empty')) drawCask(ctx, 598, 303, 0.75, '');
       if (there.includes('full')) drawCask(ctx, 698, 303, 0.75, notYet);
     }
     const soaked = f.splash !== null && f.splash < DRIES;
-    if (stage === 'square' && aloft(f.paco)) drawAloft(ctx, f.paco.x, f.paco.y, { ...f.paco, hat: !!s.flags.hat, pancetta: !!s.flags.pancetta, clock: f.still && !f.paco.talking ? 0 : f.clock });
-    else if (stage !== 'house' && !s.dance && !(soaked && f.splash! < DOWNPOUR)) {
+    if (stage === 'square' && aloft(f.paco)) drawAloft(ctx, f.paco.x, f.paco.y, { ...f.paco, hat: !!s.flags.hat, act: actOn(!!s.flags.hat, !!s.flags.pancetta, f.line?.key ?? null, f.cued?.name ?? null), clock: f.still && !f.paco.talking ? 0 : f.clock });
+    else if (inTheBox(s, f.line?.key ?? null, f.cued?.name)) drawCaller(ctx, f.still && !f.paco.talking ? { ...f.paco, clock: 0 } : f.paco, f.line?.key ?? null, weatherwise);
+    else if (stage === 'square' && f.line?.key === 'throw.hup') {
+      const [x, y] = heldAt(f);
+      stamp(ctx, paco({ ...f.paco, face: weather === 'wind' ? 1 : -1, walking: false, talking: false, clock: 0 }, 'stand').canvas, x, y, 36, 78);
+    } else if (stage !== 'house' && !s.dance && !kissing(f.line?.key ?? null) && !(soaked && f.splash! < DOWNPOUR)) {
       drawPaco(ctx, f.paco.x, f.paco.y, f.still && !f.paco.talking ? { ...f.paco, clock: 0 } : f.paco, f.paco.turn, soaked, outdoors(stage) ? weather : null);
       if (soaked && !f.paco.turn) drip(ctx, f.paco.x, f.paco.y, t);
     }
@@ -606,9 +714,21 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (stage === 'square' && (f.paco.turn !== 0 || aloft(f.paco))) {
       ctx.save();
       ctx.translate(-Math.round((cam * NEAR) / PIXEL) * PIXEL, 0);
-      weatherwise(c => squareNear(c, nearWidth(stage), true));
+      if (weather === 'fog') fog.front(ctx, blank, c => squareNear(c, nearWidth(stage), true));
+      else weatherwise(c => squareNear(c, nearWidth(stage), true));
       ctx.restore();
+    } else if (weather === 'fog') {
+      fog.front(ctx, blank, c => {
+        c.translate(-Math.round((cam * NEAR) / PIXEL) * PIXEL, 0);
+        set.near?.draw(c);
+      });
     } else lay(set.near, cam * NEAR);
+    if (stage === 'square' && weather === 'wind' && (aloft(f.paco) || f.cued?.name === 'throw')) {
+      ctx.save();
+      ctx.translate(-cam, 0);
+      parasol(ctx, 1036, 338, f.still || f.cued?.name !== 'throw' ? 9 : f.cued.age, t);
+      ctx.restore();
+    }
     if (outside) air(f);
     vision(f);
     insets(f);

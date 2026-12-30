@@ -3,6 +3,7 @@ import { hash01 } from '../engine';
 import { dot, masonry, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
 import { PIXEL, stamp } from './pixels';
 import { H, W, WIDTH } from './places';
+import { letters } from './letters';
 import type { Weather } from './story';
 import { picture } from './tones';
 
@@ -995,29 +996,42 @@ export function limelight(ctx: Ctx, full: boolean): void {
   slab(ctx, '#ffe9a0', 728, 78, 16, 2);
 }
 
-/** Dolors keeps the score in chalk, on a slate on the front of the bar: him with the hair on the left, herself on the right. */
-export function slate(ctx: Ctx, [his, hers]: readonly [number, number], fresh: number): void {
-  once(ctx, 'slate', 756, 232, 84, 54, c => {
-    slab(c, '#33293c', 780, 236, 2, 8);
-    slab(c, '#33293c', 814, 236, 2, 8);
-    slab(c, 'rgba(24,10,24,0.4)', 762, 244, 76, 42);
-    slab(c, '#5a3420', 758, 240, 76, 42);
-    slab(c, '#a5683f', 758, 240, 76, 2);
-    slab(c, '#a5683f', 758, 240, 2, 42);
-    slab(c, '#2b3a3c', 762, 244, 68, 34);
-    slab(c, '#1c2830', 762, 244, 68, 2);
-    slab(c, '#8fa39c', 804, 248, 2, 26);
-    picture(c, '.hhhh. hhhhhh hsssss .ksks. .ssss. ..ss..', { h: '#8a5a40', s: '#f0c8a0', k: '#2a1c2c' }, 766, 252);
-    picture(c, '..hh.. .hhhh. hhhhhh sssshh .ksks. .srrs. ..ss..', { h: '#e0602c', s: '#f8ccb0', k: '#2a1c2c', r: '#e0405a' }, 808, 250);
-    for (let i = 0; i < 4; i++) dot(c, '#50666a', 782 + i * 5, 270);
-    for (let i = 0; i < 2; i++) dot(c, '#50666a', 822 + i * 5 - 1, 270);
+/** Dolors keeps the score in chalk, on a slate on the front of the bar: him with the hair on the left, herself on the right, and under each how many it takes. */
+export function slate(ctx: Ctx, [his, hers]: readonly [number, number], fresh: number, last: 0 | 1 | null): void {
+  once(ctx, 'slate', 712, 226, 128, 70, c => {
+    for (const x of [736, 812]) slab(c, '#33293c', x, 232, 2, 8);
+    slab(c, 'rgba(24,10,24,0.4)', 718, 240, 118, 54);
+    slab(c, '#5a3420', 714, 236, 118, 54);
+    slab(c, '#a5683f', 714, 236, 118, 2);
+    slab(c, '#a5683f', 714, 236, 2, 54);
+    slab(c, '#2b3a3c', 718, 240, 110, 46);
+    slab(c, '#1c2830', 718, 240, 110, 2);
+    picture(c, '..hhhhh.. .hhHhhhh. hhHhhhhhh hhhssssh. hsssssss. .sskssks. .ssssssnn .stttttt. ..ttttt..', { h: '#6e4a38', H: '#a87850', s: '#f0c8a0', n: '#ffe2c0', t: '#b8907c', k: '#2a1c2c' }, 722, 250);
+    picture(c, '....hhh.. ...hHHhh. ....hhh.. ..hhhhhh. .hHHhhhhh .hssshhhh .skssksh. nssssssh. .srrssso. ..ssss...', { h: '#c4502c', H: '#f08a50', s: '#f8ccb0', n: '#ffe2c0', k: '#2a1c2c', r: '#e0304a', o: '#f0c04c' }, 808, 248);
+    slab(c, '#8fa39c', 770, 254, 6, 4);
   });
-  const mark = (x: number, last: boolean) => {
-    const long = last ? Math.min(1, fresh / 0.3) : 1;
-    if (long > 0) stroke(ctx, '#fffdf0', 2, x + 1, 252, x + 1 - long * 2, 252 + Math.round(9 * long) * 2);
+  // The last one to go up is wet yet.
+  const wet = fresh < 0.7;
+  const digit = (n: number, x: number, side: 0 | 1) => {
+    if (wet && last === side && fresh < 0.12) return;
+    letters(ctx, String(n), x, wet && last === side ? 272 : 274, wet && last === side ? '#ffe08a' : '#fffdf0', 3);
   };
-  for (let i = 0; i < his; i++) mark(783 + i * 5, false);
-  for (let i = 0; i < hers; i++) mark(822 + i * 5, false);
+  digit(his, 756, 0);
+  digit(hers, 791, 1);
+  const pips = (x: number, all: number, n: number) => {
+    for (let i = 0; i < all; i++) slab(ctx, i < n ? '#ffe08a' : '#50666a', x + i * 8, 278, 6, 4);
+  };
+  pips(741, 4, his);
+  pips(784, 2, hers);
+}
+
+/** Quim's, along the foot of the bar: one for every round that has been lost in his hearing, and he drinks to them all. */
+export function empties(ctx: Ctx, n: number): void {
+  for (let i = 0; i < Math.min(n, 9); i++) {
+    const x = 624 + i * 12;
+    slab(ctx, 'rgba(24,10,24,0.4)', x + 2, 298, 10, 4);
+    picture(ctx, 'e...E hg..G hg..G hw.wG hg..G hgggG .GGG.', { e: '#ffffff', E: '#d5e6e4', h: '#f6fff8', g: 'rgba(196,222,224,0.55)', G: '#8fb0ba', w: '#fff4d8' }, x, 286);
+  }
 }
 
 /** The glass she was drying, put down. */

@@ -61,8 +61,10 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
           <p class="lead">{lines['ui.endText']}</p>
           <ul id="album" class="album" aria-label={lines['ui.album']}></ul>
           <dl id="tally" class="tally"></dl>
-          <button type="button" id="down-btn" class="btn btn-primary btn-large">{lines['ui.down']}</button>
-          <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
+          <div class="card-buttons">
+            <button type="button" id="down-btn" class="btn btn-primary btn-large">{lines['ui.down']}</button>
+            <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
+          </div>
         </div>
 
         <div class="help">
@@ -309,6 +311,11 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     transform: translate(-50%, calc(-6 * var(--dot))) scaleX(var(--way, 1));
   }
 
+  /* Beside whoever speaks, or under them, it comes out of that side. */
+  .stage .tail[data-side='top'] { transform: translate(-50%, -50%) scale(var(--way, 1), -1); }
+  .stage .tail[data-side='right'] { transform: translate(-50%, -50%) rotate(-90deg); }
+  .stage .tail[data-side='left'] { transform: translate(-50%, -50%) rotate(90deg) scaleX(-1); }
+
   /* Always there, so that a screen reader hears it change. */
   .speech:empty {
     visibility: hidden;
@@ -464,7 +471,8 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     background: var(--gold);
   }
 
-  .sheet #resume-btn:not([hidden]) + #start-btn {
+  .sheet #resume-btn:not([hidden]) + #start-btn,
+  .sheet #down-btn:not([hidden]) + #again-btn {
     color: #ece4f5;
     background: #4b3a62;
   }
@@ -557,10 +565,12 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   /* As tall as its longest sentence from the start: were it to grow as a thumb
      came down on an item, the item would move out from under it. */
   .sentence {
+    --size: 1rem;
     display: grid;
-    align-content: center;
-    height: 2.5em;
+    align-content: safe center;
+    height: 2.5rem;
     margin: 0;
+    font-size: calc(var(--size) * var(--fit, 1));
     font-weight: 600;
     line-height: 1.25;
     text-align: center;
@@ -615,29 +625,41 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     display: none;
   }
 
-  /* There is more of it further down. */
+  /* The list is longer than its room: the arrow has a strip of its own, and lies over nothing. */
   .panel::after {
     content: '';
     position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    height: 1.7rem;
-    background:
-      conic-gradient(from -45deg at 50% 100%, var(--gold) 90deg, transparent 0) 50% calc(100% - 0.25rem) / 1.2rem 0.6rem no-repeat,
-      linear-gradient(transparent, var(--plum) 75%);
+    right: 0.2rem;
+    bottom: 0.5rem;
+    width: 1rem;
+    height: 0.6rem;
+    background: var(--gold);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
     visibility: hidden;
     pointer-events: none;
   }
 
-  .panel:global(.has-more)::after {
-    visibility: visible;
+  .panel:global(.is-long) {
+    padding-right: 1.4rem;
   }
 
-  @media (min-width: 601px) and (min-height: 501px) {
-    .panel:has(> .choices[hidden])::after {
-      left: 18.9rem;
-    }
+  .panel:global(.is-long)::after {
+    visibility: visible;
+    transform: scaleY(-1);
+  }
+
+  .panel:global(.is-long.has-more)::after {
+    transform: none;
+  }
+
+  :global(.is-long) .pockets,
+  :global(.is-long) .choices {
+    scroll-snap-type: y mandatory;
+  }
+
+  :global(.is-long) .pockets :global(button),
+  :global(.is-long) .choices :global(button) {
+    scroll-snap-align: start;
   }
 
   .sheet .btn.btn-large,
@@ -673,6 +695,15 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     gap: 0.4rem;
     color: #cfe9ff;
     background: #2f4364;
+  }
+
+  /* What has to be answered needs the room, and nobody looks round in the middle of a conversation. */
+  :global(.is-asked) .help #here-btn {
+    display: none;
+  }
+
+  :global(.is-asked) .help .sentence {
+    grid-column: 2 / -1;
   }
 
   .help .icon {
@@ -725,6 +756,22 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     font-size: 0.9rem;
     text-align: left;
     background: #3a2b4c;
+  }
+
+  .panel:global(.is-tight) .pockets :global(button) {
+    min-height: 4.4rem;
+    padding-block: 0.1rem;
+  }
+
+  .panel:global(.is-tight) .choices {
+    gap: 0.25rem;
+  }
+
+  .panel:global(.is-tight) .choices :global(button) {
+    min-height: 2rem;
+    padding-block: 0.1rem 0.25rem;
+    font-size: 0.84rem;
+    line-height: 1.1;
   }
 
   .help button:focus-visible,
@@ -814,6 +861,17 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       touch-action: pinch-zoom;
     }
 
+    /* There is no room to spare beside the list, but there is under it. */
+    #casks-root#casks-root .panel:global(.is-long) {
+      padding-right: 0.25rem;
+      padding-bottom: 1rem;
+    }
+
+    .panel::after {
+      right: calc(50% - 0.5rem);
+      bottom: 0.25rem;
+    }
+
     .speech {
       max-width: 88%;
     }
@@ -852,8 +910,8 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     }
 
     .sentence {
-      height: 3.75em;
-      font-size: 0.9rem;
+      --size: 0.9rem;
+      height: 3.5rem;
     }
 
     #casks-root#casks-root .panel {
@@ -896,10 +954,40 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       font-size: 0.7rem;
     }
 
+    .panel:global(.is-tight) .pockets {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.25rem;
+    }
+
+    .panel:global(.is-tight) .pockets :global(button) {
+      min-height: 4.1rem;
+    }
+
     #casks-root#casks-root:is(:global(.is-over), :global(.is-full)) .sheet {
       flex: 1 1 0;
       min-height: 0;
       overflow-y: auto;
+    }
+
+    #end-overlay {
+      justify-content: flex-start;
+      gap: 0.6rem;
+      padding: 0.6rem;
+    }
+
+    #end-overlay .lead {
+      font-size: 0.95rem;
+    }
+
+    #end-overlay .card-buttons {
+      flex-wrap: nowrap;
+      width: 100%;
+    }
+
+    #end-overlay .btn.btn-large {
+      flex: 1 1 0;
+      padding-inline: 0.4rem;
+      font-size: 0.95rem;
     }
 
     /* There is more on the card than fits, so the sums come after the way on. */
@@ -982,8 +1070,8 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     }
 
     .sentence {
-      height: 2.5em;
-      font-size: 0.85rem;
+      --size: 0.85rem;
+      height: 2.2rem;
     }
 
     #casks-root#casks-root .panel,
@@ -1043,6 +1131,20 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       padding: 0.2rem 0.4rem;
       font-size: 0.78rem;
     }
+
+    .panel:global(.is-tight) .pockets :global(button) {
+      min-height: 3.2rem;
+    }
+
+    .panel:global(.is-tight) .pockets :global(.icon) {
+      width: 30px;
+      height: 30px;
+    }
+
+    .panel:global(.is-tight) .choices :global(button) {
+      font-size: 0.74rem;
+    }
+
 
     #casks-root#casks-root .sheet {
       gap: 0.4rem;

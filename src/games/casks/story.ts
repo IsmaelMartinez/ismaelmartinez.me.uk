@@ -10,12 +10,12 @@
  */
 import {
   EXCUSES, FLAGS, ITEMS, SPITE, again, ask, asked, change, cue, flag, gain, has, inTurn, lose, paco, say, talk, times,
-  type Beat, type Item, type Story, type Verb
+  type Beat, type Excuse, type Item, type Story, type Verb
 } from './beats';
 import type { LineKey } from './lines/en';
 import { PLACES, PLACE_NAMES, SPOTS, type Place, type Spot } from './places';
 import { AGAIN, MOANS, MOANS_BACK, SHOWN, VOICE } from './replies';
-import { chat, dishes, knowsHat, meetCaptain, throwMe } from './talk';
+import { chat, dishes, knowsHat, meetCaptain, throwMe, TO_LOSE, TO_WIN } from './talk';
 import { climb, goTo, leave, out, pub, shop, spite } from './ways';
 
 export * from './beats';
@@ -509,6 +509,19 @@ export function plain(spot: Spot): Verb {
   return PEOPLE.includes(spot) ? 'talk' : 'look';
 }
 
+/** A bout as it was left, so that nobody has to begin it again; whatever else he was talking about is easily taken up. */
+function boutIn({ talk, duel, place, flags }: Partial<Story>): Pick<Story, 'talk' | 'duel'> {
+  const none = { talk: null, duel: createStory().duel };
+  if ((talk !== 'quim' && talk !== 'dolors') || place !== 'pub' || flags?.bill || typeof duel !== 'object' || !duel) return none;
+  const { excuse, right, wrong } = duel;
+  const known = EXCUSES.includes(excuse as Excuse);
+  // Quim may be waiting to be told one. She never is, and only she has a last one, for whoever has three.
+  if (!known && excuse !== (talk === 'quim' ? null : 'final')) return none;
+  const score = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < most;
+  if (!score(right, TO_WIN) || !score(wrong, TO_LOSE) || (excuse === 'final' && right !== TO_WIN - 1)) return none;
+  return { talk, duel: { excuse, right, wrong } };
+}
+
 /** A story read back from the device, or null if it is not one this version can carry on. */
 export function restore(text: string | null): Story | null {
   if (!text) return null;
@@ -525,14 +538,13 @@ export function restore(text: string | null): Story | null {
       weather: raw.weather,
       items: [...new Set(raw.items)].filter(i => ITEMS.includes(i)),
       flags,
-      talk: null,
+      ...boutIn({ ...raw, flags }),
       asked: raw.asked.filter(a => typeof a === 'string'),
       turn: Number(raw.turn) || 0,
       count: Object.fromEntries(Object.entries(raw.count ?? {}).map(([k, n]) => [k, Math.max(0, Math.floor(Number(n)) || 0)])),
       // An older story has none of these, and starts with the two everybody knows.
       excuses: EXCUSES.filter(e => fresh.excuses.includes(e) || (Array.isArray(raw.excuses) && raw.excuses.includes(e))),
       answers: EXCUSES.filter(e => Array.isArray(raw.answers) && raw.answers.includes(e)),
-      duel: fresh.duel,
       away: false,
       night: null,
       dance: null

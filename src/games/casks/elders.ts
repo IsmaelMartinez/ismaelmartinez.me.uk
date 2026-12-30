@@ -6,6 +6,8 @@
  */
 import { ramp, rgb, Sheet, type Moment, type Paint, type Picture, type Ramp } from './figure';
 import { glow, inked, oval, poly, slab, stroke, type Ctx } from './pixels';
+import { words } from './brush';
+import { picture } from './tones';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 
 type Point = readonly [number, number];
@@ -123,8 +125,17 @@ function hand(sheet: Sheet, skin: Ramp, x: number, y: number, how: 'fist' | 'fla
   if (how === 'point') sheet.box(hx + 1, hy - 4, 1, 3, skin[0]);
 }
 
-/** `baton` is where her hand is, from her shoulder, when there is a tile in it and somebody to keep in time. */
-export function granny(m: Moment, baton?: Point): Picture {
+/** Four holes, which is two and two. */
+const BUTTON = `
+  .RRRr.
+  RkrkrD
+  RrrrrD
+  rkrkrD
+  .rDDD.`;
+const BUTTON_PAINT = paints({ R: '#ff8a6c', r: '#d8443a', D: '#8f2438', k: '#3a1420' });
+
+/** `baton` is where her hand is, from her shoulder, when there is a tile in it and somebody to keep in time; or the button, that is to be one. */
+export function granny(m: Moment, baton?: Point, button = false): Picture {
   const sheet = new Sheet(m.face);
   const hip = m.sitting ? 0 : -14;
   if (!m.sitting) gown(sheet, ramp('#42355c', '#33283a'), rgb('#33283a'), m.phase, hip - 2, 6, 8, BLACK);
@@ -147,10 +158,13 @@ export function granny(m: Moment, baton?: Point): Picture {
     const [x, y] = [baton[0], up + baton[1]];
     arm(sheet, GRANNY_SLEEVE, 4, [-2, up + 5], [5, up + 6], [x - 1, y + 1]);
     sheet.next();
-    sheet.box(x, y - 5, 4, 7, rgb('#fbf4e0'));
-    sheet.box(x + 3, y - 5, 1, 7, rgb('#cdbf9f'));
-    sheet.box(x, y - 2, 4, 1, rgb('#8a6a58'));
-    for (const [dx, dy] of [[0, -5], [2, -3], [0, -1], [2, 1]]) sheet.dot(x + dx, y + dy, rgb('#3a2b34'));
+    if (button) draw(sheet, BUTTON_PAINT, rowsOf(BUTTON), x - 1, y - 6);
+    else {
+      sheet.box(x, y - 5, 4, 7, rgb('#fbf4e0'));
+      sheet.box(x + 3, y - 5, 1, 7, rgb('#cdbf9f'));
+      sheet.box(x, y - 2, 4, 1, rgb('#8a6a58'));
+      for (const [dx, dy] of [[0, -5], [2, -3], [0, -1], [2, 1]]) sheet.dot(x + dx, y + dy, rgb('#3a2b34'));
+    }
     hand(sheet, OLD_SKIN, x, y + 1, 'fist');
   } else if (m.arms === 'up') {
     arm(sheet, GRANNY_SLEEVE, 4, [-3, up + 3], [-8, up - 2], [-8, up - 8]);
@@ -557,7 +571,7 @@ function shine(sheet: Sheet, p: Picture): Picture {
 }
 
 /** The table the lawyer has been under since before the law changed, high enough to sit up beneath, with his papers and his bag. */
-export function chambers(ctx: Ctx, x: number, y: number, tenant: (c: Ctx) => void): void {
+export function chambers(ctx: Ctx, x: number, y: number, fee: number, tenant: (c: Ctx) => void): void {
   // The far legs, and as much dark as he can bill for.
   oval(ctx, 'rgba(24,10,24,0.42)', x, y - 2, 42, 8);
   for (const dx of [-28, 24]) slab(ctx, '#3f2a2a', x + dx, y - 54, 4, 50);
@@ -602,11 +616,37 @@ export function chambers(ctx: Ctx, x: number, y: number, tenant: (c: Ctx) => voi
     slab(c, '#5a3420', -14, -12, 28, 2);
     slab(c, '#f0c45a', -2, -14, 4, 6);
   });
+  // What he is asking today, on a card that is changed as often as he is.
+  inked(ctx, 'fee', fee, x + 52, y - 4, [22, 18, 22, 4], c => {
+    slab(c, '#cdbf9f', -18, -14, 36, 16);
+    slab(c, '#fffaf0', -18, -14, 34, 14);
+    slab(c, '#c4485a', -18, -14, 34, 2);
+    words(c, `£${fee}`, -1, -1, 6, '#8a2f42');
+  });
 }
 
+/** His boat, which is as much of it as would go on the table. */
+const BOAT = `
+  .....mfff...
+  .....mff....
+  ....wmr.....
+  ...wwmrr....
+  ...wwmrrr...
+  ..wwwmrrrr..
+  ..wwwmRRRRR.
+  .....m......
+  ww...m.....w
+  Bwwwwwwwwwww
+  BBBBBBBBBBb.
+  .bbbbbbbbd..
+  ..ddddddd...`;
+/** What has come of it: whether everything is in the air just now, and what has been put down since. */
+export interface Winnings { jump: boolean; gold: boolean; boat: boolean }
+
 /** Table four: the dominoes, and what everybody else used to own. */
-export function dominoes(ctx: Ctx, x: number, y: number): void {
-  inked(ctx, 'dominoes', 0, x, y, [58, 58, 58, 8], c => {
+export function dominoes(ctx: Ctx, x: number, y: number, won: Winnings | null = null): void {
+  const stage = won ? 1 + (won.jump ? 8 : 0) + (won.gold ? 2 : 0) + (won.boat ? 4 : 0) : 0;
+  inked(ctx, 'dominoes', stage, x, y, [58, 78, 58, 8], c => {
     slab(c, '#5d4133', -6, -26, 12, 24);
     slab(c, '#8b6545', -6, -26, 4, 24);
     poly(c, '#5d4133', -18, 0, -10, -6, 10, -6, 18, 0);
@@ -616,7 +656,9 @@ export function dominoes(ctx: Ctx, x: number, y: number): void {
     slab(c, '#5d4133', -54, -26, 108, 4);
     slab(c, '#7d5838', -54, -26, 108, 2);
     // Laid end to end, and round the corner when the table ran out.
-    const tile = (dx: number, dy: number, ...pips: number[]) => {
+    const up = won?.jump ? 2 : 0;
+    const tile = (dx: number, y0: number, ...pips: number[]) => {
+      const dy = y0 - up;
       slab(c, '#8a6a58', dx, dy + 2, 10, 6);
       slab(c, '#fbf4e0', dx, dy, 10, 6);
       slab(c, '#cdbf9f', dx + 4, dy, 2, 6);
@@ -627,21 +669,35 @@ export function dominoes(ctx: Ctx, x: number, y: number): void {
     tile(-16, -36, 2, 2, 6, 0, 8, 4);
     tile(-4, -34, 0, 0, 2, 4, 8, 2);
     tile(8, -34, 2, 2, 6, 4);
-    // Theirs, stood up so that she cannot see. She knows.
-    for (const dx of [-44, -38, -32, -26, 30, 36]) {
-      slab(c, '#b3a07c', dx + 2, -44, 2, 6);
-      slab(c, '#f3ead0', dx, -44, 2, 6);
-      slab(c, '#fffaf0', dx, -46, 4, 2);
+    if (won) {
+      // The double two. It has four holes, and nobody has found anything against it.
+      slab(c, '#5a3a34', 20, -32, 12, 4);
+      picture(c, BUTTON, { R: '#ff8a6c', r: '#d8443a', D: '#8f2438', k: '#3a1420' }, 20, -38 - up * 2);
+      // Theirs, which it does not matter now who sees.
+      tile(-46, -30, 2, 2, 6, 4);
+      tile(-32, -30, 0, 0, 8, 2);
+    } else {
+      // Theirs, stood up so that she cannot see. She knows.
+      for (const dx of [-44, -38, -32, -26, 30, 36]) {
+        slab(c, '#b3a07c', dx + 2, -44, 2, 6);
+        slab(c, '#f3ead0', dx, -44, 2, 6);
+        slab(c, '#fffaf0', dx, -46, 4, 2);
+      }
     }
     // The boat, the pub and Gerald, in notes and small change.
     for (let i = 0; i < 3; i++) {
       slab(c, i % 2 ? '#5f9a5a' : '#8fc27a', 4 + (i % 2) * 2, -40 - i * 2, 16, 2);
       slab(c, '#d9ecb8', 10 + (i % 2) * 2, -40 - i * 2, 4, 2);
     }
-    slab(c, '#d9a02e', 22, -38, 8, 4);
-    slab(c, '#ffe08a', 22, -40, 8, 2);
-    slab(c, '#d9a02e', 34, -34, 6, 2);
-    slab(c, '#ffe08a', 34, -36, 6, 2);
+    if (!won) {
+      slab(c, '#d9a02e', 22, -38, 8, 4);
+      slab(c, '#ffe08a', 22, -40, 8, 2);
+      slab(c, '#d9a02e', 34, -34, 6, 2);
+      slab(c, '#ffe08a', 34, -36, 6, 2);
+    }
+    // A pair of earrings, still warm.
+    if (won?.gold) for (const dx of [6, 14]) picture(c, '.yY. y..o y..o .oo. .rr.', { y: '#fff0b0', Y: '#f6c844', o: '#b9812f', r: '#d8443a' }, dx, -50 - up);
+    if (won?.boat) picture(c, BOAT, { m: '#6a4030', w: '#fffaf0', W: '#d3c8ce', r: '#d8443a', R: '#f07a5e', b: '#3f7fa8', B: '#7fc0d8', d: '#2a5070', h: '#c98a4c', f: '#f0c04c' }, 30, -64 - up);
   });
 }
 
@@ -683,7 +739,16 @@ function candle(ctx: Ctx, x: number, y: number, clock: number): void {
 }
 
 /** The table at Can MacPuig, with the soup on it, and room for more. */
-export function feast(ctx: Ctx, clock: number): void {
+export function feast(ctx: Ctx, clock: number, expected = false): void {
+  // Somebody has been sent for, and here is where he will sit.
+  if (expected) inked(ctx, 'chair', 0, 582, 262, [22, 96, 22, 4], c => {
+    slab(c, '#5a3440', -18, -90, 36, 90, [10, 10, 0, 0]);
+    slab(c, '#84505a', -18, -90, 6, 88, [6, 0, 0, 0]);
+    slab(c, '#a83c4a', -10, -78, 22, 50, [6, 6, 0, 0]);
+    slab(c, '#cf5a5c', -10, -78, 6, 50, [4, 0, 0, 0]);
+    for (const dx of [-16, 0, 16]) slab(c, '#d9a24c', dx - 2, -94, 4, 6);
+    for (const dy of [-66, -50]) slab(c, '#f2c86e', 0, dy, 4, 4);
+  });
   oval(ctx, 'rgba(20,10,20,0.34)', 344, 318, 250, 16);
   for (const x of [120, 552]) {
     slab(ctx, '#2a1826', x, 262, 16, 56);
@@ -748,7 +813,19 @@ export function feast(ctx: Ctx, clock: number): void {
     const r = 7 * Math.sin(Math.min(1, k * 1.6 + 0.25) * Math.PI * 0.5) * (1 - k);
     if (r > 1) oval(ctx, 'rgba(255,238,220,0.34)', 388 + i * 9 + Math.sin(clock * 1.6 + i * 2 + k * 5) * 5, 198 - k * 60, r + 2, r + 1);
   }
-  for (const x of [196, 556]) candle(ctx, x, 240, clock);
+  for (const x of [196, expected ? 536 : 556]) candle(ctx, x, 240, clock);
+  if (expected) inked(ctx, 'laid', 0, 580, 242, [30, 34, 30, 4], c => {
+    // A napkin folded into a boat, and what he always leaves.
+    oval(c, '#b9adc6', 0, -2, 24, 6);
+    oval(c, '#ffffff', 0, -4, 24, 6);
+    oval(c, '#dcd5e6', 0, -4, 16, 3);
+    poly(c, '#ffffff', -14, -8, -10, -22, -2, -14, 2, -28, 6, -14, 12, -22, 14, -8, 8, -4, -8, -4);
+    poly(c, '#cfc6dc', 2, -28, 6, -14, 12, -22, 14, -8, 8, -4, 2, -4);
+    for (const [dx, dy] of [[14, -6], [19, -3]]) {
+      poly(c, '#e8762c', dx - 8, dy - 2, dx + 4, dy - 4, dx + 4, dy + 2, dx - 8, dy);
+      slab(c, '#4f9a4a', dx + 4, dy - 4, 4, 4);
+    }
+  });
 }
 
 /** For the test. */

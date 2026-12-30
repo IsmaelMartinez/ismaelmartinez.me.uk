@@ -1,17 +1,18 @@
 /** Everybody who can move, each standing on the point given. */
 import { oval, stroke, under, type Ctx } from './brush';
+import type { Act } from './acting';
 import { aloftPicture, type Aloft } from './aloft';
 import { hamish, nuria, piper } from './fiesta';
 import { boots, captain, dolors, fisher, quim } from './crew';
 import { avia, ferran, granny, lawyer } from './elders';
 import { FACES, HATS } from './faces';
-import { figure, headPaint, HELD, trunkPaint, type Dressed, type Look, type Pose } from './figure';
+import { figure, headPaint, HELD, trunkPaint, type Dressed, type Look, type Moment, type Pose } from './figure';
 import { TRUNKS } from './folk';
 import { GERALD } from './gerald';
 import { paco } from './paco';
 import { stamp } from './pixels';
 import { drawings, type Drawing } from './puppet';
-import type { Weather } from './story';
+import type { Item, Weather } from './story';
 import { mix } from './tones';
 
 export type { Look, Pose };
@@ -32,6 +33,13 @@ export interface PacoPose {
   /** How many casks are down his trousers. */
   casks: number;
   clock: number;
+  /** What he does with his arms and his face. Without it he only talks or stands. */
+  act?: Act;
+  /** What he did before, and how many thirds of the way from it he has come. */
+  was?: Act;
+  into?: number;
+  /** What is in his hand, when he gives something or shows it. */
+  held?: Item | null;
 }
 
 export function drawPaco(ctx: Ctx, x: number, y: number, p: PacoPose, turn = 0, wet = false, sky: Weather | null = null): void {
@@ -55,8 +63,8 @@ export function person(ctx: Ctx, x: number, y: number, look: Look, p: Pose): voi
 }
 
 /** Captain Montserrat McTavish, built like a harbour wall, with a mug that says nothing but thinks it. */
-export function drawCaptain(ctx: Ctx, x: number, y: number, talking: boolean, clock: number): void {
-  person(ctx, x, y, CAST.captain, { face: -1, talking, clock, arms: 'hold' });
+export function drawCaptain(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, arms: Pose['arms'] = 'hold'): void {
+  person(ctx, x, y, CAST.captain, { face: -1, talking, clock, arms });
   for (let i = 0; i < 2; i++) {
     const t = (clock * 0.4 + i / 2) % 1;
     if (t < 0.8) stroke(ctx, `rgba(255,255,255,${0.6 - t * 0.6})`, 2, x - 27 + Math.sin(t * 7 + i) * 2, y - 50 - t * 16, x - 27 + Math.sin(t * 7 + i + 1) * 2, y - 53 - t * 16);
@@ -70,6 +78,12 @@ export function drawBoots(ctx: Ctx, x: number, y: number, all: boolean): void {
   stamp(ctx, pile.canvas, x, y, pile.ox, pile.oy);
 }
 
+/** Angus, whose trumpet has been on the beach since last night. */
+const HORNIST = { tall: 0.64, wide: 1.25, trunk: 'chain', top: ['#e0b04c', '#b98528'], under: '#f3ecdc', trim: '#a83a4c', buttons: '#7c4a24', legs: ['#5a4a3a', '#43372c'], shoes: '#33241f', hair: '#8a7060', face: 'horn', beard: '#e4dfd8', holds: 'horn' } as const satisfies Dressed;
+
+/** Hamish with a man for a caber, and what he does after. */
+export const HAMISH = Object.fromEntries((['winds', 'heaves', 'lets', 'looks'] as const).map(how => [how, { own: (m: Moment) => hamish(m, how), tall: 0.84, wide: 1.45 }])) as Record<'winds' | 'heaves' | 'lets' | 'looks', Look>;
+
 export const CAST = {
   dolors: { own: dolors, tall: 0.74, wide: 1.5 },
   quim: { own: quim, tall: 0.64, wide: 1.15 },
@@ -80,7 +94,8 @@ export const CAST = {
   nuria: { own: nuria, tall: 0.5 },
   piper: { own: piper, tall: 0.62, wide: 1.1 },
   drummer: { tall: 0.6, trunk: 'tunic', top: ['#d9534a', '#a83a38'], trim: '#3f6a9c', buttons: '#f0c86a', legs: ['#3a3f52', '#2a2e3f'], shoes: '#241d28', hair: '#d9b060', face: 'mop', holds: 'drum' },
-  horn: { tall: 0.64, wide: 1.25, trunk: 'chain', top: ['#e0b04c', '#b98528'], under: '#f3ecdc', trim: '#a83a4c', buttons: '#7c4a24', legs: ['#5a4a3a', '#43372c'], shoes: '#33241f', hair: '#8a7060', face: 'horn', beard: '#e4dfd8', holds: 'horn' },
+  horn: HORNIST,
+  brolly: { ...HORNIST, holds: 'brolly' },
   avia: { own: avia, tall: 1.24, wide: 1.2 },
   ferran: { own: ferran, tall: 1.2 },
   captain: { own: captain, tall: 0.66, wide: 1.35 },
@@ -127,7 +142,7 @@ export function stranger(i: number): Dressed {
 
 /** Every head, hat and trunk on whoever wears it, and what they hold, for the test. */
 export const FOLK: readonly Drawing[] = [
-  ...([...PASSERS, CAST.drummer, CAST.horn] as readonly Dressed[]).flatMap(look => [
+  ...([...PASSERS, CAST.drummer, CAST.horn, CAST.brolly] as readonly Dressed[]).flatMap(look => [
     ...drawings(headPaint(look), FACES[look.face], ...(look.hat ? [HATS[look.hat]] : [])), ...drawings(trunkPaint(look), TRUNKS[look.trunk ?? 'jumper'].rows)
   ]),
   ...Object.values(HELD)

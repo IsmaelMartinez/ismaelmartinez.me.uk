@@ -1053,10 +1053,12 @@ const HAT_PAINT: Letters = {
   Y: rgb('#ffe9a4'), y: rgb('#e2ae4a'), z: rgb('#a87434'), Z: rgb('#a87434')
 };
 
-/** His hat with nobody in it, the middle of its brim at the point given and its feathers behind it. */
-export function hatOn(sheet: Sheet, x: number, y: number, flip = false): void {
-  const lay = (rows: readonly string[], left: number, top: number) =>
-    draw(sheet, HAT_PAINT, flip ? rows.map(r => [...r].reverse().join('')) : rows, x + (flip ? 1 - left - rows[0].length : left), y + top);
+/** His hat with nobody in it, the middle of its brim at the point given and its feathers behind it, or the other way up for whoever wants to look inside. */
+export function hatOn(sheet: Sheet, x: number, y: number, flip = false, over = false): void {
+  const lay = (all: readonly string[], left: number, top: number) => {
+    const rows = over ? [...all].reverse() : all;
+    draw(sheet, HAT_PAINT, flip ? rows.map(r => [...r].reverse().join('')) : rows, x + (flip ? 1 - left - rows[0].length : left), y + (over ? 1 - top - rows.length : top));
+  };
   lay(rowsOf(FEATHERS[0]), -14, -14);
   lay(rowsOf(FEATHERS[1]), -15, -8);
   lay(rowsOf(HAT), -10, -9);

@@ -18,8 +18,10 @@ export function reading(line: LineKey | null): number | 'all' | null {
   return i < 0 ? null : i;
 }
 
-/** What has been kept, going by what the list itself goes by. */
-export const keptOf = (s: Story): boolean[] => [s.items.includes('boot'), !!s.flags.bill, !!s.flags.fed, !!s.flags.agreed, !!s.flags.hat];
+/** What has been kept, and what only half: Dolors is to be beaten, but also paid and kissed. */
+export const keptOf = (s: Story): (boolean | 'half')[] => [
+  s.items.includes('boot'), !!s.flags.bill && ((!!s.flags.paid && !!s.flags.kissed) || 'half'), !!s.flags.fed, !!s.flags.agreed, !!s.flags.hat
+];
 
 /** Where the words begin while it is up, which is under it. */
 export const CAPTION = { x: W / 2, y: 282 } as const;
@@ -61,45 +63,52 @@ function fish(ctx: Ctx, wax: Wax): void {
   stroke(ctx, red, 3, -8, -30, 2, -26, 8, -28);
 }
 
-/** Dolors, with horns. The one with the cape is Paco, to go by his trousers. */
-function bull(ctx: Ctx, wax: Wax): void {
-  const [ink, red, hair, dark, blue] = ['#4a3a5c', '#d9303c', '#e0702c', '#7a3a34', '#3f6fc0'].map(wax);
-  man(ctx, ink, -50, 0, 0.95);
-  for (const dx of [-9, 9]) oval(ctx, blue, -50 + dx, -9, 9, 8);
-  slab(ctx, ink, -54, -40, 3, 4);
-  slab(ctx, ink, -48, -40, 3, 4);
-  stroke(ctx, ink, 4, -50, -24, -34, -28);
-  poly(ctx, red, -36, -36, -14, -40, -10, -10, -22, -4, -26, -10, -34, -4);
-  stroke(ctx, wax('#f28a7c'), 3, -28, -34, -28, -12);
-  stroke(ctx, wax('#f28a7c'), 3, -20, -35, -19, -12);
-  poly(ctx, dark, 8, -36, 20, -42, 58, -42, 68, -34, 68, -14, 8, -14);
-  for (const x of [14, 26, 52, 64]) stroke(ctx, dark, 5, x, -16, x, 0);
-  stroke(ctx, dark, 3, 68, -34, 76, -48, 72, -54);
-  scrawl(ctx, wax('#a5584a'), 26, -36, 32, 14);
-  oval(ctx, dark, 14, -44, 14, 13);
-  oval(ctx, wax('#f3b79a'), 13, -40, 9, 8);
-  scrawl(ctx, hair, 4, -60, 20, 8, 5);
-  stroke(ctx, ink, 4, 2, -52, -6, -58, -4, -68);
-  stroke(ctx, ink, 4, 26, -54, 34, -60, 32, -70);
-  slab(ctx, ink, 8, -44, 3, 4);
-  slab(ctx, ink, 16, -44, 3, 4);
-  stroke(ctx, red, 3, 8, -35, 13, -33, 18, -35);
-  for (const [x, y] of [[-4, -4], [-2, -12]]) oval(ctx, wax('#b9a9b0'), x, y, 4, 3);
+/** Dolors, with her arms crossed, and Paco, who only comes up to her counter. */
+function dolors(ctx: Ctx, wax: Wax): void {
+  const [ink, hair, skin, red, blouse, blue] = ['#4a3a5c', '#e0702c', '#f3b79a', '#d9303c', '#c04a9a', '#3f6fc0'].map(wax);
+  man(ctx, ink, -54, 0, 0.8);
+  for (const dx of [-8, 8]) oval(ctx, blue, -54 + dx, -7, 8, 7);
+  slab(ctx, ink, -58, -34, 3, 4);
+  slab(ctx, ink, -52, -34, 3, 4);
+  stroke(ctx, ink, 3, -58, -26, -54, -28, -50, -26);
+  // As wide as the bar, and in no hurry.
+  poly(ctx, blouse, -18, 0, -24, -34, -8, -44, 40, -44, 56, -34, 50, 0);
+  scrawl(ctx, wax('#dc82c0'), -14, -14, 60, 12, 6);
+  oval(ctx, skin, 16, -58, 15, 14);
+  poly(ctx, hair, -2, -58, -6, -72, 2, -86, 16, -92, 30, -86, 38, -72, 34, -58, 28, -68, 4, -68);
+  scrawl(ctx, wax('#f29a58'), 4, -86, 24, 12, 5);
+  // The eyebrows did not fit on her face.
+  stroke(ctx, ink, 4, 0, -68, 13, -61);
+  stroke(ctx, ink, 4, 32, -68, 19, -61);
+  slab(ctx, ink, 8, -60, 4, 4);
+  slab(ctx, ink, 20, -60, 4, 4);
+  stroke(ctx, red, 4, 9, -48, 16, -51, 23, -48);
+  oval(ctx, wax('#f0b020'), 0, -52, 3);
+  oval(ctx, wax('#f0b020'), 32, -52, 3);
+  // One arm over the other, with a hand to each.
+  stroke(ctx, ink, 12, -20, -34, -14, -20, 34, -26);
+  stroke(ctx, skin, 8, -20, -34, -14, -20, 34, -26);
+  stroke(ctx, ink, 12, 52, -34, 46, -18, 0, -28);
+  stroke(ctx, skin, 8, 52, -34, 46, -18, 0, -28);
+  for (const [x, y] of [[34, -28], [0, -30]]) oval(ctx, skin, x, y, 6);
+  for (const y of [-33, -29, -25]) slab(ctx, red, -7, y, 4, 2);
 }
 
-/** A sandwich with justice in it. */
-function saintly(ctx: Ctx, wax: Wax): void {
-  const [crust, crumb, red, green, gold] = ['#b9702c', '#f0c070', '#d9303c', '#4a9a4a', '#f0b020'].map(wax);
-  for (const [x0, y0, x1, y1] of [[-58, -24, -70, -24], [-54, -44, -66, -52], [-36, -64, -42, -72], [36, -64, 42, -72], [54, -44, 66, -52], [58, -24, 70, -24]]) stroke(ctx, gold, 4, x0, y0, x1, y1);
-  poly(ctx, crust, -48, -26, -40, -42, -20, -48, 20, -48, 40, -42, 48, -26);
-  poly(ctx, crumb, -40, -28, -32, -38, -16, -43, 16, -43, 32, -38, 40, -28);
-  scrawl(ctx, crust, -20, -40, 36, 6, 9);
-  stroke(ctx, green, 4, -48, -22, -40, -18, -32, -23, -24, -18, -16, -23, -8, -18, 0, -23, 8, -18, 16, -23, 24, -18, 32, -23, 40, -18, 48, -22);
-  slab(ctx, red, -44, -16, 88, 6, 2);
-  poly(ctx, crust, -48, -8, 48, -8, 40, 4, -40, 4);
-  poly(ctx, crumb, -40, -8, 40, -8, 34, 0, -34, 0);
-  oval(ctx, gold, 0, -64, 24, 8);
-  oval(ctx, PAPER, 0, -64, 18, 4);
+/** Bread with tomato rubbed into it, which is all the justice there is, and the other half of the tomato. */
+function rubbed(ctx: Ctx, wax: Wax): void {
+  const [crust, crumb, red, pip, green, gold] = ['#a8602a', '#f6d79a', '#e0483c', '#f7b08c', '#4a9a4a', '#f0b020'].map(wax);
+  for (const [x0, y0, x1, y1] of [[-62, -40, -74, -44], [-46, -66, -54, -76], [-16, -76, -18, -88], [16, -74, 22, -86]]) stroke(ctx, gold, 4, x0, y0, x1, y1);
+  poly(ctx, crust, -58, -14, -62, -34, -50, -54, -26, -66, 4, -68, 28, -60, 36, -44, 30, -20, 12, -4, -20, 2, -46, 0);
+  poly(ctx, crumb, -51, -16, -54, -33, -44, -48, -24, -59, 2, -61, 22, -54, 29, -42, 23, -23, 8, -10, -20, -5, -42, -7);
+  poly(ctx, red, -44, -19, -47, -32, -38, -44, -20, -53, 0, -55, 16, -49, 21, -40, 16, -26, 4, -16, -18, -11, -36, -12);
+  scrawl(ctx, wax('#c23a33'), -36, -44, 44, 22, 9);
+  for (const [x, y] of [[-34, -32], [-20, -44], [-10, -26], [2, -46], [8, -34], [-26, -20]]) slab(ctx, pip, x, y, 4, 4);
+  oval(ctx, wax('#b8303a'), 56, -14, 18, 16);
+  oval(ctx, red, 55, -16, 16, 13);
+  oval(ctx, pip, 55, -16, 10, 8);
+  for (const [x, y] of [[48, -18], [55, -22], [60, -14], [52, -12]]) slab(ctx, gold, x, y, 3, 4);
+  stroke(ctx, green, 4, 66, -30, 72, -38);
+  stroke(ctx, green, 4, 66, -30, 76, -30);
 }
 
 /** Hamish, who is mostly shoulders, with a man under his arm like a log. */
@@ -152,7 +161,7 @@ function steeple(ctx: Ctx, wax: Wax): void {
   }
 }
 
-const DOODLES = [fish, bull, saintly, log, steeple];
+const DOODLES = [fish, dolors, rubbed, log, steeple];
 
 /** The sheet across the picture, opened out as many times as it was folded. */
 export function drawPromises(ctx: Ctx, s: Story, of: number | 'all', age: number): void {
@@ -189,7 +198,14 @@ export function drawPromises(ctx: Ctx, s: Story, of: number | 'all', age: number
       }
       DOODLES[i](ctx, wax);
       words(ctx, `${i + 1}`, -72, -76, 14, wax('#4a3a5c'));
-      if (kept[i]) {
+      if (kept[i] === 'half') {
+        // Not so fast.
+        const [dark, gold] = [wax('#8a4a1c'), wax('#f0a020')];
+        for (const [color, wide] of [[dark, 13], [gold, 8]] as const) {
+          stroke(ctx, color, wide, 50, -44, 56, -54, 68, -56, 78, -48, 76, -36, 64, -26, 64, -14);
+          oval(ctx, color, 64, 0, wide / 2 + 1);
+        }
+      } else if (kept[i]) {
         const [dark, green] = [wax('#1f5a34'), wax('#37a84c')];
         stroke(ctx, dark, 13, 34, -8, 52, 10, 84, -34);
         stroke(ctx, green, 9, 34, -8, 52, 10, 84, -34);

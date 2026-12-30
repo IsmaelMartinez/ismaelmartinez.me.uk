@@ -218,6 +218,15 @@ export const HORN = rowsOf(`
   ..yZyZyZyyyZZ
   .yYyZyZyyZ.yZ
   .yZZZZZZZ...y`);
+/** What he has made do with: the point of it to his lips, and the canopy for a bell. */
+export const BROLLY = rowsOf(`
+  .............R.....
+  .........RRRRrq....
+  ....RRRRrrrrrrq....
+  wwRRrrrqqrrrrrqhhh.
+  ....rrrrrqqqrrq...h
+  .........rrrqrq.h.h
+  .............rq..h.`);
 export const DRUM = rowsOf(`
   ...eeeeeeee...
   .eeEEEEEEEEee.

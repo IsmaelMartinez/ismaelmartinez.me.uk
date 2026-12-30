@@ -4,6 +4,7 @@ import { manor } from './beach';
 import { at, front, lamp, oval, poly, slab, stroke, words, type Ctx } from './brush';
 import { PIXEL } from './pixels';
 import { DRIPPING, H, SPLASH, WIDTH } from './places';
+import type { Shapes } from './fog';
 import { picture } from './tones';
 
 /** Everything here but the houses is measured in pixels of the picture, two units to each. */
@@ -1068,8 +1069,7 @@ function archway(ctx: Ctx): void {
   creeper(ctx, 0, 76, 10, 22, 83, ['#c9488f', '#f08abf']);
 }
 
-export function square(ctx: Ctx): void {
-  at(ctx, 0, 0, PIXEL, () => hill(ctx));
+function houses(ctx: Ctx): void {
   // Houses all round, no two of a mind.
   front(ctx, 88, 296, 98, 122, { wall: '#c9d8c0', roof: '#8a4a40', seed: 3, rows: 2, cols: 3, door: '#7a3f35', shutters: '#4f6f96', chimney: true });
   front(ctx, 186, 296, 122, 146, { wall: '#f0c9a0', roof: '#a5523f', seed: 17, rows: 3, cols: 3, shutters: '#5f7f52' });
@@ -1080,6 +1080,11 @@ export function square(ctx: Ctx): void {
   front(ctx, 754, 296, 112, 126, { wall: '#efd291', roof: '#6b6474', steps: true, seed: 43, rows: 2, cols: 3, door: '#4f6f96', chimney: true });
   front(ctx, 866, 296, 100, 112, { wall: '#bcd3cd', roof: '#a5523f', seed: 53, rows: 2, cols: 2, shutters: '#7a2f3a' });
   front(ctx, 966, 296, 74, 98, { wall: '#f1e6cf', roof: '#8a4a40', seed: 61, rows: 2, cols: 2, door: '#5f7f52' });
+}
+
+export function square(ctx: Ctx): void {
+  at(ctx, 0, 0, PIXEL, () => hill(ctx));
+  houses(ctx);
   at(ctx, 0, 0, PIXEL, () => {
     // Whoever is taller keeps the sun off whoever is next.
     for (const [x, top] of [[154, 84], [266, 91], [377, 87], [433, 94], [483, 101]]) slab(ctx, 'rgba(52,34,78,0.2)', x, top, 4, GROUND - top);
@@ -1097,6 +1102,23 @@ export function square(ctx: Ctx): void {
   });
 }
 
+const small = (...draw: ((ctx: Ctx) => void)[]) => (ctx: Ctx): void => at(ctx, 0, 0, PIXEL, () => draw.forEach(d => d(ctx)));
+/** The same for the fog, which leaves out the floor. */
+export const squareShapes: Shapes = {
+  back: [
+    ['far', small(hill)],
+    ['mid', ctx => {
+      houses(ctx);
+      small(stall, yard, archway)(ctx);
+    }],
+    ['near', ctx => {
+      small(fountain, c => bench(c, 320, 152), c => bench(c, 625, 153))(ctx);
+      for (const x of [282, 470, 1008]) lamp(ctx, x, 302);
+    }]
+  ],
+  lost: [['mid', small(church)]]
+};
+
 /** The banner, on two ropes, in folds that go along it with the wind. */
 export function streamer(ctx: Ctx, text: string, t: number, wind: boolean): void {
   at(ctx, 0, 0, PIXEL, () => {
@@ -1110,8 +1132,9 @@ export function streamer(ctx: Ctx, text: string, t: number, wind: boolean): void
       const y = 50 + down(x);
       const fold = down(x + 2) - down(x - 2) + (x < 239 || x > 341 ? 0.6 : 0);
       const [cloth, edge] = fold < -0.28 ? ['#fffbf0', '#ec6a58'] : fold > 0.34 ? ['#ead6ba', '#ae3440'] : ['#fcf0d6', '#d64c44'];
-      slab(ctx, edge, x, y, 2, 13);
-      slab(ctx, cloth, x, y + 2, 2, 9);
+      // Cloth to spare over the letters, or an accent goes into the hem as it waves.
+      slab(ctx, edge, x, y - 2, 2, 15);
+      slab(ctx, cloth, x, y, 2, 11);
       slab(ctx, edge, x + (x % 4 ? 0 : 1), y + 13, 1, 1);
     }
     words(ctx, text, 290, 50 + down(290) + 9, 5, '#7a2f3a');
@@ -1331,4 +1354,15 @@ export function squareNear(ctx: Ctx, wide: number, up = false): void {
       }
     }
   });
+}
+
+/** What he played until his trumpet turned up, and nobody had said a word. */
+export function furled(ctx: Ctx, x: number, y: number): void {
+  oval(ctx, 'rgba(38,26,52,0.24)', x + 2, y + 2, 20, 3);
+  picture(ctx, `
+    kkkkkkkkkkkkk....kk.
+    kwwRRRrrqRRRrkkkkhhk
+    .kkrrrqqrrrqqhhhhkhk
+    ..kkkkrrrqqkkkkkk.k.
+    ......kkkkk.........`, { k: '#3a1c2c', w: '#e6ebee', R: '#f0705e', r: '#c9453d', q: '#8a2f3c', h: '#a8703c' }, x - 20, y - 8);
 }

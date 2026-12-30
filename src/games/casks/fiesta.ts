@@ -1,8 +1,9 @@
 /** Who the square is full of: Hamish, Núria, a piper, and thirty people standing on one another. */
 import { words } from './brush';
-import { oval, stamp, type Ctx } from './pixels';
+import { glow, oval, PIXEL, poly, slab, stamp, stroke, type Ctx } from './pixels';
 import { figure, ramp, rgb, Sheet, towards, DUSK, SUN, type Look, type Moment, type Paint, type Picture, type Ramp } from './figure';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
+import { picture } from './tones';
 
 type Paints = Readonly<Record<string, Paint>>;
 type At = readonly [number, number];
@@ -127,10 +128,16 @@ const RED = ramp('#c9453d');
 const BROGUE = ramp('#4a3630');
 const SOCK = ramp('#f1eadb', '#cfc0b2');
 
-export function hamish(m: Moment): Picture {
+/**
+ * With a man in his hands: down on his knees with him, up straight, and both arms
+ * where they stop once he has let go. And after that, looking where he went.
+ */
+type Caber = 'winds' | 'heaves' | 'lets' | 'looks';
+
+export function hamish(m: Moment, caber?: Caber): Picture {
   const sheet = new Sheet(m.face);
-  const up = m.arms === 'up';
-  const waist = m.sitting ? 0 : up ? -28 : -26;
+  const up = m.arms === 'up' || caber === 'lets';
+  const waist = m.sitting ? 0 : caber === 'winds' ? -21 : up ? -28 : -26;
   const top = waist - 17 - m.breath;
   if (!m.sitting) {
     for (const [x, near] of [[6.5, false], [-6.5, true]] as const) {
@@ -174,8 +181,12 @@ export function hamish(m: Moment): Picture {
     if (flat) sheet.box(e[0] + (h[0] > e[0] ? 2 : -3), e[1] - 4, 2, 8, HAMISH_SLEEVE);
     else sheet.box(e[0] - 5, e[1] + (h[1] > e[1] ? 1 : -4), 10, 3, HAMISH_SLEEVE);
   };
-  if (up) reach(1, [7, -6], [5, -22], true);
-  else if (m.arms === 'hips') reach(1, [8, 9], [0, 14]);
+  if (caber === 'lets') reach(1, [9, -4], [13, -19], true);
+  else if (up) reach(1, [7, -6], [5, -22], true);
+  else if (caber === 'winds' || caber === 'heaves') reach(1, [1, 9], [8, 14]);
+  else if (caber === 'looks') reach(1, [8, 9], [0, 14]);
+  else if (m.arms === 'hips' || m.arms === 'fold') reach(1, [8, 9], [0, 14]);
+  else if (m.arms === 'hold') reach(1, [9, 3], [8, -9 - m.lift]);
   else if (m.talking) reach(1, [6, 8], [15, 3 - m.lift], true);
   else reach(1, [2, 9], [3, 19]);
 
@@ -192,9 +203,19 @@ export function hamish(m: Moment): Picture {
     const fall = m.talking ? 12 + Math.max(0, m.lift) : 12;
     rows[fall] = rows[fall].slice(0, 5) + 't' + rows[fall].slice(6);
   }
-  draw(sheet, HAMISH, rows, -8, top - 16);
+  // His chin goes up after whoever it is.
+  draw(sheet, HAMISH, rows, -8 + (caber === 'lets' ? 1 : 0), top - 16);
 
-  if (up) reach(-1, [-7, -6], [-5, -22], true);
+  if (caber === 'lets') reach(-1, [5, -9], [20, -21], true);
+  else if (caber === 'winds' || caber === 'heaves') reach(-1, [2, 11], [23, 13]);
+  else if (caber === 'looks') {
+    // A hand like a shelf over his eyes, once he has wiped them.
+    reach(-1, [-7, -5], [6, -13]);
+    sheet.next();
+    sheet.box(-4, top - 12, 13, 2, HAMISH_ARM);
+  } else if (up) reach(-1, [-7, -6], [-5, -22], true);
+  else if (m.arms === 'fold') reach(-1, [-6, 7], [7, -8 + m.lift]);
+  else if (m.arms === 'hold') reach(-1, [-9, 3], [-8, -9 - m.lift]);
   else if (m.arms === 'hips' && !m.talking) reach(-1, [-8, 9], [0, 14]);
   else if (m.talking) reach(-1, [-4, 9], [8, 6]);
   else reach(-1, [-2, 9], [-3, 19]);
@@ -285,7 +306,7 @@ export function nuria(m: Moment): Picture {
   const folded = m.arms === 'fold' || m.arms === 'hold' || m.arms === 'down';
   const y = top + 3;
   if (m.arms === 'up') arm(sheet, [5, y], [9, y - 6], [7, y - 14], FAR_SHIRT, GIRL, 4, 3);
-  else if (!folded || m.talking) arm(sheet, [5, y], [8, y + 4], [4, y + (folded ? 5 : 8)], FAR_SHIRT, GIRL, 4, 3);
+  else if (!folded || (m.talking && m.arms !== 'hold')) arm(sheet, [5, y], [8, y + 4], [4, y + (folded ? 5 : 8)], FAR_SHIRT, GIRL, 4, 3);
   draw(sheet, NURIA, rowsOf(NURIA_TRUNK), -6, top);
   const rows = rowsOf(NURIA_HEAD);
   say(rows, 12, NURIA_OPEN[m.mouth as 1 | 2]);
@@ -295,7 +316,7 @@ export function nuria(m: Moment): Picture {
   }
   draw(sheet, NURIA, rows, -7, top - 13);
   if (m.arms === 'up') arm(sheet, [-5, y], [-9, y - 6], [-7, y - 14], SHIRT, GIRL, 4, 3);
-  else if (folded && !m.talking) {
+  else if (folded && (!m.talking || m.arms === 'hold')) {
     sheet.limb(4, FAR_SHIRT, 5, y, 7, y + 3);
     sheet.limb(3, GIRL, 6, y + 4, -4, y + 3);
     sheet.limb(4, SHIRT, -5, y, -7, y + 4, -4, y + 4);
@@ -786,6 +807,110 @@ export function placard(ctx: Ctx, x: number, y: number): void {
     s.dot(6, -11, rgb('#c4ab8c'));
   }));
   stamp(ctx, p.canvas, x, y, p.ox, p.oy);
+}
+
+/** A parasol with its handle in the air, or rather the other way round: it is not to keep anything off, it is to catch somebody. */
+const PARASOL = [`
+  ..kk..
+  .kRrk.
+  .kRrk.
+  .kWwk.
+  .kRrk.
+  .kRrk.
+  .kWwk.
+  .kRrk.
+  ..kk..
+  ..hh..
+  ..hh..
+  ..hh..
+  ..hh..
+  ..hh..`, `
+  .kk..........kk.
+  kRRkk..hh..kkrrk
+  kRRWWkkhhkkwwrrk
+  .kRRWWRhhrwwrrk.
+  ..kRRWRRrrwrrk..
+  ...kkRWRrwrkk...
+  .....kkkkkk.....
+  .......hh.......
+  .......hh.......
+  .......hh.......`, `
+  .................hhh...............
+  ................hh.hh..............
+  ................hh.hh..............
+  ................hh.................
+  .k..............hh..............k..
+  kRkk............hh............kkrk.
+  kRRWkk..........hh..........kkwrrk.
+  .kRRWWkkkk......hh......kkkkwwrrk..
+  .kRRRWWWRRkkkkkkhhkkkkkkRRwwwrrrk..
+  ..kRRRWWWRRRRWWWhhWWrrrrrwwwrrrk...
+  ..kRRRRWWWRRRRWWWWWrrrrrwwwrrrrk...
+  ...kRRRRWWWRRRWWWWwrrrrwwwrrrrk....
+  ....kkRRRWWWRRRWWWwrrrwwwrrrkk.....
+  ......kkRRWWWRRWWwwrrwwwrrkk.......
+  ........kkkRWWRRWwrrwwrkkk.........
+  ...........kkkkkkkkkkkkk...........
+  ................kk.................
+  ................kk.................`];
+const PARASOL_PAINT = { k: '#4a2032', R: '#f0705e', r: '#b83a44', W: '#fff6e2', w: '#d9c4b8', h: '#a8703c' };
+/** Held up by somebody in the front row. `age` is how long ago he saw that he would be needed. */
+export function parasol(ctx: Ctx, x: number, y: number, age: number, clock: number): void {
+  const how = age < 0.7 ? 0 : age < 0.85 ? 1 : 2;
+  const rows = rowsOf(PARASOL[how]);
+  // Left a bit. Right a bit.
+  const px = x + Math.round(Math.sin(clock * 1.9) * (how === 2 ? 5 : 0)) * PIXEL;
+  picture(ctx, rows, PARASOL_PAINT, px - rows[0].length, y - rows.length * PIXEL + 12);
+  // Two hands and a pair of sleeves.
+  slab(ctx, '#33263c', px - 10, y + 20, 20, 40, 4);
+  slab(ctx, '#5c4a6c', px - 10, y + 20, 4, 30);
+  slab(ctx, '#6d4a52', px - 6, y + 12, 12, 10, 2);
+  slab(ctx, '#8d6468', px - 6, y + 12, 4, 6);
+}
+
+/** Two people in a lit window on the far side of everything, with a cup each. */
+const TEA = `
+  ...............kkk...................
+  ...............kRk...................
+  ....kkkkkkkkkkkkRkkkkkkkkkkkkkkkk....
+  ...kRRRRRRRRRRRRRRRRRRRRRRRRRRRRrk...
+  ..kRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRrk..
+  .krrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrk.
+  ..kbkkkkkkkkkkkkkkkkkkkkkkkkkkkkkbk..
+  ..kbkyyyyyyyyyyYYYYYyyyyyyyyyyyykbk..
+  ..kbkyyyyyyyyyYYYYYYYyyyyyyyyyyykbk..
+  ..kbkyyyWWWyyyYYYYYYYyyynnnnyyyykbk..
+  ..kbkyyWWWWWyyYYYYYYYyynnnnnnyyykbk..
+  ..kbkyyWSSkSyyYYYYYYYyyskSSWWyyykbk..
+  ..kbkyyWSSSSSyYYYYYYYyysSSSWWWyykbk..
+  ..kbkyyWWWWWyyYYYYYYYyyySSSWWWyykbk..
+  ..kbkyyaWWWaayyYYYYYyyyooOooWoyykbk..
+  ..kbkyaaaWaaaayYYYYyyyooooOoooyykbk..
+  ..kbkaaaaaaaaayyyyyyyoooooOooooykbk..
+  ..kbkkkkkkkkkkkkkkkkkkkkkkkkkkkkkbk..
+  ..kbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbk..
+  ..kbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbk..`;
+const TEA_PAINT = {
+  k: '#2a1e34', R: '#8a4a52', r: '#63344a', b: '#3f5a6c', y: '#f6b860', Y: '#ffe6a0', W: '#fffaf0', S: '#f0bc98', s: '#e0a080', n: '#2f4c74', a: '#3f7a94', o: '#f2c23c', O: '#a5661f'
+};
+export function drawTea(ctx: Ctx, x: number, y: number, age: number, clock: number): void {
+  // A bit of quay, going dark, and the water it is on.
+  poly(ctx, '#2f4458', x - 90, y + 6, x - 66, y - 2, x + 62, y - 2, x + 84, y + 6);
+  poly(ctx, '#57697a', x - 66, y - 2, x + 62, y - 2, x + 66, y, x - 70, y);
+  glow(ctx, x, y - 20, 62, '255,214,130');
+  picture(ctx, TEA, TEA_PAINT, x - 37, y - 40);
+  for (let i = 0; i < 5; i++) slab(ctx, i % 2 ? '#ffd98a' : '#f2b255', x - 16 + i * 2 + Math.round(Math.sin(clock * 2 + i * 1.7) * 2) * 2, y + 6 + i * 4, 30 - i * 5, 2);
+  // Up they go, and there they meet.
+  const up = Math.round(Math.max(0, Math.min(1, (age - 0.6) * 1.6)) * 4) * PIXEL;
+  for (const [side, sleeve, cup, shade] of [[1, '#3f7a94', '#ffffff', '#a9b6c4'], [-1, '#f2c23c', '#f0705e', '#a83c4a']] as const) {
+    // From its middle, a hand's breadth out from between them.
+    const at = x + 1 - side * (up ? 5 : 9);
+    stroke(ctx, sleeve, 4, at - side * 8, y - 10, at - side * 3, y - 9 - up);
+    slab(ctx, '#2a1e34', at - 5, y - 17 - up, 10, 10);
+    slab(ctx, cup, at - 3, y - 15 - up, 6, 6);
+    slab(ctx, shade, at + 1, y - 13 - up, 2, 4);
+    if (up) slab(ctx, '#fff6e0', at, y - 22 - up, 2, 3);
+  }
 }
 
 /** For the test. */

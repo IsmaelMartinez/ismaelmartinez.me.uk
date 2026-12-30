@@ -3,6 +3,7 @@ import { hash01 } from '../engine';
 import { dot, flowers, front, lamp, leaves, masonry, oval, poly, rock, SHADE, slab, stroke, tone, tuft, under, words, type Ctx } from './brush';
 import { lighthouse, manor } from './beach';
 import { rgb, towards, type Paint } from './figure';
+import type { Shapes } from './fog';
 import { H, WIDTH } from './places';
 import { picture } from './tones';
 
@@ -1052,6 +1053,30 @@ function waymark(ctx: Ctx): void {
   tuft(ctx, 30, 340, 7, 4);
 }
 
+function corner(ctx: Ctx): void {
+  front(ctx, 594, 296, 66, 116, { wall: '#bcd3cd', roof: '#a5523f', seed: 47, rows: 3, cols: 2, shutters: '#5f7f52', chimney: true });
+  front(ctx, 712, 296, 56, 98, { wall: '#e8ca8a', roof: '#a5523f', seed: 59, rows: 2, cols: 2, door: '#4f6f96', shutters: '#a5523f' });
+}
+
+/** The light, and what it stands on. */
+function mole(ctx: Ctx): void {
+  lighthouse(ctx, 865, 178, 0.88);
+  masonry(ctx, '#a39889', 846, 184, 120, 9, 44, 6, 0.8);
+  slab(ctx, '#d3c8b0', 844, 181, 124, 3);
+  slab(ctx, 'rgba(30,60,90,0.35)', 848, 193, 120, 3);
+  for (const x of [900, 930, 958]) rock(ctx, x, 194, 18, 7, x, '#b3a89c', '#7d7480');
+}
+
+/** A post for the gull, who has made it his own. */
+function perch(ctx: Ctx): void {
+  slab(ctx, '#4a3530', 1112, 212, 9, 48);
+  slab(ctx, '#85705a', 1113, 213, 6, 47);
+  slab(ctx, '#b39a78', 1113, 213, 2, 47);
+  slab(ctx, '#f1ead9', 1112, 212, 9, 3);
+  dot(ctx, '#f1ead9', 1114, 215, 1, 3);
+  slab(ctx, SHADE, 1114, 258, 18, 3);
+}
+
 export function harbour(ctx: Ctx): void {
   hill(ctx);
   manor(ctx, 120, 48, true);
@@ -1059,11 +1084,7 @@ export function harbour(ctx: Ctx): void {
   steeple(ctx);
   // Where the town stops and the water has a go at it.
   for (const [x, w, h] of [[784, 30, 12], [812, 26, 8], [836, 34, 13], [862, 26, 8], [882, 18, 5]]) rock(ctx, x, 232, w, h, x, '#a99f96', '#7d7480');
-  lighthouse(ctx, 865, 178, 0.88);
-  masonry(ctx, '#a39889', 846, 184, 120, 9, 44, 6, 0.8);
-  slab(ctx, '#d3c8b0', 844, 181, 124, 3);
-  slab(ctx, 'rgba(30,60,90,0.35)', 848, 193, 120, 3);
-  for (const x of [900, 930, 958]) rock(ctx, x, 194, 18, 7, x, '#b3a89c', '#7d7480');
+  mole(ctx);
   ferry(ctx);
   quay(ctx);
   setts(ctx);
@@ -1072,8 +1093,7 @@ export function harbour(ctx: Ctx): void {
   pubFront(ctx);
   donkeySign(ctx);
   steps(ctx);
-  front(ctx, 594, 296, 66, 116, { wall: '#bcd3cd', roof: '#a5523f', seed: 47, rows: 3, cols: 2, shutters: '#5f7f52', chimney: true });
-  front(ctx, 712, 296, 56, 98, { wall: '#e8ca8a', roof: '#a5523f', seed: 59, rows: 2, cols: 2, door: '#4f6f96', shutters: '#a5523f' });
+  corner(ctx);
   // What the fronts throw on the stones before them, and round the last corner.
   for (const [x, w] of [[78, 184], [292, 300], [594, 66], [712, 56]]) slab(ctx, SHADE, x, 296, w + 6, 4);
   poly(ctx, SHADE, 768, 296, 768, 262, 784, 296);
@@ -1083,13 +1103,7 @@ export function harbour(ctx: Ctx): void {
   tomatoes(ctx);
   pots(ctx);
   bollard(ctx);
-  // A post for the gull, who has made it his own.
-  slab(ctx, '#4a3530', 1112, 212, 9, 48);
-  slab(ctx, '#85705a', 1113, 213, 6, 47);
-  slab(ctx, '#b39a78', 1113, 213, 2, 47);
-  slab(ctx, '#f1ead9', 1112, 212, 9, 3);
-  dot(ctx, '#f1ead9', 1114, 215, 1, 3);
-  slab(ctx, SHADE, 1114, 258, 18, 3);
+  perch(ctx);
   fares(ctx);
   booth(ctx);
   luggage(ctx);
@@ -1098,6 +1112,28 @@ export function harbour(ctx: Ctx): void {
   catches(ctx);
   waymark(ctx);
 }
+
+/** The same for the fog, which leaves out the stones and the water. */
+export const harbourShapes: Shapes = {
+  back: [
+    ['far', ctx => {
+      hill(ctx);
+      manor(ctx, 120, 48, true);
+      town(ctx, 0, 860, 226, 5, 7);
+      steeple(ctx);
+    }],
+    ['mid', ctx => {
+      quay(ctx);
+      for (const draw of [shop, pubFront, donkeySign, steps, corner]) draw(ctx);
+    }],
+    ['near', ctx => {
+      for (const draw of [phoneBox, tomatoes, pots, bollard, luggage, catches, waymark]) draw(ctx);
+      for (const x of LAMPS) lamp(ctx, x, 300);
+      tally(ctx, 0);
+    }]
+  ],
+  lost: [['far', mole], ['mid', ferry], ['near', ctx => [perch, fares, booth].forEach(draw => draw(ctx))]]
+};
 
 /** One of the small boats, each with an opinion about the water, its feet on the waterline. `flag` is how far the wind has its pennant. */
 export function boat(ctx: Ctx, color: string, flag: number): void {

@@ -7,7 +7,7 @@
  * them for a walk to be smooth.
  */
 import { FACES, HANG, HATS, type Face } from './faces';
-import { DRUM, GLASS, HORN, TRUNKS, type Trunk } from './folk';
+import { BROLLY, DRUM, GLASS, HORN, TRUNKS, type Trunk } from './folk';
 import { inkOf, paintOf } from './pixels';
 import { draw, joint, type Drawing } from './puppet';
 
@@ -52,7 +52,7 @@ export interface Dressed extends Size {
   feet?: 'shoe' | 'boot' | 'pump';
   /** Pixels the head is carried forward by. */
   stoop?: number;
-  holds?: 'glass' | 'drum' | 'horn' | 'stick';
+  holds?: 'glass' | 'drum' | 'horn' | 'brolly' | 'stick';
   own?: undefined;
 }
 
@@ -259,6 +259,8 @@ function head(sheet: Sheet, look: Dressed, x: number, y: number, open: number, s
 }
 
 const PHASES = 16;
+/** Whatever he has to his lips. */
+const blown = (look: Dressed): boolean => look.holds === 'horn' || look.holds === 'brolly';
 const cutOf = (look: Dressed): keyof typeof TRUNKS => look.trunk ?? ((look.wide ?? 1) > 1.2 ? 'braces' : 'jumper');
 /** Where somebody who walks along with an umbrella has hold of it: pixels in front of them, and up from the ground. */
 export function gripOf(look: Dressed): readonly [number, number] {
@@ -306,6 +308,7 @@ export function trunkPaint(look: Dressed): Record<string, Paint> {
 /** What some of them have in their hands. */
 export const HELD = {
   drum: [DRUM, { e: rgb('#d8cba8'), E: rgb('#fdf6e0'), Y: rgb('#f6d675'), y: rgb('#e0b04c'), Z: rgb('#a5742c'), r: rgb('#5d86b8'), R: rgb('#3f6a9c'), Q: rgb('#2c4a78'), w: rgb('#f3ecdc') }],
+  brolly: [BROLLY, { w: rgb('#e6ebee'), R: rgb('#f0705e'), r: rgb('#c9453d'), q: rgb('#8a2f3c'), h: rgb('#a8703c') }],
   horn: [HORN, { Y: rgb('#ffe9a0'), y: rgb('#edbb4c'), Z: rgb('#b07a2a') }],
   glass: [GLASS, { e: rgb('#e6dcc4'), E: rgb('#fffaf0'), L: rgb('#f3c25c'), b: rgb('#d9932f'), C: rgb('#a8bcc4') }]
 } as const satisfies Record<string, Drawing>;
@@ -371,7 +374,7 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   const down = (s: number): Reach => [[-0.5 + s * 2.6, 5], [s * 6, 10 - Math.abs(s) * 1.4]];
   const [nearArm, farArm]: [Reach, Reach] =
     look.holds === 'drum' ? [p.arms === 'up' ? [[0, 5], [6, -1]] : [[0, 5], [6, 4]], p.arms === 'hold' ? [[3, 3], [6, -3]] : [[3, 4], [5, 2]]]
-    : look.holds === 'horn' ? [[[2, 5], [9, p.arms === 'up' ? -3 : -1]], [[3, 4], [7, p.arms === 'up' ? -4 : -1]]]
+    : blown(look) ? [[[2, 5], [9, p.arms === 'up' ? -3 : -1]], [[3, 4], [7, p.arms === 'up' ? -4 : -1]]]
     : p.arms === 'up' ? [[[-5, -4], [-4, -12 - lift]], [[5, -4], [4, -12 + lift]]]
     : p.arms === 'wide' ? [[[-5, 3], [-11, 1 + lift]], [[5, 3], [11, 1 - lift]]]
     : p.arms === 'hips' ? [[[-5, 4], [0, 8]], [[5, 4], [1, 8]]]
@@ -411,7 +414,7 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   };
   const [handX, handY] = [Math.round(nx + nearArm[1][0]), Math.round(sy + nearArm[1][1])];
   const wood = ramp('#8a5a34');
-  if (look.holds !== 'drum' && look.holds !== 'horn') arm(true, farArm);
+  if (look.holds !== 'drum' && !blown(look)) arm(true, farArm);
 
   const line = Math.round(across * 0.42);
   if (look.skirt) {
@@ -452,7 +455,7 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
     sheet.box(2, hip + 1, 4, 1, rgb('#6a4a38'));
   }
 
-  const playing = look.holds === 'horn';
+  const playing = blown(look);
   head(sheet, look, 1 + lean + (look.stoop ?? 0), up, playing ? 0 : open, shut, playing);
 
   if (look.holds === 'drum') {
@@ -468,9 +471,10 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   } else if (playing) {
     arm(true, farArm);
     const tilt = p.arms === 'up' ? 3 : 7;
-    draw(sheet, HELD.horn[1], HORN, 8, up - 5, i => Math.floor(i / tilt));
+    const [rows, paint] = look.holds === 'brolly' ? HELD.brolly : HELD.horn;
+    draw(sheet, paint, rows, 8, up - 5, i => Math.floor(i / tilt));
     arm(false, nearArm);
-  } else if (look.holds === 'glass' && p.arms === 'hold' && phase === null) {
+  } else if (look.holds === 'glass' && (p.arms === 'hold' || p.arms === 'up') && phase === null) {
     draw(sheet, HELD.glass[1], GLASS, handX, handY - 4);
     arm(false, nearArm);
   } else if (look.holds === 'stick' && !p.talking && (p.arms ?? 'down') === 'down' && !p.sitting) {

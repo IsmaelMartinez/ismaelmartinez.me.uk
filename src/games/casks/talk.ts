@@ -101,12 +101,13 @@ function practise(s: Story, id: string): Beat[] {
       // With no answer to it there is nothing to choose, and he loses this one by himself.
       ...(s.answers.includes(next) || mine === next
         ? [change(x => void (x.duel.excuse = next))]
-        : [...paco('an.um'), ...say('quim', oneOf(s, 'duel.bad1', 'duel.bad2', 'duel.bad3', 'duel.bad4')), ...(times(s, 'lost') === 1 ? say('quim', 'duel.tip') : []), again('lost')])];
+        : [...paco('an.um'), ...say('quim', oneOf(s, 'duel.bad1', 'duel.bad2', 'duel.bad3', 'duel.bad4')), ...(times(s, 'lost') === 1 ? say('quim', 'duel.tip') : []), again('lost'), again('glasses')])];
   }
   return [
     ...paco(`an.${id}` as LineKey),
     ...say('quim', id === s.duel.excuse ? oneOf(s, 'duel.good1', 'duel.good2', 'duel.good3') : id === 'pay' ? 'duel.pay' : oneOf(s, 'duel.bad1', 'duel.bad2', 'duel.bad3')),
-    change(x => void (x.duel.excuse = null))
+    change(x => void (x.duel.excuse = null)),
+    ...(id === s.duel.excuse ? [] : [again('glasses')])
   ];
 }
 
@@ -157,7 +158,7 @@ function battle(s: Story, id: string): Beat[] {
   const won = id === now;
   const right = s.duel.right + Number(won);
   const wrong = s.duel.wrong + Number(!won);
-  if (wrong >= TO_LOSE) return [...beats, over, ...say('dolors', id === 'pay' ? 'dol.pay' : 'dol.lost'), ...dishes(s)];
+  if (wrong >= TO_LOSE) return [...beats, over, ...say('dolors', id === 'pay' ? 'dol.pay' : 'dol.lost'), again('glasses'), ...dishes(s)];
   const next = right === TO_WIN - 1 ? 'final' : after(now);
   const hits = ['dol.hit1', 'dol.hit2', 'dol.hit3'] as const;
   return [

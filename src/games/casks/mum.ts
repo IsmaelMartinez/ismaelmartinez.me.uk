@@ -5,7 +5,8 @@
  */
 import { mouthAt, ramp, rgb, Sheet, towards, type Paint, type Picture, type Ramp } from './figure';
 import type { LineKey } from './lines/en';
-import { oval, poly, slab, stamp, stroke, within, type Ctx } from './pixels';
+import { glow, oval, poly, slab, stamp, within, type Ctx } from './pixels';
+import { bulge, FAR_JEANS, HEAD as FACE, JEANS, OPEN as SAYS, PAINT as BODY, SHIRT, shoe, SKIN as SKIN_OF, TRUNK } from './paco';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import type { Story } from './story';
 import { picture } from './tones';
@@ -19,6 +20,8 @@ export const MUM_WORDS = { x: PHOTO.x + PHOTO.w / 2, y: PHOTO.y + PHOTO.h + 5 } 
 /** What is said on the telephone before the questions start and after they are over. */
 const CALL: readonly LineKey[] = ['mum.hello', 'mum.fine', 'mum.eaten', 'mum.again', 'tell.mum.bye', 'idle.mum'];
 export const onThePhone = (s: Story, line: LineKey | null): boolean => s.place === 'harbour' && (s.talk === 'mum' || (!!line && CALL.includes(line)));
+/** The same, from when he puts his money in, or somebody else's. */
+export const inTheBox = (s: Story, line: LineKey | null, cue: string | null = null): boolean => onThePhone(s, line) || (s.place === 'harbour' && (line === 'mum.charges' || cue === 'ring'));
 
 /* H h x her hair, with the grey in it g; S s d l skin; b brows; e k an eye; r her cheeks; n her nose; o a pearl; R m M T E a mouth. */
 const HEAD = rowsOf(`
@@ -94,32 +97,35 @@ const SKIN = ramp('#f0ba96', '#cc8c70');
 const FAR_SKIN = ramp('#dda284', '#b4745f');
 const BAKELITE = ramp('#4a4258', '#2a2436');
 const WOOD: Ramp = ramp('#c98f50', '#96602f');
+const BOWL = ramp('#f6ead0', '#cbb79c');
 
-/** Up in arms, saying it, hearing him out, telling the kitchen, and pleased, which does not last. */
-export type Mood = 'up' | 'tell' | 'listen' | 'away' | 'soft';
-const UP: readonly LineKey[] = ['mum.hello', 'mum.again', 'idle.mum', 'tell.mum.food', 'food.war', 'tell.mum.money', 'tell.mum.casks', 'casks.coat', 'tell.mum.boot', 'tell.mum.sliced', 'tell.mum.church'];
-const SOFT: readonly LineKey[] = ['tell.mum.bread', 'bread.rubbed', 'bread.after', 'church.good', 'tell.mum.bye'];
-export function moodFor(line: LineKey | null, talking: boolean): Mood {
-  if (line === 'bread.fine') return 'away';
-  if (line && SOFT.includes(line)) return 'soft';
-  return talking ? (line && UP.includes(line) ? 'up' : 'tell') : 'listen';
-}
+/** Up in arms, telling the receiver to its face, stirring, looking in the oven, shouting to the rest of the house, and a hand on her heart, which does not last. */
+export type Mood = 'up' | 'point' | 'stir' | 'oven' | 'away' | 'heart';
+const MOODS: Partial<Record<LineKey, Mood>> = {
+  'mum.hello': 'up', 'mum.again': 'point', 'idle.mum': 'point', 'tell.mum.food': 'point', 'food.war': 'up', 'food.lentil': 'point', 'tell.mum.money': 'up', 'money.war': 'heart', 'tell.mum.casks': 'point', 'casks.coat': 'up',
+  'tell.mum.home': 'oven', 'home.oil': 'point', 'tell.mum.boot': 'up', 'mboot.rinsed': 'heart', 'tell.mum.sliced': 'up', 'sliced.knew': 'point', 'tell.mum.church': 'up',
+  'tell.mum.bread': 'heart', 'bread.rubbed': 'heart', 'bread.oil': 'heart', 'bread.after': 'heart', 'bread.fine': 'away', 'church.good': 'heart', 'tell.mum.bye': 'heart'
+};
+export const moodFor = (line: LineKey | null): Mood => (line && MOODS[line]) || 'stir';
 
 type At = readonly [number, number];
-/** For each mood: the near elbow and hand, which has the receiver, and the far ones, which have the spoon, and where the bowl of that is. */
-const ARMS: Record<Mood, readonly [At, At, At, At, At]> = {
+/** For each mood: the near elbow and hand, which has the receiver, and the far ones, which have the spoon if there is an end of it to give. */
+const ARMS: Record<Mood, readonly [At, At, At, At, At | null]> = {
   up: [[-14, 12], [-8, -4], [14, 4], [14, -6], [18, -19]],
-  tell: [[-14, 12], [-8, -4], [14, 12], [17, 5], [22, -6]],
-  listen: [[-14, 12], [-8, -4], [13, 12], [9, 13], [12, 2]],
+  point: [[-15, 11], [-19, 1], [12, 11], [3, 9], [-9, 2]],
+  stir: [[-14, 12], [-8, -4], [14, 9], [11, 4], [15, 14]],
+  oven: [[14, 12], [8, -1], [-16, 10], [-20, 14], null],
   away: [[-14, 12], [-15, 3], [14, 6], [15, -4], [17, -17]],
-  soft: [[-14, 12], [-8, -4], [13, 12], [7, 9], [16, 1]]
+  heart: [[-14, 12], [-8, -4], [13, 12], [2, 9], null]
 };
 
+/** `lift` is what she says it with, or how far round the bowl she has got. */
 function build(mood: Mood, mouth: 0 | 1 | 2, lift: number, breath: number, shut: boolean): Picture {
-  const sheet = new Sheet(-1, 64, 66);
+  const sheet = new Sheet(-1, 72, 66);
   const up = -COAT.length - breath;
   const [ne, nh, fe, fh, tip] = ARMS[mood];
-  const by = mood === 'listen' || mood === 'soft' ? 0 : lift;
+  const by = mood === 'stir' || mood === 'heart' || mood === 'oven' ? 0 : lift;
+  const round = mood === 'stir' ? lift : 0;
   const arm = (x: number, sleeve: Ramp, skin: Ramp, e: At, h: At, rise: number) => {
     sheet.limb(4, skin, (e[0] + h[0]) / 2, up + (e[1] + h[1]) / 2 - rise, h[0], up + h[1] - rise);
     sheet.limb(6, sleeve, x, up + 6, e[0], up + e[1], e[0] + (h[0] - e[0]) * 0.35, up + e[1] + (h[1] - e[1]) * 0.35);
@@ -130,50 +136,85 @@ function build(mood: Mood, mouth: 0 | 1 | 2, lift: number, breath: number, shut:
     for (const j of [0, 2]) sheet.box(x - 1, up + y - 1 + j - rise, 3, 1, towards(skin[1], skin[2], 0.5));
   };
   const spoon = () => {
-    sheet.limb(2, WOOD, fh[0] + (fh[0] - tip[0]) * 0.4, up + fh[1] + (fh[1] - tip[1]) * 0.4 - by, tip[0], up + tip[1] - by);
+    if (!tip) return;
+    sheet.limb(2, WOOD, fh[0] + round + (fh[0] - tip[0]) * 0.4, up + fh[1] + (fh[1] - tip[1]) * 0.4 - by, tip[0] + round, up + tip[1] - by);
     sheet.next();
-    sheet.box(tip[0] - 2, up + tip[1] - 5 - by, 5, 6, WOOD);
-    sheet.box(tip[0] - 1, up + tip[1] - 6 - by, 3, 8, WOOD);
+    const flat = mood === 'point';
+    sheet.box(tip[0] - (flat ? 6 : 2), up + tip[1] - (flat ? 3 : 5) - by, flat ? 7 : 5, flat ? 5 : 6, WOOD);
+    sheet.box(tip[0] - (flat ? 7 : 1), up + tip[1] - (flat ? 2 : 6) - by, flat ? 9 : 3, flat ? 3 : 8, WOOD);
   };
-  const front = mood === 'listen' || mood === 'soft';
-  if (!front) {
+  const far = () => {
+    const h: At = [fh[0] + round, fh[1]];
+    arm(8, FAR_SLEEVE, FAR_SKIN, fe, h, by);
+    fist(FAR_SKIN, h, by);
+  };
+  // One hand on the cooker to bend down by, so it is the other one that has the receiver.
+  const bent = mood === 'oven';
+  const front = mood !== 'up' && mood !== 'away' && !bent;
+  if (bent) {
+    arm(-9, SLEEVE, SKIN, fe, fh, 0);
+    fist(SKIN, fh, 0);
+  } else if (!front) {
     spoon();
-    arm(8, FAR_SLEEVE, FAR_SKIN, fe, fh, by);
-    fist(FAR_SKIN, fh, by);
+    far();
   }
   draw(sheet, PAINT, COAT, -12, up);
   let rows = HEAD;
-  if (mood === 'up') rows = [...rows.slice(0, 9), ...BROWS_UP, ...rows.slice(12)];
-  if (shut || mood === 'soft' || mood === 'away') rows = [...rows.slice(0, 12), ...EYES_SHUT, ...rows.slice(15)];
+  if (mood === 'up' || mood === 'point') rows = [...rows.slice(0, 9), ...BROWS_UP, ...rows.slice(12)];
+  if (shut || mood === 'heart' || mood === 'away') rows = [...rows.slice(0, 12), ...EYES_SHUT, ...rows.slice(15)];
   if (mouth) rows = [...rows.slice(0, 19), ...OPEN[mouth], ...(mouth === 1 ? rows.slice(21) : [])];
-  // To be heard by the rest of the house, she turns round.
-  if (mood === 'away') rows = rows.map(r => [...r].reverse().join(''));
-  draw(sheet, PAINT, rows, mood === 'away' ? -11 : -13, up - 20 + (mood === 'soft' ? 1 : 0));
-  if (front) {
+  // To the receiver's face, or to the oven, and either is on the other side.
+  const turned = mood === 'point' || bent;
+  if (turned) rows = rows.map(r => [...r].reverse().join(''));
+  draw(sheet, PAINT, rows, bent ? -15 : turned ? -11 : -13, up - 20 + (mood === 'heart' ? 1 : bent ? 4 : 0));
+  if (mood === 'heart') {
+    sheet.limb(4, FAR_SKIN, 11, up + 12, 1, up + 9);
+    sheet.box(-5, up + 7, 7, 4, FAR_SKIN);
+    for (const j of [8, 10]) sheet.box(-5, up + j, 4, 1, towards(FAR_SKIN[1], FAR_SKIN[2], 0.5));
+    sheet.limb(6, FAR_SLEEVE, 8, up + 6, 13, up + 12, 9, up + 12);
+  } else if (front) {
     spoon();
-    arm(8, FAR_SLEEVE, FAR_SKIN, fe, fh, by);
-    fist(FAR_SKIN, fh, by);
+    far();
+  }
+  if (mood === 'stir') {
+    // What is in it is nobody's business until it is on the table.
+    sheet.next();
+    sheet.box(5, up + 12, 21, 2, BOWL[0]);
+    sheet.next();
+    sheet.taper(BOWL, up + 14, 6, 25, up + 23, 10, 21);
+    sheet.box(6, up + 16, 19, 2, rgb('#5f9fb8'));
   }
   // The receiver, and the hand that has it.
-  arm(-9, SLEEVE, SKIN, ne, nh, 0);
+  arm(bent ? 8 : -9, bent ? FAR_SLEEVE : SLEEVE, bent ? FAR_SKIN : SKIN, ne, nh, 0);
   const [hx, hy] = [nh[0], up + nh[1]];
   sheet.limb(3, BAKELITE, hx - 1, hy - 7, hx + 1, hy + 5);
   sheet.join();
   sheet.box(hx - 1, hy - 9, 5, 4, BAKELITE);
   sheet.box(hx, hy + 4, 6, 4, BAKELITE);
-  fist(SKIN, nh, 0);
+  fist(bent ? FAR_SKIN : SKIN, nh, 0);
   return sheet.finish();
 }
 
 const kept = new Map<string, Picture>();
 function mother(mood: Mood, talking: boolean, clock: number): Picture {
   const mouth = talking ? mouthAt({ talking, clock }) : 0;
-  const key = [mood, mouth, talking ? Math.round(Math.sin(clock * 6) * 1.5) : 0, Math.sin(clock * 1.9) > 0.3 ? 1 : 0, Math.sin(clock * 1.7) > 0.98] as const;
+  const key = [mood, mouth, mood === 'stir' ? Math.round(Math.sin(clock * 3.4) * 2) : talking ? Math.round(Math.sin(clock * 6) * 1.5) : 0, Math.sin(clock * 1.9) > 0.3 ? 1 : 0, Math.sin(clock * 1.7) > 0.98] as const;
   const name = key.join();
   let made = kept.get(name);
   if (!made) kept.set(name, (made = build(...key)));
   return made;
 }
+
+const DINNER = `
+  ......hh......
+  ....hhwwww....
+  ..hhwwwwwwdd..
+  .hwwwwwwwwwwd.
+  kkkkkkkkkkkkkk
+  hhwwwwwwwwwwdd
+  .kwwwwwwwwddk.
+  ...kddddddk...`;
+const DINNER_PAINT = { h: '#ffffff', w: '#f3ece6', d: '#b9a2a0', k: '#8a3a28' };
 
 /** Her kitchen, in units from its own top left corner. */
 function kitchen(ctx: Ctx, clock: number): void {
@@ -208,15 +249,7 @@ function kitchen(ctx: Ctx, clock: number): void {
   slab(ctx, '#d9702c', 150, 67, 38, 30, 3);
   slab(ctx, '#ffb84a', 152, 69, 34, 14, 3);
   slab(ctx, '#7a3424', 150, 91, 38, 2);
-  picture(ctx, `
-    ......hh......
-    ....hhwwww....
-    ..hhwwwwwwdd..
-    .hwwwwwwwwwwd.
-    kkkkkkkkkkkkkk
-    hhwwwwwwwwwwdd
-    .kwwwwwwwwddk.
-    ...kddddddk...`, { h: '#ffffff', w: '#f3ece6', d: '#b9a2a0', k: '#8a3a28' }, 155, 74);
+  picture(ctx, DINNER, DINNER_PAINT, 155, 74);
   slab(ctx, '#a9a2b4', 146, 62, 46, 2);
   // Something on the go, as always.
   picture(ctx, `
@@ -248,23 +281,40 @@ function telephone(ctx: Ctx): void {
   oval(ctx, '#c9493f', 26, 36, 3);
 }
 
-/** The cord, which hangs in one long bend in front of everything, all of it in curls. */
-function cord(ctx: Ctx, [x1, y1]: At, clock: number): void {
-  const pts: number[] = [];
-  const n = 13 * 8;
-  for (let i = 0; i <= n; i++) {
-    const k = i / n;
-    const deep = Math.sin(k * Math.PI);
-    const a = (i / 8) * Math.PI * 2;
-    pts.push(26 + (x1 - 26) * k - deep * 4 + Math.cos(a) * 4.4, 54 + (y1 - 54) * k + deep * (30 + Math.sin(clock * 1.6) * 2) + Math.sin(a) * 4);
-  }
-  stroke(ctx, '#2a2436', 2, ...pts);
+/** Something hung in curls between two points: a bead of dark and one of light for each turn, and a line of ink behind the lot. */
+function coil(ctx: Ctx, size: number, at: (k: number) => At, long: number, light: string, dark: string, ink: string): void {
+  const n = Math.round(long / (size * 0.8));
+  const spots = Array.from({ length: n + 1 }, (_, i) => at(i / n).map(v => Math.round(v / 2) * 2) as unknown as At);
+  for (const [x, y] of spots) slab(ctx, ink, x - size, y - size, size * 2, size * 2, size > 2 ? 3 : 0);
+  spots.forEach(([x, y], i) => slab(ctx, i % 2 ? dark : light, x - size + 2, y - size + 2, size * 2 - 4, size * 2 - 4));
 }
+
+/** The cord, which hangs in one long bend from the telephone to her hand. */
+function cord(ctx: Ctx, [x1, y1]: At, clock: number): void {
+  const deep = 26 + Math.sin(clock * 1.6) * 2;
+  coil(ctx, 4, k => [26 + (x1 - 26) * k - Math.sin(k * Math.PI) * 6, 54 + (y1 - 54) * k + Math.sin(k * Math.PI) * deep], Math.abs(x1 - 26) + deep * 1.5, '#a99fc0', '#5f5478', '#241e30');
+}
+
+/** Two of the relatives, who have heard their name, or somebody's. */
+const EARS = `
+  ....................gggg...
+  ...................gggggg..
+  ....hhhhhh.........gGGGgg..
+  ..hhHHhhhhhh....ggggGGgggg.
+  .hhHhhhhhhhhh..gggGGgggggGg
+  .hHhhhhhhhhhh.gggGggggggggG
+  hhhhhhhhhhhhhhggGgggggggggG
+  hhhhhhhhhhhhhhggggggggggggG
+  hhhhhhhhhhhhshgggggggggggsG
+  hhhhhhhhhhhhsSgggggggggggsS
+  .hhhhhhhhhhhhs.gggggggggggs
+  .hhhhhhhhhhhhh.ggggggggggg.`;
+const EARS_PAINT: Readonly<Record<string, Paint>> = { h: rgb('#5a3a3e'), H: rgb('#8a5a50'), g: rgb('#d3c8d2'), G: rgb('#a094b2'), s: rgb('#dc9f80'), S: rgb('#b4745f') };
 
 /** `age` is how long the call has been in the picture. */
 export function drawMum(ctx: Ctx, line: LineKey | null, talking: boolean, clock: number, age: number): void {
   const { x, y, w, h } = PHOTO;
-  const mood = moodFor(line, talking);
+  const mood = moodFor(line);
   // It opens like a shutter, in three goes.
   const open = age < 0.07 ? 0.2 : age < 0.14 ? 0.6 : 1;
   const tall = Math.round((h * open) / 4) * 4;
@@ -279,12 +329,27 @@ export function drawMum(ctx: Ctx, line: LineKey | null, talking: boolean, clock:
       ctx.save();
       ctx.translate(IN.x, IN.y);
       kitchen(ctx, clock);
-      const [mx, my] = [92, IN.h + 2];
+      const [mx, my] = [mood === 'oven' ? 108 : mood === 'point' ? 104 : 92, IN.h + 2];
+      if (mood === 'oven') {
+        // It is still in there, and still warm.
+        slab(ctx, '#fff0b4', 152, 69, 34, 20, 3);
+        slab(ctx, '#ffd35c', 152, 87, 34, 2);
+        picture(ctx, DINNER, DINNER_PAINT, 155, 74);
+        glow(ctx, 168, 82, 40, '255,220,130');
+      }
       const { canvas, ox, oy } = mother(mood, talking, clock);
       const [, hold] = ARMS[mood];
       telephone(ctx);
       stamp(ctx, canvas, mx, my, ox, oy);
       cord(ctx, [mx - (hold[0] + 5) * 2, my + (hold[1] + 8 - COAT.length) * 2], clock);
+      if (mood === 'away') {
+        const all = once('relatives', () => {
+          const sheet = new Sheet(1, 36, 24);
+          draw(sheet, EARS_PAINT, rowsOf(EARS), -14, -12);
+          return sheet.finish();
+        });
+        stamp(ctx, all.canvas, 30, IN.h + 2, all.ox, all.oy);
+      }
       ctx.restore();
     });
     // The corners that hold it in the album.
@@ -296,4 +361,90 @@ export function drawMum(ctx: Ctx, line: LineKey | null, talking: boolean, clock:
 }
 
 /** For the test. */
-export const MUM: readonly Drawing[] = drawings(PAINT, HEAD, OPEN[1], OPEN[2], BROWS_UP, EYES_SHUT, COAT);
+export const MUM: readonly Drawing[] = drawings(PAINT, HEAD, OPEN[1], OPEN[2], BROWS_UP, EYES_SHUT, COAT).concat(drawings(EARS_PAINT, EARS));
+
+// ---------------------------------------------------------------- his end of it
+
+/** Where he stands in the box in the harbour, in units. */
+const CALLER = { x: 686, y: 300 } as const;
+type Caller = { talking: boolean; casks: number; boot: boolean; shod?: boolean; clock: number };
+
+function squeezed(p: Omit<Caller, 'clock'> & { mouth: 0 | 1 | 2; loud: boolean; blink: boolean }): Picture {
+  const sheet = new Sheet(1, 48, 64);
+  // One leg in, bent, with a cask against the glass.
+  sheet.limb(6, FAR_JEANS, -2, -14, -4, -9);
+  sheet.limb(5, FAR_JEANS, -4, -8, -3, -4);
+  if (p.casks) bulge(sheet, -4, -9, FAR_JEANS);
+  shoe(sheet, false, p.boot, -3, -1, false, p.shod);
+  sheet.next();
+  sheet.box(-6, -17, 12, 4, JEANS);
+  draw(sheet, BODY, rowsOf(TRUNK).slice(0, 12), -8, -27);
+  const rows = rowsOf(FACE);
+  if (p.mouth) rows.splice(-3, 3, ...rowsOf(SAYS[p.mouth]));
+  if (p.loud || p.blink) {
+    rows[8] = rows[8].replace(/l/g, 'S');
+    rows[9] = rows[9].replace(/[wk]/g, 'l');
+  }
+  draw(sheet, BODY, rows, -6 + (p.loud ? 1 : 0), -40);
+  // The receiver, at his ear, or a little way off it when that will do.
+  const x = p.loud ? -8 : -6;
+  sheet.next();
+  sheet.box(x, -34, 2, 9, BAKELITE);
+  sheet.box(x, -35, 4, 3, BAKELITE);
+  sheet.box(x, -27, 5, 3, BAKELITE);
+  sheet.limb(3, SKIN_OF, -6, -19, x + 1, -29);
+  sheet.box(x - 1, -32, 4, 4, SKIN_OF);
+  sheet.limb(5, SHIRT, -5, -23, -5, -18);
+  return sheet.finish();
+}
+
+/** The leg that will not go in, with what is down it. */
+function outside(casks: number): Picture {
+  const sheet = new Sheet(1, 48, 64);
+  sheet.limb(6, JEANS, 2, -14, 11, -12);
+  sheet.limb(5, JEANS, 13, -8, 14, -3);
+  sheet.join();
+  if (casks > 1) bulge(sheet, 13, -9, JEANS);
+  sheet.next();
+  sheet.box(12, -4, 5, 1, JEANS[0]);
+  shoe(sheet, true, false, 14, 0, false);
+  return sheet.finish();
+}
+
+const calls = new Map<string, Picture>();
+const once = (name: string, make: () => Picture): Picture => calls.get(name) ?? calls.set(name, make()).get(name)!;
+
+/** Paco in the telephone box, as far as he goes. What is of the box goes through `tinted`, which puts the weather on it. */
+export function drawCaller(ctx: Ctx, p: Caller, line: LineKey | null, tinted: (draw: (c: Ctx) => void) => void): void {
+  const { x, y } = CALLER;
+  const loud = !p.talking && !!line && ['up', 'point', 'away'].includes(moodFor(line)) && line !== 'mum.hello';
+  const look = { talking: p.talking, casks: p.casks, boot: p.boot, shod: !!p.shod, mouth: mouthAt(p), loud, blink: Math.sin(p.clock * 1.6) > 0.985 };
+  tinted(c => {
+    // Lit from the top, which is the only thing in it that works.
+    slab(c, '#3f2434', 670, 220, 32, 74);
+    slab(c, '#8fb4b4', 672, 222, 28, 68);
+    poly(c, '#c4e0d4', 672, 222, 700, 222, 694, 262, 678, 262);
+    slab(c, '#fff6cf', 678, 222, 16, 2);
+    // The door, which stays open for as long as his leg does.
+    poly(c, '#6b1a2c', 704, 214, 726, 220, 726, 306, 704, 298);
+    poly(c, '#d9484a', 706, 217, 724, 222, 724, 303, 706, 296);
+    for (let r = 0; r < 4; r++) poly(c, r % 2 ? '#a9ccd0' : '#c9e4e2', 710, 224 + r * 17, 720, 227 + r * 17, 720, 240 + r * 17, 710, 237 + r * 17);
+  });
+  const him = once(Object.values(look).join(), () => squeezed(look));
+  within(ctx, 670, 220, 32, 74, () => {
+    stamp(ctx, him.canvas, x, y - 6, him.ox, him.oy);
+    const from = x - (loud ? 14 : 8);
+    coil(ctx, 2, k => [from + Math.sin(k * 3) * 6 - k * 4, y - 60 + k * 40 + Math.sin(p.clock * 1.6) * k], 42, '#d9d0ea', '#5f5478', '#241e30');
+  });
+  tinted(c => {
+    // The glass in front of him: two bars, where there is nothing to see, and the light on it.
+    for (const by of [254, 272]) slab(c, '#c8383c', 670, by, 32, 2);
+    slab(c, '#c8383c', 685, 256, 2, 36);
+    slab(c, '#eef8f2', 672, 222, 2, 12);
+    slab(c, '#eef8f2', 674, 222, 6, 2);
+    slab(c, '#7a2030', 662, 293, 40, 5);
+    slab(c, '#d9484a', 662, 293, 40, 1);
+  });
+  const leg = once(`leg${p.casks}`, () => outside(p.casks));
+  stamp(ctx, leg.canvas, x + 4, y + 4, leg.ox, leg.oy);
+}

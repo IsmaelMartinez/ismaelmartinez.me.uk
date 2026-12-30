@@ -50,7 +50,17 @@ function slices(c: Ctx): void {
 
 const DRAW: Record<Icon, (c: Ctx) => void> = {
   // So well polished that there is a light in it.
-  trumpet: c => oval(c, PAINT.R, 10, 10, 8, 4),
+  trumpet: c => art(c, `
+    ................wy
+    ...............wyO
+    .....w.w.w....wyoO
+    .....o.o.o...wyooO
+    wwyyyyyyyyyyyyyooO
+    kOooooooooooooooOO
+    ...yo.o.o.o.oyoooO
+    ...yo.o.o.o.oy.ooO
+    ...yoOoOoOoOoy..oO
+    ....ooooooooo....O`, 1, 5),
   shoe: c => art(c, `
     ..............w...
     ..kkkkk......www..
@@ -108,23 +118,24 @@ const DRAW: Record<Icon, (c: Ctx) => void> = {
     slab(c, PAINT.C, 4, 13, 12, 1);
     letters(c, 'NO', 10, 13, PAINT.R);
   },
+  // Her own stripes, folded once over the arm.
   towel: c => art(c, `
-    ..rrwwuuwwrrwwu...
-    .rrrwwuuwwrrwwuu..
-    .rrwwwuuwwrrwwwuU.
-    .rrwwuuuwwrrrwwuU.
-    .rrwwuuwwwrrrwwuU.
-    .rrwwuuwwrrrwwwuU.
-    .rrwwuuwwrrrwwuuU.
-    .RrwwuuwwrrrwwuuU.
-    .RrwwUuuwwrrwwCuU.
-    .RrrwCUuwwrrwwCuU.
-    .RrrwCUuwwRrrwCuU.
-    .RrrwCUuwCRrrwCuU.
-    .RrrwCUuwCRrrwCuU.
-    .RRrCCUUCCRRrCCUU.
-    .r.wCw.u.wr.r.w.u.
-    .r.w.w.u.w..r.w.u.`, 1, 2),
+    ..rrrwwwrrrwwwrr..
+    .rrrrwwwrrrwwwrrR.
+    .rrrwwwwrrrwwwrrR.
+    .rrrwwwrrrrwwwrrR.
+    .rrrwwwrrrwwwwrrR.
+    .rrrwwwrrrwwwrrrR.
+    .RRRCCCRRRCCCRRRR.
+    .rrrwwwrrrwwwrrrR.
+    .rrrwwwrrrwwwrrRR.
+    .rrrrwwrrrrwwrrRR.
+    .rrrrwwwrrrwwCrRR.
+    .rrrrwwwrrrwwCrRR.
+    .rrRrwwCrrRwwCrRR.
+    .rrRrwwCrrRwwCRRR.
+    .RRRRCCCRRRCCCRRR.
+    .w.w.w.w.w.w.w.w..`, 1, 2),
   thistle: c => art(c, `
     .....p..p..p......
     ...p.pp.p.pp.p....
@@ -266,23 +277,23 @@ const DRAW: Record<Icon, (c: Ctx) => void> = {
     AaaaaaAAAAhhh.....
     .AAAAAAAhhh.......
     ..hhhhhh..........`, 1, 3),
+  // Off a round loaf: a long slice, thick in the crust, with the tomato well in.
   rubbed: c => art(c, `
-    ..AAAAAA.AAAAAA...
-    .AccccccAcccccch..
-    AccrrrrrcrrrrrccAh
-    AcrrrwrrrrrrrRrcAh
-    AcrrrrrrRrrwrrrcAh
-    AccrRrrrrrrrrrccAh
-    .AcrrrrrwrrrRrcAh.
-    .AcrrwrrrrrrrrcAh.
-    .AcrrrrrrRrrrccAh.
-    .AcrRrrrrrrwrrcAh.
-    .AccrrrrrrrrrrcAh.
-    .AcrrrrRrrwrrrcAh.
-    .AcccrrrccrrcccAh.
-    .AcccccccccccccAh.
-    ..AAAAAAAAAAAAAhh.
-    ...hhhhhhhhhhhhh..`, 1, 2),
+    .......AAAAAA.....
+    ....AAAaaaaaaAA...
+    ..AAaaccccccccaA..
+    .AaaccrrrrrrrccaA.
+    .AaccrrwrrrrrrcaAh
+    AaccrrrrrrRrrrrcAh
+    AacrrrRrrrrrrrrcAh
+    AacrrrrrrrrwrrrcAh
+    AacrwrrrrrrrrRrcAh
+    AaccrrrrRrrrrrccAh
+    .AaccrrrrrrrrccAh.
+    .hAaccccrrcccaAhh.
+    ..hAAaaccccaAAhh..
+    ...hhAAAAAAAhhh...
+    .....hhhhhhhh.....`, 1, 3),
   fishy: c => {
     slices(c);
     // Whoever it is, he has not all gone in.
@@ -364,6 +375,28 @@ export function drawIcon(canvas: HTMLCanvasElement, icon: Icon): void {
   if (!c) return;
   DRAW[icon](c);
   outline(c);
+}
+
+const small = new Map<Item, readonly (string | null)[]>();
+/** How many pixels there are to a side of a thing in somebody's hand. */
+export const HANDFUL = SIZE / 2;
+/** The same at half the size, for a hand: the commonest colour out of every four pixels, or nothing. */
+export function handful(item: Item): readonly (string | null)[] {
+  const known = small.get(item);
+  if (known) return known;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = SIZE;
+  const c = canvas.getContext('2d', { willReadFrequently: true })!;
+  DRAW[item](c);
+  const { data } = c.getImageData(0, 0, SIZE, SIZE);
+  const made = Array.from({ length: HANDFUL * HANDFUL }, (_, i) => {
+    const [x, y] = [(i % HANDFUL) * 2, Math.floor(i / HANDFUL) * 2];
+    const four = [0, 1, SIZE, SIZE + 1].map(j => (y * SIZE + x + j) * 4).filter(j => data[j + 3] > 128).map(j => `#${[0, 1, 2].map(k => data[j + k].toString(16).padStart(2, '0')).join('')}`);
+    if (four.length < 2) return null;
+    return four.reduce((best, c) => (four.filter(o => o === c).length > four.filter(o => o === best).length ? c : best));
+  });
+  small.set(item, made);
+  return made;
 }
 
 /** One of them made for a button, where the words beside it do the talking. */

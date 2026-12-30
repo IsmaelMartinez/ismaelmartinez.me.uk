@@ -599,4 +599,43 @@ describe('Two Casks: chapter one, up to the hat', () => {
     s.flags.done = true;
     expect(restore(JSON.stringify(s))).toBeNull();
   });
+
+  it('goes on with a duel where it was left, and with nothing else he was saying', () => {
+    const back = (s: Story) => restore(JSON.stringify(s))!;
+    const inPub = (): Story => Object.assign(createStory(), { place: 'pub', items: ['boot'] });
+    const s = inPub();
+    s.answers = [...EXCUSES];
+    s.talk = 'dolors';
+    s.duel = { excuse: EXCUSES[0], right: 0, wrong: 0 };
+    let bouts = 0;
+    let twin = s;
+    // Put down and taken up again after every answer, one of them wrong, and won all the same.
+    for (; bouts < 9 && twin.talk === 'dolors'; bouts++) {
+      const { excuse } = twin.duel;
+      const said = choices(twin).map(c => c.id);
+      run(twin, choose(twin, bouts === 1 ? said.find(id => id !== excuse)! : flat(twin)));
+      const { talk, duel } = twin;
+      twin = back(twin);
+      expect({ talk: twin.talk, duel: twin.duel }).toEqual(talk === 'dolors' ? { talk, duel } : { talk: null, duel: createStory().duel });
+    }
+    expect(bouts).toBe(5);
+    expect(twin.flags.bill).toBe(true);
+    // Quim may be waiting for one.
+    const beer = inPub();
+    beer.talk = 'quim';
+    beer.duel = { excuse: null, right: 1, wrong: 0 };
+    expect(back(beer)).toMatchObject({ talk: 'quim', duel: beer.duel });
+    // What cannot have been left like that begins again.
+    for (const duel of [null, { excuse: null, right: 0, wrong: 0 }, { excuse: 'final', right: 1, wrong: 0 }, { excuse: 'toString', right: 0, wrong: 0 }, { excuse: EXCUSES[0], right: 4, wrong: 0 }, { excuse: EXCUSES[0], right: 0, wrong: 2 }, { excuse: EXCUSES[0], right: -1, wrong: 0 }, { excuse: EXCUSES[0], right: '1', wrong: 0 }]) {
+      const odd = inPub();
+      Object.assign(odd, { talk: 'dolors', duel });
+      expect(back(odd)).toMatchObject({ talk: null, duel: createStory().duel });
+    }
+    const chatting = inPub();
+    chatting.talk = 'granny';
+    expect(back(chatting).talk).toBeNull();
+    const elsewhere = inPub();
+    Object.assign(elsewhere, { place: 'beach', talk: 'dolors', duel: { excuse: EXCUSES[0], right: 1, wrong: 0 } });
+    expect(back(elsewhere).talk).toBeNull();
+  });
 });

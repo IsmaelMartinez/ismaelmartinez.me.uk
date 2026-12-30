@@ -1,12 +1,14 @@
 /** The Drookit Donkey with everybody in it: the bout at the bar and what the room makes of it, and how far the bill has got. */
 import { hash01 } from '../engine';
 import { glow, oval, slab, stroke, type Ctx } from './brush';
-import { stool } from './crew';
+import { dolors, quim, stool, type Bout } from './crew';
 import { barAfter, beatOf, DANCE, drawAlone, drawApron, drawCouple, HOLDING } from './dance';
-import { chambers, dominoes, granny } from './elders';
+import { chambers, dominoes, granny, type Winnings } from './elders';
+import { armsOf } from './acting';
 import type { Look, Moment } from './figure';
 import { GERALD } from './gerald';
-import { bar, crumbs, drier, fire, floorLight, framed, glare, glass, limelight, loaf, once, outlook, plates, sill, slate, washed } from './inside';
+import { bar, crumbs, drier, empties, fire, floorLight, framed, glare, glass, limelight, loaf, once, outlook, plates, sill, slate, washed } from './inside';
+import { drawHer, drawKiss, gloved, kissing, lemon } from './kiss';
 import type { LineKey } from './lines/en';
 import { CAST, drawDonkey, drawPaco, passer, person } from './people';
 import { stamp } from './pixels';
@@ -32,11 +34,41 @@ export function rollAt(line: LineKey | null): number | null {
   return far && far > along(500) ? EDGE + DROP - far + 60 : null;
 }
 
-const GOOD = /^(dol\.(hit|what|beaten)|duel\.good)/;
+const GOOD = /^(dol\.(hit|what|beaten)|duel\.good|quim\.ready)/;
 const BAD = /^(dol\.(miss|pay|lost)|duel\.(bad|pay))/;
 
 /** Granny, keeping them in three with the double two: down, out and up. */
 const CONDUCTOR: readonly Look[] = ([[13, 5], [18, -1], [13, -8]] as const).map(at => ({ own: (m: Moment) => granny(m, at), tall: CAST.granny.tall, wide: CAST.granny.wide }));
+
+/** The same with the button: having a look at it, about to, and there. */
+const FINDS: readonly Look[] = ([[13, -1], [9, -13], [16, 9]] as const).map(at => ({ own: (m: Moment) => granny(m, at, true), tall: CAST.granny.tall, wide: CAST.granny.wide }));
+/** What she says while everybody at the table is still where he was. */
+const WON = /^gran\.(double|legal|oil|thanks)$/;
+/** When it comes down, and when the woman and the man have parted with what they had. */
+const [SLAM, GOLD, BOAT] = [0.35, 1.5, 2.5];
+
+/** The two there are to beat, as they are in a bout. */
+const FIGHTS: Record<'quim' | 'dolors', Record<Bout, Look>> = {
+  quim: { strikes: { own: m => quim(m, 'strikes'), tall: CAST.quim.tall, wide: CAST.quim.wide }, reels: { own: m => quim(m, 'reels'), tall: CAST.quim.tall, wide: CAST.quim.wide } },
+  dolors: { strikes: { own: m => dolors(m, 'strikes'), tall: CAST.dolors.tall, wide: CAST.dolors.wide }, reels: { own: m => dolors(m, 'reels'), tall: CAST.dolors.tall, wide: CAST.dolors.wide } }
+};
+/** How either of them is taking it: an excuse is thrown, and waits there to be answered. */
+function boutOf(f: Frame, who: 'quim' | 'dolors', line: LineKey | null): Bout | null {
+  if (who === 'dolors' ? /^dol\.(hit\d|what)$/.test(line ?? '') : /^duel\.good/.test(line ?? '')) return 'reels';
+  const { talk, duel } = f.story;
+  // For the last one she leans over the bar instead.
+  if (talk !== who || duel.excuse === 'final') return null;
+  if (f.speaking === who) return /^(d?ex|an|duel\.turn)/.test(line ?? '') ? 'strikes' : null;
+  return duel.excuse && (line === null || line.startsWith('an.')) ? 'strikes' : null;
+}
+
+/** What the lawyer asks: more every time, until he does not know him. */
+const FEES = [40, 40, 45, 50, 100];
+function feeOf(f: Frame, line: LineKey | null): number {
+  const asks: Partial<Record<LineKey, number>> = { 'law.fee2': 45, 'law.fee3': 50, 'law.fee4': 100, 'law.fee5': 40, 'moan.lawyerBack': 80 };
+  const n = f.story.count.lawyer ?? 0;
+  return (line && asks[line]) || (n < 5 ? FEES[n] : [40, 45, 50, 100][(n - 1) % 4]);
+}
 
 /** The room when nobody is to look at anything but the two of them. */
 function dim(ctx: Ctx): void {
@@ -72,6 +104,11 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
   let halt: number | null = null;
   let conducts = false;
   let up: number | null = null;
+  /** When whoever was sitting in Gerald's lap got up, and whether he has yet to. */
+  let left: number | null = null;
+  let stays = false;
+  /** Which side of the slate was written on last. */
+  let last: 0 | 1 | null = null;
 
   /** He gets up from his lunch, sees what time it is, and goes by himself to the door. */
   function lunch(ctx: Ctx, f: Frame, line: LineKey | null, age: number): void {
@@ -87,6 +124,31 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     else person(ctx, x, 302, GERALD.shop, { face: -1, clock: f.clock, stride: (TABLE - x) * 0.13 });
   }
 
+  /** The button comes down, the table jumps, and so does everybody at it. */
+  function table(ctx: Ctx, f: Frame, line: LineKey | null, age: number): Winnings | null {
+    if (!f.story.flags.dominoes && line !== 'gran.double') return null;
+    if (line !== 'gran.double' || f.still) return { jump: false, gold: true, boat: true };
+    if (age < SLAM) return null;
+    if (age < SLAM + 0.3) for (const [a, b, c, d] of [[308, 250, 304, 242], [324, 250, 326, 240], [336, 256, 344, 248]]) stroke(ctx, '#fff0c4', 2, a, b, c, d);
+    return { jump: age < SLAM + 0.16, gold: age > GOLD, boat: age > BOAT };
+  }
+
+  /** The man with the moustache goes home without a boat, and Gerald turns out to have been behind him. */
+  function loser(ctx: Ctx, f: Frame, line: LineKey | null): void {
+    if (line && WON.test(line)) {
+      stays = true;
+      return;
+    }
+    if (stays) {
+      stays = false;
+      left = f.clock;
+    }
+    if (left === null || f.still) return;
+    const x = 240 - (f.clock - left) * 62;
+    if (x < 50) left = null;
+    else person(ctx, x, 304, passer(9), { face: -1, clock: f.clock, stride: (240 - x) * 0.13 });
+  }
+
   /** What is written down goes up with the line that earns it, and the story catches up afterwards. */
   function keep(f: Frame, line: LineKey | null): void {
     const { talk, duel } = f.story;
@@ -96,6 +158,8 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     else if (line === 'dol.beaten') chalk[0] = 4;
     else if (line === 'dol.lost' || (line === 'dol.pay' && talk !== 'dolors')) chalk[1] = 2;
     else if (BAD.test(line) && talk === 'dolors') chalk[1] = duel.wrong + 1;
+    if (GOOD.test(line)) last = 0;
+    else if (BAD.test(line)) last = 1;
   }
 
   function roll(f: Frame, line: LineKey | null, dt: number): void {
@@ -147,7 +211,10 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     const bad = !!line && BAD.test(line);
     const slated = s.talk === 'dolors' || line === 'dol.beaten' || line === 'dol.lost' || line === 'dol.pay';
     const hush = slated && chalk[0] >= 3;
-    const watching = duel || good || bad;
+    // Everybody has something better to look at for a moment.
+    const kiss = kissing(line);
+    const sour = lemon(line, age, f.still);
+    const watching = duel || good || bad || (kiss && sour);
     /** The way somebody looks: at the bar for a good answer, and anywhere else for a bad one. */
     const turn = (x: number, usual: 1 | -1): 1 | -1 => (s.dance ? (x < DANCE[0] ? 1 : -1) : !watching ? usual : x < 600 === !bad ? 1 : -1);
     // The roll, while it is on its way.
@@ -162,26 +229,30 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     if (s.flags.paid) framed(ctx, t);
     fire(ctx, t);
     floorLight(ctx, t, { sun: 'rgba(255,226,150,0.3)', wind: 'rgba(230,226,200,0.17)', rain: null, fog: 'rgba(214,226,230,0.12)' }[weather]);
+    const slammed = line === 'gran.double' && (f.still || age > SLAM + 0.1);
     // Regulars along the wall, who have not gone home since the speech.
     for (const [x, i] of [[222, 2], [346, 5], [540, 8], [556, 3]] as const) {
-      person(ctx, x, 288 - hop(x), passer(i), { face: turn(x, x < 400 ? 1 : -1), clock: hush ? 0 : own('crowd'), arms: good || hop(x) ? 'up' : 'hold', talking: says('crowd') });
+      person(ctx, x, 288 - hop(x), passer(i), { face: turn(x, x < 400 ? 1 : -1), clock: hush || kiss ? 0 : own('crowd'), arms: good || hop(x) || (x < 400 && slammed) ? 'up' : 'hold', talking: says('crowd') });
     }
     // Table four.
     // Under it, on purpose, within reach of his clients.
     const caller = f.paco.x < 160 && !f.paco.walking;
-    chambers(ctx, 178, 298, c => person(c, caller ? 184 : 172, 296, CAST.lawyer, { face: caller ? -1 : 1, clock: own('lawyer'), talking: says('lawyer'), sitting: true, arms: 'hold' }));
-    const kept = !!s.flags.dominoes && !s.flags.gerald;
+    chambers(ctx, 178, 298, feeOf(f, line), c => person(c, caller ? 184 : 172, 296, CAST.lawyer, { face: caller ? -1 : 1, clock: own('lawyer'), talking: says('lawyer'), sitting: true, arms: 'hold' }));
+    const kept = !!s.flags.dominoes && !s.flags.gerald && !(line && WON.test(line));
     const him = (job: 'soup' | 'wave') => person(ctx, 258, 268, GERALD[job], { face: 1, clock: own('gerald'), sitting: true });
     if (kept) him('soup');
-    else if (!s.flags.gerald) person(ctx, 260, 268, passer(9), { face: turn(260, 1), clock: t, sitting: true, arms: good || claps ? 'up' : undefined });
-    person(ctx, 336, 268, passer(6), { face: turn(336, -1), clock: t, sitting: true, arms: good || claps ? 'up' : undefined });
-    person(ctx, 296, 266, conducts ? CONDUCTOR[stopped ? 0 : beat] : CAST.granny, { face: turn(296, 1), clock: own('granny'), talking: says('granny'), sitting: true, arms: good ? 'up' : 'hold' });
+    else if (!s.flags.gerald) person(ctx, 260, 268, passer(9), { face: turn(260, 1), clock: t, sitting: true, arms: good || claps || (slammed && age < BOAT && !f.still) ? 'up' : undefined });
+    person(ctx, 336, 268, passer(6), { face: turn(336, -1), clock: t, sitting: true, arms: good || claps || (slammed && age < GOLD && !f.still) ? 'up' : undefined });
+    // First she has a look at it, and then the whole pub does.
+    const finds = line === 'gran.holes' ? 0 : line === 'gran.double' && !f.still ? (age < SLAM * 0.6 ? 1 : age < SLAM + 0.3 ? 2 : null) : null;
+    person(ctx, 296, 266, conducts ? CONDUCTOR[stopped ? 0 : beat] : finds !== null ? FINDS[finds] : CAST.granny, { face: turn(296, 1), clock: own('granny'), talking: says('granny'), sitting: true, arms: good || line === 'gran.double' ? 'up' : 'hold' });
     if (kept && line === 'gran.gerald') him('wave');
-    dominoes(ctx, 298, 298);
+    dominoes(ctx, 298, 298, table(ctx, f, line, age));
     if (kept || line === 'ger.lunch') soup(ctx, 270, 262, t);
     lunch(ctx, f, line, age);
+    loser(ctx, f, line);
     if ((line === 'bill.all' || line === 'bill.speech') && end < 350) feet(ctx);
-    const donkey = line === 'bill.donkey' || line === 'bill.bacon' ? 'away' : good ? 'up' : bad ? 'down' : 'easy';
+    const donkey = line === 'bill.donkey' || line === 'bill.bacon' ? 'away' : good || (kiss && !sour) ? 'up' : bad || sour ? 'down' : 'easy';
     if (s.dance !== 'donkey' || (holding !== null && holding < 0.35)) drawDonkey(ctx, 512 + aside, 298, says('donkey'), own('donkey'), s.dance === 'dolors' ? 'up' : donkey);
     // Behind the bar, the bar, and what is on it.
     const leans = s.dance === 'donkey' || line === 'dex.final' || line === 'dol.no' || s.duel.excuse === 'final';
@@ -190,9 +261,11 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     const lifts = off !== null && off > 0 && off < 1 && !f.still;
     const hung = s.dance === 'dolors' || (off !== null && (off >= 1 || (f.still && line === 'tell.champion.dance')));
     const away = s.dance === 'dolors';
-    if (!away) {
-      person(ctx, leans ? 722 : 734, leans ? 240 : 236, CAST.dolors, {
-        face: -1, clock: own('dolors'), talking: says('dolors'), sitting: true, arms: lifts ? 'up' : leans ? 'fold' : hush ? 'down' : says('dolors') ? 'hips' : 'hold'
+    const hers = boutOf(f, 'dolors', line);
+    if (gloved(line)) drawHer(ctx, line, age, f.still, says('dolors'), f.clock);
+    else if (!away) {
+      person(ctx, leans ? 722 : 734, leans ? 240 : 236, hers ? FIGHTS.dolors[hers] : CAST.dolors, {
+        face: -1, clock: own('dolors'), talking: says('dolors'), sitting: true, arms: lifts ? 'up' : leans ? 'fold' : hush ? 'down' : armsOf('dolors', f) ?? 'hold'
       });
     } else if (holding !== null && holding < LEAVES) {
       // Round the end of the bar and by behind Quim.
@@ -205,7 +278,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     else loaf(ctx);
     if (hung) drawApron(ctx, 758, 256, false);
     if (hush) glass(ctx, 694, 230);
-    if (slated) slate(ctx, chalk, good || bad ? age : 1);
+    if (slated) slate(ctx, chalk, good || bad ? age : 1, last);
     // The sink, which he has made a difference to.
     const n = s.count.dishes ?? 0;
     washed(ctx, n);
@@ -213,13 +286,16 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     if (f.cued?.name === 'plates') splashed = clock - f.cued.age;
     const shaken = f.still ? 0 : Math.sin((clock - splashed) * 7) * 5 * Math.exp((splashed - clock) * 1.1);
     plates(ctx, Math.sin(t * 1.3) * 0.7 + shaken);
+    empties(ctx, s.count.glasses ?? 0);
     // Quim and his stool are one thing.
     oval(ctx, 'rgba(20,10,20,0.3)', 598, 299, 19, 3);
     const seat = stool();
     stamp(ctx, seat.canvas, 596, 298, seat.ox, seat.oy);
-    person(ctx, 596, 256, CAST.quim, { face: s.dance ? -1 : 1, clock: hush ? 0 : own('quim'), talking: says('quim'), sitting: true, arms: good || bad || hush ? 'up' : 'hold' });
+    const his = boutOf(f, 'quim', line);
+    person(ctx, 596, 256, his ? FIGHTS.quim[his] : CAST.quim, { face: s.dance ? -1 : 1, clock: hush || kiss ? 0 : own('quim'), talking: says('quim'), sitting: true, arms: good || bad || hush || kiss ? 'up' : armsOf('quim', f) ?? 'hold' });
     if (duel) limelight(ctx, bout > 0.18 || f.still);
     if (out > 0) unrolled(ctx, out, bumped === null || f.still || f.bill === null ? 9 : f.clock - bumped);
+    drawKiss(ctx, line, age, f.still, f.paco, f.clock);
     if (!s.dance) return;
     if (s.dance === 'dolors') {
       ctx.save();

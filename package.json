@@ -18,7 +18,7 @@
     "@fontsource-variable/space-grotesk": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@noble/secp256k1": "^3.3.0",
-    "@vercel/blob": "^2.9.0",
+    "@vercel/blob": "^3.0.1",
     "astro": "^7.4.14",
     "qrcode-generator": "^2.0.4",
     "three": "^0.188.0"

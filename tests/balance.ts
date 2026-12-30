@@ -68,7 +68,8 @@ export const SECONDS: Record<string, number> = {
   'tests/games/grandprix-handling.test.ts': 9,
   'tests/games/casks-lines.test.ts': 25,
   'tests/games/casks.test.ts': 15,
-  'tests/games/football-duel.test.ts': 9
+  'tests/games/football-duel.test.ts': 9,
+  'tests/games/football-opponents.test.ts': 24
 };
 const LIGHT = 1;
 

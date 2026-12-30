@@ -6,6 +6,12 @@ import { ALOFT } from '../../src/games/casks/aloft';
 import { ANGELS } from '../../src/games/casks/angels';
 import { BRIDGE } from '../../src/games/casks/trolls';
 import { ANIMALS } from '../../src/games/casks/animals';
+import { BUTCHER_ROWS, butcherHas, butcherMouth, butcherView } from '../../src/games/casks/butcher-art';
+import { closing } from '../../src/games/casks/butcher-close';
+import { CROWD_ROWS, HEADS_IN } from '../../src/games/casks/butcher-crowd';
+import { WORK_ROWS } from '../../src/games/casks/butcher-paco';
+import { ROOM_ROWS } from '../../src/games/casks/butcher-room';
+import { CARMES } from '../../src/games/casks/carme';
 import { CREW } from '../../src/games/casks/crew';
 import { DANCERS } from '../../src/games/casks/dance';
 import { ABOARD } from '../../src/games/casks/deck';
@@ -51,7 +57,7 @@ describe('the pixels', () => {
   });
 
   it('has everybody drawn by hand in straight rows, with a colour for every letter', () => {
-    const all: Record<string, readonly Drawing[]> = { ABOARD, paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANGELS, ANIMALS, BRIDGE, CREW, DANCERS, ELDERS, FERNANDO, FIESTA, FOLK, HOSTS, KEEPER, KISS, MUM, TEA };
+    const all: Record<string, readonly Drawing[]> = { ABOARD, paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANGELS, ANIMALS, BRIDGE, CARMES, CREW, DANCERS, ELDERS, FERNANDO, FIESTA, FOLK, HOSTS, KEEPER, KISS, MUM, TEA, WORK_ROWS };
     for (const [name, some] of Object.entries(all)) {
       expect(some.length, name).toBeGreaterThan(3);
       for (const [rows, paint] of some) {
@@ -74,6 +80,35 @@ describe('the pixels', () => {
         for (const c of row) expect(c === '.' || c in paint, `${c} in ${row}`).toBe(true);
       }
     }
+  });
+
+  it('has three hundred and ten people in the butcher\'s, all of them in straight rows', () => {
+    // Seven of them have a name. The two at the door are the other vote.
+    expect(HEADS_IN + 7).toBe(310);
+    const rowsIn = (text: string) => text.trim().split('\n').map(r => r.trim());
+    const all = [...CROWD_ROWS, ...[...ROOM_ROWS, ...BUTCHER_ROWS].map(([rows, paint]) => [rowsIn(rows), paint] as const)];
+    for (const [rows, paint] of all) for (const row of rows) {
+      expect(row.length, row).toBe(rows[0].length);
+      for (const c of row) expect(c === '.' || c in paint, `${c} in ${row}`).toBe(true);
+    }
+  });
+
+  it('keeps whoever speaks at the last of the steak inside the picture, and draws him once', () => {
+    const s = createStory();
+    s.place = 'butcher';
+    Object.assign(s.flags, { sawButcher: true, packed: true, aired: true, vegFed: true });
+    s.asked = ['steak.slice'];
+    const camera = butcherView(s, 780);
+    for (const [who, line] of [['nuria', 'crumb.half'], ['paco', 'crumb.who'], ['nuria', 'crumb.you'], ['captain', 'tue.ten'], ['paco', 'tue.tide'], ['carme', 'tue.open'], ['crowd', 'crumb.no'], ['hamish', 'cut.hamish'], ['quim', 'crumb.quim']] as const) {
+      const at = butcherMouth(who, s, line, camera)!;
+      expect(at.x - camera, line).toBeGreaterThan(40);
+      expect(at.x - camera, line).toBeLessThan(600);
+    }
+    const frame = (key: 'crumb.half' | 'crumb.sits' | 'crumb.one') => ({ story: s, line: { key, age: 1 }, cued: null, still: false }) as unknown as Parameters<typeof butcherHas>[0];
+    expect(closing(frame('crumb.half'))).toBe('bread');
+    expect(butcherHas(frame('crumb.half'))).toBe(true);
+    expect(butcherHas(frame('crumb.sits'))).toBe(true);
+    expect(butcherHas(frame('crumb.one'))).toBe(false);
   });
 
   it('has a picture for everything he can carry, with its own colours and inside its button', () => {

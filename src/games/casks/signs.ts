@@ -45,6 +45,9 @@ const BOARDS = {
   deposits: ['DEPOSITS', 'FIANZAS', 'PENYORES', 40], march: ['MAR', 'MAR', 'MAR', 18],
   menu: ['MENU', 'MENÚ', 'MENÚ', 25], meat: ['CARN · MEAT', 'CARNE · MEAT', 'CARN · MEAT', 56],
   no: ['NO!', '¡NO!', 'NO!', 12],
+  // The butcher's: what is on, on a slate, and what is on once somebody has owned up.
+  today: ['TODAY', 'HOY', 'AVUI', 38], after: ['TOMORROW', 'MAÑANA', 'DEMÀ', 38],
+  tuesday: ['TUESDAY', 'MARTES', 'DIMARTS', 38], foremost: ['FIRST', 'PRIMERO', 'PRIMER', 38],
   // Can MacPuig, and what is held up for him to see on the way out.
   sit: ['SIT', 'SIÉNTATE', 'SEU', 40], score: ['9.5', '9,5', '9,5', 12]
 } as const satisfies Record<string, readonly [string, string, string, number]>;

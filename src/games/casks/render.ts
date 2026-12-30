@@ -31,7 +31,7 @@ import { createNights, nightMouth } from './lastnight';
 import { createPassers, type Street } from './passers';
 import { createPub } from './pub';
 import { FAR, farWidth, HORIZON, LIGHT, NEAR, nearWidth, paintFar, paintNear, paintPlace, outdoors, stageWidth, SUN_AT, weathered, type Stage } from './scene';
-import { HOOKED, SPARE, drawButcher, drawHidden } from './butcher-art';
+import { butcherClose, butcherHas, butcherMouth, butcherView, HOOKED, noted, pencilled, queue, SPARE, drawButcher, drawHidden } from './butcher-art';
 import { drawDeck } from './deck';
 import { AWAY, BEHIND, drawCall } from './callbox';
 import { drawHill, hushed, inBurn, rise } from './hill';
@@ -94,6 +94,8 @@ export function cameraIn(s: Story, paco: { x: number; y: number }): number {
   // All of the table with everybody at it, and all of the kitchen.
   if (s.place === 'house' && MOVED_IN(s) && paco.x > 860) return stageWidth('house') - W;
   if (s.place === 'house' && !MOVED_IN(s) && paco.x > 214 && paco.x < 620) return 96;
+  // Everybody in the sun, and not only as many of them as are round him.
+  if (s.place === 'butcher' && s.flags.aired && !s.flags.against) return butcherView(s, paco.x);
   return cameraOn(s.place, paco);
 }
 /** Where their heads are in that one. */
@@ -150,6 +152,8 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
   const apart = s.away ? elsewhere(line) : null;
   if (apart && who !== 'title') return apart;
   if (who === 'title') return { x: camera + W / 2, y: 62 };
+  const served = butcherMouth(who, s, line, camera);
+  if (served) return served;
   // Off his hook.
   if (who === 'paco' && stage === 'butcher' && s.flags.hiding) return { x: SPARE, y: HOOKED };
   // From behind the table, and the dog from beside it.
@@ -411,6 +415,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (weather !== 'sun') beam(ctx, t, 865, 104);
     birds(t, 960, 60);
     if (!f.story.flags.hat && weather !== 'fog') weatherwise(farHat);
+    if (f.story.flags.against) weatherwise(pencilled);
     weatherwise(c => {
       smoke(c, t, 228, 138, 0.9, 1);
       smoke(c, t, 440, 112, 1, 2);
@@ -501,10 +506,12 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       if (weather === 'wind') snapped(c, 472, 690, 116, since(f));
       spouts(c, t);
       drawLifeguard(c, s, f.splash);
+      if (s.flags.against) noted(c);
     });
     // The cat, whose job it is, on the wall that they go by in front of.
     drawCat(ctx, 1286, 236, t);
     if (f.splash !== null && f.splash > DOWNPOUR && f.splash < DRIES) puddle(ctx, f.splash - DOWNPOUR);
+    if (s.flags.against && weather !== 'fog') queue(ctx, t);
     // Round the fountain and the benches, on this side of them.
     passers(f, t);
     const up = aloft(f.paco);
@@ -793,7 +800,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     else if (stage === 'square' && f.line?.key === 'throw.hup') {
       const [x, y] = heldAt(f);
       stamp(ctx, paco({ ...f.paco, face: weather === 'wind' ? 1 : -1, walking: false, talking: false, clock: 0 }, 'stand').canvas, x, y, 36, 78);
-    } else if (!s.away && stage !== 'deck' && !manor.has(f) && !s.dance && !kissing(f.line?.key ?? null) && !(soaked && f.splash! < DOWNPOUR) && !(stage === 'hill' && inBurn(f))) {
+    } else if (!s.away && stage !== 'deck' && !manor.has(f) && !s.dance && !butcherHas(f) && !kissing(f.line?.key ?? null) && !(soaked && f.splash! < DOWNPOUR) && !(stage === 'hill' && inBurn(f))) {
       const out = !!f.line && SHOWN.includes(f.line.key);
       if (out) drawTable(ctx, f.paco.x + f.paco.face * 48, f.paco.y, null);
       if (stage === 'still' && blinded(f)) {
@@ -820,7 +827,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
         c.translate(-Math.round((cam * NEAR) / PIXEL) * PIXEL, 0);
         set.near?.draw(c);
       });
-    } else if (!s.away && !blinded(f)) lay(set.near, cam * NEAR);
+    } else if (!s.away && !blinded(f) && !butcherClose(f)) lay(set.near, cam * NEAR);
     if (stage === 'house') manor.over(ctx, f, t);
     if (stage === 'square' && weather === 'wind' && (aloft(f.paco) || f.cued?.name === 'throw')) {
       ctx.save();

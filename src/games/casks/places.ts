@@ -168,20 +168,20 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
   butcher: {
     sky: { box: [108, 84, 112, 92], stand: [160, 306] },
     street: { box: [14, 122, 72, 168], stand: [60, 308] },
-    slate: { box: [240, 84, 66, 70], stand: [272, 306] },
+    slate: { box: [230, 84, 84, 70], stand: [272, 306] },
     hams: { box: [322, 78, 250, 132], stand: [444, 306] },
     counter: { box: [590, 214, 172, 82], stand: [566, 314] },
-    scales: { box: [600, 166, 50, 48], stand: [566, 314] },
+    scales: { box: [612, 150, 50, 64], stand: [566, 314] },
     urn: { box: [706, 176, 44, 38], stand: [776, 312] },
     block: { box: [782, 232, 62, 60], stand: [764, 316] },
     steak: { box: [796, 66, 66, 112], stand: [780, 310] },
     nuria: { box: [104, 210, 46, 90], stand: [208, 324] },
     carme: { box: [152, 198, 50, 102], stand: [208, 324] },
-    granny: { box: [238, 214, 60, 86], stand: [222, 324] },
-    fisher: { box: [304, 208, 52, 92], stand: [382, 324] },
-    hamish: { box: [396, 178, 80, 122], stand: [498, 326] },
-    dolors: { box: [510, 194, 58, 106], stand: [592, 326] },
-    quim: { box: [648, 206, 50, 94], stand: [620, 326] }
+    granny: { box: [208, 216, 58, 86], stand: [222, 326] },
+    fisher: { box: [266, 208, 48, 92], stand: [330, 326] },
+    hamish: { box: [348, 180, 76, 122], stand: [448, 326] },
+    dolors: { box: [482, 194, 58, 106], stand: [448, 326] },
+    quim: { box: [614, 206, 50, 94], stand: [598, 326] }
   },
   square: {
     sky: { box: [0, 4, 1500, 84], stand: [600, 312] },
@@ -231,7 +231,7 @@ export const HEADS: Record<Place, Partial<Record<Cast, readonly [number, number]
   house: { avia: [404, 166], ferran: [634, 200], dog: [334, 262], lawyer: [560, 262] },
   hill: { troll: [332, 112], goat: [500, 196], sheep: [604, 246], cow: [1364, 164] },
   still: { gordon: [820, 76], remei: [894, 68], sheep: [626, 34] },
-  butcher: { nuria: [126, 212], carme: [177, 200], granny: [268, 212], lawyer: [336, 196], fisher: [330, 210], hamish: [436, 180], crowd: [500, 178], dolors: [540, 196], quim: [672, 208], captain: [598, 200] },
+  butcher: { nuria: [126, 212], carme: [177, 200], granny: [238, 214], lawyer: [332, 196], fisher: [290, 210], hamish: [386, 180], crowd: [444, 150], dolors: [510, 196], quim: [640, 208], captain: [572, 200] },
   // Whoever is on the quay is seen through the telescope.
   deck: { captain: [392, 214], fisher: [114, 58], dolors: [114, 58], gerald: [114, 58], piper: [114, 58], troll: [114, 58], gordon: [114, 58], hamish: [114, 58], nuria: [114, 58], crowd: [114, 58], quim: [114, 58], granny: [114, 58], lawyer: [114, 58], donkey: [114, 58] }
 };
@@ -272,7 +272,7 @@ const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told)
     { when: s => hooked(s, 'hamish'), spots: {}, heads: { hamish: [522, 112] } },
     { when: s => hooked(s, 'dolors'), spots: {}, heads: { dolors: [366, 118] } },
     { when: s => hooked(s, 'fisher'), spots: {}, heads: { fisher: [630, 222] } },
-    { when: s => !s.flags.aired, spots: {}, heads: { hamish: [518, 178], dolors: [512, 192], fisher: [366, 204], quim: [362, 204], crowd: [180, 190] } }
+    { when: s => !s.flags.aired, spots: {}, heads: { hamish: [518, 178], dolors: [388, 192], fisher: [306, 204], quim: [310, 204], crowd: [260, 170] } }
   ],
   house: [
     { when: s => SETTLED(s), spots: { avia: { box: [1146, 208, 58, 62], stand: [990, 324] }, ferran: { box: [1032, 200, 58, 60], stand: [990, 324] }, dog: { box: [1256, 268, 80, 78], stand: [1010, 328] }, basin: { box: [1206, 192, 32, 76], stand: [1010, 322] } }, heads: { avia: [1178, 212], ferran: [1062, 202], dog: [1278, 270] } },

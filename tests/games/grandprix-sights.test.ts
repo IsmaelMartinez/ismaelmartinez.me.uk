@@ -233,7 +233,7 @@ describe('small things', () => {
   it('of a crew throw no shadow, and a wheel that of its light one', () => {
     const [gun, jack, wheel] = [part('crewkit', 0.2), part('crewkit', 0.6), part('trim', 0.3)];
     const whole = wheel.geometry.index!.count;
-    wheel.geometry.userData.real = whole - 6;
+    Object.assign(wheel.geometry.userData, { real: [0, whole - 6], proxy: [whole - 6, 6] });
     wheel.geometry.setDrawRange(0, whole - 6);
     thrift(new THREE.Group().add(gun, jack, wheel));
     expect([gun, jack, wheel].map(m => m.castShadow)).toEqual([false, true, true]);
@@ -281,16 +281,18 @@ describe('where the lists are looked at from', () => {
     const l = read(new Uint8Array(readFileSync(fileOf('monaco'))).buffer);
     const row = rowAt(t, l, t.x[2037 / DS | 0], t.y[2037 / DS | 0] + 1.6, t.z[2037 / DS | 0]);
     let seen = 0;
-    l.things.forEach((_, k) => void (seen += Number(seenIn(l, row, k))));
-    expect(seen).toBeGreaterThan(60);
+    // As the watch goes by them, with the lists on either side.
+    l.things.forEach((_, k) => void (seen += Number([row, ...beside(l, row)].some(e => seenIn(l, e, k)))));
+    expect(seen).toBeGreaterThan(80);
   });
 });
 
 describe('the shadows of the near cars', () => {
   const shape = (): THREE.BufferGeometry => {
     const g = new THREE.SphereGeometry(0.3, 6, 4);
-    g.userData.real = g.index!.count - 12;
-    g.setDrawRange(0, g.userData.real);
+    const real = g.index!.count - 12;
+    Object.assign(g.userData, { real: [0, real], proxy: [real, 12] });
+    g.setDrawRange(0, real);
     return g;
   };
   const wheel = shape();
@@ -314,7 +316,7 @@ describe('the shadows of the near cars', () => {
     expect(all).toHaveLength(1);
     expect(shades.group.visible).toBe(false);
     expect(where()).toEqual([0, 10, 20]);
-    expect(all[0].geometry.drawRange).toEqual({ start: wheel.userData.real, count: 12 });
+    expect(all[0].geometry.drawRange).toEqual({ start: wheel.userData.real[1], count: 12 });
     expect(shades.group.visible).toBe(true);
     // None is thrown twice, and what only one car wears it throws by itself.
     expect(cars.map(c => c.children.map(o => o.castShadow))).toEqual([[false, true], [false, true], [false, true]]);

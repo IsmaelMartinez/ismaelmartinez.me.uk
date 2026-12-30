@@ -1,7 +1,7 @@
 /** Looks round from every stretch of a circuit and notes what it sees: the page that `scripts/grandprix/sights.js` opens. */
 import * as THREE from 'three';
 import { loadAssets } from '../../../src/games/grandprix/gl/assets';
-import { createWatch, eyesFor, known, laneRows, read, roadRows, rowAt, seenIn, STEP, wideOf, written, type Lists } from '../../../src/games/grandprix/gl/sights';
+import { createWatch, eyesFor, known, laneRows, read, roadRows, rowAt, seenIn, STEP, STRANGE, wideOf, written, type Lists } from '../../../src/games/grandprix/gl/sights';
 import { createStage } from '../../../src/games/grandprix/gl/stage';
 import { createRig, SHOTS, TALL as UPRIGHT, VIEWS } from '../../../src/games/grandprix/gl/camera';
 import { aimed, REAR_ASPECT } from '../../../src/games/grandprix/gl/mirror';
@@ -128,6 +128,13 @@ function look(eye: [number, number, number], add: (k: number, dots: number) => v
 
 const rest = (): Promise<void> => new Promise(r => setTimeout(r));
 const page = {
+  /** How much of the circuit as it is built now the lists do not know, or know and is no more, and from what share on they are left alone. */
+  stale(file: number[]): { share: number; most: number } {
+    const lists = read(new Uint8Array(file).buffer);
+    const things = stage.world!.still.map(q => q.thing);
+    const strange = known(things, lists, Infinity)!.filter(k => k < 0).length;
+    return { share: Math.max(strange, lists.things.length - things.length + strange) / lists.things.length, most: STRANGE };
+  },
   look, THREE, stage,
   async load(id: CircuitId) {
     t = buildTrack(id);

@@ -109,6 +109,11 @@ export class Soup {
     for (let k = 0; k < sides; k += 2) this.quad([x, y, z], p(k + 2), p(k + 1), p(k), color, rough, 0);
   }
 
+  /** How many quads there are so far. */
+  get quads(): number {
+    return this.n >> 2;
+  }
+
   get empty(): boolean {
     return !this.n;
   }

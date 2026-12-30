@@ -31,7 +31,7 @@ const sheet = (people: Troupe): Float32Array => {
 };
 const START: Record<string, Bone> = { 'ankle.L': 'foot.L', 'ankle.R': 'foot.R', 'wrist.L': 'hand.L', 'wrist.R': 'hand.R', head: 'head', hips: 'hips' };
 
-interface Frame { e: number; at: Record<string, number[]>[]; body: { x: number; z: number; run: number; hip: number }[]; rests: number[]; turned: number[]; free: boolean[][]; hands: { palm: number[]; faces: number[] }[][]; wheels: ReturnType<typeof scene>['wheels'] | null; legs: number[][][]; stub: Piece | null; tools: ReturnType<typeof scene>['tools']; guns: (ReturnType<typeof gunOf>)[]; fists: number[][][] }
+interface Frame { e: number; treads: (((number[] | null)[]) | null)[]; at: Record<string, number[]>[]; body: { x: number; z: number; run: number; hip: number }[]; rests: number[]; turned: number[]; free: boolean[][]; hands: { palm: number[]; faces: number[] }[][]; wheels: ReturnType<typeof scene>['wheels'] | null; legs: number[][][]; stub: Piece | null; tools: ReturnType<typeof scene>['tools']; guns: (ReturnType<typeof gunOf>)[]; fists: number[][][] }
 /** Every ankle, wrist and head of a crew through a whole stop, from the call until they stand by the garage again. */
 function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
   const c = newCondition();
@@ -76,7 +76,7 @@ function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
     const back = e > T + WATCH;
     const s = back ? resting(e, kept) : scene({ e, T, plan, mends, luck, snag: luck > 3 ? countOf(luck).indexOf(4) : -1, dx: 0, dz: 0, togo: Math.max(0, -e * 20) - 3.2 * Math.max(0, e - T) ** 2, go: e > T ? 1 : 0, held: false, now: e, away: e > T ? e - T : undefined });
     walk(men, s.asks, dt);
-    men.forEach((m, i) => people.pose(i, { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: back ? undefined : s.asks[i].grip, rests: m.rests, gun: gunOf(s, men, i) }));
+    men.forEach((m, i) => people.pose(i, { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: back ? undefined : s.asks[i].grip, faces: back ? undefined : s.asks[i].faces, rests: m.rests, gun: gunOf(s, men, i) }));
     frames.push({
       legs: men.map((_, i) => (['thigh.L', 'shin.L', 'foot.L', 'thigh.R', 'shin.R', 'foot.R'] as const).map(b => point(i, b))), stub: 'wings' in s ? s.wings.tail.old ?? null : null, tools: 'tools' in s ? s.tools : [],
       guns: [0, 3, 6, 9].map(i => gunOf(s, men, i)), fists: [0, 3, 6, 9].map(i => [fist(i, 'L'), fist(i, 'R')]),
@@ -84,6 +84,7 @@ function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
       at: men.map((_, i) => Object.fromEntries(Object.entries(START).map(([k, b]) => [k, point(i, b)]))),
       turned: men.map((_, i) => facing(i, 'head') - facing(i, 'hips')),
       free: men.map(m => [m.left, m.right].map(h => !h)),
+      treads: men.map((_, i) => (back ? null : s.asks[i].faces!.map(v => (Math.hypot(...v) ? [...v] : null)))),
       hands: men.map((_, i) => [handAt(i, 'L'), handAt(i, 'R')]), wheels: back ? null : (s as ReturnType<typeof scene>).wheels
     });
   }
@@ -107,6 +108,20 @@ describe.each(STOPS)('a stop for %s', (_, broken, luck) => {
   let frames: Frame[];
   beforeAll(() => void (frames = played(broken, luck)));
 
+  it('lays a palm on the tread it has hold of, and not the edge of a hand', () => {
+    const off: number[] = [];
+    const since = new Map<string, number>();
+    for (const f of frames) f.treads.forEach((both, i) => [0, 1].forEach(n => {
+      const v = both?.[n];
+      const k = `${i} ${n}`;
+      since.set(k, v ? (since.get(k) ?? 0) + 1 : 0);
+      // Once it has had a third of a second to get there.
+      if (v && since.get(k)! > 20) off.push(v.reduce((sum, u, q) => sum + u * f.hands[i][n].faces[q], 0));
+    }));
+    expect(off.length).toBeGreaterThan(500);
+    off.sort((a, b) => a - b);
+    expect(off[Math.floor(off.length * 0.1)]).toBeGreaterThan(0.75);
+  });
   it('never moves a foot faster than a foot goes', () => {
     const jumps: string[] = [];
     for (let k = 1; k < frames.length; k++) frames[k].at.forEach((now, i) => {
@@ -308,7 +323,7 @@ it('leaves little behind for the collector while a crew is at work', () => {
   for (let e = -1; e < T + 1; e += dt) {
     const s = scene({ e, T, plan, luck: 0, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e });
     walk(men, s.asks, dt);
-    poses.push(men.map((m, i) => ({ x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: s.asks[i].grip })));
+    poses.push(men.map((m, i) => ({ x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: s.asks[i].grip, faces: s.asks[i].faces && [[...s.asks[i].faces[0]], [...s.asks[i].faces[1]]] as [[number, number, number], [number, number, number]] })));
   }
   const eye = new THREE.Vector3(3, 1.6, 6);
   const [weighed, sends]: number[][] = [[], []];

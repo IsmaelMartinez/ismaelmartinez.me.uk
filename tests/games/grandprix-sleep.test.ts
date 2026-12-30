@@ -148,7 +148,7 @@ describe('a tab out of sight', () => {
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-row .way')!.click();
     won = true;
-    await vi.advanceTimersByTimeAsync(16000);
+    await vi.advanceTimersByTimeAsync(24000);
     expect(root().querySelector('.gp-scene')).not.toBeNull();
     const up = stages.length;
     await see(false);

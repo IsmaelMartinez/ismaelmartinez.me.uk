@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-import { describe, expect, it } from 'vitest';
-import { circuits, field, grid, hub, options, cars, howTo, ask, lost, seasonEnd, type Row } from '../../src/games/grandprix/screens';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { circuits, field, grid, hub, options, cars, howTo, ask, lost, seasonEnd, wantsHome, type Row } from '../../src/games/grandprix/screens';
 import { ENGINE_CREDIT } from '../../src/games/grandprix/engines';
 import { MUSIC_CREDIT } from '../../src/games/grandprix/soundtrack';
 import { STRINGS } from '../../src/games/grandprix/strings';
@@ -58,6 +58,22 @@ describe('the screens of the Grand Prix', () => {
       expect(['Clasificación', 'Classificació', T.standings]).not.toContain(T.quali);
       expect(T.quali.length).toBeLessThan(16);
     }
+  });
+  describe('the whole screen of an iPhone', () => {
+    const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    afterEach(() => void vi.unstubAllGlobals());
+    it('is told of on one, in every language, and nowhere else', () => {
+      const says = (words: typeof T): boolean => howTo(words, 'touch', go).textContent!.includes(words.homeScreen);
+      for (const words of Object.values(STRINGS)) expect(says(words)).toBe(false);
+      vi.stubGlobal('navigator', { userAgent: iPhone, standalone: false });
+      for (const words of Object.values(STRINGS)) expect(says(words)).toBe(true);
+    });
+    it('is not told of to somebody who has it already, on an iPad, or in a page inside a page', () => {
+      expect(wantsHome({ userAgent: iPhone }, false)).toBe(true);
+      expect(wantsHome({ userAgent: iPhone, standalone: true }, false)).toBe(false);
+      expect(wantsHome({ userAgent: iPhone }, true)).toBe(false);
+      expect(wantsHome({ userAgent: iPhone.replace('iPhone; CPU iPhone', 'iPad; CPU') }, false)).toBe(false);
+    });
   });
   it('credits the recordings where they are heard, in every language', () => {
     for (const words of Object.values(STRINGS)) {

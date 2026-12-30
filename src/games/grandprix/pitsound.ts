@@ -100,7 +100,7 @@ export const STEPS = [1, 1.125, 1.26, 1.5] as const;
 /** The board is heard a moment before the engine is let go, or it is not heard at all: it is flat steel, high and dry. */
 export const LETS = 0.045;
 /** Claps wait until the car is out of its own noise. */
-export const CLAPS = 0.9;
+const CLAPS = 0.9;
 /** Seconds after a perfect stop has gone that they are heard over the radio, and for how long the engine makes room for it. */
 const RADIO = [1.5, 0.45] as const;
 /**
@@ -200,9 +200,9 @@ function listOf({ jobs, gone, late, side, mood, luck = 0, snag = -1, mends = 3, 
       add(noise, at + LAG, wide, rate * up * 1.07, level);
     };
     // An air ratchet at either pin, as it comes off and as it goes on.
-    bites.forEach(([at], n) => {
-      // Once the stub is off, whoever is on the garage side has his hands full of it.
-      if (lost && n && at < home) add('ratchet', at, -0.3, rate * 1.1, level);
+    bites.forEach(([at]) => {
+      // Once the old one is off, whoever is on the garage side has his hands full of that, or of the new one.
+      if (at > off && at < home) add('ratchet', at, -0.3, rate * 1.1, level);
       else pair('ratchet', at, 0.3, 1.1);
     });
     add('free', off + 0.01, 0, rate, level);

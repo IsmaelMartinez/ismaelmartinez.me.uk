@@ -15,6 +15,7 @@ import softUrl from '../assets/sky-soft.webp?url';
 import rainUrl from '../assets/sky-rain.webp?url';
 import duskUrl from '../assets/sky-dusk.webp?url';
 import { loadFigure, type Figure } from './figure';
+import { unpacked } from './pack';
 import { picture } from './slim';
 import { squash, warmSquash } from './squash';
 import { loadTrees, type TreeKit } from './trees';
@@ -41,7 +42,7 @@ export interface Assets {
 
 const SKY_URL: Record<Sky, string> = { day: dayUrl, gold: goldUrl, soft: softUrl, rain: rainUrl, dusk: duskUrl };
 
-export async function loadAssets(onStep: (done: number, total: number) => void): Promise<Assets> {
+export async function loadAssets(onStep: (done: number, total: number) => void, first?: Sky): Promise<Assets> {
   warmSquash();
   let done = 0;
   const total = 7;
@@ -57,6 +58,28 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
     t.anisotropy = 8;
     return t;
   };
+  /** The one sky there is at a time: each is sixteen megabytes. */
+  let held: { kind: Sky; map: Promise<THREE.Texture> } | null = null;
+  const sky = (kind: Sky): Promise<THREE.Texture> => {
+    if (held?.kind !== kind) {
+      const was = held;
+      const map = tex(SKY_URL[kind], false, false).then(t => {
+        t.wrapS = THREE.RepeatWrapping;
+        t.generateMipmaps = false;
+        t.minFilter = THREE.LinearFilter;
+        return t;
+      }).catch((error: unknown) => {
+        // Not kept, so that trying again asks for it again.
+        if (held?.map === map) held = null;
+        throw error;
+      });
+      held = { kind, map };
+      was?.map.then(t => t.dispose(), () => {});
+    }
+    return held.map;
+  };
+  // Whoever asks for all of this has a circuit in mind, and its sky is one more thing to wait for: on its way with the rest, or it is waited for by itself.
+  if (first) sky(first).catch(() => {});
   // The ground's own two hold a separate thing in each channel, which packing blurs together, and a sky is all slopes: those stay whole.
   const [ground, groundN, trees, facades, crowd, body, figure] = await Promise.all([
     step(tex(groundUrl, true, false)),
@@ -65,7 +88,7 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
     step(tex(facadesUrl, false, true).then(t => squash(t))),
     step(tex(crowdUrl, true, true, true).then(t => squash(t, 'cover'))),
     // Of what the loader gives back only the shapes are kept: the rest holds on to the whole file.
-    step(new GLTFLoader().loadAsync(carUrl).then(g => g.scene)),
+    step(unpacked(carUrl).then(file => new GLTFLoader().parseAsync(file, '')).then(g => g.scene)),
     step(loadFigure())
   ]);
   facades.wrapT = THREE.RepeatWrapping;
@@ -79,27 +102,7 @@ export async function loadAssets(onStep: (done: number, total: number) => void):
     list.push({ geometry: mesh.geometry, material: (mesh.material as THREE.Material).name });
     car.set(owner, list);
   });
-  /** The one sky there is at a time: each is sixteen megabytes. */
-  let held: { kind: Sky; map: Promise<THREE.Texture> } | null = null;
   return {
-    ground, groundN, trees, facades, crowd, car, figure,
-    sky(kind) {
-      if (held?.kind !== kind) {
-        const was = held;
-        const map = tex(SKY_URL[kind], false, false).then(t => {
-          t.wrapS = THREE.RepeatWrapping;
-          t.generateMipmaps = false;
-          t.minFilter = THREE.LinearFilter;
-          return t;
-        }).catch((error: unknown) => {
-          // Not kept, so that trying again asks for it again.
-          if (held?.map === map) held = null;
-          throw error;
-        });
-        held = { kind, map };
-        was?.map.then(t => t.dispose(), () => {});
-      }
-      return held.map;
-    }
+    ground, groundN, trees, facades, crowd, car, figure, sky
   };
 }

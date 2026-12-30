@@ -78,7 +78,7 @@ export function pitPlans(teams: TeamId[], laps: number, rng: () => number): numb
 
 /** What the pit wall has to say: the name of the words for it, about whom, and how it looks. */
 export interface Word {
-  say: 'stopEarly' | 'undercut' | 'stopOrNext' | 'goodLap' | 'stopNow' | 'softNow' | 'tyresGoing' | 'tyresDone' | 'foePits' | 'foeCover' | 'foeAnswers' | 'cameOut' | 'stopsWon' | 'stopsLost';
+  say: 'stopEarly' | 'undercut' | 'stopOrNext' | 'goodLap' | 'stopNow' | 'softNow' | 'tyresGoing' | 'tyresDone' | 'foePits' | 'foeCover' | 'foeCoverNext' | 'foeAnswers' | 'cameOut' | 'stopsWon' | 'stopsLost';
   car: number;
   tone: '' | 'good' | 'bad';
   /** It is something for the player to do. */
@@ -98,7 +98,7 @@ const ELSEWHERE = 25;
 /**
  * The pit wall, for one race with stops in it. Asked every frame; answers when there is something new to say.
  *
- * To the player: behind somebody for most of a lap, that a stop now would jump them, once, as soon as the window opens (any sooner loses seconds at the other end of the race); with
+ * To the player: behind the rival for most of a lap, that a stop now would jump them, once, as soon as the window opens (any sooner loses seconds at the other end of the race); with
  * a clear road ahead, to stay out for the end of it; that it is overdue, twice and no more, and only while it would still pay; and on
  * the last lap, that the tyres have had it.
  *
@@ -148,7 +148,7 @@ export function pitRadio(laps: number): (s: Session, rival: string | null) => Wo
         made[k] = (made[k] ?? 0) + 1;
         served[k] = false;
       }
-      if (!inside[k] && c.pit && c.entry.driver.id === rival && Math.abs(clocked(s.clock, s.track.length, Math.max(0, c.dist)) - mine) < ELSEWHERE) word = { say: covers && Math.abs(clocked(s.clock, s.track.length, Math.max(0, c.dist)) - mine) < RIVALRY && answer < laps && stopPays(me.health.tyres - 1 / lifeOf(laps), laps - answer, laps) ? 'foeCover' : 'foePits', car: k, tone: '', call: false };
+      if (!inside[k] && c.pit && c.entry.driver.id === rival && Math.abs(clocked(s.clock, s.track.length, Math.max(0, c.dist)) - mine) < ELSEWHERE) word = { say: covers && Math.abs(clocked(s.clock, s.track.length, Math.max(0, c.dist)) - mine) < RIVALRY && answer < laps && stopPays(me.health.tyres - 1 / lifeOf(laps), laps - answer, laps) ? (answer === n ? 'foeCover' : 'foeCoverNext') : 'foePits', car: k, tone: '', call: false };
       inside[k] = Boolean(c.pit);
       // Not while the player is stopped: there is no time to say it then, and it would be stale afterwards.
       if (c.answers && !answered && !me.pit && !c.pit && c.lap + 1 >= c.plan) {
@@ -189,7 +189,9 @@ export function pitRadio(laps: number): (s: Session, rival: string | null) => Wo
     } else if (through < 0.4 || through > 0.85) return null;
     else if (!stops && open && !offered && held && train > TRAIN * whole && n >= open[0] && n < open[1]) {
       offered = true;
-      word = say('undercut', 'good', next);
+      told = n;
+      // Being stuck is no news, and the button is lit: it is put into words for whoever has never made a stop, and when the one in the way is the rival.
+      if (s.nursed || s.cars[next].entry.driver.id === rival) word = say('undercut', 'good', next);
     } else if (!stops && open && n === open[1]) {
       // Somebody who has never been in is told of one thing at a time.
       word = say(!s.nursed && !s.track.def.wet && softPays(laps, n) ? 'softNow' : 'stopNow', 'good');

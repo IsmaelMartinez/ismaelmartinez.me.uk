@@ -874,6 +874,29 @@ describe('close to', () => {
     people.flush(new THREE.Vector3(0, 1.6, 0));
     expect(drawn(people).suit.every(i => i >= 4), 'which is not simply the nearest').toBe(true);
   });
+  it('draws those far off on a phone with fewer still, and throws every shadow with those', () => {
+    const own: Figure = { ...figure, most: 3, view: camera(0, 0) };
+    const people = createTroupe(own, 3);
+    for (const i of [0, 1, 2]) {
+      people.wear(i, grey, grey, grey, 0, { ...lookOf('albion', 1, 'crew'), helmet: false });
+      people.pose(i, { ...standing, x: [-3, -14, -30][i], dt: 1 / 60 });
+    }
+    const wee = (people.mesh.children as THREE.Mesh[])[7];
+    const rows = (): number[] => [...((wee.geometry as THREE.InstancedBufferGeometry).getAttribute('aRow').array as Float32Array)];
+    people.flush(own.view!.position);
+    const { suit, far, suitMid } = drawn(people);
+    expect([...suit, ...suitMid, ...far]).not.toContain(2);
+    // Half a number is a shadow and nothing else.
+    expect(rows().slice(0, 3)).toEqual([0.5, expect.any(Number), 2]);
+    expect((people.mesh.children as THREE.Mesh[]).filter(m => m.castShadow)).toEqual([wee]);
+    expect(figure.wee.count).toBeLessThan(figure.far.index!.count * 0.7);
+    expect(figure.wee.count).toBeGreaterThan(figure.far.index!.count * 0.4);
+    // None of them loses his head for it.
+    const at = figure.far.getAttribute('position');
+    const heads = (list: { count: number; getX(k: number): number }): number => Array.from({ length: list.count }, (_, k) => at.getY(list.getX(k))).filter(y => y > 1.55).length;
+    expect(heads(figure.wee)).toBeGreaterThan(heads(figure.far.index!) * 0.7);
+    people.dispose();
+  });
   it('draws those a little way off with fewer triangles between the same corners', () => {
     const own: Figure = { ...figure, view: camera(0, 0) };
     const people = createTroupe(own, 2);
@@ -986,6 +1009,42 @@ describe('the pit wall and the garages', () => {
       }
       if (how > 0) expect(ups.size, id).toBeGreaterThanOrEqual(3);
     }
+  });
+  it('cheers for a car that comes home on the podium: its own people at the wall and in the garage, each in his own way, and nobody else\'s', () => {
+    const { t, car } = paddock('montmelo');
+    const nothing = new Proxy({}, { get: () => () => undefined }) as unknown as Soup;
+    const heading = (i: number): number => Math.atan2(t.tz[(i + t.n) % t.n], t.tx[(i + t.n) % t.n]);
+    const id = TEAM_IDS[4];
+    const cheer = (won: boolean): { own: number; all: number; others: number; ways: number; starts: number[] } => {
+      const mates = buildPaddock({ t, P: () => nothing, heading, garages: garagesAt(() => true), signs: () => nothing, boards: () => nothing, mine: id });
+      const up = new Set<Mate>();
+      const ways = new Set<string>();
+      const starts = new Map<Mate, number>();
+      const dt = 1 / 60;
+      for (let e = -3; e < 3; e += dt) {
+        // By at speed, the flag at nought.
+        const at = car(TEAMS[id].rank, -60 * e);
+        for (const m of mates) {
+          m.act!(50 + e, dt, at, won && e > 0 ? { how: 1, at: 50 } : null);
+          const { pose: p } = m;
+          const high = [p.left, p.right].map(h => Boolean(h && h[1] - p.y > 1.6));
+          if (e < 0 || !high.some(Boolean) || (p.mood?.smile ?? 0) < 0.6) continue;
+          if (!up.has(m)) starts.set(m, e);
+          up.add(m);
+          if (e > 1.2 && e < 1.2 + dt) ways.add([...high, ...[p.left, p.right].map(h => h && Math.round((h[1] - p.y) * 20))].join());
+        }
+      }
+      const own = mates.filter(m => m.team === id);
+      return { own: own.filter(m => up.has(m)).length, all: own.length, others: [...up].filter(m => m.team !== id).length, ways: ways.size, starts: [...starts.values()] };
+    };
+    const won = cheer(true);
+    expect(won.own).toBeGreaterThanOrEqual(3);
+    expect(won.others).toBe(0);
+    expect(won.ways).toBeGreaterThan(1);
+    // Not as one man, and nobody late.
+    expect(Math.max(...won.starts)).toBeLessThan(1);
+    expect(new Set(won.starts.map(v => v.toFixed(2))).size).toBeGreaterThan(1);
+    expect(cheer(false).own).toBe(0);
   });
   it('claps without one hand going through the other, and never two alike', () => {
     for (let n = 0; n < 40; n++) for (let k = 0; k < 300; k++) expect(claps(k / 60, n)).toBeGreaterThanOrEqual(0.03);

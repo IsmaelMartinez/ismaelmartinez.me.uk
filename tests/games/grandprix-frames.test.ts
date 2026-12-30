@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { createPace, drawnSize, RUNGS, skipped } from '../../src/games/grandprix/frames';
+import { describe, expect, it, vi } from 'vitest';
+import { createPace, drawnSize, homeOf, keepHome, RUNGS, skipped } from '../../src/games/grandprix/frames';
 
 /** Plays `seconds` on a 60 Hz screen, where a frame that takes `cost(rung)` waits for the next refresh, and for the one after at half the rate. */
 function play(pace: ReturnType<typeof createPace>, seconds: number, cost: (rung: number) => number): number {
@@ -135,5 +135,50 @@ describe('the size it is drawn at', () => {
     const [w, h] = drawnSize(1920, 1080, 2, 2, 3.7e6);
     expect(w * h).toBeLessThan(3.72e6);
     expect(w / h).toBeCloseTo(16 / 9, 2);
+  });
+});
+
+describe('what a machine is known to manage', () => {
+  it('is the rung it has held for half a minute, and not one it is only trying', () => {
+    const pace = createPace(3);
+    play(pace, 25, () => 1 / 60);
+    expect(pace.home).toBe(null);
+    // Sixty at the sharpest and no reason to come down.
+    play(pace, 90, () => 1 / 60);
+    expect([pace.rung, pace.home]).toEqual([0, 0]);
+  });
+  it('is never so far down that a smaller picture could not be tried, or a level that is too much would never be found out', () => {
+    // Late on every rung but the smallest ones, and then every one of them as well.
+    const once = createPace(3);
+    play(once, 120, rung => (rung < 5 ? 1 / 40 : 1 / 60));
+    expect(once.rung).toBeGreaterThan(3);
+    expect(once.home).toBe(3);
+  });
+  it('is half way down for one that only managed thirty, so that its level is still found to be too much, and says nothing of one held back by something else', () => {
+    const slow = createPace(3);
+    play(slow, 20, rung => 1 / 24 / (1 + rung * 0.06));
+    expect([slow.beat, slow.home]).toEqual([2, 3]);
+    const again = createPace(slow.home!);
+    play(again, 20, rung => 1 / 24 / (1 + rung * 0.06));
+    expect(again.strain).toBeGreaterThan(5);
+    const saving = createPace(3);
+    play(saving, 20, () => 1 / 30);
+    expect([saving.beat, saving.home]).toEqual([2, null]);
+  });
+  it('is kept for each level by itself, and rubbish is not believed', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    expect(homeOf('low', 3)).toBe(3);
+    keepHome('low', 1);
+    keepHome('high', 5);
+    expect([homeOf('low', 3), homeOf('high', 0), homeOf('medium', 0)]).toEqual([1, 5, 0]);
+    for (const bad of ['{', 'null', '{"low":9}', '{"low":"1"}', '{"low":1.5}']) {
+      kept.set([...kept.keys()][0], bad);
+      expect(homeOf('low', 3), bad).toBe(3);
+    }
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('private'); }, setItem: () => { throw new Error('private'); } });
+    expect(() => keepHome('low', 2)).not.toThrow();
+    expect(homeOf('low', 3)).toBe(3);
+    vi.unstubAllGlobals();
   });
 });

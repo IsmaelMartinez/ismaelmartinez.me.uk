@@ -16,7 +16,7 @@ export interface Rungs {
   asked: boolean;
 }
 
-/** Seconds a race has to be won by to have been an easy one. */
+/** Seconds a race has to be won by to have been an easy one at any rate. */
 export const EASILY = 5;
 /** Of how many races how many have to have been won like that. The step from the middle to the top is the longer one, so more is asked. */
 const NEED: Record<Difficulty, [number, number] | null> = { rookie: [2, 3], pro: [3, 4], ace: null };
@@ -27,7 +27,12 @@ const DOWN = [2, 3] as const;
 const AGAIN = 3;
 
 export const freshRungs = (level: Difficulty): Rungs => ({ level, signs: [], asked: false });
-export const signOf = (place: number, field: number, wonBy: number): Sign => (place === 1 && wonBy > EASILY ? 'won' : place > field - BACK ? 'last' : '');
+/**
+ * `wonBy` is seconds to the second car. A race won from rivals who have been `raised` above where the level begins counts whatever it was won by, since they
+ * have long been made quicker so that it should be close. And so does a podium in the `best` car on the easiest level, where there is nothing left to win.
+ */
+export const signOf = (level: Difficulty, place: number, field: number, wonBy: number, raised: boolean, best: boolean): Sign =>
+  (place === 1 && (wonBy > EASILY || raised)) || (level === 'rookie' && best && place <= 3) ? 'won' : place > field - BACK ? 'last' : '';
 
 /** A race more, and what to offer after it. Another level begins its own count. */
 export function climb(was: Rungs, level: Difficulty, sign: Sign): { rungs: Rungs; offer: Difficulty | null } {

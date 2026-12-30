@@ -44,49 +44,68 @@ export const RAILS = /* glsl */ `
     return vec3(-1.25 * sin(wave) * seen * front, open, seen);
   }`;
 
-/** One stack, three tyres high with its foot at nought: near by with round shoulders, and from further off as three bands. Its range of indices for either is in `userData`. */
+/**
+ * One stack, three tyres high with its foot at nought and the road on the side of +x: near by with round shoulders, from further off as three bands
+ * with nothing behind them, and as little as will throw its shadow. Its ranges of indices for the three are in `userData`.
+ */
 export function stackShape(lite: boolean): THREE.BufferGeometry {
   const soup = new Soup();
   const RUBBER: V3 = [0.03, 0.03, 0.032];
   // The painted one in the middle takes its colour from the instance.
   const COLOURS: V3[] = [RUBBER, [1, 1, 1], RUBBER];
   const TALL = 0.355;
-  const ring = (sides: number, r0: number, y0: number, r1: number, y1: number, l0: number, l1: number, c: V3, rough: number): void => {
-    for (let k = 0; k < sides; k++) {
+  /** Sides `from` to `to` of so many. */
+  const ring = (sides: number, r0: number, y0: number, r1: number, y1: number, l0: number, l1: number, c: V3, rough: number, from = 0, to = sides): void => {
+    for (let k = from; k < to; k++) {
       const [p, q] = [k, k + 1].map(e => (e / sides) * Math.PI * 2);
       const at = (a: number, r: number, y: number): V3 => [Math.cos(a) * r, y, Math.sin(a) * r];
       const n = (a: number, l: number): V3 => [Math.cos(a) / Math.hypot(1, l), l / Math.hypot(1, l), Math.sin(a) / Math.hypot(1, l)];
       soup.quad(at(q, r0, y0), at(p, r0, y0), at(p, r1, y1), at(q, r1, y1), c, rough, 0, undefined, [n(q, l0), n(p, l0), n(p, l1), n(q, l1)]);
     }
   };
-  const near = (): void => COLOURS.forEach((c, k) => {
-    const y = k * TALL;
-    const rough = k === 1 ? 0.7 : 0.85;
-    const dark = c.map(v => v * 0.45) as V3;
-    if (lite) return ring(8, 0.4, y, 0.4, y + TALL, -0.5, 0.5, c, rough);
-    ring(12, 0.35, y, 0.42, y + 0.07, -1.4, -0.3, dark, rough);
-    ring(12, 0.42, y + 0.07, 0.42, y + TALL - 0.07, -0.25, 0.25, c, rough);
-    ring(12, 0.42, y + TALL - 0.07, 0.35, y + TALL, 0.3, 1.4, dark, rough);
+  const LID: V3 = [0.012, 0.012, 0.013];
+  const lid = (sides: number): void => soup.lid(0, TALL * 3 - 0.012, 0, 0.37, LID, 0.9, sides);
+  // `packed` puts what counts as large first, which is what keeps the three apart.
+  const ends: number[] = [];
+  const lot = (large: number, build: () => void): void => {
+    soup.whole = large;
+    build();
+    ends.push(soup.quads * 6);
+  };
+  lot(400, () => {
+    COLOURS.forEach((c, k) => {
+      const y = k * TALL;
+      const rough = k === 1 ? 0.7 : 0.85;
+      // On a phone without the two sides that face the wall.
+      if (lite) return ring(8, 0.4, y, 0.4, y + TALL, -0.5, 0.5, c, rough, -3, 3);
+      const dark = c.map(v => v * 0.45) as V3;
+      ring(12, 0.35, y, 0.42, y + 0.07, -1.4, -0.3, dark, rough);
+      ring(12, 0.42, y + 0.07, 0.42, y + TALL - 0.07, -0.25, 0.25, c, rough);
+      ring(12, 0.42, y + TALL - 0.07, 0.35, y + TALL, 0.3, 1.4, dark, rough);
+    });
+    lid(lite ? 8 : 12);
   });
-  const lid = (sides: number): void => soup.lid(0, TALL * 3 - 0.012, 0, 0.37, [0.012, 0.012, 0.013], 0.9, sides);
-  const [n0, n1] = lite ? [8, 6] : [12, 8];
-  // `packed` puts what counts as large first, and that is the near ones.
-  soup.whole = 1;
-  near();
-  lid(n0);
-  soup.whole = 0;
-  const first = n0 * (lite ? 3 : 9) + n0 / 2;
-  COLOURS.forEach((c, k) => ring(n1, 0.4, k * TALL, 0.4, (k + 1) * TALL, -0.4, 0.4, c, 0.8));
-  lid(n1);
+  lot(20, () => {
+    COLOURS.forEach((c, k) => ring(4, 0.4, k * TALL, 0.4, (k + 1) * TALL, -0.4, 0.4, c, 0.8, -1, 1));
+    lid(4);
+  });
+  // Behind everything of it that the sun can be on, or it would lie in its own shadow.
+  lot(0, () => {
+    if (!lite) return ring(8, 0.38, 0, 0.38, TALL * 3 - 0.02, 0, 0, RUBBER, 1), lid(8);
+    const [x, y, z] = [-0.05, TALL * 3 - 0.04, 0.41];
+    soup.quad([x, 0, -z], [x, 0, z], [x, y, z], [x, y, -z], RUBBER, 1);
+    soup.quad([x, y, -z], [x, y, z], [x - 0.36, y, z], [x - 0.36, y, -z], RUBBER, 1);
+  });
   const g = soup.geometry();
   // Each is drawn whole, however far off: `enough` is not for it.
   delete g.userData.steps;
-  g.userData.near = [0, first * 6];
-  g.userData.far = [first * 6, g.index!.count - first * 6];
+  g.userData.near = [0, ends[0]];
+  g.userData.far = [ends[0], ends[1] - ends[0]];
+  g.userData.shade = [ends[1], ends[2] - ends[1]];
   return g;
 }
 
-/** Where a stack stands, which way it is turned, how it leans, and the colour of its middle one. */
+/** Where a stack stands, which way it is turned (its +x to the road), and the colour of its middle one. */
 export interface Stack {
   p: V3;
   turn: number;

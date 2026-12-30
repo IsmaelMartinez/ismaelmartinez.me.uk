@@ -4,30 +4,34 @@
  * `screens.ts`; this file only decides what happens next.
  */
 import { createTouch } from './touch';
+import { createThumbs } from './thumbs';
+import { createWayBack } from './wayback';
 import './ui.css';
 import { listenUntilSwap } from '../engine/listen';
 import { createGameAudio } from '../engine/audio';
 import { wireSoundToggles } from '../engine/soundButton';
 import { clamp, seededRng } from '../engine/math';
-import { CIRCUITS, SEASON, type CircuitId } from './circuits';
+import { CIRCUITS, SEASON, type CircuitId, type Sky } from './circuits';
 import { speedProfile, type DriveInput } from './car';
 import { buildTrack, DS, gapTo, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
-import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, rivalLap, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
+import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, RIVAL_PACE, rivalLap, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
+import { createGlad, type Glad, type Joy } from './glad';
 import { circuitOf, driverById, entriesOf, fightOf, gridOf, harder, newCareer, nextSeason, recordRound, rivalChoices, seasonOver, standings, startOf, type Career } from './season';
 import { climb, signOf } from './rungs';
 import { gapsOf } from './gaps';
-import { composeInput, KEYS, padSteer, type Pad, type Touch } from './input';
+import { composeInput, KEYS, type Pad, type Touch } from './input';
 import { pitRadio, pitWindow, stopPays } from './stops';
 import { createContest, forecast } from './forecast';
 import { loadAssets, type Assets } from './gl/assets';
+import { loadLand } from './gl/land';
 import { createStage, type Stage } from './gl/stage';
 import { VIEWS } from './gl/camera';
 import { createPlaces } from './places';
 import { createHud, type Aim, type Call } from './hud';
-import { arrange } from './layout';
+import { arrange, insetsOf } from './layout';
 import { createWall } from './tell';
 import { createRaceSound, tuneOf } from './sound';
 import { createSoundtrack } from './soundtrack';
@@ -37,7 +41,7 @@ import { drillTimes, perfectVisit, medalFor, MEDALS, medalTimes, raceTimes, wayL
 import { lapClock } from './pace';
 import { skipped } from './frames';
 import { awardDrill, awardMedal, bank, bestFinishes, bestLaps, bestParts, bestStops, bestVisit, drilled, forgetLevel, handheld, helps, loadCareer, loadForm, loadGhost, loadRungs, loadSettings, lowerLevel, medals, offerFinish, offerLap, offerParts, offerStop, offerVisit, saveCareer, saveForm, saveRungs, saveSettings, usualLevel } from './records';
-import { drivenGap, holds, nextPace } from './form';
+import { drivenGap, EDGE, holds, learn, nextEdge } from './form';
 import { rains, wetRound } from './weather';
 import type { Strings } from './strings';
 
@@ -63,7 +67,12 @@ interface Run {
   intro: number;
   /** Seconds since the flag. */
   after: number;
+  /** What there is by chance in how it is celebrated, and what the player does in the car, once there is something to do it for. */
+  luck: number;
+  glad: Glad | null;
   shown: boolean;
+  /** The podium of this race has been built, out of sight. */
+  rehearsed?: boolean;
   /** Runs it again from the start. */
   again: () => void;
   /** The best visit to the pits of this race. */
@@ -154,6 +163,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let scouting = 0;
   /** Cars kept out of the winner's picture. */
   let crowded: boolean[] = [];
+  /** How far the car can be left to itself, 0 to 1. */
+  let trust = 0;
   let run: Run | null = null;
   let scene: Scene | null = null;
   /** A circuit laid while choosing it, so that it need not be laid again to drive on. */
@@ -175,6 +186,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let fade = 0;
   let clock = 0;
   let heard = false;
+  /** What it is heard through: silent until the browser lets it run, and again once something else on the phone has it. */
+  let ears: BaseAudioContext | null = null;
   /** The boost is explained once, and lit until it has been used a few times. */
   let boosts = 0;
   let boosting = false;
@@ -251,6 +264,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   });
   listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => {
     if (document.hidden && driving() && run!.s.phase !== 'done') pause();
+    // After the flag nothing is held up by a tab that is put away, and what goes on sounding there is let go of.
+    if (!paused && (scene || run?.s.phase === 'done')) sound.hush(document.hidden);
     clearTimeout(nap);
     if (document.hidden) nap = window.setTimeout(sleep, NAP);
     else if (asleep && !stage) remake();
@@ -387,6 +402,15 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
   }
 
+  /** What a phone's own way back does: out of the car into the pause menu, and out of a menu by its own button. */
+  const way = createWayBack(heard => listenUntilSwap(window, 'popstate', heard), () => {
+    // Under the cover nothing is to be had, as with a key: the race would run on by itself once the picture is back.
+    if (veil) return;
+    if (scene) onward();
+    else if (driving()) pause();
+    else goBack();
+  });
+
   function readPad(): Pad | null {
     let g: Gamepad | null = null;
     try {
@@ -449,53 +473,20 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
   }
 
-  // ---- thumbs ----
-  const hold = (cls: string, label: string, on: (down: boolean) => void): HTMLElement => {
-    const b = h('button', { type: 'button', class: cls }, label);
-    const set = (down: boolean) => (e: Event): void => {
-      e.preventDefault();
-      b.classList.toggle('on', down);
-      on(down);
-    };
-    b.addEventListener('pointerdown', set(true));
-    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, set(false));
-    return b;
-  };
-  const knob = h('i');
-  const wheel = h('div', { class: 'gp-wheel', role: 'slider', 'aria-label': T.kSteer, 'aria-valuemin': '-1', 'aria-valuemax': '1', 'aria-valuenow': '0' }, h('b', {}, '\u25C0'), h('b', {}, '\u25B6'), knob);
-  const turn = (e: PointerEvent): void => {
-    e.preventDefault();
-    const q = wheel.getBoundingClientRect();
-    // Behind a menu it has no width, and a thumb still down on it would steer by nought over nought.
-    if (!q.width) return;
-    const at = clamp(((e.clientX - q.left) / q.width) * 2 - 1, -0.72, 0.72);
-    touch.steer = padSteer(at / 0.72);
-    knob.style.left = `${50 + at * 50}%`;
-  };
-  wheel.addEventListener('pointerdown', e => {
-    wheel.setPointerCapture(e.pointerId);
-    wheel.classList.add('on');
-    turn(e);
-  });
-  wheel.addEventListener('pointermove', e => {
-    if (wheel.classList.contains('on')) turn(e);
-  });
-  for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) wheel.addEventListener(n, () => {
-    wheel.classList.remove('on');
-    touch.steer = 0;
-  });
-  const gasBtn = hold('gp-gas', T.btnGas, d => (touch.gas = d));
-  const pitBtn = h('button', { type: 'button', class: 'gp-pitb', onclick: () => box() }, T.btnPit);
-  const thumbs = h('div', { class: 'gp-touch', hidden: true }, wheel, gasBtn, hold('gp-brake', T.btnBrake, d => (touch.brake = d)), hold('gp-boostb', T.btnBoost, d => (touch.boost = d)), pitBtn);
+  const thumbs = createThumbs(T, touch, box);
+  const pitBtn = thumbs.pit;
 
   // ---- furniture ----
   const icon = (d: string): SVGElement => svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d }));
   const tools = h('div', { class: 'gp-tools' },
     h('button', { type: 'button', id: 'music-btn', 'data-glyph-on': ' ', 'data-glyph-off': ' ', 'data-music-on': root.dataset.musicOn, 'data-music-off': root.dataset.musicOff }),
     h('button', { type: 'button', id: 'sfx-btn', 'data-glyph-on': ' ', 'data-glyph-off': ' ', 'data-sfx-on': root.dataset.sfxOn, 'data-sfx-off': root.dataset.sfxOff }),
-    h('button', { type: 'button', 'aria-label': T.fullscreen, onclick: () => void full() }, icon('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')));
+    // An iPhone has none to give.
+    document.fullscreenEnabled ? h('button', { type: 'button', 'aria-label': T.fullscreen, onclick: () => void full() }, icon('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5')) : null);
   const holdBtn = h('button', { type: 'button', class: 'gp-hold', 'data-box': 'pause', 'aria-label': T.kPause, onclick: () => (driving() ? pause() : undefined) }, icon('M8 5v14M16 5v14'));
-  root.replaceChildren(canvas, hud.el, thumbs, holder, haul, holdBtn, tools);
+  /** As large as what the phone keeps for itself, which it may only know a moment after it has been turned: then its size changes, and nothing else does. */
+  const edges = h('i', { class: 'gp-edges' });
+  root.replaceChildren(canvas, hud.el, thumbs.el, holder, haul, holdBtn, edges, tools);
   // The switches are found by their ids, so they are in the page for this and then wait to be put on a screen.
   wireSoundToggles(audio);
   tools.remove();
@@ -518,16 +509,22 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     root.classList.remove('gp-typed');
     if (e.pointerType === 'touch') {
       holding('touch');
-      thumbs.hidden = !driving();
+      thumbs.el.hidden = !driving();
       root.classList.add('gp-touching');
     }
     if (driving() && (run!.intro > 0 || run!.s.phase === 'done')) act('Enter');
   });
-  listenUntilSwap(window, 'keydown', () => wake());
-  /** Sound may only start from a gesture; the first one of any kind does it. */
+  // Which part of a press sound may start from is the browser's to say: for a finger on an iPhone it is the lifting of it.
+  for (const n of ['pointerup', 'touchend', 'click', 'keydown'] as const) listenUntilSwap(window, n, () => wake());
+  /** Every press of any kind asks for the sound, which the first one brings and a phone call takes away again. */
   function wake(): void {
+    ears = audio.effectsBus()?.ctx ?? null;
     if (heard) return;
     heard = true;
+    // A call takes the sound first and the page a moment later, if at all.
+    ears?.addEventListener('statechange', () => {
+      if ((ears!.state as string) === 'interrupted' && driving() && run!.s.phase !== 'done') pause();
+    });
     audio.start();
     music.play(run && run.kind !== 'demo' ? 'race' : 'menu');
   }
@@ -548,14 +545,17 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     landed = -Infinity;
     clearTimeout(scouting);
     holder.replaceChildren(...(el ? [el] : []));
+    // On the root and by name: a rule there that asks what is inside it has the browser look again at every change of a figure.
+    root.classList.toggle('gp-covered', Boolean(el?.matches('.gp-shade, .gp-solid')));
+    root.classList.toggle('gp-loading', Boolean(el?.matches('.gp-load')));
     el?.querySelector('.gp-corner')?.append(tools);
     keys.clear();
     tapped.clear();
-    thumbs.hidden = Boolean(el) || !touch.active;
-    touch.steer = 0;
-    touch.gas = touch.brake = touch.boost = false;
+    thumbs.el.hidden = Boolean(el) || !touch.active;
+    thumbs.release();
     touch.auto = settings.autoGas;
-    gasBtn.hidden = settings.autoGas;
+    thumbs.gas(!settings.autoGas);
+    way.within(!el || paused || Boolean(el.querySelector('.gp-btn.back')) || el.matches('.gp-load:not([role=alert])'));
     pitBtn.hidden = !run?.s.pits;
     holdBtn.hidden = Boolean(el);
     if (!el) {
@@ -639,7 +639,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const asIs = at.fresh && cast(at.entries) === cast(entries);
     // The film behind the menu comes when it comes, and another go at the same stop is only a moment away: what is on the screen stays until it is there.
     if (kind !== 'demo' && (!at.up || (!asIs && kind !== 'drill'))) {
-      const l = screens.loading(CIRCUITS[id].name);
+      const l = screens.loading(screens.placeOf(T, id));
       show(l.el);
       l.set(0.35);
       await nextPaint();
@@ -667,7 +667,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const difficulty = kind === 'season' ? career!.difficulty : settings.difficulty;
     const s = kind === 'drill' ? createDrill(track, { entries, difficulty, seed: 1, manual: settings.manual, autoBrake: helps(settings.autoBrake, wet), steady: helps(settings.steady, wet) }) : createSession(track, {
       mode, laps: o.laps ?? settings.laps, entries, difficulty, pace: loadForm()[difficulty], seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
-      manual: settings.manual, autoBrake: helps(settings.autoBrake, wet), toll: kind === 'demo' ? 'none' : settings.toll, steady: helps(settings.steady, wet), demo: kind === 'demo', foe: o.rival, nursed: !settings.stops
+      manual: settings.manual, autoBrake: helps(settings.autoBrake, wet), toll: kind === 'demo' ? 'none' : settings.toll, steady: helps(settings.steady, wet), demo: kind === 'demo', foe: o.rival, edge: kind === 'season' ? career!.edge ?? EDGE : 0, nursed: !settings.stops
     });
     const trial = kind === 'trial' ? medalTimes(track) : kind === 'drill' ? drillTimes(id, wet, helping(wet)) : null;
     const best = kind === 'drill' ? bestVisit(id, wet, helping(wet)) : bestLaps()[id] ?? null;
@@ -678,7 +678,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       goal = (field.find(q => q.entry.driver.id === career!.rival) ?? field[0]).time;
     }
     const ghost = kind === 'trial' ? loadGhost(id) : null;
-    run = { kind, level: difficulty, mode, id, s, rival: o.rival ?? null, goal, field, ghost, pace: ghost && lapClock(track, ghost), shares: mode === 'race' ? [] : sectorShares(track, speedProfile(track, specFor(TRIAL_TEAM, wet))), medals: trial, intro: mode === 'race' && kind !== 'demo' && kind !== 'drill' ? INTRO : 0, after: 0, shown: false, again: o.again };
+    run = { kind, level: difficulty, mode, id, s, rival: o.rival ?? null, goal, field, ghost, pace: ghost && lapClock(track, ghost), shares: mode === 'race' ? [] : sectorShares(track, speedProfile(track, specFor(TRIAL_TEAM, wet))), medals: trial, intro: mode === 'race' && kind !== 'demo' && kind !== 'drill' ? INTRO : 0, after: 0, luck: (Math.random() * 2 ** 31) | 0, glad: null, shown: false, again: o.again };
     paused = false;
     flash = 0;
     fade = 0;
@@ -1166,7 +1166,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         hud.coax(true);
       } });
     }
-    thumbs.classList.toggle('coax', !settings.knowsBoost && settings.sawBoost && me.boost > 0.3);
+    thumbs.el.classList.toggle('coax', !settings.knowsBoost && settings.sawBoost && me.boost > 0.3);
   }
 
   function lapDone(time: number): void {
@@ -1224,7 +1224,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     // Water that has beaten somebody is answered once with help for it, and says nothing of the level they are at.
     const beaten = Boolean(s.track.def.wet) && falls > 1 && !(s.steady && s.autoBrake);
     const form = loadForm();
-    saveForm({ ...form, [level]: nextPace(level, form[level], drivenGap(wonBy(s), s.time, s.wear && !s.cars[s.player].stops), s.time, holds(level, place, s.foe < 0 ? null : order.indexOf(s.foe) + 1, beaten)) });
+    saveForm(learn(form, level, drivenGap(wonBy(s), s.time, s.wear && !s.cars[s.player].stops), s.time, holds(level, place, s.foe < 0 ? null : order.indexOf(s.foe) + 1, beaten), place === 1));
     // The last page of a season has no next race to offer it for, so it is kept for one that has.
     const offers = beaten && !settings.rainAsked && !(r.kind === 'season' && career!.round + 1 >= SEASON.length);
     if (offers) {
@@ -1237,7 +1237,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       go();
     } : null;
     // Whoever wins easily again and again is asked whether they would like it harder, and whoever keeps coming last the other way about.
-    const rung = climb(loadRungs(level), level, beaten ? '' : signOf(place, rows.length, gaps[1].laps ? Infinity : gaps[1].seconds));
+    const rung = climb(loadRungs(level), level, beaten ? '' : signOf(level, place, rows.length, gaps[1].laps ? Infinity : gaps[1].seconds, form[level] > RIVAL_PACE[level], TEAMS[s.cars[s.player].entry.team].rank === 1));
     saveRungs(rung.rungs);
     const offer = (go: () => void): { to: Difficulty; go: () => void } | null => rung.offer && rung.offer !== settings.difficulty ? {
       to: rung.offer, go: () => {
@@ -1273,6 +1273,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const rival = c.rival;
       const was = c.round ? fightOf(c) : null;
       const result = recordRound(c, rows.map(q => q.id));
+      const [me, foe] = [s.player, s.foe].map(k => gaps.find(g => g.car === k));
+      /** Seconds the rival came in after the player, or before with less than nought. */
+      const by = me && foe ? (foe.laps === me.laps ? foe.seconds - me.seconds : (foe.laps - me.laps) * Infinity) : null;
+      if (by !== null) c.edge = nextEdge(c.edge ?? EDGE, by, s.time, result.settled);
       saveCareer(c);
       const seat = result.seat;
       if (seat?.up) films.push(next => newSeat(r, c, seat.from, seat.to, next));
@@ -1283,9 +1287,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const id = circuitOf(c);
       const wet = wetRound(c, id, settings.weather);
       const next = over || !c.rival ? season : (): void => (enlist(c, c.rival), race(gridOf(c)));
-      const main = over ? screens.button(T.next, season, 'main') : !c.rival ? screens.button(T.rivalPick, season, 'main') : screens.button(fill(T.nextAt, { name: CIRCUITS[id].name }), next, 'main', `P${startOf(c)}${wet ? ` \u00b7 ${T.wet}` : ''}`);
+      const main = over ? screens.button(T.next, season, 'main') : !c.rival ? screens.button(T.rivalPick, season, 'main') : screens.button(fill(T.nextAt, { name: screens.placeOf(T, id) }), next, 'main', [screens.stakeNote(T, c) || `P${startOf(c)}`, wet ? T.wet : ''].filter(Boolean).join(' \u00b7 '));
       after = () => {
-        land(screens.results(T, r.id, scored, rival, result, c, [screens.button(T.toMenu, home, 'back'), [over || !c.rival ? null : screens.button(T.seasonPage, season)], main], { ...said, was, offer: over ? null : offer(next), rain: over ? null : dries(next) }));
+        land(screens.results(T, r.id, scored, rival, result, c, [screens.button(T.toMenu, home, 'back'), [over || !c.rival ? null : screens.button(T.seasonPage, season)], main], { ...said, was, apart: by === null ? undefined : Math.abs(by), offer: over ? null : offer(next), rain: over ? null : dries(next) }));
         if (!over) scout(SCOUT, id, wet, entriesOf(c).filter(e => e.player));
       };
     } else {
@@ -1295,7 +1299,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const next = place <= 3 ? (): void => single(to, luck) : r.again;
       if (place === 1) said.notes.unshift(fill(T.wonOf, { n: tally().won, of: SEASON.length }));
       after = () => {
-        land(screens.results(T, r.id, rows, null, null, null, [screens.button(T.toMenu, home, 'back'), [screens.button(T.toCircuits, pickSingle)], screens.button(place <= 3 ? fill(T.nextAt, { name: CIRCUITS[to].name }) : T.retry, next, 'main')], { ...said, offer: offer(next), rain: dries(next) }));
+        land(screens.results(T, r.id, rows, null, null, null, [screens.button(T.toMenu, home, 'back'), [screens.button(T.toCircuits, pickSingle)], screens.button(place <= 3 ? fill(T.nextAt, { name: screens.placeOf(T, to) }) : T.retry, next, 'main')], { ...said, offer: offer(next), rain: dries(next) }));
         if (place <= 3) scout(SCOUT, to, rains(to, luck, settings.weather), fieldOf(settings.car));
       };
     }
@@ -1314,6 +1318,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (!scene || scene.time < SETTLE) return;
     const { next } = scene;
     scene = null;
+    sound.stop();
     stage!.strike();
     stage!.rig.forget();
     stage!.cut();
@@ -1334,10 +1339,27 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     show(card);
     if (heard) music.play('podium');
   }
+  /** Glad of a place, of a win, or of the season that ends with this race. */
+  function joyOf(r: Run): Joy {
+    const me = r.s.cars[r.s.player];
+    if (r.kind === 'season' && career && career.round === SEASON.length - 1) {
+      const points = (id: string, place: number): number => (career!.points[id] ?? 0) + (POINTS[place - 1] ?? 0);
+      const mine = points(PLAYER.id, me.position);
+      if (r.s.cars.every(c => c === me || points(c.entry.driver.id, c.position) < mine)) return 3;
+    }
+    return me.position === 1 ? 2 : 1;
+  }
+  /** The scene to come is made ready during the ride, once its three are known: where the picture jumps anyway, since it takes a moment to build. */
+  function rehearse(r: Run, cut: boolean): void {
+    const top = classification(r.s).slice(0, 3);
+    if (r.rehearsed || r.after < 3 || r.after < 9.5 && !cut || r.after < 7 && !top.every(k => r.s.cars[k].finished) || !top.includes(r.s.player)) return;
+    r.rehearsed = true;
+    stage!.rehearse?.(r.s.cars, r.s.player, top, screens.placeOf(T, r.id), r.luck);
+  }
   function podium(r: Run, top: number[], next: () => void): void {
     const { cars, player } = r.s;
     const first = top.map(k => ({ id: cars[k].entry.driver.id, team: cars[k].entry.team }));
-    roll(stage!.podium(cars, player, top, CIRCUITS[r.id].name), player, screens.podiumCard(T, r.id, first, hands), next);
+    roll(stage!.podium(cars, player, top, screens.placeOf(T, r.id), r.luck), player, screens.podiumCard(T, r.id, first, hands), next);
     sound.cheer(1.6);
   }
   /** The field in the cars it has now, which may not be the ones it raced. */
@@ -1356,7 +1378,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const { cars, player } = run!.s;
     const now = reseated(cars, player, c);
     const top = standings(c).slice(0, 3).map(q => now.findIndex(k => k.entry.driver.id === q.id));
-    roll(stage!.podium(now, player, top, T.champion), player, screens.titleCard(T, c, hands), next);
+    roll(stage!.podium(now, player, top, T.champion, run!.luck + 1, true), player, screens.titleCard(T, c, hands), next);
     audio.playSfx('score');
     sound.cheer(1.6);
   }
@@ -1462,20 +1484,26 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       if (paused && bench && holder.contains(bench)) reopen();
     }, fail);
   }
-  const stock = async (): Promise<Assets> => {
+  const stock = async (sky: Sky): Promise<Assets> => {
     const first = assets;
     assets = null;
-    return first ?? loadAssets(() => {});
+    return first ?? loadAssets(() => {}, sky);
   };
   let fetching: Promise<void> | null = null;
   /** Everything there is to fetch, once. One that failed is tried again by whoever asks next. */
-  const furnish = (): Promise<void> => (fetching ??= Promise.all([loadAssets((done, total) => haul.style.setProperty('--far', String((0.6 * done) / total))), sound.prepare()]).then(([all]) => {
-    assets = all;
-    haul.classList.add('creep');
-  }, (error: unknown) => {
-    fetching = null;
-    throw error;
-  }));
+  function furnish(): Promise<void> {
+    if (fetching) return fetching;
+    // What only the first circuit asks for comes along with the rest, and not after it.
+    if (site) loadLand(site.id).catch(() => {});
+    const all = loadAssets((done, total) => haul.style.setProperty('--far', String((0.6 * done) / total)), site ? (site.wet ? 'rain' : CIRCUITS[site.id].sky) : undefined);
+    return (fetching = Promise.all([all, sound.prepare()]).then(([got]) => {
+      assets = got;
+      haul.classList.add('creep');
+    }, (error: unknown) => {
+      fetching = null;
+      throw error;
+    }));
+  }
   /** A fresh renderer on a fresh canvas, with nothing on it yet. */
   function raise(): void {
     down = true;
@@ -1700,6 +1728,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       stage.film(scene.cars, scene.who, dt);
       stage.frame(scene.cars, scene.who, dt, { aid: false, rush: 0, flash, fade, blur: 0.3, shine: settings.shine });
       root.classList.remove('gp-rear');
+      if (ears?.state === 'running') sound.stands(stage.uproar);
       return;
     }
     const { s } = run;
@@ -1737,28 +1766,38 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       blur = 0.3;
     } else if (s.phase === 'done') {
       run.after += dt;
-      const up = s.mode === 'race' && me.position <= 3;
+      const up = s.mode === 'race' && (me.position <= 3 || Boolean(run.glad) || (!run.shown && joyOf(run) === 3));
       if (run.after < 1.1 || s.mode === 'quali') rig.follow(s.track, me, dt, false);
       else {
         // The first three are ridden with, arm in the air; the rest are watched home from the side of the road.
         if (up && !run.shown) {
-          if (rig.salute(s.track, me, run.after - 1.1, dt)) {
-            stage.cut();
+          const first = !run.glad;
+          run.glad ??= createGlad(run.luck, joyOf(run), settings.starts, pitSide(s.track) > 0 ? -1 : 1);
+          const cut = rig.salute(s.track, me, run.after - 1.1, dt, run.luck);
+          if (cut) stage.cut();
+          if (first) {
             // Whoever is running with the player would fill the picture, and come and go in it: they are left out from the start.
             crowded = s.cars.map((c, k) => k !== s.player && Math.abs(gapTo(me.place.s, c.place.s, s.track.length)) < 26);
             hud.hush();
-            hud.shout(me.position === 1 ? T.won : T.podium);
+            hud.shout(me.position === 1 ? T.won : me.position <= 3 ? T.podium : T.champion);
           }
+          rehearse(run, cut);
+          // Read by now, and in the way of an arm that goes up.
+          if (run.after > 3.7) hud.shout('');
           // Nobody still racing is to be seen from the inside.
           const { x, z } = rig.camera.position;
           stage.fleet!.views.forEach((v, k) => (v.root.visible = k === s.player || !crowded[k] && Math.hypot(s.cars[k].x - x, s.cars[k].z - z) > 3.4));
         } else if (rig.tv(s.track, me, dt)) stage.cut();
         blur = 0.3;
         hud.film(true);
-        holdBtn.hidden = thumbs.hidden = true;
+        holdBtn.hidden = thumbs.el.hidden = true;
       }
-      stage.fleet!.views[s.player].cheer = up ? clamp((run.after - 1.6) / 0.6, 0, 1) : 0;
-      if (!run.shown && run.after > (s.mode === 'quali' ? 3 : 6)) finish();
+      // Both hands off the wheel only where the car goes straight on by itself, and will for a while.
+      let bend = Math.abs(me.vy) * 0.004;
+      for (let n = 0; n < 60; n += 4) bend = Math.max(bend, Math.abs(s.track.k[(me.place.i + n) % s.track.k.length]));
+      trust += (clamp((0.005 - bend) / 0.002, 0, 1) - trust) * Math.min(1, dt * 5);
+      stage.fleet!.views[s.player].glad = run.glad?.at(run.after - 1.3, trust) ?? null;
+      if (!run.shown && run.after > (s.mode === 'quali' ? 3 : !run.glad ? 6 : me.position === 1 ? 14 : 11)) finish();
       if (scene) return;
     } else if (me.pit?.phase === 'stop' && rig.view !== 'cockpit') {
       if (rig.box(me, 1 - me.pit.left / me.pit.total, pitSide(s.track), s.track, dt)) stage.cut();
@@ -1797,7 +1836,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       if (run.over && (run.over.since += dt) > LOOK_BACK) return review();
     }
     music.duck(run.shown ? 1 : tuneOf(me.pit));
-    if (heard && !run.shown) sound.update(s, dt, rig.view === 'cockpit' || rig.view === 'pod');
+    if (ears?.state === 'running' && !run.shown) sound.update(s, dt, rig.view === 'cockpit' || rig.view === 'pod', stage.uproar);
     else sound.stop();
     if (s.phase === 'live' && !run.shown) {
       const felt = motors.step(me, dt);
@@ -1806,13 +1845,20 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
   }
 
+  /** How the screen is held. */
+  let held = '';
   function fit(): void {
     const r = root.getBoundingClientRect();
     stage?.resize(r.width, r.height);
-    if (r.width && r.height) arrange(root, hands === 'touch', r.width, r.height);
+    if (!r.width || !r.height) return;
+    const { shape } = arrange(root, hands === 'touch', r.width, r.height, insetsOf(root));
+    // A phone turned round in the middle of a race has moved every button away from the thumb that was on it.
+    if (held && shape !== held && hands === 'touch' && driving() && run!.s.phase !== 'done') pause();
+    held = shape;
   }
   const seen = new ResizeObserver(fit);
   seen.observe(root);
+  seen.observe(edges);
 
   document.addEventListener('astro:before-swap', () => {
     gone = true;

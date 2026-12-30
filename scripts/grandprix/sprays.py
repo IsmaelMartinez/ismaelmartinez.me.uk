@@ -99,18 +99,19 @@ def seats(rng, twig, gap, first=0.12):
     d = norm(np.stack([np.interp(f, at, np.gradient(twig[:, c])) for c in range(3)], 1))
     return p, d, f
 
-def broad(b, rng, scan, col, bark, leaf, gap, twigs=8, spread=58, reach=0.5, angle=60, hang=0.35, pair=False, wide=1.0, lift=0.25, bend=0.1, fold=0.35, stems=0.006):
+def broad(b, rng, scan, col, bark, leaf, gap, twigs=8, spread=58, reach=0.5, angle=60, hang=0.35, pair=False, wide=1.0, lift=0.25, bend=0.1, fold=0.35, stems=0.006, airy=2.1):
     bx = boxes(scan); m = b.mat('leaf', scan); w = b.mat('wood', None, 0)
     for k, tw in enumerate(frame(rng, twigs, spread, reach, bend=bend, lift=lift)):
         stick(b, tw, stems * (1.7 if k == 0 else 1), stems * 0.4, bark, w)
-        p, d, f = seats(rng, tw, gap, 0.3 if k == 0 else 0.1)
+        # Open enough that light comes between the leaves: a full sprig is one great leaf from a few metres off.
+        p, d, f = seats(rng, tw, gap * airy, 0.3 if k == 0 else 0.1)
         for s in ((-1, 1) if pair else (0,)):
             n = len(p); side = np.where(np.arange(n) % 2, 1.0, -1.0) if s == 0 else np.full(n, float(s))
             a = np.radians(angle * rng.uniform(0.6, 1.3, n)) * (1 - 0.8 * (f > 0.97))
             lat = norm(np.cross(d, [0, 0, 1.0])) * side[:, None]
             al = d * np.cos(a)[:, None] + lat * np.sin(a)[:, None] + rng.normal(0, 0.18, (n, 3)) + [0, 0, -hang]
             up = norm(np.array([0, 0, 1.0]) + rng.normal(0, 0.42, (n, 3)))
-            leaves(b, rng, p, al, up, leaf * rng.uniform(0.72, 1.2, n) * (1 - 0.25 * f), bx, m, shades(rng, col, n), fold=fold, droop=0.5, wide=wide)
+            leaves(b, rng, p, al, up, leaf * 1.12 * rng.uniform(0.72, 1.2, n) * (1 - 0.25 * f), bx, m, shades(rng, col, n, 0.5), fold=fold, droop=0.5, wide=wide)
 
 def needled(b, rng, col, bark, long, gap, twigs, spread, reach, ang, tuft=0.0, wide=0.010, around=5, tips=None):
     m, w = b.mat('needle', None, 0.15), b.mat('wood', None, 0)
@@ -136,17 +137,17 @@ def make(kind, b, rng):
     elif kind == 'willow':
         # A length of curtain: slender shoots side by side, in leaf from one end to the other, so that one hung below another runs on.
         bx = boxes('LeafSet013'); m = b.mat('leaf', 'LeafSet013'); w = b.mat('wood', None, 0)
-        for k, x in enumerate((-0.17, -0.10, -0.015, 0.05, 0.145)):
-            u = np.linspace(0, 1, 16); long = (0.70, 0.93, 1.0, 0.80, 0.62)[k]
+        for k, x in enumerate((-0.235, -0.18, -0.125, -0.06, -0.015, 0.045, 0.10, 0.165, 0.225)):
+            u = np.linspace(0, 1, 16); long = (0.52, 0.84, 0.66, 0.97, 0.78, 1.0, 0.62, 0.88, 0.48)[k]
             tw = np.stack([x + 0.018 * np.sin(u * 6 + k * 2.1) * u + rng.normal(0, 0.05) * u ** 2, u * long, 0.05 * np.sin(k * 2.4) + 0.02 * np.sin(u * 5 + k)], 1)
-            stick(b, tw, 0.0042, 0.0018, (0.24, 0.21, 0.08), w)
+            stick(b, tw, 0.0026, 0.0012, (0.24, 0.21, 0.08), w)
             p, d, f = seats(rng, tw, 0.0115, 0.0); n = len(p); side = norm(np.cross(d, [0, 0, 1.0])) * np.where(np.arange(n) % 2, 1.0, -1.0)[:, None]
             a = np.radians(rng.uniform(14, 40, n)) * (1 - 0.7 * (f > 0.97)); al = d * np.cos(a)[:, None] + side * np.sin(a)[:, None] + rng.normal(0, 0.12, (n, 3))
             up = norm(np.array([0, 0, 1.0]) + rng.normal(0, 0.5, (n, 3)))
-            leaves(b, rng, p, al, up, 0.092 * rng.uniform(0.72, 1.2, n) * (1 - 0.35 * f ** 3), bx, m, shades(rng, (0.95, 1.0, 0.75), n), droop=0.5, wide=0.8)
+            leaves(b, rng, p, al, up, 0.052 * rng.uniform(0.72, 1.2, n) * (1 - 0.35 * f ** 3), bx, m, shades(rng, (0.95, 1.0, 0.75), n), droop=0.5, wide=0.8)
     elif kind == 'holm': broad(b, rng, 'LeafSet022', (0.42, 0.50, 0.42), brown, 0.098, 0.020, twigs=16, spread=60, reach=0.46, angle=55, hang=0.05, lift=0.4)
     elif kind == 'olive': broad(b, rng, 'LeafSet022', (0.95, 1.02, 1.15), grey, 0.115, 0.022, twigs=15, spread=48, reach=0.46, angle=42, hang=0.0, wide=0.42, lift=0.35)
-    elif kind == 'gum': broad(b, rng, 'LeafSet013', (0.62, 0.82, 0.95), (0.26, 0.15, 0.09), 0.225, 0.034, twigs=13, spread=50, reach=0.46, angle=50, hang=0.9, wide=1.0, bend=0.25, stems=0.005)
+    elif kind == 'gum': broad(b, rng, 'LeafSet013', (0.62, 0.82, 0.95), (0.26, 0.15, 0.09), 0.225, 0.034, twigs=13, spread=50, reach=0.46, angle=50, hang=0.9, wide=1.0, bend=0.25, stems=0.005, airy=1.15)
     elif kind == 'canopy': broad(b, rng, 'LeafSet022', (0.72, 0.95, 0.62), grey, 0.155, 0.033, twigs=14, spread=62, reach=0.5, angle=55, hang=0.25, lift=0.3)
     elif kind in ('thorn', 'bloom'):
         m, w = b.mat('leaflet', None, 0.4), b.mat('wood', None, 0)

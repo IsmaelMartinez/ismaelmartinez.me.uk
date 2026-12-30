@@ -4,10 +4,11 @@
  * `PITCH` metres and leaves a gangway every `AISLE` seats; the steps and rails of the gangway are built here.
  */
 import type { Soup, V3 } from './build';
+import { aloft, type Aloft } from './crowd';
 
 /** Metres from one seat to the next, and how tall the strip is. Tied to the sheet `scripts/grandprix/crowd.py` draws. */
 export const PITCH = 0.6;
-export const TALL = 1.9;
+export const TALL = 2.2;
 /** Seats from one gangway to the next, and how many of them it takes up. */
 export const AISLE = 22;
 export const GAP = 2;
@@ -26,6 +27,8 @@ export interface Seating {
   seed: number;
   people: Soup;
   steel: Soup;
+  /** Takes the flags and what else is held up over this stand. */
+  flags?: Aloft;
 }
 
 const STEP: V3 = [0.4, 0.395, 0.38];
@@ -61,7 +64,14 @@ export function seating(o: Seating): void {
       const lower = j ? -lift : -0.3;
       face(steel, on(p, j, 0, lower), on(q, j, 0, lower), on(q, j, 0, 0), on(p, j, 0, 0), RISER, 0.95);
       face(steel, on(p, j, 0, 0), on(q, j, 0, 0), on(q, j, 1, 0), on(p, j, 1, 0), STEP, 0.92);
-      face(people, on(p, j, 0.62, 0), on(q, j, 0.62, 0), on(q, j, 0.62, TALL), on(p, j, 0.62, TALL), o.colour, j + (o.seed % 97) * 41, o.full, [u0, 0, u1, 0, u1, 1, u0, 1], out);
+      face(people, on(p, j, 0.62, 0), on(q, j, 0.62, 0), on(q, j, 0.62, TALL), on(p, j, 0.62, TALL), o.colour, j + (o.seed % 97) * 41, flip ? -o.full : o.full, [u0, 0, u1, 0, u1, 1, u0, 1], out);
+    }
+    if (o.flags) {
+      const step = (u: number, j: number): V3 => {
+        const f = (u * PITCH - along) / len;
+        return on({ a: mix(p.a, q.a, f), b: mix(p.b, q.b, f) }, j, 0.62, 0);
+      };
+      aloft(o.flags, step, u0, u1, rows, out, o.seed + k * 13);
     }
     // Gangways: a step between each two rows with a painted edge, and a rail up the middle.
     for (let g = Math.ceil(u0 / AISLE); g * AISLE + GAP <= u1; g++) {

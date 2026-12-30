@@ -55,10 +55,9 @@ export interface LevelOutcome {
    * two deliberate kills are not losses — a bomber is a skill spent to open
    * terrain, exactly as a blocker is, and the Nuke is the player conceding a
    * crowd the level has already stranded. That distinction is the whole of
-   * #280: the bonus used to require `saved >= spawnCount`, which ten of the
-   * twenty-five levels make unreachable, eight by stranding a critter behind
-   * terrain no solution can clear and two more by spending a blocker who then
-   * has nowhere to go. A reward no play can earn is not a reward.
+   * #280: the bonus used to require `saved >= spawnCount`, which a level makes
+   * unreachable by stranding a critter behind terrain no solution can clear, or
+   * by asking for a blocker who then has nowhere to go. A reward no play can earn is not a reward.
    */
   lost: number;
   /** Ticks the level took, from first spawn to resolution. */

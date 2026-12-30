@@ -419,9 +419,9 @@ describe('critter — skills', () => {
 });
 
 describe('levels', () => {
-  it('provides thirty-five levels, each with a name of its own and a quota it can meet', () => {
-    expect(LEVELS).toHaveLength(35);
-    expect(new Set(LEVELS.map(level => level.id)).size).toBe(35);
+  it('provides fifty levels, each with a name of its own and a quota it can meet', () => {
+    expect(LEVELS).toHaveLength(50);
+    expect(new Set(LEVELS.map(level => level.id)).size).toBe(50);
     for (const level of LEVELS) {
       expect(level.needed).toBeGreaterThan(0);
       expect(level.needed).toBeLessThanOrEqual(level.spawnCount);
@@ -517,10 +517,10 @@ describe('levels', () => {
 
   it('puts every level in an act, which picks its score and its scenery', () => {
     expect(LEVELS.map((_, i) => actOf(i))).toEqual([
-      ...Array(9).fill(0),
-      ...Array(8).fill(1),
-      ...Array(9).fill(2),
-      ...Array(9).fill(3)
+      ...Array(10).fill(0),
+      ...Array(11).fill(1),
+      ...Array(15).fill(2),
+      ...Array(14).fill(3)
     ]);
     // Each level looks at a stretch of its act's panorama that is there.
     for (let i = 0; i < LEVELS.length; i++) expect(viewOf(i)).toBeGreaterThanOrEqual(0);
@@ -694,10 +694,11 @@ describe('levels — solvable playthroughs', () => {
     // At the release rate the page opens on, so a clock never needs the slider.
     for (const level of LEVELS) {
       if (level.timeLimit === undefined) continue;
-      const { quotaAt, saved, endedBy } = playLevel(level, follow(SOLUTIONS[level.id]));
+      const { quotaAt, saved, used, endedBy } = playLevel(level, follow(SOLUTIONS[level.id]));
       expect(level.timeLimit / quotaAt!, level.id).toBeGreaterThan(1.4);
       expect(level.timeLimit / quotaAt!, level.id).toBeLessThan(2.5);
-      expect(saved, level.id).toBe(level.spawnCount);
+      // Whoever is blown up on purpose is spent and not left behind.
+      expect(saved + used.bomber, level.id).toBe(level.spawnCount);
       expect(endedBy, level.id).toBe('settled');
     }
   });
@@ -752,13 +753,54 @@ describe('levels — solvable playthroughs', () => {
     ['hold-the-bridge', 'blocker'],
     ['landing-pad', 'builder'],
     ['landing-pad', 'floater'],
-    ['landing-pad', 'blocker']
+    ['landing-pad', 'blocker'],
+    ['second-hole', 'digger'],
+    ['paper-wall', 'bomber'],
+    ['back-to-back', 'blocker'],
+    ['safety-net', 'builder'],
+    ['three-doors', 'basher'],
+    ['loft-and-ledge', 'digger'],
+    ['loft-and-ledge', 'floater'],
+    ['about-turn', 'blocker'],
+    ['about-turn', 'builder'],
+    ['well-house', 'basher'],
+    ['well-house', 'digger'],
+    ['the-switchback', 'builder'],
+    ['over-the-edge', 'builder'],
+    ['over-the-edge', 'floater'],
+    ['side-door', 'digger'],
+    ['side-door', 'basher'],
+    ['twin-fuses', 'bomber'],
+    ['upstairs-downstairs', 'digger'],
+    ['upstairs-downstairs', 'builder'],
+    ['top-to-bottom', 'floater'],
+    ['top-to-bottom', 'digger'],
+    ['top-to-bottom', 'basher'],
+    ['top-to-bottom', 'builder'],
+    ['every-trick', 'builder'],
+    ['every-trick', 'blocker'],
+    ['every-trick', 'bomber'],
+    ['every-trick', 'digger'],
+    ['every-trick', 'basher'],
+    ['every-trick', 'floater']
   ] as const)('%s cannot be done its own way without the %s', (id, skill) => {
     const level = levelById(id);
     const { umbrellas, taps = [] } = SOLUTIONS[id];
     const without = taps.map(row => row.filter(tap => tap.skill !== skill));
-    const outcome = playLevel(level, follow({ umbrellas, taps: without }));
+    const outcome = playLevel(level, follow({ umbrellas: (skill as Skill) === 'floater' ? undefined : umbrellas, taps: without }));
     expect(outcome.saved).toBeLessThan(level.needed);
+  });
+
+  it('every-trick uses all six skills', () => {
+    const { used } = playLevel(levelById('every-trick'), follow(SOLUTIONS['every-trick']));
+    expect(Object.values(used).every(n => n > 0)).toBe(true);
+  });
+
+  it('second-hole: a second hole right under the first kills everybody who falls through both', () => {
+    // The whole of the level, so it has to be true: one floor is a safe fall and two are not.
+    const under = follow({ taps: [[{ skill: 'digger', x: [150, 150], y: 49 }, { skill: 'digger', x: [150, 150], y: 99 }]] });
+    const outcome = playLevel(levelById('second-hole'), under);
+    expect(outcome.lost).toBeGreaterThan(levelById('second-hole').spawnCount / 2);
   });
 
   it('steel-floor: proves the steel floor is a real wall — digging it saves no one', () => {
@@ -869,7 +911,7 @@ describe('levels — solvable playthroughs', () => {
 describe('levels — no level is ever unescapable', () => {
   // A crowd can run out of ways home without anyone dying: a walker pacing a
   // pocket it cannot climb out of is neither dead nor a blocker, so the "all
-  // out, only blockers left" end condition never matches it. Fifteen of the
+  // out, only blockers left" end condition never matches it. Twenty-one of the
   // levels can reach that state, and the game deliberately does not end them:
   // three rounds of trying to tell "stuck" from "thinking" automatically each
   // took a run off a player who was still playing. What answers them instead is
@@ -880,7 +922,7 @@ describe('levels — no level is ever unescapable', () => {
   const abandoned = () =>
     LEVELS.map(level => playLevel(level, () => {}, { nukeWhenStuck: false, maxTicks: 8000 }));
 
-  it('fifteen levels never resolve on their own', HEAVY, () => {
+  it('twenty-one levels never resolve on their own', HEAVY, () => {
     // The record of which crowds cannot get home by themselves: no clock, no
     // blockers, nobody dying. If a terrain change frees one of them the list
     // moves, and should be measured again rather than deleted.
@@ -892,12 +934,18 @@ describe('levels — no level is ever unescapable', () => {
       'steel-floor',
       'over-the-wall',
       'step-up',
+      'second-hole',
       'steel-seam',
       'over-the-steel',
+      'paper-wall',
       'second-wind',
       'three-basements',
       'three-flights',
+      'three-doors',
       'cellar-door',
+      'loft-and-ledge',
+      'well-house',
+      'the-switchback',
       'down-and-up',
       'wall-and-step',
       'steel-foot',
@@ -906,7 +954,7 @@ describe('levels — no level is ever unescapable', () => {
     for (const o of ends) expect(o.nuked).toBe(false);
   });
 
-  it('every level, those fifteen included, is resolvable by the player', () => {
+  it('every level, those twenty-one included, is resolvable by the player', () => {
     // The guarantee itself, and the headline the fix now makes: a player who
     // takes the hint the game gives them ends the level, on every level, with no
     // input beyond the button. Nothing here waits on a clock the player cannot

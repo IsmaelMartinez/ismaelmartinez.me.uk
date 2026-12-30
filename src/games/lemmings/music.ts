@@ -52,7 +52,7 @@
  *   half notes, and the upper part runs through four of Pachelbel's own
  *   variations (halves, the suspensions, the eighths, the sixteenths, each at
  *   half speed) and one original jig.
- * - Act IV, endgame (27-35): Offenbach's Galop infernal (Orphée aux enfers,
+ * - Act IV, endgame (37-50): Offenbach's Galop infernal (Orphée aux enfers,
  *   1858), the Can-Can, C major, 148 bpm. The fastest, loudest thing in the
  *   canon for the last act, with an original kick-line trio in F.
  *
@@ -67,7 +67,7 @@
  * there are eight beats of rest.
  *
  * Session and load (ADR 003): a level runs 40 to 90 seconds and a whole run of
- * thirty-five levels can pass forty minutes, so this is a long-session
+ * fifty levels can pass an hour, so this is a long-session
  * cabinet (a 45 s floor), and the cognitive load is moderate: a puzzle played
  * against a slow crowd, where the music should be jaunty company rather than a
  * clock. All three style gates stay on: the pushes and suspensions above are
@@ -104,7 +104,7 @@
  */
 import { p, REST, type GameAudioOptions, type MusicProfile, type Note, type Track } from '../engine';
 
-/** A run is up to thirty-five levels, over forty minutes, under these scores. */
+/** A run is up to fifty levels, over an hour, under these scores. */
 export const MUSIC_PROFILE: MusicProfile = {
   session: 'long'
 };

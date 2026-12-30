@@ -37,7 +37,11 @@ export const DRIBBLE_FACTOR = 0.85;
 /** Off-ball AI runs a shade below top speed, human side and CPU side alike. */
 export const OFFBALL_FACTOR = 0.95;
 
-/** CPU pace: 88.5 at d=0.25, 99.3 at d=0.85, always under HUMAN_SPEED. */
+/**
+ * CPU pace: 88.5 at d=0.25, 99.3 at d=0.85, always under HUMAN_SPEED. Not the
+ * place to make it easier: with legs that grew by 13 and not by 18, running with
+ * the ball beat passing it, and a pass was worth 0.05 points a match and not 0.2.
+ */
 export function cpuSpeed(d: number): number {
   return 84 + 18 * clamp(d, 0, 1);
 }
@@ -493,7 +497,7 @@ export function laneBlockers(m: MatchState, side: Side, p: PlayerState): number 
 }
 
 /** What giving the ball straight back costs an option, in points of `passScore`. */
-const RETURN_COST = 60;
+const RETURN_COST = 90;
 
 /** Score a teammate as a pass option: forward, open and not too far. */
 function passScore(m: MatchState, side: Side, from: PlayerState, idx: number): number {
@@ -666,7 +670,7 @@ export function dribbleTarget(m: MatchState, side: Side, idx: number): Point {
   if (nearest >= 0 && nearestD < 70) {
     const opp = m.players[1 - side][nearest];
     const away = opp.x <= p.x ? 1 : -1;
-    evade = away * 46 * m.difficulty * feetOf(m.teams[side]) * (1 - nearestD / 70);
+    evade = away * 30 * m.difficulty * feetOf(m.teams[side]) * (1 - nearestD / 70);
   }
   return {
     x: clamp((goalDist < 170 && !outside ? CENTRE_X + (lane - CENTRE_X) * 0.35 : lane) + evade, 16, PITCH_W - 16),

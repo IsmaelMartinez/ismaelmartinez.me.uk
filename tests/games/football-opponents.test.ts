@@ -105,7 +105,8 @@ describe('a CPU side on the ball', () => {
           if (e.type !== 'strike' || e.side !== 1 || e.kind !== 'pass' || had.giver < 0) continue;
           received++;
           soonest = Math.min(soonest, had.t);
-          if (m.passInFlight === 1 && aimedAt(m) === had.giver) returned++;
+          // Where it really goes, which is not to be worked out again from the aim.
+          if (m.passTarget === had.giver) returned++;
         }
         const o = m.owner;
         if (!o || o.side !== 1 || o.idx === 0) had = { idx: -1, giver: -1, t: 0 };
@@ -114,7 +115,24 @@ describe('a CPU side on the ball', () => {
     }
     expect(received).toBeGreaterThan(40);
     expect(soonest).toBeGreaterThan(touchOf(ENG) - 2 * DT);
-    expect(returned / received).toBeLessThan(0.15);
+    expect(returned / received, 'given straight back').toBeLessThan(0.15);
+  });
+
+  it('kicks it to the man it picked, not to the giver beside him', () => {
+    const m = alone({}, () => 0.5);
+    const dir = attackDir(1, m.swapped);
+    m.sinceDead = 60;
+    Object.assign(m.players[1][3], { x: CENTRE_X, y: CENTRE_Y });
+    Object.assign(m.ball, { x: CENTRE_X, y: CENTRE_Y });
+    // The giver is nearer and as free, so whoever aims again finds him first.
+    Object.assign(m.players[1][4], { x: CENTRE_X - 12, y: CENTRE_Y + dir * 60 });
+    Object.assign(m.players[1][5], { x: CENTRE_X + 12, y: CENTRE_Y + dir * 90 });
+    Object.assign(m.players[0][2], { x: CENTRE_X, y: CENTRE_Y - dir * 25 });
+    m.giver = 4;
+    expect(planCarrier(m, 1, 3)).toMatchObject({ action: 'pass', target: 5 });
+    tickMatch(m, DT);
+    expect(m.kicker).toBe(3);
+    expect(m.passTarget).toBe(5);
   });
 
   it('crosses from the wing to a man in the box, and only then', () => {
@@ -234,22 +252,3 @@ describe('a CPU side on the ball', () => {
     expect(given).toBeGreaterThan(50);
   });
 });
-
-/** Which man of side 1 the ball is on its way to, by the line it was struck on. */
-function aimedAt(m: MatchState): number {
-  const v = Math.hypot(m.ball.vx, m.ball.vy) || 1;
-  let best = -1;
-  let near = 0.93;
-  for (let i = 1; i < TEAM_SIZE; i++) {
-    if (i === m.kicker) continue;
-    const p = m.players[1][i];
-    const dx = p.x - m.ball.x;
-    const dy = p.y - m.ball.y;
-    const along = (dx * m.ball.vx + dy * m.ball.vy) / (Math.hypot(dx, dy) * v || 1);
-    if (along > near) {
-      near = along;
-      best = i;
-    }
-  }
-  return best;
-}

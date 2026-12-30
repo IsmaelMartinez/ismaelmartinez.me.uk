@@ -1331,11 +1331,12 @@ function widerPass(m: MatchState, side: Side, idx: number, ax: number, ay: numbe
   return best;
 }
 
-function groundPass(m: MatchState, side: Side, aimX: number, aimY: number, power: number): void {
+/** A pass along the ground, to the man the aim finds, or to `to` when the CPU has picked him already. */
+function groundPass(m: MatchState, side: Side, aimX: number, aimY: number, power: number, to = -1): void {
   const owner = m.owner;
   if (!owner) return;
   const p = playerAt(m, owner);
-  const mate = passAssist(m, side, owner.idx, aimX, aimY);
+  const mate = to > 0 ? to : passAssist(m, side, owner.idx, aimX, aimY);
   const scale = accuracyScale(m.teams[side]);
   let dx = aimX;
   let dy = aimY;
@@ -2802,7 +2803,7 @@ function stepCpuCarrier(m: MatchState, dt: number): void {
     const ax = mate.x - p.x + signed(m) * 14 * scale;
     const ay = mate.y - p.y + signed(m) * 14 * scale;
     if (plan.action === 'loft') loftedPass(m, 1, ax, ay, plan.power);
-    else groundPass(m, 1, ax, ay, plan.power);
+    else groundPass(m, 1, ax, ay, plan.power, plan.target);
     m.cpuPlan = null;
     return;
   }

@@ -438,6 +438,101 @@ export const SOLUTIONS: Record<string, Solution> = {
       [{ skill: 'basher', x: [228, 238], y: 163, dir: -1 }]
     ]
   },
+  // Under the first hole the fall would be both floors at once.
+  'second-hole': { taps: [[{ skill: 'digger', x: [100, 280], y: 49 }, { skill: 'digger', x: [20, 70], y: 99 }]] },
+  // It walks on for the length of the fuse, to the wall and perhaps a few steps back.
+  'paper-wall': { taps: [[{ skill: 'bomber', x: [77, 84], y: 159, dir: 1 }]] },
+  'three-doors': {
+    taps: [
+      [
+        { skill: 'basher', x: [79, 85], dir: 1 },
+        { skill: 'basher', x: [145, 151], dir: 1 },
+        { skill: 'basher', x: [211, 217], dir: 1 }
+      ]
+    ]
+  },
+  'over-the-edge': { umbrellas: 110, taps: [[{ skill: 'builder', x: [104, 111], y: 99, dir: 1 }]] },
+  'safety-net': { taps: [[{ skill: 'builder', x: [195, 202], dir: -1, y: 162 }]] },
+  // The second ramp starts from the top of the first, against the wall.
+  'the-switchback': {
+    taps: [
+      [
+        { skill: 'builder', x: [296, 304], y: 179, dir: 1 },
+        MORE_BRICKS,
+        { skill: 'builder', x: [306, 313], y: [150, 172], dir: -1 }
+      ]
+    ]
+  },
+  'side-door': { taps: [[{ skill: 'digger', x: [88, 92], y: 55 }, { skill: 'basher', x: [84, 91], y: 91, dir: 1 }]] },
+  'well-house': {
+    taps: [
+      [
+        { skill: 'basher', x: [190, 198], y: 103, dir: 1 },
+        { skill: 'digger', x: [218, 240], y: 103 }
+      ]
+    ]
+  },
+  'about-turn': {
+    taps: [
+      [
+        { skill: 'blocker', x: [180, 215], dir: 1 },
+        { skill: 'builder', x: [92, 99], y: 169, dir: -1 }
+      ]
+    ]
+  },
+  'back-to-back': {
+    taps: [
+      [
+        { skill: 'blocker', x: [60, 100], dir: -1 }
+      ],
+      [
+        { skill: 'blocker', x: [220, 260], dir: 1 }
+      ]
+    ]
+  },
+  // Not under the hatch at 290: the next one out would fall from there to the ground.
+  'loft-and-ledge': { umbrellas: 62, taps: [[{ skill: 'digger', x: [210, 270], y: 123 }]] },
+  'upstairs-downstairs': {
+    taps: [
+      [
+        { skill: 'digger', x: [140, 300], y: 89 }
+      ],
+      [
+        { skill: 'builder', x: [116, 123], y: 149, dir: 1 }
+      ]
+    ]
+  },
+  // Lit on the way back, to blow on the return to the wall.
+  'twin-fuses': { taps: [[{ skill: 'bomber', x: [39, 45], dir: -1 }], [{ skill: 'bomber', x: [275, 281], dir: 1 }]] },
+  'top-to-bottom': {
+    umbrellas: 62,
+    taps: [
+      [
+        { skill: 'digger', x: [70, 125], y: 99 },
+        { skill: 'basher', x: [149, 158], y: 151, dir: 1 },
+        { skill: 'builder', x: [240, 248], y: 151, dir: 1 }
+      ]
+    ],
+    strands: true
+  },
+  // The blocker holds the rest until the bridge is down, then makes way.
+  'every-trick': {
+    umbrellas: 88,
+    taps: [
+      [
+        { skill: 'builder', x: [65, 73], y: 75, dir: 1 },
+        MORE_BRICKS,
+        MORE_BRICKS,
+        MORE_BRICKS,
+        { skill: 'bomber', x: ANYWHERE, on: 'blocker', when: nobodyBuilds },
+        { skill: 'digger', x: [250, 300], y: 39 },
+        { skill: 'basher', x: [209, 219], y: 89, dir: -1 }
+      ],
+      [
+        { skill: 'blocker', x: [30, 54], y: 75, dir: 1, when: ({ critters }) => critters.some(c => c.state === 'builder') }
+      ]
+    ]
+  },
   // One goes down on an umbrella, the next is the blocker. The ramp is laid on
   // the way back from the far wall, to stand under the edge.
   'landing-pad': {

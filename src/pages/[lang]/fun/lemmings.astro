@@ -450,14 +450,14 @@ const hintAttrs = Object.fromEntries(
     content: '🐛 ';
   }
 
-  /* Seven to a row, so that all five rows and the way back are in the card. */
+  /* Ten to a row, so that all five rows and the way back are in the card. */
   .overlay-content:has(> .level-grid) {
     width: 100%;
   }
 
   .level-grid {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(10, minmax(0, 1fr));
     gap: var(--space-xs);
     margin-bottom: var(--space-md);
   }
@@ -636,7 +636,7 @@ const hintAttrs = Object.fromEntries(
   @media (max-width: 600px) {
     /* Big enough for a thumb. */
     .level-grid {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
     }
 
     .lemmings-section {

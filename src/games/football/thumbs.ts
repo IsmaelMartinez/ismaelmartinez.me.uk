@@ -104,7 +104,7 @@ export function wireThumbs(
   /** Which button each finger has, null for one that has slid off them all. */
   const fingers = new Map<number, Key | null>();
   /** Pressed and not read by the game yet: a tap shorter than a frame still counts. */
-  const fresh = new Set<Key>();
+  const fresh = new Map<Key, number>();
 
   /** The buttons there are now: one with no word on it is not shown, and must not catch a thumb. */
   const boxes = () =>
@@ -112,8 +112,9 @@ export function wireThumbs(
 
   function sync(): void {
     for (const [key, button] of buttons) {
-      const down = [...fingers.values()].includes(key);
-      if (down && !pads[key]) fresh.add(key);
+      const by = [...fingers].find(([, had]) => had === key)?.[0];
+      const down = by !== undefined;
+      if (down && !pads[key]) fresh.set(key, by);
       pads[key] = down || fresh.has(key);
       button.classList.toggle('held', down);
     }
@@ -202,7 +203,11 @@ export function wireThumbs(
     if (fingers.delete(e.pointerId)) sync();
   };
   listenUntilSwap(window, 'pointerup', up);
-  listenUntilSwap(window, 'pointercancel', up);
+  // One the browser has taken for itself was no press at all.
+  listenUntilSwap(window, 'pointercancel', e => {
+    for (const [key, by] of fresh) if (by === e.pointerId) fresh.delete(key);
+    up(e);
+  });
 
   for (const [key, button] of buttons) {
     // Keyboard and switch activation fires click with detail 0 and never a

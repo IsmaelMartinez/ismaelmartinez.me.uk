@@ -850,6 +850,9 @@ export function initFootballGame(): void {
   /** Fold the finished match into the run and move to the full-time screen. */
   function settleMatch(wonOnPenalties: boolean): void {
     if (!run || !match) return;
+    // The page may be left in a pause, and come back to.
+    paused = false;
+    audio.setPaused(false);
     audio.setLayer('drums', false);
     hushCrowd();
     sound.crowd.stop(CROWD_FULL_TIME_FADE);

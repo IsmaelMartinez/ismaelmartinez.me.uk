@@ -5,7 +5,7 @@
  * learn that from a slide tackle he did not ask for. Asked of the rules and
  * never worked out twice: `comingTo` and `canAirStrike` are the branches.
  */
-import { SHOOT_RANGE, canAirStrike, comingTo, padOf, type MatchState } from './match';
+import { SHOOT_RANGE, canAirStrike, comingTo, keeperHolds, padOf, passTarget, type MatchState } from './match';
 import { CENTRE_X, attackGoalY, dist, type Side } from './pitch';
 
 /** In the order the page's one string of them is written in. */
@@ -20,6 +20,7 @@ export function promptFor(m: MatchState, side: Side = 0): Prompt {
     if (r.kind === 'corner') return ['cross', 'cross', 'short'];
     return ['kick', 'kick', 'kick'];
   }
+  if (keeperHolds(m, side)) return ['kick', 'kick', passTarget(m, side) < 0 ? 'kick' : 'short'];
   const pad = padOf(m, side);
   if (!pad) return ['tackle', 'press', 'switch'];
   const p = m.players[side][pad.controlled];

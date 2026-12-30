@@ -923,4 +923,17 @@ describe("CALCIO '90's last moments", () => {
     window.dispatchEvent(new Event('pagehide'));
     expect(boardIsUp()).toBe(true);
   });
+
+  it('goes on from there when the page comes back, though it was left in a pause', () => {
+    lastWhistle();
+    pause();
+    window.dispatchEvent(new Event('pagehide'));
+    // Full time, and then the last picture with the initials.
+    for (let i = 0; i < 2; i++) {
+      expect(boardIsUp()).toBe(true);
+      frames.advance(RESULT_GUARD + 0.05);
+      tapCanvas();
+    }
+    expect(boardIsUp()).toBe(false);
+  });
 });

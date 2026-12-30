@@ -124,6 +124,17 @@ describe('thumbs on the page', () => {
     expect(pads.c).toBe(true);
   });
 
+  it('counts a quick tap once, and one the browser took away not at all', () => {
+    finger('pointerdown', 2, 340, 610, 'btn-shoot');
+    finger('pointerup', 2, 340, 610, 'btn-shoot');
+    expect(pads.a).toBe(true);
+    thumbs.seen();
+    expect(pads.a).toBe(false);
+    finger('pointerdown', 3, 340, 610, 'btn-shoot');
+    finger('pointercancel', 3, 340, 610, 'btn-shoot');
+    expect(pads.a).toBe(false);
+  });
+
   it('never gives a thumb to a button that is not shown', () => {
     for (const id of ['btn-pass', 'btn-cross']) document.getElementById(id)!.textContent = '';
     finger('pointerdown', 2, 282, 610, 'pad');

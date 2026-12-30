@@ -187,6 +187,22 @@ export function cameraMax(view: View): Camera {
   return { x: PITCH_W + CAMERA_MARGIN - view.w, y: PITCH_L + CAMERA_MARGIN - view.h };
 }
 
+/** Seconds of his run that the camera looks ahead of a man on the ball, and how slowly it makes up its mind. */
+const CARRY_AHEAD = 0.43;
+const CARRY_EASE = 0.5;
+
+/**
+ * What a man running with the ball adds to where the camera looks, as a speed
+ * for `stepCamera`. A ball at his feet has none of its own, so the picture used
+ * to trail behind him and most shots were taken at a goal that was not in it.
+ * It is eased, or a dribble from side to side would swing the whole ground.
+ */
+export function carryLead(prev: { x: number; y: number }, vx: number, vy: number, dt: number): { x: number; y: number } {
+  const k = 1 - Math.exp(-dt / CARRY_EASE);
+  const to = CARRY_AHEAD / LOOKAHEAD;
+  return { x: prev.x + (vx * to - prev.x) * k, y: prev.y + (vy * to - prev.y) * k };
+}
+
 /**
  * Next camera top-left, following the ball with lookahead through a deadzone,
  * exactly: what a renderer must carry from one frame to the next. Feeding a

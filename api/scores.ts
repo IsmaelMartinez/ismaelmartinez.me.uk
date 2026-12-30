@@ -1,7 +1,7 @@
 /**
  * Global arcade high-score tables, one blob per cabinet.
  *
- * A game's entire state lives in a single JSON blob at `scores/<gameId>.json`,
+ * A game's entire state lives in a single JSON blob at `scores/<era>/<gameId>.json`,
  * so a submission costs one read and one write however much bookkeeping the
  * abuse rules need:
  *
@@ -215,7 +215,18 @@ const recall = (gameId: string): LoadedBoard | null => {
   return last && last.until > Date.now() ? last : null;
 };
 
-const boardPath = (gameId: string): string => `scores/${gameId}.json`;
+/**
+ * Which set of boards is in use. Changing it is how every board is reset: the
+ * games start on paths nothing has been written to, once this is deployed, and
+ * the old blobs stay in the store as they were, so changing it back undoes it.
+ * It also clears the rate-limit counts, which live in the same blobs.
+ *
+ * `2027-01` is the public launch. The boards before it, from development, are
+ * at `scores/<gameId>.json`.
+ */
+export const BOARD_ERA = '2027-01';
+
+const boardPath = (gameId: string): string => `scores/${BOARD_ERA}/${gameId}.json`;
 
 /**
  * Adds an entry to the all-time top ten. Highest score first; equal scores

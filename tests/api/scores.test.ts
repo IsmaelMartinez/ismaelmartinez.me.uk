@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHash, createHmac } from 'node:crypto';
 import { get, put } from '@vercel/blob';
 import {
+  BOARD_ERA,
   GAMES,
   MAX_TOP,
   MAX_SCORE,
@@ -109,7 +110,7 @@ const entry = (i: string, s: number, t: number, n: string): BoardEntry => ({ i, 
 
 function seed(gameId: string, board: Partial<StoredBoard>, etag = `etag-${gameId}`): void {
   const full: StoredBoard = { top: [], recent: [], ...board };
-  blob.store.set(`scores/${gameId}.json`, { json: JSON.stringify(full), etag });
+  blob.store.set(`scores/${BOARD_ERA}/${gameId}.json`, { json: JSON.stringify(full), etag });
 }
 
 /**
@@ -156,7 +157,7 @@ const sameAddress = () => ADDRESS_HASH;
 const manyAddresses = (index: number) => `flooder-${index}`;
 
 function stored(gameId: string): StoredBoard {
-  const found = blob.store.get(`scores/${gameId}.json`);
+  const found = blob.store.get(`scores/${BOARD_ERA}/${gameId}.json`);
   if (!found) throw new Error(`no blob for ${gameId}`);
   return JSON.parse(found.json) as StoredBoard;
 }
@@ -308,6 +309,13 @@ describe('CORS', () => {
 });
 
 describe('GET', () => {
+  it('shows nothing of the boards from before the launch', async () => {
+    const old = JSON.stringify({ top: [{ i: 'OLD', s: 900, t: 1, n: 'old' }], recent: [] });
+    for (const game of GAMES) blob.store.set(`scores/${game}.json`, { json: old, etag: 'old' });
+    const response = await GET(new Request('https://ismaelmartinezmeuk.vercel.app/api/scores'));
+    expect(await response.json()).toEqual(Object.fromEntries(GAMES.map(game => [game, []])));
+  });
+
   it('returns a key for every game, empty where no board exists', async () => {
     const body = (await (await GET(getRequest())).json()) as Record<string, unknown[]>;
     expect(Object.keys(body).sort()).toEqual([...GAMES].sort());

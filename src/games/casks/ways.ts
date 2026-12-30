@@ -2,6 +2,7 @@
 import { SPITE, again, ask, asked, change, cue, flag, has, paco, say, talk, times, type Beat, type Story } from './beats';
 import type { LineKey } from './lines/en';
 import type { Place } from './places';
+import { overCask } from './uphill';
 
 /** How many complaints there are for each weather, after the first. */
 const DRAWER = 5;
@@ -24,7 +25,8 @@ export function spite(s: Story): Beat[] {
   ];
   if (s.place === 'pub') {
     if (!asked(s, 'window')) beats.push(...say('crowd', 'window.you', 'window.washing'), ask('window'));
-  } else if (count === 9) beats.push(...say('title', 'moan.friend'));
+  } else if (s.place === 'still') beats.push(...overCask(s, next));
+  else if (count === 9) beats.push(...say('title', 'moan.friend'));
   else if (next === 'rain' && count > 12 && !asked(s, 'named')) beats.push(...say('title', 'moan.named'), ...paco('moan.thanks'), ask('named'));
   if (next === 'rain' && s.place === 'beach' && !s.flags.cowGone) {
     beats.push(cue('moo'), ...say('cow', 'cow.leaves'), cue('leaves'), flag('cowGone'), ...paco('cow.gone'));
@@ -62,6 +64,10 @@ function news(s: Story, place: Place): Beat[] {
     ['pub', 'shod', f.shod, () => say('crowd', 'news.shod')],
     ['pub', 'fed', f.fed && f.bill, () => say('dolors', 'news.fed')],
     ['pub', 'splash', times(s, 'splash') > 0, () => say('crowd', 'news.splash')],
+    ['pub', 'troll', f.crossed, () => say('quim', 'news.troll')],
+    ['harbour', 'troll', f.crossed && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.phone')],
+    ['square', 'troll', f.crossed, () => say('tower', 'news.crossed')],
+    ['hill', 'smell', f.sent && !f.sawHouse, () => say('troll', 'news.smell')],
     ['square', 'danced', f.danced && f.sawSquare, () => [...say('hamish', 'news.danced'), ...paco('news.danced2')]],
     ['square', 'gerald', f.gerald && f.sawSquare, () => say('tower', 'news.gerald')]
   ];

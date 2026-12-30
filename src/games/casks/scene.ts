@@ -6,21 +6,27 @@
 import { hash01 } from '../engine';
 import { beach, beachNear } from './beach';
 import { oval, poly, slab, type Ctx } from './brush';
+import { deck, deckNear } from './deck';
 import { harbour, harbourNear } from './harbour';
-import { house, pubRoom, pubNear } from './inside';
+import { hill, hillNear } from './hill';
+import { pubRoom, pubNear } from './inside';
+import { manor, manorNear } from './manor';
 import { PIXEL } from './pixels';
-import { H, W, WIDTH, type Place } from './places';
+import { H, INDOORS, W, WIDTH, type Place } from './places';
 import { shopNear, shopRoom } from './shop';
 import { square, squareNear } from './square';
+import { still, stillNear } from './still';
 import type { Weather } from './story';
 import { fill, mix, rough, shades, streak } from './tones';
 
-export type Stage = Place | 'house';
+export type Stage = Place;
+export type Outdoors = Exclude<Place, 'pub' | 'shop' | 'still' | 'house'>;
+export const outdoors = (stage: Stage): stage is Outdoors => !INDOORS.includes(stage);
 
 /** How fast each layer goes by, for one of the place itself. */
 export const FAR = 0.35;
 export const NEAR = 1.3;
-export const stageWidth = (stage: Stage): number => (stage === 'house' ? W : WIDTH[stage]);
+export const stageWidth = (stage: Stage): number => WIDTH[stage];
 export const farWidth = (stage: Stage): number => W + (stageWidth(stage) - W) * FAR;
 export const nearWidth = (stage: Stage): number => W + (stageWidth(stage) - W) * NEAR;
 
@@ -261,7 +267,7 @@ function sea(ctx: Ctx, wide: number, weather: Weather): void {
 /** Sky, weather, and the islands nobody here has a good word for. */
 function distance(ctx: Ctx, stage: Stage, weather: Weather): void {
   // Nothing of it is seen from indoors.
-  if (stage === 'pub' || stage === 'shop' || stage === 'house') return;
+  if (!outdoors(stage)) return;
   const wide = Math.ceil(farWidth(stage) / PIXEL);
   sky(ctx, wide, weather);
   clouds(ctx, wide, weather);
@@ -288,12 +294,13 @@ export function weathered(ctx: Ctx, weather: Weather, wide: number): void {
 }
 
 export function paintPlace(ctx: Ctx, stage: Stage, weather: Weather): void {
-  if (stage === 'house') return house(ctx);
+  if (stage === 'house') return manor(ctx);
   if (stage === 'pub') return pubRoom(ctx);
   if (stage === 'shop') return shopRoom(ctx);
-  ({ beach, harbour, square })[stage](ctx);
+  if (stage === 'still') return still(ctx);
+  ({ beach, harbour, square, hill, deck })[stage](ctx);
   weathered(ctx, weather, stageWidth(stage));
-  if (weather === 'rain' && stage !== 'beach') {
+  if (weather === 'rain' && (stage === 'harbour' || stage === 'square')) {
     // Wet stone gives the sky back: puddles with a crooked edge, a dark far side, and the light in streaks.
     for (let i = 0; i < stageWidth(stage) / 74; i++) {
       const x = Math.round(18 + i * 37 + hash01(i, 43) * 20);
@@ -310,10 +317,11 @@ export function paintPlace(ctx: Ctx, stage: Stage, weather: Weather): void {
 }
 
 export function paintNear(ctx: Ctx, stage: Stage, weather: Weather): void {
-  if (stage === 'house') return;
   if (stage === 'pub') return pubNear(ctx);
   if (stage === 'shop') return shopNear(ctx);
-  ({ beach: beachNear, harbour: harbourNear, square: squareNear })[stage](ctx, nearWidth(stage));
+  if (stage === 'still') return stillNear(ctx, nearWidth(stage));
+  if (stage === 'house') return manorNear(ctx);
+  ({ beach: beachNear, harbour: harbourNear, square: squareNear, hill: hillNear, deck: deckNear })[stage](ctx, nearWidth(stage));
   weathered(ctx, weather, nearWidth(stage));
 }
 

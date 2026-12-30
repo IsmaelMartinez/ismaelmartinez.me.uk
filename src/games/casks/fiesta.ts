@@ -618,6 +618,12 @@ const yoke = () => once('yoke', () => sheetFor(s => {
   s.next();
   s.box(8, 1, 3, 2, GIRL);
 }));
+/** Bread with tomato, whole or bitten, in somebody's hand. */
+const slice = (bitten: 0 | 1) => once(`slice${bitten}`, () => sheetFor(s => {
+  draw(s, { R: rgb('#e0503f'), r: rgb('#ff9a78'), c: rgb('#f0cc8c'), C: rgb('#b57f46') }, rowsOf(bitten ? '..RrR. .RRRRR cccccc .CCCC.' : '.RrRR. RRRRrR cccccc .CCCC.'), -3, -4);
+  s.next();
+  s.box(0, 0, 3, 2, GIRL);
+}));
 const child = () => once('child', () => sheetFor(s => {
   for (const side of [-1, 1] as const) s.limb(2, side < 0 ? SLEEVE : SHADED, side * 3, -10, side * 6, -7, side * 4, -4);
   draw(s, CLOTH, rowsOf(CHILD), -4, -12);
@@ -743,6 +749,14 @@ export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 
     for (let i = 0; i < n; i++) put(bodyOf(i === 0 ? -1 : i === n - 1 ? 1 : 0), at(i), 19 - high);
     for (let i = 0; i < n - 1; i++) put(yoke(), at(i), -high);
     for (let i = 0; i < n; i++) put(headOf(f * 4 + i), at(i), -high - strain(f * 4 + i));
+    if (!up || score) return;
+    // Every other one has a slice of what it was all about, and takes his time over it.
+    for (let i = (f + 1) % 2; i < n; i += 2) {
+      const lap = (clock * 0.6 + i * 0.37 + f * 0.61) % 3;
+      const bite = lap > 2.2;
+      put(slice(bite ? 1 : 0), at(i) + (bite ? 3 : 5), -high + (bite ? 1 : 6));
+      if (lap > 2.4) for (const q of [0, 1]) slab(ctx, '#f3dca8', x + Math.round(at(i) + 1 + q * 4) * 2, y - high * 2 + 4 + Math.round((lap - 2.4) * 14) * 2 + q * 4, 2, 2);
+    }
   });
   for (const [i, px] of [[4, 11], [2, 18], [0, 25]]) {
     for (const face of [1, -1] as const) put(pusher(i + (face > 0 ? 0 : 1), face), -face * (px - strain(i + face)), i === 0 ? 1 : 0);

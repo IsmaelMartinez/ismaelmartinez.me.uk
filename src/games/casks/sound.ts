@@ -4,34 +4,53 @@
  * and things that happen once, all through the engine's effects channel.
  */
 import type { GameAudio } from '../engine';
-import type { Stage } from './scene';
+import { outdoors, type Stage } from './scene';
+import type { LineKey } from './lines/en';
+import type { Hush } from './soundtrack';
 import type { Cue, Speaker, Weather } from './story';
 
 const FILES = import.meta.glob<string>('./assets/sound/*.mp3', { query: '?url', import: 'default', eager: true });
 const urlOf = (name: string): string => FILES[`./assets/sound/${name}.mp3`];
 
-const BEDS = ['waves', 'harbour', 'rain', 'wind', 'pub', 'fire'] as const;
+const BEDS = ['waves', 'harbour', 'rain', 'wind', 'pub', 'fire', 'stream', 'engine'] as const;
 export type Bed = (typeof BEDS)[number];
 const SHOTS = [
   'foghorn', 'gull', 'moo', 'bray', 'ring', 'plates', 'door', 'paper', 'splash', 'cheer', 'gasp', 'laugh', 'thunder', 'harp', 'up', 'down', 'take', 'plop',
-  'bell', 'sand', 'stone'
+  'bell', 'sand', 'stone', 'wood', 'gravel', 'dunk', 'bleat', 'chain', 'hatch', 'wings', 'feathers', 'choir', 'snap', 'gulp', 'wash', 'horn', 'drip', 'tada', 'sigh', 'faraway'
 ] as const;
 export type Shot = (typeof SHOTS)[number];
 /** Seconds over which the end of a bed is laid on its beginning. */
 const LAP = 2;
 /** Where each footstep is in its recording. */
-const STEPS: Record<'sand' | 'stone', readonly number[]> = { sand: [0.14, 0.74, 1.34, 2.28, 2.88, 3.84], stone: [0.07, 0.67, 1.24, 1.8, 2.37, 2.98] };
+const STEPS = {
+  sand: [0.14, 0.74, 1.34, 2.28, 2.88, 3.84],
+  stone: [0.07, 0.67, 1.24, 1.8, 2.37, 2.98],
+  wood: [0.14, 0.76, 1.42, 2.18, 2.85, 3.61, 4.28],
+  gravel: [0, 0.96, 2.08, 3.26, 4.18]
+} as const satisfies Partial<Record<Shot, readonly number[]>>;
+type Ground = keyof typeof STEPS;
+/** What he walks on, and how loud he is on it. */
+export const underfoot = (stage: Stage): [Ground, number] =>
+  stage === 'beach' ? ['sand', 0.3]
+  : stage === 'hill' ? ['gravel', 0.18]
+  : stage === 'deck' || stage === 'pub' || stage === 'house' ? ['wood', stage === 'deck' ? 0.3 : 0.2]
+  : ['stone', stage === 'still' || stage === 'shop' ? 0.16 : 0.22];
 
 /** How loud each bed is, a little under the music, which is what he would hear from where he stands. */
-export function bedsFor(stage: Stage, weather: Weather): Partial<Record<Bed, number>> {
+export function bedsFor(stage: Stage, weather: Weather, hush: Hush = null): Partial<Record<Bed, number>> {
+  if (hush === 'all') return {};
+  if (hush === 'sea') return { waves: 0.2 };
   // Nothing but the music under the talking there: a crackle and a draught with no fire or door in the picture were only noise.
   if (stage === 'house') return {};
-  const out = stage === 'pub' || stage === 'shop' ? 0.2 : 1;
+  const out = outdoors(stage) ? 1 : 0.2;
   return {
     ...(stage === 'beach' && { waves: 0.5 }),
     ...(stage === 'harbour' && { harbour: 0.36, waves: 0.16 }),
     ...(stage === 'pub' && { pub: 0.32, fire: 0.2 }),
     ...(stage === 'square' && { pub: 0.1 }),
+    ...(stage === 'hill' && { stream: 0.24 }),
+    ...(stage === 'still' && { fire: 0.24 }),
+    ...(stage === 'deck' && { waves: 0.36, engine: 0.14 }),
     ...(weather === 'rain' && { rain: 0.4 * out }),
     ...(weather === 'wind' && { wind: 0.42 * out })
   };
@@ -39,8 +58,15 @@ export function bedsFor(stage: Stage, weather: Weather): Partial<Record<Bed, num
 
 export type Play = (name: Shot, level: number, at?: number, from?: number, long?: number, rate?: number) => void;
 
+/** What a line sounds like that has something in it to be heard. */
+export function playLine(play: Play, line: LineKey): void {
+  // From the harbour, once everything has stopped to listen.
+  if (line === 'mumcall.quiet') play('faraway', 0.13, 1.8);
+  if (line === 'sink.clock') play('drip', 0.4, 2.2);
+}
+
 /** What a change sounds like. */
-export function playCue(play: Play, name: Cue, weather: Weather): void {
+export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = null): void {
   switch (name) {
     case 'weather':
       if (weather === 'rain') play('thunder', 0.6);
@@ -54,10 +80,11 @@ export function playCue(play: Play, name: Cue, weather: Weather): void {
     case 'pancetta': return play('harp', 0.45);
     case 'door': return play('door', 0.6);
     case 'hum': return play('laugh', 0.4);
-    case 'ring': return play('ring', 0.3);
+    case 'ring': return hush ? play('faraway', 0.16) : play('ring', 0.3);
     case 'plates': return play('plates', 0.7);
     case 'bill': return play('paper', 0.7);
-    case 'gasp': return play('gasp', 0.45);
+    // There is only a goat up there to do it.
+    case 'gasp': return hush ? undefined : play('gasp', 0.45);
     case 'bray': return play('bray', 0.3);
     case 'cheer': return play('cheer', 0.4);
     case 'throw':
@@ -70,8 +97,32 @@ export function playCue(play: Play, name: Cue, weather: Weather): void {
     case 'now': return play('harp', 0.14);
     case 'meanwhile':
     case 'back': return play('harp', 0.2);
+    case 'interval':
+      play('tada', 0.3);
+      return play('sigh', 0.35, 1.5);
+    case 'dunk':
+      play('down', 0.14);
+      return play('dunk', 0.5, 0.85);
+    case 'bleat': return play('bleat', 0.3);
+    case 'hook':
+      play('chain', 0.22);
+      return play('hatch', 0.45, 1.3);
+    case 'wake':
+      play('wings', 0.5);
+      return play('feathers', 0.35, 0.6);
+    case 'choir': return play('choir', 0.5);
+    case 'eat':
+      play('snap', 0.4);
+      return play('gulp', 0.35, 0.4);
+    case 'wash': return play('wash', 0.4);
+    case 'sail': return play('horn', 0.3, 0.3);
     case 'place':
     case 'end':
+    case 'leaves':
+    case 'catch':
+    case 'hat':
+    case 'stand':
+    case 'dance':
       break;
   }
 }
@@ -80,11 +131,13 @@ export interface Sound {
   /** Fetches the short ones, so that the first of each is on time. */
   ready(): void;
   /** Once a frame: brings the beds in and out. */
-  update(stage: Stage, weather: Weather): void;
+  update(stage: Stage, weather: Weather, hush?: Hush): void;
   step(stage: Stage): void;
   /** Whoever says things without words. */
   voice(who: Speaker): void;
   cue(name: Cue, weather: Weather): void;
+  /** A line as it goes up, for the few that can be heard. */
+  line(line: LineKey): void;
   /** The bell over the button shop's door. */
   tinkle(): void;
 }
@@ -125,19 +178,22 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
   interface Running { gain: GainNode; level: number; next: number; buffer: AudioBuffer | null; asked: boolean }
   const beds = new Map<Bed, Running>();
   let paces = 0;
+  let drops = 0;
   /** When the next gull or foghorn is due, by the clock of the sound itself. */
   let far = 0;
+  let quiet: Hush = null;
 
   return {
     ready() {
       for (const name of SHOTS) void get(name);
     },
-    update(stage, weather) {
+    update(stage, weather, hush = null) {
+      quiet = hush;
       const bus = audio.effectsBus();
       if (!bus) return;
       const { ctx, out } = bus;
       const now = ctx.currentTime;
-      const want = bedsFor(stage, weather);
+      const want = bedsFor(stage, weather, hush);
       for (const name of BEDS) {
         const level = want[name] ?? 0;
         let bed = beds.get(name);
@@ -173,22 +229,29 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
         source.start(from);
         on.next = from + long - LAP;
       }
+      // In the distillery it is something dripping, slowly, and never quite when it is expected.
+      if (stage === 'still') far = Math.min(far, now + 5);
       if (now > far) {
-        const outside = stage !== 'pub' && stage !== 'shop' && stage !== 'house';
-        if (far && outside) play(weather === 'fog' ? 'foghorn' : 'gull', weather === 'fog' ? 0.14 : 0.07);
-        far = now + 19 + (paces % 7) * 2;
+        if (far && !hush) {
+          if (stage === 'still') play('drip', 0.09, 0, 0, undefined, 0.85 + (drops % 3) * 0.1);
+          else if (outdoors(stage)) play(weather === 'fog' ? 'foghorn' : 'gull', weather === 'fog' ? 0.14 : 0.07);
+        }
+        far = now + (stage === 'still' ? 2.2 + (drops++ % 5) * 0.6 : 19 + (paces % 7) * 2);
       }
     },
     step(stage) {
-      const ground = stage === 'beach' ? 'sand' : 'stone';
+      const [ground, level] = underfoot(stage);
       const spots = STEPS[ground];
-      play(ground, ground === 'sand' ? 0.3 : stage === 'pub' || stage === 'shop' ? 0.16 : 0.22, 0, spots[(paces++ * 5) % spots.length], 0.34);
+      play(ground, level, 0, spots[(paces++ * 11) % spots.length], 0.34);
     },
     voice(who) {
       if (who === 'gull') play('gull', 0.3);
     },
     cue(name, weather) {
-      playCue(play, name, weather);
+      playCue(play, name, weather, quiet);
+    },
+    line(line) {
+      playLine(play, line);
     },
     tinkle() {
       // The church's, played so fast that it is the size of a thimble.

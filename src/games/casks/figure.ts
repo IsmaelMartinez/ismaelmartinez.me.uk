@@ -7,7 +7,7 @@
  * them for a walk to be smooth.
  */
 import { FACES, HANG, HATS, type Face } from './faces';
-import { BROLLY, DRUM, GLASS, HORN, TRUNKS, type Trunk } from './folk';
+import { BREAD, BROLLY, DRUM, GLASS, HORN, PENNANT, TRUNKS, type Trunk } from './folk';
 import { inkOf, paintOf } from './pixels';
 import { draw, joint, type Drawing } from './puppet';
 
@@ -52,7 +52,7 @@ export interface Dressed extends Size {
   feet?: 'shoe' | 'boot' | 'pump';
   /** Pixels the head is carried forward by. */
   stoop?: number;
-  holds?: 'glass' | 'drum' | 'horn' | 'brolly' | 'stick';
+  holds?: 'glass' | 'drum' | 'horn' | 'brolly' | 'stick' | 'bread' | 'pennant';
   own?: undefined;
 }
 
@@ -224,6 +224,8 @@ export function headPaint(look: Dressed): Record<string, Paint> {
 
 function head(sheet: Sheet, look: Dressed, x: number, y: number, open: number, shut: boolean, puff = false): void {
   const rows = FACES[look.face].map(r => [...r]);
+  // A tall hat goes on over what there is of a head.
+  if (look.hat) for (let i = HATS[look.hat].length; i > 4; i--) rows.unshift(rows[0].map(() => '.'));
   if (look.hat) HATS[look.hat].forEach((r, j) => (rows[j] = [...r]));
   if (puff) {
     // A cheek full of air.
@@ -310,6 +312,8 @@ export const HELD = {
   drum: [DRUM, { e: rgb('#d8cba8'), E: rgb('#fdf6e0'), Y: rgb('#f6d675'), y: rgb('#e0b04c'), Z: rgb('#a5742c'), r: rgb('#5d86b8'), R: rgb('#3f6a9c'), Q: rgb('#2c4a78'), w: rgb('#f3ecdc') }],
   brolly: [BROLLY, { w: rgb('#e6ebee'), R: rgb('#f0705e'), r: rgb('#c9453d'), q: rgb('#8a2f3c'), h: rgb('#a8703c') }],
   horn: [HORN, { Y: rgb('#ffe9a0'), y: rgb('#edbb4c'), Z: rgb('#b07a2a') }],
+  bread: [BREAD, { R: rgb('#d9483f'), r: rgb('#f08a6a'), g: rgb('#a8b04c'), c: rgb('#e6bd7c'), C: rgb('#b07a42') }],
+  pennant: [PENNANT, { w: rgb('#a8703c'), F: rgb('#fff1cc'), f: rgb('#dcc49a'), k: rgb('#2b2438'), r: rgb('#d9443f') }],
   glass: [GLASS, { e: rgb('#e6dcc4'), E: rgb('#fffaf0'), L: rgb('#f3c25c'), b: rgb('#d9932f'), C: rgb('#a8bcc4') }]
 } as const satisfies Record<string, Drawing>;
 
@@ -476,6 +480,10 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
     arm(false, nearArm);
   } else if (look.holds === 'glass' && (p.arms === 'hold' || p.arms === 'up') && phase === null) {
     draw(sheet, HELD.glass[1], GLASS, handX, handY - 4);
+    arm(false, nearArm);
+  } else if ((look.holds === 'bread' || look.holds === 'pennant') && p.arms === 'hold') {
+    const [rows, paint] = HELD[look.holds];
+    draw(sheet, paint, rows, handX - (look.holds === 'bread' ? 2 : 0), handY - rows.length + (look.holds === 'bread' ? 0 : 3));
     arm(false, nearArm);
   } else if (look.holds === 'stick' && !p.talking && (p.arms ?? 'down') === 'down' && !p.sitting) {
     sheet.limb(2, wood, handX + 1, handY - 1, handX + 2 + sway, -1);

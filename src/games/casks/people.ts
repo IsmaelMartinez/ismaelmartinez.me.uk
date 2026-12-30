@@ -16,7 +16,7 @@ import type { Item, Weather } from './story';
 import { mix } from './tones';
 
 export type { Look, Pose };
-export { drawCask, drawCat, drawCow, drawCrab, drawCushion, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
+export { drawCask, drawCat, drawCow, drawCrab, drawCushion, drawBliss, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
 
 export interface PacoPose {
   /** 1 to face right, -1 to face left. */
@@ -137,6 +137,18 @@ export function stranger(i: number): Dressed {
   const look = PASSERS[i % PASSERS.length];
   const made = Object.fromEntries(Object.entries({ skin: ['#e9b48c', '#c98d68'], ...look }).map(([k, v]) => [k, dull(v)])) as unknown as Dressed;
   quiet.set(i, made);
+  return made;
+}
+
+const keen = new Map<number, Dressed>();
+/** And once a man has been up the steeple: each with something to show for it, to wear, to wave or to eat. */
+export function fan(i: number): Dressed {
+  const known = keen.get(i);
+  if (known) return known;
+  const look = stranger(i);
+  const how = i % 3;
+  const made: Dressed = how === 0 && FACES[look.face][0].length === HATS.paper[0].length ? { ...look, hat: 'paper', hatColour: '#ddd2bd', band: '#a8504a' } : { ...look, holds: how === 1 ? 'bread' : 'pennant' };
+  keen.set(i, made);
   return made;
 }
 

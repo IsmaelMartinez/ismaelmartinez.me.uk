@@ -5,18 +5,19 @@ import { hint, nudged, step } from './hints';
 import { DANCE, HOLDING } from './dance';
 import { drawIcon, drawTail, iconOf, type Icon } from './icons';
 import type { LineKey, Lines } from './lines/en';
-import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, HURLED, PLACES, SPLASH, spotIn, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
+import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, BURN, STONES, HURLED, INDOORS, BRIDGE_AT, PLACES, SPLASH, spotIn, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
 import { PIXEL } from './pixels';
 import { rollAt } from './pub';
 import { album } from './album';
 import { dodge, keepOff } from './clear';
-import { cameraFor, cameraOn, createRenderer, dealing, mouthOf, stageOf, strollOf, type Vision } from './render';
+import { cameraFor, cameraIn, createRenderer, dealing, mouthOf, stageOf, strollOf, type Vision } from './render';
 import { stageWidth } from './scene';
 import { createSound } from './sound';
-import { createSoundtrack, moodOf, remembering, type Mood } from './soundtrack';
-import { faceOf, SPEECH } from './talk';
-import { NIGHTS, act, begin, choices, choose, combine, createStory, handle, plain, restore, visible, type Beat, type Cue, type Excuse, type Item, type Speaker, type Story, type Verb } from './story';
+import { createSoundtrack, hushAt, moodOf, remembering, sung, type Hush, type Mood } from './soundtrack';
+import { faceOf, SPEECH, TO_LOSE, TO_WIN } from './talk';
+import { BLUNT, NIGHTS, VERSES, act, begin, choices, choose, combine, createStory, handle, plain, restore, visible, type Beat, type Cue, type Flag, type Item, type Speaker, type Story, type Verb } from './story';
 import { paintTitle } from './title';
+import { BRIDGE_LOSE, BRIDGE_WIN, SINK_LOSE, SINK_WIN, comeDown } from './uphill';
 import { sentence } from './words';
 
 const SAVE = 'arcade-save-casks';
@@ -24,8 +25,11 @@ const WALK = 190;
 /** Seconds the story waits after a change, for it to be seen. */
 const PAUSE: Partial<Record<Cue, number>> = {
   weather: 0.7, place: 0.35, steak: 3, pancetta: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
+  dunk: 1.7, bleat: 0.5, hook: 1.8, wake: 2.4, choir: 1.4, eat: 1.2, wash: 3.4, sail: 3,
   cheer: 1.6, throw: 1.7, short: 2.5, meanwhile: 1.1, back: 0.5
 };
+/** What remembers that he has been there before. */
+const SEEN: Partial<Record<Place, Flag>> = { harbour: 'sawHarbour', pub: 'sawPub', square: 'sawSquare', shop: 'sawShop', hill: 'sawHill', still: 'sawStill', house: 'sawHouse' };
 /** How long the picture takes to come home from the far end of a new place. */
 const PAN = 2.6;
 /** How far, on the screen, a tap may miss something small. */
@@ -78,6 +82,8 @@ function load(): Saved | null {
     const text = localStorage.getItem(SAVE);
     const story = restore(text);
     if (!story) return null;
+    // The way down off the church is still to be told, from the top of it.
+    if (story.flags.hat && !story.flags.down) return { story, at: STEEPLE };
     const at = (JSON.parse(text!) as { at?: unknown }).at;
     const [x, y] = Array.isArray(at) ? at.map(Number) : [NaN, NaN];
     const [back, front] = FLOOR[story.place];
@@ -107,6 +113,7 @@ export function initCasksGame(): void {
   const tail = el('tail') as HTMLCanvasElement;
   const title = el('title') as HTMLCanvasElement;
   const told = el('sentence');
+  const score = el('score');
   const verbBox = el('verbs');
   const pocketBox = el('pockets');
   const sayBox = el('choices');
@@ -127,6 +134,8 @@ export function initCasksGame(): void {
   let queue: Beat[] = [];
   let speaking: Speaker | null = null;
   let line: LineKey | null = null;
+  /** The last thing anybody else said in this conversation. */
+  let heardLast: LineKey | null = null;
   /** Seconds left of the change being shown. */
   let left = 0;
   /** A line stays up until it has been read, which only the player knows. */
@@ -138,6 +147,7 @@ export function initCasksGame(): void {
   let up = 0;
   let clock = 0;
   let mood: Mood | null = null;
+  let hush: Hush = null;
   let vision: { of: Vision; age: number } | null = null;
   let bill: number | null = null;
   let splash: number | null = null;
@@ -191,23 +201,15 @@ export function initCasksGame(): void {
   const whereIs = (spot: Spot): SpotPlace => spotIn(story, spot);
 
   /** The weather, outdoors: it is everywhere, so there is nowhere to walk to for it. */
-  const overhead = (spot: Spot): boolean => spot === 'sky' && story.place !== 'pub' && story.place !== 'shop';
+  const overhead = (spot: Spot): boolean => spot === 'sky' && !INDOORS.includes(story.place);
 
   function sayWhat(): void {
     const v = verb ?? (pointed ? plain(pointed) : other ? 'look' : null);
-    const asked = !!story.duel.excuse && story.talk !== null && !busy();
-    root.classList.toggle('is-asked', asked);
+    const talking = story.talk !== null && !busy();
+    root.classList.toggle('is-asked', talking);
     told.style.removeProperty('--fit');
-    if (asked) {
-      // What has to be answered stays up while he thinks.
-      const { excuse } = story.duel;
-      const whole = lines[story.talk === 'dolors' || excuse === 'final' ? (`dex.${excuse as Excuse}` as const) : (`ex.${excuse as Excuse}` as const)];
-      // What she does while she says it has been seen.
-      const said = whole.replace(/^\([^)]*\)\s*/, '');
-      told.textContent = document.documentElement.lang.startsWith('en') ? `“${said}”` : `«${said}»`;
-      for (let k = 0.92; k > 0.6 && told.scrollHeight > told.clientHeight + 1; k -= 0.08) told.style.setProperty('--fit', String(k));
-      return;
-    }
+    tellScore(talking);
+    if (talking) return repeat();
     if (waiting) {
       told.textContent = lines['ui.next'];
       return;
@@ -221,6 +223,66 @@ export function initCasksGame(): void {
     const form = v === 'give' ? 'to' : 'with';
     const template = held ? lines[`ui.${form}${thing ? 'Both' : 'Item'}` as LineKey] : '{verb} {thing}';
     told.textContent = sentence(template, { verb: lines[`verb.${v}`], item, thing });
+  }
+
+  /** Keeps what he has to answer in sight while he thinks: the whole of it in a bout, and otherwise as much of the end of it as there is room for. */
+  function repeat(): void {
+    const { excuse } = story.duel;
+    const by = { troll: 'tv', washing: 'av', dolors: 'dex', quim: 'ex' }[story.talk as string];
+    const key = excuse && by ? (`${by}.${excuse}` as LineKey) : heardLast;
+    // What they do while they say it has been seen.
+    const said = key ? lines[key].replace(/^\([^)]*\)\s*(?=\S)/, '') : '';
+    const parts = said.match(/.+?(?:[.!?…]+[)»”"’]*(?=\s|$)|$)\s*/g) ?? [said];
+    const spills = () => told.scrollHeight > told.clientHeight + 1;
+    for (let from = 0; from < parts.length; from++) {
+      const cut = parts.slice(from).join('').trim();
+      // Without the end of a quotation that has lost its beginning.
+      const text = from && !/[“«]/.test(cut) ? cut.replace(/[”»]/g, '') : cut;
+      told.style.removeProperty('--fit');
+      // In one piece, since the line itself is laid out as a grid.
+      const all = document.createElement('span');
+      all.append(/^\(.*\)$/.test(text) || !text ? text || '\u00a0' : quoted(text, story.talk === 'troll' && excuse !== 'final'));
+      told.replaceChildren(all);
+      for (let k = 0.92; k > (excuse ? 0.6 : 0.72) && spills(); k -= 0.08) told.style.setProperty('--fit', String(k));
+      if (excuse || !spills()) return;
+    }
+  }
+
+  const quoted = (text: string, rhymes: boolean): Node =>
+    rhymed(document.documentElement.lang.startsWith('en') ? `“${text.replace(/“/g, '‘').replace(/”/g, '’')}”` : `«${text.replace(/«/g, '“').replace(/»/g, '”')}»`, rhymes);
+
+  /** A verse with the word it rhymes on picked out, since that is what is looked for. */
+  function rhymed(text: string, rhymes = true): Node {
+    const all = document.createDocumentFragment();
+    const [, before, word, after] = (rhymes && text.match(/^(.*?)([\p{L}\p{M}'’·-]+)([^\p{L}]*)$/u)) || [];
+    if (!word) {
+      all.append(text);
+      return all;
+    }
+    const b = document.createElement('b');
+    b.textContent = word;
+    all.append(before, b, after);
+    return all;
+  }
+
+  /** How the bout stands: a pip for each one he has to win, and under them one for each he can lose. */
+  function tellScore(on: boolean): void {
+    const most = { dolors: [TO_WIN, TO_LOSE], troll: [BRIDGE_WIN, BRIDGE_LOSE], washing: [SINK_WIN, SINK_LOSE] }[story.talk as string];
+    score.hidden = !on || !most;
+    if (score.hidden || !most) return;
+    const { right, wrong } = story.duel;
+    const [win, lose] = most;
+    const pips = (n: number, of: number) => {
+      const row = document.createElement('span');
+      row.append(...Array.from({ length: of }, (_, i) => {
+        const pip = document.createElement('i');
+        pip.classList.toggle('is-on', i < n);
+        return pip;
+      }));
+      return row;
+    };
+    score.replaceChildren(pips(right, win), pips(wrong, lose));
+    score.setAttribute('aria-label', sentence(lines['ui.score'], { right: String(right), win: String(win), wrong: String(wrong), lose: String(lose) }));
   }
 
   function pickVerb(next: Verb | null): void {
@@ -280,6 +342,9 @@ export function initCasksGame(): void {
     // The keyboard is left on the line being said, and given something to press after it.
     if (!talking && sayBox.contains(document.activeElement)) speech.focus({ preventScroll: true });
     sayBox.hidden = !talking;
+    if (story.talk === null && !busy()) heardLast = null;
+    // For as long as the bout lasts, so that nothing grows and shrinks between one verse and the next.
+    panel.classList.toggle('is-verse', story.talk === 'troll');
     verbBox.hidden = pocketBox.hidden = talking;
     if (talking) {
       chatting = true;
@@ -288,7 +353,10 @@ export function initCasksGame(): void {
           const b = document.createElement('button');
           b.type = 'button';
           b.dataset.choice = c.id;
-          b.textContent = lines[c.line];
+          const verse = story.talk === 'troll';
+          b.append(rhymed(lines[c.line], verse && (VERSES as readonly string[]).includes(c.id)));
+          // What rhymes with nothing is mostly short, and two go in the room of one.
+          b.classList.toggle('is-short', verse && lines[c.line].length < 34);
           return b;
         })
       );
@@ -304,6 +372,11 @@ export function initCasksGame(): void {
     hereButton.setAttribute('aria-disabled', String(story.talk !== null));
     mark();
     lay();
+    if (talking && story.duel.excuse === 'final' && story.talk === 'troll') {
+      // The one thing he has never been able to say comes last, and has to be seen.
+      sayBox.scrollTop = sayBox.scrollHeight;
+      more();
+    }
     sayWhat();
   }
 
@@ -314,9 +387,11 @@ export function initCasksGame(): void {
     const fits = () => list.scrollHeight <= list.clientHeight + 1;
     panel.classList.remove('is-tight', 'is-long');
     list.style.maxHeight = '';
+    list.style.removeProperty('--row');
     if (!fits()) panel.classList.add('is-tight');
     if (!fits()) {
       panel.classList.add('is-long');
+      if (list === sayBox) list.style.setProperty('--row', `${Math.max(...[...list.children].map(b => (b as HTMLElement).offsetHeight))}px`);
       list.scrollTop = 0;
       const { top, bottom } = list.getBoundingClientRect();
       const whole = [...list.children].map(b => b.getBoundingClientRect().bottom).filter(b => b <= bottom + 1);
@@ -378,7 +453,7 @@ export function initCasksGame(): void {
     if (speaking) {
       // Beside somebody there is only so much room, reckoned from where the picture is going to stop.
       const at = mouthOf(speaking, story, { x, y }, sitting, camera);
-      const left = cameraOn(stageOf(story), { x, y });
+      const left = cameraIn(story, { x, y });
       if (at.from !== undefined || at.to !== undefined) {
         const room = Math.min(W, (at.to ?? left + W) - left) - Math.max(0, (at.from ?? left) - left) - 20;
         if (room < (speech.offsetWidth / (stage.clientWidth || 1)) * W) speech.style.maxWidth = `${(Math.max(120, room) / W) * 100}%`;
@@ -491,9 +566,11 @@ export function initCasksGame(): void {
     sound.cue(name, story.weather);
     if (name === 'place' && (story.place === 'shop' || was === 'shop')) sound.tinkle();
     switch (name) {
+      case 'sail':
       case 'place': {
         about = null;
-        const first = !story.flags[({ beach: 'done', harbour: 'sawHarbour', pub: 'sawPub', square: 'sawSquare', shop: 'sawShop' } as const)[story.place]] && story.place !== 'beach';
+        const seen = SEEN[story.place];
+        const first = !!seen && !story.flags[seen];
         put(ENTRY[story.place][was] ?? [W / 2, FLOOR[story.place][0] + 10]);
         face = x < WIDTH[story.place] / 2 ? 1 : -1;
         door = false;
@@ -511,6 +588,9 @@ export function initCasksGame(): void {
         }
         break;
       }
+      case 'dunk':
+        send(BURN, 0.9, 60, STONES);
+        break;
       case 'steak':
       case 'pancetta':
         vision = { of: name, age: 0 };
@@ -534,12 +614,15 @@ export function initCasksGame(): void {
         break;
       case 'meanwhile':
       case 'back':
-        camera = cameraOn(stageOf(story), { x, y });
+        camera = cameraIn(story, { x, y });
         break;
       case 'dance':
         // He is there before he is asked, and she has a bar to come round.
         send(DANCE, story.dance === 'dolors' ? 1.3 : 0.3);
         return HOLDING[story.dance!];
+      case 'interval':
+        interval();
+        return 0;
       case 'end':
         finish();
     }
@@ -591,11 +674,13 @@ export function initCasksGame(): void {
       const then = !!story.night && beat.who === 'fernando';
       speech.dataset.who = then ? 'last' : beat.who;
       heard.add(beat.line);
+      if (beat.who !== 'paco' && beat.who !== 'fernando') heardLast = beat.line;
       drawTail(tail, beat.who === 'fernando' && !then);
       utter(lines[beat.line]);
       waiting = true;
       place(beat.who);
       sound.voice(beat.who);
+      sound.line(beat.line);
       if (beat.line === 'pub.crowd') sound.cue('cheer', story.weather);
     } else {
       was = story.place;
@@ -606,6 +691,8 @@ export function initCasksGame(): void {
         face = 1;
       }
       left = beat.cue ? cue(beat.cue) : 0;
+      // The card between the two parts is up, and goes when it is told to.
+      if (beat.cue === 'interval') return;
       if (left === 0 && playing) return next();
     }
     refresh();
@@ -625,6 +712,7 @@ export function initCasksGame(): void {
 
   function walkTo(to: Point, then: (() => void) | null): void {
     if (story.place === 'beach' && !story.flags.cowGone && to[0] > COW) to = [COW, to[1]];
+    if (story.place === 'hill' && !story.flags.crossed && to[0] > BRIDGE_AT) to = [BRIDGE_AT, to[1]];
     going = { to, then };
     if (Math.abs(to[0] - x) > 2) face = to[0] > x ? 1 : -1;
   }
@@ -671,6 +759,9 @@ export function initCasksGame(): void {
       ['ui.sliced', count.sliced ?? 0],
       ['ui.tea', flags.courted ? 1 : 0],
       ['ui.danced', Number(!!flags.waltz) + Number(!!flags.danced)],
+      ['ui.rude', `${story.verses.length}/${VERSES.length + BLUNT.length}`],
+      ['ui.burnt', count.burn ?? 0],
+      ['ui.war', count.war ?? 0],
       ['ui.nights', `${NIGHTS.filter(n => story.asked.includes(`last.${n}`)).length}/${NIGHTS.length}`],
       ['ui.speech', `${SPEECH.filter(who => story.asked.includes(`${who}.speech`)).length}/${SPEECH.length}`]
     ];
@@ -685,6 +776,27 @@ export function initCasksGame(): void {
         return row;
       })
     );
+  }
+
+  /** The card between the two parts. What is left of the telling waits behind it, and is told again if it is lost. */
+  function interval(): void {
+    store(story, [x, y]);
+    playing = false;
+    root.classList.replace('is-playing', 'is-over');
+    panel.inert = spotBox.inert = true;
+    el('half-overlay').style.display = '';
+    el('on-btn').focus({ preventScroll: true });
+    if (!isExpanded(canvas)) el('half-overlay').scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+
+  function goOn(): void {
+    el('half-overlay').style.display = 'none';
+    panel.inert = spotBox.inert = false;
+    playing = true;
+    root.classList.remove('is-over');
+    root.classList.add('is-playing');
+    verbButtons[0].focus({ preventScroll: true });
+    next();
   }
 
   function finish(): void {
@@ -704,7 +816,7 @@ export function initCasksGame(): void {
 
   /** Puts him back where he was, or somewhere sensible in the place the story is in. */
   function settle(there: Point | null): void {
-    const at: Record<Place, Point> = { beach: [645, 324], harbour: [780, 324], pub: [440, 326], square: [600, 324], shop: [300, 320] };
+    const at: Record<Place, Point> = { beach: [645, 324], harbour: [780, 324], pub: [440, 326], square: [600, 324], shop: [300, 320], hill: [210, 322], still: [540, 322], house: [250, 334], deck: [262, 316] };
     put(there ?? at[story.place]);
     // Back in the middle of a bout, he faces whoever it is with.
     const foe = story.talk && HEADS[story.place][faceOf(story.talk) as Cast];
@@ -733,7 +845,7 @@ export function initCasksGame(): void {
     } else if (line === 'court.stands' || cued?.name === 'stand') want = strollOf(cued?.age ?? 0);
     else if (leaving !== null && !story.flags.cowGone) want = PLACES.beach.path!.box[0];
     else if (glance !== null && !going) want = glance;
-    const to = want === x ? cameraOn(there, { x, y }) : cameraFor(there, want);
+    const to = want === x || story.away ? cameraIn(story, { x, y }) : cameraFor(there, want);
     if (pan !== null) {
       pan += dt;
       const k = Math.min(1, Math.max(0, pan - 0.5) / (PAN - 0.8));
@@ -755,7 +867,7 @@ export function initCasksGame(): void {
     going = sent = pan = vision = bill = splash = leaving = glance = null;
     verb = held = pointed = other = about = lit = meant = null;
     shown = tries = 0;
-    before = null;
+    before = heardLast = null;
     title.hidden = true;
     chatting = false;
     panel.inert = spotBox.inert = false;
@@ -765,11 +877,14 @@ export function initCasksGame(): void {
     root.classList.add('is-playing');
     el('start-overlay').style.display = 'none';
     el('end-overlay').style.display = 'none';
+    el('half-overlay').style.display = 'none';
     audio.start();
     sound.ready();
     verbButtons[0].focus({ preventScroll: true });
-    if (from) refresh();
-    else tell(begin());
+    if (!from) tell(begin());
+    // He was put away on top of a church, with the way down still to be told.
+    else if (story.flags.hat && !story.flags.down) tell(comeDown(story));
+    else refresh();
     // Picture and trousers in one look, if the window is tall enough for both.
     if (!isExpanded(canvas) && panel.getBoundingClientRect().bottom > window.innerHeight) {
       // On a phone the bar goes by with the page, and the game takes the window to itself.
@@ -784,9 +899,11 @@ export function initCasksGame(): void {
       clock += dt;
       music.update();
       if (!playing) return;
-      sound.update(stageOf(story), story.weather);
+      hush = hushAt(line, queue.length ? hush : null);
+      sound.update(stageOf(story), story.weather, hush);
       if (moodOf(story) !== mood) music.play((mood = moodOf(story)));
-      music.pause(remembering(story));
+      music.pause(remembering(story) || sung(story));
+      music.hush(hush !== null);
       if (vision) vision.age += dt;
       if (bill !== null) bill += dt;
       if (splash !== null) splash += dt;
@@ -834,7 +951,7 @@ export function initCasksGame(): void {
         story,
         paco: {
           x, y, turn, face, stride, walking: going !== null || (sent !== null && !sent.high), talking: speaking === 'paco', sitting,
-          boot: story.items.includes('boot'), shod: !!story.flags.shod, casks: Number(story.items.includes('empty')) + Number(story.items.includes('full')), clock
+          boot: story.items.includes('boot'), shod: !!story.flags.shod, casks: Number(story.items.includes('empty')) + Number(story.items.includes('full')) + Number(story.items.includes('table')), clock
         },
         speaking,
         line: line && { key: line, age: clock - since },
@@ -988,6 +1105,7 @@ export function initCasksGame(): void {
   settle(saved?.at ?? null);
   el('start-btn').addEventListener('click', () => start(null));
   el('again-btn').addEventListener('click', () => start(null));
+  el('on-btn').addEventListener('click', goOn);
   el('down-btn').addEventListener('click', () => start(load()));
   listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => {
     // All of it stops where it is, and goes on from there.

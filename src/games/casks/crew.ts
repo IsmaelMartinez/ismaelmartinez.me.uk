@@ -76,7 +76,7 @@ function shoe(sheet: Sheet, c: Ramp, sole: Paint, x: number, y: number, shaft: n
 // ---------------------------------------------------------------- the captain
 
 /* 1 2 3 her cap; G g the braid; P p the peak and the shine on it; W w x her hair; b a brow. */
-const CAPTAIN = rowsOf(`
+export const CAPTAIN = rowsOf(`
   ....111122222.....
   ..1112222222222...
   .11222222222GG23..
@@ -92,7 +92,7 @@ const CAPTAIN = rowsOf(`
   wWwxddSSSSmmmSSs..
   .wxxdDSSSmSSSmSd..
   .....ddSSSSSss....`);
-const CAPTAIN_MOUTH = [[], rowsOf(`
+export const CAPTAIN_MOUTH = [[], rowsOf(`
   wWwxddSSSmmmmSSs..
   .wxxdDSSSmMMMmSd..
   .....ddSSSmmmss...`), rowsOf(`
@@ -134,17 +134,17 @@ const OILSKIN = rowsOf(`
   YyyyoyyyyyyyoYyyyyyoyyyo
   YyyyoyyyyyyyoYyyyyyoyyoo
   OoooooooooooOooooooooooo`);
-const CAPTAIN_PAINT: Paints = {
+export const CAPTAIN_PAINT: Paints = {
   ...flesh('#f4bfa0', '#e0a184', '#bd7a62', '#e08470'),
   m: rgb('#a8404a'), 1: rgb('#4d74a4'), 2: rgb('#2f4c74'), 3: rgb('#20314f'), G: rgb('#f6cd5c'), g: rgb('#c08a2c'), P: rgb('#1d1a2c'), p: rgb('#5d6684'),
   W: rgb('#f8f4ea'), w: rgb('#d9d3cb'), x: rgb('#a59cab'), b: rgb('#c9c0c0'),
   Y: rgb('#ffde72'), y: rgb('#f2c23c'), o: rgb('#cc8f22'), O: rgb('#a5661f'), V: rgb('#48618c'), v: rgb('#2f4c74'), K: rgb('#7c5a10')
 };
-const OIL = ramp('#f2c23c', '#d09a1e');
-const FAR_OIL = ramp('#d09a1e');
-const RUBBER = ramp('#3f3b4e', '#2a2636');
-const MUG = ramp('#e9eef0', '#b9c6d0');
-const HARD_SKIN = ramp('#eeb697', '#c98a70');
+export const OIL = ramp('#f2c23c', '#d09a1e');
+export const FAR_OIL = ramp('#d09a1e');
+export const RUBBER = ramp('#3f3b4e', '#2a2636');
+export const MUG = ramp('#e9eef0', '#b9c6d0');
+export const HARD_SKIN = ramp('#eeb697', '#c98a70');
 
 export function captain(m: Moment): Picture {
   const sheet = new Sheet(m.face);

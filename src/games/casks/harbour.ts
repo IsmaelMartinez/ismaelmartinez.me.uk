@@ -1118,6 +1118,8 @@ export const harbourShapes: Shapes = {
   back: [
     ['far', ctx => {
       hill(ctx);
+      // The foot of it, down to the street, for between one house and the next.
+      slab(ctx, '#5d9153', 0, 228, 790, 72);
       manor(ctx, 120, 48, true);
       town(ctx, 0, 860, 226, 5, 7);
       steeple(ctx);

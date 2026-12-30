@@ -15,7 +15,7 @@ type Paints = Readonly<Record<string, Paint>>;
 const paints = (c: Record<string, string>): Paints => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, rgb(v)]));
 
 /** An arm from a shoulder to a hand by way of an elbow, the sleeve all in one piece. */
-function arm(sheet: Sheet, sleeve: Ramp, w: number, from: Point, elbow: Point, hand: Point): void {
+export function arm(sheet: Sheet, sleeve: Ramp, w: number, from: Point, elbow: Point, hand: Point): void {
   sheet.limb(w, sleeve, ...from, ...elbow);
   sheet.limb(w - 1, sleeve, ...elbow, ...hand);
   sheet.join();
@@ -42,7 +42,7 @@ function legs(sheet: Sheet, near: Ramp, far: Ramp, shoe: Ramp, phase: number | n
 }
 
 /** A skirt to the ground, with its folds and the toes of two boots under it. */
-function gown(sheet: Sheet, c: Ramp, fold: Paint, phase: number | null, hip: number, waist: number, hem: number, shoe: Ramp): void {
+export function gown(sheet: Sheet, c: Ramp, fold: Paint, phase: number | null, hip: number, waist: number, hem: number, shoe: Ramp): void {
   const swing = phase === null ? 0 : Math.sin((phase / 8) * Math.PI);
   for (const s of [-1, 1]) {
     sheet.next();
@@ -112,7 +112,7 @@ const OLD_SKIN = ramp('#ecc4a8', '#cf9c80');
 const BLACK = ramp('#33283a');
 
 /** A small hand: shut round something, flat on a table, or with a finger up to make a point. */
-function hand(sheet: Sheet, skin: Ramp, x: number, y: number, how: 'fist' | 'flat' | 'point'): void {
+export function hand(sheet: Sheet, skin: Ramp, x: number, y: number, how: 'fist' | 'flat' | 'point'): void {
   const [hx, hy] = [Math.round(x), Math.round(y)];
   sheet.next();
   if (how === 'flat') {
@@ -380,7 +380,7 @@ const AVIA_TRUNK = `
   ....KqqqqqqqqqQqqGqqqqqQqqqqQQj...
   ....KqqqqqqqqqQqqqqqqqqQqqqqQQj...
   ....KqqqqqqqqqQqqGqqqqqQqqqqQQj...`;
-const AVIA_PAINT = paints({
+export const AVIA_PAINT = paints({
   H: '#fffcf2', h: '#ded6dc', D: '#ab9fb8', E: '#7a6c8c', S: '#f3ceb2', s: '#e2b195', d: '#c48c7c', f: '#94626a', n: '#ffe2c8', b: '#6f5f80', l: '#c79684', g: '#d9a83e', L: '#fff6d8', w: '#fdfaf0', k: '#2a1c36', m: '#9c3a48', M: '#54142a', T: '#cf6068', t: '#f6efe2', P: '#fff8ea',
   c: '#5c2a26', C: '#a4553a', K: '#6a567c', q: '#3d3048', Q: '#2a2036', j: '#1c1526', W: '#fbf6fb', v: '#a494b8', G: '#f0c45a', R: '#d8455a'
 });
@@ -504,7 +504,7 @@ const FERRAN_TRUNK = `
   ...KccccccccKqKcccccccCj..
   ...KccccccccKqKcccccccCj..
   ...KccccccccKqKcccccccCj..`;
-const FERRAN_PAINT = paints({
+export const FERRAN_PAINT = paints({
   H: '#ffffff', h: '#dcf3f5', D: '#96c4d2', S: '#b9dde4', s: '#98c6d4', d: '#78a9be', f: '#5a88a8', n: '#dcf5f5', N: '#8fbccc', b: '#3f6c92', w: '#ffffff', k: '#22406a', m: '#4a7898', M: '#33587a',
   K: '#c8e6ea', c: '#8ebccb', C: '#74a5b8', j: '#5a8aa4', V: '#e4f7f5', v: '#b9dfe0', q: '#8dbcc6', W: '#ffffff', G: '#f3f8d8'
 });
@@ -553,7 +553,7 @@ export function ferran(m: Moment): Picture {
 }
 
 /** The dead are not drawn round in ink but in a cold blue, with a ring or two of light outside it. */
-function shine(sheet: Sheet, p: Picture): Picture {
+export function shine(sheet: Sheet, p: Picture): Picture {
   const { width: w, height: h } = p.canvas;
   const c = p.canvas.getContext('2d')!;
   const image = c.getImageData(0, 0, w, h);
@@ -701,7 +701,7 @@ export function dominoes(ctx: Ctx, x: number, y: number, won: Winnings | null = 
   });
 }
 
-function dish(ctx: Ctx, x: number, y: number): void {
+export function dish(ctx: Ctx, x: number, y: number): void {
   inked(ctx, 'dish', 0, x, y, [30, 10, 30, 10], c => {
     oval(c, '#a99fb0', 0, 2, 26, 6);
     oval(c, '#fbf7ee', 0, 0, 26, 6);
@@ -716,7 +716,7 @@ function dish(ctx: Ctx, x: number, y: number): void {
   });
 }
 
-function candle(ctx: Ctx, x: number, y: number, clock: number): void {
+export function candle(ctx: Ctx, x: number, y: number, clock: number): void {
   inked(ctx, 'candle', 0, x, y, [14, 50, 14, 4], c => {
     slab(c, '#a8782e', -10, -4, 20, 4, 2);
     slab(c, '#f0c45a', -10, -4, 14, 2);

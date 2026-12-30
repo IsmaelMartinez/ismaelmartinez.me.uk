@@ -606,7 +606,7 @@ function pool(ctx: Ctx): void {
 
 /* ------------------------------------------------------------ the sandcastle */
 
-const SAND = ['#fbe3a4', '#e6bf7c', '#c69658', '#986a45', '#6b483c'];
+export const SAND = ['#fbe3a4', '#e6bf7c', '#c69658', '#986a45', '#6b483c'];
 
 /** A round tower of wet sand with its battlements, `x` its left side. */
 function keep(ctx: Ctx, x: number, foot: number, w: number, h: number): void {
@@ -884,6 +884,10 @@ export const beachShapes: Shapes = {
     ['far', ctx => {
       lighthouse(ctx, 290, 172, 0.95);
       hill(ctx);
+      // Its foot runs out into the sand, and is not cut off with a ruler.
+      ctx.globalCompositeOperation = 'destination-out';
+      poly(ctx, '#000000', 780, 240, 836, 256, 868, 268, 900, 272, 940, 284, 990, 288, 1040, 298, 1110, 296, 1180, 304, 1260, 298, 1330, 302, 1400, 298, 1400, 340, 780, 340);
+      ctx.globalCompositeOperation = 'source-over';
       manor(ctx, 1290, 112);
     }],
     ['near', ctx => [wreck, posts].forEach(draw => draw(ctx))]

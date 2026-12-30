@@ -94,7 +94,8 @@ export function startled(ctx: Ctx, weather: Weather, x: number, y: number, age: 
     const wait = i * 0.07;
     const k = Math.max(0, age - wait);
     const side = i % 2 ? 1 : -1;
-    bird(ctx, weather, x + (i - 3) * 14 + side * k * (60 + i * 14), y - k * (70 + hash01(i, 35) * 60) + k * k * 8, k ? age * 1.6 + i * 0.2 : 0);
+    if (!k) continue;
+    bird(ctx, weather, x + (i - 3) * 14 + side * k * (60 + i * 14), y - k * (70 + hash01(i, 35) * 60) + k * k * 8, age * 1.6 + i * 0.2);
   }
 }
 

@@ -1,24 +1,32 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { actFor, ACTS, armsOf, createActing, heldFor, reactFor, type Act } from '../../src/games/casks/acting';
+import { AFTER } from '../../src/games/casks/after';
 import { ALOFT } from '../../src/games/casks/aloft';
+import { ANGELS } from '../../src/games/casks/angels';
+import { BRIDGE } from '../../src/games/casks/trolls';
 import { ANIMALS } from '../../src/games/casks/animals';
 import { CREW } from '../../src/games/casks/crew';
 import { DANCERS } from '../../src/games/casks/dance';
+import { ABOARD } from '../../src/games/casks/deck';
 import { ELDERS } from '../../src/games/casks/elders';
+import { HOSTS } from '../../src/games/casks/hosts';
 import { KISS } from '../../src/games/casks/kiss';
 import { KEEPER } from '../../src/games/casks/gerald';
 import { FERNANDO } from '../../src/games/casks/fernando';
 import { FACES, HATS } from '../../src/games/casks/faces';
 import { FIESTA } from '../../src/games/casks/fiesta';
+import { ICONS, paintIcon } from '../../src/games/casks/icons';
 import { canWrite } from '../../src/games/casks/letters';
 import { LINES } from '../../src/games/casks/lines';
-import { bedsFor, playCue, type Shot } from '../../src/games/casks/sound';
-import { moodOf, TUNES } from '../../src/games/casks/soundtrack';
+import { bedsFor, playCue, playLine, underfoot, type Shot } from '../../src/games/casks/sound';
+import { hushAt, moodOf, sung, TUNES, type Hush } from '../../src/games/casks/soundtrack';
 import { MUM } from '../../src/games/casks/mum';
+import { PLACE_NAMES } from '../../src/games/casks/places';
 import { TEA } from '../../src/games/casks/tea';
 import { PACO_PAINT, PACO_ROWS, POSTURES } from '../../src/games/casks/paco';
 import { FOLK } from '../../src/games/casks/people';
+import { SHOUTS } from '../../src/games/casks/spyglass';
 import type { Drawing } from '../../src/games/casks/puppet';
 import { createStory, type Cue, type Weather } from '../../src/games/casks/story';
 
@@ -41,7 +49,7 @@ describe('the pixels', () => {
   });
 
   it('has everybody drawn by hand in straight rows, with a colour for every letter', () => {
-    const all: Record<string, readonly Drawing[]> = { paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANIMALS, CREW, DANCERS, ELDERS, FERNANDO, FIESTA, FOLK, KEEPER, KISS, MUM, TEA };
+    const all: Record<string, readonly Drawing[]> = { ABOARD, paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANGELS, ANIMALS, BRIDGE, CREW, DANCERS, ELDERS, FERNANDO, FIESTA, FOLK, HOSTS, KEEPER, KISS, MUM, TEA };
     for (const [name, some] of Object.entries(all)) {
       expect(some.length, name).toBeGreaterThan(3);
       for (const [rows, paint] of some) {
@@ -51,6 +59,41 @@ describe('the pixels', () => {
         }
       }
     }
+  });
+
+  it('has what is made of it afterwards in straight rows too', () => {
+    for (const [rows, paint] of AFTER) {
+      for (const row of rows) {
+        expect(row.length, row).toBe(rows[0].length);
+        for (const c of row) expect(c === '.' || c in paint, `${c} in ${row}`).toBe(true);
+      }
+    }
+  });
+
+  it('has a picture for everything he can carry, with its own colours and inside its button', () => {
+    for (const icon of ICONS) {
+      const colours = new Set<string>();
+      let fill = '';
+      const canvas = {
+        canvas: { width: 20, height: 20 },
+        set fillStyle(c: string) { fill = c; },
+        getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+        setTransform: () => {}, save: () => {}, restore: () => {}, clearRect: () => {},
+        fillRect: (x: number, y: number, w: number, h: number) => {
+          colours.add(fill);
+          expect(fill, icon).toMatch(/^(#|rgb)/);
+          expect(Math.min(x, y, 20 - x - w, 20 - y - h), `${icon} at ${x},${y}`).toBeGreaterThanOrEqual(0);
+        }
+      };
+      paintIcon(canvas as unknown as CanvasRenderingContext2D, icon);
+      expect(colours.size, icon).toBeGreaterThan(2);
+    }
+  });
+
+  it('has everybody who says goodbye on the quay, in the glass', () => {
+    const goodbyes = Object.keys(LINES.en).filter(k => k.startsWith('bye.'));
+    expect(goodbyes.length).toBeGreaterThan(8);
+    for (const key of goodbyes) expect(SHOUTS).toContain(key);
   });
 
   it('can write what is written on things, in every language', () => {
@@ -72,24 +115,39 @@ describe('the sound', () => {
   const credits = readFileSync(`${at}CREDITS.md`, 'utf8');
 
   it('plays only what there is, and has nothing it does not play', () => {
-    const heard = new Set<string>(['foghorn', 'gull', 'sand', 'stone']);
-    const cues: Cue[] = ['weather', 'place', 'take', 'steak', 'drop', 'door', 'hum', 'moo', 'ring', 'plates', 'bill', 'gasp', 'bray', 'cheer', 'short', 'throw', 'pancetta', 'meanwhile', 'back', 'end'];
+    const heard = new Set<string>(['foghorn', 'gull', 'drip']);
+    // Every one there is, or it does not compile; and those that may be silent say so.
+    const cues: Record<Cue, 'heard' | 'silent'> = {
+      weather: 'heard', take: 'heard', steak: 'heard', drop: 'heard', door: 'heard', hum: 'heard', moo: 'heard', ring: 'heard', plates: 'heard', bill: 'heard', gasp: 'heard', bray: 'heard', cheer: 'heard',
+      short: 'heard', throw: 'heard', pancetta: 'heard', meanwhile: 'heard', back: 'heard', night: 'heard', now: 'heard', interval: 'heard', dunk: 'heard', bleat: 'heard', hook: 'heard', wake: 'heard', choir: 'heard',
+      eat: 'heard', wash: 'heard', sail: 'heard', place: 'silent', end: 'silent', leaves: 'silent', catch: 'silent', hat: 'silent', stand: 'silent', dance: 'silent'
+    };
     for (const weather of WEATHERS) {
-      for (const cue of cues) playCue((name: Shot) => heard.add(name), cue, weather);
-      for (const stage of ['beach', 'harbour', 'pub', 'square', 'house'] as const) for (const bed of Object.keys(bedsFor(stage, weather))) heard.add(bed);
+      for (const cue of Object.keys(cues) as Cue[]) {
+        const now: Shot[] = [];
+        playCue(name => void now.push(name), cue, weather);
+        expect(now.length > 0 ? 'heard' : 'silent', cue).toBe(cues[cue]);
+        for (const name of now) heard.add(name);
+      }
+      for (const stage of PLACE_NAMES) {
+        heard.add(underfoot(stage)[0]);
+        for (const bed of Object.keys(bedsFor(stage, weather))) heard.add(bed);
+      }
     }
+    for (const line of Object.keys(LINES.en) as (keyof typeof LINES.en)[]) playLine(name => void heard.add(name), line);
     expect([...heard].sort()).toEqual([...files].sort());
   });
 
   it('never leaves a place silent, and leaves the house to its music', () => {
     for (const weather of WEATHERS) expect(bedsFor('house', weather)).toEqual({});
-    for (const weather of WEATHERS) for (const stage of ['beach', 'harbour', 'pub', 'square'] as const) expect(Object.keys(bedsFor(stage, weather)).length).toBeGreaterThan(0);
+    for (const weather of WEATHERS) for (const stage of ['beach', 'harbour', 'pub', 'square', 'hill', 'still', 'deck'] as const) expect(Object.keys(bedsFor(stage, weather)).length).toBeGreaterThan(0);
   });
 
   it('credits every track and every recording it was cut from', () => {
     for (const { title } of Object.values(TUNES).flat()) expect(credits).toContain(`“${title}”`);
     const script = readFileSync('scripts/casks/audio.sh', 'utf8');
-    for (const [, number] of script.matchAll(/^also (?:shot|bed) \w+ (\d+)_/gm)) expect(credits, number).toContain(number);
+    for (const [, number] of script.matchAll(/^also (?:shot|bed|choir) \w+ (\d+)_/gm)) expect(credits, number).toContain(number);
+    for (const url of Object.values(TUNES).flat().map(t => t.url)) expect(readdirSync(`${at}assets/music`).some(f => url.includes(f)), url).toBe(true);
     expect(readFileSync('src/pages/[lang]/fun/casks.astro', 'utf8')).toContain('creditFor(TUNES)');
   });
 
@@ -107,6 +165,46 @@ describe('the sound', () => {
     expect(moodOf(s)).toBe('waltz');
     s.away = true;
     expect(moodOf(s)).toBe('house');
+  });
+
+  it('gives the troll and the dishes a fight of their own', () => {
+    const s = createStory();
+    s.place = 'hill';
+    expect(moodOf(s)).toBe('hill');
+    s.talk = 'troll';
+    expect(moodOf(s)).toBe('flyting');
+    s.place = 'house';
+    s.talk = 'washing';
+    expect(moodOf(s)).toBe('washing');
+    s.talk = 'sure2';
+    expect([moodOf(s), sung(s)]).toEqual(['house', true]);
+    expect(TUNES.flyting).not.toEqual(TUNES.duel);
+    expect(TUNES.washing).not.toEqual(TUNES.duel);
+  });
+
+  it('stops everything for his mother, for the sponge and for the end of the day, and starts it again', () => {
+    /** A run of lines with a change between each two of them, as they are told. */
+    const through = (...keys: (keyof typeof LINES.en)[]): Hush[] => {
+      let was: Hush = null;
+      return keys.map(key => {
+        was = hushAt(key, was);
+        expect(hushAt(null, was)).toBe(was);
+        return was;
+      });
+    };
+    expect(through('cv.wait', 'mumcall.quiet', 'mumcall.what', 'mumcall.foryou', 'mumcall.goes', 'mumcall.back')).toEqual([null, 'all', 'all', 'all', 'all', null]);
+    expect(through('an.pay', 'sink.clock', 'sink.stands', 'sink.sponge', 'sink.one')).toEqual([null, 'all', 'all', 'all', null]);
+    expect(through('sail.dontknow', 'sail.pause', 'sail.this')).toEqual([null, 'sea', null]);
+    for (const weather of WEATHERS) {
+      expect(bedsFor('hill', weather, 'all')).toEqual({});
+      expect(Object.keys(bedsFor('deck', weather, 'sea'))).toEqual(['waves']);
+    }
+    // And then the telephone, from as far away as it is.
+    const heard: Shot[] = [];
+    playLine(name => void heard.push(name), 'mumcall.quiet');
+    playCue(name => void heard.push(name), 'ring', 'sun', 'all');
+    playCue(name => void heard.push(name), 'gasp', 'sun', 'all');
+    expect(heard).toEqual(['faraway', 'faraway']);
   });
 });
 

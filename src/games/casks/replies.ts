@@ -47,9 +47,10 @@ export const SHOWN: Partial<Record<Spot, readonly [any: 0 | 1 | 2, ...items: Ite
 /** What there is to be said against things, and who will not take it lying down. */
 export const MOANS: readonly Spot[] = [
   'phone', 'pipes', 'menu', 'stall', 'up', 'sink', 'band', 'hill', 'sea', 'empty', 'full', 'sign', 'ferry', 'towel', 'gull', 'crab', 'statue', 'banner', 'cat', 'church', 'hat', 'portrait',
-  'light', 'door', 'shop', 'tomatoes', 'pots', 'booth', 'boots', 'poster', 'fire', 'eggs', 'bottles', 'wreck', 'chair', 'camp', 'path', 'fountain', 'thistle', 'castle', 'rules', 'ham', 'drawers', 'shelf', 'till', 'sofa', 'tally', 'calendar'
+  'light', 'door', 'shop', 'tomatoes', 'pots', 'booth', 'boots', 'poster', 'fire', 'eggs', 'bottles', 'wreck', 'chair', 'camp', 'path', 'fountain', 'thistle', 'castle', 'rules', 'ham', 'drawers', 'shelf', 'till', 'sofa', 'tally', 'calendar',
+  'goat', 'bridge', 'burn', 'signpost', 'still', 'gate', 'flock', 'lane', 'hook', 'copper', 'rack', 'samples', 'book'
 ];
 export const MOANS_BACK: readonly Spot[] = ['captain', 'fisher', 'dolors', 'granny', 'hamish', 'nuria', 'quim', 'lawyer', 'tower', 'gerald'];
 
 /** What there is something else to be said about, on a second look. */
-export const AGAIN: readonly Spot[] = ['cat', 'stall', 'statue', 'church', 'ferry', 'wreck', 'castle', 'portrait', 'menu', 'bottles', 'donkey', 'shop', 'phone', 'fire', 'banner', 'father'];
+export const AGAIN: readonly Spot[] = ['cat', 'stall', 'statue', 'church', 'ferry', 'wreck', 'castle', 'portrait', 'menu', 'bottles', 'donkey', 'shop', 'phone', 'fire', 'banner', 'father', 'signpost', 'book', 'rack', 'family', 'telescope', 'gate'];

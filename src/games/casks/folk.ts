@@ -241,6 +241,25 @@ export const DRUM = rowsOf(`
   YYRRRRRRRRRQZZ
   .YYYyyyyyZZZZ.
   ...yyyyZZZZ...`);
+/** Bread with tomato, which has caught on. */
+export const BREAD = rowsOf(`
+  .rRRRgR.
+  RRgRRRRR
+  cccccccC
+  .CCCCCC.`);
+/** A small flag with a tall hat on it. */
+export const PENNANT = rowsOf(`
+  wFFFFFFFFf.
+  wFFkkkFFFFf
+  wFFkkkFFFf.
+  wFFrrrFFf..
+  wFkkkkkFFf.
+  wFFFFFFFFFf
+  wffffffff..
+  w..........
+  w..........
+  w..........
+  w..........`);
 export const GLASS = rowsOf(`
   eEEe.
   LLbbC

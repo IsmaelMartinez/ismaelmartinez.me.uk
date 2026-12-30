@@ -1,11 +1,12 @@
 /** Auld Jaume and the captain, and what changes about them as the story gets on: a fish, a frame to put it in, and tea. */
 import { glow, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
 import { barrel, fisher, type Jaume } from './crew';
-import { drawTin } from './animals';
+import { drawCask, drawTin } from './animals';
 import type { Look, Pose } from './figure';
+import type { LineKey } from './lines/en';
 import { BOOTH, tally } from './harbour';
 import { CAST, person } from './people';
-import { stamp } from './pixels';
+import { inked, stamp } from './pixels';
 import { rowsOf } from './puppet';
 import { picture } from './tones';
 
@@ -144,6 +145,72 @@ function cup(ctx: Ctx, which: 0 | 1, x: number, y: number, clock: number): void 
   const wave = (k: number) => x + 5 + Math.sin(k * 0.5 + which) * 2;
   const top = y - 15 - t * 12;
   stroke(ctx, t < 0.5 ? '#ffffff' : '#f3ead8', 2, wave(top), top, wave(top - 3), top - 3, wave(top - 6), top - 6);
+}
+
+/** Not a cask: it has a tablecloth on. `clock` is for the tea, and null for none. */
+export function drawTable(ctx: Ctx, x: number, y: number, tea: number | null): void {
+  drawCask(ctx, x, y, 0.75, '');
+  inked(ctx, 'tablecloth', 0, x, y, [32, 72, 32, 0], c => {
+    const [white, soft, fold, dark] = ['#fffcf2', '#ece4d8', '#cfc4c4', '#a89cac'];
+    // Down the sides, and a corner of it at the front.
+    poly(c, fold, -24, -58, 24, -58, 29, -34, 23, -28, 19, -36, 11, -40, 2, -20, -7, -40, -17, -34, -23, -26, -29, -36);
+    poly(c, soft, -24, -58, 16, -58, 14, -42, 2, -23, -8, -43, -17, -38, -23, -29, -27, -37);
+    poly(c, white, -24, -58, -6, -58, -10, -44, -20, -36, -24, -32, -27, -38);
+    poly(c, white, -4, -56, 8, -56, 6, -38, 2, -28, -4, -42);
+    poly(c, dark, 17, -56, 20, -56, 23, -34, 20, -38);
+    oval(c, fold, 0, -58, 25, 8);
+    oval(c, white, 0, -60, 25, 8);
+    oval(c, soft, 4, -58, 18, 4);
+    oval(c, white, 2, -60, 18, 4);
+    // A cross in the thread at the corner, from 1951.
+    slab(c, '#c9453d', 1, -34, 2, 6);
+    slab(c, '#c9453d', -1, -32, 6, 2);
+    for (const px of [-26, -21]) slab(c, soft, px, -30, 2, 4);
+  });
+  if (tea === null) return;
+  // The big one, which has been round with her since before the rule.
+  const [mx, my] = [x - 4, y - 58];
+  slab(ctx, '#2c2440', mx - 9, my - 17, 18, 18, 2);
+  slab(ctx, '#2c2440', mx + 8, my - 13, 8, 10, 2);
+  slab(ctx, '#b8c6d6', mx + 9, my - 10, 4, 5);
+  slab(ctx, '#3f7fb0', mx - 7, my - 15, 14, 14);
+  slab(ctx, '#7fb8d8', mx - 7, my - 15, 4, 14);
+  slab(ctx, '#fff8e8', mx - 7, my - 10, 14, 3);
+  slab(ctx, '#8a4a2c', mx - 5, my - 15, 10, 2);
+  for (let i = 0; i < 3; i++) {
+    const k = (tea * 0.45 + i / 3) % 1;
+    slab(ctx, k < 0.7 ? '#ffffff' : '#dfe8ee', mx - 3 + Math.sin(k * 7 + i * 2) * 4, my - 20 - k * 26, 2, k < 0.5 ? 6 : 4);
+  }
+}
+
+const HER = CAST.captain as Look;
+/** Where he puts it down, and where she stands. */
+const TABLE = [1200, 312] as const;
+const HER_FEET = [1250, 299] as const;
+/** She takes this long to go round it. */
+const ROUND = 4.6;
+/** The lines it is out on the quay for. */
+export const INSPECTED: readonly LineKey[] = ['sail.declare', 'sail.table', 'sail.looks', 'sail.nice', 'sail.ten', 'sail.icecream'];
+/** And those he gets it out for himself. */
+export const SHOWN: readonly LineKey[] = ['make.table', 'make.table2', 'item.table.look', 'use.table'];
+/** Her inspection of it. Before that there is nothing to look at, and after it it is a table. */
+export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: boolean, clock: number): void {
+  const looks = line === 'sail.looks';
+  const k = line === 'sail.declare' ? -1 : line === 'sail.table' ? 0 : looks ? Math.min(1, Math.max(0, (age - 0.5) / ROUND)) : 1;
+  const [tx, ty] = TABLE;
+  const [x0, y0] = HER_FEET;
+  // Away from him first, past the back of it, and home by the front.
+  const way = [[x0, y0], [1220, 298], [1186, 297], [1172, 312], [1180, 330], [1222, 332], [x0, y0]] as const;
+  const at = Math.max(0, k) * (way.length - 1);
+  const i = Math.min(way.length - 2, Math.floor(at));
+  const u = at - i;
+  const [x, y] = [way[i][0] + (way[i + 1][0] - way[i][0]) * u, way[i][1] + (way[i + 1][1] - way[i][1]) * u];
+  const walking = k > 0 && k < 1;
+  const her = () => person(ctx, x, y, HER, { face: walking && i > 2 ? 1 : -1, clock, talking, stride: walking ? at * 5.2 : undefined, arms: k < 0 ? 'fold' : k === 1 ? 'hips' : 'hold' });
+  if (k < 0) return her();
+  if (y < ty) her();
+  drawTable(ctx, tx, ty, k === 1 ? clock : null);
+  if (y >= ty) her();
 }
 
 /** On the ground beside him, his and somebody's. */

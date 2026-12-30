@@ -238,7 +238,16 @@ export const HATS = {
     ......44......
     ..1111222222..
     .112222222222.
-    ..4434434434..`)
+    ..4434434434..`),
+  /** Yesterday's news, folded into the shape of what is on the steeple. */
+  paper: rowsOf(`
+    ...111111222..
+    ...112112223..
+    ...111111222..
+    ...112212223..
+    ...444444444..
+    .111111122222.
+    ..33333333333.`)
 } as const;
 /** How far a beard, a plait or a knot hangs below the neck. */
 export const HANG: Partial<Record<Face, number>> = { long: 3, oldbeard: 3, scarf: 2 };

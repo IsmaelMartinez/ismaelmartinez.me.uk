@@ -49,6 +49,116 @@ function slices(c: Ctx): void {
 }
 
 const DRAW: Record<Icon, (c: Ctx) => void> = {
+  // In a clean handkerchief, with the best end of it looking out.
+  pancetta: c => {
+    art(c, `
+      ....RRRRRRRRR.....
+      ...RrrrrrrrrrR....
+      ...RwwwwwrwwwR....
+      ...RrrrwwwwrrR....
+      ...RwwwrrrwwwR....
+      ...RrwwwwwwrrR....
+      ...RrrrrrwwwrR....
+      ...RwwwrrrrrwR....
+      ...RrrwwwwrrrR....`, 1, 1);
+    art(c, `
+      ww..............ww
+      wwww..........wwwC
+      .wwuww......wwuwC.
+      .wwuwwwwwwwwwwuwC.
+      ..uuuuuuuuuuuuuuC.
+      ..wwuwwwuwwwuwwwC.
+      .wwwuwwwuwwwuwwwwC
+      .uuuuuuuuuuuuuuuuC
+      .wwwuwwwuwwwuwwwCC
+      ..wwuwwwuwwwuwwCC.
+      ...CCCCCCCCCCCCC..`, 1, 8);
+  },
+  // Somebody's, tilted, and still warm.
+  halo: c => {
+    art(c, `
+      ........y.........
+      ...y....y.....y...
+      ....y........y....
+      ..................
+      .....yyyyyyyyy....
+      ...yywwwwyyyyyoo..
+      ..ywwyo......oyoo.
+      .ywyo..........yoO
+      .yyo...........yoO
+      .yyo..........yooO
+      .oyyo........yyoO.
+      ..ooyyyyyyyyyyooO.
+      ...OoooooooooooO..
+      .....OOOOOOOOO....
+      ..................
+      ....y........y....
+      ...y....y.....y...
+      ........y.........`);
+  },
+  // A mountain with a plate under it.
+  plate: c => {
+    oval(c, PAINT.S, 10, 16.5, 9, 2.5);
+    oval(c, PAINT.w, 10, 15.5, 9, 2.5);
+    oval(c, PAINT.u, 10, 15.5, 8, 1.5);
+    oval(c, PAINT.e, 10, 14, 8, 3);
+    for (const [x, y] of [[4, 11.5], [16, 11.5]]) oval(c, PAINT.G, x, y, 2.5, 3);
+    // Head by head, each with its own shade.
+    for (const [x, y, r] of [[10, 4.5, 3], [6.5, 7.5, 3], [13.5, 7.5, 3], [5, 12, 3], [15, 12, 3], [10, 10.5, 4]]) {
+      oval(c, '#b99f72', x, y + 0.5, r, r);
+      oval(c, PAINT.c, x - 0.5, y - 0.5, r, r - 0.5);
+      oval(c, PAINT.w, x - 1, y - 1, r - 1, r - 1.5);
+    }
+  },
+  // Four times, and then once more.
+  cloth: c => {
+    for (const [i, y] of [13, 9, 5].entries()) {
+      slab(c, PAINT.S, 1, y, 17, 4, [2, 0, 0, 2]);
+      slab(c, PAINT.w, 1, y, 17, 3, [2, 0, 0, 2]);
+      slab(c, PAINT.C, 3, y + 2, 15, 1);
+      slab(c, PAINT.C, 17, y, 1, 4);
+      if (i < 2) slab(c, PAINT.c, 3, y, 14, 1);
+    }
+    poly(c, PAINT.c, 4, 2, 19, 2, 17, 6, 1, 6);
+    poly(c, PAINT.w, 4, 2, 17, 2, 14, 6, 1, 6);
+    // A corner of it hangs down, with whose it is.
+    poly(c, PAINT.C, 4, 6, 16, 6, 10, 15);
+    poly(c, PAINT.w, 4, 5, 15, 5, 9.5, 13);
+    art(c, `
+      r...r
+      rr.rr
+      r.r.r
+      r...r`, 7, 6);
+    for (const x of [2, 4, 6, 12, 14, 16]) slab(c, PAINT.w, x, 17, 1, 1);
+  },
+  // As small as ten pounds goes.
+  tenner: c => {
+    poly(c, '#7c4a24', 2, 7, 15, 3, 19, 14, 6, 18);
+    poly(c, PAINT.o, 2, 6, 15, 2, 18, 13, 5, 17);
+    poly(c, PAINT.y, 2, 6, 8.5, 4, 12, 15, 5, 17);
+    stroke(c, '#c07a34', 1, 8, 4, 12, 15);
+    stroke(c, '#c07a34', 1, 3, 11, 17, 7);
+    letters(c, '10', 10, 13, PAINT.v);
+    poly(c, PAINT.w, 15, 2, 18, 5, 15.5, 6);
+    slab(c, PAINT.h, 14, 9, 2, 2);
+  },
+  // It has a tablecloth on. That is how one tells.
+  table: c => {
+    cask(c, '#e9bd7c', '#cf9550', '#99622f');
+    art(c, `
+      ...wwwwwwwwwwww...
+      .wwwwwwwwwwwwwwww.
+      wwwwwwwwwwwwwwwwwC
+      CCCCCCCCCCCCCCCCCC
+      wwwwwwwwwwwwwwwwCC
+      wwwCwwwwwwwwCwwwCC
+      CwCCwwwwwwwwCCwCC.
+      .C..Cwwwwwww..CC..
+      .....Cwwrww.......
+      ......Cwww........
+      .......Cw.........
+      ........C.........`, 1, 0);
+  },
   // So well polished that there is a light in it.
   trumpet: c => art(c, `
     ................wy
@@ -368,6 +478,8 @@ const DRAW: Record<Icon, (c: Ctx) => void> = {
     ......SSSSSS......`, 1, 5)
 };
 
+/** Its colours alone, without the ink round them. */
+export const paintIcon = (c: Ctx, icon: Icon): void => DRAW[icon](c);
 /** Puts the picture of a thing on a small canvas of its own. */
 export function drawIcon(canvas: HTMLCanvasElement, icon: Icon): void {
   canvas.width = canvas.height = SIZE;

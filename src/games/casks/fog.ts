@@ -11,20 +11,23 @@ import { beachShapes } from './beach';
 import { harbourShapes } from './harbour';
 import { CAST, person } from './people';
 import { oval, paintOf, PIXEL, poly, slab, stamp, stroke, type Ctx } from './pixels';
-import { H, W, WIDTH, type Place } from './places';
+import { H, W, WIDTH } from './places';
+import { deckShapes } from './deck';
+import { hillShapes } from './hill';
+import type { Outdoors } from './scene';
 import { HAT, squareShapes } from './square';
 import type { Story } from './story';
 import { rough } from './tones';
 import { beam } from './weather';
 
-export type Outdoors = Exclude<Place, 'pub' | 'shop'>;
+export type { Outdoors };
 export type Depth = 'far' | 'mid' | 'near' | 'close';
 /** What a place gives the fog to work with: its own painters, sorted by how far off they are. `lost` is what cannot be found in it, however near he stands. */
 export interface Shapes {
   back: readonly (readonly [Depth, (ctx: Ctx) => void])[];
   lost: readonly (readonly [Depth, (ctx: Ctx) => void])[];
 }
-const SHAPES: Record<Outdoors, Shapes> = { beach: beachShapes, harbour: harbourShapes, square: squareShapes };
+const SHAPES: Record<Outdoors, Shapes> = { beach: beachShapes, harbour: harbourShapes, square: squareShapes, hill: hillShapes, deck: deckShapes };
 
 /** Top to foot, since the fog lies thickest on the ground. */
 const TONES: Record<Depth, readonly string[]> = {
@@ -143,6 +146,8 @@ function beasts(ctx: Ctx, stage: Outdoors, s: Story, t: number, seen: Seen): voi
       person(c, 268, 298, CAST.horn, { face: -1, clock: t, arms: 'hold' });
       person(c, 702, 300, CAST.hamish, { face: 1, clock: t, arms: 'hips' });
       drawTower(c, 932, 300, !!s.flags.fed, false, t, 'reaches');
+      // No daylight between any two of them.
+      poly(c, '#000', 866, 292, 890, 214, 912, 160, 952, 160, 974, 214, 998, 292);
       if (!s.flags.fed) person(c, 825, 285, CAST.nuria, { face: -1, clock: t, arms: 'fold' });
     });
     for (const [i, [x, y]] of ([[706, 208], [136, 214], [202, 230], [256, 222]] as const).entries()) eyes(ctx, x, y, i ? 8 : 12, t, 20 + i, '#ffe9a0', i ? 2 : 4);
@@ -329,6 +334,8 @@ export function createFog(wide: number, tall: number) {
       if (seen.blank || seen.lifting) return;
       ctx.save();
       ctx.translate(-camera, 0);
+      // As it comes in, so do they, a shade at a time.
+      ctx.globalAlpha = Math.max(0, 1 - (seen.open - 1) / 5);
       stamp(ctx, lost.canvas, 0, 0, 0, 0);
       perched(ctx, stage, s, t);
       for (const [x, y, r] of lost.lamps) if (x > camera - 40 && x < camera + W + 40) halo(ctx, x, y, r);

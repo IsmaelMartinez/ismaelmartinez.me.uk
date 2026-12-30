@@ -31,21 +31,21 @@ export function once(ctx: Ctx, name: string, x: number, y: number, w: number, h:
 
 export type Tint = readonly [number, number, number];
 /** What each step of the light does to a colour, from a corner nobody sweeps to right under the lamp. */
-const LAMPLIGHT: readonly Tint[] = [[0.4, 0.35, 0.52], [0.54, 0.46, 0.6], [0.69, 0.6, 0.69], [0.84, 0.77, 0.79], [1, 0.96, 0.9], [1.14, 1.08, 0.94], [1.26, 1.19, 0.98]];
-const CANDLELIGHT: readonly Tint[] = [[0.36, 0.38, 0.62], [0.5, 0.48, 0.7], [0.66, 0.6, 0.76], [0.84, 0.75, 0.82], [1.04, 0.92, 0.86], [1.24, 1.08, 0.86], [1.42, 1.24, 0.9]];
+export const LAMPLIGHT: readonly Tint[] = [[0.4, 0.35, 0.52], [0.54, 0.46, 0.6], [0.69, 0.6, 0.69], [0.84, 0.77, 0.79], [1, 0.96, 0.9], [1.14, 1.08, 0.94], [1.26, 1.19, 0.98]];
+export const CANDLELIGHT: readonly Tint[] = [[0.36, 0.38, 0.62], [0.5, 0.48, 0.7], [0.66, 0.6, 0.76], [0.84, 0.75, 0.82], [1.04, 0.92, 0.86], [1.24, 1.08, 0.86], [1.42, 1.24, 0.9]];
 
 /** Lets the light into a painted room in clean steps. Sizes and places are in pixels, and holes stay holes. */
-export function light(ctx: Ctx, steps: readonly Tint[], level: (x: number, y: number) => number): void {
-  const { width: w, height: h } = ctx.canvas;
-  const image = ctx.getImageData(0, 0, w, h);
+export function light(ctx: Ctx, steps: readonly Tint[], level: (x: number, y: number) => number, from = 0, to = ctx.canvas.width): void {
+  const [w, h] = [to - from, ctx.canvas.height];
+  const image = ctx.getImageData(from, 0, w, h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      const by = steps[Math.min(steps.length - 1, Math.max(0, Math.floor(level(x, y))))];
+      const by = steps[Math.min(steps.length - 1, Math.max(0, Math.floor(level(from + x, y))))];
       for (let q = 0; q < 3; q++) image.data[i + q] *= by[q];
     }
   }
-  ctx.putImageData(image, 0, 0);
+  ctx.putImageData(image, from, 0);
 }
 
 export const near = (k: number) => Math.min(1, Math.max(0, k));
@@ -75,7 +75,7 @@ export function board(ctx: Ctx, color: string, x: number, y: number, w: number, 
 }
 
 /** Boards laid along a room, wider the nearer they are, with nails where one ends and the next begins. */
-function boards(ctx: Ctx, color: string, wide: number, top: number, rows: readonly number[], seed: number): void {
+export function boards(ctx: Ctx, color: string, wide: number, top: number, rows: readonly number[], seed: number): void {
   let y = top;
   rows.forEach((high, r) => {
     for (let x = -Math.floor(hash01(seed + r, 27) * 60) * 2, i = 0; x < wide; i++) {
@@ -1202,7 +1202,7 @@ export function pubNear(ctx: Ctx): void {
 }
 
 /** The family, who all have the one face and the one thought. */
-const FACE = `
+export const FACE = `
   ...sSSSSSd...
   ..sSSSSSSSd..
   .sSSbbSbbSSd.
@@ -1216,9 +1216,9 @@ const FACE = `
   ..dwwrRwwmd..
   ...ddrRddd...
   ....dssd.....`;
-const FACE_PAINT: Paint = { S: '#f0c6a4', s: '#cf9a84', d: '#96606a', b: '#4a303c', e: '#fbf2dc', u: '#a5727a', n: '#d98a7c', m: '#4a2030', w: '#f0e6cc', r: '#e87a78', R: '#b04a5a' };
+export const FACE_PAINT: Paint = { S: '#f0c6a4', s: '#cf9a84', d: '#96606a', b: '#4a303c', e: '#fbf2dc', u: '#a5727a', n: '#d98a7c', m: '#4a2030', w: '#f0e6cc', r: '#e87a78', R: '#b04a5a' };
 /** What makes one of them different from the next, laid over that face from its own corner. */
-const KIN: readonly { hangs: readonly [number, number, number, number]; over: string; at: readonly [number, number]; paint: Paint; look: 1 | -1 }[] = [
+export const KIN: readonly { hangs: readonly [number, number, number, number]; over: string; at: readonly [number, number]; paint: Paint; look: 1 | -1 }[] = [
   {
     // Great-aunt, with a comb, a ruff and a fork.
     hangs: [36, 50, 46, 56],
@@ -1325,7 +1325,7 @@ const KIN: readonly { hangs: readonly [number, number, number, number]; over: st
   }
 ];
 
-function relation(ctx: Ctx, { hangs: [x, y, w, h], over, at: [dx, dy], paint, look }: (typeof KIN)[number]): void {
+export function relation(ctx: Ctx, { hangs: [x, y, w, h], over, at: [dx, dy], paint, look }: (typeof KIN)[number]): void {
   frame(ctx, x, y, w, h, () => {
     slab(ctx, '#3a2a3e', x, y, w, h);
     slab(ctx, '#54394a', x + 6, y + 6, w * 0.34, h * 0.6);
@@ -1339,7 +1339,7 @@ function relation(ctx: Ctx, { hangs: [x, y, w, h], over, at: [dx, dy], paint, lo
   });
 }
 
-const FLOCK = `
+export const FLOCK = `
   ......a......
   .....aAa.....
   ....aA.Aa....
@@ -1374,7 +1374,7 @@ function wallpaper(ctx: Ctx): void {
   poly(ctx, tone(paper, -0.4), 614, 40, 618, 40, 634, 78, 632, 80);
 }
 
-function tallWindow(ctx: Ctx): void {
+export function tallWindow(ctx: Ctx): void {
   slab(ctx, '#4a3450', 190, 22, 88, 162, [44, 44, 0, 0]);
   slab(ctx, '#86688c', 192, 24, 84, 158, [42, 42, 0, 0]);
   slab(ctx, '#33243f', 196, 28, 76, 150, [38, 38, 0, 0]);
@@ -1382,7 +1382,7 @@ function tallWindow(ctx: Ctx): void {
 }
 
 /** The moon, and the island asleep below it: what a window has to show is not lit by the candles. */
-function night(ctx: Ctx): void {
+export function night(ctx: Ctx): void {
   within(ctx, 200, 32, 68, 142, () => {
     // Rows of it, bluer and paler towards the sea, cut to the arch.
     const arch = (y: number) => (y < 66 ? 34 - Math.sqrt(Math.max(0, 34 * 34 - (66 - y) ** 2)) : 0);
@@ -1421,7 +1421,7 @@ function night(ctx: Ctx): void {
   }
 }
 
-function curtains(ctx: Ctx): void {
+export function curtains(ctx: Ctx): void {
   const red = '#a8324c';
   for (const side of [-1, 1]) {
     // Full at the top, gathered by a cord, and spreading on the floor behind the table.
@@ -1454,7 +1454,7 @@ function curtains(ctx: Ctx): void {
 }
 
 /** The clock has been wrong since the war. Nobody asks which. */
-function clockCase(ctx: Ctx): void {
+export function clockCase(ctx: Ctx, stands = true): void {
   const wood = '#6d4048';
   slab(ctx, 'rgba(30,14,44,0.4)', 550, 80, 6, 134);
   // Its trunk, its foot, and the head that is too big for both.
@@ -1479,8 +1479,15 @@ function clockCase(ctx: Ctx): void {
   oval(ctx, '#d3bfa8', 535, 96, 9);
   oval(ctx, '#f6ecd0', 532, 93, 9);
   for (const [x, y] of [[532, 84], [532, 102], [523, 93], [541, 93]]) dot(ctx, '#6a4048', x, y);
-  slab(ctx, '#33182c', 532, 87, 2, 8);
-  stroke(ctx, '#33182c', 1, 533, 94, 526, 98);
+  if (stands) hands(ctx, 250);
+}
+
+/** What time it is, in minutes past midnight, on that face. */
+export function hands(ctx: Ctx, minutes: number): void {
+  for (const [turn, long] of [[minutes / 720, 5], [minutes / 60, 9]]) {
+    const a = turn * Math.PI * 2;
+    stroke(ctx, '#33182c', 1, 533, 94, 533 + Math.sin(a) * long, 94 - Math.cos(a) * long);
+  }
 }
 
 /** The one part of it that still goes. */
@@ -1493,7 +1500,7 @@ export function pendulum(ctx: Ctx, t: number): void {
 }
 
 /** Nobody has been up there with a match, or a cloth, for years. */
-function chandelier(ctx: Ctx, x: number): void {
+export function chandelier(ctx: Ctx, x: number): void {
   const iron = '#33203e';
   for (let y = 12; y < 30; y += 6) {
     slab(ctx, iron, x - 2, y, 4, 4);
@@ -1523,13 +1530,13 @@ function chandelier(ctx: Ctx, x: number): void {
 }
 
 /** A cobweb in a corner. */
-function web(ctx: Ctx, x: number, y: number): void {
+export function web(ctx: Ctx, x: number, y: number): void {
   const c = '#9a86a8';
   for (const [dx, dy] of [[40, 4], [30, 18], [16, 28], [2, 36]]) stroke(ctx, c, 1, x, y, x + dx, y + dy);
   for (const k of [0.42, 0.78]) stroke(ctx, c, 1, x + 40 * k, y + 4 * k, x + 26 * k, y + 13 * k, x + 30 * k, y + 18 * k, x + 18 * k, y + 20 * k, x + 16 * k, y + 28 * k, x + 6 * k, y + 27 * k, x + 2 * k, y + 36 * k);
 }
 
-/** Can MacPuig at dinner. It is always dinner. */
+/** Can MacPuig at dinner, from close by, for whoever only looks in. It is always dinner. */
 export function house(ctx: Ctx): void {
   const wood = '#6a4452';
   wallpaper(ctx);

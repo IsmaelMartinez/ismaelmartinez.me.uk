@@ -9,20 +9,21 @@
  * always in the same circle, so no weather a puzzle needs is ever out of reach.
  */
 import {
-  EXCUSES, FLAGS, ITEMS, SPITE, again, ask, asked, change, cue, flag, gain, has, inTurn, lose, paco, say, talk, times,
-  type Beat, type Excuse, type Item, type Story, type Verb
+  BLUNT, EXCUSES, FLAGS, ITEMS, SPITE, VERSES, again, ask, asked, change, cue, flag, gain, has, inTurn, lose, paco, say, talk, times,
+  type Beat, type Excuse, type Item, type Story, type Verb, type Verse
 } from './beats';
 import type { LineKey } from './lines/en';
 import { PLACES, PLACE_NAMES, SPOTS, type Place, type Spot } from './places';
 import { AGAIN, MOANS, MOANS_BACK, SHOWN, VOICE } from './replies';
 import { chat, dishes, knowsHat, meetCaptain, throwMe, TO_LOSE, TO_WIN } from './talk';
+import { BRIDGE_LOSE, BRIDGE_WIN, SINK_LOSE, SINK_WIN, UPHILL, eat, ready, sailAway, uphill, uphillFrom, learnt } from './uphill';
 import { climb, goTo, leave, out, pub, shop, spite } from './ways';
 
 export * from './beats';
 export { choices, choose, type Choice } from './talk';
 
 export function createStory(): Story {
-  return { place: 'beach', weather: 'fog', items: ['button', 'receipt'], flags: {}, talk: null, asked: [], turn: 0, count: {}, excuses: ['wallet', 'last'], answers: [], duel: { excuse: null, right: 0, wrong: 0 }, away: false, night: null, dance: null };
+  return { place: 'beach', weather: 'fog', items: ['button', 'receipt'], flags: {}, talk: null, asked: [], turn: 0, count: {}, excuses: ['wallet', 'last'], answers: [], verses: [], duel: { excuse: null, right: 0, wrong: 0 }, away: false, night: null, dance: null };
 }
 
 /** Applies every beat at once, for a test or for a player who has closed the tab. */
@@ -52,6 +53,11 @@ export function visible(s: Story): Spot[] {
     },
     pub: {},
     shop: {},
+    // He has been told about all of it, so it can be found in any weather.
+    hill: { sea: clear, flock: clear },
+    still: {},
+    house: { trapdoor: true },
+    deck: {},
     square: { church: clear, hat: clear && !s.flags.hat, hill: clear, banner: clear, gull: clear }
   };
   return SPOTS.filter(spot => PLACES[s.place][spot] && there[s.place][spot] !== false);
@@ -127,6 +133,8 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
   switch (spot) {
     case 'captain':
       if (s.weather === 'rain') return talkTo(s, 'booth');
+      if (ready(s)) return sailAway(s);
+      if (s.flags.sent && has(s, 'full') && !asked(s, 'cap.two')) return [...say('captain', 'cap.two'), ask('cap.two'), ...chat(s, 'captain', 'cap.again', 'idle.captain')];
       if (!s.flags.quest) return meetCaptain();
       return s.flags.courted ? chat(s, 'captain', 'cap.happy', 'idle.captain2') : chat(s, 'captain', has(s, 'boot') ? 'cap.hums' : 'cap.again', 'idle.captain');
     case 'fisher':
@@ -166,11 +174,12 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
       ];
     }
     case 'granny':
-      if (s.flags.gerald) return say('granny', 'gran.boat');
+      if (s.flags.gerald) return chat(s, 'granny', 'gran.again', 'gran.boat');
       if (s.flags.dominoes) return [...say('granny', asked(s, 'gran.won') ? 'gran.gerald' : 'gran.won'), ...(asked(s, 'gran.won') ? [] : [...say('granny', 'gran.gerald'), ask('gran.won')]), talk('granny')];
       // He has only heard she is ill from whoever has used it for an excuse.
       return [...say('granny', 'gran.hello', 'gran.missing'), ...(s.excuses.includes('granny') ? [...paco('gran.ill'), ...say('granny', 'gran.who')] : [...paco('gran.well'), ...say('granny', 'gran.owe')])];
     case 'lawyer':
+      if (s.flags.troll && !s.flags.crossed && !s.verses.includes('legal')) return [...paco('ask.lawyer.insult'), ...say('lawyer', 'tell.lawyer.insult', 'insult.lawyer'), learnt('legal')];
       if (!times(s, 'lawyer')) return [...say('lawyer', 'law.hello'), ...paco('law.under'), ...say('lawyer', 'law.close'), again('lawyer')];
       return [...say('lawyer', (['law.fee2', 'law.fee3', 'law.fee4', 'law.fee5'] as const)[(times(s, 'lawyer') - 1) % 4]), again('lawyer')];
     case 'donkey':
@@ -319,6 +328,10 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
     ];
   }
   if (spot === 'ferry' && item === 'ticket') return sail(s);
+  if ((spot === 'captain' || spot === 'ferry') && (item === 'table' || item === 'tenner') && s.weather !== 'rain') return ready(s) ? sailAway(s) : say('captain', item === 'tenner' ? 'sail.casks' : 'sail.fare');
+  if (spot === 'nuria' && item === 'pancetta') return [...say('nuria', 'show.nuria.pancetta'), ...paco('show.nuria.pancetta2')];
+  if (item === 'pancetta' && spot === 'ham') return paco('show.ham.pancetta');
+  if (item === 'halo' && spot === 'granny') return say('granny', 'show.granny.halo');
   if (spot === 'nuria' && (item === 'sandwich' || item === 'fishy' || item === 'rubbed' || item === 'bread')) return feed(s, item);
   if (spot === 'nuria' && s.flags.fed) return say('nuria', 'show.nuria.top');
   if (spot === 'nuria' && item === 'tomato') return say('nuria', 'feed.tomato');
@@ -347,6 +360,7 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
 
 /** One crossing, or staying. It was settled last night. */
 function sail(s: Story): Beat[] {
+  if (s.flags.hat) return say('captain', 'ferry.two');
   if (s.flags.staying) return paco('use.ferryNo');
   return [
     ...paco('ferry.go'), ...say('captain', 'ferry.now'), ...paco('ferry.wait'), ...say('captain', 'ferry.turn'), ...paco('ferry.stamped'), flag('staying')
@@ -377,6 +391,10 @@ export function combine(s: Story, one: Item, two: Item): Beat[] {
   if (both('oil', 'goodoil')) return paco('make.oils');
   if (both('tin', 'bread')) return paco('make.tin');
   if (both('empty', 'full')) return paco('make.casks');
+  if (both('cloth', 'empty')) return [lose('cloth'), lose('empty'), gain('table'), ...paco('make.table', 'make.table2')];
+  if (both('cloth', 'full')) return paco('make.notyet');
+  if (both('pancetta', 'bread') || both('pancetta', 'rubbed') || both('pancetta', 'sandwich')) return paco('make.pancetta');
+  if (both('halo', 'plate') || both('halo', 'table')) return paco('make.halo');
   return shrug(s, 'with');
 }
 
@@ -416,6 +434,10 @@ function looks(s: Story, spot: Spot): LineKey {
     shelf: s.flags.shod && 'look.shelfBare',
     nuria: s.flags.fed && 'look.nuriaTop',
     hill: s.place === 'square' && 'look.hillNear',
+    clock: s.flags.washed && 'look.clockGoing',
+    ferran: times(s, 'ferran') > 0 && 'look.ferranFed',
+    dog: s.flags.given && 'look.dogFed',
+    basin: s.flags.washed && 'look.basinDone',
     fisher: s.flags.courted ? 'look.fisherTwo' : has(s, 'boot') && 'look.fisherSeven',
     captain: s.flags.courted ? 'look.captainTwo' : has(s, 'boot') && 'look.captainLips',
     bollard: !asked(s, 'fisher.night') && 'look.bollardPlain',
@@ -439,6 +461,10 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
   if (s.talk || s.flags.done || !visible(s).includes(spot) || (item && !has(s, item))) return [];
   s.turn++;
   if (spot === 'captain' && verb === 'look' && s.weather === 'rain') spot = 'booth';
+  if (UPHILL.includes(s.place)) {
+    const beats = uphill(s, verb, spot, item);
+    if (beats) return beats;
+  }
   if (item && (verb === 'use' || verb === 'give')) return together(s, item, spot) ?? shrug(s, 'with');
   switch (verb) {
     case 'look':
@@ -459,7 +485,7 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
       if (spot === 'out') return out(s);
       if (spot === 'phone') return talkTo(s, 'phone')!;
       if (spot === 'sink') return dishes(s);
-      if (spot === 'hill') return paco(s.place === 'square' ? 'use.hill' : 'look.hill');
+      if (spot === 'hill') return s.place === 'square' ? uphillFrom(s) : paco('look.hill');
       if (spot === 'fountain' || spot === 'pipes' || spot === 'wreck' || spot === 'castle' || spot === 'stall' || spot === 'trumpet' || spot === 'drawers' || spot === 'till' || spot === 'sofa' || spot === 'church' || spot === 'statue' || spot === 'cat' || spot === 'bollard' || spot === 'tally') return paco(`use.${spot}`);
       if (spot === 'shop') return shop(s);
       if (spot === 'shopdoor') return [cue('door'), ...goTo(s, 'harbour')];
@@ -481,7 +507,7 @@ function promises(s: Story): LineKey[] {
     ['promise.nuria', times(s, 'sliced') ? 'kept.nuriaSliced' : 'kept.nuria', !!s.flags.fed],
     ['promise.caber', 'kept.caber', !!s.flags.agreed]
   ];
-  return [...kept.map(([open, done, yes]) => (yes ? done : open)), 'promise.hat'];
+  return [...kept.map(([open, done, yes]) => (yes ? done : open)), s.flags.hat ? 'kept.hat' : 'promise.hat'];
 }
 
 /** Something done to a thing he is carrying. */
@@ -492,16 +518,17 @@ export function handle(s: Story, verb: Verb, item: Item): Beat[] {
   if (verb === 'look' && item === 'receipt' && knows(s)) return paco('item.receipt.mine');
   if (item === 'ticket' && s.flags.staying && verb === 'look') return paco('item.ticket.stamped');
   if (item === 'boot' && s.flags.shod && (verb === 'look' || verb === 'use')) return paco('item.boot.off');
+  if (item === 'plate' && verb === 'use') return eat(s);
   if (verb === 'look') return paco(`item.${item}.look`);
-  if (verb === 'use') return item === 'empty' || item === 'full' ? useCask(s, item) : paco(`use.${item}`);
+  if (verb === 'use') return item === 'empty' || item === 'full' ? useCask(s, item) : paco(`use.${item}` as LineKey);
   if (verb === 'moan' && MOANED.includes(item)) return paco(`moan.${item}` as LineKey);
   if (verb === 'take') return paco('no.takeHeld');
   return shrug(s, verb);
 }
 
 const MOANED: readonly Item[] = ['list', 'empty', 'full', 'towel', 'boot', 'receipt'];
-const WAYS: Spot[] = ['path', 'back', 'door', 'up', 'down', 'out', 'phone', 'shopdoor'];
-const PEOPLE: Spot[] = ['captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer', 'hamish', 'nuria', 'tower', 'band', 'gerald'];
+const WAYS: Spot[] = ['path', 'back', 'door', 'up', 'down', 'out', 'phone', 'shopdoor', 'lane', 'still', 'gate', 'yard', 'front'];
+const PEOPLE: Spot[] = ['captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer', 'hamish', 'nuria', 'tower', 'band', 'gerald', 'troll', 'goat', 'angels', 'avia', 'ferran', 'dog'];
 
 /** What a plain tap does: the way out is walked, a person is spoken to and anything else is looked at. */
 export function plain(spot: Spot): Verb {
@@ -510,15 +537,20 @@ export function plain(spot: Spot): Verb {
 }
 
 /** A bout as it was left, so that nobody has to begin it again; whatever else he was talking about is easily taken up. */
-function boutIn({ talk, duel, place, flags }: Partial<Story>): Pick<Story, 'talk' | 'duel'> {
+function boutIn({ talk, duel, place, flags, asked: told }: Partial<Story>): Pick<Story, 'talk' | 'duel'> {
   const none = { talk: null, duel: createStory().duel };
-  if ((talk !== 'quim' && talk !== 'dolors') || place !== 'pub' || flags?.bill || typeof duel !== 'object' || !duel) return none;
+  if (typeof duel !== 'object' || !duel) return none;
   const { excuse, right, wrong } = duel;
-  const known = EXCUSES.includes(excuse as Excuse);
+  const here = {
+    quim: place === 'pub' && !flags?.bill, dolors: place === 'pub' && !flags?.bill, troll: place === 'hill' && flags?.troll && !flags.crossed, washing: place === 'house' && !flags?.washed && told?.includes('avia.table')
+  }[talk as 'quim' | 'dolors' | 'troll' | 'washing'];
+  if (!talk || !here) return none;
+  const known = talk === 'troll' ? VERSES.includes(excuse as Verse) : EXCUSES.includes(excuse as Excuse);
+  const [win, lost] = talk === 'troll' ? [BRIDGE_WIN + 1, BRIDGE_LOSE] : talk === 'washing' ? [SINK_WIN, SINK_LOSE] : [TO_WIN, TO_LOSE];
   // Quim may be waiting to be told one. She never is, and only she has a last one, for whoever has three.
   if (!known && excuse !== (talk === 'quim' ? null : 'final')) return none;
   const score = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < most;
-  if (!score(right, TO_WIN) || !score(wrong, TO_LOSE) || (excuse === 'final' && right !== TO_WIN - 1)) return none;
+  if (!score(right, win) || !score(wrong, lost) || (excuse === 'final' && right !== win - 1)) return none;
   return { talk, duel: { excuse, right, wrong } };
 }
 
@@ -545,6 +577,7 @@ export function restore(text: string | null): Story | null {
       // An older story has none of these, and starts with the two everybody knows.
       excuses: EXCUSES.filter(e => fresh.excuses.includes(e) || (Array.isArray(raw.excuses) && raw.excuses.includes(e))),
       answers: EXCUSES.filter(e => Array.isArray(raw.answers) && raw.answers.includes(e)),
+      verses: [...VERSES, ...BLUNT].filter(v => Array.isArray(raw.verses) && raw.verses.includes(v)),
       away: false,
       night: null,
       dance: null

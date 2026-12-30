@@ -58,7 +58,7 @@ export function lock(sheet: Sheet, c: Ramp, x: number, y: number, long: number, 
  * L G g e  her hair, light to dark     P p q  her muzzle, light to dark
  * X x      her glasses, and the sky in them    n  a nostril    m M T  her mouth
  */
-const COW = `
+export const COW = `
   ........LG..GL.........
   .....LLGGLLGGGLGg......
   ...LLGGgLLGgLGGGgGg....
@@ -78,7 +78,7 @@ const COW = `
   ...PPnnPPPPPPnnpppqe...
   ...PPnnPPPPPPnnpppq....
   ...PPPPPPPPPPPppppq....`;
-const JAW: Record<Mouth, string> = {
+export const JAW: Record<Mouth, string> = {
   0: `
   ....PmmmmmmmmmmmppqL...
   ....pPPPPPPPPPpppqg....
@@ -95,17 +95,17 @@ const JAW: Record<Mouth, string> = {
   .....pPPPPPPpppqqgg....
   .......pppppqqq........`
 };
-const GINGER: Ramp = [rgb('#e08a45'), rgb('#bd6230'), rgb('#8b3f28')];
-const RUST: Ramp = [rgb('#c26a34'), rgb('#9c4a28'), rgb('#6f2f27')];
-const COW_PAINT: Letters = {
+export const GINGER: Ramp = [rgb('#e08a45'), rgb('#bd6230'), rgb('#8b3f28')];
+export const RUST: Ramp = [rgb('#c26a34'), rgb('#9c4a28'), rgb('#6f2f27')];
+export const COW_PAINT: Letters = {
   L: rgb('#ec9a50'), G: GINGER[1], g: rgb('#963f27'), e: rgb('#672a27'), P: rgb('#f8cdb0'), p: rgb('#e0a08c'), q: rgb('#b46d6e'), n: rgb('#6d3340'),
   X: rgb('#231d33'), x: rgb('#8fb4d8'), m: rgb('#7c3a42'), M: rgb('#4f1a30'), T: rgb('#e2817f'), E: [255, 253, 246], K: rgb('#231d33')
 };
 /** The locks the sun is on, and the ones under them. */
-const BACK: Ramp = [rgb('#ffb868'), rgb('#dd8340'), rgb('#a94f2c')];
-const LOCKS: Ramp = [rgb('#dd8340'), rgb('#b55a2e'), rgb('#7f3828')];
-const HORN: Ramp = [rgb('#fff6dc'), rgb('#e8d3a4'), rgb('#b08f6c')];
-const HORN_TIP: Ramp = ramp('#6d5648', '#4d3a3c');
+export const BACK: Ramp = [rgb('#ffb868'), rgb('#dd8340'), rgb('#a94f2c')];
+export const LOCKS: Ramp = [rgb('#dd8340'), rgb('#b55a2e'), rgb('#7f3828')];
+export const HORN: Ramp = [rgb('#fff6dc'), rgb('#e8d3a4'), rgb('#b08f6c')];
+export const HORN_TIP: Ramp = ramp('#6d5648', '#4d3a3c');
 export const HOOF = ramp('#4c3a3c', '#33262e');
 
 /** What the glasses were for: eyes that have seen a great deal of weather. In place of the rows of COW from the ninth. */
@@ -719,9 +719,9 @@ const DOG_PAINT: Letters = {
   m: rgb('#6d4650'), M: rgb('#6b1f33'), T: rgb('#ec8a8c')
 };
 
-function dog(mouth: Mouth, sniff: number, wag: number, breath: number, blink: boolean): Picture {
-  // He alone looks to the right, at Ferran.
-  const sheet = new Sheet(-1, 80, 60);
+function dog(mouth: Mouth, sniff: number, wag: number, breath: number, blink: boolean, face: 1 | -1, nose: number): Picture {
+  // He alone looks to the right, at Ferran, unless somebody has something in his pocket.
+  const sheet = new Sheet(face > 0 ? -1 : 1, 80, 60);
   // A tail with a white end to it, and something to say.
   sheet.limb(4, BROWN, 14, -5, 20, -6, 24, -10 - wag);
   sheet.limb(3, FUR, 25, -11 - wag, 26 + (wag > 1 ? 0 : 1), -14 - wag * 2);
@@ -760,8 +760,8 @@ function dog(mouth: Mouth, sniff: number, wag: number, breath: number, blink: bo
   shape(sheet, EAR, hx + 5, hy + 2, hx + 1, hy + 4, hx - 1, hy + 9, hx, hy + 14, hx + 3, hy + 14, hx + 5, hy + 8);
   const rows = rowsOf(DOG);
   if (blink) for (const j of [5, 6]) rows[j] = rows[j].replace(/[EK]/g, 'h');
-  // His nose is up, because Ferran is.
-  const up = (column: number) => Math.round((9 - column) / 6);
+  // His nose is up, because Ferran is, or a pocket.
+  const up = (column: number) => Math.round(((9 - column) / 6) * nose);
   draw(sheet, DOG_PAINT, rowsOf(DOG_JAW[mouth]), hx, hy + rows.length, up);
   sheet.join();
   draw(sheet, DOG_PAINT, rows, hx, hy, up);
@@ -770,14 +770,64 @@ function dog(mouth: Mouth, sniff: number, wag: number, breath: number, blink: bo
   return sheet.finish();
 }
 
-/** Àvia Morag's dog, who the house belongs to. */
-export function drawDog(ctx: Ctx, x: number, y: number, talking: boolean, clock: number): void {
+/** Àvia Morag's dog, who the house belongs to. `nose` is how far up it is. */
+export function drawDog(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, face: 1 | -1 = 1, nose = 1): void {
   under(ctx, x, y, 36);
   const mouth = mouthAt({ talking, clock });
   // He sniffs twice, thinks about it, and sniffs again.
   const sniff = talking ? 0 : [0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0][round(clock, 2.4, 12)];
   const [wag, breath, blink] = [sway(clock, talking ? 14 : 9, 2), +now(clock, 1.9, 0.2), now(clock, 1.6, 0.985)];
-  show(ctx, x, y, ['dog', mouth, sniff, wag, breath, blink].join(), () => dog(mouth, sniff, wag, breath, blink));
+  show(ctx, x, y, ['dog', mouth, sniff, wag, breath, blink, face, nose].join(), () => dog(mouth, sniff, wag, breath, blink, face, nose));
+}
+
+/** The happiest anybody has ever been in this house: on his back, with all four feet somewhere else. */
+function bliss(run: number, breath: number, wag: number): Picture {
+  const sheet = new Sheet(1, 100, 48);
+  sheet.limb(4, BROWN, -22, -4, -28, -4, -33, -7 - wag);
+  sheet.limb(3, FUR, -34, -8 - wag, -36, -11 - wag);
+  const leg = (x: number, y: number, k: number, c: Ramp) => {
+    const a = Math.round(Math.sin(run * (Math.PI / 4) + k) * 3);
+    sheet.limb(5, c, x, y, x + 2, y - 7, x + 5 + a, y - 11);
+    sheet.next();
+    sheet.box(x + 4 + a, y - 15, 5, 4, FUR);
+    sheet.dot(x + 5 + a, y - 15, FUR[2]);
+    sheet.dot(x + 7 + a, y - 15, FUR[2]);
+  };
+  leg(-15, -10, 2, [BROWN[1], BROWN[1], BROWN[2]]);
+  leg(4, -10, 5, [FUR[1], FUR[2], FUR[2]]);
+  // A back that is underneath, and a stomach with everything in it.
+  sheet.next();
+  shape(sheet, BROWN[1], -25, 0, -27, -6, -22, -12, -8, -15 - breath, 8, -13, 13, -7, 12, 0);
+  shape(sheet, BROWN[2], -25, 0, -27, -5, -10, -3, 12, -4, 12, 0);
+  shape(sheet, FUR[1], -20, -9, -15, -14 - breath, -6, -17 - breath, 4, -15 - breath, 10, -11, 8, -7, -8, -6);
+  shape(sheet, FUR[0], -15, -12, -11, -15 - breath, -5, -16 - breath, 2, -14 - breath, -4, -12);
+  leg(-19, -8, 0, BROWN);
+  leg(0, -9, 3.4, FUR);
+  sheet.next();
+  shape(sheet, ramp('#d9443f', '#9c2f44'), 9, -14, 14, -15, 17, -2, 12, -1);
+  // The ears go where ears go when nobody holds them.
+  sheet.next();
+  shape(sheet, EAR, 14, -5, 20, -5, 18, 0, 10, 0, 8, -2);
+  const rows = [...rowsOf(DOG), ...rowsOf(DOG_JAW[0])].reverse().map(row => row.replace(/[EK]/g, 'K'));
+  // Shut, and smiling, which upside down is only shut.
+  const j = rows.length - 6;
+  rows[j] = 'BHhKKhHWWWHhKKhHHhh...'.slice(0, 22);
+  rows[j - 1] = rows[j - 1].replace(/K(?=K?H)/g, 'h').replace(/(H[^WM]*)K+/g, '$1h');
+  sheet.next();
+  draw(sheet, DOG_PAINT, rows, 11, -17 - (breath ? 1 : 0));
+  // His tongue has gone out by itself.
+  sheet.next();
+  sheet.box(19, -18 - breath, 5, 3, ramp('#ec8a8c', '#c9565c'));
+  sheet.box(22, -20 - breath, 4, 4, ramp('#ec8a8c', '#c9565c'));
+  sheet.next();
+  shape(sheet, EAR, 27, -4, 32, -4, 38, 0, 28, 0);
+  return sheet.finish();
+}
+export function drawBliss(ctx: Ctx, x: number, y: number, clock: number): void {
+  under(ctx, x, y, 48);
+  const runs = Math.sin(clock * 0.7) > -0.2 ? round(clock, 0.6, 8) : 0;
+  const [breath, wag] = [+now(clock, 1.6, 0), sway(clock, 3, 1)];
+  show(ctx, x, y, ['bliss', runs, breath, wag].join(), () => bliss(runs, breath, wag));
 }
 
 const SHEEP = `

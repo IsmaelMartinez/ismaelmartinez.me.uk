@@ -37,6 +37,8 @@ export interface Records<M extends string> {
   play(mood: M): void;
   /** Held back and muffled behind a menu, without losing its place. */
   pause(on: boolean): void;
+  /** Brought down to nothing for a moment of quiet, and up again, while the record goes on turning. */
+  hush(on: boolean): void;
   /** Every frame: keeps up with the music button. */
   update(): void;
   stop(): void;
@@ -51,6 +53,7 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
   let live: { sources: Set<AudioBufferSourceNode>; gain: GainNode } | null = null;
   let out: { ctx: BaseAudioContext; gain: GainNode; veil: BiquadFilterNode } | null = null;
   let paused = false;
+  let hushed = false;
   let level = -1;
 
   const fadeOut = (seconds: number): void => {
@@ -174,13 +177,16 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
     pause(on) {
       paused = on;
     },
+    hush(on) {
+      hushed = on;
+    },
     update() {
       if (!out || !mood) return;
-      const want = audio.isMusicMuted() ? 0 : levels[mood] * (paused ? 0.45 : 1);
+      const want = audio.isMusicMuted() || hushed ? 0 : levels[mood] * (paused ? 0.45 : 1);
       if (want === level) return;
       level = want;
       const now = out.ctx.currentTime;
-      out.gain.gain.setTargetAtTime(want, now, 0.08);
+      out.gain.gain.setTargetAtTime(want, now, hushed ? 0.35 : 0.08);
       out.veil.frequency.setTargetAtTime(paused ? 520 : 20000, now, 0.08);
     },
     stop() {

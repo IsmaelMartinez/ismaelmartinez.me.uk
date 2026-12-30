@@ -14,6 +14,8 @@ interface Stretch {
   ends: readonly [End, End];
   /** Units a second. */
   pace: number;
+  /** How far down the picture, where there is something to go round. */
+  low?: number;
 }
 type End = 'edge' | 'door' | 'turn';
 
@@ -21,7 +23,7 @@ export const STRETCHES: Record<Street, readonly Stretch[]> = {
   harbour: [
     { from: -40, to: 372, ends: ['edge', 'door'], pace: 19 },
     { from: 550, to: 740, ends: ['turn', 'door'], pace: 14 },
-    { from: 1490, to: 1740, ends: ['turn', 'edge'], pace: 17 }
+    { from: 1490, to: 1740, ends: ['turn', 'edge'], pace: 17, low: 312 }
   ],
   square: [
     { from: 344, to: 462, ends: ['turn', 'door'], pace: 12 },
@@ -46,6 +48,7 @@ export interface Passer {
   /** Whose looks he has. */
   i: number;
   dir: 1 | -1;
+  y: number;
   /** How far he has gone in all, which is what moves his legs. */
   walked: number;
   /** How much of him there is, in a doorway. */
@@ -108,14 +111,14 @@ export function createPassers() {
       if (street !== where || clock < last) {
         where = street;
         all = stretches.map((s, n) => {
-          const w: Walker = { x: s.from + (0.25 + hash01(n, 63) * 0.5) * (s.to - s.from), i: n * 5, dir: n % 2 ? 1 : -1, walked: 0, shown: 1, away: 0, outings: n };
+          const w: Walker = { x: s.from + (0.25 + hash01(n, 63) * 0.5) * (s.to - s.from), y: s.low ?? PATH, i: n * 5, dir: n % 2 ? 1 : -1, walked: 0, shown: 1, away: 0, outings: n };
           if (clear || !free(w.x, paco)) w.away = 2 + n;
           return w;
         });
         last = clock;
       }
       // With nothing moving they stand about in the middle of their stretch, or are not there.
-      if (still) return clear ? [] : stretches.map((s, n): Passer => ({ x: (Math.max(20, s.from) + s.to) / 2, i: n * 5, dir: n % 2 ? 1 : -1, walked: 0, shown: 1 })).filter(w => free(w.x, paco));
+      if (still) return clear ? [] : stretches.map((s, n): Passer => ({ x: (Math.max(20, s.from) + s.to) / 2, y: s.low ?? PATH, i: n * 5, dir: n % 2 ? 1 : -1, walked: 0, shown: 1 })).filter(w => free(w.x, paco));
       const dt = Math.min(0.1, clock - last);
       last = clock;
       all.forEach((w, n) => go(w, n, stretches[n], dt, paco, clear));

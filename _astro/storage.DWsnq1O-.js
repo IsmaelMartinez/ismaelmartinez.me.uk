@@ -1,0 +1,1 @@
+function e(e){try{return parseInt(localStorage.getItem(e)||`0`,10)||0}catch{return 0}}function t(e,t){try{localStorage.setItem(e,t.toString())}catch{}}export{t as n,e as t};

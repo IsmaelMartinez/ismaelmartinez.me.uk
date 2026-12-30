@@ -76,6 +76,7 @@ import {
   type RestartKind,
   type RestartSpec
 } from './setpieces';
+import { cpuPace, paceOf, tackleOf } from './ratings';
 import { leadFade, ownKeeperEase, ownTackleEase, paceEase, rushEase, tapPower, theirKeeperEase, theirTackleEase, thinkEase } from './ease';
 import {
   HUMAN_SPEED,
@@ -713,6 +714,11 @@ export interface MatchState extends Pad {
   kickGrace: { side: Side; idx: number; t: number } | null;
   winGrace: { side: Side; idx: number; t: number } | null;
   cpuThink: number;
+  /** Seconds the man on the ball has had it. */
+  held: number;
+  /** Who struck the ball last, and who gave it to the man who has it now, or -1. */
+  kicker: number;
+  giver: number;
   cpuPlan: CarrierPlan | null;
   /**
    * Whether the CPU has already been asked to challenge for the ball currently
@@ -851,6 +857,9 @@ export function createMatch(opts: MatchOptions = {}): MatchState {
     kickGrace: null,
     winGrace: null,
     cpuThink: 0,
+    held: 0,
+    kicker: -1,
+    giver: -1,
     cpuPlan: null,
     cpuAirRolled: false,
     knockout: opts.knockout ?? false,
@@ -893,6 +902,9 @@ function placeKickoff(m: MatchState): void {
   m.passInFlight = null;
   m.passLofted = false;
   m.passTarget = -1;
+  m.kicker = -1;
+  m.giver = -1;
+  m.held = 0;
   m.lastOwnerSide = null;
   m.lastFromCross = false;
   m.sinceDead = 0;
@@ -962,6 +974,11 @@ function takePossession(m: MatchState, side: Side, idx: number, won: boolean): v
     // pass between teammates and ends only when the other side takes over.
     if (m.lastOwnerSide === 0) endSpell(m);
   }
+  // Only a ball his own side struck last was given to him, and it was given once.
+  m.giver = m.lastOwnerSide === side && m.lastTouch === side && m.kicker !== idx ? m.kicker : -1;
+  m.kicker = -1;
+  m.held = 0;
+  m.cpuPlan = null;
   m.lastOwnerSide = side;
   m.owner = { side, idx };
   m.still = 0;
@@ -1000,6 +1017,7 @@ function kick(m: MatchState, vx: number, vy: number, vz: number, verb: StrikeKin
         ? 'header'
         : verb;
   m.log.push({ type: 'strike', side: owner.side, kind });
+  m.kicker = owner.idx;
   const p = playerAt(m, owner);
   m.ball.x = p.x + p.fx * DRIBBLE_OFFSET;
   m.ball.y = p.y + p.fy * DRIBBLE_OFFSET;
@@ -1313,11 +1331,12 @@ function widerPass(m: MatchState, side: Side, idx: number, ax: number, ay: numbe
   return best;
 }
 
-function groundPass(m: MatchState, side: Side, aimX: number, aimY: number, power: number): void {
+/** A pass along the ground, to the man the aim finds, or to `to` when the CPU has picked him already. */
+function groundPass(m: MatchState, side: Side, aimX: number, aimY: number, power: number, to = -1): void {
   const owner = m.owner;
   if (!owner) return;
   const p = playerAt(m, owner);
-  const mate = passAssist(m, side, owner.idx, aimX, aimY);
+  const mate = to > 0 ? to : passAssist(m, side, owner.idx, aimX, aimY);
   const scale = accuracyScale(m.teams[side]);
   let dx = aimX;
   let dy = aimY;
@@ -2528,6 +2547,7 @@ function receiving(m: MatchState, side: Side, idx: number, stick: number, steere
 }
 
 function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, dt: number): void {
+  const legs = HUMAN_SPEED * paceOf(m.teams[side]);
   for (let idx = 0; idx < TEAM_SIZE; idx++) {
     const p = m.players[side][idx];
     stepTimers(p, dt);
@@ -2557,10 +2577,10 @@ function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, d
         // He goes to meet it by himself: the thumb is still on the way the pass
         // was played, and steering by that ran him away from his own ball.
         const t = offBallTarget(m, side, idx);
-        moveToward(p, t.x, t.y, HUMAN_SPEED, dt);
+        moveToward(p, t.x, t.y, legs, dt);
       } else if (len > 0.05) {
         const mag = Math.min(1, len);
-        const speed = carrySpeed(m, side, idx, HUMAN_SPEED) * mag;
+        const speed = carrySpeed(m, side, idx, legs) * mag;
         p.x += (input.x / len) * speed * dt;
         p.y += (input.y / len) * speed * dt;
         p.fx = input.x / len;
@@ -2571,7 +2591,7 @@ function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, d
       }
     } else {
       const t = offBallTarget(m, side, idx);
-      moveToward(p, t.x, t.y, carrySpeed(m, side, idx, HUMAN_SPEED * OFFBALL_FACTOR), dt);
+      moveToward(p, t.x, t.y, carrySpeed(m, side, idx, legs * OFFBALL_FACTOR), dt);
     }
     standOff(m, side, p);
     clampToPitch(p);
@@ -2581,8 +2601,13 @@ function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, d
 /* ------------------------------------------------------------------ */
 /* CPU                                                                 */
 
+/** What the CPU's men run at in this match. */
+function cpuRun(m: MatchState): number {
+  return cpuPace(cpuSpeed(m.difficulty), m.teams[1], HUMAN_SPEED * paceOf(m.teams[0])) * paceEase(m.ease);
+}
+
 function stepCpuSide(m: MatchState, dt: number): void {
-  const speed = cpuSpeed(m.difficulty) * paceEase(m.ease);
+  const speed = cpuRun(m);
   for (let idx = 0; idx < TEAM_SIZE; idx++) {
     const p = m.players[1][idx];
     stepTimers(p, dt);
@@ -2778,12 +2803,12 @@ function stepCpuCarrier(m: MatchState, dt: number): void {
     const ax = mate.x - p.x + signed(m) * 14 * scale;
     const ay = mate.y - p.y + signed(m) * 14 * scale;
     if (plan.action === 'loft') loftedPass(m, 1, ax, ay, plan.power);
-    else groundPass(m, 1, ax, ay, plan.power);
+    else groundPass(m, 1, ax, ay, plan.power, plan.target);
     m.cpuPlan = null;
     return;
   }
   const t = dribbleTarget(m, 1, owner.idx);
-  moveToward(p, t.x, t.y, carrySpeed(m, 1, owner.idx, cpuSpeed(m.difficulty) * paceEase(m.ease)), dt);
+  moveToward(p, t.x, t.y, carrySpeed(m, 1, owner.idx, cpuRun(m)), dt);
   clampToPitch(p);
 }
 
@@ -2811,7 +2836,7 @@ function stepCpuDefence(m: MatchState, dt: number): void {
     if (dist(p.x, p.y, carrier.x, carrier.y) > TACKLE_R + 6) continue;
     // Slide willingness is a decision, so it is a difficulty channel: an
     // easy CPU commits rarely and can be run at, a hard one is always coming.
-    if (m.rng() < (0.02 + 0.66 * m.difficulty) * theirTackleEase(m.ease) * dt) startSlide(m, 1, idx);
+    if (m.rng() < (0.02 + 0.66 * m.difficulty) * tackleOf(m.teams[1]) * theirTackleEase(m.ease) * dt) startSlide(m, 1, idx);
   }
 }
 
@@ -2878,9 +2903,20 @@ const STILL_TIME = 0.7;
 const STILL_PACE = 12;
 const STILL_RATE = 2;
 
+/**
+ * A side's luck in a tackle, by its defence rating. The CPU's never passes the
+ * player's, however poor the player's defenders and however good its own.
+ */
+export function tackleBase(m: MatchState, side: Side): number {
+  const person = (who: Side): number => HUMAN_TACKLE_BASE * tackleOf(m.teams[who]) * ownTackleEase(m.ease);
+  if (side === 0 || m.guest) return person(side);
+  return Math.min(cpuTackleBase(m.difficulty) * tackleOf(m.teams[1]) * theirTackleEase(m.ease), person(0));
+}
+
 function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
   const owner = m.owner;
   if (!owner) return;
+  m.held += dt;
   const carrier = playerAt(m, owner);
   const defSide = (1 - owner.side) as Side;
 
@@ -2917,8 +2953,7 @@ function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
   if (graceProtected(m, owner.side, owner.idx)) return;
 
   m.still = carrier.speed < STILL_PACE ? m.still + dt : 0;
-  const base =
-    defSide === 0 || m.guest ? HUMAN_TACKLE_BASE * ownTackleEase(m.ease) : cpuTackleBase(m.difficulty) * theirTackleEase(m.ease);
+  const base = tackleBase(m, defSide);
   for (let idx = 1; idx < TEAM_SIZE; idx++) {
     const p = m.players[defSide][idx];
     const d = dist(p.x, p.y, carrier.x, carrier.y);
@@ -2964,6 +2999,9 @@ function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
   }
 }
 
+/** No slide is ever a certainty, not even the best defence's in an opener. */
+const SLIDE_MOST = 0.96;
+
 /**
  * One roll per slide, not one per frame: a slide is a single committed act, so
  * its published success rate is the number a player can reason about.
@@ -2975,7 +3013,7 @@ export function slideChance(base: number, carrier: PlayerState, tackler: PlayerS
   const cos = -(carrier.fx * (dx / len) + carrier.fy * (dy / len));
   const facing = cos > 0.5 ? 1 : cos > -0.17 ? 0.7 : 0.45;
   const speedDiff = clamp((carrier.speed - tackler.speed) / HUMAN_SPEED, 0, 0.4);
-  return base * facing * (1 - speedDiff);
+  return Math.min(SLIDE_MOST, base * facing * (1 - speedDiff));
 }
 
 /* ------------------------------------------------------------------ */
@@ -3227,6 +3265,10 @@ function beginRestart(m: MatchState): void {
   m.markers =
     r.kind === 'corner' ? cornerMarkers(attackGoalY(r.side, m.swapped), r.x, m.swapped, r.side) : [];
   m.owner = { side: r.side, idx: r.taker };
+  // Nobody gave it to him.
+  m.giver = -1;
+  m.held = 0;
+  m.cpuPlan = null;
   // A stoppage is not a turnover: a side that puts the ball out and takes the
   // throw itself has never lost it, so the spell only closes when the restart
   // actually hands the ball to the other team.

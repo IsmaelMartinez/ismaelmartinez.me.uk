@@ -87,6 +87,13 @@ export const BASH_INTERVAL = 3; // ticks between basher slabs
 const BASH_WIDTH = 4;
 export const BUILD_INTERVAL = 6; // ticks between builder treads
 export const BUILD_BRICKS = 12;
+/**
+ * A builder down to this many bricks takes another bag, and lays both without
+ * stopping. Without it a bridge longer than one bag hung on a tap in the
+ * 0.07 seconds a critter spends at the open tip. Not sooner, or a double tap
+ * would spend two bags where one was meant.
+ */
+export const BUILD_TOP_UP = 6;
 const BRICK_WIDTH = 6;
 // A basher assigned this far short of a wall still walks into it and connects. The
 // guard below is `stall > BASH_PATIENCE`, so one more step than this is taken before
@@ -121,7 +128,8 @@ export function isActive(c: Critter): boolean {
 /**
  * Applies the currently selected skill to a critter. Floater and bomber can be
  * pinned on any active critter whatever its state (the umbrella pops open / the
- * fuse lights); the terrain-shaping skills need a grounded walker. Returns
+ * fuse lights); the terrain-shaping skills need a grounded walker, or for more
+ * bricks a builder who is running out of them. Returns
  * whether the skill took (so the caller only spends stock on a real assignment).
  */
 export function assignSkill(c: Critter, skill: Skill): boolean {
@@ -134,6 +142,11 @@ export function assignSkill(c: Critter, skill: Skill): boolean {
   if (skill === 'bomber') {
     if (c.fuse >= 0) return false; // fuse already lit — can't stack or reset it
     c.fuse = BOMBER_FUSE;
+    return true;
+  }
+  if (skill === 'builder' && c.state === 'builder') {
+    if (c.bricks > BUILD_TOP_UP) return false;
+    c.bricks += BUILD_BRICKS;
     return true;
   }
   if (c.state !== 'walker') return false;

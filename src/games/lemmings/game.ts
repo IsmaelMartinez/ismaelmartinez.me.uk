@@ -55,6 +55,11 @@ import { newCombo, comboOnRescue, rescuePoints, levelBonuses } from './score';
 const SKILL_ORDER: Skill[] = ['blocker', 'digger', 'basher', 'builder', 'floater', 'bomber'];
 const PICK_RADIUS = 12; // px (level space) a tap may miss a critter by
 const NUKE_INTERVAL = 4; // ticks between successive detonations during a nuke
+/** Every level is counted in, three, two, one: time to read the field and pick up a skill. */
+const COUNT_FROM = 3;
+const COUNT_TICKS = 60;
+/** How long the word that starts it hangs in the air. */
+const GO_TICKS = 40;
 // A timed level's last ten seconds: its clock flashes red and the music turns
 // to the act's danger variant.
 const CLOCK_URGENT_TICKS = 600;
@@ -168,6 +173,7 @@ export function initLemmingsGame(): void {
     victoryDesc: root.dataset.tVictoryDesc || 'You cleared every level!',
     level: root.dataset.tLevel || 'Level',
     locked: root.dataset.tLocked || 'Locked',
+    go: root.dataset.tGo || 'Go!',
     nukeSure: root.dataset.tNukeSure || 'Sure?'
   };
   const fill = (tpl: string, n: number, m: number) =>
@@ -249,7 +255,9 @@ export function initLemmingsGame(): void {
   const deliberate = new Set<number>();
   let spawnTimer = 0;
   let nextId = 1;
-  let phase: 'title' | 'playing' | 'result' = 'title';
+  let phase: 'title' | 'ready' | 'playing' | 'result' = 'title';
+  /** Ticks left of the count that opens a level, during which nothing else moves. */
+  let countIn = 0;
   let nuking = false;
   /** Ticks left in which a second press sets the nuke off. */
   let nukeAsks = 0;
@@ -403,7 +411,7 @@ export function initLemmingsGame(): void {
       const count = stock[skill] ?? 0;
       const countEl = btn.querySelector('.skill-count');
       if (countEl) countEl.textContent = count.toString();
-      btn.disabled = count <= 0 || phase !== 'playing';
+      btn.disabled = count <= 0 || (phase !== 'playing' && phase !== 'ready');
       btn.classList.toggle('active', selected === skill && count > 0);
     }
   }
@@ -649,7 +657,15 @@ export function initLemmingsGame(): void {
     else board.hide();
   }
 
+  /** One tick of the count: a blip on each number, and the level runs from the end of the last. */
+  function stepCount() {
+    if (countIn % COUNT_TICKS === 0) audio.playSfx('blip');
+    countIn--;
+    if (countIn <= 0) phase = 'playing';
+  }
+
   function update() {
+    if (phase === 'ready') return stepCount();
     if (phase !== 'playing') return;
     levelTicks++;
     if (nukeAsks > 0) askNuke(nukeAsks - 1);
@@ -912,7 +928,7 @@ export function initLemmingsGame(): void {
     // Every countdown a level runs under is on screen: an untimed level has no
     // clock behind the scenes either, and nothing but this one can end a level
     // on time the player was never shown.
-    if (phase === 'playing' && def.timeLimit !== undefined) {
+    if ((phase === 'playing' || phase === 'ready') && def.timeLimit !== undefined) {
       const remaining = Math.max(0, def.timeLimit - levelTicks);
       const secs = Math.ceil(remaining / 60);
       // Urgent from the moment the label first reads 10s down.
@@ -927,6 +943,30 @@ export function initLemmingsGame(): void {
       ctx.fillStyle = '#ffe9a8';
       ctx.fillText(`⏱ ${secs}s`, LEVEL_W / 2, 14.5);
     }
+    drawCount();
+  }
+
+  /** The count over the middle of the field, each number landing large and settling, then the word to go. */
+  function drawCount() {
+    const going = phase === 'playing' && levelTicks < GO_TICKS;
+    if (phase !== 'ready' && !going) return;
+    const k = going ? levelTicks / GO_TICKS : 1 - (((countIn - 1) % COUNT_TICKS) + 1) / COUNT_TICKS;
+    const land = calm?.matches ? 0 : Math.max(0, 1 - k * 5);
+    ctx.save();
+    ctx.translate(LEVEL_W / 2, LEVEL_H * 0.42);
+    ctx.scale(1 + land * 0.5, 1 + land * 0.5);
+    ctx.globalAlpha = going ? 1 - k * k : 1;
+    ctx.font = '900 52px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = '#2b1030';
+    const text = going ? strings.go : Math.ceil(countIn / COUNT_TICKS).toString();
+    ctx.strokeText(text, 0, 0);
+    ctx.fillStyle = going ? '#bef264' : '#ffe45c';
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
   }
 
   function stepParticles() {
@@ -985,8 +1025,8 @@ export function initLemmingsGame(): void {
 
   function beginLevel(index: number) {
     loadLevel(index);
-    phase = 'playing';
-    spawnTimer = 30; // brief beat before the first critter drops
+    phase = 'ready';
+    countIn = COUNT_FROM * COUNT_TICKS;
     startOverlay.style.display = 'none';
     levelSelectOverlay.style.display = 'none';
     resultOverlay.style.display = 'none';

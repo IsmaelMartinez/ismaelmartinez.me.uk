@@ -38,21 +38,21 @@
  * into a new act (`ACT_STARTS` in levels.ts) and otherwise leaves it running,
  * so a retry or the next level of the same act carries on where the music is.
  *
- * - Act I, teaching (levels 1-6): "London Bridge" (nursery, traditional),
+ * - Act I, teaching (levels 1-9): "London Bridge" (nursery, traditional),
  *   G major, 132 bpm. The simplest tune anyone knows, for the levels that
  *   teach; its answer bars get cheeky octave pops, and a trio in C major sits
  *   in the middle as a music-hall march has one.
- * - Act II, skill chains (7-13): Mozart's Rondo alla Turca (K. 331, 1783),
+ * - Act II, first chains (10-18): Mozart's Rondo alla Turca (K. 331, 1783),
  *   A minor, 120 bpm. Running sixteenths in chains, for the levels that chain
  *   skills; the left hand is Mozart's own (a bass note, then three chord
  *   eighths), the kick is the janissary bass drum on every beat.
- * - Act III, rule twists (14-19): Pachelbel's Canon in D (c. 1700), D major,
+ * - Act III, less room (19-27): Pachelbel's Canon in D (c. 1700), D major,
  *   116 bpm. A ground that never changes while the part above it keeps
  *   changing the rules, for the act that twists them: the ground is taken at
  *   half notes, and the upper part runs through four of Pachelbel's own
  *   variations (halves, the suspensions, the eighths, the sixteenths, each at
  *   half speed) and one original jig.
- * - Act IV, endgame (20-25): Offenbach's Galop infernal (Orphée aux enfers,
+ * - Act IV, endgame (28-35): Offenbach's Galop infernal (Orphée aux enfers,
  *   1858), the Can-Can, C major, 148 bpm. The fastest, loudest thing in the
  *   canon for the last act, with an original kick-line trio in F.
  *
@@ -67,7 +67,7 @@
  * there are eight beats of rest.
  *
  * Session and load (ADR 003): a level runs 40 to 90 seconds and a whole run of
- * twenty-five levels can pass thirty minutes, so this is a long-session
+ * thirty-five levels can pass forty minutes, so this is a long-session
  * cabinet (a 45 s floor), and the cognitive load is moderate: a puzzle played
  * against a slow crowd, where the music should be jaunty company rather than a
  * clock. All three style gates stay on: the pushes and suspensions above are
@@ -104,7 +104,7 @@
  */
 import { p, REST, type GameAudioOptions, type MusicProfile, type Note, type Track } from '../engine';
 
-/** A run is up to twenty-five levels, over thirty minutes, under these scores. */
+/** A run is up to thirty-five levels, over forty minutes, under these scores. */
 export const MUSIC_PROFILE: MusicProfile = {
   session: 'long'
 };

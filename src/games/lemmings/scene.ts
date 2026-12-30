@@ -72,11 +72,11 @@ export const WORLDS: World[] = [
 
 const TAU = Math.PI * 2;
 /** How far along its act's panorama each level looks, by its place in the act. */
-const VIEWS = [36, 118, 74, 0, 160, 96, 140];
-/** How far a cave level's wall is slid along, so that its openings miss the mill and the cabins. */
-const WALL_SHIFT: Record<number, number> = { 3: 22, 14: 3, 17: 99 };
-/** How far along an act's panorama a level looks. Level 15 looks away from the pair of cabins, which no pillar hides. */
-export const viewOf = (level: number): number => level === 14 ? 40 : VIEWS[level - ACT_STARTS[actOf(level)]];
+const VIEWS = [36, 118, 74, 0, 160, 96, 140, 54, 20];
+/** How far a cave level's wall is slid along, by the level's id, where its openings would show the mill or a cabin cut in half. */
+const WALL_SHIFT: Record<string, number> = { 'dig-down': 94, 'steel-floor': 97 };
+/** How far along its act's panorama a level looks. */
+export const viewOf = (level: number): number => VIEWS[level - ACT_STARTS[actOf(level)]];
 
 function dot(c: Ctx, x: number, y: number, rx: number, ry = rx) {
   c.beginPath();
@@ -280,7 +280,7 @@ export function createScene(): Scene {
     c.clip();
     // The wall stands on the chamber's floor and the ceiling crops it.
     const s = Math.max(1, h / 112);
-    c.drawImage(art.wall, ((view + (WALL_SHIFT[level] ?? 84)) % (PANORAMA - W + 1)) * PX, 0, (W * PX) / s, 112 * PX, 0, floor - 112 * s, W, 112 * s);
+    c.drawImage(art.wall, ((view + (WALL_SHIFT[def?.id ?? ''] ?? 84)) % (PANORAMA - W + 1)) * PX, 0, (W * PX) / s, 112 * PX, 0, floor - 112 * s, W, 112 * s);
     const roof = c.createLinearGradient(0, chamber, 0, chamber + 26);
     roof.addColorStop(0, 'rgba(24,8,30,0.6)');
     roof.addColorStop(1, 'rgba(24,8,30,0)');

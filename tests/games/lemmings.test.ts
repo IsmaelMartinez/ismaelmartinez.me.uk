@@ -9,21 +9,22 @@ import {
   SPLAT_DIST,
   MAX_CLIMB,
   BUILD_BRICKS,
+  BUILD_TOP_UP,
   DIG_INTERVAL,
   BASH_INTERVAL,
   BUILD_INTERVAL,
   BOMBER_FUSE,
   type Critter,
-  type CritterWorld,
-  type Skill
+  type CritterWorld
 } from '../../src/games/lemmings/critter';
 import {
   buildLevel,
   atExit,
   levelHatches,
-  levelStock,
   actOf,
+  ACT_STARTS,
   LEVELS,
+  type LevelDef,
   LEVEL_W,
   LEVEL_H
 } from '../../src/games/lemmings/levels';
@@ -32,10 +33,11 @@ import {
   levelEnding,
   STUCK_TICKS,
   type FieldState,
-  type LevelEnding,
   type EndConditionState
 } from '../../src/games/lemmings/stall';
+import { playLevel, follow, effort, SOLUTIONS, type PlayOutcome } from './lemmings-policies';
 import { translations, locales, type TranslationKey } from '../../src/i18n/translations';
+import { viewOf } from '../../src/games/lemmings/scene';
 import { exitArrowAngle, rescueProgress } from '../../src/games/lemmings/hud';
 import { ACT_MUSIC } from '../../src/games/lemmings/music';
 import type { GameAudioOptions, Note } from '../../src/games/engine/audio';
@@ -55,8 +57,8 @@ import {
 } from '../../src/games/lemmings/score';
 
 /**
- * The timeout for the never-resolves census, which plays all twenty-five
- * levels out to the runaway guard. Measured for #440 on 2026-10-02: 1.3 s
+ * The timeout for the never-resolves census, which plays every
+ * level out to the runaway guard. Measured for #440 on 2026-10-02: 1.3 s
  * with the file run alone and 3.6 s in a full suite run on a loaded machine.
  */
 const HEAVY = { timeout: 30000 };
@@ -89,6 +91,8 @@ function flatFloor(floorTop = 160): TerrainBitmap {
   bmp.fillRect(0, floorTop, LEVEL_W, LEVEL_H - floorTop);
   return bmp;
 }
+
+const levelById = (id: string) => LEVELS.find(level => level.id === id)!;
 
 describe('bitmap', () => {
   it('starts empty (all air)', () => {
@@ -384,6 +388,18 @@ describe('critter — skills', () => {
     expect(c.dir).toBe(-1);
   });
 
+  it('builder takes another bag once it is running out, and not before', () => {
+    const bmp = flatFloor(160);
+    const world = makeWorld(bmp);
+    const c: Critter = { ...createCritter(1, 60, 159, 1), state: 'walker' };
+    expect(assignSkill(c, 'builder')).toBe(true);
+    expect(assignSkill(c, 'builder')).toBe(false); // a double tap spends one bag
+    while (c.bricks > BUILD_TOP_UP) stepCritter(c, world);
+    expect(assignSkill(c, 'builder')).toBe(true);
+    while (c.state === 'builder') stepCritter(c, world);
+    expect(159 - c.y).toBe(2 * BUILD_BRICKS); // two bags high, without a stop
+  });
+
   it('builder lays a rising staircase then resumes walking', () => {
     const bmp = flatFloor(160);
     const world = makeWorld(bmp);
@@ -401,8 +417,9 @@ describe('critter — skills', () => {
 });
 
 describe('levels', () => {
-  it('provides twenty-five solvable-shaped levels', () => {
-    expect(LEVELS).toHaveLength(25);
+  it('provides thirty-five levels, each with a name of its own and a quota it can meet', () => {
+    expect(LEVELS).toHaveLength(35);
+    expect(new Set(LEVELS.map(level => level.id)).size).toBe(35);
     for (const level of LEVELS) {
       expect(level.needed).toBeGreaterThan(0);
       expect(level.needed).toBeLessThanOrEqual(level.spawnCount);
@@ -416,8 +433,8 @@ describe('levels', () => {
   });
 
   it('lists one hatch normally and both when a second is defined', () => {
-    expect(levelHatches(LEVELS[0])).toEqual([LEVELS[0].hatch]);
-    const twin = LEVELS[12]; // 13 — Double Trouble introduces the second hatch
+    expect(levelHatches(levelById('first-steps'))).toEqual([levelById('first-steps').hatch]);
+    const twin = levelById('double-trouble');
     expect(twin.hatch2).toBeTruthy();
     expect(levelHatches(twin)).toEqual([twin.hatch, twin.hatch2]);
   });
@@ -438,6 +455,7 @@ describe('levels', () => {
 
   it('renders a ramp as a genuine slope', () => {
     const bmp = buildLevel({
+      id: 'a-ramp',
       shapes: [{ kind: 'ramp', x: 0, y: 0, w: 20, h: 20, high: 'right' }],
       hatch: { x: 0, y: 0, dir: 1 },
       exit: { x: 0, y: 0 },
@@ -452,96 +470,65 @@ describe('levels', () => {
     expect(rightCol).toBeGreaterThan(leftCol);
   });
 
-  it('gives every level from 6 onward a hint key that resolves in every locale', () => {
-    // Levels 6 onward chain skills or twist the rules in non-obvious ways, so
-    // each carries a one-line hint. The value is an i18n key, not raw text.
-    // Ranging over LEVELS.length keeps this guard covering future batches.
-    for (let index = 5; index < LEVELS.length; index++) {
-      const key = LEVELS[index].hint;
-      expect(key, `level ${index + 1} should have a hint`).toBeTruthy();
-      if (!key) continue;
+  it('gives every hint in every language, and leaves only the plainest levels without one', () => {
+    for (const level of LEVELS) {
+      if (!level.hint) continue;
       for (const locale of locales) {
         const table = translations[locale] as Record<TranslationKey, string>;
-        expect(table[key], `${key} missing in ${locale}`).toBeTruthy();
+        expect(table[level.hint], `${level.hint} missing in ${locale}`).toBeTruthy();
       }
     }
+    // One plain skill each, which is for the player to find out.
+    expect(LEVELS.filter(level => !level.hint).map(level => level.id)).toEqual([
+      'first-steps',
+      'dig-down',
+      'over-the-wall',
+      'traffic-duty',
+      'step-up',
+      'long-drop'
+    ]);
   });
 
-  it('leaves the single-mechanic levels (1–5) hint-free so each one is discovered', () => {
-    // 6 used to sit inside this rule and does not belong there: it is the act's
-    // finale and the only level in it that chains three skills, which made it the
-    // least-signposted hard level in the game (#267). One mechanic a level is
-    // what earns the silence, and 6 has three.
-    for (let i = 0; i < 5; i++) {
-      expect(LEVELS[i].hint, `level ${i + 1} should not have a hint`).toBeUndefined();
+  it('goes from the easiest to the hardest, and never asks less than the level before', () => {
+    // Measured on each level's own solution (`effort`), not typed in by hand: the
+    // authored tiers that stood here before had easy levels exempt as breathers
+    // and a three-skill one in the sixth place.
+    const asked = LEVELS.map(level => ({ id: level.id, effort: effort(level) }));
+    for (let i = 1; i < asked.length; i++) {
+      expect(
+        asked[i].effort,
+        `${i + 1} ${asked[i].id} (${asked[i].effort}) after ${asked[i - 1].id} (${asked[i - 1].effort})`
+      ).toBeGreaterThanOrEqual(asked[i - 1].effort);
     }
+    expect(asked[0].effort).toBe(0);
+    expect(asked[asked.length - 1].effort).toBeGreaterThan(12);
   });
 
-  it('climbs in acts: difficulty never dips within an act, breathers exempt', () => {
-    // Authored difficulty tiers per position (1-indexed), pinning the Round 6
-    // acts resequence: I teaching (1–6), II skill chains (7–12), III rule
-    // twists (14–19), IV endgame (20–25). Breathers — 13 Double Trouble,
-    // 17 Two Streams, 22 Second Wind — deliberately reset tension and are
-    // exempt from the climb.
-    // prettier-ignore
-    const tiers = [
-      1, 2, 2, 2, 2, 3,
-      3, 3, 4, 4, 4, 4,
-      1,
-      4, 5, 5, 2, 5, 6,
-      6, 6, 2, 7, 7, 8
-    ];
-    const breathers = new Set([13, 17, 22]);
-    expect(tiers).toHaveLength(LEVELS.length);
-    const acts = [
-      [1, 2, 3, 4, 5, 6],
-      [7, 8, 9, 10, 11, 12, 13],
-      [14, 15, 16, 17, 18, 19],
-      [20, 21, 22, 23, 24, 25]
-    ];
-    for (const act of acts) {
-      const climb = act.filter(p => !breathers.has(p));
-      for (let i = 1; i < climb.length; i++) {
-        expect(
-          tiers[climb[i] - 1],
-          `level ${climb[i]} should not be easier than level ${climb[i - 1]}`
-        ).toBeGreaterThanOrEqual(tiers[climb[i - 1] - 1]);
-      }
-    }
-    // The timing-sensitive set pieces (the gorge relay and the capstones) sit
-    // in the endgame, strictly harder than anything the first three acts field.
-    const earlyMax = Math.max(
-      ...acts
-        .slice(0, 3)
-        .flat()
-        .filter(p => !breathers.has(p))
-        .map(p => tiers[p - 1])
-    );
-    expect(tiers[23 - 1]).toBeGreaterThan(earlyMax);
-    expect(tiers[24 - 1]).toBeGreaterThan(earlyMax);
-    expect(tiers[25 - 1]).toBeGreaterThan(earlyMax);
-  });
-
-  it('puts every level in the act this table names, which picks its score', () => {
-    // actOf decides which act's music plays (game.ts), so it must agree with
-    // the acts the difficulty arc above is pinned to, level for level.
-    const acts = [
-      [1, 2, 3, 4, 5, 6],
-      [7, 8, 9, 10, 11, 12, 13],
-      [14, 15, 16, 17, 18, 19],
-      [20, 21, 22, 23, 24, 25]
-    ];
-    expect(acts.flat()).toHaveLength(LEVELS.length);
-    acts.forEach((levels, act) => {
-      for (const level of levels) expect(actOf(level - 1), `level ${level}`).toBe(act);
+  it('meets each of the six skills once on its own in the first act', () => {
+    const met = LEVELS.slice(0, ACT_STARTS[1]).map(level => {
+      const { used } = playLevel(level, follow(SOLUTIONS[level.id]));
+      return Object.entries(used).filter(([, n]) => n > 0).map(([skill]) => skill);
     });
+    expect(met.every(skills => skills.length <= 1)).toBe(true);
+    expect(new Set(met.flat()).size).toBe(6);
+  });
+
+  it('puts every level in an act, which picks its score and its scenery', () => {
+    expect(LEVELS.map((_, i) => actOf(i))).toEqual([
+      ...Array(9).fill(0),
+      ...Array(9).fill(1),
+      ...Array(9).fill(2),
+      ...Array(8).fill(3)
+    ]);
+    // Each level looks at a stretch of its act's panorama that is there.
+    for (let i = 0; i < LEVELS.length; i++) expect(viewOf(i)).toBeGreaterThanOrEqual(0);
   });
 
   it('never ships the same level twice', () => {
-    // Levels 24 and 25 were once identical in every field that decides what the
+    // The Gauntlet and Last Stand were once identical in every field that decides what the
     // player has to do — shapes, both hatches, exit, spawn count, quota and
     // stock — and differed only in `par` and `timeLimit`, both of which were
-    // *kinder* on 25. So the campaign's capstone was its predecessor with the
+    // *kinder* on the second. So the campaign's capstone was its predecessor with the
     // clock loosened, while the tier test above asserted a step up. This guard
     // compares what a level asks of the player and ignores what it pays out, so
     // a copy-pasted level cannot pass by retiming alone.
@@ -558,10 +545,9 @@ describe('levels', () => {
       );
     // A hard clock is part of what a level asks; how generous that clock is is
     // not. So `clocked` is in the key and `timeLimit` is not, which is exactly
-    // the line between the two reuses in this campaign. 14 is 2's terrain on
-    // purpose ("the wall level again, but now against a hard timer") and the
-    // timer is the whole lesson, so they differ. 24 and 25 both ran a clock and
-    // differed only in it being kinder on 25, so they did not.
+    // the line between the two reuses in this campaign. Beat the Clock is
+    // Over the Wall's terrain on purpose and the timer is the whole lesson, so
+    // they differ.
     const asks = (l: (typeof LEVELS)[number]) =>
       canon({
         shapes: [...l.shapes].map(canon).sort(),
@@ -583,7 +569,7 @@ describe('levels', () => {
   });
 
   it('detects a critter standing in the exit', () => {
-    const level = LEVELS[0];
+    const level = levelById('first-steps');
     const inDoor: Critter = { ...createCritter(1, level.exit.x, level.exit.y, 1), state: 'walker' };
     const away: Critter = { ...createCritter(2, level.exit.x - 60, level.exit.y, 1), state: 'walker' };
     expect(atExit(inDoor, level)).toBe(true);
@@ -641,214 +627,6 @@ function countSolid(bmp: TerrainBitmap, x: number): number {
 }
 
 /**
- * Headless playthrough harness: runs a level exactly as the game loop does —
- * spawning on an interval (alternating hatches when a level has two), stepping
- * every critter each tick, counting bomber fuses down and detonating them,
- * banking exits, and resolving the level on the game's own end conditions
- * (everyone out and only blockers left; or an authored `timeLimit` running out)
- * — while a `strategy` callback assigns skills from the level's stock, the same
- * decisions a player makes with taps. This is the automated stand-in for the
- * manual "guide the crowd home with each skill" verification, so a timed level's
- * test proves it is winnable on the clock.
- *
- * The ending itself is not re-implemented here: `levelEnding` (stall.ts) is the
- * one composition, and game.ts calls the same function on the same facts. That
- * is deliberate — the previous harness spelled the conditions out a second time
- * and could therefore certify a level the shipped game would cut off, which is
- * how twenty-five green playthroughs coexisted with a level that hung in the
- * browser. There is now nothing production applies that the harness does not.
- *
- * `nukeWhenStuck` models the player the game now talks to. Nothing ends a level
- * on a standstill any more; the game raises a hint naming the Nuke button and
- * waits. A player who takes that hint is what the harness plays by default, so a
- * level that has run out of ways home still terminates here — through the same
- * concede-and-clear-the-field path the browser runs, not through a rule the test
- * invented. Turn it off to ask the other question: what a level does when nobody
- * touches it, which is the diagnosis the sentinel below records.
- *
- * `maxTicks` is the harness's own runaway guard, independent of anything under
- * test: a run that reaches it is a level nothing ever answered for, reported as
- * `endedAt === null`.
- */
-type LevelDef = (typeof LEVELS)[number];
-
-interface SimApi {
-  critters: Critter[];
-  bmp: TerrainBitmap;
-  assign(c: Critter, skill: Skill): boolean;
-  /** The player's escape hatch, exactly as the 💥 button drives it. */
-  nuke(): void;
-}
-
-interface PlayOutcome {
-  saved: number;
-  /** Critters the level killed — deliberate detonations excluded, as in game.ts. */
-  lost: number;
-  /**
-   * One line per loss: which critter, on what tick, where, and what it was
-   * doing. Only ever read by the assertion message, and worth the field —
-   * "lost 1 critter(s)" on a twenty-five level sweep is not enough to find the
-   * one that fell, and this is how level 23's faller was traced to the tip of
-   * an unfinished span rather than to the near lip.
-   */
-  lostAt?: string[];
-  /** Tick the level resolved on, or null if it never did inside `maxTicks`. */
-  endedAt: number | null;
-  /**
-   * The tick the level is *billed* for, which is what the end-of-level bonuses
-   * are scored on (game.ts scores `finishLevel` on the same number): the ticks
-   * that really elapsed, except on a run the player conceded, where the tick
-   * they conceded on stands in so the standstill the hint asks them to sit
-   * through does not eat the speed bonus.
-   */
-  ticks: number;
-  /** `levelEnding`'s verdict, or null when nothing ended the level. */
-  endedBy: LevelEnding | null;
-  /** Whether the run reached its ending by the player conceding. */
-  nuked: boolean;
-}
-
-/** game.ts's NUKE_INTERVAL: ticks between successive detonations in the chain. */
-const NUKE_INTERVAL = 4;
-
-function playLevel(
-  level: LevelDef,
-  strategy: (api: SimApi) => void,
-  { interval = 24, maxTicks = 12000, nukeWhenStuck = true } = {}
-): PlayOutcome {
-  const bmp = buildLevel(level);
-  // The same hand the browser deals, bomber reserve included — and, since the
-  // reserve is only a real move if it goes off, the fuses below are counted down
-  // and detonated here too.
-  const stock = levelStock(level);
-  let critters: Critter[] = [];
-  let saved = 0;
-  let lost = 0;
-  const lostAt: string[] = [];
-  const deliberate = new Set<number>();
-  let spawned = 0;
-  let spawnTimer = 0;
-  let id = 1;
-  let nuking = false;
-  let nukeTimer = 0;
-  let concededAt: number | null = null;
-  const world: CritterWorld = {
-    width: bmp.width,
-    height: bmp.height,
-    solid: (x, y) => bmp.solid(x, y),
-    erodible: (x, y) => bmp.erodible(x, y),
-    eraseRect: (x, y, w, h) => bmp.eraseRect(x, y, w, h),
-    buildRow: (x, y, w) => bmp.buildRow(x, y, w),
-    // Mirrors the game world's blocker footprint exactly (feet up, not below).
-    blockerAt: (x, y) =>
-      critters.some(
-        c => c.state === 'blocker' && Math.abs(x - c.x) <= 2 && y <= c.y && y >= c.y - (CRITTER_H - 1)
-      )
-  };
-  const assign = (c: Critter, skill: Skill) => {
-    if (stock[skill] <= 0) return false;
-    if (assignSkill(c, skill)) {
-      stock[skill]--;
-      return true;
-    }
-    return false;
-  };
-  /** game.ts's `detonate`: a real crater, and the critter is gone. */
-  const detonate = (c: Critter) => {
-    deliberate.add(c.id);
-    c.alive = false;
-    c.state = 'splatted';
-    bmp.eraseCircle(c.x, Math.round(c.y - CRITTER_H / 2), 8);
-  };
-
-  const hatches = levelHatches(level);
-  const stall = createStallWatch();
-  const stockLeft = () => Object.values(stock).reduce((n, v) => n + v, 0);
-  // The last tick the field moved, which is what a *conceded* level is billed
-  // for. Every other ending is billed for the ticks that really elapsed.
-  let billed = 0;
-  /** game.ts's `startNuke`: no more spawns, and the billing clock stops here. */
-  const nuke = () => {
-    if (nuking) return;
-    nuking = true;
-    nukeTimer = 0;
-    concededAt = billed;
-    spawned = level.spawnCount;
-  };
-  for (let tick = 1; tick <= maxTicks; tick++) {
-    if (nuking) {
-      nukeTimer++;
-      if (nukeTimer >= NUKE_INTERVAL) {
-        nukeTimer = 0;
-        const victim = critters.find(isActive);
-        if (victim) detonate(victim);
-      }
-    } else if (spawned < level.spawnCount) {
-      if (spawnTimer <= 0) {
-        const h = hatches[spawned % hatches.length];
-        critters.push(createCritter(id++, h.x, h.y, h.dir));
-        spawned++;
-        spawnTimer = interval;
-      } else {
-        spawnTimer--;
-      }
-    }
-    strategy({ critters, bmp, assign, nuke });
-    for (const c of critters) {
-      if (!isActive(c)) continue;
-      // A lit fuse burns down whatever the critter is doing and blows at zero,
-      // exactly as game.ts's update does — a bomber the harness dealt itself but
-      // never fired would be a skill that does nothing here and something in the
-      // browser.
-      if (c.fuse >= 0) {
-        c.fuse--;
-        if (c.fuse <= 0) {
-          detonate(c);
-          continue;
-        }
-      }
-      const before = c.state;
-      stepCritter(c, world);
-      if (before !== 'splatted' && c.state === 'splatted' && !deliberate.has(c.id)) { lost++; lostAt.push(`id${c.id} tick${tick} @${c.x},${c.y} was=${before}`); }
-      // A lit fuse is a commitment: game.ts refuses the rescue at the door.
-      if (isActive(c) && c.fuse < 0 && atExit(c, level)) {
-        c.state = 'exited';
-        c.alive = false;
-        saved++;
-      }
-    }
-    critters = critters.filter(isActive);
-    // The game's own end condition, called rather than copied (game.ts `update`
-    // reaches this same function with these same facts).
-    stall.observe({
-      critters,
-      saved,
-      spawned,
-      terrainVersion: bmp.version,
-      stock: stockLeft()
-    });
-    billed = tick - stall.idleTicks;
-    // The standstill ends nothing; it raises the on-screen hint, and this is the
-    // player reading it and reaching for the button the hint names.
-    if (nukeWhenStuck && stall.stuck) nuke();
-    const endedBy = levelEnding({
-      allOut: spawned >= level.spawnCount,
-      onlyBlockersLeft: critters.every(c => c.state === 'blocker'),
-      ticks: tick,
-      timeLimit: level.timeLimit,
-      conceded: nuking
-    });
-    if (endedBy) {
-      // Billed as game.ts bills it: the ticks that really elapsed, or the tick
-      // the player conceded on when they did. An authored clock running out is
-      // billed for the whole clock, standstill or no standstill.
-      return { saved, lost, lostAt, endedAt: tick, ticks: concededAt ?? tick, endedBy, nuked: nuking };
-    }
-  }
-  return { saved, lost, lostAt, endedAt: null, ticks: concededAt ?? maxTicks, endedBy: null, nuked: nuking };
-}
-
-/**
  * Every playthrough asserts four things. The quota is the obvious one; the other
  * three are about the ending itself.
  *
@@ -868,10 +646,8 @@ function playLevel(
  * that no longer solves its level would still pass: the crowd would freeze, the
  * simulated player would reach for the Nuke button, and a nuked level that
  * happens to have met its quota looks exactly like a solved one from the
- * outside. `nuked` is therefore pinned per test rather than left to chance:
- * `false` for a level the strategy genuinely walks empty, and explicitly
- * `STRANDS_A_CRITTER` for the eight that leave someone behind once the quota is
- * home.
+ * outside. `nuked` is therefore pinned to the solution's own `strands` rather
+ * than left to chance.
  */
 const RESOLVE_BY = STUCK_TICKS + 4000;
 
@@ -881,13 +657,9 @@ function expectCleared(level: LevelDef, outcome: PlayOutcome, { nuked = false } 
   expect(outcome.saved).toBeGreaterThanOrEqual(level.needed);
   expect(outcome.nuked).toBe(nuked);
   // And the shipped solution earns the perfect bonus — on every level, which
-  // is the whole of #280. The bonus used to ask for `saved >= spawnCount` and
-  // ten of the twenty-five levels cannot pay that at all: eight strand a
-  // critter behind terrain and two spend a blocker who then has nowhere to go,
-  // so a third of the scoring ladder was unreachable content. It now asks that
-  // the *level* killed nobody, which every solution here satisfies. Asserting
-  // it inside the shared helper is deliberate: a rule that has to hold on all
-  // twenty-five is worth more than a twenty-sixth test that says so once.
+  // is the whole of #280. The bonus used to ask for `saved >= spawnCount`, which
+  // a level that strands a critter or spends a blocker cannot pay at all. It now
+  // asks that the *level* killed nobody, which every solution here satisfies.
   const bonuses = levelBonuses({
     saved: outcome.saved,
     needed: level.needed,
@@ -897,16 +669,6 @@ function expectCleared(level: LevelDef, outcome: PlayOutcome, { nuked = false } 
   });
   expect(bonuses.perfect, `lost ${outcome.lost} critter(s) to the level: ${JSON.stringify(outcome.lostAt)}`).toBe(PERFECT_BONUS);
 }
-
-/**
- * Eight of the twenty-five shipped solutions bring the quota home and then leave
- * a critter or two pacing a pocket they cannot climb out of, so the crowd's own
- * "everyone out, only blockers left" ending never matches and the run finishes
- * the way it finishes in the browser: the field freezes, the hint goes up, and
- * the player presses Nuke. Those tests say so out loud rather than letting the
- * nuke hide inside a green assertion. See "10 and 20" below for the diagnosis.
- */
-const STRANDS_A_CRITTER = { nuked: true };
 
 /** The speed bonus a run would be paid, scored exactly as `finishLevel` scores it. */
 function timeBonusFor(level: LevelDef, outcome: PlayOutcome): number {
@@ -920,238 +682,52 @@ function timeBonusFor(level: LevelDef, outcome: PlayOutcome): number {
 }
 
 describe('levels — solvable playthroughs', () => {
-  it('1: reaches the exit by simply walking', () => {
-    const outcome = playLevel(LEVELS[0], () => {});
-    expectCleared(LEVELS[0], outcome);
+  it.each(LEVELS.map((level, i) => ({ level, name: `${i + 1}: ${level.id}` })))('$name', ({ level }) => {
+    const solution = SOLUTIONS[level.id];
+    expect(solution, `${level.id} has no solution`).toBeDefined();
+    expectCleared(level, playLevel(level, follow(solution)), { nuked: solution.strands ?? false });
   });
 
-  it('2: a basher tunnels the wall for the whole crowd', () => {
-    const outcome = playLevel(LEVELS[1], ({ critters, bmp, assign }) => {
-      if (!bmp.solid(156, 158)) return; // tunnel already open
-      if (critters.some(c => c.state === 'basher')) return;
-      const w = critters.find(c => c.state === 'walker' && c.dir === 1 && c.x >= 140 && c.x <= 149);
-      if (w) assign(w, 'basher');
-    });
-    expectCleared(LEVELS[1], outcome);
+  it('gives every clock a sixth more than the solution takes, and never twice as long', () => {
+    // At the release rate the page opens on, so a clock never needs the slider.
+    for (const level of LEVELS) {
+      if (level.timeLimit === undefined) continue;
+      const { ticks } = playLevel(level, follow(SOLUTIONS[level.id]));
+      expect(level.timeLimit / ticks, level.id).toBeGreaterThan(1.16);
+      expect(level.timeLimit / ticks, level.id).toBeLessThan(1.75);
+    }
   });
 
-  it('3: one builder ramps up to the ledge and the crowd follows', () => {
-    let built = false;
-    const outcome = playLevel(LEVELS[2], ({ critters, assign }) => {
-      if (built) return;
-      const w = critters.find(
-        c => c.state === 'walker' && c.dir === 1 && c.y === 159 && c.x >= 226 && c.x <= 231
-      );
-      if (w && assign(w, 'builder')) built = true;
-    });
-    expectCleared(LEVELS[2], outcome, STRANDS_A_CRITTER);
+  it.each([
+    ['thin-ice', 'bomber'],
+    ['traffic-duty', 'blocker'],
+    ['cellar-door', 'basher'],
+    ['cellar-door', 'digger'],
+    ['steel-foot', 'builder'],
+    ['steel-foot', 'basher'],
+    ['three-basements', 'digger'],
+    ['three-flights', 'builder'],
+    ['the-island', 'builder'],
+    ['both-ends-burning', 'digger'],
+    ['both-ends-burning', 'basher'],
+    ['hold-the-bridge', 'builder'],
+    ['hold-the-bridge', 'blocker'],
+    ['landing-pad', 'builder'],
+    ['landing-pad', 'floater'],
+    ['landing-pad', 'blocker']
+  ] as const)('%s cannot be done its own way without the %s', (id, skill) => {
+    const level = levelById(id);
+    const { umbrellas, taps = [] } = SOLUTIONS[id];
+    const without = taps.map(row => row.filter(tap => tap.skill !== skill));
+    const outcome = playLevel(level, follow({ umbrellas, taps: without }));
+    expect(outcome.saved).toBeLessThan(level.needed);
   });
 
-  it('4: a digger opens the floor and the crowd drops to the exit', () => {
-    let dug = false;
-    const outcome = playLevel(LEVELS[3], ({ critters, assign }) => {
-      if (dug) return;
-      const w = critters.find(c => c.state === 'walker' && c.y === 119);
-      if (w && assign(w, 'digger')) dug = true;
-    });
-    expectCleared(LEVELS[3], outcome);
-  });
-
-  it('5: floaters survive the long drop', () => {
-    const outcome = playLevel(LEVELS[4], ({ critters, assign }) => {
-      for (const c of critters) {
-        if (c.state === 'walker' && !c.floater && c.y === 59 && c.x < 108) assign(c, 'floater');
-      }
-    });
-    expectCleared(LEVELS[4], outcome);
-  });
-
-  it('6: float down, bash across, build up — the finale chains three skills', () => {
-    let built = false;
-    const outcome = playLevel(LEVELS[5], ({ critters, bmp, assign }) => {
-      for (const c of critters) {
-        if (c.state === 'walker' && !c.floater && c.y === 59 && c.x < 88) assign(c, 'floater');
-      }
-      if (bmp.solid(156, 178) && !critters.some(c => c.state === 'basher')) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 179 && c.x >= 143 && c.x <= 149
-        );
-        if (w) assign(w, 'basher');
-      }
-      if (!built) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 179 && c.x >= 259 && c.x <= 264
-        );
-        if (w && assign(w, 'builder')) built = true;
-      }
-    });
-    expectCleared(LEVELS[5], outcome, STRANDS_A_CRITTER);
-  });
-
-  it('7: a blocker holds the crowd off the cliff while a digger drops them home', () => {
-    let blocked = false;
-    let dug = false;
-    const outcome = playLevel(LEVELS[6], ({ critters, assign }) => {
-      // Turn the crowd back before the leader marches off the right-hand cliff.
-      if (!blocked) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 119 && c.x >= 200 && c.x <= 208
-        );
-        if (w && assign(w, 'blocker')) blocked = true;
-      }
-      // Then sink a shaft through the shelf so the bouncing crowd falls through.
-      if (blocked && !dug) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.y === 119 && c.x >= 112 && c.x <= 128
-        );
-        if (w && assign(w, 'digger')) dug = true;
-      }
-    });
-    expectCleared(LEVELS[6], outcome);
-  });
-
-  it('8: build up onto the shelf, then bash through the wall to the exit', () => {
-    let built = false;
-    let bashed = false;
-    const outcome = playLevel(LEVELS[7], ({ critters, assign }) => {
-      if (!built) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 169 && c.x >= 184 && c.x <= 190
-        );
-        if (w && assign(w, 'builder')) built = true;
-      }
-      if (built && !bashed) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 157 && c.x >= 246 && c.x <= 249
-        );
-        if (w && assign(w, 'basher')) bashed = true;
-      }
-    });
-    expectCleared(LEVELS[7], outcome, STRANDS_A_CRITTER);
-  });
-
-  it('9: floaters ride the drop down, then a digger opens the chamber below', () => {
-    let dug = false;
-    const outcome = playLevel(LEVELS[8], ({ critters, assign }) => {
-      // Pop an umbrella on anything still above the shelf so the fall is safe.
-      for (const c of critters) {
-        if (!c.floater && c.y < 130 && (c.state === 'walker' || c.state === 'faller')) {
-          assign(c, 'floater');
-        }
-      }
-      // Once they have landed, dig through the shelf to the exit chamber.
-      if (!dug) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.y === 139 && c.x >= 80 && c.x <= 140
-        );
-        if (w && assign(w, 'digger')) dug = true;
-      }
-    });
-    expectCleared(LEVELS[8], outcome);
-  });
-
-  it('10: dig through the hall floor, then build up to the exit plinth', () => {
-    let dug = false;
-    let built = false;
-    const outcome = playLevel(LEVELS[9], ({ critters, assign }) => {
-      if (!dug) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.y === 139 && c.x >= 100 && c.x <= 160
-        );
-        if (w && assign(w, 'digger')) dug = true;
-      }
-      if (dug && !built) {
-        // Start the ramp so its top row meets the plinth surface (x0+16 ≥ 240
-        // while clearing the plinth wall on the way up needs x0 ≤ 228).
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 187 && c.x >= 224 && c.x <= 228
-        );
-        if (w && assign(w, 'builder')) built = true;
-      }
-    });
-    expectCleared(LEVELS[9], outcome, STRANDS_A_CRITTER);
-  });
-
-  it('11: bash through the wall, then build up to the ledge beyond', () => {
-    let bashed = false;
-    let built = false;
-    const outcome = playLevel(LEVELS[10], ({ critters, assign }) => {
-      if (!bashed) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 167 && c.x >= 143 && c.x <= 148
-        );
-        if (w && assign(w, 'basher')) bashed = true;
-      }
-      if (bashed && !built) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 167 && c.x >= 237 && c.x <= 241
-        );
-        if (w && assign(w, 'builder')) built = true;
-      }
-    });
-    expectCleared(LEVELS[10], outcome, STRANDS_A_CRITTER);
-  });
-
-  it('12: umbrellas into the pit, then a basher opens the right wall', () => {
-    let bashed = false;
-    const outcome = playLevel(LEVELS[11], ({ critters, assign }) => {
-      for (const c of critters) {
-        if (!c.floater && c.y < 160 && (c.state === 'walker' || c.state === 'faller')) {
-          assign(c, 'floater');
-        }
-      }
-      if (!bashed) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 167 && c.x >= 144 && c.x <= 148
-        );
-        if (w && assign(w, 'basher')) bashed = true;
-      }
-    });
-    expectCleared(LEVELS[11], outcome);
-  });
-
-  it('13: two hatches — both crowds simply walk to the shared middle door', () => {
-    const outcome = playLevel(LEVELS[12], () => {});
-    expectCleared(LEVELS[12], outcome);
-  });
-
-  // Timed levels are proven at interval 80 — the shipped release-slider
-  // default (value 1 → (11-1)*8 ticks) — so the clock guarantee holds for a
-  // player who never touches the slider, not just for a cranked release rate.
-  const TRICKLE = { interval: 80 };
-
-  it('14: beats the clock at the default trickle — a basher opens the wall in time', () => {
-    const outcome = playLevel(
-      LEVELS[13],
-      ({ critters, bmp, assign }) => {
-        if (!bmp.solid(156, 158)) return; // tunnel already open
-        if (critters.some(c => c.state === 'basher')) return;
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.x >= 140 && c.x <= 149
-        );
-        if (w) assign(w, 'basher');
-      },
-      TRICKLE
-    );
-    expectCleared(LEVELS[13], outcome);
-  });
-
-  it('15: digs through the earth strip because the steel floor resists', () => {
-    let dug = false;
-    const outcome = playLevel(LEVELS[14], ({ critters, assign }) => {
-      if (dug) return;
-      // Only the strip beyond x=240 is earth; a dig there opens the way down.
-      const w = critters.find(c => c.state === 'walker' && c.y === 119 && c.x >= 250 && c.x <= 290);
-      if (w && assign(w, 'digger')) dug = true;
-    });
-    expectCleared(LEVELS[14], outcome);
-  });
-
-  it('15: proves the steel floor is a real wall — digging it saves no one', () => {
+  it('steel-floor: proves the steel floor is a real wall — digging it saves no one', () => {
     // The counterfactual behind the hint: a digger dropped on the steel half
     // gives up on the spot, so nobody ever reaches the exit chamber.
     let dug = false;
-    const outcome = playLevel(LEVELS[14], ({ critters, assign }) => {
+    const outcome = playLevel(levelById('steel-floor'), ({ critters, assign }) => {
       if (dug) return;
       const w = critters.find(c => c.state === 'walker' && c.y === 119 && c.x >= 100 && c.x <= 200);
       if (w && assign(w, 'digger')) dug = true;
@@ -1162,22 +738,8 @@ describe('levels — solvable playthroughs', () => {
     expect(outcome.nuked).toBe(true);
   });
 
-  it('16: ramps over the steel wall that bashers cannot dent', () => {
-    let built = false;
-    const outcome = playLevel(LEVELS[15], ({ critters, assign }) => {
-      if (built) return;
-      // The ramp must top the 8px steel stub before reaching it (x0 ≤ 142)
-      // and still have bricks left to arrive there (x0 ≥ 138).
-      const w = critters.find(
-        c => c.state === 'walker' && c.dir === 1 && c.y === 159 && c.x >= 138 && c.x <= 142
-      );
-      if (w && assign(w, 'builder')) built = true;
-    });
-    expectCleared(LEVELS[15], outcome, STRANDS_A_CRITTER);
-  });
-
-  it('16: proves the steel wall is basher-proof — bashing alone saves no one', () => {
-    const outcome = playLevel(LEVELS[15], ({ critters, assign }) => {
+  it('over-the-steel: proves the steel wall is basher-proof — bashing alone saves no one', () => {
+    const outcome = playLevel(levelById('over-the-steel'), ({ critters, assign }) => {
       for (const c of critters) {
         if (c.state === 'walker' && c.dir === 1 && c.x >= 144 && c.x <= 148) assign(c, 'basher');
       }
@@ -1188,36 +750,11 @@ describe('levels — solvable playthroughs', () => {
     expect(outcome.nuked).toBe(true);
   });
 
-  it('17: umbrellas for the high stream only — the low stream walks home', () => {
-    const outcome = playLevel(LEVELS[16], ({ critters, assign }) => {
-      for (const c of critters) {
-        // Everything above y=100 came out of the high hatch and faces the
-        // fatal cliff drop; the ground-level stream never needs a floater.
-        if (!c.floater && c.y < 100 && (c.state === 'walker' || c.state === 'faller')) {
-          assign(c, 'floater');
-        }
-      }
-    });
-    expectCleared(LEVELS[16], outcome);
-  });
-
-  it('18: a digger opens the earth seam that the steel floor denies', () => {
-    let dug = false;
-    const outcome = playLevel(LEVELS[17], ({ critters, assign }) => {
-      if (dug) return;
-      // Only the strip left of x=90 is earth; a dig there opens the way down,
-      // and the swathe stays clear of the steel seam at x=90.
-      const w = critters.find(c => c.state === 'walker' && c.y === 123 && c.x >= 30 && c.x <= 80);
-      if (w && assign(w, 'digger')) dug = true;
-    });
-    expectCleared(LEVELS[17], outcome);
-  });
-
-  it('18: proves the steel floor is a real wall — digging it saves no one', () => {
+  it('steel-seam: proves the steel floor is a real wall — digging it saves no one', () => {
     // The counterfactual behind the hint: a digger on the steel half gives up on
     // the spot, so nobody ever reaches the exit chamber below.
     let dug = false;
-    const outcome = playLevel(LEVELS[17], ({ critters, assign }) => {
+    const outcome = playLevel(levelById('steel-seam'), ({ critters, assign }) => {
       if (dug) return;
       const w = critters.find(c => c.state === 'walker' && c.y === 123 && c.x >= 120 && c.x <= 220);
       if (w && assign(w, 'digger')) dug = true;
@@ -1228,126 +765,7 @@ describe('levels — solvable playthroughs', () => {
     expect(outcome.nuked).toBe(true);
   });
 
-  it('19: bridges the gap for the left crowd while the right crowd strolls in, on the clock', () => {
-    let built = false;
-    const outcome = playLevel(
-      LEVELS[18],
-      ({ critters, assign }) => {
-        if (built) return;
-        // Start the bridge just before the gap's lip so the tread run reaches
-        // the far floor (x0+12 clears the gap while staying on solid ground).
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 175 && c.x >= 125 && c.x <= 129
-        );
-        if (w && assign(w, 'builder')) built = true;
-      },
-      TRICKLE
-    );
-    expectCleared(LEVELS[18], outcome);
-  });
-
-  it('20: float down, bash through the wall, and build up to the door', () => {
-    let bashed = false;
-    let built = false;
-    const outcome = playLevel(LEVELS[19], ({ critters, assign }) => {
-      // Umbrellas anywhere above the shelf; they persist for the later hops.
-      for (const c of critters) {
-        if (!c.floater && c.y < 110 && (c.state === 'walker' || c.state === 'faller')) {
-          assign(c, 'floater');
-        }
-      }
-      if (!bashed) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 179 && c.x >= 233 && c.x <= 237
-        );
-        if (w && assign(w, 'basher')) bashed = true;
-      }
-      if (bashed && !built) {
-        // The tread run must reach past the plinth's left edge so the drop
-        // off the bridge tip lands on the plinth, not beside it.
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 179 && c.x >= 264 && c.x <= 268
-        );
-        if (w && assign(w, 'builder')) built = true;
-      }
-    });
-    expectCleared(LEVELS[19], outcome, STRANDS_A_CRITTER);
-  });
-
-  it('21: umbrellas into the pan, then a digger drops the crowd home on the clock', () => {
-    let dug = false;
-    const outcome = playLevel(
-      LEVELS[20],
-      ({ critters, assign }) => {
-        // Pop an umbrella on everything still high so the long drop never splats.
-        for (const c of critters) {
-          if (!c.floater && c.y < 130 && (c.state === 'walker' || c.state === 'faller')) {
-            assign(c, 'floater');
-          }
-        }
-        // Once they land on the pan, dig a central shaft down to the exit.
-        if (!dug) {
-          const w = critters.find(
-            c => c.state === 'walker' && c.y === 149 && c.x >= 150 && c.x <= 170
-          );
-          if (w && assign(w, 'digger')) dug = true;
-        }
-      },
-      TRICKLE
-    );
-    expectCleared(LEVELS[20], outcome);
-  });
-
-  it('22: one builder ramps the far bank of the valley and the crowd climbs out', () => {
-    let built = false;
-    const outcome = playLevel(LEVELS[21], ({ critters, assign }) => {
-      if (built) return;
-      // The valley floor sits a full staircase below the far plateau; start the
-      // ramp a staircase-width before the plateau edge so its top meets the rim.
-      const w = critters.find(
-        c => c.state === 'walker' && c.dir === 1 && c.y === 159 && c.x >= 198 && c.x <= 202
-      );
-      if (w && assign(w, 'builder')) built = true;
-    });
-    expectCleared(LEVELS[21], outcome, STRANDS_A_CRITTER);
-  });
-
-  it('23: builders hand off at the tip until the span reaches the far bank', () => {
-    // The gorge is bottomless, so a critter that walks off an unfinished span is
-    // gone for good. The level hands out five builders for a bridge two can
-    // *reach* across, and the spares are the answer: whoever arrives at the open
-    // tip takes over rather than stepping off it. Played that way nobody is lost,
-    // which is what the perfect bonus now asks for (#280) — the level's own note
-    // once called the faller the price of the delay, and it is not one the player
-    // has to pay.
-    let first = false;
-    const outcome = playLevel(
-      LEVELS[22],
-      ({ critters, assign }) => {
-        // First bridge starts at the near bank's edge.
-        if (!first) {
-          const w = critters.find(
-            c => c.state === 'walker' && c.dir === 1 && c.y === 159 && c.x >= 132 && c.x <= 138
-          );
-          if (w && assign(w, 'builder')) first = true;
-        }
-        // Anyone walking off the tip while the far bank is still out of reach
-        // gets the next bag of bricks. `assign` refuses once the stock is gone,
-        // so this cannot spend more than the level allows.
-        if (first) {
-          const tip = critters.find(
-            c =>
-              c.state === 'walker' && c.dir === 1 && c.y < 159 && c.x >= 146 && c.x < 160
-          );
-          if (tip) assign(tip, 'builder');
-        }
-      },
-      TRICKLE
-    );
-    expectCleared(LEVELS[22], outcome);
-  });
-
-  it('23 played the cheap way meets the quota and loses the bonus', () => {
+  it('across-the-gorge played the cheap way meets the quota and loses the bonus', () => {
     // The other half of #280's goal. Making the bonus reachable everywhere is
     // only worth something if it can still be missed, so here is the same level
     // under the solution it used to ship with: hand the bricks over once and
@@ -1355,7 +773,7 @@ describe('levels — solvable playthroughs', () => {
     let first = false;
     let second = false;
     const outcome = playLevel(
-      LEVELS[22],
+      levelById('across-the-gorge'),
       ({ critters, assign }) => {
         if (!first) {
           const w = critters.find(
@@ -1369,89 +787,23 @@ describe('levels — solvable playthroughs', () => {
           );
           if (w && assign(w, 'builder')) second = true;
         }
-      },
-      TRICKLE
+      }
     );
-    expect(outcome.saved).toBeGreaterThanOrEqual(LEVELS[22].needed);
+    expect(outcome.saved).toBeGreaterThanOrEqual(levelById('across-the-gorge').needed);
     expect(outcome.lost).toBeGreaterThan(0);
     expect(
       levelBonuses({
         saved: outcome.saved,
-        needed: LEVELS[22].needed,
+        needed: levelById('across-the-gorge').needed,
         lost: outcome.lost,
         ticks: outcome.ticks,
-        par: LEVELS[22].par
+        par: levelById('across-the-gorge').par
       }).perfect
     ).toBe(0);
   });
 
-  it('24: the gauntlet — bash the earth wall left, build over the steel right, beat the clock', () => {
-    let bashed = false;
-    let built = false;
-    const outcome = playLevel(
-      LEVELS[23],
-      ({ critters, assign }) => {
-        if (!bashed) {
-          // Close enough to the earth wall that the basher connects before its
-          // patience runs out (six wall-less swings).
-          const w = critters.find(
-            c => c.state === 'walker' && c.dir === 1 && c.y === 179 && c.x >= 104 && c.x <= 108
-          );
-          if (w && assign(w, 'basher')) bashed = true;
-        }
-        if (!built) {
-          // Mirrored ramp maths for the right crowd: top the steel stub before
-          // reaching it (x0 ≥ 217) with bricks to spare (x0 ≤ 221).
-          const w = critters.find(
-            c => c.state === 'walker' && c.dir === -1 && c.y === 179 && c.x >= 217 && c.x <= 221
-          );
-          if (w && assign(w, 'builder')) built = true;
-        }
-      },
-      TRICKLE
-    );
-    expectCleared(LEVELS[23], outcome);
-  });
-
-  it('25: the harder gauntlet — the right crowd ramps the steel and then bashes', () => {
-    // What separates 25 from 24: the ramp over the steel stub does not reach the
-    // door, it only drops the right crowd into a pocket behind a second earth
-    // wall. Both bashers are spent, one a side, and the clock is 24's minus 300.
-    let bashedLeft = false;
-    let built = false;
-    let bashedRight = false;
-    const outcome = playLevel(
-      LEVELS[24],
-      ({ critters, assign }) => {
-        if (!bashedLeft) {
-          const w = critters.find(
-            c => c.state === 'walker' && c.dir === 1 && c.y === 179 && c.x >= 104 && c.x <= 108
-          );
-          if (w && assign(w, 'basher')) bashedLeft = true;
-        }
-        if (!built) {
-          // Same ramp maths as 24, carried 14px right with the stub.
-          const w = critters.find(
-            c => c.state === 'walker' && c.dir === -1 && c.y === 179 && c.x >= 231 && c.x <= 235
-          );
-          if (w && assign(w, 'builder')) built = true;
-        }
-        if (built && !bashedRight) {
-          // Anyone who came over the ramp is now in the 190–214 pocket walking
-          // at the second wall, well inside the basher's patience.
-          const w = critters.find(
-            c => c.state === 'walker' && c.dir === -1 && c.y === 179 && c.x >= 192 && c.x <= 201
-          );
-          if (w && assign(w, 'basher')) bashedRight = true;
-        }
-      },
-      TRICKLE
-    );
-    expectCleared(LEVELS[24], outcome);
-  });
-
-  it('25 needs a third assignment where 24 needs two', () => {
-    // The difficulty tiers claim 25 is a step up from 24. This is that claim as a
+  it('last-stand needs a third tap where the-gauntlet needs two', () => {
+    // The order puts Last Stand (25 here) above The Gauntlet (24). This is that claim as a
     // measurement rather than an authored number, and it is the claim the old data
     // could not support, because the two levels were the same level.
     //
@@ -1461,14 +813,14 @@ describe('levels — solvable playthroughs', () => {
     // read off the level's own steel stub rather than pinned, so this stays a
     // statement about what the level asks and not about where a rect happens to sit:
     // give 25 back 24's geometry and the two assignments clear it, and this goes red.
-    const steel = LEVELS[24].shapes.find(sh => sh.kind === 'rect' && sh.material === 'steel');
+    const steel = levelById('last-stand').shapes.find(sh => sh.kind === 'rect' && sh.material === 'steel');
     expect(steel, '25 should still field a steel stub for the right crowd').toBeTruthy();
     const rampFrom = steel!.x + steel!.w - 1 + 8;
 
     let bashed = false;
     let built = false;
     const outcome = playLevel(
-      LEVELS[24],
+      levelById('last-stand'),
       ({ critters, assign }) => {
         if (!bashed) {
           const w = critters.find(
@@ -1487,48 +839,54 @@ describe('levels — solvable playthroughs', () => {
           );
           if (w && assign(w, 'builder')) built = true;
         }
-      },
-      TRICKLE
+      }
     );
     expect(bashed && built, 'both of 24\u2019s assignments should land on 25 too').toBe(true);
-    expect(outcome.saved).toBeLessThan(LEVELS[24].needed);
+    expect(outcome.saved).toBeLessThan(levelById('last-stand').needed);
   });
 });
 
 describe('levels — no level is ever unescapable', () => {
   // A crowd can run out of ways home without anyone dying: a walker pacing a
   // pocket it cannot climb out of is neither dead nor a blocker, so the "all
-  // out, only blockers left" end condition never matches it. Ten of the levels
-  // can reach that state, and the game deliberately does not end them — three
-  // rounds of trying to tell "stuck" from "thinking" automatically each took a
-  // run off a player who was still playing. What answers them instead is the
-  // player: the game says the crowd looks stuck and names the Nuke button, and
-  // the button always works. These tests prove both halves — that the levels
-  // really are hung on their own (the diagnosis), and that the player's way out
-  // always resolves them (the guarantee).
+  // out, only blockers left" end condition never matches it. Fifteen of the
+  // levels can reach that state, and the game deliberately does not end them:
+  // three rounds of trying to tell "stuck" from "thinking" automatically each
+  // took a run off a player who was still playing. What answers them instead is
+  // the player: the game says the crowd looks stuck and names the Nuke button,
+  // and the button always works. These tests prove both halves.
 
   /** Every level, played by nobody who ever reaches for the button. */
   const abandoned = () =>
     LEVELS.map(level => playLevel(level, () => {}, { nukeWhenStuck: false, maxTicks: 8000 }));
 
-  it('ten of the twenty-five levels never resolve on their own', HEAVY, () => {
-    // The diagnosis, kept as the record of which levels carry the underlying
-    // terrain problem. Left to themselves, ten of them reach a state none of
-    // their own rules answer for — no clock, no blockers, nobody dying — and
-    // run until the harness's guard stops them. It is not a defect the fix
-    // pretends away: those crowds genuinely cannot get home, and what changed is
-    // that the player is now told so and handed the way out.
-    //
-    // If a terrain change frees one of these crowds the count moves, and the
-    // number here should be re-measured rather than deleted.
-    const hung = abandoned().filter(o => o.endedAt === null);
-    expect(hung).toHaveLength(10);
-    // And every one of them is genuinely stuck rather than merely slow: the
-    // field had gone still long enough for the game to have raised the hint.
-    for (const o of hung) expect(o.nuked).toBe(false);
+  it('fifteen levels never resolve on their own', HEAVY, () => {
+    // The record of which crowds cannot get home by themselves: no clock, no
+    // blockers, nobody dying. If a terrain change frees one of them the list
+    // moves, and should be measured again rather than deleted.
+    const ends = abandoned();
+    const hung = LEVELS.filter((_, i) => ends[i].endedAt === null).map(level => level.id);
+    expect(hung).toEqual([
+      'dig-down',
+      'over-the-wall',
+      'thin-ice',
+      'step-up',
+      'steel-floor',
+      'second-wind',
+      'steel-seam',
+      'over-the-steel',
+      'three-basements',
+      'three-flights',
+      'cellar-door',
+      'wall-and-step',
+      'up-and-over',
+      'down-and-up',
+      'steel-foot'
+    ]);
+    for (const o of ends) expect(o.nuked).toBe(false);
   });
 
-  it('every level, including all ten, is resolvable by the player', () => {
+  it('every level, those fifteen included, is resolvable by the player', () => {
     // The guarantee itself, and the headline the fix now makes: a player who
     // takes the hint the game gives them ends the level, on every level, with no
     // input beyond the button. Nothing here waits on a clock the player cannot
@@ -1540,18 +898,18 @@ describe('levels — no level is ever unescapable', () => {
     }
   });
 
-  it('2: an untouched level hangs, and the hint fires before the nuke ends it', () => {
-    // The issue's headline repro: level 2 needs a basher, so with no player
+  it('over-the-wall: an untouched level hangs, and the hint fires before the nuke ends it', () => {
+    // The issue's headline repro: this level needs a basher, so with no player
     // input at all every critter paces between the left wall and the pillar,
     // forever. Nothing in the level's own rules stops it, and nothing in the
     // game's does either — so it is still running when the guard trips.
-    const abandonedRun = playLevel(LEVELS[1], () => {}, { nukeWhenStuck: false, maxTicks: 8000 });
+    const abandonedRun = playLevel(levelById('over-the-wall'), () => {}, { nukeWhenStuck: false, maxTicks: 8000 });
     expect(abandonedRun.endedAt).toBeNull();
     expect(abandonedRun.saved).toBe(0);
 
     // The same level, played by someone who reads the hint. It ends — promptly,
     // and by their own hand.
-    const escaped = playLevel(LEVELS[1], () => {});
+    const escaped = playLevel(levelById('over-the-wall'), () => {});
     expect(escaped.nuked).toBe(true);
     expect(escaped.endedBy).toBe('settled');
     expect(escaped.endedAt).not.toBeNull();
@@ -1561,74 +919,26 @@ describe('levels — no level is ever unescapable', () => {
     expect(escaped.endedAt! - escaped.ticks).toBeGreaterThanOrEqual(STUCK_TICKS);
   });
 
-  it('10 and 20: a stranded critter no longer hangs a level that was already won', () => {
-    // The worked example behind `STRANDS_A_CRITTER`. Both levels are cleared by
-    // the builder placements the playthrough tests above aim at, and both leave
-    // one critter pacing an 8px pocket afterwards
-    // — quota met, crowd going nowhere, and skills still in hand, so the game
-    // keeps offering the player the chance to go back for it, for as long as
-    // they want. What ends it is the player, and because the level is billed at
-    // the tick the field froze rather than the tick they conceded, the speed
-    // bonus these two could never earn now pays. If a future terrain or skill
-    // change frees that critter, `nuked` flips to false here and this
-    // expectation should be updated rather than removed: the guarantee under
-    // test is that the level ends, and is scored on the play rather than on the
-    // wait.
-    let dug = false;
-    let built10 = false;
-    const ten = playLevel(LEVELS[9], ({ critters, assign }) => {
-      if (!dug) {
-        const w = critters.find(c => c.state === 'walker' && c.y === 139 && c.x >= 100 && c.x <= 160);
-        if (w && assign(w, 'digger')) dug = true;
-      }
-      if (dug && !built10) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 187 && c.x >= 224 && c.x <= 228
-        );
-        if (w && assign(w, 'builder')) built10 = true;
-      }
-    });
-    expect(ten.saved).toBeGreaterThanOrEqual(LEVELS[9].needed);
-    expect(ten.nuked).toBe(true);
-    expect(ten.endedBy).toBe('settled');
-    expect(ten.endedAt).toBeLessThan(RESOLVE_BY);
-    expect(ten.endedAt! - ten.ticks).toBeGreaterThanOrEqual(STUCK_TICKS);
-    expect(timeBonusFor(LEVELS[9], ten)).toBeGreaterThan(0);
-
-    let bashed = false;
-    let built20 = false;
-    const twenty = playLevel(LEVELS[19], ({ critters, assign }) => {
-      for (const c of critters) {
-        if (!c.floater && c.y < 110 && (c.state === 'walker' || c.state === 'faller')) {
-          assign(c, 'floater');
-        }
-      }
-      if (!bashed) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 179 && c.x >= 233 && c.x <= 237
-        );
-        if (w && assign(w, 'basher')) bashed = true;
-      }
-      if (bashed && !built20) {
-        const w = critters.find(
-          c => c.state === 'walker' && c.dir === 1 && c.y === 179 && c.x >= 264 && c.x <= 268
-        );
-        if (w && assign(w, 'builder')) built20 = true;
-      }
-    });
-    expect(twenty.saved).toBeGreaterThanOrEqual(LEVELS[19].needed);
-    expect(twenty.nuked).toBe(true);
-    expect(twenty.endedBy).toBe('settled');
-    expect(twenty.endedAt).toBeLessThan(RESOLVE_BY);
-    expect(twenty.endedAt! - twenty.ticks).toBeGreaterThanOrEqual(STUCK_TICKS);
-    expect(timeBonusFor(LEVELS[19], twenty)).toBeGreaterThan(0);
+  it.each(['down-and-up', 'long-way-home'])('%s: a stranded critter does not hang a level already won', id => {
+    // Both leave one critter pacing an 8px pocket with the quota home, and the
+    // game keeps offering the player the chance to go back for it. What ends it
+    // is the player, and the level is billed at the tick the field froze rather
+    // than the tick they conceded on, so the speed bonus still pays.
+    const level = levelById(id);
+    const outcome = playLevel(level, follow(SOLUTIONS[id]));
+    expect(outcome.saved).toBeGreaterThanOrEqual(level.needed);
+    expect(outcome.nuked).toBe(true);
+    expect(outcome.endedBy).toBe('settled');
+    expect(outcome.endedAt).toBeLessThan(RESOLVE_BY);
+    expect(outcome.endedAt! - outcome.ticks).toBeGreaterThanOrEqual(STUCK_TICKS);
+    expect(timeBonusFor(level, outcome)).toBeGreaterThan(0);
   });
 
   it('an authored clock still ends its level, with nobody touching anything', () => {
     // A `timeLimit` is a race the level was designed around and the only ending
-    // with a countdown on screen, so it must survive the rework: level 14 ends
-    // at its clock (2,700) even when the player never reaches for the button.
-    const timed = LEVELS[13];
+    // with a countdown on screen, so it must survive the rework: Beat the Clock
+    // ends at its clock even when the player never reaches for the button.
+    const timed = levelById('beat-the-clock');
     expect(timed.timeLimit).toBeDefined();
     const outcome = playLevel(timed, () => {}, { interval: 80, nukeWhenStuck: false });
     expect(outcome.endedAt).toBe(timed.timeLimit);
@@ -1644,7 +954,7 @@ describe('levels — no level is ever unescapable', () => {
 
   it('a lit bomber fuse really goes off, so the dealt reserve is a real move', () => {
     // The harness deals itself the same two-bomber reserve the browser grants,
-    // which is only honest if it also burns the fuse down and detonates. Level 2
+    // which is only honest if it also burns the fuse down and detonates. This one
     // is the hung repro: spend a blast on the first critter out and the crowd is
     // one smaller and the terrain has a fresh crater, neither of which happens
     // if the fuse is merely handed out.
@@ -1652,7 +962,7 @@ describe('levels — no level is ever unescapable', () => {
     let versionAtLight = -1;
     let versionAtEnd = -1;
     playLevel(
-      LEVELS[1],
+      levelById('over-the-wall'),
       ({ critters, bmp, assign }) => {
         if (!lit) {
           const c = critters.find(x => x.state === 'walker');

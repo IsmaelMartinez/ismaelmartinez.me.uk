@@ -60,7 +60,7 @@
 .gp-facts div { display: grid; }
 .gp-facts dt { font-size: 16px; opacity: .7; }
 .gp-facts dd { margin: 0; font-size: 26px; font-weight: 800; }
-.gp-stops dd { font-size: 22px; } .gp-brisk { display: none; } .gp-record { margin-top: 4px; } .gp-record .gp-facts dd { font-size: 22px; } .gp-ahead { margin: 0; font-size: 20px; font-weight: 700; }
+.gp-stops dd { font-size: 22px; } .gp-brisk { display: none; } .gp-record { margin-top: 4px; } .gp-record .gp-facts dd { font-size: 22px; } .gp-ahead { margin: 0; font-size: 20px; font-weight: 700; } .gp-moved { margin: 0; font-size: 19px; } .gp-moved strong { font-weight: 800; } .gp-moved.up strong { color: #62e48a; } .gp-moved.down strong { color: #ff8f7e; }
 .gp-table { width: 100%; border-collapse: collapse; font-size: 18px; }
 .gp-table td { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gp-table td:first-child { width: 2.2em; text-align: right; opacity: .75; }

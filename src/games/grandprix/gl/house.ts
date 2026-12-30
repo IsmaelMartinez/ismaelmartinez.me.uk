@@ -69,15 +69,19 @@ export interface HouseSite {
   /** Height of the ground. */
   landAt(x: number, z: number): number;
   built: Built;
+  /** For a phone, whose picture has a dot where another has four: what would be thinner than one for most of the straight is wider, fewer and nearer in colour to what is behind it, or it glitters. */
+  lite: boolean;
 }
 
-export function buildHouse({ t, side, P, boards, sheet, heading, landAt, built }: HouseSite): void {
+export function buildHouse({ t, side, P, boards, sheet, heading, landAt, built, lite }: HouseSite): void {
   const it = HOUSES[t.id];
   const G = PAVED - FACE;
   const back = (shape: [number, number][]): [number, number][] => shape.map(([o, up]) => [o + G, up]);
   const [band, ground] = [paintOf(it.band), paintOf(it.ground)];
   const edge: Finish = { color: it.edge, rough: 0.6 };
   const wall: Finish = { color: it.wall.map(v => v * 0.8) as V3, rough: 0.8 };
+  const near = (c: V3, to: V3, by: number): V3 => (lite ? (c.map((v, k) => v + (to[k] - v) * by) as V3) : c);
+  const frame = near(it.edge, GLASS.color, 0.45);
   for (let q = built.from; q < built.to; q += 6) {
     if (!built.has(q)) continue;
     const along = (shape: [number, number][], finish: Finish[]): void => sweep(t, P, { from: q, span: 6, step: 2, side, shape: back(shape), finish });
@@ -95,31 +99,34 @@ export function buildHouse({ t, side, P, boards, sheet, heading, landAt, built }
     if (it.upper === 'windows') {
       along([[8.6, 4.2], [8.6, 6.8]], [wall]);
       for (let e = 1; e < 6; e += 2) {
-        post(e, 8.56, 4.72, 1.52, 2.5, 0.1, it.edge);
-        for (const w of [-0.6, 0.6]) {
+        post(e, 8.56, 4.72, 1.52, 2.5, 0.1, near(it.edge, wall.color, 0.5));
+        for (const w of lite ? [0] : [-0.6, 0.6]) {
           const m = beside(t, q + e, side, G + 8.5, 4.84);
           const h = heading(q + e);
-          P(q).box(m[0] + Math.cos(h) * w, m[1], m[2] + Math.sin(h) * w, h, 1.06, 1.28, 0.05, GLASS.color, GLASS.rough, GLASS.metal);
+          P(q).box(m[0] + Math.cos(h) * w, m[1], m[2] + Math.sin(h) * w, h, lite ? 2.16 : 1.06, 1.28, 0.05, GLASS.color, GLASS.rough, GLASS.metal);
         }
-        post(e, 8.44, 4.62, 0.1, 2.7, 0.3, it.edge);
+        if (!lite) post(e, 8.44, 4.62, 0.1, 2.7, 0.3, it.edge);
       }
     } else if (it.upper === 'glass') {
       along([[8.6, 4.2], [8.6, 6.8]], [GLASS]);
-      for (let e = 0; e < 6; e++) post(e, 8.52, 4.2, 2.6, 0.09, 0.12, it.edge);
+      for (let e = 0; e < 6; e += lite ? 3 : 1) post(e, 8.52, 4.2, 2.6, lite ? 0.24 : 0.09, 0.12, frame);
     } else {
       // Room to stand, behind a wall as high as a rail in the circuit's own colour.
       along([[8.05, 4.2], [8.05, 5.16], [8.17, 5.16], [8.17, 4.2], [10.3, 4.2], [10.3, 6.8]], [two, edge, two, { color: [0.3, 0.3, 0.29], rough: 0.85 }, GLASS]);
       for (let e = 0; e < 6; e += 2) {
-        post(e, 8.11, 5.1, 1.75, 0.16, 0.14, it.edge);
-        post(e, 10.24, 4.2, 2.6, 0.09, 0.1, it.edge);
+        if (lite && e % 3) continue;
+        post(e, 8.11, 5.1, 1.75, lite ? 0.24 : 0.16, 0.14, it.edge);
+        post(e, 10.24, 4.2, 2.6, lite ? 0.2 : 0.09, 0.1, frame);
       }
     }
     if (it.upper !== 'balcony') {
-      for (let e = 0; e < 6; e += 2) {
+      if (!lite) for (let e = 0; e < 6; e += 2) {
         const r = beside(t, q + e, side, G + 7.95, 4.2);
         P(q).pole(r[0], r[1], r[2], 0.03, 1, STEEL.color, 0.4, 0.8, 4);
       }
-      along([[7.9, 5.16], [7.9, 5.24], [8.0, 5.24]], [STEEL]);
+      if (!lite) along([[7.9, 5.16], [7.9, 5.24], [8.0, 5.24]], [STEEL]);
+      // Boarded in rather than railed.
+      else along([[7.95, 4.2], [7.95, 5.1], [8.02, 5.1]], [{ color: near(STEEL.color, wall.color, 0.6), rough: 0.7 }]);
     }
     along([[7.2, 6.8], [7.2, 7.3], [21, 7.7], [21, -3]], [edge, { color: [0.4, 0.41, 0.43], rough: 0.7 }, wall]);
     along([[7.2, 6.8], [it.upper === 'balcony' ? 10.3 : 8.6, 6.8]], [{ color: PALE, rough: 0.6 }]);

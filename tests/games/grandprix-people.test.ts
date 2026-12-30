@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createTroupe, handOf, loadShapes, WIDE, type Figure, type P3, type Pose, type Troupe } from '../../src/games/grandprix/gl/figure';
+import { createTroupe, CUTS, handOf, loadShapes, WIDE, type Figure, type P3, type Pose, type Troupe } from '../../src/games/grandprix/gl/figure';
 import type { Soup } from '../../src/games/grandprix/gl/build';
 import { driverLook, lookOf, type Look } from '../../src/games/grandprix/gl/looks';
 import { dressed } from '../../src/games/grandprix/gl/crew';
@@ -9,7 +9,6 @@ import { bayAt, buildAwning, FLOOR, garagesAt, kitAt, lampsOn } from '../../src/
 import { Soup as RealSoup } from '../../src/games/grandprix/gl/build';
 import { claps } from '../../src/games/grandprix/claps';
 import { buildPaddock, reacts, wentOf, type Mate } from '../../src/games/grandprix/gl/paddock';
-import { CUP, cupOf, podiumShot } from '../../src/games/grandprix/gl/podium';
 import type { PitStop } from '../../src/games/grandprix/race';
 import { CIRCUITS } from '../../src/games/grandprix/circuits';
 import { BOX, boxAt, fromLine, PAVED, pitSide } from '../../src/games/grandprix/pits';
@@ -22,7 +21,10 @@ type Bone = (typeof BONES)[number];
 /** Whether the shader swings the two bones of an elbow to meet and leaves a sleeve that hangs its shoulder, and how much a lifted arm bunches up. */
 const SHADER = readFileSync(new URL('../../src/games/grandprix/gl/figure.ts', import.meta.url), 'utf8');
 const BENDS = SHADER.includes('U = U * spun(hinge / h, a * part, e) * puff;') && SHADER.includes('F = F * spun(hinge / h, -a * (1.0 - part), e) * puff;');
-const PUFFS = Number(/float out_ = 1\.0 \+ ([\d.]+) \* part/.exec(SHADER)?.[1] ?? 0);
+const PUFFS = Number(/float out_ = 1\.0 \+ ([\d.]+) \* half_/.exec(SHADER)?.[1] ?? 0);
+/** How far the point of an elbow is pushed out, four times over, and how much sooner than their weights say the two bones of it change over. */
+const POINT = Number(/yoke \+= mat3\(U\) \* point \* ([\d.]+) \*/.exec(SHADER)?.[1] ?? 0);
+const TURNS = Number(/part = clamp\(0\.5 \+ ([\d.]+) \* \(half_ - 0\.5\)/.exec(SHADER)?.[1] ?? 1);
 const HANGS = SHADER.includes('part = k * mix(1.0, 0.62 + 0.38 * smoothstep(0.1, 1.0, s), clamp((u.y - to.y) * 7.0, 0.0, 1.0));');
 const BUNCHES = Number(/mat3 full = mat3\(1\.0\) \+ ([\d.]+) \*/.exec(SHADER)?.[1] ?? 0);
 /** How much of a raised shoulder's way the cloth beside it goes, as the shader has it: none if that line is not there. */
@@ -110,8 +112,12 @@ const skinned = (people: Troupe, g: THREE.BufferGeometry): Float32Array => {
         const f = figure.rest[`hand.${arm.s}`].from.clone().sub(e).normalize();
         const bends = f.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(F)).applyMatrix3(new THREE.Matrix3().setFromMatrix4(U).transpose()).normalize();
         const hinge = new THREE.Vector3().crossVectors(f, bends).normalize();
-        const [a, of] = [f.angleTo(bends), fore / (fore + share(arm.b))];
-        const by = 1 + PUFFS * of * (1 - of) * THREE.MathUtils.smoothstep(a, 0.6, 2);
+        const [a, half] = [f.angleTo(bends), fore / (fore + share(arm.b))];
+        const of = THREE.MathUtils.clamp(0.5 + TURNS * (half - 0.5), 0, 1);
+        const point = arm.u.clone().sub(bends).normalize();
+        const juts = POINT * half * (1 - half) * THREE.MathUtils.smoothstep(arm.u.angleTo(bends), 0.7, 1.9) * THREE.MathUtils.smoothstep(at.clone().sub(e).dot(point), 0, 0.03);
+        point.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(U)).multiplyScalar(juts).toArray().forEach((v, r) => (out[k * 3 + r] += v));
+        const by = 1 + PUFFS * half * (1 - half) * THREE.MathUtils.smoothstep(a, 0.6, 2);
         const puff = new THREE.Matrix4().makeScale(by, by, by).setPosition(e.clone().multiplyScalar(1 - by));
         own_.set(arm.b, U.clone().multiply(about(hinge, a * of, e)).multiply(puff));
         own_.set(arm.b + 1, F.clone().multiply(about(hinge, a * (of - 1), e)).multiply(puff));
@@ -149,6 +155,14 @@ describe('who they are', () => {
     }
   });
 
+  it('has teams cut differently from those next to them in the lane, four ways in all', () => {
+    // They stand in the order of their rank.
+    for (let k = 1; k < TEAM_IDS.length; k++) expect(CUTS[TEAM_IDS[k]], `${TEAM_IDS[k - 1]} beside ${TEAM_IDS[k]}`).not.toBe(CUTS[TEAM_IDS[k - 1]]);
+    expect(new Set(TEAM_IDS.map(id => CUTS[id])).size).toBe(4);
+    // Nor have two in nearly the same two colours the same cut.
+    const far = (a: string, b: string): number => Math.hypot(...[1, 3, 5].map(k => parseInt(a.slice(k, k + 2), 16) - parseInt(b.slice(k, k + 2), 16)));
+    for (const a of TEAM_IDS) for (const b of TEAM_IDS) if (a < b && far(TEAMS[a].base, TEAMS[b].base) < 60) expect(CUTS[a], `${a} and ${b}`).not.toBe(CUTS[b]);
+  });
   it('is the same person at every race', () => expect(lookOf('faenza', 4, 'staff')).toEqual(lookOf('faenza', 4, 'staff')));
   it('puts no beard on a woman', () => {
     for (const id of TEAM_IDS) for (let i = 0; i < 40; i++) {
@@ -313,6 +327,77 @@ describe('what goes with a raised arm', () => {
     expect(deep(now) / deep(before)).toBeGreaterThan(0.8);
     rest.dispose();
     up.dispose();
+  });
+});
+
+describe('the collar', () => {
+  const REACHES: [string, Partial<Pose>][] = [['stands', {}], ['bends', { lean: 0.6 }], ['bends low', { lean: 1.1, hip: 0.8 }], ['has a hand up', { right: [0.1, 2, 0.2] }], ['has both up', { left: [0.1, 2, -0.2], right: [0.1, 2, 0.2] }],
+    ['bends with a hand far out', { lean: 0.6, right: [0.9, 0.95, 0.1], left: [0.3, 0.7, -0.4] }], ['bends low with both out', { lean: 1.1, hip: 0.8, left: [0.8, 0.5, -0.2], right: [0.8, 0.5, 0.2] }], ['has an arm up behind the bend', { lean: 0.6, right: [0.3, 1.9, 0.3] }]];
+  it('lies on the cloth all round, whatever the arms do and however far he bends', () => {
+    const g = figure.near;
+    const [place, code] = ['position', 'aCode'].map(n => g.attributes[n]);
+    const all = Array.from({ length: place.count }, (_, k) => k);
+    const v = (a: ArrayLike<number>, k: number): THREE.Vector3 => new THREE.Vector3().fromArray(a, k * 3);
+    const cloth = all.filter(k => Math.round(code.getX(k)) === 0 && place.getY(k) > 1.36);
+    // Its outer face, and the cloth that is under it when he stands.
+    const pairs = all.filter(k => Math.round(code.getX(k)) === 8).flatMap(k => {
+      const at = v(place.array, k);
+      const under = cloth.reduce((a, b) => (v(place.array, a).distanceTo(at) < v(place.array, b).distanceTo(at) ? a : b));
+      return v(place.array, under).distanceTo(at) < 0.02 ? [[k, under]] : [];
+    });
+    const off: string[] = [];
+    for (const [name, pose] of REACHES) {
+      const { people } = troupe();
+      for (let k = 0; k < 90; k++) people.pose(0, { ...standing, ...pose, dt: 1 / 60 });
+      const now = skinned(people, g);
+      const most = Math.max(...pairs.map(([a, b]) => Math.abs(v(now, a).distanceTo(v(now, b)) - v(place.array, a).distanceTo(v(place.array, b)))));
+      if (most > 0.006) off.push(`${name}: ${(most * 1000).toFixed(0)} mm`);
+      people.dispose();
+    }
+    expect(pairs.length).toBeGreaterThan(100);
+    expect(off).toEqual([]);
+  });
+
+  it('is never cut into rags by a throat that comes through it', () => {
+    // Where the two cross it is the collar that is seen, since the throat is taken to be further away than it is: by more than it ever comes out.
+    const under = Number(/const UNDER = ([\d.]+);/.exec(SHADER)?.[1] ?? 0) * Number(/float under_ = \$\{f1\(UNDER\)\} \* \(1\.0 - smoothstep\(rim_ \+ 0\.008, .*[\s\S]*gl_Position\.z = off_\.z \/ off_\.w \* gl_Position\.w;/.test(SHADER));
+    const g = figure.near;
+    const code = g.attributes.aCode;
+    const corners = g.index!.array;
+    const collar = Array.from({ length: corners.length / 3 }, (_, k) => [corners[k * 3], corners[k * 3 + 1], corners[k * 3 + 2]]).filter(c => c.every(k => Math.round(code.getX(k)) === 8));
+    const { data, width } = figure.forms.image as unknown as { data: Uint16Array; width: number };
+    const neck = figure.facts.neck;
+    const kinds = figure.head.attributes.aCode;
+    // The throats of all twelve of them, below where a collar ends, and how much of each corner goes with the head: as the shader has it.
+    const rows = Math.ceil(kinds.count / (width / 2));
+    const throat = figure.facts.faces.flatMap((_, f) => Array.from({ length: kinds.count }, (_, k) => {
+      const o = ((f * rows + Math.floor(k / (width / 2))) * (width / 2) + (k % (width / 2))) * 8;
+      return kinds.getX(k) > 0.5 ? null : new THREE.Vector3(...[0, 1, 2].map(q => THREE.DataUtils.fromHalfFloat(data[o + q]) + neck[q]));
+    })).flatMap(p => {
+      if (!p) return [];
+      const rim = neck[1] - 0.052 + 0.4 * (neck[2] + 0.061 - p.z);
+      const low = Math.max(-0.075, rim - neck[1]);
+      const up = THREE.MathUtils.smoothstep(p.y - neck[1] - low, 0, Math.max(0.06, -0.012 - low));
+      return p.y < rim + 0.008 && p.z > neck[2] + 0.02 ? [{ p, up }] : [];
+    });
+    expect(throat.length).toBeGreaterThan(200);
+    let most = 0;
+    for (const [, pose] of REACHES) {
+      const { people, at } = troupe();
+      for (let k = 0; k < 90; k++) people.pose(0, { ...standing, ...pose, dt: 1 / 60 });
+      const now = skinned(people, g);
+      const shapes = collar.map(c => c.map(k => new THREE.Vector3().fromArray(now, k * 3)));
+      const ray = new THREE.Ray();
+      const hit = new THREE.Vector3();
+      for (const { p, up } of throat) {
+        const here = at(0, 'chest', p).lerp(at(0, 'head', p), up);
+        const middle = at(0, 'chest', new THREE.Vector3(neck[0], p.y, neck[2]));
+        ray.set(here, middle.clone().sub(here).normalize());
+        for (const [a, b, c] of shapes) if (ray.intersectTriangle(a, b, c, false, hit) && hit.distanceTo(here) < middle.distanceTo(here) - 0.01) most = Math.max(most, hit.distanceTo(here));
+      }
+      people.dispose();
+    }
+    expect(most, 'out of the collar').toBeLessThan(under);
   });
 });
 
@@ -857,41 +942,6 @@ describe('after the stop', () => {
       expect(sorry.look![1], 'looks at the ground').toBeLessThan(0.5);
       for (const p of [glad, sorry, at(0, 0.6)]) for (const h of [p.left, p.right]) if (h) expect(Math.hypot(h[0], h[1] - 1.45, h[2])).toBeLessThan(0.75);
     }
-  });
-  it('keeps the foot of a cup out of the arm that holds it up, and goes on being glad', () => {
-    const people = createTroupe(figure, 1);
-    const grey = new THREE.Color(0.2, 0.2, 0.2);
-    people.wear(0, grey, grey, grey, 0, { ...lookOf('albion', 1, 'crew'), high: 1, wide: 1 });
-    const at = reads(people);
-    for (const n of [1, 2]) {
-      const ups: number[] = [];
-      let least = 9;
-      for (let k = 0; k < 60 * 26; k++) {
-        const c = cupOf(n, k / 60);
-        const [x, y] = n === 1 ? [-1.95, 1.16] : [1.95, 1];
-        people.pose(0, { ...standing, x, y: y + 0.02, z: 0, a: Math.PI / 2, look: null, left: n === 1 ? c.inner : c.outer, right: n === 1 ? c.outer : c.inner, grip: 0.85, dt: 1 / 60 });
-        ups.push(c.up);
-        if (k < 30) continue;
-        const s = n === 1 ? 'R' : 'L';
-        const [elbow, wrist] = [at(0, `fore.${s}`, figure.rest[`fore.${s}`].from), at(0, `hand.${s}`, figure.rest[`hand.${s}`].from)];
-        const arm = new THREE.Line3(elbow, wrist);
-        for (let q = 0; q < 24; q++) for (const up of [0, 0.03]) {
-          const p = new THREE.Vector3(Math.cos((q * Math.PI) / 12) * 0.34 * CUP.tall, up, Math.sin((q * Math.PI) / 12) * 0.34 * CUP.tall).applyAxisAngle(new THREE.Vector3(0, 0, 1), c.tilt).add(new THREE.Vector3(...c.at));
-          least = Math.min(least, arm.closestPointToPoint(p, true, new THREE.Vector3()).distanceTo(p));
-        }
-      }
-      expect(least, `cup ${n + 1}`).toBeGreaterThan(0.05);
-      // Up by the time the picture is close to them, and not for good.
-      expect(ups[60 * 4 + 12]).toBe(1);
-      expect(Math.min(...ups.slice(60 * 6, 60 * 13))).toBe(0);
-      expect(ups.slice(1).every((v, k) => Math.abs(v - ups[k]) < 0.05)).toBe(true);
-    }
-    people.dispose();
-  });
-  it('goes round the podium one by one on an upright screen, and shows all three at once on a wide one', () => {
-    const run = (tall: boolean): number[] => Array.from({ length: 200 }, (_, k) => podiumShot(k / 20, tall)).filter((s, k, all) => !k || s !== all[k - 1]);
-    expect(run(true)).toEqual([0, 1, 2, 3, 4]);
-    expect(run(false)).toEqual([0, 1, 4]);
   });
 });
 

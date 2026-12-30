@@ -240,7 +240,7 @@ describe("the trees' photographs", () => {
   // Read from the source, since there is no graphics card here: 36 MB of a phone's memory hang on it.
   it('are packed, the loose ones let go of, and nothing is shown before', () => {
     const packed = trees.slice(trees.indexOf('const packed = async'), trees.indexOf('const laid = '));
-    expect(packed).toMatch(/squash\(t, 'cover'\)/);
+    expect(packed).toMatch(/await squashShot\(renderer, atlas, /);
     expect(packed.indexOf('[shots.value, shotsN.value] = small')).toBeGreaterThan(0);
     expect(packed.indexOf('atlas.dispose()')).toBeGreaterThan(packed.indexOf('[shots.value, shotsN.value] = small'));
     expect(trees).toMatch(/const laid = packed\(\)/);

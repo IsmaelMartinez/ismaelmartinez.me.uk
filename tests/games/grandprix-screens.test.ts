@@ -53,6 +53,12 @@ describe('the screens of the Grand Prix', () => {
     expect(left).toBe(all.length);
   });
 
+  it('names the qualifying lap by a word that is not the one for a table, short enough to stand beside the place', () => {
+    for (const T of Object.values(STRINGS)) {
+      expect(['Clasificación', 'Classificació', T.standings]).not.toContain(T.quali);
+      expect(T.quali.length).toBeLessThan(16);
+    }
+  });
   it('credits the recordings where they are heard, in every language', () => {
     for (const words of Object.values(STRINGS)) {
       const el = howTo(words, 'keys', go).querySelector('.gp-credits')!;

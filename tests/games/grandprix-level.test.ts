@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadBest } from '../../src/games/engine/highscores';
 import { completedGames } from '../../src/games/engine/progress';
-import { bank, forgetLevel, loadSettings, lowerLevel, saveSettings, usualLevel } from '../../src/games/grandprix/records';
+import { bank, forgetLevel, helps, loadSettings, lowerLevel, saveSettings, usualLevel } from '../../src/games/grandprix/records';
 
 const KEY = 'arcade-gp-settings';
 const phone = (yes: boolean): void => void vi.stubGlobal('matchMedia', () => ({ matches: yes }));
@@ -59,6 +59,27 @@ describe('the level of graphics', () => {
     expect(usualLevel()).toBe('medium');
     forgetLevel();
     expect(usualLevel()).toBe('high');
+  });
+});
+
+describe('help for the driver', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('is there in the rain for somebody new, and is left as it was for anybody else', () => {
+    expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'wet', rainAsked: false });
+    localStorage.setItem(KEY, JSON.stringify({ laps: 5, steady: false, autoBrake: true }));
+    expect(loadSettings()).toMatchObject({ steady: 'off', autoBrake: 'on' });
+    localStorage.setItem(KEY, JSON.stringify({ laps: 5 }));
+    expect(loadSettings()).toMatchObject({ steady: 'off', autoBrake: 'off' });
+    saveSettings({ ...loadSettings(), steady: 'wet', autoBrake: 'on', rainAsked: true });
+    expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'on', rainAsked: true });
+  });
+
+  it('for the rain alone is none in the dry', () => {
+    expect((['off', 'wet', 'on'] as const).map(h => [helps(h, false), helps(h, true)])).toEqual([[false, false], [false, true], [true, true]]);
   });
 });
 

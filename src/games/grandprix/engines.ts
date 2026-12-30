@@ -41,28 +41,35 @@ export const ENGINE_CREDIT = {
  */
 export const trueRpm = (q: Loop): number => (q.cycles * 120 * RATE) / q.length;
 
+/** How much a band at `c` sounds at `x` with neighbours at `lo` and `hi`, all of them logarithms of revs; one without a neighbour on that side is all there is there. */
+const weight = (x: number, lo: number, c: number, hi: number): number => (x < c ? (lo === -Infinity ? 1 : clamp((x - lo) / (c - lo), 0, 1)) : hi === Infinity ? 1 : clamp((hi - x) / (hi - c), 0, 1));
 /** How much of each band sounds at these revs: two neighbours at most, adding up to one. */
-export function share(bands: readonly number[], rpm: number): number[] {
-  const x = Math.log(rpm);
-  const at = bands.map(Math.log);
-  return at.map((c, k) => {
-    if (x < c) return k ? clamp((x - at[k - 1]) / (c - at[k - 1]), 0, 1) : 1;
-    return k < at.length - 1 ? clamp((at[k + 1] - x) / (at[k + 1] - c), 0, 1) : 1;
+export const share = (bands: readonly number[], rpm: number): number[] =>
+  bands.map((c, k) => weight(Math.log(rpm), k ? Math.log(bands[k - 1]) : -Infinity, Math.log(c), k < bands.length - 1 ? Math.log(bands[k + 1]) : Infinity));
+
+/** Where each of a car's loops lies between those of its own kind: three numbers a loop, worked out once. */
+export function placed(loops: readonly Loop[]): Float64Array {
+  const out = new Float64Array(loops.length * 3);
+  loops.forEach((q, k) => {
+    const kin = loops.filter(o => o.kind === q.kind);
+    const at = kin.indexOf(q);
+    out.set([at ? Math.log(kin[at - 1].rpm) : -Infinity, Math.log(q.rpm), at < kin.length - 1 ? Math.log(kin[at + 1].rpm) : Infinity], k * 3);
   });
+  return out;
 }
 
-/** The level of each of a car's loops, at these revs and with this much of the throttle. */
-export function mix(loops: readonly Loop[], rpm: number, load: number): number[] {
+/** The level of each of a car's loops, at these revs and with this much of the throttle. It is asked for every engine there is in every frame, so it fills a list it is given. */
+export function mix(loops: readonly Loop[], rpm: number, load: number, at = placed(loops), out = new Float64Array(loops.length)): Float64Array {
   const level = (rpm / 13800) ** 0.45;
   // Between idling and running.
   const run = (clamp((rpm - 4500) / 1500, 0, 1) * Math.PI) / 2;
-  const of = { on: Math.sqrt(load), off: 0.42 * (1 - load) * Math.sin(run), idle: 0.62 * (1 - load) * Math.cos(run) };
-  const out = loops.map(() => 0);
-  for (const kind of ['on', 'off', 'idle'] as const) {
-    const mine = loops.flatMap((q, k) => (q.kind === kind ? [k] : []));
-    share(mine.map(k => loops[k].rpm), rpm).forEach((w, n) => {
-      out[mine[n]] = level * of[kind] * w;
-    });
+  const on = Math.sqrt(load);
+  const off = 0.42 * (1 - load) * Math.sin(run);
+  const idle = 0.62 * (1 - load) * Math.cos(run);
+  const x = Math.log(rpm);
+  for (let k = 0; k < loops.length; k++) {
+    const kind = loops[k].kind;
+    out[k] = level * (kind === 'on' ? on : kind === 'off' ? off : idle) * weight(x, at[k * 3], at[k * 3 + 1], at[k * 3 + 2]);
   }
   return out;
 }
@@ -132,15 +139,18 @@ export function turn(ctx: BaseAudioContext, { buffer, tick }: Recording, cylinde
     source.start(at, source.loopStart);
     return { source, gain, base: trueRpm(q) };
   });
+  const lies = placed(loops);
+  const levels = new Float64Array(loops.length);
   return {
     set(revs, load, time) {
       const now = ctx.currentTime;
-      const levels = mix(loops, revs, load);
-      parts.forEach((p, k) => {
+      mix(loops, revs, load, lies, levels);
+      for (let k = 0; k < parts.length; k++) {
+        const p = parts[k];
         // One time for all of them, or they part company.
         p.source.playbackRate.setTargetAtTime(revs / p.base, now, time);
         p.gain.gain.setTargetAtTime(levels[k], now, 0.02);
-      });
+      }
     },
     stop(when) {
       for (const p of parts) p.source.stop(when);

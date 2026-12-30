@@ -189,6 +189,13 @@ const LOCK = 0.42;
  */
 const FIRM = { rear: 0.13, settle: 5, grass: 0.35 };
 
+/**
+ * What the stability help puts in the place of that on a wet road, where there is none of it: as a share of `FIRM.settle`. Without it the
+ * help caught every spin and left the cause of them, the nose swung to and fro by each press of a key, and with it on ordinary hands
+ * still went off eleven times a lap. The road itself stays as loose as it is for whoever drives without help.
+ */
+const STEADY = 1.6;
+
 /** Force of a tyre against slip, both as shares of its peak. `soft` 0 lets go gently, 1 lets go and stays gone. */
 export function tyreCurve(s: number, soft: number): number {
   const c = 1.3 + 0.2 * soft;
@@ -200,10 +207,22 @@ export function slipFor(share: number, soft: number): number {
   return Math.tan(Math.asin(clamp(share, -1, 1)) / c) / Math.tan(Math.PI / 2 / c);
 }
 
+/** One gear up or down for a car doing `v`, unless there is none or it would tear the engine apart. */
+function change(b: Body, up: boolean, v: number): void {
+  const g = clamp(b.gear + (up ? 1 : -1), 1, GEARS.length);
+  if (g === b.gear || (!up && v > GEARS[g - 1] * 1.06)) return;
+  b.gear = g;
+  b.shift = SHIFT_TIME;
+}
+/** What wheel `w` holds, with the water under it taken off. */
+const holdOf = ({ grip, float }: Footing, w: 0 | 1 | 2 | 3, lift: number): number => grip[w] * (1 - 0.5 * float[w] * lift);
+const ease = (at: number, to: number, k: number, dt: number): number => at + (to - at) * Math.min(1, dt * k);
+
+/** Runs for every step of every frame, so it makes nothing that has to be cleared away: no closures, no lists. */
 export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, manual: boolean, dt: number): void {
   const v = Math.max(0, b.vx);
   const speed = Math.hypot(b.vx, b.vy);
-  const { wet, grip, mud } = f;
+  const { wet, mud } = f;
 
   // Steering wheel: quick to come back to straight, slower to wind on at speed.
   const back = Math.abs(input.steer) < Math.abs(b.steer) || input.steer * b.steer < 0;
@@ -214,19 +233,12 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
 
   // Gears.
   b.shift = Math.max(0, b.shift - dt);
-  const want = (up: boolean): void => {
-    const g = clamp(b.gear + (up ? 1 : -1), 1, GEARS.length);
-    if (g === b.gear) return;
-    if (!up && v > GEARS[g - 1] * 1.06) return;
-    b.gear = g;
-    b.shift = SHIFT_TIME;
-  };
   if (manual) {
-    if (input.up) want(true);
-    if (input.down) want(false);
+    if (input.up) change(b, true, v);
+    if (input.down) change(b, false, v);
   } else if (!b.shift) {
-    if (v > GEARS[b.gear - 1] * 0.975) want(true);
-    else if (b.gear > 1 && v < GEARS[b.gear - 2] * 0.8) want(false);
+    if (v > GEARS[b.gear - 1] * 0.975) change(b, true, v);
+    else if (b.gear > 1 && v < GEARS[b.gear - 2] * 0.8) change(b, false, v);
   }
   const ratio = v / GEARS[b.gear - 1];
   const launch = v < 14 ? b.gas * (1 - v / 14) * 0.35 : 0;
@@ -239,8 +251,10 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const load = clamp(1 + (f.dip * v * v) / G, 0.55, 1.5);
   // Fast through standing water a tyre rides up on it, and there is little to steer or stop with.
   const lift = clamp((v - 28) / 34, 0, 1);
-  const g = (w: 0 | 1 | 2 | 3): number => grip[w] * (1 - 0.5 * f.float[w] * lift);
-  const [g0, g1, g2, g3] = [g(0), g(1), g(2), g(3)];
+  const g0 = holdOf(f, 0, lift);
+  const g1 = holdOf(f, 1, lift);
+  const g2 = holdOf(f, 2, lift);
+  const g3 = holdOf(f, 3, lift);
   const gf = (g0 + g1) / 2;
   const gr = (g2 + g3) / 2;
   /** How little there is to hold on to: a tyre on something loose gives way slowly and never quite grips. */
@@ -306,14 +320,13 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   turn += gone * (f.help ? 95 : (42 + 40 * hands) * catchable) * clamp(v / 12, 0, 1);
   // A slide has weight in it: it comes round and settles rather than wagging.
   turn -= (b.r - ay / Math.max(8, speed)) * clamp((Math.abs(alongR) - peakR) / 0.12, 0, 1) * (f.help ? 5 : (4.5 + 0.5 * hands) * catchable);
-  turn -= (b.r - ay / Math.max(8, speed)) * firm * FIRM.settle * clamp(v / 12, 0, 1);
+  turn -= (b.r - ay / Math.max(8, speed)) * (f.help ? Math.max(firm, STEADY * wet) : firm) * FIRM.settle * clamp(v / 12, 0, 1);
 
-  const ease = (at: number, to: number, k: number): number => at + (to - at) * Math.min(1, dt * k);
   const rolling = clamp(speed / 6, 0, 1);
-  b.slide = ease(b.slide, clamp((Math.abs(sR) - 1.05) * 0.85, 0, 1) * rolling, 12);
-  b.scrub = ease(b.scrub, clamp((Math.abs(sF) - 1.3) * 0.9, 0, 1) * rolling, 12);
-  b.lock = ease(b.lock, Math.max(b.stop > 0.9 && v > 12 && v < 58 ? 0.55 : 0, lockF * rolling), 10);
-  b.spin = ease(b.spin, Math.max(spin, launch * 2.4 * (speed > 0.6 ? 1 : 0.3)), 10);
+  b.slide = ease(b.slide, clamp((Math.abs(sR) - 1.05) * 0.85, 0, 1) * rolling, 12, dt);
+  b.scrub = ease(b.scrub, clamp((Math.abs(sF) - 1.3) * 0.9, 0, 1) * rolling, 12, dt);
+  b.lock = ease(b.lock, Math.max(b.stop > 0.9 && v > 12 && v < 58 ? 0.55 : 0, lockF * rolling), 10, dt);
+  b.spin = ease(b.spin, Math.max(spin, launch * 2.4 * (speed > 0.6 ? 1 : 0.3)), 10, dt);
 
   const vx = b.vx;
   if (Math.abs(vx) <= 0.5 && b.gas < 0.05 && speed < 1) b.vx *= 1 - Math.min(1, dt * 8);

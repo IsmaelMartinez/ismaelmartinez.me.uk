@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it } from 'vitest';
-import { createHud, markChips } from '../../src/games/grandprix/hud';
+import { glowing, createHud, markChips } from '../../src/games/grandprix/hud';
 import { approach, callStands, createSession, HOME, lateFor, pressPit, putOnTrack, tickSession, wrongWay, type Visit } from '../../src/games/grandprix/race';
 import { jobs, stopTime } from '../../src/games/grandprix/damage';
 import { boxAt, laneOffset } from '../../src/games/grandprix/pits';
@@ -415,5 +415,39 @@ describe('what is read while driving', () => {
     // Nothing left to come: his row is the gap on the road again.
     s.time = 110;
     expect(look()).toMatch(/^\+[\d.]+$/);
+  });
+});
+
+describe('the glow for a car that is hard to see', () => {
+  const s = createSession(buildTrack('monza'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 1 });
+  const me = s.cars[s.player];
+  const them = s.cars[(s.player + 1) % s.cars.length];
+  /** What is lit with that one so many metres behind and to the right, and everybody else a long way off. */
+  const lit = (behind: number, right = 3, time = 30, phase: typeof s.phase = 'live'): number[] => {
+    Object.assign(s, { time, phase });
+    for (const c of s.cars) putOnTrack(s.track, c, 3000, 0);
+    putOnTrack(s.track, me, 900, 0);
+    putOnTrack(s.track, them, 900 - behind, right);
+    return [...glowing(s)];
+  };
+
+  it('comes with a nose at the rear wheels and not before, at half strength, on the side it is on', () => {
+    expect(lit(26)).toEqual([0, 0, 0]);
+    expect(lit(8.5)).toEqual([0, 0, 0]);
+    expect(lit(6)[2]).toBeGreaterThan(0.1);
+    expect(lit(6)[2]).toBeLessThan(0.4);
+    expect(lit(3)).toEqual([0, 0, 0.5]);
+    expect(lit(3, -3)).toEqual([0.5, 0, 0]);
+    expect(lit(5, 0)[1]).toBeGreaterThan(0);
+    expect(lit(-6)).toEqual([0, 0, 0]);
+  });
+
+  it('is off on the grid, in the first five seconds and from the flag on', () => {
+    expect(lit(3, 3, 0, 'grid')).toEqual([0, 0, 0]);
+    expect(lit(3, 3, 4.9)).toEqual([0, 0, 0]);
+    expect(lit(3, 3, 5.1)[2]).toBe(0.5);
+    me.finished = 200;
+    expect(lit(3)).toEqual([0, 0, 0]);
+    me.finished = 0;
   });
 });

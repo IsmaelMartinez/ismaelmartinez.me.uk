@@ -304,6 +304,8 @@ export interface Ask extends Me {
   wide?: boolean;
   /** The hands are under it, palms up. */
   up?: boolean;
+  /** Both hands are on the gun he has, and not only the one that has it by the handle (`gunOf`). */
+  both?: boolean;
   /** Metres a second, for somebody in no hurry. */
   pace?: number;
   /** How closed the left hand and the right are, from 0 to 1: round a pole, flat on a tyre, or open in the air (`gripOf`). */
@@ -416,7 +418,7 @@ function asked(x: number, z: number, a: number, hip: number): Ask {
   let p: Ask | undefined;
   if (room) {
     p = room.asks[room.asked++];
-    if (!p) room.asks.push(p = { x, z, a, hip, lean: 0, left: null, right: null, look: null, holds: undefined, wide: undefined, up: undefined, pace: undefined, grip: undefined, rests: undefined });
+    if (!p) room.asks.push(p = { x, z, a, hip, lean: 0, left: null, right: null, look: null, holds: undefined, wide: undefined, up: undefined, both: undefined, pace: undefined, grip: undefined, rests: undefined });
   } else p = { x, z, a, hip, lean: 0, left: null, right: null, look: null };
   p.x = x;
   p.z = z;
@@ -424,7 +426,7 @@ function asked(x: number, z: number, a: number, hip: number): Ask {
   p.hip = hip;
   p.lean = 0;
   p.left = p.right = p.look = null;
-  p.holds = p.wide = p.up = p.pace = p.rests = undefined;
+  p.holds = p.wide = p.up = p.both = p.pace = p.rests = undefined;
   return p;
 }
 /** The same for something that is carried or lies about. */
@@ -880,7 +882,7 @@ function tailJob(bent: boolean, later: number, wait: number): Job {
     return play({
       at: [
         [START, 0, [-2.85, s * 2.1]], [0.02, 0.46, post], ...when<Vec>(bent, [1.4 + u, 0.4, beside(old, -0.2, s * 1.02)], ...when<Vec>(garage, [1.95 + u, 0.35, o => took(o)]), ...when<Vec>(!garage, [2.04 + u, 0.36, [-2.93, -1.04]], [2.46 + u, 0.5, post])),
-        ...when<Vec>(has, [0.7, 0.9, [-2.56, 1.5]]), ...when<Vec>(garage, [bent ? Math.max(3.5 + w, lets + 0.02) : Math.max(3.4 + w, 1.76), 0.27, bent ? [-2.76, 2] : [-2.47, 1.75]]), [(garage ? 3.8 : 3.56) + w, 0.4, o => clears(beside(fresh, -0.35, s * 1.04)(o))], [4.75 + w, 0.36, post], [leaves, 0.46, [-2.85, s * AWAY]]
+        ...when<Vec>(has, [0.7, 0.9, [-2.57, 1.49]]), ...when<Vec>(garage, [bent ? Math.max(3.5 + w, lets + 0.02) : Math.max(3.4 + w, 1.76), 0.27, bent ? [-2.76, 2] : [-2.5, 1.75]]), [(garage ? 3.8 : 3.56) + w, 0.4, o => clears(beside(fresh, -0.35, s * 1.04)(o))], [4.75 + w, 0.36, post], [leaves, 0.46, [-2.85, s * AWAY]]
       ],
       a: [
         [START, 0, to(-2.5, 0)], [0.02, 0.36, to(-2, s * 0.2)], ...when<number>(bent, [1.4 + u, 0.4, toward(beside(old, 0, 0))], ...when<number>(garage, [1.95 + u, 0.35, o => taker(o.e)[2]]), ...when<number>(!garage, [2.2 + u, 0.4, to(-2, s * 0.2)])),
@@ -1174,10 +1176,11 @@ export function wheelwork(q: number, p: number, state: State, rear: boolean, y: 
   // On the nut from the moment they are there, until it is loose; and again as soon as there is a new wheel on.
   const hit = Math.max(gone ? 0 : 1 - smooth(BITES[0][1], HOLDS_AT, q), smooth(1.98, 2.24, p) - (snag ? 0.7 * (smooth(2.38, 2.46, p) - smooth(2.46, 2.54, p)) : 0) - smooth(home2, home2 + 0.3, p));
   // Between the two it waits beside the wheel, not in front of it: a wheel has to come past.
-  const rest = p3(r + 0.23, y + 0.08, nut + 0.15);
+  // It is five kilograms, and with a while to wait it is shifted about.
+  const rest = p3(r + 0.215 + 0.012 * Math.sin(q * 1.9), y + 0.17 + 0.028 * Math.sin(q * 2.6), nut + 0.02);
   // Straight back off the nut before it goes to the side, and straight on to it.
   const back = Math.min(1, hit * 1.6);
-  const gunAt = p3(rest[0] * (1 - back), rest[1] + (y - rest[1]) * back, rest[2] - Math.max(0, hit - 0.625) * 0.4);
+  const gunAt = p3(rest[0] * (1 - back), rest[1] + (y - rest[1]) * back, rest[2] + 0.13 * smooth(0, 0.22, hit) - Math.max(0, hit - 0.625) * 0.4);
   // It kicks as it bites, its butt up and round about the nut it is on, and shudders until the nut is loose, or home; and that throws him back.
   let kick = 0;
   for (let k = gone ? 1 : 0; k < works.length; k++) {
@@ -1233,10 +1236,12 @@ export function wheelwork(q: number, p: number, state: State, rear: boolean, y: 
     into.fresh.turn = turn;
   }
   into.gun.at = gunAt;
-  into.gun.turn = 0.55 * (1 - back) + 0.3 * kick;
+  into.gun.turn = 0.3 * (1 - back) + 0.3 * kick;
   into.gun.tip = kick;
+  const waits = (1 - smooth(0, 1, back)) * (1 - mends);
   posted(
-    into.gunner, r + 0.27 - 0.08 * mends, 0.6 - 0.06 * mends + 0.12 * thrown + 0.08 * kick, -0.95, 0.5 + 0.03 * thrown + 0.1 * kick,
+    // Back a little from it while he waits, so that he has it in front of him and not in his lap.
+    into.gunner, r + 0.27 - 0.08 * mends + (rear ? 0.045 : 0.05) * waits, 0.6 - 0.06 * mends + 0.12 * thrown + 0.08 * kick + 0.12 * waits, -0.95 + 0.45 * waits, 0.5 + 0.03 * thrown + 0.1 * kick,
     mends ? mix(trigger, inside(q, y, half, 0.13, 0), mends) : trigger, mends ? mix(neck, inside(q, y, half, 0.02, 2), mends) : neck
   );
   if (gone) posted(into.puller, -0.28, 0.56, 0.4, 0.5, inside(q, y, half, -0.02, 4), inside(q, y, half, -0.15, 1));
@@ -1262,8 +1267,25 @@ export interface Wheel { off: boolean; old?: Prop | null; fresh: Prop | null; gu
 const freeHand = (w: number): 1 | -1 => (w === 0 || w === 3 ? 1 : -1);
 /** The gun by the handle, its nose down and across; and where the hands are on it. */
 const carriedGun = (m: Ask, w: number): Prop => prop(by(m, 0.34, -0.08 * freeHand(w), m.hip + 0.13), m.a - 0.5 * freeHand(w), 0.35, w * 3);
-const gunHand = (m: Ask, free: 1 | -1, h: 0 | 1): P3 => (h ? by(m, 0.41, 0.0, m.hip + 0.1) : by(m, 0.28, -0.12 * free, m.hip));
-const gunHands = (m: Ask, free: 1 | -1): [P3, P3] => [gunHand(m, free, 0), gunHand(m, free, 1)];
+/** Where they are on it, from its middle: up from its axis and back towards the butt. The one round the handle, and the other under the motor in front of that, where there is room for a palm. */
+export const GRASP = [[-0.125, 0.074], [-0.064, -0.045]] as const;
+export const onGun = (g: Prop, h: 0 | 1): P3 => {
+  const [up, back] = GRASP[h];
+  const flat = up * Math.sin(g.tip) - back * Math.cos(g.tip);
+  return p3(g.at[0] + flat * Math.cos(g.turn), g.at[1] + up * Math.cos(g.tip) + back * Math.sin(g.tip), g.at[2] + flat * Math.sin(g.turn));
+};
+const gunHand = (m: Ask, w: number, h: 0 | 1): P3 => onGun(carriedGun(m, w), h);
+/** A gun as somebody has it who has got as far as `m` with what is asked of him, for whoever draws his hands: `trigger` is the hand round the handle, 0 for the left. */
+export interface Gun { at: P3; turn: number; tip: number; trigger: 0 | 1; both: boolean }
+/** Of the one at `i`, if he is one of those four, who are all moved by `x` and `z`. */
+export function gunOf(s: Scene, men: readonly (Me & { hip: number })[], i: number, x = 0, z = 0): Gun | undefined {
+  if (i > 11 || i % 3) return undefined;
+  const { at, turn, tip } = s.wheels[i / 3].gun;
+  const [ask, m] = [s.asks[i], men[i]];
+  // Until he is at work it is where his hands are, and so it goes up and down with him.
+  const here: P3 = [at[0] + x, at[1] + (ask.holds ? m.hip - ask.hip : 0), at[2] + z];
+  return { at: ask.holds ? along(ask, m, here) : here, turn: turn + (ask.holds ? m.a - ask.a : 0), tip, trigger: freeHand(i / 3) > 0 ? 1 : 0, both: Boolean(ask.both) };
+}
 const LANE = (x = -14): P3 => p3(x, 1, -4.6);
 /** How far the car has got from where it stood, or has still to come to there. */
 const gone = (o: Stop): number => -o.togo - o.dx;
@@ -1347,10 +1369,14 @@ function cornerFor({ T, plan, luck, snag }: Stop, w: number): Room['corners'][nu
   const until = T + 0.3 + 0.08 * (w % 2);
   /** The two at the back bring it down after the car, on and away with it. */
   const wavesOn = (_: Stop, m: Ask): P3 => p3(m.x + 0.36, m.hip + 0.5, m.z + (m.z > 0 ? -0.2 : 0.2));
+  /** When the hand that has no trigger begins on each thing it does, and whether that is to be under the gun. */
+  let under_: [number, boolean][] = [];
   const armed = (side: 1 | -1): Hands => {
     const v = (): P3 | null => k.gunner.hands && lay(k.gunner.hands[side === free ? 1 : 0]);
-    const [grip, nose] = ([0, 1] as const).map(h => (_: Stop, m: Ask): P3 => gunHand(m, free, h));
-    return side === free ? [[START, 0, nose], [soon, 0.4, v], ...when<P3 | null>(!early && says > done + 0.3, [done, 0.3, nose]), ...when<P3 | null>(early, ...throws(done + 0.16, side), [done + 0.95, 0.4, nose]), ...throws(says, side), ...when<P3 | null>(snag === w, ...throws(says + 0.62, side, 0.16)), [until, 0.24, wavesOn], [until + 0.5, 0.4, nose]] : [[START, 0, grip], [soon, 0.4, v], [done, 0.42, grip]];
+    const [grip, nose] = ([0, 1] as const).map(h => (_: Stop, m: Ask): P3 => gunHand(m, w, h));
+    const keys: Hands = side === free ? [[START, 0, nose], [soon, 0.4, v], ...when<P3 | null>(!early && says > done + 0.3, [done, 0.3, nose]), ...when<P3 | null>(early, ...throws(done + 0.16, side), [done + 0.95, 0.4, nose]), ...throws(says, side), ...when<P3 | null>(snag === w, ...throws(says + 0.62, side, 0.16)), [until, 0.24, wavesOn], [until + 0.5, 0.4, nose]] : [[START, 0, grip], [soon, 0.4, v], [done, 0.42, grip]];
+    if (side === free) under_ = keys.map(([at, , what]) => [at, what === nose || what === v]);
+    return keys;
   };
   // With a while to go yet he looks down the lane and back to what is still being done, and goes down for his hose and up again.
   const spells = busy && !yields ? Array.from({ length: Math.max(0, Math.floor((clear - 1.55 - done - 0.9 * lagOf(w)) / 1.5)) }, (_, n) => done + 1.2 + 0.9 * lagOf(w) + 1.5 * n) : [];
@@ -1474,6 +1500,14 @@ function cornerFor({ T, plan, luck, snag }: Stop, w: number): Room['corners'][nu
       const idle = carriedGun(gunner, w);
       const on = smooth(soon, soon + 0.4, o.e) - smooth(done, done + 0.42, o.e);
       wheel.gun = prop(mix(idle.at, lay(k.gun.at), on), idle.turn + round(-s * (TAU + out * k.gun.turn) - idle.turn) * on, idle.tip * (1 - on) + k.gun.tip * on, base);
+      // One hand has it by the handle all the time, and the other under it for as long as it is nowhere else.
+      const under = onGun(wheel.gun, 1);
+      const [grips, helps] = free > 0 ? (['right', 'left'] as const) : (['left', 'right'] as const);
+      gunner[grips] = onGun(wheel.gun, 0);
+      gunner.both = false;
+      for (const [at, on] of under_) if (at <= o.e) gunner.both = on;
+      if (gunner.both) gunner[helps] = under;
+      gunner.holds = on < 0.02 && o.e < soon;
 
       past = o.e - q;
       looks = Math.max(past + 3.2, T - 1.3);
@@ -1614,8 +1648,10 @@ const echoes = (o: Stop, w: 2 | 3): number => {
   const says = o.T - BEAT * countOf(o.luck ?? 0)[w] - 0.14;
   return smooth(says, says + 0.18, o.e) - smooth(o.T + 0.3, o.T + 0.6, o.e);
 };
+/** From how long before a new nose is home the board is held up and out of the way of whoever brings it, and until when, seconds. */
+const LIFTS = [3.15, 0.35] as const;
 export interface Board { grip: P3; tip: P3; go: number; who: number; /** How far it is turned up and to the lane, for the pictures from there. */ faces: number }
-function lollipop(o: Stop): { ask: Ask; board: Board } {
+function lollipop(o: Stop, nose: Job | null): { ask: Ask; board: Board } {
   const aside = o.plan.front !== 'fine';
   // Out to the lane's side of the nose, and never in the way of a car that has gone past its marks.
   const x = (aside ? 3.8 : 3.3) + (o.e < 0 ? Math.max(0, gone(o)) : 0);
@@ -1634,6 +1670,11 @@ function lollipop(o: Stop): { ask: Ask; board: Board } {
   // Down over the nose, up and leaning out over it, and upright again once it has gone.
   const up = smooth(o.T + 1.4, o.T + 2.2, o.e);
   let tip = mix(p3(x, 1.12, -1.05), mix(p3(x + 0.95, 2.05, -2.1), p3(grip[0], 2.75, grip[2]), up), o.go);
+  // While a new nose is brought in past him he holds it higher and further out, or its end hangs before the word; and down again well before the count.
+  if (nose) {
+    const clear = smooth(nose.home - LIFTS[0] - 0.4, nose.home - LIFTS[0], o.e) - smooth(nose.home - LIFTS[1], nose.home - LIFTS[1] + 0.4, o.e);
+    tip = [tip[0], tip[1] + 0.35 * clear, tip[2] - 0.55 * clear];
+  }
   // Kept, he shakes it at the driver, three times and again; done as it should be done, he brings the foot of it down on the ground.
   if (o.held) tip = [tip[0], tip[1] + 0.02 * Math.sin(o.now * 14), tip[2] + 0.15 * Math.sin((o.kept ?? 0) * 13) * Number((o.kept ?? 0) % 2.4 < 1.45)];
   const since = o.e - o.T;
@@ -1641,7 +1682,7 @@ function lollipop(o: Stop): { ask: Ask; board: Board } {
   let right = mix(grip, tip, 0.22 + 0.16 * (smooth(o.T - 0.52, o.T - 0.4, o.e) - smooth(o.T - 0.34, o.T - 0.2, o.e)));
   // A hand for the driver: the flat of it while he is kept, and to one that has not stopped where it should, on or back.
   const u = Math.sin(o.now * 10);
-  if (stays > 0) right = mix(right, by(m, 0.5, -0.24, 1.42 + 0.05 * Math.sin(o.now * 12)), stays);
+  if (stays > 0) right = mix(right, by(m, 0.56, -0.2, 1.5 + 0.02 * Math.sin(o.now * 12)), stays);
   const calls = echoes(o, 2);
   if (calls > 0) right = mix(right, by(m, 0.1, -0.36, 1.88), calls);
   if (o.held) right = [m.x - 0.42, 1.42 + 0.03 * u, m.z + 0.3];
@@ -1668,21 +1709,24 @@ const LEAVE = (o: Stop): number => o.T - 1.02;
 export const WIPES = [0.62, 0.48] as const;
 /** How far across the hand has been on its first way over, 0 to 1, at `e` on the crew's clock. */
 export const wipedAt = (e: number): number => clamp(((e - WIPES[0]) / WIPES[1]) * 4, 0, 1);
+/** The middle of the driver's helmet, and how far from it the palm is that goes over the visor with a cloth under it. */
+export const VISOR_AT = [-0.1, 0.93, 0, 0.19] as const;
 const stroke = (o: Stop): P3 => {
   const u = clamp((o.e - WIPES[0]) / WIPES[1], 0, 1);
-  return p3(0.14 + 0.03 * Math.sin(u * TAU * 2), 0.87 - 0.05 * u, 0.09 + 0.18 * Math.cos(u * TAU * 4));
+  const a = 0.5 + 0.7 * Math.cos(u * TAU * 6);
+  return p3(VISOR_AT[0] + VISOR_AT[3] * Math.cos(a), VISOR_AT[1] - 0.04 * u, VISOR_AT[2] + VISOR_AT[3] * Math.sin(a));
 };
 /** Twice on the shoulder: done, and good luck. */
 const tap = (o: Stop): P3 => p3(-0.3, 0.74 + 0.07 * Math.abs(Math.sin((o.e - LEAVE(o)) * 15)), 0.24);
 const cleaning = (T: number): Player => {
   const leaves = T - 1.02;
   return play({
-    at: [[START, 0, [-0.03, 2.5]], [0.02, 0.36, [0.06, 1.4]], [0.3, 0.5, [0.24, 0.9]], [leaves - 1.05, 0.4, [-0.04, 0.86]], [leaves - 0.3, 0.4, [-0.03, 1.25]], [leaves, 0.5, [-0.03, 2.36]]],
+    at: [[START, 0, [-0.03, 2.5]], [0.02, 0.36, [0.06, 1.4]], [0.24, 0.44, [0.2, 0.86]], [leaves - 1.05, 0.4, [-0.04, 0.86]], [leaves - 0.3, 0.4, [-0.03, 1.25]], [leaves, 0.5, [-0.03, 2.36]]],
     a: [[START, 0, -TAU], [0.25, 0.4, to(0.16, 0)], [leaves, 0.4, -TAU]],
     hip: [[START, 0, [0.9]]],
-    // Across it and back, what was torn off it flung away behind him, and out of the driver's sight: what is left of the arm there is a hand on the rim.
-    left: [KNEES[0], [0.05, 0.2, null], [WIPES[0] - 0.2, 0.22, [0.14, 0.87, 0.27]], [WIPES[0], WIPES[1], stroke], [WIPES[0] + WIPES[1], 0.2, [0.02, 1.08, 0.74]], [1.3, 0.3, [-0.2, 0.7, 0.44]], [leaves - 0.95, 0.35, tap], [leaves - 0.3, 0.25, null]],
-    right: [KNEES[1], [0.05, 0.2, null], [0.42, 0.46, [0.17, 0.66, 0.5]], [leaves - 0.35, 0.25, null]],
+    // Across it and back with the right, whose palm is turned to it, the other hand on the side of the cockpit; and what is left of the first arm there is a hand on the rim.
+    left: [KNEES[0], [0.05, 0.2, null], [0.36, 0.4, [-0.2, 0.72, 0.46]], [leaves - 0.95, 0.35, tap], [leaves - 0.3, 0.25, null]],
+    right: [KNEES[1], [0.05, 0.2, null], [WIPES[0] - 0.24, 0.24, stroke], [WIPES[0] + WIPES[1], 0.2, [0.26, 1.04, 0.6]], [1.3, 0.3, [0.17, 0.68, 0.5]], [leaves - 0.35, 0.25, null]],
     waits: o => smooth(1.6, 2, o.e) - smooth(leaves - 1.3, leaves - 1, o.e),
     look: o => (o.e < 0 ? sees(o) : null)
   });
@@ -1996,10 +2040,10 @@ function whole(o: Stop, all: Scene): Scene {
     asks.push(j.ask);
     all.jacks[k] = j.jack;
   }
-  const { ask, board } = lollipop(o);
+  const nose = wingOf(o.plan, 'front');
+  const { ask, board } = lollipop(o, nose);
   asks.push(ask);
   all.board = board;
-  const nose = wingOf(o.plan, 'front');
   const tail = wingOf(o.plan, 'rear');
   does.fill(undefined);
   if (bares(o.plan)) {
@@ -2334,20 +2378,28 @@ const FISTS = [4, VISOR];
 /** Those who have a gun, an old wheel, a jack or the board to mind when the car has gone. */
 const carries = (i: number): boolean => (i < 12 ? !(i % 3) || i === 1 || i === 7 : i <= BOARD);
 
+/** The gun of one who stands there with it, and his hands on it as he has bent for it. */
+function gunIn(g: Ask, w: number): Prop {
+  const gun = carriedGun(stoop(g), w);
+  const [a, b] = [onGun(gun, 0), onGun(gun, 1)];
+  [g.left, g.right] = freeHand(w) > 0 ? [b, a] : [a, b];
+  return gun;
+}
 /** Between stops: everybody by the garage, with what they carry. `kept` where the ones on the lane side still have the old wheels. */
 export function resting(now: number, kept: readonly boolean[]): Scene {
   const o: Stop = { e: START, T: 0, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now };
   const asks = HOME.map(([x, z], i) => ({ ...idles(i, x, z, o), holds: true, pace: i === STEADY ? 1.3 : 1.6 + (i % 4) * 0.12 }));
   const wheels = HUBS.map((_, w): Wheel => {
     const [g, p] = [asks[w * 3], asks[w * 3 + 1]];
-    const hands = gunHands(g, freeHand(w));
+    const hands = [0, 1].map(h => gunHand(g, w, h as 0 | 1));
     [g.left, g.right] = freeHand(w) > 0 ? [hands[1], hands[0]] : hands;
+    g.both = true;
     const [r, half] = w > 1 ? [0.335, 0.225] : [0.325, 0.16];
     if (kept[w]) {
       Object.assign(p, { hip: 0.86, left: by(p, half + 0.36, 0.17, 0.7), right: by(p, half + 0.36, -0.17, 0.7) });
       stoop(p);
     }
-    return { off: false, old: kept[w] ? { at: by(p, half + 0.4, 0, r + 0.003), turn: p.a + Math.PI, tip: 0, who: w * 3 + 1 } : undefined, fresh: null, gun: carriedGun(stoop(g), w) };
+    return { off: false, old: kept[w] ? { at: by(p, half + 0.4, 0, r + 0.003), turn: p.a + Math.PI, tip: 0, who: w * 3 + 1 } : undefined, fresh: null, gun: gunIn(g, w) };
   });
   const jacks = [FRONT_JACK, REAR_JACK].map((who, k): Prop => {
     const p = asks[who];

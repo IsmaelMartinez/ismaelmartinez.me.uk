@@ -174,18 +174,27 @@ export function levels(width: number, height: number): [number, number][] {
 /** The texture and its smaller copies as blocks, or null if the card would not. */
 function pack(p: Press, image: TexImageSource, width: number, height: number, srgb: boolean, flip: boolean, clear: boolean): Uint8Array[] | null {
   const { gl } = p;
-  const use = p.programs.get(clear)!;
-  if (gl.isContextLost() || !gl.getProgramParameter(use, gl.LINK_STATUS)) return null;
-  const all = levels(width, height).map(([w, h]) => [Math.ceil(w / 4), Math.ceil(h / 4)]);
-  const tall = all.reduce((s, [, h]) => s + h, 0);
-  if (Math.max(width, height, tall) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) return null;
+  if (gl.isContextLost()) return null;
   const from = gl.createTexture();
-  const to = gl.createTexture();
-  const frame = gl.createFramebuffer();
   gl.bindTexture(gl.TEXTURE_2D, from);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
   gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
   gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  return pressed(p, from, width, height, srgb, clear);
+}
+
+/** The same of what lies on the small context already, which is let go of. */
+function pressed(p: Press, from: WebGLTexture, width: number, height: number, srgb: boolean, clear: boolean): Uint8Array[] | null {
+  const { gl } = p;
+  const use = p.programs.get(clear)!;
+  const no = (): null => (gl.deleteTexture(from), null);
+  if (gl.isContextLost() || !gl.getProgramParameter(use, gl.LINK_STATUS)) return no();
+  const all = levels(width, height).map(([w, h]) => [Math.ceil(w / 4), Math.ceil(h / 4)]);
+  const tall = all.reduce((s, [, h]) => s + h, 0);
+  if (Math.max(width, height, tall) > gl.getParameter(gl.MAX_TEXTURE_SIZE)) return no();
+  const to = gl.createTexture();
+  const frame = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, from);
   gl.generateMipmap(gl.TEXTURE_2D);
   gl.bindTexture(gl.TEXTURE_2D, to);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, all[0][0], tall);
@@ -288,14 +297,65 @@ export function squash<T extends THREE.Texture>(t: T, holds: 'colour' | 'cover' 
   }
   const size = (width * height) / 1e6;
   if (size > 1.5 && (performance.now() - began) / size > SLOWEST) press = null;
-  const sizes = levels(width, height);
   t.dispose();
-  t.image = { width, height };
   if (image instanceof HTMLCanvasElement) image.width = image.height = 0;
   else if (image instanceof ImageData) drained(image.data);
   else closed(image);
-  // What makes a texture a packed one to the renderer.
+  return worn(t, packed, format, width, height);
+}
+
+/** What makes a texture a packed one to the renderer. */
+function worn<T extends THREE.Texture>(t: T, packed: Uint8Array[], format: THREE.CompressedPixelFormat, width: number, height: number): T {
+  const sizes = levels(width, height);
+  t.image = { width, height };
   Object.assign(t, { isCompressedTexture: true, format, flipY: false, generateMipmaps: false, mipmaps: packed.map((data, k) => ({ data, width: sizes[k][0], height: sizes[k][1] })) });
   t.needsUpdate = true;
   return t;
+}
+
+/** How many rows of a picture are carried from one context to the other at a time. */
+const STRIP = 128;
+/**
+ * Packs what the game's own card has just painted. That has to come by way of
+ * the page, and whole it is the largest thing there while a circuit loads, so
+ * it comes a strip at a time through one buffer. Null where nothing can be
+ * packed, or when `over` says that nobody wants it any more.
+ */
+export async function squashShot(renderer: Pick<THREE.WebGLRenderer, 'readRenderTargetPixelsAsync'>, shot: THREE.WebGLRenderTarget, which: number, over: () => boolean): Promise<THREE.Texture | null> {
+  warmSquash();
+  const p = press;
+  const { width, height } = shot;
+  if (!p || width % 4 || height % 4 || !(p.proved ??= proved(p))) return null;
+  const { gl } = p;
+  const from = gl.createTexture();
+  const lies = (): void => {
+    gl.bindTexture(gl.TEXTURE_2D, from);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  };
+  lies();
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const strip = new Uint8Array(width * Math.min(STRIP, height) * 4);
+  try {
+    for (let y = 0; y < height; y += STRIP) {
+      const tall = Math.min(STRIP, height - y);
+      const part = strip.subarray(0, width * tall * 4);
+      await renderer.readRenderTargetPixelsAsync(shot, 0, y, width, tall, part, undefined, which);
+      if (over() || gl.isContextLost()) {
+        gl.deleteTexture(from);
+        return null;
+      }
+      // Something else may have been packed meanwhile.
+      lies();
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, tall, gl.RGBA, gl.UNSIGNED_BYTE, part);
+    }
+  } finally {
+    drained(strip);
+  }
+  const packed = pressed(p, from, width, height, false, true);
+  if (!packed) {
+    press = null;
+    return null;
+  }
+  return worn(new THREE.Texture(), packed, p.kind.format, width, height);
 }

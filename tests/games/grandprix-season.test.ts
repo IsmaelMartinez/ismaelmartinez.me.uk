@@ -4,8 +4,8 @@ import { createHud } from '../../src/games/grandprix/hud';
 import { lapClock } from '../../src/games/grandprix/pace';
 import { createSession, LAUNCH, revsOf, sectorShares, specFor, tickSession, timeGap, TRACE_STEP, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { profileTime, speedProfile } from '../../src/games/grandprix/car';
-import { canClimb, canDrop, DEFENCE, entriesOf, honours, lifetime, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, type Career } from '../../src/games/grandprix/season';
-import { podiumCard, results } from '../../src/games/grandprix/screens';
+import { bestOf, canClimb, canDrop, DEFENCE, entriesOf, gridOf, honours, lifetime, newCareer, nextSeason, parseCareer, recordRound, rivalChoices, standings, startOf, type Career } from '../../src/games/grandprix/season';
+import { podiumCard, results, seasonEnd } from '../../src/games/grandprix/screens';
 import { STRINGS } from '../../src/games/grandprix/strings';
 import { TEAMS } from '../../src/games/grandprix/teams';
 import { buildTrack, DS } from '../../src/games/grandprix/track';
@@ -103,6 +103,85 @@ describe('a duel as the player is told about it', () => {
     recordRound(c, finish(['you'], c));
     expect(honours(c)).toEqual({ wins: 1, podiums: 1, poles: 3 });
     expect(honours(nextSeason(c))).toEqual({ wins: 0, podiums: 0, poles: 0 });
+  });
+  it('lines the named rival up right in front of a player who has not qualified', () => {
+    for (const place of [2, 9, 16]) {
+      const c = newCareer();
+      const others = Object.keys(c.seats).filter(id => id !== 'you');
+      others.splice(place - 1, 0, 'you');
+      recordRound(c, others);
+      const plain = gridOf(c).map(e => e.driver.id);
+      expect(plain.indexOf('you')).toBe(startOf(c) - 1);
+      for (const foe of rivalChoices(c)) {
+        c.rival = foe;
+        const grid = gridOf(c).map(e => e.driver.id);
+        expect(new Set(grid).size).toBe(16);
+        expect(grid.indexOf('you')).toBe(startOf(c) - 1);
+        expect(grid[startOf(c) - 2]).toBe(foe);
+        // And nobody else changes places with anybody.
+        const rest = (ids: string[]): string[] => ids.filter(id => id !== foe && id !== 'you');
+        expect(rest(grid)).toEqual(rest(plain));
+      }
+    }
+  });
+  it('puts whoever has done better in front of the others without a point, as championships do', () => {
+    const c = newCareer();
+    const others = Object.keys(c.seats).filter(id => id !== 'you');
+    // Seventh in the last car of all: no points, and better than anybody else without them.
+    recordRound(c, [...others.slice(0, 6), 'you', ...others.slice(6)]);
+    expect(standings(c)[6].id).toBe('you');
+    // Two sevenths beat one, and a sixth would have been a point.
+    const other = others[8];
+    recordRound(c, [...others.slice(0, 6), other, ...others.slice(6).filter(id => id !== other), 'you']);
+    expect(standings(c)[6].id).toBe(other);
+    recordRound(c, [...others.slice(0, 6), 'you', ...others.slice(6)]);
+    expect(standings(c)[6].id).toBe('you');
+  });
+  it('tells somebody who never won a race what their year came to', () => {
+    const c = newCareer();
+    expect(bestOf(c)).toBe(0);
+    for (let n = 0; n < 2; n++) {
+      const foe = rivalChoices(c)[0];
+      const from = c.seats.you;
+      c.rival = foe;
+      const others = Object.keys(c.seats).filter(id => id !== foe && id !== 'you');
+      for (let k = 0; k < 2; k++) recordRound(c, [...others.slice(0, 8), 'you', foe, ...others.slice(8)]);
+      expect(c.seats.you).not.toBe(from);
+    }
+    c.rival = rivalChoices(c)[0];
+    recordRound(c, finish([c.rival, 'you'], c));
+    recordRound(c, finish([c.rival, 'you'], c));
+    expect(c.settled).toEqual([2, 1]);
+    const kept = parseCareer(JSON.stringify(c))!;
+    const said = seasonEnd(STRINGS.en, kept, 'pro', () => {}, () => {}).textContent!;
+    expect(said).toContain('P2');
+    expect(said).toContain('2\u20131');
+    expect(said).toContain(`${TEAMS.faenza.name} \u2192 ${TEAMS[c.seats.you].name}`);
+    const next = nextSeason(c);
+    expect(next.settled).toBeUndefined();
+    expect(next.began).toBe(c.seats.you);
+    // One from before this was counted has nothing to say of it.
+    expect(seasonEnd(STRINGS.en, { ...newCareer(), began: undefined }, 'pro', () => {}, () => {}).querySelector('.gp-moved')).toBeNull();
+  });
+  it('counts no duels for a season that was half over before they were counted', () => {
+    const c: Career = newCareer();
+    const duel = (): void => {
+      c.rival = rivalChoices(c)[0];
+      for (let k = 0; k < 2; k++) recordRound(c, finish(['you', c.rival!], c));
+    };
+    duel();
+    expect(c.settled).toEqual([1, 0]);
+    // As it was saved before: nothing of the first duel, which would be missing from the count for good.
+    delete c.settled;
+    delete c.began;
+    duel();
+    expect(c.settled).toBeUndefined();
+    // One that had not begun yet counts like any other.
+    const early = newCareer();
+    delete early.began;
+    early.rival = rivalChoices(early)[0];
+    for (let k = 0; k < 2; k++) recordRound(early, finish(['you', early.rival!], early));
+    expect(early.settled).toEqual([1, 0]);
   });
   it('puts the winner between the other two', () => {
     const first = [{ id: 'serra', team: 'albion' as const }, { id: 'you', team: 'faenza' as const }, { id: 'keller', team: 'verdant' as const }];

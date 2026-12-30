@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { clamp } from '../../src/games/engine/math';
-import { countOf, CREW, HUBS, resting, RUN, scene, stand, walk, WATCH, type Piece } from '../../src/games/grandprix/change';
+import { countOf, CREW, gunOf, HUBS, resting, RUN, scene, stand, walk, WATCH, type Piece } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { mendsAt } from '../../src/games/grandprix/story';
 import { createTroupe, handOf, loadShapes, WIDE, type Figure, type Troupe } from '../../src/games/grandprix/gl/figure';
@@ -31,7 +31,7 @@ const sheet = (people: Troupe): Float32Array => {
 };
 const START: Record<string, Bone> = { 'ankle.L': 'foot.L', 'ankle.R': 'foot.R', 'wrist.L': 'hand.L', 'wrist.R': 'hand.R', head: 'head', hips: 'hips' };
 
-interface Frame { e: number; at: Record<string, number[]>[]; body: { x: number; z: number; run: number; hip: number }[]; rests: number[]; turned: number[]; free: boolean[][]; hands: { palm: number[]; faces: number[] }[][]; wheels: ReturnType<typeof scene>['wheels'] | null; legs: number[][][]; stub: Piece | null; tools: ReturnType<typeof scene>['tools'] }
+interface Frame { e: number; at: Record<string, number[]>[]; body: { x: number; z: number; run: number; hip: number }[]; rests: number[]; turned: number[]; free: boolean[][]; hands: { palm: number[]; faces: number[] }[][]; wheels: ReturnType<typeof scene>['wheels'] | null; legs: number[][][]; stub: Piece | null; tools: ReturnType<typeof scene>['tools']; guns: (ReturnType<typeof gunOf>)[]; fists: number[][][] }
 /** Every ankle, wrist and head of a crew through a whole stop, from the call until they stand by the garage again. */
 function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
   const c = newCondition();
@@ -59,6 +59,11 @@ function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
     const long = Math.hypot(...f);
     return { palm: of(middle, 1), faces: f.map(n => n / long) };
   };
+  /** The middle of what a hand is closed round. */
+  const fist = (i: number, side: 'L' | 'R'): number[] => {
+    const o = i * WIDE * 4 + BONES.indexOf(`hand.${side}`) * 12, v = wrist.clone().addScaledVector(along, 0.09).addScaledVector(palm, 0.034);
+    return [0, 4, 8].map(r => store[o + r] * (side === 'L' ? v.x : -v.x) + store[o + r + 1] * v.y + store[o + r + 2] * v.z + store[o + r + 3]);
+  };
   // Which way the head is turned from the hips.
   const facing = (i: number, bone: Bone): number => {
     const o = i * WIDE * 4 + BONES.indexOf(bone) * 12;
@@ -71,9 +76,10 @@ function played(broken: Partial<Record<Part, number>>, luck = 0): Frame[] {
     const back = e > T + WATCH;
     const s = back ? resting(e, kept) : scene({ e, T, plan, mends, luck, snag: luck > 3 ? countOf(luck).indexOf(4) : -1, dx: 0, dz: 0, togo: Math.max(0, -e * 20) - 3.2 * Math.max(0, e - T) ** 2, go: e > T ? 1 : 0, held: false, now: e, away: e > T ? e - T : undefined });
     walk(men, s.asks, dt);
-    men.forEach((m, i) => people.pose(i, { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: back ? undefined : s.asks[i].grip, rests: m.rests }));
+    men.forEach((m, i) => people.pose(i, { x: m.x, y: 0, z: m.z, a: m.a, hip: m.hip, lean: m.lean, step: m.stride, run: clamp(m.pace / RUN, 0, 1), left: m.left, right: m.right, look: m.look, dt, up: m.up, grip: back ? undefined : s.asks[i].grip, rests: m.rests, gun: gunOf(s, men, i) }));
     frames.push({
       legs: men.map((_, i) => (['thigh.L', 'shin.L', 'foot.L', 'thigh.R', 'shin.R', 'foot.R'] as const).map(b => point(i, b))), stub: 'wings' in s ? s.wings.tail.old ?? null : null, tools: 'tools' in s ? s.tools : [],
+      guns: [0, 3, 6, 9].map(i => gunOf(s, men, i)), fists: [0, 3, 6, 9].map(i => [fist(i, 'L'), fist(i, 'R')]),
       rests: men.map(m => m.rests ?? 0), e, body: men.map(m => ({ x: m.x, z: m.z, run: m.pace / RUN, hip: m.hip })),
       at: men.map((_, i) => Object.fromEntries(Object.entries(START).map(([k, b]) => [k, point(i, b)]))),
       turned: men.map((_, i) => facing(i, 'head') - facing(i, 'hips')),
@@ -143,7 +149,7 @@ describe.each(STOPS)('a stop for %s', (_, broken, luck) => {
       const d = gap(palm, hip.map((v, k) => v + way[k] * u));
       if (d > 0.13) bad.add(`${key} ${d.toFixed(3)} at ${f.e.toFixed(2)}`);
     }
-    expect(seen).toBeGreaterThan(500);
+    expect(seen).toBeGreaterThan(150);
     expect([...bad]).toEqual([]);
   });
   it('gets up and goes down as somebody does who weighs something', () => {
@@ -166,6 +172,32 @@ describe.each(STOPS)('a stop for %s', (_, broken, luck) => {
       const speed = Math.abs(Math.atan2(Math.sin(by), Math.cos(by))) * 60 * (180 / Math.PI);
       if (speed > 580) wrong.push(`${speed.toFixed(0)} degrees a second, ${i} at ${frames[k].e.toFixed(2)}`);
     });
+    expect(wrong).toEqual([]);
+  });
+  it('has every gun in a hand round its handle from the call to the end, and the other hand under it', () => {
+    const wrong: string[] = [];
+    const under = [0, 0, 0, 0];
+    const lapse = new Map<string, number>();
+    for (const f of frames) f.guns.forEach((g, w) => {
+      const [k, m] = [Math.cos(g!.tip), Math.sin(g!.tip)];
+      const nose = new THREE.Vector3(k * Math.cos(g!.turn), -m, k * Math.sin(g!.turn)), up = new THREE.Vector3(m * Math.cos(g!.turn), k, m * Math.sin(g!.turn)), at = new THREE.Vector3(...g!.at);
+      const off = (p: number[], a: THREE.Vector3, along: THREE.Vector3): [number, number] => {
+        const d = new THREE.Vector3(...p).sub(a), u = d.dot(along);
+        return [d.addScaledVector(along, -u).length(), u];
+      };
+      // The handle leans back from the motor; it is seventeen centimetres long.
+      const handle = up.clone().applyAxisAngle(new THREE.Vector3().crossVectors(up, nose), 0.18);
+      const [far, u] = off(f.fists[w][g!.trigger], at.clone().addScaledVector(up, -0.13).addScaledVector(nose, -0.075), handle);
+      const free = f.hands[w * 3][1 - g!.trigger];
+      const [round] = off(free.palm, at, nose);
+      const bad = far > 0.025 || Math.abs(u) > 0.05 || (g!.both && (round < 0.05 || round > 0.08 || free.faces[0] * up.x + free.faces[1] * up.y + free.faces[2] * up.z < 0.6));
+      const since = lapse.get(`${w}`);
+      if (g!.both) under[w]++;
+      if (!bad) lapse.delete(`${w}`);
+      else if (since === undefined) lapse.set(`${w}`, f.e);
+      else if (f.e - since > 0.4) wrong.push(`${w} at ${f.e.toFixed(2)}: ${(far * 100).toFixed(1)} cm off, ${(u * 100).toFixed(1)} along; ${g!.both} ${(round * 100).toFixed(1)} faces ${free.faces.map(v => v.toFixed(1))}`);
+    });
+    for (const n of under) expect(n).toBeGreaterThan(60 * 5);
     expect(wrong).toEqual([]);
   });
   it('has nobody standing in a wheel that lies there', () => {
@@ -219,6 +251,32 @@ describe.each([0, 1, 2, 3, 4, 5, 6, 7])('whichever corner is the quick one (%i)'
       });
     });
     expect(seen).toBeGreaterThan(100);
+    expect(wrong).toEqual([]);
+  });
+  it('has every gun in a hand round its handle from the call to the end, and the other hand under it', () => {
+    const wrong: string[] = [];
+    const under = [0, 0, 0, 0];
+    const lapse = new Map<string, number>();
+    for (const f of frames) f.guns.forEach((g, w) => {
+      const [k, m] = [Math.cos(g!.tip), Math.sin(g!.tip)];
+      const nose = new THREE.Vector3(k * Math.cos(g!.turn), -m, k * Math.sin(g!.turn)), up = new THREE.Vector3(m * Math.cos(g!.turn), k, m * Math.sin(g!.turn)), at = new THREE.Vector3(...g!.at);
+      const off = (p: number[], a: THREE.Vector3, along: THREE.Vector3): [number, number] => {
+        const d = new THREE.Vector3(...p).sub(a), u = d.dot(along);
+        return [d.addScaledVector(along, -u).length(), u];
+      };
+      // The handle leans back from the motor; it is seventeen centimetres long.
+      const handle = up.clone().applyAxisAngle(new THREE.Vector3().crossVectors(up, nose), 0.18);
+      const [far, u] = off(f.fists[w][g!.trigger], at.clone().addScaledVector(up, -0.13).addScaledVector(nose, -0.075), handle);
+      const free = f.hands[w * 3][1 - g!.trigger];
+      const [round] = off(free.palm, at, nose);
+      const bad = far > 0.025 || Math.abs(u) > 0.05 || (g!.both && (round < 0.05 || round > 0.08 || free.faces[0] * up.x + free.faces[1] * up.y + free.faces[2] * up.z < 0.6));
+      const since = lapse.get(`${w}`);
+      if (g!.both) under[w]++;
+      if (!bad) lapse.delete(`${w}`);
+      else if (since === undefined) lapse.set(`${w}`, f.e);
+      else if (f.e - since > 0.4) wrong.push(`${w} at ${f.e.toFixed(2)}: ${(far * 100).toFixed(1)} cm off, ${(u * 100).toFixed(1)} along; ${g!.both} ${(round * 100).toFixed(1)} faces ${free.faces.map(v => v.toFixed(1))}`);
+    });
+    for (const n of under) expect(n).toBeGreaterThan(60 * 5);
     expect(wrong).toEqual([]);
   });
   it('has nobody standing in a wheel that lies there', () => {

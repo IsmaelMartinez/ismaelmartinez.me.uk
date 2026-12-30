@@ -1,0 +1,1 @@
+export { initCasksGame } from './game';

@@ -1,0 +1,588 @@
+/**
+ * The rules of the adventure, with no page in them: what is there, what each
+ * verb does to it, and what is said. `act`, `choose` and `begin` answer with a
+ * list of beats. A beat either says a line or changes something, in the order
+ * the player is to see it, so the game plays them one at a time and a test can
+ * run through them at once (`run`).
+ *
+ * The weather is the island's own. Moan about it and it changes, out of spite,
+ * always in the same circle, so no weather a puzzle needs is ever out of reach.
+ */
+import {
+  BLUNT, EXCUSES, FLAGS, ITEMS, SPITE, VERSES, again, ask, asked, change, cue, flag, gain, has, inTurn, lose, paco, say, talk, times,
+  type Beat, type Excuse, type Item, type Story, type Verb, type Verse
+} from './beats';
+import type { LineKey } from './lines/en';
+import { PLACES, PLACE_NAMES, SPOTS, type Place, type Spot } from './places';
+import { AGAIN, MOANS, MOANS_BACK, SHOWN, VOICE } from './replies';
+import { chat, dishes, knowsHat, meetCaptain, throwMe, TO_LOSE, TO_WIN } from './talk';
+import { BRIDGE_LOSE, BRIDGE_WIN, SINK_LOSE, SINK_WIN, UPHILL, eat, ready, sailAway, uphill, uphillFrom, learnt } from './uphill';
+import { climb, goTo, leave, out, pub, shop, spite } from './ways';
+
+export * from './beats';
+export { choices, choose, type Choice } from './talk';
+
+export function createStory(): Story {
+  return { place: 'beach', weather: 'fog', items: ['button', 'receipt'], flags: {}, talk: null, asked: [], turn: 0, count: {}, excuses: ['wallet', 'last'], answers: [], verses: [], duel: { excuse: null, right: 0, wrong: 0 }, away: false, night: null, dance: null };
+}
+
+/** Applies every beat at once, for a test or for a player who has closed the tab. */
+export function run(s: Story, beats: Beat[]): Story {
+  for (const beat of beats) if ('change' in beat) beat.change(s);
+  return s;
+}
+
+/** What can be pointed at just now. */
+export function visible(s: Story): Spot[] {
+  const clear = s.weather !== 'fog';
+  const there: Record<Place, Partial<Record<Spot, boolean>>> = {
+    beach: {
+      trumpet: !has(s, 'trumpet') && !s.flags.band,
+      gull: clear, thistle: clear && !has(s, 'thistle'), path: clear, hill: clear, light: clear, wreck: clear, rules: clear, crab: clear,
+      towel: clear && !has(s, 'towel'),
+      tin: clear && has(s, 'towel') && !has(s, 'tin') && !has(s, 'boot'),
+      cow: clear && !s.flags.cowGone,
+      tenant: clear && !!s.flags.cowGone,
+      empty: !has(s, 'empty'),
+      full: !has(s, 'full')
+    },
+    harbour: {
+      // Out of the rain, with company.
+      fisher: !(s.flags.courted && s.weather === 'rain'),
+      gull: clear, ferry: clear, light: clear, sign: clear, booth: clear, captain: clear
+    },
+    pub: {},
+    shop: {},
+    // He has been told about all of it, so it can be found in any weather.
+    hill: { sea: clear, flock: clear },
+    still: {},
+    house: { trapdoor: true },
+    deck: {},
+    square: { church: clear, hat: clear && !s.flags.hat, hill: clear, banner: clear, gull: clear }
+  };
+  return SPOTS.filter(spot => PLACES[s.place][spot] && there[s.place][spot] !== false);
+}
+
+/** The opening scene. */
+export function begin(): Beat[] {
+  return [
+    ...say('gull', 'open.gull'),
+    ...paco('open.head', 'open.whisky', 'open.hate', 'open.two', 'open.pockets', 'open.receipt', 'open.shoe', 'open.fog')
+  ];
+}
+
+/** The strike has demands, and this is the answer to them. */
+function feed(s: Story, item: 'sandwich' | 'fishy' | 'rubbed' | 'bread'): Beat[] {
+  if (s.flags.fed) return say('nuria', 'feed.full');
+  if (item === 'bread') return say('nuria', 'feed.dry');
+  if (item === 'rubbed') return say('nuria', 'feed.nooil');
+  if (item === 'fishy') return [...say('nuria', 'feed.fish'), ...paco('feed.while'), ...say('nuria', 'feed.tell', 'feed.him')];
+  return [
+    lose('sandwich'),
+    ...say('nuria', 'feed.good', 'feed.over'),
+    flag('fed'),
+    cue('cheer'),
+    ...say('tower', 'feed.up'),
+    ...paco('feed.short'),
+    ...say('tower', 'feed.three')
+  ];
+}
+
+/** The gull keeps house in the hat, and everybody has a price. His is fish. */
+function lure(s: Story): Beat[] {
+  if (s.place !== 'square') return paco('lure.later');
+  return [lose('fishy'), ...paco('lure.here'), flag('gullGone'), ...say('gull', 'gull.mine'), ...paco('lure.gone')];
+}
+
+/** The tin of sardines, which the fisherman wants and cannot be seen to want. */
+function trade(s: Story): Beat[] {
+  if (s.weather !== 'fog') {
+    return [...say('fisher', 'trade.look'), ...say('fisher', s.weather === 'rain' ? 'trade.booth' : 'trade.seen')];
+  }
+  return [
+    ...say('fisher', 'trade.fog'),
+    cue('catch'),
+    ...say('fisher', 'trade.caught'),
+    ...say('captain', 'trade.what'),
+    ...say('fisher', 'trade.seven'),
+    ...say('captain', 'trade.kettle'),
+    ...paco('trade.lid'),
+    ...say('fisher', 'trade.lies'),
+    lose('tin'),
+    gain('boot'),
+    ...say('fisher', 'trade.boot'),
+    gain('oil'),
+    ...say('fisher', 'trade.oil'),
+    ...paco('trade.thanks')
+  ];
+}
+
+/** Fernando is a name on a receipt until somebody has told him whose. */
+const knows = (s: Story): boolean => !!s.flags.quest || has(s, 'list');
+
+const NOT_YET: LineKey[] = ['notyet.1', 'notyet.2', 'notyet.3', 'notyet.4'];
+
+/** The two casks behave the same on the sand and in his trousers. */
+function useCask(s: Story, cask: 'empty' | 'full'): Beat[] {
+  if (cask === 'full') return paco(NOT_YET[s.turn % NOT_YET.length]);
+  if (s.flags.tasted) return paco('taste.again');
+  return [cue('drop'), ...paco('taste.drop', 'taste.verdict'), flag('tasted')];
+}
+
+function talkTo(s: Story, spot: Spot): Beat[] | null {
+  switch (spot) {
+    case 'captain':
+      if (s.weather === 'rain') return talkTo(s, 'booth');
+      if (ready(s)) return sailAway(s);
+      if (s.flags.sent && has(s, 'full') && !asked(s, 'cap.two')) return [...say('captain', 'cap.two'), ask('cap.two'), ...chat(s, 'captain', 'cap.again', 'idle.captain')];
+      if (!s.flags.quest) return meetCaptain();
+      return s.flags.courted ? chat(s, 'captain', 'cap.happy', 'idle.captain2') : chat(s, 'captain', has(s, 'boot') ? 'cap.hums' : 'cap.again', 'idle.captain');
+    case 'fisher':
+      if (s.flags.courted) return chat(s, 'fisher', 'fish.happy', 'idle.fisher2');
+      return chat(s, 'fisher', has(s, 'boot') ? 'fish.after' : s.asked.some(a => a.startsWith('fisher')) ? 'fish.again' : 'fish.hello', has(s, 'boot') ? 'idle.fisher1' : 'idle.fisher');
+    case 'booth':
+      if (s.weather !== 'rain') return paco('talk.booth');
+      if (!s.flags.courted) return say('captain', 'booth.rain');
+      if (!has(s, 'ticket')) return [...say('captain', 'ticket.here'), gain('ticket'), ...paco('ticket.reads'), ...say('captain', 'ticket.cask')];
+      return s.turn % 2 ? say('fisher', 'booth.sugar') : say('captain', 'booth.hatch');
+    case 'phone':
+      return s.flags.metMum
+        ? [cue('ring'), ...chat(s, 'mum', 'mum.again', 'idle.mum')]
+        : [cue('ring'), ...paco('mum.charges'), ...say('mum', 'mum.hello'), ...paco('mum.fine'), ...say('mum', 'mum.eaten'), flag('metMum'), talk('mum')];
+    case 'quim':
+      if (s.flags.bill) return chat(s, 'regular', 'quim.after', 'idle.quim');
+      return [
+        ...(s.flags.metQuim ? say('quim', 'quim.again') : [...say('quim', 'quim.hello'), ...paco('quim.sport'), ...say('quim', 'quim.rules', 'quim.go')]),
+        flag('metQuim'),
+        change(x => {
+          x.talk = 'quim';
+          x.duel = { excuse: null, right: 0, wrong: 0 };
+        })
+      ];
+    case 'dolors': {
+      if (s.flags.bill) return chat(s, 'champion', 'dol.after1', s.flags.danced ? 'idle.champion' : 'dol.after2');
+      const first = EXCUSES[s.turn % EXCUSES.length];
+      return [
+        ...(s.flags.metDolors ? say('dolors', 'dol.again') : [...paco('dol.ask'), ...say('dolors', 'dol.volumes', 'dol.beat')]),
+        ...(s.answers.length < 4 ? say('dolors', 'dol.green') : []),
+        flag('metDolors'),
+        ...say('dolors', `dex.${first}`),
+        change(x => {
+          x.talk = 'dolors';
+          x.duel = { excuse: first, right: 0, wrong: 0 };
+        })
+      ];
+    }
+    case 'granny':
+      if (s.flags.gerald) return chat(s, 'granny', 'gran.again', 'gran.boat');
+      if (s.flags.dominoes) return [...say('granny', asked(s, 'gran.won') ? 'gran.gerald' : 'gran.won'), ...(asked(s, 'gran.won') ? [] : [...say('granny', 'gran.gerald'), ask('gran.won')]), talk('granny')];
+      // He has only heard she is ill from whoever has used it for an excuse.
+      return [...say('granny', 'gran.hello', 'gran.missing'), ...(s.excuses.includes('granny') ? [...paco('gran.ill'), ...say('granny', 'gran.who')] : [...paco('gran.well'), ...say('granny', 'gran.owe')])];
+    case 'lawyer':
+      if (s.flags.troll && !s.flags.crossed && !s.verses.includes('legal')) return [...paco('ask.lawyer.insult'), ...say('lawyer', 'tell.lawyer.insult', 'insult.lawyer'), learnt('legal')];
+      if (!times(s, 'lawyer')) return [...say('lawyer', 'law.hello'), ...paco('law.under'), ...say('lawyer', 'law.close'), again('lawyer')];
+      return [...say('lawyer', (['law.fee2', 'law.fee3', 'law.fee4', 'law.fee5'] as const)[(times(s, 'lawyer') - 1) % 4]), again('lawyer')];
+    case 'donkey':
+      if (s.flags.waltz) return paco('dance.again');
+      if (asked(s, 'captain.night') || times(s, 'donkey')) return [...paco('donkey.shall'), talk('donkey')];
+      return [...paco('talk.donkey'), again('donkey'), cue('bray'), ...say('donkey', 'donkey.says'), ...paco('talk.donkey2')];
+    case 'nuria':
+      return [...(s.flags.fed ? chat(s, 'nuria', 'nuria.up', 'idle.nuria2') : chat(s, 'nuria', s.flags.metNuria ? 'nuria.again' : 'nuria.hello', 'idle.nuria')), flag('metNuria')];
+    case 'hamish':
+      return [...chat(s, 'hamish', s.flags.metHamish ? 'hamish.again' : 'hamish.hello', 'idle.hamish'), flag('metHamish')];
+    case 'tower':
+      return say('tower', s.flags.fed ? 'tower.up' : 'tower.wait');
+    case 'band':
+      if (s.flags.band) return [...say('piper', 'piper.request'), ...paco('piper.three'), ...say('piper', 'piper.potato')];
+      return [...say('piper', 'piper.hello'), ...paco('piper.know'), ...say('piper', 'piper.only')];
+    case 'crab':
+      return paco(has(s, 'list') ? 'talk.crab2' : 'talk.crab');
+    case 'bollard':
+      return paco('talk.bollard', 'talk.bollard2');
+    case 'statue':
+    case 'cat':
+    case 'portrait':
+    case 'castle':
+      return paco(`talk.${spot}`);
+    case 'cow':
+      return [...paco('talk.cow'), cue('moo'), ...say('cow', 'cow.moo'), ...paco('talk.cow2')];
+    case 'gull': {
+      const where = s.place === 'square' ? (s.flags.gullGone ? 'Gone' : 'Hat') : s.place === 'harbour' ? 'Quay' : '';
+      if (where === 'Quay' && !has(s, 'boot')) return [...paco('talk.gullQuay'), ...say('gull', 'gull.says'), ...paco('talk.gullQuay1')];
+      return [...paco(`talk.gull${where}`), ...say('gull', 'gull.says'), ...paco(`talk.gull${where || '2'}${where && '2'}` as LineKey)];
+    }
+    case 'empty':
+    case 'full':
+      return paco('talk.cask');
+    case 'gerald':
+      return chat(s, 'gerald', 'ger.again', 'ger.done');
+    case 'sofa':
+    case 'tenant':
+      return paco(`talk.${spot}`);
+    case 'door':
+      return pub(s);
+    default:
+      return null;
+  }
+}
+
+/** Whoever he was last night speaks up, so that nobody goes the whole way without meeting him. */
+function knees(s: Story): Beat[] {
+  if (asked(s, 'hint')) return say('fernando', 'nobody.knees');
+  return [...say('fernando', 'nobody.knees'), ...paco('nobody.who'), ...say('fernando', 'nobody.me'), ask('hint')];
+}
+
+function takeIt(s: Story, spot: Spot): Beat[] | null {
+  switch (spot) {
+    case 'empty':
+    case 'full':
+      return has(s, spot === 'empty' ? 'full' : 'empty') ? [gain(spot), ...paco('take.second')] : [gain(spot), ...paco('take.first'), ...knees(s)];
+    case 'towel':
+      return s.flags.cowGone ? [gain('towel'), ...paco('take.towel', ...(has(s, 'tin') || has(s, 'boot') ? [] : (['take.under'] as const)))] : paco('take.towelCow');
+    case 'tin':
+      return [gain('tin'), ...paco('take.tin')];
+    case 'tomatoes':
+      return has(s, 'tomato') ? paco('take.tomatoes') : [...(times(s, 'sliced') && !times(s, 'sorry') ? [...say('title', 'take.tomatoShy'), again('sorry')] : []), gain('tomato'), ...inTurn(s, 'tomato', 'take.tomato', 'take.tomato2')];
+    case 'boots':
+      return has(s, 'boot') ? paco('take.bootsMore') : say('fisher', 'take.boots');
+    case 'loaf':
+      if (!s.flags.bill) return say('dolors', 'take.loafNo');
+      return has(s, 'bread') ? paco('take.loafMore') : [gain('bread'), ...(times(s, 'bread') ? say('dolors', 'take.loaf2') : paco('take.loaf')), again('bread')];
+    case 'crab':
+      return paco(has(s, 'list') ? 'take.crab' : 'take.bottle');
+    case 'bottles':
+      return say('dolors', 'take.bottles');
+    case 'eggs':
+    case 'cat':
+    case 'pots':
+    case 'poster':
+    case 'chair':
+    case 'gerald':
+    case 'drawers':
+    case 'till':
+    case 'sofa':
+    case 'tenant':
+      return paco(`take.${spot}`);
+    case 'trumpet':
+      // His head has to be asked twice, or told whose it is.
+      return times(s, 'trumpet') || s.flags.sawSquare ? [gain('trumpet'), ...paco('take.trumpet2')] : [...paco('take.trumpet'), again('trumpet')];
+    case 'shelf':
+      return s.flags.shod ? paco('take.shelfMore') : say('gerald', 'take.shelf');
+    case 'hat':
+      return paco(has(s, 'boot') ? 'take.hat' : 'take.hatBare');
+    case 'ham':
+      return [...say('dolors', 'take.ham'), ...paco('take.ham2')];
+    case 'fountain':
+      if (s.flags.pound) return paco('take.poundNone');
+      if (times(s, 'pound') < 2) return inTurn(s, 'pound', 'take.pound1', 'take.pound2');
+      return [gain('pound'), flag('pound'), ...paco('take.pound3')];
+    case 'cow':
+      return paco(has(s, 'empty') && has(s, 'full') ? 'take.cow' : 'take.cowNo');
+    case 'gull':
+      return paco('take.gull');
+    case 'thistle':
+      return has(s, 'towel') ? [gain('thistle'), ...inTurn(s, 'thistle', 'take.thistleSafe', 'take.thistleMore')] : inTurn(s, 'ow', 'take.thistle', 'take.thistle2');
+    default:
+      return null;
+  }
+}
+
+function moanAbout(s: Story, spot: Spot): Beat[] | null {
+  if (spot === 'sky') return spite(s);
+  if (spot === 'cow' || spot === 'donkey') return [...paco(`moan.${spot}`), cue(spot === 'cow' ? 'moo' : 'bray'), ...say(spot, spot === 'cow' ? 'cow.moo' : 'donkey.says')];
+  if (spot === 'shop' && s.flags.gerald) return paco('moan.shopOpen');
+  if (MOANS_BACK.includes(spot)) return [...paco(`moan.${spot}` as LineKey), ...say(VOICE[spot]!, `moan.${spot}Back` as LineKey)];
+  return MOANS.includes(spot) ? paco(`moan.${spot}` as LineKey) : null;
+}
+
+/** What somebody has to say to something that is no use to them. */
+function shown(s: Story, spot: Spot, item: Item): Beat[] | null {
+  const [any, ...known] = SHOWN[spot] ?? [0];
+  const key = known.includes(item) ? item : any ? `any${1 + (s.turn % any)}` : null;
+  return key === null ? null : say(VOICE[spot] ?? 'paco', `show.${spot}.${key}` as LineKey);
+}
+
+/** An item held out to a thing, whether used on it or given to it. */
+function together(s: Story, item: Item, spot: Spot): Beat[] | null {
+  if (spot === 'crab' && item === 'thistle') {
+    return has(s, 'list')
+      ? paco('talk.crab2')
+      : [...paco('crab.swap'), lose('thistle'), ...say('crab', 'crab.snip'), gain('list'), ...paco('crab.bottle', 'crab.letter', 'crab.list', 'crab.hand'), ...say('fernando', 'nobody.drunk')];
+  }
+  if (spot === 'crab') return paco('crab.no');
+  if (spot === 'thistle' && item === 'towel') return takeIt(s, spot);
+  // Whatever is still on the bar or the stall is as good as what he has of it.
+  if (spot === 'loaf' && item === 'tomato') return has(s, 'bread') ? rub(s) : takeIt(s, spot);
+  if (spot === 'tomatoes' && item === 'bread') return has(s, 'tomato') ? rub(s) : takeIt(s, spot);
+  if (spot === 'shop' && s.flags.gerald) return shop(s);
+  if (spot === 'shop' && (item === 'button' || item === 'receipt')) return paco(item === 'button' ? 'give.shopButton' : 'give.shopReceipt');
+  if (spot === 'granny' && item === 'button') {
+    return [
+      ...paco('gran.button'), ...say('granny', 'gran.holes'), lose('button'), flag('dominoes'), ...say('granny', 'gran.double'),
+      ...say('lawyer', 'gran.legal'), ...say('granny', 'gran.oil'), gain('goodoil'), ...paco('gran.thanks')
+    ];
+  }
+  if (spot === 'band' && item === 'trumpet') {
+    return [
+      ...say('piper', 'band.mine'), lose('trumpet'), flag('band'), ...say('piper', 'band.brolly', 'band.other'), ...paco('band.another'), ...say('piper', 'band.half'), cue('cheer')
+    ];
+  }
+  if (spot === 'ferry' && item === 'ticket') return sail(s);
+  if ((spot === 'captain' || spot === 'ferry') && (item === 'table' || item === 'tenner') && s.weather !== 'rain') return ready(s) ? sailAway(s) : say('captain', item === 'tenner' ? 'sail.casks' : 'sail.fare');
+  if (spot === 'nuria' && item === 'pancetta') return [...say('nuria', 'show.nuria.pancetta'), ...paco('show.nuria.pancetta2')];
+  if (item === 'pancetta' && spot === 'ham') return paco('show.ham.pancetta');
+  if (item === 'halo' && spot === 'granny') return say('granny', 'show.granny.halo');
+  if (spot === 'nuria' && (item === 'sandwich' || item === 'fishy' || item === 'rubbed' || item === 'bread')) return feed(s, item);
+  if (spot === 'nuria' && s.flags.fed) return say('nuria', 'show.nuria.top');
+  if (spot === 'nuria' && item === 'tomato') return say('nuria', 'feed.tomato');
+  if ((spot === 'gull' || spot === 'hat') && item === 'fishy') return s.place === 'square' && s.flags.gullGone ? paco('lure.full') : lure(s);
+  if (spot === 'gull' && item === 'sandwich') return paco('lure.veg');
+  if (spot === 'hamish' && item === 'list') return throwMe(s);
+  if (spot === 'donkey' && (item === 'tomato' || item === 'bread')) return [cue('bray'), lose(item), ...paco('give.donkey')];
+  if (spot === 'donkey' && item === 'thistle') return [lose('thistle'), ...paco('give.donkeyThistle'), cue('bray'), ...say('donkey', 'donkey.says'), ...paco('give.donkeyMore')];
+  if ((spot === 'fire' || spot === 'camp') && item === 'receipt') return paco('give.fire');
+  if (spot === 'sink' && item === 'towel') return say('dolors', 'give.sinkTowel');
+  if (spot === 'fisher' && item === 'tin') return trade(s);
+  if (spot === 'fisher' && (item === 'empty' || item === 'full')) return say('fisher', 'give.fisherCask');
+  if (spot === 'captain' && (item === 'empty' || item === 'full')) return say('captain', 'cap.abandon');
+  if (spot === 'captain' && (item === 'button' || item === 'receipt')) return say('captain', item === 'button' ? 'fare.nice' : 'fare.no');
+  if (spot === 'dolors' && item === 'pound') return s.flags.bill ? pay() : say('dolors', 'pay.before');
+  if (spot === 'captain' && item === 'tin') return say('captain', 'give.captainTin');
+  if (spot === 'cow' && item === 'button') return paco('give.cowButton');
+  if (spot === 'gull' && item === 'tin') return paco('give.gullTin');
+  if (spot === 'door' && item === 'boot') return pub(s);
+  if ((spot === 'loaf' || spot === 'tomatoes') && (item === 'oil' || item === 'goodoil')) return paco('make.first');
+  if (spot === 'sky' && s.place !== 'pub' && s.place !== 'shop') return paco(item === 'empty' && s.weather === 'rain' ? 'show.sky.empty' : item === 'towel' && s.weather === 'rain' ? 'show.sky.towel' : 'show.sky.any');
+  const said = shown(s, spot, item);
+  if (said) return said;
+  return item === 'empty' || item === 'full' ? useCask(s, item) : null;
+}
+
+/** One crossing, or staying. It was settled last night. */
+function sail(s: Story): Beat[] {
+  if (s.flags.hat) return say('captain', 'ferry.two');
+  if (s.flags.staying) return paco('use.ferryNo');
+  return [
+    ...paco('ferry.go'), ...say('captain', 'ferry.now'), ...paco('ferry.wait'), ...say('captain', 'ferry.turn'), ...paco('ferry.stamped'), flag('staying')
+  ];
+}
+
+/** Nobody has ever done it before, and they will be telling their grandchildren. */
+function pay(): Beat[] {
+  return [
+    ...say('dolors', 'pay.what'), ...paco('pay.pound'), cue('gasp'), ...say('lawyer', 'pay.law'), lose('pound'), flag('paid'), ...say('dolors', 'pay.frame')
+  ];
+}
+
+/** Bread and tomato, and the question of what one does with a tomato. */
+function rub(s: Story): Beat[] {
+  return has(s, 'rubbed') ? paco('make.one') : [...paco(times(s, 'rubbed') ? 'make.how2' : 'make.how'), talk('tomato')];
+}
+
+/** Two things he is carrying, one used on the other. */
+export function combine(s: Story, one: Item, two: Item): Beat[] {
+  if (s.talk || s.flags.done || one === two || !has(s, one) || !has(s, two)) return [];
+  s.turn++;
+  const both = (a: Item, b: Item) => (one === a && two === b) || (one === b && two === a);
+  if (both('tomato', 'bread')) return rub(s);
+  if (both('rubbed', 'oil')) return has(s, 'fishy') ? paco('make.one') : [lose('rubbed'), lose('oil'), gain('fishy'), ...paco('make.fishy')];
+  if (both('rubbed', 'goodoil')) return [lose('rubbed'), lose('goodoil'), gain('sandwich'), ...paco('make.good'), ...say('fernando', 'nobody.bread')];
+  if (both('bread', 'oil') || both('bread', 'goodoil')) return paco('make.first');
+  if (both('oil', 'goodoil')) return paco('make.oils');
+  if (both('tin', 'bread')) return paco('make.tin');
+  if (both('empty', 'full')) return paco('make.casks');
+  if (both('cloth', 'empty')) return [lose('cloth'), lose('empty'), gain('table'), ...paco('make.table', 'make.table2')];
+  if (both('cloth', 'full')) return paco('make.notyet');
+  if (both('pancetta', 'bread') || both('pancetta', 'rubbed') || both('pancetta', 'sandwich')) return paco('make.pancetta');
+  if (both('halo', 'plate') || both('halo', 'table')) return paco('make.halo');
+  return shrug(s, 'with');
+}
+
+/** The answers for whatever has none of its own. */
+const SHRUG: Record<Exclude<Verb, 'look'> | 'with', LineKey[]> = {
+  take: ['no.take1', 'no.take2', 'no.take3', 'no.take4', 'no.take5'],
+  use: ['no.use1', 'no.use2', 'no.use3', 'no.use4', 'no.use5'],
+  give: ['no.give1', 'no.give2', 'no.give3'],
+  talk: ['no.talk1', 'no.talk2', 'no.talk3', 'no.talk4', 'no.talk5'],
+  moan: ['no.moan1', 'no.moan2', 'no.moan3', 'no.moan4', 'no.moan5'],
+  with: ['no.with1', 'no.with2', 'no.with3', 'no.with4', 'no.with5', 'no.with6', 'no.with7', 'no.with8']
+};
+/** What would not be true just now. */
+const FALSE: Partial<Record<LineKey, (s: Story) => boolean>> = {
+  'no.take1': s => !has(s, 'empty') || !has(s, 'full'),
+  'no.give1': s => !has(s, 'button'),
+  'no.give3': s => !has(s, 'empty') || !has(s, 'full') || !has(s, 'boot')
+};
+/** Each in its turn, and none again until all the others have been. */
+function shrug(s: Story, verb: keyof typeof SHRUG): Beat[] {
+  const fits = SHRUG[verb].filter(line => !FALSE[line]?.(s));
+  return [...paco(fits[times(s, `no.${verb}`) % fits.length]), again(`no.${verb}`)];
+}
+
+/** What a thing looks like now, which is not always what it looked like before. */
+function looks(s: Story, spot: Spot): LineKey {
+  const now: Partial<Record<Spot, LineKey | false | undefined>> = {
+    sea: s.weather !== 'sun' && ({ rain: 'look.seaRain', wind: 'look.seaWind', fog: 'look.seaFog' } as const)[s.weather],
+    booth: s.weather === 'rain' && (s.flags.courted ? 'look.boothTwo' : 'look.boothRain'),
+    gull: s.place === 'square' && (s.flags.gullGone ? 'look.gullRoof' : 'look.gullHat'),
+    hat: s.flags.gullGone ? 'look.hatEmpty' : !knowsHat(s) && 'look.hatWhy',
+    crab: has(s, 'list') && 'look.crab2',
+    tower: s.flags.fed && 'look.tower2',
+    tenant: ({ sun: 'look.tenantSun', rain: 'look.tenantRain', wind: 'look.tenantWind', fog: false } as const)[s.weather],
+    tally: has(s, 'boot') && 'look.tallySeven',
+    shop: s.flags.gerald && 'look.shopOpen',
+    shelf: s.flags.shod && 'look.shelfBare',
+    nuria: s.flags.fed && 'look.nuriaTop',
+    hill: s.place === 'square' && 'look.hillNear',
+    clock: s.flags.washed && 'look.clockGoing',
+    ferran: times(s, 'ferran') > 0 && 'look.ferranFed',
+    dog: s.flags.given && 'look.dogFed',
+    basin: s.flags.washed && 'look.basinDone',
+    fisher: s.flags.courted ? 'look.fisherTwo' : has(s, 'boot') && 'look.fisherSeven',
+    captain: s.flags.courted ? 'look.captainTwo' : has(s, 'boot') && 'look.captainLips',
+    bollard: !asked(s, 'fisher.night') && 'look.bollardPlain',
+    castle: !knows(s) && 'look.castleWho',
+    fountain: s.flags.pound && 'look.fountainDry',
+    dolors: s.flags.danced && 'look.dolorsShoes',
+    portrait: s.flags.paid && 'look.portraitPound'
+  };
+  return now[spot] || (`look.${spot}` as LineKey);
+}
+
+/** Whoever looks twice is told something else, turn and turn about. */
+function seen(s: Story, spot: Spot): Beat[] {
+  const line = looks(s, spot);
+  if (line !== `look.${spot}` || !AGAIN.includes(spot)) return paco(line);
+  return [...paco(times(s, line) % 2 ? (`look2.${spot}` as LineKey) : line), again(line)];
+}
+
+/** Something done to a place in the picture, with an item in hand or without. */
+export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
+  if (s.talk || s.flags.done || !visible(s).includes(spot) || (item && !has(s, item))) return [];
+  s.turn++;
+  if (spot === 'captain' && verb === 'look' && s.weather === 'rain') spot = 'booth';
+  if (UPHILL.includes(s.place)) {
+    const beats = uphill(s, verb, spot, item);
+    if (beats) return beats;
+  }
+  if (item && (verb === 'use' || verb === 'give')) return together(s, item, spot) ?? shrug(s, 'with');
+  switch (verb) {
+    case 'look':
+      if (spot === 'sky') return paco(`look.${s.weather}`);
+      if (spot === 'cow') return [...paco('look.cow'), cue('steak'), ...paco(s.flags.cowSeen ? 'look.cow3' : 'look.cow2'), flag('cowSeen')];
+      return seen(s, spot);
+    case 'talk':
+      return talkTo(s, spot) ?? shrug(s, 'talk');
+    case 'take':
+      return takeIt(s, spot) ?? shrug(s, 'take');
+    case 'moan':
+      return moanAbout(s, spot) ?? shrug(s, 'moan');
+    case 'use':
+      if (spot === 'path') return leave(s);
+      if (spot === 'back') return goTo(s, 'beach');
+      if (spot === 'up') return climb(s);
+      if (spot === 'down') return goTo(s, 'harbour');
+      if (spot === 'out') return out(s);
+      if (spot === 'phone') return talkTo(s, 'phone')!;
+      if (spot === 'sink') return dishes(s);
+      if (spot === 'hill') return s.place === 'square' ? uphillFrom(s) : paco('look.hill');
+      if (spot === 'fountain' || spot === 'pipes' || spot === 'wreck' || spot === 'castle' || spot === 'stall' || spot === 'trumpet' || spot === 'drawers' || spot === 'till' || spot === 'sofa' || spot === 'church' || spot === 'statue' || spot === 'cat' || spot === 'bollard' || spot === 'tally') return paco(`use.${spot}`);
+      if (spot === 'shop') return shop(s);
+      if (spot === 'shopdoor') return [cue('door'), ...goTo(s, 'harbour')];
+      if (spot === 'door') return pub(s);
+      if (spot === 'empty' || spot === 'full') return useCask(s, spot);
+      if (spot === 'sea') return paco('use.sea');
+      if (spot === 'ferry') return has(s, 'ticket') ? sail(s) : paco('use.ferry');
+      return shrug(s, 'use');
+    case 'give':
+      return shrug(s, 'give');
+  }
+}
+
+/** What Fernando promised, and which of it Paco has seen to: the list is also the player's. */
+function promises(s: Story): LineKey[] {
+  const kept: [LineKey, LineKey, boolean][] = [
+    ['promise.fish', 'kept.fish', has(s, 'boot')],
+    ['promise.bill', s.flags.paid ? (s.flags.kissed ? 'kept.billAll' : 'kept.billKiss') : s.flags.kissed ? 'kept.billPay' : 'kept.bill', !!s.flags.bill],
+    ['promise.nuria', times(s, 'sliced') ? 'kept.nuriaSliced' : 'kept.nuria', !!s.flags.fed],
+    ['promise.caber', 'kept.caber', !!s.flags.agreed]
+  ];
+  return [...kept.map(([open, done, yes]) => (yes ? done : open)), s.flags.hat ? 'kept.hat' : 'promise.hat'];
+}
+
+/** Something done to a thing he is carrying. */
+export function handle(s: Story, verb: Verb, item: Item): Beat[] {
+  if (s.talk || s.flags.done || !has(s, item)) return [];
+  s.turn++;
+  if (verb === 'look' && item === 'list') return paco('item.list.look', ...promises(s));
+  if (verb === 'look' && item === 'receipt' && knows(s)) return paco('item.receipt.mine');
+  if (item === 'ticket' && s.flags.staying && verb === 'look') return paco('item.ticket.stamped');
+  if (item === 'boot' && s.flags.shod && (verb === 'look' || verb === 'use')) return paco('item.boot.off');
+  if (item === 'plate' && verb === 'use') return eat(s);
+  if (verb === 'look') return paco(`item.${item}.look`);
+  if (verb === 'use') return item === 'empty' || item === 'full' ? useCask(s, item) : paco(`use.${item}` as LineKey);
+  if (verb === 'moan' && MOANED.includes(item)) return paco(`moan.${item}` as LineKey);
+  if (verb === 'take') return paco('no.takeHeld');
+  return shrug(s, verb);
+}
+
+const MOANED: readonly Item[] = ['list', 'empty', 'full', 'towel', 'boot', 'receipt'];
+const WAYS: Spot[] = ['path', 'back', 'door', 'up', 'down', 'out', 'phone', 'shopdoor', 'lane', 'still', 'gate', 'yard', 'front'];
+const PEOPLE: Spot[] = ['captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer', 'hamish', 'nuria', 'tower', 'band', 'gerald', 'troll', 'goat', 'angels', 'avia', 'ferran', 'dog'];
+
+/** What a plain tap does: the way out is walked, a person is spoken to and anything else is looked at. */
+export function plain(spot: Spot): Verb {
+  if (WAYS.includes(spot)) return 'use';
+  return PEOPLE.includes(spot) ? 'talk' : 'look';
+}
+
+/** A bout as it was left, so that nobody has to begin it again; whatever else he was talking about is easily taken up. */
+function boutIn({ talk, duel, place, flags, asked: told }: Partial<Story>): Pick<Story, 'talk' | 'duel'> {
+  const none = { talk: null, duel: createStory().duel };
+  if (typeof duel !== 'object' || !duel) return none;
+  const { excuse, right, wrong } = duel;
+  const here = {
+    quim: place === 'pub' && !flags?.bill, dolors: place === 'pub' && !flags?.bill, troll: place === 'hill' && flags?.troll && !flags.crossed, washing: place === 'house' && !flags?.washed && told?.includes('avia.table')
+  }[talk as 'quim' | 'dolors' | 'troll' | 'washing'];
+  if (!talk || !here) return none;
+  const known = talk === 'troll' ? VERSES.includes(excuse as Verse) : EXCUSES.includes(excuse as Excuse);
+  const [win, lost] = talk === 'troll' ? [BRIDGE_WIN + 1, BRIDGE_LOSE] : talk === 'washing' ? [SINK_WIN, SINK_LOSE] : [TO_WIN, TO_LOSE];
+  // Quim may be waiting to be told one. She never is, and only she has a last one, for whoever has three.
+  if (!known && excuse !== (talk === 'quim' ? null : 'final')) return none;
+  const score = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < most;
+  if (!score(right, win) || !score(wrong, lost) || (excuse === 'final' && right !== win - 1)) return none;
+  return { talk, duel: { excuse, right, wrong } };
+}
+
+/** A story read back from the device, or null if it is not one this version can carry on. */
+export function restore(text: string | null): Story | null {
+  if (!text) return null;
+  try {
+    const raw = JSON.parse(text) as Partial<Story>;
+    if (!raw || !PLACE_NAMES.includes(raw.place as Place) || !raw.weather || !Object.hasOwn(SPITE, raw.weather)) return null;
+    if (!Array.isArray(raw.items) || !Array.isArray(raw.asked) || typeof raw.flags !== 'object' || !raw.flags) return null;
+    const flags: Story['flags'] = {};
+    for (const f of FLAGS) if (raw.flags[f]) flags[f] = true;
+    if (flags.done) return null;
+    const fresh = createStory();
+    return {
+      place: raw.place!,
+      weather: raw.weather,
+      items: [...new Set(raw.items)].filter(i => ITEMS.includes(i)),
+      flags,
+      ...boutIn({ ...raw, flags }),
+      asked: raw.asked.filter(a => typeof a === 'string'),
+      turn: Number(raw.turn) || 0,
+      count: Object.fromEntries(Object.entries(raw.count ?? {}).map(([k, n]) => [k, Math.max(0, Math.floor(Number(n)) || 0)])),
+      // An older story has none of these, and starts with the two everybody knows.
+      excuses: EXCUSES.filter(e => fresh.excuses.includes(e) || (Array.isArray(raw.excuses) && raw.excuses.includes(e))),
+      answers: EXCUSES.filter(e => Array.isArray(raw.answers) && raw.answers.includes(e)),
+      verses: [...VERSES, ...BLUNT].filter(v => Array.isArray(raw.verses) && raw.verses.includes(v)),
+      away: false,
+      night: null,
+      dance: null
+    };
+  } catch {
+    return null;
+  }
+}

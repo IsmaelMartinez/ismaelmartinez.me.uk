@@ -15,6 +15,7 @@ import {
   PITCH_W,
   PITCH_L,
   BOX_DEPTH,
+  CENTRE_R,
   CENTRE_X,
   CENTRE_Y,
   GOAL_HALF,
@@ -101,6 +102,8 @@ const MINUTES_PER_SECOND = 1.5;
 export const FULL_TIME_MINUTES = 90;
 
 const KICKOFF_FREEZE = 0.6;
+/** How far outside the centre circle the other side's forward waits. */
+const KICKOFF_ROOM = 6;
 /** The scorer gets as long as the corner flag takes; a button cuts it short. */
 export const GOAL_PAUSE = 3.4;
 /** ...but only once everybody has seen it. */
@@ -905,6 +908,13 @@ function placeKickoff(m: MatchState): void {
   taker.y = CENTRE_Y - dir * (DRIBBLE_OFFSET + 1);
   taker.fx = 0;
   taker.fy = dir;
+  // The forward's place in open play is up the pitch, past halfway. For a
+  // kick-off the other side's waits in his own half, on the shoulder of the
+  // circle, where he hides nobody behind him.
+  const waiting = m.players[1 - m.kickoffSide][6];
+  const off = (CENTRE_R + KICKOFF_ROOM) * Math.SQRT1_2;
+  waiting.x = CENTRE_X + dir * off;
+  waiting.y = CENTRE_Y + dir * off;
   m.phase = 'kickoff';
   m.phaseTimer = KICKOFF_FREEZE;
 }

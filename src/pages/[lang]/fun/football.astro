@@ -625,6 +625,11 @@ const columns = t('fun.football.duel.columns').split(',');
       padding: 2px 0 max(var(--space-sm), env(safe-area-inset-bottom));
     }
 
+    .is-full .duel-bar,
+    .is-full .game-header:not(#_) {
+      padding-inline: var(--space-sm);
+    }
+
     .is-full .cabinet:not(#_) {
       gap: var(--space-xs);
     }
@@ -782,7 +787,13 @@ const columns = t('fun.football.duel.columns').split(',');
       color: #fff;
       white-space: nowrap;
     }
+  }
 
+  /*
+   * And with two thumbs under it. With a mouse there is no pad for the
+   * header's buttons to stand over, and they keep their own column.
+   */
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
     /*
      * The header's buttons go over the thumb's, where there is nothing, and
      * not in a column of their own: its width is a whole step of the picture.
@@ -833,6 +844,20 @@ const columns = t('fun.football.duel.columns').split(',');
       padding: 0 var(--space-sm);
       min-height: 36px;
       font-size: 0.7rem;
+    }
+
+    /* The top of the picture has the score in it on the smallest phones. */
+    .is-full .duel-bar:not(#_) > span {
+      position: static;
+      max-width: 7.5rem;
+      padding: 0;
+      transform: none;
+      background: none;
+      color: inherit;
+      font-size: 0.7rem;
+      line-height: 1.2;
+      text-align: right;
+      white-space: normal;
     }
   }
   /*

@@ -282,27 +282,38 @@ export function initFootballGame(): void {
     const { w, h, scale } = tall ?? { w: FB_W, h: FB_H, scale: integerScale(availW, availH, dpr) };
     // The ratio is part of the answer, not just the scale: the same whole
     // scale at a different dpr is a different CSS box.
-    const now = `${w} ${h} ${scale} ${dpr}`;
+    // The menus are drawn on the same canvas, so it is never smaller than they
+    // could be: a tall match may be a few pixels narrower than the box.
+    const menus = integerScale(availW, availH, dpr);
+    const width = Math.max(w * scale, FB_W * menus);
+    const height = Math.max(h * scale, FB_H * menus);
+    const now = `${w} ${h} ${width} ${height} ${dpr}`;
     if (now === fitted) return;
     fitted = now;
     renderer.setTall(tall);
-    canvas.width = w * scale;
-    canvas.height = h * scale;
+    canvas.width = width;
+    canvas.height = height;
     // Assigning width wipes the context state, smoothing included.
     ctx.imageSmoothingEnabled = false;
     // The CSS box is the backing store divided by the device ratio, so it
     // covers exactly that many device pixels: a 1:1 blit, no resampling.
-    canvas.style.width = `${(w * scale) / dpr}px`;
-    canvas.style.height = `${(h * scale) / dpr}px`;
+    canvas.style.width = `${width / dpr}px`;
+    canvas.style.height = `${height / dpr}px`;
   }
   fitCanvas();
   watchDisplay(canvas, fitCanvas);
 
   const toastArea = el('toast-area');
   const { show: showToast } = createToaster(toastArea as HTMLElement);
-  // Ahead of the board's own, which sends whatever it has been shown by then.
-  listenUntilSwap(window, 'pagehide', () => showBoard());
-  document.addEventListener('astro:before-swap', () => showBoard(), { once: true });
+  // Ahead of the board's own, which sends whatever it has been shown by then:
+  // a run that is over reaches it, however early the page is left.
+  const goodbye = () => {
+    if (screen === 'match' && match?.phase === 'over' && !match.pendingShootout) settleMatch(false);
+    if (run?.over && !submitted) finishRun();
+    showBoard();
+  };
+  listenUntilSwap(window, 'pagehide', goodbye);
+  document.addEventListener('astro:before-swap', goodbye, { once: true });
   const board = initScoreboard(el('highscores'));
 
   /**
@@ -650,18 +661,49 @@ export function initFootballGame(): void {
    * a visit, so that whoever closes it again is taken at their word.
    */
   let offered = false;
-  function fillPhone(): void {
-    if (offered || isExpanded(canvas) || !window.matchMedia('(pointer: coarse)').matches) return;
+  el('full-btn')?.addEventListener('click', () => {
     offered = true;
-    el('full-btn')?.click();
+  });
+  /** Fingers on the screen now. */
+  const down = new Set<number>();
+  /** What waits for the last of them to leave. */
+  let onceUp: (() => void) | null = null;
+  function fillPhone(): void {
+    if (offered || !window.matchMedia('(pointer: coarse)').matches) return;
+    offered = true;
+    const open = () => {
+      if (!isExpanded(canvas)) el('full-btn')?.click();
+    };
+    // A browser grants the whole screen only once a touch has ended, and sends
+    // that touch's click to whatever is under it by then, so nothing may move
+    // until both are over.
+    if (down.size) onceUp = open;
+    else open();
   }
+  listenUntilSwap(window, 'pointerdown', e => {
+    if (e.pointerType !== 'mouse') down.add(e.pointerId);
+  });
+  const lifted = (e: PointerEvent) => {
+    down.delete(e.pointerId);
+    if (down.size || !onceUp) return;
+    setTimeout(onceUp, 50);
+    onceUp = null;
+  };
+  listenUntilSwap(window, 'pointerup', lifted);
+  listenUntilSwap(window, 'pointercancel', lifted);
 
   // A call, another app, a locked phone: whatever was held is let go of, and a
   // game against the machine waits. One against a friend cannot.
   const leave = () => {
     thumbs.release();
     keys.clear();
-    if (inPlay() && !online) togglePause();
+    if (!inPlay() || online) return;
+    // A kick that was being held is not taken by coming back.
+    if (screen === 'shootout' && shootout?.phase === 'aim') {
+      shootout.charge = 0;
+      shootout.prevA = false;
+    }
+    togglePause();
   };
   listenUntilSwap(window, 'blur', leave);
   const onHidden = () => {
@@ -749,6 +791,8 @@ export function initFootballGame(): void {
   function showBoard(): void {
     if (boardIn === null) return;
     boardIn = null;
+    // Whoever was tapping the picture away must not send the initials off with it.
+    shownFor = 0;
     if (run) board.show(runScore(run));
   }
 
@@ -1256,6 +1300,8 @@ export function initFootballGame(): void {
       if (match.phase === 'over' && (whistled += dt) >= WHISTLE_HOLD) {
         if (match.pendingShootout) {
           shootout = createShootout({ difficulty: difficultyFor(run) * (1 - easeFor(run)) });
+          // A button still down from the match is not the first kick's.
+          shootout.prevA = input.a;
           screen = 'shootout';
           playScene('shootout', stageTempo(run));
           audio.setLayer('drums', true);

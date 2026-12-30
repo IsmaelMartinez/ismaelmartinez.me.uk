@@ -20,8 +20,8 @@ export const DEAD_R = 8;
 export const FULL_R = 44;
 /** How far beside a button a thumb may come down and still have it. */
 export const NEAR = 36;
-/** How far off the button it holds a thumb may wander, or a wobble would let a shot go. */
-export const HOLD = 26;
+/** How far off the button it holds a thumb may wander: further than it may land, or the first wobble would let a shot go. */
+export const HOLD = NEAR + 8;
 /** How far the drawn stick goes to meet the thumb, so that it stays off the picture. */
 const MEET = 34;
 
@@ -106,7 +106,9 @@ export function wireThumbs(
   /** Pressed and not read by the game yet: a tap shorter than a frame still counts. */
   const fresh = new Set<Key>();
 
-  const boxes = () => buttons.map(([key, button]) => [key, button.getBoundingClientRect()] as const);
+  /** The buttons there are now: one with no word on it is not shown, and must not catch a thumb. */
+  const boxes = () =>
+    buttons.filter(([, button]) => button.textContent?.trim()).map(([key, button]) => [key, button.getBoundingClientRect()] as const);
 
   function sync(): void {
     for (const [key, button] of buttons) {
@@ -156,7 +158,9 @@ export function wireThumbs(
       // Anywhere else only a finger counts, on the cabinet and in play.
       if (e.pointerType === 'mouse' || !playing() || !on.closest('.cabinet')) return;
       if (on.closest('button, a, input, dialog')) return;
-      if (at.x >= window.innerWidth / 2) {
+      // With the stick taken a second finger is after a button, and on a narrow
+      // phone the nearest one begins left of the middle.
+      if (at.x >= window.innerWidth / 2 || steering !== -1) {
         const key = keyUnder(boxes(), at);
         if (!key) return;
         touched();

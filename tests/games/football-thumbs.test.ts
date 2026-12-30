@@ -65,7 +65,7 @@ describe('thumbs on the page', () => {
     vi.stubGlobal('innerWidth', 390);
     on = true;
     document.body.innerHTML = `<div id="root"><button id="btn-pause"></button><div class="cabinet"><canvas id="picture"></canvas><div id="pad"><div id="stick"><i id="stick-nub"></i></div>
-      <button id="btn-pass"></button><button id="btn-cross"></button><button id="btn-shoot"></button></div></div></div>`;
+      <button id="btn-pass">PASS</button><button id="btn-cross">CROSS</button><button id="btn-shoot">SHOOT</button></div></div></div>`;
     for (const [key, id] of [['a', 'btn-shoot'], ['b', 'btn-cross'], ['c', 'btn-pass']] as const) {
       const box = BOXES.find(([k]) => k === key)![1];
       document.getElementById(id)!.getBoundingClientRect = () => box as DOMRect;
@@ -107,6 +107,30 @@ describe('thumbs on the page', () => {
     finger('pointerup', 2, 310, 612, 'btn-pass');
     expect(pads).toEqual({ a: false, b: false, c: false });
     expect(stick.active).toBe(true);
+  });
+
+  it('keeps a button through the wobble of a thumb that landed beside it', () => {
+    finger('pointerdown', 2, 340, 516 - NEAR + 1, 'pad');
+    thumbs.seen();
+    finger('pointermove', 2, 341, 516 - NEAR, 'pad');
+    thumbs.seen();
+    expect(pads.b).toBe(true);
+  });
+
+  it('gives a second finger the pass, though on a narrow phone it begins left of the middle', () => {
+    vi.stubGlobal('innerWidth', 430);
+    finger('pointerdown', 1, 60, 580, 'stick');
+    finger('pointerdown', 2, 190, 610, 'pad');
+    expect(pads.c).toBe(true);
+  });
+
+  it('never gives a thumb to a button that is not shown', () => {
+    for (const id of ['btn-pass', 'btn-cross']) document.getElementById(id)!.textContent = '';
+    finger('pointerdown', 2, 282, 610, 'pad');
+    expect(pads).toEqual({ a: true, b: false, c: false });
+    thumbs.seen();
+    finger('pointermove', 2, 270, 610, 'pad');
+    expect(pads).toEqual({ a: true, b: false, c: false });
   });
 
   it('counts a tap that is over before the game has looked', () => {

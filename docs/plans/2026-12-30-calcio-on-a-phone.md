@@ -17,6 +17,7 @@ What was done:
 - **Two thumbs** (`thumbs.ts`): the left half of the cabinet is the stick and it follows the thumb; a button is had by a thumb beside it, and one rolled into the next presses the next; the page cannot scroll away in play.
 - **A finger on the team grid opens that side**, and NO means no. Both used to be "go on".
 - **Results wait for whoever is still pressing**: the whistle is left on the pitch, a result ignores presses for a moment, and the last picture of a run stands before the initials are asked for.
+- **A run that is over reaches the board** however early the page is left.
 - **A press held across the whistle no longer takes the first penalty**, and a game that is left pauses itself.
 
 Left for the next round, all of it measured already: a pass with nobody in the stick's direction goes to nobody (about half of a beginner's), a man standing still on the ball is hardly ever tackled, one's own keeper cannot be used, the camera shows less ahead of a runner than behind him, and nothing shows how long a shot has been held.

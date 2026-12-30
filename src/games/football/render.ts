@@ -1335,7 +1335,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // The camera window first, so a player on its edge is never hidden by it.
     const vx = radarX(clamp(camera.x, 0, PITCH_W));
     const vy = radarY(clamp(camera.y, 0, PITCH_L));
-    const vw = Math.round((shown.w / PITCH_W) * radar.w);
+    const vw = Math.min(radar.w, Math.round((shown.w / PITCH_W) * radar.w));
     const vh = Math.round((shown.h / PITCH_L) * radar.h);
     frame(ctx, Math.min(vx, radar.x + radar.w - vw), Math.min(vy, radar.y + radar.h - vh), vw, vh, 1, PALETTE.radarView);
 
@@ -1385,9 +1385,14 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   }
 
   function setTall(next: { w: number; h: number } | null): void {
+    const { w, h } = shown;
     tall = next;
     shown.w = next ? next.w : VIEW_W;
     shown.h = next ? next.h - STRIP : VIEW_H;
+    // What was in the middle stays there, or a phone that is turned loses the ball.
+    follow.x = clamp(follow.x + (w - shown.w) / 2, CAMERA_MIN_X, cameraMax(shown).x);
+    follow.y = clamp(follow.y + (h - shown.h) / 2, CAMERA_MIN_Y, cameraMax(shown).y);
+    placeCamera();
     radar = next ? { x: next.w - STRIP_RADAR.w - 3, y: 2, ...STRIP_RADAR } : RADAR;
   }
 
@@ -1495,7 +1500,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     const banner = view.banner === undefined ? bannerFor(m) : view.banner;
     // Clear of the ball for anything about to be played.
     const live = m.phase === 'kickoff' || m.phase === 'restart';
-    const top = !live || view.banner !== undefined ? Math.round(shown.h * 0.41) : camera.y < CENTRE_Y - shown.h ? shown.h - 72 : 34;
+    const top = !live || view.banner !== undefined ? Math.round(shown.h * 0.41) : m.ball.y < CENTRE_Y ? shown.h - 72 : 34;
     // A goal is the scorer's: the word stands at whichever end of the frame he is not.
     const clear = scorer !== null ? (m.ball.y < CENTRE_Y ? shown.h - 38 : 34) : top;
     if (banner) bannerWord(banner, shown.w / 2, view.banner === undefined ? clear : top);

@@ -1,13 +1,14 @@
 /** The Drookit Donkey with everybody in it: the bout at the bar and what the room makes of it, and how far the bill has got. */
 import { hash01 } from '../engine';
+import { drawHalo } from './angels';
 import { glow, oval, slab, stroke, type Ctx } from './brush';
 import { dolors, quim, stool, type Bout } from './crew';
 import { barAfter, beatOf, DANCE, drawAlone, drawApron, drawCouple, HOLDING } from './dance';
-import { chambers, dominoes, granny, type Winnings } from './elders';
+import { bottled, chambers, dominoes, granny, type Winnings } from './elders';
 import { armsOf } from './acting';
 import type { Look, Moment } from './figure';
 import { GERALD } from './gerald';
-import { bar, crumbs, drier, empties, fire, floorLight, framed, glare, glass, limelight, loaf, once, outlook, plates, sill, slate, washed } from './inside';
+import { bar, crumbs, drier, empties, fire, floorLight, framed, glare, glass, limelight, loaf, once, outlook, plates, pubRoom, sill, slate, TABLE_FOUR, washed } from './inside';
 import { drawHer, drawKiss, gloved, kissing, lemon } from './kiss';
 import type { LineKey } from './lines/en';
 import { CAST, drawDonkey, drawPaco, passer, person } from './people';
@@ -85,6 +86,13 @@ function dim(ctx: Ctx): void {
   for (const x of [559, 736]) glow(ctx, x, 80, 62, '255,214,130');
 }
 
+/** Table four has its light from a ring on a flex. It has been there for seventy-five years, and hums. */
+function ring(ctx: Ctx, t: number, still: boolean): void {
+  slab(ctx, '#2a1a26', TABLE_FOUR - 1, 24, 2, 34);
+  for (const s of [-1, 1]) stroke(ctx, '#2a1a26', 1, TABLE_FOUR, 56, TABLE_FOUR + s * 14, 72);
+  glow(ctx, TABLE_FOUR, 76, 46, '255,222,120');
+  drawHalo(ctx, TABLE_FOUR, 70, still ? 1 : t, 1);
+}
 /** Seconds it takes her to come out from behind the bar. */
 const LEAVES = 1.25;
 /** Seconds that a taken loaf is missed. */
@@ -222,6 +230,9 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     const going = f.bill !== null && !s.flags.bill && out > DROP && bumped === null;
     const hop = (x: number) => (going && Math.abs(end - x) < 34 ? 10 : 0);
 
+    // She has given it back, and the corner is as dark as it is.
+    const unlit = !!s.flags.halo || s.items.includes('halo');
+    if (unlit) once(ctx, 'unlit', 0, 0, 1000, 360, c => pubRoom(c, false));
     // Rain on the window, or whatever he has asked for.
     outlook(ctx, weather, LIGHT[weather].sky, t);
     sill(ctx);
@@ -235,6 +246,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
       person(ctx, x, 288 - hop(x), passer(i), { face: turn(x, x < 400 ? 1 : -1), clock: hush || kiss ? 0 : own('crowd'), arms: good || hop(x) || (x < 400 && slammed) ? 'up' : 'hold', talking: says('crowd') });
     }
     // Table four.
+    if (!unlit) ring(ctx, t, f.still);
     // Under it, on purpose, within reach of his clients.
     const caller = f.paco.x < 160 && !f.paco.walking;
     chambers(ctx, 178, 298, feeOf(f, line), c => person(c, caller ? 184 : 172, 296, CAST.lawyer, { face: caller ? -1 : 1, clock: own('lawyer'), talking: says('lawyer'), sitting: true, arms: 'hold' }));
@@ -247,7 +259,8 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     const finds = line === 'gran.holes' ? 0 : line === 'gran.double' && !f.still ? (age < SLAM * 0.6 ? 1 : age < SLAM + 0.3 ? 2 : null) : null;
     person(ctx, 296, 266, conducts ? CONDUCTOR[stopped ? 0 : beat] : finds !== null ? FINDS[finds] : CAST.granny, { face: turn(296, 1), clock: own('granny'), talking: says('granny'), sitting: true, arms: good || line === 'gran.double' ? 'up' : 'hold' });
     if (kept && line === 'gran.gerald') him('wave');
-    dominoes(ctx, 298, 298, table(ctx, f, line, age));
+    dominoes(ctx, TABLE_FOUR, 298, table(ctx, f, line, age));
+    if (unlit) bottled(ctx, TABLE_FOUR - 24, 264, t);
     if (kept || line === 'ger.lunch') soup(ctx, 270, 262, t);
     lunch(ctx, f, line, age);
     loser(ctx, f, line);
@@ -303,10 +316,10 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
       dim(ctx);
       ctx.restore();
     }
-    const { boot, talking } = f.paco;
+    const { boot, talking, hat = false } = f.paco;
     if (holding !== null && !meets(ctx, f, s.dance, holding)) return;
     const open = holding === null ? 0 : 1 - Math.min(1, Math.max(0, (holding - HOLDING[s.dance] + 0.75) / 0.6));
-    drawCouple(ctx, { who: s.dance, age: danced, stopped: stopped || holding !== null, open, talking: talking ? 'paco' : says(s.dance) ? s.dance : null, shut: line === 'waltz.sorry', boot, clock: f.still && !talking && !says(s.dance) ? 0 : clock });
+    drawCouple(ctx, { who: s.dance, age: danced, stopped: stopped || holding !== null, open, talking: talking ? 'paco' : says(s.dance) ? s.dance : null, shut: line === 'waltz.sorry', boot, hat, clock: f.still && !talking && !says(s.dance) ? 0 : clock });
   };
 }
 

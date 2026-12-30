@@ -1,5 +1,6 @@
 /** Getting about: the weather, the doors, and what happens the first time he walks in anywhere. */
 import { SPITE, again, ask, asked, change, cue, flag, has, paco, say, talk, times, type Beat, type Story } from './beats';
+import { aired } from './butcher';
 import type { LineKey } from './lines/en';
 import type { Place } from './places';
 import { overCask } from './uphill';
@@ -26,6 +27,7 @@ export function spite(s: Story): Beat[] {
   if (s.place === 'pub') {
     if (!asked(s, 'window')) beats.push(...say('crowd', 'window.you', 'window.washing'), ask('window'));
   } else if (s.place === 'still') beats.push(...overCask(s, next));
+  else if (s.place === 'butcher') beats.push(...aired(s, next));
   else if (count === 9) beats.push(...say('title', 'moan.friend'));
   else if (next === 'rain' && count > 12 && !asked(s, 'named')) beats.push(...say('title', 'moan.named'), ...paco('moan.thanks'), ask('named'));
   if (next === 'rain' && s.place === 'beach' && !s.flags.cowGone) {
@@ -49,7 +51,11 @@ function court(s: Story): Beat[] {
 }
 
 export function goTo(s: Story, place: Place): Beat[] {
-  const moved = change(x => void (x.place = place), 'place');
+  const moved = change(x => {
+    // Somebody answers what he has written, as soon as his back is turned.
+    if (x.place === 'harbour' && place !== 'harbour' && asked(x, 'poster.wrote') && !asked(x, 'poster.read')) x.asked.push('poster.read');
+    x.place = place;
+  }, 'place');
   const tea = place === 'harbour' && s.weather === 'rain' ? court(s) : [];
   return [moved, ...(tea.length ? tea : news(s, place))];
 }
@@ -58,16 +64,28 @@ export function goTo(s: Story, place: Place): Beat[] {
 function news(s: Story, place: Place): Beat[] {
   const f = s.flags;
   const all: readonly (readonly [Place, string, unknown, () => Beat[]])[] = [
-    ['harbour', 'quay', f.bill && f.meanwhile && !f.invited, () => say('fernando', 'news.quay')],
+    ['harbour', 'quay', f.bill && f.meanwhile && !f.invited && ['captain.', 'fisher.'].every(who => s.asked.some(a => a.startsWith(who))), () => say('fernando', 'news.quay')],
+    // Whatever is humming in his trousers is remarked on first.
+    ['square', 'haloSquare', has(s, 'halo'), () => say('hamish', 'halo.hamish')],
+    ['shop', 'haloShop', has(s, 'halo'), () => say('gerald', 'halo.gerald')],
+    ['pub', 'haloPub', has(s, 'halo'), () => say('lawyer', 'halo.lawyer')],
+    ['hill', 'haloHill', has(s, 'halo'), () => say('troll', 'halo.ramon')],
+    ['harbour', 'haloQuay', has(s, 'halo') && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'halo.captain')],
     ['harbour', 'open', f.sawShop && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.open')],
+    ['pub', 'round', f.against, () => say('quim', 'news.round')],
     ['pub', 'tea', f.courted, () => say('quim', 'news.tea')],
     ['pub', 'shod', f.shod, () => say('crowd', 'news.shod')],
     ['pub', 'fed', f.fed && f.bill, () => say('dolors', 'news.fed')],
     ['pub', 'splash', times(s, 'splash') > 0, () => say('crowd', 'news.splash')],
     ['pub', 'troll', f.crossed, () => say('quim', 'news.troll')],
     ['harbour', 'troll', f.crossed && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.phone')],
+    ['square', 'tuesday', f.against, () => [...say('hamish', 'news.tuesday'), ...paco('news.tuesday2'), ...say('hamish', 'news.tuesday3')]],
     ['square', 'troll', f.crossed, () => say('tower', 'news.crossed')],
     ['hill', 'smell', f.sent && !f.sawHouse, () => say('troll', 'news.smell')],
+    ['hill', 'washed', f.washed, () => say('troll', 'news.washed')],
+    ['hill', 'tabled', has(s, 'table'), () => say('title', 'news.tabled')],
+    ['still', 'soap', f.washed && f.angels, () => say('remei', 'news.soap')],
+    ['harbour', 'sign', times(s, 'signpost') % 2 === 1 && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.sign')],
     ['square', 'danced', f.danced && f.sawSquare, () => [...say('hamish', 'news.danced'), ...paco('news.danced2')]],
     ['square', 'gerald', f.gerald && f.sawSquare, () => say('tower', 'news.gerald')]
   ];
@@ -78,7 +96,7 @@ function news(s: Story, place: Place): Beat[] {
 /** The way off the beach. */
 export function leave(s: Story): Beat[] {
   if (!s.flags.cowGone) return paco('path.cow');
-  if (!has(s, 'empty') || !has(s, 'full')) return paco('path.casks');
+  if (!(has(s, 'empty') || has(s, 'table')) || !has(s, 'full')) return paco('path.casks');
   return [...goTo(s, 'harbour'), ...(s.flags.sawHarbour ? [] : [flag('sawHarbour'), ...paco('harbour.first')])];
 }
 
@@ -151,7 +169,7 @@ export function out(s: Story): Beat[] {
       s,
       ...say('avia', 'mean.thin'),
       ...say('ferran', 'mean.soup'),
-      ...say('avia', 'mean.sent'),
+      ...say('avia', 'mean.sent'), again('war'),
       ...say('ferran', 'mean.passes'),
       ...say('dog', 'mean.dog'),
       ...say('avia', 'mean.eat')

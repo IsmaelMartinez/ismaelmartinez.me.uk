@@ -5,6 +5,7 @@ import { at, front, lamp, oval, poly, slab, stroke, words, type Ctx } from './br
 import { PIXEL } from './pixels';
 import { DRIPPING, H, SPLASH, WIDTH } from './places';
 import type { Shapes } from './fog';
+import { signed } from './signs';
 import { picture } from './tones';
 
 /** Everything here but the houses is measured in pixels of the picture, two units to each. */
@@ -689,7 +690,7 @@ function stall(ctx: Ctx): void {
   slab(ctx, '#a84a50', 156, 106, 60, 1);
   slab(ctx, '#c99a4c', 156, 106, 1, 7);
   slab(ctx, '#7a4a30', 215, 106, 1, 7);
-  words(ctx, 'CARN · MEAT', 186, 112, 5, '#fff3d0');
+  words(ctx, signed('meat'), 186, 112, 5, '#fff3d0');
   for (let i = 0; i < 12; i++) {
     const [top, face, flap, edge] = i % 2 ? ['#fffaf0', '#f3e6d0', '#d8c6b8', '#a8929a'] : ['#ee7a62', '#d24c42', '#a83440', '#702438'];
     const x = 156 + i * 5;

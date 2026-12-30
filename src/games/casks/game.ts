@@ -5,31 +5,35 @@ import { hint, nudged, step } from './hints';
 import { DANCE, HOLDING } from './dance';
 import { drawIcon, drawTail, iconOf, type Icon } from './icons';
 import type { LineKey, Lines } from './lines/en';
-import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, BURN, STONES, HURLED, INDOORS, BRIDGE_AT, PLACES, SPLASH, spotIn, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
+import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ASIDE, BURN, OVER, STONES, HURLED, INDOORS, BRIDGE_AT, CHAIR, bathing, PLACES, SPLASH, spotIn, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
 import { PIXEL } from './pixels';
 import { rollAt } from './pub';
 import { album } from './album';
-import { dodge, keepOff } from './clear';
-import { cameraFor, cameraIn, createRenderer, dealing, mouthOf, stageOf, strollOf, type Vision } from './render';
+import { dodge, FACELESS, faceAt, keepOff, ROOM, type Box } from './clear';
+import { aloft, cameraFor, cameraIn, createRenderer, dealing, mouthOf, stageOf, strollOf, type Mouth, type Vision } from './render';
 import { stageWidth } from './scene';
+import { DOWNPOUR } from './square';
+import { signsIn } from './signs';
 import { createSound } from './sound';
 import { createSoundtrack, hushAt, moodOf, remembering, sung, type Hush, type Mood } from './soundtrack';
-import { faceOf, SPEECH, TO_LOSE, TO_WIN } from './talk';
-import { BLUNT, NIGHTS, VERSES, act, begin, choices, choose, combine, createStory, handle, plain, restore, visible, type Beat, type Cue, type Flag, type Item, type Speaker, type Story, type Verb } from './story';
+import { challenge, faceOf, SPEECH, TO_LOSE, TO_WIN } from './talk';
+import { BLUNT, NIGHTS, VERSES, act, begin, choices, choose, combine, createStory, handle, plain, restore, run, visible, type Beat, type Cue, type Flag, type Item, type Speaker, type Story, type Verb } from './story';
 import { paintTitle } from './title';
-import { BRIDGE_LOSE, BRIDGE_WIN, SINK_LOSE, SINK_WIN, comeDown } from './uphill';
+import { boutOf, hears } from './bridge';
+import { WARS } from './rooms';
+import { SINK_LOSE, SINK_WIN, comeDown } from './uphill';
 import { sentence } from './words';
 
 const SAVE = 'arcade-save-casks';
 const WALK = 190;
 /** Seconds the story waits after a change, for it to be seen. */
 const PAUSE: Partial<Record<Cue, number>> = {
-  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
-  dunk: 1.7, bleat: 0.5, hook: 1.8, wake: 2.4, choir: 1.4, eat: 1.2, wash: 3.4, sail: 3,
+  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, cauliflower: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
+  dunk: 1.7, bleat: 0.5, hook: 1.8, wake: 2.4, choir: 1.4, eat: 1.2, wash: 3.4, sail: 3, bell: 0.9, hush: 1.4, climb: 1.5, cross: 3, swig: 2.1, pack: 1.7, shows: 1.1,
   cheer: 1.6, throw: 1.7, short: 2.5, meanwhile: 1.1, back: 0.5
 };
 /** What remembers that he has been there before. */
-const SEEN: Partial<Record<Place, Flag>> = { harbour: 'sawHarbour', pub: 'sawPub', square: 'sawSquare', shop: 'sawShop', hill: 'sawHill', still: 'sawStill', house: 'sawHouse' };
+const SEEN: Partial<Record<Place, Flag>> = { harbour: 'sawHarbour', pub: 'sawPub', square: 'sawSquare', shop: 'sawShop', hill: 'sawHill', still: 'sawStill', house: 'sawHouse', butcher: 'sawButcher' };
 /** How long the picture takes to come home from the far end of a new place. */
 const PAN = 2.6;
 /** How far, on the screen, a tap may miss something small. */
@@ -74,6 +78,8 @@ type Point = readonly [number, number];
 interface Saved {
   story: Story;
   at: Point | null;
+  /** What had just been said to him, if he was in the middle of a conversation. */
+  heard: LineKey | null;
 }
 
 /** The story as it was left, and where in the place he was standing. */
@@ -83,19 +89,19 @@ function load(): Saved | null {
     const story = restore(text);
     if (!story) return null;
     // The way down off the church is still to be told, from the top of it.
-    if (story.flags.hat && !story.flags.down) return { story, at: STEEPLE };
-    const at = (JSON.parse(text!) as { at?: unknown }).at;
+    if (story.flags.hat && !story.flags.down) return { story, at: STEEPLE, heard: null };
+    const { at, heard } = JSON.parse(text!) as { at?: unknown; heard?: unknown };
     const [x, y] = Array.isArray(at) ? at.map(Number) : [NaN, NaN];
     const [back, front] = FLOOR[story.place];
-    return { story, at: x > 0 && x < WIDTH[story.place] && y >= back && y <= front ? [x, y] : null };
+    return { story, at: x > 0 && x < WIDTH[story.place] && y >= back && y <= front ? [x, y] : null, heard: typeof heard === 'string' ? (heard as LineKey) : null };
   } catch {
     return null;
   }
 }
 
-function store(s: Story | null, at?: Point): void {
+function store(s: Story | null, at?: Point | null, heard?: LineKey | null): void {
   try {
-    if (s) localStorage.setItem(SAVE, JSON.stringify({ ...s, at }));
+    if (s) localStorage.setItem(SAVE, JSON.stringify({ ...s, at, heard }));
     else localStorage.removeItem(SAVE);
   } catch {
     // Nowhere to keep it: the story is played in one go.
@@ -119,6 +125,7 @@ export function initCasksGame(): void {
   const sayBox = el('choices');
   const hintButton = el('hint-btn');
   const hereButton = el('here-btn');
+  const skipButton = el('skip-btn');
   const panel = root.querySelector<HTMLElement>('.panel')!;
   const verbButtons = [...verbBox.querySelectorAll<HTMLButtonElement>('button')];
 
@@ -126,6 +133,7 @@ export function initCasksGame(): void {
   const music = createSoundtrack(audio);
   const sound = createSound(audio);
   wireSoundToggles(audio);
+  signsIn(document.documentElement.lang);
   const renderer = createRenderer(canvas, ctx, lines['ui.notYet'], lines['ui.banner']);
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -187,8 +195,12 @@ export function initCasksGame(): void {
   let stuckOn = '';
   /** What has been said since the page was opened, and how things stood before the last thing tried. */
   const heard = new Set<LineKey>();
+  /** The verses he has used in the bout he is in. */
+  const spent = new Set<string>();
   let before: string | null = null;
   let fresh = false;
+  /** Everybody with something to say in what is being told. */
+  let company = new Set<Speaker>();
   /** In a conversation, what he may say taking the place of what he may do. */
   let chatting = false;
   /** Whether it is being played with the keyboard, and what that was last on. */
@@ -196,7 +208,11 @@ export function initCasksGame(): void {
   let last: string | null = null;
 
   const busy = () => waiting || queue.length > 0 || left > 0;
-  const nameOf = (spot: Spot): string => lines[(spot === 'sky' ? `spot.${story.weather}` : `spot.${spot}`) as LineKey];
+  /** Whether he is on the ferry again, having been home once. */
+  const skippable = () => story.place === 'deck' && !!story.count.ended;
+  /** What a thing is called just now: up in the house it is always last night, and washing that has woken up is not washing. */
+  const nameOf = (spot: Spot): string =>
+    lines[(spot === 'sky' ? (story.place === 'house' ? 'spot.night' : `spot.${story.weather}`) : spot === 'angels' && story.flags.angels ? 'spot.angelsUp' : `spot.${spot}`) as LineKey];
 
   const whereIs = (spot: Spot): SpotPlace => spotIn(story, spot);
 
@@ -204,7 +220,7 @@ export function initCasksGame(): void {
   const overhead = (spot: Spot): boolean => spot === 'sky' && !INDOORS.includes(story.place);
 
   function sayWhat(): void {
-    const v = verb ?? (pointed ? plain(pointed) : other ? 'look' : null);
+    const v = verb ?? (pointed ? plain(pointed, story) : other ? 'look' : null);
     const talking = story.talk !== null && !busy();
     root.classList.toggle('is-asked', talking);
     told.style.removeProperty('--fit');
@@ -228,8 +244,7 @@ export function initCasksGame(): void {
   /** Keeps what he has to answer in sight while he thinks: the whole of it in a bout, and otherwise as much of the end of it as there is room for. */
   function repeat(): void {
     const { excuse } = story.duel;
-    const by = { troll: 'tv', washing: 'av', dolors: 'dex', quim: 'ex' }[story.talk as string];
-    const key = excuse && by ? (`${by}.${excuse}` as LineKey) : heardLast;
+    const key = challenge(story) ?? heardLast;
     // What they do while they say it has been seen.
     const said = key ? lines[key].replace(/^\([^)]*\)\s*(?=\S)/, '') : '';
     const parts = said.match(/.+?(?:[.!?…]+[)»”"’]*(?=\s|$)|$)\s*/g) ?? [said];
@@ -241,7 +256,7 @@ export function initCasksGame(): void {
       told.style.removeProperty('--fit');
       // In one piece, since the line itself is laid out as a grid.
       const all = document.createElement('span');
-      all.append(/^\(.*\)$/.test(text) || !text ? text || '\u00a0' : quoted(text, story.talk === 'troll' && excuse !== 'final'));
+      all.append(/^\(.*\)$/.test(text) || !text ? text || '\u00a0' : quoted(text, story.talk === 'troll' && excuse !== 'final' && hears(story)));
       told.replaceChildren(all);
       for (let k = 0.92; k > (excuse ? 0.6 : 0.72) && spills(); k -= 0.08) told.style.setProperty('--fit', String(k));
       if (excuse || !spills()) return;
@@ -267,7 +282,7 @@ export function initCasksGame(): void {
 
   /** How the bout stands: a pip for each one he has to win, and under them one for each he can lose. */
   function tellScore(on: boolean): void {
-    const most = { dolors: [TO_WIN, TO_LOSE], troll: [BRIDGE_WIN, BRIDGE_LOSE], washing: [SINK_WIN, SINK_LOSE] }[story.talk as string];
+    const most = { dolors: [TO_WIN, TO_LOSE], troll: boutOf(story), washing: [SINK_WIN, SINK_LOSE] }[story.talk as string];
     score.hidden = !on || !most;
     if (score.hidden || !most) return;
     const { right, wrong } = story.duel;
@@ -281,6 +296,7 @@ export function initCasksGame(): void {
       }));
       return row;
     };
+    score.classList.toggle('is-many', win > 8);
     score.replaceChildren(pips(right, win), pips(wrong, lose));
     score.setAttribute('aria-label', sentence(lines['ui.score'], { right: String(right), win: String(win), wrong: String(wrong), lose: String(lose) }));
   }
@@ -342,24 +358,16 @@ export function initCasksGame(): void {
     // The keyboard is left on the line being said, and given something to press after it.
     if (!talking && sayBox.contains(document.activeElement)) speech.focus({ preventScroll: true });
     sayBox.hidden = !talking;
-    if (story.talk === null && !busy()) heardLast = null;
+    if (story.talk === null && !busy()) {
+      heardLast = null;
+      spent.clear();
+    }
     // For as long as the bout lasts, so that nothing grows and shrinks between one verse and the next.
     panel.classList.toggle('is-verse', story.talk === 'troll');
     verbBox.hidden = pocketBox.hidden = talking;
     if (talking) {
       chatting = true;
-      sayBox.replaceChildren(
-        ...choices(story).map(c => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.dataset.choice = c.id;
-          const verse = story.talk === 'troll';
-          b.append(rhymed(lines[c.line], verse && (VERSES as readonly string[]).includes(c.id)));
-          // What rhymes with nothing is mostly short, and two go in the room of one.
-          b.classList.toggle('is-short', verse && lines[c.line].length < 34);
-          return b;
-        })
-      );
+      answers();
       sayBox.scrollTop = 0;
       sayBox.querySelector('button')?.focus({ preventScroll: true });
     } else if (!busy() && (chatting || (keyed && document.activeElement === document.body))) {
@@ -369,15 +377,34 @@ export function initCasksGame(): void {
       ((keyed && back && root.querySelector<HTMLButtonElement>(back)) || verbButtons[0]).focus({ preventScroll: true });
     }
     root.classList.toggle('is-busy', busy());
+    root.classList.toggle('is-skippable', skippable());
     hereButton.setAttribute('aria-disabled', String(story.talk !== null));
     mark();
     lay();
-    if (talking && story.duel.excuse === 'final' && story.talk === 'troll') {
-      // The one thing he has never been able to say comes last, and has to be seen.
-      sayBox.scrollTop = sayBox.scrollHeight;
-      more();
-    }
     sayWhat();
+  }
+
+  /** What he may say. In verse there can be a great deal of it, so what he has not used yet comes first and what closes it stays at the foot of it. */
+  function answers(): void {
+    const verse = story.talk === 'troll';
+    const isVerse = (id: string) => (VERSES as readonly string[]).includes(id);
+    const closing = (id: string) => id === 'wait' || id === 'enough';
+    const all = choices(story);
+    const used = (id: string) => verse && isVerse(id) && spent.has(id);
+    const list = [...all.filter(c => !used(c.id)), ...all.filter(c => used(c.id))].sort((a, b) => Number(closing(a.id)) - Number(closing(b.id)));
+    sayBox.replaceChildren(
+      ...list.map(c => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.choice = c.id;
+        b.append(rhymed(lines[c.line], verse && isVerse(c.id) && hears(story)));
+        // What rhymes with nothing is mostly short, and two go in the room of one.
+        b.classList.toggle('is-short', verse && lines[c.line].length < 34);
+        return b;
+      })
+    );
+    // The one thing he has never been able to say has its place at the foot of the list, whatever is above it.
+    sayBox.classList.toggle('is-last', verse && closing(list.at(-1)!.id));
   }
 
   /** Makes room for the whole of the list on show, or else for as many whole rows of it as there are, with an arrow beside them. */
@@ -391,11 +418,14 @@ export function initCasksGame(): void {
     if (!fits()) panel.classList.add('is-tight');
     if (!fits()) {
       panel.classList.add('is-long');
-      if (list === sayBox) list.style.setProperty('--row', `${Math.max(...[...list.children].map(b => (b as HTMLElement).offsetHeight))}px`);
+      if (list === sayBox) list.style.setProperty('--row', `${Math.max(...[...list.children].map(b => (list.classList.contains('is-last') && b === list.lastElementChild ? 0 : (b as HTMLElement).offsetHeight)))}px`);
       list.scrollTop = 0;
       const { top, bottom } = list.getBoundingClientRect();
-      const whole = [...list.children].map(b => b.getBoundingClientRect().bottom).filter(b => b <= bottom + 1);
-      if (whole.length) list.style.maxHeight = `${Math.max(...whole) - top}px`;
+      // With the one at the foot of it, which the others go by behind.
+      const last = list.classList.contains('is-last') ? (list.lastElementChild as HTMLElement) : null;
+      const foot = last ? last.offsetHeight + parseFloat(getComputedStyle(list).rowGap) : 0;
+      const whole = [...list.children].filter(b => b !== last).map(b => b.getBoundingClientRect().bottom).filter(b => b <= bottom - foot + 1);
+      if (whole.length) list.style.maxHeight = `${Math.max(...whole) - top + foot}px`;
       list.scrollTop = at;
     }
     more();
@@ -447,12 +477,37 @@ export function initCasksGame(): void {
     tell(hint(story));
   }
 
+  /** The faces of everybody else he is having words with, which are half of what there is to look at. */
+  function faces(who: Speaker): Box[] {
+    if (story.night || story.dance) return [];
+    return [...new Set([...company, ...(story.talk ? [faceOf(story.talk)] : [])])].flatMap(other => {
+      if (other === who || other === 'paco' || FACELESS.includes(other)) return [];
+      const at = mouthOf(other, story, { x, y }, sitting, camera);
+      return at.below || at.beside || !HEADS[stageOf(story)][other as Cast] ? [] : [faceAt(other, at.x, at.y)];
+    });
+  }
+
+  /** Where somebody's words go. Beside a taller face they keep to the side that is away from it. */
+  function mouth(who: Speaker): Mouth {
+    const his = who === 'paco' || who === 'fernando';
+    const at = mouthOf(who, story, { x, y }, sitting, camera, line, clock - since);
+    if (at.beside || at.below || at.from !== undefined || at.to !== undefined || !his) return at;
+    const left = cameraIn(story, { x, y });
+    let [from, to] = [left, left + W];
+    for (const [fx, fy, fw] of faces(who)) {
+      if (fy > at.y - 16) continue;
+      if (fx + fw / 2 > at.x && fx - left > ROOM) to = Math.min(to, fx);
+      if (fx + fw / 2 < at.x && left + W - fx - fw > ROOM) from = Math.max(from, fx + fw);
+    }
+    return to - from > ROOM ? { ...at, ...(from > left && { from }), ...(to < left + W && { to }) } : at;
+  }
+
   /** Draws the box in to its longest line, since a line that breaks early leaves the rest of it empty. */
   function snug(): void {
     speech.style.width = speech.style.maxWidth = '';
     if (speaking) {
       // Beside somebody there is only so much room, reckoned from where the picture is going to stop.
-      const at = mouthOf(speaking, story, { x, y }, sitting, camera);
+      const at = mouth(speaking);
       const left = cameraIn(story, { x, y });
       if (at.from !== undefined || at.to !== undefined) {
         const room = Math.min(W, (at.to ?? left + W) - left) - Math.max(0, (at.from ?? left) - left) - 20;
@@ -476,7 +531,7 @@ export function initCasksGame(): void {
   /** Says as much of a line as goes in one balloon, to the end of a sentence, and keeps the rest. */
   function utter(text: string): void {
     const { paddingTop, paddingBottom, lineHeight } = getComputedStyle(speech);
-    const fits = () => Math.round((speech.offsetHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight)) <= ROWS;
+    const fits = () => Math.round((speech.offsetHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight)) <= (story.place === 'square' && aloft({ x, y }) ? ROWS - 1 : ROWS);
     let parts = text.match(/.+?(?:[.!?…][»”")’]*(?=\s|$)|$)\s*/g) ?? [text];
     const show = (n: number) => {
       speech.textContent = parts.slice(0, n).join('').trim();
@@ -498,7 +553,7 @@ export function initCasksGame(): void {
   function place(who: Speaker): void {
     const dot = Math.max(4 / 3, Math.floor((stage.clientWidth / W) * PIXEL * 2) / 2);
     stage.style.setProperty('--dot', `${dot}px`);
-    const at = mouthOf(who, story, { x, y }, sitting, camera, line, clock - since);
+    const at = mouth(who);
     const half = Math.min(50, (speech.offsetWidth / 2 / (stage.clientWidth || 1)) * 100 + 1);
     const tall = ((speech.offsetHeight + 7 * dot) / (stage.clientHeight || 1)) * 100;
     // What it may not cover comes before what it is over, and the edge of the picture before both.
@@ -517,7 +572,10 @@ export function initCasksGame(): void {
     const off = [...keepOff(story, line, who === 'paco' || who === 'fernando', { x, y })];
     // Nor over his face, wherever it is that he stands.
     const standing = !story.night && !story.away && !story.dance && !at.below && y > FLOOR[story.place][0] - 20;
-    if (standing) off.push([x - 22, y - (sitting ? 66 : 90), 44, 40]);
+    if (standing) off.push([x - 22, y - (bathing(story, { x, y }) ? 44 : sitting ? 66 : 90), 44, 40]);
+    // The ham that is being spoken to.
+    if (story.flags.hiding && who !== 'paco') off.push([mouthOf('paco', story, { x, y }, sitting, camera).x - 22, 146, 44, 50]);
+    off.push(...faces(who));
     const [cx, cy] = dodge([camera + (middle / 100) * W - broad / 2, (top / 100) * H - deep, broad, deep], off, [camera, 0, W, H]);
     middle = ((cx + broad / 2 - camera) / W) * 100;
     top = ((cy + deep) / H) * 100;
@@ -564,7 +622,7 @@ export function initCasksGame(): void {
   function cue(name: Cue): number {
     cued = { name, age: 0 };
     sound.cue(name, story.weather);
-    if (name === 'place' && (story.place === 'shop' || was === 'shop')) sound.tinkle();
+    if (name === 'place' && [story.place, was].some(p => p === 'shop' || p === 'butcher')) sound.tinkle();
     switch (name) {
       case 'sail':
       case 'place': {
@@ -589,10 +647,29 @@ export function initCasksGame(): void {
         break;
       }
       case 'dunk':
-        send(BURN, 0.9, 60, STONES);
+        // It lands him in the water, which is a splash, and leaves him there for as long as he has something to say about it.
+        send(BURN, 0.9, 60, [...BURN]);
+        break;
+      case 'sit':
+        send(CHAIR, 0.9);
+        return 1;
+      case 'climb':
+        send(STONES, PAUSE.climb!);
+        splash = DOWNPOUR;
+        break;
+      case 'shows':
+        send(ASIDE, Math.min(1, Math.abs(ASIDE[0] - x) / 160));
+        break;
+      case 'cross':
+        // Ramon goes first.
+        send(OVER, PAUSE.cross!);
+        break;
+      case 'hush':
+        hush = 'all';
         break;
       case 'steak':
       case 'pancetta':
+      case 'cauliflower':
         vision = { of: name, age: 0 };
         break;
       case 'door':
@@ -654,7 +731,7 @@ export function initCasksGame(): void {
     const beat = queue.shift();
     if (!beat) {
       if (story.flags.done) return;
-      store(story, [x, y]);
+      store(story, [x, y], story.talk && heardLast);
       tried();
       if (meant && !story.talk && visible(story).includes(meant)) {
         lit = { spot: meant, left: LIT };
@@ -702,6 +779,7 @@ export function initCasksGame(): void {
     if (beats.length === 0) return refresh();
     // Whatever he was on his way to has been overtaken.
     going = null;
+    company = new Set(beats.flatMap(b => ('line' in b ? [b.who] : [])));
     queue = beats;
     shown = 0;
     unlight();
@@ -718,7 +796,7 @@ export function initCasksGame(): void {
   }
 
   function touch(spot: Spot): void {
-    const v = verb ?? plain(spot);
+    const v = verb ?? plain(spot, story);
     const item = held ?? undefined;
     if (v === 'give' && !item) return attempt(act(story, v, spot));
     const { box, stand } = whereIs(spot);
@@ -751,20 +829,24 @@ export function initCasksGame(): void {
   function tally(): void {
     const { flags, count, items } = story;
     const kept = [items.includes('boot'), flags.bill && flags.paid && flags.kissed, flags.fed, flags.agreed, flags.hat];
+    const sides = [flags.courted, flags.danced, flags.shod, flags.scarf, flags.halo];
     const all: readonly (readonly [LineKey, string | number])[] = [
       ['ui.kept', `${kept.filter(Boolean).length}/${kept.length}`],
+      ['ui.sides', `${sides.filter(Boolean).length}/${sides.length}`],
       ['ui.moaned', count.moans ?? 0],
-      ['ui.plates', count.dishes ?? 0],
+      ['ui.plates', (count.dishes ?? 0) + Number(!!flags.washed)],
       ['ui.soaked', count.splash ?? 0],
       ['ui.sliced', count.sliced ?? 0],
-      ['ui.tea', flags.courted ? 1 : 0],
-      ['ui.danced', Number(!!flags.waltz) + Number(!!flags.danced)],
       ['ui.rude', `${story.verses.length}/${VERSES.length + BLUNT.length}`],
       ['ui.burnt', count.burn ?? 0],
-      ['ui.war', count.war ?? 0],
+      ['ui.run', count.best ?? 0],
+      ['ui.war', `${WARS.filter(w => story.asked.includes(`war.${w}`)).length}/${WARS.length}`],
       ['ui.nights', `${NIGHTS.filter(n => story.asked.includes(`last.${n}`)).length}/${NIGHTS.length}`],
       ['ui.speech', `${SPEECH.filter(who => story.asked.includes(`${who}.speech`)).length}/${SPEECH.length}`]
     ];
+    // Whatever is so many out of so many, and is not all of them.
+    const rest = all.some(([, n]) => typeof n === 'string' && n.split('/')[0] !== n.split('/')[1]);
+    el('end-rest').textContent = lines[rest ? 'ui.rest' : 'ui.restAll'];
     el('album').replaceChildren(...album(story.asked, n => lines[`last.${n}`]));
     el('tally').replaceChildren(
       ...all.map(([key, n]) => {
@@ -797,6 +879,14 @@ export function initCasksGame(): void {
     root.classList.add('is-playing');
     verbButtons[0].focus({ preventScroll: true });
     next();
+    inView();
+  }
+
+  /** The rest of the ending, for whoever has seen it. */
+  function skip(): void {
+    const left = queue;
+    queue = [{ change: s => void run(s, left), cue: 'end' }];
+    next();
   }
 
   function finish(): void {
@@ -806,7 +896,14 @@ export function initCasksGame(): void {
     panel.inert = spotBox.inert = true;
     // The story as it was before he was thrown is still there, to go back down to.
     const down = el('down-btn');
-    down.hidden = !load();
+    const back = load();
+    down.hidden = !back;
+    if (back) {
+      back.story.count.ended = (back.story.count.ended ?? 0) + 1;
+      // Whoever goes back has not been asked yet whether he is sure of leaving.
+      back.story.talk = null;
+      store(back.story, back.at);
+    }
     tally();
     el('end-overlay').style.display = '';
     el('end-overlay').scrollTop = 0;
@@ -816,7 +913,7 @@ export function initCasksGame(): void {
 
   /** Puts him back where he was, or somewhere sensible in the place the story is in. */
   function settle(there: Point | null): void {
-    const at: Record<Place, Point> = { beach: [645, 324], harbour: [780, 324], pub: [440, 326], square: [600, 324], shop: [300, 320], hill: [210, 322], still: [540, 322], house: [250, 334], deck: [262, 316] };
+    const at: Record<Place, Point> = { beach: [645, 324], harbour: [780, 324], pub: [440, 326], square: [600, 324], shop: [300, 320], hill: [210, 322], still: [540, 322], house: [...CHAIR], deck: [262, 316], butcher: [300, 322] };
     put(there ?? at[story.place]);
     // Back in the middle of a bout, he faces whoever it is with.
     const foe = story.talk && HEADS[story.place][faceOf(story.talk) as Cast];
@@ -839,9 +936,13 @@ export function initCasksGame(): void {
     if (roll !== null) want = roll;
     // The two of them, and whoever is out there with a lantern.
     else if (dealing(story, line, cued?.name ?? null)) want = 1044;
+    // Two angels, a hook and him, in the one picture.
+    else if (there === 'still' && story.flags.angels && (story.talk === 'angels' || company.has('remei'))) want = 680;
     else if (speaking && speaking !== 'paco' && speaking !== 'title') {
       const at = mouthOf(speaking, story, { x, y }, sitting, camera).x;
-      if (Math.abs(at - x) > W * 0.42) want = at;
+      // In the house most of them are in the picture as it is.
+      const home = there === 'house' ? cameraIn(story, { x, y }) : null;
+      if (home === null ? Math.abs(at - x) > W * 0.42 : at < home + 30 || at > home + W - 30) want = at;
     } else if (line === 'court.stands' || cued?.name === 'stand') want = strollOf(cued?.age ?? 0);
     else if (leaving !== null && !story.flags.cowGone) want = PLACES.beach.path!.box[0];
     else if (glance !== null && !going) want = glance;
@@ -867,7 +968,8 @@ export function initCasksGame(): void {
     going = sent = pan = vision = bill = splash = leaving = glance = null;
     verb = held = pointed = other = about = lit = meant = null;
     shown = tries = 0;
-    before = heardLast = null;
+    before = null;
+    heardLast = story.talk && from?.heard && from.heard in lines ? from.heard : null;
     title.hidden = true;
     chatting = false;
     panel.inert = spotBox.inert = false;
@@ -885,13 +987,18 @@ export function initCasksGame(): void {
     // He was put away on top of a church, with the way down still to be told.
     else if (story.flags.hat && !story.flags.down) tell(comeDown(story));
     else refresh();
-    // Picture and trousers in one look, if the window is tall enough for both.
-    if (!isExpanded(canvas) && panel.getBoundingClientRect().bottom > window.innerHeight) {
-      // On a phone the bar goes by with the page, and the game takes the window to itself.
-      const nav = document.querySelector('.nav');
-      const bar = nav && getComputedStyle(nav).position === 'sticky' ? nav.clientHeight + 8 : 0;
-      window.scrollBy({ top: root.getBoundingClientRect().top - bar, behavior: 'instant' });
-    }
+    inView();
+  }
+
+  /** Picture and trousers in one look, if the window is tall enough for both. A card that is taller than they are has moved the page, and going back to the game puts it right. */
+  function inView(): void {
+    if (isExpanded(canvas)) return;
+    // On a phone the bar goes by with the page, and the game takes the window to itself.
+    const nav = document.querySelector('.nav');
+    const bar = nav && getComputedStyle(nav).position === 'sticky' ? nav.clientHeight + 8 : 0;
+    const { top } = root.getBoundingClientRect();
+    if (top >= bar && panel.getBoundingClientRect().bottom <= window.innerHeight) return;
+    window.scrollBy({ top: top - bar, behavior: 'instant' });
   }
 
   const loop = createGameLoop(
@@ -972,7 +1079,7 @@ export function initCasksGame(): void {
   root.addEventListener(
     'click',
     e => {
-      if (!playing || !busy() || (e.target as Element).closest('.game-header')) return;
+      if (!playing || !busy() || (e.target as Element).closest('.game-header, #skip-btn')) return;
       e.stopPropagation();
       e.preventDefault();
       onward();
@@ -984,7 +1091,7 @@ export function initCasksGame(): void {
     'keydown',
     e => {
       keyed = true;
-      if (!playing || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('.game-header, a')) return;
+      if (!playing || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('.game-header, #skip-btn, a')) return;
       if (busy()) {
         if (e.key !== ' ' && e.key !== 'Enter' && e.key !== '.') return;
         e.preventDefault();
@@ -1017,6 +1124,9 @@ export function initCasksGame(): void {
   hintButton.addEventListener('click', () => {
     if (playing) ask();
   });
+  skipButton.addEventListener('click', () => {
+    if (playing && skippable()) skip();
+  });
   hereButton.addEventListener('click', () => {
     if (!playing || story.talk) return;
     shown = shown > 0 ? 0 : SHOWN;
@@ -1025,7 +1135,9 @@ export function initCasksGame(): void {
   });
   sayBox.addEventListener('click', e => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
-    if (b) tell(choose(story, b.dataset.choice!));
+    if (!b) return;
+    if (story.talk === 'troll') spent.add(b.dataset.choice!);
+    tell(choose(story, b.dataset.choice!));
   });
   /** What a thumb was after, when it lands beside something. */
   function nearly(e: MouseEvent, sky: boolean): Spot | null {

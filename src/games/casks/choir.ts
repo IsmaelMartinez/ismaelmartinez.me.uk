@@ -4,7 +4,7 @@ import { glow, oval, poly, slab, stroke, type Ctx } from './brush';
 import { DINNER, dinner } from './hosts';
 import { FACE, FACE_PAINT, frame, KIN } from './inside';
 import type { LineKey } from './lines/en';
-import { drawBliss, drawDog, drawPaco } from './people';
+import { drawDog, drawPaco } from './people';
 import { rowsOf } from './puppet';
 import type { Frame } from './render';
 import type { Speaker } from './story';
@@ -119,7 +119,7 @@ function handkerchief(ctx: Ctx, how: 'shut' | 'open' | 'empty', x: number, y: nu
 /** On his back under a moon that is mostly fat: what he was, before there were sofas. */
 function wolf(ctx: Ctx, t: number, k: number): void {
   // What he thinks it in, growing out of his head.
-  for (const [x, y, r] of [[438, 292, 5], [420, 270, 8], [394, 246, 12]]) if (k > 0.15) for (const [c, more] of [['#0e0818', 2], ['#3f4f86', 0]] as const) oval(ctx, c, x, y, r + more, (r + more) * 0.8);
+  for (const [x, y, r] of [[412, 254, 5], [428, 238, 8], [438, 212, 11]]) if (k > 0.15) for (const [c, more] of [['#0e0818', 2], ['#3f4f86', 0]] as const) oval(ctx, c, x, y, r + more, (r + more) * 0.8);
   if (k < 0.3) return;
   const puffs = [[190, 164, 46], [240, 130, 54], [320, 116, 60], [402, 130, 54], [450, 166, 44], [394, 196, 46], [320, 204, 48], [248, 198, 46]] as const;
   for (const [c, more] of [['#0e0818', 3], ['#8f9cd0', 0], ['#2a356a', -5]] as const) puffs.forEach(([x, y, r]) => oval(ctx, c, x, y, r + more, (r + more) * 0.8));
@@ -216,8 +216,11 @@ export function drawChoir(ctx: Ctx, f: Frame, t: number, was: boolean): boolean 
   } else picture(ctx, dinner(3), DINNER, 304, FLOOR + 2 - dinner(3).length * 2);
 
   if (dreams) wolf(ctx, still ? 0 : t, still ? 1 : age * 1.4);
-  if (dreams) drawBliss(ctx, HOUND, FLOOR + 6, still ? 0 : f.clock);
-  else {
+  if (dreams) {
+    // At nobody else, and with everything he has.
+    drawDog(ctx, HOUND, FLOOR, false, still ? 0 : f.clock, -1, 0);
+    if (still || Math.sin(t * 5) > -0.4) for (const [dx, dy] of [[-28, -66], [-6, -62]]) for (const [w, h] of [[8, 2], [2, 8]]) slab(ctx, '#fff0b8', HOUND + dx - w / 2, FLOOR + dy - h / 2, w, h);
+  } else {
     // Down, and up again, and that was that.
     const down = bites !== null && bites > 0.2 && bites < 0.55;
     const bends = opened && !still ? Math.round(Math.sin(t * 6)) * 2 : 0;

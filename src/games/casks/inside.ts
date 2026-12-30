@@ -4,6 +4,7 @@ import { dot, masonry, oval, poly, slab, stroke, tone, under, within, words, typ
 import { PIXEL, stamp } from './pixels';
 import { H, W, WIDTH } from './places';
 import { letters } from './letters';
+import { signed } from './signs';
 import type { Weather } from './story';
 import { picture } from './tones';
 
@@ -656,7 +657,7 @@ function menu(ctx: Ctx): void {
   slab(ctx, '#1c2830', 570, 88, 54, 2);
   // Where last week has been wiped off with a sleeve.
   poly(ctx, '#3a4c4c', 574, 126, 602, 108, 620, 106, 620, 116, 594, 128, 578, 142);
-  words(ctx, 'MENU', 597, 102, 7.5, '#f7e2a0');
+  words(ctx, signed('menu'), 597, 102, 7.5, '#f7e2a0');
   slab(ctx, '#a99c72', 576, 104, 42, 2);
   for (let i = 0; i < 5; i++) {
     const y = 110 + i * 7;
@@ -904,7 +905,8 @@ export function drier(ctx: Ctx, t: number): void {
     ..kkk..........`, paint, 898 + rub, 176);
 }
 
-export function pubRoom(ctx: Ctx): void {
+/** The room, `lit` for as long as there is something over table four. */
+export function pubRoom(ctx: Ctx, lit = true): void {
   plaster(ctx);
   panelling(ctx, WIDE, 196, 286, OAK, 28);
   ceiling(ctx);
@@ -931,7 +933,8 @@ export function pubRoom(ctx: Ctx): void {
   picture(ctx, GARLIC, { w: '#f6ecd6', W: '#cdb8b4', s: '#8a6248' }, 832, 24);
   picture(ctx, HAM, { k: '#33293c', h: '#e8a878', o: '#b0603c', r: '#e2b04e', d: '#6a3038', R: '#8a3c38' }, 858, 24);
 
-  const lamps = [110, 280];
+  // The first of them is over table four, and is not one of ours: `overTable` hangs it.
+  const lamps = lit ? [280, TABLE_FOUR / PIXEL] : [280];
   light(ctx, LAMPLIGHT, (x, y) => {
     let k = 2.1;
     if (y < 143) {
@@ -957,7 +960,7 @@ export function pubRoom(ctx: Ctx): void {
   });
 
   bottles(ctx);
-  for (const x of [...lamps, OVER_BAR / PIXEL]) hangingLamp(ctx, x * PIXEL);
+  for (const x of [lamps[0], OVER_BAR / PIXEL]) hangingLamp(ctx, x * PIXEL);
   // He left money for this one in particular.
   picture(ctx, '.....g..... ..hgggggG.. .hggggGGGd. ..yWWWWWy..', { ...BRASS, y: '#ffd98a', W: '#fff8d8' }, 412, 70);
   // A bulb, because nobody was asked to dine in there.
@@ -966,6 +969,8 @@ export function pubRoom(ctx: Ctx): void {
   for (const x of [111, 115]) dot(ctx, '#ffe28a', x, 280);
 }
 
+/** The middle of table four, and what hangs over it. */
+export const TABLE_FOUR = 298;
 /** The lamp over the bar, for whoever has something to answer for. */
 const OVER_BAR = 736;
 
@@ -1355,7 +1360,7 @@ export const FLOCK = `
   .....aAa.....
   ......a......`;
 
-function wallpaper(ctx: Ctx): void {
+export function wallpaper(ctx: Ctx): void {
   const paper = '#74507e';
   slab(ctx, paper, 0, 0, W, 214);
   for (let x = 0, i = 0; x < W; x += 40, i++) {

@@ -5,6 +5,7 @@ import {
   board, boards, BRASS, CANDLELIGHT, chandelier, clockCase, corners, curtains, FLOCK, frame, KIN, LAMPLIGHT, light, near, night, relation, tallWindow, web
 } from './inside';
 import { H, WIDTH } from './places';
+import { signed } from './signs';
 import { picture } from './tones';
 
 const WIDE = WIDTH.house;
@@ -93,12 +94,17 @@ function frontDoor(ctx: Ctx): void {
   poly(ctx, '#3a2436', 14, 284, 110, 284, 120, 304, 6, 304);
   poly(ctx, '#a5744a', 16, 282, 108, 282, 116, 300, 10, 300);
   poly(ctx, '#7a5238', 22, 285, 103, 285, 109, 297, 17, 297);
-  words(ctx, 'SIT', 62, 296, 9, '#f0d8a4');
+  words(ctx, signed('sit'), 62, 296, 9, '#f0d8a4');
 }
 
+/** Where he hangs his hat. */
+export const PEG = [172, 140] as const;
 /** The hooks beside the door: coats that nobody has ever been let out in. */
 function coats(ctx: Ctx): void {
-  board(ctx, '#8a5a50', 110, 128, 52, 6, 29);
+  board(ctx, '#8a5a50', 110, 128, 72, 6, 29);
+  // The end one is for company.
+  slab(ctx, '#f0c04c', 170, 130, 4, 8);
+  slab(ctx, '#f0c04c', 168, 136, 8, 2);
   for (const [x, c, long] of [[112, '#4f7a68', 78], [128, '#a8503c', 64], [144, '#5a6490', 86]] as const) {
     slab(ctx, '#f0c04c', x + 6, 130, 4, 4);
     slab(ctx, 'rgba(30,14,44,0.4)', x + 4, 138, 16, long);
@@ -246,7 +252,7 @@ function kitchen(ctx: Ctx): void {
   const glaze = '#9fb8b0';
   slab(ctx, '#c9b9a8', POST, 0, WIDE - POST, 60);
   slab(ctx, tone(glaze, -0.3), POST, 56, WIDE - POST, FOOT - 56);
-  for (let r = 0; r < 14; r++) for (let i = 0; i < 19; i++) {
+  for (let r = 0; r < 14; r++) for (let i = 0; i < 29; i++) {
     const [x, y] = [POST + 8 + i * 16, 60 + r * 16];
     const k = hash01(r * 13 + i, 71);
     const c = k > 0.76 ? tone(glaze, 0.12) : k < 0.18 ? tone(glaze, -0.08) : glaze;
@@ -258,7 +264,7 @@ function kitchen(ctx: Ctx): void {
   board(ctx, '#8a5a50', POST, 52, WIDE - POST, 8, 31);
   slab(ctx, 'rgba(46,18,50,0.3)', POST, 60, WIDE - POST, 4);
   // Beams with what there will be cauliflower with.
-  for (const x of [980, 1190]) {
+  for (const x of [980, 1190, 1350]) {
     board(ctx, '#5a3834', x, 0, 12, 52, x);
   }
   // Pans, by size. She has never let anybody use the big one.
@@ -365,6 +371,47 @@ function sink(ctx: Ctx): void {
   picture(ctx, '.w.b.s. .wwb.s. ..wbss. .GGGGG. .GggGG. .GgGGG. ..GGG..', { w: '#d9a860', b: '#8f98a4', s: '#d9e2e6', G: '#4f7f98', g: '#8fc0d0' }, x + 88, y - 14);
 }
 
+/** The range, which has not been out since the wedding, and what is beside it. */
+function range(ctx: Ctx): void {
+  const [ink, dark, iron, lit] = ['#1a1424', '#2f2940', '#484060', '#7d739c'];
+  slab(ctx, 'rgba(46,18,50,0.4)', 1346, 96, 8, FOOT - 96);
+  slab(ctx, ink, 1304, 0, 24, 170);
+  slab(ctx, iron, 1306, 0, 20, 170);
+  slab(ctx, lit, 1308, 0, 4, 170);
+  slab(ctx, dark, 1320, 0, 6, 170);
+  for (const y of [38, 112]) slab(ctx, lit, 1302, y, 28, 5);
+  slab(ctx, ink, 1256, 168, 92, 14);
+  slab(ctx, iron, 1258, 170, 88, 8);
+  slab(ctx, lit, 1258, 170, 88, 2);
+  slab(ctx, ink, 1258, 182, 88, 30);
+  slab(ctx, dark, 1260, 182, 84, 28);
+  slab(ctx, ink, 1250, 210, 104, 70);
+  slab(ctx, iron, 1252, 212, 100, 66);
+  slab(ctx, lit, 1252, 212, 100, 3);
+  // Two doors, and what is behind the one that does not shut.
+  slab(ctx, ink, 1258, 222, 42, 44);
+  slab(ctx, dark, 1260, 224, 38, 40);
+  slab(ctx, '#d9a24c', 1264, 232, 30, 4);
+  slab(ctx, ink, 1306, 222, 40, 26);
+  slab(ctx, '#a8341f', 1308, 224, 36, 22);
+  poly(ctx, '#f28a32', 1310, 246, 1314, 232, 1320, 240, 1326, 228, 1332, 240, 1338, 232, 1342, 246);
+  poly(ctx, '#ffd86a', 1318, 246, 1322, 238, 1326, 242, 1330, 236, 1336, 246);
+  for (const x of [1316, 1326, 1336]) slab(ctx, ink, x, 224, 3, 22);
+  slab(ctx, '#d9a24c', 1310, 254, 34, 4);
+  // A kettle, and a rail with a towel on it, folded.
+  picture(ctx, '....kkkk..... ...k....k.... ...kkkkkk.... ..kRRrrrrk.kk .kRRrrrrrkkrk kRRrrrrrrrrk. kRRrrrrrrrk.. kRrrrrrrrrk.. .krrrrrrrk... ..kkkkkkk....', { k: ink, r: '#b8403c', R: '#e8786a' }, 1266, 150);
+  slab(ctx, '#e8e2ea', 1282, 230, 14, 26);
+  slab(ctx, '#c9565c', 1282, 248, 14, 3);
+  // Garlic, and the broom that is for guests who will not go.
+  for (let i = 0; i < 6; i++) picture(ctx, '..g.. .wWw. wWWwd wWwwd .ddd.', { g: '#a5b06a', w: '#efe2d2', W: '#ffffff', d: '#b9a6b0' }, 1362 + (i % 2) * 8, 60 + i * 10);
+  stroke(ctx, ink, 6, 1380, 150, 1376, 244);
+  stroke(ctx, '#c08a5c', 2, 1380, 150, 1376, 244);
+  poly(ctx, ink, 1366, 240, 1386, 240, 1392, 280, 1360, 280);
+  poly(ctx, '#d9a860', 1368, 242, 1384, 242, 1389, 278, 1363, 278);
+  for (const x of [1368, 1376, 1383]) slab(ctx, '#a5702c', x, 252, 2, 26);
+  slab(ctx, '#c9453d', 1367, 246, 18, 4);
+}
+
 /** Can MacPuig, where it is always dinner. */
 export function manor(ctx: Ctx): void {
   paper(ctx);
@@ -392,6 +439,7 @@ export function manor(ctx: Ctx): void {
   kitchen(ctx);
   dresser(ctx);
   sink(ctx);
+  range(ctx);
   coats(ctx);
   // The floor: boards as far as the post, and stone after it.
   boards(ctx, '#7a4c4e', WIDE, FOOT, [12, 14, 18, 20, 20], 6);
@@ -402,7 +450,7 @@ export function manor(ctx: Ctx): void {
     const across = (y: number, i: number) => 1090 + (i * 46 - 23) * (0.62 + ((y - FOOT) / (H - FOOT)) * 0.62);
     let y = FOOT;
     [10, 14, 18, 22, 24].forEach((high, r) => {
-      for (let i = -6; i < 7; i++) {
+      for (let i = -6; i < 13; i++) {
         const dark = (i + r) % 2 === 0;
         const c = tone(dark !== (i === 1 && r === 3) ? dull : pale, (hash01(r * 7 + i, 79) - 0.5) * 0.14);
         poly(ctx, c, across(y, i), y, across(y, i + 1), y, across(y + high, i + 1), y + high, across(y + high, i), y + high);
@@ -457,7 +505,8 @@ export function manor(ctx: Ctx): void {
     // One lamp, over the sink, and hardly anything for the dining room.
     const cone = py < 40 ? 0 : near(1.25 - Math.abs(x - 592) / (34 + py * 0.62));
     const pool = near(1.35 - Math.hypot((x - 586) * 0.62, (py - 112) * 0.7) / 74);
-    return 1.7 + Math.max(cone * 2.6, pool * 4.6) - corners(x, py, WIDE / 2) * 0.7;
+    const fire = near(1.3 - Math.hypot((x - 658) * 0.8, py - 120) / 50);
+    return 1.7 + Math.max(cone * 2.6, pool * 4.6, fire * 3) - corners(x, py, WIDE / 2) * 0.7;
   }, edge);
   at(WINDOW, 0, () => night(ctx));
   beachView(ctx);
@@ -480,7 +529,7 @@ export function manor(ctx: Ctx): void {
 
 /** What is nearer than he is: the backs of chairs that are always being got ready for somebody. */
 export function manorNear(ctx: Ctx): void {
-  for (const x of [150, 760]) {
+  for (const x of [500, 810]) {
     slab(ctx, '#1e1220', x, H - 40, 56, 40, [10, 10, 0, 0]);
     slab(ctx, '#4a2c44', x + 2, H - 40, 52, 3, [8, 8, 0, 0]);
     slab(ctx, '#5f2440', x + 8, H - 32, 40, 32, [6, 6, 0, 0]);

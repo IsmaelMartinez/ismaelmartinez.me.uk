@@ -444,6 +444,47 @@ export function ramon(m: Moment, how: Ramon): Picture {
   return sheet.finish();
 }
 
+/** All of him in a telephone box, which was built for somebody else: his cheek on the glass, his knees up, and a comb. */
+function folded(m: Moment, combed: boolean): Picture {
+  const sheet = new Sheet(1, 92, 112);
+  const nod = m.talking ? Math.max(0, m.lift) : 0;
+  // Knees out to both sides, since there is nowhere else.
+  for (const [near, hx, kx, ky, fx] of [[false, 8, 25, -43, 17], [true, -5, -24, -41, -18]] as const) {
+    const [cloth, skin] = near ? [TROUSERS, STONE] : [FAR_TROUSERS, FAR_STONE];
+    sheet.limb(9, skin, kx, ky + 4, fx, -5);
+    sheet.limb(12, cloth, hx, -24, kx, ky, kx - Math.sign(kx) * 1, ky + 16);
+    sheet.next();
+    for (let i = 0; i < 12; i++) sheet.box(kx - Math.sign(kx) - 6 + i, ky + 20, 1, 1 + ((i * 7) % 3), cloth[i < 3 ? 0 : i > 8 ? 2 : 1]);
+    sheet.next();
+    sheet.box(fx - 8, -4, 17, 5, skin);
+    for (const dx of [-7, -3, 1, 5]) sheet.box(fx + dx, -1, 2, 2, NAIL);
+  }
+  trunk(sheet, -62, -24, false, m.breath);
+  arm(sheet, [17, -55], [27, -44], [19, -70 + nod], 'fist', false);
+  const rows = face(m, { mood: 'shy', hurt: 0, combed, scarf: false });
+  // His head on one side, for want of height.
+  const [hx, hy] = [-29, -88 + nod];
+  draw(sheet, PAINT, rows, hx, hy, i => Math.round((i - 15) * 0.2));
+  sheet.next();
+  // Where he meets the glass there is more of him than there was.
+  for (const [dy, w] of [[8, 2], [9, 3], [10, 4], [11, 4], [12, 5], [13, 5], [14, 5], [15, 4], [16, 4], [17, 3], [18, 2]] as const) sheet.box(hx - 2, hy + dy + 3, w, 1, dy > 14 ? PAINT.s : PAINT.S);
+  // The receiver, which is lost in that hand.
+  sheet.next();
+  sheet.limb(3, ramp('#4a4358', '#2a2438'), hx + 29, hy + 4, hx + 32, hy + 9, hx + 31, hy + 17, hx + 26, hy + 20);
+  hand(sheet, [19, -70 + nod], 'fist', FAR_STONE);
+  if (combed) arm(sheet, [-13, -54], [-19, -44], [2, -43], 'flat', true);
+  else {
+    const y = -87 + m.lift * 3;
+    arm(sheet, [-13, -54], [-26, -62], [-20, y + 4], 'fist', true);
+    sheet.next();
+    sheet.box(-16, y - 1, 14, 2, rgb('#7a3040'));
+    for (let i = 0; i < 14; i += 2) sheet.box(-16 + i, y + 1, 1, 3, rgb('#b8485a'));
+  }
+  return sheet.finish();
+}
+/** The same man before a comb and after it. */
+export const FOLDED: readonly [Look, Look] = [{ own: m => folded(m, false), tall: 1 }, { own: m => folded(m, true), tall: 1 }];
+
 const looks = new Map<string, Look>();
 /** One of him for each thing he does, since whoever is drawn is known by their look. */
 export function ramonAs(how: Ramon): Look {

@@ -1,0 +1,81 @@
+/** Home, or somewhere: the captain asks whether he is ready before anything sails, and whoever he has met shouts. */
+import { again, ask, change, cue, flag, has, lose, paco, say, talk, times, type Beat, type Story } from './beats';
+import { parting } from './bridge';
+import { detained, tide } from './butcher';
+import type { LineKey } from './lines/en';
+import { meanwhile } from './ways';
+
+/** Whether he is a man with a cask and a table, and the fare. */
+export const ready = (s: Story): boolean => has(s, 'table') && has(s, 'tenner');
+
+/** Nobody sails by accident. */
+export function board(s: Story): Beat[] {
+  if (detained(s)) return tide(s);
+  return [...say('captain', times(s, 'ended') ? 'sail.asks2' : 'sail.asks'), talk('leaving')];
+}
+
+/** Whatever is done to the ferry, or handed over at it, once he is off the church. */
+export function gangway(s: Story, ticket: boolean): Beat[] {
+  if (s.weather === 'rain') return say('captain', 'sail.rain');
+  return [...(ticket ? [...say('captain', 'ferry.staying'), ask('ticket')] : []), ...(ready(s) ? board(s) : ticket ? [] : say('captain', has(s, 'table') ? 'sail.fare' : 'ferry.two'))];
+}
+
+/** What he would be leaving behind undone, in the captain's words. */
+export function pending(s: Story): LineKey[] {
+  const f = s.flags;
+  const all: readonly (readonly [LineKey, unknown])[] = [
+    ['pend.troll', !f.scarf], ['pend.dance', !f.danced], ['pend.halo', !f.halo], ['pend.tea', !f.courted], ['pend.gerald', !f.shod],
+    ['pend.paid', !f.paid], ['pend.kiss', f.paid && !f.kissed], ['pend.band', !f.band]
+  ];
+  return all.filter(([, open]) => open).map(([line]) => line);
+}
+
+/** How much of it she says in one breath. */
+const BREATH = 3;
+
+export function answer(s: Story, id: string): Beat[] {
+  const put = paco(`ask.leaving.${id}` as LineKey);
+  if (id !== 'not') return [...put, talk(null), ...sailAway(s, id === 'last')];
+  const left = pending(s);
+  const from = times(s, 'leaving') * BREATH;
+  const now = left.length > BREATH ? Array.from({ length: BREATH }, (_, i) => left[(from + i) % left.length]) : left;
+  return [...put, talk(null), again('leaving'), ...say('captain', ...(now.length ? [...now, 'pend.tide' as const] : ['pend.none' as const]))];
+}
+
+/** Whoever has something to thank him for is on the quay, and no more than three of the rest. */
+function farewells(s: Story): Beat[] {
+  const f = s.flags;
+  return [
+    ...say('nuria', 'bye.nuria'),
+    ...say('quim', 'bye.quim'),
+    ...say('fisher', f.courted ? 'bye.fisher' : 'bye.fisher2'),
+    ...(f.danced ? say('dolors', 'bye.dolors2') : say('dolors', 'bye.dolors')),
+    ...(f.waltz ? say('donkey', 'bye.donkey') : []),
+    ...(f.shod ? say('gerald', 'bye.gerald') : f.gerald ? say('gerald', 'bye.gerald2') : []),
+    ...(f.band ? say('piper', 'bye.piper') : []),
+    ...parting(s),
+    ...(f.halo ? [...say('gordon', 'bye.angels'), ...say('granny', 'bye.granny')] : []),
+    ...say('hamish', 'bye.hamish'),
+    ...(f.against ? say('crowd', 'bye.butcher') : []),
+    ...(times(s, 'lawyer') ? say('lawyer', 'bye.lawyer') : []),
+    ...say('crowd', 'bye.crowd')
+  ];
+}
+
+/** Away. Whoever has been waved off before may have only the last hour of it. */
+export function sailAway(s: Story, last = false): Beat[] {
+  return [
+    ...(last ? [] : [cue('shows'), ...say('captain', 'sail.declare'), ...paco('sail.table'), ...say('title', 'sail.looks'), ...say('captain', 'sail.nice'), ...paco('sail.ten'), ...say('captain', 'sail.icecream')]),
+    lose('tenner'), change(x => void (x.place = 'deck'), 'sail'),
+    ...(last ? [] : [
+      ...farewells(s), ...paco('sail.paco'), ...say('crowd', 'sail.fernando'), ...paco('sail.yes'),
+      ...say('captain', 'sail.sit'), ...paco('sail.litres'), ...say('captain', 'sail.damp')
+    ]),
+    ...say('title', 'sail.knock'), ...paco('sail.new'), ...say('captain', 'sail.knows'),
+    ...paco('sail.ready'), ...say('captain', 'sail.years'), ...paco('sail.home'), ...say('captain', 'sail.1974'),
+    ...say('title', 'sail.arm'), ...paco('sail.nolook'), ...say('title', 'sail.sea'),
+    ...say('captain', 'sail.why'), ...paco('sail.dontknow'), ...say('title', 'sail.pause'), ...paco('sail.this'), ...say('captain', 'sail.side'), ...paco('sail.ofsea'), ...say('captain', 'sail.island'),
+    ...meanwhile(s, ...say('avia', 'mean.away'), ...say('ferran', 'mean.back'), ...say('avia', 'mean.lay'), ...say('dog', 'mean.dream')),
+    flag('done'), cue('end')
+  ];
+}

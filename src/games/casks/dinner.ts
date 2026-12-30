@@ -1,25 +1,33 @@
 /** Dinner at Can MacPuig, from the first plate to the last one washed: who sits where, what falls through whom, and what is stood in front of. */
 import { armsOf } from './acting';
+import { drawHat } from './animals';
 import { drawChoir } from './choir';
-import { candle, dish, feast } from './elders';
-import { DINNER, dinner, FERRAN, MORAG, type Guest, type Host } from './hosts';
-import { glow, oval, poly, slab, stroke, type Ctx } from './brush';
-import { drier, hands, house, once, pendulum } from './inside';
+import { candle, dish } from './elders';
+import { DINNER, FERRAN, MORAG, type Guest, type Host } from './hosts';
+import { glow, oval, poly, slab, stroke, within, type Ctx } from './brush';
+import { drier, hands, once, pendulum } from './inside';
+import { diagram, drawing, mountain } from './helpings';
 import { letters } from './letters';
 import type { LineKey } from './lines/en';
-import { CLOCK, crockery, DRESSER, SINK } from './manor';
-import { CAST, drawBliss, drawDog, drawPaco, person } from './people';
+import { CLOCK, crockery, DRESSER, PEG, SINK } from './manor';
+import { drawMeantime } from './meantime';
+import { drawBliss, drawDog, drawLying, drawPaco, person } from './people';
 import { PIXEL } from './pixels';
-import { SETTLED } from './places';
+import { CHAIR, seated, SETTLED } from './places';
 import type { Frame } from './render';
-import type { Speaker } from './story';
+import type { Speaker, Story } from './story';
 import { picture } from './tones';
 
 /** The table, and who has which side of it. */
 const TABLE = { from: 216, to: 600, back: 246, front: 264, hem: 288, foot: 312 } as const;
 const AVIA = { x: 404, y: 243, sink: 1178, floor: 300 } as const;
 const GHOST = { x: 634, y: 290, sink: 1062 } as const;
-const HOUND = { x: 262, y: 338, sink: 1210 } as const;
+const HOUND = { x: 352, y: 340, sink: 1296, door: 70 } as const;
+const HIS = CHAIR[0];
+/** The top of his head, when there is a table in front of the rest of him. */
+export const SITS_AT = 184;
+/** Where she comes to, to put something into his hands. */
+const HANDS_OVER = 1040;
 const ASIDE = 1116;
 /** Where he stands to wash, which she has only ever seen from the front. */
 export const SCRUBS = { x: 1160, y: 298 } as const;
@@ -33,6 +41,19 @@ export function scrubbing(f: Pick<Frame, 'cued' | 'line' | 'still'>): number | n
   const [from, to] = (f.line && WASHING[f.line.key]) ?? [];
   return from === undefined || to === undefined ? null : f.still ? to : from + (to - from) * Math.min(1, f.line!.age / 3);
 }
+/** Before anybody has been told to sit: he is on the mat, and the dog has the door. */
+const arriving = (s: Story, paco: { x: number }): boolean => s.place === 'house' && paco.x < 214 && !s.count.emptied && !s.items.includes('plate') && !SETTLED(s);
+/** Where what the dog says goes, which is never over anybody's face. */
+export const dogWords = (s: Story, paco: { x: number }): { x: number; y: number; from?: number; beside?: boolean } =>
+  arriving(s, paco) ? { x: HOUND.door + 14, y: 248 } : { x: HOUND.x - 10, y: 302, from: HOUND.x + (s.flags.given ? 62 : 40), beside: true };
+
+/** And hers, when she has crossed the kitchen to put something into his hands. */
+export const givesAt = (line: LineKey | null, paco: { x: number }): { x: number; y: number } | null =>
+  line === 'sink.cloth' || line === 'sink.icecream' || line === 'sink.glass' ? { x: Math.max(HANDS_OVER, paco.x + 50), y: AVIA.floor - 88 } : null;
+
+/** How far down the table goes under each helping, in the middle of it. */
+const SAGS = [0, 1, 2, 3, 5] as const;
+const sagAt = (sag: number, x: number): number => Math.round(sag * Math.max(0, 1 - ((x - HIS) / 190) ** 2)) * PIXEL;
 /** The moment in which nothing in the house dares. */
 const HUSH = /^(sink\.(clock|stands|sponge)|war\.(the|there)|tell\.avia\.war|plate\.back)$/;
 const WAR = /^(war\.|tell\.avia\.war$)/;
@@ -56,9 +77,23 @@ function chair(c: Ctx, x: number, way: 1 | -1): void {
   slab(c, '#ffe08a', at(-23, 12), 182, 12, 2);
 }
 
-/** The table by itself, and with the cloth on it. */
-function table(c: Ctx, bare: boolean): void {
-  const { from, to, back, front, hem, foot } = TABLE;
+/** His, from the front: it has been pulled out for him since breakfast. */
+function hisChair(c: Ctx): void {
+  const [ink, wood, lit, red] = ['#24141f', '#6a3f4a', '#94606a', '#a83c4a'];
+  slab(c, ink, HIS - 30, 184, 60, 80, [10, 10, 0, 0]);
+  slab(c, wood, HIS - 28, 186, 56, 78, [8, 8, 0, 0]);
+  slab(c, lit, HIS - 28, 192, 3, 72);
+  slab(c, red, HIS - 20, 196, 40, 60, [6, 6, 0, 0]);
+  slab(c, '#cf5a5c', HIS - 20, 200, 6, 56);
+  for (const dx of [-28, -3, 22]) {
+    slab(c, '#d9a24c', HIS + dx, 180, 6, 7);
+    slab(c, '#ffe08a', HIS + dx, 180, 6, 2);
+  }
+}
+
+/** The legs of the table. */
+function legs(c: Ctx): void {
+  const { from, to, front, foot } = TABLE;
   oval(c, 'rgba(20,10,20,0.34)', (from + to) / 2, foot + 1, (to - from) / 2 + 6, 9);
   for (const x of [from + 26, to - 40]) {
     slab(c, '#24141f', x, front, 16, foot - front);
@@ -67,6 +102,10 @@ function table(c: Ctx, bare: boolean): void {
     slab(c, '#24141f', x - 3, foot - 8, 22, 8, 3);
     slab(c, '#6a3f4a', x - 1, foot - 7, 18, 4, 2);
   }
+}
+/** The top of it by itself, and with the cloth on. */
+function table(c: Ctx, bare: boolean): void {
+  const { from, to, back, front, hem } = TABLE;
   if (bare) {
     // She was married in it as well, and it shows.
     poly(c, '#24141f', from + 6, back - 2, to - 6, back - 2, to + 6, front + 10, from - 6, front + 10);
@@ -137,11 +176,28 @@ function supper(c: Ctx): void {
   slab(c, '#d9532a', 506, 230, 6, 2);
 }
 
+/** The table with dinner on it, and as much of a hollow in it as dinner makes. */
+function laden(c: Ctx, sag: number): void {
+  table(c, false);
+  supper(c);
+  if (!sag) return;
+  const flat = document.createElement('canvas');
+  [flat.width, flat.height] = [c.canvas.width, c.canvas.height];
+  flat.getContext('2d')!.drawImage(c.canvas, 0, 0);
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, flat.width, flat.height);
+  // A column at a time.
+  for (let x = 0; x < flat.width; x++) c.drawImage(flat, x, 0, 1, flat.height, x, sagAt(sag, LADEN[0] + x * PIXEL) / PIXEL, 1, flat.height);
+  c.restore();
+}
+const LADEN = [196, 210, 424, 110] as const;
+
 /** His place: he has been expected all day. */
 function place(c: Ctx): void {
-  oval(c, '#a99fb0', 252, 259, 19, 5);
-  oval(c, '#ffffff', 252, 257, 19, 5);
-  oval(c, '#dcd5e6', 252, 257, 13, 3);
+  oval(c, '#a99fb0', HIS, 259, 19, 5);
+  oval(c, '#ffffff', HIS, 257, 19, 5);
+  oval(c, '#dcd5e6', HIS, 257, 13, 3);
   picture(c, `
     ......w......
     ..w..www..w..
@@ -149,9 +205,9 @@ function place(c: Ctx): void {
     w.wwwswwsww.w
     wwwwsswwsswww
     .swwwwwwwwws.
-    ..sssssssss..`, { w: '#ffffff', s: '#cfc6dc' }, 239, 244);
-  for (const [x, w] of [[226, 2], [276, 2]]) slab(c, '#8f98a4', x, 252, w, 10);
-  picture(c, 'S.S S.S SSS .S. .s.', { S: '#d9e2e6', s: '#8f98a4' }, 224, 248);
+    ..sssssssss..`, { w: '#ffffff', s: '#cfc6dc' }, HIS - 13, 244);
+  for (const dx of [-26, 24]) slab(c, '#8f98a4', HIS + dx, 252, 2, 10);
+  picture(c, 'S.S S.S SSS .S. .s.', { S: '#d9e2e6', s: '#8f98a4' }, HIS - 28, 248);
 }
 
 /** Something fed on soup at every meal since 1960. It leans, when there is a plate about. */
@@ -206,6 +262,57 @@ function plant(c: Ctx, lean: number): void {
   slab(c, '#5f7ea4', x - 20, 262, 40, 3);
   slab(c, '#5f7ea4', x - 18, 280, 36, 2);
   slab(c, '#c9742c', x + 4, 250, 5, 10);
+}
+
+/** The front door with the dog at it, wider when he has had a look at who it is, and shut again behind them with everything there is. */
+function opened(c: Ctx, line: LineKey | null, age: number, still: boolean): void {
+  const since = still ? 9 : age;
+  const shut = line === 'house.thin' ? Math.min(1, since / 0.35) : line === 'house.paco' || line === 'house.know' ? 1 : 0;
+  // Lock after lock after lock.
+  if (shut === 1) {
+    const n = line === 'house.thin' ? Math.floor((since - 0.4) / 0.13) : 99;
+    const at = [[58, 116], [78, 132], [82, 146], [50, 180], [82, 174], [72, 156], [70, 208], [82, 226], [88, 244], [66, 240], [80, 260]][n];
+    if (at) for (const [dx, dy] of [[-10, 0], [8, 0], [0, -10], [0, 8]]) slab(c, '#fff0b8', at[0] + dx, at[1] + dy, 4, 4);
+    return;
+  }
+  const wide = Math.round((line === 'house.dog' ? (since < 1 ? 0.5 : Math.min(1, 0.5 + (since - 1) * 1.6)) : line ? 1 : 0.5) * (1 - shut) * 30) * PIXEL;
+  // Out there it is still whatever time it was.
+  slab(c, '#1a1838', 22, 104, 76, 172);
+  slab(c, '#26305e', 22, 104, 76, 90);
+  slab(c, '#34487c', 22, 150, 76, 50);
+  for (const [x, y] of [[32, 114], [50, 126], [72, 112], [88, 132], [60, 146]]) slab(c, '#dfe6ff', x, y, 2, 2);
+  within(c, 22, 104, 76, 172, () => {
+    oval(c, '#1f3a46', 88, 204, 46, 26);
+    oval(c, '#2a4c50', 24, 216, 48, 26);
+    slab(c, '#2a4c50', 22, 222, 76, 54);
+    // The way down, and the wall along it.
+    poly(c, '#6f6b8c', 22, 276, 74, 276, 60, 246, 42, 228, 44, 212, 38, 212, 34, 230, 38, 248);
+    poly(c, '#9a95b4', 22, 276, 30, 276, 44, 248, 38, 230, 40, 212, 38, 212, 34, 230, 38, 248);
+    slab(c, '#1a2c3a', 22, 206, 12, 6);
+  });
+  slab(c, '#33202c', 22, 104, 76, 2);
+  // The door itself, coming in towards whoever is looking.
+  const to = 98 - Math.max(8, 76 - wide);
+  if (wide < 70) {
+    const by = Math.round(wide / 5);
+    poly(c, '#1a1220', 98, 104, to - 2, 104 + by * 0.2, to - 2, 278 + by, 98, 278);
+    poly(c, '#7a3f3c', 98, 106, to, 106 + by * 0.2, to, 276 + by, 98, 276);
+    poly(c, '#a8604f', to, 106 + by * 0.2, to + 3, 106, to + 3, 276 + by, to, 276 + by);
+    for (const [y, w] of [[120, 0.8], [146, 0.4], [172, 0.5], [206, 0.7], [226, 0.4], [258, 0.6]] as const) {
+      slab(c, '#33283f', 98 - (98 - to) * w - 2, y, (98 - to) * w * 0.8, 9);
+      slab(c, y === 146 || y === 226 ? '#f0c04c' : '#a9a0bd', 98 - (98 - to) * w, y + 2, Math.max(2, (98 - to) * w * 0.8 - 4), 4);
+    }
+  }
+}
+
+/** A paw on the top of his own head, for comparison. */
+function measures(c: Ctx, x: number, y: number, k: number): void {
+  if (k < 0) return;
+  const up = Math.round((1 - Math.min(1, k * 2.4)) * 12) * PIXEL;
+  for (const [color, w] of [['#33202c', 16], ['#a5683f', 12]] as const) stroke(c, color, w, x + 24, y - 40, x + 30, y - 62, x + 16, y - 80 + up);
+  for (const [color, w] of [['#33202c', 14], ['#efe2d2', 10]] as const) stroke(c, color, w, x + 16, y - 80 + up, x - 2, y - 88 + up);
+  picture(c, '...kkkkkk... .kkwwwwwwkk. kwwWwwWwwwwk kwWWwWWwwwwk kwwkwwkwwwsk .kkkkkkkkkk.', { k: '#33202c', w: '#f4e8da', W: '#ffffff', s: '#cbb8b4' }, x - 22, y - 96 + up);
+  if (!up) for (let i = 0; i < 4; i++) slab(c, '#fff0b8', x - 44 - i * 14, y - 84, 8, 2);
 }
 
 /** What stands between them for the last round: a small table with a clean conscience. */
@@ -299,7 +406,32 @@ function dim(ctx: Ctx, camera: number, x: number, y: number, wide: number, dark:
 const portion = (f: Frame): number => (f.story.count.emptied ?? 0) + 1;
 
 const HIT = /^scr\.hit\d$/;
-const MISS = /^(scr\.(miss\d|pay)|pud\.sit)$/;
+const MISS = /^(scr\.(miss|pay)|pud\.sit$)/;
+
+const CLOTH = 'wwwwwwwwwwwwww wWWWWWWWWWWWWs wwwwwwwwwwwwss wWWWWrrWWWWWWs wwwwrrrrwwwwss wWWWWrrWWWWWWs ssssssssssssss s.s.s.s.s.s.s.';
+const LINEN = { w: '#efe7da', W: '#fffaf0', s: '#a99fb0', r: '#c9565c' };
+const NOTE = 'kkkkkkkkkkkkkk kbbbbbbbbbbbbk kbWWbbooobWWbk kbWbboOOobbWbk kbWWbbooobWWbk kbbbbbbbbbbbbk kkkkkkkkkkkkkk';
+const MONEY = { k: '#3a2838', b: '#d9905a', W: '#fff0d0', o: '#a85a34', O: '#ffd9a0' };
+/** Her good one, which is bigger than anybody expects a tablecloth to be. */
+function unfolds(ctx: Ctx, age: number): void {
+  if (age < 1.5 || age > 3) return;
+  const [out, off] = [Math.min(1, (age - 1.5) / 0.35), Math.max(0, (age - 2.5) / 0.5)];
+  const [x, y] = [280 * (1 - out), 250 * (1 - out) + 380 * off * off];
+  const [w, h] = [640 - x * 1.9, (360 - 250 * (1 - out)) * 1];
+  for (let i = 0; i < w; i += 16) slab(ctx, '#efe7da', x + i, y - 8, 12, 10);
+  slab(ctx, '#f6f0e6', x, y, w, h);
+  slab(ctx, '#ffffff', x, y, w, 4);
+  if (out < 1) return;
+  for (const [fx, wide] of [[70, 14], [196, 22], [330, 12], [452, 24], [574, 14]] as const) {
+    poly(ctx, '#ddd2cc', fx, y + 4, fx + 6, y + 4, fx + wide, y + 360, fx - wide, y + 360);
+    poly(ctx, '#ffffff', fx + 8, y + 4, fx + 14, y + 4, fx + wide + 16, y + 360, fx + wide + 2, y + 360);
+  }
+  // Initials, two hearts, and a stain that is older than anybody.
+  for (const hx of [262, 334]) picture(ctx, '.rr.rr. rRrrrrr rrrrrrr .rrrrr. ..rrr.. ...r...', { r: '#c9565c', R: '#f0a0a0' }, hx, y + 178);
+  letters(ctx, '1951', 312, y + 240, '#c9565c', 3);
+  oval(ctx, '#ead8b8', 470, y + 96, 26, 16);
+  oval(ctx, '#f6f0e6', 470, y + 95, 21, 12);
+}
 
 export interface Manor {
   /** Everybody there and whatever moves, on the far side of Paco. */
@@ -319,21 +451,23 @@ export function createManor(): Manor {
   let marks: [number, number] = [0, 0];
   let last: 0 | 1 | null = null;
   let choir = false;
+  /** When he sat down. */
+  let down: number | null = null;
 
-  function away(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): void {
-    once(ctx, 'close by', 0, 0, 640, 360, house);
-    pendulum(ctx, t);
-    const own = (who: Speaker): number => (f.still && f.speaking !== who ? 0 : f.clock);
-    person(ctx, 288, 234, CAST.avia, { face: 1, clock: own('avia'), talking: says('avia'), sitting: true, arms: 'hold' });
-    // What is behind him shows through, and he gives a little light of his own.
-    const drift = 226 + Math.sin(t * 1.2) * 3;
-    glow(ctx, 490, drift - 44, 62, '150,226,240');
+  /** He is down behind it as soon as he gets there, a little at a time. */
+  const sitsAt = (f: Frame): boolean => seated(f.story, f.paco) && !f.paco.walking && !f.story.away;
+  function dines(ctx: Ctx, f: Frame, eats: number | null): void {
+    down ??= f.clock;
+    const rise = f.still ? 1 : Math.min(1, (f.clock - down) / 0.22);
+    const chews = eats !== null && eats < 1.6 && !f.still;
     ctx.save();
-    ctx.globalAlpha = 0.88;
-    person(ctx, 490, drift, CAST.ferran, { face: -1, clock: own('ferran'), talking: says('ferran'), sitting: true, arms: 'hold' });
+    ctx.beginPath();
+    ctx.rect(HIS - 80, 100, 160, 152);
+    ctx.clip();
+    drawPaco(ctx, HIS, 276 + Math.round((1 - rise) * 20) * PIXEL - (chews ? Math.round(Math.abs(Math.sin(eats * 14))) * PIXEL : 0), {
+      ...f.paco, face: 1, casks: 0, walking: false, talking: f.paco.talking || chews, sitting: false
+    });
     ctx.restore();
-    feast(ctx, t, !!f.story.flags.hat);
-    drawDog(ctx, 188, 332, says('dog'), own('dog'));
   }
 
   function hostess(line: LineKey | null, f: Frame, sink: boolean): Host {
@@ -345,6 +479,8 @@ export function createManor(): Manor {
       return speaks && armsOf('avia', f) !== 'down' ? 'ladles' : 'sits';
     }
     if (line === 'sink.sponge') return 'offers';
+    if (line === 'sink.cloth' || line === 'sink.icecream') return 'gives';
+    if (line === 'sink.rewash') return 'washes';
     if (line === 'sink.glass') return 'pours';
     if (line === 'sink.never' || line === 'use.basin') return 'guards';
     if (HIT.test(line ?? '') || line === 'av.granny') return 'reels';
@@ -367,7 +503,8 @@ export function createManor(): Manor {
 
   function draw(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): void {
     const s = f.story;
-    if (s.away) return away(ctx, f, t, says);
+    if (s.away) return drawMeantime(ctx, f, t, says);
+    if (s.flags.pegged) drawHat(ctx, ...PEG, null);
     const line = f.line?.key ?? null;
     const age = f.line?.age ?? 0;
     const own = (who: Speaker): number => (f.still && f.speaking !== who ? 0 : f.clock);
@@ -393,19 +530,32 @@ export function createManor(): Manor {
 
     // A cloud from the chimney of the pot, and the plant having its doubts.
     const carries = s.items.includes('plate');
+    if (!sitsAt(f)) down = null;
     const by = f.paco.x - 768;
     const lean = carries && Math.abs(by) < 110 ? (by > 0 ? -1 : 1) : 0;
+    const sits = sitsAt(f);
     once(ctx, `plant ${lean}`, 700, 110, 140, 190, c => plant(c, lean));
 
-    once(ctx, 'his chair', 156, 176, 60, 140, c => chair(c, 186, 1));
+    // The table goes down with a helping, and a little further before it has made up its mind.
+    const emptied = s.count.emptied ?? 0;
+    const serves = line?.startsWith('serve.') ?? false;
+    const [lands, eats] = [serves ? (f.still ? 9 : age) : 9, line === 'plate.good' ? (f.still ? 9 : age) : null];
+    const load = sink || washed ? 0 : serves ? emptied + 1 : carries && sits ? portion(f) : eats !== null && eats < 1.6 ? emptied : 0;
+    const sag = Math.max(0, SAGS[Math.min(4, load)] - (serves && lands < 0.5 ? (lands < 0.3 ? 9 : -1) : 0));
+
+    if (arriving(s, f.paco)) opened(ctx, line, age, f.still);
+    once(ctx, 'his chair', 236, 176, 80, 90, hisChair);
     once(ctx, 'ghost chair', 600, 176, 64, 140, c => chair(c, 638, -1));
 
-    // What has gone through Ferran, on its way or there.
+    // What has gone through Ferran is on the chair behind him, more of it every time.
     const eaten = s.count.ferran ?? 0;
-    const falls = f.cued?.name === 'eat' && !choir && !f.still ? f.cued.age : null;
-    for (let i = 0; i < eaten; i++) {
-      if (falls !== null && i === eaten - 1 && falls < 1) continue;
-      picture(ctx, dinner(i ? 2 : 3), DINNER, 620 - i * 2, 268 - i * 20 - dinner(i ? 2 : 3).length * 2);
+    const falls = f.cued?.name === 'eat' && !choir && !f.still ? f.cued.age - 0.45 : null;
+    if (eaten) {
+      const [now, before] = [Math.min(4, eaten + 1), eaten > 1 ? eaten : 0];
+      const k = falls === null ? 1 : Math.min(1, Math.max(0, falls / 0.7));
+      if (before && k < 1) mountain(ctx, 652, 268, before);
+      if (k > 0.05) mountain(ctx, 652, 268, now, k);
+      if (k === 1) for (const [x, y] of [[690, 304], [706, 312], [606, 314]].slice(0, eaten + 1)) picture(ctx, '.Ww. WWwv wvvv', DINNER, x, y);
     }
 
     const ferran = (how: Guest, x: number, y: number, face: 1 | -1, shows = 1) => {
@@ -426,23 +576,24 @@ export function createManor(): Manor {
       }
     };
     if (!sink || gone < 0.6) {
-      const how: Guest = falls !== null || line === 'ferran.one' ? 'eats' : eaten ? 'full' : 'waits';
+      const how: Guest = (falls !== null && falls > 0) || line === 'ferran.one' || line === 'ferran.two' ? 'eats' : eaten ? 'full' : 'waits';
       // Some words he takes under the table, by the shortest way.
       const under = line === 'tell.avia.war' || line === 'war.dont' ? (f.still ? 1 : Math.min(1, age * 1.6)) : 0;
       ferran(under ? 'inside' : how, GHOST.x - under * 84, GHOST.y + under * 34, -1, sink ? 1 - gone / 0.6 : 1);
-      if (falls !== null) drops(GHOST.x, 236, 262, falls);
+      if (falls !== null && falls > 0) drops(GHOST.x, 236, 262, falls);
     }
 
     // Behind the table, and then the table.
     const how = hostess(line, f, sink);
     const looks: 1 | -1 = f.paco.x < AVIA.x ? -1 : 1;
     if (!sink) person(ctx, AVIA.x, AVIA.y, MORAG[how], { face: line?.startsWith('fer') ? 1 : looks, clock: own('avia'), talking: says('avia'), sitting: true });
-    once(ctx, washed ? 'bare table' : 'table', 196, 240, 424, 84, c => table(c, washed));
+    if (sits) dines(ctx, f, eats);
+    once(ctx, 'legs', 196, 260, 424, 64, legs);
     if (washed) {
+      once(ctx, 'bare table', 196, 240, 424, 84, c => table(c, true));
       for (const [x, y] of [[262, 256], [300, 260], [470, 254], [540, 258]]) slab(ctx, '#e8c890', x, y, 4, 2);
-    } else once(ctx, 'supper', 280, 212, 260, 60, supper);
-    if (!carries && !washed) once(ctx, 'his place', 216, 236, 74, 34, place);
-    if (!washed) {
+    } else {
+      once(ctx, `table ${sag}`, ...LADEN, c => laden(c, sag));
       dish(ctx, 576, 256);
       // Steam, which goes by getting smaller.
       for (let i = 0; i < 4; i++) {
@@ -451,7 +602,17 @@ export function createManor(): Manor {
         if (r > 1) oval(ctx, 'rgba(255,238,220,0.34)', 480 + i * 8 + Math.sin(t * 1.6 + i * 2 + k * 5) * 5, 214 - k * 56, r + 2, r + 1);
       }
     }
-    for (const x of [284, 548]) candle(ctx, x, 260, hush ? 0 : t);
+    for (const x of [344, 548]) candle(ctx, x, 260 + sagAt(sag, x), hush ? 0 : t);
+    if (!sink && !washed) {
+      const foot = 260 + sagAt(sag, HIS);
+      const slides = f.cued?.name === 'eat' && !choir ? (f.still ? 9 : f.cued.age / 0.45) : 9;
+      if (serves) mountain(ctx, HIS, foot, emptied + 1, Math.min(1, lands / 0.9));
+      else if (carries && sits) mountain(ctx, HIS, foot, portion(f));
+      else if (eats !== null) mountain(ctx, HIS, foot, emptied, eats < 1.6 ? 0.99 - eats / 1.6 : 0);
+      // Along the table, past everybody, to the only one who asked for it.
+      else if (slides < 1) mountain(ctx, HIS + (584 - HIS) * slides * slides, 260, emptied);
+      else if (!carries) once(ctx, 'his place', 236, 236, 80, 34, place);
+    }
 
     // The kitchen: the drop, the net, and whoever stands for the sink.
     drip(ctx, t, hush);
@@ -460,16 +621,23 @@ export function createManor(): Manor {
     // The dog, whose eyes go wherever a pocket goes.
     if (line !== 'plate.back') {
       // He goes along after her, and does not get up for it.
-      const way = sink ? Math.min(HOUND.sink, HOUND.x + gone * 330) : HOUND.x;
-      const hops = sink && way < HOUND.sink;
-      const [dx, dy] = [way, (sink ? 346 : HOUND.y) - (hops ? Math.round(Math.abs(Math.sin(gone * 12)) * 5) * PIXEL : 0)];
+      const comes = f.cued?.name === 'sit' && !f.still ? Math.min(1, f.cued.age / 0.9) : 1;
+      const way = sink ? Math.min(HOUND.sink, HOUND.x + gone * 330) : arriving(s, f.paco) && f.cued?.name !== 'sit' ? HOUND.door : HOUND.door + (HOUND.x - HOUND.door) * comes;
+      const hops = (sink && way < HOUND.sink) || (!sink && comes < 1);
+      const [dx, dy] = [way, (way === HOUND.door ? 330 : sink ? 344 : HOUND.y) - (hops ? Math.round(Math.abs(Math.sin((sink ? gone : comes) * 12)) * 5) * PIXEL : 0)];
       const match = sink && !washed;
       const nearHim = Math.abs(f.paco.x - dx) < 130;
       const wants = s.items.includes('pancetta') && !s.flags.given;
-      if (s.flags.given && !match) drawBliss(ctx, sink ? HOUND.sink - 28 : dx, dy, own('dog'));
+      const boot = line === 'dog.friend2';
+      if (line === 'dog.waits') drawLying(ctx, dx + 20, dy, says('dog'), own('dog'), -1);
+      else if (boot) drawLying(ctx, sink ? f.paco.x + 58 : HIS + 66, sink ? f.paco.y + 6 : dy, says('dog'), own('dog'), -1);
+      else if (s.flags.given && !match) drawBliss(ctx, dx, dy, own('dog'));
       else {
-        const face: 1 | -1 = hops ? 1 : match ? serving(f, line) : f.paco.x < dx ? -1 : 1;
-        drawDog(ctx, dx, dy, says('dog'), own('dog'), face, wants ? (nearHim ? 2 : 1) : match ? 1 : 0);
+        const face: 1 | -1 = hops || way === HOUND.door ? 1 : match ? -serving(f, line) as 1 | -1 : f.paco.x < dx ? -1 : 1;
+        // At him, at his pocket, and at him.
+        const nose = line === 'dog.says' && !f.still ? (age % 3 > 1 && age % 3 < 2 ? 0 : 2) : wants ? (nearHim ? 2 : 1) : match ? 1 : 0;
+        if (line === 'serve.4' || line === 'serve.2') measures(ctx, dx, dy, f.still ? 9 : age - 1);
+        drawDog(ctx, dx, dy, says('dog'), own('dog'), face, nose);
         // It is out of his hands.
         const k = (t * 0.7) % 1;
         if (wants && nearHim && !f.still && k < 0.8) slab(ctx, '#d9f0f8', dx + face * 32, dy - 42 + (k > 0.4 ? (k - 0.4) * 90 : 0), 2, k > 0.4 ? 4 : 2 + Math.round(k * 5) * 2);
@@ -525,8 +693,11 @@ export function createManor(): Manor {
     } else {
       const stands = line === 'sink.stands' || line === 'sink.sponge';
       const shows = Math.min(1, Math.max(0, (gone - 0.5) / 0.6));
-      const does: Guest = line === 'scr.hit3' ? 'claps' : stands ? 'stands' : washed ? 'full' : 'inside';
-      if (!stands) ferran(does, GHOST.sink, 292, sees, shows);
+      const claps = line === 'scr.hit3';
+      const does: Guest = claps ? 'claps' : stands ? 'stands' : washed ? 'full' : 'inside';
+      if (!stands) ferran(does, GHOST.sink, claps ? 276 : 292, sees, shows);
+      // It would be deafening.
+      if (claps) for (const [dx, dy, w, h] of [[-34, 226, 10, 2], [-30, 212, 8, 2], [50, 226, 10, 2], [46, 212, 8, 2], [6, 194, 2, 8]]) if (f.still || Math.sin(t * 12) > 0) slab(ctx, '#e4f6fb', GHOST.sink + dx, dy, w, h);
       once(ctx, 'net', 1016, 254, 92, 70, net);
       // Up, and out through the middle of it.
       if (stands) ferran(does, GHOST.sink, 306 - (f.still || line === 'sink.sponge' ? 14 : Math.min(14, age * 20)), sees);
@@ -548,7 +719,11 @@ export function createManor(): Manor {
         slab(c, '#7a5238', 1156, 288, 44, 12);
         slab(c, '#24141f', 1168, 290, 20, 12);
       });
-      person(ctx, 1172, 284, MORAG.washes, { face: 1, clock: own('avia') * 1.6, talking: !f.still });
+      person(ctx, 1172, 284, MORAG.washes, { face: 1, clock: own('avia') * 1.6, talking: says('avia') || !f.still });
+      // From one side to the other, and then back, and they were clean to begin with.
+      const n = f.still ? 9 : Math.round(9 + Math.sin(t * 0.35) * 8);
+      pile(ctx, 1136, SINK.y + 4, n, 0, true);
+      pile(ctx, 1226, SINK.y + 4, 18 - n, 0, true);
       suds(ctx, t + 3, SINK.x + 46, SINK.y + 16, 50, 12);
       if (!f.still) bubbles(ctx, t, 1186, 216, 6);
       // It is THAT tune.
@@ -558,8 +733,19 @@ export function createManor(): Manor {
       }
     } else {
       // The last one she holds on to the tap for.
-      const x = how === 'clings' ? AVIA.sink - 34 : AVIA.sink - (how === 'offers' ? Math.round(Math.min(1, f.still ? 1 : age / 2.4) * 30) * PIXEL : 0);
+      const hands = givesAt(line, f.paco);
+      const near = hands?.x ?? 0;
+      const steps = line === 'sink.cloth' && !f.still ? Math.min(1, age / 0.8) : 1;
+      if (hands && steps < 1) return person(ctx, 1160 + (near - 1160) * steps, AVIA.floor, MORAG.waits, { face: -1, clock: f.clock, stride: age * 11 });
+      const x = hands ? near : how === 'clings' ? AVIA.sink - 34 : AVIA.sink - (how === 'offers' ? Math.round(Math.min(1, f.still ? 1 : age / 2.4) * 30) * PIXEL : 0);
       person(ctx, x, AVIA.floor, MORAG[how], { face: -1, clock: line && HUSH.test(line) && !says('avia') ? 0 : own('avia'), talking: says('avia') });
+      const [hx, hy] = [x - 28, AVIA.floor - 34];
+      if (line === 'sink.cloth' && !f.still && age < 1.7) picture(ctx, CLOTH, LINEN, hx - 12, hy - 14);
+      if (line === 'sink.icecream') {
+        const k = f.still ? 1 : Math.min(1, Math.max(0, (age - 1) * 2.5));
+        const [tx, ty] = [f.paco.x + 24, f.paco.y - 56];
+        picture(ctx, NOTE, MONEY, hx - 10 + (tx - hx) * k, hy - 10 + (ty - hy) * k - Math.sin(k * Math.PI) * 16);
+      }
       if (how === 'clings') {
         for (const [c, w] of [['#1c1426', 9], ['#3a3048', 5]] as const) stroke(ctx, c, w, x + 8, 258, x + 20, 250, x + 26, 224);
         slab(ctx, '#4a2636', x + 22, 208, 14, 14);
@@ -601,31 +787,34 @@ export function createManor(): Manor {
 
   return {
     draw,
-    has: f => f.story.place === 'house' && !f.story.away && scrubbing(f) !== null,
-    front(ctx, f, t) {
+    has: f => f.story.place === 'house' && !f.story.away && (scrubbing(f) !== null || sitsAt(f)),
+    front(ctx, f) {
       const s = f.story;
       if (s.away || s.place !== 'house') return;
       const { x, y, face, walking, stride } = f.paco;
-      if (s.items.includes('plate')) {
+      if (s.items.includes('plate') && !sitsAt(f)) {
         // In both hands, and level, because she is looking.
-        const rows = dinner(portion(f));
         const bob = walking ? Math.round(Math.abs(Math.sin(stride)) * 1) * PIXEL : 0;
-        const [px, py] = [x + face * 22, y - 42 - bob];
+        const [px, py] = [x + face * 20, y - 42 - bob];
         for (const [c, w] of [['#4a2636', 8], ['#e08f3c', 5]] as const) stroke(ctx, c, w, x + face * 2, y - 56 - bob, x + face * 10, y - 44 - bob);
-        picture(ctx, rows, DINNER, px - 18, py - rows.length * 2 + 4);
+        mountain(ctx, px, py, portion(f));
         for (const dx of [-10, 6]) {
           slab(ctx, '#7a4636', px + dx - 1, py + 1, 10, 7);
           slab(ctx, '#efba93', px + dx + 1, py + 2, 6, 4);
         }
-        if (!f.still) for (let i = 0; i < 3; i++) {
-          const k = (t * 0.5 + i / 3) % 1;
-          if (k < 0.8) slab(ctx, 'rgba(255,244,226,0.55)', px - 8 + i * 8 + Math.round(Math.sin(k * 8 + i)) * 2, py - rows.length * 2 - 2 - k * 18, 2, 4);
-        }
+      }
+      if (f.line?.key === 'sink.cloth' && (f.still || f.line.age > 2.4)) {
+        // He is left with it.
+        picture(ctx, CLOTH, LINEN, x + face * 16 - 14, y - 62);
+        for (const dx of [-8, 8]) slab(ctx, '#efba93', x + face * 16 + dx - 2, y - 48, 6, 4);
       }
       if (f.line?.key === 'sink.pause' || (f.cued?.name === 'drop' && s.flags.washed)) picture(ctx, 'wwwww w...d woood wooOd wooOd .ddd.', { w: '#ffffff', d: '#8fb0ba', o: '#f0b04c', O: '#c9772e' }, x + face * 14 - 5, y - 74);
     },
     over(ctx, f, t) {
       choir = drawChoir(ctx, f, t, choir);
+      const line = f.line?.key ?? null;
+      if (line && !f.story.away && drawing(line)) diagram(ctx, 366, 188, line, f.line!.age, t, f.still);
+      if (line === 'sink.cloth' && !f.still) unfolds(ctx, f.line!.age);
     }
   };
 }

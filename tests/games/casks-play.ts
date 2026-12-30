@@ -1,5 +1,6 @@
 /** How a test plays the adventure: by what is on the screen, as anybody would. */
 import { expect } from 'vitest';
+import { CALLERS, HAM_SAYS } from '../../src/games/casks/butcher';
 import { hint, step, type Move } from '../../src/games/casks/hints';
 import { type LineKey } from '../../src/games/casks/lines/en';
 import { type Place, type Spot } from '../../src/games/casks/places';
@@ -50,7 +51,8 @@ export function goTo(s: Story, place: Place): void {
     hill: { square: 'lane', harbour: 'lane', pub: 'lane', shop: 'lane', beach: 'lane', still: 'still', house: 'gate' },
     still: { hill: 'yard', square: 'yard', harbour: 'yard', pub: 'yard', house: 'yard' },
     house: { hill: 'front', square: 'front', harbour: 'front', pub: 'front', still: 'front' },
-    deck: {}
+    deck: {},
+    butcher: { square: 'street', harbour: 'street', pub: 'street', shop: 'street', beach: 'street', hill: 'street', still: 'street', house: 'street' }
   };
   for (let i = 0; i < 5 && s.place !== place; i++) {
     if (s.place === 'beach') moanUntil(s, 'sun', 'rain', 'wind');
@@ -88,7 +90,8 @@ export function learn(s: Story): void {
 export function finish(s: Story): void {
   if (s.talk === 'tomato') pick(s, 'rub');
   if (s.talk === 'dolors') while (s.talk) pick(s, s.duel.excuse === 'final' ? 'pay' : 'um');
-  if (s.talk && s.duel.excuse) pick(s, 'um');
+  if (s.talk === 'quim' && s.duel.excuse) pick(s, 'um');
+  if (s.talk === 'troll' && s.flags.crossed) pick(s, 'enough');
   while (s.talk) pick(s, choices(s).at(-1)!.id);
   if (s.flags.hat) return uphill(s);
   const need = (item: Item) => !s.items.includes(item);
@@ -175,12 +178,12 @@ export function uphill(s: Story): void {
   const need = (item: Item) => !s.items.includes(item);
   if (!s.flags.crossed) {
     if (!s.flags.troll) goTo(s, 'hill');
-    const lessons = [['plate', 'dolors', 'pub'], ['coat', 'hamish', 'square'], ['cake', 'nuria', 'square'], ['born', 'granny', 'pub']] as const;
+    const lessons = [['coat', 'hamish', 'square'], ['school', 'nuria', 'square'], ['string', 'band', 'square'], ['head', 'tower', 'square']] as const;
     for (const [verse, who, where] of lessons) {
       if (s.verses.includes(verse)) continue;
       goTo(s, where);
       if (!s.talk) play(s, 'talk', who);
-      pick(s, 'insult');
+      if (s.talk) pick(s, 'insult');
       if (s.talk) pick(s, 'bye');
     }
     goTo(s, 'hill');
@@ -224,14 +227,58 @@ export function uphill(s: Story): void {
     expect(s.flags.washed).toBe(true);
   }
   if (need('table')) join(s, 'cloth', 'empty');
+  butchers(s);
   goTo(s, 'harbour');
   moanUntil(s, 'sun', 'wind');
   play(s, 'talk', 'captain');
+  if (s.talk === 'leaving') pick(s, 'all');
+}
+
+/** The one against: from the captain's quay to the last slice, however much of it has been done. */
+export function butchers(s: Story): void {
+  const need = (item: Item) => !s.items.includes(item);
+  if (s.flags.against) return;
+  if (!s.flags.sawButcher) {
+    if (need('key')) {
+      goTo(s, 'pub');
+      play(s, 'talk', 'quim');
+      pick(s, 'one');
+      pick(s, 'bye');
+    }
+    goTo(s, 'square');
+    play(s, 'use', 'stall', 'key');
+  }
+  if (s.place !== 'butcher') {
+    goTo(s, 'square');
+    play(s, 'use', 'stall');
+  }
+  if (!s.flags.packed) {
+    moanUntil(s, 'fog');
+    play(s, 'use', 'hams');
+    for (let i = 0; i < 4 && s.talk; i++) pick(s, HAM_SAYS[CALLERS[Number(s.talk.at(-1)) - 1]]);
+  }
+  if (!s.flags.aired) moanUntil(s, 'sun');
+  if (!s.flags.vegFed) {
+    if (need('sandwich')) {
+      if (need('rubbed')) {
+        if (need('bread')) play(s, 'talk', 'dolors');
+        if (need('tomato')) play(s, 'talk', 'fisher');
+        join(s, 'bread', 'tomato');
+        pick(s, 'rub');
+      }
+      if (need('goodoil')) play(s, 'talk', 'granny');
+      join(s, 'rubbed', 'goodoil');
+    }
+    play(s, 'give', 'nuria', 'sandwich');
+  }
+  play(s, 'use', 'steak');
+  pick(s, 'slice');
+  expect(s.flags.against).toBe(true);
 }
 
 /** Does what the hints say and nothing else, a move at a time. */
 export function obey(s: Story, hear: (beats: Beat[]) => void = () => {}): void {
-  for (let moves = 0; moves < 120 && !s.flags.done; moves++) {
+  for (let moves = 0; moves < 170 && !s.flags.done; moves++) {
     for (let asked = 0; asked < 2; asked++) {
       const beats = hint(s);
       hear(beats);

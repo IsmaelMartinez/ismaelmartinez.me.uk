@@ -72,6 +72,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
           <p id="end-text" class="lead">{lines['ui.endText']}</p>
           <ul id="album" class="album" aria-label={lines['ui.album']}></ul>
           <dl id="tally" class="tally"></dl>
+          <p id="end-rest" class="rest"></p>
           <div class="card-buttons">
             <button type="button" id="down-btn" class="btn btn-primary btn-large">{lines['ui.down']}</button>
             <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
@@ -83,6 +84,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
           <p id="sentence" class="sentence">&nbsp;</p>
           <span id="score" class="score" role="img" hidden></span>
           <button type="button" id="here-btn" aria-pressed="false" aria-describedby="sentence"><canvas class="icon" data-icon="here" aria-hidden="true"></canvas><span>{lines['ui.here']}</span></button>
+          <button type="button" id="skip-btn"><span>{lines['ui.skip']} ▸▸</span></button>
         </div>
         <div class="panel">
           <div id="verbs" class="verbs" role="group" aria-label={lines['ui.verbs']}>
@@ -470,6 +472,13 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     color: #ffffff;
   }
 
+  .rest {
+    font-size: 0.92rem;
+    line-height: 1.3;
+    text-wrap: balance;
+    color: #cfe9ff;
+  }
+
   /* What he has come away with, between two rules. */
   .spoils {
     display: flex;
@@ -760,6 +769,43 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     grid-template-columns: 9.5rem minmax(0, 1fr) auto;
   }
 
+  /* The way past an ending that has been seen before has the place of what is here, at sea. */
+  .help #skip-btn,
+  :global(.is-skippable) .help #here-btn {
+    display: none;
+  }
+
+  #casks-root:global(.is-skippable) .help #skip-btn {
+    display: flex;
+    opacity: 1;
+  }
+
+  /* The last round of the bout: one answer has its place at the foot of the list, and the rest go by behind it. */
+  .panel .choices:global(.is-last) {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+  }
+
+  .panel .choices:global(.is-last[hidden]) {
+    display: none;
+  }
+
+  .panel .choices:global(.is-last) :global(button) {
+    flex: 1 0 calc(50% - 0.35rem);
+    height: var(--row, auto);
+  }
+
+  .panel .choices:global(.is-last) :global(button:last-child) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex-basis: 100%;
+    height: auto;
+    clip-path: none;
+    box-shadow: 0 0.35rem var(--plum), 0 -0.35rem var(--plum);
+  }
+
   .sentence :global(b) {
     font-weight: 700;
     color: #ffffff;
@@ -791,6 +837,18 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .score :global(span:first-child i.is-on) {
     background: #fff3b8;
     box-shadow: inset -2px -2px #c98a2a, inset 0 0 0 2px var(--gold);
+  }
+
+  /* For the pleasure of it there is no end of them, and they go eight to a row. */
+  .score:global(.is-many) :global(span) {
+    flex-wrap: wrap;
+    gap: 3px;
+    width: 77px;
+  }
+
+  .score:global(.is-many) :global(i) {
+    width: 7px;
+    height: 7px;
   }
 
   /* Crossed out, so that it does not hang on the colour. */
@@ -1275,6 +1333,10 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       grid-column: span 2;
     }
 
+    .panel .choices:global(.is-last) :global(button) {
+      flex-basis: 100%;
+    }
+
     .panel :global(button) {
       min-height: 2.2rem;
       padding: 0.1rem;
@@ -1330,6 +1392,11 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
     .how {
       font-size: 0.75rem;
+    }
+
+    .rest {
+      font-size: 0.8rem;
+      line-height: 1.25;
     }
 
     /* There is more on the card than fits, so the sums come after the way on. */

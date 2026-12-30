@@ -80,6 +80,8 @@ export type Host =
   | 'strikes' | 'reels'
   /** Holding on to the tap, and holding out what she has never held out to anybody. */
   | 'clings' | 'offers' | 'pours'
+  /** The same hand, for whatever a bargain is a bargain for. */
+  | 'gives'
   /** With nothing to do for once, and at the sink again. */
   | 'waits' | 'washes';
 
@@ -89,7 +91,7 @@ function host(m: Moment, how: Host): Picture {
   const sheet = new Sheet(m.face, 80, 84);
   const sits = SITS.includes(how);
   const hip = sits ? 0 : -10;
-  const over = how === 'leans' ? 6 : how === 'offers' ? 2 : how === 'reels' ? -2 : how === 'washes' ? 2 : 0;
+  const over = how === 'leans' ? 6 : how === 'offers' || how === 'gives' ? 2 : how === 'reels' ? -2 : how === 'washes' ? 2 : 0;
   if (!sits) {
     gown(sheet, GOWN, AVIA_PAINT.j, m.phase, hip - 1, 7, 9, BOOTS);
     // The apron, tied behind.
@@ -134,7 +136,7 @@ function host(m: Moment, how: Host): Picture {
     far([9 + over, y + 6], [13 + over, y + 6 + rub], 'flat');
   } else if (how === 'serves') far([9, y + 6], [14, y + 4]);
   else if (how === 'waits') far([9, y + 6], [3, y + 5], 'flat');
-  else if (how === 'offers' || how === 'pours') far([8 + over, y + 7], [5 + over, y + 9], 'flat');
+  else if (how === 'offers' || how === 'gives' || how === 'pours') far([8 + over, y + 7], [5 + over, y + 9], 'flat');
   else if (how === 'strikes') far([11, y + 5], [5, y + 9]);
   else far([8 + over, y + 7], [9 + over, y + 9], 'flat');
 
@@ -150,7 +152,7 @@ function host(m: Moment, how: Host): Picture {
   const rows = rowsOf(AVIA_HEAD);
   if (m.mouth) rows.splice(-3, 3, ...rowsOf(AVIA_OPEN[m.mouth]));
   if (how === 'reels' && !m.mouth) rows.splice(-3, 3, '....fdssSSmmmS...', '....ffddsmMMMm...', '.....ffddsmmms...');
-  const soft = how === 'offers' || how === 'pours' || how === 'washes';
+  const soft = how === 'offers' || how === 'gives' || how === 'pours' || how === 'washes';
   // Without the frown there is somebody else altogether.
   if (soft) {
     rows[10] = 'hhDdsSbbbSSSbbbD.';
@@ -192,7 +194,7 @@ function host(m: Moment, how: Host): Picture {
       sheet.box(11 + over, y - 4, 8, 5, SPONGE);
       for (const [dx, dy] of [[1, 1], [4, 0], [6, 2], [3, 3]]) sheet.dot(11 + over + dx, y - 4 + dy, rgb('#a5702c'));
       for (const [dx, dy] of [[2, 4], [7, 4]]) sheet.dot(11 + over + dx, y - 3 + dy, rgb('#e4f6fb'));
-    } else {
+    } else if (how === 'pours') {
       sheet.box(13 + over, y - 6, 5, 1, rgb('#ffffff'));
       sheet.box(13 + over, y - 5, 5, 2, rgb('#d5e6e4'));
       sheet.box(13 + over, y - 3, 5, 3, rgb('#e09a3c'));
@@ -353,7 +355,7 @@ function guest(m: Moment, how: Guest): Picture {
 /** A look for each thing they do, made once. */
 const made = <T extends string>(all: readonly T[], own: (m: Moment, how: T) => Picture, tall: number): Record<T, Look> =>
   Object.fromEntries(all.map(how => [how, { own: (m: Moment) => own(m, how), tall, wide: 1.1 }])) as Record<T, Look>;
-export const MORAG = made<Host>(['sits', 'ladles', 'leans', 'serves', 'guards', 'strikes', 'reels', 'clings', 'offers', 'pours', 'waits', 'washes'], host, 0.6);
+export const MORAG = made<Host>(['sits', 'ladles', 'leans', 'serves', 'guards', 'strikes', 'reels', 'clings', 'offers', 'pours', 'gives', 'waits', 'washes'], host, 0.6);
 export const FERRAN = made<Guest>(['waits', 'eats', 'full', 'claps', 'stands', 'inside'], guest, 0.6);
 
 /** For the test. */

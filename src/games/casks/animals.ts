@@ -780,6 +780,47 @@ export function drawDog(ctx: Ctx, x: number, y: number, talking: boolean, clock:
   show(ctx, x, y, ['dog', mouth, sniff, wag, breath, blink, face, nose].join(), () => dog(mouth, sniff, wag, breath, blink, face, nose));
 }
 
+/** Down, with his chin on the floor and his eyes on somebody. */
+function lies(mouth: Mouth, wag: number, breath: number, blink: boolean, face: 1 | -1): Picture {
+  const sheet = new Sheet(face > 0 ? -1 : 1, 108, 40);
+  sheet.limb(4, BROWN, 26, -3, 33, -3, 38, -5 - wag);
+  sheet.limb(3, FUR, 39, -6 - wag, 42, -8 - wag * 2);
+  sheet.next();
+  shape(sheet, BROWN[1], -12, 0, -14, -9, -6, -15 - breath, 10, -14 - breath, 22, -13, 29, -6, 29, 0);
+  shape(sheet, BROWN[0], -6, -15 - breath, 10, -14 - breath, 20, -13, 16, -11, -4, -12);
+  shape(sheet, BROWN[2], -12, 0, -10, -4, 12, -3, 12, 0);
+  sheet.next();
+  shape(sheet, BROWN[1], 10, -3, 13, -10, 20, -12, 27, -8, 28, 0, 9, 0);
+  shape(sheet, BROWN[0], 13, -10, 20, -12, 25, -9, 18, -10);
+  sheet.next();
+  sheet.box(6, -3, 12, 3, FUR);
+  // Both paws out in front, and the rest of him on top of them.
+  sheet.next();
+  sheet.box(-38, -3, 26, 3, [FUR[1], FUR[2], FUR[2]]);
+  sheet.next();
+  sheet.box(-34, -2, 24, 3, FUR);
+  for (const dx of [-32, -30]) sheet.box(dx, 0, 1, 1, FUR[2]);
+  const [hx, hy] = [-32, -20];
+  sheet.next();
+  shape(sheet, ramp('#d9443f', '#9c2f44'), hx + 16, hy + 8, hx + 23, hy + 6, hx + 24, hy + 16, hx + 17, hy + 18);
+  sheet.next();
+  shape(sheet, EAR, hx + 5, hy + 2, hx + 1, hy + 4, hx - 1, hy + 9, hx, hy + 14, hx + 3, hy + 14, hx + 5, hy + 8);
+  const rows = rowsOf(DOG);
+  if (blink) for (const j of [5, 6]) rows[j] = rows[j].replace(/[EK]/g, 'h');
+  draw(sheet, DOG_PAINT, rowsOf(DOG_JAW[mouth]), hx, hy + rows.length);
+  sheet.join();
+  draw(sheet, DOG_PAINT, rows, hx, hy);
+  sheet.next();
+  shape(sheet, EAR, hx + 16, hy + 1, hx + 20, hy + 2, hx + 24, hy + 8, hx + 24, hy + 15, hx + 21, hy + 18, hx + 18, hy + 14, hx + 18, hy + 7);
+  return sheet.finish();
+}
+export function drawLying(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, face: 1 | -1): void {
+  under(ctx, x, y, 52);
+  const mouth = mouthAt({ talking, clock });
+  const [wag, breath, blink] = [sway(clock, 3, 1), +now(clock, 1.6, 0), now(clock, 1.6, 0.985)];
+  show(ctx, x, y, ['lies', mouth, wag, breath, blink, face].join(), () => lies(mouth, wag, breath, blink, face));
+}
+
 /** The happiest anybody has ever been in this house: on his back, with all four feet somewhere else. */
 function bliss(run: number, breath: number, wag: number): Picture {
   const sheet = new Sheet(1, 100, 48);

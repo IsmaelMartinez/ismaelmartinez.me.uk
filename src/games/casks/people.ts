@@ -16,7 +16,7 @@ import type { Item, Weather } from './story';
 import { mix } from './tones';
 
 export type { Look, Pose };
-export { drawCask, drawCat, drawCow, drawCrab, drawCushion, drawBliss, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
+export { drawCask, drawCat, drawCow, drawCrab, drawCushion, drawBliss, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawLying, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
 
 export interface PacoPose {
   /** 1 to face right, -1 to face left. */
@@ -40,6 +40,8 @@ export interface PacoPose {
   into?: number;
   /** What is in his hand, when he gives something or shows it. */
   held?: Item | null;
+  /** The one off the steeple, from when he has it until he hangs it up. */
+  hat?: boolean;
 }
 
 export function drawPaco(ctx: Ctx, x: number, y: number, p: PacoPose, turn = 0, wet = false, sky: Weather | null = null): void {

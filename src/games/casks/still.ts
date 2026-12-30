@@ -9,6 +9,8 @@ import { drawCask, person } from './people';
 import { PIXEL } from './pixels';
 import { H, WIDTH } from './places';
 import type { Frame } from './render';
+import { wideOf } from './letters';
+import { signed, type Sign } from './signs';
 import type { Speaker, Weather } from './story';
 import { fill, picture } from './tones';
 
@@ -91,9 +93,11 @@ function walls(ctx: Ctx): void {
     slab(ctx, '#a89790', x - 4, GROUND - 14, 22, 2);
   }
   // Painted on the wall when there was still money for paint.
-  words(ctx, 'OLD REGRET', 640, 124, 14, '#e6cda4');
-  words(ctx, 'SINCE 1823', 640, 142, 9, '#d8b98e');
-  words(ctx, 'WE ARE SORRY', 640, 156, 9, '#c4a07c');
+  const second = signed('hall2');
+  words(ctx, signed('hall1'), 654, !second ? 124 : wideOf(second) * 2 > 100 ? 108 : 100, 14, '#e6cda4');
+  words(ctx, second, 654, 126, wideOf(second) * 2 > 100 ? 9 : 14, '#e6cda4');
+  words(ctx, signed('since'), 654, 142, 9, '#d8b98e');
+  words(ctx, signed('sorry'), 654, 156, 9, '#c4a07c');
 }
 
 /** Flagstones, wider the nearer they are, and worn in the middle by people looking for the way out. */
@@ -169,9 +173,9 @@ function door(ctx: Ctx): void {
   slab(ctx, '#5a3630', 102, 56, 84, 66);
   slab(ctx, '#2f4a40', 106, 60, 76, 58);
   slab(ctx, '#3f6052', 106, 60, 76, 2);
-  words(ctx, 'TOURS', 144, 76, 9, '#fff0c4');
-  words(ctx, 'EVERY HOUR', 144, 90, 9, '#fff0c4');
-  words(ctx, 'NEXT', 128, 110, 9, '#ffd35c');
+  words(ctx, signed('tours1'), 144, 76, 9, '#fff0c4');
+  words(ctx, signed('tours2'), 144, 90, 9, '#fff0c4');
+  words(ctx, signed('next'), 128, 110, 9, '#ffd35c');
   oval(ctx, '#7a4c2c', 162, 104, 11);
   oval(ctx, '#fff6dc', 162, 104, 9);
   for (const [dx, dy] of [[0, -7], [6, 0], [0, 6], [-7, 0]]) dot(ctx, '#7a5a5c', 161 + dx, 103 + dy);
@@ -261,7 +265,7 @@ function copperStill(ctx: Ctx): void {
   slab(ctx, '#3a1a26', 246, 216, 92, 14, 2);
   slab(ctx, BRASS.G, 248, 216, 88, 12, 2);
   slab(ctx, BRASS.g, 248, 216, 88, 10, 2);
-  words(ctx, 'NUMBER ONE', 292, 226, 9, '#5a2c28');
+  words(ctx, signed('first'), 292, 226, 9, '#5a2c28');
   // The collar, and the head, with a glass to look in by, and a lid over it that nobody has been able to lift.
   for (const [cx, cy, w] of [[280, 86, 40]]) {
     slab(ctx, '#3a1a26', cx - w / 2, cy - 2, w, 12);
@@ -339,11 +343,11 @@ function samples(ctx: Ctx): void {
   }
   for (const [dx, dy] of [[4, -16], [18, -16], [32, -16], [46, -16], [-2, -10], [12, -10], [26, -10], [40, -10], [54, -10]]) picture(ctx, SMALL, { g: '#cfe2e8', w: '#f0f8f8', a: '#ffd47a', A: '#e89a34', b: '#a8c0cc' }, x + dx, y + dy);
   slab(ctx, '#4a2a2c', x + 30, y - 32, 4, 18);
-  slab(ctx, '#5a3630', x - 6, y - 58, w + 12, 30);
-  slab(ctx, '#fff3dc', x - 4, y - 56, w + 8, 26);
-  slab(ctx, '#ffffff', x - 4, y - 56, w + 8, 2);
-  words(ctx, 'FREE', x + w / 2, y - 45, 9, '#c9453d');
-  words(ctx, 'SAMPLES', x + w / 2, y - 33, 9, '#c9453d');
+  slab(ctx, '#5a3630', x - 6, y - 62, w + 12, 34);
+  slab(ctx, '#fff3dc', x - 4, y - 60, w + 8, 30);
+  slab(ctx, '#ffffff', x - 4, y - 60, w + 8, 2);
+  words(ctx, signed('free1'), x + w / 2, y - 48, 9, '#c9453d');
+  words(ctx, signed('free2'), x + w / 2, y - 33, 9, '#c9453d');
   // It was going to be the first, and thought better of it.
   picture(ctx, `
     .k......k...
@@ -356,9 +360,9 @@ function samples(ctx: Ctx): void {
 }
 
 /** The barrels: who is in them, and since when. The two that are missing are missing side by side. */
-const NAMES: readonly (readonly [string, string, string])[] = [
-  ['AGAIN', '1974', '#c98a52'], ['MY', 'EX', '#b57a4a'], ['NEVER', 'AGAIN', '#c08050'], ['SORRY', 'MOIRA', '#b06e46'],
-  ['', '', ''], ['', '', ''], ['DONT', 'ASK', '#c08050'], ['LAST', 'ONE', '#b57a4a']
+const NAMES: readonly (readonly [Sign | '', Sign | '1974' | 'MOIRA' | '', string])[] = [
+  ['again', '1974', '#c98a52'], ['my', 'ex', '#b57a4a'], ['never1', 'never2', '#c08050'], ['moira', 'MOIRA', '#b06e46'],
+  ['', '', ''], ['', '', ''], ['ask1', 'ask2', '#c08050'], ['last1', 'last2', '#b57a4a']
 ];
 function barrel(ctx: Ctx, x: number, y: number, r: number, color: string, a: string, b: string): void {
   oval(ctx, '#2a1822', x + 2, y + 2, r + 2);
@@ -374,8 +378,10 @@ function barrel(ctx: Ctx, x: number, y: number, r: number, color: string, a: str
     }
   });
   if (!a) return;
-  words(ctx, a, x, y - 1, 9, '#33161e');
-  words(ctx, b, x, y + 13, 9, '#33161e');
+  // On the large one it goes lower down, clear of the lamp.
+  const low = r > 26 ? 2 : 0;
+  words(ctx, a, x + low, y - 1 + low, 9, '#33161e');
+  words(ctx, b, x + low, y + 13 + low, 9, '#33161e');
 }
 function rack(ctx: Ctx): void {
   const from = 778;
@@ -389,7 +395,9 @@ function rack(ctx: Ctx): void {
       stroke(ctx, '#5a4048', 1, x - 12, y - 6, x + 4, y - 8, x + 12, y + 2);
       return;
     }
-    barrel(ctx, x, y, 26, color, a, b);
+    // The largest one is the apology.
+    const r = a === 'moira' ? 30 : 26;
+    barrel(ctx, x, y - r + 26, r, color, signed(a), b === '1974' || b === 'MOIRA' || !b ? b : signed(b));
   });
   // A web in the one, with nobody in: even they went to the party.
   for (const [x, y] of [[from + 10, 230]]) for (const [dx, dy] of [[24, 0], [18, 14], [2, 22]]) stroke(ctx, '#a99aa8', 1, x, y, x + dx, y + dy);
@@ -398,7 +406,7 @@ function rack(ctx: Ctx): void {
     board(ctx, OAK, from - 6, y, WIDE - from + 6, 10, y);
     for (let i = 0; i < 5; i++) poly(ctx, tone(OAK, 0.16), from - 6 + i * 54, y, from + 6 + i * 54, y, from + i * 54, y - 14);
   }
-  words(ctx, 'TO LET', from + 51, 254, 9, '#ffe2a8');
+  words(ctx, signed('toLet'), from + 51, 254, 9, '#ffe2a8');
 }
 
 /** Up there: more of them, in the dark, and the floor that is a ceiling to everybody else. */
@@ -483,7 +491,7 @@ function lantern(ctx: Ctx, x: number, top: number, y: number): void {
     ..kkkk..`, { k: '#33293c', d: '#6a6478', y: '#ffd98a', W: '#fffbe0', o: '#f0a850' }, x - 8, y);
 }
 
-const LANTERNS = [[144, 34], [500, 128], [937, 168]] as const;
+const LANTERNS = [[144, 34], [500, 128], [937, 160]] as const;
 const DARK: readonly Tint[] = [[0.3, 0.27, 0.46], [0.42, 0.36, 0.54], [0.57, 0.48, 0.62], [0.74, 0.65, 0.7], [0.94, 0.86, 0.8], [1.12, 1.02, 0.86], [1.26, 1.14, 0.9]];
 /** The same room with the roof open, by what comes in. */
 const DAY: Record<Weather, readonly Tint[]> = {
@@ -496,7 +504,7 @@ const DAY: Record<Weather, readonly Tint[]> = {
 /** How much of the light of its own the place has at a point, in pixels of the whole of it. */
 function own(x: number, y: number): number {
   let k = y > 143 ? 1.9 : 1.5;
-  for (const [lx, ly] of LANTERNS) k = Math.max(k, 1.4 + 4 * near(1.25 - Math.hypot(x - lx / 2, (y - ly / 2 - 8) * 0.9) / (ly > 160 ? 46 : 62)));
+  for (const [lx, ly] of LANTERNS) k = Math.max(k, 1.4 + 4 * near(1.25 - Math.hypot(x - lx / 2, (y - ly / 2 - 8) * 0.9) / (ly > 150 ? 46 : 62)));
   // The fire, on the bricks, up the copper and over the floor.
   k = Math.max(k, 1.4 + 4.9 * near(1.25 - Math.hypot((x - 146) * 0.92, (y - 124) * (y > 143 ? 2.2 : 0.8)) / 78));
   k = Math.max(k, 1.4 + 3.2 * near(1.2 - Math.hypot(x - 196, y - 42) / 40));
@@ -543,7 +551,7 @@ function roomBy(by: Weather | 'shut'): HTMLCanvasElement {
     c.drawImage(room(), 0, 0);
     light(c, by === 'shut' ? DARK : DAY[by], (x, y) => (by === 'shut' ? own(x, y) : Math.max(own(x, y) * (by === 'sun' ? 0.92 : 1), sky(x, y))) - corners(x, y, WIDE / PIXEL) * 0.7);
     c.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, 0, 0);
-    for (const [x, y] of LANTERNS) lantern(c, x, y > 160 ? LOFT + 14 : 36, y);
+    for (const [x, y] of LANTERNS) lantern(c, x, y > 150 ? LOFT + 14 : 36, y);
     lit.set(by, made);
   }
   return made;
@@ -561,13 +569,13 @@ export function still(ctx: Ctx): void {
 /** What is nearer than he is. */
 export function stillNear(ctx: Ctx, wide: number): void {
   // Casks that were in the way of the photograph.
-  for (const [x, r, name] of [[70, 40, 'EMPTY'], [wide - 210, 46, 'ALSO'], [wide - 110, 40, 'EMPTY']] as const) {
+  for (const [x, r, name] of [[70, 40, 'empty'], [wide - 210, 46, 'also'], [wide - 110, 40, 'empty']] as const) {
     oval(ctx, '#170d16', x, H + 12, r + 3, r + 3);
     oval(ctx, '#3a3444', x, H + 12, r);
     oval(ctx, '#170d16', x, H + 12, r - 4);
     oval(ctx, '#3f2630', x, H + 13, r - 6);
     for (const dx of [-16, 0, 16]) slab(ctx, '#2a1822', x + dx, H - r + 20, 2, r);
-    words(ctx, name, x, H - 4, 9, '#7a4c4a');
+    words(ctx, signed(name), x, H - 4, 9, '#7a4c4a');
   }
 }
 
@@ -662,18 +670,18 @@ const BEAMS: Record<Weather, readonly [string, string, string]> = {
   sun: ['255,222,130', '255,240,180', '#fff6c4'], rain: ['150,180,210', '184,210,228', '#dfeef8'], wind: ['214,226,226', '240,244,236', '#ffffff'], fog: ['206,220,220', '226,236,234', '#ffffff']
 };
 
-/** What comes down through the hole, on to the ring. */
+/** What comes down through the hole, on to the ring: brighter towards the middle by degrees, and round where it lands. */
 function shaft(ctx: Ctx, wide: number, weather: Weather, t: number, onCask: boolean): void {
   const [cx, foot] = RING;
   const top = SKY.foot;
   const [out, inner, bright] = BEAMS[weather];
-  const half = (y: number, k: number) => (SKY.w / 2 - 4 + (k * (y - top)) / 14) * wide;
-  const edge = (k: number, by: number) => [cx - half(top, k) + by, top, cx + half(top, k) - by, top, cx + half(foot, k) - by, foot + 2, cx - half(foot, k) + by, foot + 2];
-  oval(ctx, `rgba(${out},0.18)`, cx, foot + 2, half(foot, 2) + 12, 20);
-  oval(ctx, `rgba(${inner},0.2)`, cx, foot + 1, half(foot, 1), 14);
-  poly(ctx, `rgba(${out},0.2)`, ...edge(2, 0));
-  poly(ctx, `rgba(${inner},0.13)`, ...edge(1, 14 * wide));
-  poly(ctx, `rgba(${inner},0.12)`, cx - 40 * wide, top, cx - 8 * wide, top, cx - 14 * wide, foot, cx - 54 * wide, foot);
+  for (let i = 0; i < 6; i++) {
+    const [high, low] = [(SKY.w / 2 - 2 - i * 8) * wide, (96 - i * 13) * wide];
+    const c = `rgba(${i < 3 ? out : inner},${weather === 'sun' ? 0.07 : 0.06})`;
+    const way = [cx - high, top, cx + high, top];
+    for (let q = 0; q <= 8; q++) way.push(cx + low * Math.cos((q * Math.PI) / 8), foot + (18 - i * 2.4) * Math.sin((q * Math.PI) / 8));
+    poly(ctx, c, ...way);
+  }
   if (wide < 1) return;
   const [l, w] = [cx - 64, 128];
   if (weather === 'sun') {
@@ -697,18 +705,18 @@ function shaft(ctx: Ctx, wide: number, weather: Weather, t: number, onCask: bool
     }
   } else if (weather === 'fog') {
     // It comes in, looks for a chair, and sits down.
-    for (const pass of [0, 1]) {
-      for (let i = 0; i < 9; i++) {
-        const k = (t * 0.07 + i / 9) % 1;
-        const [x, y] = [cx + Math.sin(i * 2.4 + t * 0.3) * (28 + k * 36), top + k * (foot - top - 6)];
-        const r = (12 + (i % 3) * 5) * (0.5 + k * 0.7);
-        oval(ctx, pass ? 'rgba(244,248,246,0.42)' : 'rgba(196,210,212,0.4)', x - pass * 4, y - pass * 4, r * (pass ? 0.7 : 1), r * (pass ? 0.4 : 0.6));
-      }
-      for (let i = 0; i < 6; i++) {
-        const x = cx + (i - 2.5) * 34 + Math.sin(t * 0.4 + i * 1.7) * 10;
-        oval(ctx, pass ? 'rgba(244,248,246,0.4)' : 'rgba(196,210,212,0.42)', x, foot + 6 - pass * 3, 28 - pass * 8, 9 - pass * 3);
-      }
+    const wisp = (x: number, y: number, long: number, c: string, lit: string) => {
+      slab(ctx, c, x - long / 2, y, long, 2);
+      slab(ctx, c, x - long * 0.36 + 4, y - 2, long * 0.6, 2);
+      slab(ctx, lit, x - long * 0.2, y - 2, long * 0.3, 2);
+      slab(ctx, c, x - long * 0.2 - 8, y + 2, long * 0.55, 2);
+    };
+    for (let i = 0; i < 13; i++) {
+      const k = (t * 0.05 + i / 13) % 1;
+      const long = (28 + hash01(i, 61) * 34) * (0.6 + k * 0.9) * Math.min(1, k * 8, (1 - k) * 8);
+      if (long > 8) wisp(cx + Math.sin(i * 2.4 + t * 0.24) * (22 + k * 34), top + 8 + k * (foot - top - 14), long, 'rgba(214,226,226,0.34)', 'rgba(250,252,250,0.5)');
     }
+    for (let i = 0; i < 9; i++) wisp(cx + (i - 4) * 27 + Math.sin(t * 0.3 + i * 1.7) * 12, foot - 6 + ((i * 7) % 5) * 5, 66 + ((i * 5) % 4) * 14, 'rgba(206,218,220,0.4)', 'rgba(246,250,248,0.5)');
   } else {
     for (let i = 0; i < 26; i++) {
       const k = (t * (0.3 + hash01(i, 21) * 0.24) + hash01(i, 23)) % 1;
@@ -851,6 +859,19 @@ function dram(ctx: Ctx, rows: readonly string[], x: number, y: number): void {
 /** Paco is given it on the end of a string, since nobody up there is coming down. */
 const CUP = [24, 58] as const;
 
+/** How far each of the casks has got into his trousers. */
+function packing(f: Frame): readonly [number, number] {
+  const age = f.still ? 9 : (f.cued?.age ?? 0);
+  return [near((age - 0.25) / 0.5), near((age - 0.95) / 0.5)];
+}
+/** How many of them he is still without. */
+export const unpacked = (f: Frame): number => (f.cued?.name === 'pack' ? packing(f).filter(k => k < 1).length : 0);
+
+/** What a small glass of it does: down it goes, everything goes white, and then his hair hears about it. */
+const DOWN = 0.95;
+export const swigs = (f: Frame): Act | null => (f.cued?.name !== 'swig' ? null : f.still || f.cued.age > DOWN ? 'frazzled' : 'gulps');
+export const blinded = (f: Frame): boolean => f.cued?.name === 'swig' && !f.still && f.cued.age > DOWN && f.cued.age < DOWN + 0.16;
+
 /** Whoever is there, and whatever moves. */
 export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says: (who: Speaker) => boolean, skies: readonly string[], notYet: string): void {
   const { flags } = f.story;
@@ -866,9 +887,10 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
   const slack = cue?.name === 'hook' && steps < 3 && steps > 0 ? near((since % 0.38) / 0.1) : 1;
   const open = wide - (1 - slack) / 3;
   if (wide > 0) {
-    const half = wide < 1 ? [0, 90, 190][steps] : 0;
-    if (half) within(ctx, RING[0] - half, 0, half * 2, H, () => lay(ctx, roomBy(weather)));
-    else lay(ctx, roomBy(weather));
+    // All of the room, a clank at a time.
+    ctx.globalAlpha = wide;
+    lay(ctx, roomBy(weather));
+    ctx.globalAlpha = 1;
   }
   firebox(ctx, t);
   drop(ctx, t);
@@ -882,9 +904,20 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
     slab(ctx, bright, 684, SKY.foot - 2, 4, 2);
     oval(ctx, `rgba(${out},0.4)`, 628, RING[1], 9, 3);
   }
-  const hung = !!flags.hung && !flags.angels;
+  // Both of them back in, one down each leg, before anybody is introduced.
+  const packs = f.cued?.name === 'pack';
+  const [one, two] = packing(f);
+  const hung = !!flags.hung || (packs && two === 0);
   tackle(ctx, Math.max(0, open), HOOK[0] + (HOOK[1] - HOOK[0]) * (hung ? open : 0), t, hung ? notYet : null);
-  if (flags.stood && !flags.angels) {
+  if (packs) {
+    const [low, high] = [f.paco.y - 32, f.paco.y - 96];
+    for (const [k, x, y, says_] of [[one, RING[0], RING[1] + 4, ''], [two, WHEEL[0] + 12, HOOK[1] + 74, notYet]] as const) {
+      if (k <= 0 || k >= 1) continue;
+      const up = k < 0.6 ? y + (high - y) * Math.sin((k / 0.6) * Math.PI * 0.5) : high + (low + 40 - high) * ((k - 0.6) / 0.4) ** 2;
+      within(ctx, 0, 0, WIDE, low, () => drawCask(ctx, x + (f.paco.x - x) * Math.min(1, k / 0.7), up, 0.75 - k * 0.33, says_));
+    }
+  }
+  if (flags.stood || (packs && one === 0)) {
     drawCask(ctx, RING[0], RING[1] + 4, 0.75, '');
     if (weather === 'fog' && wide === 1) for (const [dx, r] of [[-18, 14], [14, 16], [0, 12]]) oval(ctx, 'rgba(232,240,238,0.5)', RING[0] + dx + Math.sin(t * 0.5 + dx) * 4, RING[1] + 6, r, 5);
   }
@@ -925,7 +958,10 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
         const k = near((age - 1.2) / 1.5);
         const [hx, hy] = [x - 24, y - 24];
         const [gx, gy] = [f.paco.x + CUP[0], f.paco.y - CUP[1] - 8];
-        const [px, py] = [Math.round((hx + (gx - hx) * k * k) / 2) * 2, Math.round((hy + (gy - hy) * k) / 2) * 2];
+        // Past his nose, and back past his nose, until it has seen who it is for.
+        const past_ = f.still ? 0 : Math.max(0, age - 1.9);
+        const sway = past_ > 0 ? Math.round(Math.sin(past_ * 3.1) * (4 + 34 / (1 + past_ * 0.5)) * 0.5) * 2 : 0;
+        const [px, py] = [Math.round((hx + (gx - hx) * k * k) / 2) * 2 + sway, Math.round((hy + (gy - hy) * k - Math.abs(sway) * 0.2) / 2) * 2];
         stroke(ctx, '#e6dcea', 1, hx, hy, px + 3, py);
         dram(ctx, DRAM, px, py);
       }
@@ -943,10 +979,18 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
 }
 
 /** While he has it in his hand: the glass, held up, looked into, and turned round to see if it is any better from there. */
-const HOLDS: Partial<Record<string, Act>> = { 'drink.petrol': 'wince', 'drink.pause': 'inspect', 'drink.good': 'give' };
+const HOLDS: Partial<Record<string, Act>> = { 'drink.petrol': 'frazzled', 'drink.pause': 'inspect', 'drink.good': 'give' };
 export function drawDram(ctx: Ctx, f: Frame): void {
   const line = f.line?.key ?? '';
-  const act = HOLDS[line];
+  const act = swigs(f) ?? HOLDS[line];
+  if (swigs(f) === 'frazzled' || line === 'drink.petrol') {
+    // Out of both ears.
+    const since = line ? (f.line?.age ?? 0) + 1 : f.still ? 1 : f.cued!.age - DOWN;
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const k = since * 1.1 - i * 0.22;
+      if (k > 0 && k < 1) oval(ctx, i % 2 ? '#d8ccd6' : '#fffaf2', f.paco.x + s * (24 + k * 30), f.paco.y - 74 - k * 12, 6 * Math.sin(k * 2.6 + 0.4), 5 * Math.sin(k * 2.6 + 0.4));
+    }
+  }
   if (!act || f.paco.act !== act) return;
   const pose = POSTURES[act];
   const hand = pose.holds === 'near' ? pose.near : pose.far;

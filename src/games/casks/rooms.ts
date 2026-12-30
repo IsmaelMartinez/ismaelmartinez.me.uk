@@ -1,0 +1,184 @@
+/**
+ * What there is to be said about the furniture up there: on the hill road, in
+ * the distillery and in the house. Everything has an answer of its own to each
+ * verb and to whatever gets held out to it, and none of it is needed.
+ *
+ * The keys are made from the names, `take.<thing>` or `show.<thing>.<item>`.
+ */
+import { again, ask, asked, cue, oneOf, paco, say, times, type Beat, type Item, type Speaker, type Story, type Verb } from './beats';
+import type { LineKey } from './lines/en';
+import type { Spot } from './places';
+
+/** The next of several each time, round and round. */
+const round = (s: Story, what: string, ...ways: (() => Beat[])[]): Beat[] => [...ways[times(s, what) % ways.length](), again(what)];
+/** The next of several each time, staying on the last. */
+const upTo = (s: Story, what: string, ...ways: (() => Beat[])[]): Beat[] => [...ways[Math.min(times(s, what), ways.length - 1)](), again(what)];
+const line = (...lines: LineKey[]) => () => paco(...lines);
+const looks = (s: Story, spot: Spot, ...lines: LineKey[]): Beat[] => round(s, `look.${spot}`, ...lines.map(l => line(l)));
+
+/** The roof opens for a cask, and stays open for whoever it woke. */
+const open = (s: Story): boolean => !!s.flags.hung || !!s.flags.angels;
+
+function look(s: Story, spot: Spot): Beat[] | null {
+  const { angels, washed, given } = s.flags;
+  switch (spot) {
+    // The distillery.
+    case 'sky':
+      if (s.place === 'house') return looks(s, spot, 'look.night', 'look2.night');
+      return s.place === 'still' && !open(s) ? paco('look.skylight') : null;
+    case 'hook': return angels ? paco('look.hookUp') : null;
+    case 'patch': return angels ? paco('look.patchUp') : null;
+    case 'samples': return angels ? paco('look.samplesUp') : null;
+    case 'book': return angels ? looks(s, spot, 'look.bookUp', 'look.book', 'look2.book') : null;
+    case 'copper': return looks(s, spot, 'look.copper', 'look2.copper');
+    // The hill.
+    case 'burn': return times(s, 'burn') > 3 ? paco('look.burnSteps') : null;
+    case 'goat': return looks(s, spot, 'look.goat', 'look2.goat');
+    case 'still': return looks(s, spot, 'look.still', 'look2.still');
+    case 'flock':
+      if (s.weather === 'fog') return [...paco('look.flockFog'), cue('bleat'), ...say('sheep', 'sheep.baa')];
+      return s.weather === 'wind' ? paco('look.flockWind') : looks(s, spot, 'look.flock', 'look2.flock');
+    case 'cow':
+      // The same light as on the beach. She is used to it by now.
+      return round(s, 'look.cow', line('look.cowHome'), () => [cue('steak'), cue('moo'), ...say('cow', 'cow.moo'), ...paco('look.cowEyes')]);
+    // The house.
+    case 'clock': return paco(washed ? 'look.clockGoing' : 'look.clock');
+    case 'ferran': return paco(washed ? 'look.ferranDone' : times(s, 'ferran') ? 'look.ferranFed' : 'look.ferran');
+    case 'dog': return paco(given ? 'look.dogFed' : 'look.dog');
+    case 'avia': return paco(washed ? 'look.aviaDone' : 'look.avia');
+    case 'plant': return paco(washed ? 'look.plantDone' : 'look.plant');
+    case 'dresser': return paco(washed ? 'look.dresserDone' : 'look.dresser');
+    case 'coats': return washed ? paco('look.coatsDone') : looks(s, spot, 'look.coats', 'look2.coats');
+    case 'soup': return washed ? paco('look.soupDone') : looks(s, spot, 'look.soup', 'look2.soup');
+    case 'front': return washed ? paco('look.frontDone') : looks(s, spot, 'look.front', 'look2.front');
+    case 'trapdoor': return looks(s, spot, 'look.trapdoor', 'look2.trapdoor');
+    case 'family': return looks(s, spot, 'look.family', 'look2.family', 'look3.family');
+    case 'telescope':
+      if (washed) return paco('look.telescopeDone');
+      return round(s, 'look.telescope', line('look.telescope'), line('look2.telescope'), () => [...paco('look3.telescope'), ...say('avia', 'look3.telescope2')]);
+    case 'basin': return washed ? hums(s, 'look.basinDone') : paco('look.basin');
+    default: return null;
+  }
+}
+
+/** She hums as she rinses, and there is a man who can hear that tune through a hill. */
+function hums(s: Story, first: LineKey): Beat[] {
+  if (!asked(s, 'hums')) return [...(first === 'use.basinDone' ? say('avia', first) : paco(first)), ask('hums')];
+  if (asked(s, 'hums.law')) return first === 'use.basinDone' ? say('avia', first) : paco(first);
+  return [...say('title', 'hum.hand'), ...say('lawyer', 'hum.bars'), ...say('avia', 'hum.war'), ...say('lawyer', 'hum.out'), ask('hums.law')];
+}
+
+function use(s: Story, spot: Spot): Beat[] | null {
+  const { angels, washed } = s.flags;
+  switch (spot) {
+    case 'sky': return s.place === 'house' ? paco('use.night') : s.place === 'still' ? paco(open(s) ? 'use.skylightOpen' : 'use.skylight') : null;
+    case 'book': return upTo(s, 'book', line('use.book'), line('use.book2'), line('use.book3'));
+    case 'samples': return round(s, 'samples', line('use.samples'), line('use.samples2'));
+    case 'copper': return paco('use.copper');
+    case 'patch': return paco('use.patch');
+    case 'angels': return angels ? null : paco('use.angels');
+    case 'rack': return paco('use.rack');
+    case 'hook':
+      if (angels) return paco('hook.done');
+      return round(s, 'hook', line('use.hook'), line('use.hook2'), () => [...paco('use.hook3'), cue('bleat'), ...say('sheep', 'sheep.baa'), ...paco('use.hook4')]);
+    case 'burn': return paco(times(s, 'burn') ? 'use.burn' : 'use.burnDry');
+    case 'troll': return paco(s.flags.crossed ? 'use.trollMild' : 'use.troll');
+    case 'goat': return paco('use.goat');
+    case 'cow': return paco('use.cowHome');
+    case 'flock': return paco('use.flock');
+    // It is the captain who hears about it.
+    case 'signpost': return round(s, 'signpost', line('use.signpost'), line('use.signpost2'));
+    case 'basin': return washed ? hums(s, 'use.basinDone') : say('avia', 'use.basin');
+    case 'telescope': return round(s, 'telescope', line('use.telescope'), () => [...paco('use.telescope2'), ...say('avia', 'use.telescope3')]);
+    case 'trapdoor': {
+      const below = () => [...paco('use.trapdoor'), ...say('title', 'use.trapdoor2')];
+      return upTo(s, 'trapdoor', below, below, () => [...paco('use.trapdoor3'), ...say('title', 'use.trapdoor4', 'use.trapdoor5')]);
+    }
+    case 'clock': return paco(washed ? 'use.clockDone' : 'use.clock');
+    case 'soup': return say('avia', 'use.soup');
+    case 'plant': case 'family': case 'ferran': case 'avia': case 'dog': case 'coats': case 'dresser': return paco(`use.${spot}`);
+    default: return null;
+  }
+}
+
+function take(s: Story, spot: Spot): Beat[] | null {
+  const { angels, washed } = s.flags;
+  switch (spot) {
+    case 'sky': return s.place === 'house' ? paco('take.night') : null;
+    case 'samples': return upTo(s, 'sampled', line('take.samples'), line('take.samples2'), line('take.samples3'));
+    case 'angels': return paco(angels ? 'take.angelsUp' : 'take.angels');
+    case 'basin': return paco(washed ? 'take.basinDone' : 'take.basin');
+    case 'clock': return paco(washed ? 'use.clockDone' : 'take.clock');
+    case 'dresser': return [...say('avia', 'take.dresser'), ...paco('take.dresser2')];
+    case 'yard': case 'book': case 'copper': case 'hook': case 'patch': case 'rack':
+    case 'lane': case 'bridge': case 'burn': case 'signpost': case 'still': case 'gate': case 'goat': case 'cow': case 'flock':
+    case 'troll': case 'front': case 'plant': case 'telescope': case 'family': case 'soup': case 'ferran': case 'avia': case 'dog': case 'trapdoor': case 'coats':
+      return paco(`take.${spot}`);
+    default: return null;
+  }
+}
+
+/** What each of them has an answer of its own to. Whoever is not Paco answers for themselves. */
+const SHOWN: Partial<Record<Spot, readonly [Speaker, ...Item[]]>> = {
+  yard: ['paco'], book: ['paco'], copper: ['paco'], samples: ['paco'], rack: ['paco', 'receipt', 'empty', 'full'],
+  lane: ['paco'], bridge: ['paco'], burn: ['paco', 'empty', 'towel', 'boot'], goat: ['paco', 'halo', 'ticket', 'receipt', 'towel', 'pancetta', 'list'], flock: ['paco', 'towel'],
+  signpost: ['paco'], still: ['paco'], gate: ['paco'], cow: ['paco', 'receipt', 'pancetta', 'halo', 'list', 'ticket', 'thistle'],
+  sky: ['paco'], front: ['paco'], clock: ['paco'], plant: ['paco', 'pancetta'], telescope: ['paco'], family: ['paco'], trapdoor: ['paco', 'pancetta'], coats: ['paco'], dresser: ['paco'],
+  soup: ['paco', 'pancetta', 'halo', 'bread'], dog: ['paco', 'boot', 'halo', 'list', 'fishy', 'bread'], ferran: ['ferran', 'halo', 'pancetta'], basin: ['avia', 'towel', 'boot'],
+  avia: ['avia', 'fishy', 'halo', 'towel', 'tenner', 'cloth', 'table', 'boot', 'list', 'ticket', 'bread', 'receipt', 'empty']
+};
+/** What is as good as something else, to whoever is looking at it. */
+const SAME: Partial<Record<Item, Item>> = { tin: 'fishy', oil: 'fishy', rubbed: 'bread', sandwich: 'bread', full: 'empty', shoe: 'boot' };
+
+function show(s: Story, spot: Spot, item: Item): Beat[] | null {
+  if (spot === 'sky' && s.place !== 'house') return null;
+  const entry = SHOWN[spot];
+  if (!entry) return null;
+  const [who, ...known] = entry;
+  const own = known.includes(item) ? item : known.find(k => k === SAME[item]);
+  const name = spot === 'sky' ? 'night' : spot === 'cow' ? 'cowHome' : spot;
+  // A cask goes nowhere that anything else would, and has its own things to say.
+  if (!own && (item === 'empty' || item === 'full')) return null;
+  if (!own) return say(who, spot === 'avia' || spot === 'ferran' || spot === 'goat' ? oneOf(s, `show.${spot}.any1`, `show.${spot}.any2`) : (`show.${name}.any` as LineKey));
+  const said = say(who, `show.${name}.${own}` as LineKey);
+  if (spot === 'goat' && own === 'list') return [...said, ...say('title', 'show.goat.listFar')];
+  if (spot === 'soup' && own === 'bread') return [...said, ...say('avia', 'show.soup.welcome')];
+  return said;
+}
+
+/** Whatever has something of its own to say, or null for the rest of the rules to answer. */
+export function furniture(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
+  if (item) return verb === 'use' || verb === 'give' ? show(s, spot, item) : null;
+  if (verb === 'look') return look(s, spot);
+  if (verb === 'use') return use(s, spot);
+  if (verb === 'take') return take(s, spot);
+  if (verb === 'talk' && spot === 'rack') return [...paco('talk.rack'), ...say('title', 'talk.rack2')];
+  if (verb === 'talk' && s.place === 'house') return say('avia', oneOf(s, 'talk.house', 'talk.house2', 'talk.house3'));
+  if (verb === 'moan' && (spot === 'yard' || spot === 'patch')) return paco(`moan.${spot}`);
+  return null;
+}
+
+/** Whoever moans in this house gets the war, and a different one for everything in it. */
+export const WARS = ['sky', 'soup', 'clock', 'plant', 'telescope', 'family', 'basin', 'ferran', 'dog', 'avia', 'front', 'trapdoor', 'coats', 'dresser', 'plate', 'cloth'] as const;
+type About = (typeof WARS)[number];
+/** What she has over for whoever moans about the same thing twice. */
+const MORE = ['war.more1', 'war.more2', 'war.more3', 'war.more4'] as const;
+/** How many there are to be got through before she thinks to ask about his. */
+export const ENOUGH = 12;
+
+export function war(s: Story, about: string): Beat[] | null {
+  if (!(WARS as readonly string[]).includes(about)) return null;
+  const what = about as About;
+  const told = `war.${what}` as const;
+  const n = times(s, 'war');
+  const more = times(s, 'war.more');
+  const fresh = !asked(s, told);
+  const heard = WARS.filter(w => asked(s, `war.${w}`)).length + Number(fresh);
+  return [
+    ...paco(what === 'clock' && s.flags.washed ? 'moan.clockDone' : `moan.${what === 'sky' ? 'weather' : what}`),
+    ...say('avia', fresh ? told : (MORE[more] ?? 'war.again')),
+    again('war'), ...(fresh ? [ask(told)] : [again('war.more')]),
+    ...(n >= 4 && !asked(s, 'war.the') ? [...paco('war.the'), ...say('avia', 'war.there'), ask('war.the')] : n >= 8 && !asked(s, 'war.which') ? [...paco('war.which'), ...say('ferran', asked(s, 'ferran.tell') ? 'war.dont' : 'war.fish'), ask('war.which')] : []),
+    ...(heard >= ENOUGH && !asked(s, 'war.you') ? [...say('avia', 'war.you'), ...paco('war.lunch'), ...say('avia', 'war.och'), ask('war.you')] : [])
+  ];
+}

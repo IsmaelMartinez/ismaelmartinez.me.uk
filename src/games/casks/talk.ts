@@ -3,8 +3,11 @@ import {
   EXCUSES, NIGHTS, again, ask, asked, change, cue, flag, gain, has, inTurn, lose, oneOf, paco, say, talk, times,
   type Beat, type Excuse, type Night, type Speaker, type Story, type Talker
 } from './beats';
+import { carve, hooked, quimKey } from './butcher';
 import type { LineKey } from './lines/en';
-import { TEACHES, answered, comeDown, flyte, learnt, scrub, sure } from './uphill';
+import { TAUGHT, flyte, friendly, learnt, retorts } from './bridge';
+import { answered, comeDown, scrub, sure } from './uphill';
+import { answer as leaving } from './ferry';
 import { meanwhile, out } from './ways';
 
 /** How many Dolors has to be beaten by, and how many she can win first. */
@@ -12,7 +15,7 @@ export const TO_WIN = 4;
 export const TO_LOSE = 2;
 
 /** Who a conversation is with, where it is not who it is called after. */
-const FACE: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', ramon: 'troll', angels: 'gordon', washing: 'avia', sure1: 'dog', sure2: 'dog', sure3: 'dog' };
+const FACE: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', ramon: 'troll', angels: 'gordon', washing: 'avia', leaving: 'captain', hook1: 'hamish', hook2: 'dolors', hook3: 'fisher', hook4: 'quim', steak: 'nuria', sure1: 'dog', sure2: 'dog', sure3: 'dog' };
 export const faceOf = (who: Talker): Speaker => FACE[who] ?? (who as Speaker);
 
 /** What the captain says of the weather in a line of her own, and the rest of them of theirs. */
@@ -45,25 +48,32 @@ export const SPEECH = ['captain', 'regular', 'fisher', 'hamish', 'nuria', 'champ
 
 /** What there is still to ask somebody, as things stand. */
 export function topics(s: Story, who: Talker): string[] {
-  const rude = s.flags.troll && !s.flags.crossed && 'insult';
+  const rude = s.flags.troll && 'insult';
   const all: Partial<Record<Talker, (string | false | undefined)[]>> = {
-    captain: ['fare', 'where', 'night', 'left', 'home', has(s, 'boot') && 'luck', asked(s, 'fisher.her') && !s.flags.invited && 'msg', s.flags.bill && 'speech', rude],
-    fisher: ['bite', 'boots', 'night', 'name', asked(s, 'captain.luck') && 'her', asked(s, 'told') && 'tea', s.flags.bill && 'speech', rude],
-    mum: ['food', 'money', 'casks', 'home', has(s, 'boot') && 'boot', times(s, 'sliced') > 0 && 'sliced', (has(s, 'rubbed') || has(s, 'sandwich') || s.flags.fed) && 'bread', s.flags.bill && !s.flags.hat && 'church', rude, s.flags.crossed && 'troll', s.flags.washed && 'dishes'],
+    captain: ['fare', 'where', 'night', 'left', 'home', has(s, 'boot') && 'luck', asked(s, 'fisher.her') && !s.flags.invited && 'msg', asked(s, 'wreck') && 'return', s.flags.bill && 'speech', rude],
+    fisher: [!has(s, 'boot') && 'bite', !has(s, 'boot') && 'boots', 'night', 'name', asked(s, 'captain.luck') && 'her', asked(s, 'told') && 'tea', s.flags.bill && 'speech', rude],
+    mum: ['food', 'money', 'casks', 'home', has(s, 'boot') && !s.flags.shod && 'boot', s.flags.shod && asked(s, 'mum.boot') && 'shoes', s.flags.staying && !has(s, 'table') && 'staying', times(s, 'sliced') > 0 && 'sliced', (has(s, 'rubbed') || has(s, 'sandwich') || s.flags.fed) && 'bread', s.flags.bill && !s.flags.hat && 'church', rude, s.flags.crossed && 'troll', s.flags.sent && 'angels', s.flags.sawHouse && 'ghost', (s.flags.given || asked(s, 'avia.table')) && 'plates', s.flags.washed && 'dishes', has(s, 'table') && 'table', s.flags.against && 'steak'],
     hamish: ['caber', 'night', 'kilt', 'sport', s.flags.bill && 'speech', rude],
     nuria: s.flags.fed ? ['top', 'view', 'night', s.flags.bill && 'speech', rude] : ['strike', 'gull', 'top', 'night', s.flags.bill && 'speech', rude],
     tomato: ['rub', 'slice'],
-    regular: ['was', 'forty', 'speech', rude],
+    regular: [s.flags.washed && !s.flags.sawButcher && 'one', 'was', 'forty', 'speech', rude],
     champion: ['party', 'speech', s.flags.waltz && 'dance', rude, 'kiss'],
     message: ['day', 'freezer', 'true'],
     donkey: ['jig', 'waltz', 'conga'],
-    granny: [!s.flags.gerald && 'what', !s.flags.gerald && 'free', rude, asked(s, 'angels.halo') && 'halo', asked(s, 'angels.admit') && 'admit'],
+    granny: [!s.flags.gerald && 'what', !s.flags.gerald && 'free', rude, s.flags.troll && 'earrings', asked(s, 'regular.insult') && 'half', asked(s, 'angels.halo') && 'halo'],
     gerald: ['night', 'shoe', asked(s, 'gerald.shoe') && 'form', rude],
+    // What a ham might say, and what one might do with a steak.
+    hook1: ['nothing', 'sorry', 'ears', 'moo'],
+    hook2: ['curing', 'hand', 'roof'],
+    hook3: ['silent', 'close', 'warm'],
+    hook4: ['whose', 'brave', 'free'],
+    steak: ['rub', 'slice', 'whole'],
     form1: ['yes', 'no', 'much'],
     form2: ['all', 'none', 'five'],
     form3: ['zip', 'aye', 'bollard'],
-    ramon: ['sign', 'goat', 'call', 'job'],
-    angels: ['share', 'night', 'first', 'job', asked(s, 'angels.first') && 'drink', s.flags.sent && 'halo', asked(s, 'granny.halo') && 'admit'],
+    // The last of them for as often as he likes.
+    ramon: ['sign', 'goat', 'call', 'job', 'bout'],
+    angels: ['share', 'night', 'first', 'job', asked(s, 'angels.first') && 'drink', s.flags.sent && 'halo'],
     ferran: ['long', 'said', 'war', asked(s, 'ferran.long') && 'tell'],
     // One at a time, since each of them costs a plate.
     avia: [['first', 'second', 'which', 'table'].find(id => !asked(s, `avia.${id}`)), 'war']
@@ -82,30 +92,41 @@ export function choices(s: Story): Choice[] {
   if (!who) return [];
   if (who === 'quim' || who === 'dolors') {
     if (s.duel.excuse) {
-      return [...s.answers.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }, { id: 'um', line: 'an.um' }];
+      return [...s.answers.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }, { id: 'um', line: um(s) }];
     }
     return [...s.excuses.map(id => ({ id, line: `ex.${id}` as LineKey })), { id: 'bye', line: 'ask.quim.bye' }];
   }
   if (who === 'troll') {
-    return [...s.verses.map(id => ({ id, line: `cv.${id}` as LineKey })), { id: 'sorry', line: 'cv.sorry' }, ...(s.duel.excuse === 'final' ? [{ id: 'wait', line: 'cv.wait' as LineKey }] : [])];
+    return retorts(s);
   }
   if (who === 'washing') return [...EXCUSES.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }];
+  // Whoever has sailed before may go straight to the last of it.
+  if (who === 'leaving') return ['all', ...(times(s, 'ended') ? ['last'] : []), 'not'].map(id => ({ id, line: `ask.leaving.${id}` as LineKey }));
   if (who.startsWith('sure')) return ['yes', 'no'].map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
   // Nobody leaves in the middle of a form.
-  return [...topics(s, who), ...(who.startsWith('form') ? [] : ['bye'])].map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
+  return [...topics(s, who), ...(who.startsWith('form') || who.startsWith('hook') || who === 'steak' ? [] : ['bye'])].map(id => ({ id, line: `ask.${who}.${id === 'bye' && who === 'nuria' && s.flags.fed ? 'bye2' : id}` as LineKey }));
 }
+
+/** With nothing to say, which can be said in several ways: not the same twice until he has run out of those as well. */
+const UM = ['an.um', 'um.1', 'an.um2', 'um.2', 'an.um3', 'um.3', 'an.um4', 'um.4', 'um.5', 'um.6'] as const;
+const um = (s: Story): LineKey => UM[(times(s, 'lost') + s.duel.wrong) % UM.length];
 
 const learn = (list: 'excuses' | 'answers', id: Excuse): Beat =>
   change(s => {
     if (!s[list].includes(id)) s[list].push(id);
   });
 
+/** What Quim makes of it, one thing after another. */
+const ADVICE = ['duel.bad1', 'duel.bad5', 'duel.bad2', 'duel.bad4', 'duel.bad6', 'duel.bad3', 'duel.bad7'] as const;
+
 /** Quim teaches it by winning. He goes first with the ones Paco has not heard. */
 function practise(s: Story, id: string): Beat[] {
   if (!s.duel.excuse) {
     const mine = id as Excuse;
     const fresh = !s.answers.includes(mine);
-    const open = EXCUSES.filter(e => !s.answers.includes(e) && e !== mine);
+    const left = EXCUSES.filter(e => !s.answers.includes(e) && e !== mine);
+    // With one of them left he mixes in the old ones, or it would be that one every time.
+    const open = left.length > 1 ? left : EXCUSES.filter(e => e !== mine);
     const next = EXCUSES.find(e => !s.excuses.includes(e)) ?? (open.length ? open[s.turn % open.length] : EXCUSES[s.turn % EXCUSES.length]);
     const beats = [...paco(`ex.${mine}`), ...say('quim', `an.${mine}`), ...(fresh ? [learn('answers', mine), ...paco(oneOf(s, 'duel.mine1', 'duel.mine2', 'duel.mine3'))] : [])];
     if (fresh && s.answers.length === EXCUSES.length - 1) return [...beats, talk(null), ...say('quim', 'quim.ready')];
@@ -113,13 +134,13 @@ function practise(s: Story, id: string): Beat[] {
       // With no answer to it there is nothing to choose, and he loses this one by himself.
       ...(s.answers.includes(next) || mine === next
         ? [change(x => void (x.duel.excuse = next))]
-        : [...paco('an.um'), ...say('quim', oneOf(s, 'duel.bad1', 'duel.bad2', 'duel.bad3', 'duel.bad4')), ...(times(s, 'lost') === 1 ? say('quim', 'duel.tip') : []), again('lost'), again('glasses')])];
+        : [...paco(um(s)), ...say('quim', ADVICE[times(s, 'lost') % ADVICE.length]), ...(times(s, 'lost') && !asked(s, 'duel.tip') ? [...say('quim', 'duel.tip'), ask('duel.tip')] : []), again('lost'), again('glasses')])];
   }
   return [
-    ...paco(`an.${id}` as LineKey),
-    ...say('quim', id === s.duel.excuse ? oneOf(s, 'duel.good1', 'duel.good2', 'duel.good3') : id === 'pay' ? 'duel.pay' : oneOf(s, 'duel.bad1', 'duel.bad2', 'duel.bad3')),
+    ...paco(id === 'um' ? um(s) : (`an.${id}` as LineKey)),
+    ...say('quim', id === s.duel.excuse ? oneOf(s, 'duel.good1', 'duel.good2', 'duel.good3') : id === 'pay' ? 'duel.pay' : ADVICE[times(s, 'lost') % ADVICE.length]),
     change(x => void (x.duel.excuse = null)),
-    ...(id === s.duel.excuse ? [] : [again('glasses')])
+    ...(id === s.duel.excuse ? [] : [again('glasses'), again('lost')])
   ];
 }
 
@@ -133,13 +154,31 @@ export function dishes(s: Story): Beat[] {
   ];
 }
 
+/** Which wrong answers get one of her own back, by what was said to him, and which do whatever was said. */
+export type Amiss = Partial<Record<Excuse | 'any', readonly Excuse[]>>;
+const MISSED: Amiss = {
+  wallet: ['granny', 'ferry', 'note'], wee: ['ferry', 'granny'], last: ['ferry'], granny: ['wallet', 'wee', 'note', 'ferry'], note: ['last', 'granny', 'ferry'], ferry: ['last', 'granny']
+};
+/** The best of those that has not been heard yet, or else what everything else gets. */
+export function amiss(s: Story, who: Speaker, family: 'dol.miss' | 'scr.miss', now: string, id: string, table: Amiss, rest: LineKey): Beat[] {
+  const own = [now, 'any'].filter(k => table[k as Excuse]?.includes(id as Excuse)).map(k => `${family}.${k}.${id}` as LineKey).find(line => !asked(s, line));
+  return own ? [...say(who, own), ask(own)] : say(who, rest);
+}
+/** What has just been said to him, in a bout. */
+export function challenge(s: Story): LineKey | null {
+  const { excuse } = s.duel;
+  const by = { troll: 'tv', washing: 'av', dolors: 'dex', quim: 'ex' }[s.talk as string];
+  if (!excuse || !by) return null;
+  return `${by}.${excuse}${by === 'av' && excuse !== 'final' && times(s, 'pudding') ? 2 : ''}` as LineKey;
+}
+
 /** Which excuse Dolors has next: all six, round and round. */
 const after = (e: Excuse): Excuse => EXCUSES[(EXCUSES.indexOf(e) + 1) % EXCUSES.length];
 
 /** The real thing. Her excuses are her own, and it is the old answers that flatten them, but for the last. */
 function battle(s: Story, id: string): Beat[] {
   const now = s.duel.excuse as Excuse | 'final';
-  const beats = paco(`an.${id}` as LineKey);
+  const beats = paco(id === 'um' ? um(s) : (`an.${id}` as LineKey));
   const over = change(x => {
     x.talk = null;
     x.duel = { excuse: null, right: 0, wrong: 0 };
@@ -170,12 +209,16 @@ function battle(s: Story, id: string): Beat[] {
   const won = id === now;
   const right = s.duel.right + Number(won);
   const wrong = s.duel.wrong + Number(!won);
-  if (wrong >= TO_LOSE) return [...beats, over, ...say('dolors', id === 'pay' ? 'dol.pay' : 'dol.lost'), again('glasses'), ...dishes(s)];
+  const missed =
+    id === 'pay'
+      ? times(s, 'early') ? say('dolors', 'dol.pay2') : [...say('dolors', 'dol.pay'), ...say('quim', 'dol.keep'), again('early')]
+      : amiss(s, 'dolors', 'dol.miss', now, id, MISSED, oneOf(s, 'dol.miss1', 'dol.miss2'));
+  if (wrong >= TO_LOSE) return [...beats, ...missed, ...say('dolors', 'dol.lost'), over, again('glasses'), ...dishes(s)];
   const next = right === TO_WIN - 1 ? 'final' : after(now);
   const hits = ['dol.hit1', 'dol.hit2', 'dol.hit3'] as const;
   return [
     ...beats,
-    ...say('dolors', won ? hits[right - 1] : id === 'pay' ? 'dol.pay' : oneOf(s, 'dol.miss1', 'dol.miss2'), `dex.${next}`),
+    ...(won ? say('dolors', hits[right - 1]) : missed), ...say('dolors', `dex.${next}`),
     change(x => void (x.duel = { excuse: next, right, wrong }))
   ];
 }
@@ -202,6 +245,7 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'captain.where': [['captain', 'tell.captain.where', 'where.pub']],
   'captain.night': [['captain', 'tell.captain.night'], ['paco', 'night.donkey'], ['captain', 'night.led']],
   'captain.home': [['captain', 'tell.captain.home']],
+  'captain.return': [['captain', 'tell.captain.return']],
   'captain.left': [['captain', 'tell.captain.left', 'left.bottle'], ['paco', 'left.where'], ['captain', 'left.far']],
   'captain.luck': [['captain', 'tell.captain.luck'], ['paco', 'luck.what'], ['captain', 'luck.boots'], ['paco', 'luck.you'], ['captain', 'luck.wages', 'luck.secret']],
   'captain.msg': [['captain', 'tell.captain.msg']],
@@ -241,18 +285,26 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'granny.what': [['granny', 'tell.granny.what']],
   'gerald.night': [['gerald', 'tell.gerald.night'], ['paco', 'night.why'], ['gerald', 'night.two'], ['paco', 'night.oh']],
   'gerald.shoe': [['gerald', 'tell.gerald.shoe'], ['paco', 'shoe.back'], ['gerald', 'shoe.form']],
-  'captain.insult': [['captain', 'tell.captain.insult'], ['paco', 'insult.captain']],
-  'fisher.insult': [['fisher', 'tell.fisher.insult'], ['paco', 'insult.fisher']],
+  'captain.insult': [['captain', 'tell.captain.insult'], ['paco', 'insult.captain'], ['captain', 'insult.captain2']],
+  'fisher.insult': [['fisher', 'tell.fisher.insult'], ['paco', 'insult.fisher'], ['fisher', 'insult.fisher2']],
   'mum.insult': [['mum', 'tell.mum.insult'], ['paco', 'insult.mum'], ['mum', 'insult.mum2']],
+  'mum.shoes': [['mum', 'tell.mum.shoes'], ['paco', 'mshoes.left'], ['mum', 'mshoes.tie']],
+  'mum.staying': [['mum', 'tell.mum.staying'], ['paco', 'mstay.here'], ['mum', 'mstay.towels']],
+  'mum.angels': [['mum', 'tell.mum.angels'], ['paco', 'mangels.one'], ['mum', 'mangels.two']],
+  'mum.ghost': [['mum', 'tell.mum.ghost'], ['paco', 'mghost.two'], ['mum', 'mghost.dead']],
+  'mum.plates': [['mum', 'tell.mum.plates'], ['paco', 'mplates.hers'], ['mum', 'mplates.salt']],
+  'mum.table': [['mum', 'tell.mum.table'], ['paco', 'mtable.who'], ['mum', 'mtable.all']],
   'mum.troll': [['mum', 'tell.mum.troll'], ['paco', 'mtroll.how'], ['mum', 'mtroll.mother']],
+  'mum.steak': [['mum', 'tell.mum.steak'], ['paco', 'msteak.bread'], ['mum', 'msteak.whose']],
   'mum.dishes': [['mum', 'tell.mum.dishes'], ['paco', 'mdishes.all'], ['mum', 'mdishes.who']],
   'hamish.insult': [['hamish', 'tell.hamish.insult', 'insult.hamish']],
-  'nuria.insult': [['nuria', 'tell.nuria.insult'], ['paco', 'insult.nuria']],
-  'regular.insult': [['quim', 'tell.regular.insult']],
-  'champion.insult': [['dolors', 'tell.champion.insult'], ['paco', 'insult.champion']],
+  'nuria.insult': [['nuria', 'tell.nuria.insult'], ['paco', 'insult.nuria'], ['nuria', 'insult.nuria2']],
+  'regular.insult': [['quim', 'tell.regular.insult'], ['paco', 'insult.quim'], ['quim', 'insult.quim2']],
+  'champion.insult': [['dolors', 'tell.champion.insult'], ['paco', 'insult.champion'], ['dolors', 'insult.champion2']],
   'granny.insult': [['granny', 'tell.granny.insult', 'insult.granny']],
-  'granny.halo': [['granny', 'tell.granny.halo', 'ghalo.six']],
-  'granny.admit': [['granny', 'tell.granny.admit', 'ghalo.dark']],
+  'granny.earrings': [['crowd', 'tell.granny.earrings'], ['paco', 'insult.earrings'], ['crowd', 'insult.earrings2']],
+  'granny.half': [['crowd', 'tell.granny.half', 'insult.half'], ['quim', 'insult.half2']],
+  'granny.halo': [['granny', 'tell.granny.halo', 'ghalo.six', 'ghalo.shout'], ['title', 'ghalo.five', 'ghalo.remei', 'ghalo.sixer'], ['granny', 'ghalo.said', 'ghalo.dark']],
   'gerald.insult': [['gerald', 'tell.gerald.insult'], ['paco', 'insult.gerald']],
   'ramon.sign': [['troll', 'tell.ramon.sign']],
   'ramon.goat': [['troll', 'tell.ramon.goat'], ['goat', 'goat.meh']],
@@ -263,7 +315,6 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'angels.first': [['remei', 'tell.angels.first'], ['paco', 'afirst.when'], ['remei', 'afirst.you'], ['paco', 'afirst.now'], ['gordon', 'afirst.said']],
   'angels.job': [['gordon', 'tell.angels.job'], ['remei', 'ajob.nights']],
   'angels.halo': [['gordon', 'tell.angels.halo'], ['remei', 'ahalo.table'], ['gordon', 'ahalo.five']],
-  'angels.admit': [['gordon', 'tell.angels.admit'], ['remei', 'aadmit.look'], ['gordon', 'aadmit.six']],
   'ferran.long': [['ferran', 'tell.ferran.long'], ['paco', 'flong.christmas'], ['ferran', 'flong.said']],
   'ferran.said': [['ferran', 'tell.ferran.said']],
   'ferran.war': [['ferran', 'tell.ferran.war']],
@@ -275,6 +326,24 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'avia.war': [['avia', 'tell.avia.war']],
   'champion.party': [['dolors', 'tell.champion.party'], ['paco', 'party.donkey'], ['dolors', 'party.best']]
 };
+
+/** Whoever has something else to say at the door, now that things have changed. */
+const PART_AS: Partial<Record<Talker, (s: Story) => LineKey | false>> = {
+  fisher: s => !!s.flags.shod && 'tell.fisher.bye2',
+  nuria: s => !!s.flags.fed && 'tell.nuria.bye2'
+};
+
+/** She has a goodbye for everything he has been through, and one for the end. */
+function hangUp(s: Story, put: Beat[]): Beat[] {
+  const now = has(s, 'table') ? 'last' : s.flags.sawHouse ? 'bye5' : s.flags.crossed ? 'bye4' : null;
+  if (now === 'last' && !asked(s, 'mum.last')) return [...put, ...say('mum', 'tell.mum.last'), ...paco('mlast.four'), ...say('title', 'mlast.quiet'), ...say('mum', 'mlast.too'), ask('mum.last'), talk(null)];
+  if (now && !asked(s, `mum.${now}`)) return [...put, talk(null), ...say('mum', `tell.mum.${now}` as LineKey), ask(`mum.${now}`)];
+  const n = times(s, 'byes');
+  return [...put, talk(null), ...say('mum', (['tell.mum.bye', 'tell.mum.bye2', 'tell.mum.bye3'] as const)[n % 3]), again('byes')];
+}
+
+/** Where the war comes up, for whoever is counting. */
+const WARS = ['mum.food', 'mum.money', 'ferran.war', 'avia.war'];
 
 export function choose(s: Story, id: string): Beat[] {
   const who = s.talk;
@@ -292,15 +361,20 @@ export function choose(s: Story, id: string): Beat[] {
     return who === 'troll' ? flyte(s, id) : scrub(s, id);
   }
   if (who.startsWith('sure')) return sure(s, id);
-  const put = paco(`ask.${who}.${id}` as LineKey);
-  if (id === 'bye') return [...put, talk(null), ...(who === 'tomato' || who === 'message' || who === 'donkey' ? [] : say(faceOf(who), `tell.${who}.bye` as LineKey))];
+  if (who === 'leaving') return leaving(s, id);
+  if (who.startsWith('hook')) return hooked(s, id);
+  if (who === 'steak') return carve(s, id);
+  const put = paco(choices(s).find(c => c.id === id)!.line);
+  if (id === 'bye') return who === 'mum' ? hangUp(s, put) : [...put, talk(null), ...(who === 'tomato' || who === 'message' || who === 'donkey' ? [] : say(faceOf(who), PART_AS[who]?.(s) || (`tell.${who}.bye` as LineKey)))];
   const topic = `${who}.${id}`;
   const answer = (from = topic): Beat[] => {
     const told = ANSWERS[from].map(([speaker, ...lines]) => say(speaker, ...lines));
     const [night, after] = REMEMBERED[from] ?? [];
+    if (WARS.includes(from)) return [...told.flat(), again('war')];
     return night ? [...told.slice(0, after), recall(s, night), ...told.slice(after!)].flat() : told.flat();
   };
-  if (id === 'insult') return [...put, ask(topic), ...answer(), ...(TEACHES[who] ? [learnt(TEACHES[who]!)] : [])];
+  if (TAUGHT[topic]) return [...put, ask(topic), ...answer(), learnt(TAUGHT[topic]!)];
+  if (topic === 'ramon.bout') return [...put, ...friendly(s)];
   const up = answered(s, topic, put, answer);
   if (up) return up;
   switch (topic) {
@@ -316,12 +390,14 @@ export function choose(s: Story, id: string): Beat[] {
     case 'message.freezer':
     case 'message.true':
       return [...put, ...say('captain', `tell.${topic}` as LineKey, 'msg.tea'), ask('told'), ask('captain.msg'), talk('captain')];
+    case 'regular.one':
+      return [...put, ask(topic), ...quimKey()];
     case 'fisher.tea':
       return [...put, ask(topic), ...answer(), flag('invited'), talk(null), ...say('fisher', 'tea.rain')];
     case 'champion.kiss':
       return [
         ...put, ask(topic), ...say('dolors', 'tell.champion.kiss'), ...paco('kiss.smack'), ...say('dolors', 'kiss.then'), ...paco('kiss.run'),
-        flag('kissed'), talk(null), cue('door'), ...out(s), ...say('crowd', 'kiss.always')
+        flag('kissed'), talk(null), ...say('crowd', 'kiss.always'), cue('door'), ...out(s)
       ];
     case 'champion.dance':
       return [
@@ -354,7 +430,7 @@ export function choose(s: Story, id: string): Beat[] {
     case 'form3.zip':
     case 'form3.aye':
     case 'form3.bollard':
-      return [...put, ...say('gerald', `tell.${topic}` as LineKey, 'form.shoe'), gain('shoe'), flag('shod'), talk(null), ask('gerald.form'), ...paco('shoe.on')];
+      return [...put, ...say('gerald', `tell.${topic}` as LineKey, 'form.shoe'), gain('shoe'), flag('shod'), talk(null), ask('gerald.form'), ...paco('shoe.on'), lose('shoe')];
     case 'hamish.throw':
       return throwMe(s);
     case 'tomato.rub':
@@ -367,7 +443,7 @@ export function choose(s: Story, id: string): Beat[] {
     case 'tomato.slice':
       return [
         ...put, talk(null), cue('gasp'), ...say('title', 'slice.silence'),
-        ...(s.place === 'square' ? [...say('nuria', 'slice.nuria'), ...paco('slice.panic'), ...say('nuria', 'slice.uncle')] : s.place === 'shop' ? say('gerald', 'slice.gerald') : paco(s.place === 'pub' ? 'slice.alone' : 'slice.gulls')),
+        ...(s.place === 'square' ? [...say('nuria', 'slice.nuria'), ...paco('slice.panic'), ...say('nuria', 'slice.uncle')] : s.place === 'butcher' ? say('dolors', 'slice.butcher') : s.place === 'shop' ? say('gerald', 'slice.gerald') : paco(s.place === 'pub' ? 'slice.alone' : 'slice.gulls')),
         lose('tomato'), again('sliced'), ...paco('slice.eat')
       ];
   }

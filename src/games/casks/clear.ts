@@ -1,7 +1,7 @@
 /** What the words may not cover: whatever has just moved, or is about to, in a place where it can happen under a balloon. */
 import type { LineKey } from './lines/en';
 import { STEEPLE } from './places';
-import type { Story } from './story';
+import type { Speaker, Story } from './story';
 
 /** x, y, width and height, in units of the place. */
 export type Box = readonly [number, number, number, number];
@@ -32,7 +32,18 @@ export function keepOff(s: Story, line: LineKey | null, his: boolean, paco: { x:
 
 const over = (a: Box, b: Box): boolean => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 
-/** The nearest place for a balloon that covers none of them and is still in the picture, or where it was if there is none. */
+/** How much of whoever is being spoken to is face, from the top of the head: across, and down as far as what it does shows. */
+const FACE: Partial<Record<Speaker, readonly [number, number]>> = { troll: [78, 84], goat: [62, 60], cow: [66, 50], donkey: [60, 56], dog: [66, 44], crab: [64, 40], sheep: [56, 40] };
+export const faceAt = (who: Speaker, x: number, y: number): Box => {
+  const [w, h] = FACE[who] ?? [46, 40];
+  return [x - w / 2, y + 2, w, h];
+};
+/** A crowd has no one face, and a mother on the telephone has a picture of her own. */
+export const FACELESS: readonly Speaker[] = ['title', 'fernando', 'crowd', 'tower', 'mum', 'gull'];
+/** A place to one side of somebody narrower than this is no use for a sentence. */
+export const ROOM = 200;
+
+/** The nearest place for a balloon that covers none of them and is still in the picture. If there is none, the last of them has to put up with it. */
 export function dodge(at: Box, off: readonly Box[], frame: Box): Box {
   if (!off.some(o => over(at, o))) return at;
   const [x, y, w, h] = at;
@@ -52,5 +63,5 @@ export function dodge(at: Box, off: readonly Box[], frame: Box): Box {
       }
     }
   }
-  return best;
+  return least < Infinity ? best : dodge(at, off.slice(0, -1), frame);
 }

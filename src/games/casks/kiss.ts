@@ -1,4 +1,5 @@
 /** A promise kept: his lips on her rubber glove, across the bar, and what a rubber glove tastes of. */
+import { hatOn } from './animals';
 import { oval, slab, stroke, type Ctx } from './brush';
 import { BLOUSE, BLOUSE_SLEEVE, DOLORS, DOLORS_MOUTH, DOLORS_PAINT, FAR_BLOUSE, FAR_HAM, HAM, over } from './crew';
 import { mouthAt, ramp, rgb, Sheet, towards, type Picture } from './figure';
@@ -101,7 +102,7 @@ const LIMP = `
   .....k.k....`;
 const LIMP_PAINT = { k: '#4a2a24', Y: '#fff0a0', y: '#f6d24a', o: '#c9942a' };
 
-interface Him { casks: number; boot: boolean; shod?: boolean }
+interface Him { casks: number; boot: boolean; shod?: boolean; hat?: boolean }
 
 function him(p: Him, sour: boolean, shake: number): Picture {
   const sheet = new Sheet(1);
@@ -149,6 +150,7 @@ function him(p: Him, sour: boolean, shake: number): Picture {
   arm(false, sour ? [4, 5] : [-6, 7], sour ? [9, 1] : [-13, 8]);
   draw(sheet, PAINT, rowsOf(TRUNK), -7 + lean, up);
   draw(sheet, sour ? LEMON : PAINT, sour ? SOUR : PUCKER, (sour ? -7 : -4) + lean, up - (sour ? 13 : 14));
+  if (p.hat) hatOn(sheet, (sour ? 0 : 3) + lean, up - (sour ? 10 : 11));
   arm(true, sour ? [5, 5] : [6, 6], sour ? [8, -1] : [12, 1]);
   return sheet.finish();
 }
@@ -184,7 +186,7 @@ export function drawKiss(ctx: Ctx, line: LineKey | null, age: number, still: boo
   const since = line === 'kiss.smack' ? age - HOLD : 9;
   oval(ctx, 'rgba(30,20,40,0.28)', HIM[0] + 2, HIM[1], sour ? 17 : 13, 4);
   const shake = sour && !still && since < 1.2 ? (Math.floor(clock * 14) % 2) : 0;
-  show(ctx, HIM, ['him', sour, shake, p.casks, p.boot, !!p.shod].join(), () => him(p, sour, shake));
+  show(ctx, HIM, ['him', sour, shake, p.casks, p.boot, !!p.shod, !!p.hat].join(), () => him(p, sour, shake));
   if (!sour) {
     show(ctx, HER, 'lent', lent);
     picture(ctx, LIMP, LIMP_PAINT, 684, 238);

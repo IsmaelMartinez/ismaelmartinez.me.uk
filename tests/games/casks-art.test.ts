@@ -10,6 +10,7 @@ import { CREW } from '../../src/games/casks/crew';
 import { DANCERS } from '../../src/games/casks/dance';
 import { ABOARD } from '../../src/games/casks/deck';
 import { ELDERS } from '../../src/games/casks/elders';
+import { HELPED } from '../../src/games/casks/helpings';
 import { HOSTS } from '../../src/games/casks/hosts';
 import { KISS } from '../../src/games/casks/kiss';
 import { KEEPER } from '../../src/games/casks/gerald';
@@ -17,7 +18,7 @@ import { FERNANDO } from '../../src/games/casks/fernando';
 import { FACES, HATS } from '../../src/games/casks/faces';
 import { FIESTA } from '../../src/games/casks/fiesta';
 import { ICONS, paintIcon } from '../../src/games/casks/icons';
-import { canWrite } from '../../src/games/casks/letters';
+import { canWrite, wideOf } from '../../src/games/casks/letters';
 import { LINES } from '../../src/games/casks/lines';
 import { bedsFor, playCue, playLine, underfoot, type Shot } from '../../src/games/casks/sound';
 import { hushAt, moodOf, sung, TUNES, type Hush } from '../../src/games/casks/soundtrack';
@@ -26,6 +27,7 @@ import { PLACE_NAMES } from '../../src/games/casks/places';
 import { TEA } from '../../src/games/casks/tea';
 import { PACO_PAINT, PACO_ROWS, POSTURES } from '../../src/games/casks/paco';
 import { FOLK } from '../../src/games/casks/people';
+import { WRITTEN } from '../../src/games/casks/signs';
 import { SHOUTS } from '../../src/games/casks/spyglass';
 import type { Drawing } from '../../src/games/casks/puppet';
 import { createStory, type Cue, type Weather } from '../../src/games/casks/story';
@@ -62,6 +64,10 @@ describe('the pixels', () => {
   });
 
   it('has what is made of it afterwards in straight rows too', () => {
+    for (const [rows, paint] of HELPED) for (const row of rows) {
+      expect(row.length, row).toBe(rows[0].length);
+      for (const c of row) expect(c === '.' || c in paint, `${c} in ${row}`).toBe(true);
+    }
     for (const [rows, paint] of AFTER) {
       for (const row of rows) {
         expect(row.length, row).toBe(rows[0].length);
@@ -103,6 +109,15 @@ describe('the pixels', () => {
     }
   });
 
+  it('has a board as wide as every sign, in every language', () => {
+    expect(new Set(WRITTEN.map(sign => sign.lang)).size).toBe(3);
+    expect(canWrite('A: 1')).toBe(true);
+    for (const { what, lang, text, room } of WRITTEN) {
+      expect(canWrite(text), `${what} ${lang}: ${text}`).toBe(true);
+      expect(wideOf(text), `${what} ${lang}: ${text}`).toBeLessThanOrEqual(room);
+    }
+  });
+
   it('is painted with hard edges only', () => {
     for (const file of readdirSync(at).filter(f => f.endsWith('.ts') && f !== 'pixels.ts')) {
       expect(readFileSync(at + file, 'utf8'), file).not.toMatch(/\.(arc|ellipse|roundRect|quadraticCurveTo|bezierCurveTo|fillText|stroke|createLinearGradient|createRadialGradient)\(/);
@@ -118,9 +133,9 @@ describe('the sound', () => {
     const heard = new Set<string>(['foghorn', 'gull', 'drip']);
     // Every one there is, or it does not compile; and those that may be silent say so.
     const cues: Record<Cue, 'heard' | 'silent'> = {
-      weather: 'heard', take: 'heard', steak: 'heard', drop: 'heard', door: 'heard', hum: 'heard', moo: 'heard', ring: 'heard', plates: 'heard', bill: 'heard', gasp: 'heard', bray: 'heard', cheer: 'heard',
+      weather: 'heard', take: 'heard', steak: 'heard', cauliflower: 'heard', drop: 'heard', door: 'heard', hum: 'heard', moo: 'heard', ring: 'heard', plates: 'heard', bill: 'heard', gasp: 'heard', bray: 'heard', cheer: 'heard',
       short: 'heard', throw: 'heard', pancetta: 'heard', meanwhile: 'heard', back: 'heard', night: 'heard', now: 'heard', interval: 'heard', dunk: 'heard', bleat: 'heard', hook: 'heard', wake: 'heard', choir: 'heard',
-      eat: 'heard', wash: 'heard', sail: 'heard', place: 'silent', end: 'silent', leaves: 'silent', catch: 'silent', hat: 'silent', stand: 'silent', dance: 'silent'
+      eat: 'heard', wash: 'heard', bell: 'heard', sail: 'heard', climb: 'heard', swig: 'heard', pack: 'heard', hush: 'silent', cross: 'silent', shows: 'silent', sit: 'silent', place: 'silent', end: 'silent', leaves: 'silent', catch: 'silent', hat: 'silent', stand: 'silent', dance: 'silent'
     };
     for (const weather of WEATHERS) {
       for (const cue of Object.keys(cues) as Cue[]) {
@@ -214,7 +229,8 @@ describe('the acting', () => {
   const his = keys.filter(k => /^(open|look2?|take|use|no|talk|moan|turned|item|ask|an|make|promise|kept|notyet)\./.test(k) && !/Back$/.test(k) && !/^item\.\w+$/.test(k));
 
   it('has a drawing for every pose a line asks for, and a line for every pose', () => {
-    const used = new Set<Act>();
+    // The one that goes with a very small glass and no words.
+    const used = new Set<Act>(['gulps']);
     for (const key of keys) {
       for (const act of [actFor(key), reactFor(key, 'hamish'), reactFor(key, 'fernando')]) {
         used.add(act);

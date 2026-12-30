@@ -30,7 +30,7 @@ export const STERN = { paco: 262, cask: 322, captain: 394, table: 466, floor: 31
 const RAIL = 312;
 
 const HOUR: Partial<Record<LineKey, number>> = {
-  'sail.paco': 1, 'sail.fernando': 1, 'sail.yes': 1, 'sail.ready': 2, 'sail.years': 2, 'sail.home': 3, 'sail.1974': 3,
+  'sail.paco': 1, 'sail.fernando': 1, 'sail.yes': 1, 'sail.sit': 1, 'sail.litres': 1, 'sail.damp': 1, 'sail.knock': 2, 'sail.new': 2, 'sail.knows': 2, 'sail.arm': 3, 'sail.nolook': 3, 'sail.ready': 2, 'sail.years': 2, 'sail.home': 3, 'sail.1974': 3,
   'sail.sea': 4, 'sail.why': 4, 'sail.dontknow': 4, 'sail.pause': 5, 'sail.this': 6, 'sail.side': 6, 'sail.ofsea': 6, 'sail.island': 7
 };
 /** From here on they have their backs to us. */

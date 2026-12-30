@@ -5,6 +5,7 @@ import { lighthouse, manor } from './beach';
 import { rgb, towards, type Paint } from './figure';
 import type { Shapes } from './fog';
 import { H, WIDTH } from './places';
+import { boardFor, signed } from './signs';
 import { picture } from './tones';
 
 const WIDE = WIDTH.harbour;
@@ -128,7 +129,9 @@ function steeple(ctx: Ctx): void {
   stroke(ctx, '#33303a', 1, 607, 108, 607, 105);
   stroke(ctx, '#33303a', 1, 607, 108, 603, 108);
   slab(ctx, '#4c3a50', 604, 122, 6, 12, 3);
-  // With something on it that nobody here put there.
+}
+/** What is on the point of it, which nobody here put there. */
+export function farHat(ctx: Ctx): void {
   slab(ctx, '#3d2a2e', 600, 56, 14, 3);
   slab(ctx, '#5c4036', 603, 50, 8, 6, 2);
   slab(ctx, '#b8433f', 603, 54, 8, 2);
@@ -164,14 +167,6 @@ const TARTAN = `
   rrgrryrrgrr
   ggdggyggdgg
   rrgrryrrgrr`;
-const NAME = `
-  k...k....kk....kkk.
-  kk..k...k..k..k...k
-  kk..k....kk.......k
-  k.k.k............k.
-  k..kk...kkkk....k..
-  k..kk..........k...
-  k...k..k......kkkkk`;
 const BELT = `
   .rwwwr.
   rrw.wrr
@@ -335,11 +330,12 @@ export function ferry(ctx: Ctx): void {
   slab(ctx, '#c98d74', 1395, 202, 6, 2);
   picture(ctx, ANCHOR, { l: '#8d9aa4', d: '#4a4a5c' }, 1220, 196);
   weep(ctx, 1224, 212, 12);
-  slab(ctx, tone(red, -0.42), 1168, 189, 46, 20);
-  slab(ctx, '#f7edd4', 1166, 187, 46, 20);
-  slab(ctx, '#ffffff', 1166, 187, 46, 2);
+  const wide = boardFor(46, 2, 'ferry');
+  slab(ctx, tone(red, -0.42), 1168, 189, wide, 20);
+  slab(ctx, '#f7edd4', 1166, 187, wide, 20);
+  slab(ctx, '#ffffff', 1166, 187, wide, 2);
   weep(ctx, 1170, 203, 6, 1);
-  picture(ctx, NAME, { k: '#7a2436' }, 1170, 190);
+  words(ctx, signed('ferry'), 1166 + wide / 2, 203, 9, '#7a2436');
   rail(ctx, 1158, 1212, 183);
 }
 
@@ -500,7 +496,7 @@ function shop(ctx: Ctx): void {
   slab(ctx, tone(blue, -0.4), 82, 211, 176, 19);
   slab(ctx, blue, 84, 213, 172, 15);
   slab(ctx, tone(blue, 0.42), 82, 211, 176, 2);
-  words(ctx, 'BOTONS · BUTTONS', 170, 225, 9, '#fdf3d6');
+  words(ctx, signed('buttons'), 170, 225, 9, '#fdf3d6');
   for (const x of [92, 188]) {
     slab(ctx, tone(blue, -0.45), x - 4, 236, 66, 46);
     slab(ctx, blue, x - 2, 236, 62, 44);
@@ -655,13 +651,6 @@ const TOWER = `
   rkrkrkrkr...ww.
   kkkkkkkkk...kk.`;
 
-const PHONE = `
-  kk..k.k..k..kk..kkk
-  k.k.k.k.k.k.k.k.k..
-  kk..kkk.k.k.k.k.kk.
-  k...k.k.k.k.k.k.k..
-  k...k.k..k..k.k.kkk`;
-
 function phoneBox(ctx: Ctx): void {
   const red = '#c8383c';
   under(ctx, 688, 298, 26);
@@ -674,7 +663,7 @@ function phoneBox(ctx: Ctx): void {
   slab(ctx, red, 662, 204, 48, 14);
   slab(ctx, tone(red, -0.34), 662, 217, 48, 2);
   slab(ctx, '#f7edd4', 664, 204, 44, 14);
-  picture(ctx, PHONE, { k: '#33303a' }, 667, 206);
+  words(ctx, signed('phone'), 686, 216, 9, '#33303a');
   slab(ctx, '#5e1626', 670, 220, 32, 70);
   // Glass, three by five, and the box itself behind it.
   for (let r = 0; r < 5; r++) {

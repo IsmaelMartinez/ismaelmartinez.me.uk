@@ -3,6 +3,7 @@
  * corner of the picture for as long as the call lasts. She is made the way the
  * others are, larger, because nobody looks at her from across a street.
  */
+import { drawHat } from './animals';
 import { mouthAt, ramp, rgb, Sheet, towards, type Paint, type Picture, type Ramp } from './figure';
 import type { LineKey } from './lines/en';
 import { glow, oval, poly, slab, stamp, within, type Ctx } from './pixels';
@@ -18,7 +19,7 @@ const IN = { x: PHOTO.x + 10, y: PHOTO.y + 10, w: PHOTO.w - 20, h: PHOTO.h - 20 
 export const MUM_WORDS = { x: PHOTO.x + PHOTO.w / 2, y: PHOTO.y + PHOTO.h + 5 } as const;
 
 /** What is said on the telephone before the questions start and after they are over. */
-const CALL: readonly LineKey[] = ['mum.hello', 'mum.fine', 'mum.eaten', 'mum.again', 'tell.mum.bye', 'idle.mum'];
+const CALL: readonly LineKey[] = ['mum.hello', 'mum.fine', 'mum.eaten', 'mum.again', 'mum.morag', 'tell.mum.bye', 'tell.mum.bye2', 'tell.mum.bye3', 'tell.mum.bye4', 'tell.mum.bye5', 'idle.mum'];
 export const onThePhone = (s: Story, line: LineKey | null): boolean => s.place === 'harbour' && (s.talk === 'mum' || (!!line && CALL.includes(line)));
 /** The same, from when he puts his money in, or somebody else's. */
 export const inTheBox = (s: Story, line: LineKey | null, cue: string | null = null): boolean => onThePhone(s, line) || (s.place === 'harbour' && (line === 'mum.charges' || cue === 'ring'));
@@ -367,7 +368,7 @@ export const MUM: readonly Drawing[] = drawings(PAINT, HEAD, OPEN[1], OPEN[2], B
 
 /** Where he stands in the box in the harbour, in units. */
 const CALLER = { x: 686, y: 300 } as const;
-type Caller = { talking: boolean; casks: number; boot: boolean; shod?: boolean; clock: number };
+type Caller = { talking: boolean; casks: number; boot: boolean; shod?: boolean; hat?: boolean; clock: number };
 
 function squeezed(p: Omit<Caller, 'clock'> & { mouth: 0 | 1 | 2; loud: boolean; blink: boolean }): Picture {
   const sheet = new Sheet(1, 48, 64);
@@ -445,6 +446,8 @@ export function drawCaller(ctx: Ctx, p: Caller, line: LineKey | null, tinted: (d
     slab(c, '#7a2030', 662, 293, 40, 5);
     slab(c, '#d9484a', 662, 293, 40, 1);
   });
+  // There is no room in there for a hat as well.
+  if (p.hat) drawHat(ctx, x, 192, null);
   const leg = once(`leg${p.casks}`, () => outside(p.casks));
   stamp(ctx, leg.canvas, x + 4, y + 4, leg.ox, leg.oy);
 }

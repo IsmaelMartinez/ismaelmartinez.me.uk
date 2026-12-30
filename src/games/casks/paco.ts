@@ -8,6 +8,7 @@ import type { Act } from './acting';
 import { HANDFUL, handful } from './icons';
 import type { Item } from './beats';
 import { mouthAt, phaseAt, ramp, rgb, Sheet, towards, DUSK, SUN, type Paint, type Picture, type Ramp } from './figure';
+import { hatOn } from './animals';
 import { draw, joint, rowsOf } from './puppet';
 
 export type Sky = 'sun' | 'rain' | 'wind' | 'fog';
@@ -18,6 +19,7 @@ interface PacoLook {
   phase: number | null;
   /** 0 shut, 1 half open, 2 wide open. */
   mouth: 0 | 1 | 2;
+  hat: boolean;
   talking: boolean;
   /** Where his hand has got to as he talks. */
   lift: number;
@@ -100,6 +102,18 @@ const BLOWN = {
   hDhhhDhhhDDDDD.
   .hDhhDSSSSSSSS.`)]
 };
+/** Every one of them for itself. */
+const FRIZZ = rowsOf(`
+  ..h....H..h....
+  .hh.h.hH.hh..h.
+  .hH.hhhH.hh.hh.
+  ..hhhhhHhhhhh..
+  h..hhHhhhhhhh.h
+  hhhhhhhhhhhhhhh
+  .HhhhhhHhhhhhh.
+  hhhhhhhhhhhhhhD
+  .hhhhhHHhhhhhDD
+  hhDDhDSSSSDDhhh`);
 /** His mouth when it is open, laid on the last three rows. */
 export const OPEN: Record<1 | 2, string> = {
   1: `
@@ -147,7 +161,8 @@ const S: Paint = rgb('#efba93');
 export const PAINT: Record<string, Paint> = {
   h: HAIR, H: [118, 78, 56], D: [44, 27, 30], S, s: rgb('#dca078'), d: rgb('#b87a58'), n: [255, 214, 178], r: [226, 92, 74], R: [255, 168, 138], b: [50, 31, 32], l: rgb('#a86b50'), w: [255, 253, 246], k: [34, 24, 40],
   u: towards(S, [138, 92, 120], 0.42), t: towards(S, [92, 74, 84], 0.42), m: [112, 52, 48], M: [92, 24, 38], T: [218, 98, 96], E: [250, 244, 232],
-  o: [245, 172, 88], O: [224, 143, 60], q: [184, 104, 42], Q: [146, 76, 40], V: [250, 242, 222], v: [214, 198, 180], K: [70, 44, 34], G: [240, 196, 84]
+  o: [245, 172, 88], O: [224, 143, 60], q: [184, 104, 42], Q: [146, 76, 40], V: [250, 242, 222], v: [214, 198, 180], K: [70, 44, 34], G: [240, 196, 84],
+  f: [62, 80, 108], F: [150, 178, 198], j: [92, 132, 84], J: [150, 196, 120]
 };
 
 type Hand = 'relaxed' | 'open' | 'fist' | 'point' | 'palm' | 'flat' | 'edge';
@@ -167,6 +182,8 @@ interface Posture {
   /** Where his head has gone, and how far his nose is in the air. */
   head?: readonly [x: number, y: number, tilt: number];
   mien?: Mien;
+  /** What he would have in it, if he had one: at that hand, `at` from it. */
+  mimes?: { side: 'near' | 'far'; what: readonly string[]; at: readonly [number, number] };
   /** Which hand has something in it. */
   holds?: 'near' | 'far';
   /** Which of his arms go up and down while he talks, by how much. */
@@ -176,6 +193,60 @@ interface Posture {
 const HANGS: readonly [Reach, Reach] = [[-1, 6, 0, 11.5], [1, 6, 2, 11.5]];
 /** The same on the sand: a hand on the ground, and one on the knee that is up. */
 const RESTS: readonly [Reach, Reach] = [[4, 4, 10, 2], [3, 5, 6, 9]];
+/** A haddock with its compliments, a baby nobody ordered, a lump on its way to being somebody, and the donkey's wee black book. */
+const HADDOCK = rowsOf(`
+  ..........fFf.
+  ...fffff..fFf.
+  ..fFFFFFffFf..
+  .fFkFFFFFFFf..
+  .fFFFFFFFffFf.
+  KVVVVVVVVVVVVK
+  .KvVVVVVVVVvK.
+  ...KKKKKKKK...`);
+const BUNDLE = rowsOf(`
+  ...KKKK.......
+  ..KsSSsKKKKK..
+  .KSkSkSKVVVVK.
+  .KSSTSSVVVvVvK
+  .KKSSSVVvVVvvK
+  ..KKVVVVVVvvK.
+  ....KKKKKKKK..`);
+const LUMP = rowsOf(`
+  ...KJK..
+  ..KjjjK.
+  .KJjjjjK
+  .KkjjkjK
+  .KJjnnjK
+  .KJkkkjK
+  ..KJjjK.
+  .KJjjjjK
+  .KKKKKK.`);
+const BLACK = rowsOf(`
+  .KKKKK.KKKKK.
+  KVVVVVKVVVVVK
+  KVkkVVKVkkkVK
+  KVVVVVKVVVVVK
+  KVkkkVKVkkVVK
+  KVVVVVKVTTTVK
+  KkkkkkkkkkkkK`);
+const SCARF = rowsOf(`
+  .K.....K.
+  .kK...Kk.
+  ..kRrRk..
+  ..RVRVR..
+  ..rvrvr..
+  ..RVRVR..
+  ..rvrvr..
+  ..R.R.R..`);
+const RING = rowsOf(`
+  .wVw.
+  ..V..
+  .GGG.
+  G...G
+  G...G
+  .GGG.`);
+const MIMED = [HADDOCK, BUNDLE, LUMP, BLACK, SCARF, RING];
+
 /** Every pose he has. A new one is a line here and a name in `acting.ts`. */
 export const POSTURES: Readonly<Record<Act, Posture>> = {
   rest: { near: HANGS[0], far: HANGS[1] },
@@ -197,7 +268,23 @@ export const POSTURES: Readonly<Record<Act, Posture>> = {
   handsOnHips: { near: [-6, 4, -2, 10, 'fist'], far: [6, 4, 2, 10], feet: [4, -5], head: [0, 0, 0.08], mien: 'cross' },
   armsFolded: { near: [-3, 6, 8, 3, 'relaxed'], far: [5, 6, -4, 4, 'flat'], over: true, head: [0, 0, 0.08], mien: 'cross' },
   explain: { near: [3, 6, 10, 6, 'open'], far: [6, 2, 11, -3, 'open'], waves: [-1.4, 1.4] },
-  think: { near: [4, 6, 8, -2, 'fist'], far: [4, 7, 0, 8], head: [0, 0, 0.16], mien: 'doubtful' }
+  think: { near: [4, 6, 8, -2, 'fist'], far: [4, 7, 0, 8], head: [0, 0, 0.16], mien: 'doubtful' },
+  serves: { near: [-6, 4, -2, 10, 'fist'], far: [7, 1, 12, -5, 'palm'], mimes: { side: 'far', what: HADDOCK, at: [-6, -10] }, lean: 1, feet: [4, -5], head: [0, 0, 0.12], mien: 'glad', waves: [0, 0.8] },
+  dandles: { near: [3, 6, 11, 3, 'flat'], far: [5, 6, 5, 6, 'flat'], over: true, mimes: { side: 'near', what: BUNDLE, at: [-7, -7] }, lean: 1, head: [1, 1, -0.12], mien: 'moved', waves: [1, 1] },
+  kneads: { near: [2, 6, 9, 4, 'fist'], far: [4, 5, 9, 0, 'fist'], over: true, mimes: { side: 'near', what: LUMP, at: [-2, -10] }, lean: 3, dip: 1, feet: [5, -5], head: [1, 1, -0.1], mien: 'cross', waves: [1, -1] },
+  reads: { near: [5, 5, 12, 1, 'point'], far: [6, 4, 10, 2, 'palm'], mimes: { side: 'far', what: BLACK, at: [-3, -8] }, lean: 1, head: [1, 1, -0.12], mien: 'doubtful', waves: [0.8, 0] },
+  pinches: { near: [5, 3, 9.5, -8, 'fist'], far: [7, 1, 13, -4, 'open'], over: true, lean: -3, dip: 1, feet: [4, -7], head: [-1, 0, 0.12], mien: 'pained', waves: [0, 2] },
+  lapels: { near: [-6, 4, 2, 2, 'fist'], far: [6, 4, 1, 2, 'fist'], over: true, lean: -2, feet: [5, -5], head: [0, 0, 0.26], mien: 'upward' },
+  kisses: { near: [5, 1, 11, -5, 'open'], far: [6, 4, 2, 10], lean: 3, feet: [5, -5], head: [1, 0, 0], mien: 'moved', waves: [1.4, 0] },
+  measures: { near: [5, 2, 11, -9, 'flat'], far: [6, 1, 12, -12, 'flat'], over: true, lean: 1, head: [0, 0, 0.1], mien: 'doubtful', waves: [0.7, 0.7] },
+  flaps: { near: [-7, -1, -12, -5, 'flat'], far: [7, -1, 13, -5, 'flat'], lean: 1, feet: [5, -6], head: [1, 0, 0.16], mien: 'upward', waves: [2, 2] },
+  knits: { near: [2, 6, 8, 1, 'fist'], far: [4, 6, 12, 1, 'fist'], over: true, mimes: { side: 'near', what: SCARF, at: [-1, -5] }, lean: 1, head: [1, 1, -0.12], mien: 'plain', waves: [1, -1] },
+  proposes: { near: [-5, 5, 4, 2, 'flat'], far: [6, 2, 13, -2, 'palm'], mimes: { side: 'far', what: RING, at: [-2, -8] }, dip: 5, lean: 2, feet: [7, -7], head: [0, 0, 0.18], mien: 'moved' },
+  downs: { near: [-4, 4, 2, 8, 'fist'], far: [7, 2, 12, 6, 'palm'], lean: 1, feet: [4, -5], head: [0, 0, 0.1], mien: 'cross', waves: [0, 1.6] },
+  ebbs: { near: [-6, 2, -11, -3, 'open'], far: [5, 4, 0, 8, 'open'], lean: -3, feet: [3, -7], head: [-1, 0, 0.1], mien: 'startled', waves: [1.4, 1] },
+  gulps: { near: [-1, 6, 0, 11.5], far: [7, 0, 9, -5, 'fist'], over: true, lean: -2, head: [-1, 0, 0.24], mien: 'upward' },
+  frazzled: { near: [-6, 0, -10, 4, 'open'], far: [6, 0, 11, 3, 'open'], lean: -1, feet: [4, -6], mien: 'startled' },
+  hears: { near: [-6, -2, -6, -9, 'flat'], far: [6, 4, 10, 6, 'palm'], lean: 2, dip: 1, feet: [4, -5], head: [1, 0, 0.1], mien: 'startled' }
 };
 /** What a mood does to his face: rows to put in the place of the ones there are, and a mouth for when it is shut. */
 const MIENS: Readonly<Record<Mien, Readonly<Record<number, string>>>> = {
@@ -383,6 +470,7 @@ function buildPaco(p: PacoLook): Picture {
       sheet.next();
       handful(p.held).forEach((c, i) => c && sheet.dot(left + (i % HANDFUL), top + Math.floor(i / HANDFUL), rgb(c)));
     }
+    if (pose.mimes?.side === side && p.into >= 3) draw(sheet, PAINT, pose.mimes.what, Math.round(hx) + pose.mimes.at[0], Math.round(hy) + pose.mimes.at[1]);
     sheet.limb(3, skin, ex, ey, hx, hy);
     hand(kind, hx, hy, Math.sign(bx) || 1, skin);
     sheet.limb(5, sleeve, x, y, ex, ey);
@@ -425,9 +513,13 @@ function buildPaco(p: PacoLook): Picture {
     rows[8] = rows[8].replace(/l/g, 'S');
     rows[9] = rows[9].replace(/[wk]/g, 'l');
   }
+  if (p.act === 'frazzled' && p.into >= 3) rows.splice(0, 6, ...FRIZZ);
   const tilt = windy ? lean - p.face : lean;
   const [aside, down, nose] = (acts && pose.head) || [0, 0, 0];
-  draw(sheet, PAINT, rows, -6 + tilt + over + Math.round(aside), up - rows.length + 2 + Math.round(down), nose ? i => Math.round((i - 7) * nose) : undefined);
+  const [left, top] = [-6 + tilt + over + Math.round(aside), up - rows.length + 2 + Math.round(down)];
+  draw(sheet, PAINT, rows, left, top, nose ? i => Math.round((i - 7) * nose) : undefined);
+  // It leaves when he does, and a little ahead of him.
+  if (p.hat) hatOn(sheet, left + 7, top + (p.pose === 'thrown' ? -7 : 3));
   // From the end of his nose to his shoe, a drop at a time.
   if (p.sky === 'rain' && p.beat) {
     sheet.next();
@@ -458,6 +550,7 @@ interface Now {
   was?: Act;
   into?: number;
   held?: Item | null;
+  hat?: boolean;
 }
 
 /** Paco as he is at this moment, made once for each pose there is. */
@@ -465,10 +558,10 @@ export function paco(p: Now, pose: PacoLook['pose'], wet = false, sky: Sky | nul
   const phase = p.walking && pose === 'stand' ? phaseAt(p.stride) : null;
   const act = phase !== null || pose === 'thrown' ? 'rest' : (p.act ?? (p.talking ? 'talk' : 'rest'));
   const into = phase === null && p.was && p.was !== act ? Math.min(3, p.into ?? 3) : 3;
-  const waves = !!POSTURES[act].waves && (p.talking || act === 'triumph' || act === 'shakeFist' || act === 'scratchHead');
+  const waves = !!POSTURES[act].waves && (p.talking || act === 'triumph' || act === 'shakeFist' || act === 'scratchHead' || act === 'dandles');
   const look: PacoLook = {
     face: p.face, phase, pose, wet, sky, beat: sky === 'rain' ? Math.floor(p.clock * 5) % 9 % 4 : sky === 'wind' ? Math.floor(p.clock * 7) % 2 : 0, casks: p.casks, boot: p.boot, shod: !!p.shod, talking: p.talking,
-    mouth: pose === 'thrown' ? 2 : mouthAt(p),
+    mouth: pose === 'thrown' ? 2 : mouthAt(p), hat: !!p.hat,
     lift: waves ? Math.round(Math.sin(p.clock * (act === 'talk' || act === 'explain' ? 5 : 9)) * 1.5) : 0,
     blink: pose === 'sand' ? !p.talking && act === 'rest' : pose === 'stand' && Math.sin(p.clock * 1.6) > 0.985,
     breath: phase === null && Math.sin(p.clock * 1.9) > 0.2 ? 1 : 0,
@@ -484,5 +577,5 @@ export function paco(p: Now, pose: PacoLook['pose'], wet = false, sky: Sky | nul
 }
 
 /** Only the colours, for the test that looks for letters with none. */
-export const PACO_ROWS = [...[HEAD, OPEN[1], OPEN[2], TRUNK].map(rowsOf), WET, ...BLOWN.behind, ...BLOWN.before, ...Object.values(MIENS).map(rows => Object.values(rows)).filter(rows => rows.length)];
+export const PACO_ROWS = [...MIMED, ...[HEAD, OPEN[1], OPEN[2], TRUNK].map(rowsOf), WET, FRIZZ, ...BLOWN.behind, ...BLOWN.before, ...Object.values(MIENS).map(rows => Object.values(rows)).filter(rows => rows.length)];
 export const PACO_PAINT = PAINT;

@@ -5,6 +5,7 @@ import type { Shapes } from './fog';
 import { WIDTH } from './places';
 import { PIXEL } from './pixels';
 import { rowsOf } from './puppet';
+import { boardFor, signed } from './signs';
 import { fill, picture, rough, streak } from './tones';
 
 const WIDE = WIDTH.beach / PIXEL;
@@ -547,10 +548,11 @@ function wreck(ctx: Ctx): void {
   stroke(ctx, '#d9c08a', 1, 90, 192, 34, 250);
   stroke(ctx, '#d9c08a', 1, 92, 192, 176, 238);
   // Her name.
-  box(ctx, wood[4], 64, 132, 21, 9);
-  box(ctx, '#f8eed6', 64, 131, 20, 9);
-  box(ctx, '#d0bfa6', 64, 139, 20, 1);
-  words(ctx, 'N.º 1', 148, 276, 7.5, '#6b3a2f');
+  const wide = boardFor(20, 1, 'wreck');
+  box(ctx, wood[4], 74 - wide / 2, 132, wide + 1, 9);
+  box(ctx, '#f8eed6', 74 - wide / 2, 131, wide, 9);
+  box(ctx, '#d0bfa6', 74 - wide / 2, 139, wide, 1);
+  words(ctx, signed('wreck'), 148, 276, 7.5, '#6b3a2f');
   // Barnacles in company, weed, and sand up to her knees.
   const crust = { w: '#fbf5e8', g: '#bdb3b4', k: '#6d626e' };
   for (const [x, y, s] of [[45, 144, 0], [77, 143, 1], [84, 138, 1], [28, 146, 1]]) picture(ctx, s ? rowsOf(`

@@ -74,6 +74,7 @@ const columns = t('fun.football.duel.columns').split(',');
         data-t-unlocked={t('fun.football.unlocked')}
         data-t-ratings={t('fun.football.ratings')}
         data-t-verbs={t('fun.football.verbs')}
+        data-t-dive={t('fun.football.dive')}
         data-t-duel={duelWords}
         data-t-new-record={t('fun.football.newRecord')}
       >
@@ -365,11 +366,13 @@ const columns = t('fun.football.duel.columns').split(',');
     -webkit-user-select: none;
   }
 
-  .pad-btn:hover {
-    border-color: #22c55e;
+  /* A menu needs one button. The other two keep their places. */
+  .pad-btn:empty {
+    visibility: hidden;
   }
 
-  .pad-btn:active {
+  /* The script says which are held, since a thumb may roll from one to the next. */
+  .pad-btn.held {
     background: rgba(34, 197, 94, 0.2);
     transform: translateY(1px);
   }
@@ -599,9 +602,67 @@ const columns = t('fun.football.duel.columns').split(',');
     display: none;
   }
 
+  /* In play a finger on any part of the cabinet is the stick or a button. */
+  .playing .cabinet,
+  .playing.is-full {
+    touch-action: none;
+  }
+
+  .playing .cabinet #game-canvas {
+    touch-action: none;
+  }
+
   /* Over the whole screen only a game under way needs its line. */
   .is-full .duel-buttons {
     display: none;
+  }
+
+  /* Held upright over the whole screen: the picture from edge to edge, and
+     under it as much as two thumbs can use. */
+  @media (orientation: portrait) and (pointer: coarse) {
+    .game-container.is-full:not(#_) {
+      gap: var(--space-xs);
+      padding: 2px 0 max(var(--space-sm), env(safe-area-inset-bottom));
+    }
+
+    .is-full .duel-bar,
+    .is-full .game-header:not(#_) {
+      padding-inline: var(--space-sm);
+    }
+
+    .is-full .cabinet:not(#_) {
+      gap: var(--space-xs);
+    }
+
+    .is-full .game-area:not(#_) {
+      border-width: 0;
+      border-radius: 0;
+    }
+
+    .is-full .pad {
+      width: 100%;
+      max-width: 30rem;
+      padding: 0 var(--space-sm);
+    }
+
+    .is-full .pad-actions {
+      --verb: min(5.6rem, 25vw);
+    }
+
+    .is-full .pad-btn {
+      min-height: 60px;
+    }
+
+    .is-full .pad-a {
+      min-height: 76px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .tagline,
+    .hint {
+      display: none;
+    }
   }
 
   @media (max-width: 600px) {
@@ -726,11 +787,77 @@ const columns = t('fun.football.duel.columns').split(',');
       color: #fff;
       white-space: nowrap;
     }
+  }
+
+  /*
+   * And with two thumbs under it. With a mouse there is no pad for the
+   * header's buttons to stand over, and they keep their own column.
+   */
+  @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+    /*
+     * The header's buttons go over the thumb's, where there is nothing, and
+     * not in a column of their own: its width is a whole step of the picture.
+     */
+    .game-container.is-full:not(#_) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .is-full .cabinet:not(#_) {
+      gap: var(--space-xs);
+    }
+
+    .is-full .game-area:not(#_) {
+      border-width: 0;
+    }
+
+    .is-full .pad-actions {
+      align-self: flex-end;
+      margin-bottom: 1.25rem;
+    }
+
+    .is-full .stick {
+      align-self: flex-end;
+      margin-bottom: 1.75rem;
+    }
+
+    .is-full .game-header:not(#_) {
+      position: absolute;
+      top: var(--space-xs);
+      right: var(--space-xs);
+      z-index: 2;
+      margin: 0;
+    }
+
+    .is-full .header-controls:not(#_) {
+      flex-direction: row;
+      gap: 2px;
+    }
+
+    .is-full .duel-bar:not(#_) {
+      position: absolute;
+      top: 3.4rem;
+      right: var(--space-xs);
+      z-index: 2;
+    }
 
     .is-full .duel-small {
+      padding: 0 var(--space-sm);
+      min-height: 36px;
+      font-size: 0.7rem;
+    }
+
+    /* The top of the picture has the score in it on the smallest phones. */
+    .is-full .duel-bar:not(#_) > span {
+      position: static;
+      max-width: 7.5rem;
       padding: 0;
-      width: 44px;
-      font-size: 0.6rem;
+      transform: none;
+      background: none;
+      color: inherit;
+      font-size: 0.7rem;
+      line-height: 1.2;
+      text-align: right;
+      white-space: normal;
     }
   }
   /*

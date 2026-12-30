@@ -36,7 +36,7 @@ afterAll(() => vi.unstubAllGlobals());
 /** Whether any of the goal lands in shot, for a goal line at screen row `line`. */
 function painted(atTop: boolean, line: number): boolean {
   const { rows, ctx } = recorder();
-  drawGoal(ctx, { x: GOAL_LEFT - 40, y: (atTop ? 0 : PITCH_L) - line }, atTop, null);
+  drawGoal(ctx, { x: GOAL_LEFT - 40, y: (atTop ? 0 : PITCH_L) - line }, { w: 248, h: VIEW_BOTTOM }, atTop, null);
   return rows.some(([top, bottom]) => bottom > 0 && top < VIEW_BOTTOM);
 }
 

@@ -162,6 +162,13 @@ export interface Camera {
   y: number;
 }
 
+/** How much of the ground is in the picture. An upright phone has a taller one. */
+export interface View {
+  w: number;
+  h: number;
+}
+const STANDARD_VIEW: View = { w: VIEW_W, h: VIEW_H };
+
 /** Lookahead applied to the ball's velocity, and its cap in pixels. */
 const LOOKAHEAD = 0.28;
 const LOOKAHEAD_MAX = 40;
@@ -175,6 +182,11 @@ export const CAMERA_MAX_X = PITCH_W + CAMERA_MARGIN - VIEW_W;
 export const CAMERA_MIN_Y = -CAMERA_MARGIN;
 export const CAMERA_MAX_Y = PITCH_L + CAMERA_MARGIN - VIEW_H;
 
+/** How far right and down the camera goes with this much of the ground in shot. */
+export function cameraMax(view: View): Camera {
+  return { x: PITCH_W + CAMERA_MARGIN - view.w, y: PITCH_L + CAMERA_MARGIN - view.h };
+}
+
 /**
  * Next camera top-left, following the ball with lookahead through a deadzone,
  * exactly: what a renderer must carry from one frame to the next. Feeding a
@@ -184,7 +196,8 @@ export const CAMERA_MAX_Y = PITCH_L + CAMERA_MARGIN - VIEW_H;
 export function stepCamera(
   prev: Camera,
   ball: { x: number; y: number; vx: number; vy: number },
-  dt: number
+  dt: number,
+  view: View = STANDARD_VIEW
 ): Camera {
   let lx = ball.vx * LOOKAHEAD;
   let ly = ball.vy * LOOKAHEAD;
@@ -195,8 +208,8 @@ export function stepCamera(
   }
   const wantX = ball.x + lx;
   const wantY = ball.y + ly;
-  const curX = prev.x + VIEW_W / 2;
-  const curY = prev.y + VIEW_H / 2;
+  const curX = prev.x + view.w / 2;
+  const curY = prev.y + view.h / 2;
 
   let aimX = curX;
   const dx = wantX - curX;
@@ -211,9 +224,10 @@ export function stepCamera(
   const k = 1 - Math.exp(-CAMERA_LERP * dt);
   const cx = curX + (aimX - curX) * k;
   const cy = curY + (aimY - curY) * k;
+  const max = cameraMax(view);
   return {
-    x: clamp(cx - VIEW_W / 2, CAMERA_MIN_X, CAMERA_MAX_X),
-    y: clamp(cy - VIEW_H / 2, CAMERA_MIN_Y, CAMERA_MAX_Y)
+    x: clamp(cx - view.w / 2, CAMERA_MIN_X, max.x),
+    y: clamp(cy - view.h / 2, CAMERA_MIN_Y, max.y)
   };
 }
 

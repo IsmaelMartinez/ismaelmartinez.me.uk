@@ -18,7 +18,7 @@ import {
   textWidth
 } from '../../src/games/football/font';
 import { CROWD_COLOURS, PALETTE, foldOf, shade } from '../../src/games/football/sprites';
-import { DEFAULT_TEXT, FB_H, FB_W, integerScale } from '../../src/games/football/render';
+import { DEFAULT_TEXT, FB_H, FB_W, integerScale, tallPicture } from '../../src/games/football/render';
 import {
   ALL_TEAMS,
   GRASS,
@@ -229,6 +229,38 @@ describe('integer scaling', () => {
  * is lost in the grass itself. Real football answers all of that with a change
  * strip and so does the cabinet, decided once per fixture.
  */
+describe('a match in the shape of a phone', () => {
+  /** The box the page leaves the picture on each, in CSS pixels, as measured in a browser. */
+  const boxes = [
+    ['iPhone upright', 390, 462, 3],
+    ['small iPhone upright', 375, 351, 2],
+    ['Android upright', 360, 438, 3],
+    ['small iPhone on its side', 365, 323, 2]
+  ] as const;
+
+  it('fills an upright phone with whole pixels, at least as large as the ordinary picture', () => {
+    for (const [name, w, h, dpr] of boxes) {
+      const tall = tallPicture(w, h, dpr);
+      expect(tall, name).not.toBeNull();
+      const { w: across, h: down, scale } = tall!;
+      expect(Number.isInteger(scale), name).toBe(true);
+      expect(scale, name).toBeGreaterThanOrEqual(integerScale(w, h, dpr));
+      expect(across * scale, name).toBeLessThanOrEqual(w * dpr);
+      expect(down * scale, name).toBeLessThanOrEqual(h * dpr);
+      expect(across % 2 + (down % 2), name).toBe(0);
+      expect((across * down * scale * scale) / (w * h * dpr * dpr), `${name}: how much of its box`).toBeGreaterThan(0.85);
+    }
+    // The one it was made for: a third larger than the ordinary picture there.
+    expect(tallPicture(390, 462, 3)!.scale).toBe(4);
+    expect(integerScale(390, 462, 3)).toBe(3);
+  });
+
+  it('leaves the ordinary picture where that comes out larger', () => {
+    expect(tallPicture(430, 334, 3)).toBeNull();
+    expect(tallPicture(1920, 1000, 1)).toBeNull();
+  });
+});
+
 describe('kit clashes', () => {
   it('leaves every fixture in two strips that read apart, on grass', () => {
     for (const home of ALL_TEAMS) {

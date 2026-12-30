@@ -369,7 +369,7 @@ export const SOLUTIONS: Record<string, Solution> = {
   },
   'beat-the-drop': { umbrellas: 130, taps: [[{ skill: 'digger', x: [150, 170], y: 149 }]] },
   'second-wind': { taps: [[{ skill: 'builder', x: [198, 202], y: 159, dir: 1 }]] },
-  // Nearer than this still clears it, but the next critter out walks off the tip.
+  // Started sooner it still clears, but the next critter out walks off the tip.
   'across-the-gorge': { taps: [[{ skill: 'builder', x: [147, 150], y: 159, dir: 1 }, MORE_BRICKS]] },
   'the-gauntlet': {
     taps: [

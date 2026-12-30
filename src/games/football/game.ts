@@ -672,7 +672,8 @@ export function initFootballGame(): void {
     if (offered || !window.matchMedia('(pointer: coarse)').matches) return;
     offered = true;
     const open = () => {
-      if (!isExpanded(canvas)) el('full-btn')?.click();
+      // The page may have gone on to another cabinet, whose button has the same name.
+      if (root.isConnected && !isExpanded(canvas)) el('full-btn')?.click();
     };
     // A browser grants the whole screen only once a touch has ended, and sends
     // that touch's click to whatever is under it by then, so nothing may move
@@ -697,13 +698,7 @@ export function initFootballGame(): void {
   const leave = () => {
     thumbs.release();
     keys.clear();
-    if (!inPlay() || online) return;
-    // A kick that was being held is not taken by coming back.
-    if (screen === 'shootout' && shootout?.phase === 'aim') {
-      shootout.charge = 0;
-      shootout.prevA = false;
-    }
-    togglePause();
+    if (inPlay() && !online) togglePause();
   };
   listenUntilSwap(window, 'blur', leave);
   const onHidden = () => {
@@ -717,6 +712,12 @@ export function initFootballGame(): void {
     if (online) return panel?.askLeave();
     if (screen !== 'match' && screen !== 'shootout') return;
     paused = !paused;
+    // A kick that was being held is not taken by coming back, whether the
+    // button was let go of meanwhile or is still down.
+    if (paused && shootout?.phase === 'aim') {
+      shootout.charge = 0;
+      shootout.prevA = true;
+    }
     // The score keeps its place behind a low-pass, so unpausing neither
     // restarts the pass nor brings back a scene the game has moved on from.
     audio.setPaused(paused);

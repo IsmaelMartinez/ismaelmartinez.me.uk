@@ -817,6 +817,37 @@ describe("CALCIO '90 left in the middle of a match", () => {
   });
 });
 
+describe("CALCIO '90 opened over the whole screen on a phone", () => {
+  const finger = (type: string) =>
+    window.dispatchEvent(Object.assign(new MouseEvent(type), { pointerId: 1, pointerType: 'touch' }));
+
+  it('waits for the finger to leave, and leaves the next page alone', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+      const root = document.getElementById('football-root')!;
+      const clicks = vi.fn();
+      const button = document.createElement('button');
+      button.id = 'full-btn';
+      button.addEventListener('click', clicks);
+      root.append(button);
+      finger('pointerdown');
+      tapCanvas();
+      vi.advanceTimersByTime(500);
+      expect(clicks).not.toHaveBeenCalled();
+      finger('pointerup');
+      // Another cabinet by then, with a button of the same name.
+      const next = document.createElement('div');
+      next.append(button);
+      root.replaceWith(next);
+      vi.advanceTimersByTime(500);
+      expect(clicks).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("CALCIO '90's last moments", () => {
   const key = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { key: 'z' }));
 
@@ -840,6 +871,17 @@ describe("CALCIO '90's last moments", () => {
     frames.step(1, 100);
     expect(s.kicks).toHaveLength(0);
     expect(s.charge).toBe(0);
+    // Nor by the pause button, with the button let go of before coming back.
+    key('keyup');
+    frames.step(1, 100);
+    key('keydown');
+    frames.step(1, 100);
+    expect(s.charge).toBeGreaterThan(0);
+    pause();
+    window.dispatchEvent(new Event('blur'));
+    pause();
+    frames.step(2, 100);
+    expect(s.kicks).toHaveLength(0);
   });
 
   /** A run that is over at the whistle, with the match left standing on the pitch. */

@@ -233,7 +233,8 @@ describe('a button held from before', () => {
     tickShootout(s, 1 / 60, up);
     expect(s.kicks).toHaveLength(1);
 
-    while (s.turn === 0 || s.phase !== 'aim') tickShootout(s, 1 / 60, held);
+    for (let i = 0; i < 600 && (s.turn === 0 || s.phase !== 'aim'); i++) tickShootout(s, 1 / 60, held);
+    expect([s.turn, s.phase]).toEqual([1, 'aim']);
     tickShootout(s, 1 / 60, held);
     tickShootout(s, 1 / 60, up);
     expect(s.kicks).toHaveLength(1);

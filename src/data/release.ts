@@ -54,3 +54,12 @@ export function arcadePaths(id?: ChainGameId, env?: DraftEnv) {
   const built = id ? isReleased(id, env) : arcadeOpen(env);
   return built ? locales.map(lang => ({ params: { lang } })) : [];
 }
+
+/**
+ * `getStaticPaths` for a cabinet still being made: dev and previews get its
+ * page and the public site does not, though it is in no chain and on no floor,
+ * so whoever is to try it is given the address.
+ */
+export function workshopPaths(env?: DraftEnv) {
+  return showsDrafts(env) ? locales.map(lang => ({ params: { lang } })) : [];
+}

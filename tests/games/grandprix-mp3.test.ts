@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { pieceOf, reelOf, type Piece } from '../../src/games/grandprix/mp3';
+import { pieceOf, reelOf, type Piece } from '../../src/games/engine/mp3';
 import type { GameAudio } from '../../src/games/engine/audio';
 import { createSoundtrack, TUNES } from '../../src/games/grandprix/soundtrack';
 

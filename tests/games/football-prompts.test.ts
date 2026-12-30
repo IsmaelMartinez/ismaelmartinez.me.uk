@@ -30,10 +30,11 @@ describe('what the buttons say they do', () => {
         for (const e of tickMatch(m, DT, now)) {
           if (e.type !== 'strike' || e.side !== 0) continue;
           // A goes on its release and the other two as they are pressed.
-          const key = was.a && !now.a ? 0 : now.a && !was.a ? 0 : now.b && !was.b ? 1 : now.c && !was.c ? 2 : -1;
-          if (key < 0) continue;
+          const keys = [was.a !== now.a, now.b && !was.b, now.c && !was.c].flatMap((went, key) => (went ? [key] : []));
+          // Two in the same tick, one let go as another goes down, and nothing here says whose kick it was.
+          if (keys.length !== 1) continue;
           checked++;
-          expect(SAID[e.kind], `${e.kind} off ${words[key]}`).toContain(words[key]);
+          expect(SAID[e.kind], `${e.kind} off ${words[keys[0]]}`).toContain(words[keys[0]]);
         }
         was = now;
       }

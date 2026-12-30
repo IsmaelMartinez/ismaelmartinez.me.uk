@@ -2,9 +2,10 @@
  * Every revived verb has to earn its place, measured against a control that is
  * identical except for the verb.
  *
- * Its own file rather than a describe inside `football-balance.test.ts`: three
- * verbs at four difficulties on matched pairs is 3,200 matches, and Vitest
- * gives a file one worker however many cores are free.
+ * Its own file rather than a describe inside `football-balance.test.ts`: two
+ * verbs at four difficulties on matched pairs is 4,000 matches, and Vitest
+ * gives a file one worker however many cores are free. Crossing, which needs
+ * the most matches to say anything of, is in `football-verbs-crosses.test.ts`.
  */
 import { describe, it, expect } from 'vitest';
 import { POLICIES, competentWithout, type Policy } from './football-policies';
@@ -34,8 +35,13 @@ function countingCrosses(policy: Policy, cross: () => void): Policy {
   };
 }
 
-/** Matched pairs per difficulty in the verb comparisons. */
-const VERB_PAIRS = 200;
+/**
+ * Matched pairs per difficulty in the verb comparisons. Passing had 200 until
+ * 2026-12-30, when a new line-up for the kick-off drew t = 1.32 at d = 0.65 out
+ * of them; 800 other pairs said 0.209 a match (t = 6.01), against 0.223 before
+ * the change, so it was the sample that was short and not the verb.
+ */
+const VERB_PAIRS = { passes: 400, slides: 200 } as const;
 
 /**
  * The regression test that stops this class of bug coming back.
@@ -55,12 +61,12 @@ const VERB_PAIRS = 200;
  * with the same arithmetic as the mash sweep in `football-mash-sweep.ts`.
  */
 describe('each revived verb earns its place', () => {
-  const VERBS = ['passes', 'crosses', 'slides'] as const;
+  const VERBS = ['passes', 'slides'] as const;
   const paired = new Map(
     VERBS.map(verb => [
       verb,
       DIFFICULTIES.map(d =>
-        pairedAgainst('competent', () => competentWithout(verb), d, VERB_PAIRS)
+        pairedAgainst('competent', () => competentWithout(verb), d, VERB_PAIRS[verb])
       )
     ])
   );
@@ -131,32 +137,23 @@ describe('each revived verb earns its place', () => {
   });
 
   /**
-   * Crossing and sliding get a **non-inferiority** assertion instead, and the
-   * difference is deliberate: their measured effects are small, and claiming a
-   * significant gain from a +0.037 mean would be exactly the overreach that
-   * put an unmeasurable +0.013 crossing claim in this file in the first place.
+   * Sliding, like crossing in its own file, gets a **non-inferiority**
+   * assertion instead, and the difference is deliberate: its measured effect is
+   * small. What can be asserted, and what matters, is that a player who uses it
+   * is not being punished for it, so the bound is two standard errors below
+   * zero on the ladder sum: noise around zero passes and a real loss does not.
    *
-   * What can be asserted, and what actually matters, is that neither verb is a
-   * *net loss* — that a player who uses it is not being punished for it. The
-   * bound is two standard errors below zero on the ladder sum, so a verb that
-   * genuinely cost a tenth of a point a match would fail it, and noise around
-   * zero will not.
-   *
-   * Measured over the ladder: crossing +0.150 (rungs +0.025 / +0.020 / +0.010
-   * / +0.095), sliding +0.175 (+0.125 / +0.050 / +0.060 / -0.060).
+   * Measured over the ladder: +0.175 (+0.125 / +0.050 / +0.060 / -0.060).
    */
-  for (const verb of ['crosses', 'slides'] as const) {
-    it(`never makes ${verb} a net loss`, () => {
-      const rows = paired.get(verb)!;
-      const detail = pairedLine(rows);
-      const ladder = ladderDiff(rows);
-      const se = ladderSe(rows);
-      expect(
-        ladder + 2 * se,
-        `${verb} over the ladder = ${ladder.toFixed(3)} +- ${se.toFixed(3)} | ${detail}`
-      ).toBeGreaterThan(0);
-    });
-  }
+  it('never makes slides a net loss', () => {
+    const rows = paired.get('slides')!;
+    const ladder = ladderDiff(rows);
+    const se = ladderSe(rows);
+    expect(
+      ladder + 2 * se,
+      `slides over the ladder = ${ladder.toFixed(3)} +- ${se.toFixed(3)} | ${pairedLine(rows)}`
+    ).toBeGreaterThan(0);
+  });
 
   it('really does take the verb away, and really does use it', () => {
     // A comparison against a control that was never doing anything different
@@ -170,7 +167,7 @@ describe('each revived verb earns its place', () => {
     const noPass = playMatch(competentWithout('passes'), 0.45, 12345).match;
     expect(noPass.stats.groundPasses[0], 'the control never passes').toBe(0);
 
-    // Crossing is summed over three seeds for the same reason sliding is
+    // Crossing is summed over thirty seeds for the same reason sliding is
     // below, and it is a fixture guard rather than a bound: the policy's own
     // gates put its cross count at nought-to-one a match (7.4's flow section
     // says so in as many words, and the goal-mix floor it feeds is 0.03), so
@@ -179,13 +176,15 @@ describe('each revived verb earns its place', () => {
     // round six — the seed's match now plays out differently because the
     // keeper stands somewhere else, not because the policy crosses less — and
     // a guard that flips on that is a guard that will keep flipping. The teeth
-    // are intact: the player has to cross at least once across the three, and
+    // are intact: the player has to cross at least once across them all, and
     // the control has to cross exactly zero times in all of them, which is the
     // thing that was actually false when this fault hid (the policy played
     // *zero* lofted balls a match, so "no crosses" measured identical to it).
     let crossed = 0;
     let controlCrossed = 0;
-    for (const seed of [12345, 999, 4242]) {
+    // It was three seeds until it came up tails again on 2026-12-30. He crosses
+    // 0.16 times a match, so three hold none more often than not.
+    for (let seed = 1; seed <= 30; seed++) {
       playMatch(countingCrosses(POLICIES.competent(), () => crossed++), 0.45, seed);
       playMatch(countingCrosses(competentWithout('crosses'), () => controlCrossed++), 0.45, seed);
     }

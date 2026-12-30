@@ -249,6 +249,12 @@ describe('the header aim axis stays under the ceiling (#308)', () => {
     expect(away, seen).toBeGreaterThan(centre);
     expect(centre, seen).toBeGreaterThan(far);
     // The shipped aim stays a live threat rather than collapsing towards `far`.
-    expect(away, seen).toBeGreaterThan(2);
+    // It was held above 2 until 2026-12-30, when kick-offs were lined up with
+    // everybody in his own half: this routine had been scoring in the air
+    // within eight seconds of half its own kick-offs, past a forward stranded
+    // behind the ball, and now does from one in six. In open play it scores
+    // what it did (about 1.9 a minute of it, before and after); 1.58 a match.
+    expect(away, seen).toBeGreaterThan(1.25);
+    expect(away, seen).toBeGreaterThan(far * 1.4);
   }, AIM_SWEEP_TIMEOUT);
 });

@@ -51,6 +51,7 @@ const hintAttrs = Object.fromEntries(
         data-t-victory-desc={t('fun.lemmings.victoryDesc')}
         data-t-level={t('fun.lemmings.level')}
         data-t-locked={t('fun.lemmings.locked')}
+        data-t-go={t('fun.lemmings.go')}
         data-t-nuke-sure={t('fun.lemmings.nukeSure')}
         {...hintAttrs}
       >
@@ -449,11 +450,16 @@ const hintAttrs = Object.fromEntries(
     content: '🐛 ';
   }
 
+  /* Seven to a row, so that all five rows and the way back are in the card. */
+  .overlay-content:has(> .level-grid) {
+    width: 100%;
+  }
+
   .level-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
-    gap: var(--space-sm);
-    margin-bottom: var(--space-xl);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-xs);
+    margin-bottom: var(--space-md);
   }
 
   /* The cells are built by game.ts, so they carry no scope attribute. */
@@ -464,12 +470,12 @@ const hintAttrs = Object.fromEntries(
     justify-content: center;
     gap: 2px;
     aspect-ratio: 1;
-    padding: var(--space-sm);
+    padding: 0;
     background: var(--color-bg-secondary);
     border: 2px solid var(--color-border);
     border-radius: 0.6rem;
     color: var(--color-text);
-    font-size: 1.25rem;
+    font-size: 1.1rem;
     font-weight: 700;
     cursor: pointer;
     transition: all 0.15s ease;
@@ -628,6 +634,11 @@ const hintAttrs = Object.fromEntries(
   }
 
   @media (max-width: 600px) {
+    /* Big enough for a thumb. */
+    .level-grid {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+
     .lemmings-section {
       padding-top: var(--space-md);
     }
@@ -763,6 +774,12 @@ const hintAttrs = Object.fromEntries(
   }
 
   @media (orientation: landscape) and (max-height: 500px) {
+    /* Everything but the picture is one narrow column here, and what has to be
+       pressed comes before what is read once. */
+    .is-full > .level-hint {
+      order: 1;
+    }
+
     .is-full .skill-bar .skill-art {
       display: none;
     }

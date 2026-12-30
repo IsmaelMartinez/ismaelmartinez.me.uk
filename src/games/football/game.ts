@@ -612,7 +612,8 @@ export function initFootballGame(): void {
     playing: inPlay,
     touched: () => {
       typed = false;
-    }
+    },
+    dropped: dropShot
   });
 
   /** The words on the thumb buttons, which say what each does just now. */
@@ -707,6 +708,17 @@ export function initFootballGame(): void {
   document.addEventListener('visibilitychange', onHidden);
   document.addEventListener('astro:before-swap', () => document.removeEventListener('visibilitychange', onHidden), { once: true });
 
+  /** A shot that was being held is let go of without being taken. */
+  function dropShot(): void {
+    if (shootout?.phase === 'aim') {
+      shootout.charge = 0;
+      shootout.prevA = true;
+    }
+    if (!match || online) return;
+    match.charging = false;
+    if (match.queued?.key === 'a') match.queued = null;
+  }
+
   function togglePause(): void {
     // Nobody can stop a game for two; what there is instead is a way out.
     if (online) return panel?.askLeave();
@@ -714,10 +726,7 @@ export function initFootballGame(): void {
     paused = !paused;
     // A kick that was being held is not taken by coming back, whether the
     // button was let go of meanwhile or is still down.
-    if (paused && shootout?.phase === 'aim') {
-      shootout.charge = 0;
-      shootout.prevA = true;
-    }
+    if (paused) dropShot();
     // The score keeps its place behind a low-pass, so unpausing neither
     // restarts the pass nor brings back a scene the game has moved on from.
     audio.setPaused(paused);

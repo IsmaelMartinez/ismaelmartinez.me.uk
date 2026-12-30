@@ -817,6 +817,49 @@ describe("CALCIO '90 left in the middle of a match", () => {
   });
 });
 
+describe("CALCIO '90's shot that was never let go of", () => {
+  /** A man with the ball in range and the shot held down, by a thumb. */
+  function winding(): matchModule.MatchState {
+    const made = vi.spyOn(matchModule, 'createMatch');
+    startAMatch();
+    const m = made.mock.results.at(-1)!.value as matchModule.MatchState;
+    m.phase = 'play';
+    m.owner = { side: 0, idx: m.controlled };
+    m.players[1].forEach((p, i) => i && Object.assign(p, { x: 14, y: 14 }));
+    thumb('pointerdown');
+    frames.step(4);
+    expect(m.charging).toBe(true);
+    return m;
+  }
+  const thumb = (type: string) =>
+    document
+      .getElementById('btn-shoot')!
+      .dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true }), { pointerId: 5, pointerType: 'touch' }));
+  const struck = (m: matchModule.MatchState) => m.log.some(e => e.type === 'strike' && e.side === 0);
+
+  it('is not taken when the browser takes the thumb away, and is when it lifts', () => {
+    const m = winding();
+    thumb('pointercancel');
+    frames.step(3);
+    expect(m.charging).toBe(false);
+    expect(struck(m)).toBe(false);
+    m.owner = { side: 0, idx: m.controlled };
+    thumb('pointerdown');
+    frames.step(4);
+    thumb('pointerup');
+    frames.step(3);
+    expect(struck(m)).toBe(true);
+  });
+
+  it('is not taken by coming back from a pause', () => {
+    const m = winding();
+    window.dispatchEvent(new Event('blur'));
+    tapCanvas();
+    frames.step(3);
+    expect(struck(m)).toBe(false);
+  });
+});
+
 describe("CALCIO '90 opened over the whole screen on a phone", () => {
   const finger = (type: string) =>
     window.dispatchEvent(Object.assign(new MouseEvent(type), { pointerId: 1, pointerType: 'touch' }));

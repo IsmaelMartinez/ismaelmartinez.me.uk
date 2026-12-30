@@ -51,6 +51,7 @@ describe('the buttons', () => {
 describe('thumbs on the page', () => {
   const stick = { x: 0, y: 0, active: false };
   const pads = { a: false, b: false, c: false };
+  const dropped = vi.fn();
   let thumbs: Thumbs;
   let on = true;
 
@@ -70,7 +71,7 @@ describe('thumbs on the page', () => {
       const box = BOXES.find(([k]) => k === key)![1];
       document.getElementById(id)!.getBoundingClientRect = () => box as DOMRect;
     }
-    thumbs = wireThumbs(document.getElementById('root')!, { stick, pads }, { playing: () => on, touched: () => {} });
+    thumbs = wireThumbs(document.getElementById('root')!, { stick, pads }, { playing: () => on, touched: () => {}, dropped });
   });
 
   afterEach(() => {
@@ -133,6 +134,17 @@ describe('thumbs on the page', () => {
     finger('pointerdown', 3, 340, 610, 'btn-shoot');
     finger('pointercancel', 3, 340, 610, 'btn-shoot');
     expect(pads.a).toBe(false);
+  });
+
+  it('says so when a shot is taken away, though not while another finger has it', () => {
+    dropped.mockClear();
+    finger('pointerdown', 2, 340, 610, 'btn-shoot');
+    finger('pointerdown', 3, 340, 610, 'btn-shoot');
+    thumbs.seen();
+    finger('pointercancel', 2, 340, 610, 'btn-shoot');
+    expect(dropped).not.toHaveBeenCalled();
+    finger('pointercancel', 3, 340, 610, 'btn-shoot');
+    expect(dropped).toHaveBeenCalledTimes(1);
   });
 
   it('never gives a thumb to a button that is not shown', () => {

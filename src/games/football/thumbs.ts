@@ -86,7 +86,7 @@ export interface Thumbs {
 export function wireThumbs(
   root: HTMLElement,
   { stick, pads }: ThumbState,
-  { playing, touched }: { playing: () => boolean; touched: () => void }
+  { playing, touched, dropped }: { playing: () => boolean; touched: () => void; dropped: () => void }
 ): Thumbs {
   const el = (id: string) => root.querySelector<HTMLElement>(`#${id}`);
   const disc = el('stick');
@@ -206,7 +206,10 @@ export function wireThumbs(
   // One the browser has taken for itself was no press at all.
   listenUntilSwap(window, 'pointercancel', e => {
     for (const [key, by] of fresh) if (by === e.pointerId) fresh.delete(key);
+    const shooting = fingers.get(e.pointerId) === 'a';
     up(e);
+    // The game may have read it already, and would take its going up for a shot.
+    if (shooting && !pads.a) dropped();
   });
 
   for (const [key, button] of buttons) {

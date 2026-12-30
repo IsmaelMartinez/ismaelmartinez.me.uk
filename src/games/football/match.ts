@@ -1635,6 +1635,7 @@ function takeKeeper(m: MatchState, side: Side, input: MatchInput, long: boolean,
   m.passLofted = false;
   m.passTarget = mate;
   m.stats.passes[side]++;
+  m.stats.groundPasses[side]++;
   armKeeper(m, side, 'ground');
   return true;
 }
@@ -1717,7 +1718,7 @@ function shortCorner(m: MatchState, side: Side): void {
 }
 
 /** How far a goal kick goes with its bounces, and how far inside the touchlines it is kept. */
-const GOAL_KICK_CARRY = 420;
+const GOAL_KICK_CARRY = 520;
 const GOAL_KICK_INSIDE = 24;
 
 /** A keeper's restart, long and up the pitch unless it is aimed. */
@@ -3033,8 +3034,7 @@ function tryCapture(m: MatchState): void {
   if (m.passInFlight === best.side && best.idx !== 0) {
     m.stats.passesCompleted[best.side]++;
     if (!m.passLofted) m.stats.groundPassesCompleted[best.side]++;
-    // Not off the kick-off or a throw: a pass played while they are still set opens nothing.
-    if (!defenceSet(m)) m.assist = { side: best.side, t: ASSIST_WINDOW };
+    m.assist = { side: best.side, t: ASSIST_WINDOW };
   }
   takePossession(m, best.side, best.idx, false);
 }

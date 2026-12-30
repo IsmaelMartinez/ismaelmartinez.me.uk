@@ -81,20 +81,6 @@ describe('who a pass finds', () => {
     }
     expect(found / played).toBeGreaterThan(0.5);
   });
-
-  it('opens nothing up straight from a kick-off', () => {
-    const received = (sinceDead: number) => {
-      const m = scene();
-      Object.assign(m.players[0][6], at(0, 80));
-      m.sinceDead = sinceDead;
-      tickMatch(m, DT, press({ x: 1, c: true }));
-      for (let i = 0; i < 60 && !m.owner; i++) tickMatch(m, DT);
-      expect(m.owner).toEqual({ side: 0, idx: 6 });
-      return m.assist;
-    };
-    expect(received(0)).toBeNull();
-    expect(received(10)).not.toBeNull();
-  });
 });
 
 describe('our own keeper with the ball', () => {
@@ -125,6 +111,7 @@ describe('our own keeper with the ball', () => {
       expect(m.passTarget).toBe(idx);
       for (let i = 0; i < 90 && !m.owner; i++) tickMatch(m, DT);
       expect(m.owner).toEqual({ side: 0, idx });
+      expect([m.stats.groundPasses[0], m.stats.groundPassesCompleted[0]]).toEqual([1, 1]);
     }
   });
 
@@ -153,8 +140,8 @@ describe('our own keeper with the ball', () => {
           tickMatch(m, DT, press({ x, y, b: true }));
           const dir = attackDir(0, m.swapped);
           expect(m.ball.vy * dir).toBeGreaterThan(20);
-          // It is down after 0.9 s, and somebody has the better part of another to get to it.
-          for (let i = 0; i < 95 && m.phase === 'play' && !m.owner; i++) tickMatch(m, DT);
+          // Left alone until it has all but stopped, bounces and roll and all.
+          for (let i = 0; i < 600 && m.phase === 'play' && !m.owner && Math.hypot(m.ball.vx, m.ball.vy) > 5; i++) tickMatch(m, DT);
           if (m.phase !== 'play') out++;
         }
     expect(out).toBe(0);
@@ -192,7 +179,8 @@ describe('our own keeper with the ball', () => {
           thrown++;
           away = marked;
           expect(m.stats.saves[0]).toBe(saves);
-          expect(m.ball.vy * attackDir(0, m.swapped)).toBeGreaterThan(0);
+          // Unless a man stood beside him had it off him at once.
+          if (!m.owner) expect(m.ball.vy * attackDir(0, m.swapped)).toBeGreaterThan(0);
         }
         if (away < 0) continue;
         if (m.phase !== 'play' || m.passInFlight !== 0) {

@@ -4,7 +4,7 @@
  * once and worn by several. Its first row is the neck and it ends at the hip,
  * except for the tails of a coat, which hang below.
  *
- * o O q Q  the cloth, light to dark     S s d  a neck
+ * o O q Q  the cloth, light to dark     S s d  a neck, and the shade of a chin on it
  * V v      what is worn under it        x X    a collar, a scarf, a tie, a stripe
  * U u      what the legs are in         K G    a belt, and its buckle or a button
  */
@@ -22,191 +22,191 @@ export const TRUNKS = {
   /** A fisherman's jumper with a roll neck, on somebody with no shoulders to speak of. */
   jumper: trunk(`
     ...xxxxX...
-    .ooxxxxXOq.
-    ooOOXXXOOOq
+    .ooxQQXXOq.
+    ooOOXXXOOqq
     oOOOOOOOOqq
-    oOOOqOOOqqq
-    oOOOqOOOqqq
-    oOOOqOOOqqq
-    oOOOqOOOqqq
-    .OOOqOOOqq.
-    .OOOOOOOqq.
-    .OOOOOOOqq.
+    oOOOOOOqOqQ
+    oOOOqOqOOqQ
+    oOOOOqOOqqQ
+    oOOOqOOOqqQ
+    .OOOOOOqqQ.
+    .oOOOqqOqQ.
+    .ooOqOOOqQ.
     .xXxXxXxXX.`),
   cardigan: trunk(`
     ....SSSs...
-    .ooOSSSvOq.
-    ooOOVSVvOOq
+    .ooOSSdvOq.
+    ooOOVdVvOOq
     oOOOqVVvqOq
-    oOOOqVVvqOq
-    oOOOqVVvqOq
+    oOOOqVVvqqQ
+    oOOOQVVvQqQ
     .oOOqVVvqq.
-    .oOOGqVvqq.
-    .oOOOqqOqq.
-    .oOOGqOOOq.
-    oOOOOqOOOqq
+    .oOOGqVvqQ.
+    .oOOqOqOqQ.
+    .oOOGOqOqQ.
+    oOOOOqOOqqQ
     xXXXXqXXXXX`),
   blouse: trunk(`
     ....SSSs...
-    .ooxxSxxOq.
+    .ooxxdxxOq.
     ooOxXxXxOOq
-    oOOOxGXOOqq
-    oOOOqGOOqqq
-    oOOOqGOOqqq
-    .oOOqGOOqq.
-    .ooOqGOqq..
-    ..oOOGOqq..
+    oOOOxGXOOqQ
+    oOOqOGOqOqQ
+    oOOOqGOOqqQ
+    .oOOqGqOqQ.
+    .ooOOGqqqQ.
+    ..oOqGOqQ..
     ..KKKKKKK..`),
   /** Hoops, on somebody who used to play. */
   jersey: trunk(`
-    ....VVsSVV.....
-    ..ooOVVVVOOq...
-    .oOOOOVvOOOOq..
+    ....VVdSVV.....
+    .oooOVVVVOOqq..
+    oOOOOOVvOOOOqq.
     oxxxxxxxxxxxXX.
-    oxxxxxxxxxxxXX.
-    oOOOOOOOOOOOOqq
-    oOOOOOOOOOOOOqq
+    oxxxxxxxxxxXXX.
+    oOOOOOOOOOqOOqq
+    oOOOOOOOOqOOOqq
     xxxxxxxxxxxxXXX
-    xxxxxxxxxxxxXXX
-    oOOOOOOOOOOOOqq
-    .OOOOOOOOOOOqqq
+    xxxxxxxxxxxXXXX
+    oOOOOOqOOOOOqqq
+    .OOOqqOOOOOqqq.
     .xxxxxxxxxxXXX.`),
   coat: trunk(`
     ....xxxxx....
-    .ooxxxxxXOq..
-    ooOOxxXXOOOq.
-    oOOqOxXqOOOqq
-    oOOOqOqOOOOqq
-    oOOGOqOGOOOqq
-    oOOOOqOOOOOqq
-    oOOGOqOGOOOqq
-    oOOOOqOOOOOqq
-    oOOGOqOGOOOqq
-    oOOOOqOqqqqqq
-    oOOOOqOOOOOqq
-    oOOOOqOOOOOqq
-    oOOOOqOOOOOqq
-    oOOOOqOOOOqqq
-    oOOOOQOOOOOqq
-    oOOOqQqOOOOqq
-    oqqqq.qqqqqqq`, 6),
+    .oooxXXXXOqq.
+    ooOOxxXXOOOqq
+    oOOqOxXqOOqqq
+    oOOOqOqOOOqqQ
+    oOOGOqOGOOqqQ
+    oOOOOqOOOqqQQ
+    .oOGOqOGOqqQ.
+    .oOOOqOOqqqQ.
+    .oOGOqOGOqqQ.
+    oOOOOqOqqqqqQ
+    oOOqOqOOOOqqQ
+    oOOqOqOOqOqqQ
+    oOOqOqOOqOqqQ
+    oOqOOqOOqOOqQ
+    oOqOOQOOqOOqQ
+    oOqOqQqOOqOqQ
+    .Qqqq.qqqQqQ.`, 6),
   trench: trunk(`
     ....xxxxX...
-    .ooxxxxXXOq.
+    .oooxXXXOqq.
     oOoqOVVqOoOq
-    oOOoqVvqoOOq
-    oOOOoqqoOOqq
-    .oOGOqOGOqq.
-    .oOOOqOOOqq.
-    .oOGOqOGOqq.
+    oOOoqVvqoOqq
+    oOOOoqqoOqqQ
+    .oOGOqOGOqQ.
+    .oOOOqOOqqQ.
+    .oOGOqOGqqQ.
     .KKKGGKKKKK.
-    .oOOOqOOOqq.
-    oOOOOqOOOOqq
-    oOOOOqOOOOqq
-    oOOOOqOOOOqq
-    oOOOOQOOOOqq
-    oOOOqQqOOOqq
-    oqqqq.qqqqqq`, 7),
+    .oOqOqOqOqQ.
+    oOOqOqOqOqqQ
+    oOOqOqOOqOqQ
+    oOqOOqOOqOqQ
+    oOqOOQOOqOqQ
+    oOqOqQqOOqqQ
+    Qqqq..qqqQqQ`, 7),
   dress: trunk(`
     .....SSSs.....
-    ..oOSSSSSsOq..
-    .oOOOxSSxOOOq.
+    ..ooSSdSSsqq..
+    .oOOOxSSxOOqq.
     oOOOOOxxOOOOqq
-    oOOOOOOOOOOOqq
-    oOOqqOOOqqOOqq
-    oOOOOOOOOOOOqq
-    .oOOOOOOOOOqq.
-    .xxxxxxxxxXXX.
-    .oOOOOOOOOOqq.`),
+    oOOOOOOOOOOqqQ
+    oOOqqOOOqqOqqQ
+    oOOOOqOOOOOqqQ
+    .oOOOOqOOOqqQ.
+    .xxxxxxxxXXXX.
+    .oOqOOOqOOqqQ.`),
   shawl: trunk(`
     ....xxxxX....
-    ..xxxxxXXXX..
-    .xxxxXxxXXXX.
-    xxxXxxxxxXXXX
-    xxxxxXxxXxXXX
-    .xXxxxxXxXXX.
-    .oqXxxXxXXqq.
-    .oOqqXXXqqqq.
-    .oOOOqXqOOqq.
-    .oOOOOqOOOqq.`),
+    ..xxxxXXXXX..
+    .xxxxXxxxXXX.
+    xxxxXxxxXxXXX
+    xxxXxxxxXxXXX
+    .xxXxxxXxXXX.
+    .oqXxXxXXqqQ.
+    .oOqqXXXqqqQ.
+    .oOOqqXqOqqQ.
+    .oOOOqOqOqqQ.`),
   /** Shirt, braces and what the shirt has to go round. */
   braces: trunk(`
-    ....OSSSsO.....
-    .ooOOOSSqOxOq..
-    oOOxOOqOOOxOOq.
+    ....OSSdsO.....
+    .oooOOdSqOxqq..
+    oOOxOOqOOOxOqq.
     oOOxOOqOOOxOOqq
-    oOOxOOGOOOxOOqq
-    oOOxOOqOOOxOOqq
-    oOOxOOqOOOxOOOq
-    oOOOxOGOOOOxOOq
-    oOOOxOqOOOOxOOq
-    oOOOxOqOOOOxOqq
-    .qOOxOGOOOOxqq.
+    oOOxOOGOOOxOOqQ
+    oOOxOqOqOOxOOqQ
+    oOOxOOqOOOxOqqQ
+    oOOOxOGOOOOxqqQ
+    oOOOxOqOOOqxqqQ
+    oOOOxOqOOqOxqQ.
+    .qOOxOGqqOOxqQ.
     ..KKKKKKKGGKK..`),
   tweed: trunk(`
-    ....VsSVv....
-    .ooOVVxVvOq..
-    oOOqOVxvqOOq.
-    oOOOqVxvqOOqq
-    oOOOqVXvqOOqq
-    oOOOOqGqOOOqq
-    oOOOOqOOVvqqq
-    oOOOOqOOqqqqq
-    oOOOOGOOOOOqq
-    oOqqqqOqqqqqq
-    oOOOOqOOOOOqq
-    oOOOOqqOOOOqq
-    .qqqq..qqqqq.`, 1),
+    ....VsdVv....
+    .oooVVxVvOqq.
+    oOOqOVxvqOOqq
+    oOOOqVxvqOOqQ
+    oOOOqVXvqOOqQ
+    oOOOOqGqOOqqQ
+    oOOOqqOOVvqqQ
+    .OOOOqOOqqqQ.
+    .OOOOGOOOOqQ.
+    oOqqqqOqqqqqQ
+    oOOOOqOOOOqqQ
+    oOOOqqqOOOqqQ
+    .Qqqq..qqqqQ.`, 1),
   /** For somebody who will grow into them. */
   dungarees: trunk(`
-    ...oSSsq..
+    ...oSdsq..
     .oOOOOOqq.
     oOuOOOuOqq
     xxuxxxuxXX
     oOUUUUUuOq
     xxUuuUUuXX
-    .OUUUUUuq.
-    .uUUUUUuu.
-    .UUUUUUUu.`),
+    .OUUUUuuq.
+    .uUUUUuuu.
+    .UUUUUUuu.`),
   waistcoat: trunk(`
-    ....VsSVv....
-    .VVVVVxVVVv..
-    VVOOVxxVOOVvv
-    VVOOqVxvOOOvv
+    ....VsdVv....
+    .VVVVVxVVvv..
+    VVOOVxxVOOvvv
+    VVOOqVxvOOqvv
     VVoOOqVqOOqvv
-    .VoOOOqOOOqv.
-    ..oOOGqOOOq..
-    ..oOOOqOOOq..
-    ..oOqGqOqqq..
-    ..oOOOqOOOq..
-    ..oOOqGqOOq..`),
+    .VoOOOqOOqqv.
+    ..oOOGqOOqQ..
+    ..oOOOqOOqQ..
+    ..oOqGqOqqQ..
+    ..oOOOqOOqQ..
+    ..oOOqGqOqQ..`),
   /** Frogs, epaulettes and a white belt: the whole band wore them once. */
   tunic: trunk(`
     ...xGGGGX...
-    .GGOxxxXOGG.
+    GGGOxxxXOGGG
     GGOOOqOOOOGG
     oOGGGGGGGOqq
-    oOOOOqOOOOqq
-    oOGGGGGGGOqq
-    .oOOOqOOOqq.
-    .oGGGGGGGqq.
-    .oOOOqOOOqq.
+    oOOOOqOOOqqQ
+    oOGGGGGGGqqQ
+    .oOOOqOOOqQ.
+    .oGGGGGGGqQ.
+    .oOOOqOOqqQ.
     .VVVVGGVVVv.
-    .oOOOqOOOqq.`),
+    .oOOOqOOqqQ.`),
   /** A bow tie at the top, a watch chain in the middle and lunch under both. */
   chain: trunk(`
     ......VVv......
-    ..ooOxxXxxOOq..
-    .ooOOOxXxOOOOq.
-    ooOOOqVVVqOOOqq
-    oOOOOOqVqOOOOqq
-    .oOOOOOGOOOOOq.
-    oOOOOOOqOOOOOqq
-    oOOGOOOGOOOGOqq
-    oOOOGGGqGGGOOqq
-    oOOOOOOGOOOOOqq
-    .oOOOOqqqOOOqq.
-    .qOOOq...qOqqq.`)
+    .oooOxxXxxOqqq.
+    ooOOOOxXxOOOOqq
+    oOOOOqVVVqOOOqq
+    oOOOOOqVqOOOOqQ
+    oOOOOOOGOOOOOqQ
+    oOOOOOqqOOOOqqQ
+    oOOGOOOGOOOGqqQ
+    oOOOGGGqGGGOqqQ
+    oOOOOOOGOOOOqqQ
+    .oOOOqqqqOOqqQ.
+    .QqOq...qOqqQ..`)
 } as const satisfies Record<string, Trunk>;
 
 /** What some of them have in their hands: Y y Z brass, light to dark; e E white; R r Q red; w a rope; C cork or wood; b L beer. */

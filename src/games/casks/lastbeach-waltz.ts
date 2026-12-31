@@ -8,7 +8,7 @@ import type { Frame } from './render';
 import type { Ctx } from './brush';
 import { drawCouple } from './dance';
 import { drawFernando, type Stance } from './fernando';
-import { drawUpright } from './upright';
+import { drawUpright } from './donkey';
 
 type At = readonly [number, number];
 /** Every so far along it, in units. The prints are all in the long stretch in front. */

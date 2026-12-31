@@ -1,6 +1,7 @@
 /** The waiter of the Number One: brother to somebody on the beach, and of another school. */
 import { under, type Ctx } from './brush';
-import { ramp, rgb, Sheet, type Paint, type Picture, type Ramp } from './figure';
+import { FAR_SHELL, plated, prong, SHELL } from './animals';
+import { rgb, Sheet, type Paint, type Picture } from './figure';
 import { stamp } from './pixels';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 
@@ -133,9 +134,6 @@ const TRAY = rowsOf(`
   .GGGGGGGGGGGGGGGGGGGGGGGG.`);
 export const WAITER: readonly Drawing[] = drawings(PAINT, TRAY, BODY, LIDDED, LOOKS_UP, LOOKS_DOWN, WIDE_OPEN, SIDEWAYS, OUT, UP, SHUT, NAPKIN, FORK, SPOON, COIN, TOMATO, ROLL, RUBBED, CARD, CASE);
 
-const NEAR: Ramp = ramp('#cf5a42', '#94323f');
-const FAR: Ramp = ramp('#a84440', '#7c2a3e');
-
 /** What he can be at. */
 export type Duty = 'waits' | 'stands' | 'lays' | 'moment' | 'back' | 'coin' | 'coinback' | 'takes' | 'rubs' | 'rubbed' | 'carries' | 'dusts' | 'card' | 'fork' | 'blind' | 'tray';
 interface How { eyes: readonly string[]; open: 0 | 1; step: 0 | 1 | 2; k: 0 | 1 | 2 }
@@ -149,7 +147,7 @@ function build(duty: Duty, { eyes, open, step, k }: How): Picture {
   for (const s of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
       const up = step && (i + (s > 0 ? 1 : 0) + step) % 2 ? 1 : 0;
-      sheet.limb(2, i < 2 ? FAR : NEAR, s * (5 + i), -5, s * (11 + i * 1.6), -9 + i * 2 - up, s * (13 + i * 1.7), -1 - (i < 2 ? 1 : 0) - up);
+      prong(sheet, i < 2 ? FAR_SHELL : SHELL, [s * (4 + i), -5], [s * (11 + i * 2.4), -12 + i * 2.7 - up], [s * (12 + i * 3), -(i < 2 ? 1 : 0) - up]);
     }
   }
   const back = duty === 'back';
@@ -162,17 +160,17 @@ function build(duty: Duty, { eyes, open, step, k }: How): Picture {
   } else if (open) sheet.box(-2, -11, 4, 1, PAINT.K);
   // Eyes, on stalks that he keeps straight.
   sheet.next();
-  sheet.box(-3, -20, 1, 3, NEAR[1]);
-  sheet.box(3, -20, 1, 3, NEAR[1]);
+  sheet.box(-3, -20, 1, 3, SHELL[1]);
+  sheet.box(3, -20, 1, 3, SHELL[1]);
   lay(back ? LOOKS_DOWN : eyes, -5, -25);
   /** The arm that has the napkin, kept across and level. */
   const napkin = () => {
-    sheet.limb(3, NEAR, -9, -10, -15, -9, -15, -13);
+    plated(sheet, SHELL, [-9, -10], [-15, -9], [-15, -13]);
     lay(flipped(UP), -20, -20);
     lay(NAPKIN, -19, -12);
   };
   const arm = (x: number, y: number, claw: readonly string[], cx: number, cy: number, held?: readonly string[], hx = 0, hy = 0) => {
-    sheet.limb(3, NEAR, 9, -10, 13, -9, x, y);
+    plated(sheet, SHELL, [9, -10], [13, -9], [x, y]);
     if (held) lay(held, hx, hy);
     lay(claw, cx, cy);
   };
@@ -185,28 +183,28 @@ function build(duty: Duty, { eyes, open, step, k }: How): Picture {
     // Both of them up, and the case on top, as if there were candles on it.
     lay(CASE, -17, -52 - k);
     for (const s of [-1, 1]) {
-      sheet.limb(3, NEAR, s * 9, -11, s * 14, -15, s * 12, -27 - k);
+      plated(sheet, SHELL, [s * 9, -11], [s * 14, -15], [s * 12, -27 - k]);
       lay(s < 0 ? flipped(SHUT) : SHUT, s * 12 - 4, -33 - k);
     }
   } else if (duty === 'dusts') {
-    sheet.limb(3, NEAR, -9, -10, -14, -12, -15 - k * 2, -13);
+    plated(sheet, SHELL, [-9, -10], [-14, -12], [-15 - k * 2, -13]);
     lay(NAPKIN, -21 - k * 2, -12);
     lay(flipped(SHUT), -20 - k * 2, -16);
     arm(14, -8, SHUT, 10, -8);
   } else if (duty === 'back') {
     arm(14, -14, SHUT, 11, -19, SPOON, 13, -26 + k);
-    sheet.limb(3, NEAR, -9, -10, -14, -9, -13, -14);
+    plated(sheet, SHELL, [-9, -10], [-14, -9], [-13, -14]);
     lay(flipped(SHUT), -18, -19);
   } else if (duty === 'blind') {
     // He has seen nothing. One corner of it goes up now and then, to see it again.
     lay(k ? NAPKIN.map((r, i) => (i > 5 ? r.replace(/^.../, '...') : r)) : NAPKIN, -5, -27);
     for (const s of [-1, 1]) {
-      sheet.limb(3, NEAR, s * 9, -10, s * 13, -13, s * 8, -22);
+      plated(sheet, SHELL, [s * 9, -10], [s * 13, -13], [s * 8, -22]);
       lay(s < 0 ? flipped(SHUT) : SHUT, s * 8 - 4, -27);
     }
   } else if (duty === 'takes' || duty === 'rubs' || duty === 'rubbed') {
     if (duty !== 'takes') lay(duty === 'rubbed' ? RUBBED : ROLL, -6, -6);
-    sheet.limb(3, NEAR, -9, -10, -13, -7, -10, -4);
+    plated(sheet, SHELL, [-9, -10], [-13, -7], [-10, -4]);
     lay(flipped(SHUT), -14, -7);
     if (duty === 'takes') arm(14, -15, UP, 10, -20, TOMATO, 12, -26);
     else if (duty === 'rubs') arm(12, -10, SHUT, 1 + k * 3, -12, TOMATO, -2 + k * 3, -9);

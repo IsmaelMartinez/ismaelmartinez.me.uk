@@ -46,6 +46,8 @@ export interface Records<M extends string> {
   hush(on: boolean): void;
   /** How much of a tune is left, from 0 to 1, for as long as something else is to be heard: it goes softer and further off, without losing its place. */
   duck(share: number): void;
+  /** Brought down to nothing at once, for a page that is going out of sight, and up again. */
+  rest(on: boolean): void;
   /** Every frame: keeps up with the music button. */
   update(): void;
   stop(): void;
@@ -190,6 +192,9 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
     },
     duck(to) {
       share = to;
+    },
+    rest(on) {
+      out?.gain.gain.setTargetAtTime(on ? 0 : Math.max(0, level), out.ctx.currentTime, on ? 0.012 : 0.06);
     },
     update() {
       if (!out || !mood) return;

@@ -130,8 +130,8 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     sky(c, t, true);
     drawTower(c, -8, 214, true, false, t, talking ? 'speaks' : 'reaches');
     const [bx, by] = [38, -34 + Math.round(Math.sin(t * 5)) * 2];
-    stroke(c, '#6a3f30', 5, 6, 10, 26, by + 14);
-    stroke(c, '#eec4a0', 3, 6, 10, 26, by + 14);
+    stroke(c, '#6a3f30', 5, talking ? 0 : 7, 18, 26, by + 14);
+    stroke(c, '#eec4a0', 3, talking ? 0 : 7, 18, 26, by + 14);
     slab(c, '#6a3f30', bx - 22, by - 22, 48, 38, 2);
     slab(c, '#fdf3d6', bx - 20, by - 20, 44, 34, 2);
     slab(c, '#d9c8a8', bx - 20, by + 10, 44, 4);
@@ -303,7 +303,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     }
   } else if (key === 'bye.troll' || key === 'bye.best') {
     // As much of him as there is room for, in what somebody knitted.
-    person(c, 0, 74, ramonAs({ mood: key === 'bye.best' ? (talking ? 'roar' : 'verse') : talking ? 'mild' : 'shy', hurt: 0, combed: true, scarf: true }), { face: 1, clock: t, talking });
+    person(c, -10, 80, ramonAs({ mood: key === 'bye.best' ? (talking ? 'roar' : 'verse') : talking ? 'mild' : 'shy', hurt: 0, combed: true, scarf: true }), { face: 1, clock: t, talking });
   } else if (key === 'bye.hamish') {
     // To show that it can be done.
     const turn = t % 3.2;

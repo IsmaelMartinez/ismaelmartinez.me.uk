@@ -3,8 +3,9 @@
  * to be the size they are: she is one metre forty with her hair up. From close
  * by, at the table, they are in `elders.ts`.
  */
-import { AVIA_PAINT, arm, FERRAN_PAINT, gown, hand, shine } from './elders';
+import { AVIA_PAINT, COAT, COAT_FAR, FERRAN_PAINT, GOWN, GOWN_FAR, gown, LACE, MORAG_FAR, MORAG_SKIN, PEWTER, PEWTER_FAR, shine } from './elders';
 import { ramp, rgb, Sheet, type Look, type Moment, type Paint, type Picture, type Ramp } from './figure';
+import { arm, crease, facet, hand, tonesOf, type Grip, type Spot } from './limbs';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 
 /*
@@ -45,25 +46,21 @@ const AVIA_OPEN: Record<1 | 2, string> = {
   .....ffddsTTTs...`
 };
 const AVIA_TRUNK = `
-  ......wWWWWv......
-  ....qqWWwWWWvq....
-  ..KKqqwWGGWWvqqQ..
-  .KKqqqqWGRGWvqqqQ.
-  .KqqqqqwWGWwvqqqQj
-  KqqqqqqqWwWvqqqqQj
-  KqqqqKqqwWvqqKqqQj
-  KqqqqqKqqWqqKqqqQj
-  .KqqqqqQqGqQqqqQj.
-  .KqqqqqQqqqQqqqQj.
-  ..KqqqqQqGqQqqQj..
-  ..KqqqqQqqqQqqQj..`;
-const GOWN = ramp('#3d3048', '#2a2036');
-const GOWN_FAR = ramp('#2a2036');
-const SKIN = ramp('#f3ceb2', '#d09a84');
-const FAR_SKIN = ramp('#dca98e');
-const BOOTS = ramp('#1f1528');
+  .....QvWvWvQ......
+  ...KKqWWGGWvQqQ...
+  ..KKqqWGRRGWvQqQ..
+  .KKqqqWGRRGvvQqQj.
+  KKqqqqqWGGWvQqqQQj
+  KKqqKKqWWWvQKKqQQj
+  KKqKKqqqWWvQKqqQQj
+  .KqqqqqqqvQqqqqQj.
+  .KQQqqqqQQqqqQQQj.
+  ..KqQQQQQGqQQQQj..
+  ..KKqqQqqqqQqQQj..
+  ..KKqqqQqGqQqQQj..`;
+const BOOTS = ramp('#4a3a48', '#241c2a');
 const SILVER = ramp('#c4cdd3', '#7f8a96');
-const APRON: Ramp = [rgb('#ffffff'), rgb('#efe8ee'), rgb('#b9adc6')];
+const APRON: Ramp = [rgb('#ffffff'), rgb('#e4dce6'), rgb('#aa9cbc')];
 const SPONGE = ramp('#f7cf52', '#d9942f');
 
 /** What she does with herself. */
@@ -93,60 +90,56 @@ function host(m: Moment, how: Host): Picture {
   const hip = sits ? 0 : -10;
   const over = how === 'leans' ? 6 : how === 'offers' || how === 'gives' ? 2 : how === 'reels' ? -2 : how === 'washes' ? 2 : 0;
   if (!sits) {
-    gown(sheet, GOWN, AVIA_PAINT.j, m.phase, hip - 1, 7, 9, BOOTS);
+    gown(sheet, GOWN, m.phase, hip - 1, 7, 9, BOOTS);
     // The apron, tied behind.
+    const [white, own, , dull] = tonesOf(APRON);
     sheet.next();
-    sheet.taper(APRON, hip, -2, 7, -3, -3, 9);
-    for (let y = hip + 4; y < -4; y++) sheet.dot(3, y, APRON[2]);
-    sheet.box(-3, -4, 12, 1, APRON[2]);
+    facet(sheet, own, -3, hip, 7, hip, 9, -3, -4, -3);
+    facet(sheet, white, -3, hip, 0, hip, -1, -3, -4, -3);
+    facet(sheet, dull, 5, hip, 7, hip, 9, -3, 6, -3);
+    crease(sheet, dull, 2, hip + 3, 2, -4);
   }
   const up = hip - 11 - m.breath + (how === 'leans' ? 3 : how === 'reels' ? 1 : 0);
   const y = up + 4;
-  const far = (elbow: readonly [number, number], at: readonly [number, number], kind: 'fist' | 'flat' | 'point' = 'fist') => {
-    arm(sheet, GOWN_FAR, 5, [5 + over, y], elbow, at);
-    hand(sheet, FAR_SKIN, at[0] + 1, at[1], kind);
-  };
-  const near = (elbow: readonly [number, number], at: readonly [number, number], kind: 'fist' | 'flat' | 'point' = 'fist') => {
-    arm(sheet, GOWN, 5, [-6 + over, y], elbow, at);
-    hand(sheet, SKIN, at[0] + 1, at[1], kind);
-  };
-  /** A hand with all its fingers out, for stopping people. */
-  const spread = (x: number, at: number, way: 1 | -1, skin: Ramp) => {
-    sheet.next();
-    sheet.box(x - 1, at - 2, 4, 5, skin);
-    for (const dy of [-3, -1, 1, 3]) sheet.box(way > 0 ? x + 3 : x - 3, at + dy, 2, 1, skin[0]);
-    sheet.box(x, at - 4, 1, 2, skin[0]);
-  };
+  const far = (elbow: Spot, at: Spot, grip?: Grip) =>
+    arm(sheet, { from: [6 + over, y], elbow, hand: at, sleeve: GOWN_FAR, skin: MORAG_FAR, w: 5, trim: LACE, grip });
+  const near = (elbow: Spot, at: Spot, grip?: Grip) =>
+    arm(sheet, { from: [-6 + over, y], elbow, hand: at, sleeve: GOWN, skin: MORAG_SKIN, w: 6, trim: LACE, grip });
 
   // The far arm, behind the rest of her.
   if (how === 'ladles') {
-    sheet.limb(1, SILVER, 14, y + 2 - m.lift, 21, y - 8 - m.lift);
+    const at = y - 1 - m.lift;
+    far([10, y + 7], [15, at]);
+    const [bright, own, , dull] = tonesOf(SILVER);
     sheet.next();
-    sheet.box(19, y - 12 - m.lift, 7, 1, SILVER[0]);
-    sheet.box(19, y - 11 - m.lift, 7, 2, SILVER);
-    sheet.box(20, y - 9 - m.lift, 5, 1, SILVER);
-    far([9, y + 7], [13, y + 2 - m.lift]);
-  } else if (how === 'guards') {
-    arm(sheet, GOWN_FAR, 5, [6, y], [11, y + 1], [16, y - 1 - m.lift]);
-    spread(18, y - 1 - m.lift, 1, FAR_SKIN);
-  } else if (how === 'reels') far([9, y + 3], [7, y - 6], 'flat');
-  else if (how === 'clings') far([9, y + 5], [4, y + 6], 'flat');
-  else if (how === 'washes') {
-    const rub = m.lift;
-    far([9 + over, y + 6], [13 + over, y + 6 + rub], 'flat');
-  } else if (how === 'serves') far([9, y + 6], [14, y + 4]);
-  else if (how === 'waits') far([9, y + 6], [3, y + 5], 'flat');
-  else if (how === 'offers' || how === 'gives' || how === 'pours') far([8 + over, y + 7], [5 + over, y + 9], 'flat');
-  else if (how === 'strikes') far([11, y + 5], [5, y + 9]);
-  else far([8 + over, y + 7], [9 + over, y + 9], 'flat');
+    crease(sheet, bright, 14, at + 2, 21, at - 9);
+    crease(sheet, dull, 15, at + 2, 22, at - 9);
+    sheet.next();
+    facet(sheet, own, 18, at - 13, 27, at - 13, 26, at - 10, 24, at - 8, 21, at - 8, 19, at - 10);
+    facet(sheet, bright, 18, at - 13, 21, at - 13, 21, at - 8, 19, at - 10);
+    facet(sheet, dull, 25, at - 13, 27, at - 13, 26, at - 10, 24, at - 8);
+    hand(sheet, MORAG_FAR, 15, at, 'fist');
+  } else if (how === 'guards') far([12, y + 4], [19, y - 1 - m.lift], 'open');
+  else if (how === 'reels') far([13, y + 3], [9, y - 6], 'open');
+  else if (how === 'clings') far([10, y + 6], [4, y + 6], 'flat');
+  else if (how === 'washes') far([10 + over, y + 6], [15 + over, y + 7 + m.lift], 'loose');
+  else if (how === 'serves') far([10, y + 7], [15, y + 4], 'palm');
+  else if (how === 'waits') far([11, y + 5], [5, y + 6], 'fist');
+  else if (how === 'offers' || how === 'gives' || how === 'pours') far([11 + over, y + 6], [6 + over, y + 9], 'fist');
+  else if (how === 'strikes') far([12, y + 5], [5, y + 9], 'fist');
+  else far([10 + over, y + 5], [12 + over, y + 10], 'flat');
 
   // Her trunk goes over by degrees.
   const trunk = rowsOf(AVIA_TRUNK).map((row, j) => '.'.repeat(Math.max(0, Math.round(over * (1 - j / 11)) + 3)) + row);
   draw(sheet, AVIA_PAINT, trunk, -12, up);
   if (!sits) {
+    const [white, own, , dull] = tonesOf(APRON);
     sheet.next();
-    sheet.box(-2, up + 8, 8, 4, APRON);
-    sheet.box(-8, up + 11, 16, 1, APRON[1]);
+    sheet.box(-3, up + 7, 9, 5, own);
+    sheet.box(-3, up + 7, 3, 5, white);
+    sheet.box(4, up + 8, 2, 4, dull);
+    sheet.box(-9, up + 11, 17, 1, own);
+    sheet.box(4, up + 11, 4, 1, dull);
   }
 
   const rows = rowsOf(AVIA_HEAD);
@@ -171,24 +164,20 @@ function host(m: Moment, how: Host): Picture {
   draw(sheet, AVIA_PAINT, rows, -8 + Math.round(over * 1.2), up - rows.length + 2 + (how === 'leans' ? 1 : 0), nod ? i => Math.round((i - 8) * nod) : undefined);
 
   // The near one.
-  if (how === 'leans') near([-3 + over, y + 6], [9 + over, y + 2 - m.lift], 'point');
-  else if (how === 'ladles' || how === 'sits') near([-7, y + 6], [-1, y + 9], 'flat');
-  else if (how === 'guards') {
-    arm(sheet, GOWN, 5, [-7, y], [-12, y + 1], [-17, y - 1 + m.lift]);
-    spread(-19, y - 1 + m.lift, -1, SKIN);
-  } else if (how === 'strikes') {
-    near([-1, y + 5], [12, y + 1 - m.lift], 'fist');
-    sheet.box(15, y + 1 - m.lift, 4, 1, SKIN[0]);
-  } else if (how === 'reels') near([-8, y + 3], [-2, y - 5], 'flat');
-  else if (how === 'clings') near([-7, y + 6], [2, y + 7], 'flat');
-  else if (how === 'waits') near([-7, y + 6], [3, y + 7], 'flat');
-  else if (how === 'washes') near([-4 + over, y + 7], [9 + over, y + 7 - m.lift], 'flat');
+  if (how === 'leans') near([-3 + over, y + 7], [11 + over, y + 3 - m.lift], 'finger');
+  else if (how === 'ladles' || how === 'sits') near([-8, y + 6], [1, y + 9], 'fist');
+  else if (how === 'guards') near([-13, y + 4], [-19, y - 1 + m.lift], 'open');
+  else if (how === 'strikes') near([-1, y + 7], [14, y + 1 - m.lift], 'point');
+  else if (how === 'reels') near([-13, y + 3], [-9, y - 6], 'open');
+  else if (how === 'clings') near([-9, y + 6], [1, y + 7], 'flat');
+  else if (how === 'waits') near([-9, y + 6], [2, y + 7], 'flat');
+  else if (how === 'washes') near([-4 + over, y + 8], [9 + over, y + 7 - m.lift], 'loose');
   else if (how === 'serves') {
-    near([-4, y + 7], [8, y + 6]);
+    near([-4, y + 8], [8, y + 6], 'palm');
     heap(sheet, 15, y + 5, 4);
   } else {
     // Very slowly, in both senses.
-    near([0 + over, y + 6], [11 + over, y + 2]);
+    near([over, y + 7], [12 + over, y + 2], how === 'gives' ? 'palm' : undefined);
     sheet.next();
     if (how === 'offers') {
       sheet.box(11 + over, y - 4, 8, 5, SPONGE);
@@ -200,6 +189,7 @@ function host(m: Moment, how: Host): Picture {
       sheet.box(13 + over, y - 3, 5, 3, rgb('#e09a3c'));
       sheet.box(13 + over, y, 5, 1, rgb('#8fb0ba'));
     }
+    if (how !== 'gives') hand(sheet, MORAG_SKIN, 12 + over, y + 2, how === 'offers' ? 'palm' : 'fist');
   }
   return sheet.finish();
 }
@@ -276,21 +266,18 @@ const FERRAN_HEAD = `
   ........DD......`;
 const FERRAN_SAYS: Record<1 | 2, string[]> = { 1: ['..DhhhhDMMMMhhhH'], 2: ['..DhhhhDMMMMhhhH', '...hhDhhMMMMhhhD'] };
 const FERRAN_TRUNK = `
-  .....KqWWWqKK...
-  ...KKcqWwWqcKC..
-  ..KKccKqWqvKccC.
-  .KKcccKVVvvKcccC
-  .KccccKVGvqKcccC
-  .KccccKVvvqKcccC
-  .KccccKVGvqKcccC
-  .KcccccKvvqKcccC
-  .KccccccKvqKccCj
-  ..KcccccKqKcccCj
-  ..KcccccKqKcccC.
-  ..KccccccKccccC.`;
-const COAT: Ramp = [rgb('#c8e6ea'), rgb('#8ebccb'), rgb('#6797b0')];
-const COAT_FAR: Ramp = [rgb('#8ebccb'), rgb('#74a5b8'), rgb('#5a8aa4')];
-const PALE: Ramp = [rgb('#ffffff'), rgb('#d3edf0'), rgb('#8fbccc')];
+  .....qqvvvvqCC..
+  ...KKcqWWvqcCCC.
+  ..KKccKqWqvKcCCC
+  .KKccKKVVvvqKcCC
+  .KcccKVVGvvqKcCC
+  .KcccKVVvvvqKcCC
+  .KcccKVVGvvqcKCC
+  .KccccKVvvqccKCC
+  .KcccccKVvqcccCj
+  ..KcccccKvqccCCj
+  ..KccCcccKqcCcC.
+  ..KccCcccKqcCcC.`;
 
 export type Guest =
   /** A spoon at the ready, and what it has been waiting for. */
@@ -307,33 +294,36 @@ function guest(m: Moment, how: Guest): Picture {
   const hip = how === 'stands' ? -20 : -8;
   const up = hip - 12 - m.breath;
   const y = up + 4;
-  const bent = (side: 'far' | 'near', elbow: readonly [number, number], at: readonly [number, number]) => {
-    arm(sheet, side === 'far' ? COAT_FAR : COAT, 4, side === 'far' ? [6, y] : [-5, y], elbow, at);
-    sheet.next();
-    sheet.box(at[0] - 1, at[1] - 2, 4, 4, PALE);
-  };
+  const bent = (side: 'far' | 'near', elbow: Spot, at: Spot, grip?: Grip) =>
+    arm(sheet, { from: [side === 'far' ? 6 : -5, y], elbow, hand: at, sleeve: side === 'far' ? COAT_FAR : COAT, skin: side === 'far' ? PEWTER_FAR : PEWTER, w: 5, trim: PEWTER[0], grip });
   if (how === 'waits' || how === 'eats') {
-    const [sx, sy] = how === 'eats' ? [10, m.lift > 0 ? y - 4 : y + 2] : [13, y + 1 - m.lift];
+    const [sx, sy] = how === 'eats' ? [13, m.lift > 0 ? y - 3 : y + 3] : [15, y + 1 - m.lift];
+    bent('far', [11, y + 7], [sx, sy]);
+    sheet.next();
     if (how === 'waits') {
-      sheet.limb(1, PALE, sx + 1, sy + 3, sx + 1, sy - 5);
-      sheet.next();
-      sheet.box(sx, sy - 10, 3, 5, PALE);
+      sheet.box(sx, sy - 5, 1, 8, PEWTER[0]);
+      sheet.box(sx - 1, sy - 10, 4, 5, PEWTER[1]);
+      sheet.box(sx - 1, sy - 10, 2, 4, PEWTER[0]);
+      sheet.box(sx + 2, sy - 9, 1, 4, PEWTER[2]);
     } else {
-      sheet.limb(1, PALE, sx, sy, sx + 4, sy - 3);
-      sheet.next();
-      sheet.box(sx + 2, sy - 6, 5, 3, rgb(DINNER.w));
-      sheet.box(sx + 2, sy - 6, 2, 1, rgb(DINNER.W));
+      crease(sheet, PEWTER[1], sx, sy, sx + 3, sy - 4);
+      sheet.box(sx + 1, sy - 7, 6, 3, rgb(DINNER.w));
+      sheet.box(sx + 1, sy - 7, 3, 2, rgb(DINNER.W));
+      sheet.box(sx + 5, sy - 6, 2, 2, rgb(DINNER.v));
     }
-    bent('far', [10, y + 6], [sx, sy]);
-  } else if (how === 'claps') bent('far', [11, y + 4], [9 + m.lift, y - 1]);
-  else if (how === 'full') bent('far', [9, y + 6], [4, y + 7]);
-  else bent('far', [8, y + 6], [8, y + 10]);
+    hand(sheet, PEWTER_FAR, sx, sy, 'fist');
+  } else if (how === 'claps') bent('far', [12, y + 5], [12 + m.lift, y - 2], 'flat');
+  else if (how === 'full') bent('far', [11, y + 5], [5, y + 7], 'flat');
+  else bent('far', [9, y + 6], [8, y + 12], 'loose');
 
   // There is less and less of him on the way down.
   const wave = Math.round(Math.sin(m.lift) * 1);
+  const c = tonesOf(COAT);
   sheet.next();
-  sheet.taper(COAT, hip - 1, -7, 8, hip + 6, -4 + wave, 6 + wave);
-  sheet.taper(COAT_FAR, hip + 5, -4 + wave, 5 + wave, hip + 12, -4 - wave, -1 - wave);
+  facet(sheet, c[1], -7, hip - 1, 8, hip - 1, 6 + wave, hip + 6, 1 - wave, hip + 11, -3 - wave, hip + 13, -5 + wave, hip + 7);
+  facet(sheet, c[0], -7, hip - 1, -4, hip - 1, -2 + wave, hip + 7, -3 - wave, hip + 13, -5 + wave, hip + 7);
+  facet(sheet, c[3], 4, hip - 1, 8, hip - 1, 6 + wave, hip + 6, 1 - wave, hip + 11, 3 + wave, hip + 6);
+  crease(sheet, c[2], 0, hip, 1 + wave, hip + 6);
   draw(sheet, FERRAN_PAINT, rowsOf(FERRAN_TRUNK), -8, up);
   const rows = rowsOf(FERRAN_HEAD);
   if (m.mouth) rows.splice(13, m.mouth, ...FERRAN_SAYS[m.mouth]);
@@ -346,9 +336,9 @@ function guest(m: Moment, how: Guest): Picture {
     if (!m.mouth) rows[14] = '...hhDhmmmmhhhhD';
   } else if (m.blink) rows[8] = '.hhdsfffSSfffSs.';
   draw(sheet, FERRAN_PAINT, rows, -7, up - rows.length + 5);
-  if (how === 'claps') bent('near', [-3, y + 6], [8 - m.lift, y + 1]);
-  else if (how === 'stands') bent('near', [-8, y + 6], [2, y + 3]);
-  else bent('near', [-7, y + 6], [1, y + 7]);
+  if (how === 'claps') bent('near', [-3, y + 7], [9 - m.lift, y], 'flat');
+  else if (how === 'stands') bent('near', [-9, y + 6], [1, y + 6], 'flat');
+  else bent('near', [-8, y + 6], [1, y + 8], 'flat');
   return shine(sheet, sheet.finish());
 }
 

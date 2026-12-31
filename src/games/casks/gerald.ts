@@ -4,6 +4,7 @@
  * the rest, with a drawing for each of the few things he does with his hands.
  */
 import { ramp, rgb, Sheet, type Look, type Moment, type Paint, type Picture, type Ramp } from './figure';
+import { arm, crease, farOf, leg, shoe, type Grip, type Spot } from './limbs';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 
 /** What he is busy with. */
@@ -53,22 +54,22 @@ const SMILE = `
  * W w v  shirt and collar    V u U  waistcoat    B b  its buttons, eight of them    Y y  a tape measure, in case
  */
 const TRUNK = `
-  ....WWwwWWw...
-  ....WWWBbWw...
-  ..WWYVVwWuYw..
-  .WWwYVuBbuYuw.
-  .WwVyVuuuuyuU.
-  .WVVYuuBbuYuU.
-  .WVuYuuuuuYuU.
-  ..VuyuuBbuyuU.
-  ..VuYuuuuuYuU.
-  ..VuYuuBbuYuU.
-  ..VuyuuuuuyUU.
-  ..VuYuuBbuYUU.
-  ..VuYUuuuuYUU.
-  ..VVUuuBbuuUU.
-  ..Vuuuuuuuu.U.
-  ...Uuu..UUU...`;
+  ....WWwvWWw...
+  ...wWWWBbWWv..
+  ..WWYVWWwuYwv.
+  .WWwYVVBbuYUw.
+  .WwVYVVuuuYUv.
+  .WvVYVuBbuYUv.
+  ..vVYVuuuuYUU.
+  ..vVyVuBbuyUU.
+  ..VVyVuuuuyUU.
+  ..VVyuuBbuyUU.
+  ..VVYuuuuuYUU.
+  ..uVYuuBbuYUU.
+  ..VUUUUuuUUUU.
+  ..VVYuuBbuYUU.
+  ..VVuuuu.uUUU.
+  ...Vuu....UU..`;
 const PAINT: Record<string, Paint> = Object.fromEntries(Object.entries({
   H: '#b9a184', h: '#8d7360', D: '#5f4a4a', S: '#f6d0b0', s: '#e4b092', d: '#bd8472', n: '#ffe2c4', p: '#ee9f8c', b: '#6f5650', g: '#7a4238', w: '#fffdf6', k: '#241a30', L: '#bfe2ee', m: '#8d4a4c', M: '#5c1828', T: '#d66262', E: '#faf4e8',
   W: '#fffaf0', v: '#c9c2cf', V: '#5fa39a', u: '#3b7c7a', U: '#27585f', B: '#ffe28a', Y: '#ffd95c', y: '#c98a2e'
@@ -76,12 +77,12 @@ const PAINT: Record<string, Paint> = Object.fromEntries(Object.entries({
 /** The same without a drop of blood in him: somebody has sat on it. */
 const WHITE: Record<string, Paint> = { ...PAINT, S: rgb('#f3ece6'), s: rgb('#dcd3d2'), d: rgb('#b3a8b2'), n: rgb('#ffffff'), p: rgb('#dcd3d2'), m: rgb('#8a7680') };
 
-const SHIRT = ramp('#f1ead8', '#c4bccb');
-const FAR_SHIRT = ramp('#d3cbd2', '#a79fb4');
-const SKIN = ramp('#f0c4a4', '#c98f78');
-const TROUSERS = ramp('#5d5a70', '#413e54');
-const FAR_TROUSERS = ramp('#413e54');
-const LEATHER = ramp('#4a3038');
+const SHIRT: Ramp = [rgb('#fffaf0'), rgb('#e2dbdc'), rgb('#a79db6')];
+const FAR_SHIRT: Ramp = [rgb('#cfc7d2'), rgb('#b5abc0'), rgb('#857b9c')];
+const SKIN: Ramp = [rgb('#fbd3b6'), rgb('#ecb698'), rgb('#b27464')];
+const TROUSERS: Ramp = [rgb('#7d7a9a'), rgb('#57536f'), rgb('#383350')];
+const FAR_TROUSERS = farOf(TROUSERS);
+const LEATHER = ramp('#5a3a44', '#38242e');
 const GARTER = rgb('#d9534a');
 const PAPER = rgb('#fffaf0');
 const INK = rgb('#8a7a86');
@@ -101,38 +102,26 @@ export const SHOE = rowsOf(`
 export const SHOE_COLOURS = { L: '#d08a4c', l: '#9a5a30', d: '#6a381f', s: '#3d2417', i: '#4a2818', e: '#f6e8c8', h: '#fff0c8' };
 const SHOE_PAINT = Object.fromEntries(Object.entries(SHOE_COLOURS).map(([k, v]) => [k, rgb(v)]));
 
-type Point = readonly [number, number];
+type Point = Spot;
 
-function sleeve(sheet: Sheet, c: Ramp, from: Point, elbow: Point, hand: Point): void {
-  sheet.limb(4, c, ...from, ...elbow);
+function sleeve(sheet: Sheet, c: Ramp, from: Point, elbow: Point, hand: Point, grip: Grip): void {
+  arm(sheet, { from, elbow, hand, sleeve: c, skin: SKIN, w: 5, grip });
   // A garter, to keep the cuff out of the work.
-  const [gx, gy] = [Math.round((from[0] + elbow[0]) / 2), Math.round((from[1] + elbow[1]) / 2)];
-  sheet.limb(3, c, ...elbow, ...hand);
-  sheet.join();
-  sheet.box(gx - 1, gy, 4, 1, GARTER);
-}
-
-function hand(sheet: Sheet, [x, y]: Point, how: 'flat' | 'fist' | 'open'): void {
-  const [hx, hy] = [Math.round(x), Math.round(y)];
-  sheet.next();
-  if (how === 'flat') {
-    sheet.box(hx - 1, hy - 1, 4, 2, SKIN);
-    sheet.dot(hx + 3, hy, SKIN[1]);
-    return;
-  }
-  sheet.box(hx - 1, hy - 1, 3, 3, SKIN);
-  if (how === 'open') for (const [dx, h] of [[-1, 2], [0, 3], [2, 2]]) sheet.box(hx + dx, hy - 1 - h, 1, h, SKIN[dx < 0 ? 0 : 1]);
+  const [dx, dy] = [elbow[0] - from[0], elbow[1] - from[1]];
+  const k = 2.4 / Math.max(1, Math.hypot(dx, dy));
+  const [x, y] = [from[0] + dx * 0.55, from[1] + dy * 0.55];
+  crease(sheet, GARTER, x + dy * k, y - dx * k, x - dy * k, y + dx * k);
 }
 
 function legs(sheet: Sheet, phase: number | null): void {
   const turn = phase === null ? 0 : (phase / 16) * Math.PI * 2;
   for (const side of [1, -1] as const) {
-    const x = phase === null ? side * 2 : Math.sin(turn) * side * 6.5;
+    const x = phase === null ? side * 3 - 1 : Math.sin(turn) * side * 6.5;
     const up = phase === null ? 0 : Math.max(0, Math.cos(turn) * side) * 3;
-    const [kx, ky] = joint(side, -19, x, -2 - up, 9, 9, 1);
-    sheet.limb(4, side > 0 ? FAR_TROUSERS : TROUSERS, side, -19, kx, ky, x, -2 - up);
-    sheet.next();
-    sheet.box(x - 2, -1 - up, 6, 2, LEATHER);
+    const back = phase !== null && Math.sin(turn) * side < -0.5 && up > 0;
+    const [kx, ky] = joint(side * 1.6, -18, x, -3 - up, 8.2, 8, 1);
+    leg(sheet, { hip: [side * 1.6, -18], knee: phase === null ? [x + 1, -11] : [kx, ky], foot: [x, -3 - up], cloth: side > 0 ? FAR_TROUSERS : TROUSERS, w: 5, hem: 4 });
+    shoe(sheet, side > 0 ? farOf(LEATHER) : LEATHER, rgb('#1f1522'), x, -up, { small: true, tip: back });
   }
 }
 
@@ -143,10 +132,9 @@ export function gerald(m: Moment, job: Job): Picture {
   const up = hip - 15;
   const [far, near]: [Point, Point] = [[5, up + 4], [-3, up + 5]];
   const happy = job === 'shoe' || job === 'sharpen';
-  const reach = (side: 'far' | 'near', elbow: Point, to: Point, how: 'flat' | 'fist' | 'open' = 'fist') => {
+  const reach = (side: 'far' | 'near', elbow: Point, to: Point, how: Grip = 'fist') => {
     const from = side === 'far' ? far : near;
-    sleeve(sheet, side === 'far' ? FAR_SHIRT : SHIRT, from, [from[0] + elbow[0], from[1] + elbow[1]], [to[0], hip + to[1]]);
-    hand(sheet, [to[0], hip + to[1]], how);
+    sleeve(sheet, side === 'far' ? FAR_SHIRT : SHIRT, from, [from[0] + elbow[0], from[1] + elbow[1]], [to[0], hip + to[1]], how);
   };
   const paper = (x: number, y: number, w: number, h: number, lines: number) => {
     sheet.next();
@@ -159,12 +147,12 @@ export function gerald(m: Moment, job: Job): Picture {
     reach('far', [5, 1], [14, -13]);
     paper(12, -26, 9, 12, 5);
   } else if (job === 'wave') reach('far', [5, -2], [11, -22 - m.lift], 'open');
-  else if (job === 'watch') reach('far', [4, 6], [9, -9]);
+  else if (job === 'watch') reach('far', [6, 7], [12, -14]);
   else if (job === 'write' || job === 'sharpen') reach('far', [4, 6], [9, -2], 'flat');
   else if (job === 'soup') reach('far', [4, 6], [8, -3], 'flat');
   else if (job === 'shoe') reach('far', [4, 6], [12, -6]);
-  else if (job === 'white') reach('far', [6, 0], [10, -16], 'open');
-  else if (m.phase !== null || !m.sitting) reach('far', [2, 6], [6 - (m.phase === null ? 0 : Math.sin((m.phase / 8) * Math.PI) * 4), 0]);
+  else if (job === 'white') reach('far', [7, 1], [14, -14], 'open');
+  else if (m.phase !== null || !m.sitting) reach('far', [2, 6], [6 - (m.phase === null ? 0 : Math.sin((m.phase / 8) * Math.PI) * 4), 0], 'loose');
   else reach('far', [3, 6], [9, -1], 'flat');
 
   draw(sheet, PAINT, rowsOf(TRUNK), -6, up - 1);
@@ -202,15 +190,17 @@ export function gerald(m: Moment, job: Job): Picture {
     paper(3, -14, 4, 4, 1);
   } else if (job === 'watch') {
     reach('near', [1, 7], [6, -7]);
-    sheet.box(9, hip - 11, 2, 4, rgb('#5a3a30'));
-    sheet.dot(9, hip - 10, rgb('#ffe28a'));
+    sheet.next();
+    sheet.box(8, hip - 11, 5, 2, rgb('#5a3a30'));
+    sheet.box(9, hip - 12, 3, 3, rgb('#ffe28a'));
+    sheet.dot(10, hip - 11, rgb('#7a4238'));
   } else if (job === 'soup' || job === 'wave') {
     reach('near', [0, 8], [9, -6 - (job === 'soup' ? m.breath * 3 : 0)]);
     sheet.limb(1, [rgb('#e6e9ee'), rgb('#c3ccd3'), rgb('#c3ccd3')], 11, hip - 7 - (job === 'soup' ? m.breath * 3 : 0), 14, hip - 5 - (job === 'soup' ? m.breath * 4 : 0));
-  } else if (job === 'white') reach('near', [-5, 1], [-6, -16], 'open');
-  else if (m.phase !== null) reach('near', [-1, 6], [-4 + Math.sin((m.phase / 8) * Math.PI) * 4, 0]);
+  } else if (job === 'white') reach('near', [-7, 1], [-11, -14], 'open');
+  else if (m.phase !== null) reach('near', [-1, 6], [-4 + Math.sin((m.phase / 8) * Math.PI) * 4, 0], 'loose');
   else if (m.talking) reach('near', [2, 7], [10, -9 - m.lift], 'open');
-  else if (!m.sitting) reach('near', [-1, 6], [-3, 0]);
+  else if (!m.sitting) reach('near', [-1, 6], [-3, 0], 'loose');
   else reach('near', [-1, 7], [2, -1], 'flat');
   return sheet.finish();
 }

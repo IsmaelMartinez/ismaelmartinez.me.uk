@@ -5,9 +5,10 @@
  * `lastbeach-waltz.ts`.
  */
 import { hash01 } from '../engine';
-import { drawCask, drawCow, drawCowUp, drawCowWalking, drawCrab, drawDonkey, drawGull, drawGullFull, drawTin, drawTowel, lettered, smudgeOf, WHITE } from './animals';
+import { drawCask, drawCrab, drawGull, drawGullFull, drawTin, drawTowel, lettered, smudgeOf, WHITE } from './animals';
 import { posts, strayTrumpet, thistle } from './beach';
 import { oval, poly, slab, type Ctx } from './brush';
+import { drawCow, drawCowUp, drawCowWalking } from './cow';
 import { drawCouple } from './dance';
 import { BOTTLE, drawFernando, drawResting, type Stance } from './fernando';
 import { awake, bedtime } from './lastbeach';
@@ -20,7 +21,7 @@ import type { Frame } from './render';
 import { signed, type Sign } from './signs';
 import type { Speaker, Story } from './story';
 import { picture } from './tones';
-import { drawUpright, type Upright } from './upright';
+import { drawDonkey, drawUpright, type Upright } from './donkey';
 
 export const lastBeach = moonlit;
 export const lastBeachNear = moonlitNear;

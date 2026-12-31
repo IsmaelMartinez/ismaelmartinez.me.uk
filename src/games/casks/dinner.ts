@@ -448,21 +448,34 @@ function unfolds(ctx: Ctx, age: number, still: boolean): void {
   const [l, r, y] = [320 - half, 320 + half, [196, 144, 92][folds]];
   const foot = Math.round((y + 78 + drop * drop * 172 + swing) / 2) * 2;
   // Whoever is behind it, from the eyes up.
-  if (folds === 2) inked(ctx, 'house behind cloth', 0, 500, y, [60, 76, 60, 20], c => {
-    oval(c, '#a8a0b4', 6, -58, 17, 14);
-    oval(c, '#e4dce4', 4, -60, 14, 11);
-    slab(c, '#a4553a', -20, -58, 48, 4);
-    oval(c, '#a8a0b4', 0, -22, 44, 36);
-    oval(c, '#ded6dc', -2, -24, 41, 33);
-    for (const x of [-26, -10, 8]) stroke(c, '#ffffff', 2, x, -40, x + 8, -52);
-    poly(c, '#f3ceb2', -32, 14, -30, -18, -14, -30, 14, -30, 30, -18, 32, 14);
+  if (folds === 2) inked(ctx, 'house behind cloth', 0, 500, y, [60, 80, 60, 20], c => {
+    // Her bun, with the comb in it, and the rest pulled back as tight as it goes.
+    poly(c, '#5e2c30', -22, -62, -14, -70, -8, -66, -12, -50, -20, -50);
+    poly(c, '#a4553a', -20, -61, -14, -67, -10, -65, -14, -52, -18, -52);
+    poly(c, '#e4dce4', -8, -68, 4, -74, 16, -72, 24, -62, 22, -50, 12, -44, -6, -44, -12, -54);
+    poly(c, '#ffffff', -8, -67, 4, -73, 10, -72, -2, -62, -6, -52, -11, -54);
+    poly(c, '#a8a0b4', 16, -72, 24, -62, 22, -50, 12, -44, 6, -44, 16, -54);
+    stroke(c, '#a8a0b4', 2, 0, -58, 6, -64, 12, -62, 10, -56);
+    poly(c, '#ded6dc', -28, -48, -14, -54, 18, -54, 32, -46, 42, -30, 44, -8, 40, 14, -40, 14, -44, -8, -40, -32);
+    poly(c, '#ffffff', -28, -47, -14, -53, 0, -53, -18, -42, -30, -26, -34, -6, -42, -8, -39, -32);
+    poly(c, '#a8a0b4', 32, -46, 42, -30, 44, -8, 40, 14, 30, 14, 34, -10, 28, -30, 18, -40);
+    for (const x of [-10, 6]) stroke(c, '#b9b0c2', 2, x, -34, x + 4, -50);
+    // A brow with a lot of evenings in it, and the side of her that the lamp is not on.
+    poly(c, '#f3ceb2', -32, 14, -32, -14, -24, -28, -8, -34, 14, -34, 26, -26, 32, -12, 32, 14);
+    poly(c, '#ffe6d4', -30, 0, -30, -14, -23, -27, -8, -32, 0, -32, -18, -22, -24, -10, -26, 4);
+    poly(c, '#d29c88', 26, -26, 32, -12, 32, 14, 24, 14, 26, -8, 20, -28);
+    slab(c, '#d29c88', -8, -24, 18, 2);
     for (const x of [-16, 14]) {
-      oval(c, '#b07a28', x, -8, 13);
-      oval(c, '#fff8e8', x, -8, 10);
-      slab(c, '#2a1c36', x - 3, -10, 6, 8);
-      slab(c, '#ffffff', x - 2, -10, 2, 2);
-      stroke(c, '#c8bcc4', 3, x - 9, -24, x + 6, -26);
+      poly(c, '#8a5a24', x - 14, -14, x - 10, -20, x + 10, -20, x + 14, -14, x + 14, -2, x + 10, 4, x - 10, 4, x - 14, -2);
+      poly(c, '#e0a83e', x - 12, -13, x - 9, -18, x + 9, -18, x + 12, -13, x + 12, -3, x + 9, 2, x - 9, 2, x - 12, -3);
+      poly(c, '#fff8e8', x - 10, -12, x - 8, -16, x + 8, -16, x + 10, -12, x + 10, -4, x + 8, 0, x - 8, 0, x - 10, -4);
+      poly(c, '#d8ccd8', x - 10, -12, x - 8, -16, x + 8, -16, x + 10, -12);
+      slab(c, '#2a1c36', x - 4, -12, 8, 10);
+      slab(c, '#ffffff', x - 4, -12, 4, 4);
     }
+    slab(c, '#8a5a24', -4, -10, 6, 2);
+    poly(c, '#8a8098', -28, -22, -10, -26, -8, -22, -26, -18);
+    poly(c, '#8a8098', 6, -26, 24, -24, 26, -20, 8, -22);
   });
   slab(ctx, 'rgba(24,10,34,0.34)', l + 8, y + 8, r - l, foot - y + 12);
   lace(ctx, l, y + 8, foot - y - 8, true);
@@ -492,7 +505,7 @@ function unfolds(ctx: Ctx, age: number, still: boolean): void {
   // A line of red stitching a hand's breadth in from the edge, by somebody with an evening to spare.
   for (let x = l + 14; x < r - 14; x += 10) slab(ctx, '#d9707a', x, foot - 14, 6, 2);
   for (let j = y + 12; j < foot - 14; j += 10) for (const x of [l + 12, r - 14]) slab(ctx, '#d9707a', x, j, 2, 6);
-  for (const x of folds === 2 ? [l + 20, 500 - 74, 500 + 74, r - 20] : [l + 16, r - 16]) holds(ctx, x, y);
+  for (const x of folds === 2 ? [l + 20, 500 - 74, 500 + 74] : [l + 16, r - 16]) holds(ctx, x, y);
   if (drop < 0.7) return;
   // Two hearts, a year, and a stain that is older than anybody.
   for (const hx of [238, 306]) picture(ctx, '.rr.rr. rRrrrrr rrrrrrr .rrrrr. ..rrr.. ...r...', { r: '#c9565c', R: '#f0a0a0' }, hx, y + 104);
@@ -876,10 +889,13 @@ export function createManor(): Manor {
         picture(ctx, NOTE, MONEY, hx - 10 + (tx - hx) * k, hy - 10 + (ty - hy) * k - Math.sin(k * Math.PI) * 16);
       }
       if (how === 'clings') {
-        for (const [c, w] of [['#1c1426', 9], ['#3a3048', 5]] as const) stroke(ctx, c, w, x + 8, 258, x + 20, 250, x + 26, 224);
-        slab(ctx, '#4a2636', x + 22, 208, 14, 14);
-        slab(ctx, '#f3ceb2', x + 24, 210, 10, 10);
-        for (const dy of [3, 7]) slab(ctx, '#c08a7c', x + 26, 210 + dy, 8, 1);
+        // Up from the shoulder, straight at the elbow, and four fingers over the top of it.
+        poly(ctx, '#1c1426', x + 4, 262, x + 2, 252, x + 14, 246, x + 20, 220, x + 34, 220, x + 28, 254, x + 14, 264);
+        poly(ctx, '#3a3048', x + 6, 260, x + 6, 254, x + 16, 248, x + 22, 222, x + 32, 222, x + 26, 252, x + 14, 262);
+        poly(ctx, '#5e5272', x + 6, 254, x + 16, 248, x + 22, 222, x + 26, 222, x + 20, 250, x + 8, 256);
+        poly(ctx, '#241b33', x + 14, 262, x + 24, 250, x + 28, 234, x + 28, 252, x + 16, 262);
+        slab(ctx, '#e6dcea', x + 22, 220, 10, 4);
+        picture(ctx, '..kkkkk. .kHskSk. kHskSkdk kHsksksk ksssssdk .ksssdk. .kHsdk.. .kHsdk..', { k: '#4a2636', H: '#ffe6cf', s: '#f3ceb2', S: '#f3ceb2', d: '#c08a7c' }, x + 18, 206);
       }
     }
     if (washed) for (const [i, [gx, gy]] of [[1040, 108], [1092, 196], [1168, 224], [992, 92], [1066, 190], [1212, 230], [1018, 96]].entries()) glint(ctx, gx, gy, t * 2.2 + i * 1.9);

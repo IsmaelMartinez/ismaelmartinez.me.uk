@@ -364,6 +364,13 @@ function cuff(c: Ctx, x: number, y: number, way: 1 | -1, tones: readonly [string
   p(tones[1], -28, -5, -28, 29, -340, 178, -340, 64);
   p(tones[0], -28, -5, -28, 6, -340, 104, -340, 64);
   p(tones[2], -28, 20, -28, 29, -340, 178, -340, 146);
+  // It was cut for a longer arm, and what is left over lies in folds behind the cuff.
+  for (const [x, long] of [[-44, 0.8], [-62, 0.5], [-96, 0.7], [-140, 0.4]] as const) {
+    const [over, under] = [-7 + (-28 - x) * 0.22, 29 + (-28 - x) * 0.478];
+    const to = over + (under - over) * long;
+    p(tones[2], x, over + 5, x - 5, over + 6, x - 13, to, x - 9, to + 2);
+    p(tones[0], x - 6, over + 6, x - 10, over + 7, x - 17, to - 4, x - 14, to - 2);
+  }
   p(INK, -20, -12, -34, -10, -36, 34, -22, 36);
   p(tones[0], -22, -9, -32, -7, -34, 12, -23, 12);
   p(tones[1], -23, 12, -34, 12, -34, 31, -24, 33);

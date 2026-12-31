@@ -7,8 +7,8 @@ type Head = readonly [rows: string, paint: Readonly<Record<string, string>>];
 export const PACO: Head = ['..hhhhh.. .hhHhhhh. hhHhhhhhh hhhssssh. hsssssss. .sskssks. .ssssssnn .stttttt. ..ttttt..', { h: '#6e4a38', H: '#a87850', s: '#f0c8a0', n: '#ffe2c0', t: '#b8907c', k: '#2a1c2c' }];
 export const DOLORS: Head = ['....hhh.. ...hHHhh. ....hhh.. ..hhhhhh. .hHHhhhhh .hssshhhh .skssksh. nssssssh. .srrssso. ..ssss...', { h: '#c4502c', H: '#f08a50', s: '#f8ccb0', n: '#ffe2c0', k: '#2a1c2c', r: '#e0304a', o: '#f0c04c' }];
 export const AVIA: Head = ['...hhh... c.hHHh... Cc.hhh... .hhhhhhh. hhHHHhhhh hsssssshh .gkgsgkgh nssssssh. .srrssso. ..ssss...', { h: '#ded6dc', H: '#ffffff', c: '#a4553a', C: '#a4553a', s: '#f3ceb2', n: '#ffe2c8', k: '#2a1c36', g: '#d9a83e', r: '#9c3a48', o: '#ffffff' }];
-/** Moss on top, his reading glasses, and a jaw. */
-const TROLL: Head = ['..gGg.f.. .gGGggg.. gGgggGgg. .ssssssse gykgsgyke .ssNNsss. .ssNNsss. .tkkkkss. .tttttt.. ..tttt...', { g: '#6fae4a', G: '#a3d368', f: '#f0a4dc', s: '#a3adac', e: '#7f8a8c', N: '#c9b3a4', t: '#7f8a8c', k: '#2a1c2c', y: '#ffe08a' }];
+/** Moss on top, a pencil behind his ear, his reading glasses, and a nose. */
+const TROLL: Head = ['.gGGgGg.r gGggGgggy .sSssssye .ykkykkse NNnssssee NNNnssse. .nnsssst. .tkkkktt. .tEttEtt. ..tttt...', { g: '#6f9a42', G: '#b4d05a', r: '#cc3c40', y: '#ffd76a', s: '#94658a', S: '#c795a6', e: '#6a4676', N: '#f2a88c', n: '#cd6f66', t: '#6a4676', k: '#22162e', E: '#fbe9b0' }];
 
 export type Foe = 'dolors' | 'troll' | 'washing';
 const FOES: Record<Foe, Head> = { dolors: DOLORS, troll: TROLL, washing: AVIA };

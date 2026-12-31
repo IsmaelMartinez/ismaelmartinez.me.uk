@@ -26,12 +26,12 @@ const MID = rowsOf(`
   ..ddsSmmmS..
   ...ddSSSSs..
   ....ddsss...
-  ..eccwwwCc..
-  .ecCCcwcCCc.
-  .ecCCCcCCCCc
-  ecCCCCcCCCCc
-  ecCCCCcCCCCc
-  eccCCCcCCCcc`);
+  .CCCcwwwccc.
+  CCCCcwwccccc
+  CcCCCcccCcce
+  CcCCCcccCcce
+  CcCCcccccCce
+  CccCccecccee`);
 const FAR = rowsOf(`
   ...hhhh..
   ..hHHhhh.
@@ -42,10 +42,10 @@ const FAR = rowsOf(`
   ..dsSmmS.
   ..ddSSSs.
   ...dss...
-  .ecCwCCc.
-  ecCCcCCCc
-  ecCCcCCCc
-  eccCcCCcc`);
+  CCccwccce
+  CcCcecCce
+  CcCcecCce
+  CccCeccee`);
 /** What is on their heads, or is not: laid over the first of the rows. An underscore takes away what was there. */
 const TOPS: readonly (readonly [close: string, far: string])[] = [
   ['............', '.........'],
@@ -353,9 +353,10 @@ function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
       c.fillRect(x, top + h, long, 12);
     }
     if (close) {
-      // An arm down each side, a hem, and two feet.
+      // An arm down each side, where a coat is done up, a hem, and two feet.
       c.fillStyle = paint.e;
       c.fillRect(left + (face > 0 ? 3 : w - 4), top + h, 1, 8);
+      c.fillRect(left + (face > 0 ? 6 : w - 7), top + h, 1, 11);
       c.fillRect(left, top + h + 11, w, 1);
       c.fillStyle = skin[1];
       c.fillRect(left + (face > 0 ? 1 : w - 3), top + h + 8, 2, 2);

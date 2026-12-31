@@ -136,7 +136,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     lane: { box: [40, 196, 70, 104], stand: [70, 318] },
     bridge: { box: [150, 196, 82, 104], stand: [244, 316] },
     burn: { box: [280, 316, 116, 44], stand: [214, 332] },
-    troll: { box: [292, 116, 92, 158], stand: [244, 318] },
+    troll: { box: [270, 114, 114, 160], stand: [240, 318] },
     goat: { box: [478, 200, 78, 104], stand: [216, 322] },
     flock: { box: [574, 160, 164, 140], stand: [560, 312] },
     signpost: { box: [738, 160, 104, 142], stand: [760, 316] },
@@ -280,7 +280,7 @@ export const HEADS: Record<Place, Partial<Record<Cast, readonly [number, number]
   shop: { gerald: [452, 160] },
   square: { gull: [1054, 40], nuria: [825, 212], hamish: [702, 182], tower: [932, 156], piper: [150, 206], crowd: [600, 150] },
   house: { avia: [404, 166], ferran: [634, 200], dog: [334, 262], lawyer: [560, 262] },
-  hill: { troll: [332, 112], goat: [500, 196], sheep: [604, 246], cow: [1364, 164] },
+  hill: { troll: [300, 112], goat: [496, 196], sheep: [604, 246], cow: [1364, 164] },
   still: { gordon: [820, 76], remei: [894, 68], sheep: [626, 34] },
   butcher: { nuria: [126, 212], carme: [177, 200], granny: [238, 214], lawyer: [332, 196], fisher: [290, 210], hamish: [386, 180], crowd: [444, 150], dolors: [510, 196], quim: [640, 208], captain: [572, 200] },
   wreck: { crab: [586, 244] },
@@ -300,11 +300,14 @@ export const RAISED: Moved = {
   heads: { nuria: [922, 100], tower: [932, 146] }
 };
 
+/** Where the troll stands off his bridge: his head hangs well in front of that. */
+export const BANK = 440;
+
 /** Whatever is somewhere else once the story has got so far, the last of them first. */
 const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told) => boolean) })[]>> = {
   hill: [
     // Off his bridge, with his hair done.
-    { when: 'crossed', spots: { troll: { box: [400, 142, 82, 160], stand: [384, 318] }, goat: { box: [484, 200, 78, 104], stand: [596, 322] }, bridge: { box: [290, 256, 90, 60], stand: [336, 318] } }, heads: { troll: [440, 140] } }
+    { when: 'crossed', spots: { troll: { box: [376, 140, 116, 162], stand: [340, 318] }, goat: { box: [506, 200, 80, 104], stand: [616, 322] }, bridge: { box: [290, 256, 90, 60], stand: [336, 318] } }, heads: { troll: [BANK - 36, 140], goat: [526, 196] } }
   ],
   harbour: [
     // In the rain she is behind the window of the booth.

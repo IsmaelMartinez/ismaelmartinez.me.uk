@@ -273,24 +273,30 @@ function copperStill(ctx: Ctx): void {
     slab(ctx, BRASS.g, cx - w / 2 + 2, cy, w * 0.6, 6);
     slab(ctx, BRASS.h, cx - w / 2 + 2, cy, w * 0.5, 2);
   }
-  oval(ctx, '#3a1a26', 398, 88, 24, 21);
-  oval(ctx, '#a9512f', 398, 88, 22, 19);
-  oval(ctx, '#d2743c', 395, 86, 19, 16);
-  oval(ctx, '#f09a58', 391, 81, 14, 11);
-  oval(ctx, '#ffc286', 388, 77, 8, 5);
+  // Its head is what the neck comes to, hammered flat: a crown, a cheek with a corner to it, and the dark under both.
+  poly(ctx, '#3a1a26', 384, 74, 400, 63, 416, 70, 426, 84, 424, 100, 412, 110, 390, 110, 376, 100, 374, 86, 380, 78);
+  poly(ctx, '#d2743c', 377, 73, 398, 64, 414, 72, 424, 85, 422, 98, 410, 108, 391, 108, 378, 99, 376, 86);
+  poly(ctx, '#a9512f', 414, 72, 424, 85, 422, 98, 410, 108, 391, 108, 384, 103, 402, 98, 414, 86);
+  poly(ctx, '#7c3830', 422, 92, 422, 98, 410, 108, 391, 108, 387, 105, 406, 103);
+  poly(ctx, '#f09a58', 377, 73, 392, 66, 390, 80, 386, 94, 378, 97, 376, 86);
+  poly(ctx, '#ffc286', 380, 80, 385, 76, 382, 90, 378, 92, 377, 86);
   // Its beak.
   poly(ctx, '#3a1a26', 402, 96, 422, 90, 434, 116, 432, 138, 416, 138, 412, 118);
   poly(ctx, BRASS.G, 406, 98, 420, 93, 431, 117, 430, 136, 418, 136, 414, 116);
   poly(ctx, BRASS.g, 406, 98, 414, 95, 423, 117, 423, 136, 418, 136, 414, 116);
-  slab(ctx, BRASS.h, 414, 104, 2, 10);
+  poly(ctx, BRASS.d, 426, 106, 431, 117, 430, 136, 426, 136, 427, 118);
+  poly(ctx, BRASS.h, 407, 98, 412, 97, 418, 116, 416, 116);
   slab(ctx, '#3a1a26', 412, 132, 22, 6);
   slab(ctx, BRASS.g, 414, 132, 18, 2);
-  oval(ctx, '#3a1a26', 402, 84, 11);
-  oval(ctx, BRASS.g, 402, 84, 9);
-  oval(ctx, '#f6ecd6', 402, 85, 7);
-  oval(ctx, '#2a1c30', 405, 88, 3);
-  poly(ctx, '#7c3830', 390, 72, 414, 78, 414, 86, 391, 83);
-  poly(ctx, '#d2743c', 391, 72, 413, 78, 413, 82, 392, 79);
+  // An eye with eight sides to it, and a lid nobody has been able to lift.
+  poly(ctx, '#3a1a26', 392, 80, 398, 74, 406, 74, 413, 80, 413, 89, 406, 96, 398, 96, 392, 90);
+  poly(ctx, BRASS.g, 394, 81, 399, 76, 405, 76, 411, 81, 411, 88, 405, 94, 399, 94, 394, 89);
+  poly(ctx, BRASS.d, 411, 82, 411, 88, 405, 94, 399, 94, 398, 91, 404, 91, 408, 87, 408, 82);
+  poly(ctx, '#f6ecd6', 396, 82, 408, 82, 408, 88, 404, 92, 400, 92, 396, 88);
+  slab(ctx, '#2a1c30', 402, 86, 6, 5);
+  poly(ctx, '#7c3830', 389, 72, 415, 78, 415, 87, 390, 84);
+  poly(ctx, '#d2743c', 390, 72, 414, 78, 414, 83, 391, 80);
+  poly(ctx, '#f09a58', 390, 72, 406, 76, 406, 78, 390, 75);
 }
 
 /** What it cries into: a tub with a pipe going round and round in it, and a safe with a lock, because of the staff. */

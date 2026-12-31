@@ -16,7 +16,7 @@ import { drawBooth, drawFisher, SEAT } from './quayside';
 import { GERALD } from './gerald';
 import { square } from './square';
 import { NIGHTS, type Night, type Story } from './story';
-import { drawUpright, type Upright } from './upright';
+import { drawUpright, type Upright } from './donkey';
 import { fill, mix, picture, shades } from './tones';
 import { beam } from './weather';
 

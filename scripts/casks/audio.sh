@@ -2,18 +2,22 @@
 # Everything the island sounds like. The tracks are Kevin MacLeod's, from incompetech.com, CC BY 4.0 (credited in the
 # game and in CREDITS.md); the recordings are from freesound.org, every one of them CC0. Each is cut, brought to a
 # level and written to src/games/casks/assets. Needs curl and ffmpeg.
-#   scripts/casks/audio.sh [cache folder]
+#   scripts/casks/audio.sh [cache folder [name ...]]
+# With names, only those are made again.
 set -euo pipefail
 cache=${1:-$(mktemp -d)}
+only=" ${*:2} "
 out="$(cd "$(dirname "$0")/../.." && pwd)/src/games/casks/assets"
 mkdir -p "$out/music" "$out/sound" "$cache"
 
+wanted() { [ "$only" = '  ' ] || [ "$only" = ' ' ] || [[ "$only" == *" $1 "* ]]; }
 fetch() { # file, url, how many bytes of it
   [ -s "$1" ] && return
   curl -fsS -m 170 --retry 2 -r "0-${3:-60000000}" -o "$1.part" "$2"
   mv "$1.part" "$1"
 }
 tune() { # name, title, from, seconds, what brings the soft of it nearer the loud, and his name for the file if it is not the title
+  wanted "$1" || return 0
   local file=${6:-$2}
   fetch "$cache/$1.mp3" "https://incompetech.com/music/royalty-free/mp3-royaltyfree/${file// /%20}.mp3"
   ffmpeg -v error -y -ss "$3" -t "$4" -i "$cache/$1.mp3" -map_metadata -1 -af "${5:+$5,}loudnorm=I=-17:TP=-1.5:LRA=11,afade=t=in:d=0.05,afade=t=out:st=$(($4 - 4)):d=4" \
@@ -23,21 +27,31 @@ raw() { # name, freesound's number and its owner's
   local number=${2%%_*}
   fetch "$cache/fs-$1.mp3" "https://cdn.freesound.org/previews/$((number / 1000))/$2-hq.mp3" 1800000
 }
-# Something that goes on and on: the page lays the end of it over its beginning.
+# Something that goes on and on: the page lays the end of it over its beginning. Nothing in it may knock or crackle, since
+# what is behind a tune is not looked for in the picture and is heard as a fault: choose a stretch without any, and what
+# is left of it above 1200 Hz is held down here.
 bed() { # name, id, from, seconds, and what is done to it first
+  wanted "$1" || return 0
   raw "$1" "$2"
-  ffmpeg -v error -y -ss "$3" -t "$4" -i "$cache/fs-$1.mp3" -map_metadata -1 -af "${5:+$5,}highpass=f=50,loudnorm=I=-24:TP=-3:LRA=7" -ar 44100 -ac 1 -b:a 64k "$out/sound/$1.mp3" </dev/null
+  local hold='alimiter=level=0:latency=1:attack=2:release=40:limit'
+  ffmpeg -v error -y -ss "$3" -t "$4" -i "$cache/fs-$1.mp3" -map_metadata -1 -filter_complex \
+    "[0]aresample=44100,aformat=channel_layouts=mono,${5:+$5,}highpass=f=50,loudnorm=I=-24:TP=-3:LRA=7,aresample=44100,acrossover=split=1200:order=4th[low][high];[low]$hold=0.5[l];[high]$hold=0.09[h];[l][h]amix=inputs=2:normalize=0" \
+    -ar 44100 -ac 1 -b:a 96k "$out/sound/$1.mp3" </dev/null
 }
 # Something that happens once, as loud as it can be, and turned down where it is played.
-shot() { # name, id, from, seconds, and what is done to it first
+# Where it is a crackle more than a knock, its sharpest points are held down first by so many decibels.
+shot() { # name, id, from, seconds, what is done to it first, and by how much it is held down
+  wanted "$1" || return 0
   raw "$1" "$2"
-  local wav="$cache/cut-$1.wav" peak
-  ffmpeg -v error -y -ss "$3" -t "$4" -i "$cache/fs-$1.mp3" -map_metadata -1 -af "${5:+$5,}afade=t=in:d=0.004,afade=t=out:st=$(awk "BEGIN{print $4-0.12}"):d=0.12,volume=-8dB" -ar 44100 -ac 1 "$wav" </dev/null
+  local wav="$cache/cut-$1.wav" peak limit
+  ffmpeg -v error -y -ss "$3" -t "$4" -i "$cache/fs-$1.mp3" -map_metadata -1 -af "${5:+$5,}highpass=f=35,afade=t=in:d=0.004,afade=t=out:st=$(awk "BEGIN{print $4-0.12}"):d=0.12,volume=-8dB" -ar 44100 -ac 1 "$wav" </dev/null
   peak=$(ffmpeg -hide_banner -i "$wav" -af volumedetect -f null - 2>&1 </dev/null | sed -n 's/.*max_volume: \(.*\) dB/\1/p')
-  ffmpeg -v error -y -i "$wav" -af "volume=$(awk "BEGIN{print -2-($peak)}")dB" -b:a 80k "$out/sound/$1.mp3" </dev/null
+  limit=$(awk "BEGIN{print 10^(-${6:-0}/20)}")
+  ffmpeg -v error -y -i "$wav" -af "volume=$(awk "BEGIN{print -($peak)}")dB,alimiter=level=0:latency=1:attack=1.5:release=30:limit=$limit,volume=$(awk "BEGIN{print ${6:-0}-2}")dB" -ar 44100 -b:a 80k "$out/sound/$1.mp3" </dev/null
 }
 # One crowd holding one F, slowed and quickened into three slow chords in a minor key: home, away, and home.
 choir() { # name, id, from, seconds
+  wanted "$1" || return 0
   raw "$1" "$2"
   # What makes it minor is sung by two lots of them, or it is lost among the rest.
   local home=0.5:0.7492:1:0.5946:0.5946:1.1892 k=0 graph='' names='' chord at rate
@@ -86,23 +100,23 @@ done_all
 also tune tango-de-manzana 'Tango de Manzana' 7.55 120
 also tune skye-cuillin 'Skye Cuillin' 0 150
 done_all
-also bed waves 352356_2309965 4 24
-also bed rain 177479_1038806 5 20
+also bed waves 176617_3278970 38 28
+also bed rain 217236_4054839 35 26 'lowpass=f=7000'
 also bed wind 210220_2610425 1 24
-also bed harbour 561815_2247456 6 26
+also bed harbour 501340_1661766 47 26
 done_all
-also bed pub 237398_1502374 8 26
-also bed fire 813328_11606594 3 18
+# Before the two glasses that are put down at half a minute.
+also bed pub 237398_1502374 2 26 'lowpass=f=5000'
 also shot foghorn 37914_211893 0 4.7
 also shot gull 166703_33044 0 4.2
 done_all
 also shot moo 275154_4745081 0 1.65
 also shot bray 763352_13999124 0.2 2.35
 also shot ring 38229_305574 0.3 2.6
-also shot plates 128285_60825 0 2.1
+also shot plates 128285_60825 0 2.1 '' 8
 done_all
-also shot door 219492_4056007 0 1.4
-also shot paper 710764_15274928 0 3
+also shot door 219492_4056007 0 1.4 '' 6
+also shot paper 710764_15274928 0 3 'lowpass=f=6000' 14
 also shot splash 442773_71257 0 2.2
 also shot cheer 400590_3372256 0 5
 done_all
@@ -113,17 +127,17 @@ also shot harp 610703_7772719 0 3.4
 done_all
 also shot up 497092_942821 0 1.2
 also shot down 497093_942821 0 1.2
-also shot take 651515_11611892 0 0.5
+also shot take 568991_9395330 0 0.75 'highpass=f=100'
 done_all
 also shot plop 447910_9159316 0 0.28
 also shot bell 76405_1020096 0 4.5
-also shot sand 384082_6892116 3.2 4.4
-also shot stone 521590_9395330 0 3.5
+also shot sand 384082_6892116 3.2 4.4 'lowpass=f=5000' 14
+also shot stone 521590_9395330 0 3.5 'lowpass=f=1500,lowpass=f=2500' 12
 done_all
-also bed stream 559518_11335579 1 24 'highpass=f=180,highpass=f=180'
-also bed engine 253606_1756543 0.5 22
-also shot wood 198962_3138963 0 5.4
-also shot gravel 530589_9250976 0 4.9
+also bed stream 367631_1565010 2 26 'highpass=f=350,highpass=f=350'
+also bed engine 344948_3474310 27 26
+also shot wood 198962_3138963 0 5.4 '' 10
+also shot gravel 530589_9250976 0 4.9 'lowpass=f=5000' 10
 done_all
 also shot dunk 536740_1415754 0.08 2.5
 also shot bleat 581240_2247456 0.38 0.86
@@ -132,7 +146,7 @@ also shot hatch 672069_12458758 1.95 2.6
 done_all
 also shot wings 596541_9801597 0.2 3.5 'highpass=f=60,highpass=f=60'
 also shot feathers 651753_10633223 0.6 3.4 'highpass=f=100'
-also shot snap 398730_5923045 0 0.45
+also shot snap 398730_5923045 0 0.45 '' 6
 also shot gulp 450624_9159316 0.05 1.05
 done_all
 also shot wash 402166_6623543 10.1 3.6

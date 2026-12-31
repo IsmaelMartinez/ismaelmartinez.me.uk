@@ -15,7 +15,7 @@ import softUrl from '../assets/sky-soft.webp?url';
 import rainUrl from '../assets/sky-rain.webp?url';
 import duskUrl from '../assets/sky-dusk.webp?url';
 import { loadFigure, type Figure } from './figure';
-import { unpacked } from './pack';
+import { fetched, opened } from './pack';
 import { picture } from './slim';
 import { squash, warmSquash } from './squash';
 import { loadTrees, type TreeKit } from './trees';
@@ -33,8 +33,10 @@ export interface Assets {
   trees: TreeKit;
   facades: THREE.Texture;
   crowd: THREE.Texture;
-  /** Parts of the car by group name: body, driver, steer, wheel_front, wheel_rear and their _far copies. */
+  /** Parts of the car by group name: body, driver, steer, wheel_front, wheel_rear and their _far copies. In hand from `unpack` until `putAway`: open, it is five times what it is packed. */
   car: Map<string, CarPart[]>;
+  unpack(): Promise<void>;
+  putAway(): void;
   /** The people of the pit lane. */
   figure: Figure;
   sky(kind: Sky): Promise<THREE.Texture>;
@@ -87,22 +89,29 @@ export async function loadAssets(onStep: (done: number, total: number) => void, 
     step(loadTrees()),
     step(tex(facadesUrl, false, true).then(t => squash(t))),
     step(tex(crowdUrl, true, true, true).then(t => squash(t, 'cover'))),
-    // Of what the loader gives back only the shapes are kept: the rest holds on to the whole file.
-    step(unpacked(carUrl).then(file => new GLTFLoader().parseAsync(file, '')).then(g => g.scene)),
+    step(fetched(carUrl)),
     step(loadFigure())
   ]);
   facades.wrapT = THREE.RepeatWrapping;
-  const car = new Map<string, CarPart[]>();
-  body.traverse(o => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    // A group of several materials arrives as a named node with a mesh for each.
-    const owner = car.has(mesh.name) || !mesh.parent || mesh.parent === body ? mesh.name : mesh.parent.name;
-    const list = car.get(owner) ?? [];
-    list.push({ geometry: mesh.geometry, material: (mesh.material as THREE.Material).name });
-    car.set(owner, list);
-  });
-  return {
-    ground, groundN, trees, facades, crowd, car, figure, sky
+  /** The cars are made anew for every circuit and every field, and between times there is only the packed file of them. */
+  const kit: Assets = {
+    ground, groundN, trees, facades, crowd, car: new Map(), figure, sky,
+    async unpack() {
+      if (kit.car.size) return;
+      const { scene } = await new GLTFLoader().parseAsync(await opened(body), '');
+      const car = new Map<string, CarPart[]>();
+      scene.traverse(o => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        // A group of several materials arrives as a named node with a mesh for each.
+        const owner = car.has(mesh.name) || !mesh.parent || mesh.parent === scene ? mesh.name : mesh.parent.name;
+        const list = car.get(owner) ?? [];
+        list.push({ geometry: mesh.geometry, material: (mesh.material as THREE.Material).name });
+        car.set(owner, list);
+      });
+      kit.car = car;
+    },
+    putAway: () => void (kit.car = new Map())
   };
+  return kit;
 }

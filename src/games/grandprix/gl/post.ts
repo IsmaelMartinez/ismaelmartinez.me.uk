@@ -51,6 +51,9 @@ uniform sampler2D map; uniform sampler2D depth; uniform sampler2D bloom; uniform
 uniform mat4 back; uniform float blur; uniform vec3 sunColor; uniform vec2 grade; uniform float exposure;
 uniform vec2 res; uniform float flash; uniform float rush; uniform float fade;
 uniform sampler2D rear; uniform vec4 glass; uniform float close; uniform sampler2D lens; uniform sampler2D soft; ${PART}
+#ifdef HEAT
+uniform vec4 heat; uniform float time; const float TAU = 6.2831853;
+#endif
 vec3 film(vec3 x) {
   // Narkowicz's fit of the ACES curve, with the shoulder eased for skies.
   x *= 0.78;
@@ -78,6 +81,19 @@ vec3 eased(vec2 u, vec3 mid) {
 }
 void main() {
   vec2 uv = vUv;
+#ifdef HEAT
+  // The air over an engine that stands and runs: what is behind it wavers, by a pixel or two and no more, or every bright edge in it comes apart. Slow, smooth waves that go up.
+  if (heat.w > 0.0) {
+    vec2 h = (uv - heat.xy) * vec2(res.x / res.y, 1.0) / heat.z;
+    float much = (1.0 - smoothstep(0.25, 1.0, length(vec2(h.x, h.y * 0.62 - 0.25)))) * smoothstep(-0.12, 0.3, h.y);
+    if (much > 0.0 && texture2D(depth, held(uv)).r > heat.w) {
+      float up = h.y * 2.6 - time * 0.9;
+      vec2 off = vec2(sin(TAU * up + h.x * 7.0) + 0.6 * sin(TAU * up * 1.7 - h.x * 11.0 + 2.0), 0.5 * sin(TAU * (up * 0.8 + h.x * 1.3))) * vec2(res.y / res.x, 1.0) * 0.0013 * much;
+      // Never the car itself, drawn into the air beside it.
+      if (texture2D(depth, held(uv + off)).r > heat.w) uv += off;
+    }
+  }
+#endif
   // Even all over and never the same beside itself, and it needs no more of a number than a phone has.
   float stir = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec4 here = texture2D(map, held(uv));
@@ -274,7 +290,7 @@ export interface Post {
   size(w: number, h: number): void;
   /** Draws the scene at this share of the size from the next frame on. Costs nothing: the targets stay as they are. */
   share(scale: number): void;
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; seated?: boolean; /** How much of the visor the hand has been over, from the right, or less than nought from the left. */ wiped?: number; glass?: THREE.Vector4 | null }): void;
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; seated?: boolean; /** How much of the visor the hand has been over, from the right, or less than nought from the left. */ wiped?: number; glass?: THREE.Vector4 | null; /** Where hot air stands on the screen, how far it reaches in heights of it, and what is behind it by depth. */ heat?: THREE.Vector4 | null }): void;
   /** Before `size`, which makes what only the rain needs. */
   sky(sky: SkyRig, wet: boolean): void;
   /** Forget the last frame, after a cut. */
@@ -305,8 +321,8 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     map: { value: target.texture }, depth: { value: target.depthTexture }, bloom: { value: chain[0].texture }, shafts: { value: shaftTarget.texture },
     back: { value: new THREE.Matrix4() }, blur: { value: 1 }, sunColor: { value: new THREE.Color() }, grade: { value: new THREE.Vector2(1, 0) },
     exposure: { value: 1 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, fade: { value: 1 },
-    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }, soft: { value: null }, part, rim
-  }, { defines: { ...(lite ? { LOOKS: '8.0', GAP: '2.0', STIR: '0.35', FILL: '1.0', BLOOM: '0.14' } : { LOOKS: '14.0', GAP: '2.0', STIR: '0.8', FILL: '1.6', BLOOM: '0.085' }), ...(fancy ? { SHAFTS: '' } : {}) } });
+    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }, soft: { value: null }, heat: { value: new THREE.Vector4() }, time: { value: 0 }, part, rim
+  }, { defines: { ...(lite ? { LOOKS: '8.0', GAP: '2.0', STIR: '0.35', FILL: '1.0', BLOOM: '0.14' } : { LOOKS: '14.0', GAP: '2.0', STIR: '0.8', FILL: '1.6', BLOOM: '0.085' }), ...(fancy ? { SHAFTS: '' } : {}), ...(lite ? {} : { HEAT: '' }) } });
   let rainy = false;
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -441,6 +457,9 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       last.uniforms.close.value = camera.near;
       if (o.glass) last.uniforms.glass.value.copy(o.glass);
       else last.uniforms.glass.value.set(0, 0, 0, 0);
+      if (o.heat) last.uniforms.heat.value.copy(o.heat);
+      else last.uniforms.heat.value.set(0, 0, 0, 0);
+      last.uniforms.time.value = o.time % 1000;
       draw(last, null);
     },
     dispose() {

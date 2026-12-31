@@ -2,10 +2,11 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { wrapHelmet } from '../../src/games/grandprix/gl/helmets';
 import { createTroupe, handOf, loadShapes, WIDE, type Figure, type P3 } from '../../src/games/grandprix/gl/figure';
 import { driverLook, type Look } from '../../src/games/grandprix/gl/looks';
 import { celebrates as does, cheers, createCeremony, createFans, CUPS, podiumShot as shotOf, stirOf, STEPS, type Ceremony } from '../../src/games/grandprix/ceremony';
-import { createPodium } from '../../src/games/grandprix/gl/podium';
+import { createPodium, helmetIn, RIM, shellOf } from '../../src/games/grandprix/gl/podium';
 import type { Racer } from '../../src/games/grandprix/race';
 import { DRIVERS, TEAM_IDS } from '../../src/games/grandprix/teams';
 import { buildTrack } from '../../src/games/grandprix/track';
@@ -294,6 +295,63 @@ describe('on the figures', () => {
     expect(off.slice(0, 5)).toEqual([]);
     expect(least, when).toBeGreaterThan(0.05);
     expect(near, whom).toBeGreaterThan(0.16);
+  });
+});
+
+describe('whose helmets those are', () => {
+  /** Cars with a helmet in each, as `cars.ts` leaves them: near, and a poorer one for farther off. */
+  const cars = [0, 1, 2].map(k => {
+    const car = new THREE.Group();
+    // `gl/materials.ts` names the player's own after the others.
+    const paint = new THREE.MeshStandardMaterial({ name: k === 1 ? 'lid-still' : 'lid', userData: { coat: { of: 'lid' } } });
+    const [near, far] = [new THREE.SphereGeometry(0.13), new THREE.SphereGeometry(0.13, 6, 4)].map(g => new THREE.Mesh(g.translate(-0.1, 0.743, 0), paint));
+    car.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ name: 'trim' })), new THREE.Group().add(near), far);
+    return { car, near, k };
+  });
+  const field = (mine: number): Racer[] => [0, 1, 2].map(k => ({ entry: { team: TEAM_IDS[k], driver: k === mine ? { ...DRIVERS[0], id: 'you' } : DRIVERS[k + 1] } })) as unknown as Racer[];
+  const named = (g: THREE.Object3D, name: string): THREE.Mesh[] => g.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.name === name);
+
+  it('stands beside each of them the one out of his own car, and throws none of it away', () => {
+    let gone = 0;
+    for (const { near } of cars) for (const o of [near.geometry, near.material as THREE.Material]) (o as THREE.BufferGeometry).addEventListener('dispose', () => void gone++);
+    const top = [2, 0, 1];
+    const podium = createPodium(buildTrack('montmelo'), figure, new THREE.Vector3(0.4, 0.8, 0.3), field(1), 1, top, 'x', 1, false, k => helmetIn(cars[k].car));
+    const lids = named(podium.group, 'helmet');
+    expect(lids.map(o => o.geometry)).toEqual([cars[2], cars[0]].map(c => c.near.geometry));
+    expect(lids.map(o => o.material)).toEqual([cars[2], cars[0]].map(c => c.near.material));
+    lids.forEach((o, n) => {
+      o.updateMatrixWorld();
+      const low = new THREE.Vector3(...RIM).applyMatrix4(o.matrix);
+      expect(low.y).toBeCloseTo(STEPS[n].h + 0.02, 6);
+      expect(low.z).toBeCloseTo(0.4, 6);
+      expect(Math.abs(low.x - STEPS[n].x)).toBeCloseTo(0.7, 6);
+      // Its face is towards whoever is looking.
+      expect(new THREE.Vector3(1, 0, 0).transformDirection(o.matrix).z).toBeGreaterThan(0.9);
+    });
+    // The player's is on his head, in the same paint.
+    expect(named(podium.group, 'worn')[0].material).toBe(cars[1].near.material);
+    podium.dispose();
+    expect(gone).toBe(0);
+  });
+
+  it('lays the sheet round the one that is worn as it lies round the one in the car', () => {
+    const [worn, car] = [shellOf(), wrapHelmet(new THREE.SphereGeometry(1, 48, 32))];
+    const at = (g: THREE.BufferGeometry, way: THREE.Vector3): THREE.Vector2 => {
+      g.computeBoundingBox();
+      const mid = new THREE.Vector3(0, 1.665, 0.015).multiplyScalar(g === worn ? 1 : 0);
+      const [p, uv, q] = [g.getAttribute('position'), g.getAttribute('uv'), new THREE.Vector3()];
+      let [best, found] = [-9, 0];
+      for (let i = 0; i < p.count; i++) {
+        const near = q.fromBufferAttribute(p, i).sub(mid).divide(g === worn ? new THREE.Vector3(0.138, 0.146, 0.158) : new THREE.Vector3(1, 1, 1)).dot(way);
+        if (near > best && uv.getY(i) < 0.75) [best, found] = [near, i];
+      }
+      return new THREE.Vector2(uv.getX(found), uv.getY(found));
+    };
+    // The ears, the back of the neck beside the seam, the brow: ahead is x in the car and z on a figure.
+    for (const [x, y, z] of [[0, 0.2, 1], [0, 0.2, -1], [-0.8, 0.1, 0.6], [-0.8, 0.1, -0.6], [0.7, 0.7, 0]]) {
+      const way = new THREE.Vector3(x, y, z).normalize();
+      expect(at(worn, new THREE.Vector3(-way.z, way.y, way.x)).distanceTo(at(car, way)), `${x} ${y} ${z}`).toBeLessThan(0.09);
+    }
   });
 });
 

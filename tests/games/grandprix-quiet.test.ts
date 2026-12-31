@@ -75,7 +75,8 @@ describe('what a race puts on the screen', () => {
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelectorAll<HTMLElement>('.gp-garage .gp-ride')[0].click();
+    root().querySelectorAll<HTMLElement>('.gp-swatch')[0].click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
     await vi.advanceTimersByTimeAsync(200);
     [...root().querySelectorAll<HTMLElement>('.gp-circuits .gp-card')].find(q => q.textContent!.includes('Interlagos'))!.click();
     await vi.advanceTimersByTimeAsync(200);

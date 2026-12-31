@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retire, type Fleet, type Worn } from './cars';
-import { under } from './cover';
+import { banks, lined } from './cover';
 import { createTroupe, handOf, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
@@ -151,10 +151,17 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     ...[-0.07, -0.02, 0.03].map(x => tone(new THREE.BoxGeometry(0.022, 0.075, 0.006).translate(x, LID.tall / 2, 0.002), () => [0.62, 0.43, 0.02])),
     tone(new THREE.BoxGeometry(0.03, 0.05, 0.006).translate(0.085, LID.tall / 2, 0.002), () => STEEL)
   ]);
-  const coverShape = fleet.cover.shape;
-  const inside = under(coverShape);
-  keep(inside.lining);
-  keep(inside.engine);
+  const engine = keep(banks());
+  /** The inside of each team's cover and what is right under it. */
+  const linings = new Map<THREE.BufferGeometry, ReturnType<typeof lined>>();
+  fleet.views.forEach((_, k) => {
+    const shape = fleet.cover.of(k);
+    if (linings.has(shape)) return;
+    const both = lined(shape);
+    keep(both.lining);
+    keep(both.box);
+    linings.set(shape, both);
+  });
   const poleShape = keep(tone(new THREE.CylinderGeometry(0.016, 0.016, 1, 8).translate(0, 0.5, 0), () => [0.7, 0.7, 0.72]));
   // The board: `BRAKES` on one half of the sheet and `GO` on the other, on both faces. The whole crew may be hung inside out, and the words must still read.
   const boardShape = keep(new THREE.CylinderGeometry(BOARD, BOARD, 0.02, 40).rotateX(Math.PI / 2).rotateY(Math.PI / 2));
@@ -216,12 +223,15 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     for (const o of ratchets) o.castShadow = false;
     // The engine's cover in whoever's paint, turned back round like the wings, and what is under it.
     const lid = new THREE.Group();
-    const shell = new THREE.Mesh(coverShape, fleet.cover.paint(player));
+    const shell = new THREE.Mesh(fleet.cover.of(player), fleet.cover.paint(player));
     shell.position.set(-COVER[0], -COVER[1], 0);
     shell.castShadow = shadows;
-    lid.add(shell, new THREE.Mesh(inside.lining, kit));
+    const lining = new THREE.Mesh(linings.get(shell.geometry)!.lining, kit);
+    lid.add(shell, lining);
     lid.rotation.order = 'YXZ';
-    const bare = solid(inside.engine, kit);
+    const bare = solid(engine, kit);
+    const airbox = solid(linings.get(shell.geometry)!.box, kit);
+    bare.add(airbox);
     lid.scale.z = bare.scale.z = pitSide(t);
     root.add(lid);
     const boxes = boxShapes.map(g => solid(g, kit));
@@ -306,6 +316,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
       wear(id: TeamId) {
         crew.team = id;
         const paint = TEAMS[id];
+        o.plate = paint.plate;
         const suit = new THREE.Color(paint.base);
         // White overalls would burn out in the sun, and black ones vanish.
         const sum = suit.r + suit.g + suit.b;
@@ -620,6 +631,9 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         lid.visible = bare.visible = Boolean(s.cover);
         if (s.cover) {
           const [x, y, z, , roll, up] = s.cover;
+          shell.geometry = fleet.cover.of(whose);
+          lining.geometry = linings.get(shell.geometry)!.lining;
+          airbox.geometry = linings.get(shell.geometry)!.box;
           shell.material = fleet.cover.paint(whose);
           lid.position.set(x + dx, y, z + dz);
           lid.rotation.set(roll, 0, up);

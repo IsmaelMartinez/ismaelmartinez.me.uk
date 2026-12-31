@@ -22,7 +22,17 @@ export interface Shelf<M extends string> {
   ducks?: readonly M[];
   /** Seconds for one record to make way for another. */
   fade?: number;
-  load?: (url: string) => Promise<ArrayBuffer>;
+  /** `signal` says that something else has been asked for in the meantime. */
+  load?: (url: string, signal: AbortSignal) => Promise<ArrayBuffer>;
+  /** Whose turn it is, where they are not to take turns as they stand. `next` may be asked more than once before that one is taken. */
+  order?: Order<M>;
+  /** Whether the next one is fetched before this one is over, so that it follows at once. */
+  ahead?: boolean;
+}
+
+export interface Order<M extends string> {
+  next(mood: M): Tune;
+  took(mood: M, tune: Tune): void;
 }
 
 /** What the licence asks to be said wherever Kevin MacLeod's tracks are played. */
@@ -46,6 +56,10 @@ export interface Records<M extends string> {
   hush(on: boolean): void;
   /** How much of a tune is left, from 0 to 1, for as long as something else is to be heard: it goes softer and further off, without losing its place. */
   duck(share: number): void;
+  /** Goes on to what would have come next. Asked for behind a menu, the new one is heard clearly until the menu closes. */
+  skip(): void;
+  /** What is playing, or on its way. */
+  now(): Tune | null;
   /** Brought down to nothing at once, for a page that is going out of sight, and up again. */
   rest(on: boolean): void;
   /** Every frame: keeps up with the music button. */
@@ -53,7 +67,7 @@ export interface Records<M extends string> {
   stop(): void;
 }
 
-export function createRecords<M extends string>(audio: GameAudio, { tunes, level: levels, once = {}, ducks = [], fade = 0.5, load = fetched }: Shelf<M>): Records<M> {
+export function createRecords<M extends string>(audio: GameAudio, { tunes, level: levels, once = {}, ducks = [], fade = 0.5, load = fetched, order, ahead = false }: Shelf<M>): Records<M> {
   let mood: M | null = null;
   /** What to go on to once this one ends. */
   let then: M | null = null;
@@ -61,7 +75,16 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
   let token = 0;
   let live: { sources: Set<AudioBufferSourceNode>; gain: GainNode } | null = null;
   let out: { ctx: BaseAudioContext; gain: GainNode; veil: BiquadFilterNode } | null = null;
+  let tune: Tune | null = null;
+  /** The mood of the last one, for whoever asks for another after it has failed. */
+  let was: M | null = null;
+  /** Lets go of whatever is being fetched. */
+  let way = new AbortController();
+  let early: { tune: Tune; bytes: Promise<ArrayBuffer | null> } | null = null;
+  /** Nothing is begun, or fetched, while the music is off: whatever would have been waits for the button. */
+  let waiting = false;
   let paused = false;
+  let clear = false;
   let hushed = false;
   let share = 1;
   let level = -1;
@@ -81,8 +104,20 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
   const failed = (mine: number): void => {
     if (mine !== token) return;
     token++;
-    mood = null;
+    mood = tune = null;
     fadeOut(0.5);
+  };
+
+  const upNext = (list: readonly Tune[], of: M): Tune => order?.next(of) ?? list[(turns[of] ?? 0) % list.length];
+  const after = (of: M): M => then ?? once[of] ?? of;
+  const lookAhead = (of: M): void => {
+    const next = after(of);
+    const it = upNext(tunes[next], next);
+    if (early?.tune === it) return;
+    if (early) way.abort();
+    if (way.signal.aborted) way = new AbortController();
+    // Fetched again when its turn comes, if it does not arrive.
+    early = { tune: it, bytes: load(it.url, way.signal).catch(() => null) };
   };
 
   const put = async (next: M): Promise<void> => {
@@ -99,17 +134,29 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
       veil.connect(gain).connect(ctx.destination);
       out = desk = { ctx, gain, veil };
     }
-    mood = next;
+    mood = was = next;
     then = null;
     const mine = ++token;
     fadeOut(fade);
-    const list = tunes[next];
-    const turn = turns[next] ?? 0;
-    turns[next] = turn + 1;
-    const tune = list[turn % list.length];
+    const it = (tune = upNext(tunes[next], next));
+    waiting = audio.isMusicMuted();
+    if (waiting) {
+      early = null;
+      way.abort();
+      return;
+    }
+    turns[next] = (turns[next] ?? 0) + 1;
+    order?.took(next, it);
+    const had = early?.tune === it ? early.bytes : null;
+    early = null;
+    if (!had) {
+      way.abort();
+      way = new AbortController();
+    }
+    const { signal } = way;
     let bytes: ArrayBuffer;
     try {
-      bytes = await load(tune.url);
+      bytes = (await had) ?? (await load(it.url, signal));
     } catch {
       return failed(mine);
     }
@@ -123,7 +170,7 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
     const over = (): void => {
       if (mine !== token) return;
       live = null;
-      void put(then ?? once[next] ?? next);
+      void put(after(next));
     };
     /** Decodes a piece and lines it up behind the one before; the one after is asked for once this is the only one left to play. */
     const lay = async (k: number): Promise<void> => {
@@ -145,6 +192,8 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
       const { sources } = live;
       sources.add(source);
       const more = Boolean(reel && pieceOf(reel, k + 1));
+      // With half a minute of it left, or as soon as there is less.
+      if (ahead && !audio.isMusicMuted() && !(reel && pieceOf(reel, k + 3))) lookAhead(next);
       source.onended = () => {
         sources.delete(source);
         if (!more) over();
@@ -181,11 +230,12 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
     play(next) {
       if (next === mood) return;
       // What is played once has its moment before what follows it.
-      if (mood !== null && once[mood] === next) then = next;
+      if (mood !== null && !waiting && once[mood] === next) then = next;
       else void put(next);
     },
     pause(on) {
       paused = on;
+      clear = false;
     },
     hush(on) {
       hushed = on;
@@ -193,24 +243,40 @@ export function createRecords<M extends string>(audio: GameAudio, { tunes, level
     duck(to) {
       share = to;
     },
+    skip() {
+      const from = mood ?? was;
+      if (from === null) return;
+      clear = paused;
+      if (waiting && tune) {
+        order?.took(from, tune);
+        turns[from] = (turns[from] ?? 0) + 1;
+      }
+      void put(after(from));
+    },
+    now: () => tune,
     rest(on) {
       out?.gain.gain.setTargetAtTime(on ? 0 : Math.max(0, level), out.ctx.currentTime, on ? 0.012 : 0.06);
     },
     update() {
       if (!out || !mood) return;
+      if (waiting && !audio.isMusicMuted()) void put(mood);
+      const held = paused && !clear;
       const left = ducks.includes(mood) ? share : 1;
-      const want = audio.isMusicMuted() || hushed ? 0 : levels[mood] * (paused ? 0.45 : 1) * left;
+      const want = audio.isMusicMuted() || hushed ? 0 : levels[mood] * (held ? 0.45 : 1) * left;
       if (want === level) return;
       level = want;
       const now = out.ctx.currentTime;
       // Down in half a second and not in one go, as if a door had closed on it.
-      const time = left < 1 && !paused ? 0.16 : 0.08;
+      const time = left < 1 && !held ? 0.16 : 0.08;
       out.gain.gain.setTargetAtTime(want, now, hushed ? 0.35 : time);
-      out.veil.frequency.setTargetAtTime(paused ? 520 : 20000 * VEIL ** ((1 - left) / 0.6), now, time);
+      out.veil.frequency.setTargetAtTime(held ? 520 : 20000 * VEIL ** ((1 - left) / 0.6), now, time);
     },
     stop() {
       token++;
-      mood = null;
+      waiting = false;
+      mood = was = tune = null;
+      early = null;
+      way.abort();
       fadeOut(0.05);
     }
   };

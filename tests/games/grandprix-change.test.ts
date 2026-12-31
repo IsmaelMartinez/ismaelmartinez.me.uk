@@ -602,6 +602,15 @@ describe('what is seen of it from outside', () => {
     expect(arms).toBeLessThan(T - 1.2 - 0.02);
   });
 
+  it.each([0.9, 1, 1.03])('has the hand come down on the end plate, however high that is: %s', plate => {
+    let on = 9;
+    play({ rearWing: 0.4 }, (o, s, men) => {
+      const [x, y, z] = [TAIL[0], plate + s.lift[1], 0.49];
+      if (o.e > 1 && s.wings.tail.car === 'fine') on = Math.min(on, ...men.flatMap(hands).filter(h => h[1] > y - 0.05).map(h => gap(h, [x, y, Math.sign(h[2]) * z])));
+    }, { plate });
+    expect(on).toBeLessThan(0.06);
+  });
+
   it.each(WINGS)('has somebody at the wing until the count is about to begin, and the new one never hangs there: %s', (_, broken, end) => {
     const own = end === 'nose' ? NOSE : TAIL;
     let [last, still, longest] = [0, 0, 0];

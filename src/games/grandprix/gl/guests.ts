@@ -35,8 +35,9 @@ export function guestsFor(t: Track, cars: readonly Racer[], own: TeamId, eye: nu
     if (gone && (!c.pit.total || Math.abs(fromLine(t, c.place.s) - boxAt(TEAMS[team].rank)) > GOES)) continue;
     const far = awayTo(t, team, eye);
     if (far > FAR + BACK || want.some(w => w.team === team)) continue;
-    // One that is not in its box yet can wait for whoever has nobody at his.
-    want.push({ team, far: far + (c.pit.phase === 'in' ? 30 : 0), stops: c.pit.phase === 'stop' });
+    // One that is not in its box yet can wait for whoever has nobody at his, the more so the further it still has to come.
+    const shy = boxAt(TEAMS[team].rank) - fromLine(t, c.place.s);
+    want.push({ team, far: far + (c.pit.phase === 'in' ? Math.max(30, shy) : 0), stops: c.pit.phase === 'stop' });
   }
   want.sort((a, b) => a.far - b.far);
   const next = guests.map(g => g.team);

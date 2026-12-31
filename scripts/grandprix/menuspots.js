@@ -42,7 +42,7 @@ function measure() {
   }
   const row = screen.querySelector('.gp-row')?.getBoundingClientRect();
   // In the showroom the words lie over the picture beside the buttons, and none may lie under one.
-  const words = (screen.matches('.gp-show') ? [...screen.querySelectorAll('h2, .says, .who, .versus, .gp-trait span, .gp-trait em')] : []).filter(seen).map(e => {
+  const words = (screen.matches('.gp-show') ? [...screen.querySelectorAll('h2, .says, .who, .versus, .gp-why, .gp-trait span, .gp-trait em')] : []).filter(seen).map(e => {
     const range = document.createRange();
     range.selectNodeContents(e);
     return { name: e.innerText.slice(0, 24), r: range.getBoundingClientRect() };

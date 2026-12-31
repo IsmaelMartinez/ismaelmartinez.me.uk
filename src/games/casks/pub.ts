@@ -16,7 +16,7 @@ import type { Frame } from './render';
 import { LIGHT } from './scene';
 import type { Speaker, Weather } from './story';
 import { picture } from './tones';
-import { drawHalo } from './later';
+import { drawHalo, drawPlumbing, plumbing } from './later';
 
 /** The bill comes down the front of the bar for so long and goes along the floor after that, as far as the door. */
 const DROP = 78;
@@ -301,10 +301,12 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     // The sink, which he has made a difference to.
     const n = s.count.dishes ?? 0;
     washed(ctx, n);
-    if (n >= 6 || line === 'wash.man') drier(ctx, t);
+    const water = plumbing(f);
+    if (!water && (n >= 6 || line === 'wash.man')) drier(ctx, t);
     if (f.cued?.name === 'plates') splashed = clock - f.cued.age;
     const shaken = f.still ? 0 : Math.sin((clock - splashed) * 7) * 5 * Math.exp((splashed - clock) * 1.1);
-    plates(ctx, Math.sin(t * 1.3) * 0.7 + shaken);
+    if (water) drawPlumbing(ctx, f, t, shaken, says('plumber'), own('plumber'));
+    else plates(ctx, Math.sin(t * 1.3) * 0.7 + shaken);
     empties(ctx, s.count.glasses ?? 0);
     // Quim and his stool are one thing.
     oval(ctx, 'rgba(20,10,20,0.3)', 598, 299, 19, 3);
@@ -323,10 +325,10 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
       dim(ctx);
       ctx.restore();
     }
-    const { boot, talking, hat = false } = f.paco;
+    const { boot, talking, hat = false, casks } = f.paco;
     if (holding !== null && !meets(ctx, f, s.dance, holding)) return;
     const open = holding === null ? 0 : 1 - Math.min(1, Math.max(0, (holding - HOLDING[s.dance] + 0.75) / 0.6));
-    drawCouple(ctx, { who: s.dance, age: danced, stopped: stopped || holding !== null, open, talking: talking ? 'paco' : says(s.dance) ? s.dance : null, shut: line === 'waltz.sorry', boot, hat, clock: f.still && !talking && !says(s.dance) ? 0 : clock });
+    drawCouple(ctx, { who: s.dance, age: danced, stopped: stopped || holding !== null, open, talking: talking ? 'paco' : says(s.dance) ? s.dance : null, shut: line === 'waltz.sorry', boot, hat, casks, clock: f.still && !talking && !says(s.dance) ? 0 : clock });
   };
 }
 

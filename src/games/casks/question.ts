@@ -1,6 +1,6 @@
 /** What is being asked while he is thinking of an answer, which stays in sight for as long as he is. */
 import type { LineKey } from './lines/en';
-import type { Beat, Speaker, Talker } from './beats';
+import type { Beat, Item, Speaker, Talker } from './beats';
 import { say } from './beats';
 import { notebook } from './bridge';
 import type { Story } from './story';
@@ -38,6 +38,12 @@ export function asking(s: Story, heard: LineKey | null): Said | null {
 /** Without what they did as they said it, unless that is all they did. */
 export const words = (text: string): string => text.replace(/^(\([^)]*\)\s*)+(?=[^\s(])/, '').replace(/(\S)\s*\([^)]*\)$/, '$1');
 
+/** What a thing is called: a boot that he has on is not one to be given away. */
+export const itemName = (s: Pick<Story, 'flags'>, item: Item): LineKey => (item === 'boot' && s.flags.sawPub ? (s.flags.shod ? 'item.bootOff' : 'item.bootOn') : `item.${item}`);
+
+/** Where every one of them may be the one that is wanted. */
+const ALL_OF_IT: readonly Talker[] = ['quim', 'dolors', 'washing', 'troll', 'notes', 'weather', 'wave'];
+
 /** More than this to say to one person, and what has been there longest is put away behind a line of its own. */
 export const MANY = 7;
 
@@ -51,7 +57,12 @@ export const unseen = (all: readonly { bottom: number }[], foot: number): number
  * what ends it is always there, last of all.
  */
 export function laidOut<C extends { id: string }>(who: Talker | null, all: readonly C[], opened: boolean, s?: Story): { list: C[]; away: number } {
-  if (who !== 'mum') return { list: [...all], away: 0 };
+  if (who !== 'mum') {
+    // With anybody else they stay in the order they came up in, and it is the oldest that make room.
+    const rest = all.filter(c => c.id !== 'bye');
+    const from = opened || (who && ALL_OF_IT.includes(who)) || all.length <= MANY ? 0 : rest.length - (MANY - 2);
+    return { list: [...rest.slice(from), ...all.filter(c => c.id === 'bye')], away: from };
+  }
   const list = [...all.filter(c => c.id !== 'bye')].reverse();
   const last = all.filter(c => c.id === 'bye');
   const old = list.filter(c => s && stale(s, c.id));

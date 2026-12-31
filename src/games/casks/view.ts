@@ -11,7 +11,7 @@ import { atTea } from './tea';
 import type { LineKey } from './lines/en';
 import { H, W } from './places';
 import type { Cue, Story } from './story';
-import { choral, closing, gapAt, peers, unpacking } from './later';
+import { choral, closing, gapAt, peers, shouted, unpacking } from './later';
 
 /** Any tighter, and two people talking to each other are not in the same picture. */
 const LEAST = 372;
@@ -49,10 +49,11 @@ export function shotOf({ story, line, cue, vision, flying, led }: Sight): Shot {
   if (unpacking(story, line) || closing(moment) || peers(moment) || choral(moment)) return 'all';
   if (reading(line) !== null || atTea(story, line)) return 'all';
   // There is nowhere to walk to, and the two of them, the casks, the island and the sun are all in the middle.
-  if (story.place === 'deck') return { over: ABOARD };
+  // But for whoever is shouting from the quay, who is seen through the telescope, at the left of them.
+  if (story.place === 'deck') return { over: shouted(line) ? 0 : ABOARD };
   // His mother has the right-hand side of it.
   if (onThePhone(story, line)) return { over: W };
-  if (line === 'mumcall.goes' || line === 'throw.hup' || gapAt(line)) return 'all';
+  if (line === 'mumcall.goes' || line?.startsWith('throw.hup') || gapAt(line)) return 'all';
   if (story.place === 'still' && story.flags.angels && story.talk === 'angels') return 'all';
   return null;
 }

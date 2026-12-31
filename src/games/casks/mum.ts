@@ -112,9 +112,10 @@ export const moodFor = (line: LineKey | null): Mood => (line && MOODS[line]) || 
 
 type At = readonly [number, number];
 /** For each mood: the near elbow and hand, which has the receiver, and the far ones, which have the spoon if there is an end of it to give. */
-const ARMS: Record<Mood, readonly [At, At, At, At, At | null]> = {
+export const ARMS: Record<Mood, readonly [At, At, At, At, At | null]> = {
   up: [[-14, 13], [-8, -4], [15, 6], [15, -7], [18, -22]],
-  point: [[-14, 13], [-20, 1], [14, 13], [3, 10], [-9, 2]],
+  // The receiver up where it can hear, and the spoon under it, at whoever is in there.
+  point: [[-17, 8], [-21, -6], [15, 13], [6, 16], [-16, 13]],
   stir: [[-14, 13], [-8, -4], [16, 13], [12, 3], [15, 14]],
   oven: [[15, 13], [9, -2], [-15, 13], [-25, 16], null],
   away: [[-15, 13], [-16, 1], [15, 6], [16, -7], [18, -21]],

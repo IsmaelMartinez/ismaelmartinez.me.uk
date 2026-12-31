@@ -180,7 +180,7 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
     transform-origin: 0 100%;
   }
 
-  /* What is over a wide picture in a tall frame: more of its sky, a shade deeper at every step up. */
+  /* What is over a wide picture in a tall frame: more of its sky, and of its ceiling. */
   .above {
     display: none;
   }
@@ -258,6 +258,11 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
     bottom: 3em;
   }
 
+  /* Shoulder to shoulder at the butcher's, so his is over everybody's. */
+  .spots.is-shown :global(button[data-spot='lawyer'])::after {
+    bottom: 5.2em;
+  }
+
   /* The gull sits in the hat, so one is named on the left and the other on the right. */
   .spots.is-shown :global(button[data-spot='gull'])::after {
     bottom: 0;
@@ -285,6 +290,31 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
 
   .spots :global(button.is-lit) {
     background: rgba(255, 215, 110, 0.18);
+    animation: lit 0.8s ease-in-out infinite alternate;
+  }
+
+  /* A frame round the sky is only a frame round the picture, so what is to be pressed is its name, up there. */
+  .spots :global(button.is-lit[data-spot='sky']) {
+    background: rgba(255, 215, 110, 0.12);
+    box-shadow: none;
+    animation: none;
+  }
+
+  .spots :global(button.is-lit[data-spot='sky'])::after {
+    content: attr(aria-label);
+    position: absolute;
+    top: 34%;
+    bottom: auto;
+    left: var(--middle, 50%);
+    width: max-content;
+    padding: 0.25em 0.9em;
+    font-family: var(--font-sans);
+    font-size: clamp(0.95rem, 2.4cqw, 1.35rem);
+    font-weight: 700;
+    line-height: 1.35;
+    color: #241a30;
+    background: var(--gold);
+    transform: translateX(-50%);
     animation: lit 0.8s ease-in-out infinite alternate;
   }
 
@@ -384,6 +414,8 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
     .help #hint-btn.is-calling,
     .verbs :global(button.is-called) { animation: none; }
     .spots :global(button.is-lit) { animation: none; box-shadow: 0 0 0 4px var(--gold), 0 0 0 6px #241a30; }
+    .spots :global(button.is-lit[data-spot='sky']) { box-shadow: none; }
+    .spots :global(button.is-lit[data-spot='sky'])::after { animation: none; }
   }
 
   .speech[data-who='captain'],
@@ -1286,13 +1318,16 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
       height: 100%;
     }
 
+    /* Standing on the top edge of the picture, wherever that is, and as much smaller as it is. */
     .stage:global(.is-wide) .above {
       position: absolute;
-      inset: 0;
+      bottom: 100%;
+      left: 0;
       display: block;
       width: 100%;
-      height: 100%;
-      mask-image: linear-gradient(rgb(0 0 0 / 0.55) 0 14%, rgb(0 0 0 / 0.7) 14% 26%, rgb(0 0 0 / 0.85) 26% 36%, #000 36%);
+      height: auto;
+      image-rendering: pixelated;
+      transform-origin: 0 var(--foot);
     }
 
     /* There is more of it on this side, for a thumb to slide into sight. */

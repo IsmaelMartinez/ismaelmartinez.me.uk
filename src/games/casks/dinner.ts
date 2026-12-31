@@ -37,7 +37,7 @@ export const SCRUBS = { x: 1160, y: 298 } as const;
 /** Seconds that the washing takes to look at. */
 const WASHES = 3.4;
 
-export const WASHING: Partial<Record<LineKey, readonly [number, number]>> = { 'sink.one': [0.5, 0.7], 'sink.two': [0.7, 0.9], 'sink.voice': [0.9, 0.94], 'sink.home': [0.94, 0.94], 'sink.nearly': [0.94, 0.96], 'sink.done': [1, 1] };
+export const WASHING: Partial<Record<LineKey, readonly [number, number]>> = { 'sink.one': [0.5, 0.7], 'sink.two': [0.7, 0.9], 'sink.voice': [0.9, 0.94], 'sink.voice2': [0.9, 0.94], 'sink.home': [0.94, 0.94], 'sink.nearly': [0.94, 0.96], 'sink.done': [1, 1] };
 /** How far he has got with every dish in the house, or null when he is not at it. */
 export function scrubbing(f: Pick<Frame, 'cued' | 'line' | 'still'>): number | null {
   if (f.cued?.name === 'wash') return f.still ? 0.4 : Math.min(0.5, (f.cued.age / WASHES) * 0.5);
@@ -505,7 +505,17 @@ function unfolds(ctx: Ctx, age: number, still: boolean): void {
   // A line of red stitching a hand's breadth in from the edge, by somebody with an evening to spare.
   for (let x = l + 14; x < r - 14; x += 10) slab(ctx, '#d9707a', x, foot - 14, 6, 2);
   for (let j = y + 12; j < foot - 14; j += 10) for (const x of [l + 12, r - 14]) slab(ctx, '#d9707a', x, j, 2, 6);
-  for (const x of folds === 2 ? [l + 20, 500 - 74, 500 + 74] : [l + 16, r - 16]) holds(ctx, x, y);
+  for (const x of folds === 2 ? [500 - 74, 500 + 74] : [l + 16, r - 16]) holds(ctx, x, y);
+  // She has the two hands. The other end of it is on a peg, as it is when it has been washed.
+  if (folds === 2) {
+    const x = l + 22;
+    poly(ctx, '#3a2430', x - 8, y - 18, x + 8, y - 18, x + 7, y + 16, x - 7, y + 16);
+    poly(ctx, '#c98f52', x - 6, y - 16, x - 1, y - 16, x - 1, y + 14, x - 5, y + 14);
+    poly(ctx, '#9a6436', x + 1, y - 16, x + 6, y - 16, x + 5, y + 14, x + 1, y + 14);
+    poly(ctx, '#f0c68a', x - 6, y - 16, x - 4, y - 16, x - 3, y + 12, x - 5, y + 12);
+    slab(ctx, '#d8dce4', x - 7, y - 4, 14, 2);
+    slab(ctx, '#6a5a6a', x - 7, y - 2, 14, 2);
+  }
   if (drop < 0.7) return;
   // Two hearts, a year, and a stain that is older than anybody.
   for (const hx of [238, 306]) picture(ctx, '.rr.rr. rRrrrrr rrrrrrr .rrrrr. ..rrr.. ...r...', { r: '#c9565c', R: '#f0a0a0' }, hx, y + 104);
@@ -691,8 +701,8 @@ export function createManor(): Manor {
       ctx.save();
       ctx.globalAlpha = shows;
       glow(ctx, x, drift - 46, 44, '150,226,240');
-      // Nor the wallpaper, for as long as it takes to look at one's hands.
-      ctx.globalAlpha = line === 'gap.hands' && age > 0.6 && age < 4 ? 1 : 0.86 * shows;
+      // Nor the dresser, for as long as it takes to look at one's hands.
+      ctx.globalAlpha = line === 'gap.hands' ? (f.still || (age > 0.9 && age < 4.3) ? 1 : 0.62) : 0.86 * shows;
       person(ctx, x, drift, FERRAN[how], { face, clock: own('ferran'), talking: says('ferran'), sitting: true });
       ctx.restore();
     };
@@ -835,8 +845,9 @@ export function createManor(): Manor {
       const bears = line === 'gap.back' || line === 'gap.holds';
       const shows = Math.min(1, Math.max(0, (gone - 0.5) / 0.6));
       const claps = line === 'scr.hit3';
-      const does: Guest = claps ? 'claps' : stands || bears ? 'stands' : washed ? 'full' : 'inside';
-      if (!stands) ferran(does, GHOST.sink, claps ? 276 : bears ? 292 - (f.still || line === 'gap.holds' ? 6 : Math.min(3, Math.floor(age * 6)) * PIXEL) : 292, line?.startsWith('gap.') ? -1 : sees, shows);
+      const gazes = line === 'gap.hands';
+      const does: Guest = claps ? 'claps' : gazes ? 'hands' : stands || bears ? 'stands' : washed ? 'full' : 'inside';
+      if (!stands) ferran(does, GHOST.sink, claps ? 276 : gazes ? 278 : bears ? 292 - (f.still || line === 'gap.holds' ? 6 : Math.min(3, Math.floor(age * 6)) * PIXEL) : 292, line?.startsWith('gap.') ? -1 : sees, shows);
       // It would be deafening.
       if (claps) for (const [dx, dy, w, h] of [[-34, 226, 10, 2], [-30, 212, 8, 2], [50, 226, 10, 2], [46, 212, 8, 2], [6, 194, 2, 8]]) if (f.still || Math.sin(t * 12) > 0) slab(ctx, '#e4f6fb', GHOST.sink + dx, dy, w, h);
       once(ctx, 'net', 1016, 254, 92, 70, net);
@@ -910,7 +921,7 @@ export function createManor(): Manor {
     pile(ctx, 1136, SINK.y + 4, ALL - done, wobble, false);
     pile(ctx, 1224, SINK.y + 4, done, -wobble * 0.7, true);
     // From behind the last plate.
-    const behind = line === 'sink.voice' || line === 'sink.home' || line === 'sink.nearly';
+    const behind = line === 'sink.voice' || line === 'sink.voice2' || line === 'sink.home' || line === 'sink.nearly';
     if (behind) {
       ctx.save();
       ctx.translate(284, -10);
@@ -920,7 +931,7 @@ export function createManor(): Manor {
     person(ctx, ASIDE, 302, line === 'sink.done' ? MORAG.reels : MORAG.waits, { face: 1, clock: f.still ? 0 : f.clock });
     suds(ctx, t, SINK.x + 12, SINK.y + 2, 88, 30);
     // He enjoys it for a while, and then he remembers who he is.
-    const act = line === 'sink.one' ? 'explain' : line === 'sink.two' ? 'wince' : line === 'sink.voice' ? 'recoil' : line === 'sink.home' ? 'explain' : line === 'sink.nearly' ? 'shrug' : line === 'sink.done' ? 'triumph' : (['explain', 'triumph', 'explain', 'wince'] as const)[Math.floor(age / 0.85) % 4];
+    const act = line === 'sink.one' ? 'explain' : line === 'sink.two' ? 'wince' : line === 'sink.voice' || line === 'sink.voice2' ? 'recoil' : line === 'sink.home' ? 'explain' : line === 'sink.nearly' ? 'shrug' : line === 'sink.done' ? 'triumph' : (['explain', 'triumph', 'explain', 'wince'] as const)[Math.floor(age / 0.85) % 4];
     const rubs = act === 'explain' && !f.still ? Math.round(Math.sin(t * 16)) * PIXEL : 0;
     const face: 1 | -1 = line === 'sink.done' || line === 'sink.one' || line === 'sink.home' ? -1 : 1;
     drawPaco(ctx, SCRUBS.x + rubs, SCRUBS.y, { ...f.paco, face, walking: false, act, was: act, into: 3, held: null, clock: f.still && !f.paco.talking ? 0 : f.clock });

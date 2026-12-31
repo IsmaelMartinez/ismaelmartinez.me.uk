@@ -179,7 +179,7 @@ export const DRAM_PAINT = { h: '#ffffff', g: '#b4ccd6', w: '#e4f0f0', a: '#ffd47
 type Reach = readonly [elbowX: number, elbowY: number, x: number, y: number, hand?: 'flat' | 'fist' | 'open' | 'point' | 'two'];
 type Mien = 'plain' | 'pained' | 'wide' | 'meek' | 'glad';
 interface Pose { near: Reach; far: Reach; head?: readonly [number, number]; mien?: Mien; /** Which hand has the bottle, his or anybody's. */ bottle?: 'near' | 'far'; wings?: number }
-const POSES: Readonly<Record<Attitude, Pose>> = {
+export const POSES: Readonly<Record<Attitude, Pose>> = {
   sits: { near: [-2, 6, 4, 10, 'flat'], far: [3, 5, 7, 8, 'fist'], bottle: 'far' },
   // Both hands, in case it comes off.
   head: { near: [-7, -2, -4, -11, 'flat'], far: [7, -2, 5, -11, 'flat'], head: [0, 2], mien: 'pained' },
@@ -195,10 +195,11 @@ const POSES: Readonly<Record<Attitude, Pose>> = {
   offers: { near: [9, 6, 19, 3, 'fist'], far: [4, 6, 6, 9, 'flat'], head: [2, 1], mien: 'glad' },
   offered: { near: [9, 6, 19, 3, 'fist'], far: [4, 6, 6, 9, 'flat'], head: [2, 2], mien: 'glad' },
   wakes: { near: [-6, -2, -5, -11, 'fist'], far: [8, 1, 12, -6, 'open'], head: [0, 0], mien: 'pained', wings: 1 },
-  cross0: { near: [2, 5, 4, -10, 'flat'], far: [4, 4, 5, -9, 'fist'], mien: 'meek', bottle: 'far' },
-  cross1: { near: [0, 6, 4, 8, 'flat'], far: [4, 6, 1, 8, 'fist'], mien: 'meek', bottle: 'far' },
-  cross2: { near: [-4, 5, -1, 2, 'flat'], far: [3, 5, -4, 2, 'fist'], mien: 'meek', bottle: 'far' },
-  cross3: { near: [3, 6, 10, 2, 'flat'], far: [6, 4, 7, 0, 'fist'], mien: 'meek', bottle: 'far' }
+  // One hand does it, and the other goes on holding whatever it has. His is the one with the bottle in it.
+  cross0: { near: [-3, 1, 4, -11, 'flat'], far: [3, 5, 7, 9, 'flat'], mien: 'meek', bottle: 'near' },
+  cross1: { near: [-3, 6, 5, 4, 'flat'], far: [3, 5, 7, 9, 'flat'], mien: 'meek', bottle: 'near' },
+  cross2: { near: [-6, 6, 0, 0, 'flat'], far: [3, 5, 7, 9, 'flat'], mien: 'meek', bottle: 'near' },
+  cross3: { near: [2, 6, 11, 0, 'flat'], far: [3, 5, 7, 9, 'flat'], mien: 'meek', bottle: 'near' }
 };
 
 const FEATHER: Ramp = [rgb('#ffffff'), rgb('#e4dce8'), rgb('#a597b8')];
@@ -356,7 +357,7 @@ function angel(who: Angel, m: Moment, how: Attitude, open: number): Picture {
     }
   };
   // Hands that go to a head go over it.
-  const over = how === 'head' || how === 'drinks' || how.startsWith('cross');
+  const over = how === 'head' || how === 'drinks';
   if (!over) arm('far', farSkin);
   if (his) draw(sheet, GORDON_PAINT, knitted(rowsOf(GORDON_TRUNK)), -10, up);
   else draw(sheet, REMEI_GOWN, rowsOf(REMEI_TRUNK), -7, up);
@@ -425,12 +426,12 @@ const DOES: Record<Angel, Partial<Record<LineKey, Attitude>>> = {
     'wake.morning': 'wakes', 'wake.tuesday': 'head', 'wake.yes': 'two', 'wake.wings': 'head', 'wake.fernando': 'shout', 'wake.paco': 'head', 'wake.said': 'bless', 'moan.angels': 'head', 'moan.angelsBack': 'drinks',
     'share.two': 'head', 'share.time': 'two', 'tell.angels.night': 'point', 'anight.empty': 'head', 'anight.well': 'bless', 'afirst.said': 'drinks', 'tell.angels.job': 'bless', 'ajob.nights': 'shame',
     'tell.angels.halo': 'feels', 'ahalo.table': 'feels', 'ahalo.five': 'shout', 'ang.again': 'shush', 'idle.angels': 'palm', 'tell.angels.bye': 'head',
-    'show.angels.any1': 'palm', 'show.angels.any2': 'head', 'halo.mine': 'shout', 'halo.straight': 'feels', 'halo.bless': 'bless', 'drink.good': 'bless', 'drink.told': 'point', 'drink.hungry': 'palm', 'drink.avia': 'drinks', 'use.copper': 'head'
+    'show.angels.any1': 'palm', 'show.angels.any2': 'head', 'halo.mine': 'shout', 'halo.straight': 'feels', 'halo.bless': 'bless', 'drink.good': 'bless', 'drink.told': 'point', 'drink.hungry': 'palm', 'drink.avia': 'drinks', 'use.copper': 'head', 'pour.again': 'feels', 'pour.done': 'shame'
   },
   remei: {
     'wake.morning': 'head', 'wake.tuesday': 'wakes', 'wake.yes': 'head', 'wake.look': 'point', 'wake.fernando': 'shush', 'wake.paco': 'head', 'wake.said': 'palm', 'moan.angels': 'head', 'moan.angelsBack': 'palm',
     'tell.angels.share': 'two', 'share.two': 'head', 'share.each': 'two', 'anight.empty': 'head', 'tell.angels.first': 'palm', 'afirst.you': 'point', 'ajob.nights': 'point', 'ahalo.table': 'point', 'ahalo.five': 'head',
-    'halo.mine': 'head', 'halo.straight': 'point', 'tell.angels.drink': 'offers', 'drink.petrol': 'offered', 'drink.avia': 'shush', 'use.copper': 'head'
+    'halo.mine': 'head', 'halo.straight': 'point', 'tell.angels.drink': 'offers', 'drink.petrol': 'offered', 'drink.avia': 'shush', 'use.copper': 'head', 'pour.wants': 'point', 'pour.polite': 'palm', 'pour.done': 'head'
   }
 };
 const CROSSES: readonly Attitude[] = ['cross0', 'cross1', 'cross2', 'cross3'];

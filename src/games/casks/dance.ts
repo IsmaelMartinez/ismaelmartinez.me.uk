@@ -11,7 +11,7 @@ import { BLOUSE, BLOUSE_SLEEVE, DOLORS, DOLORS_MOUTH, DOLORS_PAINT, FAR_BLOUSE, 
 import { COLOURS, FACE } from './fernando';
 import { mouthAt, ramp, rgb, Sheet, type Paint, type Picture, type Ramp } from './figure';
 import { arm as sleeved, crease, facet, hand as palmed, tonesOf } from './limbs';
-import { FAR_JEANS, FAR_SKIN, HEAD, JEANS, OPEN, PAINT, SHIRT, shoe, SKIN, TRUNK } from './paco';
+import { bulge, FAR_JEANS, FAR_SKIN, HEAD, JEANS, OPEN, PAINT, SHIRT, shoe, SKIN, TRUNK } from './paco';
 import { stamp } from './pixels';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 
@@ -241,6 +241,8 @@ interface Pose {
   shut: boolean;
   boot: boolean;
   hat: boolean;
+  /** How many casks he has down his trousers. */
+  casks: number;
   /** Him, the night before, with his eyes open. */
   awake?: boolean;
   /** A step of the skirt or the tail. */
@@ -282,6 +284,10 @@ function body(sheet: Floor, p: Pose): void {
       const c = near ? JEANS : FAR_JEANS;
       sheet.limb(6, c, hx, hip + 1, kx, ky);
       sheet.limb(5, c, kx, ky, fx, fy - 4);
+      if (p.casks > i) {
+        sheet.put(hx + way * (near ? 3 : -3), way);
+        bulge(sheet, 0, hip + 7, c);
+      }
       sheet.join();
       sheet.put(fx, way);
       // The left one is the one he lost.
@@ -431,6 +437,7 @@ interface Step {
   shut: readonly [boolean, boolean];
   boot: boolean;
   hat: boolean;
+  casks: number;
   awake: boolean;
 }
 
@@ -444,7 +451,7 @@ function build(s: Step): Picture {
     const turning = barAt(s.beats + 0.15).turn - barAt(s.beats - 0.15).turn;
     return {
       who, ...at, rise: s.still ? 0 : now.rise, feet: feetAt(s.still ? s.beats - 0.001 : s.beats, first, apart, wide(who)),
-      mouth: s.talks[first ? 0 : 1], shut: s.shut[first ? 0 : 1], boot: s.boot, hat: s.hat, awake: s.awake, sway: s.still ? 0 : Math.round(Math.max(-3, Math.min(3, turning * 6 * (at.face[1] < 0 ? 1 : -1))))
+      mouth: s.talks[first ? 0 : 1], shut: s.shut[first ? 0 : 1], boot: s.boot, hat: s.hat, casks: s.casks, awake: s.awake, sway: s.still ? 0 : Math.round(Math.max(-3, Math.min(3, turning * 6 * (at.face[1] < 0 ? 1 : -1))))
     };
   };
   const [his, other] = [one('paco', true), one(s.who, false)];
@@ -490,7 +497,7 @@ function buildAlone(who: Partner, phase: number, way: 1 | -1, squat: number): Pi
   const step = (k: number): Foot => ({ at: [Math.cos(k * Math.PI * 2) * 5 * way, 0], up: Math.max(0, -Math.sin(k * Math.PI * 2)) * 3 });
   const p: Pose = {
     who, at: [0, 0], face: [way, 0], feet: phase < 0 ? [{ at: [-4, 0], up: 0 }, { at: [4, 0], up: 0 }] : [step(phase / 8), step(phase / 8 + 0.5)],
-    rise: -squat, mouth: 0, shut: false, boot: false, hat: false, sway: phase < 0 ? 0 : Math.round(Math.sin((phase / 8) * Math.PI * 2) * 2)
+    rise: -squat, mouth: 0, shut: false, boot: false, hat: false, casks: 0, sway: phase < 0 ? 0 : Math.round(Math.sin((phase / 8) * Math.PI * 2) * 2)
   };
   // She is turned a little to us, so one shoulder is behind her and the other before.
   const by = (near: boolean): number => (who === 'dolors' ? (near ? -8 : 8) * way : 0);
@@ -534,6 +541,8 @@ export interface Couple {
   shut: boolean;
   boot: boolean;
   hat: boolean;
+  /** What he has down his trousers, which waltzes as well. */
+  casks?: number;
   clock: number;
   /** Fernando, and not whoever he will be in the morning; and where they are, when it is not the floor of the pub. */
   awake?: boolean;
@@ -548,7 +557,7 @@ export function drawCouple(ctx: Ctx, p: Couple): void {
   const mouth = (who: 'paco' | Partner) => mouthAt({ talking: p.talking === who, clock: p.clock });
   const blink = (k: number) => Math.sin(p.clock * 1.6 + k) > 0.985;
   const step: Step = {
-    who: p.who, beats: ((beats % ROUND) + ROUND) % ROUND, still: p.stopped, open: Math.round(p.open * 6) / 6, boot: p.boot, hat: p.hat, awake: !!p.awake,
+    who: p.who, beats: ((beats % ROUND) + ROUND) % ROUND, still: p.stopped, open: Math.round(p.open * 6) / 6, boot: p.boot, hat: p.hat, casks: p.casks ?? 0, awake: !!p.awake,
     talks: [mouth('paco'), mouth(p.who)], shut: [blink(0), p.shut || blink(2)]
   };
   show(ctx, x, y, Object.values(step).join(), () => build(step));

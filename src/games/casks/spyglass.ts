@@ -13,6 +13,8 @@ import { wideOf } from './letters';
 import type { LineKey } from './lines/en';
 import { CAST, drawDonkey, drawSheep, HAMISH, passer, person } from './people';
 import { PIXEL, within } from './pixels';
+import { drawVan } from './plumbing';
+import { PLUMBER } from './plumber';
 import { rowsOf } from './puppet';
 import type { Frame } from './render';
 import { signed } from './signs';
@@ -22,7 +24,7 @@ import { ramonAs } from './trolls';
 
 /** The goodbyes, in the order they are shouted in. */
 export const SHOUTS: readonly LineKey[] = [
-  'bye.nuria', 'bye.gap', 'bye.quim', 'bye.fisher', 'bye.fisher2', 'bye.fisher3', 'bye.dolors', 'bye.dolors2', 'bye.donkey', 'bye.gerald', 'bye.gerald2', 'bye.piper', 'bye.best', 'bye.troll', 'bye.angels', 'bye.granny', 'bye.hamish', 'bye.butcher', 'bye.lawyer', 'bye.crowd',
+  'bye.nuria', 'bye.gap', 'bye.quim', 'bye.fisher', 'bye.fisher2', 'bye.fisher3', 'bye.dolors', 'bye.dolors2', 'bye.donkey', 'bye.plumber', 'bye.gerald', 'bye.gerald2', 'bye.piper', 'bye.best', 'bye.troll', 'bye.angels', 'bye.granny', 'bye.hamish', 'bye.butcher', 'bye.lawyer', 'bye.crowd',
   'sail.fernando'
 ];
 /** What Ramon has kept is said again word for word, and he is still there while he says it. */
@@ -100,6 +102,16 @@ const GLOVE = rowsOf(`
   ..yyo...
   ..yyo...`);
 const GLOVES = { y: '#ffd94f', o: '#d99a35', Y: '#fff2a8' };
+const TOWEL = rowsOf(`
+  .wwwwwwwwwww
+  wwwwwwwwwwwW
+  rrrrrrrrrrrr
+  wwwwwwwwwwwW
+  wwwwwwwwwwWW
+  rrrrrrrrrrrr
+  WwwwwwwwwwWW
+  .WWwwwwWWWW.
+  ...WWWW.....`);
 const BROGUE = rowsOf(`
   .....bBBb...
   ....bb..bb..
@@ -273,6 +285,12 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     }
     const lean = Math.round(Math.sin(t * 8) * 2);
     picture(c, GLOVE, GLOVES, cries ? -10 : -54, cries ? -2 : -54, cries ? undefined : j => Math.round((lean * (9 - j)) / 9));
+  } else if (key === 'bye.plumber') {
+    // All of him, and the towel.
+    drawVan(c, 60, FEET - 8, t);
+    person(c, -20, FEET + 8, PLUMBER.waves, { face: 1, clock: t, talking });
+    const swing = Math.round(Math.sin(t * 7) * 4);
+    picture(c, TOWEL, { w: '#fff6e0', W: '#d8c9b8', r: '#d9443f' }, 6, -32 - Math.abs(swing), j => Math.round((swing * j) / 9));
   } else if (key === 'bye.gerald') {
     // As far as there is quay.
     const run = Math.min(1, age / 1.3);
@@ -410,7 +428,7 @@ export function drawSpyglass(ctx: Ctx, f: Frame, says: (who: Speaker) => boolean
   if (!key) return;
   const age = f.still ? 9 : f.line!.age;
   const t = f.still ? 0.4 : f.clock;
-  const talks = (['nuria', 'fisher', 'dolors', 'gerald', 'piper', 'troll', 'gordon', 'hamish', 'crowd', 'quim', 'granny', 'lawyer', 'donkey'] as const).some(says);
+  const talks = (['nuria', 'fisher', 'dolors', 'gerald', 'piper', 'troll', 'gordon', 'hamish', 'crowd', 'quim', 'granny', 'lawyer', 'donkey', 'plumber'] as const).some(says);
   through(ctx, VIEW, t, f.still ? 1 : Math.min(1, 0.3 + age * 4), c => scene(c, key, { t, age, talking: talks }));
 }
 

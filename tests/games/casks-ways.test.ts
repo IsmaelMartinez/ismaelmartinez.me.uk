@@ -112,7 +112,7 @@ describe('Two Casks: over the hill by air', () => {
       return pick(s, 'hill');
     };
     const first = go();
-    expect(first).toEqual(expect.arrayContaining(['throw.hup', 'hup.mine', 'hup.bride', 'hup.score']));
+    expect(first).toEqual(expect.arrayContaining(['throw.hup2', 'hup.mine', 'hup.bride', 'hup.score']));
     expect(s.place).toBe('hill');
     const [second, third] = [go(), go()];
     expect(second).not.toContain('hup.mine');

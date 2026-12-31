@@ -123,7 +123,7 @@ function torn(ctx: Ctx, x: number, y: number, w: number, h: number, c: readonly 
 }
 
 /** A ceiling that hangs in bags of every size, lower in one place than another. */
-function ceiling(ctx: Ctx, wide: number, low: number, sag: number, r: number, c: readonly string[], salt: number): void {
+function ceiling(ctx: Ctx, wide: number, low: number, sag: number, r: number, c: readonly string[], salt: number, from = 0): void {
   const under = (x: number) => low + (rough(x, 74, salt) - 0.4) * sag;
   const lobes: Lobe[] = [];
   for (let row = 0; row < 4; row++) {
@@ -135,7 +135,7 @@ function ceiling(ctx: Ctx, wide: number, low: number, sag: number, r: number, c:
   }
   const cells = new Map<number, Lobe[]>();
   for (const l of lobes) for (let k = Math.floor((l[0] - l[2] * 1.5) / 16); k <= (l[0] + l[2] * 1.5) / 16; k++) cells.set(k, [...(cells.get(k) ?? []), l]);
-  fill(ctx, 0, 0, wide, Math.ceil(low + sag + r), (x, y) => {
+  fill(ctx, 0, from, wide, Math.ceil(low + sag + r) - from, (x, y) => {
     const near = cells.get(Math.floor(x / 16)) ?? [];
     for (let i = near.length - 1; i >= 0; i--) {
       const [cx, cy, size] = near[i];
@@ -275,6 +275,45 @@ function distance(ctx: Ctx, stage: Stage, weather: Weather): void {
   island(ctx, [[wide * 0.27, 9, 0.25, 0.3], [wide * 0.36, 13, 0.34, 0.22]], hills(deep, 0), 8);
   island(ctx, [[wide * 0.7, 13, 0.4, 0.3], [wide * 0.79, 19, 0.5, 0.45], [wide * 0.88, 11, 0.3, 0.24]], hills(pale, 0.15), 15);
   sea(ctx, wide, weather);
+}
+
+/** How many pixels of it there are above the top of the picture, for a frame that is as much taller than it as a phone allows. */
+export const LOFT = 132;
+/** Over a picture of outdoors in a frame taller than the picture: the same sky going on up, from the row it leaves off at. */
+export function paintLoft(ctx: Ctx, stage: Stage, weather: Weather): void {
+  const wide = Math.ceil(farWidth(stage) / PIXEL);
+  const { sky: stops } = LIGHT[weather];
+  const c = HEAP[weather];
+  ctx.save();
+  ctx.translate(0, LOFT * PIXEL);
+  if (weather === 'rain') {
+    // The same bags of it, and then the ones that are straight overhead, which are nearer and darker.
+    for (const [low, sag, r, dark, salt] of [[24, 26, 14, 0, 45], [-12, 24, 17, 0.12, 77], [-50, 24, 20, 0.24, 63], [-92, 22, 24, 0.36, 91]] as const) ceiling(ctx, wide, low, sag, r, c.map(q => mix(q, '#262b40', dark)), salt, -LOFT);
+  } else {
+    const tone = shades(weather === 'fog' ? 8 : 15, ...stops);
+    const up = shades(weather === 'fog' ? 5 : 11, stops[0], weather === 'sun' ? '#1f5fae' : weather === 'wind' ? '#34588a' : '#9dadb4');
+    const sun = Math.round(wide * SUN_AT);
+    const bright = weather === 'sun' ? 1 : weather === 'wind' ? 0.5 : 0.45;
+    fill(ctx, 0, -LOFT, wide, LOFT, (x, y) => {
+      const k = y / LINE + bright * Math.max(0, 1 - Math.hypot((x - sun) * 0.86, y - SUN_Y) / 74) ** 1.8 * 1.05 + streak(x, y, 7) * 0.018;
+      return k >= 0 ? tone(k) : up((-k * LINE) / LOFT);
+    });
+    if (weather === 'sun') {
+      for (const [kind, x, floor, size] of [['small', 0.1, -18, 1.1], ['broad', 0.3, -52, -1], ['tall', 0.62, -22, -0.8], ['small', 0.88, -34, -1.2], ['broad', 0.02, -96, 0.9], ['small', 0.52, -92, 1], ['broad', 0.8, -84, -0.8]] as const) {
+        const { lobes, floor: foot } = CLOUDS[kind];
+        const s = Math.abs(size);
+        const across = Math.max(...lobes.map(l => l[0]));
+        ctx.save();
+        ctx.translate(0, -LOFT * PIXEL);
+        heap(ctx, lobes.map(([u, v, r]) => [x * wide + (size < 0 ? across - u : u) * s, LOFT + floor + (v - foot) * s, r * s]), LOFT + floor, c, Math.round(x * 90) + 3);
+        ctx.restore();
+      }
+    } else {
+      const banks = weather === 'wind' ? ([[0.06, -26, 140, 17], [0.55, -22, 120, 12], [0.3, -58, 170, 20], [0.76, -70, 150, 16], [-0.04, -88, 130, 15], [0.5, -112, 160, 18]] as const) : ([[0.1, -20, 200, 7], [0.55, -38, 220, 6], [-0.05, -62, 210, 8], [0.5, -92, 240, 7]] as const);
+      for (const [x, y, w, h] of banks) torn(ctx, Math.round(x * wide), y, w, h, c, Math.round(x * 100) + 90 - y);
+    }
+  }
+  ctx.restore();
 }
 
 export function paintFar(ctx: Ctx, stage: Stage, weather: Weather): void {

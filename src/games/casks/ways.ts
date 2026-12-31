@@ -6,6 +6,7 @@ import type { LineKey } from './lines/en';
 import type { Place } from './places';
 import { shouted } from './bridge';
 import { overCask } from './uphill';
+import { sipped } from './glass';
 import { blown } from './weekend';
 
 /** How many complaints there are for each weather, after the first. */
@@ -84,7 +85,8 @@ export function goTo(s: Story, place: Place): Beat[] {
     x.place = place;
   }, 'place');
   const tea = place === 'harbour' && s.weather === 'rain' ? court(s) : blown(s, place, s.weather);
-  return [moved, ...(tea.length ? tea : news(s, place))];
+  // Whatever he had in a glass has gone up on the way, before anybody has a word to say about anything else.
+  return [moved, ...sipped(s), ...(tea.length ? tea : news(s, place))];
 }
 
 /** What people have to say to him about what he has been up to since he was last in, one thing at a time. */
@@ -92,6 +94,8 @@ function news(s: Story, place: Place): Beat[] {
   const f = s.flags;
   const ended = times(s, 'ended') > 0;
   const all: readonly (readonly [Place, string, unknown, () => Beat[]])[] = [
+    // Before anything else there, since they are running from the moment somebody hears them.
+    ['square', 'lions', f.served, () => [...say('title', 'lions.cough'), ...say('tower', 'lions.run', 'lions.where')]],
     ['square', 'week', late(s), tuesday],
     ['butcher', 'weekIn', late(s), comeIn],
     // Seen off by everybody, with a speech, and here he is again.
@@ -119,6 +123,8 @@ function news(s: Story, place: Place): Beat[] {
     ['harbour', 'open', f.sawShop && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.open')],
     // The two who were there, on that beach.
     ['beach', 'dent', f.slept, () => [...paco('dent.thanks'), ...say('fernando', 'news.dent')]],
+    ['harbour', 'van', f.served && s.weather !== 'rain' && s.weather !== 'fog', () => [...say('fisher', 'van.nets'), ...say('captain', 'van.ticket')]],
+    ['pub', 'served', f.served, () => say('quim', 'news.served')],
     ['pub', 'round', f.against, () => say('quim', 'news.round')],
     ['pub', 'tea', f.courted && !f.weekend, () => say('quim', 'news.tea')],
     ['pub', 'unpacked', f.weekend, () => say('quim', 'news.unpacked')],
@@ -154,7 +160,7 @@ export function leave(s: Story): Beat[] {
 export function meanwhile(s: Story, ...beats: Beat[]): Beat[] {
   return [
     change(s => void (s.away = true), 'meanwhile'),
-    ...say('title', times(s, 'meanwhile') ? 'mean.title2' : 'mean.title'),
+    ...say('title', (['mean.title', 'mean.title2', 'mean.title3', 'mean.title4'] as const)[Math.min(3, times(s, 'meanwhile'))]),
     again('meanwhile'),
     ...beats,
     change(s => void (s.away = false), 'back')

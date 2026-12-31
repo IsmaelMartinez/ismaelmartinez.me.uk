@@ -82,6 +82,28 @@ export function playLine(play: Play, line: LineKey): void {
   // From the harbour, once everything has stopped to listen.
   if (line === 'mumcall.quiet') play('faraway', 0.13, 1.8);
   if (line === 'sink.clock') play('drip', 0.4, 2.2);
+  // A slip out and a glass in; a drop that comes and one that goes; and what twenty-eight years of thirst sounds like through crockery.
+  if (line === 'water.slip') play('paper', 0.24, 0.5);
+  if (line === 'water.back') play('plop', 0.3, 1.4);
+  if (line === 'water.drip') play('drip', 0.3, 1.3);
+  if (line === 'pour.share' || line === 'sip.gone' || line === 'sip.gone2') {
+    play('gulp', 0.3, 0.2);
+    play('sigh', 0.16, 1.1);
+  }
+  if (line === 'glass.drinks') for (let i = 0; i < 3; i++) play('gulp', 0.34, 0.15 + i * 0.8, 0, undefined, 1 - i * 0.06);
+  if (line === 'glass.lovely') play('plates', 0.2);
+  // Under a gravy boat, among plates.
+  if (line === 'glass.phone') {
+    play('ring', 0.24, 0.1);
+    play('plates', 0.08, 0.3);
+  }
+  if (line === 'glass.turn') play('chain', 0.2, 0.7, 0, 0.35, 1.3);
+  if (line === 'glass.pipes') for (let i = 0; i < 4; i++) play('gulp', 0.24 - i * 0.05, 0.2 + i * 0.4, 0, undefined, 0.7 - i * 0.07);
+  if (line === 'lions.cough') {
+    play('sigh', 0.2, 0.1, 0, 0.5, 0.6);
+    play('splash', 0.36, 1);
+    play('cheer', 0.1, 1.6);
+  }
   // The table, taking it badly.
   if (line.startsWith('serve.')) play('hatch', 0.12 + Number(line.slice(-1)) * 0.05, 0.6);
 }

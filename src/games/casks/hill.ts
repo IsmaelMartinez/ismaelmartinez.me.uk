@@ -414,7 +414,7 @@ function laneSign(ctx: Ctx): void {
 }
 
 /** The sign that has ruined a man's life. */
-const SIGN = { x: 94, top: 104 } as const;
+export const SIGN = { x: 82, top: 104 } as const;
 function sign(ctx: Ctx): void {
   const { x, top } = SIGN;
   slab(ctx, 'rgba(38,26,52,0.26)', x - 6, BACK + 1, 20, 2);
@@ -1360,32 +1360,35 @@ export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says:
   // A parasol is a parasol, whatever comes out of the sky.
   if (weather === 'rain') parasol(ctx, 1404, 300);
   drawCowHome(ctx, 1352, 302, says('cow') || key === 'look.cowHome', says('cow') ? f.clock : t, f.story.items.includes('table') && Math.abs(f.paco.x - 1352) < 300);
+  const mid = SIGN.x * PIXEL + 2;
   // And what it says under that, since he had the towel.
   if (warm(f)) {
     const [r, up] = [boardFor(23, 2, 'warm1', 'warm2'), signed('warm2') ? 14 : 0];
-    slab(ctx, '#3a2632', 188 - r, 274 - up, r * 2 + 4, 20 + up);
-    slab(ctx, '#d9443f', 190 - r, 276 - up, r * 2, 16 + up);
-    slab(ctx, '#f47a62', 190 - r, 276 - up, r * 2, 2);
-    words(ctx, signed('warm1'), 190, 290 - up, 9, '#fff6e0');
-    words(ctx, signed('warm2'), 190, 290, 9, '#fff6e0');
+    slab(ctx, '#3a2632', mid - 2 - r, 274 - up, r * 2 + 4, 20 + up);
+    slab(ctx, '#d9443f', mid - r, 276 - up, r * 2, 16 + up);
+    slab(ctx, '#f47a62', mid - r, 276 - up, r * 2, 2);
+    words(ctx, signed('warm1'), mid, 290 - up, 9, '#fff6e0');
+    words(ctx, signed('warm2'), mid, 290, 9, '#fff6e0');
   }
   // Over all of it whose it is, in chalk, in wee letters, since somebody asked him.
   if (f.story.asked.includes('troll.named')) {
     const r = boardFor(28, 4, 'ramon');
-    slab(ctx, '#3a2632', 188 - r, 184, r * 2 + 4, 22);
-    slab(ctx, '#46655c', 190 - r, 186, r * 2, 18);
-    slab(ctx, '#7f9d8c', 190 - r, 186, r * 2, 2);
-    words(ctx, signed('ramon'), 190, 200, 9, '#fffaf0');
+    slab(ctx, '#3a2632', mid - 2 - r, 184, r * 2 + 4, 22);
+    slab(ctx, '#46655c', mid - r, 186, r * 2, 18);
+    slab(ctx, '#7f9d8c', mid - r, 186, r * 2, 2);
+    words(ctx, signed('ramon'), mid, 200, 9, '#fffaf0');
   }
   // Behind it, for as long as he has his hands over its ears.
   const deaf = f.line?.key === 'tro.sorry3';
-  if (deaf) trollAt(ctx, f, says('troll'));
+  // And once he is off his bridge and turned that way, when what he holds out would lie over its horns.
+  const behind = deaf || (!!f.story.flags.crossed && f.paco.x > POSTS.bank + 20);
+  if (behind) trollAt(ctx, f, says('troll'));
   const cupped = deaf && (f.still || f.line!.age > 0.6);
   if (cupped) cups(ctx, 486, 216, 1);
   goatAt(ctx, f, says('goat'));
   if (cupped) cups(ctx, 516, 232, -1);
   if ((f.story.count.burn ?? 0) >= REGULAR) at(ctx, 0, 0, PIXEL, () => steps(ctx));
-  if (!deaf) trollAt(ctx, f, says('troll'));
+  if (!behind) trollAt(ctx, f, says('troll'));
   at(ctx, 0, 0, PIXEL, () => marks(ctx, f));
   if (inBurn(f)) bather(ctx, f);
   if (f.splash !== null && f.splash < 1.6 && f.cued?.name !== 'climb') at(ctx, 0, 0, PIXEL, () => dunked(ctx, f.still ? 0.7 : f.splash!));

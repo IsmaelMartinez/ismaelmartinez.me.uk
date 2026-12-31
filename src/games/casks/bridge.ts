@@ -118,7 +118,8 @@ export function went(s: Story, spot: Spot): Beat[] {
   // Two of them at the one table.
   const [id, who] = spot === 'granny' ? (times(s, 'used.born') && !asked(s, 'went.born') ? (['born', 'granny'] as const) : (['clock', 'crowd'] as const)) : (WENT[spot] ?? []);
   if (!id || !who || !times(s, `used.${id}`) || asked(s, `went.${id}`) || stirred(s, spot === 'band' ? 'piper' : spot).length) return [];
-  return [...say(who, `went.${id}` as LineKey), ask(`went.${id}`)];
+  // He says which it is that he means, since there have been a good few of them.
+  return [...paco((['went.used', 'went.used2', 'went.used3'] as const)[times(s, 'wents') % 3]), again('wents'), ...say(who, `went.${id}` as LineKey), ask(`went.${id}`)];
 }
 
 // The bout.
@@ -273,7 +274,7 @@ export function flyte(s: Story, id: string): Beat[] {
   const beats = paco(id === 'sorry' ? mine(s)[0] : (`cv.${id}` as LineKey));
   if (id === 'enough') return [...beats, ...say('troll', 'fri.enough'), over, ...prize(s)];
   if (now === 'final') {
-    if (id !== 'wait') return [...beats, ...say('troll', 'tv.no'), ...say('goat', 'goat.back')];
+    if (id !== 'wait') return [...beats, ...say('troll', id === 'tired' ? 'tv.noTired' : 'tv.no'), ...say('goat', 'goat.back')];
     return [
       ...beats, cue('hush'), ...say('title', 'mumcall.quiet'), cue('ring'), ...say('troll', 'mumcall.what'), ...paco('mumcall.foryou'), over,
       cue('gasp'), ...say('title', 'mumcall.goes'), ...say('troll', 'mumcall.back', 'mumcall.scarf', 'mumcall.eating', 'mumcall.cross'), flag('crossed', 'cross'),

@@ -1143,11 +1143,26 @@ export function streamer(ctx: Ctx, text: string, t: number, wind: boolean): void
 }
 
 /** The water, which comes out of the pedestal on both sides and goes round again. */
-export function spouts(ctx: Ctx, t: number): void {
+const LION = '.mMMm. mMyyMm mMkykM MyyyyM .MyoM. ..kk..';
+/** Four lions, whom it has been asked of since 1974. Until somebody has seen to it, `runs` is false, and what comes out is a cough. */
+export function spouts(ctx: Ctx, t: number, runs: boolean): void {
+  const bronze = { m: '#8fc0a4', M: '#4f8a78', y: '#6fa890', o: '#3a6a60', k: '#24343c' };
+  for (const x of [540, 576]) picture(ctx, LION, bronze, x - 6, 232);
+  for (const x of [553, 563]) picture(ctx, LION, bronze, x - 6, 250);
+  if (!runs) {
+    // One at a time, one drop each.
+    for (const [i, x, y] of [[0, 539, 244], [1, 552, 262], [2, 562, 262], [3, 575, 244]] as const) {
+      const k = (t * 0.35 + i * 0.25) % 1;
+      if (k < 0.5) slab(ctx, '#a9e2ee', x, y + Math.round(k * k * 60) * 2, 2, 4);
+    }
+    return;
+  }
+  // The two in front, straight down.
+  for (const x of [552, 562]) for (let i = 0; i < 11; i++) slab(ctx, ['#ffffff', '#c4ecf2', '#8ed0dc'][((i - Math.floor(t * 22)) % 3 + 3) % 3], x, 262 + i * 2, i > 7 ? 4 : 2, 2);
   at(ctx, 0, 0, PIXEL, () => {
     for (const s of [-1, 1]) {
       const from = s < 0 ? 270 : 292;
-      const reach = (k: number): readonly [number, number] => [from + s * k * 14, 120 - Math.sin(Math.min(1, k * 1.5) * Math.PI) * 3 + k * k * 18];
+      const reach = (k: number): readonly [number, number] => [from + s * k * 16, 120 - Math.sin(Math.min(1, k * 1.5) * Math.PI) * 3 + k * k * 18];
       for (let i = 0; i < 26; i++) {
         const [x, y] = reach(i / 25);
         const lump = Math.floor(i - t * 26) & 7;

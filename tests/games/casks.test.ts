@@ -9,7 +9,7 @@ import {
   EXCUSES, ITEMS, SPITE, VERBS, act, begin, choices, choose, combine, createStory, handle, plain, restore, run, visible,
   type Beat, type Excuse, type Flag, type Item, type Story, type Weather
 } from '../../src/games/casks/story';
-import { LATE, finish, flat, follow, goTo, join, learn, moanUntil, obey, pick, play, said, staged, uphill, wander } from './casks-play';
+import { LATE, finish, flat, follow, goTo, join, learn, moanUntil, obey, onward, pick, play, said, staged, uphill, wander } from './casks-play';
 
 describe('Two Casks: chapter one, up to the hat', () => {
   it('plays from the beach to the top of the steeple', () => {
@@ -61,7 +61,9 @@ describe('Two Casks: chapter one, up to the hat', () => {
     expect(s.talk).toBeNull();
     play(s, 'talk', 'dolors');
     for (let i = 0; i < 3; i++) pick(s, flat(s));
-    expect(pick(s, flat(s))).toContain('bill.steeple');
+    // It comes a length at a time, and there is always more of it.
+    expect(pick(s, flat(s)).at(-1)).toBe('bill.compare');
+    expect(onward(s)).toContain('bill.steeple');
     play(s, 'take', 'loaf');
     expect(play(s, 'use', 'granny', 'button')).toContain('gran.double');
     expect(s.items).toContain('goodoil');
@@ -113,7 +115,8 @@ describe('Two Casks: chapter one, up to the hat', () => {
     expect(play(s, 'use', 'hamish', 'list')).toContain('throw.rain');
     moanUntil(s, 'wind');
     expect(s.flags.done).toBeUndefined();
-    const last = play(s, 'use', 'hamish', 'list');
+    // They want a speech, and he may give them one or not.
+    const last = [...play(s, 'use', 'hamish', 'list'), ...onward(s)];
     expect(last).toEqual(expect.arrayContaining(['hat.pancetta', 'hat.given', 'mean.pancetta', 'down.pipe', 'down.go']));
     expect(s.items).toContain('pancetta');
     expect(s.place).toBe('square');
@@ -283,6 +286,15 @@ describe('Two Casks: chapter one, up to the hat', () => {
       listen(beats);
       run(left, beats);
     }
+    // And whoever has been waved off is told what the queue is waiting for.
+    const tuesday = Object.assign(staged('harbour', 'sun', LATE, ['full', 'table', 'boot']), { count: { ended: 1 } });
+    for (let i = 0; i < 2; i++) {
+      const beats = hint(tuesday);
+      listen(beats);
+      run(tuesday, beats);
+    }
+    for (let i = 0; i < 40 && !tuesday.asked.includes('week.fed'); i++) follow(tuesday, step(tuesday).move);
+    expect(tuesday.asked).toContain('week.fed');
     // Every hint there is comes up for somebody, as a nudge and as plain words.
     expect(HINTS.flatMap(id => [`hint.${id}`, `hint.${id}2`]).filter(line => !given.has(line))).toEqual([]);
   });
@@ -367,6 +379,7 @@ describe('Two Casks: chapter one, up to the hat', () => {
     play(s, 'talk', 'dolors');
     pick(s, 'um');
     for (let i = 0; i < 4; i++) pick(s, flat(s));
+    onward(s);
     expect(s.flags.bill).toBe(true);
     // Two that everybody knows are never enough, wherever she starts.
     for (let turn = 0; turn < 6; turn++) {
@@ -464,9 +477,10 @@ describe('Two Casks: chapter one, up to the hat', () => {
       run(twin, choose(twin, bouts === 1 ? said.find(id => id !== excuse)! : flat(twin)));
       const { talk, duel } = twin;
       twin = back(twin);
-      expect({ talk: twin.talk, duel: twin.duel }).toEqual(talk === 'dolors' ? { talk, duel } : { talk: null, duel: createStory().duel });
+      expect({ talk: twin.talk, duel: twin.duel }).toEqual(talk === 'dolors' ? { talk, duel } : { talk: bouts === 4 ? 'bill' : null, duel: createStory().duel });
     }
     expect(bouts).toBe(5);
+    onward(twin);
     expect(twin.flags.bill).toBe(true);
     // Quim may be waiting for one.
     const beer = inPub();

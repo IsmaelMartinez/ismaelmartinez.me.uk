@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WITNESSES } from '../../src/games/casks/echoes';
 import { spotIn, type Place } from '../../src/games/casks/places';
-import { act, choices, choose, handle, restore, run, visible, type Item, type Story, type Talker } from '../../src/games/casks/story';
+import { act, choices, handle, restore, run, visible, type Item, type Story, type Talker } from '../../src/games/casks/story';
 import { SPEECH } from '../../src/games/casks/talk';
 import { goTo as walk } from '../../src/games/casks/ways';
 import { EARLY, LATE, pick, play, said, staged } from './casks-play';
@@ -36,6 +36,8 @@ describe('Two Casks: which war it was', () => {
 describe('Two Casks: whoever comes back', () => {
   it('finds Tuesday waiting for one thing, and leaves it better', () => {
     const s = back('harbour', []);
+    // He had heard the lions before he sailed.
+    s.asked.push('news.lions');
     expect(said(walk(s, 'square'))).toEqual(['week.today', 'week.long', 'week.sunday', 'week.second']);
     s.place = 'square';
     // First in the queue, and nothing gets him out of it.
@@ -47,6 +49,8 @@ describe('Two Casks: whoever comes back', () => {
     expect(said(walk(s, 'butcher'))).toContain('week.others');
     Object.assign(s, { place: 'butcher', items: ['rubbed'] });
     expect(visible(s)).toContain('hamish');
+    // Each of them has a word of their own about it, once.
+    expect(play(s, 'talk', 'dolors')).toEqual(['week.in.dolors']);
     expect(play(s, 'talk', 'dolors')).toEqual(['week.after']);
     const fed = play(s, 'give', 'carme', 'rubbed');
     expect(fed).toEqual(expect.arrayContaining(['week.oil', 'week.first', 'week.quim', 'week.next']));
@@ -121,10 +125,17 @@ describe('Two Casks: small things with an end', () => {
     act(s, 'talk', 'captain');
     play(s, 'talk', 'captain');
     expect(ids(s)).toEqual(['todo', 'bye']);
-    const told = [0, 1, 2, 3].flatMap(() => said(choose(s, 'todo')).concat((pick(s, 'todo'), [])));
+    const told: string[] = [];
+    for (let i = 0; i < 9 && ids(s).includes('todo'); i++) told.push(...pick(s, 'todo').slice(1));
     expect(told).toContain('todo.hill');
     expect(told).toContain('pend.paid');
     for (const line of ['pend.troll', 'pend.halo', 'pend.gerald']) expect(told).not.toContain(line);
+    // Each of them once, and then there is nothing more to ask, until something has happened.
+    expect(new Set(told).size).toBe(told.length);
+    expect(ids(s)).not.toContain('todo');
+    s.flags.washed = true;
+    if (!s.talk) play(s, 'talk', 'captain');
     expect(ids(s)).toContain('todo');
+    expect(pick(s, 'todo')).toContain('todo.tide');
   });
 });

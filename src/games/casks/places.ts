@@ -42,7 +42,8 @@ export const SPOTS = [
   // The beach, last night.
   'dry', 'hollow',
   // The saloon of the old ferry.
-  'hatch', 'belts', 'notice', 'tables', 'service', 'roll', 'teapot', 'porthole', 'heap', 'case', 'waiter'
+  'hatch', 'belts', 'notice', 'tables', 'service', 'roll', 'teapot', 'porthole', 'heap', 'case', 'waiter',
+  'van'
 ] as const;
 export type Spot = (typeof SPOTS)[number];
 
@@ -99,7 +100,8 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     gull: { box: [1096, 176, 42, 40], stand: [1146, 308] },
     sign: { box: [1168, 208, 48, 84], stand: [1146, 314] },
     captain: { box: [1218, 210, 58, 90], stand: [1146, 314] },
-    booth: { box: [1276, 178, 104, 118], stand: [1412, 316] }
+    booth: { box: [1276, 178, 104, 118], stand: [1412, 316] },
+    van: { box: [1388, 246, 84, 54], stand: [1500, 318] }
   },
   pub: {
     sky: { box: [104, 122, 60, 66], stand: [134, 306] },
@@ -134,7 +136,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     sky: { box: [0, 4, 1700, 110], stand: [600, 312] },
     sea: { box: [500, 164, 90, 34], stand: [580, 308] },
     lane: { box: [40, 196, 70, 104], stand: [70, 318] },
-    bridge: { box: [150, 196, 82, 104], stand: [244, 316] },
+    bridge: { box: [120, 196, 92, 104], stand: [244, 316] },
     burn: { box: [280, 316, 116, 44], stand: [214, 332] },
     troll: { box: [270, 114, 114, 160], stand: [240, 318] },
     goat: { box: [478, 200, 78, 104], stand: [216, 322] },
@@ -212,9 +214,11 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     nuria: { box: [104, 210, 46, 90], stand: [74, 324] },
     carme: { box: [152, 198, 50, 102], stand: [74, 324] },
     granny: { box: [208, 216, 58, 86], stand: [264, 330] },
-    fisher: { box: [266, 208, 48, 92], stand: [330, 326] },
-    hamish: { box: [348, 180, 76, 122], stand: [448, 326] },
+    fisher: { box: [266, 208, 44, 92], stand: [330, 326] },
+    lawyer: { box: [310, 194, 44, 106], stand: [330, 326] },
+    hamish: { box: [354, 180, 70, 122], stand: [448, 326] },
     dolors: { box: [482, 194, 58, 106], stand: [448, 326] },
+    captain: { box: [546, 196, 54, 104], stand: [598, 326] },
     quim: { box: [614, 206, 50, 94], stand: [598, 326] }
   },
   // The floor goes down to the right, and so does whoever walks on it.
@@ -272,11 +276,11 @@ export const ENTRY: Record<Place, Partial<Record<Place, readonly [number, number
 export type Cast =
   | 'gull' | 'cow' | 'crab' | 'captain' | 'fisher' | 'mum' | 'crowd' | 'dolors' | 'quim' | 'granny' | 'lawyer' | 'donkey'
   | 'nuria' | 'hamish' | 'tower' | 'piper' | 'gerald' | 'avia' | 'ferran' | 'dog'
-  | 'troll' | 'goat' | 'sheep' | 'gordon' | 'remei' | 'carme';
+  | 'troll' | 'goat' | 'sheep' | 'gordon' | 'remei' | 'carme' | 'plumber';
 export const HEADS: Record<Place, Partial<Record<Cast, readonly [number, number]>>> = {
   beach: { gull: [894, 168], cow: [1086, 222], crab: [258, 282] },
   harbour: { gull: [1116, 174], captain: [1246, 212], fisher: [908, 212], mum: [686, 198], crowd: [370, 200], dolors: [370, 200] },
-  pub: { crowd: [330, 196], dolors: [736, 166], quim: [596, 198], granny: [296, 208], lawyer: [178, 226], donkey: [492, 184], gerald: [236, 194] },
+  pub: { crowd: [330, 196], dolors: [736, 166], quim: [596, 198], granny: [296, 208], lawyer: [178, 226], donkey: [492, 184], gerald: [236, 194], plumber: [946, 176] },
   shop: { gerald: [452, 160] },
   square: { gull: [1054, 40], nuria: [825, 212], hamish: [702, 182], tower: [932, 156], piper: [150, 206], crowd: [600, 150] },
   house: { avia: [404, 166], ferran: [634, 200], dog: [334, 262], lawyer: [560, 262] },
@@ -286,7 +290,7 @@ export const HEADS: Record<Place, Partial<Record<Cast, readonly [number, number]
   wreck: { crab: [586, 244] },
   night: { gull: [894, 168], cow: [1254, 180], crab: [258, 282], donkey: [632, 124] },
   // Whoever is on the quay is seen through the telescope.
-  deck: { captain: [392, 214], fisher: [114, 58], dolors: [114, 58], gerald: [114, 58], piper: [114, 58], troll: [114, 58], gordon: [114, 58], hamish: [114, 58], nuria: [114, 58], crowd: [114, 58], quim: [114, 58], granny: [114, 58], lawyer: [114, 58], donkey: [114, 58] }
+  deck: { captain: [392, 214], fisher: [114, 58], dolors: [114, 58], gerald: [114, 58], piper: [114, 58], troll: [114, 58], gordon: [114, 58], hamish: [114, 58], nuria: [114, 58], crowd: [114, 58], quim: [114, 58], granny: [114, 58], lawyer: [114, 58], donkey: [114, 58], plumber: [114, 58] }
 };
 
 type Moved = { spots: Partial<Record<Spot, SpotPlace>>; heads: Partial<Record<Cast, readonly [number, number]>> };

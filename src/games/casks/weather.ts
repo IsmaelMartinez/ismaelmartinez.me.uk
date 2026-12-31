@@ -162,13 +162,14 @@ export function afloat(ctx: Ctx, weather: Weather, t: number, out: number): void
 
 const wrapped = (x: number, w: number): number => ((x % w) + w) % w;
 
-export function rainfall(ctx: Ctx, t: number, camera: number): void {
+export function rainfall(ctx: Ctx, t: number, camera: number, lands = true): void {
   for (let i = 0; i < 150; i++) {
     const deep = hash01(i, 69);
     const y = (hash01(i, 61) * H + t * (360 + deep * 300)) % H;
     const x = wrapped(hash01(i, 67) * (W + 80) - y * 0.16 - camera * (0.4 + deep * 0.8), W);
     stroke(ctx, RAIN[Math.floor(deep * 3)], 1, x, y, x - 1.6 - deep * 1.4, y + 5 + deep * 12);
   }
+  if (!lands) return;
   // Where it lands: a splash that opens and is gone.
   for (let i = 0; i < 22; i++) {
     const turn = t * 2.6 + hash01(i, 83);

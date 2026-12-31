@@ -48,7 +48,20 @@ function slices(c: Ctx): void {
     ..hhhhhhhhhhhhhh..`, 1, 12);
 }
 
+const TUMBLER = (inside: string): string => `
+  ..SwS......SSS..
+  .S...SSSSSS...z.
+  .wS..........Sz.
+  .wSSSwwSSSSSSSz.
+  ${inside}
+  .wwSSSSSSSSSSzz.
+  .wllwllllllUUuz.
+  ..zzzzzzzzzzzz..`;
+
 const DRAW: Record<Icon, (c: Ctx) => void> = {
+  // So clean that there is hardly any of it, and the same with some weather in it.
+  glass: c => art(c, TUMBLER(Array.from({ length: 9 }, (_, i) => (i === 1 ? '.wSww.....S.lSz.' : '.wS.w.......lSz.')).join('\n  ').replace(/\./g, 's')), 2, 2),
+  water: c => art(c, TUMBLER(['.wSllllllllllSz.', '.wSlwwllluuluSz.', ...Array.from({ length: 7 }, (_, i) => (i % 3 ? '.wSuwuuuuuuUUSz.' : '.wSuwulluuuUUSz.'))].join('\n  ')), 2, 2),
   // In a clean handkerchief, with the best end of it looking out.
   pancetta: c => {
     art(c, `

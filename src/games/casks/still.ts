@@ -973,6 +973,14 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
       }
     }
   }
+  if (line === 'pour.share' || line === 'pour.done') {
+    // Off the end of the table by itself, and back with nothing in it but the light.
+    const [from, to] = line === 'pour.share' ? [0, 1] : [1, 0];
+    const k = from + (to - from) * near(age / 0.8);
+    const [gx, gy] = [Math.round((522 + (800 - 522) * k) / 2) * 2, Math.round((222 + (114 - 222) * k - Math.sin(k * Math.PI) * 40) / 2) * 2];
+    const full = line === 'pour.share' && age < 1.3;
+    if (k > 0) picture(ctx, SMALL, full ? { g: '#cfe2e8', w: '#f0f8f8', a: '#ffd47a', A: '#e89a34', b: '#a8c0cc' } : { g: '#cfe2e8', w: '#ffffff', a: '#dfeef2', A: '#c4d8e0', b: '#a8c0cc' }, gx, gy);
+  }
   const past = f.still ? 99 : f.clock - woken;
   if (past > 0.8 && past < 11) {
     dust(ctx, HIS[0], 118, past - 0.8);

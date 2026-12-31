@@ -40,7 +40,8 @@ export const STIRRED: Record<Event, Partial<Record<Speaker | Spot, readonly Spea
 
 /** The latest first, until he is leaving: then the dinner, the dishes and goodbye, and nothing after that. */
 export function stirred(s: Story, who: string): Beat[] {
-  const all = EVENTS.filter(e => STIRRED[e][who as Spot] && HAPPENED[e](s));
+  // Once the whole island has eaten together nobody is still talking about a dinner.
+  const all = EVENTS.filter(e => STIRRED[e][who as Spot] && HAPPENED[e](s) && (e === 'table' || !s.flags.against));
   const event = (HAPPENED.table(s) ? all.filter(e => e !== 'bridge' && e !== 'angels') : all.reverse()).find(e => !asked(s, `stir.${e}.${who}`));
   if (!event || asked(s, `stir.table.${who}`)) return [];
   const key = `stir.${event}.${who}`;
@@ -50,7 +51,8 @@ export function stirred(s: Story, who: string): Beat[] {
 /** Whoever is still waiting for a goodbye, by where they are. */
 const GOODBYES = { pub: ['quim', 'dolors', 'granny', 'lawyer', 'donkey'], square: ['nuria', 'hamish', 'piper'], harbour: ['fisher'] } as const;
 export const waiting = (s: Story, place: keyof typeof GOODBYES): boolean =>
-  HAPPENED.table(s) && (GOODBYES[place].some(who => !asked(s, `stir.table.${who}`)) || (place === 'harbour' && !!s.flags.gerald && !asked(s, 'stir.table.gerald')));
+  // Whoever has been waved off once has had his goodbyes.
+  HAPPENED.table(s) && !times(s, 'ended') && (GOODBYES[place].some(who => !asked(s, `stir.table.${who}`)) || (place === 'harbour' && !!s.flags.gerald && !asked(s, 'stir.table.gerald')));
 
 /** The same thing done again, which is when it gets interesting. */
 const nth = (s: Story, what: string, ...ways: (() => Beat[])[]): Beat[] => [...ways[Math.min(times(s, what), ways.length - 1)](), again(what)];

@@ -3,7 +3,7 @@
  * the beach, and left her case in it. Nobody has to fetch it, and if nobody
  * does then nothing afterwards says a word about it.
  */
-import { again, ask, asked, cue, flag, gain, has, lose, oneTomato, paco, say, times, type Beat, type Item, type Story, type Verb } from './beats';
+import { again, ask, asked, change, cue, flag, gain, has, lose, oneTomato, paco, say, times, type Beat, type Item, type Story, type Verb } from './beats';
 import type { LineKey } from './lines/en';
 import type { Place, Spot } from './places';
 import { goTo } from './ways';
@@ -58,10 +58,11 @@ export function outside(s: Story, verb: Verb, item?: Item): Beat[] | null {
   return verb === 'use' ? [...paco('use.wreckHinge'), ask('hinge')] : null;
 }
 
-/** He gets down off it for a pound, which he gives back, or for a tomato, which he knows what to do with. */
-function tip(s: Story, item: 'pound' | 'tomato'): Beat[] {
+export type Tip = 'pound' | 'tomato' | 'rubbed';
+/** He gets down off it for a pound, which he gives back, or for a tomato, which he knows what to do with, or for one that has been seen to already. */
+function tip(s: Story, item: Tip): Beat[] {
   return [
-    ...(item === 'pound' ? [...say('title', 'tip.pound'), ...paco('tip.change')] : [...say('title', 'tip.tomato'), ...oneTomato(s), ...say('title', 'tip.rubs'), ...paco('tip.here'), ask('rubbed')]),
+    ...(item === 'pound' ? [...say('title', 'tip.pound'), ...paco('tip.change')] : item === 'rubbed' ? [...say('title', 'tip.rubbed'), lose('rubbed'), ...paco('tip.here'), ask('rubbed')] : [...say('title', 'tip.tomato'), ...oneTomato(s), ...say('title', 'tip.rubs'), ...paco('tip.here'), ask('rubbed')]),
     ask('tipped'), ...say('title', 'tip.case'), gain('case'), ...paco('tip.light')
   ];
 }
@@ -77,7 +78,7 @@ export function aboard(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | 
   if (spot === 'hatch' && verb === 'use' && !item) return goTo(s, 'beach');
   if (spot === 'waiter' || spot === 'case') {
     if (item && tipped(s)) return paco('waiter.enough');
-    if (item === 'pound' || item === 'tomato') return tip(s, item);
+    if (item === 'pound' || item === 'tomato' || item === 'rubbed') return tip(s, item);
     if (item) return null;
     if (spot === 'case') return verb === 'use' || verb === 'take' ? [...paco('take.case'), ask('waiter')] : null;
     if (verb === 'look' && tipped(s)) return paco(s.flags.weekend ? 'look.waiterMonday' : 'look.waiterDone');
@@ -99,6 +100,11 @@ const TAKEN: readonly Spot[] = ['belts', 'notice', 'tables', 'service', 'teapot'
 
 /** Whether it is her case he has, and she is where there is room to put it down. */
 export const delivers = (s: Story): boolean => has(s, 'case') && s.weather === 'rain' && !!s.flags.courted;
+
+/** She has seen what he has under his arm, and she is not going to wait for the weather. */
+export const callsRain = (): Beat[] => [
+  ...say('captain', 'case.sees'), change(x => void (x.weather = 'rain'), 'weather'), again('moans'), ...say('title', 'case.pours'), ...unpack()
+];
 
 /** In the booth, in the rain, with both of them. */
 export function unpack(): Beat[] {

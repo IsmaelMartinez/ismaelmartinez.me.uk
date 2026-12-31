@@ -16,6 +16,7 @@ export { drawLastBeach, lastBeach, lastBeachNear, nightLook, nightWords, underMo
 export { createNights, nightMouth } from './lastnight';
 export { manor, manorNear } from './manor';
 export { elsewhere } from './meantime';
+export { drawPlumbing, drawVan, plumbing } from './plumbing';
 export { drawGap, GAP, gapAt, shouted, VIEW } from './spyglass';
 export { blinded, drawDram, drawStill, still, stillNear, swigs, unpacked } from './still';
 export { drawTenant } from './tenants';

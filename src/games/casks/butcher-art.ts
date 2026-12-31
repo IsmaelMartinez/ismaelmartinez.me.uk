@@ -236,6 +236,8 @@ const MOODS: Partial<Record<LineKey, Mood>> = {
   'cut.plate': { way: 'him' }, 'cut.knife': { way: 'him', mouth: 'open' }, 'cut.hamish': { way: 'about', mouth: 'eats', down: true }, 'cut.dolors': { way: 'about', mouth: 'eats', down: true }, 'cut.fisher': { way: 'about', mouth: 'eats', down: true }, 'cut.lawyer': { way: 'about', mouth: 'eats', down: true }, 'crumb.one': { way: 'about', mouth: 'eats', down: true },
   'crumb.no': { way: 'chair', arms: 'point', mouth: 'wide', stare: true }, 'crumb.get': { way: 'him', stare: true }, 'tue.crowd': { way: 'him', arms: 'cap', mouth: 'wide' }
 };
+/** Whoever he is pointing at, and for as long as they are answering. */
+const blamed = (key: LineKey | undefined | null): Guest | null => (/^(ask|tell)\.others\.(?!all)/.test(key ?? '') ? (key!.split('.')[2] as Guest) : null);
 const AT_QUIM: readonly LineKey[] = ['air.glass', 'air.stood', 'air.bill', 'air.yours', 'air.pays'];
 /** What some of them do with their arms, whoever is talking. */
 const ARMS: Partial<Record<LineKey, Partial<Record<Guest, Arms>>>> = {
@@ -252,6 +254,8 @@ function moodOf(f: Frame): readonly [Mood, number] {
   if (key === 'air.look') return [{ way: age < 1.5 ? 'left' : 'right' }, 0];
   if (key === 'air.sleeves') return [age < 1.8 ? { way: 'right' } : { way: 'him', stare: true }, f.paco.x];
   if (key === 'crumb.look') return [age < 1.8 ? { way: 'about', down: true } : { way: 'him', stare: true }, STANDS];
+  const who = blamed(key);
+  if (who) return [{ way: 'him', stare: true }, PARTY[who]];
   if (AT_QUIM.includes(key)) return [{ way: 'him' }, PARTY.quim];
   if (key === 'air.faints') return [MOODS[key]!, 500];
   const mood = MOODS[key];
@@ -270,8 +274,10 @@ const handsOf = (who: Guest, f: Frame): Arms | null => {
 function party(ctx: Ctx, f: Frame, says: Says): void {
   const key = f.line?.key ?? null;
   const age = f.still ? 9 : (f.line?.age ?? 0);
-  const speaker = f.speaking && f.speaking in PARTY ? PARTY[f.speaking as Guest] : null;
+  const pointed = blamed(key);
+  const speaker = pointed ? PARTY[pointed] : f.speaking && f.speaking in PARTY ? PARTY[f.speaking as Guest] : null;
   const there = seenThem(f);
+  const sat = fainted(f);
   for (const who of ['lawyer', 'captain', 'carme', 'nuria', 'granny', 'fisher', 'hamish', 'dolors', 'quim'] as const) {
     const mine = who === 'nuria' || who === 'carme';
     if (mine && !there) continue;
@@ -288,7 +294,10 @@ function party(ctx: Ctx, f: Frame, says: Says): void {
     if (fed && who === 'carme') person(ctx, x, 306, CARME.floor, { ...p, face: -1 });
     else if (fed) floored(ctx, x - 8, 308, CAST.nuria, 'nuria', { ...p, face: 1 });
     else if (who === 'granny') enthroned(ctx, x, 304, p);
-    else person(ctx, x, who === 'lawyer' || who === 'captain' ? 300 : 304, who === 'captain' ? herLook(f.story) : LOOKS[who], p);
+    else if (who === 'quim' && sat) {
+      crated(ctx, x);
+      person(ctx, x, 282, DRY, { ...p, sitting: true });
+    } else person(ctx, x, who === 'lawyer' || who === 'captain' ? 300 : 304, who === 'captain' ? herLook(f.story) : LOOKS[who], p);
     if (who === 'nuria' && !fed) banana(ctx, x + face * 14, 262);
     if (who === 'lawyer' && key === 'air.abstain') for (let i = 0; i < 3; i++) {
       slab(ctx, '#33202c', x + 18 + i * 4, 250 - i * 4, 18, 24);
@@ -313,13 +322,33 @@ function party(ctx: Ctx, f: Frame, says: Says): void {
 function seenThem(f: Frame): boolean {
   const key = f.line?.key;
   if (key === 'air.shop') return true;
+  // While he is still pointing at the others there is nobody at the door, whoever is talking or nobody.
+  if (f.story.talk === 'others' || key?.includes('.others.')) return (shown.two = false);
   const before: readonly string[] = ['see', 'hooks', 'hand', 'paco', 'never', 'polite', 'so', 'we', 'twice', 'abstain', 'nine', 'upset', 'others', 'look', 'one', 'glass', 'stood', 'bill'];
   if (key?.startsWith('air.')) return (shown.two = !before.includes(key.slice(4)));
   if (f.cued?.name === 'gasp' || f.cued?.name === 'bell') return shown.two;
   return (shown.two = true);
 }
-/** What this telling of it has got to: the sun is up, and the two of them are in. */
-const shown = { sun: false, two: true };
+/** What this telling of it has got to: the sun is up, the two of them are in, and Quim has been picked up off the floor. */
+const shown = { sun: false, two: true, sat: true };
+
+/** Whether Quim has been put on something, which he is from when he comes round. */
+function fainted(f: Frame): boolean {
+  const key = f.line?.key;
+  if (f.story.flags.against) return false;
+  if (f.story.talk === 'others' || key?.includes('.others.')) return (shown.sat = false);
+  if (key?.startsWith('air.')) return (shown.sat = ['air.sleeves', 'air.mind', 'air.first'].includes(key));
+  if (!key && (f.cued?.name === 'gasp' || f.cued?.name === 'bell')) return shown.sat;
+  return (shown.sat = true);
+}
+
+/** A crate that had chops in it, once. */
+function crated(ctx: Ctx, x: number): void {
+  slab(ctx, '#2a1a28', x - 20, 276, 34, 30);
+  slab(ctx, '#a8703f', x - 18, 278, 30, 26);
+  for (const d of [8, 17]) slab(ctx, '#6f4428', x - 18, 278 + d, 30, 2);
+  slab(ctx, '#d59a5c', x - 18, 278, 30, 2);
+}
 
 function banana(ctx: Ctx, x: number, y: number): void {
   picture(ctx, `
@@ -480,11 +509,7 @@ function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
     else if (who === 'nuria' || who === 'dolors' || who === 'hamish') floored(ctx, x, 308, CAST[who], who, p);
     else if (who === 'lawyer') person(ctx, x, 304, CAST.lawyer, p);
     else {
-      // On a crate that had chops in it, once.
-      slab(ctx, '#2a1a28', x - 20, 276, 34, 30);
-      slab(ctx, '#a8703f', x - 18, 278, 30, 26);
-      for (const d of [8, 17]) slab(ctx, '#6f4428', x - 18, 278 + d, 30, 2);
-      slab(ctx, '#d59a5c', x - 18, 278, 30, 2);
+      crated(ctx, x);
       person(ctx, x, 282, LOOKS[who], p);
     }
     if (who === 'nuria' || cleared) continue;
@@ -559,7 +584,7 @@ export function butcherLook(s: Story, line: LineKey | null, age: number): number
 }
 
 /** Whether it is a picture of its own, with no shop in front of it. */
-export const butcherClose = (f: Frame): boolean => ['thin', 'huge', 'bread'].includes(closing(f)!);
+export const butcherClose = (f: Frame): boolean => ['thin', 'huge', 'bread', 'hand'].includes(closing(f)!);
 /** Whether he is in one of these, and is not to be drawn a second time. */
 export const butcherHas = (f: Frame): boolean => f.story.place === 'butcher' && !f.story.away && (!!working(f) || closing(f) !== null);
 
@@ -647,7 +672,8 @@ export function drawButcher(ctx: Ctx, f: Frame, weather: Weather, t: number, say
       // On a Tuesday they come in after him, and she is on the other side of the glass.
       if (against && !late(s)) return;
       if (against) {
-        crowd(ctx, f.cued?.name === 'cheer' ? MOODS['tue.crowd']! : key === 'week.hand' ? { way: 'him' } : { way: 'about', mouth: f.cued?.name === 'eat' ? 'eats' : undefined }, t, key === 'week.hand' ? PARTY.quim : f.paco.x, 0);
+        crowd(ctx, f.cued?.name === 'cheer' ? MOODS['tue.crowd']! : { way: 'about', mouth: f.cued?.name === 'eat' ? 'eats' : undefined }, t, f.paco.x, 0);
+        shopFront(ctx);
         return party(ctx, f, says);
       }
       const [mood, him] = moodOf(f);

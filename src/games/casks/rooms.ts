@@ -5,7 +5,7 @@
  *
  * The keys are made from the names, `take.<thing>` or `show.<thing>.<item>`.
  */
-import { again, ask, asked, cue, oneOf, paco, say, times, type Beat, type Item, type Speaker, type Story, type Verb } from './beats';
+import { again, ask, asked, cue, has, oneOf, paco, say, times, type Beat, type Item, type Speaker, type Story, type Verb } from './beats';
 import type { LineKey } from './lines/en';
 import type { Spot } from './places';
 
@@ -176,16 +176,27 @@ const MORE = ['war.more1', 'war.more2', 'war.more3', 'war.more4'] as const;
 /** How many there are to be got through before she thinks to ask about his. */
 export const ENOUGH = 12;
 
+/** She has asked him about his, and has no more of her own but the one. */
+const SPENT = ['war.after1', 'war.after2', 'war.after3'] as const;
+/** She is in the war, and will be until somebody has done something about it. */
+export const FAR_OFF = 'far.off';
+
 export function war(s: Story, about: string): Beat[] | null {
   if (!(WARS as readonly string[]).includes(about)) return null;
   const what = about as About;
+  const moan = paco(what === 'clock' && s.flags.washed ? 'moan.clockDone' : `moan.${what === 'sky' ? 'weather' : what}`);
+  if (asked(s, 'war.you')) {
+    // There is still a man at that table who needs her to look the other way.
+    if (has(s, 'plate') && times(s, 'ferran') === 1 && !asked(s, FAR_OFF)) return [...moan, ...say('avia', 'war.one'), again('war')];
+    return [...moan, ...say('avia', SPENT[times(s, 'war.spent') % SPENT.length]), again('war.spent')];
+  }
   const told = `war.${what}` as const;
   const n = times(s, 'war');
   const more = times(s, 'war.more');
   const fresh = !asked(s, told);
   const heard = WARS.filter(w => asked(s, `war.${w}`)).length + Number(fresh);
   return [
-    ...paco(what === 'clock' && s.flags.washed ? 'moan.clockDone' : `moan.${what === 'sky' ? 'weather' : what}`),
+    ...moan,
     ...say('avia', fresh ? told : (MORE[more] ?? 'war.again')),
     again('war'), ...(fresh ? [ask(told)] : [again('war.more')]),
     ...(n >= 4 && !asked(s, 'war.the') ? [...paco('war.the'), ...say('avia', 'war.there'), ask('war.the')] : n >= 8 && !asked(s, 'war.which') ? [...paco('war.which'), ...say('ferran', asked(s, 'ferran.tell') ? 'war.dont' : 'war.fish'), ask('war.which')] : []),

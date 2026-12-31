@@ -160,6 +160,18 @@ function promise(T: Strings, c: Career, rival: string): string {
   return `${fill(canClimb(c) ? up : top, { name: surname(rival), team: TEAMS[c.seats[rival]].name, n: DEFENCE })}${canDrop(c) ? ` ${down}` : ''}`;
 }
 
+/** How a car that is only to be looked at in a season is come by, in one line. `named` is the rival chosen so far. */
+export function wayTo(T: Strings, c: Career, named: string | null, team: TeamId): string {
+  const mine = c.seats[PLAYER.id];
+  if (team === mine) return '';
+  if (TEAMS[team].rank > TEAMS[mine].rank) return T.seatBelow;
+  const rivals = c.rival ? [c.rival] : [...(named ? [named] : []), ...rivalChoices(c)];
+  const at = rivals.find(id => c.seats[id] === team);
+  if (!at) return T.seatFar;
+  const [name, up] = [surname(at), decides(c) ? T.lastDuel : c.duel === RIVAL_TARGET - 1 ? T.duelMore : T.prize];
+  return fill(up, { name, team: TEAMS[team].name });
+}
+
 /** The most there is to win or lose in the round to come, for the button that leads to it. */
 export function stakeNote(T: Strings, c: Career): string {
   const s = stakeOf(c);
@@ -468,7 +480,7 @@ export interface Showroom {
   live(on: boolean, never?: boolean): void;
 }
 /** One car at a time in its studio, with the row of all eight under it. `take` is nothing for somebody who has only come to look, and `crew` is who drives for a team, which a season changes. */
-export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; look(part: Part): void; hear: Go; step(by: number): void; take: Go | null; back: Go; crew(t: TeamId): Driver[] }): Showroom {
+export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; look(part: Part): void; hear: Go; step(by: number): void; take: Go | null; back: Go; crew(t: TeamId): Driver[]; /** What there is to say of a car that cannot be taken. */ why?(t: TeamId): string }): Showroom {
   const words: Record<Exclude<Part, 'whole'>, string> = { nose: T.partNose, cockpit: T.cockpit, engine: T.engine, tail: T.partTail };
   const parts = PARTS.filter((p): p is Exclude<Part, 'whole'> => p !== 'whole');
   const view = h('div', { class: 'gp-view' });
@@ -492,9 +504,10 @@ export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; l
   const close = parts.map(p => h('button', { type: 'button', onclick: () => o.look(p) }, words[p]));
   const arrow = (by: number): HTMLElement => h('button', { type: 'button', class: `gp-go ${by < 0 ? 'before' : 'after'}`, 'aria-label': by < 0 ? T.carBefore : T.carAfter, onclick: () => o.step(by) }, sign(by < 0 ? SIGNS.back : SIGNS.on));
   const take = o.take && button(T.takeCar, o.take, 'main');
+  const why = take ? null : h('p', { class: 'gp-why', 'aria-live': 'polite' });
   const el = screen('gp-show gp-drawn', view, h('div', { class: 'gp-tells', 'aria-live': 'polite' }, name, says, who), corner(), stats, h('div', { class: 'gp-deck' }, arrow(-1), arrow(1),
     h('div', { class: 'gp-swatches', role: 'group', 'aria-label': T.theCars }, swatches), h('div', { class: 'gp-closeups', role: 'group', 'aria-label': T.closer }, close),
-    foot(button(T.back, o.back, 'back'), [look], take)));
+    foot(button(T.back, o.back, 'back'), [look, why], take)));
   const near = (to: Part): void => {
     part = to;
     el.classList.toggle('gp-near', to !== 'whole');
@@ -516,6 +529,8 @@ export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; l
       who.replaceChildren(...o.crew(id).map(d => h('span', {}, lid(d.helmet), d.id === PLAYER.id ? T.you : d.name)));
       versus.textContent = id === mine ? T.yourCar : fill(T.versus, { name: TEAMS[mine].name });
       bars.replaceChildren(...TRAITS.map(k => trait(id, k)));
+      if (take) take.textContent = id === mine ? T.keepCar : T.takeCar;
+      if (why) why.textContent = o.why?.(id) ?? '';
       power.textContent = `V${TEAMS[id].engine}`;
       engine.setAttribute('aria-label', `${T.hear}: V${TEAMS[id].engine}`);
       view.replaceChildren(profile(id));

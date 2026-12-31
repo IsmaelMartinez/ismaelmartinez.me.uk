@@ -6,6 +6,7 @@
 import type { Entry } from './race';
 import type { Studio } from './gl/studio';
 import { createChange, createStand, type Part, type Room } from './showcase';
+import { smooth } from './change';
 import * as screens from './screens';
 import type { Strings } from './strings';
 import { TEAM_IDS, type Driver, type TeamId } from './teams';
@@ -30,6 +31,8 @@ export interface Host {
   engine(team: TeamId, t: number): void;
   /** Who drives for a team. */
   crew(team: TeamId): Driver[];
+  /** How a car that cannot be taken here is come by. */
+  why?(team: TeamId): string;
   tick(): void;
   /** With the car, or without it for somebody who only came to look or thought better of it. */
   done(team: TeamId | null): void;
@@ -84,7 +87,7 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
     if (on === team) age = STARTS;
   };
   const screen = screens.showroom(T, mine, {
-    pick, look: near, hear, step: by => step(by), take: look ? null : () => host.done(team), crew: host.crew,
+    pick, look: near, hear, step: by => step(by), take: look ? null : () => host.done(team), crew: host.crew, why: host.why,
     // Out of a close picture first, and only then out of the room.
     back: () => (stand.part === 'whole' ? host.done(null) : near('whole'))
   });
@@ -169,9 +172,9 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
     if (!all.height) return 1.6;
     const aspect = all.width / all.height;
     room.top = clamp((words.getBoundingClientRect().bottom - all.top) / all.height, 0, 0.4) * (aspect < 0.9 ? 1 : 0.9);
-    // On a wide screen the bars stand beside the car, whose nose goes under them; held upright they are under it.
+    // On a wide screen the bars stand beside the car, whose nose goes under them; a tyre does not, once it is turned to its side or its tail. Held upright they are under it.
     const near = stand.part !== 'whole';
-    room.side = aspect < 0.9 ? 0 : clamp((all.right - (near ? parts : bars).getBoundingClientRect().left) / all.width, 0, 0.4) * (near ? 0.95 : all.height < 521 ? 0.95 : 0.7);
+    room.side = aspect < 0.9 ? 0 : clamp((all.right - (near ? parts : bars).getBoundingClientRect().left) / all.width, 0, 0.4) * (near ? 0.95 : all.height < 521 ? 0.95 : 0.7 + 0.3 * smooth(1.05, 1.5, Math.abs(stand.turn)));
     room.foot = clamp((all.bottom - (aspect < 0.9 && bars.offsetHeight ? bars : foot).getBoundingClientRect().top) / all.height, 0, 0.62);
     // No faster than it can be followed: the words of one car are longer than those of another.
     const by = 1 - Math.exp(-dt * 9);

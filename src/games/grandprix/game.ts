@@ -1637,7 +1637,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       change: () => (saveSettings(settings), next()),
       qualify: () => (enlist(c, pick.rival), qualify()),
       race: () => (enlist(c, pick.rival), race(grid ?? gridOf(c))),
-      cars: () => visit(c.seats[PLAYER.id], season, () => entriesOf(c)),
+      cars: () => visit(c.seats[PLAYER.id], season, () => entriesOf(c), t => screens.wayTo(T, c, pick.rival, t)),
       drill: () => {
         drillBack = season;
         drill(id, wetRound(c, id, settings.weather));
@@ -1674,13 +1674,13 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     next();
   }
   function pickCar(then: () => void): void {
-    visit(settings.car, then, fieldOf, t => {
+    visit(settings.car, then, fieldOf, null, t => {
       settings.car = t;
       saveSettings(settings);
     });
   }
-  /** Round the cars, to choose one or only for a look. `field` is who would race if the player were in the car looked at. */
-  function visit(mine: TeamId, then: () => void, field: (t: TeamId) => Entry[], take?: (t: TeamId) => void): void {
+  /** Round the cars, to choose one or only for a look. `field` is who would race if the player were in the car looked at, and `why` how a car is come by that is only to be looked at. */
+  function visit(mine: TeamId, then: () => void, field: (t: TeamId) => Entry[], why: ((t: TeamId) => string) | null, take?: (t: TeamId) => void): void {
     const room = createShowroom(T, mine, {
       studio() {
         // The first circuit brings a stage along, but not before a good deal more has been fetched than a car needs.
@@ -1706,6 +1706,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         music.duck(t > 0 && t < SHOWN ? 0.35 : 1);
       },
       crew: team => field(team).filter(e => e.team === team).sort((a, b) => Number(!a.player) - Number(!b.player)).map(e => e.driver),
+      why: why ?? undefined,
       tick: () => sound.tick(),
       done(team) {
         if (team) take?.(team);

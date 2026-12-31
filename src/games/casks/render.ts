@@ -2,7 +2,7 @@
 import { createStaticLayer, setupHiDpiCanvas, type HiDpiCanvas, type StaticLayer } from '../engine';
 import { armsOf, createActing } from './acting';
 import { bunting, at, glow, oval, poly, slab, stroke, washing, words, type Ctx } from './brush';
-import { crate, drawTea, drawTower, parasol, placard } from './fiesta';
+import { crate, drawTea, drawTower, parasol, placard, sandwiched } from './fiesta';
 import { lanterns, posts, strayTrumpet, thistle } from './beach';
 import { drawLifeguard, drawSandworks, drawSlept, drawPigeons } from './after';
 import { snailOn } from './snail';
@@ -34,7 +34,7 @@ import { createPub } from './pub';
 import { FAR, farWidth, HORIZON, LIGHT, LOFT, NEAR, nearWidth, paintFar, paintLoft, paintNear, paintPlace, outdoors, stageWidth, SUN_AT, weathered, type Stage } from './scene';
 import { signed } from './signs';
 import { churned, DOWNPOUR, DRIES, drip, furled, HAT, puddle, splashed, spouts, squareNear, streamer } from './square';
-import { SPITE, visible, type Cue, type Speaker, type Story, type Weather } from './story';
+import { SPITE, visible, type Cue, type Item, type Speaker, type Story, type Weather } from './story';
 import { atTea, drawTeatime, TEA_WORDS } from './tea';
 import { herLook, hatOf } from './wreck-out';
 import { picture } from './tones';
@@ -63,7 +63,7 @@ export interface Frame {
   paco: PacoPose & { x: number; y: number; turn: number };
   speaking: Speaker | null;
   /** What is being said, and for how many seconds: a picture can go with a line. */
-  line: { key: LineKey; age: number } | null;
+  line: { key: LineKey; age: number; /** What is being held out while it is said. */ held?: Item } | null;
   /** The change being shown, and for how many seconds. */
   cued: { name: Cue; age: number } | null;
   clock: number;
@@ -143,6 +143,11 @@ export interface Mouth {
   below?: boolean;
 }
 
+/** Seconds the cow takes to fold her glasses and be out of sight up the path. */
+export const HOMEWARDS = 2.4;
+/** Whether she is on her towel or on her way home, which she goes on with whether or not anybody waits to hear the end of it. */
+export const cowOn = (f: Pick<Frame, 'leaving' | 'story'>): 'lies' | 'goes' | null => (f.leaving !== null && (f.leaving < HOMEWARDS || !f.story.flags.cowGone) ? 'goes' : f.story.flags.cowGone ? null : 'lies');
+
 /** Where a speaker's words go: over their head, or in the middle of the picture for nobody's. */
 export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, sitting: boolean, camera: number, line: LineKey | null = null, age = 0): Mouth {
   const packed = boothMouth(who, line, s, camera);
@@ -167,6 +172,8 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
   const apart = s.away ? elsewhere(line) : null;
   if (apart && who !== 'title') return apart;
   if (who === 'title' && line === 'week.hand') return butcherMouth(who, s, line, camera)!;
+  // The two of them come round by the fire, so that is told from the other side of her.
+  if (who === 'title' && line === 'nt.lead.led') return { x: camera + 150, y: 112, below: true };
   if (who === 'title' && underMoon(line)) return { x: camera + W / 2, y: 112, below: true };
   if (who === 'title') return { x: camera + W / 2, y: 62 };
   const served = butcherMouth(who, s, line, camera);
@@ -425,11 +432,10 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     drawDug(ctx, f, weatherwise);
     if (there.includes('thistle')) inked(ctx, 'thistle', Math.floor(t * 12), 964, 296, [36, 66, 36, 6], c => thistle(c, 0, 0, blow(t)));
     if (there.includes('towel')) drawTowel(ctx, 1108, 314, !!f.story.flags.cowGone || risen(f) > 0.55);
-    if (there.includes('cow')) {
-      if (f.leaving === null) drawCow(ctx, 1112, 310, says('cow'), own(f, 'cow'));
-      else drawLeaving(ctx, 1112, 310, risen(f));
-    }
-    if (f.story.flags.cowGone) drawTenant(ctx, 1206, 322, weather, t);
+    const cow = cowOn(f);
+    if (cow === 'goes') drawLeaving(ctx, 1112, 310, risen(f));
+    else if (cow && there.includes('cow')) drawCow(ctx, 1112, 310, says('cow'), own(f, 'cow'));
+    if (!cow) drawTenant(ctx, 1206, 322, weather, t);
     if (there.includes('tin')) drawTin(ctx, 1106, 308);
     if (there.includes('crab')) drawCrab(ctx, 256, 326, t, f.story.items.includes('list') ? 'thistle' : 'bottle');
   }
@@ -472,7 +478,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (weather === 'rain') drawBooth(ctx, says('captain') ? 'captain' : says('fisher') ? 'fisher' : null, [own(f, 'captain'), own(f, 'fisher')], gone, !!flags.weekend, turnedTo(f, 'captain', 1326, -1));
     else {
       if (flags.courted) drawShelves(ctx);
-      if (f.line && INSPECTED.includes(f.line.key)) drawInspection(ctx, f.line.key, f.line.age, says('captain'), own(f, 'captain'), f.still);
+      if (f.line && INSPECTED.includes(f.line.key)) drawInspection(ctx, f.line.key, f.line.age, says('captain'), own(f, 'captain'), f.still, herLook(f.story));
       else if (weather !== 'fog') drawCaptain(ctx, 1250, 299, says('captain'), own(f, 'captain'), armsOf('captain', f) ?? 'hold', herLook(f.story));
     }
     if (flags.courted && !up) drawPosy(ctx);
@@ -605,6 +611,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       placard(ctx, 854, 299);
       words(ctx, signed('no'), 854, 275, 9.5, '#c9453d');
       person(ctx, 825, 285, CAST.nuria, { face: turnedTo(f, 'nuria', 825, f.paco.x > 850 ? 1 : -1), clock: own(f, 'nuria'), talking: says('nuria'), arms: armsOf('nuria', f) ?? 'fold' });
+      sandwiched(ctx, f.line?.key ?? null, f.still ? 9 : (f.line?.age ?? 9), turnedTo(f, 'nuria', 825, f.paco.x > 850 ? 1 : -1));
     }
   }
 

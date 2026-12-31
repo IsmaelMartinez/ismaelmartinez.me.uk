@@ -12,7 +12,7 @@ import type { LineKey } from './lines/en';
 import type { Place, Spot } from './places';
 import { carved, flyting, goatTalk, mild, over } from './bridge';
 import { amiss, chat, topics, type Amiss } from './talk';
-import { FAR_OFF, furniture, war } from './rooms';
+import { FAR_OFF, furniture, turned, war } from './rooms';
 import { lastNight } from './lastbeach';
 import { poured } from './glass';
 import { goTo } from './ways';
@@ -108,7 +108,7 @@ function inStill(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
     if (item === 'pancetta') return say('gordon', 'show.angels.pancetta');
     if (item) return say('gordon', oneOf(s, 'show.angels.any1', 'show.angels.any2'));
     if (verb === 'talk' || (verb === 'use' && angels)) return angels ? chat(s, 'angels', 'ang.again', ...(s.flags.against ? (['idle.angels2'] as const) : []), 'idle.angels') : [...paco('angels.hello'), ...say('gordon', 'angels.snore'), ...paco('angels.snore2')];
-    if (verb === 'look') return paco(angels ? 'look.angelsUp' : 'look.angels');
+    if (verb === 'look') return angels ? paco('look.angelsUp') : turned(s, 'look.angels', 'look2.angels');
     if (verb === 'moan') return angels ? [...paco('moan.angels'), ...say('remei', 'moan.angelsBack')] : paco('moan.angelsOff');
   }
   return null;
@@ -323,7 +323,7 @@ function onHill(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
       if (spot === 'bridge' && asked(s, 'troll.named') && !asked(s, 'read.named')) return [...paco('look.bridgeNamed'), ask('read.named')];
       if (spot === 'bridge' && carved(s) && !(times(s, 'read') % 2)) return [...paco(`cv.${carved(s)!}`, 'look.carved'), again('read')];
       if (spot === 'bridge' && carved(s)) return [...paco('look.bridge'), again('read')];
-      if (spot === 'troll') return paco(s.flags.scarf ? 'look.trollScarf' : s.flags.crossed ? 'look.trollMild' : 'look.troll');
+      if (spot === 'troll') return s.flags.scarf || s.flags.crossed ? paco(s.flags.scarf ? 'look.trollScarf' : 'look.trollMild') : turned(s, 'look.troll', 'look2.troll');
       return null;
     case 'use':
       if (spot === 'lane') return goTo(s, 'square');

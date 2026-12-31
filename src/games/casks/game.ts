@@ -15,7 +15,7 @@ import { PLAYS } from './acting';
 import { album } from './album';
 import { portion } from './balloons';
 import { dodge, FACELESS, faceAt, keepOff, onlookers, ROOM, type Box } from './clear';
-import { aloft, cameraFor, cameraIn, createRenderer, dealing, directed, mouthOf, stageOf, strollOf, type Mouth, type Vision } from './render';
+import { aloft, cameraFor, cameraIn, createRenderer, dealing, directed, HOMEWARDS, mouthOf, stageOf, strollOf, type Mouth, type Vision } from './render';
 import { LOFT, stageWidth } from './scene';
 import { DOWNPOUR } from './square';
 import { signsIn } from './signs';
@@ -42,7 +42,7 @@ const SAVE = 'arcade-save-casks';
 const WALK = 190;
 /** Seconds the story waits after a change, for it to be seen. */
 const PAUSE: Partial<Record<Cue, number>> = {
-  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, cauliflower: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, moon: 1.2, door: 0.8, moo: 0.5, leaves: 2.6, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
+  weather: 0.7, place: 0.35, steak: 3, pancetta: 3, cauliflower: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, moon: 1.2, door: 0.8, moo: 0.5, leaves: 0.05, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
   dunk: 1.7, bleat: 0.5, hook: 1.8, wake: 2.4, choir: 1.4, eat: 1.2, wash: 3.4, sail: 3, bell: 0.9, hush: 1.4, climb: 1.5, cross: 3, swig: 2.1, pack: 1.7, shows: 1.1, caught: 1.5, putDown: 0.6,
   cheer: 1.6, throw: 1.7, short: 2.5, meanwhile: 1.1, back: 0.5
 };
@@ -176,6 +176,7 @@ export function initCasksGame(): void {
   let queue: Beat[] = [];
   let speaking: Speaker | null = null;
   let line: LineKey | null = null;
+  let offers: Item | undefined;
   /** The last thing anybody else said in this conversation. */
   let heardLast: LineKey | null = null;
   /** What has been said since he last had his hands back, and whoever he was talking to then. */
@@ -916,6 +917,7 @@ export function initCasksGame(): void {
     if ('line' in beat) {
       speaking = beat.who;
       line = beat.line;
+      offers = beat.held;
       sitting = beat.line.startsWith('open.') && !['open.pockets', 'open.receipt', 'open.shoe', 'open.fog'].includes(beat.line);
       // Last night he was there himself, so his words are said and not thought.
       const then = (!!story.night || story.place === 'night') && beat.who === 'fernando';
@@ -1131,6 +1133,8 @@ export function initCasksGame(): void {
     if (gapAt(line)) return x;
     // He goes over to the goat for that one.
     if (narrow && line === 'tro.sorry3') return 430;
+    // Up the path after her, whatever is being said meanwhile.
+    if (leaving !== null && leaving < HOMEWARDS) return PLACES.beach.path!.box[0];
     // The two of them, and whoever is out there with a lantern.
     if (dealing(story, line, cued?.name ?? null)) return 1044;
     // Two angels, a hook and him, in the one picture.
@@ -1145,7 +1149,6 @@ export function initCasksGame(): void {
       return (home === null ? Math.abs(at - x) > W * 0.42 : at < home + 30 || at > home + W - 30) ? at : x;
     }
     if (line === 'court.stands' || cued?.name === 'stand') return strollOf(cued?.age ?? 0);
-    if (leaving !== null && !story.flags.cowGone) return PLACES.beach.path!.box[0];
     if (look !== null && !going) return look;
     if (glance !== null && !going) return glance;
     // Whoever he is talking to stays in it while he does.
@@ -1347,7 +1350,7 @@ export function initCasksGame(): void {
           boot: story.items.includes('boot'), shod: !!story.flags.shod, casks: Number(story.items.includes('empty')) + Number(story.items.includes('full')) + Number(story.items.includes('table')), clock
         },
         speaking,
-        line: line && { key: line, age: clock - since },
+        line: line && { key: line, age: clock - since, held: offers },
         cued,
         clock,
         camera,

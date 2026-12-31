@@ -122,6 +122,9 @@ function thin(ctx: Ctx, f: Frame, t: number): void {
   else if (drop < 0.62) slab(ctx, '#c23c44', px - 2, 272 + Math.round(((drop - 0.4) / 0.22) * 27) * 2, 4, 6);
   for (const [dx, w] of [[-10, 20], [18, 6], [-22, 4]]) slab(ctx, '#c23c44', 356 + dx, 326, w, 4);
   slab(ctx, '#f08070', 350, 326, 6, 2);
+  // The finger that is round the back of it, which one can see as well as one can the lighthouse.
+  poly(ctx, 'rgba(110,30,48,0.42)', ...at(318, 212, 320, 200, 330, 196, 342, 204, 372, 240, 380, 266, 358, 270, 330, 232));
+  poly(ctx, 'rgba(255,206,176,0.5)', ...at(321, 211, 323, 203, 330, 200, 336, 206, 328, 216));
   // His finger and his thumb, and the rest of the hand trying not to breathe.
   inked(ctx, 'thin hand', 0, 372, 256, [30, 40, 180, 130], c => {
     const [S, s, d] = ['#f4c49c', '#dca078', '#a86a58'];
@@ -138,6 +141,16 @@ function thin(ctx: Ctx, f: Frame, t: number): void {
     poly(c, d, -18, -14, 0, -20, 44, 6, 66, 34, 50, 46, 20, 28, -14, 2);
     poly(c, S, -16, -13, 0, -18, 42, 8, 60, 32, 48, 38, 18, 20, -13, -1);
     poly(c, '#ffe6d2', -14, -12, -2, -16, 6, -10, -6, -3);
+    // Where that one bends, and the thumb on our side of it, with a nail in two halves: the clean one and the other.
+    stroke(c, d, 2, 22, 0, 16, 10);
+    stroke(c, d, 2, 42, 14, 34, 24);
+    poly(c, '#6e3c40', -36, -36, -30, -46, -18, -46, -6, -30, 18, -8, 46, 4, 60, 30, 34, 34, 8, 14, -20, -10, -34, -26);
+    poly(c, s, -33, -35, -29, -43, -19, -43, -8, -28, 17, -5, 44, 7, 56, 28, 35, 31, 9, 11, -18, -13, -31, -26);
+    poly(c, S, -33, -35, -29, -43, -19, -43, -8, -28, 17, -5, 44, 7, 46, 14, 14, 2, -14, -20, -29, -30);
+    poly(c, '#ffe6d2', -31, -36, -28, -41, -20, -41, -12, -30, -18, -25, -28, -31);
+    poly(c, '#fff8f0', -31, -36, -28, -41, -23, -41, -26, -35, -28, -32);
+    stroke(c, d, 2, 6, -17, -2, -8);
+    stroke(c, d, 2, 9, -14, 2, -4);
   });
 }
 

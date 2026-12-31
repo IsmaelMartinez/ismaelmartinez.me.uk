@@ -5,7 +5,7 @@ import { en } from '../../src/games/casks/lines/en';
 import { sailAway, serene } from '../../src/games/casks/ferry';
 import { HEADS, PLACE_NAMES, RAISED, type Place, type Spot } from '../../src/games/casks/places';
 import { QUIPPED } from '../../src/games/casks/quips';
-import { AGAIN } from '../../src/games/casks/replies';
+import { AGAIN, AGAIN_NOW } from '../../src/games/casks/replies';
 import {
   BLUNT, EXCUSES, ITEMS, NIGHTS, SPITE, TALKERS, VERBS, VERSES, act, begin, choices, choose, combine, createStory, handle, run, visible,
   type Beat, type Flag, type Item, type Speaker, type Story, type Talker, type Weather
@@ -19,7 +19,7 @@ import { goTo, landed } from '../../src/games/casks/ways';
 import { EARLY, FOUND, LATE, flat, staged, wander } from './casks-play';
 
 describe('Two Casks: everything there is to say', () => {
-  const COUNTED = [...QUIPPED, 'parps', 'party.captain', 'party.lawyer', ...['sat', 'knock', 'queue', 'church', 'till', 'eggs', 'rules', 'camp', 'pots'].map(what => `aside.${what}`), 'byes', 'dishes', 'war', 'war.more', 'idle.mum', 'idle.captain', 'idle.fisher', 'idle.champion', 'refused', 'shown.troll', 'after', 'after.sink', 'offered', 'far', 'telescope', 'look.plate', 'look.night', 'hook', 'book', 'samples', 'sampled', 'trapdoor', 'signpost', 'look.sky', 'look.goat', 'look.still', 'look.flock', 'look.cow', 'look.copper', 'look.soup', 'look.front', 'look.trapdoor', 'look.coats', 'leaving', 'burn', 'goat', 'ferran', 'pudding', 'ate', 'full', 'emptied', 'tomato', 'bread', 'thistle', 'ow', 'pound', 'splash', 'rubbed', 'sliced', 'lawyer', 'trumpet', 'meanwhile', 'lost', 'hid', 'steak', 'got.bread', 'got.tomato', 'got.goodoil', ...['hamish', 'dolors', 'fisher', 'quim', 'granny'].map(who => `party.${who}`), ...AGAIN.map(spot => `look.${spot}`), ...VERBS.map(v => `no.${v}`), 'no.with'];
+  const COUNTED = [...QUIPPED, 'parps', 'party.captain', 'party.lawyer', ...['sat', 'knock', 'queue', 'church', 'till', 'eggs', 'rules', 'camp', 'pots'].map(what => `aside.${what}`), 'byes', 'dishes', 'war', 'war.more', 'idle.mum', 'idle.captain', 'idle.fisher', 'idle.champion', 'refused', 'shown.troll', 'after', 'after.sink', 'offered', 'far', 'telescope', 'look.plate', 'look.night', 'hook', 'book', 'samples', 'sampled', 'trapdoor', 'signpost', 'look.sky', 'look.goat', 'look.still', 'look.flock', 'look.cow', 'look.copper', 'look.soup', 'look.front', 'look.trapdoor', 'look.coats', 'leaving', 'burn', 'goat', 'ferran', 'pudding', 'ate', 'full', 'emptied', 'tomato', 'bread', 'thistle', 'ow', 'pound', 'splash', 'rubbed', 'sliced', 'lawyer', 'trumpet', 'meanwhile', 'lost', 'hid', 'steak', 'got.bread', 'got.tomato', 'got.goodoil', ...['hamish', 'dolors', 'fisher', 'quim', 'granny'].map(who => `party.${who}`), ...[...AGAIN, ...AGAIN_NOW, 'clock', 'ferran', 'dog', 'avia', 'plant', 'basin', 'troll', 'angels'].map(what => `look.${what}`),  ...VERBS.map(v => `no.${v}`), 'no.with'];
   const ASKED = Object.keys(SPITE).map(w => `moan.${w}`);
   /** Everything done so many times, which nobody changes: whatever changes a story is given one of its own first. */
   const TIMES = Array.from({ length: 9 }, (_, turn) => Object.freeze(Object.fromEntries(COUNTED.map(what => [what, turn])))) as Story['count'][];
@@ -560,9 +560,13 @@ describe('Two Casks: everything there is to say', () => {
     // Somebody who is always there first, and a set of teeth, all the way to the boat.
     for (const [place, spot] of [['harbour', 'up'], ['square', 'down'], ['hill', 'lane']] as const) for (const met of [[], ['snail.up'], ['snail.down'], ['snail.up', 'snail.down']]) {
       once(Object.assign(staged(place, 'sun', LATE, []), { asked: [...met] }), s => act(s, 'look', spot));
+      once(Object.assign(staged(place, 'sun', LATE, []), { asked: [...met] }), s => act(s, 'look', 'snail'));
     }
     for (const [place, spot] of [['shop', 'shelf'], ['pub', 'eggs']] as const) once(Object.assign(staged(place, 'sun', ['quest'], []), { asked: [`teeth.${spot}`], count: { [`look.${spot}`]: 1 } }), s => act(s, 'look', spot));
     once(Object.assign(staged('deck', 'sun', LATE, ['full']), { talk: 'wave', asked: ['snail.up', 'snail.lane', 'teeth.shelf', 'teeth.church'] }), s => choose(s, 'bye'));
+    // A second look at what has to be known of first, or is only there until he has eaten.
+    once(Object.assign(staged('harbour', 'sun', ['quest'], []), { asked: ['fisher.night'], count: { 'look.bollard': 1 } }), s => act(s, 'look', 'bollard'));
+    once(Object.assign(staged('house', 'sun', ['sawHouse'], []), { count: { 'look.ferran': 1 } }), s => act(s, 'look', 'ferran'));
     // The third of them, all in one go and in two.
     for (const items of [['bread', 'tomato', 'goodoil'], ['bread', 'tomato'], ['rubbed', 'goodoil']] as Item[][]) once(staged('butcher', 'sun', [...eaten, 'packed', 'aired'], items), s => combine(s, items[0], items[1]));
     for (const caught of [1, 2]) once(Object.assign(staged('square', 'sun', over, ['boot']), { talk: 'hamish', count: { caught } }), s => choose(s, 'hill'));

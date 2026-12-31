@@ -104,7 +104,7 @@ const WET: Partial<Record<Spot, (s: Story) => Beat[]>> = {
 export function waters(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
   if (spot === 'sink') return atSink(s, verb, item);
   if (spot === 'fountain' && asked(s, 'news.lions') && !item && (verb === 'look' || verb === 'moan' || verb === 'use')) return paco(`${verb}.fountainRuns`);
-  if (spot === 'van' && !item && (verb === 'look' || verb === 'use')) return paco(`${verb}.van`);
+  if (spot === 'van' && !item && verb === 'use') return paco('use.van');
   if (spot === 'samples' && !item && (verb === 'take' || verb === 'use') && wants(s)) return [...paco('water.hand'), ...(s.flags.angels ? poured() : say('title', 'water.asleep'))];
   if ((item !== 'glass' && item !== 'water') || (verb !== 'use' && verb !== 'give')) return null;
   if (spot === 'sky' && OUTSIDE.includes(s.place)) return heldUp(s, item);

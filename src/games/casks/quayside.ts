@@ -224,10 +224,10 @@ export function drawTable(ctx: Ctx, x: number, y: number, tea: number | null, li
   const [mx, my] = [x - 4, y - 58];
   slab(ctx, '#2c2440', mx - 9, my - 17, 18, 18, 2);
   slab(ctx, '#2c2440', mx + 8, my - 13, 8, 10, 2);
-  slab(ctx, '#b8c6d6', mx + 9, my - 10, 4, 5);
-  slab(ctx, '#3f7fb0', mx - 7, my - 15, 14, 14);
-  slab(ctx, '#7fb8d8', mx - 7, my - 15, 4, 14);
-  slab(ctx, '#fff8e8', mx - 7, my - 10, 14, 3);
+  slab(ctx, '#ece4d8', mx + 9, my - 10, 4, 5);
+  slab(ctx, '#b9c6d0', mx - 7, my - 15, 14, 14);
+  slab(ctx, '#ffffff', mx - 7, my - 15, 6, 14);
+  slab(ctx, '#8fa2b4', mx + 4, my - 15, 3, 14);
   slab(ctx, '#8a4a2c', mx - 5, my - 15, 10, 2);
   for (let i = 0; i < 3; i++) {
     const k = (tea * 0.45 + i / 3) % 1;
@@ -235,7 +235,6 @@ export function drawTable(ctx: Ctx, x: number, y: number, tea: number | null, li
   }
 }
 
-const HER = CAST.captain as Look;
 /** Where he puts it down, and where she stands. */
 const TABLE = [1184, 312] as const;
 const HER_FEET = [1250, 299] as const;
@@ -255,8 +254,8 @@ const ROUND: readonly (readonly [at: number, x: number, y: number, face: 1 | -1,
 const LIFTS = 9.3;
 const SEES = 10.6;
 const TEA = 12.6;
-/** Her inspection of it. Before that there is nothing to look at, and after it it is a table. */
-export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: boolean, clock: number, still = false): void {
+/** Her inspection of it. Before that there is nothing to look at, and after it it is a table. `HER` is her in whichever coat she has on. */
+export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: boolean, clock: number, still = false, HER: Look = CAST.captain as Look): void {
   const [tx, ty] = TABLE;
   if (line === 'sail.declare') return person(ctx, ...HER_FEET, HER, { face: -1, clock, talking, arms: 'fold' });
   if (line === 'sail.table') {
@@ -273,7 +272,7 @@ export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: bo
   const her = () => person(ctx, x, y, HER, {
     face: walking ? (to[1] > from[1] ? 1 : -1) : from[3], clock, talking, stride: walking ? now * 9 : undefined,
     // Then for a time she only looks at him.
-    arms: lift ? 'wide' : now > TEA ? 'hips' : now > SEES ? 'fold' : 'hold'
+    arms: lift || line === 'sail.icecream' ? 'wide' : now > TEA ? 'hips' : now > SEES ? 'fold' : 'hold'
   });
   const drawn = (): void => {
     if (!from[4] && !to[4]) return her();
@@ -284,6 +283,24 @@ export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: bo
   if (y < ty) drawn();
   drawTable(ctx, tx, ty, now > TEA ? clock : null, lift);
   if (y >= ty) drawn();
+  if (line === 'sail.icecream') note(ctx, x, y - 34, still ? 9 : age);
+}
+
+/** Ten pounds, as folded by somebody else: open for as long as it takes to be sure, and then along the same folds. */
+function note(ctx: Ctx, x: number, y: number, age: number): void {
+  const wide = age < 0.3 ? 8 : age < 0.5 ? 16 : age < 2.2 ? 30 : age < 2.4 ? 16 : 8;
+  inked(ctx, 'note', wide, x - 26, y, [wide + 2, 10, 10, 10], c => {
+    slab(c, '#fff0d0', -wide, -6, wide, 12);
+    slab(c, '#d9905a', 2 - wide, -4, wide - 4, 8);
+    if (wide === 30) {
+      slab(c, '#a85a34', -18, -4, 6, 8);
+      slab(c, '#ffd9a0', -16, -2, 2, 4);
+      for (const fold of [-22, -10]) slab(c, '#b8703f', fold, -6, 2, 12);
+    }
+    // Her thumb.
+    slab(c, '#eeb08a', -4, -2, 8, 4);
+    slab(c, '#c07a5c', -4, 2, 8, 2);
+  });
 }
 
 /** On the ground beside him, his and somebody's. */

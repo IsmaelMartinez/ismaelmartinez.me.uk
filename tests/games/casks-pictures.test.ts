@@ -9,7 +9,7 @@ import { postOf } from '../../src/games/casks/wreck-art';
 
 describe('what is said is what is drawn', () => {
   it('puts the bread to bed under both claws when it comes rubbed already', () => {
-    const at = (key: string, age: number) => postOf({ story: { asked: [], flags: {}, count: {} }, line: { key, age }, still: false } as unknown as Frame, 0).duty;
+    const at = (key: string, age: number) => postOf({ story: { asked: [], flags: {}, count: {} }, paco: { x: 400 }, line: { key, age }, still: false } as unknown as Frame, 0).duty;
     expect(at('tip.rubbed', 0.2)).toBe('stands');
     expect(at('tip.rubbed', 2)).toBe('rubbed');
     expect(at('tip.case', 2.5)).toBe('carries');

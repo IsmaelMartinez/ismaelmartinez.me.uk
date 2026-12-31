@@ -129,7 +129,7 @@ function hollow(c: Ctx): void {
     ............lddDDDDDDddr.....lllllldddddDDDDDdl..
     .............lllldddddl............lllllddddddl..
     .................lllll..................llllll...`);
-  picture(c, shape, { r: '#8d6f58', d: '#a8855f', D: '#84654e', l: '#fdf0c4' }, x * 2 - 50, y * 2 - 18);
+  picture(c, shape, { r: '#8d6f58', d: '#b08c66', D: '#977558', l: '#fdf0c4' }, x * 2 - 50, y * 2 - 18);
 }
 
 /** What stands still, a wash of night over it, and the sky behind it all. */

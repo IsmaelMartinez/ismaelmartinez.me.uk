@@ -20,13 +20,15 @@ type Flat = 'take' | 'use' | 'talk' | 'moan' | 'give';
 const spots = (all: string): Spot[] => all.trim().split(/\s+/) as Spot[];
 const ONE: Record<Flat, readonly Spot[]> = {
   take: spots(`snail sea prints castle camp light path wreck rules slept back shop door tally up phone bollard fisher ferry sign booth captain van
-    out portrait pipes fire menu sink lawyer donkey dolors quim down band stall statue tower hamish church banner shopdoor father calendar slate counter scales urn porthole hatch`),
+    out portrait pipes fire menu sink lawyer donkey dolors quim down band stall statue tower hamish church banner shopdoor father calendar slate counter scales urn porthole hatch
+    cushion chart darts register`),
   use: spots(`snail prints camp light crab rules thistle gull slept pots boots tomatoes fisher sign portrait fire bottles loaf eggs lawyer donkey dolors quim ham
-    band tower hamish nuria hat banner father calendar gerald shelf tenant`),
+    band tower hamish nuria hat banner father calendar gerald shelf tenant cushion chart darts register`),
   talk: spots(`sea prints chair camp trumpet light hill path wreck rules thistle towel slept back shop tally poster up pots boots tomatoes ferry sign van
     out pipes fire menu bottles loaf eggs sink ham down stall fountain church hat banner shopdoor drawers father calendar till shelf
-    burn bridge signpost still yard copper samples book hook slate counter scales urn block belts notice case tables service roll teapot porthole heap gate`),
-  moan: spots('snail prints trumpet tenant back bollard van out loaf down'),
+    burn bridge signpost still yard copper samples book hook soup street slate counter scales urn block belts notice case tables service roll teapot porthole heap gate
+    cushion chart darts register`),
+  moan: spots('snail prints trumpet tenant back bollard van out loaf down cushion chart darts register'),
   give: spots('donkey cow cat gull bollard goat dog waiter')
 };
 /** Whoever is offered nothing at all has something to say about it. */
@@ -49,8 +51,11 @@ function depends(s: Story, verb: Flat, spot: Spot): LineKey | Beat[] | null {
     case 'talk.patch': return f.stood ? 'quip.talk.patchFull' : 'quip.talk.patch';
     case 'use.towel': return f.cowGone ? 'quip.use.towelLeft' : 'quip.use.towel';
     case 'use.booth': return s.weather === 'rain' ? 'quip.use.boothRain' : 'quip.use.booth';
-    // Once they are all in there, it is not a secret any more.
-    case 'take.street': return f.packed || f.against ? null : 'quip.take.street';
+    // Once they are all in there, it is not a secret any more; and on the Tuesday they have all gone home.
+    case 'take.street': return f.against ? null : f.packed ? 'quip.take.streetFull' : 'quip.take.street';
+    // It says something else once it is going.
+    case 'talk.clock': return f.washed ? null : 'quip.talk.clock';
+    case 'talk.plant': return say('avia', 'quip.talk.plant');
     case 'use.slate': return f.against ? null : 'quip.use.slate';
     default: return null;
   }
@@ -71,7 +76,8 @@ const ON: Partial<Record<Spot, readonly ('any' | Item)[]>> = {
   eggs: ['any'], pipes: ['any', 'towel'], loaf: ['any', 'rubbed', 'sandwich', 'fishy'], bottles: ['any', 'empty', 'full'], church: ['any'],
   pots: ['any', 'boot'], booth: ['any'], ferry: ['any'], light: ['any'], tally: ['any', 'boot', 'four'], tomatoes: ['any', 'rubbed', 'sandwich'],
   chair: ['any', 'empty', 'full'], prints: ['any'], trumpet: ['any'], towel: ['any'], rules: ['any'], thistle: ['any', 'empty', 'full'],
-  counter: ['any'], block: ['any'], urn: ['any']
+  counter: ['any'], block: ['any'], urn: ['any'], stall: ['pancetta'], menu: ['pancetta'], banner: ['towel'], poster: ['any'],
+  cushion: ['any'], chart: ['any'], darts: ['any'], register: ['any']
 };
 /** Whatever is as good as another of the same. */
 const SAME: Partial<Record<Item, Item>> = { sandwich: 'rubbed', fishy: 'rubbed', full: 'empty' };
@@ -82,6 +88,13 @@ export function offered(s: Story, item: Item, spot: Spot): Beat[] | null {
   // What can be done with a cask is told elsewhere.
   if (!known.includes('any') || item === 'empty' || item === 'full') return null;
   return paco(spot === 'towel' && !s.flags.cowGone ? 'quip.on.towel.cow' : (`quip.on.${spot}.any` as LineKey));
+}
+
+/** A cask held out to whatever has nothing to do with casks, turn and turn about with the shrug. */
+export function hauled(s: Story, item: Item, spot: Spot): Beat[] | null {
+  if ((item !== 'empty' && item !== 'full') || times(s, 'quip.cask') % 2) return null;
+  const said = spot === 'flock' ? paco('quip.cask.flock') : s.place === 'house' ? say('avia', 'quip.cask.house') : paco('quip.cask');
+  return [...said, again('quip.cask')];
 }
 
 /** What he says to what he has got, and against it. */
@@ -98,7 +111,7 @@ export function mine(s: Story, verb: Verb, item: Item): Beat[] | null {
 
 /** For the test: everything here that is counted. */
 export const QUIPPED = [...(Object.keys(ONE) as Flat[]).flatMap(v => ONE[v].map(spot => `quip.${v}.${spot}`)), ...Object.keys(NOTHING).map(who => `quip.give.${who}`),
-  ...['take.sky', 'talk.sky', 'take.hill', 'take.nuria', 'take.granny', 'talk.patch', 'use.towel', 'use.booth', 'take.street', 'use.slate'].map(k => `quip.${k}`),
+  'quip.cask', ...['talk.clock', 'talk.plant', 'take.sky', 'talk.sky', 'take.hill', 'take.nuria', 'take.granny', 'talk.patch', 'use.towel', 'use.booth', 'take.street', 'use.slate'].map(k => `quip.${k}`),
   ...(['talk', 'moan'] as const).flatMap(v => MINE[v]!.map(item => `quip.${v}.my.${item}`))];
 
 /** Two things that have nothing to do with one another, and get on. */
@@ -121,11 +134,12 @@ const STEPS: Partial<Record<Place, Climb>> = { harbour: 'up', square: 'down', hi
 export const snailHere = (s: Story): boolean => s.weather !== 'fog' && !!STEPS[s.place] && snailAt(s, STEPS[s.place]!);
 /** He is always there first. */
 function snail(s: Story, verb: Verb, spot: Spot): Beat[] | null {
+  const alone = verb !== 'look' || spot === 'snail';
   const at = spot === 'snail' ? STEPS[s.place] : CLIMBS.find(c => c === spot);
   if (!at || (verb !== 'look' && verb !== 'talk')) return null;
   // Each of his places has its own once, and there is nothing else to be said to him.
   if (!snailAt(s, at)) return spot === 'snail' ? paco('quip.moan.snail') : null;
-  return [...paco(...(verb === 'look' && spot !== 'snail' ? [`look.${at}` as LineKey] : []), (['snail.first', 'snail.second', 'snail.third'] as const)[met(s)]), ask(`snail.${at}`)];
+  return [...paco(...(alone ? [] : [`look.${at}` as LineKey]), (alone ? (['snail.firstAlone', 'snail.second', 'snail.thirdAlone'] as const) : (['snail.first', 'snail.second', 'snail.third'] as const))[met(s)]), ask(`snail.${at}`)];
 }
 
 /** Whose they are: on a shelf, behind a door and in a jar. */

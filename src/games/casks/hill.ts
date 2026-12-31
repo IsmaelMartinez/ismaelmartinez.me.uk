@@ -894,7 +894,19 @@ export const hillShapes: Shapes = {
     }],
     ['near', small(bridge, sign, signpost, gate)]
   ],
-  lost: [['mid', small(mansion)]]
+  lost: [['mid', small(mansion)]],
+  // A hill with two sheep on it, that breathes; something with a beard; and something at its ease, with horns on.
+  out: (s, t) => {
+    const { crossed, scarf } = s.flags;
+    const troll = crossed ? POSTS.bank : POSTS.bridge;
+    const goat = crossed ? GRAZES : 516;
+    const foot = Math.round(300 - rise(troll) + (crossed ? 0 : 24 * (rise(troll) / (HUMP * PIXEL))));
+    return [
+      { x: troll, depth: 'mid', draw: c => person(c, troll, foot, ramonAs({ mood: crossed ? 'mild' : 'stands', hurt: 0, combed: !!crossed, scarf: !!scarf && !!crossed }), { face: -1, clock: t }), eyes: [troll - 46, foot - 100, 18, '#ffe9a0'] },
+      { x: goat, depth: 'near', draw: c => person(c, goat, 302, GOATS.chews, { face: -1, clock: t }), eyes: [goat - 34, 224, 0, '#d6f08a'] },
+      { x: 1352, depth: 'near', draw: c => drawCowHome(c, 1352, 302, false, t), eyes: [1390, 206, 20, '#ffcf8a'] }
+    ];
+  }
 };
 
 /* ------------------------------------------------------ whoever is there */

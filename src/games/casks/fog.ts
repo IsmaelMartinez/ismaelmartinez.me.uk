@@ -25,6 +25,8 @@ export type Depth = 'far' | 'mid' | 'near' | 'close';
 export interface Shapes {
   back: readonly (readonly [Depth, (ctx: Ctx) => void])[];
   lost: readonly (readonly [Depth, (ctx: Ctx) => void])[];
+  /** Whoever is out in it: where, how far off, how they are drawn, and their eyes with how far apart those are. */
+  out?: (s: Story, t: number) => readonly { x: number; depth: Depth; draw: (ctx: Ctx) => void; eyes: readonly [x: number, y: number, apart: number, color: string] }[];
 }
 const shapesOf = (stage: Outdoors): Shapes => ({ beach: beachShapes, harbour: harbourShapes, square: squareShapes, hill: hillShapes, deck: deckShapes })[stage];
 
@@ -163,6 +165,12 @@ function beasts(ctx: Ctx, stage: Outdoors, s: Story, t: number, seen: Seen): voi
         for (const q of [-1, 0, 1]) poly(c, '#000', x + q * 15 - 8, y - 30 + Math.abs(q) * 5, x + q * 15 + 5, y - 46 + Math.abs(q) * 7, x + q * 15 + 8, y - 28 + Math.abs(q) * 5);
       }
     });
+  }
+  // And whatever is somebody of its own there, out of its own drawings, until he is near enough to be told who.
+  for (const { x, depth, draw, eyes: [ex, ey, apart, color] } of shapesOf(stage).out?.(s, t) ?? []) {
+    if (Math.abs(seen.him - x) < 190) continue;
+    flat(ctx, depth, draw);
+    eyes(ctx, ex, ey, apart, t, x, color, 4);
   }
 }
 

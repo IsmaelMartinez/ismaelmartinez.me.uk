@@ -39,7 +39,12 @@ export function pending(s: Story): LineKey[] {
     ['pend.troll', !f.scarf], ['pend.dance', !f.danced], ['pend.halo', !f.halo], ['pend.gerald', !f.shod],
     ['pend.paid', !f.paid], ['pend.kiss', f.paid && !f.kissed], ['pend.band', !f.band],
     // There is one scene that nobody is told of, and it is the best of them.
-    ['pend.wars', summable(s)]
+    ['pend.wars', summable(s)],
+    // Whoever has sailed has had all the rest as riddles on the way, and she is not one to know less than a card does.
+    ...(times(s, 'ended') ? ([
+      ['todo.week', late(s)], ['pend.weekend', f.courted && !f.weekend && !begun(s)], ['pend.thirst', !f.served && !thirsty(s)], ['pend.nights', NIGHTS.some(n => !asked(s, `last.${n}`))],
+      ['pend.speech', SPEECH.some(who => !asked(s, `${who}.speech`))], ['pend.rude', !wicked(s)], ['pend.war', !asked(s, 'wars.mine') && !summable(s)], ['pend.gap', !asked(s, 'gap')]
+    ] as const) : [])
   ];
   return all.filter(([, open]) => open).map(([line]) => line);
 }

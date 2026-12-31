@@ -163,7 +163,7 @@ export function carve(s: Story, id: string): Beat[] {
 
 function steak(s: Story, verb: Verb): Beat[] {
   if (s.flags.aired) {
-    if (!s.flags.vegFed) return paco(verb === 'look' ? 'look.steakParty' : 'steak.first');
+    if (!s.flags.vegFed) return paco(verb === 'look' ? 'look.steakParty' : verb === 'talk' ? 'steak.tell' : verb === 'moan' ? 'steak.wait' : verb === 'take' ? 'steak.reach' : 'steak.first');
     return verb === 'look' || verb === 'use' || verb === 'take' ? [...paco('steak.now'), talk('steak')] : paco('steak.tell');
   }
   switch (verb) {
@@ -175,6 +175,9 @@ function steak(s: Story, verb: Verb): Beat[] {
     default: return paco('steak.give');
   }
 }
+
+/** Two things to be said of it, turn and turn about. */
+const twice = (s: Story, one: LineKey, two: LineKey): Beat[] => [...paco(times(s, one) % 2 ? two : one), again(one)];
 
 /** In the dark there is nobody there, and there are three hundred and ten of them. */
 const dark = (s: Story): Beat[] => {
@@ -192,7 +195,10 @@ export function butcher(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] |
     if (spot === 'street' && verb === 'use' && !item) return [cue('door'), ...goTo(s, 'square')];
     if (spot === 'carme') return verb === 'look' ? paco('look.carmeAfter') : say('carme', oneOf(s, done ? 'carme.list' : 'carme.airing', 'carme.dog'));
     if (spot === 'hams' && verb === 'look') return paco('look.hamsAfter');
-    if ((spot === 'scales' || spot === 'block') && verb === 'look') return paco(`look.${spot}After`);
+    if (spot === 'block' && verb === 'look') return paco('look.blockAfter');
+    // It has had something to do, and it is not what it was.
+    if (spot === 'scales' && item !== 'empty' && item !== 'full') return item || verb === 'give' ? paco('scales.anyAfter') : verb === 'look' ? twice(s, 'look.scalesAfter', 'look2.scalesAfter') : paco(`${verb}.scalesAfter`);
+    if (spot === 'street' && verb === 'look') return twice(s, 'look.streetAfter', 'look2.streetAfter');
     if (spot === 'hams' && verb === 'use') return paco('use.hamsAfter');
     if (spot === 'slate' && verb === 'look') return paco(done ? 'look.slateWeek' : 'look.slateAfter');
   } else if (light) {

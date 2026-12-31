@@ -66,7 +66,9 @@ const BOARDS = {
   // Can MacPuig, and what is held up for him to see on the way out.
   sit: ['SIT', 'SIÉNTATE', 'SEU', 40], score: ['9.5', '9,5', '9,5', 12],
   // A ticket for the boat that did not go back, and what the captain does to it.
-  goback: ['RETURN', 'VUELTA', 'TORNADA', 34], onmonday: ['MONDAY', 'LUNES', 'DILLUNS', 32], missed: ['MISSED', 'PERDIDO', 'PERDUT', 50]
+  goback: ['RETURN', 'VUELTA', 'TORNADA', 34], onmonday: ['MONDAY', 'LUNES', 'DILLUNS', 32], missed: ['MISSED', 'PERDIDO', 'PERDUT', 50],
+  // And what the shop does to the bishop's form.
+  refused: ['REFUSED', 'DENEGADO', 'DENEGAT', 40]
 } as const satisfies Record<string, readonly [string, string, string, number]>;
 export type Sign = keyof typeof BOARDS;
 

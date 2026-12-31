@@ -761,6 +761,8 @@ export function createManor(): Manor {
       // Along the table, past everybody, to the only one who asked for it.
       else if (slides < 1) mountain(ctx, HIS + (584 - HIS) * slides * slides, 260, emptied);
       else if (!carries) once(ctx, 'his place', 236, 236, 80, 34, place);
+      // And there it is in front of him, going down.
+      if (line === 'ferran.one' || line === 'ferran.two') mountain(ctx, 584, 260, emptied, f.still ? 0.5 : Math.max(0, 0.99 - age / 2.6));
     }
 
     // The kitchen: the drop, the net, and whoever stands for the sink.

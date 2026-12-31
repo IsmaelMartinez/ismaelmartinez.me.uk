@@ -12,7 +12,8 @@ import type { LineKey } from './lines/en';
 import type { Hush } from './soundtrack';
 import type { Cue, Speaker, Weather } from './story';
 
-const FILES = import.meta.glob<string>('./assets/sound/*.mp3', { query: '?url', import: 'default', eager: true });
+// Never written into the script, as a small one would be: the page's policy lets nothing be fetched from there.
+const FILES = import.meta.glob<string>('./assets/sound/*.mp3', { query: '?url&no-inline', import: 'default', eager: true });
 const urlOf = (name: string): string => FILES[`./assets/sound/${name}.mp3`];
 
 const BEDS = ['waves', 'harbour', 'rain', 'wind', 'pub', 'stream', 'engine'] as const;

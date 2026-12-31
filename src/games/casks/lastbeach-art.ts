@@ -179,7 +179,7 @@ function donkey(c: Ctx, f: Frame, says: boolean, clock: number): void {
   const t = f.still ? 0 : f.clock;
   if (line === 'nt.lead.wink') {
     // On all its own again, and very pleased with it.
-    const shut = f.still || (age > 0.5 && age < 1.5) || (age > 2.1 && age < 2.5);
+    const shut = f.still || (age > 0.5 && age < 1.5) || age > 2.1;
     drawDonkey(c, x + 8, y, false, shut ? WINKS : 0);
     return;
   }

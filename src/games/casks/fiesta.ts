@@ -1,6 +1,7 @@
 /** Who the square is full of: Hamish, Núria, a piper, and thirty people standing on one another. */
 import { words } from './brush';
 import { glow, oval, PIXEL, poly, slab, stamp, stroke, type Ctx } from './pixels';
+import type { LineKey } from './lines/en';
 import { figure, ramp, rgb, Sheet, towards, DUSK, SUN, type Look, type Moment, type Paint, type Picture, type Ramp } from './figure';
 import { arm as sleeved, crease, facet, farOf, hand as palmed, leg, shank, shoe, tonesOf, type Grip, type Size } from './limbs';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
@@ -20,6 +21,20 @@ function say(rows: string[], from: number, open: string | undefined): void {
 
 /** Planes by where they hang from: what a trunk is cut out of. */
 const cutter = (sheet: Sheet, x: number, y: number) => (tone: Paint, ...pts: number[]) => facet(sheet, tone, ...pts.map((v, i) => v + (i % 2 ? y : x)));
+
+const CRUMB = { c: '#8a4f2c', C: '#d99a54', b: '#fbe6bc', t: '#e2553f', T: '#ff8a68', o: '#d8b23c', k: '#4a2634' };
+const CRUST = rowsOf('.kkkkk. kCCCCck kbTtbk. .kkkk..');
+const WHOLE = rowsOf('..kkkkkkkkk.. .kCCCCCCCcck. kCCCCCCCCCcck kbTtTTtTtTobk kbttTttttttbk kccccccccccck .kkkkkkkkkkk.');
+const BITTEN = WHOLE.map((row, j) => row.slice(0, 13 - [4, 5, 6, 5, 6, 5, 4][j]).padEnd(13, '.'));
+const turnedRound = (rows: readonly string[]): string[] => rows.map(row => [...row].reverse().join(''));
+/** Each of them as it is held out to the left, and to the right. */
+const HELD = { whole: [WHOLE, turnedRound(WHOLE)], bitten: [BITTEN, turnedRound(BITTEN)] } as const;
+/** What was made for her: whole, then with a bite out of it, and at last a crust at the end of an arm. */
+export function sandwiched(ctx: Ctx, line: LineKey | null, age: number, face: 1 | -1): void {
+  if (line !== 'feed.good' && line !== 'feed.over') return;
+  if (line === 'feed.over') return picture(ctx, CRUST, CRUMB, 834, 216);
+  picture(ctx, HELD[age > 0.5 ? 'bitten' : 'whole'][face < 0 ? 0 : 1], CRUMB, 825 + face * 15 - 13, 241);
+}
 
 /** Pleats, each with a side to the light and a corner at the hem, and the lines of a tartan that step where they cross one; and a flat front with an edge to it. */
 function kilt(sheet: Sheet, top: number, long: number, l: number, r: number, flare: number, c: { base: Paint; band: Paint; line: Paint }, swing = 0): void {

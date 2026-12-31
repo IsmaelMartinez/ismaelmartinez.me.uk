@@ -69,7 +69,7 @@ describe('Two Casks: the last mends, to the rules', () => {
       expect(visible(s)).toContain('snail');
       expect(PLACES[place].snail!.box[2]).toBeGreaterThanOrEqual(44);
       expect(visible(at(place, 'fog', LATE))).not.toContain('snail');
-      expect(said(act(at(place, 'sun', LATE, ['boot']), 'look', 'snail', 'boot')), 'with something in his hand').toEqual(['snail.first']);
+      expect(said(act(at(place, 'sun', LATE, ['boot']), 'look', 'snail', 'boot')), 'with something in his hand').toEqual(['snail.firstAlone']);
       play(s, 'look', 'snail');
       return s.asked.filter(id => id.startsWith('snail.')).join();
     });

@@ -108,7 +108,7 @@ export interface Story {
 
 export type Beat =
   /** With `n` of `all` in it, where something is counted. */
-  | { who: Speaker; line: LineKey; of?: { n: string; all: string } }
+  | { who: Speaker; line: LineKey; of?: { n: string; all: string }; /** What he is holding out while it is said, where the line itself does not tell. */ held?: Item }
   | { change: (s: Story) => void; cue?: Cue };
 
 export const say = (who: Speaker, ...lines: LineKey[]): Beat[] => lines.map(line => ({ who, line }));

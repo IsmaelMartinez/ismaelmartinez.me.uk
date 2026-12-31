@@ -65,7 +65,7 @@ function turns(s: Story, next: Story['weather'], then: Beat[]): Beat[] {
   else if (PASSERS[count]) beats.push(...say('title', PASSERS[count]));
   else if (next === 'rain' && count > 12 && !asked(s, 'named')) beats.push(...say('title', 'moan.named'), ...paco('moan.thanks'), ask('named'));
   if (next === 'rain' && s.place === 'beach' && !s.flags.cowGone) {
-    beats.push(cue('moo'), ...say('cow', 'cow.leaves'), cue('leaves'), flag('cowGone'), ...paco('cow.gone'));
+    beats.push(cue('moo'), cue('leaves'), ...say('cow', 'cow.leaves'), flag('cowGone'), ...paco('cow.gone'));
   }
   if (next === 'rain' && s.place === 'harbour') beats.push(...court(s));
   beats.push(...blown(s, s.place, next));

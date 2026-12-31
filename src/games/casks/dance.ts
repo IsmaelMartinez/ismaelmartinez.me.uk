@@ -553,6 +553,8 @@ export function drawCouple(ctx: Ctx, p: Couple): void {
   const beats = Math.floor((p.age / BEAT) * FRAMES) / FRAMES;
   const { middle, turn } = barAt(beats);
   const [x, y] = p.at ?? DANCE;
+  // One shadow for the pair of them, and a darker one under each.
+  oval(ctx, 'rgba(30,14,34,0.26)', x + middle[0] * 2, y + down(middle[1] * 0.6) * 2 + 2, 24 + APART[p.who] * 2, 7);
   for (const s of [-1, 1]) oval(ctx, 'rgba(30,14,34,0.32)', x + (middle[0] + s * Math.cos(turn) * APART[p.who]) * 2, y + down((middle[1] - s * Math.sin(turn) * APART[p.who]) * 0.6) * 2, 24, 4);
   const mouth = (who: 'paco' | Partner) => mouthAt({ talking: p.talking === who, clock: p.clock });
   const blink = (k: number) => Math.sin(p.clock * 1.6 + k) > 0.985;

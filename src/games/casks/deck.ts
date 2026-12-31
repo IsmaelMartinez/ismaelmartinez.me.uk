@@ -6,7 +6,7 @@
 import { hash01 } from '../engine';
 import type { PacoPose } from './people';
 import { glow, oval, poly, slab, stroke, tone, words, type Ctx } from './brush';
-import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, COAT_PAINT, FAR_HARD, FAR_OIL, FAR_SUEDE, HARD_SKIN, OIL, oilskin, RUBBER, SUEDE } from './crew';
+import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, COAT_PAINT, FAR_HARD, FAR_OIL, FAR_SUEDE, HARD_SKIN, MUG, OIL, oilskin, RUBBER, SUEDE } from './crew';
 import { arm, farOf, hand, leg, shoe, tonesOf } from './limbs';
 import { evening, glints, HOURS, LIGHTS, LINE, lit, lowSun, SIDE } from './dusk';
 import { mouthAt, ramp, rgb, Sheet, type Picture } from './figure';
@@ -293,7 +293,6 @@ const TRESS = rowsOf(`
   .Wwx.
   ..Wx.`);
 
-const BLUE = ramp('#7fb8d8', '#3f7fb0');
 interface Behind {
   /** Turned round to say something, or looking at what everybody is looking at. */
   round: boolean;
@@ -360,8 +359,7 @@ const captainBehind = (of: Behind): Picture => once('captain', of, of.round ? -1
     arm(s, { from: [side * 8, up + 5], elbow: [side * 16, up + 11], hand: [hx, hy], sleeve: by ? near : far, skin: by ? HARD_SKIN : FAR_HARD, w: 7, grip: tea ? undefined : 'fist' });
     if (!tea) return;
     s.next();
-    s.box(hx - 3, hy - 7, 6, 7, BLUE);
-    s.box(hx - 3, hy - 5, 6, 1, rgb('#fff8e8'));
+    s.box(hx - 3, hy - 7, 6, 7, MUG);
     hand(s, by ? HARD_SKIN : FAR_HARD, hx, hy, 'fist');
   };
   reach(-way, false);
@@ -412,7 +410,7 @@ function tell(f: Frame): void {
   const fresh = told.clock < -9 || f.clock < told.clock || f.cued?.name === 'sail';
   told.clock = f.clock;
   let hour = told.hour;
-  if (f.cued?.name === 'sail' || (key && key.startsWith('bye.'))) hour = 0;
+  if (f.cued?.name === 'sail' || (key && (key.startsWith('bye.') || key.startsWith('teeth.')))) hour = 0;
   else if (key && HOUR[key]) hour = HOUR[key];
   else if (f.story.flags.done || f.cued?.name === 'back') hour = HOURS - 1;
   if (fresh || Math.abs(hour - told.hour) > 1) {

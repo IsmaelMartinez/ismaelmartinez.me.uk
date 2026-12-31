@@ -3,6 +3,7 @@ import { SAND } from './beach';
 import { oval, slab, stroke, words, type Ctx } from './brush';
 import { inked } from './pixels';
 import { rowsOf } from './puppet';
+import { boardFor, signed } from './signs';
 import { DRIES } from './square';
 import type { Story } from './story';
 import { picture } from './tones';
@@ -87,13 +88,14 @@ function slept(ctx: Ctx): void {
     slab(ctx, '#5c4032', x, 262, 4, 44);
     slab(ctx, '#a8703c', x, 262, 2, 44);
   }
-  slab(ctx, '#5c4032', 606, 260, 82, 34);
-  slab(ctx, '#fff1cc', 608, 262, 78, 30);
-  slab(ctx, '#ffffff', 608, 262, 78, 2);
-  slab(ctx, '#d9b98a', 608, 290, 78, 2);
-  slab(ctx, '#d9b98a', 684, 264, 2, 28);
-  words(ctx, 'FERNANDO', 647, 276, 9, '#a83440');
-  words(ctx, 'SLEPT HERE', 647, 288, 9, '#4a3a50');
+  const r = boardFor(39, 2, 'slept1', 'slept2');
+  slab(ctx, '#5c4032', 645 - r, 260, r * 2 + 4, 34);
+  slab(ctx, '#fff1cc', 647 - r, 262, r * 2, 30);
+  slab(ctx, '#ffffff', 647 - r, 262, r * 2, 2);
+  slab(ctx, '#d9b98a', 647 - r, 290, r * 2, 2);
+  slab(ctx, '#d9b98a', 645 + r, 264, 2, 28);
+  words(ctx, signed('slept1'), 647, 276, 9, '#a83440');
+  words(ctx, signed('slept2'), 647, 288, 9, '#4a3a50');
 }
 /** Dark where the sand goes down, light where it comes up again. */
 const HOLLOW = rowsOf(`

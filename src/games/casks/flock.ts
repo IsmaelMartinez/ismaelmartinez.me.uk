@@ -65,18 +65,29 @@ export function judge(ctx: Ctx, x: number, y: number, mark: string | null, face:
   if (mark !== null) {
     const cx = x + face * 24;
     slab(ctx, '#4a3238', cx - 1, y - 50, 4, 30);
-    slab(ctx, '#2a2036', cx - 12, y - 70, 24, 26);
-    slab(ctx, '#fffaea', cx - 10, y - 68, 20, 22);
-    slab(ctx, '#d8c8c4', cx - 10, y - 48, 20, 2);
-    words(ctx, mark, cx, y - 52, 12, '#b23f3c');
+    // A ten wants a wider card, and they have only the one.
+    const half = mark.length > 1 ? 18 : 10;
+    slab(ctx, '#2a2036', cx - half - 2, y - 70, half * 2 + 4, 26);
+    slab(ctx, '#fffaea', cx - half, y - 68, half * 2, 22);
+    slab(ctx, '#d8c8c4', cx - half, y - 48, half * 2, 2);
+    words(ctx, mark, cx, y - 50, 12, '#b23f3c');
   }
   const p = figure(mark === null ? FLEECE.looksUp : FLEECE.stands, { face, clock, talking });
   under(ctx, x, y, 22);
   stamp(ctx, p.canvas, x, y, p.ox, p.oy);
 }
 
+/** Her sunglasses, put up for something that has to be seen properly. */
+const PEERING = rowsOf(COW).map((row, j, all) => {
+  const plain = (r: string) => r.replace(/[Xx]/g, 'G');
+  if (j >= 4 && j <= 8) return [...plain(row)].map((c, i) => (/[Xx]/.test(all[j + 5][i] ?? '') ? all[j + 5][i] : c)).join('');
+  if (j < 9 || j > 13) return plain(row);
+  const eyes = ['.....................', '...EEEE.....EEEE.....', '...EKKE.....EKKE.....', '...EKKE.....EKKE.....', '.....................'][j - 9];
+  return [...plain(row)].map((c, i) => (c !== '.' && 'EK'.includes(eyes[i] ?? '.') ? eyes[i] : c)).join('');
+});
+
 /** At home, with her feet up, a cup of something and the sun where she had it put. */
-function lounging(m: Moment): Picture {
+function lounging(m: Moment, peers = false): Picture {
   const sheet = new Sheet(m.face, 112, 96);
   const wood = ramp('#c99a5e', '#8a5a3e');
   const cloth = [ramp('#fbf0d6', '#dcc8bc'), ramp('#4f9dab', '#33708c')];
@@ -134,16 +145,17 @@ function lounging(m: Moment): Picture {
   shape(sheet, GINGER, hx + 1, top + 9, hx - 8, top + 11, hx - 9, top + 14, hx - 5, top + 16, hx + 1, top + 14);
   sheet.next();
   shape(sheet, RUST, hx + 23, top + 9, hx + 31, top + 11, hx + 33, top + 14, hx + 29, top + 16, hx + 23, top + 14);
-  const rows = rowsOf(COW);
+  const rows = peers ? PEERING : rowsOf(COW);
   draw(sheet, COW_PAINT, rowsOf(JAW[m.mouth]), hx, top + rows.length);
   sheet.join();
   draw(sheet, COW_PAINT, rows, hx, top);
   return sheet.finish();
 }
-const LOUNGING: Look = { own: lounging, tall: 1 };
+const LOUNGING: Look = { own: m => lounging(m), tall: 1 };
+const PEERS: Look = { own: m => lounging(m, true), tall: 1 };
 
-export function drawCowHome(ctx: Ctx, x: number, y: number, talking: boolean, clock: number): void {
+export function drawCowHome(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, peers = false): void {
   under(ctx, x - 6, y, 66);
-  const p = figure(LOUNGING, { face: 1, clock, talking });
+  const p = figure(peers ? PEERS : LOUNGING, { face: 1, clock, talking });
   stamp(ctx, p.canvas, x, y, p.ox, p.oy);
 }

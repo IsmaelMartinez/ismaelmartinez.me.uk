@@ -375,13 +375,13 @@ const DOES: Record<Angel, Partial<Record<LineKey, Attitude>>> = {
   gordon: {
     'wake.morning': 'wakes', 'wake.tuesday': 'head', 'wake.yes': 'two', 'wake.wings': 'head', 'wake.fernando': 'shout', 'wake.paco': 'head', 'wake.said': 'bless', 'moan.angels': 'head', 'moan.angelsBack': 'drinks',
     'share.two': 'head', 'share.time': 'two', 'tell.angels.night': 'point', 'anight.empty': 'head', 'anight.well': 'bless', 'afirst.said': 'drinks', 'tell.angels.job': 'bless', 'ajob.nights': 'shame',
-    'tell.angels.halo': 'feels', 'ahalo.table': 'feels', 'ahalo.five': 'shout', 'tell.angels.admit': 'shout', 'aadmit.look': 'shame', 'aadmit.six': 'shame', 'ang.again': 'shush', 'idle.angels': 'palm', 'tell.angels.bye': 'head',
+    'tell.angels.halo': 'feels', 'ahalo.table': 'feels', 'ahalo.five': 'shout', 'ang.again': 'shush', 'idle.angels': 'palm', 'tell.angels.bye': 'head',
     'show.angels.any1': 'palm', 'show.angels.any2': 'head', 'halo.mine': 'shout', 'halo.straight': 'feels', 'halo.bless': 'bless', 'drink.good': 'bless', 'drink.told': 'point', 'drink.hungry': 'palm', 'drink.avia': 'drinks', 'use.copper': 'head'
   },
   remei: {
     'wake.morning': 'head', 'wake.tuesday': 'wakes', 'wake.yes': 'head', 'wake.look': 'point', 'wake.fernando': 'shush', 'wake.paco': 'head', 'wake.said': 'palm', 'moan.angels': 'head', 'moan.angelsBack': 'palm',
     'tell.angels.share': 'two', 'share.two': 'head', 'share.each': 'two', 'anight.empty': 'head', 'tell.angels.first': 'palm', 'afirst.you': 'point', 'ajob.nights': 'point', 'ahalo.table': 'point', 'ahalo.five': 'head',
-    'tell.angels.admit': 'head', 'aadmit.look': 'point', 'halo.mine': 'head', 'halo.straight': 'point', 'tell.angels.drink': 'offers', 'drink.petrol': 'offered', 'drink.avia': 'shush', 'use.copper': 'head'
+    'halo.mine': 'head', 'halo.straight': 'point', 'tell.angels.drink': 'offers', 'drink.petrol': 'offered', 'drink.avia': 'shush', 'use.copper': 'head'
   }
 };
 const CROSSES: readonly Attitude[] = ['cross0', 'cross1', 'cross2', 'cross3'];
@@ -402,7 +402,7 @@ export function attitude(who: Angel, line: LineKey | null, age: number, t: numbe
   return 'sits';
 }
 /** Whether they are talking to one another and not to him. */
-export const aside = (who: Angel, line: LineKey | null): boolean => who === 'gordon' && !!line && ['wake.look', 'wake.tuesday', 'wake.yes', 'ajob.nights', 'ahalo.table', 'aadmit.look', 'halo.straight', 'ahalo.five'].includes(line);
+export const aside = (who: Angel, line: LineKey | null): boolean => who === 'gordon' && !!line && ['wake.look', 'wake.tuesday', 'wake.yes', 'ajob.nights', 'ahalo.table', 'halo.straight', 'ahalo.five'].includes(line);
 
 const RING = `
   ....yyyyyyyy....

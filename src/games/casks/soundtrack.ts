@@ -22,7 +22,7 @@ import type { LineKey } from './lines/en';
 import type { Place } from './places';
 import type { Story } from './story';
 
-export type Mood = Place | 'duel' | 'waltz' | 'flyting' | 'washing';
+export type Mood = Place | 'feast' | 'duel' | 'waltz' | 'flyting' | 'washing';
 
 export const TUNES: Record<Mood, readonly Tune[]> = {
   beach: [{ title: 'Sancho Panza gets a Latte', url: sancho }],
@@ -37,14 +37,21 @@ export const TUNES: Record<Mood, readonly Tune[]> = {
   deck: [{ title: 'Skye Cuillin', url: skye }],
   house: [{ title: 'One-eyed Maestro', url: maestro }],
   waltz: [{ title: 'Court of the Queen', url: court }],
+  // The same sea, going the other way.
+  night: [{ title: 'Skye Cuillin', url: skye }],
+  // On tiptoe, until there is nothing to go on tiptoe for.
+  butcher: [{ title: 'Divertissement - Pizzicato (from the ballet Sylvia)', url: pizzicato }],
+  // The beach's, from the inside.
+  wreck: [{ title: 'Sancho Panza gets a Latte', url: sancho }],
+  feast: [{ title: 'Galway', url: galway }],
   shop: [{ title: 'Divertissement - Pizzicato (from the ballet Sylvia)', url: pizzicato }]
 };
 
 /** Under the talking. The jig, the weasel and the tango are for a fight. */
-const LEVEL: Record<Mood, number> = { beach: 0.42, harbour: 0.42, pub: 0.36, duel: 0.46, square: 0.4, house: 0.36, hill: 0.4, flyting: 0.44, still: 0.34, washing: 0.44, deck: 0.42, shop: 0.34, waltz: 0.46 };
+const LEVEL: Record<Mood, number> = { beach: 0.42, harbour: 0.42, pub: 0.36, duel: 0.46, square: 0.4, house: 0.36, hill: 0.4, flyting: 0.44, still: 0.34, washing: 0.44, deck: 0.42, shop: 0.34, waltz: 0.46, butcher: 0.32, wreck: 0.26, feast: 0.36, night: 0.38 };
 
 /** A memory lasts one line, so it brings no tune: whatever is on goes on behind it, muffled, as `remembering` says. */
-export const moodOf = (s: Story): Mood => (s.away ? 'house' : s.dance ? 'waltz' : s.talk === 'quim' || s.talk === 'dolors' ? 'duel' : s.talk === 'troll' ? 'flyting' : s.talk === 'washing' ? 'washing' : s.place);
+export const moodOf = (s: Story): Mood => (s.away ? 'house' : s.dance || (s.place === 'night' && s.talk === 'lead') ? 'waltz' : s.talk === 'quim' || s.talk === 'dolors' ? 'duel' : s.talk === 'troll' ? 'flyting' : s.talk === 'washing' ? 'washing' : s.place === 'butcher' && s.flags.aired && !s.flags.against ? 'feast' : s.place);
 
 export const remembering = (s: Story): boolean => s.night !== null;
 /** While he is asked about the pancetta there is a choir, and it does not sing in the key of the house. */

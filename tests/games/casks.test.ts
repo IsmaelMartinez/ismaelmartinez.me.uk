@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { seededRng } from '../../src/games/engine/math';
+import { dodge, faceAt, type Box } from '../../src/games/casks/clear';
 import { HINTS, hint, step } from '../../src/games/casks/hints';
 import { LINES } from '../../src/games/casks/lines';
 import { en, type LineKey } from '../../src/games/casks/lines/en';
 import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, PLACES, PLACE_NAMES, RAISED, WIDTH, type Place, type Spot } from '../../src/games/casks/places';
 import {
-  EXCUSES, ITEMS, SPITE, VERBS, act, begin, choices, choose, combine, createStory, handle, restore, run, visible,
+  EXCUSES, ITEMS, SPITE, VERBS, act, begin, choices, choose, combine, createStory, handle, plain, restore, run, visible,
   type Beat, type Excuse, type Flag, type Item, type Story, type Weather
 } from '../../src/games/casks/story';
 import { LATE, finish, flat, follow, goTo, join, learn, moanUntil, obey, pick, play, said, staged, uphill, wander } from './casks-play';
@@ -74,8 +75,9 @@ describe('Two Casks: chapter one, up to the hat', () => {
     join(s, 'bread', 'tomato');
     expect(pick(s, 'slice')).toContain('slice.silence');
     expect(s.items).toContain('bread');
-    expect(s.items).not.toContain('tomato');
-    play(s, 'take', 'tomatoes');
+    // He took two, and the other one saw.
+    expect(s.items).toContain('tomato');
+    expect(s.count.spare).toBe(0);
     join(s, 'bread', 'tomato');
     pick(s, 'rub');
     join(s, 'rubbed', 'oil');
@@ -126,7 +128,8 @@ describe('Two Casks: chapter one, up to the hat', () => {
     Object.assign(s, { place: 'square', weather: 'wind', items: ['receipt', 'boot', 'empty', 'full', 'pancetta'] });
     for (const f of ['cowGone', 'quest', 'sawHarbour', 'sawPub', 'sawSquare', 'bill', 'dominoes', 'fed', 'gullGone', 'agreed', 'hat', 'pancetta', 'down'] as Flag[]) s.flags[f] = true;
     expect(play(s, 'use', 'hill')).toContain('troll.rhyme');
-    expect(play(s, 'use', 'still')).toEqual(['hill.bridge']);
+    expect(play(s, 'use', 'still')).toEqual(['far.still']);
+    expect(play(s, 'use', 'still')[0]).toMatch(/^hill\.bridge\d?$/);
     // With nothing rude to say, he goes in the burn.
     play(s, 'talk', 'troll');
     expect([pick(s, 'sorry'), pick(s, 'sorry'), pick(s, 'sorry')].flat()).toContain('burn.1');
@@ -136,12 +139,9 @@ describe('Two Casks: chapter one, up to the hat', () => {
       pick(s, 'insult');
       pick(s, 'bye');
     }
-    goTo(s, 'pub');
-    for (const who of ['dolors', 'granny'] as const) {
-      play(s, 'talk', who);
-      pick(s, 'insult');
-      pick(s, 'bye');
-    }
+    expect(play(s, 'talk', 'band')).toContain('lesson.band2');
+    // The one at the foot of the tower had not waited to be asked.
+    expect(s.verses).toContain('head');
     goTo(s, 'hill');
     play(s, 'talk', 'troll');
     for (let i = 0; i < 12 && s.talk && s.duel.excuse !== 'final'; i++) pick(s, s.verses.includes(s.duel.excuse!) ? s.duel.excuse! : 'sorry');
@@ -163,7 +163,11 @@ describe('Two Casks: chapter one, up to the hat', () => {
     pick(s, 'first');
     expect(pick(s, 'drink')).toContain('drink.good');
     pick(s, 'bye');
-    goTo(s, 'house');
+    // The hat he went up a church for is on his head until somebody tells him about it, and then on a peg for good.
+    expect([s.flags.hat, s.flags.pegged]).toEqual([true, undefined]);
+    if (s.place === 'still') play(s, 'use', 'yard');
+    expect(play(s, 'use', 'gate')).toEqual(expect.arrayContaining(['house.hat', 'house.peg']));
+    expect(s.flags.pegged).toBe(true);
     // One plate, one question; and one of him is not enough for four plates.
     expect(play(s, 'talk', 'avia')[0]).toMatch(/^avia\.eat/);
     follow(s, { self: 'plate' });
@@ -196,18 +200,52 @@ describe('Two Casks: chapter one, up to the hat', () => {
     };
     ask('angels', 'halo');
     goTo(s, 'pub');
-    expect(ask('granny', 'halo')).toContain('ghalo.six');
-    goTo(s, 'still');
-    expect(ask('angels', 'admit')).toContain('aadmit.six');
-    goTo(s, 'pub');
-    ask('granny', 'admit');
+    // The two of them settle it out of the window, so that he need only walk it once.
+    expect(ask('granny', 'halo')).toEqual(expect.arrayContaining(['ghalo.six', 'ghalo.shout', 'ghalo.sixer', 'ghalo.said']));
     expect(s.items).toContain('halo');
     goTo(s, 'still');
     expect(play(s, 'give', 'angels', 'halo')).toContain('halo.bless');
     expect(s.items).not.toContain('halo');
     uphill(s);
-    expect(s.asked).toEqual(expect.arrayContaining(['angels.halo', 'granny.admit']));
+    expect(s.asked).toEqual(expect.arrayContaining(['angels.halo', 'granny.halo']));
     expect(s.flags.done).toBe(true);
+  });
+
+  it('has everybody say what they make of it, once each, and wave him off', () => {
+    const s = staged('square', 'sun', ['cowGone', 'quest', 'sawHarbour', 'sawPub', 'sawSquare', 'bill', 'dominoes', 'fed', 'gullGone', 'hat', 'pancetta', 'down', 'sawHill', 'troll', 'crossed'], ['receipt', 'boot', 'empty', 'full']);
+    const greet = (spot: Spot) => {
+      const lines = play(s, 'talk', spot);
+      if (s.talk) pick(s, 'bye');
+      return lines;
+    };
+    expect(greet('nuria')).toContain('stir.bridge.nuria');
+    expect(greet('nuria')).not.toContain('stir.bridge.nuria');
+    // What is newest comes first, and the captain never holds anybody up who is ready to sail.
+    Object.assign(s.flags, { sent: true, given: true, washed: true });
+    expect(greet('hamish')).toContain('stir.dishes.hamish');
+    expect(greet('hamish')).toContain('stir.dinner.hamish');
+    s.items.push('table');
+    expect(greet('hamish')).toContain('stir.table.hamish');
+    expect(greet('hamish').filter(line => line.startsWith('stir.'))).toEqual([]);
+    goTo(s, 'harbour');
+    expect(play(s, 'talk', 'captain').filter(line => line.startsWith('stir.'))).toEqual([]);
+  });
+
+  it('gives him something else to be getting on with, every time he asks', () => {
+    const s = staged('harbour', 'sun', ['cowGone', 'quest', 'sawHarbour', 'sawPub', 'sawSquare', 'bill', 'dominoes', 'fed', 'gullGone', 'hat', 'pancetta', 'down', 'sawHill', 'troll', 'crossed', 'sawStill', 'angels', 'sent', 'sawHouse', 'given', 'washed', 'sawButcher', 'packed', 'aired', 'vegFed', 'against'], ['receipt', 'boot', 'table', 'full', 'tenner']);
+    s.asked = ['hint', 'hint.sail'];
+    const besides = Array.from({ length: 6 }, () => {
+      const beats = hint(s);
+      run(s, beats);
+      return said(beats).at(-1);
+    });
+    expect(new Set(besides).size).toBe(6);
+  });
+
+  it('leaves nothing on the beach that has become something else', () => {
+    const s = staged('beach', 'sun', ['cowGone', 'scarf'], ['full', 'table', 'boot']);
+    expect(visible(s)).not.toContain('empty');
+    expect(visible(s)).not.toContain('towel');
   });
 
   it('can be finished from wherever a player wanders to', () => {
@@ -238,6 +276,13 @@ describe('Two Casks: chapter one, up to the hat', () => {
       expect(lost.flags.done, `seed ${seed}`).toBe(true);
     }
     expect(byLuck).toBeLessThan(60);
+    // Whoever leaves the angels in the middle of it is sent back to them.
+    const left = staged('still', 'sun', LATE.slice(0, LATE.indexOf('sent')).concat('angels', 'crossed', 'hung', 'stood'), ['empty']);
+    for (let i = 0; i < 2; i++) {
+      const beats = hint(left);
+      listen(beats);
+      run(left, beats);
+    }
     // Every hint there is comes up for somebody, as a nudge and as plain words.
     expect(HINTS.flatMap(id => [`hint.${id}`, `hint.${id}2`]).filter(line => !given.has(line))).toEqual([]);
   });
@@ -290,7 +335,8 @@ describe('Two Casks: chapter one, up to the hat', () => {
       pick(s, choices(s)[i].id);
     }
     expect(s.flags.shod).toBe(true);
-    expect(s.items).toContain('shoe');
+    // It is on his foot, and nowhere else.
+    expect(s.items).not.toContain('shoe');
     goTo(s, 'harbour');
     all('fisher', 'night', 'speech');
     moanUntil(s, 'sun', 'wind');
@@ -402,7 +448,7 @@ describe('Two Casks: chapter one, up to the hat', () => {
     expect(restore(JSON.stringify(s))).toBeNull();
   });
 
-  it('goes on with a duel where it was left, and with nothing else he was saying', () => {
+  it('goes on with a duel where it was left', () => {
     const back = (s: Story) => restore(JSON.stringify(s))!;
     const inPub = (): Story => Object.assign(createStory(), { place: 'pub', items: ['boot'] });
     const s = inPub();
@@ -433,11 +479,50 @@ describe('Two Casks: chapter one, up to the hat', () => {
       Object.assign(odd, { talk: 'dolors', duel });
       expect(back(odd)).toMatchObject({ talk: null, duel: createStory().duel });
     }
-    const chatting = inPub();
-    chatting.talk = 'granny';
-    expect(back(chatting).talk).toBeNull();
     const elsewhere = inPub();
     Object.assign(elsewhere, { place: 'beach', talk: 'dolors', duel: { excuse: EXCUSES[0], right: 1, wrong: 0 } });
     expect(back(elsewhere).talk).toBeNull();
+  });
+
+  it('takes up any other conversation where it was left, with whoever is there to have it', () => {
+    const back = (s: Story) => restore(JSON.stringify(s))!;
+    const with_ = (place: Place, talk: Story['talk'], more: Partial<Story> = {}): Story => Object.assign(createStory(), { place, talk, weather: 'sun', ...more });
+    for (const s of [with_('pub', 'granny'), with_('harbour', 'mum'), with_('still', 'angels'), with_('house', 'sure2'), with_('shop', 'form3'), with_('hill', 'ramon'), with_('beach', 'tomato', { items: ['tomato', 'bread'] })]) {
+      expect(back(s).talk, s.talk!).toBe(s.talk);
+      expect(choices(back(s))).toEqual(choices(s));
+    }
+    for (const s of [with_('beach', 'granny'), with_('still', 'sure2'), with_('beach', 'tomato'), with_('pub', 'toString' as Story['talk'])]) expect(back(s).talk, s.talk!).toBeNull();
+    // Put down after every word of a wandering, nothing is ever lost of it.
+    const s = run(createStory(), begin());
+    for (let i = 0; i < 200; i++) {
+      wander(s, seededRng(500 + i), 3);
+      if (!s.flags.done) expect(back(s).talk).toBe(s.talk);
+    }
+  });
+
+  it('walks out by whatever way is open on a plain tap, and only looks at the ones that are not', () => {
+    const at = (place: Place, ...flags: Flag[]): Story => Object.assign(createStory(), { place, weather: 'sun', flags: Object.fromEntries(flags.map(f => [f, true])) });
+    for (const [place, ways] of Object.entries({ beach: ['path'], harbour: ['back', 'door', 'up', 'phone'], pub: ['out'], square: ['down'], shop: ['shopdoor'], hill: ['lane', 'still', 'gate'], still: ['yard'], house: ['front'] }) as [Place, Spot[]][]) {
+      for (const spot of ways) expect(plain(spot, at(place)), spot).toBe('use');
+    }
+    expect(plain('hill', at('square'))).toBe('look');
+    expect(plain('hill', at('square', 'hat'))).toBe('use');
+    expect(plain('hill', at('beach', 'hat'))).toBe('look');
+    expect(plain('shop', at('harbour'))).toBe('look');
+    expect(plain('shop', at('harbour', 'gerald'))).toBe('use');
+    expect(plain('captain', at('harbour'))).toBe('talk');
+    const s = at('square', 'hat');
+    run(s, act(s, plain('hill', s), 'hill'));
+    expect(s.place).toBe('hill');
+  });
+
+  it('keeps the words off faces, and gives up the least of them if there is no room', () => {
+    const face = faceAt('captain', 300, 200);
+    const words: Box = [250, 150, 160, 70];
+    const clear = dodge(words, [face], [0, 0, 640, 360]);
+    expect(clear[0] >= face[0] + face[2] || clear[0] + 160 <= face[0] || clear[1] >= face[1] + face[3] || clear[1] + 70 <= face[1]).toBe(true);
+    expect(dodge(words, [], [0, 0, 640, 360])).toEqual(words);
+    // Everywhere is covered by the second, so only the first is got out of the way of.
+    expect(dodge(words, [face, [0, 0, 640, 360]], [0, 0, 640, 360])).toEqual(clear);
   });
 });

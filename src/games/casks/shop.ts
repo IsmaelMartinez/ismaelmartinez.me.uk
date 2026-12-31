@@ -5,6 +5,8 @@ import { GERALD_HEAD, SHOE, SHOE_COLOURS } from './gerald';
 import { board, BRASS, corners, frame, light, near, once, type Tint } from './inside';
 import { PIXEL } from './pixels';
 import { H, WIDTH } from './places';
+import { letters, wideOf } from './letters';
+import { boardFor, signed } from './signs';
 import type { Weather } from './story';
 import { mix, picture } from './tones';
 
@@ -207,27 +209,28 @@ export function outlook(ctx: Ctx, weather: Weather, sky: readonly string[], t: n
   });
   displayed(ctx);
   // The sign on the door, which he has turned round and is pleased with.
-  once(ctx, 'open here', 30, 152, 38, 24, c => {
+  once(ctx, 'open here', 18, 152, 62, 24, c => {
+    const r = boardFor(15, 1, 'open');
     stroke(c, '#5a3a40', 1, 38, 166, 48, 154, 60, 166);
-    slab(c, '#8a2f3a', 32, 160, 34, 15, 1);
-    slab(c, '#fdf3d6', 34, 162, 30, 11);
-    words(c, 'OPEN', 49, 172.4, 9, '#b83a3c');
+    slab(c, '#8a2f3a', 47 - r, 160, r * 2 + 4, 15, 1);
+    slab(c, '#fdf3d6', 49 - r, 162, r * 2, 11);
+    words(c, signed('open'), 49, 172.4, 9, '#b83a3c');
   });
 }
 
 /** What stands in the window has its back to us, and the name on the glass reads as it does from in here. */
 function displayed(ctx: Ctx): void {
   once(ctx, 'displayed', 104, 90, 112, 94, c => {
-    c.save();
-    c.translate(320, 0);
-    c.scale(-1, 1);
     // Backwards, since it is for the street.
-    const rows = ['##. .#. ### .#. #..# .##', '#.# #.# .#. #.# ##.# #..', '##. #.# .#. #.# #.## .#.', '#.# #.# .#. #.# #..# ..#', '##. .#. .#. .#. #..# ##.'];
-    rows.forEach((row, j) => [...row].forEach((ch, i) => {
-      if (ch !== '#') return;
-      slab(c, '#7a4c2c', 108 + i * 2, 110 + j * 2, 2, 2);
-    }));
-    c.restore();
+    for (const [text, x] of [[signed('glass1'), 188], [signed('glass2'), 132]] as const) if (text) {
+      const made = document.createElement('canvas');
+      [made.width, made.height] = [wideOf(text), 5];
+      letters(made.getContext('2d')!, text, made.width / 2, 5, '#7a4c2c');
+      c.save();
+      c.scale(-1, 1);
+      c.drawImage(made, -x - made.width, 110, made.width * 2, 10);
+      c.restore();
+    }
     // The backs of the cards, and the pins that hold them.
     for (const [x, thread] of [[110, '#cf4a42'], [136, '#4f9fcb'], [166, '#52a45e'], [192, '#9a5aa8']] as const) {
       poly(c, '#6a4a3a', x + 8, 156, x + 12, 156, x + 18, 176, x + 14, 176);
@@ -379,7 +382,7 @@ function calendar(ctx: Ctx): void {
   slab(ctx, '#fffaf0', x, 84, 40, 52);
   slab(ctx, '#c9453d', x, 84, 40, 16);
   slab(ctx, '#ee7a62', x, 84, 40, 2);
-  words(ctx, 'MAR', x + 20, 97.5, 9, '#fffaf0');
+  words(ctx, signed('march'), x + 20, 97.5, 9, '#fffaf0');
   for (let i = 0; i < 24; i++) {
     const [dx, dy] = [x + 4 + (i % 6) * 6, 104 + Math.floor(i / 6) * 7];
     dot(ctx, i < 11 ? '#c4b6b4' : '#6f5f72', dx, dy, 2);
@@ -509,7 +512,7 @@ function deposits(ctx: Ctx): void {
   slab(ctx, '#24505c', x - 8, 98, w + 16, 22);
   slab(ctx, '#3f7f88', x - 6, 100, w + 12, 18);
   slab(ctx, '#7ab8b4', x - 6, 100, w + 12, 2);
-  words(ctx, 'DEPOSITS', x + w / 2, 114, 9, '#fff0c4');
+  words(ctx, signed('deposits'), x + w / 2, 114, 9, '#fff0c4');
   for (const q of [x, x + w - 6]) button(ctx, 3, BRASS.g, q, 106);
   for (const q of [y, 206]) {
     slab(ctx, '#d99a5c', x - 6, q, w + 12, 4);

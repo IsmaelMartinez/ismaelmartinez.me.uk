@@ -1,0 +1,513 @@
+/** Three hundred and ten people in a shop for twelve: heads in rows, painted once for each thing they do, and the same in the dark, when there is nothing to them but eyes. */
+import { hash01 } from '../engine';
+import { slab, type Ctx } from './brush';
+import { outline, paintOf, PIXEL, stamp } from './pixels';
+import { WIDTH } from './places';
+import { rowsOf } from './puppet';
+import { mix, picture } from './tones';
+
+const WIDE = WIDTH.butcher / PIXEL;
+
+/*
+ * H h D  hair, light to dark   S s d  skin, light to dark   k  an eye   n  a nose   m  a mouth
+ * C c e  a coat, light to dark   w  a collar   1 2 3  a hat, light to dark   4  its band
+ */
+/** Close to, and three rows back. Looking to the right, all of them, until they are turned round. */
+const MID = rowsOf(`
+  ....hhhhh...
+  ..hhHHhhhh..
+  .hhHHhhhhhh.
+  .hhhhhhhhhh.
+  .hhDhsSSSSs.
+  .hDdSSSSSSS.
+  .hDsSkSSkSS.
+  ..ddSSSSSSnn
+  ..dsSSSSSSn.
+  ..ddsSmmmS..
+  ...ddSSSSs..
+  ....ddsss...
+  ..eccwwwCc..
+  .ecCCcwcCCc.
+  .ecCCCcCCCCc
+  ecCCCCcCCCCc
+  ecCCCCcCCCCc
+  eccCCCcCCCcc`);
+const FAR = rowsOf(`
+  ...hhhh..
+  ..hHHhhh.
+  .hhhhhhhh
+  .hhsSSSs.
+  .hdSkSkS.
+  .hdSSSSnn
+  ..dsSmmS.
+  ..ddSSSs.
+  ...dss...
+  .ecCwCCc.
+  ecCCcCCCc
+  ecCCcCCCc
+  eccCcCCcc`);
+/** What is on their heads, or is not: laid over the first of the rows. An underscore takes away what was there. */
+const TOPS: readonly (readonly [close: string, far: string])[] = [
+  ['............', '.........'],
+  // Next to nothing.
+  [`____________
+    ____sSSs____
+    ..sSSSSSSs..
+    .sSSnnSSSSs.
+    .hsSnSSSSSs.
+    .hdSSSSSSSS.`, `_________
+    ...SSSS..
+    .sSnSSSs.
+    .hsSSSSs.`],
+  // A cap.
+  [`____________
+    ...11222....
+    ..1122222...
+    .1122222222.
+    .2222222233.
+    ..DDdd333333`, `_________
+    ..1222..
+    .1122222.
+    .22333333`],
+  // A tammy with a bobble.
+  [`.....44.....
+    ....2442....
+    .1112222222.
+    111222222223
+    .22333333332
+    ..hDd.......`, `....44...
+    .1122222.
+    112222223
+    .h3333333`],
+  // A bun, and what holds it up.
+  [`...hHHhh....
+    ...hHhhD....
+    ..hhhhhhhh..
+    .hhHHhhhhhh.
+    .hhhhhhhhhh.
+    .hDhdSSSSSS.`, `..hHhh...
+    ..hhhh...
+    .hHhhhhh.
+    .hhhhSSs.`],
+  // A scarf, tied under the chin.
+  [`....11222...
+    ..111222222.
+    .11222222222
+    .1222222222.
+    .1223sSSSSs.
+    .123SSSSSSS.
+    .12sSkSSkSS.
+    .122SSSSSSnn
+    ..22sSSSSSn.
+    ..223SmmmS..
+    ...2233333..
+    ....2442....`, `...1222..
+    ..112222.
+    .12222222
+    .12sSSSs.
+    .12SkSkS.
+    .12SSSSnn
+    ..22SmmS.
+    ..22333..`],
+  // Long, and never yet tied up in her life.
+  [`....hhhhh...
+    ..hHHHHhhh..
+    .hHHHhhhhhh.
+    .hHhhhhhhhh.
+    hhHhhhSSSSh.
+    hHhhdSSSSSS.
+    hHhdSkSSkSS.
+    hHhdSSSSSSnn
+    hHhdsSSSSSn.
+    hhhDdsSmmm..
+    .hhhDdSSSs..
+    .hhhhDdss...
+    .hhhDwwwCc..`, `...hhhh..
+    ..hHHhhh.
+    .hHhhhhhh
+    hHhhSSSs.
+    hHhSkSkS.
+    hHhSSSSnn
+    hhhdSmmS.
+    .hhDdSSs.
+    .hhDss...`],
+  // Curls.
+  [`..h.hh.hh.h.
+    .hHhhHhhHhhh
+    hhHhhhhHhhhh
+    hhhhHhhhhhHh
+    .hhDhhSShhh.
+    hhDdSSSSSSS.
+    hhDsSkSSkSS.`, `..hh.hh.h
+    .hHhhHhhh
+    hhhhHhhhh
+    .hhhSSSh.
+    hhdSkSkS.`],
+  // A hat for funerals, christenings and this.
+  [`...122222...
+    ...122222...
+    ...122223...
+    ...444443...
+    .11222222233
+    ..Dhd.......`, `..12223..
+    ..12223..
+    ..44443..
+    .11222223`]
+];
+/** And what is on the lower half of some of them. */
+const CHINS: readonly (readonly [close: string, far: string])[] = [
+  ['', ''], ['', ''], ['', ''],
+  // A moustache.
+  [`............
+    ............
+    ............
+    ............
+    ............
+    ............
+    ............
+    ............
+    ......hhhhh.
+    .....hhmmhh.`, `.........
+    .........
+    .........
+    .........
+    .........
+    .........
+    ....hhhh.`],
+  // A beard, with most of a dinner in it, once.
+  [`............
+    ............
+    ............
+    ............
+    ............
+    ............
+    ............
+    ..hh........
+    ..hhh.hhhhh.
+    ..hhhhhmmhh.
+    ...HHHhhhhh.
+    ....hHHhhh..
+    .....hhhh...`, `.........
+    .........
+    .........
+    .........
+    .........
+    ..h......
+    ..hhhhhh.
+    ..hHHhhh.
+    ...hhhh..`],
+  // Spectacles.
+  [`............
+    ............
+    ............
+    ............
+    ............
+    ...DDDDDDDD.
+    ...DwkDDwkD.
+    ....DDD.DDD.`, '']
+];
+
+const HAIRS = [['#8a5a3c', '#5a3a30', '#3a2630'], ['#e8c06c', '#c08c44', '#80582f'], ['#d97a40', '#a84c2c', '#6e2c2c'], ['#d9d4d6', '#aaa4b0', '#746e84'], ['#4a4250', '#332c3c', '#221c2c'], ['#b0784c', '#7e5034', '#523230']] as const;
+const SKINS = [['#f8d0b0', '#e2a886', '#b87c68'], ['#efba94', '#d09470', '#a06a58'], ['#c48a64', '#9c6448', '#704238'], ['#f4c4a8', '#d89a80', '#a86c60']] as const;
+const COATS = [['#6f9ab8', '#4a7494', '#33506e'], ['#d9705f', '#ac4844', '#743038'], ['#7fae74', '#568454', '#385c44'], ['#e6bc5c', '#b98a3c', '#7e5a34'], ['#9a7cb4', '#6e5488', '#4a3a62'], ['#ece2cc', '#c2b29a', '#8c7c78'], ['#c89464', '#98683f', '#66442f'], ['#6a7088', '#4a4f68', '#33364c']] as const;
+
+type Way = 'left' | 'right' | 'about' | 'him' | 'chair';
+/** What all of them do at once: which way they look, and what with. */
+export interface Mood {
+  way: Way;
+  mouth?: 'open' | 'wide' | 'eats';
+  arms?: 'up' | 'fist' | 'point' | 'cap';
+  /** Looking at what is in front of them. */
+  down?: boolean;
+  /** With both eyes as wide as they go. */
+  stare?: boolean;
+}
+
+/** One of them. `n` is who. */
+function somebody(n: number, close: boolean, mood: Mood): string[] {
+  const rows = (close ? MID : FAR).map(r => [...r]);
+  const which = close ? 0 : 1;
+  const lay = (over: string) => over.trim() && rowsOf(over).forEach((row, j) => [...row].forEach((c, i) => c !== '.' && rows[j] && i < rows[j].length && (rows[j][i] = c === '_' ? '.' : c)));
+  const top = Math.floor(hash01(n, 3) * TOPS.length);
+  lay(TOPS[top][which]);
+  if (top !== 4 && top !== 5 && top !== 6) lay(CHINS[Math.floor(hash01(n, 7) * CHINS.length)][which]);
+  const find = (c: string) => rows.findIndex(r => r.includes(c));
+  if (mood.down) {
+    const j = find('k');
+    if (j > 0) rows[j] = rows[j].map(c => (c === 'k' ? 'd' : c === 'w' ? 'd' : c));
+  }
+  if (mood.stare) {
+    const j = find('k');
+    // The white of it goes up a row and back one, so that the black is what points.
+    if (j > 0) [...rows[j]].forEach((c, i) => {
+      if (c !== 'k') return;
+      for (const [y, x] of [[j - 1, i], [j - 1, i - 1], [j, i - 1]]) if (rows[y][x] && rows[y][x] !== '.' && rows[y][x] !== 'k') rows[y][x] = 'E';
+    });
+  }
+  if (mood.mouth) {
+    const j = rows.findIndex((r, i) => i > 5 && r.includes('m'));
+    if (j > 0) {
+      const at = rows[j].flatMap((c, i) => (c === 'm' ? [i] : []));
+      for (const i of at) {
+        rows[j][i] = 'M';
+        if (mood.mouth === 'wide' && close) rows[j - 1][i] = 'E';
+        if (mood.mouth !== 'eats' && rows[j + 1][i] !== '.') rows[j + 1][i] = i === at[1] ? 'T' : 'M';
+      }
+      if (mood.mouth === 'eats') {
+        const cheek = Math.max(1, at[0] - 1);
+        rows[j][cheek] = 'S';
+        if (n % 3 === 0) rows[j - 1][at.at(-1)!] = 'P';
+      }
+    }
+  }
+  return rows.map(r => r.join(''));
+}
+
+function paintFor(n: number, haze: number, tint: string): Record<string, string> {
+  const pick = <T,>(all: readonly T[], salt: number): T => all[Math.floor(hash01(n, salt) * all.length)];
+  const [hair, skin, coat, hat] = [pick(HAIRS, 11), pick(SKINS, 13), pick(COATS, 17), pick(COATS, 19)];
+  const all: Record<string, string> = {
+    H: hair[0], h: hair[1], D: hair[2], S: skin[0], s: skin[1], d: skin[2], n: mix(skin[0], '#ffffff', 0.2), k: '#2a2036', m: mix(skin[2], '#4a2030', 0.5), M: '#5a1c30', T: '#d9645c', E: '#fff6ea', P: '#e2605a',
+    C: coat[0], c: coat[1], e: coat[2], w: '#f3ecdc', 1: hat[0], 2: hat[1], 3: hat[2], 4: '#e9c060'
+  };
+  return haze ? Object.fromEntries(Object.entries(all).map(([k, c]) => [k, mix(c, tint, haze)])) : all;
+}
+
+/** Rows of them from the back wall forwards: how high their hats are, how far apart they stand, and how much of the room is between. */
+export const RANKS = [
+  { y: 82, step: 5.82, close: false, haze: 0.42 }, { y: 86, step: 6.0, close: false, haze: 0.34 }, { y: 91, step: 6.18, close: false, haze: 0.26 }, { y: 96, step: 6.36, close: false, haze: 0.18 },
+  { y: 101, step: 8.54, close: true, haze: 0.1 }, { y: 109, step: 9.45, close: true, haze: 0.04 }
+] as const;
+/** From the door to where the light on the steak begins, which nobody goes into. */
+const [FROM, TO] = [47, 392];
+const TALL = 34;
+
+interface Head { n: number; x: number; dy: number }
+/** Who stands where in each row. */
+export const PLACED: readonly (readonly Head[])[] = RANKS.map(({ step }, r) => {
+  const all: Head[] = [];
+  for (let x = FROM + ((r * 3) % 7), i = 0; x < TO; x += step, i++) {
+    const n = r * 97 + i;
+    all.push({ n, x: Math.round(x + (hash01(n, 23) - 0.5) * 3), dy: Math.round(hash01(n, 29) * 4 - 1.5) });
+  }
+  return all;
+});
+
+const strips = new Map<string, HTMLCanvasElement>();
+const bench = (w: number, h: number): Ctx => {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [w, h];
+  return c.getContext('2d', { willReadFrequently: true })!;
+};
+let one: Ctx | null = null;
+
+function facing(way: Way, head: Head, him: number): 1 | -1 {
+  if (way === 'left') return -1;
+  if (way === 'right') return 1;
+  if (way === 'about') return hash01(head.n, 31) > 0.5 ? 1 : -1;
+  return head.x * PIXEL < him ? 1 : -1;
+}
+
+/** One row of them, doing one thing. */
+function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
+  const key = [r, mood.way, mood.mouth, mood.arms, mood.down, mood.stare, mood.way === 'him' || mood.way === 'chair' ? him : 0].join();
+  const known = strips.get(key);
+  if (known) return known;
+  const { close, haze } = RANKS[r];
+  const all = bench(WIDE, TALL + 30);
+  one ??= bench(36, 54);
+  const [w, h] = close ? [12, 18] : [9, 13];
+  for (const head of PLACED[r]) {
+    const c = one;
+    c.clearRect(0, 0, 36, 54);
+    const paint = paintFor(head.n, haze, '#9a8fa4');
+    if (mood.stare) paint.E = mix('#fffdf4', '#9a8fa4', haze * 0.4);
+    const face = facing(mood.way, head, him);
+    const rows = somebody(head.n, close, mood).map(row => (face < 0 ? [...row.padEnd(w, '.')].reverse().join('') : row));
+    const [left, top] = [10, 14];
+    const skin = [paint.S, paint.s];
+    const arm = (x: number, y: number, long: number) => {
+      c.fillStyle = paint.c;
+      c.fillRect(x, y + 4, 2, long);
+      c.fillStyle = skin[1];
+      c.fillRect(x, y + 1, 2, 3);
+      c.fillStyle = skin[0];
+      c.fillRect(x - (close ? 1 : 0), y - 1, close ? 3 : 2, 3);
+    };
+    const lifts = hash01(head.n, 37);
+    if (mood.arms === 'up' || (mood.arms === 'cap' && lifts > 0.3)) {
+      const y = 10 - Math.round(lifts * 4);
+      arm(left, y, 14);
+      arm(left + w - 2, y + 2, 12);
+      if (mood.arms === 'cap') {
+        c.fillStyle = paint[2];
+        c.fillRect(left + w - 5, y - 1, 7, 2);
+        c.fillStyle = paint[1];
+        c.fillRect(left + w - 4, y - 3, 5, 2);
+      }
+    } else if (mood.arms === 'fist' && lifts > 0.55) arm(face > 0 ? left + w - 2 : left, 11, 12);
+    picture(c, rows, paint, left, top);
+    // Whatever there is of them under that, until the floor.
+    for (const [x, long, colour] of [[left, 1, paint.e], [left + 1, w - 2, paint.c], [left + w - 1, 1, paint.e]] as const) {
+      c.fillStyle = colour;
+      c.fillRect(x, top + h, long, 12);
+    }
+    if (close) {
+      // An arm down each side, a hem, and two feet.
+      c.fillStyle = paint.e;
+      c.fillRect(left + (face > 0 ? 3 : w - 4), top + h, 1, 8);
+      c.fillRect(left, top + h + 11, w, 1);
+      c.fillStyle = skin[1];
+      c.fillRect(left + (face > 0 ? 1 : w - 3), top + h + 8, 2, 2);
+      c.fillStyle = mix('#3a3048', '#6a5a50', hash01(head.n, 67));
+      c.fillRect(left + 2, top + h + 12, 3, 5);
+      c.fillRect(left + w - 5, top + h + 12, 3, 5);
+      c.fillStyle = '#2a2036';
+      c.fillRect(left + (face > 0 ? 2 : 1), top + h + 16, 4, 1);
+      c.fillRect(left + w - (face > 0 ? 5 : 6), top + h + 16, 4, 1);
+    }
+    if (mood.arms === 'point' && lifts > 0.35) {
+      const [y, x] = [top + (close ? 12 : 9), face > 0 ? left + w - 3 : left - 5];
+      c.fillStyle = paint.C;
+      c.fillRect(x, y, 5, 2);
+      c.fillStyle = skin[0];
+      c.fillRect(face > 0 ? x + 5 : x - 3, y, 3, 2);
+      c.fillRect(face > 0 ? x + 8 : x - 5, y, 2, 1);
+    }
+    c.fillStyle = 'rgba(0,0,0,0)';
+    outline(c);
+    all.drawImage(c.canvas, head.x - left - (w >> 1), 14 + head.dy - top + 2);
+  }
+  strips.set(key, all.canvas);
+  if (strips.size > 90) strips.delete(strips.keys().next().value!);
+  return all.canvas;
+}
+
+/** The lot of them. `t` is for how they shift from foot to foot, `him` is where whoever they look at is, and `low` how far they have sat down. */
+export function crowd(ctx: Ctx, mood: Mood, t: number, him = 444, low: number | ((row: number) => number) = 0, from = 0, to: number = RANKS.length): void {
+  for (let r = from; r < to; r++) {
+    const loud = mood.mouth === 'wide' || mood.arms === 'cap';
+    const dy = t ? Math.round(Math.sin(t * (loud ? 9 : 1.3) + r * 2.1) * (loud ? 1.4 : 0.7)) : 0;
+    stamp(ctx, strip(r, mood, him), 0, (RANKS[r].y + (typeof low === 'number' ? low : low(r)) + dy) * PIXEL, 0, 16);
+  }
+}
+
+const FLUNG = `
+  ...kkkk...
+  ..klllmk..
+  .klllmmmk.
+  .kdddddddk
+  ..kkkkkkk.`;
+const OVER = `
+  .kkkkkkk..
+  kdddddddk.
+  .kmmmmmk..
+  ..kllmk...
+  ...kkk....`;
+/** Hats in the air. They come down, and go to whoever is under them. */
+export function hats(ctx: Ctx, age: number, still: boolean): void {
+  for (let i = 0; i < 30; i++) {
+    const k = still ? 0.35 + hash01(i, 5) * 0.3 : Math.max(0, (age - hash01(i, 41) * 0.5) * 0.8) % 1.2;
+    if (k > 1) continue;
+    const x = 280 + i * 17 + hash01(i, 43) * 12 + k * (hash01(i, 47) - 0.5) * 60;
+    const y = 200 - Math.sin(k * Math.PI) * (70 + hash01(i, 53) * 60);
+    const [light, mid, dark] = COATS[i % COATS.length];
+    const turn = still ? i % 2 : Math.floor(k * 9 + i) % 2;
+    picture(ctx, turn ? OVER : FLUNG, { k: '#2a1a28', l: light, m: mid, d: dark }, x - 10, y - 6);
+  }
+}
+
+// ---------------------------------------------------------------- the dark
+
+const DARK = '#191428';
+/** The rows of them, and two more where the floor was: by now nobody can see it. */
+const PACKED = [...RANKS.map((r, i) => ({ y: r.y as number, of: i, far: r.haze * 1.7, dx: 0 })), { y: 124, of: 4, far: 0.02, dx: 5 }, { y: 142, of: 5, far: 0, dx: -4 }] as const;
+/** Everybody again, with no light on them but the fog's. Each has his back to somebody. */
+function shape(i: number): HTMLCanvasElement {
+  const { of, far } = PACKED[i];
+  const key = `dark ${i}`;
+  const known = strips.get(key);
+  if (known) return known;
+  const made = bench(WIDE, TALL + 30);
+  const lit = strip(of, { way: 'about' }, 0);
+  made.drawImage(lit, 0, 0);
+  made.globalCompositeOperation = 'source-in';
+  made.fillStyle = mix(DARK, '#56608c', far);
+  made.fillRect(0, 0, WIDE, TALL + 30);
+  made.globalCompositeOperation = 'source-over';
+  // An edge to each of them, no more than that.
+  const image = made.getImageData(0, 0, WIDE, TALL + 30);
+  const was = lit.getContext('2d')!.getImageData(0, 0, WIDE, TALL + 30).data;
+  const by = paintOf(mix(DARK, '#a0acdc', 0.26 + far * 0.7));
+  const ink = (at: number) => was[at + 3] > 0 && was[at] + was[at + 1] + was[at + 2] < 190;
+  for (let y = 1; y < 26; y++) for (let x = 1; x < WIDE - 1; x++) {
+    const at = (y * WIDE + x) * 4;
+    if (ink(at) && !ink(at - WIDE * 4)) image.data.set([by[0], by[1], by[2], 255], at);
+  }
+  made.putImageData(image, 0, 0);
+  strips.set(key, made.canvas);
+  return made.canvas;
+}
+
+/** A pair of eyes, open or not, looking anywhere but at anybody. */
+export function eyes(ctx: Ctx, x: number, y: number, n: number, t: number, gap = 8): void {
+  if (t && Math.sin(t * 0.9 + n * 2.7) > 0.93) return;
+  const look = Math.sin(t * 0.5 + n * 1.9) > 0 ? 2 : 0;
+  for (const dx of [0, gap]) {
+    slab(ctx, '#f6f0da', x + dx, y, 4, 4);
+    slab(ctx, '#14101f', x + dx + look, y + 2, 2, 2);
+  }
+}
+
+/** When each of them gets in, as a part of the whole: those from the door first, more or less, since nobody lets anybody by. */
+const lands = (n: number, x: number, r: number): number => ((x - FROM) / (TO - FROM)) * 0.5 + hash01(n + r, 83) * 0.12 + r * 0.012;
+/** How long the walk to his place takes him. */
+const WALKS = 0.07;
+/**
+ * All of them in the fog. `k` is how many of them have come in, from the left:
+ * one at a time, on their own feet, so that the edge of them is people. Only
+ * once nearly all of them are in do they open their eyes.
+ */
+export function inTheDark(ctx: Ctx, t: number, k = 1, from = 0, to: number = PACKED.length): void {
+  for (let r = from; r < to; r++) {
+    const { y, of, dx: aside } = PACKED[r];
+    const dy = Math.round(Math.sin(t * 1.1 + r * 1.7) * 0.7);
+    const { close } = RANKS[of];
+    const last = r === PACKED.length - 1;
+    if (k >= 1) {
+      if (last) slab(ctx, DARK, aside * PIXEL + 90, (y + 24) * PIXEL, WIDTH.butcher, 200);
+      stamp(ctx, shape(r), aside * PIXEL, (y + dy) * PIXEL, 0, 16);
+    } else {
+      const half = close ? 7 : 5;
+      const hips = close ? 39 : 33;
+      const image = shape(r);
+      let solid = true;
+      for (const { n, x } of PLACED[of]) {
+        const a = (k - lands(n, x, r)) / WALKS;
+        if (a <= 0) {
+          solid = false;
+          continue;
+        }
+        const back = a < 1 ? Math.ceil((1 - a) * 5) : 0;
+        const hop = back % 2;
+        // Whoever has somebody on the far side of him has no floor left to be seen under him either.
+        if (last && solid && !back) slab(ctx, DARK, (x + aside - half * 2) * PIXEL, (y + 24) * PIXEL, half * 2 * PIXEL, 200);
+        const part = (from: number, w: number, top: number, h: number) => ctx.drawImage(image, x + from, top, w, h, (x + aside + from - back * 3) * PIXEL, (y + dy - 16 - hop + top) * PIXEL, w * PIXEL, h * PIXEL);
+        part(-half, half * 2, 0, hips);
+        // Two legs, for as long as anybody can see that there are two.
+        if (solid && !back) part(-half, half * 2, hips, image.height - hips);
+        else for (const from of [1 - half, 1]) part(from, half - 2, hips, image.height - hips - (from > 0 ? hop : 1 - hop));
+      }
+    }
+    if (r < 1) continue;
+    for (const { n, x, dy: up } of PLACED[of]) {
+      if (hash01(n + r, 61) < (close ? 0.3 : 0.5) || k < 0.74 + hash01(n + r, 89) * 0.24) continue;
+      eyes(ctx, (x + aside) * PIXEL + (hash01(n, 31) > 0.5 ? -2 : -8), (y + dy + up + (close ? 6 : 4)) * PIXEL, n + r, t, close ? 6 : 4);
+    }
+  }
+}
+
+/** For the test: everybody there is a drawing for, with a colour for each of his letters. */
+export const CROWD_ROWS = Array.from({ length: 60 }, (_, n) => [somebody(n, n % 2 === 0, { way: 'about', mouth: n % 3 ? 'wide' : 'eats' }), paintFor(n, 0, '#000000')] as const);
+/** And how many there are of them. */
+export const HEADS_IN = PLACED.reduce((n, r) => n + r.length, 0);

@@ -146,8 +146,22 @@ export const RUBBER = ramp('#3f3b4e', '#2a2636');
 export const MUG = ramp('#e9eef0', '#b9c6d0');
 export const HARD_SKIN = ramp('#eeb697', '#c98a70');
 
-export function captain(m: Moment): Picture {
+/* F f a collar as wide as the year it is from; T t the ticket, which nobody has taken off. */
+const COLLAR = rowsOf(`
+  ....FFFf......FFf...
+  ...FFFFFf....FFFFf..
+  ..FFFFFFFf..FFFFFFf.
+  ...fFFFFFFfFFFFFFf..
+  .....fFFFFfFFFFf....
+  .......fFFfFFf......`);
+export const COAT_PAINT: Paints = { ...CAPTAIN_PAINT, Y: rgb('#f2a05c'), y: rgb('#d9703a'), o: rgb('#a8472e'), O: rgb('#6d2c30'), K: rgb('#fff3d6'), G: rgb('#d8c3a4'), F: rgb('#fff3d6'), f: rgb('#d8c3a4') };
+export const COAT: readonly string[] = COLLAR;
+export const [SUEDE, FAR_SUEDE] = [ramp('#d9703a', '#b04c30'), ramp('#a8472e')];
+
+/** As she is every day, or in the coat she packed in 1974. */
+export function captain(m: Moment, coat = false): Picture {
   const sheet = new Sheet(m.face);
+  const [paint, OIL_NEAR, OIL_FAR] = coat ? [COAT_PAINT, SUEDE, FAR_SUEDE] : [CAPTAIN_PAINT, OIL, FAR_OIL];
   const hem = m.sitting ? 13 : 0;
   if (!m.sitting) legs(sheet, m, -10, 7, 5, RUBBER, (_, x, y) => shoe(sheet, RUBBER, rgb('#17131f'), x, y, 0, 6));
   const up = -29 + hem - m.breath;
@@ -156,7 +170,7 @@ export function captain(m: Moment): Picture {
   const mug = m.arms === 'hold' || pencil;
   const [ne, nh, fe, fh] = REACH[m.arms];
   const far = (elbow: Spot, hand: Spot) => {
-    sheet.limb(6, FAR_OIL, 7, up + 5, 7 + elbow[0], up + 5 + elbow[1], 7 + hand[0], up + 5 + hand[1]);
+    sheet.limb(6, OIL_FAR, 7, up + 5, 7 + elbow[0], up + 5 + elbow[1], 7 + hand[0], up + 5 + hand[1]);
     fist(sheet, HARD_SKIN, 7 + hand[0], up + 6 + hand[1]);
   };
   // One hand on her hip, where it has been since the last captain.
@@ -169,23 +183,24 @@ export function captain(m: Moment): Picture {
     sheet.box(16, y + 1, 2, 2, rgb('#e07a7a'));
   } else if (mug) far([6, 6], [2, 11]);
   else far(fe, fh);
-  draw(sheet, CAPTAIN_PAINT, OILSKIN.slice(0, m.sitting ? 16 : undefined), -13, up);
+  draw(sheet, paint, OILSKIN.slice(0, m.sitting ? 16 : undefined), -13, up);
+  if (coat) draw(sheet, paint, COLLAR, -10, up);
   let rows = m.mouth ? over(CAPTAIN, 12, CAPTAIN_MOUTH[m.mouth]) : CAPTAIN;
   if (m.blink) rows = over(rows, 8, [rows[8].replace(/l/g, 'S'), rows[9].replace(/[ek]/g, 'l')]);
   draw(sheet, CAPTAIN_PAINT, rows, -9, up - 13);
   const [x, y] = [-9, up + 6];
   const plait = () => draw(sheet, CAPTAIN_PAINT, PLAIT, -10, up + 1);
   if (!mug) {
-    sheet.limb(6, OIL, x, y, x + ne[0], y + ne[1], x + nh[0], y + nh[1]);
+    sheet.limb(6, OIL_NEAR, x, y, x + ne[0], y + ne[1], x + nh[0], y + nh[1]);
     plait();
     fist(sheet, HARD_SKIN, x + nh[0], y + nh[1] + 1);
     return sheet.finish();
   }
   const [hx, hy] = [10, up + 8 - m.lift];
-  sheet.limb(6, OIL, x, y, x + 1, up + 13, hx - 3, hy + 2);
+  sheet.limb(6, OIL_NEAR, x, y, x + 1, up + 13, hx - 3, hy + 2);
   plait();
   sheet.next();
-  sheet.box(hx - 2, hy - 1, 2, 6, OIL[0]);
+  sheet.box(hx - 2, hy - 1, 2, 6, OIL_NEAR[0]);
   sheet.next();
   sheet.box(hx + 2, hy - 3, 6, 7, MUG);
   sheet.box(hx + 3, hy - 3, 4, 1, rgb('#7a4a30'));
@@ -312,9 +327,13 @@ export interface Jaume {
   combed?: boolean;
   hurrah?: boolean;
   stuck?: boolean;
+  /** The hat back on over the parting, as long as there is something under it. */
+  capped?: boolean;
+  /** To see whether anybody is looking. */
+  glances?: boolean;
 }
 
-export function fisher(m: Moment, { straight, combed, hurrah, stuck }: Jaume = {}): Picture {
+export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, glances }: Jaume = {}): Picture {
   const sheet = new Sheet(m.face, WIDE);
   const hip = m.sitting ? -BARREL : -15;
   // On its side, held on by thirty years.
@@ -347,7 +366,8 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck }: Jaume = {
     draw(sheet, FISHER_PAINT, [...mouth, ...(combed ? HALF_BEARD : BEARD).slice(mouth.length - 1)], -7, chin + 2);
   };
   const mouth = (combed ? HALF_MOUTH : FISHER_MOUTH)[hurrah ? 2 : m.mouth];
-  const bare = combed ? [...COMBED, ...FISHER.slice(9, 14), ...SHAVEN] : FISHER;
+  const bald = combed ? [...(capped ? FISHER.slice(0, 9) : COMBED), ...FISHER.slice(9, 14), ...SHAVEN] : FISHER;
+  const bare = glances ? over(bald, 12, [bald[12].replace(/Sek/g, 'ekS')]) : bald;
   const face = m.blink && !hurrah ? over(bare, 12, [bare[12].replace(/[ek]/g, 'D')]) : bare;
   if (rod && !shows && !hush && !hurrah) arm(true, [0, 8], [7, 7]);
   beard();
@@ -453,6 +473,8 @@ export const FAR_BLOUSE = ramp('#8a2f42');
 export const HAM = ramp('#f2bfa2', '#cc8f78');
 export const FAR_HAM = ramp('#dda288', '#bd8070');
 const CLOTH = ramp('#e4ecee', '#a4b4c8');
+const APRON = ramp('#fbf8ee', '#c9c0c8');
+const UNDER_APRON: Ramp = [rgb('#f7c2b4'), rgb('#e0857c'), rgb('#a84c58')];
 const GLASS = ramp('#d5e6e4', '#9dbcc4');
 
 /** What a bout does to them: `strikes` with a finger out for whoever they are against, or `reels` from what came back. */
@@ -462,6 +484,16 @@ export function dolors(m: Moment, bout?: Bout): Picture {
   const sheet = new Sheet(m.face);
   const hip = m.sitting ? 0 : -15;
   if (!m.sitting) legs(sheet, m, -12, 6, 4, ramp('#4a3a4a', '#33283a'), (_, x, y) => shoe(sheet, ramp('#4a3630'), rgb('#241d28'), x, y, 0, 5));
+  if (!m.sitting) {
+    // The whole of it, now that there is no bar in front, and below its frill the one that she wears under it.
+    sheet.next();
+    sheet.taper(UNDER_APRON, hip + 5, -11, 9, hip + 12, -11, 10);
+    for (let i = 0; i < 5; i++) sheet.box(-9 + i * 4, hip + 9, 2, 2, UNDER_APRON[2]);
+    sheet.next();
+    sheet.taper(APRON, hip - 1, -10, 8, hip + 7, -12, 10);
+    for (const x of [-7, -1, 5]) sheet.box(x, hip, 1, 6, APRON[2]);
+    for (let i = 0; i < 6; i++) sheet.box(-11 + i * 4, hip + 7, 2, 1, APRON);
+  }
   const up = hip - 18 - m.breath;
   const arm = (near: boolean, elbow: Spot, hand: Spot) => {
     const [x, y] = [near ? -9 : 9, up + 5];
@@ -602,7 +634,8 @@ const QUIM_HIT = rowsOf(`
   .sdxdSeeSSSSeeS...
   .ssddSekSSSSekrr..`);
 
-export function quim(m: Moment, bout?: Bout): Picture {
+/** `dry` is wherever nobody has given him anything: he holds up the hand that it ought to be in, and looks at that. */
+export function quim(m: Moment, bout?: Bout, dry = false): Picture {
   const sheet = new Sheet(m.face);
   const hip = m.sitting ? -STOOL : -14;
   if (m.sitting) {
@@ -656,7 +689,10 @@ export function quim(m: Moment, bout?: Bout): Picture {
   let rows = m.mouth ? over(QUIM, 14, QUIM_MOUTH[m.mouth]) : QUIM;
   if (m.blink) rows = over(rows, 8, [rows[8].replace(/l/g, 'S'), rows[9].replace(/[ek]/g, 'l')]);
   draw(sheet, QUIM_PAINT, rows, -9, up - 14);
-  if (drinking) {
+  if (drinking && dry) {
+    const [x, y] = arm(true, [2, 8], [13, 3]);
+    palm(sheet, PINK, x, y);
+  } else if (drinking) {
     const [x, y] = arm(true, stopped ? [5, 7] : [1, 9], stopped ? [13, -5] : [14, 5 - m.lift]);
     sheet.next();
     sheet.box(x + 1, y - 6, 6, 9, ramp('#eda63c', '#c06f2a'));

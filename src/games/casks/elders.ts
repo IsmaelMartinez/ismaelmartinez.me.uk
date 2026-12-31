@@ -716,6 +716,25 @@ export function dish(ctx: Ctx, x: number, y: number): void {
   });
 }
 
+/** What lights table four from the day she has to give the other one back. */
+export function bottled(ctx: Ctx, x: number, y: number, clock: number): void {
+  inked(ctx, 'bottled', 0, x, y, [12, 40, 12, 4], c => {
+    slab(c, '#2f6a4c', -4, -12, 8, 12);
+    slab(c, '#2f6a4c', -2, -18, 4, 6);
+    slab(c, '#5fa874', -4, -12, 2, 10);
+    slab(c, '#f1e6cf', -2, -8, 6, 4);
+    slab(c, '#d9c6b0', -2, -28, 4, 10);
+    slab(c, '#fff8e4', -2, -28, 2, 10);
+    // As much of it has run down as has burned.
+    slab(c, '#fff8e4', -4, -20, 2, 6);
+  });
+  glow(ctx, x, y - 34, 46, '255,206,120');
+  const lean = Math.round(Math.sin(clock * 5) * 0.8) * 2;
+  slab(ctx, '#e8843a', x - 2, y - 36, 4, 6);
+  slab(ctx, '#ffd35c', x - 2, y - 38, 2, 8);
+  slab(ctx, '#fff8d8', x - 2 + lean, y - 42, 2, 6);
+}
+
 export function candle(ctx: Ctx, x: number, y: number, clock: number): void {
   inked(ctx, 'candle', 0, x, y, [14, 50, 14, 4], c => {
     slab(c, '#a8782e', -10, -4, 20, 4, 2);

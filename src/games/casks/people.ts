@@ -16,7 +16,8 @@ import type { Item, Weather } from './story';
 import { mix } from './tones';
 
 export type { Look, Pose };
-export { drawCask, drawCat, drawCow, drawCrab, drawCushion, drawBliss, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
+export { drawCask, drawCat, drawCow, drawCrab, drawCushion, drawBliss, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawLying, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
+export { smudgeOf } from './animals';
 
 export interface PacoPose {
   /** 1 to face right, -1 to face left. */
@@ -40,6 +41,8 @@ export interface PacoPose {
   into?: number;
   /** What is in his hand, when he gives something or shows it. */
   held?: Item | null;
+  /** The one off the steeple, from when he has it until he hangs it up. */
+  hat?: boolean;
 }
 
 export function drawPaco(ctx: Ctx, x: number, y: number, p: PacoPose, turn = 0, wet = false, sky: Weather | null = null): void {
@@ -63,8 +66,8 @@ export function person(ctx: Ctx, x: number, y: number, look: Look, p: Pose): voi
 }
 
 /** Captain Montserrat McTavish, built like a harbour wall, with a mug that says nothing but thinks it. */
-export function drawCaptain(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, arms: Pose['arms'] = 'hold'): void {
-  person(ctx, x, y, CAST.captain, { face: -1, talking, clock, arms });
+export function drawCaptain(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, arms: Pose['arms'] = 'hold', look: Look = CAST.captain): void {
+  person(ctx, x, y, look, { face: -1, talking, clock, arms });
   for (let i = 0; i < 2; i++) {
     const t = (clock * 0.4 + i / 2) % 1;
     if (t < 0.8) stroke(ctx, `rgba(255,255,255,${0.6 - t * 0.6})`, 2, x - 27 + Math.sin(t * 7 + i) * 2, y - 50 - t * 16, x - 27 + Math.sin(t * 7 + i + 1) * 2, y - 53 - t * 16);
@@ -82,7 +85,7 @@ export function drawBoots(ctx: Ctx, x: number, y: number, all: boolean): void {
 const HORNIST = { tall: 0.64, wide: 1.25, trunk: 'chain', top: ['#e0b04c', '#b98528'], under: '#f3ecdc', trim: '#a83a4c', buttons: '#7c4a24', legs: ['#5a4a3a', '#43372c'], shoes: '#33241f', hair: '#8a7060', face: 'horn', beard: '#e4dfd8', holds: 'horn' } as const satisfies Dressed;
 
 /** Hamish with a man for a caber, and what he does after. */
-export const HAMISH = Object.fromEntries((['winds', 'heaves', 'lets', 'looks'] as const).map(how => [how, { own: (m: Moment) => hamish(m, how), tall: 0.84, wide: 1.45 }])) as Record<'winds' | 'heaves' | 'lets' | 'looks', Look>;
+export const HAMISH = Object.fromEntries((['winds', 'heaves', 'lets', 'looks', 'covers'] as const).map(how => [how, { own: (m: Moment) => hamish(m, how), tall: 0.84, wide: 1.45 }])) as Record<'winds' | 'heaves' | 'lets' | 'looks' | 'covers', Look>;
 
 export const CAST = {
   dolors: { own: dolors, tall: 0.74, wide: 1.5 },

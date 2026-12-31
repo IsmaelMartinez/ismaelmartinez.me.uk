@@ -3,18 +3,23 @@
  * and two houses. Places are in pixels where a name does not say otherwise.
  */
 import { hash01 } from '../engine';
+import { drawHat } from './animals';
 import { at, flowers, front, oval, poly, slab, stroke, tone, tuft, under, within, words, type Ctx } from './brush';
 import { drawCowHome, FLEECE, judge } from './flock';
 import type { Shapes } from './fog';
 import { paco } from './paco';
 import { drawSheep, person } from './people';
-import { BURN, H, STONES, WIDTH } from './places';
-import { PIXEL, stamp } from './pixels';
+import { bathing, BURN, H, held, STONES, WIDTH } from './places';
+import { inked, PIXEL, stamp } from './pixels';
 import type { Frame } from './render';
 import type { Speaker, Weather } from './story';
+import { rowsOf } from './puppet';
 import { fill, picture, rough, streak } from './tones';
 import { GOATS, ramonAs, type Goat, type Hurt, type Mood } from './trolls';
-import { BRIDGE_LOSE, BRIDGE_WIN } from './uphill';
+import { BRIDGE_LOSE, BRIDGE_WIN, carved } from './bridge';
+import { createStanding, verdictOf } from './verdict';
+import { boardFor, signed } from './signs';
+import { letters, wideOf } from './letters';
 
 const WIDE = WIDTH.hill / PIXEL;
 /** The two edges of the road, where it is flat. */
@@ -404,7 +409,7 @@ function laneSign(ctx: Ctx): void {
   slab(ctx, '#3a2a3a', 20, 103, 35, 11);
   slab(ctx, '#3f6f8a', 21, 104, 33, 9);
   slab(ctx, '#7fb0c4', 21, 104, 33, 1);
-  words(ctx, '↓ SQUARE', 38, 111, 9, '#fff6e0');
+  words(ctx, signed('square'), 38, 111, 9, '#fff6e0');
 }
 
 /** The sign that has ruined a man's life. */
@@ -415,20 +420,26 @@ function sign(ctx: Ctx): void {
   slab(ctx, '#4a3238', x - 2, top - 3, 5, BACK - top + 5);
   slab(ctx, '#8d6448', x - 2, top - 3, 3, BACK - top + 5);
   slab(ctx, '#c49466', x - 2, top - 3, 1, BACK - top + 5);
-  poly(ctx, '#3a2632', x - 18, top + 1, x + 17, top - 2, x + 20, top + 7, x + 17, top + 19, x - 18, top + 20);
-  poly(ctx, '#a8744a', x - 17, top + 2, x + 16, top - 1, x + 19, top + 7, x + 16, top + 18, x - 17, top + 19);
-  poly(ctx, '#d6a468', x - 17, top + 2, x + 16, top - 1, x + 17, top + 1, x - 17, top + 4);
-  slab(ctx, '#7f5238', x - 16, top + 10, 32, 1);
-  words(ctx, 'TROLL', x, top + 9, 9, '#fff3d0');
-  words(ctx, 'BRIDGE', x, top + 17, 9, '#fff3d0');
+  const r = boardFor(34, 4, 'bridge1', 'bridge2') / 2;
+  poly(ctx, '#3a2632', x - r - 2, top + 1, x + r + 1, top - 2, x + r + 4, top + 7, x + r + 1, top + 19, x - r - 2, top + 20);
+  poly(ctx, '#a8744a', x - r - 1, top + 2, x + r, top - 1, x + r + 3, top + 7, x + r, top + 18, x - r - 1, top + 19);
+  poly(ctx, '#d6a468', x - r - 1, top + 2, x + r, top - 1, x + r + 1, top + 1, x - r - 1, top + 4);
+  slab(ctx, '#7f5238', x - r, top + 10, r * 2, 1);
+  words(ctx, signed('bridge1'), x, top + 9, 9, '#fff3d0');
+  // What ought to have been there as well, in pencil.
+  const missing = signed('bridgeNot');
+  words(ctx, signed('bridge2'), x + (missing ? 8 : 0), top + 17, 9, '#fff3d0');
+  if (missing) words(ctx, missing, x - 8, top + 17, 9, '#90603c');
   // They sent a man about it.
-  slab(ctx, '#3a2632', x - 13, top + 22, 27, 10);
-  slab(ctx, '#d8b27c', x - 12, top + 23, 25, 8);
-  slab(ctx, '#f0d4a0', x - 12, top + 23, 25, 1);
-  words(ctx, 'TROLL', x + 1, top + 30, 9, '#5d3a4a');
-  slab(ctx, '#e8e8ea', x - 11, top + 24, 1, 1);
+  if (signed('twice')) {
+    slab(ctx, '#3a2632', x - 13, top + 22, 27, 10);
+    slab(ctx, '#d8b27c', x - 12, top + 23, 25, 8);
+    slab(ctx, '#f0d4a0', x - 12, top + 23, 25, 1);
+    words(ctx, signed('twice'), x + 1, top + 30, 9, '#5d3a4a');
+    slab(ctx, '#e8e8ea', x - 11, top + 24, 1, 1);
+  }
   // More nails than it needed. Some of them went in.
-  for (const [dx, dy, out] of [[-16, 4, 0], [15, 2, 1], [-15, 16, 1], [14, 15, 0], [-6, 1, 1], [7, 0, 0]] as const) {
+  for (const [dx, dy, out] of [[-r, 4, 0], [r - 1, 2, 1], [1 - r, 16, 1], [r - 2, 15, 0], [-6, 1, 1], [7, 0, 0]] as const) {
     slab(ctx, '#3a2632', x + dx, top + dy, 2, 2);
     slab(ctx, '#e8e8ea', x + dx - (out ? 1 : 0), top + dy - (out ? 2 : 0), 1 + out, 1);
     if (out) slab(ctx, '#8d8796', x + dx, top + dy - 1, 1, 2);
@@ -468,7 +479,7 @@ function arrivals(ctx: Ctx): void {
   slab(ctx, '#e0a83c', x, y, w, 8);
   slab(ctx, '#ffe08a', x, y, w, 1);
   picture(ctx, '.WWw.. WWWwkk wWwwk. .k.k..', { W: '#fffdf2', w: '#c9c2d2', k: '#2f2b3a' }, x + 2, y + 2);
-  words(ctx, 'ARRIVALS', x + 31, y + 7, 9, '#2f2b3a');
+  words(ctx, signed('arrivals'), x + 31, y + 7, 9, '#2f2b3a');
   for (const dy of [15, 23]) slab(ctx, '#3f5464', x + 1, y + dy, w - 2, 1);
 }
 
@@ -487,9 +498,9 @@ function signpost(ctx: Ctx): void {
     slab(ctx, tone(color, 0.5), Math.min(a, b), y, long, 1);
     words(ctx, text, (a + b) / 2 + way, y + 7, 9, '#3a2632');
   };
-  arm(91, 1, 'WHISKY', '#f3e2b8', 32);
-  arm(103, 1, 'REGRET', '#f3e2b8', 32);
-  arm(115, -1, 'LATE', '#eab7a0', 23);
+  arm(91, 1, signed('whisky'), '#f3e2b8', 32);
+  arm(103, 1, signed('regret'), '#f3e2b8', 32);
+  arm(115, -1, signed('youreLate'), '#eab7a0', 23);
 }
 
 /* ------------------------------------------------------------ the distillery */
@@ -591,7 +602,9 @@ function still(ctx: Ctx): void {
     slab(ctx, '#38243a', 524, 137, 13, 1);
   });
   const [nx, ny] = leant(478, 117);
-  words(ctx, 'OLD REGRET', nx + 0.5, ny, 9, '#5d3a4a');
+  const second = signed('regret2');
+  words(ctx, signed('regret1'), nx + (second ? 1.5 : 0.5), ny - (second ? 5 : 0), 9, '#5d3a4a');
+  words(ctx, second, nx + 0.5, ny + 1, 9, '#5d3a4a');
   const [yx, yy] = leant(531, 125);
   words(ctx, '1823', yx, yy, 9, '#8a7a8c');
   // A beam against it, and a book under the beam.
@@ -814,17 +827,31 @@ function gate(ctx: Ctx): void {
       ...kkkkkk...`, { k: '#4a3f56', a: '#f6ecd4', h: '#d3c4ac', b: turn ? '#a3929a' : '#98889a' }, x - 1, 92);
   }
   // The notice.
-  slab(ctx, iron[0], 731, 113, 1, 6);
-  slab(ctx, iron[0], 747, 113, 1, 6);
-  slab(ctx, '#3a2632', 722, 117, 36, 28);
-  slab(ctx, '#fdf3d6', 723, 118, 34, 26);
-  slab(ctx, '#ffffff', 723, 118, 34, 1);
-  slab(ctx, '#d9c8a8', 723, 143, 34, 1);
-  words(ctx, 'BEWARE', 740, 126, 9, '#b23f3c');
-  words(ctx, 'DOG', 732, 134, 9, '#a59a9c');
-  slab(ctx, '#b23f3c', 725, 131, 14, 1);
-  words(ctx, 'SOUP', 748, 134, 9, '#3a2632');
-  picture(ctx, 's..s..s .s..s.. bbbbbbb .bbbbb. ..bbb..', { s: '#9a8f9c', b: '#c9453d' }, 737, 137);
+  const dog = wideOf(signed('dog'));
+  const both = dog + wideOf(signed('soup')) + 4;
+  const wide = Math.max(34, both + 2);
+  const left = 740 - wide / 2;
+  slab(ctx, '#3a2632', left - 1, 103, wide + 2, 20);
+  slab(ctx, '#fdf3d6', left, 104, wide, 18);
+  slab(ctx, '#ffffff', left, 104, wide, 1);
+  slab(ctx, '#d9c8a8', left, 121, wide, 1);
+  words(ctx, signed('beware'), 740, 111, 9, '#b23f3c');
+  const from = 740 - Math.round(both / 2);
+  words(ctx, signed('dog'), from + dog / 2, 119, 9, '#a59a9c');
+  slab(ctx, '#b23f3c', from - 1, 116, dog + 2, 1);
+  words(ctx, signed('soup'), from + both - wideOf(signed('soup')) / 2, 119, 9, '#3a2632');
+  // And the rest of it, which would not go on that one: hung from it, and not dry yet.
+  const more = Math.max(wideOf(signed('second1')), wideOf(signed('second2')) + 20) + 6;
+  const under = 740 - Math.round(more / 2);
+  for (const x of [729, 751]) slab(ctx, iron[0], x, 122, 1, 4);
+  slab(ctx, '#3a2632', under - 1, 125, more + 2, 20);
+  slab(ctx, '#fdf3d6', under, 126, more, 18);
+  slab(ctx, '#ffffff', under, 126, more, 1);
+  slab(ctx, '#d9c8a8', under, 143, more, 1);
+  words(ctx, signed('second1'), 740, 133, 9, '#c9362f');
+  words(ctx, signed('second2'), 736, 141, 9, '#c9362f');
+  for (const [dx, long] of [[-20, 3], [9, 2], [22, 4]]) if (Math.abs(dx) < more / 2 - 3) slab(ctx, '#c9362f', 740 + dx, 133, 1, long);
+  picture(ctx, 's..s..s .s..s.. bbbbbbb .bbbbb. ..bbb..', { s: '#9a8f9c', b: '#c9453d' }, 736 + Math.ceil(wideOf(signed('second2')) / 2) + 3, 136);
 }
 
 /* --------------------------------------------------------------- all of it */
@@ -869,10 +896,11 @@ export const hillShapes: Shapes = {
 
 /* ------------------------------------------------------ whoever is there */
 
-/** Whether the telephone is ringing, a very long way down, and everything else has stopped. */
-const hushed = (f: Frame): boolean => f.cued?.name === 'ring' || ['mumcall.quiet', 'mumcall.what', 'mumcall.foryou'].includes(f.line?.key ?? '');
-/** The clock of whatever is not anybody: it stands still while that telephone rings. */
-const passing = (f: Frame): number => (f.still ? 0 : hushed(f) ? 4 : f.clock);
+/** Whether everything has stopped, and whether that is so that a telephone can be heard, a very long way down. */
+export const hushed = (f: Frame): boolean => f.cued?.name === 'hush' || rings(f);
+const rings = (f: Frame): boolean => ['mumcall.quiet', 'mumcall.what', 'mumcall.foryou'].includes(f.line?.key ?? '');
+/** The clock of whatever is not anybody: it stands still in all that quiet, wherever it had got to. */
+const passing = (f: Frame): number => (f.still ? 0 : (f.passing ?? f.clock));
 
 /** Water that is going somewhere, in small light dashes. */
 function running(ctx: Ctx, t: number): void {
@@ -897,15 +925,46 @@ function running(ctx: Ctx, t: number): void {
 }
 
 const SPLASHED = 1.2;
-/** A man in a burn: up it goes, down it comes, and there he is in the middle of it. */
-function dunked(ctx: Ctx, f: Frame, age: number): void {
-  const [x, y] = [BURN[0] / PIXEL, BURN[1] / PIXEL + 3];
-  if (age > 0.3 && age < SPLASHED) {
-    const up = Math.min(1, (age - 0.3) * 4);
-    const him = paco({ ...f.paco, face: 1, walking: false, talking: age > 0.6 }, 'stand', true);
-    // As far as the belt, with both hands up.
-    at(ctx, 0, 0, 1 / PIXEL, () => within(ctx, BURN[0] - 60, 0, 120, y * PIXEL, () => stamp(ctx, him.canvas, BURN[0], y * PIXEL + 88 - up * 48, him.ox, him.oy)));
+/** Whether he is in the burn, or on his way out of it. */
+export const inBurn = (f: Frame): boolean => bathing(f.story, f.paco) || f.cued?.name === 'climb';
+/** Him in it, as far as the belt, and less of him under it with every step he takes. */
+function bather(ctx: Ctx, f: Frame): void {
+  const { x, y } = f.paco;
+  const climbs = f.cued?.name === 'climb';
+  const age = f.still ? 9 : (f.splash ?? 9);
+  // Down with the splash, and up again with an opinion.
+  const deep = climbs ? Math.min(1, Math.max(0, (x - 236) / 44)) * 40 : 40 + Math.max(0, 1 - Math.max(0, age - 0.25) * 4) * 46;
+  if (!climbs && age < 0.25) return;
+  const bob = climbs || f.still ? 0 : Math.sin(f.clock * 2.2) > 0.3 ? PIXEL : 0;
+  const floats = !!f.paco.hat && !climbs;
+  const him = paco({ ...f.paco, hat: !!f.paco.hat && climbs, walking: climbs, face: f.line?.key === 'burn.2' ? -1 : f.paco.face }, 'stand', true);
+  const foot = Math.round((y + 6 + deep + bob) / PIXEL) * PIXEL;
+  // Where the water comes up to on him.
+  const top = y + 6 + Math.min(4, deep);
+  within(ctx, x - 80, 0, 160, top, () => stamp(ctx, him.canvas, x, foot, him.ox, him.oy));
+  if (floats) {
+    // It has stayed up, which is more than he did.
+    const [hx, up] = [x + 46, f.still || Math.sin(f.clock * 2.2 + 2) > 0 ? 0 : PIXEL];
+    slab(ctx, '#3f86a0', hx - 22, top + 2, 46, 2);
+    drawHat(ctx, hx, top - up, null);
+    slab(ctx, '#d6f2f6', hx - 26, top + 2, 12, 2);
+    slab(ctx, '#ffffff', hx + 12, top + 2, 14, 2);
   }
+  if (deep < 6) return;
+  at(ctx, 0, 0, PIXEL, () => {
+    const [px, py] = [Math.round(x / PIXEL), Math.round(top / PIXEL)];
+    const w = 11 + (Math.sin(f.clock * 3) > 0 && !f.still ? 1 : 0);
+    slab(ctx, '#3f86a0', px - w, py, w * 2 + 1, 1);
+    slab(ctx, '#d6f2f6', px - w + 2, py - 1, 7, 1);
+    slab(ctx, '#ffffff', px + 4, py - 1, w - 5, 1);
+    slab(ctx, '#d6f2f6', px - w - 3, py + 1, 6, 1);
+    slab(ctx, '#d6f2f6', px + w - 3, py + 1, 6, 1);
+  });
+}
+
+/** A man in a burn: up it goes, and down it comes. */
+function dunked(ctx: Ctx, age: number): void {
+  const [x, y] = [BURN[0] / PIXEL, BURN[1] / PIXEL + 3];
   if (age < 0.8) {
     const k = age / 0.8;
     const tall = Math.sin(Math.min(1, k * 1.25) * Math.PI) * 44;
@@ -936,14 +995,41 @@ function dunked(ctx: Ctx, f: Frame, age: number): void {
   }
 }
 
-/** The one who was in there already. It has seen this before and it has not stopped being funny. */
+const LAUGHS = [`
+  .......kkkkkkk.........
+  ....kkkwwwwwwwkkk...kk.
+  .kkkwwwwwwwwwwwwwkkkbk.
+  kwwwwwwwfwwwwwwwwwwwbbk
+  .kmmkwwffwwwwwwaaaaabbk
+  ..kmmkaffaaaaaabbbkkkbk
+  kkkmkaaaaaakbbbbkk...kk
+  kaakaEkaabbbbkkk.......
+  .kkaakkbbbkkk..........
+  ...kkkkkk..............`, `
+  .......kkkkkkk.........
+  ....kkkwwwwwwwkkk....kk
+  kkkkwwwwwwwwwwwwwkkkkbk
+  kwwwkwwwwwwwwwwwwwwwbbk
+  .kkkmkwwwwwwwwwaaaaabk.
+  ...kmkaffffaaaabbbkkbbk
+  .kkkkaafffakbbbbkk..kkk
+  kaaaaEkaabbbbkkk.......
+  .kkaakkbbbkkk..........
+  ...kkkkkk..............`].map(rows => rowsOf(rows).map(r => [...r].reverse().join('')));
+/** The one who was in there already: on its back, holding on to the water. It has seen this before and it has not stopped being funny. */
 function fish(ctx: Ctx, age: number): void {
-  const k = (age * 0.75) % 1.5;
-  if (k > 1) return;
-  const [x, y] = [186 - k * 34, 176 - Math.sin(k * Math.PI) * 26];
-  const down = k > 0.5;
-  picture(ctx, down ? '.kkkkk..k kabbbbkbk kEbbbbbk. mmbbbbkbk .kkkkk..k' : '.kkkkk..k kEbbbbkbk kabbbbbk. mmbbbbkbk .kkkkk..k', { k: '#2f3f5c', a: '#dfeef0', b: '#8fb4c4', E: '#ffffff', m: '#e2817f' }, x, y);
-  if (k < 0.2 || k > 0.85) for (const s of [-6, 0, 6]) slab(ctx, '#eafafc', x + 3 + s, 176 - Math.abs(s) * 0.4, 2, 2);
+  const slaps = Math.floor(age * 6) % 2;
+  const [x, y] = [124 - (Math.floor(age * 3) % 2), 166 - slaps];
+  within(ctx, 0, 0, 640, 174, () => picture(ctx, LAUGHS[slaps], { k: '#2f3f5c', w: '#ffffff', a: '#bcd6de', b: '#7fa6ba', f: '#e79a62', E: '#ffffff', m: '#e2607a' }, x, y));
+  // Its tears, and what it does to the water.
+  for (let i = 0; i < 4; i++) {
+    const k = (age * 1.6 + i / 4) % 1;
+    slab(ctx, '#eafafc', x + 18 + (i % 2 ? 7 : 4) * k, y + 5 - Math.sin(k * Math.PI) * 9, 1, 2);
+  }
+  slab(ctx, '#d6f2f6', x + 16, 174, 9, 1);
+  slab(ctx, '#ffffff', x + 1, 174, 14, 1);
+  slab(ctx, '#d6f2f6', x + 4, 176, 12, 1);
+  if (slaps) for (const [dx, dy] of [[9, -5], [12, -8], [15, -5], [17, -8]]) slab(ctx, '#eafafc', x + dx, y + dy, 1, 2);
 }
 
 /** What he has done to whom: a line of each on the edge of the bridge, a stone at a time. */
@@ -966,29 +1052,32 @@ function tally(ctx: Ctx, right: number, wrong: number, fresh: { mine: boolean; a
   for (let i = 0; i < BRIDGE_LOSE; i++) put(207 - i * 9, i, wrong, false);
 }
 
-const HITS = ['tro.hit1', 'tro.hit2', 'tro.hit3', 'tro.hit4'];
-const MISSES = ['tro.miss1', 'tro.miss2', 'tro.miss3', 'tro.sorry', 'tro.legal', 'tro.undone', 'tro.lost'];
-/** The score as it has just been said, since the story only writes it down once the next verse is over. */
-let told: { of: string; right: number; wrong: number } = { of: '', right: 0, wrong: 0 };
+const standing = createStanding();
 function scoreOf(f: Frame): { right: number; wrong: number; fresh: { mine: boolean; age: number } | null } {
-  const { right, wrong } = f.story.duel;
-  const of = `${right},${wrong}`;
-  const key = f.line?.key ?? '';
-  const [hit, miss] = [HITS.includes(key), MISSES.includes(key)];
-  if (told.of !== of) told = { of, right, wrong };
-  if (hit) told = { of, right: right + 1, wrong };
-  else if (miss) told = { of, right, wrong: wrong + 1 };
-  return { ...told, fresh: hit || miss ? { mine: hit, age: f.still ? 9 : f.line!.age } : null };
+  const key = f.line?.key ?? null;
+  const { right, wrong } = standing(f.story, key);
+  const verdict = verdictOf(f.story, key);
+  return { right, wrong, fresh: verdict && verdict !== 'free' && key !== 'tro.lost' ? { mine: verdict === 'hit', age: f.still ? 9 : f.line!.age } : null };
 }
 
 const MOODS: Partial<Record<string, Mood>> = {
   'troll.halt': 'roar', 'troll.no': 'roar', 'troll.spelling': 'shy', 'troll.grew': 'face', 'troll.rhyme': 'verse', 'troll.tin': 'verse', 'troll.first': 'guard', 'troll.again': 'gloat', 'troll.learn': 'gloat',
-  'tro.hit1': 'ooh', 'tro.hit2': 'sits', 'tro.hit3': 'tooth', 'tro.hit4': 'weeps', 'tro.miss1': 'gloat', 'tro.miss2': 'gloat', 'tro.miss3': 'gloat', 'tro.sorry': 'roar', 'tro.legal': 'gloat', 'tro.undone': 'buttons', 'tro.lost': 'roar',
-  'tv.tired': 'face', 'tv.final': 'roar', 'tv.no': 'roar', 'mumcall.back': 'shy', 'mumcall.scarf': 'shy', 'mumcall.eating': 'mild', 'mumcall.cross': 'shy', 'mumcall.what': 'hears',
+  'tro.hit1': 'ooh', 'tro.hit2': 'sits', 'tro.hit3': 'tooth', 'tro.hit4': 'weeps', 'tro.miss1': 'gloat', 'tro.miss2': 'gloat', 'tro.miss3': 'gloat', 'tro.miss4': 'gloat', 'tro.miss5': 'gloat', 'tro.sorry': 'roar', 'tro.sorry3': 'roar', 'tro.prose': 'gloat', 'tro.yes.undone': 'buttons', 'tro.yes.tired': 'face', 'tro.yes.legal': 'ooh', 'tro.yes.chair': 'ooh', 'tro.yes.head': 'shy', 'tro.miss.any.school': 'face', 'tro.miss.any.head': 'shy', 'tro.miss.any.clock': 'roar', 'tro.miss.door.head': 'shy', 'tro.legal': 'gloat', 'tro.undone': 'buttons', 'tro.lost': 'roar',
+  'tro.tired': 'face', 'tv.undone': 'buttons', 'ram.rusty': 'shy', 'fri.hit2': 'shy', 'fri.hit4': 'shy', 'tv.final': 'roar', 'tv.no': 'roar', 'mumcall.back': 'shy', 'mumcall.scarf': 'shy', 'mumcall.eating': 'mild', 'mumcall.cross': 'shy', 'mumcall.what': 'hears',
   'moan.trollBack': 'gloat', 'moan.trollMild': 'shy', 'idle.ramon': 'shy', 'scarf.on': 'shy', 'show.troll.thistle': 'brush'
 };
+/** For whatever else he says: one of these, and always the same one. */
+const FAMILY: readonly (readonly [RegExp, readonly Mood[]])[] = [
+  [/^tro\.miss\./, ['gloat', 'face', 'ooh', 'gloat', 'face']], [/^fri\./, ['gloat', 'ooh', 'shy', 'gloat']]
+];
+const moodOf = (key: string): Mood | undefined => {
+  const some = MOODS[key] ? null : FAMILY.find(([of]) => of.test(key))?.[1];
+  return some ? some[[...key].reduce((n, c) => (n * 7 + c.charCodeAt(0)) % 997, 0) % some.length] : MOODS[key];
+};
 /** Where he stands on his bridge, and off it. */
-const POSTS = { bridge: 336, bank: 440 } as const;
+const POSTS = { bridge: 336, bank: 440, goat: 498 } as const;
+/** When he last had his hands over the goat's ears, which he has to come back from. */
+let covered = -9;
 
 function trollAt(ctx: Ctx, f: Frame, speaks: boolean): void {
   const s = f.story;
@@ -1004,10 +1093,13 @@ function trollAt(ctx: Ctx, f: Frame, speaks: boolean): void {
   let mood: Mood = combed ? 'mild' : boxing ? 'guard' : 'stands';
   if (key.startsWith('tv.')) mood = 'verse';
   if (key.startsWith('burn.')) mood = 'gloat';
-  if (hushed(f) || f.cued?.name === 'gasp') mood = 'hears';
+  if (f.cued?.name === 'hush') mood = 'roar';
+  if (rings(f) || f.cued?.name === 'gasp') mood = 'hears';
   if (f.cued?.name === 'dunk') mood = f.cued.age < 0.7 ? 'shoves' : 'gloat';
   if (s.flags.scarf && combed && key.startsWith('scarf.')) mood = 'shy';
-  mood = MOODS[key] ?? mood;
+  mood = moodOf(key) ?? mood;
+  // With both arms full, and not wanting to be told whose it is.
+  if (held(f.paco)) mood = 'gloat';
   if (key === 'mumcall.goes') {
     // Down to the harbour, by the way Paco came, at the run of somebody who has been called in for his tea.
     if (f.still || age > 2.6) return;
@@ -1015,26 +1107,97 @@ function trollAt(ctx: Ctx, f: Frame, speaks: boolean): void {
     stride = age * 13;
     mood = 'goes';
   }
-  if (key === 'mumcall.how' && s.flags.crossed && !f.still && age < 1.6) {
-    x = POSTS.bridge + (POSTS.bank - POSTS.bridge) * (age / 1.6);
-    stride = age * 11;
+  if (key === 'tro.yes.head' && (f.still || age > 1.1)) {
+    // To the goat, who has the scarf on.
+    face = 1;
+    mood = 'mild';
+  }
+  if (key === 'tro.sorry3') {
+    // Over to it, before it hears any more.
+    const k = f.still ? 1 : Math.min(1, age / 0.6);
+    x = POSTS.bridge + (POSTS.goat - POSTS.bridge) * k;
+    face = k < 1 ? 1 : -1;
+    mood = k < 1 ? 'goes' : 'covers';
+    if (k < 1) stride = age * 13;
+    covered = f.clock;
+  } else if (!f.still && f.clock > covered && f.clock - covered < 0.6) {
+    x = POSTS.goat + (POSTS.bridge - POSTS.goat) * ((f.clock - covered) / 0.6);
+    stride = f.clock * 13;
+    mood = 'goes';
+  }
+  if (f.cued?.name === 'cross' && !f.still && f.cued.age < 1.2) {
+    // Off his own bridge, to let somebody by.
+    x = POSTS.bridge + (POSTS.bank - POSTS.bridge) * (f.cued.age / 1.2);
+    stride = f.cued.age * 11;
     mood = 'goes';
     face = 1;
   }
-  const y = Math.round(300 - rise(x) + (x > 300 && x < 400 ? 24 * (rise(x) / (HUMP * PIXEL)) : 0) + (key === 'mumcall.goes' ? 4 : 0));
+  const y = Math.round(300 - rise(x) + (x > 300 && x < 400 ? 24 * (rise(x) / (HUMP * PIXEL)) : 0) + (key === 'mumcall.goes' ? 4 : 0) - (mood === 'covers' ? 10 : 0));
   const hurt = (boxing || hushed(f) || f.cued?.name === 'gasp' ? Math.min(4, Math.max(score.right, hushed(f) ? 4 : 0)) : key === 'mumcall.goes' ? 4 : 0) as Hurt;
-  const clock = hushed(f) && !speaks ? 0 : f.still && !speaks ? 0 : f.clock;
+  const clock = speaks ? f.clock : passing(f);
   person(ctx, x, y, ramonAs({ mood, hurt, combed, scarf: !!s.flags.scarf && combed }), { face, clock, talking: speaks, stride });
-  if (boxing) at(ctx, 0, 0, PIXEL, () => tally(ctx, score.right, score.wrong, score.fresh));
+  if (s.talk === 'troll') at(ctx, 0, 0, PIXEL, () => tally(ctx, score.right, score.wrong, score.fresh));
+}
+
+/** One of his hands, over an ear that is not his. */
+function cups(ctx: Ctx, x: number, y: number, way: 1 | -1): void {
+  inked(ctx, 'cups', way, x, y, [16, 18, 16, 18], c => {
+    const p = (color: string, ...pts: number[]) => poly(c, color, ...pts.map((v, i) => (i % 2 ? v : v * way)));
+    p('#7d808a', -10, 14, -12, -8, -4, -16, 6, -14, 12, -4, 12, 8, 4, 16);
+    p('#a9aeaa', -9, 12, -11, -7, -4, -14, 4, -12, 6, 2, 0, 14);
+    for (const j of [-8, -2, 4]) stroke(c, '#62626f', 2, 2 * way, j, 12 * way, j + 1);
+    p('#c9ccc4', -9, -6, -4, -12, 0, -11, -6, -3);
+  });
 }
 
 function goatAt(ctx: Ctx, f: Frame, speaks: boolean): void {
   const key = f.line?.key ?? '';
   const duel = f.story.talk === 'troll';
   const bleats = f.cued?.name === 'bleat';
-  const what: Goat = hushed(f) ? 'prays' : key === 'take.goat' ? 'limp' : key === 'goat.ha' || (bleats && duel) ? 'laughs' : speaks || bleats ? 'bleats' : key.startsWith('tv.') || key.startsWith('cv.') ? 'stares' : 'chews';
+  const what: Goat = rings(f) ? 'prays' : key === 'take.goat' ? 'limp' : key === 'goat.ha' || (bleats && duel) ? 'laughs' : speaks || bleats ? 'bleats' : key.startsWith('tv.') || key.startsWith('cv.') ? 'stares' : 'chews';
   const back = key === 'goat.back' ? (f.still ? 1 : Math.min(1, f.line!.age * 2)) : 0;
-  person(ctx, 516 + back * 18, 302, GOATS[what], { face: f.paco.x > 540 ? 1 : -1, clock: hushed(f) || (f.still && !speaks) ? 0 : f.clock, talking: speaks || bleats || what === 'laughs' });
+  person(ctx, 516 + back * 18, 302, GOATS[what], { face: f.paco.x > 540 ? 1 : -1, clock: speaks ? f.clock : passing(f), talking: speaks || bleats || what === 'laughs' });
+}
+
+/** How often he has to have been in before somebody does something about it. */
+const REGULAR = 4;
+/** A ladder out of the water, and brass on it. */
+function steps(ctx: Ctx): void {
+  for (const x of [113, 122]) {
+    slab(ctx, '#2a2036', x - 1, 152, 4, 23);
+    slab(ctx, '#d8a24a', x, 153, 2, 21);
+    slab(ctx, '#ffdc8a', x, 153, 1, 19);
+  }
+  for (const y of [157, 163, 169]) {
+    slab(ctx, '#2a2036', 116, y, 6, 3);
+    slab(ctx, '#f0be62', 116, y, 6, 1);
+  }
+  slab(ctx, '#d6f2f6', 110, 174, 18, 1);
+  // Paid for by subscription.
+  const [x, y] = [200, 146];
+  for (const q of [6, 41]) slab(ctx, '#4a3238', x + q, y + 18, 3, 8);
+  slab(ctx, '#2a2036', x - 1, y - 1, 52, 21);
+  slab(ctx, '#a8742c', x, y, 50, 19);
+  slab(ctx, '#e8b854', x, y, 50, 17);
+  slab(ctx, '#ffe6a0', x, y, 50, 1);
+  for (const dx of [1, 48]) for (const dy of [1, 15]) slab(ctx, '#7a4c1c', x + dx, y + dy, 1, 1);
+  words(ctx, signed('steps1'), x + 25, y + 8, 9, '#5a3414');
+  words(ctx, signed('steps2'), x + 25, y + 16, 9, '#5a3414');
+}
+
+/** What the goat makes of it, out of ten. It has sat on worse panels. */
+function marks(ctx: Ctx, f: Frame): void {
+  const { right, wrong, fresh } = scoreOf(f);
+  if (!fresh || fresh.age < 0.45 || f.line?.key === 'tro.sorry3') return;
+  const mark = fresh.mine ? Math.min(10, 6 + right) : Math.max(0, 3 - wrong);
+  const up = Math.round(Math.min(1, (fresh.age - 0.45) * 5) * 13);
+  const [x, y] = [226, 121 - up];
+  // Between its teeth, on a stick.
+  slab(ctx, '#4a3238', x + 6, y + 12, 2, up + 6);
+  slab(ctx, '#2a2036', x - 1, y - 4, 17, 17);
+  slab(ctx, '#fffaea', x, y - 3, 15, 15);
+  slab(ctx, '#d8c8c4', x, y + 11, 15, 1);
+  words(ctx, String(mark), x + 7.5, y + 9, 14, fresh.mine ? '#3f7a4b' : '#b23f3c');
 }
 
 /** The telephone, as heard from up here. */
@@ -1053,7 +1216,7 @@ function ringing(ctx: Ctx, t: number): void {
 
 /** Wind or no wind, it tells one what is not coming. */
 function board(ctx: Ctx, wind: boolean, t: number): void {
-  const rows = wind ? [['MALLAIG', 'NOW', '#8fe08a'], ['OBAN', 'SOON', '#ffd35c'], ['SKYE', 'SOON', '#ffd35c']] as const : [['MALLAIG', 'LATE', '#ff8a70'], ['OBAN', 'LATE', '#ff8a70'], ['WIND', 'NONE', '#c9d6dc']] as const;
+  const rows = wind ? [['MALLAIG', signed('now'), '#8fe08a'], ['OBAN', signed('soon'), '#ffd35c'], ['SKYE', signed('soon'), '#ffd35c']] as const : [['MALLAIG', signed('late'), '#ff8a70'], ['OBAN', signed('late'), '#ff8a70'], [signed('wind'), signed('none'), '#c9d6dc']] as const;
   rows.forEach(([from, when, c], i) => {
     if (i === 0 && wind && t % 1 > 0.7) return;
     words(ctx, from, 317, 98 + i * 8, 9, '#f6efd8');
@@ -1078,6 +1241,16 @@ function sock(ctx: Ctx, wind: boolean, t: number): void {
 /** Seconds from one landing to the next. */
 const EVERY = 11;
 const MARKS = ['9', '6', '2'];
+/** When they first saw who was coming with a table down his trousers. */
+let seen: number | null = null;
+/** A ten from each of them, and then they think again. */
+function ten(f: Frame, i: number): string | null {
+  const near = f.story.items.includes('table') && Math.abs(f.paco.x - 650) < 210;
+  if (Math.abs(f.paco.x - 650) > 330 || !f.story.items.includes('table')) seen = null;
+  else if (near) seen ??= f.clock;
+  const age = seen === null ? -1 : f.still ? 1 : f.clock - seen;
+  return age > 0.25 + i * 0.22 && age < 2.1 + i * 0.3 ? '10' : null;
+}
 function flock(ctx: Ctx, f: Frame, wind: boolean, t: number, speaks: boolean): void {
   const key = f.line?.key;
   // When he reads it out she is just coming in.
@@ -1106,8 +1279,9 @@ function flock(ctx: Ctx, f: Frame, wind: boolean, t: number, speaks: boolean): v
     }
   }
   [596, 646, 696].forEach((x, i) => {
-    const marks = down && k > 3 + i * 0.35 && k < 7.4 ? MARKS[i] : null;
-    judge(ctx, x, 293 + (i % 2) * 2, marks, wind ? 1 : i === 1 ? -1 : 1, (f.still ? 0 : t) + i * 1.7, speaks && i === 0);
+    const best = ten(f, i);
+    const marks = best ?? (down && k > 3 + i * 0.35 && k < 7.4 ? MARKS[i] : null);
+    judge(ctx, x, 293 + (i % 2) * 2, marks, wind || best ? 1 : i === 1 ? -1 : 1, (f.still ? 0 : t) + i * 1.7, speaks && i === 0);
   });
 }
 
@@ -1137,6 +1311,29 @@ function parasol(ctx: Ctx, x: number, y: number): void {
   slab(ctx, '#e9c25c', cx - 6, cy - 14, 6, 8);
 }
 
+/** His best verse, cut into the course over the arch a letter at a time, and following the hump of it. */
+function carving(ctx: Ctx, verse: NonNullable<ReturnType<typeof carved>>): void {
+  const word = signed(`c_${verse}`);
+  const half = Math.ceil(wideOf(word) / 2) + 3;
+  for (let x = MIDDLE - half; x <= MIDDLE + half; x++) {
+    const [y, rim] = [edge(x) + 5, Math.abs(x - MIDDLE) === half];
+    slab(ctx, rim ? DYKE[4] : '#efe0bd', x, y, 1, 9);
+    slab(ctx, rim ? DYKE[4] : '#fff6dc', x, y, 1, 1);
+    slab(ctx, DYKE[4], x, y + 9, 1, 1);
+  }
+  let x = MIDDLE - wideOf(word) / 2;
+  for (const ch of word) {
+    const wide = wideOf(ch);
+    const y = edge(Math.round(x + wide / 2)) + 13;
+    letters(ctx, ch, x + wide / 2, y, '#4a3550');
+    x += wide + 1;
+  }
+}
+
+/** What he has under his sign goes up while he says so, and not while he is still deciding which way round a scarf goes. */
+export const warm = (f: Pick<Frame, 'story' | 'line' | 'still'>): boolean =>
+  !!f.story.flags.scarf && f.line?.key !== 'scarf.on' && f.line?.key !== 'scarf.cow' && (f.line?.key !== 'scarf.keep' || f.still || f.line.age > 1.4);
+
 /** Whoever is there, and whatever moves. */
 export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says: (who: Speaker) => boolean): void {
   const t = passing(f);
@@ -1145,10 +1342,12 @@ export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says:
   at(ctx, 0, 0, PIXEL, () => {
     if (weather !== 'fog') picture(ctx, FERRY, { r: '#d9534a', k: '#2f3a52', K: '#4a5874', w: '#fffaf0', b: '#5f8098', y: '#e9c25c', s: '#c9c2d2' }, 277 + Math.sin(t * 0.05) * 5, 87 + (Math.sin(t * 0.9) > 0.4 ? 1 : 0));
     running(ctx, t);
-    if (hushed(f)) ringing(ctx, f.still ? 0 : f.clock);
+    if (rings(f)) ringing(ctx, f.still ? 0 : f.clock);
     smoke(ctx, t, wind);
     sock(ctx, wind, t);
     board(ctx, wind, t);
+    const best = carved(f.story);
+    if (best) carving(ctx, best);
   });
   // One of them never made the strip.
   const [sx, sy] = leant(492, 95);
@@ -1158,20 +1357,37 @@ export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says:
   person(ctx, 1262, 302, FLEECE.looksUp, { face: 1, clock: t + 2 });
   // A parasol is a parasol, whatever comes out of the sky.
   if (weather === 'rain') parasol(ctx, 1404, 300);
-  drawCowHome(ctx, 1352, 302, says('cow') || key === 'look.cowHome', f.still && !says('cow') ? 0 : f.clock);
+  drawCowHome(ctx, 1352, 302, says('cow') || key === 'look.cowHome', says('cow') ? f.clock : t, f.story.items.includes('table') && Math.abs(f.paco.x - 1352) < 300);
   // And what it says under that, since he had the towel.
-  if (f.story.flags.scarf) {
-    slab(ctx, '#3a2632', 164, 274, 50, 20);
-    slab(ctx, '#d9443f', 166, 276, 46, 16);
-    slab(ctx, '#f47a62', 166, 276, 46, 2);
-    words(ctx, 'WARM', 190, 290, 10, '#fff6e0');
+  if (warm(f)) {
+    const [r, up] = [boardFor(23, 2, 'warm1', 'warm2'), signed('warm2') ? 14 : 0];
+    slab(ctx, '#3a2632', 188 - r, 274 - up, r * 2 + 4, 20 + up);
+    slab(ctx, '#d9443f', 190 - r, 276 - up, r * 2, 16 + up);
+    slab(ctx, '#f47a62', 190 - r, 276 - up, r * 2, 2);
+    words(ctx, signed('warm1'), 190, 290 - up, 9, '#fff6e0');
+    words(ctx, signed('warm2'), 190, 290, 9, '#fff6e0');
   }
+  // Over all of it whose it is, in chalk, in wee letters, since somebody asked him.
+  if (f.story.asked.includes('troll.named')) {
+    const r = boardFor(28, 4, 'ramon');
+    slab(ctx, '#3a2632', 188 - r, 184, r * 2 + 4, 22);
+    slab(ctx, '#46655c', 190 - r, 186, r * 2, 18);
+    slab(ctx, '#7f9d8c', 190 - r, 186, r * 2, 2);
+    words(ctx, signed('ramon'), 190, 200, 9, '#fffaf0');
+  }
+  // Behind it, for as long as he has his hands over its ears.
+  const deaf = f.line?.key === 'tro.sorry3';
+  if (deaf) trollAt(ctx, f, says('troll'));
   goatAt(ctx, f, says('goat'));
-  trollAt(ctx, f, says('troll'));
-  if (f.splash !== null && f.splash < 1.6) at(ctx, 0, 0, PIXEL, () => dunked(ctx, f, f.still ? 0.7 : f.splash!));
+  if (deaf && (f.still || f.line!.age > 0.6)) for (const [x, way] of [[474, 1], [522, -1]] as const) cups(ctx, x, 230, way);
+  if ((f.story.count.burn ?? 0) >= REGULAR) at(ctx, 0, 0, PIXEL, () => steps(ctx));
+  if (!deaf) trollAt(ctx, f, says('troll'));
+  at(ctx, 0, 0, PIXEL, () => marks(ctx, f));
+  if (inBurn(f)) bather(ctx, f);
+  if (f.splash !== null && f.splash < 1.6 && f.cued?.name !== 'climb') at(ctx, 0, 0, PIXEL, () => dunked(ctx, f.still ? 0.7 : f.splash!));
   if (key === 'burn.2') at(ctx, 0, 0, PIXEL, () => fish(ctx, f.still ? 0.6 : f.line!.age));
   // Where he was put out of it, there is some of it with him.
-  if (f.splash !== null && f.splash > SPLASHED && f.splash < 26) {
+  if (f.splash !== null && f.splash > SPLASHED && f.splash < 26 && !inBurn(f)) {
     const r = Math.min(1, (f.splash - SPLASHED) * 0.8) * (f.splash > 20 ? (26 - f.splash) / 6 : 1);
     oval(ctx, '#8a7a72', STONES[0], STONES[1] + 1, 30 * r, 6 * r);
     oval(ctx, '#7fc0cc', STONES[0] - 4, STONES[1], 22 * r, 4 * r);

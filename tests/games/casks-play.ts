@@ -1,11 +1,12 @@
 /** How a test plays the adventure: by what is on the screen, as anybody would. */
 import { expect } from 'vitest';
+import { CALLERS, HAM_SAYS } from '../../src/games/casks/butcher';
 import { hint, step, type Move } from '../../src/games/casks/hints';
 import { type LineKey } from '../../src/games/casks/lines/en';
 import { type Place, type Spot } from '../../src/games/casks/places';
 import {
   EXCUSES, FLAGS, ITEMS, VERBS, act, choices, choose, combine, createStory, handle, run, visible,
-  type Beat, type Excuse, type Flag, type Item, type Story, type Verb, type Weather
+  type Beat, type Flag, type Item, type Story, type Verb, type Weather
 } from '../../src/games/casks/story';
 
 export const said = (beats: Beat[]): LineKey[] => beats.flatMap(b => ('line' in b ? [b.line] : []));
@@ -33,7 +34,11 @@ export function join(s: Story, one: Item, two: Item): LineKey[] {
 }
 
 export function moanUntil(s: Story, ...weathers: Weather[]): void {
-  for (let i = 0; i < 4 && !weathers.includes(s.weather); i++) play(s, 'moan', 'sky');
+  for (let i = 0; i < 4 && !weathers.includes(s.weather); i++) {
+    play(s, 'moan', 'sky');
+    // Whoever has had all four can have any of them for the begging.
+    if (s.talk === 'weather') pick(s, choices(s).find(c => weathers.includes(c.id as Weather))!.id);
+  }
   expect(weathers).toContain(s.weather);
 }
 
@@ -42,7 +47,7 @@ export function goTo(s: Story, place: Place): void {
   const down = { hill: 'up', still: 'up', house: 'up' } as const;
   const out = { hill: 'out', still: 'out', house: 'out' } as const;
   const way: Record<Place, Partial<Record<Place, Spot>>> = {
-    beach: { harbour: 'path', pub: 'path', square: 'path', shop: 'path' },
+    beach: { harbour: 'path', pub: 'path', square: 'path', shop: 'path', wreck: 'wreck' },
     harbour: { beach: 'back', pub: 'door', square: 'up', shop: 'shop', ...down },
     shop: { beach: 'shopdoor', harbour: 'shopdoor', pub: 'shopdoor', square: 'shopdoor', hill: 'shopdoor', still: 'shopdoor', house: 'shopdoor' },
     pub: { beach: 'out', harbour: 'out', square: 'out', shop: 'out', ...out },
@@ -50,11 +55,14 @@ export function goTo(s: Story, place: Place): void {
     hill: { square: 'lane', harbour: 'lane', pub: 'lane', shop: 'lane', beach: 'lane', still: 'still', house: 'gate' },
     still: { hill: 'yard', square: 'yard', harbour: 'yard', pub: 'yard', house: 'yard' },
     house: { hill: 'front', square: 'front', harbour: 'front', pub: 'front', still: 'front' },
-    deck: {}
+    deck: {},
+    night: {},
+    butcher: { square: 'street', harbour: 'street', pub: 'street', shop: 'street', beach: 'street', hill: 'street', still: 'street', house: 'street' },
+    wreck: { beach: 'hatch', harbour: 'hatch', pub: 'hatch', square: 'hatch', shop: 'hatch', hill: 'hatch', still: 'hatch', house: 'hatch' }
   };
-  for (let i = 0; i < 5 && s.place !== place; i++) {
-    if (s.place === 'beach') moanUntil(s, 'sun', 'rain', 'wind');
-    play(s, 'use', way[s.place][place]!);
+  for (let i = 0; i < 6 && s.place !== place; i++) {
+    if (s.place === 'beach' || (s.place === 'square' && way.square[place] === 'hill')) moanUntil(s, 'sun', 'rain', 'wind');
+    play(s, 'use', way[s.place][place === 'wreck' && s.place !== 'beach' ? 'beach' : place]!);
   }
   expect(s.place).toBe(place);
 }
@@ -78,17 +86,43 @@ export const flat = (s: Story): string => (s.duel.excuse === 'final' ? 'pay' : s
 export function learn(s: Story): void {
   for (let i = 0; i < 30 && s.answers.length < EXCUSES.length; i++) {
     if (!s.talk) play(s, 'talk', 'quim');
-    if (s.duel.excuse) pick(s, s.answers.includes(s.duel.excuse as Excuse) ? s.duel.excuse : 'um');
-    else pick(s, choices(s).find(c => c.id !== 'bye' && !s.answers.includes(c.id as never))?.id ?? choices(s)[0].id);
+    pick(s, choices(s)[0].id);
   }
   expect(s.answers).toHaveLength(EXCUSES.length);
 }
 
+/** The beach the night before, from wherever he has got to with it to the end of it. */
+export function lastBeach(s: Story): void {
+  if (s.talk === 'lead') pick(s, 'led');
+  if (s.talk === 'lid') pick(s, 'notyet');
+  if (s.items.includes('towel')) play(s, 'use', 'dry', 'towel');
+  if (s.items.includes('tin')) play(s, 'use', 'towel', 'tin');
+  if (!s.flags.guarded) play(s, 'moan', 'cow');
+  if (s.items.includes('letter')) join(s, 'letter', 'bottle');
+  if (!s.flags.thrown) play(s, 'use', 'sea', 'message');
+  if (!s.flags.bottled) {
+    play(s, 'moan', 'crab');
+    play(s, 'give', 'crab', 'message');
+  }
+  if (!s.flags.waltzed) {
+    play(s, 'talk', 'donkey');
+    pick(s, 'led');
+  }
+  if (!s.flags.lidded) {
+    play(s, 'use', 'full', 'paint');
+    pick(s, 'notyet');
+  }
+  if (!s.flags.blanket) play(s, 'moan', 'sky');
+  play(s, 'use', 'hollow');
+  expect(s.place).toBe('house');
+}
+
 /** Plays from wherever a story has got to through to the hat, by what is on the screen alone. */
 export function finish(s: Story): void {
+  if (s.place === 'night') lastBeach(s);
   if (s.talk === 'tomato') pick(s, 'rub');
   if (s.talk === 'dolors') while (s.talk) pick(s, s.duel.excuse === 'final' ? 'pay' : 'um');
-  if (s.talk && s.duel.excuse) pick(s, 'um');
+  if (s.talk === 'troll' && s.flags.crossed) pick(s, 'enough');
   while (s.talk) pick(s, choices(s).at(-1)!.id);
   if (s.flags.hat) return uphill(s);
   const need = (item: Item) => !s.items.includes(item);
@@ -175,12 +209,12 @@ export function uphill(s: Story): void {
   const need = (item: Item) => !s.items.includes(item);
   if (!s.flags.crossed) {
     if (!s.flags.troll) goTo(s, 'hill');
-    const lessons = [['plate', 'dolors', 'pub'], ['coat', 'hamish', 'square'], ['cake', 'nuria', 'square'], ['born', 'granny', 'pub']] as const;
+    const lessons = [['coat', 'hamish', 'square'], ['school', 'nuria', 'square'], ['string', 'band', 'square'], ['head', 'tower', 'square']] as const;
     for (const [verse, who, where] of lessons) {
       if (s.verses.includes(verse)) continue;
       goTo(s, where);
       if (!s.talk) play(s, 'talk', who);
-      pick(s, 'insult');
+      if (s.talk) pick(s, 'insult');
       if (s.talk) pick(s, 'bye');
     }
     goTo(s, 'hill');
@@ -196,7 +230,7 @@ export function uphill(s: Story): void {
     if (!s.flags.angels) {
       if (!s.flags.hung) play(s, 'use', 'hook', 'full');
       if (!s.flags.angels && !s.flags.stood) play(s, 'use', 'patch', 'empty');
-      for (let i = 0; i < 4 && !s.flags.angels; i++) play(s, 'moan', 'sky');
+      for (let i = 0; i < 4 && !s.flags.angels; i++) moanUntil(s, s.weather === 'sun' ? 'rain' : 'sun');
     }
     if (!s.talk) play(s, 'talk', 'angels');
     if (!s.asked.includes('angels.first')) pick(s, 'first');
@@ -208,7 +242,11 @@ export function uphill(s: Story): void {
     for (let i = 0; i < 20 && !s.asked.includes('avia.table'); i++) {
       if (s.items.includes('plate')) {
         if (!s.count.ate) follow(s, { self: 'plate' });
-        else if ((s.count.ferran ?? 0) < 2) play(s, 'give', 'ferran', 'plate');
+        else if ((s.count.ferran ?? 0) < 2) {
+          // The second of them goes by her while she is in the war.
+          if (s.count.ferran) play(s, 'moan', 'soup');
+          play(s, 'give', 'ferran', 'plate');
+        }
         else {
           play(s, 'give', 'dog', 'plate');
           for (let n = 0; n < 3; n++) pick(s, 'yes');
@@ -223,16 +261,63 @@ export function uphill(s: Story): void {
     for (let i = 0; i < 4; i++) pick(s, flat(s));
     expect(s.flags.washed).toBe(true);
   }
+  if (s.place === 'night') lastBeach(s);
   if (need('table')) join(s, 'cloth', 'empty');
+  butchers(s);
   goTo(s, 'harbour');
   moanUntil(s, 'sun', 'wind');
   play(s, 'talk', 'captain');
+  if (s.talk === 'leaving') pick(s, 'all');
+}
+
+/** The one against: from the captain's quay to the last slice, however much of it has been done. */
+export function butchers(s: Story): void {
+  const need = (item: Item) => !s.items.includes(item);
+  if (s.flags.against) return;
+  if (!s.flags.sawButcher) {
+    if (need('key')) {
+      goTo(s, 'pub');
+      play(s, 'talk', 'quim');
+      pick(s, 'one');
+      pick(s, 'bye');
+    }
+    goTo(s, 'square');
+    play(s, 'use', 'stall', 'key');
+  }
+  if (s.place !== 'butcher') {
+    goTo(s, 'square');
+    play(s, 'use', 'stall');
+  }
+  if (!s.flags.packed) {
+    moanUntil(s, 'fog');
+    play(s, 'use', 'hams');
+    for (let i = 0; i < 4 && s.talk; i++) pick(s, HAM_SAYS[CALLERS[Number(s.talk.at(-1)) - 1]]);
+  }
+  if (!s.flags.aired) moanUntil(s, 'sun');
+  if (s.talk === 'others') pick(s, 'all');
+  if (s.talk === 'others') pick(s, 'all');
+  if (!s.flags.vegFed) {
+    if (need('sandwich')) {
+      if (need('rubbed')) {
+        if (need('bread')) play(s, 'talk', 'dolors');
+        if (need('tomato')) play(s, 'talk', 'fisher');
+        // His hands see to it by themselves.
+        join(s, 'bread', 'tomato');
+      }
+      if (need('sandwich') && need('goodoil')) play(s, 'talk', 'granny');
+      if (need('sandwich')) join(s, 'rubbed', 'goodoil');
+    }
+    play(s, 'give', 'nuria', 'sandwich');
+  }
+  play(s, 'use', 'steak');
+  pick(s, 'slice');
+  expect(s.flags.against).toBe(true);
 }
 
 /** Does what the hints say and nothing else, a move at a time. */
 export function obey(s: Story, hear: (beats: Beat[]) => void = () => {}): void {
-  for (let moves = 0; moves < 120 && !s.flags.done; moves++) {
-    for (let asked = 0; asked < 2; asked++) {
+  for (let moves = 0; moves < 200 && !s.flags.done; moves++) {
+    for (let asked = 0; asked < 3; asked++) {
       const beats = hint(s);
       hear(beats);
       run(s, beats);

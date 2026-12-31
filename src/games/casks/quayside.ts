@@ -1,6 +1,7 @@
 /** Auld Jaume and the captain, and what changes about them as the story gets on: a fish, a frame to put it in, and tea. */
 import { glow, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
 import { barrel, fisher, type Jaume } from './crew';
+import { drawHook, drawLoan } from './wreck-out';
 import { drawCask, drawTin } from './animals';
 import type { Look, Pose } from './figure';
 import type { LineKey } from './lines/en';
@@ -8,6 +9,7 @@ import { BOOTH, tally } from './harbour';
 import { CAST, person } from './people';
 import { inked, stamp } from './pixels';
 import { rowsOf } from './puppet';
+import { boardFor, signed } from './signs';
 import { picture } from './tones';
 
 const him = (how: Jaume): Look => ({ own: m => fisher(m, how), tall: 0.62, wide: 1.15 });
@@ -16,9 +18,30 @@ const JAUME = {
   hurrah: him({ hurrah: true }),
   proud: him({ straight: true }),
   combed: him({ straight: true, combed: true }),
+  capped: him({ straight: true, combed: true, capped: true }),
+  glances: him({ straight: true, combed: true, capped: true, glances: true }),
   up: him({ straight: true, combed: true, stuck: true })
 };
-export type Mood = 'still' | 'proud' | 'combed';
+export type Mood = 'still' | 'proud' | 'combed' | 'capped' | 'glances';
+/** His hat, off, the right way up for keeping things in; and what he keeps in it. */
+const HAT = rowsOf(`
+  .CCCCCCCCCcc.
+  .RrqRrqRrqrq.
+  .RRrrrrrrrqq.
+  ..Rrrrrrrqq..
+  ...rrrrrqq...
+  .....oOo.....`);
+const HAT_PAINT = { R: '#e8705c', r: '#c9483f', q: '#8f2d3b', C: '#f0e2c4', c: '#c9ad94', O: '#fbf0d8', o: '#d3bfa6' };
+export const KEPT = rowsOf(`
+  ..WWbbbb..b
+  .WkWbbbbbbb
+  ..bbbbdd..d`);
+export const KEPT_PAINT = { W: '#f4f8f4', b: '#a9c2cc', d: '#6c8a9c', k: '#241c3a' };
+/** In his hand, for a door; or for somebody who has gone to be one. */
+export function drawKept(ctx: Ctx, x: number, y: number, up: number | null): void {
+  if (up !== null) picture(ctx, KEPT, KEPT_PAINT, x + 2, y - 2 - Math.round(Math.min(1, up * 2) * 6) * 2);
+  picture(ctx, HAT, HAT_PAINT, x, y);
+}
 
 /** Where he sits, and where her door is. */
 export const SEAT = 902;
@@ -106,8 +129,9 @@ function splash(ctx: Ctx, x: number, y: number, age: number): void {
 }
 
 /** The score on the wall, the fish itself in a frame, and, once he has company, a cup too many. */
-export function drawTrophy(ctx: Ctx): void {
+export function drawTrophy(ctx: Ctx, lent = false): void {
   tally(ctx, 7);
+  if (lent) drawLoan(ctx);
   const [x, y] = [866, 300];
   under(ctx, x, y, 16);
   for (const dx of [-12, 10]) slab(ctx, '#5c3b2a', x + dx, y - 26, 3, 26);
@@ -148,21 +172,31 @@ function cup(ctx: Ctx, which: 0 | 1, x: number, y: number, clock: number): void 
 }
 
 /** Not a cask: it has a tablecloth on. `clock` is for the tea, and null for none. */
-export function drawTable(ctx: Ctx, x: number, y: number, tea: number | null): void {
+export function drawTable(ctx: Ctx, x: number, y: number, tea: number | null, lift = 0): void {
   drawCask(ctx, x, y, 0.75, '');
-  inked(ctx, 'tablecloth', 0, x, y, [32, 72, 32, 0], c => {
+  inked(ctx, 'tablecloth', lift, x, y, [32, 80, 44, 0], c => {
     const [white, soft, fold, dark] = ['#fffcf2', '#ece4d8', '#cfc4c4', '#a89cac'];
     // Down the sides, and a corner of it at the front.
-    poly(c, fold, -24, -58, 24, -58, 29, -34, 23, -28, 19, -36, 11, -40, 2, -20, -7, -40, -17, -34, -23, -26, -29, -36);
-    poly(c, soft, -24, -58, 16, -58, 14, -42, 2, -23, -8, -43, -17, -38, -23, -29, -27, -37);
+    const up = lift * 11;
+    if (lift) {
+      // By the corner, between a finger and a thumb.
+      poly(c, fold, -24, -58, 24, -58, 30 + lift * 3, -36 - up, 22 + lift * 2, -34 - up * 0.7, 10, -44 - lift, 0, -36, -7, -40, -17, -34, -23, -26, -29, -36);
+      poly(c, soft, -24, -58, 16, -58, 8, -46, 0, -39, -8, -43, -17, -38, -23, -29, -27, -37);
+    } else {
+      poly(c, fold, -24, -58, 24, -58, 29, -34, 23, -28, 19, -36, 11, -40, 2, -20, -7, -40, -17, -34, -23, -26, -29, -36);
+      poly(c, soft, -24, -58, 16, -58, 14, -42, 2, -23, -8, -43, -17, -38, -23, -29, -27, -37);
+    }
     poly(c, white, -24, -58, -6, -58, -10, -44, -20, -36, -24, -32, -27, -38);
-    poly(c, white, -4, -56, 8, -56, 6, -38, 2, -28, -4, -42);
-    poly(c, dark, 17, -56, 20, -56, 23, -34, 20, -38);
+    if (!lift) {
+      poly(c, white, -4, -56, 8, -56, 6, -38, 2, -28, -4, -42);
+      poly(c, dark, 17, -56, 20, -56, 23, -34, 20, -38);
+    }
     oval(c, fold, 0, -58, 25, 8);
     oval(c, white, 0, -60, 25, 8);
     oval(c, soft, 4, -58, 18, 4);
     oval(c, white, 2, -60, 18, 4);
     // A cross in the thread at the corner, from 1951.
+    if (lift) return;
     slab(c, '#c9453d', 1, -34, 2, 6);
     slab(c, '#c9453d', -1, -32, 6, 2);
     for (const px of [-26, -21]) slab(c, soft, px, -30, 2, 4);
@@ -185,32 +219,53 @@ export function drawTable(ctx: Ctx, x: number, y: number, tea: number | null): v
 
 const HER = CAST.captain as Look;
 /** Where he puts it down, and where she stands. */
-const TABLE = [1200, 312] as const;
+const TABLE = [1184, 312] as const;
 const HER_FEET = [1250, 299] as const;
-/** She takes this long to go round it. */
-const ROUND = 4.6;
 /** The lines it is out on the quay for. */
 export const INSPECTED: readonly LineKey[] = ['sail.declare', 'sail.table', 'sail.looks', 'sail.nice', 'sail.ten', 'sail.icecream'];
 /** And those he gets it out for himself. */
 export const SHOWN: readonly LineKey[] = ['make.table', 'make.table2', 'item.table.look', 'use.table'];
+/**
+ * What she does about it without a word: when, where to, which way she looks,
+ * and whether she is behind her booth. Round it, then a good way off, to see it
+ * from there; then back, and under the cloth.
+ */
+const ROUND: readonly (readonly [at: number, x: number, y: number, face: 1 | -1, hidden?: true])[] = [
+  [0, ...HER_FEET, -1], [0.7, ...HER_FEET, -1], [1.7, 1186, 296, -1], [2.1, 1150, 304, 1], [2.7, 1150, 304, 1], [3, 1158, 330, 1], [4, 1226, 334, 1], [4.4, 1262, 316, 1],
+  [4.9, 1300, 298, 1, true], [5.6, 1356, 298, 1, true], [6, 1392, 300, -1], [7.2, 1392, 300, -1], [7.6, 1356, 298, -1, true], [8.3, 1300, 298, -1, true], [8.9, 1238, 306, -1]
+];
+const LIFTS = 9.3;
+const SEES = 10.6;
+const TEA = 12.6;
 /** Her inspection of it. Before that there is nothing to look at, and after it it is a table. */
-export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: boolean, clock: number): void {
-  const looks = line === 'sail.looks';
-  const k = line === 'sail.declare' ? -1 : line === 'sail.table' ? 0 : looks ? Math.min(1, Math.max(0, (age - 0.5) / ROUND)) : 1;
+export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: boolean, clock: number, still = false): void {
   const [tx, ty] = TABLE;
-  const [x0, y0] = HER_FEET;
-  // Away from him first, past the back of it, and home by the front.
-  const way = [[x0, y0], [1220, 298], [1186, 297], [1172, 312], [1180, 330], [1222, 332], [x0, y0]] as const;
-  const at = Math.max(0, k) * (way.length - 1);
-  const i = Math.min(way.length - 2, Math.floor(at));
-  const u = at - i;
-  const [x, y] = [way[i][0] + (way[i + 1][0] - way[i][0]) * u, way[i][1] + (way[i + 1][1] - way[i][1]) * u];
-  const walking = k > 0 && k < 1;
-  const her = () => person(ctx, x, y, HER, { face: walking && i > 2 ? 1 : -1, clock, talking, stride: walking ? at * 5.2 : undefined, arms: k < 0 ? 'fold' : k === 1 ? 'hips' : 'hold' });
-  if (k < 0) return her();
-  if (y < ty) her();
-  drawTable(ctx, tx, ty, k === 1 ? clock : null);
-  if (y >= ty) her();
+  if (line === 'sail.declare') return person(ctx, ...HER_FEET, HER, { face: -1, clock, talking, arms: 'fold' });
+  if (line === 'sail.table') {
+    person(ctx, ...HER_FEET, HER, { face: -1, clock, talking, arms: 'hold' });
+    return drawTable(ctx, tx, ty, null);
+  }
+  const now = line === 'sail.looks' && !still ? age : 99;
+  const i = Math.max(0, ROUND.findLastIndex(([at]) => at <= now));
+  const [from, to] = [ROUND[i], ROUND[Math.min(ROUND.length - 1, i + 1)]];
+  const u = to === from ? 1 : (now - from[0]) / (to[0] - from[0]);
+  const [x, y] = [from[1] + (to[1] - from[1]) * u, from[2] + (to[2] - from[2]) * u];
+  const walking = to !== from && (from[1] !== to[1] || from[2] !== to[2]);
+  const lift = now < LIFTS || now > SEES + 0.3 ? 0 : now < SEES ? Math.min(3, Math.ceil((now - LIFTS) * 10)) : Math.max(0, 3 - Math.floor((now - SEES) * 10));
+  const her = () => person(ctx, x, y, HER, {
+    face: walking ? (to[1] > from[1] ? 1 : -1) : from[3], clock, talking, stride: walking ? now * 9 : undefined,
+    // Then for a time she only looks at him.
+    arms: lift ? 'wide' : now > TEA ? 'hips' : now > SEES ? 'fold' : 'hold'
+  });
+  const drawn = (): void => {
+    if (!from[4] && !to[4]) return her();
+    // As much of her as is not behind it.
+    within(ctx, 0, 0, BOOTH.x, 360, her);
+    within(ctx, BOOTH.x + BOOTH.w, 0, 400, 360, her);
+  };
+  if (y < ty) drawn();
+  drawTable(ctx, tx, ty, now > TEA ? clock : null, lift);
+  if (y >= ty) drawn();
 }
 
 /** On the ground beside him, his and somebody's. */
@@ -218,6 +273,12 @@ export function drawCups(ctx: Ctx, clock: number): void {
   under(ctx, 944, 310, 14);
   cup(ctx, 0, 930, 311, clock);
   cup(ctx, 1, 946, 312, clock);
+}
+
+/** The same two on the bollard between them, for whoever comes back: nobody has got up to put them away. */
+export function drawCupsKept(ctx: Ctx, clock: number): void {
+  cup(ctx, 0, 1060, 266, clock);
+  cup(ctx, 1, 1076, 266, clock);
 }
 
 /** His rod and what is left of his place, when he has gone in out of the rain. */
@@ -280,7 +341,7 @@ export function drawShelves(ctx: Ctx): void {
 }
 
 /** The captain in her booth out of the rain, as much of her as the window shows, with her tea on the sill where it can steam the glass up; and in the end, with somebody to steam it up with. */
-export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: readonly [captain: number, fisher: number], two: boolean): void {
+export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: readonly [captain: number, fisher: number], two: boolean, stays = false): void {
   const { x, w, top, sill } = BOOTH;
   const middle = x + w / 2;
   within(ctx, x + 8, top, w - 16, sill - top, () => {
@@ -292,10 +353,12 @@ export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: r
     poly(ctx, '#c9453d', middle - 9, top + 12, middle - 4, top + 5, middle + 6, top + 5, middle + 11, top + 12);
     slab(ctx, '#fff8dc', middle - 5, top + 12, 12, 2);
     glow(ctx, middle, top + 16, 30, '255,240,180');
+    if (stays) drawHook(ctx, x + 14, top + 8);
     person(ctx, two ? x + 64 : x + 54, two ? 312 : 320, CAST.captain, { face: -1, talking: says === 'captain', clock: clocks[0] });
     if (two) person(ctx, x + 28, 314, JAUME.combed, { face: 1, talking: says === 'fisher', clock: clocks[1] });
-    if (two) cup(ctx, 1, x + 36, sill, clocks[0]);
+    if (two) cup(ctx, 1, x + (stays ? 34 : 36), sill, clocks[0]);
     cup(ctx, 0, two ? x + 52 : x + 14, sill, clocks[0] + 1);
+    if (stays) cup(ctx, 1, x + 68, sill, clocks[0] + 2);
   });
   if (!two) return;
   // What comes out of the window, on the wet stones.
@@ -321,10 +384,11 @@ export function drawOpenShop(ctx: Ctx, wave: number): void {
   slab(ctx, '#f2b255', 160, 243, 20, 24);
   slab(ctx, '#ffdf92', 160, 243, 14, 16);
   stroke(ctx, '#5a3a40', 1, 158, 247, 170, 241, 181, 247);
-  slab(ctx, SHADED, 154, 248, 36, 15);
-  slab(ctx, '#b83a3c', 152, 246, 36, 15, 1);
-  slab(ctx, '#fff6dc', 154, 248, 32, 11);
-  words(ctx, 'OPEN', 170, 258.4, 9, '#b83a3c');
+  const r = boardFor(16, 1, 'open');
+  slab(ctx, SHADED, 170 - r, 248, r * 2 + 4, 15);
+  slab(ctx, '#b83a3c', 168 - r, 246, r * 2 + 4, 15, 1);
+  slab(ctx, '#fff6dc', 170 - r, 248, r * 2, 11);
+  words(ctx, signed('open'), 170, 258.4, 9, '#b83a3c');
   poly(ctx, 'rgba(255,214,130,0.3)', 156, 298, 184, 298, 198, 322, 142, 322);
   // His flag, which is a button on a cloth on a stick.
   stroke(ctx, '#5a3a30', 4, 86, 234, 60, 184);

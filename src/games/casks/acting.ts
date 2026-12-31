@@ -10,6 +10,14 @@ import { headIn } from './places';
  * A scene of its own asks for one by name:
  * `drawPaco(ctx, x, y, { ...f.paco, act: 'wince' })`, or `{ act: 'give', held: 'tomato' }`.
  */
+/**
+ * Lines with something to see in them, and for how many seconds there is. The
+ * arrow that asks to go on keeps out of it until then; a click never waits.
+ */
+export const PLAYS: Partial<Record<LineKey, number>> = {
+  'sail.looks': 12.8, 'sail.arm': 5, 'sail.knock': 2.3, 'air.faints': 3.4, 'pack.bell': 3.4, 'sink.cloth': 2.6, 'sink.pause': 3.4, 'scarf.keep': 1.8, 'air.pays': 3.2, 'sail.pause': 3.4, 'tue.ten': 1.9, 'crumb.choir': 3.2, 'cut.plate': 2.6, 'drink.pause': 3.2, 'cut.hamish': 3.2, 'drink.cross': 2.7, 'tro.sorry3': 1.6, 'sure.three': 1.2, 'bye.lawyer': 2.4, 'bye.gerald': 1.6
+};
+
 export const ACTS = [
   /** Hands on the barrels. */
   'rest',
@@ -37,7 +45,14 @@ export const ACTS = [
   /** Both hands at work on what he is saying. */
   'explain',
   /** A hand on his chin. */
-  'think'
+  'think',
+  /** For the bridge, where being rude is done with the whole body: a plate on his fingers, a bundle to be rocked, something being
+   *  made out of something, a wee black book, a nose held, both lapels, a kiss blown, and a hand behind his ear. */
+  'serves', 'dandles', 'kneads', 'reads', 'pinches', 'lapels', 'kisses', 'hears',
+  /** How flat a head is, geese, something in wool, a ring, down with a bridge, and what a tide does when it has seen enough. */
+  'measures', 'flaps', 'knits', 'proposes', 'downs', 'ebbs',
+  /** A very small glass going down, and having gone. */
+  'gulps', 'frazzled'
 ] as const;
 export type Act = (typeof ACTS)[number];
 
@@ -45,43 +60,57 @@ const list = (keys: string): string[] => keys.trim().split(/\s+/);
 
 /** Lines that ask for a pose of their own, by the pose. A line that is not here has one from its family. */
 const CUED: Partial<Record<Act, string[]>> = {
-  rest: list(`cv.wait`),
-  wince: list(`drink.petrol use.hook open.head open.whisky taste.verdict moan.sun3 moan.pipes duel.mine2 use.trumpet take.trumpet2 item.trumpet.look throw.wet3 look.pipes make.casks night.donkey talk.gullQuay2 slice.panic
+  hears: list(`cv.wait`),
+  kisses: list(`cv.enough`),
+  serves: list(`cv.plate`),
+  dandles: list(`cv.born`),
+  kneads: list(`cv.school`),
+  reads: list(`cv.sorry2`),
+  pinches: list(`cv.boot`),
+  lapels: list(`cv.legal`),
+  measures: list(`cv.hat`),
+  flaps: list(`cv.string`),
+  knits: list(`cv.head`),
+  proposes: list(`cv.clock`),
+  downs: list(`cv.town`),
+  ebbs: list(`cv.door`),
+  frazzled: list(`drink.petrol`),
+  wince: list(`use.hook open.head open.whisky taste.verdict moan.sun3 moan.pipes duel.mine2 use.trumpet use.trumpet2 use.trumpet3 take.trumpet2 item.trumpet.look throw.wet3 look.pipes make.casks night.donkey talk.gullQuay2 slice.panic
     moan.up moan.booth moan.menu ask.quim.bye moan.donkey item.boot.look plate.good plate.full2 pud.3 war.the`),
-  recoil: list(`burn.1 moan.gate wake.wings share.two anight.empty look.angelsUp open.hate cow.gone look.cow3 look.tin take.thistle take.thistle2 take.bottle take.eggs give.gullTin turned.wind take.cow door.why mum.fine caber.no moan.ham look.pots throw.tenant
+  recoil: list(`crumb.who air.nine burn.1 moan.gate wake.wings share.two anight.empty look.angelsUp open.hate cow.gone look.cow3 look.tin take.thistle take.thistle2 take.bottle take.eggs give.gullTin turned.wind take.cow door.why mum.fine caber.no moan.ham look.pots throw.tenant
     make.first nobody.who slice.gulls promise.caber ask.captain.night wash.man luck.you hat.yes hat.polite look.lawyer show.gull.any1 use.tomato her.know cap.empty nuria.age make.fishy
     show.fire.any1 use.oil take.pots moan.till lure.veg moan.tomatoes turned.rain2 moan.lawyer night.oh sail.home plate.window house.question war.which`),
-  point: list(`troll.sign burn.3 cv.coat cv.undone mumcall.foryou moan.troll look2.signpost still.what look.rack look.patchFull hook.back look.hook look.path look.wind look.boots look.door look.captain look.fisher look.hill look.prints look.stall look.quim look.cow talk.gull moan.full moan.gull moan.portrait look.donkey look.tower2
+  point: list(`ask.others.hamish ask.others.dolors ask.others.granny ask.others.lawyer ask.others.quim air.first air.butcher veg.now shut.hams troll.sign burn.2 burn.3 cv.coat cv.undone lesson.tower mumcall.foryou moan.troll look2.signpost still.what look.rack look.patchFull hook.back look.hook look.path look.wind look.boots look.door look.captain look.fisher look.hill look.prints look.stall look.quim look.cow talk.gull moan.full moan.gull moan.portrait look.donkey look.tower2
     path.cow moan.crab an.wee an.wallet an.ferry ask.gerald.shoe talk.bollard feed.short lure.here talk.gullHat ask.hamish.throw look.shop look.crab look.rules look.sign look.poster look2.stall look2.wreck
     ask.captain.where ask.champion.dance dance.led ask.nuria.gull moan.cat ask.regular.was slice.alone look.shopOpen look.tenantWind look.sofa take.towelCow look.tally`),
-  shrug: list(`burn.4 troll.rude cv.sorry take.flock hook.back2 angels.asleep hook.light halo.smell open.two open.shoe look.sea look.empty cap.casks casks.know mboot.shoe bite.sorry no.use1 no.give1 no.moan2 no.with3 use.wreck ask.fisher.boots talk.cow2 look.menu look.ferry left.where
+  shrug: list(`case.way whole.asking hide.see burn.4 troll.rude cv.sorry cv.sorry3 an.um2 an.um3 take.flock hook.back2 angels.asleep hook.light halo.smell open.two open.shoe look.sea look.empty cap.casks casks.know mboot.shoe bite.sorry no.use1 no.give1 no.moan2 no.with3 use.wreck ask.fisher.boots talk.cow2 look.menu look.ferry left.where
     fare.receipt ask.hamish.sport caber.shame speech.none moan.captain moan.fisher moan.nuria moan.granny moan.hamish moan.dolors moan.gerald item.full.look item.empty.look view.what show.phone.any1
     ask.form2.none ask.message.bye take.tomatoes turned.sun2 an.note look.bottles was.name party.donkey look.calendar show.sink.any1 dance.steps use.list moan.fountain talk.gullHat2 moan.tower no.take2 sail.yes plate.away use.trapdoor`),
-  lookUp: list(`look.troll look.angels angels.snore2 pane.shut patch.dark angels.hello wake.paco pane.wind open.fog look.fog look.sun look.rain moan.fog moan.wind turned.rain moan.fog3 moan.fog5 moan.rain moan.rain3 moan.sun2 moan.sun4 moan.wind4 moan.wind2 sq.clears look.gullRoof look.ham take.hat take.hatBare
+  lookUp: list(`look.hatch talk.hatch dark.nobody pack.say look.troll look.angels angels.snore2 pane.shut patch.dark angels.hello wake.paco pane.wind open.fog look.fog look.sun look.rain moan.fog moan.wind turned.rain moan.fog3 moan.fog5 moan.rain moan.rain3 moan.sun2 moan.sun4 moan.wind4 moan.wind2 sq.clears look.gullRoof look.ham take.hat take.hatBare
     look.statue lure.gone talk.gullGone moan.church moan.light moan.banner talk.portrait look.portrait church.hat court.eye`),
-  shakeFist: list(`burn.2 cv.cake moan.burn hook.empty moan.sun moan.fog2 moan.rain2 turned.fog moan.fog4 moan.fog6 moan.rain4 moan.rain5 moan.rain6 moan.wind3 moan.wind5 moan.wind6 moan.rules moan.hat moan.shop moan.list talk.gullQuay1
+  shakeFist: list(`lesson.gull moan.burn hook.empty moan.sun moan.fog2 moan.rain2 turned.fog moan.fog4 moan.fog6 moan.rain4 moan.rain5 moan.rain6 moan.wind3 moan.wind5 moan.wind6 moan.rules moan.hat moan.shop moan.list talk.gullQuay1
     notyet.4 moan.door take.tenant show.sky.empty`),
-  shadeEyes: list(`hill.bridge look.flockWind look.light look.hillNear look.church look.hat look.gullHat look.seaRain look.seaWind look.seaFog look.hatEmpty look.tower look.nuriaTop look.banner lure.later ask.nuria.view look.up
+  shadeEyes: list(`cv.park hill.bridge look.flockWind look.light look.hillNear look.church look.hat look.gullHat look.seaRain look.seaWind look.seaFog look.hatEmpty look.tower look.nuriaTop look.banner lure.later ask.nuria.view look.up
     harbour.first moan.hill look.gull show.hat.any1 use.hill talk.gull2 use.telescope use.telescope2`),
-  scratchHead: list(`mumcall.how goat.chat3 look.goat look.patch ask.angels.night drink.who still.nobody open.pockets look.cow2 talk.cask cap.leave pub.who ask.message.day ask.message.freezer an.um look.castleWho look.hatWhy no.talk1 no.use4 turned.sun talk.donkey ask.mum.sliced bill.vote
+  scratchHead: list(`cv.chair mumcall.how goat.chat3 look.goat look.patch ask.angels.night drink.who still.nobody open.pockets look.cow2 talk.cask cap.leave pub.who ask.message.day ask.message.freezer an.um an.um4 insult.quim look.castleWho look.hatWhy no.talk1 no.use4 turned.sun talk.donkey ask.mum.sliced bill.vote
     look.castle look.bollardPlain look.trumpet item.receipt.mine shop.first no.with2 no.with6 look2.shop item.ticket.stamped wash.dream dol.again2 speech.way night.why look.tenantSun boots.no ferry.stamped take.shelfMore pud.2 dog.smells`),
-  handOnHeart: list(`cv.born scarf.cow look.trollScarf patch.fits look.samples cap.paco pub.paco sq.paco door.shoe look.cat crab.bottle look.loaf item.rubbed.look item.sandwich.look make.good rub.done rub.again take.loaf ask.mum.bye hat.idiot hat.fits hat.wind2 speech.name speech.tree speech.same speech.who talk.cow bread.rubbed
+  handOnHeart: list(`four.thanks tip.here crumb.smelled steak.now scarf.cow look.trollScarf patch.fits look.samples cap.paco pub.paco sq.paco door.shoe look.cat crab.bottle look.loaf item.rubbed.look item.sandwich.look make.good rub.done rub.again take.loaf ask.mum.bye hat.idiot hat.fits hat.wind2 speech.name speech.tree speech.same speech.who talk.cow bread.rubbed
     ferry.wait gran.thanks show.stall.sandwich give.cowButton look.tomatoes last.all2 look.fountainDry talk.bollard2 use.stall take.ham2 moan.stall item.towel.look take.pound3 dance.four hat.five talk.tenant look.booth
     use.sandwich waltz.best tea.bike look.dolorsShoes show.bollard.list left.love item.bread.look duel.mine1 ask.message.true door.boot moan.thanks ask.sure3.no dog.notthat house.paco sink.ask`),
-  triumph: list(`cv.boot use.bridge look.lane hook.up patch.sun take.thistleSafe kept.fish kept.nuria kept.billAll turned.fog2 shoe.on throw.wet lure.full ask.form2.all look.down show.fountain.button boots.right take.second an.last ask.nuria.bye
+  triumph: list(`use.bridge look.lane hook.up patch.sun take.thistleSafe kept.fish kept.nuria kept.billAll turned.fog2 shoe.on throw.wet lure.full ask.form2.all look.down show.fountain.button boots.right take.second an.last ask.nuria.bye
     dance.again speech.tax moan.sun5 sail.paco sink.done`),
-  whisper: list(`cv.donkey goat.chat rcall.know look.trollMild ask.angels.admit ask.angels.bye talk.donkey dol.ask ask.captain.left ask.fisher.night ask.fisher.her ask.captain.luck ask.hamish.kilt look.granny take.trumpet law.under ask.tomato.slice ask.captain.msg moan.cow talk.statue ask.donkey.waltz ask.granny.free
+  whisper: list(`ask.fisher.hinge sail.monday shut.hello crumb.hello steak.learn tide.made goat.chat4 goat.chat rcall.know look.trollMild ask.angels.bye talk.donkey dol.ask ask.captain.left ask.fisher.night ask.fisher.her ask.captain.luck ask.hamish.kilt look.granny take.trumpet law.under ask.tomato.slice ask.captain.msg moan.cow talk.statue ask.donkey.waltz ask.granny.free
     door.fog door.rule look.till ask.form1.no use.till look.lawyer piper.know look2.father sliced.nothing use.drawers look2.donkey take.pound2 feed.while wash.film notyet.2 look.captainLips look.boothTwo ask.nuria.top show.ham.bread look.fisherTwo look.captainTwo take.till item.tomato.look house.meat ferran.tell dog.nose plate.hide`),
-  handsOnHips: list(`cv.plate take.goat moan.lane look.copper still.leave look.hookFull hook.done ask.angels.job afirst.now take.first path.casks no.take3 talk.crab look.thistle moan.sign look.towel moan.towel quim.sport use.ferry door.rule up.why look.hamish moan.phone take.towel ask.captain.fare bill.all2 ask.nuria.strike
+  handsOnHips: list(`crumb.minute take.goat moan.lane look.copper still.leave look.hookFull hook.done ask.angels.job afirst.now take.first path.casks no.take3 talk.crab look.thistle moan.sign look.towel moan.towel quim.sport use.ferry door.rule up.why look.hamish moan.phone take.towel ask.captain.fare bill.all2 ask.nuria.strike
     hat.how an.pay money.party take.bootsMore moan.bottles moan.sink take.chair use.castle no.takeHeld shoe.back sport.far talk.castle speech.wallet use.ferryNo top.scared make.table plate.full1 sink.again`),
-  armsFolded: list(`cv.legal moan.signpost patch.full pane.fog look.nuria look.full use.sea no.give2 look2.portrait take.gull moan.quim an.granny use.fishy item.fishy.look use.boot moan.statue no.take5 no.with1 notyet.3 forty.work moan.portrait
+  armsFolded: list(`moan.signpost patch.full pane.fog look.nuria look.full use.sea no.give2 look2.portrait take.gull moan.quim an.granny use.fishy item.fishy.look use.boot moan.statue no.take5 no.with1 notyet.3 forty.work moan.portrait
     look.gerald take.trumpet use.rubbed moan.castle ask.fisher.bye moan.fire no.with7 dog.no plate.full4 ask.sure1.no`),
-  explain: list(`troll.toll moan.bridge ask.angels.drink drink.avia look.dolors take.tin crab.swap wash.pan talk.gullQuay use.pound look.camp make.how ask.regular.forty moan.ferry moan.sea moan.chair ask.mum.casks kiss.run ask.captain.home give.fire look.wreck
+  explain: list(`air.others crumb.goon troll.toll moan.bridge ask.angels.drink drink.avia look.dolors take.tin crab.swap wash.pan talk.gullQuay use.pound look.camp make.how ask.regular.forty moan.ferry moan.sea moan.chair ask.mum.casks kiss.run ask.captain.home give.fire look.wreck
     look.band look.chair look.eggs look.sink moan.empty show.sea.empty ask.gerald.form ask.mum.boot rub.half news.danced2 band.another plate.written ferran.soup sink.one`),
   think: list(`cv.tired goat.chat2 rjob.who cow.towel still.first patch.no ask.angels.halo afirst.when look.bollard taste.drop no.use3 ticket.reads make.one hat.receipt hat.given crab.letter look.fountain look.fisherSeven look.fire notyet.1 no.talk3 kept.billPay kept.billKiss ferry.go ask.tomato.bye
     give.donkeyMore no.moan5 look2.fire look.portraitPound look.out use.bollard fernando.who pud.1 plate.plant ask.sure2.yes`),
   receive: list(`troll.none trade.thanks donkey.shall ask.form1.much use.fountain take.pound1 sail.table make.table2 item.table.look sink.more`),
-  give: list(`drink.good throw.list pay.pound gran.button ask.champion.kiss lure.here crab.swap sail.ten`),
+  give: list(`crumb.bread drink.good throw.list pay.pound gran.button ask.champion.kiss lure.here crab.swap sail.ten`),
   inspect: list(`open.receipt crab.list crab.hand hat.inside hat.pancetta take.tomato take.tomato2 take.under use.towel promise.fish promise.bill promise.nuria promise.hat kept.bill kept.caber kept.nuriaSliced`)
 };
 const BY_LINE = new Map<string, Act>();
@@ -90,6 +119,8 @@ for (const act of ACTS) for (const key of CUED[act] ?? []) if (!BY_LINE.has(key)
 
 /** What everybody else in a family does, one of them to a line. */
 const FAMILIES: readonly (readonly [RegExp, readonly Act[]])[] = [
+  // Whatever he has been taught, and nobody has told us how he does it.
+  [/^cv\./, ['kisses', 'shakeFist', 'point', 'lapels', 'triumph', 'pinches', 'whisper']],
   [/^(moan|turned)\.(fog|sun|rain|wind)\d?$/, ['lookUp', 'shakeFist']],
   [/^look2?\./, ['point', 'think', 'handsOnHips', 'talk', 'explain', 'armsFolded']],
   [/^moan\./, ['handsOnHips', 'shrug', 'explain', 'armsFolded', 'point']],
@@ -114,7 +145,7 @@ const HEAVY: readonly Item[] = ['empty', 'full', 'table'];
 const WORN = ['use.boot', 'use.shoe'];
 /** What is in his hand for a line, when its name does not say. */
 const HELD: Partial<Record<string, Item>> = {
-  'sail.ten': 'tenner',
+  'sail.ten': 'tenner', 'case.here': 'case', 'tip.light': 'case', 'tip.change': 'pound', 'hinge.care': 'four', 'show.captain.case': 'case',
   'open.receipt': 'receipt', 'open.pockets': 'button', 'crab.list': 'list', 'crab.hand': 'list', 'throw.list': 'list', 'pay.pound': 'pound', 'gran.button': 'button', 'crab.swap': 'thistle', 'take.thistleSafe': 'thistle', 'take.under': 'tin', 'take.tomato2': 'tomato',
   'trade.thanks': 'boot', 'moan.receipt': 'receipt', 'trade.boot': 'boot', 'trade.oil': 'oil', 'trade.fog': 'tin', 'gran.oil': 'goodoil', 'ticket.here': 'ticket', 'form.shoe': 'shoe', 'feed.dry': 'bread', 'feed.tomato': 'tomato', 'feed.nooil': 'rubbed', 'feed.fish': 'fishy',
   'lure.here': 'fishy', 'pay.before': 'pound', 'give.captainTin': 'tin', 'trade.look': 'tin', 'trade.seen': 'tin', 'trade.booth': 'tin', 'gran.holes': 'button', 'pay.what': 'pound', 'throw.writing': 'list'
@@ -140,19 +171,19 @@ export function actFor(key: LineKey): Act {
 
 /** What he does about something that is said to him, where it calls for anything. */
 const TAKEN: Partial<Record<Act, string[]>> = {
-  recoil: list(`troll.halt tv.plate tv.final tro.lost troll.no mumcall.goes wake.fernando share.time aadmit.look cow.leaves cow.moo cap.hello cap.abandon sq.crowd sq.hamish duel.pay dol.pay dol.volumes bill.all bill.paid fare.inflation caber.weigh tell.hamish.night tell.captain.night nuria.window gull.mine throw.incident
+  recoil: list(`troll.halt tv.plate tv.final tro.lost troll.no mumcall.goes wake.fernando share.time cow.leaves cow.moo cap.hello cap.abandon sq.crowd sq.hamish duel.pay dol.pay dol.volumes bill.all bill.paid fare.inflation caber.weigh tell.hamish.night tell.captain.night nuria.window gull.mine throw.incident
     tell.nuria.night band.mine waltz.law pay.law law.fee4 show.granny.oil moan.lawyerBack door.hear pub.lawyer was.bar trade.caught piper.request throw.catch sq.booked tell.hamish.kilt slice.nuria gran.who tell.captain.fare tell.message.freezer bye.hamish serve.4 plate.back sink.never scr.pay pud.sit tell.avia.war`),
-  wince: list(`tv.cake tv.born tro.miss3 tell.angels.admit afirst.said angels.snore open.gull gull.says duel.bad2 duel.bad4 dol.miss1 dol.miss2 mum.hello money.war casks.coat bill.taste bill.compare moan.captainBack tell.mum.sliced slice.uncle dol.lost bill.speech throw.fanfare tell.mum.boot sail.fernando bye.dolors house.thin given.gone av.granny scr.miss2`),
-  shrug: list(`tro.miss1 tro.miss2 tro.sorry share.each tell.angels.job drink.hungry cap.declare fare.nice tell.mum.money tell.mum.casks tell.fisher.boots gran.hello tell.mum.food feed.nooil feed.dry feed.tomato tell.gerald.form idle.captain news.open hat.answered bye.gerald bye.piper`),
+  wince: list(`tv.park tv.born tv.hat tro.miss3 afirst.said angels.snore open.gull gull.says duel.bad2 duel.bad4 dol.miss1 dol.miss2 mum.hello money.war casks.coat bill.taste bill.compare moan.captainBack tell.mum.sliced slice.uncle dol.lost bill.speech throw.fanfare tell.mum.boot sail.fernando bye.dolors house.thin given.gone av.granny scr.miss2`),
+  shrug: list(`crumb.did tue.queue tro.miss1 tro.miss2 tro.sorry tro.miss5 share.each tell.angels.job drink.hungry cap.declare fare.nice tell.mum.money tell.mum.casks tell.fisher.boots gran.hello tell.mum.food feed.nooil feed.dry feed.tomato tell.gerald.form idle.captain news.open hat.answered bye.gerald bye.piper`),
   handOnHeart: list(`mumcall.scarf scarf.on tell.ramon.call halo.bless wake.said trade.lies trade.kettle tell.message.true msg.tea party.best was.man home.oil tell.mum.home bread.fine tell.fisher.speech tell.hamish.speech luck.wages her.wages waltz.alone show.fisher.list feed.good show.nuria.list court.aye tell.champion.party bill.hat bye.dolors2 bye.fisher bye.troll sail.icecream avia.go sink.stands tell.avia.table given.dog`),
   triumph: list(`tro.hit4 gran.double dol.beaten feed.over feed.up quim.after dol.after1 band.other bye.nuria bye.crowd scr.hit3`),
   scratchHead: list(`troll.rhyme tro.legal troll.spelling tell.angels.first drink.told tell.angels.night cap.badly quim.rules tell.fisher.night night.led duel.bad1 duel.bad3 dol.prompt dex.final form.two tell.granny.what tell.gerald.night law.hello bye.angels`),
   think: list(`mumcall.eating tell.ramon.job afirst.you ex.wee ex.granny ex.note ex.ferry dex.wallet dex.wee dex.last dex.granny dex.note dex.ferry cap.ask left.bottle dol.no quim.ready duel.tip form.three`),
   receive: list(`tell.angels.drink trade.boot trade.oil gran.oil ticket.here form.shoe serve.1 serve.2 serve.3 sink.sponge sink.cloth sink.icecream sink.glass`),
   give: list(`trade.fog pay.what gran.holes throw.writing give.captainTin trade.look trade.seen trade.booth pay.before feed.fish`),
-  whisper: list(`mumcall.what luck.secret fish.hello her.you gran.boat booth.hatch sail.looks`),
-  armsFolded: list(`tv.boot tro.hit2 dol.hit3 dol.green dol.beat dol.again duel.turn quim.go`),
-  handsOnHips: list(`tv.donkey tv.coat tro.hit1 tro.hit3 dol.hit1 dol.hit2 duel.good1 duel.good2 duel.good3 dol.what`),
+  whisper: list(`cv.park ask.washing.how goat.chat4 mumcall.what luck.secret fish.hello her.you gran.boat booth.hatch sail.looks`),
+  armsFolded: list(`tv.boot tv.school tv.chair tro.hit2 dol.hit3 dol.green dol.beat dol.again duel.turn quim.go`),
+  handsOnHips: list(`tv.string tv.coat tv.door tro.hit1 tro.hit3 dol.hit1 dol.hit2 duel.self dol.what`),
   lookUp: list(`show.troll.thistle wake.smell wake.morning wake.tuesday tell.angels.halo tower.up feed.three view.spot`)
 };
 const BY_REPLY = new Map(Object.entries(TAKEN).flatMap(([act, keys]) => keys.map(key => [key, act as Act] as const)));
@@ -173,7 +204,7 @@ export function reactFor(key: LineKey, who: Speaker): Act {
 }
 
 /** Who he is talking to, by what the story calls the conversation. */
-const PARTNER: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', angels: 'gordon', washing: 'avia', sure1: 'dog', sure2: 'dog', sure3: 'dog' };
+const PARTNER: Partial<Record<Talker, Speaker>> = { regular: 'quim', champion: 'dolors', message: 'captain', form1: 'gerald', form2: 'gerald', form3: 'gerald', angels: 'gordon', washing: 'avia', sure1: 'dog', sure2: 'dog', sure3: 'dog', hook1: 'hamish', hook2: 'dolors', hook3: 'fisher', hook4: 'quim', others: 'hamish', steak: 'nuria' };
 
 /** What the renderer knows of him at a moment. */
 interface Moment {

@@ -53,7 +53,7 @@ const LIT = [1.02, 0.86, 0.66, 10, 4, 0] as const;
 const RINGS = 5;
 
 /** Puts the day out and the lamps on, in rings with hard edges, so that what was flat stays flat. */
-function relight(c: Ctx, lamps: readonly Lamp[], least = 0): void {
+export function relight(c: Ctx, lamps: readonly Lamp[], least = 0): void {
   const { width: w, height: h } = c.canvas;
   const image = c.getImageData(0, 0, w, h);
   const d = image.data;

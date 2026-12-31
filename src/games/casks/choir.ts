@@ -1,11 +1,12 @@
 /** Three questions about a piece of pancetta, in the dark, with the whole family singing. */
 import { candle } from './elders';
 import { glow, oval, poly, slab, stroke, type Ctx } from './brush';
+import { rgb } from './figure';
 import { DINNER, dinner } from './hosts';
 import { FACE, FACE_PAINT, frame, KIN } from './inside';
 import type { LineKey } from './lines/en';
-import { drawBliss, drawDog, drawPaco } from './people';
-import { rowsOf } from './puppet';
+import { drawDog, drawPaco } from './people';
+import { rowsOf, type Drawing } from './puppet';
 import type { Frame } from './render';
 import type { Speaker } from './story';
 import type { Act } from './acting';
@@ -23,31 +24,23 @@ export function choral(f: Pick<Frame, 'story' | 'line' | 'cued'>, was = false): 
 }
 /** Where words go in there, on the picture: under the family and over the two it is about. */
 export function choirMouth(who: Speaker): { x: number; y: number } {
-  return who === 'paco' ? { x: HIM, y: FLOOR - 98 } : { x: 320, y: 60 };
+  return who === 'paco' ? { x: HIM, y: FLOOR - 98 } : who === 'dog' ? { x: HOUND - 10, y: FLOOR - 92 } : { x: 320, y: 60 };
 }
 
-/** The one from the back of the photograph, who is not in the family as far as anybody knows. */
-const PIPES = `
-  k....k....k..
-  t....t....t..
-  tt...t...tt..
-  .t...t...t...
-  .kRRRkRRRk...
-  RRGRRGRRGRRR.
-  RGGGRGRGGGRRR
-  RRGRRRRRGRRR.
-  .RRRRRRRRRR..`;
+/** The one from the back of the photograph is not in the family, as far as anybody knows. */
 const PIPES_PAINT = { k: '#2a1c2c', t: '#8a5a48', R: '#b03a48', G: '#3f7a5a' };
-/** What each of them takes off, and how many rows of their picture it is. */
+/** How many rows of their picture are a hat, which for tonight is another one. */
 const HATS = [2, 0, 3, 0] as const;
 
 const OPEN = ['..dmmmmmmmd..', '..ddMMMMMdd..', '..ddMRRRMdd..', '...ddMMMdd...', '....dssd.....'];
 
-function singer(ctx: Ctx, i: number, x: number, y: number, sings: boolean, bare: boolean): void {
-  frame(ctx, x, y, 54, 64, () => {
-    slab(ctx, '#4a2f46', x, y, 54, 64);
-    slab(ctx, '#6d4a5e', x + 6, y + 6, 20, 36);
-    slab(ctx, '#5a3c52', x + 26, y + 6, 10, 28);
+function singer(ctx: Ctx, i: number, x: number, y: number, sings: boolean, framed = true): void {
+  const whole = () => {
+    if (framed) {
+      slab(ctx, '#4a2f46', x, y, 54, 64);
+      slab(ctx, '#6d4a5e', x + 6, y + 6, 20, 36);
+      slab(ctx, '#5a3c52', x + 26, y + 6, 10, 28);
+    }
     const [left, top] = [x + 14, y + 20];
     const rows = rowsOf(FACE);
     if (sings) rows.splice(9, 4, ...OPEN);
@@ -56,18 +49,72 @@ function singer(ctx: Ctx, i: number, x: number, y: number, sings: boolean, bare:
     for (const ex of [3, 7]) slab(ctx, '#2a1c2c', left + (ex + 0.5) * 2, top + 8, 4, 2);
     if (i === 4) {
       slab(ctx, '#8a7058', x + 6, y + 50, 42, 14);
-      if (!bare) picture(ctx, PIPES, PIPES_PAINT, left, top - 14);
       return;
     }
     const { over, at: [dx, dy], paint } = KIN[i];
-    const lines = rowsOf(over).map((row, j) => (bare && j < HATS[i] ? '.'.repeat(row.length) : row));
+    const lines = rowsOf(over).map((row, j) => (j < HATS[i] ? '.'.repeat(row.length) : row));
     picture(ctx, lines, paint, left + dx * 2, top + dy * 2);
-  });
-  if (!bare) return;
-  // Held in front, where the frame is.
-  if (i === 4) picture(ctx, PIPES, PIPES_PAINT, x + 14, y + 50);
-  else if (i === 2) picture(ctx, '.aAAAAAAa. aAAAyyAAAa aaaayyaaaa .aaaaaaaa.', KIN[2].paint, x + 17, y + 56);
-  else if (i === 0) picture(ctx, 'c.c.c.c CcCcCcC CCCCCCC', KIN[0].paint, x + 20, y + 58);
+  };
+  if (framed) frame(ctx, x, y, 54, 64, whole);
+  else whole();
+}
+
+/* What each of them has on his head for it, or hers, and it is not always a hat. */
+const LIDS: readonly (readonly [rows: string, paint: Record<string, string>])[] = [
+  ['....r....y....r.... ...yry..yry..yry... ..yyyyyyyyyyyyyyy.. ..YrYYrYYrYYrYYrY.. ..YYYYYYYYYYYYYYY..', { y: '#ffdf80', Y: '#c98a2e', r: '#e0524a' }],
+  ['.....kkkkkkkkk..... ....kKKKkkkkkkk.... ....kKKkkkkkkkk.... ....kKkkkkkkkkk.... ....rrrrrrrrrrr.... ....RRRRRRRRRRR.... .KKKkkkkkkkkkkkkkk. ..kkkkkkkkkkkkkkk..', { k: '#33283e', K: '#7a6a88', r: '#c9453d', R: '#8a2a34' }],
+  ['....bbbbbbbbbbb.... ..bBBBBbbbbbbbbbb.. ..bBBbbbbyybbbbbb.. ...bbbbbyyyybbbb... ...yyyyyyyyyyyyy... ....kkkkkkkkkkkkkk. .......KKKKKKKKKkk.', { b: '#35507f', B: '#6a8cb8', y: '#ffd96a', k: '#241c30', K: '#4a4258' }],
+  ['.......ww.......... ......wwww......... ....ssRssRss....... ...sRssRssRss...... ..sRssRssRssRss.... ..RssRssRssRssRs... ..wwwwwwwwwwwwww... ..WWWWWWWWWWWWWW...', { w: '#fffaf0', W: '#cfc5d0', s: '#8fb0cc', R: '#d9707a' }],
+  ['...k....k....k..... ...t....t....t..... ...tt...t...tt..... ...kRRRkRRRkRR..... ..RRGRRGRRGRRRGR... ..RGGGRGRGGGRRGRR.. ...RGRRRRRGRRRRR...', PIPES_PAINT]
+];
+/** For the test. */
+export const LIDDED: readonly Drawing[] = LIDS.map(([rows, paint]) => [rowsOf(rows), Object.fromEntries(Object.entries(paint).map(([k, c]) => [k, rgb(c)]))] as const);
+/** The two moments of it: when they look from him to Quim, and when they have seen enough. */
+export const LOOKS_ROUND = [0.3, 1.3, 2.3] as const;
+/**
+ * The same five, out of the house for once, in a row on the wall behind the
+ * last slice. `age` is how long they have been looking down at what is going
+ * on: at the one, at the other, and then they sit. Null and they sing.
+ */
+export function drawBalcony(ctx: Ctx, x: number, y: number, age: number | null, t: number): void {
+  for (let i = 0; i < 5; i++) {
+    const left = x + i * 57;
+    const down = age === null ? 0 : Math.max(0, age - LOOKS_ROUND[2] - i * 0.09);
+    frame(ctx, left, y, 54, 64, () => {
+      slab(ctx, '#4a2f46', left, y, 54, 64);
+      slab(ctx, '#6d4a5e', left + 6, y + 6, 20, 36);
+      ctx.save();
+      ctx.translate(0, Math.round(Math.min(26, down * 110) / 2) * 2);
+      const sings = age === null || age < LOOKS_ROUND[0];
+      singer(ctx, i, left, y, sings && (!t || Math.sin(t * 3 + i) > -0.5), false);
+      // Paco is to the right of them and Quim is to the left.
+      if (!sings) for (const ex of [3, 7]) {
+        slab(ctx, '#fffaf0', left + 14 + (ex - 0.5) * 2, y + 28, 6, 4);
+        slab(ctx, '#2a1c2c', left + 14 + (ex + (age < LOOKS_ROUND[1] ? 1.5 : -0.5)) * 2, y + 28, 2, 4);
+      }
+      ctx.restore();
+    });
+  }
+}
+
+/** Off, and up over the top of the frame, by a hand that comes out of the picture for it. `k` is how far. */
+function doffs(ctx: Ctx, i: number, x: number, y: number, k: number): void {
+  const [rows, paint] = LIDS[i];
+  const tall = rows.split(' ').length * 2;
+  const up = Math.round(k * 17) * 2;
+  const foot = y + 18 - up;
+  if (up > 6) {
+    slab(ctx, '#2a1c2c', x + 21, foot - 4, 12, Math.max(4, y + 2 - foot));
+    slab(ctx, ['#4f7a5e', '#5c4468', '#8a7058', '#c9453d', '#e4dccc'][i], x + 23, foot, 8, Math.max(2, y - foot));
+    slab(ctx, '#2a1c2c', x + 19, foot - 8, 16, 10, 2);
+    slab(ctx, '#eab892', x + 21, foot - 6, 12, 6, 2);
+  }
+  picture(ctx, rows, paint, x + 8, foot - tall);
+  if (up > 6) for (const dx of [21, 25, 29]) slab(ctx, '#f4cca8', x + dx, foot - 6, 3, 4);
+}
+/** They have thought of everything, except of not coming. */
+function sandwich(ctx: Ctx, x: number, y: number, bites: boolean): void {
+  picture(ctx, bites ? '...ccccccc.. ..cCccccccc. ...lLlLlLll. ..rRrRrRrrr. ..CCCCCCCCC. .hh......hh. .hhh....hhh.' : '.ccccccccc.. cCccccccccc. lLlLlLlLlll. rRrRrRrRrrr. CCCCCCCCCCC. .hh......hh. .hhh....hhh.', { c: '#e8b468', C: '#b57f46', l: '#7fae54', L: '#5a8a3e', r: '#e2584c', R: '#ffb09a', h: '#eab892' }, x + 15, y + 46);
 }
 
 /** A slice of the thing itself. */
@@ -119,7 +166,7 @@ function handkerchief(ctx: Ctx, how: 'shut' | 'open' | 'empty', x: number, y: nu
 /** On his back under a moon that is mostly fat: what he was, before there were sofas. */
 function wolf(ctx: Ctx, t: number, k: number): void {
   // What he thinks it in, growing out of his head.
-  for (const [x, y, r] of [[438, 292, 5], [420, 270, 8], [394, 246, 12]]) if (k > 0.15) for (const [c, more] of [['#0e0818', 2], ['#3f4f86', 0]] as const) oval(ctx, c, x, y, r + more, (r + more) * 0.8);
+  for (const [x, y, r] of [[412, 254, 5], [428, 238, 8], [438, 212, 11]]) if (k > 0.15) for (const [c, more] of [['#0e0818', 2], ['#3f4f86', 0]] as const) oval(ctx, c, x, y, r + more, (r + more) * 0.8);
   if (k < 0.3) return;
   const puffs = [[190, 164, 46], [240, 130, 54], [320, 116, 60], [402, 130, 54], [450, 166, 44], [394, 196, 46], [320, 204, 48], [248, 198, 46]] as const;
   for (const [c, more] of [['#0e0818', 3], ['#8f9cd0', 0], ['#2a356a', -5]] as const) puffs.forEach(([x, y, r]) => oval(ctx, c, x, y, r + more, (r + more) * 0.8));
@@ -198,7 +245,11 @@ export function drawChoir(ctx: Ctx, f: Frame, t: number, was: boolean): boolean 
       const singing = (turn > 1 || grown) && !eaten && (still ? n % 2 === 0 : Math.sin(t * 3 + n * 1.3) > -0.35);
       const sway = still ? 0 : Math.round(Math.sin(t * 1.5 + n * 0.5)) * 2;
       glow(ctx, x + 27, y + 40, 62, '255,190,110');
-      singer(ctx, i, x + sway, y, singing, turn === 3 || grown);
+      singer(ctx, i, x + sway, y, singing);
+      // On it goes for the first of it, and off it comes together, more or less.
+      const off = turn < 3 && !grown ? 0 : line === 'sure.three' && !still ? Math.min(1, Math.max(0, (age - 0.25 - order * 0.12) / 0.35)) : 1;
+      doffs(ctx, i, x + sway, y, off);
+      if (turn === 1 && !grown && (s.count.offered ?? 0) > 1) sandwich(ctx, x + sway, y, !singing && !still && Math.sin(t * 5 + n) > 0);
     });
     for (const [x, y] of [[142, 190], [262, 166], [378, 166], [498, 190]]) if (comes > 0.5) candle(ctx, x, y, still ? 0 : t);
     if ((turn > 1 || grown) && !eaten && !still) for (let i = 0; i < 5; i++) {
@@ -216,8 +267,11 @@ export function drawChoir(ctx: Ctx, f: Frame, t: number, was: boolean): boolean 
   } else picture(ctx, dinner(3), DINNER, 304, FLOOR + 2 - dinner(3).length * 2);
 
   if (dreams) wolf(ctx, still ? 0 : t, still ? 1 : age * 1.4);
-  if (dreams) drawBliss(ctx, HOUND, FLOOR + 6, still ? 0 : f.clock);
-  else {
+  if (dreams) {
+    // At nobody else, and with everything he has.
+    drawDog(ctx, HOUND, FLOOR, false, still ? 0 : f.clock, -1, 0);
+    if (still || Math.sin(t * 5) > -0.4) for (const [dx, dy] of [[-28, -66], [-6, -62]]) for (const [w, h] of [[8, 2], [2, 8]]) slab(ctx, '#fff0b8', HOUND + dx - w / 2, FLOOR + dy - h / 2, w, h);
+  } else {
     // Down, and up again, and that was that.
     const down = bites !== null && bites > 0.2 && bites < 0.55;
     const bends = opened && !still ? Math.round(Math.sin(t * 6)) * 2 : 0;

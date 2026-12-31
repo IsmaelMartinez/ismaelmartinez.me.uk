@@ -6,6 +6,7 @@ import { useTranslations, getLocalizedPath } from '../../../i18n/translations';
 import { workshopPaths } from '../../../data/release';
 import type { Locale } from '../../../i18n/translations';
 import { LINES } from '../../../games/casks/lines';
+import { written } from '../../../games/casks/lines/spoken';
 import { TUNES } from '../../../games/casks/soundtrack';
 import { VERBS } from '../../../games/casks/story';
 import { creditFor } from '../../../games/engine/records';
@@ -19,8 +20,8 @@ const lang = Astro.params.lang as Locale;
 const t = useTranslations(lang);
 const lines = LINES[lang];
 const credit = creditFor(TUNES);
-// The one language this page is in, so the script carries none of them.
-const island = JSON.stringify(lines).replace(/</g, '\\u003c');
+// What is written on the page before anybody speaks. The rest of this language, and nothing of the others, comes after the first picture.
+const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
 ---
 
 <Layout title={lines['ui.title']} lang={lang}>
@@ -36,6 +37,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
         <div class="game-area">
           <div id="stage" class="stage">
+            <canvas id="above" class="above" width="1" height="1" aria-hidden="true"></canvas>
             <canvas id="game-canvas"></canvas>
             <div id="spots" class="spots" role="group" aria-label={lines['ui.scene']}></div>
             <p id="speech" class="speech" role="status" tabindex="-1"></p>
@@ -72,6 +74,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
           <p id="end-text" class="lead">{lines['ui.endText']}</p>
           <ul id="album" class="album" aria-label={lines['ui.album']}></ul>
           <dl id="tally" class="tally"></dl>
+          <p id="end-rest" class="rest"></p>
           <div class="card-buttons">
             <button type="button" id="down-btn" class="btn btn-primary btn-large">{lines['ui.down']}</button>
             <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
@@ -83,6 +86,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
           <p id="sentence" class="sentence">&nbsp;</p>
           <span id="score" class="score" role="img" hidden></span>
           <button type="button" id="here-btn" aria-pressed="false" aria-describedby="sentence"><canvas class="icon" data-icon="here" aria-hidden="true"></canvas><span>{lines['ui.here']}</span></button>
+          <button type="button" id="skip-btn"><span>{lines['ui.skip']} ▸▸</span></button>
         </div>
         <div class="panel">
           <div id="verbs" class="verbs" role="group" aria-label={lines['ui.verbs']}>
@@ -91,7 +95,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
           <div id="pockets" class="pockets" role="group" aria-label={lines['ui.pockets']}></div>
           <div id="choices" class="choices" role="group" aria-label={lines['ui.say']} aria-describedby="sentence score" hidden></div>
         </div>
-        <script is:inline type="application/json" id="casks-lines" set:html={island} />
+        <script is:inline type="application/json" id="casks-lines" data-lang={lang} set:html={island} />
       </div>
       <!-- The licence of the music asks for this wherever it is played. -->
       <p class="credits">{lines['ui.music']}: {credit.text}, <a href={credit.licence} target="_blank" rel="noopener">CC BY 4.0</a>, {lines['ui.cut']}<br />{lines['ui.workshop']}</p>
@@ -158,6 +162,11 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     user-select: none;
   }
 
+  /* The morning he wakes up to, until there is a picture of it. */
+  #casks-root:not(:global(.is-playing), :global(.is-over)) .stage {
+    background: linear-gradient(#ccd8d6, #d6dcd9);
+  }
+
   /* Opened over the whole screen it is as large as the play area lets it be. */
   .is-full .stage {
     width: min(100cqw, 100cqh * 16 / 9);
@@ -168,6 +177,12 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 9;
+    transform-origin: 0 100%;
+  }
+
+  /* What is over a wide picture in a tall frame: more of its sky, a shade deeper at every step up. */
+  .above {
+    display: none;
   }
 
   .title {
@@ -186,6 +201,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     left: 0;
     width: 100%;
     height: 100%;
+    transform-origin: 0 100%;
   }
 
   .spots[hidden],
@@ -350,6 +366,12 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     animation: wait 0.9s steps(2, jump-none) infinite;
   }
 
+  /* There is still something to be seen in the picture. The room for it is kept, and a click goes on all the same. */
+  .speech:global(.is-acting)::after {
+    opacity: 0;
+    animation: none;
+  }
+
   @keyframes wait {
     to { opacity: 0.2; }
   }
@@ -359,7 +381,8 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     #casks-root#casks-root :global(*) { transition: none !important; }
 
     .speech::after,
-    .help #hint-btn.is-calling { animation: none; }
+    .help #hint-btn.is-calling,
+    .verbs :global(button.is-called) { animation: none; }
     .spots :global(button.is-lit) { animation: none; box-shadow: 0 0 0 4px var(--gold), 0 0 0 6px #241a30; }
   }
 
@@ -470,6 +493,18 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     color: #ffffff;
   }
 
+  .rest {
+    font-size: 0.92rem;
+    line-height: 1.3;
+    text-wrap: balance;
+    color: #cfe9ff;
+  }
+
+  /* A line to itself for each of them: they are riddles, and want room. */
+  .rest :global(span) {
+    display: block;
+  }
+
   /* What he has come away with, between two rules. */
   .spoils {
     display: flex;
@@ -511,7 +546,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .sheet .btn.btn-large {
     justify-content: center;
     min-height: 2.75rem;
-    padding: 0.4rem 1.6rem;
+    padding: 0.4rem 1.6rem calc(0.3rem + 5px);
     font-family: var(--font-sans);
     font-size: 1.05rem;
     font-weight: 700;
@@ -665,6 +700,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   }
 
   .pockets {
+    grid-auto-rows: var(--row, max-content);
     grid-template-columns: repeat(auto-fill, minmax(4.7rem, 1fr));
   }
 
@@ -679,31 +715,36 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     display: none;
   }
 
-  /* The list is longer than its room: the arrow has a strip of its own, and lies over nothing. */
+  /* The list is longer than its room: an arrow and how many more there are, in a strip of their own that lies over nothing. A press on it goes on down. */
   .panel::after {
-    content: '';
+    content: attr(data-more);
     position: absolute;
     right: 0.2rem;
-    bottom: 0.5rem;
-    width: 1rem;
-    height: 0.6rem;
-    background: var(--gold);
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    bottom: 0.4rem;
+    width: 1.7rem;
+    padding-block: 0.1rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    color: var(--gold);
+    background: #3a2b4c;
+    border-radius: 0.2rem;
+    cursor: pointer;
     visibility: hidden;
-    pointer-events: none;
   }
 
   .panel:global(.is-long) {
-    padding-right: 1.4rem;
+    padding-right: 2.2rem;
   }
 
   .panel:global(.is-long)::after {
     visibility: visible;
-    transform: scaleY(-1);
   }
 
   .panel:global(.is-long.has-more)::after {
-    transform: none;
+    color: var(--ink);
+    background: var(--gold);
   }
 
   :global(.is-long) .pockets,
@@ -720,9 +761,11 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .help button,
   .panel :global(button) {
     --c: 3px;
+    /* The dark edge along the foot of it, which whatever is written on it stands over. */
+    --lip: 5px;
     border: 0;
     border-radius: 0;
-    box-shadow: inset 0 -5px rgba(0, 0, 0, 0.22);
+    box-shadow: inset 0 calc(-1 * var(--lip)) rgba(0, 0, 0, 0.22);
     /* The corners are taken off in one step, like everything else's. */
     clip-path: polygon(0 var(--c), var(--c) var(--c), var(--c) 0, calc(100% - var(--c)) 0, calc(100% - var(--c)) var(--c), 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, var(--c) calc(100% - var(--c)), 0 calc(100% - var(--c)));
   }
@@ -731,7 +774,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .panel :global(button) {
     min-width: 0;
     min-height: 2.75rem;
-    padding: 0.2rem 0.3rem;
+    padding: 0.25rem 0.3rem calc(0.2rem + var(--lip));
     font: inherit;
     font-size: 0.95rem;
     font-weight: 600;
@@ -760,15 +803,101 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     grid-template-columns: 9.5rem minmax(0, 1fr) auto;
   }
 
+  /* The way past an ending that has been seen before has the place of what is here, at sea. */
+  .help #skip-btn,
+  :global(.is-skippable) .help #here-btn {
+    display: none;
+  }
+
+  #casks-root:global(.is-skippable) .help #skip-btn {
+    display: flex;
+    opacity: 1;
+  }
+
+  /* The last round of the bout: one answer has its place at the foot of the list, and the rest go by behind it. */
+  .panel .choices:global(.is-last) {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+  }
+
+  .panel .choices:global(.is-last[hidden]) {
+    display: none;
+  }
+
+  .panel .choices:global(.is-last) :global(button) {
+    flex: 1 0 calc(50% - 0.35rem);
+    height: var(--row, auto);
+  }
+
+  .panel .choices:global(.is-last) :global(button:last-child) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex-basis: 100%;
+    height: auto;
+    clip-path: none;
+    box-shadow: 0 0.35rem var(--plum), 0 -0.35rem var(--plum);
+  }
+
   .sentence :global(b) {
     font-weight: 700;
     color: #ffffff;
   }
 
+  /* How a round has gone, while it is being said. */
+  .sentence:global([data-verdict]) {
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .sentence:global([data-verdict='hit']) {
+    color: var(--gold);
+  }
+
+  .sentence:global([data-verdict='miss']) {
+    color: #ff9a8e;
+  }
+
+  .sentence:global([data-verdict='free']) {
+    color: #8fd4ff;
+  }
+
+  /* A mark for each as well, so that none of it hangs on the colour or on the reading of it. */
+  .sentence:global([data-verdict]) {
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-content: center;
+    gap: 0 0.5rem;
+  }
+
+  .sentence:global([data-verdict])::before {
+    content: '✓';
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 1.1rem;
+    line-height: 1;
+    color: var(--ink);
+    background: var(--gold);
+  }
+
+  .sentence:global([data-verdict='miss'])::before {
+    content: '✗';
+    background: #ff6a5c;
+  }
+
+  .sentence:global([data-verdict='free'])::before {
+    content: '?';
+    font-weight: 700;
+    background: #8fd4ff;
+  }
+
   /* How a bout stands: what is won on top, and what is lost under it. */
   .score {
     display: grid;
-    gap: 5px;
+    gap: 2px;
     padding: 0 0.4rem 0 0.1rem;
   }
 
@@ -779,6 +908,14 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .score :global(span) {
     display: flex;
     gap: 4px;
+    align-items: center;
+  }
+
+  .score :global(canvas) {
+    width: 18px;
+    height: 20px;
+    margin-right: 2px;
+    image-rendering: pixelated;
   }
 
   .score :global(i) {
@@ -815,6 +952,18 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     animation: calling 0.7s ease-in-out infinite alternate;
   }
 
+  .verbs :global(button.is-called) {
+    color: var(--gold);
+    animation: called 0.6s ease-in-out 6 alternate;
+  }
+
+  @keyframes called {
+    to {
+      color: var(--ink);
+      background: var(--gold);
+    }
+  }
+
   @keyframes calling {
     to { background: #c99a3c; }
   }
@@ -824,7 +973,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     flex-direction: column;
     align-items: center;
     min-height: 4.75rem;
-    padding: 0.25rem 0.1rem;
+    padding: 0.2rem 0.1rem calc(0.1rem + var(--lip));
     font-size: 0.75rem;
     line-height: 1.1;
     color: #ffe7b8;
@@ -846,17 +995,13 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
   .choices :global(button) {
     min-height: 2.25rem;
-    padding: 0.25rem 0.6rem;
+    padding: 0.3rem 0.6rem calc(0.25rem + var(--lip));
     font-size: 0.9rem;
     text-align: left;
     background: #3a2b4c;
   }
 
   /* A bout in verse: two lines to an insult, broken where it breathes, and the word it rhymes on in gold. */
-  .panel:global(.is-verse) {
-    height: 13rem;
-  }
-
   .panel:global(.is-verse) .choices {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     /* All of one height, so that whole rows come round at either end of the list. */
@@ -865,8 +1010,9 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   }
 
   .panel:global(.is-verse) .choices :global(button) {
+    --lip: 3px;
     grid-column: span 2;
-    padding-block: 0.15rem 0.2rem;
+    padding-block: 0.25rem calc(0.2rem + var(--lip));
     text-wrap: balance;
   }
 
@@ -874,8 +1020,26 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     grid-column: span 1;
   }
 
-  .panel:global(.is-verse) .choices :global(button:not(:hover, :focus-visible)) {
-    box-shadow: inset 0 -3px rgba(0, 0, 0, 0.22);
+  /* The last word he has is none: it is set apart from everything he might say, and has a line of its own. */
+  .panel .choices :global(button.is-hush.is-hush) {
+    flex-basis: 100%;
+    grid-column: 1 / -1;
+    padding-block: 0.6rem calc(0.6rem + var(--lip));
+    font-style: italic;
+    text-align: center;
+    color: #cfe9ff;
+    background: #17101f;
+    box-shadow: inset 0 0 0 2px #6b8fb8;
+  }
+
+  /* What is no answer to anything does not look like one. */
+  .choices :global(button.is-aside) {
+    font-style: italic;
+    opacity: 0.8;
+  }
+
+  .choices :global(button.is-aside:is(:hover, :focus-visible)) {
+    opacity: 1;
   }
 
   .choices :global(b) {
@@ -884,8 +1048,14 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   }
 
   .panel:global(.is-tight) .pockets :global(button) {
+    --lip: 4px;
     min-height: 4.4rem;
-    padding-block: 0.1rem;
+    padding-block: 0.1rem calc(0.1rem + var(--lip));
+  }
+
+  .pockets :global(button.is-wordy.is-wordy .icon) {
+    width: 20px;
+    height: 20px;
   }
 
   .panel:global(.is-tight) .choices {
@@ -893,16 +1063,19 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   }
 
   .panel:global(.is-tight) .choices :global(button) {
+    --lip: 3px;
     min-height: 2rem;
-    padding-block: 0.15rem 0.2rem;
+    padding-block: 0.25rem calc(0.2rem + var(--lip));
     font-size: 0.84rem;
     line-height: 1.1;
   }
 
   .help button:focus-visible,
   .panel :global(button:focus-visible) {
-    outline: none;
-    box-shadow: inset 0 0 0 3px var(--gold);
+    /* Where the keyboard is, which is never to be taken for what has been chosen: that is gold all over. */
+    outline: 3px solid #8fd4ff;
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 4px var(--ink);
   }
 
   @media (hover: hover) {
@@ -922,6 +1095,68 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
   .is-busy .help :global(button),
   .is-busy .panel :global(button) {
     opacity: 0.55;
+  }
+
+  /* The one thing there is always something to be done with. */
+  #casks-root:global(.is-serene) .verbs :global(button[data-verb='moan']) {
+    opacity: 1;
+  }
+
+  /* The way on is always in sight, with an arrow over it for as long as there is more of the card under it. */
+  .sheet:not(#start-overlay) .card-buttons {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    align-self: stretch;
+    padding-block: 0.4rem;
+    background: var(--plum);
+    box-shadow: 0 0.6rem var(--plum);
+  }
+
+  .sheet:global(.has-more) .card-buttons::before {
+    content: '▾';
+    position: absolute;
+    inset: auto 0 100%;
+    height: 1.5rem;
+    font-size: 1.1rem;
+    line-height: 2rem;
+    text-align: center;
+    color: var(--gold);
+    background: linear-gradient(transparent, var(--plum) 70%);
+    pointer-events: none;
+  }
+
+  /* The end of it in one look: the whole of the picture, what there is to say, the first of the sums and the way on. */
+  @media (min-width: 601px) and (min-height: 501px) {
+    #casks-root#casks-root:not(:global(.is-full)):has(#end-overlay:not([style*='none'])) .stage {
+      width: min(100%, max(24rem, (100svh - 28.5rem) * 16 / 9));
+      margin-inline: auto;
+    }
+  }
+
+  .casks-section :global(.is-coming .btn-large) {
+    cursor: progress;
+    opacity: 0.6;
+  }
+
+  /* What it does is written on it. */
+  #casks-root#casks-root :global(.full-btn) {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+    width: auto;
+    padding-inline: 0.7rem;
+  }
+
+  #casks-root#casks-root :global(.full-btn)::after {
+    content: attr(aria-label);
+    font-size: 0.85rem;
+    line-height: 1.05;
+    text-align: left;
+  }
+
+  #casks-root#casks-root :global(.full-btn svg) {
+    flex: none;
   }
 
   /* Over the whole screen, with a mouse. */
@@ -976,6 +1211,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     .help button {
       flex-direction: column;
       gap: 0.1rem;
+      padding-block: 0.1rem calc(0.1rem + var(--lip));
       font-size: 0.68rem;
       line-height: 1;
     }
@@ -989,12 +1225,13 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     /* There is no room to spare beside the list, but there is under it. */
     #casks-root#casks-root .panel:global(.is-long) {
       padding-right: 0.25rem;
-      padding-bottom: 1rem;
+      padding-bottom: 1.6rem;
     }
 
     .panel::after {
-      right: calc(50% - 0.5rem);
-      bottom: 0.25rem;
+      right: calc(50% - 1.75rem);
+      bottom: 0.15rem;
+      width: 3.5rem;
     }
 
     .speech {
@@ -1015,7 +1252,14 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
     #casks-root#casks-root .game-header {
       flex: none;
+      flex-wrap: nowrap;
       margin: 0 0 0.3rem;
+    }
+
+    /* In one row whatever the language, or it takes a row from the picture. */
+    #casks-root#casks-root .game-header > :global(:has(> .full-btn)) {
+      flex-wrap: nowrap;
+      min-width: 0;
     }
 
     #casks-root#casks-root .game-area {
@@ -1025,8 +1269,62 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       container-type: normal;
     }
 
+    /* As tall as there is room for over the sentence, the verbs and two rows of his trousers, and never by what is in any of them. The picture stands at the foot of it (view.ts), and steps of this size keep its dots even. */
     #casks-root#casks-root .stage {
+      --step: 45px;
       width: 100%;
+      height: clamp(56.25vw, max(100svh, 36rem) - 23rem, 96vw);
+      height: round(down, clamp(56.25vw, max(100svh, 36rem) - 23rem, 96vw), var(--step));
+    }
+
+    /* As wide as it is going to be, before there is anything to say so. */
+    #game-canvas {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: auto;
+      height: 100%;
+    }
+
+    .stage:global(.is-wide) .above {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      mask-image: linear-gradient(rgb(0 0 0 / 0.55) 0 14%, rgb(0 0 0 / 0.7) 14% 26%, rgb(0 0 0 / 0.85) 26% 36%, #000 36%);
+    }
+
+    /* There is more of it on this side, for a thumb to slide into sight. */
+    .stage::before,
+    .stage::after {
+      position: absolute;
+      top: 42%;
+      z-index: 1;
+      font-size: 1.1rem;
+      line-height: 1;
+      color: var(--gold);
+      text-shadow: 0 0 3px var(--ink), 0 0 2px var(--ink), 0 0 2px var(--ink);
+      pointer-events: none;
+    }
+
+    .stage:global([data-west])::before {
+      content: '◂';
+      left: 0.2rem;
+    }
+
+    .stage:global([data-east])::after {
+      content: '▸';
+      right: 0.2rem;
+    }
+
+    .title {
+      object-fit: contain;
+      object-position: 50% 6%;
+    }
+
+    .speech {
+      font-size: clamp(0.85rem, 3.7cqw, 1.1rem);
     }
 
     .help {
@@ -1070,7 +1368,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       gap: 0.25rem;
     }
 
-    .panel:global(.is-verse) .choices {
+    .panel:is(:global(.is-verse), :global(.is-two)) .choices {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
@@ -1093,7 +1391,12 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     }
 
     .panel:global(.is-tight) .pockets :global(button) {
-      min-height: 4.1rem;
+      min-height: 3.7rem;
+    }
+
+    .panel:global(.is-tight) .pockets :global(.icon) {
+      width: 30px;
+      height: 30px;
     }
 
     #casks-root#casks-root:is(:global(.is-over), :global(.is-full)) .sheet {
@@ -1123,11 +1426,6 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       font-size: 0.95rem;
     }
 
-    /* There is more on the card than fits, so the sums come after the way on. */
-    .sheet .tally {
-      order: 1;
-    }
-
     .tally {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.15rem 0.2rem;
@@ -1146,6 +1444,22 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
     .tally :global(dd) {
       min-width: 1.8rem;
       font-size: 0.95rem;
+    }
+  }
+
+  @media (max-width: 600px) and (orientation: portrait) and (min-resolution: 2.5dppx) {
+    #casks-root#casks-root .stage {
+      --step: 30px;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    #casks-root#casks-root :global(.full-btn) {
+      padding-inline: 0.4rem;
+    }
+
+    #casks-root#casks-root :global(.full-btn)::after {
+      font-size: 0.68rem;
     }
   }
 
@@ -1216,9 +1530,9 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
     /* One height in every language, or the picture would go by the words. */
     .help button {
-      height: 2.6rem;
+      height: 2.75rem;
       min-height: 0;
-      padding-block: 0;
+      padding-block: 0 var(--lip);
       font-size: 0.62rem;
     }
 
@@ -1267,7 +1581,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .panel:global(.is-verse) .choices {
+    .panel:is(:global(.is-verse), :global(.is-two)) .choices {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
@@ -1275,21 +1589,26 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       grid-column: span 2;
     }
 
+    .panel .choices:global(.is-last) :global(button) {
+      flex-basis: 100%;
+    }
+
     .panel :global(button) {
+      --lip: 4px;
       min-height: 2.2rem;
-      padding: 0.1rem;
+      padding: 0.1rem 0.1rem calc(0.1rem + var(--lip));
       font-size: 0.8rem;
     }
 
     .pockets :global(button) {
       min-height: 4.1rem;
-      padding: 0.15rem 0;
+      padding: 0.1rem 0 calc(0.1rem + var(--lip));
       font-size: 0.65rem;
     }
 
     .choices :global(button) {
       min-height: 2.1rem;
-      padding: 0.2rem 0.4rem;
+      padding: 0.25rem 0.4rem calc(0.2rem + var(--lip));
       font-size: 0.78rem;
     }
 
@@ -1324,7 +1643,7 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
 
     .sheet .btn.btn-large {
       min-height: 2.4rem;
-      padding: 0.3rem 0.8rem;
+      padding: 0.3rem 0.8rem calc(0.2rem + 5px);
       font-size: 0.95rem;
     }
 
@@ -1332,9 +1651,9 @@ const island = JSON.stringify(lines).replace(/</g, '\\u003c');
       font-size: 0.75rem;
     }
 
-    /* There is more on the card than fits, so the sums come after the way on. */
-    .sheet .tally {
-      order: 1;
+    .rest {
+      font-size: 0.8rem;
+      line-height: 1.25;
     }
 
     .album {

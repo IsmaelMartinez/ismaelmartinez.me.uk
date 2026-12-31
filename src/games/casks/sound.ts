@@ -31,10 +31,10 @@ const STEPS = {
 type Ground = keyof typeof STEPS;
 /** What he walks on, and how loud he is on it. */
 export const underfoot = (stage: Stage): [Ground, number] =>
-  stage === 'beach' ? ['sand', 0.3]
+  stage === 'beach' || stage === 'night' ? ['sand', 0.3]
   : stage === 'hill' ? ['gravel', 0.18]
-  : stage === 'deck' || stage === 'pub' || stage === 'house' ? ['wood', stage === 'deck' ? 0.3 : 0.2]
-  : ['stone', stage === 'still' || stage === 'shop' ? 0.16 : 0.22];
+  : stage === 'deck' || stage === 'pub' || stage === 'house' || stage === 'wreck' ? ['wood', stage === 'deck' ? 0.3 : 0.2]
+  : ['stone', stage === 'still' || stage === 'shop' || stage === 'butcher' ? 0.16 : 0.22];
 
 /** How loud each bed is, a little under the music, which is what he would hear from where he stands. */
 export function bedsFor(stage: Stage, weather: Weather, hush: Hush = null): Partial<Record<Bed, number>> {
@@ -42,10 +42,14 @@ export function bedsFor(stage: Stage, weather: Weather, hush: Hush = null): Part
   if (hush === 'sea') return { waves: 0.2 };
   // Nothing but the music under the talking there: a crackle and a draught with no fire or door in the picture were only noise.
   if (stage === 'house') return {};
+  // Whatever the weather is doing by now, it was a fine night.
+  if (stage === 'night') return { waves: 0.4, fire: 0.12 };
   const out = outdoors(stage) ? 1 : 0.2;
   return {
     ...(stage === 'beach' && { waves: 0.5 }),
     ...(stage === 'harbour' && { harbour: 0.36, waves: 0.16 }),
+    // Through the side of it.
+    ...(stage === 'wreck' && { waves: 0.16 }),
     ...(stage === 'pub' && { pub: 0.32, fire: 0.2 }),
     ...(stage === 'square' && { pub: 0.1 }),
     ...(stage === 'hill' && { stream: 0.24 }),
@@ -63,6 +67,8 @@ export function playLine(play: Play, line: LineKey): void {
   // From the harbour, once everything has stopped to listen.
   if (line === 'mumcall.quiet') play('faraway', 0.13, 1.8);
   if (line === 'sink.clock') play('drip', 0.4, 2.2);
+  // The table, taking it badly.
+  if (line.startsWith('serve.')) play('hatch', 0.12 + Number(line.slice(-1)) * 0.05, 0.6);
 }
 
 /** What a change sounds like. */
@@ -75,8 +81,15 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
       break;
     case 'take': return play('take', 0.35);
     case 'drop': return play('plop', 0.4);
+    case 'pack':
+      play('wood', 0.5, 0.65);
+      return play('wood', 0.5, 1.35, undefined, undefined, 0.85);
+    case 'swig':
+      play('gulp', 0.5);
+      return play('feathers', 0.4, 1);
     case 'moo': return play('moo', 0.4);
     case 'steak':
+    case 'cauliflower':
     case 'pancetta': return play('harp', 0.45);
     case 'door': return play('door', 0.6);
     case 'hum': return play('laugh', 0.4);
@@ -93,6 +106,7 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
     case 'short':
       play('down', 0.14);
       return play('splash', 0.55, 1.2);
+    case 'moon':
     case 'night':
     case 'now': return play('harp', 0.14);
     case 'meanwhile':
@@ -115,6 +129,10 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
       play('snap', 0.4);
       return play('gulp', 0.35, 0.4);
     case 'wash': return play('wash', 0.4);
+    case 'bell':
+      // The church's, played so fast that it is the size of a thimble.
+      play('bell', 0.16, 0.1, 0, undefined, 4.2);
+      return play('bell', 0.1, 0.3, 0, undefined, 3.7);
     case 'sail': return play('horn', 0.3, 0.3);
     case 'place':
     case 'end':
@@ -123,6 +141,18 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
     case 'hat':
     case 'stand':
     case 'dance':
+    case 'hush':
+    case 'sit':
+    case 'rise':
+    case 'follow':
+    case 'cross':
+    case 'shows':
+      break;
+    case 'climb': return play('drip', 0.3);
+    case 'caught':
+      play('down', 0.14);
+      return play('cheer', 0.25);
+    case 'putDown':
       break;
   }
 }

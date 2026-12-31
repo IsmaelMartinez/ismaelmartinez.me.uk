@@ -9,17 +9,24 @@ import { fisher } from './crew';
 import { drawTower } from './fiesta';
 import type { Look, Moment } from './figure';
 import { GERALD } from './gerald';
+import { wideOf } from './letters';
 import type { LineKey } from './lines/en';
 import { CAST, drawDonkey, drawSheep, HAMISH, passer, person } from './people';
 import { PIXEL, within } from './pixels';
 import { rowsOf } from './puppet';
 import type { Frame } from './render';
+import { signed } from './signs';
 import type { Speaker } from './story';
 import { picture } from './tones';
 import { ramonAs } from './trolls';
 
 /** The goodbyes, in the order they are shouted in. */
-export const SHOUTS: readonly LineKey[] = ['bye.nuria', 'bye.fisher', 'bye.dolors', 'bye.dolors2', 'bye.gerald', 'bye.piper', 'bye.troll', 'bye.angels', 'bye.hamish', 'bye.crowd', 'sail.fernando'];
+export const SHOUTS: readonly LineKey[] = [
+  'bye.nuria', 'bye.gap', 'bye.quim', 'bye.fisher', 'bye.fisher2', 'bye.fisher3', 'bye.dolors', 'bye.dolors2', 'bye.donkey', 'bye.gerald', 'bye.gerald2', 'bye.piper', 'bye.best', 'bye.troll', 'bye.angels', 'bye.granny', 'bye.hamish', 'bye.butcher', 'bye.lawyer', 'bye.crowd',
+  'sail.fernando'
+];
+/** What Ramon has kept is said again word for word, and he is still there while he says it. */
+export const shouted = (key: LineKey | null | undefined): LineKey | null => (!key ? null : key.startsWith('cv.') ? 'bye.best' : SHOUTS.includes(key) ? key : null);
 
 /** The middle of what can be seen through it, and how wide that is. */
 export const VIEW = { x: 114, y: 152, r: 86 } as const;
@@ -27,6 +34,7 @@ const R = VIEW.r;
 /** Where their feet are, from the middle. */
 const FEET = 56;
 
+const SINGLE: Look = { own: (m: Moment) => fisher(m, { straight: true }), tall: 0.62, wide: 1.15 };
 const JAUME: Look = { own: (m: Moment) => fisher(m, { straight: true, combed: true, hurrah: true }), tall: 0.62, wide: 1.15 };
 
 interface Scene {
@@ -92,6 +100,19 @@ const GLOVE = rowsOf(`
   ..yyo...
   ..yyo...`);
 const GLOVES = { y: '#ffd94f', o: '#d99a35', Y: '#fff2a8' };
+const BROGUE = rowsOf(`
+  .....bBBb...
+  ....bb..bb..
+  ...bbbbbbbb.
+  .bbbbbwbbbd.
+  bbbbbbbwbbd.
+  bbbbbbbbbbd.
+  kkkkkkkk.kk.`);
+const PLUM = rowsOf(`
+  .rrr...rrr...rrr.
+  rRrrrrrRrrrrrRrrr
+  rrrrd.rrrrd.rrrrd
+  .rdd...rdd...rdd.`);
 const WELLY = rowsOf(`
   .ggggG...
   .GGGGG...
@@ -114,9 +135,10 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     slab(c, '#6a3f30', bx - 22, by - 22, 48, 38, 2);
     slab(c, '#fdf3d6', bx - 20, by - 20, 44, 34, 2);
     slab(c, '#d9c8a8', bx - 20, by + 10, 44, 4);
-    words(c, '9.5', bx + 2, by + 6, 24, '#a83a4c');
+    words(c, signed('score'), bx + 2, by + 6, 24, '#a83a4c');
     return;
   }
+  if (key === 'bye.gap') return thirdRow(c, t, 0.42);
   if (key === 'bye.angels') {
     // Straight enough for the two of them.
     sky(c, t, false);
@@ -134,8 +156,100 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     return;
   }
   if (key === 'sail.fernando') return faraway(c, t);
+  if (key === 'bye.granny') {
+    // Table four, with the lights out so that he can see it.
+    slab(c, '#1c1630', -R, -R, R * 2, R * 2);
+    const f = Math.round(Math.sin(t * 9) + Math.sin(t * 5.3)) * 2;
+    for (const [r, color] of [[78, '#2c2040'], [60, '#46304a'], [42, '#6e4a50'], [24, '#a8704e']] as const) oval(c, color, 26, 0, r + f, r * 0.9 + f);
+    slab(c, '#1c1630', -R, 58, R * 2, 40);
+    person(c, -30, 44, CAST.granny, { face: 1, clock: t, talking, sitting: true, arms: talking ? 'hold' : 'fold' });
+    slab(c, '#3a2028', -64, 32, 140, 6);
+    slab(c, '#c98a52', -62, 30, 136, 6);
+    slab(c, '#ffd090', -10, 30, 70, 2);
+    for (const x of [-52, 60]) slab(c, '#5a3430', x, 38, 8, 50);
+    // It really is a big one.
+    slab(c, '#5a3430', 18, 24, 20, 6, 2);
+    slab(c, '#e8dcc4', 21, -22, 14, 48);
+    slab(c, '#fffaea', 21, -22, 8, 48);
+    for (const [dx, long] of [[-2, 14], [12, 22], [6, 9]]) slab(c, '#fffaea', 21 + dx, -20, 4, long);
+    slab(c, '#3a2028', 27, -28, 2, 6);
+    poly(c, '#f08a3a', 28, -52 - f, 36, -34, 32, -26, 24, -26, 20, -34);
+    poly(c, '#ffe58a', 28, -44 - f, 32, -33, 28, -28, 24, -33);
+    // The game so far, and a chair with a pint to it and nobody in it.
+    for (const [x, w] of [[-4, 12], [8, 8], [44, 12]]) {
+      slab(c, '#3a2028', x - 2, 22, w + 4, 8);
+      slab(c, '#fffaea', x, 23, w, 6);
+      slab(c, '#3a2028', x + w / 2 - 1, 23, 2, 6);
+    }
+    return;
+  }
   quay(c, t);
-  if (key === 'bye.fisher') {
+  if (key === 'bye.quim') {
+    // One for the road, and the other hand has nearly found his wallet.
+    slab(c, '#6a4030', 20, 12, 46, 46);
+    slab(c, '#a86a44', 22, 14, 42, 44);
+    slab(c, '#d9955e', 18, 8, 50, 6);
+    person(c, -16, FEET, CAST.quim, { face: 1, clock: t, talking, arms: talking ? 'hold' : 'up' });
+    const drunk = Math.min(6, Math.floor(age * 1.6));
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = [22 + i * 14, -8];
+      slab(c, '#4a3050', x - 1, y - 1, 12, 18, 2);
+      slab(c, i < drunk - 1 ? '#c8dce4' : '#a8582c', x + 1, y + 1, 8, 14);
+      slab(c, '#fff6e4', x + 1, y + (i < drunk - 1 ? 11 : -1), 8, 4);
+      slab(c, '#ffffff', x + 2, y + 3, 2, 8);
+    }
+  } else if (key === 'bye.donkey') {
+    // Three steps, and a turn, with as much of a partner as there is.
+    slab(c, '#8fd2e6', -R, -R, R * 2, 80);
+    slab(c, '#c8ecec', -R, -20, R * 2, 54);
+    slab(c, '#4f9fba', -R, 14, R * 2, 24);
+    for (let i = 0; i < 7; i++) slab(c, '#a8dce4', -80 + ((i * 37 + t * 4) % 160), 18 + (i % 3) * 6, 18, 2);
+    const beat = Math.floor(t * 2.4) % 6;
+    const x = [-22, -8, 6, 10, -4, -18][beat];
+    drawDonkey(c, x, FEET - (beat % 3 === 0 ? 0 : 4), talking, t, 'easy');
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.35 + i / 4) % 1;
+      words(c, NOTE[i % 2], -56 + i * 34 + Math.sin(k * 7 + i) * 6, -20 - k * 50, 15, i % 2 ? '#a83a4c' : '#2f5f8a');
+    }
+    // A daisy, for whoever asks him.
+    const y = FEET - (beat % 3 === 0 ? 0 : 4) - 46;
+    slab(c, '#4a8a4a', x - 58, y, 14, 2);
+    for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) slab(c, '#ffffff', x - 64 + dx, y - 2 + dy, 6, 5);
+    slab(c, '#ffd35c', x - 63, y - 1, 4, 4);
+  } else if (key === 'bye.gerald2') {
+    person(c, -20, FEET, GERALD.shop, { face: 1, clock: t, talking, arms: 'up' });
+    slab(c, '#5a2036', 6, -46, 56, 34, 2);
+    slab(c, '#c04a50', 8, -44, 52, 30);
+    slab(c, '#e8836c', 8, -44, 52, 4);
+    picture(c, BROGUE, { b: '#9a5a30', B: '#c9854a', d: '#5c341d', w: '#f6e6c8', k: '#33202c' }, 21, -36 - Math.max(0, Math.round(Math.sin(t * 5))) * 2);
+  } else if (key === 'bye.lawyer') {
+    // Upright, which takes some getting used to for everybody.
+    const up = Math.min(1, age / 0.9);
+    person(c, -8, FEET + Math.round((1 - up) * 30) * 2, CAST.lawyer, { face: 1, clock: t, talking, arms: up < 1 ? 'down' : talking ? 'wide' : 'up' });
+    slab(c, '#8c7a78', -R, 71, R * 2, 20);
+    // What it comes to so far.
+    const long = 26 + Math.round(Math.min(1, age / 3) * 24) * 2;
+    slab(c, '#5a4a56', 27, -44, 30, long + 4);
+    slab(c, '#fffaea', 29, -42, 26, long);
+    for (let y = -36; y < -46 + long; y += 6) slab(c, y > -48 + long ? '#b23f3c' : '#8a7f96', 32, y, 12 + ((y * 7) % 9 + 9) % 9, 2);
+    slab(c, '#b23f3c', 32, -50 + long, 20, 4);
+  } else if (key === 'bye.butcher') {
+    // Nobody has ever seen any of them before.
+    for (let i = 0; i < 5; i++) person(c, (i - 2) * 34, FEET + (i % 2) * 6, passer(i + 3), { face: i < 2 ? 1 : -1, clock: t + i, talking, arms: i % 2 ? 'fold' : 'hold' });
+    for (let i = 0; i < 4; i++) {
+      const y = 6 + Math.round(Math.sin(i * 1.9 + t * 2) * 1.5) * 2;
+      picture(c, PLUM, { r: '#b0443c', R: '#f09a7c', d: '#6e2230' }, -70 + i * 34, y);
+      slab(c, '#5a2a34', -70 + i * 34 - 2, y + 3, 4, 2);
+    }
+  } else if (key === 'bye.fisher2') {
+    person(c, 0, FEET, SINGLE, { face: 1, clock: t, talking, arms: 'up' });
+    // He has gone the colour of his hat.
+    for (let i = 0; i < 2; i++) {
+      const k = (t * 0.5 + i / 2) % 1;
+      slab(c, k < 0.6 ? '#ffffff' : '#e2f4f4', 22 + i * 10 + k * 8, -52 - k * 22, 4, 4);
+    }
+    drawBoat(c, 46, 30 + Math.round(Math.sin(t * 2)) * 2);
+  } else if (key === 'bye.fisher' || key === 'bye.fisher3') {
     slab(c, '#5a4a56', -66, 44, 14, 16, 3);
     slab(c, '#8a7a84', -64, 44, 4, 14, 2);
     oval(c, '#5a4a56', -59, 43, 10, 4);
@@ -187,9 +301,9 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
       const k = (t * 0.45 + i / 5) % 1;
       words(c, NOTE[i % 2], -60 + i * 28 + Math.sin(k * 7 + i) * 7, -26 - k * 46, 15, ['#a83a4c', '#2f5f8a', '#6a3f8a'][i % 3]);
     }
-  } else if (key === 'bye.troll') {
+  } else if (key === 'bye.troll' || key === 'bye.best') {
     // As much of him as there is room for, in what somebody knitted.
-    person(c, 0, 74, ramonAs({ mood: talking ? 'mild' : 'shy', hurt: 0, combed: true, scarf: true }), { face: 1, clock: t, talking });
+    person(c, 0, 74, ramonAs({ mood: key === 'bye.best' ? (talking ? 'roar' : 'verse') : talking ? 'mild' : 'shy', hurt: 0, combed: true, scarf: true }), { face: 1, clock: t, talking });
   } else if (key === 'bye.hamish') {
     // To show that it can be done.
     const turn = t % 3.2;
@@ -203,9 +317,9 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     for (let row = 1; row >= 0; row--) for (let i = 0; i < 6; i++) {
       const j = i + row * 4;
       const hop = Math.max(0, Math.sin(t * 7 + j * 1.9)) * 6;
-      person(c, (i - 2.5) * 32 + row * 14, FEET + 6 - row * 14 - Math.round(hop / 2) * 2, passer(j), { face: i < 3 ? 1 : -1, clock: t + j, talking, arms: 'up' });
+      person(c, (i - 2.5) * 32 + row * 14, FEET + 14 - row * 14 - Math.round(hop / 2) * 2, passer(j), { face: i < 3 ? 1 : -1, clock: t + j, talking, arms: 'up' });
     }
-    banner(c, t, -40, 0.84);
+    banner(c, t, -32, 0.84);
     for (let i = 0; i < 3; i++) {
       const k = (t * 0.55 + i / 3) % 1;
       const [hx, hy] = [-50 + i * 46 + k * 14, -8 - Math.sin(k * Math.PI) * 66];
@@ -215,12 +329,45 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
   }
 }
 
+/** The tower from the second row up, with the one in the middle of it who is not there. */
+function thirdRow(c: Ctx, t: number, seen: number): void {
+  sky(c, t, true);
+  drawTower(c, 0, 98, true, false, t, 'reaches', undefined, seen);
+}
+
+/** The same place in it, from the window of the only house that can see it: over the kitchen, so that whoever is in there is in the picture too. */
+export const GAP = { x: 420, y: 98 } as const;
+const SPIED: readonly LineKey[] = ['gap.up', 'gap.arms', 'gap.shout', 'gap.back', 'gap.holds'];
+export const gapAt = (key: LineKey | null | undefined): boolean => !!key && SPIED.includes(key);
+export function drawGap(ctx: Ctx, f: Frame): void {
+  const key = f.line?.key;
+  if (!gapAt(key)) return;
+  const wide = f.still || key !== 'gap.up' ? 1 : Math.min(1, 0.3 + f.line!.age * 4);
+  through(ctx, GAP, f.still ? 0.4 : f.clock, wide, (c, t) => thirdRow(c, t, 0));
+}
+
+/** The one that he is to say is nice. */
+function drawBoat(c: Ctx, x: number, y: number): void {
+  slab(c, '#4f9fba', x - 24, y - 6, 56, 14);
+  slab(c, '#a8dce4', x - 18, y - 2, 20, 2);
+  poly(c, '#5a2430', x - 22, y - 14, x + 24, y - 14, x + 16, y - 2, x - 16, y - 2);
+  poly(c, '#d9695c', x - 19, y - 12, x + 20, y - 12, x + 15, y - 4, x - 14, y - 4);
+  slab(c, '#5a4a56', x - 10, y - 26, 22, 12);
+  slab(c, '#fff6e4', x - 8, y - 24, 18, 10);
+  slab(c, '#54708c', x - 4, y - 21, 8, 5);
+}
+
 function banner(c: Ctx, t: number, y: number, s: number): void {
   const b = Math.round(Math.sin(t * 3) * 1.5 * s) * 2;
-  for (const side of [-1, 1]) stroke(c, '#7a4a30', 3, 62 * s * side, y + 66 * s, 64 * s * side, y - side * b);
-  poly(c, '#5a3440', -68 * s, y - 16 * s + b, 68 * s, y - 16 * s - b, 68 * s, y + 16 * s - b, -68 * s, y + 16 * s + b);
-  poly(c, '#fff4d8', -68 * s + 2, y - 16 * s + 2 + b, 68 * s - 2, y - 16 * s + 2 - b, 68 * s - 2, y + 16 * s - 2 - b, -68 * s + 2, y + 16 * s - 2 + b);
-  words(c, 'FERNANDO', 0, y + 6 * s, s > 0.6 ? 15 : 8, '#c23a3c');
+  // It is as long as the name on it, which is the whole of what it is for.
+  const near = s > 0.6;
+  // With room round the letters for whichever end of it is up.
+  const [size, high] = near ? [15, 16] : [8, 12];
+  const half = wideOf('FERNANDO') * (near ? 2 : 1) + 8;
+  for (const side of [-1, 1]) stroke(c, '#7a4a30', 3, (half - 6) * side, y + 66 * s, (half - 4) * side, y - side * b);
+  poly(c, '#5a3440', -half, y - high + b, half, y - high - b, half, y + high - b, -half, y + high + b);
+  poly(c, '#fff4d8', 2 - half, y - high + 2 + b, half - 2, y - high + 2 - b, half - 2, y + high - 2 - b, 2 - half, y + high - 2 + b);
+  words(c, 'FERNANDO', 0, y + (near ? 10 : 6), size, '#c23a3c');
 }
 
 /** The same again from twice as far off, when they are a noise and some colours. */
@@ -259,12 +406,16 @@ let hole: HTMLCanvasElement | null = null;
 
 /** The view through it while one of them is shouting, and nothing the rest of the time. */
 export function drawSpyglass(ctx: Ctx, f: Frame, says: (who: Speaker) => boolean): void {
-  const key = f.line?.key;
-  if (!key || !SHOUTS.includes(key)) return;
+  const key = shouted(f.line?.key);
+  if (!key) return;
   const age = f.still ? 9 : f.line!.age;
   const t = f.still ? 0.4 : f.clock;
-  const wide = f.still ? 1 : Math.min(1, 0.3 + age * 4);
-  const { x, y } = VIEW;
+  const talks = (['nuria', 'fisher', 'dolors', 'gerald', 'piper', 'troll', 'gordon', 'hamish', 'crowd', 'quim', 'granny', 'lawyer', 'donkey'] as const).some(says);
+  through(ctx, VIEW, t, f.still ? 1 : Math.min(1, 0.3 + age * 4), c => scene(c, key, { t, age, talking: talks }));
+}
+
+/** Whatever there is at the other end of it, with the brass round it. */
+function through(ctx: Ctx, { x, y }: { x: number; y: number }, t: number, wide: number, paint: (c: Ctx, t: number) => void): void {
   const side = R + 2;
   if (!glass) {
     glass = document.createElement('canvas');
@@ -285,8 +436,7 @@ export function drawSpyglass(ctx: Ctx, f: Frame, says: (who: Speaker) => boolean
   c.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, side / 2, side / 2);
   // Held by nobody, on a ship.
   c.translate(0, Math.round(Math.sin(t * 1.3) * 1.2) * 2);
-  const talks = (['nuria', 'fisher', 'dolors', 'gerald', 'piper', 'troll', 'gordon', 'hamish', 'crowd'] as const).some(says);
-  scene(c, key, { t, age, talking: talks });
+  paint(c, t);
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.globalCompositeOperation = 'destination-in';
   c.drawImage(hole!, 0, 0);

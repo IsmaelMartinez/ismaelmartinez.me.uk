@@ -3,7 +3,7 @@
  * about. As with Paco, a head is a drawing, a pixel at a time, and what moves is
  * posed round it. They all look to the left, which is where he comes from.
  */
-import { under, words, type Ctx } from './brush';
+import { slab, under, words, type Ctx } from './brush';
 import { mouthAt, ramp, rgb, Sheet, towards, DUSK, SUN, type Paint, type Picture, type Ramp } from './figure';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import { PIXEL, stamp } from './pixels';
@@ -116,10 +116,10 @@ const COW_EYES = rowsOf(`
   ..gGEKKGGPPPGEKKGGgge.
   ..egGGGGPPPPpGGGGggee.`);
 /** Lying down; up behind, as cows do it, and still on her knees in front; and up. */
-type Got = 0 | 1 | 2;
+export type Got = 0 | 1 | 2;
 
-function cow(mouth: Mouth, chew: number, breath: number, tail: number, ear: boolean, got: Got = 0, glasses: 'on' | 'folded' | 'away' = 'on'): Picture {
-  const sheet = new Sheet(1, 110, 84);
+function cow(mouth: Mouth, chew: number, breath: number, tail: number, ear: boolean, got: Got = 0, glasses: 'on' | 'folded' | 'away' = 'on', face: 1 | -1 = 1): Picture {
+  const sheet = new Sheet(face, 110, 84);
   const lift = (x: number) => (got === 2 ? 14 : got === 1 ? Math.round(Math.min(1, Math.max(0, (x + 14) / 30)) * 13) : 0);
   const bulk = (c: Ramp | Paint, ...pts: number[]) => shape(sheet, c, ...pts.map((v, i) => (i % 2 ? v - lift(pts[i - 1]) : v)));
   if (got) {
@@ -219,7 +219,7 @@ function cow(mouth: Mouth, chew: number, breath: number, tail: number, ear: bool
  * when she lies on the beach. Smaller, she is drawn again and not shrunk, so
  * that every pixel of her stays a pixel.
  */
-function trotting(size: number, step: number, face: 1 | -1): Picture {
+function trotting(size: number, step: number, face: 1 | -1, glasses = false): Picture {
   const sheet = new Sheet(face, 110, 84);
   const z = (v: number) => v * size;
   const w = (v: number) => Math.max(1, Math.round(v * size));
@@ -268,6 +268,12 @@ function trotting(size: number, step: number, face: 1 | -1): Picture {
   part(COW_PAINT.p, 30, -48, 42, -49, 40, -46, 30, -45);
   if (size > 0.4) sheet.box(z(39), z(-53 - bob * 2), w(2), w(2), COW_PAINT.n);
   sheet.next();
+  if (glasses) {
+    // On, since it is a full moon.
+    sheet.box(25, -54 - bob * 2, 8, 5, COW_PAINT.X);
+    sheet.box(26, -53 - bob * 2, 3, 2, COW_PAINT.x);
+    sheet.box(17, -53 - bob * 2, 8, 1, COW_PAINT.X);
+  }
   part(RUST, 16, -52, 8, -51, 7, -47, 15, -46);
   line(3, HORN, 25, -58, 30, -62, 30, -69);
   if (size > 0.5) line(2, HORN_TIP, 30, -69, 29, -72);
@@ -303,6 +309,20 @@ export function drawCow(ctx: Ctx, x: number, y: number, talking: boolean, clock:
   const chew = talking ? 0 : [0, -1, -1, 0, 1, 1][round(clock, 1.5, 6)];
   const [breath, tail, ear] = [+now(clock, 1.4, 0.2), sway(clock, 1.1, 2), now(clock, 0.9, 0.96)];
   show(ctx, x, y, ['cow', mouth, chew, breath, tail, ear].join(), () => cow(mouth, chew, breath, tail, ear));
+}
+
+/** On her feet, as she is when she is on her way somewhere: `got` is how far up she is, and `back` has her looking the other way, in case it was meant for somebody else. */
+export function drawCowUp(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, got: Got = 2, back = false): void {
+  under(ctx, x, y - 2, 60);
+  const mouth = mouthAt({ talking, clock });
+  const [tail, ear] = [sway(clock, 1.1, 2), now(clock, 0.9, 0.96)];
+  show(ctx, x, y, ['cowUp', mouth, tail, ear, got, back].join(), () => cow(mouth, 0, 0, tail, ear, got, 'on', back ? -1 : 1));
+}
+
+/** Walking, all of her size: `step` of four. */
+export function drawCowWalking(ctx: Ctx, x: number, y: number, step: number, face: 1 | -1): void {
+  under(ctx, x, y - 2, 50);
+  show(ctx, x, y, ['trots', step, face].join(), () => trotting(1, step, face, true));
 }
 
 /** Her towel. With nobody on it one can see that there is something under it, about as large as a tin. */
@@ -575,6 +595,24 @@ export function drawGull(ctx: Ctx, x: number, y: number, laughing: boolean, cloc
   });
 }
 
+const SWALLOWED = `
+  .WWWWWWWW..
+  WWWWWWWWWs.
+  WWWWWWWWWWs
+  WWWWWWWWWWs
+  WWWWWWWWWWs
+  sssssssssss
+  WWWWWWWWWs.`;
+/** The same, with something in his neck that has corners. */
+export function drawGullFull(ctx: Ctx, x: number, y: number, clock: number): void {
+  drawGull(ctx, x, y, false, clock);
+  show(ctx, x, y, 'gullFull', () => {
+    const sheet = new Sheet(1, 60, 44);
+    draw(sheet, GULL_PAINT, rowsOf(SWALLOWED), -14, -15);
+    return sheet.finish();
+  });
+}
+
 /* R r e  his shell, light to dark    W K  his eyes    m  his mouth    p  his cheeks */
 const CRAB = `
   .....LLLRRRRRr.....
@@ -642,7 +680,7 @@ const CRAB_PAINT: Letters = {
 };
 const FLOWER_PAINT: Letters = { ...CRAB_PAINT, h: rgb('#5f9f60') };
 
-function crab(holds: 'bottle' | 'thistle', lift: number, wave: number, step: number, blink: boolean): Picture {
+function crab(holds: 'bottle' | 'thistle' | null, lift: number, wave: number, step: number, blink: boolean): Picture {
   const sheet = new Sheet(1, 64, 48);
   const [near, far] = [ramp('#d9563f', '#9c3340'), ramp('#b8433c', '#8a2c40')];
   for (const s of [-1, 1]) {
@@ -656,7 +694,7 @@ function crab(holds: 'bottle' | 'thistle', lift: number, wave: number, step: num
   sheet.limb(3, near, -8, -6, -12, -7, -13, -9 - wave);
   const [cx, cy] = [13, -13 - lift];
   if (holds === 'bottle') draw(sheet, CRAB_PAINT, rowsOf(BOTTLE), cx - 4, cy - 12);
-  else draw(sheet, FLOWER_PAINT, rowsOf(FLOWER), cx - 4, cy - 12);
+  else if (holds) draw(sheet, FLOWER_PAINT, rowsOf(FLOWER), cx - 4, cy - 12);
   draw(sheet, CRAB_PAINT, rowsOf(CRAB), -9, -10);
   sheet.next();
   sheet.box(-3, -12, 1, 3, near[1]);
@@ -667,7 +705,7 @@ function crab(holds: 'bottle' | 'thistle', lift: number, wave: number, step: num
   return sheet.finish();
 }
 
-export function drawCrab(ctx: Ctx, x: number, y: number, clock: number, holds: 'bottle' | 'thistle'): void {
+export function drawCrab(ctx: Ctx, x: number, y: number, clock: number, holds: 'bottle' | 'thistle' | null): void {
   under(ctx, x, y, 24);
   const [lift, wave, step, blink] = [sway(clock, 2.4, 1), sway(clock + 1.1, 2.4, 1), round(clock, 1.6, 8) === 0 ? 1 : 0, now(clock, 1.1, 0.985)];
   show(ctx, x, y, ['crab', holds, lift, wave, step, blink].join(), () => crab(holds, lift, wave, step, blink));
@@ -778,6 +816,47 @@ export function drawDog(ctx: Ctx, x: number, y: number, talking: boolean, clock:
   const sniff = talking ? 0 : [0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0][round(clock, 2.4, 12)];
   const [wag, breath, blink] = [sway(clock, talking ? 14 : 9, 2), +now(clock, 1.9, 0.2), now(clock, 1.6, 0.985)];
   show(ctx, x, y, ['dog', mouth, sniff, wag, breath, blink, face, nose].join(), () => dog(mouth, sniff, wag, breath, blink, face, nose));
+}
+
+/** Down, with his chin on the floor and his eyes on somebody. */
+function lies(mouth: Mouth, wag: number, breath: number, blink: boolean, face: 1 | -1): Picture {
+  const sheet = new Sheet(face > 0 ? -1 : 1, 108, 40);
+  sheet.limb(4, BROWN, 26, -3, 33, -3, 38, -5 - wag);
+  sheet.limb(3, FUR, 39, -6 - wag, 42, -8 - wag * 2);
+  sheet.next();
+  shape(sheet, BROWN[1], -12, 0, -14, -9, -6, -15 - breath, 10, -14 - breath, 22, -13, 29, -6, 29, 0);
+  shape(sheet, BROWN[0], -6, -15 - breath, 10, -14 - breath, 20, -13, 16, -11, -4, -12);
+  shape(sheet, BROWN[2], -12, 0, -10, -4, 12, -3, 12, 0);
+  sheet.next();
+  shape(sheet, BROWN[1], 10, -3, 13, -10, 20, -12, 27, -8, 28, 0, 9, 0);
+  shape(sheet, BROWN[0], 13, -10, 20, -12, 25, -9, 18, -10);
+  sheet.next();
+  sheet.box(6, -3, 12, 3, FUR);
+  // Both paws out in front, and the rest of him on top of them.
+  sheet.next();
+  sheet.box(-38, -3, 26, 3, [FUR[1], FUR[2], FUR[2]]);
+  sheet.next();
+  sheet.box(-34, -2, 24, 3, FUR);
+  for (const dx of [-32, -30]) sheet.box(dx, 0, 1, 1, FUR[2]);
+  const [hx, hy] = [-32, -20];
+  sheet.next();
+  shape(sheet, ramp('#d9443f', '#9c2f44'), hx + 16, hy + 8, hx + 23, hy + 6, hx + 24, hy + 16, hx + 17, hy + 18);
+  sheet.next();
+  shape(sheet, EAR, hx + 5, hy + 2, hx + 1, hy + 4, hx - 1, hy + 9, hx, hy + 14, hx + 3, hy + 14, hx + 5, hy + 8);
+  const rows = rowsOf(DOG);
+  if (blink) for (const j of [5, 6]) rows[j] = rows[j].replace(/[EK]/g, 'h');
+  draw(sheet, DOG_PAINT, rowsOf(DOG_JAW[mouth]), hx, hy + rows.length);
+  sheet.join();
+  draw(sheet, DOG_PAINT, rows, hx, hy);
+  sheet.next();
+  shape(sheet, EAR, hx + 16, hy + 1, hx + 20, hy + 2, hx + 24, hy + 8, hx + 24, hy + 15, hx + 21, hy + 18, hx + 18, hy + 14, hx + 18, hy + 7);
+  return sheet.finish();
+}
+export function drawLying(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, face: 1 | -1): void {
+  under(ctx, x, y, 52);
+  const mouth = mouthAt({ talking, clock });
+  const [wag, breath, blink] = [sway(clock, 3, 1), +now(clock, 1.6, 0), now(clock, 1.6, 0.985)];
+  show(ctx, x, y, ['lies', mouth, wag, breath, blink, face].join(), () => lies(mouth, wag, breath, blink, face));
 }
 
 /** The happiest anybody has ever been in this house: on his back, with all four feet somewhere else. */
@@ -1143,7 +1222,16 @@ export function drawHat(ctx: Ctx, x: number, y: number, tenant: { laughing: bool
 }
 
 /** A cask as big as `size` says, of oak that has been somewhere. With no label on it, it has no lid either. */
-export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: string): void {
+/** What it is lettered in, which is what is in the tin. */
+export const WHITE = '#f1f5f2';
+export function lettered(ctx: Ctx, text: string, x: number, y: number): void {
+  for (const [dx, dy] of [[0, PIXEL], [PIXEL, 0], [-PIXEL, 0], [0, -PIXEL]]) words(ctx, text, x + dx, y + dy, 9, '#6d3a30');
+  words(ctx, text, x, y, 9, WHITE);
+}
+/** What was wiped off it that night, before it was right: all of it that is left is a smear, and a drop that got away. */
+export const smudgeOf = (s: { asked: readonly string[] }): number => (s.asked.includes('lid.sorry') ? 1 : 0) + (s.asked.includes('lid.drink') ? 2 : 0);
+
+export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: string, smudge = 0): void {
   under(ctx, x, y, 30 * size);
   show(ctx, x, y, `cask${size}${label ? 'full' : 'empty'}`, () => {
     const sheet = new Sheet(1, 60, 70);
@@ -1194,7 +1282,9 @@ export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: st
     }
     return sheet.finish();
   });
-  if (!label) return;
+  if (smudge & 1) for (const [dx, dy, w, h] of [[-15, -43, 8, 2], [-13, -41, 10, 2], [-15, -39, 2, 6], [-11, -39, 2, 12]]) slab(ctx, '#dcc3a0', x + dx, y + dy, w, h);
+  if (smudge & 2) for (const [dx, dy, w, h] of [[3, -17, 12, 2], [5, -15, 8, 2], [11, -13, 2, 4], [7, -13, 2, 8]]) slab(ctx, '#dcc3a0', x + dx, y + dy, w, h);
+  if (!label.trim()) return;
   // Four letters are as many as go between its edges, so a longer word is broken there.
   const rows = label.split(' ').flatMap(word => word.match(/.{1,4}/gu)!);
   // An accent wants a pixel more over it, and two lines can stand farther apart than three.
@@ -1202,13 +1292,13 @@ export function drawCask(ctx: Ctx, x: number, y: number, size: number, label: st
   let foot = -Math.round(size * 17.5) - Math.floor(gaps.reduce((n, g) => n + g) / 2);
   rows.forEach((row, i) => {
     foot += gaps[i];
-    words(ctx, row, x, y + foot * PIXEL, 9, '#4a1f24');
+    lettered(ctx, row, x, y + foot * PIXEL);
   });
 }
 
 /** For the test. */
 export const ANIMALS: readonly Drawing[] = [
-  ...drawings(COW_PAINT, COW, COW_EYES, ...Object.values(JAW)), ...drawings(DONKEY_PAINT, DONKEY, ...Object.values(DONKEY_JAW)), ...drawings(DROP, DRIP), ...drawings(GULL_PAINT, GULL, GULL_HEAD, GULL_LAUGH),
+  ...drawings(COW_PAINT, COW, COW_EYES, ...Object.values(JAW)), ...drawings(DONKEY_PAINT, DONKEY, ...Object.values(DONKEY_JAW)), ...drawings(DROP, DRIP), ...drawings(GULL_PAINT, GULL, GULL_HEAD, GULL_LAUGH, SWALLOWED),
   ...drawings(CRAB_PAINT, CRAB, EYES, EYES_SHUT, CLAW, BOTTLE), ...drawings(FLOWER_PAINT, FLOWER), ...drawings(DOG_PAINT, DOG, ...Object.values(DOG_JAW)), ...drawings(SHEEP_PAINT, SHEEP), ...drawings(CAT_PAINT, CAT),
   ...drawings(HAT_PAINT, HAT, HAT_SAT_ON, ...FEATHERS, ...FLATTENED, CUSHION, PLUMPED), ...drawings(TIN_PAINT, TIN)
 ];

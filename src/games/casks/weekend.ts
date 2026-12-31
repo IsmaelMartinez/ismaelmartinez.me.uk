@@ -6,6 +6,7 @@
 import { again, ask, asked, change, cue, flag, gain, has, lose, oneTomato, paco, say, times, type Beat, type Item, type Story, type Verb } from './beats';
 import type { LineKey } from './lines/en';
 import type { Place, Spot } from './places';
+import { SHOWN } from './replies';
 import { goTo } from './ways';
 
 /** Whether she would tell him about it, which is after tea. */
@@ -48,7 +49,8 @@ export function outside(s: Story, verb: Verb, item?: Item): Beat[] | null {
   }
   if (!begun(s)) return null;
   if (!s.flags.dug) {
-    if (item) return paco(item === 'empty' || item === 'full' ? 'wreck.cask' : 'wreck.sandAny');
+    if (item === 'empty' || item === 'full') return paco('wreck.cask');
+    if (item) return [...paco(times(s, 'pushed') % 2 ? 'wreck.sandAny2' : 'wreck.sandAny'), again('pushed')];
     if (verb === 'look') return paco('look.wreckSand');
     if (verb !== 'use') return null;
     return s.weather === 'wind' ? blown(s, s.place, s.weather) : paco('use.wreckSand');
@@ -77,7 +79,8 @@ const RINGS = ['use.service', 'use.service2', 'use.service3'] as const;
 export function aboard(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
   if (spot === 'hatch' && verb === 'use' && !item) return goTo(s, 'beach');
   if (spot === 'waiter' || spot === 'case') {
-    if (item && tipped(s)) return paco('waiter.enough');
+    // What he has an opinion of he has it of still, and it is only money that he will not take twice.
+    if (item && tipped(s) && !SHOWN.waiter!.includes(item)) return [...paco(times(s, 'enough.waiter') % 2 ? 'waiter.enough2' : 'waiter.enough'), again('enough.waiter')];
     if (item === 'pound' || item === 'tomato' || item === 'rubbed') return tip(s, item);
     if (item) return null;
     if (spot === 'case') return verb === 'use' || verb === 'take' ? [...paco('take.case'), ask('waiter')] : null;
@@ -91,7 +94,7 @@ export function aboard(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | 
     return [cue('bell'), ...(n === 1 ? say('title', RINGS[n]) : paco(RINGS[n])), again('service')];
   }
   // Somebody did leave him one, and he has never looked.
-  if (spot === 'tables' && (verb === 'use' || verb === 'take') && asked(s, 'waiter') && !tipped(s)) return [...paco('tables.tip'), ...tip(s, 'pound')];
+  if (spot === 'tables' && (verb === 'use' || verb === 'take') && asked(s, 'waiter') && !tipped(s)) return [...paco('tables.tip'), gain('pound'), ...tip(s, 'pound')];
   if (verb === 'use' && spot === 'notice') return [...paco('use.notice'), ask('straight')];
   if (verb === 'use' && USED.includes(spot)) return paco(`use.${spot}` as LineKey);
   if (verb === 'take' && TAKEN.includes(spot)) return paco(`take.${spot}` as LineKey);

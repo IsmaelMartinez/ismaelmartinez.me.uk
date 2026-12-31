@@ -25,7 +25,7 @@ describe('Two Casks: the weather, asked for', () => {
     }
     expect(play(s, 'moan', 'sky')).toEqual(['order.learn', 'order.ask1']);
     expect(s.weather).toBe('fog');
-    expect(choices(s).map(c => c.id)).toEqual(['sun', 'rain', 'wind', 'bye']);
+    expect(choices(s).map(c => c.id)).toEqual(['sun', 'rain', 'wind', 'shout', 'bye']);
     expect(pick(s, 'wind')).toEqual(['ask.weather.wind', 'order.wind']);
     expect([s.weather, s.talk]).toEqual(['wind', null]);
     // It does not need telling how it works again, and he does not work himself up to it every time.
@@ -43,7 +43,7 @@ describe('Two Casks: the weather, asked for', () => {
       const s = staged('beach', weather, ['cowGone'], []);
       s.asked = [...ALL_MOANED];
       play(s, 'moan', 'sky');
-      expect(pick(s, 'bye').some(l => l.startsWith('moan.'))).toBe(true);
+      expect(pick(s, 'shout').some(l => l.startsWith('moan.'))).toBe(true);
       expect([s.weather, s.talk]).toEqual([SPITE[weather], null]);
     }
   });

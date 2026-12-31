@@ -72,3 +72,19 @@ export function laidOut<C extends { id: string }>(who: Talker | null, all: reado
   const near = now.slice(0, MANY - 2);
   return { list: [...near, ...last], away: list.length - near.length };
 }
+
+/** Where he had got to, for whoever comes back to it: the last thing that anybody would remember. */
+export function whereabouts(s: Pick<Story, 'place' | 'flags' | 'asked' | 'count'>): LineKey {
+  const f = s.flags;
+  if (s.place === 'night') return 'ui.where.night';
+  if (s.place === 'butcher' && f.packed && !f.aired) return 'ui.where.ham';
+  if (s.count.ended) return 'ui.where.back';
+  if (f.against) return 'ui.where.tuesday';
+  if (f.washed) return 'ui.where.washed';
+  if (s.place === 'house') return s.asked.includes('avia.table') ? 'ui.where.sink' : 'ui.where.dinner';
+  if (f.crossed) return 'ui.where.crossed';
+  if (f.down) return 'ui.where.hill';
+  if (f.hat) return 'ui.where.steeple';
+  if (f.bill) return 'ui.where.bill';
+  return f.quest ? 'ui.where.quest' : 'ui.where.beach';
+}

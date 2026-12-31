@@ -20,6 +20,7 @@ import { crease, facet, tonesOf } from './limbs';
 import type { LineKey } from './lines/en';
 import { CAST, drawPaco, passer, person } from './people';
 import { stamp, within } from './pixels';
+import { dimly } from './dimly';
 import { H, W, WIDTH } from './places';
 import type { Frame, Mouth } from './render';
 import { LIGHT } from './scene';
@@ -43,7 +44,9 @@ const LOOKS = { ...CAST, quim: DRY, carme: CARME.stands } as const satisfies Rec
 type Guest = 'nuria' | 'carme' | 'granny' | 'fisher' | 'lawyer' | 'hamish' | 'dolors' | 'captain' | 'quim';
 
 /** Where they are when the sun comes in, and where they sit down to their tea. */
-const PARTY: Readonly<Record<Guest, number>> = { nuria: 126, carme: 177, granny: 236, fisher: 290, lawyer: 332, hamish: 386, dolors: 510, captain: 572, quim: 640 };
+const PARTY: Readonly<Record<Guest, number>> = { nuria: 126, carme: 177, granny: 236, fisher: 290, lawyer: 340, hamish: 386, dolors: 510, captain: 572, quim: 640 };
+/** And how far into the room, since they have made a ring round him: the ends of it come forward, and the lawyer has got behind something large. */
+export const RING: Readonly<Record<Guest, number>> = { nuria: 314, carme: 310, granny: 304, fisher: 300, lawyer: 291, hamish: 298, dolors: 302, captain: 307, quim: 311 };
 const TEA: Readonly<Record<Exclude<Guest, 'captain'>, readonly [x: number, head: number]>> = { hamish: [316, 210], granny: [374, 218], fisher: [420, 214], lawyer: [466, 222], dolors: [514, 228], quim: [566, 216], carme: [618, 232], nuria: [668, 240] };
 /** The only chair there is, once he has been told, and where he stands about until then. */
 const CHAIR = 722;
@@ -223,6 +226,8 @@ function duster(ctx: Ctx, x: number, y: number, t: number): void {
     ....kkkkk....`, { k: '#4e1f34', p: '#ffc4b4', P: '#ee8a7c', Q: '#b44f58' }, x + wag, y - 30);
 }
 
+/** What the shop does to whoever is in it with the lamp off, and what comes in at the window. */
+const [DIM, RIM] = ['rgba(44,52,108,0.4)', '#a9c0e6'];
 /** Paco on a hook, being pink. */
 export function drawHidden(ctx: Ctx, f: Frame): void {
   const key = f.line?.key ?? '';
@@ -231,7 +236,7 @@ export function drawHidden(ctx: Ctx, f: Frame): void {
   const { canvas, ox, oy } = atWork(task, { face: 1, talking: f.speaking === 'paco' && task !== 'stiff', clock: f.still ? 0 : f.clock, boot: f.paco.boot, shod: f.paco.shod });
   stroke(ctx, '#33293c', 4, SPARE, RAIL, SPARE + swing - 6, 172);
   stroke(ctx, '#c4ced8', 2, SPARE, RAIL, SPARE + swing - 6, 172);
-  stamp(ctx, canvas, SPARE + swing, 228 - (key === 'own.breath' ? 2 : 0), ox, oy);
+  dimly(ctx, DIM, RIM, c => stamp(c, canvas, SPARE + swing, 228 - (key === 'own.breath' ? 2 : 0), ox, oy));
 }
 
 /** Somebody known by nothing but his edges. */
@@ -339,18 +344,18 @@ function party(ctx: Ctx, f: Frame, says: Says): void {
     const at = key === 'air.look' ? (age < 1.5 ? 0 : WIDE) : speaker !== null && speaker !== x ? speaker : mine && f.paco.x < 420 ? f.paco.x : key?.startsWith('air.') ? 444 : f.paco.x;
     const face = at < x ? -1 : 1;
     const p: Pose = { face, clock: f.still && !says(who) ? 0 : f.clock + x, talking: says(who), arms: ARMS[key!]?.[who] ?? handsOf(who, f) ?? (key?.startsWith('air.upset') && who === 'hamish' ? 'fold' : 'down'), stride: comes < 1 ? x : undefined };
-    if (fed && who === 'carme') person(ctx, x, 306, CARME.floor, { ...p, face: -1 });
-    else if (fed) floored(ctx, x - 8, 308, CAST.nuria, 'nuria', { ...p, face: 1 });
-    else if (who === 'granny') enthroned(ctx, x, 304, p);
+    if (fed && who === 'carme') person(ctx, x, 306, CARME.floor, { ...p, face: says(who) ? face : -1 });
+    else if (fed) floored(ctx, x - 8, 308, CAST.nuria, 'nuria', { ...p, face: says(who) ? face : 1 });
+    else if (who === 'granny') enthroned(ctx, x, RING.granny, p);
     else if (who === 'quim' && sat) {
       crated(ctx, x);
       person(ctx, x, 282, DRY, { ...p, sitting: true });
-    } else person(ctx, x, who === 'lawyer' || who === 'captain' ? 300 : 304, who === 'captain' ? herLook(f.story) : LOOKS[who], p);
-    if (who === 'nuria' && !fed) banana(ctx, x + face * 14, 262);
+    } else person(ctx, x, RING[who], who === 'captain' ? herLook(f.story) : LOOKS[who], p);
+    if (who === 'nuria' && !fed) banana(ctx, x + face * 14, RING.nuria - 42);
     if (who === 'lawyer' && key === 'air.abstain') for (let i = 0; i < 3; i++) {
-      slab(ctx, '#33202c', x + 18 + i * 4, 250 - i * 4, 18, 24);
-      slab(ctx, '#fffaf0', x + 20 + i * 4, 252 - i * 4, 14, 20);
-      for (const d of [4, 8, 12]) slab(ctx, '#9aa4b8', x + 22 + i * 4, 252 + d - i * 4, 10, 1);
+      slab(ctx, '#33202c', x + 18 + i * 4, 241 - i * 4, 18, 24);
+      slab(ctx, '#fffaf0', x + 20 + i * 4, 243 - i * 4, 14, 20);
+      for (const d of [4, 8, 12]) slab(ctx, '#9aa4b8', x + 22 + i * 4, 243 + d - i * 4, 10, 1);
     }
   }
   if (f.story.flags.against) return;
@@ -544,7 +549,7 @@ function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
       const p: Pose = { face: x > PARTY[who] ? 1 : -1, clock: f.clock + x, stride: come > 0 ? at : undefined, arms: 'down' };
       // She does not go anywhere without it, and nobody has offered to carry it.
       if (who === 'granny') chair(ctx, at - 22, 292, 1);
-      person(ctx, at, 304, LOOKS[who], p);
+      person(ctx, at, RING[who] + (304 - RING[who]) * come, LOOKS[who], p);
       continue;
     }
     const p: Pose = {
@@ -632,7 +637,7 @@ export function butcherLook(s: Story, line: LineKey | null, age: number): number
 }
 
 /** Whether it is a picture of its own, with no shop in front of it. */
-export const butcherClose = (f: Frame): boolean => ['thin', 'huge', 'bread', 'hand'].includes(closing(f)!);
+export const butcherClose = (f: Frame): boolean => ['thin', 'huge', 'bread', 'hand', 'clasp'].includes(closing(f)!);
 /** Whether he is in one of these, and is not to be drawn a second time. */
 export const butcherHas = (f: Frame): boolean => f.story.place === 'butcher' && !f.story.away && (!!working(f) || closing(f) !== null);
 
@@ -781,9 +786,14 @@ export function drawButcher(ctx: Ctx, f: Frame, weather: Weather, t: number, say
       if (i % 2) poly(ctx, ['', '#8a3440', '', '#33405a', '', '#3f6052'][i], x - 9, y + 2, x - 6, y - 6, x + 6, y - 6, x + 9, y + 2);
     }
   });
-  hung(ctx, f, says, t);
-  if (packed) return packedIn(ctx, t, 1);
-  caller(ctx, f, says, t);
+  if (packed) {
+    hung(ctx, f, says, t);
+    return packedIn(ctx, t, 1);
+  }
+  dimly(ctx, DIM, RIM, c => {
+    hung(c, f, says, t);
+    caller(c, f, says, t);
+  });
   // With the fog at the window there is only the lamp over the steak.
   if (key === 'pack.bell' || key === 'pack.sorry' || key === 'pack.queue') return packedIn(ctx, t, key === 'pack.bell' ? (f.still ? 1 : Math.min(0.99, age / 3.4)) : 1);
   if (weather === 'fog') slab(ctx, 'rgba(24,20,48,0.26)', 0, 0, WIDE, H);

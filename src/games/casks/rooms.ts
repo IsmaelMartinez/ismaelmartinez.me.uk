@@ -40,7 +40,7 @@ function look(s: Story, spot: Spot): Beat[] | null {
       return s.weather === 'wind' ? paco('look.flockWind') : looks(s, spot, 'look.flock', 'look2.flock');
     case 'cow':
       // The same light as on the beach. She is used to it by now.
-      return round(s, 'look.cow', line('look.cowHome'), () => [cue('steak'), cue('moo'), ...say('cow', 'cow.moo'), ...paco('look.cowEyes')]);
+      return round(s, 'look.cow', line('look.cowHome'), () => [cue('steak'), cue('moo'), ...say('cow', 'cow.moo'), ...paco('look.cowEyes')], line('look2.cowHome'));
     // The house.
     case 'clock': return paco(washed ? 'look.clockGoing' : 'look.clock');
     case 'ferran': return paco(washed ? 'look.ferranDone' : times(s, 'ferran') ? 'look.ferranFed' : 'look.ferran');
@@ -115,6 +115,8 @@ function take(s: Story, spot: Spot): Beat[] | null {
   const { angels, washed } = s.flags;
   switch (spot) {
     case 'sky': return s.place === 'house' ? paco('take.night') : null;
+    // The first thing anybody would go for is his own, once there is a peg for it.
+    case 'coats': return paco(washed ? 'take.coatsHat' : 'take.coats');
     case 'samples': return upTo(s, 'sampled', line('take.samples'), line('take.samples2'), line('take.samples3'));
     case 'angels': return paco(angels ? 'take.angelsUp' : 'take.angels');
     case 'basin': return paco(washed ? 'take.basinDone' : 'take.basin');
@@ -122,7 +124,7 @@ function take(s: Story, spot: Spot): Beat[] | null {
     case 'dresser': return [...say('avia', 'take.dresser'), ...paco('take.dresser2')];
     case 'yard': case 'book': case 'copper': case 'hook': case 'patch': case 'rack':
     case 'lane': case 'bridge': case 'burn': case 'signpost': case 'still': case 'gate': case 'goat': case 'cow': case 'flock':
-    case 'troll': case 'front': case 'plant': case 'telescope': case 'family': case 'soup': case 'ferran': case 'avia': case 'dog': case 'trapdoor': case 'coats':
+    case 'troll': case 'front': case 'plant': case 'telescope': case 'family': case 'soup': case 'ferran': case 'avia': case 'dog': case 'trapdoor':
       return paco(`take.${spot}`);
     default: return null;
   }

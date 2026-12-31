@@ -192,6 +192,7 @@ export function butcher(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] |
     if (spot === 'street' && verb === 'use' && !item) return [cue('door'), ...goTo(s, 'square')];
     if (spot === 'carme') return verb === 'look' ? paco('look.carmeAfter') : say('carme', oneOf(s, done ? 'carme.list' : 'carme.airing', 'carme.dog'));
     if (spot === 'hams' && verb === 'look') return paco('look.hamsAfter');
+    if ((spot === 'scales' || spot === 'block') && verb === 'look') return paco(`look.${spot}After`);
     if (spot === 'hams' && verb === 'use') return paco('use.hamsAfter');
     if (spot === 'slate' && verb === 'look') return paco(done ? 'look.slateWeek' : 'look.slateAfter');
   } else if (light) {

@@ -5,6 +5,7 @@
  */
 import { slab, tone, within, type Ctx } from './brush';
 import { drier, outlook, plates } from './inside';
+import { turnedTo } from './gaze';
 import { person } from './people';
 import { PLUMBER, type Job } from './plumber';
 import type { Frame } from './render';
@@ -129,7 +130,7 @@ export function drawPlumbing(ctx: Ctx, f: Frame, t: number, shaken: number, talk
     slab(ctx, '#8a5a40', 912, 152, 4, 4);
     if (!coated) picture(ctx, COAT, COAT_PAINT, 904, 148);
   }
-  const him = (job: Job, x: number, y: number) => person(ctx, x, y, PLUMBER[job], { face: -1, clock, talking });
+  const him = (job: Job, x: number, y: number) => person(ctx, x, y, PLUMBER[job], { face: job === 'washes' || job === 'turns' ? -1 : turnedTo(f, 'plumber', x, -1), clock, talking });
   if (over) {
     // Up through the middle of them, with a saucer or two going by.
     const up = Math.min(1, line === 'glass.lovely' ? age / 0.5 : 1);
@@ -174,6 +175,16 @@ export function drawPlumbing(ctx: Ctx, f: Frame, t: number, shaken: number, talk
   if (coated && line !== 'glass.kept') him('coat', 954, 304);
   else if (line === 'glass.kept') him('coat', 940, 304);
   else if (served || line === 'glass.dries') him(talking ? 'stands' : 'washes', 954, 304);
+  if (served && coated) {
+    // Shut off, and with one more to say, and then one more.
+    const k = f.still ? 0.3 : (t * 0.55) % 1;
+    const y = 214 + (k < 0.6 ? Math.round(k * 5) : Math.round(((k - 0.6) / 0.4) ** 2 * 7) * 2 + 3);
+    if (k < 0.94) {
+      slab(ctx, '#2f6f96', 912, y - 2, 8, 8);
+      slab(ctx, '#c4ecf2', 914, y - 2, 4, 6);
+      slab(ctx, '#ffffff', 914, y, 2, 2);
+    } else for (const [dx, dy] of [[-8, 0], [10, 0], [-2, -4]]) slab(ctx, '#eafafc', 914 + dx, 226 + dy, 4, 2);
+  }
   if ((served || line === 'glass.pipes') && !coated && line !== 'glass.dries') {
     // It runs, and it runs into the sink.
     slab(ctx, '#c4ecf2', 914, 214, 4, 12);

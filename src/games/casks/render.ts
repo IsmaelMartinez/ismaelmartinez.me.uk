@@ -22,6 +22,7 @@ import { drawCaller, drawMum, inTheBox, MUM_WORDS, onThePhone } from './mum';
 import { CAPTION, drawPromises, reading } from './papers';
 import { inked, PIXEL, stamp, within } from './pixels';
 import { paco } from './paco';
+import { turnedTo } from './gaze';
 import { BANK, bathing, BURN, ENTRY, H, hatted, headIn, HEADS, held, HURLED, PLACE_NAMES, seated, SETTLED as MOVED_IN, SPLASH, STEEPLE, W } from './places';
 import { createFog, murk, whole, type Murk } from './fog';
 import { createShop } from './keeping';
@@ -468,7 +469,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     const up = off !== null || f.line?.key === 'court.stands';
     const gone = !!flags.courted && weather === 'rain' && !up;
     if (flags.served) drawVan(ctx, 1430, 298, t);
-    if (weather === 'rain') drawBooth(ctx, says('captain') ? 'captain' : says('fisher') ? 'fisher' : null, [own(f, 'captain'), own(f, 'fisher')], gone, !!flags.weekend);
+    if (weather === 'rain') drawBooth(ctx, says('captain') ? 'captain' : says('fisher') ? 'fisher' : null, [own(f, 'captain'), own(f, 'fisher')], gone, !!flags.weekend, turnedTo(f, 'captain', 1326, -1));
     else {
       if (flags.courted) drawShelves(ctx);
       if (f.line && INSPECTED.includes(f.line.key)) drawInspection(ctx, f.line.key, f.line.age, says('captain'), own(f, 'captain'), f.still);
@@ -589,7 +590,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     const ran = up && !!s.flags.gullGone;
     const how = caberOf(f, ran);
     person(ctx, ran ? BELOW : late(s) ? 482 : 702, 300, how ? HAMISH[how] : CAST.hamish, {
-      face: how && how !== 'covers' && !ran ? upwind : ran || f.paco.x < 690 && (!late(s) || f.paco.x < 482 || !f.speaking) ? -1 : 1, clock: own(f, 'hamish'), talking: says('hamish'), arms: agape && !how && !says('hamish') ? (ran && f.cued?.name !== 'cheer' ? 'hips' : 'up') : armsOf('hamish', f) ?? 'hips'
+      face: how && how !== 'covers' && !ran ? upwind : turnedTo(f, 'hamish', ran ? BELOW : late(s) ? 482 : 702, ran || f.paco.x < 690 && (!late(s) || f.paco.x < 482 || !f.speaking) ? -1 : 1), clock: own(f, 'hamish'), talking: says('hamish'), arms: agape && !how && !says('hamish') ? (ran && f.cued?.name !== 'cheer' ? 'hips' : 'up') : armsOf('hamish', f) ?? 'hips'
     });
     drawTower(ctx, 932, 300, !!s.flags.fed, says('tower'), own(f, says('nuria') ? 'nuria' : 'tower'), says('nuria') ? 'speaks' : f.paco.turn && f.paco.x > 790 ? 'ducks' : 'reaches', f.line ? SCORES[f.line.key] : undefined);
     snailOn(ctx, s, 'down', f.clock);
@@ -603,7 +604,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (!s.flags.fed) {
       placard(ctx, 854, 299);
       words(ctx, signed('no'), 854, 275, 9.5, '#c9453d');
-      person(ctx, 825, 285, CAST.nuria, { face: f.paco.x > 850 && f.line ? 1 : -1, clock: own(f, 'nuria'), talking: says('nuria'), arms: armsOf('nuria', f) ?? 'fold' });
+      person(ctx, 825, 285, CAST.nuria, { face: turnedTo(f, 'nuria', 825, f.paco.x > 850 ? 1 : -1), clock: own(f, 'nuria'), talking: says('nuria'), arms: armsOf('nuria', f) ?? 'fold' });
     }
   }
 

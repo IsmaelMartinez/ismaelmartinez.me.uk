@@ -38,13 +38,12 @@ function drift(c: Ctx, x: number, foot: number, long: number, high: number, way:
   const tall = (u: number, i: number) => heaps.reduce((top, [at, r, k]) => (Math.abs(i - at) < r ? Math.max(top, Math.sqrt(1 - ((i - at) / r) ** 2) * k * (high / 2) * (1 - 0.7 * u * u)) : top), (high / 9) * Math.max(0, 1 - u * u) + rough(i, 5, salt) * 0.8);
   for (let i = -wide; i <= wide; i++) {
     const [now, next] = [tall(i / wide, i), tall((i + way * 3) / wide, i + way * 3)];
-    const drop = 1 + rough(i, 9, salt + 7) * 3 * (1 - (i / wide) ** 2);
+    // As flat underneath as if it had been set down on something.
+    const drop = 1;
     for (let j = -Math.round(now); j < drop; j++) {
       const deep = (j + now) / (high / 2);
       const k = 0.78 - deep * 0.8 + Math.max(-0.2, Math.min(0.26, (now - next) * 0.09));
       const step = k + weave(i + 400, j + 200) * 0.16;
-      // Where it gives out it does so a dot at a time.
-      if (j > 0 && weave(i + 401, j + 202) + 0.5 > 1 - j / drop) continue;
       slab(c, SILVER(step), Math.round(x / 2 + i) * 2, Math.round(foot / 2 + j) * 2, 2, 2);
     }
   }
@@ -110,22 +109,27 @@ function tide(c: Ctx, edge: (x: number) => number): void {
   for (let x = 240; x < 896; x += 2) slab(c, '#8a745f', x, tideAt(x), 2, 4 + Math.round(1 + Math.sin(x * 0.04)) * 2);
 }
 
-/** Somebody's shape: a head, two elbows and two heels, deeper than the sand round them and with the moon along the far edge. */
+/** Somebody's shape, seen from above: a head, one arm flung out and one by his side, two legs, and at the end of them one shoe and five toes. */
 function hollow(c: Ctx): void {
   const [x, y] = [HOLLOW[0] / 2, HOLLOW[1] / 2];
   const shape = rowsOf(`
-    ...............rrrrrr.....................
-    ......rrrr....rddddddr......rrrrrrrrr.....
-    ....rrddddrrrrdddddddddrrrrrdddddddddrrr..
-    ...rddddddddddddddddddddddddddddddddddddr.
-    ..rdDDDDDddDDDDDDDDDDDDDDDDDDDDDDDDDDDddl.
-    ..rdDDDDDddDDDDDDDDDDDDDDDdddddddddddddl..
-    ..rdDDDDDddDDDDDDDDDDDDDDDDDDDDDDDDDDDDdl.
-    ...lddddddddDDDDDDDDDDDDdddddddddddddddl..
-    ....lllllllldddDDDDDDDdllllllllllllllll...
-    ............lldddddddl....................
-    ..............lllllll.....................`);
-  picture(c, shape, { r: '#8d6f58', d: '#a8855f', D: '#8a6a52', l: '#fdf0c4' }, x * 2 - 42, y * 2 - 13);
+    ...............rrrr..............................
+    ..............rddddr.............................
+    .............rdDDddr.............................
+    ............rdDDdr..............rrrrrr...........
+    ..rrrrr....rdDDdr..........rrrrrddddddrr..r.r....
+    .rdddddr...rDDdrrrrrrrrrrrrddddddDDDDdddrrdrdr...
+    rddDDDddr.rrDDddddddddddddddDDDDDDDDDDDDddddddr..
+    rdDDDDDdddddDDDDDDDDDDDDDDDDDDDDDDDdllllldddddl..
+    rdDDDDDDDDDDDDDDDDDDDDDDDDDDDDdlllll.....llll....
+    rdDDDDDdddddDDDDDDDDDDDDDDDDDDDdddrrrr...........
+    lddDDDddl.llDDDDDDDDDDDDDDDDDDDDDDDDddrrrrrr.....
+    .ldddddl...ldDDdlllllldddddDDDDDDDDDDDdddddddr...
+    ..lllll....ldDDddddddrr.llllldddDDDDDDDDDDDDddr..
+    ............lddDDDDDDddr.....lllllldddddDDDDDdl..
+    .............lllldddddl............lllllddddddl..
+    .................lllll..................llllll...`);
+  picture(c, shape, { r: '#8d6f58', d: '#a8855f', D: '#84654e', l: '#fdf0c4' }, x * 2 - 50, y * 2 - 18);
 }
 
 /** What stands still, a wash of night over it, and the sky behind it all. */
@@ -197,7 +201,25 @@ export function drawMoon(ctx: Ctx, m: Face): void {
   if (!m.pink) for (const dx of [-wide / 2 - 2, wide / 2]) slab(ctx, deep, x + dx, y + z(9) - 2, 2, 2);
 }
 
-const passing = kept(c => drift(c, 80, 54, 132, 52, 1, 23), 160, 80);
+/** The one she pulls over herself: three heaps on a flat foot, each with a lit side, a side of its own and a dark one, and silver along the top of it. */
+const passing = kept(c => {
+  const heap = (x: number, w: number, h: number) => {
+    const [l, r, y] = [x - w / 2, x + w / 2, 62 - h];
+    const at = (k: number) => Math.round((l + w * k) / 2) * 2;
+    const up = (k: number) => Math.round((y + h * k) / 2) * 2;
+    poly(c, '#e6effc', l, 62, l, up(0.5), at(0.1), up(0.22), at(0.3), y, at(0.64), y, at(0.88), up(0.2), r, up(0.52), r, 62);
+    poly(c, '#a9bfe4', l + 2, 62, l + 2, up(0.54), at(0.14), up(0.28), at(0.32), y + 4, at(0.62), y + 4, at(0.85), up(0.28), r - 2, up(0.56), r - 2, 62);
+    poly(c, '#cddbf4', l + 2, up(0.6), l + 2, up(0.54), at(0.14), up(0.28), at(0.32), y + 4, at(0.5), y + 4, at(0.3), up(0.34), at(0.2), up(0.6));
+    poly(c, '#6f8cc6', at(0.46), 62, at(0.6), up(0.5), at(0.72), up(0.34), at(0.85), up(0.28), r - 2, up(0.56), r - 2, 62);
+  };
+  // Low enough for what has gone pink to look over the top of it.
+  heap(120, 58, 24);
+  heap(40, 62, 28);
+  heap(80, 72, 38);
+  poly(c, '#5b7ab8', 12, 54, 36, 50, 62, 56, 92, 50, 118, 56, 148, 52, 150, 62, 8, 62);
+  poly(c, '#40589c', 8, 58, 44, 56, 96, 60, 152, 56, 156, 62, 4, 62);
+  slab(c, '#dbe6f8', 4, 62, 152, 2);
+}, 160, 80);
 /** A cloud with the moon on it. */
 export function puff(ctx: Ctx, x: number, y: number): void {
   // It comes and goes across her, so it is painted once and carried.

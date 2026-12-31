@@ -43,7 +43,7 @@ export const SPOTS = [
   'dry', 'hollow',
   // The saloon of the old ferry.
   'hatch', 'belts', 'notice', 'tables', 'service', 'roll', 'teapot', 'porthole', 'heap', 'case', 'waiter',
-  'van'
+  'van', 'snail'
 ] as const;
 export type Spot = (typeof SPOTS)[number];
 
@@ -101,7 +101,9 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     sign: { box: [1168, 208, 48, 84], stand: [1146, 314] },
     captain: { box: [1218, 210, 58, 90], stand: [1146, 314] },
     booth: { box: [1276, 178, 104, 118], stand: [1412, 316] },
-    van: { box: [1388, 246, 84, 54], stand: [1500, 318] }
+    van: { box: [1388, 246, 84, 54], stand: [1500, 318] },
+    // At the foot of the steps. He is small, and the button is as large as a thumb.
+    snail: { box: [584, 272, 44, 40], stand: [560, 318] }
   },
   pub: {
     sky: { box: [104, 122, 60, 66], stand: [134, 306] },
@@ -119,7 +121,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     dolors: { box: [706, 160, 58, 70], stand: [664, 316] },
     eggs: { box: [792, 196, 32, 36], stand: [840, 314] },
     ham: { box: [854, 22, 32, 38], stand: [858, 314] },
-    sink: { box: [864, 112, 124, 172], stand: [892, 310] }
+    sink: { box: [864, 112, 124, 172], stand: [876, 310] }
   },
   shop: {
     sky: { box: [104, 88, 112, 92], stand: [160, 306] },
@@ -136,6 +138,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     sky: { box: [0, 4, 1700, 110], stand: [600, 312] },
     sea: { box: [500, 164, 90, 34], stand: [580, 308] },
     lane: { box: [40, 196, 70, 104], stand: [70, 318] },
+    snail: { box: [100, 276, 44, 40], stand: [162, 320] },
     bridge: { box: [120, 196, 92, 104], stand: [244, 316] },
     burn: { box: [280, 316, 116, 44], stand: [214, 332] },
     troll: { box: [270, 114, 114, 160], stand: [240, 318] },
@@ -211,15 +214,15 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     urn: { box: [706, 176, 44, 38], stand: [776, 312] },
     block: { box: [782, 232, 62, 60], stand: [764, 316] },
     steak: { box: [796, 66, 66, 112], stand: [780, 310] },
-    nuria: { box: [104, 210, 46, 90], stand: [74, 324] },
-    carme: { box: [152, 198, 50, 102], stand: [74, 324] },
+    nuria: { box: [104, 220, 46, 90], stand: [74, 324] },
+    carme: { box: [152, 204, 50, 102], stand: [74, 324] },
     granny: { box: [208, 216, 58, 86], stand: [264, 330] },
-    fisher: { box: [266, 208, 44, 92], stand: [330, 326] },
-    lawyer: { box: [310, 194, 44, 106], stand: [330, 326] },
-    hamish: { box: [354, 180, 70, 122], stand: [448, 326] },
+    fisher: { box: [266, 204, 44, 92], stand: [330, 326] },
+    lawyer: { box: [310, 185, 44, 106], stand: [330, 326] },
+    hamish: { box: [354, 174, 70, 122], stand: [448, 326] },
     dolors: { box: [482, 194, 58, 106], stand: [448, 326] },
-    captain: { box: [546, 196, 54, 104], stand: [598, 326] },
-    quim: { box: [614, 206, 50, 94], stand: [598, 326] }
+    captain: { box: [546, 203, 54, 104], stand: [598, 326] },
+    quim: { box: [614, 213, 50, 94], stand: [598, 326] }
   },
   // The floor goes down to the right, and so does whoever walks on it.
   wreck: {
@@ -239,6 +242,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
   square: {
     sky: { box: [0, 4, 1500, 84], stand: [600, 312] },
     down: { box: [12, 172, 76, 122], stand: [52, 304] },
+    snail: { box: [84, 276, 44, 40], stand: [146, 320] },
     band: { box: [92, 190, 186, 108], stand: [298, 318] },
     stall: { box: [316, 188, 112, 108], stand: [456, 316] },
     banner: { box: [470, 100, 220, 34], stand: [456, 320] },
@@ -286,7 +290,7 @@ export const HEADS: Record<Place, Partial<Record<Cast, readonly [number, number]
   house: { avia: [404, 166], ferran: [634, 200], dog: [334, 262], lawyer: [560, 262] },
   hill: { troll: [300, 112], goat: [496, 196], sheep: [604, 246], cow: [1364, 164] },
   still: { gordon: [820, 76], remei: [894, 68], sheep: [626, 34] },
-  butcher: { nuria: [126, 212], carme: [177, 200], granny: [238, 214], lawyer: [332, 196], fisher: [290, 210], hamish: [386, 180], crowd: [444, 150], dolors: [510, 196], quim: [640, 208], captain: [572, 200] },
+  butcher: { nuria: [126, 222], carme: [177, 206], granny: [238, 214], lawyer: [340, 187], fisher: [290, 206], hamish: [386, 174], crowd: [444, 150], dolors: [510, 194], quim: [640, 215], captain: [572, 207] },
   wreck: { crab: [586, 244] },
   night: { gull: [894, 168], cow: [1254, 180], crab: [258, 282], donkey: [632, 124] },
   // Whoever is on the quay is seen through the telescope.

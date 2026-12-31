@@ -284,14 +284,22 @@ const TALL = 34;
 
 interface Head { n: number; x: number; dy: number }
 /** Who stands where in each row. */
-export const PLACED: readonly (readonly Head[])[] = RANKS.map(({ step }, r) => {
+const PLACED: readonly (readonly Head[])[] = RANKS.map(({ step }, r) => {
   const all: Head[] = [];
   for (let x = FROM + ((r * 3) % 7), i = 0; x < TO; x += step, i++) {
     const n = r * 97 + i;
-    all.push({ n, x: Math.round(x + (hash01(n, 23) - 0.5) * 3), dy: Math.round(hash01(n, 29) * 4 - 1.5) });
+    // People come in fives and sixes, and stand closer to who they came with than to anybody else.
+    const near = (((i + r * 2) % 5.5) / 5.5 - 0.5) * step * -1.5;
+    // There are those one cannot see past, those who cannot see, and the rest.
+    const tall = hash01(n, 29);
+    const height = tall < 0.2 ? -5 : tall > 0.76 ? 3 : 0;
+    all.push({ n, x: Math.round(x + near + (hash01(n, 23) - 0.5) * 1.6), dy: height + Math.round(hash01(n, 59) * 2 - 1) });
   }
   return all;
 });
+
+/** And in the dark, where they came in one at a time and nobody let anybody by: shoulder to shoulder, to the wall. */
+const PRESSED: readonly (readonly Head[])[] = PLACED.map((row, r) => row.map(({ n }, i) => ({ n, x: Math.round(FROM + ((r * 3) % 7) + i * RANKS[r].step + (hash01(n, 23) - 0.5) * 3), dy: Math.round(hash01(n, 29) * 4 - 1.5) })));
 
 const strips = new Map<string, HTMLCanvasElement>();
 const bench = (w: number, h: number): Ctx => {
@@ -308,25 +316,32 @@ function facing(way: Way, head: Head, him: number): 1 | -1 {
   return head.x * PIXEL < him ? 1 : -1;
 }
 
-/** Far back they are nothing but who they are: a hat, a bun, a bald head, in one tone of skin and one of coat, and the further off the nearer to the wall. */
-const BACKS = [['#a3939c', '#87798d', '#6f6480'], ['#a88f93', '#806f86', '#625675'], ['#b08d86', '#78647c', '#554868'], ['#bb8f7e', '#705a74', '#4a3d5c']] as const;
-function dimmed(c: Ctx, r: number): void {
+/** Far back each of them is a face, a coat, some hair and a hat, flat, in one of a few tones, and all of it nearer to the wall the further off they stand. */
+const FADES = [0.62, 0.48, 0.32, 0.16] as const;
+const THERE = { coats: ['#5c4c7c', '#43587c', '#7c4e62', '#4c6a66'], hair: ['#4a3850', '#8c6a5c', '#a79cae', '#3a3048'], hats: ['#b48a58', '#8c4454', '#3e4468', '#6c8a7c'], face: ['#e0a88a', '#d49a7e', '#b47c68'], ink: '#2c2440' } as const;
+function plain(n: number, r: number): { paint: Record<string, string>; ink: string } {
+  const soft = (color: string) => mix(color, '#a59aa6', FADES[r]);
+  const pick = (all: readonly string[], salt: number) => soft(all[Math.floor(hash01(n, salt) * all.length)]);
+  const [face, coat, hair, hat] = [pick(THERE.face, 13), pick(THERE.coats, 17), pick(THERE.hair, 11), pick(THERE.hats, 19)];
+  const ink = soft(THERE.ink);
+  const under = mix(coat, ink, 0.45);
+  const [lit, brim] = [mix(hat, '#ffffff', 0.16), mix(hat, ink, 0.4)];
+  return { ink, paint: { H: hair, h: hair, D: mix(hair, ink, 0.4), S: face, s: face, d: mix(face, ink, 0.4), n: face, k: ink, m: mix(face, ink, 0.6), M: ink, T: ink, E: mix(face, '#fff6ea', 0.6), P: face, C: coat, c: coat, e: under, w: mix(coat, '#fff6ea', 0.3), 1: lit, 2: hat, 3: brim, 4: lit } };
+}
+/** Whatever is in no colour of his is the line round him, and that is one more of them. */
+function inkOnly(c: Ctx, { paint, ink }: { paint: Record<string, string>; ink: string }): void {
   const image = c.getImageData(0, 0, c.canvas.width, c.canvas.height);
-  const [face, coat, ink] = BACKS[r].map(paintOf);
+  const whole = (color: string) => paintOf(color).slice(0, 3).join();
+  const known = new Set(Object.values(paint).map(whole));
+  const to = paintOf(ink);
   const { data } = image;
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 128) continue;
-    // Skin is the light, warm thing up there, and white hair is let go for the same.
-    const [red, green, blue] = [data[i], data[i + 1], data[i + 2]];
-    const to = red + green + blue < 215 ? ink : red > 150 && red > blue + 12 && green < red - 14 ? face : coat;
-    data.set([to[0], to[1], to[2], 255], i);
-  }
+  for (let i = 0; i < data.length; i += 4) if (data[i + 3] >= 128 && !known.has(`${data[i]},${data[i + 1]},${data[i + 2]}`)) data.set([to[0], to[1], to[2], 255], i);
   c.putImageData(image, 0, 0);
 }
 
 /** One row of them, doing one thing. */
-function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
-  const key = [r, mood.way, mood.mouth, mood.arms, mood.down, mood.stare, mood.way === 'him' || mood.way === 'chair' ? him : 0].join();
+function strip(r: number, mood: Mood, him: number, dark = false): HTMLCanvasElement {
+  const key = [dark, r, mood.way, mood.mouth, mood.arms, mood.down, mood.stare, mood.way === 'him' || mood.way === 'chair' ? him : 0].join();
   const known = strips.get(key);
   if (known) return known;
   const { close, haze } = RANKS[r];
@@ -335,10 +350,11 @@ function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
   const [w, h] = close ? [12, 18] : [9, 13];
   // Who has a child on his shoulders, so that somebody sees something.
   const carries = (n: number) => r === 4 && n % 9 === 4;
-  for (const head of PLACED[r]) {
+  for (const head of (dark ? PRESSED : PLACED)[r]) {
     const c = one;
     c.clearRect(0, 0, 36, 54);
-    const paint = paintFor(head.n, haze, '#9a8fa4');
+    const far = r < FADES.length ? plain(head.n, r) : null;
+    const paint = far?.paint ?? paintFor(head.n, haze, '#9a8fa4');
     if (mood.stare) paint.E = mix('#fffdf4', '#9a8fa4', haze * 0.4);
     const face = facing(mood.way, head, him);
     const rows = somebody(head.n, close, mood).map(row => (face < 0 ? [...row.padEnd(w, '.')].reverse().join('') : row));
@@ -406,9 +422,9 @@ function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
     }
     c.fillStyle = 'rgba(0,0,0,0)';
     outline(c);
+    if (far) inkOnly(c, far);
     all.drawImage(c.canvas, head.x - left - (w >> 1), 14 + head.dy - top + 2);
   }
-  if (r < BACKS.length) dimmed(all, r);
   strips.set(key, all.canvas);
   if (strips.size > 90) strips.delete(strips.keys().next().value!);
   return all.canvas;
@@ -460,7 +476,7 @@ function shape(i: number): HTMLCanvasElement {
   const known = strips.get(key);
   if (known) return known;
   const made = bench(WIDE, TALL + 30);
-  const lit = strip(of, { way: 'about' }, 0);
+  const lit = strip(of, { way: 'about' }, 0, true);
   made.drawImage(lit, 0, 0);
   made.globalCompositeOperation = 'source-in';
   made.fillStyle = mix(DARK, '#56608c', far);
@@ -513,7 +529,7 @@ export function inTheDark(ctx: Ctx, t: number, k = 1, from = 0, to: number = PAC
       const hips = close ? 39 : 33;
       const image = shape(r);
       let solid = true;
-      for (const { n, x } of PLACED[of]) {
+      for (const { n, x } of PRESSED[of]) {
         const a = (k - lands(n, x, r)) / WALKS;
         if (a <= 0) {
           solid = false;
@@ -531,7 +547,7 @@ export function inTheDark(ctx: Ctx, t: number, k = 1, from = 0, to: number = PAC
       }
     }
     if (r < 1) continue;
-    for (const { n, x, dy: up } of PLACED[of]) {
+    for (const { n, x, dy: up } of PRESSED[of]) {
       if (hash01(n + r, 61) < (close ? 0.3 : 0.5) || k < 0.74 + hash01(n + r, 89) * 0.24) continue;
       eyes(ctx, (x + aside) * PIXEL + (hash01(n, 31) > 0.5 ? -2 : -8), (y + dy + up + (close ? 6 : 4)) * PIXEL, n + r, t, close ? 6 : 4);
     }

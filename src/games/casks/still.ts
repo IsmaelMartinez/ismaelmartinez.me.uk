@@ -1,7 +1,7 @@
 /** The distillery: a copper still, a wall of barrels, a skylight, and two angels in the rafters. */
 import { hash01 } from '../engine';
 import type { Act } from './acting';
-import { angelLook, aside, attitude, DRAM, DRAM_PAINT, drawBundle, drawHalo, dust, feather, SEATED } from './angels';
+import { angelLook, aside, attitude, COMES, DRAM, DRAM_PAINT, drawBundle, drawHalo, dust, feather, SEATED } from './angels';
 import { dot, glow, masonry, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
 import { board, BRASS, corners, light, near, type Tint } from './inside';
 import { POSTURES } from './paco';
@@ -939,6 +939,19 @@ function smell(ctx: Ctx, got: number, t: number): void {
     dot(ctx, i % 2 ? '#ffe9a8' : '#f6a83c', RING[0] + (i - 2) * (5 + k * 7), 262 - Math.sin(k * Math.PI) * (10 + (i % 3) * 7));
   }
 }
+/** Gordon's nose, when he is holding a hand out. */
+const NOSE = [802, 114] as const;
+/** A thread of the same, from a glass to somebody's nose: thick where it leaves, in rags, and gone from the glass end first. */
+function wisp(ctx: Ctx, [x0, y0]: readonly [number, number], [x1, y1]: readonly [number, number], gone: number, t: number): void {
+  const long = Math.hypot(x1 - x0, y1 - y0);
+  for (let k = gone; k < 1; k += 1.6 / Math.max(20, long)) {
+    const ends = Math.min(1, k * 5, (1 - k) * 5);
+    const sway = Math.sin(k * long * 0.045 - t * 5) * 8 * ends;
+    const [cx, cy] = [Math.round((x0 + (x1 - x0) * k) / 2), Math.round((y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * long * 0.1 + sway) / 2)];
+    const wide = Math.round(1 + 2 * (1 - k) * ends);
+    for (let j = -wide; j <= wide; j++) if (weave(cx - Math.floor(t * 9), cy + j) + 0.5 >= (Math.abs(j) / (wide + 0.5)) * 0.8 - 0.1) dot(ctx, j < 0 ? '#fff0b4' : j ? '#b9632c' : '#f6a83c', cx * 2, (cy + j) * 2);
+  }
+}
 /** And at the other end it takes each of them by the nose. */
 function noses(ctx: Ctx, t: number): void {
   for (const x of [HIS[0], HERS[0]]) {
@@ -1073,12 +1086,15 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
     }
   }
   if (line === 'pour.share' || line === 'pour.done') {
-    // Off the end of the table by itself, and back with nothing in it but the light.
-    const [from, to] = line === 'pour.share' ? [0, 1] : [1, 0];
-    const k = from + (to - from) * near(age / 0.8);
-    const [gx, gy] = [Math.round((522 + (800 - 522) * k) / 2) * 2, Math.round((222 + (114 - 222) * k - Math.sin(k * Math.PI) * 40) / 2) * 2];
-    const full = line === 'pour.share' && age < 1.3;
-    if (k > 0) picture(ctx, SMALL, full ? { g: '#cfe2e8', w: '#f0f8f8', a: '#ffd47a', A: '#e89a34', b: '#a8c0cc' } : { g: '#cfe2e8', w: '#ffffff', a: '#dfeef2', A: '#c4d8e0', b: '#a8c0cc' }, gx, gy);
+    // Off the end of the table and up, by the smell of itself, which he has got hold of the other end of. Then it goes back with nothing in it but the light.
+    const comes = line === 'pour.share';
+    const k = comes ? near(age / COMES) : 1 - near(age / 0.8);
+    const e = k * k * (3 - 2 * k);
+    const [gx, gy] = [Math.round((524 + (NOSE[0] - 24 - 524) * e) / 2) * 2, Math.round((222 + (126 - 222) * e - Math.sin(k * Math.PI) * 30) / 2) * 2];
+    const paint = comes ? { g: '#cfe2e8', w: '#f0f8f8', a: '#ffd47a', A: '#e89a34', b: '#a8c0cc' } : { g: '#cfe2e8', w: '#ffffff', a: '#dfeef2', A: '#c4d8e0', b: '#a8c0cc' };
+    if (k > 0 && k < 1) inked(ctx, 'glass in the air', comes ? 1 : 0, gx + 6, gy + 4, [10, 8, 10, 10], c => picture(c, SMALL, paint, -6, -4));
+    // And the last of it straight from the one to the other.
+    if (comes && !f.still && age < COMES + 1) wisp(ctx, [gx + 6, gy - 4], NOSE, near((age - COMES) / 1), t);
   }
   const past = f.still ? 99 : f.clock - woken;
   if (past > 0.8 && past < 11) {

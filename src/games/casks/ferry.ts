@@ -7,8 +7,11 @@ import { summable } from './echoes';
 import { SPEECH } from './talk';
 import { meanwhile } from './ways';
 import { thirsty } from './glass';
-import { aboardFirst, wishes } from './quips';
+import { PAID, aboardFirst, wishes } from './quips';
 import { begun, monday, remembers } from './weekend';
+
+/** Whether nobody has asked him the thing that he would like to be asked, nor told him to ask it. */
+const tea = (s: Story): boolean => !s.flags.courted && !s.flags.invited;
 
 /** Whether he is a man with a cask and a table, and the fare. */
 export const ready = (s: Story): boolean => has(s, 'table') && has(s, 'tenner');
@@ -16,7 +19,9 @@ export const ready = (s: Story): boolean => has(s, 'table') && has(s, 'tenner');
 /** Nobody sails by accident. */
 export function board(s: Story): Beat[] {
   if (detained(s)) return tide(s);
-  return [...say('captain', times(s, 'ended') ? 'sail.asks2' : 'sail.asks'), talk('leaving')];
+  // The first time, whoever has never heard of him hears it before it is too late: it is not something she could bring up twice.
+  const him = !times(s, 'ended') && tea(s) && !asked(s, 'pend.tea');
+  return [...say('captain', times(s, 'ended') ? 'sail.asks2' : 'sail.asks', ...(him ? (['pend.tea'] as const) : [])), ...(him ? [ask('pend.tea')] : []), talk('leaving')];
 }
 
 /** Whatever is done to the ferry, or handed over at it, once he is off the church. */
@@ -30,7 +35,7 @@ export function pending(s: Story): LineKey[] {
   const f = s.flags;
   const all: readonly (readonly [LineKey, unknown])[] = [
     // Her own, and only for whoever has been told of it. The first of the rest is hers as well, and she can only just bring herself.
-    ['pend.case', begun(s)], ['pend.water', thirsty(s)], ['pend.tea', !f.courted && !f.invited], ['pend.teaRain', !f.courted && f.invited],
+    ['pend.case', begun(s)], ['pend.water', thirsty(s)], ['pend.tea', tea(s)], ['pend.teaRain', !f.courted && f.invited],
     ['pend.troll', !f.scarf], ['pend.dance', !f.danced], ['pend.halo', !f.halo], ['pend.gerald', !f.shod],
     ['pend.paid', !f.paid], ['pend.kiss', f.paid && !f.kissed], ['pend.band', !f.band],
     // There is one scene that nobody is told of, and it is the best of them.
@@ -78,16 +83,17 @@ export function answer(s: Story, id: string): Beat[] {
   // Everything else there is to ask her is still there to be asked, however ready he is.
   if (id === 'else') return [...put, ...say('captain', times(s, 'else') ? 'else.captain2' : 'else.captain'), again('else'), talk('captain')];
   if (id !== 'not') return [...put, talk(null), ...sailAway(s, id === 'last')];
-  const left = pending(s);
+  // What she has only just managed to say about him she does not say twice in one breath, if there is anything else.
+  const all = pending(s);
+  const left = times(s, 'leaving') || all.length < 2 ? all : all.filter(line => line !== 'pend.tea' || !asked(s, line));
   const from = times(s, 'leaving') * BREATH;
   const now = left.length > BREATH ? Array.from({ length: BREATH }, (_, i) => left[(from + i) % left.length]) : left;
   return [...put, talk(null), again('leaving'), ...(now.includes('pend.tea') ? [ask('pend.tea')] : []), ...say('captain', ...(now.length ? [...now, 'pend.tide' as const] : ['pend.none' as const]))];
 }
 
-/** Who is on the quay to be waved at, those he has done something for last of all. */
+/** Who is on the quay to be waved at because he has done something for them, or been measured by them. */
 const THERE: readonly (readonly [id: string, there: (s: Story) => unknown])[] = [
-  ['lawyer', s => times(s, 'lawyer')], ['quim', () => true], ['gerald', s => s.flags.gerald], ['dolors', () => true], ['piper', s => s.flags.band], ['donkey', s => s.flags.waltz],
-  ['angels', s => s.flags.halo], ['troll', s => parting(s).length]
+  ['gerald', s => s.flags.gerald], ['piper', s => s.flags.band], ['donkey', s => s.flags.waltz], ['angels', s => s.flags.halo], ['troll', s => parting(s).length]
 ];
 /** He has one arm to wave with, and he may wave it at all of them, or sit down. */
 export const waves = (s: Story): string[] => [...THERE.filter(([id, there]) => there(s) && !asked(s, `wave.${id}`)).map(([id]) => id), 'bye'];
@@ -112,7 +118,9 @@ function farewells(s: Story): Beat[] {
   const f = s.flags;
   return [
     ...say('nuria', 'bye.nuria'), ...(asked(s, 'gap') ? say('title', 'bye.gap') : []),
-    ...say('fisher', f.weekend ? 'bye.fisher3' : f.courted ? 'bye.fisher' : 'bye.fisher2'), ...(f.served ? say('plumber', 'bye.plumber') : [])
+    ...say('fisher', f.weekend ? 'bye.fisher3' : f.courted ? 'bye.fisher' : 'bye.fisher2'), ...(f.served ? say('plumber', 'bye.plumber') : []),
+    // These three are waved at by everybody, so nobody has to choose them.
+    ...(times(s, 'lawyer') ? waved(s, 'lawyer') : []), ...waved(s, 'quim'), ...waved(s, 'dolors')
   ];
 }
 
@@ -134,8 +142,8 @@ const again2 = (s: Story): Beat[] => [
 /** The last of it, without what has been said on it once already for whoever sails again. */
 function dusk(s: Story, before = false): Beat[] {
   return [
-    // He has gone home, and nobody else would think of it.
-    ...(s.flags.served ? [] : [...say('title', 'sail.arm'), ...paco('sail.nolook')]), ...say('title', 'sail.sea'),
+    // He has gone home, and nobody but her would miss him for it.
+    ...(s.flags.served ? say('captain', 'sail.peg') : [...say('title', 'sail.arm'), ...paco('sail.nolook')]), ...say('title', 'sail.sea'),
     ...say('captain', 'sail.why'), ...paco('sail.dontknow'), ...say('title', 'sail.pause'),
     ...(before ? [] : [
       ...paco('sail.this'), ...say('captain', 'sail.side'), ...paco('sail.ofsea'), ...say('captain', 'sail.island'),
@@ -150,6 +158,18 @@ export function sailAway(s: Story, last = false): Beat[] {
   return [
     ...(last ? [] : [cue('shows'), ...say('captain', 'sail.declare'), ...paco('sail.table'), ...say('title', 'sail.looks'), ...say('captain', 'sail.nice'), ...(has(s, 'ticket') ? [...paco('sail.staying'), ...say('captain', 'sail.keep')] : []), ...paco('sail.ten'), ...say('captain', 'sail.icecream')]),
     lose('tenner'), change(x => void (x.place = 'deck'), 'sail'),
-    ...(last ? again2(s) : [...farewells(s), talk('wave')])
+    // With nobody there but those who would have come anyway, there is nobody to choose.
+    ...(last ? again2(s) : [...farewells(s), ...(waves(s).length > 1 ? [talk('wave')] : out(s))])
   ];
+}
+
+/** The story as it was on the quay, for whoever has sailed and goes back down to it: he has gone once more, and what the boat has already had out of him it does not have again. */
+export function backAshore(quay: Story, sailed: Story): Story {
+  return {
+    ...quay,
+    count: { ...quay.count, ended: times(quay, 'ended') + 1 },
+    asked: [...new Set([...quay.asked, ...PAID.filter(id => asked(sailed, id))])],
+    // Nor has he been asked yet whether he is sure of leaving.
+    talk: null
+  };
 }

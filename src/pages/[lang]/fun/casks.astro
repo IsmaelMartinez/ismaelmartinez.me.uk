@@ -48,10 +48,11 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
 
         <!-- The cards stand where the verbs go, so that the picture is never under them. -->
         <div id="start-overlay" class="sheet">
-          <p class="lead">{lines['ui.intro']}</p>
+          <p id="start-lead" class="lead">{lines['ui.intro']}</p>
           <div class="card-buttons">
             <button type="button" id="resume-btn" class="btn btn-primary btn-large" hidden>{lines['ui.resume']}</button>
             <button type="button" id="start-btn" class="btn btn-primary btn-large">{lines['ui.start']}</button>
+            <p id="start-sure" class="sure" role="status"></p>
           </div>
           <details class="how">
             <summary>{lines['ui.howTitle']}</summary>
@@ -72,12 +73,14 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
         <div id="end-overlay" class="sheet" role="group" aria-labelledby="end-title" aria-describedby="end-text" style="display: none;">
           <h2 id="end-title">{lines['ui.endTitle']}</h2>
           <p id="end-text" class="lead">{lines['ui.endText']}</p>
+          <!-- What there is to go back for comes first, since that is what the first of the buttons is about. -->
+          <p id="end-rest" class="rest"></p>
           <ul id="album" class="album" aria-label={lines['ui.album']}></ul>
           <dl id="tally" class="tally"></dl>
-          <p id="end-rest" class="rest"></p>
           <div class="card-buttons">
             <button type="button" id="down-btn" class="btn btn-primary btn-large">{lines['ui.down']}</button>
             <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
+            <p id="end-sure" class="sure" role="status"></p>
           </div>
         </div>
 
@@ -564,7 +567,30 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
     text-wrap: balance;
   }
 
+  /* Asked over the buttons and not in them, so that nothing moves from under a thumb. */
+  .sure {
+    position: absolute;
+    inset: auto 0 100%;
+    z-index: 2;
+    padding: 0.3rem 0.6rem 0.4rem;
+    font-weight: 600;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--gold);
+    background: var(--plum);
+  }
+
+  .sure:empty {
+    display: none;
+  }
+
+  /* One thing at a time is said there. */
+  #start-overlay:has(.sure:not(:empty)) .lead {
+    visibility: hidden;
+  }
+
   .card-buttons {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;

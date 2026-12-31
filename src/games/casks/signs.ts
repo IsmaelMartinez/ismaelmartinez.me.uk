@@ -40,8 +40,8 @@ const BOARDS = {
   toLet: ['TO LET', 'SE ALQUILA', 'PER LLOGAR', 42],
   empty: ['EMPTY', 'VACÍA', 'BUIDA', 22], also: ['ALSO', 'TAMBIÉN', 'TAMBÉ', 30],
   // Who is asleep in the barrels.
-  again: ['AGAIN', 'OTRA', 'TORNA', 21], my: ['MY', 'MI', 'AI,', 21], ex: ['EX', 'EX', "L'EX", 21], never1: ['NEVER', 'NUNCA', 'NO HI', 21], never2: ['AGAIN', 'MÁS', 'TORNO', 21],
-  moira: ['SORRY', 'PERDÓN', 'PERDÓ', 24], ask1: ["DON'T", 'TÚ', 'TU', 21], ask2: ['ASK', 'CALLA', 'CALLA', 21], last1: ['LAST', 'Y YA', 'I', 21], last2: ['ONE', 'ESTÁ', 'PROU', 21],
+  again: ['AGAIN', 'OTRA', 'TORNA', 21], my: ['MY', 'MI', 'AI,', 21], ex: ['EX', 'EX', "L'EX", 21], never1: ['NEVER', 'NUNCA', 'JA NO', 21], never2: ['AGAIN', 'MÁS', 'BEC', 21],
+  moira: ['SORRY', 'PERDÓN', 'PERDÓ', 24], ask1: ["DON'T", 'TÚ', 'NI', 21], ask2: ['ASK', 'CALLA', 'PIU', 21], last1: ['LAST', 'Y YA', 'I', 21], last2: ['ONE', 'ESTÁ', 'PROU', 21],
   // The beach.
   slept1: ['FERNANDO', 'AQUÍ DURMIÓ', 'AQUÍ DORMÍ', 42], slept2: ['SLEPT HERE', 'FERNANDO', 'FERNANDO', 42],
   wreck: ['NO. 1', 'N.º 1', 'NÚM. 1', 24], ferry: ['NO. 2', 'N.º 2', 'NÚM. 2', 23],
@@ -81,6 +81,9 @@ export const signed = (what: Sign): string => BOARDS[what][tongue] as string;
 
 /** Half as wide as a board has to be for the longest of some words with `room` to spare on either side, in units, and never less than `least`. */
 export const boardFor = (least: number, room: number, ...what: Sign[]): number => Math.max(least, ...what.map(w => Math.ceil(wideOf(signed(w)) / 2 + room) * 2));
+
+/** Whether a word goes higher than its letters, and its board with it: NÚM. does, and NO. does not. */
+export const accented = (what: Sign): boolean => /\p{M}/u.test(signed(what).normalize('NFD'));
 
 /** For the test: every word, whose it is, and how much of its board it may take. */
 export const WRITTEN = Object.entries(BOARDS).flatMap(([what, [en, es, cat, room]]) => ([['en', en], ['es', es], ['cat', cat]] as const).map(([lang, text]) => ({ what, lang, text, room })));

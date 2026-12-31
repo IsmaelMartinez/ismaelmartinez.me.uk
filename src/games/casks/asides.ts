@@ -44,7 +44,8 @@ export function stirred(s: Story, who: string): Beat[] {
   // Once the whole island has eaten together nobody is still talking about a dinner.
   const all = EVENTS.filter(e => STIRRED[e][who as Spot] && HAPPENED[e](s) && (e === 'table' || !s.flags.against));
   const event = (HAPPENED.table(s) ? all.filter(e => e !== 'bridge' && e !== 'angels') : all.reverse()).find(e => !asked(s, `stir.${e}.${who}`));
-  if (!event || asked(s, `stir.table.${who}`)) return [];
+  // Whoever has been waved off once has had his goodbyes.
+  if (!event || asked(s, `stir.table.${who}`) || (HAPPENED.table(s) && times(s, 'ended'))) return [];
   const key = `stir.${event}.${who}`;
   return [...STIRRED[event][who as Spot]!.flatMap((speaker, i) => say(speaker, `${key}${i ? i + 1 : ''}` as LineKey)), ask(key)];
 }

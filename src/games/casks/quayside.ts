@@ -359,7 +359,7 @@ export function drawShelves(ctx: Ctx): void {
 }
 
 /** The captain in her booth out of the rain, as much of her as the window shows, with her tea on the sill where it can steam the glass up; and in the end, with somebody to steam it up with. */
-export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: readonly [captain: number, fisher: number], two: boolean, stays = false): void {
+export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: readonly [captain: number, fisher: number], two: boolean, stays = false, way: 1 | -1 = -1): void {
   const { x, w, top, sill } = BOOTH;
   const middle = x + w / 2;
   within(ctx, x + 8, top, w - 16, sill - top, () => {
@@ -372,7 +372,7 @@ export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: r
     slab(ctx, '#fff8dc', middle - 5, top + 12, 12, 2);
     glow(ctx, middle, top + 16, 30, '255,240,180');
     if (stays) drawHook(ctx, x + 14, top + 8);
-    person(ctx, two ? x + 64 : x + 54, two ? 312 : 320, CAST.captain, { face: -1, talking: says === 'captain', clock: clocks[0] });
+    person(ctx, two ? x + 64 : x + 54, two ? 312 : 320, CAST.captain, { face: way, talking: says === 'captain', clock: clocks[0] });
     if (two) person(ctx, x + 28, 314, JAUME.combed, { face: 1, talking: says === 'fisher', clock: clocks[1] });
     if (two) cup(ctx, 1, x + (stays ? 34 : 36), sill, clocks[0]);
     cup(ctx, 0, two ? x + 52 : x + 14, sill, clocks[0] + 1);

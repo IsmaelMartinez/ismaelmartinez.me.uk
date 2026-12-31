@@ -122,6 +122,11 @@ describe('Two Casks: the same thing three times over', () => {
     const s = at('wreck', LATE, [], { asked: ['waiter'] });
     expect(play(s, 'use', 'tables')).toContain('tables.tip');
     expect(play(s, 'use', 'tables')).not.toContain('tables.tip');
+    // The waiter brought it back as change, so it is his, and the bill he has paid is not paid again with it.
+    expect(s.items).toContain('pound');
+    s.place = 'pub';
+    expect(play(s, 'use', 'dolors', 'pound')).not.toContain('pay.what');
+    expect(s.items).toContain('pound');
   });
   it('says the main thing first and what he has begun besides after it', () => {
     const s = at('square', without('against', 'served'), ['glass'], { asked: ['water', 'sink.won'] });

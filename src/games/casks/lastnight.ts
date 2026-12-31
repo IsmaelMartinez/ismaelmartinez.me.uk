@@ -6,11 +6,12 @@
  */
 import { hash01 } from '../engine';
 import { glow, leaves, masonry, oval, poly, slab, stroke, words, type Ctx } from './brush';
+import { dimly } from './dimly';
 import { drawFernando, type Stance } from './fernando';
 import { harbour } from './harbour';
 import { bar, fire, limelight, pubRoom } from './inside';
 import { CAST, drawDonkey, drawHat, passer, person, type Look } from './people';
-import { PIXEL, weave, within } from './pixels';
+import { PIXEL, stamp, weave, within } from './pixels';
 import { H, W } from './places';
 import { drawBooth, drawFisher, SEAT } from './quayside';
 import { GERALD } from './gerald';
@@ -244,6 +245,9 @@ function ring(c: Ctx, t: number, age: number, talking: boolean, clock: number): 
   }
 }
 
+/** What the light from it falls on, and how long he gets before it does. */
+let litUp: HTMLCanvasElement | null = null;
+const WAKES = 1;
 /** The window half way up the steeple's neighbour, before and after. */
 function bedroom(c: Ctx, lit: boolean, t: number): void {
   const [x, y, w, h] = [426, 126, 128, 116];
@@ -275,11 +279,12 @@ function bedroom(c: Ctx, lit: boolean, t: number): void {
     slab(c, lit ? '#fff6e0' : '#4c5c94', x + 4, y + 90, w, 6);
   });
   // The frame in front of it all, with one side of it thrown open.
-  slab(c, '#e8dcc4', x - 6, y - 6, w + 12, 6);
-  slab(c, '#e8dcc4', x - 6, y, 6, h);
-  slab(c, '#b8a894', x + w, y, 6, h);
-  slab(c, '#b8a894', x - 12, y + h, w + 24, 8);
-  slab(c, '#efe4cc', x - 12, y + h, w + 24, 2);
+  const [pale, side, top] = lit ? ['#ffeab8', '#d09a64', '#fff6d8'] : ['#6470a4', '#464e84', '#7c88ba'];
+  slab(c, pale, x - 6, y - 6, w + 12, 6);
+  slab(c, pale, x - 6, y, 6, h);
+  slab(c, side, x + w, y, 6, h);
+  slab(c, side, x - 12, y + h, w + 24, 8);
+  slab(c, top, x - 12, y + h, w + 24, 2);
 }
 
 const QUAY = 960;
@@ -463,7 +468,13 @@ export const SCENES: Record<Night, Scene> = {
         for (let j = 0; j < 6; j++) slab(c, '#6a5f74', 128, 108 + j * 13, 32, 5);
       },
       c => {
-        relight(c, [[245, 92, 120, 0.55]]);
+        // Two of the house and the steeple: one as they are with everybody in bed, and one for when somebody is not.
+        litUp ??= Object.assign(document.createElement('canvas'), { width: c.canvas.width, height: c.canvas.height });
+        const lit = litUp.getContext('2d', { willReadFrequently: true })!;
+        lit.clearRect(0, 0, litUp.width, litUp.height);
+        lit.drawImage(c.canvas, 0, 0);
+        relight(lit, [[245, 92, 190, 1.05]]);
+        relight(c, []);
         // The rest of the village, asleep, a long way down.
         behind(c, () => {
           for (let i = 0; i < 9; i++) {
@@ -480,16 +491,19 @@ export const SCENES: Record<Night, Scene> = {
     draw: (c, { age, clock, still }) => {
       const at = still ? 9 : age;
       const t = still ? 0 : clock;
-      bedroom(c, at > 1.6, t);
+      const lit = at > WAKES;
+      if (lit && litUp) stamp(c, litUp, 0, 0, 0, 0);
+      bedroom(c, lit, t);
       // The lightning rod, which is also the way up.
       slab(c, '#141433', 244, 0, 6, 360);
       slab(c, '#8f7f5c', 246, 0, 2, 360);
       for (let y = 26; y < 360; y += 58) slab(c, '#141433', 240, y, 14, 6);
       const step = still ? 0 : Math.floor(clock * 3) % 2;
       const y = 262 - (still ? 6 : Math.min(9, Math.floor(age * 3)) * 2);
-      drawFernando(c, 230, y, {
-        hat: 'teeth', shut: at < 1.6 || (at > 3.4 && step === 0), near: step ? [5, 5] : [6, 0], far: step ? [6, 0] : [3, 6], nearArm: step ? [[3, -5], [9, -13]] : [[4, -1], [9, -5]], farArm: step ? [[4, -4], [3, -10]] : [[5, -7], [3, -17]]
-      }, false, clock);
+      // By the moon behind him, and then, with nowhere to go, by the window in front.
+      dimly(c, lit ? 'rgba(96,44,40,0.16)' : 'rgba(26,36,104,0.52)', lit ? '#ffd888' : '#a9bcf0', him => drawFernando(him, 230, y, {
+        hat: 'teeth', shut: at < WAKES || (at > 3.4 && step === 0), near: step ? [5, 5] : [6, 0], far: step ? [6, 0] : [3, 6], nearArm: step ? [[3, -5], [9, -13]] : [[4, -1], [9, -5]], farArm: step ? [[4, -4], [3, -10]] : [[5, -7], [3, -17]]
+      }, false, clock), lit ? -1 : 1);
       notes(c, 214, 150, t, 3, ['#ffd35c', '#ffb0c4', '#9fd8ee']);
     },
     head: () => [226, 128]

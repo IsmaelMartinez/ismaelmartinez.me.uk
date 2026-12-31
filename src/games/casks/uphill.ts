@@ -18,7 +18,7 @@ import { poured } from './glass';
 import { goTo } from './ways';
 
 /** How many excuses win the dishes, and how many wrong ones lose them. */
-export const SINK_WIN = 4;
+export const SINK_WIN = 3;
 export const SINK_LOSE = 2;
 /** What there is to be got through at dinner, and how much of it a dead man can manage. */
 export const PLATES = 4;
@@ -179,8 +179,9 @@ export function sure(s: Story, id: string): Beat[] {
 export const farOff = (s: Story): boolean => asked(s, FAR_OFF);
 function offToWar(s: Story, told: Beat[] | null): Beat[] | null {
   // Nobody who has sat down to ask him about his is anywhere else, but for the one that was left.
-  if (!told || !has(s, 'plate') || times(s, 'ferran') !== 1 || farOff(s)) return told;
-  return [...told, ...say('title', 'war.away'), ask(FAR_OFF)];
+  if (!told || !has(s, 'plate') || times(s, 'ferran') !== 1) return told;
+  // It is told every time, since that is the moment to do something about it.
+  return [...told, ...say('title', 'war.away'), ...(farOff(s) ? [] : [ask(FAR_OFF)])];
 }
 /** Whether he has got up in the middle of his dinner. */
 const dining = (s: Story): boolean => !!s.flags.sawHouse && !s.flags.washed && !asked(s, 'avia.table');
@@ -285,9 +286,9 @@ export function scrub(s: Story, id: string): Beat[] {
   const wrong = s.duel.wrong + Number(!won);
   const missed = id === 'pay' ? [...say('avia', 'scr.pay'), ...say('ferran', 'scr.keep')] : amiss(s, 'avia', 'scr.miss', now, id, SCRUBS, oneOf(s, 'scr.miss1', 'scr.miss2'));
   if (wrong >= SINK_LOSE) return [...beats, ...missed, over, ...say('avia', 'pud.sit'), ...inTurn(s, 'pudding', 'pud.1', 'pud.2', 'pud.3')];
-  const next = right === SINK_WIN - 1 ? 'final' : unheard(s, EXCUSES.indexOf(now) + 1);
+  const next = right >= SINK_WIN - 1 ? 'final' : unheard(s, EXCUSES.indexOf(now) + 1);
   return [
-    ...beats, ...(won ? [...say('avia', `scr.hit.${now}`), ...(right === 3 ? say('title', 'scr.hit3') : right === 1 && times(s, 'pudding') ? say('avia', 'scr.hit4') : [])] : missed), ...(next === 'final' ? say('avia', 'av.final') : right ? glances(s, next) : puts(s, next)),
+    ...beats, ...(won ? [...say('avia', `scr.hit.${now}`), ...(right >= SINK_WIN - 1 ? say('title', 'scr.hit3') : right === 1 && times(s, 'pudding') ? say('avia', 'scr.hit4') : [])] : missed), ...(next === 'final' ? say('avia', 'av.final') : right ? glances(s, next) : puts(s, next)),
     change(x => void (x.duel = { excuse: next, right, wrong, song: won ? [...(s.duel.song ?? []), id] : s.duel.song ?? [] }))
   ];
 }

@@ -651,7 +651,7 @@ function pipes(ctx: Ctx): void {
 }
 
 /** What there would have been. */
-function menu(ctx: Ctx): void {
+export function menu(ctx: Ctx): void {
   slab(ctx, 'rgba(46,18,50,0.34)', 568, 86, 66, 82);
   board(ctx, '#8a5a40', 564, 82, 66, 82, 15);
   slab(ctx, tone('#8a5a40', 0.3), 564, 82, 2, 82);
@@ -660,8 +660,9 @@ function menu(ctx: Ctx): void {
   slab(ctx, '#1c2830', 570, 88, 54, 2);
   // Where last week has been wiped off with a sleeve.
   poly(ctx, '#3a4c4c', 574, 126, 602, 108, 620, 106, 620, 116, 594, 128, 578, 142);
-  words(ctx, signed('menu'), 597, 102, 7.5, '#f7e2a0');
-  slab(ctx, '#a99c72', 576, 104, 42, 2);
+  // Low enough for the accent that MENÚ has on it to stay on the slate.
+  words(ctx, signed('menu'), 597, 104, 7.5, '#f7e2a0');
+  slab(ctx, '#a99c72', 576, 106, 42, 2);
   for (let i = 0; i < 5; i++) {
     const y = 110 + i * 7;
     const w = 22 - (i % 3) * 4;

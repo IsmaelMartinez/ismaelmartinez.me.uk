@@ -43,9 +43,11 @@ export function order(s: Story): Beat[] {
   const n = times(s, 'order');
   return [...(asked(s, 'order') ? [] : [...paco('order.learn'), ask('order')]), ...(n % BUILD_UP ? [] : paco((['order.ask1', 'order.ask2', 'order.ask3'] as const)[(n / BUILD_UP) % 3])), again('order'), talk('weather')];
 }
-/** He has begged, and it has done it to him. Or he only wants to shout, and then it is round to the next as ever. */
+/** He has begged, and it has done it to him. Or he has thought better of it, and it stays as it was. */
 export function begged(s: Story, put: Beat[], id: string): Beat[] {
-  if (id === 'bye') return [...put, talk(null), ...spite(s)];
+  if (id === 'bye') return [...put, talk(null)];
+  // Or he only wants to shout, and then it is round to the next as ever.
+  if (id === 'shout') return [...put, talk(null), ...spite(s)];
   const next = id as Story['weather'];
   return [...put, talk(null), again(`order.${next}`), ...turns(s, next, times(s, `order.${next}`) ? [] : paco(`order.${next}`))];
 }
@@ -140,6 +142,7 @@ function news(s: Story, place: Place): Beat[] {
     ['pub', 'fed', f.fed && f.bill, () => say('dolors', 'news.fed')],
     ['pub', 'splash', times(s, 'splash') > 0, () => say('crowd', 'news.splash')],
     ['pub', 'troll', f.crossed, () => say('quim', 'news.troll')],
+    ['pub', 'candle', f.halo, () => say('granny', 'news.candle')],
     ['harbour', 'troll', f.crossed && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.phone')],
     ['square', 'staying', f.weekend, () => say('tower', 'news.staying')],
     ['square', 'tuesday', f.against && !ended, () => [...say('hamish', 'news.tuesday'), ...paco('news.tuesday2'), ...say('hamish', 'news.tuesday3')]],
@@ -147,9 +150,11 @@ function news(s: Story, place: Place): Beat[] {
     ['hill', 'smell', f.sent && !f.sawHouse, () => say('troll', 'news.smell')],
     ['hill', 'washed', f.washed, () => say('troll', 'news.washed')],
     ['hill', 'tabled', has(s, 'table'), () => say('title', 'news.tabled')],
+    // From there on she can be heard, once each time he has gone by, until he is sat at it.
+    ...(['supper', 'supper2', 'supper3'] as const).map(id => ['hill', id, f.crossed && !f.sawHouse && (id === 'supper' || asked(s, id === 'supper2' ? 'news.supper' : 'news.supper2')), () => say('title', `news.${id}`)] as const),
     ['still', 'soap', f.washed && f.angels, () => say('remei', 'news.soap')],
     ['harbour', 'sign', times(s, 'signpost') % 2 === 1 && s.weather !== 'rain' && s.weather !== 'fog', () => say('captain', 'news.sign')],
-    ['square', 'danced', f.danced && f.sawSquare, () => [...say('hamish', 'news.danced'), ...paco('news.danced2')]],
+    ['square', 'danced', f.danced && f.sawSquare, () => [...say('hamish', 'news.danced'), ...paco('news.danced2'), ...say('hamish', 'news.danced3')]],
     ['square', 'gerald', f.gerald && f.sawSquare, () => say('tower', 'news.gerald')]
   ];
   const first = all.find(([where, id, true_]) => where === place && true_ && !asked(s, `news.${id}`));
@@ -162,7 +167,8 @@ export const landed = (s: Story): Beat[] => (s.place === 'harbour' && !s.talk &&
 /** The way off the beach. */
 export function leave(s: Story): Beat[] {
   if (!s.flags.cowGone) return paco('path.cow');
-  if (!(has(s, 'empty') || has(s, 'table')) || !has(s, 'full')) return paco('path.casks');
+  const with_ = [has(s, 'empty') || has(s, 'table'), has(s, 'full')].filter(Boolean).length;
+  if (with_ < 2) return paco(with_ ? 'path.cask' : 'path.casks');
   return [...goTo(s, 'harbour'), ...(s.flags.sawHarbour ? [] : [flag('sawHarbour'), ...paco('harbour.first')])];
 }
 

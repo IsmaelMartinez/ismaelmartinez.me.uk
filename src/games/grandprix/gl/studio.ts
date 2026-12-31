@@ -187,7 +187,7 @@ void main() {
     vec4 sp = shineMat * vec4(vW, 1.0); vec2 at = sp.xy / sp.w;
     vec3 seen = textureLod(shineMap, at, 0.6).rgb * 0.4;
     for (int k = 0; k < 4; k++) seen += textureLod(shineMap, at + vec2(float(k) - 1.5, 0.0) * 0.004, 2.2).rgb * 0.15;
-    col += min(seen, vec3(3.0)) * 0.34 * (1.0 - smoothstep(3.5, 13.0, r));
+    col += min(seen, vec3(3.0)) * 0.62 * (1.0 - smoothstep(3.5, 13.0, r));
   }
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -335,7 +335,11 @@ export function createStudio(loan: Loan): Studio {
       post.sky(sky, loan.wet());
       renderer.info.reset();
       mats.pond.shineOn.value = 0;
+      // In the floor by the long lamps alone: the gleam of either of the two small ones, on a single dot of it, is spread out by the blur into a white ball.
+      const [key, edge] = [sun.intensity, rim.intensity];
+      sun.intensity = rim.intensity = 0;
       if (made && light > 0.01) shine.water(scene, camera, 0, { ...mats, water: floor }, [], trifles);
+      [sun.intensity, rim.intensity] = [key, edge];
       post.render(scene, camera, { time, dt, rush: 0, flash: 0, fade: 1, blur: 0, dry: true });
     },
     dispose() {

@@ -97,7 +97,7 @@ export function overlook(some: readonly Trifle[], eye: THREE.Vector3, zoom: numb
 export type Quality = 'low' | 'medium' | 'high';
 
 /** Samples to a pixel in the studio, at the least, whatever a race is driven with. */
-const STILL = 4;
+const STILL = 2;
 
 const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number; speck: number; sight: number; behind: [number, number]; lite: boolean }> = {
   low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1.35, most: 1.1e6, fx: 0.5, fancy: false, rear: 256, shine: 0.3, speck: 2.4, sight: 0.6, behind: [3, 420], lite: true },

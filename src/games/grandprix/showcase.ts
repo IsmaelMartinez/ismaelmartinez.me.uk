@@ -47,7 +47,7 @@ const HEAD: P3 = [-0.12, 1.02, 0];
  */
 export const UPRIGHT: Record<'nose' | 'tail', { from: P3; holds: readonly P3[] }> = {
   nose: { from: [6.4, 3, 2], holds: [...box([HULL.ahead, 1.05], 0.68), HEAD] },
-  tail: { from: [-6.6, 2.7, 2.1], holds: [...box([-HULL.behind, -0.95], HULL.tall), HEAD] }
+  tail: { from: [-6.8, 2.7, 1.3], holds: [...box([-HULL.behind, -0.95], HULL.tall), HEAD] }
 };
 
 /** How far out over the lane there is room for a camera, short of the stands at the pit wall. */

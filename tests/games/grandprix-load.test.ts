@@ -174,10 +174,10 @@ describe('the next circuit', () => {
     const stage = make();
     stage.studio();
     stage.studio();
-    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 4']);
+    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 2']);
     stage.leave();
     stage.leave();
-    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 4', 'smooth 0']);
+    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 2', 'smooth 0']);
   });
   it.each([true, false])('is let go of when the stage goes while it is being built, before its end if it still asks (%s)', async asks => {
     const stage = make();

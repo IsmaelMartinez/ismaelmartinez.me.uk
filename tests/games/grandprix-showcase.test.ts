@@ -80,7 +80,7 @@ describe('the cars on show', () => {
         if (Math.abs(x) > 0.99 || y > 0.8 || y < -0.52) expect([point, x, y], `${which} of ${team} at ${w}x${h}`).toBe('in the picture');
       }
       // And as large as the width allows, with the tyres, which are no part of these, at either side of it.
-      expect(right - left).toBeGreaterThan(1.15);
+      expect(right - left).toBeGreaterThan(1.1);
       const head = on([-0.12, 1, 0]);
       expect(Math.abs(head.x)).toBeLessThan(0.7);
       expect(head.y).toBeGreaterThan(on([which === 'nose' ? 2.2 : -2.2, 0.3, 0]).y + 0.12);

@@ -9,7 +9,7 @@ import { markChips } from './hud';
 import type { Settings } from './records';
 import { pitWindow } from './stops';
 import { PARTS, type Part } from './showcase';
-import { against, TRAITS, traitOf, type Trait } from './traits';
+import { against, figure, TRAITS, traitOf, type Trait } from './traits';
 import { ENGINE_CREDIT } from './engines';
 import { MUSIC_CREDITS } from './soundtrack';
 import noticesUrl from './NOTICES.txt?url';
@@ -465,7 +465,7 @@ export interface Showroom {
   /** Up and down through what there is to press. False where there was nothing to go on to. */
   focus(by: number): boolean;
   /** The car itself is there to be seen, and not a drawing of it. */
-  live(on: boolean): void;
+  live(on: boolean, never?: boolean): void;
 }
 /** One car at a time in its studio, with the row of all eight under it. `take` is nothing for somebody who has only come to look, and `crew` is who drives for a team, which a season changes. */
 export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; look(part: Part): void; hear: Go; step(by: number): void; take: Go | null; back: Go; crew(t: TeamId): Driver[] }): Showroom {
@@ -473,11 +473,19 @@ export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; l
   const parts = PARTS.filter((p): p is Exclude<Part, 'whole'> => p !== 'whole');
   const view = h('div', { class: 'gp-view' });
   const [name, says, who, stats] = [h('h2'), h('p', { class: 'says' }), h('p', { class: 'who' }), h('div', { class: 'gp-spec' })];
+  // What stays while the figures change, so that a finger or a focus on it stays as well.
+  const [bars, versus, power] = [h('div', { class: 'gp-bars5' }), h('p', { class: 'versus' }), h('b')];
+  const engine = h('button', { type: 'button', class: 'gp-hear', onclick: o.hear }, h('span', {}, T.engine), power, sign(SIGNS.hear));
+  stats.append(versus, bars, engine);
   let part: Part = 'whole';
   const trait = (id: TeamId, k: Trait): HTMLElement => {
     const [now, was, way] = [traitOf(id, k), traitOf(mine, k), against(id, mine, k)];
     const at = (v: number): string => `${Math.round(v * 100)}%`;
-    return h('div', { class: `gp-trait ${way > 0 ? 'more' : way < 0 ? 'less' : ''}` }, h('span', {}, T[TRAIT_WORDS[k]] as string), h('div', {}, h('i', { style: `width:${at(way ? Math.min(now, was) : now)}` }), way ? h('b', { style: `left:${at(Math.min(now, was))};width:${at(Math.abs(now - was))}` }) : null), h('em', {}, way > 0 ? '\u25b2' : way < 0 ? '\u25bc' : ''));
+    const word = T[TRAIT_WORDS[k]] as string;
+    // The one of the five that has a figure anybody knows.
+    const kmh = k === 'top' ? Math.round(figure.top(id)) : 0;
+    const told = [`${word} ${kmh ? `${kmh} km/h` : at(now)}`, way > 0 ? T.better : way < 0 ? T.worse : ''].filter(Boolean).join(', ');
+    return h('div', { class: `gp-trait ${way > 0 ? 'more' : way < 0 ? 'less' : ''}`, role: 'img', 'aria-label': told }, h('span', {}, word), h('div', {}, h('i', { style: `width:${at(way ? Math.min(now, was) : now)}` }), way ? h('b', { style: `left:${at(Math.min(now, was))};width:${at(Math.abs(now - was))}` }) : null), h('em', {}, kmh ? h('b', {}, String(kmh), h('small', {}, ' km/h')) : null, way > 0 ? '\u25b2' : way < 0 ? '\u25bc' : ''));
   };
   const look = h('button', { type: 'button', class: 'gp-btn gp-look', onclick: () => o.look(part === 'whole' ? 'nose' : 'whole') });
   const swatches = TEAM_IDS.map(id => h('button', { type: 'button', class: `gp-swatch ${id === mine ? 'mine' : ''}`, 'aria-label': id === mine ? `${TEAMS[id].name}, ${T.yourCar}` : TEAMS[id].name, style: tints(id), onclick: () => o.pick(id) }, profile(id), id === mine ? h('small', {}, T.yourCar) : null));
@@ -506,26 +514,32 @@ export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; l
       name.textContent = TEAMS[id].name;
       says.textContent = saysOf(T, id);
       who.replaceChildren(...o.crew(id).map(d => h('span', {}, lid(d.helmet), d.id === PLAYER.id ? T.you : d.name)));
-      stats.replaceChildren(...TRAITS.map(k => trait(id, k)), h('button', { type: 'button', class: 'gp-hear', 'aria-label': `${T.hear}: V${TEAMS[id].engine}`, onclick: o.hear }, h('span', {}, T.engine), h('b', {}, `V${TEAMS[id].engine}`), sign(SIGNS.hear)));
+      versus.textContent = id === mine ? T.yourCar : fill(T.versus, { name: TEAMS[mine].name });
+      bars.replaceChildren(...TRAITS.map(k => trait(id, k)));
+      power.textContent = `V${TEAMS[id].engine}`;
+      engine.setAttribute('aria-label', `${T.hear}: V${TEAMS[id].engine}`);
       view.replaceChildren(profile(id));
       el.setAttribute('style', tints(id));
       swatches.forEach((b, n) => {
         b.classList.toggle('on', TEAM_IDS[n] === id);
         b.setAttribute('aria-pressed', String(TEAM_IDS[n] === id));
       });
+      // Whoever goes along the row by its keys stands on the car that is on, or the next press is for another.
+      if (swatches.some(b => b === document.activeElement)) swatches[TEAM_IDS.indexOf(id)].focus({ preventScroll: true });
       reach();
     },
     beside: by => o.look(parts[(parts.indexOf(part as Exclude<Part, 'whole'>) + by + parts.length) % parts.length]),
     focus(by) {
-      const row = part === 'whole' ? [stats.querySelector<HTMLElement>('.gp-hear'), swatches.find(b => b.classList.contains('on'))] : [close[parts.indexOf(part as Exclude<Part, 'whole'>)]];
+      const row = part === 'whole' ? [engine, swatches.find(b => b.classList.contains('on'))] : [close[parts.indexOf(part as Exclude<Part, 'whole'>)]];
       const all = [...row, ...el.querySelectorAll<HTMLElement>('.gp-row button')].filter(b => b) as HTMLElement[];
       const at = all.indexOf(document.activeElement as HTMLElement);
       const to = all[at < 0 ? all.length - 1 : at + by];
       to?.focus({ preventScroll: true });
       return Boolean(to);
     },
-    live(on) {
+    live(on, never = false) {
       el.classList.toggle('gp-drawn', !on);
+      el.classList.toggle('gp-plain', !on && never);
       if (on) reach();
     }
   };

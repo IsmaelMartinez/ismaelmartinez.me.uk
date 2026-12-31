@@ -137,11 +137,11 @@ function blend(a: Look, b: Look, q: number): Look {
 /** How near two fingers can bring it. */
 const NEAREST = 2.6;
 
-/** `free` for a car in the studio, which has nothing round it. */
-export function createStand(free = false): Stand {
+/** `free` for a car in the studio, which has nothing round it; `calm` for one that turns only when it is turned. */
+export function createStand(free = false, calm = false): Stand {
   let part: Part = 'whole';
   let turn = 0.62;
-  let speed = SPIN;
+  let speed = calm ? 0 : SPIN;
   let way = 1;
   let held = false;
   let idle = RESTS;
@@ -189,7 +189,7 @@ export function createStand(free = false): Stand {
       if (held || part !== 'whole') return;
       idle += dt;
       if (idle < RESTS) speed *= Math.exp(-dt * 2.4);
-      else speed += (way * SPIN - speed) * (1 - Math.exp(-dt * 1.6));
+      else speed += ((calm ? 0 : way * SPIN) - speed) * (1 - Math.exp(-dt * 1.6));
       turn += speed * dt;
       // Round it swings back well before either end, so that it never stops dead.
       if (turn > swing[1] - 0.1) way = -1;

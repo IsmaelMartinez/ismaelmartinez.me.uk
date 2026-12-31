@@ -14,6 +14,8 @@ import { clamp } from '../engine/math';
 /** Seconds a choice has to have stood before its car is fetched, and from when it is there to when its engine is started. */
 const STANDS = 0.12;
 const STARTS = 1.4;
+/** And without a studio until the drawing of a car is shown in its place: before that there is only its shape before the wall. */
+const NEVER = 1.5;
 /** How far a finger may go and still have pressed, px, and how far over the words is on to the next car; and milliseconds between two presses that are one. */
 const PRESS = 9;
 const SWIPE = 44;
@@ -43,7 +45,7 @@ export interface Parlour {
 
 /** `look` for somebody who cannot choose: the seat they have is won and not picked. `calm` for whoever wants nothing to move by itself. */
 export function createShowroom(T: Strings, mine: TeamId, host: Host, look = false, calm = false): Parlour {
-  const stand = createStand(true);
+  const stand = createStand(true, calm);
   const change = createChange(calm);
   let team = mine;
   let since = STANDS;
@@ -54,6 +56,8 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
   let fetching = false;
   /** One that could not be had is not asked for again and again. */
   let failed: TeamId | null = null;
+  /** For how long there has been no studio at all, which now and then means never. */
+  let without = 0;
   /** Whether an engine has been left to somebody else to stop: one whose car is on its way out would hold its last note until the next has come. */
   let runs: TeamId | null = null;
   const still = (): void => {
@@ -89,6 +93,7 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
   const words = el.querySelector<HTMLElement>('.gp-tells')!;
   const bars = el.querySelector<HTMLElement>('.gp-spec')!;
   const foot = el.querySelector<HTMLElement>('.gp-deck')!;
+  const parts = el.querySelector<HTMLElement>('.gp-closeups')!;
   const step = (by: number): void => pick(TEAM_IDS[(TEAM_IDS.indexOf(team) + by + TEAM_IDS.length) % TEAM_IDS.length]);
 
   // ---- a finger on the picture turns the car, two bring it nearer, and two quick presses go close and back; one over the words goes on to the next ----
@@ -165,7 +170,8 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
     const aspect = all.width / all.height;
     room.top = clamp((words.getBoundingClientRect().bottom - all.top) / all.height, 0, 0.4) * (aspect < 0.9 ? 1 : 0.9);
     // On a wide screen the bars stand beside the car, whose nose goes under them; held upright they are under it.
-    room.side = aspect < 0.9 || stand.part !== 'whole' ? 0 : clamp((all.right - bars.getBoundingClientRect().left) / all.width, 0, 0.4) * (all.height < 521 ? 0.95 : 0.75);
+    const near = stand.part !== 'whole';
+    room.side = aspect < 0.9 ? 0 : clamp((all.right - (near ? parts : bars).getBoundingClientRect().left) / all.width, 0, 0.4) * (near ? 0.8 : all.height < 521 ? 0.95 : 0.7);
     room.foot = clamp((all.bottom - (aspect < 0.9 && bars.offsetHeight ? bars : foot).getBoundingClientRect().top) / all.height, 0, 0.62);
     // No faster than it can be followed: the words of one car are longer than those of another.
     const by = 1 - Math.exp(-dt * 9);
@@ -188,7 +194,8 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
         change.tick(1);
         failed = null;
       }
-      if (!here) return screen.live(false);
+      without = here ? 0 : without + dt;
+      if (!here) return screen.live(false, without > NEVER);
       change.tick(dt);
       stand.tick(dt);
       el.classList.toggle('gp-close', stand.part === 'whole' && stand.near);
@@ -197,6 +204,8 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
         if (on !== team && since > STANDS && !fetching && failed !== team) {
           const wanted = team;
           fetching = true;
+          // From here on the old one may be gone, and for whoever goes back to it at once it is fetched again.
+          on = null;
           here.dress(host.entry(wanted)).then(done => {
             if (open !== here) return;
             fetching = false;
@@ -213,7 +222,7 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
             failed = wanted;
             on = null;
             // Better a drawing of it than an empty studio.
-            screen.live(false);
+            screen.live(false, true);
           });
         } else if (on === team) change.come();
       } else if (on === team) {

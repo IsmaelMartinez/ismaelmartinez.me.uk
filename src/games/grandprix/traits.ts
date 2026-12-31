@@ -26,8 +26,8 @@ export const figure: Record<Trait, (t: TeamId) => number> = {
   }
 };
 
-/** What the least of the eight still has of its bar. */
-const LEAST = 0.22;
+/** What the least of the eight still has of its bar: they are all racing cars, and between the fastest and the slowest at the end of a straight there are six km/h. */
+const LEAST = 0.45;
 const scales = Object.fromEntries(TRAITS.map(k => {
   const all = TEAM_IDS.map(figure[k]);
   return [k, [Math.min(...all), Math.max(...all)]];
@@ -38,7 +38,7 @@ export function traitOf(t: TeamId, k: Trait): number {
   return LEAST + ((1 - LEAST) * (figure[k](t) - least)) / (most - least);
 }
 /** Less than this between two cars is no difference that anybody would find on the road. */
-const EVEN = 0.04;
+const EVEN = 0.028;
 /** Against the car somebody has now: more, less, or as good as the same. */
 export function against(t: TeamId, mine: TeamId, k: Trait): 1 | 0 | -1 {
   const by = traitOf(t, k) - traitOf(mine, k);

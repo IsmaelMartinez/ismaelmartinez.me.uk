@@ -8,12 +8,15 @@ const by = (k: Trait): TeamId[] => [...TEAM_IDS].sort((a, b) => traitOf(b, k) - 
 
 describe('what the bars say of a car', () => {
   it('says what the car does, and agrees with what is said of it in words', () => {
-    // The best at everything that makes a lap, the fast one on the straights, the first out of a slow corner, the slowest of all.
+    // The fastest with the most grip, the fast one on the straights, the first out of a slow corner, the slowest of all.
     expect([by('top')[0], by('grip')[0], by('pull')[0], by('agile')[0], by('calm')[0]]).toEqual(['albion', 'albion', 'verdant', 'verdant', 'didcot']);
     expect(by('top').indexOf('rossa')).toBeLessThan(3);
     expect(by('agile').at(-1)).toBe('rossa');
     expect(by('calm').at(-1)).toBe('azur');
+    // Soft and slow to turn in, but not short of power: two others pull less.
     expect(by('calm')[1]).toBe('emerald');
+    expect(by('agile').slice(-2)).toEqual(['emerald', 'rossa']);
+    expect(by('pull').slice(0, 5)).toContain('emerald');
     expect([by('top').at(-1), by('grip').at(-1)]).toEqual(['faenza', 'faenza']);
     // Somewhere between seventy and ninety metres a second, which is what such a car did.
     for (const t of TEAM_IDS) expect(figure.top(t)).toBeGreaterThan(300);
@@ -23,7 +26,8 @@ describe('what the bars say of a car', () => {
     for (const k of TRAITS) {
       const all = TEAM_IDS.map(t => traitOf(t, k));
       expect(Math.max(...all), k).toBeCloseTo(1, 9);
-      expect(Math.min(...all), k).toBeGreaterThan(0.15);
+      // Two in a hundred at the end of a straight is no reason to show the slowest as broken down.
+      expect(Math.min(...all), k).toBeGreaterThan(0.4);
     }
     const feel = TEMPER.tyrone.feel;
     const was = figure.calm('tyrone');
@@ -136,6 +140,15 @@ describe('a car in the studio', () => {
     expect(at()).toBeGreaterThan(far * 0.35);
     s.zoom(0.001);
     expect(at()).toBeCloseTo(far, 0);
+  });
+
+  it('turns by itself for nobody who asked for less movement, and by hand for them as well', () => {
+    const s = createStand(true, true);
+    const was = s.turn;
+    for (let t = 0; t < 20; t += 0.05) s.tick(0.05);
+    expect(s.turn).toBeCloseTo(was, 9);
+    s.drag(-0.1, 0.016);
+    expect(s.turn).not.toBe(was);
   });
 
   it('is seen from further off than at its box, which has a wall', () => {

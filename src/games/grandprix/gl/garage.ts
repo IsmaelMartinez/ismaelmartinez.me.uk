@@ -354,7 +354,7 @@ function spare(k: Kit, team: TeamId, x: number, o: number, lift: number): void {
   const mixed = new Map<string, V3>();
   const paint = (hex: string): V3 => mixed.get(hex) ?? mixed.set(hex, new THREE.Color(hex).toArray() as V3).get(hex)!;
   const [cloth, carbon, metal]: V3[] = [[0.05, 0.05, 0.055], [0.035, 0.035, 0.038], [0.34, 0.34, 0.35]];
-  const worn = (by = 0) => (a: number, out: number, high: number, top: boolean): V3 => paint(colour(a, high, (out + by) * side, top));
+  const worn = (by = 0) => (a: number, out: number, high: number): V3 => paint(colour(a, high, (out + by) * side));
   under(k, x - 0.05, o, 2.35, 1, 0.22);
   k.one(AS_ONE.car, () => {
     // The tub, shut in front where the nose goes on, with the seat and its belts in it.
@@ -740,7 +740,7 @@ export function buildGarage(k: Kit, id: TeamId, bays: { c: number; end: boolean 
         front(k, boards, 'drawers', c - 4.55, PAVED + 2.25, FLOOR, 1.1, 0.75, 0.6, low);
         block(c - 4.55, PAVED + 2.55, FLOOR + 0.75, 1.16, 0.05, 0.66, DARK, 0.6);
         const cover = coat(TEAMS[id]);
-        hull(k, c - 4.5, PAVED + 2.55, FLOOR + 0.8, [[0.52, 0.27, 0, 0.36], [0.2, 0.26, 0, 0.35], [-0.2, 0.2, 0, 0.27], [-0.62, 0.07, 0, 0.12]], (a, out, high, top) => new THREE.Color(cover(a - 1, high + 0.5, out, top)).toArray() as V3, 1);
+        hull(k, c - 4.5, PAVED + 2.55, FLOOR + 0.8, [[0.52, 0.27, 0, 0.36], [0.2, 0.26, 0, 0.35], [-0.2, 0.2, 0, 0.27], [-0.62, 0.07, 0, 0.12]], (a, out, high) => new THREE.Color(cover(a - 1, high + 0.5, out)).toArray() as V3, 1);
         // The drivers' numbers, each where the other can see it.
         if (mine) DRIVERS.slice(rank * 2, rank * 2 + 2).forEach((d, q) => figures(k, d.number, c + [5.7, -5.5][q] * k.side, back - 0.07, 1.32, 0.62, q ? band : low[0] + low[1] + low[2] < 0.12 ? band : low));
       } else {

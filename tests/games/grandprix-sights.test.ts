@@ -323,6 +323,11 @@ describe('the shadows of the near cars', () => {
     shades.rest();
     expect(shades.group.visible).toBe(false);
   });
+  it('wear a look of their own, since the cars\' wants a colour and a finish that they have not got', () => {
+    expect(Object.keys(all[0].geometry.attributes)).toEqual(['position']);
+    expect(cars.flatMap(c => c.children.map(o => (o as THREE.Mesh).material))).not.toContain(all[0].material);
+    expect(all[0].material).toBeInstanceOf(THREE.MeshBasicMaterial);
+  });
   it('are only those of the cars that are to be seen', () => {
     cars[1].visible = false;
     expect(where()).toEqual([0, 20]);

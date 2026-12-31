@@ -22,6 +22,7 @@ import numpy as np
 from mathutils import Vector
 from scipy.interpolate import PchipInterpolator
 import arms
+from shapes import ENDS, PLATES, SHAPES
 
 LIMBS = arms.kept()
 
@@ -56,6 +57,9 @@ for name, (c, m, r) in LOOK.items():
         b.inputs['Coat Roughness'].default_value = 0.04
     MATS[name] = mat
 
+# Whose the parts are that are being built: a team, an engine by its cylinders, or nobody's in particular.
+WHO = ''
+
 def add(name, verts, faces, mat, group='body', smooth=True, sharp=35, mirror=False, bevel=0, pat=None, segments=2):
     me = bpy.data.meshes.new(name)
     me.from_pydata([tuple(v) for v in verts], [], faces)
@@ -63,7 +67,7 @@ def add(name, verts, faces, mat, group='body', smooth=True, sharp=35, mirror=Fal
     ob = bpy.data.objects.new(name, me)
     scene.collection.objects.link(ob)
     me.materials.append(MATS[mat])
-    ob['group'] = group
+    ob['group'] = f'{group}_{WHO}' if WHO and group in ('body', 'nose', 'tail') else group
     if pat is not None:
         for k, n in enumerate(('pu', 'pv')): me.attributes.new(n, 'FLOAT', 'POINT').data.foreach_set('value', np.array([p[k] for p in pat], np.float32))
     bm = bmesh.new(); bm.from_mesh(me)
@@ -125,6 +129,18 @@ def cut(ob, table, n=28, steps=5, mat='dark'):
     apply(ob)
     bpy.data.objects.remove(c)
     ob.data.set_sharp_from_angle(angle=math.radians(35))
+
+def pin(name, at, axis, r, high, mat, group='body', mirror=False):
+    """The least of a fastener: six sides and a flat head."""
+    d = Vector(axis).normalized(); s = d.orthogonal().normalized(); u = d.cross(s); at = Vector(at)
+    verts = [at + d * h + (s * math.cos(math.pi * k / 3) + u * math.sin(math.pi * k / 3)) * r for h in (0, high) for k in range(6)]
+    return tiny(add(name, verts, [(k, (k + 1) % 6, (k + 1) % 6 + 6, k + 6) for k in range(6)] + [tuple(range(6, 12))], mat, group=group, mirror=mirror, sharp=45))
+
+def flip(ob):
+    """To the other side of the car."""
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    for v in bm.verts: v.co.y = -v.co.y
+    bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(ob.data); bm.free()
 
 def aerofoil(chord, thick, camber, n=10):
     """Points round a wing section, leading edge at 0, working upside down for downforce."""
@@ -191,9 +207,9 @@ def lathe(name, prof, mat, n=40, group='body', centre=(0, 0, 0), closed=True, sh
             faces.append((a, b, c, d))
     return add(name, verts, faces, mat, group=group, sharp=sharp, mirror=mirror, pat=[pat(r, y) for _ in range(n) for r, y in prof] if pat else None)
 
-def tiny(ob):
-    """Too small for the copy that stands in for a distant car."""
-    ob.data.attributes.new('tiny', 'FLOAT', 'FACE').data.foreach_set('value', np.ones(len(ob.data.polygons), np.float32))
+def tiny(ob, side=1):
+    """Too small for the copy that stands in for a distant car; with -1, only there in that copy."""
+    ob.data.attributes.new('tiny', 'FLOAT', 'FACE').data.foreach_set('value', np.full(len(ob.data.polygons), side, np.float32))
     return ob
 
 def curve(pts, per=5):
@@ -249,46 +265,26 @@ def rounded(outline, r, n=5):
         for t in np.linspace(0, 1, n): out.append(tuple((1 - t) ** 2 * s + 2 * t * (1 - t) * p + t * t * e))
     return out
 
-# --- the tub, from the needle nose to behind the driver ----------------------
-tub = loft('tub', [
-    (2.30, 0, 0.215, 0.028, 0.022, 0.020, 2.0), (2.27, 0, 0.222, 0.055, 0.036, 0.034, 2.1), (2.12, 0, 0.246, 0.088, 0.058, 0.055, 2.3),
-    (1.80, 0, 0.290, 0.128, 0.092, 0.092, 2.6), (1.42, 0, 0.330, 0.172, 0.132, 0.150, 2.8), (1.00, 0, 0.360, 0.222, 0.178, 0.215, 3.0),
+# --- the tub -----------------------------------------------------------------
+# From the front axle back every car has the same one, because the driver, his arms and the player's own view live in it. Ahead
+# of JOINT it is each team's, laid along the same rows as far as they go, so that the two halves meet without a crease.
+JOINT = 1.0
+TUB = [
+    (1.42, 0, 0.330, 0.172, 0.132, 0.150, 2.8), (1.00, 0, 0.360, 0.222, 0.178, 0.215, 3.0),
     (0.66, 0, 0.372, 0.262, 0.212, 0.255, 3.1), (0.35, 0, 0.378, 0.292, 0.228, 0.288, 3.1), (0.00, 0, 0.385, 0.312, 0.236, 0.310, 3.0),
     (-0.42, 0, 0.392, 0.318, 0.250, 0.320, 2.9), (-0.74, 0, 0.385, 0.292, 0.238, 0.310, 2.7),
     (-1.00, 0, 0.360, 0.205, 0.190, 0.280, 2.6), (-1.22, 0, 0.330, 0.140, 0.140, 0.210, 2.6)
-], 'paint', n=40, steps=6)
+]
+def only(ob, keep):
+    """Leaves the faces whose middle `keep` says yes to."""
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(f.calc_center_median())], context='FACES'); bm.to_mesh(ob.data); bm.free()
+    return ob
+whole_tub = loft('tub', TUB, 'paint', n=40, steps=6).data.copy()  # for how it is lit where the halves meet
+bpy.data.objects.remove(bpy.data.objects['tub'])
+tub = only(loft('tub', TUB, 'paint', n=40, steps=6), lambda p: p.x < JOINT)
 cut(tub, [(0.60, 0, 0.62, 0.02, 0.12, 0.02, 2.2), (0.52, 0, 0.61, 0.13, 0.14, 0.08, 2.3), (0.36, 0, 0.60, 0.195, 0.16, 0.20, 2.5),
           (0.05, 0, 0.60, 0.224, 0.18, 0.36, 3.6), (-0.22, 0, 0.60, 0.217, 0.2, 0.36, 3.6), (-0.36, 0, 0.62, 0.17, 0.2, 0.16, 2.6)], n=40, mat='lining')
-
-# Engine cover: the headrest rises into the airbox, then falls to the gearbox.
-cover = loft('cover', [
-    (-0.30, 0, 0.60, 0.125, 0.10, 0.18, 2.3), (-0.42, 0, 0.66, 0.135, 0.25, 0.25, 2.2), (-0.52, 0, 0.67, 0.150, 0.310, 0.28, 2.2),
-    (-0.75, 0, 0.64, 0.172, 0.325, 0.30, 2.2), (-1.05, 0, 0.58, 0.168, 0.315, 0.26, 2.2), (-1.40, 0, 0.50, 0.140, 0.265, 0.17, 2.3),
-    (-1.70, 0, 0.435, 0.108, 0.180, 0.085, 2.5), (-1.80, 0, 0.425, 0.096, 0.146, 0.069, 2.6)
-], 'paint', n=40, steps=6)
-cut(cover, [(-1.50, 0, 0.44, 0.055, 0.12, 0.045, 2.6), (-1.72, 0, 0.431, 0.098, 0.166, 0.074, 2.5), (-1.79, 0, 0.426, 0.091, 0.142, 0.063, 2.6), (-1.95, 0, 0.415, 0.080, 0.105, 0.055, 2.6)], n=32)
-snorkel = loft('snorkel', [
-    (-0.36, 0, 0.900, 0.086, 0.074, 0.085, 2.4), (-0.42, 0, 0.900, 0.096, 0.084, 0.10, 2.4), (-0.60, 0, 0.892, 0.100, 0.088, 0.14, 2.3),
-    (-0.90, 0, 0.850, 0.090, 0.085, 0.16, 2.2), (-1.25, 0, 0.765, 0.055, 0.060, 0.14, 2.1), (-1.50, 0, 0.690, 0.018, 0.030, 0.10, 2.0)
-], 'paint', n=28, steps=5)
-cut(snorkel, [(-0.30, 0, 0.902, 0.078, 0.064, 0.066, 2.4), (-0.40, 0, 0.902, 0.076, 0.062, 0.064, 2.4), (-0.62, 0, 0.90, 0.05, 0.04, 0.04, 2.2)], n=24)
-
-# Sidepods: a wide mouth, then the coke-bottle waist.
-pod = loft('pod', [
-    (0.42, 0.455, 0.300, 0.150, 0.155, 0.215, 4.2), (0.36, 0.470, 0.302, 0.182, 0.172, 0.235, 4.4), (0.10, 0.480, 0.305, 0.215, 0.180, 0.245, 4.6),
-    (-0.40, 0.470, 0.300, 0.222, 0.172, 0.245, 4.6), (-0.80, 0.420, 0.285, 0.205, 0.145, 0.230, 4.2), (-1.12, 0.330, 0.260, 0.165, 0.110, 0.205, 3.4),
-    (-1.42, 0.235, 0.235, 0.110, 0.070, 0.170, 2.8), (-1.66, 0.165, 0.215, 0.060, 0.040, 0.120, 2.4)
-], 'paint', n=36, steps=5)
-cut(pod, [(0.50, 0.468, 0.318, 0.138, 0.112, 0.178, 4.4), (0.30, 0.470, 0.318, 0.142, 0.112, 0.180, 4.4), (0.02, 0.45, 0.30, 0.10, 0.08, 0.13, 3.0)], n=28)
-other = pod.copy(); other.data = pod.data.copy(); scene.collection.objects.link(other); other.name = 'pod2'
-bm = bmesh.new(); bm.from_mesh(other.data)
-for v in bm.verts: v.co.y = -v.co.y
-bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(other.data); bm.free()
-# Cooling louvres on the pods' shoulders.
-for k in range(5):
-    x = -0.52 - k * 0.075
-    add(f'louvre{k}', [(x, 0.40, 0.4615 - k * 0.0085), (x, 0.56, 0.4555 - k * 0.0085), (x - 0.045, 0.555, 0.478 - k * 0.0085), (x - 0.045, 0.405, 0.484 - k * 0.0085)],
-        [(0, 1, 2, 3), (3, 2, 1, 0)], 'dark', mirror=True)
 
 # Floor, skid block and diffuser.
 def slab(name, outline, z0, z1, mat, bevel=0.004, group='body'):
@@ -297,46 +293,6 @@ def slab(name, outline, z0, z1, mat, bevel=0.004, group='body'):
     add(name, verts, [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(k, (k + 1) % n, (k + 1) % n + n, k + n) for k in range(n)], mat, bevel=bevel, sharp=30, group=group)
 slab('floor', [(0.95, 0.20), (0.50, 0.46), (0.40, 0.70), (-0.95, 0.70), (-1.08, 0.50), (-1.75, 0.46), (-1.75, -0.46), (-1.08, -0.50), (-0.95, -0.70), (0.40, -0.70), (0.50, -0.46), (0.95, -0.20)], 0.045, 0.062, 'carbon')
 slab('skid', [(1.2, 0.05), (1.0, 0.13), (-1.4, 0.13), (-1.4, -0.13), (1.0, -0.13), (1.2, -0.05)], 0.028, 0.046, 'metal', 0.002)
-plate('barge', [(0.98, 0.06), (0.62, 0.06), (0.60, 0.33), (0.76, 0.37), (0.98, 0.30)], 0.43, 0.010, 'paint')
-strut('bargestay', (0.8, 0.24, 0.24), (0.8, 0.43, 0.24), 0.02, 0.006)
-
-# --- wings -------------------------------------------------------------------
-sag = lambda u: (1.0, 0.018 * u ** 2, -0.05 * u ** 2)
-wing('fw_main', 2.36, 0.105, 0.40, 0.745, 4, 'paint', 0.075, 0.05, 13, sag, group='nose')
-wing('fw_flap', 2.05, 0.155, 0.19, 0.745, 22, 'paint', 0.08, 0.07, 5, sag, y0=0.13, mirror=True, group='nose')
-wing('fw_flap2', 1.90, 0.235, 0.12, 0.745, 36, 'paint', 0.08, 0.07, 5, sag, y0=0.17, mirror=True, group='nose')
-plate('fw_end', [(2.40, 0.055), (1.70, 0.045), (1.68, 0.20), (1.72, 0.355), (1.92, 0.345), (2.26, 0.235), (2.40, 0.15)], 0.752, 0.014, 'paint', bevel=0.005, group='nose')
-slab('fw_skid', [(2.34, 0.80), (1.72, 0.80), (1.72, 0.735), (2.34, 0.735)], 0.040, 0.050, 'carbon', 0.002, group='nose')
-slab('fw_skid2', [(2.34, -0.735), (1.72, -0.735), (1.72, -0.80), (2.34, -0.80)], 0.040, 0.050, 'carbon', 0.002, group='nose')
-plate('fw_pylon', [(2.22, 0.12), (1.98, 0.125), (1.96, 0.22), (2.16, 0.22)], 0.055, 0.012, 'carbon', bevel=0.003)
-
-# --- the tail, which is what the player looks at all day ----------------------
-# Three planes between plates that are paint outside and bare carbon within.
-wing('rw_main', -1.87, 0.795, 0.32, 0.492, 9, 'paint', 0.11, 0.09, 9, group='tail')
-wing('rw_flap', -2.150, 0.858, 0.205, 0.492, 47, 'paint', 0.085, 0.07, 9, group='tail')
-wing('rw_beam', -1.97, 0.400, 0.25, 0.492, 12, 'paint', 0.10, 0.08, 7)
-wing('rw_beam2', -2.185, 0.462, 0.10, 0.492, 34, 'carbon', 0.09, 0.08, 7)
-END = rounded([(-1.80, 0.315), (-1.80, 0.965), (-1.875, 1.040), (-2.400, 1.052), (-2.412, 0.640), (-2.330, 0.315)], [0.03, 0.05, 0.05, 0.045, 0.06, 0.05], 6)
-plate('rw_end', END, 0.4995, 0.011, 'paint', bevel=0.003, group='tail')
-inner = [(x + (0.006 if x < -2.1 else -0.006), z + (0.006 if z < 0.7 else -0.006)) for x, z in END]
-plate('rw_in', inner, 0.4930, 0.003, 'carbon', bevel=0, group='tail')
-# The gurney on the flap, folded from strip, and two fins that stop the planes fluttering.
-slab('rw_lip', [(-2.2925, 0.490), (-2.2965, 0.490), (-2.2965, -0.490), (-2.2925, -0.490)], 1.002, 1.030, 'carbon', 0, group='tail')
-for y in (0.0, 0.245):
-    plate(f'rw_rib{y}', rounded([(-2.03, 0.776), (-2.20, 0.812), (-2.302, 0.985), (-2.292, 1.000), (-2.17, 0.868), (-2.10, 0.815)], 0.012, 3), y, 0.005, 'carbon', bevel=0, group='tail', mirror=y > 0)
-# Swan necks from the gearbox, and the bolts through the plates.
-plate('rw_post', rounded([(-1.885, 0.33), (-2.055, 0.33), (-2.03, 0.56), (-2.115, 0.792), (-1.955, 0.800), (-1.905, 0.56)], [0.0, 0.0, 0.10, 0.01, 0.01, 0.10], 6), 0.070, 0.013, 'carbon', bevel=0.004)
-for x, z in ((-1.93, 0.788), (-2.03, 0.792), (-2.13, 0.812), (-2.20, 0.90), (-2.26, 0.965), (-2.02, 0.402), (-2.12, 0.412), (-2.22, 0.475)):
-    stud(f'rw_bolt{x}{z}', (x, 0.5045, z), (0, 1, 0), 0.0050, 0.0012, 'alloy', 10, group='tail', mirror=True)
-
-# Lips and slot supports on the front wing, so an edge catches the light.
-for y in (0.32, 0.55):
-    plate(f'fw_rib{y}', [(2.12, 0.075), (1.84, 0.13), (1.82, 0.26), (1.98, 0.21)], y, 0.006, 'carbon', bevel=0, group='nose')
-# Winglets ahead of the rear wheels, and the plates that turn the air round the tyres.
-plate('coke', rounded([(-0.96, 0.06), (-1.22, 0.06), (-1.20, 0.22), (-0.98, 0.30)], [0, 0, 0.05, 0.04]), 0.60, 0.008, 'carbon', bevel=0)
-strut('winglet', (-0.92, 0.44, 0.45), (-1.02, 0.69, 0.47), 0.075, 0.007, 'carbon')
-plate('winglet_end', rounded([(-0.85, 0.42), (-1.10, 0.44), (-1.10, 0.55), (-0.93, 0.52)], 0.03), 0.69, 0.008, 'carbon', bevel=0.002)
-
 # The diffuser: three tunnels that sweep up from the flat floor, fenced from one another.
 def sweep(t): return 0.052 + 0.205 * t ** 1.7
 def tunnel(name, y0, y1, x0, x1, high, thick=0.006, n=14, bulge=0.0):
@@ -358,7 +314,6 @@ tunnel('diff_out', 0.158, 0.480, -1.50, -2.02, 0.80, bulge=0.010)
 def fence(name, y, x0, x1, high, low=0.040):
     top = [(x0 + (x1 - x0) * t, 0.058 + (sweep(t) - 0.052) * high) for t in np.linspace(0, 1, 9)]
     plate(name, top + [(x1 + 0.012, low + 0.022), (x1 + 0.05, low), (x0, low)], y, 0.006, 'carbon', bevel=0)
-fence('strake1', 0.154, -1.44, -2.07, 1.03); fence('strake2', 0.262, -1.60, -2.02, 0.80); fence('strake3', 0.370, -1.60, -2.02, 0.80); fence('strake4', 0.480, -1.46, -2.03, 0.86)
 slab('diff_lip', [(-2.018, 0.480), (-2.024, 0.480), (-2.024, 0.158), (-2.018, 0.158)], 0.212, 0.240, 'carbon', 0); slab('diff_lip2', [(-2.018, -0.158), (-2.024, -0.158), (-2.024, -0.480), (-2.018, -0.480)], 0.212, 0.240, 'carbon', 0)
 for y in (0.30, 0.44): strut(f'diff_stay{y}', (-1.98, y, 0.222), (-1.80, y * 0.55, 0.325), 0.006, 0.004, 'arm')
 
@@ -380,8 +335,6 @@ for k in range(8):
 # The crash structure on the end of it, and the rain light: four bars in a frame.
 loft('crash', [(-1.99, 0, 0.292, 0.070, 0.066, 0.066, 4.0), (-2.20, 0, 0.300, 0.060, 0.056, 0.056, 4.0), (-2.345, 0, 0.305, 0.055, 0.052, 0.052, 4.0), (-2.352, 0, 0.305, 0.052, 0.049, 0.049, 4.0)], 'carbon', n=36, steps=2)
 panel('lampbox', rounded([(-0.046, 0.262), (0.046, 0.262), (0.046, 0.348), (-0.046, 0.348)], 0.008, 4), lambda a, b, t: (-2.350 - t, a, b), 0.013, 'shell', bevel=0.002)
-for j in range(4):
-    panel(f'lamp{j}', rounded([(-0.038, 0.2695 + j * 0.0185), (0.038, 0.2695 + j * 0.0185), (0.038, 0.2850 + j * 0.0185), (-0.038, 0.2850 + j * 0.0185)], 0.003, 3), lambda a, b, t: (-2.360 - t, a, b), 0.008, 'lamp', bevel=0.0025)
 tube('tow', [(-2.28, 0.030, 0.352), (-2.315, 0.030, 0.386), (-2.335, 0.0, 0.396), (-2.315, -0.030, 0.386), (-2.28, -0.030, 0.352)], 0.0055, 'nut', 8)
 # What shows between the wheels: rockers and dampers on top, the shift rod, hoses, a catch tank, the starter's socket.
 for y in (1, -1):
@@ -393,20 +346,9 @@ tube('shift', [(-1.30, -0.020, 0.395), (-1.60, -0.026, 0.378), (-1.86, -0.030, 0
 tube('hose1', [(-1.40, 0.10, 0.36), (-1.55, 0.125, 0.385), (-1.72, 0.115, 0.375), (-1.80, 0.090, 0.330)], 0.0085, 'rubber', 8)
 tube('hose2', [(-1.42, -0.11, 0.35), (-1.60, -0.130, 0.372), (-1.78, -0.110, 0.345), (-1.84, -0.082, 0.300)], 0.0065, 'web', 8)
 tube('loom', [(-1.62, 0.07, 0.36), (-1.86, 0.095, 0.350), (-2.05, 0.078, 0.330), (-2.30, 0.056, 0.318), (-2.35, 0.040, 0.315)], 0.0042, 'rubber', 6)
-plate('rduct', rounded([(REAR_X + 0.215, 0.275), (REAR_X + 0.03, 0.215), (REAR_X - 0.09, 0.27), (REAR_X - 0.06, 0.45), (REAR_X + 0.19, 0.47)], 0.03), REAR_Y - 0.25, 0.05, 'carbon', bevel=0.010)
-# On top: the camera, the aerials.
-loft('camera', [(-0.60, 0, 0.995, 0.020, 0.014, 0.02, 2.4), (-0.66, 0, 1.005, 0.046, 0.024, 0.03, 3), (-0.80, 0, 0.998, 0.040, 0.020, 0.03, 3), (-0.86, 0, 0.985, 0.020, 0.010, 0.02, 2.4)], 'shell', n=28, steps=4)
-stud('lens', (-0.605, 0, 0.998), (1, 0, 0.1), 0.011, 0.006, 'visor', 14)
+# On top: the aerials.
 strut('aerial', (0.86, 0.0, 0.54), (0.80, 0.0, 0.68), 0.006, 0.003, 'shell', mirror=False)
 strut('aerial2', (1.22, 0.05, 0.475), (1.19, 0.05, 0.56), 0.004, 0.003, 'shell', mirror=False)
-# The radiators, inside the mouths.
-add('core', [(0.16, 0.33, 0.125), (0.16, 0.61, 0.125), (0.09, 0.61, 0.43), (0.09, 0.33, 0.43)], [(0, 1, 2, 3)], 'core', mirror=True)
-# Four pipes gathered into one on each side, blued by the heat and open at the end.
-tube('tailpipe', [(-1.30, 0.225, 0.300), (-1.46, 0.252, 0.330), (-1.64, 0.272, 0.352), (-1.86, 0.284, 0.376)], [0.050, 0.047, 0.043, 0.041], 'pipe', 20, mirror=True, per=6, wall=0.0028, caps=False)
-for k, (a, b) in enumerate(((0.05, 0.03), (0.05, -0.028), (-0.02, 0.055), (-0.02, -0.052))):
-    tube(f'primary{k}', [(-1.00, 0.170 + a * 0.6, 0.295 + b * 1.2), (-1.16, 0.205 + a, 0.300 + b * 1.1), (-1.33, 0.232 + a * 0.45, 0.306 + b * 0.55), (-1.42, 0.245 + a * 0.2, 0.324 + b * 0.25)], 0.021, 'pipe', 10, mirror=True, per=3)
-tube('clamp', [(-1.452, 0.251, 0.3285), (-1.470, 0.2535, 0.3318)], 0.0505, 'alloy', 20, mirror=True, per=1)
-
 # --- cockpit -----------------------------------------------------------------
 # The edge of the opening: the carbon turned over and trimmed, a rubber bead on it, and foam where the shoulders rub.
 def brim(a, inset=0.0):
@@ -480,11 +422,9 @@ tube('pull', [(0.395, -0.196, 0.588), (0.372, -0.182, 0.592), (0.360, -0.190, 0.
 for sy in (1, -1): tube(f'leg{sy}', [(-0.05, 0.085 * sy, 0.290), (0.16, 0.105 * sy, 0.350), (0.36, 0.108 * sy, 0.392), (0.46, 0.100 * sy, 0.395), (0.66, 0.075 * sy, 0.330)], [0.085, 0.080, 0.066, 0.062, 0.050], 'suit', 14, group='driver', per=4)
 # Foam behind the helmet.
 loft('headrest', [(-0.262, 0, 0.690, 0.070, 0.075, 0.070, 4), (-0.270, 0, 0.690, 0.086, 0.090, 0.085, 4), (-0.315, 0, 0.690, 0.092, 0.095, 0.090, 4)], 'pad', n=28, steps=2)
-strut('mirrorstay', (0.46, 0.235, 0.545), (0.44, 0.40, 0.605), 0.022, 0.005)
 # Bigger than the real thing: they are there to be read at speed.
 # A hollow shell with a rolled lip, and the glass sunk inside it: never wider than what holds it.
 MY, MZ, MIRROR = 0.45, 0.632, (0.106, 0.056, 0.053, 3.4)
-loft('mirrorpod', [(0.515, MY, MZ, 0.030, 0.020, 0.018, 2.2), (0.500, MY, MZ, 0.066, 0.038, 0.036, 2.5), (0.465, MY, MZ, 0.097, 0.051, 0.048, 3), (0.415, MY, MZ, *MIRROR)], 'paint', n=48, steps=4, cap=(False, True), mirror=True)
 verts, faces, n = [], [], 48
 steps = [(0.4150, 1.0), (0.4105, 0.992), (0.4090, 0.968), (0.4105, 0.944), (0.4200, 0.935)]
 for x, k in steps: verts += ring(x, MY, MZ, *[q - (1 - k) * 0.106 for q in MIRROR[:3]], MIRROR[3], n)
@@ -499,35 +439,38 @@ loft('padding', [(0.10, 0.205, 0.600, 0.020, 0.020, 0.05, 3), (-0.02, 0.200, 0.6
 # --- suspension --------------------------------------------------------------
 from mathutils.bvhtree import BVHTree
 def skin(*names):
-    """Where the arms meet the car: everything named, as one thing to be hit by a line."""
+    """Where something meets the car: everything named that belongs to whoever is being built, as one thing to be hit by a line."""
     vs, fs = [], []
     for ob in scene.objects:
-        if ob.name.startswith(names):
+        if ob.name.startswith(names) and ob['group'] in ('body', f'body_{WHO}'):
             o = len(vs); vs += [ob.matrix_world @ v.co for v in ob.data.vertices]; fs += [[o + q for q in p.vertices] for p in ob.data.polygons]
     return BVHTree.FromPolygons(vs, fs)
-SKIN = {'f': skin('tub'), 'r': skin('gearbox', 'bell', 'web', 'diff')}
-def link(name, a, b, w, t, mat, n=8):
-    """An arm that goes in through the skin, with a gaiter where it does, or ends in a ball if there is nothing there."""
+def arm(name, root, end, w, t, mat):
+    """An aerofoil of forged steel, broad where it is bolted to the car and drawn out towards the wheel."""
+    root, end = Vector(root), Vector(end); d = (end - root).normalized(); side = Vector((1, 0, 0)) - d * d.x; side.normalize(); up = d.cross(side)
+    sec = [(1.0, 0.0), (0.72, 0.72), (0.25, 1.0), (-0.35, 0.80), (-1.0, 0.0), (-0.35, -0.80), (0.25, -1.0), (0.72, -0.72)]; n = len(sec)
+    rows = [(0.0, 1.30, 1.25), (0.16, 1.02, 1.0), (0.90, 0.92, 0.95), (1.0, 0.70, 1.15)]
+    verts = [root.lerp(end, q) + side * a * w * kw + up * b * t * kt for q, kw, kt in rows for a, b in sec]
+    add(name, verts, [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(len(rows) - 1) for k in range(n)], mat, mirror=True, sharp=50)
+def link(name, a, b, w, t, mat, skins):
+    """An arm to the car's skin, bolted to a lug there: whoever's skin is not in its way has no car, and that is a mistake."""
     a, b = Vector(a), Vector(b); d = (a - b).normalized()
-    at, normal, *_ = SKIN[name[0]].ray_cast(b, d, (a - b).length + 0.06)
-    if at:
-        strut(name, at + d * 0.03, b, w, t, mat, n=n)
-        stud(name + 'gaiter', at - normal * 0.004, normal, w * 1.45, 0.0085, 'rubber', 10, mirror=True, dome=0.7)
-        if name[0] == 'r': stud(name + 'lug', at - normal * 0.004, normal, w * 1.15, 0.026, 'cast', 12, mirror=True, dome=0.5)
-    else:
-        strut(name, a, b, w, t, mat, n=n); print('NO SKIN', name)
-for tag, x, y, body_y, r in (('f', FRONT_X, FRONT_Y - FRONT_W / 2 + 0.03, 0.11, FRONT_R), ('r', REAR_X, REAR_Y - REAR_W / 2 + 0.04, 0.06, REAR_R)):
-    lift = 0.0 if tag == 'f' else -0.02
-    link(tag + 'lowA', (x + 0.24, body_y, 0.205 + lift), (x + 0.01, y, 0.165), 0.0195, 0.0085, 'arm')
-    link(tag + 'lowB', (x - 0.24, body_y, 0.205 + lift), (x - 0.01, y, 0.165), 0.0195, 0.0085, 'arm')
-    link(tag + 'upA', (x + 0.20, body_y + 0.01, 0.395 + lift), (x + 0.01, y, 0.455), 0.0170, 0.0075, 'arm')
-    link(tag + 'upB', (x - 0.20, body_y + 0.01, 0.395 + lift), (x - 0.01, y, 0.455), 0.0170, 0.0075, 'arm')
-    link(tag + 'push', (x + 0.03, body_y, 0.44 + lift), (x, y, 0.19), 0.0115, 0.0095, 'arm', n=12)
-    link(tag + 'toe', (x + (0.13 if tag == 'f' else -0.16), body_y, 0.30), (x + (0.12 if tag == 'f' else -0.13), y, 0.30), 0.0105, 0.0080, 'arm')
+    at, normal, *_ = skins[name[0]].ray_cast(b, d, (a - b).length + 0.10)
+    if not at: raise SystemExit(f'NO SKIN for {name} of {WHO}')
+    arm(name, at + d * 0.02, b, w, t, mat)
+    stud(name + 'gaiter', at - normal * 0.004, normal, w * 1.35, 0.0085, 'rubber', 8, mirror=True, dome=0.7)
+    if name[0] == 'r': stud(name + 'lug', at - normal * 0.004, normal, w * 1.05, 0.026, 'cast', 12, mirror=True, dome=0.5)
 tube('shaft', [(REAR_X, 0.10, 0.300), (REAR_X, REAR_Y - 0.14, REAR_R)], 0.0165, 'alloy', 16, mirror=True, per=1)
 for y0, y1, z0, z1 in ((0.150, 0.215, 0.302, 0.307), (REAR_Y - 0.215, REAR_Y - 0.155, 0.324, 0.330)):  # the boots on its joints
     out = y0 < 0.3; tube(f'boot{y0}', [(REAR_X, y0 + (y1 - y0) * k / 10, z0 + (z1 - z0) * k / 10) for k in range(11)], [(0.044 - 0.0022 * k if out else 0.022 + 0.0022 * k) + 0.0022 * (-1) ** k for k in range(11)], 'rubber', 14, mirror=True, per=1)
-plate('duct', [(FRONT_X + 0.17, 0.27), (FRONT_X + 0.02, 0.22), (FRONT_X - 0.09, 0.27), (FRONT_X - 0.05, 0.44), (FRONT_X + 0.15, 0.44)], FRONT_Y - 0.185, 0.045, 'carbon', bevel=0.012)
+def scoop(name, x, y, z, long, wide, high, out):
+    """A brake's: a carbon box open to the front, dark inside, with a hose from the back of it to the hub."""
+    ob = loft(name, [(x, y, z, wide * 0.92, high, high, 5), (x - long * 0.2, y, z, wide, high * 1.04, high * 1.04, 5), (x - long, y, z - 0.01, wide * 0.7, high * 0.7, high * 0.7, 4)], 'carbon', n=20, steps=2)
+    cut(ob, [(x + 0.02, y, z, wide * 0.92 - 0.004, high - 0.005, high - 0.005, 5), (x - long * 0.7, y, z - 0.005, wide * 0.55, high * 0.6, high * 0.6, 4)], n=20, steps=2)
+    other = ob.copy(); other.data = ob.data.copy(); scene.collection.objects.link(other); flip(other)
+    tube(name + 'hose', [(x - long * 0.95, y, z - 0.01), (x - long * 1.25, y + out * 0.5, z - 0.005), (x - long * 1.4, y + out, z)], high * 0.55, 'rubber', 10, mirror=True)
+scoop('duct', FRONT_X + 0.24, FRONT_Y - 0.205, 0.345, 0.20, 0.034, 0.072, 0.03)
+scoop('rduct', REAR_X + 0.27, REAR_Y - 0.265, 0.365, 0.22, 0.032, 0.066, 0.03)
 
 # --- driver ------------------------------------------------------------------
 HX, HZ = -0.10, 0.738
@@ -726,13 +669,326 @@ def brake(tag, R, W):
 brake('front', FRONT_R, FRONT_W)
 brake('rear', REAR_R, REAR_W)
 
+# --- what each team has of its own -------------------------------------------
+smooth = lambda a, b, x: (lambda u: u * u * (3 - 2 * u))(min(1, max(0, (x - a) / (b - a))))
+def grooved(ob, x, by=0.0035, half=0.0016):
+    """A joint all round a loft: two panels with a gap between them."""
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    for at in (x - half * 1.6, x - half, x + half, x + half * 1.6):
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(at, 0, 0), plane_no=(1, 0, 0), dist=1e-6)
+    ring_ = [v for v in bm.verts if abs(v.co.x - x) <= half * 1.01]; mid = sum((v.co.z for v in ring_)) / len(ring_)
+    for v in ring_:
+        d = Vector((0, v.co.y, v.co.z - mid)).normalized(); v.co -= d * by
+    bm.to_mesh(ob.data); bm.free(); ob.data.set_sharp_from_angle(angle=math.radians(35))
+
+def snout(S):
+    """The nose ahead of JOINT, how the wing hangs from it, and what it is lifted by when that is off."""
+    rows = S['snout']
+    nose = only(loft('tub', [(x, 0, *q) for x, *q in rows] + TUB[:5], 'paint', n=40, steps=4), lambda p: p.x > JOINT)
+    grooved(nose, 1.74)
+    zc = lambda x: float(PchipInterpolator(*np.array(sorted((r[0], r[1]) for r in rows + [(1.42, 0.33), (1.0, 0.36)])).T)(x)) if x < rows[-1][0] else rows[-1][1]
+    under = lambda x, y: (lambda hit: hit[0].z if hit[0] else zc(x))(skin('tub').ray_cast(Vector((x, y, -0.5)), Vector((0, 0, 1))))
+    # Whatever the nose is like, the wing is pinned at x 2.2, z 0.25, 85 mm either side, where the crew have their ratchets, and there is a foot under it for the jack.
+    if S['legs'] == 'two':
+        for y in (0.066,):
+            top = [(x, under(x, y) + 0.012) for x in (1.99, 2.08, 2.17)]
+            plate('fw_pylon', rounded([(2.245, 0.122), (2.03, 0.122), (2.005, 0.19), top[0], top[1], top[2], (2.225, 0.20)], [0.01, 0.01, 0.06, 0, 0, 0, 0.05], 4), y, 0.014, 'carbon', bevel=0.003)
+    elif S['legs'] == 'one':
+        plate('fw_pylon', rounded([(2.27, 0.122), (1.98, 0.122), (1.95, under(1.96, 0) + 0.012), (2.10, under(2.10, 0) + 0.012), (2.21, under(2.21, 0) + 0.012), (2.235, 0.19)], [0.01, 0.01, 0, 0, 0, 0.05], 4), 0, 0.030, 'paint', bevel=0.006, mirror=False)
+    else:
+        loft('fw_pylon', [(2.26, 0, 0.215, 0.010, 0.10, 0.092, 3), (2.18, 0, 0.215, 0.034, 0.10, 0.092, 3), (2.05, 0, 0.21, 0.036, 0.10, 0.085, 3), (1.90, 0, 0.23, 0.008, 0.06, 0.05, 3)], 'carbon', n=20, steps=2)
+    panel('fw_beam', rounded([(-0.080, 0.238), (0.080, 0.238), (0.080, 0.262), (-0.080, 0.262)], 0.008, 3), lambda a, b, t: (2.188 + t, a, b), 0.024, 'carbon', bevel=0.002)
+    stud('fw_pinhead', (2.200, 0.080, 0.250), (0, 1, 0), 0.010, 0.009, 'alloy', 8, mirror=True)
+    panel('fw_foot', rounded([(-0.075, 2.12), (0.075, 2.12), (0.075, 2.25), (-0.075, 2.25)], 0.02, 3), lambda a, b, t: (b, a, 0.118 + t), 0.007, 'alloy', bevel=0.0015)
+    # Fasteners round the joint of the nose.
+    skins = skin('tub')
+    for x in (1.715, 1.765):
+        for a in (20, 55, 125, 160, 215, 325):
+            d = Vector((0, -math.cos(math.radians(a)), -math.sin(math.radians(a)))); at, normal, *_ = skins.ray_cast(Vector((x, 0, zc(x))) - d * 0.5, d)
+            if at: pin(f'dzus{x}{a}', at - normal * 0.0012, normal, 0.0062, 0.0022, 'alloy')
+
+def smooth_plan(kind):
+    """How far the front wing's planes are up at so much of the half span."""
+    return {'flat': lambda u: 0.0, 'gull': lambda u: 0.078 * (1 - smooth(0.12, 0.60, u)), 'droop': lambda u: 0.100 * max(0.0, 1 - u / 0.60) ** 1.25}[kind]
+
+def front_wing(S):
+    """What the crew carry: they have it by its corners (x 2.36, z 0.17), by the top of its plates (2.17, 0.23) and under its main plane (2.39, 0.15, 22 cm out)."""
+    f = S['fw']; rise = smooth_plan(f['plan'])
+    shape = lambda u: (1.0, 0.018 * u ** 2 + rise(u), -0.05 * u ** 2)
+    wing('fw_main', 2.36, 0.105, 0.40, 0.745, 4, 'paint', 0.075, 0.05, 13 if f['plan'] == 'flat' else 21, shape, group='nose')
+    names = iter(('fw_flap', 'fw_flap2'))
+    for x, z, chord, tilt, y0 in f['flaps']:
+        # What is behind the plates' own end is in front of a tyre that turns, so the last flap stops short of it.
+        wing(next(names), x, z, chord, 0.745, tilt, 'paint', 0.08, 0.07, 7 if f['plan'] == 'flat' else 15, shape, y0=y0, mirror=True, group='nose')
+    # A gurney along the last of them, folded from strip.
+    a = math.radians(tilt); tx, tz = x - chord * math.cos(a), z + chord * math.sin(a); ys = np.linspace(y0 + 0.01, 0.738, 6)
+    lift = lambda y: shape(y / 0.745)
+    vs = [(tx + lift(y)[2] + p, y, tz + lift(y)[1] + q) for y in ys for p, q in ((0.002, -0.004), (-0.003, -0.004), (-0.003, 0.012), (0.002, 0.012))]
+    add('fw_gurney', vs, [(i * 4 + k, i * 4 + (k + 1) % 4, i * 4 + 4 + (k + 1) % 4, i * 4 + 4 + k) for i in range(5) for k in range(4)] + [(0, 1, 2, 3), (20, 21, 22, 23)], 'carbon', mirror=True, group='nose', smooth=False)
+    plate('fw_end', PLATES[f['plate']], 0.752, 0.012, 'paint', bevel=0.004, group='nose')
+    foot = 0.835 if f['plate'] in ('low', 'tall') else 0.800
+    for sy in (1, -1): slab('fw_skid', [(2.34, foot * sy), (1.82, foot * sy), (1.81, 0.735 * sy), (2.34, 0.735 * sy)][::sy], 0.040, 0.050, 'carbon', 0.002, group='nose')
+    # Between one plane and the next, inside the slot: thin fins that stop them fluttering.
+    (x1, z1, c1, t1, _), *more = f['flaps']; a = math.radians(t1)
+    for y in (0.32, 0.55):
+        u = y / 0.745; dz, dx = shape(u)[1], shape(u)[2]
+        out = [(x1 + 0.06, 0.128), (x1 + 0.015, 0.166), (x1 - 0.03, 0.176), (x1 - 0.05, 0.145), (x1 - 0.045, 0.118)]
+        plate('fw_rib', [(px + dx, pz + dz) for px, pz in out], y, 0.003, 'alloy', bevel=0, group='nose')
+        if more:
+            ex, ez = x1 - c1 * math.cos(a), z1 + c1 * math.sin(a)
+            plate('fw_rib', [(px + dx, pz + dz) for px, pz in ((ex + 0.045, ez - 0.012), (ex + 0.010, ez + 0.010), (ex - 0.020, ez + 0.026), (ex - 0.022, ez + 0.004), (ex + 0.02, ez - 0.022))], y, 0.003, 'alloy', bevel=0, group='nose')
+    for px, pz in ((2.28, 0.110), (2.05, 0.118), (1.95, 0.200)): pin('fw_bolt', (px, 0.7575, pz), (0, 1, 0), 0.0055, 0.0014, 'alloy', group='nose', mirror=True)
+
+def rear_wing(S):
+    """The same at the back: plates that come down to z 0.31, back to x -2.40 at 0.74 and up to 1.04 at x -2.10, where they are held and slapped."""
+    r = S['rw']; mx, mz, mc, mt = r['main']; ma = math.radians(mt)
+    wing('rw_main', mx, mz, mc, 0.492, mt, 'paint', 0.11, 0.09, 9, group='tail')
+    for k, (x, z, chord, tilt) in enumerate(r['flaps']):
+        last = k == len(r['flaps']) - 1
+        wing('rw_flap' if last else 'rw_upper', x, z, chord, 0.492, tilt, 'paint', 0.085, 0.07, 9, group='tail')
+    a = math.radians(tilt); tx, tz = x - chord * math.cos(a), z + chord * math.sin(a)
+    slab('rw_lip', [(tx - 0.002, 0.490), (tx - 0.006, 0.490), (tx - 0.006, -0.490), (tx - 0.002, -0.490)], tz - 0.008, tz + 0.020, 'carbon', 0, group='tail')
+    end = rounded(ENDS[r['end']], 0.045, 4)
+    plate('rw_end', end, 0.4995, 0.011, 'paint', bevel=0.003, group='tail')
+    fx, fz, fc, ft = r['flaps'][0]; fa = math.radians(ft); ex, ez = mx - mc * math.cos(ma), mz + mc * math.sin(ma)
+    for y in (0.0, 0.245):
+        plate('rw_rib', rounded([(mx - 0.16, mz - 0.018), (ex - 0.01, ez - 0.038), (fx - fc * math.cos(fa) * 0.30 - 0.010, fz + fc * math.sin(fa) * 0.30 - 0.030), (fx - fc * math.cos(fa) * 0.42, fz + fc * math.sin(fa) * 0.42), (fx - 0.02, fz + 0.012), (ex + 0.05, ez + 0.012)], 0.012, 3), y, 0.005, 'carbon', bevel=0, group='tail', mirror=y > 0)
+    for x_, z_ in ((mx - 0.06, mz - 0.005), (mx - 0.16, mz), (mx - 0.26, mz + 0.018), (fx - fc * 0.25, fz + fc * 0.18), (tx + 0.035, tz - 0.035), (-2.02, 0.402), (-2.12, 0.412), (-2.22, 0.475)):
+        pin('rw_bolt', (x_, 0.5045, z_), (0, 1, 0), 0.0050, 0.0012, 'alloy', group='tail', mirror=True)
+    # What holds it up, and the lower plane, stay on the car.
+    stem = lambda y, wide, **kw: plate('rw_post', rounded([(-1.885, 0.33), (-2.055, 0.33), (-2.03, 0.56), (mx - 0.245, mz - 0.006), (mx - 0.085, mz - 0.004), (-1.905, 0.56)], [0.0, 0.0, 0.10, 0.01, 0.01, 0.10], 4), y, wide, 'carbon', bevel=0.004, **kw)
+    if r['post'] == 'two': stem(0.070, 0.013)
+    else: stem(0.0, 0.030, mirror=False)
+    if r['beam'] == 'split':
+        wing('rw_beam', -1.97, 0.400, 0.25, 0.492, 16, 'paint', 0.10, 0.08, 4, y0=0.17, mirror=True); wing('rw_beam2', -2.10, 0.500, 0.13, 0.492, 24, 'carbon', 0.09, 0.08, 4, y0=0.17, mirror=True)
+        for sy in (1, -1): plate('rw_beamend', rounded([(-1.95, 0.35), (-2.25, 0.36), (-2.25, 0.57), (-2.08, 0.55)], 0.03, 4), 0.17 * sy, 0.006, 'carbon', bevel=0, mirror=False)
+    else:
+        bow = (lambda u: (1.0, 0.085 * (1 - smooth(0.1, 0.8, u)), 0)) if r['beam'] == 'gull' else None
+        wing('rw_beam', -1.97, 0.400, 0.25, 0.492, 12, 'paint', 0.10, 0.08, 7 if not bow else 13, bow); wing('rw_beam2', -2.185, 0.462, 0.10, 0.492, 34, 'carbon', 0.09, 0.08, 7 if not bow else 13, bow)
+    for y in S['fences']:
+        edge = y in (S['fences'][0], S['fences'][-1])
+        fence('strake', y, -1.46 if edge else -1.60, -2.07 if y < 0.2 else -2.03, 1.03 if y < 0.2 else 0.86 if edge else 0.80)
+
+def top_side(S):
+    """The engine's cover and the way the air goes in. Between x -1.45 and -0.85 it comes off in the hands of two of the crew, and a lid is opened in its flank."""
+    base = [(-0.30, 0.60, 0.125, 0.18, 2.3), (-0.42, 0.66, 0.135, 0.25, 2.2), (-0.52, 0.67, 0.150, 0.28, 2.2), (-0.75, 0.64, 0.172, 0.30, 2.2), (-1.05, 0.58, 0.168, 0.26, 2.2), (-1.40, 0.50, 0.140, 0.17, 2.3), (-1.70, 0.435, 0.108, 0.085, 2.5), (-1.80, 0.425, 0.096, 0.069, 2.6)]
+    broad = {8: 0.90, 10: 1.0, 12: 1.16}[S['engine']]
+    tops = [0.70, *S['top']]; wide = lambda x: 1 + (broad - 1) * smooth(-1.3, -1.6, x)
+    rows = [(x, 0, zc, hw * wide(x), t - zc, dn, p) for (x, zc, hw, dn, p), t in zip(base, tops)]
+    cover = loft('cover', rows, 'paint', n=32, steps=4)
+    at = [PchipInterpolator(*np.array(sorted((r[0], r[k]) for r in rows)).T) for k in (3, 4)]
+    hw, up = [lambda x, f=f: float(f(max(-1.8, x))) for f in at]
+    cut(cover, [(-1.50, 0, 0.44, 0.055, 0.12, 0.045, 2.6), (-1.72, 0, 0.431, hw(-1.72) - 0.008, up(-1.72) - 0.006, 0.074, 2.5), (-1.79, 0, 0.426, hw(-1.79) - 0.005, up(-1.79) - 0.004, 0.063, 2.6), (-1.95, 0, 0.415, 0.080, up(-1.80) - 0.04, 0.055, 2.6)], n=32)
+    kind = S['box']
+    # Each a mouth on its neck, running back into the cover: the outside, and how thick its lip is.
+    if kind == 'ears':
+        ear = [(-0.36, 0.175, 0.775, 0.050, 0.058, 0.066, 2.8), (-0.42, 0.176, 0.775, 0.058, 0.066, 0.080, 2.8), (-0.60, 0.150, 0.765, 0.060, 0.062, 0.10, 2.5), (-0.80, 0.120, 0.745, 0.040, 0.050, 0.10, 2.2), (-0.90, 0.110, 0.735, 0.015, 0.025, 0.06, 2.0)]
+        ob = loft('snorkel', ear, 'paint', n=24, steps=4); cut(ob, [(-0.30, 0.176, 0.773, 0.045, 0.052, 0.056, 2.8), (-0.45, 0.170, 0.772, 0.046, 0.050, 0.055, 2.8), (-0.66, 0.13, 0.76, 0.025, 0.03, 0.03, 2.2)], n=24, mat='lining')
+        other = ob.copy(); other.data = ob.data.copy(); scene.collection.objects.link(other); flip(other)
+        # The hoop over his head, with nothing round it.
+        tube('hoop', [(-0.40, 0.075, 0.70), (-0.44, 0.066, 0.83), (-0.46, 0.0, 0.892), (-0.44, -0.066, 0.83), (-0.40, -0.075, 0.70)], 0.014, 'metal', 10); crest = 0.862
+    else:
+        front, zc, w, u, d, p, back, tail = {
+            'tall': (-0.36, 0.950, 0.068, 0.100, 0.085, 2.3, [(-0.60, 0.945, 0.078, 0.103, 0.15, 2.3), (-0.90, 0.880, 0.075, 0.090, 0.18, 2.2)], (0.050, 0.060)),
+            'round': (-0.36, 0.905, 0.086, 0.080, 0.080, 2.2, [(-0.60, 0.900, 0.100, 0.095, 0.14, 2.3), (-0.90, 0.880, 0.085, 0.100, 0.18, 2.2)], (0.045, 0.100)),
+            'oval': (-0.34, 0.868, 0.158, 0.056, 0.058, 2.5, [(-0.60, 0.855, 0.150, 0.056, 0.12, 2.4), (-0.90, 0.815, 0.110, 0.055, 0.14, 2.2)], (0.050, 0.055)),
+            'fin': (-0.40, 0.905, 0.080, 0.078, 0.070, 2.1, [(-0.60, 0.895, 0.088, 0.078, 0.14, 2.1), (-0.90, 0.845, 0.070, 0.070, 0.15, 2.0)], (0.030, 0.040)),
+            'letter': (-0.33, 0.950, 0.176, 0.037, 0.037, 5.0, [(-0.55, 0.940, 0.160, 0.036, 0.06, 4.0), (-0.90, 0.868, 0.090, 0.035, 0.08, 2.6)], (0.045, 0.040)),
+            'peak': (-0.38, 0.868, 0.128, 0.175, 0.030, 1.35, [(-0.60, 0.860, 0.118, 0.160, 0.10, 1.45), (-0.90, 0.830, 0.080, 0.095, 0.14, 1.7)], (0.040, 0.060)),
+            'square': (-0.34, 0.945, 0.098, 0.088, 0.088, 8.0, [(-0.60, 0.940, 0.098, 0.086, 0.16, 7.0), (-0.80, 0.850, 0.080, 0.060, 0.14, 3.5)], (0.040, 0.030))}[kind]
+        ob = loft('snorkel', [(front, 0, zc, w - 0.003, u - 0.003, d - 0.003, p), (front - 0.012, 0, zc, w, u, d, p), (front - 0.08, 0, zc, w * 1.05, u * 1.03, d * 1.15, p)] + [(x, 0, *q) for x, *q in back] + [(-1.18, 0, 0.775, *tail, 0.13, 2.0), (-1.44, 0, 0.690, 0.016, 0.026, 0.08, 2.0)], 'paint', n=28, steps=3)
+        # Eight millimetres of lip, and then deep enough for the light not to come back.
+        throat = [(front + 0.05, 0, zc, w - 0.008, u - 0.008, d - 0.008, p), (front - 0.10, 0, zc, w - 0.009, u - 0.009, d - 0.009, p), (front - 0.34, 0, zc - 0.03, w * 0.45, u * 0.4, d * 0.4, 2.2)]
+        cut(ob, throat, n=28, steps=2, mat='lining')
+        if zc - d < max(S['top'][:3]): cut(cover, throat, n=28, steps=2, mat='lining')  # or it would stand up in it
+        # What it stands on: the hoop that is there for the day the car is upside down.
+        if zc - d > S['top'][0] - 0.02:
+            tube('hoop', [(-0.395, w * 0.72, S['top'][0] - 0.10), (-0.385, w * 0.62, zc - d + 0.012)], 0.013, 'metal', 10, mirror=True, per=1)
+        crest = None
+    if kind == 'fin':
+        z0 = S['top']
+        plate('fin', rounded([(-1.50, 0.50), (-1.50, 0.70), (-1.60, 0.965), (-1.64, 0.985), (-1.840, 0.985), (-1.780, 0.50)], [0, 0.1, 0.04, 0.03, 0.03, 0], 5), 0, 0.011, 'paint', bevel=0.004, mirror=False)
+    top = skin('cover', 'snorkel'); down = lambda x: top.ray_cast(Vector((x, 0, 2)), Vector((0, 0, -1)))[0].z
+    # The camera rides where the top of the car has begun to fall, so that it is never what stands highest over a tall one.
+    x = {'tall': -0.92, 'peak': -0.80, 'square': -0.72, 'letter': -0.62}.get(kind, -0.66); z = down(x) + 0.012; dz = (down(x - 0.14) + 0.012 - z)
+    loft('camera', [(x + 0.06, 0, z - 0.002, 0.020, 0.014, 0.02, 2.4), (x, 0, z + 0.004, 0.044, 0.022, 0.03, 3), (x - 0.14, 0, z + dz + 0.002, 0.038, 0.018, 0.03, 3), (x - 0.20, 0, z + dz - 0.012, 0.018, 0.010, 0.02, 2.4)], 'shell', n=16, steps=2)
+    stud('lens', (x + 0.055, 0, z), (1, 0, 0.1), 0.011, 0.006, 'visor', 12)
+    for x in (-0.55, -0.72, -0.89, -1.06, -1.23, -1.355):  # quarter-turn fasteners along the foot of the cover, none on a corner of it, which would be baked black
+        at, normal, *_ = top.ray_cast(Vector((x, 0.6, 0.640 - 0.08 * smooth(-0.6, -1.4, x))), Vector((0, -1, 0)))
+        if at: pin('dzus', at - normal * 0.0012, normal, 0.0062, 0.0022, 'alloy', mirror=True)
+
+MOUTH = {  # on the pod's front: how much of its height and width, where, and how square
+    'wide': (0.0, 0.90, 0.0, 0.86, 4.4), 'tall': (-0.02, 0.84, 0.0, 0.92, 6.0), 'slot': (0.055, 0.50, 0.02, 0.92, 4.0), 'round': (-0.01, 0.80, 0.02, 0.74, 2.2), 'tri': (0.0, 0.88, 0.05, 0.80, 2.6), 'twin': (0.0, 0.92, 0.0, 0.80, 8.0)}
+def side_pod(S):
+    P = S['pod']; f, out, top, p = P['front'], P['out'], P['top'], P['p']; inn, foot, zc = 0.265, 0.055, 0.30
+    y0, hw, up, dn = (out + inn) / 2, (out - inn) / 2, top - zc, zc - foot
+    waist = {8: -0.030, 10: 0.0, 12: 0.030}[S['engine']]; back = lambda x: waist * smooth(-0.7, -1.1, x) * (1 - smooth(-1.45, -1.66, x))
+    low = min(1.0, (top - 0.30) / 0.18)
+    rows = [(f, y0 - 0.012, zc, hw - 0.030, up - 0.018, dn - 0.025, p), (f - 0.018, y0 - 0.006, zc, hw - 0.012, up - 0.006, dn - 0.010, p), (f - 0.07, y0, zc, hw - 0.003, up, dn - 0.003, p), (min(0.05, f - 0.25), y0, zc, hw, up, dn, p), (-0.40, y0 - 0.006, zc, hw, up * 0.97, dn, p),
+            (-0.80, 0.420 + back(-0.8), 0.285, 0.205 + back(-0.8), 0.145 * (0.4 + 0.6 * low), 0.230, min(p, 4.2)), (-1.12, 0.330 + back(-1.12), 0.260, 0.165 + back(-1.12), 0.110 * (0.5 + 0.5 * low), 0.205, 3.4), (-1.42, 0.235 + back(-1.42), 0.235, 0.110 + back(-1.42), 0.070, 0.170, 2.8), (-1.66, 0.165, 0.215, 0.060, 0.040, 0.120, 2.4)]
+    pod = loft('pod', rows, 'paint', n=32, steps=3)
+    if S['gills'] == 'step':  # the back of it stands a step below the front
+        for v in pod.data.vertices: v.co.z -= 0.035 * smooth(-0.60, -0.615, v.co.x) * smooth(0.30, 0.36, v.co.z) * (1 - smooth(-0.9, -1.3, v.co.x))
+    dy, kw, dz, kh, q = MOUTH[P['mouth']]; w, h = hw * kw - 0.014, (up + dn) / 2 * kh - 0.012; yc, z = y0 - 0.008 - dy, zc + (up - dn) / 2 + 0.012 + dz * 0.4
+    hole = lambda yc, w: [(f + 0.08, yc, z, w, h, h, q), (f - 0.03, yc, z, w, h, h, q), (f - 0.16, yc, z, w * 1.02, h, h, q), (f - 0.36, yc - 0.01, z, w * 0.8, h * 0.75, h * 0.8, q), (f - 0.46, yc - 0.01, z, w * 0.55, h * 0.5, h * 0.5, 3)]
+    if P['mouth'] == 'twin':
+        cut(pod, hole(yc + w * 0.53, w * 0.44), n=24, steps=2); cut(pod, hole(yc - w * 0.53, w * 0.44), n=24, steps=2)
+    else: cut(pod, hole(yc, w), n=32, steps=2 if not P['under'] else 5)
+    if P['under']:  # cut away along the foot, so that the floor stands out from under it: after the hole was made, and the hole with it, or that comes out through the skin
+        for v in pod.data.vertices:
+            x, y, z = v.co
+            t = smooth(0.30, 0.09, z) * smooth(f + 0.02, f - 0.16, x) * smooth(-1.25, -0.75, x) * smooth(inn + 0.05, inn + 0.20, y)
+            v.co.y = y - P['under'] * t
+        pod.data.set_sharp_from_angle(angle=math.radians(35))
+    other = pod.copy(); other.data = pod.data.copy(); scene.collection.objects.link(other); other.name = 'pod2'; flip(other)
+    # The radiator, leant back in the hole and lit by what comes in: core, tanks along its ends, the pipe out of the upper one, stays across it.
+    lean = math.radians(24); xr = f - 0.115; H = h * 0.94; W = w * 0.96
+    # In a pod that is rounder than the radiator is square, or cut away along its foot, the corners of it would come out through the skin.
+    def reach(b, side, x=f - 0.115):
+        high = z + b * math.cos(lean) - 0.01; d = up if high > zc else dn
+        out_ = (hw - 0.012) * max(0.0, 1 - min(1, abs(high - zc) / d) ** p) ** (1 / p) + (y0 - yc) * side
+        return min(W, out_ - (P['under'] * smooth(0.30, 0.09, high) * smooth(f + 0.02, f - 0.16, x) + 0.004 if side > 0 and P['under'] else 0))
+    while min(reach(b, q) for b in (-H, H) for q in (-1, 1)) < 0.35 * W: H *= 0.97
+    face = lambda a, b, t: (xr - (b + H) * math.sin(lean) + t * math.cos(lean), yc + a, z + b * math.cos(lean) + t * math.sin(lean) - 0.01)
+    add('core', [face(a, b, 0) for a, b in ((-reach(-H, -1), -H), (reach(-H, 1), -H), (reach(H, 1), H), (-reach(H, -1), H))], [(0, 1, 2, 3)], 'core', mirror=True)
+    for b0, b1 in ((-H, -H + 0.022), (H - 0.026, H)): panel('tank', [(-reach(b0, -1), b0), (reach(b0, 1), b0), (reach(b1, 1), b1), (-reach(b1, -1), b1)], face, 0.014, 'metal', bevel=0.004, mirror=True)
+    for a in (-W * 0.36, W * 0.36): panel('corestay', [(a - 0.003, -H), (a + 0.003, -H), (a + 0.003, H), (a - 0.003, H)], face, 0.007, 'metal', mirror=True)
+    # A splitter stands off the tub, so that the way in is seen to be apart from it.
+    plate('splitter', rounded([(f + 0.075, foot + 0.02), (f - 0.10, foot + 0.02), (f - 0.10, top - 0.03), (f + 0.02, top - 0.03)], [0.04, 0, 0, 0.03], 4), inn + (0.050 if S['pod']['mouth'] != 'slot' else 0.030), 0.006, 'carbon', bevel=0.0015)
+    skins = skin('pod')
+    def gill(a, b0, b1, flank, long=0.050):
+        """A slot in the skin under a lip of it: up on the shoulder, or upright in the side."""
+        shoot = (lambda a, b: skins.ray_cast(Vector((a, 1.2, b)), Vector((0, -1, 0)))) if flank else (lambda a, b: skins.ray_cast(Vector((a, b, 1.2)), Vector((0, 0, -1))))
+        lip, slot = [], []
+        # One way out for the whole of it: the skin's faces are few, and a lip that followed each of them would be ragged.
+        ways = [shoot(a - long * 0.7, b0 + (b1 - b0) * i / 6)[1] for i in range(7)]
+        if not all(ways): return
+        way = sum(ways, Vector()).normalized()
+        for i in range(7):
+            b = b0 + (b1 - b0) * i / 6; high = 0.0135 * max(0.0, math.sin(math.pi * i / 6)) ** 0.45
+            pts = []
+            for dx, h_ in ((0, -0.0015), (long * 0.35, high * 0.45), (long * 0.72, high), (long * 0.72, high - 0.0022), (long * 0.73, 0.0006), (long * 0.73 + 0.026 * (high / 0.0135), 0.0008)):
+                at, normal, *_ = shoot(a - dx, b)
+                if not at: return
+                pts.append(at + (way if h_ > 0.001 else normal) * h_)
+            lip += pts[:4]; slot += pts[4:]
+        add('podgill', lip, [(i * 4 + k, i * 4 + k + 1, i * 4 + 5 + k, i * 4 + 4 + k) for i in range(6) for k in range(3)], 'paint', mirror=True, sharp=50)
+        for side in (1, -1): tiny(add('slot', slot, [(i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) for i in range(6)], 'dark', mirror=True), side) if side > 0 else None
+    style = S['gills']
+    if style == 'five': [gill(-0.46 - k * 0.078, y0 - 0.105, y0 + 0.075, False) for k in range(5)]
+    elif style == 'three': [gill(-0.42 - k * 0.125, y0 - 0.115, y0 + 0.085, False, 0.078) for k in range(3)]
+    elif style == 'flank': [gill(-0.66 - k * 0.052, 0.17, min(0.36, top - 0.10), True, 0.036) for k in range(6)]
+    elif style == 'step': [gill(-0.66 - k * 0.09, y0 - 0.10, y0 + 0.03, False, 0.060) for k in range(2)]
+    if style in ('five', 'three', 'flank'):  # for the light copy: as dark as they are together
+        n, x0, x1 = {'five': (5, -0.50, -0.84), 'three': (3, -0.48, -0.76), 'flank': (6, -0.68, -0.98)}[style]
+        for k in range(2):
+            a0 = x0 + (x1 - x0) * (k + 0.2) / 2; a1 = a0 + (x1 - x0) * 0.22; v = []
+            for a, b in ((a0, 0), (a0, 1), (a1, 1), (a1, 0)):
+                at, normal, *_ = skins.ray_cast(Vector((a, 1.2, 0.18 + 0.19 * b)), Vector((0, -1, 0))) if style == 'flank' else skins.ray_cast(Vector((a, y0 - 0.10 + 0.17 * b, 1.2)), Vector((0, 0, -1)))
+                v.append(at + normal * 0.006)
+            tiny(add('slots', v, [(0, 1, 2, 3)], 'dark', mirror=True), -1)
+    # The little wings ahead of the rear wheels, from the pod's own shoulder, and the plates that turn the air round the tyres.
+    at, *_ = skins.ray_cast(Vector((-0.94, 0.44, 1.2)), Vector((0, 0, -1)))
+    if style != 'step':
+        arm('winglet', (-0.94, 0.43, at.z + 0.012), (-1.03, 0.69, at.z + 0.035), 0.072, 0.007, 'carbon')
+        plate('winglet_end', rounded([(-0.87, at.z - 0.02), (-1.11, at.z), (-1.11, at.z + 0.11), (-0.95, at.z + 0.08)], 0.03), 0.69, 0.006, 'carbon', bevel=0.0015)
+    plate('coke', rounded([(-0.96, 0.06), (-1.22, 0.06), (-1.20, 0.22), (-0.98, 0.30)], [0, 0, 0.05, 0.04]), 0.60, 0.006, 'carbon', bevel=0)
+
+def barge(S):
+    """What turns the air behind the front wheels: a board bent in plan, on its stay."""
+    def board(line, lo, hi, mat='paint', thick=0.005):
+        path = curve([(x, y, 0) for x, y in line], 5); n = len(path); vs = []
+        for i, q in enumerate(path):
+            d = (path[min(n - 1, i + 1)] - path[max(0, i - 1)]).normalized(); side = Vector((-d.y, d.x, 0)); u = i / (n - 1)
+            z0, z1 = float(np.interp(u, *zip(*lo))), float(np.interp(u, *zip(*hi)))
+            for s, z in ((-1, z0), (-1, z1), (-0.5, z1 + 0.003), (0.5, z1 + 0.003), (1, z1), (1, z0)): vs.append(q + side * s * thick * (2.0 if z > z1 - 0.004 else 1) / 2 + Vector((0, 0, z)))
+        add('barge', vs, [(i * 6 + k, i * 6 + (k + 1) % 6, i * 6 + 6 + (k + 1) % 6, i * 6 + 6 + k) for i in range(n - 1) for k in range(6)] + [tuple(range(6)), tuple((n - 1) * 6 + k for k in range(6))], mat, mirror=True, sharp=40)
+    kind = S['barge']; f = S['pod']['front']
+    if kind == 'tall': board([(1.02, 0.36), (0.88, 0.40), (0.74, 0.46), (0.62, 0.55)], [(0, 0.06), (1, 0.06)], [(0, 0.26), (0.35, 0.39), (1, 0.33)])
+    elif kind == 'long': board([(1.00, 0.35), (0.80, 0.41), (0.56, 0.47), (0.36, 0.58)], [(0, 0.06), (1, 0.06)], [(0, 0.20), (0.4, 0.27), (0.8, 0.27), (1, 0.18)])
+    elif kind == 'curl': board([(0.98, 0.42), (0.86, 0.43), (0.76, 0.48), (0.70, 0.57)], [(0, 0.06), (1, 0.06)], [(0, 0.33), (0.6, 0.36), (1, 0.22)])
+    else:  # none, and a vane hung behind the wheel instead
+        board([(1.00, 0.46), (0.92, 0.48), (0.84, 0.53)], [(0, 0.16), (1, 0.12)], [(0, 0.36), (1, 0.34)], 'carbon'); arm('vanestay', (0.92, 0.20, 0.35), (0.92, 0.48, 0.34), 0.016, 0.005, 'arm')
+    if kind != 'vane': arm('bargestay', (0.80, 0.20, 0.23), (0.80, 0.425, 0.22), 0.018, 0.005, 'arm')
+
+def mirror_shell(S):
+    """Only the outside of it: the lip and the glass behind are every car's, and so is what is seen in them."""
+    fronts = {'round': [(0.515, 0.030, 0.020, 0.018, 2.2), (0.500, 0.066, 0.038, 0.036, 2.5), (0.465, 0.097, 0.051, 0.048, 3)],
+              'wedge': [(0.560, 0.020, 0.010, 0.010, 2.6), (0.530, 0.060, 0.026, 0.024, 3.0), (0.470, 0.098, 0.050, 0.046, 3.4)],
+              'blade': [(0.468, 0.060, 0.030, 0.028, 3.0), (0.462, 0.088, 0.044, 0.042, 3.2), (0.445, 0.103, 0.054, 0.051, 3.4)]}[S['mirror']]
+    loft('mirrorpod', [(x, MY, MZ, *q) for x, *q in fronts] + [(0.415, MY, MZ, *MIRROR)], 'paint', n=32, steps=2, cap=(False, True), mirror=True)
+    if S['mirror'] == 'round': arm('mirrorstay', (0.46, 0.235, 0.545), (0.44, 0.40, 0.605), 0.022, 0.005, 'arm')
+    else:
+        for x in (0.50, 0.435): arm('mirrorstay', (x, 0.225, 0.548), (0.450 if x < 0.45 else 0.465, 0.415, 0.592), 0.008, 0.004, 'arm')
+
+def legs(mat, which):
+    skins = {'f': skin('tub', 'keel'), 'r': skin('gearbox', 'bell', 'web', 'diff')}
+    for tag, x, y, body_y in (('f', FRONT_X, FRONT_Y - FRONT_W / 2 + 0.03, 0.11), ('r', REAR_X, REAR_Y - REAR_W / 2 + 0.04, 0.06)):
+        if tag != which: continue
+        lift = 0.0 if tag == 'f' else -0.02; up = 0.395 if tag == 'f' else 0.340; near = 0.24 if tag == 'f' else 0.20
+        link(tag + 'lowA', (x + near, body_y * 0.6, 0.205 + lift), (x + 0.01, y, 0.165), 0.0235, 0.0080, mat, skins)
+        link(tag + 'lowB', (x - 0.24, body_y, 0.205 + lift), (x - 0.01, y, 0.165), 0.0235, 0.0080, mat, skins)
+        link(tag + 'upA', (x + near - 0.04, body_y * 0.6, up + lift), (x + 0.01, y, 0.455), 0.0210, 0.0070, mat, skins)
+        link(tag + 'upB', (x - 0.20, body_y * 0.8, up + lift), (x - 0.01, y, 0.455), 0.0210, 0.0070, mat, skins)
+        link(tag + 'push', (x + 0.03, body_y * 0.5, (0.42 if tag == 'f' else 0.33) + lift), (x, y, 0.19), 0.0125, 0.0095, mat, skins)
+        link(tag + 'toe', (x + (0.13 if tag == 'f' else -0.16), body_y * 0.6, 0.30), (x + (0.12 if tag == 'f' else -0.13), y, 0.30), 0.0125, 0.0070, mat, skins)
+
+def rain_lamp(kind):
+    """In the box that every car has at its tail: bars across, bars upright, one round glass, or nine bulbs. How each of them shines is `LENS` in gl/cars.ts."""
+    face = lambda a, b, t: (-2.360 - t, a, b); seen = lambda ob: ob.data.attributes.remove(ob.data.attributes['tiny'])  # from afar as well
+    if kind == 'bars':
+        for j in range(4): panel('lamp', rounded([(-0.038, 0.2695 + j * 0.0185), (0.038, 0.2695 + j * 0.0185), (0.038, 0.2850 + j * 0.0185), (-0.038, 0.2850 + j * 0.0185)], 0.003, 3), face, 0.008, 'lamp', bevel=0.0025)
+    elif kind == 'posts':
+        for y in (-0.026, 0, 0.026): panel('lamp', rounded([(y - 0.0105, 0.269), (y + 0.0105, 0.269), (y + 0.0105, 0.342), (y - 0.0105, 0.342)], 0.004, 3), face, 0.008, 'lamp', bevel=0.0025)
+    elif kind == 'round': stud('lampring', (-2.361, 0, 0.3055), (-1, 0, 0), 0.0400, 0.006, 'metal', 24, dome=0.1); seen(stud('lamp', (-2.363, 0, 0.3055), (-1, 0, 0), 0.0345, 0.010, 'lamp', 20, dome=0.9))
+    else:
+        for y in (-0.026, 0, 0.026):
+            for z in (-0.026, 0, 0.026): seen(stud('lamp', (-2.362, y, 0.3055 + z), (-1, 0, 0), 0.0112, 0.007, 'lamp', 10, dome=0.9))
+
+def keel(S):
+    """Under a nose that stands high, something for the feet of the lower arms to hold on to."""
+    if skin('tub').ray_cast(Vector((1.66, 0.4, 0.20)), Vector((0, -1, 0)))[0]: return
+    loft('keel', [(1.76, 0, 0.27, 0.008, 0.06, 0.03, 2.6), (1.68, 0, 0.255, 0.026, 0.08, 0.075, 3), (1.46, 0, 0.255, 0.060, 0.08, 0.075, 3), (1.20, 0, 0.26, 0.030, 0.08, 0.06, 2.6)], 'paint', n=20, steps=3)
+
+def pipes(n):
+    """Eight, ten or twelve cylinders: how many pipes there are a side, and the way out they have. All end where the flames are lit (gl/fx.ts)."""
+    ends = {8: [(0.0, 0.0, 0.051, -1.835)], 10: [(0.0, 0.0, 0.041, -1.875)], 12: [(0.030, 0.0, 0.031, -1.865), (-0.034, 0.012, 0.031, -1.865)]}[n]
+    for dz, dy, r, x in ends:
+        lift = {8: 0.022, 10: 0.0, 12: 0.0}[n]
+        tube('tailpipe', [(-1.30, 0.225 + dy * 0.4, 0.300 + dz * 0.6), (-1.46, 0.252 + dy, 0.330 + dz), (-1.64, 0.272 + dy, 0.352 + dz + lift * 0.6), (x, 0.284 + dy, 0.376 + dz + lift)], [r * 1.22, r * 1.14, r * 1.05, r], 'pipe', 18 if n < 12 else 14, mirror=True, per=4, wall=0.0028, caps=False)
+        tube('clamp', [(-1.452, 0.251 + dy, 0.3285 + dz), (-1.470, 0.2535 + dy, 0.3318 + dz)], r * 1.23, 'alloy', 14, mirror=True, per=1)
+    at = {8: ((0.05, 0.03), (0.05, -0.028), (-0.02, 0.055), (-0.02, -0.052)), 10: ((0.055, 0.0), (0.03, 0.050), (0.03, -0.050), (-0.025, 0.055), (-0.025, -0.052)), 12: ((0.05, 0.045), (0.06, 0.0), (0.05, -0.045), (-0.02, 0.070), (-0.03, 0.01), (-0.02, -0.065))}[n]
+    for a, b in at:
+        tube('primary', [(-1.00, 0.170 + a * 0.6, 0.295 + b * 1.2), (-1.16, 0.205 + a, 0.300 + b * 1.1), (-1.33, 0.232 + a * 0.45, 0.306 + b * 0.55), (-1.42, 0.245 + a * 0.2, 0.324 + b * 0.25)], {8: 0.023, 10: 0.0195, 12: 0.0175}[n], 'pipe', 7, mirror=True, per=2)
+
+for WHO in (8, 10, 12): pipes(WHO)
+for WHO, S in SHAPES.items():
+    snout(S); front_wing(S); rear_wing(S); top_side(S); side_pod(S); barge(S); mirror_shell(S); keel(S); rain_lamp(S['lamp']); legs(S['arm'], 'f')
+WHO = ''
+legs('arm', 'r')
+
 # --- UVs, occlusion, join, export --------------------------------------------
+def team_of(name): return name.split('_', 1)[1] if name.startswith(('body_', 'nose_', 'tail_')) else ''
+def lettered(ob):
+    """The sheet has the name on a rear plate at x -2.10, z 0.90 and the number under it at 0.60, half a metre wide; no two teams' plates are alike, so theirs is laid down smaller and at a slant."""
+    out = ENDS[SHAPES[team_of(ob['group'])]['rw']['end']]; top = max(z for _, z in out)
+    def across(z):
+        xs = [x0 + (x1 - x0) * (z - z0) / (z1 - z0) for (x0, z0), (x1, z1) in zip(out, out[1:] + out[:1]) if min(z0, z1) <= z < max(z0, z1)]
+        return min(xs), max(xs)
+    hi, lo = across(top - 0.115), across(top - 0.42); by = min(1, (hi[1] - hi[0]) / 0.60, (lo[1] - lo[0]) / 0.46)
+    mid, slant = sum(hi) / 2, (sum(hi) - sum(lo)) / 2 / 0.305
+    lay = lambda x, z: (-2.10 + (x - mid - slant * (z - top + 0.115)) / by, 0.90 + (z - top + 0.115) / max(by, 0.80))
+    # Upright enough for no corner of the plate to be off the sheet, where it would be folded back.
+    while min(lay(*q)[0] for q in out) < -2.445 and abs(slant) > 0.01: slant *= 0.9
+    return lay
+
 def project(ob):
     """Right side, left side and top strips of the livery sheet."""
     me = ob.data
     uv = me.uv_layers.new(name='UVMap')
     # A face goes with most of its neighbours, so that the seam between two strips runs clean instead of in teeth.
     kind = [0 if p.normal.z < -0.70 else 1 if p.normal.z > 0.70 else 2 if p.normal.y < 0 else 3 for p in me.polygons]
+    if ob.name.startswith('rw_upper'): kind = [1] * len(kind)  # the lettering is on the one below it
     if ob.name.startswith('pod'): kind = [1 if p.normal.z > 0.3 else k for p, k in zip(me.polygons, kind)]
     at = [[] for _ in me.vertices]
     for p in me.polygons:
@@ -747,9 +1003,11 @@ def project(ob):
             if {best, kind[p.index]} != {2, 3} and votes[best] > votes[kind[p.index]] + 1: new[p.index] = best
         if new == kind: break
         kind = new
-    plain = ob.name.startswith('mirrorpod')
+    plain = ob.name.startswith(('mirrorpod', 'mirrorfoot', 'barge'))
+    # The name on a pod is laid between where it begins and where it is slotted: no two of them begin at the same place.
+    on = max(-0.18, min(0.10, SHAPES[team_of(ob['group'])]['pod']['front'] - 0.32)) if ob.name.startswith('pod') else 0
     pu = me.attributes.get('pu'); pv = me.attributes.get('pv'); bare = [m.name not in ('paint', 'helmet') for m in me.materials]
-    patch = ob.name.startswith('rw_flap')
+    patch = ob.name.startswith('rw_flap'); at_end = lettered(ob) if ob.name.startswith('rw_end') else None
     if patch: zs = [v.co.z for v in me.vertices]; lo, hi = min(zs), max(zs)
     for p in me.polygons:
         if bare[p.material_index]:  # not paint: where on the stuff it is, in metres
@@ -760,13 +1018,16 @@ def project(ob):
             continue
         for li in p.loop_indices:
             v = me.vertices[me.loops[li].vertex_index].co
-            along = (v.x + 2.45) / 4.9
+            x, z = v.x, v.z
+            if at_end and kind[p.index] > 1: x, z = at_end(x, z); z = min(1.10, max(0.02, z))
+            along = (x - on + 2.45) / 4.9
             if patch:  # the flap has a board of its own on each side, on the margin of the plan
                 back = p.normal.x < 0
                 x = (-1.775 - v.y / 0.984 * 1.23) if back else (-0.475 + v.y / 0.984 * 1.23)
                 uv.data[li].uv = ((x + 2.45) / 4.9, (0.01 + 0.29 * (v.z - lo) / (hi - lo)) / 2.2 * 0.5)
-            elif ob.name.startswith('fw_end'):  # above the nose on the sheet, so that neither spoils the other
-                uv.data[li].uv = (along, 0.75 + (v.z + 0.68) / 1.12 * 0.25) if p.normal.y < 0 else (1 - along, 0.5 + (v.z + 0.68) / 1.12 * 0.25)
+            elif ob.name.startswith('fw_end'):  # above the nose on the sheet, so that neither spoils the other, and a little smaller than there
+                along = (2.0 + (v.x - 2.09) / 0.88 + 2.45) / 4.9; z = max(0.72, 0.85 + (v.z - 0.14) / 0.88)
+                uv.data[li].uv = (along, 0.75 + z / 1.12 * 0.25) if p.normal.y < 0 else (1 - along, 0.5 + z / 1.12 * 0.25)
             elif plain:  # too small for a pattern: one colour all round
                 uv.data[li].uv = ((0.2 + 2.45) / 4.9, (0.6 + 1.1) / 2.2 * 0.5)
             elif kind[p.index] == 0:  # undersides take the colour of that station and none of the lettering
@@ -774,13 +1035,17 @@ def project(ob):
             elif kind[p.index] == 1:
                 uv.data[li].uv = (along, (v.y + 1.1) / 2.2 * 0.5)
             elif kind[p.index] == 2:
-                uv.data[li].uv = (along, 0.75 + v.z / 1.12 * 0.25)
+                uv.data[li].uv = (along, 0.75 + z / 1.12 * 0.25)
             else:
-                uv.data[li].uv = (1 - along, 0.5 + v.z / 1.12 * 0.25)
+                uv.data[li].uv = (1 - along, 0.5 + z / 1.12 * 0.25)
 
+# What is painted by itself, for the paint to go by (`PIECE` in gl/livery.ts): the numbers go into the cover of the shade, which nothing else uses.
+PIECES = {'fw_main': 1, 'fw_flap': 1, 'fw_end': 1, 'rw_': 2, 'mirrorpod': 3, 'snorkel': 4}
 groups = {}
 for ob in list(scene.objects):
     project(ob)
+    piece = next((n for k, n in PIECES.items() if ob.name.startswith(k)), 0)
+    if piece: ob.data.attributes.new('_piece', 'FLOAT', 'POINT').data.foreach_set('value', np.full(len(ob.data.vertices), piece, np.float32))
     groups.setdefault(ob['group'], []).append(ob)
 
 def join(obs, name):
@@ -796,7 +1061,7 @@ parts = {g: join(obs, g) for g, obs in groups.items()}
 # Occlusion with the wheels in place, so the pods and arches darken as they should.
 scene.render.engine = 'CYCLES'
 scene.cycles.device = 'CPU'
-scene.cycles.samples = 48
+scene.cycles.samples = int(os.environ.get("GP_SAMPLES", 48))
 stand = []
 for g, xs, y0, r in (('wheel_front', FRONT_X, FRONT_Y, FRONT_R), ('wheel_rear', REAR_X, REAR_Y, REAR_R), ('brake_front', FRONT_X, FRONT_Y, FRONT_R), ('brake_rear', REAR_X, REAR_Y, REAR_R), ('disc_front', FRONT_X, FRONT_Y, FRONT_R), ('disc_rear', REAR_X, REAR_Y, REAR_R)):
     for s in (1, -1):
@@ -807,9 +1072,14 @@ for g, xs, y0, r in (('wheel_front', FRONT_X, FRONT_Y, FRONT_R), ('wheel_rear', 
 bpy.ops.mesh.primitive_plane_add(size=20); ground = bpy.context.object
 world = bpy.data.worlds.new('w'); scene.world = world
 world.light_settings.distance = 1.2
+NEIGHBOUR = {'8': 'emerald', '10': 'tyrone', '12': 'albion'}
 for ob in parts.values():
     # There are two pairs of arms in the same place.
     parts['reach'].hide_render = ob.name != 'reach'; parts['arms'].hide_render = ob.name == 'reach'; parts['clear'].hide_render = ob.name != 'clear'
+    # Each team's parts in the company of its own, and what is common to all in that of one of them.
+    whose = team_of(ob.name)
+    for o in parts.values():
+        if team_of(o.name): o.hide_render = team_of(o.name) not in ((whose, f'{SHAPES[whose]["engine"]}') if whose in SHAPES else (NEIGHBOUR.get(whose, 'emerald'), whose))
     ob.data.color_attributes.new('AO', 'FLOAT_COLOR', 'POINT')
     ob.data.color_attributes.active_color_index = 0
     # These are built at the origin, in the middle of the car: on their own, or its shade is baked across the tyres.
@@ -822,6 +1092,39 @@ for ob in parts.values():
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
     if alone:
         for o, h in was.items(): o.hide_render = h
+    # Down a dark hole there is still something to be seen of a radiator.
+    slots = [m.name for m in ob.data.materials]
+    shade = ob.data.color_attributes['AO'].data
+    if 'core' in slots:
+        for v in {v for p in ob.data.polygons if slots[p.material_index] in ('core', 'metal') for v in p.vertices}: shade[v].color = [max(0.62, q) for q in shade[v].color[:3]] + [1]
+    # A corner that happens to lie under a stud or inside a neck is black by itself, and is seen as a smudge on white as far as the next ones reach.
+    if team_of(ob.name):
+        skin_ = {v for p in ob.data.polygons if slots[p.material_index] == 'paint' for v in p.vertices}; beside = {}
+        for e in ob.data.edges:
+            a, b = e.vertices
+            if a in skin_ and b in skin_: beside.setdefault(a, []).append(b); beside.setdefault(b, []).append(a)
+        for _ in range(2):
+            now = {v: shade[v].color[0] for v in skin_}
+            for v, near in beside.items():
+                q = float(np.median([now[k] for k in near]))
+                if now[v] < q - 0.10: shade[v].color = [q, q, q, 1]
+        # A plate has corners at its edges alone, and what one of them has of a tyre's shade would be drawn right across it as a crease: evened out over each side.
+        if ob.name.startswith('tail_'):
+            for side in (-1, 1):
+                flat = sorted({v for p in ob.data.polygons if slots[p.material_index] == 'paint' and p.normal.y * side > 0.99 and abs(p.center.y) > 0.49 for v in p.vertices}, key=int)
+                for near in (-1, 1):
+                    of = [v for v in flat if ob.data.vertices[v].co.y * near > 0]
+                    if len(of) < 4: continue
+                    m = np.array([[1, *ob.data.vertices[v].co.xz] for v in of]); fit = m @ np.linalg.lstsq(m, np.array([shade[v].color[0] for v in of]), rcond=None)[0]
+                    for v, q in zip(of, fit): shade[v].color = [min(1, max(0.25, q))] * 3 + [1]
+    # Paint in a gap gets some of its own colour back from what it faces: without that a red car has black holes in it.
+    if ob.name == 'body' or team_of(ob.name):
+        for v in {v for p in ob.data.polygons if slots[p.material_index] == 'paint' for v in p.vertices}: shade[v].color = [0.12 + 0.88 * q for q in shade[v].color[:3]] + [1]
+    # The edge of the tub under the cockpit's rim is out of sight, but the long faces that begin there would carry its shade out in teeth.
+    if ob.name == 'body':
+        for v in {v for p in ob.data.polygons if slots[p.material_index] == 'paint' for v in p.vertices}:
+            x, y, z = ob.data.vertices[v].co; near = min(math.hypot(x - q[0], y - q[1]) for q in (brim(k * math.pi / 48) for k in range(96)))
+            if z > 0.5 and near < 0.04: shade[v].color = [max(0.80, q) for q in shade[v].color[:3]] + [1]
 
 parts['reach'].hide_render = True; parts['clear'].hide_render = True
 
@@ -850,17 +1153,33 @@ if len(sys.argv) > 1 and sys.argv[1].endswith('.png'):
         bpy.ops.render.render(write_still=True)
     print('rendered')
 
-# A light copy for the cars further away.
+# The two halves of the tub are lit as one where they meet.
+def mended(ob):
+    me = ob.data; ns = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get('vector', ns); ns = ns.reshape(-1, 3); far = False
+    for lp in me.loops:
+        x, y, z = me.vertices[lp.vertex_index].co
+        if abs(x - JOINT) > 1e-4: continue
+        a = SEAM.get((round(y, 4), round(z, 4)))
+        if a is not None and ns[lp.index] @ a > 0.7: ns[lp.index] = a; far = True
+    if far: me.normals_split_custom_set(ns.tolist())
+SEAM = {}
+for x, y, z, n in ((v.co.x, v.co.y, v.co.z, v.normal) for v in whole_tub.vertices):
+    if abs(x - JOINT) < 1e-4: SEAM[(round(y, 4), round(z, 4))] = np.array(n)
+for name, ob in parts.items():
+    if name.startswith('body'): mended(ob)
+# A light copy for the cars further away: more of it where the outline is, which is what each team has of its own.
+FAR = {'body': 0.15, 'nose': 0.3, 'tail': 0.4}
 for o in stand: bpy.data.objects.remove(o)
 bpy.data.objects.remove(ground)
-for name in ('body', 'nose', 'tail', 'driver', 'lid', 'arms', 'wheel_front', 'wheel_rear'):
+for name in [n for n in parts if n.startswith(('body', 'nose', 'tail'))] + ['driver', 'lid', 'arms', 'wheel_front', 'wheel_rear']:
     src = parts[name]
     lo = src.copy(); lo.data = src.data.copy(); scene.collection.objects.link(lo)
     lo.name = name + '_far'; lo.data.name = lo.name
-    if 'tiny' in lo.data.attributes:
-        bm = bmesh.new(); bm.from_mesh(lo.data); key = bm.faces.layers.float['tiny']
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[key] > 0.5], context='FACES'); bm.to_mesh(lo.data); bm.free()
-    m = lo.modifiers.new('d', 'DECIMATE'); m.ratio = {'body': 0.15, 'nose': 0.3, 'tail': 0.4}.get(name, 0.12)
+    for ob, side in ((lo, 1), (src, -1)):  # what is too small for the one, and what stands in for that and is not in the other
+        if 'tiny' not in ob.data.attributes: continue
+        bm = bmesh.new(); bm.from_mesh(ob.data); key = bm.faces.layers.float['tiny']
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[key] * side > 0.5], context='FACES'); bm.to_mesh(ob.data); bm.free()
+    m = lo.modifiers.new('d', 'DECIMATE'); m.ratio = FAR.get(name.split('_')[0], 0.12) if team_of(name) or name == 'body' else 0.12
     apply(lo); parts[lo.name] = lo
 for o in scene.objects:
     for k in ('pu', 'pv', 'tiny'):
@@ -878,30 +1197,48 @@ def squeeze(path):
     import gzip, json, struct
     raw = open(path, 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; j = json.loads(raw[20:20 + n]); blob = raw[28 + n:]
     size = {5120: 1, 5121: 1, 5123: 2, 5125: 4, 5126: 4}; kind = {5120: np.int8, 5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; wide = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
-    out, views = b'', []
-    def read(a):
+    out, views, folded, rows = b'', [], [], []
+    def planes(d, deep):
+        """Each number as its difference from the one before, the low bytes of all of them first: that is what packs well. It goes round, as the numbers themselves do."""
+        d = np.diff(d.astype(np.int64), axis=0, prepend=0); half = 1 << (8 * deep - 1); d = (d + half) % (2 * half) - half; d = np.where(d >= 0, d * 2, -d * 2 - 1).astype(np.uint32)
+        return b''.join(((d[:, k] >> s) & 255).astype(np.uint8).tobytes() for k in range(d.shape[1]) for s in range(0, 8 * deep, 8))
+    def list_of(a):
         v = j['bufferViews'][a['bufferView']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); w = wide[a['type']]
         return np.frombuffer(blob, kind[a['componentType']], a['count'] * w, o).reshape(-1, w)
     def write(a, d, code, type_, norm):
         nonlocal out
         a.update(bufferView=len(views), componentType=code, type=type_, byteOffset=0); a.pop('normalized', None)
         if norm: a['normalized'] = True
+        whole = np.round(d * 4096).astype(np.int64) if d.dtype == np.float32 else d
+        deep = 3 if d.dtype in (np.float32, np.uint32) else d.dtype.itemsize
+        rows.append([code, len(d), d.shape[1], deep]); folded.append(planes(whole, deep))
         b = d.tobytes(); views.append({'buffer': 0, 'byteOffset': len(out), 'byteLength': len(b)}); out += b + bytes(-len(b) % 4)
+    # Read before anything is written: two shapes may have a list in common.
+    was = {id(a): list_of(a) for a in j['accessors']}; read = lambda a: was[id(a)]
     done = set()
     for m in j['meshes']:
         for p in m['primitives']:
+            # The corners in the order in which the triangles come by them.
+            ix = read(j['accessors'][p['indices']]).ravel(); _, first = np.unique(ix, return_index=True); order = ix[np.sort(first)]; place = np.zeros(ix.max() + 1, ix.dtype); place[order] = np.arange(len(order))
+            piece = p['attributes'].pop('_PIECE', None); painted = j['materials'][p['material']]['name'] == 'paint'; which = read(j['accessors'][piece])[:, 0][order] if piece is not None and painted else 0
             for k, i in [*p['attributes'].items(), ('INDEX', p['indices'])]:
                 if i in done: continue
-                done.add(i); a = j['accessors'][i]; d = read(a)
+                done.add(i); a = j['accessors'][i]; d = place[read(a)] if k == 'INDEX' else read(a)[order]; a['count'] = len(d)
                 if k == 'NORMAL': write(a, np.round(np.pad(d, ((0, 0), (0, 1))) * 127).astype(np.int8), 5120, 'VEC4', True); a.pop('min', None); a.pop('max', None)
                 elif k.startswith('COLOR') or k == '_ARM':
                     d = d / (65535 if d.dtype == np.uint16 else 255 if d.dtype == np.uint8 else 1)
-                    write(a, np.round(np.clip(np.pad(d, ((0, 0), (0, 4 - d.shape[1])), constant_values=1), 0, 1) * 255).astype(np.uint8), 5121, 'VEC4', True)
-                # Places and pictures to a sixteenth of a millimetre: what is finer cannot be seen, and packs badly.
-                else: write(a, np.round(d * 16384).astype(np.float32) / np.float32(16384) if d.dtype == np.float32 else d, a['componentType'], a['type'], False)
+                    d = np.round(np.clip(np.pad(d, ((0, 0), (0, 4 - d.shape[1])), constant_values=1), 0, 1) * 255)
+                    if k.startswith('COLOR'): d[:, 3] = 255 - 40 * np.round(which)
+                    write(a, d.astype(np.uint8), 5121, 'VEC4', True)
+                # The sheet's corners in two bytes each, to an eighth thousandth of it.
+                elif k == 'TEXCOORD_0' and painted: write(a, (np.round(np.clip(d, 0, 1) * 8191) * 8).astype(np.uint16), 5123, 'VEC2', True); a.pop('min', None); a.pop('max', None)
+                # Places and pictures to a quarter of a millimetre: what is finer cannot be seen, and packs badly.
+                else: write(a, np.round(d * 4096).astype(np.float32) / np.float32(4096) if d.dtype == np.float32 else d, a['componentType'], a['type'], False)
     j['bufferViews'] = views; j['buffers'] = [{'byteLength': len(out)}]
     t = json.dumps(j, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
-    # Packed, and unpacked by the page (`gl/pack.ts`), because hardly any server does it for a file of this kind.
-    open(path, 'wb').write(gzip.compress(struct.pack('<4sII', b'glTF', 2, 28 + len(t) + len(out)) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + out, 9, mtime=0))
+    if os.environ.get('GP_PLAIN'): open(os.environ['GP_PLAIN'], 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(t) + len(out)) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + out)
+    # Folded and packed, and put right by the page (`unfold` in gl/pack.ts), because hardly any server does it for a file of this kind.
+    head = json.dumps(rows, separators=(',', ':')).encode()
+    open(path, 'wb').write(gzip.compress(struct.pack('<4sII', b'FOLD', len(head), len(t)) + head + t + b''.join(folded), 9, mtime=0))
 squeeze(os.path.join(OUT, 'car.glb'))
 print('SIZE', os.path.getsize(os.path.join(OUT, 'car.glb')))

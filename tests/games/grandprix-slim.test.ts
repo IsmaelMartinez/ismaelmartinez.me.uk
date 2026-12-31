@@ -202,9 +202,9 @@ describe('what the page lets go of once the card has it', () => {
 });
 
 describe('the car on its way to a phone', () => {
-  it('is packed, comes out as a model again, and is not two megabytes', async () => {
+  it('is packed, comes out as a model again, and is no larger than the cars of eight teams may be', async () => {
     const file = readFileSync(new URL('../../src/games/grandprix/assets/car.glb', import.meta.url));
-    expect(file.length).toBeLessThan(1.5e6);
+    expect(file.length).toBeLessThan(2.2e6);
     for (const body of [file, gunzipSync(file)]) {
       vi.stubGlobal('fetch', async () => new Response(new Uint8Array(body)));
       const all = await unpacked('car.glb');

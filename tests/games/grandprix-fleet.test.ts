@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
-import { caked, joined, leaned, lies, merge, shod, sidewall, withProxy, type CarView, type Ranges } from '../../src/games/grandprix/gl/cars';
+import { joined, leaned, withProxy, type Ranges } from '../../src/games/grandprix/gl/bodies';
+import { caked, lies, merge, shod, sidewall, type CarView } from '../../src/games/grandprix/gl/cars';
 import { buildTrack, DS, groundY, sampleAt } from '../../src/games/grandprix/track';
 
 /** A car as the marking of its wheels sees it: new, on the harder tyres, and standing still. */

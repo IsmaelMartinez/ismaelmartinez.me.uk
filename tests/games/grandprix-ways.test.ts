@@ -189,7 +189,7 @@ describe('the foot of a screen', () => {
       results: screens.results(T, 'monza', rows, null, null, null, [screens.button('a', go, 'back'), [], screens.button('b', go, 'main')], { level: 'rookie' }),
       end: screens.seasonEnd(T, c, 'rookie', go, go),
       how: screens.howTo(T, 'touch', go, { label: 'x', go, drill: go }),
-      pause: screens.pause(T, '', true, go, go, go, go),
+      pause: screens.pause(T, '', true, go, go, go, go, go),
       held: screens.options(T, set, go, go, go)
     };
   };

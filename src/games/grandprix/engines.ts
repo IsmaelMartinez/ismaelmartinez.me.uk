@@ -158,10 +158,10 @@ export function turn(ctx: BaseAudioContext, { buffer, tick }: Recording, cylinde
   };
 }
 
-/** One bark from the exhausts, a different one each time. */
-export function createBarks(ctx: BaseAudioContext, out: AudioNode): (r: Recording, level: number, rate: number, after?: number) => void {
+/** One bark from the exhausts, a different one each time, and through somebody else's pipes if told so. */
+export function createBarks(ctx: BaseAudioContext, out: AudioNode): (r: Recording, level: number, rate: number, after?: number, to?: AudioNode) => void {
   let last = -1;
-  return ({ buffer, tick }, level, rate, after = 0) => {
+  return ({ buffer, tick }, level, rate, after = 0, to = out) => {
     let k = Math.floor(Math.random() * (BARKS.length - 1));
     if (k >= last && last >= 0) k++;
     last = k;
@@ -170,7 +170,7 @@ export function createBarks(ctx: BaseAudioContext, out: AudioNode): (r: Recordin
     source.playbackRate.value = rate;
     const gain = ctx.createGain();
     gain.gain.value = level;
-    source.connect(gain).connect(out);
+    source.connect(gain).connect(to);
     source.start(ctx.currentTime + after, tick + BARKS[k].start / RATE, BARKS[k].length / RATE);
   };
 }

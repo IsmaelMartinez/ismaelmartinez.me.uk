@@ -7,6 +7,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createTroupe, type Figure, type P3 } from './figure';
+import type { Lacquer } from './finish';
+import { VISOR, wrapHelmet } from './helmets';
 import { SPONSOR } from './livery';
 import { driverLook, lookOf, type Look } from './looks';
 import { BOTTLE, celebrates, cheers, createCeremony, createFans, CUPS, LIFT, roundOf, shotAt, STEPS, stirOf, type Winner } from '../ceremony';
@@ -48,8 +50,19 @@ export interface Podium {
   dispose(): void;
 }
 
+/** A driver's own helmet as it is in the car, on the card already, with its paint. */
+export interface Helmet { shape: THREE.BufferGeometry; paint: THREE.Material }
+/** The one a car's driver is wearing, known by its lacquer, since the player's goes by another name. It stays the car's: whoever borrows it throws none of it away. */
+export function helmetIn(car: THREE.Object3D): Helmet | null {
+  let it: Helmet | null = null;
+  car.traverse(o => void (!it && o instanceof THREE.Mesh && ((o.material as THREE.Material).userData.coat as Lacquer | undefined)?.of === 'lid' && (it = { shape: o.geometry, paint: o.material as THREE.Material })));
+  return it;
+}
+/** How high its lower edge is on the car, and the middle of it. */
+export const RIM: P3 = [-0.1, 0.613, 0];
+
 /** `top` is the first three, as places in `field`. `title` goes on the board behind them. What they do is drawn from `seed`, and `crowned` is for the season's champion. */
-export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, crowned = false): Podium {
+export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, crowned = false, helmets: (k: number) => Helmet | null = () => null): Podium {
   const plan = createCeremony(seed, crowned);
   const group = new THREE.Group();
   group.name = 'podium';
@@ -235,30 +248,24 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     folk.wear(n, suit, second, second, TEAM_IDS.indexOf(id), driver ? face && { ...face, stands: STANDS[n] } : { ...lookOf(id, n, n % 3 ? 'crew' : 'staff'), helmet: false }, false, driver ? 0.42 : 0.2);
   };
   // The helmet that came off stands on the step beside its owner's feet.
-  const lids: THREE.BufferGeometry[] = [];
   let worn = -1;
-  const tinted = (g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry => {
-    const n = g.getAttribute('position').count;
-    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => c.toArray()).flat(), 3));
-    return g;
-  };
   top.slice(0, 3).forEach((k, n) => {
     const { driver } = field[k].entry;
     wear(n, field[k].entry.team, driver);
     // The player has his on still, the visor up.
     if (!driverLook(driver)) return void (worn = n);
-    const [shell, stripe] = driver.helmet.map(c => new THREE.Color(c));
+    const it = helmets(k);
+    if (!it) return;
     const s = STEPS[n];
-    // Out of the way of feet, cup and bottle.
-    const at: P3 = [s.x + (n === 2 ? 0.7 : -0.7), s.h + 0.02, 0.4];
-    const put = (g: THREE.BufferGeometry, c: THREE.Color): void => void lids.push(tinted(g, c).scale(0.128, 0.128, 0.152).rotateY(0.35 * (n - 1)).translate(at[0], at[1] + 0.125, at[2]));
-    put(new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, 2.3), shell);
-    put(new THREE.CylinderGeometry(0.93, 0.76, 0.34, 24, 1, true).translate(0, -0.82, 0), shell);
-    put(new THREE.SphereGeometry(1.012, 24, 3, 0, Math.PI * 2, 0.72, 0.2), stripe);
-    // The visor, in front, which is +z.
-    put(new THREE.SphereGeometry(1.02, 18, 5, 0.22, Math.PI - 0.44, 1.3, 0.52), new THREE.Color(0.012, 0.012, 0.016));
+    const lid = new THREE.Mesh(it.shape, it.paint);
+    lid.name = 'helmet';
+    lid.castShadow = lid.receiveShadow = true;
+    // Out of the way of feet, cup and bottle, and looking at whoever is looking, a little to one side.
+    const a = 0.35 * (n - 1) - Math.PI / 2;
+    lid.rotation.y = a;
+    lid.position.set(s.x + (n === 2 ? 0.7 : -0.7) - RIM[0] * Math.cos(a), s.h + 0.02 - RIM[1], 0.4 + RIM[0] * Math.sin(a));
+    group.add(lid);
   });
-  if (lids.length) solid(mergeGeometries(lids)!, keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, side: THREE.DoubleSide })));
   const fans = Array.from({ length: FANS }, (_, n) => {
     const side = n % 2 ? 1 : -1;
     const row = Math.floor(n / 2);
@@ -270,10 +277,12 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     return { x, z, y: floor(x, z), a: Math.atan2(-0.4 - z, -x * 0.9) };
   });
   const glad = createFans(plan, FANS, seed);
-  const open = worn < 0 ? null : solid(lidOf(field[top[worn]].entry.driver.helmet), keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.18, side: THREE.DoubleSide })));
-  if (open) {
-    open.matrixAutoUpdate = false;
-    open.frustumCulled = false;
+  const paint = worn < 0 ? null : helmets(top[worn])?.paint;
+  const on = paint ? [solid(shellOf(), paint), solid(liningOf(), wreath.material as THREE.Material)] : [];
+  for (const o of on) {
+    o.name = 'worn';
+    o.matrixAutoUpdate = false;
+    o.frustumCulled = false;
   }
   // The small cameras of those who film it.
   const film = solid(mergeGeometries([box(0.075, 0.1, 0.17, 0, 0, 0), new THREE.CylinderGeometry(0.034, 0.03, 0.06, 12).rotateX(Math.PI / 2).translate(0, 0.012, 0.11), box(0.05, 0.05, 0.06, -0.055, 0.03, -0.05)].map(g => (g.index ? g.toNonIndexed() : g)))!, dark);
@@ -422,7 +431,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
       }
       folk.chest(0, wreath.matrix);
       spray.visible = time - wetted < 1.5;
-      if (open) folk.skull(worn, open.matrix);
+      for (const o of on) folk.skull(worn, o.matrix);
       let shot = 0;
       for (let n = 0; n < FANS; n++) {
         const pose = cheers(plan, glad, fans, n, time);
@@ -583,31 +592,28 @@ function laurel(ribbon: string[]): THREE.BufferGeometry {
 
 /** Whoever has his helmet on has this face in it, of which the eyes and the mouth are to be seen. */
 const UNDER: Look = { face: 3, high: 1, wide: 1, hair: [0.02, 0.02, 0.022] } as Look;
-/** A helmet that is on somebody's head, its visor up: in the skull's own metres, once it stands upright. */
-function lidOf([shell, stripe]: readonly string[]): THREE.BufferGeometry {
-  const tinted = (g: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry => {
-    const plain = g.index ? g.toNonIndexed() : g;
-    plain.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: plain.getAttribute('position').count }, () => c.toArray()).flat(), 3));
-    return plain;
-  };
-  const ink = new THREE.Color(shell);
-  // Round the back and over the top all the way, and in front only above the eyes and below the mouth.
-  const [from, round] = [Math.PI / 2 + 0.82, Math.PI * 2 - 1.64];
-  const g = mergeGeometries([
-    tinted(new THREE.SphereGeometry(1, 32, 8, 0, Math.PI * 2, 0, 1.28), ink),
-    tinted(new THREE.SphereGeometry(1, 30, 8, from, round, 1.28, 0.62), ink),
-    tinted(new THREE.SphereGeometry(1, 32, 5, 0, Math.PI * 2, 1.9, 0.36), ink),
-    tinted(new THREE.CylinderGeometry(0.93, 0.8, 0.2, 32, 1, true).translate(0, -0.72, 0), ink),
-    tinted(new THREE.SphereGeometry(1.012, 32, 3, 0, Math.PI * 2, 0.72, 0.2), new THREE.Color(stripe)),
-    // The visor, pushed up over the brow.
-    tinted(new THREE.SphereGeometry(1.03, 20, 5, 0.42, Math.PI - 0.84, 0.78, 0.5), new THREE.Color(0.012, 0.012, 0.016)),
-    // And the lining round the opening.
-    tinted(new THREE.SphereGeometry(0.93, 30, 6, from, round, 1.1, 1), new THREE.Color(0.03, 0.03, 0.034))
+/** Round the back and over the top all the way, and in front only above the eyes and below the mouth. */
+const [FROM, ROUND] = [Math.PI / 2 + 0.82, Math.PI * 2 - 1.64];
+const headed = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.scale(0.138, 0.146, 0.158).translate(...LID);
+/** A helmet that is on somebody's head, its visor up, laid out for the driver's own sheet: in the skull's own metres, once it stands upright. */
+export function shellOf(): THREE.BufferGeometry {
+  const ball = (r: number, wide: number, tall: number, from: number, round: number, top: number, down: number): THREE.BufferGeometry => new THREE.SphereGeometry(r, wide, tall, from, round, top, down);
+  const bowl = mergeGeometries([
+    ball(1, 32, 8, 0, Math.PI * 2, 0, 1.28), ball(1, 30, 8, FROM, ROUND, 1.28, 0.62), ball(1, 32, 5, 0, Math.PI * 2, 1.9, 0.36),
+    new THREE.CylinderGeometry(0.93, 0.8, 0.2, 32, 1, true).translate(0, -0.72, 0)
   ])!;
-  g.scale(0.138, 0.146, 0.158);
-  g.translate(...LID);
-  g.computeVertexNormals();
-  return g;
+  // The sheet is laid round it with its face along x, as in the car.
+  const shell = wrapHelmet(bowl.rotateY(Math.PI / 2)).rotateY(-Math.PI / 2);
+  // The visor, pushed up over the brow, with its strip at the top.
+  const visor = ball(1.03, 20, 5, 0.42, Math.PI - 0.84, 0.78, 0.5);
+  const uv = visor.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - VISOR + 0.012 + (1 - uv.getY(i)) * (VISOR - 0.018));
+  return headed(mergeGeometries([shell, visor])!);
+}
+/** The dark inside of it, round the opening. */
+function liningOf(): THREE.BufferGeometry {
+  const g = headed(new THREE.SphereGeometry(0.93, 30, 6, FROM, ROUND, 1.1, 1));
+  return g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(0.03), 3));
 }
 
 /** Where a car stands at its own crew's feet, for being looked at. */

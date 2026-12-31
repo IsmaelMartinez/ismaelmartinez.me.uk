@@ -48,7 +48,8 @@ describe('what comes after the flag', () => {
     [...root().querySelectorAll('button')].find(q => q.textContent!.startsWith(T.single))!.click();
     await wait(200);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
+    root().querySelector<HTMLElement>('.gp-swatch')!.click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
     await wait(200);
     root().querySelector<HTMLElement>('.gp-row .way')!.click();
     for (let k = 0; k < 60 && !last; k++) await wait(500);

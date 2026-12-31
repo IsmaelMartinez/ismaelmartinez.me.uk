@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { circuits, field, grid, hub, options, cars, howTo, ask, lost, seasonEnd, wantsHome, type Row } from '../../src/games/grandprix/screens';
+import { circuits, field, grid, hub, options, showroom, howTo, ask, lost, seasonEnd, wantsHome, type Row } from '../../src/games/grandprix/screens';
 import { ENGINE_CREDIT } from '../../src/games/grandprix/engines';
-import { MUSIC_CREDIT } from '../../src/games/grandprix/soundtrack';
+import { MUSIC_CREDITS } from '../../src/games/grandprix/soundtrack';
 import { STRINGS } from '../../src/games/grandprix/strings';
 import { newCareer, standings } from '../../src/games/grandprix/season';
 import { loadSettings } from '../../src/games/grandprix/records';
+import { DRIVERS, type Driver } from '../../src/games/grandprix/teams';
 
 // jsdom has no layout, and so nothing to scroll.
 Element.prototype.scrollIntoView = () => {};
@@ -40,9 +41,10 @@ describe('the screens of the Grand Prix', () => {
     let left = 0;
     const back = (): void => void left++;
     const set = loadSettings();
+    const crew = (): Driver[] => DRIVERS.slice(0, 2);
     const all = [
       hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: go, race: go, back }),
-      options(T, set, go, back), cars(T, 'verdant', go, back), howTo(T, 'keys', back), ask('', 'yes', 'no', go, back),
+      options(T, set, go, back), showroom(T, 'verdant', { pick: go, look: go, take: go, back, crew }).el, showroom(T, 'verdant', { pick: go, look: go, take: null, back, crew }).el, howTo(T, 'keys', back), ask('', 'yes', 'no', go, back),
       lost(T, go, back), lost(T, null, back), seasonEnd(T, newCareer(), 'rookie', go, back)
     ];
     for (const el of all) {
@@ -80,7 +82,7 @@ describe('the screens of the Grand Prix', () => {
       const el = howTo(words, 'keys', go).querySelector('.gp-credits')!;
       const links = [...el.querySelectorAll('a')].map(q => q.getAttribute('href'));
       expect(links).toEqual(expect.arrayContaining([ENGINE_CREDIT.source, ENGINE_CREDIT.licence]));
-      for (const owed of [MUSIC_CREDIT.text, ENGINE_CREDIT.text, ENGINE_CREDIT.free, words.engineCut]) expect(el.textContent).toContain(owed);
+      for (const owed of [...MUSIC_CREDITS.flatMap(q => [...q.titles, q.name, q.licence[0]]), words.musicCut, ENGINE_CREDIT.text, ENGINE_CREDIT.free, words.engineCut]) expect(el.textContent).toContain(owed);
     }
   });
 

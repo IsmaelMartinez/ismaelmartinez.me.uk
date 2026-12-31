@@ -81,7 +81,8 @@ describe('the word about the line on the way out', () => {
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelectorAll<HTMLElement>('.gp-garage .gp-ride')[car].click();
+    root().querySelectorAll<HTMLElement>('.gp-swatch')[car].click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
     await vi.advanceTimersByTimeAsync(200);
     [...root().querySelectorAll<HTMLElement>('.gp-circuits .gp-card')].find(q => q.textContent!.includes(circuit))!.click();
     await vi.advanceTimersByTimeAsync(200);

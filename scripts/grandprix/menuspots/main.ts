@@ -112,7 +112,7 @@ const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => scre
 }, 'magnycours', go, go, go);
 
 const showroom = (T: (typeof STRINGS)['en'], team: 'faenza' | 'rossa', look: boolean): HTMLElement => {
-  const s = screens.showroom(T, team, { pick: go, look: go, take: look ? null : go, back: go, crew: t => entriesOf(newCareer()).filter(e => e.team === t).map(e => e.driver) });
+  const s = screens.showroom(T, team, { pick: go, look: go, hear: go, step: go, take: look ? null : go, back: go, crew: t => entriesOf(newCareer()).filter(e => e.team === t).map(e => e.driver) });
   s.set(team);
   return s.el;
 };

@@ -165,12 +165,12 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
     const aspect = all.width / all.height;
     room.top = clamp((words.getBoundingClientRect().bottom - all.top) / all.height, 0, 0.4) * (aspect < 0.9 ? 1 : 0.9);
     // On a wide screen the bars stand beside the car, whose nose goes under them; held upright they are under it.
-    room.side = aspect < 0.9 || stand.part !== 'whole' ? 0 : clamp((all.right - bars.getBoundingClientRect().left) / all.width, 0, 0.4) * 0.6;
+    room.side = aspect < 0.9 || stand.part !== 'whole' ? 0 : clamp((all.right - bars.getBoundingClientRect().left) / all.width, 0, 0.4) * (aspect > 1.79 ? 0.95 : 0.75);
+    room.foot = clamp((all.bottom - (aspect < 0.9 && bars.offsetHeight ? bars : foot).getBoundingClientRect().top) / all.height, 0, 0.62);
     // No faster than it can be followed: the words of one car are longer than those of another.
     const by = 1 - Math.exp(-dt * 9);
     for (const k of ['top', 'foot', 'side'] as const) seen[k] = first ? room[k] : seen[k] + (room[k] - seen[k]) * by;
     first = false;
-    room.foot = clamp((all.bottom - foot.getBoundingClientRect().top) / all.height, 0, 0.62);
     return aspect;
   };
 

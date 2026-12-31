@@ -494,6 +494,12 @@ export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; l
     close.forEach((b, k) => b.setAttribute('aria-pressed', String(parts[k] === to)));
   };
   near('whole');
+  // Where they stand in one row, the one that is on is brought into it.
+  const reach = (): void => {
+    const b = swatches.find(s => s.classList.contains('on')), row = b?.parentElement;
+    // The row alone: \`scrollIntoView\` would push the whole screen along with it.
+    if (b && row) row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2;
+  };
   return {
     el, view, near,
     set(id) {
@@ -507,6 +513,7 @@ export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; l
         b.classList.toggle('on', TEAM_IDS[n] === id);
         b.setAttribute('aria-pressed', String(TEAM_IDS[n] === id));
       });
+      reach();
     },
     beside: by => o.look(parts[(parts.indexOf(part as Exclude<Part, 'whole'>) + by + parts.length) % parts.length]),
     focus(by) {
@@ -517,7 +524,10 @@ export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; l
       to?.focus({ preventScroll: true });
       return Boolean(to);
     },
-    live: on => void el.classList.toggle('gp-drawn', !on)
+    live(on) {
+      el.classList.toggle('gp-drawn', !on);
+      if (on) reach();
+    }
   };
 }
 

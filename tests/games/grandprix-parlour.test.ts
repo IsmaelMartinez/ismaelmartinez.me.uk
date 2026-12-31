@@ -1,13 +1,12 @@
 /** @vitest-environment jsdom */
 /** The showroom by itself, with a stage that draws nothing: what is heard of the cars in it, and when. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Stage } from '../../src/games/grandprix/gl/stage';
-import type { Racer } from '../../src/games/grandprix/race';
+import type { Shot, Studio } from '../../src/games/grandprix/gl/studio';
+import type { Entry } from '../../src/games/grandprix/race';
 import { createShowroom, type Host } from '../../src/games/grandprix/showroom';
 import { showOf } from '../../src/games/grandprix/sound';
 import { STRINGS } from '../../src/games/grandprix/strings';
 import { DRIVERS, TEAM_IDS, type TeamId } from '../../src/games/grandprix/teams';
-import { buildTrack } from '../../src/games/grandprix/track';
 
 const DT = 1 / 60;
 const later = (): Promise<void> => new Promise(r => setTimeout(r));
@@ -15,14 +14,17 @@ const later = (): Promise<void> => new Promise(r => setTimeout(r));
 describe('the engine of a car on show', () => {
   /** The last thing each team's engine was told, and the cars still being fetched. */
   let told: [TeamId, number][] = [];
-  let coming: { go(r: Racer): void; fail(): void }[] = [];
+  let coming: { go(): void; fail(): void }[] = [];
   let up = true;
+  let shot: Shot | null = null;
   let room: ReturnType<typeof createShowroom>;
-  const track = buildTrack('montmelo');
-  const stage = { show: (cars: Racer[]) => cars, film: () => {}, frame: () => {} } as unknown as Stage;
+  const studio: Studio = {
+    hang: () => {}, dispose: () => {}, draw: s => void (shot = s),
+    dress: () => new Promise((go, no) => void coming.push({ go: () => go(true), fail: () => no(new Error('gone')) }))
+  };
   const host: Host = {
-    stage: () => (up ? { stage, track } : null),
-    fetch: () => new Promise((go, no) => void coming.push({ go, fail: () => no(new Error('gone')) })),
+    studio: () => (up ? studio : null),
+    entry: team => ({ team, driver: DRIVERS[0] }) as Entry,
     engine: (team, t) => void told.push([team, t]),
     crew: () => DRIVERS.slice(0, 2), tick: () => {}, done: () => {}
   };
@@ -34,13 +36,12 @@ describe('the engine of a car on show', () => {
   /** The next car asked for has come, and has stood until its engine is up. */
   const started = async (): Promise<void> => {
     run(0.5);
-    coming.pop()!.go({} as Racer);
+    coming.pop()!.go();
     await later();
-    run(1.5);
+    run(2.5);
     expect(sounds()).toBe(true);
   };
   beforeEach(async () => {
-    Element.prototype.scrollIntoView = () => {};
     [told, coming, up] = [[], [], true];
     room = createShowroom(STRINGS.en, 'faenza', host);
     document.body.replaceChildren(room.el);
@@ -63,7 +64,35 @@ describe('the engine of a car on show', () => {
     expect(told.at(-1)![0]).toBe(TEAM_IDS[1]);
   });
 
-  it('stops when the circuit goes from under the car', () => {
+  it('never lights the studio over a car that is not the one named', async () => {
+    room.el.querySelectorAll<HTMLElement>('.gp-swatch')[0].click();
+    run(0.4);
+    expect(shot!.light).toBe(0);
+    // On to another while the first is still on its way.
+    room.step(1);
+    coming.pop()!.go();
+    await later();
+    run(0.3);
+    expect(shot!.light).toBe(0);
+    coming.pop()!.go();
+    await later();
+    run(0.5);
+    expect(shot!.light).toBeGreaterThan(0.5);
+    expect(room.el.classList).not.toContain('gp-drawn');
+  });
+
+  it('goes back out of a close picture before it goes out of the room', () => {
+    const done = vi.spyOn(host, 'done');
+    room.el.querySelector<HTMLElement>('.gp-look')!.click();
+    expect(room.el.classList).toContain('gp-near');
+    room.el.querySelector<HTMLElement>('.gp-row .back')!.click();
+    expect(room.el.classList).not.toContain('gp-near');
+    expect(done).not.toHaveBeenCalled();
+    room.el.querySelector<HTMLElement>('.gp-row .back')!.click();
+    expect(done).toHaveBeenCalledWith(null);
+  });
+
+  it('stops when the card goes from under the car', () => {
     up = false;
     run(0.1);
     expect(sounds()).toBe(false);

@@ -16,6 +16,7 @@ import { createFx, type Fx } from './fx';
 import { createShades, type Shades } from './shades';
 import { createRear, hanging, PARTS, type Light } from './mirror';
 import { createShine } from './shine';
+import { createStudio, type Studio } from './studio';
 import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
 import { createPace, drawnSize, homeOf, keepHome, RUNGS } from '../frames';
@@ -128,6 +129,10 @@ export interface Stage {
   rehearse(field: Racer[], who: number, top: number[], title: string, seed?: number, crowned?: boolean): void;
   /** A car on show at its own box. */
   show(field: Racer[], who: number): Racer[];
+  /** The studio the cars are chosen in, on this card but with nothing of a circuit in it, made when it is first asked for. The field on the circuit makes room for it, so a `recast` is due before anybody drives. */
+  studio(): Studio;
+  /** The studio is closed, and nothing of it is kept. */
+  leave(): void;
   /** The scene is over: everything as it was. */
   strike(): void;
   /** The camera of whichever scene is on. A car on show can be looked at from where somebody has turned it to. */
@@ -279,6 +284,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   let staged: (() => void) | null = null;
   let encore: (() => void) | null = null;
   const again = (): void => {
+    // With no circuit up yet there is nothing to build again, and the studio is made anew by whoever has it open.
+    if (!track && !fetching) lost = false;
     if (!track || !field || fetching) return;
     encore = staged;
     // Should it fail, `lost` stays up, and whoever is watching it starts over on a fresh canvas.
@@ -286,9 +293,12 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   };
   let lost = false;
   let busy = false;
+  let studio: Studio | null = null;
   /** What stands in the scene was made on a card that has been taken away since. */
   let former = false;
   const gone = (): void => {
+    forgetting(renderer.getContext(), () => studio?.dispose());
+    studio = null;
     former = Boolean(track);
     lost = true;
     assets = null;
@@ -321,6 +331,20 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   };
   /** Settled when the circuit that is being built is up: one that has been overtaken is seen to its end, so that there are never two. */
   let building: Promise<void> | null = null;
+  /** Has nobody on the circuit any more, for as long as it stands empty. */
+  const vacate = (): void => {
+    if (!stage.fleet || busy) return;
+    shade(null);
+    small = [];
+    if (crews) {
+      scene.remove(crews.group);
+      crews.dispose();
+      crews = null;
+    }
+    scene.remove(stage.fleet.group);
+    stage.fleet.dispose();
+    stage.fleet = null;
+  };
   /** Takes down the circuit that is up. */
   const clear = (): void => {
     const all = (): void => {
@@ -471,12 +495,12 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
         rig.forget();
         across.set(0, 1, 0).cross(sky.sun).normalize();
         upward.copy(sky.sun).cross(across);
-        // The targets as well are made while nothing is on.
-        apply();
+        // The targets as well are made while nothing is on. With the studio open they are there already, and the picture is its own.
+        if (!studio) apply();
         after?.();
         await stage.world.laid;
         if (mine !== loads) return;
-        await ready([scene], () => (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
+        await ready([scene], () => studio || (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
         settle(mine, stage.fleet);
       });
     },
@@ -613,6 +637,19 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       const u = boxAt(TEAMS[field[who].entry.team].rank);
       return field.map((c, k) => (k === who ? atBox(track!, c, u, laneOffset(track!, u, u)) : c));
     },
+    studio() {
+      if (stale) apply();
+      vacate();
+      return (studio ??= createStudio({ renderer, post, shine, samples: q.samples, livery: q.livery, shadow: q.shadow, lite: q.lite, wet: () => Boolean(track?.def.wet) }));
+    },
+    leave() {
+      if (!studio) return;
+      studio.dispose();
+      studio = null;
+      post.share(RUNGS[pace.rung].scale);
+      if (sky) post.sky(sky, Boolean(track?.def.wet));
+      post.cut();
+    },
     strike() {
       filmed = 0;
       greets = null;
@@ -645,6 +682,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       canvas.removeEventListener('webglcontextlost', gone);
       canvas.removeEventListener('webglcontextrestored', again);
       loads++;
+      studio?.dispose();
       steps?.dispose();
       unstage();
       stage.world?.dispose();

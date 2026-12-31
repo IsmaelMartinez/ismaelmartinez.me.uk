@@ -27,6 +27,13 @@ export function pick(s: Story, id: string): LineKey[] {
   return said(beats);
 }
 
+/** On to the end of whatever waits for him half way: the bill, the speech up the steeple, the waving from the boat. */
+export function onward(s: Story): LineKey[] {
+  const heard: LineKey[] = [];
+  for (let i = 0; i < 4 && (s.talk === 'bill' || s.talk === 'steeple' || s.talk === 'wave'); i++) heard.push(...pick(s, s.talk === 'wave' ? 'bye' : choices(s)[0].id));
+  return heard;
+}
+
 export function join(s: Story, one: Item, two: Item): LineKey[] {
   const beats = combine(s, one, two);
   run(s, beats);
@@ -161,6 +168,7 @@ export function finish(s: Story): void {
     if (s.talk) pick(s, 'bye');
     play(s, 'talk', 'dolors');
     for (let i = 0; i < 4; i++) pick(s, flat(s));
+    onward(s);
     expect(s.flags.bill).toBe(true);
   }
   if (!s.flags.dominoes) {
@@ -201,6 +209,7 @@ export function finish(s: Story): void {
   moanUntil(s, 'wind');
   play(s, 'talk', 'hamish');
   pick(s, 'throw');
+  onward(s);
   uphill(s);
 }
 
@@ -240,7 +249,8 @@ export function uphill(s: Story): void {
   if (!s.flags.washed) {
     if (s.place !== 'house') goTo(s, 'house');
     for (let i = 0; i < 20 && !s.asked.includes('avia.table'); i++) {
-      if (s.items.includes('plate')) {
+      if (s.talk === 'avia') pick(s, choices(s)[0].id);
+      else if (s.items.includes('plate')) {
         if (!s.count.ate) follow(s, { self: 'plate' });
         else if ((s.count.ferran ?? 0) < 2) {
           // The second of them goes by her while she is in the war.
@@ -253,8 +263,6 @@ export function uphill(s: Story): void {
         }
       } else {
         play(s, 'talk', 'avia');
-        if (s.talk) pick(s, choices(s)[0].id);
-        if (s.talk) pick(s, 'bye');
       }
     }
     play(s, 'talk', 'avia');
@@ -268,6 +276,7 @@ export function uphill(s: Story): void {
   moanUntil(s, 'sun', 'wind');
   play(s, 'talk', 'captain');
   if (s.talk === 'leaving') pick(s, 'all');
+  onward(s);
 }
 
 /** The one against: from the captain's quay to the last slice, however much of it has been done. */

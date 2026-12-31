@@ -22,7 +22,7 @@ let coming: Promise<void> | null = null;
 const PAST: readonly Place[] = ['hill', 'still', 'house', 'butcher', 'night', 'wreck', 'deck'];
 export const past = (place: Place): boolean => PAST.includes(place);
 /** Whether the picture of this moment has something in it that has not come yet. */
-export const awaits = (s: Pick<Story, 'place' | 'away' | 'night' | 'flags'>): boolean => !here && (past(s.place) || s.away || !!s.night || !!s.flags.hat);
+export const awaits = (s: Pick<Story, 'place' | 'away' | 'night' | 'flags'>): boolean => !here && (past(s.place) || s.away || !!s.night || !!s.flags.hat || !!s.flags.served);
 
 export let drawHalo: Across['drawHalo'] = nothing;
 export let butcherClose: Across['butcherClose'] = never;
@@ -77,6 +77,9 @@ export let nightMouth: Across['nightMouth'] = () => [0, 0];
 export let manor: Across['manor'] = nothing;
 export let manorNear: Across['manorNear'] = nothing;
 export let elsewhere: Across['elsewhere'] = none;
+export let drawPlumbing: Across['drawPlumbing'] = nothing;
+export let drawVan: Across['drawVan'] = nothing;
+export let plumbing: Across['plumbing'] = never;
 export let drawGap: Across['drawGap'] = nothing;
 export let GAP: { readonly x: number; readonly y: number } = nowhere;
 export let gapAt: Across['gapAt'] = never;
@@ -100,6 +103,7 @@ export let wreckRoom: Across['wreckRoom'] = nothing;
 
 function unpack(all: Across): void {
   ({ drawHalo, butcherClose, butcherHas, butcherLook, butcherMouth, butcherNear, butcherRoom, butcherView, drawButcher, drawHidden, HOOKED, noted, pencilled, queue, SPARE } = all);
+  ({ drawPlumbing, drawVan, plumbing } = all);
   ({ closing, AWAY, BEHIND, drawCall, choirMouth, choral, glass, peers, deck, deckNear, deckShapes, drawDeck } = all);
   ({ createManor, dogWords, drains, givesAt, SCRUBS, scrubbing, SITS_AT, unfolding, drawHill, hill, hillNear, hillShapes, hushed, inBurn, rise } = all);
   ({ drawLastBeach, lastBeach, lastBeachNear, nightLook, nightWords, underMoon, createNights, nightMouth, manor, manorNear, elsewhere } = all);

@@ -419,6 +419,8 @@ function tell(f: Frame): void {
   let size: number = AWAY;
   if (f.cued?.name === 'sail') size = f.still ? 1.2 : 1.9 - 0.7 * ease(held(f.cued.age / 3));
   else if (step >= 0) size = 1.2 - (step / SHOUTS.length) * (1.2 - AWAY);
+  // And whoever is waved at in whatever order, the island never comes any nearer.
+  if (!f.cued && !fresh) size = Math.min(size, step < 0 && f.story.talk === 'wave' ? told.size : size);
   if (f.cued?.name === 'sail' || fresh || f.still) told.size = size;
   else told.size += Math.max(-0.012, Math.min(0.012, size - told.size));
 }

@@ -114,7 +114,7 @@ export function others(id: string): Beat[] {
 }
 
 /** Whoever is standing about, and how many things they have to say. */
-const GUESTS: readonly Spot[] = ['hamish', 'dolors', 'fisher', 'quim', 'granny', 'nuria', 'carme'];
+const GUESTS: readonly Spot[] = ['hamish', 'dolors', 'fisher', 'quim', 'granny', 'lawyer', 'captain', 'nuria', 'carme'];
 
 /** What each of them had in a pocket, in case. */
 function brings(s: Story, who: Spot, item: Item, made: readonly Item[], ...lines: [LineKey, LineKey]): Beat[] | null {

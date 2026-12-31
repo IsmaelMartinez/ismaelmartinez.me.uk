@@ -96,7 +96,7 @@ describe('Two Casks: whoever is ready to leave can still talk', () => {
       s.count.ended = ended;
       goTo(s, 'harbour');
       play(s, 'talk', 'captain');
-      expect(choices(s).map(c => c.id)).toEqual(['all', ...(ended ? ['last'] : []), 'else', 'not']);
+      expect(choices(s).map(c => c.id)).toEqual([...(ended ? ['last'] : []), 'all', 'else', 'not']);
       expect(pick(s, 'else')).toEqual(['ask.leaving.else', 'else.captain']);
       expect(choices(s).map(c => c.id)).toEqual(expect.arrayContaining(['night', 'luck', 'speech', 'insult', 'bye']));
       everything(s);

@@ -1,6 +1,6 @@
 /** What the page is told by the rules: how much of the picture is on show, what stays over the replies, how they are laid out, and the first minute. */
 import { describe, expect, it } from 'vitest';
-import { fetchPast } from '../../src/games/casks/later';
+import { fetchPast, VIEW } from '../../src/games/casks/later';
 import { BLUNT, VERSES } from '../../src/games/casks/beats';
 import { riddles, serene } from '../../src/games/casks/ferry';
 import { en, type LineKey } from '../../src/games/casks/lines/en';
@@ -49,6 +49,10 @@ describe('Two Casks: the frame round the picture', () => {
     const from = cropFor(aboard, 372, 250, 0);
     expect(from).toBeLessThan(200);
     expect(from + 372).toBeGreaterThan(540);
+    // Until somebody shouts from the quay, who is in the telescope, and he is at the other end of it.
+    const shouts = cropFor(shotOf(sight(staged('deck', 'sun', []), { line: 'bye.plumber' })), 372, 250, 0);
+    expect(shouts).toBeLessThan(VIEW.x - VIEW.r);
+    expect(shouts + 372).toBeGreaterThan(300);
   });
 
   it('has two people in it if there is any way of having both', () => {

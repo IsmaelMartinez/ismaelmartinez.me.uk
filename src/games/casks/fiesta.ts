@@ -650,13 +650,11 @@ const pusher = (i: number, face: 1 | -1) => once(`push${i}${face}`, () => sheetF
   const cloth: Ramp = i % 2 ? SLEEVE : [rgb('#b85668'), rgb('#8c2e44'), rgb('#561c3c')];
   const c = tonesOf(cloth);
   const skin = ramp(`rgb(${SKINS[(i * 5) % 5].map(Math.round).join()})`);
-  // Whoever is farther in stands in the shade of the rest, or it is all one heap of white trousers.
-  const [far, near] = i < 2 ? [FAR_TROUSERS, TROUSERS] : i < 4 ? [farOf(FAR_TROUSERS), FAR_TROUSERS] : [farOf(farOf(FAR_TROUSERS)), farOf(FAR_TROUSERS)];
   // The front one bent, the back one as straight as a prop.
-  leg(s, { hip: [-3, -9], knee: [3, -7], foot: [0, -3], cloth: far, w: 5 });
+  leg(s, { hip: [-3, -9], knee: [3, -7], foot: [0, -3], cloth: FAR_TROUSERS, w: 5 });
   shoe(s, ramp('#a88a6c'), CLOTH.k as Paint, 0, 0, { small: true });
-  leg(s, { hip: [-5, -9], knee: [-7, -6], foot: [-12, -3], cloth: near, w: 6, hem: 5 });
-  shoe(s, i < 2 ? ramp('#d9c6a4', '#a88a6c') : ramp('#a88a6c'), CLOTH.g as Paint, -12, 0, { small: true });
+  leg(s, { hip: [-5, -9], knee: [-7, -6], foot: [-12, -3], cloth: TROUSERS, w: 6, hem: 5 });
+  shoe(s, ramp('#d9c6a4', '#a88a6c'), CLOTH.g as Paint, -12, 0, { small: true });
   sleeved(s, { from: [4, -16], elbow: [9, -15], hand: [14, -19], sleeve: SHADED, skin, w: 4, grip: 'flat', size: 0 });
   // A back like a table that has been told to hold.
   s.next();
@@ -790,9 +788,8 @@ export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 
       if (lap > 2.4) for (const q of [0, 1]) slab(ctx, '#f3dca8', x + Math.round(at(i) + 1 + q * 4) * 2, y - high * 2 + 4 + Math.round((lap - 2.4) * 14) * 2 + q * 4, 2, 2);
     }
   });
-  for (const [i, px] of [[4, 11], [2, 18], [0, 25]]) {
-    for (const face of [1, -1] as const) put(pusher(i + (face > 0 ? 0 : 1), face), -face * (px - strain(i + face)), i === 0 ? 1 : 0);
-  }
+  // One of them a side and no more: with three there was nothing down here but shins.
+  for (const face of [1, -1] as const) put(pusher(face > 0 ? 0 : 1, face), -face * (24 - strain(face)), 1);
   put(pere(talking ? (Math.sin(clock * 13) > 0.2 ? 2 : 1) : 0), 0, 1);
   if (!score) return;
   for (const [side, high, out] of [[-1, 47, 11], [1, 47, 11], [-1, 28, 17]] as const) {

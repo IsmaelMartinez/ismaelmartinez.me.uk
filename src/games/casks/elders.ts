@@ -232,7 +232,8 @@ export function lawyer(m: Moment): Picture {
     sheet.box(11, -3, 3, 1, rgb('#c4485a'));
     shoe(sheet, farOf(OXFORD), rgb('#17101c'), 13, 1, { small: true });
   }
-  const swing = m.phase === null ? 0 : Math.sin((m.phase / 8) * Math.PI);
+  // Each arm with the other leg.
+  const swing = m.phase === null ? 0 : -Math.cos((m.phase / 8) * Math.PI);
   const down = !m.sitting && !m.talking && m.arms === 'down';
   const both = (side: 1 | -1) => {
     const x = side > 0 ? 5 : -5;
@@ -253,6 +254,8 @@ export function lawyer(m: Moment): Picture {
     else at([4, 10], [8, 7], 'fist');
   };
   both(1);
+  // On its way back his far hand goes by behind him, or it would meet the near one in front.
+  if (down && m.phase !== null) legs(sheet, SUIT, SUIT_FAR, OXFORD, m.phase, 17, 5);
   draw(sheet, LAWYER_PAINT, trunk, -7, up);
   const rows = rowsOf(LAWYER_HEAD);
   if (m.mouth) rows.splice(-4, 4, ...rowsOf(LAWYER_OPEN[m.mouth]));

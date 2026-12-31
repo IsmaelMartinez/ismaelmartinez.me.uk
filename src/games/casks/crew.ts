@@ -381,7 +381,9 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, gla
     welly(sheet, false, 15, 0);
     leg(sheet, { hip: [-2, hip], knee: [8, hip], foot: [7, -7], cloth: SEA_TROUSERS, w: 7, hem: 6 });
     welly(sheet, true, 8, 0);
-  } else legs(sheet, m, { hip, gap: 3.4, w: 6, hem: 5, cloth: SEA_TROUSERS }, (near, x, y, tip) => welly(sheet, near, x, y, tip));
+  }
+  const walks = () => legs(sheet, m, { hip, gap: 3.4, w: 6, hem: 5, cloth: SEA_TROUSERS }, (near, x, y, tip) => welly(sheet, near, x, y, tip));
+  if (!m.sitting) walks();
   const up = hip - 13 - m.breath;
   const hush = m.sitting && m.arms === 'hips';
   const rod = m.arms === 'hold' || hush || (m.sitting && m.arms === 'fold');
@@ -398,6 +400,8 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, gla
   // The far one comes out from behind him either way, and with a rod in it goes on up to that.
   if (rod) arm(false, [8, 6], [7, 6]);
   else arm(false, fe, fh, held);
+  // On its way back that hand goes by behind his legs, and does not meet the other in front of them.
+  if (m.phase !== null && !m.sitting && !rod) walks();
   // A back that has been bent over a hole in the ice, or would have been if there were any.
   const c = tonesOf(WOOL);
   const f = cutter(sheet, 0, up);
@@ -696,7 +700,9 @@ export function quim(m: Moment, bout?: Bout, dry = false): Picture {
     clog(sheet, farOf(BROGUES), rgb('#241d28'), 15, hip + 11);
     leg(sheet, { hip: [-4, hip - 2], knee: [8, hip - 2], foot: [5, hip + 10], cloth: CORDS, w: 7, hem: 6 });
     clog(sheet, BROGUES, rgb('#241d28'), 6, hip + 13);
-  } else legs(sheet, m, { hip, gap: 3.6, w: 7, hem: 6, cloth: CORDS }, (near, x, y, tip) => clog(sheet, near ? BROGUES : farOf(BROGUES), rgb('#241d28'), x, y, { tip }));
+  }
+  const walks = () => legs(sheet, m, { hip, gap: 3.6, w: 7, hem: 6, cloth: CORDS }, (near, x, y, tip) => clog(sheet, near ? BROGUES : farOf(BROGUES), rgb('#241d28'), x, y, { tip }));
+  if (!m.sitting) walks();
   const up = hip - 13 - m.breath;
   const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-3, 7], [0, 14], [4, 6], [4, 13]) : REACH[m.arms];
   const held: Grip = m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
@@ -731,7 +737,10 @@ export function quim(m: Moment, bout?: Bout, dry = false): Picture {
   // On its way up, his beer stops for anything worth hearing.
   const stopped = m.sitting && m.arms === 'up';
   const drinking = m.arms === 'hold' || stopped;
-  if (!drinking) arm(false, fe, fh, held);
+  if (!drinking) {
+    arm(false, fe, fh, held);
+    if (m.phase !== null && !m.sitting) walks();
+  }
   else if (m.talking) arm(false, [7, 4], [12, -3 + m.lift], 'open');
   belly(sheet, 0, up);
   let rows = m.mouth ? over(QUIM, 14, QUIM_MOUTH[m.mouth]) : QUIM;

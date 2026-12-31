@@ -53,7 +53,7 @@ export function keepOff(s: Story, line: LineKey | null, his: boolean, paco: { x:
   const boxes: Box[] = s.flags.fed ? [GIRL] : [];
   if (paco.x === STEEPLE[0] && paco.y === STEEPLE[1]) return [...boxes, his ? SPEAKER : MAN, ...ALOFT, ...(line && SCORED.includes(line) ? [CARDS] : [])];
   if (line === 'throw.fanfare') return [...boxes, HORN];
-  if (line === 'throw.hup') return [...boxes, HAMISH, CABER];
+  if (line?.startsWith('throw.hup')) return [...boxes, HAMISH, CABER];
   return line?.startsWith('feed.') || line?.startsWith('throw.') ? [...boxes, HAMISH, [paco.x - 24, paco.y - 84, 48, 84]] : boxes;
 }
 

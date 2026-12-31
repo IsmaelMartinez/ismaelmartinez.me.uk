@@ -21,7 +21,7 @@ type Act = 'cling' | 'reach' | 'what' | 'deny' | 'listen' | 'wave' | 'wear' | 'i
 const DOES: Partial<Record<LineKey, Act>> = {
   'gull.says': 'cling', 'hat.got': 'cling', 'hat.yes': 'what', 'hat.polite': 'deny', 'hat.wind': 'listen', 'hat.wind2': 'listen', 'hat.fits': 'wear', 'hat.inside': 'inside',
   'hat.pancetta': 'meat', 'hat.idiot': 'kiss', 'hat.receipt': 'read', 'hat.given': 'read', 'hat.five': 'sit', 'hat.five2': 'sit', 'speech.call': 'sit', 'speech.none': 'deny', 'speech.quiet': 'listen',
-  'speech.word': 'wave', 'speech.short': 'wave', 'speech.who': 'wear', 'speech.hat': 'wear', 'hat.tea': 'wave', 'hat.how': 'cling'
+  'speech.word': 'wave', 'ask.steeple.bow': 'wave', 'ask.steeple.speak': 'speech', 'tell.steeple.bow': 'wave', 'speech.short': 'wave', 'speech.who': 'wear', 'speech.hat': 'wear', 'hat.tea': 'wave', 'hat.how': 'cling'
 };
 export function actOn(hat: boolean, pancetta: boolean, line: LineKey | null, cue: string | null): Act {
   if (cue === 'hat' || (cue === 'cheer' && hat)) return 'wave';

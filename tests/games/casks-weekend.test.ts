@@ -4,7 +4,7 @@ import { hint, step } from '../../src/games/casks/hints';
 import { HEADS, INDOORS, PLACES, type Spot } from '../../src/games/casks/places';
 import { SPITE, act, choices, choose, handle, restore, run, visible, type Flag, type Item, type Story, type Weather } from '../../src/games/casks/story';
 import { nextOf } from '../../src/games/casks/weekend';
-import { finish, follow, goTo, moanUntil, pick, play, said, staged, wander } from './casks-play';
+import { finish, follow, goTo, moanUntil, onward, pick, play, said, staged, wander } from './casks-play';
 
 /** The tea drunk in the booth, and the rest of the island still to do. */
 const TEA: Flag[] = ['cowGone', 'quest', 'sawHarbour', 'invited', 'courted'];
@@ -128,8 +128,12 @@ describe('Two Casks: the weekend', () => {
     // It is not for opening on a quay.
     goTo(s, 'harbour');
     moanUntil(s, 'sun');
+    delete s.flags.courted;
     expect(play(s, 'give', 'captain', 'case')).toEqual(['show.captain.case']);
     expect(s.items).toContain('case');
+    // And with him in there already, she is not one to wait for the weather.
+    s.flags.courted = true;
+    expect(play(structuredClone(s), 'give', 'captain', 'case').slice(0, 3)).toEqual(['case.sees', 'case.pours', 'case.here']);
     moanUntil(s, 'rain');
     expect(play(s, 'give', 'booth', 'case')).toEqual([
       'case.here', 'case.quiet', 'case.bigger', 'case.opens', 'case.both', 'case.ticket', 'case.stirs', 'case.use', 'case.time', 'case.beach', 'case.missed', 'case.stamp',
@@ -179,7 +183,7 @@ describe('Two Casks: the weekend', () => {
     home(s);
     moanUntil(s, 'sun');
     play(s, 'talk', 'captain');
-    const away = pick(s, 'all');
+    const away = [...pick(s, 'all'), ...onward(s)];
     const at = (line: string) => away.indexOf(line as (typeof away)[number]);
     expect(at('sail.monday')).toBe(at('sail.1974') + 1);
     expect(at('sail.missed')).toBe(at('sail.monday') + 1);

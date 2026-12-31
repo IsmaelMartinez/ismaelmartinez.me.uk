@@ -92,7 +92,7 @@ describe('Two Casks: what people know', () => {
       const s = at('square', 'fog', WASHED, ['table', 'full'], { asked: ['bridge', 'angels', 'dinner', 'dishes', 'table'].map(e => `stir.${e}.hamish`) });
       expect(play(s, 'talk', 'hamish')).toContain('hamish.thrown');
       const flown = pick(s, place);
-      expect(flown).toEqual(expect.arrayContaining(['hup.delivery', 'throw.hup']));
+      expect(flown).toEqual(expect.arrayContaining(['hup.delivery', 'throw.hup2']));
       expect([s.place, s.talk, s.count.flown]).toEqual([place, null, 1]);
       goTo(s, 'square');
       play(s, 'talk', 'hamish');
@@ -177,7 +177,7 @@ describe('Two Casks: what people know', () => {
     play(s, 'talk', 'captain');
     expect(choices(s).map(c => c.id)).toContain('all');
     expect(pick(s, 'all')).toEqual(expect.arrayContaining(['sail.staying', 'sail.keep']));
-    const open = (ended: number, flags: Flag[] = []) => riddles(at('deck', 'sun', [...WASHED, ...flags], [], { count: { ended } }));
+    const open = (ended: number, flags: Flag[] = []) => riddles(at('deck', 'sun', [...WASHED, 'served' as Flag, ...flags], [], { count: { ended } }));
     expect(open(1)).toEqual(['ui.open.paid', 'ui.open.tea', 'ui.open.dance']);
     expect(open(2)).not.toEqual(open(1));
     expect(open(1, ['paid', 'kissed', 'danced', 'courted'])).toEqual(['ui.open.weekend', 'ui.open.shoe', 'ui.open.scarf']);

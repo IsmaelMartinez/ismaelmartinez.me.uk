@@ -7,8 +7,29 @@ const [WIDE, TALL] = [44, 32];
 
 type Small = (c: Ctx) => void;
 
+/** Somebody cut out of the night behind him: a line of ink round him, and his right side in the dark. */
+function cut(c: Ctx, draw: (c: Ctx) => void): void {
+  const own = c.canvas.ownerDocument.createElement('canvas');
+  [own.width, own.height] = [WIDE, TALL];
+  const on = own.getContext('2d', { willReadFrequently: true });
+  if (!on) return draw(c);
+  draw(on);
+  const { data } = on.getImageData(0, 0, WIDE, TALL);
+  const there = (x: number, y: number) => x >= 0 && x < WIDE && y >= 0 && y < TALL && data[(y * WIDE + x) * 4 + 3] > 0;
+  for (let y = 0; y < TALL; y++) for (let x = 0; x < WIDE; x++) {
+    if (there(x, y)) {
+      const i = (y * WIDE + x) * 4;
+      const dark = there(x + 1, y) ? 1 : 0.72;
+      slab(c, `rgb(${[0, 1, 2].map(n => Math.round(data[i + n] * dark + (1 - dark) * 40)).join()})`, x, y, 1, 1);
+    } else if (there(x - 1, y) || there(x + 1, y) || there(x, y + 1) || there(x, y - 1)) slab(c, '#2a1626', x, y, 1, 1);
+  }
+}
+
 /** Him at the height of a thumbnail, from between his feet: `arms` as they are held, and the hat, which is most of him. */
 function him(c: Ctx, x: number, y: number, arms: 'wide' | 'up' | 'right' = 'wide', hat = true, legs = true): void {
+  cut(c, own => himself(own, x, y, arms, hat, legs));
+}
+function himself(c: Ctx, x: number, y: number, arms: 'wide' | 'up' | 'right', hat: boolean, legs: boolean): void {
   if (legs) {
     slab(c, '#4c6cae', x - 2, y - 4, 2, 4);
     slab(c, '#6f90d0', x + 1, y - 4, 2, 4);
@@ -40,6 +61,9 @@ function him(c: Ctx, x: number, y: number, arms: 'wide' | 'up' | 'right' = 'wide
 
 /** Anybody else: hair, a top and whatever is under it. */
 function one(c: Ctx, x: number, y: number, hair: string, top: string, legs: string, skin = '#f0bd95'): void {
+  cut(c, own => somebody(own, x, y, hair, top, legs, skin));
+}
+function somebody(c: Ctx, x: number, y: number, hair: string, top: string, legs: string, skin: string): void {
   slab(c, legs, x - 2, y - 4, 4, 4);
   slab(c, top, x - 2, y - 9, 5, 5);
   slab(c, skin, x - 1, y - 12, 3, 3);
@@ -62,31 +86,35 @@ const PHOTOS: Record<Night, Small> = {
     for (const [x, color] of [[14, '#ff8f5a'], [21, '#ffd35c'], [35, '#8fd06a'], [40, '#ff8f5a']] as const) slab(c, color, x, 7, 2, 2);
     him(c, 18, 28, 'right');
     // It has a head on him.
-    slab(c, '#8d8697', 26, 13, 6, 12);
-    slab(c, '#f0e8e2', 26, 15, 2, 8);
-    slab(c, '#6b6579', 26, 24, 2, 4);
-    slab(c, '#8d8697', 30, 24, 2, 4);
-    slab(c, '#a8a1ae', 23, 8, 8, 5);
-    slab(c, '#f7f0ea', 21, 10, 4, 3);
-    slab(c, '#2a1626', 25, 9, 1, 1);
-    slab(c, '#a8a1ae', 26, 4, 1, 4);
-    slab(c, '#a8a1ae', 29, 3, 2, 5);
-    slab(c, '#a8a1ae', 24, 16, 4, 2);
+    cut(c, c => {
+      slab(c, '#8d8697', 26, 13, 6, 12);
+      slab(c, '#f0e8e2', 26, 15, 2, 8);
+      slab(c, '#6b6579', 26, 24, 2, 4);
+      slab(c, '#8d8697', 30, 24, 2, 4);
+      slab(c, '#a8a1ae', 23, 8, 8, 5);
+      slab(c, '#f7f0ea', 21, 10, 4, 3);
+      slab(c, '#2a1626', 25, 9, 1, 1);
+      slab(c, '#a8a1ae', 26, 4, 1, 4);
+      slab(c, '#a8a1ae', 29, 3, 2, 5);
+      slab(c, '#a8a1ae', 24, 16, 4, 2);
+    });
   },
   fisher: c => {
     dark(c, [36, 9, 4], '#7d6272', 23);
     slab(c, '#a98a78', 0, 19, WIDE, 4);
     him(c, 16, 28, 'right');
-    slab(c, '#b98048', 22, 23, 8, 5);
-    slab(c, '#7a4e2c', 22, 25, 8, 1);
-    slab(c, '#3a4a78', 22, 16, 7, 7);
-    slab(c, '#f6f2ea', 23, 14, 6, 6);
-    slab(c, '#f0bd95', 24, 12, 5, 3);
-    slab(c, '#2a1626', 27, 12, 1, 1);
-    slab(c, '#d8402f', 23, 9, 6, 3);
-    slab(c, '#3f9a4a', 29, 23, 3, 5);
-    slab(c, '#a87c48', 30, 12, 1, 6);
-    slab(c, '#a87c48', 32, 10, 3, 1);
+    cut(c, c => {
+      slab(c, '#b98048', 22, 23, 8, 5);
+      slab(c, '#7a4e2c', 22, 25, 8, 1);
+      slab(c, '#3a4a78', 22, 16, 7, 7);
+      slab(c, '#f6f2ea', 23, 14, 6, 6);
+      slab(c, '#f0bd95', 24, 12, 5, 3);
+      slab(c, '#2a1626', 27, 12, 1, 1);
+      slab(c, '#d8402f', 23, 9, 6, 3);
+      slab(c, '#3f9a4a', 29, 23, 3, 5);
+      slab(c, '#a87c48', 30, 12, 1, 6);
+      slab(c, '#a87c48', 32, 10, 3, 1);
+    });
   },
   hamish: c => {
     dark(c, [22, 13, 11], '#8c7060', 25);
@@ -95,14 +123,16 @@ const PHOTOS: Record<Night, Small> = {
     slab(c, '#f2b255', 4, 19, 2, 3);
     slab(c, '#f2b255', 37, 18, 2, 3);
     him(c, 22, 21, 'up', true, false);
-    slab(c, '#4c6cae', 17, 16, 4, 4);
-    slab(c, '#6f90d0', 24, 16, 4, 4);
-    slab(c, '#f0bd95', 20, 17, 5, 3);
-    slab(c, '#d8622c', 19, 19, 7, 3);
-    slab(c, '#f4eddc', 17, 21, 11, 4);
-    slab(c, '#2f6a4e', 17, 24, 11, 3);
-    slab(c, '#f4eddc', 18, 27, 3, 3);
-    slab(c, '#f4eddc', 24, 27, 3, 3);
+    cut(c, c => {
+      slab(c, '#4c6cae', 17, 16, 4, 4);
+      slab(c, '#6f90d0', 24, 16, 4, 4);
+      slab(c, '#f0bd95', 20, 17, 5, 3);
+      slab(c, '#d8622c', 19, 19, 7, 3);
+      slab(c, '#f4eddc', 17, 21, 11, 4);
+      slab(c, '#2f6a4e', 17, 24, 11, 3);
+      slab(c, '#f4eddc', 18, 27, 3, 3);
+      slab(c, '#f4eddc', 24, 27, 3, 3);
+    });
   },
   nuria: c => {
     dark(c, [4, 8, 4], '#274279', 40);
@@ -110,14 +140,18 @@ const PHOTOS: Record<Night, Small> = {
     slab(c, '#6e74b4', 10, 0, 2, TALL);
     slab(c, '#6e74b4', 8, 5, 17, 2);
     him(c, 21, 26, 'up', false);
-    slab(c, '#6b4630', 23, 14, 8, 1);
-    slab(c, '#e0453c', 25, 13, 4, 1);
-    slab(c, '#8a5f3e', 25, 11, 4, 2);
+    cut(c, c => {
+      slab(c, '#6b4630', 23, 14, 8, 1);
+      slab(c, '#e0453c', 25, 13, 4, 1);
+      slab(c, '#8a5f3e', 25, 11, 4, 2);
+    });
     slab(c, '#8a6a64', 32, 0, 14, TALL);
     slab(c, '#ffcf6b', 34, 10, 8, 10);
-    slab(c, '#f0c04c', 36, 12, 5, 2);
-    slab(c, '#f0bd95', 36, 14, 5, 3);
-    slab(c, '#b8485a', 35, 17, 7, 3);
+    cut(c, c => {
+      slab(c, '#f0c04c', 36, 12, 5, 2);
+      slab(c, '#f0bd95', 36, 14, 5, 3);
+      slab(c, '#b8485a', 35, 17, 7, 3);
+    });
   },
   regular: c => {
     slab(c, '#2c2038', 0, 0, WIDE, TALL);
@@ -125,16 +159,20 @@ const PHOTOS: Record<Night, Small> = {
     slab(c, '#8a4a34', 9, 11, 26, 20);
     slab(c, '#4a2a2e', 0, 27, WIDE, 4);
     him(c, 13, 28, 'right');
-    slab(c, '#7f8a96', 28, 18, 6, 7);
-    slab(c, '#403d3a', 28, 24, 5, 4);
-    slab(c, '#f0bd95', 28, 13, 4, 4);
-    slab(c, '#2a1626', 29, 14, 1, 1);
-    slab(c, '#e4e0da', 29, 11, 5, 3);
-    slab(c, '#e4e0da', 28, 16, 4, 5);
-    slab(c, '#d6a468', 18, 21, 10, 2);
-    slab(c, '#7d5838', 22, 23, 2, 5);
-    slab(c, '#fff3b8', 22, 17, 2, 2);
-    slab(c, '#f1e6cc', 22, 19, 2, 2);
+    cut(c, c => {
+      slab(c, '#7f8a96', 28, 18, 6, 7);
+      slab(c, '#403d3a', 28, 24, 5, 4);
+      slab(c, '#f0bd95', 28, 13, 4, 4);
+      slab(c, '#2a1626', 29, 14, 1, 1);
+      slab(c, '#e4e0da', 29, 11, 5, 3);
+      slab(c, '#e4e0da', 28, 16, 4, 5);
+    });
+    cut(c, c => {
+      slab(c, '#d6a468', 18, 21, 10, 2);
+      slab(c, '#7d5838', 22, 23, 2, 5);
+      slab(c, '#fff3b8', 22, 17, 2, 2);
+      slab(c, '#f1e6cc', 22, 19, 2, 2);
+    });
   },
   champion: c => {
     slab(c, '#2c2038', 0, 0, WIDE, TALL);
@@ -142,11 +180,13 @@ const PHOTOS: Record<Night, Small> = {
     // Everybody, and then her.
     slab(c, '#c98a4c', 29, 3, 13, 23);
     slab(c, '#f0c070', 31, 5, 9, 13);
-    slab(c, '#d9622c', 33, 6, 5, 3);
-    slab(c, '#f0bd95', 33, 9, 4, 4);
-    slab(c, '#d9828a', 32, 13, 7, 5);
-    slab(c, '#2a1626', 33, 10, 1, 1);
-    slab(c, '#eef4f6', 31, 13, 2, 3);
+    cut(c, c => {
+      slab(c, '#d9622c', 33, 6, 5, 3);
+      slab(c, '#f0bd95', 33, 9, 4, 4);
+      slab(c, '#d9828a', 32, 13, 7, 5);
+      slab(c, '#2a1626', 33, 10, 1, 1);
+      slab(c, '#eef4f6', 31, 13, 2, 3);
+    });
     slab(c, '#d6a468', 28, 18, 15, 2);
     slab(c, '#7a4a3a', 29, 20, 13, 7);
     one(c, 6, 22, '#8b5a34', '#4f9a6a', '#3a5a54');
@@ -166,14 +206,16 @@ const PHOTOS: Record<Night, Small> = {
     slab(c, '#fffaf0', 22, 12, 3, 2);
     slab(c, '#c98a4c', 18, 18, 13, 2);
     him(c, 9, 29, 'right');
-    slab(c, '#8d8697', 34, 21, 9, 5);
-    slab(c, '#8d8697', 35, 25, 2, 4);
-    slab(c, '#8d8697', 40, 25, 2, 4);
-    slab(c, '#a8a1ae', 32, 15, 5, 6);
-    slab(c, '#f7f0ea', 30, 18, 3, 3);
-    slab(c, '#2a1626', 33, 16, 1, 1);
-    slab(c, '#a8a1ae', 34, 11, 1, 4);
-    slab(c, '#a8a1ae', 36, 11, 1, 4);
+    cut(c, c => {
+      slab(c, '#8d8697', 34, 21, 9, 5);
+      slab(c, '#8d8697', 35, 25, 2, 4);
+      slab(c, '#8d8697', 40, 25, 2, 4);
+      slab(c, '#a8a1ae', 32, 15, 5, 6);
+      slab(c, '#f7f0ea', 30, 18, 3, 3);
+      slab(c, '#2a1626', 33, 16, 1, 1);
+      slab(c, '#a8a1ae', 34, 11, 1, 4);
+      slab(c, '#a8a1ae', 36, 11, 1, 4);
+    });
   }
 };
 

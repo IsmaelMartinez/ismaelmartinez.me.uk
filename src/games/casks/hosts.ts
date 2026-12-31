@@ -284,6 +284,8 @@ export type Guest =
   | 'waits' | 'eats'
   /** With two dinners behind him. */
   | 'full'
+  /** Both of them held up where he can see them. */
+  | 'hands'
   /** Applause that makes no sound, and what respect gets him up for. */
   | 'claps' | 'stands'
   /** Only a head and a hand, from inside something. */
@@ -313,6 +315,7 @@ function guest(m: Moment, how: Guest): Picture {
     }
     hand(sheet, PEWTER_FAR, sx, sy, 'fist');
   } else if (how === 'claps') bent('far', [12, y + 5], [12 + m.lift, y - 2], 'flat');
+  else if (how === 'hands') bent('far', [13, y + 8], [15, y - 1 - m.breath], 'open');
   else if (how === 'full') bent('far', [11, y + 5], [5, y + 7], 'flat');
   else bent('far', [9, y + 6], [8, y + 12], 'loose');
 
@@ -334,9 +337,10 @@ function guest(m: Moment, how: Guest): Picture {
     rows[8] = '.hhdsfSSfSfSSfs.';
     if (!m.mouth) rows[13] = '..DhhhmDhhhDmhhH';
     if (!m.mouth) rows[14] = '...hhDhmmmmhhhhD';
-  } else if (m.blink) rows[8] = '.hhdsfffSSfffSs.';
+  } else if (m.blink || how === 'hands') rows[8] = '.hhdsfffSSfffSs.';
   draw(sheet, FERRAN_PAINT, rows, -7, up - rows.length + 5);
   if (how === 'claps') bent('near', [-3, y + 7], [9 - m.lift, y], 'flat');
+  else if (how === 'hands') bent('near', [-12, y + 8], [-13, y - 1 - m.breath], 'open');
   else if (how === 'stands') bent('near', [-9, y + 6], [1, y + 6], 'flat');
   else bent('near', [-8, y + 6], [1, y + 8], 'flat');
   return shine(sheet, sheet.finish());
@@ -346,7 +350,7 @@ function guest(m: Moment, how: Guest): Picture {
 const made = <T extends string>(all: readonly T[], own: (m: Moment, how: T) => Picture, tall: number): Record<T, Look> =>
   Object.fromEntries(all.map(how => [how, { own: (m: Moment) => own(m, how), tall, wide: 1.1 }])) as Record<T, Look>;
 export const MORAG = made<Host>(['sits', 'ladles', 'leans', 'serves', 'guards', 'strikes', 'reels', 'clings', 'offers', 'pours', 'gives', 'waits', 'washes'], host, 0.6);
-export const FERRAN = made<Guest>(['waits', 'eats', 'full', 'claps', 'stands', 'inside'], guest, 0.6);
+export const FERRAN = made<Guest>(['waits', 'eats', 'full', 'hands', 'claps', 'stands', 'inside'], guest, 0.6);
 
 /** For the test. */
 export const HOSTS: readonly Drawing[] = [

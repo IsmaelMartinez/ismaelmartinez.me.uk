@@ -43,6 +43,24 @@ export function drawKept(ctx: Ctx, x: number, y: number, up: number | null): voi
   picture(ctx, HAT, HAT_PAINT, x, y);
 }
 
+/** The same one hung up to be out of the way of a parting: he still goes to the shops in it. */
+const HUNG = rowsOf(`
+  .....k......
+  ....kOk.....
+  ...kOoRk....
+  ..kRRrrrk...
+  .kRRrrrrqk..
+  .kRrrrrrqqk.
+  kRRrrrrrrqqk
+  kRrrrrrrrqqk
+  kCCCCCCCcccK
+  kRrqRrqRrqqK
+  .KKKKKKKKKK.`);
+export const drawHung = (ctx: Ctx): void => {
+  slab(ctx, '#3a2632', 864, 234, 4, 6);
+  picture(ctx, HUNG, { ...HAT_PAINT, O: '#fff6e2', o: '#cdb8b4', k: '#5a1a30', K: '#3a1428' }, 854, 236);
+};
+
 /** Where he sits, and where her door is. */
 export const SEAT = 902;
 const DOOR = BOOTH.x + 26;

@@ -1,10 +1,12 @@
 /** Home, or somewhere: the captain asks whether he is ready before anything sails, and whoever he has met shouts. */
-import { BLUNT, NIGHTS, VERSES, again, ask, asked, change, cue, flag, has, lose, paco, say, talk, times, type Beat, type Story } from './beats';
+import { BLUNT, NIGHTS, VERSES, again, ask, asked, change, cue, flag, has, late, lose, paco, say, talk, times, type Beat, type Story } from './beats';
 import { missing, noted, parting, whose, wicked } from './bridge';
 import { detained, tide } from './butcher';
 import type { LineKey } from './lines/en';
+import { summable } from './echoes';
 import { SPEECH } from './talk';
 import { meanwhile } from './ways';
+import { thirsty } from './glass';
 import { begun, monday, remembers } from './weekend';
 
 /** Whether he is a man with a cask and a table, and the fare. */
@@ -27,9 +29,11 @@ export function pending(s: Story): LineKey[] {
   const f = s.flags;
   const all: readonly (readonly [LineKey, unknown])[] = [
     // Her own, and only for whoever has been told of it. The first of the rest is hers as well, and she can only just bring herself.
-    ['pend.case', begun(s)], ['pend.tea', !f.courted],
+    ['pend.case', begun(s)], ['pend.water', thirsty(s)], ['pend.tea', !f.courted && !f.invited], ['pend.teaRain', !f.courted && f.invited],
     ['pend.troll', !f.scarf], ['pend.dance', !f.danced], ['pend.halo', !f.halo], ['pend.gerald', !f.shod],
-    ['pend.paid', !f.paid], ['pend.kiss', f.paid && !f.kissed], ['pend.band', !f.band]
+    ['pend.paid', !f.paid], ['pend.kiss', f.paid && !f.kissed], ['pend.band', !f.band],
+    // There is one scene that nobody is told of, and it is the best of them.
+    ['pend.wars', summable(s)]
   ];
   return all.filter(([, open]) => open).map(([line]) => line);
 }
@@ -53,11 +57,11 @@ export function riddles(s: Story): LineKey[] {
   const f = s.flags;
   const [spoken, rude] = kept(s);
   const all: readonly (readonly [LineKey, unknown])[] = [
-    ['ui.open.paid', !f.paid], ['ui.open.kiss', f.paid && !f.kissed], ['ui.open.tea', !f.courted], ['ui.open.weekend', f.courted && !f.weekend], ['ui.open.dance', !f.danced], ['ui.open.shoe', !f.shod],
+    ['ui.open.week', late(s)], ['ui.open.paid', !f.paid], ['ui.open.kiss', f.paid && !f.kissed], ['ui.open.tea', !f.courted], ['ui.open.weekend', f.courted && !f.weekend], ['ui.open.water', !f.served], ['ui.open.dance', !f.danced], ['ui.open.shoe', !f.shod],
     ['ui.open.scarf', !f.scarf], ['ui.open.halo', !f.halo], ['ui.open.band', !f.band], ['ui.open.nights', NIGHTS.some(n => !asked(s, `last.${n}`))], [spoken, SPEECH.some(who => !asked(s, `${who}.speech`))], [rude, !wicked(s)], ['ui.open.wars', !asked(s, 'wars.mine')], ['ui.open.gap', !asked(s, 'gap')]
   ];
   // Whatever is all but done comes before what has not been begun.
-  const near = (line: LineKey) => Number((line === spoken && line !== 'ui.open.speech') || (line === rude && line !== 'ui.open.rude'));
+  const near = (line: LineKey) => (line === 'ui.open.week' ? 2 : 0) + Number((line === spoken && line !== 'ui.open.speech') || (line === rude && line !== 'ui.open.rude'));
   const open = all.filter(([, so]) => so).map(([line]) => line).sort((a, b) => near(b) - near(a));
   if (open.length <= BREATH) return open;
   const from = Math.max(0, times(s, 'ended') - 1) * BREATH;
@@ -71,7 +75,7 @@ export function answer(s: Story, id: string): Beat[] {
   const put = paco(`ask.leaving.${id}` as LineKey);
   if (id === 'case') return [...put, talk(null), ...remembers()];
   // Everything else there is to ask her is still there to be asked, however ready he is.
-  if (id === 'else') return [...put, ...say('captain', 'else.captain'), talk('captain')];
+  if (id === 'else') return [...put, ...say('captain', times(s, 'else') ? 'else.captain2' : 'else.captain'), again('else'), talk('captain')];
   if (id !== 'not') return [...put, talk(null), ...sailAway(s, id === 'last')];
   const left = pending(s);
   const from = times(s, 'leaving') * BREATH;
@@ -79,23 +83,60 @@ export function answer(s: Story, id: string): Beat[] {
   return [...put, talk(null), again('leaving'), ...(now.includes('pend.tea') ? [ask('pend.tea')] : []), ...say('captain', ...(now.length ? [...now, 'pend.tide' as const] : ['pend.none' as const]))];
 }
 
-/** Whoever has something to thank him for is on the quay, and no more than three of the rest. */
+/** Who is on the quay to be waved at, those he has done something for last of all. */
+const THERE: readonly (readonly [id: string, there: (s: Story) => unknown])[] = [
+  ['lawyer', s => times(s, 'lawyer')], ['quim', () => true], ['gerald', s => s.flags.gerald], ['dolors', () => true], ['piper', s => s.flags.band], ['donkey', s => s.flags.waltz],
+  ['angels', s => s.flags.halo], ['troll', s => parting(s).length]
+];
+/** He has one arm to wave with, and he may wave it at all of them, or sit down. */
+export const waves = (s: Story): string[] => [...THERE.filter(([id, there]) => there(s) && !asked(s, `wave.${id}`)).map(([id]) => id), 'bye'];
+export function waved(s: Story, id: string): Beat[] {
+  const f = s.flags;
+  const put = [...paco(`ask.wave.${id}` as LineKey), ask(`wave.${id}`)];
+  switch (id) {
+    case 'lawyer': return [...put, ...say('lawyer', 'bye.lawyer')];
+    case 'quim': return [...put, ...say('quim', 'bye.quim')];
+    case 'gerald': return [...put, ...say('gerald', f.shod ? 'bye.gerald' : 'bye.gerald2')];
+    case 'dolors': return [...put, ...say('dolors', f.danced ? 'bye.dolors2' : 'bye.dolors')];
+    case 'piper': return [...put, ...say('piper', 'bye.piper')];
+    case 'donkey': return [...put, ...say('donkey', 'bye.donkey')];
+    case 'angels': return [...put, ...say('gordon', 'bye.angels'), ...say('granny', 'bye.granny')];
+    case 'troll': return [...put, ...parting(s)];
+    default: return [...put, talk(null), ...out(s)];
+  }
+}
+
+/** Whoever would shout whether he waved or not. */
 function farewells(s: Story): Beat[] {
   const f = s.flags;
   return [
     ...say('nuria', 'bye.nuria'), ...(asked(s, 'gap') ? say('title', 'bye.gap') : []),
-    ...say('quim', 'bye.quim'),
-    ...say('fisher', f.weekend ? 'bye.fisher3' : f.courted ? 'bye.fisher' : 'bye.fisher2'),
-    ...(f.danced ? say('dolors', 'bye.dolors2') : say('dolors', 'bye.dolors')),
-    ...(f.waltz ? say('donkey', 'bye.donkey') : []),
-    ...(f.shod ? say('gerald', 'bye.gerald') : f.gerald ? say('gerald', 'bye.gerald2') : []),
-    ...(f.band ? say('piper', 'bye.piper') : []),
-    ...parting(s),
-    ...(f.halo ? [...say('gordon', 'bye.angels'), ...say('granny', 'bye.granny')] : []),
-    ...say('hamish', 'bye.hamish'),
-    ...(f.against ? say('crowd', 'bye.butcher') : []),
-    ...(times(s, 'lawyer') ? say('lawyer', 'bye.lawyer') : []),
-    ...say('crowd', 'bye.crowd')
+    ...say('fisher', f.weekend ? 'bye.fisher3' : f.courted ? 'bye.fisher' : 'bye.fisher2'), ...(f.served ? say('plumber', 'bye.plumber') : [])
+  ];
+}
+
+/** The last of them, and then the sea. */
+const out = (s: Story): Beat[] => [
+  ...say('hamish', 'bye.hamish'), ...(s.flags.against ? say('crowd', 'bye.butcher') : []), ...say('crowd', 'bye.crowd'),
+  ...paco('sail.paco'), ...say('crowd', 'sail.fernando'), ...paco('sail.yes'),
+  ...say('captain', 'sail.sit'), ...paco('sail.litres'), ...say('captain', 'sail.damp'),
+  ...say('title', 'sail.knock'), ...paco('sail.new'), ...say('captain', 'sail.knows'),
+  ...paco('sail.ready'), ...say('captain', 'sail.years'), ...paco('sail.home'), ...say('captain', 'sail.1974'), ...monday(s),
+  ...dusk(s)
+];
+
+/** Whoever has been waved off before has a seat of his own, and only the last hour of it. */
+const again2 = (s: Story): Beat[] => [
+  ...say('captain', 'sail.seat'), ...paco('sail.sunset'), ...(asked(s, 'week.fed') ? say('title', 'sail.tuesday') : []), ...say('title', 'sail.settles'), ...dusk(s)
+];
+
+function dusk(s: Story): Beat[] {
+  return [
+    // He has gone home, and nobody else would think of it.
+    ...(s.flags.served ? [] : [...say('title', 'sail.arm'), ...paco('sail.nolook')]), ...say('title', 'sail.sea'),
+    ...say('captain', 'sail.why'), ...paco('sail.dontknow'), ...say('title', 'sail.pause'), ...paco('sail.this'), ...say('captain', 'sail.side'), ...paco('sail.ofsea'), ...say('captain', 'sail.island'),
+    ...meanwhile(s, ...say('avia', 'mean.away'), ...say('ferran', 'mean.back'), ...say('avia', 'mean.lay'), ...say('dog', 'mean.dream')),
+    flag('done'), cue('end')
   ];
 }
 
@@ -104,15 +145,6 @@ export function sailAway(s: Story, last = false): Beat[] {
   return [
     ...(last ? [] : [cue('shows'), ...say('captain', 'sail.declare'), ...paco('sail.table'), ...say('title', 'sail.looks'), ...say('captain', 'sail.nice'), ...(has(s, 'ticket') ? [...paco('sail.staying'), ...say('captain', 'sail.keep')] : []), ...paco('sail.ten'), ...say('captain', 'sail.icecream')]),
     lose('tenner'), change(x => void (x.place = 'deck'), 'sail'),
-    ...(last ? [] : [
-      ...farewells(s), ...paco('sail.paco'), ...say('crowd', 'sail.fernando'), ...paco('sail.yes'),
-      ...say('captain', 'sail.sit'), ...paco('sail.litres'), ...say('captain', 'sail.damp')
-    ]),
-    ...say('title', 'sail.knock'), ...paco('sail.new'), ...say('captain', 'sail.knows'),
-    ...paco('sail.ready'), ...say('captain', 'sail.years'), ...paco('sail.home'), ...say('captain', 'sail.1974'), ...monday(s),
-    ...say('title', 'sail.arm'), ...paco('sail.nolook'), ...say('title', 'sail.sea'),
-    ...say('captain', 'sail.why'), ...paco('sail.dontknow'), ...say('title', 'sail.pause'), ...paco('sail.this'), ...say('captain', 'sail.side'), ...paco('sail.ofsea'), ...say('captain', 'sail.island'),
-    ...meanwhile(s, ...say('avia', 'mean.away'), ...say('ferran', 'mean.back'), ...say('avia', 'mean.lay'), ...say('dog', 'mean.dream')),
-    flag('done'), cue('end')
+    ...(last ? again2(s) : [...farewells(s), talk('wave')])
   ];
 }

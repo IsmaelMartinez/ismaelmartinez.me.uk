@@ -24,7 +24,8 @@ import { SINK_LOSE, SINK_WIN, UPHILL, held, tuck, uphill, uphillFrom } from './u
 import { aside, stirred } from './asides';
 import { fedUp, uncomplaining } from './morning';
 import { inHand, night, nightPockets, pair, pocketsIn, putOut } from './lastbeach';
-import { aboard, delivers, outside, tipped, unpack } from './weekend';
+import { sipping, waters } from './glass';
+import { aboard, callsRain, delivers, outside, tipped, unpack } from './weekend';
 import { climb, goTo, leave, order, orders, out, pub, shop, spite } from './ways';
 
 export * from './beats';
@@ -62,7 +63,9 @@ export function visible(s: Story): Spot[] {
     harbour: {
       // Out of the rain, with company.
       fisher: !(s.flags.courted && s.weather === 'rain'),
-      gull: clear, ferry: clear, light: clear, sign: clear, booth: clear, captain: clear
+      gull: clear, ferry: clear, light: clear, sign: clear, booth: clear, captain: clear,
+      // It was there all along, under his nets.
+      van: !!s.flags.served
     },
     pub: {},
     shop: {},
@@ -71,7 +74,7 @@ export function visible(s: Story): Spot[] {
     still: {},
     house: { trapdoor: true },
     // Nobody is there until the light is on them, and afterwards only whose shop it is.
-    butcher: { ...Object.fromEntries((['hamish', 'dolors', 'fisher', 'quim', 'granny', 'nuria'] as const).map(who => [who, !!s.flags.aired && (!s.flags.against || (late(s) && who !== 'nuria'))])), carme: !!s.flags.aired, steak: !s.flags.against },
+    butcher: { ...Object.fromEntries((['hamish', 'dolors', 'fisher', 'quim', 'granny', 'lawyer', 'nuria'] as const).map(who => [who, !!s.flags.aired && (!s.flags.against || (late(s) && who !== 'nuria'))])), carme: !!s.flags.aired, captain: !!s.flags.aired && !s.flags.against, steak: !s.flags.against },
     night: putOut(s),
     wreck: { case: !tipped(s) },
     deck: {},
@@ -234,7 +237,7 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
     case 'nuria':
       return [...(s.flags.fed ? chat(s, 'nuria', 'nuria.up', 'idle.nuria2') : chat(s, 'nuria', s.flags.metNuria ? 'nuria.again' : 'nuria.hello', 'idle.nuria')), flag('metNuria')];
     case 'hamish':
-      return [...chat(s, 'hamish', late(s) ? 'week.place' : s.flags.hat ? 'hamish.thrown' : s.flags.metHamish ? 'hamish.again' : 'hamish.hello', 'idle.hamish'), flag('metHamish')];
+      return [...chat(s, 'hamish', late(s) ? 'week.place' : s.flags.hat ? (times(s, 'byes.hamish') % 2 ? 'hamish.thrown2' : 'hamish.thrown') : s.flags.metHamish ? 'hamish.again' : 'hamish.hello', 'idle.hamish'), flag('metHamish')];
     case 'tower':
       return say('tower', s.flags.fed ? 'tower.up' : 'tower.wait');
     case 'band':
@@ -334,7 +337,8 @@ function takeIt(s: Story, spot: Spot): Beat[] | null {
       return [...say('dolors', 'take.ham'), ...paco('take.ham2')];
     case 'fountain':
       if (s.flags.pound) return paco('take.poundNone');
-      if (times(s, 'pound') < 2) return inTurn(s, 'pound', 'take.pound1', 'take.pound2');
+      // Whoever has seen the bill knows what it is for, and twice is enough.
+      if (times(s, 'pound') < (s.flags.bill ? 1 : 2)) return inTurn(s, 'pound', 'take.pound1', 'take.pound2');
       return [gain('pound'), flag('pound'), ...paco('take.pound3')];
     case 'cow':
       return paco(has(s, 'empty') && has(s, 'full') ? 'take.cow' : 'take.cowNo');
@@ -394,7 +398,11 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if ((spot === 'ferry' || spot === 'captain') && s.flags.hat && (item === 'ticket' || item === 'pound')) return item === 'ticket' ? gangway(s, true) : say('captain', 'show.captain.pound');
   if (spot === 'ferry' && item === 'ticket') return sail(s);
   if ((spot === 'captain' || spot === 'ferry' || spot === 'booth') && (item === 'table' || item === 'tenner')) return s.weather === 'rain' ? say('captain', 'sail.rain') : ready(s) ? board(s) : say('captain', item === 'tenner' ? 'sail.casks' : 'sail.fare');
-  if ((spot === 'captain' || spot === 'booth') && item === 'case') return delivers(s) ? unpack() : s.weather === 'rain' ? refuses(s) : say('captain', 'show.captain.case');
+  if ((spot === 'captain' || spot === 'booth') && item === 'case') {
+    if (delivers(s)) return unpack();
+    if (s.weather === 'rain') return refuses(s);
+    return s.flags.courted && spot === 'captain' ? callsRain() : say('captain', 'show.captain.case');
+  }
   if (spot === 'nuria' && item === 'pancetta') return [...say('nuria', 'show.nuria.pancetta'), ...paco('show.nuria.pancetta2')];
   if (item === 'pancetta' && spot === 'ham') return paco('show.ham.pancetta');
   if (spot === 'cat' && item === 'pancetta') return paco('show.cat.pancetta', 'show.cat.pancetta2');
@@ -519,6 +527,8 @@ function looks(s: Story, spot: Spot): LineKey {
     hat: s.flags.gullGone ? 'look.hatEmpty' : !knowsHat(s) && 'look.hatWhy',
     crab: has(s, 'list') && 'look.crab2',
     tower: s.flags.fed && 'look.tower2',
+    // What is written on them is not told before anybody has owned up.
+    urn: s.flags.aired && 'look.urnAfter',
     tenant: ({ sun: 'look.tenantSun', rain: 'look.tenantRain', wind: 'look.tenantWind', fog: false } as const)[s.weather],
     tally: s.flags.sawWreck || has(s, 'four') ? 'look.tallyFour' : has(s, 'boot') && 'look.tallySeven',
     shop: s.flags.gerald && 'look.shopOpen',
@@ -569,6 +579,8 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
     const beats = outside(s, verb, item);
     if (beats) return beats;
   }
+  const wet = waters(s, verb, spot, item);
+  if (wet) return wet;
   const taught = !item && lesson(s, verb, spot);
   if (taught) return taught;
   const small = !item && aside(s, verb, spot);
@@ -621,7 +633,7 @@ function promises(s: Story): LineKey[] {
     ['promise.nuria', times(s, 'sliced') ? 'kept.nuriaSliced' : 'kept.nuria', !!s.flags.fed],
     [asked(s, 'hamish.night') ? 'promise.caber2' : 'promise.caber', s.flags.hat ? 'kept.caberDone' : 'kept.caber', !!s.flags.agreed || !!s.flags.hat]
   ];
-  return [...kept.map(([open, done, yes]) => (yes ? done : open)), s.flags.hat ? 'kept.hat' : knowsHat(s) ? 'promise.hat2' : 'promise.hat'];
+  return [...kept.map(([open, done, yes]) => (yes ? done : open)), s.flags.pegged ? 'kept.hatPeg' : s.flags.hat ? 'kept.hat' : knowsHat(s) ? 'promise.hat2' : 'promise.hat'];
 }
 
 /** Something done to a thing he is carrying. */
@@ -629,7 +641,7 @@ export function handle(s: Story, verb: Verb, item: Item): Beat[] {
   if (s.talk || s.flags.done || !has(s, item)) return [];
   s.turn++;
   if (s.place === 'night') return inHand(s, verb, item);
-  const up = held(s, verb, item);
+  const up = sipping(s, verb, item) ?? held(s, verb, item);
   if (up) return up;
   if (verb === 'look' && item === 'list') return paco('item.list.look', ...promises(s));
   // On the back of it is every rude thing that he has been taught.
@@ -685,7 +697,7 @@ function boutIn({ talk, duel, place, flags, asked: told }: Partial<Story>): Pick
   const score = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < most;
   if (!score(right, win) || !score(wrong, lost) || (excuse === 'final' && right !== win - 1)) return none;
   // He used to wait for an answer as well.
-  return { talk, duel: { excuse: talk === 'quim' ? null : excuse, right, wrong, ...(talk === 'troll' && Array.isArray(duel.song) && { song: duel.song.filter(v => SUNG.includes(v)) }) } };
+  return { talk, duel: { excuse: talk === 'quim' ? null : excuse, right, wrong, ...((talk === 'troll' || talk === 'washing') && Array.isArray(duel.song) && { song: duel.song.filter(v => (talk === 'troll' ? SUNG : (EXCUSES as readonly string[])).includes(v)) }) } };
 }
 
 /** A story read back from the device, or null if it is not one this version can carry on. */

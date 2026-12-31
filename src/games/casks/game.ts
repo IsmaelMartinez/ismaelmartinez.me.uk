@@ -8,14 +8,14 @@ import { drawIcon, drawTail, iconOf, type Icon } from './icons';
 import { WITNESSES, witnesses } from './echoes';
 import type { Locale } from '../../i18n/translations';
 import type { LineKey, Lines } from './lines/en';
-import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ADMIRES, ASIDE, BURN, MARK, OVER, OVERHEAD, ARMS, SET_DOWN, held as inArms, STONES, HURLED, INDOORS, BRIDGE_AT, CHAIR, FOLLOWS, RISES, bathing, PLACES, SPLASH, spotIn, SETTLED, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
+import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ADMIRES, ASIDE, BURN, MARK, OVER, OVERHEAD, ARMS, SET_DOWN, held as inArms, STONES, HURLED, INDOORS, BRIDGE_AT, CHAIR, FOLLOWS, RISES, bathing, hatted, PLACES, SPLASH, spotIn, SETTLED, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
 import { PIXEL } from './pixels';
 import { rollAt } from './pub';
 import { PLAYS } from './acting';
 import { album } from './album';
 import { dodge, FACELESS, faceAt, keepOff, onlookers, ROOM, type Box } from './clear';
 import { aloft, cameraFor, cameraIn, createRenderer, dealing, directed, mouthOf, stageOf, strollOf, type Mouth, type Vision } from './render';
-import { stageWidth } from './scene';
+import { LOFT, stageWidth } from './scene';
 import { DOWNPOUR } from './square';
 import { signsIn } from './signs';
 import { createSound } from './sound';
@@ -31,7 +31,7 @@ import { SINK_LOSE, SINK_WIN, comeDown } from './uphill';
 import { onThePhone } from './mum';
 import { dawdled, fedUp, uncomplaining } from './morning';
 import { spoken } from './lines/spoken';
-import { MANY, asking, unseen, laidOut, questionOf, words } from './question';
+import { MANY, asking, itemName, unseen, laidOut, questionOf, words } from './question';
 import { acrossOf, between, cropFor, shotOf, type Shot } from './view';
 import { sentence } from './words';
 import { gapAt, nightLook, unpacking, fetchPast } from './later';
@@ -151,6 +151,10 @@ export function initCasksGame(): void {
   const hereButton = el('here-btn');
   const skipButton = el('skip-btn');
   const above = el('above') as HTMLCanvasElement;
+  above.width = W / PIXEL;
+  above.height = LOFT;
+  // It grows and shrinks about the foot of the picture that it stands on.
+  above.style.setProperty('--foot', `${100 + (H / PIXEL / LOFT) * 100}%`);
   const ending = el('end-overlay');
   const panel = root.querySelector<HTMLElement>('.panel')!;
   const verbButtons = [...verbBox.querySelectorAll<HTMLButtonElement>('button')];
@@ -255,7 +259,7 @@ export function initCasksGame(): void {
   const skippable = () => story.place === 'deck' && !!story.count.ended;
   /** What a thing is called just now: up in the house it is always last night, and washing that has woken up is not washing. */
   const nameOf = (spot: Spot): string =>
-    lines[(murky(story, spot) ? 'spot.murk' : story.place === 'night' ? (spot === 'sky' ? 'spot.moon' : spot === 'prints' && !story.flags.waltzed ? 'spot.smooth' : `spot.${spot}`) : spot === 'sky' ? (story.place === 'house' ? 'spot.night' : `spot.${story.weather}`) : spot === 'angels' && story.flags.angels ? 'spot.angelsUp' : `spot.${spot}`) as LineKey];
+    lines[(murky(story, spot) ? 'spot.murk' : story.place === 'night' ? (spot === 'sky' ? 'spot.moon' : spot === 'prints' && !story.flags.waltzed ? 'spot.smooth' : `spot.${spot}`) : spot === 'sky' ? (story.place === 'house' ? 'spot.night' : `spot.${story.weather}`) : spot === 'angels' && story.flags.angels ? 'spot.angelsUp' : spot === 'granny' && story.place === 'butcher' ? 'spot.grannyOut' : spot === 'carme' && story.flags.aired ? 'spot.carmeHer' : `spot.${spot}`) as LineKey];
 
   /** On the beach last night he had another way of going about it, and there it is a word of its own. */
   const verbName = (v: Verb): string => (story.place === 'night' && v === 'moan' ? lines['verb.praise'] : lines[`verb.${v}`]);
@@ -286,8 +290,8 @@ export function initCasksGame(): void {
       told.textContent = !busy() && uncomplaining(story) ? (fedUp(story) ? sentence('{verb} {thing}', { verb: verbName('moan'), thing: nameOf('sky') }) : lines['ui.tap']) : '\u00a0';
       return;
     }
-    const thing = pointed ? nameOf(pointed) : other && other !== held ? lines[`item.${other}`] : '';
-    const item = held ? lines[`item.${held}`] : '';
+    const thing = pointed ? nameOf(pointed) : other && other !== held ? lines[itemName(story, other)] : '';
+    const item = held ? lines[itemName(story, held)] : '';
     const form = v === 'give' ? 'to' : 'with';
     const template = held ? lines[`ui.${form}${thing ? 'Both' : 'Item'}` as LineKey] : '{verb} {thing}';
     const said = sentence(template, { verb: verbName(v), item, thing });
@@ -346,7 +350,7 @@ export function initCasksGame(): void {
     if (!most) return;
     const { right, wrong } = standing(story, line);
     const [win, lose] = most;
-    score.replaceChildren(...scorecard(story.talk as Foe, [right, wrong], [win, lose]));
+    score.replaceChildren(...scorecard(story.talk as Foe, [right, wrong], [win, lose], hatted(story)));
     score.setAttribute('aria-label', sentence(lines['ui.score'], { right: String(right), win: String(win), wrong: String(wrong), lose: String(lose) }));
   }
 
@@ -398,7 +402,7 @@ export function initCasksGame(): void {
           b.type = 'button';
           b.dataset.item = item;
           const name = document.createElement('span');
-          name.textContent = lines[`item.${item}`];
+          name.textContent = lines[itemName(story, item)];
           b.append(iconOf(item), name);
           return b;
         })
@@ -455,7 +459,7 @@ export function initCasksGame(): void {
         b.append(rhymed(lines[c.line], !verse || aside ? false : isVerse(c.id) ? pick(c.id) : false));
         b.classList.toggle('is-aside', aside || c.id === 'how');
         // Nor does saying nothing at all.
-        b.classList.toggle('is-hush', c.id === 'wait');
+        b.classList.toggle('is-hush', c.id === 'wait' && hears(story));
         // What rhymes with nothing is mostly short, and two go in the room of one.
         b.classList.toggle('is-short', verse && lines[c.line].length < 34);
         return b;
@@ -901,7 +905,8 @@ export function initCasksGame(): void {
       heardLast = questionOf(telling, talked, story.talk, heardLast);
       telling = [];
       talked = story.talk;
-      store(story, [x, y], heardLast);
+      // What is kept while he is up a steeple or out at sea is where he set out from, which is where he is wanted back.
+      if (story.place !== 'deck' && story.talk !== 'steeple') store(story, [x, y], heardLast);
       tried();
       if (meant && !story.talk && visible(story).includes(meant)) {
         lit = { spot: meant, left: LIT };
@@ -1003,7 +1008,7 @@ export function initCasksGame(): void {
   function tally(): void {
     const { flags, count, items } = story;
     const kept = [items.includes('boot'), flags.bill && flags.paid && flags.kissed, flags.fed, flags.agreed, flags.hat];
-    const sides = [flags.courted, flags.danced, flags.shod, flags.scarf, flags.halo, flags.weekend];
+    const sides = [flags.courted, flags.danced, flags.shod, flags.scarf, flags.halo, flags.weekend, flags.served];
     const all: readonly (readonly [LineKey, string | number])[] = [
       ['ui.kept', `${kept.filter(Boolean).length}/${kept.length}`],
       ['ui.sides', `${sides.filter(Boolean).length}/${sides.length}`],
@@ -1020,7 +1025,7 @@ export function initCasksGame(): void {
       ['ui.run', count.best ?? 0]
     ];
     // Whatever is so many out of so many, and is not all of them.
-    const rest = all.some(([, n]) => typeof n === 'string' && n.split('/')[0] !== n.split('/')[1]);
+    const rest = riddles(story).length > 0 || all.some(([, n]) => typeof n === 'string' && n.split('/')[0] !== n.split('/')[1]);
     el('end-rest').replaceChildren(...[lines[rest ? 'ui.rest' : 'ui.restAll'], ...(rest ? riddles(story) : []).map(key => lines[key])].map(text => {
       const line = document.createElement('span');
       line.textContent = text;
@@ -1211,7 +1216,8 @@ export function initCasksGame(): void {
     const zoom = room === W ? '' : ` scale(${room / across})`;
     canvas.style.width = room === W ? '' : `${(W / room) * 100}%`;
     canvas.style.height = room === W ? '' : 'auto';
-    canvas.style.transform = room === W ? '' : `translateX(${((-crop * room) / (across * W)) * 100}%)${zoom}`;
+    above.style.width = canvas.style.width;
+    above.style.transform = canvas.style.transform = room === W ? '' : `translateX(${((-crop * room) / (across * W)) * 100}%)${zoom}`;
     spotBox.style.width = `${(wide / room) * 100}%`;
     spotBox.style.transform = `translateX(${((-(camera + crop) * room) / (across * wide)) * 100}%)${zoom}`;
     spotBox.style.setProperty('--middle', `${((camera + crop + across / 2) / wide) * 100}%`);
@@ -1278,13 +1284,11 @@ export function initCasksGame(): void {
     window.scrollBy({ top: top - bar, behavior: 'instant' });
   }
 
-  /** What the top of the picture is the colour of, for whatever is over it. */
+  /** What there is over a wide picture in a tall frame. */
   function sky(): void {
     if (!stage.classList.contains('is-wide')) return;
     const c = above.getContext('2d');
-    if (!c) return;
-    c.imageSmoothingQuality = 'high';
-    c.drawImage(canvas, 0, 0, canvas.width, 1, 0, 0, above.width, 1);
+    if (c) renderer.loft(c);
   }
 
   const loop = createGameLoop(

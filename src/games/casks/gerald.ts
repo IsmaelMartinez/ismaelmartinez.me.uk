@@ -155,6 +155,8 @@ export function gerald(m: Moment, job: Job): Picture {
   else if (m.phase !== null || !m.sitting) reach('far', [2, 6], [6 - (m.phase === null ? 0 : Math.sin((m.phase / 8) * Math.PI) * 4), 0], 'loose');
   else reach('far', [3, 6], [9, -1], 'flat');
 
+  // On its way back his far hand goes by behind his legs, or it would meet the near one in front of them.
+  if (m.phase !== null) legs(sheet, m.phase);
   draw(sheet, PAINT, rowsOf(TRUNK), -6, up - 1);
   const rows = rowsOf(GERALD_HEAD);
   const open = job === 'white' ? 2 : m.mouth;

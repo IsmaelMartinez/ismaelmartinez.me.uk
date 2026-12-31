@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Spot } from '../../src/games/casks/places';
 import { ENOUGH, WARS } from '../../src/games/casks/rooms';
 import { VERBS, act, choose, combine, handle, run, visible, type Beat, type Flag, type Item, type Story } from '../../src/games/casks/story';
-import { staged } from './casks-play';
+import { onward, staged } from './casks-play';
 
 const lines = (beats: Beat[]): string[] => beats.flatMap(b => ('line' in b ? [b.line] : []));
 const go = (s: Story, beats: Beat[]): string[] => {
@@ -26,6 +26,7 @@ describe('the ferry', () => {
       expect(s.items).toContain('tenner');
       go(s, ask(s));
       go(s, choose(s, 'all'));
+      onward(s);
       expect(s.flags.done).toBe(true);
     }
   });
@@ -120,15 +121,20 @@ describe('up the hill', () => {
     const s = table([], ['plate', 'cloth']);
     const seen: string[] = [];
     const there = visible(s);
-    for (const what of WARS) seen.push(...go(s, what === 'plate' || what === 'cloth' ? handle(s, 'moan', what) : act(s, 'moan', what as Spot)));
-    for (const what of WARS) {
-      if (what !== 'plate' && what !== 'cloth') expect(there).toContain(what);
-      expect(seen.filter(l => l === `war.${what}`), what).toHaveLength(1);
-    }
+    const about = (what: (typeof WARS)[number]) => go(s, what === 'plate' || what === 'cloth' ? handle(s, 'moan', what) : act(s, 'moan', what as Spot));
+    const first = WARS.slice(0, ENOUGH);
+    for (const what of WARS) if (what !== 'plate' && what !== 'cloth') expect(there).toContain(what);
+    for (const what of first) seen.push(...about(what));
+    // Moaning twice about the same thing gets another one, before she has sat down.
+    for (const what of first) expect(seen.filter(l => l === `war.${what}`), what).toHaveLength(1);
     expect(seen.filter(l => l === 'war.you')).toHaveLength(1);
     expect(seen.indexOf('war.you')).toBeGreaterThan(seen.indexOf(`war.${WARS[ENOUGH - 1]}`));
-    const more = Array.from({ length: 5 }, () => go(s, act(s, 'moan', 'soup')).find(l => /^war\.(more|again)/.test(l)));
-    expect(new Set(more).size).toBe(5);
+    // That was every war she had, and she does not find another one behind the dresser.
+    const after = WARS.slice(ENOUGH).concat(first).flatMap(about).filter(l => l.startsWith('war.'));
+    expect(new Set(after)).toEqual(new Set(['war.after1', 'war.after2', 'war.after3']));
+    const early = table([], ['plate', 'cloth']);
+    const more = Array.from({ length: 6 }, () => go(early, act(early, 'moan', 'soup')).find(l => /^war\.(more|again|soup)/.test(l)));
+    expect(new Set(more).size).toBe(6);
   });
 
   it('has her say what she knows while he is out of the room, and only once', () => {

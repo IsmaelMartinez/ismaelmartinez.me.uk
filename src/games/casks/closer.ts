@@ -347,9 +347,12 @@ function hamish(c: Ctx, open: 0 | 1 | 2, shut: boolean, moved: number, chew: num
     slab(c, i % 2 ? '#fffaf0' : '#d9443f', -66 + i * 8, -38, 8, 6);
     slab(c, i % 2 ? '#a83036' : '#d8cfd0', -66 + i * 8, -32, 8, 5);
   }
-  oval(c, '#8a2430', 4, -96, 14, 11);
-  oval(c, '#d9443f', 3, -97, 12, 9);
-  oval(c, '#ff9a84', -1, -101, 5, 4);
+  // Wool, cut by somebody with other things to do.
+  poly(c, INK, -11, -94, -12, -101, -6, -108, 3, -110, 13, -107, 18, -99, 16, -90, 8, -85, -4, -86);
+  poly(c, '#8a2430', -9, -95, -10, -100, -5, -106, 3, -108, 12, -105, 16, -99, 14, -91, 8, -87, -3, -88);
+  poly(c, '#d9443f', -9, -95, -10, -100, -5, -106, 3, -108, 9, -105, 11, -98, 6, -91, -2, -91);
+  poly(c, '#ff9a84', -8, -98, -4, -105, 3, -106, 4, -102, -2, -97);
+  for (const [x, y] of [[4, -98], [-3, -93], [9, -101], [7, -93]]) slab(c, '#8a2430', x, y, 4, 2);
 }
 
 /** As thin as it comes, the size of a stamp, between a finger and a thumb that open gates. */

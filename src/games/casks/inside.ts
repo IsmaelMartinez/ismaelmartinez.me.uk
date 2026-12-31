@@ -838,11 +838,11 @@ const ON_TOP = [
   ['..k... .kkk.. rrrrrR rhrrrR rrrrrR .RRRR.', { k: '#33293c', r: '#c9453d', R: '#8a2c3c', h: '#ff9a84' }]
 ] as const;
 
-/** Every plate on the island, in columns that have started to notice one another. */
-export function plates(ctx: Ctx, sway: number): void {
+/** Every plate on the island, in columns that have started to notice one another: no higher than `most`, once somebody has begun to get to the end of them. */
+export function plates(ctx: Ctx, sway: number, most = 99): void {
   for (let c = 0; c < 6; c++) {
     const [row, front] = [c % 3, c > 2];
-    const high = (front ? 30 : 44) - row * 5 + Math.floor(hash01(c, 23) * 9);
+    const high = Math.min(most, (front ? 30 : 44) - row * 5 + Math.floor(hash01(c, 23) * 9));
     const x = 942 + row * 20 - (front ? 9 : 0);
     const foot = front ? 226 : 222;
     const lean = (up: number) => Math.round((Math.sin(up * 0.16 + c * 1.7) * 1.5 + sway * (up / 30) ** 1.5 * (0.7 + row * 0.35)) * (up > 3 ? 1 : 0)) * 2;

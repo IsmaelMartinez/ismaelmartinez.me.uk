@@ -52,7 +52,7 @@ export function createMarshals(t: Track, posts: readonly { i: number }[]): Marsh
         const slow = racing && c.vx < Math.min(16, 0.45 * c.profile[c.place.i]);
         const was = trouble[k] ?? 0;
         // Up to one while nobody is sure, and from there down again while the road is being cleared.
-        trouble[k] = !racing ? 0 : slow ? (was >= 1 ? 1 + AFTER : was + dt / SURE) : was >= 1 ? was - dt : 0;
+        trouble[k] = !racing ? 0 : slow ? (was + dt / SURE >= 1 ? 1 + AFTER : was + dt / SURE) : was >= 1 ? was - dt : 0;
         if (trouble[k] >= 1) {
           const near = before(c.place.s, ROOM);
           show(near, FLAG.waved);

@@ -148,6 +148,14 @@ describe('the marshals', () => {
     expect([...m.shown].every(f => f === FLAG.none)).toBe(true);
   });
 
+  it('leave the yellow out for a while even if the car goes on the moment the flag is up', () => {
+    const at = posts[5].i + 40;
+    const m = createMarshals(t, posts);
+    for (let n = 0; n < 200 && !m.shown.some(Boolean); n++) m.update([car(at, 0)], 1 / 60);
+    after([car(at, 60)], 2, m);
+    expect(m.shown[before(at)]).toBe(FLAG.waved);
+  });
+
   it('show nothing for a grid that waits, a car in the pits or one that has finished, nor for a moment of slowness', () => {
     const at = posts[5].i + 40;
     for (const c of [car(at, 0, { lap: -1, dist: -20 }), car(at, 0, { finished: true })]) expect([...after([c], 3).shown].some(Boolean)).toBe(false);

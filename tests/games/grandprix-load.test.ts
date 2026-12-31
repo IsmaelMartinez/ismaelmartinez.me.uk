@@ -62,11 +62,13 @@ vi.mock('../../src/games/grandprix/gl/slim', () => ({ shadowTarget: () => null }
 vi.mock('../../src/games/grandprix/gl/warm', () => ({ warm: async () => {} }));
 vi.mock('../../src/games/grandprix/gl/mirror', () => ({ REAR_ASPECT: 4, createRear: () => dull({ texture: null }) }));
 vi.mock('../../src/games/grandprix/gl/shine', () => ({ createShine: () => dull() }));
-vi.mock('../../src/games/grandprix/gl/post', () => ({ createPost: () => dull() }));
+vi.mock('../../src/games/grandprix/gl/post', () => ({ createPost: () => dull({ smooth: (n: number) => void log.push(`smooth ${n}`) }) }));
 vi.mock('../../src/games/grandprix/gl/camera', async () => {
   const { PerspectiveCamera } = await import('three');
   return { createRig: () => dull({ camera: new PerspectiveCamera(), leafy: () => false }) };
 });
+const parlour = vi.hoisted(() => ({ busy: false, dispose: () => {} }));
+vi.mock('../../src/games/grandprix/gl/studio', () => ({ createStudio: () => parlour }));
 vi.mock('../../src/games/grandprix/gl/podium', () => ({ createPodium: () => dull(), atBox: () => null }));
 
 const at = (id: string): Track => ({ id, def: { sky: id, wet: false } }) as unknown as Track;
@@ -154,6 +156,28 @@ describe('the next circuit', () => {
     up.finish.forEach(f => f());
     await expect(one).resolves.toBeUndefined();
     expect(log).toContain('crew');
+  });
+  it('waits with its next stretch while somebody is having a car made, and goes on without being asked', async () => {
+    const stage = make();
+    up.asks = true;
+    parlour.busy = true;
+    stage.studio();
+    const one = stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    await vi.waitFor(() => expect(log).toContain('build one'));
+    await new Promise(r => setTimeout(r, 80));
+    expect(log).not.toContain('crew');
+    parlour.busy = false;
+    await one;
+    expect(log).toContain('crew');
+  });
+  it('smooths the picture for the one car in the studio, however it is raced, and no longer', async () => {
+    const stage = make();
+    stage.studio();
+    stage.studio();
+    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 2']);
+    stage.leave();
+    stage.leave();
+    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 2', 'smooth 0']);
   });
   it.each([true, false])('is let go of when the stage goes while it is being built, before its end if it still asks (%s)', async asks => {
     const stage = make();

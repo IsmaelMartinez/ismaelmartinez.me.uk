@@ -15,7 +15,7 @@ import { chromium } from 'playwright-core';
 
 const [url = 'http://localhost:5199/', folder] = process.argv.slice(2);
 /** And, for an iPhone, what it keeps for itself at its edges: the notch and the bar at the foot. */
-const SCREENS = [[844, 390], [667, 375], [390, 844], [360, 800], [844, 390, { left: 59, right: 59, bottom: 21 }], [390, 844, { left: 0, right: 0, bottom: 34 }]];
+const SCREENS = [[844, 390], [667, 375], [390, 844], [360, 800], [360, 640], [844, 390, { left: 59, right: 59, bottom: 21 }], [390, 844, { left: 0, right: 0, bottom: 34 }]];
 /** One says how to get the whole screen, in the how-to, and by this it is known for one. */
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 /** How far the middle of a button may be from where it was on the first screen, px. */
@@ -32,7 +32,7 @@ function measure() {
   const screen = document.querySelector('.gp-screen');
   const seen = e => e.getBoundingClientRect().width && getComputedStyle(e).visibility !== 'hidden';
   const foot = [...screen.querySelectorAll('.gp-row > *')].filter(seen).map(at);
-  const wide = [...screen.querySelectorAll('*')].filter(e => seen(e) && !e.closest('svg, .gp-title > div') && e.clientWidth && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 7);
+  const wide = [...screen.querySelectorAll('*')].filter(e => seen(e) && getComputedStyle(e).overflowX !== 'auto' && !e.closest('svg, .gp-title > div') && e.clientWidth && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 7);
   const out = [];
   for (const b of screen.querySelectorAll('.gp-row > *')) {
     const box = b.getBoundingClientRect();
@@ -41,7 +41,18 @@ function measure() {
     if (box.width && [...range.getClientRects()].some(r => r.right > box.right || r.left < box.left || r.top < box.top - 3 || r.bottom > box.bottom + 3)) out.push(b.innerText);
   }
   const row = screen.querySelector('.gp-row')?.getBoundingClientRect();
+  // In the showroom the words lie over the picture beside the buttons, and none may lie under one.
+  const words = (screen.matches('.gp-show') ? [...screen.querySelectorAll('h2, .says, .who, .versus, .gp-why, .gp-trait span, .gp-trait em')] : []).filter(seen).map(e => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    return { name: e.innerText.slice(0, 24), r: range.getBoundingClientRect() };
+  });
+  const covers = [...screen.querySelectorAll('button')].filter(seen).map(e => e.getBoundingClientRect());
+  const signs = screen.matches('.gp-show') ? [...screen.querySelectorAll('.gp-hear .gp-sign, .gp-go, .gp-closeups button, .gp-tools button, .gp-row > *')].filter(seen).map(e => ({ name: e.getAttribute('aria-label') || e.innerText || 'a sign', r: e.getBoundingClientRect() })) : [];
+  const meet = signs.flatMap((a, k) => signs.slice(k + 1).filter(b => Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1).map(b => `${a.name} on ${b.name}`));
+  const covered = [...new Set(words.filter(({ r }) => covers.some(b => Math.min(r.right, b.right) - Math.max(r.left, b.left) > 2 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 4)).map(w => w.name))];
   return {
+    covered, meet,
     // What scrolls by shows again under a foot that does not reach the edge.
     gap: row && screen.scrollHeight > screen.clientHeight + 1 ? Math.round(innerHeight - row.bottom) : 0,
     main: at(screen.querySelector('.gp-row .way')), back: at(screen.querySelector('.gp-row .back')), out, sideways: screen.scrollWidth > screen.clientWidth,
@@ -86,7 +97,8 @@ try {
       if (m.low.length) bad.push(`lower than ${LOW} px: ${m.low.join(', ')}`);
       if (m.out.length) bad.push(`words out of their button: ${m.out.join(', ')}`);
       if (m.wide.length) bad.push(`cut off: ${m.wide.join(', ')}`);
-      bad.push(...m.over);
+      if (m.covered.length) bad.push(`under a button: ${m.covered.join(', ')}`);
+      bad.push(...m.over, ...m.meet);
       wrong += bad.length;
       console.log(`${w}x${h}${edges ? '*' : ' '} ${lang.padEnd(3)} ${name.padEnd(7)} ${m.main ? `${Math.round(m.main.x)},${Math.round(m.main.y)}` : '-'}${bad.length ? `   WRONG: ${bad.join('; ')}` : ''}`);
       if (folder) await page.screenshot({ path: `${folder}/${w}x${h}${edges ? '-notch' : ''}-${lang}-${name}.png` });

@@ -113,6 +113,8 @@ interface Site {
   up: boolean;
   /** Nothing has driven on it yet, so that field can go out as it stands. */
   fresh: boolean;
+  /** Its field has made room for the studio, and another has to be put on before anybody drives. */
+  bare?: boolean;
 }
 
 const STEP = 1 / 120;
@@ -276,7 +278,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => {
     if (document.hidden && driving() && run!.s.phase !== 'done') pause();
     // After the flag nothing is held up by a tab that is put away, and what goes on sounding there is let go of.
-    if (!paused && (scene || run?.s.phase === 'done')) sound.hush(document.hidden);
+    if (parlour || (!paused && (scene || run?.s.phase === 'done'))) sound.hush(document.hidden);
     clearTimeout(nap);
     if (document.hidden) nap = window.setTimeout(sleep, NAP);
     else if (asleep && !stage) remake();
@@ -565,7 +567,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       parlour = null;
       sound.stop();
       music.duck(1);
-      stage?.strike();
+      stage?.leave?.();
+      root.classList.remove('gp-studio');
     }
     photo = null;
     landed = -Infinity;
@@ -646,7 +649,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const before = at.ready;
     asked++;
     run = null;
-    Object.assign(at, { entries, up: false, fresh: true });
+    Object.assign(at, { entries, up: false, fresh: true, bare: false });
     at.ready = before.catch(() => {}).then(async () => {
       if (site !== at || at.entries !== entries) return;
       await stage!.recast(entries, seatOf(entries));
@@ -664,7 +667,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     scouting = window.setTimeout(() => {
       if (fits(id, wet, entries, kept)) {
         // Not under the film, which would stop for it.
-        if (!run && site!.up && !down && cast(site!.entries) !== cast(entries)) dress(entries).catch(() => {});
+        if (!run && site!.up && !down && (site!.bare || cast(site!.entries) !== cast(entries))) dress(entries).catch(() => {});
         return;
       }
       asked++;
@@ -685,7 +688,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     hud.film(false);
     sound.stop();
     let at = lay(id, wet, entries, kind === 'season');
-    const asIs = at.fresh && cast(at.entries) === cast(entries);
+    const asIs = at.fresh && !at.bare && cast(at.entries) === cast(entries);
     // The film behind the menu comes when it comes, and another go at the same stop is only a moment away: what is on the screen stays until it is there.
     if (kind !== 'demo' && (!at.up || (!asIs && kind !== 'drill'))) {
       const l = screens.loading(screens.placeOf(T, id));
@@ -711,7 +714,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       if (kind !== 'demo') show(screens.lost(T, o.again, home));
       return true;
     }
-    at.fresh = false;
+    at.fresh = at.bare = false;
     if (!track) return false;
     const difficulty = kind === 'season' ? career!.difficulty : settings.difficulty;
     const s = kind === 'drill' ? createDrill(track, { entries, difficulty, seed: 1, manual: settings.manual, autoBrake: helps(settings.autoBrake, wet), steady: helps(settings.steady, wet) }) : createSession(track, {
@@ -1501,7 +1504,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     // Not begun yet: it goes up as it is asked for when it is.
     if (!site?.track) return void (down = true);
     const entries = run ? run.s.cars.map(c => c.entry) : site.entries;
-    const again: Site = { ...site, entries, up: false, ready: Promise.resolve(), fresh: !run };
+    const again: Site = { ...site, entries, bare: false, up: false, ready: Promise.resolve(), fresh: !run };
     site = again;
     const fail = (): void => {
       if (gone || site !== again) return;
@@ -1634,7 +1637,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       change: () => (saveSettings(settings), next()),
       qualify: () => (enlist(c, pick.rival), qualify()),
       race: () => (enlist(c, pick.rival), race(grid ?? gridOf(c))),
-      cars: () => visit(c.seats[PLAYER.id], season, () => entriesOf(c)),
+      cars: () => visit(c.seats[PLAYER.id], season, () => entriesOf(c), t => screens.wayTo(T, c, pick.rival, t)),
       drill: () => {
         drillBack = season;
         drill(id, wetRound(c, id, settings.weather));
@@ -1671,36 +1674,50 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     next();
   }
   function pickCar(then: () => void): void {
-    visit(settings.car, then, fieldOf, t => {
+    visit(settings.car, then, fieldOf, null, t => {
       settings.car = t;
       saveSettings(settings);
     });
   }
-  /** Round the cars, to choose one or only for a look. `field` is who would race if the player were in the car looked at. */
-  function visit(mine: TeamId, then: () => void, field: (t: TeamId) => Entry[], take?: (t: TeamId) => void): void {
+  /** Round the cars, to choose one or only for a look. `field` is who would race if the player were in the car looked at, and `why` how a car is come by that is only to be looked at. */
+  function visit(mine: TeamId, then: () => void, field: (t: TeamId) => Entry[], why: ((t: TeamId) => string) | null, take?: (t: TeamId) => void): void {
     const room = createShowroom(T, mine, {
-      stage: () => (site?.up && track && stage?.world && !stage.busy && !down ? { stage, track } : null),
-      async fetch(team) {
-        const entries = alone(team);
-        await dress(entries);
-        if (site?.entries !== entries) throw new Error('something else was asked for');
-        return createSession(track!, { mode: 'trial', laps: 1, entries, difficulty: 'pro', seed: 1, toll: 'none' }).cars[0];
+      studio() {
+        // The first circuit brings a stage along, but not before a good deal more has been fetched than a car needs.
+        // One that lost its card for good before there was a circuit is made anew here, once, since no circuit does it.
+        const dead = down && !asleep && !site?.track;
+        if ((!stage || (dead && !mended)) && !unfit) {
+          mended ||= Boolean(stage);
+          try {
+            raise();
+          } catch {
+            unfit = true;
+          }
+        }
+        if (!stage || down || stage.lost) return null;
+        if (site?.up) site.bare = true;
+        return stage.studio();
       },
+      // In a season the field is the same whoever is asked for, and the player's own place in it is in the car they have.
+      entry: team => ({ ...(field(team).find(e => e.player) ?? alone(team)[0]), team }),
       engine(team, t) {
         if (ears?.state !== 'running') return;
         sound.show(team, t);
         music.duck(t > 0 && t < SHOWN ? 0.35 : 1);
       },
       crew: team => field(team).filter(e => e.team === team).sort((a, b) => Number(!a.player) - Number(!b.player)).map(e => e.driver),
+      why: why ?? undefined,
       tick: () => sound.tick(),
       done(team) {
         if (team) take?.(team);
         then();
       }
-    }, !take);
+    }, !take, matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    let unfit = false;
+    let mended = false;
     show(room.el);
     parlour = room;
-    if (!site) return;
+    root.classList.add('gp-studio');
     asked++;
     run = null;
   }
@@ -1818,8 +1835,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const dt = clamp((now - last) / 1000, 0, 0.1);
     last = now;
     const pad = readPad();
-    if (mend(dt)) return;
+    const held = mend(dt);
+    // The studio needs no circuit, so it goes on while one is being laid; whether there is a card to draw it on is its own to ask.
     if (parlour) return parlour.frame(dt);
+    if (held) return;
     if (photo) return photo.frame(dt, pad?.axes ?? []);
     if (!run || !stage?.world || paused || (run.over && run.shown)) return;
     clock += dt;

@@ -20,6 +20,8 @@ const SCREENS = [
   { w: 844, h: 390, touch: true, driving: 13, cards: 13 }, { w: 667, h: 375, touch: true, driving: 16, cards: 16 },
   { w: 390, h: 844, touch: true, driving: 12, cards: 13 }, { w: 360, h: 800, touch: true, driving: 13, cards: 14 },
   { w: 568, h: 320, touch: true, driving: 22, cards: 22 }, { w: 320, h: 568, touch: true, driving: 22, cards: 22 }, { w: 1024, h: 768, touch: true, driving: 15, cards: 15 },
+  // An iPhone, whose notch and home bar are its own.
+  { w: 844, h: 390, touch: true, driving: 13, cards: 13, edges: { left: 59, right: 59, foot: 21 } }, { w: 390, h: 844, touch: true, driving: 12, cards: 13, edges: { left: 0, right: 0, foot: 34 } },
   // No room between the thumbs, and none for the pedals under the map.
   { w: 540, h: 720, touch: true, driving: 14, cards: 14 }, { w: 320, h: 480, touch: true, driving: 24, cards: 24 },
   { w: 768, h: 1024, touch: true, driving: 11, cards: 15 }, { w: 1440, h: 900, touch: false, driving: 18, cards: 21 }
@@ -33,7 +35,7 @@ const HAIR = 0.05;
 const LEAST = 10;
 
 /** In the page. */
-function measure() {
+function measure(edges = { left: 0, right: 0, foot: 0 }) {
   const [W, H] = [innerWidth, innerHeight];
   const root = document.querySelector('.gp');
   const boxes = [];
@@ -56,7 +58,7 @@ function measure() {
           // The box of a line has room over and under the letters that nothing is drawn in.
           const empty = Math.max(0, r.height - parseFloat(c.fontSize)) / 2;
           add({ width: r.width, height: r.height, left: r.left, right: r.right, top: r.top + empty, bottom: r.bottom - empty }, who);
-          if (r.left < 0 || r.right > W || r.top < -1 || r.bottom > H) cut.push(n.textContent);
+          if (r.left < edges.left || r.right > W - edges.right || r.top < -1 || r.bottom > H - edges.foot) cut.push(n.textContent);
         }
         least = Math.min(least, parseFloat(c.fontSize));
       }
@@ -101,17 +103,17 @@ try {
     await page.goto(url);
     await page.waitForFunction(() => window.ready);
     for (const lang of ['en', 'es', 'cat']) for (const [what, kind] of Object.entries(MOMENTS)) {
-      await page.evaluate(([what, lang, touch]) => window.show(what, lang, touch), [what, lang, q.touch]);
+      await page.evaluate(([what, lang, touch, edges]) => window.show(what, lang, touch, edges), [what, lang, q.touch, q.edges]);
       await page.waitForTimeout(300);
-      const m = await page.evaluate(measure);
+      const m = await page.evaluate(measure, q.edges);
       const bad = [
         m.all > q[kind] && `more than ${q[kind]}`, what !== 'grid' && DRIVING.includes(what) && m.middle > HAIR && `${m.middle.toFixed(1)}% of the middle`, m.lines > 1 && 'two lines at once',
         ...m.spots.map(([k, at]) => (spots[k] ??= at) !== at && `${k} jumps from ${spots[k]} to ${at}`),
         m.least < LEAST && `${m.least} px`, m.cut.length && `cut off: ${m.cut.join(', ')}`, m.over.length && m.over.join(', ')
       ].filter(Boolean);
       wrong += bad.length;
-      console.log(`${q.w}x${q.h} ${lang.padEnd(3)} ${what.padEnd(5)} ${m.all.toFixed(1).padStart(5)}%${bad.length ? `   WRONG: ${bad.join('; ')}` : ''}`);
-      if (folder) await page.screenshot({ path: `${folder}/${q.w}x${q.h}-${lang}-${what}.png` });
+      console.log(`${q.w}x${q.h}${q.edges ? ' notch' : ''} ${lang.padEnd(3)} ${what.padEnd(5)} ${m.all.toFixed(1).padStart(5)}%${bad.length ? `   WRONG: ${bad.join('; ')}` : ''}`);
+      if (folder) await page.screenshot({ path: `${folder}/${q.w}x${q.h}${q.edges ? 'n' : ''}-${lang}-${what}.png` });
     }
     await page.close();
   }

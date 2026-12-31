@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
-import { joined, lies, merge, shod, sidewall, withProxy, type CarView } from '../../src/games/grandprix/gl/cars';
+import { caked, joined, leaned, lies, merge, shod, sidewall, withProxy, type CarView, type Ranges } from '../../src/games/grandprix/gl/cars';
 import { buildTrack, DS, groundY, sampleAt } from '../../src/games/grandprix/track';
 
 /** A car as the marking of its wheels sees it: new, on the harder tyres, and standing still. */
@@ -28,6 +28,42 @@ it('lies on the road as that does under it, uphill, across the camber and sidewa
     expect(nose.dot(side)).toBeCloseTo(0, 6);
     expect(side.y).toBeCloseTo(across * Math.cos(askew) - sampleAt(t, t.grade, s) * Math.sin(askew), 2);
   }
+});
+
+it('puts clean tyres on a car that has been over the grass, and carries the muddy ones away', () => {
+  const four = (): THREE.Vector4[] => Array.from({ length: 4 }, () => new THREE.Vector4());
+  const v = { dirt: { body: new THREE.Vector4(), wheels: four() }, changed: [false, false, false, false], work: null, spun: { front: { value: 0 }, rear: { value: 0 } } } as unknown as CarView;
+  const c = { soil: [1, 1, 1, 1], vx: 0, pit: { phase: 'in' } } as unknown as { soil: [number, number, number, number]; vx: number; pit: { phase: string } | null };
+  const worn = four().map(dirt => ({ dirt }));
+  const step = (): void => caked(v, c as unknown as Parameters<typeof caked>[1], 1 / 60, true, worn);
+  const mud = (list: readonly THREE.Vector4[]): number[] => list.map(q => Math.min(q.x, q.y));
+  step();
+  c.pit = { phase: 'stop' };
+  v.work = off();
+  for (let n = 0; n < 60; n++) step();
+  expect(Math.min(...mud(v.dirt.wheels))).toBeGreaterThan(0.85);
+  // One corner is quicker than the rest: it is clean from the moment the old wheel is off, and theirs are as they were.
+  v.work = off(1);
+  step();
+  v.work = off();
+  step();
+  expect(Math.max(v.dirt.wheels[1].x, v.dirt.wheels[1].y)).toBe(0);
+  for (const w of [0, 2, 3]) expect(mud(v.dirt.wheels)[w]).toBeGreaterThan(0.85);
+  expect(mud(worn.map(q => q.dirt))[1]).toBeGreaterThan(0.85);
+  v.work = off(0, 2, 3);
+  step();
+  v.work = off();
+  step();
+  // The rules have the old ones until it goes, and then it goes.
+  c.soil = [0, 0, 0, 0];
+  c.pit = { phase: 'out' };
+  step();
+  expect(v.dirt.wheels.map(q => q.x + q.y)).toEqual([0, 0, 0, 0]);
+  // What lies there does not pick up what the car picks up later on.
+  c.soil = [0.5, 0, 0, 0];
+  step();
+  expect(v.dirt.wheels[0].x).toBe(0.5);
+  expect(mud(worn.map(q => q.dirt))[0]).toBeGreaterThan(0.85);
 });
 
 describe('the ring of the softer tyres', () => {
@@ -119,7 +155,29 @@ describe('a shape made out of others', () => {
     expect(mine.every(a => a.byteLength === 0)).toBe(true);
     expect(kept.every(a => a.byteLength > 0)).toBe(true);
     expect(arrays(both).every(a => a.byteLength > 0)).toBe(true);
-    expect(both.index!.count).toBeGreaterThan(both.userData.real);
+    expect(both.index!.count).toBeGreaterThan(both.userData.real[1]);
+  });
+  it('is laid three times over on a phone: whole, with fewer triangles between the same corners, and as a shadow', () => {
+    const wheel = (): THREE.BufferGeometry => merge([{ geometry: new THREE.TorusGeometry(0.3, 0.12, 20, 60).setAttribute('color', new THREE.BufferAttribute(new Float32Array(21 * 61 * 3).fill(0.8), 3)), material: 'tyre' }], [])!;
+    const whole = wheel().index!.count;
+    const both = withProxy(leaned(wheel(), 0.05), wheel());
+    const { real, lean, proxy } = both.userData as Ranges;
+    expect(real).toEqual([0, whole]);
+    expect(lean[0]).toBe(whole);
+    expect(lean[1]).toBeLessThan(whole / 2);
+    expect(lean[1]).toBeGreaterThan(whole / 20);
+    expect(proxy[0]).toBe(lean[0] + lean[1]);
+    expect(proxy[0] + proxy[1]).toBe(both.index!.count);
+    expect(both.drawRange).toEqual({ start: 0, count: whole });
+    // Each corner of the lighter one is one of the whole one's own, so nothing of it is off the shape.
+    const at = both.getAttribute('position');
+    const reach = Math.max(...Array.from({ length: lean[1] }, (_, k) => both.index!.getX(lean[0] + k)));
+    expect(reach).toBeLessThan(21 * 61);
+    const p = new THREE.Vector3();
+    for (let k = 0; k < lean[1]; k++) {
+      p.fromBufferAttribute(at as THREE.BufferAttribute, both.index!.getX(lean[0] + k));
+      expect(Math.hypot(Math.hypot(p.x, p.y) - 0.3, p.z)).toBeCloseTo(0.12, 4);
+    }
   });
   it('leaves the asset it was made of whole, and makes no copy of it on the way', () => {
     const parts = [{ geometry: box(), material: 'carbon' }, { geometry: box(), material: 'white' }];

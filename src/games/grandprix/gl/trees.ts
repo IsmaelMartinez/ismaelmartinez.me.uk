@@ -234,11 +234,16 @@ const VIEWS = 8;
  * picture of it holds still. Much softer than this and the sprigs of a spray run together into one leaf a metre long.
  */
 const SOFTER = 1.5;
-/** With samples it takes less, and leaves the leaves of a tree beside the road as crisp as they are drawn. */
-const SOFTENED = 0.5;
+/** With samples it takes less, and the outline of a leaf beside the road stays as crisp as it is drawn. */
+const SOFTENED = 1.3;
+/**
+ * What is painted on a leaf is taken in part from a softer picture still: against a bright sky a crown of fine sprigs, some light
+ * and some dark, glittered from within as it went by. All of it from there, and each spray is one great leaf again.
+ */
+const PAINT = { softer: 1, share: 0.3 };
 /** The photographs hold still with less, and a softer one of a tree far off is a round blot. */
 const SOFT_SHOT = 1;
-const sample = (samples: number): string => /* glsl */ `
+export const sample = (samples: number): string => /* glsl */ `
   uniform sampler2D sprays; uniform sampler2D spraysN; uniform sampler2D barks;
   varying vec2 vUvT; varying vec3 vAlong; varying vec3 vUp; varying vec3 vOut; varying vec3 vMeta;
   // The colour, its cover, and the way it faces in the tree's own space.
@@ -253,6 +258,7 @@ const sample = (samples: number): string => /* glsl */ `
     float tile = floor(vMeta.x + 0.5);
     vec2 at = vec2((mod(tile, 5.0) + clamp(vUvT.x, 0.004, 0.996)) * 0.2, 0.75 - floor(tile / 5.0) * 0.25 + clamp(vUvT.y, 0.004, 0.996) * 0.25);
     vec4 c = texture2D(sprays, at, ${(samples ? SOFTENED : SOFTER).toFixed(1)});
+    ${samples ? `c.rgb = mix(c.rgb, texture2D(sprays, at, ${(SOFTENED + PAINT.softer).toFixed(1)}).rgb, ${PAINT.share.toFixed(2)});` : ''}
     vec3 m = texture2D(spraysN, at, ${(samples ? SOFTENED : SOFTER).toFixed(1)}).rgb * 2.0 - 1.0;
     vec3 al = normalize(vAlong), up = normalize(vUp);
     n = normalize(cross(al, up) * m.x + al * m.y + up * max(m.z, 0.15));
@@ -278,15 +284,17 @@ const light = (sunDir: string, overcast: boolean): string => /* glsl */ `
  * How much of a pixel leaves fill. Near to, the edge of each is cut clean; where
  * a leaf is smaller than a pixel, the share of it they cover is kept, or the
  * gaps between them would close and a spray would look like one great leaf.
- * With samples a leaf counts for more than it covers, because the sky behind it is so
- * much the brighter: a pixel with a quarter of sky in it is as good as white, and a
- * crown full of those glitters. Without, nothing is dealt out dot by dot but in the
- * photographs (`shot`), whose leaves are all smaller than a pixel.
+ * Sprays deep in the crown (`deep`) count for more than they cover, and close it: the sky
+ * behind is so much the brighter that a pixel with a quarter of it is as good as white, and
+ * a crown full of those glitters. The outer ones stay open before that dark, or each is one
+ * great leaf. So do the photographs (`shot`), where a crown is a single picture. Without
+ * samples nothing is dealt out dot by dot but in those, whose leaves are all smaller than a pixel.
  */
 export const cover = (samples: number, shot = false): string => /* glsl */ `
   float edge_ = max(fwidth(diffuseColor.a), 0.02);
-  float share = mix(smoothstep(0.42 - edge_ * 0.5, 0.42 + edge_ * 0.5, diffuseColor.a), min(1.0, diffuseColor.a * 1.35), small);
-  ${samples ? 'share = smoothstep(0.08, 0.8, share); if (share < 0.13) discard; diffuseColor.a = clamp(share, 0.0, 1.0);' : `if (share < ${shot ? '0.15 + 0.7 * lot' : '0.5'}) discard; diffuseColor.a = 1.0;`}`;
+  float shut = ${shot ? '1.0' : 'smoothstep(0.4, 0.75, deep)'};
+  float share = mix(smoothstep(0.42 - edge_ * 0.5, 0.42 + edge_ * 0.5, diffuseColor.a), min(1.0, diffuseColor.a * mix(1.0, ${shot ? '1.35' : '1.7'}, shut)), small);
+  ${samples ? 'share = mix(smoothstep(0.14, 0.72, share), smoothstep(0.08, 0.8, share), shut); if (share < 0.13) discard; diffuseColor.a = clamp(share, 0.0, 1.0);' : `if (share < ${shot ? '0.15 + 0.7 * lot' : 'mix(0.45, 0.35, shut)'}) discard; diffuseColor.a = 1.0;`}`;
 
 export interface Planted {
   x: number;
@@ -508,7 +516,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         float turn = fract(vMeta.y * 13.0 + vUp.x * 7.0 + vUp.z * 3.0);
         if (woody < 0.5) leaf.a *= STAYS(turn, 1.0 - vFade.x) * STAYS(turn, vFade.y);
         // A leaf passes on the light that falls on its other side, so it is lit from above whichever side is seen.
-        if (woody < 0.5) leafN = normalize(mix(leafN, normalize(vOut), 0.5));
+        if (woody < 0.5) leafN = normalize(mix(leafN, normalize(vOut), 0.72));
         diffuseColor = vec4(leaf.rgb * mix(vTone, vec3(0.9), woody) * ${damp.toFixed(2)}, leaf.a);`)
       .replace('#include <alphatest_fragment>', cover(q.samples))
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);')
@@ -577,6 +585,8 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         }
         vec4 nd = mix(n1, n2, w2);
         leaf.rgb *= leaf.rgb;
+        // A trunk is soon thinner than a pixel, and a crown must not hang in the air for that.
+        leaf.a = min(1.0, leaf.a * (1.0 + 1.6 * (1.0 - smoothstep(0.12, 0.34, vQ.y))));
         float small = 1.0, lot = dots;
         vec3 ln = normalize(nd.rgb * 2.0 - 1.0);
         vec3 leafN = vec3(ln.x * vTurn.x - ln.z * vTurn.y, ln.y, ln.x * vTurn.y + ln.z * vTurn.x);

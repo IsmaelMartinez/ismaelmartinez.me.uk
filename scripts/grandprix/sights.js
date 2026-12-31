@@ -13,8 +13,11 @@
  *   VIEWS=14 node scripts/grandprix/sights.js http://localhost:5197/ suzuka (looks 14 times each through the game's own cameras: from behind the car
  *                                                                           and out of the seat, askew, backwards, off the road, in the pits, on a phone
  *                                                                           held upright, in the mirror; with MEND=1 what they miss is added)
+ *   STALE=1 node scripts/grandprix/sights.js http://localhost:5197/         (only says of each how much of it the lists do not know by now: some
+ *                                                                           seconds a circuit, and the thing to run after any change to the scenery)
  *   SEED=5 with any of them looks from other places than the last time.
  *
+ * Lists made anew want MEND=1 after it, and MEND=1 VIEWS=14: half of what is seen of the town from inside Monaco's tunnel came from there.
  * It then looks from places of its own choosing, with the lists and without, and says how much of a picture went missing.
  */
 import { chromium } from 'playwright-core';
@@ -38,6 +41,13 @@ try {
     await tab.waitForFunction(() => 'page' in window);
     const things = await tab.evaluate(c => window.page.load(c), id);
     const at = `${folder('sights')}${id}.bin`;
+    if (process.env.STALE) {
+      const { share, most } = existsSync(at) ? await tab.evaluate(f => window.page.stale(f), [...readFileSync(at)]) : { share: 1, most: 0 };
+      console.log(`${id}: ${(share * 100).toFixed(0)}% new to its lists${share > most ? ', which are therefore not used' : share > most / 2 ? ', and at ' + most * 100 + '% they are not used any more' : ''}`);
+      bad ||= share > most;
+      await tab.close();
+      continue;
+    }
     const from = Date.now();
     const word = setInterval(() => tab.title().then(said => process.stderr.write(`${id}: ${said}\n`), () => {}), 60_000);
     if (!process.env.CHECK && !process.env.MEND) writeFileSync(at, Buffer.from(await tab.evaluate(() => window.page.bake())));

@@ -76,6 +76,7 @@ import {
   type RestartKind,
   type RestartSpec
 } from './setpieces';
+import { cpuPace, paceOf, tackleOf } from './ratings';
 import { leadFade, ownKeeperEase, ownTackleEase, paceEase, rushEase, tapPower, theirKeeperEase, theirTackleEase, thinkEase } from './ease';
 import {
   HUMAN_SPEED,
@@ -648,6 +649,8 @@ export interface MatchState extends Pad {
   swapped: boolean;
   /** Seconds of play since the ball was last dead. */
   sinceDead: number;
+  /** Seconds the man on the ball has been stood still with it. */
+  still: number;
   /** Real seconds of play elapsed this half. */
   halfElapsed: number;
   /** Displayed clock, 0..90 game minutes. */
@@ -711,6 +714,11 @@ export interface MatchState extends Pad {
   kickGrace: { side: Side; idx: number; t: number } | null;
   winGrace: { side: Side; idx: number; t: number } | null;
   cpuThink: number;
+  /** Seconds the man on the ball has had it. */
+  held: number;
+  /** Who struck the ball last, and who gave it to the man who has it now, or -1. */
+  kicker: number;
+  giver: number;
   cpuPlan: CarrierPlan | null;
   /**
    * Whether the CPU has already been asked to challenge for the ball currently
@@ -845,9 +853,13 @@ export function createMatch(opts: MatchOptions = {}): MatchState {
     noScore: false,
     setPiece: false,
     sinceDead: 0,
+    still: 0,
     kickGrace: null,
     winGrace: null,
     cpuThink: 0,
+    held: 0,
+    kicker: -1,
+    giver: -1,
     cpuPlan: null,
     cpuAirRolled: false,
     knockout: opts.knockout ?? false,
@@ -890,6 +902,9 @@ function placeKickoff(m: MatchState): void {
   m.passInFlight = null;
   m.passLofted = false;
   m.passTarget = -1;
+  m.kicker = -1;
+  m.giver = -1;
+  m.held = 0;
   m.lastOwnerSide = null;
   m.lastFromCross = false;
   m.sinceDead = 0;
@@ -959,8 +974,14 @@ function takePossession(m: MatchState, side: Side, idx: number, won: boolean): v
     // pass between teammates and ends only when the other side takes over.
     if (m.lastOwnerSide === 0) endSpell(m);
   }
+  // Only a ball his own side struck last was given to him, and it was given once.
+  m.giver = m.lastOwnerSide === side && m.lastTouch === side && m.kicker !== idx ? m.kicker : -1;
+  m.kicker = -1;
+  m.held = 0;
+  m.cpuPlan = null;
   m.lastOwnerSide = side;
   m.owner = { side, idx };
+  m.still = 0;
   m.lastTouch = side;
   m.kickGrace = null;
   m.passInFlight = null;
@@ -974,7 +995,7 @@ function takePossession(m: MatchState, side: Side, idx: number, won: boolean): v
   m.keepers[1].dive = null;
   m.keepers[0].contested = false;
   m.keepers[1].contested = false;
-  if (idx === 0) m.keepers[side].hold = KEEPER_HOLD;
+  if (idx === 0) m.keepers[side].hold = padOf(m, side) ? KEEPER_LOOK : KEEPER_HOLD;
   if (won) m.winGrace = { side, idx, t: WIN_GRACE };
   m.noScore = false;
 }
@@ -996,6 +1017,7 @@ function kick(m: MatchState, vx: number, vy: number, vz: number, verb: StrikeKin
         ? 'header'
         : verb;
   m.log.push({ type: 'strike', side: owner.side, kind });
+  m.kicker = owner.idx;
   const p = playerAt(m, owner);
   m.ball.x = p.x + p.fx * DRIBBLE_OFFSET;
   m.ball.y = p.y + p.fy * DRIBBLE_OFFSET;
@@ -1278,14 +1300,43 @@ function passAssist(
       best = i;
     }
   }
+  return best < 0 && padOf(m, side) ? widerPass(m, side, idx, ax, ay) : best;
+}
+
+/** How far off the stick a person's pass still finds a man when nobody is nearer to it, and how long it may be. */
+const WIDE_CONE = Math.cos((75 * Math.PI) / 180);
+const WIDE_RANGE = 260;
+
+/**
+ * Whoever is most nearly where the stick points, for a person whose stick
+ * points at nobody. A thumb has eight directions or a rough idea, and half of a
+ * beginner's passes went to an empty piece of grass. The CPU picks its man
+ * before it kicks and never needs this.
+ */
+function widerPass(m: MatchState, side: Side, idx: number, ax: number, ay: number): number {
+  const p = m.players[side][idx];
+  let best = -1;
+  let most = WIDE_CONE;
+  for (let i = 1; i < TEAM_SIZE; i++) {
+    if (i === idx) continue;
+    const mate = m.players[side][i];
+    const d = dist(p.x, p.y, mate.x, mate.y);
+    if (d < 20 || d > WIDE_RANGE) continue;
+    const along = ((mate.x - p.x) * ax + (mate.y - p.y) * ay) / d;
+    if (along > most) {
+      most = along;
+      best = i;
+    }
+  }
   return best;
 }
 
-function groundPass(m: MatchState, side: Side, aimX: number, aimY: number, power: number): void {
+/** A pass along the ground, to the man the aim finds, or to `to` when the CPU has picked him already. */
+function groundPass(m: MatchState, side: Side, aimX: number, aimY: number, power: number, to = -1): void {
   const owner = m.owner;
   if (!owner) return;
   const p = playerAt(m, owner);
-  const mate = passAssist(m, side, owner.idx, aimX, aimY);
+  const mate = to > 0 ? to : passAssist(m, side, owner.idx, aimX, aimY);
   const scale = accuracyScale(m.teams[side]);
   let dx = aimX;
   let dy = aimY;
@@ -1505,6 +1556,109 @@ export function throwTarget(m: MatchState, side: Side): number {
   return throwMate(m, side, r.taker, p.fx, p.fy, 0.35);
 }
 
+/** Who C would give the ball to now, for the mark over him, or -1. */
+export function passTarget(m: MatchState, side: Side): number {
+  const pad = padOf(m, side);
+  if (m.phase !== 'play' || m.owner?.side !== side || !pad) return -1;
+  if (m.restart) return throwTarget(m, side);
+  const p = m.players[side][m.owner.idx];
+  if (m.owner.idx === 0) return keeperMate(m, side, p.fx, p.fy);
+  return m.owner.idx === pad.controlled ? passAssist(m, side, m.owner.idx, p.fx, p.fy) : -1;
+}
+
+/** Whether a side's own keeper has the ball in his hands in open play, when the buttons are his. */
+export function keeperHolds(m: MatchState, side: Side): boolean {
+  return m.owner?.side === side && m.owner.idx === 0 && !m.restart && padOf(m, side) !== null;
+}
+
+/** How far he throws it. */
+const KEEPER_THROW = 170;
+/** How long a person's keeper keeps it if nothing is pressed: time to see that he is yours, and to aim. */
+const KEEPER_LOOK = 2;
+/** Seconds he has it before a button counts: the thumb is still on the tackle that did not come. */
+const KEEPER_READ = 0.25;
+/** How far up the pitch of him a man has to be for a throw, and the ball has to come down. */
+const KEEPER_UP = 15;
+/** How far up the pitch he has to be looking, so that nothing goes into his own net. */
+const KEEPER_FORWARD = 0.25;
+
+/** The man he would roll it to when he looks along (ax, ay): free, up the pitch, and with nobody in the way; or -1. */
+function keeperMate(m: MatchState, side: Side, ax: number, ay: number): number {
+  const p = m.players[side][0];
+  const dir = attackDir(side, m.swapped);
+  let best = -1;
+  let bestScore = -Infinity;
+  for (let i = 1; i < TEAM_SIZE; i++) {
+    const mate = m.players[side][i];
+    const dx = mate.x - p.x;
+    const dy = mate.y - p.y;
+    const d = hypot(dx, dy);
+    if (d < 20 || d > KEEPER_THROW || dy * dir < KEEPER_UP || mate.down > 0) continue;
+    const along = (dx * ax + dy * ay) / d;
+    if (along < 0.35) continue;
+    let marker = 60;
+    let lane = 0;
+    for (let o = 1; o < TEAM_SIZE; o++) {
+      const opp = m.players[1 - side][o];
+      marker = Math.min(marker, dist(opp.x, opp.y, mate.x, mate.y));
+      const t = clamp(((opp.x - p.x) * dx + (opp.y - p.y) * dy) / (d * d), 0, 1);
+      if (dist(opp.x, opp.y, p.x + dx * t, p.y + dy * t) < 18) lane++;
+    }
+    const score = marker * 1.5 + along * 60 - d * 0.3 - lane * 80;
+    if (score > bestScore) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/**
+ * A person's own keeper with the ball: the stick turns him, C rolls it to the man
+ * he is looking at and A or B kicks it long that way. Left alone he clears it
+ * as he always did, when his hold runs out (`keeperDistribution`). True while
+ * he has it, whether or not anything was pressed.
+ */
+function takeKeeper(m: MatchState, side: Side, input: MatchInput, long: boolean, short: boolean): boolean {
+  if (!keeperHolds(m, side)) return false;
+  const p = m.players[side][0];
+  const dir = attackDir(side, m.swapped);
+  const at = goalKickAim(input.x, input.y, dir);
+  const up = Math.max(at.y * dir, KEEPER_FORWARD);
+  const len = hypot(at.x, up);
+  p.fx = at.x / len;
+  p.fy = (up * dir) / len;
+  if ((!long && !short) || m.keepers[side].hold > KEEPER_LOOK - KEEPER_READ) return true;
+  const mate = long ? -1 : keeperMate(m, side, p.fx, p.fy);
+  if (mate < 0) {
+    if (long) goalKick(m, side, p.fx, p.fy);
+    else goalKick(m, side, 0, dir);
+    m.passInFlight = side;
+    m.passLofted = true;
+    return true;
+  }
+  const t = m.players[side][mate];
+  // Rolled out along the ground, since a high one goes over whoever runs to meet it.
+  const speed = clamp(230 + 120 * (dist(p.x, p.y, t.x, t.y) / 220), 230, 326);
+  const flight = dist(p.x, p.y, t.x, t.y) / speed;
+  // Led by his run, but on the pitch, and never back towards the goal.
+  const dx = clamp(t.x + t.fx * t.speed * flight, THROW_INSIDE, PITCH_W - THROW_INSIDE) - p.x;
+  const dy = Math.max((t.y + t.fy * t.speed * flight - p.y) * dir, KEEPER_UP) * dir;
+  const range = hypot(dx, dy) || 1;
+  p.fx = dx / range;
+  p.fy = dy / range;
+  kick(m, p.fx * speed, p.fy * speed, 0, 'throw');
+  m.lastContact = 'ground';
+  m.lastFromCross = false;
+  m.passInFlight = side;
+  m.passLofted = false;
+  m.passTarget = mate;
+  m.stats.passes[side]++;
+  m.stats.groundPasses[side]++;
+  armKeeper(m, side, 'ground');
+  return true;
+}
+
 /** How far inside the lines a throw is aimed at the least. */
 const THROW_INSIDE = 12;
 
@@ -1582,12 +1736,19 @@ function shortCorner(m: MatchState, side: Side): void {
   groundPass(m, side, t.x - p.x, t.y - p.y, 0.6);
 }
 
+/** How far a goal kick goes with its bounces, and how far inside the touchlines it is kept. */
+const GOAL_KICK_CARRY = 520;
+const GOAL_KICK_INSIDE = 24;
+
 /** A keeper's restart, long and up the pitch unless it is aimed. */
 function goalKick(m: MatchState, side: Side, ax: number, ay: number): void {
   const p = m.players[side][0];
-  p.fx = ax;
-  p.fy = ay;
-  kick(m, ax * GOAL_KICK_SPEED, ay * GOAL_KICK_SPEED, GOAL_KICK_LIFT, 'clear');
+  // Aimed at a corner of the picture it went out for a throw every time, so it
+  // is turned in until it comes down and dies on the pitch.
+  const across = clamp(p.x + ax * GOAL_KICK_CARRY, GOAL_KICK_INSIDE, PITCH_W - GOAL_KICK_INSIDE) - p.x;
+  p.fx = ax === 0 ? 0 : clamp(across / GOAL_KICK_CARRY, -1, 1);
+  p.fy = p.fx === ax ? ay : Math.sqrt(1 - p.fx * p.fx) * attackDir(side, m.swapped);
+  kick(m, p.fx * GOAL_KICK_SPEED, p.fy * GOAL_KICK_SPEED, GOAL_KICK_LIFT, 'clear');
   m.lastFromCross = true;
   armKeeper(m, side, 'ground');
 }
@@ -1867,7 +2028,9 @@ function stepKeeper(m: MatchState, side: Side, dt: number): void {
 
   gk.trackX = trackBall(gk.trackX, m.ball.x, gk.skill, dt);
   const rest = keeperRest(m, side);
+  const { fx, fy } = keeper;
   moveToward(keeper, rest.x, rest.y, KEEPER_WALK, dt);
+  if (keeperHolds(m, side)) Object.assign(keeper, { fx, fy });
   keeper.x = clamp(keeper.x, 12, PITCH_W - 12);
   keeper.y = clamp(
     keeper.y,
@@ -2243,6 +2406,9 @@ function endRestart(m: MatchState): void {
   m.markers = [];
 }
 
+/** How hard a shot held for `charge` seconds is hit, from 0.35 to 1. */
+export const shotPower = (charge: number, ease: number): number => clamp(0.35 + (charge / CHARGE_TIME) * 0.65, tapPower(ease), 1);
+
 /** How long a button pressed before the ball arrives is remembered, in seconds. */
 const QUEUE_TIME = 0.35;
 
@@ -2288,6 +2454,11 @@ function humanAction(m: MatchState, side: Side, pad: Pad, input: MatchInput, dt:
   }
 
   if (takeRestart(m, side, input, aPressed, bPressed, cPressed)) return;
+  if (takeKeeper(m, side, input, aPressed || bPressed, cPressed)) {
+    pad.charging = false;
+    pad.queued = null;
+    return;
+  }
 
   const owns = !!m.owner && m.owner.side === side && m.owner.idx === pad.controlled;
   const p = m.players[side][pad.controlled];
@@ -2320,7 +2491,7 @@ function humanAction(m: MatchState, side: Side, pad: Pad, input: MatchInput, dt:
     if (pad.charging && input.a) pad.charge = Math.min(CHARGE_TIME, pad.charge + dt);
     if (aReleased && pad.charging) {
       pad.charging = false;
-      const power = clamp(0.35 + (pad.charge / CHARGE_TIME) * 0.65, tapPower(m.ease), 1);
+      const power = shotPower(pad.charge, m.ease);
       strike(power);
       return;
     }
@@ -2376,6 +2547,7 @@ function receiving(m: MatchState, side: Side, idx: number, stick: number, steere
 }
 
 function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, dt: number): void {
+  const legs = HUMAN_SPEED * paceOf(m.teams[side]);
   for (let idx = 0; idx < TEAM_SIZE; idx++) {
     const p = m.players[side][idx];
     stepTimers(p, dt);
@@ -2398,16 +2570,17 @@ function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, d
       clampToPitch(p);
       continue;
     }
-    if (idx === pad.controlled) {
+    // With the keeper on the ball the stick is his, and this man makes himself free.
+    if (idx === pad.controlled && !keeperHolds(m, side)) {
       const len = hypot(input.x, input.y);
       if (receiving(m, side, idx, len, len > 0.05 && !pad.passStick)) {
         // He goes to meet it by himself: the thumb is still on the way the pass
         // was played, and steering by that ran him away from his own ball.
         const t = offBallTarget(m, side, idx);
-        moveToward(p, t.x, t.y, HUMAN_SPEED, dt);
+        moveToward(p, t.x, t.y, legs, dt);
       } else if (len > 0.05) {
         const mag = Math.min(1, len);
-        const speed = carrySpeed(m, side, idx, HUMAN_SPEED) * mag;
+        const speed = carrySpeed(m, side, idx, legs) * mag;
         p.x += (input.x / len) * speed * dt;
         p.y += (input.y / len) * speed * dt;
         p.fx = input.x / len;
@@ -2418,7 +2591,7 @@ function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, d
       }
     } else {
       const t = offBallTarget(m, side, idx);
-      moveToward(p, t.x, t.y, carrySpeed(m, side, idx, HUMAN_SPEED * OFFBALL_FACTOR), dt);
+      moveToward(p, t.x, t.y, carrySpeed(m, side, idx, legs * OFFBALL_FACTOR), dt);
     }
     standOff(m, side, p);
     clampToPitch(p);
@@ -2428,8 +2601,13 @@ function stepHumanSide(m: MatchState, side: Side, pad: Pad, input: MatchInput, d
 /* ------------------------------------------------------------------ */
 /* CPU                                                                 */
 
+/** What the CPU's men run at in this match. */
+function cpuRun(m: MatchState): number {
+  return cpuPace(cpuSpeed(m.difficulty), m.teams[1], HUMAN_SPEED * paceOf(m.teams[0])) * paceEase(m.ease);
+}
+
 function stepCpuSide(m: MatchState, dt: number): void {
-  const speed = cpuSpeed(m.difficulty) * paceEase(m.ease);
+  const speed = cpuRun(m);
   for (let idx = 0; idx < TEAM_SIZE; idx++) {
     const p = m.players[1][idx];
     stepTimers(p, dt);
@@ -2625,12 +2803,12 @@ function stepCpuCarrier(m: MatchState, dt: number): void {
     const ax = mate.x - p.x + signed(m) * 14 * scale;
     const ay = mate.y - p.y + signed(m) * 14 * scale;
     if (plan.action === 'loft') loftedPass(m, 1, ax, ay, plan.power);
-    else groundPass(m, 1, ax, ay, plan.power);
+    else groundPass(m, 1, ax, ay, plan.power, plan.target);
     m.cpuPlan = null;
     return;
   }
   const t = dribbleTarget(m, 1, owner.idx);
-  moveToward(p, t.x, t.y, carrySpeed(m, 1, owner.idx, cpuSpeed(m.difficulty) * paceEase(m.ease)), dt);
+  moveToward(p, t.x, t.y, carrySpeed(m, 1, owner.idx, cpuRun(m)), dt);
   clampToPitch(p);
 }
 
@@ -2658,7 +2836,7 @@ function stepCpuDefence(m: MatchState, dt: number): void {
     if (dist(p.x, p.y, carrier.x, carrier.y) > TACKLE_R + 6) continue;
     // Slide willingness is a decision, so it is a difficulty channel: an
     // easy CPU commits rarely and can be run at, a hard one is always coming.
-    if (m.rng() < (0.02 + 0.66 * m.difficulty) * theirTackleEase(m.ease) * dt) startSlide(m, 1, idx);
+    if (m.rng() < (0.02 + 0.66 * m.difficulty) * tackleOf(m.teams[1]) * theirTackleEase(m.ease) * dt) startSlide(m, 1, idx);
   }
 }
 
@@ -2715,9 +2893,30 @@ function knockLoose(m: MatchState, side: Side, idx: number): void {
   m.winGrace = { side, idx, t: WIN_GRACE };
 }
 
+/**
+ * Standing on the ball is no refuge. A man had to be met from the front to be
+ * robbed, so one who stopped with his back to everybody kept it for a quarter
+ * of a minute. After `STILL_TIME` without moving he can be robbed from any
+ * side, and sooner the longer he stands there.
+ */
+const STILL_TIME = 0.7;
+const STILL_PACE = 12;
+const STILL_RATE = 2;
+
+/**
+ * A side's luck in a tackle, by its defence rating. The CPU's never passes the
+ * player's, however poor the player's defenders and however good its own.
+ */
+export function tackleBase(m: MatchState, side: Side): number {
+  const person = (who: Side): number => HUMAN_TACKLE_BASE * tackleOf(m.teams[who]) * ownTackleEase(m.ease);
+  if (side === 0 || m.guest) return person(side);
+  return Math.min(cpuTackleBase(m.difficulty) * tackleOf(m.teams[1]) * theirTackleEase(m.ease), person(0));
+}
+
 function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
   const owner = m.owner;
   if (!owner) return;
+  m.held += dt;
   const carrier = playerAt(m, owner);
   const defSide = (1 - owner.side) as Side;
 
@@ -2753,8 +2952,8 @@ function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
   if (owner.idx === 0) return;
   if (graceProtected(m, owner.side, owner.idx)) return;
 
-  const base =
-    defSide === 0 || m.guest ? HUMAN_TACKLE_BASE * ownTackleEase(m.ease) : cpuTackleBase(m.difficulty) * theirTackleEase(m.ease);
+  m.still = carrier.speed < STILL_PACE ? m.still + dt : 0;
+  const base = tackleBase(m, defSide);
   for (let idx = 1; idx < TEAM_SIZE; idx++) {
     const p = m.players[defSide][idx];
     const d = dist(p.x, p.y, carrier.x, carrier.y);
@@ -2788,7 +2987,8 @@ function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
       // The quiet steal scales with the same tackle rating the slide rolls
       // against, so a low-difficulty CPU is no better at it than at sliding.
       const stealRate = BODY_STEAL_RATE * (base / HUMAN_TACKLE_BASE);
-      if (head > Math.cos((55 * Math.PI) / 180) && m.rng() < stealRate * dt) {
+      const robbed = m.still > STILL_TIME && m.rng() < STILL_RATE * (m.still - STILL_TIME) * dt;
+      if (robbed || (head > Math.cos((55 * Math.PI) / 180) && m.rng() < stealRate * dt)) {
         knockLoose(m, defSide, idx);
         m.ball.x = p.x + p.fx * DRIBBLE_OFFSET;
         m.ball.y = p.y + p.fy * DRIBBLE_OFFSET;
@@ -2798,6 +2998,9 @@ function stepTackles(m: MatchState, dt: number, events: MatchEvent[]): void {
     }
   }
 }
+
+/** No slide is ever a certainty, not even the best defence's in an opener. */
+const SLIDE_MOST = 0.96;
 
 /**
  * One roll per slide, not one per frame: a slide is a single committed act, so
@@ -2810,7 +3013,7 @@ export function slideChance(base: number, carrier: PlayerState, tackler: PlayerS
   const cos = -(carrier.fx * (dx / len) + carrier.fy * (dy / len));
   const facing = cos > 0.5 ? 1 : cos > -0.17 ? 0.7 : 0.45;
   const speedDiff = clamp((carrier.speed - tackler.speed) / HUMAN_SPEED, 0, 0.4);
-  return base * facing * (1 - speedDiff);
+  return Math.min(SLIDE_MOST, base * facing * (1 - speedDiff));
 }
 
 /* ------------------------------------------------------------------ */
@@ -3062,6 +3265,10 @@ function beginRestart(m: MatchState): void {
   m.markers =
     r.kind === 'corner' ? cornerMarkers(attackGoalY(r.side, m.swapped), r.x, m.swapped, r.side) : [];
   m.owner = { side: r.side, idx: r.taker };
+  // Nobody gave it to him.
+  m.giver = -1;
+  m.held = 0;
+  m.cpuPlan = null;
   // A stoppage is not a turnover: a side that puts the ball out and takes the
   // throw itself has never lost it, so the spell only closes when the restart
   // actually hands the ball to the other team.

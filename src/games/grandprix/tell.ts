@@ -133,7 +133,7 @@ export function createTeller(): Teller {
 
 /** What a word of the pit wall's comes to: a call of its own, a light on the rival's row, one on what the stops have done to the place, or nothing. */
 const WALL: Record<Word['say'], 'call' | 'row' | 'stops' | ''> = {
-  stopOrNext: 'call', goodLap: 'call', undercut: 'call', foeCover: 'call', stopNow: 'call', softNow: 'call',
+  stopOrNext: 'call', goodLap: 'call', undercut: 'call', foeCover: 'call', foeCoverNext: 'call', stopNow: 'call', softNow: 'call',
   foePits: 'row', foeAnswers: 'row', cameOut: 'stops', stopsWon: 'stops', stopsLost: 'stops',
   // No call is to stay out, and the bar of the tyres says how they are.
   stopEarly: '', tyresGoing: '', tyresDone: ''

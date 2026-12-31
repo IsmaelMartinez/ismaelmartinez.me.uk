@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { FRONT, Soup, plinth, wall, type V3 } from './build';
 import { LIVING, type Living } from './houses';
+import type { Aloft } from './crowd';
 import { seating } from './seats';
 import { COVER, coverTint, type Land, type Terrace } from './land';
 import type { Surfaces } from './materials';
@@ -19,6 +20,8 @@ export interface Site {
   /** For a phone, which is better off with fewer and larger pieces. */
   lite: boolean;
   rng: () => number;
+  /** What the people in the stands hold up. */
+  aloft?: Aloft;
   add(geo: THREE.BufferGeometry, m: THREE.Material, cast?: boolean, receive?: boolean): THREE.Mesh;
   /** The fine ground round the circuit, and the country's own beyond it. */
   groundAt(x: number, z: number): number;
@@ -622,7 +625,7 @@ export function terraces(s: Site): number {
       const colour = SEATS[index % SEATS.length];
       seating({
         points: r.map(p => ({ a: [p.a[0], foot(p), p.a[1]], b: [p.b[0], foot(p) + rise, p.b[1]] })),
-        flip, rows: Math.max(3, Math.round(deep / 0.82)), colour, hung: true, full: s.t.def.wet ? 0.78 : 0.92, seed: index * 7 + stood, people: seat, steel
+        flip, rows: Math.max(3, Math.round(deep / 0.82)), colour, hung: true, full: s.t.def.wet ? 0.78 : 0.92, seed: index * 7 + stood, people: seat, steel, flags: s.aloft
       });
       for (let k = 0; k < ends; k++) {
         const p = r[k];

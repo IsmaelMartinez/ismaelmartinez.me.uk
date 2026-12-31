@@ -1,12 +1,13 @@
 /** Puts it together: one renderer, the circuit in it, and a frame. */
 import * as THREE from 'three';
+import type { Sky } from '../circuits';
 import type { Assets } from './assets';
 import { createSky, type SkyRig } from './sky';
 import { warm } from './warm';
 import { shadowTarget } from './slim';
 import { detailFor } from './trees';
 import { createWorld, type World } from './world';
-import { createFleet, type Fleet } from './cars';
+import { createFleet, type Fleet, type Ranges } from './cars';
 import { loadLand, type Land } from './land';
 import { loadSights, type Lists } from './sights';
 import { createCrews, type BoardWords, type Crews } from './crew';
@@ -16,11 +17,13 @@ import { createRear, hanging, PARTS, type Light } from './mirror';
 import { createShine } from './shine';
 import { createPost, type Post } from './post';
 import { createRig, type Rig } from './camera';
-import { createPace, drawnSize, RUNGS } from '../frames';
+import { createPace, drawnSize, homeOf, keepHome, RUNGS } from '../frames';
 import { wentOf } from './paddock';
 import { wipedAt, workClock } from '../change';
 import { atBox, createPodium, type Podium } from './podium';
 import { besides, boxAt, comingBy, fromLine, laneOf, laneOffset, pitSide } from '../pits';
+import { seatsOf, uproarOf } from './crowd';
+import { createGlad, type Glad } from '../glad';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
 import type { Track } from '../track';
@@ -47,10 +50,10 @@ export function thrift(crew: THREE.Object3D): void {
     const g = o.geometry as THREE.BufferGeometry;
     if (g instanceof THREE.InstancedBufferGeometry) return;
     if (!g.boundingSphere) g.computeBoundingSphere();
-    const { real } = g.userData as { real?: number };
-    if (real) {
-      o.onBeforeShadow = () => g.setDrawRange(real, g.index!.count - real);
-      o.onAfterShadow = () => g.setDrawRange(0, real);
+    const { real, proxy } = g.userData as Partial<Ranges>;
+    if (real && proxy) {
+      o.onBeforeShadow = () => g.setDrawRange(...proxy);
+      o.onAfterShadow = () => g.setDrawRange(...real);
     } else if (g.boundingSphere!.radius < 0.34) o.castShadow = false;
   });
 }
@@ -91,7 +94,7 @@ export function overlook(some: readonly Trifle[], eye: THREE.Vector3, zoom: numb
 export type Quality = 'low' | 'medium' | 'high';
 
 const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number; speck: number; sight: number; behind: [number, number]; lite: boolean }> = {
-  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1.35, most: 1.1e6, fx: 0.5, fancy: false, rear: 256, shine: 0.3, speck: 1.2, sight: 0.6, behind: [3, 420], lite: true },
+  low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1.35, most: 1.1e6, fx: 0.5, fancy: false, rear: 256, shine: 0.3, speck: 2.4, sight: 0.6, behind: [3, 420], lite: true },
   medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, most: 2.1e6, fx: 1, fancy: true, rear: 512, shine: 0.4, speck: 0.6, sight: 0.8, behind: [2, 900], lite: false },
   high: { sheet: 4096, trees: 1, sward: 128, near: 115, shot: 256, cast: true, shadow: 4096, samples: 4, livery: 1024, pixels: 2, most: 3.7e6, fx: 1.3, fancy: true, rear: 704, shine: 0.5, speck: 0.3, sight: 1, behind: [2, 900], lite: false }
 };
@@ -115,8 +118,12 @@ export interface Stage {
   readonly strain: number;
   resize(w: number, h: number): void;
   frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number; rear?: boolean; shine?: boolean; laps?: number }): void;
+  /** How loud the people in the stands are where the car is, or the podium: about 1 beside a full stand in a quiet race, up to 2.5. */
+  readonly uproar: number;
   /** Puts the first three (places in `field`) on the podium, and gives back the field with the player's car parked in front of it. */
-  podium(field: Racer[], who: number, top: number[], title: string): Racer[];
+  podium(field: Racer[], who: number, top: number[], title: string, seed?: number, crowned?: boolean): Racer[];
+  /** Has that podium built and with the card while something else is on, so that the cut to it finds everything there. */
+  rehearse(field: Racer[], who: number, top: number[], title: string, seed?: number, crowned?: boolean): void;
   /** A car on show at its own box. */
   show(field: Racer[], who: number): Racer[];
   /** The scene is over: everything as it was. */
@@ -129,7 +136,7 @@ export interface Stage {
 }
 
 /** `stock` fetches the pictures and the models. The page keeps no copy of what the card has, so it is asked again when the card is taken away. */
-export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Assets>, quality: Quality, words?: BoardWords): Stage {
+export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Promise<Assets>, quality: Quality, words?: BoardWords): Stage {
   const q = LEVELS[quality];
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', stencil: false });
   renderer.toneMapping = THREE.NoToneMapping;
@@ -185,6 +192,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
   let track: Track | null = null;
   let steps: Podium | null = null;
   let filmed = 0;
+  /** What whoever has a new seat does in it. */
+  let greets: Glad | null = null;
   /** Only these cars are to be seen. */
   const alone = (who: number[] | null, empty = false): void => stage.fleet?.views.forEach((v, k) => {
     v.root.visible = !who || who.includes(k);
@@ -194,6 +203,9 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
   const there = (k: number): boolean => stage.fleet?.views[k].root.visible ?? true;
   /** A phone's mirror is made of light cars and of what can be made out in it, and has no use for people but in the lane. */
   let crowded = false;
+  /** Where people sit, and how loud they are. */
+  let seats: Float32Array = new Float32Array(0);
+  let uproar = 0;
   const lighter: Light = (from, sharp, part) => {
     const moves = part === PARTS - 1;
     if (moves) stage.fleet!.small(from);
@@ -208,7 +220,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
   let width = 1;
   let height = 1;
   // The picture gives way before the frame rate does, and what a machine can keep up with is remembered from one circuit to the next.
-  const pace = createPace(quality === 'low' ? 3 : 0);
+  let home = homeOf(quality, quality === 'low' ? 3 : 0);
+  const pace = createPace(home);
   post.share(RUNGS[pace.rung].scale);
   // Setting a canvas's size wipes it, so it only ever happens right before a draw.
   let stale = false;
@@ -227,6 +240,16 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
     shine.size(w, h);
     rig.camera.aspect = width / height;
     rig.camera.updateProjectionMatrix();
+  };
+
+  /** The podium rehearsed, and what it was asked to be. */
+  let spare: { steps: Podium; field: Racer[]; as: string } | null = null;
+  /** The one before, whose shaders the next is drawn with: they go with the last material that uses them. */
+  let spent: Podium | null = null;
+  const unstage = (): void => {
+    spare?.steps.dispose();
+    spent?.dispose();
+    spare = spent = null;
   };
 
   /** Counts the loads, so that one overtaken by a later one, or by the stage's end, never puts its circuit up. */
@@ -296,6 +319,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
   const clear = (): void => {
     const all = (): void => {
       stage.strike();
+      unstage();
       stage.world?.dispose();
       shade(null);
       stage.fleet?.dispose();
@@ -322,6 +346,9 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
     get busy() {
       return busy;
     },
+    get uproar() {
+      return uproar;
+    },
     get beat() {
       return pace.beat;
     },
@@ -344,12 +371,15 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         await rest(30);
         if (mine !== loads) return;
       }
+      // Neither waits for the other: on a slow line that is two trips there and back.
+      const ground = Promise.all([loadLand(t.id), q.lite ? loadSights(t.id) : null]);
+      ground.catch(() => {});
       const gather = async (): Promise<[Assets, THREE.Texture, Land, Lists | null]> => {
         for (;;) {
-          const kit = (assets ??= await (asking ??= stock().finally(() => void (asking = null))));
-          const both = await Promise.all([kit.sky(t.def.sky), loadLand(t.id), q.lite ? loadSights(t.id) : null]);
+          const kit = (assets ??= await (asking ??= stock(t.def.sky).finally(() => void (asking = null))));
+          const [map, [land, sights]] = await Promise.all([kit.sky(t.def.sky), ground]);
           // Taken away meanwhile, the card took what was already on it along.
-          if (kit === assets || mine !== loads) return [kit, ...both];
+          if (kit === assets || mine !== loads) return [kit, map, land, sights];
         }
       };
       // Its own hold on them: a card taken away while the circuit is being built takes `assets` along, and what is half built is built to the end and then again.
@@ -381,6 +411,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
         still.updateMatrixWorld(true);
         still.updateMatrixWorld = () => {};
         rig.leafy = stage.world.leafy;
+        seats = seatsOf(still, stage.world.surfaces.crowd);
         stage.fleet = createFleet(t, kit, stage.world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
         stage.fx = createFx(t, sky, q.fx);
         scene.environment = sky.env;
@@ -460,9 +491,14 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
-      assets!.figure.went = wentOf(me.pit, time);
+      // The whole team is on its feet for whoever comes home on the podium.
+      const figure = assets!.figure;
+      figure.home = me.finished && me.position <= 3 && !steps ? figure.home ?? { how: 1, at: time } : null;
+      figure.went = wentOf(me.pit, time) ?? figure.home;
       const mine = fromLine(track!, me.place.s);
       const leaving = me.pit?.phase === 'out' && mine > laneOf(track!).out;
+      stage.world.surfaces.mood.update(cars, player, dt, eye, o.laps ?? 0, steps ? steps.stir() : 0);
+      uproar = uproarOf(stage.world.surfaces.mood, seats, spot.x, spot.z);
       stage.world.pitExit(cars.some(c => c !== me && !c.pit && (leaving ? besides(track!, mine, me.vx, c.place.s, c.place.d, c.vx) : comingBy(track!, c.place.s, c.place.d, c.vx))));
       stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot, Math.min(RUNGS[pace.rung].detail, detailFor(drawn * RUNGS[pace.rung].scale * 1.25)), drawn * RUNGS[pace.rung].scale);
       stage.fleet.views[player].head.visible = !rig.seated(me);
@@ -501,17 +537,29 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       const { half, tall, top } = hanging(width, height);
       post.render(scene, rig.camera, { time, dt, rush: o.rush, flash: o.flash, fade: o.fade, blur: o.blur ?? 1, seated: rig.seated(me), wiped: me.pit?.phase === 'stop' && me.pit.jobs.length === 1 ? wipedAt(workClock(me.pit)) * pitSide(track!) : 0, glass: hung ? glass.set(0.5, 1 - tall - top / height, half, tall) : null });
       if (pace.frame(dt)) post.share(RUNGS[pace.rung].scale);
+      if (pace.home !== null && pace.home !== home) keepHome(quality, (home = pace.home));
     },
-    podium(field, who, top, title) {
+    podium(field, who, top, title, seed, crowned) {
       stage.strike();
       if (!track || !sky) return field;
-      staged = () => void stage.podium(field, who, top, title);
-      steps = createPodium(track, assets!.figure, sky.sun, field, who, top, title);
+      staged = () => void stage.podium(field, who, top, title, seed, crowned);
+      const as = [who, ...top, title, seed, crowned].join();
+      steps = spare?.field === field && spare.as === as ? spare.steps : createPodium(track, assets!.figure, sky.sun, field, who, top, title, seed, crowned);
+      if (spare?.steps === steps) spare = null;
       scene.add(steps.group);
       stage.fx?.clear();
       alone([who], true);
       post.cut();
       return steps.cars;
+    },
+    rehearse(field, who, top, title, seed, crowned) {
+      if (!track || !sky || lost) return;
+      const mine = loads;
+      const made = createPodium(track, assets!.figure, sky.sun, field, who, top, title, seed, crowned);
+      spare?.steps.dispose();
+      spare = { steps: made, field, as: [who, ...top, title, seed, crowned].join() };
+      // Once the scene is on it is too late for this, and what is still missing comes as it is drawn.
+      void warm(renderer, scene, q.samples, [made.group], () => mine === loads && spare?.steps === made);
     },
     show(field, who) {
       stage.strike();
@@ -525,10 +573,13 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
     },
     strike() {
       filmed = 0;
+      greets = null;
+      for (const v of stage.fleet?.views ?? []) v.glad = null;
       staged = null;
       if (steps) {
         scene.remove(steps.group);
-        steps.dispose();
+        spent?.dispose();
+        spent = steps;
         steps = null;
       }
       alone(null);
@@ -538,9 +589,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       if (steps) void (steps.view(rig.camera) && post.cut());
       else {
         rig.garage(cars[who], filmed, pitSide(track!));
-        // A hand up to the new crew.
-        const u = Math.min(1, Math.max(0, (filmed - 1.2) / 0.7)) - Math.min(1, Math.max(0, (filmed - 4.2) / 0.7));
-        stage.fleet!.views[who].cheer = u * u * (3 - 2 * u);
+        // A hand up to the new crew, and then whatever else comes into his head.
+        stage.fleet!.views[who].glad = (greets ??= createGlad(who + filmed * 1e6, 1, 1)).at(filmed - 1.2, 1);
       }
     },
     cut() {
@@ -553,6 +603,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: () => Promise<Asse
       canvas.removeEventListener('webglcontextrestored', again);
       loads++;
       steps?.dispose();
+      unstage();
       stage.world?.dispose();
       shade(null);
       stage.fleet?.dispose();

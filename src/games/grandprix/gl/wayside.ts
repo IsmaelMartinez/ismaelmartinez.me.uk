@@ -351,14 +351,14 @@ export function buildWayside(w: Wayside): void {
         break;
       case 'tubs':
         for (let u = from + 2; u < to; u += 5) {
-          const p = stand(u, k);
+          const p = stand(u, k, 0.4);
           if (hides(u) || !w.free(p[0], p[2])) continue;
           const soup = P(I(u));
           soup.whole = 0.6;
           soup.pole(p[0], p[1] - 0.2, p[2], 0.5, 1.0, thing.colour, 0.85, 0, 8, 0.72);
           soup.pole(p[0], p[1] + 0.8, p[2], 0.76, 0.12, shade(thing.colour, 0.85), 0.85, 0, 8);
           soup.lid(p[0], p[1] + 0.9, p[2], 0.75, [0.06, 0.045, 0.03], 1, 8);
-          w.plant(p[0], p[2], 'shrub', 2.5 + 0.7 * chance(u, 1));
+          w.plant(p[0], p[2], 'shrub', 1.8 + 0.5 * chance(u, 1));
           soup.whole = 0;
         }
         break;

@@ -12,7 +12,7 @@
  * itself chasing a +0.013 difference that was 0.09 sigma. Pairing removes the
  * draw, the fixture and the seeded run of the ball, and leaves the policy.
  */
-import { createMatch, tickMatch, type MatchState } from '../../src/games/football/match';
+import { createMatch, tickMatch, type MatchInput, type MatchState } from '../../src/games/football/match';
 import { teamByCode, type Team } from '../../src/games/football/teams';
 import { competent, expert, type Policy } from './football-policies';
 import { seededRandom } from './seeded-random';
@@ -215,6 +215,44 @@ export function pairedAgainst(
     const seed = seed0 + i * 7919;
     const withIt = outcomeOf(a, difficulty, seed);
     const without = outcomeOf(b, difficulty, seed);
+    pts.push(withIt.pts - without.pts);
+    gds.push(withIt.gd - without.gd);
+    tail.matches++;
+    if (withIt.biggest >= 10) tail.doubleFigures++;
+    tail.biggest = Math.max(tail.biggest, withIt.biggest);
+    tail.air += withIt.air;
+  }
+  const p = meanT(pts);
+  const g = meanT(gds);
+  return { pts: p.mean, ptsT: p.t, gd: g.mean, gdT: g.t, n, tail };
+}
+
+/**
+ * `pairedAgainst` for a player against himself without one of his buttons. A
+ * match in which `uses` never held is the control's match tick for tick, so it
+ * is counted as the draw it is and not played twice.
+ */
+export function pairedUnless(
+  uses: (input: MatchInput) => boolean,
+  a: () => Policy,
+  b: () => Policy,
+  difficulty: number,
+  n: number
+): Paired {
+  const pts: number[] = [];
+  const gds: number[] = [];
+  const tail = emptyTail();
+  for (let i = 0; i < n; i++) {
+    const seed = 1 + i * 7919;
+    let used = false;
+    const policy = a();
+    const watched: Policy = (m, dt) => {
+      const input = policy(m, dt);
+      if (uses(input)) used = true;
+      return input;
+    };
+    const withIt = outcome(playMatch(watched, difficulty, seed).match);
+    const without = used ? outcome(playMatch(b(), difficulty, seed).match) : withIt;
     pts.push(withIt.pts - without.pts);
     gds.push(withIt.gd - without.gd);
     tail.matches++;

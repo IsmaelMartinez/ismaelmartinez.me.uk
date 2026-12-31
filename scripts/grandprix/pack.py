@@ -74,20 +74,20 @@ def bled(im, size):
         b, ba = cv2.GaussianBlur(rgb, (0, 0), s), cv2.GaussianBlur(a, (0, 0), s); take = (~have) & (ba > 0.02); out[take] = (b / np.maximum(ba, 1e-5)[..., None])[take]; have = have | take
     return out, a
 
-def branched(c, n, seed, count):
+def branched(c, n, seed, count, big=1.0):
     """The end of a bough: the photographed sprig over again, small, to both sides of a twig. One sprig alone has the outline of
     a leaf, and a tree hung with those looks as if its leaves were a metre long."""
     N = c.shape[0]; col, nor, al = np.zeros((N, N, 3), np.float32), np.zeros((N, N, 3), np.float32) + .5, np.zeros((N, N), np.float32); rng = np.random.default_rng(seed)
     def lay(rgb, nrm, a, shade=1.0):
         nonlocal al
         a = a[..., None]; col[:] = col * (1 - a) + rgb * a * shade; nor[:] = nor * (1 - a) + nrm * a; al = al + a[..., 0] * (1 - al)
-    bark = np.median(c[int(N * .95):, :, :3][c[int(N * .95):, :, 3] > .9], 0); xs = lambda y: N / 2 + math.sin(y / N * 5 + seed) * N * .012
+    foot = c[int(N * .95):, int(N * .48):int(N * .52)]; bark = np.median(foot[foot[..., 3] > .9][:, :3], 0); xs = lambda y: N / 2 + math.sin(y / N * 5 + seed) * N * .012
     twig = np.zeros((N, N), np.float32)
     for y in range(int(N * .22), N, 2): cv2.circle(twig, (int(xs(y)), y), max(1, int(N * (.0015 + .0065 * y / N))), 1.0, -1)
     spots = [(k / (count - 1), 1 if k % 2 else -1) for k in range(count)] + [(1.06, 0)]
     order = list(range(len(spots))); rng.shuffle(order)
     for rank, k in enumerate(order):
-        f, side = spots[k]; y = N * (.91 - .60 * f) if side else N * .34; size = (.37 - .10 * f) * rng.uniform(.9, 1.1) if side else .30; ang = side * (72 - 38 * f + rng.normal(0, 6)) + (0 if side else rng.normal(0, 6))
+        f, side = spots[k]; y = N * (.91 - .60 * f) if side else N * .34; size = big * ((.37 - .10 * f) * rng.uniform(.62, 1.28) if side else .30); ang = side * (72 - 38 * f + rng.normal(0, 15)) + (0 if side else rng.normal(0, 6))
         r = math.radians(ang); flip = -1 if rng.random() < .5 else 1
         # Turned about the foot of its stalk, which sits on the twig, and some of them seen from the back.
         a, b = math.cos(r) * size, math.sin(r) * size; M = np.array([[a * flip, -b, 0], [b * flip, a, 0]], np.float32); foot = M[:, :2] @ [N / 2, N * .985]; M[:, 2] = [xs(y) - foot[0], y - foot[1]]
@@ -95,18 +95,20 @@ def branched(c, n, seed, count):
         rgb = w[..., :3] / np.maximum(wa, 1e-3)[..., None]; v = m / np.maximum(wa, 1e-3)[..., None] * 2 - 1; x_, y_ = v[..., 2] * flip, -v[..., 1]
         v = np.dstack([v[..., 0], -(x_ * math.sin(r) + y_ * math.cos(r)), x_ * math.cos(r) - y_ * math.sin(r)])
         # Each hangs its own way, so that light picks out some and leaves others dark.
-        v = v + [0, rng.normal(0, .55), rng.normal(0, .55)]; v = v / np.maximum(np.linalg.norm(v, axis=2, keepdims=True), 1e-3); v[..., 0] = np.maximum(v[..., 0], .1); lay(rgb, v * .5 + .5, wa, (.62 + .38 * rank / len(spots)) * rng.uniform(.88, 1.1))
+        v = v + [0, rng.normal(0, .55), rng.normal(0, .55)]; v = v / np.maximum(np.linalg.norm(v, axis=2, keepdims=True), 1e-3); v[..., 0] = np.maximum(v[..., 0], .1); lay(rgb, v * .5 + .5, wa, (.55 + .45 * rank / len(spots)) * rng.uniform(.72, 1.25))
         if rank == len(order) // 2: lay(np.ones_like(col) * bark, np.zeros_like(nor) + [1, .5, .5], twig)
     return np.dstack([col / np.maximum(al, 1e-3)[..., None], al]), np.dstack([nor, al])
 
-# How many sprigs to a bough; those not named are already as open as they should be.
-BOUGHS = {**{k: 9 for k in ('maple', 'maple2', 'oak', 'oak2', 'beech', 'beech2', 'birch', 'poplar', 'holm', 'olive', 'gum', 'canopy', 'bloom', 'thorn')}, 'cedar': 9, 'pine': 7, 'umbrella': 9}
+# How many sprigs to a twig and how large, and then how many such twigs to a bough. Twigs alone are half a metre of leaves with
+# no light between them, which a few metres off is again one great leaf. Those not named are already as open as they should be.
+FINE = ((13, .9),)
+BOUGHS = {**{k: FINE for k in ('maple', 'maple2', 'oak', 'oak2', 'beech', 'beech2', 'birch', 'poplar', 'holm', 'olive', 'gum', 'canopy', 'bloom', 'thorn')}, 'cedar': ((9, 1.0),), 'pine': ((7, 1.0),), 'umbrella': ((9, 1.0),)}
 
 def sprays():
     col, nor = np.zeros((2048, 2560, 4), np.uint8), np.zeros((2048, 2560, 3), np.uint8)
     for k, t in enumerate(SPRAYS):
         c, n = (cv2.imread(f'{REN}/{t}_{x}.png', cv2.IMREAD_UNCHANGED).astype(np.float32) / 255 for x in 'cn')
-        if t in BOUGHS: c, n = branched(c, n[:, :, :3], k, BOUGHS[t])
+        for j, (count, big) in enumerate(BOUGHS.get(t, ())): c, n = branched(c, n[:, :, :3], k + 20 * j, count, big)
         rgb, a = bled(c, 512); nrgb, _ = bled(n, 512); solid = a > .8; lin = rgb ** 2.2
         want, tint = LEAF[t]; lum = (lin * [.07, .72, .21]).sum(2); gain = want / np.median(lum[solid]) if want else .105 / np.median(lum[solid])
         lin = np.clip(lin * gain, 0, 1); g = (lin * [.07, .72, .21]).sum(2, keepdims=True)

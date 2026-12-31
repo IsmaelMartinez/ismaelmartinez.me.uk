@@ -269,7 +269,9 @@ describe.each(SEASON)('the slip roads at %s', id => {
   });
 
   it('holds the lights of the way out over the lane, clear of a car', () => {
-    const { P } = built(t);
+    // Its bars among them, which are too thin to throw a shadow.
+    const { P: solid, slender } = built(t);
+    const P = [...solid, ...slender];
     const w = L.out + 10;
     const over = P.filter(q => q.every(p => p[2] > BEAM - 0.3) && q.every(p => Math.abs(p[0] - w) < 4));
     expect(over.length).toBeGreaterThan(10);
@@ -292,6 +294,17 @@ describe.each(SEASON)('the slip roads at %s', id => {
     const girth = slender.map(q => Math.hypot(Math.max(...q.map(p => p[0])) - Math.min(...q.map(p => p[0])), Math.max(...q.map(p => p[1])) - Math.min(...q.map(p => p[1]))));
     expect(Math.min(...girth)).toBeGreaterThan(0.055);
     expect(strips(P)).toBe(0);
+  });
+
+  it('throws no shadow with its paint, which a low sun would lay on the paint itself as a weave that crawls', () => {
+    const { P, slender } = built(t);
+    const flat = (quads: number[][][]): number => quads.filter(q => q[0][0] < FROM && q.every(p => p[2] > 0.03 && p[2] < 0.1)).length;
+    expect(flat(slender)).toBeGreaterThan(20);
+    // A foot or two of what stands there, and no paint.
+    expect(flat(P)).toBeLessThan(12);
+    // Nor do the thin bars over the lane, whose shadow would be a row of dots across it.
+    const bars = (quads: number[][][]): number => quads.filter(q => q.every(p => p[2] > 3.8) && Math.max(...q.map(p => p[1])) - Math.min(...q.map(p => p[1])) > 3 && Math.max(...q.map(p => p[2])) - Math.min(...q.map(p => p[2])) < 0.15).length;
+    expect(bars(slender)).toBeGreaterThan(0);
   });
 
   it('draws the barrier outside where a car would hit it', () => {

@@ -47,7 +47,7 @@ describe('Critter Rescue level unlocking', () => {
   });
 });
 
-describe('what was cleared before there were thirty-five levels', () => {
+describe('what was cleared before progress was kept by name', () => {
   let kept: Map<string, string>;
   beforeEach(() => {
     kept = new Map();

@@ -53,6 +53,8 @@ export interface Shapes {
   shirt: THREE.BufferGeometry;
   head: THREE.BufferGeometry;
   far: THREE.BufferGeometry;
+  /** And fewer still for those of a phone's picture who are hardly more than a dot or two, and for its sun's shadow map. */
+  wee: THREE.BufferAttribute;
   /** Fewer triangles between the same corners, for those a little way off. */
   mid: { near: THREE.BufferAttribute; shirt: THREE.BufferAttribute; head: THREE.BufferAttribute };
   /** Where each corner of each of the heads is, which way it faces and how far the hair stands off it there. */
@@ -75,6 +77,8 @@ export interface Figure extends Shapes {
   wet?: boolean;
   /** How the player's stop went, once the car is off again, and when that was: set by the stage, answered by those at the garage (`paddock.ts`). */
   went?: { how: number; at: number } | null;
+  /** When the player came home among the first three, which they answer in the same way. */
+  home?: { how: number; at: number } | null;
   /** What is looked through, so that those drawn in full are ones who can be seen. */
   view?: THREE.PerspectiveCamera;
 }
@@ -117,6 +121,8 @@ function ready(f: Figure): void {
 const sized = new WeakSet<Figure>();
 /** As far off as this, metres through an ordinary lens, all of somebody's triangles are no longer worth it. */
 const MIDDLING = 7;
+/** And as far off as this, on a small machine, a third of those of the light shape will do. */
+const WEE = 17;
 /** What is worn under overalls. */
 const PLAIN = new THREE.Color(0.46, 0.46, 0.44);
 /** Fewer drawn in full than this is a small machine. */
@@ -159,6 +165,30 @@ function settle(g: THREE.BufferGeometry): void {
     }
     if (on >= 0) for (const a of [aBone, aWeight]) for (let q = 0; q < 4; q++) a.array[k * 4 + q] = a.array[on * 4 + q];
   }
+}
+
+/**
+ * The same corners with as few triangles between them as somebody of forty dots has any use for: those of one cell and one piece of the same stuff are
+ * run together into one of them. A head is what one knows somebody by and is kept twice as fine.
+ */
+export function sparse(g: THREE.BufferGeometry, cell: number): THREE.BufferAttribute {
+  const { position, uv, aCode } = g.attributes;
+  const [first, to] = [new Map<string, number>(), new Uint16Array(position.count)];
+  for (let k = 0; k < position.count; k++) {
+    const fine = position.getY(k) > 1.45 ? cell / 2 : cell;
+    const key = [position.getX(k), position.getY(k), position.getZ(k)].map(v => Math.round(v / fine)).join() + `,${aCode.getX(k)},${Math.round(uv.getX(k) * 6)},${Math.round(uv.getY(k) * 6)}`;
+    if (!first.has(key)) first.set(key, k);
+    to[k] = first.get(key)!;
+  }
+  const [out, had] = [[] as number[], new Set<string>()];
+  for (let k = 0; k < g.index!.count; k += 3) {
+    const [a, b, c] = [0, 1, 2].map(q => to[g.index!.getX(k + q)]);
+    if (a === b || b === c || a === c) continue;
+    const key = a < b && a < c ? `${a},${b},${c}` : b < c ? `${b},${c},${a}` : `${c},${a},${b}`;
+    if (!had.has(key)) out.push(a, b, c);
+    had.add(key);
+  }
+  return new THREE.BufferAttribute(new Uint16Array(out), 1);
 }
 
 export async function loadShapes(url: string): Promise<Shapes> {
@@ -212,7 +242,7 @@ export async function loadShapes(url: string): Promise<Shapes> {
   stiffen(near, facts.bones['upper.L'][0][1] - 0.178);
   const [shirt, far] = [shape('Shirt'), shape('Far')];
   for (const g of [near, shirt, far]) settle(g);
-  return { near, shirt, head, far, mid: { near: fewer(''), shirt: fewer('Shirt'), head: fewer('Head') }, forms, rest, facts };
+  return { near, shirt, head, far, wee: sparse(far, 0.09), mid: { near: fewer(''), shirt: fewer('Shirt'), head: fewer('Head') }, forms, rest, facts };
 }
 
 const fx = new THREE.Vector3();
@@ -378,6 +408,8 @@ export interface Pose {
   mood?: { smile?: number; open?: number; strain?: number };
   /** How closed the hands are, flat at 0, hanging loose at 0.6 and round a handle at 1, or the left and the right. Left out, they close on what they are given. */
   grip?: number | readonly [number, number];
+  /** Which way the palm of either hand has to face, a length of one; nought where it is as the arm has it. */
+  faces?: readonly [P3, P3];
   /** A wheel gun he has: which way its nose points and how far that is tipped down, which hand has it by the handle (0 the left), and whether the other is under it. The hands go to where they belong on it, whatever `left` and `right` say. */
   gun?: { at: P3; turn: number; tip: number; trigger: 0 | 1; both: boolean };
   /** Which of them lies on his own knee instead, wherever that is as he crouches there: 1 for the left, 2 for the right, 3 for both. Somewhere has to be asked for with it, for the shoulders. */
@@ -391,6 +423,8 @@ export interface Troupe {
   blot(x: number, y: number, z: number, wide: number, deep: number, dark: number): void;
   /** Where the chest of one of them has got to, for what hangs on it: made at the place it has on the figure as modelled. */
   chest(i: number, to: THREE.Matrix4): void;
+  /** And for what is on somebody's head. */
+  skull(i: number, to: THREE.Matrix4): void;
   /** And of his right hand, for what he never lets go of. */
   fist(i: number, to: THREE.Matrix4): void;
   /** `team` puts that team's backer on the chest and back; -1 leaves the patches plain. Without a look, a closed helmet on the figure as modelled. `flash` is how much of the light beside a photographer's camera falls on him. */
@@ -1274,18 +1308,20 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   const [overalls, shirts, afar] = [cloth(f.mask, f.normal, 0), cloth(f.staff, f.staffN, 0, true), cloth(f.mask, f.normal, 1)];
   const layers = {
     suit: layer(f.near, overalls), shirt: layer(f.shirt, shirts), head: layer(f.head, heads), far: layer(f.far, afar),
-    suitMid: layer(f.near, overalls, f.mid.near), shirtMid: layer(f.shirt, shirts, f.mid.shirt), headMid: layer(f.head, heads, f.mid.head)
+    suitMid: layer(f.near, overalls, f.mid.near), shirtMid: layer(f.shirt, shirts, f.mid.shirt), headMid: layer(f.head, heads, f.mid.head),
+    wee: layer(f.far, afar, f.wee)
   };
   const all = Object.values(layers);
   /** In full, and with fewer triangles. */
   const [whole, middling] = [{ suit: layers.suit, shirt: layers.shirt, head: layers.head }, { suit: layers.suitMid, shirt: layers.shirtMid, head: layers.headMid }];
   // One shape is enough of a shadow for all of them.
-  layers.far.m.castShadow = shadows;
-  layers.far.m.customDepthMaterial = depth;
-  /** Of the light shape: how many of the first of them the shadow map can reach, and whether any is there to be seen and not only for its shadow. */
+  const throws = small ? layers.wee : layers.far;
+  throws.m.castShadow = shadows;
+  throws.m.customDepthMaterial = depth;
+  /** Of that shape: how many of the first of them the shadow map can reach, and whether any is there to be seen and not only for its shadow. */
   let [lit, seen] = [0, false];
-  layers.far.m.onBeforeShadow = () => void (layers.far.g.instanceCount = lit);
-  layers.far.m.onBeforeRender = () => void (layers.far.g.instanceCount = seen ? layers.far.n : 0);
+  throws.m.onBeforeShadow = () => void (throws.g.instanceCount = lit);
+  throws.m.onBeforeRender = () => void (throws.g.instanceCount = seen ? throws.n : 0);
 
   // What keeps them on the ground where no sun reaches: a soft dark patch under each foot and a wide faint one under the whole.
   const EXTRA = 12;
@@ -1412,7 +1448,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     room[0] = least;
   };
   /** The arm that is being laid, for the two below: which side, what it is about and how far it has got with it, how long its bones are, and what the other hand has. */
-  const limb = { n: 0, q: 1, kind: 0, got: 0, one: 0, two: 0, other: null as P3 | null, ear: false, flat: false, under: false, rest: false, want: false, leaves: false, size: 0.9, held: 0, its: null as Row['arms'][number] | null };
+  const limb = { n: 0, q: 1, kind: 0, got: 0, one: 0, two: 0, other: null as P3 | null, faces: null as P3 | null, ear: false, flat: false, under: false, rest: false, want: false, leaves: false, size: 0.9, held: 0, its: null as Row['arms'][number] | null };
   const [mid, here, past] = [V(), V(), V()];
   /** Puts the elbow where it belongs for the wrist: down and back, but out in front of a hand that is held up, and never in the ribs. */
   const bends = (): void => {
@@ -1449,7 +1485,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   };
   /** Which way the hand goes on from the wrist (`v.q`), and which way its thumb is (`v.o`). */
   const turns = (): void => {
-    const { n, q, kind, got, other, ear, flat, under } = limb;
+    const { n, q, kind, got, other, faces, ear, flat, under } = limb;
     v.e.subVectors(v.a, v.d);
     square(v.h, v.e, v.d, v.b, v.f);
     unit(v.p.subVectors(v.b, v.d));
@@ -1464,9 +1500,15 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       else if (v.o.dot(v.p) > -0.2) unit(v.q.addScaledVector(v.o, 0.45 * got));
       v.c.set(0, 0, 0);
       if (other && !ear) v.c.fromArray(other).sub(v.g);
+      if (faces && !ear) v.c.fromArray(faces).multiplyScalar(0.5);
       const apart = v.c.length();
       // On a table the hand lies flat, whatever the arm does.
       if (flat || under) unit(v.q.setY(v.q.y * (1 - 0.8 * got)));
+      if (faces && !ear) {
+        // And along what the palm is on, as far as a wrist gives.
+        v.c2.fromArray(faces);
+        unit(v.q.addScaledVector(v.c2, -got * clamp(v.q.dot(v.c2), -0.4, 0.4)));
+      }
       if (flat) v.c.set(-q * v.q.z, 0, q * v.q.x);
       else if (under) v.c.set(q * v.q.z, 0, -q * v.q.x);
       else if (apart > 0.08 && apart < 0.8) v.c.multiplyScalar(q / apart).cross(v.q);
@@ -2017,6 +2059,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     limb.one = one;
     limb.two = two;
     limb.other = other;
+    limb.faces = want && p.faces && (p.faces[n][0] || p.faces[n][1] || p.faces[n][2]) ? p.faces[n] : null;
     limb.ear = ear;
     limb.flat = flat;
     limb.under = under;
@@ -2263,6 +2306,11 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       const e = to.elements;
       for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = store[k + r * 4 + c];
     },
+    skull(i, to) {
+      const k = (i * WIDE + SKULL * 3) * 4;
+      const e = to.elements;
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = store[k + r * 4 + c];
+    },
     fist(i, to) {
       const k = (i * WIDE + FIST * 3) * 4;
       const e = to.elements;
@@ -2310,31 +2358,32 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       for (const i of order) drawn[i] = (range[i] + aside[i]) * lens - 0.6 * Number(full[i] === 2) < MIDDLING ? 2 : 1;
       full.set(drawn);
       for (let k = 0; k < all.length; k++) all[k].n = 0;
-      const { far } = layers;
+      const { far, wee } = layers;
       // 0 for those drawn in full, 1 for the others the sun's shadow map can reach, 2 for the rest, and 3 for whoever is too far away; whoever is under a roof is hidden by its pillars from much less far.
       for (let i = 0; i < count; i++) {
-        reached[i] = Number(!people[i].roofed && (!sunlit || hypot(at[i * 3] - sunlit.x, at[i * 3 + 1] - sunlit.y, at[i * 3 + 2] - sunlit.z) < 90));
+        reached[i] = Number(!people[i].roofed && (!sunlit || hypot(at[i * 3] - sunlit.x, at[i * 3 + 1] - sunlit.y, at[i * 3 + 2] - sunlit.z) < (small ? 72 : 90)));
         kinds[i] = range[i] > (people[i].roofed ? sight * 0.4 : sight) ? 3 : full[i] ? 0 : 2 - reached[i];
       }
-      // The light shape throws everybody's shadow, so it is also laid down for those drawn in full, marked by a half as nothing but a shadow. Those the
+      // One shape throws everybody's shadow, so it is also laid down for those drawn as another, marked by a half as nothing but a shadow. Those the
       // shadow map can reach come first, and it is given no others when told where it lies.
       seen = false;
       for (let kind = 0; kind < 3; kind++) {
         for (let i = 0; i < count; i++) {
           if (kinds[i] !== kind) continue;
           if (range[i] < 70) for (let q = 0; q < 3; q++) put(feet, (i * 3 + q) * 8);
-          if (full[i]) {
-            if (shadows && reached[i]) far.rows.array[far.n++] = i + 0.5;
+          const light = full[i] ? null : small && range[i] * lens > WEE ? wee : far;
+          if (light !== throws && shadows && reached[i]) throws.rows.array[throws.n++] = i + 0.5;
+          if (light) {
+            light.rows.array[light.n++] = i;
+            seen ||= light === throws;
+          } else {
             const fits = full[i] === 2 ? whole : middling;
             const worn = people[i].shirt ? fits.shirt : fits.suit;
             worn.rows.array[worn.n++] = i;
             if (!people[i].helmet) fits.head.rows.array[fits.head.n++] = i;
-          } else {
-            far.rows.array[far.n++] = i;
-            seen = true;
           }
         }
-        if (kind === 1) lit = far.n;
+        if (kind === 1) lit = throws.n;
       }
       let any = 0;
       for (let k = 0; k < all.length; k++) {

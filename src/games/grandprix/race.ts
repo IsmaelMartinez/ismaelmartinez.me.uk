@@ -22,6 +22,8 @@ export type Difficulty = 'rookie' | 'pro' | 'ace';
 
 /** What a driver's skill is worth: the gap from front to back is what makes a climb through the field possible. */
 const skillPace = (d: Driver): number => 0.66 + 0.355 * d.skill;
+/** The same for whoever is racing the player for a seat: more than usual, and never more than the best of drivers has. */
+const spurred = (d: Driver, edge: number): number => Math.max(skillPace(d), Math.min(skillPace(d) * (1 + edge), 0.66 + 0.355));
 /** Everybody has circuits they like and circuits they do not. */
 const liking = (d: Driver, t: Track): number => 1 + 0.035 * Math.sin(d.number * 12.9 + t.length);
 
@@ -357,6 +359,8 @@ export interface SessionOptions {
   demo?: boolean;
   /** The driver the player is racing for a seat, who does not let a stop go unanswered. */
   foe?: string | null;
+  /** How much more of their car that one gets out of it than usual, as a share: see `nextEdge`. */
+  edge?: number;
   /** They have never made a stop: see `Session.nursed`. */
   nursed?: boolean;
 }
@@ -366,7 +370,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
   const wet = Boolean(track.def.wet);
   const cars = o.entries.map((entry, k): Racer => {
     const spec = specFor(entry.team, wet);
-    const skill = rivalPace(o.difficulty, wet, o.pace) * skillPace(entry.driver) * liking(entry.driver, track) * (0.96 + 0.08 * rng());
+    const skill = rivalPace(o.difficulty, wet, o.pace) * spurred(entry.driver, entry.driver.id === o.foe ? o.edge ?? 0 : 0) * liking(entry.driver, track) * (0.96 + 0.08 * rng());
     const place: Place = { i: 0, s: 0, d: 0 };
     const car: Racer = {
       ...newBody(), entry, spec, place, y: 0, lap: -1, dist: 0, lapStart: 0, lastLap: 0, bestLap: 0, finished: 0,

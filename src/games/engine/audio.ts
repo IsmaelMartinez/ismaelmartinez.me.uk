@@ -622,6 +622,11 @@ function getAudioContextCtor(): AudioCtor | null {
   return w.AudioContext || w.webkitAudioContext || null;
 }
 
+/** Asks a context that is not running to run. An iPhone has a state the standard does not, `interrupted`, for one that a phone call has silenced, and until the call is over it refuses. */
+function rouse(context: AudioContext): void {
+  if (context.state !== 'running' && context.state !== 'closed') void Promise.resolve(context.resume()).catch(() => {});
+}
+
 function getOfflineContextCtor(): OfflineCtor | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as {
@@ -2169,7 +2174,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
     const context = ensureContext();
     if (!context || !musicBus || !musicMaster) return;
     // Resuming is needed when the context starts suspended (autoplay policy).
-    if (context.state === 'suspended') void context.resume();
+    rouse(context);
     running = true;
     if (ending) {
       // A restart inside an ending phrase: the phrase goes, and the lane cut
@@ -2310,7 +2315,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
     if (sfxMuted) return;
     const context = ensureContext();
     if (!context) return;
-    if (context.state === 'suspended') void context.resume();
+    rouse(context);
     const now = context.currentTime;
     const lastPlayed = lastSfx[name];
     if (lastPlayed !== undefined && now - lastPlayed < (SFX_MIN_INTERVAL[name] ?? SFX_DEFAULT_INTERVAL)) return;
@@ -2371,7 +2376,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
   function effectsBus(): EffectsBus | null {
     const context = ensureContext();
     if (!context) return null;
-    if (context.state === 'suspended') void context.resume();
+    rouse(context);
     if (!effectsOut) {
       effectsOut = context.createGain();
       effectsOut.gain.value = sfxMuted ? 0 : 1;

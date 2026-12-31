@@ -3,8 +3,8 @@
  *
  * The level's own end condition ("everyone out, only blockers left") never
  * matches a crowd that has simply run out of ways home: a walker pacing a
- * pocket it cannot climb out of is neither dead nor a blocker. Fifteen of the
- * thirty-five levels can reach that state, and nothing in the level's rules
+ * pocket it cannot climb out of is neither dead nor a blocker. Twenty-one of
+ * the fifty levels can reach that state, and nothing in the level's rules
  * answers for it.
  *
  * Three rounds of automatic endings tried to answer for it here, and each one

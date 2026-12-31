@@ -278,7 +278,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => {
     if (document.hidden && driving() && run!.s.phase !== 'done') pause();
     // After the flag nothing is held up by a tab that is put away, and what goes on sounding there is let go of.
-    if (!paused && (scene || run?.s.phase === 'done')) sound.hush(document.hidden);
+    if (parlour || (!paused && (scene || run?.s.phase === 'done'))) sound.hush(document.hidden);
     clearTimeout(nap);
     if (document.hidden) nap = window.setTimeout(sleep, NAP);
     else if (asleep && !stage) remake();
@@ -1684,7 +1684,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const room = createShowroom(T, mine, {
       studio() {
         // The first circuit brings a stage along, but not before a good deal more has been fetched than a car needs.
-        if (!stage && !unfit) {
+        // One that lost its card for good before there was a circuit is made anew here, once, since no circuit does it.
+        const dead = down && !asleep && !site?.track;
+        if ((!stage || (dead && !mended)) && !unfit) {
+          mended ||= Boolean(stage);
           try {
             raise();
           } catch {
@@ -1695,7 +1698,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         if (site?.up) site.bare = true;
         return stage.studio();
       },
-      entry: team => field(team).find(e => e.player) ?? { ...alone(team)[0] },
+      // In a season the field is the same whoever is asked for, and the player's own place in it is in the car they have.
+      entry: team => ({ ...(field(team).find(e => e.player) ?? alone(team)[0]), team }),
       engine(team, t) {
         if (ears?.state !== 'running') return;
         sound.show(team, t);
@@ -1709,6 +1713,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       }
     }, !take, matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     let unfit = false;
+    let mended = false;
     show(room.el);
     parlour = room;
     root.classList.add('gp-studio');

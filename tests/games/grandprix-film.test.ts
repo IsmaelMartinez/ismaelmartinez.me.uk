@@ -447,6 +447,18 @@ describe('what is built while the menu is up', () => {
     expect(root().querySelector('.gp-hub')).not.toBeNull();
   });
 
+  it('shows each team in its own car in a season as well, and not eight times the one the player has', async () => {
+    await open({ ...newCareer('pro'), round: 2 });
+    press(T.carryOn);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
+    await vi.advanceTimersByTimeAsync(1000);
+    for (const [k, b] of [...root().querySelectorAll<HTMLElement>('.gp-swatch')].entries()) {
+      b.click();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(onShow).toBe(TEAM_IDS[k]);
+    }
+  });
+
   /** Who is said to drive each car, going round the showroom that is open. */
   const crews = (): string[][] => [...root().querySelectorAll<HTMLElement>('.gp-swatch')].map(b => (b.click(), [...root().querySelectorAll('.gp-tells .who span')].map(q => q.textContent!)));
   const nameOf = (id: string): string => (id === PLAYER.id ? T.you : driverById(id).name);

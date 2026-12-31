@@ -290,6 +290,8 @@ export interface Post {
   size(w: number, h: number): void;
   /** Draws the scene at this share of the size from the next frame on. Costs nothing: the targets stay as they are. */
   share(scale: number): void;
+  /** Smooths with this many samples from the next frame on. The old target is let go of, so it is for a change of place and not for a race. */
+  smooth(samples: number): void;
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; /** Under a roof: no rain on the lens, whatever it was compiled for. */ dry?: boolean; seated?: boolean; /** How much of the visor the hand has been over, from the right, or less than nought from the left. */ wiped?: number; glass?: THREE.Vector4 | null; /** Where hot air stands on the screen, how far it reaches in heights of it, and what is behind it by depth. */ heat?: THREE.Vector4 | null }): void;
   /** Before `size`, which makes what only the rain needs. */
   sky(sky: SkyRig, wet: boolean): void;
@@ -391,6 +393,11 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     share(s) {
       scale = s;
       lay();
+    },
+    smooth(n) {
+      if (target.samples === n) return;
+      target.samples = n;
+      target.dispose();
     },
     size(w, h) {
       target.setSize(w, h);

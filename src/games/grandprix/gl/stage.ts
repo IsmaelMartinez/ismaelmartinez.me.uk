@@ -96,6 +96,9 @@ export function overlook(some: readonly Trifle[], eye: THREE.Vector3, zoom: numb
 
 export type Quality = 'low' | 'medium' | 'high';
 
+/** Samples to a pixel in the studio, at the least, whatever a race is driven with. */
+const STILL = 4;
+
 const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number; speck: number; sight: number; behind: [number, number]; lite: boolean }> = {
   low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1.35, most: 1.1e6, fx: 0.5, fancy: false, rear: 256, shine: 0.3, speck: 2.4, sight: 0.6, behind: [3, 420], lite: true },
   medium: { sheet: 4096, trees: 0.85, sward: 96, near: 85, shot: 256, cast: true, shadow: 2048, samples: 4, livery: 1024, pixels: 1.5, most: 2.1e6, fx: 1, fancy: true, rear: 512, shine: 0.4, speck: 0.6, sight: 0.8, behind: [2, 900], lite: false },
@@ -300,7 +303,10 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   /** What stands in the scene was made on a card that has been taken away since. */
   let former = false;
   const gone = (): void => {
-    forgetting(renderer.getContext(), () => studio?.dispose());
+    forgetting(renderer.getContext(), () => {
+      studio?.dispose();
+      post.smooth(q.samples);
+    });
     studio = null;
     former = Boolean(track);
     lost = true;
@@ -650,12 +656,17 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     studio() {
       if (stale) apply();
       vacate();
-      return (studio ??= createStudio({ renderer, post, shine, samples: q.samples, livery: q.livery, shadow: q.shadow, lite: q.lite, wet: () => Boolean(track?.def.wet) }));
+      if (studio) return studio;
+      // One car, large and slow, on dark ground: without them its edges are rows of dots that crawl.
+      const samples = Math.max(q.samples, STILL);
+      post.smooth(samples);
+      return (studio = createStudio({ renderer, post, shine, samples, livery: q.livery, shadow: q.shadow, lite: q.lite, wet: () => Boolean(track?.def.wet) }));
     },
     leave() {
       if (!studio) return;
       studio.dispose();
       studio = null;
+      post.smooth(q.samples);
       // A circuit that was laid meanwhile has not had the targets made for it, nor a wet one its lens.
       stale = true;
       post.share(RUNGS[pace.rung].scale);

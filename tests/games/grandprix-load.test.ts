@@ -62,7 +62,7 @@ vi.mock('../../src/games/grandprix/gl/slim', () => ({ shadowTarget: () => null }
 vi.mock('../../src/games/grandprix/gl/warm', () => ({ warm: async () => {} }));
 vi.mock('../../src/games/grandprix/gl/mirror', () => ({ REAR_ASPECT: 4, createRear: () => dull({ texture: null }) }));
 vi.mock('../../src/games/grandprix/gl/shine', () => ({ createShine: () => dull() }));
-vi.mock('../../src/games/grandprix/gl/post', () => ({ createPost: () => dull() }));
+vi.mock('../../src/games/grandprix/gl/post', () => ({ createPost: () => dull({ smooth: (n: number) => void log.push(`smooth ${n}`) }) }));
 vi.mock('../../src/games/grandprix/gl/camera', async () => {
   const { PerspectiveCamera } = await import('three');
   return { createRig: () => dull({ camera: new PerspectiveCamera(), leafy: () => false }) };
@@ -169,6 +169,15 @@ describe('the next circuit', () => {
     parlour.busy = false;
     await one;
     expect(log).toContain('crew');
+  });
+  it('smooths the picture for the one car in the studio, however it is raced, and no longer', async () => {
+    const stage = make();
+    stage.studio();
+    stage.studio();
+    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 4']);
+    stage.leave();
+    stage.leave();
+    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 4', 'smooth 0']);
   });
   it.each([true, false])('is let go of when the stage goes while it is being built, before its end if it still asks (%s)', async asks => {
     const stage = make();

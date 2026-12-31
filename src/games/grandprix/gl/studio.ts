@@ -92,13 +92,28 @@ function dot(...rgb: [number, number, number]): THREE.DataTexture {
 
 /** Where the light comes from: over the shoulder of whoever looks, from the left. The camera stands out along x and looks back at the car. */
 const SUN = new THREE.Vector3(0.62, 0.95, 0.5).normalize();
-const MOOD = { el: 50, sun: [1, 0.97, 0.92], power: 2.6, ambient: 1, haze: 0, exposure: 1.2, grade: [1.06, 0.012] } as unknown as SkyRig['mood'];
+const MOOD = { el: 50, sun: [1, 0.97, 0.92], power: 3, ambient: 1, haze: 0, exposure: 1.2, grade: [1.06, 0.012] } as unknown as SkyRig['mood'];
 
+type Lamp = readonly [wide: number, high: number, at: readonly [number, number, number], power: number, tint?: number];
+// Overhead, the length of the car and more; a slit behind it for its upper edges; one at either side; low ones for the line along the flanks and the nose;
+// and two broad dim ones behind whoever looks, without which a tail, all upright and dark, has nothing to show. None is thin and fierce: on an edge
+// narrower than a dot such a lamp is a row of sparks, however many samples there are.
+const LAMPS: readonly Lamp[] = [
+  [15, 1.5, [1.6, 6.4, 0], 4.6, 0xfffaf2],
+  [17, 1.1, [-8, 3.6, 0], 3.4, 0xeaf1ff],
+  [17, 0.7, [-9, 1.5, 0], 2.4, 0xeaf1ff],
+  [2.4, 3, [6, 3.4, 7.5], 4, 0xfff6ea],
+  [2.4, 3, [6, 3.4, -7.5], 3, 0xf2f5ff],
+  [9, 0.7, [5, 1.5, 8], 4.6],
+  [9, 0.7, [5, 1.5, -8], 4.6],
+  [8, 5, [9, 1.6, 7], 1.6, 0xf4f6ff],
+  [8, 5, [9, 1.6, -7], 1, 0xf4f6ff]
+];
 /** The lamps as the paint sees them: long boxes of light in a dark room, which draw one clean line each along the car. */
-function lamps(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+function lamps(renderer: THREE.WebGLRenderer, list = LAMPS): THREE.WebGLRenderTarget {
   const room = new THREE.Scene();
   const made: { dispose(): void }[] = [];
-  const hang = (w: number, h: number, at: [number, number, number], power: number, tint = 0xffffff): void => {
+  for (const [w, h, at, power, tint = 0xffffff] of list) {
     const g = new THREE.PlaneGeometry(w, h);
     const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(tint).multiplyScalar(power), side: THREE.DoubleSide });
     const o = new THREE.Mesh(g, m);
@@ -106,7 +121,7 @@ function lamps(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
     o.lookAt(0, 0.5, 0);
     room.add(o);
     made.push(g, m);
-  };
+  }
   const shell = new THREE.SphereGeometry(20, 24, 12);
   const dark = new THREE.ShaderMaterial({
     side: THREE.BackSide, vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
@@ -114,14 +129,6 @@ function lamps(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
   });
   made.push(shell, dark);
   room.add(new THREE.Mesh(shell, dark));
-  // Overhead, the length of the car and more; a slit behind it for its upper edges; one at either side; and thin ones low down, for the line along the flanks and the nose.
-  hang(15, 1.5, [1.6, 6.4, 0], 4.6, 0xfffaf2);
-  hang(17, 0.45, [-8, 3.6, 0], 9, 0xeaf1ff);
-  hang(17, 0.35, [-9, 1.5, 0], 5, 0xeaf1ff);
-  hang(2.4, 3, [6, 3.4, 7.5], 4, 0xfff6ea);
-  hang(2.4, 3, [6, 3.4, -7.5], 3, 0xf2f5ff);
-  hang(9, 0.3, [5, 1.5, 8], 11);
-  hang(9, 0.3, [5, 1.5, -8], 11);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const target = pmrem.fromScene(room, 0, 0.1, 40);
   pmrem.dispose();
@@ -310,9 +317,11 @@ export function createStudio(loan: Loan): Studio {
       const down = Math.atan2(to[1] - from[1], Math.hypot(to[0] - from[0], to[2] - from[2]));
       wall.uniforms.crest.value = camera.position.y + (camera.position.x + WALL) * Math.tan(down + (fov * Math.PI) / 360);
       // From the side that is seen of the car, which is the other one from behind it.
-      SUN.z = 0.5 * THREE.MathUtils.clamp(Math.cos(turn) * 2.5, -1, 1);
+      const behind = THREE.MathUtils.smoothstep(Math.abs(turn), 1.3, 2.2);
+      // And lower and stronger there, where all that is seen is upright, and black or in the shade of the wing.
+      SUN.set(0.68, 0.76 - 0.28 * behind, 0.5 * THREE.MathUtils.clamp(Math.cos(turn) * 2.5, -1, 1)).normalize();
       sun.position.copy(SUN).multiplyScalar(12);
-      sun.intensity = MOOD.power * light;
+      sun.intensity = MOOD.power * (1 + 0.45 * behind) * light;
       rim.intensity = 1.6 * light;
       scene.environmentIntensity = 0.03 + 0.97 * light;
       scene.environmentRotation.set(0, sweep, 0);

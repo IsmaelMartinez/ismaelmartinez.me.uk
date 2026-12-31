@@ -50,6 +50,23 @@ describe('a drop on the lens', () => {
     expect(rain).not.toMatch(/\(map,/);
   });
 
+  it('lets go of the target it had when it is to be smoother, and only then', () => {
+    let target: THREE.WebGLRenderTarget | null = null;
+    const renderer = { autoClear: true, setRenderTarget: (t: THREE.WebGLRenderTarget | null) => void (target ??= t), render: () => {}, clear: () => {}, getClearAlpha: () => 1, getClearColor: () => {}, setClearColor: () => {} };
+    const post = createPost(renderer as unknown as THREE.WebGLRenderer, 0, false, new THREE.Texture(), true);
+    post.sky(SKY, false);
+    post.size(640, 360);
+    post.render(new THREE.Scene(), new THREE.PerspectiveCamera(), { time: 0, dt: 1 / 60, rush: 0, flash: 0, fade: 1, blur: 0 });
+    let gone = 0;
+    target!.addEventListener('dispose', () => gone++);
+    for (const [n, times] of [[4, 1], [4, 1], [0, 2]]) {
+      post.smooth(n);
+      expect([target!.samples, gone]).toEqual([n, times]);
+    }
+    expect([target!.width, target!.viewport.z]).toEqual([640, 640]);
+    post.dispose();
+  });
+
   it('falls on nothing that is under a roof, though a wet circuit stands behind it', () => {
     const passes = frame(true, true, true);
     const { lens, soft } = passes.at(-1)!.look!.uniforms;

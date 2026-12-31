@@ -5,6 +5,7 @@
  * a time: the last is let go of before the next is made.
  */
 import * as THREE from 'three';
+import { smooth } from '../change';
 import type { CircuitDef } from '../circuits';
 import type { Entry, Racer } from '../race';
 import { createSession } from '../race';
@@ -317,7 +318,7 @@ export function createStudio(loan: Loan): Studio {
       const down = Math.atan2(to[1] - from[1], Math.hypot(to[0] - from[0], to[2] - from[2]));
       wall.uniforms.crest.value = camera.position.y + (camera.position.x + WALL) * Math.tan(down + (fov * Math.PI) / 360);
       // From the side that is seen of the car, which is the other one from behind it.
-      const behind = THREE.MathUtils.smoothstep(Math.abs(turn), 1.3, 2.2);
+      const behind = smooth(1.3, 2.2, Math.abs(turn));
       // And lower and stronger there, where all that is seen is upright, and black or in the shade of the wing.
       SUN.set(0.68, 0.76 - 0.28 * behind, 0.5 * THREE.MathUtils.clamp(Math.cos(turn) * 2.5, -1, 1)).normalize();
       sun.position.copy(SUN).multiplyScalar(12);

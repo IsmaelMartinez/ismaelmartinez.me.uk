@@ -67,6 +67,23 @@ describe('the masts that a roof hangs from', () => {
   });
 });
 
+describe('what is written along the edge of a roof', () => {
+  it('comes from the sheet of boards, before the start line as well', () => {
+    const boards = new Soup();
+    const uvs: number[] = [];
+    const quad = boards.quad.bind(boards);
+    boards.quad = (...all) => {
+      uvs.push(...(all[7] ?? []));
+      quad(...all);
+    };
+    const ribs = Array.from({ length: 20 }, (_, k): Frame => ({ a: [k * 6, 0], b: [k * 6, 18], y: 1.5, ga: 0, gb: 0 }));
+    for (const seed of [-90, -47, 3]) erect({ kind: 'slab', house: houseOf(CIRCUITS.suzuka), ribs, flip: false, rows: 20, rise: 9, full: 0.8, seed, from: seed * 2, behind: true, wet: false, lite: false, soups: { people: new Soup(), steel: new Soup(), clad: new Soup(), boards }, ground: () => 0 });
+    expect(uvs.length).toBeGreaterThan(40);
+    expect(Math.min(...uvs)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...uvs)).toBeLessThanOrEqual(1);
+  });
+});
+
 describe('a stand from the map', () => {
   /** A quarter circle surveyed as maps are: a point every so often, none quite where it should be. */
   const surveyed = (): Rib[] => {

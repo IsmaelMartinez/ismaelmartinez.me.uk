@@ -5,7 +5,7 @@
  */
 import { CIRCUITS, type CircuitDef, type CircuitId } from '../circuits';
 import { fromLine, pitSide } from '../pits';
-import { DS, type Track } from '../track';
+import { DS, wrap, type Track } from '../track';
 import { regions, type Site } from './around';
 import { flatUv, stripUv, STRIPS } from './boards';
 import { FRONT, bar, wall, type frontage, type Soup, type V3 } from './build';
@@ -236,8 +236,8 @@ export function erect(o: Build): void {
       const wide = Math.hypot(p.a[0] - q.a[0], p.a[1] - q.a[1]);
       const place = Math.floor((at + wide / 2) / 26);
       if (Math.floor((at - wide / 2) / 26) !== place && wide > 4) {
-        const named = place % 3 === 1;
-        const [u0, v0, u1, v1] = named ? flatUv('name') : stripUv((seed * 5 + place * 3) % STRIPS);
+        const named = wrap(place, 3) === 1;
+        const [u0, v0, u1, v1] = named ? flatUv('name') : stripUv(wrap(seed * 5 + place * 3, STRIPS));
         const w = (tall * (named ? 5.8 : 8)) / 2 / wide;
         const f = Math.min(0.49, w);
         const [g, h] = [between(p, q, 0.5 - f), between(p, q, 0.5 + f)];

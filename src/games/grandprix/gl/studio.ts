@@ -33,6 +33,8 @@ export interface Shot {
   side: number;
 }
 export interface Studio {
+  /** A car is being made: whatever else wants the page or the card had better wait. */
+  readonly busy: boolean;
   /** Has this car made, once it can be drawn whole. False when another was asked for meanwhile, or the studio is closed. */
   dress(entry: Entry): Promise<boolean>;
   /** Whose colours are on the wall. */
@@ -58,11 +60,11 @@ export interface Loan {
 /** The poster of each team: the field behind the car, the stripes across it, and the name. All its own colours, chosen so that the car stands out from them. */
 const POSTER: Record<TeamId, { field: string; edge: string; stripe: string; name: string; glow: number }> = {
   albion: { field: '#b32a12', edge: '#15161a', stripe: '#ece6d8', name: '#e8553a', glow: 1 },
-  didcot: { field: '#12307c', edge: '#f2c312', stripe: '#f2f0ea', name: '#3f68cf', glow: 1.3 },
+  didcot: { field: '#4d9fe2', edge: '#f2c312', stripe: '#f2f0ea', name: '#a5d5fb', glow: 0.8 },
   rossa: { field: '#7a0a0a', edge: '#ddd6c4', stripe: '#101114', name: '#d0201c', glow: 1 },
-  verdant: { field: '#0d7554', edge: '#1c4fb0', stripe: '#f0c419', name: '#2fb488', glow: 0.9 },
-  tyrone: { field: '#22367c', edge: '#f1efe9', stripe: '#c22a2a', name: '#566fc6', glow: 1.15 },
-  azur: { field: '#1450a6', edge: '#ff7a1f', stripe: '#f1f0ec', name: '#4b8ce8', glow: 1 },
+  verdant: { field: '#1c4fb0', edge: '#f0c419', stripe: '#f1efe9', name: '#5f8ff0', glow: 1 },
+  tyrone: { field: '#a9b0bc', edge: '#16224e', stripe: '#c22a2a', name: '#dfe3ea', glow: 0.62 },
+  azur: { field: '#e8641a', edge: '#1660c9', stripe: '#f1f0ec', name: '#ffa468', glow: 0.8 },
   emerald: { field: '#0b7a43', edge: '#1b4fbf', stripe: '#f3f1e8', name: '#35bd78', glow: 0.95 },
   faenza: { field: '#e0a90f', edge: '#17181c', stripe: '#f1efe8', name: '#ffdc5e', glow: 0.72 }
 };
@@ -236,6 +238,7 @@ export function createStudio(loan: Loan): Studio {
   let made: ReturnType<typeof parked> | null = null;
   let asked = 0;
   let kit: CarKit | null = null;
+  let busy = false;
   let time = 0;
   /** What of the car the floor has no use for: what is too small to be made out in it, or cannot be seen from under it. */
   let trifles: THREE.Object3D[] = [];
@@ -247,7 +250,33 @@ export function createStudio(loan: Loan): Studio {
   const hung = { team: null as TeamId | null };
 
   void document.fonts?.load('900 italic 40px "Barlow Condensed"').catch(() => {}).then(() => lettering(word, PLAYER.number));
+  const make = async (entry: Entry): Promise<boolean> => {
+    const mine = ++asked;
+    const wanted = (): boolean => mine === asked;
+    kit ??= await loadCar();
+    if (!wanted()) return false;
+    await kit.unpack();
+    if (!wanted()) return (kit.putAway(), false);
+    drop();
+    const next = parked(square, kit, mats, entry, loan, far);
+    kit.putAway();
+    next.fleet.update(next.cars, 0, camera.position);
+    await warm(renderer, scene, loan.samples, [next.fleet.views[0].root], wanted);
+    if (!wanted()) return (next.fleet.dispose(), false);
+    made = next;
+    trifles = [];
+    next.fleet.group.traverse(o => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m && (/^(letters|disc|inside|screen)/.test(m.name) || !(o as THREE.Mesh).castShadow)) trifles.push(o);
+    });
+    trifles.push(back);
+    scene.add(next.fleet.group);
+    return true;
+  };
   return {
+    get busy() {
+      return busy;
+    },
     hang(team) {
       if (hung.team === team) return;
       hung.team = team;
@@ -256,27 +285,13 @@ export function createStudio(loan: Loan): Studio {
       own.glow.value = p.glow;
     },
     async dress(entry) {
-      const mine = ++asked;
-      const wanted = (): boolean => mine === asked;
-      kit ??= await loadCar();
-      if (!wanted()) return false;
-      await kit.unpack();
-      if (!wanted()) return (kit.putAway(), false);
-      drop();
-      const next = parked(square, kit, mats, entry, loan, far);
-      kit.putAway();
-      next.fleet.update(next.cars, 0, camera.position);
-      await warm(renderer, scene, loan.samples, [next.fleet.views[0].root], wanted);
-      if (!wanted()) return (next.fleet.dispose(), false);
-      made = next;
-      trifles = [];
-      next.fleet.group.traverse(o => {
-        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-        if (m && (/^(letters|disc|inside|screen)/.test(m.name) || !(o as THREE.Mesh).castShadow)) trifles.push(o);
-      });
-      trifles.push(back);
-      scene.add(next.fleet.group);
-      return true;
+      busy = true;
+      const mine = asked + 1;
+      try {
+        return await make(entry);
+      } finally {
+        if (mine === asked) busy = false;
+      }
     },
     draw({ look, dt, light, sweep, ahead, side }, aspect) {
       time += dt;
@@ -312,7 +327,7 @@ export function createStudio(loan: Loan): Studio {
       renderer.info.reset();
       mats.pond.shineOn.value = 0;
       if (made && light > 0.01) shine.water(scene, camera, 0, { ...mats, water: floor }, [], trifles);
-      post.render(scene, camera, { time, dt, rush: 0, flash: 0, fade: 1, blur: 0 });
+      post.render(scene, camera, { time, dt, rush: 0, flash: 0, fade: 1, blur: 0, dry: true });
     },
     dispose() {
       asked++;

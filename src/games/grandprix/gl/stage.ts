@@ -142,6 +142,9 @@ export interface Stage {
   dispose(): void;
 }
 
+/** How long a circuit that is being built waits for a car that is asked for meanwhile, ms. */
+const YIELDS = 4000;
+
 /** `stock` fetches the pictures and the models. The page keeps no copy of what the card has, so it is asked again when the card is taken away. */
 export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Promise<Assets>, quality: Quality, words?: BoardWords): Stage {
   const q = LEVELS[quality];
@@ -324,9 +327,14 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   const rest = (ms = 0): Promise<void> => new Promise(r => setTimeout(r, ms));
   /** This stage is no more. */
   let over = false;
+  /** Whoever is choosing a car waits for that and not for a circuit they have yet to drive on; but a car that never comes holds nothing up for good. */
+  const yields = async (): Promise<void> => {
+    for (const until = performance.now() + YIELDS; studio?.busy && !over && performance.now() < until;) await rest(16);
+  };
   /** Between two stretches of building a circuit, which ends there and then if there is nothing left to build it for: a page that has a new stage already is not to have two of them. */
   const breath = async (): Promise<void> => {
     await rest();
+    await yields();
     if (over) throw new Error('nobody waits for it');
   };
   /** Settled when the circuit that is being built is up: one that has been overtaken is seen to its end, so that there are never two. */
@@ -456,6 +464,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
         if (over || !made) return made?.dispose();
         stage.world = made;
         await kit.unpack();
+        await yields();
         // Something else was asked for meanwhile: whoever did takes this one down first.
         if (mine !== loads) return kit.putAway();
         // Made for the circuit as it is built on a phone, which is who needs them.
@@ -499,6 +508,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
         if (!studio) apply();
         after?.();
         await stage.world.laid;
+        await yields();
         if (mine !== loads) return;
         await ready([scene], () => studio || (post.render(new THREE.Scene(), rig.camera, { time: 0, dt: 0, rush: 0, flash: 0, fade: 0, blur: 0 }), post.cut()));
         settle(mine, stage.fleet);
@@ -646,6 +656,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       if (!studio) return;
       studio.dispose();
       studio = null;
+      // A circuit that was laid meanwhile has not had the targets made for it, nor a wet one its lens.
+      stale = true;
       post.share(RUNGS[pace.rung].scale);
       if (sky) post.sky(sky, Boolean(track?.def.wet));
       post.cut();

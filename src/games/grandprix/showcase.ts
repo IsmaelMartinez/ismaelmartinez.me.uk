@@ -36,7 +36,19 @@ export const CLOSE: Record<Exclude<Part, 'whole'>, Look> = {
 
 /** What the car takes up, tyres and wings and all: how far ahead and behind, half its width, and its height. */
 export const HULL = { ahead: 2.45, behind: 2.48, half: 1.08, tall: 1.12 } as const;
-const CORNERS: readonly P3[] = [HULL.ahead, -HULL.behind].flatMap(a => [0, HULL.tall].flatMap(u => [HULL.half, -HULL.half].map((o): P3 => [a, u, o])));
+const box = (ahead: readonly [number, number], tall: number): P3[] => ahead.flatMap(a => [0, tall].flatMap(u => [HULL.half, -HULL.half].map((o): P3 => [a, u, o])));
+const CORNERS: readonly P3[] = box([HULL.ahead, -HULL.behind], HULL.tall);
+/** The highest of the driver's helmet, m. */
+const HEAD: P3 = [-0.12, 1.02, 0];
+/**
+ * On a phone held upright a close picture from beside the car would cut the wing off that it is of. There these two look down from
+ * nearly in front and nearly behind instead, so that a whole end of the car goes across the screen, both tyres and both plates,
+ * and the driver is seen above it.
+ */
+export const UPRIGHT: Record<'nose' | 'tail', { from: P3; holds: readonly P3[] }> = {
+  nose: { from: [6.4, 3, 2], holds: [...box([HULL.ahead, 1.05], 0.68), HEAD] },
+  tail: { from: [-6.6, 2.7, 2.1], holds: [...box([-HULL.behind, -0.95], HULL.tall), HEAD] }
+};
 
 /** How far out over the lane there is room for a camera, short of the stands at the pit wall. */
 export const OUT = BOX - STAND - 0.7;
@@ -64,14 +76,17 @@ export function whole(turn: number, aspect: number, room: Room, free = false): L
   // As far off as the wall allows; along the lane there is more room than across it.
   const far = free ? (tall ? 12 : 9.5) : Math.min(tall ? 9 : 7.2, OUT / Math.max(0.2, Math.sin(turn)));
   const from: P3 = [Math.cos(turn) * far, free ? (tall ? 2.3 : 1.5) : tall ? 1.75 : 1.55 + 0.35 * Math.cos(turn), Math.sin(turn) * far];
-  let to: P3 = [0, 0.5, 0];
+  return framed(from, [0, 0.5, 0], CORNERS, aspect, room, free ? (tall ? 1.03 : 0.97) : MARGIN, free ? 14 : 24);
+}
+/** From here, with all of these points in the room there is and in the middle of it, taking up `fills` of it, and no narrower than `least` degrees. */
+function framed(from: P3, to: P3, holds: readonly P3[], aspect: number, room: Room, fills: number, least: number): Look {
   let half = 0;
   for (let k = 0; k < 3; k++) {
     const [ax, ay, az] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
     const flat = Math.hypot(ax, az);
     const long = Math.hypot(flat, ay);
     let [x0, x1, y0, y1] = [9, -9, 9, -9];
-    for (const [a, u, o] of CORNERS) {
+    for (const [a, u, o] of holds) {
       const [px, py, pz] = [a - from[0], u - from[1], o - from[2]];
       const deep = (px * ax + py * ay + pz * az) / long;
       const x = (pz * ax - px * az) / flat / deep;
@@ -81,12 +96,12 @@ export function whole(turn: number, aspect: number, room: Room, free = false): L
       y0 = Math.min(y0, y);
       y1 = Math.max(y1, y);
     }
-    half = Math.max((x1 - x0) / 2 / aspect / (1 - (room.side ?? 0)), (y1 - y0) / 2 / (1 - room.top - room.foot)) / (free ? (tall ? 1.03 : 0.97) : MARGIN);
+    half = Math.max((x1 - x0) / 2 / aspect / (1 - (room.side ?? 0)), (y1 - y0) / 2 / (1 - room.top - room.foot)) / fills;
     // Its middle is what is looked at, and not the point between its wheels.
     const [x, y] = [((x0 + x1) / 2) * long, ((y0 + y1) / 2) * long];
     to = [to[0] - (az / flat) * x, to[1] + y, to[2] + (ax / flat) * x];
   }
-  return shifted({ from, to, fov: clamp((Math.atan(half) * 2) / TAU, free ? 14 : 24, 96) }, room.foot - room.top);
+  return shifted({ from, to, fov: clamp((Math.atan(half) * 2) / TAU, least, 96) }, room.foot - room.top);
 }
 
 /** Towards the nose on a screen held upright, m, so that a picture of the engine does not cut the driver's head in two. */
@@ -210,7 +225,8 @@ export function createStand(free = false, calm = false): Stand {
     look(aspect, room, side) {
       swing = free ? (aspect < 0.9 ? FREE_TALL : FREE) : aspect < 0.9 ? ARC_TALL : ARC;
       mirror = side;
-      const goal = part === 'whole' ? whole(turn, aspect, room, free) : near(CLOSE[part], aspect, room);
+      const own = free && aspect < 0.9 && (part === 'nose' || part === 'tail') ? UPRIGHT[part] : null;
+      const goal = own ? framed(own.from, [own.holds[0][0], 0.5, 0], own.holds, aspect, room, 0.97, 14) : part === 'whole' ? whole(turn, aspect, room, free) : near(CLOSE[part], aspect, room);
       now = was && gone < GLIDES ? blend(was, goal, smooth(0, GLIDES, gone)) : goal;
       // By its middle, which is then in the middle of the picture as well.
       return close > 1.001 ? { ...now, fov: (Math.atan(Math.tan((now.fov / 2) * TAU) / close) * 2) / TAU } : now;

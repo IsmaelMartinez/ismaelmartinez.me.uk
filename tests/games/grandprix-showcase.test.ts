@@ -58,6 +58,36 @@ describe('the cars on show', () => {
     }
   });
 
+  it('shows the whole of an end of the car on a phone held upright, both plates and both tyres of any of the eight, and the driver above it', () => {
+    const parts = carParts();
+    for (const [w, h] of [[390, 844], [360, 640]]) for (const which of ['nose', 'tail'] as const) {
+      const stand = createStand(true);
+      const room = { top: 0.1, foot: 0.24 };
+      stand.look(w / h, room, 1);
+      stand.next(which);
+      stand.tick(2);
+      const look = stand.look(w / h, room, 1);
+      const rig = createRig();
+      rig.camera.aspect = w / h;
+      rig.pose(car, look, 1);
+      rig.camera.updateMatrixWorld();
+      const on = ([ahead, up, out]: readonly number[]): THREE.Vector3 => new THREE.Vector3(car.x + Math.cos(car.a) * ahead - Math.sin(car.a) * out, car.y + up, car.z + Math.sin(car.a) * ahead + Math.cos(car.a) * out).project(rig.camera);
+      let [left, right] = [0, 0];
+      for (const team of TEAM_IDS) for (const { at } of partsOf(team).flatMap(n => parts.get(n) ?? [])) for (const point of at) {
+        if (which === 'nose' ? point[0] < 1.1 : point[0] > -1) continue;
+        const { x, y } = on(point);
+        [left, right] = [Math.min(left, x), Math.max(right, x)];
+        if (Math.abs(x) > 0.99 || y > 0.8 || y < -0.52) expect([point, x, y], `${which} of ${team} at ${w}x${h}`).toBe('in the picture');
+      }
+      // And as large as the width allows, with the tyres, which are no part of these, at either side of it.
+      expect(right - left).toBeGreaterThan(1.15);
+      const head = on([-0.12, 1, 0]);
+      expect(Math.abs(head.x)).toBeLessThan(0.7);
+      expect(head.y).toBeGreaterThan(on([which === 'nose' ? 2.2 : -2.2, 0.3, 0]).y + 0.12);
+      expect(head.y).toBeLessThan(0.8);
+    }
+  });
+
   it('ends the scene of a new seat on the whole car, a phone held upright included', () => {
     for (const [w, h] of SCREENS) for (let u = 11; u < 60; u += 0.7) for (const { x, y } of seen(seatLook(u, w / h), w / h, 1)) {
       expect(Math.abs(x), `${w}x${h} at ${u}`).toBeLessThan(0.98);

@@ -12,7 +12,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
       get lost() { return card.lost; },
       busy: false, beat: 1, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: { position: { x: 0, y: 0, z: 0 } } })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, box: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
-      load: async () => {}, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars, dispose: nothing
+      load: async () => {}, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars, dispose: nothing
     };
   }
 }));

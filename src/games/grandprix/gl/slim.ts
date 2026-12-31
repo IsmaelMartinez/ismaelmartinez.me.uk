@@ -211,7 +211,8 @@ export function painted<T extends THREE.Texture>(t: T): T {
       const image = t.image as unknown;
       const { width, height } = image as { width: number; height: number };
       if (closed(image)) t.image = { width, height };
-      else if (image instanceof HTMLImageElement || (typeof ImageData !== 'undefined' && image instanceof ImageData)) t.image = { width: image.width, height: image.height };
+      else if (typeof ImageData !== 'undefined' && image instanceof ImageData) t.image = new ImageData(1, 1);
+      else if (image instanceof HTMLImageElement) t.image = { width: image.width, height: image.height };
     }
   };
   return t;

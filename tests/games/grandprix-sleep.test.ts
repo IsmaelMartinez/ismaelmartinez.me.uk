@@ -25,7 +25,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
         };
         if (!slow) end(true);
       }),
-      recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
+      recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
       dispose: () => { s.gone = true; }, done: (ok = true) => end?.(ok)
     };
     stages.push(s);

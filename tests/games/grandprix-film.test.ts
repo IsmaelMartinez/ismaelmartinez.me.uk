@@ -12,8 +12,10 @@ import type { Track } from '../../src/games/grandprix/track';
 /** Every circuit that was built, and how often only the cars on one were changed. */
 const built: string[] = [];
 let recasts = 0;
-/** The team of the car that was on show in the last frame. */
+/** The team of the car that was to be seen in the studio in the last frame, how many were fetched for it, and what of it is still open. */
 let onShow: string | null = null;
+let dressed = 0;
+let studios = 0;
 /** What is still being fetched or laid, when it is to take its time. */
 let slow = false;
 let offline = false;
@@ -35,11 +37,26 @@ vi.mock('../../src/games/grandprix/gl/assets', () => ({ loadAssets: async (_: un
 vi.mock('../../src/games/grandprix/gl/stage', () => ({
   createStage: () => {
     const nothing = (): void => {};
+    let inside: string | null = null;
+    let last = 0;
+    const studio = {
+      hang: nothing, dispose: nothing,
+      dress: async ({ team }: { team: string }) => {
+        const mine = ++last;
+        dressed++;
+        await taken();
+        if (mine !== last) return false;
+        inside = team;
+        return true;
+      },
+      draw: ({ light }: { light: number }) => void (onShow = light > 0 ? inside : null)
+    };
     return {
+      studio: () => (studios = 1, studio), leave: () => void (studios = 0),
       busy: false, lost: false, beat: 1, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: (t: Track) => (built.push(`${t.id}${t.def.wet ? ' wet' : ''}`), taken()),
-      recast: () => (recasts++, taken()), resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: (cars: { entry: { team: string } }[]) => void (onShow = cars[0].entry.team), podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
+      recast: () => (recasts++, taken()), resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
       dispose: nothing
     };
   }
@@ -81,7 +98,8 @@ describe('what is built while the menu is up', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ({ getExtension: () => null })) as never);
     Element.prototype.scrollIntoView = () => {};
     document.body.innerHTML = '<div id="gp"></div>';
-    built.length = recasts = early.length = 0;
+    built.length = recasts = early.length = dressed = studios = 0;
+    onShow = null;
     slow = offline = false;
     waiting = [];
     weather = 'auto';
@@ -310,18 +328,19 @@ describe('what is built while the menu is up', () => {
     const cars = root().querySelectorAll<HTMLElement>('.gp-swatch');
     for (let k = 0; k < 10; k++) {
       cars[k % 8].click();
-      // Its words are there at once and a drawing of it, with nobody waiting for the car.
+      // Its words are there at once, with nobody waiting for the car.
       expect(root().querySelector('.gp-tells h2')!.textContent).toBe(TEAMS[TEAM_IDS[k % 8]].name);
       await vi.advanceTimersByTimeAsync(1000);
       expect(onShow).toBe(TEAM_IDS[k % 8]);
     }
-    recasts = 0;
+    dressed = recasts = 0;
     for (const car of [2, 3, 4, 5, 6]) {
       cars[car].click();
       await vi.advanceTimersByTimeAsync(80);
     }
     await vi.advanceTimersByTimeAsync(1000);
-    expect(recasts).toBe(1);
+    expect(dressed).toBe(1);
+    expect(recasts).toBe(0);
     expect(onShow).toBe(TEAM_IDS[6]);
     // One press takes it, and one more is a race in it on the circuit that is up.
     go();
@@ -329,6 +348,9 @@ describe('what is built while the menu is up', () => {
     go();
     await vi.advanceTimersByTimeAsync(500);
     expect(seen!.cars[seen!.player].entry.team).toBe(TEAM_IDS[6]);
+    // The field made room for the studio, which is gone again, and is put on anew.
+    expect(recasts).toBeGreaterThan(0);
+    expect(studios).toBe(0);
     expect(built).toHaveLength(before);
   });
 
@@ -366,8 +388,8 @@ describe('what is built while the menu is up', () => {
     cars[5].click();
     await vi.advanceTimersByTimeAsync(400);
     await arrive();
-    // The first has come and is not wanted any more: the drawing of the second stays until its own is there.
-    expect(root().querySelector('.gp-show')!.classList).toContain('gp-drawn');
+    // The first has come and is not wanted any more: it stays dark until the second is there.
+    expect(onShow).toBeNull();
     await vi.advanceTimersByTimeAsync(400);
     await arrive();
     expect(onShow).toBe(TEAM_IDS[5]);
@@ -382,6 +404,36 @@ describe('what is built while the menu is up', () => {
     expect(seen!.cars[seen!.player].entry.team).toBe(TEAM_IDS[1]);
   });
 
+  it.each([['at once', 50, 0], ['after a while', 3000, 1]] as const)('puts the field on again for whoever only looked, and races %s', async (_, wait, before) => {
+    weather = 'dry';
+    await open(null);
+    pickers();
+    card('suzuka').click();
+    await vi.advanceTimersByTimeAsync(2000);
+    // Laid, and nobody has driven on it: without a visit to the studio it would go out as it stands.
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
+    await vi.advanceTimersByTimeAsync(1000);
+    root().querySelector<HTMLElement>('.gp-show .back')!.click();
+    recasts = 0;
+    await vi.advanceTimersByTimeAsync(wait);
+    expect(recasts).toBe(before);
+    go();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(recasts).toBe(1);
+    expect(built.filter(id => id === 'suzuka')).toHaveLength(1);
+  });
+
+  it('has a car in the studio before any circuit is up', async () => {
+    slow = true;
+    await open(null);
+    press(T.single);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
+    slow = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(built).toEqual([]);
+    expect(onShow).not.toBeNull();
+  });
+
   it('shows a car to somebody who may not choose one with no way to take it', async () => {
     await open({ ...newCareer('pro'), round: 2 });
     press(T.carryOn);
@@ -393,6 +445,18 @@ describe('what is built while the menu is up', () => {
     expect(document.activeElement).toBe(root().querySelector('.gp-show .back'));
     press(T.back);
     expect(root().querySelector('.gp-hub')).not.toBeNull();
+  });
+
+  it('shows each team in its own car in a season as well, and not eight times the one the player has', async () => {
+    await open({ ...newCareer('pro'), round: 2 });
+    press(T.carryOn);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
+    await vi.advanceTimersByTimeAsync(1000);
+    for (const [k, b] of [...root().querySelectorAll<HTMLElement>('.gp-swatch')].entries()) {
+      b.click();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(onShow).toBe(TEAM_IDS[k]);
+    }
   });
 
   /** Who is said to drive each car, going round the showroom that is open. */
@@ -446,20 +510,26 @@ describe('what is built while the menu is up', () => {
   it('steps over a button that is not to be seen, on the way from one to the next', async () => {
     // Laid out in a row as they come, which nothing here does by itself.
     vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
-    const css = document.createElement('style');
-    css.textContent = '.gp-drawn .gp-look { visibility: hidden; }';
-    document.head.append(css);
     await open(null);
-    press(T.single);
-    root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    const row = ['.back', '.gp-look', '.main'].map(q => root().querySelector<HTMLElement>(`.gp-show ${q}`)!);
+    const row = [...root().querySelectorAll<HTMLElement>('.gp-screen button')].slice(0, 3);
+    row[1].style.visibility = 'hidden';
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       return new DOMRect(row.includes(this as HTMLElement) ? row.indexOf(this as HTMLElement) * 200 : 5000, row.includes(this as HTMLElement) ? 0 : 5000, 100, 40);
     });
-    expect(root().querySelector('.gp-show.gp-drawn')).not.toBeNull();
     row[0].focus();
     key('ArrowRight');
     expect(document.activeElement).toBe(row[2]);
-    css.remove();
+  });
+  it('goes through the cars with the arrow keys in the studio, wherever the focus is', async () => {
+    await open(null);
+    press(T.single);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
+    const name = (): string => root().querySelector('.gp-tells h2')!.textContent!;
+    const at = TEAM_IDS.findIndex(t => TEAMS[t].name === name());
+    key('ArrowRight');
+    expect(name()).toBe(TEAMS[TEAM_IDS[(at + 1) % 8]].name);
+    key('ArrowLeft');
+    key('ArrowLeft');
+    expect(name()).toBe(TEAMS[TEAM_IDS[(at + 7) % 8]].name);
   });
 });

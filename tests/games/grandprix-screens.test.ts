@@ -44,7 +44,7 @@ describe('the screens of the Grand Prix', () => {
     const crew = (): Driver[] => DRIVERS.slice(0, 2);
     const all = [
       hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: go, race: go, back }),
-      options(T, set, go, back), showroom(T, 'verdant', { pick: go, look: go, take: go, back, crew }).el, showroom(T, 'verdant', { pick: go, look: go, take: null, back, crew }).el, howTo(T, 'keys', back), ask('', 'yes', 'no', go, back),
+      options(T, set, go, back), showroom(T, 'verdant', { pick: go, look: go, hear: go, step: go, take: go, back, crew }).el, showroom(T, 'verdant', { pick: go, look: go, hear: go, step: go, take: null, back, crew }).el, howTo(T, 'keys', back), ask('', 'yes', 'no', go, back),
       lost(T, go, back), lost(T, null, back), seasonEnd(T, newCareer(), 'rookie', go, back)
     ];
     for (const el of all) {

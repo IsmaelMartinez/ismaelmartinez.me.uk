@@ -399,6 +399,15 @@ export interface GameAudioOptions {
    * fixed pitches they have always had.
    */
   tonic?: number;
+  /**
+   * For a cabinet that plays recordings and asks no reflexes of anybody. Its
+   * sound is worked out further ahead, so that a page busy drawing cannot
+   * starve it, which is heard as crackling. And it sees by itself to the page
+   * being hidden and left, `dispose` included, since a context that is stopped
+   * in the middle of a sound clicks, and only the cabinet can bring that down
+   * first.
+   */
+  unhurried?: boolean;
 }
 
 /**
@@ -2040,7 +2049,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
     const Ctor = getAudioContextCtor();
     if (!Ctor) return null;
     try {
-      ctx = new Ctor();
+      ctx = options.unhurried ? new Ctor({ latencyHint: 'balanced' }) : new Ctor();
       const graph = buildMusicGraph(ctx, volume, options.echo);
       musicMaster = graph.master;
       musicBus = graph.bus;
@@ -2418,7 +2427,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
     }
   }
 
-  if (typeof document !== 'undefined') {
+  if (typeof document !== 'undefined' && !options.unhurried) {
     document.addEventListener('visibilitychange', onVisibilityChange);
     // Astro's ClientRouter swaps the DOM in place on navigation (including the
     // browser back button) instead of unloading the page, so without this the

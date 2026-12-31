@@ -1,0 +1,266 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createGameAudio, type GameAudio } from '../../src/games/engine';
+import { PLACE_NAMES } from '../../src/games/casks/places';
+import { bedsFor, bent, CEILING, createSound, type Sound } from '../../src/games/casks/sound';
+import { LEVEL } from '../../src/games/casks/soundtrack';
+import type { Cue, Weather } from '../../src/games/casks/story';
+import type { Stage } from '../../src/games/casks/scene';
+
+/**
+ * A context in which every recording is one flat line at full strength, so
+ * that what comes out is nothing but the turning up and down: wherever that
+ * jumps, a real recording clicks.
+ */
+class Dial {
+  private moves: { kind: 'set' | 'line' | 'to'; at: number; to: number; pace: number }[] = [];
+  constructor(public value: number) {}
+  setValueAtTime(to: number, at: number) {
+    this.add('set', to, at);
+  }
+  linearRampToValueAtTime(to: number, at: number) {
+    this.add('line', to, at);
+  }
+  setTargetAtTime(to: number, at: number, pace: number) {
+    this.add('to', to, at, pace);
+  }
+  private add(kind: 'set' | 'line' | 'to', to: number, at: number, pace = 0) {
+    this.moves.push({ kind, at, to, pace });
+    this.moves.sort((a, b) => a.at - b.at);
+  }
+  when(t: number): number {
+    let [v, since] = [this.value, 0];
+    let falling: { to: number; pace: number } | null = null;
+    const held = (at: number) => (falling ? falling.to + (v - falling.to) * Math.exp(-(at - since) / falling.pace) : v);
+    for (const m of this.moves) {
+      if (m.at > t) return m.kind === 'line' && !falling ? v + ((m.to - v) * (t - since)) / (m.at - since) : held(t);
+      const was = held(m.at);
+      v = m.kind === 'to' ? was : m.to;
+      falling = m.kind === 'to' ? m : null;
+      since = m.at;
+    }
+    return held(t);
+  }
+}
+class Knot {
+  into: Knot[] = [];
+  gain = new Dial(1);
+  curve: Float32Array | null = null;
+  connect(to: Knot) {
+    to.into.push(this);
+    return to;
+  }
+  out(t: number): number {
+    const v = this.into.reduce((sum, k) => sum + k.out(t), 0) * this.gain.when(t);
+    if (!this.curve) return v;
+    const at = ((Math.max(-1, Math.min(1, v)) + 1) / 2) * (this.curve.length - 1);
+    const i = Math.min(this.curve.length - 2, Math.floor(at));
+    return this.curve[i] + (this.curve[i + 1] - this.curve[i]) * (at - i);
+  }
+}
+class Flat extends Knot {
+  buffer: { duration: number } | null = null;
+  playbackRate = { value: 1 };
+  from = Infinity;
+  until = Infinity;
+  start(at: number, offset = 0, long = Infinity) {
+    this.from = at;
+    this.until = at + Math.min(long, this.buffer!.duration - offset) / this.playbackRate.value;
+  }
+  stop(at: number) {
+    this.until = Math.min(this.until, at);
+  }
+  out(t: number) {
+    return t >= this.from && t < this.until ? 1 : 0;
+  }
+}
+
+const HZ = 60;
+const WEATHERS: readonly Weather[] = ['sun', 'rain', 'wind', 'fog'];
+function rig() {
+  const speakers = new Knot();
+  const sources: Flat[] = [];
+  const ctx = {
+    currentTime: 0,
+    createGain: () => new Knot(),
+    createWaveShaper: () => new Knot(),
+    createBufferSource: () => {
+      const made = new Flat();
+      sources.push(made);
+      return made;
+    },
+    decodeAudioData: () => Promise.resolve({ duration: 6 })
+  };
+  const audio = { effectsBus: () => ({ ctx, out: speakers, level: 1 }) } as unknown as GameAudio;
+  const sound = createSound(audio, () => Promise.resolve(new ArrayBuffer(0)));
+  /** So many seconds of it, a frame at a time. */
+  const go = async (seconds: number, each: (sound: Sound, t: number) => void): Promise<void> => {
+    const from = ctx.currentTime;
+    for (let i = 0; i < seconds * HZ; i++) {
+      ctx.currentTime = from + i / HZ;
+      each(sound, i / HZ);
+      for (let k = 0; k < 6; k++) await Promise.resolve();
+    }
+    ctx.currentTime = from + seconds;
+  };
+  /** The furthest it moves in a quarter of a thousandth of a second, before the bend, which would hide a cut under whatever else is on. */
+  const jump = (from: number, to: number): number => {
+    const down = speakers.into[0].into[0];
+    const at = (t: number): number => down.out(t) / down.gain.value;
+    let [most, was] = [0, at(from)];
+    for (let t = from; t < to; t += 0.00025) {
+      const v = at(t);
+      most = Math.max(most, Math.abs(v - was));
+      was = v;
+    }
+    return most;
+  };
+  return { ctx, speakers, sources, sound, go, jump };
+}
+/** What one source is let through at, by the gain that is its own. */
+const own = (source: Flat, speakers: Knot): Knot => {
+  const seek = (k: Knot): Knot | null => (k.into.includes(source) ? k : k.into.reduce<Knot | null>((found, next) => found ?? seek(next), null));
+  return seek(speakers)!;
+};
+const CUES: Cue[] = ['weather', 'take', 'drop', 'pack', 'swig', 'moo', 'door', 'hum', 'ring', 'plates', 'bill', 'gasp', 'bray', 'cheer', 'throw', 'short', 'interval', 'dunk', 'bleat', 'hook', 'wake', 'choir', 'eat', 'wash', 'bell', 'sail', 'climb', 'caught'];
+
+describe('no sound begins or ends with a click', () => {
+  it('opens and shuts every step, wherever it is cut out of its recording', async () => {
+    for (const stage of PLACE_NAMES) {
+      const { sources, speakers, sound, go } = rig();
+      sound.ready();
+      await go(4, (s, t) => Math.round(t * HZ) % 15 === 0 && s.step(stage));
+      expect(sources.length, stage).toBeGreaterThan(12);
+      for (const source of sources) {
+        const { gain } = own(source, speakers);
+        const [from, until] = [source.from, source.until];
+        expect(until - from).toBeLessThan(0.5);
+        const loud = gain.when((from + until) / 2);
+        expect(loud, stage).toBeGreaterThan(0.05);
+        expect(gain.when(from)).toBe(0);
+        expect(gain.when(from + 0.002)).toBeLessThan(loud / 2);
+        expect(gain.when(until - 0.011)).toBeLessThan(loud / 50);
+        // And not in one go, either: it dies away.
+        expect(gain.when(until - 0.06)).toBeLessThan(loud * 0.6);
+      }
+    }
+  });
+
+  it('opens and shuts everything else that happens once, at whatever pace it is played', async () => {
+    const { sources, speakers, go } = rig();
+    await go(30, (s, t) => Math.round(t * HZ) % 60 === 0 && CUES[t] && s.cue(CUES[t], 'rain'));
+    expect(sources.length).toBeGreaterThan(CUES.length);
+    for (const source of sources) {
+      const { gain } = own(source, speakers);
+      expect(gain.when(source.from)).toBe(0);
+      expect(gain.when(source.until - 0.0001)).toBeLessThan(0.02);
+    }
+  });
+
+  it('goes in and out of the pub as fast as a door will swing, with everything at once, and never jumps', async () => {
+    const { jump, go, ctx } = rig();
+    await go(30, (s, t) => {
+      const k = Math.floor(t * 1.7);
+      const stage: Stage = k % 2 ? 'square' : 'pub';
+      s.update(stage, WEATHERS[k % WEATHERS.length], k % 11 === 10 ? 'all' : null);
+      if (Math.round(t * HZ) % 15 === 0) s.step(stage);
+      if (Math.round(t * HZ) % 25 === 0) s.cue(CUES[k % CUES.length], 'rain');
+    });
+    // The softest step cut dead is a tenth, and the quickest there should be is half its strength over five thousandths of a second.
+    expect(jump(0, ctx.currentTime)).toBeLessThan(0.06);
+  });
+
+  it('lays a bed over its own beginning without a step', async () => {
+    for (const stage of ['beach', 'pub', 'deck'] as const) {
+      const { jump, go, sources } = rig();
+      await go(22, s => s.update(stage, 'rain'));
+      expect(sources.length).toBeGreaterThan(8);
+      // The quickest thing in it is a gull a long way off, coming in over its five thousandths.
+      expect(jump(0, 21), stage).toBeLessThan(0.004);
+    }
+  });
+
+  it('is down before the page goes to sleep, and comes up again', async () => {
+    const { ctx, speakers, sound, go, jump } = rig();
+    const pub = (s: Sound) => s.update('pub', 'sun');
+    await go(5, pub);
+    const loud = speakers.out(4.99);
+    expect(loud).toBeGreaterThan(0.2);
+    sound.rest(true);
+    ctx.currentTime += 0.09;
+    expect(speakers.out(ctx.currentTime)).toBeLessThan(loud / 1000);
+    // Asleep, its clock stands still.
+    sound.rest(false);
+    await go(2, pub);
+    expect(speakers.out(ctx.currentTime - 0.01)).toBeGreaterThan(loud * 0.8);
+    expect(jump(4.9, ctx.currentTime)).toBeLessThan(0.03);
+  });
+});
+
+describe('how loud it can get', () => {
+  it('holds all of it under a ceiling that leaves the loudest music its room', () => {
+    for (let v = 0; v < 12; v += 0.01) {
+      expect(bent(v)).toBeLessThanOrEqual(CEILING);
+      expect(bent(-v)).toBeCloseTo(-bent(v));
+    }
+    expect(bent(0.4)).toBe(0.4);
+    // The loudest moment in any of the records, as they come out of their files, is 1.1 dB over.
+    expect(CEILING + Math.max(...Object.values(LEVEL)) * 10 ** (1.1 / 20)).toBeLessThan(1);
+  });
+
+  it('stays there with everything there is at once', async () => {
+    const { speakers, go, ctx } = rig();
+    await go(3, (s, t) => {
+      s.update('pub', 'rain');
+      if (t === 2) for (const cue of CUES) s.cue(cue, 'rain');
+    });
+    for (let t = 0; t < ctx.currentTime + 2; t += 0.01) expect(Math.abs(speakers.out(t))).toBeLessThanOrEqual(CEILING + 1e-6);
+  });
+});
+
+describe('what is behind the talking', () => {
+  it('has no fire in it: crackling was heard as a fault, first in the house and then in the pub', () => {
+    const script = readFileSync('scripts/casks/audio.sh', 'utf8');
+    const beds = [...script.matchAll(/^also bed (\w+)/gm)].map(m => m[1]).sort();
+    const heard = new Set<string>();
+    for (const stage of [...PLACE_NAMES, 'night', 'house'] as Stage[]) for (const weather of WEATHERS) for (const bed of Object.keys(bedsFor(stage, weather))) heard.add(bed);
+    expect([...heard].sort()).toEqual(beds);
+    expect(beds).not.toContain('fire');
+    expect(readdirSync('src/games/casks/assets/sound').filter(f => /fire|crackl/.test(f))).toEqual([]);
+    // And whatever still knocks in one is held down as it is cut.
+    expect(script).toMatch(/\nbed\(\)[^\n]*\n(?: .*\n)*?.*\[high\]\$hold=0\.09/);
+  });
+});
+
+describe('an unhurried cabinet', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+  it('is given a longer buffer, and is left to put itself to sleep', () => {
+    const asked: unknown[] = [];
+    const suspend = vi.fn(() => Promise.resolve());
+    class Fake extends EventTarget {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      suspend = suspend;
+      constructor(how?: unknown) {
+        super();
+        asked.push(how);
+      }
+      createGain() {
+        return { gain: new Dial(1), connect: () => undefined, disconnect: () => undefined };
+      }
+    }
+    const page = Object.assign(new EventTarget(), { hidden: true });
+    vi.stubGlobal('window', { AudioContext: Fake });
+    vi.stubGlobal('AudioContext', Fake);
+    vi.stubGlobal('document', page);
+    createGameAudio({ tracks: [], unhurried: true }).effectsBus();
+    expect(asked).toEqual([{ latencyHint: 'balanced' }]);
+    page.dispatchEvent(new Event('visibilitychange'));
+    expect(suspend).not.toHaveBeenCalled();
+    createGameAudio({ tracks: [] }).effectsBus();
+    expect(asked[1]).toBeUndefined();
+    page.dispatchEvent(new Event('visibilitychange'));
+    expect(suspend).toHaveBeenCalledOnce();
+  });
+});

@@ -14,8 +14,9 @@ import { bell, butcherNear, butcherRoom, chalked, cut, ham, HAMS, knife, needle,
 import { CARME } from './carme';
 import { drawBalcony } from './choir';
 import { fisher, quim } from './crew';
-import { figure, ramp, rgb, Sheet, type Look, type Picture, type Pose, type Ramp } from './figure';
+import { DUSK, figure, ramp, rgb, Sheet, SUN, towards, type Look, type Picture, type Pose, type Ramp } from './figure';
 import { late } from './beats';
+import { crease, facet, tonesOf } from './limbs';
 import type { LineKey } from './lines/en';
 import { CAST, drawPaco, passer, person } from './people';
 import { stamp, within } from './pixels';
@@ -338,10 +339,15 @@ function enthroned(ctx: Ctx, x: number, y: number, p: Pose): void {
   // Her skirt, over her knees, and what she has on her feet.
   const f = p.face ?? 1;
   const at = (dx: number) => x + dx * f;
-  poly(ctx, '#1c1426', at(-14), y - 26, at(22), y - 26, at(26), y - 2, at(4), y - 2, at(2), y - 14, at(-14), y - 16);
-  poly(ctx, '#4b3f66', at(-12), y - 24, at(20), y - 24, at(24), y - 4, at(6), y - 4, at(4), y - 16, at(-12), y - 18);
-  poly(ctx, '#6a5a8c', at(-12), y - 24, at(20), y - 24, at(20), y - 20, at(-12), y - 20);
-  for (const dx of [10, 20]) slab(ctx, '#241a22', Math.min(at(dx), at(dx + 8)), y - 4, 8, 4);
+  poly(ctx, '#1c1426', at(-14), y - 26, at(22), y - 26, at(28), y - 20, at(28), y - 2, at(4), y - 2, at(2), y - 12, at(-14), y - 14);
+  poly(ctx, '#463960', at(-12), y - 24, at(20), y - 24, at(26), y - 18, at(26), y - 4, at(6), y - 4, at(4), y - 14, at(-12), y - 16);
+  poly(ctx, '#6e5f8c', at(-12), y - 24, at(20), y - 24, at(24), y - 20, at(4), y - 18, at(-12), y - 20);
+  poly(ctx, '#6e5f8c', at(4), y - 16, at(8), y - 16, at(10), y - 4, at(6), y - 4);
+  poly(ctx, '#2c2240', at(18), y - 18, at(26), y - 18, at(26), y - 4, at(20), y - 4);
+  for (const dx of [8, 18]) {
+    slab(ctx, '#17101c', Math.min(at(dx), at(dx + 12)), y - 4, 12, 4);
+    slab(ctx, '#4c3c54', Math.min(at(dx), at(dx + 8)), y - 4, 8, 2);
+  }
 }
 
 /** A chair, side on: its back is behind whoever sits in it. */
@@ -370,13 +376,28 @@ function floored(ctx: Ctx, x: number, y: number, look: Look, who: keyof typeof L
   if (!lap) {
     const [near, far, sole] = LAPS[who];
     const sheet = new Sheet(1);
-    const w = big > 1 ? 7 : 5;
-    sheet.limb(w, far, 6 * big, -5, -8 * big, -2);
-    sheet.next();
-    sheet.box(-12 * big, -4, 5, 4, sole);
-    sheet.limb(w, near, -7 * big, -6, 10 * big, -2);
-    sheet.next();
-    sheet.box(9 * big, -4, 6, 4, sole);
+    const high = big > 1 ? 7 : 5;
+    /** From a hip to a shoe on the other side: what is on top is lit, and what is on the floor is not. */
+    const shin = (c: Ramp, from: number, to: number, y: number) => {
+      const [lit, own, , dark, deep] = tonesOf(c);
+      const way = Math.sign(to - from);
+      sheet.next();
+      facet(sheet, own, from, y - high, to - way * 3, y - high + 2, to, y - 3, to, y, from, y);
+      facet(sheet, lit, from, y - high, to - way * 3, y - high + 2, to - way, y - 3, from, y - high + 2);
+      facet(sheet, dark, from, y - 2, to, y - 2, to, y, from, y);
+      crease(sheet, deep, from + way * high, y - 3, from + way * high * 1.5, y - high + 2);
+    };
+    const shod = (x: number, wide: number) => {
+      sheet.next();
+      sheet.box(x, -5, wide, 5, sole);
+      sheet.box(x, -5, wide, 1, towards(sole, SUN, 0.3));
+      sheet.box(x, 0, wide, 1, DUSK);
+    };
+    sheet.modelled = true;
+    shin(far, 7 * big, -8 * big, 0);
+    shod(-12 * big, 5);
+    shin(near, -8 * big, 10 * big, 1);
+    shod(9 * big, 6);
     laps.set(who, (lap = sheet.finish()));
   }
   stamp(ctx, lap.canvas, x, y + 2, lap.ox, lap.oy);

@@ -21,7 +21,7 @@ import { drawCaller, drawMum, inTheBox, MUM_WORDS, onThePhone } from './mum';
 import { CAPTION, drawPromises, reading } from './papers';
 import { inked, PIXEL, stamp, within } from './pixels';
 import { paco } from './paco';
-import { bathing, BURN, ENTRY, H, hatted, headIn, HEADS, held, HURLED, PLACE_NAMES, seated, SETTLED as MOVED_IN, SPLASH, STEEPLE, W } from './places';
+import { BANK, bathing, BURN, ENTRY, H, hatted, headIn, HEADS, held, HURLED, PLACE_NAMES, seated, SETTLED as MOVED_IN, SPLASH, STEEPLE, W } from './places';
 import { createFog, murk, whole, type Murk } from './fog';
 import { createShop } from './keeping';
 import { kissing } from './kiss';
@@ -182,8 +182,8 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
     if (held(paco)) return { x: paco.x - 36, y: paco.y - 56, to: paco.x - 36, beside: true };
     if (bathing(s, paco)) return { x: BURN[0], y: 278, from: camera };
     const troll = headIn(s, 'troll')![0];
-    if (paco.x < troll && troll - paco.x < 140) return { x: paco.x, y: paco.y - TALL[0], to: troll - 48 };
-    if (paco.x > troll && paco.x - troll < 200) return { x: paco.x, y: paco.y - TALL[0], from: troll + 48 };
+    if (paco.x < troll && troll - paco.x < 140) return { x: paco.x, y: paco.y - TALL[0], to: troll - 34 };
+    if (paco.x > troll && paco.x - troll < 200) return { x: paco.x, y: paco.y - TALL[0], from: troll + 100 };
   }
   // Two people going round and round have the one place for their words, over both of them.
   if (stage === 'pub' && s.dance && (who === 'paco' || who === 'fernando' || who === s.dance)) return { x: DANCE[0], y: s.dance === 'donkey' ? 184 : 202 };
@@ -203,6 +203,8 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
   if (line === 'throw.hup') return { x: 702, y: 158 };
   if (up && who === 'crowd') return { x: camera + W / 2, y: 312 };
   const head = s.away ? CLOSE[who] : headIn(s, who);
+  // He turns round to whoever has gone past him, and his head is a long way out in front.
+  if (stage === 'hill' && who === 'troll' && !s.away && s.flags.crossed && head && paco.x > BANK + 20) return { x: 2 * BANK - head[0], y: head[1] };
   if (!head) return { x: camera + W / 2, y: 90 };
   return { x: head[0], y: head[1], to: up ? 1020 : undefined };
 }
@@ -804,14 +806,16 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (outdoors(stage)) {
       const gone = since(f);
       const lifting = turned?.from === 'fog' && gone < LIFTS;
-      // With a troll in front of him it opens round the two of them as well.
-      const atBridge = stage === 'hill' && f.paco.x > 150 && f.paco.x < 300 ? 50 : 0;
+      // With a troll beside him it opens round the two of them, and as high as the taller, more of it with every step nearer.
+      const off = (s.flags.crossed ? BANK : 336) - f.paco.x;
+      const beside = stage === 'hill' ? Math.max(0, Math.min(1, (230 - Math.abs(off)) / 100)) : 0;
       const out = weather === 'fog' ? set.murk : lifting ? baked(stage, 'fog').murk : null;
       if (whole(out)) {
         fog.draw(ctx, out, s, t, cam, {
-          him: deal ? SEAT + 62 : f.paco.x + atBridge * 1.1,
-          wide: deal ? 70 : atBridge,
-          open: lifting ? 1.5 + Math.floor((gone / LIFTS) * 6) * 0.75 : weather === 'fog' && turned ? 1 + Math.floor(Math.max(0, 1 - gone / LIFTS) * 6) * 0.75 : atBridge ? 1.4 : 1,
+          him: deal ? SEAT + 62 : f.paco.x + beside * Math.max(-55, Math.min(55, off)),
+          wide: deal ? 70 : beside * 50,
+          high: 1 + beside * 0.45,
+          open: lifting ? 1.5 + Math.floor((gone / LIFTS) * 6) * 0.75 : weather === 'fog' && turned ? 1 + Math.floor(Math.max(0, 1 - gone / LIFTS) * 6) * 0.75 : 1 + beside * 0.4,
           blank,
           lifting,
           // As much of her as he is ever going to see on a day like this.

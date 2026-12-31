@@ -4,8 +4,9 @@
  * others are, larger, because nobody looks at her from across a street.
  */
 import { drawHat } from './animals';
-import { mouthAt, ramp, rgb, Sheet, towards, type Paint, type Picture, type Ramp } from './figure';
+import { mouthAt, rgb, Sheet, type Paint, type Picture, type Ramp } from './figure';
 import type { LineKey } from './lines/en';
+import { arm as sleeved, crease, facet, hand as palmed, type Grip } from './limbs';
 import { glow, oval, poly, slab, stamp, within, type Ctx } from './pixels';
 import { bulge, FAR_JEANS, HEAD as FACE, JEANS, OPEN as SAYS, PAINT as BODY, SHIRT, shoe, SKIN as SKIN_OF, TRUNK } from './paco';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
@@ -64,41 +65,41 @@ const EYES_SHUT = rowsOf(`
   xhhhxhxssdSSSSSSSSSS....
   xHHhxxssSdlSSSlSlSSln...
   hHhxhxdsSdSlllSSSllSnn..`);
-/* Q q u her housecoat with its flowers f; W its collar; A a c R a gingham apron with a red edge. */
+/* Q q u her housecoat with its flowers f; W its collar; A a c C R a gingham apron with a red edge. */
 const COAT = rowsOf(`
-  .........dsSSSs.........
-  ......QQQWdsSSWQQq......
-  ....QQQqqWWdsWWqQqqu....
-  ...QQqqRqqWWWWqqqRqquu..
-  ..QQqqqRAqqWWqqqARqqquu.
-  ..QqqfqRAAAAAAAAARqfqqu.
-  .QQqqqqRAAcAAcAAcRqqqquu
-  .QqqqqqRcccccccccRqqqquu
-  .QqfqqqRAAcAAcAAcRqqfquu
-  .QqqqqqRAAcAAcAAcRqqqquu
-  .qqqqqqRcccccccccRqqqqu.
-  ..qqfqRAAAcAAcAAcARqfqu.
-  ..uRRRRRRRRRRRRRRRRRRu..
-  ..QqRAAcAAcAAcAAcAARqu..
-  .QqqRcccccccccccccRRqqu.
-  .QqfRAAcAAcAAcAAcAaRfqu.
-  .QqqRAAcAARRRRRcAAaRqqu.
-  QqqqRccccRcccccRccaRqqqu
-  QqfqRAAcARAcAAcRAAaRqfqu
-  QqqqRAAcARAcAAcRAAaRqqqu
-  QqqqRccccRRRRRRRccaRqqqu`);
+  .........ddsSSs.........
+  ......QQWddddsWWqq......
+  ....QQQqqWWddWWqqqqu....
+  ...QQQqRqqWWWWqqRqquuu..
+  ..QQQqqRAAAWWAaaRqqquuu.
+  ..QQqqqRAAcAAcAaRqqquuu.
+  .QQQqffRAAcAAcAaRqffquuu
+  .QQqqffRccccccCCRqffquuu
+  .QQqqqqRAAcAAcaaRqqqquuu
+  .QQqqqqRAAcAAcaaRqqqquuu
+  .QQffqqRccccccCCRqqqffuu
+  ..QffqqRaaCaaCaaRqqqffu.
+  ..uRRRRRRRRRRRRRRRRRRuu.
+  ..QQRaaCaaCaaCaaCaaRquu.
+  .QQqRccccccccccccCCRqquu
+  .QffRAAcAAcAAcAAcaaRqffu
+  .QffRAAcRRRRRRRRcaaRqffu
+  QQqqRcccRccccCCRCCCRqquu
+  QQqqRAAcRAAcAAcRcaaRqquu
+  QffqRAAcRAAcAAcRcaaRffuu
+  QffqRcccRRRRRRRRCCCRffuu`);
 const PAINT: Readonly<Record<string, Paint>> = {
   H: rgb('#8a5a48'), h: rgb('#613a38'), x: rgb('#3f2630'), g: rgb('#c9bcb8'), S: rgb('#f4c4a0'), s: rgb('#dc9f80'), d: rgb('#b4745f'), l: rgb('#8a4c48'), b: rgb('#4a2a30'),
   e: [255, 253, 246], k: [34, 24, 40], r: rgb('#ee9484'), n: rgb('#ffd9b8'), o: rgb('#fffaf0'), R: rgb('#c9364a'), M: [88, 24, 38], T: [218, 98, 96], E: [250, 244, 232],
-  Q: rgb('#8cc4d6'), q: rgb('#5f9fb8'), u: rgb('#40728f'), f: rgb('#fff2c0'), W: rgb('#fffaf0'), A: rgb('#fffdf4'), a: rgb('#d8d3dc'), c: rgb('#f0b4a8')
+  Q: rgb('#8cc4d6'), q: rgb('#5f9fb8'), u: rgb('#40728f'), f: rgb('#fff2c0'), W: rgb('#fffaf0'), A: rgb('#fffdf4'), a: rgb('#cfc5d6'), c: rgb('#f2aea4'), C: rgb('#c98592')
 };
-const SLEEVE = ramp('#7ab4c8', '#4f8aa6');
-const FAR_SLEEVE = ramp('#5f9fb8', '#40728f');
-const SKIN = ramp('#f0ba96', '#cc8c70');
-const FAR_SKIN = ramp('#dda284', '#b4745f');
-const BAKELITE = ramp('#4a4258', '#2a2436');
-const WOOD: Ramp = ramp('#c98f50', '#96602f');
-const BOWL = ramp('#f6ead0', '#cbb79c');
+const SLEEVE: Ramp = [rgb('#a4d6e4'), rgb('#6bacc4'), rgb('#3d6f90')];
+const FAR_SLEEVE: Ramp = [rgb('#7cb8cc'), rgb('#558fac'), rgb('#33597c')];
+const SKIN: Ramp = [rgb('#ffd6b4'), rgb('#eeb08c'), rgb('#ad6a56')];
+const FAR_SKIN: Ramp = [rgb('#efb896'), rgb('#d8967a'), rgb('#96564c')];
+const BAKELITE: Ramp = [rgb('#7f7596'), rgb('#443b56'), rgb('#231c30')];
+const WOOD: Ramp = [rgb('#eabb78'), rgb('#c28646'), rgb('#7e4c2c')];
+const BOWL: Ramp = [rgb('#fffaea'), rgb('#e6d6bc'), rgb('#a8927f')];
 
 /** Up in arms, telling the receiver to its face, stirring, looking in the oven, shouting to the rest of the house, and a hand on her heart, which does not last. */
 export type Mood = 'up' | 'point' | 'stir' | 'oven' | 'away' | 'heart';
@@ -112,49 +113,48 @@ export const moodFor = (line: LineKey | null): Mood => (line && MOODS[line]) || 
 type At = readonly [number, number];
 /** For each mood: the near elbow and hand, which has the receiver, and the far ones, which have the spoon if there is an end of it to give. */
 const ARMS: Record<Mood, readonly [At, At, At, At, At | null]> = {
-  up: [[-14, 12], [-8, -4], [14, 4], [14, -6], [18, -19]],
-  point: [[-15, 11], [-19, 1], [12, 11], [3, 9], [-9, 2]],
-  stir: [[-14, 12], [-8, -4], [14, 9], [11, 4], [15, 14]],
-  oven: [[14, 12], [8, -1], [-16, 10], [-20, 14], null],
-  away: [[-14, 12], [-15, 3], [14, 6], [15, -4], [17, -17]],
-  heart: [[-14, 12], [-8, -4], [13, 12], [2, 9], null]
+  up: [[-14, 13], [-8, -4], [15, 6], [15, -7], [18, -22]],
+  point: [[-14, 13], [-20, 1], [14, 13], [3, 10], [-9, 2]],
+  stir: [[-14, 13], [-8, -4], [16, 13], [12, 3], [15, 14]],
+  oven: [[15, 13], [9, -2], [-15, 13], [-25, 16], null],
+  away: [[-15, 13], [-16, 1], [15, 6], [16, -7], [18, -21]],
+  heart: [[-14, 13], [-8, -4], [14, 14], [1, 9], null]
 };
 
 /** `lift` is what she says it with, or how far round the bowl she has got. */
-function build(mood: Mood, mouth: 0 | 1 | 2, lift: number, breath: number, shut: boolean): Picture {
+export function motherAs(mood: Mood, mouth: 0 | 1 | 2, lift: number, breath: number, shut: boolean): Picture {
   const sheet = new Sheet(-1, 72, 66);
   const up = -COAT.length - breath;
   const [ne, nh, fe, fh, tip] = ARMS[mood];
   const by = mood === 'stir' || mood === 'heart' || mood === 'oven' ? 0 : lift;
   const round = mood === 'stir' ? lift : 0;
-  const arm = (x: number, sleeve: Ramp, skin: Ramp, e: At, h: At, rise: number) => {
-    sheet.limb(4, skin, (e[0] + h[0]) / 2, up + (e[1] + h[1]) / 2 - rise, h[0], up + h[1] - rise);
-    sheet.limb(6, sleeve, x, up + 6, e[0], up + e[1], e[0] + (h[0] - e[0]) * 0.35, up + e[1] + (h[1] - e[1]) * 0.35);
-  };
-  const fist = (skin: Ramp, [x, y]: At, rise: number) => {
-    sheet.next();
-    sheet.box(x - 2, up + y - 2 - rise, 5, 5, skin);
-    for (const j of [0, 2]) sheet.box(x - 1, up + y - 1 + j - rise, 3, 1, towards(skin[1], skin[2], 0.5));
-  };
+  const arm = (x: number, sleeve: Ramp, skin: Ramp, e: At, h: At, rise: number, grip?: Grip) =>
+    sleeved(sheet, { from: [x, up + 6], elbow: [e[0], up + e[1]], hand: [h[0], up + h[1] - rise], sleeve, skin, w: 7, bare: 5, ends: 'rolled', grip, size: 2 });
   const spoon = () => {
     if (!tip) return;
-    sheet.limb(2, WOOD, fh[0] + round + (fh[0] - tip[0]) * 0.4, up + fh[1] + (fh[1] - tip[1]) * 0.4 - by, tip[0] + round, up + tip[1] - by);
+    const [x, y] = [tip[0] + round, up + tip[1] - by];
+    const [hx, hy] = [fh[0] + round, up + fh[1] - by];
+    const [bx, ey] = [hx + (hx - tip[0]) * 0.4, hy + (hy - (up + tip[1] - by)) * 0.4];
     sheet.next();
-    const flat = mood === 'point';
-    sheet.box(tip[0] - (flat ? 6 : 2), up + tip[1] - (flat ? 3 : 5) - by, flat ? 7 : 5, flat ? 5 : 6, WOOD);
-    sheet.box(tip[0] - (flat ? 7 : 1), up + tip[1] - (flat ? 2 : 6) - by, flat ? 9 : 3, flat ? 3 : 8, WOOD);
+    crease(sheet, WOOD[2], bx + 1, ey, x + 1, y);
+    crease(sheet, WOOD[0], bx, ey, x, y);
+    sheet.next();
+    if (mood === 'point') {
+      facet(sheet, WOOD[1], x + 1, y - 2, x - 5, y - 3, x - 8, y - 1, x - 8, y + 2, x - 5, y + 3, x + 1, y + 2);
+      facet(sheet, WOOD[0], x + 1, y - 2, x - 5, y - 3, x - 8, y - 1, x - 8, y, x + 1, y - 1);
+      facet(sheet, WOOD[2], x - 6, y, x - 1, y, x - 2, y + 2, x - 5, y + 2);
+    } else {
+      facet(sheet, WOOD[1], x - 1, y + 2, x - 3, y - 1, x - 3, y - 5, x - 1, y - 7, x + 2, y - 7, x + 4, y - 5, x + 4, y - 1, x + 2, y + 2);
+      facet(sheet, WOOD[0], x - 1, y + 2, x - 3, y - 1, x - 3, y - 5, x - 1, y - 7, x, y - 7, x - 1, y - 4);
+      facet(sheet, WOOD[2], x + 1, y - 5, x + 3, y - 4, x + 3, y - 1, x + 1, y + 1);
+    }
   };
-  const far = () => {
-    const h: At = [fh[0] + round, fh[1]];
-    arm(8, FAR_SLEEVE, FAR_SKIN, fe, h, by);
-    fist(FAR_SKIN, h, by);
-  };
+  const far = () => arm(8, FAR_SLEEVE, FAR_SKIN, fe, [fh[0] + round, fh[1]], by, 'fist');
   // One hand on the cooker to bend down by, so it is the other one that has the receiver.
   const bent = mood === 'oven';
   const front = mood !== 'up' && mood !== 'away' && !bent;
   if (bent) {
-    arm(-9, SLEEVE, SKIN, fe, fh, 0);
-    fist(SKIN, fh, 0);
+    arm(-9, SLEEVE, SKIN, fe, fh, 0, 'flat');
   } else if (!front) {
     spoon();
     far();
@@ -169,10 +169,8 @@ function build(mood: Mood, mouth: 0 | 1 | 2, lift: number, breath: number, shut:
   if (turned) rows = rows.map(r => [...r].reverse().join(''));
   draw(sheet, PAINT, rows, bent ? -15 : turned ? -11 : -13, up - 20 + (mood === 'heart' ? 1 : bent ? 4 : 0));
   if (mood === 'heart') {
-    sheet.limb(4, FAR_SKIN, 11, up + 12, 1, up + 9);
-    sheet.box(-5, up + 7, 7, 4, FAR_SKIN);
-    for (const j of [8, 10]) sheet.box(-5, up + j, 4, 1, towards(FAR_SKIN[1], FAR_SKIN[2], 0.5));
-    sheet.limb(6, FAR_SLEEVE, 8, up + 6, 13, up + 12, 9, up + 12);
+    arm(8, FAR_SLEEVE, FAR_SKIN, fe, fh, 0);
+    palmed(sheet, FAR_SKIN, fh[0], up + fh[1], 'flat', 2, -1);
   } else if (front) {
     spoon();
     far();
@@ -181,18 +179,25 @@ function build(mood: Mood, mouth: 0 | 1 | 2, lift: number, breath: number, shut:
     // What is in it is nobody's business until it is on the table.
     sheet.next();
     sheet.box(5, up + 12, 21, 2, BOWL[0]);
+    sheet.box(21, up + 13, 5, 1, BOWL[2]);
     sheet.next();
-    sheet.taper(BOWL, up + 14, 6, 25, up + 23, 10, 21);
-    sheet.box(6, up + 16, 19, 2, rgb('#5f9fb8'));
+    facet(sheet, BOWL[1], 6, up + 14, 25, up + 14, 24, up + 18, 20, up + 23, 11, up + 23, 7, up + 18);
+    facet(sheet, BOWL[0], 6, up + 14, 11, up + 14, 11, up + 18, 13, up + 23, 11, up + 23, 7, up + 18);
+    facet(sheet, BOWL[2], 20, up + 14, 25, up + 14, 24, up + 18, 20, up + 23, 17, up + 23, 20, up + 18);
+    sheet.box(7, up + 16, 4, 2, rgb('#8fc8da'));
+    sheet.box(11, up + 16, 9, 2, rgb('#5f9fb8'));
+    sheet.box(20, up + 16, 4, 2, rgb('#3f6f90'));
   }
   // The receiver, and the hand that has it.
   arm(bent ? 8 : -9, bent ? FAR_SLEEVE : SLEEVE, bent ? FAR_SKIN : SKIN, ne, nh, 0);
   const [hx, hy] = [nh[0], up + nh[1]];
-  sheet.limb(3, BAKELITE, hx - 1, hy - 7, hx + 1, hy + 5);
-  sheet.join();
-  sheet.box(hx - 1, hy - 9, 5, 4, BAKELITE);
-  sheet.box(hx, hy + 4, 6, 4, BAKELITE);
-  fist(bent ? FAR_SKIN : SKIN, nh, 0);
+  sheet.next();
+  // An ear, a mouth and a handle, all of it cast in one.
+  facet(sheet, BAKELITE[1], hx - 2, hy - 8, hx, hy - 10, hx + 5, hy - 10, hx + 5, hy - 5, hx + 2, hy - 5, hx + 2, hy + 5, hx + 6, hy + 5, hx + 6, hy + 9, hx, hy + 9, hx - 2, hy + 7);
+  facet(sheet, BAKELITE[0], hx - 2, hy - 8, hx, hy - 10, hx + 5, hy - 10, hx + 5, hy - 9, hx, hy - 8, hx - 1, hy + 7, hx - 2, hy + 7);
+  sheet.box(hx + 4, hy - 9, 1, 4, BAKELITE[2]);
+  sheet.box(hx + 1, hy + 8, 5, 1, BAKELITE[2]);
+  palmed(sheet, bent ? FAR_SKIN : SKIN, hx, hy, 'fist', 2);
   return sheet.finish();
 }
 
@@ -202,7 +207,7 @@ function mother(mood: Mood, talking: boolean, clock: number): Picture {
   const key = [mood, mouth, mood === 'stir' ? Math.round(Math.sin(clock * 3.4) * 2) : talking ? Math.round(Math.sin(clock * 6) * 1.5) : 0, Math.sin(clock * 1.9) > 0.3 ? 1 : 0, Math.sin(clock * 1.7) > 0.98] as const;
   const name = key.join();
   let made = kept.get(name);
-  if (!made) kept.set(name, (made = build(...key)));
+  if (!made) kept.set(name, (made = motherAs(...key)));
   return made;
 }
 

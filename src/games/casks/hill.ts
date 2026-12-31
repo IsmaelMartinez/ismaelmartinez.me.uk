@@ -5,11 +5,12 @@
 import { hash01 } from '../engine';
 import { drawHat } from './animals';
 import { at, flowers, front, oval, poly, slab, stroke, tone, tuft, under, within, words, type Ctx } from './brush';
-import { drawCowHome, FLEECE, judge } from './flock';
+import { drawCowHome } from './cow';
+import { FLEECE, judge } from './flock';
 import type { Shapes } from './fog';
 import { paco } from './paco';
 import { drawSheep, person } from './people';
-import { bathing, BURN, H, held, STONES, WIDTH } from './places';
+import { BANK, bathing, BURN, H, held, STONES, WIDTH } from './places';
 import { inked, PIXEL, stamp } from './pixels';
 import type { Frame } from './render';
 import type { Speaker, Weather } from './story';
@@ -1075,7 +1076,7 @@ const moodOf = (key: string): Mood | undefined => {
   return some ? some[[...key].reduce((n, c) => (n * 7 + c.charCodeAt(0)) % 997, 0) % some.length] : MOODS[key];
 };
 /** Where he stands on his bridge, and off it. */
-const POSTS = { bridge: 336, bank: 440, goat: 498 } as const;
+const POSTS = { bridge: 336, bank: BANK, goat: 498 } as const;
 /** When he last had his hands over the goat's ears, which he has to come back from. */
 let covered = -9;
 
@@ -1143,10 +1144,10 @@ function trollAt(ctx: Ctx, f: Frame, speaks: boolean): void {
 function cups(ctx: Ctx, x: number, y: number, way: 1 | -1): void {
   inked(ctx, 'cups', way, x, y, [16, 18, 16, 18], c => {
     const p = (color: string, ...pts: number[]) => poly(c, color, ...pts.map((v, i) => (i % 2 ? v : v * way)));
-    p('#7d808a', -10, 14, -12, -8, -4, -16, 6, -14, 12, -4, 12, 8, 4, 16);
-    p('#a9aeaa', -9, 12, -11, -7, -4, -14, 4, -12, 6, 2, 0, 14);
-    for (const j of [-8, -2, 4]) stroke(c, '#62626f', 2, 2 * way, j, 12 * way, j + 1);
-    p('#c9ccc4', -9, -6, -4, -12, 0, -11, -6, -3);
+    p('#6a4676', -10, 14, -12, -8, -4, -16, 6, -14, 12, -4, 12, 8, 4, 16);
+    p('#94658a', -9, 12, -11, -7, -4, -14, 4, -12, 6, 2, 0, 14);
+    for (const j of [-8, -2, 4]) stroke(c, '#4a315f', 2, 2 * way, j, 12 * way, j + 1);
+    p('#c795a6', -9, -6, -4, -12, 0, -11, -6, -3);
   });
 }
 
@@ -1156,7 +1157,8 @@ function goatAt(ctx: Ctx, f: Frame, speaks: boolean): void {
   const bleats = f.cued?.name === 'bleat';
   const what: Goat = rings(f) ? 'prays' : key === 'take.goat' ? 'limp' : key === 'goat.ha' || (bleats && duel) ? 'laughs' : speaks || bleats ? 'bleats' : key.startsWith('tv.') || key.startsWith('cv.') ? 'stares' : 'chews';
   const back = key === 'goat.back' ? (f.still ? 1 : Math.min(1, f.line!.age * 2)) : 0;
-  person(ctx, 516 + back * 18, 302, GOATS[what], { face: f.paco.x > 540 ? 1 : -1, clock: speaks ? f.clock : passing(f), talking: speaks || bleats || what === 'laughs' });
+  // He takes up more of the bank than he did of the bridge.
+  person(ctx, 516 + back * 18 + (f.story.flags.crossed ? 26 : 0), 302, GOATS[what], { face: f.paco.x > 540 ? 1 : -1, clock: speaks ? f.clock : passing(f), talking: speaks || bleats || what === 'laughs' });
 }
 
 /** How often he has to have been in before somebody does something about it. */
@@ -1378,8 +1380,10 @@ export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says:
   // Behind it, for as long as he has his hands over its ears.
   const deaf = f.line?.key === 'tro.sorry3';
   if (deaf) trollAt(ctx, f, says('troll'));
+  const cupped = deaf && (f.still || f.line!.age > 0.6);
+  if (cupped) cups(ctx, 486, 216, 1);
   goatAt(ctx, f, says('goat'));
-  if (deaf && (f.still || f.line!.age > 0.6)) for (const [x, way] of [[474, 1], [522, -1]] as const) cups(ctx, x, 230, way);
+  if (cupped) cups(ctx, 516, 232, -1);
   if ((f.story.count.burn ?? 0) >= REGULAR) at(ctx, 0, 0, PIXEL, () => steps(ctx));
   if (!deaf) trollAt(ctx, f, says('troll'));
   at(ctx, 0, 0, PIXEL, () => marks(ctx, f));

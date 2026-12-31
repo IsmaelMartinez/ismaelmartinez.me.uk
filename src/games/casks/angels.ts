@@ -8,6 +8,7 @@ import { hash01 } from '../engine';
 import type { Ctx } from './brush';
 import { ramp, rgb, Sheet, type Look, type Moment, type Paint, type Picture, type Ramp } from './figure';
 import type { LineKey } from './lines/en';
+import { arm as limb, crease, facet, hand as palmed, shank, tonesOf, type Grip } from './limbs';
 import { inked, oval, poly, slab, stroke } from './pixels';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import { mix, picture } from './tones';
@@ -51,47 +52,52 @@ const GORDON_OPEN: Record<1 | 2, string> = {
   .....ddtMTTTt.....`
 };
 const GORDON_TRUNK = `
-  ........dsSSSs........
-  .....SSxdssSSxSSs.....
-  ...SSSSxxdsSxxSSSs....
-  ..SSSSxxxxxxxxxSSSs...
-  ..SSSxxxxxxxxxxxSSs...
-  .SSSsxxxxxxxxxxxxssd..
-  .SSsxxxxxxxxxxxxxxsd..
-  .SsxxxxxxxxxxxxxxxXXd.
-  .sxxxxxxxxxxxxxxxxxXX.
-  .xxxxxxxxxxxxxxxxxxxXX
-  .xxxxxxxxxxxxxxxxxxxXX
-  .xxxxxxxxxxxxxxxxxxXXX
-  ..vVVvVVvVVvVVvVVvvvv.
-  ..SSSSSSSSSSoSSSSSSss.
-  ...ssSSSSSSSSSSSSsss..
-  ...JjJJjJJjJJjJJjJj...`;
+  ........ddsss.........
+  .....SSxddsssxss......
+  ...SSSsxdddddXssss....
+  ..SSSsxxxddddxXsssd...
+  .SSSsxxxxxxxxxXXsdd...
+  .SSssxxxxxxxxxxXXsdd..
+  .SssxxxxxxxxxxxXXXdd..
+  .ssxxxxxxxxxxxxXXXXd..
+  .sxxxxxxxxxxxxxXXXXX..
+  .xxxxxxxxxxxxxxXXXXXX.
+  .xxxxxxxxxxxxxxXXXXXX.
+  .VVVVVVVVVVVVVVvvvvvv.
+  ..SSSSSSSSSSossssssdd.
+  ..sSSSSSSSSSosssssddd.
+  ...ddddddddddddddddd..
+  ...JJjJJJjJJJjjJjjJjj.`;
 /** A vest made mostly of holes, which is what keeps one warm. */
-const knitted = (rows: string[]): string[] => rows.map((row, j) => [...row].map((c, i) => (c === 'x' || c === 'X' ? ((i + j) % 5 === 0 || (i - j + 40) % 5 === 0 ? (c === 'x' ? 'V' : 'v') : c === 'x' ? 's' : 'd') : c)).join(''));
+const knitted = (rows: string[]): string[] => rows.map((row, j) => [...row].map((c, i) => {
+  if (c !== 'x' && c !== 'X') return c;
+  // It hangs over what he keeps under it.
+  const string = i % 3 === 1 || (j + (i > 4 && i < 15 ? 0 : 1)) % 3 === 0;
+  return c === 'x' ? (string ? 'V' : 's') : string ? 'v' : 'd';
+}).join(''));
 
 /*
  * H h D  a nest    e E  what somebody has laid in it    Y y  her halo, up out of the way, like sunglasses
  * the rest as in him
  */
 const REMEI_HEAD = `
-  .......H....h........
-  ..h...HHhh.hH...H....
-  ...hhHHhhhhhhhhee.H..
-  ..hHHhhhhDhhhheEEehH.
-  .HHhhhDDhhhhhheEEehh.
+  ....HH......hh.......
+  ..HHHhh..HHhhD.......
+  ...HHHhhhhhhhhee.....
+  .HHhhhhhDhhhheEEe....
+  HHhhhDDhhhhhheEEehh..
   .HhhDDhhhhHHhhheehhD.
-  HhhDhhhHHHhhhhDDhhhDh
-  .hhhhYYYYYYYYYYYhhhD.
-  .hhYYyyyyyyyyyyyYYhDD
-  hhhYyhhhDDDDhhhhyyhD.
-  .hDhyyyyyyyyyyyyyhhDh
-  .HhhDhDSSSSSSSDhDhhD.
-  ..hDhDSbbSSSSbbDDhhD.
-  .hhhDDSSSSSSSSSSDhDh.
+  .HhDhhhHHHhhhhDDhhDDD
+  HHhhhYYYYYYYYYYYhhhD.
+  .hhYYyyyyyyyyyyyYYhD.
+  .hhYyhhhDDDDhhhhyyhDD
+  .hDhyyyyyyyyyyyyyhhD.
+  HHhhDhDSSSSSSSDhDhhD.
+  .hhDhDSbbSSSSbbDDhhDD
+  ..hhDDSSSSSSSSSSDhDD.
   ..hhDsSllllSSllllDhD.
-  .H.DdsSwwkkSSwwkkSD..
-  ...hddSSuuuSSSuuuSn..
+  .HHDdsSwwkkSSwwkkSDD.
+  .hhhddSSuuuSSSuuuSn..
   ....ddSSSuuSSSSuSnn..
   .....ddSSSSSSSSSnnn..
   .....ddpSSSSSSSSnn...
@@ -109,22 +115,22 @@ const REMEI_OPEN: Record<1 | 2, string> = {
   ........ddsTTTs......`
 };
 const REMEI_TRUNK = `
-  .....dsSs......
-  ....SdssSS.....
-  ..LLLSdsSLLLL..
-  .LNNLLLsLLLnnL.
-  .NNNnNLLLNnnnq.
-  .NNnnNnLnNnnnq.
-  .NnnnNnnnNnnqq.
-  ..NnnNnnnNnnq..
-  ..NnnNnnnNnnq..
-  ..NnnNnnnNnnq..
-  ..NnnNnnnNnnq..
-  .NNnnNnnnNnnqq.
-  .NnnnNnnnNnnnq.
-  .NnnNnnnnnNnnqq
-  NNnnNnnnnnNnnnq
-  NnnnNnnnnnNnnnq`;
+  .....ddss......
+  ....ddddss.....
+  ..LLLdddsLLL...
+  .LLNLLdLLNnqq..
+  LLNNNnLLnnnnqq.
+  LNNNNnnNnnnnqq.
+  LNNNnnnNnnnqqq.
+  .NNNnnnNnnnqqq.
+  .LNNnnnNNnnqq..
+  .LNNqnnNNnqqq..
+  .LNNqnnNNnqnq..
+  .LNNqnNNNnqnqq.
+  LNNNqnNNNnqnqq.
+  LNNqnnNNnnqnqqq
+  LNNqnnNNnqnnqqq
+  LNNqnnNNnqnnqqq`;
 const paints = (c: Record<string, string>): Record<string, Paint> => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, rgb(v)]));
 const GORDON_PAINT = paints({
   H: '#d98a56', h: '#b0663c', D: '#74402c', S: '#f3bd98', s: '#dd9c7a', d: '#b06e58', n: '#ffa890', r: '#ffe9d0', b: '#8a4c30', l: '#cf8f74', w: '#fff2ea', k: '#2a1c30', u: '#a87488', p: '#ec8a74', t: '#c69a88', m: '#7c4040', M: '#5c1828', T: '#d66262', E: '#faf4e8',
@@ -195,25 +201,50 @@ const POSES: Readonly<Record<Attitude, Pose>> = {
   cross3: { near: [3, 6, 10, 2, 'flat'], far: [6, 4, 7, 0, 'fist'], mien: 'meek', bottle: 'far' }
 };
 
-const FEATHER: Ramp = [rgb('#ffffff'), rgb('#ece6ea'), rgb('#b9aec6')];
-const FAR_FEATHER: Ramp = [rgb('#e2dbe4'), rgb('#cbc1d2'), rgb('#9688a8')];
+const FEATHER: Ramp = [rgb('#ffffff'), rgb('#e4dce8'), rgb('#a597b8')];
+const FAR_FEATHER: Ramp = [rgb('#d6cddc'), rgb('#b7aac4'), rgb('#7e6f98')];
+/** One feather: straight to near its end, and then a point; dark on the side that lies under the next. */
+function quill(sheet: Sheet, c: Ramp, x: number, y: number, a: number, long: number, wide: number, side: 1 | -1): void {
+  const [ux, uy] = [side * Math.cos(a), Math.sin(a)];
+  const at = (k: number, w: number) => [Math.round(x + ux * long * k + uy * w), Math.round(y + uy * long * k - ux * w)];
+  const h = wide / 2;
+  sheet.next();
+  facet(sheet, c[1], ...at(0, -h), ...at(0.8, -h), ...at(1, 0), ...at(0.86, h), ...at(0, h));
+  // The light is to the left of all of them, whichever way they point.
+  const lit = uy > 0.4 ? -1 : side;
+  facet(sheet, c[2], ...at(0, lit * -h), ...at(0.8, lit * -h), ...at(0.98, 0), ...at(0.6, lit * -h + lit * 1.6), ...at(0, lit * -h + lit * 1.6));
+  facet(sheet, c[0], ...at(0, lit * h), ...at(0.8, lit * h), ...at(0.7, lit * (h - 2)), ...at(0, lit * (h - 2)));
+}
 /** One wing out of a shoulder: a bent arm, and feathers all the way along it, one of them always pointing somewhere else. */
 function wing(sheet: Sheet, side: 1 | -1, x: number, y: number, open: number, seed: number): void {
   const c = side > 0 ? FAR_FEATHER : FEATHER;
+  sheet.modelled = true;
   const to = (a: number, b: number) => a + (b - a) * open;
   const [ex, ey] = [x + side * to(8, 12), y - to(5, 13)];
-  const [tx, ty] = [x + side * to(11, 24), y - to(1, 17)];
-  const n = 8;
-  for (let i = 0; i <= n; i++) {
-    const k = i / n;
-    const [fx, fy] = k < 0.5 ? [x + (ex - x) * k * 2, y + (ey - y) * k * 2] : [ex + (tx - ex) * (k * 2 - 1), ey + (ty - ey) * (k * 2 - 1)];
+  const [tx, ty] = [x + side * to(12, 24), y - to(1, 17)];
+  const on = (k: number): readonly [number, number] => (k < 0.5 ? [x + (ex - x) * k * 2, y + (ey - y) * k * 2] : [ex + (tx - ex) * (k * 2 - 1), ey + (ty - ey) * (k * 2 - 1)]);
+  const odd = 1 + (seed % 3);
+  // Open, there is more of the arm to hang them from, and no daylight between them.
+  const many = open > 0.4 ? 8 : 5;
+  for (let i = 0; i < many; i++) {
+    const k = i / (many - 1);
     // Straight down when they are shut, and round to level at the tip when they are not.
-    const bent = i === 3 + (seed % 3) ? 0.7 : 0;
-    const a = Math.PI / 2 - to(0.05 + k * 0.12, k * 1.45) - bent + (hash01(seed + i, 5) - 0.5) * 0.24;
-    const long = to(11 + Math.sin(k * Math.PI) * 5, 9 + k * 8) + hash01(seed + i, 7) * 2;
-    sheet.limb(3, c, fx, fy, fx + side * Math.cos(a) * long, fy + Math.sin(a) * long);
+    const bent = i === odd ? to(0.4, 0.25) : 0;
+    const a = Math.PI / 2 - to(0.05 + k * 0.25, k * k * 1.15) - bent + (hash01(seed + i, 5) - 0.5) * 0.14;
+    quill(sheet, c, ...on(k), a, to(13 + Math.sin(k * Math.PI) * 5, 9 + k * 9) + hash01(seed + i, 7) * 2, 6, side);
   }
-  sheet.limb(4, c, x, y, ex, ey, tx, ty);
+  // The short ones that lie over where those begin.
+  for (let i = 0; i < 3; i++) {
+    const k = 0.22 + i * 0.28;
+    quill(sheet, c, ...on(k), Math.PI / 2 - to(0.1 + k * 0.25, k * 0.9), to(8, 7), 7, side);
+  }
+  const [lit, own, , dark] = tonesOf(c);
+  const [px, py, qx, qy, rx, ry] = [x, y, ex, ey, tx, ty].map(Math.round);
+  sheet.next();
+  facet(sheet, own, px, py - 2, qx - side, qy - 2, qx + side * 2, qy - 1, rx + side, ry - 1, rx, ry + 2, qx, qy + 3, px, py + 3);
+  crease(sheet, lit, px, py - 2, qx, qy - 2);
+  crease(sheet, lit, qx, qy - 1, rx, ry - 1);
+  crease(sheet, dark, qx, qy + 2, px, py + 2);
 }
 
 function face(rows: string[], mien: Mien, blink: boolean): string[] {
@@ -241,7 +272,23 @@ function face(rows: string[], mien: Mien, blink: boolean): string[] {
 
 /** How far over the beam the paper's own ground is, so that there is room for legs. */
 const HANGS = 24;
-const TOES = { gordon: [rgb('#f3bd98'), rgb('#c98468')], remei: [rgb('#f6d6c2'), rgb('#c99a96')] };
+const SKINS: Record<Angel, readonly [near: Ramp, far: Ramp]> = {
+  gordon: [[rgb('#ffd2ae'), rgb('#eea985'), rgb('#ab6552')], [rgb('#eeb08c'), rgb('#d89474'), rgb('#9c5a4e')]],
+  remei: [[rgb('#ffe6d6'), rgb('#ecc0ae'), rgb('#b07e88')], [rgb('#e2bcae'), rgb('#c79c9a'), rgb('#8c6478')]]
+};
+const PYJAMAS: Ramp = [rgb('#c2dcec'), rgb('#8fb0cc'), rgb('#5c7ba2')];
+const FAR_PYJAMAS: Ramp = [rgb('#86a4c2'), rgb('#6b89ac'), rgb('#465f8a')];
+const GOWN: Ramp = [rgb('#f2f8fa'), rgb('#bcd2e2'), rgb('#7d92b4')];
+const FAR_GOWN: Ramp = [rgb('#bcd2e2'), rgb('#9ab2cc'), rgb('#647aa2')];
+const WOOL: Ramp = [rgb('#f07a64'), rgb('#cf4c48'), rgb('#8e2f46')];
+const BAND = rgb('#f6cf5a');
+/** A foot that hangs, by its ankle: a heel, an arch and toes. */
+const FOOT = rowsOf(`
+  .1223....
+  1122221..
+  122222111
+  122223313
+  .33...33.`);
 
 function angel(who: Angel, m: Moment, how: Attitude, open: number): Picture {
   const his = who === 'gordon';
@@ -250,82 +297,83 @@ function angel(who: Angel, m: Moment, how: Attitude, open: number): Picture {
   const hip = -HANGS;
   const up = hip - (his ? 14 : 14) - m.breath;
   const spread = Math.max(open, pose.wings ?? 0);
-  const skin = his ? ramp('#f3bd98', '#d08c6e') : ramp('#f6d6c2', '#d4a49c');
-  const farSkin = his ? ramp('#d08c6e') : ramp('#d4a49c');
+  const [skin, farSkin] = SKINS[who];
   const shoulder = his ? 7 : 5;
 
   wing(sheet, 1, 4, up + 4, spread, his ? 3 : 8);
   wing(sheet, -1, -4, up + 4, spread, his ? 11 : 4);
 
   // Their legs, over the edge, where a visitor can see that there is one sock between the two of them.
-  const cloth = his ? ramp('#9dbcd4', '#7a9ab8') : ramp('#cfe0ea', '#a9c0d6');
   for (const far of [true, false]) {
     const x = far ? 4 : -4;
     const swing = far ? -m.breath : m.breath;
-    const kx = x + 5;
+    const kx = x + 4;
     const [fx, fy] = [kx + 1 + swing, hip + (his ? 15 : 17)];
-    if (his) {
-      sheet.limb(6, cloth, x, hip - 1, kx, hip + 1);
-      sheet.limb(5, cloth, kx, hip + 1, kx + swing, hip + 8);
-      sheet.join();
-      for (const j of [2, 5]) sheet.box(kx - 2, hip + j + 1, 4, 1, rgb('#f3ecdc'));
-    }
-    sheet.limb(3, far ? farSkin : skin, kx + swing * 0.6, hip + (his ? 9 : 4), fx - 1, fy);
-    sheet.next();
-    const [toe, under] = TOES[who];
-    if (his && !far) {
+    const c = tonesOf(far ? farSkin : skin);
+    const foot = (wool: boolean) => {
+      const w = tonesOf(WOOL);
+      sheet.next();
       // The sock, with a window in it for the big toe.
-      sheet.box(fx - 3, fy - 5, 4, 5, ramp('#d9534a', '#a83a48'));
-      sheet.box(fx - 3, fy, 7, 3, ramp('#d9534a', '#a83a48'));
-      sheet.box(fx - 3, fy - 4, 4, 1, rgb('#f6cf5a'));
-      sheet.box(fx, fy, 1, 3, rgb('#f6cf5a'));
-      sheet.box(fx + 3, fy, 2, 2, toe);
-    } else {
-      sheet.box(fx - 3, fy, 7, 2, far ? under : toe);
-      sheet.box(fx - 3, fy + 2, 6, 1, under);
-      for (const dx of [2, 4]) sheet.dot(fx + dx, fy, under);
+      FOOT.forEach((row, j) => [...row].forEach((q, i) => q !== '.' && sheet.dot(fx - 3 + i, fy - 1 + j, (wool && i < 7 ? w : c)[Number(q) - 1 + (Number(q) > 2 ? 1 : 0)])));
+      if (wool) sheet.box(fx + 3, fy + 1, 1, 2, BAND);
+    };
+    shank(sheet, { hip: [kx, hip + (his ? 5 : 3)], knee: [kx + swing * 0.5, hip + 8], foot: [fx - 1, fy - 1], skin: far ? farSkin : skin, sock: his && !far ? WOOL : undefined, w: his ? 5 : 4 });
+    if (his && !far) sheet.box(fx - 3, fy - 3, 5, 1, BAND);
+    foot(his && !far);
+    if (his) {
+      // What is left of the legs of his pyjamas, which come out towards us and then down.
+      const p = tonesOf(far ? FAR_PYJAMAS : PYJAMAS);
+      const [l, r] = [kx - 4, kx + 4];
+      sheet.next();
+      facet(sheet, p[1], x - 5, hip - 2, x + 6, hip - 2, r, hip + 1, r + swing, hip + 9, l + swing, hip + 9, l - 1, hip + 2);
+      facet(sheet, p[0], x - 5, hip - 2, x + 5, hip - 2, r - 1, hip + 1, l + 2, hip + 2, l + 2 + swing, hip + 9, l + swing, hip + 9, l - 1, hip + 2);
+      facet(sheet, p[3], r - 2, hip + 2, r, hip + 1, r + swing, hip + 9, r - 3 + swing, hip + 9);
+      for (const k of [4, 7]) {
+        sheet.box(l + swing, hip + k, 6, 1, far ? rgb('#c9c0cc') : rgb('#f8f1e2'));
+        sheet.box(l + 6 + swing, hip + k, 2, 1, rgb('#a99fb8'));
+      }
     }
   }
-  if (!his) {
-    // Her nightdress as far as the knee.
-    sheet.next();
-    sheet.taper(ramp('#cfe0ea', '#a9c0d6'), hip - 1, -8, 10, hip + 8, -5, 13);
-    for (const dx of [-2, 4, 9]) sheet.box(dx, hip + 2, 1, 5, rgb('#7d92b4'));
-    sheet.box(-5, hip + 7, 18, 1, rgb('#fffaf0'));
-  }
-
-  const hand = (x: number, y: number, kind: NonNullable<Reach[4]>, c: Ramp) => {
-    const [hx, hy] = [Math.round(x), Math.round(y)];
-    sheet.next();
-    if (kind === 'flat') return sheet.box(hx - 2, hy - 1, 5, 3, c);
-    sheet.box(hx - 1, hy - 1, 4, 4, c);
-    if (kind === 'point') sheet.box(hx + 3, hy - 1, 3, 1, c[0]);
-    if (kind === 'two') for (const dx of [-1, 1]) sheet.box(hx + dx, hy - 5, 1, 4, c[0]);
-    if (kind === 'open') for (const [dx, h] of [[-1, 2], [1, 3], [3, 2]]) sheet.box(hx + dx, hy - 1 - h, 1, h, c[0]);
-  };
   const upright = how === 'shush' || how === 'shame';
   const arm = (side: 'near' | 'far', c: Ramp) => {
     const [ax, ay, bx, by, kind = 'fist'] = pose[side];
     const x = (side === 'near' ? -shoulder : shoulder) + (his ? 1 : 0);
     const y = up + 4;
     const wave = m.talking && (kind === 'open' || kind === 'point' || kind === 'two') ? m.lift : 0;
-    const [hx, hy] = [x + bx, y + by + wave];
-    if (his && pose.bottle === side) draw(sheet, BOTTLE_PAINT, rowsOf(BOTTLE), Math.round(hx), Math.round(hy) - 6);
-    sheet.limb(his ? 5 : 3, c, x, y, x + ax, y + ay);
-    if (!his) {
-      // A sleeve that has given up at the elbow.
-      sheet.limb(4, side === 'near' ? ramp('#cfe0ea', '#a9c0d6') : ramp('#a9c0d6', '#7d92b4'), x, y, x + ax * 0.8, y + ay * 0.8);
+    const [hx, hy] = [Math.round(x + bx), Math.round(y + by + wave)];
+    const holds = his && pose.bottle === side;
+    const grip: Grip = kind === 'two' || (upright && kind === 'point') ? 'finger' : kind;
+    const at = { from: [x, y], elbow: [x + ax, y + ay], hand: [hx, hy], skin: c, grip: holds ? undefined : grip } as const;
+    // He has nothing on but the vest; hers is a sleeve that has given up at the elbow.
+    if (his) limb(sheet, { ...at, sleeve: c, w: 6, trim: c[1] });
+    else limb(sheet, { ...at, sleeve: side === 'near' ? GOWN : FAR_GOWN, w: 5, bare: 4, ends: 'short' });
+    if (holds) {
+      draw(sheet, BOTTLE_PAINT, rowsOf(BOTTLE), hx - 2, hy - 3);
+      palmed(sheet, c, hx, hy, 'fist');
     }
-    sheet.limb(his ? 4 : 3, c, x + ax, y + ay, hx, hy);
-    if (his) sheet.join();
-    hand(hx, hy, upright && kind === 'point' ? 'fist' : kind, c);
-    if (upright && kind === 'point') sheet.box(Math.round(hx) + 1, Math.round(hy) - 5, 1, 4, c[0]);
+    if (kind === 'two') {
+      sheet.box(hx - 2, hy - 5, 1, 4, c[0]);
+    }
   };
   // Hands that go to a head go over it.
   const over = how === 'head' || how === 'drinks' || how.startsWith('cross');
   if (!over) arm('far', farSkin);
   if (his) draw(sheet, GORDON_PAINT, knitted(rowsOf(GORDON_TRUNK)), -10, up);
   else draw(sheet, REMEI_GOWN, rowsOf(REMEI_TRUNK), -7, up);
+  if (!his) {
+    // Her nightdress as far as the knee, over the edge of the beam.
+    const g = tonesOf(GOWN);
+    // All one with what is above it.
+    sheet.join();
+    facet(sheet, g[1], -8, hip - 2, 9, hip - 2, 12, hip + 1, 13, hip + 9, -6, hip + 9, -8, hip + 1);
+    facet(sheet, g[0], -8, hip - 2, 9, hip - 2, 11, hip + 1, -2, hip + 2, -3, hip + 9, -6, hip + 9, -8, hip + 1);
+    facet(sheet, g[3], 9, hip + 2, 12, hip + 1, 13, hip + 9, 9, hip + 9);
+    facet(sheet, g[3], 3, hip + 3, 4, hip + 3, 5, hip + 9, 3, hip + 9);
+    facet(sheet, g[0], 5, hip + 3, 6, hip + 3, 7, hip + 9, 5, hip + 9);
+    crease(sheet, g[2], 0, hip + 4, 0, hip + 8);
+    sheet.box(-6, hip + 8, 15, 1, g[0]);
+    sheet.box(9, hip + 8, 4, 1, g[2]);
+  }
   if (!his && !['head', 'shout', 'palm', 'wakes'].includes(how)) draw(sheet, HOT_PAINT, rowsOf(HOT), 0, up + 5);
 
   const rows = rowsOf(his ? GORDON_HEAD : REMEI_HEAD);
@@ -343,10 +391,11 @@ function angel(who: Angel, m: Moment, how: Attitude, open: number): Picture {
   }
   if (how === 'drinks') {
     // Nearly straight up, to be sure.
-    const glass = ramp('#5f9a5c', '#35663f');
-    sheet.limb(2, glass, 9, up - 1, 13, up - 5);
-    sheet.limb(5, glass, 14, up - 7, 18, up - 13);
-    sheet.join();
+    const [lit, own, , dark] = tonesOf(ramp('#5f9a5c', '#35663f'));
+    sheet.next();
+    facet(sheet, own, 8, up - 1, 10, up + 1, 14, up - 4, 18, up - 5, 22, up - 13, 17, up - 16, 12, up - 9, 12, up - 5);
+    facet(sheet, lit, 8, up - 1, 12, up - 5, 12, up - 9, 17, up - 16, 18, up - 15, 13, up - 7);
+    facet(sheet, dark, 14, up - 4, 18, up - 5, 22, up - 13, 20, up - 13, 16, up - 6);
     sheet.box(14, up - 11, 4, 4, rgb('#f6ead0'));
   }
   if (over) arm('far', farSkin);

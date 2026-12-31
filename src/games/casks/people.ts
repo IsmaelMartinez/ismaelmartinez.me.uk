@@ -16,8 +16,12 @@ import type { Item, Weather } from './story';
 import { mix } from './tones';
 
 export type { Look, Pose };
-export { drawCask, drawCat, drawCow, drawCrab, drawCushion, drawBliss, drawDog, drawDonkey, drawGull, drawHat, drawLeaving, drawLying, drawPancetta, drawSheep, drawSteak, drawTin, drawTowel } from './animals';
+export { drawCask, drawCat, drawCrab, drawCushion, drawGull, drawHat, drawPancetta, drawSteak, drawTin, drawTowel } from './animals';
 export { smudgeOf } from './animals';
+export { drawCow, drawLeaving } from './cow';
+export { drawBliss, drawDog, drawLying } from './dog';
+export { drawDonkey } from './donkey';
+export { drawSheep } from './flock';
 
 export interface PacoPose {
   /** 1 to face right, -1 to face left. */

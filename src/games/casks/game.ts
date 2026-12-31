@@ -155,7 +155,7 @@ export function initCasksGame(): void {
   const panel = root.querySelector<HTMLElement>('.panel')!;
   const verbButtons = [...verbBox.querySelectorAll<HTMLButtonElement>('button')];
 
-  const audio = createGameAudio({ tracks: [] });
+  const audio = createGameAudio({ tracks: [], unhurried: true });
   const music = createSoundtrack(audio);
   const sound = createSound(audio);
   wireSoundToggles(audio);
@@ -1548,19 +1548,22 @@ export function initCasksGame(): void {
   el('again-btn').addEventListener('click', () => start(null));
   el('on-btn').addEventListener('click', goOn);
   el('down-btn').addEventListener('click', () => start(load()));
+  /** All of it goes quiet, and once it is, whatever has to be done to it can be done without a click. */
+  let resting: ReturnType<typeof setTimeout> | undefined;
+  const quieten = (on: boolean, then?: () => void): void => {
+    clearTimeout(resting);
+    sound.rest(on);
+    music.rest(on);
+    if (then) resting = setTimeout(then, 90);
+  };
   listenUntilSwap(document, 'visibilitychange' as keyof WindowEventMap, () => {
     // All of it stops where it is, and goes on from there.
     const ctx = playing || mood ? (audio.effectsBus()?.ctx as AudioContext | undefined) : undefined;
-    if (ctx) void (document.hidden ? ctx.suspend() : ctx.resume());
+    if (!ctx) return;
+    if (document.hidden) quieten(true, () => void ctx.suspend());
+    else void ctx.resume().then(() => document.hidden || quieten(false));
   });
-  document.addEventListener(
-    'astro:before-swap',
-    () => {
-      music.stop();
-      audio.dispose();
-    },
-    { once: true }
-  );
+  document.addEventListener('astro:before-swap', () => quieten(true, audio.dispose), { once: true });
   sitting = !saved;
   loop.start();
   void fetchPast();

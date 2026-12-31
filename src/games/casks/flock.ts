@@ -1,62 +1,112 @@
-/** Sheep that have come by air, and the cow, who has gone home. */
-import { BACK, COW, COW_PAINT, GINGER, HOOF, HORN, HORN_TIP, JAW, LOCKS, lock, RUST, shape } from './animals';
-import { figure, ramp, rgb, Sheet, type Look, type Moment, type Paint, type Picture } from './figure';
+/** Sheep, some of which have come by air. */
+import { bones, mass, on, round, show, tones } from './beast';
+import { figure, rgb, Sheet, type Look, type Moment, type Paint, type Picture } from './figure';
 import { slab, under, words, type Ctx } from './brush';
+import { facet, type Tones } from './limbs';
 import { stamp } from './pixels';
-import { draw, rowsOf } from './puppet';
+import { draw, drawings, rowsOf, type Drawing } from './puppet';
 
-const WOOL = [rgb('#fffaec'), rgb('#e2d8da'), rgb('#aea0b4')] as const;
-const FACE = ramp('#5b5468', '#3f3850');
-const WHITE = rgb('#fffdf6');
+const WOOL = tones('#fffdf2', '#ece3e0', '#cfc3cf', '#a598b4', '#74688c');
+const HIDE = tones('#7a7088', '#5b5468', '#4a4358', '#38324a', '#262036');
+const FAR = tones('#4a4358', '#403a50', '#38324a', '#2c263c', '#201a2e');
 
 export type Fleece = 'stands' | 'looksUp' | 'lies' | 'spread';
+
+/* A a B  his face, light to dark    W w v  what he has on top    E K  an eye    n  his nose    m  his mouth */
+const FACE = rowsOf(`
+  ...WWWW.....
+  ..WWWWWw....
+  AAWwWWwvA...
+  .AAAAAEEEa..
+  ..BaAAEEKa..
+  ...aAAEEEAa.
+  ...BaaAAAAan
+  ...BBaaaaaaa
+  ....BBmmmmB.
+  .....BBBBB..`);
+const PAINT: Readonly<Record<string, Paint>> = { A: HIDE[0], a: HIDE[1], B: HIDE[3], W: WOOL[0], w: WOOL[1], v: WOOL[2], E: rgb('#fffdf6'), K: rgb('#201a2e'), n: HIDE[4], m: HIDE[4], M: rgb('#c9565c') };
+type Eye = 'open' | 'shut' | 'up' | 'wide';
+function head(sheet: Sheet, x: number, y: number, eye: Eye, mouth: 0 | 1 | 2): void {
+  const rows = [...FACE];
+  if (eye === 'shut') [rows[3], rows[4], rows[5]] = ['.AAAAAAAAa..', '..BaAAKKKa..', '...aAAAAAAa.'];
+  if (eye === 'up') [rows[3], rows[4]] = ['.AAAAAEEKa..', '..BaAAEEEa..'];
+  if (eye === 'wide') [rows[3], rows[4], rows[5]] = ['.AAAEEaEEa..', '..BaEKaEKa..', '...aEEaEEAa.'];
+  if (mouth) rows.splice(9, 0, ...Array.from({ length: mouth }, () => '....BMMMMMB.'));
+  draw(sheet, PAINT, rows, x, y);
+}
+
+/**
+ * The wool, `y` lower than usual: an outline with corners, a light side and an
+ * underside, and on that the locks it is made of.
+ */
+function wool(sheet: Sheet, y: number): void {
+  const p = (...pts: number[]) => pts.map((v, i) => (i % 2 ? v + y : v));
+  mass(sheet, WOOL[1], p(-13, -6, -15, -9, -13, -12, -14, -15, -10, -17, -8, -20, -4, -19, -1, -21, 3, -19, 7, -20, 10, -17, 12, -13, 11, -9, 12, -6, 8, -4, 6, -2, 3, -4, 0, -2, -3, -4, -6, -2, -9, -4),
+    [WOOL[0], ...p(-15, -9, -13, -12, -15, -15, -10, -18, -8, -21, -4, -20, -1, -22, 3, -20, 7, -21, 10, -18, 6, -17, 2, -15, -3, -16, -7, -13, -11, -12)],
+    [WOOL[2], ...p(-13, -5, -9, -8, -4, -7, 1, -9, 6, -9, 9, -13, 13, -14, 13, -4, 6, -1, -9, -1)],
+    [WOOL[3], ...p(-11, -3, -6, -5, -1, -5, 4, -6, 9, -8, 13, -9, 13, -4, 6, -1, -9, -1)]);
+  // Laid like slates, from the bottom up: each lock has a light top and its own edge underneath.
+  for (const [x, at, c] of [[-9, -5, 2], [-2, -5, 2], [5, -6, 2], [-13, -9, 1], [-6, -9, 1], [1, -9, 1], [7, -11, 2], [-10, -14, 0], [-3, -14, 0], [4, -15, 1]] as const) {
+    facet(on(sheet), WOOL[c + 1], ...p(x, at - 2, x + 7, at - 2, x + 7, at + 1, x + 5, at + 3, x + 2, at + 3, x, at + 1));
+    facet(on(sheet), WOOL[c], ...p(x, at - 2, x + 2, at - 4, x + 5, at - 4, x + 7, at - 2, x + 6, at, x + 4, at + 1, x + 1, at + 1, x, at));
+  }
+}
+/** A thin leg with a knee or a hock in it, and a hoof one could lose. */
+function shin(sheet: Sheet, c: Tones, x: number, hind: boolean, out: number, up = 0, y = 0): void {
+  bones(sheet, c, [[x, y - 7, 4], [x + out * 0.4 + (hind ? -1 : 0.6), y - 4 - up * 0.5, 2.6], [x + out, y - 1 - up, 2]]);
+  sheet.box(Math.round(x + out) - 1, Math.round(y - up), 3, 1, HIDE[4]);
+}
 
 /** One of them, from the side: a cloud with a face at one end. */
 export function sheep(m: Moment, how: Fleece): Picture {
   const sheet = new Sheet(m.face, 48, 44);
-  const low = how === 'lies' ? 5 : 0;
-  const step = m.phase === null ? 0 : Math.sin((m.phase / 8) * Math.PI);
-  const leg = (x: number, near: boolean, way: number) => {
-    const out = how === 'spread' ? Math.sign(x) * 3 : way * 3;
-    sheet.limb(2, near ? FACE : ramp('#3f3850'), x, -7, x + out, -1);
+  const low = how === 'lies' ? 3 : 0;
+  const turn = m.phase === null ? null : (m.phase / 8) * Math.PI;
+  const leg = (c: Tones, x: number, hind: boolean, k: number) => {
+    const out = how === 'spread' ? Math.sign(x) * 3 : turn === null ? 0 : Math.sin(turn + k) * 3;
+    shin(sheet, c, x, hind, out, turn === null ? 0 : Math.max(0, Math.cos(turn + k)) * 2);
   };
-  if (!low) for (const x of [-6, 6]) leg(x + 1, false, -step);
+  if (!low) {
+    leg(FAR, -5, true, Math.PI);
+    leg(FAR, 7, false, 0);
+  }
   const top = -m.breath;
-  sheet.next();
-  const lumps = [[-8, -9, 4.4], [-5, -13, 4.6], [1, -14, 4.8], [6, -11, 4.6], [0, -9, 6], [-5, -7, 4], [6, -7, 4]] as const;
-  for (let y = -20; y < -2; y++) {
-    for (let x = -14; x < 14; x++) {
-      let best = 9;
-      let shade: Paint = WOOL[1];
-      for (const [cx, cy, r] of lumps) {
-        const d = Math.hypot(x - cx, y - cy) / r;
-        if (d >= best || d > 1) continue;
-        best = d;
-        const k = (x - cx) / r + ((y - cy) / r) * 1.4;
-        shade = k < -0.7 ? WOOL[0] : k > 0.75 ? WOOL[2] : y > -6 ? WOOL[2] : WOOL[1];
-      }
-      if (best < 1) sheet.dot(x, y + low + top, shade);
-    }
+  wool(sheet, low + top);
+  if (low) {
+    // Both knees under it, and the ends of what is on them.
+    for (const x of [-7, 5]) mass(sheet, HIDE[1], [x, 0, x + 1, -2, x + 6, -2, x + 6, 1, x, 1], [HIDE[0], x, -2, x + 6, -2, x + 6, -1, x, -1]);
+  } else {
+    leg(HIDE, -8, true, 0);
+    leg(HIDE, 4, false, Math.PI);
   }
-  if (!low) for (const x of [-7, 5]) leg(x, true, step);
-  // A face like a boot with an opinion.
-  const up = how === 'looksUp' ? -2 : how === 'lies' ? 3 : 0;
-  const [hx, hy] = [8, -17 + low + top + up];
-  sheet.next();
-  sheet.box(hx, hy, 6, 8, FACE);
-  sheet.box(hx + 6, hy + 2 + (how === 'looksUp' ? -1 : 0), 3, 5, FACE);
-  sheet.box(hx - 4, hy + 2 + (m.blink ? 1 : 0), 4, 2, FACE[0]);
-  sheet.next();
-  sheet.box(hx - 1, hy - 3, 6, 3, WOOL[0]);
-  sheet.box(hx + 3, hy - 2, 2, 2, WOOL[1]);
-  if (how === 'lies' || m.blink) sheet.box(hx + 3, hy + 3, 3, 1, FACE[2]);
-  else {
-    sheet.box(hx + 3, hy + 1, 3, 3, WHITE);
-    sheet.dot(hx + 5, hy + (how === 'looksUp' ? 1 : 2), FACE[2]);
-  }
-  if (m.mouth) sheet.box(hx + 5, hy + 7, 4, m.mouth, rgb('#c9565c'));
+  head(sheet, 6, -20 + low + top + (how === 'looksUp' ? -2 : low ? 1 : 0), low || m.blink ? 'shut' : how === 'looksUp' ? 'up' : 'open', m.mouth);
   return sheet.finish();
 }
+
+/** Head over heels, `turn` of the way round, with nothing to hold on to. */
+export function drawSheep(ctx: Ctx, x: number, y: number, turn: number): void {
+  const [step, kick] = [round(turn, Math.PI * 2, 16), round(turn, 1.2, 2)];
+  show(ctx, x, y, `sheep${step},${kick}`, () => {
+    const flat = new Sheet(1, 60, 60);
+    for (const [dx, s, c] of [[-4, 1, FAR], [7, 1, FAR], [-8, -1, HIDE], [4, -1, HIDE]] as const) shin(flat, c, dx, dx < 0, s * (kick ? 4 : 1), 0, 3);
+    wool(flat, 1);
+    head(flat, 6, -20, 'wide', 2);
+    // Turned before it is inked, so that the line round it is whole whichever way up it is.
+    const [cos, sin] = [Math.cos((step * Math.PI) / 8), Math.sin((step * Math.PI) / 8)];
+    const sheet = new Sheet(1, 44, 76);
+    for (let j = -20; j < 20; j++) {
+      for (let i = -20; i < 20; i++) {
+        const [u, v] = [Math.round(cos * (i + 0.5) + sin * (j + 0.5) - 0.5), Math.round(cos * (j + 0.5) - sin * (i + 0.5) - 0.5) - 10];
+        const c = v < 7 && Math.abs(u) < 21 ? flat.color[(53 + v) * 60 + 30 + u] : null;
+        if (c) sheet.dot(i, j - 22, c);
+      }
+    }
+    const made = sheet.finish();
+    return { ...made, oy: made.oy - 22 };
+  });
+}
+
+export const SHEEP: readonly Drawing[] = drawings(PAINT, FACE);
 const looksLike = (how: Fleece): Look => ({ own: (m: Moment) => sheep(m, how), tall: 0.6, wide: 1.4 });
 export const FLEECE: Record<Fleece, Look> = { stands: looksLike('stands'), looksUp: looksLike('looksUp'), lies: looksLike('lies'), spread: looksLike('spread') };
 
@@ -74,88 +124,5 @@ export function judge(ctx: Ctx, x: number, y: number, mark: string | null, face:
   }
   const p = figure(mark === null ? FLEECE.looksUp : FLEECE.stands, { face, clock, talking });
   under(ctx, x, y, 22);
-  stamp(ctx, p.canvas, x, y, p.ox, p.oy);
-}
-
-/** Her sunglasses, put up for something that has to be seen properly. */
-const PEERING = rowsOf(COW).map((row, j, all) => {
-  const plain = (r: string) => r.replace(/[Xx]/g, 'G');
-  if (j >= 4 && j <= 8) return [...plain(row)].map((c, i) => (/[Xx]/.test(all[j + 5][i] ?? '') ? all[j + 5][i] : c)).join('');
-  if (j < 9 || j > 13) return plain(row);
-  const eyes = ['.....................', '...EEEE.....EEEE.....', '...EKKE.....EKKE.....', '...EKKE.....EKKE.....', '.....................'][j - 9];
-  return [...plain(row)].map((c, i) => (c !== '.' && 'EK'.includes(eyes[i] ?? '.') ? eyes[i] : c)).join('');
-});
-
-/** At home, with her feet up, a cup of something and the sun where she had it put. */
-function lounging(m: Moment, peers = false): Picture {
-  const sheet = new Sheet(m.face, 112, 96);
-  const wood = ramp('#c99a5e', '#8a5a3e');
-  const cloth = [ramp('#fbf0d6', '#dcc8bc'), ramp('#4f9dab', '#33708c')];
-  // The chair: two sticks one way, two the other, and a man at the shop who showed her once.
-  sheet.limb(3, wood, 36, -47, 2, 0);
-  sheet.limb(3, wood, -4, -14, 26, 0);
-  sheet.next();
-  for (let i = 0; i < 60; i++) {
-    const k = i / 59;
-    const [x, y] = [36 - k * 40, -47 + k * 33 + Math.sin(k * Math.PI) * 9];
-    for (let j = 0; j < 7; j++) sheet.dot(x, y + j, cloth[Math.floor(i / 6) % 2][j < 2 ? 0 : j > 4 ? 2 : 1]);
-  }
-  // A stool, for the feet.
-  sheet.limb(2, wood, -36, -8, -38, 0);
-  sheet.limb(2, wood, -26, -8, -24, 0);
-  sheet.next();
-  sheet.box(-40, -11, 18, 4, wood);
-  // Her tail, over the side.
-  sheet.limb(3, RUST, 20, -15, 28, -12, 29 + m.lift, -7);
-  lock(sheet, RUST, 27 + m.lift, -8, 8, m.lift, 5);
-  sheet.limb(8, RUST, 10, -16, -8, -18, -26, -14);
-  sheet.next();
-  shape(sheet, GINGER[1], 2, -12, -2, -20, 4, -32, 12, -40, 24, -40, 28, -30, 24, -17, 14, -11);
-  shape(sheet, GINGER[2], 4, -12, 14, -18, 26, -28, 24, -17, 14, -11);
-  for (const [x, y, long, lean] of [[2, -28, 13, -2], [7, -31, 15, -2], [12, -30, 15, -1], [17, -31, 14, 1], [22, -33, 13, 2]]) {
-    lock(sheet, y % 2 ? LOCKS : BACK, x, y - m.breath, long, lean, 6);
-    sheet.join();
-  }
-  sheet.limb(8, GINGER, 8, -14, -10, -16, -28, -14);
-  for (const [x, y] of [[-31, -18], [-34, -21]]) {
-    sheet.next();
-    sheet.box(x - 3, y, 5, 7, HOOF);
-  }
-  // The cup, saucer and all.
-  const cup = m.talking ? -26 - m.lift : -28 + m.breath;
-  sheet.limb(6, GINGER, 6, -29, -4, -20, -14, cup + 5);
-  sheet.next();
-  sheet.box(-18, cup + 4, 5, 4, HOOF);
-  sheet.next();
-  sheet.box(-22, cup + 2, 13, 2, ramp('#ffffff', '#c9c2d2'));
-  sheet.box(-19, cup - 4, 8, 6, ramp('#ffffff', '#c9c2d2'));
-  sheet.box(-19, cup - 2, 8, 1, rgb('#d9443f'));
-  sheet.box(-21, cup - 3, 2, 3, rgb('#c9c2d2'));
-  // And her head, against the back of it.
-  const [hx, top] = [0, -62 - m.breath];
-  for (const s of [-1, 1]) {
-    const x = (dx: number) => hx + 12 + s * dx;
-    sheet.limb(4, HORN, x(8), top + 7, x(15), top + 7);
-    sheet.limb(3, HORN, x(15), top + 7, x(20), top + 4, x(22), top);
-    sheet.join();
-    sheet.limb(2, HORN_TIP, x(22), top - 1, x(23), top - 4);
-    sheet.join();
-  }
-  sheet.next();
-  shape(sheet, GINGER, hx + 1, top + 9, hx - 8, top + 11, hx - 9, top + 14, hx - 5, top + 16, hx + 1, top + 14);
-  sheet.next();
-  shape(sheet, RUST, hx + 23, top + 9, hx + 31, top + 11, hx + 33, top + 14, hx + 29, top + 16, hx + 23, top + 14);
-  const rows = peers ? PEERING : rowsOf(COW);
-  draw(sheet, COW_PAINT, rowsOf(JAW[m.mouth]), hx, top + rows.length);
-  sheet.join();
-  draw(sheet, COW_PAINT, rows, hx, top);
-  return sheet.finish();
-}
-const LOUNGING: Look = { own: m => lounging(m), tall: 1 };
-const PEERS: Look = { own: m => lounging(m, true), tall: 1 };
-
-export function drawCowHome(ctx: Ctx, x: number, y: number, talking: boolean, clock: number, peers = false): void {
-  under(ctx, x - 6, y, 66);
-  const p = figure(peers ? PEERS : LOUNGING, { face: 1, clock, talking });
   stamp(ctx, p.canvas, x, y, p.ox, p.oy);
 }

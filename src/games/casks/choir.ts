@@ -97,20 +97,35 @@ export function drawBalcony(ctx: Ctx, x: number, y: number, age: number | null, 
   }
 }
 
+const SLEEVES = [['#7aa684', '#4f7a5e', '#2f4e48'], ['#8a6c98', '#5c4468', '#38284a'], ['#b89a78', '#8a7058', '#5a4248'], ['#f07a68', '#c9453d', '#8a2a3c'], ['#fffaf0', '#e4dccc', '#a898a6']] as const;
 /** Off, and up over the top of the frame, by a hand that comes out of the picture for it. `k` is how far. */
 function doffs(ctx: Ctx, i: number, x: number, y: number, k: number): void {
   const [rows, paint] = LIDS[i];
   const tall = rows.split(' ').length * 2;
   const up = Math.round(k * 17) * 2;
   const foot = y + 18 - up;
+  // A sleeve with a light side and a dark one, the cuff of a good shirt, and the back of a hand.
   if (up > 6) {
-    slab(ctx, '#2a1c2c', x + 21, foot - 4, 12, Math.max(4, y + 2 - foot));
-    slab(ctx, ['#4f7a5e', '#5c4468', '#8a7058', '#c9453d', '#e4dccc'][i], x + 23, foot, 8, Math.max(2, y - foot));
-    slab(ctx, '#2a1c2c', x + 19, foot - 8, 16, 10, 2);
-    slab(ctx, '#eab892', x + 21, foot - 6, 12, 6, 2);
+    const [lit, own, dark] = SLEEVES[i];
+    slab(ctx, '#2a1c2c', x + 20, foot + 2, 16, Math.max(4, y - foot - 4));
+    slab(ctx, own, x + 22, foot + 2, 12, Math.max(2, y - foot - 4));
+    slab(ctx, lit, x + 22, foot + 2, 4, Math.max(2, y - foot - 4));
+    slab(ctx, dark, x + 30, foot + 2, 4, Math.max(2, y - foot - 4));
+    slab(ctx, '#2a1c2c', x + 16, foot - 10, 24, 14, 2);
+    slab(ctx, '#fffaf0', x + 20, foot, 16, 2);
+    slab(ctx, '#c9bccb', x + 30, foot, 6, 2);
+    slab(ctx, '#eab892', x + 18, foot - 8, 20, 6);
+    slab(ctx, '#c98a6c', x + 22, foot - 2, 14, 2);
   }
   picture(ctx, rows, paint, x + 8, foot - tall);
-  if (up > 6) for (const dx of [21, 25, 29]) slab(ctx, '#f4cca8', x + dx, foot - 6, 3, 4);
+  // The fingers are in front, and the thumb is wherever thumbs go.
+  if (up > 6) {
+    for (const dx of [22, 26, 30, 34]) {
+      slab(ctx, '#ffdcb8', x + dx, foot - 8, 2, 4);
+      slab(ctx, '#c98a6c', x + dx + 2, foot - 8, 2, 4);
+    }
+    slab(ctx, '#ffdcb8', x + 18, foot - 6, 2, 4);
+  }
 }
 /** They have thought of everything, except of not coming. */
 function sandwich(ctx: Ctx, x: number, y: number, bites: boolean): void {

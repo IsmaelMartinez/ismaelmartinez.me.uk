@@ -6,7 +6,8 @@
 import { hash01 } from '../engine';
 import type { PacoPose } from './people';
 import { glow, oval, poly, slab, stroke, tone, words, type Ctx } from './brush';
-import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, COAT_PAINT, FAR_OIL, FAR_SUEDE, HARD_SKIN, OIL, RUBBER, SUEDE } from './crew';
+import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, FAR_HARD, FAR_OIL, FAR_SUEDE, HARD_SKIN, OIL, oilskin, RUBBER, SUEDE } from './crew';
+import { arm, farOf, hand, leg, shoe, tonesOf } from './limbs';
 import { evening, glints, HOURS, LIGHTS, LINE, lit, lowSun, SIDE } from './dusk';
 import { mouthAt, ramp, rgb, Sheet, type Picture } from './figure';
 import type { Shapes } from './fog';
@@ -276,28 +277,6 @@ const CAP_BACK = rowsOf(`
   ..wwWWWWWWWwwxx..
   ...swwWWwwwwds...
   ....sssddddd.....`);
-const OILSKIN_BACK = rowsOf(`
-  .......VVVVvvv..........
-  ....YYYyyyyyyyyyyyo.....
-  ..YYYyyyyyyyyyyyyyyyo...
-  .YYyyyyyyyyyyyyyyyyyyoo.
-  .YyyyyyyyyyyyyyyyyyyyyO.
-  YYyyyyyyyyyyyyyyyyyyyyoO
-  Yyyyyyyyyyyyyyyyyyyyyyoo
-  YooooooooooooooooooooooO
-  Yyyyyyyyyyyyyyyyyyyyyyoo
-  Yyyyyyyyyyyyyyyyyyyyyyoo
-  YYyyyyyyyyyyoyyyyyyyyyoO
-  .Yyyyyyyyyyyoyyyyyyyyoo.
-  .Yyyyyyyyyyyoyyyyyyyyoo.
-  .Yyyyyyyyyyyoyyyyyyyyoo.
-  .Yyyyyyyyyyyoyyyyyyyyoo.
-  YYyyyyyyyyyyoyyyyyyyyyoo
-  Yyyyyyyyyyyyoyyyyyyyyyoo
-  Yyyyyyyyyyyyoyyyyyyyyyoo
-  Yyyyyyyyyyyyoyyyyyyyyyoo
-  Yyyyyyyyyyyyoyyyyyyyyyoo
-  OoooooooooooOooooooooooo`);
 const TRESS = rowsOf(`
   .WWw.
   WWwwx
@@ -366,30 +345,26 @@ const pacoBehind = (of: Behind): Picture => once('paco', of, 1, s => {
 const captainBehind = (of: Behind): Picture => once('captain', of, of.round ? -1 : 1, s => {
   const up = -29 - of.breath;
   const way = of.round ? -1 : 1;
-  for (const side of [-1, 1]) {
-    s.limb(7, RUBBER, side * 5, -10, side * 5, -4);
-    s.next();
-    s.box(side * 5 - 4, -3, 8, 3, RUBBER);
-    s.box(side * 5 - 4, 0, 8, 1, rgb('#17131f'));
+  for (const side of [1, -1]) {
+    const c = side < 0 ? RUBBER : farOf(RUBBER);
+    leg(s, { hip: [side * 5, -10], knee: [side * 5 + 0.4, -7], foot: [side * 5, -4], cloth: c, w: 7, hem: 6 });
+    shoe(s, c, rgb('#17131f'), side * 5, 0, { shaft: 3 });
   }
+  const [near, far] = of.coat ? [SUEDE, FAR_SUEDE] : [OIL, FAR_OIL];
   // The arm with the tea in it is on the side of the table, whichever way she looks.
-  const arm = (side: number, tea: boolean) => {
-    const [near, far] = of.coat ? [SUEDE, FAR_SUEDE] : [OIL, FAR_OIL];
-    const c = side * way < 0 ? near : far;
-    const [ex, ey] = [side * 15, up + 11];
-    const [hx, hy] = tea && of.sip ? [side * 10, up - 1] : [side * 15, up + 3];
-    s.limb(6, c, side * 9, up + 5, ex, ey, hx, hy);
-    if (tea) {
-      s.next();
-      s.box(hx - 3, hy - 7, 6, 7, BLUE);
-      s.box(hx - 3, hy - 5, 6, 1, rgb('#fff8e8'));
-    }
+  const reach = (side: number, tea: boolean) => {
+    const by = side < 0;
+    const [hx, hy] = tea && of.sip ? [side * 10, up - 1] : [side * 15, up + 2];
+    arm(s, { from: [side * 8, up + 5], elbow: [side * 16, up + 11], hand: [hx, hy], sleeve: by ? near : far, skin: by ? HARD_SKIN : FAR_HARD, w: 7, grip: tea ? undefined : 'fist' });
+    if (!tea) return;
     s.next();
-    s.box(hx - 2, hy - 2, 4, 4, HARD_SKIN);
+    s.box(hx - 3, hy - 7, 6, 7, BLUE);
+    s.box(hx - 3, hy - 5, 6, 1, rgb('#fff8e8'));
+    hand(s, by ? HARD_SKIN : FAR_HARD, hx, hy, 'fist');
   };
-  arm(-way, false);
-  arm(way, true);
-  draw(s, of.coat ? COAT_PAINT : CAPTAIN_PAINT, OILSKIN_BACK, -12, up);
+  reach(-way, false);
+  reach(way, true);
+  oilskin(s, tonesOf(near), up, 21, 0, true);
   if (of.round) {
     draw(s, CAPTAIN_PAINT, of.mouth ? [...CAPTAIN.slice(0, 12), ...CAPTAIN_MOUTH[of.mouth], ...CAPTAIN.slice(12 + CAPTAIN_MOUTH[of.mouth].length)] : CAPTAIN, -9, up - 13);
     draw(s, CAPTAIN_PAINT, TRESS, -9, up + 1);
@@ -622,4 +597,4 @@ export function drawDeck(ctx: Ctx, f: Frame, weather: Weather, t: number, says: 
 }
 
 /** For the test. */
-export const ABOARD: readonly Drawing[] = [...drawings(PAINT, NAPE, SHIRT_BACK), ...drawings(CAPTAIN_PAINT, CAP_BACK, OILSKIN_BACK, TRESS), ...[[RING, RING_PAINT] as const, [NO_CASKS, NO_CASKS_PAINT] as const].flatMap(([rows, c]) => drawings(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, rgb(v)])), rows))];
+export const ABOARD: readonly Drawing[] = [...drawings(PAINT, NAPE, SHIRT_BACK), ...drawings(CAPTAIN_PAINT, CAP_BACK, TRESS), ...[[RING, RING_PAINT] as const, [NO_CASKS, NO_CASKS_PAINT] as const].flatMap(([rows, c]) => drawings(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, rgb(v)])), rows))];

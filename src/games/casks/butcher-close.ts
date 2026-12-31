@@ -1,7 +1,7 @@
 /** What is looked at from closer to: a slice with a lighthouse through it, and half of somebody's bread. */
 import { hash01 } from '../engine';
 import { dot, oval, poly, slab, stroke, type Ctx } from './brush';
-import { huge } from './closer';
+import { huge, hung } from './closer';
 import type { LineKey } from './lines/en';
 import { mouthAt } from './figure';
 import { inked, within } from './pixels';
@@ -111,6 +111,11 @@ function nuria(c: Ctx, how: Look, mouth: 0 | 1 | 2, shut: boolean): void {
   poly(c, '#5e1c34', -84, 192, -78, 92, -58, 68, -22, 56, 30, 56, 58, 68, 72, 94, 80, 192);
   poly(c, '#932f44', -82, 192, -76, 94, -56, 70, -22, 58, 22, 58, 40, 72, 48, 192);
   poly(c, '#c04c60', -82, 150, -76, 94, -56, 70, -36, 64, -52, 92, -62, 150);
+  // It is a size too large, and has been pulled at by all eight.
+  for (const [tone, ...at] of [
+    ['#6c2140', -60, 104, -54, 108, -50, 160, -56, 166, -62, 150], ['#6c2140', -20, 92, 8, 116, 26, 122, 4, 126, -18, 108],
+    ['#6c2140', 44, 100, 20, 132, 2, 146, 28, 140, 48, 122], ['#c04c60', -44, 124, -20, 138, -4, 158, -26, 150, -44, 136], ['#451430', 60, 104, 64, 104, 66, 166, 60, 166]
+  ] as const) poly(c, tone, ...at);
   poly(c, '#fff6ea', -24, 56, 2, 76, 30, 56, 36, 64, 6, 92, -30, 66);
   poly(c, '#cfc5d0', 2, 76, 30, 56, 36, 64, 6, 92);
   slab(c, '#33283a', -70, 166, 146, 26);
@@ -302,9 +307,7 @@ function bread(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): 
   slab(ctx, '#d8c8a8', 0, 0, W, H);
   slab(ctx, '#c4b698', 0, 0, W, 40);
   for (const [x, c] of [[40, '#c98a58'], [116, '#c08250'], [420, '#c98a58'], [506, '#b87a4c'], [588, '#c98a58']] as const) {
-    slab(ctx, '#a89a80', x - 1, 0, 3, 14);
-    oval(ctx, mix(c, '#d8c8a8', 0.3), x, 54, 27, 44);
-    oval(ctx, mix(c, '#f0dcb4', 0.45), x - 6, 50, 15, 34);
+    hung(ctx, x, -46, c, 0.3);
   }
   slab(ctx, '#a8b894', 0, 152, W, H - 152);
   slab(ctx, '#c89a80', 0, 148, W, 5);
@@ -313,9 +316,13 @@ function bread(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): 
     const [x, y] = [i * 41 - 8 + hash01(i, 5) * 14, 138 + hash01(i, 9) * 18];
     const coat = mix(['#4a7494', '#ac4844', '#568454', '#b98a3c', '#6e5488', '#98683f'][i % 6], '#cfc0a4', 0.46);
     const hair = mix(['#5a3a30', '#c08c44', '#a84c2c', '#aaa4b0', '#4a4250'][i % 5], '#cfc0a4', 0.42);
-    oval(ctx, coat, x, y + 66, 32, 44);
-    slab(ctx, coat, x - 32, y + 66, 64, 160);
-    oval(ctx, mix('#e2a886', '#cfc0a4', 0.35), x, y + 4, 17, 21);
+    // Shoulders, with a light side and a dark one, and that is as near as one looks.
+    poly(ctx, coat, x - 10, y + 22, x + 10, y + 22, x + 26, y + 32, x + 33, y + 56, x + 33, H, x - 33, H, x - 33, y + 56, x - 26, y + 32);
+    poly(ctx, mix(coat, '#fff0d0', 0.2), x - 10, y + 22, x - 4, y + 22, x - 18, y + 48, x - 22, H, x - 33, H, x - 33, y + 56, x - 26, y + 32);
+    poly(ctx, mix(coat, '#5a4468', 0.2), x + 20, y + 28, x + 26, y + 32, x + 33, y + 56, x + 33, H, x + 20, H);
+    const face = mix('#e2a886', '#cfc0a4', 0.35);
+    poly(ctx, face, x - 16, y - 12, x + 16, y - 12, x + 17, y + 10, x + 10, y + 24, x - 10, y + 24, x - 17, y + 10);
+    poly(ctx, mix(face, '#5a4468', 0.16), x + 9, y - 12, x + 16, y - 12, x + 17, y + 10, x + 10, y + 24, x + 4, y + 24, x + 11, y + 8);
     poly(ctx, hair, x - 19, y + 2, x - 16, y - 18, x, y - 25, x + 16, y - 18, x + 19, y + 2, x + 10, y - 8, x - 10, y - 8);
     // Looking at their plates.
     for (const dx of [-9, 3]) slab(ctx, mix('#8a5a50', '#cfc0a4', 0.4), x + dx, y + 4, 6, 2);

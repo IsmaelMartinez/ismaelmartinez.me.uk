@@ -6,6 +6,7 @@ import { mouthAt, ramp, rgb, Sheet, towards, type Picture } from './figure';
 import type { LineKey } from './lines/en';
 import { bulge, FAR_JEANS, FAR_SKIN, HEAD, JEANS, PAINT, SHIRT, shoe, SKIN, TRUNK } from './paco';
 import { stamp } from './pixels';
+import { arm as sleeved, hand as palmed } from './limbs';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 import { picture } from './tones';
 
@@ -52,8 +53,7 @@ function her(glove: Glove, askance: boolean, mouth: 0 | 1 | 2, lift: number): Pi
   const up = -18;
   if (glove === 'shown') {
     // The hand itself, for him to think it over.
-    sheet.limb(5, FAR_HAM, 14, up + 10, 19, up + 1 - lift);
-    sheet.limb(8, FAR_BLOUSE, 9, up + 5, 13, up + 9);
+    sleeved(sheet, { from: [9, up + 5], elbow: [15, up + 9], hand: [19, up + 1 - lift], sleeve: FAR_BLOUSE, skin: FAR_HAM, w: 8, bare: 6, ends: 'rolled', size: 2 });
     sheet.next();
     sheet.box(17, up - 3 - lift, 6, 4, RUBBER);
     sheet.box(17, up - 9 - lift, 6, 6, RUBBER);
@@ -65,21 +65,15 @@ function her(glove: Glove, askance: boolean, mouth: 0 | 1 | 2, lift: number): Pi
   draw(sheet, DOLORS_PAINT, BLOUSE, -11, up);
   const rows = askance ? ASKANCE : mouth ? over(DOLORS, 14, DOLORS_MOUTH[mouth]) : DOLORS;
   draw(sheet, DOLORS_PAINT, rows, askance ? -7 : -6, up - 14);
-  const arm = (hx: number, hy: number) => {
-    sheet.limb(5, HAM, -15, up + 12, hx, hy);
-    sheet.limb(8, BLOUSE_SLEEVE, -9, up + 5, -14, up + 11);
-    sheet.next();
-    sheet.box(hx - 1, hy - 1, 5, 5, glove === 'hip' ? RUBBER : HAM);
-  };
-  arm(-6, up + 16);
+  sleeved(sheet, { from: [-9, up + 5], elbow: [-16, up + 11], hand: [-7, up + 16], sleeve: BLOUSE_SLEEVE, skin: HAM, w: 8, bare: 6, ends: 'rolled', size: 2 });
+  palmed(sheet, glove === 'hip' ? RUBBER : HAM, -7, up + 16, 'fist', 2);
   return sheet.finish();
 }
 
 /** The arm she lends him, in front of the bar. */
 function lent(): Picture {
   const sheet = new Sheet(-1);
-  sheet.limb(5, HAM, 12, -8, 18, 1);
-  sheet.limb(8, FAR_BLOUSE, 9, -13, 12, -9);
+  sleeved(sheet, { from: [9, -13], elbow: [13, -7], hand: [18, 2], sleeve: FAR_BLOUSE, skin: HAM, w: 8, bare: 6, ends: 'rolled', size: 2 });
   return sheet.finish();
 }
 

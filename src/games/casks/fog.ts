@@ -241,6 +241,8 @@ export interface Seen {
   him: number;
   wide: number;
   open: number;
+  /** How much higher than that, for somebody taller than he is. */
+  high?: number;
   /** Nothing out there yet but the fog itself. */
   blank: boolean;
   /** It is on its way off, and what was in it has just been seen for what it is. */
@@ -273,14 +275,14 @@ export function createFog(wide: number, tall: number) {
   let last = '';
 
   /** Nothing where it is open, everything where it is not, and four steps between. */
-  function cut(t: number, camera: number, { him, wide: broad, open }: Seen): void {
+  function cut(t: number, camera: number, { him, wide: broad, open, high = 1 }: Seen): void {
     const [slow, left] = [Math.round(t * 2), Math.round(camera / PIXEL)];
     const x0 = Math.round(him / PIXEL) - left;
-    const key = [slow, left, x0, broad, open].join();
+    const key = [slow, left, x0, broad, open, high].join();
     if (key === last) return;
     last = key;
     noise ??= rolling(tall, 32, 9, 81);
-    const [rx, up, down] = [(78 + broad / PIXEL) * open, 60 * open, 52 * open];
+    const [rx, up, down] = [(78 + broad / PIXEL) * open, 60 * open * high, 52 * open];
     const d = image.data;
     for (let y = 0, i = 3; y < tall; y++) {
       const v = ((y - 130) / (y < 130 ? up : down)) ** 2;

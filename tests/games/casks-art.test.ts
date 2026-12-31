@@ -300,9 +300,9 @@ describe('the sound', () => {
     expect([...heard].sort()).toEqual([...files].sort());
   });
 
-  it('never leaves a place silent, and leaves the house to its music', () => {
+  it('leaves no place silent but the house, which has its music, and the distillery, which has something dripping', () => {
     for (const weather of WEATHERS) expect(bedsFor('house', weather)).toEqual({});
-    for (const weather of WEATHERS) for (const stage of ['beach', 'harbour', 'pub', 'square', 'hill', 'still', 'deck'] as const) expect(Object.keys(bedsFor(stage, weather)).length).toBeGreaterThan(0);
+    for (const weather of WEATHERS) for (const stage of ['beach', 'harbour', 'pub', 'square', 'hill', 'deck'] as const) expect(Object.keys(bedsFor(stage, weather)).length).toBeGreaterThan(0);
   });
 
   it('credits every track and every recording it was cut from', () => {

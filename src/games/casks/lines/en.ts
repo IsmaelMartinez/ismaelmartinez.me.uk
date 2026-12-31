@@ -301,7 +301,7 @@ export const en = {
   'look.prints': "Footprints. One shoe, one bare foot. And next to them, four hooves. One, two, three… it's a waltz.",
   'look.castle': 'A sandcastle, and a good one: it has a moat, a flag and planning permission. Signed “Fernando”. I was busy.',
   'look.chair': "A deckchair, open. Properly open. So whoever I was with last night, it wasn't me who put that up.",
-  'look.camp': "Somebody lit a fire on a beach full of whisky. And I'm still here. I'd like that noted.",
+  'look.camp': "Ashes. Somebody grilled something here last night. I don't know what it was, and I miss it.",
   'look.trumpet': "A trumpet. I can't play the trumpet. I've a feeling several people know that now.",
   'look.crab': "A crab, holding a bottle by the neck and daring me to say something. We've all been that crab.",
   'look.crab2': "He's in love with that thistle. It's the first thing he's ever met that pinches back.",

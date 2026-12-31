@@ -285,7 +285,7 @@ export const cat: Lines = {
   'look.prints': 'Petjades. Una sabata i un peu descalç. I al costat, quatre peülles. Un, dos, tres. Un, dos, tres… És un VALS.',
   'look.castle': 'Un castell de sorra, i dels bons: té fossat, bandera i permís d’obres. Signat: «Fernando». Sí que va donar de si, la nit.',
   'look.chair': 'Una gandula ben muntada. O sigui que ahir a la nit hi havia algú sobri.',
-  'look.camp': 'Algú va encendre foc en una platja plena de whisky. I encara soc aquí. Que consti en acta.',
+  'look.camp': 'Cendres. Ahir a la nit algú hi va torrar alguna cosa. No sé què era, i ja l’enyoro.',
   'look.trumpet': 'Una trompeta. No en sé, de tocar la trompeta. Em sembla que ahir se’n va assabentar tot el poble.',
   'look.crab': 'Un cranc aferrat a una ampolla, mirant-me malament. A tota festa major n’hi ha un.',
   'look.crab2': 'S’ha enamorat del card. És el primer que li torna les pessigades.',

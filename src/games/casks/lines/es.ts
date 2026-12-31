@@ -289,7 +289,7 @@ export const es: Lines = {
   'look.prints': 'Huellas. Un zapato y un pie descalzo. Y al lado, cuatro pezuñas. Un, dos, tres… Esto es un vals.',
   'look.castle': 'Un castillo de arena, y de los buenos: tiene foso, bandera y cédula de habitabilidad. Firmado: «Fernando». Me cundió la noche.',
   'look.chair': 'Una tumbona bien montada. O sea, que anoche hubo alguien sobrio.',
-  'look.camp': 'Alguien encendió fuego en una playa llena de whisky. Y sigo aquí. Que conste.',
+  'look.camp': 'Cenizas. Anoche aquí alguien asó algo. No sé qué era, y ya lo echo de menos.',
   'look.trumpet': 'Una trompeta. No sé tocar la trompeta. Me da que anoche se enteró todo el mundo.',
   'look.crab': 'Un cangrejo agarrado a una botella, mirándome mal. Yo a ese lo he visto en todas las bodas.',
   'look.crab2': 'Está enamorado del cardo. Es el primero que le devuelve los pellizcos.',

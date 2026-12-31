@@ -69,6 +69,8 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   single: T => circuits(T, true), trial: T => circuits(T, false),
   // Over a grey ground in place of the car, since there is no game behind it.
   cars: T => showroom(T, 'faenza', false), look: T => showroom(T, 'rossa', true),
+  // The longest name, beside the other's figures and from close by.
+  azur: T => showroom(T, 'faenza', false, 'azur'), near: T => showroom(T, 'faenza', false, 'azur', true),
   grid: T => screens.grid(T, 'mexico', career(true, 2).rows, career(true, 2).foe, 0.4, go, go, 'Lap 1 or 2'),
   round: T => {
     const { c, rows, round, was, foe } = career(true, 2);
@@ -111,9 +113,11 @@ const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => scre
   ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go }, car: { team: 'rossa', go } } : {})
 }, 'magnycours', go, go, go);
 
-const showroom = (T: (typeof STRINGS)['en'], team: 'faenza' | 'rossa', look: boolean): HTMLElement => {
+const showroom = (T: (typeof STRINGS)['en'], team: 'faenza' | 'rossa', look: boolean, on: 'faenza' | 'rossa' | 'azur' = team, near = false): HTMLElement => {
   const s = screens.showroom(T, team, { pick: go, look: go, hear: go, step: go, take: look ? null : go, back: go, crew: t => entriesOf(newCareer()).filter(e => e.team === t).map(e => e.driver) });
-  s.set(team);
+  s.set(on);
+  s.live(true);
+  if (near) s.near('nose');
   return s.el;
 };
 

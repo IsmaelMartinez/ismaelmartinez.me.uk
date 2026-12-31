@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { TEAM_IDS, TEAMS, type Driver, type Team, type TeamId } from '../teams';
 import type { Entry } from '../race';
-import { forgetWords, lay, stick, wordOf, type Face, type Laid, type Strip } from './lettering';
+import { lay, stick, wordOf, type Face, type Laid, type Strip } from './lettering';
 import { painted } from './slim';
 import { squash } from './squash';
 
@@ -421,28 +421,3 @@ export function joints(c: Pen, size: number): void {
 
 /** Whether this is the second of its team's two cars: the player's always is, and otherwise the one with the higher number. */
 export const isSecond = (e: Entry, field: readonly Entry[]): boolean => Boolean(e.player) || field.some(o => o !== e && o.team === e.team && !o.player && o.driver.number < e.driver.number);
-
-const kept = new WeakMap<object, Map<string, THREE.Texture>>();
-
-/**
- * The paint of a field, one sheet for each of `wanted`. A field is much the same from one circuit to the next, and what is on
- * the card already is worn again: painting a sheet and packing it means waiting for the card to hand it back. Whoever is no
- * longer in the field goes first, so there is never more of them than one field has. They belong to `owner`, the assets they
- * go with, which are fetched anew when the card is taken away, and these are then painted anew.
- */
-export function liveries(owner: object, wanted: Worn[], paint = paintLivery): THREE.Texture[] {
-  const has = kept.get(owner) ?? new Map<string, THREE.Texture>();
-  kept.set(owner, has);
-  const names = wanted.map(({ team, driver, size }) => `${team.code} ${driver.number} ${driver.short} ${size}`);
-  for (const [name, sheet] of has) if (!names.includes(name)) {
-    sheet.dispose();
-    has.delete(name);
-  }
-  const sheets = wanted.map((w, k) => {
-    let sheet = has.get(names[k]);
-    if (!sheet) has.set(names[k], sheet = paint(w));
-    return sheet;
-  });
-  forgetWords();
-  return sheets;
-}

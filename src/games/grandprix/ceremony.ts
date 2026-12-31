@@ -30,17 +30,18 @@ interface Ramp {
   at(t: number): number;
 }
 function createRamp(first = 0): Ramp {
-  const list: [number, number, number][] = [];
+  /** When, for how long and by how much, three to a step: it is asked for in every picture, and leaves nothing behind. */
+  const list: number[] = [];
   let end = first;
   return {
     to(at, long, to) {
-      if (to !== end) list.push([at, long, to - end]);
+      if (to !== end) list.push(at, long, to - end);
       end = to;
     },
     at(t) {
       let v = first;
       // One may be told to begin before the last has.
-      for (const [a, long, by] of list) if (t > a) v += by * smooth(a, a + long, t);
+      for (let k = 0; k < list.length; k += 3) if (t > list[k]) v += list[k + 2] * smooth(list[k], list[k] + list[k + 1], t);
       return Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : v;
     }
   };

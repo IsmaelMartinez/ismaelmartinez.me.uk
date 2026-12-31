@@ -76,6 +76,8 @@ interface Run {
   shown: boolean;
   /** The podium of this race has been built, out of sight. */
   rehearsed?: boolean;
+  /** Whether a seat has been won has been looked into. */
+  foreseen?: boolean;
   /** Runs it again from the start. */
   again: () => void;
   /** The best visit to the pits of this race. */
@@ -175,6 +177,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   let trust = 0;
   let run: Run | null = null;
   let scene: Scene | null = null;
+  /** What comes after the scene that is waiting for its cars to be there. */
+  let awaited: (() => void) | null = null;
   /** The cars on show, while somebody is looking at them. */
   let parlour: Parlour | null = null;
   let photo: Photo | null = null;
@@ -682,7 +686,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const wet = Boolean(o.wet);
     clearTimeout(scouting);
     run = null;
-    scene = null;
+    scene = awaited = null;
     stage?.strike();
     hud.el.hidden = true;
     hud.film(false);
@@ -1394,9 +1398,15 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
   /** Past the films still to come, which belong to a renderer that is going or gone; what they told is on the results. */
   function skim(): void {
-    while (scene) {
-      scene.time = SETTLE;
-      onward();
+    while (scene || awaited) {
+      if (scene) {
+        scene.time = SETTLE;
+        onward();
+        continue;
+      }
+      const next = awaited!;
+      awaited = null;
+      next();
     }
   }
   function roll(cars: Racer[], who: number, card: HTMLElement, next: () => void, starts?: TeamId): void {
@@ -1431,24 +1441,43 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     sound.cheer(1.6);
   }
   /** The field in the cars it has now, which may not be the ones it raced. */
-  function reseated(cars: Racer[], who: number, c: Career): Racer[] {
-    const now = cars.map(q => ({ ...q, entry: { ...q.entry, team: c.seats[q.entry.driver.id] } }));
-    stage!.recast(now.map(q => q.entry), who).catch(() => {});
-    return now;
+  const reseated = (cars: Racer[], c: Career): Racer[] => cars.map(q => ({ ...q, entry: { ...q.entry, team: c.seats[q.entry.driver.id] } }));
+  /** Puts them on, and then the scene with them in it: until they are there the last picture stays, and nothing is said yet of what is not to be seen. */
+  function changed(now: Racer[], next: () => void, put: () => void): void {
+    awaited = next;
+    const done = (go: () => void) => (): void => {
+      if (awaited !== next) return;
+      awaited = null;
+      go();
+    };
+    stage!.recast(now.map(q => q.entry), run!.s.player).then(done(put), done(next));
+  }
+  /** A seat that is won is known during the ride home, and what the car needs is painted then. */
+  function foresee(r: Run): void {
+    if (r.foreseen || r.kind !== 'season' || r.after < 4) return;
+    r.foreseen = true;
+    const c = structuredClone(career!);
+    const { cars, player } = r.s;
+    if (recordRound(c, classification(r.s).map(k => cars[k].entry.driver.id)).seat?.up) stage!.prepare(reseated(cars, c).map(q => q.entry), player).catch(() => {});
   }
   function newSeat(r: Run, c: Career, from: TeamId, to: TeamId, next: () => void): void {
-    const { player } = r.s;
-    roll(stage!.show(reseated(r.s.cars, player, c), player), player, screens.seatCard(T, from, to, hands), next, to);
-    audio.playSfx('score');
+    const { cars, player } = r.s;
+    const now = reseated(cars, c);
+    changed(now, next, () => {
+      roll(stage!.show(now, player), player, screens.seatCard(T, from, to, hands), next, to);
+      audio.playSfx('score');
+    });
   }
   /** The champion on the top step, with the season's second and third. */
   function crown(c: Career, next: () => void): void {
     const { cars, player } = run!.s;
-    const now = reseated(cars, player, c);
+    const now = reseated(cars, c);
     const top = standings(c).slice(0, 3).map(q => now.findIndex(k => k.entry.driver.id === q.id));
-    roll(stage!.podium(now, player, top, T.champion, run!.luck + 1, true), player, screens.titleCard(T, c, hands), next);
-    audio.playSfx('score');
-    sound.cheer(1.6);
+    changed(now, next, () => {
+      roll(stage!.podium(now, player, top, T.champion, run!.luck + 1, true), player, screens.titleCard(T, c, hands), next);
+      audio.playSfx('score');
+      sound.cheer(1.6);
+    });
   }
 
   // ---- screens ----
@@ -1527,7 +1556,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         missed = null;
         if (run) unpause();
         run = null;
-        scene = null;
+        scene = awaited = null;
         home();
       });
       missed = { card, under };
@@ -1892,6 +1921,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       blur = 0.3;
     } else if (s.phase === 'done') {
       run.after += dt;
+      foresee(run);
       const up = s.mode === 'race' && (me.position <= 3 || Boolean(run.glad) || (!run.shown && joyOf(run) === 3));
       if (run.after < 1.1 || s.mode === 'quali') rig.follow(s.track, me, dt, false);
       else {

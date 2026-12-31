@@ -2,25 +2,28 @@
  * The studio a car is shown in: a floor like dark water, long lamps overhead and behind it a poster in the colours of the team, with
  * nothing of a circuit in it, so it is there before any circuit is. The camera, the lamps and the poster stay where they are and the car
  * is what turns. The car is made as the game makes every other (`parked` below is the one place that asks for it), and only ever one at
- * a time: the last is let go of before the next is made.
+ * a time: the last is let go of before the next is made. Once a circuit has had the shapes of all eight made it borrows those; before that it
+ * has the shapes of the one car made for itself, and throws them away with it.
  */
 import * as THREE from 'three';
 import { smooth } from '../change';
-import type { CircuitDef } from '../circuits';
+import { CIRCUITS, type CircuitDef } from '../circuits';
 import type { Entry, Racer } from '../race';
 import { createSession } from '../race';
 import type { Look } from '../showcase';
 import { PLAYER, type TeamId } from '../teams';
 import type { Track } from '../track';
-import { loadCar, type Assets, type CarKit } from './assets';
+import { TRACKSIDE } from '../trackside';
+import { loadCar, type Assets } from './assets';
 import { createFleet, type Fleet } from './cars';
-import { liveries } from './livery';
 import { createSurfaces, type GroundMap, type Surfaces } from './materials';
 import type { Post } from './post';
-import type { Shine } from './shine';
+import { shapesFor, type Shapes } from './shapes';
+import type { Reflected, Shine } from './shine';
 import type { SkyRig } from './sky';
 import { shadowTarget } from './slim';
 import { warm } from './warm';
+import { undress, wearOf, type Wear } from './wear';
 
 export interface Shot {
   look: Look;
@@ -56,6 +59,8 @@ export interface Loan {
   lite: boolean;
   /** What the last pass was compiled for, which has to stay as it is. */
   wet(): boolean;
+  /** The shapes of all eight cars, when a circuit has had them made. */
+  shapes(): Shapes | null;
 }
 
 /** The poster of each team: the field behind the car, the stripes across it, and the name. All its own colours, chosen so that the car stands out from them. */
@@ -70,14 +75,19 @@ const POSTER: Record<TeamId, { field: string; edge: string; stripe: string; name
   faenza: { field: '#e0a90f', edge: '#17181c', stripe: '#f1efe8', name: '#ffdc5e', glow: 0.72 }
 };
 
+/** Milliseconds of making a car before the page gets to draw. */
+const SPELL = 12;
+/** Why one is not made any further. */
+const OVERTAKEN = new Error('another car was asked for');
+
 /** Metres from the car to the wall behind it. */
 const WALL = 7;
 
-/** A level square of nothing, long enough for a car to be parked on: every sample the same. */
+/** A level square of nothing, long enough for a car to be parked on: every sample the same. By name it is a real circuit, since there are those that look up what else a circuit has by that. */
 function flat(): Track {
   const n = 64;
   const line = (v = 0): Float32Array => new Float32Array(n).fill(v);
-  const def = { name: '', country: '', laps: 1, sky: 'soft', rain: 0, wet: false, sun: 0, verge: 0, runoff: 0, gravel: false, hills: 0, grass: [1, 1, 1], woods: [], planted: [], forest: 0, pit: [-60, -40, 40], lane: { wall: 'bare', board: '#000', slab: [1, 1, 1] }, kerb: ['#fff', '#fff'] } as unknown as CircuitDef;
+  const def = { name: CIRCUITS.monza.name, country: '', laps: 1, sky: 'soft', rain: 0, wet: false, sun: 0, verge: 0, runoff: 0, gravel: false, hills: 0, grass: [1, 1, 1], woods: [], planted: [], forest: 0, pit: [-60, -40, 40], lane: { wall: 'bare', board: '#000', slab: [1, 1, 1] }, kerb: ['#fff', '#fff'] } as unknown as CircuitDef;
   return {
     id: 'monza', def, n, length: n * 2, half: 6, x: Float32Array.from({ length: n }, (_, k) => k * 2), y: line(), z: line(), tx: line(1), tz: line(), k: line(), grade: line(), dip: line(), bank: line(),
     wallL: line(30), wallR: line(30), wallYL: line(), wallYR: line(), trapL: new Uint8Array(n), trapR: new Uint8Array(n), beltL: line(), beltR: line(), kerbL: new Uint8Array(n), kerbR: new Uint8Array(n),
@@ -194,8 +204,8 @@ void main() {
 }`;
 
 /** The one place that asks for a car: a field of one, on a level square with a neutral sky, and whoever drives it standing on its place. */
-function parked(square: Track, kit: CarKit, mats: Surfaces, entry: Entry, loan: Loan, glass: THREE.Texture): { fleet: Fleet; cars: Racer[] } {
-  const fleet = createFleet(square, kit as Assets, mats, [entry], 0, loan.livery, glass, 1, loan.shadow < 2048);
+function parked(square: Track, shapes: Shapes, wear: Wear, mats: Surfaces, entry: Entry, loan: Loan, glass: THREE.Texture): { fleet: Fleet; cars: Racer[] } {
+  const fleet = createFleet(square, shapes, wear, mats, [entry], 0, glass, 1, loan.shadow < 2048);
   const { cars } = createSession(square, { mode: 'trial', laps: 1, entries: [entry], difficulty: 'pro', seed: 1, toll: 'none' });
   Object.assign(cars[0], { x: 0, y: 0, z: 0, a: 0, vx: 0, vy: 0, place: { i: 0, s: 0, d: 0 } });
   return { fleet, cars };
@@ -213,7 +223,7 @@ export function createStudio(loan: Loan): Studio {
   const [grey, day, far] = [dot(128, 128, 128), dot(0, 0, 255), dot(26, 28, 34)];
   const box = new THREE.Vector4(0, 0, 1, 1);
   const blank = { texture: day, box, cover: grey, coverBox: box, shore: grey, shoreBox: box, quay: { value: null }, quayBox: { value: box } } as unknown as GroundMap;
-  const mats = createSurfaces({ ground: grey, groundN: grey, crowd: grey, facades: grey } as unknown as Assets, square.def, sky, blank, false, grey, grey, true);
+  const mats = createSurfaces({ ground: grey, groundN: grey, crowd: grey, facades: grey } as unknown as Assets, square.def, TRACKSIDE[square.id], sky, blank, false, grey, grey, true);
 
   const sun = new THREE.DirectionalLight(sky.sunColor, MOOD.power);
   sun.position.copy(SUN).multiplyScalar(14);
@@ -241,43 +251,61 @@ export function createStudio(loan: Loan): Studio {
   const [back, ground] = [new THREE.Mesh(sheet, wall), new THREE.Mesh(disc, floor)];
   back.renderOrder = 2;
   ground.renderOrder = 1;
-  scene.add(back, ground, sun, sun.target, rim);
+  /** What is round the car, and so in no picture of it that the floor has. */
+  const hall = new THREE.Group().add(back, ground);
+  scene.add(hall, sun, sun.target, rim);
 
-  let made: ReturnType<typeof parked> | null = null;
+  let made: (ReturnType<typeof parked> & { free(): void }) | null = null;
   let asked = 0;
-  let kit: CarKit | null = null;
+  let closed = false;
+  /** Whose the sheets are that the one car wears. */
+  const wardrobe = {};
   let busy = false;
   let time = 0;
-  /** What of the car the floor has no use for: what is too small to be made out in it, or cannot be seen from under it. */
-  let trifles: THREE.Object3D[] = [];
   const drop = (): void => {
     if (made) scene.remove(made.fleet.group);
     made?.fleet.dispose();
+    made?.free();
     made = null;
   };
+  const stands: Reflected = from => made!.fleet.reflected(from, true);
   const hung = { team: null as TeamId | null };
 
   void document.fonts?.load('900 italic 40px "Barlow Condensed"').catch(() => {}).then(() => lettering(word, PLAYER.number));
   const make = async (entry: Entry): Promise<boolean> => {
     const mine = ++asked;
     const wanted = (): boolean => mine === asked;
-    kit ??= await loadCar();
-    if (!wanted()) return false;
-    await kit.unpack();
-    if (!wanted()) return (kit.putAway(), false);
     drop();
-    const next = parked(square, kit, mats, entry, loan, far);
-    kit.putAway();
-    next.fleet.update(next.cars, 0, camera.position);
-    await warm(renderer, scene, loan.samples, [next.fleet.views[0].root], wanted);
-    if (!wanted()) return (next.fleet.dispose(), false);
+    let began = performance.now();
+    /** The page draws now and then while the car is made, and it is not made any further once nobody wants it. */
+    const breath = async (): Promise<void> => {
+      if (performance.now() - began > SPELL) {
+        await new Promise(r => setTimeout(r, 0));
+        began = performance.now();
+      }
+      if (!wanted()) throw OVERTAKEN;
+    };
+    let next: NonNullable<typeof made> | null = null;
+    try {
+      const lent = loan.shapes();
+      const { shapes, free } = lent ? { shapes: lent, free: () => {} } : await shapesFor(await loadCar(), loan.shadow < 2048, entry.team, breath);
+      await breath();
+      const wear = await wearOf(wardrobe, [entry], 0, loan.livery, breath);
+      await breath();
+      next = { ...parked(square, shapes, wear, mats, entry, loan, far), free };
+      const { fleet, cars } = next;
+      fleet.update(cars, 0, camera, renderer.domElement.height);
+      // The best lap's car, and on a computer the wheels of cars far off, are never seen here.
+      await warm(renderer, scene, loan.samples, fleet.group.children.filter(o => o.visible || (loan.lite && o instanceof THREE.InstancedMesh)), wanted);
+      if (!wanted()) throw OVERTAKEN;
+    } catch (why) {
+      next?.fleet.dispose();
+      next?.free();
+      if (closed) undress(wardrobe);
+      if (why === OVERTAKEN) return false;
+      throw why;
+    }
     made = next;
-    trifles = [];
-    next.fleet.group.traverse(o => {
-      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
-      if (m && (/^(letters|disc|inside|screen)/.test(m.name) || !(o as THREE.Mesh).castShadow)) trifles.push(o);
-    });
-    trifles.push(back);
     scene.add(next.fleet.group);
     return true;
   };
@@ -330,7 +358,7 @@ export function createStudio(loan: Loan): Studio {
         const c = made.cars[0];
         const went = Math.cos(c.a) * c.x + Math.sin(c.a) * c.z;
         Object.assign(c, { a: turn, x: cos * ahead, z: sin * ahead, vx: dt > 0 ? THREE.MathUtils.clamp((ahead - went) / dt, -12, 12) : 0 });
-        made.fleet.update(made.cars, dt, camera.position, Math.tan((fov * Math.PI) / 360) / 0.62);
+        made.fleet.update(made.cars, dt, camera, renderer.domElement.height);
       }
       post.share(1);
       post.sky(sky, loan.wet());
@@ -339,14 +367,15 @@ export function createStudio(loan: Loan): Studio {
       // In the floor by the long lamps alone: the gleam of either of the two small ones, on a single dot of it, is spread out by the blur into a white ball.
       const [key, edge] = [sun.intensity, rim.intensity];
       sun.intensity = rim.intensity = 0;
-      if (made && light > 0.01) shine.water(scene, camera, 0, { ...mats, water: floor }, [], trifles);
+      if (made && light > 0.01) shine.water(scene, camera, 0, mats, stands, hall);
       [sun.intensity, rim.intensity] = [key, edge];
       post.render(scene, camera, { time, dt, rush: 0, flash: 0, fade: 1, blur: 0, dry: true });
     },
     dispose() {
       asked++;
+      closed = true;
       drop();
-      if (kit) liveries(kit, []);
+      undress(wardrobe);
       mats.dispose();
       for (const o of [env, word, grey, day, far, wall, floor, sheet, disc, sun, rim]) o.dispose();
       sun.shadow.map?.dispose();

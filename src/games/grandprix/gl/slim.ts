@@ -187,6 +187,23 @@ export function sent<T extends THREE.BufferGeometry>(g: T): T {
   return g;
 }
 
+/** A shape that has the corners of another one, all but `own`, which are still to come. When it goes, theirs stay on the card: they are not its own to throw away, unless they were `given` to it. */
+export function over(shape: THREE.BufferGeometry, ...own: string[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const lent = Object.entries(shape.attributes).filter(([name]) => !own.includes(name));
+  g.setIndex(shape.index);
+  for (const [name, a] of lent) g.setAttribute(name, a);
+  g.boundingSphere = shape.boundingSphere;
+  Object.assign(g.userData, shape.userData);
+  g.setDrawRange(shape.drawRange.start, shape.drawRange.count);
+  if (!shape.userData.given) g.dispose = () => {
+    g.setIndex(null);
+    for (const [name] of lent) g.deleteAttribute(name);
+    THREE.BufferGeometry.prototype.dispose.call(g);
+  };
+  return g;
+}
+
 /** Lets go of a picture that came by way of `picture`. False if it is some other. */
 export function closed(image: unknown): boolean {
   if (typeof ImageBitmap === 'undefined' || !(image instanceof ImageBitmap)) return false;

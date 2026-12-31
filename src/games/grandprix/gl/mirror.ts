@@ -16,7 +16,7 @@ export const GLANCE = 0.23;
 
 /** Points the mirrors' camera back from a car on a road that climbs by `slope`, over a shoulder by `glance`. */
 export function aimed(camera: THREE.PerspectiveCamera, c: { x: number; y: number; z: number; a: number }, slope: number, glance: number): void {
-  const [cos, sin] = [Math.cos(c.a), Math.sin(c.a)];
+  const cos = Math.cos(c.a), sin = Math.sin(c.a);
   // Neck stretched as well, to see over a barrier, and what is there looked at a little closer.
   const over = Math.abs(glance);
   const aside = 30 * GLANCE * glance;
@@ -38,7 +38,7 @@ export interface Rear {
   /** Draws it, `every` so many frames. `own` is the player's car, which would fill the glass. `glance`, from -1 to 1, is a look over a shoulder: the left one, or the right.
    * With `light` it is made a part at a time, `PARTS` frames running, and shown when all of it is there, or one frame in a few would be half as
    * long again as the rest: it is told which part is about to be drawn, where from and how many dots a metre has from a metre away, and null after it. */
-  draw(scene: THREE.Scene, c: Racer, slope: number, own: THREE.Object3D, every: number, glance?: number, light?: Light | null): void;
+  draw(scene: THREE.Scene, c: Racer, slope: number, own: { visible: boolean }, every: number, glance?: number, light?: Light | null): void;
   dispose(): void;
 }
 

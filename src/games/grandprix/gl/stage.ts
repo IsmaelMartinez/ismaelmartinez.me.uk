@@ -8,6 +8,8 @@ import { shadowTarget } from './slim';
 import { detailFor } from './trees';
 import { createWorld, type World } from './world';
 import type { Ranges } from './bodies';
+import { inHand, shapesOf, type Shapes } from './shapes';
+import { wearOf, type Wear } from './wear';
 import { createFleet, type Fleet } from './cars';
 import { loadLand, type Land } from './land';
 import { loadSights, type Lists } from './sights';
@@ -115,6 +117,8 @@ export interface Stage {
   load(t: Track, entries: Entry[], player: number): Promise<void>;
   /** A new field on the circuit already built. Settled once it can be drawn without a hitch. */
   recast(entries: Entry[], player: number): Promise<void>;
+  /** Does ahead whatever `recast` with these would have to do first, a little at a time and with the field that is out there going on. */
+  prepare(entries: Entry[], player: number): Promise<void>;
   /** The browser has taken the card away and what was on it is not back yet. */
   readonly lost: boolean;
   /** Something is being made ready: nothing is to move meanwhile. */
@@ -207,8 +211,6 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   let filmed = 0;
   /** What whoever has a new seat does in it. */
   let greets: Glad | null = null;
-  /** Whether the model of the cars is out for whoever has finished. */
-  let atHand = false;
   /** What a driver takes off on the podium is what was seen in the car. */
   const helmets = (k: number): Helmet | null => (stage.fleet ? helmetIn(stage.fleet.views[k].root) : null);
   /** Only these cars are to be seen. */
@@ -343,6 +345,17 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     await yields();
     if (over) throw new Error('nobody waits for it');
   };
+  /** On a phone, whose shadows are coarse as well, everything has a lighter layer. */
+  const coarse = q.shadow < 2048;
+  /** What a field is made of, a piece at a time: its shapes, which are only made once, and what it wears. Null when this stage is gone. `ahead`: for the one after that which is out there. */
+  const worked = async (t: Track, kit: Assets, entries: Entry[], player: number, ahead = false): Promise<[Shapes, Wear] | null> => {
+    try {
+      return [await shapesOf(kit, coarse, pitSide(t), breath), await wearOf(kit, entries, player, q.livery, breath, ahead)];
+    } catch (why) {
+      if (over) return null;
+      throw why;
+    }
+  };
   /** Settled when the circuit that is being built is up: one that has been overtaken is seen to its end, so that there are never two. */
   let building: Promise<void> | null = null;
   /** Has nobody on the circuit any more, for as long as it stands empty. */
@@ -469,20 +482,20 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
         });
         if (over || !made) return made?.dispose();
         stage.world = made;
-        await kit.unpack();
+        const worn = await worked(t, kit, entries, player);
         await yields();
         // Something else was asked for meanwhile: whoever did takes this one down first.
-        if (mine !== loads) return kit.putAway();
+        if (mine !== loads || !worn) return;
         // Made for the circuit as it is built on a phone, which is who needs them.
         stage.world.look(sights);
         // Nothing in it ever moves.
         const still = stage.world.scene;
         still.updateMatrixWorld(true);
         still.updateMatrixWorld = () => {};
+        shine.of(still, stage.world.surfaces);
         rig.leafy = stage.world.leafy;
         seats = seatsOf(still, stage.world.surfaces.crowd);
-        stage.fleet = createFleet(t, kit, stage.world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
-        kit.putAway();
+        stage.fleet = createFleet(t, ...worn, stage.world.surfaces, entries, player, rear.texture, q.sight, coarse);
         stage.fx = createFx(t, sky, q.fx);
         scene.environment = sky.env;
         scene.environmentIntensity = sky.mood.ambient;
@@ -525,10 +538,9 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       if (!t || !world) return;
       busy = true;
       const [mine, kit] = [loads, assets!];
-      // Not waited for where it is in hand: after a race the scene with the new car is put on in the same breath.
-      if (!kit.car.size) await freed(() => kit.unpack());
-      if (mine !== loads) return kit.putAway();
       await freed(async () => {
+        const worn = await worked(t, kit, entries, player);
+        if (mine !== loads || !worn) return;
         field = [entries, player];
         stage.strike();
         shade(null);
@@ -536,8 +548,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
           scene.remove(stage.fleet.group);
           stage.fleet.dispose();
         }
-        stage.fleet = createFleet(t, kit, world.surfaces, entries, player, q.livery, rear.texture, q.sight, q.shadow < 2048);
-        kit.putAway();
+        stage.fleet = createFleet(t, ...worn, world.surfaces, entries, player, rear.texture, q.sight, coarse);
         scene.add(stage.fleet.group);
         shade(stage.fleet);
         staff(t, entries, player);
@@ -548,6 +559,9 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
         await ready([fleet.group, crews!.group]);
         settle(mine, fleet);
       });
+    },
+    async prepare(entries, player) {
+      if (track && assets && !lost) await worked(track, assets, entries, player, true);
     },
     resize(w, h) {
       width = Math.max(2, w);
@@ -563,14 +577,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       const eye = rig.camera.position;
       crews?.update(cars, dt, eye, o.laps);
       steps?.update(dt, eye);
-      stage.fleet.update(cars, dt, eye, Math.tan((rig.camera.fov * Math.PI) / 360) / 0.62);
+      stage.fleet.update(cars, dt, rig.camera, drawn * RUNGS[pace.rung].scale);
       const me = cars[player];
-      // Somebody may have another car after this race, and a scene in it (`recast`): the model is got out during the ride home, and put away again if it was not wanted.
-      if (me.finished > 0 !== atHand) {
-        atHand = !atHand;
-        if (atHand) assets?.unpack().catch(() => {});
-        else assets?.putAway();
-      }
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
       // The whole team is on its feet for whoever comes home on the podium.
@@ -582,6 +590,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       stage.world.surfaces.mood.update(cars, player, dt, eye, o.laps ?? 0, steps ? steps.stir() : 0);
       uproar = uproarOf(stage.world.surfaces.mood, seats, spot.x, spot.z);
       stage.world.pitExit(cars.some(c => c !== me && !c.pit && (leaving ? besides(track!, mine, me.vx, c.place.s, c.place.d, c.vx) : comingBy(track!, c.place.s, c.place.d, c.vx))));
+      stage.world.marshals.update(cars, dt);
       stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot, Math.min(RUNGS[pace.rung].detail, detailFor(drawn * RUNGS[pace.rung].scale * 1.25)), drawn * RUNGS[pace.rung].scale);
       stage.fleet.views[player].head.visible = !rig.seated(me);
       stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me), there);
@@ -607,13 +616,12 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       if (Math.abs(glance) < 0.004) glance = 0;
       // From outside it is only a glint on the car, and on a phone the picture of a stop has enough to draw without.
       const every = seat || hung ? q.behind[0] : q.lite && me.pit?.phase === 'stop' ? Infinity : 8;
-      rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.views[player].root, every, glance, q.lite ? lighter : null);
+      rear.draw(scene, me, track!.grade[me.place.i], stage.fleet.own, every, glance, q.lite ? lighter : null);
       if (o.shine && RUNGS[pace.rung].shine) {
-        const roots = stage.fleet.views.map(v => v.root);
-        if (track!.def.wet) shine.road(scene, rig.camera, track!, me, stage.world.surfaces, roots, [stage.fx.group]);
+        if (track!.def.wet) shine.road(scene, rig.camera, track!, me, stage.world.surfaces, stage.fleet.reflected, stage.fx.group);
         else {
           const level = stage.world.pond(rig.camera);
-          if (level !== null) shine.water(scene, rig.camera, level, stage.world.surfaces, roots, [stage.fx.group]);
+          if (level !== null) shine.water(scene, rig.camera, level, stage.world.surfaces, stage.fleet.reflected, stage.fx.group);
         }
       }
       const { half, tall, top } = hanging(width, height);
@@ -660,7 +668,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       // One car, large and slow, on dark ground: without them its edges are rows of dots that crawl.
       const samples = Math.max(q.samples, STILL);
       post.smooth(samples);
-      return (studio = createStudio({ renderer, post, shine, samples, livery: q.livery, shadow: q.shadow, lite: q.lite, wet: () => Boolean(track?.def.wet) }));
+      return (studio = createStudio({ renderer, post, shine, samples, livery: q.livery, shadow: q.shadow, lite: q.lite, wet: () => Boolean(track?.def.wet), shapes: () => assets && inHand(assets, coarse) }));
     },
     leave() {
       if (!studio) return;

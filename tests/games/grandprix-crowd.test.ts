@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ACTS, aloft, createMood, fly, homeOf, HOTS, MOST, nothingYet, POSE, seatsOf, SHEET, uproarOf, type Mood } from '../../src/games/grandprix/gl/crowd';
 import { Soup, type V3 } from '../../src/games/grandprix/gl/build';
-import { PITCH, seating, TALL } from '../../src/games/grandprix/gl/seats';
+import { BANK, PITCH, sat, seating, STEPS, TALL } from '../../src/games/grandprix/gl/seats';
 import { CIRCUITS, SEASON } from '../../src/games/grandprix/circuits';
+import source from '../../src/games/grandprix/gl/materials.ts?raw';
 import type { Racer } from '../../src/games/grandprix/race';
 
 // The shader's own lines, run here: plain numbers all of them, but for what comes back.
@@ -121,6 +122,17 @@ const field = (at: number, v = 60, more: Partial<Racer> = {}): Racer[] => Array.
 const run = (m: Mood, seconds: number, cars: (t: number) => Racer[], eye = { x: 0, z: 0 }, feast = 0, laps = 3): void => {
   for (let n = 0; n < seconds * 30; n++) m.update(cars(n / 30), 0, 1 / 30, eye, laps, feast);
 };
+
+describe('what a strip of seats says of itself', () => {
+  it('is read back to the letter, though between the corners it arrives a hair over or under: a row in the sun is never in the dark for a dot', () => {
+    const told = new Function('vRow', `const { floor, abs } = Math; return ${/float told = (.*?);/.exec(source)![1]};`) as (row: { y: number }) => number;
+    for (const base of [0, BANK]) for (const full of [0, 0.31, 0.8, 1]) for (const dim of [0, 0.25, 0.6, 1]) for (const off of [-4e-3, -3e-5, 0, 3e-5, 4e-3]) for (const way of [1, -1]) {
+      const [says, is] = [base + sat(full, dim), told({ y: way * (base + sat(full, dim) + off) })];
+      expect([Math.floor(is), is % 1]).toEqual([Math.floor(says), says % 1]);
+    }
+    expect(told({ y: STEPS - 1e-3 })).toBe(STEPS);
+  });
+});
 
 describe('how much goes on', () => {
   it('is most at the go, at the flag and on the podium, and little in the middle of a race', () => {
@@ -317,7 +329,7 @@ describe('what they hold up', () => {
   it('comes with every stand, and each stand has some', () => {
     const all = nothingYet();
     const points = [0, 20, 40, 60].map((x): { a: V3; b: V3 } => ({ a: [x, 0, 0], b: [x, 8, -14] }));
-    for (const flip of [false, true]) seating({ points, flip, rows: 17, colour: [1, 0, 0], hung: false, full: 0.9, seed: 3, people: new Soup(), steel: new Soup(), flags: all });
+    for (const flip of [false, true]) seating({ points, flip, rows: 17, colour: [1, 0, 0], full: () => 0.9, seed: 3, people: new Soup(), steel: new Soup(), flags: all });
     const flags = all.spots.filter(q => q.what === 'flag');
     expect(flags.length).toBeGreaterThan(20);
     for (const q of all.spots) {

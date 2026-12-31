@@ -7,7 +7,7 @@ const SKY = { sun: new THREE.Vector3(0, 1, 0), sunColor: new THREE.Color(1, 1, 1
 type Pass = { to: THREE.WebGLRenderTarget | null; look: THREE.ShaderMaterial | undefined; map: THREE.Texture | null; first: number };
 
 /** One frame of 1280 x 720 as a renderer is told of it: every pass, where it goes and what it reads. */
-function frame(wet: boolean, lite: boolean): Pass[] {
+function frame(wet: boolean, lite: boolean, dry = false): Pass[] {
   const passes: Pass[] = [];
   let to: THREE.WebGLRenderTarget | null = null;
   const renderer = {
@@ -17,13 +17,14 @@ function frame(wet: boolean, lite: boolean): Pass[] {
       const look = (scene.children[0] as THREE.Mesh | undefined)?.material as THREE.ShaderMaterial | undefined;
       passes.push({ to, look, map: look?.uniforms.map?.value ?? null, first: look?.uniforms.first?.value ?? 0 });
     },
+    clear: () => void passes.push({ to, look: undefined, map: null, first: 0 }),
     getClearAlpha: () => 1, getClearColor: () => {}, setClearColor: () => {}
   };
   const post = createPost(renderer as unknown as THREE.WebGLRenderer, 4, false, new THREE.Texture(), lite);
   post.sky(SKY, wet);
   post.size(1280, 720);
   const camera = new THREE.PerspectiveCamera();
-  post.render(new THREE.Scene(), camera, { time: 0, dt: 1 / 60, rush: 0, flash: 0, fade: 1, blur: 0 });
+  post.render(new THREE.Scene(), camera, { time: 0, dt: 1 / 60, rush: 0, flash: 0, fade: 1, blur: 0, dry });
   post.dispose();
   return passes;
 }
@@ -47,6 +48,15 @@ describe('a drop on the lens', () => {
     const rain = /#ifdef RAIN([\s\S]*?)#endif/.exec(last.look!.fragmentShader)![1];
     expect(rain).toMatch(/textureGrad\(soft,/);
     expect(rain).not.toMatch(/\(map,/);
+  });
+
+  it('falls on nothing that is under a roof, though a wet circuit stands behind it', () => {
+    const passes = frame(true, true, true);
+    const { lens, soft } = passes.at(-1)!.look!.uniforms;
+    const onLens = passes.filter(p => p.to?.texture === lens.value);
+    // Wiped, and nothing laid on it.
+    expect(onLens.map(p => p.look)).toEqual([undefined]);
+    expect(passes.some(p => p.to?.texture === soft.value)).toBe(false);
   });
 
   it('costs a dry circuit nothing', () => {

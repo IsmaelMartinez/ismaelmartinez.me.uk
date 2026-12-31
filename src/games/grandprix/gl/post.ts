@@ -290,7 +290,7 @@ export interface Post {
   size(w: number, h: number): void;
   /** Draws the scene at this share of the size from the next frame on. Costs nothing: the targets stay as they are. */
   share(scale: number): void;
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; seated?: boolean; /** How much of the visor the hand has been over, from the right, or less than nought from the left. */ wiped?: number; glass?: THREE.Vector4 | null; /** Where hot air stands on the screen, how far it reaches in heights of it, and what is behind it by depth. */ heat?: THREE.Vector4 | null }): void;
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; /** Under a roof: no rain on the lens, whatever it was compiled for. */ dry?: boolean; seated?: boolean; /** How much of the visor the hand has been over, from the right, or less than nought from the left. */ wiped?: number; glass?: THREE.Vector4 | null; /** Where hot air stands on the screen, how far it reaches in heights of it, and what is behind it by depth. */ heat?: THREE.Vector4 | null }): void;
   /** Before `size`, which makes what only the rain needs. */
   sky(sky: SkyRig, wet: boolean): void;
   /** Forget the last frame, after a cut. */
@@ -359,6 +359,16 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
   const none = new THREE.Color(0, 0, 0);
   const held = new THREE.Color();
   const from = new THREE.Vector3();
+  /** Whether the lens has been wiped for a picture under a roof. */
+  let wiped = false;
+  const overLens = (work: () => void): void => {
+    const alpha = renderer.getClearAlpha();
+    renderer.getClearColor(held);
+    renderer.setClearColor(none, 0);
+    renderer.setRenderTarget(lens);
+    work();
+    renderer.setClearColor(held, alpha);
+  };
   let wind = 0;
   const was = new THREE.Matrix4();
   const now = new THREE.Matrix4();
@@ -393,6 +403,7 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       last.uniforms.res.value.set(w, h);
       shaft.uniforms.aspect.value = w / h;
       fresh = true;
+      wiped = false;
     },
     sky(s, wet) {
       sun.copy(s.sun);
@@ -441,14 +452,16 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       shaft.uniforms.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
       if (fancy) draw(shaft, shaftTarget);
 
-      if (rainy) {
+      if (rainy && o.dry) {
+        if (!wiped) {
+          drops.clear();
+          overLens(() => renderer.clear());
+        }
+        wiped = true;
+      } else if (rainy) {
+        wiped = false;
         drops.step(Math.min(o.dt, 0.1), wind, last.uniforms.res.value.x / last.uniforms.res.value.y, Boolean(o.seated), o.seated ? o.wiped ?? 0 : 0, wakeOf(camera));
-        const alpha = renderer.getClearAlpha();
-        renderer.getClearColor(held);
-        renderer.setClearColor(none, 0);
-        renderer.setRenderTarget(lens);
-        renderer.render(drops.mesh, flat);
-        renderer.setClearColor(held, alpha);
+        overLens(() => renderer.render(drops.mesh, flat));
         halve(target, soft, 2, false);
       }
       last.uniforms.rush.value = o.rush;

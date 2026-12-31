@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Ranges } from './bodies';
+import { over } from './slim';
 
 export interface Shades {
   group: THREE.Group;
@@ -31,11 +32,9 @@ export function createShades(root: THREE.Object3D): Shades {
   // What a wheel changes to at speed has the same light copy to it, so whichever it was made with will do.
   const sets = [...by].filter(([, who]) => who.length > 1).map(([worn, who]) => {
     const g = who[0].geometry;
-    const light = new THREE.BufferGeometry();
-    light.setIndex(g.index);
-    light.setAttribute('position', g.getAttribute('position'));
+    // Its corners are the car's own, which goes on being drawn from them, in the next field as well, when this is thrown away.
+    const light = over(g, ...Object.keys(g.attributes).filter(name => name !== 'position'));
     light.setDrawRange(...(g.userData as Ranges).proxy);
-    light.boundingSphere = g.boundingSphere;
     const mesh = new THREE.InstancedMesh(light, unseen, who.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.customDepthMaterial = depth;

@@ -88,7 +88,7 @@ describe('the trees round the camera', () => {
   const sky = { sun: new THREE.Vector3(0, 1, 0) } as never;
 
   it('are all there at every distance, in the picture and in the mirror, and only what changed is sent', () => {
-    const grove = createGrove(renderer, kit(), surfaces, sky, false, list, { near: 115, shot: 8, samples: 4, cast: true });
+    const grove = createGrove(renderer, kit(), surfaces, sky, false, list, { near: 115, shot: 8, samples: 4, cast: true, lite: false });
     const meshes = grove.group.children.filter(o => attribute(o, 'aAlong')) as THREE.Mesh<THREE.InstancedBufferGeometry>[];
     const lists = meshes.map(m => ({ m, light: m.geometry.drawRange.start > 0, tree: card(attribute(m, 'aTree')) }));
     // The shadows are one draw of pictures, with a list of their own.

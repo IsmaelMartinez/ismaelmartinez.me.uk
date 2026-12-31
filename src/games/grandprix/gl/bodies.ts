@@ -23,7 +23,7 @@ export function withProxy(g: THREE.BufferGeometry, light: THREE.BufferGeometry):
   const small = clustered(light, TINY);
   const both = joined([g, small]);
   const { real, lean } = g.userData as Partial<Ranges>;
-  Object.assign(both.userData, { real: real ?? [0, g.index!.count], lean, proxy: [g.index!.count, small.index!.count] });
+  Object.assign(both.userData, { ...g.userData, real: real ?? [0, g.index!.count], lean, proxy: [g.index!.count, small.index!.count] });
   both.setDrawRange(...(both.userData as Ranges).real);
   spent(g);
   spent(small);
@@ -50,7 +50,7 @@ export function leaned(g: THREE.BufferGeometry, cell: number): THREE.BufferGeome
 }
 
 /** An attribute as the numbers it reads from, however it is kept. */
-const laidOut = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): { array: THREE.TypedArray; step: number; from: number } =>
+export const laidOut = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): { array: THREE.TypedArray; step: number; from: number } =>
   a instanceof THREE.InterleavedBufferAttribute ? { array: a.data.array, step: a.data.stride, from: a.offset } : { array: a.array, step: a.itemSize, from: 0 };
 
 type Numbers = { set(from: ArrayLike<number>, at: number): void; [k: number]: number };
@@ -213,9 +213,10 @@ function bodies(g: THREE.BufferGeometry, runs: Partial<Record<keyof Ranges, [fro
 
 /**
  * Bodies that share what they have in common: every corner is kept once, and a car is a list of them. With a `cell` each list has a lighter one after
- * it (`leaned`), and with a `light` car that one's, which is the shadow of them all (`withProxy`). What goes in is not used up.
+ * it (`leaned`), and with a `light` car that one's, which is the shadow of them all (`withProxy`). What goes in is not used up. Each
+ * is made when it is asked for, so that the page can draw between one and the next.
  */
-export function shared(cars: readonly Built[], cell = 0, light?: Built): Body[] {
+export function shared(cars: readonly Built[], cell = 0, light?: Built): (() => Body)[] {
   // As many to a pool as it can hold with numbers of two bytes: what the pools then have twice weighs a sixth of what longer numbers would.
   const pools: Built[][] = [];
   for (const car of cars) {
@@ -229,7 +230,7 @@ export function shared(cars: readonly Built[], cell = 0, light?: Built): Body[] 
 /** The shapes that some cars are made of, each of them once. */
 const cornersOf = (cars: readonly Built[], light?: Built): Set<THREE.BufferGeometry> => new Set([...cars.flat(2), ...(light?.flat() ?? [])]);
 
-function pooled(cars: readonly Built[], shade: object, cell: number, light?: Built): Body[] {
+function pooled(cars: readonly Built[], shade: object, cell: number, light?: Built): (() => Body)[] {
   const all = [...cornersOf(cars, light)];
   const pool = joined(all);
   pool.computeBoundingSphere();
@@ -242,7 +243,7 @@ function pooled(cars: readonly Built[], shade: object, cell: number, light?: Bui
   }
   const Kind = n > 65535 ? Uint32Array : Uint16Array;
   const ends = (car: Built): number[] => car.map((_, k) => longest(car.slice(0, k + 1).flat()));
-  return cars.map(car => {
+  return cars.map(car => () => {
     const list = car.flat();
     const own = ends(car);
     const real = own[2];

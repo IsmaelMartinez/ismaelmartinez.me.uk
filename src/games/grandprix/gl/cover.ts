@@ -2,54 +2,76 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COVER, type P3 } from '../change';
+import { laidOut } from './bodies';
 
 /** Where the body is cut: along the car, and how high. */
 const CUT = { back: -1.49, front: -0.85, low: 0.6 };
 
-/** The part of a shape that is on the kept side of every plane: `n` · p > `d`. Whatever a corner has, a new one on the cut has in between. */
+/**
+ * The part of a shape that is on the kept side of every plane: `n` · p > `d`. Most triangles are wholly on one side, and go or stay as they are; only
+ * those that a plane goes through are cut, and whatever their corners have, a new one on the cut has in between.
+ */
 export function cut(g: THREE.BufferGeometry, planes: readonly (readonly [P3, number])[]): THREE.BufferGeometry {
-  const names = Object.keys(g.attributes);
-  const from = names.map(k => g.getAttribute(k));
-  const sizes = from.map(a => a.itemSize);
-  const wide = sizes.reduce((a, b) => a + b, 0);
-  const at = sizes.slice(0, names.indexOf('position')).reduce((a, b) => a + b, 0);
-  const corner = (i: number): number[] => from.flatMap(a => Array.from({ length: a.itemSize }, (_, k) => a.getComponent(i, k)));
-  const all: number[] = [];
-  const n = g.index ? g.index.count : g.getAttribute('position').count;
-  for (let t = 0; t < n; t += 3) {
-    let poly = [0, 1, 2].map(k => corner(g.index ? g.index.getX(t + k) : t + k));
-    for (const [[x, y, z], d] of planes) {
-      const side = poly.map(p => p[at] * x + p[at + 1] * y + p[at + 2] * z - d);
-      const next: number[][] = [];
-      poly.forEach((p, k) => {
-        const m = (k + 1) % poly.length;
-        if (side[k] >= 0) next.push(p);
-        if (side[k] * side[m] < 0) next.push(p.map((v, q) => v + ((poly[m][q] - v) * side[k]) / (side[k] - side[m])));
-      });
-      poly = next;
-      if (poly.length < 3) break;
+  const at = g.getAttribute('position');
+  const n = at.count;
+  const beyond = (i: number, k: number): number => at.getX(i) * planes[k][0][0] + at.getY(i) * planes[k][0][1] + at.getZ(i) * planes[k][0][2] - planes[k][1];
+  /** Which of the planes each corner is on the wrong side of, a bit for each. */
+  const wrong = new Uint8Array(n);
+  for (let k = 0; k < planes.length; k++) for (let i = 0; i < n; i++) if (beyond(i, k) < 0) wrong[i] |= 1 << k;
+  /** The new number of each old corner that is still there, and which old one each new one was. */
+  const to = new Int32Array(n).fill(-1);
+  const kept: number[] = [];
+  const index: number[] = [];
+  /** Those on a cut: the three corners each lies between, and how much of each it has. */
+  const between: number[][] = [];
+  const corner = (i: number): number => (to[i] < 0 ? (to[i] = kept.push(i) - 1) : to[i]);
+  const list = g.index?.array;
+  const count = list?.length ?? n;
+  for (let t = 0; t < count; t += 3) {
+    const three = [list ? list[t] : t, list ? list[t + 1] : t + 1, list ? list[t + 2] : t + 2];
+    const [a, b, c] = [wrong[three[0]], wrong[three[1]], wrong[three[2]]];
+    if (a & b & c) continue;
+    if (!(a | b | c)) {
+      index.push(corner(three[0]), corner(three[1]), corner(three[2]));
+      continue;
     }
-    for (let k = 2; k < poly.length; k++) all.push(...poly[0], ...poly[k - 1], ...poly[k]);
+    let poly = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    for (let k = 0; k < planes.length && poly.length; k++) {
+      const [x, y, z] = three.map(i => beyond(i, k));
+      const side = poly.map(p => p[0] * x + p[1] * y + p[2] * z);
+      poly = poly.flatMap((p, q) => {
+        const m = (q + 1) % poly.length;
+        const part = side[q] / (side[q] - side[m]);
+        return [...(side[q] >= 0 ? [p] : []), ...(side[q] * side[m] < 0 ? [p.map((v, w) => v + (poly[m][w] - v) * part)] : [])];
+      });
+    }
+    if (poly.length < 3) continue;
+    // The new ones are numbered from the far end until it is known how many of the old ones there are.
+    const numbers = poly.map(p => (p.includes(1) ? corner(three[p.indexOf(1)]) : -between.push([...three, ...p])));
+    for (let k = 2; k < poly.length; k++) index.push(numbers[0], numbers[k - 1], numbers[k]);
   }
-  // Every one of them as it was stored, or the same paint would need another shader.
+  const all = kept.length + between.length;
   const out = new THREE.BufferGeometry();
-  const count = all.length / wide;
-  let off = 0;
-  names.forEach((name, k) => {
-    const Kind = from[k].array.constructor as new (n: number) => Float32Array;
-    const a = new THREE.BufferAttribute(new Kind(count * sizes[k]), sizes[k], from[k].normalized);
-    for (let i = 0; i < count; i++) for (let q = 0; q < sizes[k]; q++) a.setComponent(i, q, all[i * wide + off + q]);
-    out.setAttribute(name, a);
-    off += sizes[k];
-  });
+  out.setIndex(new THREE.BufferAttribute(new (all > 65535 ? Uint32Array : Uint16Array)(index.map(i => (i < 0 ? kept.length - i - 1 : i))), 1));
+  // Every one of them as it was stored, or the same paint would need another shader.
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const { array, step, from } = laidOut(a);
+    const own = new (array.constructor as Float32ArrayConstructor)(all * a.itemSize);
+    const whole = !(array instanceof Float32Array);
+    for (let q = 0; q < a.itemSize; q++) {
+      for (let i = 0; i < kept.length; i++) own[i * a.itemSize + q] = array[kept[i] * step + from + q];
+      between.forEach(([i, j, k, u, v, w], m) => {
+        const is = array[i * step + from + q] * u + array[j * step + from + q] * v + array[k * step + from + q] * w;
+        own[(kept.length + m) * a.itemSize + q] = whole ? Math.round(is) : is;
+      });
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(own, a.itemSize, a.normalized));
+  }
   return out;
 }
 
 /** The cover as it lies on the engine, a hair proud of the body it was cut from. */
-export function coverOff(body: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = cut(body, [[[1, 0, 0], CUT.back], [[-1, 0, 0], -CUT.front], [[0, 1, 0], CUT.low]]);
-  return mergeVertices(swell(g, 0.008));
-}
+export const coverOff = (body: THREE.BufferGeometry): THREE.BufferGeometry => swell(cut(body, [[[1, 0, 0], CUT.back], [[-1, 0, 0], -CUT.front], [[0, 1, 0], CUT.low]]), 0.008);
 /** Out along its normals. */
 function swell(g: THREE.BufferGeometry, by: number): THREE.BufferGeometry {
   const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];

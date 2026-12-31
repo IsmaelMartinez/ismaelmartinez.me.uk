@@ -5,17 +5,20 @@
  */
 import * as THREE from 'three';
 import { ACTS, createMood, flagSheet, flown, NEAR, SHEET, type Mood } from './crowd';
-import { AISLE, GAP, PITCH, TALL } from './seats';
+import { AISLE, BANK as GRASS, GAP, PITCH, ROWS, SHEET as ROOFING, STEPS, TALL } from './seats';
+import { audience } from './stands';
 import type { ShineUniforms } from './shine';
 import type { Assets } from './assets';
 import type { CircuitDef } from '../circuits';
 import { BOX, boxAt, LANE_HALF, MIDDLE, SWING } from '../pits';
 import { TEAM_IDS, TEAMS } from '../teams';
 import { POOL } from '../track';
+import { BALD, type Trackside } from '../trackside';
 import type { SkyRig } from './sky';
+import { RELIEF, THICKEST } from './skyline';
 import { RAILS } from './barriers';
 import { LAMPLIGHT } from './build';
-import { lacquered, noTube, type Lacquer, type Tube } from './finish';
+import { lacquered, noTube, SHADED, type Lacquer, type Tube } from './finish';
 import { painted as handed } from './slim';
 import { squashShot } from './squash';
 
@@ -70,7 +73,7 @@ const JOINTS = /* glsl */ `
           float jAt = vRoad.x / 54.0, jId = floor(jAt), jPx = fwidth(vRoad.x) * 0.5 + 0.004;
           float jOff = (jAt - jId - 0.5) * 54.0 - 14.0 * (hash(vec2(jId, 5.3)) - 0.5);
           float jFar = 1.0 - smoothstep(3.0, 10.0, jPx);
-          tar *= 1.0 + jFar * 0.14 * (mix(hash(vec2(jId, 6.1)), hash(vec2(jId + 1.0, 6.1)), clamp(0.5 + 0.5 * jOff / jPx, 0.0, 1.0)) - 0.5);
+          tar *= 1.0 + jFar * PATCHED * (mix(hash(vec2(jId, 6.1)), hash(vec2(jId + 1.0, 6.1)), clamp(0.5 + 0.5 * jOff / jPx, 0.0, 1.0)) - 0.5);
           tar *= 1.0 - jFar * (0.14 * bar(jOff, -0.45, 0.45, jPx) + 0.3 * bar(jOff, -0.06, 0.06, jPx));
           #ifndef LITE
           // And here and there a piece cut out square and filled, darker than what it lies in and tarred round its edges.
@@ -270,6 +273,8 @@ export interface Surfaces {
   time: { value: number };
   /** How far the camera has come since the last frame, in metres: what is too fine to be seen at that speed runs together. */
   went: { value: THREE.Vector3 };
+  /** The same as a length, evened out over a few pictures, or one late picture would be seen in the paint. */
+  pace: { value: number };
   /** The same for open water. */
   pond: ShineUniforms;
   dress<T extends THREE.Material>(m: T, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void): T;
@@ -285,10 +290,15 @@ export const inside = (code: string): string => code
   .replace(/#include <((?:color|normal)_pars_(?:vertex|fragment))>/g, (_, chunk: 'color_pars_vertex') => THREE.ShaderChunk[chunk])
   .replace(/(?:centroid )?varying (?=vec[34] vColor;|vec3 vNormal;|vec2 vFin;|float vMake;)/g, 'centroid varying ');
 
-export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map: GroundMap, salt: boolean, boards: THREE.Texture, signs: THREE.Texture, lite = false): Surfaces {
+/** The shadows go round with the car, so out at the edge of them they come and go by degrees and not along a line. */
+const rimmed = (shadows: string): string => shadows
+  .replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 rim = abs(shadowCoord.xy - 0.5) * 2.0;\nreturn mix(1.0, shadow, shadowIntensity * (1.0 - smoothstep(0.72, 1.0, max(rim.x, rim.y))));');
+
+export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside, sky: SkyRig, map: GroundMap, salt: boolean, boards: THREE.Texture, signs: THREE.Texture, lite = false, hills = false): Surfaces {
   const id = ++build;
   const time = { value: 0 };
   const went = { value: new THREE.Vector3() };
+  const pace = { value: 0 };
   const shine: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
   const pond: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
   const vec3 = (c: { r: number; g: number; b: number }): string => `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
@@ -305,8 +315,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
       extra?.(s);
       // Lifted off the surface towards the sun, whichever way its normal was drawn: the back of a board or a sheet of leaves was pushed into its own shadow, and crawled with it.
       s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('vec4 shadowWorldPosition;', `shadowWorldNormal *= dot(shadowWorldNormal, ${sunDir}) < 0.0 ? -1.0 : 1.0;\nvec4 shadowWorldPosition;`));
-      // The shadows go round with the car, so out at the edge of them they come and go by degrees and not along a line.
-      s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', 'vec2 rim = abs(shadowCoord.xy - 0.5) * 2.0;\nreturn mix(1.0, shadow, shadowIntensity * (1.0 - smoothstep(0.72, 1.0, max(rim.x, rim.y))));'));
+      s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', rimmed(THREE.ShaderChunk.shadowmap_pars_fragment));
       s.vertexShader = inside(s.vertexShader);
       s.fragmentShader = inside(s.fragmentShader);
       s.fragmentShader = s.fragmentShader.replace(
@@ -317,7 +326,12 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         #ifdef USE_FOG
           vec3 hazeDir = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
           float hazeSun = pow(max(dot(hazeDir, ${sunDir}), 0.0), 6.0);
-          float hazeAmt = 1.0 - exp(-fogDensity * vFogDepth - pow(fogDensity * vFogDepth * 0.7, 2.0));
+          float hazeDeep = fogDensity * vFogDepth + pow(fogDensity * vFogDepth * 0.7, 2.0);
+          float hazeAmt = ${hills && m.name !== 'water' ? `${THICKEST.toFixed(2)} * (1.0 - exp(-hazeDeep / ${THICKEST.toFixed(2)}))` : '1.0 - exp(-hazeDeep)'};
+          #ifdef HILLS
+          // The haze lies low: a hill comes up out of it.
+          hazeAmt *= 1.0 - ${(hills ? RELIEF : 0.45).toFixed(2)} * smoothstep(0.004, 0.06, hazeDir.y);
+          #endif
           gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor * 0.92 + ${vec3(sky.sunColor)} * hazeSun * ${(sky.mood.power * 0.055).toFixed(3)}, hazeAmt);
         #endif`
       );
@@ -340,6 +354,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     time
   };
   const wet = def.wet ? 1 : 0;
+  /** The same for three numbers in a row. */
+  const rgb = (v: readonly number[]): string => `vec3(${v.map(q => q.toFixed(4)).join(', ')})`;
   const banks = { shore: { value: map.shore }, shoreBox: { value: map.shoreBox }, quay: map.quay, quayBox: map.quayBox };
   /** The height of the ground under a place, exactly as its two triangles have it, its slope, and the level of the water there. */
   const BANK = /* glsl */ `
@@ -428,7 +444,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float fine = texture2D(detail, vW.xz * 0.42).r;
         float mid = texture2D(detail, vW.zx * 0.083).r;
         float wide = texture2D(detail, vW.xz * 0.0113).r;
-        float tone = 0.62 + 0.42 * fine + 0.34 * (mid - 0.5) + 0.5 * (wide - 0.5);
+        float tone = 0.83 + ${f1(0.24 + 0.2 * local.coarse)} * (fine - 0.5) + ${f1(0.24 + 0.24 * local.age)} * (mid - 0.5) + ${f1(0.34 + 0.34 * local.age)} * (wide - 0.5);
         float lane = floor(d / 3.7 + 10.0);
         // The passes of the paver differ a little, and run into one another over a hand's breadth.
         float seam = smoothstep(0.86, 1.0, fract(d / 3.7 + 10.0));
@@ -436,64 +452,49 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // The stones themselves, seen only from the driver's distance.
         float close = 1.0 / (1.0 + ${away} * ${away} * 0.006);
         float grain = texture2D(detail, vW.xz * 2.3).b;
-        tone *= 1.0 + close * 1.25 * (grain - 0.42);
-        vec3 tar = mix(vec3(0.081, 0.077, 0.075), vec3(0.090, 0.087, 0.086), mix(hash(vec2(lane, 9.0)), hash(vec2(lane + 1.0, 9.0)), seam)) * tone;
+        tone *= 1.0 + close * ${f1(0.72 + 0.26 * local.coarse)} * (grain - 0.42);
+        vec3 tar = mix(${rgb([0.081, 0.077, 0.075].map((v, k) => v * local.tar[k]))}, ${rgb([0.090, 0.087, 0.086].map((v, k) => v * local.tar[k]))}, mix(hash(vec2(lane, 9.0)), hash(vec2(lane + 1.0, 9.0)), seam)) * tone;
         #ifndef LITE
         // Repairs. Now and then a length was laid again from edge to edge, in another year's stone, and met the old road at a tarred joint;
         // more often somebody dug a trench along it, and closed it with a bead of tar that has since broken up.
         float ragged = (mid - 0.5) * 0.5 + (fine - 0.5) * 0.16;
         float laidAt = vRoad.x / 260.0, laidId = floor(laidAt), laidIn = (laidAt - laidId) * 260.0 + ragged;
-        float laidTo = 70.0 + 120.0 * hash(vec2(laidId, 1.7)), laid = step(hash(vec2(laidId, ${(3.1 + def.name.length * 7.7 + def.name.charCodeAt(1) * 0.61).toFixed(2)})), 0.36);
+        float laidTo = 70.0 + 120.0 * hash(vec2(laidId, 1.7)), laid = step(hash(vec2(laidId, ${(3.1 + def.name.length * 7.7 + def.name.charCodeAt(1) * 0.61).toFixed(2)})), ${f1(0.06 + 0.6 * local.age)});
         float laidPx = fwidth(vRoad.x) + 0.02;
         float relaid = laid * smoothstep(20.0 - laidPx, 20.0 + laidPx, laidIn) * (1.0 - smoothstep(laidTo - laidPx, laidTo + laidPx, laidIn));
-        tar *= 1.0 - 0.15 * relaid * (0.7 + 0.6 * mid);
+        tar *= 1.0 - ${f1(0.10 + 0.22 * local.age)} * relaid * (0.7 + 0.6 * mid);
         float weld = laid * (1.0 - smoothstep(0.03, 0.07 + laidPx, min(abs(laidIn - 20.0), abs(laidIn - laidTo)))) * smoothstep(0.30, 0.52, fine + 0.15 * mid) * min(1.0, 0.09 / laidPx);
         float dugAt = vRoad.x / 118.0 + 0.4, dugId = floor(dugAt), dugIn = (dugAt - dugId) * 118.0;
         float dugLot = hash(vec2(dugId, ${(3.1 + def.name.length * 7.7 + def.name.charCodeAt(1) * 0.61).toFixed(2)} + 5.0)), dugTo = 24.0 + 60.0 * hash(vec2(dugId, 4.1));
         float dugOff = abs(d - (hash(vec2(dugId, 8.3)) - 0.5) * half_ * 1.5 - ragged * 0.12) - (0.20 + 0.16 * hash(vec2(dugId, 2.9)));
         float dugPx = fwidth(d) + 0.006;
         // It wears away at both ends: cut off square, its two seams look like the marks of a car that vanished.
-        float dug = step(dugLot, 0.30) * smoothstep(10.0, 19.0, dugIn + 5.0 * mid) * (1.0 - smoothstep(dugTo - 9.0, dugTo, dugIn + 5.0 * mid));
+        float dug = step(dugLot, ${f1(0.04 + 0.46 * local.age)}) * smoothstep(10.0, 19.0, dugIn + 5.0 * mid) * (1.0 - smoothstep(dugTo - 9.0, dugTo, dugIn + 5.0 * mid));
         tar *= 1.0 - 0.22 * dug * (1.0 - smoothstep(-dugPx, dugPx, dugOff));
         weld = max(weld, 0.5 * dug * (1.0 - smoothstep(0.01, 0.03 + dugPx, abs(dugOff))) * smoothstep(0.34, 0.56, mid * 0.5 + fine * 0.5) * min(1.0, 0.04 / dugPx));
         tar *= 1.0 - 0.45 * weld;
         // Cracks, thin and rare.
         float crack = abs(texture2D(detail, vW.xz * 0.031 + 0.4).g - 0.5);
-        tar *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.006, crack)) * smoothstep(0.56, 0.7, wide) * (1.0 - smoothstep(20.0, 60.0, ${away}));
+        tar *= 1.0 - ${f1(0.42 * local.age)} * (1.0 - smoothstep(0.0, 0.006, crack)) * smoothstep(0.50, 0.66, wide) * (1.0 - smoothstep(20.0, 60.0, ${away}));
         // Longitudinal joints between the paver's passes.
         float joint = abs(fract(d / 3.7 + 0.5) - 0.5) * 3.7;
         tar *= 1.0 - 0.16 * (1.0 - smoothstep(0.010, 0.040, joint)) * smoothstep(0.46, 0.62, texture2D(detail, vec2(vRoad.x * 0.011, lane * 0.37)).r) * (1.0 - smoothstep(12.0, 60.0, ${away}));
         #endif
-        // Rubber on the racing line: a broad stain with two darker wheel tracks.
+        // Rubber on the racing line: a stain that is wide where cars brake and narrow along a straight, with two darker wheel tracks in it.
         float off = d - vRoad.z;
-        float stain = exp(-off * off / 5.2);
+        float reach = mix(1.5, 2.5, vMore.x), stain = exp(-off * off / (reach * reach));
         float track_ = (abs(off) - 0.84) / 0.34, tracks = exp(-track_ * track_);
-        float rubber = clamp(stain * 0.42 + tracks * 0.5, 0.0, 1.0) * (0.42 + 0.58 * vMore.x) * (0.8 + 0.4 * mid);
-        float streak = texture2D(detail, vec2(vRoad.x * 0.006, d * 0.55)).r;
-        rubber *= 0.72 + 0.56 * streak;
-        tar *= 1.0 - 0.62 * rubber;
+        float rubber = clamp(stain * 0.62 + tracks * mix(0.42, 0.34, vMore.x), 0.0, 1.0) * (0.10 + 0.90 * smoothstep(0.0, 0.85, vMore.x)) * (0.8 + 0.4 * mid);
         #ifndef LITE
-        // Black lines where somebody locked a wheel: more of them where cars brake.
-        float skid = 0.0;
-        for (int q = 0; q < 2; q++) {
-          float cellS = floor(vRoad.x / 58.0 + float(q) * 0.5);
-          float r0 = hash(vec2(cellS, 7.0 + float(q)));
-          float along = fract(vRoad.x / 58.0 + float(q) * 0.5);
-          float where = vRoad.z + (r0 - 0.5) * 5.0 + (along - 0.5) * (hash(vec2(cellS, 2.0)) - 0.5) * 3.0;
-          // The two wheels never bite or let go together, and as each lets go its mark thins out to nothing.
-          for (int e = 0; e < 2; e++) {
-            float lag = along + float(e) * (0.03 + 0.05 * hash(vec2(cellS, 11.0)));
-            float end_ = 0.6 + 0.3 * r0;
-            float bite = smoothstep(0.05, 0.22, lag) * (1.0 - smoothstep(end_ - 0.32, end_, lag));
-            float mark = 1.0 - smoothstep(0.02, 0.05 + 0.09 * bite, abs(d - where - 1.62 * float(e)));
-            skid = max(skid, mark * bite * step(hash(vec2(cellS, 5.0)), 0.18 + 0.75 * vMore.x));
-          }
-        }
-        tar *= 1.0 - 0.5 * skid * (0.15 + 1.1 * streak);
+        rubber *= 0.72 + 0.56 * texture2D(detail, vec2(vRoad.x * 0.006, d * 0.55)).r;
         #endif
+        // Where nobody drives it is paler with dust, and what the tyres shed lies in a broken line of crumbs where they stop going.
+        float swept = smoothstep(2.2, 4.6, abs(off)), crumbs = (abs(off) - 3.1 - 0.9 * (wide - 0.5)) / 0.42;
+        tar *= 1.0 + swept * (0.07 + 0.13 * vMore.x) * (0.5 + mid);
+        tar *= (1.0 - 0.80 * min(rubber, 0.95)) * (1.0 - 0.42 * vMore.x * exp(-crumbs * crumbs) * smoothstep(0.50, 0.62, fine * 0.6 + mid * 0.4) * (0.35 + 0.65 * close));
         // Dust drifts to the edges.
         float edge = smoothstep(half_ - 2.2, half_, abs(d));
-        tar = mix(tar, vec3(0.17, 0.145, 0.108) * tone, edge * 0.30 * (0.35 + 1.3 * mid * wide));`;
+        tar = mix(tar, ${rgb([0.17, 0.145, 0.108].map((v, k) => v * 0.45 + local.grit[0][k] * 0.4))} * tone, edge * 0.30 * (0.35 + 1.3 * mid * wide));`;
 
   const road = dress(new THREE.MeshStandardMaterial({ name: 'road', roughness: 0.85, metalness: 0 }), s => {
     worldPos(s, 'attribute vec4 aRoad; attribute vec2 aMore; attribute vec2 aPool; varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;', 'vRoad = aRoad; vMore = aMore; vPool = aPool;');
@@ -511,12 +512,16 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec3 sh = sheet(vW.xz);
         float gShade = sh.b;
         ${tarmac('vViewPosition.z')}
+        #define PATCHED ${f1(0.06 + 0.10 * local.age)}
         ${JOINTS}
         if (vPool.x < -1.5) { float loose = 1.0; ${LOOSE} }
         // Painted lines.
         float px = max(fwidth(d), 0.001) * 0.75;
         float line = smoothstep(half_ - 0.30 - px, half_ - 0.30 + px, abs(d)) * (1.0 - smoothstep(half_ - 0.12 - px, half_ - 0.12 + px, abs(d)));
         float worn = 0.78 + 0.22 * smoothstep(0.3, 0.6, fine);
+        // Rolled over at every apex, there is little of it left there.
+        // From further off than its flakes can be told apart it is only fainter.
+        line *= 1.0 - (0.25 + 0.6 * mix(0.5, smoothstep(0.35, 0.6, fine * 0.5 + mid * 0.5), 1.0 - smoothstep(0.012, 0.05, px))) * min(1.0, stain * 1.6) * vMore.x;
         float s0 = vRoad.x;
         float fs = max(fwidth(s0), 0.001);
         ${GRID}
@@ -526,7 +531,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         tar = mix(tar, paint, slot * 0.9);
         float isPaint = max(line, max(start, slot));
         // Standing water, deepest where the road dips to its edges.
-        float pool = ${wet}.0 * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.06);
+        float pool = ${wet}.0 * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.10);
         // And the puddles the car can feel, in the same places (waterAt).
         float puddle = ${wet}.0 * vPool.x * (1.0 - smoothstep(${(POOL * 0.6).toFixed(2)}, ${(POOL * 1.02).toFixed(2)}, abs(d - vPool.y) + (mid - 0.5) * 2.6));
         pool = max(pool, smoothstep(0.12, 0.4, puddle));
@@ -534,7 +539,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         diffuseColor.rgb = tar;`
       )
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = tar * vec3(1.55, 1.24, 0.82) * indoors * (0.66 + 0.34 * cos((vRoad.x - 4.0) * 0.62832)) * (0.55 + 0.45 * abs(d) / half_);')
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.20 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool) - 0.03 * smoothstep(0.12, 0.4, puddle), ${wet}.0);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.15 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool) - 0.03 * smoothstep(0.12, 0.4, puddle), ${wet}.0);`)
       .replace(
         '#include <normal_fragment_maps>',
         NORMAL
@@ -588,7 +593,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           float used = 0.0;
           ${PLACED}
           ${IN_PITS}
-          float pool = ${wet}.0 * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.06);
+          float pool = ${wet}.0 * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.10);
           // Concrete drinks more of it, and what the drain is for stands in the drain.
           pool = max(pool * (1.0 - 0.45 * slabbed), ${wet}.0 * sunk);
           ${lite ? `
@@ -685,22 +690,27 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const kerb = dress(new THREE.MeshStandardMaterial({ name: 'kerb', roughness: 0.6 }), s => {
     worldPos(s, 'attribute vec4 aRoad; varying vec4 vRoad;', 'vRoad = aRoad;');
     const [a, b] = def.kerb.map(c => vec3(new THREE.Color(c)));
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vRoad;').replace(
+    Object.assign(s.uniforms, { pace });
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vRoad; uniform float pace;').replace(
       '#include <map_fragment>',
       /* glsl */ `
       float gDark = 1.0;
       float gShade = sheet(vW.xz).b;
-      float w = fract(vRoad.x / 4.0);
-      float f = max(fwidth(vRoad.x / 4.0), 0.0005);
+      float w = fract(vRoad.x / ${f1(local.kerb.block * 2)});
+      float f = max(fwidth(vRoad.x / ${f1(local.kerb.block * 2)}), 0.0005);
       float band = clamp((abs(w - 0.5) - 0.25) / f + 0.5, 0.0, 1.0);
-      band = mix(band, 0.5, smoothstep(0.25, 0.7, f));
+      // Two colours while a block stays for four pictures or more, and none by the time it would be gone after two: seen for one picture alone the whole kerb would flash.
+      band = mix(band, 0.5, max(smoothstep(0.25, 0.7, f), smoothstep(0.25, 0.5, pace / ${f1(local.kerb.block)})));
       float grime = texture2D(detail, vW.xz * 0.31).r;
-      vec3 c = mix(${a}, ${b}, band) * (0.55 + 0.6 * grime);
+      vec3 c = mix(${a}, ${b}, band);
       // Tyres drag their rubber along the front of it and never reach the back; the paint has gone from the ribs they ride.
       float streaks = texture2D(detail, vec2(vRoad.x * 0.016, vRoad.y * 0.9)).r;
       float chips = texture2D(detail, vW.zx * 0.83).b;
+      // Years of sun and wheels: bare concrete shows where it has flaked, and the rest has gone pale.
+      vec3 bare = ${rgb([0.20, 0.19, 0.18].map((v, k) => v * (0.6 + 0.4 * local.tar[k])))};
+      c = mix(c, mix(bare, vec3(dot(c, vec3(0.33))), 0.4), ${f1(0.34 * (1 - local.kerb.paint))});
+      c = mix(c, bare, smoothstep(0.42, 0.53, chips * 0.6 + streaks * 0.2 + grime * 0.2 - ${f1(0.19 * local.kerb.paint)}) * 0.8) * (0.55 + 0.6 * grime);
       c = mix(c, vec3(0.045), (1.0 - smoothstep(0.05, 0.75, vRoad.y)) * smoothstep(0.36, 0.62, streaks) * 0.62);
-      c = mix(c, vec3(0.20, 0.19, 0.18), smoothstep(0.60, 0.70, chips * 0.7 + streaks * 0.3) * 0.7);
       // Cast in short ribs across the way of the wheels, and dark where its back edge meets the grass.
       float ribPx = fwidth(vRoad.x) * 3.0, rib = sin(vRoad.x * 12.566) * (1.0 - smoothstep(0.15, 0.6, ribPx)) * smoothstep(0.02, 0.12, vRoad.y) * (1.0 - smoothstep(1.0, 1.12, vRoad.y));
       c *= 1.0 + 0.10 * rib;
@@ -716,9 +726,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
 
   const g = def.grass;
   const ground = dress(new THREE.MeshStandardMaterial({ name: 'ground', roughness: 0.96 }), s => {
-    worldPos(s);
+    worldPos(s, 'attribute vec4 aSide; varying vec4 vSide;', 'vSide = aSide;');
     Object.assign(s.uniforms, { cover: { value: map.cover }, cbox: { value: map.coverBox } }, banks);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cover; uniform vec4 cbox; uniform highp sampler2D shore; uniform vec4 shoreBox;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vSide;\nuniform sampler2D cover; uniform vec4 cbox; uniform highp sampler2D shore; uniform vec4 shoreBox;');
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <map_fragment>',
@@ -726,10 +736,17 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         float gDark = 1.0;
         vec3 sh = sheet(vW.xz);
         float gShade = sh.b;
+        // vSide, on the verge alone: how much it is run over, centimetres out from the tarmac, whether there is a kerb, and centimetres to the wall. The land has none of it.
+        float verge = step(5.0, vSide.w), out_ = vSide.y * 0.01, outPx = fwidth(vSide.y) * 0.01 + 0.002, kerbed = vSide.z * 0.01;
+        #ifdef LITE
+        vec3 once = texture2D(detail, vW.xz * 0.40).rgb;
+        float blade = once.g, stones = once.b;
+        #else
         float blade = texture2D(detail, vW.xz * 0.36).g;
+        float stones = texture2D(detail, vW.xz * 0.5).b;
+        #endif
         float tuft = texture2D(detail, vW.zx * 0.071 + 0.3).g;
         float field = texture2D(detail, vW.xz * 0.0091).g;
-        float stones = texture2D(detail, vW.xz * 0.5).b;
         float far = smoothstep(30.0, 260.0, vViewPosition.z);
         float near2 = 1.0 / (1.0 + vViewPosition.z * vViewPosition.z * 0.004);
         #ifndef LITE
@@ -742,10 +759,13 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec3 turf = mix(vec3(0.050, 0.066, 0.020), vec3(0.122, 0.128, 0.046), clamp(field * 0.7 + tuft * 0.35 + patch_ * 0.5 - 0.30, 0.0, 1.0)) * vec3(${g.map(v => v.toFixed(3)).join(', ')});
         // Straw where it dries out first, and earth where it has worn through; single bents catch the light.
         turf = mix(turf, vec3(0.190, 0.158, 0.082), smoothstep(0.50, 0.78, tuft * 0.45 + patch_ * 0.65) * 0.62);
-        turf = mix(turf, vec3(0.120, 0.088, 0.055), smoothstep(0.60, 0.72, patch_ * 0.6 + blade * 0.45) * 0.45 * (1.0 - far));
+        float worn_ = patch_ * 0.6 + mix(blade, 0.5, far) * 0.45 + ${(def.bare * 0.17 - 0.05).toFixed(3)};
+        turf = mix(turf, ${rgb(def.soil)}, smoothstep(0.60, 0.72, worn_) * ${(0.25 + def.bare * 0.75).toFixed(3)});
         #ifndef LITE
         turf *= 1.0 + 0.9 * near2 * smoothstep(0.62, 0.85, fineBlade);
         #endif
+        // Mown in bands the width of the machine, the shorter grass by the road paler than the rest.
+        turf *= 1.0 + verge * ${f1(0.075 * local.kept)} * (smoothstep(-0.25, 0.25, sin(out_ * 1.571)) * 2.0 - 1.0) * (1.0 - smoothstep(0.25, 0.9, outPx));
         vec3 col = turf * l;
         // Woods, fields, yards: the edge between them frayed so that it never looks like a map.
         vec4 cv = texture2D(cover, (vW.xz + (vec2(tuft, field) - 0.5) * 9.0 - cbox.xy) * cbox.zw);
@@ -757,28 +777,30 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         #else
         float pebble = stones;
         #endif
-        vec3 grit = mix(vec3(0.225, 0.186, 0.136), vec3(0.300, 0.258, 0.198), smoothstep(0.35, 0.65, patch_)) * (0.80 + 0.36 * field);
+        vec3 grit = mix(${rgb(local.grit[0])}, ${rgb(local.grit[1])}, smoothstep(0.35, 0.65, patch_)) * (0.80 + 0.36 * field);
         grit *= 1.0 + (0.05 + 1.80 * granular) * (pebble - 0.42);
         grit = mix(grit, grit * vec3(0.62, 0.58, 0.55), smoothstep(0.56, 0.72, tuft * 0.5 + blade * 0.5) * 0.7 * granular);
-        #ifndef LITE
-        // Raked in long shallow furrows, and rutted where a car went through.
-        float turn_ = 0.62;
-        float across_ = dot(vW.xz, vec2(cos(turn_), sin(turn_))) + (field + patch_) * 0.3;
-        float seen = 1.0 - smoothstep(0.10, 0.45, fwidth(across_));
-        grit *= 1.0 + 0.08 * sin(across_ * 13.0) * seen;
-        float rut = abs(fract(across_ * 0.043 + field * 0.3) - 0.5) * 23.0;
-        grit *= 1.0 - 0.30 * (1.0 - smoothstep(0.10, 0.34, min(rut, abs(rut - 1.7)))) * smoothstep(0.42, 0.60, patch_);
-        #endif
+        // Raked along the road, and never quite straight.
+        grit *= 1.0 + 0.12 * verge * sin((out_ + (field - 0.5) * 1.5) * 15.7) * (1.0 - smoothstep(0.025, 0.11, outPx));
         float gv = smoothstep(0.34, 0.60, sh.r + (tuft - 0.5) * 0.35 + (blade - 0.5) * 0.2);
+        // What tyres have worn away: a hand of bare earth along the tarmac, more where cars run wide, and a strip behind the kerbs with the grass coming back into it in tongues.
+        float ragged = (tuft - 0.5) * 1.5 + (blade - 0.5) * 0.7, from = 1.15 * kerbed;
+        float wide_ = ${f1(BALD.edge - 0.24 * local.kept)} + ${f1(BALD.worn)} * vSide.x * 0.01;
+        float bald = verge * (1.0 - smoothstep(wide_ - 0.25, wide_ + 0.25 + outPx, out_ - from + ragged)) * ${def.street ? '0.0' : '1.0'};
+        // And a gritty line at the foot of the barrier, where no machine reaches.
+        bald = max(bald, 0.6 * verge * smoothstep(vSide.w * 0.01 - 0.7, vSide.w * 0.01 - 0.3, out_ + ragged * 0.3));
+        col = mix(col, ${rgb([0.150, 0.118, 0.080].map((v, k) => v * 0.6 + local.grit[0][k] * 0.3))} * (0.50 + 0.9 * mix(blade, stones, 0.5)), bald * 0.86);
         col = mix(col, grit, gv);
+        // Where a bed ends its stones are trodden into the wet earth.
+        col *= 1.0 - 0.9 * gv * (1.0 - gv);
         float tv = smoothstep(0.40, 0.58, sh.g + (blade - 0.5) * 0.12);
         {
           // Hard standing: old tarmac gone grey, stained in clouds, darker where water lies and dry.
-          float tarred = texture2D(detail, vW.xz * 0.42).r;
           #ifndef LITE
+          float tarred = texture2D(detail, vW.xz * 0.42).r;
           float cloud = texture2D(detail, vW.zx * 0.083).r, old = texture2D(detail, vW.xz * 0.0113).r;
           #else
-          float cloud = tuft, old = field;
+          float tarred = once.r, cloud = tuft, old = field;
           #endif
           vec3 yard = vec3(0.122, 0.117, 0.110) * (0.62 + 0.42 * tarred + 0.42 * (cloud - 0.5) + 0.6 * (old - 0.5));
           yard *= 1.0 - 0.24 * smoothstep(0.50, 0.64, cloud * 0.6 + old * 0.4);
@@ -819,7 +841,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           vec3 stone = vec3(0.34, 0.30, 0.235) * (0.62 + 0.62 * rough1 + 0.7 * (rough2 - 0.5)) * (1.0 + 0.34 * (hash(floor(course)) - 0.5) * fade);
           stone *= 1.0 - 0.5 * mortar;
           stone = mix(stone, vec3(0.10, 0.105, 0.05) * (0.5 + rough1), smoothstep(${def.street === 'riviera' ? '0.36, 0.78' : '0.60, 0.74'}, rough2) * 0.85);` : /* glsl */ `
-          vec3 stone = mix(vec3(0.20, 0.165, 0.115), turf * 1.1, smoothstep(0.42, 0.6, rough2)) * (0.55 + 0.9 * rough1);`}
+          vec3 stone = mix(${rgb(def.soil.map((v, k) => (v + [0.2, 0.165, 0.115][k]) / 2))}, turf * 1.1, smoothstep(0.42, 0.6, rough2)) * (0.55 + 0.9 * rough1);`}
           col = mix(col, stone, steep);
           tv *= 1.0 - steep;
         }
@@ -932,9 +954,10 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   const signsMat = painted(signs);
 
   const mood = createMood(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const crew = audience(def);
   const crowd = dress(new THREE.MeshStandardMaterial({ name: 'crowd', map: assets.crowd, roughness: 0.95 }), s => {
     Object.assign(s.uniforms, { hot: mood.hot, wave: mood.wave, mood: mood.mood, clock: mood.clock });
-    // `seating` hands over seats along and height up in the uv, the colour of the seats, and in aFin the row and how full the stand is, less than nought where the seats run the other way.
+    // `seating` hands over seats along and height up in the uv, the colour of the seats, and in aFin the row and what it is and how full (`sat` in `seats.ts`), less than nought where the seats run the other way.
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 color; attribute vec2 aFin;\nvarying vec2 vSeat; varying vec3 vPaint; varying vec2 vRow; varying vec4 vFrom;')
       .replace('#include <uv_vertex>', /* glsl */ `#include <uv_vertex>
@@ -953,6 +976,17 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           return n < 3 ? vec3(0.42, 0.04, 0.035) : n < 8 ? vec3(0.72, 0.71, 0.68) : n < 9 ? vec3(0.62, 0.4, 0.06) : n < 11 ? vec3(0.03, 0.06, 0.2) : n < 12 ? vec3(0.05, 0.17, 0.1)
             : n < 16 ? vec3(0.035, 0.036, 0.045) : n < 17 ? vec3(0.5, 0.17, 0.06) : n < 19 ? vec3(0.27, 0.4, 0.55) : n < 21 ? vec3(0.2, 0.2, 0.22) : n < 22 ? vec3(0.45, 0.38, 0.28) : n < 23 ? vec3(0.2, 0.04, 0.09) : vec3(0.5, 0.3, 0.33);
         }
+        const vec3 HOME = vec3(${crew.home}), AWAY = vec3(${crew.away});
+        /** What whoever has that place wears, \`k\` their luck. Friends come together, so the home colours come in knots of two dozen seats. */
+        vec3 worn_(vec2 p, float k) {
+          ${wet ? 'if (fract(k * 31.7) < 0.55) { float c = fract(k * 91.3); return c < 0.4 ? vec3(0.42, 0.45, 0.47) : c < 0.62 ? vec3(0.55, 0.42, 0.05) : c < 0.8 ? vec3(0.04, 0.1, 0.3) : c < 0.92 ? vec3(0.05, 0.13, 0.08) : vec3(0.4, 0.05, 0.05); }' : ''}
+          vec4 c = draw(floor(vec2(p.x / 7.0 + p.y * 0.37, p.y / 4.0)) + 211.0);
+          float own = fract(k * 13.7);
+          if (c.x < ${(crew.share / 0.75).toFixed(3)} && own < 0.75) return own < 0.48 ? HOME : AWAY;
+          ${crew.warm > 0 ? 'if (own > 0.82) return vec3(0.68, 0.66, 0.61);' : ''}
+          return shirt(k);
+        }
+        ${BAR}
         ${NEAR}
         ${ACTS}`
       )
@@ -960,8 +994,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         '#include <map_pars_fragment>',
         /* glsl */ `#include <map_pars_fragment>
         // Whoever has that seat, \`x\` metres to the right of its middle and \`h\` up: their colour, and how much of them there is. One look at the sheet.
-        vec4 person(vec2 id, vec4 lot, float x, float h, float to, vec2 gx, vec2 gy, float calm) {
-          if (lot.z > abs(vRow.y)) return vec4(0.0);
+        vec4 person(vec2 id, vec4 lot, float full, float x, float h, float to, vec2 gx, vec2 gy, float calm) {
+          if (lot.z > full) return vec4(0.0);
           vec4 more = draw(id.yx * 1.7 + 91.0), four = draw(vec2(floor((id.x + 2.0 * mod(id.y, 2.0)) / 4.0), id.y * 1.3 + 57.0));
           vec2 at = vFrom.xy + vFrom.zw * to * (id.x + 0.5) * ${PITCH.toFixed(2)};
           vec2 go = near(at, vFrom.zw);
@@ -970,6 +1004,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           float who = floor(lot.x * ${SHEET.people}.0);
           // Not everybody has brought a child.
           if (who == 9.0 && more.z > 0.45) who = 1.0;
+          ${wet ? 'bool caped = fract(lot.y * 31.7) < 0.55; /* Nobody sits in the rain with bare arms. */ if (more.w < 0.75 || caped) who = more.z < 0.5 ? 2.0 : 6.0;'
+    : crew.warm > 0 ? `if (more.z > ${(1 - crew.warm).toFixed(2)}) who = more.z * 97.0 - floor(more.z * 97.0) < 0.5 ? 4.0 : 10.0;`
+      : crew.warm < 0 ? `if (more.z > ${(1 + crew.warm).toFixed(2)}) who = more.z * 97.0 - floor(more.z * 97.0) < 0.5 ? 2.0 : 6.0;` : ''}
           float n = who * ${SHEET.poses}.0 / 2.0 + mod(now.x, 10.0), up = step(9.5, now.x), tall = mix(${SHEET.low}.0, ${SHEET.tall}.0, up);
           h -= now.z;
           vec2 dot_ = vec2(${SHEET.wide / 2}.0 + (x * flip - now.y * max(0.0, h - 0.45 * (1.0 - up))) * ${(SHEET.wide / SHEET.span).toFixed(3)}, h * ${(SHEET.tall / SHEET.high).toFixed(3)});
@@ -981,7 +1018,9 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           vec4 body = textureGrad(map, vec2(n - row * ${SHEET.across}.0 + dot_.x / ${SHEET.wide}.0, ${SHEET.h}.0 - row * ${SHEET.low + SHEET.tall}.0 - ${SHEET.low}.0 - up * ${SHEET.tall}.0 + dot_.y) / vec2(${SHEET.across}.0, ${SHEET.h}.0), gx * vec2(flip, 1.0), gy * vec2(flip, 1.0));
           // Only what is to be dyed has more green in it than anything else. It is a middle grey by its light, which leaves its folds to put on the cloth.
           float dye = max(0.0, body.g - max(body.r, body.b));
-          body.rgb = vec3(body.r, body.g - dye, body.b) + shirt(lot.y) * min(1.5, dye * 2.2);
+          vec3 cloth = worn_(id, lot.y);
+          body.rgb = vec3(body.r, body.g - dye, body.b) + cloth * min(1.5, dye * 2.2);
+          ${wet ? '/* A cape comes down over the knees and up over the hair. */ float brow = up > 0.5 ? 1.62 : 1.18, eyes = up > 0.5 ? 1.5 : 1.07, hem = up > 0.5 ? 0.62 : 0.42; if (caped && h > hem && (h < eyes - 0.09 || h > brow - 0.03)) body.rgb = mix(body.rgb, cloth * (0.75 + 0.6 * dot(body.rgb, vec3(0.33))), 0.85);' : ''}
           return body;
         }`
       )
@@ -990,12 +1029,42 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         /* glsl */ `
         vec2 id = vec2(floor(vSeat.x), floor(vRow.x + 0.5));
         float place = mod(id.x, ${AISLE.toFixed(1)});
-        vec4 lot = draw(id + 7.0);
         vec2 w = max(fwidth(vSeat), vec2(1e-4));
+        // Between the corners of a strip a number comes out a hair under what they all have, and then what is after its point is nearly one: back to the sixteenths that seats.ts gives.
+        float told = floor(abs(vRow.y) * 16.0 + 0.5) / 16.0;
+        if (told > ${STEPS.toFixed(1)} - 1.0 && told < ${GRASS.toFixed(1)} - 1.0) {
+          if (told < ${ROOFING.toFixed(1)} - 1.0) {
+            // The steps: a dark face and a pale tread with a yellow edge, two to a row in the gangways. Too fine to be drawn, they are of one tone.
+            float px = max(w.y, 1e-3), up_ = fract(vSeat.y * 2.0), gang = bar(place, 0.15, ${GAP.toFixed(1)} - 0.15, max(w.x * 0.5, 1e-3));
+            float dark = bar(up_, 0.0, 0.42, px), edge = bar(up_, 0.42, 0.55, px);
+            vec3 stair = mix(mix(vPaint, vPaint * 0.42, dark), vec3(0.62, 0.5, 0.08), edge * 0.85);
+            stair = mix(stair, vPaint * 0.76, smoothstep(0.5, 1.0, px));
+            diffuseColor.rgb = mix(vPaint * 0.3, stair, gang);
+          } else {
+            // A roof from below, or the wall behind the last row: folded sheets on purlins, which fade out before they are finer than a dot.
+            float fold = abs(fract(vSeat.x) - 0.5) * 2.0;
+            diffuseColor.rgb = vPaint * (1.0 + 0.10 * (fold - 0.5) * (1.0 - smoothstep(0.15, 0.4, w.x)) - 0.35 * bar(fract(vSeat.y / 2.6), 0.0, 0.07, max(w.y / 5.2, 1e-3)));
+          }
+        } else {
+        float bank = step(${GRASS.toFixed(1)} - 1.0, told), row = mod(id.y, ${ROWS.toFixed(1)}), dim = fract(told), full = (floor(told) - ${GRASS.toFixed(1)} * bank) / 100.0;
+        if (bank > 0.5) {
+          // On the grass they sit in parties, with room between one and the next.
+          vec4 lot_ = draw(vec2(floor((id.x + id.y * 3.0) / 6.0), id.y * 1.7 + 19.0));
+          full = lot_.x < full * 1.35 ? 0.35 + 0.6 * lot_.y : 0.0;
+        } else {
+          // Seats are sold a block at a time: one in eight has hardly gone, and one in three is packed.
+          float deal = draw(vec2(floor(id.x / ${AISLE.toFixed(1)}), floor(id.y / ${ROWS.toFixed(1)}) + 3.0)).w;
+          full = deal < 0.12 ? full * (full > 0.8 ? 0.7 : 0.3) : deal > 0.67 ? min(1.0, full * 1.12) : full;
+        }
+        vec4 lot = draw(id + 7.0);
+        // Two colours of seat, a block of one beside a block of the other, and the last two rows all of a kind.
+        vec3 paint = mix(vPaint, vec3(${crew.second}), step(0.5, fract(floor(id.x / ${AISLE.toFixed(1)}) * 0.5 + floor(row / 9.0) * 0.5)));
         // Too far off to tell one from the next, they run together rather than sparkle: begun while each still has a few dots, or they swim as a car goes by.
-        float far = smoothstep(${lite ? '0.045, 0.26' : '0.2, 0.7'}, w.x);
+        float far = smoothstep(${lite ? '0.045, 0.24' : '0.13, 0.46'}, w.x);
+        // On grass they stay themselves for as long as there is a dot to each: run together there they would be so many boxes.
+        if (bank > 0.5) far = smoothstep(0.35, 0.9, w.x);
         // And farther still a row is one colour, and then the stand is.
-        float one = smoothstep(${lite ? '0.14, 0.45' : '0.6, 1.4'}, w.x), flat_ = smoothstep(${lite ? '0.07, 0.24' : '0.15, 0.5'}, w.y) * far;
+        float one = smoothstep(${lite ? '0.10, 0.34' : '0.45, 1.1'}, w.x), flat_ = smoothstep(${lite ? '0.07, 0.24' : '0.15, 0.5'}, w.y) * far;
         // Half of what one dot takes in, up a row and along it, in metres and in seats: every edge is as soft as that.
         float soft = clamp(w.y * ${(TALL / 2).toFixed(2)}, 0.004, 0.5), side = clamp(w.x * 0.5, 0.004, 0.4);
         float x = fract(vSeat.x), h = vSeat.y * ${TALL.toFixed(1)}, to = vRow.y < 0.0 ? -1.0 : 1.0;
@@ -1003,7 +1072,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         vec2 gx = clamp(dFdx(vSeat) * scale${lite ? ' * 1.5' : ''}, vec2(-0.006, -0.008), vec2(0.006, 0.008));
         vec2 gy = clamp(dFdy(vSeat) * scale${lite ? ' * 1.5' : ''}, vec2(-0.006, -0.008), vec2(0.006, 0.008));
         gx.x *= to; gy.x *= to;
-        float here = step(lot.z, abs(vRow.y)), aisle = step(${GAP.toFixed(1)}, place);
+        float here = step(lot.z, full), aisle = max(bank, step(${GAP.toFixed(1)}, place));
         // Their arms reach over the next seat, so whoever sits there, on the nearer side, may be in this one's picture as well, or behind them.
         float shown = 0.0;
         vec3 body = vec3(0.0);
@@ -1012,8 +1081,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           // Hands that open and shut faster than they can be made out would only twinkle.
           float calm = step(${lite ? '0.10' : '0.16'}, w.x);
           vec4 lot_ = draw(id + vec2(next, 0.0) + 7.0);
-          vec4 mine = place < ${GAP.toFixed(1)} ? vec4(0.0) : person(id, lot, (x - 0.5) * ${PITCH.toFixed(2)} * to, h, to, gx, gy, calm);
-          vec4 theirs = place_ < ${GAP.toFixed(1)} ? vec4(0.0) : person(id + vec2(next, 0.0), lot_, (x - 0.5 - next) * ${PITCH.toFixed(2)} * to, h, to, gx, gy, calm);
+          vec4 mine = aisle < 0.5 ? vec4(0.0) : person(id, lot, full, (x - 0.5) * ${PITCH.toFixed(2)} * to, h, to, gx, gy, calm);
+          vec4 theirs = place_ < ${GAP.toFixed(1)} && bank < 0.5 ? vec4(0.0) : person(id + vec2(next, 0.0), lot_, full, (x - 0.5 - next) * ${PITCH.toFixed(2)} * to, h, to, gx, gy, calm);
           mine.a = smoothstep(0.42 - side, 0.42 + side, mine.a);
           theirs.a = smoothstep(0.42 - side, 0.42 + side, theirs.a);
           vec4 front = lot.w > lot_.w ? mine : theirs, behind = lot.w > lot_.w ? theirs : mine;
@@ -1023,14 +1092,16 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         if (aisle < 0.5 && (far >= 1.0 || shown < 0.5)) discard;
         // How far up the heads come, where they are only a mass: higher while the half of them stand.
         float heads = 0.98 + 0.42 * smoothstep(0.25, 0.8, mood.x + near(vFrom.xy + vFrom.zw * to * vSeat.x * ${PITCH.toFixed(2)}, vFrom.zw).x);
-        float seat = aisle * smoothstep(0.36 - soft, 0.36 + soft, h) * (1.0 - smoothstep(0.84 - soft, 0.84 + soft, h)) * (1.0 - smoothstep(-side, side, abs(x - 0.5) - 0.41 + 0.1 * smoothstep(0.74, 0.84, h)));
+        float seat = (1.0 - bank) * aisle * smoothstep(0.36 - soft, 0.36 + soft, h) * (1.0 - smoothstep(0.84 - soft, 0.84 + soft, h)) * (1.0 - smoothstep(-side, side, abs(x - 0.5) - 0.41 + 0.1 * smoothstep(0.74, 0.84, h)));
         // Under the seats it is dark, and closed: the step in the sun behind it came through between their legs as a hundred white sparks.
-        float under = aisle * (1.0 - smoothstep(0.36 - soft, 0.36 + soft, h));
+        float under = (1.0 - bank) * aisle * (1.0 - smoothstep(0.36 - soft, 0.36 + soft, h));
         float some = max(shown, max(seat, under));
         // Where the rows are too fine to draw the gaps between them close, or they make rings all over the stand. What fills them is the dark that is seen through them.
         float mass = max(step(h, heads + 0.14) * mix(0.75, 1.0, here), step(0.4, flat_));
+        // On grass there is no dark behind them, only grass.
+        if (bank > 0.5) mass = step(h, heads) * mix(here * step(abs(x - 0.5), 0.4), step(draw(vec2(floor(id.x / 4.0), id.y)).x, min(1.0, full * 1.3)), step(0.9, w.x));
         if (mix(some, max(some, mass), smoothstep(0.0, 0.6, far)) < 0.5) discard;
-        vec3 chair = mix(vPaint * (0.55 + 0.45 * smoothstep(0.4, 0.8, h)), vec3(0.05, 0.05, 0.055), under);
+        vec3 chair = mix(paint * (0.55 + 0.45 * smoothstep(0.4, 0.8, h)), vec3(0.05, 0.05, 0.055), under);
         vec3 people = mix(vec3(0.075, 0.073, 0.07), mix(chair, body, shown), mix(1.0, some, smoothstep(0.0, 0.3, far)));
         ${lite ? /* glsl */ `
         // On a phone they run together this much sooner, and what they run into is a crowd all the same: spots of one shirt and another, each as many seats and rows
@@ -1046,26 +1117,29 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           vec2 at_ = floor(spot), in_ = spot - at_, edge = min(in_, 1.0 - in_);
           vec2 share = mix(1.0 - over, over, up_);
           vec4 whose = draw(at_ + (size_ + up_) * 37.0 + 5.0);
-          vec3 worn = shirt(whose.y);
+          vec3 worn = worn_(vec2((at_.x + 0.5) * wide.x, (at_.y + 0.5) * wide.y), whose.y);
           // Fuller colours than theirs are, and cooler ones: many together in a low sun are the colour of brick.
-          worn = max(mix(vec3(dot(worn, vec3(0.3, 0.55, 0.15))), worn, 1.35), 0.0) * vec3(0.92, 1.0, 1.16) * (0.9 + 0.5 * whose.z);
-          many += share.x * share.y * mix(vec3(0.085, 0.10, 0.135), worn, smoothstep(0.0, 0.3, edge.x) * smoothstep(0.0, 0.3, edge.y));
+          worn = max(mix(vec3(dot(worn, vec3(0.3, 0.55, 0.15))), worn, 1.2), 0.0) * vec3(0.95, 1.0, 1.1) * (0.9 + 0.5 * whose.z);
+          many += share.x * share.y * mix(mix(vec3(0.085, 0.10, 0.135), vec3(0.24, 0.20, 0.20), one), worn, smoothstep(0.0, 0.3, edge.x) * smoothstep(0.0, 0.3, edge.y));
         }
-        vec3 blur = mix(vPaint * 0.6, mix(vec3(0.18, 0.16, 0.16), mix(many, shirt(lot.y), 0.5 * (1.0 - one)), mix(1.0 - smoothstep(heads - soft, heads + soft, h), 0.8, flat_)), mix(here, abs(vRow.y), one));
+        // As light as the same stand is with all its people drawn, to the last row of it.
+        many = mix(many, vec3(0.155, 0.142, 0.152), 0.4 * one) * 0.86;
+        vec3 blur = mix(paint * 0.6, mix(vec3(0.18, 0.16, 0.16), mix(many, worn_(id, lot.y), 0.5 * (1.0 - one)), max(1.0 - smoothstep(heads - soft, heads + soft, h), smoothstep(0.02, 0.25, flat_))), mix(here, full, one));
         ` : /* glsl */ `
         // Where nobody can be told from the next there are still knots of one colour and another, running into each other along a row, for as long as those are several dots wide.
         float knot = vSeat.x / 3.0, from = floor(knot);
-        vec3 some_ = mix(shirt(draw(vec2(from, id.y + 31.0)).y), shirt(draw(vec2(from + 1.0, id.y + 31.0)).y), smoothstep(0.0, 1.0, knot - from));
+        vec3 some_ = mix(worn_(vec2(from * 3.0, id.y), draw(vec2(from, id.y + 31.0)).y), worn_(vec2(from * 3.0 + 3.0, id.y), draw(vec2(from + 1.0, id.y + 31.0)).y), smoothstep(0.0, 1.0, knot - from));
         vec3 many = mix(vec3(0.25, 0.235, 0.24), some_, 0.5 * (1.0 - smoothstep(0.5, 1.3, w.x)) * (1.0 - flat_));
         // And all over a stand it is a little lighter here and darker there, or from far off it is a bare wall.
         vec2 spot = vec2(vSeat.x / 4.0, (vRow.x + vSeat.y) / 1.6), base = floor(spot), in_ = smoothstep(0.0, 1.0, spot - base);
         #define DOT(o) draw(base + o)
         vec4 patch_ = mix(mix(DOT(vec2(3.0, 9.0)), DOT(vec2(4.0, 9.0)), in_.x), mix(DOT(vec2(3.0, 10.0)), DOT(vec2(4.0, 10.0)), in_.x), in_.y) - 0.5;
         many *= 1.0 + 0.7 * patch_.z * (1.0 - smoothstep(1.0, 2.2, w.x)) * (1.0 - smoothstep(0.5, 1.1, w.y));
-        vec3 blur = mix(vPaint * 0.6, mix(vec3(0.24, 0.17, 0.15), mix(many, shirt(lot.y), 0.5 * (1.0 - one)), mix(1.0 - smoothstep(heads - soft, heads + soft, h), 0.8, flat_)), mix(here, abs(vRow.y), one));
+        vec3 blur = mix(paint * 0.6, mix(vec3(0.24, 0.17, 0.15), mix(many, worn_(id, lot.y), 0.5 * (1.0 - one)), mix(1.0 - smoothstep(heads - soft, heads + soft, h), 0.8, flat_)), mix(here, full, one));
         `}
         // Down between two rows it is dark.
-        diffuseColor.rgb *= mix(people, blur, far) * mix(mix(0.4, 1.0, smoothstep(0.1, 0.8, h)), 0.62, flat_);`
+        diffuseColor.rgb *= mix(people, blur, far) * mix(mix(mix(0.4, 1.0, smoothstep(0.1, 0.8, h)), 0.62, flat_), 0.8, bank * 0.5) * (1.0 - 0.6 * dim);
+        }`
       );
   });
   const cloth = flagSheet(def.country);
@@ -1216,13 +1290,22 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
     return dress(m, s => {
       const dirt = m.userData.dirt as { value: THREE.Vector4 } | undefined;
       const round = Boolean(m.userData.round);
+      // Drawn many at once, each says for itself what it wears, and in `vOwn` how fast it turns, whether it is the player's own, whether it is of the softer set, and how hot it is.
+      const many = Boolean(m.userData.many);
       const coat = m.userData.coat as Lacquer | undefined;
       const [declare, set] = dirt || coat ? ['varying vec3 vO;', 'vO = position;'] : ['', ''];
+      const own = 'flat varying vec4 vOwn; flat varying vec4 dirt;';
+      if (many) {
+        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aOwn; attribute vec4 aSoil; ${own}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = aOwn; dirt = aSoil;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${own}`)
+          // Some of them are turned inside out, as the whole of a crew is that stands on the left.
+          .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing', '(gl_FrontFacing == (vOwn.y < 1.5))'));
+      }
       worldPos(s, `${declare}${fin ? 'attribute vec2 aFin; varying vec2 vFin;' : ''}`, `${set}${fin ? 'vFin = aFin;' : ''}`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.20, 0.16, 0.10) * indoors;')
-        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${still ? '0.0' : '0.05'};`);
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${many ? 'mod(vOwn.y, 2.0) > 0.5 ? 0.0 : 0.05' : still ? '0.0' : '0.05'};`);
       if (round) {
         // Rubber swallows a low sun: lit square on by a golden one it is a warm black, never brown. The rims are metal and keep theirs.
         s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
@@ -1234,7 +1317,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         // Mud where the wheels threw it: gobs behind each of them on its own side of the car, specks further off, paint in between.
         // `dirt` is how much has been picked up on the left and on the right, the film of the road over everything, and how
         // far a wheel turns while the shutter is open. On a wheel it is the tread, the wall, the film and the same.
-        Object.assign(s.uniforms, { dirt });
+        if (!many) Object.assign(s.uniforms, { dirt });
         const where = round ? /* glsl */ `
               float out_ = length(vO.xy), tread = smoothstep(0.285, 0.315, out_);
               // Mud holds to rubber and slides off a rim.
@@ -1287,7 +1370,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
               mud *= 1.0 - in_; film *= 1.0 - in_;`;
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', /* glsl */ `#include <common>
-            varying vec3 vO; uniform vec4 dirt;
+            varying vec3 vO; ${many ? '' : 'uniform vec4 dirt;'}
             float grit(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
             float lumps(vec3 p) {
               vec3 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f);
@@ -1320,6 +1403,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
               material.clearcoat *= 1.0 - max(mud, film * 0.6);
             #endif`);
       }
+      s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', rimmed(SHADED));
       // After the dirt, so that the dirt is laid over it.
       if (coat) lacquered(s, coat.of, { wet: wet > 0, lite, tunnel: Boolean(def.tunnel) }, { ...coat.more, tube });
       if (fin) {
@@ -1334,6 +1418,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
 
   const far = dress(new THREE.MeshStandardMaterial({ name: 'far', vertexColors: true, roughness: 1 }), s => {
     worldPos(s);
+    s.fragmentShader = `#define HILLS\n${s.fragmentShader}`;
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
       float f1 = texture2D(detail, vW.xz * 0.0043).g, f2 = texture2D(detail, vW.zx * 0.021 + 0.4).g, f3 = texture2D(detail, vW.xz * 0.11).b;
       ${def.street === 'riviera' ? /* glsl */ `
@@ -1345,7 +1430,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   });
 
   return {
-    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, propsMany, rail, boards: boardsMat, signs: signsMat, crowd, flags, mood, facade, fence: fenceMat, tufts, sward, focus, water, far, car, tube, shine, pond, time, went, dress,
+    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, propsMany, rail, boards: boardsMat, signs: signsMat, crowd, flags, mood, facade, fence: fenceMat, tufts, sward, focus, water, far, car, tube, shine, pond, time, went, pace, dress,
     dispose() {
       over = true;
       for (const m of made) m.dispose();

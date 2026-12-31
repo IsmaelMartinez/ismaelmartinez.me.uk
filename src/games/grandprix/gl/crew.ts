@@ -12,8 +12,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { retire, type Fleet, type Worn } from './cars';
-import { banks, lined } from './cover';
+import type { Fleet } from './cars';
+import { banks } from './cover';
 import { createTroupe, handOf, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
@@ -26,6 +26,7 @@ import { createSignBoard } from './signal';
 import { lookOf } from './looks';
 import { GANTRY } from './pitlane';
 import { painted } from './slim';
+import { retire, type Carried } from './wheels';
 import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
 import { groundY, sampleAt, type Track } from '../track';
 import { clamp } from '../../engine/math';
@@ -152,16 +153,6 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     tone(new THREE.BoxGeometry(0.03, 0.05, 0.006).translate(0.085, LID.tall / 2, 0.002), () => STEEL)
   ]);
   const engine = keep(banks());
-  /** The inside of each team's cover and what is right under it. */
-  const linings = new Map<THREE.BufferGeometry, ReturnType<typeof lined>>();
-  fleet.views.forEach((_, k) => {
-    const shape = fleet.cover.of(k);
-    if (linings.has(shape)) return;
-    const both = lined(shape);
-    keep(both.lining);
-    keep(both.box);
-    linings.set(shape, both);
-  });
   const poleShape = keep(tone(new THREE.CylinderGeometry(0.016, 0.016, 1, 8).translate(0, 0.5, 0), () => [0.7, 0.7, 0.72]));
   // The board: `BRAKES` on one half of the sheet and `GO` on the other, on both faces. The whole crew may be hung inside out, and the words must still read.
   const boardShape = keep(new THREE.CylinderGeometry(BOARD, BOARD, 0.02, 40).rotateX(Math.PI / 2).rotateY(Math.PI / 2));
@@ -191,19 +182,18 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
       root.add(o);
       return o;
     };
-    const tyre = (k: number, worn?: Worn): THREE.Mesh => {
-      const o = solid(k < 2 ? fleet.spares.front : fleet.spares.rear, worn?.look ?? fleet.spares.look);
+    const tyre = (k: number, soil?: THREE.Vector4): Carried => {
+      const o = fleet.carry(k < 2, soil);
+      root.add(o);
       // Turned back round where the whole crew is a mirror image, or the maker's name would be one as well.
       o.scale.z = pitSide(t);
       o.rotation.order = 'YXZ';
       o.rotation.y = HUBS[k][2] * pitSide(t) > 0 ? Math.PI : 0;
-      const name = fleet.spares.letters;
-      o.add(new THREE.Mesh(k < 2 ? name.front : name.rear, worn?.letters ?? name.look));
       return o;
     };
     const fresh = HUBS.map((_, k) => tyre(k));
     // The player's own come off the car as they are, mud and all.
-    const old = HUBS.map((_, k) => tyre(k, wall ? fleet.spares.worn[ofCar(k)] : undefined));
+    const old = HUBS.map((_, k) => tyre(k, wall ? fleet.worn[ofCar(k)].dirt : undefined));
     const guns = HUBS.map(() => solid(gunShape, kit));
     const jacks = jackLever.map(shape => {
       const base = solid(jackBase, kit);
@@ -223,14 +213,15 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     for (const o of ratchets) o.castShadow = false;
     // The engine's cover in whoever's paint, turned back round like the wings, and what is under it.
     const lid = new THREE.Group();
-    const shell = new THREE.Mesh(fleet.cover.of(player), fleet.cover.paint(player));
+    const cover = fleet.cover.of(player);
+    const shell = new THREE.Mesh(cover.shell, fleet.cover.paint(player));
     shell.position.set(-COVER[0], -COVER[1], 0);
     shell.castShadow = shadows;
-    const lining = new THREE.Mesh(linings.get(shell.geometry)!.lining, kit);
+    const lining = new THREE.Mesh(cover.lining, kit);
     lid.add(shell, lining);
     lid.rotation.order = 'YXZ';
     const bare = solid(engine, kit);
-    const airbox = solid(linings.get(shell.geometry)!.box, kit);
+    const airbox = solid(cover.box, kit);
     bare.add(airbox);
     lid.scale.z = bare.scale.z = pitSide(t);
     root.add(lid);
@@ -403,7 +394,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           if (doing !== 'stop') {
             rolled = fleet.views[who].spin;
             // A team-mate's come off a car that never leaves the road.
-            if (wall && who !== player) for (const { dirt } of fleet.spares.worn) dirt.set(0, 0, 0, 0);
+            if (wall && who !== player) for (const { dirt } of fleet.worn) dirt.set(0, 0, 0, 0);
             o.luck = luckOf(p.off);
             o.snag = snagOf(p.off, planOf(c.health, side < 0));
             o.mends = mendsAt(p, planOf(c.health, side < 0));
@@ -546,7 +537,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             mesh.visible = Boolean(v);
             if (!v) continue;
             face(mesh, v, side < 0);
-            if (whose >= 0) (mesh.children[0] as THREE.Mesh).geometry = fleet.spares.letters.of(w < 2 ? 'front' : 'rear', fleet.views[whose].sets[mesh === old[w] ? 'old' : 'fresh']);
+            if (whose >= 0) mesh.userData.soft = fleet.views[whose].sets[mesh === old[w] ? 'old' : 'fresh'];
             mesh.rotation.x = -side * v.tip * (Math.PI / 2);
             // The new one goes on the way the old one came off, or its lettering would jump as it goes home.
             const spun = mesh === old[w] ? rolled + (rolls[w] = v.rolled ?? rolls[w]) / 0.33 : rolled * smooth(0.3, 1.7, home || doing === 'called' ? 0 : o.e);
@@ -631,9 +622,10 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         lid.visible = bare.visible = Boolean(s.cover);
         if (s.cover) {
           const [x, y, z, , roll, up] = s.cover;
-          shell.geometry = fleet.cover.of(whose);
-          lining.geometry = linings.get(shell.geometry)!.lining;
-          airbox.geometry = linings.get(shell.geometry)!.box;
+          const cover = fleet.cover.of(whose);
+          shell.geometry = cover.shell;
+          lining.geometry = cover.lining;
+          airbox.geometry = cover.box;
           shell.material = fleet.cover.paint(whose);
           lid.position.set(x + dx, y, z + dz);
           lid.rotation.set(roll, 0, up);

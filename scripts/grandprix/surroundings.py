@@ -11,7 +11,7 @@ import io, json, math, os, re, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
-import period, places
+import period, places, skyline
 
 TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{}/{}/{}.png'
 OUT = os.path.join(places.ROOT, 'src/games/grandprix/assets/land')
@@ -279,6 +279,7 @@ def build(name):
     head = {'x0': round(float(lo[0]), 1), 'z0': round(float(-hi[1]), 1), 'step': STEP, 'nx': int(nx), 'nz': int(nz), 'cell': CELL, 'cw': int(cw), 'ch': int(ch), 'farStep': FARSTEP, 'farN': len(fx), 'farX': round(float(mid[0] - FAR), 1), 'farZ': round(float(-mid[1] - FAR), 1),
             'sea': round(sea, 1) if coast else None, 'marks': [{'kind': m['kind'], 'x': round(float(m['p'][0])), 'z': round(float(-m['p'][1])), 'h': m['h'], **({'line': [round(float(c), 1) for q in m['line'] for c in (q[0], -q[1])]} if 'line' in m else {})} for m in seen if m['kind'] != 'mast' or m['h'] > 45], 'sections': []}
     period.patch(name, head, data)
+    skyline.ridges(name, head, data, heights)
     os.makedirs(OUT, exist_ok=True)
     size = period.write(name, head, data)
     print(f'stands {len(stands)} buildings {len(keep)}/{len(blocks)} roads {len(roads)} trees {len(trees)} water {wet.mean():.0%} wood {(cover == WOOD).mean():.0%} pits {"right" if votes > 0 else "left" if votes < 0 else "?"} marks {[m["kind"] for m in head["marks"]]} {size // 1024} kB', flush=True)

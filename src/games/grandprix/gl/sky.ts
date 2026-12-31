@@ -54,6 +54,7 @@ uniform sampler2D tint;
 uniform vec3 sun;
 uniform vec3 sunColor;
 uniform vec3 horizon;
+uniform vec3 dome;
 uniform vec3 ground;
 uniform float turn;
 uniform float disc;
@@ -65,7 +66,7 @@ vec3 look(vec3 d) {
   float y = textureGrad(map, at, vec2(0.0), vec2(0.0)).r;
   vec2 rb = (textureGrad(tint, at, vec2(0.0), vec2(0.0)).rg - 0.5019608) * 2.0;
   vec3 c = vec3(y + rb.x, y - (rb.x * 0.299 + rb.y * 0.114) / 0.587, y + rb.y);
-  return pow(clamp(c, 0.0, 1.0), vec3(2.2)) * 1.8;
+  return pow(clamp(c, 0.0, 1.0), vec3(2.2)) * 1.8 * dome;
 }
 void main() {
   vec3 d = normalize(vDir);
@@ -117,12 +118,14 @@ function split(renderer: THREE.WebGLRenderer, map: THREE.Texture): [THREE.Textur
 }
 
 export function createSky(renderer: THREE.WebGLRenderer, def: CircuitDef, map: THREE.Texture): SkyRig {
-  const mood = MOODS[def.sky];
+  const own = def.wet ? undefined : def.light;
+  const base = MOODS[def.sky];
+  const mood: Mood = { ...base, el: own?.el ?? base.el, power: base.power * (own?.power ?? 1), haze: base.haze * (own?.haze ?? 1), grade: own?.grade ?? base.grade };
   const info = skies[def.sky];
   const el = (mood.el * Math.PI) / 180;
   const sun = new THREE.Vector3(Math.cos(el) * Math.cos(def.sun), Math.sin(el), Math.cos(el) * Math.sin(def.sun));
   const sunColor = new THREE.Color(...mood.sun);
-  const horizon = new THREE.Color(...(info.horizon as [number, number, number]));
+  const horizon = new THREE.Color(...(info.horizon as [number, number, number])).multiply(new THREE.Color(...(own?.horizon ?? [1, 1, 1])));
   const [bright, tint] = split(renderer, map);
   const uniforms = {
     map: { value: bright },
@@ -130,6 +133,7 @@ export function createSky(renderer: THREE.WebGLRenderer, def: CircuitDef, map: T
     sun: { value: sun },
     sunColor: { value: sunColor },
     horizon: { value: horizon },
+    dome: { value: new THREE.Color(...(own?.dome ?? [1, 1, 1])) },
     ground: { value: new THREE.Color(0.17, 0.165, 0.15).multiplyScalar(def.wet ? 0.8 : 1.35) },
     turn: { value: info.u - def.sun / (Math.PI * 2) },
     disc: { value: def.wet ? 0 : 1 }

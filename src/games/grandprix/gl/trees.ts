@@ -331,6 +331,8 @@ export interface GroveQuality {
   samples: number;
   /** Whether they throw their own shadows close to. */
   cast: boolean;
+  /** For a phone, which would rather have fewer draws than fewer trees behind it. */
+  lite: boolean;
 }
 
 /** How far out trees need modelling on a picture this many pixels tall: where one covers fewer than its photograph has, the photograph shows as much. */
@@ -612,7 +614,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
   };
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   gone.push(quad);
-  const REGION = 260;
+  const REGION = q.lite ? 420 : 260;
   const regions = new Map<string, Planted[]>();
   const cells = new Map<number, number[]>();
   const CELL = 40;

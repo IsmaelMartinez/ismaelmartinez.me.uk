@@ -2,51 +2,64 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CIRCUITS, type CircuitId } from '../../src/games/grandprix/circuits';
 import { DS, buildTrack } from '../../src/games/grandprix/track';
-import { coloursOf, lacquered, LAMPS, noTube, tubeOf } from '../../src/games/grandprix/gl/finish';
+import { seatOf } from '../../src/games/grandprix/gl/cockpit';
+import { coloursOf, lacquered, LAMPS, noTube, tubeOf, SHADED } from '../../src/games/grandprix/gl/finish';
 import { DESIGNED, lidAt, wrapHelmet } from '../../src/games/grandprix/gl/helmets';
 import { fieldOf, lay, LETTER, REACH, type Strip, type Word } from '../../src/games/grandprix/gl/lettering';
-import { BODY, coat, CUTS, cutsOf, FACES, FLAGS, FRONT, isSecond, joints, liveries, MIRRORS, ON_COVER, ON_NOSE, pieceAt, REAR, schemeOf, SPONSOR, type Worn } from '../../src/games/grandprix/gl/livery';
+import { BODY, coat, CUTS, cutsOf, FACES, FLAGS, FRONT, isSecond, joints, MIRRORS, ON_COVER, ON_NOSE, pieceAt, REAR, schemeOf, SPONSOR } from '../../src/games/grandprix/gl/livery';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
+import { sheetsOf, type Sheet } from '../../src/games/grandprix/gl/wear';
 import { DRIVERS, PLAYER, TEAM_IDS, TEAMS } from '../../src/games/grandprix/teams';
 
-/** A field of these cars, a sheet of which is only a name here, and what was painted and let go of along the way. */
+/** A field of these cars, a sheet of which is only a name here, what was painted and let go of along the way, and how often the page could draw. */
 function shop() {
   const painted: string[] = [];
   const gone: string[] = [];
-  const paint = ({ team, driver, size }: Worn): THREE.Texture => {
-    const t = new THREE.Texture();
-    t.name = `${team.code}${driver.number}/${size}`;
-    t.addEventListener('dispose', () => gone.push(t.name));
-    painted.push(t.name);
-    return t;
-  };
-  return { painted, gone, field: (owner: object, ...cars: [keyof typeof TEAMS, number, number][]) => liveries(owner, cars.map(([team, number, size]) => ({ team: TEAMS[team], driver: { number, short: 'YOU', nation: 'CAT' }, size })), paint) };
+  const count = { breaths: 0 };
+  const sheet = (name: string): Sheet => ({
+    name, paint: () => {
+      const t = new THREE.Texture();
+      t.addEventListener('dispose', () => gone.push(name));
+      painted.push(name);
+      return t;
+    }
+  });
+  return { painted, gone, count, field: (owner: object, names: string[], ahead = false) => sheetsOf(owner, names.map(sheet), async () => void count.breaths++, ahead) };
 }
 
 describe('the paint of a field', () => {
-  it('is worn again at the next circuit by whoever is there again', () => {
+  it('is worn again at the next circuit by whoever is there again', async () => {
     const { painted, gone, field } = shop();
     const card = {};
-    const before = field(card, ['albion', 1, 1024], ['albion', 2, 512], ['didcot', 3, 512]);
-    expect(field(card, ['didcot', 3, 512], ['albion', 1, 1024], ['albion', 2, 512])).toEqual([before[2], before[0], before[1]]);
+    const before = await field(card, ['a', 'b', 'c']);
+    expect(await field(card, ['c', 'a', 'b'])).toEqual([before[2], before[0], before[1]]);
     expect(painted).toHaveLength(3);
     expect(gone).toEqual([]);
   });
-  it('is let go of before another is painted, so that there is never more than one field of it', () => {
+  it('is let go of before another is painted, so that there is never more than one field of it', async () => {
     const { painted, gone, field } = shop();
     const card = {};
-    field(card, ['albion', 1, 1024], ['didcot', 3, 512]);
-    // The player changes seats, and with them which car is painted finely and which has whose number.
-    field(card, ['albion', 1, 512], ['didcot', 3, 1024]);
-    expect(gone).toEqual(['ALB1/1024', 'DID3/512']);
-    expect(painted).toEqual(['ALB1/1024', 'DID3/512', 'ALB1/512', 'DID3/1024']);
-    field(card, ['albion', 7, 512], ['didcot', 3, 1024]);
-    expect(gone.slice(2)).toEqual(['ALB1/512']);
+    await field(card, ['a', 'b']);
+    const next = field(card, ['a', 'c']);
+    expect(gone).toEqual(['b']);
+    await next;
+    expect(painted).toEqual(['a', 'b', 'c']);
   });
-  it('is painted anew for a card that has none of it', () => {
+  it('is painted ahead for whoever is to change cars, one sheet at a time, while the cars that are out there keep theirs', async () => {
+    const { painted, gone, count, field } = shop();
+    const card = {};
+    await field(card, ['a', 'b', 'c']);
+    painted.length = count.breaths = 0;
+    const ahead = await field(card, ['a', 'd', 'e'], true);
+    expect([painted, gone, count.breaths]).toEqual([['d', 'e'], [], 2]);
+    // When the time comes nothing is left to be painted, and those that are not worn any more go.
+    expect(await field(card, ['a', 'd', 'e'])).toEqual(ahead);
+    expect([painted, gone, count.breaths]).toEqual([['d', 'e'], ['b', 'c'], 2]);
+  });
+  it('is painted anew for a card that has none of it', async () => {
     const { painted, field } = shop();
-    const [first] = field({}, ['albion', 1, 512]);
-    expect(field({}, ['albion', 1, 512])[0]).not.toBe(first);
+    const [first] = await field({}, ['a']);
+    expect((await field({}, ['a']))[0]).not.toBe(first);
     expect(painted).toHaveLength(2);
   });
 });
@@ -120,13 +133,16 @@ describe('the eight liveries', () => {
   });
   it('light the rim of a wing plate with the side of it wherever the rim is thinner than a dot, or it runs along in dashes', () => {
     for (const lite of [true, false]) {
-      const s = { uniforms: {}, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: 'void main() {\n#include <map_fragment>\n#include <normal_fragment_maps>\n#include <lights_physical_fragment>\n}' };
+      const s = { uniforms: {}, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: 'void main() {\n#include <map_fragment>\n#include <normal_fragment_maps>\n#include <clearcoat_normal_fragment_maps>\n#include <lights_physical_fragment>\n}' };
       lacquered(s as never, 'paint', { wet: false, lite, tunnel: false }, {});
       const f = s.fragmentShader;
       expect(f).toContain('uniform mat3 normalMatrix;');
-      const rim = /normal = normalize\(mix\(normal, flat_, max\(smoothstep\(([\d.]+), ([\d.]+), abs\(vN\.z\)\), smoothstep\(([\d.]+), ([\d.]+), min/.exec(f);
+      const rim = /rim = max\(smoothstep\(([\d.]+), ([\d.]+), abs\(vN\.z\)\), smoothstep\(([\d.]+), ([\d.]+), min/.exec(f);
       expect(rim, `lite ${lite}`).not.toBeNull();
       expect(rim!.index).toBeLessThan(f.indexOf('#include <lights_physical_fragment>'));
+      // The colour and the lacquer over it alike.
+      expect(f).toContain('normal = normalize(mix(normal, flat_, rim));');
+      expect(f).toContain('clearcoatNormal = normalize(mix(clearcoatNormal, flat_, rim));');
       const step = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       const [near, far] = [Number(rim![3]), Number(rim![4])];
       // Dots on a picture 450 high at 38 degrees: a hero's picture at 2 m keeps its rim, a car 5 m ahead has none left.
@@ -134,6 +150,19 @@ describe('the eight liveries', () => {
       expect(step(near, far, dot(1.5))).toBe(0);
       expect(step(near, far, dot(5))).toBe(1);
     }
+  });
+  it('are asked for their shadow at the same places from one dot to the next, or its edge is a stipple that crawls', () => {
+    expect(SHADED).toContain('getShadow(');
+    expect(SHADED).not.toContain('gl_FragCoord');
+    expect(SHADED).toContain('shadowRadius * spread * texelSize');
+  });
+  it('are each driven from a seat of their own, with thread in the wheel that shows up on black', () => {
+    const seats = TEAM_IDS.map(seatOf);
+    expect(new Set(seats.map(q => q.boss[2])).size).toBe(3);
+    expect(new Set(seats.map(q => q.glass.join())).size).toBe(3);
+    // No two teams have the same wheel, display and thread.
+    expect(new Set(seats.map(q => [q.boss[2], q.glass[0], q.thread.getHexString()].join())).size).toBe(8);
+    for (const { thread } of seats) expect(Math.max(thread.r, thread.g, thread.b)).toBeGreaterThan(0.15);
   });
   it('each have a finish of their own', () => {
     expect(new Set(TEAM_IDS.map(id => JSON.stringify(schemeOf(TEAMS[id]).finish))).size).toBe(8);

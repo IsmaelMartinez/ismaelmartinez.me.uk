@@ -63,7 +63,9 @@ describe('the ferry', () => {
     go(s, act(s, 'talk', 'captain'));
     const said = go(structuredClone(s), choose(s, 'last'));
     expect(said.filter(l => l.startsWith('bye.'))).toEqual([]);
-    expect(said).toContain('sail.this');
+    // What the two of them had to say on the way they have said.
+    expect(said).toContain('sail.settles');
+    expect(said).not.toContain('sail.this');
     expect(said.length).toBeLessThan(30);
   });
 });

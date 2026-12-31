@@ -3,7 +3,7 @@ import { hash01 } from '../engine';
 import { dot, glow, oval, poly, SHADE, slab, stroke, tone, under, within, words, type Ctx } from './brush';
 import { BRASS, board, corners, light, near, once, type Tint } from './inside';
 import { letters } from './letters';
-import { inked, PIXEL } from './pixels';
+import { inked, PIXEL, weave } from './pixels';
 import { H, W, WIDTH } from './places';
 import { NEAR } from './scene';
 import { signed, type Sign } from './signs';
@@ -596,6 +596,21 @@ export function openDoor(ctx: Ctx, k: number, sky: readonly string[]): void {
   slab(ctx, '#e6cfa4', x + 4, y + 100, w - 8, h - 104);
   slab(ctx, '#f6e6c0', x + 4, y + 100, w - 8, 3);
   leaf(ctx, x + 6, y + 6, Math.max(8, (w - 12) * (1 - k * 0.84)));
+  // And as much of the day as gets in with whoever it is, along the floor, in one wedge.
+  const foot = y + h;
+  const wedge = 0.5 + k * 0.5;
+  for (let j = 0; j < (H - foot) / 2; j++) {
+    const [a, b] = [x + 6 + j * 1.6, x + 6 + (w - 12) * wedge + j * 7 * wedge];
+    let run = 0;
+    for (let i = Math.round(a / 2); i < b / 2 + 5; i++) {
+      const lit = Math.min((i * 2 - a) / 26, (b - i * 2) / 40, 1) - j / 46 + weave(i, j) > 0.34;
+      if (lit) run++;
+      else if (run) {
+        slab(ctx, 'rgba(255,222,150,0.4)', (i - run) * 2, foot + j * 2, run * 2, 2);
+        run = 0;
+      }
+    }
+  }
 }
 
 /** What is going on in the square, through glass that somebody has washed for nobody every Friday. */

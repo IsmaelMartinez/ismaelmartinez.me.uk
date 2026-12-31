@@ -28,11 +28,14 @@ describe('Two Casks: the weather, asked for', () => {
     expect(choices(s).map(c => c.id)).toEqual(['sun', 'rain', 'wind', 'bye']);
     expect(pick(s, 'wind')).toEqual(['ask.weather.wind', 'order.wind']);
     expect([s.weather, s.talk]).toEqual(['wind', null]);
-    // He has another way of asking, and it does not need telling how it works again.
-    expect(play(s, 'moan', 'sky')).toEqual(['order.ask2']);
-    pick(s, 'fog');
-    play(s, 'moan', 'sky');
-    expect(choices(s).find(c => c.id === 'wind')!.line).toBe('ask.weather.wind2');
+    // It does not need telling how it works again, and he does not work himself up to it every time.
+    const built: string[] = [];
+    for (const next of ['fog', 'sun', 'fog', 'sun']) {
+      built.push(...play(s, 'moan', 'sky'));
+      if (s.weather !== 'wind') expect(choices(s).find(c => c.id === 'wind')!.line).toBe('ask.weather.wind2');
+      pick(s, next);
+    }
+    expect(built).toEqual(['order.ask2']);
   });
 
   it('is still shouted at by whoever likes that, and goes round to the next as ever', () => {

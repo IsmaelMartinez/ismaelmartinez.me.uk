@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LINES } from '../../src/games/casks/lines';
+import type { LineKey } from '../../src/games/casks/lines/en';
 import { VERBS } from '../../src/games/casks/story';
 import { sentence } from '../../src/games/casks/words';
 
@@ -45,5 +46,81 @@ describe('a verse is the same words wherever it is heard', () => {
       const half = plain(lines['cv.park']).split(' ').slice(-3).join(' ');
       expect(plain(lines['tell.granny.half']), `${lang} the other half`).toContain(half);
     }
+  });
+});
+
+describe('a comeback in English turns something of the insult against whoever said it', () => {
+  // What of his it takes up, as it is said in the one and in the other.
+  const TURNED: Record<string, [insult: string, answer: string]> = {
+    park: ['two fat men who put a tent up', 'They put their heads out'], coat: ['sheep', 'sheep'], plate: ['better-looking', 'always looked'], hat: ['living thing', 'no furniture'], string: ['tied up', 'tied her ears up'], boot: ['a boot', 'That boot'],
+    head: ['cabbage', 'cabbage'], school: ['MULE', 'mule'], chair: ['half a CHAIR', 'have had to stand'], clock: ['She said', 'At least she lied'], town: ['half the price', 'for free'], door: ['come round to call', 'came round to call'], born: ['stork', 'stork']
+  };
+
+  it('in every pair of them, and in eight feet', () => {
+    // As many as there are runs of vowels, a silent e at the end aside, but for these two.
+    const ODD: Record<string, number> = { uncle: 2, whoever: 3 };
+    const syllables = (word: string): number => ODD[word] ?? Math.max(1, word.replace(/(?<=[^aeiouy])e[sd]?$/, '').match(/[aeiouy]+/g)?.length ?? 0);
+    const feet = (text: string): number => (text.toLowerCase().replace(/[’']/g, '').match(/[a-z]+/g) ?? []).reduce((n, word) => n + syllables(word), 0);
+    for (const [verse, [insult, answer]] of Object.entries(TURNED)) {
+      expect(LINES.en[`tv.${verse}` as LineKey], verse).toContain(insult);
+      expect(LINES.en[`cv.${verse}` as LineKey], verse).toContain(answer);
+      for (const key of [`tv.${verse}`, `cv.${verse}`] as LineKey[]) expect(feet(LINES.en[key]), key).toBe(16);
+    }
+  });
+
+  it('and one answer flattens the one excuse, whoever is making it', () => {
+    const en = LINES.en;
+    // What it is about has to be in all of them, or it is a guess.
+    for (const key of ['ex.note', 'dex.note', 'av.note', 'av.note2', 'an.note'] as const) expect(en[key], key).toMatch(/change/);
+    for (const key of ['dex.wallet', 'av.wallet', 'av.wallet2'] as const) expect(en[key], key).toMatch(/stairs|steps/);
+  });
+});
+
+describe('a comeback in Spanish takes up what the insult says, and gives it back', () => {
+  const es = LINES.es;
+  // What of his it takes up, as it is said in the one and in the other.
+  const TURNED: Record<string, [insult: string, answer: string]> = {
+    park: ['de acampada', 'bajaron la PERSIANA'], coat: ['OVEJA', 'oveja'], plate: ['besugo', 'RETRATO'], hat: ['SOMBRERO', 'visitó tu cabeza'], string: ['vaca', 'vacas'], boot: ['bota', 'bota'],
+    head: ['coles', 'coles'], school: ['burro', 'burro'], chair: ['TABURETE', 'Súbeselo'], clock: ['Sacas a bailar', 'Tú te declaraste'], town: ['VENTA', 'regalaron'], door: ['de visita', 'ni viene'], born: ['Naciste', 'Te trajo a ti']
+  };
+
+  it('in every pair of them', () => {
+    for (const [verse, [insult, answer]] of Object.entries(TURNED)) {
+      expect(es[`tv.${verse}` as LineKey], verse).toContain(insult);
+      expect(es[`cv.${verse}` as LineKey], verse).toContain(answer);
+    }
+  });
+
+  it('and one answer flattens the one excuse, whoever is making it', () => {
+    // Whatever it is that is somewhere else, he tells them to take off the one they have on.
+    for (const key of ['ex.wallet', 'dex.wallet', 'av.wallet', 'av.wallet2'] as const) expect(es[key], key).toMatch(/pantalón|delantal|mandil/);
+    // As many words as he is told there are, and the first of them.
+    expect(es['an.pay']).toMatch(/Pago yo\.$/);
+    expect(es['dol.prompt2']).toMatch(/dos palabras.*«pago»/);
+  });
+});
+
+describe('a comeback in Catalan takes up what the insult says, and gives it back', () => {
+  const cat = LINES.cat;
+  // What of his it takes up, as it is said in the one and in the other.
+  const TURNED: Record<string, [insult: string, answer: string]> = {
+    park: ['dos bisbes', 'Han tret el cap'], coat: ['XAI', 'Va morir'], plate: ['PEIX', 'el peix'], hat: ['Dalt del teu cap', 'el teu cap'], string: ['una vaca', 'La vaca'], boot: ['bota', 'bota'],
+    head: ['una col', 'la col'], school: ['T’han fet', 'et vaig fer'], chair: ['VEDELL', 'Vedell'], clock: ['va dir', 'va mentir'], town: ['PREU', 'regalar'], door: ['Quan truques', 'quan t’ensuma'], born: ['cigonya', 'cigonya']
+  };
+
+  it('in every pair of them', () => {
+    for (const [verse, [insult, answer]] of Object.entries(TURNED)) {
+      expect(cat[`tv.${verse}` as LineKey], verse).toContain(insult);
+      expect(cat[`cv.${verse}` as LineKey], verse).toContain(answer);
+    }
+  });
+
+  it('and one answer flattens the one excuse, whoever is making it', () => {
+    for (const key of ['ex.note', 'dex.note', 'av.note', 'av.note2', 'an.note'] as const) expect(cat[key], key).toMatch(/canvi/i);
+    // Whatever it is that hinders her, he tells her to take it off.
+    for (const key of ['ex.wallet', 'dex.wallet', 'av.wallet', 'av.wallet2'] as const) expect(cat[key], key).toMatch(/pantalons|talons|davantals|genolls/);
+    // As many words as he is told there are, and the first of them.
+    expect(cat['an.pay']).toMatch(/Pago jo\.$/);
+    expect(cat['dol.prompt2']).toMatch(/dues paraules.*«pago»/);
   });
 });

@@ -193,7 +193,7 @@ describe('Two Casks: a reply waits for what it is about', () => {
       s.verses = [];
       expect(asks(s, who)).toContain(`ask.${who}.insult`);
       s.flags.crossed = true;
-      expect(asks(s, who)).toContain('ask.short.insult');
+      expect(asks(s, who).filter(line => line.startsWith('ask.short.insult'))).toHaveLength(1);
       expect(asks(s, who)).not.toContain(`ask.${who}.insult`);
       s.verses = [...VERSES, ...BLUNT];
       expect(asks(s, who).filter(line => line.includes('insult'))).toEqual([]);

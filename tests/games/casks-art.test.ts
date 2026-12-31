@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fetchPast } from '../../src/games/casks/later';
 import { actFor, ACTS, armsOf, createActing, heldFor, reactFor, type Act } from '../../src/games/casks/acting';
 import { AFTER } from '../../src/games/casks/after';
+import { HIM } from '../../src/games/casks/snail';
 import { ALOFT } from '../../src/games/casks/aloft';
 import { ANGELS } from '../../src/games/casks/angels';
 import { BRIDGE } from '../../src/games/casks/trolls';
@@ -23,6 +24,7 @@ import { HOSTS } from '../../src/games/casks/hosts';
 import { KISS } from '../../src/games/casks/kiss';
 import { KEEPER } from '../../src/games/casks/gerald';
 import { FITTER } from '../../src/games/casks/plumber';
+import { WIDOWER } from '../../src/games/casks/widower';
 import { FERNANDO } from '../../src/games/casks/fernando';
 import { FACES, HATS } from '../../src/games/casks/faces';
 import { FIESTA } from '../../src/games/casks/fiesta';
@@ -71,7 +73,7 @@ describe('the pixels', () => {
   });
 
   it('has everybody drawn by hand in straight rows, with a colour for every letter', () => {
-    const all: Record<string, readonly Drawing[]> = { ABOARD, paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANGELS, ANIMALS, BRIDGE, CARMES, CREW, DANCERS, ELDERS, FERNANDO, FIESTA, FITTER, FOLK, HOSTS, KEEPER, KISS, LIDDED, MUM, TEA, WAITER: [...WAITER, [COAT, COAT_PAINT]], WORK_ROWS };
+    const all: Record<string, readonly Drawing[]> = { ABOARD, paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANGELS, ANIMALS, BRIDGE, CARMES, CREW, DANCERS, ELDERS: [...ELDERS, ...WIDOWER], FERNANDO, FIESTA, FITTER, FOLK, HOSTS, KEEPER, KISS, LIDDED, MUM, TEA, WAITER: [...WAITER, [COAT, COAT_PAINT]], WORK_ROWS };
     for (const [name, some] of Object.entries(all)) {
       expect(some.length, name).toBeGreaterThan(3);
       for (const [rows, paint] of some) {
@@ -88,7 +90,7 @@ describe('the pixels', () => {
       expect(row.length, row).toBe(rows[0].length);
       for (const c of row) expect(c === '.' || c in paint, `${c} in ${row}`).toBe(true);
     }
-    for (const [rows, paint] of AFTER) {
+    for (const [rows, paint] of [...AFTER, ...HIM] as (readonly [readonly string[], Readonly<Record<string, string>>])[]) {
       for (const row of rows) {
         expect(row.length, row).toBe(rows[0].length);
         for (const c of row) expect(c === '.' || c in paint, `${c} in ${row}`).toBe(true);

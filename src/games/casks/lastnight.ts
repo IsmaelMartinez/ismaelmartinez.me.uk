@@ -10,12 +10,13 @@ import { drawFernando, type Stance } from './fernando';
 import { harbour } from './harbour';
 import { bar, fire, limelight, pubRoom } from './inside';
 import { CAST, drawDonkey, drawHat, passer, person, type Look } from './people';
-import { PIXEL, within } from './pixels';
+import { PIXEL, weave, within } from './pixels';
 import { H, W } from './places';
 import { drawBooth, drawFisher, SEAT } from './quayside';
 import { GERALD } from './gerald';
 import { square } from './square';
 import { NIGHTS, type Night, type Story } from './story';
+import { widower } from './widower';
 import { drawUpright, type Upright } from './donkey';
 import { fill, mix, picture, shades } from './tones';
 import { beam } from './weather';
@@ -62,7 +63,7 @@ export function relight(c: Ctx, lamps: readonly Lamp[], least = 0): void {
       if (!d[i + 3] || WARM.has((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])) continue;
       let k = least;
       for (const [lx, ly, r, much = 1] of lamps) k = Math.max(k, much * (1 - Math.hypot(x - lx, (y - ly) * 1.25) / r));
-      const q = Math.min(1, Math.ceil(k * RINGS) / RINGS);
+      const q = Math.min(1, Math.max(0, Math.ceil(k * RINGS + (k > 0 ? weave(x, y) * 0.6 : 0))) / RINGS);
       for (let j = 0; j < 3; j++) d[i + j] = d[i + j] * (NIGHT[j] + (LIT[j] - NIGHT[j]) * q) + NIGHT[j + 3] + (LIT[j + 3] - NIGHT[j + 3]) * q;
     }
   }
@@ -91,8 +92,7 @@ function sky(c: Ctx, [mx, my, r]: readonly [number, number, number], horizon: nu
     });
     fill(c, 0, 0, PW, horizon >> 1, (x, y) => {
       const far = Math.hypot(x * 2 - mx, y * 2 - my) - r;
-      const halo = far < 14 ? 0.3 : far < 34 ? 0.18 : far < 62 ? 0.09 : 0;
-      return SKY(((y * 2) / horizon) ** 1.2 * 0.86 + halo);
+      return SKY(((y * 2) / horizon) ** 1.2 * 0.86 + 0.34 * Math.max(0, 1 - Math.max(0, far) / 74) ** 1.6 + weave(x, y) * 0.13);
     });
   });
 }
@@ -193,8 +193,10 @@ function shift(c: Ctx, from: number): Ctx {
 }
 
 /** Nobody had bought him a drink for a long time. */
-const LONELY = {
-  tall: 0.6, wide: 1.05, trunk: 'cardigan', top: ['#7f8a96', '#59636f'], trim: '#a9b2ba', under: '#f0e8d6', legs: ['#5a5650', '#403d3a'], shoes: '#3a2c2a', hair: '#e4e0da', beard: '#d8d2cc', face: 'oldbeard', skin: ['#ecb894', '#c68e70'], stoop: 1, holds: 'glass'
+const LONELY: Look = { own: widower, tall: 0.8, wide: 1 };
+/** And on his feet, later on, in the same suit. */
+const DANCES = {
+  tall: 0.68, wide: 1.05, trunk: 'coat', top: ['#4e5a7c', '#2e3450'], under: '#f6efe2', legs: ['#454c68', '#292c44'], shoes: '#2a1c28', hair: '#f4eee8', beard: '#f4eee8', face: 'oldbeard', skin: ['#f3c3a2', '#d99a7c']
 } as const satisfies Look;
 
 /** A small table, two glasses and what is left of a candle. */
@@ -238,7 +240,7 @@ function ring(c: Ctx, t: number, age: number, talking: boolean, clock: number): 
   for (const { i, x, y, face } of [...all].sort((p, q) => p.y - q.y)) {
     const up = Math.floor(t * 4 + i) % 2;
     if (i === 0) drawFernando(c, x, y - up * 2, { face, near: [5, up * 3], far: [-4, 0], glass: 'far', farArm: [[5, -4], [9, -12]], nearArm: [[-7, 3], [-14, 2]], lean: 1 }, talking, clock);
-    else person(c, x, y - up * 2, i === n - 1 ? LONELY : passer(ALONE[i - 1]), { face, clock: t, arms: 'wide', stride: t * 5 + i });
+    else person(c, x, y - up * 2, i === n - 1 ? DANCES : passer(ALONE[i - 1]), { face, clock: t, arms: 'wide', stride: t * 5 + i });
   }
 }
 
@@ -405,15 +407,7 @@ export const SCENES: Record<Night, Scene> = {
       const roll = both && !still ? Math.round(Math.sin(clock * 2.4)) * 2 : 0;
       stool(c, 266, 304);
       stool(c, 352, 304);
-      // His trousers and boots, since whoever sits is drawn without.
-      for (const [dx, w] of [[-20, 30], [-14, 24]]) {
-        slab(c, '#2a1626', 352 + dx - 2, 276, w + 4, 12);
-        slab(c, dx < -16 ? '#403d3a' : '#5a5650', 352 + dx, 278, w, 8);
-        slab(c, '#2a1626', 352 + dx - 2, 280, 10, 26);
-        slab(c, dx < -16 ? '#403d3a' : '#5a5650', 352 + dx, 280, 6, 20);
-        slab(c, '#3a2c2a', 352 + dx - 6, 300, 12, 6);
-      }
-      person(c, 352 + roll, 280, LONELY, { face: -1, clock: t, talking: his || both, sitting: true, arms: 'hold' });
+      person(c, 352 + roll, 304, LONELY, { face: -1, clock: t, talking: his || both });
       drawFernando(c, 266 + roll, 304, { gentle: his, hip: -14, near: [10, 0], far: [6, 0], farArm: both ? [[6, -2], [12, -8]] : [[6, 5], [11, 3]], nearArm: both ? [[-6, 2], [-11, -3]] : [[1, 7], [8, 9]], open: both ? 'both' : undefined, lean: his ? 2 : 1 }, talking && !his, clock);
       table(c, 310, 306, t);
       if (both) notes(c, 312, 186, t, 3, ['#ffd35c', '#ffb0c4', '#9fd8ee']);

@@ -21,6 +21,7 @@ import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import { drawCup, drawPorthole, reachAt } from './porthole';
 import { drawTable } from './quayside';
 import type { Frame } from './render';
+import { drawSnail } from './snail';
 import { drawSpyglass, SHOUTS } from './spyglass';
 import type { Speaker, Weather } from './story';
 import { armsOf } from './acting';
@@ -522,6 +523,8 @@ function aboard(c: Ctx, f: Frame, says: (who: Speaker) => boolean, hour: number,
   // Something in there has manners.
   const back = f.line?.key === 'sail.knock' && !f.still ? KNOCKS.back.findIndex(at => f.line!.age > at && f.line!.age < at + 0.22) : -1;
   drawCask(c, cask + (back < 0 ? 0 : Math.floor(f.line!.age * 18) % 2 ? 2 : -2), floor + 2, 0.75, notYet, smudgeOf(f.story));
+  // Until somebody else is to sit there.
+  if (f.line?.key === 'snail.sail' || f.line?.key === 'snail.sail2') drawSnail(c, cask, floor - 58, -1);
   if (back >= 0) for (const [dx, dy, w, h] of [[-34, -44, 8, 2], [-32, -56, 6, 2], [26, -44, 8, 2], [26, -56, 6, 2]]) slab(c, '#fff6d8', cask + dx, floor + dy, w, h);
   const him: PacoPose = { ...f.paco, casks: 0, clock: f.still && !f.paco.talking ? 0 : f.clock };
   // He pats it.

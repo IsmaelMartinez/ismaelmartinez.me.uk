@@ -13,6 +13,7 @@ import { PIXEL } from './pixels';
 import { rollAt } from './pub';
 import { PLAYS } from './acting';
 import { album } from './album';
+import { portion } from './balloons';
 import { dodge, FACELESS, faceAt, keepOff, onlookers, ROOM, type Box } from './clear';
 import { aloft, cameraFor, cameraIn, createRenderer, dealing, directed, mouthOf, stageOf, strollOf, type Mouth, type Vision } from './render';
 import { LOFT, stageWidth } from './scene';
@@ -33,6 +34,7 @@ import { dawdled, fedUp, uncomplaining } from './morning';
 import { spoken } from './lines/spoken';
 import { MANY, asking, itemName, unseen, laidOut, questionOf, words } from './question';
 import { acrossOf, between, cropFor, shotOf, type Shot } from './view';
+import { landed } from './ways';
 import { sentence } from './words';
 import { gapAt, nightLook, unpacking, fetchPast } from './later';
 
@@ -660,21 +662,12 @@ export function initCasksGame(): void {
   function utter(text: string): void {
     const { paddingTop, paddingBottom, lineHeight } = getComputedStyle(speech);
     const fits = () => Math.round((speech.offsetHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight)) <= (story.place === 'square' && aloft({ x, y }) ? ROWS - 1 : ROWS);
-    let parts = text.match(/.+?(?:[.!?…][»”")’]*(?=\s|$)|$)\s*/g) ?? [text];
-    const show = (n: number) => {
-      speech.textContent = parts.slice(0, n).join('').trim();
+    const [, left] = portion(text, part => {
+      speech.textContent = part;
       snug();
       return fits();
-    };
-    let n = parts.length;
-    while (!show(n) && n > 1) n--;
-    if (n === 1 && !fits()) {
-      // One long sentence, which has to draw breath somewhere.
-      parts = text.match(/.+?(?:[,;:.!?…][»”")’]*(?=\s|$)|$)\s*/g) ?? [text];
-      n = parts.length;
-      while (!show(n) && n > 1) n--;
-    }
-    rest = parts.slice(n).join('');
+    });
+    rest = left;
     up = clock;
   }
 
@@ -1008,7 +1001,7 @@ export function initCasksGame(): void {
   function tally(): void {
     const { flags, count, items } = story;
     const kept = [items.includes('boot'), flags.bill && flags.paid && flags.kissed, flags.fed, flags.agreed, flags.hat];
-    const sides = [flags.courted, flags.danced, flags.shod, flags.scarf, flags.halo, flags.weekend, flags.served];
+    const sides = [flags.courted, flags.danced, flags.shod, flags.scarf, flags.halo, flags.weekend, flags.served, flags.band, ...['gap', 'week.fed'].map(id => story.asked.includes(id))];
     const all: readonly (readonly [LineKey, string | number])[] = [
       ['ui.kept', `${kept.filter(Boolean).length}/${kept.length}`],
       ['ui.sides', `${sides.filter(Boolean).length}/${sides.length}`],
@@ -1265,6 +1258,7 @@ export function initCasksGame(): void {
     // He was put away on top of a church, with the way down still to be told.
     else if (story.flags.hat && !story.flags.down) tell(comeDown(story));
     else if (midway(story)) tell(resumed(story));
+    else if (landed(story).length) tell(landed(story));
     else refresh();
     inView();
   }
@@ -1548,8 +1542,25 @@ export function initCasksGame(): void {
   panel.inert = spotBox.inert = true;
   measure();
   settle(saved?.at ?? null);
-  el('start-btn').addEventListener('click', () => begins(() => null));
-  el('again-btn').addEventListener('click', () => start(null));
+  // Everything there is to lose is lost with one press, so it takes two, and looking away is a no.
+  const twice = (button: HTMLElement, then: () => void): void => {
+    const asks = lines['ui.again'];
+    let sure = false;
+    const again = (on: boolean) => {
+      sure = on;
+      button.textContent = lines[on ? 'ui.sure' : 'ui.again'];
+    };
+    button.addEventListener('click', () => {
+      if (sure || !load() || button.textContent !== asks) {
+        if (sure) again(false);
+        return then();
+      }
+      again(true);
+    });
+    button.addEventListener('blur', () => sure && again(false));
+  };
+  twice(el('start-btn'), () => begins(() => null));
+  twice(el('again-btn'), () => start(null));
   el('on-btn').addEventListener('click', goOn);
   el('down-btn').addEventListener('click', () => start(load()));
   /** All of it goes quiet, and once it is, whatever has to be done to it can be done without a click. */

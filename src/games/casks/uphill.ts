@@ -253,8 +253,11 @@ function avia(s: Story): Beat[] {
 /** The next of hers that he has not been given yet, from `from` on: whoever is sent back to his pudding does not come back to the same ones. */
 function unheard(s: Story, from: number): Excuse {
   const all = EXCUSES.map((_, i) => EXCUSES[(from + i) % EXCUSES.length]);
-  return all.find(e => !asked(s, `av.${e}`)) ?? all[0];
+  return all.find(e => !asked(s, `av.${e}`) && e !== s.duel.excuse) ?? all[0];
 }
+/** Whether he has had the measure of her, which takes one: after that she only has to look at a thing, and he may answer before she has said it. */
+export const byEye = (s: Story): boolean => s.talk === 'washing' && s.duel.right > 0 && s.duel.excuse !== 'final';
+const glances = (s: Story, excuse: Excuse): Beat[] => [...(asked(s, 'sink.eye') ? [] : [...say('fernando', 'sink.eye'), ask('sink.eye')]), ...say('title', `eye.${excuse}`)];
 /** And in other words, when he has. */
 const puts = (s: Story, excuse: Excuse): Beat[] => [...say('avia', asked(s, `av.${excuse}`) ? `av.${excuse}2` : `av.${excuse}`), ask(asked(s, `av.${excuse}`) ? `av.${excuse}2` : `av.${excuse}`)];
 
@@ -266,7 +269,8 @@ export function scrub(s: Story, id: string): Beat[] {
   const now = s.duel.excuse as Excuse | 'final';
   // It is a while since the pub, and he was there as well.
   if (id === 'how') return [...paco('ask.washing.how'), ...say('fernando', 'sink.how', `ex.${now}` as LineKey)];
-  const beats = paco(`an.${id}` as LineKey);
+  // He gets in first, and she says it all the same.
+  const beats = [...paco(`an.${id}` as LineKey), ...(byEye(s) ? puts(s, now as Excuse) : [])];
   if (now === 'final') {
     if (id !== 'pay') return [...beats, ...say('avia', 'sink.no'), ...say('ferran', 'sink.prompt')];
     return [
@@ -283,7 +287,7 @@ export function scrub(s: Story, id: string): Beat[] {
   if (wrong >= SINK_LOSE) return [...beats, ...missed, over, ...say('avia', 'pud.sit'), ...inTurn(s, 'pudding', 'pud.1', 'pud.2', 'pud.3')];
   const next = right === SINK_WIN - 1 ? 'final' : unheard(s, EXCUSES.indexOf(now) + 1);
   return [
-    ...beats, ...(won ? [...say('avia', `scr.hit.${now}`), ...(right === 3 ? say('title', 'scr.hit3') : right === 1 && times(s, 'pudding') ? say('avia', 'scr.hit4') : [])] : missed), ...(next === 'final' ? say('avia', 'av.final') : puts(s, next)),
+    ...beats, ...(won ? [...say('avia', `scr.hit.${now}`), ...(right === 3 ? say('title', 'scr.hit3') : right === 1 && times(s, 'pudding') ? say('avia', 'scr.hit4') : [])] : missed), ...(next === 'final' ? say('avia', 'av.final') : right ? glances(s, next) : puts(s, next)),
     change(x => void (x.duel = { excuse: next, right, wrong, song: won ? [...(s.duel.song ?? []), id] : s.duel.song ?? [] }))
   ];
 }

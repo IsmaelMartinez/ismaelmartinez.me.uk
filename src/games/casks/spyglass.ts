@@ -4,7 +4,7 @@
  */
 import { hash01 } from '../engine';
 import { angelLook, drawHalo, SEATED } from './angels';
-import { oval, poly, slab, stroke, tone, words, type Ctx } from './brush';
+import { glow, oval, poly, slab, stroke, tone, words, type Ctx } from './brush';
 import { fisher } from './crew';
 import { drawTower } from './fiesta';
 import type { Look, Moment } from './figure';
@@ -12,11 +12,13 @@ import { GERALD } from './gerald';
 import { wideOf } from './letters';
 import type { LineKey } from './lines/en';
 import { CAST, drawDonkey, drawSheep, HAMISH, passer, person } from './people';
-import { PIXEL, within } from './pixels';
+import { H, WIDTH } from './places';
+import { PIXEL, weave, within } from './pixels';
 import { drawVan } from './plumbing';
 import { PLUMBER } from './plumber';
 import { rowsOf } from './puppet';
 import type { Frame } from './render';
+import { paintFar, paintPlace } from './scene';
 import { signed } from './signs';
 import type { Speaker } from './story';
 import { picture } from './tones';
@@ -46,47 +48,51 @@ interface Scene {
   talking: boolean;
 }
 
-function sky(c: Ctx, t: number, high: boolean): void {
-  slab(c, '#8fd2e6', -R, -R, R * 2, R * 2);
-  slab(c, '#a9e0ec', -R, -40, R * 2, R);
-  slab(c, '#c8ecec', -R, 0, R * 2, R);
-  for (const [x, y, s] of [[-60, -44, 1], [30, -62, 1.3], [66, -20, 0.8]] as const) {
-    const at = ((x + t * 1.5 + 130) % 260) - 130;
-    oval(c, '#e2f4f4', at + 6, y + 3, 26 * s, 6 * s);
-    oval(c, '#ffffff', at, y, 22 * s, 6 * s);
-    oval(c, '#ffffff', at + 6, y - 5, 12 * s, 6 * s);
+/** The harbour and the square as they really are, painted once each: what is at the other end of a telescope is the place he has just left. */
+const towns = new Map<'harbour' | 'square', HTMLCanvasElement>();
+function town(c: Ctx, stage: 'harbour' | 'square', x: number, y: number): void {
+  let made = towns.get(stage);
+  if (!made) {
+    made = document.createElement('canvas');
+    [made.width, made.height] = [WIDTH[stage] / PIXEL, H / PIXEL];
+    const m = made.getContext('2d', { willReadFrequently: true })!;
+    m.imageSmoothingEnabled = false;
+    m.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, 0, 0);
+    paintPlace(m, stage, 'sun');
+    m.globalCompositeOperation = 'destination-over';
+    paintFar(m, stage, 'sun');
+    towns.set(stage, made);
   }
-  if (high) for (const [x, w, wall] of [[-90, 40, '#e8b4a0'], [-46, 34, '#f0dcc0'], [38, 30, '#d8c4dc'], [66, 40, '#f2d8a0']] as const) {
-    slab(c, wall, x, 52, w, 40);
-    slab(c, tone(wall, -0.22), x, 52, 8, 40);
-    poly(c, '#b8583f', x - 4, 52, x + 6, 40, x + w - 6, 40, x + w + 4, 52);
-    poly(c, '#d97a58', x + w * 0.5, 40, x + w - 6, 40, x + w + 4, 52, x + w * 0.6, 52);
-    slab(c, '#46607a', x + w * 0.5, 60, 8, 10);
-  }
+  c.imageSmoothingEnabled = false;
+  c.drawImage(made, (x - R) / PIXEL, (y - R) / PIXEL, R, R, -R, -R, R * 2, R * 2);
+}
+/** So much sea between here and there makes everything behind them paler than they are. */
+const HAZE = 'rgba(214,236,240,0.26)';
+
+/** Over the roofs, for whoever is as high as that; and higher still, where there is only weather. */
+function sky(c: Ctx, high: boolean): void {
+  if (high) town(c, 'square', 760, 150);
+  else town(c, 'harbour', 760, 88);
+  slab(c, HAZE, -R, -R, R * 2, R * 2);
 }
 
-/** The street behind them, the quay under them, and the edge of it. */
-function quay(c: Ctx, t: number, street = true): void {
-  sky(c, t, false);
-  if (street) for (const [x, w, top, wall] of [[-104, 46, -30, '#e8b4a0'], [-56, 40, -16, '#f0dcc0'], [-14, 46, -36, '#c8d2c0'], [34, 38, -20, '#f2d8a0'], [74, 40, -34, '#d8c4dc']] as const) {
-    slab(c, wall, x, top, w, 80);
-    slab(c, tone(wall, -0.2), x, top, 8, 80);
-    poly(c, '#b8583f', x - 4, top, x + 8, top - 14, x + w - 8, top - 14, x + w + 4, top);
-    poly(c, '#d97a58', x + w * 0.5, top - 14, x + w - 8, top - 14, x + w + 4, top, x + w * 0.64, top);
-    for (const wx of [14, 27]) {
-      slab(c, '#fff6e4', x + wx - 2, top + 10, 11, 15);
-      slab(c, '#54708c', x + wx, top + 12, 7, 11);
-      slab(c, '#8fb4c8', x + wx, top + 12, 3, 11);
-    }
-  }
-  slab(c, '#d8c6a4', -R, 34, R * 2, 40);
-  slab(c, '#efe0bc', -R, 34, R * 2, 3);
-  for (let y = 44, r = 0; y < 72; y += 10, r++) {
-    slab(c, '#bda98c', -R, y, R * 2, 2);
-    for (let x = -R + (r % 2) * 16; x < R; x += 32) slab(c, '#bda98c', x, y - 8, 2, 8);
-  }
-  slab(c, '#f4e8c8', -R, 68, R * 2, 3);
-  slab(c, '#8c7a78', -R, 71, R * 2, 20);
+/** Which stretch of the quay each of them has come down to. */
+const STANDS: Partial<Record<LineKey, number>> = {
+  'bye.quim': 420, 'bye.fisher': 900, 'bye.fisher2': 932, 'bye.fisher3': 900, 'bye.dolors': 360, 'bye.dolors2': 360, 'bye.donkey': 850, 'bye.plumber': 600, 'bye.gerald': 160, 'bye.gerald2': 180,
+  'bye.piper': 330, 'bye.best': 610, 'bye.troll': 610, 'bye.hamish': 690, 'bye.butcher': 240, 'bye.lawyer': 470, 'bye.crowd': 300
+};
+/** Neighbours a step behind whoever is shouting, since nobody comes down to a quay alone: where, and which. */
+const BESIDE: Partial<Record<LineKey, readonly (readonly [x: number, who: number])[]>> = {
+  'bye.quim': [[-66, 4]], 'bye.fisher': [[54, 1], [76, 6]], 'bye.fisher2': [[-52, 2], [-76, 7]], 'bye.fisher3': [[54, 1], [76, 6]], 'bye.dolors': [[-60, 5], [32, 3]], 'bye.dolors2': [[-66, 5]], 'bye.plumber': [[-66, 2], [22, 8]],
+  'bye.gerald': [[66, 1], [-60, 6]], 'bye.gerald2': [[-64, 6], [58, 1]], 'bye.troll': [[-74, 3], [64, 7]], 'bye.best': [[-74, 3], [64, 7]], 'bye.hamish': [[-70, 0]], 'bye.lawyer': [[-60, 8], [66, 2]], 'bye.donkey': [[62, 4]]
+};
+function quay(c: Ctx, key: LineKey, t: number): void {
+  town(c, 'harbour', STANDS[key] ?? 420, 246);
+  (BESIDE[key] ?? []).forEach(([x, who], i) => {
+    const waves = Math.sin(t * 5 + i * 2.1 + who) > -0.2;
+    person(c, x, FEET - 10, passer(who), { face: x < 0 ? 1 : -1, clock: t + who, arms: waves ? 'up' : 'down' });
+  });
+  slab(c, HAZE, -R, -R, R * 2, R * 2);
 }
 
 const NOTE = ['♪', '♪'];
@@ -139,7 +145,7 @@ const WELLY = rowsOf(`
 function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
   if (key === 'bye.nuria') {
     // As high as it goes, so that he can see who it is from.
-    sky(c, t, true);
+    sky(c, true);
     drawTower(c, -8, 214, true, false, t, talking ? 'speaks' : 'reaches');
     const [bx, by] = [38, -34 + Math.round(Math.sin(t * 5)) * 2];
     stroke(c, '#6a3f30', 5, talking ? 0 : 7, 18, 26, by + 14);
@@ -153,7 +159,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
   if (key === 'bye.gap') return thirdRow(c, t, 0.42);
   if (key === 'bye.angels') {
     // Straight enough for the two of them.
-    sky(c, t, false);
+    sky(c, false);
     const y = 26 + Math.round(Math.sin(t * 1.2) * 1.5) * 2;
     const cloud = (color: string, by: number, dy: number) => {
       for (const [x, q, w, h] of [[-52, 13, 26, 12], [-24, 6, 30, 17], [8, 0, 32, 19], [40, -9, 30, 16], [62, -13, 18, 10]]) oval(c, color, x, y + q + 10 + dy, w - by, h - by * 0.7);
@@ -172,7 +178,9 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     // Table four, with the lights out so that he can see it.
     slab(c, '#1c1630', -R, -R, R * 2, R * 2);
     const f = Math.round(Math.sin(t * 9) + Math.sin(t * 5.3)) * 2;
-    for (const [r, color] of [[78, '#2c2040'], [60, '#46304a'], [42, '#6e4a50'], [24, '#a8704e']] as const) oval(c, color, 26, 0, r + f, r * 0.9 + f);
+    glow(c, 27, -30, 104 + f, '255,170,96');
+    glow(c, 27, -30, 60 + f, '255,196,120');
+    glow(c, 27, -36, 30, '255,226,160');
     slab(c, '#1c1630', -R, 58, R * 2, 40);
     person(c, -30, 44, CAST.granny, { face: 1, clock: t, talking, sitting: true, arms: talking ? 'hold' : 'fold' });
     slab(c, '#3a2028', -64, 32, 140, 6);
@@ -195,7 +203,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     }
     return;
   }
-  quay(c, t);
+  quay(c, key, t);
   if (key === 'bye.quim') {
     // One for the road, and the other hand has nearly found his wallet.
     slab(c, '#6a4030', 20, 12, 46, 46);
@@ -212,10 +220,6 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     }
   } else if (key === 'bye.donkey') {
     // Three steps, and a turn, with as much of a partner as there is.
-    slab(c, '#8fd2e6', -R, -R, R * 2, 80);
-    slab(c, '#c8ecec', -R, -20, R * 2, 54);
-    slab(c, '#4f9fba', -R, 14, R * 2, 24);
-    for (let i = 0; i < 7; i++) slab(c, '#a8dce4', -80 + ((i * 37 + t * 4) % 160), 18 + (i % 3) * 6, 18, 2);
     const beat = Math.floor(t * 2.4) % 6;
     const x = [-22, -8, 6, 10, -4, -18][beat];
     drawDonkey(c, x, FEET - (beat % 3 === 0 ? 0 : 4), talking, t, 'easy');
@@ -238,7 +242,6 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     // Upright, which takes some getting used to for everybody.
     const up = Math.min(1, age / 0.9);
     person(c, -8, FEET + Math.round((1 - up) * 30) * 2, CAST.lawyer, { face: 1, clock: t, talking, arms: up < 1 ? 'down' : talking ? 'wide' : 'up' });
-    slab(c, '#8c7a78', -R, 71, R * 2, 20);
     // What it comes to so far.
     const long = 26 + Math.round(Math.min(1, age / 3) * 24) * 2;
     slab(c, '#5a4a56', 27, -44, 30, long + 4);
@@ -349,7 +352,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
 
 /** The tower from the second row up, with the one in the middle of it who is not there. */
 function thirdRow(c: Ctx, t: number, seen: number): void {
-  sky(c, t, true);
+  sky(c, true);
   drawTower(c, 0, 98, true, false, t, 'reaches', undefined, seen);
 }
 
@@ -390,7 +393,8 @@ function banner(c: Ctx, t: number, y: number, s: number): void {
 
 /** The same again from twice as far off, when they are a noise and some colours. */
 function faraway(c: Ctx, t: number): void {
-  sky(c, t, false);
+  town(c, 'harbour', 500, 96);
+  slab(c, HAZE, -R, -R, R * 2, R * 2);
   slab(c, '#74a852', -R, 6, R * 2, 40);
   oval(c, '#74a852', -30, 8, 60, 22);
   oval(c, '#8fbe60', -18, 4, 40, 14);
@@ -421,6 +425,22 @@ function faraway(c: Ctx, t: number): void {
 
 let glass: HTMLCanvasElement | null = null;
 let hole: HTMLCanvasElement | null = null;
+let rim: HTMLCanvasElement | null = null;
+/** The dark that gathers at the edge of a glass, a dot at a time. */
+function gather(side: number): HTMLCanvasElement {
+  if (rim) return rim;
+  rim = document.createElement('canvas');
+  rim.width = rim.height = side;
+  const c = rim.getContext('2d')!;
+  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const far = Math.hypot(x + 0.5 - side / 2, y + 0.5 - side / 2) / (R / PIXEL);
+    const k = Math.floor(Math.min(3, Math.max(0, (far - 0.72) * 11 + weave(x, y))));
+    if (!k) continue;
+    c.fillStyle = `rgba(28,18,52,${k * 0.17})`;
+    c.fillRect(x, y, 1, 1);
+  }
+  return rim;
+}
 
 /** The view through it while one of them is shouting, and nothing the rest of the time. */
 export function drawSpyglass(ctx: Ctx, f: Frame, says: (who: Speaker) => boolean): void {
@@ -456,6 +476,7 @@ function through(ctx: Ctx, { x, y }: { x: number; y: number }, t: number, wide: 
   c.translate(0, Math.round(Math.sin(t * 1.3) * 1.2) * 2);
   paint(c, t);
   c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(gather(side), 0, 0);
   c.globalCompositeOperation = 'destination-in';
   c.drawImage(hole!, 0, 0);
   c.restore();

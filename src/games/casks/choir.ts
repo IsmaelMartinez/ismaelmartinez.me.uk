@@ -1,16 +1,19 @@
 /** Three questions about a piece of pancetta, in the dark, with the whole family singing. */
+import { hash01 } from '../engine';
 import { candle } from './elders';
-import { glow, oval, poly, slab, stroke, type Ctx } from './brush';
+import { glow, poly, slab, stroke, type Ctx } from './brush';
 import { rgb } from './figure';
 import { DINNER, dinner } from './hosts';
 import { FACE, FACE_PAINT, frame, KIN } from './inside';
 import type { LineKey } from './lines/en';
 import { drawDog, drawPaco } from './people';
+import { PIXEL, weave } from './pixels';
 import { rowsOf, type Drawing } from './puppet';
 import type { Frame } from './render';
 import type { Speaker } from './story';
 import type { Act } from './acting';
-import { picture } from './tones';
+import { fill, picture, shades } from './tones';
+import { drawWolves } from './wolves';
 
 const [HIM, HOUND, FLOOR] = [236, 412, 334];
 const SAID = /^(ask\.sure|sure\.|given\.(bye|gone|taste|dog)$)/;
@@ -178,51 +181,33 @@ function handkerchief(ctx: Ctx, how: 'shut' | 'open' | 'empty', x: number, y: nu
   slab(ctx, blue, x - 6, y - 14, 12, 3);
 }
 
-/** On his back under a moon that is mostly fat: what he was, before there were sofas. */
-function wolf(ctx: Ctx, t: number, k: number): void {
-  // What he thinks it in, growing out of his head.
-  for (const [x, y, r] of [[412, 254, 5], [428, 238, 8], [438, 212, 11]]) if (k > 0.15) for (const [c, more] of [['#0e0818', 2], ['#3f4f86', 0]] as const) oval(ctx, c, x, y, r + more, (r + more) * 0.8);
-  if (k < 0.3) return;
-  const puffs = [[190, 164, 46], [240, 130, 54], [320, 116, 60], [402, 130, 54], [450, 166, 44], [394, 196, 46], [320, 204, 48], [248, 198, 46]] as const;
-  for (const [c, more] of [['#0e0818', 3], ['#8f9cd0', 0], ['#2a356a', -5]] as const) puffs.forEach(([x, y, r]) => oval(ctx, c, x, y, r + more, (r + more) * 0.8));
-  slab(ctx, '#2a356a', 200, 110, 240, 100);
-  for (const [x, y] of [[200, 140], [222, 116], [252, 100], [290, 92], [380, 96], [430, 140], [444, 168], [236, 152]]) slab(ctx, '#dfe6ff', x, y, 2, 2);
-  // It goes round and round, as the best ones do.
-  oval(ctx, '#7a2434', 346, 132, 31);
-  oval(ctx, '#b03a48', 346, 132, 29);
-  for (let i = 0; i < 100; i++) {
-    const a = i * 0.19 + (t * 0.12);
-    const r = 2 + i * 0.25;
-    slab(ctx, i % 9 < 7 ? '#fff0dc' : '#f0a49a', 346 + Math.cos(a) * r - 2, 132 + Math.sin(a) * r - 2, 4, 4);
-  }
-  poly(ctx, '#121a3c', 184, 196, 212, 200, 244, 194, 262, 176, 292, 172, 316, 192, 380, 198, 446, 194, 424, 212, 396, 228, 356, 232, 320, 238, 282, 232, 246, 230, 216, 214);
-  poly(ctx, '#5a6cb0', 244, 196, 262, 176, 292, 172, 304, 183, 290, 176, 264, 180, 248, 197);
-  // Head up, one foot forward, and the same collar.
-  picture(ctx, `
-    .......kk..........
-    ......kkk..........
-    .....kkkk..........
-    ....kkkkk.k........
-    ...kkkkkkkk........
-    ..kkkkkkkkk........
-    ....kkkkkkkk.......
-    .....rrrrkkkk......
-    .....kkkkkkkkkk....
-    .....kkkkkkkkkkkkk.
-    ......kkkkkkkkkkkkk
-    ......kkkkkkkkkkkkk
-    ......kkk.kkkkkkkkk
-    ......kk...k..kk.kk
-    .....kkk..kk..kk.k.
-    .....kk...kk..kkkk.
-    ....kkk...kkk.kk.kk`, { k: '#0c1028', r: '#d9443f' }, 264, 142);
-  // What he says, which is a word they all know up there.
-  for (let i = 0; i < 3; i++) {
-    const q = (t * 0.5 + i / 3) % 1;
-    const [x, y] = [260 - q * 34, 146 - q * 26];
-    const r = 3 + Math.round(q * 4) * 2;
-    if (q < 0.9) stroke(ctx, '#c9d4ff', 2, x + r * 0.3, y - r, x - r * 0.6, y - r * 0.6, x - r, y + r * 0.3);
-  }
+let dark: HTMLCanvasElement | null = null;
+/** The room, as far as it can still be made out: a curtain in folds, boards, and one light for the two of them, from nowhere. */
+function stage(): HTMLCanvasElement {
+  if (dark) return dark;
+  dark = document.createElement('canvas');
+  [dark.width, dark.height] = [320, 180];
+  const c = dark.getContext('2d', { willReadFrequently: true })!;
+  c.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, 0, 0);
+  const cloth = shades(6, '#140a20', '#21112f', '#3a1f42', '#54304c');
+  const wood = shades(7, '#170c22', '#2c182f', '#5f3040', '#8f4c4c', '#b0685a');
+  fill(c, 0, 0, 320, 180, (x, y) => {
+    // How far into the light a point is: it comes to a man's width at the top, and is spread by the time it lands.
+    const half = 24 + y * 0.5;
+    const cone = Math.max(0, 1.12 - Math.abs(x - 162) / half);
+    if (y > 121) {
+      const pool = Math.max(0, 1.25 - Math.hypot((x - 162) / 122, (y - 168) / 17));
+      const seam = (y - 121) % Math.max(5, Math.round((y - 112) / 5)) === 0 ? -0.1 : 0;
+      return wood(0.06 + Math.min(1, pool) * 0.78 + seam + weave(x, y) * 0.13);
+    }
+    const u = ((x + Math.sin(y * 0.03) * 1.5) % 22) / 22;
+    const fold = 0.5 + 0.5 * Math.sin(u * Math.PI * 2) - (u > 0.86 ? 0.45 : 0);
+    return cloth(0.05 + fold * 0.24 + Math.min(1, cone * 1.4) * (0.2 + fold * 0.2) + weave(x, y) * 0.14);
+  });
+  // The hem, with a line of brass along it, and what it throws on the boards.
+  slab(c, '#0c0616', 0, 238, 640, 6);
+  for (let x = 0; x < 640; x += 4) if (hash01(x, 7) > 0.35) slab(c, Math.abs(x - 324) < 160 ? '#a8763c' : '#4a2e30', x, 234, 4, 2);
+  return dark;
 }
 
 /** The whole of it, over the picture. Says whether there was any of it to show. */
@@ -238,17 +223,7 @@ export function drawChoir(ctx: Ctx, f: Frame, t: number, was: boolean): boolean 
   const grown = eaten || bites !== null || opened;
   const dreams = line === 'given.dog';
 
-  slab(ctx, '#140a20', 0, 0, 640, 360);
-  // The room, as far as it can still be made out.
-  for (let x = 20; x < 640; x += 40) slab(ctx, '#1a0e2a', x, 0, 20, 240);
-  poly(ctx, '#1e1130', 0, 240, 640, 240, 640, 360, 0, 360);
-  slab(ctx, '#2a1836', 0, 238, 640, 2);
-  // One light for the two of them, from nowhere.
-  poly(ctx, 'rgba(255,214,150,0.09)', 270, 0, 370, 0, 560, 338, 90, 338);
-  poly(ctx, 'rgba(255,214,150,0.09)', 296, 0, 344, 0, 510, 338, 140, 338);
-  oval(ctx, '#3a2036', 324, 338, 236, 24);
-  oval(ctx, '#5f3040', 324, 338, 212, 19);
-  oval(ctx, '#7d3f48', 324, 338, 178, 14);
+  ctx.drawImage(stage(), 0, 0, 640, 360);
 
   const comes = still || cued?.name !== 'choir' ? 1 : Math.min(1, cued.age / 1.1);
   if (!dreams) {
@@ -281,7 +256,7 @@ export function drawChoir(ctx: Ctx, f: Frame, t: number, was: boolean): boolean 
     if (r) for (const [w, h] of [[r * 2, 2], [2, r * 2]]) slab(ctx, '#fffbe4', 334 - w / 2, FLOOR - 4 - h / 2, w, h);
   } else picture(ctx, dinner(3), DINNER, 304, FLOOR + 2 - dinner(3).length * 2);
 
-  if (dreams) wolf(ctx, still ? 0 : t, still ? 1 : age * 1.4);
+  if (dreams) drawWolves(ctx, 96, 14, 224, 108, still ? 0 : t, still ? 1 : age * 2.2);
   if (dreams) {
     // At nobody else, and with everything he has.
     drawDog(ctx, HOUND, FLOOR, false, still ? 0 : f.clock, -1, 0);

@@ -554,9 +554,10 @@ const HEADS = [
   .h.sss.h`
 ].map(rowsOf);
 const SCALPS = [['#4a3340', '#6a4a50'], ['#8a5630', '#b8794a'], ['#a59ca8', '#cfc8cc'], ['#c9642c', '#e88a48'], ['#5e3b2c', '#8a5a3c'], ['#e4d8c0', '#fff6e0']] as const;
-const SKINS = ['#ecb890', '#cf9468', '#f4c8a8', '#de8a78', '#9c6648', '#c05a78'].map(rgb);
+const SKINS = ['#ecb890', '#cf9468', '#f4c8a8', '#e09a7c', '#9c6648', '#d0745e'].map(rgb);
 const CLOTH: Paints = {
-  O: rgb('#c0505f'), o: rgb('#99344a'), q: rgb('#6c2140'), J: rgb('#5a4c66'), K: rgb('#352c3c'), k: rgb('#1c1622'), Q: rgb('#4a1a36'), T: rgb('#fbf5e6'), t: rgb('#e0d4c6'), v: rgb('#b0a0a8'), S: rgb('#e6ac86'), g: rgb('#7c5a44')
+  // The light lies along their shoulders, so that a floor of them can be told from the next.
+  P: rgb('#ee8a86'), O: rgb('#c8505c'), o: rgb('#99344a'), q: rgb('#6c2140'), J: rgb('#4a3e58'), K: rgb('#2a2232'), k: rgb('#17121e'), Q: rgb('#4a1a36'), T: rgb('#fbf5e6'), t: rgb('#e0d4c6'), v: rgb('#b0a0a8'), S: rgb('#e6ac86'), g: rgb('#7c5a44')
 };
 const paintFor = (skin: number, hair: number): Paints => {
   const s = SKINS[skin % SKINS.length];
@@ -568,12 +569,12 @@ const paintFor = (skin: number, hair: number): Paints => {
 };
 /** Shoulders at the top, feet at the bottom, and room between the feet for somebody's head. His knees are not quite straight, and neither is he. */
 const STOREY = `
-  ..OOSSoo..
-  OOOooSoqqq
-  OOooooooqq
+  ..PPSSPO..
+  PPPOoSoOOq
+  OPOoooooqq
   OOoooooqqq
   .OoooooqQ.
-  .OooooqqQ.
+  .OooqqqqQ.
   .JKKKKKKk.
   .JJKKKKkk.
   .kJKKKkkk.
@@ -588,8 +589,8 @@ const STOREY = `
   TTv....vvv
   ggg....gkk`;
 const CHILD = `
-  .OOSSoq.
-  OOOoooqq
+  .PPSSOq.
+  PPOoooqq
   OOooooqq
   .OooooqQ
   .JKKKKk.
@@ -630,6 +631,7 @@ const yoke = () => once('yoke', () => sheetFor(s => {
   s.next();
   facet(s, SLEEVE[1], 1, 0, 7, 1, 7, 3, 1, 4);
   facet(s, SLEEVE[0], 1, 0, 7, 1, 7, 2, 1, 2);
+  facet(s, CLOTH.P as Paint, 1, 0, 7, 0, 7, 1, 1, 1);
   s.next();
   s.box(8, 1, 3, 2, GIRL[1]);
   s.box(8, 1, 2, 1, GIRL[0]);
@@ -673,18 +675,18 @@ const PERE = `
   ...ShhhhhS...
   ..nSSSSSSSs..
   .nSSSSSSSSSd.
-  .SbbbSSbbbSd.
-  .SSSbSSbSSSdt
-  .SwkSSSwkSSd.
-  .ppSnnnnSppd.
-  hppSnnnnSpphd
-  hhcccccccchhd
+  .bbbbSSbbbbd.
+  .SSwkSSwkSSdt
+  .SSSSSnSSSSd.
+  .pppSnnnSppd.
+  hpHHHHHHHHphd
+  hHHHHHHHHHHhd
   .hcEkEkEkchd.
   .hhcccccchhd.
   ..hhhhhhhhd..`;
 const PERE_OPEN: Record<1 | 2, string> = { 1: '.hcMMMMMMchd.', 2: '.hcEMMMMEchd.' };
 const pere = (mouth: 0 | 1 | 2) => once(`pere${mouth}`, () => sheetFor(s => {
-  const skin: Ramp = [rgb('#e88a9c'), rgb('#c8607e'), rgb('#7c3458')];
+  const skin: Ramp = [rgb('#f2a484'), rgb('#d0745e'), rgb('#86403e')];
   for (const side of [1, -1] as const) {
     // He has got down to it, and will need a hand up.
     leg(s, { hip: [side * 4, -9], knee: [side * 9, -7], foot: [side * 7, -3], cloth: side < 0 ? TROUSERS : FAR_TROUSERS, w: 6 });

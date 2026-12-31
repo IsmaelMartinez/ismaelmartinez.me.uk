@@ -11,6 +11,8 @@ export type Box = readonly [number, number, number, number];
 const GIRL: Box = [892, 112, 64, 36];
 /** The rest of them, with their opinions on cards. */
 const CARDS: Box = [854, 156, 140, 84];
+/** All of them from the girl's waist down, who are seven people holding still. */
+const TOWER: Box = [858, 148, 134, 146];
 const HAMISH: Box = [664, 178, 76, 62];
 const CABER: Box = [710, 160, 44, 90];
 const HORN: Box = [244, 200, 74, 50];
@@ -52,6 +54,7 @@ export function keepOff(s: Story, line: LineKey | null, his: boolean, paco: { x:
   if (s.place !== 'square') return [];
   const boxes: Box[] = s.flags.fed ? [GIRL] : [];
   if (paco.x === STEEPLE[0] && paco.y === STEEPLE[1]) return [...boxes, his ? SPEAKER : MAN, ...ALOFT, ...(line && SCORED.includes(line) ? [CARDS] : [])];
+  if (line?.startsWith('down.')) return [...boxes, TOWER];
   if (line === 'throw.fanfare') return [...boxes, HORN];
   if (line?.startsWith('throw.hup')) return [...boxes, HAMISH, CABER];
   return line?.startsWith('feed.') || line?.startsWith('throw.') ? [...boxes, HAMISH, [paco.x - 24, paco.y - 84, 48, 84]] : boxes;

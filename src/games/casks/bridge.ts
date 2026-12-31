@@ -96,7 +96,7 @@ const goatly = (s: Story): Beat[] => (s.verses.includes('chair') ? [] : [...say(
 /** Whoever has taught him all there is has nothing to add to it but this. */
 function prize(s: Story): Beat[] {
   if (!wicked(s) || times(s, 'rosette')) return named(s);
-  return [...say('title', 'prize.stands'), ...paco('prize.mine'), cue('bleat'), ...say('goat', 'prize.word'), ...say('troll', 'prize.never'), again('rosette')];
+  return [...say('title', 'prize.stands'), ...paco('prize.mine'), cue('bleat'), ...say('goat', 'prize.word'), ...(asked(s, 'fri.own') ? [] : say('troll', 'prize.never')), again('rosette')];
 }
 
 export function goatTalk(s: Story): Beat[] {
@@ -228,6 +228,9 @@ const mine = (s: Story) => OWN[(s.duel.wrong + times(s, 'free') + times(s, 'burn
 /** What he may say that is no answer to anything, and is not to look like one. */
 export const ASIDES: readonly string[] = ['sorry', 'tired', 'enough', 'um', 'how'];
 
+/** Whether it is still worth telling him that he looks tired: he has two things to say about it, and one more when he is on the last of it. */
+const minds = (s: Story, now: string): boolean => (now === 'final' ? !times(s, 'tiredLast') : times(s, 'weary') < 2);
+
 /** What there is to answer him with: the right one if he has it, and first of all the wrong ones that would be worth it. The plain things only come up where a plain thing is wanted, but for what his mother says, which nobody minds hearing. */
 export function retorts(s: Story): { id: string; line: LineKey }[] {
   const now = s.duel.excuse as string;
@@ -238,7 +241,7 @@ export function retorts(s: Story): { id: string; line: LineKey }[] {
   const show = [...(s.verses.includes(now) && !plain ? [now] : []), ...worth, ...rest].slice(0, plain ? ROOM_PLAIN : ROOM);
   return [
     // In the order he learnt them, which gives nothing away.
-    ...s.verses.filter(v => show.includes(v)), ...s.verses.filter(v => BLUNTLY(v) && (plain || v === 'tired'))
+    ...s.verses.filter(v => show.includes(v)), ...s.verses.filter(v => BLUNTLY(v) && (plain || (v === 'tired' && minds(s, now))))
   ].map(id => ({ id, line: `cv.${id}` as LineKey })).concat(
     { id: 'sorry', line: mine(s)[0] },
     now === 'final' ? [{ id: 'wait', line: 'cv.wait' }] : s.flags.crossed ? [{ id: 'enough', line: 'cv.enough' }] : []
@@ -257,13 +260,19 @@ const FREE = ['tro.free1', 'tro.free2', 'tro.free3'] as const;
 /** The answers that get more out of him than a groan. */
 const STRUCK: readonly string[] = ['chair', 'head', ...BLUNT];
 
+/** What he says to whoever speaks before he has finished the big one. */
+const HASTY = ['tv.no', 'tv.no2', 'tv.no3'] as const;
+/** The one that he has written himself, for the goat, once they have done this a few times: and it has been saving one for him. */
+const OWN_AT = 3;
+const goats = (s: Story): Beat[] => (times(s, 'friendly') < OWN_AT || asked(s, 'fri.own') || (wicked(s) && !times(s, 'rosette')) ? [] : [...say('troll', 'fri.own1'), cue('bleat'), ...say('goat', 'goat.ha'), ...say('fernando', 'fri.own2'), ...say('troll', 'fri.own3'), ask('fri.own')]);
+
 /** The last of it, when it is only for fun: how it went, and for four out of four a verse in the stone, once. */
 function shake(s: Story, right: number, wrong: number, now: string, ...last: Beat[]): Beat[] {
   const clean = right === ROUNDS;
   const best = VERSES.indexOf(now as Verse) + 1 || lastOf(s);
   return [
     ...last, over, ...(clean ? turnOf(s, 'cleaned', PERFECT) : wrong >= BRIDGE_LOSE ? turnOf(s, 'beaten', BEATEN) : newsOr(s, CLOSES, 'closed', CLOSES_ANY)),
-    ...(clean && best && !carved(s) ? [...say('troll', 'fri.best'), change(x => void (x.count.carved = best)), ...say('title', 'fri.carves')] : []), ...prize(s)
+    ...(clean && best && !carved(s) ? [...say('troll', 'fri.best'), change(x => void (x.count.carved = best)), ...say('title', 'fri.carves')] : []), ...goats(s), ...prize(s)
   ];
 }
 /** Into the burn, and out of it. */
@@ -274,7 +283,7 @@ export function flyte(s: Story, id: string): Beat[] {
   const beats = paco(id === 'sorry' ? mine(s)[0] : (`cv.${id}` as LineKey));
   if (id === 'enough') return [...beats, ...say('troll', 'fri.enough'), over, ...prize(s)];
   if (now === 'final') {
-    if (id !== 'wait') return [...beats, ...say('troll', id === 'tired' ? 'tv.noTired' : 'tv.no'), ...say('goat', 'goat.back')];
+    if (id !== 'wait') return [...beats, ...(id === 'tired' ? [...say('troll', 'tv.noTired'), again('tiredLast')] : turnOf(s, 'hasty', HASTY)), ...say('goat', 'goat.back')];
     return [
       ...beats, cue('hush'), ...say('title', 'mumcall.quiet'), cue('ring'), ...say('troll', 'mumcall.what'), ...paco('mumcall.foryou'), over,
       cue('gasp'), ...say('title', 'mumcall.goes'), ...say('troll', 'mumcall.back', 'mumcall.scarf', 'mumcall.eating', 'mumcall.cross'), flag('crossed', 'cross'),
@@ -284,7 +293,7 @@ export function flyte(s: Story, id: string): Beat[] {
   }
   const won = id === now;
   // The one thing a mother can say to anybody. Out of its place it wins nothing, and nobody gets over it.
-  if (id === 'tired' && !won) return [...beats, ...say('troll', 'tro.tired', `tv.${now}` as LineKey)];
+  if (id === 'tired' && !won) return [...beats, ...turnOf(s, 'weary', ['tro.tired', 'tro.tired2']), ...say('troll', `tv.${now}` as LineKey)];
   const right = s.duel.right + Number(won);
   const free = !won && strange(s);
   const wrong = s.duel.wrong + Number(!won && !free);

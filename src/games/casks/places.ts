@@ -311,7 +311,7 @@ export const BANK = 440;
 const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told) => boolean) })[]>> = {
   hill: [
     // Off his bridge, with his hair done.
-    { when: 'crossed', spots: { troll: { box: [376, 140, 116, 162], stand: [340, 318] }, goat: { box: [506, 200, 80, 104], stand: [616, 322] }, bridge: { box: [290, 256, 90, 60], stand: [336, 318] } }, heads: { troll: [BANK - 36, 140], goat: [526, 196] } }
+    { when: 'crossed', spots: { troll: { box: [376, 140, 116, 162], stand: [340, 318] }, goat: { box: [512, 200, 88, 104], stand: [632, 322] }, flock: { box: [652, 160, 150, 140], stand: [632, 318] }, bridge: { box: [290, 256, 90, 60], stand: [336, 318] } }, heads: { troll: [BANK - 36, 140], goat: [578, 196], sheep: [684, 246] } }
   ],
   harbour: [
     // In the rain she is behind the window of the booth.
@@ -358,7 +358,7 @@ export const spotIn = (s: Told, spot: Spot): SpotPlace => moved(s).find(m => m.s
 export const headIn = (s: Told, who: Cast): readonly [number, number] | undefined => moved(s).find(m => m.heads[who])?.heads[who] ?? HEADS[s.place][who];
 
 /** The first time he walks in anywhere, he walks as far as this, so that everybody has a look at him. */
-export const ENTRANCE: Partial<Record<Place, readonly [number, number]>> = { pub: [440, 326], square: [768, 326], hill: [244, 318], house: [176, 328] };
+export const ENTRANCE: Partial<Record<Place, readonly [number, number]>> = { pub: [440, 326], square: [768, 326], shop: [368, 318], hill: [244, 318], house: [176, 328] };
 /** His place at the table, which is behind it: whoever stops there sits down. */
 export const CHAIR: readonly [number, number] = [276, 322];
 /** Where he is once he has got up from it. */
@@ -382,7 +382,7 @@ export const ADMIRES: readonly [number, number] = [744, 318];
 /** Where he stands to have a table looked at, which wants room. */
 export const ASIDE: readonly [number, number] = [1088, 318];
 /** Where he gets to once he is let over. */
-export const OVER: readonly [number, number] = [596, 326];
+export const OVER: readonly [number, number] = [632, 324];
 
 /** Thrown the other way, over the hill: out of the sky, into a troll's arms, and on to his feet. */
 export const OVERHEAD = [96, -40] as const;

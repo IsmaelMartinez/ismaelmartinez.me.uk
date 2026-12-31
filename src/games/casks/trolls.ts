@@ -9,7 +9,7 @@ export { FOLDED, ramonAs, type Hurt, type Mood, type Ramon } from './ramon';
 
 /* ---- the goat ---- */
 
-export type Goat = 'chews' | 'laughs' | 'bleats' | 'prays' | 'limp' | 'stares';
+export type Goat = 'chews' | 'laughs' | 'bleats' | 'prays' | 'limp' | 'stares' | 'sits';
 
 /*
  * W w v V  its coat, lit to dark      B b c  a brown patch     R r q  a horn     H h K  a hoof
@@ -42,6 +42,23 @@ export function goat(m: Moment, what: Goat): Picture {
     lay('ear', { ...how, dy: how.dy - 1 });
     return b.finish();
   }
+  if (what === 'sits') {
+    // It has been here since before anybody opened his mouth, and has made itself comfortable.
+    const [dx, dy] = [0, 11 - m.breath];
+    lay('tail', { dy: dy - Math.abs(m.lift) });
+    lay('tuckFore', { dx: -2, dy: -3, dark: 1 });
+    lay('trunk', { dy });
+    lay('tuckHind', { dy: -1 });
+    lay('horn', { dx: dx + 4, dy: dy + 1, dark: 1 });
+    lay('neck', { dy });
+    lay('tuckFore', { dx: -5, dy: 0 });
+    for (const part of ['horn', 'head'] as const) lay(part, { dx, dy });
+    for (const part of [m.blink ? 'closed' : 'lids', m.lift ? 'jawSide' : 'jawShut'] as const) lay(part, { dx, dy, joined: true, cast: 0 });
+    lay('beard', { dx, dy: dy + 3 });
+    lay('ear', { dx, dy: dy + (m.blink ? -1 : 0) });
+    lay('zip', { dx: 12, dy: 49 + dy, swing: j => Math.round((m.lift * j) / 9) });
+    return b.finish();
+  }
   const glad = what === 'laughs';
   const hop = glad ? -1 - m.lift : 0;
   const y = hop - m.breath;
@@ -70,7 +87,7 @@ export function goat(m: Moment, what: Goat): Picture {
   return b.finish();
 }
 
-const WHATS: readonly Goat[] = ['chews', 'laughs', 'bleats', 'prays', 'limp', 'stares'];
+const WHATS: readonly Goat[] = ['chews', 'laughs', 'bleats', 'prays', 'limp', 'stares', 'sits'];
 export const GOATS = Object.fromEntries(WHATS.map(what => [what, { own: (m: Moment) => goat(m, what), tall: 0.8, wide: 1.3 }])) as Record<Goat, Look>;
 
 /** For the test. */

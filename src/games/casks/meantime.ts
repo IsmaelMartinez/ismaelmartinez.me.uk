@@ -11,6 +11,7 @@ import type { Frame } from './render';
 import { signed } from './signs';
 import type { Speaker } from './story';
 import { picture } from './tones';
+import { drawWolves } from './wolves';
 
 type Says = (who: Speaker) => boolean;
 /** Where the words go over a picture of its own. */
@@ -240,23 +241,6 @@ function brass(ctx: Ctx, x: number, y: number, k: number, t: number, still: bool
   stroke(ctx, 'rgba(255,255,255,0.7)', 3, gx - rx * 0.6, gy - ry * 0.2, gx - rx * 0.3, gy - ry * 0.56);
 }
 
-/** What he dreams of, which has not changed. */
-function dream(ctx: Ctx, t: number): void {
-  for (const [x, y, r] of [[300, 262, 5], [326, 244, 8], [356, 222, 13]]) for (const [c, more] of [['#120a24', 3], ['#8f9cd0', 0]] as const) oval(ctx, c, x, y, r + more, (r + more) * 0.8);
-  const puffs = [[380, 146, 44], [420, 104, 50], [486, 92, 54], [552, 112, 48], [580, 156, 40], [540, 192, 46], [476, 200, 48], [414, 188, 44]] as const;
-  for (const [c, more] of [['#120a24', 4], ['#8f9cd0', 0], ['#2a356a', -6]] as const) puffs.forEach(([x, y, r]) => oval(ctx, c, x, y, r + more, (r + more) * 0.8));
-  slab(ctx, '#2a356a', 390, 96, 180, 104);
-  for (const [x, y] of [[384, 130], [402, 96], [440, 80], [560, 100], [584, 140], [420, 168], [556, 186], [570, 164]]) slab(ctx, '#dfe6ff', x, y, 2, 2);
-  glow(ctx, 484, 140, 74, '255,214,150');
-  oval(ctx, '#7a2434', 484, 140, 41);
-  oval(ctx, '#b03a48', 484, 140, 38);
-  for (let i = 0; i < 130; i++) {
-    const a = i * 0.19 + t * 0.12;
-    const r = 2 + i * 0.26;
-    slab(ctx, i % 9 < 7 ? '#fff0dc' : '#f0a49a', 484 + Math.cos(a) * r - 2, 140 + Math.sin(a) * r - 2, 4, 4);
-  }
-}
-
 const STACK = 'wwwwwwwwwwwwwwwwww .dddddddddddddddd. ....dddddddddd....';
 const CHINA = { w: '#fbf7ee', d: '#a99fb0' };
 
@@ -391,7 +375,7 @@ export function drawMeantime(ctx: Ctx, f: Frame, t: number, says: Says): void {
   if (line === 'mean.dream') {
     once(ctx, 'floor', 0, 0, W, H, floor);
     drawBliss(ctx, 196, 316, f.still ? 0 : f.clock);
-    dream(ctx, t);
+    drawWolves(ctx, 336, 26, 144, 98, t, 1);
     return;
   }
   dining(ctx, f, t, says, line, age);

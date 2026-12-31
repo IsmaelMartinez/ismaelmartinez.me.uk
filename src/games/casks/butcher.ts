@@ -199,7 +199,7 @@ export function butcher(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] |
     if (GUESTS.includes(spot)) {
       if (item) return ((spot === 'nuria' || spot === 'carme') && serve(s, item)) || say('title', 'party.any');
       if (verb === 'look') return paco(`crowd.${spot}` as LineKey);
-      return verb === 'moan' ? paco('party.moan') : guest(s, spot);
+      return verb === 'moan' ? paco(oneOf(s, 'party.moan', 'party.moan2', 'party.moan3')) : guest(s, spot);
     }
     if (spot === 'hams' && verb === 'use') return paco('party.hams');
   } else if (packed) {

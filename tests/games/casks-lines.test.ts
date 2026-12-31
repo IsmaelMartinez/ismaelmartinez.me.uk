@@ -4,6 +4,7 @@ import { seededRng } from '../../src/games/engine/math';
 import { en } from '../../src/games/casks/lines/en';
 import { sailAway, serene } from '../../src/games/casks/ferry';
 import { HEADS, PLACE_NAMES, RAISED, type Place, type Spot } from '../../src/games/casks/places';
+import { QUIPPED } from '../../src/games/casks/quips';
 import { AGAIN } from '../../src/games/casks/replies';
 import {
   BLUNT, EXCUSES, ITEMS, NIGHTS, SPITE, TALKERS, VERBS, VERSES, act, begin, choices, choose, combine, createStory, handle, run, visible,
@@ -14,11 +15,11 @@ import { UPHILL, tuck } from '../../src/games/casks/uphill';
 import { PATIENCE, dawdled } from '../../src/games/casks/morning';
 import { WITNESSES, breakfast, comeIn, tuesday } from '../../src/games/casks/echoes';
 import { SPEECH } from '../../src/games/casks/talk';
-import { goTo } from '../../src/games/casks/ways';
+import { goTo, landed } from '../../src/games/casks/ways';
 import { EARLY, FOUND, LATE, flat, staged, wander } from './casks-play';
 
 describe('Two Casks: everything there is to say', () => {
-  const COUNTED = ['parps', 'party.captain', 'party.lawyer', ...['sat', 'knock', 'queue', 'church', 'till', 'eggs', 'rules', 'camp', 'pots'].map(what => `aside.${what}`), 'byes', 'dishes', 'war', 'war.more', 'idle.mum', 'idle.captain', 'idle.fisher', 'idle.champion', 'refused', 'shown.troll', 'after', 'after.sink', 'offered', 'far', 'telescope', 'look.plate', 'look.night', 'hook', 'book', 'samples', 'sampled', 'trapdoor', 'signpost', 'look.sky', 'look.goat', 'look.still', 'look.flock', 'look.cow', 'look.copper', 'look.soup', 'look.front', 'look.trapdoor', 'look.coats', 'leaving', 'burn', 'goat', 'ferran', 'pudding', 'ate', 'full', 'emptied', 'tomato', 'bread', 'thistle', 'ow', 'pound', 'splash', 'rubbed', 'sliced', 'lawyer', 'trumpet', 'meanwhile', 'lost', 'hid', 'steak', 'got.bread', 'got.tomato', 'got.goodoil', ...['hamish', 'dolors', 'fisher', 'quim', 'granny'].map(who => `party.${who}`), ...AGAIN.map(spot => `look.${spot}`), ...VERBS.map(v => `no.${v}`), 'no.with'];
+  const COUNTED = [...QUIPPED, 'parps', 'party.captain', 'party.lawyer', ...['sat', 'knock', 'queue', 'church', 'till', 'eggs', 'rules', 'camp', 'pots'].map(what => `aside.${what}`), 'byes', 'dishes', 'war', 'war.more', 'idle.mum', 'idle.captain', 'idle.fisher', 'idle.champion', 'refused', 'shown.troll', 'after', 'after.sink', 'offered', 'far', 'telescope', 'look.plate', 'look.night', 'hook', 'book', 'samples', 'sampled', 'trapdoor', 'signpost', 'look.sky', 'look.goat', 'look.still', 'look.flock', 'look.cow', 'look.copper', 'look.soup', 'look.front', 'look.trapdoor', 'look.coats', 'leaving', 'burn', 'goat', 'ferran', 'pudding', 'ate', 'full', 'emptied', 'tomato', 'bread', 'thistle', 'ow', 'pound', 'splash', 'rubbed', 'sliced', 'lawyer', 'trumpet', 'meanwhile', 'lost', 'hid', 'steak', 'got.bread', 'got.tomato', 'got.goodoil', ...['hamish', 'dolors', 'fisher', 'quim', 'granny'].map(who => `party.${who}`), ...AGAIN.map(spot => `look.${spot}`), ...VERBS.map(v => `no.${v}`), 'no.with'];
   const ASKED = Object.keys(SPITE).map(w => `moan.${w}`);
   /** The news he is bringing, as if everybody had already had what is older than the last of it. */
   const OLD_NEWS = Object.keys(en).filter(k => /^stir\.(bridge|angels|dinner|dishes)\.[a-z]+$/.test(k));
@@ -201,6 +202,13 @@ describe('Two Casks: everything there is to say', () => {
     }
     // Every answer to everything the troll sings, the first time and the next, for his toll and for fun.
     const plain: string[] = [...VERSES, ...BLUNT];
+    // And whoever says the same wrong thing at the end of a bout twice, or the one that nobody minds hearing.
+    for (const n of [0, 1, 2]) {
+      const last = (place: Place, talk: Talker, excuse: string) => Object.assign(staged(place, 'sun', ['quest', 'troll']), { talk, verses: plain, answers: [...EXCUSES], count: { cold: n, hasty: n, weary: n }, duel: { excuse, right: 3, wrong: 0, song: [] } }) as Story;
+      once(last('pub', 'dolors', 'final'), s => choose(s, 'wallet'));
+      once(last('hill', 'troll', 'final'), s => choose(s, 'sorry'));
+      once(last('hill', 'troll', 'park'), s => choose(s, 'tired'));
+    }
     for (const crossed of [false, true]) {
       for (const now of plain) {
         for (const id of [...plain, 'sorry', 'enough']) {
@@ -466,9 +474,9 @@ describe('Two Casks: everything there is to say', () => {
       }
     }
     // Thrown about for nothing but the speed of it, and three of each thing that has worn out.
-    for (const where_ of ['harbour', 'beach']) for (let hup = 0; hup < 3; hup++) once(Object.assign(staged('square', 'sun', over, ['boot']), { talk: 'hamish', count: { hup } }), s => (choices(s).forEach(c => heard.add(c.line)), choose(s, where_)));
+    for (const where_ of ['harbour', 'beach', 'hill']) for (let hup = 0; hup < 3; hup++) once(Object.assign(staged('square', 'sun', over, ['boot']), { talk: 'hamish', count: { hup } }), s => (choices(s).forEach(c => heard.add(c.line)), choose(s, where_)));
     for (let n = 9; n < 22; n++) {
-      const worn = () => Object.assign(staged('beach', 'sun', ['cowGone', 'quest', 'sawPub'], ['full', 'empty', 'boot', 'button']), { count: Object.fromEntries(['take', 'use', 'give', 'talk', 'moan', 'with'].map(v => [`no.${v}`, n])) });
+      const worn = () => Object.assign(staged('beach', 'sun', ['cowGone', 'quest', 'sawPub'], ['full', 'empty', 'boot', 'button']), { count: Object.fromEntries(['take', 'use', 'give', 'talk', 'moan', 'with'].map(v => [`no.${v}`, n]).concat(QUIPPED.map(what => [what, 1]))) });
       for (const spot of visible(worn())) for (const verb of VERBS) once(worn(), s => act(s, verb, spot));
       once(worn(), s => combine(s, 'boot', 'button'));
       once(worn(), s => handle(s, 'moan', 'button'));
@@ -547,8 +555,20 @@ describe('Two Casks: everything there is to say', () => {
     once(Object.assign(staged('square', 'sun', [...company, 'hat', 'down'], ['table']), { asked: ['gap'] }), s => act(s, 'look', 'tower'));
     once(Object.assign(staged('harbour', 'sun', company, ['table', 'tenner']), { asked: ['gap'] }), s => sailAway(s));
     for (const asked of ['lid.sorry', 'lid.drink']) once(Object.assign(staged('harbour', 'sun', [...dinner, 'slept'], ['full']), { asked: [asked] }), s => handle(s, 'look', 'full'));
+    // Somebody who is always there first, and a set of teeth, all the way to the boat.
+    for (const [place, spot] of [['harbour', 'up'], ['square', 'down'], ['hill', 'lane']] as const) for (const met of [[], ['snail.up'], ['snail.down'], ['snail.up', 'snail.down']]) {
+      once(Object.assign(staged(place, 'sun', LATE, []), { asked: [...met] }), s => act(s, 'look', spot));
+    }
+    for (const [place, spot] of [['shop', 'shelf'], ['pub', 'eggs']] as const) once(Object.assign(staged(place, 'sun', ['quest'], []), { asked: [`teeth.${spot}`], count: { [`look.${spot}`]: 1 } }), s => act(s, 'look', spot));
+    once(Object.assign(staged('deck', 'sun', LATE, ['full']), { talk: 'wave', asked: ['snail.up', 'snail.lane', 'teeth.shelf', 'teeth.church'] }), s => choose(s, 'bye'));
     // The third of them, all in one go and in two.
     for (const items of [['bread', 'tomato', 'goodoil'], ['bread', 'tomato'], ['rubbed', 'goodoil']] as Item[][]) once(staged('butcher', 'sun', [...eaten, 'packed', 'aired'], items), s => combine(s, items[0], items[1]));
+    for (const caught of [1, 2]) once(Object.assign(staged('square', 'sun', over, ['boot']), { talk: 'hamish', count: { caught } }), s => choose(s, 'hill'));
+    // Working himself up to it, a pound under a plate, the way back for whoever has sailed, and half a tuesday from either side.
+    for (const order of [0, 4, 8]) once(Object.assign(staged('beach', 'sun', ['cowGone'], []), { asked: [...ASKED, 'order'], count: { order } }), s => act(s, 'moan', 'sky'));
+    once(Object.assign(staged('wreck', 'sun', LATE, []), { asked: ['waiter'] }), s => act(s, 'use', 'tables'));
+    once(Object.assign(staged('harbour', 'sun', LATE, ['full', 'table']), { count: { ended: 1 } }), s => landed(s));
+    for (const half of ['bread', 'tomato'] as const) once(Object.assign(staged('butcher', 'sun', LATE, ['full', 'table', half]), { count: { ended: 1 } }), s => act(s, 'give', 'carme', half));
     const spoken = Object.keys(en).filter(k => !/^(ui|verb|spot|hint|fernando)\./.test(k) && !/^item\.\w+$/.test(k));
     expect(spoken.filter(k => !heard.has(k))).toEqual([]);
     expect([...heard].filter(k => !(k in en))).toEqual([]);

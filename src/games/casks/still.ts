@@ -6,7 +6,7 @@ import { dot, glow, masonry, oval, poly, slab, stroke, tone, under, within, word
 import { board, BRASS, corners, light, near, type Tint } from './inside';
 import { POSTURES } from './paco';
 import { drawCask, person } from './people';
-import { PIXEL } from './pixels';
+import { inked, PIXEL, weave } from './pixels';
 import { H, WIDTH } from './places';
 import type { Frame } from './render';
 import { wideOf } from './letters';
@@ -80,6 +80,29 @@ function pipe(ctx: Ctx, ...way: number[]): void {
   });
 }
 
+/** What was put by against the far wall and forgotten there: ends of casks, one row on the backs of another, two tones from the dark. */
+function stacked(ctx: Ctx): void {
+  const [wood, dark] = ['#5b434e', '#46323f'];
+  for (const [row, from, n] of [[1, 606, 3], [0, 580, 4]] as const) {
+    for (let i = 0; i < n; i++) {
+      const [x, y] = [from + i * 50, GROUND - 26 - row * 44];
+      const ring = (color: string, r: number) => poly(ctx, color, ...Array.from({ length: 12 }, (_, q) => [x + Math.cos((q + 0.5) * Math.PI / 6) * r, y + Math.sin((q + 0.5) * Math.PI / 6) * r]).flat());
+      ring('#2f1f30', 26);
+      ring(tone(wood, 0.12), 24);
+      ring(dark, 21);
+      for (let q = -3; q < 4; q++) slab(ctx, q % 2 ? wood : tone(wood, -0.1), x + q * 5 - 2, y - 14, 4, 28);
+      for (const v of [-1, 1]) slab(ctx, tone(wood, -0.1), x - 10, y + v * 16 - 2, 20, 4);
+      slab(ctx, '#2f1f30', x - 14, y - 1, 28, 2);
+      // A bung, a chalk mark, and somebody's guess at the year.
+      const k = hash01(i + row * 7, 51);
+      if (k > 0.35) slab(ctx, '#a08c94', x - 8, y - 8, 2, 6);
+      if (k > 0.35) slab(ctx, '#a08c94', x - 4, y - 8, k > 0.7 ? 8 : 2, 2);
+      slab(ctx, '#2f1f30', x - 2, y + 7, 4, 4);
+    }
+  }
+  slab(ctx, '#2f1f30', 554, GROUND - 6, 194, 6);
+}
+
 function walls(ctx: Ctx): void {
   masonry(ctx, STONE, 0, 0, WIDE, GROUND, 41, 16, 0.62);
   // Posts that hold the roof up, and the stones they stand on.
@@ -92,9 +115,10 @@ function walls(ctx: Ctx): void {
     slab(ctx, '#6f5f62', x - 4, GROUND - 14, 22, 14);
     slab(ctx, '#a89790', x - 4, GROUND - 14, 22, 2);
   }
+  stacked(ctx);
   // Painted on the wall when there was still money for paint.
   const second = signed('hall2');
-  words(ctx, signed('hall1'), 654, !second ? 124 : wideOf(second) * 2 > 100 ? 108 : 100, 14, '#e6cda4');
+  words(ctx, signed('hall1'), 654, !second ? 124 : wideOf(second) * 2 > 100 ? 108 : 100, 14, '#f4dfb4');
   words(ctx, second, 654, 126, wideOf(second) * 2 > 100 ? 9 : 14, '#e6cda4');
   words(ctx, signed('since'), 654, 142, 9, '#d8b98e');
   words(ctx, signed('sorry'), 654, 156, 9, '#c4a07c');
@@ -585,25 +609,57 @@ export function stillNear(ctx: Ctx, wide: number): void {
   }
 }
 
-/** A sheep from the one side nobody ever sees: it is asleep on a warm window. */
-const BELOW = `
-  ..........WWWW..WWWWW.........
-  ......WWWWWWWWWWWWWWWWWW......
-  ....WWWWWwWWWWWWWWWwWWWWWW....
-  ...WWkkWWWWWWWWWWWWWWkkWWWW...
-  ..WWkKKkWWWWWWWWWWWWkKKkWWWw..
-  ..WWkKKkWWWwWWWWwWWWkKKkWWWWkk
-  .WWWWkkWWWWWWWWWWWWWWkkWWWkkkk
-  .WWWWWWWWWWWWWWWWWWWWWWWWkKKkk
-  .WWwWWWWWWWWwWWWWWWWwWWWWkkkkk
-  .WWWWWkkWWWWWWWWWWWkkWWWWkkkkM
-  ..WWWkKKkWWWWWWWWWkKKkWWWkKKkM
-  ..WWWkKKkWWWwWWWWWkKKkWWWWkkkk
-  ...WWWkkWWWWWWWWWWWkkWWWWWWkk.
-  ....WWWWWwWWWWWwWWWWWWWWwW....
-  ......wWWWWWWWWWWWWWWWWw......
-  .........wwWWW..wWWWw.........`;
-const WOOL = { W: '#efe6e0', w: '#c3b3c0', k: '#6a5f78', K: '#3f3650', M: '#e89a9a' };
+/** A leg folded under, seen from under it: the shin, and the hoof flat on the glass with its two toes. */
+const TUCKED = `
+  .kkkkk......
+  kLLLLLkkk...
+  kLllLLLHHHk.
+  .kkklLLHHhhk
+  ....kkkHHkkk
+  ......khhhhk
+  .......kkkk.`;
+/** What of its face the window has flattened: a cheek, a nose, and the wet mark of breathing. */
+const SQUASHED = `
+  ......kkkkkk.....
+  ..kkkkFFFFFFkk...
+  .kEEFFFFfffFFFk..
+  kEekFFFffffffFFk.
+  kkkFFFFffffffFFMk
+  ..kFFkkkFfffFMMMk
+  ..kFFFFFkFFFMmMmk
+  ..kFFFFFFFFFMMMMk
+  ...kfffFFFFkmmMk.
+  ....kkfffFFFkkk..
+  ......kkkkkk.....`;
+const UNDER = { k: '#3a3046', L: '#7d7288', l: '#5d5268', H: '#4c4258', h: '#2f2638', F: '#6f6480', f: '#9a8ea6', E: '#8a7e96', e: '#2f2638', M: '#f0a6a2', m: '#b8606c' };
+/** Its wool, a clump at a time, in pixels from its middle: how far across each of them is, and which are pressed flat. */
+const CLUMPS = [
+  [-17, -6, 6], [-11, -9, 6], [-4, -10, 7], [4, -10, 7], [11, -8, 6], [16, -3, 6], [-20, 1, 6], [-17, 7, 6], [-10, 10, 6], [-2, 10, 7], [6, 10, 6], [13, 6, 6],
+  [-12, -1, 7], [-5, -3, 7], [3, -3, 7], [9, 0, 7], [-7, 4, 7], [1, 4, 7]
+] as const;
+/** A sheep from the one side nobody ever sees: it is asleep on a warm window, and spread out over it. */
+function below(ctx: Ctx, x: number, y: number, breath: number): void {
+  inked(ctx, 'still.sheep', breath, x, y, [52, 34, 62, 34], c => {
+    CLUMPS.forEach(([dx, dy, r], i) => {
+      const [cx, cy] = [dx * 2, dy * 2 + (i < 12 ? Math.sign(dy) * breath * 2 : 0)];
+      const q = r * 2;
+      const tuft = (color: string, k: number, up: number) => poly(c, color, cx - q * k, cy - 2 + up, cx - q * 0.7 * k, cy - q * 0.7 * k + up, cx + 2, cy - q * k + up, cx + q * 0.8 * k, cy - q * 0.6 * k + up, cx + q * k, cy + 3 + up, cx + q * 0.5 * k, cy + q * 0.8 * k + up, cx - q * 0.5 * k, cy + q * 0.75 * k + up);
+      // The day is behind it: the edge is light, and what is on the glass is not.
+      tuft(i < 12 ? '#a898b2' : '#8f7f9c', 1, 0);
+      tuft(i < 12 ? '#f6ece2' : '#cdbfcb', 0.86, -2);
+      tuft(i < 12 ? '#e0d2d8' : '#b9aabb', 0.5, 0);
+      if (i >= 12) for (const [u, v] of [[-4, -2], [2, 2], [4, -4]]) slab(c, '#94849f', cx + u, cy + v, 4, 2);
+    });
+    picture(c, TUCKED, UNDER, -34, -16);
+    picture(c, TUCKED, UNDER, 6, -18);
+    picture(c, TUCKED, UNDER, -32, 6);
+    picture(c, TUCKED, UNDER, 4, 8);
+    // An ear that had nowhere else to go.
+    poly(c, UNDER.F, 26, -14, 40, -20, 46, -14, 38, -8, 28, -8);
+    poly(c, UNDER.M, 31, -12, 39, -16, 42, -13, 37, -10);
+    picture(c, SQUASHED, UNDER, 24, -10 + breath * 2);
+  });
+}
 /** The same one, wide awake, over the edge, with a question. */
 const LOOKS = `
   ....WWWWWW.....
@@ -617,7 +673,7 @@ const LOOKS = `
   ...kKkkkkKk....
   ....kMMMMk.....
   .....kkkk......`;
-const PEERS = { ...WOOL, W: '#fdf8ea', w: '#d9cfd4', k: '#5b5468', K: '#2a2238', E: '#fffdf6' };
+const PEERS = { M: '#e89a9a', W: '#fdf8ea', w: '#d9cfd4', k: '#5b5468', K: '#2a2238', E: '#fffdf6' };
 const STRAW = ['#f6dc94', '#d9a84c', '#fff0b8'];
 
 /** What is over the roof, and the window that is or is not in the way: `open` goes from 0 to 1 in clanks. */
@@ -650,7 +706,13 @@ function skylight(ctx: Ctx, open: number, weather: Weather, skies: readonly stri
         slab(ctx, 'rgba(58,40,60,0.55)', x, top, w, deep);
         const dy = -Math.round(open * 16) * 2;
         for (let i = 0; i < 4; i++) poly(ctx, 'rgba(255,255,255,0.13)', x + i * 32 + 12, top, x + i * 32 + 22, top, x + i * 32 + 6, foot, x + i * 32 - 4, foot);
-        if (slid < 1) picture(ctx, BELOW, WOOL, x + 34 + Math.round(slid * 60) * 2, top + 8 + dy + (Math.sin(t * 1.3) > 0.3 && !slid ? 0 : 2));
+        if (slid < 1) {
+          const [sx, sy] = [x + 58 + Math.round(slid * 60) * 2, top + Math.round(deep / 4) * 2 + dy];
+          const in_ = Math.sin(t * 1.3) > 0.3 && !slid;
+          below(ctx, sx, sy, in_ ? 0 : 1);
+          // It mists the glass, and the glass clears, and it mists it again.
+          if (!in_ && !slid) for (const [u, v, w_] of [[60, -2, 6], [60, 2, 8], [62, 6, 4]]) slab(ctx, 'rgba(240,248,255,0.5)', sx + u, sy + v, w_, 2);
+        }
         for (const q of [32, 64, 96]) {
           slab(ctx, '#5a3630', x + q - 2, top, 4, deep);
           slab(ctx, '#a06c4c', x + q - 2, top, 2, deep);
@@ -676,18 +738,42 @@ const BEAMS: Record<Weather, readonly [string, string, string]> = {
   sun: ['255,222,130', '255,240,180', '#fff6c4'], rain: ['150,180,210', '184,210,228', '#dfeef8'], wind: ['214,226,226', '240,244,236', '#ffffff'], fog: ['206,220,220', '226,236,234', '#ffffff']
 };
 
-/** What comes down through the hole, on to the ring: brighter towards the middle by degrees, and round where it lands. */
+/** What comes down through a hole at the top, on to a patch of floor: brighter towards the middle, in the weave, and torn at its edges. Kept, for it is a great many dots. */
+const beams = new Map<string, HTMLCanvasElement>();
+function beam(ctx: Ctx, name: string, color: string, much: number, [x0, x1, top]: readonly [number, number, number], [a, b, foot]: readonly [number, number, number], round: number): void {
+  const key = `${name} ${color}`;
+  let made = beams.get(key);
+  const left = Math.min(x0, a);
+  if (!made) {
+    made = document.createElement('canvas');
+    [made.width, made.height] = [(Math.max(x1, b) - left) / PIXEL, (foot + round - top) / PIXEL];
+    const c = made.getContext('2d')!;
+    for (let y = 0; y < made.height; y++) for (let x = 0; x < made.width; x++) {
+      const [u, v] = [left + x * PIXEL, top + y * PIXEL];
+      const k = Math.min(1, (v - top) / (foot - top));
+      const [from, to] = [x0 + (a - x0) * k, x1 + (b - x1) * k];
+      const half = (to - from) / 2;
+      const across = Math.abs(u + 1 - (from + to) / 2) / half;
+      let bright = (1.06 - across) * 3.4 * (1 - 0.35 * Math.sin(k * Math.PI));
+      // Where it lands it is a patch, and not a line.
+      if (v > foot - round) bright = (1.15 - Math.hypot(across, (v - foot) / round)) * 5.2;
+      const step = Math.floor(Math.min(3, Math.max(0, bright + weave(x, y) * 1.1)));
+      if (!step) continue;
+      c.fillStyle = `rgba(${color},${(step * much) / 3})`;
+      c.fillRect(x, y, 1, 1);
+    }
+    beams.set(key, made);
+  }
+  ctx.drawImage(made, left, top, made.width * PIXEL, made.height * PIXEL);
+}
+
+/** The whole of the day, on to the ring. */
 function shaft(ctx: Ctx, wide: number, weather: Weather, t: number, onCask: boolean): void {
   const [cx, foot] = RING;
   const top = SKY.foot;
-  const [out, inner, bright] = BEAMS[weather];
-  for (let i = 0; i < 6; i++) {
-    const [high, low] = [(SKY.w / 2 - 2 - i * 8) * wide, (96 - i * 13) * wide];
-    const c = `rgba(${i < 3 ? out : inner},${weather === 'sun' ? 0.07 : 0.06})`;
-    const way = [cx - high, top, cx + high, top];
-    for (let q = 0; q <= 8; q++) way.push(cx + low * Math.cos((q * Math.PI) / 8), foot + (18 - i * 2.4) * Math.sin((q * Math.PI) / 8));
-    poly(ctx, c, ...way);
-  }
+  const [out, , bright] = BEAMS[weather];
+  const [high, low] = [Math.round((SKY.w / 2 - 2) * wide / 2) * 2, Math.round(48 * wide) * 2];
+  if (high > 2) beam(ctx, `shaft ${high}`, out, weather === 'sun' ? 0.36 : 0.3, [cx - high, cx + high, top], [cx - low, cx + low, foot], 20);
   if (wide < 1) return;
   const [l, w] = [cx - 64, 128];
   if (weather === 'sun') {
@@ -833,15 +919,24 @@ function smell(ctx: Ctx, got: number, t: number): void {
     const x = RING[0] + k * 226 + Math.sin(k * 11 - t * 1.6) * 16 * Math.min(1, k * 4);
     return [x, 262 - k ** 0.72 * 146 + Math.sin(k * 8 - t * 1.3) * 10 * Math.min(1, k * 4)];
   };
-  for (const [c, wide, off] of [['#c9742c', 10, 2], ['#f6a83c', 7, 0], ['#ffe08a', 3, -2]] as const) {
-    const pts: number[] = [];
-    for (let k = 0; k < got; k += 0.025) {
+  // Thick where it leaves the cask and less of it the farther it goes, in rags, and with one that went off by itself.
+  for (const [apart, much] of [[0, 1], [1, 0.5]] as const) {
+    for (let k = apart * 0.16; k < got; k += 0.006) {
       const [x, y] = way(k);
-      pts.push(x, y + off);
+      const wide = (0.6 + 5 * Math.sin(Math.min(1, k * 5 + 0.25) * 1.57) * (1 - k * 0.72)) * much;
+      const [cx, cy] = [Math.round(x / 2) + apart * 4, Math.round(y / 2) + Math.round(apart * (5 + 9 * k))];
+      for (let j = -Math.round(wide); j <= Math.round(wide); j++) {
+        const edge = Math.abs(j) / (wide + 0.5);
+        // It drifts as it goes, so the holes in it do too.
+        if (weave(cx - Math.floor(t * 5), cy + j) + 0.5 < edge * 0.75 + k * 0.42 - 0.2) continue;
+        dot(ctx, j < -wide * 0.3 ? (edge < 0.7 ? '#fff0b4' : '#ffd070') : j < wide * 0.35 ? '#f6a83c' : '#b9632c', cx * 2, (cy + j) * 2);
+      }
     }
-    if (pts.length > 3) stroke(ctx, c, wide, ...pts);
-    // And one that went off by itself.
-    if (pts.length > 30) stroke(ctx, c, Math.max(1, wide - 6), ...pts.slice(8, -12).map((q, i) => (i % 2 ? q + 16 : q + 8)));
+  }
+  // Where it comes off the drink there are drops that thought it was their turn.
+  for (let i = 0; i < 5; i++) {
+    const k = (t * 0.9 + i / 5) % 1;
+    dot(ctx, i % 2 ? '#ffe9a8' : '#f6a83c', RING[0] + (i - 2) * (5 + k * 7), 262 - Math.sin(k * Math.PI) * (10 + (i % 3) * 7));
   }
 }
 /** And at the other end it takes each of them by the nose. */
@@ -906,9 +1001,13 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
   else {
     // As much of the day as there is room for beside a sheep.
     const [out, , bright] = BEAMS[weather];
-    poly(ctx, `rgba(${out},0.3)`, 684, SKY.foot, 688, SKY.foot, 634, RING[1], 622, RING[1]);
-    slab(ctx, bright, 684, SKY.foot - 2, 4, 2);
-    oval(ctx, `rgba(${out},0.4)`, 628, RING[1], 9, 3);
+    beam(ctx, 'crack', out, 0.42, [676, 696, SKY.foot], [604, 652, RING[1]], 8);
+    slab(ctx, bright, 678, SKY.foot - 2, 14, 2);
+    // Dust, going up it and down it with nothing to do.
+    for (let i = 0; i < 9; i++) {
+      const k = (hash01(i, 3) + (t * (3 + hash01(i, 5) * 4)) / 250) % 1;
+      dot(ctx, i % 3 ? '#e8d6a0' : bright, 686 + (628 - 686) * k + (hash01(i, 7) - 0.5) * (12 + k * 24), SKY.foot + 6 + k * (RING[1] - SKY.foot - 14));
+    }
   }
   // Both of them back in, one down each leg, before anybody is introduced.
   const packs = f.cued?.name === 'pack';

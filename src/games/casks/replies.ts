@@ -14,8 +14,8 @@ export const VOICE: Partial<Record<Spot, Speaker>> = {
 /** What each of them has an answer to, and how many answers they have to all the rest. */
 export const SHOWN: Partial<Record<Spot, readonly [any: 0 | 1 | 2, ...items: Item[]]>> = {
   captain: [2, 'list', 'boot', 'towel', 'pound', 'sandwich', 'ticket', 'four'],
-  fisher: [2, 'list', 'boot', 'four', 'case'],
-  dolors: [2, 'list', 'receipt', 'empty', 'full', 'boot', 'oil'],
+  fisher: [2, 'list', 'boot', 'four', 'case', 'oil', 'fishy'],
+  dolors: [2, 'list', 'receipt', 'empty', 'full', 'boot', 'oil', 'sandwich'],
   quim: [2, 'list', 'sandwich', 'pound'],
   granny: [2, 'list', 'tomato', 'oil', 'goodoil'],
   lawyer: [2, 'list', 'receipt', 'pound', 'ticket'],
@@ -31,7 +31,7 @@ export const SHOWN: Partial<Record<Spot, readonly [any: 0 | 1 | 2, ...items: Ite
   statue: [1],
   portrait: [1],
   bollard: [1, 'list'],
-  phone: [1],
+  phone: [1, 'pound'],
   fountain: [1, 'button', 'towel', 'pound'],
   sea: [1, 'towel', 'empty', 'full'],
   boots: [0, 'boot'],
@@ -57,4 +57,5 @@ export const MOANS: readonly Spot[] = [
 export const MOANS_BACK: readonly Spot[] = ['captain', 'fisher', 'dolors', 'granny', 'hamish', 'nuria', 'quim', 'lawyer', 'tower', 'gerald'];
 
 /** What there is something else to be said about, on a second look. */
-export const AGAIN: readonly Spot[] = ['slept', 'crab', 'cat', 'stall', 'statue', 'church', 'ferry', 'wreck', 'castle', 'portrait', 'menu', 'bottles', 'donkey', 'shop', 'phone', 'fire', 'banner', 'father', 'signpost', 'book', 'rack', 'family', 'telescope', 'gate', 'hams', 'urn', 'notice', 'tables', 'roll', 'teapot', 'porthole', 'heap'];
+export const AGAIN: readonly Spot[] = ['slept', 'crab', 'cat', 'stall', 'statue', 'church', 'ferry', 'wreck', 'castle', 'portrait', 'menu', 'bottles', 'donkey', 'shop', 'phone', 'fire', 'banner', 'father', 'signpost', 'book', 'rack', 'family', 'telescope', 'gate', 'hams', 'urn', 'notice', 'tables', 'roll', 'teapot', 'porthole', 'heap',
+  'captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer', 'hamish', 'nuria', 'tower', 'gerald', 'light', 'boots', 'sign', 'drawers', 'till', 'pipes', 'shelf', 'eggs'];

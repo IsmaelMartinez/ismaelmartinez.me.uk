@@ -213,9 +213,34 @@ export function paintOf(color: string): Paint {
   return [n[0], n[1], n[2], (n[3] ?? 1) * 255];
 }
 
-/** Light round a lamp, a fire or a window, in rings. */
+const ORDER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** From -0.5 to 0.5, in the same weave everywhere: added to how light it is somewhere, it is what frays the edge of a step of light. */
+export const weave = (x: number, y: number): number => (ORDER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5;
+
+const glows = new Map<string, HTMLCanvasElement>();
+/** Light round a lamp, a fire or a window: four steps of it, each going over into the next in the weave, so that none has an edge drawn with compasses. */
 export function glow(ctx: Ctx, x: number, y: number, r: number, color: string): void {
-  for (const [k, a] of [[1, 0.07], [0.74, 0.08], [0.5, 0.1], [0.28, 0.14]]) oval(ctx, `rgba(${color},${a})`, x, y, r * k);
+  const m = matrixOf(ctx);
+  const half = Math.ceil(r * Math.abs(m[0]));
+  const key = `${half} ${color}`;
+  let made = glows.get(key);
+  if (!made) {
+    made = document.createElement('canvas');
+    made.width = made.height = half * 2;
+    const c = made.getContext('2d')!;
+    // What each step comes to with those outside it already laid.
+    const steps = [0, 0.07, 0.145, 0.23, 0.34];
+    for (let j = 0; j < half * 2; j++) for (let i = 0; i < half * 2; i++) {
+      const far = Math.hypot(i + 0.5 - half, j + 0.5 - half) / half;
+      const k = Math.floor(Math.min(4, Math.max(0, (1.02 - far) * 4.6 + weave(i, j) * 0.9)));
+      if (!k) continue;
+      c.fillStyle = `rgba(${color},${steps[k]})`;
+      c.fillRect(i, j, 1, 1);
+    }
+    if (glows.size > 60) glows.clear();
+    glows.set(key, made);
+  }
+  stamp(ctx, made, x, y, half, half);
 }
 
 /** Copies a finished picture in at the nearest whole pixel to a place, by the point of it that stands there. */

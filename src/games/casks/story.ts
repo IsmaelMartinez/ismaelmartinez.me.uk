@@ -22,6 +22,7 @@ import { chat, choices, dishes, faceOf, knowsHat, meetCaptain, throwMe, topics, 
 import { BRIDGE_LOSE, BRIDGE_WIN, TAUGHT, lesson, notebook, noted, went } from './bridge';
 import { SINK_LOSE, SINK_WIN, UPHILL, held, tuck, uphill, uphillFrom } from './uphill';
 import { aside, stirred } from './asides';
+import { mine, offered, pairOff, quip, running } from './quips';
 import { fedUp, uncomplaining } from './morning';
 import { inHand, night, nightPockets, pair, pocketsIn, putOut } from './lastbeach';
 import { sipping, waters } from './glass';
@@ -278,7 +279,7 @@ function talkTo(s: Story, spot: Spot): Beat[] | null {
 const GOSSIP: readonly Place[] = ['beach', 'harbour', 'pub', 'square', 'shop'];
 /** What they have heard he has been up to comes before the rest of it, and does for a greeting. */
 function talking(s: Story, spot: Spot): Beat[] {
-  const beats = talkTo(s, spot) ?? shrug(s, 'talk', spot);
+  const beats = talkTo(s, spot) ?? quip(s, 'talk', spot) ?? shrug(s, 'talk', spot);
   if (!GOSSIP.includes(s.place) || (spot === 'captain' && (s.weather === 'rain' || has(s, 'table')))) return beats;
   const stir = stirred(s, spot === 'band' ? 'piper' : spot);
   if (!stir.length) return beats;
@@ -355,6 +356,8 @@ function moanAbout(s: Story, spot: Spot): Beat[] | null {
   if (spot === 'sky') return orders(s) ? order(s) : spite(s);
   if (spot === 'cow' || spot === 'donkey') return [...paco(`moan.${spot}`), cue(spot === 'cow' ? 'moo' : 'bray'), ...say(spot, spot === 'cow' ? 'cow.moo' : 'donkey.says')];
   if (spot === 'shop' && s.flags.gerald) return paco('moan.shopOpen');
+  // What there was to be said against them has been seen to.
+  if (s.flags.against && (spot === 'menu' || spot === 'ham' || spot === 'stall')) return paco(`moan.${spot}Tuesday`);
   if (MOANS_BACK.includes(spot)) return [...paco(`moan.${spot}` as LineKey), ...say(VOICE[spot]!, `moan.${spot}Back` as LineKey)];
   return MOANS.includes(spot) ? paco(`moan.${spot}` as LineKey) : null;
 }
@@ -398,6 +401,7 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if ((spot === 'ferry' || spot === 'captain') && s.flags.hat && (item === 'ticket' || item === 'pound')) return item === 'ticket' ? gangway(s, true) : say('captain', 'show.captain.pound');
   if (spot === 'ferry' && item === 'ticket') return sail(s);
   if ((spot === 'captain' || spot === 'ferry' || spot === 'booth') && (item === 'table' || item === 'tenner')) return s.weather === 'rain' ? say('captain', 'sail.rain') : ready(s) ? board(s) : say('captain', item === 'tenner' ? 'sail.casks' : 'sail.fare');
+  if (spot === 'booth' && item === 'pound' && s.weather !== 'rain') return say('captain', 'show.captain.pound');
   if ((spot === 'captain' || spot === 'booth') && item === 'case') {
     if (delivers(s)) return unpack();
     if (s.weather === 'rain') return refuses(s);
@@ -430,9 +434,8 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if (spot === 'door' && item === 'boot') return pub(s);
   if ((spot === 'loaf' || spot === 'tomatoes') && (item === 'oil' || item === 'goodoil')) return paco('make.first');
   if (spot === 'sky' && s.place !== 'pub' && s.place !== 'shop') return paco(item === 'empty' && s.weather === 'rain' ? 'show.sky.empty' : item === 'towel' && s.weather === 'rain' ? 'show.sky.towel' : 'show.sky.any');
-  const said = shown(s, spot, item);
-  if (said) return said;
-  return item === 'empty' || item === 'full' ? useCask(s, item) : null;
+  // Nobody has a drink because he has held a cask out to a lamp post.
+  return offered(s, item, spot) ?? shown(s, spot, item) ?? ((item === 'empty' || item === 'full') && item === spot ? useCask(s, item) : null);
 }
 
 /** One crossing, or staying. It was settled last night. */
@@ -485,8 +488,12 @@ export function combine(s: Story, one: Item, two: Item): Beat[] {
     if (hidden) return hidden;
   }
   if (both('halo', 'plate') || both('halo', 'table')) return paco('make.halo');
-  return shrug(s, 'with');
+  // Everybody thinks of a lid, and it is not that sort of a draught.
+  if (COVERS.some(lid => both('water', lid))) return paco('make.lid');
+  return pairOff(one, two) ?? shrug(s, 'with');
 }
+
+const COVERS: readonly Item[] = ['list', 'receipt', 'towel', 'cloth', 'table', 'boot', 'bread'];
 
 /** The answers for whatever has none of its own. */
 const SHRUG: Record<Exclude<Verb, 'look'> | 'with', LineKey[]> = {
@@ -542,6 +549,8 @@ function looks(s: Story, spot: Spot): LineKey {
     fountain: s.flags.pound && 'look.fountainDry',
     dolors: s.flags.danced && 'look.dolorsShoes',
     portrait: s.flags.paid && 'look.portraitPound',
+    menu: s.flags.against && 'look.menuTuesday',
+    ham: s.flags.against && 'look.hamTuesday',
     stall: s.flags.against ? 'look.stallTuesday' : s.flags.sawButcher && 'look.stallOpen',
     poster: s.flags.against && 'look.posterTuesday'
   };
@@ -583,7 +592,7 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
   if (wet) return wet;
   const taught = !item && lesson(s, verb, spot);
   if (taught) return taught;
-  const small = !item && aside(s, verb, spot);
+  const small = !item && (running(s, verb, spot) ?? aside(s, verb, spot));
   if (small) return small;
   if (UPHILL.includes(s.place)) {
     const beats = uphill(s, verb, spot, item);
@@ -598,10 +607,10 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
     case 'talk':
       return [...went(s, spot), ...talking(s, spot)];
     case 'take':
-      return takeIt(s, spot) ?? shrug(s, 'take', spot);
+      return takeIt(s, spot) ?? quip(s, 'take', spot) ?? shrug(s, 'take', spot);
     case 'moan':
       // There is a sky for that, and somebody will tell him so.
-      return [...(form(s, spot) ?? moanAbout(s, spot) ?? shrug(s, 'moan')), ...(spot !== 'sky' && uncomplaining(s) ? [again('grumbles')] : [])];
+      return [...(form(s, spot) ?? moanAbout(s, spot) ?? quip(s, 'moan', spot) ?? shrug(s, 'moan')), ...(spot !== 'sky' && uncomplaining(s) ? [again('grumbles')] : [])];
     case 'use':
       if (spot === 'path') return leave(s);
       if (spot === 'back') return goTo(s, 'beach');
@@ -611,7 +620,8 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
       if (spot === 'phone') return talkTo(s, 'phone')!;
       if (spot === 'sink') return dishes(s);
       if (spot === 'hill') return s.place === 'square' ? uphillFrom(s) : paco('look.hill');
-      if (spot === 'stall' && s.flags.sawButcher) return openUp(s);
+      // With the key in his trousers there is only the one thing he can mean by it.
+      if (spot === 'stall' && (s.flags.sawButcher || has(s, 'key'))) return openUp(s);
       if (spot === 'fountain' || spot === 'pipes' || spot === 'wreck' || spot === 'castle' || spot === 'stall' || spot === 'trumpet' || spot === 'drawers' || spot === 'till' || spot === 'sofa' || spot === 'church' || spot === 'statue' || spot === 'cat' || spot === 'bollard' || spot === 'tally') return paco(`use.${spot}`);
       if (spot === 'shop') return shop(s);
       if (spot === 'shopdoor') return [cue('door'), ...goTo(s, 'harbour')];
@@ -619,9 +629,9 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
       if (spot === 'empty' || spot === 'full') return useCask(s, spot);
       if (spot === 'sea' || spot === 'sky' || spot === 'captain' || spot === 'granny') return paco(`use.${spot}`);
       if (spot === 'ferry') return has(s, 'ticket') || ready(s) ? sail(s) : paco('use.ferry');
-      return shrug(s, 'use', spot);
+      return quip(s, 'use', spot) ?? shrug(s, 'use', spot);
     case 'give':
-      return shrug(s, 'give');
+      return quip(s, 'give', spot) ?? shrug(s, 'give');
   }
 }
 
@@ -656,7 +666,7 @@ export function handle(s: Story, verb: Verb, item: Item): Beat[] {
   if (verb === 'use') return item === 'empty' || item === 'full' ? useCask(s, item) : paco(`use.${item}` as LineKey);
   if (verb === 'moan' && MOANED.includes(item)) return paco(`moan.${item}` as LineKey);
   if (verb === 'take') return paco('no.takeHeld');
-  return shrug(s, verb);
+  return mine(s, verb, item) ?? shrug(s, verb);
 }
 
 const MOANED: readonly Item[] = ['list', 'empty', 'full', 'towel', 'boot', 'receipt'];
@@ -666,7 +676,7 @@ const PEOPLE: Spot[] = ['captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer
 /** What a plain tap does, as things stand: a way that is open is walked, a person is spoken to and anything else is looked at. */
 export function plain(spot: Spot, s: Story): Verb {
   if (s.place === 'night') return spot === 'path' ? 'use' : spot === 'donkey' ? 'talk' : 'look';
-  if (WAYS.includes(spot) || (spot === 'hill' && s.place === 'square' && s.flags.hat) || (spot === 'shop' && s.flags.gerald) || (spot === 'stall' && s.flags.sawButcher) || (spot === 'wreck' && s.flags.sawWreck)) return 'use';
+  if (WAYS.includes(spot) || (spot === 'hill' && s.place === 'square' && s.flags.hat) || (spot === 'shop' && s.flags.gerald) || (spot === 'stall' && (s.flags.sawButcher || s.items.includes('key'))) || (spot === 'wreck' && s.flags.sawWreck)) return 'use';
   if (spot === 'sky' && fedUp(s)) return 'moan';
   return PEOPLE.includes(spot) ? 'talk' : 'look';
 }

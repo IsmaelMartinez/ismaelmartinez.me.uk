@@ -7,7 +7,7 @@ import { hash01 } from '../engine';
 import { beach, beachNear, prints } from './beach';
 import { oval, poly, slab, type Ctx } from './brush';
 import { FIRE, kept, putOut } from './lastbeach-light';
-import { inked } from './pixels';
+import { glow, inked, weave } from './pixels';
 import { H, WIDTH } from './places';
 import { rowsOf } from './puppet';
 import { fill, picture, rough, shades } from './tones';
@@ -23,15 +23,40 @@ export const HOLLOW = [634, 324] as const;
 // ------------------------------------------------------------ what stands still
 
 const AIR = shades(9, '#0b1238', '#142055', '#21377c', '#35589f', '#5d86bd');
-/** Clouds with the moon on their backs: their middle, their foot, how far they go, how high they are and how many heaps there are to them. */
-const CLOUDS = [[150, 74, 120, 26, 5], [330, 34, 84, 14, 4], [812, 48, 126, 24, 6], [1040, 88, 96, 18, 4], [1190, 34, 110, 22, 5]] as const;
+/** Clouds with the moon on their backs: their middle, their foot, how far they go and how high they are. */
+const CLOUDS = [[130, 72, 190, 30], [350, 34, 120, 16], [820, 50, 200, 30], [1050, 92, 130, 18], [1214, 36, 170, 26]] as const;
+
+const SILVER = shades(5, '#1b2b68', '#2c4488', '#5b7ab8', '#a9bfe4', '#dbe6f8');
+/** A bank of cloud: a torn top, a foot that has frayed into the air, and the light on whichever side the moon is. */
+function drift(c: Ctx, x: number, foot: number, long: number, high: number, way: number, salt: number): void {
+  const wide = Math.round(long / 2);
+  // Heaps of all sizes, shoved together: whichever is the highest at a point is the top of it there.
+  const heaps = Array.from({ length: Math.round(wide / 7) }, (_, i) => {
+    const at = (hash01(i + salt, 43) * 2 - 1) * wide * 0.8;
+    return [at, (4 + hash01(i + salt, 45) * 11) * (1 - 0.6 * (at / wide) ** 2), 0.4 + hash01(i + salt, 47) * 0.6] as const;
+  });
+  const tall = (u: number, i: number) => heaps.reduce((top, [at, r, k]) => (Math.abs(i - at) < r ? Math.max(top, Math.sqrt(1 - ((i - at) / r) ** 2) * k * (high / 2) * (1 - 0.7 * u * u)) : top), (high / 9) * Math.max(0, 1 - u * u) + rough(i, 5, salt) * 0.8);
+  for (let i = -wide; i <= wide; i++) {
+    const [now, next] = [tall(i / wide, i), tall((i + way * 3) / wide, i + way * 3)];
+    const drop = 1 + rough(i, 9, salt + 7) * 3 * (1 - (i / wide) ** 2);
+    for (let j = -Math.round(now); j < drop; j++) {
+      const deep = (j + now) / (high / 2);
+      const k = 0.78 - deep * 0.8 + Math.max(-0.2, Math.min(0.26, (now - next) * 0.09));
+      const step = k + weave(i + 400, j + 200) * 0.16;
+      // Where it gives out it does so a dot at a time.
+      if (j > 0 && weave(i + 401, j + 202) + 0.5 > 1 - j / drop) continue;
+      slab(c, SILVER(step), Math.round(x / 2 + i) * 2, Math.round(foot / 2 + j) * 2, 2, 2);
+    }
+  }
+  // What has come away from it.
+  for (const [dx, dy, w] of [[-0.62, 6, 22], [0.5, 8, 30], [-0.1, 10, 18]]) slab(c, SILVER(0.24), Math.round((x + dx * long) / 2) * 2, foot + dy, w, 2);
+}
 
 function sky(c: Ctx): void {
   const [mx, my] = MOON;
   fill(c, 0, 0, WIDE / 2, LINE / 2 + 1, (x, y) => {
     const far = Math.hypot(x * 2 - mx, (y * 2 - my) * 1.1);
-    const halo = far < 44 ? 0.34 : far < 70 ? 0.24 : far < 104 ? 0.15 : far < 150 ? 0.08 : 0;
-    return AIR(((y * 2) / LINE) ** 1.5 * 0.74 + halo);
+    return AIR(((y * 2) / LINE) ** 1.5 * 0.74 + 0.36 * Math.max(0, 1 - far / 190) ** 1.7 + weave(x, y) * 0.075);
   });
   for (let i = 0; i < 190; i++) {
     const [x, y] = [Math.floor((hash01(i, 3) * WIDE) / 2) * 2, Math.floor(hash01(i, 7) ** 1.5 * 78) * 2];
@@ -40,18 +65,7 @@ function sky(c: Ctx): void {
     slab(c, i % 4 ? '#7f97cc' : '#fff6d8', x, y, 2, 2);
     if (big) for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) slab(c, '#8fa6d8', x + dx, y + dy, 2, 2);
   }
-  for (const [x, foot, long, high, n] of CLOUDS) {
-    // Lit from wherever the moon is, and dark on the other side.
-    const way = Math.sign(mx - x) || 1;
-    for (const [color, dx, dy, k] of [['#17255e', 0, 0, 1], ['#2c4488', way * 2, -2, 0.9], ['#5b7ab8', way * 4, -4, 0.72], ['#a9bfe4', way * 6, -8, 0.42]] as const) {
-      for (let i = 0; i < n; i++) {
-        const u = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
-        const r = high * (1 - u * u * 0.55) * (0.8 + hash01(i + x, 41) * 0.4);
-        oval(c, color, x + u * long * 0.5 + dx * k, foot - r * 0.6 + dy * k, r * 1.5 * k, r * 0.8 * k);
-      }
-      if (k > 0.8) slab(c, color, x - long * 0.62, foot - 4 + dy, long * 1.24, 6);
-    }
-  }
+  for (const [x, foot, long, high] of CLOUDS) drift(c, x, foot, long, high, Math.sign(mx - x) || 1, x);
   // The islands, a tone to each, with their backs to us.
   for (const [color, edge, salt, from, to, high] of [['#22377a', '#4668ac', 5, 40, 420, 30], ['#1a2a66', '#38589c', 9, 330, 560, 17], ['#1d2f6e', '#3f60a6', 17, 700, 1010, 26]] as const) {
     for (let x = from; x < to; x += 2) {
@@ -66,7 +80,7 @@ function sky(c: Ctx): void {
 
 const DEEP = shades(6, '#4c74b4', '#2f5398', '#234384', '#1b3472', '#162b62');
 function sea(c: Ctx): void {
-  fill(c, 0, LINE / 2, WIDE / 2, (H - LINE) / 2, (_, y) => DEEP(((y * 2 - LINE) / 76) ** 0.7));
+  fill(c, 0, LINE / 2, WIDE / 2, (H - LINE) / 2, (x, y) => DEEP(Math.max(0, (y * 2 - LINE) / 76) ** 0.7 + weave(x, y) * 0.1));
   slab(c, '#6f97cf', 0, LINE, WIDE, 2);
   // Swells, longer the nearer they come.
   for (let y = 0; y < 34; y++) {
@@ -164,7 +178,7 @@ export function drawMoon(ctx: Ctx, m: Face): void {
   const x = MOON[0];
   const { y, r } = m;
   const [edge, body, mark, deep] = TONES[m.pink];
-  for (const [k, a] of [[2.5, 0.07], [1.95, 0.09], [1.5, 0.12]]) oval(ctx, m.pink > 1 ? `rgba(255,190,200,${a})` : `rgba(214,226,255,${a})`, x, y, r * k);
+  glow(ctx, x, y, r * 2.6, m.pink > 1 ? '255,190,200' : '214,226,255');
   oval(ctx, edge, x, y, r);
   oval(ctx, body, x - 2, y - 2, r * 0.9);
   const z = (v: number) => Math.round((v * r) / 26 / 2) * 2;
@@ -183,12 +197,11 @@ export function drawMoon(ctx: Ctx, m: Face): void {
   if (!m.pink) for (const dx of [-wide / 2 - 2, wide / 2]) slab(ctx, deep, x + dx, y + z(9) - 2, 2, 2);
 }
 
+const passing = kept(c => drift(c, 80, 54, 132, 52, 1, 23), 160, 80);
 /** A cloud with the moon on it. */
 export function puff(ctx: Ctx, x: number, y: number): void {
-  for (const [color, up, k] of [['#33497f', 0, 1], ['#7f97c6', -3, 0.9], ['#c3d2ee', -7, 0.62]] as const) {
-    for (const [dx, dy, r] of [[-44, 10, 15], [-22, 2, 24], [6, -4, 28], [34, 4, 21], [54, 12, 12]]) oval(ctx, color, x + dx, y + dy + up, r * k, r * 0.7 * k);
-    if (k > 0.8) slab(ctx, color, x - 56, y + 14 + up, 118, 8);
-  }
+  // It comes and goes across her, so it is painted once and carried.
+  ctx.drawImage(passing(), Math.round((x - 80) / 2) * 2, Math.round((y - 40) / 2) * 2, 160, 80);
 }
 
 /** The road she lays on the water, which is never the same road twice. */
@@ -248,7 +261,7 @@ export function sweep(ctx: Ctx, t: number, dim: boolean): void {
     });
     poly(ctx, `rgba(255,240,190,${dim ? a / 2 : a})`, x, y - 4, ...nose.flat(), x, y + 4);
   }
-  if (wide < 0.35) for (const r of [26, 16, 9]) oval(ctx, 'rgba(255,240,190,0.16)', x, y, r + (0.35 - wide) * 12);
+  if (wide < 0.35) glow(ctx, x, y, 30, '255,240,190');
 }
 
 const TONGUES = [[0, 1, 30], [-9, 0.75, 20], [9, 0.7, 23], [-4, 0.85, 26]] as const;
@@ -257,7 +270,7 @@ export function drawFire(ctx: Ctx, t: number, strong = 1): void {
   const [x, y] = FIRE;
   const frame = Math.floor(t * 9) % 12;
   const breath = Math.round(Math.sin(t * 5) * 1.4) * 2;
-  for (const [k, a] of [[1, 0.06], [0.72, 0.07], [0.46, 0.1]]) oval(ctx, `rgba(255,176,84,${a})`, x, y - 16, (92 + breath) * k * (0.6 + strong * 0.4), (64 + breath) * k * (0.6 + strong * 0.4));
+  glow(ctx, x, y - 18, (84 + breath) * (0.6 + strong * 0.4), '255,176,84');
   inked(ctx, 'nt.fire', frame + strong * 100, x, y, [28, 56, 28, 6], c => {
     for (const [color, wide, high] of [['#d8482c', 1, 1], ['#f58a34', 0.76, 0.78], ['#ffc65a', 0.5, 0.54], ['#fff3c0', 0.26, 0.3]] as const) {
       TONGUES.forEach(([dx, w, h], i) => {
@@ -285,7 +298,7 @@ const PANE = [1256, 84, 16, 10] as const;
 export function upTheHill(ctx: Ctx, how: 'out' | 'waves' | 'lit', t: number): void {
   const [x, y, w, h] = PANE;
   if (how === 'out') return slab(ctx, '#1a2150', x, y, w, h);
-  for (const [k, a] of [[34, 0.07], [22, 0.1], [13, 0.14]]) oval(ctx, `rgba(255,216,115,${a})`, x + w / 2, y + h / 2, k, k * 0.8);
+  glow(ctx, x + w / 2, y + h / 2, 34, '255,216,115');
   slab(ctx, '#ffd873', x, y, w, h);
   slab(ctx, '#fff2b8', x + 2, y, w - 6, h - 4);
   slab(ctx, '#3a2c50', x + w / 2 - 2, y, 2, h);

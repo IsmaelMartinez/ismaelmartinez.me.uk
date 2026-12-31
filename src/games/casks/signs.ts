@@ -59,8 +59,8 @@ const BOARDS = {
   tuesday: ['TUESDAY', 'MARTES', 'DIMARTS', 38], foremost: ['FIRST', 'PRIMERO', 'PRIMER', 38],
   // What is cut into the bridge once somebody has done four out of four on it: the word that each verse ends on.
   c_park: ['DARK', 'PERSIANA', 'FOSCA', 46], c_coat: ['GOAT', 'PAREJA', 'MAI', 46], c_plate: ['BAIT', 'RETRATO', 'RECONEIX', 46],
-  c_hat: ['FLAT', 'TRASTERO', 'ESTRET', 46], c_string: ['SPRING', 'ABRIL', 'ABRIL', 46], c_boot: ['COMPANY', 'HABLAR', 'MARMOTA', 46],
-  c_head: ['INSTEAD', 'CABRA', 'ABRIGADA', 46], c_school: ['SCHOOL', 'SOCORRO', 'PLASTILINA', 46], c_chair: ['HAIR', 'BANQUETE', 'CLATELL', 46],
+  c_hat: ['FLAT', 'TRASTERO', 'ESTRET', 46], c_string: ['SING', 'ABRIL', 'CANÇÓ', 46], c_boot: ['FREE', 'HABLAR', 'MARMOTA', 46],
+  c_head: ['INSTEAD', 'CABRA', 'OBLIDA', 46], c_school: ['SCHOOL', 'SOCORRO', 'PLASTILINA', 46], c_chair: ['HAIR', 'COPETE', 'CLATELL', 46],
   c_clock: ['ROCK', 'ROCA', 'ROC', 46], c_town: ['DOWN', 'CUENTA', 'CREU', 46], c_door: ['SHORE', 'LLAMA', 'PERFUM', 46],
   c_born: ['CRIED', 'PERDÓN', 'VERGONYA', 46],
   // Can MacPuig, and what is held up for him to see on the way out.

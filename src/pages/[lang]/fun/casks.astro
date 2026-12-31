@@ -1085,7 +1085,8 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
     padding-block: 0.1rem calc(0.1rem + var(--lip));
   }
 
-  .pockets :global(button.is-wordy.is-wordy .icon) {
+  /* On a phone as well, whose own size for a picture came out on top of this one and cost the list a whole row. */
+  .panel .pockets :global(button.is-wordy.is-wordy.is-wordy .icon) {
     width: 20px;
     height: 20px;
   }
@@ -1450,6 +1451,26 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
       font-size: 0.95rem;
     }
 
+    /* All of it over the button in one look: it used to lose the feet of its last line behind that. */
+    #half-overlay {
+      gap: 0.45rem;
+      padding-block: 0.5rem 0;
+    }
+
+    #half-overlay h2 {
+      font-size: 1.3rem;
+    }
+
+    #half-overlay .lead {
+      font-size: 0.98rem;
+      line-height: 1.35;
+    }
+
+    #half-overlay .spoils .icon:nth-child(2) {
+      width: 40px;
+      height: 40px;
+    }
+
     #end-overlay .card-buttons {
       flex-wrap: nowrap;
       width: 100%;
@@ -1479,6 +1500,25 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
     .tally :global(dd) {
       min-width: 1.8rem;
       font-size: 0.95rem;
+    }
+  }
+
+  /* On a short phone the second row of his trousers was a quarter of a finger short of its room. */
+  @media (max-width: 600px) and (orientation: portrait) and (max-height: 690px) {
+    .sentence {
+      height: 3rem;
+    }
+
+    #casks-root#casks-root .panel .verbs :global(button) {
+      min-height: 2.55rem;
+    }
+
+    #casks-root#casks-root .panel:global(.is-long) {
+      padding-bottom: 1.25rem;
+    }
+
+    .panel::after {
+      bottom: 0.05rem;
     }
   }
 

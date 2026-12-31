@@ -137,11 +137,13 @@ describe('Two Casks: chapter one, up to the hat', () => {
     play(s, 'talk', 'troll');
     expect([pick(s, 'sorry'), pick(s, 'sorry'), pick(s, 'sorry')].flat()).toContain('burn.1');
     goTo(s, 'square');
-    for (const who of ['hamish', 'nuria'] as const) {
-      play(s, 'talk', who);
-      pick(s, 'insult');
-      pick(s, 'bye');
-    }
+    play(s, 'talk', 'hamish');
+    // Asked for one, he is not left to be the only one who has given him any.
+    expect(pick(s, 'insult')).toContain('outdo.nuria');
+    pick(s, 'bye');
+    play(s, 'talk', 'nuria');
+    expect(choices(s).map(c => c.id)).not.toContain('insult');
+    pick(s, 'bye');
     expect(play(s, 'talk', 'band')).toContain('lesson.band2');
     // The one at the foot of the tower had not waited to be asked.
     expect(s.verses).toContain('head');
@@ -377,7 +379,8 @@ describe('Two Casks: chapter one, up to the hat', () => {
     };
     const s = inPub([...EXCUSES]);
     play(s, 'talk', 'dolors');
-    pick(s, 'um');
+    // Whoever has all six has nothing to hum about.
+    expect(choices(s).map(c => c.id)).not.toContain('um');
     for (let i = 0; i < 4; i++) pick(s, flat(s));
     onward(s);
     expect(s.flags.bill).toBe(true);

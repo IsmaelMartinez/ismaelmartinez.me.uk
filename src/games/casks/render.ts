@@ -5,6 +5,7 @@ import { bunting, at, glow, oval, poly, slab, stroke, washing, words, type Ctx }
 import { crate, drawTea, drawTower, parasol, placard } from './fiesta';
 import { lanterns, posts, strayTrumpet, thistle } from './beach';
 import { drawLifeguard, drawSandworks, drawSlept, drawPigeons } from './after';
+import { snailOn } from './snail';
 import { actOn, drawVane } from './aloft';
 import { DANCE } from './dance';
 import { boat, BOOTH, farHat, LAMPS } from './harbour';
@@ -494,6 +495,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       if (flags.courted && f.story.count.ended) drawCupsKept(ctx, t);
       if (f.line?.key.startsWith('early.')) breakfast(ctx, SEAT + 96, f.line.key === 'early.crab' && !f.still ? f.line.age : null, t);
     }
+    snailOn(ctx, f.story, 'up', f.clock);
     drawBoots(ctx, 984, 302, !f.story.items.includes('boot'));
     if (f.door) {
       slab(ctx, '#f2b255', 350, 213, 40, 83, [20, 20, 0, 0]);
@@ -590,6 +592,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       face: how && how !== 'covers' && !ran ? upwind : ran || f.paco.x < 690 && (!late(s) || f.paco.x < 482 || !f.speaking) ? -1 : 1, clock: own(f, 'hamish'), talking: says('hamish'), arms: agape && !how && !says('hamish') ? (ran && f.cued?.name !== 'cheer' ? 'hips' : 'up') : armsOf('hamish', f) ?? 'hips'
     });
     drawTower(ctx, 932, 300, !!s.flags.fed, says('tower'), own(f, says('nuria') ? 'nuria' : 'tower'), says('nuria') ? 'speaks' : f.paco.turn && f.paco.x > 790 ? 'ducks' : 'reaches', f.line ? SCORES[f.line.key] : undefined);
+    snailOn(ctx, s, 'down', f.clock);
     if (s.flags.fed && weather === 'sun') drawPigeons(ctx, t);
     if (weather === 'rain') {
       shelter(ctx, 932, s.flags.fed ? 86 : 134, since(f));

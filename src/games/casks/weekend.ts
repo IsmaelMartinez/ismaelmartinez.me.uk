@@ -90,6 +90,8 @@ export function aboard(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | 
     const n = Math.min(times(s, 'service'), RINGS.length - 1);
     return [cue('bell'), ...(n === 1 ? say('title', RINGS[n]) : paco(RINGS[n])), again('service')];
   }
+  // Somebody did leave him one, and he has never looked.
+  if (spot === 'tables' && (verb === 'use' || verb === 'take') && asked(s, 'waiter') && !tipped(s)) return [...paco('tables.tip'), ...tip(s, 'pound')];
   if (verb === 'use' && spot === 'notice') return [...paco('use.notice'), ask('straight')];
   if (verb === 'use' && USED.includes(spot)) return paco(`use.${spot}` as LineKey);
   if (verb === 'take' && TAKEN.includes(spot)) return paco(`take.${spot}` as LineKey);

@@ -1,6 +1,6 @@
 /** Conversations: what he can say to whom, what it gets him, and the island's one sport. */
 import {
-  EXCUSES, NIGHTS, again, ask, asked, change, cue, flag, gain, has, inTurn, late, lose, oneOf, oneTomato, paco, say, talk, times,
+  EXCUSES, TALKERS, NIGHTS, again, ask, asked, change, cue, flag, gain, has, inTurn, late, lose, oneOf, oneTomato, paco, say, talk, times,
   type Beat, type Excuse, type Night, type Speaker, type Story, type Talker
 } from './beats';
 import { carve, hooked, others, quimKey } from './butcher';
@@ -8,7 +8,7 @@ import { idles, listed, summed, todo, which } from './echoes';
 import type { LineKey } from './lines/en';
 import { TAUGHT, flyte, friendly, learns, notes, readNote, retorts, wicked } from './bridge';
 import { WARS as TOLD } from './rooms';
-import { answered, comeDown, scrub, sure } from './uphill';
+import { answered, byEye, comeDown, scrub, sure } from './uphill';
 import { answer as leaving, waved, waves } from './ferry';
 import { NIGHT_SAYS, nightTalk } from './lastbeach';
 import { begged, goTo, meanwhile, onOrder, out, stands } from './ways';
@@ -97,7 +97,7 @@ export function topics(s: Story, who: Talker): string[] {
     // One at a time, since each of them costs a plate.
     avia: [['first', 'second', 'which', 'table'].find(id => !asked(s, `avia.${id}`)), warred(s) && 'war']
   };
-  return [...(all[who] ?? []).filter((id): id is string => !!id && !asked(s, `${who}.${id}`)), ...(who === 'hamish' ? (s.flags.hat ? (s.flags.crossed && !late(s) ? LANDS : []) : knowsHat(s) ? ['throw'] : []) : [])];
+  return [...(all[who] ?? []).filter((id): id is string => !!id && !asked(s, `${who}.${id}`)), ...(who === 'hamish' ? (s.flags.hat ? (s.flags.down && !late(s) ? LANDS.filter(id => id !== 'hill' || s.flags.crossed) : []) : knowsHat(s) ? ['throw'] : []) : [])];
 }
 
 /** Opens a conversation, unless there is nothing left to say, which is said in a line, or in several by turns. */
@@ -106,9 +106,12 @@ export function chat(s: Story, who: Talker, hello: LineKey, ...idle: LineKey[]):
   return [...say(faceOf(who), idle[times(s, `idle.${who}`) % idle.length]), ...(idle.length > 1 ? [again(`idle.${who}`)] : []), ...idles(s, who)];
 }
 
+/** What he asks for once he has crossed, which is not the same of everybody. */
+const SHORT = ['ask.short.insult', 'ask.short.insult2', 'ask.short.insult3'] as const;
+
 /** The replies that are put another way once things have changed. What is asked for a troll is no longer asked against him. */
 function putAs(s: Story, who: Talker, id: string): LineKey {
-  if (id === 'insult' && s.flags.crossed) return 'ask.short.insult';
+  if (id === 'insult' && s.flags.crossed) return SHORT[TALKERS.indexOf(who) % SHORT.length];
   if (id === 'bye' && ((who === 'nuria' && s.flags.fed) || (who === 'hamish' && s.flags.hat))) return `ask.${who}.bye2`;
   if (who === 'hamish' && id === 'night' && s.flags.hat) return 'ask.hamish.night2';
   if (who === 'champion' && id === 'dance' && !s.flags.waltz) return 'ask.champion.dance2';
@@ -124,7 +127,7 @@ export function choices(s: Story): Choice[] {
   const who = s.talk;
   if (!who) return [];
   if (who === 'quim' || who === 'dolors') {
-    if (who === 'dolors') return [...s.answers.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }, { id: 'um', line: um(s) }];
+    if (who === 'dolors') return [...s.answers.map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }, ...(s.answers.length < EXCUSES.length ? [{ id: 'um', line: um(s) }] : [])];
     // What he has seen flattened there is nothing more to learn from. And the terrible thing is said in there once, or it would lose its edge.
     return [...s.excuses.filter(e => !s.answers.includes(e)).map(id => ({ id, line: `ex.${id}` as LineKey })), ...(asked(s, 'quim.pay') ? [] : [{ id: 'pay', line: 'an.pay' as const }]), { id: 'bye', line: 'ask.quim.bye' }];
   }
@@ -192,10 +195,12 @@ function practise(s: Story, id: string): Beat[] {
 /** A plate, and what comes to a man over one. It goes on from wherever he had got to. */
 export function dishes(s: Story): Beat[] {
   const n = times(s, 'dishes');
+  // Whoever has won and never had to wash more than a plate or two is shown the best of it at once.
+  if (s.flags.bill && n < 3 && !asked(s, 'sink.man')) return [cue('plates'), ...paco('wash.man'), again('dishes'), ask('sink.man'), ...say('dolors', 'wash.missed')];
   return [
     cue('plates'),
-    ...inTurn(s, 'dishes', 'wash.one', 'wash.dream', 'wash.film', 'wash.fork', 'wash.pan', 'wash.man', 'wash.system', 'wash.again'),
-    ...(n === 5 ? say('dolors', 'wash.stop') : n === 6 ? [...say('title', 'wash.voice'), ...say('dolors', 'wash.who')] : say('dolors', 'wash.missed'))
+    ...inTurn(s, 'dishes', 'wash.one', 'wash.film', 'wash.fork', 'wash.man', 'wash.dream', 'wash.pan', 'wash.system', 'wash.again'),
+    ...(n === 5 ? say('dolors', 'wash.stop') : n === 4 ? [...say('title', 'wash.voice'), ...say('dolors', 'wash.who')] : say('dolors', 'wash.missed'))
   ];
 }
 
@@ -214,8 +219,12 @@ export function challenge(s: Story): LineKey | null {
   const { excuse } = s.duel;
   const by = { troll: 'tv', washing: 'av', dolors: 'dex', quim: 'ex' }[s.talk as string];
   if (!excuse || !by) return null;
+  if (byEye(s)) return `eye.${excuse}` as LineKey;
   return `${by}.${excuse}${by === 'av' && excuse !== 'final' && asked(s, `av.${excuse}2`) ? 2 : ''}` as LineKey;
 }
+
+/** The next of some lines, by how often something has happened. */
+const oneMore = (s: Story, what: string, ...lines: LineKey[]): LineKey => lines[times(s, what) % lines.length];
 
 /** Which excuse Dolors has next: all six, round and round. */
 const after = (e: Excuse): Excuse => EXCUSES[(EXCUSES.indexOf(e) + 1) % EXCUSES.length];
@@ -230,7 +239,7 @@ function battle(s: Story, id: string): Beat[] {
   });
   if (now === 'final') {
     // Nobody can have known, so it costs nothing to be told.
-    if (id !== 'pay') return [...beats, ...say('dolors', 'dol.no'), ...say('quim', 'dol.prompt')];
+    if (id !== 'pay') return [...beats, ...say('dolors', oneMore(s, 'cold', 'dol.no', 'dol.no2')), ...say('quim', oneMore(s, 'cold', 'dol.prompt', 'dol.prompt2')), again('cold')];
     return [
       ...beats,
       ...say('dolors', 'dol.what'),
@@ -428,6 +437,16 @@ function hangUp(s: Story, put: Beat[]): Beat[] {
   return [...put, talk(null), ...say('mum', (['tell.mum.bye', 'tell.mum.bye2', 'tell.mum.bye3'] as const)[n % 3]), again('byes')];
 }
 
+/** Nobody on this island lets somebody else's insult be the best one there. He asks one of them, and then he only has to stand between them and write. */
+const RIVALS: Partial<Record<Talker, 'captain' | 'fisher' | 'hamish' | 'nuria' | 'regular' | 'champion'>> = { hamish: 'nuria', nuria: 'hamish', regular: 'champion', champion: 'regular', captain: 'fisher', fisher: 'captain' };
+function outdone(s: Story, who: Talker, answer: (topic: string) => Beat[]): Beat[] {
+  const rival = RIVALS[who];
+  if (!rival || asked(s, `${rival}.insult`) || (s.place === 'harbour' && s.weather !== 'sun' && s.weather !== 'wind')) return [];
+  const topic = `${rival}.insult`;
+  // It is one receipt, and it has said what it thinks of it.
+  return [...say(faceOf(rival), `outdo.${rival}`), ask(topic), ...answer(topic), ...learns({ ...s, asked: [...s.asked, 'noted'] }, TAUGHT[topic]!)];
+}
+
 /** Where the war comes up, for whoever is counting. */
 const WARS = ['mum.money', 'ferran.war', 'avia.war', ...['captain', 'fisher', 'hamish', 'regular', 'champion', 'granny', 'nuria', 'gerald'].map(who => `${who}.war`)];
 
@@ -467,7 +486,7 @@ export function choose(s: Story, id: string): Beat[] {
     if (WARS.includes(from)) return [...told.flat(), again('war'), ...summed(s, from)];
     return night ? [...told.slice(0, after), recall(s, night), ...told.slice(after!)].flat() : told.flat();
   };
-  if (TAUGHT[topic]) return [...put, ask(topic), ...answer(), ...learns(s, TAUGHT[topic]!)];
+  if (TAUGHT[topic]) return [...put, ask(topic), ...answer(), ...learns(s, TAUGHT[topic]!), ...(id === 'insult' ? outdone(s, who, answer) : [])];
   if (topic === 'ramon.bout') return [...put, ...friendly(s)];
   const up = answered(s, topic, put, answer);
   if (up) return up;

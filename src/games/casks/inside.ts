@@ -1,7 +1,7 @@
 /** The Drookit Donkey from within, and the dining room of Can MacPuig. */
 import { hash01 } from '../engine';
 import { dot, masonry, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
-import { PIXEL, stamp } from './pixels';
+import { PIXEL, stamp, weave } from './pixels';
 import { H, W, WIDTH } from './places';
 import { letters } from './letters';
 import { DOLORS, PACO } from './marks';
@@ -36,14 +36,16 @@ export type Tint = readonly [number, number, number];
 export const LAMPLIGHT: readonly Tint[] = [[0.4, 0.35, 0.52], [0.54, 0.46, 0.6], [0.69, 0.6, 0.69], [0.84, 0.77, 0.79], [1, 0.96, 0.9], [1.14, 1.08, 0.94], [1.26, 1.19, 0.98]];
 export const CANDLELIGHT: readonly Tint[] = [[0.36, 0.38, 0.62], [0.5, 0.48, 0.7], [0.66, 0.6, 0.76], [0.84, 0.75, 0.82], [1.04, 0.92, 0.86], [1.24, 1.08, 0.86], [1.42, 1.24, 0.9]];
 
-/** Lets the light into a painted room in clean steps. Sizes and places are in pixels, and holes stay holes. */
+/** How much of a step the weave at the edge of it takes up. */
+const FRAY = 0.42;
+/** Lets the light into a painted room in steps that fray into one another. Sizes and places are in pixels, and holes stay holes. */
 export function light(ctx: Ctx, steps: readonly Tint[], level: (x: number, y: number) => number, from = 0, to = ctx.canvas.width): void {
   const [w, h] = [to - from, ctx.canvas.height];
   const image = ctx.getImageData(from, 0, w, h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
-      const by = steps[Math.min(steps.length - 1, Math.max(0, Math.floor(level(from + x, y))))];
+      const by = steps[Math.min(steps.length - 1, Math.max(0, Math.floor(level(from + x, y) + weave(from + x, y) * FRAY)))];
       for (let q = 0; q < 3; q++) image.data[i + q] *= by[q];
     }
   }

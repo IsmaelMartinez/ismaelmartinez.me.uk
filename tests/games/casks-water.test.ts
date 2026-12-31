@@ -141,6 +141,8 @@ describe('Two Casks: a glass of water', () => {
       const heard = new Set<string>();
       for (let i = 0; i < 60 && !s.flags.served; i++) {
         const id = thirst(s);
+        // What he is here for is said first, all of it, and then what he has begun besides.
+        for (let n = 0; n < 4 && !s.talk && step(s).hint !== id; n++) run(s, hint(s));
         const now = step(s);
         if (!s.talk) expect(now.hint).toBe(id);
         const nudge = hint(s);
@@ -154,7 +156,7 @@ describe('Two Casks: a glass of water', () => {
     }
     // Told in plain words, he is left to it.
     const other = asked('still');
-    for (let i = 0; i < 2; i++) run(other, hint(other));
+    for (let i = 0; i < 6 && !other.count['hint.clean2']; i++) run(other, hint(other));
     expect(other.count['hint.clean2']).toBe(1);
     expect(step(other).hint).not.toBe('clean');
     // And nobody is sent after a glass that nobody is awake to empty.

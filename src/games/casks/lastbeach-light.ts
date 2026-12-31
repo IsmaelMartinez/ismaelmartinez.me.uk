@@ -1,11 +1,11 @@
 /**
  * What the night does to a beach: everything goes blue but what is near the
- * fire, in rings with hard edges. What stands still is worked over once, a pixel
+ * fire, in steps that fray into one another. What stands still is worked over once, a pixel
  * at a time, and whoever moves is cut out and washed in the colour of where they
  * are.
  */
 import type { Ctx } from './brush';
-import { PIXEL } from './pixels';
+import { PIXEL, weave } from './pixels';
 import { H, W } from './places';
 
 /** The fire, in units, and how far it reaches. */
@@ -32,8 +32,9 @@ export function putOut(c: Ctx, fire = true): void {
   for (let y = 0, i = 0; y < h; y++) {
     for (let x = 0; x < w; x++, i += 4) {
       if (!d[i + 3] || KEPT.has((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])) continue;
-      const q = fire ? warmth(x * PIXEL, y * PIXEL) : 0;
-      const shine = fire && y > 105 ? Math.max(0, Math.ceil((1 - Math.hypot(x * PIXEL - SHEEN[0], (y * PIXEL - SHEEN[1]) * 4) / 250) * 3) / 3) * 0.16 : 0;
+      const [u, v] = [x * PIXEL, y * PIXEL];
+      const q = fire ? Math.min(1, Math.max(0, Math.round((1.08 - Math.hypot(u - FIRE[0], (v - FIRE[1]) * 2) / REACH) * 8 + weave(x, y)) / 8)) : 0;
+      const shine = fire && y > 105 ? Math.min(1, Math.max(0, Math.round((1.1 - Math.hypot(u - SHEEN[0], (v - SHEEN[1]) * 4) / 250) * 4 + weave(x, y)) / 4)) * 0.16 : 0;
       const grey = d[i] * 0.3 + d[i + 1] * 0.55 + d[i + 2] * 0.15;
       const own = MOONLIT[0] + (FIRELIT[0] - MOONLIT[0]) * q;
       for (let j = 0; j < 3; j++) {
@@ -45,11 +46,34 @@ export function putOut(c: Ctx, fire = true): void {
   c.putImageData(image, 0, 0);
 }
 
-const BLUE = Array.from({ length: RINGS + 1 }, (_, i) => `rgba(24,40,116,${(0.5 * (1 - i / RINGS)).toFixed(2)})`);
+const BLUE = Array.from({ length: RINGS + 1 }, (_, i) => `rgba(24,40,116,${(0.3 * (1 - i / RINGS)).toFixed(2)})`);
 const GOLD = Array.from({ length: RINGS + 1 }, (_, i) => `rgba(255,150,60,${(0.12 * (i / RINGS)).toFixed(2)})`);
 
 let sheet: HTMLCanvasElement | null = null;
 let cut: Ctx | null = null;
+let edge: HTMLCanvasElement | null = null;
+/** Where the moon hangs, for the side of somebody that she is on. */
+const MOONWARD = 560;
+/** A line of light a pixel wide down the side of whoever is on the sheet that `way` points to: without it he is a blue man on blue sand. */
+function rim(c: Ctx, color: string, way: number): void {
+  if (!sheet) return;
+  if (!edge) {
+    edge = document.createElement('canvas');
+    [edge.width, edge.height] = [sheet.width, sheet.height];
+  }
+  const e = edge.getContext('2d')!;
+  e.globalCompositeOperation = 'copy';
+  e.drawImage(sheet, 0, 0);
+  // What is left is whatever has nobody beside it on that side, nor over it.
+  e.globalCompositeOperation = 'destination-out';
+  e.drawImage(sheet, -way, 0);
+  e.globalCompositeOperation = 'source-in';
+  e.fillStyle = color;
+  e.fillRect(0, 0, edge.width, edge.height);
+  c.globalCompositeOperation = 'source-over';
+  c.drawImage(edge, 0, 0);
+}
+
 /** Somebody, washed in the light of where they stand. */
 export function lit(ctx: Ctx, camera: number, x: number, y: number, draw: (c: Ctx) => void): void {
   if (!sheet || !cut) {
@@ -71,6 +95,7 @@ export function lit(ctx: Ctx, camera: number, x: number, y: number, draw: (c: Ct
   c.fillRect(0, 0, sheet.width, sheet.height);
   c.fillStyle = GOLD[ring];
   c.fillRect(0, 0, sheet.width, sheet.height);
+  if (ring < RINGS - 1) rim(c, ring > 1 ? 'rgba(255,190,110,0.8)' : '#a9c4f2', ring > 1 ? Math.sign(FIRE[0] - x) || 1 : Math.sign(MOONWARD - x) || 1);
   c.globalCompositeOperation = 'source-over';
   ctx.drawImage(sheet, cam * PIXEL, 0, W, H);
 }

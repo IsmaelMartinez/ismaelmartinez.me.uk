@@ -39,10 +39,12 @@ export const poured = (): Beat[] => [
   ...say('gordon', 'pour.done'), gain('glass'), ...paco('pour.clean')
 ];
 
-/** The sky gives him what he wants for once, and is furious about it. */
-const fills = (s: Story): Beat[] => [
-  ...paco(asked(s, 'filled') ? 'fill.again' : 'fill.hold'), swap('glass', 'water'), cue('drop'), ...say('title', asked(s, 'filled') ? 'fill.full2' : 'fill.full'),
-  ...paco('fill.thanks'), change(x => void (x.weather = 'sun'), 'weather'), ...say('title', 'fill.stops'), ...(asked(s, 'filled') ? [] : [...paco('fill.sun'), ask('filled')])
+/** The sky gives him what he wants for once, and is furious about it: it is being thanked that it cannot stand, and he only does that the once. */
+const fills = (s: Story): Beat[] => asked(s, 'filled') ? [
+  ...paco('fill.again'), swap('glass', 'water'), cue('drop'), ...say('title', 'fill.full2'), ...paco('fill.learnt')
+] : [
+  ...paco('fill.hold'), swap('glass', 'water'), cue('drop'), ...say('title', 'fill.full'),
+  ...paco('fill.thanks'), change(x => void (x.weather = 'sun'), 'weather'), ...say('title', 'fill.stops'), ...paco('fill.sun'), ask('filled')
 ];
 
 /** With a glass held up to it. */
@@ -57,7 +59,7 @@ export function sipped(s: Story): Beat[] {
   const n = times(s, 'sips');
   return [
     swap('water', 'glass'), again('sips'), ...say('title', n ? 'sip.gone2' : 'sip.gone'),
-    ...(n === 0 ? paco('sip.share') : n === 1 ? [...paco('sip.gordon'), ...say('title', 'sip.told')] : [])
+    ...(n === 0 ? paco('sip.share') : n === 1 ? [...paco('sip.gordon'), ...say('title', 'sip.told')] : n === 2 ? paco('sip.sun') : [])
   ];
 }
 

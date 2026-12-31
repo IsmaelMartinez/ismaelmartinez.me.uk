@@ -181,6 +181,26 @@ describe('Two Casks: the bridge', () => {
     expect(play(s, 'talk', 'goat')).not.toContain('prize.word');
   });
 
+  it('has other words for whoever speaks too soon, or tells him twice that he looks tired', () => {
+    const s = atBridge(EVERY);
+    s.talk = 'troll';
+    s.duel = { excuse: 'final', right: 4, wrong: 0, song: [] };
+    expect([0, 1, 2].map(() => pick(s, 'sorry').find(l => l.startsWith('tv.')))).toEqual(['tv.no', 'tv.no2', 'tv.no3']);
+    s.duel = { excuse: 'park', right: 0, wrong: 0, song: [] };
+    expect([0, 1].map(() => pick(s, 'tired').find(l => l.startsWith('tro.')))).toEqual(['tro.tired', 'tro.tired2']);
+  });
+
+  it('sings the goat one of his own the third time, once, and gets what it has been saving', () => {
+    const s = atBridge(VERSES.slice(0, 5), 'crossed');
+    const heard = [0, 1, 2, 3].map(() => {
+      s.talk = 'ramon';
+      const lines = pick(s, 'bout');
+      while (s.talk) lines.push(...pick(s, s.duel.excuse as string));
+      return lines.filter(l => l.startsWith('fri.own'));
+    });
+    expect(heard).toEqual([[], [], ['fri.own1', 'fri.own2', 'fri.own3'], []]);
+  });
+
   it('asks for nothing that he has not been taught, but one, which costs him nothing and is told whose it is', () => {
     for (const verses of [[], ['coat'], ['coat', 'plate', 'park', 'hat'], VERSES.slice(0, 8), VERSES, EVERY]) {
       const s = atBridge(verses);
@@ -273,8 +293,10 @@ describe('Two Casks: the bridge', () => {
       run(s, beats);
       return beats;
     };
-    expect(look().find(b => 'of' in b)).toMatchObject({ line: 'note.back', of: { n: '2', all: String(EVERY.length) } });
-    expect(choices(s).map(c => c.line)).toEqual(['note.coat', 'note.string', 'note.shut']);
+    expect(look().find(b => 'of' in b)).toMatchObject({ line: 'note.back', of: { n: '3', all: String(EVERY.length) } });
+    // Whoever stands beside him would not have his be the best one there.
+    expect(choices(s).map(c => c.line)).toEqual(expect.arrayContaining(['note.coat', 'note.string', 'note.shut']));
+    expect(choices(s)).toHaveLength(4);
     expect(pick(s, 'coat')).toEqual(['cv.coat']);
     expect(s.talk).toBe('notes');
     pick(s, 'bye');

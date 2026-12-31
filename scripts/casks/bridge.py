@@ -806,6 +806,26 @@ WWwv
 WWwwv
 WWwwv""")
 put('tongue',14,0,'TTT TTt .Tt .t.')
+# sitting down, with a knee under it and the rest folded away
+put('tuckFore',15,70,"""
+.......WWWWwwv..
+....WWWWWwwwwvv.
+.WWWWwwwwwwwwvv.
+KkWWwwwwwwwvvV..
+HkkwwwwvvvvvV...
+HhkKvvvvVV......
+hhhKK...........""")
+put('tuckHind',37,66,"""
+.......WWWwwwv....
+.....WWWWwwwwwvv..
+....WWWWwwwwwwwvv.
+...WWWWwwwwwwwwvv.
+...WWWwwwwwwwwwvvV
+...WWwwwwwwwwwvvvV
+KkWWWwwwwwwwwvvvV.
+HkkWwwwwvvvvvvvV..
+HhkKwvvvvvvvVV....
+hhhKK.............""")
 GOAT=A
 # ---------------- write ----------------
 A=RAMON

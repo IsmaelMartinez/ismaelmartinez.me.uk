@@ -9,7 +9,7 @@ import type { Ctx } from './brush';
 import { ramp, rgb, Sheet, type Look, type Moment, type Paint, type Picture, type Ramp } from './figure';
 import type { LineKey } from './lines/en';
 import { arm as limb, crease, facet, hand as palmed, shank, tonesOf, type Grip } from './limbs';
-import { inked, oval, poly, slab, stroke } from './pixels';
+import { glow, inked, oval, poly, slab, stroke } from './pixels';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import { mix, picture } from './tones';
 
@@ -462,11 +462,15 @@ const RING = `
   .oyyy......yyoo.
   ..ooyyyyyyyyoo..
   ....oooooooo....`;
+/** Whether it is out just now: never for somebody whose picture stands still, who would not see it come on again. */
+export const flickers = (t: number): boolean => t > 0 && (Math.sin(t * 3.1) > 0.97 || t % 5.3 < 0.1);
+
 /** His halo, back where it was, which is not straight. It buzzes, and now and then it goes out for a moment. */
 export function drawHalo(ctx: Ctx, x: number, y: number, t: number, turn: 1 | -1): void {
-  const dim = Math.sin(t * 3.1) > 0.93 || t % 5.3 < 0.1;
+  const dim = flickers(t);
   const paint = dim ? { y: '#b98a4a', Y: '#d9b06a', o: '#7a4c34' } : { y: '#ffd95c', Y: '#fffbd0', o: '#c98a2e' };
   const squint = (i: number) => Math.round((i - 3) * 0.6) * turn;
+  if (!dim) glow(ctx, x + 2, y + 4, 34, '255,214,92');
   picture(ctx, RING, paint, x - 16, y + Math.round(Math.sin(t * 23) * 0.5) * 2, squint);
   if (dim) return;
   for (let i = 0; i < 3; i++) {

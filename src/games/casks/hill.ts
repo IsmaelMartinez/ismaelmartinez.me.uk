@@ -17,9 +17,11 @@ import type { Speaker, Weather } from './story';
 import { rowsOf } from './puppet';
 import { fill, picture, rough, streak } from './tones';
 import { GOATS, ramonAs, type Goat, type Hurt, type Mood } from './trolls';
-import { BRIDGE_LOSE, BRIDGE_WIN, carved } from './bridge';
+import { BRIDGE_LOSE, BRIDGE_WIN, carved, wicked } from './bridge';
+import { times } from './beats';
 import { createStanding, verdictOf } from './verdict';
 import { boardFor, signed } from './signs';
+import { snailOn } from './snail';
 import { letters, wideOf } from './letters';
 
 const WIDE = WIDTH.hill / PIXEL;
@@ -1064,7 +1066,7 @@ function scoreOf(f: Frame): { right: number; wrong: number; fresh: { mine: boole
 const MOODS: Partial<Record<string, Mood>> = {
   'troll.halt': 'roar', 'troll.no': 'roar', 'troll.spelling': 'shy', 'troll.grew': 'face', 'troll.rhyme': 'verse', 'troll.tin': 'verse', 'troll.first': 'guard', 'troll.again': 'gloat', 'troll.learn': 'gloat',
   'tro.hit1': 'ooh', 'tro.hit2': 'sits', 'tro.hit3': 'tooth', 'tro.hit4': 'weeps', 'tro.miss1': 'gloat', 'tro.miss2': 'gloat', 'tro.miss3': 'gloat', 'tro.miss4': 'gloat', 'tro.miss5': 'gloat', 'tro.sorry': 'roar', 'tro.sorry3': 'roar', 'tro.prose': 'gloat', 'tro.yes.undone': 'buttons', 'tro.yes.tired': 'face', 'tro.yes.legal': 'ooh', 'tro.yes.chair': 'ooh', 'tro.yes.head': 'shy', 'tro.miss.any.school': 'face', 'tro.miss.any.head': 'shy', 'tro.miss.any.clock': 'roar', 'tro.miss.door.head': 'shy', 'tro.legal': 'gloat', 'tro.undone': 'buttons', 'tro.lost': 'roar',
-  'tro.tired': 'face', 'tv.undone': 'buttons', 'ram.rusty': 'shy', 'fri.hit2': 'shy', 'fri.hit4': 'shy', 'tv.final': 'roar', 'tv.no': 'roar', 'mumcall.back': 'shy', 'mumcall.scarf': 'shy', 'mumcall.eating': 'mild', 'mumcall.cross': 'shy', 'mumcall.what': 'hears',
+  'tro.tired': 'face', 'tro.tired2': 'face', 'fri.own1': 'verse', 'fri.own3': 'weeps', 'tv.undone': 'buttons', 'ram.rusty': 'shy', 'fri.hit2': 'shy', 'fri.hit4': 'shy', 'tv.final': 'roar', 'tv.no': 'roar', 'tv.no2': 'roar', 'tv.no3': 'roar', 'mumcall.back': 'shy', 'mumcall.scarf': 'shy', 'mumcall.eating': 'mild', 'mumcall.cross': 'shy', 'mumcall.what': 'hears',
   'moan.trollBack': 'gloat', 'moan.trollMild': 'shy', 'idle.ramon': 'shy', 'scarf.on': 'shy', 'show.troll.thistle': 'brush'
 };
 /** For whatever else he says: one of these, and always the same one. */
@@ -1077,6 +1079,9 @@ const moodOf = (key: string): Mood | undefined => {
 };
 /** Where he stands on his bridge, and off it. */
 const POSTS = { bridge: 336, bank: BANK, goat: 498 } as const;
+/** Everybody moves up once the troll is off his bridge, so that there is a place in the row for Paco. */
+export const GRAZES = 558;
+export const ROWS = [[596, 646, 696], [676, 718, 760]] as const;
 /** When he last had his hands over the goat's ears, which he has to come back from. */
 let covered = -9;
 
@@ -1137,6 +1142,13 @@ function trollAt(ctx: Ctx, f: Frame, speaks: boolean): void {
   const hurt = (boxing || hushed(f) || f.cued?.name === 'gasp' ? Math.min(4, Math.max(score.right, hushed(f) ? 4 : 0)) : key === 'mumcall.goes' ? 4 : 0) as Hurt;
   const clock = speaks ? f.clock : passing(f);
   person(ctx, x, y, ramonAs({ mood, hurt, combed, scarf: !!s.flags.scarf && combed }), { face, clock, talking: speaks, stride });
+  if (hurt === 4 && mood === 'hears' && !f.still) {
+    // One of them gets as far as his chin and lets go.
+    const k = (f.clock * 0.8) % 1;
+    const [dx, dy] = [x - 56, y - 88 + Math.round((k * k * 84) / 2) * 2];
+    if (k < 0.94) picture(ctx, '.k. kzk kwz kzZ .k.', { k: '#2c4f80', w: '#ffffff', z: '#a9e2f6', Z: '#5fa8d8' }, dx, dy);
+    else for (const [u, v] of [[-6, -2], [2, -6], [8, -2]]) slab(ctx, '#a9e2f6', dx + u, y - 2 + v, 4, 2);
+  }
   if (s.talk === 'troll') at(ctx, 0, 0, PIXEL, () => tally(ctx, score.right, score.wrong, score.fresh));
 }
 
@@ -1155,10 +1167,11 @@ function goatAt(ctx: Ctx, f: Frame, speaks: boolean): void {
   const key = f.line?.key ?? '';
   const duel = f.story.talk === 'troll';
   const bleats = f.cued?.name === 'bleat';
-  const what: Goat = rings(f) ? 'prays' : key === 'take.goat' ? 'limp' : key === 'goat.ha' || (bleats && duel) ? 'laughs' : speaks || bleats ? 'bleats' : key.startsWith('tv.') || key.startsWith('cv.') ? 'stares' : 'chews';
+  const seated = duel && wicked(f.story) && !times(f.story, 'rosette');
+  const what: Goat = (key === 'prize.stands' && !f.still && f.line!.age < 0.8) || (seated && !speaks && !bleats && !rings(f)) ? 'sits' : rings(f) ? 'prays' : key === 'take.goat' ? 'limp' : key === 'goat.ha' || (bleats && duel) ? 'laughs' : speaks || bleats ? 'bleats' : key.startsWith('tv.') || key.startsWith('cv.') ? 'stares' : 'chews';
   const back = key === 'goat.back' ? (f.still ? 1 : Math.min(1, f.line!.age * 2)) : 0;
   // He takes up more of the bank than he did of the bridge.
-  person(ctx, 516 + back * 18 + (f.story.flags.crossed ? 26 : 0), 302, GOATS[what], { face: f.paco.x > 540 ? 1 : -1, clock: speaks ? f.clock : passing(f), talking: speaks || bleats || what === 'laughs' });
+  person(ctx, (f.story.flags.crossed ? GRAZES : 516) + back * 18, 302, GOATS[what], { face: f.paco.x > 540 ? 1 : -1, clock: speaks ? f.clock : passing(f), talking: speaks || bleats || what === 'laughs' });
 }
 
 /** How often he has to have been in before somebody does something about it. */
@@ -1227,7 +1240,7 @@ function board(ctx: Ctx, wind: boolean, t: number): void {
 }
 
 function sock(ctx: Ctx, wind: boolean, t: number): void {
-  const [x, y] = [292, 104];
+  const [x, y] = [274, 104];
   slab(ctx, '#3a3048', x - 1, y - 1, 3, 38);
   slab(ctx, '#e9e2d0', x, y - 1, 1, 37);
   const colors = ['#f2653c', '#fff3dc'];
@@ -1259,7 +1272,7 @@ function flock(ctx: Ctx, f: Frame, wind: boolean, t: number, speaks: boolean): v
   const k = !wind ? 0 : f.still ? 5 : key === 'look.flockWind' ? Math.min(6, f.line!.age * 1.1 + 0.8) : t % EVERY;
   const down = wind && k > 2.4;
   if (wind) {
-    const [tx, ty] = [748, 274];
+    const [tx, ty] = [f.story.flags.crossed ? 806 : 748, 274];
     if (!down) {
       const u = k / 2.4;
       const [x, y] = [tx + 330 * (1 - u), ty - 14 - 150 * (1 - u) ** 1.4 + Math.sin(k * 9) * 4];
@@ -1280,7 +1293,7 @@ function flock(ctx: Ctx, f: Frame, wind: boolean, t: number, speaks: boolean): v
       }
     }
   }
-  [596, 646, 696].forEach((x, i) => {
+  ROWS[Number(!!f.story.flags.crossed)].forEach((x, i) => {
     const best = ten(f, i);
     const marks = best ?? (down && k > 3 + i * 0.35 && k < 7.4 ? MARKS[i] : null);
     judge(ctx, x, 293 + (i % 2) * 2, marks, wind || best ? 1 : i === 1 ? -1 : 1, (f.still ? 0 : t) + i * 1.7, speaks && i === 0);
@@ -1351,6 +1364,7 @@ export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says:
     const best = carved(f.story);
     if (best) carving(ctx, best);
   });
+  snailOn(ctx, f.story, 'lane', f.clock);
   // One of them never made the strip.
   const [sx, sy] = leant(492, 95);
   person(ctx, sx * PIXEL, sy * PIXEL, FLEECE.lies, { face: -1, clock: t, sitting: true });

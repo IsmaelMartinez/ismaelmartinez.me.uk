@@ -236,5 +236,24 @@ export const GOAT = {
     TTT
     TTt
     .Tt
-    .t.`)
+    .t.`),
+  tuckFore: piece(-17, -8, `
+    .......WWWWwwv.
+    ....WWWWWwwwwvv
+    .WWWWwwwwwwwwvv
+    KkWWwwwwwwwvvV.
+    HkkwwwwvvvvvV..
+    HhkKvvvvVV.....
+    hhhKK..........`),
+  tuckHind: piece(5, -12, `
+    .......WWWwwwv....
+    .....WWWWwwwwwvv..
+    ....WWWWwwwwwwwvv.
+    ...WWWWwwwwwwwwvv.
+    ...WWWwwwwwwwwwvvV
+    ...WWwwwwwwwwwvvvV
+    KkWWWwwwwwwwwvvvV.
+    HkkWwwwwvvvvvvvV..
+    HhkKwvvvvvvvVV....
+    hhhKK.............`)
 } as const;

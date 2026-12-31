@@ -4,9 +4,10 @@ import { dot, oval, poly, slab, stroke, type Ctx } from './brush';
 import { huge, hung } from './closer';
 import type { LineKey } from './lines/en';
 import { mouthAt } from './figure';
-import { inked, within } from './pixels';
+import { inked, PIXEL, stamp, within } from './pixels';
 import { H, W } from './places';
 import type { Frame, Mouth } from './render';
+import { LOFT, paintFar, paintLoft } from './scene';
 import type { Speaker, Story } from './story';
 import { mix } from './tones';
 
@@ -27,13 +28,35 @@ export function nearMouth(who: Speaker, near: Near, camera: number): Mouth | nul
 
 const INK = '#2a1626';
 
+/** What is out of the window: the same weather as the harbour has, baked, with the sea where this picture wants it. */
+let view: HTMLCanvasElement | null = null;
+function outOfWindow(ctx: Ctx): void {
+  if (!view) {
+    view = document.createElement('canvas');
+    [view.width, view.height] = [W / PIXEL, H / PIXEL];
+    const c = view.getContext('2d')!;
+    c.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, -174, 25 - LOFT);
+    paintLoft(c, 'harbour', 'sun');
+    c.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, -174, 25);
+    paintFar(c, 'harbour', 'sun');
+  }
+  stamp(ctx, view, 0, 0, 0, 0);
+}
+
+/** A gull a long way off, on business of its own. */
+function passing(ctx: Ctx, x: number, y: number, flap: number): void {
+  poly(ctx, '#8fa4bc', x - 2, y, x - 12, y - 4 - flap, x - 24, y + 2 - flap * 1.6, x - 12, y - flap * 0.4, x, y + 6);
+  poly(ctx, '#fffaf0', x, y, x + 10, y - 6 - flap, x + 24, y - flap * 1.6, x + 12, y - flap * 0.4, x + 4, y + 6);
+  poly(ctx, '#fffaf0', x - 12, y + 2, x + 6, y - 2, x + 14, y + 2, x + 4, y + 6, x - 8, y + 6);
+  slab(ctx, '#e8a03c', x + 14, y + 2, 4, 2);
+}
+
 /** Held up to the window: sky, sea and the lighthouse, and the last slice of three hundred and eleven. */
 function thin(ctx: Ctx, f: Frame, t: number): void {
-  ['#3f9ad8', '#62b4e2', '#8accec', '#b8e2ee', '#e2f2e6'].forEach((c, i) => slab(ctx, c, 0, i * 44, W, 46));
-  for (const [x, y, w] of [[40, 60, 90], [70, 50, 40], [470, 90, 110], [500, 80, 50]]) slab(ctx, '#ffffff', x, y, w, 10);
-  slab(ctx, '#2f7fae', 0, 218, W, 142);
-  slab(ctx, '#4a9ac0', 0, 218, W, 14);
-  for (let i = 0; i < 34; i++) slab(ctx, i % 3 ? '#5fb0cc' : '#d9f4f2', hash01(i, 3) * W, 226 + hash01(i, 5) * 76 + (f.still ? 0 : Math.round(Math.sin(t * 2 + i)) * 2), 14 + hash01(i, 7) * 26, 2);
+  outOfWindow(ctx);
+  for (let i = 0; i < 9; i++) slab(ctx, '#e3f6e6', hash01(i, 3) * W, 232 + hash01(i, 5) * 70 + (f.still ? 0 : Math.round(Math.sin(t * 2 + i)) * 2), 12 + hash01(i, 7) * 22, 2);
+  const fly = f.still ? 0.2 : (t * 0.05) % 1.3;
+  passing(ctx, Math.round((fly * 760 - 60) / 2) * 2, 84 + Math.round(Math.sin(fly * 9) * 5) * 2, f.still || Math.sin(t * 7) > 0 ? 4 : -3);
   // Its rock, and the light, in broad daylight.
   poly(ctx, '#5a5a6e', 268, 238, 296, 214, 380, 212, 424, 240);
   poly(ctx, '#8a8894', 276, 234, 298, 215, 350, 214, 330, 236);
@@ -56,18 +79,47 @@ function thin(ctx: Ctx, f: Frame, t: number): void {
     slab(ctx, '#a85a50', x + 2, 0, w - 6, H);
     slab(ctx, '#d08a72', x + 2, 0, 3, H);
   }
-  slab(ctx, '#5a2430', 0, 316, W, 44);
-  slab(ctx, '#e6e6e0', 0, 322, W, 38);
-  slab(ctx, '#ffffff', 0, 322, W, 4);
+  slab(ctx, '#5a2430', 0, 314, W, 46);
+  slab(ctx, '#d3cfca', 0, 320, W, 40);
+  slab(ctx, '#f6f3ea', 0, 320, W, 14);
+  slab(ctx, '#ffffff', 0, 320, W, 2);
+  slab(ctx, '#aaa2a8', 0, 334, W, 2);
+  // What three hundred and ten others have left on her sill.
+  for (const [x, y, w] of [[60, 328, 8], [72, 326, 4], [168, 330, 6], [540, 328, 10], [556, 330, 4]]) slab(ctx, '#d8b48c', x, y, w, 2);
   // One side, and hardly that.
   const sway = f.still ? 0 : Math.round(Math.sin(t * 1.6) * 2) * 2;
   const at = (...p: number[]) => p.map((v, i) => (i % 2 ? v : v + (sway * (230 - p[i + 1])) / 110));
-  const outside = at(258, 168, 282, 140, 330, 130, 384, 138, 416, 166, 420, 206, 396, 240, 372, 268, 352, 262, 316, 250, 278, 236, 258, 206);
-  poly(ctx, 'rgba(255,214,190,0.62)', ...outside);
-  poly(ctx, 'rgba(226,74,72,0.56)', ...at(270, 170, 290, 148, 330, 140, 378, 147, 404, 170, 408, 204, 386, 232, 366, 254, 352, 250, 318, 240, 286, 226, 268, 202));
-  poly(ctx, 'rgba(255,140,120,0.42)', ...at(280, 172, 298, 156, 330, 150, 360, 154, 330, 178, 300, 192, 282, 200));
-  for (const p of [[366, 156, 350, 184, 362, 208, 344, 236], [306, 206, 326, 200, 340, 184], [300, 222, 318, 216]]) stroke(ctx, 'rgba(255,240,226,0.85)', 3, ...at(...p));
-  for (let i = 0; i < outside.length; i += 2) stroke(ctx, 'rgba(255,250,240,0.9)', 2, outside[i], outside[i + 1], outside[(i + 2) % outside.length], outside[(i + 3) % outside.length]);
+  // It goes in where the bone was and comes to a point, as no plate has ever done.
+  const outside = at(238, 184, 244, 160, 262, 142, 288, 134, 310, 124, 340, 122, 366, 130, 384, 126, 408, 136, 426, 156, 434, 182, 430, 206, 414, 226, 402, 248, 382, 268, 358, 270, 340, 258, 322, 260, 296, 248, 280, 230, 256, 220, 242, 204);
+  const lean = at(252, 186, 256, 166, 272, 152, 292, 146, 312, 138, 338, 136, 362, 144, 382, 142, 400, 150, 414, 166, 420, 184, 416, 202, 402, 218, 390, 238, 374, 254, 360, 256, 344, 244, 324, 246, 304, 236, 288, 218, 264, 208);
+  poly(ctx, 'rgba(122,52,40,0.92)', ...at(...outside.map((v, i) => (i % 2 ? v + (v > 196 ? 3 : -3) : v + (v > 336 ? 3 : -3) - (sway * (230 - outside[i + 1])) / 110))));
+  ctx.save();
+  poly(ctx, 'rgba(255,226,196,0.9)', ...outside);
+  ctx.restore();
+  poly(ctx, 'rgba(214,66,62,0.9)', ...lean);
+  // Three hundred and ten people have looked through it, and all of them have seen this.
+  const seen = (color: string, ...p: number[]) => poly(ctx, color, ...p);
+  seen('#f08070', 322, 140, 354, 140, 366, 216, 311, 216);
+  seen('#c8443f', 345, 140, 357, 142, 366, 216, 346, 216);
+  for (const y of [158, 192]) seen('#a82c38', 316 - (y - 108) * 0.064, y, 358 + (y - 108) * 0.078, y, 360 + (y - 108) * 0.078, y + 16, 315 - (y - 108) * 0.064, y + 16);
+  seen('#9c3444', 300, 226, 312, 214, 372, 214, 392, 228, 384, 238, 312, 238);
+  seen('#b84a50', 308, 226, 316, 216, 350, 216, 334, 228);
+  poly(ctx, '#c23c44', ...at(290, 219, 398, 220, 392, 234, 376, 252, 360, 254, 344, 243, 324, 244, 304, 234));
+  // Light through the near half, the fat that runs in it, and where it is wet.
+  poly(ctx, 'rgba(255,176,150,0.42)', ...at(254, 184, 258, 167, 273, 154, 293, 148, 313, 140, 322, 140, 312, 164, 300, 196, 290, 214, 266, 206));
+  for (const p of [[384, 142, 376, 160, 382, 176, 372, 194, 380, 210], [382, 176, 398, 182, 404, 194], [262, 178, 276, 184, 284, 198, 300, 204], [276, 184, 288, 172], [330, 228, 344, 220, 352, 232, 366, 230]]) {
+    stroke(ctx, '#ffd2b8', 4, ...at(...p));
+    stroke(ctx, '#fff0dc', 2, ...at(...p.slice(0, 4)));
+  }
+  poly(ctx, '#fff6ea', ...at(270, 158, 288, 151, 306, 145, 304, 149, 288, 156, 272, 163));
+  slab(ctx, '#fff6ea', at(316, 141)[0], 141, 6, 2);
+  // It drips, being fresh.
+  const drop = f.still ? 0.3 : (t * 0.45) % 1;
+  const [px] = at(358, 270);
+  if (drop < 0.4) slab(ctx, '#c23c44', px - 2, 270, 4, 2 + Math.round(drop * 5) * 2);
+  else if (drop < 0.62) slab(ctx, '#c23c44', px - 2, 272 + Math.round(((drop - 0.4) / 0.22) * 27) * 2, 4, 6);
+  for (const [dx, w] of [[-10, 20], [18, 6], [-22, 4]]) slab(ctx, '#c23c44', 356 + dx, 326, w, 4);
+  slab(ctx, '#f08070', 350, 326, 6, 2);
   // His finger and his thumb, and the rest of the hand trying not to breathe.
   inked(ctx, 'thin hand', 0, 372, 256, [30, 40, 180, 130], c => {
     const [S, s, d] = ['#f4c49c', '#dca078', '#a86a58'];
@@ -246,14 +298,24 @@ export function him(c: Ctx, how: Look, chew: number, shut: boolean, mouth: 0 | 1
     stroke(c, '#7a3a3c', 3, -34, 37 + chew, -24, 39 - chew, -14, 37);
     dot(c, '#e2584c', -36, 38, 2, 1);
   }
-  // Hair, every which way.
-  const curls: readonly (readonly [number, number, number])[] = [[36, -6, 15], [42, -22, 15], [-40, -26, 12], [34, -40, 17], [-30, -40, 15], [-10, -50, 17], [14, -52, 17], [-16, -30, 13], [6, -32, 15], [24, -26, 14]];
-  for (const [x, y, r] of curls) oval(c, '#2a1a20', x + 1, y + 1, r + 1);
-  for (const [x, y, r] of curls) oval(c, '#46302a', x - 1, y - 1, r - 1);
-  for (const [x, y, r] of curls) {
-    stroke(c, '#7e553c', 3, x - r * 0.6, y - 1, x - r * 0.3, y - r * 0.6, x + r * 0.2, y - r * 0.6);
-    stroke(c, '#2a1a20', 2, x - r * 0.2, y + r * 0.3, x + r * 0.3, y + r * 0.2, x + r * 0.4, y - r * 0.2);
+  // Hair, every which way, in handfuls: the dark of it first, then each handful with the light on its near side.
+  poly(c, '#2a1a20', 27, 8, 34, 24, 44, 20, 56, 10, 57, -8, 66, -20, 58, -36, 56, -52, 38, -58, 24, -68, 6, -66, -8, -72, -22, -62, -40, -62, -46, -48, -62, -38, -50, -30, -54, -12, -38, -17, -30, -8, -18, -15, -4, -14, 12, -20, 22, -4);
+  poly(c, '#46302a', 28, 4, 35, 20, 43, 17, 52, 8, 53, -9, 61, -20, 54, -35, 52, -49, 36, -54, 22, -64, 6, -62, -8, -68, -21, -58, -38, -58, -43, -46, -56, -38, -45, -29, -50, -17, -37, -22, -29, -13, -18, -20, -4, -19, 13, -25, 24, -8);
+  poly(c, '#33222a', 26, -4, 34, -18, 32, -36, 42, -50, 52, -49, 54, -35, 61, -20, 53, -9, 52, 8, 43, 17, 35, 20, 28, 4);
+  // Over his forehead, over the top, and down behind.
+  for (const [dark, lit, ...at] of [
+    ['#33222a', '#6a4636', 8, -40, -18, -44, -50, -18, -36, -22, -28, -28, 0, -32],
+    ['#33222a', '#6a4636', 14, -34, -4, -36, -29, -13, -18, -20, -4, -26, 14, -28],
+    ['#33222a', '#6a4636', 6, -54, -20, -56, -56, -38, -42, -40, -24, -46, 2, -46],
+    ['#33222a', '#5c3e34', 20, -50, 8, -60, -20, -58, -8, -56, 6, -50, 14, -44],
+    ['#251820', '#4e362e', 26, -50, 36, -52, 51, -47, 40, -46, 32, -42, 28, -38],
+    ['#251820', '#4e362e', 34, -34, 46, -35, 60, -20, 48, -26, 40, -26, 34, -24],
+    ['#251820', '#4e362e', 34, -14, 44, -16, 51, 8, 44, -2, 38, -4, 34, -4]
+  ] as const) {
+    poly(c, dark, ...at.map((v, i) => v + (i % 2 ? 3 : 1)));
+    poly(c, lit, ...at);
   }
+  for (const at of [[0, -36, -18, -40, -36, -28, -20, -34], [-6, -50, -22, -52, -44, -41, -26, -47], [8, -31, -4, -32, -16, -23, -4, -28]]) poly(c, '#94664a', ...at);
 }
 
 /** Where the tomato has been, and what it left: pulp worked into the crumb, thin enough for the bread to show, and its pips. */
@@ -287,22 +349,89 @@ function half(c: Ctx, x: number, y: number, way: 1 | -1, bite = false): void {
   }
 }
 
-/** A hand round something, from the front: four fingers in a row, or a thumb. */
-function fingers(c: Ctx, tones: readonly string[], x: number, y: number, way: 1 | -1): void {
+/**
+ * A hand round half a loaf, from the front: the palm of it under the crust and four fingers up over the edge, none of them as long as
+ * the next. `fast` is how somebody holds what he does not mean to give back, with his thumb in the tomato.
+ */
+function fingers(c: Ctx, tones: readonly string[], x: number, y: number, way: 1 | -1, fast = false): void {
   const [S, s, d, D] = tones;
-  poly(c, D, x - 24 * way, y - 6, x + 18 * way, y - 6, x + 20 * way, y + 16, x - 10 * way, y + 24, x - 28 * way, y + 18);
-  poly(c, s, x - 23 * way, y - 4, x + 16 * way, y - 4, x + 18 * way, y + 14, x - 10 * way, y + 21, x - 26 * way, y + 16);
-  for (let i = 0; i < 4; i++) {
-    const fx = x + (-14 + i * 10) * way - 5;
-    slab(c, D, fx, y - 14, 11, 20, 4);
-    slab(c, i % 2 ? s : S, fx + 1, y - 13, 8, 17, 3);
-    slab(c, S, fx + 1, y - 13, 4, 12);
-    slab(c, d, fx + 2, y - 4, 6, 2);
+  const p = (color: string, ...pts: number[]) => poly(c, color, ...pts.map((v, i) => (i % 2 ? y + v : x + v * way)));
+  p(D, -24, 0, 20, -2, 24, 8, 18, 20, -6, 27, -28, 20);
+  p(d, -23, 2, 19, 0, 21, 8, 16, 18, -6, 25, -26, 18);
+  p(s, -23, 2, 12, 0, 8, 12, -8, 21, -26, 17);
+  const all = fast ? [[-20, 12, 6, 4], [-8, 18, 0, 2], [5, 19, -2, 0], [17, 14, -5, -1]] : [[-19, 11, 3, 4], [-7, 17, 1, 2], [5, 18, 0, 1], [16, 13, -3, 3]];
+  for (const [fx, long, lean, low] of all) {
+    const foot = 5 + low;
+    p(D, fx - 6, foot, fx - 6 + lean, -long + 3, fx - 3 + lean, -long - 1, fx + 3 + lean, -long - 1, fx + 6 + lean, -long + 3, fx + 6, foot);
+    p(s, fx - 4, foot, fx - 4 + lean, -long + 4, fx - 2 + lean, -long + 1, fx + 2 + lean, -long + 1, fx + 4 + lean, -long + 4, fx + 4, foot);
+    // The left of each has the light, whichever hand it is.
+    const lit = way > 0 ? [-4, -1] : [4, 1];
+    p(S, fx + lit[0], foot - 2, fx + lit[0] + lean, -long + 4, fx + lean + lit[1] * 2, -long + 1, fx + lean, -long + 2, fx + lit[1] * 0.4, foot - 3);
+    slab(c, d, x + (fx + lean * 0.4) * way - 3, y - Math.round(long * 0.3), 6, 2);
+    slab(c, '#ffeadb', x + (fx + lean) * way - 2, y - long + 2, 4, 3);
   }
+  if (!fast) return;
+  p(D, -32, 12, -36, -10, -30, -28, -20, -34, -12, -30, -16, -20, -20, -8, -20, 8);
+  p(s, -29, 10, -33, -10, -28, -26, -20, -31, -15, -28, -19, -20, -23, -8, -23, 6);
+  p(S, -29, 4, -33, -10, -28, -26, -22, -30, -22, -22, -27, -8);
+  slab(c, '#ffeadb', x - 21 * way - 2, y - 31, 6, 4);
 }
 
 /** When it is that he stops, chewing. */
 const STOPS = 1.3;
+
+/** A shopful of people with their mouths full, being nowhere near it: how large, where their heads are, how far apart, and what is left of them in that light. */
+const EATING = [[0.72, 134, 34, '#b7a48c', '#a39080'], [0.95, 158, 46, '#9d897e', '#877270'], [1.25, 196, 66, '#806a70', '#675264']] as const;
+/** What is on their heads, so that no two who stand together are the same. */
+const TOPS = ['hair', 'cap', 'bun', 'bald', 'beret', 'hood', 'child'] as const;
+function eating(ctx: Ctx): void {
+  EATING.forEach(([size, y, wide, lit, dark], row) => {
+    for (let i = -1; i <= W / wide + 1; i++) {
+      const salt = i + row * 37;
+      const cx = i * wide + (row % 2) * wide * 0.5 + (hash01(salt, 5) - 0.5) * wide * 0.3;
+      const cy = y + hash01(salt, 9) * 14 * size;
+      const p = (color: string, ...pts: number[]) => poly(ctx, color, ...pts.map((v, j) => (j % 2 ? cy + v * size : cx + v * size)));
+      const top = TOPS[(i * 3 + row * 2 + 14) % TOPS.length];
+      const [coat, face] = [mix(lit, dark, 0.7), mix(lit, '#e2a886', 0.22)];
+      if (top === 'child') {
+        // Up where one can see, and has a slice too.
+        p(coat, -13, -14, -10, -34, 10, -34, 13, -14);
+        p(dark, 3, -34, 10, -34, 13, -14, 4, -14);
+        p(face, -9, -54, 9, -54, 10, -40, 5, -33, -5, -33, -10, -40);
+        p(dark, -11, -44, -9, -58, 4, -61, 11, -54, 11, -44, 6, -51, -6, -51);
+      }
+      p(coat, -11, 18, 11, 18, 25, 28, 33, 54, 35, 240, -35, 240, -33, 54, -25, 28);
+      p(lit, -11, 18, -3, 18, -19, 40, -23, 240, -35, 240, -33, 54, -25, 28);
+      p(dark, 9, 20, 11, 18, 25, 28, 33, 54, 35, 240, 18, 240, 18, 48);
+      // Turned to whoever is next to them, and to what they have in front of them.
+      const way = hash01(salt, 11) > 0.5 ? 1 : -1;
+      const q = (color: string, ...pts: number[]) => p(color, ...pts.map((v, j) => (j % 2 ? v : v * way)));
+      q(face, -14, -14, 13, -14, 14, -2, 20, 5, 14, 8, 12, 16, 4, 23, -8, 22, -15, 10);
+      q(mix(face, dark, 0.5), -14, -14, -6, -14, -4, 6, 2, 23, -8, 22, -15, 10);
+      q(mix(face, dark, 0.9), 4, -3, 11, -3, 11, -1, 4, -1);
+      q(mix(face, dark, 0.7), 5, 14, 12, 13, 12, 16, 6, 17);
+      if (top === 'hair' || top === 'child') q(dark, -18, 8, -19, -14, -8, -25, 8, -25, 16, -14, 14, -8, 0, -12, -8, -4, -11, 10);
+      else if (top === 'cap') {
+        q(dark, -18, -8, -16, -20, -4, -26, 12, -22, 24, -10, 22, -6, 0, -9);
+        q(coat, -14, -14, -12, -20, -2, -24, 8, -21, -2, -16);
+      } else if (top === 'bun') {
+        q(dark, -18, 6, -18, -14, -6, -24, 8, -23, 15, -13, 2, -12, -8, 0, -12, 8);
+        q(dark, -14, -22, -12, -31, -2, -33, 4, -27, 0, -22);
+      } else if (top === 'bald') {
+        q(face, -13, -13, -8, -22, 5, -23, 13, -13);
+        q(dark, -18, 6, -18, -8, -12, -12, -11, 8);
+      } else if (top === 'beret') {
+        q(dark, -22, -12, -20, -20, -4, -26, 14, -21, 17, -13);
+        q(coat, -18, -15, -15, -20, -3, -24, 4, -21, -8, -16);
+      } else {
+        q(dark, -20, 24, -21, -8, -10, -27, 6, -27, 16, -12, 10, -14, 0, -15, -7, -2, -7, 18, 2, 28);
+        q(coat, -17, 14, -17, -8, -8, -23, 0, -24, -10, -8, -11, 16);
+      }
+    }
+    // A step nearer, and a step more in the shade.
+    if (row < 2) slab(ctx, `rgba(200,182,152,${row ? 0.1 : 0.2})`, 0, 96, W, H);
+  });
+}
 
 function bread(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): void {
   const key = f.line!.key;
@@ -312,27 +441,10 @@ function bread(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): 
   slab(ctx, '#d8c8a8', 0, 0, W, H);
   slab(ctx, '#c4b698', 0, 0, W, 40);
   for (const [x, c] of [[40, '#c98a58'], [116, '#c08250'], [420, '#c98a58'], [506, '#b87a4c'], [588, '#c98a58']] as const) {
-    hung(ctx, x, -46, c, 0.3);
+    hung(ctx, x, -46, c, 0.45);
   }
-  slab(ctx, '#a8b894', 0, 152, W, H - 152);
-  slab(ctx, '#c89a80', 0, 148, W, 5);
-  // A shopful of people with their mouths full, being nowhere near it.
-  for (let i = 0; i < 17; i++) {
-    const [x, y] = [i * 41 - 8 + hash01(i, 5) * 14, 138 + hash01(i, 9) * 18];
-    const coat = mix(['#4a7494', '#ac4844', '#568454', '#b98a3c', '#6e5488', '#98683f'][i % 6], '#cfc0a4', 0.46);
-    const hair = mix(['#5a3a30', '#c08c44', '#a84c2c', '#aaa4b0', '#4a4250'][i % 5], '#cfc0a4', 0.42);
-    // Shoulders, with a light side and a dark one, and that is as near as one looks.
-    poly(ctx, coat, x - 10, y + 22, x + 10, y + 22, x + 26, y + 32, x + 33, y + 56, x + 33, H, x - 33, H, x - 33, y + 56, x - 26, y + 32);
-    poly(ctx, mix(coat, '#fff0d0', 0.2), x - 10, y + 22, x - 4, y + 22, x - 18, y + 48, x - 22, H, x - 33, H, x - 33, y + 56, x - 26, y + 32);
-    poly(ctx, mix(coat, '#5a4468', 0.2), x + 20, y + 28, x + 26, y + 32, x + 33, y + 56, x + 33, H, x + 20, H);
-    const face = mix('#e2a886', '#cfc0a4', 0.35);
-    poly(ctx, face, x - 16, y - 12, x + 16, y - 12, x + 17, y + 10, x + 10, y + 24, x - 10, y + 24, x - 17, y + 10);
-    poly(ctx, mix(face, '#5a4468', 0.16), x + 9, y - 12, x + 16, y - 12, x + 17, y + 10, x + 10, y + 24, x + 4, y + 24, x + 11, y + 8);
-    poly(ctx, hair, x - 19, y + 2, x - 16, y - 18, x, y - 25, x + 16, y - 18, x + 19, y + 2, x + 10, y - 8, x - 10, y - 8);
-    // Looking at their plates.
-    for (const dx of [-9, 3]) slab(ctx, mix('#8a5a50', '#cfc0a4', 0.4), x + dx, y + 4, 6, 2);
-    slab(ctx, mix('#8a5a50', '#cfc0a4', 0.4), x - 4, y + 14, 8, 2);
-  }
+  slab(ctx, '#8f8478', 0, 156, W, H - 156);
+  eating(ctx);
   // It comes in over her shoulder and lands on the one thing.
   poly(ctx, 'rgba(255,244,196,0.3)', 60, 0, 330, 0, 470, H, 210, H);
   poly(ctx, 'rgba(255,250,220,0.34)', 150, 0, 270, 0, 408, H, 262, H);
@@ -402,7 +514,7 @@ function bread(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): 
       poly(c, '#ffb868', 39, 40, 66, 19, 84, 26, 50, 48);
       poly(c, TAN[3], 0, 2, 26, 4, 56, 24, 42, 46, 8, 26);
       poly(c, TAN[1], 2, 4, 26, 6, 52, 25, 42, 42, 10, 24);
-      fingers(c, TAN, -8, 10, -1);
+      fingers(c, TAN, -8, 12, 1, true);
     });
   }
 }

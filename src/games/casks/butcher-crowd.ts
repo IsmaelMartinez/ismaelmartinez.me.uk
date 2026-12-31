@@ -308,6 +308,22 @@ function facing(way: Way, head: Head, him: number): 1 | -1 {
   return head.x * PIXEL < him ? 1 : -1;
 }
 
+/** Far back they are nothing but who they are: a hat, a bun, a bald head, in one tone of skin and one of coat, and the further off the nearer to the wall. */
+const BACKS = [['#a3939c', '#87798d', '#6f6480'], ['#a88f93', '#806f86', '#625675'], ['#b08d86', '#78647c', '#554868'], ['#bb8f7e', '#705a74', '#4a3d5c']] as const;
+function dimmed(c: Ctx, r: number): void {
+  const image = c.getImageData(0, 0, c.canvas.width, c.canvas.height);
+  const [face, coat, ink] = BACKS[r].map(paintOf);
+  const { data } = image;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    // Skin is the light, warm thing up there, and white hair is let go for the same.
+    const [red, green, blue] = [data[i], data[i + 1], data[i + 2]];
+    const to = red + green + blue < 215 ? ink : red > 150 && red > blue + 12 && green < red - 14 ? face : coat;
+    data.set([to[0], to[1], to[2], 255], i);
+  }
+  c.putImageData(image, 0, 0);
+}
+
 /** One row of them, doing one thing. */
 function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
   const key = [r, mood.way, mood.mouth, mood.arms, mood.down, mood.stare, mood.way === 'him' || mood.way === 'chair' ? him : 0].join();
@@ -317,6 +333,8 @@ function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
   const all = bench(WIDE, TALL + 30);
   one ??= bench(36, 54);
   const [w, h] = close ? [12, 18] : [9, 13];
+  // Who has a child on his shoulders, so that somebody sees something.
+  const carries = (n: number) => r === 4 && n % 9 === 4;
   for (const head of PLACED[r]) {
     const c = one;
     c.clearRect(0, 0, 36, 54);
@@ -367,6 +385,17 @@ function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
       c.fillRect(left + (face > 0 ? 2 : 1), top + h + 16, 4, 1);
       c.fillRect(left + w - (face > 0 ? 5 : 6), top + h + 16, 4, 1);
     }
+    if (carries(head.n) && mood.arms !== 'up' && mood.arms !== 'cap') {
+      const small = paintFor(head.n + 311, haze, '#9a8fa4');
+      const rider = somebody(head.n + 311, false, { way: mood.way }).slice(0, 11).map(row => (face < 0 ? [...row.padEnd(9, '.')].reverse().join('') : row));
+      picture(c, rider, small, left + 1, top - 10);
+      for (const x of [left, left + w - 2]) {
+        c.fillStyle = small.c;
+        c.fillRect(x, top - 1, 2, 9);
+        c.fillStyle = '#6a4a44';
+        c.fillRect(x, top + 8, 2, 2);
+      }
+    }
     if (mood.arms === 'point' && lifts > 0.35) {
       const [y, x] = [top + (close ? 12 : 9), face > 0 ? left + w - 3 : left - 5];
       c.fillStyle = paint.C;
@@ -379,6 +408,7 @@ function strip(r: number, mood: Mood, him: number): HTMLCanvasElement {
     outline(c);
     all.drawImage(c.canvas, head.x - left - (w >> 1), 14 + head.dy - top + 2);
   }
+  if (r < BACKS.length) dimmed(all, r);
   strips.set(key, all.canvas);
   if (strips.size > 90) strips.delete(strips.keys().next().value!);
   return all.canvas;

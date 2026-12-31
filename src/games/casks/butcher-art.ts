@@ -72,6 +72,45 @@ export function callerIn(f: Pick<Frame, 'story' | 'line' | 'still'>): Caller | n
   return who && !gone(f, who) && !key?.startsWith('hide.') ? who : null;
 }
 
+const MUSLIN = ['#e6dfd0', '#c5bdb9', '#9d96a2', '#77728a'] as const;
+/** Done up from the waist in what a ham is done up in, with the knees drawn up inside it, and a label. */
+function wrapped(ctx: Ctx, x: number, top: number, foot: number, wide: number, swing: number): void {
+  // The outline is a ham's: narrow where he goes in, and all of him at the bottom of it.
+  const EDGE = [[0, 0.62], [0.14, 0.7], [0.4, 0.96], [0.62, 1], [0.8, 0.84], [0.92, 0.54], [1, 0.2]] as const;
+  const width = (k: number) => {
+    const n = Math.max(1, EDGE.findIndex(([at]) => at >= k));
+    const [[a, p], [b, q]] = [EDGE[n - 1], EDGE[n]];
+    return (p + (q - p) * ((k - a) / (b - a))) * wide;
+  };
+  for (let y = top - 2; y <= foot + 2; y += 2) {
+    const k = Math.min(1, Math.max(0, (y - top) / (foot - top)));
+    const w = Math.round(width(k) / 2) * 2;
+    slab(ctx, '#2a2236', x - w - 2, y, w * 2 + 4, 2);
+    if (y < top || y >= foot) continue;
+    // Two knees and a shin, in flats, with the light from the left of them.
+    const at = [-w, -w * 0.72, -w * 0.1 - k * 4, w * 0.12, w * 0.62, w].map(v => Math.round(v / 2) * 2);
+    const knee = k > 0.2 && k < 0.66;
+    const tone = [2, knee ? 0 : 1, knee ? 2 : 1, knee ? 1 : 2, 3];
+    for (let i = 0; i < 5; i++) slab(ctx, MUSLIN[k > 0.8 ? Math.min(3, tone[i] + 1) : tone[i]], x + at[i], y, at[i + 1] - at[i], 2);
+  }
+  // String, the way he ties all of them.
+  for (const k of [0.1, 0.44, 0.76]) {
+    const [y, w] = [Math.round((top + (foot - top) * k) / 2) * 2, Math.round(width(k) / 2) * 2];
+    slab(ctx, '#d3ab74', x - w, y, w, 2);
+    slab(ctx, '#80603f', x, y, w, 2);
+  }
+  slab(ctx, '#2a2236', x - 6, foot, 12, 8);
+  slab(ctx, MUSLIN[1], x - 4, foot, 4, 6);
+  slab(ctx, MUSLIN[3], x, foot, 4, 6);
+  // What he weighs, as though anybody were going to believe it.
+  const [lx, ly] = [x + 6 + swing, top + (foot - top) * 0.5];
+  stroke(ctx, '#80603f', 2, x + 8, top + 6, lx + 6, ly);
+  slab(ctx, '#2a2236', lx - 2, ly - 2, 18, 20);
+  slab(ctx, '#f0dfae', lx, ly, 14, 16);
+  slab(ctx, '#fff3cf', lx, ly, 14, 2);
+  picture(ctx, 'rr.rr ..... rrrrr ..... rrr..', { r: '#b8433e' }, lx + 2, ly + 4);
+}
+
 /** Those who are on a hook, or under something, because the bell went. */
 function hung(ctx: Ctx, f: Frame, says: Says, t: number): void {
   const key = f.line?.key;
@@ -88,6 +127,7 @@ function hung(ctx: Ctx, f: Frame, says: Says, t: number): void {
       stroke(ctx, '#33293c', 4, x, RAIL, x + sway, 160);
       stroke(ctx, '#c4ced8', 2, x, RAIL, x + sway, 160);
       person(ctx, x + sway, 236 + holds, CAST.dolors, { ...p, arms: key?.startsWith('own.') ? 'down' : 'fold' });
+      wrapped(ctx, x + sway, 196 + holds, 246 + holds, 28 - holds, sway);
       continue;
     }
     // Both hands on the rail, or the one, with the other in somebody's.
@@ -96,6 +136,7 @@ function hung(ctx: Ctx, f: Frame, says: Says, t: number): void {
       within(ctx, x + sway, 0, 80, H, () => hangs('up'));
       within(ctx, x + sway - 80, 0, 80, H, () => hangs('down'));
     } else hangs('up');
+    wrapped(ctx, x + sway, 188 + holds, 238 + holds, 34 - holds, -sway);
     if (who === 'hamish' && (key === 'ham.cries' || key === 'ham.cry') && t) for (let i = 0; i < 2; i++) drop(ctx, x - 12 + i * 14, 146 + ((t * 40 + i * 30) % 70), 1);
   }
   if (gone(f, 'fisher')) {
@@ -211,17 +252,24 @@ function edged(ctx: Ctx, name: string, look: Look, pose: Pose, x: number, y: num
   stamp(ctx, made, x, y, ox, oy);
 }
 
+/** Who is up there, which way they swing, and where in their faces the eyes are, from where they hang. */
+export const HANGING = [
+  { who: 'hamish', look: CAST.hamish, face: -1, x: 522, y: 234, sways: 1, eyes: [-10, -106] },
+  { who: 'dolors', look: CAST.dolors, face: -1, x: 366, y: 238, sways: -1, eyes: [-8, -78] },
+  { who: 'quim', look: DRY, face: 1, x: 420, y: 232, sways: 1, eyes: [-4, -66] },
+  { who: 'granny', look: CAST.granny, face: 1, x: 594, y: 222, sways: -1, eyes: [0, -70] }
+] as const;
+
 /** Three hundred and ten people, all of them alone. */
 function packedIn(ctx: Ctx, t: number, k: number): void {
   slab(ctx, `rgba(20,18,38,${(0.34 + Math.min(1, k) * 0.46).toFixed(2)})`, 0, 0, WIDE, H);
   inTheDark(ctx, t, k, 0, 4);
   if (k >= 1) {
     const sway = Math.round(Math.sin(t * 0.8)) * 2;
-    edged(ctx, 'hamish', CAST.hamish, { face: -1, clock: 0, arms: 'up' }, 522 + sway, 234);
-    edged(ctx, 'dolors', CAST.dolors, { face: -1, clock: 0, arms: 'up' }, 366 - sway, 238);
-    edged(ctx, 'quim', DRY, { face: 1, clock: 0, arms: 'up' }, 420 + sway, 232);
-    edged(ctx, 'granny', CAST.granny, { face: 1, clock: 0, arms: 'up' }, 594 - sway, 222);
-    for (const [x, y, n] of [[504, 134, 1], [330, 142, 2], [424, 164, 3], [598, 148, 4]]) eyes(ctx, x, y, n, t);
+    HANGING.forEach(({ who, look, face, x, y, sways, eyes: [dx, dy] }, i) => {
+      edged(ctx, who, look, { face, clock: 0, arms: 'up' }, x + sway * sways, y);
+      eyes(ctx, x + sway * sways + dx, y + dy, i + 1, t, 10);
+    });
   }
   inTheDark(ctx, t, k, 4);
 }

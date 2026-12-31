@@ -9,7 +9,7 @@ import { person } from './people';
 import { PLUMBER, type Job } from './plumber';
 import type { Frame } from './render';
 import { LIGHT } from './scene';
-import { picture } from './tones';
+import { mix, picture } from './tones';
 
 const list = (keys: string): readonly string[] => keys.split(' ').map(key => `glass.${key}`);
 /** He is seen in this order: over the plates, out in front at the tap, with one pile to go, and in his coat. */
@@ -58,6 +58,34 @@ const HERS = `
   dddddddddddddddddddddddkk..kkkkk...
   kkkkkkkkkkkkkkkkkkkkkkkk...........`;
 
+/** What was behind the plates all along: the water, the wall with its houses, and the ferry at it, in any weather. */
+function quay(ctx: Ctx, f: Frame, t: number, x: number, y: number): void {
+  const { weather } = f.story;
+  const [wet, crest, wall, stone] = weather === 'rain' ? ['#3f6478', '#7fa0ae', '#7a7480', '#544e60'] : weather === 'fog' ? ['#93a9b0', '#b4c4c6', '#a2a0a4', '#8a8890'] : ['#3f8fae', '#a4dcea', '#cbb590', '#927868'];
+  within(ctx, x, y, 56, 60, () => {
+    slab(ctx, wet, x, y + 36, 56, 24);
+    for (const [dx, dy, w] of [[2, 38, 8], [22, 40, 10], [44, 38, 8], [10, 46, 12], [34, 50, 14], [2, 52, 8]]) slab(ctx, crest, x + dx + Math.round(Math.sin(t * 1.4 + dy) * 1) * 2, y + dy, w, 2);
+    const dull = (c: string): string => (weather === 'fog' ? mix(c, '#aebcc0', 0.55) : weather === 'rain' ? mix(c, '#4a5a6c', 0.35) : c);
+    // The houses of the front, and the steeple that everybody has been up.
+    for (const [dx, w, up, c, roof] of [[0, 8, 14, '#e8b4a0', '#a5524a'], [8, 8, 10, '#f2e4c4', '#6a5a78'], [16, 6, 16, '#b8c8d8', '#a5524a']] as const) {
+      slab(ctx, dull(c), x + dx, y + 36 - up, w, up);
+      slab(ctx, dull(roof), x + dx, y + 34 - up, w, 4);
+      slab(ctx, dull(weather === 'rain' ? '#ffd27a' : '#5a6a84'), x + dx + 2, y + 42 - up, 2, 4);
+    }
+    slab(ctx, wall, x, y + 34, 26, 2);
+    slab(ctx, stone, x, y + 36, 26, 6);
+    for (const dx of [6, 18]) slab(ctx, dull('#33293c'), x + dx, y + 32, 2, 4);
+    const bob = Math.round(Math.sin(t * 1.1) * 0.7) * 2;
+    picture(ctx, '....y... ....rk.. ..wwwww. .wbwbwbw rrrrrrrr .rrrrrr.', { y: dull('#e2a63c'), r: dull('#c4483f'), k: dull('#33293c'), w: dull('#fff6e0'), b: dull('#5a7ea4') }, x + 32, y + 32 + bob);
+    picture(ctx, '..k... ..kw.. ..kww. bbbbbb .bbbb.', { k: dull('#33293c'), w: dull('#fff6e0'), b: dull('#4f78ab') }, x + 8, y + 42 - bob);
+  });
+  // And the bars of it again, in front of all that.
+  for (const [bx, by, w, h] of [[x + 26, y, 4, 60], [x, y + 26, 56, 4]]) {
+    slab(ctx, '#4a2c30', bx, by, w, h);
+    slab(ctx, '#8a5a48', bx, by, w > 4 ? w : 2, h > 4 ? h : 2);
+  }
+}
+
 function sill(ctx: Ctx, f: Frame, t: number): void {
   const [x, y] = [932, 124];
   slab(ctx, 'rgba(46,18,50,0.3)', x - 4, y - 2, 72, 74);
@@ -69,9 +97,7 @@ function sill(ctx: Ctx, f: Frame, t: number): void {
   ctx.translate(x - 106, y - 124);
   outlook(ctx, f.story.weather, LIGHT[f.story.weather].sky, t);
   ctx.restore();
-  if (f.story.weather !== 'fog') {
-    picture(ctx, '....y... ....rk.. ..wwwww. .wbwbwbw rrrrrrrr .rrrrrr.', { y: '#e2a63c', r: '#c4483f', k: '#33293c', w: '#fff6e0', b: '#5a7ea4' }, x + 34, y + 30);
-  }
+  quay(ctx, f, t, x, y);
   slab(ctx, '#d6a070', x - 8, y + 62, 72, 2);
   slab(ctx, '#8a5a40', x - 8, y + 64, 72, 4);
   slab(ctx, '#4a2c30', x - 6, y + 68, 68, 2);

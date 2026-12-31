@@ -6,6 +6,7 @@
 import { again, ask, asked, has, paco, say, times, type Beat, type Speaker, type Story, type Verb } from './beats';
 import type { LineKey } from './lines/en';
 import type { Spot } from './places';
+import { dishes } from './talk';
 
 /** What gets about, in the order it happens. The last of it is that he is leaving. */
 export const EVENTS = ['bridge', 'angels', 'dinner', 'dishes', 'table'] as const;
@@ -89,7 +90,7 @@ function used(s: Story, spot: Spot): Beat[] | null {
       return nth(s, 'aside.queue', () => [...paco('use.booth'), ...say('captain', 'use.booth2'), ...paco('use.booth3'), ...say('captain', 'use.booth4')], () => say('captain', 'use.booth5'));
     case 'menu': return [...paco('use.menu'), ...say('dolors', 'use.menu2'), ...paco('use.menu3'), ...say('dolors', 'use.menu4')];
     // Once they have met, he goes back to see him.
-    case 'sink': return f.bill && times(s, 'dishes') > 5 && !asked(s, 'sink.won') ? [...say('dolors', 'use.sinkWon'), ...paco('use.sinkWon2'), ...say('title', 'use.sinkWon3'), ask('sink.won')] : null;
+    case 'sink': return f.bill && (times(s, 'dishes') > 3 || asked(s, 'sink.man')) && !asked(s, 'sink.won') ? [...say('dolors', 'use.sinkWon'), ...paco('use.sinkWon2'), ...say('title', 'use.sinkWon3'), ask('sink.won')] : null;
     case 'poster': return asked(s, 'poster.wrote') ? null : [...paco('use.poster'), ask('poster.wrote')];
     case 'church': return f.hat ? null : turns(s, 'aside.church', () => paco('use.church'), () => [...say('title', 'use.church2', 'use.church3'), ...paco('use.church4'), ...say('title', 'use.church5')]);
     case 'till':
@@ -106,6 +107,8 @@ export function aside(s: Story, verb: Verb, spot: Spot): Beat[] | null {
   if (verb === 'use') return used(s, spot);
   if (verb === 'take' && spot === 'eggs') return turns(s, 'aside.eggs', () => paco('take.eggs'), () => paco('take.eggs2', 'take.eggs3'));
   if (verb !== 'talk') return null;
+  // Whoever has heard there is a man in there may as well speak to him.
+  if (spot === 'sink' && (s.flags.bill || times(s, 'dishes') > 3)) return used(s, spot) ?? dishes(s);
   if (spot === 'portrait' && s.flags.paid) return [...paco('talk.portraitPound'), ...say('title', 'talk.portraitPound2')];
   if (spot === 'cat' || spot === 'bollard' || spot === 'tenant') {
     const beats = stirred(s, spot);

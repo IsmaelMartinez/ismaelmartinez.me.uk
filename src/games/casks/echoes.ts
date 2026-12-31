@@ -3,7 +3,7 @@
  * anybody needs: which war it was, what is on a troll's sign, a speech in one
  * piece, a form for whoever moans in a shop, breakfast for two, and Tuesday.
  */
-import { again, ask, asked, change, cue, has, late, lose, paco, say, talk, times, type Beat, type Item, type Speaker, type Story, type Talker, type Verb } from './beats';
+import { again, ask, asked, change, cue, has, late, lose, oneTomato, paco, say, talk, times, type Beat, type Item, type Speaker, type Story, type Talker, type Verb } from './beats';
 import { pending } from './ferry';
 import type { LineKey } from './lines/en';
 import type { Spot } from './places';
@@ -99,15 +99,20 @@ export function atCarmes(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] 
   if (spot !== 'carme') return null;
   if (verb === 'talk') return say('carme', 'week.brave');
   // Whatever he has made of them already is what he means by it.
+  let first: Beat[] = [];
   if (item === 'bread' || item === 'tomato') {
     const made = (['sandwich', 'rubbed'] as const).find(i => has(s, i));
-    if (!made) return say('carme', 'week.half');
-    item = made;
+    // One half of it is enough to have come with. Somebody there has the other about him, and his hands know what to do.
+    if (!made) {
+      const other = item === 'bread' ? 'tomato' : 'bread';
+      first = [...(has(s, other) ? [] : [...say('carme', 'week.half'), ...(other === 'bread' ? say('dolors', 'week.loaf') : say('fisher', 'week.tomato'))]), ...say('title', 'third.hands'), ...(has(s, 'tomato') ? oneTomato(s) : [])];
+    }
+    item = made ?? 'rubbed';
   }
   if (item === 'fishy') return say('carme', 'week.fish');
   if (item !== 'rubbed' && item !== 'sandwich') return null;
   return [
-    ...(item === 'rubbed' ? say('granny', 'week.oil') : []), lose(item), ...(has(s, 'bread') ? [lose('bread')] : []), cue('eat'), ...say('carme', 'week.first'), ...say('title', 'week.steak'), ...say('carme', 'week.against'),
+    ...first, ...(item === 'rubbed' ? say('granny', 'week.oil') : []), lose(item), ...(has(s, 'bread') ? [lose('bread')] : []), cue('eat'), ...say('carme', 'week.first'), ...say('title', 'week.steak'), ...say('carme', 'week.against'),
     ...say('title', 'week.hand'), ...say('quim', 'week.quim'), cue('cheer'), ...say('hamish', 'week.next'), ask('week.fed')
   ];
 }

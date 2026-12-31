@@ -7,6 +7,7 @@ import { summable } from './echoes';
 import { SPEECH } from './talk';
 import { meanwhile } from './ways';
 import { thirsty } from './glass';
+import { aboardFirst, wishes } from './quips';
 import { begun, monday, remembers } from './weekend';
 
 /** Whether he is a man with a cask and a table, and the fare. */
@@ -117,9 +118,9 @@ function farewells(s: Story): Beat[] {
 
 /** The last of them, and then the sea. */
 const out = (s: Story): Beat[] => [
-  ...say('hamish', 'bye.hamish'), ...(s.flags.against ? say('crowd', 'bye.butcher') : []), ...say('crowd', 'bye.crowd'),
+  ...say('hamish', 'bye.hamish'), ...(s.flags.against ? say('crowd', 'bye.butcher') : []), ...wishes(s), ...say('crowd', 'bye.crowd'),
   ...paco('sail.paco'), ...say('crowd', 'sail.fernando'), ...paco('sail.yes'),
-  ...say('captain', 'sail.sit'), ...paco('sail.litres'), ...say('captain', 'sail.damp'),
+  ...aboardFirst(s), ...say('captain', 'sail.sit'), ...paco('sail.litres'), ...say('captain', 'sail.damp'),
   ...say('title', 'sail.knock'), ...paco('sail.new'), ...say('captain', 'sail.knows'),
   ...paco('sail.ready'), ...say('captain', 'sail.years'), ...paco('sail.home'), ...say('captain', 'sail.1974'), ...monday(s),
   ...dusk(s)
@@ -127,15 +128,19 @@ const out = (s: Story): Beat[] => [
 
 /** Whoever has been waved off before has a seat of his own, and only the last hour of it. */
 const again2 = (s: Story): Beat[] => [
-  ...say('captain', 'sail.seat'), ...paco('sail.sunset'), ...(asked(s, 'week.fed') ? say('title', 'sail.tuesday') : []), ...say('title', 'sail.settles'), ...dusk(s)
+  ...say('captain', 'sail.seat'), ...paco('sail.sunset'), ...aboardFirst(s), ...(asked(s, 'week.fed') ? say('title', 'sail.tuesday') : []), ...say('title', 'sail.settles'), ...dusk(s, true)
 ];
 
-function dusk(s: Story): Beat[] {
+/** The last of it, without what has been said on it once already for whoever sails again. */
+function dusk(s: Story, before = false): Beat[] {
   return [
     // He has gone home, and nobody else would think of it.
     ...(s.flags.served ? [] : [...say('title', 'sail.arm'), ...paco('sail.nolook')]), ...say('title', 'sail.sea'),
-    ...say('captain', 'sail.why'), ...paco('sail.dontknow'), ...say('title', 'sail.pause'), ...paco('sail.this'), ...say('captain', 'sail.side'), ...paco('sail.ofsea'), ...say('captain', 'sail.island'),
-    ...meanwhile(s, ...say('avia', 'mean.away'), ...say('ferran', 'mean.back'), ...say('avia', 'mean.lay'), ...say('dog', 'mean.dream')),
+    ...say('captain', 'sail.why'), ...paco('sail.dontknow'), ...say('title', 'sail.pause'),
+    ...(before ? [] : [
+      ...paco('sail.this'), ...say('captain', 'sail.side'), ...paco('sail.ofsea'), ...say('captain', 'sail.island'),
+      ...meanwhile(s, ...say('avia', 'mean.away'), ...say('ferran', 'mean.back'), ...say('avia', 'mean.lay'), ...say('dog', 'mean.dream'))
+    ]),
     flag('done'), cue('end')
   ];
 }

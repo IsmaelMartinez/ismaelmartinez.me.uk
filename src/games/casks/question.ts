@@ -31,7 +31,8 @@ export function questionOf(told: readonly { who: Speaker; line: LineKey }[], fro
 /** That line as it stands, with the numbers there are in one of them. In a bout it is whatever has just been thrown at him. */
 export function asking(s: Story, heard: LineKey | null): Said | null {
   if (s.talk === 'notes') return notebook(s)[0] as Said;
-  const key = challenge(s) ?? heard;
+  // It is listening before he has said a word, and then it is what he would have said.
+  const key = challenge(s) ?? (s.talk === 'weather' && !heard?.startsWith('order.') ? 'order.ask1' : heard);
   return key && (say('title', key)[0] as Said);
 }
 

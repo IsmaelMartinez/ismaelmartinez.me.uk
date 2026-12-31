@@ -43,7 +43,7 @@ describe('Two Casks: what was broken', () => {
     expect(play(s, 'give', 'carme', 'bread')).toContain('week.first');
     expect(s.items).not.toContain('rubbed');
     expect(s.items).not.toContain('bread');
-    expect(play(back(['bread']), 'give', 'carme', 'bread')).toEqual(['week.half']);
+    expect(play(back(['bread']), 'give', 'carme', 'bread')).toEqual(expect.arrayContaining(['week.half', 'week.tomato', 'third.hands', 'week.first']));
     expect(step(back([])).hint).toBe('week');
     expect(riddles(back([]))[0]).toBe('ui.open.week');
   });

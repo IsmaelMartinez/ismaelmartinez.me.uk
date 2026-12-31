@@ -146,7 +146,7 @@ const HEAVY: readonly Item[] = ['empty', 'full', 'table'];
 const WORN = ['use.boot', 'use.shoe'];
 /** What is in his hand for a line, when its name does not say. */
 const HELD: Partial<Record<string, Item>> = {
-  'water.drip': 'glass', 'water.wash': 'glass', 'water.wash2': 'glass', 'pour.clean': 'glass', 'fill.hold': 'glass', 'fill.fog': 'glass', 'fill.sunny': 'glass', 'fill.wind': 'glass', 'fill.again': 'glass', 'fill.full': 'water', 'fill.full2': 'water', 'fill.thanks': 'water', 'fill.sun': 'water', 'sip.gone': 'glass', 'sip.share': 'glass', 'sip.gone2': 'glass', 'sip.gordon': 'glass', 'glass.here': 'water', 'glass.dries': 'towel',
+  'water.drip': 'glass', 'water.wash': 'glass', 'water.wash2': 'glass', 'pour.clean': 'glass', 'fill.hold': 'glass', 'fill.fog': 'glass', 'fill.sunny': 'glass', 'fill.wind': 'glass', 'fill.again': 'glass', 'fill.full': 'water', 'fill.full2': 'water', 'fill.thanks': 'water', 'fill.sun': 'water', 'sip.gone': 'glass', 'sip.share': 'glass', 'sip.gone2': 'glass', 'sip.gordon': 'glass', 'glass.here': 'water', 'glass.dries': 'towel', 'glass.window': 'towel',
   'sail.ten': 'tenner', 'case.here': 'case', 'tip.light': 'case', 'tip.change': 'pound', 'hinge.care': 'four', 'show.captain.case': 'case',
   'open.receipt': 'receipt', 'open.pockets': 'button', 'crab.list': 'list', 'crab.hand': 'list', 'throw.list': 'list', 'pay.pound': 'pound', 'gran.button': 'button', 'crab.swap': 'thistle', 'take.thistleSafe': 'thistle', 'take.under': 'tin', 'take.tomato2': 'tomato',
   'trade.thanks': 'boot', 'moan.receipt': 'receipt', 'trade.boot': 'boot', 'trade.oil': 'oil', 'trade.fog': 'tin', 'gran.oil': 'goodoil', 'ticket.here': 'ticket', 'form.shoe': 'shoe', 'feed.dry': 'bread', 'feed.tomato': 'tomato', 'feed.nooil': 'rubbed', 'feed.fish': 'fishy',
@@ -173,7 +173,6 @@ export function actFor(key: LineKey): Act {
 
 /** What he does about something that is said to him, where it calls for anything. */
 const TAKEN: Partial<Record<Act, string[]>> = {
-  inspect: list(`glass.dries fill.full fill.full2 water.drip`),
   recoil: list(`troll.halt tv.plate tv.final tro.lost troll.no mumcall.goes wake.fernando share.time cow.leaves cow.moo cap.hello cap.abandon sq.crowd sq.hamish duel.pay dol.pay dol.volumes bill.all bill.paid fare.inflation caber.weigh tell.hamish.night tell.captain.night nuria.window gull.mine throw.incident
     tell.nuria.night band.mine waltz.law pay.law law.fee4 show.granny.oil moan.lawyerBack door.hear pub.lawyer was.bar trade.caught piper.request throw.catch sq.booked tell.hamish.kilt slice.nuria gran.who tell.captain.fare tell.message.freezer bye.hamish serve.4 plate.back sink.never scr.pay pud.sit tell.avia.war`),
   wince: list(`tv.park tv.born tv.hat tro.miss3 afirst.said angels.snore open.gull gull.says duel.bad2 duel.bad4 dol.miss1 dol.miss2 mum.hello money.war casks.coat bill.taste bill.compare moan.captainBack tell.mum.sliced slice.uncle dol.lost bill.speech throw.fanfare tell.mum.boot sail.fernando bye.dolors house.thin given.gone av.granny scr.miss2`),
@@ -191,7 +190,9 @@ const TAKEN: Partial<Record<Act, string[]>> = {
 };
 const BY_REPLY = new Map(Object.entries(TAKEN).flatMap(([act, keys]) => keys.map(key => [key, act as Act] as const)));
 /** What he does while the words over the picture say that he does it. */
-const TITLED: Partial<Record<string, Act>> = { 'drink.pause': 'inspect', 'wake.smell': 'lookUp' };
+const TITLED: Partial<Record<string, Act>> = { 'drink.pause': 'inspect', 'wake.smell': 'lookUp', 'glass.dries': 'inspect', 'glass.window': 'inspect', 'fill.full': 'inspect', 'fill.full2': 'inspect', 'water.drip': 'inspect' };
+/** Whom he watches while the words over the picture tell of them. */
+const WATCHED: Partial<Record<string, Speaker>> = { 'glass.takes': 'plumber', 'glass.drinks': 'plumber', 'glass.turn': 'plumber', 'glass.dries': 'plumber', 'glass.window': 'plumber', 'glass.six': 'plumber', 'glass.nobody': 'plumber' };
 /** Most of listening is standing there. */
 const LISTENS: readonly Act[] = ['rest', 'rest', 'handsOnHips', 'rest', 'armsFolded', 'think'];
 
@@ -261,6 +262,7 @@ export function createActing(): (f: Moment) => Acted {
     const has = key ? heldFor(key) : null;
     if (has || f.clock - since > STEP) held = has;
     if (who && who !== 'paco' && who !== 'fernando' && who !== 'title') last = who;
+    if (key && WATCHED[key]) last = WATCHED[key];
     // Pointing at somebody in a crowd, he looks at them as well.
     const blamed = key?.match(/^ask\.others\.(?!all)(\w+)$/)?.[1] as Speaker | undefined;
     const to = blamed ?? (s.talk && s.talk !== 'tomato' && who === 'paco' ? (PARTNER[s.talk] ?? (s.talk as Speaker)) : last);

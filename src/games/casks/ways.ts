@@ -37,7 +37,12 @@ const ALL = Object.keys(SPITE) as Story['weather'][];
 export const orders = (s: Story): boolean => ALL.every(w => asked(s, `moan.${w}`)) && !(s.place === 'butcher' && s.flags.packed && !s.flags.aired);
 /** What there is to be had, which is all of it but what there is. */
 export const onOrder = (s: Story): Story['weather'][] => ALL.filter(w => w !== s.weather);
-export const order = (s: Story): Beat[] => [...(asked(s, 'order') ? [] : [...paco('order.learn'), ask('order')]), ...paco((['order.ask1', 'order.ask2', 'order.ask3'] as const)[times(s, 'order') % 3]), again('order'), talk('weather')];
+/** He only works himself up to it now and again: the rest of the time it is listening already. */
+const BUILD_UP = 4;
+export function order(s: Story): Beat[] {
+  const n = times(s, 'order');
+  return [...(asked(s, 'order') ? [] : [...paco('order.learn'), ask('order')]), ...(n % BUILD_UP ? [] : paco((['order.ask1', 'order.ask2', 'order.ask3'] as const)[(n / BUILD_UP) % 3])), again('order'), talk('weather')];
+}
 /** He has begged, and it has done it to him. Or he only wants to shout, and then it is round to the next as ever. */
 export function begged(s: Story, put: Beat[], id: string): Beat[] {
   if (id === 'bye') return [...put, talk(null), ...spite(s)];
@@ -45,6 +50,8 @@ export function begged(s: Story, put: Beat[], id: string): Beat[] {
   return [...put, talk(null), again(`order.${next}`), ...turns(s, next, times(s, `order.${next}`) ? [] : paco(`order.${next}`))];
 }
 
+/** Whoever goes by, by how often he has been at it. */
+const PASSERS: Readonly<Record<number, LineKey>> = { 9: 'moan.friend', 16: 'moan.friend2', 20: 'moan.friend3', 24: 'moan.friend4' };
 /** It turns, and there are those who have been waiting for that. */
 function turns(s: Story, next: Story['weather'], then: Beat[]): Beat[] {
   const count = times(s, 'moans');
@@ -53,7 +60,7 @@ function turns(s: Story, next: Story['weather'], then: Beat[]): Beat[] {
     if (!asked(s, 'window')) beats.push(...say('crowd', 'window.you', 'window.washing'), ask('window'));
   } else if (s.place === 'still') beats.push(...overCask(s, next));
   else if (s.place === 'butcher') beats.push(...aired(s, next));
-  else if (count === 9) beats.push(...say('title', 'moan.friend'));
+  else if (PASSERS[count]) beats.push(...say('title', PASSERS[count]));
   else if (next === 'rain' && count > 12 && !asked(s, 'named')) beats.push(...say('title', 'moan.named'), ...paco('moan.thanks'), ask('named'));
   if (next === 'rain' && s.place === 'beach' && !s.flags.cowGone) {
     beats.push(cue('moo'), ...say('cow', 'cow.leaves'), cue('leaves'), flag('cowGone'), ...paco('cow.gone'));
@@ -148,6 +155,9 @@ function news(s: Story, place: Place): Beat[] {
   const first = all.find(([where, id, true_]) => where === place && true_ && !asked(s, `news.${id}`));
   return first ? [...first[3](), ask(`news.${first[1]}`)] : [];
 }
+
+/** The first thing said to whoever has sailed and is back on the quay, since nobody there would let that go by. */
+export const landed = (s: Story): Beat[] => (s.place === 'harbour' && !s.talk && times(s, 'ended') && late(s) && !asked(s, 'news.backQuay') ? [...say('captain', 'back.quay'), ask('news.backQuay')] : []);
 
 /** The way off the beach. */
 export function leave(s: Story): Beat[] {

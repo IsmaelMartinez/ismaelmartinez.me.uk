@@ -190,6 +190,17 @@ describe('what the page lets go of once the card has it', () => {
     expect(p.array).toHaveLength(12);
   });
 
+  it('keeps one dot of a sheet painted in the page, which can be sent again without the card refusing it', () => {
+    vi.stubGlobal('HTMLCanvasElement', class {});
+    vi.stubGlobal('HTMLImageElement', class {});
+    vi.stubGlobal('ImageData', class { constructor(public width: number, public height: number) {} });
+    const t = painted(new THREE.Texture(new ImageData(1024, 1024) as unknown as HTMLImageElement));
+    t.onUpdate!(t);
+    expect(t.image).toBeInstanceOf(ImageData);
+    const { width, height } = t.image;
+    expect([width, height]).toEqual([1, 1]);
+  });
+
   it('is a picture from a file, but for its size', () => {
     class Picture { width = 64; height = 32; src = 'x'; }
     vi.stubGlobal('HTMLImageElement', Picture);

@@ -165,7 +165,7 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
     const aspect = all.width / all.height;
     room.top = clamp((words.getBoundingClientRect().bottom - all.top) / all.height, 0, 0.4) * (aspect < 0.9 ? 1 : 0.9);
     // On a wide screen the bars stand beside the car, whose nose goes under them; held upright they are under it.
-    room.side = aspect < 0.9 || stand.part !== 'whole' ? 0 : clamp((all.right - bars.getBoundingClientRect().left) / all.width, 0, 0.4) * (aspect > 1.79 ? 0.95 : 0.75);
+    room.side = aspect < 0.9 || stand.part !== 'whole' ? 0 : clamp((all.right - bars.getBoundingClientRect().left) / all.width, 0, 0.4) * (all.height < 521 ? 0.95 : 0.75);
     room.foot = clamp((all.bottom - (aspect < 0.9 && bars.offsetHeight ? bars : foot).getBoundingClientRect().top) / all.height, 0, 0.62);
     // No faster than it can be followed: the words of one car are longer than those of another.
     const by = 1 - Math.exp(-dt * 9);
@@ -191,6 +191,7 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
       if (!here) return screen.live(false);
       change.tick(dt);
       stand.tick(dt);
+      el.classList.toggle('gp-close', stand.part === 'whole' && stand.near);
       if (change.dark) {
         here.hang(team);
         if (on !== team && since > STANDS && !fetching && failed !== team) {

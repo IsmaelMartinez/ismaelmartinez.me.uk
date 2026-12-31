@@ -99,6 +99,7 @@ describe('what is built while the menu is up', () => {
     Element.prototype.scrollIntoView = () => {};
     document.body.innerHTML = '<div id="gp"></div>';
     built.length = recasts = early.length = dressed = studios = 0;
+    onShow = null;
     slow = offline = false;
     waiting = [];
     weather = 'auto';
@@ -403,17 +404,23 @@ describe('what is built while the menu is up', () => {
     expect(seen!.cars[seen!.player].entry.team).toBe(TEAM_IDS[1]);
   });
 
-  it('puts the field on again for whoever only looked and changed nothing', async () => {
-    await open({ ...newCareer('pro'), round: 2 });
-    press(T.carryOn);
+  it.each([['at once', 50, 0], ['after a while', 3000, 1]] as const)('puts the field on again for whoever only looked, and races %s', async (_, wait, before) => {
+    weather = 'dry';
+    await open(null);
+    pickers();
+    card('suzuka').click();
+    await vi.advanceTimersByTimeAsync(2000);
+    // Laid, and nobody has driven on it: without a visit to the studio it would go out as it stands.
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
     await vi.advanceTimersByTimeAsync(1000);
-    press(T.back);
+    root().querySelector<HTMLElement>('.gp-show .back')!.click();
     recasts = 0;
-    press(T.qualify);
+    await vi.advanceTimersByTimeAsync(wait);
+    expect(recasts).toBe(before);
+    go();
     await vi.advanceTimersByTimeAsync(500);
     expect(recasts).toBe(1);
-    expect(seen!.cars[seen!.player].entry.team).toBe('faenza');
+    expect(built.filter(id => id === 'suzuka')).toHaveLength(1);
   });
 
   it('has a car in the studio before any circuit is up', async () => {

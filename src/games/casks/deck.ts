@@ -393,6 +393,18 @@ const ensign = (i: number, j: number): 'c' | 'b' | 'g' | 'G' | 'w' | 'k' => {
 };
 const ENSIGN = { c: ['#fff8e8', '#dccfc4'], b: ['#3f8fc0', '#2c6a98'], g: ['#6cb45c', '#4c8a4c'], G: ['#4f9a50', '#3a7444'], w: ['#d09050', '#a86c3c'], k: ['#5a3428', '#43282a'] } as const;
 
+/**
+ * How large the island is over the stern while somebody shouts, or while he
+ * makes up his mind whom to wave at. Whoever is waved at in whatever order, it
+ * never comes any nearer, and it waits for him.
+ */
+export function farOff(key: LineKey | null, waving: boolean, was: number | null): number {
+  const step = key ? SHOUTS.indexOf(key) : -1;
+  if (step < 0) return waving && was !== null ? was : AWAY;
+  const size = 1.2 - (step / SHOUTS.length) * (1.2 - AWAY);
+  return was === null ? size : Math.min(size, was);
+}
+
 function tell(f: Frame): void {
   const key = f.line?.key ?? null;
   const fresh = told.clock < -9 || f.clock < told.clock || f.cued?.name === 'sail';
@@ -415,12 +427,7 @@ function tell(f: Frame): void {
   const [to, by] = down ? [SET, f.still ? 1 : ease(held((f.line!.age - 0.2) / SETS))] : [LIGHTS[hour].sun, slow];
   told.sun = told.left.map((v, i) => v + (to[i] - v) * by);
   // Every goodbye is said from a little farther off.
-  const step = SHOUTS.indexOf(key as LineKey);
-  let size: number = AWAY;
-  if (f.cued?.name === 'sail') size = f.still ? 1.2 : 1.9 - 0.7 * ease(held(f.cued.age / 3));
-  else if (step >= 0) size = 1.2 - (step / SHOUTS.length) * (1.2 - AWAY);
-  // And whoever is waved at in whatever order, the island never comes any nearer.
-  if (!f.cued && !fresh) size = Math.min(size, step < 0 && f.story.talk === 'wave' ? told.size : size);
+  const size = f.cued?.name === 'sail' ? (f.still ? 1.2 : 1.9 - 0.7 * ease(held(f.cued.age / 3))) : farOff(key, f.story.talk === 'wave', f.cued || fresh ? null : told.size);
   if (f.cued?.name === 'sail' || fresh || f.still) told.size = size;
   else told.size += Math.max(-0.012, Math.min(0.012, size - told.size));
 }

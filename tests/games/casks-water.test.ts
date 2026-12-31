@@ -113,6 +113,20 @@ describe('Two Casks: a glass of water', () => {
     expect(play(s, 'look', 'van')).toEqual(['look.van']);
   });
 
+  it('is Gordon who empties the glass, and nobody who has to be shown with whisky in him', () => {
+    const s = asked('still');
+    expect(JSON.stringify(act(s, 'take', 'samples'))).toContain('pour.share');
+    expect(JSON.stringify(act(s, 'take', 'samples'))).not.toContain('swig');
+  });
+
+  it('says what it has to say at the sink without using up what Morag has to say about him', () => {
+    const s = asked();
+    s.flags.served = s.flags.washed = true;
+    play(s, 'talk', 'sink');
+    play(s, 'talk', 'sink');
+    expect(s.count.after ?? 0).toBe(0);
+  });
+
   it('adds up: his bill and hers are a pound apart, which is the price of a glass', async () => {
     const { en } = await import('../../src/games/casks/lines/en');
     // A pound a night from 1998, and the seven nights there are too many in that.

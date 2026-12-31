@@ -3,6 +3,7 @@ import { createActing } from '../../src/games/casks/acting';
 import { POSES as ANGELS_POSES } from '../../src/games/casks/angels';
 import { closing, nearMouth } from '../../src/games/casks/butcher-close';
 import { SIGN } from '../../src/games/casks/hill';
+import { farOff } from '../../src/games/casks/deck';
 import { fetchPast } from '../../src/games/casks/later';
 import { HATTED, PACO } from '../../src/games/casks/marks';
 import { ARMS } from '../../src/games/casks/mum';
@@ -10,6 +11,7 @@ import { PLACES, type Spot } from '../../src/games/casks/places';
 import { LOFT, paintLoft } from '../../src/games/casks/scene';
 import { visible, type Weather } from '../../src/games/casks/story';
 import type { Ctx } from '../../src/games/casks/brush';
+import { SHOUTS } from '../../src/games/casks/spyglass';
 import { play, staged } from './casks-play';
 
 await fetchPast();
@@ -39,6 +41,13 @@ describe('Two Casks: what is seen', () => {
       paintLoft(p.ctx, stage, weather);
       expect(p.bare(), `${stage} ${weather}`).toBe(0);
     }
+  });
+
+  it('leaves the island where it is until he has waved at somebody, and never brings it back', () => {
+    const [near, far] = [farOff(SHOUTS[0], true, null), farOff(SHOUTS.at(-1)!, true, null)];
+    expect(far).toBeLessThan(near);
+    expect(farOff(null, true, near)).toBe(near);
+    expect(farOff(SHOUTS[0], true, far)).toBe(far);
   });
 
   it('goes up close for the hand that is up, with the telling of it at the foot', () => {

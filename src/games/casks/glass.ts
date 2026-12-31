@@ -35,7 +35,7 @@ const dirty = (s: Story): Beat[] =>
 
 /** The wee ones went up the hill for a tasting. His hand will not have it, so somebody has to be polite. */
 export const poured = (): Beat[] => [
-  ...say('remei', 'pour.wants'), ...say('gordon', 'pour.again'), ...say('remei', 'pour.polite'), cue('swig'), ...say('title', 'pour.share'),
+  ...say('remei', 'pour.wants'), ...say('gordon', 'pour.again'), ...say('remei', 'pour.polite'), ...say('title', 'pour.share'),
   ...say('gordon', 'pour.done'), gain('glass'), ...paco('pour.clean')
 ];
 
@@ -79,7 +79,7 @@ function atSink(s: Story, verb: Verb, item?: Item): Beat[] | null {
     if (item) return null;
     if (verb === 'look') return paco('look.sinkWindow');
     if (verb === 'moan') return paco('moan.sinkWindow');
-    return verb === 'use' || verb === 'talk' ? [...say('plumber', (['after.turns', 'after.glass', 'after.van'] as const)[times(s, 'after') % 3]), again('after')] : null;
+    return verb === 'use' || verb === 'talk' ? [...say('plumber', (['after.turns', 'after.glass', 'after.van'] as const)[times(s, 'after.sink') % 3]), again('after.sink')] : null;
   }
   const doing = verb === 'use' || verb === 'talk' || verb === 'give';
   if (!doing) return null;
